@@ -8,6 +8,8 @@ export interface MouseOptions {
   metaKey?: boolean;
   altKey?: boolean;
   detail?: number;
+  /** 按住的键位掩码；默认只在 mousedown 时带上本次按下的键。 */
+  buttons?: number;
 }
 
 export function canvasOf(mounted: Mounted): HTMLCanvasElement {
@@ -34,6 +36,10 @@ export function cellPoint(mounted: Mounted, col: number, row: number): ClientPoi
   return { x: rect.left + (col + 0.5) * width, y: rect.top + (row + 0.5) * height };
 }
 
+function buttonMask(button: number): number {
+  return button === 1 ? 4 : button === 2 ? 2 : 1;
+}
+
 export function mouseAt(
   target: EventTarget,
   type: string,
@@ -48,7 +54,7 @@ export function mouseAt(
     clientX: point.x,
     clientY: point.y,
     button,
-    buttons: type === "mouseup" ? 0 : 1 << [0, 2, 1][button]!,
+    buttons: options.buttons ?? (type === "mousedown" ? buttonMask(button) : 0),
     detail: options.detail ?? 1,
     shiftKey: options.shiftKey ?? false,
     ctrlKey: options.ctrlKey ?? false,
@@ -70,7 +76,7 @@ export function drag(
   const start = cellPoint(mounted, ...from);
   const end = cellPoint(mounted, ...to);
   mouseAt(canvas, "mousedown", start, options);
-  mouseAt(canvas, "mousemove", end, options);
+  mouseAt(canvas, "mousemove", end, { buttons: buttonMask(options.button ?? 0), ...options });
   mouseAt(canvas, "mouseup", end, options);
 }
 

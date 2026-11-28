@@ -17,9 +17,10 @@ import { TitleTracker } from "./title.ts";
  * - `key`：非组合按键经 Ghostty 编码后的字节（含可打印字符、方向键、Ctrl 组合）。
  * - `paste`：粘贴；终端开了 bracketed paste 时已带括号。
  * - `text`：输入法确认的文字（SIGO-151 接入）。
+ * - `mouse`：程序开启鼠标上报后，点击、拖动与滚轮编码成的字节（SIGO-152）。
  */
 export interface TerminalInput {
-  readonly kind: "key" | "paste" | "text";
+  readonly kind: "key" | "paste" | "text" | "mouse";
   readonly data: string;
 }
 
@@ -205,6 +206,7 @@ class View implements TerminalView {
       placeCaret: () => this.#placeCaret(),
       requestRender: () => this.#scheduleRender(),
       emitSelection: (text) => this.#events.emit("selection", text),
+      emitMouse: (data) => this.#events.emit("input", { kind: "mouse", data }),
     });
 
     this.#root.addEventListener("mousedown", this.#onMouseDown);
@@ -395,6 +397,7 @@ class View implements TerminalView {
     const whole = Math.trunc(lines);
     this.#wheelRemainder = lines - whole;
     if (whole === 0) return;
+    if (this.#pointer.wheel(event, whole)) return;
     if (this.#terminal.isAlternateScreen()) {
       // 全屏程序没有回看历史：滚轮换成方向键送给程序（鼠标上报在 SIGO-152 接入）。
       const arrow = this.#terminal.getMode(1)

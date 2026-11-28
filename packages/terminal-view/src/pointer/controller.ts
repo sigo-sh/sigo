@@ -12,6 +12,8 @@ import type { CanvasRenderer, GhosttyTerminal, SelectionManager } from "ghostty-
 
 import type { CellPoint } from "./cells.ts";
 import { ContextMenuPrep } from "./context-menu.ts";
+import { encodeMouse, mouseModes } from "./mouse-report.ts";
+import type { MouseReport } from "./mouse-report.ts";
 import { Selection } from "./selection.ts";
 
 export interface PointerHost {
@@ -30,14 +32,21 @@ export interface PointerHost {
   placeCaret(): void;
   requestRender(): void;
   emitSelection(text: string): void;
+  /** 鼠标上报字节，算用户输入。 */
+  emitMouse(data: string): void;
 }
 
-interface Drag {
-  readonly kind: "select";
-  /** 按下前是否已有选区：单击清除时据此决定要不要发空选区事件。 */
-  readonly hadSelection: boolean;
-  moved: boolean;
-}
+type Drag =
+  | {
+      readonly kind: "select";
+      /** 按下前是否已有选区：单击清除时据此决定要不要发空选区事件。 */
+      readonly hadSelection: boolean;
+      moved: boolean;
+    }
+  | { readonly kind: "report"; readonly button: number };
+
+// 滚轮换成上报时，一次滚动最多报几下（与全屏程序里换方向键的上限一致）。
+const MAX_WHEEL_REPORTS = 5;
 
 export class PointerController {
   readonly #host: PointerHost;
@@ -61,6 +70,7 @@ export class PointerController {
       restoreCaret: () => host.placeCaret(),
     });
     host.canvas.addEventListener("mousedown", this.#onMouseDown);
+    host.canvas.addEventListener("mousemove", this.#onHover);
     host.root.addEventListener("contextmenu", this.#onContextMenu);
     host.input.addEventListener("copy", this.#onCopy);
   }
@@ -81,6 +91,19 @@ export class PointerController {
     this.#host.emitSelection("");
   }
 
+  /**
+   * 滚轮：程序开了鼠标上报且没按 Shift 时编码成滚轮上报并返回 true，视图不再滚动或换方向键。
+   * `lines` 是已换算的整行数，负数向上。
+   */
+  wheel(event: WheelEvent, lines: number): boolean {
+    if (event.shiftKey || !this.#reporting()) return false;
+    const button = lines < 0 ? 64 : 65;
+    for (let index = 0; index < Math.min(Math.abs(lines), MAX_WHEEL_REPORTS); index++) {
+      this.#report(event, "press", button);
+    }
+    return true;
+  }
+
   /** 终端状态被重建或改尺寸：旧坐标不再可信。 */
   reset(): void {
     this.clearSelection();
@@ -90,6 +113,7 @@ export class PointerController {
     this.#endDrag();
     this.#menu.dispose();
     this.#host.canvas.removeEventListener("mousedown", this.#onMouseDown);
+    this.#host.canvas.removeEventListener("mousemove", this.#onHover);
     this.#host.root.removeEventListener("contextmenu", this.#onContextMenu);
     this.#host.input.removeEventListener("copy", this.#onCopy);
   }
@@ -110,7 +134,31 @@ export class PointerController {
     return this.#selection.toAbsolute(row, col);
   }
 
+  #reporting(): boolean {
+    return mouseModes(this.#host.terminal()).tracking !== "off";
+  }
+
+  #report(event: MouseEvent, action: MouseReport["action"], button: number) {
+    const { col, row } = this.#cellAt(event);
+    const data = encodeMouse(mouseModes(this.#host.terminal()), {
+      action,
+      button,
+      col,
+      row,
+      altKey: event.altKey,
+      ctrlKey: event.ctrlKey,
+    });
+    if (data !== null) this.#host.emitMouse(data);
+  }
+
   #onMouseDown = (event: MouseEvent) => {
+    if (!event.shiftKey && event.button <= 2 && this.#reporting()) {
+      // 程序接管鼠标：不做本地选区；默认行为由视图根元素拦下，焦点照常落到输入框。
+      event.preventDefault();
+      this.#report(event, "press", event.button);
+      this.#startDrag({ kind: "report", button: event.button });
+      return;
+    }
     if (event.button === 2) {
       this.#menu.prepare(event, this.#selection.text());
       return;
@@ -142,18 +190,31 @@ export class PointerController {
     doc.removeEventListener("mouseup", this.#onDragEnd);
   }
 
+  #onHover = (event: MouseEvent) => {
+    if (this.#drag || event.buttons !== 0) return;
+    if (!event.shiftKey && this.#reporting()) this.#report(event, "move", 3);
+  };
+
   #onDragMove = (event: MouseEvent) => {
     const drag = this.#drag;
     if (!drag) return;
+    if (drag.kind === "report") {
+      this.#report(event, "move", drag.button);
+      return;
+    }
     drag.moved = true;
     this.#selection.extendTo(this.#pointAt(event));
     this.#host.requestRender();
   };
 
-  #onDragEnd = () => {
+  #onDragEnd = (event: MouseEvent) => {
     const drag = this.#drag;
     if (!drag) return;
     this.#endDrag();
+    if (drag.kind === "report") {
+      this.#report(event, "release", drag.button);
+      return;
+    }
     if (!drag.moved) {
       // 单击：清掉选区，不留单格高亮。
       this.#selection.clear();
@@ -168,6 +229,11 @@ export class PointerController {
   };
 
   #onContextMenu = (event: MouseEvent) => {
+    if (!event.shiftKey && this.#reporting()) {
+      // 右键已作为上报交给程序。
+      event.preventDefault();
+      return;
+    }
     // 键盘菜单键等没有先经过 mousedown 的入口，这里补一次准备。
     if (!this.#menu.active) this.#menu.prepare(event, this.#selection.text());
   };
