@@ -13,13 +13,12 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { launchDesktop } from "./desktop-fixture.ts";
-import { nativeKey } from "./desktop-keyboard.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // G5b（SIGO-113）：新建终端弹窗里「或 新建 worktree」。期望值来自独立来源：测试自己用 git 造仓库，
 // 新建后用 git 和 `hc get` 核对目录、分支和新终端的 cwd；仓库里放 post-checkout 钩子，被执行就写哨兵文件。
-// 桌面和 Web 共用弹窗组件，两端各验一次；都用隔离真实 core（临时 HOME/XDG、显式 socket），结束时停掉。
+// 打本机页面（本机主人，ADR-0014）；桌面连同一个 Companion API、共用弹窗组件，⌘T / ⌘↵ 的主进程截获由
+// desktop.spec 覆盖。用隔离真实 core（临时 HOME/XDG、显式 socket），结束时停掉。
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -146,16 +145,15 @@ async function verifyCreated(
 
 const worktreeRows = (scope: Page | Locator) => scope.locator('[data-slot="worktree-row"]');
 
-test("桌面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行 @desktop", async () => {
-  test.skip(
-    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
-    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
-  );
-  const root = realpathSync(mkdtempSync("/tmp/sigo-new-wt-"));
+test("本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行；同名分支被拒", async ({
+  page,
+}) => {
+  test.skip(!hc, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
+  const root = realpathSync(mkdtempSync("/tmp/sigo-new-wt-web-"));
   const setup = isolatedCore(root);
   const repo = repository(root, setup.git);
   let started = false;
-  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     setup.core("server", "start");
     started = true;
@@ -163,10 +161,15 @@ test("桌面：新建终端时新建 worktree，终端开在新工作树里，�
       setup.core("run", "--bg", "--no-parent", "--no-notify", "--json", "--cwd", repo.repo, "sh"),
     ).address as string;
     await seedSpace(setup.socket, shell);
-    app = await launchDesktop(root, undefined, { env: setup.env });
-    const page = await app.firstWindow({ timeout: 10_000 });
+    local = await startLocalEnvironment({ root, coreSocket: setup.socket, env: setup.env });
+    await local.signIn(page);
+    await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
+    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(1, {
+      timeout: 20_000,
+    });
+    // Space 行写出仓库分支；还没有链接工作树，没有子行。
     await expect(
       sidebar
         .locator('[data-slot="space-row"]')
@@ -175,86 +178,13 @@ test("桌面：新建终端时新建 worktree，终端开在新工作树里，�
     ).toHaveText("main", { timeout: 20_000 });
     await expect(worktreeRows(sidebar)).toHaveCount(0);
 
-    // ⌘T（主进程截获）打开弹窗；默认落点是仓库主工作树，下面有「新建 worktree」链接。
-    await page.getByRole("region", { name: "终端画面" }).first().focus();
-    await nativeKey(app, "T", ["meta"]);
-    const dialog = page.getByRole("dialog", { name: "新建终端" });
-    await expect(dialog).toBeVisible();
-    await fillNewWorktree(dialog, "sigo-23", "feat/sigo-23");
-    await page.screenshot({ path: join(evidence, "desktop-new-worktree-dialog.png") });
-    await dialog.getByLabel("任务名").fill("新 worktree 任务");
-    await nativeKey(app, "Enter", ["meta"]);
-    await expect(dialog).toHaveCount(0, { timeout: 30_000 });
-
-    const terminal = await terminalOfTab(setup.socket, "新 worktree 任务");
-    if (!terminal) throw new Error("布局里没有新标签。");
-    const { target, cwd } = await verifyCreated(setup, repo, root, terminal, "feat/sigo-23");
-    // 侧栏子行随即出现：目录名和分支。
-    const row = worktreeRows(sidebar).filter({ hasText: "sigo-23" });
-    await expect(row.locator('[data-slot="worktree-name"]')).toHaveText("sigo-23", {
-      timeout: 10_000,
-    });
-    await expect(row.locator('[data-slot="worktree-branch"]')).toHaveText("feat/sigo-23");
-    await page.screenshot({ path: join(evidence, "desktop-new-worktree-created.png") });
-
-    // 再开一次，用已存在的分支名：环境拒绝，弹窗给出提示，不建目录。
-    await nativeKey(app, "T", ["meta"]);
-    await expect(dialog).toBeVisible();
-    // 默认落点跟着焦点窗格，已经是新 worktree：分支从它的 HEAD 建。
-    await fillNewWorktree(dialog, "dup", "feat/sigo-23", "sigo-23（feat/sigo-23）");
-    await nativeKey(app, "Enter", ["meta"]);
-    await expect(dialog.getByRole("alert")).toContainText("同名的 worktree 目录或分支已经存在");
-    expect(existsSync(join(root, "sigo.worktrees", "dup"))).toBe(false);
-    console.log("桌面新建 worktree", { terminal, target, cwd });
-  } finally {
-    try {
-      await app?.close();
-    } finally {
-      try {
-        if (started) setup.core("server", "stop");
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    }
-  }
-});
-
-test("Web：同一个弹窗经中继新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行", async ({
-  page,
-  browser,
-}) => {
-  test.skip(!hc, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
-  const root = realpathSync(mkdtempSync("/tmp/sigo-new-wt-web-"));
-  const setup = isolatedCore(root);
-  const repo = repository(root, setup.git);
-  let started = false;
-  let linked: LinkedEnvironment | undefined;
-  try {
-    setup.core("server", "start");
-    started = true;
-    const shell = JSON.parse(
-      setup.core("run", "--bg", "--no-parent", "--no-notify", "--json", "--cwd", repo.repo, "sh"),
-    ).address as string;
-    await seedSpace(setup.socket, shell);
-    linked = await startLinkedEnvironment({
-      browser,
-      root,
-      coreSocket: setup.socket,
-    });
-    await linked.signIn(page);
-    await page.goto(linked.remoteHref);
-    await linked.confirmDevices(page);
-    const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
-    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(1, {
-      timeout: 20_000,
-    });
-
     await page
       .getByRole("region", { name: "标签栏" })
       .getByRole("button", { name: "新建终端" })
       .click();
     const dialog = page.getByRole("dialog", { name: "新建终端" });
     await fillNewWorktree(dialog, "sigo-23", "web/sigo-23");
+    await page.screenshot({ path: join(evidence, "local-new-worktree-dialog.png") });
     await dialog.getByLabel("任务名").fill("Web worktree 任务");
     await dialog.getByRole("button", { name: /创建/ }).click();
     await expect(dialog).toHaveCount(0, { timeout: 30_000 });
@@ -262,15 +192,29 @@ test("Web：同一个弹窗经中继新建 worktree，终端开在新工作树�
     const terminal = await terminalOfTab(setup.socket, "Web worktree 任务");
     if (!terminal) throw new Error("布局里没有新标签。");
     const { target } = await verifyCreated(setup, repo, root, terminal, "web/sigo-23");
-    const row = worktreeRows(page).filter({ hasText: "sigo-23" });
-    await expect(row.locator('[data-slot="worktree-branch"]')).toHaveText("web/sigo-23", {
+    // 侧栏子行随即出现：目录名和分支。
+    const row = worktreeRows(sidebar).filter({ hasText: "sigo-23" });
+    await expect(row.locator('[data-slot="worktree-name"]')).toHaveText("sigo-23", {
       timeout: 10_000,
     });
-    await page.screenshot({ path: join(evidence, "web-new-worktree-created.png") });
-    console.log("Web 新建 worktree", { terminal, target });
+    await expect(row.locator('[data-slot="worktree-branch"]')).toHaveText("web/sigo-23");
+    await page.screenshot({ path: join(evidence, "local-new-worktree-created.png") });
+
+    // 再开一次，用已存在的分支名：环境拒绝，弹窗给出提示，不建目录。
+    await page
+      .getByRole("region", { name: "标签栏" })
+      .getByRole("button", { name: "新建终端" })
+      .click();
+    await expect(dialog).toBeVisible();
+    // 默认落点跟着焦点窗格，已经是新 worktree：分支从它的 HEAD 建。
+    await fillNewWorktree(dialog, "dup", "web/sigo-23", "sigo-23（web/sigo-23）");
+    await dialog.getByRole("button", { name: /创建/ }).click();
+    await expect(dialog.getByRole("alert")).toContainText("同名的 worktree 目录或分支已经存在");
+    expect(existsSync(join(root, "sigo.worktrees", "dup"))).toBe(false);
+    console.log("本机页面新建 worktree", { terminal, target });
   } finally {
     try {
-      await linked?.dispose();
+      await local?.dispose();
     } finally {
       try {
         if (started) setup.core("server", "stop");

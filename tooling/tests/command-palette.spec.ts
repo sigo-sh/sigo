@@ -7,12 +7,13 @@ import { expect, test, type Page } from "@playwright/test";
 import { layoutRpc } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // F3（SIGO-106）：侧栏搜索框和 ⌘K 打开命令面板；能搜普通 live 终端、上报过 agent 状态的终端和 Space，
 // 动作（新建终端、新建 Space、设置、添加手机）能执行；Web 上 ⌘T 留给浏览器，新建终端走 ⌘K 动作。
 // 期望值来自独立来源：终端名和地址由 hc 启动时给出，Space 直接写 core 的 herdr-app 布局文档。
-// Web 经中继跑一遍；桌面直连本机 core，快捷键走 nativeKey（主进程 before-input-event）。
+// 浏览器打本机工作台（本机主人身份，ADR-0014）跑一遍；桌面只验原生壳能力：终端有焦点时 ⌘K 经 nativeKey
+// （主进程 before-input-event）截获，以及桌面独有的 ⌘T 提示与「添加手机」动作。
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -124,24 +125,23 @@ async function searchPalette(page: Page, query: string) {
   return palette;
 }
 
-test("Web：⌘K 命令面板搜终端、Space 并执行动作", async ({ page, browser }) => {
+test("浏览器：⌘K 命令面板搜终端、Space 并执行动作", async ({ page }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   test.setTimeout(180_000);
   const root = mkdtempSync("/tmp/sigo-palette-web-");
   const socket = join(root, "hc.sock");
   const { core, start, report, stop } = isolatedCore(root, socket);
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   let started = false;
   try {
     const { agent, shell } = start();
     started = true;
     report(agent, "b");
     await writeSpaces(socket, [space("sp-palette", "Palette Space", shell)]);
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
-    await linked.signIn(page);
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(linked.remoteHref);
-    await linked.confirmDevices(page);
+    await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     await expect(sidebar.getByRole("button", { name: "跳转到终端或 Space" })).toBeVisible({
       timeout: 20_000,
@@ -261,10 +261,10 @@ test("Web：⌘K 命令面板搜终端、Space 并执行动作", async ({ page, 
     palette = await searchPalette(page, "设置");
     await palette.getByRole("option", { name: /^设置/ }).click();
     await expect(page.getByRole("navigation", { name: "设置" })).toBeVisible({ timeout: 20_000 });
-    console.log("Web 命令面板", { agent, shell, url: page.url() });
+    console.log("浏览器命令面板", { agent, shell, url: page.url() });
   } finally {
     try {
-      await linked?.dispose();
+      await local?.dispose();
     } finally {
       try {
         if (started) stop();

@@ -6,18 +6,41 @@ import { basename, join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { signInAs } from "./account-fixture.ts";
+import { installApiProbe, pageAccessSession } from "./api-probe.ts";
 import { captureScreen, layoutRpc, readProbe, startCore } from "./core-fixture.ts";
 import { environmentRequest } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
-import { installTunnelProbe, pageAccessSession } from "./tunnel-probe.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// 浏览器工作台的观察、接管与布局：所有浏览器都经账号与中继打开电脑（与线上同一路径），
-// 环境是 `sigo login` 挂到账号的真实 Companion + 隔离 core。
+// 浏览器工作台的观察、接管与布局。以浏览器为主的场景打本机工作台（`sigo start` 的本机页面 + 隔离 core，
+// 本机主人身份，ADR-0014）；撤销、经中继打开、断线恢复这些账号与中继路径用 `sigo login` 挂到账号的真实
+// Companion，浏览器经中继的端到端加密隧道打开电脑（与线上同一路径）。
 
-/** 以账号所有者打开这台电脑，等目录出现。 */
+/** 以账号所有者经中继打开这台电脑。 */
 async function openComputer(linked: LinkedEnvironment, page: Page, href = linked.remoteHref) {
   await linked.signIn(page);
   await page.goto(href);
+}
+
+/** 以本机主人打开本机工作台（同一 BrowserContext 共用一个本机会话）。 */
+async function openLocal(local: LocalEnvironment, page: Page, href = local.href) {
+  await local.signIn(page);
+  await page.goto(href);
+}
+
+/** 页面以本机主人身份（cookie）直接发一个工作台请求，返回状态码。 */
+function localRequest(page: Page, path: string, body: unknown) {
+  return page.evaluate(
+    async ([path, body]) =>
+      (
+        await fetch(path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        })
+      ).status,
+    [path, body] as const,
+  );
 }
 
 test.setTimeout(120_000);
@@ -116,10 +139,10 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
   }
 });
 
-test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序", async ({ page, browser }) => {
+test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-ob-");
   const cores: Awaited<ReturnType<typeof startCore>>[] = [];
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     const a = await startCore(join(root, basename(root) + "-a"), "probe-a");
     cores.push(a);
@@ -141,16 +164,14 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     a.update("a");
     b.update("b");
 
-    linked = await startLinkedEnvironment({
-      browser,
+    local = await startLocalEnvironment({
       root,
       coreSocket: a.socketPath,
       coreSockets: [b.socketPath],
     });
-    const { target } = linked;
-    const origin = new URL(linked.remoteHref).origin;
+    const { origin } = local;
     const screen = await captureScreen(page);
-    await openComputer(linked, page);
+    await openLocal(local, page);
     const linkA = page.getByRole("link", { name: "probe-a" });
     const linkB = page.getByRole("link", { name: "probe-b" });
     await expect(linkA).toBeVisible();
@@ -162,54 +183,13 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     const terminalPath = /^\/computers\/([^/]+)\/terminals\/([^/]+)\/([^/]+)$/;
     const [, environmentId, coreA, addressA] = terminalPath.exec(pathA.pathname) ?? [];
     const [, environmentB, coreB, addressB] = terminalPath.exec(pathB.pathname) ?? [];
-    expect(environmentId).toBeTruthy();
+    expect(environmentId).toBe(local.environmentId);
     expect(environmentB).toBe(environmentId);
     expect(coreA).toBeTruthy();
     expect(coreB).toBeTruthy();
     expect(coreA).not.toBe(coreB);
     expect(addressA).toBe("t7");
     expect(addressB).toBe("t7");
-
-    // 没登录账号的浏览器打开深链看不到终端：环境工作台是受保护路由，先去登录页；隧道里没有会话的观察请求被拒。
-    const anonymous = await browser.newPage();
-    try {
-      await anonymous.goto(pathB.href);
-      await expect(anonymous.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
-      expect(new URL(anonymous.url()).pathname).toBe("/login");
-      // 登录页带着原地址（path 加 search），登录后回到这个终端。
-      expect(redirectOf(anonymous.url(), origin)).toEqual(placeOf(pathB.href));
-      await expect(anonymous.locator("canvas")).toHaveCount(0);
-      expect((await environmentRequest(target, "/api/observe", {}, null)).status).toBe(401);
-    } finally {
-      await anonymous.close();
-    }
-
-    // 拿着本页的 AccessSession 伪造持钥证明也不能观察。
-    const session = (await pageAccessSession(page)) ?? null;
-    const challenge = await environmentRequest(
-      target,
-      "/api/challenge",
-      { purpose: "observe" },
-      session,
-    );
-    expect(challenge.status).toBe(200);
-    const { challenge: token } = challenge.body as { challenge: string };
-    const forgery = await environmentRequest(
-      target,
-      "/api/observe",
-      {
-        challenge: token,
-        key: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "A".repeat(43) },
-        signature: "A".repeat(86),
-        reference: {
-          environmentId,
-          coreId: coreB,
-          address: "t7",
-        },
-      },
-      session,
-    );
-    expect(forgery.status).toBe(403);
 
     await linkA.click();
     await expect(page.locator("canvas")).toBeVisible();
@@ -233,24 +213,6 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
       console.log("真实探针刷新前后 PID 与 PTY 尺寸", before.pid, before.grid, after.grid);
     }
 
-    // 环境 id 是路径段：不合法时回「我的电脑」，不当成失效的终端链接。
-    const badComputer = new URL(pathB);
-    badComputer.pathname = "/computers/missing-environment";
-    await page.goto(badComputer.href);
-    await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe("/");
-    // 格式合法、但不在这个账号下的环境 id（用户故事 8、9）：说明账号里没有这台电脑，能回「我的电脑」，不白屏。
-    const strangerComputer = new URL(pathB);
-    strangerComputer.pathname = "/computers/0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
-    await page.goto(strangerComputer.href);
-    await expect(page.getByRole("heading", { name: "无法打开这台电脑" })).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page.getByText("账号里没有这台电脑")).toBeVisible();
-    await expect(page.locator("canvas")).toHaveCount(0);
-    await page.getByRole("link", { name: "回到我的电脑" }).click();
-    await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe("/");
     // 终端地址指向已不存在的 core 或终端：可返回的错误态，不连终端流。
     for (const pathname of [
       `/computers/${environmentId}/terminals/missing-core/t7`,
@@ -265,12 +227,8 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     }
     await page.goto(pathB.href);
     await expect.poll(screen).toContain("KEYS[6263]");
-    await page.getByRole("link", { name: /账号与设备/ }).click();
-    await page.getByRole("button", { name: "退出这台电脑" }).click();
-    await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
-    await expect(page.locator("canvas")).toHaveCount(0);
   } finally {
-    await linked?.dispose();
+    await local?.dispose();
     try {
       await Promise.all(cores.map((core) => core.stop()));
     } finally {
@@ -318,22 +276,23 @@ async function caretCell(page: Page) {
 
 /** 记下页面经隧道发出的终端输入（加密前的请求体）。 */
 async function captureInput(page: Page) {
-  const probe = await installTunnelProbe(page);
+  const probe = await installApiProbe(page);
   const inputs = async () =>
     (await probe.requests("/api/terminal/input")).map(({ body }) => body as CapturedInput);
   return { probe, inputs };
 }
 
 test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸", async ({ page, browser }) => {
+  // 两个 BrowserContext 各兑换一个本机主人会话：两个独立的接管范围，与两台设备同理。
   const root = mkdtempSync("/tmp/hb-tc-");
   const other = await browser.newPage({
     viewport: { width: 420, height: 700 },
   });
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     core = await startCore(join(root, "core"), "control-probe");
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const [firstScreen, secondScreen, first, second] = await Promise.all([
       captureScreen(page),
       captureScreen(other),
@@ -341,10 +300,9 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       captureInput(other),
     ]);
     for (const device of [page, other]) {
-      await openComputer(linked, device);
+      await openLocal(local, device);
       await device.getByRole("link", { name: "control-probe" }).click();
     }
-    await linked.confirmDevices(page, other);
     for (const device of [page, other]) {
       await expect(device.locator("canvas")).toBeVisible();
       await expect(device.locator('[data-slot="pane-grid"]')).toBeVisible();
@@ -398,19 +356,10 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     await typeInTerminal(loser, "D");
     await expect.poll(firstScreen).toContain(`KEYS[${winnerLetter}${loserLetter}440d]`);
     await expect(winner.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");
-    // 被接走后，旧回执连同本页的 AccessSession 也不能再发输入或改尺寸。
-    const winnerSession = (await pageAccessSession(winner)) ?? null;
+    // 被接走后，旧回执连同本页的会话也不能再发输入或改尺寸。
     const stale = await Promise.all(
-      [oldInput.command, { kind: "resize", cols: 17, rows: 9 }].map(
-        async (command) =>
-          (
-            await environmentRequest(
-              linked!.target,
-              "/api/terminal/input",
-              { ...oldInput, command },
-              winnerSession,
-            )
-          ).status,
+      [oldInput.command, { kind: "resize", cols: 17, rows: 9 }].map((command) =>
+        localRequest(winner, "/api/terminal/input", { ...oldInput, command }),
       ),
     );
     expect(stale).toEqual([409, 409]);
@@ -465,7 +414,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     }
   } finally {
     await other.close();
-    await linked?.dispose();
+    await local?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -474,16 +423,15 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
   }
 });
 
-test("直接在终端里输入：中文候选回车不进终端，断线后恢复查看，再输入即重新接管", async ({
+test("直接在终端里输入：中文候选回车不进终端，回执丢失时提示，登记过的快捷键不进终端，粘贴与右键不回归", async ({
   page,
-  browser,
 }) => {
   const root = mkdtempSync("/tmp/hb-rr-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     core = await startCore(join(root, "core"), "reconnect-probe");
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const [screen, { probe, inputs }] = await Promise.all([
       captureScreen(page),
       captureInput(page),
@@ -502,12 +450,11 @@ test("直接在终端里输入：中文候选回车不进终端，断线后恢�
         if (path === "/api/terminal/input") return [{ kind: (body as CapturedInput).command.kind }];
         return [];
       });
-    await openComputer(linked, page);
+    await openLocal(local, page);
     await page.getByRole("link", { name: "reconnect-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
     // 桌面和 Web 没有回复框，只在手机端保留。
     await expect(page.getByRole("textbox", { name: "Reply draft" })).toHaveCount(0);
-    const reconnect = page.getByRole("button", { name: "重新连接终端" });
     const output = page.getByRole("region", { name: "终端画面" });
     await output.press("Enter");
     await expect(output).not.toBeFocused();
@@ -562,27 +509,12 @@ test("直接在终端里输入：中文候选回车不进终端，断线后恢�
     await page.keyboard.press("Enter");
     await expect(page.getByText(/不确定输入是否送达/)).toBeVisible();
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d]");
-    // 电脑失联（SIGO-110）：画面留着并调暗，底部给「重试」；电脑回来后点「重试」恢复查看。
-    await linked.companion.stop();
-    const lostBar = page.locator('[data-slot="pane-lost-bar"]');
-    await expect(lostBar).toBeVisible({ timeout: 30_000 });
-    await expect(reconnect).toHaveCount(0);
-
-    await linked.restartCompanion();
+    // 程序自己输出（断线恢复在下面经中继的用例里验）。
     core.update("d");
-    await expect(async () => {
-      if (await lostBar.isVisible()) await lostBar.getByRole("button", { name: "重试" }).click();
-      await expect(lostBar).toHaveCount(0, { timeout: 10_000 });
-    }).toPass({ timeout: 45_000 });
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64]");
     expect(await typed()).toEqual(["你好", "\r"]);
-    if (core.monitor) {
-      const after = await readProbe(core.monitor);
-      expect(after.keys).toBe("e4bda0e5a5bd0d64");
-      console.log("真实断线探针", after);
-    }
+    if (core.monitor) expect((await readProbe(core.monitor)).keys).toBe("e4bda0e5a5bd0d64");
 
-    // 恢复查看后第一次按键：先接管，再送达。
     await output.press("Enter");
     await page.keyboard.type("q");
     await expect.poll(async () => (await typed()).at(-1)).toBe("q");
@@ -622,6 +554,65 @@ test("直接在终端里输入：中文候选回车不进终端，断线后恢�
     if (core.monitor) {
       expect((await readProbe(core.monitor)).keys).toBe("e4bda0e5a5bd0d647178031b040ae7b29879");
     }
+  } finally {
+    await local?.dispose();
+    try {
+      await core?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("经中继：电脑失联时调暗并给「重试」，恢复后再输入即重新接管；会话被结束后「重新连接终端」点一次就回来", async ({
+  page,
+  browser,
+}) => {
+  const root = mkdtempSync("/tmp/hb-rr-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let linked: LinkedEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), "reconnect-probe");
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    const [screen, { inputs }] = await Promise.all([captureScreen(page), captureInput(page)]);
+    const typed = async () =>
+      (await inputs()).flatMap(({ command }) =>
+        command.kind === "data" ? [Buffer.from(command.data, "base64").toString()] : [],
+      );
+    await openComputer(linked, page);
+    await page.getByRole("link", { name: "reconnect-probe" }).click();
+    await expect.poll(screen).toContain("KEYS[]");
+    const reconnect = page.getByRole("button", { name: "重新连接终端" });
+    const output = page.getByRole("region", { name: "终端画面" });
+    await output.press("Enter");
+    await page.keyboard.type("a");
+    await expect.poll(screen).toContain("KEYS[61]");
+
+    // 电脑失联（SIGO-110）：画面留着并调暗，底部给「重试」；电脑回来后点「重试」恢复查看。
+    await linked.companion.stop();
+    const lostBar = page.locator('[data-slot="pane-lost-bar"]');
+    await expect(lostBar).toBeVisible({ timeout: 30_000 });
+    await expect(reconnect).toHaveCount(0);
+
+    await linked.restartCompanion();
+    core.update("d");
+    await expect(async () => {
+      if (await lostBar.isVisible()) await lostBar.getByRole("button", { name: "重试" }).click();
+      await expect(lostBar).toHaveCount(0, { timeout: 10_000 });
+    }).toPass({ timeout: 45_000 });
+    await expect.poll(screen).toContain("KEYS[6164]");
+    expect(await typed()).toEqual(["a"]);
+    if (core.monitor) {
+      const after = await readProbe(core.monitor);
+      expect(after.keys).toBe("6164");
+      console.log("真实断线探针", after);
+    }
+
+    // 恢复查看后第一次按键：先接管，再送达。
+    await output.press("Enter");
+    await page.keyboard.type("q");
+    await expect.poll(async () => (await typed()).at(-1)).toBe("q");
+    await expect.poll(screen).toContain("KEYS[616471]");
 
     // 从页面之外结束访问会话，浏览器凭设备钥重新接入后恢复查看，再输入即重新接管。
     const session = (await pageAccessSession(page)) ?? null;
@@ -641,15 +632,15 @@ test("直接在终端里输入：中文候选回车不进终端，断线后恢�
   }
 });
 
-test("组合中按 Shift+Esc 不退回视口：Chromium 与 Safari 的事件顺序", async ({ page, browser }) => {
+test("组合中按 Shift+Esc 不退回视口：Chromium 与 Safari 的事件顺序", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-se-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     core = await startCore(join(root, "core"), "escape-probe");
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const screen = await captureScreen(page);
-    await openComputer(linked, page);
+    await openLocal(local, page);
     await page.getByRole("link", { name: "escape-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
     const output = page.getByRole("region", { name: "终端画面" });
@@ -693,7 +684,7 @@ test("组合中按 Shift+Esc 不退回视口：Chromium 与 Safari 的事件顺�
     await page.keyboard.press("Shift+Escape");
     await expect(output).toBeFocused();
   } finally {
-    await linked?.dispose();
+    await local?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -702,17 +693,14 @@ test("组合中按 Shift+Esc 不退回视口：Chromium 与 Safari 的事件顺�
   }
 });
 
-test("全屏程序里滚轮与点击不接管：未持有输入权时不发请求，持有后照常上报", async ({
-  page,
-  browser,
-}) => {
+test("全屏程序里滚轮与点击不接管：未持有输入权时不发请求，持有后照常上报", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-wh-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     // 探针像 vim 一样进 alt screen 并开 SGR 鼠标上报。
     core = await startCore(join(root, "core"), "wheel-probe", undefined, { mode: "fullscreen" });
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const [screen, { probe, inputs }] = await Promise.all([
       captureScreen(page),
       captureInput(page),
@@ -729,7 +717,7 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
             ? ["input"]
             : [],
       );
-    await openComputer(linked, page);
+    await openLocal(local, page);
     await page.getByRole("link", { name: "wheel-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
     const gridBefore = core.monitor ? (await readProbe(core.monitor)).grid : undefined;
@@ -753,7 +741,7 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
     await expect.poll(async () => (await typed()).at(-1)?.startsWith("\x1b[<64;")).toBe(true);
     expect((await terminalRequests()).filter((kind) => kind === "control")).toHaveLength(1);
   } finally {
-    await linked?.dispose();
+    await local?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -762,16 +750,16 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
   }
 });
 
-test("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打开", async ({ page, browser }) => {
+test("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打开", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-ln-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     // 探针在第二行画 OSC 8 链接「docs」→ https://sigo.example/doc。
     core = await startCore(join(root, "core"), "link-probe", undefined, { mode: "link" });
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const screen = await captureScreen(page);
-    await openComputer(linked, page);
+    await openLocal(local, page);
     await page.getByRole("link", { name: "link-probe" }).click();
     await expect.poll(screen).toContain("docs");
     // 真实 core 给新接入者的快照会丢掉 OSC 8（只剩文字），所以让程序重画一次，链接经实时流到达。
@@ -807,7 +795,7 @@ test("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打
     await page.keyboard.up(modifier);
     expect(await opened()).toEqual(["https://sigo.example/doc"]);
   } finally {
-    await linked?.dispose();
+    await local?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -869,19 +857,18 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
     viewport: { width: 360, height: 800 },
   });
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     core = await startCore(join(root, basename(root)), "layout-probe");
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     for (const client of [page, phone]) {
-      await openComputer(linked, client);
+      await openLocal(local, client);
       await expect(client.getByRole("link", { name: "layout-probe" })).toBeVisible();
     }
-    await linked.confirmDevices(page, phone);
     // 新建 Space 的入口归侧栏 `+`（SIGO-101）：这里直接写进 core 的布局。
     const href = await page.getByRole("link", { name: "layout-probe" }).getAttribute("href");
     // 终端链接 `/computers/<环境 id>/terminals/<core id>/<终端地址>`：末段是终端地址。
-    const terminal = new URL(href ?? "", linked.remoteHref).pathname.split("/").at(-1);
+    const terminal = new URL(href ?? "", local.href).pathname.split("/").at(-1);
     if (!terminal) throw new Error("侧栏链接缺少终端地址。");
     const pane = { id: "p-eng", type: "block", content: { terminal } };
     const value = {
@@ -925,7 +912,7 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
     if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
   } finally {
     await phone.close();
-    await linked?.dispose();
+    await local?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -940,7 +927,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     viewport: { width: 360, height: 800 },
   });
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     core = await startCore(join(root, basename(root)), "layout-probe");
     const existingPane = {
@@ -987,16 +974,15 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       version: 1,
     });
 
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const desktopScreen = await captureScreen(page);
     const phoneScreen = await captureScreen(phone);
-    const phoneProbe = await installTunnelProbe(phone);
+    const phoneProbe = await installApiProbe(phone);
     await page.setViewportSize({ width: 1280, height: 900 });
     for (const client of [page, phone]) {
-      await openComputer(linked, client);
+      await openLocal(local, client);
       await expect(client.getByText("终端已不可用（t99999）")).toBeVisible();
     }
-    await linked.confirmDevices(page, phone);
     const before = core.monitor ? await readProbe(core.monitor) : undefined;
 
     // 固定两个设备提交同一版本的顺序，避免依赖请求碰巧重叠：手机的修改先扣在页面里。
@@ -1010,9 +996,11 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(1);
       await splitWithNewTerminal(page, "向右拆分");
-      await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(2, {
-        timeout: 15_000,
-      });
+      // 电脑的修改已写进 core（版本 2）就放行手机：扣住的请求要在页面的请求超时（10 s）内送出，
+      // 不等新窗格在页面上出现（真实 core 下新终端进目录要等下一轮刷新，放行后两边都要看到三个窗格）。
+      await expect
+        .poll(async () => (await layoutRpc(core!.socketPath, "doc.get")).result.version)
+        .toBe(2);
     } finally {
       await phoneProbe.release();
     }
@@ -1202,7 +1190,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
   } finally {
     await phone.close();
-    await linked?.dispose();
+    await local?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -1340,6 +1328,66 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect(page.getByRole("heading", { name: "已退出这台电脑" })).toBeVisible();
     await page.getByRole("button", { name: "重新连接" }).click();
     await expect(page.getByRole("link", { name: "全部终端" })).toBeVisible();
+    await page.goto(terminalUrl);
+    await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
+    expect(grantRequests).toBe(1);
+
+    // 深链接的访问控制：没登录账号的浏览器打开终端深链看不到终端，环境工作台是受保护路由，先去登录页，
+    // 登录页带着原地址（path 加 search）；隧道里没有会话的观察请求被拒。
+    const deepLink = new URL(terminalUrl);
+    const coreId = /^\/computers\/[^/]+\/terminals\/([^/]+)\/t7$/.exec(deepLink.pathname)?.[1];
+    expect(coreId).toBeTruthy();
+    const anonymous = await browser.newPage();
+    try {
+      await anonymous.goto(deepLink.href);
+      await expect(anonymous.getByRole("heading", { name: "登录 Sigo" })).toBeVisible();
+      expect(new URL(anonymous.url()).pathname).toBe("/login");
+      expect(redirectOf(anonymous.url(), deepLink.origin)).toEqual(placeOf(deepLink.href));
+      await expect(anonymous.locator("canvas")).toHaveCount(0);
+      expect((await environmentRequest(linked.target, "/api/observe", {}, null)).status).toBe(401);
+    } finally {
+      await anonymous.close();
+    }
+    // 拿着本页的 AccessSession 伪造持钥证明也不能观察。
+    const pageSession = (await pageAccessSession(page)) ?? null;
+    const challenge = await environmentRequest(
+      linked.target,
+      "/api/challenge",
+      { purpose: "observe" },
+      pageSession,
+    );
+    expect(challenge.status).toBe(200);
+    const { challenge: token } = challenge.body as { challenge: string };
+    const forgery = await environmentRequest(
+      linked.target,
+      "/api/observe",
+      {
+        challenge: token,
+        key: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "A".repeat(43) },
+        signature: "A".repeat(86),
+        reference: { environmentId, coreId, address: "t7" },
+      },
+      pageSession,
+    );
+    expect(forgery.status).toBe(403);
+    // 环境 id 是路径段：不合法时回「我的电脑」，不当成失效的终端链接。
+    const badComputer = new URL(deepLink);
+    badComputer.pathname = "/computers/missing-environment";
+    await page.goto(badComputer.href);
+    await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/");
+    // 格式合法、但不在这个账号下的环境 id（用户故事 8、9）：说明账号里没有这台电脑，能回「我的电脑」，不白屏。
+    const strangerComputer = new URL(deepLink);
+    strangerComputer.pathname = "/computers/0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
+    await page.goto(strangerComputer.href);
+    await expect(page.getByRole("heading", { name: "无法打开这台电脑" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText("账号里没有这台电脑")).toBeVisible();
+    await expect(page.locator("canvas")).toHaveCount(0);
+    await page.getByRole("link", { name: "回到我的电脑" }).click();
+    await expect(page.getByRole("heading", { name: "我的电脑" })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/");
     await page.goto(terminalUrl);
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
     expect(grantRequests).toBe(1);

@@ -16,7 +16,8 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 | 层        | 入口                                                                                                      | 适合抓                                                                            | 不能证明                           |
 | --------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------- |
 | 协议夹具  | `tooling/tests/*.spec.ts` 内的 `createServer` / `startCore` 夹具分支、`notifications.spec.ts` 内联 socket | grant 单次、API 鉴权、布局版本冲突、通知去重、中继密文与重放拒绝、UI 状态流转     | hc 线协议兼容、真实 PTY 字节和尺寸 |
-| 浏览器    | Playwright `page` + `runCompanion` + 协议夹具                                                             | 跨 UI↔网络边界的用户旅程、DOM 角色、canvas 画面、输入法、断线恢复                 | 生产 core 的实际行为               |
+| 本机页面  | Playwright `page` + `startLocalEnvironment`（`sigo start` 本机工作台，本机主人）+ 协议夹具或隔离 core     | 观察、接管、Spaces、Inbox、命令面板、窗格、布局、新建终端等以浏览器为主的用户旅程 | 账号、中继、受信设备、生产 core    |
+| 账号中继  | Playwright `page` + `startLinkedEnvironment`（本地 Worker + `sigo login` 挂账号的 Companion）             | 登录、经中继打开电脑、grant、新设备、批准、撤销、恢复、断线恢复、手机与推送       | 生产 core、真实 Cloudflare 中继    |
 | 真实 core | 同一套 Playwright 用例 + `SIGO_TEST_HC`                                                                   | hc `hello` / `terminal.attach` / `doc.*` 兼容、真实 PTY、接管、CLI 直连、通知状态 | 真机、外部中继和推送服务           |
 | 桌面      | `_electron` + 真实 core（`SIGO_TEST_DESKTOP=1`）                                                          | Electron 桥、离线发现、窗口生命周期、桌面键盘路径                                 | 无图形会话时不可执行               |
 | 真机      | 无自动化入口，按 README 手工验收                                                                          | iOS/Android 触摸、输入法、旋转、读屏                                              | 不在 CI 覆盖范围                   |
@@ -25,11 +26,12 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 
 选择顺序：
 
-1. 只涉及 API 状态、grant、密文、版本冲突：放协议夹具，用 `request` 或页面驱动，不启真实 core。
-2. 涉及页面可见结果或跨页面流程：加浏览器层，仍优先夹具。
-3. 涉及 hc 线协议、PTY 输出/尺寸、`hc attach`、真实终端状态：必须跑真实 core。
-4. 只有 Electron 壳、离线发现、窗口关闭/重开：用桌面层。
-5. 只有真机能力（触摸、系统输入法、旋转、读屏、推送到达）：手工验收，明确标未验证。
+1. 只涉及 API 状态、grant、密文、版本冲突：放协议夹具，用 `request` 或页面驱动，不启真实 core。工作台接口在三种传输上的一致性归 `workbench-contract.spec.ts`（加用例，不加 e2e）。
+2. 涉及页面可见结果或跨页面流程：加浏览器层，默认打本机页面（`startLocalEnvironment`），仍优先夹具。不起账号服务、中继和 GitHub 替身。
+3. 只有账号、中继、受信设备语义时（登录、经中继打开电脑、新设备、批准、撤销、恢复、电脑失联后重试、AccessSession、设备显示名、手机与推送）才用账号中继层（`startLinkedEnvironment`）。本机页面和受信设备同时在场（例如本机看到「Ada 的 iPhone 刚输入过」、手机看到「这台电脑」）用 `linked.signInLocal(page)` 让页面走同一个 Companion 的本机页面。
+4. 涉及 hc 线协议、PTY 输出/尺寸、`hc attach`、真实终端状态：必须跑真实 core。
+5. 只有原生壳能力（标题栏、菜单快捷键截获 `nativeKey`、托盘、开机自启、深链、系统通知、窗口关闭/重开、Companion 宿主生命周期、`sigo-local://` 协议转发）：用桌面层。桌面窗口和本机页面连同一个 Companion API（ADR-0014），环境能力不在桌面层重复验。
+6. 只有真机能力（触摸、系统输入法、旋转、读屏、推送到达）：手工验收，明确标未验证。
 
 反向自查：改了 `contexts/terminals` 的 attach/尺寸/输入、`contexts/access` 的 grant 兑换与设备校验、`contexts/layout` 的文档版本、`contexts/environment` 的中继或 `contexts/notifications` 的投递状态时，问一句「现有 spec 里哪条会红」。没有就补一条，不要只跑绿。
 
@@ -101,13 +103,14 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 
 不要重写启动逻辑。
 
-- `tooling/tests/linked-environment.ts` 的 `startLinkedEnvironment({ browser, root, coreSocket, coreSockets?, env? })`：本地 Worker + `sigo login` 挂到账号的真实 Companion，一步到位；返回 `target`（给 `environment-client.ts` 的隧道请求用）、`remoteHref`、`signIn(page)`、`trust(device)`（Node 侧设备经 grant 接入，返回 AccessSession）、`confirmDevices(...pages)`（多浏览器用例先收起「新设备已连接」横幅，避免 `getByRole("status")` 撞车）、`restartCompanion()`、`dispose()`。浏览器、手机和推送相关的新用例默认用它。
-- `tooling/tests/tunnel-probe.ts` 的 `installTunnelProbe(page)`：浏览器经中继的请求走加密隧道，`page.route` 拦不到；它在页面里记下加密前的请求体，能按路径扣住下一条请求（`hold`/`release`，固定并发顺序）或在环境处理后丢掉回复（`lose`，模拟回执丢失）。`pageAccessSession(page)` 读本标签页的 AccessSession，配合 `environmentRequest` 从 Node 侧重放或伪造请求。
+- `tooling/tests/local-environment.ts` 的 `startLocalEnvironment({ root, coreSocket, coreSockets?, env? })`：`sigo start` 起的真实 Companion，不挂账号、不连中继，以浏览器为主的新用例默认用它。返回 `origin`（本机监听）、`environmentId`、`href`（`/computers/<环境 id>`）、`signIn(page)`（读状态目录的本机凭据签一次性 token，在 `/api/local/session` 换成 cookie 放进页面的 BrowserContext）、`owner()`（Node 侧本机主人，带 cookie 直接 POST 本机监听）、`env`、`companion`、`dispose()`。两个「设备」用两个 BrowserContext（`browser.newPage()`），各自 `signIn`，是两个独立的接管范围；本机主人彼此显示为「另一个窗格」，设备看到的是「这台电脑」。页面直接发请求用 `page.evaluate(() => fetch("/api/…"))`（cookie 自动带上）。本机 Companion 重启会轮换凭据、旧 cookie 失效，断线恢复类场景留在账号中继层。
+- `tooling/tests/linked-environment.ts` 的 `startLinkedEnvironment({ browser, root, coreSocket, coreSockets?, env? })`：本地 Worker + `sigo login` 挂到账号的真实 Companion，一步到位；返回 `target`（给 `environment-client.ts` 的隧道请求用）、`remoteHref`、`signIn(page)`、`signInLocal(page)`（同一个 Companion 的本机页面，返回本机工作台地址）、`trust(device)`（Node 侧设备经 grant 接入，返回 AccessSession）、`confirmDevices(...pages)`（多浏览器用例先收起「新设备已连接」横幅，避免 `getByRole("status")` 撞车）、`restartCompanion()`、`dispose()`。只给账号、中继、受信设备和推送的用例用。
+- `tooling/tests/api-probe.ts` 的 `installApiProbe(page)`：页面发往环境的 `/api/*` 请求，两种传输同一套接口。经中继时请求走加密隧道，`page.route` 拦不到，它记下加密前的请求体、扣住或丢掉隧道帧；本机页面时它包一层同源 `fetch`。能按路径扣住下一条请求（`hold`/`release`，固定并发顺序）或在环境处理后丢掉回复（`lose`，模拟回执丢失）。扣住的请求仍受页面请求超时（10 s）约束：用独立来源（如 `layoutRpc` 的版本）确认对方已写入就放行，不要等 UI。`pageAccessSession(page)` 读本标签页的 AccessSession（只有中继），配合 `environmentRequest` 从 Node 侧重放或伪造请求。
 - `tooling/tests/companion-fixture.ts` 的 `runCompanion(env)`：按 `@sigo/companion` 声明的 `bin.sigo` 运行 `sigo start`（先 `pnpm build`），返回 `origin`（本机监听，只给中继隧道转入）、`output()`、`stop()`；`runLogin(env)` 跑 `sigo login` 并给出确认地址；`runSigo(env, ...args)` 同步跑任意子命令。测试里不要 `pnpm start`。
 - 账号夹具：`tooling/tests/account-fixture.ts` 的 `startAccountSite({ persistRoot? })`（Web 静态站 + 本地 Worker，`service.restart(whileDown)` 模拟中继重启）、`signInAs`；`apps/relay/test/accounts.ts` 的 `createTestAccount`、`seedSigningKey`（须在服务签第一个 JWT 前调用）、`signWithTestKey`（伪造服务签的 JWT）。跨网用例一律经账号夹具，不再有共享发现密钥。
 - `tooling/tests/observe.spec.ts` 的 `startCore(root, name)`：有 `SIGO_TEST_HC` 时启动真实 core 并创建 6 个占位终端加 `t7` 探针；否则启动内联协议夹具。真实 core 分支返回 `monitor` 和 `direct`，夹具分支返回 `monitor: undefined`。
 - 页面地址用 path 路由（`/computers/<环境 id>/terminals/<core id>/<终端地址>`，`?service=` 保留），不要拼旧的查询串；接管是隐式的，用例靠键入触发，不找接管按钮。
-- 同文件的 `readProbe`、`captureScreen`、`captureInput`、`layoutRpc` 直接复用。`captureScreen` / `captureInput` / `installTunnelProbe` 必须在 `page.goto` 前安装。
+- 同文件的 `readProbe`、`captureScreen`、`captureInput`、`layoutRpc` 直接复用。`captureScreen` / `captureInput` / `installApiProbe` 必须在 `page.goto` 前安装。
 - `tooling/tests/direct-viewer.py` 用独立 PTY 起真实 `hc attach`，发送 `C` 并等待探针画面出现 `43`，打印 `ready`；结束时发送 `0x1c`。
 - 新 spec 需要 `startCore` 时，先把它提升为 `tooling/tests/core-fixture.ts` 再共用；不要复制第三份。
 - 新文件必须放在 `tooling/tests/` 且以 `.spec.ts` 结尾，才能被 `playwright.config.ts` 的 `testMatch` 收集；本地相对导入写 `.js` 后缀。
