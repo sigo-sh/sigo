@@ -230,7 +230,7 @@ class View implements TerminalView {
   write(data: Uint8Array | string): void {
     this.#assertOpen();
     const before = this.#terminal.getScrollbackLength();
-    this.#terminal.write(data);
+    this.#pointer.write(data);
     for (let reply = this.#terminal.readResponse(); reply; reply = this.#terminal.readResponse()) {
       this.#events.emit("reply", reply);
     }
@@ -361,6 +361,7 @@ class View implements TerminalView {
     const next = Math.max(0, Math.min(this.#scrollbackLength(), offset));
     if (next === this.#offset) return;
     this.#offset = next;
+    this.#pointer.onScroll();
     this.#scheduleRender();
     this.#events.emit("scroll", this.getScroll());
   }
