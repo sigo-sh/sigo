@@ -17,9 +17,9 @@ status: accepted
   - 身份：**本机主人**（桌面窗口靠进程边界证明，本机浏览器靠本机凭据，拥有全部权限，含 `AccessPolicy` 与设备管理）；**受信设备**（Access 的设备钥与 AccessSession，权限与现在一致）。
   - 传输都是薄适配层，不含业务逻辑：**桌面协议**（`sigo-local://` handler 把请求转给 utility process 里的 Companion）、**loopback HTTP**（Companion 的 `127.0.0.1` 监听，同时服务 API、本机认证端点和 Web 静态资源）、**中继隧道**（现有路径不变）。桌面协议的转发方式由 SIGO-162 实测后选定为「主进程以本机凭据访问 loopback」，见下文「桌面协议怎么转发」。
 - **能力归属只有一条规则**：环境能力进 Companion API，所有客户端可用（终端目录、画面流、输入、接管、新建、重跑、布局、Inbox 流与标记、仓库投影、core 选择与连接日志、Companion 状态、设备管理与 `AccessPolicy`、添加手机签码、挂账号、首次启动引导状态）；原生壳能力进 Host 接口，仅桌面有。`window.desktopWorkbench` 里属于环境能力的方法全部移进 API，剩下的收成窄的 Host 接口。
-- **本机认证**：只监听回环地址。Companion 每次启动生成高熵本机凭据，写入状态目录内 0600 文件；一次性 token 换 HttpOnly、SameSite=Strict 的 cookie（cookie 名带由状态目录派生的实例标识，多个本机实例互不覆盖），页面随后从地址栏清掉 token。所有本机请求校验 `Host` 为回环地址加端口，非 GET 校验 `Origin`，否则 403。落地（SIGO-160）：凭据文件 `local-credential.json`；token 在 `POST /api/local/session` 兑换；本机直连的 `/api/*` 只认本机主人 cookie，没有就 403，受信设备只经中继隧道进来（隧道转入的请求带 Companion 内存里的隧道密钥，凭它走 Access 的会话与证明）；本机主人接管各端显示「这台电脑」，每次兑换是一个独立的接管范围。
+- **本机认证**：只监听回环地址。Companion 每次启动生成高熵本机凭据（`sigo start` 与桌面托管每次轮换；`pnpm dev` 在开发 Companion 自动重启之间沿用同一份 secret，已打开页面的本机主人 cookie 继续有效，开发入口退出即作废），写入状态目录内 0600 文件；一次性 token 换 HttpOnly、SameSite=Strict 的 cookie（cookie 名带由状态目录派生的实例标识，多个本机实例互不覆盖），页面随后从地址栏清掉 token。所有本机请求校验 `Host` 为回环地址加端口，非 GET 校验 `Origin`，否则 403。落地（SIGO-160）：凭据文件 `local-credential.json`；token 在 `POST /api/local/session` 兑换；本机直连的 `/api/*` 只认本机主人 cookie，没有就 403，受信设备只经中继隧道进来（隧道转入的请求带 Companion 内存里的隧道密钥，凭它走 Access 的会话与证明）；本机主人接管各端显示「这台电脑」，每次兑换是一个独立的接管范围。
 - **查看其他电脑只有一套客户端**：Web 的中继客户端（设备钥存 IndexedDB，不可导出），桌面、本机浏览器、托管 Web 共用。桌面主进程删除 `RemoteComputers` 与 safeStorage 设备钥，账号 Bearer 仍只在主进程，见下文「桌面怎么复用 Web 的中继客户端」。
-- **本机页面登录账号**（SIGO-163）：Sigo 服务的浏览器来源允许列表在 `SIGO_WEB_ORIGIN` 之外接受回环来源（`http://127.0.0.1`、`http://localhost`，任意端口，RFC 8252 §7.3）：CORS、better-auth 受信来源、中继浏览器隧道和客户端元数据判定同一条规则（`isAllowedWebOrigin`）。本机页面用标准 OAuth 跳转登录，起点带 `?origin=<本机页面>`，落点随 OAuth state 存在服务端，交接页只落回该回环来源或 `SIGO_WEB_ORIGIN`。壳里的 `<meta name="sigo-local-service">` 给出这台电脑所用的服务。挂账号是本机主人专用接口 `/api/account/link`（与 `sigo login` 同一实现，挂上后重连中继）。代价：同机任何进程都能在某个回环端口上接住一次登录交接，与原生应用的回环重定向同一威胁模型；多用户共享一台电脑不在范围内。
+- **本机页面登录账号**（SIGO-163）：Sigo 服务的浏览器来源允许列表在 `SIGO_WEB_ORIGIN` 之外接受回环来源（`http://127.0.0.1`、`http://localhost`，任意端口，RFC 8252 §7.3）：CORS、better-auth 受信来源、中继浏览器隧道和客户端元数据判定同一条规则（`isAllowedWebOrigin`）。本机页面用标准 OAuth 跳转登录，起点带 `?origin=<本机页面>`，落点随 OAuth state 存在服务端，交接页只落回该回环来源或 `SIGO_WEB_ORIGIN`。壳里的 `<meta name="sigo-local-service">` 给出这台电脑所用的服务。挂账号是本机主人专用接口 `/api/account/link`（与 `sigo login` 同一实现，挂上后 Companion 自己重连中继）：本机页面不带会话，走设备码；桌面主进程带上 PKCE 登录换来的账号会话（`bearer`），Companion 只用它登记这一次，不落盘、不注销。桌面因此不再直写环境链接，也不再用宿主消息让托管子进程重连中继，命令行 Companion 在服务时挂账号同样立即生效。代价：同机任何进程都能在某个回环端口上接住一次登录交接，与原生应用的回环重定向同一威胁模型；多用户共享一台电脑不在范围内。
 - **契约测试是收敛的安全网**：同一组工作台 API 用例按「传输 × 身份」参数化，跑在每一种传输上（`tooling/tests/workbench-contract.spec.ts`）。传输之间的行为差异必须在那里显式标注偏差和后续票号，消除后删掉标注。
 
 ## Host 接口
@@ -27,7 +27,8 @@ status: accepted
 `window.desktopWorkbench`（Web 里的类型是 `DesktopWorkbench`，经 router context 的 `host` 读）是 Host 接口。判据只有一条：**这件事离开 Electron 主进程还能不能做**。能做的是环境能力，进 Companion API；做不了的才进 Host。定稿时它包含：
 
 - **原生壳**：`titleBar`（macOS 无系统标题栏时页面给红绿灯留位）、`onShortcut`（主进程截获的菜单快捷键）、`loginItem` / `onLoginItemChange`（系统登录项）、`onCompanionChange`（`CompanionHost` 托管的 utility process 在服务与否，窗口据此重连终端流）。托盘、深链、系统通知只在主进程内部，不需要暴露给窗口。
-- **桌面账号会话**：`account` / `signIn` / `cancelSignIn` / `signOut` / `onAccountChange`、`environments`、`relay.{credential, grant}`、`addDeviceLogin.{issue, cancel}`，以及 preload 参数 `service`、`deviceName`。保留在 Host 的理由：桌面登录是 PKCE 加深链（`sigo://` 回调只有主进程收得到），账号 Bearer 用 safeStorage 存在主进程、不进渲染进程。这几条 IPC 都是「主进程拿 Bearer 代办一件窄事」：`environments` 读「我的电脑」，`relay-credential` 只回 15 分钟的中继放行 JWT，`relay-grant` 只为渲染进程的设备公钥代签一次性 grant，`addDeviceLogin` 只签「添加手机」二维码里的一次性登录交接。它们不是环境能力：账号会话属于这台电脑上的桌面 App，不属于 Companion，本机浏览器有自己的账号会话（页面里的 Bearer），手机也有自己的。挪进 Companion API 会让一个浏览器页面能借本机主人身份用桌面的账号会话，而改成把 Bearer 交给渲染进程会让任何渲染进程漏洞拿到长期账号凭据，两种都比现在差。
+- **桌面账号会话**：`account` / `signIn` / `cancelSignIn` / `signOut` / `onAccountChange`、`environments`、`relay.{credential, grant}`、`addDeviceLogin.{issue, cancel}`，以及 preload 参数 `service`、`deviceName`。SIGO-158 收尾 review 复核后维持这一裁定：这些 IPC 留在 Host，不挪进 Companion API。保留在 Host 的理由：桌面登录是 PKCE 加深链（`sigo://` 回调只有主进程收得到），账号 Bearer 用 safeStorage 存在主进程、不进渲染进程。这几条 IPC 都是「主进程拿 Bearer 代办一件窄事」：`environments` 读「我的电脑」，`relay-credential` 只回 15 分钟的中继放行 JWT，`relay-grant` 只为渲染进程的设备公钥代签一次性 grant，`addDeviceLogin` 只签「添加手机」二维码里的一次性登录交接。它们不是环境能力：账号会话属于这台电脑上的桌面 App，不属于 Companion，本机浏览器有自己的账号会话（页面里的 Bearer），手机也有自己的。挪进 Companion API 会让一个浏览器页面能借本机主人身份用桌面的账号会话，而改成把 Bearer 交给渲染进程会让任何渲染进程漏洞拿到长期账号凭据，两种都比现在差。
+- **主进程不读写环境状态目录**：环境 id、挂账号状态都经本机主人 API 问 Companion（`/api/environment`、`/api/account/link/status`），挂账号把账号会话交给 `/api/account/link`；桌面主进程不依赖 `@sigo/environment/server`（边界规则拦截）。设备名（`deviceName`）是这台电脑的主机名，主进程自己读。
 - **不在 Host 里的**：本机环境 id 写在 SPA 壳的本机环境标记（`<meta name="sigo-local-environment">`）里，桌面协议托管的页面与 Companion 托管的本机页面同一种，Web 据此判定「有本机环境连接」；core 选择、连接日志、Companion 状态、首次启动引导、设备管理、添加手机的 ticket、接力上报都已是本机主人 API。
 
 Web 壳因此只按两个正交维度分支：「有没有本机环境连接」决定本机电脑怎么连（有就走同源 `/api`，桌面窗口的同源请求由协议转给 Companion，本机浏览器直连回环），「有没有 Host」只决定原生壳能力和账号材料从哪来。不再有 `shell === "desktop"` 判断，也不再有桌面专用的本机传输：协议只把字面的 `/api/…` 原样转给 Companion，原来的 `/api/computers/<本机>/…` 改写一并删除。
@@ -36,7 +37,7 @@ Web 壳因此只按两个正交维度分支：「有没有本机环境连接」�
 
 ## 取代与修订
 
-- 取代 [ADR-0006](./0006-desktop-hosted-companion.md) 的「工作台直连 core」一条。不登录也能看本机终端的承诺不变，改由本机主人身份经 Companion 实现；Companion 崩溃时画面短暂断开，宿主重启后页面自动重连。同时修订其「单实例」一条：命令行的 Companion 先在运行时，桌面直接连它（见下文）。
+- 取代 [ADR-0006](./0006-desktop-hosted-companion.md) 的「工作台直连 core」一条。不登录也能看本机终端的承诺不变，改由本机主人身份经 Companion 实现；Companion 崩溃时画面短暂断开，宿主重启后页面自动重连。同时修订其「单实例」一条：命令行的 Companion 先在运行时，桌面直接连它（见下文）。另修订其 A1、A2：桌面登录不再在主进程调用 `linkEnvironmentToAccount`、也不再由宿主调 `refreshRelay()`，改经 `/api/account/link` 交给 Companion（见上文「本机页面登录账号」）。
 - 取代 [ADR-0002](./0002-accounts-and-relay-replace-invites.md) 第 8 条中「删除 Companion 本机 Web 界面」与「桌面直接发现本机 core 的路径不经过 Access」的部分：恢复本机页面，但不恢复配对，靠回环监听加本机凭据；桌面经 Companion 以本机主人身份看本机。
 - 修订 [ADR-0011](./0011-web-on-tanstack-start-spa.md)：协议 handler 不再直接处理工作台接口，只把 `/api/…` 原样转给 Companion；router context 从壳的种类改为本机环境连接与 Host 两个维度；`/api/computers/$environmentId/*` 删除。静态托管与 `/api/` 保留前缀不变。
 
@@ -72,9 +73,9 @@ Web 壳因此只按两个正交维度分支：「有没有本机环境连接」�
 
 p95 增加 0.6 ms，在 2 ms 预算内。多出来的是一跳进程间往返（主进程 ↔ utility process），系统负载高时这一跳对调度更敏感（负载约 50 时同一脚本测到改动后 p95 明显变差，改动前也变差），复测请在空闲机器上交替跑。
 
-命令行 Companion 先在运行时（SIGO-164），桌面托管的子进程拿不到单实例锁、回报 `already-running` 后退出，`CompanionHost` 进入 `external`：工作台照常经本机凭据连命令行的 Companion，托盘和设置写「Companion 由命令行运行」，桌面不负责它的生命周期，退出桌面也不停它。主进程盯住持有者进程，它退出（锁随之释放）就转入 `restarting` 并立即接手托管，工作台据这次「不在服务 → 在服务」重连终端流；另有 60 秒兜底重试防进程号复用。反向（桌面先起）仍由单实例锁拒绝命令行。
+命令行 Companion 先在运行时（SIGO-164），桌面启动前先凭状态目录里的本机凭据经 loopback 读 `/api/companion`，确认它在服务就直接进入 `external`，不起 utility process 去抢锁；没确认到（凭据缺失、连不上、超时 2 秒）才起子进程，子进程拿不到单实例锁时回报 `already-running` 后退出，同样进入 `external`。`external` 时：工作台照常经本机凭据连命令行的 Companion，托盘和设置写「Companion 由命令行运行」，桌面不负责它的生命周期，退出桌面也不停它。主进程盯住持有者进程，它退出（锁随之释放）就转入 `restarting` 并立即接手托管，工作台据这次「不在服务 → 在服务」重连终端流；另有 60 秒兜底复查防进程号复用（先走同一个确认，仍在服务就不起子进程）。反向（桌面先起）仍由单实例锁拒绝命令行。
 
-宿主消息只剩生命周期（`ready`、`stop`、`already-running`）、`refresh-relay`。core 选择、连接日志、Companion 状态与首次启动引导已是本机主人 API（`/api/core`、`/api/core/select`、`/api/core/log`、`/api/companion`、`/api/onboarding`、`/api/onboarding/complete`，SIGO-165），桌面只剩 Host 事件 `onCompanionChange(serving)` 报 utility process 的生命周期。设备管理与「添加手机」的 ticket 已是本机主人专用的 `/api/access/*`（SIGO-166）：受信设备调这组端点一律 403 `owner_only`，仍用带证明的 `/api/devices`、`/api/policy`；本机主人调设备端点 403 `device_only`。「添加手机」二维码里的一次性登录交接属于账号会话，账号会话在哪里就由谁签：桌面在主进程（Host 的 `addDeviceLogin`），本机浏览器在页面自己的账号会话。「工作台在看哪个终端」就是窗口自己的查看流；「最后聚焦的终端」由窗口经 `POST /api/handoff/focus` 上报（Companion 重启后按原起点补报）；「电脑是否离开」由主进程按 powerMonitor 经 `POST /api/handoff/presence` 上报。这两个接口只对本机主人开放。
+宿主消息只剩生命周期（`ready`、`stop`、`already-running`）；`refresh-relay` 已删除，挂账号后由 Companion 自己重连中继。core 选择、连接日志、Companion 状态与首次启动引导已是本机主人 API（`/api/core`、`/api/core/select`、`/api/core/log`、`/api/companion`、`/api/onboarding`、`/api/onboarding/complete`，SIGO-165），桌面只剩 Host 事件 `onCompanionChange(serving)` 报 utility process 的生命周期。设备管理与「添加手机」的 ticket 已是本机主人专用的 `/api/access/*`（SIGO-166）：受信设备调这组端点一律 403 `owner_only`，仍用带证明的 `/api/devices`、`/api/policy`；本机主人调设备端点 403 `device_only`。「添加手机」二维码里的一次性登录交接属于账号会话，账号会话在哪里就由谁签：桌面在主进程（Host 的 `addDeviceLogin`），本机浏览器在页面自己的账号会话。「工作台在看哪个终端」就是窗口自己的查看流；「最后聚焦的终端」由窗口经 `POST /api/handoff/focus` 上报（Companion 重启后按原起点补报）；「电脑是否离开」由主进程按 powerMonitor 经 `POST /api/handoff/presence` 上报。这两个接口只对本机主人开放。
 
 ## 桌面怎么复用 Web 的中继客户端（SIGO-167）
 
