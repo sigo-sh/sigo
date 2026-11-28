@@ -1,7 +1,7 @@
 import { CanvasRenderer } from "ghostty-web";
 import type { GhosttyTerminal } from "ghostty-web";
 
-import { DEFAULT_APPEARANCE, parseAppearanceUpdate, wasmColor } from "./appearance.ts";
+import { ANSI_SLOTS, applyAppearanceUpdate, DEFAULT_APPEARANCE, wasmColor } from "./appearance.ts";
 import type { TerminalAppearance, TerminalAppearanceUpdate, TerminalTheme } from "./appearance.ts";
 import { Emitter } from "./emitter.ts";
 import { ghosttyOf } from "./engine.ts";
@@ -101,24 +101,7 @@ function wasmConfig(theme: TerminalTheme, scrollback: number) {
     fgColor: wasmColor(theme.foreground),
     bgColor: wasmColor(theme.background),
     cursorColor: wasmColor(theme.cursor),
-    palette: [
-      theme.black,
-      theme.red,
-      theme.green,
-      theme.yellow,
-      theme.blue,
-      theme.magenta,
-      theme.cyan,
-      theme.white,
-      theme.brightBlack,
-      theme.brightRed,
-      theme.brightGreen,
-      theme.brightYellow,
-      theme.brightBlue,
-      theme.brightMagenta,
-      theme.brightCyan,
-      theme.brightWhite,
-    ].map(wasmColor),
+    palette: ANSI_SLOTS.map((slot) => wasmColor(theme[slot])),
   };
 }
 
@@ -156,10 +139,7 @@ class View implements TerminalView {
   constructor(host: HTMLElement, options: TerminalViewOptions, createInput: CreateInputBackend) {
     assertSize(options.cols, options.rows);
     this.#engine = ghosttyOf(options.engine);
-    this.#appearance = {
-      ...DEFAULT_APPEARANCE,
-      ...parseAppearanceUpdate(options.appearance ?? {}),
-    };
+    this.#appearance = applyAppearanceUpdate(DEFAULT_APPEARANCE, options.appearance ?? {});
     this.#cols = options.cols;
     this.#rows = options.rows;
     this.#scrollback = options.scrollback ?? 10_000;
@@ -297,10 +277,9 @@ class View implements TerminalView {
 
   setAppearance(input: TerminalAppearanceUpdate): void {
     this.#assertOpen();
-    const update = parseAppearanceUpdate(input);
     const previous = this.#appearance;
-    this.#appearance = { ...previous, ...update };
-    const next = this.#appearance;
+    const next = applyAppearanceUpdate(previous, input);
+    this.#appearance = next;
     if (next.fontFamily !== previous.fontFamily) this.#renderer.setFontFamily(next.fontFamily);
     if (next.fontSize !== previous.fontSize) this.#renderer.setFontSize(next.fontSize);
     if (next.cursorStyle !== previous.cursorStyle) this.#renderer.setCursorStyle(next.cursorStyle);
@@ -308,7 +287,7 @@ class View implements TerminalView {
     if (next.fontFamily !== previous.fontFamily || next.fontSize !== previous.fontSize) {
       this.#input.setFont(next.fontFamily, next.fontSize);
     }
-    if (update.theme) {
+    if (next.theme !== previous.theme) {
       // 格子颜色在写入时由 wasm 按建终端时的调色板定死，换主题只能重建终端状态。
       this.#renderer.setTheme(next.theme);
       this.#terminal.free();
@@ -443,7 +422,10 @@ class View implements TerminalView {
         : whole < 0
           ? "\x1b[A"
           : "\x1b[B";
-      this.#events.emit("input", { kind: "wheel", data: arrow.repeat(Math.min(Math.abs(whole), 5)) });
+      this.#events.emit("input", {
+        kind: "wheel",
+        data: arrow.repeat(Math.min(Math.abs(whole), 5)),
+      });
       return;
     }
     this.#setOffset(this.#offset - whole);

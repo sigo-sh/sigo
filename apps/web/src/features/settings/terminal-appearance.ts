@@ -1,5 +1,5 @@
 import { terminalPalette, terminalPaletteName, type TerminalPalette } from "@sigo/design-tokens";
-import type { TerminalTheme } from "@sigo/terminal-view";
+import { ANSI_SLOTS, type TerminalTheme } from "@sigo/terminal-view";
 
 import {
   readAppearance,
@@ -81,46 +81,13 @@ export function currentTerminalPalette(appearance: Appearance, theme: ResolvedTh
   return terminalPalette(appearance.terminalScheme, theme);
 }
 
-/** 调色板转成终端视图的主题；光标同前景色。 */
+/** 调色板转成终端视图的主题；光标同前景色，16 色按 ANSI_SLOTS 的顺序对上调色板。 */
 export function terminalTheme(palette: TerminalPalette): TerminalTheme {
-  const [
-    black,
-    red,
-    green,
-    yellow,
-    blue,
-    magenta,
-    cyan,
-    white,
-    brightBlack,
-    brightRed,
-    brightGreen,
-    brightYellow,
-    brightBlue,
-    brightMagenta,
-    brightCyan,
-    brightWhite,
-  ] = palette.ansi;
   return {
     background: palette.background,
     foreground: palette.foreground,
     cursor: palette.foreground,
-    black,
-    red,
-    green,
-    yellow,
-    blue,
-    magenta,
-    cyan,
-    white,
-    brightBlack,
-    brightRed,
-    brightGreen,
-    brightYellow,
-    brightBlue,
-    brightMagenta,
-    brightCyan,
-    brightWhite,
+    ...Object.fromEntries(ANSI_SLOTS.map((slot, index) => [slot, palette.ansi[index]])),
   };
 }
 
