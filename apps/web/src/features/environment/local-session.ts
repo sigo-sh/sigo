@@ -4,6 +4,8 @@
 
 import { readRelayOrigin } from "@sigo/relay/contract";
 
+import { takeSearchParam } from "../account/page-location.ts";
+
 const MARK = "sigo-local-environment";
 /** Companion 写进壳里的这台电脑所用服务（挂账号的服务或显式配置的中继）；没有时不写。 */
 const SERVICE_MARK = "sigo-local-service";
@@ -31,11 +33,8 @@ export function readLocalServiceMark(): URL | undefined {
  */
 export async function redeemLocalToken(): Promise<void> {
   if (readLocalEnvironmentMark() === undefined) return;
-  const url = new URL(window.location.href);
-  const token = url.searchParams.get("token");
+  const token = takeSearchParam("token");
   if (token === null) return;
-  url.searchParams.delete("token");
-  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   await fetch("/api/local/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
