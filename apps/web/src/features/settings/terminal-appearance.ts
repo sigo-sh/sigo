@@ -1,7 +1,13 @@
 import { terminalPalette, terminalPaletteName, type TerminalPalette } from "@sigo/design-tokens";
 import type { TerminalTheme } from "@sigo/terminal-view";
 
-import type { Appearance, ResolvedTheme, TerminalFont } from "./appearance.ts";
+import {
+  readAppearance,
+  resolvedTheme,
+  type Appearance,
+  type ResolvedTheme,
+  type TerminalFont,
+} from "./appearance.ts";
 
 // 终端外观（DeskAppearance「终端」分节）落到终端视图（@sigo/terminal-view）：字体族、配色。
 // 字号直接取偏好里的数字，不需要换算。
@@ -115,5 +121,19 @@ export function terminalTheme(palette: TerminalPalette): TerminalTheme {
     brightMagenta,
     brightCyan,
     brightWhite,
+  };
+}
+
+/**
+ * 终端配色取外观偏好（DeskAppearance「终端 · 配色」）落到的调色板。换配色会清空终端画面，
+ * 所以配色或主题变了由 TerminalObserver 重连、按新配色重放输出；字体和字号可以就地改。
+ */
+export function currentTerminalLook() {
+  const appearance = readAppearance();
+  const theme = resolvedTheme(appearance.theme);
+  return {
+    look: terminalLook(appearance, theme),
+    theme: terminalTheme(currentTerminalPalette(appearance, theme)),
+    fontFamily: terminalFontFamily(appearance.terminalFont),
   };
 }

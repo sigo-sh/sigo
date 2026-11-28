@@ -14,7 +14,11 @@ import { useDesktopFocus } from "../desktop/desktop-focus.ts";
 import { takeTerminalControl, terminalEvents } from "../environment/environment-api.ts";
 import { useEnvironmentRenewing } from "../environment/use-environment.ts";
 import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
-import { terminalFontFamily, terminalLook } from "../settings/terminal-appearance.ts";
+import {
+  currentTerminalLook,
+  terminalFontFamily,
+  terminalLook,
+} from "../settings/terminal-appearance.ts";
 import {
   readViewportPreference,
   saveViewportPreference,
@@ -34,7 +38,7 @@ import {
   useTerminalFocusRequest,
 } from "./pane-requests.ts";
 import { undeliveredKey } from "./pane-status.ts";
-import { currentTerminalLook, terminalEngine } from "./terminal-surface.ts";
+import { terminalEngine } from "./terminal-surface.ts";
 import {
   canWrite,
   dataCommand,

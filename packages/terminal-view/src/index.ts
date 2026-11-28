@@ -8,7 +8,7 @@ export type {
   TerminalTheme,
 } from "./appearance.ts";
 export { loadTerminalEngine } from "./engine.ts";
-export type { LoadTerminalEngineOptions, TerminalEngine } from "./engine.ts";
+export type { TerminalEngine } from "./engine.ts";
 export { mountTerminalView } from "./view.ts";
 export type {
   TerminalInput,

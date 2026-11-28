@@ -1,4 +1,6 @@
 import { Ghostty } from "ghostty-web";
+// 引擎 wasm 走独立资源地址，由使用方的 Vite 构建产出：桌面 CSP 不放行 data: URL，不能用 ghostty-web 内嵌的那份。
+import wasmUrl from "ghostty-web/ghostty-vt.wasm?url";
 
 /**
  * 已加载的终端引擎（libghostty-vt wasm）。对外不透明：调用方只把它交给 `mountTerminalView`，
@@ -8,31 +10,23 @@ export interface TerminalEngine {
   readonly kind: "terminal-engine";
 }
 
-export interface LoadTerminalEngineOptions {
-  /** wasm 文件地址（如 Vite 的 `ghostty-web/ghostty-vt.wasm?url`）；省略时用 ghostty-web 内嵌的 data URL。 */
-  wasmUrl?: string;
-}
-
 const engines = new WeakMap<TerminalEngine, Ghostty>();
-const loading = new Map<string, Promise<TerminalEngine>>();
+let loading: Promise<TerminalEngine> | undefined;
 
-/** 加载并缓存引擎；同一地址只加载一次，失败时清掉缓存以便重试。 */
-export function loadTerminalEngine(
-  options: LoadTerminalEngineOptions = {},
-): Promise<TerminalEngine> {
-  const key = options.wasmUrl ?? "";
-  const cached = loading.get(key);
-  if (cached) return cached;
-  const pending = (options.wasmUrl ? Ghostty.load(options.wasmUrl) : Ghostty.load()).then(
+/** 加载并缓存引擎；全页只加载一次，失败时清掉缓存以便重试。 */
+export function loadTerminalEngine(): Promise<TerminalEngine> {
+  loading ??= Ghostty.load(wasmUrl).then(
     (ghostty) => {
       const engine: TerminalEngine = Object.freeze({ kind: "terminal-engine" });
       engines.set(engine, ghostty);
       return engine;
     },
+    (error: unknown) => {
+      loading = undefined;
+      throw error;
+    },
   );
-  pending.catch(() => loading.delete(key));
-  loading.set(key, pending);
-  return pending;
+  return loading;
 }
 
 /** 包内取回 ghostty-web 实例；传入伪造对象时直接失败。 */
