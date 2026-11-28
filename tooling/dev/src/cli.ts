@@ -9,6 +9,7 @@ import { loadEnvironmentId } from "@sigo/environment/server";
 import { DEV_USAGE, DevUsageError, parseDevArguments, type CoreChoice } from "./arguments.ts";
 import { DevCompanion } from "./companion-supervisor.ts";
 import { devHome, ensureSharedCore, startIsolatedCore, type DevHome } from "./dev-core.ts";
+import { buildDesktop, startDevDesktop } from "./dev-desktop.ts";
 import { registerInstance } from "./instances.ts";
 import { startViteDev } from "./vite-dev.ts";
 import { repositoryRoot } from "./workspace-sources.ts";
@@ -111,6 +112,8 @@ async function main(): Promise<number> {
   const stateDirectory = join(repositoryRoot, ".scratch/dev/state");
   mkdirSync(stateDirectory, { recursive: true, mode: 0o700 });
 
+  // 桌面跑的是主进程产物：先构建（turbo 缓存命中时很快），失败就不往下起服务。
+  if (parsed.desktop) buildDesktop();
   const core = await connectCore(parsed.core, home);
   const cleanups: (() => Promise<void> | void)[] = [];
   let cleaning: Promise<void> | undefined;
@@ -154,6 +157,20 @@ async function main(): Promise<number> {
     cleanups.push(() => vite.close());
 
     const page = `http://127.0.0.1:${vitePort}/`;
+    // 桌面窗口：客户端连本实例的 Companion，页面取自本实例的 Vite；关掉 App 不影响浏览器与开发服务。
+    const desktop = parsed.desktop
+      ? startDevDesktop({
+          webOrigin: `http://127.0.0.1:${vitePort}`,
+          stateDirectory,
+          userData: join(repositoryRoot, ".scratch/dev/electron"),
+          coreSocket: core.socket,
+          onExit: (code) => {
+            // 本实例收尾时是它自己结束的桌面窗口，不再提示。
+            if (!cleaning) console.log(`桌面窗口已退出（${code ?? "信号"}）；开发服务仍在运行。`);
+          },
+        })
+      : undefined;
+    if (desktop) cleanups.push(() => desktop.stop());
     cleanups.push(
       registerInstance(home, {
         pid: process.pid,
@@ -175,8 +192,8 @@ async function main(): Promise<number> {
 Sigo 开发实例 ${instance}（分支 ${branch}）
   页面        ${page}
   core        ${core.label}：${core.socket}
-  Companion   ${companionOrigin}（状态目录 ${stateDirectory}）
-  本机主人    ${entry.href}（5 分钟内打开一次有效）
+  Companion   ${companionOrigin}（状态目录 ${stateDirectory}）${desktop ? `\n  桌面        Electron pid ${desktop.pid}（页面取自上面的 Vite，连同一个 Companion）` : ""}
+  本机主人    ${entry.href} （5 分钟内打开一次有效）
 
 改 apps/web 热更新；改 Companion / contexts / packages 后 Companion 自动重启。Ctrl+C 退出本实例。
 `);
