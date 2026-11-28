@@ -7,7 +7,7 @@ import {
   type TicketStatus,
 } from "@sigo/access/contract";
 import { accountProviderSchema, type AccountProvider } from "@sigo/accounts/contract";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { use } from "react";
 import { z } from "zod";
 
@@ -118,20 +118,12 @@ export function useAddPhoneAccount(): AddPhoneAccountState {
   };
 }
 
-/** 当前这张码：作废时要用到的 ticket、登录凭据与签它的双方。 */
-let current:
-  | { client: EnvironmentClient; account: AddPhoneAccount; ticket: string; login: string }
-  | undefined;
-
-/** 作废当前这张码（尽力而为：ticket 与登录凭据 5 分钟后也会自然失效）。 */
-async function stopCode(): Promise<void> {
-  const code = current;
-  current = undefined;
-  if (!code) return;
-  await Promise.allSettled([
-    code.client.api.post(OWNER_ACCESS_PATHS.cancelTicket, { json: { ticket: code.ticket } }),
-    code.account.cancelLogin(code.login),
-  ]);
+/** 签出的一张码：作废时要用到的 ticket、登录凭据与签它的双方。 */
+interface IssuedCode {
+  client: EnvironmentClient;
+  account: AddPhoneAccount;
+  ticket: string;
+  login: string;
 }
 
 async function issueTicket(client: EnvironmentClient) {
@@ -140,55 +132,87 @@ async function issueTicket(client: EnvironmentClient) {
   );
 }
 
-/** 签一张新码（先作废上一张）。两边有一边签不出时，作废另一边已签好的部分。 */
-async function startCode(client: EnvironmentClient, account: AddPhoneAccount) {
-  await stopCode();
-  const [issued, login, computers] = await Promise.allSettled([
-    issueTicket(client),
-    account.issueLogin(),
-    // 只用于手机确认页的「账号里的 N 台电脑」与电脑名，读不到就不显示数字。
-    account.computers(),
-  ]);
-  const ticket = issued.status === "fulfilled" ? issued.value : undefined;
-  const handoff = login.status === "fulfilled" ? login.value : undefined;
-  if (!ticket || !handoff) {
+/**
+ * 一个应用实例（QueryClient）里的「添加手机」码：同一时间只有一张，换新码、关掉对话框都会作废上一张。
+ * 签码、查状态、作废分别在对话框和命令面板里调用，经同一个 QueryClient 拿到同一份状态。
+ */
+class AddPhoneCodes {
+  #current: IssuedCode | undefined;
+
+  /** 作废当前这张码（尽力而为：ticket 与登录凭据 5 分钟后也会自然失效）。 */
+  async stop(): Promise<void> {
+    const code = this.#current;
+    this.#current = undefined;
+    if (!code) return;
     await Promise.allSettled([
-      ticket &&
-        client.api.post(OWNER_ACCESS_PATHS.cancelTicket, { json: { ticket: ticket.ticket } }),
-      handoff && account.cancelLogin(handoff.token),
+      code.client.api.post(OWNER_ACCESS_PATHS.cancelTicket, { json: { ticket: code.ticket } }),
+      code.account.cancelLogin(code.login),
     ]);
-    if (issued.status === "rejected") throw issued.reason;
-    if (login.status === "rejected") throw login.reason;
-    return { unavailable: "signed_out" } as const;
   }
-  current = { client, account, ticket: ticket.ticket, login: handoff.token };
-  const listed = computers.status === "fulfilled" ? computers.value : undefined;
-  const self = listed?.find(({ id }) => id === ticket.environmentId);
-  const code = addDeviceCodeSchema.parse({
-    service: handoff.service,
-    environmentId: ticket.environmentId,
-    fingerprint: ticket.fingerprint,
-    ticket: ticket.ticket,
-    login: handoff.token,
-    account: handoff.account.slice(0, 64),
-    ...(handoff.provider && { provider: handoff.provider }),
-    computer: (self?.name || ticket.computer).slice(0, 64) || "Sigo",
-    ...(listed && listed.length > 0 && { computers: listed.length }),
-  });
-  return {
-    link: addDeviceLink(code),
-    expiresAt: Math.min(ticket.expiresAt, handoff.expiresAt),
-  } satisfies AddPhoneCode;
+
+  /** 签一张新码（先作废上一张）。两边有一边签不出时，作废另一边已签好的部分。 */
+  async start(client: EnvironmentClient, account: AddPhoneAccount): Promise<AddPhoneCode> {
+    await this.stop();
+    const [issued, login, computers] = await Promise.allSettled([
+      issueTicket(client),
+      account.issueLogin(),
+      // 只用于手机确认页的「账号里的 N 台电脑」与电脑名，读不到就不显示数字。
+      account.computers(),
+    ]);
+    const ticket = issued.status === "fulfilled" ? issued.value : undefined;
+    const handoff = login.status === "fulfilled" ? login.value : undefined;
+    if (!ticket || !handoff) {
+      await Promise.allSettled([
+        ticket &&
+          client.api.post(OWNER_ACCESS_PATHS.cancelTicket, { json: { ticket: ticket.ticket } }),
+        handoff && account.cancelLogin(handoff.token),
+      ]);
+      if (issued.status === "rejected") throw issued.reason;
+      if (login.status === "rejected") throw login.reason;
+      return { unavailable: "signed_out" };
+    }
+    this.#current = { client, account, ticket: ticket.ticket, login: handoff.token };
+    const listed = computers.status === "fulfilled" ? computers.value : undefined;
+    const self = listed?.find(({ id }) => id === ticket.environmentId);
+    const code = addDeviceCodeSchema.parse({
+      service: handoff.service,
+      environmentId: ticket.environmentId,
+      fingerprint: ticket.fingerprint,
+      ticket: ticket.ticket,
+      login: handoff.token,
+      account: handoff.account.slice(0, 64),
+      ...(handoff.provider && { provider: handoff.provider }),
+      computer: (self?.name || ticket.computer).slice(0, 64) || "Sigo",
+      ...(listed && listed.length > 0 && { computers: listed.length }),
+    });
+    return {
+      link: addDeviceLink(code),
+      expiresAt: Math.min(ticket.expiresAt, handoff.expiresAt),
+    };
+  }
+
+  /** 当前这张码有没有被兑换；没有码时为 null。 */
+  async status(): Promise<TicketStatus | null> {
+    const code = this.#current;
+    if (!code) return null;
+    return ticketStatusSchema.parse(
+      await code.client.api
+        .post(OWNER_ACCESS_PATHS.ticketStatus, { json: { ticket: code.ticket } })
+        .json(),
+    );
+  }
 }
 
-async function readCodeStatus(): Promise<TicketStatus | null> {
-  const code = current;
-  if (!code) return null;
-  return ticketStatusSchema.parse(
-    await code.client.api
-      .post(OWNER_ACCESS_PATHS.ticketStatus, { json: { ticket: code.ticket } })
-      .json(),
-  );
+/** 每个 QueryClient（应用实例）一份；QueryClient 被回收时随之回收。 */
+const codesByQueryClient = new WeakMap<QueryClient, AddPhoneCodes>();
+
+function addPhoneCodes(queryClient: QueryClient): AddPhoneCodes {
+  let codes = codesByQueryClient.get(queryClient);
+  if (!codes) {
+    codes = new AddPhoneCodes();
+    codesByQueryClient.set(queryClient, codes);
+  }
+  return codes;
 }
 
 const addPhoneKey = ["add-phone"] as const;
@@ -201,10 +225,11 @@ const ADD_PHONE_STATUS_MS = 2_000;
  */
 export function useAddPhoneCode(attempt: number, account: AddPhoneAccount) {
   const client = useLocalClient();
+  const codes = addPhoneCodes(useQueryClient());
   return useQuery({
     queryKey: [...addPhoneKey, "code", attempt],
     queryFn: (): Promise<AddPhoneCode> => {
-      return startCode(requireLocalClient(client), account);
+      return codes.start(requireLocalClient(client), account);
     },
     enabled: Boolean(client),
     retry: false,
@@ -217,10 +242,11 @@ export function useAddPhoneCode(attempt: number, account: AddPhoneAccount) {
 /** 当前二维码的状态：等待中轮询，兑换后（「已连接」）或过期后停止；兑换后设备列表随之重读。 */
 export function useAddPhoneStatus(attempt: number, enabled: boolean) {
   const refreshDevices = useRefreshOwnerDevices();
+  const codes = addPhoneCodes(useQueryClient());
   return useQuery({
     queryKey: [...addPhoneKey, "status", attempt],
     queryFn: async () => {
-      const status = await readCodeStatus();
+      const status = await codes.status();
       if (status?.state === "redeemed") refreshDevices();
       return status;
     },
@@ -239,6 +265,6 @@ export function useStopAddPhone(): () => void {
   const queryClient = useQueryClient();
   return () => {
     queryClient.removeQueries({ queryKey: addPhoneKey });
-    void stopCode();
+    void addPhoneCodes(queryClient).stop();
   };
 }
