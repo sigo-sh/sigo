@@ -96,15 +96,13 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "environments",
         // 经中继打开其他电脑的账号材料：只有中继 JWT 与代签 grant，没有 Bearer（SIGO-167）。
         "relay",
-        "devices",
+        "addDeviceLogin",
         "companion",
         "onCompanionChange",
         "core",
         "onboarding",
-        "addPhone",
         "loginItem",
         "onLoginItemChange",
-        "onDevicesChange",
         "onAccountChange",
       ],
     });

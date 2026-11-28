@@ -3,13 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  environmentKeyFingerprint,
-  type AccessPolicy,
-  type PendingApproval,
-  type TicketStatus,
-  type TrustedDevice,
-} from "@sigo/access/contract";
+import { environmentKeyFingerprint, type IssuedTicket } from "@sigo/access/contract";
 import { Access, localWorkbenchUrl, LocalOwnerAuth } from "@sigo/access/server";
 import type { CompanionHolder, CompanionHostKind } from "@sigo/environment/contract";
 import {
@@ -87,45 +81,6 @@ export interface CompanionOptions {
   pushAccessToken?: string;
   /** 「稍后提醒」的时长，默认 1 小时；验收时缩短以观察到点补推。 */
   inboxSnoozeMs?: number;
-  /** 有新设备接入、扫码兑换或新的批准请求时调用（桌面据此刷新「账号与设备」页）。 */
-  onDevicesChange?(): void;
-}
-
-/** 环境本机看到的设备视图：本机持有状态目录即所有者，不需要设备证明。 */
-export interface LocalDevices {
-  policy: AccessPolicy;
-  approvals: PendingApproval[];
-  /** online 来自本守护进程里打开着的连接。 */
-  devices: TrustedDevice[];
-}
-
-/**
- * 环境所有者在本机对设备的操作（桌面「账号与设备」页经主进程调用）。
- * 在守护进程里执行，撤销能立即中止本进程里该设备打开着的连接；返回 false 表示设备或请求已不存在/已过期。
- */
-export interface DeviceOwner {
-  list(): LocalDevices;
-  confirm(deviceId: string): boolean;
-  revoke(deviceId: string): boolean;
-  approve(deviceId: string): boolean;
-  deny(deviceId: string): boolean;
-  setPolicy(policy: AccessPolicy): void;
-}
-
-/** 本机签出的 AddDeviceTicket，连同放进二维码的环境身份。 */
-export interface IssuedTicket {
-  ticket: string;
-  expiresAt: number;
-  environmentId: string;
-  /** 环境公钥指纹（`environmentKeyFingerprint`）。 */
-  fingerprint: string;
-}
-
-/** 「添加手机」：环境本机签发、查看、作废 AddDeviceTicket。 */
-export interface TicketIssuer {
-  issue(): Promise<IssuedTicket>;
-  status(ticket: string): TicketStatus;
-  cancel(ticket: string): void;
 }
 
 export interface Companion {
@@ -145,9 +100,8 @@ export interface Companion {
   switchCore(): void;
   /** 此刻用哪个来源的 core、能不能连上；保存的 core 不在时报告 unreachable，不回退到扫描。 */
   core(signal?: AbortSignal): Promise<CoreReport>;
-  /** 本机所有者的设备管理。 */
-  devices: DeviceOwner;
-  tickets: TicketIssuer;
+  /** 这台电脑的环境 id。 */
+  environmentId: string;
   /** 停止监听和中继连接，中止等待 core 的请求；已开始的 API 收尾后关闭本地存储。 */
   stop(): Promise<void>;
 }
@@ -231,14 +185,9 @@ async function runCompanion(
       },
       onNewDevice(device) {
         console.log(newDeviceNotice(device));
-        options.onDevicesChange?.();
-      },
-      onTicketRedeemed() {
-        options.onDevicesChange?.();
       },
       onApprovalRequest(request) {
         console.log(approvalRequestNotice(request));
-        options.onDevicesChange?.();
       },
       // 推送登记已随撤销删除；让推送循环立刻去网关删掉这台设备的 token。
       onDeviceRevoked: () => notifications.sync(),
@@ -425,6 +374,7 @@ async function runCompanion(
           watchCore,
           handoff: handoffReports,
           accountLink,
+          issueTicket,
         }),
         response,
       );
@@ -507,31 +457,18 @@ async function runCompanion(
     });
   refreshRelay();
 
-  const devices: DeviceOwner = {
-    list: () => ({
-      policy: access.policy(),
-      approvals: access.pendingApprovals(),
-      devices: access.listDevices(),
-    }),
-    confirm: (deviceId) => access.confirmLocalDevice(deviceId),
-    revoke(deviceId) {
-      return access.revokeLocalDevice(deviceId);
-    },
-    approve: (deviceId) => access.approveLocal(deviceId),
-    deny: (deviceId) => access.denyLocal(deviceId),
-    setPolicy: (policy) => access.setLocalPolicy(policy),
-  };
-
-  const tickets: TicketIssuer = {
-    async issue() {
-      const fingerprint = await environmentKeyFingerprint(identity.publicKey, (bytes) =>
-        createHash("sha256").update(bytes).digest(),
-      );
-      return { ...access.issueTicket(), environmentId, fingerprint };
-    },
-    status: (ticket) => access.ticketStatus(ticket),
-    cancel: (ticket) => access.cancelTicket(ticket),
-  };
+  /** 「添加手机」：环境本机签 AddDeviceTicket，带上二维码要的环境身份与电脑名（本机主人经 API 调用）。 */
+  async function issueTicket(): Promise<IssuedTicket> {
+    const fingerprint = await environmentKeyFingerprint(identity.publicKey, (bytes) =>
+      createHash("sha256").update(bytes).digest(),
+    );
+    return {
+      ...access.issueTicket(),
+      environmentId,
+      fingerprint,
+      computer: environmentName().slice(0, 256),
+    };
+  }
 
   return {
     port,
@@ -542,8 +479,7 @@ async function runCompanion(
       agents.refresh();
     },
     core: async (signal) => reportCores(await coreSource(), signal),
-    devices,
-    tickets,
+    environmentId,
     stop() {
       if (!shutdown.signal.aborted) {
         shutdown.abort();

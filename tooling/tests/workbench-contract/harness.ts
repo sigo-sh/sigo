@@ -83,7 +83,10 @@ export type ContractCaseId =
   | "rerun"
   | "unknown-endpoint"
   | "handoff-report"
-  | "oversized-body";
+  | "oversized-body"
+  | "owner-devices"
+  | "owner-tickets"
+  | "device-policy";
 
 export interface WorkbenchTransport {
   /** 传输名，如「桌面协议」「loopback」「中继」。 */
@@ -218,6 +221,8 @@ const PROOF_PURPOSES: Readonly<Record<string, string>> = {
   "/api/inbox": "inbox",
   "/api/inbox/stream": "inbox",
   "/api/inbox/mark": "inbox",
+  "/api/devices": "devices",
+  "/api/policy": "policy",
 };
 
 /**

@@ -1,21 +1,7 @@
-import {
-  accessPolicySchema,
-  pendingApprovalSchema,
-  readAddDeviceLink,
-  ticketStatusSchema,
-  trustedDeviceSchema,
-  type AccessPolicy,
-} from "@sigo/access/contract";
 import { accountProviderSchema } from "@sigo/accounts/contract";
 import { coreCandidateSchema, coreReportSchema } from "@sigo/environment/contract";
 import { accountEnvironmentsSchema, type DeviceKey } from "@sigo/relay/contract";
 import { z } from "zod";
-
-/** 「账号与设备」页上的本机设备操作；由主进程转给本机 Companion 执行。 */
-export type DesktopDeviceAction =
-  | { action: "list" }
-  | { action: "confirm" | "revoke" | "approve" | "deny"; deviceId: string }
-  | { action: "policy"; policy: AccessPolicy };
 
 export interface DesktopWorkbench {
   /** 本机的环境 id（主进程经 preload 给出，未校验）；工作台按它打开本机的 `/computers/$environmentId`。 */
@@ -43,7 +29,11 @@ export interface DesktopWorkbench {
     credential(): Promise<unknown>;
     grant(environmentId: string, key: DeviceKey): Promise<unknown>;
   };
-  devices(request: DesktopDeviceAction): Promise<unknown>;
+  /**
+   * 「添加手机」的一次性登录交接凭据（连同服务与账号显示名）；未登录或这台电脑没挂到账号时为 undefined。
+   * ticket 由窗口经 Companion API 要，二维码在渲染进程拼。
+   */
+  addDeviceLogin: { issue(): Promise<unknown>; cancel(token: string): Promise<void> };
   /** 本机 Companion 的托管状态。 */
   companion: { state(): Promise<unknown> };
   /** 托管状态变化时回调；返回取消订阅。 */
@@ -57,16 +47,12 @@ export interface DesktopWorkbench {
   };
   /** 首次启动引导：是否还要显示；走完后记下，之后的启动直接进工作台。 */
   onboarding: { state(): Promise<unknown>; complete(): Promise<unknown> };
-  /** 「添加手机」：签一张新码（作废上一张）、查看当前码、关掉时作废。 */
-  addPhone: { start(): Promise<unknown>; status(): Promise<unknown>; stop(): Promise<void> };
   /** 「开机时在后台启动 Sigo」：读写系统登录项。 */
   loginItem: { state(): Promise<unknown>; set(openAtLogin: boolean): Promise<unknown> };
   /** 开机启动开关随账号自动改变时回调；返回取消订阅。 */
   onLoginItemChange(listener: () => void): () => void;
   /** 主进程账号状态变化时回调；返回取消订阅。 */
   onAccountChange(listener: () => void): () => void;
-  /** 有新设备、新请求或设备操作完成时回调；返回取消订阅。 */
-  onDevicesChange(listener: () => void): () => void;
 }
 
 declare global {
@@ -111,30 +97,6 @@ export const desktopEnvironmentsSchema = accountEnvironmentsSchema
   })
   .optional();
 export type DesktopEnvironments = NonNullable<z.infer<typeof desktopEnvironmentsSchema>>;
-
-/** 环境本机的设备视图：开关、等待批准的请求与能访问这台电脑的设备。 */
-export const localDevicesSchema = z.object({
-  policy: accessPolicySchema,
-  approvals: z.array(pendingApprovalSchema),
-  devices: z.array(trustedDeviceSchema),
-});
-export type LocalDevices = z.infer<typeof localDevicesSchema>;
-
-/** 设备操作的结果：设备或请求已不存在、已过期时 done 为 false。 */
-export const deviceActionResultSchema = z.object({ done: z.boolean() });
-
-/** 「添加手机」二维码：要画出来的链接（必须是合法的添加设备链接）与毫秒到期时间；未登录时不可用。 */
-export const addPhoneCodeSchema = z.union([
-  z.object({
-    link: z.string().refine((link) => readAddDeviceLink(link) !== undefined),
-    expiresAt: z.number().int(),
-  }),
-  z.object({ unavailable: z.literal("signed_out") }),
-]);
-export type AddPhoneCode = z.infer<typeof addPhoneCodeSchema>;
-
-/** 当前二维码的状态；主进程没有码时为 undefined。 */
-export const addPhoneStatusSchema = ticketStatusSchema.optional();
 
 /** 桌面 core 状态：当前来源能否连上，以及本机扫描到的候选。 */
 export const desktopCoreSchema = z.object({

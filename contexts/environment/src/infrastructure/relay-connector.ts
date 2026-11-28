@@ -54,7 +54,9 @@ function readRequest(plaintext: Uint8Array<ArrayBuffer>): TunnelRequest | "too_l
     !raw ||
     !("path" in raw) ||
     typeof raw.path !== "string" ||
-    !/^\/api\/[a-z]+(?:\/[a-z]+)?$/.test(raw.path) ||
+    // 最多三段小写路径（如 `/api/account/link/status`、`/api/access/devices/revoke`）：本机主人专用端点也要能
+    // 走到 Companion，由它按身份回 403 `owner_only`，而不是在隧道里直接断开。
+    !/^\/api\/[a-z]+(?:\/[a-z]+){0,2}$/.test(raw.path) ||
     !("body" in raw) ||
     typeof raw.body !== "string" ||
     !("session" in raw) ||

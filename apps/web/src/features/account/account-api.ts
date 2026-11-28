@@ -9,6 +9,7 @@ import {
   WEB_SIGN_IN_PATH,
   type AccountProvider,
   type AccountSession,
+  type AddDeviceLogin,
   type DeviceReview,
   type WebHandoff,
 } from "@sigo/accounts/contract";
@@ -170,4 +171,14 @@ export function decideDevice(
 export async function deleteAccount(service: URL): Promise<void> {
   await withSession(service, (account) => account.deleteAccount());
   saveToken(service, undefined);
+}
+
+/** 「添加手机」：凭本页的账号会话签一张一次性登录交接凭据（5 分钟），放进二维码。 */
+export function issueAddDeviceLogin(service: URL, signal?: AbortSignal): Promise<AddDeviceLogin> {
+  return withSession(service, (account) => account.issueAddDeviceLogin(signal));
+}
+
+/** 关掉二维码或换新码时作废没用上的登录交接凭据。 */
+export function cancelAddDeviceLogin(service: URL, token: string): Promise<void> {
+  return withSession(service, (account) => account.cancelAddDeviceLogin(token));
 }

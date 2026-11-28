@@ -1,20 +1,10 @@
 import type { CompanionHolder, CompanionHostState } from "@sigo/environment/contract";
 import { utilityProcess, type UtilityProcess } from "electron";
 
-import {
-  companionMessageSchema,
-  deviceResultSchema,
-  ticketResultSchema,
-  type DeviceAction,
-  type DeviceResult,
-  type HostMessage,
-  type TicketAction,
-  type TicketResult,
-} from "./companion-messages.ts";
+import { companionMessageSchema, type HostMessage } from "./companion-messages.ts";
 import { watchHolderExit } from "./holder-exit.ts";
 
 const STOP_TIMEOUT_MS = 5_000;
-const DEVICE_REQUEST_TIMEOUT_MS = 10_000;
 const MAX_RESTART_DELAY_MS = 30_000;
 /**
  * 另一个 Companion 在服务时的兜底重试间隔。平时靠盯住持有者进程，它一退出就接手；
@@ -40,23 +30,18 @@ export class CompanionHost {
   /** 取消对持有者进程的盯守。 */
   #unwatchHolder: (() => void) | undefined;
   #state: CompanionHostState = { state: "stopped" };
-  #nextRequest = 1;
-  readonly #requests = new Map<number, (result: DeviceResult | TicketResult | undefined) => void>();
   /** 等 Companion 可用的请求（{@link whenServing}）；状态变成可用时一起放行。 */
   readonly #waiting = new Set<() => void>();
-  readonly #onDevicesChange: () => void;
   readonly #onStateChange: (state: CompanionHostState) => void;
 
   constructor(
     entry: string,
     options: {
-      onDevicesChange: () => void;
       /** 托管状态变化时回调（主进程再推给渲染进程和托盘）。 */
       onStateChange?: (state: CompanionHostState) => void;
     },
   ) {
     this.#entry = entry;
-    this.#onDevicesChange = options.onDevicesChange;
     this.#onStateChange = options.onStateChange ?? (() => undefined);
   }
 
@@ -126,18 +111,15 @@ export class CompanionHost {
       if (message.data === "ready") {
         this.#restartDelay = 1_000;
         this.#setState({ state: "running" });
-      } else if (message.data === "devices-changed") this.#onDevicesChange();
-      else if (message.data.kind === "already-running") {
+      } else {
         this.#heldBy = message.data.holder;
         this.#setState({ state: "external", holder: message.data.holder });
         // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage 不是 window.postMessage，没有 targetOrigin 参数。
         child.postMessage("stop");
-      } else this.#requests.get(message.data.id)?.(message.data.result);
+      }
     });
     child.once("exit", (code) => {
       this.#child = undefined;
-      // 进行中的设备操作结果未知：按失败交回，由用户在页面上核对后重试。
-      for (const settle of this.#requests.values()) settle(undefined);
       if (this.#stopping) return;
       if (this.#heldBy) {
         this.#awaitHolderExit(this.#heldBy);
@@ -164,39 +146,6 @@ export class CompanionHost {
   /** 账号链接变了：让 Companion 按新链接重连中继。 */
   refreshRelay(): void {
     this.#post("refresh-relay");
-  }
-
-  /**
-   * 请 Companion 在环境本机执行设备操作。Companion 未运行、超时或本地存储出错时抛错；
-   * 结果未知的操作不自动重试。
-   */
-  async devices(request: DeviceAction): Promise<DeviceResult> {
-    return deviceResultSchema.parse(
-      await this.#request((id) => ({ kind: "devices", id, request })),
-    );
-  }
-
-  /** 请 Companion 在环境本机签发、查看或作废 AddDeviceTicket；失败方式同 devices()。 */
-  async tickets(request: TicketAction): Promise<TicketResult> {
-    return ticketResultSchema.parse(
-      await this.#request((id) => ({ kind: "tickets", id, request })),
-    );
-  }
-
-  // 应答按 id 配对；调用方再按各自的结果 schema 收窄。
-  #request(message: (id: number) => HostMessage): Promise<DeviceResult | TicketResult> {
-    const id = this.#nextRequest++;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => settle(undefined), DEVICE_REQUEST_TIMEOUT_MS);
-      const settle = (result: DeviceResult | TicketResult | undefined) => {
-        clearTimeout(timer);
-        this.#requests.delete(id);
-        if (result) resolve(result);
-        else reject(new Error("Companion request failed."));
-      };
-      this.#requests.set(id, settle);
-      if (!this.#post(message(id))) settle(undefined);
-    });
   }
 
   #post(message: HostMessage): boolean {

@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { expect, test, type Locator } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { launchDesktop } from "./desktop-fixture.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// F5a（SIGO-107）：桌面主进程按终端 cwd 推出 Space 所在仓库，Space 行显示分支、「N 个 worktree」和 ↓N。
+// F5a（SIGO-107）：环境服务（Companion）按终端 cwd 推出 Space 所在仓库，本机工作台的 Space 行显示分支、
+// 「N 个 worktree」和 ↓N。桌面与本机浏览器连同一个 Companion API（ADR-0014），这里打本机工作台。
 // 期望值来自独立来源：测试自己用 git 造仓库、工作树和上游提交，直接写 core 的布局文档，不经 UI。
 // 隔离真实 core（临时 HOME/XDG、显式 socket），结束时停掉。
 
@@ -62,15 +63,13 @@ async function writeSpaces(socketPath: string, spaces: object[]) {
 const row = (sidebar: Locator, name: string) =>
   sidebar.locator('[data-slot="space-row"]').filter({ hasText: name });
 
-test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd 变化后更新，非 git 目录只显示名字 @desktop", async () => {
-  test.skip(
-    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
-    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
-  );
+test("Space 行显示分支、worktree 数和 ↓N，切分支、cwd 变化后更新，非 git 目录只显示名字", async ({
+  page,
+}) => {
+  test.skip(!hc, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
   test.setTimeout(120_000);
   const root = realpathSync(mkdtempSync("/tmp/sigo-space-repo-"));
-  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
-  const socket = join(root, "herdr-core", "default.sock");
+  const socket = join(root, "hc.sock");
   const { env, git } = shell(root);
   const core = (...args: string[]) =>
     execFileSync(hc!, args, {
@@ -102,7 +101,7 @@ test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd �
   mkdirSync(plain);
 
   let started = false;
-  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     core("server", "start");
     started = true;
@@ -130,8 +129,9 @@ test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd �
       space("sp-misc", "misc", inPlain),
     ]);
 
-    app = await launchDesktop(root, undefined, { env });
-    const page = await app.firstWindow({ timeout: 10_000 });
+    local = await startLocalEnvironment({ root, coreSocket: socket, env });
+    await local.signIn(page);
+    await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
 
@@ -148,7 +148,7 @@ test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd �
     await expect(misc.locator('[data-slot="space-branch"]')).toHaveCount(0);
     await expect(misc.locator('[data-slot="space-behind"]')).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await page.screenshot({ path: join(evidence, "desktop-space-repository.png") });
+    await page.screenshot({ path: join(evidence, "local-space-repository.png") });
 
     // 主工作树切到没有上游的分支：分支跟着变，↓N 消失。
     git(repo, "switch", "-q", "-c", "topic");
@@ -177,11 +177,11 @@ test("桌面：Space 行显示分支、worktree 数和 ↓N，切分支、cwd �
     await expect(misc.locator('[data-slot="space-behind"]')).toHaveText("↓1", {
       timeout: 15_000,
     });
-    await page.screenshot({ path: join(evidence, "desktop-space-repository-updated.png") });
-    console.log("桌面 Space 仓库投影", { repo, berth, plain });
+    await page.screenshot({ path: join(evidence, "local-space-repository-updated.png") });
+    console.log("本机工作台 Space 仓库投影", { repo, berth, plain });
   } finally {
     try {
-      await app?.close();
+      await local?.dispose();
     } finally {
       try {
         if (started) core("server", "stop");

@@ -111,7 +111,7 @@ bash tooling/accept/isolated-core.sh desktop "$ROOT"
 
 「账号与设备」页（DeskDevices 画板，工作台侧栏底栏的人像按钮，`/settings/account`）由 `tooling/tests/desktop-devices.spec.ts` 覆盖（同样只需 `SIGO_TEST_DESKTOP=1`）：账号与「我的电脑」、新设备经中继 grant 接入后的「新设备已连接」与「是我」、开关开启后的批准请求与核对码（与设备一侧独立算出的码比对）、拒绝、撤销后会话 401、开关前后用 `sigo devices` 读同一状态目录核对只写本地、退出登录。设备操作经主进程 IPC 转给托管 Companion（utility process）执行，不经云端。
 
-侧栏 Spaces 按电脑分组（SIGO-101）由 `tooling/tests/desktop-spaces.spec.ts` 覆盖（需 `SIGO_TEST_DESKTOP=1` 和 `SIGO_TEST_HC`，约 15 秒）：`herdr-core/` 下两个隔离 core 的 Space 合并在主机名这一组下，界面文字和 aria-label / title 里都不出现 coreId，同名 Space 才附 core 名，组头 `+` 新建的 Space 用 `doc.get` 核对写进所选 core；Spaces 段不超过侧栏 45%、单独滚动、可折叠。登录后在 Web 经中继再验分组和 `+`。
+侧栏 Spaces 按电脑分组（SIGO-101）由 `tooling/tests/spaces-by-computer.spec.ts` 在本机页面覆盖（需 `SIGO_TEST_HC`，约 15 秒；桌面窗口连同一个 Companion API，不在桌面层重复验）：两个隔离 core 的 Space 合并在主机名这一组下，界面文字和 aria-label / title 里都不出现 coreId，同名 Space 才附 core 名，组头 `+` 新建的 Space 用 `doc.get` 核对写进所选 core；Spaces 段不超过侧栏 45%、单独滚动、可折叠；另一个本机会话看到同样的分组和 `+` 结果。
 
 接力（SIGO-79）由 `tooling/tests/desktop-handoff.spec.ts` 覆盖（只需 `SIGO_TEST_DESKTOP=1`，约 50 秒）：工作台窗口经 `POST /api/handoff/focus` 把焦点报给 Companion，主进程把 powerMonitor 的离开状态经 `POST /api/handoff/presence` 报上去（ADR-0014），锁屏 / 解锁用 `app.evaluate(({ powerMonitor }) => powerMonitor.emit("lock-screen"))` 注入，**不锁真实屏幕**。断言只扫一眼不产生、聚焦超过 30 秒后锁屏经中继的 Inbox 流带上指向同一终端的 `handoff`、解锁或设备打开查看流后消失。手机卡片的界面验收走 mobile skill：桌面托管 Companion 挂到 `mobile-account-site.ts`（`MOBILE_SITE_COMPUTER=none` 后用 `sigo login` + 手机输短码挂上，再起桌面）。
 

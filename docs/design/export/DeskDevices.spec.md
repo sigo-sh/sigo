@@ -23,8 +23,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| platform=desktop，requireApproval=true | desktop | implemented | 0 |
-| platform=desktop，requireApproval=false | desktop | implemented | 0 |
+| platform=desktop，requireApproval=true | desktop | implemented | 1 |
+| platform=desktop，requireApproval=false | desktop | implemented | 1 |
 | platform=web，requireApproval=true | web | implemented | 0 |
 | platform=web，requireApproval=false | web | implemented | 0 |
 

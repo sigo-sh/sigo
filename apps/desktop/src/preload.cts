@@ -36,9 +36,12 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     grant: (environmentId: string, key: unknown): Promise<unknown> =>
       electron.ipcRenderer.invoke("relay-grant", environmentId, key),
   },
-  // 设备：主进程转给本机 Companion 执行，渲染进程只发请求、拿结果。
-  devices: (request: unknown): Promise<unknown> =>
-    electron.ipcRenderer.invoke("devices-request", request),
+  // 「添加手机」的一次性登录交接凭据：账号会话在主进程，渲染进程只拿到放进二维码的凭据。
+  addDeviceLogin: {
+    issue: (): Promise<unknown> => electron.ipcRenderer.invoke("account-issue-add-device-login"),
+    cancel: (token: string): Promise<void> =>
+      electron.ipcRenderer.invoke("account-cancel-add-device-login", token),
+  },
   // Companion 托管状态：running / restarting / external（由命令行运行，带持有者）/ stopped。
   companion: {
     state: (): Promise<unknown> => electron.ipcRenderer.invoke("companion-state"),
@@ -60,12 +63,6 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     state: (): Promise<unknown> => electron.ipcRenderer.invoke("onboarding-state"),
     complete: (): Promise<unknown> => electron.ipcRenderer.invoke("onboarding-complete"),
   },
-  // 「添加手机」：主进程签码并拼好二维码内容，渲染进程只画出来并查看状态。
-  addPhone: {
-    start: (): Promise<unknown> => electron.ipcRenderer.invoke("add-phone-start"),
-    status: (): Promise<unknown> => electron.ipcRenderer.invoke("add-phone-status"),
-    stop: (): Promise<void> => electron.ipcRenderer.invoke("add-phone-stop"),
-  },
   // 开机启动开关：主进程读写系统登录项。
   loginItem: {
     state: (): Promise<unknown> => electron.ipcRenderer.invoke("login-item-state"),
@@ -76,11 +73,6 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     const notify = () => listener();
     electron.ipcRenderer.on("login-item-changed", notify);
     return () => electron.ipcRenderer.off("login-item-changed", notify);
-  },
-  onDevicesChange: (listener: () => void): (() => void) => {
-    const notify = () => listener();
-    electron.ipcRenderer.on("devices-changed", notify);
-    return () => electron.ipcRenderer.off("devices-changed", notify);
   },
   onAccountChange: (listener: () => void): (() => void) => {
     const notify = () => listener();

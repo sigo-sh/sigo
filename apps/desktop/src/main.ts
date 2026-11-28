@@ -22,10 +22,8 @@ import {
 } from "electron";
 
 import { DesktopAccount } from "./account.ts";
-import { AddPhone } from "./add-phone.ts";
 import { CompanionClient, type OwnerSession } from "./companion-client.ts";
 import { CompanionHost } from "./companion-host.ts";
-import { deviceActionSchema } from "./companion-messages.ts";
 import { CoreChoice } from "./core-choice.ts";
 import { CoreLog } from "./core-log.ts";
 import { watchPresence } from "./desktop-presence.ts";
@@ -50,11 +48,9 @@ const accountChannels = {
   cancel: "account-cancel-sign-in",
   signOut: "account-sign-out",
   environments: "account-environments",
+  issueAddDeviceLogin: "account-issue-add-device-login",
+  cancelAddDeviceLogin: "account-cancel-add-device-login",
   changed: "account-changed",
-} as const;
-const devicesChannels = {
-  request: "devices-request",
-  changed: "devices-changed",
 } as const;
 const companionChannels = {
   state: "companion-state",
@@ -77,11 +73,6 @@ const loginItemChannels = {
 const relayChannels = {
   credential: "relay-credential",
   grant: "relay-grant",
-} as const;
-const addPhoneChannels = {
-  start: "add-phone-start",
-  status: "add-phone-status",
-  stop: "add-phone-stop",
 } as const;
 
 function isWorkbench(url: string) {
@@ -164,7 +155,6 @@ async function start() {
   const companion = new CompanionHost(
     fileURLToPath(new URL("./companion-process.js", import.meta.url)),
     {
-      onDevicesChange: () => window?.view.webContents.send(devicesChannels.changed),
       onStateChange: () => {
         window?.view.webContents.send(companionChannels.changed);
         void refreshTray();
@@ -314,14 +304,24 @@ async function start() {
     assertWorkbench(event);
     return issueRelayGrant(account, environmentId, key);
   });
-  // 设备操作只交给本机 Companion：开关、批准、撤销都写环境本地，不经云端。
-  ipcMain.handle(devicesChannels.request, async (event, request: unknown) => {
+  // 「添加手机」的一次性登录交接凭据：账号会话在主进程（Host 能力），ticket 由窗口经 API 向 Companion 要。
+  // 未登录或这台电脑没挂到账号时不签（返回 undefined）。
+  ipcMain.handle(accountChannels.issueAddDeviceLogin, async (event) => {
     assertWorkbench(event);
-    const parsed = deviceActionSchema.safeParse(request);
-    if (!parsed.success) throw new Error("Invalid device request.");
-    const result = await companion.devices(parsed.data);
-    if (parsed.data.action !== "list") window?.view.webContents.send(devicesChannels.changed);
-    return result;
+    const owner = account.addDeviceAccount();
+    const login = owner && (await account.issueAddDeviceLogin());
+    if (!owner || !login) return undefined;
+    return {
+      service: owner.service.origin,
+      account: owner.name,
+      ...(owner.provider && { provider: owner.provider }),
+      ...login,
+    };
+  });
+  ipcMain.handle(accountChannels.cancelAddDeviceLogin, (event, token: unknown) => {
+    assertWorkbench(event);
+    if (typeof token !== "string") throw new Error("Invalid add-device login.");
+    return account.cancelAddDeviceLogin(token);
   });
 
   // Companion 托管状态：「账号与设备」页显示，由命令行运行时写明持有者。
@@ -372,21 +372,6 @@ async function start() {
   ipcMain.handle(loginItemChannels.set, (event, openAtLogin: unknown) => {
     assertWorkbench(event);
     return loginItem.set(openAtLogin);
-  });
-
-  // 「添加手机」：ticket 由本机 Companion 签发，登录交接凭据由账号服务签发，二维码内容在主进程拼好。
-  const addPhone = new AddPhone(companion, account);
-  ipcMain.handle(addPhoneChannels.start, (event) => {
-    assertWorkbench(event);
-    return addPhone.start();
-  });
-  ipcMain.handle(addPhoneChannels.status, (event) => {
-    assertWorkbench(event);
-    return addPhone.status();
-  });
-  ipcMain.handle(addPhoneChannels.stop, (event) => {
-    assertWorkbench(event);
-    return addPhone.stop();
   });
 
   // 统一键位层：菜单点选和截获的按键都只发给当前工作台窗口；没开窗口时先把它打开。
@@ -442,8 +427,6 @@ async function start() {
       hostRequest("/api/handoff/focus", { terminal: null, since: Date.now() }).catch(
         (error: unknown) => console.error(error),
       );
-      // 窗口关了二维码也就不在屏幕上：作废还没用上的码。
-      void addPhone.stop();
     });
     void view.loadURL(workbenchUrl).catch((error: unknown) => {
       if (!lifetime.signal.aborted) console.error(error);

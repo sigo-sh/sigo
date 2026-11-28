@@ -1,18 +1,20 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
 import { captureScreen, layoutRpc, startCore } from "./core-fixture.ts";
-import { launchDesktop } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // G6a（SIGO-110）：窗格异常态（DeskStatePanes 画板）。
 // - 进程已退出：探针在隔离的真实 core 里以代码 1 退出，窗格写出代码；「重新运行」后新进程的 pid 与旧的不同
 //   （pid 读 `hc get`，独立于界面），布局里的窗格改放新终端（直接读 core 的 herdr-app 文档）。
-// - 远端电脑失联：停掉 Companion，窗格里的画面还在（xterm 画布上的文字）并调暗，底部写失联；
-//   重启 Companion 后点「重试」恢复，画面重新连上同一程序。
+//   本机页面（本机主人，ADR-0014）跑；桌面连同一个 Companion API，不再单独跑一遍。
+// - 远端电脑失联：经中继打开电脑，停掉 Companion，窗格里的画面还在（xterm 画布上的文字）并调暗，底部写失联；
+//   重启 Companion 后点「重试」恢复，画面重新连上同一程序。本机页面的 Companion 重启会轮换本机凭据
+//   （要重新 `sigo open`），失联条只对经中继打开的电脑有意义，所以这条留在中继上。
 // 接管提示在 control-holder.spec 里和接管流程一起验。
 
 const hc = process.env.SIGO_TEST_HC;
@@ -151,28 +153,27 @@ async function checkExit(page: Page, core: Core, socket: string, first: string, 
   return { first, second, pids: [before.pid, after.pid] };
 }
 
-test("Web：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程", async ({ page, browser }) => {
+test("本机页面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程", async ({ page }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   test.setTimeout(150_000);
   const root = mkdtempSync("/tmp/sigo-pane-exit-");
   const socket = join(root, "hc.sock");
   const core = isolatedCore(root, socket);
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   let started = false;
   try {
     const first = core.start();
     started = true;
     await writeLayout(socket, first);
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
-    await linked.signIn(page);
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(linked.remoteHref);
-    await linked.confirmDevices(page);
+    await page.goto(local.href);
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
-    console.log("Web 重新运行", await checkExit(page, core, socket, first, evidence));
+    console.log("本机页面重新运行", await checkExit(page, core, socket, first, evidence));
   } finally {
     try {
-      await linked?.dispose();
+      await local?.dispose();
     } finally {
       try {
         if (started) core.stop();
@@ -183,42 +184,7 @@ test("Web：程序以代码 1 退出后窗格写出代码，「重新运行」�
   }
 });
 
-test("桌面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程 @desktop", async () => {
-  test.skip(
-    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
-    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
-  );
-  test.setTimeout(120_000);
-  const root = mkdtempSync("/tmp/sigo-pane-exit-desk-");
-  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
-  const socket = join(root, "herdr-core", "default.sock");
-  const core = isolatedCore(root, socket);
-  let started = false;
-  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
-  try {
-    const first = core.start();
-    started = true;
-    await writeLayout(socket, first);
-    app = await launchDesktop(root);
-    const page = await app.firstWindow({ timeout: 10_000 });
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const evidence = join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop");
-    mkdirSync(evidence, { recursive: true });
-    console.log("桌面重新运行", await checkExit(page, core, socket, first, evidence));
-  } finally {
-    try {
-      await app?.close();
-    } finally {
-      try {
-        if (started) core.stop();
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    }
-  }
-});
-
-test("Web：远端电脑失联时保留调暗的最后一帧，「重试」后恢复", async ({ page, browser }) => {
+test("经中继：远端电脑失联时保留调暗的最后一帧，「重试」后恢复", async ({ page, browser }) => {
   test.setTimeout(150_000);
   const root = mkdtempSync("/tmp/sigo-pane-lost-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;

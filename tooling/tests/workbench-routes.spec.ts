@@ -1,21 +1,22 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { installApiProbe } from "./api-probe.ts";
 import { layoutRpc } from "./core-fixture.ts";
-import { launchDesktop } from "./desktop-fixture.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
-import { installTunnelProbe } from "./tunnel-probe.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // SIGO-123：每台电脑的工作台有自己的地址 `/computers/<环境 id>`，选中的空间放在 search 里。
-// - 刷新环境工作台地址，回到同一台电脑、同一个空间（Web 经中继，桌面直连本机 core）；
-// - 前进、后退在空间之间切换不整页重载：中继连接和侧栏折叠状态都保留；
+// - 刷新环境工作台地址，回到同一台电脑、同一个空间；
+// - 前进、后退在空间之间切换不整页重载：环境连接（Inbox 流）和侧栏折叠状态都保留；
 // - 从 Inbox、命令面板跳转后的地址，与手动打开同一页面时一致。
 // SIGO-125：单个终端的地址是嵌套路由 `/computers/<环境 id>/terminals/<core id>/<终端地址>`：
-// - 刷新、在另一个受信浏览器里打开都回到同一个终端；从终端页进设置，返回回到这个终端；
+// - 刷新、在另一个浏览器里打开都回到同一个终端；从终端页进设置，返回回到这个终端；
 // - 指向已不存在的终端或 core 时显示可返回工作台的错误态，不白屏、不连终端流。
+// 打本机工作台（`sigo start` 的本机页面，本机主人身份，ADR-0014）：本机也用真实的环境 id 寻址，没有 `?service=`。
+// 桌面窗口加载同一个 Web 壳、连同一个 Companion，不再单独跑一遍。
 // 期望值来自独立来源：直接写 core 的 herdr-app 布局文档，空间 id、core id 由 core 和测试自己给出。
 
 const hc = process.env.SIGO_TEST_HC;
@@ -175,7 +176,7 @@ async function choose(palette: Locator, query: string, option: RegExp) {
   await expect(palette).toHaveCount(0);
 }
 
-test("Web：环境工作台地址刷新回到同一个空间；前进后退不断中继、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回", async ({
+test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回", async ({
   page,
   browser,
 }) => {
@@ -184,30 +185,30 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
   const root = mkdtempSync("/tmp/sigo-workbench-routes-");
   const socket = join(root, "hc.sock");
   const { start, late, exited, report, stop } = isolatedCore(root, socket);
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   let started = false;
   try {
     const { ask, shell } = start();
     started = true;
     await writeSpaces(socket, [space("sp-alpha", "alpha", ask), space("sp-beta", "beta", shell)]);
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
-    await linked.signIn(page);
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
     await page.setViewportSize({ width: 1280, height: 900 });
-    const tunnel = await installTunnelProbe(page);
-    await page.goto(linked.remoteHref);
-    await linked.confirmDevices(page);
-    const computer = new URL(linked.remoteHref);
-    expect(computer.pathname).toBe(`/computers/${linked.target.environmentId}`);
+    const tunnel = await installApiProbe(page);
+    await page.goto(local.href);
+    const computer = new URL(local.href);
+    // 本机也用真实的环境 id 打开，与账号下其他电脑同一种地址结构（不设 local 特例段）。
+    expect(computer.pathname).toMatch(/^\/computers\/[0-9a-f-]{36}$/);
+    expect(computer.pathname).toBe(`/computers/${local.environmentId}`);
+    await expect(page).toHaveURL(new RegExp(`${computer.pathname}$`), { timeout: 20_000 });
 
-    // 选 beta：地址带上空间和所在 core，仍在这台电脑的工作台下，服务参数保留。
+    // 选 beta：地址带上空间和所在 core，仍在这台电脑的工作台下；本机页面没有服务参数。
     await spaceRow(page, "beta").click();
     await expectSpace(page, "beta");
     const beta = place(page.url());
     expect(beta.pathname).toBe(computer.pathname);
-    expect(beta.search).toMatchObject({
-      service: computer.searchParams.get("service"),
-      space: "sp-beta",
-    });
+    expect(beta.search).toMatchObject({ space: "sp-beta" });
+    expect(beta.search.service).toBeUndefined();
     expect(beta.search.core).toBeTruthy();
 
     // 刷新：回到同一台电脑、同一个空间。
@@ -215,7 +216,7 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     await expectSpace(page, "beta");
     expect(place(page.url())).toEqual(beta);
 
-    // 收起侧栏后在空间之间前进、后退：不整页重载（中继连接、侧栏状态都在同一个页面里），
+    // 收起侧栏后在空间之间前进、后退：不整页重载（环境连接、侧栏状态都在同一个页面里），
     // 侧栏保持收起，电脑没有掉线提示。
     await markDocument(page);
     await spaceRow(page, "alpha").click();
@@ -224,8 +225,8 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     await sidebarOf(page).getByRole("button", { name: "收起侧栏" }).click();
     const shellFrame = page.locator(".workbench-shell");
     await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
-    // 同一文档里悄悄重连也算断：记下接入电脑（connect、grant）、重订 Inbox 流和读账号会话、申请 grant 的次数，
-    // 前进后退之后都不能变多。
+    // 同一文档里悄悄重连也算断：记下接入电脑（connect、grant，本机页面不该有）、重订 Inbox 流和读账号会话、
+    // 申请 grant 的次数，前进后退之后都不能变多。
     const reconnects = async () =>
       (await tunnel.requests()).filter(({ path }) =>
         ["/api/connect", "/api/grant", "/api/inbox/stream"].includes(path),
@@ -266,7 +267,7 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     const terminalPath = new RegExp(`^${computer.pathname}/terminals/([^/]+)/${ask}$`);
     const coreId = terminalPath.exec(fromInbox.pathname)?.[1];
     expect(coreId).toBeTruthy();
-    expect(fromInbox.search).toEqual({ service: computer.searchParams.get("service") });
+    expect(fromInbox.search).toEqual({});
     await expectTerminal(page, "route-ask", ask);
     await expectTerminalFocused(page);
 
@@ -291,7 +292,7 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     await expectSpace(page, "beta");
     expect(place(page.url())).toEqual(beta);
 
-    // 终端地址：刷新回到同一个终端；从终端页进设置，返回回到这个终端；另一个受信浏览器打开落在同一个终端。
+    // 终端地址：刷新回到同一个终端；从终端页进设置，返回回到这个终端；另一个浏览器（独立的本机会话）打开落在同一个终端。
     const terminalHref = new URL(
       `${fromInbox.pathname}?${new URLSearchParams(fromInbox.search)}`,
       computer,
@@ -304,23 +305,24 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     expect(place(page.url())).toEqual(fromInbox);
     await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
     await expect(page.getByRole("heading", { name: "外观" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "设置" })).toBeVisible();
     await page.getByRole("link", { name: "全部终端" }).click();
     await expectTerminal(page, "route-ask", ask);
     expect(place(page.url())).toEqual(fromInbox);
     const other = await browser.newPage();
     try {
-      await linked.signIn(other);
+      await local.signIn(other);
       await other.goto(terminalHref);
       await expectTerminal(other, "route-ask", ask);
       expect(place(other.url())).toEqual(fromInbox);
       await other.screenshot({
-        path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-terminal-route-other-browser.png"),
+        path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "local-terminal-route-other-browser.png"),
       });
     } finally {
       await other.close();
     }
 
-    // 页面读过目录之后才起的终端（Web 的终端目录不轮询）：经 Inbox 打开时先重读目录再连，不显示「已不存在」。
+    // 页面读过目录之后才起的终端（终端目录不轮询）：经 Inbox 打开时先重读目录再连，不显示「已不存在」。
     const lateAsk = late("route-late");
     report(lateAsk, "b");
     const lateEntry = sidebarOf(page).locator(
@@ -350,22 +352,21 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
     await expect(page.locator('[data-slot="terminal-unavailable"]')).toHaveCount(0);
 
     // 终端地址指向已不存在的终端或 core：可返回的错误态，「返回工作台」回到这台电脑的工作台（第一个空间）。
-    const service = computer.searchParams.get("service") ?? "";
     for (const [index, pathname] of [
       `${computer.pathname}/terminals/${coreId}/t99999`,
       `${computer.pathname}/terminals/core-gone/${ask}`,
     ].entries()) {
-      await page.goto(new URL(`${pathname}?${new URLSearchParams({ service })}`, computer).href);
+      await page.goto(new URL(pathname, computer).href);
       await expectUnavailable(
         page,
-        join(process.env.SIGO_EVIDENCE_DIR ?? root, `web-terminal-route-missing-${index}.png`),
+        join(process.env.SIGO_EVIDENCE_DIR ?? root, `local-terminal-route-missing-${index}.png`),
       );
       await expectSpace(page, "alpha");
-      expect(place(page.url())).toEqual({ pathname: computer.pathname, search: { service } });
+      expect(place(page.url())).toEqual({ pathname: computer.pathname, search: {} });
     }
 
     // 地址指向已不存在的空间或 core：侧栏和主区一起回到第一个空间（alpha），只有它按下，
-    // search 里的无效值被换掉，只留服务。
+    // search 里的无效值被换掉（本机页面没有服务参数，search 清空）。
     for (const stale of [
       { ...beta.search, space: "sp-gone" },
       { ...beta.search, core: "core-gone" },
@@ -375,116 +376,15 @@ test("Web：环境工作台地址刷新回到同一个空间；前进后退不�
       await expect(
         sidebarOf(page).locator('[data-slot="space-row"][aria-pressed="true"]'),
       ).toHaveCount(1);
-      await expect
-        .poll(() => place(page.url()))
-        .toEqual({ pathname: beta.pathname, search: { service: beta.search.service } });
+      await expect.poll(() => place(page.url())).toEqual({ pathname: beta.pathname, search: {} });
     }
     await page.screenshot({
-      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-workbench-routes.png"),
+      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "local-workbench-routes.png"),
     });
-    console.log("Web 环境工作台与终端地址", { beta, alpha, fromInbox });
+    console.log("本机工作台与终端地址", { beta, alpha, fromInbox });
   } finally {
     try {
-      await linked?.dispose();
-    } finally {
-      try {
-        if (started) stop();
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    }
-  }
-});
-
-test("桌面：本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间，前进后退在空间之间切换；终端地址刷新回到同一个终端，失效地址可返回 @desktop", async () => {
-  test.skip(
-    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
-    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
-  );
-  test.setTimeout(120_000);
-  const root = mkdtempSync("/tmp/sigo-workbench-routes-desk-");
-  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
-  const socket = join(root, "herdr-core", "default.sock");
-  const { start, stop } = isolatedCore(root, socket);
-  let started = false;
-  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
-  try {
-    const { ask, shell } = start();
-    started = true;
-    await writeSpaces(socket, [space("sp-alpha", "alpha", ask), space("sp-beta", "beta", shell)]);
-    app = await launchDesktop(root);
-    const page = await app.firstWindow({ timeout: 10_000 });
-    // 本机也用真实的环境 id 打开，与账号下其他电脑同一种地址结构（不设 local 特例段）。
-    await expect(page).toHaveURL(/\/computers\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-    const local = new URL(page.url()).pathname;
-
-    await spaceRow(page, "beta").click();
-    await expectSpace(page, "beta");
-    const beta = place(page.url());
-    expect(beta.pathname).toBe(local);
-    expect(beta.search).toMatchObject({ space: "sp-beta" });
-
-    await page.reload();
-    await expectSpace(page, "beta");
-    expect(place(page.url())).toEqual(beta);
-
-    // 收起侧栏后在空间之间后退、前进：同一个文档，侧栏保持收起。
-    await markDocument(page);
-    await spaceRow(page, "alpha").click();
-    await expectSpace(page, "alpha");
-    const alpha = place(page.url());
-    await sidebarOf(page).getByRole("button", { name: "收起侧栏" }).click();
-    const shellFrame = page.locator(".workbench-shell");
-    await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
-    // 侧栏收起后 Space 行不在无障碍树里，按标签栏的面包屑核对当前空间。
-    await page.goBack();
-    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("beta");
-    expect(place(page.url())).toEqual(beta);
-    await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
-    await page.goForward();
-    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("alpha");
-    expect(place(page.url())).toEqual(alpha);
-    await expect(shellFrame).toHaveAttribute("data-sidebar", "collapsed");
-    expect(await sameDocument(page)).toEqual({ marker: "kept", navigations: 1 });
-    await page.getByRole("button", { name: "展开侧栏" }).click();
-    await expect(shellFrame).toHaveAttribute("data-sidebar", "expanded");
-    await page.screenshot({
-      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-workbench-routes.png"),
-    });
-
-    // 终端地址（SIGO-125）：⌘K 打开终端，地址是本机工作台下的终端路由；刷新回到同一个终端；
-    // 从终端页进设置，「返回工作台」回到这个终端。
-    await choose(await openPalette(page), "route-ask", /route-ask/);
-    await expectTerminal(page, "route-ask", ask);
-    await expectTerminalFocused(page);
-    const terminal = place(page.url());
-    const coreId = new RegExp(`^${local}/terminals/([^/]+)/${ask}$`).exec(terminal.pathname)?.[1];
-    expect(coreId).toBeTruthy();
-    expect(terminal.search).toEqual({});
-    await page.reload();
-    await expectTerminal(page, "route-ask", ask);
-    expect(place(page.url())).toEqual(terminal);
-    await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
-    await expect(page.getByRole("navigation", { name: "设置" })).toBeVisible();
-    await page.getByRole("link", { name: "返回工作台" }).click();
-    await expectTerminal(page, "route-ask", ask);
-    expect(place(page.url())).toEqual(terminal);
-    await page.screenshot({
-      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-terminal-route.png"),
-    });
-
-    // 指向已不存在的终端：可返回的错误态，「返回工作台」回到本机工作台。
-    await page.goto(new URL(`${local}/terminals/${coreId}/t99999`, page.url()).href);
-    await expectUnavailable(
-      page,
-      join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-terminal-route-missing.png"),
-    );
-    await expectSpace(page, "alpha");
-    expect(place(page.url()).pathname).toBe(local);
-    console.log("桌面环境工作台与终端地址", { local, beta, terminal });
-  } finally {
-    try {
-      await app?.close();
+      await local?.dispose();
     } finally {
       try {
         if (started) stop();

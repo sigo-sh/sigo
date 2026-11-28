@@ -1,39 +1,20 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { installApiProbe } from "./api-probe.ts";
 import { layoutRpc } from "./core-fixture.ts";
-import { launchDesktop } from "./desktop-fixture.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
-import { installTunnelProbe } from "./tunnel-probe.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // G4（SIGO-105）：拖动窗格之间的分隔线。拖动过程中画面跟手、core 的布局版本不动（不发 intent）；
-// 松手后只写一次 resize-split，权重落进 core 的 herdr-app 文档，第二个客户端和重开的窗口按同一比例显示。
-// 期望值来自独立来源：版本和权重直接读 core 文档，窗格尺寸读浏览器实际布局，发了几次写布局请求读页面实际发出的请求
-// （Web 读中继隧道加密前的请求，桌面读页面的 fetch）。Web 经中继跑，桌面直连本机 core 跑。
+// 松手后只写一次 resize-split，权重落进 core 的 herdr-app 文档，第二个客户端和刷新后的页面按同一比例显示。
+// 期望值来自独立来源：版本和权重直接读 core 文档，窗格尺寸读浏览器实际布局，发了几次写布局请求读页面实际发出的
+// `/api` 请求。打本机页面（本机主人，ADR-0014）；桌面连同一个 Companion API，关窗重开由 desktop.spec 覆盖。
 
 /** 页面依次发出的环境请求路径。 */
 type RequestLog = () => Promise<string[]>;
-
-/** 桌面：记下页面 fetch 的环境接口路径，去掉 `/api/computers/<id>` 的电脑段，与 Web 隧道里的路径同形。要在页面载入前装上。 */
-async function fetchLog(page: Page): Promise<RequestLog> {
-  await page.addInitScript(() => {
-    const paths: string[] = [];
-    Reflect.set(window, "sigoRequests", paths);
-    const native = window.fetch;
-    window.fetch = (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      paths.push(new URL(url, location.href).pathname);
-      return native.call(window, input, init);
-    };
-  });
-  return async () =>
-    (await page.evaluate(() => [...(Reflect.get(window, "sigoRequests") as string[])])).map(
-      (path) => path.replace(/^\/api\/computers\/[^/]+\//, "/api/"),
-    );
-}
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -176,7 +157,7 @@ async function expectRatio(page: Page, ratio: number) {
     .toBe(Math.round(ratio * 100));
 }
 
-test("Web：拖动分隔线跟手、松手写回一次，第二个浏览器和刷新后比例一致", async ({
+test("本机页面：拖动分隔线跟手、松手写回一次，第二个浏览器和刷新后比例一致", async ({
   page,
   browser,
 }) => {
@@ -186,25 +167,24 @@ test("Web：拖动分隔线跟手、松手写回一次，第二个浏览器和�
   const socket = join(root, "hc.sock");
   const core = isolatedCore(root, socket);
   const other = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   let started = false;
   try {
     const terminals = core.start();
     started = true;
     await writeLayout(socket, terminals.left, terminals.right);
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
+    local = await startLocalEnvironment({ root, coreSocket: socket });
     await page.setViewportSize({ width: 1440, height: 900 });
-    const tunnel = await installTunnelProbe(page);
+    const probe = await installApiProbe(page);
     for (const client of [page, other]) {
-      await linked.signIn(client);
-      await client.goto(linked.remoteHref);
+      await local.signIn(client);
+      await client.goto(local.href);
     }
-    await linked.confirmDevices(page, other);
     await expectRatio(page, 0.5);
     await expectRatio(other, 0.5);
 
     const result = await dragDivider(page, socket, 200, async () =>
-      (await tunnel.requests()).map(({ path }) => path),
+      (await probe.requests()).map(({ path }) => path),
     );
     // 第二个浏览器（窗口宽度不同）按同一比例显示。
     await expectRatio(other, result.during.ratio);
@@ -212,66 +192,11 @@ test("Web：拖动分隔线跟手、松手写回一次，第二个浏览器和�
     await page.reload();
     await expectRatio(page, result.during.ratio);
     await page.screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-split.png") });
-    console.log("Web 分隔线拖动", result);
+    console.log("本机页面分隔线拖动", result);
   } finally {
     await other.close();
     try {
-      await linked?.dispose();
-    } finally {
-      try {
-        if (started) core.stop();
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    }
-  }
-});
-
-test("桌面：拖动分隔线跟手、松手写回一次，关窗重开后比例一致 @desktop", async () => {
-  test.skip(
-    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
-    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
-  );
-  test.setTimeout(120_000);
-  const root = mkdtempSync("/tmp/sigo-split-desk-");
-  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
-  const socket = join(root, "herdr-core", "default.sock");
-  const core = isolatedCore(root, socket);
-  let started = false;
-  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
-  const launch = () => launchDesktop(root);
-  try {
-    const terminals = core.start();
-    started = true;
-    await writeLayout(socket, terminals.left, terminals.right);
-    app = await launch();
-    let page = await app.firstWindow({ timeout: 10_000 });
-    // 记请求的钩子在页面载入前装上，重载一次让它生效。
-    const requests = await fetchLog(page);
-    await page.reload();
-    await expectRatio(page, 0.5);
-    const result = await dragDivider(page, socket, -160, requests);
-
-    // 关窗后重开（macOS 上程序留在托盘，activate 重开窗口；其它平台重启程序）。
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
-    await expect.poll(() => app?.windows().length ?? 0).toBe(0);
-    if (process.platform === "darwin") {
-      await app.evaluate(({ app }) => {
-        app.emit("activate", {}, false);
-      });
-    } else {
-      await app.close();
-      app = await launch();
-    }
-    page = await app.firstWindow({ timeout: 10_000 });
-    await expectRatio(page, result.during.ratio);
-    await page.screenshot({
-      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-split.png"),
-    });
-    console.log("桌面分隔线拖动", result);
-  } finally {
-    try {
-      await app?.close();
+      await local?.dispose();
     } finally {
       try {
         if (started) core.stop();

@@ -29,7 +29,7 @@ export const desktopProtocol: WorkbenchTransport = {
     if (started.kind !== "started") throw new Error("Companion 没有启动。");
     const { companion } = started;
     const companionClient = new CompanionClient({ stateDirectory });
-    const environmentId = (await companion.tickets.issue()).environmentId;
+    const environmentId = companion.environmentId;
     const windows: WorkbenchWindow[] = [];
     return {
       environmentId,
