@@ -50,17 +50,17 @@ function describe(state: CompanionHostState): { title: string; detail: string } 
       return { title: "Companion 重启中", detail: "稍后自动恢复，不用重启 App。" };
     case "stopped":
       return { title: "Companion 已停止", detail: "手机暂时无法连接这台电脑。" };
-    case "blocked_by_cli": {
+    case "external": {
       const { headline, detail } = describeCompanionHolder(state.holder);
       return {
         title: headline,
-        detail: `${detail}正在为这台电脑运行 Companion，桌面不再启动第二个。它退出后，桌面会自动接管。`,
+        detail: `${detail}正在为这台电脑运行 Companion，桌面直接连上它，不负责它的启停。它退出后，桌面自动接手。`,
       };
     }
   }
 }
 
-/** Companion 托管状态一节；被命令行 Companion 挡住时写明持有者。 */
+/** Companion 托管状态一节；由命令行运行时写明持有者。 */
 export function DesktopCompanion() {
   const companion = useDesktopCompanion();
   const text = companion.data && describe(companion.data);

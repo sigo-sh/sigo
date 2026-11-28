@@ -14,13 +14,13 @@ import type { DesktopAccountState } from "./account.ts";
  */
 export type TrayStatus =
   | { kind: "online" | "local_only" | "signed_out" | "restarting" | "stopped" }
-  | { kind: "blocked"; holder: CompanionHolder };
+  | { kind: "external"; holder: CompanionHolder };
 
-/** 由托管状态和桌面账号状态算出托盘状态。被挡住、重启中优先于账号状态。 */
+/** 由托管状态和桌面账号状态算出托盘状态。另一个宿主在运行、重启中优先于账号状态。 */
 export function trayStatus(host: CompanionHostState, account: DesktopAccountState): TrayStatus {
   switch (host.state) {
-    case "blocked_by_cli":
-      return { kind: "blocked", holder: host.holder };
+    case "external":
+      return { kind: "external", holder: host.holder };
     case "restarting":
     case "stopped":
       return { kind: host.state };
@@ -52,7 +52,7 @@ function statusLabel(status: TrayStatus): string {
       return "Companion 重启中";
     case "stopped":
       return "Companion 已停止";
-    case "blocked":
+    case "external":
       return describeCompanionHolder(status.holder).headline;
   }
 }

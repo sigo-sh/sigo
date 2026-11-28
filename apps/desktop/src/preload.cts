@@ -36,7 +36,7 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   // 账号下另一台电脑被拒后，组头「重试」让主进程忘掉被拒记录。
   retryComputer: (environmentId: string): Promise<void> =>
     electron.ipcRenderer.invoke("remote-computer-retry", environmentId),
-  // Companion 托管状态：running / restarting / blocked_by_cli（带持有者）/ stopped。
+  // Companion 托管状态：running / restarting / external（由命令行运行，带持有者）/ stopped。
   companion: {
     state: (): Promise<unknown> => electron.ipcRenderer.invoke("companion-state"),
   },
