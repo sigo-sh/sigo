@@ -107,6 +107,8 @@ export interface WorkbenchOptions {
   reruns: TerminalReruns;
   /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；桌面主进程和 Companion 都接入。 */
   repositories?: WorkbenchRepositories;
+  /** 每次读终端目录的成败（Companion 据此记连接日志）：成功时给出运行中的终端数。 */
+  onDirectoryRead?: (result: { live: number } | { error: unknown }) => void;
 }
 
 /** 环境用户的登录 shell 和主目录：新建终端包成 `[shell, "-l", "-c", 命令]`，没有仓库的 Space 在主目录里开。 */
@@ -241,18 +243,27 @@ export async function handleWorkbenchApi(
 
 async function listDirectory(
   request: WorkbenchRequest,
-  { coreSessions, environmentId }: WorkbenchOptions,
+  { coreSessions, environmentId, onDirectoryRead }: WorkbenchOptions,
   access: WorkbenchAccess,
 ): Promise<Response> {
   if (!access.active()) return reject(401, "session_required");
   if (access.authorize("directory", await request.json())) return reject(403, "invalid_proof");
+  let directory: Awaited<ReturnType<typeof listTerminals>>;
   try {
-    const directory = await listTerminals(coreSessions, environmentId);
-    if (!access.active()) return reject(401, "session_required");
-    return send(200, directory);
-  } catch {
+    directory = await listTerminals(coreSessions, environmentId);
+  } catch (error: unknown) {
+    onDirectoryRead?.({ error });
     return reject(503, "core_unavailable");
   }
+  // 目录里也列已结束的终端（窗格要显示退出码）；连接日志只数运行中的。
+  onDirectoryRead?.({
+    live: directory.cores.reduce(
+      (sum, core) => sum + core.terminals.filter(({ state }) => state === "live").length,
+      0,
+    ),
+  });
+  if (!access.active()) return reject(401, "session_required");
+  return send(200, directory);
 }
 
 async function layout(

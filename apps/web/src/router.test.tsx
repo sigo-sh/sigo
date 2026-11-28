@@ -483,10 +483,8 @@ describe("本机环境连接 × Host 两个维度（ADR-0014）", () => {
     expect((await loadAt(path, localBrowser())).pathname).toBe("/login");
   });
 
-  test("没有 Host 的分区按浏览器处理：通用 → 外观，外观不要求登录", async () => {
-    expect((await loadAt("/settings/general", localBrowser())).pathname).toBe(
-      "/settings/appearance",
-    );
+  test("本机浏览器有「通用」（本机 core 与 Companion 状态），默认分区仍是外观，都不要求登录", async () => {
+    expect((await loadAt("/settings/general", localBrowser())).pathname).toBe("/settings/general");
     expect((await loadAt("/settings", localBrowser())).pathname).toBe("/settings/appearance");
   });
 

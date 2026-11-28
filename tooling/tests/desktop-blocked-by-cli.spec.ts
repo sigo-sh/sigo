@@ -95,7 +95,7 @@ test("命令行 Companion 先运行：桌面显示「已在命令行运行」不
   const window = await app.firstWindow({ timeout: 10_000 });
   await window.getByRole("link", { name: "账号与设备" }).click();
   const hosting = window.getByRole("region", { name: "Companion" });
-  await expect(hosting).toContainText("Companion 已在命令行运行");
+  await expect(hosting).toContainText("Companion 由命令行运行");
   await expect(hosting).toContainText(`进程 ${cli.pid}`);
 
   // 只有命令行这一个 Companion：桌面不留托管进程，锁仍归命令行；Web 每次刷新都在线，不来回跳。
@@ -106,7 +106,7 @@ test("命令行 Companion 先运行：桌面显示「已在命令行运行」不
     await expectOnline(page);
     await page.waitForTimeout(1_000);
   }
-  await expect(hosting).toContainText("Companion 已在命令行运行");
+  await expect(hosting).toContainText("Companion 由命令行运行");
 
   // 停掉命令行：桌面在重试间隔内恢复托管，锁归桌面，Web 仍在线。
   await cli.stop();

@@ -3,10 +3,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DESKTOP_PROTOCOL } from "@sigo/accounts/contract";
-import { environmentName, loadEnvironmentId, resolveCoreSource } from "@sigo/environment/server";
+import { environmentName, loadEnvironmentId } from "@sigo/environment/server";
 import type { ShortcutId } from "@sigo/keymap";
 import { isRelayId, readRelayOrigin } from "@sigo/relay/contract";
-import { terminalDirectorySchema, type HandoffPresence } from "@sigo/terminals/contract";
+import type { HandoffPresence } from "@sigo/terminals/contract";
 import {
   app,
   BrowserWindow,
@@ -23,12 +23,9 @@ import { AddPhone } from "./add-phone.ts";
 import { CompanionClient, type OwnerSession } from "./companion-client.ts";
 import { CompanionHost } from "./companion-host.ts";
 import { deviceActionSchema } from "./companion-messages.ts";
-import { CoreChoice } from "./core-choice.ts";
-import { CoreLog } from "./core-log.ts";
 import { watchPresence } from "./desktop-presence.ts";
 import { externalLinkTarget } from "./external-links.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
-import { Onboarding } from "./onboarding.ts";
 import { QuitGuard } from "./quit-guard.ts";
 import { RemoteComputers } from "./remote-computers.ts";
 import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts.ts";
@@ -40,7 +37,6 @@ import { refuse, serveWorkbenchApi } from "./workbench-protocol.ts";
 const scheme = "sigo-local";
 const host = "workbench";
 const workbenchUrl = `${scheme}://${host}/`;
-const directoryChannel = "discover-local-environment";
 const accountChannels = {
   state: "account-state",
   signIn: "account-sign-in",
@@ -53,19 +49,8 @@ const devicesChannels = {
   request: "devices-request",
   changed: "devices-changed",
 } as const;
-const companionChannels = {
-  state: "companion-state",
-  changed: "companion-changed",
-} as const;
-const coreChannels = {
-  state: "core-state",
-  select: "core-select",
-  log: "core-log",
-} as const;
-const onboardingChannels = {
-  state: "onboarding-state",
-  complete: "onboarding-complete",
-} as const;
+/** Companion 生命周期事件（Host 能力）：在服务与否变化时推给窗口，窗口据此重连终端流、补报焦点。 */
+const companionChangedChannel = "companion-changed";
 const loginItemChannels = {
   state: "login-item-state",
   set: "login-item-set",
@@ -160,7 +145,7 @@ async function start() {
     {
       onDevicesChange: () => window?.view.webContents.send(devicesChannels.changed),
       onStateChange: () => {
-        window?.view.webContents.send(companionChannels.changed);
+        window?.view.webContents.send(companionChangedChannel, companion.serving);
         void refreshTray();
         // Companion 重启后不记得桌面的离开状态：按最近一次重新报告（窗口自己补报焦点）。
         if (companion.state.state === "running" && presence) reportPresence(presence);
@@ -173,7 +158,7 @@ async function start() {
     stateDirectory,
     whenServing: (signal) => companion.whenServing(signal),
   });
-  /** 主进程自己的上报（目录读取的连接日志、电脑离开状态、关窗清焦点）用的会话。 */
+  /** 主进程自己的上报（电脑离开状态、关窗清焦点）用的会话。 */
   const hostSession = companionClient.session();
   async function hostRequest(path: string, json: unknown) {
     const response = await hostSession.fetch({
@@ -268,29 +253,6 @@ async function start() {
     )
       throw new Error("Invalid local workbench sender.");
   }
-  // 连接日志：工作台读目录的成败（「连不上本机 core」横幅里的「查看连接日志」）。
-  const coreLog = new CoreLog();
-  // 目录本身来自 Companion（与浏览器同一个 `/api/terminals`）；日志随 SIGO-165 移进 Companion API。
-  const coreSockets = () => resolveCoreSource(stateDirectory).then(({ sockets }) => sockets);
-  ipcMain.handle(directoryChannel, async (event) => {
-    assertWorkbench(event);
-    try {
-      const directory = terminalDirectorySchema.parse(await hostRequest("/api/terminals", {}));
-      coreLog.connected(
-        await coreSockets(),
-        // 目录里也列已结束的终端（窗格要显示退出码）；日志只数运行中的。
-        directory.cores.reduce(
-          (sum, core) => sum + core.terminals.filter(({ state }) => state === "live").length,
-          0,
-        ),
-      );
-      return directory;
-    } catch (error) {
-      // 日志只是辅助：读不到来源时按「没找到 socket」记，不掩盖原来的错误。
-      coreLog.unreachable(await coreSockets().catch(() => []), error);
-      throw error;
-    }
-  });
   ipcMain.handle(accountChannels.state, (event) => {
     assertWorkbench(event);
     return account.state();
@@ -327,47 +289,11 @@ async function start() {
     return result;
   });
 
-  // Companion 托管状态：「账号与设备」页显示，被命令行 Companion 挡住时写明持有者。
-  ipcMain.handle(companionChannels.state, (event) => {
-    assertWorkbench(event);
-    return companion.state;
-  });
-
   // 接力：窗口自己经 API 报告最后聚焦的终端；电脑离开状态来自 powerMonitor，由主进程经 API 报告。
   // watchPresence 起步时按实际空闲 / 锁屏状态报一次，之后只报翻转。Companion 据此区分「有桌面且在场」与
   // 「命令行宿主、没人看」，决定已完成要不要推（只在离开电脑时提醒）。
   const stopPresence = watchPresence(reportPresence);
 
-  // 换 core：写入选择后通知托管的 Companion 丢掉旧 core 的流、下次连接重新取来源（不重启进程，中继不断），
-  // 再重新载入工作台。
-  const coreChoice = new CoreChoice(stateDirectory, () => {
-    companion.switchCore();
-    window?.view.webContents.reload();
-  });
-  ipcMain.handle(coreChannels.state, (event) => {
-    assertWorkbench(event);
-    return coreChoice.state();
-  });
-  ipcMain.handle(coreChannels.select, async (event, socket: unknown) => {
-    assertWorkbench(event);
-    const outcome = await coreChoice.select(socket);
-    if (outcome === "selected" && typeof socket === "string") coreLog.selected(socket);
-    return outcome;
-  });
-  ipcMain.handle(coreChannels.log, (event) => {
-    assertWorkbench(event);
-    return coreLog.entries();
-  });
-  // 首次启动引导：完成标记在 userData，只有工作台窗口能读写。
-  const onboarding = new Onboarding(app.getPath("userData"));
-  ipcMain.handle(onboardingChannels.state, (event) => {
-    assertWorkbench(event);
-    return onboarding.state();
-  });
-  ipcMain.handle(onboardingChannels.complete, (event) => {
-    assertWorkbench(event);
-    return onboarding.complete();
-  });
   ipcMain.handle(loginItemChannels.state, (event) => {
     assertWorkbench(event);
     return loginItem.state();

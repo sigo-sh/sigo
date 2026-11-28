@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // 按 `@sigo/companion` 声明的 `bin.sigo` 找入口，测试跑的就是装好后的 `sigo` 命令。
@@ -14,6 +15,15 @@ const entry =
     : undefined;
 if (!entry) throw new Error("@sigo/companion must declare bin.sigo.");
 const sigo = fileURLToPath(new URL(entry, companionPackage));
+
+/**
+ * 在 Companion 状态目录里记下首次启动引导已走完（完成标记属于环境，桌面与本机浏览器共用）：只验工作台的用例
+ * 打开本机页面直接进工作台。引导本身由 local-workbench.spec 与 desktop-core-lost.spec 从空目录验。
+ */
+export function skipLocalOnboarding(stateDirectory: string) {
+  mkdirSync(stateDirectory, { recursive: true, mode: 0o700 });
+  writeFileSync(join(stateDirectory, "onboarding.json"), JSON.stringify({ completedAt: 0 }));
+}
 
 /** 同步运行一次 `sigo …`，返回退出码与合并后的 stdout、stderr。 */
 export function runSigo(env: NodeJS.ProcessEnv, ...args: string[]) {

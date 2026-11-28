@@ -2,18 +2,20 @@ import type { AccountProvider } from "@sigo/accounts/contract";
 import { terminalDirectorySchema } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { use } from "react";
 
 import { Alert, AlertDescription, Button, cn, Skeleton } from "../../ui/index.ts";
 import { officialService } from "../account/service-choice.ts";
 import { DesktopSignIn, linkText } from "../desktop/desktop-account.tsx";
 import type { DesktopAccountState, DesktopEnvironments } from "../desktop/desktop-workbench.ts";
-import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import {
   useDesktopAccount,
   useDesktopEnvironments,
   useDesktopSignOut,
 } from "../desktop/use-desktop.ts";
 import { DesktopDevices } from "../devices/desktop-devices.tsx";
+import { useLocalClient } from "../environment/use-local-environment.ts";
+import { WorkbenchContext } from "../workbench/workbench-context.ts";
 import { DesktopAppearance } from "./desktop-appearance.tsx";
 import { DesktopCompanion } from "./desktop-companion.tsx";
 import { DesktopGeneral } from "./desktop-general.tsx";
@@ -50,11 +52,14 @@ function offlineFor(since: Date, now: number) {
 
 /** 这台电脑的本机规模：「2 个 core · 14 个终端」。 */
 function useLocalScale() {
-  const desktop = useDesktopBridge();
+  const client = useLocalClient();
   const directory = useQuery({
-    queryKey: ["desktop-directory-scale"],
-    queryFn: async () => terminalDirectorySchema.parse(await desktop?.discover()),
-    enabled: Boolean(desktop),
+    queryKey: ["local-directory-scale", client?.target.environmentId],
+    queryFn: async ({ signal }) =>
+      terminalDirectorySchema.parse(
+        await client?.api.post("/api/terminals", { json: {}, signal }).json(),
+      ),
+    enabled: Boolean(client),
     retry: false,
   });
   if (!directory.data) return undefined;
@@ -260,24 +265,33 @@ const WEB_PAGES: { section: SettingsSection; label: string }[] = [
   { section: "account", label: "账号与设备" },
 ];
 
+/** 本机浏览器：另有「通用」（本机 core 与 Companion 状态）。 */
+const LOCAL_WEB_PAGES: { section: SettingsSection; label: string }[] = [
+  { section: "general", label: "通用" },
+  ...WEB_PAGES,
+];
+
 /**
- * 设置导航（DeskSettingsNav 画板）：返回链接加各设置分区；`section` 选中当前分区，`platform=web` 没有「通用」，
- * 返回链接写「全部终端」。导航和返回都带着进入设置前的工作台。规格见同目录 `settings-shell.spec.md`。
+ * 设置导航（DeskSettingsNav 画板）：返回链接加各设置分区；`section` 选中当前分区，`platform=web` 只在本机浏览器
+ * （`local`）有「通用」，返回链接写「全部终端」。导航和返回都带着进入设置前的工作台。规格见同目录 `settings-shell.spec.md`。
  */
 export function DeskSettingsNav({
   section,
   platform,
+  local = false,
   search,
   environmentId,
 }: {
   section: SettingsSection;
   platform: "desktop" | "web";
+  /** 有本机环境连接（本机浏览器）：浏览器导航也列「通用」。 */
+  local?: boolean;
   /** 进入设置前的工作台（电脑、空间）：导航和返回都带着它。 */
   search: SettingsSearch;
   /** 返回的工作台所在电脑；浏览器没有指明电脑时为 undefined，返回「我的电脑」。 */
   environmentId: string | undefined;
 }) {
-  const pages = platform === "desktop" ? DESKTOP_PAGES : WEB_PAGES;
+  const pages = platform === "desktop" ? DESKTOP_PAGES : local ? LOCAL_WEB_PAGES : WEB_PAGES;
   const backClass = "mb-2.5 flex h-7.5 items-center gap-2 rounded-control px-2 hover:bg-fill-hover";
   const back = (
     <span className="flex items-center gap-2 text-fg-muted">
@@ -325,7 +339,7 @@ export function DeskSettingsNav({
 
 /**
  * 设置整页：左侧设置导航，右侧当前分区。桌面有「通用」「外观」「账号」「我的电脑」与设备；
- * Web 经底栏齿轮进入同一个壳，只有「外观」和「账号与设备」（core 选择只属于桌面）。
+ * Web 经底栏齿轮进入同一个壳，有「外观」和「账号与设备」；本机浏览器另有「通用」（本机 core 与 Companion 状态）。
  * 哪些分区属于哪个壳由壳守卫保证，这里只按 `platform` 列导航。
  */
 export function SettingsShell({
@@ -344,6 +358,7 @@ export function SettingsShell({
   /** Web 设置页所属的账号服务（用于账号与设备一节）。 */
   service?: URL;
 }) {
+  const local = use(WorkbenchContext)?.localEnvironmentId !== undefined;
   return (
     <div className="flex min-h-dvh flex-wrap text-body">
       {/* 窗口没有系统标题栏时，顶部 44px 留作拖动区（样式只在 macOS 桌面生效）。 */}
@@ -351,6 +366,7 @@ export function SettingsShell({
       <DeskSettingsNav
         section={section}
         platform={platform}
+        local={local}
         search={search}
         environmentId={environmentId}
       />

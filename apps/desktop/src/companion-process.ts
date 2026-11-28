@@ -13,7 +13,7 @@ import {
 } from "./companion-messages.ts";
 
 // 桌面托管的 Companion：在 Electron utility process 里运行，关窗后继续在线，退出 App 时由主进程要求停止。
-// core 每次连接前按「HC_SOCKET → 保存的选择 → 本机扫描」重新取，和桌面工作台同一个来源。
+// core 每次连接前按「HC_SOCKET → 保存的选择 → 本机扫描」重新取；改选经本机主人 API（`/api/core/select`）。
 // 「账号与设备」页的设备操作和「添加手机」的 ticket 由主进程转来，在这里直接改本机 Access（不经云端）。
 
 function post(message: unknown) {
@@ -67,7 +67,6 @@ process.parentPort.on("message", ({ data }: { data: unknown }) => {
   const message = hostMessageSchema.safeParse(data);
   if (!message.success) return;
   if (message.data === "refresh-relay") companion?.refreshRelay();
-  else if (message.data === "switch-core") companion?.switchCore();
   else if (message.data === "stop")
     void (companion?.stop() ?? Promise.resolve()).then(() => {
       process.exit(0);

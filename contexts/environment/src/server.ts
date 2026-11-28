@@ -21,6 +21,8 @@ export {
   saveCoreSelection,
 } from "./infrastructure/core-source.ts";
 export type { CoreCandidate, CoreReport, CoreSource } from "./contract.ts";
+export { CoreChoice, type CoreChoiceOptions } from "./infrastructure/core-choice.ts";
+export { CoreLog } from "./infrastructure/core-log.ts";
 export {
   linkEnvironmentToAccount,
   loginEnvironment,

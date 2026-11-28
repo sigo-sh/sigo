@@ -4,12 +4,8 @@ import { useEffect } from "react";
 import {
   addPhoneCodeSchema,
   addPhoneStatusSchema,
-  coreLogSchema,
-  coreSelectOutcomeSchema,
   desktopAccountSchema,
-  desktopCoreSchema,
   desktopEnvironmentsSchema,
-  desktopOnboardingSchema,
   deviceActionResultSchema,
   localDevicesSchema,
   type DesktopAccountState,
@@ -188,92 +184,4 @@ export function useStopAddPhone(): () => void {
   return () => {
     void desktop?.addPhone.stop();
   };
-}
-
-const coreKey = ["desktop-core"] as const;
-
-async function readCore(desktop: DesktopWorkbench | undefined) {
-  const core = desktopCoreSchema.safeParse(await desktop?.core.state());
-  if (!core.success) throw new Error("Invalid desktop core state.");
-  return core.data;
-}
-
-/** 当前 core 来源与本机候选（「更改」「换一个 socket」用）。 */
-export function useDesktopCore() {
-  const desktop = useDesktopBridge();
-  return useQuery({
-    queryKey: coreKey,
-    queryFn: () => readCore(desktop),
-    enabled: Boolean(desktop),
-    retry: false,
-  });
-}
-
-async function selectCore(desktop: DesktopWorkbench | undefined, socket: string) {
-  const outcome = coreSelectOutcomeSchema.safeParse(await desktop?.core.select(socket));
-  if (!outcome.success) throw new Error("Invalid core selection reply.");
-  return outcome.data;
-}
-
-/** 保存 core 选择；成功后主进程重新载入工作台，失败或被拒时重读候选。 */
-export function useSelectCore() {
-  const desktop = useDesktopBridge();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (socket: string) => selectCore(desktop, socket),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: coreKey }),
-  });
-}
-
-async function readCoreLog(desktop: DesktopWorkbench | undefined) {
-  const log = coreLogSchema.safeParse(await desktop?.core.log());
-  if (!log.success) throw new Error("Invalid core log.");
-  return log.data;
-}
-
-/** 连接日志：对话框打开时读，开着时每秒重读，跟上自动重连的结果。 */
-export function useCoreLog(open: boolean) {
-  const desktop = useDesktopBridge();
-  return useQuery({
-    queryKey: [...coreKey, "log"],
-    queryFn: () => readCoreLog(desktop),
-    enabled: open && Boolean(desktop),
-    retry: false,
-    gcTime: 0,
-    refetchInterval: 1_000,
-  });
-}
-
-const onboardingKey = ["desktop-onboarding"] as const;
-
-async function readOnboarding(desktop: DesktopWorkbench | undefined) {
-  const state = desktopOnboardingSchema.safeParse(await desktop?.onboarding.state());
-  if (!state.success) throw new Error("Invalid onboarding state.");
-  return state.data;
-}
-
-/** 首次启动引导还要不要显示。 */
-export function useOnboarding() {
-  const desktop = useDesktopBridge();
-  return useQuery({
-    queryKey: onboardingKey,
-    queryFn: () => readOnboarding(desktop),
-    enabled: Boolean(desktop),
-    retry: false,
-    staleTime: Infinity,
-  });
-}
-
-/** 走完首次启动引导：主进程记下后进工作台。 */
-export function useCompleteOnboarding() {
-  const desktop = useDesktopBridge();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () => {
-      const state = desktopOnboardingSchema.safeParse(await desktop?.onboarding.complete());
-      if (!state.success) throw new Error("Invalid onboarding state.");
-      return state.data;
-    },
-    onSuccess: (state) => queryClient.setQueryData(onboardingKey, state),
-  });
 }

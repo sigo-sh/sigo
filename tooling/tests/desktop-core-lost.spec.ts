@@ -231,7 +231,8 @@ test("桌面首次启动显示引导，走完后再启动直接进工作台 @des
   await welcome.getByRole("button", { name: "暂不登录，只在这台电脑上用" }).click();
   await expect(page.getByRole("link", { name: "welcome-probe", exact: true })).toBeVisible();
   await expect(welcome).toHaveCount(0);
-  expect(existsSync(join(root, "desktop", "onboarding.json"))).toBe(true);
+  // 完成标记在环境状态目录：本机浏览器打开本机页面也不再出现引导。
+  expect(existsSync(join(root, "state", "onboarding.json"))).toBe(true);
 
   // 再启动：直接进工作台，不再出现引导；改 core 在设置页「通用」。
   await app.close();

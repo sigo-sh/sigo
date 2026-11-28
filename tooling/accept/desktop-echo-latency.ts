@@ -47,7 +47,8 @@ const hc = (...args: string[]) =>
 
 mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
 mkdirSync(join(root, "desktop"), { recursive: true });
-writeFileSync(join(root, "desktop", "onboarding.json"), JSON.stringify({ completedAt: 0 }));
+mkdirSync(join(root, "state"), { recursive: true, mode: 0o700 });
+writeFileSync(join(root, "state", "onboarding.json"), JSON.stringify({ completedAt: 0 }));
 hc("server", "start");
 let app: Awaited<ReturnType<typeof _electron.launch>> | undefined;
 try {

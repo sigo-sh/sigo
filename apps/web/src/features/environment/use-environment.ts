@@ -3,7 +3,6 @@ import { terminalDirectorySchema } from "@sigo/terminals/contract";
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 
-import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { getOrCreateDeviceKey } from "./device-key.ts";
 import { environmentKey, proveDevice, type EnvironmentClient } from "./environment-api.ts";
@@ -140,7 +139,6 @@ function useEnvironmentKey(view: "terminals" | "devices") {
  */
 export function useEnvironmentQuery(view: "terminals" | "devices") {
   const { client: computer, local } = useWorkbench();
-  const bridge = useDesktopBridge();
   const identity = environmentKey(computer.target);
   const desktop = computer.target.via === "host";
   const localBrowser = computer.target.via === "local";
@@ -162,18 +160,13 @@ export function useEnvironmentQuery(view: "terminals" | "devices") {
       return state.data?.kind === "approval" ? APPROVAL_POLL_MS : false;
     },
     queryFn: async ({ signal }): Promise<EnvironmentState> => {
-      // 桌面主区看账号下另一台电脑：主进程补持钥证明并经中继读那台电脑的目录。
-      if (desktop && !local)
+      // 桌面经协议读目录：本机转给本机 Companion，账号下另一台电脑由主进程补持钥证明并经中继转发。
+      if (desktop)
         return {
           kind: "directory",
           directory: terminalDirectorySchema.parse(
             await computer.api.post("/api/terminals", { json: {}, signal }).json(),
           ),
-        } as const;
-      if (desktop && bridge)
-        return {
-          kind: "directory",
-          directory: terminalDirectorySchema.parse(await bridge.discover()),
         } as const;
       if (localBrowser) return readLocalEnvironment(computer, signal);
       if (signedOut.has(identity)) return { kind: "disconnected" } as const;

@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { runCompanion, runSigo } from "./companion-fixture.ts";
+import { runCompanion, runSigo, skipLocalOnboarding } from "./companion-fixture.ts";
 import { captureScreen, cleanUp, startCore, type FixtureAgent } from "./core-fixture.ts";
 
 // SIGO-160：`sigo start` 在 127.0.0.1 上提供本机工作台（ADR-0014）。浏览器打开它打印的带一次性 token 的地址，
@@ -17,8 +17,14 @@ const PROBE = "local-probe";
 /** 夹具 t7 上报的 Agent 状态：Inbox 里出现这一条。真实 core 的探针不上报 Agent 状态。 */
 const AGENT: FixtureAgent = { state: "done", createdMs: 1_000, statusMs: 2_000, turn: 1 };
 
-/** 一个 `sigo start`：独立的状态目录，连给定的 core。 */
-function companionEnv(root: string, name: string, socket: string): NodeJS.ProcessEnv {
+/** 一个 `sigo start`：独立的状态目录，连给定的 core。默认记下引导已走完；`firstLaunch` 时按空目录来。 */
+function companionEnv(
+  root: string,
+  name: string,
+  socket: string,
+  { firstLaunch = false } = {},
+): NodeJS.ProcessEnv {
+  if (!firstLaunch) skipLocalOnboarding(join(root, name));
   return {
     PATH: process.env.PATH,
     HOME: root,

@@ -1,4 +1,4 @@
-import { coreDisplayName } from "@sigo/environment/contract";
+import { coreDisplayName, type CoreCandidate, type CoreState } from "@sigo/environment/contract";
 import { useState } from "react";
 
 import {
@@ -11,18 +11,17 @@ import {
   DialogTitle,
   Spinner,
 } from "../../ui/index.ts";
-import type { DesktopCore, DesktopCoreCandidate } from "./desktop-workbench.ts";
-import { useDesktopCore, useSelectCore } from "./use-desktop.ts";
+import { useLocalCore, useSelectCore } from "../environment/use-local-environment.ts";
 
-// 桌面 core 选择：DeskCoreMissing 画板第 1 步（「已连上本机 herdr-core」与「更改」，首次启动引导和
-// 设置页「通用」共用）和 DeskStateCoreLost 画板的「换一个 socket」（见 desktop-core-lost.tsx）。候选来自主进程的本机扫描，
-// 选中后主进程保存选择、通知托管的 Companion 改用新 core（不重启进程），并重新载入工作台。
+// 本机 core 选择：DeskCoreMissing 画板第 1 步（「已连上本机 herdr-core」与「更改」，首次启动引导和
+// 设置页共用）和 DeskStateCoreLost 画板的「换一个 socket」（见 desktop-core-lost.tsx）。桌面与本机浏览器同一份：
+// 候选来自本机 Companion 的扫描（`/api/core`），选中后 Companion 保存选择、改用新 core（不重启进程），页面整页重新载入。
 
-export function sourceSockets(core: DesktopCore) {
+export function sourceSockets(core: CoreState) {
   return core.current.source.sockets;
 }
 
-function candidateDetail(candidate: DesktopCoreCandidate | undefined) {
+function candidateDetail(candidate: CoreCandidate | undefined) {
   if (!candidate) return "";
   return candidate.state === "reachable" ? `${candidate.terminals} 个终端` : "没有响应";
 }
@@ -33,7 +32,7 @@ export function CorePicker({
   open,
   onOpenChange,
 }: {
-  core: DesktopCore;
+  core: CoreState;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -108,7 +107,7 @@ export function CorePicker({
 
 /** 「首次启动」第 1 步：已连上的 core 与「更改」。HC_SOCKET 指定时不能在这里改。 */
 export function DesktopCoreCard() {
-  const core = useDesktopCore().data;
+  const core = useLocalCore().data;
   const [picking, setPicking] = useState(false);
   if (!core || core.current.state !== "reachable") return null;
   const sockets = sourceSockets(core);

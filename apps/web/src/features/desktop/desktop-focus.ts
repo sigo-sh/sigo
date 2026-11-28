@@ -1,4 +1,3 @@
-import { companionHostStateSchema } from "@sigo/environment/contract";
 import type { HandoffFocus, TerminalReference } from "@sigo/terminals/contract";
 import { useEffect } from "react";
 
@@ -45,13 +44,9 @@ function resendAfterRestart(
   client: EnvironmentClient,
   reference: TerminalReference,
 ) {
-  return desktop.onCompanionChange(() => {
-    void desktop.companion.state().then((state) => {
-      const parsed = companionHostStateSchema.safeParse(state);
-      const current = reported;
-      if (parsed.success && parsed.data.state === "running" && current?.key === keyOf(reference))
-        send(client, current.focus);
-    });
+  return desktop.onCompanionChange((serving) => {
+    const current = reported;
+    if (serving === true && current?.key === keyOf(reference)) send(client, current.focus);
   });
 }
 

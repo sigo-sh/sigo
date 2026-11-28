@@ -4,6 +4,11 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
+import {
+  companionStatusSchema,
+  coreLogSchema,
+  coreStateSchema,
+} from "../../../contexts/environment/src/contract.ts";
 import { layoutEditSchema, layoutSnapshotSchema } from "../../../contexts/layout/src/contract.ts";
 import {
   applyInboxEvent,
@@ -414,6 +419,78 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
         status: 413,
         body: { error: "payload_too_large" },
       });
+    },
+  },
+  {
+    id: "core-choice",
+    title: "core 选择与连接日志：本机主人读来源与候选、改选、看日志，受信设备 403 owner_only",
+    async run({ env, core, coreId }) {
+      const client = await env.client("contract-core");
+      const replies = {
+        state: await client.request("/api/core"),
+        select: await client.request("/api/core/select", { socket: core.socketPath }),
+        invalid: await client.request("/api/core/select", { socket: 42 }),
+        log: await client.request("/api/core/log"),
+      };
+      if (client.holder.kind !== "computer") {
+        for (const reply of Object.values(replies))
+          expect({ status: reply.status, body: reply.body }).toEqual({
+            status: 403,
+            body: { error: "owner_only" },
+          });
+        return;
+      }
+      expect(replies.state.status, JSON.stringify(replies.state.body)).toBe(200);
+      // 契约环境的 core 由启动参数固定：来源是 explicit，改选一律 explicit，不写选择。
+      expect(coreStateSchema.parse(replies.state.body).current).toEqual({
+        source: { kind: "explicit", sockets: [core.socketPath] },
+        state: "reachable",
+        coreIds: [coreId],
+      });
+      expect({ status: replies.select.status, body: replies.select.body }).toEqual({
+        status: 200,
+        body: { outcome: "explicit" },
+      });
+      expect({ status: replies.invalid.status, body: replies.invalid.body }).toEqual({
+        status: 400,
+        body: { error: "invalid_request" },
+      });
+      // 用例开始前已读过目录：日志里至少有一条「已连上」，写明 socket。
+      const { entries } = coreLogSchema.parse(replies.log.body);
+      expect(entries).toContainEqual(
+        expect.objectContaining({
+          kind: "connected",
+          detail: expect.stringContaining(core.socketPath),
+        }),
+      );
+    },
+  },
+  {
+    id: "companion-onboarding",
+    title:
+      "Companion 状态与首次启动引导：本机主人可读、走完引导后不再出现，受信设备 403 owner_only",
+    async run({ env }) {
+      const client = await env.client("contract-onboarding");
+      const status = await client.request("/api/companion");
+      const before = await client.request("/api/onboarding");
+      const completed = await client.request("/api/onboarding/complete");
+      // 另一个客户端（另一个窗口、本机浏览器）看到的是同一份完成标记。
+      const after = await (await env.client("contract-onboarding-2")).request("/api/onboarding");
+      if (client.holder.kind !== "computer") {
+        for (const reply of [status, before, completed, after])
+          expect({ status: reply.status, body: reply.body }).toEqual({
+            status: 403,
+            body: { error: "owner_only" },
+          });
+        return;
+      }
+      expect(status.status).toBe(200);
+      expect(companionStatusSchema.parse(status.body).pid).toBeGreaterThan(0);
+      expect([before, completed, after].map(({ status, body }) => ({ status, body }))).toEqual([
+        { status: 200, body: { pending: true } },
+        { status: 200, body: { pending: false } },
+        { status: 200, body: { pending: false } },
+      ]);
     },
   },
 ];

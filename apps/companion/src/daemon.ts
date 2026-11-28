@@ -14,6 +14,8 @@ import { Access, localWorkbenchUrl, LocalOwnerAuth } from "@sigo/access/server";
 import type { CompanionHolder, CompanionHostKind } from "@sigo/environment/contract";
 import {
   checkAccountLink,
+  CoreChoice,
+  CoreLog,
   coreSocketSource,
   CoreSessions,
   environmentName,
@@ -51,6 +53,7 @@ import {
   readPageOrigins,
   TUNNEL_HEADER,
 } from "./loopback.ts";
+import { Onboarding } from "./onboarding.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
 import { WebAssets } from "./web-assets.ts";
 
@@ -138,11 +141,6 @@ export interface Companion {
    * 仍没有中继地址时只在本机提供服务。
    */
   refreshRelay(): void;
-  /**
-   * 换了 core 选择：中止连向旧 core 的流（观察与接管随之释放），之后每次连接按来源重新取 core。
-   * 中继连接不断。
-   */
-  switchCore(): void;
   /** 此刻用哪个来源的 core、能不能连上；保存的 core 不在时报告 unreachable，不回退到扫描。 */
   core(signal?: AbortSignal): Promise<CoreReport>;
   /** 本机所有者的设备管理。 */
@@ -330,6 +328,37 @@ async function runCompanion(
     for (const controller of coreStreams) controller.abort();
     coreStreams.clear();
   }
+  /** 换了 core 选择：中止连向旧 core 的流，Agent 投影按新来源重连。 */
+  function switchCore() {
+    abortCoreStreams();
+    agents.refresh();
+  }
+  // 本机环境的运行状态（SIGO-165）：经本机主人 API 给桌面窗口与本机浏览器。
+  const coreLog = new CoreLog();
+  const local = {
+    core: new CoreChoice({
+      stateDirectory,
+      source: coreSource,
+      onSelect(socket) {
+        coreLog.selected(socket);
+        switchCore();
+      },
+    }),
+    coreLog,
+    companion: lock.holder,
+    onboarding: new Onboarding(stateDirectory),
+  };
+  /** 读目录的成败记进连接日志；日志只是辅助，读不到来源时按「没找到 socket」记。 */
+  function logDirectoryRead(result: { live: number } | { error: unknown }) {
+    void coreSessions.sockets().then(
+      (sockets) => record(sockets),
+      () => record([]),
+    );
+    function record(sockets: readonly string[]) {
+      if ("live" in result) coreLog.connected(sockets, result.live);
+      else coreLog.unreachable(sockets, result.error);
+    }
+  }
   let origin = new URL(`http://127.0.0.1:${options.port}`);
   // 本机主人（ADR-0014）：本轮凭据在监听起来后写进状态目录；中继隧道转入的请求凭内存里的隧道密钥识别。
   const localOwner = new LocalOwnerAuth(stateDirectory, options.localSecret);
@@ -425,6 +454,8 @@ async function runCompanion(
           watchCore,
           handoff: handoffReports,
           accountLink,
+          local,
+          onDirectoryRead: logDirectoryRead,
         }),
         response,
       );
@@ -537,10 +568,6 @@ async function runCompanion(
     port,
     localWorkbenchUrl: () => localWorkbenchUrl(credential, localOwner.issueToken()),
     refreshRelay,
-    switchCore() {
-      abortCoreStreams();
-      agents.refresh();
-    },
     core: async (signal) => reportCores(await coreSource(), signal),
     devices,
     tickets,

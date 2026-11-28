@@ -226,3 +226,69 @@ export const accountLinkStatusSchema: z.ZodObject<{
     .nullable(),
 });
 export type AccountLinkStatus = z.infer<typeof accountLinkStatusSchema>;
+
+/**
+ * 本机环境的运行状态接口（SIGO-165，ADR-0014）：core 选择、连接日志、Companion 状态与首次启动引导。
+ * 都是 `POST`、只对本机主人开放（桌面窗口、本机浏览器）；受信设备经隧道调 → 403 `owner_only`。
+ */
+export const CORE_STATE_PATH = "/api/core";
+export const CORE_SELECT_PATH = "/api/core/select";
+export const CORE_LOG_PATH = "/api/core/log";
+export const COMPANION_STATUS_PATH = "/api/companion";
+export const ONBOARDING_PATH = "/api/onboarding";
+export const ONBOARDING_COMPLETE_PATH = "/api/onboarding/complete";
+
+/** `POST /api/core`：当前来源能否连上，以及本机扫描到的候选。 */
+export const coreStateSchema: z.ZodObject<{
+  current: typeof coreReportSchema;
+  candidates: z.ZodArray<typeof coreCandidateSchema>;
+}> = z.object({
+  current: coreReportSchema,
+  candidates: z.array(coreCandidateSchema),
+});
+export type CoreState = z.infer<typeof coreStateSchema>;
+
+/** `POST /api/core/select {socket}`：socket 必须是本机候选之一。 */
+export const coreSelectRequestSchema: z.ZodObject<{ socket: z.ZodString }> = z.object({
+  socket: coreSocketSchema,
+});
+
+/**
+ * 保存选择的结果：`selected` 已保存并切过去（连向旧 core 的流随之结束），`explicit` 表示 core 由 HC_SOCKET
+ * 或启动参数固定、不能改选，`not_found` 表示该 socket 已不在本机候选里。
+ */
+export const coreSelectOutcomeSchema: z.ZodEnum<{
+  selected: "selected";
+  explicit: "explicit";
+  not_found: "not_found";
+}> = z.enum(["selected", "explicit", "not_found"]);
+export type CoreSelectOutcome = z.infer<typeof coreSelectOutcomeSchema>;
+
+export const coreSelectReplySchema: z.ZodObject<{ outcome: typeof coreSelectOutcomeSchema }> =
+  z.object({ outcome: coreSelectOutcomeSchema });
+
+/** 连接日志的一条：读目录连上（写终端数）、连不上（写原因）、改选 core（写新的 socket）。 */
+export const coreLogEntrySchema: z.ZodObject<{
+  at: z.ZodNumber;
+  kind: z.ZodEnum<{ connected: "connected"; unreachable: "unreachable"; selected: "selected" }>;
+  detail: z.ZodString;
+}> = z.object({
+  at: z.number().int(),
+  kind: z.enum(["connected", "unreachable", "selected"]),
+  detail: z.string(),
+});
+export type CoreLogEntry = z.infer<typeof coreLogEntrySchema>;
+
+/** `POST /api/core/log`：Companion 这次启动以来的连接记录，按时间先后。 */
+export const coreLogSchema: z.ZodObject<{ entries: z.ZodArray<typeof coreLogEntrySchema> }> =
+  z.object({ entries: z.array(coreLogEntrySchema) });
+
+/** `POST /api/companion`：正在服务的这个 Companion 由谁运行（桌面托管或命令行）、进程号与启动时间。 */
+export const companionStatusSchema: typeof companionHolderSchema = companionHolderSchema;
+export type CompanionStatus = CompanionHolder;
+
+/** `POST /api/onboarding`（与 `/complete`）：首次启动引导是否还没走完；完成标记在环境状态目录，各客户端共用。 */
+export const onboardingStateSchema: z.ZodObject<{ pending: z.ZodBoolean }> = z.object({
+  pending: z.boolean(),
+});
+export type OnboardingState = z.infer<typeof onboardingStateSchema>;

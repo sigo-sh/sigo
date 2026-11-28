@@ -7,7 +7,6 @@ import {
   type AccessPolicy,
 } from "@sigo/access/contract";
 import { accountProviderSchema } from "@sigo/accounts/contract";
-import { coreCandidateSchema, coreReportSchema } from "@sigo/environment/contract";
 import { accountEnvironmentsSchema } from "@sigo/relay/contract";
 import { z } from "zod";
 
@@ -24,7 +23,6 @@ export interface DesktopWorkbench {
   titleBar: "inset" | "native";
   /** 主进程截获的快捷键 id（未校验）；返回取消订阅。 */
   onShortcut(listener: (id: unknown) => void): () => void;
-  discover(): Promise<unknown>;
   account(): Promise<unknown>;
   signIn(provider: string): Promise<void>;
   cancelSignIn(): Promise<void>;
@@ -34,19 +32,11 @@ export interface DesktopWorkbench {
   /** 账号下另一台电脑被拒后手动重试：主进程忘掉被拒记录，下一次请求重新接入。 */
   retryComputer(environmentId: string): Promise<void>;
   devices(request: DesktopDeviceAction): Promise<unknown>;
-  /** 本机 Companion 的托管状态。 */
-  companion: { state(): Promise<unknown> };
-  /** 托管状态变化时回调；返回取消订阅。 */
-  onCompanionChange(listener: () => void): () => void;
-  /** core 选择：当前来源与本机候选；保存选择后主进程重新载入工作台。 */
-  core: {
-    state(): Promise<unknown>;
-    select(socket: string): Promise<unknown>;
-    /** 连接日志：工作台读本机 core 的成败记录。 */
-    log(): Promise<unknown>;
-  };
-  /** 首次启动引导：是否还要显示；走完后记下，之后的启动直接进工作台。 */
-  onboarding: { state(): Promise<unknown>; complete(): Promise<unknown> };
+  /**
+   * 本机 Companion 的生命周期（宿主托管的 utility process）在服务与否变化时回调，`serving` 未校验；返回取消订阅。
+   * Companion 的状态本身（由谁运行）经本机 API `/api/companion` 读。
+   */
+  onCompanionChange(listener: (serving: unknown) => void): () => void;
   /** 「添加手机」：签一张新码（作废上一张）、查看当前码、关掉时作废。 */
   addPhone: { start(): Promise<unknown>; status(): Promise<unknown>; stop(): Promise<void> };
   /** 「开机时在后台启动 Sigo」：读写系统登录项。 */
@@ -126,29 +116,5 @@ export type AddPhoneCode = z.infer<typeof addPhoneCodeSchema>;
 /** 当前二维码的状态；主进程没有码时为 undefined。 */
 export const addPhoneStatusSchema = ticketStatusSchema.optional();
 
-/** 桌面 core 状态：当前来源能否连上，以及本机扫描到的候选。 */
-export const desktopCoreSchema = z.object({
-  current: coreReportSchema,
-  candidates: z.array(coreCandidateSchema),
-});
-export type DesktopCore = z.infer<typeof desktopCoreSchema>;
-export type DesktopCoreCandidate = DesktopCore["candidates"][number];
-
-/** 保存选择的结果：explicit 表示设了 HC_SOCKET，not_found 表示该 socket 已不在本机候选里。 */
-export const coreSelectOutcomeSchema = z.enum(["selected", "explicit", "not_found"]);
-
 /** 开机启动开关的当前值（以系统登录项为准）。 */
 export const desktopLoginItemSchema = z.object({ openAtLogin: z.boolean() });
-
-/** 连接日志：工作台读本机 core 的成败（连上、连不上、改选），按时间先后。 */
-export const coreLogSchema = z.array(
-  z.object({
-    at: z.number().int(),
-    kind: z.enum(["connected", "unreachable", "selected"]),
-    detail: z.string(),
-  }),
-);
-export type CoreLogEntry = z.infer<typeof coreLogSchema>[number];
-
-/** 首次启动引导是否还没走完。 */
-export const desktopOnboardingSchema = z.object({ pending: z.boolean() });

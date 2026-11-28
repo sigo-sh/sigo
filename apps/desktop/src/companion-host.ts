@@ -187,11 +187,6 @@ export class CompanionHost {
     return true;
   }
 
-  /** 换了 core 选择：让 Companion 中止连向旧 core 的流，下次连接重新取来源；不重启进程，中继不断。 */
-  switchCore(): void {
-    this.#post("switch-core");
-  }
-
   async stop(): Promise<void> {
     this.#stopping = true;
     clearTimeout(this.#restartTimer);

@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,6 +7,7 @@ import { _electron, expect, type ElectronApplication, type Page } from "@playwri
 import { followDesktopSignIn } from "../../apps/relay/test/desktop.ts";
 import type { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import type { TestService } from "../../apps/relay/test/service.ts";
+import { skipLocalOnboarding } from "./companion-fixture.ts";
 
 // 桌面 App 夹具：隔离 HOME/XDG/状态目录启动 Electron，系统浏览器由替身记录，登录深链由测试直接投递。
 
@@ -15,12 +15,11 @@ const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
 const trayProbe = fileURLToPath(new URL("./desktop-tray-probe.cjs", import.meta.url));
 
 /**
- * 记下首次启动引导已走完（`root/desktop` 是桌面的 userData）：只验工作台的用例直接进工作台。
- * 引导本身由 desktop-core-lost.spec 从空目录验。
+ * 记下首次启动引导已走完（完成标记在环境状态目录 `root/state`，桌面与本机浏览器共用）：只验工作台的用例直接进工作台。
+ * 引导本身由 desktop-core-lost.spec 与 local-workbench.spec 从空目录验。
  */
 export function skipOnboarding(root: string) {
-  mkdirSync(join(root, "desktop"), { recursive: true });
-  writeFileSync(join(root, "desktop", "onboarding.json"), JSON.stringify({ completedAt: 0 }));
+  skipLocalOnboarding(join(root, "state"));
 }
 
 /** 本机离线时的账号服务与中继：指向关闭的端口，并让 Node 的 fetch 也走一个连不上的代理，不碰真实网络。 */

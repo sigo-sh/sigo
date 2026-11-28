@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, signInAs, startAccountSite } from "./account-fixture.ts";
-import { runCompanion, runLogin } from "./companion-fixture.ts";
+import { runCompanion, runLogin, skipLocalOnboarding } from "./companion-fixture.ts";
 import { captureScreen, cleanUp, startCore } from "./core-fixture.ts";
 
 // SIGO-163：本机工作台页面登录账号，经 Web 的中继客户端打开账号下的其他电脑，并在页面里用设备码把这台电脑
@@ -15,6 +15,8 @@ import { captureScreen, cleanUp, startCore } from "./core-fixture.ts";
 test.setTimeout(180_000);
 
 function companionEnv(root: string, name: string, socket: string, service?: URL) {
+  // 首次启动引导由 local-workbench.spec 验；这里直接进工作台。
+  skipLocalOnboarding(join(root, name));
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH,
     HOME: root,

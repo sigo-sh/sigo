@@ -5,8 +5,9 @@ import { Alert, AlertDescription, Skeleton, Switch } from "../../ui/index.ts";
 import { DesktopCoreCard } from "../desktop/desktop-core.tsx";
 import { desktopLoginItemSchema, type DesktopWorkbench } from "../desktop/desktop-workbench.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
+import { DesktopCompanion } from "./desktop-companion.tsx";
 
-// 桌面「通用」设置页。没有对应画板（DeskAppearance 的导航里有「通用」项）：沿用设置页的分节和
+// 「通用」设置页（桌面与本机浏览器）。没有对应画板（DeskAppearance 的导航里有「通用」项）：沿用设置页的分节和
 // 「新设备需批准」那一行的开关样式。
 
 const loginItemKey = ["desktop-login-item"] as const;
@@ -50,11 +51,15 @@ function useSetLoginItem() {
   });
 }
 
-/** 「通用」页：开机时在后台启动 Sigo；本机 core（工作台不再放 core 卡片，改 core 在这里）。 */
+/**
+ * 「通用」页：开机时在后台启动 Sigo（只有桌面）；本机 core（工作台不再放 core 卡片，改 core 在这里）。
+ * 本机浏览器没有 Host：没有开机启动，Companion 状态放在这里（桌面在「账号与设备」）。
+ */
 export function DesktopGeneral() {
+  const desktop = useDesktopBridge();
   return (
     <>
-      <LoginItemSection />
+      {desktop ? <LoginItemSection /> : <DesktopCompanion />}
       <DesktopCoreCard />
     </>
   );

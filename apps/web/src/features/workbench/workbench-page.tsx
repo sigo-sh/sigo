@@ -18,7 +18,7 @@ import {
 import { DesktopCoreLost, DesktopCoreLostFooter } from "../desktop/desktop-core-lost.tsx";
 import { DesktopWelcome } from "../desktop/desktop-welcome.tsx";
 import { useCompanionRestarts } from "../desktop/use-companion-restarts.ts";
-import { useDesktopEnvironments, useOnboarding } from "../desktop/use-desktop.ts";
+import { useDesktopEnvironments } from "../desktop/use-desktop.ts";
 import { ApprovalRequests, WaitingForApproval } from "../devices/approval-views.tsx";
 import { useDeviceNoticeCount } from "../devices/desktop-devices.tsx";
 import { NewDeviceNotices } from "../devices/device-views.tsx";
@@ -27,6 +27,7 @@ import { browserDeviceLabel } from "../environment/device-label.ts";
 import { environmentKey } from "../environment/environment-api.ts";
 import { remoteRefusal, type RemoteRefusal } from "../environment/remote-access.ts";
 import { useEnvironmentActions, useEnvironmentQuery } from "../environment/use-environment.ts";
+import { useOnboarding } from "../environment/use-local-environment.ts";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx";
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
@@ -416,8 +417,11 @@ function ComputerMain({
   );
 }
 
-/** 桌面入口：首次启动先走引导（DeskCoreMissing），走完后直接进工作台。读不到引导状态时不拦着。 */
-function DesktopEntry({ search }: { search: WorkbenchSearch }) {
+/**
+ * 本机入口（桌面、本机浏览器）：首次启动先走引导（DeskCoreMissing），走完后直接进工作台。
+ * 完成标记在本机环境里，两边共用；读不到引导状态时不拦着。
+ */
+function LocalEntry({ search }: { search: WorkbenchSearch }) {
   const onboarding = useOnboarding();
   if (onboarding.isPending) return null;
   if (onboarding.data?.pending) return <DesktopWelcome />;
@@ -425,11 +429,11 @@ function DesktopEntry({ search }: { search: WorkbenchSearch }) {
 }
 
 /**
- * `/computers/$environmentId` 的页面：桌面工作台（先过首次引导）或经中继打开的电脑。
+ * `/computers/$environmentId` 的页面：本机工作台（桌面、本机浏览器，先过首次引导）或经中继打开的电脑。
  * 工作台身份由外层的 WorkbenchContext 给出；设置和设备是独立路由（`/settings/$section`、`/devices`）。
  */
 export function WorkbenchPage({ search }: { search: WorkbenchSearch }) {
-  const { host } = useWorkbench();
-  if (host) return <DesktopEntry search={search} />;
+  const { localEnvironmentId } = useWorkbench();
+  if (localEnvironmentId !== undefined) return <LocalEntry search={search} />;
   return <WorkbenchFrame search={search} />;
 }

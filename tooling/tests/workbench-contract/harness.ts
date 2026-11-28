@@ -83,7 +83,9 @@ export type ContractCaseId =
   | "rerun"
   | "unknown-endpoint"
   | "handoff-report"
-  | "oversized-body";
+  | "oversized-body"
+  | "core-choice"
+  | "companion-onboarding";
 
 export interface WorkbenchTransport {
   /** 传输名，如「桌面协议」「loopback」「中继」。 */

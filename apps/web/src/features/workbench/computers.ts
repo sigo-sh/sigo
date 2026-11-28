@@ -11,8 +11,6 @@ import { useState } from "react";
 import { z } from "zod";
 
 import { accountEnvironmentsQuery, accountSessionQuery } from "../account/account-session.ts";
-import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
-import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { useDesktopAccount, useDesktopEnvironments } from "../desktop/use-desktop.ts";
 import {
   computerClient,
@@ -106,11 +104,7 @@ const REMOTE_DIRECTORY_POLL_MS = 10_000;
 /** 主区看另一台电脑时，本机目录多久读一次。 */
 const LOCAL_DIRECTORY_POLL_MS = 5_000;
 
-async function discoverLocal(desktop: DesktopWorkbench | undefined) {
-  return terminalDirectorySchema.parse(await desktop?.discover());
-}
-
-/** 本机浏览器读本机目录（主区在看别的电脑时）：同源 `/api`，本机主人 cookie。 */
+/** 主区在看别的电脑时读本机目录：桌面经协议、本机浏览器经同源 `/api`，都是本机 Companion 的本机主人接口。 */
 async function readLocalDirectory(client: EnvironmentClient, signal: AbortSignal) {
   return terminalDirectorySchema.parse(
     await client.api.post("/api/terminals", { json: {}, signal }).json(),
@@ -165,7 +159,6 @@ export function useComputers(current: TerminalDirectory | undefined): {
 } {
   const workbench = useWorkbench();
   const { host, local: currentIsLocal, environmentId, localEnvironmentId } = workbench;
-  const desktop = useDesktopBridge();
   // 本机浏览器（有本机环境连接、没有 Host）：账号下的其他电脑经 Web 的中继客户端读。
   const localBrowser = !host && localEnvironmentId !== undefined;
   const browser = useBrowserAccountComputers(localBrowser ? workbench.service : undefined);
@@ -181,10 +174,10 @@ export function useComputers(current: TerminalDirectory | undefined): {
       : browser.listed.filter(({ id }) => id !== localEnvironmentId);
   const local = useQuery({
     queryKey: ["computer-directory", "local"],
-    queryFn: ({ signal }) =>
-      host || !localEnvironmentId
-        ? discoverLocal(desktop)
-        : readLocalDirectory(computerClient(workbench, localEnvironmentId), signal),
+    queryFn: ({ signal }) => {
+      if (localEnvironmentId === undefined) throw new Error("No local environment.");
+      return readLocalDirectory(computerClient(workbench, localEnvironmentId), signal);
+    },
     enabled: Boolean(remoteInMain),
     retry: false,
     refetchInterval: LOCAL_DIRECTORY_POLL_MS,

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import { issueLocalOwnerToken, readLocalCredential } from "@sigo/access/server";
 import { listCoreCandidates, loadCoreSelection, saveCoreSelection } from "@sigo/environment/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -157,4 +158,93 @@ test("给出已扫描的 socket 时只探测这些，不再扫描本机", async 
   expect(await listCoreCandidates({ scanned: [given] })).toEqual([
     { socket: given, state: "reachable", coreId: "given-core", terminals: 1 },
   ]);
+});
+
+/** 本机主人：像 `sigo open` 一样签 token、换 cookie，之后以本机页面身份 POST。 */
+async function ownerApi(stateDirectory: string, companion: Companion) {
+  const origin = `http://127.0.0.1:${companion.port}`;
+  const credential = readLocalCredential(stateDirectory);
+  if (!credential) throw new Error("没有本机凭据。");
+  const redeemed = await fetch(new URL("/api/local/session", origin), {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ token: issueLocalOwnerToken(credential) }),
+  });
+  const cookie = redeemed.headers.getSetCookie()[0]?.split(";")[0] ?? "";
+  return async (path: string, body: object = {}) => {
+    const response = await fetch(new URL(path, origin), {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+}
+
+test("本机主人经 API 改选 core：保存选择，目录改读新 core，连接日志记一条改选", async () => {
+  const first = join(root, "herdr-core", "first.sock");
+  const second = join(root, "herdr-core", "second.sock");
+  await fakeCore(first, "first-core");
+  await fakeCore(second, "second-core");
+  const state = join(root, "state");
+  const companion = await start(state);
+  const api = await ownerApi(state, companion);
+
+  const before = await api("/api/terminals");
+  expect(
+    (before.body as { cores: { coreId: string }[] }).cores.map(({ coreId }) => coreId).sort(),
+  ).toEqual(["first-core", "second-core"]);
+  expect((await api("/api/core")).body).toMatchObject({
+    current: { source: { kind: "scanned" }, state: "reachable" },
+    candidates: expect.arrayContaining([
+      { socket: first, state: "reachable", coreId: "first-core", terminals: 1 },
+      { socket: second, state: "reachable", coreId: "second-core", terminals: 1 },
+    ]) as unknown,
+  });
+
+  expect(await api("/api/core/select", { socket: join(root, "elsewhere.sock") })).toEqual({
+    status: 200,
+    body: { outcome: "not_found" },
+  });
+  expect(await api("/api/core/select", { socket: "relative.sock" })).toEqual({
+    status: 400,
+    body: { error: "invalid_request" },
+  });
+  expect(await api("/api/core/select", { socket: second })).toEqual({
+    status: 200,
+    body: { outcome: "selected" },
+  });
+
+  expect(loadCoreSelection(state)).toBe(second);
+  const after = await api("/api/terminals");
+  expect((after.body as { cores: { coreId: string }[] }).cores.map(({ coreId }) => coreId)).toEqual(
+    ["second-core"],
+  );
+  expect((await api("/api/core/log")).body).toEqual({
+    entries: [
+      {
+        at: expect.any(Number) as unknown,
+        kind: "connected",
+        detail: expect.stringContaining("2 个终端") as unknown,
+      },
+      { at: expect.any(Number) as unknown, kind: "selected", detail: second },
+      // 改选后再读目录：连上新 core 另记一条。
+      { at: expect.any(Number) as unknown, kind: "connected", detail: `${second} · 1 个终端` },
+    ],
+  });
+});
+
+test("HC_SOCKET 指定 core 时改选被拒（explicit），不写选择", async () => {
+  const explicit = join(root, "explicit.sock");
+  await fakeCore(explicit, "explicit-core");
+  vi.stubEnv("HC_SOCKET", explicit);
+  const state = join(root, "state");
+  const companion = await start(state);
+  const api = await ownerApi(state, companion);
+
+  expect(await api("/api/core/select", { socket: explicit })).toEqual({
+    status: 200,
+    body: { outcome: "explicit" },
+  });
+  expect(loadCoreSelection(state)).toBeUndefined();
 });

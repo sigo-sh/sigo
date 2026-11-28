@@ -11,3 +11,8 @@ export function pageOrigin(): string {
 export function leaveApp(href: string): void {
   window.location.assign(href);
 }
+
+/** 整页重新载入（换了本机 core：所有终端流、布局与目录都按新 core 重来）。 */
+export function reloadPage(): void {
+  window.location.reload();
+}

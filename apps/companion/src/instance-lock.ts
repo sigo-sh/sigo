@@ -16,6 +16,8 @@ import { z } from "zod";
 // 所以拿不到锁的一方仍能读到持有者已提交的记录。
 
 export interface InstanceLock {
+  /** 本进程写下的持有者记录（`/api/companion` 报告给本机主人）。 */
+  readonly holder: CompanionHolder;
   /** 删除持有者记录并释放锁；可重复调用。 */
   release(): void;
 }
@@ -107,9 +109,10 @@ function tryAcquire(database: DatabaseSync, host: CompanionHostKind): Attempt {
       host TEXT NOT NULL, pid INTEGER NOT NULL, started_at INTEGER NOT NULL, attempt TEXT NOT NULL
     )
   `);
+  const holder: CompanionHolder = { host, pid: process.pid, startedAt: Date.now() };
   database
     .prepare("INSERT OR REPLACE INTO holder VALUES (1, ?, ?, ?, ?)")
-    .run(host, process.pid, Date.now(), attempt);
+    .run(holder.host, holder.pid, holder.startedAt, attempt);
   // 先提交记录让别人读得到，再重新取写锁并一直持有；中间被别人抢走就按对方持有处理。
   database.exec("COMMIT");
   try {
@@ -122,6 +125,7 @@ function tryAcquire(database: DatabaseSync, host: CompanionHostKind): Attempt {
   return {
     kind: "acquired",
     lock: {
+      holder,
       release() {
         if (released) return;
         released = true;

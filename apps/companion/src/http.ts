@@ -22,7 +22,16 @@ import {
   ACCOUNT_LINK_PATH,
   ACCOUNT_LINK_STATUS_PATH,
   accountLinkRequestSchema,
+  COMPANION_STATUS_PATH,
+  CORE_LOG_PATH,
+  CORE_SELECT_PATH,
+  CORE_STATE_PATH,
+  coreSelectRequestSchema,
+  ONBOARDING_COMPLETE_PATH,
+  ONBOARDING_PATH,
+  type CompanionStatus,
 } from "@sigo/environment/contract";
+import type { CoreChoice, CoreLog } from "@sigo/environment/server";
 import { inboxTargetSchema, pushRegistrationForGatewaySchema } from "@sigo/notifications/contract";
 import {
   resolveAlert,
@@ -49,6 +58,7 @@ import {
 import { z } from "zod";
 
 import type { AccountLinker } from "./account-link.ts";
+import type { Onboarding } from "./onboarding.ts";
 import {
   applyInboxMark,
   handleWorkbenchApi,
@@ -159,6 +169,13 @@ interface ApiOptions extends WorkbenchOptions {
   };
   /** 本机主人在页面里把这台电脑挂到账号。 */
   accountLink: AccountLinker;
+  /** 本机环境的运行状态（SIGO-165）：core 选择、连接日志、Companion 状态与首次启动引导，只对本机主人开放。 */
+  local: {
+    core: CoreChoice;
+    coreLog: CoreLog;
+    companion: CompanionStatus;
+    onboarding: Onboarding;
+  };
 }
 
 /**
@@ -170,8 +187,20 @@ export type ApiCaller =
   | { kind: "owner"; session: string; active: () => boolean }
   | { kind: "device" };
 
-/** 只对本机主人开放的端点：挂账号改的是环境自己的账号链接，受信设备不能代为操作。 */
-const OWNER_ONLY_PATHS = new Set([ACCOUNT_LINK_PATH, ACCOUNT_LINK_STATUS_PATH]);
+/**
+ * 只对本机主人开放的端点：挂账号改的是环境自己的账号链接，core 选择、连接日志、Companion 状态与首次启动引导
+ * 是这台电脑本机的运行状态，受信设备不能读也不能代为操作。
+ */
+const OWNER_ONLY_PATHS = new Set([
+  ACCOUNT_LINK_PATH,
+  ACCOUNT_LINK_STATUS_PATH,
+  CORE_STATE_PATH,
+  CORE_SELECT_PATH,
+  CORE_LOG_PATH,
+  COMPANION_STATUS_PATH,
+  ONBOARDING_PATH,
+  ONBOARDING_COMPLETE_PATH,
+]);
 
 /** 本机主人不能用的端点：设备接入与设备证明流程只属于受信设备。 */
 const DEVICE_ONLY_PATHS = new Set([
@@ -268,6 +297,34 @@ async function handleOwnerApi(
     case ACCOUNT_LINK_STATUS_PATH:
       request.resume();
       return send(response, 200, options.accountLink.status());
+    case CORE_STATE_PATH:
+      request.resume();
+      return send(response, 200, await options.local.core.state());
+    case CORE_SELECT_PATH: {
+      const parsed = coreSelectRequestSchema.safeParse(await readJson(request));
+      if (!parsed.success) return reject(response, 400, "invalid_request");
+      try {
+        return send(response, 200, {
+          outcome: await options.local.core.select(parsed.data.socket),
+        });
+      } catch (error: unknown) {
+        // 相对路径等非法 socket：按非法请求拒绝；其余（写状态目录失败）照常上抛成 500。
+        if (error instanceof TypeError) return reject(response, 400, "invalid_request");
+        throw error;
+      }
+    }
+    case CORE_LOG_PATH:
+      request.resume();
+      return send(response, 200, { entries: options.local.coreLog.entries() });
+    case COMPANION_STATUS_PATH:
+      request.resume();
+      return send(response, 200, options.local.companion);
+    case ONBOARDING_PATH:
+      request.resume();
+      return send(response, 200, options.local.onboarding.state());
+    case ONBOARDING_COMPLETE_PATH:
+      request.resume();
+      return send(response, 200, options.local.onboarding.complete());
     case "/api/inbox": {
       const projected = options.inbox.current();
       if (!projected) return reject(response, 503, "core_unavailable");

@@ -59,7 +59,7 @@ status: proposed
 
 p95 增加 0.6 ms，在 2 ms 预算内。多出来的是一跳进程间往返（主进程 ↔ utility process），系统负载高时这一跳对调度更敏感（负载约 50 时同一脚本测到改动后 p95 明显变差，改动前也变差），复测请在空闲机器上交替跑。
 
-宿主消息只剩生命周期（`ready`、`stop`、`already-running`）、`refresh-relay`、`switch-core`，以及设备与「添加手机」的本机操作（SIGO-165 / SIGO-166 移进 API 后删除）。「工作台在看哪个终端」就是窗口自己的查看流；「最后聚焦的终端」由窗口经 `POST /api/handoff/focus` 上报（Companion 重启后按原起点补报）；「电脑是否离开」由主进程按 powerMonitor 经 `POST /api/handoff/presence` 上报。这两个接口只对本机主人开放。
+宿主消息只剩生命周期（`ready`、`stop`、`already-running`）、`refresh-relay`，以及设备与「添加手机」的本机操作（SIGO-166 移进 API 后删除）。core 选择、连接日志、Companion 状态与首次启动引导已是本机主人 API（`/api/core`、`/api/core/select`、`/api/core/log`、`/api/companion`、`/api/onboarding`、`/api/onboarding/complete`，SIGO-165），桌面只剩 Host 事件 `onCompanionChange(serving)` 报 utility process 的生命周期。「工作台在看哪个终端」就是窗口自己的查看流；「最后聚焦的终端」由窗口经 `POST /api/handoff/focus` 上报（Companion 重启后按原起点补报）；「电脑是否离开」由主进程按 powerMonitor 经 `POST /api/handoff/presence` 上报。这两个接口只对本机主人开放。
 
 ## 考虑过的方案
 

@@ -14,7 +14,12 @@ import { SettingsRoutePage } from "../features/settings/settings-page.tsx";
 export const Route = createFileRoute("/settings/$section")({
   validateSearch: settingsSearchSchema,
   beforeLoad: async ({ context, location, params, search }) => {
-    enforceShell(Boolean(context.host), { page: "settings", section: params.section }, search);
+    enforceShell(
+      Boolean(context.host),
+      { page: "settings", section: params.section },
+      search,
+      Boolean(context.local),
+    );
     // 守卫已把不属于这个壳的分区转走，到这里分区名一定合法。
     const section = settingsSectionSchema.parse(params.section);
     if (context.local) {

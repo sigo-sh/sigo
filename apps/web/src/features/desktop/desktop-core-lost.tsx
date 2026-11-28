@@ -1,3 +1,4 @@
+import type { CoreLogEntry } from "@sigo/environment/contract";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 
@@ -9,13 +10,13 @@ import {
   DialogTitle,
   Skeleton,
 } from "../../ui/index.ts";
+import { useCoreLog, useLocalCore } from "../environment/use-local-environment.ts";
 import type { ReconnectSnapshot } from "../workbench/core-reconnect.ts";
 import { CorePicker, sourceSockets } from "./desktop-core.tsx";
-import type { CoreLogEntry } from "./desktop-workbench.ts";
-import { useCoreLog, useDesktopCore } from "./use-desktop.ts";
 
 // DeskStateCoreLost 画板：本机 core 断开时，横幅压在主区顶部，下面是调暗的最后一帧（不能输入），
 // 底部一行说明和「查看连接日志」。侧栏和底栏照常可用（账号与设置入口）。横幅只盖主区，不替换整块。
+// 桌面与本机浏览器共用：候选、改选与连接日志都来自本机 Companion。
 
 function retryText({ retries, secondsLeft }: ReconnectSnapshot) {
   if (secondsLeft === undefined) return "正在重连…";
@@ -36,7 +37,7 @@ export function DesktopCoreLost({
   hasFrame: boolean;
   onRetry: () => void;
 }) {
-  const query = useDesktopCore();
+  const query = useLocalCore();
   const core = query.data;
   const [picking, setPicking] = useState(false);
   const sockets = core ? sourceSockets(core) : [];
@@ -122,7 +123,7 @@ function CoreLogDialog({
       <DialogContent size="default" className="flex flex-col gap-4">
         <DialogTitle className="text-title font-semibold">连接日志</DialogTitle>
         <DialogDescription className="text-body text-fg-muted">
-          这次启动以来工作台连接本机 core 的记录，最新的在上面。
+          Companion 这次启动以来连接本机 core 的记录，最新的在上面。
         </DialogDescription>
         {log.isPending && <Skeleton className="h-16 w-full" />}
         {log.isError && <p className="m-0 text-fg-muted">读不到连接日志。</p>}
