@@ -3,12 +3,10 @@ import { useEffect, useState } from "react";
 
 import { useDesktopBridge } from "./use-desktop-bridge.ts";
 
-/** Companion 在服务（本宿主托管的在运行，或命令行的 Companion 在服务同一个状态目录）。 */
+/** Companion 在服务（本宿主托管的在运行，或命令行的 Companion 在服务同一个状态目录，桌面是它的客户端）。 */
 function serving(state: unknown) {
   const parsed = companionHostStateSchema.safeParse(state);
-  return (
-    parsed.success && (parsed.data.state === "running" || parsed.data.state === "blocked_by_cli")
-  );
+  return parsed.success && (parsed.data.state === "running" || parsed.data.state === "external");
 }
 
 /**
