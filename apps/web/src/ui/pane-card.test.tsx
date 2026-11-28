@@ -87,17 +87,6 @@ describe("PaneCard", () => {
     expect(document.querySelector('[data-slot="pane-title"]')).toHaveClass("text-fg-muted");
   });
 
-  test("单窗格铺满：不做卡片，没有圆角、阴影和描边", () => {
-    render(
-      <PaneCard status="attention" focused solo title="claude">
-        x
-      </PaneCard>,
-    );
-    const { card } = parts();
-    expect(card).toHaveClass("bg-surface-card");
-    expect(card).not.toHaveClass("rounded-container", "shadow-lift", "ring-1");
-  });
-
   test("提示条在头部之下、底部条在主体之后", () => {
     render(
       <PaneCard

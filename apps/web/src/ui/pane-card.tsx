@@ -24,8 +24,6 @@ interface PaneCardProps extends Omit<React.ComponentProps<"section">, "title"> {
   meta?: string;
   /** 电脑失联：图标换空心圆、标题变 `fg-muted`、`aria-label` 加「，电脑失联」。主体调暗由外层 `data-core="lost"` 样式做。 */
   offline?: boolean;
-  /** 只有一个窗格：铺满，不做卡片（无圆角、阴影和描边）。 */
-  solo?: boolean;
   /** 头部右侧：PTY `列×行`、`note`、窗格菜单等。 */
   actions?: React.ReactNode;
   /** 头部下方整宽的提示条（`TakeoverBanner`）。 */
@@ -56,7 +54,6 @@ function PaneCard({
   title,
   meta = "",
   offline = false,
-  solo = false,
   actions,
   notice,
   footer,
@@ -84,12 +81,9 @@ function PaneCard({
       data-status={status}
       className={cn(
         "relative flex min-h-0 min-w-0 flex-col overflow-hidden text-body text-fg",
-        focused ? "z-1 bg-surface-card" : "bg-surface-card-dim",
-        !solo && [
-          "rounded-container",
-          focused ? "shadow-lift" : "shadow-rest",
-          status === "attention" && "ring-1 ring-status-attention-ring",
-        ],
+        "rounded-container",
+        focused ? "z-1 bg-surface-card shadow-lift" : "bg-surface-card-dim shadow-rest",
+        status === "attention" && "ring-1 ring-status-attention-ring",
         className,
       )}
     >

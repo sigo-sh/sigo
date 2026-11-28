@@ -80,7 +80,7 @@ export function ComputerSpaces({
       className="flex flex-col gap-px"
     >
       {/* 组头吸顶：Space 多、段内滚动时 `+` 仍在手边。 */}
-      <div className="sticky top-0 z-10 flex h-5.5 flex-none items-center gap-1.5 bg-surface-sidebar pr-1 pl-2 text-caption font-medium text-fg-subtle">
+      <div className="sticky top-0 z-10 flex h-5.5 flex-none items-center gap-1.5 bg-surface-ground pr-1 pl-2 text-caption font-medium text-fg-subtle">
         <StatusDot status={header.dot} variant="dot" title={header.label} />
         <span className="sr-only">{header.label}</span>
         <span className="min-w-0 flex-1 truncate">{name}</span>

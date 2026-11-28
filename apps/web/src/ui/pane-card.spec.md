@@ -9,7 +9,7 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 
 ## 结构
 
-- 根：`section`，圆角 10（`radius-container`），`overflow: hidden`，纵向 flex；1px 环由阴影 token 自带（`box-shadow`，不占布局）。焦点卡片 `z-index` 高一级，免得阴影被相邻卡片盖住。`solo` 时不做卡片：无圆角、阴影和描边。
+- 根：`section`，圆角 10（`radius-container`），`overflow: hidden`，纵向 flex；1px 环由阴影 token 自带（`box-shadow`，不占布局）。焦点卡片 `z-index` 高一级，免得阴影被相邻卡片盖住。
 - 头部：高 34，左内边距 14、右 8，底边 `line-hair`。从左到右：状态图标（12）、标题（500）、副标题 `agent · worktree · 分支`（`fg-subtle`）、弹性空白、可选的 `note` 和 PTY `列×行`、`终端 | 对话` 分段切换（高 22）、焦点时才出现的拆分 / 放大 / 关闭图标按钮。点头部把焦点移到这张卡片。
 - 提示条（`notice`，可选）：头部下方整宽，`fill-segment` 底、`line-hair` 底边，`role="alert"`。
 - 主体：终端视图是终端画布，内边距取字符格整数倍（14 / 16）；对话视图是 [ChatThread](./chat-thread.spec.md)（`bare`，经 `chat` 插槽传入；切到对话时终端主体卸载，免得隐藏的画布量到 0×0 改小 PTY）。`fitCols` 时按对方列数居中排版，两侧用 `fill-hover` 斜纹留边。
@@ -17,7 +17,7 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 
 ## 变体
 
-无平台变体：Desktop 与 Web 同一张卡片，Web 才会出现失联条。只有一个窗格时铺满、不做卡片（代码 `solo`）；超过 4 个窗格时卡片间距从 6 收到 4（间距由 DeskShell 管，代码是 `.workspace-tree` 的 `data-panes` 与 `spacing-pane-gap` / `spacing-pane-gap-dense`）。
+无平台变体：Desktop 与 Web 同一张卡片，Web 才会出现失联条。只有一个窗格时同样是卡片，四周留 6 的 ground 边，按焦点卡片渲染（SIGO-155）；超过 4 个窗格时卡片间距从 6 收到 4（间距由 DeskShell 管，代码是 `.workspace-tree` 的 `data-panes` 与 `spacing-pane-gap` / `spacing-pane-gap-dense`）。
 
 ## 状态
 
@@ -55,7 +55,7 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 | `onFocus`       | `onFocusCapture` / `onPointerDownCapture` | 代码挂在根 `section` 上，整张卡片都能聚焦，不只头部                                                                 |
 | `onView`        | `onView`                                  | 同名同义；不传时切换只读                                                                                            |
 
-代码另有 `solo`（单窗格铺满、不做卡片）、`actions`（头部右侧插槽，排在分段切换之前）、`menu`（窗格菜单，排在分段切换之后，代替画板焦点时的图标按钮）和 `chat`（对话视图主体），画板没有对应属性。
+代码另有 `actions`（头部右侧插槽，排在分段切换之前）、`menu`（窗格菜单，排在分段切换之后，代替画板焦点时的图标按钮）和 `chat`（对话视图主体），画板没有对应属性。
 
 ## Token
 

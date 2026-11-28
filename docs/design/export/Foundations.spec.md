@@ -3,7 +3,7 @@
 # 基础规范（Foundations）
 
 - 源码：[Foundations.dc.html](../Foundations.dc.html)
-- 源码哈希：`sha256:0deaad9d14b48ee0`
+- 源码哈希：`sha256:c37a956b00001b02`
 - 页面标题：Sigo 基础规范
 - 分组：基础规范
 - 预览尺寸：1440 × 3000
@@ -274,7 +274,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “悬浮标签栏高度。”
 - “Desktop / Web”
 - “外壳不透明，侧栏、标签栏、底栏直接放在 surface-ground 上，不画分隔线；不用壁纸和半透明。”
-- “窗格是卡片：圆角 container 10，间距 pane-gap 6，只有一个窗格时铺满。”
+- “窗格是卡片：圆角 container 10，间距 pane-gap 6，只有一个窗格时也是卡片。”
 - “焦点 = surface-card + elevation-lift；非焦点 = surface-card-dim + elevation-rest，内容不降不透明度。”
 - “对话框、命令面板 = surface-card + 圆角 surface 12 + elevation-modal，背后加 fill-scrim。”
 - “设置页：每个分组是一张卡片，放在 surface-ground 上，不用细线列表。”

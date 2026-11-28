@@ -459,7 +459,6 @@ function CoreWorkspace({
                   repository={layout.data?.repositories?.[space.id]}
                   inbox={inbox?.entries ?? []}
                   focused={focused === node.id}
-                  solo={paneIds(tab.root).length === 1}
                   paneId={node.id}
                   expanded={expanded === node.id}
                   onFocus={() => focusPane(node.id)}
@@ -516,7 +515,6 @@ function WorkspacePane({
   repository,
   inbox,
   focused,
-  solo,
   paneId,
   expanded,
   onFocus,
@@ -536,8 +534,6 @@ function WorkspacePane({
   /** Inbox 条目：标题栏的状态图标、agent 名和等你回复条都从这里取。 */
   inbox: readonly InboxEntry[];
   focused: boolean;
-  /** 只有一个窗格：铺满，不做卡片（决策 0022）。 */
-  solo: boolean;
   /** 布局里的窗格 id：新建终端后由 requestPaneFocus 把焦点交给它。 */
   paneId: string;
   expanded: boolean;
@@ -585,7 +581,6 @@ function WorkspacePane({
         <PaneCard
           className="layout-pane"
           focused={focused}
-          solo={solo}
           status={exited ? "exited" : (reported?.group ?? "idle")}
           title={title}
           meta={
@@ -659,9 +654,8 @@ function isPaneMenuTrigger(target: EventTarget) {
   return target instanceof Element && target.closest("[data-pane-menu]") !== null;
 }
 
-/** 卡片间距档（决策 0022）：一个窗格铺满不做卡片，超过 4 个收紧间距保列数。 */
-function paneDensity(count: number): "solo" | "cards" | "dense" {
-  if (count <= 1) return "solo";
+/** 卡片间距档（决策 0022）：超过 4 个窗格收紧间距保列数；一个窗格也是卡片。 */
+function paneDensity(count: number): "cards" | "dense" {
   return count > 4 ? "dense" : "cards";
 }
 

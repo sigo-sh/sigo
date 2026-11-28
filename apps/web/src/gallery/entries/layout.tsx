@@ -491,7 +491,7 @@ function PaneCardGallery() {
           </div>
         </GalleryState>
       ))}
-      <GalleryState title="失联与单窗格">
+      <GalleryState title="失联">
         <div className="flex gap-1.5 bg-surface-ground p-1.5">
           <div className="flex h-36 w-80">
             <PaneCard
@@ -503,18 +503,6 @@ function PaneCardGallery() {
               meta="vps-tokyo"
             >
               <code>$ tail -f deploy.log</code>
-            </PaneCard>
-          </div>
-          <div className="flex h-36 w-80">
-            <PaneCard
-              className="flex-1"
-              status="active"
-              focused
-              solo
-              title="单窗格 claude"
-              meta="claude"
-            >
-              <code>$ pnpm dev</code>
             </PaneCard>
           </div>
         </div>
@@ -700,7 +688,7 @@ function SplitSidebarGallery() {
       {[false, true].map((bottomOpen) => (
         <div
           key={String(bottomOpen)}
-          className="flex h-80 w-64 rounded-container bg-surface-sidebar"
+          className="flex h-80 w-64 rounded-container bg-surface-ground"
         >
           <SplitSidebar
             aria-label={bottomOpen ? "侧栏（下段展开）" : "侧栏"}
