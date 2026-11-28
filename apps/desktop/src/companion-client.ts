@@ -25,7 +25,7 @@ const refusalSchema = z.object({ error: z.string() });
  * loopback 专用的连接池：显式 Agent 不走环境变量里的代理（`NODE_USE_ENV_PROXY` 只作用于全局 Agent），
  * 长连接省掉每次按键的建连。
  */
-const loopbackAgent = new Agent({ keepAlive: true, noDelay: true });
+const loopbackAgent = new Agent({ keepAlive: true });
 
 /**
  * 经 loopback 发一条请求，回复包成 Web `Response`（流体按需读取）。`signal` 中止或回复流体被取消都销毁连接，
@@ -65,6 +65,8 @@ function loopbackFetch(
         outgoing.reusedSocket && isCode(error, "ECONNRESET") ? new StaleConnection(error) : error,
       ),
     );
+    // 按键是一两个字节的小包：关掉 Nagle，不等凑包。
+    outgoing.setNoDelay(true);
     outgoing.end(init.body);
   });
 }
