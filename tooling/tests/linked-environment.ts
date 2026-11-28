@@ -4,7 +4,7 @@ import { expect, type Browser, type Page } from "@playwright/test";
 
 import { createTestAccount, type TestAccount } from "../../apps/relay/test/accounts.ts";
 import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
-import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
+import { runCompanion, runDevices, runLogin, skipLocalOnboarding } from "./companion-fixture.ts";
 import {
   environmentRequest,
   proveGrant,
@@ -79,6 +79,8 @@ export async function startLinkedEnvironment(
   options: LinkedEnvironmentOptions,
 ): Promise<LinkedEnvironment> {
   const { browser, root } = options;
+  // 本机页面（signInLocal）直接进工作台；首次启动引导由 local-environment.spec 验。
+  skipLocalOnboarding(join(root, "state"));
   const site = await startAccountSite({ persistRoot: join(root, "service") });
   try {
     const owner = await createTestAccount(await site.service.d1(), {
