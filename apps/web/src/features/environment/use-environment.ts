@@ -19,7 +19,7 @@ import {
 const APPROVAL_POLL_MS = 2_000;
 /** 桌面多久读一次本机 core 目录：没开窗格时也要及时发现 core 断开。断开后的重读由退避重连负责。 */
 const DESKTOP_DIRECTORY_POLL_MS = 5_000;
-/** 桌面看另一台电脑时多久读一次它的目录：经中继，失联后也照常重试（窗格保留最后一帧，DeskStatePanes）。 */
+/** 桌面看另一台电脑时多久重读一次它的目录：经中继，失联后也照常重试（窗格保留最后一帧，DeskStatePanes）。 */
 const REMOTE_DIRECTORY_POLL_MS = 10_000;
 
 async function readEnvironment(
@@ -138,8 +138,9 @@ function useEnvironmentKey(view: "terminals" | "devices") {
  * 工作台外框用它决定侧栏，主区和设置页再配上 `useEnvironmentActions`。
  */
 export function useEnvironmentQuery(view: "terminals" | "devices") {
-  const { client: computer, local } = useWorkbench();
+  const { client: computer, host } = useWorkbench();
   const identity = environmentKey(computer.target);
+  // 桌面的本机经工作台协议；桌面看其他电脑与浏览器一样走 Web 的中继客户端（SIGO-167）。
   const desktop = computer.target.via === "host";
   const localBrowser = computer.target.via === "local";
   const queryKey = useEnvironmentKey(view);
@@ -152,15 +153,18 @@ export function useEnvironmentQuery(view: "terminals" | "devices") {
     }: {
       state: { data?: { kind: string } | undefined; status: string };
     }) => {
-      if (desktop && !local) return REMOTE_DIRECTORY_POLL_MS;
       if (desktop || localBrowser) {
         if (state.data?.kind === "local_unauthorized") return false;
         return state.status === "error" ? false : DESKTOP_DIRECTORY_POLL_MS;
       }
-      return state.data?.kind === "approval" ? APPROVAL_POLL_MS : false;
+      if (state.data?.kind === "approval") return APPROVAL_POLL_MS;
+      // 桌面主区看另一台电脑：持续重读，失联时窗格保留最后一帧；被拒或已退出时停下。
+      if (host && state.data?.kind !== "refused" && state.data?.kind !== "disconnected")
+        return REMOTE_DIRECTORY_POLL_MS;
+      return false;
     },
     queryFn: async ({ signal }): Promise<EnvironmentState> => {
-      // 桌面经协议读目录：本机转给本机 Companion，账号下另一台电脑由主进程补持钥证明并经中继转发。
+      // 桌面的本机：经工作台协议转给本机 Companion（与本机浏览器同一个 `/api/terminals`）。
       if (desktop)
         return {
           kind: "directory",

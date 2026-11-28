@@ -20,7 +20,7 @@ import { useWorkbench } from "../workbench/workbench-context.ts";
 /** 流断开后重新订阅的间隔。 */
 const RESUBSCRIBE_MS = 3000;
 
-/** 订阅一台电脑的 Inbox 流（NDJSON）：Web 经中继带设备证明，桌面经主进程（本机直连，其他电脑经中继）。 */
+/** 订阅一台电脑的 Inbox 流（NDJSON）：经中继带设备证明，本机经桌面协议或同源 `/api`。 */
 async function* inboxEvents(client: EnvironmentClient, signal: AbortSignal) {
   const proof = await workbenchProof(client, "inbox", signal);
   const response = await client.api.post("/api/inbox/stream", {

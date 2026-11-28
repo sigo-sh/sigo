@@ -83,6 +83,9 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       bridge: [
         // 本机环境 id（preload 经 additionalArguments 拿到）：工作台按它打开 `/computers/<本机环境 id>`。
         "environmentId",
+        // 账号服务与本机名（SIGO-167）：渲染进程经 Web 的中继客户端打开账号下其他电脑。
+        "service",
+        "deviceName",
         "titleBar",
         "onShortcut",
         "account",
@@ -90,8 +93,9 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "cancelSignIn",
         "signOut",
         "environments",
+        // 经中继打开其他电脑的账号材料：只有中继 JWT 与代签 grant，没有 Bearer（SIGO-167）。
+        "relay",
         "addDeviceLogin",
-        "retryComputer",
         "onCompanionChange",
         "loginItem",
         "onLoginItemChange",

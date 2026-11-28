@@ -1,12 +1,15 @@
 import { createContext, use } from "react";
 
 import type { RouterContext } from "../../router.tsx";
+import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
+import { hostRelayAccount, readDesktopService } from "../desktop/host-relay-account.ts";
 import {
   computerClient,
   environmentClient,
   type EnvironmentClient,
   type EnvironmentTarget,
 } from "../environment/environment-api.ts";
+import { browserRelayAccount, type RelayAccount } from "../environment/remote-connection.ts";
 
 // 工作台打开的是哪台电脑：由 `/computers/$environmentId` 的路由参数、router context（本机环境连接与 Host 两个维度）和
 // 根路由校验过的 `service` 求出，经 React context 交给工作台里的组件和 hook。不在模块加载时读地址栏。
@@ -20,42 +23,51 @@ export interface Workbench {
   readonly local: boolean;
   /** 本机环境连接下本机的环境 id；没有本机环境连接（托管 Web）时为 undefined。 */
   readonly localEnvironmentId: string | undefined;
-  /** 浏览器所选的 Sigo 服务；桌面为 undefined。 */
+  /** 经中继打开其他电脑的服务：浏览器所选的服务，桌面是所配的账号服务（未配置时 undefined）。 */
   readonly service: URL | undefined;
+  /** 经中继打开其他电脑时账号材料从哪来：浏览器直接请求账号服务，桌面经主进程代办（SIGO-167）。 */
+  readonly relayAccount: RelayAccount | undefined;
   /** 主区这台电脑的环境接口。 */
   readonly client: EnvironmentClient;
 }
 
 /**
- * 按两个维度求出工作台：有 Host 时每台电脑都经主进程；否则本机电脑走同源 `/api`，其余电脑经所选服务的中继。
- * 既不是本机、浏览器又没有可用服务时为 undefined（页面提示从服务链接进入）。
+ * 按两个维度求出工作台：本机电脑在桌面经工作台协议、在浏览器走同源 `/api`；其余电脑一律经服务的中继，用 Web 的
+ * 中继客户端（桌面与浏览器同一套，ADR-0014）。打开别的电脑却没有可用服务时为 undefined（页面提示从服务链接进入）。
  */
 export function resolveWorkbench(route: {
-  host: boolean;
+  host: DesktopWorkbench | undefined;
   localEnvironmentId: string | undefined;
   service: URL | undefined;
   environmentId: string;
 }): Workbench | undefined {
   const { environmentId, host, localEnvironmentId } = route;
   const local = localEnvironmentId !== undefined && environmentId === localEnvironmentId;
+  const service = host ? readDesktopService(host) : route.service;
+  const relayAccount = !service
+    ? undefined
+    : host
+      ? hostRelayAccount(host)
+      : browserRelayAccount(service);
   let target: EnvironmentTarget;
-  if (host) target = { via: "host", environmentId };
-  else if (local) target = { via: "local", environmentId };
-  else if (route.service) target = { via: "relay", service: route.service, environmentId };
+  if (local) target = { via: host ? "host" : "local", environmentId };
+  else if (service && relayAccount)
+    target = { via: "relay", service, environmentId, account: relayAccount };
   else return undefined;
   return {
-    host,
+    host: Boolean(host),
     environmentId,
     local,
     localEnvironmentId,
-    service: host ? undefined : route.service,
+    service,
+    relayAccount,
     client: environmentClient(target),
   };
 }
 
 /**
  * 路由里求出某台电脑的工作台。桌面没有本机环境 id（装配错误，守卫已转到错误态）
- * 或浏览器打开别的电脑却没有服务时为 undefined。
+ * 或打开别的电脑却没有服务时为 undefined。
  */
 export function workbenchForRoute(
   context: RouterContext,
@@ -64,12 +76,7 @@ export function workbenchForRoute(
 ): Workbench | undefined {
   const localEnvironmentId = context.local?.environmentId;
   if (context.host && !localEnvironmentId) return undefined;
-  return resolveWorkbench({
-    host: Boolean(context.host),
-    localEnvironmentId,
-    service,
-    environmentId,
-  });
+  return resolveWorkbench({ host: context.host, localEnvironmentId, service, environmentId });
 }
 
 export const WorkbenchContext = createContext<Workbench | undefined>(undefined);

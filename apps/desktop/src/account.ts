@@ -213,21 +213,14 @@ export class DesktopAccount {
     return this.#options.service;
   }
 
-  /** 经中继打开账号下另一台电脑时给中继看的账号 JWT；未登录或会话已失效时为 undefined。 */
+  /** 渲染进程经中继打开账号下另一台电脑时给中继看的账号 JWT；未登录或会话已失效时为 undefined。 */
   async relayCredential(signal: AbortSignal): Promise<string | undefined> {
     if (!this.#options.service) return;
     return this.#withSession((api) => api.readAccountToken(signal));
   }
 
-  /** 账号列出的这台电脑的环境公钥（核对端到端握手的 pin）；未登录或账号里没有它时为 undefined。 */
-  async environmentPin(environmentId: string, signal: AbortSignal): Promise<string | undefined> {
-    if (!this.#options.service) return;
-    const listed = await this.#withSession((api) => api.readEnvironments(signal));
-    return listed?.environments.find(({ id }) => id === environmentId)?.publicKey;
-  }
-
   /**
-   * 为本机持有的、另一台电脑上的设备钥申请一次性 BootstrapGrant。账号会话失效时清掉本地会话，
+   * 为渲染进程在另一台电脑上的设备公钥申请一次性 BootstrapGrant（SIGO-167，设备钥在渲染进程）。账号会话失效时清掉本地会话，
    * 错误照常抛出（AccountSessionExpired / GrantRefused），由接入流程按「账号里没有这台电脑」处理。
    */
   async issueGrant(environmentId: string, key: DeviceKey, signal: AbortSignal): Promise<string> {

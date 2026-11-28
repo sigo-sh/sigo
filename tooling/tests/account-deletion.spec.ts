@@ -36,9 +36,9 @@ test.afterEach(async () => {
 /** 只应答 hello 与空目录的 core 夹具；本用例不涉及终端。 */
 async function startCore(socketPath: string) {
   const server = createServer((socket) => {
-    // Companion 先断开（停止、超时）时写回复会 EPIPE：夹具只关掉这条连接，不让错误冒成用例失败。
-    socket.on("error", () => socket.destroy());
     let pending = "";
+    // Companion 断开连接（重连、停止）后夹具还可能回写：EPIPE 不是被测行为，忽略，免得整个测试进程报错。
+    socket.on("error", () => undefined);
     socket.setEncoding("utf8");
     socket.on("data", (chunk: string) => {
       pending += chunk;
@@ -47,7 +47,7 @@ async function startCore(socketPath: string) {
         pending = pending.slice(newline + 1);
         const result =
           method === "hello" ? { core: { id: "fixture-core" }, generation: 1 } : { terminals: [] };
-        socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
+        if (socket.writable) socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
       }
     });
   });

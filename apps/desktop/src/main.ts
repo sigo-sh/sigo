@@ -2,17 +2,20 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { DESKTOP_PROTOCOL } from "@sigo/accounts/contract";
+import {
+  DESKTOP_PROTOCOL,
+  DESKTOP_WORKBENCH_HOST,
+  DESKTOP_WORKBENCH_SCHEME,
+} from "@sigo/accounts/contract";
 import { environmentName, loadEnvironmentId } from "@sigo/environment/server";
 import type { ShortcutId } from "@sigo/keymap";
-import { isRelayId, readRelayOrigin } from "@sigo/relay/contract";
+import { readRelayOrigin } from "@sigo/relay/contract";
 import type { HandoffPresence } from "@sigo/terminals/contract";
 import {
   app,
   BrowserWindow,
   ipcMain,
   protocol,
-  safeStorage,
   session,
   shell,
   type IpcMainInvokeEvent,
@@ -26,15 +29,15 @@ import { readDevWorkbench, serveDevPage } from "./dev-workbench.ts";
 import { externalLinkTarget } from "./external-links.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { QuitGuard } from "./quit-guard.ts";
-import { RemoteComputers } from "./remote-computers.ts";
+import { forgetLegacyDeviceKeys, issueRelayGrant, readRelayCredential } from "./relay-account.ts";
 import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
 import { WorkbenchAssets } from "./workbench-assets.ts";
 import { isApiPath } from "./workbench-paths.ts";
 import { refuse, serveWorkbenchApi } from "./workbench-protocol.ts";
 
-const scheme = "sigo-local";
-const host = "workbench";
+const scheme = DESKTOP_WORKBENCH_SCHEME;
+const host = DESKTOP_WORKBENCH_HOST;
 const workbenchUrl = `${scheme}://${host}/`;
 const accountChannels = {
   state: "account-state",
@@ -53,7 +56,10 @@ const loginItemChannels = {
   set: "login-item-set",
   changed: "login-item-changed",
 } as const;
-const retryComputerChannel = "remote-computer-retry";
+const relayChannels = {
+  credential: "relay-credential",
+  grant: "relay-grant",
+} as const;
 
 function isWorkbench(url: string) {
   const parsed = URL.parse(url);
@@ -199,30 +205,20 @@ async function start() {
     environmentId,
     onLinked: () => companion.refreshRelay(),
     onChange: () => {
-      // 退出或换账号：丢掉各电脑的 AccessSession，下次按新账号重新接入。
-      if (!account.signedIn) remoteComputers.reset();
       loginItem.followAccount(account.signedIn);
       window?.view.webContents.send(accountChannels.changed);
       void refreshTray();
     },
   });
-  // 账号下其他电脑（SIGO-112）：主进程持各电脑的设备钥，经中继转发工作台的只读汇总与查看请求。
-  const remoteComputers = new RemoteComputers({
-    account,
-    directory: app.getPath("userData"),
-    vault: {
-      available: () => safeStorage.isEncryptionAvailable(),
-      encrypt: (text) => safeStorage.encryptString(text),
-      decrypt: (data) => safeStorage.decryptString(data),
-    },
-    label: { name: environmentName(), kind: "computer" },
-  });
+  // 账号下其他电脑由渲染进程经 Web 的中继客户端打开（SIGO-167）：主进程不持设备钥，升级前存的那份删掉。
+  forgetLegacyDeviceKeys(app.getPath("userData"));
   loginItem.followAccount(account.signedIn);
   deliverDeepLink = (url) => void account.handleDeepLink(url);
   for (const url of deepLinks.splice(0)) deliverDeepLink(url);
   // 静态资源由协议 handler 直接从 web 产物目录返回（ADR-0011）。
   const assets = new WorkbenchAssets(
     dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets"))),
+    account.service,
   );
 
   const desktopSession = session.fromPartition("persist:sigo-workbench");
@@ -238,13 +234,12 @@ async function start() {
     if (!isApiPath(url.pathname)) {
       if (request.method !== "GET") return refuse(405);
       // 开发模式：页面与静态文件转给 Vite（热更新）；打包产物不会进这里。
-      return dev ? serveDevPage(request, dev.webOrigin) : assets.serve(url.pathname);
+      return dev
+        ? serveDevPage(request, dev.webOrigin, account.service)
+        : assets.serve(url.pathname);
     }
-    // 本机接口转给 Companion，另一台电脑经中继转发（ADR-0011、ADR-0014）。
-    return serveWorkbenchApi(request, current, {
-      environmentId,
-      remote: (id, path, body, signal) => remoteComputers.request(id, path, body, signal),
-    });
+    // 本机接口转给 Companion（ADR-0011、ADR-0014）；另一台电脑由渲染进程经中继自己打开。
+    return serveWorkbenchApi(request, current, { environmentId });
   });
 
   function assertWorkbench(event: IpcMainInvokeEvent) {
@@ -277,11 +272,15 @@ async function start() {
     assertWorkbench(event);
     return account.environments();
   });
-  // 组头「重试」：忘掉那台电脑的被拒记录和缓存的中继材料，下一次读目录重新接入。
-  ipcMain.handle(retryComputerChannel, (event, environmentId: unknown) => {
+  // 渲染进程经中继打开账号下其他电脑要的账号材料（SIGO-167）：Bearer 不出主进程，只给中继放行用的短期 JWT
+  // 和为渲染进程设备公钥代签的一次性 grant。
+  ipcMain.handle(relayChannels.credential, (event) => {
     assertWorkbench(event);
-    if (!isRelayId(environmentId)) throw new Error("Invalid environment id.");
-    remoteComputers.retry(environmentId);
+    return readRelayCredential(account);
+  });
+  ipcMain.handle(relayChannels.grant, (event, environmentId: unknown, key: unknown) => {
+    assertWorkbench(event);
+    return issueRelayGrant(account, environmentId, key);
   });
   // 「添加手机」的一次性登录交接凭据：账号会话在主进程（Host 能力），ticket 由窗口经 API 向 Companion 要。
   // 未登录或这台电脑没挂到账号时不签（返回 undefined）。
@@ -338,7 +337,12 @@ async function start() {
         session: desktopSession,
         preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
         // 本机环境 id：工作台按真实 id 打开本机（`/computers/$environmentId`），不设 `local` 特例段。
-        additionalArguments: [`--sigo-environment=${environmentId}`],
+        // 账号服务与本机名：渲染进程经中继打开其他电脑时连这个服务，兑换 grant 时自报这台电脑的名字（SIGO-167）。
+        additionalArguments: [
+          `--sigo-environment=${environmentId}`,
+          ...(account.service ? [`--sigo-service=${account.service.origin}`] : []),
+          `--sigo-device-name=${environmentName()}`,
+        ],
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,

@@ -3,7 +3,7 @@ import { isAbsolute } from "node:path";
 import { isLoopbackOrigin } from "@sigo/accounts/contract";
 
 import { loopbackFetch } from "./companion-client.ts";
-import { WORKBENCH_HEADERS } from "./workbench-headers.ts";
+import { relayConnectSource, WORKBENCH_HEADERS } from "./workbench-headers.ts";
 
 // `pnpm dev:desktop`（SIGO-168）：工作台窗口仍是 `sigo-local://workbench/`（窗口身份、IPC 核对、`/api` 转发
 // 都不变），只有页面和静态文件改从 Vite 开发服务器取，Vite 的 HMR WebSocket 直连 Vite。
@@ -38,18 +38,20 @@ export function readDevWorkbench(
 }
 
 /**
- * 开发模式页面的 CSP：在生产 CSP 上只为这一个 Vite 来源放行 HMR WebSocket，并放开 Vite 开发页面需要的
+ * 开发模式页面的 CSP：在生产 CSP 上只为这一个 Vite 来源放行 HMR WebSocket（另与生产相同地放行账号服务的中继），并放开 Vite 开发页面需要的
  * 内联脚本（React Refresh 前导、路由注水脚本）与内联样式（CSS 热替换以 `<style>` 注入）。
  * 只用于开发服务器回来的页面与静态文件；`/api` 回复仍带生产安全头。
  */
-export function devContentSecurityPolicy(webOrigin: string): string {
+export function devContentSecurityPolicy(webOrigin: string, service?: URL): string {
   const hmr = new URL(webOrigin);
   hmr.protocol = "ws:";
+  // 账号服务的中继 WebSocket 与生产一样放行（SIGO-167：渲染进程经中继打开其他电脑）。
+  const relay = service ? ` ${relayConnectSource(service)}` : "";
   return [
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
-    `connect-src 'self' ${hmr.origin}`,
+    `connect-src 'self' ${hmr.origin}${relay}`,
     "base-uri 'none'",
     "frame-ancestors 'none'",
     "frame-src 'none'",
@@ -74,7 +76,11 @@ const DROPPED_RESPONSE_HEADERS = [
  * 协议里一条页面或静态文件请求（调用方已核对窗口身份、确认不是 `/api/`），原样转给 Vite 开发服务器。
  * 只请求这一个 origin，路径与查询串取自协议 URL；Vite 连不上时回 502。
  */
-export async function serveDevPage(request: Request, webOrigin: string): Promise<Response> {
+export async function serveDevPage(
+  request: Request,
+  webOrigin: string,
+  service?: URL,
+): Promise<Response> {
   const url = new URL(request.url);
   const target = new URL(url.pathname + url.search, webOrigin);
   const headers: Record<string, string> = {};
@@ -84,7 +90,7 @@ export async function serveDevPage(request: Request, webOrigin: string): Promise
   }
   const policy = {
     ...WORKBENCH_HEADERS,
-    "Content-Security-Policy": devContentSecurityPolicy(webOrigin),
+    "Content-Security-Policy": devContentSecurityPolicy(webOrigin, service),
   };
   let reply: Response;
   try {

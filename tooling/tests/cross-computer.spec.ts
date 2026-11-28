@@ -1,13 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
-import { cleanUp, layoutRpc } from "./core-fixture.ts";
+import { cleanUp, layoutRpc, readProbe } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import {
@@ -23,11 +24,14 @@ import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environ
 // F6b（SIGO-114）：对另一台电脑新建 Space 和终端。布局 intent 经中继的端到端加密隧道发给那台电脑，
 // 由它的 Access 校验本设备受信后执行；未受信、待批准、已撤销的设备一律被拒，core 上不多出终端。
 // F6a（SIGO-112）：跨电脑只读汇总。Companion 和桌面主进程用同一个仓库投影组件，布局读取经中继只发给受信设备；
-// 桌面登录账号后经主进程和中继读账号下其他电脑的目录、布局（含仓库投影）和 Inbox，侧栏按电脑分组，
+// 桌面登录账号后由渲染进程经 Web 的中继客户端（SIGO-167）读账号下其他电脑的目录、布局（含仓库投影）和 Inbox，侧栏按电脑分组，
 // 「全部电脑」筛选让 Inbox、Spaces 和 ⌘K 只看一台。期望值来自独立来源：测试自己用 git 造仓库、
 // 用 hc 起终端并上报 agent 状态、直接写 core 的布局文档。隔离真实 core（临时 HOME/XDG、显式 socket），结束时停掉。
 
 const hc = process.env.SIGO_TEST_HC;
+const probeScript = fileURLToPath(
+  new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url),
+);
 
 /** 隔离 core：临时 HOME/XDG，socket 显式给出；`run` 起后台终端，返回地址。 */
 function isolatedCore(root: string, socket: string) {
@@ -807,8 +811,12 @@ test.describe("桌面汇总账号下的电脑", () => {
     const dot = tokyo.locator('[data-slot="status-dot"]').first();
     await expect(dot).toHaveAttribute("title", "在线", { timeout: 45_000 });
 
+    // 在线点可能先按账号列表的在线状态亮起：等桌面真正经中继接入（读到那台电脑的 Space、设备列表里有它）。
+    await expect(spaceRow(tokyo, "beta")).toBeVisible({ timeout: 45_000 });
+    const listedDevice = () => /^\s+([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
+    await expect.poll(listedDevice, { timeout: 30_000 }).toBeDefined();
     // 那台电脑撤销本机：下一次读目录被拒，组头写「无法访问」并给「重试」。
-    const desktopDevice = /^\s+([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
+    const desktopDevice = listedDevice();
     expect(desktopDevice).toBeDefined();
     expect(runDevices(remote.env, "revoke", desktopDevice!).code).toBe(0);
     await expect(dot).toHaveAttribute("title", "无法访问", { timeout: 45_000 });
@@ -816,16 +824,98 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(refused).toContainText("这台电脑拒绝了访问");
     await window.screenshot({ path: join(evidence, "remote-refused.png") });
 
-    // 那台电脑解除撤销：被拒记录还在有效期内，组头仍是「无法访问」（不随 10 秒一次的轮询自己恢复）……
+    // 那台电脑解除撤销：被拒后组头不再自己轮询，仍是「无法访问」（不随 10 秒一次的轮询自己恢复）……
     expect(runDevices(remote.env, "restore", desktopDevice!).code).toBe(0);
     await window.waitForTimeout(12_000);
     await expect(dot).toHaveAttribute("title", "无法访问");
-    // ……点「重试」主进程忘掉被拒记录，重新接入后回到在线。
+    // ……点「重试」重新读目录、重新接入，回到在线。
     await refused.getByRole("button", { name: "重试" }).click();
     await expect(dot).toHaveAttribute("title", "在线", { timeout: 30_000 });
     await expect(refused).toHaveCount(0);
     await expect(spaceRow(tokyo, "beta")).toBeVisible({ timeout: 30_000 });
     await window.screenshot({ path: join(evidence, "remote-retried.png") });
+  });
+
+  test("升级：主进程存的旧设备钥文件被清掉，桌面渲染进程按新设备经 grant 接入，那台电脑提示「新设备已连接」 @desktop", async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
+      "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
+    );
+    test.setTimeout(240_000);
+    const { localRoot, remote, service, github, evidence } = await twoComputers(page);
+    // 升级前的桌面在 userData 里留着 safeStorage 加密的各电脑设备钥（SIGO-112 起的 `remote-devices.bin`）。
+    const legacy = join(localRoot, "desktop", "remote-devices.bin");
+    mkdirSync(dirname(legacy), { recursive: true });
+    writeFileSync(legacy, "legacy device keys");
+    app = await launchDesktop(localRoot, service.origin);
+    const window = await app.firstWindow({ timeout: 10_000 });
+    const spaces = window.locator('[data-slot="sidebar-spaces"]');
+    await expect(spaceRow(spaces, "alpha")).toBeVisible({ timeout: 20_000 });
+    expect(existsSync(legacy)).toBe(false);
+    // 那台电脑上还没有任何设备。
+    expect(runDevices(remote.env).output).toContain("还没有设备能访问这台电脑");
+
+    // 登录后侧栏经渲染进程的中继客户端接入那台电脑：中继 WebSocket 从工作台页面直接发出。
+    const sockets: string[] = [];
+    window.on("websocket", (socket) => sockets.push(socket.url()));
+    await signInDesktop(app, window, service, github);
+    await window.goto(new URL("/", window.url()).href);
+    const tokyo = group(spaces, 1);
+    await expect(tokyo.locator('[data-slot="status-dot"]').first()).toHaveAttribute(
+      "title",
+      "在线",
+      { timeout: 45_000 },
+    );
+    await expect(spaceRow(tokyo, "beta")).toBeVisible({ timeout: 30_000 });
+    const remoteId = sockets
+      .map((url) => /\/v1\/environments\/([0-9a-f-]{36})\/browser$/.exec(url)?.[1])
+      .find(Boolean);
+    expect(remoteId, sockets.join("\n")).toBeDefined();
+    // 那台电脑把桌面当作经账号新接入的设备：自报类型是「电脑」（不是按 User-Agent 猜的浏览器），待确认。
+    const notice = /新设备已连接：(.+)（电脑）刚通过你的账号连上这台电脑。/.exec(
+      companion?.output() ?? "",
+    );
+    expect(notice, companion?.output()).not.toBeNull();
+    expect(notice?.[1]).not.toMatch(/Chrome|Electron|浏览器/);
+    expect(runDevices(remote.env).output).toMatch(/电脑 {2}账号登录.*新设备，待确认/);
+    // 设备钥在渲染进程的 IndexedDB 里（不可导出），主进程没有再写回旧文件。
+    expect(existsSync(legacy)).toBe(false);
+
+    // 查看与接管：打开那台电脑上的探针终端，只看时探针没收到字节，首次输入即接管，字节落在那台电脑的 PTY。
+    const probeSocket = join(remote.root, "probe.sock");
+    const probeAddress = remote.core.run(
+      "remote-probe",
+      remote.root,
+      "python3",
+      "-u",
+      probeScript,
+      probeSocket,
+    );
+    // 那台 core 的 id 从 Inbox 里 beta-agent 的链接读（`/computers/<id>/terminals/<core>/<地址>`）。
+    const betaRow = window
+      .locator('[data-slot="inbox-row"]')
+      .filter({ hasText: "beta-agent" })
+      .first();
+    await expect(betaRow).toHaveAttribute("href", /\/terminals\//, { timeout: 30_000 });
+    const betaHref = await betaRow.getAttribute("href");
+    const coreId = /\/terminals\/([^/]+)\//.exec(betaHref ?? "")?.[1];
+    expect(coreId, betaHref ?? "").toBeDefined();
+    await window.goto(
+      new URL(`/computers/${remoteId}/terminals/${coreId}/${probeAddress}`, window.url()).href,
+    );
+    const output = window.getByRole("region", { name: "终端画面" });
+    await expect(output).toBeVisible({ timeout: 30_000 });
+    await expect
+      .poll(async () => (await readProbe(probeSocket)).keys, { timeout: 20_000 })
+      .toBe("");
+    await output.press("Enter");
+    await window.keyboard.type("B");
+    await expect
+      .poll(async () => (await readProbe(probeSocket)).keys, { timeout: 20_000 })
+      .toBe("42");
+    await window.screenshot({ path: join(evidence, "cross-computer-upgrade.png") });
   });
 
   test("对远端电脑新建 Space 和终端：等那台电脑批准前没有 `+`，批准后组头 `+` 和新建终端都落在那台 core 上 @desktop", async ({

@@ -3,13 +3,8 @@ import { approvalStatusSchema, grantPendingSchema } from "@sigo/access/contract"
 import { HTTPError } from "ky";
 import { z } from "zod";
 
-import {
-  AccountSessionExpired,
-  GrantRefused,
-  requestBootstrapGrant,
-} from "../account/account-api.ts";
+import { AccountSessionExpired, GrantRefused } from "../account/account-api.ts";
 import { devicePublicKey } from "./device-key.ts";
-import { browserDeviceLabel } from "./device-label.ts";
 import { proveDevice, type EnvironmentClient } from "./environment-api.ts";
 import { EnvironmentNotInAccountError, type RemoteEnvironment } from "./remote-connection.ts";
 
@@ -114,7 +109,7 @@ export async function joinRemoteEnvironment(
   const proof = await proveDevice(client, "grant", key, signal, handshake.commitment);
   let grant: string;
   try {
-    grant = await requestBootstrapGrant(remote.service, remote.environmentId, proof.key, signal);
+    grant = await connection.grant(proof.key, signal);
   } catch (error) {
     // 会话失效（已退出或过期）与账号里没有这台电脑一样：回「我的电脑」重新登录或核对。
     if (error instanceof GrantRefused || error instanceof AccountSessionExpired)
@@ -123,7 +118,7 @@ export async function joinRemoteEnvironment(
   }
   try {
     const response = await client.api.post("/api/grant", {
-      json: { ...proof, grant, nonce: handshake.nonce, device: browserDeviceLabel() },
+      json: { ...proof, grant, nonce: handshake.nonce, device: connection.label() },
       ...(signal && { signal }),
     });
     if (response.status !== 202) return undefined;

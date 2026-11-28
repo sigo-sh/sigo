@@ -4,13 +4,16 @@ const electron: typeof import("electron") = require("electron");
 // 本机环境 id 由主进程经 additionalArguments 传入：工作台用它打开本机的 `/computers/$environmentId`，
 // 和账号下其他电脑用同一种地址结构（ADR-0011）。渲染端仍按外部输入校验。
 const ENVIRONMENT_ARGUMENT = "--sigo-environment=";
-const environmentId =
-  process.argv
-    .find((argument) => argument.startsWith(ENVIRONMENT_ARGUMENT))
-    ?.slice(ENVIRONMENT_ARGUMENT.length) ?? "";
+function readArgument(prefix: string) {
+  return process.argv.find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
+}
+const environmentId = readArgument(ENVIRONMENT_ARGUMENT) ?? "";
 
 electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   environmentId,
+  // 账号服务 origin（未配置时缺省）与这台电脑的名字：渲染进程经中继打开账号下其他电脑时用（SIGO-167）。
+  service: readArgument("--sigo-service=") ?? null,
+  deviceName: readArgument("--sigo-device-name=") ?? null,
   // macOS 窗口没有系统标题栏（hiddenInset），工作台自己留出红绿灯和拖动区。
   titleBar: process.platform === "darwin" ? "inset" : "native",
   // 统一键位层：主进程截获登记过的快捷键（含菜单点选）后发来 id，渲染进程按登记表校验再分发。
@@ -26,15 +29,18 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   cancelSignIn: (): Promise<void> => electron.ipcRenderer.invoke("account-cancel-sign-in"),
   signOut: (): Promise<void> => electron.ipcRenderer.invoke("account-sign-out"),
   environments: (): Promise<unknown> => electron.ipcRenderer.invoke("account-environments"),
+  // 经中继打开账号下其他电脑：主进程只给中继放行用的账号 JWT 和为本设备公钥代签的一次性 grant。
+  relay: {
+    credential: (): Promise<unknown> => electron.ipcRenderer.invoke("relay-credential"),
+    grant: (environmentId: string, key: unknown): Promise<unknown> =>
+      electron.ipcRenderer.invoke("relay-grant", environmentId, key),
+  },
   // 「添加手机」的一次性登录交接凭据：账号会话在主进程，渲染进程只拿到放进二维码的凭据。
   addDeviceLogin: {
     issue: (): Promise<unknown> => electron.ipcRenderer.invoke("account-issue-add-device-login"),
     cancel: (token: string): Promise<void> =>
       electron.ipcRenderer.invoke("account-cancel-add-device-login", token),
   },
-  // 账号下另一台电脑被拒后，组头「重试」让主进程忘掉被拒记录。
-  retryComputer: (environmentId: string): Promise<void> =>
-    electron.ipcRenderer.invoke("remote-computer-retry", environmentId),
   // Companion 生命周期（宿主托管）：在服务与否变化时推来 serving；状态本身经本机 API `/api/companion` 读。
   onCompanionChange: (listener: (serving: unknown) => void): (() => void) => {
     const notify = (_event: unknown, serving: unknown) => listener(serving);
