@@ -11,6 +11,7 @@ import {
   type EnvironmentTarget,
   type TestDevice,
 } from "./environment-client.ts";
+import { signInLocalOwner } from "./local-environment.ts";
 
 // 账号夹具上的环境：本地 Worker（账号 + 中继）+ `sigo login` 挂到账号的真实 Companion。
 // 浏览器和 Node 侧设备都只经中继的端到端加密隧道访问环境，与线上一致；没有本机配对入口。
@@ -40,6 +41,11 @@ export interface LinkedEnvironment {
   remoteHref: string;
   /** 让页面以账号所有者登录（打开 remoteHref 前调用）。 */
   signIn(page: Page): Promise<void>;
+  /**
+   * 让页面以本机主人身份进入同一个 Companion 的本机工作台（ADR-0014），返回本机工作台地址
+   * `<本机监听>/computers/<环境 id>`。用于「本机页面 + 经中继的受信设备」同时在场的场景。
+   */
+  signInLocal(page: Page): Promise<string>;
   /** Node 侧设备：请中继代签 grant 并在隧道里兑换，返回 AccessSession。 */
   trust(device: TestDevice, label?: { name: string; kind: string }): Promise<string>;
   /**
@@ -132,6 +138,11 @@ export async function startLinkedEnvironment(
       target,
       remoteHref: remote.href,
       signIn: (page) => signInAs(page, site.service, owner.sessionToken),
+      async signInLocal(page) {
+        const origin = await companion.origin;
+        await signInLocalOwner(page.context(), join(root, "state"), origin);
+        return new URL(`/computers/${target.environmentId}`, origin).href;
+      },
       async trust(device, label) {
         const response = await site.service.fetch(
           `/v1/account/environments/${target.environmentId}/grant`,

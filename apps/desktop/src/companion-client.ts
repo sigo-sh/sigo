@@ -31,7 +31,7 @@ const loopbackAgent = new Agent({ keepAlive: true });
  * 经 loopback 发一条请求，回复包成 Web `Response`（流体按需读取）。`signal` 中止或回复流体被取消都销毁连接，
  * Companion 一侧随之看到断开、释放终端流。
  */
-function loopbackFetch(
+export function loopbackFetch(
   url: URL,
   init: { method: string; headers: Record<string, string>; body?: Uint8Array; signal: AbortSignal },
 ): Promise<Response> {

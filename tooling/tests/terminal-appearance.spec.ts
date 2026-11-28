@@ -4,15 +4,16 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import { TERMINAL_SCHEMES } from "../../packages/design-tokens/src/primitives.ts";
+import { installApiProbe } from "./api-probe.ts";
 import { captureScreen, readProbe, startCore } from "./core-fixture.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
-import { installTunnelProbe } from "./tunnel-probe.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // 终端外观（SIGO-94，DeskAppearance「终端」分节）：字号、配色由外观偏好 `sigo:appearance` 决定，
 // 另一个同源窗口（桌面设置页）改了偏好，经 storage 事件同步到正在看的终端。
 // - 只读时改字号只缩放本地画面，电脑上的 PTY 尺寸不变；接管后改字号按新字宽重算行列并发尺寸。
 // - 四档配色的底和前景等于 design-tokens 的终端调色板（期望值取 token 源，不读实现）。
 // 设了 SIGO_TEST_HC 时尺寸以真实探针的 grid 为准；协议夹具下以页面发出的 resize 命令为准。
+// 打本机页面（本机主人，ADR-0014）：外观偏好是浏览器本地状态，与怎么连到电脑无关。
 
 test.setTimeout(120_000);
 
@@ -54,32 +55,32 @@ function canvasCorner(page: Page) {
   });
 }
 
-async function openProbe(linked: LinkedEnvironment, page: Page, name: string) {
-  await linked.signIn(page);
-  await page.goto(linked.remoteHref);
+async function openProbe(local: LocalEnvironment, page: Page, name: string) {
+  await local.signIn(page);
+  await page.goto(local.href);
   await page.getByRole("link", { name }).click();
   await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
 }
 
-test("未输入时改字号不改 PTY 尺寸，输入接管后改字号按新字宽改尺寸", async ({ page, browser }) => {
+test("未输入时改字号不改 PTY 尺寸，输入接管后改字号按新字宽改尺寸", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-ta-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     core = await startCore(join(root, "core"), "appearance-probe");
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
-    const [screen, tunnel] = await Promise.all([captureScreen(page), installTunnelProbe(page)]);
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    const [screen, probe] = await Promise.all([captureScreen(page), installApiProbe(page)]);
     const resizes = async () =>
-      (await tunnel.requests("/api/terminal/input"))
+      (await probe.requests("/api/terminal/input"))
         .map(({ body }) => (body as CapturedInput).command)
         .filter((command) => command.kind === "resize");
     const monitor = core.monitor;
     const grid = async () => (monitor ? (await readProbe(monitor)).grid : undefined);
 
-    await openProbe(linked, page, "appearance-probe");
+    await openProbe(local, page, "appearance-probe");
     await expect.poll(screen).toContain("KEYS[");
     const settings = await page.context().newPage();
-    await settings.goto(new URL(linked.remoteHref).origin);
+    await settings.goto(local.origin);
 
     // 未输入：13 → 18，本地画面变大，PTY 尺寸不变，页面不发 resize。
     const canvas = page.locator("canvas");
@@ -95,8 +96,8 @@ test("未输入时改字号不改 PTY 尺寸，输入接管后改字号按新字
     await page.getByRole("region", { name: "终端画面" }).press("Enter");
     await page.keyboard.type("x");
     // 接管请求带着按 18px 字宽算出的尺寸；之后的 resize 是改字号触发的。
-    await expect.poll(async () => (await tunnel.requests("/api/terminal/control")).length).toBe(1);
-    const taken = (await tunnel.requests("/api/terminal/control")).at(-1)?.body as
+    await expect.poll(async () => (await probe.requests("/api/terminal/control")).length).toBe(1);
+    const taken = (await probe.requests("/api/terminal/control")).at(-1)?.body as
       | { grid: { cols: number; rows: number } }
       | undefined;
     if (!taken) throw new Error("未捕获接管请求。");
@@ -121,7 +122,7 @@ test("未输入时改字号不改 PTY 尺寸，输入接管后改字号按新字
     }
     await settings.close();
   } finally {
-    await linked?.dispose();
+    await local?.dispose();
     try {
       await core?.stop();
     } finally {
@@ -130,20 +131,20 @@ test("未输入时改字号不改 PTY 尺寸，输入接管后改字号按新字
   }
 });
 
-test("四档配色：终端底和前景等于 token 调色板", async ({ page, browser }) => {
+test("四档配色：终端底和前景等于 token 调色板", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-ts-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     core = await startCore(join(root, "core"), "scheme-probe");
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const screen = await captureScreen(page);
     await captureTextColors(page);
     await page.emulateMedia({ colorScheme: "light" });
-    await openProbe(linked, page, "scheme-probe");
+    await openProbe(local, page, "scheme-probe");
     await expect.poll(screen).toContain("KEYS[");
     const settings = await page.context().newPage();
-    await settings.goto(new URL(linked.remoteHref).origin);
+    await settings.goto(local.origin);
 
     const { sigo, contrast, paper } = TERMINAL_SCHEMES;
     const viewport = page.getByRole("region", { name: "终端画面" });
@@ -172,7 +173,7 @@ test("四档配色：终端底和前景等于 token 调色板", async ({ page, b
     }
     await settings.close();
   } finally {
-    await linked?.dispose();
+    await local?.dispose();
     try {
       await core?.stop();
     } finally {

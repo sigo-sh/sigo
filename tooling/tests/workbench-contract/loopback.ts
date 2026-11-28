@@ -41,7 +41,7 @@ export const loopbackOwner: WorkbenchTransport = {
     const { companion } = started;
     const origin = `http://127.0.0.1:${companion.port}`;
     return {
-      environmentId: (await companion.tickets.issue()).environmentId,
+      environmentId: companion.environmentId,
       async client() {
         // 每个客户端（浏览器标签页、窗口）各兑换一次，是各自独立的会话。
         const credential = readLocalCredential(stateDirectory);

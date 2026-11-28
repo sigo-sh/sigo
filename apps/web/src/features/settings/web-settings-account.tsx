@@ -7,6 +7,7 @@ import { accountSessionQuery } from "../account/account-session.ts";
 import { leaveApp } from "../account/page-location.ts";
 import { serviceHome } from "../account/service-choice.ts";
 import { ApprovalPolicySwitch, ApprovalRequests } from "../devices/approval-views.tsx";
+import { DesktopDevices } from "../devices/desktop-devices.tsx";
 import { DeviceList, NewDeviceNotices } from "../devices/device-views.tsx";
 import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
 import { LocalAccountLink } from "../environment/local-account-link.tsx";
@@ -178,12 +179,18 @@ function ComputerSection() {
 }
 
 /**
- * 「这台电脑」一节：本机工作台页面打开的是本机（本机主人），这里把它挂到账号（SIGO-163）；本机主人的设备管理
- * 由 SIGO-166 接上。经中继打开的电脑管理它的受信设备。
+ * 「这台电脑」一节：本机工作台页面打开的是本机（本机主人），这里把它挂到账号（SIGO-163），并像桌面一样管理
+ * 能访问它的设备与「添加手机」（SIGO-166）。经中继打开的电脑以受信设备身份管理它的设备。
  */
 function ThisComputer({ service }: { service: URL }) {
   const local = use(WorkbenchContext)?.client.target.via === "local";
-  return local ? <LocalAccountLink service={service} /> : <ComputerSection />;
+  if (!local) return <ComputerSection />;
+  return (
+    <>
+      <LocalAccountLink service={service} />
+      <DesktopDevices />
+    </>
+  );
 }
 
 /**

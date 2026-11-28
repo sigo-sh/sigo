@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { launchDesktop } from "./desktop-fixture.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// F5b（SIGO-109）：当前 Space 下的 worktree 子行（目录名、分支、状态点）和窗格副标题的 worktree。
+// F5b（SIGO-109）：本机工作台当前 Space 下的 worktree 子行（目录名、分支、状态点）和窗格副标题的 worktree。
+// 仓库投影由环境服务（Companion）给出，桌面与本机浏览器连同一个 API（ADR-0014），这里打本机工作台。
 // 期望值来自独立来源：测试自己用 git 造主工作树、链接工作树和分离 HEAD 工作树，状态由探针按 OSC 7501 上报，
 // 布局直接写进 core 的 herdr-app 文档；隔离真实 core（临时 HOME/XDG、显式 socket），结束时停掉。
 
@@ -121,18 +122,16 @@ const pane = (page: Page, title: string) =>
     has: page.locator('[data-slot="pane-title"]', { hasText: new RegExp(`^${title}$`) }),
   });
 
-test("桌面：只有当前 Space 展开 worktree 子行，状态点取最高 agent 状态，窗格副标题带 worktree @desktop", async () => {
-  test.skip(
-    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
-    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
-  );
+test("只有当前 Space 展开 worktree 子行，状态点取最高 agent 状态，窗格副标题带 worktree", async ({
+  page,
+}) => {
+  test.skip(!hc, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
   test.setTimeout(120_000);
   const root = realpathSync(mkdtempSync("/tmp/sigo-worktree-rows-"));
-  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
-  const socket = join(root, "herdr-core", "default.sock");
+  const socket = join(root, "hc.sock");
   const core = isolatedCore(root, socket);
   let started = false;
-  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
+  let local: LocalEnvironment | undefined;
   try {
     // 仓库 sigo：主工作树、两个链接工作树、一个分离 HEAD 工作树；另一个非 git 目录给 misc Space。
     const repo = join(root, "sigo");
@@ -159,8 +158,9 @@ test("桌面：只有当前 Space 展开 worktree 子行，状态点取最高 ag
     ]);
     // 主区显示第一个 Space（sigo）；把它当成当前 Space，其它 Space 不展开子行。
 
-    app = await launchDesktop(root, undefined, { env: coreGitEnv(root) });
-    const page = await app.firstWindow({ timeout: 10_000 });
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
+    await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
 
@@ -201,7 +201,7 @@ test("桌面：只有当前 Space 展开 worktree 子行，状态点取最高 ag
       "claude · sigo-a",
     );
     await expect(pane(page, "work").locator('[data-slot="pane-subtitle"]')).toHaveText("sigo-b");
-    await page.screenshot({ path: join(evidence, "desktop-worktree-rows.png") });
+    await page.screenshot({ path: join(evidence, "local-worktree-rows.png") });
 
     // sigo-a 转为进行中：它的点跟着变；core 不保留后续上报省略的 app，副标题只剩 worktree。
     core.report(ask, "w");
@@ -230,11 +230,11 @@ test("桌面：只有当前 Space 展开 worktree 子行，状态点取最高 ag
     await expect(
       worktrees.filter({ hasText: "sigo-a" }).locator('[data-slot="status-dot"]'),
     ).toHaveAttribute("data-tone", "active");
-    await page.screenshot({ path: join(evidence, "desktop-worktree-rows-updated.png") });
-    console.log("桌面 worktree 子行", { ask, work, detachedHead });
+    await page.screenshot({ path: join(evidence, "local-worktree-rows-updated.png") });
+    console.log("本机工作台 worktree 子行", { ask, work, detachedHead });
   } finally {
     try {
-      await app?.close();
+      await local?.dispose();
     } finally {
       try {
         if (started) core.stop();
@@ -244,16 +244,3 @@ test("桌面：只有当前 Space 展开 worktree 子行，状态点取最高 ag
     }
   }
 });
-
-/** 桌面 Electron 的隔离环境变量（与其它桌面 spec 一致）。 */
-function coreGitEnv(root: string) {
-  return {
-    HOME: root,
-    PATH: process.env.PATH ?? "",
-    XDG_RUNTIME_DIR: root,
-    XDG_CONFIG_HOME: root,
-    XDG_STATE_HOME: root,
-    XDG_DATA_HOME: root,
-    XDG_CACHE_HOME: root,
-  };
-}

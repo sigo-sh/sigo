@@ -23,6 +23,7 @@ import {
   type TerminalReference,
 } from "../../../contexts/terminals/src/contract.ts";
 import { cleanUp, coreRpc, layoutRpc, startCore, type FixtureAgent } from "../core-fixture.ts";
+import { ACCESS_CASES } from "./access-cases.ts";
 import type {
   ContractCaseId,
   ContractCore,
@@ -42,7 +43,7 @@ const SPACE = "sp-contract";
 /** 夹具 t7 上报的 Agent 状态：Inbox 里出现一条可标记的条目。真实 core 的探针不上报 Agent 状态。 */
 const AGENT: FixtureAgent = { state: "done", createdMs: 1_000, statusMs: 2_000, turn: 1 };
 
-interface Context {
+export interface Context {
   env: ContractEnvironment;
   core: ContractCore;
   /** 第一次读目录得到的 core id（夹具是探针名，真实 core 由 core 生成）。 */
@@ -50,7 +51,7 @@ interface Context {
   reference: (address: string) => TerminalReference;
 }
 
-interface ContractCase {
+export interface ContractCase {
   id: ContractCaseId;
   title: string;
   /** 需要同时保持两个独立客户端。 */
@@ -493,6 +494,7 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       ]);
     },
   },
+  ...ACCESS_CASES,
 ];
 
 /** 预置契约 Space：一个标签、一个窗格显示探针 t7。 */

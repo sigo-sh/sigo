@@ -6,6 +6,7 @@ import {
   confirmDeviceSchema,
   decideApprovalSchema,
   grantRedemptionSchema,
+  OWNER_ACCESS_PREFIX,
   proofSchema,
   challengeRequestSchema,
   revokeDeviceSchema,
@@ -59,6 +60,7 @@ import { z } from "zod";
 
 import type { AccountLinker } from "./account-link.ts";
 import type { Onboarding } from "./onboarding.ts";
+import { handleOwnerAccess, type OwnerAccessOptions } from "./owner-access.ts";
 import {
   applyInboxMark,
   handleWorkbenchApi,
@@ -176,6 +178,8 @@ interface ApiOptions extends WorkbenchOptions {
     companion: CompanionStatus;
     onboarding: Onboarding;
   };
+  /** 本机主人「添加手机」：签 AddDeviceTicket（`/api/access/tickets/issue`）。 */
+  issueTicket: OwnerAccessOptions["issueTicket"];
 }
 
 /**
@@ -201,6 +205,11 @@ const OWNER_ONLY_PATHS = new Set([
   ONBOARDING_PATH,
   ONBOARDING_COMPLETE_PATH,
 ]);
+
+/** 本机主人专用：挂账号，以及 `/api/access/*`（不带设备证明管理设备、开关与「添加手机」）。 */
+function isOwnerOnly(path: string): boolean {
+  return OWNER_ONLY_PATHS.has(path) || path.startsWith(OWNER_ACCESS_PREFIX);
+}
 
 /** 本机主人不能用的端点：设备接入与设备证明流程只属于受信设备。 */
 const DEVICE_ONLY_PATHS = new Set([
@@ -235,7 +244,7 @@ export async function handleApi(
     return reject(response, 413, "payload_too_large");
   }
   if (caller.kind === "owner") return handleOwnerApi(request, response, caller, options);
-  if (OWNER_ONLY_PATHS.has(request.url ?? "")) {
+  if (isOwnerOnly(request.url ?? "")) {
     request.resume();
     return reject(response, 403, "owner_only");
   }
@@ -286,6 +295,10 @@ async function handleOwnerApi(
 ): Promise<void> {
   const url = request.url ?? "/";
   if (DEVICE_ONLY_PATHS.has(url)) return reject(response, 403, "device_only");
+  if (url.startsWith(OWNER_ACCESS_PREFIX)) {
+    const reply = await handleOwnerAccess(url, await readJson(request), options);
+    if (reply) return send(response, reply.status, reply.body);
+  }
   const access = ownerAccess(caller, options);
   switch (url) {
     case ACCOUNT_LINK_PATH: {

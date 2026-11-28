@@ -2,32 +2,31 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 
-import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
-import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
-import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// F2（SIGO-101）：侧栏 Spaces 按电脑分组。桌面本机扫描到两个隔离 core，两个 core 的 Space 合并在主机名这一组下；
+// F2（SIGO-101）：侧栏 Spaces 按电脑分组。本机工作台连两个隔离 core，两个 core 的 Space 合并在主机名这一组下；
 // 界面上不出现 coreId，只有不同 core 里有同名 Space 时才附 core 名；组头 `+` 新建的 Space 写进所选 core 的布局。
-// Spaces 段最多占侧栏 45%，内容单独滚动、可以折叠。同一组件在 Web 经中继打开这台电脑时再验一遍。
+// Spaces 段最多占侧栏 45%，内容单独滚动、可以折叠。第二个本机页面（另一个本机主人会话）看到同一份布局、
+// 用同一组件再新建一次。桌面与本机浏览器连同一个 Companion API（ADR-0014），这里只打本机工作台。
 
-let site: AccountSite | undefined;
+let local: LocalEnvironment | undefined;
 let root: string | undefined;
-let app: ElectronApplication | undefined;
+let second: Awaited<ReturnType<Browser["newContext"]>> | undefined;
 const cores: Awaited<ReturnType<typeof startCore>>[] = [];
 
 test.afterEach(async () => {
   // 逐步收尾：前一步抛错也要停 core、删目录，不留进程。
   await cleanUp(
-    () => app?.close(),
-    () => site?.dispose(),
+    () => second?.close(),
+    () => local?.dispose(),
     () => Promise.allSettled(cores.splice(0).map((core) => core.stop())),
     () => root && rmSync(root, { recursive: true, force: true }),
   );
-  app = undefined;
-  site = undefined;
+  second = undefined;
+  local = undefined;
   root = undefined;
 });
 
@@ -77,13 +76,11 @@ function exposedText(page: Page) {
 
 const spaceRows = (group: ReturnType<Page["locator"]>) => group.locator('[data-slot="space-row"]');
 
-test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ 新建写进对应 core @desktop", async ({
-  page,
+test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ 新建写进对应 core", async ({
+  page: window,
+  browser,
 }) => {
-  test.skip(
-    process.env.SIGO_TEST_DESKTOP !== "1" || !process.env.SIGO_TEST_HC,
-    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
-  );
+  test.skip(!process.env.SIGO_TEST_HC, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
   test.setTimeout(150_000);
   root = mkdtempSync("/tmp/hbds-");
   mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
@@ -111,15 +108,22 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   ]);
   await writeLayout(coreB.socketPath, 0, [space("sp-berth", "berth")]);
 
-  const github = fakeGitHub();
-  site = await startAccountSite({ github });
-  app = await launchDesktop(root, site.service.origin);
-  const window = await app.firstWindow({ timeout: 10_000 });
+  local = await startLocalEnvironment({
+    root,
+    coreSocket: coreA.socketPath,
+    coreSockets: [coreB.socketPath],
+  });
+  await local.signIn(window);
+  await window.goto(local.href);
 
+  // 本机主人经同源 `/api` 读终端目录（cookie 由浏览器带上），拿到两个 core 的 id。
   const coreIds = await window.evaluate(async () => {
-    const directory = (await Reflect.get(window, "desktopWorkbench").discover()) as {
-      cores: { coreId: string }[];
-    };
+    const response = await fetch("/api/terminals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const directory = (await response.json()) as { cores: { coreId: string }[] };
     return directory.cores.map(({ coreId }) => coreId);
   });
   expect(coreIds).toHaveLength(2);
@@ -168,16 +172,16 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   // 组头 `+`：选 core-b 新建，侧栏出现并选中它，布局写进 core-b，core-a 的布局不变。
   await group.getByRole("button", { name: "在这台机器新建 Space" }).click();
   const dialog = window.getByRole("dialog", { name: "新建 Space" });
-  await dialog.getByLabel("名称").fill("桌面新建");
+  await dialog.getByLabel("名称").fill("本机新建");
   await dialog.getByLabel("core").selectOption({ label: "core-b" });
   for (const coreId of coreIds) expect(await exposedText(window)).not.toContain(coreId);
   await dialog.getByRole("button", { name: "新建" }).click();
   await expect(dialog).toHaveCount(0);
-  const created = spaceRows(group).filter({ hasText: "桌面新建" });
+  const created = spaceRows(group).filter({ hasText: "本机新建" });
   await expect(created).toHaveAttribute("aria-pressed", "true");
   await expect(created.locator('[data-slot="space-core"]')).toHaveCount(0);
   const layoutB = await readLayout(coreB.socketPath);
-  const desktopSpace = layoutB.value.spaces.find(({ name }) => name === "桌面新建");
+  const desktopSpace = layoutB.value.spaces.find(({ name }) => name === "本机新建");
   expect(desktopSpace).toBeDefined();
   // 新 Space 的第一个窗格放同时开的新终端（ADR-0008）：主目录里的登录 shell，labels 写新 Space。
   const firstPane = JSON.stringify(desktopSpace).match(/"terminal":"(t\d+)"/)?.[1];
@@ -189,23 +193,19 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
     labels: { "sigo.space": desktopSpace?.id },
   });
   expect((await readLayout(coreA.socketPath)).value.spaces.map(({ name }) => name)).not.toContain(
-    "桌面新建",
+    "本机新建",
   );
   // 主区换到新 Space：只有一个未命名标签（新 Space 不带标签名），不再是 sigo 的「Main」。
   const tabBar = window.getByRole("region", { name: "标签栏" });
   await expect(tabBar.getByRole("tab", { name: "标签 1", selected: true })).toBeVisible();
   await expect(tabBar.getByRole("tab", { name: "Main" })).toHaveCount(0);
-  console.log("桌面新建写入 core-b", { version: layoutB.version, space: desktopSpace?.id });
+  console.log("本机新建写入 core-b", { version: layoutB.version, space: desktopSpace?.id });
 
-  // Web：登录后经中继打开这台电脑，侧栏是同一组件，再验一遍分组、同名附 core 名和 `+`。
-  await signInDesktop(app, window, site.service, github);
-  await expect(window.getByRole("button", { name: "退出登录" })).toBeVisible();
-  await routeGitHub(page, github);
-  await page.goto(site.entry);
-  await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
-  const computer = page.getByRole("listitem", { name: hostname() });
-  await expect(computer).toContainText("在线", { timeout: 20_000 });
-  await computer.getByRole("link").click();
+  // 第二个本机页面（另一个 BrowserContext、另一个本机主人会话）：同一组件再验一遍分组、同名附 core 名和 `+`。
+  second = await browser.newContext();
+  const page = await second.newPage();
+  await local.signIn(page);
+  await page.goto(local.href);
   const webGroup = page
     .locator('[data-slot="sidebar-spaces"]')
     .getByRole("region", { name: hostname() });
@@ -230,8 +230,7 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   expect((await readLayout(coreB.socketPath)).value.spaces.map(({ name }) => name)).not.toContain(
     "网页新建",
   );
-  console.log("Web 新建写入 core-a", { version: layoutA.version });
-  // 桌面侧栏也看到 Web 新建的 Space（同一份布局）。
-  await window.goto("sigo-local://workbench/");
+  console.log("第二个页面新建写入 core-a", { version: layoutA.version });
+  // 第一个页面的侧栏也看到第二个页面新建的 Space（同一份布局）。
   await expect(spaceRows(group).filter({ hasText: "网页新建" })).toHaveCount(1);
 });

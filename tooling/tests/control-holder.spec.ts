@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -8,8 +8,8 @@ import {
   terminalObserveEventSchema,
   type TerminalControlEvent,
 } from "../../contexts/terminals/src/contract.ts";
+import { installApiProbe } from "./api-probe.ts";
 import { startCore } from "./core-fixture.ts";
-import { launchDesktop } from "./desktop-fixture.ts";
 import {
   createDevice,
   environmentRequest,
@@ -19,10 +19,9 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
-import { installTunnelProbe } from "./tunnel-probe.ts";
 
 // SIGO-72：另一方接管终端时，经中继查看的设备从控制事件里知道是谁接走的。
-// 受信设备接管带它在环境里的显示名；桌面工作台是同一个 Companion 的本机主人客户端（ADR-0014），接管显示为「这台电脑」。
+// 受信设备接管带它在环境里的显示名；本机主人（本机工作台页面，桌面窗口同一身份，ADR-0014）接管显示为「这台电脑」。
 // 设备在 Node 侧直接走端到端加密隧道，探针字节从终端画面的 KEYS[...] 读（协议夹具与真实 hc 探针同形）。
 
 test.setTimeout(120_000);
@@ -175,7 +174,10 @@ test("受信设备接管带显示名；被接走后旧回执不再送达，接�
   }
 });
 
-test("Web 标题栏写出刚输入设备的显示名和行列，继续输入即接回", async ({ page, browser }) => {
+test("本机工作台标题栏写出刚输入设备的显示名和行列，继续输入即接回；设备看到「这台电脑」接管", async ({
+  page,
+  browser,
+}) => {
   const root = mkdtempSync("/tmp/sigo-holder-web-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let linked: LinkedEnvironment | undefined;
@@ -185,7 +187,7 @@ test("Web 标题栏写出刚输入设备的显示名和行列，继续输入即�
     const phone = await createDevice();
     const session = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
     // addInitScript 只对之后的导航生效，要在打开页面前装上。
-    const tunnel = await installTunnelProbe(page);
+    const tunnel = await installApiProbe(page);
     const sentInput = async () =>
       (await tunnel.requests("/api/terminal/input")).filter(
         ({ body }) =>
@@ -194,10 +196,9 @@ test("Web 标题栏写出刚输入设备的显示名和行列，继续输入即�
           "command" in body &&
           JSON.stringify(body.command) === JSON.stringify({ kind: "data", data: "eA==" }),
       ).length;
-    await linked.signIn(page);
-    await page.goto(linked.remoteHref);
+    // 本机工作台：同一个 Companion 的本机页面，本机主人身份（与桌面窗口一样，持有者是「这台电脑」）。
+    await page.goto(await linked.signInLocal(page));
     await page.getByRole("link", { name: "pill-probe" }).click();
-    await linked.confirmDevices(page);
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
     await expect(page.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
 
@@ -215,14 +216,14 @@ test("Web 标题栏写出刚输入设备的显示名和行列，继续输入即�
       );
       await expect(page.locator('[data-slot="pane-grid"]')).toHaveText(`${GRID.cols}×${GRID.rows}`);
 
-      // 浏览器第一次按键即接回：手机看到被浏览器接走，旧回执不再送达。
+      // 本机第一次按键即接回：手机看到被「这台电脑」接走，旧回执不再送达。
       const output = page.getByRole("region", { name: "终端画面" });
       await output.press("Enter");
       await page.keyboard.type("x");
       await expect(page.locator('[data-slot="pane-other-input"]')).toHaveCount(0);
       await expect
         .poll(() => a.state.control, { timeout: 15_000 })
-        .toMatchObject({ owner: "other", holder: { kind: "device" } });
+        .toMatchObject({ owner: "other", holder: { kind: "computer" } });
       expect(await a.send(receipt, "x")).toBe(409);
       // 等浏览器真的拿到回执并送出这一键，再让手机接走。
       await expect.poll(sentInput, { timeout: 15_000 }).toBe(1);
@@ -242,97 +243,20 @@ test("Web 标题栏写出刚输入设备的显示名和行列，继续输入即�
       await expect(banner).toHaveCount(0);
       await expect
         .poll(() => a.state.control, { timeout: 15_000 })
-        .toMatchObject({ owner: "other", holder: { kind: "device" } });
+        .toMatchObject({ owner: "other", holder: { kind: "computer" } });
       expect(await a.send(phoneAgain, "x")).toBe(409);
-    } finally {
-      a.close();
-    }
-  } finally {
-    await linked?.dispose();
-    try {
-      await core?.stop();
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  }
-});
-
-test("桌面工作台输入后，经中继查看的设备看到「这台电脑」接管 @desktop", async ({ browser }) => {
-  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
-  const root = mkdtempSync("/tmp/sigo-holder-desk-");
-  let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let linked: LinkedEnvironment | undefined;
-  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
-  try {
-    // 桌面按 XDG_RUNTIME_DIR 扫描本机 core：把 core 放在 `<root>/herdr-core/` 下。
-    mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
-    core = await startCore(
-      join(root, "core"),
-      "desk-probe",
-      join(root, "herdr-core", "default.sock"),
-    );
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
-    const phone = await createDevice();
-    const session = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
-
-    // 换成桌面托管的 Companion（同一状态目录、同一账号链接），等它重新接入中继。
-    await linked.companion.stop();
-    app = await launchDesktop(root, linked.site.service.origin);
-    const target = linked.target;
-    await expect(async () => {
-      const reply = await environmentRequest(target, "/api/challenge", { purpose: "connect" });
-      expect(reply.status).toBe(200);
-    }).toPass({ timeout: 30_000 });
-
-    const a = await observe(target, phone, session, await probeCore(target, phone, session));
-    try {
-      const receipt = await a.take();
-      const window = await app.firstWindow({ timeout: 10_000 });
-      await window
-        .getByRole("complementary", { name: "侧栏" })
-        .getByRole("link", { name: "desk-probe", exact: true })
-        .press("Enter");
-      const output = window.getByRole("region", { name: "终端画面" });
-      await output.press("Enter");
-      await window.keyboard.type("A");
-
-      await expect
-        .poll(() => a.state.control, { timeout: 15_000 })
-        .toMatchObject({
-          owner: "other",
-          holder: { kind: "computer" },
-        });
-      expect(await a.send(receipt, "x")).toBe(409);
-
-      // 手机再输入：桌面标题栏写出手机的显示名，提示条没有「接回来」按钮。
-      const again = await a.take();
-      expect(await a.send(again, "y")).toBe(200);
+      // 手机再输入：字节送达，本机标题栏又写出手机的显示名与它定下的行列。
+      const third = await a.take();
+      expect(await a.send(third, "y")).toBe(200);
       await expect.poll(() => a.state.keys).toContain("79");
-      await expect(window.locator('[data-slot="pane-other-input"]')).toHaveText(
+      await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText(
         "Ada 的 iPhone 刚输入过",
       );
-      await expect(window.locator('[data-slot="pane-grid"]')).toHaveText(
-        `${GRID.cols}×${GRID.rows}`,
-      );
-      const banner = window.locator('[data-slot="pane-takeover"]');
-      await expect(banner).toContainText("Ada 的 iPhone 刚在这个终端输入");
-      await expect(banner.getByRole("button")).toHaveCount(0);
-      await window.screenshot({
-        path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-takeover.png"),
-      });
-      // 本机再输入即切回本机尺寸，提示收起。
-      await output.press("Enter");
-      await window.keyboard.type("B");
-      await expect(banner).toHaveCount(0);
-      await expect
-        .poll(() => a.state.control, { timeout: 15_000 })
-        .toMatchObject({ owner: "other", holder: { kind: "computer" } });
-      expect(await a.send(again, "z")).toBe(409);
+      await expect(page.locator('[data-slot="pane-grid"]')).toHaveText(`${GRID.cols}×${GRID.rows}`);
     } finally {
       a.close();
     }
   } finally {
-    await app?.close();
     await linked?.dispose();
     try {
       await core?.stop();

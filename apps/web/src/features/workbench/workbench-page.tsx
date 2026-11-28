@@ -84,7 +84,7 @@ function useSelectedSpace(
  * 环境查询按环境身份缓存，外框读到的目录与主区是同一份。
  */
 function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
-  const { host, client, local } = useWorkbench();
+  const { host, client, local, localEnvironmentId } = useWorkbench();
   const desktop = host;
   const navigate = useNavigate();
   const settings = useSettingsLink("general");
@@ -107,9 +107,9 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const isTrusted = data?.kind === "directory" || data?.kind === "devices";
   // 受信设备（经中继）在工作台各页都能看到「新设备已连接」；本机主人与桌面不经设备证明，不读这一项。
   const newDevices = useNewDevices(isTrusted && client.target.via === "relay");
-  // 桌面的新设备与批准请求在设置页「账号与设备」处理，账号入口上带待处理数。
+  // 本机主人（桌面、本机浏览器）的新设备与批准请求在设置页「账号与设备」处理，账号入口上带待处理数。
   const deviceNotices = useDeviceNoticeCount();
-  // 底栏入口与角标：桌面路径和 Web 路径各用自己的设置页；设备通知数两边来源不同。
+  // 底栏入口与角标：经中继打开的电脑数受信设备看到的通知，其余数本机的；有本机环境连接才能添加手机。
   const webNoticeCount = newDevices.data
     ? newDevices.data.approvals.length + newDevices.data.devices.length
     : 0;
@@ -121,7 +121,10 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
       directory={directory}
       current={current.reference}
       selectedSpace={selectedSpace}
-      chrome={{ noticeCount: desktop ? deviceNotices : webNoticeCount, addPhone: desktop }}
+      chrome={{
+        noticeCount: client.target.via === "relay" ? webNoticeCount : deviceNotices,
+        addPhone: localEnvironmentId !== undefined,
+      }}
       onCollapse={toggleSidebar}
     />
   );

@@ -36,6 +36,7 @@ status: proposed
 | 超限请求体的 413：桌面协议是空体，Companion 是 JSON `payload_too_large`                                    | 已消除（SIGO-162）：桌面协议转发 Companion          |
 | 桌面协议没有 `/api/inbox`（以及快速回复、`/api/inbox/open`、推送登记），回 404                             | 已消除（SIGO-162）                                  |
 | 桌面协议只服务当前窗口，无法与其他客户端在同一裁决者下争抢；桌面与设备的争抢靠宿主同步消息转告             | 已消除（SIGO-162）：多客户端用例对桌面照常运行      |
+| 中继隧道只放行两段路径，三段的本机主人端点（如 `/api/access/devices/revoke`）经隧道直接断开                | 已修（SIGO-166）：放宽到三段，回 403 `owner_only`   |
 
 ## 桌面协议怎么转发（SIGO-162 实测）
 
@@ -61,7 +62,7 @@ p95 增加 0.6 ms，在 2 ms 预算内。多出来的是一跳进程间往返（
 
 命令行 Companion 先在运行时（SIGO-164），桌面托管的子进程拿不到单实例锁、回报 `already-running` 后退出，`CompanionHost` 进入 `external`：工作台照常经本机凭据连命令行的 Companion，托盘和设置写「Companion 由命令行运行」，桌面不负责它的生命周期，退出桌面也不停它。主进程盯住持有者进程，它退出（锁随之释放）就转入 `restarting` 并立即接手托管，工作台据这次「不在服务 → 在服务」重连终端流；另有 60 秒兜底重试防进程号复用。反向（桌面先起）仍由单实例锁拒绝命令行。
 
-宿主消息只剩生命周期（`ready`、`stop`、`already-running`）、`refresh-relay`，以及设备与「添加手机」的本机操作（SIGO-166 移进 API 后删除）。core 选择、连接日志、Companion 状态与首次启动引导已是本机主人 API（`/api/core`、`/api/core/select`、`/api/core/log`、`/api/companion`、`/api/onboarding`、`/api/onboarding/complete`，SIGO-165），桌面只剩 Host 事件 `onCompanionChange(serving)` 报 utility process 的生命周期。「工作台在看哪个终端」就是窗口自己的查看流；「最后聚焦的终端」由窗口经 `POST /api/handoff/focus` 上报（Companion 重启后按原起点补报）；「电脑是否离开」由主进程按 powerMonitor 经 `POST /api/handoff/presence` 上报。这两个接口只对本机主人开放。
+宿主消息只剩生命周期（`ready`、`stop`、`already-running`）、`refresh-relay`。core 选择、连接日志、Companion 状态与首次启动引导已是本机主人 API（`/api/core`、`/api/core/select`、`/api/core/log`、`/api/companion`、`/api/onboarding`、`/api/onboarding/complete`，SIGO-165），桌面只剩 Host 事件 `onCompanionChange(serving)` 报 utility process 的生命周期。设备管理与「添加手机」的 ticket 已是本机主人专用的 `/api/access/*`（SIGO-166）：受信设备调这组端点一律 403 `owner_only`，仍用带证明的 `/api/devices`、`/api/policy`；本机主人调设备端点 403 `device_only`。「添加手机」二维码里的一次性登录交接属于账号会话，账号会话在哪里就由谁签：桌面在主进程（Host 的 `addDeviceLogin`），本机浏览器在页面自己的账号会话。「工作台在看哪个终端」就是窗口自己的查看流；「最后聚焦的终端」由窗口经 `POST /api/handoff/focus` 上报（Companion 重启后按原起点补报）；「电脑是否离开」由主进程按 powerMonitor 经 `POST /api/handoff/presence` 上报。这两个接口只对本机主人开放。
 
 ## 考虑过的方案
 

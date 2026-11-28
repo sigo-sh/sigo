@@ -21,7 +21,7 @@ import {
   StatusDot,
 } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
-import { useDesktopAccount, useStopAddPhone } from "../desktop/use-desktop.ts";
+import { useStopAddPhone } from "../devices/add-phone.ts";
 import { AddPhoneDialog } from "../devices/desktop-add-phone.tsx";
 import { computerClient } from "../environment/environment-api.ts";
 import { defaultSection } from "../environment/shell-guard.ts";
@@ -149,7 +149,6 @@ export function CommandPalette({
   }
   const [creatingSpace, setCreatingSpace] = useState(false);
   const [addingPhone, setAddingPhone] = useState(false);
-  const account = useDesktopAccount().data;
   const workbench = useWorkbench();
   const navigate = useNavigate();
   const settings = useSettingsLink(defaultSection(workbench.host));
@@ -407,7 +406,6 @@ export function CommandPalette({
           stopAddPhone();
           onDismiss?.();
         }}
-        account={account}
       />
     </>
   );

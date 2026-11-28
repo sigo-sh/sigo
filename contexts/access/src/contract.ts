@@ -185,3 +185,95 @@ export const approvalStatusSchema: z.ZodDiscriminatedUnion<
   z.object({ state: z.literal("expired") }),
 ]);
 export type ApprovalStatus = z.infer<typeof approvalStatusSchema>;
+
+// ---- 本机主人管理 Access（ADR-0014）：设备、批准、AccessPolicy 与「添加手机」ticket。----
+// 本机主人（桌面窗口、本机浏览器）已由传输层认证，请求不带设备证明；这组端点只对本机主人开放，
+// 受信设备调用一律 403 `owner_only`（受信设备仍用 `/api/devices`、`/api/policy` 等带证明的端点）。
+// 语义与 `sigo devices` 一致：撤销同一事务删会话与推送登记，批准与受信设备批准同一事务。
+
+/** 本机主人的 Access 端点。 */
+export const OWNER_ACCESS_PATHS: {
+  readonly devices: "/api/access/devices";
+  readonly confirm: "/api/access/devices/confirm";
+  readonly revoke: "/api/access/devices/revoke";
+  readonly restore: "/api/access/devices/restore";
+  readonly approve: "/api/access/approvals/approve";
+  readonly deny: "/api/access/approvals/deny";
+  readonly policy: "/api/access/policy";
+  readonly issueTicket: "/api/access/tickets/issue";
+  readonly ticketStatus: "/api/access/tickets/status";
+  readonly cancelTicket: "/api/access/tickets/cancel";
+} = {
+  devices: "/api/access/devices",
+  confirm: "/api/access/devices/confirm",
+  revoke: "/api/access/devices/revoke",
+  restore: "/api/access/devices/restore",
+  approve: "/api/access/approvals/approve",
+  deny: "/api/access/approvals/deny",
+  policy: "/api/access/policy",
+  issueTicket: "/api/access/tickets/issue",
+  ticketStatus: "/api/access/tickets/status",
+  cancelTicket: "/api/access/tickets/cancel",
+};
+
+/** 本机主人 Access 端点的公共前缀：受信设备经隧道调到这里一律 `owner_only`。 */
+export const OWNER_ACCESS_PREFIX = "/api/access/";
+
+/** 撤销或拒绝过的设备：账号代签不能让它们再接入，本机主人可以解除。 */
+export const revokedDeviceSchema: z.ZodObject<{
+  id: z.ZodString;
+  revokedAt: z.ZodNumber;
+}> = z.object({ id: deviceIdSchema, revokedAt: z.number().int() });
+export type RevokedDevice = z.infer<typeof revokedDeviceSchema>;
+
+/**
+ * `/api/access/devices`：环境本机看到的全部设备状态（与 `sigo devices` 列出的一致）。
+ * 没有「当前设备」：本机主人不是受信设备。`online` 来自 Companion 里打开着的连接。
+ */
+export const ownerDevicesSchema: z.ZodObject<{
+  policy: typeof accessPolicySchema;
+  approvals: z.ZodArray<typeof pendingApprovalSchema>;
+  devices: z.ZodArray<typeof trustedDeviceSchema>;
+  revoked: z.ZodArray<typeof revokedDeviceSchema>;
+}> = z.object({
+  policy: accessPolicySchema,
+  approvals: z.array(pendingApprovalSchema),
+  devices: z.array(trustedDeviceSchema),
+  revoked: z.array(revokedDeviceSchema),
+});
+export type OwnerDevices = z.infer<typeof ownerDevicesSchema>;
+
+/**
+ * 对一台设备或一个批准请求的操作（confirm / revoke / restore / approve / deny）。
+ * 设备或请求已不存在、已过期时 404（`unknown_device` / `unknown_request`），成功 200 `{ done: true }`。
+ */
+export const ownerDeviceActionSchema: z.ZodObject<{ deviceId: z.ZodString }> = z.object({
+  deviceId: deviceIdSchema,
+});
+
+/** `/api/access/policy`：本机主人开关「新设备需批准」，回 200 `{ policy }`。 */
+export const ownerPolicySchema: z.ZodObject<{ policy: typeof accessPolicySchema }> = z.object({
+  policy: accessPolicySchema,
+});
+
+/**
+ * `/api/access/tickets/issue`：环境本机签出的 AddDeviceTicket，连同放进二维码的环境身份
+ * （环境 id、环境公钥指纹）与电脑名（账号「我的电脑」里没有名字时用它）。
+ */
+export const issuedTicketSchema: z.ZodObject<{
+  ticket: z.ZodString;
+  expiresAt: z.ZodNumber;
+  environmentId: z.ZodString;
+  fingerprint: z.ZodString;
+  computer: z.ZodString;
+}> = z.object({
+  ticket: token,
+  expiresAt: z.number().int(),
+  environmentId: z.string(),
+  fingerprint: token,
+  computer: z.string().max(256),
+});
+export type IssuedTicket = z.infer<typeof issuedTicketSchema>;
+
+/** `/api/access/tickets/status`、`/api/access/tickets/cancel` 的请求体。 */
+export const ownerTicketSchema: z.ZodObject<{ ticket: z.ZodString }> = z.object({ ticket: token });

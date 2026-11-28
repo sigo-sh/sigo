@@ -1,16 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { launchDesktop } from "./desktop-fixture.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // F4（SIGO-102）：Inbox 行副标题显示终端所属的 Space 名；终端不在任何窗格里时退回 cwd 的目录名。
 // 期望值来自独立来源：直接写 core 的 herdr-app 布局文档，再看页面；不经过 UI 造布局。
-// Web 经中继跑一遍，桌面直连本机 core 再跑一遍。
+// 打本机页面（本机主人，ADR-0014）；桌面连同一个 Companion API，不再单独跑。
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -99,27 +98,29 @@ async function writeSpaces(socketPath: string, spaces: object[]) {
 const subtitle = (sidebar: ReturnType<Page["locator"]>, address: string) =>
   sidebar.locator(`[data-inbox-entry*='"${address}"'] [data-slot="inbox-space"]`);
 
-test("Web：Inbox 行副标题显示 Space 名，不在窗格时退回目录名，移动后更新", async ({
+test("本机页面：Inbox 行副标题显示 Space 名，不在窗格时退回目录名，移动后更新", async ({
   page,
-  browser,
 }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   test.setTimeout(180_000);
   const root = mkdtempSync("/tmp/sigo-inbox-space-");
   const socket = join(root, "hc.sock");
   const { start, report, stop } = isolatedCore(root, socket);
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   let started = false;
   try {
     const address = start();
     started = true;
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
-    await linked.signIn(page);
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(linked.remoteHref);
-    await linked.confirmDevices(page);
-    report(address, "b");
+    await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    // 还没有终端上报 agent 状态：Inbox 是空态说明。
+    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({
+      timeout: 20_000,
+    });
+    report(address, "b");
     await expect(subtitle(sidebar, address)).toBeVisible({ timeout: 20_000 });
 
     // 布局里还没有这个终端：副标题是 cwd 最后一段（探针以测试根目录为 cwd 启动）。
@@ -138,63 +139,12 @@ test("Web：Inbox 行副标题显示 Space 名，不在窗格时退回目录名�
     await expect(subtitle(sidebar, address)).toHaveText(basename(root), { timeout: 15_000 });
 
     await page.screenshot({
-      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-inbox-space.png"),
+      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "local-inbox-space.png"),
     });
-    console.log("Web Inbox 副标题", { address, folder: basename(root) });
+    console.log("本机页面 Inbox 副标题", { address, folder: basename(root) });
   } finally {
     try {
-      await linked?.dispose();
-    } finally {
-      try {
-        if (started) stop();
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    }
-  }
-});
-
-test("桌面：Inbox 行副标题显示 Space 名，不在窗格时退回目录名，移动后更新 @desktop", async () => {
-  test.skip(
-    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
-    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
-  );
-  test.setTimeout(120_000);
-  const root = mkdtempSync("/tmp/sigo-inbox-space-desk-");
-  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
-  const socket = join(root, "herdr-core", "default.sock");
-  const { start, report, stop } = isolatedCore(root, socket);
-  let started = false;
-  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
-  try {
-    const address = start();
-    started = true;
-    app = await launchDesktop(root);
-    const page = await app.firstWindow({ timeout: 10_000 });
-    const sidebar = page.getByRole("complementary", { name: "侧栏" });
-    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible({
-      timeout: 20_000,
-    });
-    report(address, "b");
-    await expect(subtitle(sidebar, address)).toBeVisible({ timeout: 20_000 });
-    await expect(subtitle(sidebar, address)).toHaveText(basename(root));
-
-    await writeSpaces(socket, [space("sp-alpha", "alpha", address)]);
-    await expect(subtitle(sidebar, address)).toHaveText("alpha", { timeout: 15_000 });
-
-    await writeSpaces(socket, [space("sp-beta", "beta", address)]);
-    await expect(subtitle(sidebar, address)).toHaveText("beta", { timeout: 15_000 });
-
-    await writeSpaces(socket, [space("sp-beta", "beta", "t-other")]);
-    await expect(subtitle(sidebar, address)).toHaveText(basename(root), { timeout: 15_000 });
-
-    await page.screenshot({
-      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-inbox-space.png"),
-    });
-    console.log("桌面 Inbox 副标题", { address, folder: basename(root) });
-  } finally {
-    try {
-      await app?.close();
+      await local?.dispose();
     } finally {
       try {
         if (started) stop();

@@ -44,6 +44,9 @@ export async function startViteDev(options: ViteDevOptions): Promise<ViteDevServ
       host: "127.0.0.1",
       port: options.port,
       strictPort: true,
+      // HMR WebSocket 固定连 Vite 自己：桌面窗口的页面在 `sigo-local://workbench/`，
+      // 默认按页面地址推算会连到不存在的主机（SIGO-168）。浏览器打开时结果一样。
+      hmr: { protocol: "ws", host: "127.0.0.1", clientPort: options.port },
       proxy: {
         // changeOrigin：Host 改成 Companion 自己的地址，否则过不了 loopback 的 Host 检查。
         // Origin 保持页面地址，由 Companion 的 pageOrigins 放行。
