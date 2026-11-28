@@ -15,7 +15,7 @@ status: proposed
 - **一份 API、两类身份、三种传输。**
   - 工作台 API 只有一份实现，形状是 `Request → Response`，流式回复用 `ReadableStream`。处理函数从传输层拿到已认证的身份，据此决定 holder 和权限，不感知传输。
   - 身份：**本机主人**（桌面窗口靠进程边界证明，本机浏览器靠本机凭据，拥有全部权限，含 `AccessPolicy` 与设备管理）；**受信设备**（Access 的设备钥与 AccessSession，权限与现在一致）。
-  - 传输都是薄适配层，不含业务逻辑：**桌面协议**（`sigo-local://` handler 把请求转给 utility process 里的 Companion）、**loopback HTTP**（Companion 的 `127.0.0.1` 监听，同时服务 API、本机认证端点和 Web 静态资源）、**中继隧道**（现有路径不变）。桌面协议的转发方式（MessagePort 流式转发，或主进程以本机凭据访问 loopback）由 SIGO-162 实测延迟与流取消语义后选定，结论补进本 ADR。
+  - 传输都是薄适配层，不含业务逻辑：**桌面协议**（`sigo-local://` handler 把请求转给 utility process 里的 Companion）、**loopback HTTP**（Companion 的 `127.0.0.1` 监听，同时服务 API、本机认证端点和 Web 静态资源）、**中继隧道**（现有路径不变）。桌面协议的转发方式由 SIGO-162 实测后选定为「主进程以本机凭据访问 loopback」，见下文「桌面协议怎么转发」。
 - **能力归属只有一条规则**：环境能力进 Companion API，所有客户端可用（终端目录、画面流、输入、接管、新建、重跑、布局、Inbox 流与标记、仓库投影、core 选择与连接日志、Companion 状态、设备管理与 `AccessPolicy`、添加手机签码、挂账号、首次启动引导状态）；原生壳能力进 Host 接口，仅桌面有。`window.desktopWorkbench` 里属于环境能力的方法全部移进 API，剩下的收成窄的 Host 接口。
 - **本机认证**：只监听回环地址。Companion 每次启动生成高熵本机凭据，写入状态目录内 0600 文件；一次性 token 换 HttpOnly、SameSite=Strict 的 cookie（cookie 名带由状态目录派生的实例标识，多个本机实例互不覆盖），页面随后从地址栏清掉 token。所有本机请求校验 `Host` 为回环地址加端口，非 GET 校验 `Origin`，否则 403。落地（SIGO-160）：凭据文件 `local-credential.json`；token 在 `POST /api/local/session` 兑换；本机直连的 `/api/*` 只认本机主人 cookie，没有就 403，受信设备只经中继隧道进来（隧道转入的请求带 Companion 内存里的隧道密钥，凭它走 Access 的会话与证明）；本机主人接管各端显示「这台电脑」，每次兑换是一个独立的接管范围。
 - **查看其他电脑只有一套客户端**：Web 的中继客户端（设备钥存 IndexedDB，不可导出），桌面、本机浏览器、托管 Web 共用。桌面主进程删除 `RemoteComputers` 与 safeStorage 设备钥。
@@ -33,9 +33,33 @@ status: proposed
 | 差异                                                                                                       | 状态                                                |
 | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | 请求体超过 4096 字节：桌面协议 413；loopback 进路由后因缺证明回 403；中继隧道在 Companion 一侧直接关掉隧道 | 已修：loopback 与中继统一回 413 `payload_too_large` |
-| 超限请求体的 413：桌面协议是空体，Companion 是 JSON `payload_too_large`                                    | 标偏差，SIGO-162 桌面改转发 Companion 后消除        |
-| 桌面协议没有 `/api/inbox`（以及快速回复、`/api/inbox/open`、推送登记），回 404                             | 标偏差，SIGO-162                                    |
-| 桌面协议只服务当前窗口，无法与其他客户端在同一裁决者下争抢；桌面与设备的争抢靠宿主同步消息转告             | 多客户端用例对桌面跳过，SIGO-162                    |
+| 超限请求体的 413：桌面协议是空体，Companion 是 JSON `payload_too_large`                                    | 已消除（SIGO-162）：桌面协议转发 Companion          |
+| 桌面协议没有 `/api/inbox`（以及快速回复、`/api/inbox/open`、推送登记），回 404                             | 已消除（SIGO-162）                                  |
+| 桌面协议只服务当前窗口，无法与其他客户端在同一裁决者下争抢；桌面与设备的争抢靠宿主同步消息转告             | 已消除（SIGO-162）：多客户端用例对桌面照常运行      |
+
+## 桌面协议怎么转发（SIGO-162 实测）
+
+选 **主进程以本机凭据访问 loopback**：主进程读状态目录里的本机凭据，每个工作台窗口兑换一个本机主人会话（独立的接管范围，cookie 只留在主进程），`sigo-local://workbench/api/…` 原样转给 Companion 的 `127.0.0.1` 监听，回复（含流体）原样交回窗口。实现在 `apps/desktop/src/companion-client.ts`（Electron 无关，`node:http` 专用长连接池，不走环境变量代理）与 `workbench-protocol.ts`。
+
+| 维度             | MessagePort 流式转发                                                 | loopback（采用）                                                                  |
+| ---------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 往返延迟         | 微基准 p50 0.065 ms / p95 0.098 ms / p99 0.132 ms                    | 微基准 p50 0.127 ms / p95 0.229 ms / p99 0.426 ms                                 |
+| 取消语义         | 要自己定取消消息；流没有背压，需另做额度控制                         | 放弃回复流体或窗口关闭即断开连接，Companion 沿用 HTTP 的断开即释放、按 drain 背压 |
+| 处理入口         | Companion 要把 Node req/res 处理抽成 `Request → Response` 第二套入口 | 与本机浏览器同一套 HTTP 入口、同一套 Host / Origin / 本机主人校验                 |
+| 命令行 Companion | 只能连本宿主托管的 utility process；命令行运行时还得另走 loopback    | 同一条路径直接连命令行运行的 Companion（SIGO-164）                                |
+
+微基准：Electron 45.4.1 主进程 ↔ utility process，模拟「发输入 → 流上收到回显」，每种 2000 次 × 3 轮（`node`/macOS 本机，2026-11-28）。loopback 每次多约 0.1 ms，远低于 2 ms 预算，换来单一处理入口和完整的取消、背压语义。
+
+端到端按键回显（`tooling/accept/desktop-echo-latency.ts`：工作台窗口经协议接管跑 `cat` 的隔离终端，每次发一个短记号加回车、从查看流等到回显，每轮 500 次、前 50 次预热不计；改动前后交替各 5 轮、合并 2500 次算分位数。2026-11-28 本机，系统负载约 10，渲染进程计时精度 0.1 ms）：
+
+| 版本                                     | p50    | p95    | p99    | 各轮 p95     |
+| ---------------------------------------- | ------ | ------ | ------ | ------------ |
+| 改动前（主进程直连 core）                | 0.4 ms | 1.2 ms | 2.4 ms | 0.5 – 1.8 ms |
+| 改动后（主进程 loopback 转发 Companion） | 0.8 ms | 1.8 ms | 3.5 ms | 1.5 – 2.5 ms |
+
+p95 增加 0.6 ms，在 2 ms 预算内。多出来的是一跳进程间往返（主进程 ↔ utility process），系统负载高时这一跳对调度更敏感（负载约 50 时同一脚本测到改动后 p95 明显变差，改动前也变差），复测请在空闲机器上交替跑。
+
+宿主消息只剩生命周期（`ready`、`stop`、`already-running`）、`refresh-relay`、`switch-core`，以及设备与「添加手机」的本机操作（SIGO-165 / SIGO-166 移进 API 后删除）。「工作台在看哪个终端」就是窗口自己的查看流；「最后聚焦的终端」由窗口经 `POST /api/handoff/focus` 上报（Companion 重启后按原起点补报）；「电脑是否离开」由主进程按 powerMonitor 经 `POST /api/handoff/presence` 上报。这两个接口只对本机主人开放。
 
 ## 考虑过的方案
 
