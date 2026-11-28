@@ -100,17 +100,29 @@ export function environmentClient(target: EnvironmentTarget): EnvironmentClient 
   return client;
 }
 
+/** 求其他电脑接口所需的工作台信息（`Workbench` 满足它）。 */
+export interface ComputerScope {
+  /** 主区这台电脑的接口。 */
+  readonly client: EnvironmentClient;
+  /** 本机环境连接下本机的环境 id。 */
+  readonly localEnvironmentId: string | undefined;
+  /** 浏览器所选的 Sigo 服务；桌面为 undefined。 */
+  readonly service: URL | undefined;
+}
+
 /**
- * 侧栏按电脑汇总时某台电脑的接口：桌面上每台电脑（含本机）都经主进程按 id 寻址；
- * 浏览器一页只打开一台电脑，就是主区那台。
+ * 侧栏按电脑汇总时某台电脑的接口：桌面上每台电脑（含本机）都经主进程按 id 寻址；本机浏览器的本机走同源 `/api`，
+ * 账号下其他电脑经所选服务的中继（ADR-0014）。托管 Web 一页只打开一台电脑，就是主区那台。
  */
-export function computerClient(
-  current: EnvironmentClient,
-  environmentId: string,
-): EnvironmentClient {
-  return current.target.via === "host"
-    ? environmentClient({ via: "host", environmentId })
-    : current;
+export function computerClient(scope: ComputerScope, environmentId: string): EnvironmentClient {
+  const current = scope.client;
+  if (current.target.via === "host") return environmentClient({ via: "host", environmentId });
+  if (environmentId === current.target.environmentId) return current;
+  if (environmentId === scope.localEnvironmentId)
+    return environmentClient({ via: "local", environmentId });
+  if (scope.localEnvironmentId !== undefined && scope.service)
+    return environmentClient({ via: "relay", service: scope.service, environmentId });
+  return current;
 }
 
 export async function proveDevice(

@@ -1,5 +1,6 @@
 import { readRelayOrigin } from "@sigo/relay/contract";
 
+import { readLocalServiceMark } from "../environment/local-session.ts";
 import { pageOrigin } from "./page-location.ts";
 
 // 登录页「官方 / 自定义服务」：官方服务地址构建期注入，自建服务由用户填写。
@@ -11,11 +12,11 @@ export const officialService: URL | undefined = readRelayOrigin(
 );
 
 /**
- * 地址里选的服务：根路由已校验 `?service=`（非法值丢掉），没带时回落到官方服务。
- * 账号路由的守卫、loader 和页面都从这里取，不在模块加载时读地址栏。
+ * 地址里选的服务：根路由已校验 `?service=`（非法值丢掉）。没带时，本机工作台页面用这台电脑所用的服务
+ *（Companion 写进壳里），其余回落到官方服务。账号路由的守卫、loader 和页面都从这里取，不在模块加载时读地址栏。
  */
 export function selectedService(search: { service?: string | undefined }): URL | undefined {
-  return readRelayOrigin(search.service) ?? officialService;
+  return readRelayOrigin(search.service) ?? readLocalServiceMark() ?? officialService;
 }
 
 export function isOfficial(service: URL): boolean {

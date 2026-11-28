@@ -14,7 +14,8 @@ import { z } from "zod";
 
 // 本机主人（Local owner，ADR-0014）：拿到状态目录里本机凭据的人就是这台电脑的主人。
 // Companion 每次启动生成新凭据写进 0600 文件；`sigo start` / `sigo open`（以及同机的其他进程）读它签一次性 token，
-// 浏览器在本机页面把 token 兑换成 HttpOnly、SameSite=Strict 的 cookie。会话只在 Companion 内存里，重启即失效。
+// 浏览器在本机页面把 token 兑换成 HttpOnly、SameSite=Strict 的 cookie。会话值由本轮凭据签名，凭据一换（重启）即失效；
+// 开发入口（`pnpm dev`，SIGO-161）在 Companion 自动重启间沿用同一份凭据，已打开的页面不用重新兑换。
 
 /** 本机凭据文件名（`$SIGO_STATE_DIR/local-credential.json`，0600）。 */
 export const LOCAL_CREDENTIAL_FILE = "local-credential.json";
@@ -22,11 +23,8 @@ export const LOCAL_CREDENTIAL_FILE = "local-credential.json";
 /** 一次性 token 的有效期。 */
 export const LOCAL_TOKEN_TTL_MS: number = 5 * 60_000;
 
-/** 本机主人 cookie 的 Max-Age：会话只在内存里，Companion 重启后先失效。 */
+/** 本机主人 cookie 的 Max-Age：凭据随 Companion 重启轮换，会话通常先于它失效。 */
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
-
-/** 同时保留的本机主人会话上限：超过时丢掉最早的。 */
-const MAX_SESSIONS = 64;
 
 const base64url = /^[A-Za-z0-9_-]+$/;
 
@@ -74,6 +72,19 @@ function tokenMac(secret: string, payload: string): string {
     .digest("base64url");
 }
 
+function sessionMac(secret: string, nonce: string): string {
+  return createHmac("sha256", Buffer.from(secret, "base64url"))
+    .update(`sigo-local-owner-session\0${nonce}`)
+    .digest("base64url");
+}
+
+/** 常量时间比较两个 base64url 串。 */
+function sameMac(given: string, expected: string): boolean {
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /**
  * 用本机凭据签一个一次性 token（`<到期毫秒>.<随机数>.<HMAC>`）。在任何读得到凭据的进程里都能签，
  * 由 Companion 兑换时核对：HMAC、到期时间与「只兑换一次」。
@@ -106,23 +117,29 @@ export function localOwnerCookieName(stateDirectory: string): string {
 }
 
 const tokenPattern = /^(\d{13})\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/;
-const sessionPattern = /^[A-Za-z0-9_-]{43}$/;
+/** 会话值 `<随机数>.<HMAC>`：由本轮凭据签名，Companion 不必记住每个会话。 */
+const sessionPattern = /^([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/;
 
 /**
- * Companion 进程里的本机主人认证：持有本轮凭据，兑换一次性 token，记着由此建立的会话。
- * 构造时生成新凭据；`publish` 写进状态目录后其他进程才能签 token；`close` 删掉自己写的凭据文件。
+ * Companion 进程里的本机主人认证：持有本轮凭据，兑换一次性 token，签发并核对由此建立的会话。
+ * 构造时生成新凭据（开发入口可传入沿用的 secret）；`publish` 写进状态目录后其他进程才能签 token；
+ * `close` 让会话失效并删掉自己写的凭据文件。
  */
 export class LocalOwnerAuth {
   readonly cookieName: string;
   readonly #stateDirectory: string;
-  readonly #secret = randomBytes(32).toString("base64url");
+  readonly #secret: string;
   /** 已兑换过的 token 随机数 → 到期时间；过期后清掉（过期 token 本来就兑换不了）。 */
   readonly #redeemed = new Map<string, number>();
-  readonly #sessions = new Set<string>();
+  #closed = false;
   #published = false;
 
-  constructor(stateDirectory: string) {
+  /** `secret` 不设时新生成；设了必须是 32 字节的 base64url（43 个字符），否则抛错。 */
+  constructor(stateDirectory: string, secret?: string) {
+    if (secret !== undefined && !storedCredentialSchema.shape.secret.safeParse(secret).success)
+      throw new Error("Local owner secret must be 43 base64url characters.");
     this.#stateDirectory = stateDirectory;
+    this.#secret = secret ?? randomBytes(32).toString("base64url");
     this.cookieName = localOwnerCookieName(stateDirectory);
   }
 
@@ -161,21 +178,15 @@ export class LocalOwnerAuth {
     const match = tokenPattern.exec(token);
     if (!match) return undefined;
     const [, expiresText = "", nonce = "", mac = ""] = match;
-    const expected = Buffer.from(tokenMac(this.#secret, `${expiresText}.${nonce}`));
-    const given = Buffer.from(mac);
-    if (given.length !== expected.length || !timingSafeEqual(given, expected)) return undefined;
+    if (this.#closed || !sameMac(mac, tokenMac(this.#secret, `${expiresText}.${nonce}`)))
+      return undefined;
     const expires = Number(expiresText);
     if (expires <= now || expires > now + LOCAL_TOKEN_TTL_MS) return undefined;
     for (const [used, until] of this.#redeemed) if (until <= now) this.#redeemed.delete(used);
     if (this.#redeemed.has(nonce)) return undefined;
     this.#redeemed.set(nonce, expires);
-    const session = randomBytes(32).toString("base64url");
-    this.#sessions.add(session);
-    if (this.#sessions.size > MAX_SESSIONS) {
-      const [oldest] = this.#sessions;
-      if (oldest) this.#sessions.delete(oldest);
-    }
-    return session;
+    const sessionNonce = randomBytes(16).toString("base64url");
+    return `${sessionNonce}.${sessionMac(this.#secret, sessionNonce)}`;
   }
 
   /** 从 Cookie 请求头里读本实例的本机主人会话；有效才返回。 */
@@ -185,12 +196,15 @@ export class LocalOwnerAuth {
       .map((cookie) => cookie.trim())
       .find((cookie) => cookie.startsWith(this.cookieName + "="))
       ?.slice(this.cookieName.length + 1);
-    return value && sessionPattern.test(value) && this.#sessions.has(value) ? value : undefined;
+    return value && this.has(value) ? value : undefined;
   }
 
-  /** 会话是否仍有效。 */
+  /** 会话是否仍有效：本轮凭据签的、本实例还没关闭。 */
   has(session: string): boolean {
-    return this.#sessions.has(session);
+    const match = sessionPattern.exec(session);
+    if (this.#closed || !match) return false;
+    const [, nonce = "", mac = ""] = match;
+    return sameMac(mac, sessionMac(this.#secret, nonce));
   }
 
   /** 建立会话的 Set-Cookie 值。 */
@@ -200,7 +214,7 @@ export class LocalOwnerAuth {
 
   /** 让全部会话失效，并删掉自己写的凭据文件（文件已被下一轮覆盖时不动）。 */
   close(): void {
-    this.#sessions.clear();
+    this.#closed = true;
     if (!this.#published) return;
     this.#published = false;
     if (readLocalCredential(this.#stateDirectory)?.secret !== this.#secret) return;

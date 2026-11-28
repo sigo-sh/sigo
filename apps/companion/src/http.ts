@@ -18,6 +18,11 @@ import {
   type Access,
   type LocalOwnerAuth,
 } from "@sigo/access/server";
+import {
+  ACCOUNT_LINK_PATH,
+  ACCOUNT_LINK_STATUS_PATH,
+  accountLinkRequestSchema,
+} from "@sigo/environment/contract";
 import { inboxTargetSchema, pushRegistrationForGatewaySchema } from "@sigo/notifications/contract";
 import {
   resolveAlert,
@@ -25,6 +30,7 @@ import {
   type InboxSource,
   type Notifications,
 } from "@sigo/notifications/server";
+import { readRelayOrigin } from "@sigo/relay/contract";
 import {
   handoffFocusSchema,
   handoffPresenceSchema,
@@ -42,6 +48,7 @@ import {
 } from "@sigo/terminals/server";
 import { z } from "zod";
 
+import type { AccountLinker } from "./account-link.ts";
 import {
   applyInboxMark,
   handleWorkbenchApi,
@@ -150,6 +157,8 @@ interface ApiOptions extends WorkbenchOptions {
     focus(target: TerminalTarget | null, since: number): void;
     presence(away: boolean, at: number): void;
   };
+  /** 本机主人在页面里把这台电脑挂到账号。 */
+  accountLink: AccountLinker;
 }
 
 /**
@@ -160,6 +169,9 @@ interface ApiOptions extends WorkbenchOptions {
 export type ApiCaller =
   | { kind: "owner"; session: string; active: () => boolean }
   | { kind: "device" };
+
+/** 只对本机主人开放的端点：挂账号改的是环境自己的账号链接，受信设备不能代为操作。 */
+const OWNER_ONLY_PATHS = new Set([ACCOUNT_LINK_PATH, ACCOUNT_LINK_STATUS_PATH]);
 
 /** 本机主人不能用的端点：设备接入与设备证明流程只属于受信设备。 */
 const DEVICE_ONLY_PATHS = new Set([
@@ -194,6 +206,10 @@ export async function handleApi(
     return reject(response, 413, "payload_too_large");
   }
   if (caller.kind === "owner") return handleOwnerApi(request, response, caller, options);
+  if (OWNER_ONLY_PATHS.has(request.url ?? "")) {
+    request.resume();
+    return reject(response, 403, "owner_only");
+  }
   return handleDeviceApi(request, response, options);
 }
 
@@ -243,6 +259,15 @@ async function handleOwnerApi(
   if (DEVICE_ONLY_PATHS.has(url)) return reject(response, 403, "device_only");
   const access = ownerAccess(caller, options);
   switch (url) {
+    case ACCOUNT_LINK_PATH: {
+      const parsed = accountLinkRequestSchema.safeParse(await readJson(request));
+      const service = parsed.success ? readRelayOrigin(parsed.data.service) : undefined;
+      if (!service) return reject(response, 400, "invalid_request");
+      return send(response, 200, await options.accountLink.start(service));
+    }
+    case ACCOUNT_LINK_STATUS_PATH:
+      request.resume();
+      return send(response, 200, options.accountLink.status());
     case "/api/inbox": {
       const projected = options.inbox.current();
       if (!projected) return reject(response, 503, "core_unavailable");

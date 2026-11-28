@@ -42,7 +42,7 @@ export function useTerminalSpaceNames(directories: readonly TerminalDirectory[])
   const cores = directories.flatMap(({ environmentId, cores }) =>
     cores.map((core) => ({ environmentId, core })),
   );
-  const current = useWorkbench().client;
+  const current = useWorkbench();
   const layouts = useQueries({
     queries: cores.map(({ environmentId, core }) =>
       layoutQuery(computerClient(current, environmentId), core.coreId),

@@ -37,7 +37,7 @@ function entryKey({ reference }: { reference: TerminalReference }) {
  * 链接指向那台电脑的工作台，经 router 在应用内导航。
  */
 function useReadOnOpen() {
-  const { client } = useWorkbench();
+  const client = useWorkbench();
   return (entry: InboxEntry | undefined) => {
     if (entry && !entry.mark.read) applyMark(client, entry, "read", () => undefined);
   };
@@ -259,7 +259,7 @@ export function InboxPanel({
   /** ⌘J 跳到的条目需要露出来：展开 Inbox 段。 */
   onReveal: () => void;
 }) {
-  const { client } = useWorkbench();
+  const client = useWorkbench();
   const { inbox, disconnected } = state;
   const now = useNow();
   // 「已完成 · 空闲」默认按外观设置折叠或展开；用户点过折叠行之后以点的为准。

@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { use } from "react";
 
 import { Alert, AlertDescription, Button, Skeleton } from "../../ui/index.ts";
 import { signOut } from "../account/account-api.ts";
@@ -8,7 +9,9 @@ import { serviceHome } from "../account/service-choice.ts";
 import { ApprovalPolicySwitch, ApprovalRequests } from "../devices/approval-views.tsx";
 import { DeviceList, NewDeviceNotices } from "../devices/device-views.tsx";
 import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
+import { LocalAccountLink } from "../environment/local-account-link.tsx";
 import { useEnvironment } from "../environment/use-environment.ts";
+import { WorkbenchContext } from "../workbench/workbench-context.ts";
 
 // Web 设置壳的「账号与设备」一节：账号名与退出登录并入这里，连同本机的设备与批准开关。
 // 数据与桌面同一份（账号服务 + 环境 Access）；操作只写环境和账号，不经别的客户端。
@@ -175,6 +178,15 @@ function ComputerSection() {
 }
 
 /**
+ * 「这台电脑」一节：本机工作台页面打开的是本机（本机主人），这里把它挂到账号（SIGO-163）；本机主人的设备管理
+ * 由 SIGO-166 接上。经中继打开的电脑管理它的受信设备。
+ */
+function ThisComputer({ service }: { service: URL }) {
+  const local = use(WorkbenchContext)?.client.target.via === "local";
+  return local ? <LocalAccountLink service={service} /> : <ComputerSection />;
+}
+
+/**
  * Web 设置壳的「账号与设备」页：账号、我的电脑入口、本机设备与批准开关。
  * `hasComputer` 为 false（地址没指明电脑）时没有设备可管，设备一节提示先打开一台电脑。
  */
@@ -194,7 +206,7 @@ export function WebSettingsAccount({
           这台电脑
         </h2>
         {hasComputer ? (
-          <ComputerSection />
+          <ThisComputer service={service} />
         ) : (
           <p className="m-0 text-body-sm text-fg-subtle">
             先在「我的电脑」打开一台电脑，再回到这里管理它的设备。

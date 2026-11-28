@@ -252,6 +252,28 @@ Companion 读事件驱动的 Agent 投影推送三档提醒：等你处理用 ti
 
 等你处理的提醒带通知动作：1、2、⏎、回复…、标记已读、1 小时后提醒。按键和回复要求解锁才执行（iOS 的 `authenticationRequired`；Android 12 及以上由 `patches/expo-notifications@58.1.9.patch` 调用 `setAuthenticationRequired(true)`，Android 12 以下改为打开 App 在快速回复页确认）；执行时 App 在后台走与快速回复同一个 `inbox/reply` 核对，请求过期或结果未知时换成一条本地通知，点开进快速回复页看过期说明。已读和稍后提醒不需要解锁，锁着时发不出去就先记下，回到前台补发。请求在别处处理（或被新请求替代、终端结束）后，Companion 用同一个替换键（iOS `collapseId`，Android 由 App 作通知 tag）再发一条密封的「已在别处处理」，答复过或点开过它的设备不再收到；App 打开时还会把通知中心里 Inbox 已经没有的请求清掉。
 
+## 开发
+
+日常开发只用浏览器：
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+`pnpm dev` 连上共享开发 core（会话 `sigo-dev`，在 `~/.sigo-dev`，与日常 core 隔离；没在跑就先起它），在本 worktree 起 Companion 和 Vite 开发服务器，打印实例名、页面地址和所连 core，并以本机主人身份打开浏览器。开发入口直接跑工作区源码，不需要先 `pnpm build`：改 `apps/web` 热更新，终端连接不断；改 Companion、contexts 或 packages 后 Companion 自动重启，页面自动重连回原终端。开发页面的标题和状态栏写着实例名（worktree 目录名）。
+
+| 命令                       | 作用                                                          |
+| -------------------------- | ------------------------------------------------------------- |
+| `pnpm dev`                 | 默认连共享开发 core；退出时不停它                             |
+| `pnpm dev --isolated`      | 本实例起一次性隔离 core（与验收同一种隔离），退出时停掉并删除 |
+| `pnpm dev --core <socket>` | 连指定 core，例如日常 core 或新版本 core；退出时不停它        |
+| `pnpm dev --no-open`       | 不自动打开浏览器                                              |
+| `pnpm dev:core status`     | 共享开发 core 是否在运行，以及正在运行的实例                  |
+| `pnpm dev:core stop`       | 停止共享开发 core                                             |
+
+多个 worktree 可以同时 `pnpm dev`：Vite 端口从 5173 往上自动挑空闲的，状态目录在各自 worktree 的 `.scratch/dev/state`，Access、Inbox 标记和本机凭据互不影响；所有实例看到同一份终端和 Spaces。Ctrl+C 只清理本实例。所有实例共用共享开发 core 的版本，测新版 core 用 `--isolated` 或 `--core`。实例 A 里输入抢走输入权时，实例 B 只看到尺寸变化、写不出是谁，与直连 core 的 CLI 输入是同一条产品边界。
+
 ## 验证
 
 ```sh

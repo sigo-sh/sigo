@@ -2,6 +2,7 @@ import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { Eye } from "lucide-react";
 
 import { StatusDot } from "../../ui/index.ts";
+import { devInstance } from "../environment/dev-instance.ts";
 import { useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
 import { shortcutHint } from "./shortcuts.ts";
@@ -12,6 +13,7 @@ import { onlineLabel, viewersLabel } from "./viewer-presence.ts";
 /**
  * 状态栏依次是「N 台电脑在线」、焦点终端的「worktree · 分支」、⌘J 和 ⌘K 提示（MainCards 画板）。
  * 在线数取侧栏同一份电脑列表：本机 core 断开或主区那台电脑失联时不算在线。
+ * `pnpm dev` 页面在提示前多一段开发实例名（SIGO-161，画板之外的开发标记）。
  */
 export function WorkbenchStatusBar({
   directory,
@@ -39,6 +41,15 @@ export function WorkbenchStatusBar({
         </span>
       )}
       <span className="flex-1" />
+      {devInstance && (
+        <span
+          data-slot="status-dev-instance"
+          title={devInstance.branch}
+          className="min-w-0 truncate text-fg-muted"
+        >
+          开发 · {devInstance.name}
+        </span>
+      )}
       <span className="flex-none">{shortcutHint("next-attention")} 下一个等你处理</span>
       <span className="flex-none">{shortcutHint("command-palette")} 命令</span>
     </footer>

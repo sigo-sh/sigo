@@ -167,3 +167,62 @@ export const repositoryProjectionSchema: RepositoryProjectionSchema = z.object({
   worktrees: z.array(repositoryWorktreeSchema).max(256),
 });
 export type RepositoryProjection = z.infer<typeof repositoryProjectionSchema>;
+
+/**
+ * 本机主人在本机工作台页面里把这台电脑挂到账号（与 `sigo login` 同一实现：设备码换一次账号会话，
+ * 用环境身份登记 EnvironmentLink）。`POST /api/account/link {service}` 开始一轮（替掉进行中的那轮），
+ * `POST /api/account/link/status` 读当前状态。只对本机主人开放。
+ */
+export const ACCOUNT_LINK_PATH = "/api/account/link";
+export const ACCOUNT_LINK_STATUS_PATH = "/api/account/link/status";
+
+export const accountLinkRequestSchema: z.ZodObject<{ service: z.ZodString }> = z.object({
+  service: z.string().max(2048),
+});
+
+/** 一轮挂账号的进展：等待确认、已挂上，或以某个原因结束。 */
+export const accountLinkLoginStateSchema: z.ZodEnum<{
+  pending: "pending";
+  linked: "linked";
+  denied: "denied";
+  expired: "expired";
+  quota_reached: "quota_reached";
+  environment_taken: "environment_taken";
+  failed: "failed";
+}> = z.enum([
+  "pending",
+  "linked",
+  "denied",
+  "expired",
+  "quota_reached",
+  "environment_taken",
+  "failed",
+]);
+export type AccountLinkLoginState = z.infer<typeof accountLinkLoginStateSchema>;
+
+export const accountLinkStatusSchema: z.ZodObject<{
+  linked: z.ZodNullable<z.ZodObject<{ service: z.ZodString; accountId: z.ZodString }>>;
+  login: z.ZodNullable<
+    z.ZodObject<{
+      state: typeof accountLinkLoginStateSchema;
+      service: z.ZodString;
+      userCode: z.ZodNullable<z.ZodString>;
+      verificationUri: z.ZodNullable<z.ZodString>;
+      expiresAt: z.ZodNullable<z.ZodNumber>;
+    }>
+  >;
+}> = z.object({
+  /** 这台电脑此刻挂着的服务与账号；没挂或已解除时为 null。 */
+  linked: z.object({ service: z.string(), accountId: z.string() }).nullable(),
+  /** 本次运行里最近一轮页面发起的挂账号；没有时为 null。短码等只在 `pending` 时有值。 */
+  login: z
+    .object({
+      state: accountLinkLoginStateSchema,
+      service: z.string(),
+      userCode: z.string().nullable(),
+      verificationUri: z.string().nullable(),
+      expiresAt: z.number().int().nullable(),
+    })
+    .nullable(),
+});
+export type AccountLinkStatus = z.infer<typeof accountLinkStatusSchema>;

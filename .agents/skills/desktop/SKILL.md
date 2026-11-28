@@ -28,6 +28,8 @@ echo "${DISPLAY-}${WAYLAND_DISPLAY-}"   # Linux 必须有值；macOS 忽略
 
 ## 2. 构建与启动
 
+日常开发与验收分开：改 Web 界面不需要起桌面，用 `pnpm dev`（共享开发 core + Vite 热更新，见 `worktree` skill）在浏览器里开发；只有改标题栏、菜单快捷键截获、托盘这类原生壳能力时才起桌面（`pnpm dev:desktop` 由 SIGO-168 提供，落地前按本节构建后启动）。要附证据的验收用第 3 节的隔离 core。
+
 ```sh
 pnpm install --frozen-lockfile
 pnpm build

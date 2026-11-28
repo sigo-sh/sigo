@@ -7,7 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../ui/index.ts";
-import type { EnvironmentClient } from "../environment/environment-api.ts";
+import type { ComputerScope } from "../environment/environment-api.ts";
 import { markInbox } from "./inbox-api.ts";
 
 // 侧栏 Inbox 条目菜单（IOSQuickReply 画板的长按菜单在 Web / 桌面上的对应）：标记已读、1 小时后提醒、
@@ -15,7 +15,7 @@ import { markInbox } from "./inbox-api.ts";
 
 /** 记一次标记；失败时交给 `onError` 提示，不在本地先改样式。 */
 export function applyMark(
-  client: EnvironmentClient,
+  client: ComputerScope,
   entry: InboxEntry,
   action: InboxMarkAction,
   onError: () => void,

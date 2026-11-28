@@ -83,5 +83,5 @@ export function useWorkbench(): Workbench {
 
 /** 某台电脑的环境接口（侧栏按电脑汇总、终端所在电脑）。 */
 export function useComputerClient(environmentId: string): EnvironmentClient {
-  return computerClient(useWorkbench().client, environmentId);
+  return computerClient(useWorkbench(), environmentId);
 }
