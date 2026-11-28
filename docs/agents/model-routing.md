@@ -57,7 +57,7 @@ opus 在同一 worktree 和分支上续做，prompt 给出票号、已有提交�
 
 ## Worktree
 
-integration branch 和每个 implementer 的检出都用 `worktree` skill 建在 `.scratch/worktrees/`，它会复制被忽略的 `.env*`，测试才能真实运行：
+integration branch 和每个 implementer 的检出都用 `worktree` skill 建，它会复制被忽略的 `.env*`，测试才能真实运行。integration branch 也要有自己的检出，收尾时 `close` 在那里跑：
 
 ```sh
 bash .agents/skills/worktree/worktree-manager.sh create <票分支> <integration branch>
@@ -65,14 +65,14 @@ bash .agents/skills/worktree/worktree-manager.sh create <票分支> <integration
 
 ## Frontier
 
-编排者随进度实时推进票的状态，让 Multica 看板反映真实进度。所有状态命令都带 `--no-start`：
+编排者随进度实时推进票的状态，让 Multica 看板反映真实进度。父票用 `multica issue status <ID> <状态> --no-start`；子票的状态由「收尾」里的 `tooling/ticket` 命令顺带推进：
 
-| 时机                                | 父票          | 子票          |
-| ----------------------------------- | ------------- | ------------- |
-| 路由表输出、派第一个 implementer 前 | `in_progress` | —             |
-| 派出该票的 implementer              | —             | `in_progress` |
-| 合入 integration branch             | —             | `in_review`   |
-| 收尾验收完成                        | 见「收尾」    | 见「收尾」    |
+| 时机                                | 父票          | 子票                                           |
+| ----------------------------------- | ------------- | ---------------------------------------------- |
+| 路由表输出、派第一个 implementer 前 | `in_progress` | —                                              |
+| 派出该票的 implementer              | —             | `in_progress`（implementer 跑 `start --here`） |
+| 合入 integration branch             | —             | `in_review`（`close --in-review`）             |
+| 收尾验收完成                        | 见「收尾」    | 见「收尾」                                     |
 
 Multica 的 stage 屏障认 `done`/`cancelled`/`in_review`，子票合入即转 `in_review`，看板上的 frontier 就与编排者一致。编排者仍以「已合入 integration branch 的子票」加正文的 `Blocked by:` 行计算 frontier。
 
@@ -82,4 +82,9 @@ Multica 的 stage 屏障认 `done`/`cancelled`/`in_review`，子票合入即转 
 
 ## 收尾
 
-`code-review` 修复合入后，编排者按 [验收约定](./acceptance.md) 对 integration branch 做验收，在每张子票记录实测和偏差，再按 [Multica 约定](./multica.md) 推进 `done`，状态命令带 `--no-start`。
+证据和状态一律经 `tooling/ticket` 写，不手敲 `multica` 写命令。`close` 在 integration branch 的检出上也能用：它取 `main..HEAD` 里标题带票号的提交，读该检出的 `.scratch/ticket/<ID>/evidence.md`，要求 HEAD 代码树有绿的 `pnpm check` 记录。
+
+1. 派 implementer 时，prompt 让它在自己的 worktree 跑 `node tooling/ticket/cli.mjs start <ID> --here`：票转 `in_progress`，生成证据模板。implementer 交付前按模板逐条填实测和偏差。
+2. 合入 integration branch 后，编排者把 `<implementer worktree>/.scratch/ticket/<ID>/` 拷到 integration 检出的同一路径（`.scratch/` 被 gitignore，不随 merge 走），再在 integration 检出跑 `close <ID> --in-review`：勾验收框、发证据评论、转 `in_review`。
+3. `code-review` 修复合入后，按 [验收约定](./acceptance.md) 对 integration branch 做验收，把实测补进各票证据，重跑 `pnpm check`，再对每张票跑 `close <ID>` 推进 `done`；仍要人验的保持 `--in-review`。
+4. 删 implementer worktree 前，把它 `.scratch/` 下的其他证据（截图、日志）移到主检出的 `.scratch/<任务名>/`，`remove` 会连目录一起删。
