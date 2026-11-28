@@ -1,6 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
 
-import { MissingService } from "../account/account-states.tsx";
+import { DesktopMissingService, MissingService } from "../account/account-states.tsx";
 import { selectedService } from "../account/service-choice.ts";
 import { WorkbenchContext, workbenchForRoute } from "./workbench-context.ts";
 import { WorkbenchPage } from "./workbench-page.tsx";
@@ -17,8 +17,8 @@ export function ComputerWorkbench() {
   const { environmentId } = route.useParams();
   const search = route.useSearch();
   const workbench = workbenchForRoute(context, selectedService(search), environmentId);
-  // 桌面缺本机环境 id 时守卫已转到错误态，这里不会走到。
-  if (!workbench) return context.host ? null : <MissingService />;
+  // 桌面缺本机环境 id 时守卫已转到错误态；剩下的是没配服务时打开别的电脑。
+  if (!workbench) return context.host ? <DesktopMissingService /> : <MissingService />;
   return (
     <WorkbenchContext value={workbench}>
       <WorkbenchPage search={search} />

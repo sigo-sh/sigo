@@ -18,6 +18,18 @@ export function MissingService() {
   );
 }
 
+/** 桌面没配 Sigo 服务时打开别的电脑（SIGO-167）：其他电脑只能经服务的中继打开，本机照常可用。 */
+export function DesktopMissingService() {
+  return (
+    <main data-layout="sign-in" className="flex w-full flex-1 flex-col gap-3">
+      <h1 className="m-0 text-headline font-semibold">打不开这台电脑</h1>
+      <p className="m-0 text-body-lg">
+        这台电脑上的 Sigo 没有配置服务，只能打开本机。账号下的其他电脑要经 Sigo 服务的中继打开。
+      </p>
+    </main>
+  );
+}
+
 /**
  * 账号路由的错误态。重试时丢掉缓存的会话、标记其余查询过期，再让路由重跑守卫和 loader：
  * 守卫重新向服务确认会话，不会因为缓存里还是「已登录」而一直停在这里。
