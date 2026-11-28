@@ -17,8 +17,9 @@ import { desktopEnvironmentsSchema, type DesktopWorkbench } from "../desktop/des
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { useDesktopAccount } from "../desktop/use-desktop.ts";
 import type { EnvironmentClient } from "../environment/environment-api.ts";
+import { requireLocalClient, useLocalClient } from "../environment/use-local-environment.ts";
 import { WorkbenchContext } from "../workbench/workbench-context.ts";
-import { useOwnerClient, useRefreshOwnerDevices } from "./owner-devices.ts";
+import { useRefreshOwnerDevices } from "./owner-devices.ts";
 
 // 「添加手机」（DeskAddPhone 画板）：二维码 = 环境本机签的 AddDeviceTicket（本机主人经 Companion API 要）
 // + 账号服务签的一次性登录交接凭据。账号会话在哪里，登录交接就由谁签：桌面在主进程（Host），本机浏览器在本页。
@@ -199,12 +200,11 @@ const ADD_PHONE_STATUS_MS = 2_000;
  * 关掉时由调用方 stop。码本身不缓存、不重试：每张都是一次性的。
  */
 export function useAddPhoneCode(attempt: number, account: AddPhoneAccount) {
-  const client = useOwnerClient();
+  const client = useLocalClient();
   return useQuery({
     queryKey: [...addPhoneKey, "code", attempt],
     queryFn: (): Promise<AddPhoneCode> => {
-      if (!client) throw new Error("No local environment.");
-      return startCode(client, account);
+      return startCode(requireLocalClient(client), account);
     },
     enabled: Boolean(client),
     retry: false,

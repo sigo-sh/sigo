@@ -22,7 +22,10 @@ import { computerClient, type EnvironmentClient } from "./environment-api.ts";
 // 都是本机 Companion 的本机主人接口：桌面经协议转发、本机浏览器经同源 `/api`，两边同一份实现。
 // 没有本机环境连接（托管 Web）时不可用，查询不发出。
 
-/** 本机 Companion 的接口；没有本机环境连接或不在工作台里时为 undefined。 */
+/**
+ * 本机 Companion 的本机主人接口：有本机环境连接（桌面、本机浏览器）时是本机 Companion；托管 Web 或不在工作台、
+ * 设置页里（电脑取自 WorkbenchContext）时为 undefined。本机运行状态、设备管理与「添加手机」共用。
+ */
 export function useLocalClient(): EnvironmentClient | undefined {
   const workbench = use(WorkbenchContext);
   const localEnvironmentId = workbench?.localEnvironmentId;
@@ -31,19 +34,23 @@ export function useLocalClient(): EnvironmentClient | undefined {
     : undefined;
 }
 
-function requireClient(client: EnvironmentClient | undefined): EnvironmentClient {
+/** 查询与操作里取本机接口：没有本机环境连接时抛错（调用方的查询本应在这种情况下不启用）。 */
+export function requireLocalClient(client: EnvironmentClient | undefined): EnvironmentClient {
   if (!client) throw new Error("No local environment connection.");
   return client;
 }
 
 async function post(client: EnvironmentClient | undefined, path: string, signal?: AbortSignal) {
-  const reply: unknown = await requireClient(client)
+  const reply: unknown = await requireLocalClient(client)
     .api.post(path, { json: {}, ...(signal && { signal }) })
     .json();
   return reply;
 }
 
-function localKey(client: EnvironmentClient | undefined, view: string) {
+/** 本机运行状态的各个视图（查询键的最后一段）。 */
+type LocalView = "core" | "core-log" | "companion" | "onboarding";
+
+function localKey(client: EnvironmentClient | undefined, view: LocalView) {
   return ["local-environment", client?.target.environmentId, view] as const;
 }
 
@@ -68,7 +75,7 @@ export function useSelectCore() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (socket: string) => {
-      const reply = await requireClient(client)
+      const reply = await requireLocalClient(client)
         .api.post(CORE_SELECT_PATH, { json: { socket } })
         .json();
       return coreSelectReplySchema.parse(reply).outcome;
