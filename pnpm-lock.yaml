@@ -395,6 +395,9 @@ importers:
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
+      '@sigo/terminal-view':
+        specifier: workspace:*
+        version: link:../../packages/terminal-view
       '@sigo/terminals':
         specifier: workspace:*
         version: link:../../contexts/terminals

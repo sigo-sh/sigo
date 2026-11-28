@@ -21,6 +21,7 @@
     "@sigo/keymap": "workspace:*",
     "@sigo/layout": "workspace:*",
     "@sigo/relay": "workspace:*",
+    "@sigo/terminal-view": "workspace:*",
     "@sigo/terminals": "workspace:*",
     "@tanstack/react-query": "^5.90.0",
     "@tanstack/react-router": "1.170.46",

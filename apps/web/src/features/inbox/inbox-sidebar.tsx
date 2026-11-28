@@ -217,7 +217,7 @@ function useNextAttention(
       .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
     reveal(!visible);
     setFocusKey(entryKey(next));
-    holdSidebarFocus(next.reference);
+    holdSidebarFocus();
     readOnOpen(next);
     void navigate(terminalLink(next.reference));
   });

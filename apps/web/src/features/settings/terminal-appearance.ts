@@ -1,9 +1,9 @@
 import { terminalPalette, terminalPaletteName, type TerminalPalette } from "@sigo/design-tokens";
-import type { ITheme } from "ghostty-web";
+import type { TerminalTheme } from "@sigo/terminal-view";
 
 import type { Appearance, ResolvedTheme, TerminalFont } from "./appearance.ts";
 
-// 终端外观（DeskAppearance「终端」分节）落到 Ghostty 渲染器：字体族、配色。
+// 终端外观（DeskAppearance「终端」分节）落到终端视图（@sigo/terminal-view）：字体族、配色。
 // 字号直接取偏好里的数字，不需要换算。
 
 interface TerminalFontOption {
@@ -75,8 +75,8 @@ export function currentTerminalPalette(appearance: Appearance, theme: ResolvedTh
   return terminalPalette(appearance.terminalScheme, theme);
 }
 
-/** 调色板转成 Ghostty 主题；光标同前景色。 */
-export function ghosttyTheme(palette: TerminalPalette): ITheme {
+/** 调色板转成终端视图的主题；光标同前景色。 */
+export function terminalTheme(palette: TerminalPalette): TerminalTheme {
   const [
     black,
     red,

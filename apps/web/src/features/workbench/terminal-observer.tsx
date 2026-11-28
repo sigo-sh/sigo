@@ -1,3 +1,4 @@
+import { mountTerminalView, type TerminalEngine, type TerminalView } from "@sigo/terminal-view";
 import type {
   ControlHolder,
   TerminalControlEvent,
@@ -5,7 +6,6 @@ import type {
   TerminalReference,
 } from "@sigo/terminals/contract";
 import { Link } from "@tanstack/react-router";
-import type { Terminal } from "ghostty-web";
 import { HTTPError } from "ky";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
@@ -13,18 +13,8 @@ import { Alert, AlertDescription, Separator } from "../../ui/index.ts";
 import { useDesktopFocus } from "../desktop/desktop-focus.ts";
 import { takeTerminalControl, terminalEvents } from "../environment/environment-api.ts";
 import { useEnvironmentRenewing } from "../environment/use-environment.ts";
-import {
-  readAppearance,
-  resolvedTheme,
-  useAppearance,
-  useResolvedTheme,
-} from "../settings/appearance.ts";
-import {
-  currentTerminalPalette,
-  ghosttyTheme,
-  terminalFontFamily,
-  terminalLook,
-} from "../settings/terminal-appearance.ts";
+import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
+import { terminalFontFamily, terminalLook } from "../settings/terminal-appearance.ts";
 import {
   readViewportPreference,
   saveViewportPreference,
@@ -40,11 +30,11 @@ import {
 import {
   settlePaneFocus,
   settleTerminalFocus,
-  takeSidebarFocusHold,
   usePaneFocusRequest,
   useTerminalFocusRequest,
 } from "./pane-requests.ts";
 import { undeliveredKey } from "./pane-status.ts";
+import { currentTerminalLook, terminalEngine } from "./terminal-surface.ts";
 import {
   canWrite,
   dataCommand,
@@ -54,55 +44,6 @@ import {
 } from "./viewer-commands.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import { workbenchLink } from "./workbench-links.ts";
-
-/** 随包的 JetBrains Mono 先加载好再量字宽，否则首屏按回退字体算出网格。本机字体不需要加载。 */
-async function loadMonoFont() {
-  try {
-    await document.fonts.load(`14px ${terminalFontFamily("jetbrains-mono")}`);
-  } catch {
-    // 字体加载失败时按回退等宽字体显示，不挡终端。
-  }
-}
-
-async function loadGhostty() {
-  const [{ Ghostty, Terminal }, { default: wasmUrl }] = await Promise.all([
-    import("ghostty-web"),
-    import("ghostty-web/ghostty-vt.wasm?url"),
-    loadMonoFont(),
-  ]);
-  return { Terminal, ghostty: await Ghostty.load(wasmUrl) };
-}
-
-/**
- * 终端配色取外观偏好（DeskAppearance「终端 · 配色」）落到的调色板。Ghostty 在创建时把前景、背景
- * 写进 WASM 终端，打开后不能换色，所以配色或主题变了要重建终端（见 TerminalObserver 的配色 effect）。
- * 字体和字号可以在打开后改。
- */
-function currentTerminalLook() {
-  const appearance = readAppearance();
-  const theme = resolvedTheme(appearance.theme);
-  return {
-    look: terminalLook(appearance, theme),
-    theme: ghosttyTheme(currentTerminalPalette(appearance, theme)),
-    fontFamily: terminalFontFamily(appearance.terminalFont),
-  };
-}
-
-/** 就地换字号和字体；Ghostty 重量字宽，画布随之变大或变小。 */
-function setTerminalFont(terminal: Terminal, fontSize: number, fontFamily: string) {
-  if (terminal.options.fontSize !== fontSize) terminal.options.fontSize = fontSize;
-  if (terminal.options.fontFamily !== fontFamily) terminal.options.fontFamily = fontFamily;
-}
-
-let ghostty: ReturnType<typeof loadGhostty> | undefined;
-
-function terminalEmulator() {
-  ghostty ??= loadGhostty().catch((error: unknown) => {
-    ghostty = undefined;
-    throw error;
-  });
-  return ghostty;
-}
 
 type ViewStatus = PaneConnection;
 
@@ -118,11 +59,10 @@ export interface TerminalChrome {
   footer: ReactNode;
 }
 interface ViewerConnection extends ViewerCommands {
-  terminal?: Terminal;
+  terminal?: TerminalView;
   /** 终端创建时的调色板；配色变了且没在操作时重连，按新配色重画。 */
   look?: ReturnType<typeof terminalLook>;
   targetGrid?: TerminalGrid;
-  painting?: boolean;
   /** 接管回执到达前收到的输入：按顺序排队，拿到回执后原样送出，不丢也不重。 */
   pendingInput: string[];
   /** 正在请求隐式接管；期间的输入继续排队。 */
@@ -137,26 +77,14 @@ function sameHolder(left: ControlHolder | undefined, right: ControlHolder | unde
 }
 
 /** 接管后终端铺满视口：视口由窗格区撑开（不限高），行列按视口内尺寸和字宽算。 */
-function preferredGrid(viewport: HTMLElement, terminal: Terminal): TerminalGrid {
-  const metrics = terminal.renderer?.getMetrics();
-  if (!metrics?.width || !metrics.height) return { cols: terminal.cols, rows: terminal.rows };
+function preferredGrid(viewport: HTMLElement, terminal: TerminalView): TerminalGrid {
+  const { width, height } = terminal.cellSize;
+  if (!width || !height) return { cols: terminal.cols, rows: terminal.rows };
+  // 扣掉画面四周的留白（host 的 p-2）。
   return {
-    cols: Math.max(2, Math.floor((viewport.clientWidth - 16) / metrics.width)),
-    rows: Math.max(2, Math.floor((viewport.clientHeight - 16) / metrics.height)),
+    cols: Math.max(2, Math.floor((viewport.clientWidth - 16) / width)),
+    rows: Math.max(2, Math.floor((viewport.clientHeight - 16) / height)),
   };
-}
-
-/**
- * ⌘J 打开终端时焦点留在侧栏条目上。Ghostty 的 open 会当场聚焦自己，
- * 再用 setTimeout 补聚焦一次；当场还一次，等它补完再还一次（期间焦点被用户移走就不动）。
- */
-function returnFocusAfterOpen(focused: HTMLElement, terminal: HTMLElement) {
-  focused.focus({ preventScroll: true });
-  setTimeout(() => {
-    const active = document.activeElement;
-    if (focused.isConnected && active && terminal.contains(active))
-      focused.focus({ preventScroll: true });
-  }, 0);
 }
 
 export function TerminalObserver({
@@ -229,16 +157,18 @@ export function TerminalObserver({
     viewport.current?.focus({ preventScroll: true });
     settleTerminalFocus(reference);
   });
+  // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
+  const viewing = status === "viewing";
   useEffect(() => {
-    if (!viewportKey) focusStandalone();
-  }, [viewportKey, terminalFocusRequested]);
+    if (!viewportKey && viewing) focusStandalone();
+  }, [viewportKey, terminalFocusRequested, viewing]);
 
   // 主区请这个窗格拿焦点（新建出来的窗格、弹窗取消后交还）：聚焦终端视口，撤掉请求。
   useEffect(() => {
-    if (!focusRequested || !paneId) return;
+    if (!focusRequested || !paneId || !viewing) return;
     viewport.current?.focus({ preventScroll: true });
     settlePaneFocus(paneId);
-  }, [focusRequested, paneId]);
+  }, [focusRequested, paneId, viewing]);
 
   function syncControl(viewer: ViewerConnection) {
     reportViewers(viewer.control?.viewers ?? []);
@@ -349,7 +279,6 @@ export function TerminalObserver({
   const updateSize = useEffectEvent(resizeViewer);
   const currentFontSize = useEffectEvent(() => fontSize);
   const sendRawInput = useEffectEvent((viewer: ViewerConnection, value: string) => {
-    if (viewer.painting) return;
     const command = dataCommand(value);
     if (!command) {
       setOperationError("输入太长，分几次发。");
@@ -386,6 +315,7 @@ export function TerminalObserver({
     const scrollLeft = readViewportPreference(scrollKey && `${scrollKey}:x`, 0);
     const scrollTop = readViewportPreference(scrollKey && `${scrollKey}:y`, 0);
     let restoreHistory = readViewportPreference(historyKey, 0);
+    let restoringHistory = false;
 
     function restoreScroll() {
       if (!restoreViewport || !viewer.terminal || !container?.clientWidth) return;
@@ -411,8 +341,46 @@ export function TerminalObserver({
       onConnectionEnd();
     }
 
+    /** 首个尺寸事件到达时挂上终端视图。挂上不抢焦点：用户点选或在视口按 Enter 后才进入键盘输入。 */
+    function mount(element: HTMLDivElement, engine: TerminalEngine, grid: TerminalGrid) {
+      const { look, theme, fontFamily } = currentTerminalLook();
+      const view = mountTerminalView(element, {
+        engine,
+        ...grid,
+        appearance: { fontSize: currentFontSize(), fontFamily, theme },
+        label: "终端输入",
+      });
+      viewer.look = look;
+      // 视口留白（终端画布外的边距和横向滚动区）跟画布同底。
+      container?.style.setProperty("--surface-terminal", theme.background ?? "");
+      viewer.terminal = view;
+      // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
+      view.on("input", ({ data }) => sendRawInput(viewer, data));
+      if (historyKey) {
+        view.on("scroll", ({ offset }) => {
+          if (restoringHistory) return;
+          restoreHistory = 0;
+          saveViewportPreference(historyKey, offset);
+        });
+      }
+      return view;
+    }
+
+    /** 写入一段输出；之前停在回看历史里时，等历史够长后滚回记住的位置（新输出本身不会把视口拉回底部）。 */
+    function paint(view: TerminalView, data: string) {
+      view.write(Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0)));
+      if (!restoreHistory || view.getScroll().scrollbackLength < restoreHistory) return;
+      restoringHistory = true;
+      try {
+        view.scrollTo(restoreHistory);
+      } finally {
+        restoringHistory = false;
+      }
+      restoreHistory = 0;
+    }
+
     async function observe(element: HTMLDivElement) {
-      const emulator = await terminalEmulator();
+      const engine = await terminalEngine();
       if (signal.aborted) return;
       let painted = false;
       for await (const event of terminalEvents(
@@ -426,67 +394,13 @@ export function TerminalObserver({
           noteControl(viewer, event);
           scheduleResize();
         } else if (event.kind === "resize") {
-          setGrid({ cols: event.cols, rows: event.rows });
-          if (terminal) {
-            terminal.resize(event.cols, event.rows);
-          } else {
-            const { look, theme, fontFamily } = currentTerminalLook();
-            const opened = new emulator.Terminal({
-              ghostty: emulator.ghostty,
-              cols: event.cols,
-              rows: event.rows,
-              fontSize: currentFontSize(),
-              fontFamily,
-              theme,
-            });
-            viewer.look = look;
-            // 视口留白（终端画布外的边距和横向滚动区）跟画布同底。
-            container?.style.setProperty("--surface-terminal", theme.background ?? "");
-            // 打开终端不抢焦点：交给用户点选或按 Enter 后再进入键盘输入。
-            const focused = document.activeElement;
-            opened.open(element);
-            viewer.terminal = opened;
-            opened.onData((value) => sendRawInput(viewer, value));
-            if (historyKey) {
-              opened.onScroll(() => {
-                if (viewer.painting) return;
-                restoreHistory = 0;
-                saveViewportPreference(historyKey, opened.getViewportY());
-              });
-            }
-            if (focused instanceof HTMLElement && focused !== document.body) {
-              // ⌘J 打开的终端：焦点按约定留在侧栏条目上，连 Ghostty 补的那次聚焦也还回去；其余情况只还一次。
-              if (takeSidebarFocusHold({ environmentId, coreId, address }))
-                returnFocusAfterOpen(focused, element);
-              else focused.focus({ preventScroll: true });
-            } else {
-              const input = opened.element?.querySelector("textarea");
-              if (input instanceof HTMLElement) input.blur();
-            }
-          }
+          const grid = { cols: event.cols, rows: event.rows };
+          setGrid(grid);
+          if (terminal) terminal.resize(grid.cols, grid.rows);
+          else mount(element, engine, grid);
         } else {
           if (!terminal) throw new Error("Missing initial terminal size.");
-          // Ghostty 也经 onData 发出终端查询的回复，观察视图只转发用户输入。
-          const previousOffset = historyKey ? terminal.getViewportY() : 0;
-          const previousLength = historyKey ? terminal.getScrollbackLength() : 0;
-          viewer.painting = true;
-          try {
-            terminal.write(Uint8Array.from(atob(event.data), (byte) => byte.charCodeAt(0)));
-            if (restoreHistory || previousOffset) {
-              const offset =
-                restoreHistory ||
-                previousOffset + Math.max(0, terminal.getScrollbackLength() - previousLength);
-              terminal.scrollLines(-offset);
-              const offsetAfterPaint = terminal.getViewportY();
-              if (offsetAfterPaint >= restoreHistory) {
-                restoreHistory = 0;
-                if (offsetAfterPaint !== previousOffset)
-                  saveViewportPreference(historyKey, offsetAfterPaint);
-              }
-            }
-          } finally {
-            viewer.painting = false;
-          }
+          paint(terminal, event.data);
           if (!painted) {
             painted = true;
             setStatus("viewing");
@@ -553,7 +467,7 @@ export function TerminalObserver({
     const viewer = connection.current;
     const terminal = viewer?.terminal;
     if (!viewer || !terminal || !viewport.current) return;
-    setTerminalFont(terminal, fontSize, fontFamily);
+    terminal.setAppearance({ fontSize, fontFamily });
     resizeViewer(viewer, viewport.current);
   });
   useEffect(() => {
@@ -690,9 +604,13 @@ export function TerminalObserver({
       >
         <div
           ref={host}
-          onClickCapture={(event) => {
-            // 终端中的 OSC 链接来自程序输出，由查看者自行复制处理。
-            if (event.ctrlKey || event.metaKey) event.stopPropagation();
+          className="w-max p-2"
+          onMouseDownCapture={(event) => {
+            // 终端中的链接来自程序输出，由查看者自行复制处理：⌘ / Ctrl + 点击不交给视图打开。
+            if (event.button === 0 && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
           }}
         />
       </div>
