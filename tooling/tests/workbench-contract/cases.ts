@@ -475,16 +475,17 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       const status = await client.request("/api/companion");
       const before = await client.request("/api/onboarding");
       const completed = await client.request("/api/onboarding/complete");
-      // 另一个客户端（另一个窗口、本机浏览器）看到的是同一份完成标记。
-      const after = await (await env.client("contract-onboarding-2")).request("/api/onboarding");
       if (client.holder.kind !== "computer") {
-        for (const reply of [status, before, completed, after])
+        // 受信设备不另开第二台设备：中继环境的 grant 有频率上限，后面的设备用例还要接入。
+        for (const reply of [status, before, completed])
           expect({ status: reply.status, body: reply.body }).toEqual({
             status: 403,
             body: { error: "owner_only" },
           });
         return;
       }
+      // 另一个客户端（另一个窗口、本机浏览器）看到的是同一份完成标记。
+      const after = await (await env.client("contract-onboarding-2")).request("/api/onboarding");
       expect(status.status).toBe(200);
       expect(companionStatusSchema.parse(status.body).pid).toBeGreaterThan(0);
       expect([before, completed, after].map(({ status, body }) => ({ status, body }))).toEqual([
