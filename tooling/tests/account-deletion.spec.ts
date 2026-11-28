@@ -37,6 +37,8 @@ test.afterEach(async () => {
 async function startCore(socketPath: string) {
   const server = createServer((socket) => {
     let pending = "";
+    // Companion 断开连接（重连、停止）后夹具还可能回写：EPIPE 不是被测行为，忽略，免得整个测试进程报错。
+    socket.on("error", () => undefined);
     socket.setEncoding("utf8");
     socket.on("data", (chunk: string) => {
       pending += chunk;
@@ -45,7 +47,7 @@ async function startCore(socketPath: string) {
         pending = pending.slice(newline + 1);
         const result =
           method === "hello" ? { core: { id: "fixture-core" }, generation: 1 } : { terminals: [] };
-        socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
+        if (socket.writable) socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
       }
     });
   });
