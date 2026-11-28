@@ -36,7 +36,7 @@ import {
 
 import { AccountLinker } from "./account-link.ts";
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
-import { handleApi, handleLocalSession, type ApiCaller } from "./http.ts";
+import { handleApi, handleLocalSession, type ApiCaller, type LocalRuntime } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
 import {
   API_HEADERS,
@@ -278,7 +278,7 @@ async function runCompanion(
   }
   // 本机环境的运行状态（SIGO-165）：经本机主人 API 给桌面窗口与本机浏览器。
   const coreLog = new CoreLog();
-  const local = {
+  const localRuntime: LocalRuntime = {
     core: new CoreChoice({
       stateDirectory,
       source: coreSource,
@@ -397,7 +397,7 @@ async function runCompanion(
           watchCore,
           handoff: handoffReports,
           accountLink,
-          local,
+          localRuntime,
           onDirectoryRead: logDirectoryRead,
           issueTicket,
         }),

@@ -186,6 +186,38 @@ export const approvalStatusSchema: z.ZodDiscriminatedUnion<
 ]);
 export type ApprovalStatus = z.infer<typeof approvalStatusSchema>;
 
+/**
+ * 受信设备的接入与带证明的 Access 端点（经中继隧道进来）。本机主人调用一律 403 `device_only`：
+ * 本机主人改用不带证明的 {@link OWNER_ACCESS_PATHS}。
+ */
+export const DEVICE_ACCESS_PATHS: {
+  readonly challenge: "/api/challenge";
+  readonly grant: "/api/grant";
+  readonly ticket: "/api/ticket";
+  readonly approval: "/api/approval";
+  readonly policy: "/api/policy";
+  readonly approve: "/api/approvals/approve";
+  readonly deny: "/api/approvals/deny";
+  readonly connect: "/api/connect";
+  readonly devices: "/api/devices";
+  readonly confirm: "/api/devices/confirm";
+  readonly revoke: "/api/devices/revoke";
+  readonly logout: "/api/logout";
+} = {
+  challenge: "/api/challenge",
+  grant: "/api/grant",
+  ticket: "/api/ticket",
+  approval: "/api/approval",
+  policy: "/api/policy",
+  approve: "/api/approvals/approve",
+  deny: "/api/approvals/deny",
+  connect: "/api/connect",
+  devices: "/api/devices",
+  confirm: "/api/devices/confirm",
+  revoke: "/api/devices/revoke",
+  logout: "/api/logout",
+};
+
 // ---- 本机主人管理 Access（ADR-0014）：设备、批准、AccessPolicy 与「添加手机」ticket。----
 // 本机主人（桌面窗口、本机浏览器）已由传输层认证，请求不带设备证明；这组端点只对本机主人开放，
 // 受信设备调用一律 403 `owner_only`（受信设备仍用 `/api/devices`、`/api/policy` 等带证明的端点）。

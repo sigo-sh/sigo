@@ -123,6 +123,28 @@ export function pushAlertText(content: PushContent): { title: string; body: stri
   };
 }
 
+/**
+ * Companion 的 Inbox 与推送登记端点。Inbox 两类调用方都能用（受信设备带证明、本机主人不带）；
+ * 推送登记只属于受信设备。
+ */
+export const INBOX_PATHS: {
+  readonly inbox: "/api/inbox";
+  readonly stream: "/api/inbox/stream";
+  readonly mark: "/api/inbox/mark";
+  readonly preview: "/api/inbox/preview";
+  readonly reply: "/api/inbox/reply";
+  readonly open: "/api/inbox/open";
+  readonly pushRegister: "/api/push/register";
+} = {
+  inbox: "/api/inbox",
+  stream: "/api/inbox/stream",
+  mark: "/api/inbox/mark",
+  preview: "/api/inbox/preview",
+  reply: "/api/inbox/reply",
+  open: "/api/inbox/open",
+  pushRegister: "/api/push/register",
+};
+
 export const inboxTargetSchema: z.ZodUnion<
   readonly [
     z.ZodObject<{

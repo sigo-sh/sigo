@@ -33,6 +33,15 @@ export const handoffSchema: z.ZodType<Handoff> = z.object({
   expiresAt: timestamp,
 });
 
+/** 接力上报端点（ADR-0007、ADR-0014）：只对本机主人开放。 */
+export const HANDOFF_PATHS: {
+  readonly focus: "/api/handoff/focus";
+  readonly presence: "/api/handoff/presence";
+} = {
+  focus: "/api/handoff/focus",
+  presence: "/api/handoff/presence",
+};
+
 /**
  * 本机主人报告最后聚焦的终端（`POST /api/handoff/focus`，ADR-0014）：没有聚焦任何终端时为 null，
  * `since` 是聚焦起点（毫秒）。Companion 重启后客户端按原起点补报，接力结果不变。
