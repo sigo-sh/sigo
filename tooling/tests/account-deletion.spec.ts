@@ -7,13 +7,8 @@ import { expect, test } from "@playwright/test";
 
 import { createTestAccount } from "../../apps/relay/test/accounts.ts";
 import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
-import { runCompanion, runLogin, runStatus } from "./companion-fixture.ts";
-import {
-  createDevice,
-  environmentRequest,
-  proveGrant,
-  type TestDevice,
-} from "./environment-client.ts";
+import { runCompanion, runDevices, runLogin, runStatus } from "./companion-fixture.ts";
+import { createDevice, environmentRequest, proveGrant } from "./environment-client.ts";
 
 // 删除账号：Web 上删号后云端解除全部 EnvironmentLink；环境本机 `sigo status` 显示「账号已解除」，
 // 环境上已信任的设备不受云端影响，仍能凭自己的密钥建立 AccessSession。
@@ -59,26 +54,9 @@ async function startCore(socketPath: string) {
   return server;
 }
 
-/**
- * 账号解除后中继不再为这台电脑转发；已受信设备仍凭自己的密钥向 Access 证明身份。
- * 这里直接打 Companion 的本机监听（中继隧道最终转入的同一个 API）验证 Access 的判断。
- */
-async function connectLocally(origin: string, device: TestDevice) {
-  const post = (path: string, body: object) =>
-    fetch(origin + path, {
-      method: "POST",
-      headers: { Origin: origin, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  const { challenge } = (await (await post("/api/challenge", { purpose: "connect" })).json()) as {
-    challenge: string;
-  };
-  return post("/api/connect", await device.prove("connect", challenge));
-}
-
 test.setTimeout(60_000);
 
-test("Web 删除账号后环境显示「账号已解除」，已信任的设备仍能连接", async ({ page }) => {
+test("Web 删除账号后环境显示「账号已解除」，已信任的设备仍在受信列表", async ({ page }) => {
   site = await startAccountSite();
   const account = await createTestAccount(await site.service.d1(), { name: "Ada Lovelace" });
   root = mkdtempSync("/tmp/hb-delete-");
@@ -111,7 +89,7 @@ test("Web 删除账号后环境显示「账号已解除」，已信任的设备�
 
   // 一台设备经账号代签接入，成为环境本机的 TrustedDevice。
   companion = runCompanion(env);
-  const origin = await companion.origin;
+  await companion.origin;
   const listed = async () => {
     const response = await site!.service.fetch("/v1/account/environments", {
       headers: { Authorization: `Bearer ${account.sessionToken}` },
@@ -166,6 +144,10 @@ test("Web 删除账号后环境显示「账号已解除」，已信任的设备�
   expect(status.output).toContain("账号已解除");
   expect(status.output).toContain("已信任的 1 台设备仍能访问这台电脑");
 
-  // 云端没有碰环境上的 TrustedDevice：设备仍凭自己的密钥建立会话。
-  expect((await connectLocally(origin, device)).status).toBe(200);
+  // 云端没有碰环境上的 TrustedDevice：它仍在环境本机的受信设备里，没有被撤销。
+  // （本机监听不再接受直连的设备请求，受信设备只经中继隧道进来，ADR-0014；账号解除后中继不再转发。）
+  const devices = runDevices(env);
+  expect(devices.code, devices.output).toBe(0);
+  expect(devices.output).toContain("能访问这台电脑的设备（1 台）");
+  expect(devices.output).not.toContain("已撤销或拒绝");
 });
