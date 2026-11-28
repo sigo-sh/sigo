@@ -159,7 +159,7 @@ sh .agents/skills/dogfood/references/report-check.sh .scratch/dogfood-<日期或
 
 ## 清理
 
-- 浏览器 task space 已结束；Companion PID 已结束；`hc server stop`；临时目录已删除。
+- 浏览器 task space 已结束；Companion PID 已结束；`isolated-core.sh down` 已执行。
 
 ## 未验证
 
@@ -174,8 +174,7 @@ sh .agents/skills/dogfood/references/report-check.sh .scratch/dogfood-<日期或
 
 ```sh
 kill "$COMPANION_PID" 2>/dev/null || true
-hc server stop                 # 只停 $HC_SOCKET 指向的 core
-rm -rf "$ROOT"
+bash tooling/accept/isolated-core.sh down "$ROOT"   # 只停本次 core，删目录
 ```
 
 移动端另按 `mobile` skill 第 6 节移除本次 `adb reverse`、恢复旋转设置，并只在模拟器由本次启动时关闭它。

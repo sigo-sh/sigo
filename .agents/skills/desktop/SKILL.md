@@ -41,19 +41,14 @@ pnpm --filter @sigo/desktop start
 
 ## 3. 隔离 core 与本机发现
 
-按 `docs/agents/acceptance.md` 的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)建立临时 HOME、XDG 目录和 `SIGO_STATE_DIR`，再追加桌面差异：把 `HC_SOCKET` 指向 `herdr-core` 目录，用于验证本机发现。在仓库根目录执行：
+在仓库根目录执行验收约定的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)，再起第二个终端：
 
 ```sh
-export HC_SOCKET="$ROOT/herdr-core/$HC_SESSION.sock"
-mkdir -m 700 "$ROOT/herdr-core"
-
-hc server start
-hc run --bg --no-parent --no-notify --name desktop-probe \
-  python3 docs/prototypes/dual-viewer/probe.py "$ROOT/probe.sock"
+ROOT=$(bash tooling/accept/isolated-core.sh up) && . "$ROOT/env.sh"
 hc run --bg --no-parent --no-notify --name other-terminal /bin/sleep 120
 ```
 
-`hc run` 返回 JSON，记下 `address`（通常是 `t7`）。探针旁路 socket 随时可读：
+探针名是 `acceptance-probe`，终端地址在 `$ROOT/probe-run.json`。探针旁路 socket 随时可读：
 
 ```sh
 python3 -c 'import socket,sys;s=socket.socket(socket.AF_UNIX);s.connect(sys.argv[1]);print(s.makefile().read())' \
@@ -69,11 +64,10 @@ python3 -c 'import socket,sys;s=socket.socket(socket.AF_UNIX);s.connect(sys.argv
 3. 没选过时扫 `xdg_runtime/herdr-core/*.sock`（跳过带 `.holder.` 的）和 `xdg_state/herdr-core/<name>/<name>.sock`；`xdg_state` 默认 `$HOME/.local/state`。
 4. 扫描时设置了 `HC_SESSION` 只保留文件名为 `$HC_SESSION.sock` 的 socket。
 
-上面的 socket 位于 `XDG_RUNTIME_DIR/herdr-core` 且 basename 匹配 `HC_SESSION`，因此**在桌面进程环境里去掉 `HC_SOCKET`** 就能验证本机发现：
+共享隔离块的 socket 位于 `XDG_RUNTIME_DIR/herdr-core` 且 basename 匹配 `HC_SESSION`，因此**在桌面进程环境里去掉 `HC_SOCKET`** 就能验证本机发现。脚本的 `desktop` 子命令就做这件事：没有 Electron 运行时先下载，再用本地 `electron` 加 `--user-data-dir="$ROOT/electron"` 后台启动，PID 写进 `$ROOT/desktop.pid`，日志在 `$ROOT/desktop.log`：
 
 ```sh
-unset HC_SOCKET
-(cd apps/desktop && ./node_modules/.bin/electron . --user-data-dir="$ROOT/electron")
+bash tooling/accept/isolated-core.sh desktop "$ROOT"
 ```
 
 - 用本地 `electron` 可执行文件而不是 `pnpm`：临时 `HOME` 下 `pnpm` 是 corepack shim，会重新下载 pnpm；离线或不想污染缓存时直接用本地二进制，也避免 `--user-data-dir` 被额外的 `--` 吞掉。
@@ -82,7 +76,7 @@ unset HC_SOCKET
 
 ## 4. 定向验收步骤
 
-1. **本机发现**：窗口打开后落在 `/computers/<本机环境 id>`（桌面没有「我的电脑」页，`/` 直接转到本机工作台），`Terminals` 区域列出 `desktop-probe` 和 `other-terminal`。验收环境不配 `SIGO_RELAY_ORIGIN`（或指向不可达地址），列表仍应出现，证明离线也能用。
+1. **本机发现**：窗口打开后落在 `/computers/<本机环境 id>`（桌面没有「我的电脑」页，`/` 直接转到本机工作台），`Terminals` 区域列出 `acceptance-probe` 和 `other-terminal`。验收环境不配 `SIGO_RELAY_ORIGIN`（或指向不可达地址），列表仍应出现，证明离线也能用。
 2. **查看**：点击终端名，进入 `/computers/<本机环境 id>/terminals/<core id>/<终端地址>`，打开、聚焦、滚动都不改 PTY 尺寸，没有键入前探针 `grid` 不变。核对画面里的 `KEYS[...]` 与探针 `keys` 一致。
 3. **接管**：接管是隐式的（SIGO-116），没有接管按钮和只读标签；在终端里第一次键入、粘贴或从草稿发送时自动接管，先把 PTY 调整到本窗格再送出这次输入。接管时 PTY 尺寸随窗格变化，探针 `grid` 应更新，`pid` 保持不变。
 4. **输入**：在 `终端画面` 上按 Enter 进入键盘输入，键入字符后核对探针 `keys` 的十六进制；按 Shift+Escape 回到输出导航。
@@ -131,16 +125,12 @@ SIGO_TEST_DESKTOP=1 SIGO_TEST_HC="$(command -v hc)" \
 ## 7. 清理（只限本次运行）
 
 ```sh
-DESKTOP_PID=$(pgrep -f "user-data-dir=$ROOT/electron" | head -1)
-ps -o command= -p "$DESKTOP_PID"          # 命令行必须带本次 $ROOT，确认归属
-kill "$DESKTOP_PID"                       # 只停本次桌面的主进程
-hc server stop                            # 只停 $HC_SOCKET 指向的 core
-rm -rf "$ROOT"
+bash tooling/accept/isolated-core.sh down "$ROOT"   # 只停命令行带本次 $ROOT 的桌面进程和本次 core，删目录
 unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
   XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME SIGO_STATE_DIR
 ```
 
-- 关窗后 macOS 的 app 进程可能还在，按 PID 结束；先用 `ps -o command= -p "$PID"` 确认命令行带本次 `--user-data-dir`。
+- 关窗后 macOS 的 app 进程可能还在，`down` 会按 `--user-data-dir` 找到并结束它。
 - **不要** `pkill Electron`、`pkill Sigo`、`pkill hc` 或按端口批量杀进程；日常桌面和日常 core 不属于本次运行。
 - 启动失败时同样执行清理；进程已退出就跳过对应步骤。
 

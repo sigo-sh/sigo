@@ -38,18 +38,12 @@ description: 启动隔离 core、本地账号服务（Worker + 中继）、挂�
 
 ## 1. 启动隔离环境
 
-在仓库根目录执行验收约定的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)，然后在同一 shell 启动 core 与探针，并清掉可能从日常 shell 继承的残留。
+在仓库根目录执行验收约定的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)：它启动隔离 core 和探针 `acceptance-probe`，清掉继承的 relay 变量，终端地址在 `$ROOT/probe-run.json`。
 
 ```sh
-unset SIGO_RELAY_ORIGIN SIGO_WEB_ORIGIN SIGO_CORE_SOCKETS HC_TERMINAL_ID
-
-hc server start
-hc run --bg --no-parent --no-notify --name acceptance-probe \
-  python3 docs/prototypes/dual-viewer/probe.py "$ROOT/probe.sock" \
-  > "$ROOT/probe-run.json"
+ROOT=$(bash tooling/accept/isolated-core.sh up) && . "$ROOT/env.sh"
 ```
 
-- `hc run` 返回 JSON，取 `address` 作为终端地址。不要假定它是 `t7`；实测也可能是 `t1`。
 - 等 `$ROOT/probe.sock` 变成 socket 再读探针，进程启动与绑定之间有短暂间隔。
 - 需要多 core 时用 `SIGO_CORE_SOCKETS`，每个 socket 都必须属于本次隔离环境。
 
@@ -172,15 +166,14 @@ PY
 kill "$SITE_PID" 2>/dev/null || true   # 脚本会停掉它启动的 Companion 和本地 Worker
 curl -fsS -o /dev/null "$WEB" 2>/dev/null && echo "site still running"
 
-hc server stop                 # 只停 $HC_SOCKET 指向的 core
-rm -rf "$ROOT"
+bash tooling/accept/isolated-core.sh down "$ROOT"   # 只停本次 core，删目录
 unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
   XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME SIGO_STATE_DIR
 ```
 
 启动失败时执行同一套清理。不要用 `pkill hc`、按端口杀进程或删除其他验收目录；同一台机器可能同时跑其他 worktree 的 Companion 和 core。
 
-完成判据：Web 与服务不再响应、`hc server stop` 成功、`$ROOT` 已删除，且没有改动日常 `~/.sigo`。
+完成判据：Web 与服务不再响应、`isolated-core.sh down` 成功、`$ROOT` 已删除，且没有改动日常 `~/.sigo`。
 
 ## 8. 失败诊断
 

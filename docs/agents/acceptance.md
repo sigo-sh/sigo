@@ -11,54 +11,37 @@
 
 ## 共享隔离块
 
-所有平台从这一段开始。它建立临时 `HOME`、XDG 目录和显式 `HC_SOCKET`，并把同一组变量写进 `$ROOT/env.sh`，供后续 shell 复用。
+所有平台从这一段开始，用脚本起隔离环境，不要手抄环境变量拼命令串：命令串中途失败时，后面的 `hc` 会落到日常 core。
 
 ```sh
-ROOT=$(mktemp -d /tmp/sigo-accept.XXXXXX)
-cat > "$ROOT/env.sh" <<EOF
-export HOME="$ROOT"
-export HC_SESSION="sigo-accept-$(date +%s)"
-export HC_SOCKET="$ROOT/core.sock"
-export XDG_RUNTIME_DIR="$ROOT"
-export XDG_CONFIG_HOME="$ROOT"
-export XDG_STATE_HOME="$ROOT"
-export XDG_DATA_HOME="$ROOT"
-export XDG_CACHE_HOME="$ROOT"
-export SIGO_STATE_DIR="$ROOT/sigo-state"
-EOF
+ROOT=$(bash tooling/accept/isolated-core.sh up) && . "$ROOT/env.sh"
+```
+
+`up` 建临时 `HOME`、XDG 目录和 `SIGO_STATE_DIR`，把变量写进 `$ROOT/env.sh`，清掉继承的 `HC_TERMINAL_*`、`SIGO_RELAY_ORIGIN` 等变量，断言 `HC_SOCKET` 落在 `$ROOT/herdr-core/` 下，再启动 core 和探针 `acceptance-probe`。探针的 `hc run` JSON 在 `$ROOT/probe-run.json`，取 `address` 作为终端地址（实测可能是 `t1`，不要假定 `t7`）。`hc` 取 `command -v hc`，README 已验证 0.1.21，当前本机为 0.1.22。
+
+新 shell 先设置同一路径，再加载变量：
+
+```sh
+ROOT=/tmp/sigo-accept.XXXXXX   # 换成 up 输出的路径
 . "$ROOT/env.sh"
 ```
 
-`ROOT` 本身不写进 `env.sh`。新 shell 先设置同一路径，再加载变量：
+探针读取真实 PTY：连接 `$ROOT/probe.sock` 得到 `{pid, grid, keys}`，`grid` 是 `[cols, rows]`，`keys` 是收到的字节（十六进制）。验收输入和尺寸时以探针结果为准，不以截图推断。
 
 ```sh
-ROOT=/tmp/sigo-accept.XXXXXX   # 换成共享块实际创建的路径
-. "$ROOT/env.sh"
+python3 -c 'import socket,sys;s=socket.socket(socket.AF_UNIX);s.connect(sys.argv[1]);print(s.makefile().read())' "$ROOT/probe.sock"
 ```
 
-平台差异只追加在共享块之后：
-
-- **web**：`unset` 可能继承的 `SIGO_RELAY_ORIGIN`、`SIGO_WEB_ORIGIN` 变量。
-- **desktop**：把 `HC_SOCKET` 覆盖为 `$ROOT/herdr-core/$HC_SESSION.sock`，并 `mkdir -m 700 "$ROOT/herdr-core"`，用于验证本机 core 发现。
-- **mobile**：共享块即可；`adb reverse` 和模拟器设置按 `mobile` skill 追加。
-
-## 启动隔离 core
-
-在仓库根目录、加载共享块后执行。`hc` 取 `command -v hc`，README 已验证 0.1.21，当前本机为 0.1.22。
-
-```sh
-hc server start
-hc run --bg --no-parent --no-notify --name acceptance-probe \
-  python3 docs/prototypes/dual-viewer/probe.py "$ROOT/probe.sock"
-```
-
-`hc run` 返回 JSON，`address` 通常是 `t7`。探针读取真实 PTY：`python3 -c` 或直接 `nc -U` 连接 `$ROOT/probe.sock` 可得到 `{pid, grid, keys}`，其中 `grid` 是 `[cols, rows]`，`keys` 是收到的字节（十六进制）。验收输入和尺寸时以探针结果为准，不以截图推断。
-
-普通程序也可以启动，例如：
+加载 `env.sh` 后，普通程序也可以在隔离 core 里启动，例如：
 
 ```sh
 hc run --bg --no-parent --no-notify --name shell /bin/sh
 ```
+
+平台差异只追加在共享块之后：
+
+- **desktop**：`bash tooling/accept/isolated-core.sh desktop "$ROOT"` 去掉 `HC_SOCKET` 起桌面，验证本机 core 发现。
+- **mobile**：`adb reverse` 和模拟器设置按 `mobile` skill 追加。
 
 ## 启动账号服务、Web 与 Companion
 
@@ -84,8 +67,7 @@ test -n "$WEB"
 
 ```sh
 kill "$SITE_PID" 2>/dev/null || true       # 只停本次启动的脚本（连同它起的 Companion 与本地 Worker）
-hc server stop                              # 只停 $HC_SOCKET 指向的 core
-rm -rf "$ROOT"
+bash tooling/accept/isolated-core.sh down "$ROOT"   # 只停本次 ROOT 的桌面与 core，删目录
 unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
   XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME SIGO_STATE_DIR
 ```

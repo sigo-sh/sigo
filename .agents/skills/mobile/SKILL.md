@@ -46,15 +46,13 @@ export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 
 ## 1. 启动隔离 core 与探针
 
-在仓库根目录执行验收约定的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)。不要连接日常 core，也不要用 `pkill hc`。
+在仓库根目录执行验收约定的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)，它启动隔离 core 和探针 `acceptance-probe`。不要用 `pkill hc`。
 
 ```sh
-hc server start
-hc run --bg --no-parent --no-notify --name mobile-probe \
-  python3 docs/prototypes/dual-viewer/probe.py "$ROOT/probe.sock"
+ROOT=$(bash tooling/accept/isolated-core.sh up) && . "$ROOT/env.sh"
 ```
 
-`hc run` 输出里的 `address`（通常 `t7`）就是 App 里要打开的终端地址。探针读取真实 PTY，`grid` 是 `[cols, rows]`，`keys` 是累计收到的字节十六进制。
+`$ROOT/probe-run.json` 里的 `address` 就是 App 里要打开的终端地址。探针读取真实 PTY，`grid` 是 `[cols, rows]`，`keys` 是累计收到的字节十六进制。
 
 Companion 不对外监听：手机经账号服务的中继连到电脑，账号服务与 Companion 在第 3 节一起起。
 
@@ -121,7 +119,7 @@ App 构建时注入账号服务地址 `EXPO_PUBLIC_SIGO_SERVICE_ORIGIN` 后，�
 
 ```sh
 pnpm build
-# 共享隔离块 + hc server start + 探针之后：
+# 共享隔离块之后：
 node tooling/tests/mobile-account-site.ts > "$ROOT/site.log" 2>&1 &   # 打印 READY service=http://127.0.0.1:8788
 SITE_PID=$!
 cd apps/mobile
@@ -269,9 +267,8 @@ adb emu kill 2>/dev/null || true          # 仅当 Android 模拟器由本次任
 xcrun simctl terminate <UDID> sh.sigo.app 2>/dev/null || true
 kill "$SITE_PID" 2>/dev/null || true      # 连同它启动的 Companion 与本地 Worker
 kill "$METRO_PID" 2>/dev/null || true     # 只杀本任务启动的 Metro
-hc server stop                            # 只停本次 $HC_SOCKET 指向的 core
 xcrun simctl shutdown <UDID> 2>/dev/null || true   # 仅当模拟器由本次任务启动
-rm -rf "$ROOT"
+bash tooling/accept/isolated-core.sh down "$ROOT"   # 只停本次 core，删目录
 unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
   XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME SIGO_STATE_DIR
 ```
