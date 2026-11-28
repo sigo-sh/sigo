@@ -2,30 +2,28 @@
 
 export type Listener<T> = (payload: T) => void;
 
+type ListenerSets<Events> = { [K in keyof Events]?: Set<Listener<Events[K]>> };
+
 export class Emitter<Events extends object> {
-  readonly #listeners = new Map<keyof Events, Set<Listener<never>>>();
+  // 按事件名映射到各自类型的监听集合，存取都不需要类型断言。
+  #listeners: ListenerSets<Events> = {};
 
   on<K extends keyof Events>(type: K, listener: Listener<Events[K]>): () => void {
-    let set = this.#listeners.get(type);
-    if (!set) {
-      set = new Set();
-      this.#listeners.set(type, set);
-    }
-    const stored = listener as Listener<never>;
-    set.add(stored);
+    const set: Set<Listener<Events[K]>> = (this.#listeners[type] ??= new Set());
+    set.add(listener);
     return () => {
-      set.delete(stored);
+      set.delete(listener);
     };
   }
 
   emit<K extends keyof Events>(type: K, payload: Events[K]): void {
-    const set = this.#listeners.get(type);
+    const set = this.#listeners[type];
     if (!set) return;
     // 先拷贝：监听者可能在回调里退订。
-    for (const listener of Array.from(set)) (listener as Listener<Events[K]>)(payload);
+    for (const listener of Array.from(set)) listener(payload);
   }
 
   clear(): void {
-    this.#listeners.clear();
+    this.#listeners = {};
   }
 }
