@@ -8,7 +8,9 @@ import {
   checkBoardReferences,
   checkContrast,
   checkDanglingTokens,
+  checkDeprecatedReferences,
   checkModeSlots,
+  countDeprecatedReferences,
   checkShellReferences,
   classifyBoardReferences,
   parseRedefinitionBaseline,
@@ -230,6 +232,55 @@ test("画板重定义：基线文件写坏时报出原因", () => {
     const parsed = parseRedefinitionBaseline(raw);
     assert.equal(parsed.ok, false);
   }
+});
+
+// —— 废弃引用 ——
+
+const DEPRECATED = {
+  "surface-sidebar": { replacement: "surface-ground", reason: "决策 0021" },
+} as const;
+
+const SHELL = {
+  path: "apps/web/src/x.tsx",
+  content:
+    "<aside className='has-data-[x]:bg-surface-sidebar text-fg' style={{ background: 'var(--surface-sidebar)' }} />" +
+    "<i className='bg-surface-sidebar-x surface-sidebar' />",
+};
+
+test("废弃引用：认 Tailwind 类和 var(--x)，不认更长的 token 名和裸词", () => {
+  assert.deepEqual(countDeprecatedReferences(SHELL, DEPRECATED), { "surface-sidebar": 2 });
+  assert.deepEqual(
+    countDeprecatedReferences(
+      { path: "apps/web/src/a.css", content: "a{color:var(--color-surface-sidebar)}" },
+      DEPRECATED,
+    ),
+    { "surface-sidebar": 1 },
+  );
+});
+
+test("废弃引用：没有基线时报错并给出替代 token", () => {
+  const issues = checkDeprecatedReferences([SHELL], DEPRECATED, {});
+  assert.deepEqual(summary(issues), ["deprecated-reference surface-sidebar *"]);
+  assert.match(issues[0]?.message ?? "", /x\.tsx.*2 处.*surface-ground/);
+});
+
+test("废弃引用：基线内放行，超出报错，减少或文件消失后要求收紧", () => {
+  assert.deepEqual(
+    checkDeprecatedReferences([SHELL], DEPRECATED, { [SHELL.path]: { "surface-sidebar": 2 } }),
+    [],
+  );
+  assert.deepEqual(
+    summary(
+      checkDeprecatedReferences([SHELL], DEPRECATED, { [SHELL.path]: { "surface-sidebar": 1 } }),
+    ),
+    ["deprecated-reference surface-sidebar *"],
+  );
+  const stale = checkDeprecatedReferences([SHELL], DEPRECATED, {
+    [SHELL.path]: { "surface-sidebar": 3 },
+    "apps/web/src/gone.tsx": { "surface-sidebar": 1 },
+  });
+  assert.equal(stale.length, 2);
+  for (const item of stale) assert.match(item.message, /收紧/);
 });
 
 // —— 悬空 token ——

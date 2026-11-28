@@ -4,17 +4,19 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { renderBoardStylesheets } from "../src/board.ts";
-import { RETAINED_TOKENS, tokenCatalog } from "../src/catalog.ts";
+import { DEPRECATED_WEB_TOKENS, RETAINED_TOKENS, tokenCatalog } from "../src/catalog.ts";
 import {
   boardName,
   checkBoardRedefinitions,
   checkBoardReferences,
   checkContrast,
   checkDanglingTokens,
+  checkDeprecatedReferences,
   checkModeSlots,
   checkShellReferences,
   classifyBoardReferences,
   countBoardRedefinitions,
+  currentDeprecatedReferences,
   parseRedefinitionBaseline,
   type RedefinitionBaseline,
   shrinkRedefinitionBaseline,
@@ -55,10 +57,15 @@ const REDEFINITION_BASELINE_PATH = "docs/design/token-redefinitions.baseline.jso
 const REDEFINITION_BASELINE_COMMENT =
   "画板不许在本地重新定义 token 同名变量（会盖掉 sigo-desk.css / sigo-ios.css / sigo-android.css 的值）。这里记的是存量，只许变少：清掉后运行 pnpm tokens:baseline 收紧，不要手加条目。";
 
-function readRedefinitionBaseline(): RedefinitionBaseline {
+/** web 壳引用 Web 已废弃 token 的存量基线（SIGO-157）：只许变少，`pnpm tokens:baseline` 收紧。 */
+const DEPRECATED_BASELINE_PATH = "docs/design/deprecated-token-references.baseline.json";
+const DEPRECATED_BASELINE_COMMENT =
+  "web / desktop 壳里引用 Web 已废弃 token（packages/design-tokens/src/catalog.ts 的 DEPRECATED_WEB_TOKENS）的存量处数，只许变少：改用替代 token 后运行 pnpm tokens:baseline 收紧，不要手加条目。";
+
+function readCountBaseline(path: string, key: string): RedefinitionBaseline {
   let text: string;
   try {
-    text = readFileSync(join(repo, REDEFINITION_BASELINE_PATH), "utf8");
+    text = readFileSync(join(repo, path), "utf8");
   } catch {
     // 没有基线文件等于没有存量。
     return {};
@@ -67,14 +74,21 @@ function readRedefinitionBaseline(): RedefinitionBaseline {
   try {
     raw = JSON.parse(text);
   } catch (error) {
-    throw new Error(`${REDEFINITION_BASELINE_PATH} 不是合法 JSON：${String(error)}`, {
-      cause: error,
-    });
+    throw new Error(`${path} 不是合法 JSON：${String(error)}`, { cause: error });
   }
-  const read = parseRedefinitionBaseline(raw);
-  if (!read.ok) throw new Error(`${REDEFINITION_BASELINE_PATH}：${read.problem}`);
+  const read = parseRedefinitionBaseline(raw, key);
+  if (!read.ok) throw new Error(`${path}：${read.problem}`);
   return read.boards;
 }
+
+const readRedefinitionBaseline = () => readCountBaseline(REDEFINITION_BASELINE_PATH, "boards");
+const readDeprecatedBaseline = () => readCountBaseline(DEPRECATED_BASELINE_PATH, "files");
+
+/** web / desktop 壳源码（含 Gallery），除生成物和测试。 */
+const webShellFiles = () =>
+  trackedFiles(["apps/web/src", "apps/web/index.html", "apps/desktop/src"]).filter(
+    (file) => !/\.generated\.|\.test\./.test(file.path),
+  );
 
 const boardFiles = () => trackedFiles(["docs/design/*.dc.html"]);
 
@@ -90,9 +104,7 @@ function runChecks(): TokenIssue[] {
     "docs/design/*.dc.html",
   ]).filter((file) => !GENERATED_OR_TEST.test(file.path));
   // 壳引用检查连 Gallery 一起扫：Gallery 的类名同样会被 Tailwind 静默丢弃。
-  const webShell = trackedFiles(["apps/web/src", "apps/web/index.html", "apps/desktop/src"]).filter(
-    (file) => !/\.generated\.|\.test\./.test(file.path),
-  );
+  const webShell = webShellFiles();
   const local = new Set(boards.flatMap((board) => classifyBoardReferences(board, entries).local));
   console.log(
     `画板 ${boards.length} 张；画板本地变量（非 token）：${[...local].sort().join("、") || "无"}`,
@@ -104,6 +116,7 @@ function runChecks(): TokenIssue[] {
     ...checkBoardRedefinitions(boards, entries, readRedefinitionBaseline()),
     ...checkDanglingTokens(entries, sources, RETAINED_TOKENS),
     ...checkShellReferences(webShell, webThemeCss),
+    ...checkDeprecatedReferences(webShell, DEPRECATED_WEB_TOKENS, readDeprecatedBaseline()),
   ];
 }
 
@@ -121,6 +134,18 @@ if (process.argv.includes("--baseline")) {
     .flatMap((counts) => Object.values(counts))
     .reduce((sum, count) => sum + count, 0);
   console.log(`已收紧 ${REDEFINITION_BASELINE_PATH}：剩 ${total} 处存量重定义。`);
+  const files = shrinkRedefinitionBaseline(
+    readDeprecatedBaseline(),
+    currentDeprecatedReferences(webShellFiles(), DEPRECATED_WEB_TOKENS),
+  );
+  writeFileSync(
+    join(repo, DEPRECATED_BASELINE_PATH),
+    `${JSON.stringify({ $comment: DEPRECATED_BASELINE_COMMENT, files }, null, 2)}\n`,
+  );
+  const remaining = Object.values(files)
+    .flatMap((counts) => Object.values(counts))
+    .reduce((sum, count) => sum + count, 0);
+  console.log(`已收紧 ${DEPRECATED_BASELINE_PATH}：剩 ${remaining} 处废弃 token 引用。`);
 } else if (process.argv.includes("--check")) {
   const stale: string[] = [];
   for (const target of targets) {
@@ -147,7 +172,9 @@ if (process.argv.includes("--baseline")) {
     );
   }
   if (stale.length > 0 || issues.length > 0) process.exit(1);
-  console.log("生成物与 token 源同步；槽位、对比度、画板引用、画板重定义、悬空、壳引用检查通过。");
+  console.log(
+    "生成物与 token 源同步；槽位、对比度、画板引用、画板重定义、悬空、壳引用、废弃引用检查通过。",
+  );
 } else {
   for (const target of targets) {
     const path = join(repo, target.path);

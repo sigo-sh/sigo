@@ -1,0 +1,75 @@
+{
+  "$comment": "web / desktop 壳里引用 Web 已废弃 token（packages/design-tokens/src/catalog.ts 的 DEPRECATED_WEB_TOKENS）的存量处数，只许变少：改用替代 token 后运行 pnpm tokens:baseline 收紧，不要手加条目。",
+  "files": {
+    "apps/web/src/features/account/brand-icons.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/features/desktop/desktop-core.tsx": {
+      "surface-sidebar": 2
+    },
+    "apps/web/src/features/devices/desktop-add-phone.tsx": {
+      "surface-sidebar": 1
+    },
+    "apps/web/src/features/inbox/inbox-sidebar.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/features/settings/desktop-appearance.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/features/settings/settings-shell.tsx": {
+      "surface-sidebar": 1
+    },
+    "apps/web/src/styles.css": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/accordion.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/avatar.tsx": {
+      "surface-canvas": 3
+    },
+    "apps/web/src/ui/calendar.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/date-picker/date-picker.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/date-picker/date-range-picker.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/date-picker/datePickerCalendar.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/drawer.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/field.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/menubar.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/navigation-menu.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/sidebar.tsx": {
+      "surface-canvas": 3,
+      "surface-sidebar": 5
+    },
+    "apps/web/src/ui/slider.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/sonner.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/status-badge.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/tabs.tsx": {
+      "surface-canvas": 1
+    },
+    "apps/web/src/ui/tooltip.tsx": {
+      "surface-canvas": 1
+    }
+  }
+}

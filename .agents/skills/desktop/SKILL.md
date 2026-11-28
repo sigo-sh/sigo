@@ -39,6 +39,20 @@ pnpm --filter @sigo/desktop start
 - 日常桌面就是这条命令，可直接连本机已有 core。**做验收时不要用它**，改用下一节的隔离环境。
 - 退出用 Cmd+Q 或关窗（macOS 关窗后 app 仍在，可从 Dock 恢复）。关闭窗口或退出只断开查看连接，core 里的程序继续运行。
 
+### 给大佬预览分支
+
+大佬要「启动看看效果」时，用这条，不用第 3 节：隔离 core 里没有 Space 和真实终端，看不出界面效果。预览连大佬日常的 core，用独立的 Electron 用户数据目录，和正在用的 Sigo 同时开、不抢单实例。在要预览的检出根目录 `pnpm build` 之后：
+
+```sh
+DATA="$PWD/.scratch/preview-electron"; mkdir -p "$DATA"
+(cd apps/desktop && env -u HC_SOCKET ./node_modules/.bin/electron . --user-data-dir="$DATA" \
+  > "$DATA/desktop.log" 2>&1 & echo $! > "$DATA/pid")
+```
+
+- 缺 Electron 运行时（报 `Downloading Electron binary`）先在 `apps/desktop` 跑 `node -p "require('electron')"`。
+- 预览只给大佬看界面：agent 不在里面输入、不改布局；要附证据的验收仍走隔离 core。
+- 结束：大佬 ⌘Q，或 `kill "$(cat "$DATA/pid")"`。
+
 ## 3. 隔离 core 与本机发现
 
 在仓库根目录执行验收约定的[共享隔离块](../../../docs/agents/acceptance.md#共享隔离块)，再起第二个终端：

@@ -34,6 +34,23 @@ export const RETAINED_TOKENS: Readonly<Record<string, string>> = {
     "卡片悬停阴影规格（web 浅色有值、深色 none）；可点卡片的悬停态尚未落地，删掉会让 web 阴影档缺口。",
 };
 
+/**
+ * Web 上已废弃的 token（基础规范标「废弃」）：值留给 mobile 和存量代码，web / desktop 壳新代码改用 `replacement`。
+ * `tokens:check` 按 `docs/design/deprecated-token-references.baseline.json` 只许存量变少。
+ */
+export const DEPRECATED_WEB_TOKENS: Readonly<
+  Record<string, { readonly replacement: string; readonly reason: string }>
+> = {
+  "surface-canvas": {
+    replacement: "surface-ground",
+    reason: "决策 0021：页面不再有单独的底色，并入 surface-ground",
+  },
+  "surface-sidebar": {
+    replacement: "surface-ground",
+    reason: "决策 0021：侧栏不再有自己的底色，直接放在 surface-ground 上",
+  },
+};
+
 const ELEVATION_AVOID: Readonly<Record<keyof typeof ELEVATION, string>> = {
   overlay: "Not for dialogs or sheets; use elevation-modal.",
   modal: "Not for menus, popovers or toasts; use elevation-overlay.",

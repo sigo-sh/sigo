@@ -8,6 +8,7 @@
  * - 画板重定义：画板不在本地重新定义 token 同名变量；存量记在基线里，只许变少。
  * - 悬空：壳、组件库、画板都没引用的 token 报错，除非 `RETAINED_TOKENS` 写了保留原因。
  * - 壳引用：web 壳里的 Tailwind 颜色类与 `var(--x)` 指向 theme.css 里真实存在的 token。
+ * - 废弃引用：web 壳里引用 Web 已废弃 token 的处数不超过基线；存量只许变少。
  */
 import type { TokenEntry } from "./catalog.ts";
 import { composite, contrastRatio, type Rgba, withAlpha } from "./color.ts";
@@ -22,7 +23,8 @@ export type TokenCheck =
   | "board-reference"
   | "board-redefinition"
   | "dangling"
-  | "shell-reference";
+  | "shell-reference"
+  | "deprecated-reference";
 
 export interface TokenIssue {
   readonly check: TokenCheck;
@@ -252,18 +254,21 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** 校验基线文件内容：`{ boards: { <画板>: { <token>: 正整数 } } }`。 */
-export function parseRedefinitionBaseline(raw: unknown): RedefinitionBaselineRead {
-  if (!isRecord(raw) || !isRecord(raw["boards"])) {
-    return { ok: false, problem: "要写成 { boards: { <画板>: { <token>: 处数 } } }" };
+/**
+ * 校验「分组 → token → 处数」基线文件：默认 `{ boards: { <画板>: { <token>: 正整数 } } }`；
+ * 废弃引用基线用 `key = "files"`，分组是源码路径。
+ */
+export function parseRedefinitionBaseline(raw: unknown, key = "boards"): RedefinitionBaselineRead {
+  if (!isRecord(raw) || !isRecord(raw[key])) {
+    return { ok: false, problem: `要写成 { ${key}: { <分组>: { <token>: 处数 } } }` };
   }
   const boards: Record<string, Record<string, number>> = {};
-  for (const [board, counts] of Object.entries(raw["boards"])) {
-    if (!isRecord(counts)) return { ok: false, problem: `boards.${board} 不是对象` };
+  for (const [board, counts] of Object.entries(raw[key])) {
+    if (!isRecord(counts)) return { ok: false, problem: `${key}.${board} 不是对象` };
     boards[board] = {};
     for (const [token, count] of Object.entries(counts)) {
       if (typeof count !== "number" || !Number.isInteger(count) || count <= 0) {
-        return { ok: false, problem: `boards.${board}.${token} 要是正整数` };
+        return { ok: false, problem: `${key}.${board}.${token} 要是正整数` };
       }
       boards[board][token] = count;
     }
@@ -355,6 +360,81 @@ export function shrinkRedefinitionBaseline(
     if (Object.keys(kept).length > 0) boards[board] = kept;
   }
   return boards;
+}
+
+// —— 废弃引用 ——
+
+export type DeprecatedTokens = Readonly<
+  Record<string, { readonly replacement: string; readonly reason: string }>
+>;
+
+/** 一个文件里每个废弃 token 的引用处数：CSS 变量 `--x` / `--color-x` 与 Tailwind 工具类 `<前缀>-x`。 */
+export function countDeprecatedReferences(
+  source: SourceFile,
+  deprecated: DeprecatedTokens,
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const token of Object.keys(deprecated)) {
+    const pattern = new RegExp(
+      `(?<![\\w-])(?:--(?:color-)?|[a-z][\\w]*(?:-[\\w]+)*-)${escape(token)}(?![\\w-])`,
+      "g",
+    );
+    const count = [...source.content.matchAll(pattern)].length;
+    if (count > 0) counts[token] = count;
+  }
+  return counts;
+}
+
+/** 当前每个文件的废弃引用处数（`tokens:baseline` 收紧用）。 */
+export function currentDeprecatedReferences(
+  sources: readonly SourceFile[],
+  deprecated: DeprecatedTokens,
+): RedefinitionBaseline {
+  const files: Record<string, Record<string, number>> = {};
+  for (const source of sources) {
+    const counts = countDeprecatedReferences(source, deprecated);
+    if (Object.keys(counts).length > 0) files[source.path] = counts;
+  }
+  return files;
+}
+
+export function checkDeprecatedReferences(
+  sources: readonly SourceFile[],
+  deprecated: DeprecatedTokens,
+  baseline: RedefinitionBaseline,
+): TokenIssue[] {
+  const issues: TokenIssue[] = [];
+  const current = currentDeprecatedReferences(sources, deprecated);
+  for (const [path, counts] of Object.entries(current)) {
+    const allowed = baseline[path] ?? {};
+    for (const [token, count] of Object.entries(counts)) {
+      const limit = allowed[token] ?? 0;
+      if (count <= limit) continue;
+      const { replacement, reason } = deprecated[token] ?? { replacement: "", reason: "" };
+      issues.push(
+        issue(
+          "deprecated-reference",
+          token,
+          `${path} 引用了 Web 已废弃的 ${token}（${count} 处${limit > 0 ? `，基线只允许 ${limit} 处` : ""}）：改用 ${replacement}（${reason}）`,
+        ),
+      );
+    }
+  }
+  for (const [path, allowed] of Object.entries(baseline)) {
+    for (const [token, limit] of Object.entries(allowed)) {
+      const count = current[path]?.[token] ?? 0;
+      if (count < limit) {
+        issues.push(
+          issue(
+            "deprecated-reference",
+            token,
+            `${path} 对 ${token} 的引用已减少到 ${count} 处，基线还记着 ${limit} 处：运行 pnpm tokens:baseline 收紧`,
+          ),
+        );
+      }
+    }
+  }
+  return issues;
 }
 
 // —— 悬空 ——

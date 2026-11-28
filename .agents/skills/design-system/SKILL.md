@@ -14,7 +14,7 @@ token 和组件是 L1、L2 两层的唯一来源：值只在 `packages/design-to
 1. 先读 [`tokens.md`](../../../docs/design-system/tokens.md) 找现成的 token，按用途选名；确实缺才新增。名字 = 类前缀 + 用途：`surface-*` 承载面、`fg` / `fg-*` 文字与图标（画在某填充上写 `fg-on-<填充>`）、`line` / `line-*` 边线与焦点环、`fill-*` 控件底与遮罩，角色色族 `accent`、`status-*`、`danger`、`tile-n`。
 2. 改 `packages/design-tokens/src`：语义色在 `semantic.ts` 填满 6 档（web / ios / android × dark / light），某档确实没有就写 `absent(原因)`；前景 `fg*` 要声明承载面，对比度检查会逐档算。圆角、间距、字号、阴影在 `rules.ts`，动效在 `motion.ts`。
 3. `pnpm tokens:generate`：一次重写 `theme.css`、mobile `*.generated.*`、画板样式表 `docs/design/sigo-desk.css` / `sigo-ios.css`、`tokens.md`、`tokens.dtcg.json`。这些文件不手改。
-4. `pnpm tokens:check && pnpm vitest run --project design-tokens`。新 token 没人引用会报悬空：先接进壳、组件或画板；确需预留，在 `src/catalog.ts` 的 `RETAINED_TOKENS` 写原因。`tokens.test.ts` 钉了一批取自画板的值（如卡片方案 token 取 MainCards），改这些值时同步改期望值，并在提交说明里写新值的来源（画板或决策）。
+4. `pnpm tokens:check && pnpm vitest run --project design-tokens`。新 token 没人引用会报悬空：先接进壳、组件或画板；确需预留，在 `src/catalog.ts` 的 `RETAINED_TOKENS` 写原因。基础规范把 token 标成废弃时，在 `DEPRECATED_WEB_TOKENS` 登记替代 token 和依据，再跑 `pnpm tokens:baseline` 记下存量；改掉存量引用后同样跑它收紧。`tokens.test.ts` 钉了一批取自画板的值（如卡片方案 token 取 MainCards），改这些值时同步改期望值，并在提交说明里写新值的来源（画板或决策）。
 5. 画板样式表变了：画布里的画板还在用旧的 `/_blob/` 样式表，画板 PNG 会和新值不符。按 design-board「同步 token 样式表」把新样式表交给大佬上传；在那之前截的画板 PNG 不提交。
 6. 跑 Gallery 回归（见「Gallery 与截图基线」）。改值必然让引用它的组件截图变红；逐张看差异图，确认变化只出现在预期组件上，再更新基线。只被壳或画板引用、组件库没用到的 token，Gallery 不会变，它的视觉验证落在 `design-review` 的对照上。
 
