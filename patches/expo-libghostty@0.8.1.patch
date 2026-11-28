@@ -286,7 +286,7 @@ index 2f32970ab6b560820b12b8e17842ed05471ba8ec..bcede73759a320a0c9cae8ba987abcd6
  
        // PTY output as UTF-8 text → terminal grid.
 diff --git a/ios/ExpoLibghosttyView.swift b/ios/ExpoLibghosttyView.swift
-index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..2679f78754d407686fe755c51a2d6adbbe2bdf16 100644
+index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..72941ad2c9479b9bd21bae96f3789169437c647c 100644
 --- a/ios/ExpoLibghosttyView.swift
 +++ b/ios/ExpoLibghosttyView.swift
 @@ -1,11 +1,33 @@
@@ -334,7 +334,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..2679f78754d407686fe755c51a2d6adb
      if let theme {
        if let value = theme.background { config = config.background(value) }
        if let value = theme.foreground { config = config.foreground(value) }
-@@ -44,6 +66,15 @@ class ExpoLibghosttyView: ExpoView {
+@@ -44,20 +66,51 @@ class ExpoLibghosttyView: ExpoView {
  
    let onInput = EventDispatcher()
    let onResize = EventDispatcher()
@@ -347,10 +347,20 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..2679f78754d407686fe755c51a2d6adb
 +  func viewportText() -> String {
 +    session?.readViewportText() ?? ""
 +  }
++
++  // 启动参数 `-SigoTerminalDebugLog YES` 打开库自带的 IME / 输入调试日志，
++  // 经 NSLog 进系统日志，用 `log stream --predicate 'eventMessage CONTAINS "[GhosttyTerminal]"'` 查看。
++  private static let debugLogSetup: Void = {
++    guard UserDefaults.standard.bool(forKey: "SigoTerminalDebugLog") else { return }
++    TerminalDebugLog.categories = [.ime, .input]
++    TerminalDebugLog.sink = { message in NSLog("%@", message) }
++    TerminalDebugLog.isEnabled = true
++  }()
  
    required init(appContext: AppContext? = nil) {
++    _ = Self.debugLogSetup
      super.init(appContext: appContext)
-@@ -51,13 +82,25 @@ class ExpoLibghosttyView: ExpoView {
+     clipsToBounds = true
  
      let session = InMemoryTerminalSession(
        write: { [weak self] data in
@@ -381,7 +391,7 @@ index 12925b541f7d4ebb98b5a9976486a561c69d6fe2..2679f78754d407686fe755c51a2d6adb
        }
      )
      self.session = session
-@@ -70,8 +113,13 @@ class ExpoLibghosttyView: ExpoView {
+@@ -70,8 +123,13 @@ class ExpoLibghosttyView: ExpoView {
    }
  
    /// Feed PTY output (terminal.output on the wire) into the grid.
@@ -427,3 +437,450 @@ index 721087bf2aa7f986b289543b010471e83d19657e..4751dce039d573534586d9c7c1b56e59
      func waitForPendingOutput() {
          outputQueue.sync {}
      }
+diff --git a/ios/vendor/GhosttyTerminal/Platform/Shared/TerminalIMEGeometry.swift b/ios/vendor/GhosttyTerminal/Platform/Shared/TerminalIMEGeometry.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..8dd7fa7116e3897c83cb20e2712e1007f59cc828
+--- /dev/null
++++ b/ios/vendor/GhosttyTerminal/Platform/Shared/TerminalIMEGeometry.swift
+@@ -0,0 +1,106 @@
++#if canImport(CoreGraphics)
++    import CoreGraphics
++#endif
++import Foundation
++
++/// 把 Ghostty 的 ime point 换算成 UITextInput 需要的光标 / 预编辑矩形（view 坐标，pt）。
++///
++/// `ghostty_surface_ime_point` 的约定（Ghostty Surface.zig `imePoint`）：
++/// - x 是光标格的水平中点（列 * 格宽 + 左内边距 + 半格）；
++/// - y 是光标格的底边（(行 + 1) * 格高 + 上内边距）；
++/// - height 是一格高；
++/// - width 是预编辑串的总宽度，且没有除以缩放（像素值），不能当作格宽。
++///
++/// 预编辑串由 Ghostty 从光标格起逐字画出，宽字符占 2 格，所以 UTF-16 下标要先换算成
++/// 显示格数再乘格宽。
++struct TerminalIMEGeometry {
++    /// 光标格（预编辑串起点）的左上角与格子尺寸。
++    let cursorCell: CGRect
++    private let markedText: String
++
++    init(imePoint: CGRect, cellWidth: CGFloat, markedText: String) {
++        let width = max(cellWidth, 1)
++        cursorCell = CGRect(
++            x: imePoint.minX - width / 2,
++            y: imePoint.minY - imePoint.height,
++            width: width,
++            height: imePoint.height
++        )
++        self.markedText = markedText
++    }
++
++    /// UTF-16 下标处的光标矩形，宽一格。
++    func caretRect(at utf16Index: Int) -> CGRect {
++        CGRect(
++            x: cursorCell.minX + CGFloat(cells(before: utf16Index)) * cursorCell.width,
++            y: cursorCell.minY,
++            width: cursorCell.width,
++            height: cursorCell.height
++        )
++    }
++
++    /// UTF-16 范围覆盖的矩形；空范围用 `minimumWidth`。
++    func rect(for utf16Range: NSRange, minimumWidth: CGFloat) -> CGRect {
++        let start = cells(before: utf16Range.location)
++        let end = cells(before: utf16Range.location + max(utf16Range.length, 0))
++        return CGRect(
++            x: cursorCell.minX + CGFloat(start) * cursorCell.width,
++            y: cursorCell.minY,
++            width: max(CGFloat(end - start) * cursorCell.width, minimumWidth),
++            height: cursorCell.height
++        )
++    }
++
++    /// view 横坐标落在哪个字符上，返回该字符起点的 UTF-16 下标；越过末尾时返回串长。
++    func utf16Index(atX x: CGFloat) -> Int {
++        let column = (x - cursorCell.minX) / cursorCell.width
++        var cellsSoFar = 0
++        var utf16SoFar = 0
++        for character in markedText {
++            let width = Self.displayWidth(of: character)
++            if column < CGFloat(cellsSoFar + width) { return utf16SoFar }
++            cellsSoFar += width
++            utf16SoFar += character.utf16.count
++        }
++        return utf16SoFar
++    }
++
++    /// 预编辑串从开头到 UTF-16 下标（夹到串内、落在字符中间时向前取整）占的格数。
++    private func cells(before utf16Index: Int) -> Int {
++        var cellsSoFar = 0
++        var utf16SoFar = 0
++        for character in markedText {
++            let next = utf16SoFar + character.utf16.count
++            if next > utf16Index { break }
++            cellsSoFar += Self.displayWidth(of: character)
++            utf16SoFar = next
++        }
++        return cellsSoFar
++    }
++
++    /// 终端显示宽度：东亚宽字符与 emoji 2 格，其余 1 格（组合字符随所在字形簇）。
++    static func displayWidth(of character: Character) -> Int {
++        character.unicodeScalars.contains(where: isWide) ? 2 : 1
++    }
++
++    private static func isWide(_ scalar: Unicode.Scalar) -> Bool {
++        if scalar.properties.isEmojiPresentation { return true }
++        switch scalar.value {
++        case 0x1100 ... 0x115F, // 谚文字母
++             0x2E80 ... 0x303E, // CJK 部首、符号与标点
++             0x3041 ... 0x33FF, // 假名、注音、CJK 兼容
++             0x3400 ... 0x4DBF, // CJK 扩展 A
++             0x4E00 ... 0x9FFF, // CJK 统一表意文字
++             0xA000 ... 0xA4CF, // 彝文
++             0xAC00 ... 0xD7A3, // 谚文音节
++             0xF900 ... 0xFAFF, // CJK 兼容表意文字
++             0xFE30 ... 0xFE4F, // CJK 兼容形式
++             0xFF00 ... 0xFF60, // 全角 ASCII
++             0xFFE0 ... 0xFFE6, // 全角符号
++             0x20000 ... 0x3FFFD: // CJK 扩展 B 之后
++            return true
++        default:
++            return false
++        }
++    }
++}
+diff --git a/ios/vendor/GhosttyTerminal/Platform/Shared/TerminalIMEKeyRouting.swift b/ios/vendor/GhosttyTerminal/Platform/Shared/TerminalIMEKeyRouting.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..46c6c52d3366a35446b0e2cd96a92669772c0767
+--- /dev/null
++++ b/ios/vendor/GhosttyTerminal/Platform/Shared/TerminalIMEKeyRouting.swift
+@@ -0,0 +1,30 @@
++import Foundation
++
++/// 硬件键盘按键要不要交给系统输入法（SIGO-150）。
++///
++/// UITerminalView 的 pressesBegan 自己处理每个按键、从不交给 UIKit 文本系统，
++/// 所以 iPad 外接键盘在拼音等组字输入法下根本进不了组字：字母直接作为 ASCII 送进终端。
++/// 这里决定哪些键先借给输入法：组字中的所有键（空格选词、退格、回车、方向键都归输入法），
++/// 以及未组字时的字母（开始组字）；Control / Command 组合键与非组字输入法保持原样直送终端。
++enum TerminalIMEKeyRouting {
++    static func shouldDeferToInputMethod(
++        language: String?,
++        hasMarkedText: Bool,
++        characters: String,
++        control: Bool,
++        command: Bool
++    ) -> Bool {
++        guard languageUsesComposition(language), !control, !command else { return false }
++        if hasMarkedText { return true }
++        guard characters.unicodeScalars.count == 1,
++              let scalar = characters.unicodeScalars.first
++        else { return false }
++        return scalar.isASCII && scalar.properties.isAlphabetic
++    }
++
++    /// 中文（拼音、注音、粤拼等）、日文、韩文输入法靠组字产出文字。
++    static func languageUsesComposition(_ language: String?) -> Bool {
++        guard let language else { return false }
++        return ["zh", "yue", "ja", "ko"].contains { language == $0 || language.hasPrefix($0 + "-") }
++    }
++}
+diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/TerminalTextInputHandler@UIKit.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/TerminalTextInputHandler@UIKit.swift
+index 62a3ec9fb3355358f15ed8e3e81c7e1248260af8..57cf8a2250c09e3b19e7b1f8d3f6f55a31d40a06 100644
+--- a/ios/vendor/GhosttyTerminal/Platform/UIKit/TerminalTextInputHandler@UIKit.swift
++++ b/ios/vendor/GhosttyTerminal/Platform/UIKit/TerminalTextInputHandler@UIKit.swift
+@@ -20,6 +20,10 @@
+             markedTextState.documentLength
+         }
+ 
++        var markedText: String? {
++            markedTextState.text
++        }
++
+         init(view: UITerminalView) {
+             self.view = view
+         }
+diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Keyboard.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Keyboard.swift
+index 427aa9c21db8f930bd9e3246f5900b9d31377b02..24a1d07d442f53d753b492a38f46f9a0f70e64c2 100644
+--- a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Keyboard.swift
++++ b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+Keyboard.swift
+@@ -12,22 +12,30 @@
+     extension UITerminalView {
+         override open func pressesBegan(
+             _ presses: Set<UIPress>,
+-            with _: UIPressesEvent?
++            with event: UIPressesEvent?
+         ) {
++            var loaned = Set<UIPress>()
+             for press in presses {
+                 guard let key = press.key else { continue }
++                if shouldDeferKeyToInputMethod(key) {
++                    loaned.insert(press)
++                    continue
++                }
+                 handleKeyPress(key, action: GHOSTTY_ACTION_PRESS)
+             }
++            loanToInputMethod(loaned, phase: .began, event: event)
+         }
+ 
+         override open func pressesEnded(
+             _ presses: Set<UIPress>,
+-            with _: UIPressesEvent?
++            with event: UIPressesEvent?
+         ) {
+-            for press in presses {
++            let loaned = presses.filter { pressesLoanedToInputMethod.contains(ObjectIdentifier($0)) }
++            for press in presses.subtracting(loaned) {
+                 guard let key = press.key else { continue }
+                 handleKeyPress(key, action: GHOSTTY_ACTION_RELEASE)
+             }
++            loanToInputMethod(loaned, phase: .ended, event: event)
+             hardwareKeyHandled = false
+         }
+ 
+@@ -35,8 +43,51 @@
+             _ presses: Set<UIPress>,
+             with event: UIPressesEvent?
+         ) {
++            let loaned = presses.filter { pressesLoanedToInputMethod.contains(ObjectIdentifier($0)) }
++            loanToInputMethod(loaned, phase: .cancelled, event: event)
+             hardwareKeyHandled = false
+-            super.pressesCancelled(presses, with: event)
++            super.pressesCancelled(presses.subtracting(loaned), with: event)
++        }
++
++        // 拼音等组字输入法下，把按键借给系统文本系统，由它回调 setMarkedText / insertText；
++        // 直接交给 UIApplication 而不走 super，避免沿 responder 链被宿主视图吞掉（SIGO-150）。
++        private func shouldDeferKeyToInputMethod(_ key: UIKey) -> Bool {
++            let flags = key.modifierFlags
++            let loan = TerminalIMEKeyRouting.shouldDeferToInputMethod(
++                language: textInputMode?.primaryLanguage,
++                hasMarkedText: inputHandler.hasMarkedText,
++                characters: key.charactersIgnoringModifiers,
++                control: flags.contains(.control),
++                command: flags.contains(.command)
++            )
++            if loan {
++                TerminalDebugLog.log(
++                    .input,
++                    "uikit key loaned to input method code=\(key.keyCode.rawValue) chars=\(TerminalDebugLog.describe(key.characters)) language=\(TerminalDebugLog.describe(textInputMode?.primaryLanguage)) marked=\(inputHandler.hasMarkedText)"
++                )
++            }
++            return loan
++        }
++
++        private enum LoanPhase { case began, ended, cancelled }
++
++        private func loanToInputMethod(
++            _ presses: Set<UIPress>,
++            phase: LoanPhase,
++            event: UIPressesEvent?
++        ) {
++            guard !presses.isEmpty else { return }
++            switch phase {
++            case .began:
++                presses.forEach { pressesLoanedToInputMethod.insert(ObjectIdentifier($0)) }
++                UIApplication.shared.pressesBegan(presses, with: event)
++            case .ended:
++                presses.forEach { pressesLoanedToInputMethod.remove(ObjectIdentifier($0)) }
++                UIApplication.shared.pressesEnded(presses, with: event)
++            case .cancelled:
++                presses.forEach { pressesLoanedToInputMethod.remove(ObjectIdentifier($0)) }
++                UIApplication.shared.pressesCancelled(presses, with: event)
++            }
+         }
+ 
+         func handleKeyPress(
+diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+UITextInput.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+UITextInput.swift
+index f2fc42e015abe04eb3c9f5c2ced4b2f9771ee820..bab25bda6a0f4413f7ce6651a683870f9685751f 100644
+--- a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+UITextInput.swift
++++ b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView+UITextInput.swift
+@@ -257,10 +257,16 @@
+         // MARK: - UITextInput Geometry
+ 
+         open func firstRect(for range: UITextRange) -> CGRect {
+-            if let range = range as? TerminalTextRange {
+-                return rectForRange(range)
++            let rect = if let range = range as? TerminalTextRange {
++                rectForRange(range)
++            } else {
++                markedTextRect()
+             }
+-            return markedTextRect()
++            TerminalDebugLog.log(
++                .ime,
++                "firstRect range=\((range as? TerminalTextRange).map { "\($0.location)+\($0.length)" } ?? "other") rect=\(NSCoder.string(for: rect))"
++            )
++            return rect
+         }
+ 
+         open func caretRect(for position: UITextPosition) -> CGRect {
+@@ -326,103 +332,55 @@
+             for _: UITextRange
+         ) {}
+ 
+-        private func imeRect() -> CGRect {
+-            guard let surface else { return .zero }
+-            let point = surface.imePoint()
+-            return CGRect(
+-                x: point.x,
+-                y: point.y,
+-                width: point.width,
+-                height: point.height
++        // 光标与预编辑矩形统一由 TerminalIMEGeometry 换算：ime point 的 y 是格子底边、
++        // x 是格子中点、width 是未缩放的预编辑总宽，不能直接当格子用（SIGO-150）。
++        private func imeGeometry() -> TerminalIMEGeometry {
++            var imePoint = CGRect.zero
++            if let surface {
++                let point = surface.imePoint()
++                imePoint = CGRect(x: point.x, y: point.y, width: point.width, height: point.height)
++            }
++            return TerminalIMEGeometry(
++                imePoint: imePoint,
++                cellWidth: cellWidthPoints(),
++                markedText: inputHandler.markedText ?? ""
+             )
+         }
+ 
+         private func markedTextRect() -> CGRect {
+-            let baseRect = imeRect()
+-            guard
+-                inputHandler.documentLength > 0,
+-                let range = markedTextRange as? TerminalTextRange
+-            else {
+-                return baseRect
++            let geometry = imeGeometry()
++            guard let range = markedTextRange as? TerminalTextRange else {
++                return geometry.cursorCell
+             }
+-
+-            return rect(for: range, in: baseRect, fallbackWidth: baseRect.width)
++            return geometry.rect(
++                for: NSRange(location: range.location, length: range.length),
++                minimumWidth: geometry.cursorCell.width
++            )
+         }
+ 
+         private func rectForRange(_ range: TerminalTextRange) -> CGRect {
+-            rect(for: range, in: imeRect(), fallbackWidth: 2)
++            imeGeometry().rect(
++                for: NSRange(location: range.location, length: range.length),
++                minimumWidth: 2
++            )
+         }
+ 
+         private func caretRectForPosition(_ position: UITextPosition) -> CGRect {
+-            let baseRect = imeRect()
+-            let cellWidth = compositionCellWidth(in: baseRect)
+-            guard inputHandler.documentLength > 0 else {
+-                let rect = CGRect(
+-                    x: baseRect.minX,
+-                    y: baseRect.minY,
+-                    width: cellWidth,
+-                    height: baseRect.height
+-                )
+-                TerminalDebugLog.log(
+-                    .ime,
+-                    "caretRect empty position base=\(NSCoder.string(for: baseRect)) rect=\(NSCoder.string(for: rect))"
+-                )
+-                return rect
++            let geometry = imeGeometry()
++            let index = if let position = position as? TerminalTextPosition {
++                min(max(position.index, 0), inputHandler.documentLength)
++            } else {
++                inputHandler.documentLength
+             }
+-
+-            guard let position = position as? TerminalTextPosition else {
+-                let rect = CGRect(
+-                    x: baseRect.maxX,
+-                    y: baseRect.minY,
+-                    width: cellWidth,
+-                    height: baseRect.height
+-                )
+-                TerminalDebugLog.log(
+-                    .ime,
+-                    "caretRect fallback base=\(NSCoder.string(for: baseRect)) rect=\(NSCoder.string(for: rect))"
+-                )
+-                return rect
+-            }
+-
+-            let clampedIndex = min(max(position.index, 0), inputHandler.documentLength)
+-            let x = baseRect.minX + CGFloat(clampedIndex) * cellWidth
+-            let rect = CGRect(
+-                x: x,
+-                y: baseRect.minY,
+-                width: cellWidth,
+-                height: baseRect.height
+-            )
++            let rect = geometry.caretRect(at: index)
+             TerminalDebugLog.log(
+                 .ime,
+-                "caretRect index=\(clampedIndex) base=\(NSCoder.string(for: baseRect)) cellWidth=\(String(format: "%.2f", cellWidth)) rect=\(NSCoder.string(for: rect))"
++                "caretRect index=\(index) cell=\(NSCoder.string(for: geometry.cursorCell)) rect=\(NSCoder.string(for: rect))"
+             )
+             return rect
+         }
+ 
+-        private func rect(
+-            for range: TerminalTextRange,
+-            in baseRect: CGRect,
+-            fallbackWidth: CGFloat
+-        ) -> CGRect {
+-            let documentLength = max(inputHandler.documentLength, 1)
+-            let cellWidth = compositionCellWidth(in: baseRect)
+-            let location = min(max(range.location, 0), documentLength)
+-            let length = max(range.length, 0)
+-            let x = baseRect.minX + CGFloat(location) * cellWidth
+-            let width = max(CGFloat(length) * cellWidth, fallbackWidth)
+-            return CGRect(
+-                x: x,
+-                y: baseRect.minY,
+-                width: width,
+-                height: baseRect.height
+-            )
+-        }
+-
+-        private func compositionCellWidth(in baseRect: CGRect) -> CGFloat {
+-            if baseRect.width > 0 {
+-                return max(baseRect.width, 2)
+-            }
+-
++        private func cellWidthPoints() -> CGFloat {
+             guard let size = surface?.size() else { return 2 }
+             let scale = resolvedDisplayScale()
+             guard scale > 0 else { return CGFloat(max(size.cellWidthPixels, 2)) }
+@@ -430,18 +388,10 @@
+         }
+ 
+         private func textIndex(for point: CGPoint) -> Int {
+-            let baseRect = imeRect()
+-            guard inputHandler.documentLength > 0 else { return 0 }
+-
+-            let cellWidth = compositionCellWidth(in: baseRect)
+-            guard cellWidth > 0 else { return 0 }
+-
+-            let relativeX = point.x - baseRect.minX
+-            let rawIndex = Int((relativeX / cellWidth).rounded(.down))
+-            let index = min(max(rawIndex, 0), inputHandler.documentLength)
++            let index = imeGeometry().utf16Index(atX: point.x)
+             TerminalDebugLog.log(
+                 .ime,
+-                "textIndex point=\(NSCoder.string(for: point)) base=\(NSCoder.string(for: baseRect)) cellWidth=\(String(format: "%.2f", cellWidth)) index=\(index)"
++                "textIndex point=\(NSCoder.string(for: point)) index=\(index)"
+             )
+             return index
+         }
+diff --git a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView.swift b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView.swift
+index 7bb1e9861c9640c197321a9eff2cd7f9e087c0a1..b2feb73da4e747fc13991d7bdc31249a46a6c94a 100644
+--- a/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView.swift
++++ b/ios/vendor/GhosttyTerminal/Platform/UIKit/UITerminalView.swift
+@@ -28,6 +28,8 @@
+         #endif
+         lazy var selectionContextMenuInteraction = UIContextMenuInteraction(delegate: self)
+         var hardwareKeyHandled = false
++        /// 借给系统输入法的按键（SIGO-150），按下与抬起要成对交给同一处。
++        var pressesLoanedToInputMethod = Set<ObjectIdentifier>()
+         let touchScrollMultiplier: CGFloat = 3.0
+         #if !targetEnvironment(macCatalyst)
+             var currentFontSize: Float = 14
