@@ -11,12 +11,16 @@ const MAX_RESTART_DELAY_MS = 30_000;
  * 兜底只防进程号被复用导致盯不到退出。
  */
 const EXTERNAL_RETRY_MS = 60_000;
+/** 启动前确认已有 Companion 在服务最多等这么久；超时按没有，自己托管（拿不到锁时子进程会回报持有者）。 */
+const PROBE_TIMEOUT_MS = 2_000;
 
 /**
  * 在 utility process 里托管 Companion。意外退出时按退避重启；stop() 先请求优雅停止
  * （关闭监听、断开中继、关闭本地存储），超时再强制结束。
- * 状态目录已被另一个 Companion（通常是命令行的 sigo）持有时进入 `external`：停掉这次启动，桌面作为客户端
- * 经本机凭据连它，不负责它的生命周期；盯住持有者进程，它退出后转入 `restarting` 接手托管，拿到锁后回到 `running`。
+ * 状态目录已被另一个 Companion（通常是命令行的 sigo）持有时进入 `external`：桌面作为客户端经本机凭据连它，
+ * 不负责它的生命周期；盯住持有者进程，它退出后转入 `restarting` 接手托管，拿到锁后回到 `running`。
+ * {@link launch} 先经 `probe` 确认（本机凭据 + loopback），确认在服务就不起子进程；没确认到才起子进程，
+ * 子进程拿不到锁时回报持有者，同样进入 `external`。
  * 宿主只管生命周期（ADR-0014）：工作台窗口经 loopback 以本机主人身份访问 Companion，不经宿主消息同步状态。
  */
 export class CompanionHost {
@@ -33,16 +37,20 @@ export class CompanionHost {
   /** 等 Companion 可用的请求（{@link whenServing}）；状态变成可用时一起放行。 */
   readonly #waiting = new Set<() => void>();
   readonly #onStateChange: (state: CompanionHostState) => void;
+  readonly #probe: (signal: AbortSignal) => Promise<CompanionHolder | undefined>;
 
   constructor(
     entry: string,
     options: {
       /** 托管状态变化时回调（主进程再推给渲染进程和托盘）。 */
       onStateChange?: (state: CompanionHostState) => void;
+      /** 状态目录上已在服务的 Companion 的持有者；没有时为 undefined（见 `findServingCompanion`）。 */
+      probe?: (signal: AbortSignal) => Promise<CompanionHolder | undefined>;
     },
   ) {
     this.#entry = entry;
     this.#onStateChange = options.onStateChange ?? (() => undefined);
+    this.#probe = options.probe ?? (() => Promise.resolve(undefined));
   }
 
   /** 当前托管状态。 */
@@ -90,6 +98,26 @@ export class CompanionHost {
       this.#waiting.add(release);
       signal.addEventListener("abort", abort, { once: true });
     });
+  }
+
+  /**
+   * 启动或复查：已有 Companion 在服务就直接连它（`external`），不起子进程去抢锁；否则自己托管。
+   * 也用于 `external` 时的兜底复查（防进程号复用导致盯不到持有者退出）。
+   */
+  async launch(): Promise<void> {
+    if (this.#stopping || this.#child) return;
+    const holder = await this.#probe(AbortSignal.timeout(PROBE_TIMEOUT_MS));
+    if (this.#stopping || this.#child) return;
+    if (holder) this.#adopt(holder);
+    else this.start();
+  }
+
+  /** 连已在服务的 Companion：不起子进程，盯住持有者，它退出后接手托管。 */
+  #adopt(holder: CompanionHolder) {
+    clearTimeout(this.#restartTimer);
+    this.#unwatchHolder?.();
+    this.#setState({ state: "external", holder });
+    this.#awaitHolderExit(holder);
   }
 
   start(): void {
@@ -140,7 +168,7 @@ export class CompanionHost {
       this.#setState({ state: "restarting" });
       this.start();
     });
-    this.#restartTimer = setTimeout(() => this.start(), EXTERNAL_RETRY_MS);
+    this.#restartTimer = setTimeout(() => void this.launch(), EXTERNAL_RETRY_MS);
   }
 
   async stop(): Promise<void> {

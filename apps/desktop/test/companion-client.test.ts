@@ -7,7 +7,11 @@ import { join } from "node:path";
 import { LocalOwnerAuth } from "@sigo/access/server";
 import { afterEach, expect, test } from "vitest";
 
-import { CompanionClient, CompanionUnavailable } from "../src/companion-client.ts";
+import {
+  CompanionClient,
+  CompanionUnavailable,
+  findServingCompanion,
+} from "../src/companion-client.ts";
 
 // 桌面主进程经 loopback 转发给 Companion（ADR-0014）。这里用真实的本机主人认证（LocalOwnerAuth）
 // 起一个最小的「Companion」：`/api/local/session` 兑换 token，`/api/echo` 只认本机主人 cookie，
@@ -21,6 +25,9 @@ interface FakeCompanion {
   /** 流请求的连接断开次数。 */
   streamsClosed: number;
 }
+
+/** 假 Companion 报告的单实例锁持有者（命令行的 sigo）。 */
+const HOLDER = { host: "cli", pid: 4242, startedAt: 1_700_000_000_000 };
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -57,6 +64,11 @@ async function startFake(directory: string, port = 0): Promise<FakeCompanion> {
         return response.end(JSON.stringify({ error: "local_owner_required" }));
       }
       fake.sessions.push(session);
+      if (request.url === "/api/companion") {
+        request.resume();
+        response.writeHead(200, { "Content-Type": "application/json" });
+        return response.end(JSON.stringify(HOLDER));
+      }
       if (request.url === "/api/stream") {
         response.writeHead(200, { "Content-Type": "application/x-ndjson" });
         response.write("first\n");
@@ -173,4 +185,15 @@ test("等不到 Companion 或没有凭据：按不可用失败，不发请求", 
     signal: AbortSignal.timeout(50),
   });
   await expect(pending).rejects.toThrow("timeout");
+});
+
+test("启动前确认状态目录上已有 Companion 在服务：凭本机凭据问到它的持有者；没有凭据或连不上都算没有", async () => {
+  const directory = stateDirectory();
+  const signal = () => AbortSignal.timeout(5_000);
+  expect(await findServingCompanion(directory, signal())).toBeUndefined();
+  const fake = await startFake(directory);
+  expect(await findServingCompanion(directory, signal())).toEqual(HOLDER);
+  // 停掉后凭据文件还在（上一轮留下的）：连不上，照样算没有。
+  await stopFake(fake);
+  expect(await findServingCompanion(directory, signal())).toBeUndefined();
 });

@@ -6,6 +6,11 @@ import {
   readLocalCredential,
   type LocalCredential,
 } from "@sigo/access/server";
+import {
+  COMPANION_STATUS_PATH,
+  companionStatusSchema,
+  type CompanionHolder,
+} from "@sigo/environment/contract";
 import { z } from "zod";
 
 // 桌面主进程作为本机 Companion 的客户端（ADR-0014）：读状态目录里的本机凭据签一次性 token，
@@ -232,5 +237,35 @@ export class OwnerSession {
     if (!value) throw new CompanionUnavailable(new Error(`local session ${reply.status}`));
     this.#cookie = { credential, value };
     return value;
+  }
+}
+
+/**
+ * 状态目录上是否已有 Companion 在服务（通常是命令行先起的 sigo）：凭状态目录里的本机凭据经 loopback 以本机主人身份
+ * 读它的状态，回报单实例锁的持有者。凭据缺失、连不上、兑换失败或回复不合格都按没有处理（返回 undefined）。
+ * 桌面启动时先问这一次，确认在跑就直接作为客户端连它，不起 utility process 去抢锁。
+ */
+export async function findServingCompanion(
+  stateDirectory: string,
+  signal: AbortSignal,
+): Promise<CompanionHolder | undefined> {
+  const session = new CompanionClient({ stateDirectory }).session();
+  try {
+    const response = await session.fetch({
+      method: "POST",
+      path: COMPANION_STATUS_PATH,
+      contentType: "application/json",
+      body: new TextEncoder().encode("{}"),
+      signal,
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return undefined;
+    }
+    const status = companionStatusSchema.safeParse(await response.json());
+    return status.success ? status.data : undefined;
+  } catch {
+    // 没有在服务的 Companion（或上一轮留下的凭据）：由调用方自己托管。
+    return undefined;
   }
 }

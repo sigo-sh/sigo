@@ -48,6 +48,11 @@ function companionPids(electron: ElectronApplication) {
   );
 }
 
+/** 主进程至今 fork 过几次 utility process（托盘探针记下）。 */
+function utilityForks(electron: ElectronApplication) {
+  return electron.evaluate(() => Reflect.get(globalThis, "sigoUtilityForks") as number);
+}
+
 /** 与桌面夹具同一套隔离目录：命令行 Companion 和桌面读同一个状态目录、扫描同一个 core 目录。 */
 function cliEnv(root: string, service?: URL): NodeJS.ProcessEnv {
   return {
@@ -136,10 +141,12 @@ test("命令行 Companion 先运行：桌面直接连上它照常查看与输入
   await page.getByRole("link", { name: "查看我的电脑" }).click();
   await expectOnline(page);
 
-  // 起桌面（同一个状态目录）：工作台经命令行的 Companion 打开探针终端，输入落到探针。
+  // 起桌面（同一个状态目录）：先经本机凭据确认命令行的 Companion 在服务，不起子进程去抢锁；
+  // 工作台经它打开探针终端，输入落到探针。
   app = await launchDesktop(root, site.service.origin);
   const window = await app.firstWindow({ timeout: 10_000 });
   const path = await probePath(window);
+  expect(await utilityForks(app)).toBe(0);
   await window.evaluate((target) => {
     history.pushState(null, "", target);
     dispatchEvent(new PopStateEvent("popstate"));
@@ -155,9 +162,10 @@ test("命令行 Companion 先运行：桌面直接连上它照常查看与输入
   await expect(hosting).toContainText("Companion 由命令行运行");
   await expect(hosting).toContainText(`进程 ${cli.pid}`);
 
-  // 全程只有命令行这一个 Companion：桌面不留托管进程，锁仍归命令行；Web 每次刷新都在线，不来回跳。
+  // 全程只有命令行这一个 Companion：桌面从没起过托管进程，锁仍归命令行；Web 每次刷新都在线，不来回跳。
   for (let sample = 0; sample < 3; sample++) {
     expect(await companionPids(app)).toEqual([]);
+    expect(await utilityForks(app)).toBe(0);
     expect(runStatus(env).output).toContain(`Companion 正在运行：命令行（进程 ${cli.pid}，`);
     await page.reload();
     await expectOnline(page);

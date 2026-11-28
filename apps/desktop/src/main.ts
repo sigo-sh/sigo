@@ -21,7 +21,7 @@ import {
 } from "electron";
 
 import { DesktopAccount } from "./account.ts";
-import { CompanionClient, type OwnerSession } from "./companion-client.ts";
+import { CompanionClient, findServingCompanion, type OwnerSession } from "./companion-client.ts";
 import { CompanionEnvironment } from "./companion-environment.ts";
 import { CompanionHost } from "./companion-host.ts";
 import { watchPresence } from "./desktop-presence.ts";
@@ -159,6 +159,8 @@ async function start() {
         // Companion 重启或换了宿主后不记得桌面的离开状态：按最近一次重新报告（窗口自己补报焦点）。
         if (companion.serving && presence) reportPresence(presence);
       },
+      // 命令行的 Companion 先在运行：经状态目录里的本机凭据确认，直接连它，不起子进程抢锁。
+      probe: (signal) => findServingCompanion(stateDirectory, signal),
     },
   );
   // 一台电脑一个环境服务（ADR-0014）：工作台窗口与主进程都是 Companion 的本机主人客户端，主进程不持有环境状态。
@@ -194,7 +196,7 @@ async function start() {
     hostRequest("/api/handoff/presence", report).catch((error: unknown) => console.error(error));
   }
   // 开发模式不托管第二个 Companion：它会和开发入口的 Companion 抢状态目录（开发 Companion 重启的间隙）。
-  if (!dev) companion.start();
+  if (!dev) void companion.launch();
   // 所有退出路径（托盘、应用菜单、Dock、Cmd+Q）：在线时先确认，再停掉 Companion 放行。
   const quitGuard = new QuitGuard({
     needsConfirmation: () => tray?.status.kind === "online",
