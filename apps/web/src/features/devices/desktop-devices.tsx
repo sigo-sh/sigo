@@ -1,21 +1,17 @@
 import { Alert, AlertDescription, Button, Skeleton } from "../../ui/index.ts";
-import {
-  useDesktopAccount,
-  useLocalDeviceAction,
-  useLocalDevices,
-} from "../desktop/use-desktop.ts";
 import { ApprovalBanner, ApprovalPolicyRow } from "./approval-views.tsx";
 import { AddPhoneButton } from "./desktop-add-phone.tsx";
 import { DeviceRow, NewDeviceBanner } from "./device-views.tsx";
+import { useOwnerDeviceAction, useOwnerDevices } from "./owner-devices.ts";
+import { RevokedDevices } from "./revoked-devices.tsx";
 
-// 桌面上的「能访问这台电脑的设备」：DeskDevices 画板的设备一节。数据与操作都在环境本机，
-// 横幅、设备行和「新设备需批准」开关放在同一个框里。
+// 本机主人的「能访问这台电脑的设备」：DeskDevices 画板的设备一节，桌面与本机浏览器共用。数据与操作都经
+// Companion 的 `/api/access/*` 写环境本地，横幅、设备行、撤销过的设备和「新设备需批准」开关放在同一个框里。
 
 /** 设置页里的设备一节。 */
 export function DesktopDevices() {
-  const devices = useLocalDevices();
-  const act = useLocalDeviceAction();
-  const account = useDesktopAccount().data;
+  const devices = useOwnerDevices();
+  const act = useOwnerDeviceAction();
   const data = devices.data;
   const unconfirmed = data?.devices.filter(({ confirmed }) => !confirmed) ?? [];
   return (
@@ -24,7 +20,7 @@ export function DesktopDevices() {
         <h2 id="local-devices-heading" className="m-0 flex-1 text-body font-semibold">
           能访问这台电脑的设备
         </h2>
-        {account?.kind === "signed_in" && <AddPhoneButton account={account} />}
+        <AddPhoneButton />
       </div>
       {act.isError && (
         <Alert variant="destructive">
@@ -83,6 +79,11 @@ export function DesktopDevices() {
               ))}
             </ul>
           )}
+          <RevokedDevices
+            devices={data.revoked}
+            pending={act.isPending}
+            onRestore={(deviceId) => act.mutate({ action: "restore", deviceId })}
+          />
           <div className="border-t border-line px-4 py-3.5">
             <ApprovalPolicyRow
               policy={data.policy}
@@ -96,9 +97,9 @@ export function DesktopDevices() {
   );
 }
 
-/** 待处理的设备通知数（新设备待确认、批准请求）：工作台的账号入口上带角标。Web 和桌面以外为 0。 */
+/** 待处理的设备通知数（新设备待确认、批准请求）：工作台的账号入口上带角标。没有本机环境连接时为 0。 */
 export function useDeviceNoticeCount() {
-  const data = useLocalDevices().data;
+  const data = useOwnerDevices().data;
   if (!data) return 0;
   return data.approvals.length + data.devices.filter(({ confirmed }) => !confirmed).length;
 }

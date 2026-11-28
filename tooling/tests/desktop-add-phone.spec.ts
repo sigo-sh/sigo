@@ -1,8 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test, type ElectronApplication, type Locator } from "@playwright/test";
-import jsqr from "jsqr";
+import { expect, test, type ElectronApplication } from "@playwright/test";
 
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { addDeviceWithCode, AddDeviceRefused } from "../../contexts/access/src/client.ts";
@@ -12,6 +11,7 @@ import { nodePhone } from "./add-device-phone.ts";
 import { runDevices } from "./companion-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import { createDevice } from "./environment-client.ts";
+import { scanQrCode as scan } from "./qr-scan.ts";
 
 // Seam 2/3：桌面「添加手机」（DeskAddPhone 画板）。桌面登录后点「添加手机」，测试像手机相机一样
 // 解码页面上画出的二维码（jsQR 读像素，不读页面里的链接文本），再用 Node 侧「手机」走 @sigo/access/client
@@ -29,36 +29,6 @@ test.afterEach(async () => {
   site = undefined;
   root = undefined;
 });
-
-/** 读二维码 SVG 里的深色模块，按像素放大并加留白后交给 jsQR 解码。 */
-async function scan(qr: Locator) {
-  const { size, cells } = await qr.evaluate((svg) => {
-    const box = svg.getAttribute("viewBox")?.split(" ").map(Number) ?? [];
-    return {
-      size: box[2] ?? 0,
-      cells: [...svg.querySelectorAll("rect")].map((rect) => [
-        Number(rect.getAttribute("x")),
-        Number(rect.getAttribute("y")),
-      ]),
-    };
-  });
-  const scale = 4;
-  const quiet = 4;
-  const width = (size + quiet * 2) * scale;
-  const pixels = new Uint8ClampedArray(width * width * 4).fill(255);
-  for (const [x = 0, y = 0] of cells)
-    for (let dy = 0; dy < scale; dy++)
-      for (let dx = 0; dx < scale; dx++) {
-        const offset = (((y + quiet) * scale + dy) * width + (x + quiet) * scale + dx) * 4;
-        pixels[offset] = 0;
-        pixels[offset + 1] = 0;
-        pixels[offset + 2] = 0;
-      }
-  // jsqr 是 CommonJS，Node 的默认导入拿到的是 module.exports，函数在其 default 上。
-  const decoded = jsqr.default(pixels, width, width);
-  if (!decoded) throw new Error("QR code not readable.");
-  return decoded.data;
-}
 
 test("桌面「添加手机」：扫码一步登录并信任（开着需批准也免核对码），对话框显示已连接，同一张码不能再用 @desktop", async () => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");

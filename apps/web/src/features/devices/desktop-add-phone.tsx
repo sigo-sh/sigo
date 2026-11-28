@@ -14,19 +14,19 @@ import {
   Spinner,
 } from "../../ui/index.ts";
 import { officialService } from "../account/service-choice.ts";
-import type { DesktopAccountState } from "../desktop/desktop-workbench.ts";
+import { useSettingsLink } from "../settings/use-settings-link.ts";
 import {
-  useStopAddPhone,
+  useAddPhoneAccount,
   useAddPhoneCode,
   useAddPhoneStatus,
-  useDesktopAccount,
-} from "../desktop/use-desktop.ts";
-import { useSettingsLink } from "../settings/use-settings-link.ts";
+  useStopAddPhone,
+  type AddPhoneAccount,
+  type AddPhoneAccountState,
+} from "./add-phone.ts";
 
-// 桌面「添加手机」：DeskAddPhone 画板。二维码由主进程拼好（环境本机签的 AddDeviceTicket + 一次性登录交接），
-// 这里只负责画出来、倒计时、过期换新码，以及在手机兑换后显示「已连接」。关掉对话框即作废还没用上的码。
-
-type SignedIn = Extract<DesktopAccountState, { kind: "signed_in" }>;
+// 「添加手机」：DeskAddPhone 画板，桌面与本机浏览器共用。二维码在 add-phone.ts 拼好（环境本机签的
+// AddDeviceTicket + 一次性登录交接），这里只负责画出来、倒计时、过期换新码，以及在手机兑换后显示「已连接」。
+// 关掉对话框即作废还没用上的码。
 
 const PROVIDER_NAMES: Record<AccountProvider, string> = {
   github: "GitHub",
@@ -132,10 +132,10 @@ function AddPhoneSignedOutBody({ reason }: { reason: "signed_out" | "unlinked" }
   );
 }
 
-function LinkedAddPhoneBody({ account, onDone }: { account: SignedIn; onDone: () => void }) {
+function LinkedAddPhoneBody({ account, onDone }: { account: AddPhoneAccount; onDone: () => void }) {
   const [attempt, setAttempt] = useState(0);
   const now = useClock();
-  const code = useAddPhoneCode(attempt);
+  const code = useAddPhoneCode(attempt, account);
   const active = code.data && "link" in code.data ? code.data : undefined;
   const status = useAddPhoneStatus(attempt, Boolean(active));
   const redeemed = status.data?.state === "redeemed" ? status.data.device : undefined;
@@ -151,8 +151,9 @@ function LinkedAddPhoneBody({ account, onDone }: { account: SignedIn; onDone: ()
     return () => clearTimeout(timer);
   }, [expiresAt]);
 
-  const provider = account.provider && PROVIDER_NAMES[account.provider];
-  const server = officialService?.host === account.server ? "官方服务器" : account.server;
+  const { display } = account;
+  const provider = display.provider && PROVIDER_NAMES[display.provider];
+  const server = officialService?.host === display.server ? "官方服务器" : display.server;
   return (
     <>
       <div className="flex flex-wrap gap-7 px-6 pt-4.5 pb-6">
@@ -194,12 +195,12 @@ function LinkedAddPhoneBody({ account, onDone }: { account: SignedIn; onDone: ()
               aria-hidden="true"
               className="grid size-6 flex-none place-items-center rounded-full bg-accent-dim text-caption font-semibold text-accent"
             >
-              {account.account.name.slice(0, 1).toUpperCase()}
+              {display.name.slice(0, 1).toUpperCase()}
             </span>
             <span className="flex flex-1 flex-col">
-              <span className="font-medium">{account.account.name}</span>
+              <span className="font-medium">{display.name}</span>
               <span className="text-body-sm text-fg-muted">
-                {provider ? `${provider} 账号` : account.account.email} · {server}
+                {provider ? `${provider} 账号` : display.email} · {server}
               </span>
             </span>
           </div>
@@ -248,29 +249,26 @@ function LinkedAddPhoneBody({ account, onDone }: { account: SignedIn; onDone: ()
 }
 
 /** 对话框正文：已登录并挂到账号时出二维码；未登录也能打开，只提示先去登录。 */
-function AddPhoneBody({
-  account,
-  onDone,
-}: {
-  account: DesktopAccountState | undefined;
-  onDone: () => void;
-}) {
-  if (!account || account.kind !== "signed_in")
-    return <AddPhoneSignedOutBody reason="signed_out" />;
-  if (account.link !== "linked") return <AddPhoneSignedOutBody reason="unlinked" />;
-  return <LinkedAddPhoneBody account={account} onDone={onDone} />;
+function AddPhoneBody({ account, onDone }: { account: AddPhoneAccountState; onDone: () => void }) {
+  if (account.kind === "pending")
+    return (
+      <div className="grid place-items-center px-6 py-6">
+        <Spinner />
+      </div>
+    );
+  if (account.kind !== "ready") return <AddPhoneSignedOutBody reason={account.kind} />;
+  return <LinkedAddPhoneBody account={account.account} onDone={onDone} />;
 }
 
 /** 添加手机对话框：共用外壳；正文按账号状态决定出二维码还是提示先登录。 */
 export function AddPhoneDialog({
   open,
   onOpenChange,
-  account,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  account: DesktopAccountState | undefined;
 }) {
+  const account = useAddPhoneAccount();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -307,7 +305,6 @@ export function AddPhoneDialog({
 /** 侧栏底栏的「添加手机」：未登录也能打开，对话框里提示先去账号与设备登录。 */
 export function AddPhoneFooterButton() {
   const [open, setOpen] = useState(false);
-  const account = useDesktopAccount().data;
   const stopAddPhone = useStopAddPhone();
   function change(next: boolean) {
     setOpen(next);
@@ -334,20 +331,21 @@ export function AddPhoneFooterButton() {
         </svg>
         <span className="flex-1 text-left">添加手机</span>
       </button>
-      <AddPhoneDialog open={open} onOpenChange={change} account={account} />
+      <AddPhoneDialog open={open} onOpenChange={change} />
     </>
   );
 }
 
 /** 设备一节标题行右侧的「添加手机」按钮与对话框；只在已登录且这台电脑已挂到账号时出现。 */
-export function AddPhoneButton({ account }: { account: SignedIn }) {
+export function AddPhoneButton() {
   const [open, setOpen] = useState(false);
   const stopAddPhone = useStopAddPhone();
+  const account = useAddPhoneAccount();
   function change(next: boolean) {
     setOpen(next);
     if (!next) stopAddPhone();
   }
-  if (account.link !== "linked") return null;
+  if (account.kind !== "ready") return null;
   return (
     <>
       <Button type="button" size="small" onClick={() => change(true)}>
@@ -365,7 +363,7 @@ export function AddPhoneButton({ account }: { account: SignedIn }) {
         </svg>
         添加手机
       </Button>
-      <AddPhoneDialog open={open} onOpenChange={change} account={account} />
+      <AddPhoneDialog open={open} onOpenChange={change} />
     </>
   );
 }
