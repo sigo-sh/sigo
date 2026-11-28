@@ -119,5 +119,5 @@ test("hc server status --json 的输出按外部输入校验：只取 pid 与版
     version: "0.9.1",
   });
   for (const stdout of ['{"pid":"4242","version":"0.9.1"}', '{"pid":4242}', "null", "not json"])
-    expect(readServerStatus(stdout), stdout).toBeUndefined();
+    expect(readServerStatus(stdout)).toBeUndefined();
 });
