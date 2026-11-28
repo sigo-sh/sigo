@@ -6,8 +6,8 @@ import { execFileSync } from "node:child_process";
 /** 会话本身和编排者的等待循环，不算残留。 */
 const AGENT_CLI = /^(?:\S*\/)?(?:claude|codex|opencode|pi)(?:\s|$)/;
 const ORCHESTRATOR_WAIT = /\bhc wait\b/;
-/** Claude Code 为防睡眠挂的 caffeinate，随会话结束，不是残留。 */
-const CAFFEINATE = /^(?:\S*\/)?caffeinate(?:\s|$)/;
+/** 会话附带的系统进程：防睡眠的 caffeinate、通知 hook 放的提示音 afplay，随会话或自行结束，不是残留。 */
+const SESSION_EXTRAS = /^(?:\S*\/)?(?:caffeinate|afplay)(?:\s|$)/;
 
 /**
  * 从进程表里挑出属于这个 worktree 的残留进程。
@@ -35,7 +35,7 @@ export function leftoversOf(rows, { dir, self }) {
       !ancestors.has(row.pid) &&
       !AGENT_CLI.test(row.command) &&
       !ORCHESTRATOR_WAIT.test(row.command) &&
-      !CAFFEINATE.test(row.command) &&
+      !SESSION_EXTRAS.test(row.command) &&
       !(row.pgid && groups.has(row.pgid)) &&
       (inside(row.cwd) || mentions(row.command)),
   );

@@ -43,7 +43,7 @@ test("残留进程：会话 CLI、当前命令的祖先、编排者的 hc wait �
   for (const pid of [10, 11, 12, 30, 40, 41]) assert.equal(found.has(pid), false, `pid ${pid}`);
 });
 
-test("残留进程：调用命令同组的管道进程和 caffeinate 不算，会话 CLI 的进程组照查", () => {
+test("残留进程：调用命令同组的管道进程、caffeinate 和提示音 afplay 不算，会话 CLI 的进程组照查", () => {
   const piped = [
     { pid: 10, ppid: 1, pgid: 10, cwd: dir, command: "claude --model opus" },
     { pid: 50, ppid: 10, pgid: 50, cwd: dir, command: "/bin/zsh -c node cli.mjs close | head -5" },
@@ -51,6 +51,13 @@ test("残留进程：调用命令同组的管道进程和 caffeinate 不算，�
     { pid: 52, ppid: 50, pgid: 50, cwd: dir, command: "head -5" },
     { pid: 53, ppid: 50, pgid: 50, cwd: dir, command: "tail -f /tmp/log" },
     { pid: 60, ppid: 10, pgid: 60, cwd: dir, command: "/usr/bin/caffeinate -i -t 300" },
+    {
+      pid: 63,
+      ppid: 1,
+      pgid: 63,
+      cwd: dir,
+      command: "afplay /System/Library/Sounds/Bottle.aiff -v 3",
+    },
     { pid: 61, ppid: 10, pgid: 10, cwd: dir, command: "node apps/companion/dist/main.js start" },
     { pid: 62, ppid: 1, pgid: 62, cwd: dir, command: "tail -f apps/companion.log" },
   ];

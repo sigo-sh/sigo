@@ -14,6 +14,10 @@
 
 同一批并行的票会共同新建或改动的骨架（包内 `vitest.config.ts`、根 `projects` 登记、`CompanionHost`、测试夹具），在路由表下列一行「共享骨架：<文件> 由 SIGO-<n> 建」。派发给其他票的 prompt 里写明这一点：先等它合入再用，或者只追加、不重建。
 
+一张票加了会影响共享夹具的全局行为（首次引导、限流、默认开关），implementer 在笔记顶部写一行「影响夹具：<文件>」。编排者合入这类票后，先在 integration branch 跑受影响的 spec，再合下一张。
+
+修本票范围外的共性问题（间歇失败、夹具缺陷）前，implementer 先在共享笔记目录的 `shared-fixes.md` 登记「问题 → 由 SIGO-<n> 修」；已登记的问题照登记的票合入后的结果用，不另修。编排者派专门修复前也先查这份。
+
 ## Implementer 判据
 
 模型经 Agent 工具的 `model` 参数指定，subagent 类型用 `general-purpose`（`fork` 忽略 `model`）。
@@ -74,11 +78,15 @@ bash .agents/skills/worktree/worktree-manager.sh create <票分支> <integration
 | 合入 integration branch             | —             | `in_review`（`close --in-review`）             |
 | 收尾验收完成                        | 见「收尾」    | 见「收尾」                                     |
 
+派依赖某票的 implementer 前，先把那张前置票 `close --in-review`：`start --here` 按 stage 屏障校验，前置票还在 `in_progress` 会被拒。
+
 Multica 的 stage 屏障认 `done`/`cancelled`/`in_review`，子票合入即转 `in_review`，看板上的 frontier 就与编排者一致。编排者仍以「已合入 integration branch 的子票」加正文的 `Blocked by:` 行计算 frontier。
 
 ## 质量门分工
 
-并行的 implementer 各自跑 `pnpm check` 时，机器负载会到 20 以上，Playwright 容易间歇超时。implementer 碰到超时时按 `e2e` skill「失败诊断」的间歇超时判据处理，并在报告里写清判定依据。最终结论以编排者在 integration branch 上、机器空闲时跑的那一次完整 `pnpm check` 为准。
+`pnpm check` 在所有 worktree 间排队：同一时刻只跑一份（锁在 `<git common dir>/sigo-check/run.lock`），后来者打印「排队」并等待。并行 implementer 的 check 会串行完成，不再因负载互相拖超时。最终结论以编排者在 integration branch 上跑的那一次完整 `pnpm check` 为准。
+
+编排者在 integration 检出跑 `close` 时用前台命令；`Monitor` 等待循环、后台 shell 的工作目录落在该检出里会被 `close` 判为残留进程。
 
 ## 收尾
 

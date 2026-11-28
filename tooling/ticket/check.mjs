@@ -1,7 +1,7 @@
 // pnpm check 记录：按工作区内容的 tree hash 存，证明「这份代码树跑过整份质量门且全绿」。
 // 记录在 <git common dir>/sigo-check/<tree>.json，所有 worktree 共用；同一份 tree 在哪个检出跑过都算数。
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 
@@ -30,10 +30,16 @@ function writeRecord(cwd, record) {
  * 跑整份质量门并记录。跑的过程中工作区内容变了（格式化、生成物入库）就不记，避免记录与代码不符。
  * @returns {number} 质量门退出码；内容漂移时为 1
  */
-export function runCheck(cwd, { run = defaultRun, now = () => new Date() } = {}) {
+export function runCheck(cwd, { run = defaultRun, now = () => new Date(), lock = checkLock } = {}) {
   const tree = workingTree(cwd);
+  const release = lock(cwd);
   const startedAt = now();
-  const status = run(cwd);
+  let status;
+  try {
+    status = run(cwd);
+  } finally {
+    release();
+  }
   const finishedAt = now();
   const after = workingTree(cwd);
   if (after !== tree) {
@@ -50,6 +56,62 @@ export function runCheck(cwd, { run = defaultRun, now = () => new Date() } = {})
   });
   process.stderr.write(`${status === 0 ? "✓" : "✗"} pnpm check 记录 tree ${tree.slice(0, 10)}\n`);
   return status;
+}
+
+/**
+ * 整份质量门同一时刻只跑一份：所有 worktree 共用 <git common dir>/sigo-check/run.lock。
+ * 并行的 implementer 各跑一份时负载冲到 100 以上，Playwright 随机超时，单跑又全绿；排队比重跑省。
+ * 锁文件记持有者 pid，持有者已退出就视为过期接手。
+ * @returns {() => void} 释放锁
+ */
+export function checkLock(cwd, { wait = sleep, alive = isAlive, log = logWaiting } = {}) {
+  const file = join(commonDir(cwd), "sigo-check", "run.lock");
+  mkdirSync(join(file, ".."), { recursive: true });
+  let announced = false;
+  for (;;) {
+    try {
+      writeFileSync(file, `${process.pid}\n`, { flag: "wx" });
+      return () => {
+        if (readHolder(file) === process.pid) rmSync(file, { force: true });
+      };
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+    const holder = readHolder(file);
+    if (holder === null || !alive(holder)) {
+      rmSync(file, { force: true });
+      continue;
+    }
+    if (!announced) log(holder);
+    announced = true;
+    wait(2000);
+  }
+}
+
+function readHolder(file) {
+  try {
+    const pid = Number.parseInt(readFileSync(file, "utf8"), 10);
+    return Number.isInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+function sleep(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function logWaiting(holder) {
+  process.stderr.write(`… 另一份 pnpm check 正在跑（pid ${holder}），排队等它结束\n`);
 }
 
 function defaultRun(cwd) {
