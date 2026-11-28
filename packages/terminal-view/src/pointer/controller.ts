@@ -12,10 +12,10 @@ import type { CanvasRenderer, GhosttyTerminal, SelectionManager } from "ghostty-
 
 import type { CellPoint } from "./cells.ts";
 import { ContextMenuPrep } from "./context-menu.ts";
-import { HyperlinkTracker, linkAt } from "./links.ts";
-import type { Link } from "./links.ts";
+import { LinkHover } from "./link-hover.ts";
 import { encodeMouse, mouseModes } from "./mouse-report.ts";
 import type { MouseReport } from "./mouse-report.ts";
+import { isMacPlatform } from "./platform.ts";
 import { offsetForDrag, offsetForTrackClick, onThumb, scrollbarGeometry } from "./scrollbar.ts";
 import type { ScrollbarGeometry } from "./scrollbar.ts";
 import { Selection } from "./selection.ts";
@@ -55,11 +55,6 @@ type Drag =
       readonly startOffset: number;
     };
 
-/** macOS（含 iPad 外接键盘）上 ⌘ 是打开链接的修饰键，Ctrl + 左键等同右键。 */
-function isMacPlatform(): boolean {
-  return /^(Mac|iPhone|iPad)/.test(navigator.platform);
-}
-
 // 滚轮换成上报时，一次滚动最多报几下（与全屏程序里换方向键的上限一致）。
 const MAX_WHEEL_REPORTS = 5;
 // 拖选越过上下边缘时每隔多久滚一行。
@@ -69,9 +64,8 @@ export class PointerController {
   readonly #host: PointerHost;
   readonly #selection: Selection;
   readonly #menu: ContextMenuPrep;
-  readonly #links = new HyperlinkTracker();
+  readonly #links: LinkHover;
   #drag: Drag | null = null;
-  #hovered: Link | null = null;
   #pointerInside = false;
   #scrollbarShown = false;
   #autoScroll: { timer: ReturnType<typeof setInterval>; direction: -1 | 1 } | null = null;
@@ -86,6 +80,13 @@ export class PointerController {
     });
     // 渲染器只调用 hasSelection / getSelectionCoords / getDirtySelectionRows / clearDirtySelectionRows。
     host.renderer.setSelectionManager(this.#selection.renderTarget as unknown as SelectionManager);
+    this.#links = new LinkHover({
+      root: host.root,
+      renderer: host.renderer,
+      terminal: () => host.terminal(),
+      offset: () => host.offset(),
+      requestRender: () => host.requestRender(),
+    });
     this.#menu = new ContextMenuPrep({
       root: host.root,
       input: host.input,
@@ -145,19 +146,18 @@ export class PointerController {
 
   /** 写入终端输出；顺带记下 OSC 8 链接的位置。 */
   write(data: Uint8Array | string): void {
-    this.#links.write(this.#host.terminal(), data);
+    this.#links.write(data);
   }
 
   /** 视口滚动后悬停的链接位置失效，等下一次移动再算。 */
   onScroll(): void {
-    this.#setHovered(null);
+    this.#links.hover(null);
   }
 
   /** 终端状态被重建或改尺寸：旧坐标不再可信。 */
   reset(): void {
     this.clearSelection();
     this.#links.reset();
-    this.#setHovered(null);
   }
 
   dispose(): void {
@@ -246,14 +246,7 @@ export class PointerController {
     }
     if (event.button !== 0) return;
     const point = this.#pointAt(event);
-    if (event.metaKey || (!mac && event.ctrlKey)) {
-      const link = linkAt(this.#host.terminal(), this.#links, point);
-      if (link) {
-        // 同整包 Terminal：⌘ / Ctrl + 点击在新窗口打开，不带 opener。
-        window.open(link.uri, "_blank", "noopener,noreferrer");
-        return;
-      }
-    }
+    if ((event.metaKey || (!mac && event.ctrlKey)) && this.#links.open(point)) return;
     const hadSelection = this.#selection.text() !== "";
     if (event.detail === 2) this.#selection.selectWord(point);
     else if (event.detail >= 3) this.#selection.selectLine(point.row);
@@ -284,10 +277,10 @@ export class PointerController {
     if (this.#drag || event.buttons !== 0) return;
     if (!event.shiftKey && this.#reporting()) {
       this.#report(event, "move", 3);
-      this.#setHovered(null);
+      this.#links.hover(null);
       return;
     }
-    this.#setHovered(linkAt(this.#host.terminal(), this.#links, this.#pointAt(event)));
+    this.#links.hoverAt(this.#pointAt(event));
   };
 
   #onEnter = () => {
@@ -297,37 +290,9 @@ export class PointerController {
 
   #onLeave = () => {
     this.#pointerInside = false;
-    this.#setHovered(null);
+    this.#links.hover(null);
     this.#host.requestRender();
   };
-
-  #setHovered(link: Link | null) {
-    const previous = this.#hovered;
-    if (
-      previous === link ||
-      (previous &&
-        link &&
-        previous.uri === link.uri &&
-        previous.row === link.row &&
-        previous.startCol === link.startCol &&
-        previous.endCol === link.endCol)
-    )
-      return;
-    this.#hovered = link;
-    this.#host.root.style.cursor = link ? "pointer" : "";
-    if (link) {
-      const row = link.row - this.#host.terminal().getScrollbackLength() + this.#host.offset();
-      this.#host.renderer.setHoveredLinkRange({
-        startX: link.startCol,
-        startY: row,
-        endX: link.endCol,
-        endY: row,
-      });
-    } else {
-      this.#host.renderer.setHoveredLinkRange(null);
-    }
-    this.#host.requestRender();
-  }
 
   #onDragMove = (event: MouseEvent) => {
     const drag = this.#drag;

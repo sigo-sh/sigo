@@ -17,4 +17,4 @@ export type {
   TerminalView,
   TerminalViewEvents,
   TerminalViewOptions,
-} from "./view.ts";
+} from "./view-api.ts";
