@@ -57,6 +57,8 @@ type Drag =
 
 // 滚轮换成上报时，一次滚动最多报几下（与全屏程序里换方向键的上限一致）。
 const MAX_WHEEL_REPORTS = 5;
+// 拖选越过上下边缘时每隔多久滚一行。
+const AUTO_SCROLL_INTERVAL_MS = 50;
 
 export class PointerController {
   readonly #host: PointerHost;
@@ -67,6 +69,7 @@ export class PointerController {
   #hovered: Link | null = null;
   #pointerInside = false;
   #scrollbarShown = false;
+  #autoScroll: { timer: ReturnType<typeof setInterval>; direction: -1 | 1 } | null = null;
 
   constructor(host: PointerHost) {
     this.#host = host;
@@ -262,6 +265,7 @@ export class PointerController {
   }
 
   #endDrag() {
+    this.#stopAutoScroll();
     if (!this.#drag) return;
     this.#drag = null;
     const doc = this.#host.root.ownerDocument;
@@ -334,7 +338,34 @@ export class PointerController {
     drag.moved = true;
     this.#selection.extendTo(this.#pointAt(event));
     this.#host.requestRender();
+    const rect = this.#host.canvas.getBoundingClientRect();
+    if (event.clientY < rect.top) this.#startAutoScroll(-1);
+    else if (event.clientY > rect.bottom) this.#startAutoScroll(1);
+    else this.#stopAutoScroll();
   };
+
+  /** 拖选越过边缘：按方向逐行滚动，选区头跟到视口首行或末行。-1 向上（更早的历史）。 */
+  #startAutoScroll(direction: -1 | 1) {
+    if (this.#autoScroll?.direction === direction) return;
+    this.#stopAutoScroll();
+    const timer = setInterval(() => {
+      const host = this.#host;
+      host.setOffset(host.offset() - direction);
+      this.#selection.extendTo(
+        direction < 0
+          ? this.#selection.toAbsolute(0, 0)
+          : this.#selection.toAbsolute(host.rows() - 1, host.cols() - 1),
+      );
+      host.requestRender();
+    }, AUTO_SCROLL_INTERVAL_MS);
+    this.#autoScroll = { timer, direction };
+  }
+
+  #stopAutoScroll() {
+    if (!this.#autoScroll) return;
+    clearInterval(this.#autoScroll.timer);
+    this.#autoScroll = null;
+  }
 
   #onDragEnd = (event: MouseEvent) => {
     const drag = this.#drag;

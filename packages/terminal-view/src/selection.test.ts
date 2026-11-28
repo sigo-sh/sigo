@@ -109,3 +109,22 @@ describe("选区", () => {
     expect(m.view.getSelection()).toBe("");
   });
 });
+
+describe("拖选越过边缘", () => {
+  test("拖到视图上方时自动向上滚动并扩展选区，松开后停止", async () => {
+    const m = await mountWithText(
+      Array.from({ length: 12 }, (_, index) => `line${index}`).join("\r\n"),
+    );
+    const canvas = canvasOf(m);
+    const top = canvas.getBoundingClientRect().top;
+    mouseAt(canvas, "mousedown", cellPoint(m, 5, 4));
+    mouseAt(document, "mousemove", { x: cellPoint(m, 0, 0).x, y: top - 20 }, { buttons: 1 });
+    await expect.poll(() => m.view.getScroll().offset).toBeGreaterThanOrEqual(2);
+    mouseAt(document, "mouseup", { x: cellPoint(m, 0, 0).x, y: top - 20 });
+    const stopped = m.view.getScroll().offset;
+    expect(m.view.getSelection().startsWith(`line${7 - stopped}`)).toBe(true);
+    expect(m.view.getSelection().endsWith("line11")).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(m.view.getScroll().offset).toBe(stopped);
+  });
+});
