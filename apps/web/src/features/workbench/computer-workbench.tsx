@@ -18,7 +18,7 @@ export function ComputerWorkbench() {
   const search = route.useSearch();
   const workbench = workbenchForRoute(context, selectedService(search), environmentId);
   // 桌面缺本机环境 id 时守卫已转到错误态，这里不会走到。
-  if (!workbench) return context.shell === "desktop" ? null : <MissingService />;
+  if (!workbench) return context.host ? null : <MissingService />;
   return (
     <WorkbenchContext value={workbench}>
       <WorkbenchPage search={search} />

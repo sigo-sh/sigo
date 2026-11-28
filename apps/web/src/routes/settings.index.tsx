@@ -10,7 +10,7 @@ export const Route = createFileRoute("/settings/")({
   beforeLoad: ({ context, search }) => {
     throw redirect({
       to: "/settings/$section",
-      params: { section: defaultSection(context.shell) },
+      params: { section: defaultSection(Boolean(context.host)) },
       search,
       replace: true,
     });

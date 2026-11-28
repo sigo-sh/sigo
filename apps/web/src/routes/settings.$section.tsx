@@ -14,12 +14,12 @@ import { SettingsRoutePage } from "../features/settings/settings-page.tsx";
 export const Route = createFileRoute("/settings/$section")({
   validateSearch: settingsSearchSchema,
   beforeLoad: async ({ context, location, params, search }) => {
-    enforceShell(context.shell, { page: "settings", section: params.section }, search);
+    enforceShell(Boolean(context.host), { page: "settings", section: params.section }, search);
     // 守卫已把不属于这个壳的分区转走，到这里分区名一定合法。
     const section = settingsSectionSchema.parse(params.section);
-    if (context.shell === "desktop") {
-      // preload 没给出本机环境 id 属于装配错误，交给路由错误态。
-      if (!context.localEnvironmentId) throw new Error("Missing local environment id.");
+    if (context.local) {
+      // 本机环境连接（桌面、本机浏览器）不需要账号；桌面 preload 没给出本机环境 id 属于装配错误，交给路由错误态。
+      if (!context.local.environmentId) throw new Error("Missing local environment id.");
     } else {
       const service = selectedService(search);
       await requireAccount({ queryClient: context.queryClient, service, location });

@@ -2,6 +2,7 @@ import { createContext, use, useEffect, useState, useSyncExternalStore } from "r
 
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { CoreReconnect, type ReconnectSnapshot } from "./core-reconnect.ts";
+import { useWorkbench } from "./workbench-context.ts";
 
 // 工作台和终端来源的连通状态：桌面读不到本机 core、Web 读不到远端电脑时，窗格保留最后一帧并调暗
 // （不显示各自的断线提示），恢复后窗格重新连上终端流。桌面由横幅说明（DeskStateCoreLost），
@@ -38,12 +39,14 @@ interface DirectoryQuery {
   refetch: () => unknown;
 }
 
-/** 桌面：读目录失败后按指数退避自动重读，成功后清零。返回横幅要显示的快照和「立即重连」。 */
+/** 桌面与本机浏览器：读目录失败后按指数退避自动重读，成功后清零。返回横幅要显示的快照和「立即重连」。 */
 export function useCoreReconnect(query: DirectoryQuery): {
   snapshot: ReconnectSnapshot;
   retryNow: () => void;
 } {
-  const desktop = useDesktopBridge();
+  const bridge = useDesktopBridge();
+  const { local } = useWorkbench();
+  const desktop = Boolean(bridge) || local;
   const [reconnect] = useState(() => new CoreReconnect());
   useEffect(() => () => reconnect.dispose(), [reconnect]);
   const { isError, isSuccess, isFetching, errorUpdatedAt, refetch } = query;

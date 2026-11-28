@@ -28,7 +28,7 @@ function seededClient(account: AccountSession | null) {
 
 function renderAt(path: string, queryClient = new QueryClient()) {
   const history = createMemoryHistory({ initialEntries: [path] });
-  const router = createAppRouter({ shell: "browser", queryClient }, history);
+  const router = createAppRouter({ queryClient }, history);
   render(<RouterProvider router={router} />);
   return router;
 }
@@ -195,7 +195,11 @@ const OTHER = "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
 function desktopContext(localEnvironmentId: string | undefined = LOCAL): RouterContext {
   // 守卫只读 router context 里校验过的本机环境 id，不调用 bridge。
   const desktop = { environmentId: localEnvironmentId } as unknown as DesktopWorkbench;
-  return { shell: "desktop", desktop, localEnvironmentId, queryClient: new QueryClient() };
+  return {
+    host: desktop,
+    local: { environmentId: localEnvironmentId },
+    queryClient: new QueryClient(),
+  };
 }
 
 describe("环境工作台路由", () => {
@@ -222,7 +226,7 @@ describe("环境工作台路由", () => {
 
   test("浏览器未登录打开环境工作台，去登录页并带上原地址", async () => {
     const path = `/computers/${OTHER}?${new URLSearchParams({ service: SERVICE, core: "c1", space: "s1" })}`;
-    const location = await loadAt(path, { shell: "browser", queryClient: seededClient(null) });
+    const location = await loadAt(path, { queryClient: seededClient(null) });
     expect(location.pathname).toBe("/login");
     const back = new URL(String(location.search.redirect), "http://web.test");
     expect(back.pathname).toBe(`/computers/${OTHER}`);
@@ -269,7 +273,7 @@ describe("环境工作台路由", () => {
 
   test("浏览器未登录打开终端地址，去登录页并带上原地址", async () => {
     const path = `/computers/${OTHER}/terminals/c1/t7?service=${encodeURIComponent(SERVICE)}`;
-    const location = await loadAt(path, { shell: "browser", queryClient: seededClient(null) });
+    const location = await loadAt(path, { queryClient: seededClient(null) });
     expect(location.pathname).toBe("/login");
     const back = new URL(String(location.search.redirect), "http://web.test");
     expect(back.pathname).toBe(`/computers/${OTHER}/terminals/c1/t7`);
@@ -279,7 +283,7 @@ describe("环境工作台路由", () => {
   test("浏览器打开非法的环境 id 回「我的电脑」，服务保留", async () => {
     const location = await loadAt(
       `/computers/not-a-computer?service=${encodeURIComponent(SERVICE)}`,
-      { shell: "browser", queryClient: seededClient(ADA) },
+      { queryClient: seededClient(ADA) },
     );
     expect(location.pathname).toBe("/");
     expect(location.search).toEqual({ service: SERVICE });
@@ -287,7 +291,7 @@ describe("环境工作台路由", () => {
 });
 
 describe("设置与设备路由的壳守卫", () => {
-  const browser = () => ({ shell: "browser", queryClient: seededClient(ADA) }) as const;
+  const browser = () => ({ queryClient: seededClient(ADA) });
   const withService = (path: string, extra: Record<string, string> = {}) =>
     `${path}?${new URLSearchParams({ service: SERVICE, ...extra })}`;
 
@@ -355,7 +359,6 @@ describe("设置与设备路由的壳守卫", () => {
   test("浏览器未登录打开设置或设备页，去登录页并带上原地址", async () => {
     for (const path of ["/settings/appearance", "/devices"]) {
       const location = await loadAt(withService(path), {
-        shell: "browser",
         queryClient: seededClient(null),
       });
       expect(location.pathname).toBe("/login");
@@ -366,7 +369,6 @@ describe("设置与设备路由的壳守卫", () => {
 
   test("浏览器没有登录会话时，守卫先转分区再要求登录：通用 → 外观 → 登录页", async () => {
     const location = await loadAt(withService("/settings/general"), {
-      shell: "browser",
       queryClient: seededClient(null),
     });
     expect(location.pathname).toBe("/login");
@@ -448,10 +450,79 @@ describe("未知地址", () => {
     expect(desktop.pathname).toBe("/settings/general");
     expect(desktop.search).toEqual({ computer: OTHER });
     const browser = await loadAt(`/settings?service=${encodeURIComponent(SERVICE)}`, {
-      shell: "browser",
       queryClient: seededClient(ADA),
     });
     expect(browser.pathname).toBe("/settings/appearance");
     expect(browser.search).toEqual({ service: SERVICE });
+  });
+});
+
+describe("本机环境连接 × Host 两个维度（ADR-0014）", () => {
+  /** 本机浏览器：有本机环境连接、没有 Host、没有账号会话。 */
+  const localBrowser = (): RouterContext => ({
+    local: { environmentId: LOCAL },
+    queryClient: seededClient(null),
+  });
+
+  test("本机浏览器打开根路径进本机的工作台，不要求登录", async () => {
+    const location = await loadAt("/", localBrowser());
+    expect(location.pathname).toBe(`/computers/${LOCAL}`);
+  });
+
+  test("本机浏览器打开本机工作台与终端地址，不要求登录也不要求服务", async () => {
+    expect((await loadAt(`/computers/${LOCAL}?core=c1`, localBrowser())).pathname).toBe(
+      `/computers/${LOCAL}`,
+    );
+    expect((await loadAt(`/computers/${LOCAL}/terminals/c1/t7`, localBrowser())).pathname).toBe(
+      `/computers/${LOCAL}/terminals/c1/t7`,
+    );
+  });
+
+  test("本机浏览器打开别的电脑仍经账号：未登录去登录页", async () => {
+    const path = `/computers/${OTHER}?${new URLSearchParams({ service: SERVICE })}`;
+    expect((await loadAt(path, localBrowser())).pathname).toBe("/login");
+  });
+
+  test("没有 Host 的分区按浏览器处理：通用 → 外观，外观不要求登录", async () => {
+    expect((await loadAt("/settings/general", localBrowser())).pathname).toBe(
+      "/settings/appearance",
+    );
+    expect((await loadAt("/settings", localBrowser())).pathname).toBe("/settings/appearance");
+  });
+
+  test("本机浏览器的登录页留在原处（桌面才转到设置）", async () => {
+    expect(
+      (await loadAt(`/login?service=${encodeURIComponent(SERVICE)}`, localBrowser())).pathname,
+    ).toBe("/login");
+  });
+
+  test("本机工作台的主区走同源 /api：本机读目录不带设备证明，读回 403 时提示用 sigo open 重新打开", async () => {
+    const calls: { url: string; body: string }[] = [];
+    // 浏览器按页面地址解析相对 URL；Node 的 Request 不会，测试里补上这一步。
+    const NodeRequest = Request;
+    vi.stubGlobal(
+      "Request",
+      class extends NodeRequest {
+        constructor(input: RequestInfo | URL, init?: RequestInit) {
+          super(typeof input === "string" ? new URL(input, window.location.href) : input, init);
+        }
+      },
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init);
+        calls.push({ url: new URL(request.url).pathname, body: await request.text() });
+        return new Response(JSON.stringify({ error: "local_owner_required" }), {
+          status: 403,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+    const history = createMemoryHistory({ initialEntries: [`/computers/${LOCAL}`] });
+    render(<RouterProvider router={createAppRouter(localBrowser(), history)} />);
+    expect(await screen.findByRole("heading", { name: "需要重新打开本机工作台" })).toBeVisible();
+    expect(calls).toContainEqual({ url: "/api/terminals", body: "{}" });
+    expect(calls.some(({ url }) => url === "/api/challenge")).toBe(false);
   });
 });

@@ -24,7 +24,7 @@ description: 启动隔离 core、本地账号服务（Worker + 中继）、挂�
 
 ## 启动事实
 
-- 浏览器只经账号与中继打开电脑：Web 是独立托管的静态站，Companion 不提供页面，也没有本机配对入口。
+- 托管 Web 只经账号与中继打开电脑：Web 是独立托管的静态站，没有本机配对入口。Companion 的回环监听另提供本机工作台（本机主人身份，`sigo open` 打开），本机直连的 API 没有本机主人 cookie 一律 403。
 - 本地验收用 `tooling/tests/mobile-account-site.ts`：起本地 Worker（账号服务 + 中继）、在独立端口托管 `apps/web/dist`、GitHub 替身（不走真实 OAuth），并用 `sigo login` 把真实 Companion 挂到同一个账号。先构建：
 
   ```sh
@@ -66,10 +66,10 @@ WEB=$(sed -n 's/^READY .* web=\([^ ]*\) .*/\1/p' "$ROOT/site.log")
 
 ```sh
 COMPANION=$(sed -n 's/^READY .* companion=\(.*\)$/\1/p' "$ROOT/site.log")
-curl -s -o /dev/null -w '%{http_code}\n' "$COMPANION/"          # 404：Companion 不提供页面
+curl -s -o /dev/null -w '%{http_code}\n' "$COMPANION/"          # 200：本机工作台页面
 curl -s -o /dev/null -w '%{http_code}\n' \
   -X POST -H "Origin: $COMPANION" -H 'Content-Type: application/json' \
-  -d '{}' "$COMPANION/api/terminals"                             # 401：没有访问会话
+  -d '{}' "$COMPANION/api/terminals"                             # 403：没有本机主人 cookie
 ```
 
 ## 2. 登录并打开电脑

@@ -7,5 +7,5 @@ import type { DesktopWorkbench } from "./desktop-workbench.ts";
  * `desktopWorkbench` 模块常量（已删除），壳由路由决定，不在模块加载时读 `window`。
  */
 export function useDesktopBridge(): DesktopWorkbench | undefined {
-  return useRouteContext({ strict: false, select: (context) => context.desktop });
+  return useRouteContext({ strict: false, select: (context) => context.host });
 }

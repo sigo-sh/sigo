@@ -15,18 +15,22 @@ import { loadDeviceKey, signChallenge } from "./device-key.ts";
 import { remoteConnection, type RemoteConnection } from "./remote-connection.ts";
 
 /**
- * 工作台要打开的那台电脑：桌面经主进程（本机和账号下其他电脑都按真实环境 id 寻址），
- * 浏览器经所选服务的中继。由路由参数和 router context 求出，不从地址栏读常量。
+ * 工作台要打开的那台电脑，以及怎么连过去（ADR-0014）：
+ * - `host`：桌面经主进程（本机和账号下其他电脑都按真实环境 id 寻址）；
+ * - `local`：本机浏览器经同源 `/api` 直连本机 Companion，以本机主人身份（cookie），不带设备证明；
+ * - `relay`：经所选服务的中继，以受信设备身份。
+ * 由路由参数和 router context 求出，不从地址栏读常量。
  */
 export type EnvironmentTarget =
-  | { readonly shell: "desktop"; readonly environmentId: string }
-  | { readonly shell: "browser"; readonly service: URL; readonly environmentId: string };
+  | { readonly via: "host"; readonly environmentId: string }
+  | { readonly via: "local"; readonly environmentId: string }
+  | { readonly via: "relay"; readonly service: URL; readonly environmentId: string };
 
 /** 一台电脑的环境接口与经中继时的连接材料；同一目标共用一份（会话、隧道材料都按目标缓存）。 */
 export interface EnvironmentClient {
   readonly target: EnvironmentTarget;
   readonly api: KyInstance;
-  /** 浏览器经中继时账号给出的环境公钥与 JWT；桌面由主进程持钥，为 undefined。 */
+  /** 经中继时账号给出的环境公钥与 JWT；桌面由主进程持钥、本机直连不需要，为 undefined。 */
   readonly connection: RemoteConnection | undefined;
   /** 设备钥在 IndexedDB 里的范围：不同服务、不同环境看到的是不同的设备公钥。 */
   readonly keyScope: string;
@@ -58,19 +62,22 @@ function relayFetch(
 
 /** 目标的身份：同一台服务上的同一台电脑共用一份接口和会话。 */
 export function environmentKey(target: EnvironmentTarget): string {
-  return target.shell === "desktop"
-    ? `desktop:${target.environmentId}`
-    : `browser:${target.service.origin}:${target.environmentId}`;
+  if (target.via === "host") return `desktop:${target.environmentId}`;
+  if (target.via === "local") return `local:${target.environmentId}`;
+  return `browser:${target.service.origin}:${target.environmentId}`;
 }
 
 function createClient(target: EnvironmentTarget): EnvironmentClient {
-  if (target.shell === "desktop")
+  if (target.via === "host")
     return {
       target,
       api: ky.create({ retry: 0, fetch: desktopComputerFetch(target.environmentId) }),
       connection: undefined,
       keyScope: "device",
     };
+  // 本机浏览器：同源 `/api`，本机主人 cookie 由浏览器自动带上；不用设备钥。
+  if (target.via === "local")
+    return { target, api: ky.create({ retry: 0 }), connection: undefined, keyScope: "local" };
   const connection = remoteConnection(target);
   return {
     target,
@@ -101,9 +108,9 @@ export function computerClient(
   current: EnvironmentClient,
   environmentId: string,
 ): EnvironmentClient {
-  return current.target.shell === "browser"
-    ? current
-    : environmentClient({ shell: "desktop", environmentId });
+  return current.target.via === "host"
+    ? environmentClient({ via: "host", environmentId })
+    : current;
 }
 
 export async function proveDevice(
@@ -124,13 +131,13 @@ export async function proveDevice(
   return signChallenge(key, purpose, challenge);
 }
 
-/** 工作台请求的持钥证明：桌面由主进程补，浏览器用本设备在这台电脑上的密钥签。 */
+/** 工作台请求的持钥证明：桌面由主进程补，本机主人不需要，经中继用本设备在这台电脑上的密钥签。 */
 export async function workbenchProof(
   client: EnvironmentClient,
   purpose: "layout-read" | "layout-edit" | "observe" | "inbox",
   signal?: AbortSignal,
 ) {
-  if (client.target.shell === "desktop") return {};
+  if (client.target.via !== "relay") return {};
   const key = await loadDeviceKey(client.keyScope);
   if (!key) throw new Error("Missing device key.");
   return proveDevice(client, purpose, key, signal);

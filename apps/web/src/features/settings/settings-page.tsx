@@ -23,10 +23,10 @@ function SettingsPage({
   context: RouterContext;
   search: SettingsSearch & { service?: string | undefined };
 }) {
-  const desktop = context.shell === "desktop";
+  const desktop = Boolean(context.host);
   const service = desktop ? undefined : selectedService(search);
-  if (!desktop && !service) return <MissingService />;
-  const environmentId = search.computer ?? context.localEnvironmentId;
+  if (!context.local && !service) return <MissingService />;
+  const environmentId = search.computer ?? context.local?.environmentId;
   const workbench = environmentId ? workbenchForRoute(context, service, environmentId) : undefined;
   const shell = (
     <SettingsShell

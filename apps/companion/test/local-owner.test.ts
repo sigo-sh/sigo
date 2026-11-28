@@ -1,0 +1,276 @@
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { networkInterfaces, tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  issueLocalOwnerToken,
+  LOCAL_CREDENTIAL_FILE,
+  LOCAL_TOKEN_TTL_MS,
+  readLocalCredential,
+} from "@sigo/access/server";
+import { afterEach, beforeEach, expect, test } from "vitest";
+
+import { startCompanion, type Companion } from "../src/daemon.ts";
+
+// 本机主人认证（SIGO-160，ADR-0014）：只经 startCompanion 与本机监听观察。
+// core socket 指向不存在的路径，不挂账号也不设中继，不会出站；Web 产物用临时目录里的替身壳。
+
+let root: string;
+let assets: string;
+const running: Companion[] = [];
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "sigo-local-owner-"));
+  assets = join(root, "web");
+  mkdirSync(join(assets, "assets"), { recursive: true });
+  writeFileSync(
+    join(assets, "index.html"),
+    "<!doctype html><html><head></head><body></body></html>",
+  );
+  writeFileSync(join(assets, "assets", "app.js"), "console.log(1)");
+  writeFileSync(
+    join(assets, "_headers"),
+    "/*\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'\n",
+  );
+});
+
+afterEach(async () => {
+  for (const companion of running.splice(0)) await companion.stop();
+  rmSync(root, { recursive: true, force: true });
+});
+
+async function start(stateDirectory = join(root, "state")) {
+  const result = await startCompanion({
+    host: "cli",
+    stateDirectory,
+    coreSockets: [join(root, "missing-core.sock")],
+    port: 0,
+    webAssets: assets,
+  });
+  if (result.kind !== "started") throw new Error("Companion 没有启动。");
+  running.push(result.companion);
+  return {
+    companion: result.companion,
+    stateDirectory,
+    origin: `http://127.0.0.1:${result.companion.port}`,
+  };
+}
+
+/** 像 `sigo open` 一样：读状态目录里的本机凭据，现签一个 token。 */
+function signToken(stateDirectory: string, now?: number) {
+  const credential = readLocalCredential(stateDirectory);
+  if (!credential) throw new Error("没有本机凭据。");
+  return issueLocalOwnerToken(credential, now);
+}
+
+function redeem(origin: string, token: string, headers: Record<string, string> = {}) {
+  return fetch(new URL("/api/local/session", origin), {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ token }),
+  });
+}
+
+async function ownerCookie(origin: string, stateDirectory: string) {
+  const response = await redeem(origin, signToken(stateDirectory));
+  expect(response.status).toBe(200);
+  const [set] = response.headers.getSetCookie();
+  if (!set) throw new Error("没有 Set-Cookie。");
+  return set.split(";")[0] ?? "";
+}
+
+function terminals(origin: string, headers: Record<string, string>) {
+  return fetch(new URL("/api/terminals", origin), {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json", ...headers },
+    body: "{}",
+  });
+}
+
+test("凭据文件 0600，写着本机工作台地址；停止后删除", async () => {
+  const { companion, stateDirectory, origin } = await start();
+  const file = join(stateDirectory, LOCAL_CREDENTIAL_FILE);
+  expect(statSync(file).mode & 0o777).toBe(0o600);
+  expect(readLocalCredential(stateDirectory)?.origin.origin).toBe(origin);
+  await companion.stop();
+  running.splice(0);
+  expect(readLocalCredential(stateDirectory)).toBeUndefined();
+});
+
+test("一次性 token 兑换成 HttpOnly、SameSite=Strict、Path=/ 的实例 cookie；同一 token 第二次兑换 403", async () => {
+  const { stateDirectory, origin } = await start();
+  const token = signToken(stateDirectory);
+  const first = await redeem(origin, token);
+  expect(first.status).toBe(200);
+  const [set] = first.headers.getSetCookie();
+  expect(set).toMatch(/^sigo_local_[0-9a-f]{24}=[A-Za-z0-9_-]{43}; /);
+  const attributes = (set ?? "").split(";").map((part) => part.trim().toLowerCase());
+  expect(attributes).toContain("httponly");
+  expect(attributes).toContain("samesite=strict");
+  expect(attributes).toContain("path=/");
+  expect(attributes).not.toContain("secure");
+
+  const again = await redeem(origin, token);
+  expect(again.status).toBe(403);
+  expect(again.headers.getSetCookie()).toEqual([]);
+});
+
+test("过期、伪造或格式不对的 token 兑换 403", async () => {
+  const { stateDirectory, origin } = await start();
+  const expired = signToken(stateDirectory, Date.now() - LOCAL_TOKEN_TTL_MS - 1000);
+  expect((await redeem(origin, expired)).status).toBe(403);
+  const forged = issueLocalOwnerToken({ secret: "A".repeat(43) });
+  expect((await redeem(origin, forged)).status).toBe(403);
+  expect((await redeem(origin, "nope")).status).toBe(403);
+});
+
+test("带本机主人 cookie 的请求进到工作台接口；没有 cookie 一律 403", async () => {
+  const { stateDirectory, origin } = await start();
+  const cookie = await ownerCookie(origin, stateDirectory);
+  // core 不存在：进了接口才会回 503。
+  const authorized = await terminals(origin, { Cookie: cookie });
+  expect(authorized.status).toBe(503);
+
+  const anonymous = await terminals(origin, {});
+  expect(anonymous.status).toBe(403);
+  expect(await anonymous.json()).toEqual({ error: "local_owner_required" });
+  // 设备接入端点也不对本机浏览器开放：受信设备只经中继隧道。
+  const challenge = await fetch(new URL("/api/challenge", origin), {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ purpose: "ticket" }),
+  });
+  expect(challenge.status).toBe(403);
+  // 伪造的本机主人 cookie 同样 403。
+  const name = cookie.split("=")[0] ?? "";
+  expect((await terminals(origin, { Cookie: `${name}=${"x".repeat(43)}` })).status).toBe(403);
+});
+
+test("Host 不是回环地址加端口一律 403（DNS rebinding）", async () => {
+  const { stateDirectory, origin, companion } = await start();
+  const cookie = await ownerCookie(origin, stateDirectory);
+  const { request } = await import("node:http");
+  async function withHost(host: string, method = "POST") {
+    return new Promise<number>((resolve, reject) => {
+      const call = request(
+        {
+          hostname: "127.0.0.1",
+          port: companion.port,
+          path: method === "GET" ? "/" : "/api/terminals",
+          method,
+          headers: {
+            Host: host,
+            Origin: `http://${host}`,
+            Cookie: cookie,
+            "Content-Type": "application/json",
+          },
+        },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode ?? 0);
+        },
+      );
+      call.on("error", reject);
+      call.end(method === "GET" ? undefined : "{}");
+    });
+  }
+  expect(await withHost(`evil.example:${companion.port}`)).toBe(403);
+  expect(await withHost(`evil.example:${companion.port}`, "GET")).toBe(403);
+  expect(await withHost(`127.0.0.1:${companion.port + 1}`)).toBe(403);
+  expect(await withHost("127.0.0.1")).toBe(403);
+  // 回环名的两种写法都放行（Origin 与 Host 同源）。
+  expect(await withHost(`localhost:${companion.port}`)).toBe(503);
+  expect(await withHost(`127.0.0.1:${companion.port}`, "GET")).toBe(200);
+});
+
+test("非 GET 的 Origin 不是本机页面一律 403，带着有效 cookie 也一样", async () => {
+  const { stateDirectory, origin, companion } = await start();
+  const cookie = await ownerCookie(origin, stateDirectory);
+  for (const evil of [
+    "https://evil.example",
+    "null",
+    `http://127.0.0.1:${companion.port + 1}`,
+    `http://localhost:${companion.port}`,
+  ]) {
+    const response = await terminals(origin, { Cookie: cookie, Origin: evil });
+    expect({ evil, status: response.status }).toEqual({ evil, status: 403 });
+  }
+  const missing = await fetch(new URL("/api/terminals", origin), {
+    method: "POST",
+    headers: { Cookie: cookie, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  expect(missing.status).toBe(403);
+  // 兑换端点同样要本机页面来源。
+  expect(
+    (await redeem(origin, signToken(stateDirectory), { Origin: "https://evil.example" })).status,
+  ).toBe(403);
+});
+
+test("Companion 重启后旧 cookie 失效，凭据轮换", async () => {
+  const first = await start();
+  const cookie = await ownerCookie(first.origin, first.stateDirectory);
+  const secret = readLocalCredential(first.stateDirectory)?.secret;
+  await first.companion.stop();
+  running.splice(0);
+
+  const second = await start(first.stateDirectory);
+  expect(readLocalCredential(second.stateDirectory)?.secret).not.toBe(secret);
+  // 旧 cookie 名不变（同一状态目录），值已不认。
+  expect((await terminals(second.origin, { Cookie: cookie })).status).toBe(403);
+  // 旧凭据签的 token 也换不到新 cookie。
+  const stale = issueLocalOwnerToken({ secret: secret ?? "" });
+  expect((await redeem(second.origin, stale)).status).toBe(403);
+});
+
+test("两个状态目录的实例 cookie 名不同，各自认自己的 cookie", async () => {
+  const a = await start(join(root, "a"));
+  const b = await start(join(root, "b"));
+  const cookieA = await ownerCookie(a.origin, a.stateDirectory);
+  const cookieB = await ownerCookie(b.origin, b.stateDirectory);
+  expect(cookieA.split("=")[0]).not.toBe(cookieB.split("=")[0]);
+  // 浏览器对同主机名会把两个 cookie 一起发给两个端口：各自只认自己的。
+  const both = `${cookieA}; ${cookieB}`;
+  expect((await terminals(a.origin, { Cookie: both })).status).toBe(503);
+  expect((await terminals(b.origin, { Cookie: both })).status).toBe(503);
+  expect((await terminals(a.origin, { Cookie: cookieB })).status).toBe(403);
+});
+
+test("页面与 CSP 来自 Web 产物；壳里带本机环境标记", async () => {
+  const { origin } = await start();
+  const page = await fetch(new URL("/computers/x", origin));
+  expect(page.status).toBe(200);
+  expect(page.headers.get("content-security-policy")).toBe(
+    "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  );
+  expect(await page.text()).toMatch(
+    /<meta name="sigo-local-environment" content="[A-Za-z0-9_-]+">/,
+  );
+  const script = await fetch(new URL("/assets/app.js", origin));
+  expect(script.status).toBe(200);
+  expect(await script.text()).toBe("console.log(1)");
+  expect((await fetch(new URL("/assets/missing.js", origin))).status).toBe(404);
+  // `/api/` 不是页面：没有本机主人 cookie 的 GET 同样 403，不回退 SPA 壳。
+  const api = await fetch(new URL("/api/terminals", origin));
+  expect(api.status).toBe(403);
+});
+
+test("只监听回环地址：局域网地址连不上", async () => {
+  const { companion } = await start();
+  const lan = Object.values(networkInterfaces())
+    .flat()
+    .find((address) => address && address.family === "IPv4" && !address.internal);
+  if (!lan) return;
+  await expect(
+    fetch(`http://${lan.address}:${companion.port}/`, { signal: AbortSignal.timeout(3000) }),
+  ).rejects.toThrow("fetch failed");
+});
+
+test("companion.localWorkbenchUrl() 给出带新 token 的地址，token 可兑换一次", async () => {
+  const { companion, origin } = await start();
+  const url = companion.localWorkbenchUrl();
+  expect(url.origin).toBe(origin);
+  const token = url.searchParams.get("token") ?? "";
+  expect((await redeem(origin, token)).status).toBe(200);
+  expect((await redeem(origin, token)).status).toBe(403);
+});

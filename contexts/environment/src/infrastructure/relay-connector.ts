@@ -33,7 +33,11 @@ interface Options {
   relay: URL;
   environmentId: string;
   identity: { publicKey: string; signingKey: CryptoKey };
-  local: { port: number; origin: URL };
+  /**
+   * Companion 的本机监听。`tunnelKey` 随每条转入请求放在 `X-Sigo-Tunnel` 头里：Companion 凭它把请求认作
+   * 受信设备路径（会话与证明由 Access 核对），其余本机直连只认本机主人（ADR-0014）。
+   */
+  local: { port: number; origin: URL; tunnelKey: string };
 }
 
 const encoder = new TextEncoder();
@@ -78,6 +82,7 @@ function requestLocalApi(
         headers: {
           Host: local.origin.host,
           Origin: local.origin.origin,
+          "X-Sigo-Tunnel": local.tunnelKey,
           "Content-Type": "application/json",
           "Content-Length": Buffer.byteLength(body),
           ...(cookie && { Cookie: cookie }),

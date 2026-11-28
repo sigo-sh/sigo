@@ -1,5 +1,7 @@
-import { createHash } from "node:crypto";
-import { createServer } from "node:http";
+import { createHash, randomBytes } from "node:crypto";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   environmentKeyFingerprint,
@@ -8,7 +10,7 @@ import {
   type TicketStatus,
   type TrustedDevice,
 } from "@sigo/access/contract";
-import { Access } from "@sigo/access/server";
+import { Access, localWorkbenchUrl, LocalOwnerAuth } from "@sigo/access/server";
 import type { CompanionHolder, CompanionHostKind } from "@sigo/environment/contract";
 import {
   checkAccountLink,
@@ -37,9 +39,19 @@ import {
 } from "@sigo/terminals/server";
 
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
-import { handleApi } from "./http.ts";
+import { handleApi, handleLocalSession, type ApiCaller } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
+import {
+  API_HEADERS,
+  isTunnelRequest,
+  loopbackRefusal,
+  markLocalEnvironment,
+  pageHeaders,
+  readPageOrigins,
+  TUNNEL_HEADER,
+} from "./loopback.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
+import { WebAssets } from "./web-assets.ts";
 
 export interface CompanionOptions {
   /** 宿主类型，记入单实例锁供 `sigo status` 和后到的一方显示；Companion 不按它改变行为。 */
@@ -50,8 +62,15 @@ export interface CompanionOptions {
    * 「HC_SOCKET → 状态目录里保存的选择 → 本机扫描」重新取，与桌面工作台同一个来源。
    */
   coreSockets?: readonly string[];
-  /** 本机回环监听端口（只供中继隧道转入 API）；0 由系统分配。 */
+  /** 本机回环监听端口（本机工作台页面、API 与中继隧道转入）；0 由系统分配。只绑 127.0.0.1。 */
   port: number;
+  /** Web 构建产物目录；不设时用 `@sigo/web/assets` 所在目录。 */
+  webAssets?: string;
+  /**
+   * 额外放行的本机页面来源（必须是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`）：
+   * 开发服务器把 `/api` 代理过来时，请求的 Origin 是开发服务器的地址（SIGO-161）。
+   */
+  pageOrigins?: readonly string[];
   /** 显式中继地址；不设时用 `sigo login` 或桌面登录挂上的服务。 */
   relayOrigin?: URL;
   /**
@@ -110,6 +129,8 @@ export interface TicketIssuer {
 export interface Companion {
   /** 实际监听端口。 */
   port: number;
+  /** 本机工作台地址，带现签的一次性 token（`sigo start` 打印、`sigo open` 同款）。 */
+  localWorkbenchUrl(): URL;
   /**
    * 账号链接变化后（例如桌面登录完成）重新确定中继地址：断开当前中继连接，按新的链接重连；
    * 仍没有中继地址时只在本机提供服务。
@@ -156,6 +177,12 @@ export interface Companion {
 export type CompanionStart =
   | { kind: "started"; companion: Companion }
   | { kind: "already_running"; holder: CompanionHolder };
+
+/** 本机监听入口的拒绝回复（JSON 错误码）。 */
+function refuse(response: ServerResponse, status: number, error: string) {
+  response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  response.end(JSON.stringify({ error }));
+}
 
 /** 环境私钥签名（ECDSA P-256、SHA-256；WebCrypto 输出即 P1363），base64url。 */
 async function signEnvironmentMessage(
@@ -319,18 +346,79 @@ async function runCompanion(
     coreStreams.clear();
   }
   let origin = new URL(`http://127.0.0.1:${options.port}`);
+  // 本机主人（ADR-0014）：本轮凭据在监听起来后写进状态目录；中继隧道转入的请求凭内存里的隧道密钥识别。
+  const localOwner = new LocalOwnerAuth(stateDirectory);
+  const tunnelKey = randomBytes(32).toString("base64url");
+  const pageOrigins = readPageOrigins(options.pageOrigins);
+  const assetsDirectory =
+    options.webAssets ?? dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets")));
+  const assets = new WebAssets(assetsDirectory, {
+    headers: pageHeaders(assetsDirectory),
+    transformShell: (html) => markLocalEnvironment(html, environmentId),
+  });
+  let port = options.port;
+
+  /** 本机直连（不是中继隧道）的 API 调用方：只认本实例的本机主人 cookie。 */
+  function localCaller(request: IncomingMessage): ApiCaller | undefined {
+    const session = localOwner.session(request.headers.cookie);
+    return session ? { kind: "owner", session, active: () => localOwner.has(session) } : undefined;
+  }
+
+  function track(handled: Promise<void>, response: ServerResponse) {
+    const guarded = handled.catch((error: unknown) => {
+      console.error(error);
+      if (!response.headersSent) response.writeHead(500);
+      response.end();
+    });
+    pendingApi.add(guarded);
+    void guarded.then(() => pendingApi.delete(guarded));
+  }
+
   const server = createServer(
     { requestTimeout: 10_000, headersTimeout: 5_000 },
     (request, response) => {
-      response.setHeader("X-Content-Type-Options", "nosniff");
-      response.setHeader("Referrer-Policy", "no-referrer");
-      response.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
-      if (request.headers.host !== origin.host) {
-        response.writeHead(421).end();
+      const refusal = loopbackRefusal(
+        { method: request.method, host: request.headers.host, origin: request.headers.origin },
+        port,
+        pageOrigins,
+      );
+      const path = request.url ?? "/";
+      if (!path.startsWith("/api/")) {
+        if (refusal) {
+          for (const [name, value] of Object.entries(API_HEADERS)) response.setHeader(name, value);
+          return refuse(response, 403, refusal);
+        }
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          for (const [name, value] of Object.entries(API_HEADERS)) response.setHeader(name, value);
+          response.setHeader("Allow", "GET, HEAD");
+          return refuse(response, 405, "method_not_allowed");
+        }
+        const pathname = new URL(path, origin).pathname;
+        track(
+          assets.serve(pathname).then(async (reply) => {
+            response.writeHead(reply.status, Object.fromEntries(reply.headers));
+            if (request.method === "HEAD") response.end();
+            else response.end(Buffer.from(await reply.arrayBuffer()));
+          }),
+          response,
+        );
         return;
       }
-      if (request.url?.startsWith("/api/")) {
-        const handled = handleApi(request, response, {
+      for (const [name, value] of Object.entries(API_HEADERS)) response.setHeader(name, value);
+      if (refusal) return refuse(response, 403, refusal);
+      let caller: ApiCaller | undefined;
+      if (isTunnelRequest(request.headers[TUNNEL_HEADER], tunnelKey)) caller = { kind: "device" };
+      else if (path === "/api/local/session") {
+        track(handleLocalSession(request, response, localOwner), response);
+        return;
+      } else caller = localCaller(request);
+      // 本机直连没有有效的本机主人 cookie：一律 403。受信设备只经中继隧道进来。
+      if (!caller) {
+        request.resume();
+        return refuse(response, 403, "local_owner_required");
+      }
+      track(
+        handleApi(request, response, caller, {
           access,
           notifications,
           inbox: inboxWithHandoff,
@@ -342,17 +430,9 @@ async function runCompanion(
           repositories,
           origin,
           watchCore,
-        }).catch((error: unknown) => {
-          console.error(error);
-          if (!response.headersSent) response.writeHead(500);
-          response.end();
-        });
-        pendingApi.add(handled);
-        void handled.then(() => pendingApi.delete(handled));
-        return;
-      }
-      // 不再提供本机 Web 页面：浏览器和手机都经账号与中继打开这台电脑。
-      response.writeHead(404).end();
+        }),
+        response,
+      );
     },
   );
   const projecting = agents.run(shutdown.signal);
@@ -377,13 +457,14 @@ async function runCompanion(
         handoff.close();
         repositoryProjector.close();
         access.close();
+        localOwner.close();
         lock.release();
         resolve();
       });
     });
   });
 
-  const port = await new Promise<number>((resolve, reject) => {
+  port = await new Promise<number>((resolve, reject) => {
     server.once("error", reject);
     server.listen(options.port, "127.0.0.1", () => {
       server.off("error", reject);
@@ -393,6 +474,7 @@ async function runCompanion(
     });
   });
   origin = new URL(`http://127.0.0.1:${port}`);
+  const credential = localOwner.publish(origin);
   console.log(`Listening at ${origin.origin}`);
 
   /** 中继地址：显式配置优先，否则用账号链接的服务（中继与账号服务同一个 Worker）。 */
@@ -412,7 +494,7 @@ async function runCompanion(
     relay = current;
     const signal = AbortSignal.any([shutdown.signal, current.signal]);
     void runRelayConnector(
-      { relay: target, environmentId, identity, local: { port, origin } },
+      { relay: target, environmentId, identity, local: { port, origin, tunnelKey } },
       signal,
     ).catch((error: unknown) => {
       if (!signal.aborted) console.error(error);
@@ -458,6 +540,7 @@ async function runCompanion(
 
   return {
     port,
+    localWorkbenchUrl: () => localWorkbenchUrl(credential, localOwner.issueToken()),
     refreshRelay,
     setComputerControl: (target, held) => terminalControl.setComputerControl(target, held),
     setComputerViewers: (target, viewers) => terminalControl.setRemoteViewers(target, viewers),

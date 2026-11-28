@@ -60,7 +60,7 @@ async function readRemoteEnvironment(
   signal: AbortSignal,
 ) {
   const remote = client.target;
-  if (remote.shell !== "browser") throw new Error("Missing remote environment.");
+  if (remote.via !== "relay") throw new Error("Missing remote environment.");
   const key = await getOrCreateDeviceKey(client.keyScope);
   try {
     return await readEnvironment(client, view, key, signal);
@@ -102,9 +102,25 @@ export function useEnvironmentRenewing(): boolean {
   return useIsFetching({ queryKey: ["environment"] }) > 0;
 }
 
+/**
+ * 本机浏览器经同源 `/api` 读本机目录：本机主人 cookie 无效（过期、Companion 重启过、没经 token 打开）时
+ * 本机监听回 403，按 `local_unauthorized` 提示用 `sigo open` 重新打开；其余失败照常抛出（core 断开等）。
+ */
+async function readLocalEnvironment(client: EnvironmentClient, signal: AbortSignal) {
+  try {
+    const reply = await client.api.post("/api/terminals", { json: {}, signal }).json();
+    return { kind: "directory", directory: terminalDirectorySchema.parse(reply) } as const;
+  } catch (error) {
+    if (error instanceof HTTPError && error.response.status === 403)
+      return { kind: "local_unauthorized" } as const;
+    throw error;
+  }
+}
+
 /** 工作台读到的环境状态；「已退出」只由退出操作写入。 */
 type EnvironmentState =
   | Awaited<ReturnType<typeof readRemoteEnvironment>>
+  | Awaited<ReturnType<typeof readLocalEnvironment>>
   | { readonly kind: "disconnected" };
 
 /**
@@ -126,7 +142,8 @@ export function useEnvironmentQuery(view: "terminals" | "devices") {
   const { client: computer, local } = useWorkbench();
   const bridge = useDesktopBridge();
   const identity = environmentKey(computer.target);
-  const desktop = computer.target.shell === "desktop";
+  const desktop = computer.target.via === "host";
+  const localBrowser = computer.target.via === "local";
   const queryKey = useEnvironmentKey(view);
   return useQuery({
     queryKey,
@@ -138,7 +155,10 @@ export function useEnvironmentQuery(view: "terminals" | "devices") {
       state: { data?: { kind: string } | undefined; status: string };
     }) => {
       if (desktop && !local) return REMOTE_DIRECTORY_POLL_MS;
-      if (desktop) return state.status === "error" ? false : DESKTOP_DIRECTORY_POLL_MS;
+      if (desktop || localBrowser) {
+        if (state.data?.kind === "local_unauthorized") return false;
+        return state.status === "error" ? false : DESKTOP_DIRECTORY_POLL_MS;
+      }
       return state.data?.kind === "approval" ? APPROVAL_POLL_MS : false;
     },
     queryFn: async ({ signal }): Promise<EnvironmentState> => {
@@ -155,6 +175,7 @@ export function useEnvironmentQuery(view: "terminals" | "devices") {
           kind: "directory",
           directory: terminalDirectorySchema.parse(await bridge.discover()),
         } as const;
+      if (localBrowser) return readLocalEnvironment(computer, signal);
       if (signedOut.has(identity)) return { kind: "disconnected" } as const;
       return readRemoteEnvironment(computer, view, signal);
     },
@@ -179,7 +200,7 @@ export function useEnvironmentActions(view: "terminals" | "devices") {
       // 等待批准时「取消」也走这里：环境撤回请求。
       signedOut.add(identity);
       await computer.api.post("/api/logout");
-      if (computer.target.shell === "browser") clearWaitingApproval(computer.target);
+      if (computer.target.via === "relay") clearWaitingApproval(computer.target);
     },
     onSuccess: async () => {
       await client.cancelQueries({ queryKey });

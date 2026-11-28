@@ -9,14 +9,14 @@ import { AccountLoadError } from "../features/account/account-states.tsx";
 import { selectedService } from "../features/account/service-choice.ts";
 import { ComputersHome } from "../features/computers/computers-home.tsx";
 
-// 「我的电脑」：浏览器未登录时去登录页。桌面没有这一页，直接打开本机的工作台。
+// 「我的电脑」：托管 Web 未登录时去登录页。有本机环境连接（桌面、本机浏览器）时没有这一页，直接打开本机的工作台。
 export const Route = createFileRoute("/")({
   beforeLoad: async ({ context, location, search }) => {
-    if (context.shell === "desktop") {
-      if (!context.localEnvironmentId) throw new Error("Missing local environment id.");
+    if (context.local) {
+      if (!context.local.environmentId) throw new Error("Missing local environment id.");
       throw redirect({
         to: "/computers/$environmentId",
-        params: { environmentId: context.localEnvironmentId },
+        params: { environmentId: context.local.environmentId },
         search: {},
         replace: true,
       });

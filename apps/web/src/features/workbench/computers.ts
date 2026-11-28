@@ -61,7 +61,7 @@ export class ComputerUnavailable extends Error {
 
 async function readComputerDirectory(environmentId: string, signal: AbortSignal) {
   try {
-    const reply = await environmentClient({ shell: "desktop", environmentId })
+    const reply = await environmentClient({ via: "host", environmentId })
       .api.post("/api/terminals", { json: {}, signal })
       .json();
     return terminalDirectorySchema.parse(reply);
@@ -113,10 +113,10 @@ export function useComputers(current: TerminalDirectory | undefined): {
   /** 已登录账号：显示「全部电脑」筛选。 */
   signedIn: boolean;
 } {
-  const { shell, local: currentIsLocal, environmentId, localEnvironmentId } = useWorkbench();
+  const { host, local: currentIsLocal, environmentId, localEnvironmentId } = useWorkbench();
   const desktop = useDesktopBridge();
   // 桌面主区正在看的另一台电脑；主区是本机（或在 Web 上）时为 undefined。
-  const desktopComputer = shell === "desktop" && !currentIsLocal ? environmentId : undefined;
+  const desktopComputer = host && !currentIsLocal ? environmentId : undefined;
   const signedIn = useDesktopAccount().data?.kind === "signed_in";
   const listed = useDesktopEnvironments(signedIn).data?.environments ?? [];
   const remotes = signedIn ? listed.filter(({ self }) => !self) : [];
@@ -135,7 +135,8 @@ export function useComputers(current: TerminalDirectory | undefined): {
       refetchInterval: REMOTE_DIRECTORY_POLL_MS,
     })),
   });
-  if (shell === "browser")
+  // 没有 Host：一页只列主区这台电脑（本机浏览器经中继列账号下的电脑由 SIGO-163 接上）。
+  if (!host)
     return {
       signedIn: false,
       computers: current

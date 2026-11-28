@@ -152,7 +152,7 @@ export function CommandPalette({
   const account = useDesktopAccount().data;
   const workbench = useWorkbench();
   const navigate = useNavigate();
-  const settings = useSettingsLink(defaultSection(workbench.shell));
+  const settings = useSettingsLink(defaultSection(workbench.host));
   const stopAddPhone = useStopAddPhone();
   const shown = computers.flatMap(({ directory, name }) =>
     directory ? [{ directory, name }] : [],

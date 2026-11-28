@@ -91,15 +91,18 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
     linked = await startLinkedEnvironment({ browser, root, coreSocket: socketPath });
     const { target } = linked;
 
-    // Companion 的本机监听只给中继隧道转入 API：没有页面，也不接受没有会话的请求。
+    // Companion 的本机监听（ADR-0014）：页面是本机工作台，本机直连的 API 只认本机主人 cookie，
+    // 没有 cookie 的请求（包括设备接入端点）一律 403；受信设备只经中继隧道进来。没有本机配对入口。
     const local = await linked.companion.origin;
-    expect((await fetch(local)).status).toBe(404);
-    const unauthenticated = await fetch(`${local}/api/terminals`, {
-      method: "POST",
-      headers: { Origin: local, "Content-Type": "application/json" },
-      body: "{}",
-    });
-    expect(unauthenticated.status).toBe(401);
+    expect((await fetch(local)).status).toBe(200);
+    for (const path of ["/api/terminals", "/api/connect", "/api/challenge"]) {
+      const unauthenticated = await fetch(`${local}${path}`, {
+        method: "POST",
+        headers: { Origin: local, "Content-Type": "application/json" },
+        body: "{}",
+      });
+      expect(unauthenticated.status, path).toBe(403);
+    }
     expect(
       (
         await fetch(`${local}/api/pair`, {
@@ -108,7 +111,7 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
           body: "{}",
         })
       ).status,
-    ).toBe(404);
+    ).toBe(403);
 
     // 未受信的设备凭密钥连接被拒，不能跳过 grant。
     const stranger = await createDevice();

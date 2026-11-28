@@ -16,7 +16,7 @@ vi.mock("../environment/environment-api.ts", () => ({
 
 /** 假的电脑接口：只记下请求里的 coreId。 */
 const computer = {
-  target: { shell: "desktop", environmentId: "env" },
+  target: { via: "host", environmentId: "env" },
   api: {
     post: (_path: string, { json }: { json: { coreId: unknown } }) => {
       requests.push({ coreId: json.coreId });

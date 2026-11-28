@@ -3,7 +3,6 @@ import { Smartphone } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button, Kbd } from "../../ui/index.ts";
-import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import {
   exitLabel,
   holderName,
@@ -14,6 +13,7 @@ import {
 } from "./pane-status.ts";
 import { shortcutHint } from "./shortcuts.ts";
 import { useNow } from "./use-now.ts";
+import { useWorkbench } from "./workbench-context.ts";
 
 // 窗格卡片（PaneCard）头部右侧的各项、提示条和底部条（PaneCard 画板，路线文档 G3）。
 
@@ -46,7 +46,7 @@ export function PaneControl({
   otherInput: { holder: ControlHolder | undefined } | undefined;
   onRetry: () => void;
 }) {
-  const desktop = useDesktopBridge();
+  const onThisComputer = useWorkbench().localEnvironmentId !== undefined;
   if (connection === "closed" || connection === "error")
     return (
       <Button type="button" variant="secondary" size="small" onClick={onRetry}>
@@ -63,7 +63,7 @@ export function PaneControl({
   if (!otherInput) return null;
   return (
     <span data-slot="pane-other-input" className="text-caption text-fg-subtle">
-      {otherInputLabel(holderName(otherInput.holder, Boolean(desktop)))}
+      {otherInputLabel(holderName(otherInput.holder, onThisComputer))}
     </span>
   );
 }
@@ -97,8 +97,7 @@ export function TakeoverBanner({
   /** 被接管时没送达的那次输入；没有时不写这一句。 */
   undelivered: string | undefined;
 }) {
-  const desktop = useDesktopBridge();
-  const name = holderName(holder, Boolean(desktop));
+  const name = holderName(holder, useWorkbench().localEnvironmentId !== undefined);
   return (
     <div
       role="alert"

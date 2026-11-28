@@ -82,8 +82,8 @@ function useSelectedSpace(
  * 环境查询按环境身份缓存，外框读到的目录与主区是同一份。
  */
 function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
-  const { shell, client, local } = useWorkbench();
-  const desktop = shell === "desktop";
+  const { host, client, local } = useWorkbench();
+  const desktop = host;
   const navigate = useNavigate();
   const settings = useSettingsLink("general");
   const environment = useEnvironmentQuery("terminals");
@@ -103,8 +103,8 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
       : undefined;
   const selectedSpace = useSelectedSpace(requestedSpace, directory);
   const isTrusted = data?.kind === "directory" || data?.kind === "devices";
-  // 受信设备在工作台各页都能看到「新设备已连接」；桌面直接连本机 core，不经 Access。
-  const newDevices = useNewDevices(isTrusted && !desktop);
+  // 受信设备（经中继）在工作台各页都能看到「新设备已连接」；本机主人与桌面不经设备证明，不读这一项。
+  const newDevices = useNewDevices(isTrusted && client.target.via === "relay");
   // 桌面的新设备与批准请求在设置页「账号与设备」处理，账号入口上带待处理数。
   const deviceNotices = useDeviceNoticeCount();
   // 底栏入口与角标：桌面路径和 Web 路径各用自己的设置页；设备通知数两边来源不同。
@@ -165,8 +165,8 @@ function ComputerMain({
   /** 标签栏最左侧（侧栏收起时的展开按钮）。 */
   leading: ReactNode;
 }) {
-  const { shell, environmentId, local } = useWorkbench();
-  const desktop = shell === "desktop";
+  const { host, environmentId, local, localEnvironmentId } = useWorkbench();
+  const desktop = host;
   const { authorize, logout } = useEnvironmentActions("terminals");
   const { confirm, revoke, approve, deny } = useDeviceActions();
   // 工作台内导航（Inbox、⌘J、侧栏 Space）经 router 改地址，不整页重载：选中的空间在 search 里，
@@ -208,7 +208,7 @@ function ComputerMain({
       {environment.isPending && (
         <div role="status" className="flex items-center gap-3">
           <Skeleton className="h-4 w-48" />
-          <span className="sr-only">{desktop ? "正在查找本机 core…" : "正在核对这个浏览器…"}</span>
+          <span className="sr-only">{local ? "正在查找本机 core…" : "正在核对这个浏览器…"}</span>
         </div>
       )}
       {errorText && (
@@ -323,6 +323,25 @@ function ComputerMain({
           </section>
         </Card>
       )}
+      {result?.kind === "local_unauthorized" && (
+        <Card asChild>
+          <section aria-labelledby="local-owner-heading">
+            <CardHeader>
+              <CardTitle>
+                <h1 id="local-owner-heading">需要重新打开本机工作台</h1>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Alert>
+                <AlertDescription>
+                  这个页面的本机凭据已失效（Companion 重启过，或地址里的一次性 token
+                  已用过）。在这台电脑上运行 sigo open，用新地址打开。
+                </AlertDescription>
+              </Alert>
+            </CardContent>
+          </section>
+        </Card>
+      )}
     </main>
   );
 
@@ -373,7 +392,11 @@ function ComputerMain({
           <section className="workbench-tabs" aria-label="标签栏">
             {leading}
             <div className="workbench-tabs-fill" />
-            {current && <ViewerPresence names={viewerNames([pageViewers], desktop)} />}
+            {current && (
+              <ViewerPresence
+                names={viewerNames([pageViewers], localEnvironmentId !== undefined)}
+              />
+            )}
           </section>
           <div className="workbench-panes">{notices}</div>
           <WorkbenchStatusBar
@@ -402,7 +425,7 @@ function DesktopEntry({ search }: { search: WorkbenchSearch }) {
  * 工作台身份由外层的 WorkbenchContext 给出；设置和设备是独立路由（`/settings/$section`、`/devices`）。
  */
 export function WorkbenchPage({ search }: { search: WorkbenchSearch }) {
-  const { shell } = useWorkbench();
-  if (shell === "desktop") return <DesktopEntry search={search} />;
+  const { host } = useWorkbench();
+  if (host) return <DesktopEntry search={search} />;
   return <WorkbenchFrame search={search} />;
 }

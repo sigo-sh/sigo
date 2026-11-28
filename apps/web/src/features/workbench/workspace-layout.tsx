@@ -7,7 +7,6 @@ import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription, Button, PaneCard } from "../../ui/index.ts";
-import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { rerunTerminal } from "../environment/environment-api.ts";
 import { useComputerInbox } from "../inbox/inbox-api.ts";
 import { useComputers } from "./computers.ts";
@@ -25,7 +24,7 @@ import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
 import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
-import { useComputerClient } from "./workbench-context.ts";
+import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
@@ -133,7 +132,8 @@ function CoreWorkspace({
   notices: ReactNode;
 }) {
   const { environmentId } = directory;
-  const desktop = useDesktopBridge();
+  // 本机环境连接下「这台电脑」是另一个窗格（桌面、本机浏览器）。
+  const onThisComputer = useWorkbench().localEnvironmentId !== undefined;
   const navigate = useNavigate();
   const {
     layout,
@@ -209,7 +209,7 @@ function CoreWorkspace({
   const viewers = tab
     ? viewerNames(
         paneIds(tab.root).map((id) => paneViewers[id] ?? []),
-        Boolean(desktop),
+        onThisComputer,
       )
     : [];
 

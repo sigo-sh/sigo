@@ -2,8 +2,8 @@
 // 新增传输或身份：在 workbench-contract/ 下写一个 `WorkbenchTransport` 适配器，加进下面的列表。
 import { defineWorkbenchContract } from "./workbench-contract/cases.ts";
 import { desktopProtocol } from "./workbench-contract/desktop.ts";
-import { loopbackDevice } from "./workbench-contract/loopback.ts";
+import { loopbackOwner } from "./workbench-contract/loopback.ts";
 import { relayDevice } from "./workbench-contract/relay.ts";
 
-for (const transport of [desktopProtocol, loopbackDevice, relayDevice])
+for (const transport of [desktopProtocol, loopbackOwner, relayDevice])
   defineWorkbenchContract(transport);

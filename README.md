@@ -40,7 +40,7 @@ sigo help
 
 在 **Workspace** 选择终端并命名，可创建空间或在当前空间新建标签。用 **Split right** 或 **Split down** 将所选终端加入当前标签。多 core 环境在侧栏按 core 选择空间，地址栏用 `?core=` 与 `?space=` 记下当前选中。每个 core 的布局更新会同步给其他已接入的浏览器。窄屏可以展开一个窗格，字号和滚动位置保存在当前浏览器。关闭窗格后，仍可在 **Terminals** 找回程序。
 
-`SIGO_STATE_DIR` 默认为 `~/.sigo`。如果自定义，`login`、`devices` 和启动时使用同一目录，且目录仅允许当前用户访问。Companion 只在回环地址上监听一个系统分配的端口，供中继隧道转入 API，不提供页面；需要固定端口时设置 `SIGO_PORT`。
+`SIGO_STATE_DIR` 默认为 `~/.sigo`。如果自定义，`login`、`devices` 和启动时使用同一目录，且目录仅允许当前用户访问。Companion 只在回环地址上监听一个系统分配的端口：提供本机工作台页面（本机主人身份，不要账号），也供中继隧道转入 API；需要固定端口时设置 `SIGO_PORT`。`sigo start` 启动时打印带一次性 token 的本机地址（5 分钟内有效、只能用一次），之后用 `sigo open` 现签新地址并打开浏览器（`--print` 只打印，服务器上配合 `ssh -L` 转发端口）。
 
 单个 Companion 可读取同一环境中的多个本机 core。用 `HC_SOCKET` 指定第一个 socket，额外的绝对路径以 JSON 数组传给 `SIGO_CORE_SOCKETS`，例如 `SIGO_CORE_SOCKETS='["/path/to/second.sock"]'`。只读画面需要支持 framed attach 和尺寸通知的 core，已验证 hc 0.1.21。
 

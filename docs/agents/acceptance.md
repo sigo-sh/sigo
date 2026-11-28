@@ -45,7 +45,7 @@ hc run --bg --no-parent --no-notify --name shell /bin/sh
 
 ## 启动账号服务、Web 与 Companion
 
-浏览器和手机只经账号与中继打开电脑，Companion 不提供页面，也没有本机配对入口。本地验收用一个脚本起齐账号路径：本地 Worker（账号服务 + 中继）、独立端口的 Web 静态站、GitHub 替身（不走真实 OAuth），并用 `sigo login` 把真实 Companion 挂到同一个账号。`SITE_PID` 直接来自后台任务，不要按端口或进程名杀进程。
+手机和托管 Web 经账号与中继打开电脑；Companion 的回环监听另提供本机工作台（`sigo start` 打印、`sigo open` 现签带一次性 token 的地址，本机主人身份，不要账号，ADR-0014），没有本机配对入口。本地验收用一个脚本起齐账号路径：本地 Worker（账号服务 + 中继）、独立端口的 Web 静态站、GitHub 替身（不走真实 OAuth），并用 `sigo login` 把真实 Companion 挂到同一个账号。`SITE_PID` 直接来自后台任务，不要按端口或进程名杀进程。
 
 ```sh
 pnpm build

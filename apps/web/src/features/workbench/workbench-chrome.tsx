@@ -102,9 +102,9 @@ export function WorkbenchFooter({
   /** 桌面才有「添加手机」。 */
   addPhone: boolean;
 }) {
-  const { shell } = useWorkbench();
+  const { host } = useWorkbench();
   const account = useSettingsLink("account");
-  const settings = useSettingsLink(defaultSection(shell));
+  const settings = useSettingsLink(defaultSection(host));
   const accountLabel = noticeCount ? `账号与设备，${noticeCount} 条设备通知待处理` : "账号与设备";
   return (
     <div

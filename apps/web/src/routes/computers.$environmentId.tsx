@@ -6,17 +6,18 @@ import { selectedService } from "../features/account/service-choice.ts";
 import { ComputerWorkbench } from "../features/workbench/computer-workbench.tsx";
 import { workbenchSearchSchema } from "../features/workbench/workbench-links.ts";
 
-// 某台电脑的工作台：浏览器经中继、桌面经主进程打开，本机也用真实的环境 id（ADR-0011）。
-// 非法的环境 id 回「我的电脑」（桌面回本机）；浏览器未登录时去登录页并带上原地址。
+// 某台电脑的工作台：桌面经主进程、本机浏览器的本机电脑经同源 `/api`、其余经中继打开，本机也用真实的环境 id（ADR-0011）。
+// 非法的环境 id 回「我的电脑」（有本机环境连接时回本机）；经中继打开时未登录去登录页并带上原地址。
 // 终端流、中继隧道、Inbox 流都是长连接，留在页面和 headless hook 里，不放进 loader。
 export const Route = createFileRoute("/computers/$environmentId")({
   validateSearch: workbenchSearchSchema,
   beforeLoad: async ({ context, location, params, search }) => {
     if (!isRelayId(params.environmentId)) throw redirect({ to: "/", search: {}, replace: true });
-    if (context.shell === "desktop") {
+    if (context.local) {
       // preload 没给出本机环境 id 属于装配错误，交给路由错误态。
-      if (!context.localEnvironmentId) throw new Error("Missing local environment id.");
-      return;
+      if (!context.local.environmentId) throw new Error("Missing local environment id.");
+      // 桌面上每台电脑都经主进程；本机浏览器打开本机不需要账号。
+      if (context.host || params.environmentId === context.local.environmentId) return;
     }
     const service = selectedService(search);
     await requireAccount({ queryClient: context.queryClient, service, location });

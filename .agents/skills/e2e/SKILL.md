@@ -43,7 +43,7 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 - 浏览器第一次打开电脑只申请一次 grant（数 `POST …/grant` 请求），刷新和「重新连接」不再申请。
 - 拿到别人的 AccessSession 但没有设备钥：会话用途请求 403。
 - 「退出这台电脑」后旧会话请求 401，「重新连接」凭设备钥恢复。
-- Companion 本机监听没有页面（`GET /` 404），也没有 `/api/pair`。
+- Companion 本机监听是本机工作台（`GET /` 200）：本机直连的 API 没有本机主人 cookie 一律 403（含 `/api/connect`、`/api/challenge`），`Host` 非回环、非 GET 的 `Origin` 不是本机页面也 403；受信设备只经中继隧道。没有 `/api/pair`。本机认证见 `apps/companion/test/local-owner.test.ts`、`tooling/tests/local-workbench.spec.ts`。
 
 参考 `tooling/tests/pairing.spec.ts`、`bootstrap-grant.spec.ts`。
 

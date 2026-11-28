@@ -1,8 +1,15 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
-import { Access } from "@sigo/access/server";
+import {
+  Access,
+  issueLocalOwnerToken,
+  LOCAL_TOKEN_TTL_MS,
+  localWorkbenchUrl,
+  readLocalCredential,
+} from "@sigo/access/server";
 import { formatUserCode } from "@sigo/accounts/contract";
 import { describeCompanionHolder } from "@sigo/environment/contract";
 import {
@@ -86,10 +93,40 @@ function describeCore(report: CoreReport): string {
   return `连不上 core（${source}）。有请求时会重新连接。`;
 }
 
+/** 用系统默认浏览器打开地址；没有图形环境（ssh 到服务器）时打不开也不算失败，地址已经打印。 */
+function openInBrowser(url: URL): void {
+  const [command, ...args] =
+    process.platform === "darwin"
+      ? ["open", url.href]
+      : process.platform === "win32"
+        ? ["cmd", "/c", "start", "", url.href]
+        : ["xdg-open", url.href];
+  if (!command) return;
+  const child = spawn(command, args, { stdio: "ignore", detached: true });
+  child.on("error", () => undefined);
+  child.unref();
+}
+
+/** `sigo open`：读本机凭据现签一次性 token，打印并在浏览器里打开本机工作台。 */
+async function openLocalWorkbench(printOnly: boolean): Promise<number> {
+  const holder = await readInstanceHolder(stateDirectory);
+  const credential = holder && readLocalCredential(stateDirectory);
+  if (!credential) {
+    console.error("Companion 没有在运行。先运行 sigo start（或打开桌面 App），再运行 sigo open。");
+    return 1;
+  }
+  const url = localWorkbenchUrl(credential, issueLocalOwnerToken(credential));
+  console.log(`本机工作台（${LOCAL_TOKEN_TTL_MS / 60_000} 分钟内打开，只能用一次）：`);
+  console.log(url.href);
+  if (!printOnly) openInBrowser(url);
+  return 0;
+}
+
 const usage = `用法：sigo <命令>
 
   sigo login               把这台电脑挂到 Sigo 账号（需设置 SIGO_SERVICE_ORIGIN）
-  sigo start               在前台运行 Companion，接入账号所在服务的中继
+  sigo start               在前台运行 Companion，打印本机工作台地址，接入账号所在服务的中继
+  sigo open [--print]      在浏览器里打开本机工作台（--print 只打印地址）
   sigo status              查看账号链接和 Companion 是否在运行
   sigo devices [子命令]    列出、确认、撤销或审批接入这台电脑的设备
   sigo help                显示本说明
@@ -131,6 +168,8 @@ if (command === "help" || command === "--help" || command === "-h") {
       ? `Companion 正在运行：${describeCompanionHolder(holder).detail}。`
       : "Companion 没有在运行。",
   );
+} else if (command === "open") {
+  process.exitCode = await openLocalWorkbench(process.argv.slice(3).includes("--print"));
 } else if (command === "devices") {
   process.exitCode = runDevicesCommand(stateDirectory, process.argv.slice(3));
 } else if (command === "start") {
@@ -149,7 +188,7 @@ if (command === "help" || command === "--help" || command === "-h") {
   const coreSockets =
     socketPath && additionalSockets.length ? [socketPath, ...additionalSockets] : undefined;
 
-  // 本机回环端口只供中继隧道转入 API，默认由系统分配。
+  // 本机回环端口：本机工作台页面、API 与中继隧道转入，默认由系统分配。
   const port = Number(process.env.SIGO_PORT || 0);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid SIGO_PORT.");
   const relayOrigin = configuredRelayOrigin();
@@ -184,6 +223,10 @@ if (command === "help" || command === "--help" || command === "-h") {
     const stop = () => void companion.stop().then(() => process.exit());
     process.once("SIGTERM", stop);
     process.once("SIGINT", stop);
+    console.log(
+      `本机工作台（${LOCAL_TOKEN_TTL_MS / 60_000} 分钟内打开；之后用 sigo open 重新打开）：`,
+    );
+    console.log(companion.localWorkbenchUrl().href);
     console.log(describeCore(await companion.core()));
   }
 } else {

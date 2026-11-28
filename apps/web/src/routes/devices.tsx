@@ -11,7 +11,7 @@ import { DevicesRoutePage } from "../features/settings/settings-page.tsx";
 export const Route = createFileRoute("/devices")({
   validateSearch: settingsSearchSchema,
   beforeLoad: async ({ context, location, search }) => {
-    enforceShell(context.shell, { page: "devices" }, search);
+    enforceShell(Boolean(context.host), { page: "devices" }, search);
     const service = selectedService(search);
     await requireAccount({ queryClient: context.queryClient, service, location });
   },

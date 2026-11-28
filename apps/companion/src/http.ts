@@ -16,6 +16,7 @@ import {
   isSessionPurpose,
   SESSION_LIFETIME_SECONDS,
   type Access,
+  type LocalOwnerAuth,
 } from "@sigo/access/server";
 import { inboxTargetSchema, pushRegistrationForGatewaySchema } from "@sigo/notifications/contract";
 import {
@@ -32,12 +33,14 @@ import {
   type InboxRequest,
 } from "@sigo/terminals/contract";
 import { previewRequest, readInbox, replyToRequest } from "@sigo/terminals/server";
+import { z } from "zod";
 
 import {
   applyInboxMark,
   handleWorkbenchApi,
   MAX_WORKBENCH_BODY_BYTES,
   streamInbox,
+  type WorkbenchAccess,
   type WorkbenchOptions,
 } from "./workbench.ts";
 
@@ -137,23 +140,140 @@ interface ApiOptions extends WorkbenchOptions {
   watchCore: (controller: AbortController) => () => void;
 }
 
+/**
+ * 传输层已认证的调用方（ADR-0014）：处理函数据此决定 holder 与权限，不感知传输。
+ * - `owner`：本机主人（本机浏览器凭本机凭据换来的会话），全部权限，接管时各端显示「这台电脑」；
+ * - `device`：经中继隧道转入的受信设备，会话与证明照旧由 Access 核对（会话可能还没有，例如接入前）。
+ */
+export type ApiCaller =
+  | { kind: "owner"; session: string; active: () => boolean }
+  | { kind: "device" };
+
+/** 本机主人不能用的端点：设备接入与设备证明流程只属于受信设备。 */
+const DEVICE_ONLY_PATHS = new Set([
+  "/api/challenge",
+  "/api/grant",
+  "/api/ticket",
+  "/api/approval",
+  "/api/policy",
+  "/api/approvals/approve",
+  "/api/approvals/deny",
+  "/api/connect",
+  "/api/devices",
+  "/api/devices/confirm",
+  "/api/devices/revoke",
+  "/api/push/register",
+  "/api/logout",
+]);
+
 export async function handleApi(
   request: IncomingMessage,
   response: ServerResponse,
+  caller: ApiCaller,
   options: ApiOptions,
 ): Promise<void> {
-  const { access, origin } = options;
   if (request.method !== "POST") {
     response.setHeader("Allow", "POST");
     return reject(response, 405, "method_not_allowed");
   }
-  if (request.headers.origin !== origin.origin) return reject(response, 403, "wrong_origin");
   // 请求体上限与桌面协议、中继隧道一致：超过就 413，不交给任何接口（工作台 API 契约测试）。
   if (Number(request.headers["content-length"]) > MAX_WORKBENCH_BODY_BYTES) {
     request.resume();
     return reject(response, 413, "payload_too_large");
   }
+  if (caller.kind === "owner") return handleOwnerApi(request, response, caller, options);
+  return handleDeviceApi(request, response, options);
+}
 
+const localSessionSchema = z.object({ token: z.string().max(200) });
+
+/**
+ * 本机认证端点 `POST /api/local/session {token}`：一次性 token 换本机主人 cookie。
+ * token 无效、过期或已兑换过一律 403，不区分原因。Host / Origin 已由监听入口核对。
+ */
+export async function handleLocalSession(
+  request: IncomingMessage,
+  response: ServerResponse,
+  localOwner: LocalOwnerAuth,
+): Promise<void> {
+  if (request.method !== "POST") {
+    response.setHeader("Allow", "POST");
+    return reject(response, 405, "method_not_allowed");
+  }
+  const parsed = localSessionSchema.safeParse(await readJson(request));
+  if (!parsed.success) return reject(response, 400, "invalid_request");
+  const session = localOwner.redeem(parsed.data.token);
+  if (!session) return reject(response, 403, "invalid_token");
+  response.setHeader("Set-Cookie", localOwner.setCookie(session));
+  return send(response, 200, { owner: true });
+}
+
+/** 本机主人的工作台访问：不要设备证明，接管显示「这台电脑」，会话失效（Companion 停止）或换 core 时结束流。 */
+function ownerAccess(caller: ApiCaller & { kind: "owner" }, options: ApiOptions): WorkbenchAccess {
+  return {
+    // 每次兑换是一个会话：不同标签页、不同窗口各自接管，互相看到对方是「这台电脑」。
+    controlScopeId: `owner:${caller.session}`,
+    holder: () => ({ kind: "computer" }),
+    active: caller.active,
+    mayControl: caller.active,
+    authorize: () => undefined,
+    watch: options.watchCore,
+  };
+}
+
+async function handleOwnerApi(
+  request: IncomingMessage,
+  response: ServerResponse,
+  caller: ApiCaller & { kind: "owner" },
+  options: ApiOptions,
+): Promise<void> {
+  const url = request.url ?? "/";
+  if (DEVICE_ONLY_PATHS.has(url)) return reject(response, 403, "device_only");
+  const access = ownerAccess(caller, options);
+  switch (url) {
+    case "/api/inbox": {
+      const projected = options.inbox.current();
+      if (!projected) return reject(response, 503, "core_unavailable");
+      return send(response, 200, projected.inbox);
+    }
+    case "/api/inbox/stream":
+      return writeResponse(response, streamInbox(options.inbox, access));
+    case "/api/inbox/mark":
+      return writeResponse(response, applyInboxMark(options.marks, await readJson(request)));
+    case "/api/inbox/preview":
+    case "/api/inbox/reply":
+      return quickReply(url, response, options, await readJson(request), {
+        holder: { kind: "computer" },
+        active: caller.active,
+        replied: () => undefined,
+      });
+    case "/api/inbox/open": {
+      const target = inboxTargetSchema.safeParse(await readJson(request));
+      if (!target.success) return reject(response, 400, "invalid_request");
+      // 提醒投递只属于设备；本机主人只按请求或终端打开。
+      if ("deliveryId" in target.data) return reject(response, 404, "delivery_unavailable");
+      const pending = "request" in target.data ? target.data.request : target.data.terminal;
+      const result = await readInbox(options.coreSessions, options.environmentId).then(
+        (inbox) => inbox.resolve(pending),
+        () => ({ status: "core_unavailable" }) as const,
+      );
+      if (!caller.active()) return reject(response, 401, "session_required");
+      return send(response, 200, result);
+    }
+    default:
+      return writeResponse(
+        response,
+        await handleWorkbenchApi(workbenchRequest(request, response), options, access),
+      );
+  }
+}
+
+async function handleDeviceApi(
+  request: IncomingMessage,
+  response: ServerResponse,
+  options: ApiOptions,
+): Promise<void> {
+  const { access, origin } = options;
   const cookie = accessSessionCookie(origin);
   const session = cookie.read(request.headers.cookie);
 

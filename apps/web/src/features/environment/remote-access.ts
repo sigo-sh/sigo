@@ -96,7 +96,7 @@ export async function joinRemoteEnvironment(
   signal?: AbortSignal,
 ): Promise<WaitingApproval | undefined> {
   const { target: remote, connection } = client;
-  if (remote.shell !== "browser" || !connection)
+  if (remote.via !== "relay" || !connection)
     throw new Error("Missing remote environment connection.");
   try {
     await client.api.post("/api/connect", {

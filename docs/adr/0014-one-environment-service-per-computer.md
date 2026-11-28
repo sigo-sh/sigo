@@ -17,7 +17,7 @@ status: proposed
   - 身份：**本机主人**（桌面窗口靠进程边界证明，本机浏览器靠本机凭据，拥有全部权限，含 `AccessPolicy` 与设备管理）；**受信设备**（Access 的设备钥与 AccessSession，权限与现在一致）。
   - 传输都是薄适配层，不含业务逻辑：**桌面协议**（`sigo-local://` handler 把请求转给 utility process 里的 Companion）、**loopback HTTP**（Companion 的 `127.0.0.1` 监听，同时服务 API、本机认证端点和 Web 静态资源）、**中继隧道**（现有路径不变）。桌面协议的转发方式（MessagePort 流式转发，或主进程以本机凭据访问 loopback）由 SIGO-162 实测延迟与流取消语义后选定，结论补进本 ADR。
 - **能力归属只有一条规则**：环境能力进 Companion API，所有客户端可用（终端目录、画面流、输入、接管、新建、重跑、布局、Inbox 流与标记、仓库投影、core 选择与连接日志、Companion 状态、设备管理与 `AccessPolicy`、添加手机签码、挂账号、首次启动引导状态）；原生壳能力进 Host 接口，仅桌面有。`window.desktopWorkbench` 里属于环境能力的方法全部移进 API，剩下的收成窄的 Host 接口。
-- **本机认证**：只监听回环地址。Companion 每次启动生成高熵本机凭据，写入状态目录内 0600 文件；一次性 token 换 HttpOnly、SameSite=Strict 的 cookie（cookie 名带由状态目录派生的实例标识，多个本机实例互不覆盖），页面随后从地址栏清掉 token。所有本机请求校验 `Host` 为回环地址加端口，非 GET 校验 `Origin`，否则 403。
+- **本机认证**：只监听回环地址。Companion 每次启动生成高熵本机凭据，写入状态目录内 0600 文件；一次性 token 换 HttpOnly、SameSite=Strict 的 cookie（cookie 名带由状态目录派生的实例标识，多个本机实例互不覆盖），页面随后从地址栏清掉 token。所有本机请求校验 `Host` 为回环地址加端口，非 GET 校验 `Origin`，否则 403。落地（SIGO-160）：凭据文件 `local-credential.json`；token 在 `POST /api/local/session` 兑换；本机直连的 `/api/*` 只认本机主人 cookie，没有就 403，受信设备只经中继隧道进来（隧道转入的请求带 Companion 内存里的隧道密钥，凭它走 Access 的会话与证明）；本机主人接管各端显示「这台电脑」，每次兑换是一个独立的接管范围。
 - **查看其他电脑只有一套客户端**：Web 的中继客户端（设备钥存 IndexedDB，不可导出），桌面、本机浏览器、托管 Web 共用。桌面主进程删除 `RemoteComputers` 与 safeStorage 设备钥。
 - **契约测试是收敛的安全网**：同一组工作台 API 用例按「传输 × 身份」参数化，跑在每一种传输上（`tooling/tests/workbench-contract.spec.ts`）。传输之间的行为差异必须在那里显式标注偏差和后续票号，消除后删掉标注。
 

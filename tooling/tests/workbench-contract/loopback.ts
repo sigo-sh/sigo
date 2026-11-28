@@ -1,48 +1,38 @@
 import { join } from "node:path";
 
 import { startCompanion } from "../../../apps/companion/src/daemon.ts";
-import { createDevice } from "../environment-client.ts";
-import { trustedDeviceClient, type WorkbenchWire, type WorkbenchTransport } from "./harness.ts";
+import { issueLocalOwnerToken, readLocalCredential } from "../../../contexts/access/src/server.ts";
+import { localOwnerClient, type WorkbenchTransport, type WorkbenchWire } from "./harness.ts";
 
-// Companion 的 loopback 监听（`127.0.0.1`，Host 与 Origin 必须是本机监听地址）。现在只认受信设备：设备钥加 AccessSession
-// cookie；设备经「添加手机」的 AddDeviceTicket 接入（环境本机签发、设备在 loopback 上兑换），不经账号和中继。
-// SIGO-160 加本机主人身份时，另写一个 loopback·本机主人适配器（本机凭据换 cookie），用例不变。
+// Companion 的 loopback 监听（`127.0.0.1`，Host 与 Origin 必须是本机页面）。本机直连只认本机主人（ADR-0014）：
+// 像 `sigo open` 一样读状态目录里的本机凭据签一次性 token，在 `/api/local/session` 换成 cookie。
+// 受信设备只经中继隧道进来，由中继传输覆盖。
 
-/** loopback 传输：Node fetch 打本机监听，带上 Origin 与会话 cookie；Set-Cookie 里取回新会话。 */
-function loopbackWire(origin: string, cookieName: () => string | undefined): WorkbenchWire {
+/** loopback 传输：Node fetch 打本机监听，带上 Origin 与本机主人 cookie。 */
+function loopbackWire(origin: string, cookie: string): WorkbenchWire {
   return {
-    async post(path, body, session, signal) {
-      const name = cookieName();
+    async post(path, body, _session, signal) {
       const response = await fetch(new URL(path, origin), {
         method: "POST",
-        headers: {
-          Origin: origin,
-          "Content-Type": "application/json",
-          ...(session && name && { Cookie: `${name}=${session}` }),
-        },
+        headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie },
         body,
         signal,
       });
-      const [set] = response.headers.getSetCookie();
-      const pair = set?.split(";")[0];
-      const separator = pair?.indexOf("=") ?? -1;
-      return {
-        response,
-        ...(pair && separator > 0 && { session: pair.slice(separator + 1) || null }),
-      };
+      return { response };
     },
   };
 }
 
-export const loopbackDevice: WorkbenchTransport = {
+export const loopbackOwner: WorkbenchTransport = {
   name: "loopback",
-  identity: "受信设备",
+  identity: "本机主人",
   multiClient: true,
   deviations: {},
   async start({ root, core }) {
+    const stateDirectory = join(root, "loopback-state");
     const started = await startCompanion({
       host: "cli",
-      stateDirectory: join(root, "loopback-state"),
+      stateDirectory,
       coreSockets: [core.socketPath],
       // 状态目录没挂账号、也不给中继地址：只有本机监听。
       port: 0,
@@ -50,35 +40,22 @@ export const loopbackDevice: WorkbenchTransport = {
     if (started.kind !== "started") throw new Error("Companion 没有启动。");
     const { companion } = started;
     const origin = `http://127.0.0.1:${companion.port}`;
-    let cookie: string | undefined;
-    const wire = loopbackWire(origin, () => cookie);
     return {
       environmentId: (await companion.tickets.issue()).environmentId,
-      async client(label) {
-        const device = await createDevice();
-        const { ticket } = await companion.tickets.issue();
-        const challenge = await wire.post(
-          "/api/challenge",
-          JSON.stringify({ purpose: "ticket" }),
-          null,
-          AbortSignal.timeout(10_000),
-        );
-        const { challenge: value } = (await challenge.response.json()) as { challenge: string };
-        const proof = await device.prove("ticket", value);
-        const redeemed = await fetch(new URL("/api/ticket", origin), {
+      async client() {
+        // 每个客户端（浏览器标签页、窗口）各兑换一次，是各自独立的会话。
+        const credential = readLocalCredential(stateDirectory);
+        if (!credential) throw new Error("没有本机凭据。");
+        const redeemed = await fetch(new URL("/api/local/session", origin), {
           method: "POST",
           headers: { Origin: origin, "Content-Type": "application/json" },
-          body: JSON.stringify({ ...proof, ticket, device: { name: label, kind: "computer" } }),
+          body: JSON.stringify({ token: issueLocalOwnerToken(credential) }),
         });
-        if (redeemed.status !== 200) throw new Error(`扫码兑换失败：${redeemed.status}`);
+        if (redeemed.status !== 200) throw new Error(`本机 token 兑换失败：${redeemed.status}`);
         const [set] = redeemed.headers.getSetCookie();
-        const pair = set?.split(";")[0] ?? "";
-        const separator = pair.indexOf("=");
-        cookie = pair.slice(0, separator);
-        return trustedDeviceClient(wire, device, pair.slice(separator + 1), {
-          kind: "device",
-          name: label,
-        });
+        const cookie = set?.split(";")[0];
+        if (!cookie) throw new Error("兑换没有下发 cookie。");
+        return localOwnerClient(loopbackWire(origin, cookie), { kind: "computer" });
       },
       stop: () => companion.stop(),
     };

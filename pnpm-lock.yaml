@@ -82,6 +82,9 @@ importers:
       '@sigo/terminals':
         specifier: workspace:*
         version: link:../../contexts/terminals
+      '@sigo/web':
+        specifier: workspace:*
+        version: link:../web
       zod:
         specifier: ^4.6.7
         version: 4.6.7

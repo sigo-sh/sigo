@@ -4,13 +4,12 @@ import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { proofMessage, type ProofPurpose } from "@sigo/access/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { startCompanion, type Companion } from "../src/daemon.ts";
 
 // 停止时不等 core 回复：进行中的请求卡在 core 上（doc.get 永远不回），stop() 也要及时返回。
-// 经 startCompanion 公开入口，用本机所有者签出的 ticket 让测试设备拿到 AccessSession，再发起布局读取。
+// 经 startCompanion 公开入口，以本机主人身份（一次性 token 换 cookie）发起布局读取。
 
 let root: string;
 let core: Server | undefined;
@@ -56,27 +55,7 @@ async function silentDocumentCore(socketPath: string) {
   return { requested };
 }
 
-async function createDevice() {
-  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
-    "sign",
-    "verify",
-  ]);
-  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
-  const key = { kty: "EC", crv: "P-256", x: jwk.x ?? "", y: jwk.y ?? "" };
-  return {
-    key,
-    async prove(purpose: ProofPurpose, challenge: string) {
-      const signature = await crypto.subtle.sign(
-        { name: "ECDSA", hash: "SHA-256" },
-        keys.privateKey,
-        new TextEncoder().encode(proofMessage(purpose, challenge)),
-      );
-      return { challenge, key, signature: Buffer.from(signature).toString("base64url") };
-    },
-  };
-}
-
-/** 本机 API 客户端：带上 Origin，记住环境下发的 AccessSession cookie。 */
+/** 本机主人客户端：带上 Origin，用一次性 token 换来的本机主人 cookie。 */
 function localClient(port: number) {
   const origin = `http://127.0.0.1:${port}`;
   let cookie: string | undefined;
@@ -94,12 +73,6 @@ function localClient(port: number) {
     if (set) cookie = set.split(";")[0];
     return { status: response.status, body: await response.json() };
   };
-}
-
-function challengeOf(body: unknown) {
-  if (typeof body === "object" && body && "challenge" in body && typeof body.challenge === "string")
-    return body.challenge;
-  throw new Error("Missing challenge.");
 }
 
 beforeEach(() => {
@@ -136,21 +109,9 @@ test("core 不回复时 stop() 中止进行中的请求并及时返回", async (
   companion = result.companion;
 
   const post = localClient(companion.port);
-  const device = await createDevice();
-  const { ticket } = await companion.tickets.issue();
-  const ticketChallenge = challengeOf((await post("/api/challenge", { purpose: "ticket" })).body);
-  const redeemed = await post("/api/ticket", {
-    ...(await device.prove("ticket", ticketChallenge)),
-    ticket,
-  });
-  expect(redeemed.status).toBe(200);
-  const readChallenge = challengeOf(
-    (await post("/api/challenge", { purpose: "layout-read" })).body,
-  );
-  const layout = post("/api/layout", {
-    ...(await device.prove("layout-read", readChallenge)),
-    coreId: "silent-core",
-  }).catch(() => undefined);
+  const token = companion.localWorkbenchUrl().searchParams.get("token");
+  expect((await post("/api/local/session", { token })).status).toBe(200);
+  const layout = post("/api/layout", { coreId: "silent-core" }).catch(() => undefined);
   await documentRequested;
 
   const started = performance.now();

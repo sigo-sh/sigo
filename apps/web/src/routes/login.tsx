@@ -19,7 +19,7 @@ const loginSearchSchema = z.object({
 export const Route = createFileRoute("/login")({
   validateSearch: loginSearchSchema,
   beforeLoad: async ({ context, search }) => {
-    enforceShell(context.shell, { page: "login" });
+    enforceShell(Boolean(context.host), { page: "login" });
     const service = selectedService(search);
     if (!service) return;
     if (await context.queryClient.ensureQueryData(accountSessionQuery(service))) {

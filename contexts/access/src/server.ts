@@ -14,3 +14,13 @@ export {
   type RevocationCascade,
 } from "./infrastructure/access-database.ts";
 export { accessSessionCookie } from "./infrastructure/access-session-cookie.ts";
+export {
+  issueLocalOwnerToken,
+  LOCAL_CREDENTIAL_FILE,
+  LOCAL_TOKEN_TTL_MS,
+  LocalOwnerAuth,
+  localOwnerCookieName,
+  localWorkbenchUrl,
+  readLocalCredential,
+  type LocalCredential,
+} from "./infrastructure/local-owner.ts";
