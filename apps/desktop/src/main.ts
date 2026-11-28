@@ -1,13 +1,12 @@
-import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DESKTOP_PROTOCOL } from "@sigo/accounts/contract";
-import { coreSocketSource, environmentName, loadEnvironmentId } from "@sigo/environment/server";
+import { environmentName, loadEnvironmentId, resolveCoreSource } from "@sigo/environment/server";
 import type { ShortcutId } from "@sigo/keymap";
 import { isRelayId, readRelayOrigin } from "@sigo/relay/contract";
-import { listTerminals } from "@sigo/terminals/server";
+import { terminalDirectorySchema, type HandoffPresence } from "@sigo/terminals/contract";
 import {
   app,
   BrowserWindow,
@@ -21,13 +20,13 @@ import {
 
 import { DesktopAccount } from "./account.ts";
 import { AddPhone } from "./add-phone.ts";
+import { CompanionClient, type OwnerSession } from "./companion-client.ts";
 import { CompanionHost } from "./companion-host.ts";
-import { desktopFocusSchema, deviceActionSchema } from "./companion-messages.ts";
+import { deviceActionSchema } from "./companion-messages.ts";
 import { CoreChoice } from "./core-choice.ts";
 import { CoreLog } from "./core-log.ts";
 import { watchPresence } from "./desktop-presence.ts";
 import { externalLinkTarget } from "./external-links.ts";
-import { LocalWorkbench, refuse } from "./local-workbench.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { Onboarding } from "./onboarding.ts";
 import { QuitGuard } from "./quit-guard.ts";
@@ -36,6 +35,7 @@ import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts
 import { SigoTray, trayStatus } from "./tray.ts";
 import { WorkbenchAssets } from "./workbench-assets.ts";
 import { isApiPath } from "./workbench-paths.ts";
+import { refuse, serveWorkbenchApi } from "./workbench-protocol.ts";
 
 const scheme = "sigo-local";
 const host = "workbench";
@@ -71,7 +71,6 @@ const loginItemChannels = {
   set: "login-item-set",
   changed: "login-item-changed",
 } as const;
-const focusChannel = "workbench-focus";
 const retryComputerChannel = "remote-computer-retry";
 const addPhoneChannels = {
   start: "add-phone-start",
@@ -138,7 +137,9 @@ async function start() {
   const environmentId = loadEnvironmentId(stateDirectory);
 
   // 当前工作台窗口；托管状态等回调可能在窗口打开前同步触发，先声明。
-  let window: { view: BrowserWindow; lifetime: AbortController; id: string } | undefined;
+  let window:
+    | { view: BrowserWindow; lifetime: AbortController; companion: OwnerSession }
+    | undefined;
   // 托盘在账号就绪后创建；在那之前的状态变化由创建时的首次刷新补上。
   let tray: SigoTray | undefined;
   let trayRevision = 0;
@@ -161,9 +162,40 @@ async function start() {
       onStateChange: () => {
         window?.view.webContents.send(companionChannels.changed);
         void refreshTray();
+        // Companion 重启后不记得桌面的离开状态：按最近一次重新报告（窗口自己补报焦点）。
+        if (companion.state.state === "running" && presence) reportPresence(presence);
       },
     },
   );
+  // 一台电脑一个环境服务（ADR-0014）：工作台窗口与主进程都是 Companion 的本机主人客户端，主进程不持有环境状态。
+  // 命令行的 Companion 挡住托管时，同一个状态目录上它在服务，照样经本机凭据连它。
+  const companionClient = new CompanionClient({
+    stateDirectory,
+    whenServing: (signal) => companion.whenServing(signal),
+  });
+  /** 主进程自己的上报（目录读取的连接日志、电脑离开状态、关窗清焦点）用的会话。 */
+  const hostSession = companionClient.session();
+  async function hostRequest(path: string, json: unknown) {
+    const response = await hostSession.fetch({
+      method: "POST",
+      path,
+      contentType: "application/json",
+      body: new TextEncoder().encode(JSON.stringify(json)),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Companion ${path} ${response.status}`);
+    }
+    const body: unknown = await response.json();
+    return body;
+  }
+  /** 最近一次电脑离开状态（powerMonitor）；Companion 重启就绪后补报。 */
+  let presence: HandoffPresence | undefined;
+  function reportPresence(report: HandoffPresence) {
+    presence = report;
+    hostRequest("/api/handoff/presence", report).catch((error: unknown) => console.error(error));
+  }
   companion.start();
   // 所有退出路径（托盘、应用菜单、Dock、Cmd+Q）：在线时先确认，再停掉 Companion 放行。
   const quitGuard = new QuitGuard({
@@ -202,29 +234,6 @@ async function start() {
   loginItem.followAccount(account.signedIn);
   deliverDeepLink = (url) => void account.handleDeepLink(url);
   for (const url of deepLinks.splice(0)) deliverDeepLink(url);
-  // 工作台和托管的 Companion 取 core 的来源相同：HC_SOCKET → 保存的选择 → 本机扫描。
-  // 工作台直连 core：接管或放下时经宿主通道告诉同机 Companion，经它查看的设备显示「这台电脑」在操作。
-  const local = new LocalWorkbench({
-    coreSource: coreSocketSource(stateDirectory),
-    environmentId,
-    stateDirectory,
-    control: {
-      onLeaseChange: ({ coreId, address }, held) =>
-        companion.setComputerControl({ coreId, address, held }),
-      // 在场投影：工作台在看的终端告诉 Companion，经它查看的设备看到「这台电脑正在查看」。
-      onViewersChange: ({ coreId, address }, viewers) =>
-        companion.setComputerViewers({ coreId, address, viewers }),
-    },
-  });
-  const { coreSessions, terminalControl } = local;
-  // 反方向：设备经 Companion 接管时，工作台收回自己的操作权，控制胶囊写出设备名。
-  companion.followDeviceControl(({ coreId, address, holder }) =>
-    terminalControl.setDeviceControl({ coreId, address }, holder),
-  );
-  // 设备经 Companion 查看的终端：工作台标签栏写「iPhone 正在查看」。
-  companion.followDeviceViewers(({ coreId, address, viewers }) =>
-    terminalControl.setRemoteViewers({ coreId, address }, viewers),
-  );
   // 静态资源由协议 handler 直接从 web 产物目录返回（ADR-0011）。
   const assets = new WorkbenchAssets(
     dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets"))),
@@ -242,10 +251,11 @@ async function start() {
     // `/api/` 是协议里唯一的非页面前缀：其余 GET 都是页面或静态文件，找不到文件时回退 SPA 壳。
     if (!isApiPath(url.pathname))
       return request.method === "GET" ? assets.serve(url.pathname) : refuse(405);
-    // 本机接口与经中继转发的另一台电脑（ADR-0011）。
-    return local.serve(request, current, (id, path, body, signal) =>
-      remoteComputers.request(id, path, body, signal),
-    );
+    // 本机接口转给 Companion，另一台电脑经中继转发（ADR-0011、ADR-0014）。
+    return serveWorkbenchApi(request, current, {
+      environmentId,
+      remote: (id, path, body, signal) => remoteComputers.request(id, path, body, signal),
+    });
   });
 
   function assertWorkbench(event: IpcMainInvokeEvent) {
@@ -260,12 +270,14 @@ async function start() {
   }
   // 连接日志：工作台读目录的成败（「连不上本机 core」横幅里的「查看连接日志」）。
   const coreLog = new CoreLog();
+  // 目录本身来自 Companion（与浏览器同一个 `/api/terminals`）；日志随 SIGO-165 移进 Companion API。
+  const coreSockets = () => resolveCoreSource(stateDirectory).then(({ sockets }) => sockets);
   ipcMain.handle(directoryChannel, async (event) => {
     assertWorkbench(event);
     try {
-      const directory = await listTerminals(coreSessions, environmentId);
+      const directory = terminalDirectorySchema.parse(await hostRequest("/api/terminals", {}));
       coreLog.connected(
-        await coreSessions.sockets(),
+        await coreSockets(),
         // 目录里也列已结束的终端（窗格要显示退出码）；日志只数运行中的。
         directory.cores.reduce(
           (sum, core) => sum + core.terminals.filter(({ state }) => state === "live").length,
@@ -275,7 +287,7 @@ async function start() {
       return directory;
     } catch (error) {
       // 日志只是辅助：读不到来源时按「没找到 socket」记，不掩盖原来的错误。
-      coreLog.unreachable(await coreSessions.sockets().catch(() => []), error);
+      coreLog.unreachable(await coreSockets().catch(() => []), error);
       throw error;
     }
   });
@@ -321,29 +333,15 @@ async function start() {
     return companion.state;
   });
 
-  // 接力：工作台报告最后聚焦的终端，主进程盖上聚焦起点转给托管的 Companion；电脑离开状态来自 powerMonitor。
-  let focusKey = "null";
-  function setFocus(terminal: { coreId: string; address: string } | null) {
-    const key = JSON.stringify(terminal && [terminal.coreId, terminal.address]);
-    if (key === focusKey) return;
-    focusKey = key;
-    companion.setDesktopFocus({ terminal, since: Date.now() });
-  }
-  ipcMain.handle(focusChannel, (event, terminal: unknown) => {
-    assertWorkbench(event);
-    const parsed = desktopFocusSchema.shape.terminal.safeParse(terminal);
-    if (!parsed.success) throw new Error("Invalid focus report.");
-    setFocus(parsed.data);
-  });
-  // watchPresence 起步时按 powerMonitor 的实际空闲 / 锁屏状态报一次，之后只报翻转。Companion 据此
-  // 区分「有桌面且在场」与「命令行宿主、没人看」，决定已完成要不要推（只在离开电脑时提醒）。
-  const stopPresence = watchPresence((presence) => companion.setDesktopPresence(presence));
+  // 接力：窗口自己经 API 报告最后聚焦的终端；电脑离开状态来自 powerMonitor，由主进程经 API 报告。
+  // watchPresence 起步时按实际空闲 / 锁屏状态报一次，之后只报翻转。Companion 据此区分「有桌面且在场」与
+  // 「命令行宿主、没人看」，决定已完成要不要推（只在离开电脑时提醒）。
+  const stopPresence = watchPresence(reportPresence);
 
   // 换 core：写入选择后通知托管的 Companion 丢掉旧 core 的流、下次连接重新取来源（不重启进程，中继不断），
   // 再重新载入工作台。
   const coreChoice = new CoreChoice(stateDirectory, () => {
     companion.switchCore();
-    local.agents.refresh();
     window?.view.webContents.reload();
   });
   ipcMain.handle(coreChannels.state, (event) => {
@@ -423,7 +421,8 @@ async function start() {
     });
     quitGuard.watch(view);
     const lifetime = new AbortController();
-    window = { view, lifetime, id: randomUUID() };
+    // 每个窗口一个本机主人会话：独立的接管范围，关窗后它的查看流随 lifetime 断开。
+    window = { view, lifetime, companion: companionClient.session() };
     // 不开新窗口；终端里点的网页、邮件链接交给系统浏览器。
     view.webContents.setWindowOpenHandler(({ url }) => {
       const target = externalLinkTarget(url);
@@ -438,7 +437,9 @@ async function start() {
       lifetime.abort();
       window = undefined;
       // 窗口关了就没有聚焦的终端。
-      setFocus(null);
+      hostRequest("/api/handoff/focus", { terminal: null, since: Date.now() }).catch(
+        (error: unknown) => console.error(error),
+      );
       // 窗口关了二维码也就不在屏幕上：作废还没用上的码。
       void addPhone.stop();
     });
@@ -472,10 +473,7 @@ async function start() {
     },
   );
   void refreshTray();
-  app.once("will-quit", () => {
-    stopPresence();
-    local.close();
-  });
+  app.once("will-quit", stopPresence);
   // 开机启动时不开窗口：只有 Companion 在后台；从 Dock 或托盘再打开工作台。
   if (!launchedAtLogin(process.argv)) openWindow();
 }

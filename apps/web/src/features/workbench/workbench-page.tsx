@@ -17,6 +17,7 @@ import {
 } from "../../ui/index.ts";
 import { DesktopCoreLost, DesktopCoreLostFooter } from "../desktop/desktop-core-lost.tsx";
 import { DesktopWelcome } from "../desktop/desktop-welcome.tsx";
+import { useCompanionRestarts } from "../desktop/use-companion-restarts.ts";
 import { useDesktopEnvironments, useOnboarding } from "../desktop/use-desktop.ts";
 import { ApprovalRequests, WaitingForApproval } from "../devices/approval-views.tsx";
 import { useDeviceNoticeCount } from "../devices/desktop-devices.tsx";
@@ -195,7 +196,10 @@ function ComputerMain({
   const listed = useDesktopEnvironments(desktopComputer).data?.environments;
   const listedName = listed?.find(({ id }) => id === environmentId)?.name;
   const reconnect = useCoreReconnect(environment);
-  const recoveries = reconnect.snapshot.recoveries + computer.recoveries;
+  // 桌面本机 Companion 重启后，本机窗格重新连上终端流（另一台电脑经中继，不受影响）。
+  const companionRestarts = useCompanionRestarts();
+  const recoveries =
+    reconnect.snapshot.recoveries + computer.recoveries + (localCore ? companionRestarts : 0);
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
   const refusal = authorize.isError ? remoteRefusal(authorize.error) : undefined;
   let errorText = "";

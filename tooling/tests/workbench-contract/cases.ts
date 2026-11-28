@@ -372,6 +372,36 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
     },
   },
   {
+    id: "handoff-report",
+    title: "接力上报：本机主人能报焦点与离开状态，受信设备没有这组接口（404）",
+    async run({ env, coreId }) {
+      const client = await env.client("contract-handoff");
+      const owner = client.holder.kind === "computer";
+      const focus = await client.request("/api/handoff/focus", {
+        terminal: { coreId, address: "t7" },
+        since: Date.now(),
+      });
+      const presence = await client.request("/api/handoff/presence", {
+        away: false,
+        at: Date.now(),
+      });
+      const invalid = await client.request("/api/handoff/focus", { terminal: "t7" });
+      expect([focus, presence, invalid].map(({ status, body }) => ({ status, body }))).toEqual(
+        owner
+          ? [
+              { status: 200, body: { reported: true } },
+              { status: 200, body: { reported: true } },
+              { status: 400, body: { error: "invalid_request" } },
+            ]
+          : [
+              { status: 404, body: { error: "not_found" } },
+              { status: 404, body: { error: "not_found" } },
+              { status: 404, body: { error: "not_found" } },
+            ],
+      );
+    },
+  },
+  {
     id: "oversized-body",
     title: "请求体超过 4096 字节：413 payload_too_large，不处理",
     async run({ env, coreId }) {

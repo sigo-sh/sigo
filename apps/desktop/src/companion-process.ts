@@ -25,14 +25,11 @@ const relayOrigin = readRelayOrigin(process.env.SIGO_RELAY_ORIGIN);
 const started = await startCompanion({
   host: "desktop",
   stateDirectory: process.env.SIGO_STATE_DIR || join(homedir(), ".sigo"),
-  // 中继是跨网入口，本机监听只给隧道转发用，端口由系统分配，避免与单独运行的 Companion 冲突。
+  // 本机监听服务桌面窗口（主进程经 loopback 以本机主人身份转发，ADR-0014）与中继隧道转入；
+  // 端口由系统分配，主进程从状态目录里的本机凭据读到地址。
   port: 0,
   ...(relayOrigin && { relayOrigin }),
   onDevicesChange: () => post("devices-changed"),
-  onDeviceControl: ({ coreId, address }, holder) =>
-    post({ kind: "device-control", coreId, address, holder }),
-  onDeviceViewers: ({ coreId, address }, viewers) =>
-    post({ kind: "device-viewers", coreId, address, viewers }),
 });
 // 状态目录已被另一个 Companion 持有（例如命令行的 sigo）：不启动第二个，把持有者告诉主进程，
 // 由 CompanionHost 进入 blocked_by_cli、请本进程停止并低频重试。停止前设备与 ticket 请求按失败应答。
@@ -75,20 +72,7 @@ process.parentPort.on("message", ({ data }: { data: unknown }) => {
     void (companion?.stop() ?? Promise.resolve()).then(() => {
       process.exit(0);
     });
-  else if (message.data.kind === "computer-control") {
-    // 启动前收到的由主进程在 ready 后补发。
-    const { coreId, address, held } = message.data;
-    companion?.setComputerControl({ coreId, address }, held);
-  } else if (message.data.kind === "computer-viewers") {
-    // 同上：启动前收到的由主进程在 ready 后补发。
-    const { coreId, address, viewers } = message.data;
-    companion?.setComputerViewers({ coreId, address }, viewers);
-  } else if (message.data.kind === "desktop-focus") {
-    // 同上：启动前收到的由主进程在 ready 后补发（带原来的聚焦起点）。
-    companion?.setDesktopFocus(message.data.terminal, message.data.since);
-  } else if (message.data.kind === "desktop-presence") {
-    companion?.setDesktopPresence(message.data.away, message.data.at);
-  } else if (!companion) post({ kind: message.data.kind, id: message.data.id });
+  else if (!companion) post({ kind: message.data.kind, id: message.data.id });
   else if (message.data.kind === "tickets") {
     const { id, request } = message.data;
     runTicketAction(companion, request).then(

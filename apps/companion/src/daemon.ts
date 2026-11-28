@@ -29,7 +29,6 @@ import {
 } from "@sigo/environment/server";
 import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
-import type { ControlHolder } from "@sigo/terminals/contract";
 import {
   AgentProjection,
   HandoffTracker,
@@ -90,10 +89,6 @@ export interface CompanionOptions {
   inboxSnoozeMs?: number;
   /** 有新设备接入、扫码兑换或新的批准请求时调用（桌面据此刷新「账号与设备」页）。 */
   onDevicesChange?(): void;
-  /** 某台设备经本 Companion 接管或放下终端时调用（桌面据此让工作台显示设备在操作）。 */
-  onDeviceControl?(target: TerminalTarget, holder: ControlHolder | null): void;
-  /** 经本 Companion 查看某个终端的设备变了时调用（桌面据此在标签栏显示「iPhone 正在查看」）。 */
-  onDeviceViewers?(target: TerminalTarget, viewers: ControlHolder[]): void;
 }
 
 /** 环境本机看到的设备视图：本机持有状态目录即所有者，不需要设备证明。 */
@@ -150,26 +145,6 @@ export interface Companion {
   switchCore(): void;
   /** 此刻用哪个来源的 core、能不能连上；保存的 core 不在时报告 unreachable，不回退到扫描。 */
   core(signal?: AbortSignal): Promise<CoreReport>;
-  /**
-   * 同机桌面工作台直连 core 接管或放下某个终端（由宿主通道转来）：经本 Companion 查看的设备
-   * 看到「这台电脑」在操作，原先经本 Companion 持有的操作权被收回。
-   */
-  setComputerControl(target: TerminalTarget, held: boolean): void;
-  /**
-   * 同机桌面工作台正在查看某个终端（由宿主通道转来，空数组是不看了）：经本 Companion 查看的设备
-   * 在在场投影里看到「这台电脑」。
-   */
-  setComputerViewers(target: TerminalTarget, viewers: ControlHolder[]): void;
-  /**
-   * 同机桌面最后聚焦的终端（`null` 为没有）与聚焦起点（由宿主通道转来）。用于接力：
-   * 只有桌面托管的 Companion 会收到，命令行宿主没有接力。
-   */
-  setDesktopFocus(target: TerminalTarget | null, since: number): void;
-  /**
-   * 同机桌面报告电脑锁屏 / 空闲（away）或用户回来，与发生时间。用于接力，也用于「只在离开电脑时提醒」：
-   * 没有桌面报告过（命令行宿主）时按离开处理。
-   */
-  setDesktopPresence(away: boolean, at: number): void;
   /** 本机所有者的设备管理。 */
   devices: DeviceOwner;
   tickets: TicketIssuer;
@@ -309,21 +284,24 @@ async function runCompanion(
       ?.terminals.find(({ address, state }) => address === target.address && state === "live");
     return terminal && (terminal.name || terminal.title || terminal.address);
   });
-  // 有设备经本 Companion 打开了接力指向的终端（点了接力卡片或从别处打开）：接力消失。
+  // 一台电脑只有这一个 TerminalControl（ADR-0014）：桌面窗口、本机浏览器与设备的接管、查看都在这里裁决。
+  // 有设备打开了接力指向的终端（点了接力卡片或从别处打开）：接力消失；本机主人自己打开不算。
   const terminalControl = new TerminalControl(coreSessions, environmentId, {
-    onObserve: (target) => handoff.opened(target),
-    ...(options.onDeviceControl && {
-      onDeviceControl: (target: TerminalTarget, holder: ControlHolder | null) =>
-        options.onDeviceControl?.(target, holder),
-    }),
-    ...(options.onDeviceViewers && {
-      onViewersChange: (target: TerminalTarget, viewers: ControlHolder[]) =>
-        options.onDeviceViewers?.(target, viewers),
-    }),
+    onObserve: (target, viewer) => {
+      if (viewer.kind === "device") handoff.opened(target);
+    },
   });
   const reruns = new TerminalReruns(coreSessions, environmentId);
-  /** 桌面最近一次报告的离开状态；undefined 是没有桌面报告过（命令行宿主），按离开处理。 */
+  /** 本机主人（桌面）最近一次报告的离开状态；undefined 是没人报告过（命令行宿主），按离开处理。 */
   let desktopAway: boolean | undefined;
+  /** 接力上报（本机主人经 API）：桌面最后聚焦的终端与电脑离开状态。 */
+  const handoffReports = {
+    focus: (target: TerminalTarget | null, since: number) => handoff.focus(target, since),
+    presence(away: boolean, at: number) {
+      desktopAway = away;
+      handoff.presence(away, at);
+    },
+  };
   const marks = new InboxMarks(stateDirectory, environmentId, {
     ...(options.inboxSnoozeMs !== undefined && { snoozeMs: options.inboxSnoozeMs }),
   });
@@ -445,6 +423,7 @@ async function runCompanion(
           repositories,
           origin,
           watchCore,
+          handoff: handoffReports,
           accountLink,
         }),
         response,
@@ -457,7 +436,7 @@ async function runCompanion(
     inbox,
     () => access.trustedDeviceIds(),
     {
-      viewing: (reference) => terminalControl.isObserved(reference),
+      viewing: (reference) => terminalControl.isObservedByDevice(reference),
       away: () => desktopAway !== false,
       tail: (reference, lines, signal) =>
         readTerminalTail(coreSessions, environmentId, reference, lines, signal),
@@ -558,13 +537,6 @@ async function runCompanion(
     port,
     localWorkbenchUrl: () => localWorkbenchUrl(credential, localOwner.issueToken()),
     refreshRelay,
-    setComputerControl: (target, held) => terminalControl.setComputerControl(target, held),
-    setComputerViewers: (target, viewers) => terminalControl.setRemoteViewers(target, viewers),
-    setDesktopFocus: (target, since) => handoff.focus(target, since),
-    setDesktopPresence(away, at) {
-      desktopAway = away;
-      handoff.presence(away, at);
-    },
     switchCore() {
       abortCoreStreams();
       agents.refresh();

@@ -223,9 +223,12 @@ function watchControl(control: TerminalControl, request: InboxRequest) {
   };
 }
 
-test("快速回复送不到时持有者不变：查看者仍看到「这台电脑」，也不记处理者", async () => {
+test("快速回复送不到时持有者不变：查看者仍看到上一个持有者，也不记新的处理者", async () => {
   const { core, control, request } = await start();
-  control.setComputerControl(request.reference, true);
+  // 本机主人先用快速回复接手（各端看到「这台电脑」）。
+  await expect(
+    control.reply(request.reference, COMPUTER, { kind: "key", key: "1" }, signal()),
+  ).resolves.toBe("sent");
   const viewer = watchControl(control, request);
   expect(viewer.last()).toMatchObject({ owner: "other", holder: COMPUTER });
   core.live = false;
@@ -234,7 +237,7 @@ test("快速回复送不到时持有者不变：查看者仍看到「这台电�
   ).resolves.toBe("unavailable");
   expect(viewer.last()).toMatchObject({ owner: "other", holder: COMPUTER });
   expect(control.handlerSince(request.reference, 0)).toMatchObject({ holder: COMPUTER });
-  expect(core.inputs).toEqual([]);
+  expect(core.inputs).toHaveLength(1);
   viewer.stop();
 });
 
@@ -250,9 +253,9 @@ test("快速回复送达后才转为手机在操作", async () => {
   viewer.stop();
 });
 
-test("接管失败时「这台电脑」的持有仍在", async () => {
+test("接管失败时快速回复留下的持有仍在", async () => {
   const { core, control, request } = await start();
-  control.setComputerControl(request.reference, true);
+  await control.reply(request.reference, COMPUTER, { kind: "key", key: "1" }, signal());
   const viewer = watchControl(control, request);
   const { streamId, generation } = viewer.last();
   core.live = false;
@@ -261,66 +264,4 @@ test("接管失败时「这台电脑」的持有仍在", async () => {
   ).resolves.toBe("unavailable");
   expect(viewer.last()).toMatchObject({ owner: "other", holder: COMPUTER });
   viewer.stop();
-});
-
-test("设备持有者变了才告知同机桌面：快速回复送达后是手机，这台电脑接回后放下", async () => {
-  const { context, request } = await start();
-  const announced: unknown[] = [];
-  const control = new TerminalControl(context.coreSessions, "env-1", {
-    onDeviceControl: (target, holder) => announced.push({ target, holder }),
-  });
-  const target = { coreId: "core-1", address: "t7" };
-  // 没有查看流时快速回复也要告知。
-  await expect(
-    control.reply(request.reference, PHONE, { kind: "key", key: "1" }, signal()),
-  ).resolves.toBe("sent");
-  expect(announced).toEqual([{ target, holder: PHONE }]);
-  // 有查看流打开、代次变化都不重复告知同一个持有者。
-  const viewer = watchControl(control, request);
-  await control.reply(request.reference, PHONE, { kind: "key", key: "1" }, signal());
-  expect(announced).toHaveLength(1);
-  // 这台电脑接回：不再有设备在操作。
-  control.setComputerControl(request.reference, true);
-  expect(announced).toEqual([
-    { target, holder: PHONE },
-    { target, holder: null },
-  ]);
-  viewer.stop();
-});
-
-test("桌面一侧收到设备接管：查看者看到设备名；设备放下后回到无人操作，不动这台电脑的持有", async () => {
-  const { control, request } = await start();
-  const viewer = watchControl(control, request);
-  control.setDeviceControl(request.reference, PHONE);
-  expect(viewer.last()).toMatchObject({ owner: "other", holder: PHONE });
-  control.setDeviceControl(request.reference, null);
-  expect(viewer.last()).toMatchObject({ owner: "none" });
-  // 「这台电脑」持有时，设备放下的消息不改它。
-  control.setComputerControl(request.reference, true);
-  const before = viewer.last();
-  control.setDeviceControl(request.reference, null);
-  expect(viewer.last()).toBe(before);
-  expect(before).toMatchObject({ owner: "other", holder: COMPUTER });
-  viewer.stop();
-});
-
-test("没有查看流时持有者变化也告知：这台电脑接回后，同一台设备再次快速回复仍告知桌面", async () => {
-  const { context, request } = await start();
-  const announced: unknown[] = [];
-  const control = new TerminalControl(context.coreSessions, "env-1", {
-    onDeviceControl: (target, holder) => announced.push({ target, holder }),
-  });
-  const target = { coreId: "core-1", address: "t7" };
-  await control.reply(request.reference, PHONE, { kind: "key", key: "1" }, signal());
-  control.setComputerControl(request.reference, true);
-  await control.reply(request.reference, PHONE, { kind: "key", key: "2" }, signal());
-  expect(announced).toEqual([
-    { target, holder: PHONE },
-    { target, holder: null },
-    { target, holder: PHONE },
-  ]);
-  // 设备放下（经 #remote 记下的持有被清掉）同样告知，之后这台电脑放下不再重复告知。
-  control.setDeviceControl(request.reference, null);
-  control.setComputerControl(request.reference, false);
-  expect(announced.slice(3)).toEqual([{ target, holder: null }]);
 });

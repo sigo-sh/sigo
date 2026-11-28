@@ -104,7 +104,7 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   expect(await home?.headerValue("x-content-type-options")).toBe("nosniff");
   await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
 
-  // 主进程不监听任何本机 TCP 端口：工作台 API 在协议 handler 里直接返回，没有 127.0.0.1 私有监听（ADR-0011）。
+  // 主进程不监听任何本机 TCP 端口：工作台 API 由协议 handler 转给 utility process 里 Companion 的 loopback 监听（ADR-0014）。
   // 托管的 Companion 跑在单独的 utility process 里，不在主进程的 pid 下。
   // Playwright 启动 Electron 时带 `--inspect=0 --remote-debugging-port=0`：这两个调试端口属于测试夹具，从结果里排除；
   // 端口号从 Node inspector 的地址和 Chromium 写的 DevToolsActivePort 读出，其余监听一律算失败。

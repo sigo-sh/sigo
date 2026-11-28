@@ -376,7 +376,7 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
   }
 });
 
-test("桌面工作台的侧栏 Inbox 直连本机 core，⌘J 打开等你处理 @desktop", async () => {
+test("桌面工作台的侧栏 Inbox 经本机 Companion 读 core，⌘J 打开等你处理 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",

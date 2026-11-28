@@ -113,9 +113,6 @@ importers:
       '@sigo/keymap':
         specifier: workspace:*
         version: link:../../packages/keymap
-      '@sigo/notifications':
-        specifier: workspace:*
-        version: link:../../contexts/notifications
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay

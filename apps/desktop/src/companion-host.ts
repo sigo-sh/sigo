@@ -7,11 +7,6 @@ import {
   ticketResultSchema,
   type DeviceAction,
   type DeviceResult,
-  type ComputerControl,
-  type DeviceControl,
-  type TerminalViewers,
-  type DesktopFocus,
-  type DesktopPresence,
   type HostMessage,
   type TicketAction,
   type TicketResult,
@@ -28,6 +23,7 @@ const BLOCKED_RETRY_MS = 10_000;
  * （关闭监听、断开中继、关闭本地存储），超时再强制结束。
  * 状态目录已被另一个 Companion 持有时进入 `blocked_by_cli`：停掉这次启动，不走退避，
  * 每 BLOCKED_RETRY_MS 重试一次，拿到锁后回到 `running`。
+ * 宿主只管生命周期（ADR-0014）：工作台窗口经 loopback 以本机主人身份访问 Companion，不经宿主消息同步状态。
  */
 export class CompanionHost {
   readonly #entry: string;
@@ -40,19 +36,8 @@ export class CompanionHost {
   #state: CompanionHostState = { state: "stopped" };
   #nextRequest = 1;
   readonly #requests = new Map<number, (result: DeviceResult | TicketResult | undefined) => void>();
-  /** 工作台此刻持有操作权的终端；Companion 重启就绪后重新告知。 */
-  readonly #computerControl = new Map<string, ComputerControl>();
-  /** 接力用的最近一次焦点与离开状态；Companion 重启就绪后按原时间补发，接力结果不变。 */
-  #desktopFocus: DesktopFocus | undefined;
-  #desktopPresence: DesktopPresence | undefined;
-  /** 设备经 Companion 持有的终端；Companion 退出时这些操作权随之失效。 */
-  readonly #deviceControl = new Map<string, DeviceControl>();
-  #onDeviceControl: ((control: DeviceControl) => void) | undefined;
-  /** 工作台正在查看的终端；Companion 重启就绪后重新告知。 */
-  readonly #computerViewers = new Map<string, TerminalViewers>();
-  /** 设备经 Companion 查看的终端；Companion 退出时这些查看流随之断开。 */
-  readonly #deviceViewers = new Map<string, TerminalViewers>();
-  #onDeviceViewers: ((viewers: TerminalViewers) => void) | undefined;
+  /** 等 Companion 可用的请求（{@link whenServing}）；状态变成可用时一起放行。 */
+  readonly #waiting = new Set<() => void>();
   readonly #onDevicesChange: () => void;
   readonly #onStateChange: (state: CompanionHostState) => void;
 
@@ -85,7 +70,35 @@ export class CompanionHost {
     )
       return;
     this.#state = state;
+    if (this.serving) for (const release of this.#waiting) release();
     this.#onStateChange(state);
+  }
+
+  /**
+   * 状态目录上有 Companion 在服务：本宿主托管的在运行，或被命令行的 Companion 挡住（它在服务同一个状态目录，
+   * 工作台经本机凭据连它）。
+   */
+  get serving(): boolean {
+    return this.#state.state === "running" || this.#state.state === "blocked_by_cli";
+  }
+
+  /** 等到有 Companion 在服务；`signal` 中止时以它的原因拒绝。重启期间到达的请求在这里排队。 */
+  whenServing(signal: AbortSignal): Promise<void> {
+    if (this.serving) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const release = () => {
+        this.#waiting.delete(release);
+        signal.removeEventListener("abort", abort);
+        resolve();
+      };
+      const abort = () => {
+        this.#waiting.delete(release);
+        reject(signal.reason);
+      };
+      if (signal.aborted) return abort();
+      this.#waiting.add(release);
+      signal.addEventListener("abort", abort, { once: true });
+    });
   }
 
   start(): void {
@@ -105,22 +118,8 @@ export class CompanionHost {
       if (message.data === "ready") {
         this.#restartDelay = 1_000;
         this.#setState({ state: "running" });
-        for (const control of this.#computerControl.values())
-          this.#post({ kind: "computer-control", ...control });
-        for (const viewers of this.#computerViewers.values())
-          this.#post({ kind: "computer-viewers", ...viewers });
-        // 先焦点后离开：Companion 按这个顺序才能复算出同一个接力。
-        if (this.#desktopFocus) this.#post({ kind: "desktop-focus", ...this.#desktopFocus });
-        if (this.#desktopPresence)
-          this.#post({ kind: "desktop-presence", ...this.#desktopPresence });
       } else if (message.data === "devices-changed") this.#onDevicesChange();
-      else if (message.data.kind === "device-control") {
-        const { kind: _, ...control } = message.data;
-        this.#setDeviceControl(control);
-      } else if (message.data.kind === "device-viewers") {
-        const { kind: _, ...viewers } = message.data;
-        this.#setDeviceViewers(viewers);
-      } else if (message.data.kind === "already-running") {
+      else if (message.data.kind === "already-running") {
         this.#blockedBy = message.data.holder;
         this.#setState({ state: "blocked_by_cli", holder: message.data.holder });
         // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage 不是 window.postMessage，没有 targetOrigin 参数。
@@ -129,11 +128,6 @@ export class CompanionHost {
     });
     child.once("exit", (code) => {
       this.#child = undefined;
-      // 经这个 Companion 的接管随它一起结束。
-      for (const control of this.#deviceControl.values())
-        this.#setDeviceControl({ ...control, holder: null });
-      for (const viewers of this.#deviceViewers.values())
-        this.#setDeviceViewers({ ...viewers, viewers: [] });
       // 进行中的设备操作结果未知：按失败交回，由用户在页面上核对后重试。
       for (const settle of this.#requests.values()) settle(undefined);
       if (this.#stopping) return;
@@ -191,60 +185,6 @@ export class CompanionHost {
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage 不是 window.postMessage，没有 targetOrigin 参数。
     this.#child.postMessage(message);
     return true;
-  }
-
-  /** 工作台直连 core 接管（held）或放下某个终端：转告 Companion，并记住以便它重启后补发。 */
-  setComputerControl(control: ComputerControl): void {
-    const key = JSON.stringify([control.coreId, control.address]);
-    if (control.held) this.#computerControl.set(key, control);
-    else this.#computerControl.delete(key);
-    this.#post({ kind: "computer-control", ...control });
-  }
-
-  /** 交给工作台：设备经 Companion 接管或放下终端时调用；挂上时先补上当前由设备持有的。 */
-  followDeviceControl(listener: (control: DeviceControl) => void): void {
-    this.#onDeviceControl = listener;
-    for (const control of this.#deviceControl.values()) listener(control);
-  }
-
-  #setDeviceControl(control: DeviceControl) {
-    const key = JSON.stringify([control.coreId, control.address]);
-    if (control.holder) this.#deviceControl.set(key, control);
-    else this.#deviceControl.delete(key);
-    this.#onDeviceControl?.(control);
-  }
-
-  /** 工作台查看某个终端的情况变了：转告 Companion（在场投影），并记住以便它重启后补发。 */
-  setComputerViewers(viewers: TerminalViewers): void {
-    const key = JSON.stringify([viewers.coreId, viewers.address]);
-    if (viewers.viewers.length) this.#computerViewers.set(key, viewers);
-    else this.#computerViewers.delete(key);
-    this.#post({ kind: "computer-viewers", ...viewers });
-  }
-
-  /** 交给工作台：设备经 Companion 查看的终端变了时调用；挂上时先补上当前在看的。 */
-  followDeviceViewers(listener: (viewers: TerminalViewers) => void): void {
-    this.#onDeviceViewers = listener;
-    for (const viewers of this.#deviceViewers.values()) listener(viewers);
-  }
-
-  #setDeviceViewers(viewers: TerminalViewers) {
-    const key = JSON.stringify([viewers.coreId, viewers.address]);
-    if (viewers.viewers.length) this.#deviceViewers.set(key, viewers);
-    else this.#deviceViewers.delete(key);
-    this.#onDeviceViewers?.(viewers);
-  }
-
-  /** 工作台最后聚焦的终端变了：转告 Companion（接力），并记住以便它重启后补发。 */
-  setDesktopFocus(focus: DesktopFocus): void {
-    this.#desktopFocus = focus;
-    this.#post({ kind: "desktop-focus", ...focus });
-  }
-
-  /** 电脑锁屏 / 空闲或用户回来：转告 Companion（接力），并记住以便它重启后补发。 */
-  setDesktopPresence(presence: DesktopPresence): void {
-    this.#desktopPresence = presence;
-    this.#post({ kind: "desktop-presence", ...presence });
   }
 
   /** 换了 core 选择：让 Companion 中止连向旧 core 的流，下次连接重新取来源；不重启进程，中继不断。 */

@@ -56,8 +56,7 @@ export interface WorkbenchClient {
 export interface ContractEnvironment {
   environmentId: string;
   /**
-   * 开一个新客户端（新窗口、新设备）。`label` 是设备名。
-   * 传输只允许一个客户端时（桌面协议只服务当前窗口），新客户端顶替旧的：旧客户端的流随之结束。
+   * 开一个新客户端（新窗口、新标签页、新设备），与已开的客户端同时有效。`label` 是设备名。
    */
   client(label: string): Promise<WorkbenchClient>;
   stop(): Promise<void>;
@@ -83,6 +82,7 @@ export type ContractCaseId =
   | "create-terminal"
   | "rerun"
   | "unknown-endpoint"
+  | "handoff-report"
   | "oversized-body";
 
 export interface WorkbenchTransport {

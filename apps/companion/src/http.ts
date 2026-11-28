@@ -32,13 +32,20 @@ import {
 } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import {
+  handoffFocusSchema,
+  handoffPresenceSchema,
   inboxPreviewRequestSchema,
   inboxReplyRequestSchema,
   requestIdentity,
   type ControlHolder,
   type InboxRequest,
 } from "@sigo/terminals/contract";
-import { previewRequest, readInbox, replyToRequest } from "@sigo/terminals/server";
+import {
+  previewRequest,
+  readInbox,
+  replyToRequest,
+  type TerminalTarget,
+} from "@sigo/terminals/server";
 import { z } from "zod";
 
 import type { AccountLinker } from "./account-link.ts";
@@ -145,6 +152,11 @@ interface ApiOptions extends WorkbenchOptions {
   marks: InboxMarks;
   /** 换 core 时中止这条请求里打开着的 core 流（观察、接管、文档）；返回取消关注。 */
   watchCore: (controller: AbortController) => () => void;
+  /** 接力上报：本机主人（桌面）最后聚焦的终端与电脑离开状态，只有本机主人能报。 */
+  handoff: {
+    focus(target: TerminalTarget | null, since: number): void;
+    presence(away: boolean, at: number): void;
+  };
   /** 本机主人在页面里把这台电脑挂到账号。 */
   accountLink: AccountLinker;
 }
@@ -284,6 +296,19 @@ async function handleOwnerApi(
       );
       if (!caller.active()) return reject(response, 401, "session_required");
       return send(response, 200, result);
+    }
+    // 接力（ADR-0007、ADR-0014）：桌面窗口报最后聚焦的终端，桌面主进程报锁屏 / 空闲；时间来自同一台电脑的时钟。
+    case "/api/handoff/focus": {
+      const focus = handoffFocusSchema.safeParse(await readJson(request));
+      if (!focus.success) return reject(response, 400, "invalid_request");
+      options.handoff.focus(focus.data.terminal, focus.data.since);
+      return send(response, 200, { reported: true });
+    }
+    case "/api/handoff/presence": {
+      const presence = handoffPresenceSchema.safeParse(await readJson(request));
+      if (!presence.success) return reject(response, 400, "invalid_request");
+      options.handoff.presence(presence.data.away, presence.data.at);
+      return send(response, 200, { reported: true });
     }
     default:
       return writeResponse(
