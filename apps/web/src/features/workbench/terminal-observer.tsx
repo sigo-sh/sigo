@@ -584,11 +584,14 @@ export function TerminalObserver({
           saveViewportPreference(`${scrollKey}:y`, event.currentTarget.scrollTop);
         }}
         onKeyDownCapture={(event) => {
+          // 输入法占用的按键不退回视口。Safari 取消组合的 Esc 晚于 compositionend 到达，isComposing 已是 false，
+          // 视图的组合状态此时也已结束，只剩 keyCode 229 可认（与视图输入层的判断一致）。
+          const imeKey = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
           if (
             event.target !== event.currentTarget &&
             event.shiftKey &&
             event.key === "Escape" &&
-            !event.nativeEvent.isComposing
+            !imeKey
           ) {
             event.preventDefault();
             event.stopPropagation();

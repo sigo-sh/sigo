@@ -523,7 +523,8 @@ test("直接在终端里输入：中文候选回车不进终端，断线后恢�
     // 组合不算输入：不接管、不改 PTY 尺寸、不送字节；预编辑串画在光标处。
     await expect(output.getByText("n", { exact: true }).first()).toBeVisible();
     await expect.poll(() => caretCell(page)).toEqual({ col: 6, row: 0 });
-    await page.waitForTimeout(300);
+    // 「没发生」不靠等待证明：下面确认后请求序列恰好是「接管、文字」，组合期间若发过请求必然排在它们之前。
+    // 这里的即时检查只是提前给出更直白的失败信息。
     expect(await terminalRequests()).toEqual([]);
     if (core.monitor) expect((await readProbe(core.monitor)).grid).toEqual(gridBefore);
     const candidateEnter = {
@@ -630,6 +631,67 @@ test("直接在终端里输入：中文候选回车不进终端，断线后恢�
     await reconnect.click();
     await expect(reconnect).toHaveCount(0, { timeout: 30_000 });
     await expect(page.locator("canvas")).toHaveCount(1);
+  } finally {
+    await linked?.dispose();
+    try {
+      await core?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("组合中按 Shift+Esc 不退回视口：Chromium 与 Safari 的事件顺序", async ({ page, browser }) => {
+  const root = mkdtempSync("/tmp/hb-se-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let linked: LinkedEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), "escape-probe");
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    const screen = await captureScreen(page);
+    await openComputer(linked, page);
+    await page.getByRole("link", { name: "escape-probe" }).click();
+    await expect.poll(screen).toContain("KEYS[]");
+    const output = page.getByRole("region", { name: "终端画面" });
+    await output.press("Enter");
+    await expect(output).not.toBeFocused();
+
+    // Chromium：组合中输入法占用的按键 keydown 带 isComposing、keyCode 229。
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 });
+    const imeEscape = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 229, modifiers: 8 };
+    await cdp.send("Input.dispatchKeyEvent", { ...imeEscape, type: "rawKeyDown" });
+    await cdp.send("Input.dispatchKeyEvent", { ...imeEscape, type: "keyUp" });
+    // 屏障：接着确认一个字。焦点若被 Shift+Esc 带回视口，这个字就进不了终端。
+    await cdp.send("Input.insertText", { text: "你" });
+    await expect.poll(screen).toContain("KEYS[e4bda0]");
+    await expect(output).not.toBeFocused();
+
+    // Safari：取消组合的 Esc 晚于 compositionend 到达，isComposing 已是 false，只剩 keyCode 229 可认。
+    const stayed = await page.evaluate(() => {
+      const input = document.activeElement;
+      if (!input) return false;
+      input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+      input.dispatchEvent(new CompositionEvent("compositionupdate", { bubbles: true, data: "ni" }));
+      input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" }));
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: "Escape",
+          code: "Escape",
+          keyCode: 229,
+          shiftKey: true,
+          isComposing: false,
+        }),
+      );
+      return document.activeElement === input;
+    });
+    expect(stayed).toBe(true);
+
+    // 不在组合中时 Shift+Esc 照常退回视口。
+    await page.keyboard.press("Shift+Escape");
+    await expect(output).toBeFocused();
   } finally {
     await linked?.dispose();
     try {
