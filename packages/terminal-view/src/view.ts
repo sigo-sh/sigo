@@ -6,8 +6,9 @@ import type { TerminalAppearance, TerminalAppearanceUpdate, TerminalTheme } from
 import { Emitter } from "./emitter.ts";
 import { ghosttyOf } from "./engine.ts";
 import type { TerminalEngine } from "./engine.ts";
-import type { CreateInputBackend } from "./input/backend.ts";
+import type { CreateInputBackend, Preedit } from "./input/backend.ts";
 import { encodeKey } from "./input/keyboard.ts";
+import { PreeditOverlay } from "./input/preedit-overlay.ts";
 import { createTextareaBackend } from "./input/textarea-backend.ts";
 import { TitleTracker } from "./title.ts";
 
@@ -15,7 +16,8 @@ import { TitleTracker } from "./title.ts";
  * 用户输入。`kind` 区分来源，供工作台判断接管：
  * - `key`：非组合按键经 Ghostty 编码后的字节（含可打印字符、方向键、Ctrl 组合）。
  * - `paste`：粘贴；终端开了 bracketed paste 时已带括号。
- * - `text`：输入法确认的文字（SIGO-151 接入）。
+ * - `text`：确认的文字：输入法选字确认（每段只发一次），或表情面板、听写等不经按键到达的文本。
+ *   组合中的预编辑串不发出，组合本身不算输入。
  */
 export interface TerminalInput {
   readonly kind: "key" | "paste" | "text";
@@ -136,6 +138,9 @@ class View implements TerminalView {
   #frame: number | undefined;
   #forceFull = true;
   #disposed = false;
+  readonly #preeditOverlay: PreeditOverlay;
+  /** 组合中的预编辑串；不在组合中为 null。 */
+  #preedit: Preedit | null = null;
 
   constructor(host: HTMLElement, options: TerminalViewOptions, createInput: CreateInputBackend) {
     assertSize(options.cols, options.rows);
@@ -181,8 +186,14 @@ class View implements TerminalView {
       sink: {
         key: (event) => this.#handleKey(event),
         paste: (text) => this.paste(text),
+        compositionStart: () => this.#compositionStart(),
+        compositionUpdate: (preedit) => this.#compositionUpdate(preedit),
+        compositionEnd: () => this.#compositionEnd(),
+        text: (data) => this.#events.emit("input", { kind: "text", data }),
       },
     });
+    this.#input.setFont(this.#appearance.fontFamily, this.#appearance.fontSize);
+    this.#preeditOverlay = new PreeditOverlay(this.#root);
 
     this.#root.addEventListener("mousedown", this.#onMouseDown);
     this.#root.addEventListener("wheel", this.#onWheel, { passive: false });
@@ -265,6 +276,9 @@ class View implements TerminalView {
     if (next.fontSize !== previous.fontSize) this.#renderer.setFontSize(next.fontSize);
     if (next.cursorStyle !== previous.cursorStyle) this.#renderer.setCursorStyle(next.cursorStyle);
     if (next.cursorBlink !== previous.cursorBlink) this.#renderer.setCursorBlink(next.cursorBlink);
+    if (next.fontFamily !== previous.fontFamily || next.fontSize !== previous.fontSize) {
+      this.#input.setFont(next.fontFamily, next.fontSize);
+    }
     if (update.theme) {
       // 格子颜色在写入时由 wasm 按建终端时的调色板定死，换主题只能重建终端状态。
       this.#renderer.setTheme(next.theme);
@@ -305,6 +319,7 @@ class View implements TerminalView {
     this.#root.removeEventListener("mousedown", this.#onMouseDown);
     this.#root.removeEventListener("wheel", this.#onWheel);
     this.#input.dispose();
+    this.#preeditOverlay.dispose();
     this.#renderer.dispose();
     this.#encoder.dispose();
     this.#terminal.free();
@@ -341,6 +356,23 @@ class View implements TerminalView {
     if (data === null) return false;
     this.#events.emit("input", { kind: "key", data });
     return true;
+  }
+
+  #compositionStart() {
+    // 在回看历史里开始组合：先回到底部，让候选框和预编辑串贴住真实光标，而不是视口里的旧位置。
+    if (this.#offset > 0) this.#setOffset(0);
+    this.#preedit = { text: "", selectionStart: 0, selectionEnd: 0 };
+    this.#placeCaret();
+  }
+
+  #compositionUpdate(preedit: Preedit) {
+    this.#preedit = preedit;
+    this.#placeCaret();
+  }
+
+  #compositionEnd() {
+    this.#preedit = null;
+    this.#preeditOverlay.hide();
   }
 
   #onMouseDown = (event: MouseEvent) => {
@@ -398,6 +430,7 @@ class View implements TerminalView {
     if (this.#appearance.cursorBlink) this.#scheduleRender();
   }
 
+  /** 输入框与预编辑串跟随真实光标（程序隐藏光标时也一样）。 */
   #placeCaret() {
     const cursor = this.#terminal.getCursor();
     const { width, height } = this.#renderer.getMetrics();
@@ -407,5 +440,19 @@ class View implements TerminalView {
       width,
       height,
     });
+    if (this.#preedit) {
+      this.#preeditOverlay.show(this.#preedit, {
+        col: cursor.x,
+        row: cursor.y + this.#offset,
+        cols: this.#cols,
+        rows: this.#rows,
+        cellWidth: width,
+        cellHeight: height,
+        fontFamily: this.#appearance.fontFamily,
+        fontSize: this.#appearance.fontSize,
+        foreground: this.#appearance.theme.foreground,
+        background: this.#appearance.theme.background,
+      });
+    }
   }
 }
