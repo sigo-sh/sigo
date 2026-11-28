@@ -5,6 +5,8 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 
+import { z } from "zod";
+
 import { repositoryRoot } from "./workspace-sources.ts";
 
 // 开发用 core（SIGO-161）。三种来源：
@@ -116,10 +118,22 @@ export async function sharedCoreStatus(
   const { stdout } = await run("hc", ["server", "status", "--json"], {
     env: sharedCoreEnvironment(home),
   });
-  const status: unknown = JSON.parse(stdout);
-  if (typeof status !== "object" || status === null) return undefined;
-  const { pid, version } = status as { pid?: unknown; version?: unknown };
-  return typeof pid === "number" && typeof version === "string" ? { pid, version } : undefined;
+  return readServerStatus(stdout);
+}
+
+/** `hc server status --json` 里开发入口用到的两项；其余字段忽略。 */
+const serverStatusSchema = z.object({ pid: z.number().int().positive(), version: z.string() });
+
+/** 解析 `hc server status --json` 的输出（外部输入）：不是 JSON 或缺 pid / 版本时为 undefined。 */
+export function readServerStatus(stdout: string): { pid: number; version: string } | undefined {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+  const status = serverStatusSchema.safeParse(raw);
+  return status.success ? { pid: status.data.pid, version: status.data.version } : undefined;
 }
 
 const ISOLATED_CORE_SCRIPT = join(repositoryRoot, "tooling/accept/isolated-core.sh");

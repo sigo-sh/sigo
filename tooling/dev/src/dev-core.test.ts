@@ -10,6 +10,7 @@ import {
   coreListening,
   DEV_CORE_SESSION,
   devHome,
+  readServerStatus,
   scrubCoreEnvironment,
   sharedCoreEnvironment,
 } from "./dev-core.ts";
@@ -110,4 +111,13 @@ test("core 是否在跑只连 socket 判断：没有文件、没人听、有人�
   expect(await coreListening(socket)).toBe(true);
   await new Promise<void>((resolve) => server.close(() => resolve()));
   expect(await coreListening(socket)).toBe(false);
+});
+
+test("hc server status --json 的输出按外部输入校验：只取 pid 与版本，不合格时为 undefined", () => {
+  expect(readServerStatus('{"pid":4242,"version":"0.9.1","uptime":12}')).toEqual({
+    pid: 4242,
+    version: "0.9.1",
+  });
+  for (const stdout of ['{"pid":"4242","version":"0.9.1"}', '{"pid":4242}', "null", "not json"])
+    expect(readServerStatus(stdout), stdout).toBeUndefined();
 });
