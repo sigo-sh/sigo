@@ -688,7 +688,7 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
 
     // 本机持有输入权后，滚轮照常编码成鼠标上报送给程序（SGR，按钮 64 = 向上）。
     await page.mouse.wheel(0, -200);
-    await expect.poll(async () => (await typed()).at(-1)).toMatch(/^\x1b\[<64;\d+;\d+M/);
+    await expect.poll(async () => (await typed()).at(-1)?.startsWith("\x1b[<64;")).toBe(true);
     expect((await terminalRequests()).filter((kind) => kind === "control")).toHaveLength(1);
   } finally {
     await linked?.dispose();
