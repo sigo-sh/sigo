@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { DevUsageError, parseDevArguments } from "./arguments.ts";
 import {
   coreListening,
+  dailyCoreSocket,
   DEV_CORE_SESSION,
   devHome,
   readServerStatus,
@@ -15,8 +16,8 @@ import {
   sharedCoreEnvironment,
 } from "./dev-core.ts";
 
-// 开发入口默认绝不连日常 core（SIGO-161）：从 herdr 终端或日常 shell 里跑 `pnpm dev`，
-// 继承来的 HC_SOCKET / HC_TERMINAL_SOCKET 都指向日常 core；默认选择与发给 hc 的环境都只认开发目录。
+// 开发入口默认连日常 core 看真实数据；`--dev-core` 连共享开发 core（SIGO-161）。从 herdr 终端或日常 shell 里跑
+// `pnpm dev`，继承来的 HC_SOCKET / HC_TERMINAL_SOCKET 指向别的 core 时，日常 core 路径与发给开发 core 的环境都不受它影响。
 
 const DAILY_SOCKET = "/Users/someone/.local/state/herdr-core/default/default.sock";
 const inheritedFromDailyTerminal = {
@@ -39,12 +40,24 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test("不带参数默认连共享开发 core，socket 在开发目录下，不是继承来的日常 core", () => {
+test("不带参数默认连日常 core：herdr-core 状态目录下的 default 会话，不读继承来的 HC_SOCKET", () => {
   expect(parseDevArguments([])).toEqual({
-    core: { kind: "shared" },
+    core: { kind: "daily" },
     open: true,
     desktop: false,
   });
+  expect(dailyCoreSocket({ ...inheritedFromDailyTerminal, HC_SOCKET: "/tmp/other.sock" })).toBe(
+    DAILY_SOCKET,
+  );
+  expect(dailyCoreSocket({ HOME: "/Users/someone", XDG_STATE_HOME: "/state" })).toBe(
+    "/state/herdr-core/default/default.sock",
+  );
+  // 相对的 XDG_STATE_HOME 不算数，回落到 ~/.local/state。
+  expect(dailyCoreSocket({ HOME: "/Users/someone", XDG_STATE_HOME: "state" })).toBe(DAILY_SOCKET);
+});
+
+test("--dev-core 连共享开发 core，socket 在开发目录下，不是继承来的日常 core", () => {
+  expect(parseDevArguments(["--dev-core"]).core).toEqual({ kind: "shared" });
   const home = devHome(inheritedFromDailyTerminal);
   expect(home.socket).toBe(`/Users/someone/.sigo-dev/herdr-core/${DEV_CORE_SESSION}.sock`);
   expect(home.socket).not.toBe(DAILY_SOCKET);
@@ -74,7 +87,7 @@ test("SIGO_DEV_HOME 必须是绝对路径", () => {
   expect(() => devHome({ SIGO_DEV_HOME: "relative/dir" })).toThrow("SIGO_DEV_HOME 必须是绝对路径");
 });
 
-test("--isolated 与 --core 二选一；--core 要绝对路径", () => {
+test("--dev-core、--isolated 与 --core 三选一；--core 要绝对路径", () => {
   expect(parseDevArguments(["--isolated", "--no-open"])).toEqual({
     core: { kind: "isolated" },
     open: false,
@@ -90,6 +103,7 @@ test("--isolated 与 --core 二选一；--core 要绝对路径", () => {
     socket: "/tmp/b.sock",
   });
   expect(() => parseDevArguments(["--isolated", "--core", "/tmp/a.sock"])).toThrow(DevUsageError);
+  expect(() => parseDevArguments(["--dev-core", "--isolated"])).toThrow(DevUsageError);
   expect(() => parseDevArguments(["--core"])).toThrow(DevUsageError);
   expect(() => parseDevArguments(["--core", "a.sock"])).toThrow(DevUsageError);
   expect(() => parseDevArguments(["--daily"])).toThrow(DevUsageError);

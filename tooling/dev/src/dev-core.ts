@@ -9,8 +9,10 @@ import { z } from "zod";
 
 import { repositoryRoot } from "./workspace-sources.ts";
 
-// 开发用 core（SIGO-161）。三种来源：
-// - 共享开发 core（默认）：固定会话名 `sigo-dev`，socket 与状态都在 `~/.sigo-dev`（`SIGO_DEV_HOME` 可改）下，
+// 开发用 core（SIGO-161）。四种来源：
+// - 日常 core（默认）：herdr-core 的 default 会话，开发时直接看真实终端数据；开发入口不起也不停它。
+//   布局与 Space 会写进日常 core，分支代码写坏布局会影响日常使用；agent 在 worktree 里跑用 `--dev-core`。
+// - 共享开发 core（`--dev-core`）：固定会话名 `sigo-dev`，socket 与状态都在 `~/.sigo-dev`（`SIGO_DEV_HOME` 可改）下，
 //   与日常 core 隔离。第一个 `pnpm dev` 起它，之后的实例直接连；它不属于任何 worktree，只有 `pnpm dev:core stop` 停。
 // - `--isolated`：本实例经 `tooling/accept/isolated-core.sh` 起一次性隔离 core（与验收同一种隔离），本实例进程退出后删掉。
 // - `--core <socket>`：显式连指定 core，开发入口不起也不停它。
@@ -19,6 +21,16 @@ const run = promisify(execFile);
 
 /** 共享开发 core 的会话名。 */
 export const DEV_CORE_SESSION = "sigo-dev";
+
+/** 日常 core 的 socket：herdr-core 状态目录下的 `default/default.sock`。不读继承来的 HC_SOCKET。 */
+export function dailyCoreSocket(env: NodeJS.ProcessEnv = process.env): string {
+  const stateHome = env["XDG_STATE_HOME"];
+  const state =
+    stateHome && isAbsolute(stateHome)
+      ? stateHome
+      : join(env["HOME"] || homedir(), ".local", "state");
+  return join(state, "herdr-core", "default", "default.sock");
+}
 
 /** 开发入口的共享目录：共享开发 core 与实例登记。 */
 export interface DevHome {

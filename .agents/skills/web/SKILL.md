@@ -24,7 +24,7 @@ description: 启动隔离 core、本地账号服务（Worker + 中继）、挂�
 
 ## 启动事实
 
-- 日常开发与验收分开：日常改 `apps/web` 用 `pnpm dev`（共享开发 core + Vite 热更新，见 `worktree` skill 与 README「开发」），不用本 skill；本 skill 是验收，只用本轮起的隔离 core，不用共享开发 core 出证据。
+- 日常开发与验收分开：日常改 `apps/web` 用 `pnpm dev`（默认日常 core + Vite 热更新，见 `worktree` skill 与 README「开发」），不用本 skill；本 skill 是验收，只用本轮起的隔离 core，不用共享开发 core 出证据。
 - 托管 Web 只经账号与中继打开电脑：Web 是独立托管的静态站，没有本机配对入口。Companion 的回环监听另提供本机工作台（本机主人身份，`sigo open` 打开），本机直连的 API 没有本机主人 cookie 一律 403。
 - 本地验收用 `tooling/tests/mobile-account-site.ts`：起本地 Worker（账号服务 + 中继）、在独立端口托管 `apps/web/dist`、GitHub 替身（不走真实 OAuth），并用 `sigo login` 把真实 Companion 挂到同一个账号。先构建：
 

@@ -1,8 +1,9 @@
 import { isAbsolute } from "node:path";
 
-// `pnpm dev` 的参数。默认连共享开发 core；`--isolated` 与 `--core` 二选一。
+// `pnpm dev` 的参数。默认连日常 core，看真实终端数据；`--dev-core`、`--isolated` 与 `--core` 三选一。
 
 export type CoreChoice =
+  | { kind: "daily" }
   | { kind: "shared" }
   | { kind: "isolated" }
   | { kind: "explicit"; socket: string };
@@ -15,11 +16,12 @@ export interface DevArguments {
   desktop: boolean;
 }
 
-export const DEV_USAGE = `用法：pnpm dev [--isolated | --core <socket>] [--no-open] [--desktop]
+export const DEV_USAGE = `用法：pnpm dev [--dev-core | --isolated | --core <socket>] [--no-open] [--desktop]
 
-  （默认）          连共享开发 core（会话 sigo-dev），没在跑就先起它；退出时不停它
+  （默认）          连日常 core（herdr-core 的 default 会话），看真实终端；不起也不停它
+  --dev-core        连共享开发 core（会话 sigo-dev），没在跑就先起它；退出时不停它
   --isolated        本实例起一次性隔离 core，退出时停掉并删除
-  --core <socket>   连指定 core（绝对路径），例如日常 core 或新版本 core
+  --core <socket>   连指定 core（绝对路径），例如其他会话或新版本 core
   --no-open         不自动打开浏览器
   --desktop         再起桌面窗口（pnpm dev:desktop = pnpm dev --desktop --no-open）
 
@@ -28,12 +30,12 @@ export const DEV_USAGE = `用法：pnpm dev [--isolated | --core <socket>] [--no
 export class DevUsageError extends Error {}
 
 export function parseDevArguments(argv: readonly string[]): DevArguments {
-  let core: CoreChoice = { kind: "shared" };
+  let core: CoreChoice = { kind: "daily" };
   let chosen = false;
   let open = true;
   let desktop = false;
   const choose = (choice: CoreChoice) => {
-    if (chosen) throw new DevUsageError("--isolated 与 --core 只能选一个。");
+    if (chosen) throw new DevUsageError("--dev-core、--isolated 与 --core 只能选一个。");
     chosen = true;
     core = choice;
   };
@@ -41,7 +43,8 @@ export function parseDevArguments(argv: readonly string[]): DevArguments {
     const argument = argv[index];
     // pnpm 把 `pnpm dev -- --isolated` 里的 `--` 原样传进来。
     if (argument === "--") continue;
-    if (argument === "--isolated") choose({ kind: "isolated" });
+    if (argument === "--dev-core") choose({ kind: "shared" });
+    else if (argument === "--isolated") choose({ kind: "isolated" });
     else if (argument === "--no-open") open = false;
     else if (argument === "--desktop") desktop = true;
     else if (argument === "--core" || argument?.startsWith("--core=")) {

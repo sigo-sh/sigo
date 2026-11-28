@@ -7,9 +7,10 @@ import { listInstances, type DevInstance } from "./instances.ts";
 const USAGE = `用法：pnpm dev:core <status | stop>
 
   status   共享开发 core 是否在运行，以及正在运行的 pnpm dev 实例
-  stop     停止共享开发 core（连着它的实例会断开 core，直到下一个 pnpm dev 重新起它）`;
+  stop     停止共享开发 core（连着它的实例会断开 core，直到下一个 pnpm dev --dev-core 重新起它）`;
 
 const coreKinds = {
+  daily: "日常 core",
   shared: "共享开发 core",
   isolated: "隔离 core",
   explicit: "指定 core",
@@ -27,7 +28,7 @@ if (command === "status") {
   console.log(
     status
       ? `共享开发 core 在运行：pid ${status.pid}，hc ${status.version}，${home.socket}`
-      : `共享开发 core 没在运行（${home.socket}）。下一个 pnpm dev 会起它。`,
+      : `共享开发 core 没在运行（${home.socket}）。下一个 pnpm dev --dev-core 会起它。`,
   );
   const instances = listInstances(home);
   const shared = instances.filter((instance) => instance.core.kind === "shared");

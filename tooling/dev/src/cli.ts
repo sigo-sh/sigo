@@ -8,14 +8,21 @@ import { loadEnvironmentId } from "@sigo/environment/server";
 
 import { DEV_USAGE, DevUsageError, parseDevArguments, type CoreChoice } from "./arguments.ts";
 import { DevCompanion } from "./companion-supervisor.ts";
-import { devHome, ensureSharedCore, startIsolatedCore, type DevHome } from "./dev-core.ts";
+import {
+  coreListening,
+  dailyCoreSocket,
+  devHome,
+  ensureSharedCore,
+  startIsolatedCore,
+  type DevHome,
+} from "./dev-core.ts";
 import { buildDesktop, startDevDesktop } from "./dev-desktop.ts";
 import { registerInstance } from "./instances.ts";
 import { startViteDev } from "./vite-dev.ts";
 import { repositoryRoot } from "./workspace-sources.ts";
 
-// `pnpm dev`（SIGO-161）：连上开发 core，起本 worktree 的 Companion（源码改动自动重启）和 Vite（热更新），
-// 以本机主人身份打开浏览器。Ctrl+C 只清理本实例起的东西；共享开发 core 留给其他实例。
+// `pnpm dev`（SIGO-161）：连上 core（默认日常 core），起本 worktree 的 Companion（源码改动自动重启）和 Vite（热更新），
+// 以本机主人身份打开浏览器。Ctrl+C 只清理本实例起的东西；日常 core 与共享开发 core 都不停。
 
 /** 在回环地址上试听一下端口；能听就关掉并返回实际端口，被占用时返回 undefined。 */
 function tryPort(port: number): Promise<number | undefined> {
@@ -68,6 +75,14 @@ interface ConnectedCore {
 
 async function connectCore(choice: CoreChoice, home: DevHome): Promise<ConnectedCore> {
   switch (choice.kind) {
+    case "daily": {
+      const socket = dailyCoreSocket();
+      if (!(await coreListening(socket)))
+        throw new DevUsageError(
+          `日常 core 没在运行：${socket}\n先启动 herdr，或用 --dev-core 连共享开发 core。`,
+        );
+      return { kind: "daily", socket, label: "日常 core（真实数据，退出时不停）" };
+    }
     case "shared": {
       const started = await ensureSharedCore(home);
       return {

@@ -17,7 +17,7 @@ const instanceSchema = z.object({
   /** 页面地址（不带 token）。 */
   page: z.string(),
   companionPort: z.number().int(),
-  core: z.object({ kind: z.enum(["shared", "isolated", "explicit"]), socket: z.string() }),
+  core: z.object({ kind: z.enum(["daily", "shared", "isolated", "explicit"]), socket: z.string() }),
   startedAt: z.number(),
 });
 
