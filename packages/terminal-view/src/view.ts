@@ -3,6 +3,7 @@ import type { GhosttyTerminal } from "ghostty-web";
 
 import { ANSI_SLOTS, applyAppearanceUpdate, DEFAULT_APPEARANCE, wasmColor } from "./appearance.ts";
 import type { TerminalAppearance, TerminalAppearanceUpdate, TerminalTheme } from "./appearance.ts";
+import { installFocusAwareCursor } from "./cursor.ts";
 import { Emitter } from "./emitter.ts";
 import { ghosttyOf } from "./engine.ts";
 import type { CreateInputBackend, Preedit } from "./input/backend.ts";
@@ -60,6 +61,8 @@ class View implements TerminalView {
   #frame: number | undefined;
   #forceFull = true;
   #disposed = false;
+  /** 输入框是否聚焦；决定光标画实心还是空心。 */
+  #focused = false;
   readonly #preeditOverlay: PreeditOverlay;
   /** 组合中的预编辑串；不在组合中为 null。 */
   #preedit: Preedit | null = null;
@@ -97,6 +100,11 @@ class View implements TerminalView {
       cursorBlink: this.#appearance.cursorBlink,
       theme: this.#appearance.theme,
     });
+    installFocusAwareCursor(this.#renderer, this.#canvas, {
+      focused: () => this.#focused,
+      // 未给光标色时与渲染器实心光标同色（ghostty-web 默认 #ffffff）。
+      color: () => this.#appearance.theme.cursor ?? "#ffffff",
+    });
     this.#renderer.resize(this.#cols, this.#rows);
     this.#encoder = this.#engine.createKeyEncoder();
     this.#input = createInput({
@@ -133,6 +141,8 @@ class View implements TerminalView {
 
     this.#root.addEventListener("mousedown", this.#onMouseDown);
     this.#root.addEventListener("wheel", this.#onWheel, { passive: false });
+    this.#input.element.addEventListener("focus", this.#onFocusChange);
+    this.#input.element.addEventListener("blur", this.#onFocusChange);
     this.#render();
   }
 
@@ -264,6 +274,8 @@ class View implements TerminalView {
     if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
     this.#root.removeEventListener("mousedown", this.#onMouseDown);
     this.#root.removeEventListener("wheel", this.#onWheel);
+    this.#input.element.removeEventListener("focus", this.#onFocusChange);
+    this.#input.element.removeEventListener("blur", this.#onFocusChange);
     this.#pointer.dispose();
     this.#input.dispose();
     this.#preeditOverlay.dispose();
@@ -322,6 +334,15 @@ class View implements TerminalView {
     this.#preedit = null;
     this.#preeditOverlay.hide();
   }
+
+  #onFocusChange = () => {
+    const focused = this.#input.hasFocus();
+    if (focused === this.#focused) return;
+    this.#focused = focused;
+    // 实心块盖住的格子要重画，否则换成空心框后底下仍是光标色。
+    this.#forceFull = true;
+    this.#scheduleRender();
+  };
 
   #onMouseDown = (event: MouseEvent) => {
     // 点进终端一律落到唯一的输入元素；阻止默认行为，免得焦点落到 canvas 或页面上。
