@@ -73,7 +73,8 @@ function routes(db: AccountsDatabase, config: AccountServiceConfig): readonly Ro
     {
       path: WEB_SIGN_IN_PATH,
       prefix: true,
-      handle: async ({ auth, request, rest }) => startWebSignIn(await auth(), request, rest),
+      handle: async ({ auth, request, rest }) =>
+        startWebSignIn(await auth(), request, rest, config),
     },
     {
       path: WEB_HANDOFF_PATH,

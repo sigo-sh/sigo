@@ -8,6 +8,31 @@ export const WEB_SIGN_IN_PATH = "/v1/web/sign-in";
 /** 登录完成后，服务把一次性交接 token 放进 Web 地址的片段（#handoff=）交给 Web。 */
 export const WEB_HANDOFF_PATH = "/v1/web/handoff";
 export const SERVICE_METADATA_VERSION = 1;
+/** Web 登录起点的查询参数：登录完成后落回的页面 origin（本机工作台页面用，缺省为 SIGO_WEB_ORIGIN）。 */
+export const WEB_SIGN_IN_ORIGIN_PARAM = "origin";
+
+/**
+ * 回环来源（RFC 8252 §7.3）：`http://127.0.0.1` 或 `http://localhost`，任意端口。本机工作台页面由 Companion
+ * 在回环端口上托管（ADR-0014），端口每次可能不同，所以按主机判定、不登记端口。只认规范形式的 origin 字符串。
+ */
+export function isLoopbackOrigin(origin: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  return (
+    url.protocol === "http:" &&
+    (url.hostname === "127.0.0.1" || url.hostname === "localhost") &&
+    url.origin === origin
+  );
+}
+
+/** 服务接受的浏览器来源：配置的 Web origin（SIGO_WEB_ORIGIN），或回环来源（本机工作台页面）。 */
+export function isAllowedWebOrigin(webOrigin: string, origin: string | null | undefined): boolean {
+  return typeof origin === "string" && (origin === webOrigin || isLoopbackOrigin(origin));
+}
 
 export const accountProviderSchema: z.ZodEnum<{
   github: "github";
@@ -65,7 +90,8 @@ export function checkServiceMetadata(
   const metadata = parsed.data;
   const declared = new URL(metadata.jwks).origin;
   if (declared !== service.origin) return { ok: false, reason: "origin_mismatch", declared };
-  if (webOrigin !== undefined && new URL(metadata.web).origin !== webOrigin)
+  // 本机工作台页面在回环来源上：服务一律接受回环来源，不看它登记的 Web。
+  if (webOrigin !== undefined && !isAllowedWebOrigin(new URL(metadata.web).origin, webOrigin))
     return { ok: false, reason: "web_not_allowed", web: new URL(metadata.web).origin };
   if (metadata.providers.length === 0) return { ok: false, reason: "no_providers" };
   return { ok: true, metadata };

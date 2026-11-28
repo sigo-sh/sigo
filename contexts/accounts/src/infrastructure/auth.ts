@@ -69,6 +69,14 @@ export interface AccountLifecycle {
 export const DESKTOP_COOKIE_PREFIX: string = "sigo";
 export const DESKTOP_CODE_COOKIE: string = `${DESKTOP_COOKIE_PREFIX}.${DESKTOP_CLIENT_ID}`;
 
+/** better-auth 的来源模式：回环主机任意端口（含缺省端口）。 */
+const LOOPBACK_ORIGIN_PATTERNS = [
+  "http://127.0.0.1",
+  "http://127.0.0.1:*",
+  "http://localhost",
+  "http://localhost:*",
+];
+
 /** 账号 JWT 有效期。中继用 JWKS 本地验签，期内无法撤销，所以保持短。 */
 const ACCOUNT_JWT_TTL = "15m";
 
@@ -147,8 +155,10 @@ function createAuth(
     secret: config.secret,
     // 手机 App 的 scheme：expo 插件把 expo-origin 当来源，登录落点 callbackURL 也只能在它之下。
     // Apple 的 Web 回调是从 appleid.apple.com 跨站 form_post 过来的。
+    // 回环来源（本机工作台页面，任意端口，与 isLoopbackOrigin 同一范围）：页面用 Bearer 调账号接口。
     trustedOrigins: [
       config.webOrigin,
+      ...LOOPBACK_ORIGIN_PATTERNS,
       MOBILE_APP_ORIGIN,
       ...(apple ? ["https://appleid.apple.com"] : []),
     ],

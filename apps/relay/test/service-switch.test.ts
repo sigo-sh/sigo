@@ -87,6 +87,14 @@ describe("服务元数据校验", () => {
     );
   });
 
+  test("本机工作台页面（回环来源，任意端口）不受 SIGO_WEB_ORIGIN 限制", async () => {
+    service = await startService({ webOrigin: "https://workbench.example.com" });
+    const body = await metadata(service);
+    for (const page of ["http://127.0.0.1:43123", "http://localhost:5173"])
+      assert.equal(checkServiceMetadata(service.origin, body, page).ok, true, page);
+    assert.equal(checkServiceMetadata(service.origin, body, "http://10.0.0.2:5173").ok, false);
+  });
+
   test("服务声明的 origin（SIGO_SERVICE_ORIGIN）与填的地址不同时提示 origin_mismatch", async () => {
     service = await startService({ origin: "https://relay.example.com" });
     assert.deepEqual(

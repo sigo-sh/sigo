@@ -9,7 +9,9 @@ import {
   DESKTOP_CLIENT_ID,
   DESKTOP_HANDOFF_PATH,
   desktopSignInParamSchema,
+  isAllowedWebOrigin,
   WEB_HANDOFF_PATH,
+  WEB_SIGN_IN_ORIGIN_PARAM,
 } from "../contract.ts";
 import { signInNatively, storeAppleRefreshToken } from "./apple.ts";
 import {
@@ -77,8 +79,24 @@ export function startWebSignIn(
   auth: AuthRuntime,
   request: Request,
   provider: string,
+  config: AccountServiceConfig,
 ): Promise<Response> {
-  return startSignIn(auth, request, provider, WEB_HANDOFF_PATH);
+  // 本机工作台页面（回环来源）带上自己的 origin，登录完成后落回它；只接受 SIGO_WEB_ORIGIN 或回环来源。
+  // 落点写进 better-auth 的 callbackURL，随 OAuth state 存在服务端，回调时不能被改。
+  const origin = new URL(request.url).searchParams.get(WEB_SIGN_IN_ORIGIN_PARAM);
+  if (origin === null) return startSignIn(auth, request, provider, WEB_HANDOFF_PATH);
+  if (!isAllowedWebOrigin(config.webOrigin, origin))
+    return Promise.resolve(new Response(null, { status: 400 }));
+  const handoff = `${WEB_HANDOFF_PATH}?${new URLSearchParams({ [WEB_SIGN_IN_ORIGIN_PARAM]: origin })}`;
+  return startSignIn(auth, request, provider, handoff);
+}
+
+/** 交接页的落点：callbackURL 里带的回环来源，或配置的 Web origin；再核对一次，不合格时回 Web。 */
+function webLanding(request: Request, config: AccountServiceConfig): string {
+  const origin = new URL(request.url).searchParams.get(WEB_SIGN_IN_ORIGIN_PARAM);
+  return origin !== null && isAllowedWebOrigin(config.webOrigin, origin)
+    ? origin
+    : config.webOrigin;
 }
 
 /**
@@ -140,14 +158,14 @@ async function startSignIn(
 
 /**
  * OAuth 回调后落到这里：把服务域上的 cookie 会话换成一次性 token，放进 Web 地址片段交给 Web，
- * 并清掉服务域 cookie。落点固定为配置的 Web origin，不接受请求里的跳转地址。
+ * 并清掉服务域 cookie。落点是配置的 Web origin，或登录起点登记的回环来源（`webLanding`），只取 origin、不接受路径。
  */
 export async function completeWebSignIn(
   auth: AuthRuntime,
   request: Request,
   config: AccountServiceConfig,
 ): Promise<Response> {
-  const target = new URL("/", config.webOrigin);
+  const target = new URL("/", webLanding(request, config));
   target.searchParams.set("service", config.serviceOrigin);
   const headers = new Headers({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   const cookies = await auth.cookies();
