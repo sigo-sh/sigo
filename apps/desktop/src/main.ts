@@ -27,6 +27,7 @@ import { CompanionHost } from "./companion-host.ts";
 import { CoreChoice } from "./core-choice.ts";
 import { CoreLog } from "./core-log.ts";
 import { watchPresence } from "./desktop-presence.ts";
+import { readDevWorkbench, serveDevPage } from "./dev-workbench.ts";
 import { externalLinkTarget } from "./external-links.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { Onboarding } from "./onboarding.ts";
@@ -100,6 +101,14 @@ protocol.registerSchemesAsPrivileged([
 
 app.setName("Sigo");
 
+// `pnpm dev:desktop`（SIGO-168）：页面取自 Vite，userData 放在开发实例目录，与日常 Sigo 互不占单实例锁。
+const dev = readDevWorkbench(process.env, app.isPackaged);
+if (dev) {
+  app.setPath("userData", dev.userData);
+  // Electron 收到 SIGTERM 只关窗口，托盘 App 关窗后照样常驻；开发入口结束桌面窗口时要它真正退出。
+  process.once("SIGTERM", () => app.quit());
+}
+
 // 深链（登录回调）和再次启动都交给已运行的实例；macOS 的 open-url 可能早于 ready 到达，先排队。
 const deepLinks: string[] = [];
 let deliverDeepLink: ((url: string) => void) | undefined;
@@ -167,7 +176,8 @@ async function start() {
   // 命令行的 Companion 先在运行时，同一个状态目录上它在服务，桌面照样经本机凭据连它（external）。
   const companionClient = new CompanionClient({
     stateDirectory,
-    whenServing: (signal) => companion.whenServing(signal),
+    // 开发模式由 `pnpm dev` 起好的 Companion 服务这个状态目录：直接连，不等托管状态。
+    whenServing: (signal) => (dev ? Promise.resolve() : companion.whenServing(signal)),
   });
   /** 主进程自己的上报（目录读取的连接日志、电脑离开状态、关窗清焦点）用的会话。 */
   const hostSession = companionClient.session();
@@ -192,7 +202,8 @@ async function start() {
     presence = report;
     hostRequest("/api/handoff/presence", report).catch((error: unknown) => console.error(error));
   }
-  companion.start();
+  // 开发模式不托管第二个 Companion：它会和开发入口的 Companion 抢状态目录（开发 Companion 重启的间隙）。
+  if (!dev) companion.start();
   // 所有退出路径（托盘、应用菜单、Dock、Cmd+Q）：在线时先确认，再停掉 Companion 放行。
   const quitGuard = new QuitGuard({
     needsConfirmation: () => tray?.status.kind === "online",
@@ -235,8 +246,13 @@ async function start() {
     if (!current || current.lifetime.signal.aborted || !isWorkbench(request.url))
       return refuse(403);
     // `/api/` 是协议里唯一的非页面前缀：其余 GET 都是页面或静态文件，找不到文件时回退 SPA 壳。
-    if (!isApiPath(url.pathname))
-      return request.method === "GET" ? assets.serve(url.pathname) : refuse(405);
+    if (!isApiPath(url.pathname)) {
+      if (request.method !== "GET") return refuse(405);
+      // 开发模式：页面与静态文件转给 Vite（热更新）；打包产物不会进这里。
+      return dev
+        ? serveDevPage(request, dev.webOrigin, account.service)
+        : assets.serve(url.pathname);
+    }
     // 本机接口转给 Companion（ADR-0011、ADR-0014）；另一台电脑由渲染进程经中继自己打开。
     return serveWorkbenchApi(request, current, { environmentId });
   });

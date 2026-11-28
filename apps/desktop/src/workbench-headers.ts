@@ -19,9 +19,14 @@ export const WORKBENCH_HEADERS: Readonly<Record<string, string>> = {
  */
 export function workbenchHeaders(service: URL | undefined): Readonly<Record<string, string>> {
   if (!service) return WORKBENCH_HEADERS;
-  const relay = relaySocketUrl(service, "/");
   return {
     ...WORKBENCH_HEADERS,
-    "Content-Security-Policy": `${BASE_POLICY}; connect-src 'self' ${relay.protocol}//${relay.host};`,
+    "Content-Security-Policy": `${BASE_POLICY}; connect-src 'self' ${relayConnectSource(service)};`,
   };
+}
+
+/** 账号服务的中继 WebSocket 来源（`wss://<主机>`，本地开发服务为 `ws://`），给 `connect-src` 用。 */
+export function relayConnectSource(service: URL): string {
+  const relay = relaySocketUrl(service, "/");
+  return `${relay.protocol}//${relay.host}`;
 }

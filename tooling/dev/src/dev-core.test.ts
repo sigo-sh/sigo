@@ -39,7 +39,11 @@ afterEach(() => {
 });
 
 test("不带参数默认连共享开发 core，socket 在开发目录下，不是继承来的日常 core", () => {
-  expect(parseDevArguments([])).toEqual({ core: { kind: "shared" }, open: true });
+  expect(parseDevArguments([])).toEqual({
+    core: { kind: "shared" },
+    open: true,
+    desktop: false,
+  });
   const home = devHome(inheritedFromDailyTerminal);
   expect(home.socket).toBe(`/Users/someone/.sigo-dev/herdr-core/${DEV_CORE_SESSION}.sock`);
   expect(home.socket).not.toBe(DAILY_SOCKET);
@@ -73,10 +77,12 @@ test("--isolated 与 --core 二选一；--core 要绝对路径", () => {
   expect(parseDevArguments(["--isolated", "--no-open"])).toEqual({
     core: { kind: "isolated" },
     open: false,
+    desktop: false,
   });
   expect(parseDevArguments(["--", "--core", "/tmp/a.sock"])).toEqual({
     core: { kind: "explicit", socket: "/tmp/a.sock" },
     open: true,
+    desktop: false,
   });
   expect(parseDevArguments(["--core=/tmp/b.sock"]).core).toEqual({
     kind: "explicit",
@@ -86,6 +92,14 @@ test("--isolated 与 --core 二选一；--core 要绝对路径", () => {
   expect(() => parseDevArguments(["--core"])).toThrow(DevUsageError);
   expect(() => parseDevArguments(["--core", "a.sock"])).toThrow(DevUsageError);
   expect(() => parseDevArguments(["--daily"])).toThrow(DevUsageError);
+});
+
+test("pnpm dev:desktop 的参数：起桌面窗口、不开浏览器，可与 core 选择并用", () => {
+  expect(parseDevArguments(["--desktop", "--no-open", "--isolated"])).toEqual({
+    core: { kind: "isolated" },
+    open: false,
+    desktop: true,
+  });
 });
 
 test("core 是否在跑只连 socket 判断：没有文件、没人听、有人听", async () => {

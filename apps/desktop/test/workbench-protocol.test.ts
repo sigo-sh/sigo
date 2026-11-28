@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { OwnerSession } from "../src/companion-client.ts";
+import { devContentSecurityPolicy } from "../src/dev-workbench.ts";
 import { workbenchHeaders } from "../src/workbench-headers.ts";
 import { serveWorkbenchApi } from "../src/workbench-protocol.ts";
 
@@ -74,5 +75,21 @@ describe("workbenchHeaders", () => {
     expect(policy).not.toContain("https://sigo.example.com");
     expect(policy).toContain("script-src 'self' 'wasm-unsafe-eval'");
     expect(policy).toContain("frame-ancestors 'none'");
+  });
+});
+
+describe("开发模式 CSP（SIGO-168 × SIGO-167）", () => {
+  const VITE = "http://127.0.0.1:5173";
+
+  test("配了账号服务：connect-src 同时放行 Vite HMR 与这个服务的中继 WebSocket，不多别的", () => {
+    const policy = devContentSecurityPolicy(VITE, new URL("https://sigo.example.com"));
+    expect(policy).toContain("connect-src 'self' ws://127.0.0.1:5173 wss://sigo.example.com;");
+    expect(policy).not.toContain("https://sigo.example.com");
+  });
+
+  test("没有账号服务：只放行 Vite HMR", () => {
+    expect(devContentSecurityPolicy(VITE, undefined)).toContain(
+      "connect-src 'self' ws://127.0.0.1:5173;",
+    );
   });
 });
