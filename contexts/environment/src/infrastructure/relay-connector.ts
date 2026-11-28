@@ -39,7 +39,11 @@ interface Options {
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-function readRequest(plaintext: Uint8Array<ArrayBuffer>): TunnelRequest {
+/**
+ * 解析隧道里的请求。请求体超过上限时返回 `too_large`，由隧道回 413（与本机监听、桌面协议一致）；
+ * 其余形状不对的请求抛错，直接关掉隧道。
+ */
+function readRequest(plaintext: Uint8Array<ArrayBuffer>): TunnelRequest | "too_large" {
   const raw: unknown = JSON.parse(decoder.decode(plaintext));
   if (
     typeof raw !== "object" ||
@@ -49,11 +53,11 @@ function readRequest(plaintext: Uint8Array<ArrayBuffer>): TunnelRequest {
     !/^\/api\/[a-z]+(?:\/[a-z]+)?$/.test(raw.path) ||
     !("body" in raw) ||
     typeof raw.body !== "string" ||
-    Buffer.byteLength(raw.body) > MAX_RELAY_REQUEST_BODY ||
     !("session" in raw) ||
     (raw.session !== null && typeof raw.session !== "string")
   )
     throw new Error("Invalid environment API request.");
+  if (Buffer.byteLength(raw.body) > MAX_RELAY_REQUEST_BODY) return "too_large";
   return { path: raw.path, body: raw.body, session: raw.session };
 }
 
@@ -158,6 +162,16 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
       }
 
       const apiRequest = readRequest(plaintext);
+      if (apiRequest === "too_large") {
+        const header: TunnelResponseHead = { status: 413, contentType: "application/json" };
+        await send(responseFrame.headers, encoder.encode(JSON.stringify(header)));
+        await send(
+          responseFrame.data,
+          encoder.encode(JSON.stringify({ error: "payload_too_large" })),
+        );
+        await send(responseFrame.end);
+        return;
+      }
       const reply = await requestLocalApi(
         local,
         apiRequest,

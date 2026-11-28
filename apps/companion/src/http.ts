@@ -148,6 +148,11 @@ export async function handleApi(
     return reject(response, 405, "method_not_allowed");
   }
   if (request.headers.origin !== origin.origin) return reject(response, 403, "wrong_origin");
+  // 请求体上限与桌面协议、中继隧道一致：超过就 413，不交给任何接口（工作台 API 契约测试）。
+  if (Number(request.headers["content-length"]) > MAX_WORKBENCH_BODY_BYTES) {
+    request.resume();
+    return reject(response, 413, "payload_too_large");
+  }
 
   const cookie = accessSessionCookie(origin);
   const session = cookie.read(request.headers.cookie);

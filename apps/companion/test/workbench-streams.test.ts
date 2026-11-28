@@ -6,7 +6,7 @@ import { expect, test, vi } from "vitest";
 import { handleWorkbenchApi, streamInbox, TerminalReruns } from "../src/workbench.ts";
 
 // 工作台流的生命周期（SIGO-121）：桌面主进程不再经本机监听转发，协议 handler 直接返回这里的 `Response`。
-// 它把工作台窗口的 lifetime 接到 `access.watch`（写法与 apps/desktop/src/main.ts 相同）：窗口关闭即 lifetime 中止，
+// 它把工作台窗口的 lifetime 接到 `access.watch`（写法与 apps/desktop/src/local-workbench.ts 相同）：窗口关闭即 lifetime 中止，
 // 进行中的终端流和 Inbox 流都要在服务端结束、放掉 core 订阅；消费方取消（渲染进程放弃读取）同样放掉。
 
 /** 与桌面主进程同样的窗口生命周期接线。 */

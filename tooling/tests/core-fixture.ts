@@ -28,15 +28,31 @@ const PROBE_MODES: Record<ProbeMode, readonly [string, string]> = {
   link: ["", "\r\n\x1b]8;;https://sigo.example/doc\x1b\\docs\x1b]8;;\x1b\\"],
 };
 
+/** 探针读数：真实 core 下来自 probe.py（`pid` 是探针进程）；夹具下 `pid` 为 undefined。`keys` 是收到字节的 hex。 */
+export interface ProbeReading {
+  pid: number | undefined;
+  grid: [number, number];
+  keys: string;
+}
+
+/** 夹具 t7 上报的 Agent 状态（OSC 7501 的线上事实），让 Inbox 出现一条可标记的条目；真实 core 不支持。 */
+export interface FixtureAgent {
+  state: string;
+  createdMs: number;
+  statusMs: number;
+  turn: number;
+}
+
 /**
  * `socketPath` 默认是 `<root>/core.sock`；要让桌面本机扫描发现时放到 `<XDG_RUNTIME_DIR>/herdr-core/` 下。
  * `mode` 是探针画面：`fullscreen` 像 vim 一样进 alt screen 并开 SGR 鼠标上报；`link` 在第二行画 OSC 8 链接。
+ * `agent` 只对夹具生效：t7 在 Agent 投影里上报该状态。
  */
 export async function startCore(
   root: string,
   name: string,
   socketPath = join(root, "core.sock"),
-  { mode }: { mode?: ProbeMode } = {},
+  { mode, agent }: { mode?: ProbeMode; agent?: FixtureAgent } = {},
 ) {
   const [prefix, suffix] = mode ? PROBE_MODES[mode] : ["", ""];
   mkdirSync(root, { mode: 0o700 });
@@ -87,6 +103,8 @@ export async function startCore(
         writeOutput: undefined,
         runs: undefined,
         update: (value: string) => run("keys", "t7", value),
+        /** 读 t7 探针：pid、PTY 尺寸与收到的按键。 */
+        probe: (): Promise<ProbeReading> => readProbe(monitor),
         /** `hc get --json`：终端在 core 里的状态、labels 等。 */
         get: (address: string) =>
           JSON.parse(run("get", address, "--json")) as {
@@ -231,12 +249,48 @@ export async function startCore(
           else terminals.splice(index, 1);
           reply(method === "terminal.kill" ? terminal : { removed: terminal.address });
         } else if (method === "events.subscribe") {
-          // Companion 的 Agent 投影订阅：给快照后保持连接，夹具终端不上报状态，不再发事件。
-          // 带前台进程的 live 终端进 Inbox 降级列表（侧栏里打开终端的入口）。
+          // Companion 的 Agent 投影订阅：给快照后保持连接，不再发事件。没给 `agent` 时夹具终端不上报状态，
+          // 带前台进程的 live 终端进 Inbox 降级列表（侧栏里打开终端的入口）；给了就作为一条 Agent 条目进 Inbox。
           reply({
             channel: null,
             seq: 0,
-            terminals: [{ address: "t7", name, state: "live", foreground: { cwd: "/" } }],
+            terminals: [
+              {
+                address: "t7",
+                name,
+                state: "live",
+                foreground: { cwd: "/" },
+                ...(agent && {
+                  reported: true,
+                  status: { state: agent.state, app: "fixture", title: name },
+                  created_ms: agent.createdMs,
+                  status_ms: agent.statusMs,
+                  turn: agent.turn,
+                }),
+              },
+            ],
+          });
+        } else if (method === "terminal.get") {
+          // 单个终端的事实（重新运行沿用已结束终端的 argv、cwd、名字和 labels）。
+          const terminal = terminals.find(({ address }) => address === params.terminal);
+          if (!terminal) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "not_found" } },
+              }) + "\n",
+            );
+            continue;
+          }
+          reply({
+            address: terminal.address,
+            name: terminal.name,
+            state: terminal.state,
+            argv: terminal.argv ?? ["/bin/sh"],
+            cwd: terminal.cwd ?? null,
+            labels: terminal.labels ?? {},
+            keep: false,
           });
         } else if (method === "doc.get") {
           expect(params.name).toBe("herdr-app");
@@ -292,6 +346,12 @@ export async function startCore(
       keys += value;
       viewers.forEach(paint);
     },
+    /** 夹具记下的 PTY 尺寸与按键，形状同真实探针（没有探针进程，`pid` 为 undefined）。 */
+    probe: async (): Promise<ProbeReading> => ({
+      pid: undefined,
+      grid: [size.cols, size.rows],
+      keys: Buffer.from(keys).toString("hex"),
+    }),
     async stop() {
       for (const socket of sockets) socket.destroy();
       const closed = once(fixture, "close");
@@ -326,6 +386,33 @@ export async function readProbe(path: string) {
     grid: [number, number];
     keys: string;
   };
+}
+
+/** 对 core 发一次 JSON-RPC（例如 `terminal.kill`），返回原始回复（含 `result` 或 `error`）。 */
+export async function coreRpc(socketPath: string, method: string, params: object = {}) {
+  const socket = createConnection(socketPath).setEncoding("utf8");
+  try {
+    socket.write(
+      [
+        JSON.stringify({ jsonrpc: "2.0", id: 1, method: "hello", params: { generation: 1 } }),
+        JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }),
+        "",
+      ].join("\n"),
+    );
+    let pending = "";
+    for await (const chunk of socket) {
+      pending += chunk;
+      const lines = pending.split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        const reply = JSON.parse(line) as { id?: number; result?: unknown; error?: unknown };
+        if (reply.id === 2) return reply;
+      }
+    }
+    throw new Error("Core did not reply.");
+  } finally {
+    socket.destroy();
+  }
 }
 
 export async function captureScreen(page: Page) {

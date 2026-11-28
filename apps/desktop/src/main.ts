@@ -4,25 +4,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DESKTOP_PROTOCOL } from "@sigo/accounts/contract";
-import {
-  applyInboxMark,
-  handleWorkbenchApi,
-  MAX_WORKBENCH_BODY_BYTES,
-  parseWorkbenchJson,
-  streamInbox,
-  TerminalReruns,
-} from "@sigo/companion/workbench";
-import {
-  CoreSessions,
-  coreSocketSource,
-  environmentName,
-  loadEnvironmentId,
-  RepositoryProjector,
-} from "@sigo/environment/server";
+import { coreSocketSource, environmentName, loadEnvironmentId } from "@sigo/environment/server";
 import type { ShortcutId } from "@sigo/keymap";
-import { InboxMarks } from "@sigo/notifications/server";
 import { isRelayId, readRelayOrigin } from "@sigo/relay/contract";
-import { AgentProjection, listTerminals, TerminalControl } from "@sigo/terminals/server";
+import { listTerminals } from "@sigo/terminals/server";
 import {
   app,
   BrowserWindow,
@@ -42,6 +27,7 @@ import { CoreChoice } from "./core-choice.ts";
 import { CoreLog } from "./core-log.ts";
 import { watchPresence } from "./desktop-presence.ts";
 import { externalLinkTarget } from "./external-links.ts";
+import { LocalWorkbench, refuse } from "./local-workbench.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { Onboarding } from "./onboarding.ts";
 import { QuitGuard } from "./quit-guard.ts";
@@ -49,8 +35,7 @@ import { RemoteComputers } from "./remote-computers.ts";
 import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
 import { WorkbenchAssets } from "./workbench-assets.ts";
-import { WORKBENCH_HEADERS } from "./workbench-headers.ts";
-import { isApiPath, readComputerPath } from "./workbench-paths.ts";
+import { isApiPath } from "./workbench-paths.ts";
 
 const scheme = "sigo-local";
 const host = "workbench";
@@ -102,38 +87,6 @@ function isWorkbench(url: string) {
     !parsed.username &&
     !parsed.password
   );
-}
-
-/** 协议拒绝的响应：空体，带与页面相同的安全头。 */
-function refuse(status: number) {
-  return new Response(null, { status, headers: WORKBENCH_HEADERS });
-}
-
-/** handler 内直接返回的接口回复（本机接口与另一台电脑的转发）补上协议统一的安全头。 */
-function protect(response: Response) {
-  for (const [name, value] of Object.entries(WORKBENCH_HEADERS)) response.headers.set(name, value);
-  return response;
-}
-
-async function readBody(request: Request) {
-  if (!request.body) return new Uint8Array(0);
-  const reader = request.body.getReader();
-  const buffer = new Uint8Array(MAX_WORKBENCH_BODY_BYTES);
-  let length = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) return buffer.subarray(0, length);
-      if (length + value.byteLength > buffer.byteLength) {
-        await reader.cancel();
-        return undefined;
-      }
-      buffer.set(value, length);
-      length += value.byteLength;
-    }
-  } finally {
-    reader.releaseLock();
-  }
 }
 
 protocol.registerSchemesAsPrivileged([
@@ -250,15 +203,20 @@ async function start() {
   deliverDeepLink = (url) => void account.handleDeepLink(url);
   for (const url of deepLinks.splice(0)) deliverDeepLink(url);
   // 工作台和托管的 Companion 取 core 的来源相同：HC_SOCKET → 保存的选择 → 本机扫描。
-  const coreSessions = new CoreSessions(coreSocketSource(stateDirectory));
   // 工作台直连 core：接管或放下时经宿主通道告诉同机 Companion，经它查看的设备显示「这台电脑」在操作。
-  const terminalControl = new TerminalControl(coreSessions, environmentId, {
-    onLeaseChange: ({ coreId, address }, held) =>
-      companion.setComputerControl({ coreId, address, held }),
-    // 在场投影：工作台在看的终端告诉 Companion，经它查看的设备看到「这台电脑正在查看」。
-    onViewersChange: ({ coreId, address }, viewers) =>
-      companion.setComputerViewers({ coreId, address, viewers }),
+  const local = new LocalWorkbench({
+    coreSource: coreSocketSource(stateDirectory),
+    environmentId,
+    stateDirectory,
+    control: {
+      onLeaseChange: ({ coreId, address }, held) =>
+        companion.setComputerControl({ coreId, address, held }),
+      // 在场投影：工作台在看的终端告诉 Companion，经它查看的设备看到「这台电脑正在查看」。
+      onViewersChange: ({ coreId, address }, viewers) =>
+        companion.setComputerViewers({ coreId, address, viewers }),
+    },
   });
+  const { coreSessions, terminalControl } = local;
   // 反方向：设备经 Companion 接管时，工作台收回自己的操作权，控制胶囊写出设备名。
   companion.followDeviceControl(({ coreId, address, holder }) =>
     terminalControl.setDeviceControl({ coreId, address }, holder),
@@ -267,63 +225,10 @@ async function start() {
   companion.followDeviceViewers(({ coreId, address, viewers }) =>
     terminalControl.setRemoteViewers({ coreId, address }, viewers),
   );
-  // 重新运行：跨请求共用，合并同一个终端的并发请求。
-  const reruns = new TerminalReruns(coreSessions, environmentId);
-  // 侧栏 Inbox：工作台直连本机 core，用与 Companion 同一份 Agent 投影（每 5 s 重新解析 core 来源）。
-  const agents = new AgentProjection(coreSessions, environmentId);
-  const projecting = new AbortController();
-  void agents.run(projecting.signal);
-  // Inbox 标记归环境：与同机 Companion 读写同一份 notifications.sqlite，到点与清理由 Companion 负责。
-  const marks = new InboxMarks(stateDirectory, environmentId);
-  const markedInbox = marks.marked(agents);
-  // 仓库投影（ADR-0009）：本机由主进程用只读 git 算，随布局读取一起下发；cwd 取自同一份 Agent 投影。
-  const repositoryProjector = new RepositoryProjector();
-  projecting.signal.addEventListener("abort", () => repositoryProjector.close(), { once: true });
-  const repositories = {
-    projector: repositoryProjector,
-    cwds: (coreId: string) => agents.cwds(coreId),
-  };
   // 静态资源由协议 handler 直接从 web 产物目录返回（ADR-0011）。
   const assets = new WorkbenchAssets(
     dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets"))),
   );
-
-  const workbench = { coreSessions, terminalControl, environmentId, repositories, reruns };
-
-  /**
-   * 本机工作台接口（ADR-0011）：在协议 handler 里直接处理，流式回复是带 `ReadableStream` 的 `Response`，
-   * 不经本机监听。请求只可能来自当前工作台窗口（独占的 session 分区、`sigo-local://workbench` 源），
-   * 窗口关闭（lifetime 中止）时进行中的流立即结束。
-   */
-  function localApi(
-    path: string,
-    body: Uint8Array,
-    request: Request,
-    current: NonNullable<typeof window>,
-  ): Response | Promise<Response> {
-    const { signal } = current.lifetime;
-    const watch = (controller: AbortController) => {
-      const abort = () => controller.abort();
-      if (signal.aborted) abort();
-      else signal.addEventListener("abort", abort, { once: true });
-      return () => signal.removeEventListener("abort", abort);
-    };
-    const active = () => !signal.aborted;
-    const json = async () => parseWorkbenchJson(request.headers.get("content-type"), body);
-    if (path === "/api/inbox/stream")
-      return streamInbox(markedInbox, { active, watch }, request.signal);
-    if (path === "/api/inbox/mark") return json().then((parsed) => applyInboxMark(marks, parsed));
-    const incoming = { method: request.method, path, json, signal: request.signal };
-    return handleWorkbenchApi(incoming, workbench, {
-      controlScopeId: current.id,
-      holder: () => ({ kind: "computer" }),
-      active,
-      // 本机窗口就是这台电脑的使用者，能接管也就能新建终端。
-      mayControl: active,
-      authorize: () => undefined,
-      watch,
-    });
-  }
 
   const desktopSession = session.fromPartition("persist:sigo-workbench");
   desktopSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -337,38 +242,10 @@ async function start() {
     // `/api/` 是协议里唯一的非页面前缀：其余 GET 都是页面或静态文件，找不到文件时回退 SPA 壳。
     if (!isApiPath(url.pathname))
       return request.method === "GET" ? assets.serve(url.pathname) : refuse(405);
-    if (request.method !== "POST") return refuse(405);
-    // 接口只认字面的 `/api/…`；首段编码过（`/%61pi/`）或大小写不同的写法按未知接口拒绝。
-    if (url.pathname !== "/api" && !url.pathname.startsWith("/api/")) return refuse(404);
-
-    const addressed = url.pathname.startsWith("/api/computers/");
-    const computer = addressed ? readComputerPath(url.pathname) : undefined;
-    // 不合法的电脑段不回退到本机接口，按未知接口拒绝。
-    if (addressed && !computer) return refuse(404);
-    const body = await readBody(request);
-    if (body === undefined) return refuse(413);
-    try {
-      // 账号下另一台电脑：经中继转发；指向本机时按本机接口处理（渲染进程不用分辨哪台是自己）。
-      if (computer && computer.environmentId !== environmentId)
-        return protect(
-          await remoteComputers.request(
-            computer.environmentId,
-            computer.path,
-            body,
-            // 渲染进程放弃请求或窗口关闭都中止转发。Electron 45 实测不中止 request.signal，而是取消回复的流体
-            // （回复已返回或稍后才返回都会取消），流体 cancel 关掉中继隧道；request.signal 留着按 Fetch 语义兜底。
-            AbortSignal.any([request.signal, current.lifetime.signal]),
-          ),
-        );
-      return protect(
-        await localApi(computer ? computer.path : url.pathname, body, request, current),
-      );
-    } catch (error: unknown) {
-      // 窗口已关闭或渲染进程已放弃时转发被中止，不算故障；其余异常记日志，渲染进程只拿到状态码。
-      const abandoned = current.lifetime.signal.aborted || request.signal.aborted;
-      if (!abandoned) console.error(error);
-      return refuse(abandoned ? 503 : 500);
-    }
+    // 本机接口与经中继转发的另一台电脑（ADR-0011）。
+    return local.serve(request, current, (id, path, body, signal) =>
+      remoteComputers.request(id, path, body, signal),
+    );
   });
 
   function assertWorkbench(event: IpcMainInvokeEvent) {
@@ -466,7 +343,7 @@ async function start() {
   // 再重新载入工作台。
   const coreChoice = new CoreChoice(stateDirectory, () => {
     companion.switchCore();
-    agents.refresh();
+    local.agents.refresh();
     window?.view.webContents.reload();
   });
   ipcMain.handle(coreChannels.state, (event) => {
@@ -597,8 +474,7 @@ async function start() {
   void refreshTray();
   app.once("will-quit", () => {
     stopPresence();
-    projecting.abort();
-    marks.close();
+    local.close();
   });
   // 开机启动时不开窗口：只有 Companion 在后台；从 Dock 或托盘再打开工作台。
   if (!launchedAtLogin(process.argv)) openWindow();

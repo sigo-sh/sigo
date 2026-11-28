@@ -1,0 +1,469 @@
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test } from "@playwright/test";
+
+import { layoutEditSchema, layoutSnapshotSchema } from "../../../contexts/layout/src/contract.ts";
+import {
+  applyInboxEvent,
+  controlReceiptSchema,
+  inboxEntryIdentity,
+  inboxEventSchema,
+  terminalDirectorySchema,
+  terminalInboxSchema,
+  terminalObserveEventSchema,
+  type TerminalControlEvent,
+  type TerminalInbox,
+  type TerminalReference,
+} from "../../../contexts/terminals/src/contract.ts";
+import { cleanUp, coreRpc, layoutRpc, startCore, type FixtureAgent } from "../core-fixture.ts";
+import type {
+  ContractCaseId,
+  ContractCore,
+  ContractEnvironment,
+  ContractStream,
+  WorkbenchClient,
+  WorkbenchTransport,
+} from "./harness.ts";
+
+// 工作台 API 契约用例：只写这一份，按传输参数化（workbench-contract.spec.ts 逐个登记）。
+// 断言只看外部行为：状态码与错误码、回复和流的线上形状、core 探针读数（`grid` / `keys`，真实 core 另有 `pid`）。
+// 每个传输一个 core、一个环境；用例按顺序共用它们，各自读当前状态，不依赖前一个用例留下的值。
+
+const hc = process.env.SIGO_TEST_HC;
+const PROBE = "contract-probe";
+const SPACE = "sp-contract";
+/** 夹具 t7 上报的 Agent 状态：Inbox 里出现一条可标记的条目。真实 core 的探针不上报 Agent 状态。 */
+const AGENT: FixtureAgent = { state: "done", createdMs: 1_000, statusMs: 2_000, turn: 1 };
+
+interface Context {
+  env: ContractEnvironment;
+  core: ContractCore;
+  /** 第一次读目录得到的 core id（夹具是探针名，真实 core 由 core 生成）。 */
+  coreId: string;
+  reference: (address: string) => TerminalReference;
+}
+
+interface ContractCase {
+  id: ContractCaseId;
+  title: string;
+  /** 需要同时保持两个独立客户端。 */
+  multiClient?: boolean;
+  /** 只能在协议夹具上跑的原因（真实 core 下跳过）。 */
+  fixtureOnly?: string;
+  run(context: Context): Promise<void>;
+}
+
+const hex = (text: string) => Buffer.from(text).toString("hex");
+const base64 = (text: string) => Buffer.from(text).toString("base64");
+
+function isControl(event: unknown): event is TerminalControlEvent {
+  const parsed = terminalObserveEventSchema.safeParse(event);
+  return parsed.success && parsed.data.kind === "control";
+}
+
+function controlOf(owner: TerminalControlEvent["owner"]) {
+  return (event: unknown): event is TerminalControlEvent =>
+    isControl(event) && event.owner === owner;
+}
+
+/** 打开 t7 的查看流，读到第一条控制事件（拿到接管要用的 streamId 与代次）。 */
+async function observe(client: WorkbenchClient, context: Context, address = "t7") {
+  const stream = await client.stream("/api/observe", { reference: context.reference(address) });
+  expect(stream.status, JSON.stringify(stream.body)).toBe(200);
+  const control = await stream.until(isControl);
+  return { stream, control };
+}
+
+async function take(
+  client: WorkbenchClient,
+  control: TerminalControlEvent,
+  grid: { cols: number; rows: number },
+) {
+  const reply = await client.request("/api/terminal/control", {
+    streamId: control.streamId,
+    generation: control.generation,
+    grid,
+  });
+  expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+  return controlReceiptSchema.parse(reply.body);
+}
+
+function input(
+  client: WorkbenchClient,
+  control: TerminalControlEvent,
+  receipt: { generation: string; receipt: string },
+  command: object,
+) {
+  return client.request("/api/terminal/input", {
+    streamId: control.streamId,
+    generation: receipt.generation,
+    receipt: receipt.receipt,
+    command,
+  });
+}
+
+async function readLayout(client: WorkbenchClient, coreId: string) {
+  const reply = await client.request("/api/layout", { coreId });
+  expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+  return layoutSnapshotSchema.parse(reply.body);
+}
+
+function editLayout(client: WorkbenchClient, coreId: string, version: number, intent: object) {
+  // 经线上 schema 解析，确保发出去的就是环境认得的形状。
+  return client.request("/api/layout/edit", layoutEditSchema.parse({ coreId, version, intent }));
+}
+
+/** 在契约 Space 里新建一个跑长命令的终端，返回它的地址。 */
+async function createTerminal(client: WorkbenchClient, coreId: string, name: string) {
+  const before = await readLayout(client, coreId);
+  const reply = await editLayout(client, coreId, before.version, {
+    kind: "create-terminal",
+    id: randomUUID(),
+    placement: { kind: "tab", spaceId: SPACE },
+    run: { kind: "command", command: "sleep 600" },
+    worktree: null,
+    name,
+  });
+  expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+  const { snapshot } = reply.body as { snapshot: unknown };
+  const after = layoutSnapshotSchema.parse(snapshot);
+  const tab = after.value?.spaces
+    .find(({ id }) => id === SPACE)
+    ?.tabs.find((each) => each.name === name);
+  const terminal = JSON.stringify(tab?.root).match(/"terminal":"([^"]+)"/)?.[1];
+  if (!terminal) throw new Error("新标签里没有新终端。");
+  return terminal;
+}
+
+async function inboxUntil(
+  stream: ContractStream,
+  inbox: TerminalInbox | undefined,
+  match: (inbox: TerminalInbox) => boolean,
+) {
+  let current = inbox;
+  while (!current || !match(current)) {
+    const event = await stream.next();
+    if (event === undefined) throw new Error("Inbox 流提前结束。");
+    current = applyInboxEvent(current, inboxEventSchema.parse(event));
+  }
+  return current;
+}
+
+export const CONTRACT_CASES: readonly ContractCase[] = [
+  {
+    id: "directory",
+    title: "终端目录：列出本环境、core 与运行中的探针终端",
+    async run({ env, coreId }) {
+      const client = await env.client("contract-directory");
+      const reply = await client.request("/api/terminals");
+      expect(reply.status).toBe(200);
+      const directory = terminalDirectorySchema.parse(reply.body);
+      expect(directory.environmentId).toBe(env.environmentId);
+      const core = directory.cores.find((each) => each.coreId === coreId);
+      expect(core?.terminals).toContainEqual(
+        expect.objectContaining({ address: "t7", name: PROBE, state: "live" }),
+      );
+    },
+  },
+  {
+    id: "observe",
+    title: "画面流：先给 PTY 尺寸，再给控制状态和画面字节",
+    async run(context) {
+      const client = await context.env.client("contract-observe");
+      const stream = await client.stream("/api/observe", { reference: context.reference("t7") });
+      expect(stream.status).toBe(200);
+      const first = terminalObserveEventSchema.parse(await stream.next());
+      expect(first.kind).toBe("resize");
+      const seen = [first];
+      let painted = "";
+      while (!painted.includes("KEYS[") || !seen.some(isControl)) {
+        const event = terminalObserveEventSchema.parse(await stream.next());
+        seen.push(event);
+        if (event.kind === "data") painted += Buffer.from(event.data, "base64").toString();
+      }
+      await stream.close();
+    },
+  },
+  {
+    id: "observe-missing",
+    title: "查看不存在的终端：404 terminal_unavailable",
+    async run(context) {
+      const client = await context.env.client("contract-missing");
+      const stream = await client.stream("/api/observe", { reference: context.reference("t999") });
+      expect({ status: stream.status, body: stream.body }).toEqual({
+        status: 404,
+        body: { error: "terminal_unavailable" },
+      });
+    },
+  },
+  {
+    id: "take-and-input",
+    title: "首次输入即接管：接管带 PTY 尺寸，输入和改尺寸落到探针",
+    async run(context) {
+      const client = await context.env.client("contract-input");
+      const before = await context.core.probe();
+      const { stream, control } = await observe(client, context);
+      const receipt = await take(client, control, { cols: 97, rows: 31 });
+      await expect.poll(async () => (await context.core.probe()).grid).toEqual([97, 31]);
+      await stream.until(controlOf("self"));
+
+      const token = `in-${randomUUID().slice(0, 8)}`;
+      const sent = await input(client, control, receipt, { kind: "data", data: base64(token) });
+      expect({ status: sent.status, body: sent.body }).toEqual({
+        status: 200,
+        body: { accepted: true },
+      });
+      await expect.poll(async () => (await context.core.probe()).keys).toContain(hex(token));
+
+      const resized = await input(client, control, receipt, { kind: "resize", cols: 88, rows: 22 });
+      expect(resized.status).toBe(200);
+      await expect.poll(async () => (await context.core.probe()).grid).toEqual([88, 22]);
+      // 接管和输入落在同一个程序上（真实 core 的探针 pid 不变；夹具没有 pid）。
+      expect((await context.core.probe()).pid).toBe(before.pid);
+      await stream.close();
+    },
+  },
+  {
+    id: "contention",
+    title: "多客户端争抢：后接管的一方拿到输入权，先接管的一方输入 409 并看到接手者",
+    multiClient: true,
+    async run(context) {
+      const a = await context.env.client("contract-a");
+      const b = await context.env.client("contract-b");
+      const left = await observe(a, context);
+      const right = await observe(b, context);
+      const first = await take(a, left.control, { cols: 90, rows: 30 });
+      const seenByB = await right.stream.until(controlOf("other"));
+      expect(seenByB.holder).toEqual(a.holder);
+
+      // b 用自己流上最新的代次接管。
+      const second = await take(b, seenByB, { cols: 70, rows: 20 });
+      await expect.poll(async () => (await context.core.probe()).grid).toEqual([70, 20]);
+      const seenByA = await left.stream.until(
+        (event): event is TerminalControlEvent =>
+          controlOf("other")(event) && JSON.stringify(event.holder) === JSON.stringify(b.holder),
+      );
+      expect(seenByA.holder).toEqual(b.holder);
+
+      const stale = await input(a, left.control, first, { kind: "data", data: base64("lost") });
+      expect({ status: stale.status, body: stale.body }).toEqual({
+        status: 409,
+        body: { error: "control_changed" },
+      });
+      const token = `b-${randomUUID().slice(0, 8)}`;
+      const sent = await input(b, seenByB, second, { kind: "data", data: base64(token) });
+      expect(sent.status).toBe(200);
+      await expect.poll(async () => (await context.core.probe()).keys).toContain(hex(token));
+      await left.stream.close();
+      await right.stream.close();
+    },
+  },
+  {
+    id: "inbox-stream-mark",
+    title: "Inbox 流与标记：先给快照，标记已读后流里这一条变成已读",
+    fixtureOnly: "真实 core 的探针不上报 Agent 状态，Inbox 里没有可标记的条目",
+    async run(context) {
+      const client = await context.env.client("contract-inbox");
+      const stream = await client.stream("/api/inbox/stream");
+      expect(stream.status, JSON.stringify(stream.body)).toBe(200);
+      const first = inboxEventSchema.parse(await stream.next());
+      expect(first.kind).toBe("snapshot");
+      const isProbe = (entry: { reference: TerminalReference }) =>
+        entry.reference.address === "t7" && entry.reference.coreId === context.coreId;
+      const listed = await inboxUntil(stream, applyInboxEvent(undefined, first), (inbox) =>
+        inbox.entries.some(isProbe),
+      );
+      const entry = listed.entries.find(isProbe);
+      if (!entry) throw new Error("Inbox 里没有探针终端。");
+      expect(entry).toMatchObject({ state: "done", mark: { read: false } });
+
+      const marked = await client.request("/api/inbox/mark", {
+        mark: { action: "read", entry: inboxEntryIdentity(entry) },
+      });
+      expect({ status: marked.status, body: marked.body }).toEqual({
+        status: 200,
+        body: { marked: true },
+      });
+      await inboxUntil(stream, listed, (inbox) => inbox.entries.find(isProbe)?.mark.read === true);
+      await stream.close();
+    },
+  },
+  {
+    id: "inbox-snapshot",
+    title: "Inbox 快照：/api/inbox 回当前 Inbox",
+    async run({ env }) {
+      const client = await env.client("contract-inbox-snapshot");
+      const reply = await client.request("/api/inbox");
+      expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+      terminalInboxSchema.parse(reply.body);
+    },
+  },
+  {
+    id: "layout-conflict",
+    title: "布局读写：按版本写入，过期版本 409 并带当前快照",
+    async run({ env, coreId }) {
+      const client = await env.client("contract-layout");
+      const before = await readLayout(client, coreId);
+      const name = `契约-${randomUUID().slice(0, 6)}`;
+      const written = await editLayout(client, coreId, before.version, {
+        kind: "rename",
+        spaceId: SPACE,
+        name,
+      });
+      expect(written.status, JSON.stringify(written.body)).toBe(200);
+      const { snapshot } = written.body as { snapshot: unknown };
+      const current = layoutSnapshotSchema.parse(snapshot);
+      expect(current.version).toBeGreaterThan(before.version);
+
+      const stale = await editLayout(client, coreId, before.version, {
+        kind: "rename",
+        spaceId: SPACE,
+        name: "过期的名字",
+      });
+      expect(stale.status).toBe(409);
+      const conflict = layoutSnapshotSchema.parse(stale.body);
+      expect(conflict.version).toBe(current.version);
+      expect(conflict.value?.spaces.find(({ id }) => id === SPACE)?.name).toBe(name);
+    },
+  },
+  {
+    id: "create-terminal",
+    title: "新建终端：core 起新终端并写进布局，目录里能看到它",
+    async run({ env, coreId }) {
+      const client = await env.client("contract-create");
+      const address = await createTerminal(client, coreId, `新建-${randomUUID().slice(0, 6)}`);
+      const directory = terminalDirectorySchema.parse(
+        (await client.request("/api/terminals")).body,
+      );
+      expect(directory.cores.find((each) => each.coreId === coreId)?.terminals).toContainEqual(
+        expect.objectContaining({ address, state: "live" }),
+      );
+    },
+  },
+  {
+    id: "rerun",
+    title: "重跑：已结束的终端按原命令起新终端，布局里的窗格改显示它",
+    async run({ env, core, coreId, reference }) {
+      const client = await env.client("contract-rerun");
+      const address = await createTerminal(client, coreId, `重跑-${randomUUID().slice(0, 6)}`);
+      const killed = await coreRpc(core.socketPath, "terminal.kill", { terminal: address });
+      expect(killed.error).toBeUndefined();
+      const reply = await client.request("/api/terminal/rerun", { reference: reference(address) });
+      expect(reply.status, JSON.stringify(reply.body)).toBe(200);
+      const { address: next } = reply.body as { address: string };
+      expect(next).not.toBe(address);
+      const layout = JSON.stringify((await readLayout(client, coreId)).value);
+      expect(layout).toContain(`"terminal":"${next}"`);
+      expect(layout).not.toContain(`"terminal":"${address}"`);
+    },
+  },
+  {
+    id: "unknown-endpoint",
+    title: "未知接口：404 not_found",
+    async run({ env }) {
+      const client = await env.client("contract-unknown");
+      const reply = await client.request("/api/nope");
+      expect({ status: reply.status, body: reply.body }).toEqual({
+        status: 404,
+        body: { error: "not_found" },
+      });
+    },
+  },
+  {
+    id: "oversized-body",
+    title: "请求体超过 4096 字节：413 payload_too_large，不处理",
+    async run({ env, coreId }) {
+      const client = await env.client("contract-oversized");
+      const reply = await client.requestText(
+        "/api/layout",
+        JSON.stringify({ coreId, padding: "x".repeat(5000) }),
+      );
+      expect({ status: reply.status, body: reply.body }).toEqual({
+        status: 413,
+        body: { error: "payload_too_large" },
+      });
+    },
+  },
+];
+
+/** 预置契约 Space：一个标签、一个窗格显示探针 t7。 */
+const SEED = {
+  spaces: [
+    {
+      id: SPACE,
+      name: "契约",
+      folder: "",
+      tabs: [
+        {
+          id: "tb-contract",
+          name: "探针",
+          root: {
+            id: "tb-contract",
+            type: "row",
+            children: [{ id: "p-contract", type: "block", content: { terminal: "t7" } }],
+          },
+        },
+      ],
+    },
+  ],
+};
+
+/** 为一个传输登记整套契约用例：同一个 core、同一个环境上按顺序跑。 */
+export function defineWorkbenchContract(transport: WorkbenchTransport): void {
+  test.describe(`工作台 API 契约 · ${transport.name} · ${transport.identity}`, () => {
+    let root: string | undefined;
+    let core: ContractCore | undefined;
+    let context: Context | undefined;
+
+    test.beforeAll(async ({ browser }) => {
+      test.setTimeout(90_000);
+      root = mkdtempSync("/tmp/hb-contract-");
+      core = await startCore(join(root, "core"), PROBE, undefined, hc ? {} : { agent: AGENT });
+      const seeded = await layoutRpc(core.socketPath, "doc.set", { version: 0, value: SEED });
+      expect(seeded.result).toEqual({ version: 1 });
+      const env = await transport.start({ root, core, browser });
+      // core id 取自目录：夹具是探针名，真实 core 由 core 生成。
+      const directory = terminalDirectorySchema.parse(
+        (await (await env.client("contract-setup")).request("/api/terminals")).body,
+      );
+      const coreId = directory.cores[0]?.coreId;
+      if (!coreId) throw new Error("目录里没有 core。");
+      context = {
+        env,
+        core,
+        coreId,
+        reference: (address) => ({ environmentId: env.environmentId, coreId, address }),
+      };
+    });
+
+    test.afterAll(async () => {
+      const current = { context, core, root };
+      context = undefined;
+      core = undefined;
+      root = undefined;
+      await cleanUp(
+        () => current.context?.env.stop(),
+        () => current.core?.stop(),
+        () => current.root && rmSync(current.root, { recursive: true, force: true }),
+      );
+    });
+
+    for (const contract of CONTRACT_CASES) {
+      test(contract.title, async () => {
+        test.setTimeout(60_000);
+        if (contract.multiClient && transport.multiClient !== true)
+          test.skip(true, transport.multiClient);
+        if (contract.fixtureOnly) test.skip(!!hc, contract.fixtureOnly);
+        const deviation = transport.deviations[contract.id];
+        if (deviation) {
+          test.info().annotations.push({ type: "偏差", description: deviation });
+          test.fail(true, deviation);
+        }
+        if (!context) throw new Error("环境没有启动。");
+        await contract.run(context);
+      });
+    }
+  });
+}

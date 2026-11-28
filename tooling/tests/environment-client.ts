@@ -128,6 +128,84 @@ export async function environmentStream(
   };
 }
 
+/**
+ * 一次隧道请求，回复包成 Web `Response`（流式响应体）：工作台 API 契约测试的中继传输用它，
+ * 与桌面协议、loopback 的回复同形。`session` 是环境在加密响应头里下发的 AccessSession（含义同 `environmentRequest`）。
+ * 取消响应体或 `signal` 中止都关掉隧道。
+ */
+export async function environmentFetch(
+  target: EnvironmentTarget,
+  path: string,
+  body: string,
+  session: string | null,
+  signal: AbortSignal,
+): Promise<{ response: Response; session: string | null | undefined }> {
+  const url = new URL(`/v1/environments/${target.environmentId}/browser`, target.service);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  const socket = new WebSocket(url, {
+    protocols: ["sigo-v1", target.accountToken],
+    headers: { Origin: target.webOrigin },
+  } as unknown as string[]);
+  const closed = new AbortController();
+  const open = AbortSignal.any([signal, closed.signal]);
+  const tunnel = new TunnelSocket(socket, open);
+  try {
+    await waitForTunnel(socket, open);
+    const payload = encoder.encode(JSON.stringify({ path, body, session }));
+    const channel = await openBrowserChannel(
+      target.environmentId,
+      target.pin,
+      await tunnel.read(open),
+      payload,
+    );
+    await tunnel.send(channel.encrypted, open);
+    const head = await channel.decrypt(await tunnel.read(open));
+    if (head[0] !== 1) throw new Error("Missing response head.");
+    const parsed = JSON.parse(decoder.decode(head.subarray(1))) as {
+      status: number;
+      contentType?: string;
+      session?: string | null;
+    };
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          while (true) {
+            const frame = await channel.decrypt(await tunnel.read(open));
+            if (frame[0] === 3) {
+              tunnel.close();
+              controller.close();
+              return;
+            }
+            if (frame[0] === 2) {
+              controller.enqueue(frame.slice(1));
+              return;
+            }
+          }
+        } catch (error) {
+          tunnel.close();
+          controller.error(error);
+        }
+      },
+      cancel() {
+        closed.abort();
+        tunnel.close();
+      },
+    });
+    const empty = parsed.status === 204 || parsed.status === 205 || parsed.status === 304;
+    if (empty) tunnel.close();
+    return {
+      response: new Response(empty ? null : stream, {
+        status: parsed.status,
+        headers: { "Content-Type": parsed.contentType ?? "application/json" },
+      }),
+      session: parsed.session,
+    };
+  } catch (error) {
+    tunnel.close();
+    throw error;
+  }
+}
+
 /** 设备：不可导出的 P-256 签名钥，与浏览器 IndexedDB 里的设备钥同形。 */
 export async function createDevice() {
   const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
