@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # 一台电脑一个环境服务
 
 一台电脑上现在有两个服务端在做同一件事。桌面主进程按 [ADR-0006](./0006-desktop-hosted-companion.md) 的「工作台直连 core」自己连 core、算 Agent 投影、裁决接管、写 Inbox 标记、经中继打开其他电脑；同机托管的 Companion 又把这些全做一遍。两边靠宿主消息同步「谁在接管、谁在看」。结果是两份状态可能不一致，接管冲突有两个裁决者，`notifications.sqlite` 有两个写入者。再加上 `sigo start` 的本机浏览器页面，就会有第三个入口。
 
-本 ADR 是 SIGO-158 的提案稿，后续子票以它为准实施，Stage 5（SIGO-170）定稿为 accepted。
+由 SIGO-158 分阶段落地（SIGO-159 至 SIGO-170）。
 
 ## 决定
 
@@ -22,11 +22,23 @@ status: proposed
 - **本机页面登录账号**（SIGO-163）：Sigo 服务的浏览器来源允许列表在 `SIGO_WEB_ORIGIN` 之外接受回环来源（`http://127.0.0.1`、`http://localhost`，任意端口，RFC 8252 §7.3）：CORS、better-auth 受信来源、中继浏览器隧道和客户端元数据判定同一条规则（`isAllowedWebOrigin`）。本机页面用标准 OAuth 跳转登录，起点带 `?origin=<本机页面>`，落点随 OAuth state 存在服务端，交接页只落回该回环来源或 `SIGO_WEB_ORIGIN`。壳里的 `<meta name="sigo-local-service">` 给出这台电脑所用的服务。挂账号是本机主人专用接口 `/api/account/link`（与 `sigo login` 同一实现，挂上后重连中继）。代价：同机任何进程都能在某个回环端口上接住一次登录交接，与原生应用的回环重定向同一威胁模型；多用户共享一台电脑不在范围内。
 - **契约测试是收敛的安全网**：同一组工作台 API 用例按「传输 × 身份」参数化，跑在每一种传输上（`tooling/tests/workbench-contract.spec.ts`）。传输之间的行为差异必须在那里显式标注偏差和后续票号，消除后删掉标注。
 
+## Host 接口
+
+`window.desktopWorkbench`（Web 里的类型是 `DesktopWorkbench`，经 router context 的 `host` 读）是 Host 接口。判据只有一条：**这件事离开 Electron 主进程还能不能做**。能做的是环境能力，进 Companion API；做不了的才进 Host。定稿时它包含：
+
+- **原生壳**：`titleBar`（macOS 无系统标题栏时页面给红绿灯留位）、`onShortcut`（主进程截获的菜单快捷键）、`loginItem` / `onLoginItemChange`（系统登录项）、`onCompanionChange`（`CompanionHost` 托管的 utility process 在服务与否，窗口据此重连终端流）。托盘、深链、系统通知只在主进程内部，不需要暴露给窗口。
+- **桌面账号会话**：`account` / `signIn` / `cancelSignIn` / `signOut` / `onAccountChange`、`environments`、`relay.{credential, grant}`、`addDeviceLogin.{issue, cancel}`，以及 preload 参数 `service`、`deviceName`。保留在 Host 的理由：桌面登录是 PKCE 加深链（`sigo://` 回调只有主进程收得到），账号 Bearer 用 safeStorage 存在主进程、不进渲染进程。这几条 IPC 都是「主进程拿 Bearer 代办一件窄事」：`environments` 读「我的电脑」，`relay-credential` 只回 15 分钟的中继放行 JWT，`relay-grant` 只为渲染进程的设备公钥代签一次性 grant，`addDeviceLogin` 只签「添加手机」二维码里的一次性登录交接。它们不是环境能力：账号会话属于这台电脑上的桌面 App，不属于 Companion，本机浏览器有自己的账号会话（页面里的 Bearer），手机也有自己的。挪进 Companion API 会让一个浏览器页面能借本机主人身份用桌面的账号会话，而改成把 Bearer 交给渲染进程会让任何渲染进程漏洞拿到长期账号凭据，两种都比现在差。
+- **不在 Host 里的**：本机环境 id 写在 SPA 壳的本机环境标记（`<meta name="sigo-local-environment">`）里，桌面协议托管的页面与 Companion 托管的本机页面同一种，Web 据此判定「有本机环境连接」；core 选择、连接日志、Companion 状态、首次启动引导、设备管理、添加手机的 ticket、接力上报都已是本机主人 API。
+
+Web 壳因此只按两个正交维度分支：「有没有本机环境连接」决定本机电脑怎么连（有就走同源 `/api`，桌面窗口的同源请求由协议转给 Companion，本机浏览器直连回环），「有没有 Host」只决定原生壳能力和账号材料从哪来。不再有 `shell === "desktop"` 判断，也不再有桌面专用的本机传输：协议只把字面的 `/api/…` 原样转给 Companion，原来的 `/api/computers/<本机>/…` 改写一并删除。
+
+**快捷键**：登记表只有一份（`@sigo/keymap`）。桌面由主进程在页面之前截获（菜单与 `before-input-event`）后经 `onShortcut` 发来 id；浏览器在 `window` 的 capture 阶段匹配，赶在终端之前拦下登记过的组合，没登记的按键照常进终端。浏览器拦不住的组合不拦：⌘T、⌘W 由浏览器保留，⌘, 留给浏览器设置，这三项在浏览器里改走 ⌘K 动作、标签栏和菜单。
+
 ## 取代与修订
 
-- 取代 [ADR-0006](./0006-desktop-hosted-companion.md) 的「工作台直连 core」一条。不登录也能看本机终端的承诺不变，改由本机主人身份经 Companion 实现；Companion 崩溃时画面短暂断开，宿主重启后页面自动重连。
-- 取代 [ADR-0002](./0002-accounts-and-relay-replace-invites.md) 第 8 条中「删除 Companion 本机 Web 界面」的部分：恢复本机页面，但不恢复配对，靠回环监听加本机凭据。
-- 修订 [ADR-0011](./0011-web-on-tanstack-start-spa.md)：协议 handler 不再直接处理工作台接口，只把请求转给 Companion；静态托管与 `/api/` 保留前缀不变。
+- 取代 [ADR-0006](./0006-desktop-hosted-companion.md) 的「工作台直连 core」一条。不登录也能看本机终端的承诺不变，改由本机主人身份经 Companion 实现；Companion 崩溃时画面短暂断开，宿主重启后页面自动重连。同时修订其「单实例」一条：命令行的 Companion 先在运行时，桌面直接连它（见下文）。
+- 取代 [ADR-0002](./0002-accounts-and-relay-replace-invites.md) 第 8 条中「删除 Companion 本机 Web 界面」与「桌面直接发现本机 core 的路径不经过 Access」的部分：恢复本机页面，但不恢复配对，靠回环监听加本机凭据；桌面经 Companion 以本机主人身份看本机。
+- 修订 [ADR-0011](./0011-web-on-tanstack-start-spa.md)：协议 handler 不再直接处理工作台接口，只把 `/api/…` 原样转给 Companion；router context 从壳的种类改为本机环境连接与 Host 两个维度；`/api/computers/$environmentId/*` 删除。静态托管与 `/api/` 保留前缀不变。
 
 ## 契约测试暴露的现存差异（SIGO-159）
 
@@ -66,7 +78,7 @@ p95 增加 0.6 ms，在 2 ms 预算内。多出来的是一跳进程间往返（
 
 ## 桌面怎么复用 Web 的中继客户端（SIGO-167）
 
-桌面渲染进程打开账号下其他电脑时与本机浏览器走同一套代码（`environmentClient({via: "relay"})`、`readRemoteEnvironment`、`joinRemoteEnvironment`）；本机仍经工作台协议转 Companion。主进程删掉 `RemoteComputers`、safeStorage 设备钥和 `remote-computer-retry` IPC，协议对指向别的电脑的 `/api/computers/<id>/…` 回 404。四处取舍都按最小放行：
+桌面渲染进程打开账号下其他电脑时与本机浏览器走同一套代码（`environmentClient({via: "relay"})`、`readRemoteEnvironment`、`joinRemoteEnvironment`）；本机仍经工作台协议转 Companion。主进程删掉 `RemoteComputers`、safeStorage 设备钥和 `remote-computer-retry` IPC；协议不认电脑段，指向别的电脑的请求到不了任何一台远端（SIGO-170 起原样转给本机 Companion，按未知接口回 404）。四处取舍都按最小放行：
 
 - **账号 Bearer 不进渲染进程。** 中继客户端要三样账号材料：「我的电脑」里的环境公钥（已有 IPC `account-environments`）、中继放行隧道的账号 JWT、为设备公钥代签的 BootstrapGrant。Web 用 `RelayAccount` 端口取这三样，浏览器实现直接带 localStorage 里的 Bearer 请求账号服务，桌面实现（`features/desktop/host-relay-account.ts`）经两个新 IPC 请主进程代办：`relay-credential` 只回 JWT（15 分钟，只能开中继隧道，不能当账号会话或 AccessSession 用）或 null；`relay-grant` 先校验环境 id 与 P-256 公钥（`strict`，带私钥分量的拒绝），再回 `{grant}`（60 秒、一次性、绑定那台电脑与这把公钥）或 `{refused: "not_in_account"}`，不回错误详情。读写账号、删号、签「添加手机」码这些 Bearer 能做的事不开放给这条路径。渲染进程不直接请求账号服务，所以账号接口的 CORS 不用放行桌面来源。
 - **中继只多认一个规范 origin。** 渲染进程的 WebSocket 带工作台页面的 origin `sigo-local://workbench`（`DESKTOP_WORKBENCH_ORIGIN`，与主进程注册协议用同一组常量）。中继浏览器隧道按整串比较，同 scheme 的其他主机、带端口、带路径、大小写变体都 403；主进程不再开中继连接，原来给它的 `sh.sigo.desktop://` 一并删除。Origin 只挡网页借浏览器开隧道，真正的放行仍是账号 JWT、环境 id 归属与端到端加密握手（非浏览器客户端能伪造任何 Origin，这条不改变）。中继要先于桌面升级部署；旧桌面连新中继会被 403，这是「不写兼容层」的代价。

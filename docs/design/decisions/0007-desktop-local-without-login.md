@@ -9,7 +9,7 @@ date: 2026-11
 
 ## 背景
 
-桌面直接连本机 core，不依赖网络服务；跨设备需要账号。
+桌面经本机 Companion 看本机 core（本机主人身份，[ADR-0014](../../adr/0014-one-environment-service-per-computer.md)），不依赖网络服务；跨设备需要账号。
 
 ## 决定
 

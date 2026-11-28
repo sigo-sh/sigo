@@ -5,7 +5,7 @@ description: 用隔离 core 启动 Sigo 桌面工作台（Electron），验收�
 
 # 桌面启动与定向验收
 
-桌面壳在 `apps/desktop`，渲染复用 `apps/web` 的静态资源：自定义协议 `sigo-local://workbench/` 直接从 web 产物目录返回文件，对应不到文件的页面路径回退 SPA 壳；协议内的非页面路径都在 `/api/` 下（账号下另一台电脑不经协议：渲染进程用 Web 的中继客户端直接开中继 WebSocket，设备钥在 `persist:sigo-workbench` 分区的 IndexedDB，SIGO-167），工作台 API 也在协议 handler 里直接返回（流式回复是带 `ReadableStream` 的 `Response`），主进程不监听任何本机 TCP 端口。工作台只连本机 core，不经过 Companion 或中继；主进程另在 utility process 里托管一个 Companion（`companion-process.js`，`getAppMetrics()` 里 name 为 `Sigo Companion`），登录账号后它接入中继，关窗后继续运行，退出 App 时停止。
+桌面壳在 `apps/desktop`，渲染复用 `apps/web` 的静态资源：自定义协议 `sigo-local://workbench/` 直接从 web 产物目录返回文件（SPA 壳带本机环境标记），对应不到文件的页面路径回退 SPA 壳。协议内的非页面路径都在 `/api/` 下，主进程以本机主人身份原样转给这台电脑唯一的环境服务 Companion 的回环监听（ADR-0014），自己不连 core、不持有环境状态。主进程在 utility process 里托管这个 Companion（`companion-process.js`，`getAppMetrics()` 里 name 为 `Sigo Companion`），登录账号后它接入中继，关窗后继续运行，退出 App 时停止；命令行 `sigo start` 先在运行时桌面直接连它。账号下另一台电脑不经协议：渲染进程用 Web 的中继客户端直接开中继 WebSocket，设备钥在 `persist:sigo-workbench` 分区的 IndexedDB（SIGO-167）。
 
 共享事实（隔离边界、证据格式、清理纪律）见 [`docs/agents/acceptance.md`](../../../docs/agents/acceptance.md)；本 skill 只写桌面特有步骤。启动和产品行为见 [README.md](../../../README.md)「桌面本机工作台」。
 
@@ -33,7 +33,7 @@ echo "${DISPLAY-}${WAYLAND_DISPLAY-}"   # Linux 必须有值；macOS 忽略
 `pnpm dev:desktop`（= `pnpm dev --desktop --no-open`，可加 `--isolated` / `--core <socket>`）：
 
 - 在 `pnpm dev` 之上先构建桌面主进程及其依赖（turbo 缓存命中时一两秒，不构建 `@sigo/web`），再起 Electron。窗口仍是 `sigo-local://workbench/`，页面和静态文件由主进程转给本实例的 Vite，改 `apps/web` 在桌面窗口里热更新；改主进程（`apps/desktop/src`）要重新跑一次。
-- 桌面只做客户端：经本实例状态目录 `.scratch/dev/state` 的本机凭据连 `pnpm dev` 起的 Companion，不托管第二个。所以桌面窗口与浏览器连的是同一个 Companion（一端接管，另一端显示「另一个窗格刚输入过」）；设置页的 Companion 托管状态显示「已停止」，经宿主消息的设备管理、添加手机在开发桌面里不可用（SIGO-166 移进 API 前）。
+- 桌面只做客户端：经本实例状态目录 `.scratch/dev/state` 的本机凭据连 `pnpm dev` 起的 Companion，不托管第二个。所以桌面窗口与浏览器连的是同一个 Companion（一端接管，另一端显示「另一个窗格刚输入过」）；托盘只反映桌面自己的托管状态（开发模式不托管）；设备管理、添加手机、core 选择都是本机主人 API，开发桌面里与浏览器一样可用。
 - userData 在 `.scratch/dev/electron`，与日常 Sigo 和其他 worktree 的桌面互不占单实例锁。
 - 开发模式只由 `SIGO_DEV_WEB_ORIGIN`（回环 http origin）与 `SIGO_DEV_USER_DATA` 打开，打包产物一律忽略；开发 CSP 只为这一个 Vite 来源放行 HMR WebSocket 和内联脚本/样式，生产 CSP 不变（`apps/desktop/test/dev-workbench.test.ts` 核对）。
 - Ctrl+C 或开发入口被强杀时，看守进程只结束本次起的 Electron；单独关掉桌面 App 不影响浏览器和开发服务。
@@ -119,7 +119,7 @@ bash tooling/accept/isolated-core.sh desktop "$ROOT"
 
 同一个状态目录只运行一个 Companion：`tooling/tests/desktop-cli-companion.spec.ts`（只需 `SIGO_TEST_DESKTOP=1`，带 `SIGO_TEST_HC` 时改用真实 core）覆盖两种启动顺序。命令行 `sigo start` 先运行时，桌面不起第二个 Companion，作为客户端经状态目录里的本机凭据连上命令行的那个，工作台照常查看与输入；托盘第一行和「账号与设备」页的「Companion」一节显示「Companion 由命令行运行」和持有者进程号。停掉命令行后桌面盯到持有者进程退出，1 秒内接手托管，窗格自动重连回原终端，页面不重载。桌面先运行时，命令行报错退出，`sigo status` 显示持有者是「桌面 App」。
 
-「账号与设备」页（DeskDevices 画板，工作台侧栏底栏的人像按钮，`/settings/account`）由 `tooling/tests/desktop-devices.spec.ts` 覆盖（同样只需 `SIGO_TEST_DESKTOP=1`）：账号与「我的电脑」、新设备经中继 grant 接入后的「新设备已连接」与「是我」、开关开启后的批准请求与核对码（与设备一侧独立算出的码比对）、拒绝、撤销后会话 401、开关前后用 `sigo devices` 读同一状态目录核对只写本地、退出登录。设备操作经主进程 IPC 转给托管 Companion（utility process）执行，不经云端。
+「账号与设备」页（DeskDevices 画板，工作台侧栏底栏的人像按钮，`/settings/account`）由 `tooling/tests/desktop-devices.spec.ts` 覆盖（同样只需 `SIGO_TEST_DESKTOP=1`）：账号与「我的电脑」、新设备经中继 grant 接入后的「新设备已连接」与「是我」、开关开启后的批准请求与核对码（与设备一侧独立算出的码比对）、拒绝、撤销后会话 401、开关前后用 `sigo devices` 读同一状态目录核对只写本地、退出登录。设备操作是窗口经同源 `/api/access/*` 以本机主人身份调 Companion，不经主进程、不经云端。
 
 侧栏 Spaces 按电脑分组（SIGO-101）由 `tooling/tests/spaces-by-computer.spec.ts` 在本机页面覆盖（需 `SIGO_TEST_HC`，约 15 秒；桌面窗口连同一个 Companion API，不在桌面层重复验）：两个隔离 core 的 Space 合并在主机名这一组下，界面文字和 aria-label / title 里都不出现 coreId，同名 Space 才附 core 名，组头 `+` 新建的 Space 用 `doc.get` 核对写进所选 core；Spaces 段不超过侧栏 45%、单独滚动、可折叠；另一个本机会话看到同样的分组和 `+` 结果。
 
@@ -135,6 +135,8 @@ SIGO_TEST_DESKTOP=1 SIGO_TEST_HC="$(command -v hc)" \
 ```
 
 `tooling/tests/desktop.spec.ts` 会自己建 `/tmp/hbd-*`、启动 `hc server`、跑探针和第二个终端，用 `--user-data-dir` 启动 Electron，最后停 core 并删目录。用例名：`桌面离线发现 core，操作布局和终端，关窗后找回同一程序`，超时 50 秒。通过时控制台打印 `桌面真实终端探针 { before, active, direct }`，把这段 JSON 原样贴进证据。
+
+这个用例同时核对 Host 接口：`window.desktopWorkbench` 的键列表只有原生壳能力与桌面账号会话，本机环境 id 来自页面的 `<meta name="sigo-local-environment">`（ADR-0014「Host 接口」）。新能力先按 ADR 的判据放进 Companion API，只有离不开主进程的才加进 Host，并同步这份键列表。
 
 只设 `SIGO_TEST_HC` 不设 `SIGO_TEST_DESKTOP=1` 时，该用例打印 `需要可运行 Electron 的图形会话及隔离测试用的 hc。` 并跳过；跳过等于未验证，不是通过。
 

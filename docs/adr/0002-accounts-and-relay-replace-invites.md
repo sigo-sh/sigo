@@ -4,7 +4,7 @@ status: accepted
 
 # 账号与中继取代邀请码
 
-> 提案中的 [ADR-0014](./0014-one-environment-service-per-computer.md) 拟取代第 8 条中「删除 Companion 本机 Web 界面」的部分：恢复本机页面，靠回环监听加本机凭据，不恢复配对。定稿前以本文为准。
+> 第 8 条中「删除 Companion 本机 Web 界面」的部分与「桌面直接发现本机 core 的路径」一句已被 [ADR-0014](./0014-one-environment-service-per-computer.md) 取代：Companion 重新提供本机工作台页面，靠回环监听加本机凭据，不恢复配对；桌面经 Companion 以本机主人身份查看本机，不登录照样能用。其余各条仍有效。
 
 用户反馈手机上手要走 SSH、Tailscale、反向代理和邀请码，太难用。因此跨设备连接统一改为「better-auth 账号 + 端到端加密中继」：登录同一账号就能看到自己的电脑，由中继代签一次性 `BootstrapGrant` 取代邀请码。账号和环境仍是两个信任域，最终的信任与撤销权留在环境。这样上手体验接近 t3code，安全底线不变：账号被盗时，只要开着「新设备需批准」，攻击者照样进不了环境。设计稿见 [docs/design/README.md](../design/README.md) 的「连接与账号」一节，外部事实核实见 [better-auth 调研](../research/better-auth-cloudflare.md)。
 

@@ -84,6 +84,14 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 
 设备钥按服务与电脑分开存在浏览器 IndexedDB；访问会话存在本标签页的 sessionStorage，另开标签页会各自接入。不要为了复用验收而清空整个浏览器 profile。
 
+**本机工作台**（不登录，本机主人身份，ADR-0014）：改动只在本机页面路径上时，或要核对「桌面窗口和本机浏览器是同一个 Companion」时走这条，同一个 Companion 不用重起：
+
+```sh
+LOCAL_URL=$(node apps/companion/dist/main.js open --print | tail -n 1)
+```
+
+打开 `$LOCAL_URL`：一次性 token 换成 cookie 后从地址栏清掉，落在 `/computers/<环境 id>`（没有 `?service=`、没有 grant、`sigo devices` 不新增设备）。token 5 分钟内有效、只能用一次，过期或页面提示「需要重新打开本机工作台」时重跑上面一行。第 3、4 节照做；本机主人的接管在受信设备那边显示为「这台电脑」，两个本机标签页互相显示「另一个窗格刚输入过」。登记过的快捷键（⌘K、⌘J）在终端有焦点时也由页面截获，⌘T、⌘W、⌘, 留给浏览器。
+
 ## 3. 查看（未输入）
 
 1. 点击探针名称，等终端画面打开。没有接管按钮和只读标签，打开、聚焦、滚动都不改 PTY 尺寸。

@@ -47,7 +47,7 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-然后按 `web` skill 第 1、2 节启动 core、探针、本地账号服务与 Companion，并用 GitHub 替身登录。未构建的 `apps/web/dist` 会让页面 404，先构建再判断页面问题。
+然后按 `web` skill 第 1、2 节启动 core、探针、本地账号服务与 Companion，并用 GitHub 替身登录；范围只在本机工作台（不登录看本机）时，按第 2 节「本机工作台」用 `sigo open --print` 打开同一个 Companion 的本机页面。未构建的 `apps/web/dist` 会让页面 404，先构建再判断页面问题。
 
 移动端：按 `mobile` skill 的「前置条件」和第 1、2 节启动。没有 Xcode runtime、Android SDK、签名或 HTTPS 入口时，只巡检具备条件的那一端，其余逐条列为未验证；不要把模拟器结果写成真机通过。
 

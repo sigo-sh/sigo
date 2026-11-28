@@ -4,7 +4,7 @@ status: accepted
 
 # 桌面内置 Companion 与命令行共用一套实现
 
-> 提案中的 [ADR-0014](./0014-one-environment-service-per-computer.md) 拟取代本文的「工作台直连 core」一条：桌面工作台改为 Companion 的客户端。定稿前以本文为准。
+> 「工作台直连 core」一条已被 [ADR-0014](./0014-one-environment-service-per-computer.md) 取代：桌面工作台是本机 Companion 的客户端，主进程不再连 core。单实例一条同时修订：命令行的 Companion 先在运行时，桌面直接连它，不再显示「已在命令行运行」后停住。其余各条仍有效。
 
 设计稿要求桌面 App 内置 Companion 并在后台运行，没有图形界面的服务器用 `sigo login` 登录。HERD-41 已经让桌面在 Electron utility process 里托管 Companion，关窗后继续在线，退出 App 时优雅停止。本 ADR 补齐这套做法的边界：同一台电脑上桌面和命令行谁来运行 Companion、进程生命周期归谁、开机后怎样保持在线，以及两种运行方式怎样共用同一套实现。
 
@@ -20,7 +20,7 @@ status: accepted
   - Companion 进程的生命周期归它的宿主：桌面里是 `CompanionHost`，服务器上是 systemd user unit 或 launchd。Companion 本身不知道自己由谁托管。
 - **关窗常驻**：关掉窗口后 App 和 Companion 都不退出。所有平台都提供托盘或菜单栏图标，第一行显示状态：在线、仅本机、未登录、Companion 重启中；macOS 用模板图标，Dock 行为不变。菜单里的「退出 Sigo」要说明退出后手机将无法连接这台电脑。设计稿没有托盘画板，这一条按偏差记录。
 - **开机自启**：放在「通用」设置里，做成一个开关。登录账号后默认开启，未登录时默认关闭；自启时隐藏窗口（`openAsHidden`）。默认值由桌面决定，Companion 不感知。
-- **工作台直连 core**：桌面工作台继续在主进程里用自己的 `CoreSessions` 直接连本机 core，不经过 Companion。这样不登录也能查看本机终端，Companion 崩溃时也不影响本机查看。
+- **工作台直连 core**（已被 ADR-0014 取代）：桌面工作台继续在主进程里用自己的 `CoreSessions` 直接连本机 core，不经过 Companion。这样不登录也能查看本机终端，Companion 崩溃时也不影响本机查看。
 - **登录方式互通**：桌面登录（PKCE 加深链）和 `sigo login`（设备码）最后都调用 `linkEnvironmentToAccount`，写同一个状态目录。用命令行挂好的电脑，桌面显示为「已挂到账号，桌面未登录」。
 
 ## 对线 A 的接口假设

@@ -31,7 +31,7 @@ sigo help
 
    启动后输出一行 core 状态，例如「已连上 core（本机扫描）。」。同一状态目录上已有 Companion（桌面 App 或另一个 `sigo start`）在运行时，`sigo start` 说明持有者后以 1 退出。要让它常驻见下文「常驻运行」。
 
-3. 在浏览器或手机上登录同一账号，在「我的电脑」打开这台电脑（见「从浏览器打开」与「手机查看与接管」）。没有邀请码或本机配对页面，浏览器和手机都经账号与中继接入。
+3. 在浏览器或手机上登录同一账号，在「我的电脑」打开这台电脑（见「从浏览器打开」与「手机查看与接管」）。没有邀请码或配对，其他设备都经账号与中继接入；在这台电脑上（或经 `ssh -L` 转发端口）可直接打开本机工作台，不要账号（见下文 `sigo open`）。
 4. 点击运行中的终端名称即可进入实时画面。地址栏是 path 路由 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（带 `?service=`），标识电脑、core 实例和终端地址。已授权浏览器刷新同一链接时会重新读取 core 当前画面。打开、聚焦和滚动都不改变电脑上的 PTY 尺寸；窄屏时可滚动查看。
 5. 直接在终端里键入、粘贴，或在 **Reply draft** 编辑后发送，第一次输入会自动接管，把 PTY 调整到本浏览器视口再送出这次输入。中文候选确认后可继续编辑，使用 Shift+Enter 可在草稿中换行。
 6. 同一 Companion 下的其他浏览器会收到控制权变更：别处输入后，标题栏写「<设备名> 刚输入过」，继续在这里输入即切回本机尺寸。直连 core 的 CLI 仍可输入和调整 PTY。断线时，同一页面保留未发送草稿。使用 **Reconnect viewer** 恢复查看，再输入即重新接管。
@@ -211,7 +211,9 @@ pnpm --filter @sigo/desktop start
 
 关闭窗格、关闭窗口和退出 Sigo 都会断开相应的查看连接。程序继续由 core 运行，重新打开 Sigo 后可从终端列表找回。在 core 中使用 `hc kill <终端地址>` 可结束程序。
 
-桌面在后台托管一个 Companion（Electron utility process），它和工作台发现同一组本机 core，状态目录同样取 `SIGO_STATE_DIR`（默认 `~/.sigo`），本机监听端口由系统分配。设置 `SIGO_SERVICE_ORIGIN` 后，工作台显示「使用 GitHub 继续」等登录按钮：在系统浏览器里登录后经 `sh.sigo.desktop:` 深链回到桌面，桌面用环境密钥把这台电脑挂到账号，Companion 随即接入中继，Web「我的电脑」里显示在线。工作台窗口也经这个 Companion 访问本机 core（主进程以本机主人身份经 loopback 转发），不登录或断网时照样可用；Companion 意外退出时画面短暂断开，桌面重启它后页面自动重连。关闭所有窗口后 Sigo 和 Companion 继续运行：所有平台都有托盘图标（macOS 在菜单栏），第一行显示 Companion 状态，可从这里打开窗口或退出，macOS 另可从 Dock 找回窗口。退出 Sigo 时 Companion 一起停止；在线时无论从托盘、应用菜单、Dock 还是 Cmd+Q 退出都会先确认，系统关机或注销时不确认。同一状态目录上不能再运行 `sigo start`：后起的 Companion 会说明持有者并退出。
+桌面在后台托管一个 Companion（Electron utility process），它和工作台发现同一组本机 core，状态目录同样取 `SIGO_STATE_DIR`（默认 `~/.sigo`），本机监听端口由系统分配。设置 `SIGO_SERVICE_ORIGIN` 后，工作台显示「使用 GitHub 继续」等登录按钮：在系统浏览器里登录后经 `sh.sigo.desktop:` 深链回到桌面，桌面用环境密钥把这台电脑挂到账号，Companion 随即接入中继，Web「我的电脑」里显示在线。工作台窗口也经这个 Companion 访问本机 core（主进程以本机主人身份经 loopback 转发），不登录或断网时照样可用；Companion 意外退出时画面短暂断开，桌面重启它后页面自动重连。关闭所有窗口后 Sigo 和 Companion 继续运行：所有平台都有托盘图标（macOS 在菜单栏），第一行显示 Companion 状态，可从这里打开窗口或退出，macOS 另可从 Dock 找回窗口。退出 Sigo 时 Companion 一起停止；在线时无论从托盘、应用菜单、Dock 还是 Cmd+Q 退出都会先确认，系统关机或注销时不确认。同一状态目录上不能再运行 `sigo start`：后起的 Companion 会说明持有者并退出。反过来，`sigo start` 已在运行时打开桌面，桌面直接连这个 Companion，托盘和设置写「Companion 由命令行运行」，退出桌面不停它；命令行的 Companion 停下后桌面接手托管，页面自动重连。
+
+桌面主进程不持有任何环境状态，只负责窗口、标题栏、菜单快捷键、托盘、开机自启、深链、系统通知、托管 Companion 和桌面的账号会话；终端、Inbox、设备管理、core 选择这些都由 Companion 提供，桌面窗口和本机浏览器拿到的是同一份（[ADR-0014](./docs/adr/0014-one-environment-service-per-computer.md)）。
 
 在有图形会话的环境中，可用真实 core 跑桌面端到端验收。测试会创建并停止隔离的 core。
 
