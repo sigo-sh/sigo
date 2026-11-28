@@ -191,8 +191,12 @@ const GATED: Record<string, (report: Baseline) => number> = {
   "解析每 MB 耗时": (report) => 1000 / report.flood.throughputMBps,
 };
 
-/** 相对阈值：标尺归一化后超过基线的 2 倍算回退。 */
-const RELATIVE_LIMIT = 2;
+/**
+ * 相对阈值：标尺归一化后超过基线的 2.5 倍算回退。本地与模拟 x86 Linux 上同一代码多次运行，
+ * 归一化值最大相差约 2.1 倍（WebKit 回看滚动，见 docs/research/terminal-view-performance.md），
+ * 2 倍会误报；真实回退（例如每帧整屏重画）是 4–8 倍。
+ */
+const RELATIVE_LIMIT = 2.5;
 /** 绝对余量：超出部分不到 1ms 不算回退，吸收亚毫秒指标的计时量化（WebKit 精度 1ms）。 */
 const ABSOLUTE_SLACK_MS = 1;
 
@@ -220,16 +224,17 @@ async function readBaseline(): Promise<Baseline | undefined> {
   return baselineSchema.parse(JSON.parse(text));
 }
 
-/** 列出超过阈值的指标；返回空数组表示通过。 */
-function regressions(current: Report, baseline: Baseline): string[] {
-  const failures: string[] = [];
+/** 列出超过阈值的指标（指标名 → 说明）；空表示通过。 */
+function regressions(current: Report, baseline: Baseline): Map<string, string> {
+  const failures = new Map<string, string>();
   for (const [name, pick] of Object.entries(GATED)) {
     // 把基线的归一化值换算回本机毫秒：基线值 / 基线标尺 × 本机标尺。
     const expected = (pick(baseline) / baseline.unitMs) * current.unitMs;
     const actual = pick(current);
     const ratio = actual / expected;
     if (ratio > RELATIVE_LIMIT && actual - expected > ABSOLUTE_SLACK_MS) {
-      failures.push(
+      failures.set(
+        name,
         `${name}：${actual.toFixed(2)}ms，按基线折算应约 ${expected.toFixed(2)}ms（${ratio.toFixed(2)} 倍，阈值 ${RELATIVE_LIMIT} 倍）`,
       );
     }
@@ -251,6 +256,8 @@ async function measure(): Promise<Report> {
   mounted = undefined;
   const large = await mountForSize(240, 70);
   const streamingLarge = await measureStreaming(large, 120, 3);
+  large.cleanup();
+  mounted = undefined;
   return {
     browser: server.browser,
     platform: server.platform,
@@ -280,6 +287,14 @@ describe("性能基线", () => {
       `缺少基线 ${baselinePath()}：在该平台上用 SIGO_PERF_UPDATE=1 运行本测试生成`,
     ).toBeDefined();
     if (!baseline) return;
-    expect(regressions(report, baseline)).toEqual([]);
+    const first = regressions(report, baseline);
+    if (first.size === 0) return;
+    // 超阈值时重测一次，两次都超才算回退：单次运行可能撞上 CI 机器的瞬时抢占。
+    const retry = await measure();
+    console.log(`[perf] 重测 ${JSON.stringify(retry)}`);
+    const second = regressions(retry, baseline);
+    expect([...second].filter(([name]) => first.has(name)).map(([, message]) => message)).toEqual(
+      [],
+    );
   });
 });
