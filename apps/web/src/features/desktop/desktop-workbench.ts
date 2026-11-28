@@ -8,7 +8,7 @@ import {
 } from "@sigo/access/contract";
 import { accountProviderSchema } from "@sigo/accounts/contract";
 import { coreCandidateSchema, coreReportSchema } from "@sigo/environment/contract";
-import { accountEnvironmentsSchema } from "@sigo/relay/contract";
+import { accountEnvironmentsSchema, type DeviceKey } from "@sigo/relay/contract";
 import { z } from "zod";
 
 /** 「账号与设备」页上的本机设备操作；由主进程转给本机 Companion 执行。 */
@@ -20,6 +20,10 @@ export type DesktopDeviceAction =
 export interface DesktopWorkbench {
   /** 本机的环境 id（主进程经 preload 给出，未校验）；工作台按它打开本机的 `/computers/$environmentId`。 */
   environmentId: unknown;
+  /** 所配的账号服务 origin（未校验，未配置时 undefined）；经中继打开其他电脑时连它（SIGO-167）。 */
+  service: unknown;
+  /** 这台电脑的名字（未校验）：经中继接入其他电脑时自报的设备名。 */
+  deviceName: unknown;
   /** `inset`：macOS 窗口没有系统标题栏，红绿灯压在页面左上角，页面要留位置并给出拖动区。 */
   titleBar: "inset" | "native";
   /** 主进程截获的快捷键 id（未校验）；返回取消订阅。 */
@@ -31,8 +35,14 @@ export interface DesktopWorkbench {
   signOut(): Promise<void>;
   /** 「我的电脑」；未登录时为 undefined。 */
   environments(): Promise<unknown>;
-  /** 账号下另一台电脑被拒后手动重试：主进程忘掉被拒记录，下一次请求重新接入。 */
-  retryComputer(environmentId: string): Promise<void>;
+  /**
+   * 经中继打开账号下其他电脑要的账号材料（SIGO-167）：账号 Bearer 不出主进程。`credential` 回账号 JWT 或
+   * null（未登录）；`grant` 回 `{grant}` 或 `{refused: "not_in_account"}`。
+   */
+  relay: {
+    credential(): Promise<unknown>;
+    grant(environmentId: string, key: DeviceKey): Promise<unknown>;
+  };
   devices(request: DesktopDeviceAction): Promise<unknown>;
   /** 本机 Companion 的托管状态。 */
   companion: { state(): Promise<unknown> };

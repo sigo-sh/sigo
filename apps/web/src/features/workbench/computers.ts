@@ -6,26 +6,20 @@ import {
   type TerminalInbox,
 } from "@sigo/terminals/contract";
 import { skipToken, useQueries, useQuery } from "@tanstack/react-query";
-import { HTTPError } from "ky";
 import { useState } from "react";
-import { z } from "zod";
 
 import { accountEnvironmentsQuery, accountSessionQuery } from "../account/account-session.ts";
 import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { useDesktopAccount, useDesktopEnvironments } from "../desktop/use-desktop.ts";
-import {
-  computerClient,
-  environmentClient,
-  type EnvironmentClient,
-} from "../environment/environment-api.ts";
+import { computerClient, type EnvironmentClient } from "../environment/environment-api.ts";
 import { readRemoteEnvironment } from "../environment/use-environment.ts";
 import type { InboxState } from "../inbox/inbox-api.ts";
 import { useWorkbench } from "./workbench-context.ts";
 
 // 侧栏按电脑汇总（路线文档「电脑与 core」、SIGO-112）：登录账号后桌面和本机浏览器列出账号下所有电脑，
-// 本机直连，其他电脑经中继读目录、布局（含仓库投影）和 Inbox（桌面经主进程，本机浏览器经 Web 的中继客户端，
-// SIGO-163）；未登录时只有本机，不显示筛选。托管 Web 一页只打开一台电脑，就是这一台。
+// 本机直连，其他电脑经 Web 的中继客户端读目录、布局（含仓库投影）和 Inbox（桌面与本机浏览器同一套，
+// SIGO-163、SIGO-167）；未登录时只有本机，不显示筛选。托管 Web 一页只打开一台电脑，就是这一台。
 
 export type ComputerStatus =
   /** 读得到目录。 */
@@ -51,9 +45,7 @@ export interface Computer {
   directory: TerminalDirectory | undefined;
 }
 
-const remoteFailureSchema = z.object({ error: z.string(), code: z.string().optional() });
-
-/** 读不到另一台电脑的目录：主进程回的稳定错误码，等待批准时另带核对码。 */
+/** 读不到另一台电脑的目录：接入失败的原因，等待批准时另带核对码。 */
 export class ComputerUnavailable extends Error {
   override name = "ComputerUnavailable";
   readonly reason: string;
@@ -65,23 +57,9 @@ export class ComputerUnavailable extends Error {
   }
 }
 
-async function readComputerDirectory(environmentId: string, signal: AbortSignal) {
-  try {
-    const reply = await environmentClient({ via: "host", environmentId })
-      .api.post("/api/terminals", { json: {}, signal })
-      .json();
-    return terminalDirectorySchema.parse(reply);
-  } catch (error) {
-    if (!(error instanceof HTTPError)) throw error;
-    const body = remoteFailureSchema.safeParse(await error.response.json().catch(() => undefined));
-    throw new ComputerUnavailable(
-      body.success ? body.data.error : `http_${error.response.status}`,
-      body.success ? body.data.code : undefined,
-    );
-  }
-}
+const REFUSALS = new Set(["not_in_account", "grant_rejected", "device_revoked", "approval_denied"]);
 
-/** 主进程回的失败原因归到组头状态。 */
+/** 接入失败的原因归到组头状态。 */
 export function computerStatus(
   error: unknown,
   listedOnline: boolean,
@@ -89,12 +67,7 @@ export function computerStatus(
 ): ComputerStatus {
   if (error instanceof ComputerUnavailable) {
     if (error.reason === "approval_pending") return "approval";
-    if (
-      ["not_in_account", "grant_rejected", "device_revoked", "approval_denied"].includes(
-        error.reason,
-      )
-    )
-      return "refused";
+    if (REFUSALS.has(error.reason)) return "refused";
     return "offline";
   }
   if (error) return "offline";
@@ -118,8 +91,8 @@ async function readLocalDirectory(client: EnvironmentClient, signal: AbortSignal
 }
 
 /**
- * 本机浏览器经中继读账号下另一台电脑的目录：与主区打开电脑同一套接入（设备钥在 IndexedDB，首次经 grant），
- * 等待批准、被拒归成与桌面相同的失败原因。
+ * 经中继读账号下另一台电脑的目录（桌面与本机浏览器同一套）：与主区打开电脑同一套接入（设备钥在 IndexedDB，
+ * 首次经 grant），等待批准、被拒归成组头的失败原因。
  */
 async function readRelayDirectory(client: EnvironmentClient, signal: AbortSignal) {
   const state = await readRemoteEnvironment(client, "terminals", signal);
@@ -132,7 +105,7 @@ async function readRelayDirectory(client: EnvironmentClient, signal: AbortSignal
 
 /**
  * 本机浏览器登录了所选服务时，账号「我的电脑」里的电脑（SIGO-163）。托管 Web 与桌面不读（`service` 为
- * undefined）：托管 Web 一页一台，桌面经主进程读账号。与账号页共用同一份会话与列表缓存。
+ * undefined）：托管 Web 一页一台，桌面的账号会话在主进程，经 IPC 读。与账号页共用同一份会话与列表缓存。
  */
 function useBrowserAccountComputers(service: URL | undefined) {
   const sessionOptions = service && accountSessionQuery(service);
@@ -193,13 +166,15 @@ export function useComputers(current: TerminalDirectory | undefined): {
     queries: remotes.map(({ id }) => ({
       queryKey: ["computer-directory", id],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        host
-          ? readComputerDirectory(id, signal)
-          : readRelayDirectory(computerClient(workbench, id), signal),
-      // 本机浏览器主区那台由工作台自己读，侧栏不再并行接入一次。
+        readRelayDirectory(computerClient(workbench, id), signal),
+      // 本机浏览器主区那台由工作台自己读，侧栏不再并行接入一次；桌面侧栏照读，组头据此显示失联。
       enabled: host || id !== remoteInMain,
       retry: false,
-      refetchInterval: REMOTE_DIRECTORY_POLL_MS,
+      // 被拒（撤销、拒绝批准、账号里没有）后不再自己轮询：等用户在组头点「重试」再接入一次。
+      refetchInterval: ({ state }: { state: { error: unknown } }) =>
+        state.error instanceof ComputerUnavailable && REFUSALS.has(state.error.reason)
+          ? false
+          : REMOTE_DIRECTORY_POLL_MS,
     })),
   });
   // 托管 Web：一页只列主区这台电脑。

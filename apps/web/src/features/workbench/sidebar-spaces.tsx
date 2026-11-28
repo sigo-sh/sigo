@@ -5,7 +5,7 @@ import { GitBranch, Plus } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { Button, SpaceTile, StatusDot, statusLabel } from "../../ui/index.ts";
-import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
+import { clearWaitingApproval } from "../environment/remote-access.ts";
 import { computerSpaces } from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
 import { CreateSpaceDialog } from "./create-space.tsx";
@@ -41,7 +41,6 @@ export function ComputerSpaces({
   entries: readonly InboxEntry[];
 }) {
   const { environmentId, directory, status } = computer;
-  const desktop = useDesktopBridge();
   const cores = directory?.cores ?? [];
   const client = useComputerClient(environmentId);
   const navigate = useNavigate();
@@ -50,9 +49,9 @@ export function ComputerSpaces({
   });
   const [creating, setCreating] = useState(false);
   const queryClient = useQueryClient();
-  // 被拒的记录在主进程里有有效期；用户在这里重试时立刻忘掉它，并重新读这台电脑的目录。
+  // 被拒后组头不再自己轮询；用户在这里重试时忘掉等待中的批准（被拒绝的那次），重新读这台电脑的目录、重新接入。
   async function retry() {
-    await desktop?.retryComputer(environmentId);
+    if (client.target.via === "relay") clearWaitingApproval(client.target);
     await queryClient.invalidateQueries({ queryKey: ["computer-directory", environmentId] });
   }
   const spaces = computerSpaces(
@@ -69,7 +68,7 @@ export function ComputerSpaces({
   const { name } = computer;
   const header = HEADER[status];
   const loaded = Boolean(directory) && layouts.every(({ data }) => data);
-  // 新建 Space 走布局 intent（F6b）：远端电脑经主进程和中继转发，由那台电脑的 Access 校验本设备受信后执行；
+  // 新建 Space 走布局 intent（F6b）：远端电脑经 Web 的中继客户端发出，由那台电脑的 Access 校验本设备受信后执行；
   // 等批准、被拒或离线时那台电脑不会接受，组头不给 `+`。
   const canCreate = computer.local || status === "online";
   return (
@@ -106,7 +105,7 @@ export function ComputerSpaces({
       {status === "refused" && (
         <p data-slot="computer-refused" className="m-0 px-2 text-body-sm text-fg-subtle">
           这台电脑拒绝了访问，或已不在账号里。
-          {!computer.local && desktop && (
+          {!computer.local && client.target.via === "relay" && (
             <Button type="button" variant="link" size="small" onClick={() => void retry()}>
               重试
             </Button>

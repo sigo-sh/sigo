@@ -18,7 +18,7 @@ status: proposed
   - 传输都是薄适配层，不含业务逻辑：**桌面协议**（`sigo-local://` handler 把请求转给 utility process 里的 Companion）、**loopback HTTP**（Companion 的 `127.0.0.1` 监听，同时服务 API、本机认证端点和 Web 静态资源）、**中继隧道**（现有路径不变）。桌面协议的转发方式由 SIGO-162 实测后选定为「主进程以本机凭据访问 loopback」，见下文「桌面协议怎么转发」。
 - **能力归属只有一条规则**：环境能力进 Companion API，所有客户端可用（终端目录、画面流、输入、接管、新建、重跑、布局、Inbox 流与标记、仓库投影、core 选择与连接日志、Companion 状态、设备管理与 `AccessPolicy`、添加手机签码、挂账号、首次启动引导状态）；原生壳能力进 Host 接口，仅桌面有。`window.desktopWorkbench` 里属于环境能力的方法全部移进 API，剩下的收成窄的 Host 接口。
 - **本机认证**：只监听回环地址。Companion 每次启动生成高熵本机凭据，写入状态目录内 0600 文件；一次性 token 换 HttpOnly、SameSite=Strict 的 cookie（cookie 名带由状态目录派生的实例标识，多个本机实例互不覆盖），页面随后从地址栏清掉 token。所有本机请求校验 `Host` 为回环地址加端口，非 GET 校验 `Origin`，否则 403。落地（SIGO-160）：凭据文件 `local-credential.json`；token 在 `POST /api/local/session` 兑换；本机直连的 `/api/*` 只认本机主人 cookie，没有就 403，受信设备只经中继隧道进来（隧道转入的请求带 Companion 内存里的隧道密钥，凭它走 Access 的会话与证明）；本机主人接管各端显示「这台电脑」，每次兑换是一个独立的接管范围。
-- **查看其他电脑只有一套客户端**：Web 的中继客户端（设备钥存 IndexedDB，不可导出），桌面、本机浏览器、托管 Web 共用。桌面主进程删除 `RemoteComputers` 与 safeStorage 设备钥。
+- **查看其他电脑只有一套客户端**：Web 的中继客户端（设备钥存 IndexedDB，不可导出），桌面、本机浏览器、托管 Web 共用。桌面主进程删除 `RemoteComputers` 与 safeStorage 设备钥，账号 Bearer 仍只在主进程，见下文「桌面怎么复用 Web 的中继客户端」。
 - **本机页面登录账号**（SIGO-163）：Sigo 服务的浏览器来源允许列表在 `SIGO_WEB_ORIGIN` 之外接受回环来源（`http://127.0.0.1`、`http://localhost`，任意端口，RFC 8252 §7.3）：CORS、better-auth 受信来源、中继浏览器隧道和客户端元数据判定同一条规则（`isAllowedWebOrigin`）。本机页面用标准 OAuth 跳转登录，起点带 `?origin=<本机页面>`，落点随 OAuth state 存在服务端，交接页只落回该回环来源或 `SIGO_WEB_ORIGIN`。壳里的 `<meta name="sigo-local-service">` 给出这台电脑所用的服务。挂账号是本机主人专用接口 `/api/account/link`（与 `sigo login` 同一实现，挂上后重连中继）。代价：同机任何进程都能在某个回环端口上接住一次登录交接，与原生应用的回环重定向同一威胁模型；多用户共享一台电脑不在范围内。
 - **契约测试是收敛的安全网**：同一组工作台 API 用例按「传输 × 身份」参数化，跑在每一种传输上（`tooling/tests/workbench-contract.spec.ts`）。传输之间的行为差异必须在那里显式标注偏差和后续票号，消除后删掉标注。
 
@@ -60,6 +60,17 @@ status: proposed
 p95 增加 0.6 ms，在 2 ms 预算内。多出来的是一跳进程间往返（主进程 ↔ utility process），系统负载高时这一跳对调度更敏感（负载约 50 时同一脚本测到改动后 p95 明显变差，改动前也变差），复测请在空闲机器上交替跑。
 
 宿主消息只剩生命周期（`ready`、`stop`、`already-running`）、`refresh-relay`、`switch-core`，以及设备与「添加手机」的本机操作（SIGO-165 / SIGO-166 移进 API 后删除）。「工作台在看哪个终端」就是窗口自己的查看流；「最后聚焦的终端」由窗口经 `POST /api/handoff/focus` 上报（Companion 重启后按原起点补报）；「电脑是否离开」由主进程按 powerMonitor 经 `POST /api/handoff/presence` 上报。这两个接口只对本机主人开放。
+
+## 桌面怎么复用 Web 的中继客户端（SIGO-167）
+
+桌面渲染进程打开账号下其他电脑时与本机浏览器走同一套代码（`environmentClient({via: "relay"})`、`readRemoteEnvironment`、`joinRemoteEnvironment`）；本机仍经工作台协议转 Companion。主进程删掉 `RemoteComputers`、safeStorage 设备钥和 `remote-computer-retry` IPC，协议对指向别的电脑的 `/api/computers/<id>/…` 回 404。四处取舍都按最小放行：
+
+- **账号 Bearer 不进渲染进程。** 中继客户端要三样账号材料：「我的电脑」里的环境公钥（已有 IPC `account-environments`）、中继放行隧道的账号 JWT、为设备公钥代签的 BootstrapGrant。Web 用 `RelayAccount` 端口取这三样，浏览器实现直接带 localStorage 里的 Bearer 请求账号服务，桌面实现（`features/desktop/host-relay-account.ts`）经两个新 IPC 请主进程代办：`relay-credential` 只回 JWT（15 分钟，只能开中继隧道，不能当账号会话或 AccessSession 用）或 null；`relay-grant` 先校验环境 id 与 P-256 公钥（`strict`，带私钥分量的拒绝），再回 `{grant}`（60 秒、一次性、绑定那台电脑与这把公钥）或 `{refused: "not_in_account"}`，不回错误详情。读写账号、删号、签「添加手机」码这些 Bearer 能做的事不开放给这条路径。渲染进程不直接请求账号服务，所以账号接口的 CORS 不用放行桌面来源。
+- **中继只多认一个规范 origin。** 渲染进程的 WebSocket 带工作台页面的 origin `sigo-local://workbench`（`DESKTOP_WORKBENCH_ORIGIN`，与主进程注册协议用同一组常量）。中继浏览器隧道按整串比较，同 scheme 的其他主机、带端口、带路径、大小写变体都 403；主进程不再开中继连接，原来给它的 `sh.sigo.desktop://` 一并删除。Origin 只挡网页借浏览器开隧道，真正的放行仍是账号 JWT、环境 id 归属与端到端加密握手（非浏览器客户端能伪造任何 Origin，这条不改变）。中继要先于桌面升级部署；旧桌面连新中继会被 403，这是「不写兼容层」的代价。
+- **CSP 只放行所配服务的中继 WebSocket。** 工作台页面的 `connect-src` 是 `'self'` 加 `wss://<服务主机>`（本地开发的 `http://127.0.0.1` 服务对应 `ws://`）；不放行 https 抓取，没配服务时不放行任何外部连接。
+- **设备钥跟着 session 分区。** 设备钥是渲染进程所在分区（`persist:sigo-workbench`）IndexedDB 里不可导出的 `CryptoKeyPair`，按 `device:<服务>:<环境 id>` 分开；分区名或协议 origin 一变就按新设备重新接入。兑换 grant 时自报 `{name: 这台电脑的主机名, kind: "computer"}`（preload 参数 `--sigo-device-name`），不用按 User-Agent 猜的「Chrome · macOS」。
+
+升级时主进程启动即删 `userData/remote-devices.bin`，不迁移：桌面在各电脑上按新设备经 grant 接入一次，那台电脑照常提示「新设备已连接」，旧设备记录留在设备列表里由用户撤销。原来主进程里「被拒 5 分钟内不再接入」的记忆改成侧栏查询在被拒后停止轮询，组头「重试」清掉等待中的批准再重读，与本机浏览器同一行为。
 
 ## 考虑过的方案
 

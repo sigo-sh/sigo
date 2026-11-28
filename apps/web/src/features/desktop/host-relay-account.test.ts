@@ -1,0 +1,99 @@
+import { AccountSessionExpired, GrantRefused } from "@sigo/accounts/client";
+import { describe, expect, test } from "vitest";
+import { ZodError } from "zod";
+
+import type { DesktopWorkbench } from "./desktop-workbench.ts";
+import { hostRelayAccount, readDesktopService } from "./host-relay-account.ts";
+
+// 桌面渲染进程经 Web 的中继客户端打开其他电脑（SIGO-167）：账号材料由主进程经 IPC 代办。IPC 回的是外部输入，
+// 形状不对一律失败；主进程说未登录 / 不肯签时转成与浏览器相同的错误类型，接入流程按「账号里没有这台电脑」处理。
+
+const COMPUTER = "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
+const KEY = { kty: "EC", crv: "P-256", x: "x", y: "y" } as const;
+
+function bridge(replies: {
+  environments?: unknown;
+  credential?: unknown;
+  grant?: unknown;
+  deviceName?: unknown;
+}) {
+  return {
+    deviceName: replies.deviceName,
+    environments: async () => replies.environments,
+    relay: {
+      credential: async () => replies.credential,
+      grant: async () => replies.grant,
+    },
+  } as unknown as DesktopWorkbench;
+}
+
+describe("hostRelayAccount", () => {
+  test("账号 JWT：主进程给字符串就用，给 null（未登录）抛会话失效，形状不对抛错", async () => {
+    await expect(hostRelayAccount(bridge({ credential: "a.b.c" })).token()).resolves.toBe("a.b.c");
+    await expect(hostRelayAccount(bridge({ credential: null })).token()).rejects.toBeInstanceOf(
+      AccountSessionExpired,
+    );
+    await expect(hostRelayAccount(bridge({ credential: 42 })).token()).rejects.toBeInstanceOf(
+      ZodError,
+    );
+  });
+
+  test("grant：`{grant}` 原样返回，`{refused}` 转成 GrantRefused，形状不对抛错", async () => {
+    await expect(
+      hostRelayAccount(bridge({ grant: { grant: "g-1" } })).grant(COMPUTER, KEY),
+    ).resolves.toBe("g-1");
+    await expect(
+      hostRelayAccount(bridge({ grant: { refused: "not_in_account" } })).grant(COMPUTER, KEY),
+    ).rejects.toBeInstanceOf(GrantRefused);
+    await expect(
+      hostRelayAccount(bridge({ grant: { token: "g-1" } })).grant(COMPUTER, KEY),
+    ).rejects.toBeInstanceOf(ZodError);
+  });
+
+  test("我的电脑：读主进程给的列表；未登录（undefined）抛会话失效", async () => {
+    const listed = {
+      quota: 3,
+      environments: [
+        {
+          id: COMPUTER,
+          name: "vps-tokyo",
+          publicKey: "A".repeat(87),
+          linkedAt: 1,
+          online: true,
+          latencyMs: null,
+          lastSeenAt: null,
+          self: false,
+        },
+      ],
+    };
+    const environments = await hostRelayAccount(bridge({ environments: listed })).environments();
+    expect(environments.map(({ id, name }) => ({ id, name }))).toEqual([
+      { id: COMPUTER, name: "vps-tokyo" },
+    ]);
+    await expect(
+      hostRelayAccount(bridge({ environments: undefined })).environments(),
+    ).rejects.toBeInstanceOf(AccountSessionExpired);
+  });
+
+  test("自报设备：这台电脑的名字、类型「电脑」；名字缺省时写「Sigo 桌面」", () => {
+    expect(hostRelayAccount(bridge({ deviceName: "leen-mbp" })).label()).toEqual({
+      name: "leen-mbp",
+      kind: "computer",
+    });
+    expect(hostRelayAccount(bridge({})).label()).toEqual({ name: "Sigo 桌面", kind: "computer" });
+  });
+});
+
+describe("readDesktopService", () => {
+  test("主进程给的账号服务 origin 校验后使用；缺省或不合法为 undefined", () => {
+    expect(
+      readDesktopService({ service: "https://sigo.example.com" } as DesktopWorkbench)?.href,
+    ).toBe("https://sigo.example.com/");
+    expect(
+      readDesktopService({ service: undefined } as unknown as DesktopWorkbench),
+    ).toBeUndefined();
+    expect(
+      readDesktopService({ service: "javascript:alert(1)" } as DesktopWorkbench),
+    ).toBeUndefined();
+  });
+});

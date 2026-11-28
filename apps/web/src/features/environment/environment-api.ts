@@ -12,34 +12,37 @@ import {
 import ky, { type KyInstance } from "ky";
 
 import { loadDeviceKey, signChallenge } from "./device-key.ts";
-import { remoteConnection, type RemoteConnection } from "./remote-connection.ts";
+import { remoteConnection, type RelayAccount, type RemoteConnection } from "./remote-connection.ts";
 
 /**
  * 工作台要打开的那台电脑，以及怎么连过去（ADR-0014）：
- * - `host`：桌面经主进程（本机和账号下其他电脑都按真实环境 id 寻址）；
+ * - `host`：桌面的本机，经工作台协议转给本机 Companion，以本机主人身份；
  * - `local`：本机浏览器经同源 `/api` 直连本机 Companion，以本机主人身份（cookie），不带设备证明；
- * - `relay`：经所选服务的中继，以受信设备身份。
+ * - `relay`：经所选服务的中继，以受信设备身份；账号材料由 `account` 提供（浏览器直接请求账号服务，
+ *   桌面由主进程代办，SIGO-167）。
  * 由路由参数和 router context 求出，不从地址栏读常量。
  */
 export type EnvironmentTarget =
   | { readonly via: "host"; readonly environmentId: string }
   | { readonly via: "local"; readonly environmentId: string }
-  | { readonly via: "relay"; readonly service: URL; readonly environmentId: string };
+  | {
+      readonly via: "relay";
+      readonly service: URL;
+      readonly environmentId: string;
+      readonly account: RelayAccount;
+    };
 
 /** 一台电脑的环境接口与经中继时的连接材料；同一目标共用一份（会话、隧道材料都按目标缓存）。 */
 export interface EnvironmentClient {
   readonly target: EnvironmentTarget;
   readonly api: KyInstance;
-  /** 经中继时账号给出的环境公钥与 JWT；桌面由主进程持钥、本机直连不需要，为 undefined。 */
+  /** 经中继时账号给出的环境公钥与 JWT；本机（桌面协议、本机直连）不需要，为 undefined。 */
   readonly connection: RemoteConnection | undefined;
   /** 设备钥在 IndexedDB 里的范围：不同服务、不同环境看到的是不同的设备公钥。 */
   readonly keyScope: string;
 }
 
-/**
- * 桌面经主进程打开某台电脑：`/api/x` 改写成 `/api/computers/<环境 id>/x`，主进程补持钥证明并经中继转发；
- * 指向本机时主进程按本机接口处理（渲染进程不用分辨哪台是自己）。
- */
+/** 桌面打开本机：`/api/x` 改写成 `/api/computers/<本机环境 id>/x`，协议转给本机 Companion。 */
 function desktopComputerFetch(environmentId: string): typeof fetch {
   return (input, init) => {
     const request = new Request(input, init);
@@ -78,7 +81,7 @@ function createClient(target: EnvironmentTarget): EnvironmentClient {
   // 本机浏览器：同源 `/api`，本机主人 cookie 由浏览器自动带上；不用设备钥。
   if (target.via === "local")
     return { target, api: ky.create({ retry: 0 }), connection: undefined, keyScope: "local" };
-  const connection = remoteConnection(target);
+  const connection = remoteConnection(target, target.account);
   return {
     target,
     api: ky.create({ retry: 0, fetch: relayFetch(target, connection) }),
@@ -102,26 +105,37 @@ export function environmentClient(target: EnvironmentTarget): EnvironmentClient 
 
 /** 求其他电脑接口所需的工作台信息（`Workbench` 满足它）。 */
 export interface ComputerScope {
+  /** 有原生壳（桌面）：本机经工作台协议。 */
+  readonly host: boolean;
   /** 主区这台电脑的接口。 */
   readonly client: EnvironmentClient;
   /** 本机环境连接下本机的环境 id。 */
   readonly localEnvironmentId: string | undefined;
-  /** 浏览器所选的 Sigo 服务；桌面为 undefined。 */
+  /** 经中继打开其他电脑的服务：浏览器所选的服务，桌面是所配的账号服务。 */
   readonly service: URL | undefined;
+  /** 经中继打开其他电脑时账号材料从哪来；没有服务时为 undefined。 */
+  readonly relayAccount: RelayAccount | undefined;
 }
 
 /**
- * 侧栏按电脑汇总时某台电脑的接口：桌面上每台电脑（含本机）都经主进程按 id 寻址；本机浏览器的本机走同源 `/api`，
- * 账号下其他电脑经所选服务的中继（ADR-0014）。托管 Web 一页只打开一台电脑，就是主区那台。
+ * 侧栏按电脑汇总时某台电脑的接口：本机经桌面协议（桌面）或同源 `/api`（本机浏览器），账号下其他电脑一律经
+ * Web 的中继客户端（ADR-0014，桌面与本机浏览器同一套）。托管 Web 一页只打开一台电脑，就是主区那台。
  */
 export function computerClient(scope: ComputerScope, environmentId: string): EnvironmentClient {
   const current = scope.client;
-  if (current.target.via === "host") return environmentClient({ via: "host", environmentId });
   if (environmentId === current.target.environmentId) return current;
   if (environmentId === scope.localEnvironmentId)
-    return environmentClient({ via: "local", environmentId });
-  if (scope.localEnvironmentId !== undefined && scope.service)
-    return environmentClient({ via: "relay", service: scope.service, environmentId });
+    return environmentClient({
+      via: scope.host ? "host" : "local",
+      environmentId,
+    });
+  if (scope.localEnvironmentId !== undefined && scope.service && scope.relayAccount)
+    return environmentClient({
+      via: "relay",
+      service: scope.service,
+      environmentId,
+      account: scope.relayAccount,
+    });
   return current;
 }
 
@@ -143,7 +157,7 @@ export async function proveDevice(
   return signChallenge(key, purpose, challenge);
 }
 
-/** 工作台请求的持钥证明：桌面由主进程补，本机主人不需要，经中继用本设备在这台电脑上的密钥签。 */
+/** 工作台请求的持钥证明：本机主人不需要，经中继用本设备在这台电脑上的密钥签。 */
 export async function workbenchProof(
   client: EnvironmentClient,
   purpose: "layout-read" | "layout-edit" | "observe" | "inbox",

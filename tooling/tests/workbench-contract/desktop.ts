@@ -31,7 +31,6 @@ export const desktopProtocol: WorkbenchTransport = {
     const companionClient = new CompanionClient({ stateDirectory });
     const environmentId = (await companion.tickets.issue()).environmentId;
     const windows: WorkbenchWindow[] = [];
-    const noRemote = () => Promise.reject(new Error("契约测试不经桌面转发其他电脑。"));
     return {
       environmentId,
       async client() {
@@ -50,10 +49,7 @@ export const desktopProtocol: WorkbenchTransport = {
                 signal,
               });
               return {
-                response: await serveWorkbenchApi(request, window, {
-                  environmentId,
-                  remote: noRemote,
-                }),
+                response: await serveWorkbenchApi(request, window, { environmentId }),
               };
             },
           },

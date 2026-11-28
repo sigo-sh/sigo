@@ -41,6 +41,16 @@ test("桌面主进程不依赖环境服务端入口，只有托管 Companion 的
   assert.equal(checkBoundary(root, hosted, "@sigo/companion/daemon"), null);
 });
 
+test("桌面主进程不持设备钥、不开中继连接：设备侧接入与中继客户端入口只在渲染进程（SIGO-167）", () => {
+  for (const file of ["main.ts", "relay-account.ts", "companion-process.ts"]) {
+    const source = resolve(root, "apps/desktop/src", file);
+    for (const specifier of ["@sigo/relay/client", "@sigo/access/client"])
+      assert.ok(checkBoundary(root, source, specifier), `${file} ${specifier}`);
+    assert.equal(checkBoundary(root, source, "@sigo/accounts/client"), null);
+    assert.equal(checkBoundary(root, source, "@sigo/relay/contract"), null);
+  }
+});
+
 test("禁用注释必须写原因", async () => {
   const { missingDisableReason } = await import("../oxlint-plugin-sigo.mjs");
   assert.ok(missingDisableReason(" oxlint-disable-next-line eslint/no-debugger"));

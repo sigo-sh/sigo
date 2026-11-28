@@ -78,6 +78,9 @@ export function checkBoundary(root, file, specifier) {
   ) {
     return "The desktop main process is a Companion client; environment services live in the Companion.";
   }
+  if (source.tier === "apps" && source.name === "desktop" && deviceClients.has(specifier)) {
+    return "The desktop renderer opens other computers with the web relay client; the main process holds no device key or relay connection.";
+  }
   return null;
 }
 
@@ -88,6 +91,12 @@ const environmentServices = new Set([
   "@sigo/notifications/server",
   "@sigo/layout/server",
 ]);
+
+/**
+ * 设备一侧的接入与中继客户端：桌面里它们只在渲染进程（复用 Web 的中继客户端，SIGO-167），主进程不持设备钥、
+ * 不开中继连接。
+ */
+const deviceClients = new Set(["@sigo/relay/client", "@sigo/access/client"]);
 
 export const boundaryRule = {
   meta: { schema: [], messages: { boundary: "{{reason}}" } },

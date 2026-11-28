@@ -166,7 +166,7 @@ function ComputerMain({
   /** 标签栏最左侧（侧栏收起时的展开按钮）。 */
   leading: ReactNode;
 }) {
-  const { host, environmentId, local, localEnvironmentId } = useWorkbench();
+  const { host, environmentId, local, localEnvironmentId, client } = useWorkbench();
   const desktop = host;
   const { authorize, logout } = useEnvironmentActions("terminals");
   const { confirm, revoke, approve, deny } = useDeviceActions();
@@ -249,7 +249,7 @@ function ComputerMain({
       {result?.kind === "approval" && (
         <WaitingForApproval
           environmentName={result.environmentName}
-          deviceName={browserDeviceLabel().name}
+          deviceName={(client.connection?.label() ?? browserDeviceLabel()).name}
           waiting={result.waiting}
           now={environment.dataUpdatedAt}
           cancelling={logout.isPending}

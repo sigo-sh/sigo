@@ -1,4 +1,8 @@
-import { DESKTOP_APP_ORIGIN, isAllowedWebOrigin, MOBILE_APP_ORIGIN } from "@sigo/accounts/contract";
+import {
+  DESKTOP_WORKBENCH_ORIGIN,
+  isAllowedWebOrigin,
+  MOBILE_APP_ORIGIN,
+} from "@sigo/accounts/contract";
 import {
   createAccountService,
   readAccountServiceConfig,
@@ -197,13 +201,13 @@ export default {
     const relay = env.ENVIRONMENT_RELAY.getByName(route.id);
 
     if (route.role === "browser") {
-      // 浏览器只认独立托管的 Web 与回环来源的本机工作台页面；手机 App 和桌面主进程以自己的 scheme 为来源
-      //（网页带不出这个 Origin）。
+      // 浏览器只认独立托管的 Web 与回环来源的本机工作台页面；手机 App 以自己的 scheme、桌面工作台渲染进程以
+      // 工作台协议页面的 origin 为来源（网页带不出这两个 Origin）。
       const origin = request.headers.get("Origin");
       if (
         !isAllowedWebOrigin(webOrigin, origin) &&
         origin !== MOBILE_APP_ORIGIN &&
-        origin !== DESKTOP_APP_ORIGIN
+        origin !== DESKTOP_WORKBENCH_ORIGIN
       )
         return new Response(null, { status: 403 });
       if (protocols.length !== 2) return new Response(null, { status: 426 });
