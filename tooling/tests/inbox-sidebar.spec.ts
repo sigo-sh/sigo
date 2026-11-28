@@ -6,17 +6,18 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { launchDesktop } from "./desktop-fixture.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // SIGO-74：MainCards 画板的侧栏 Inbox。真实隔离 core 里的探针按 stdin 指令上报 OSC 7501，
 // 页面侧栏按四色分组、「已完成 · 空闲」折叠计数、未读加粗、helper 挂父条目，⌘J 依次打开等你处理。
 // 期望顺序与颜色来自独立来源：`hc get` 的 status_ms 与 design-tokens 的 CSS 变量。
+// 浏览器用例打本机工作台（本机主人身份，ADR-0014）；桌面用例只验原生壳能力：⌘J 经主进程菜单截获（nativeKey）。
 
 const hc = process.env.SIGO_TEST_HC;
 // 登记表里的 ⌘J：Apple 上是 ⌘，其他平台是 Ctrl+Shift（@sigo/keymap）。
 const nextAttentionKey = process.platform === "darwin" ? "Meta+j" : "Control+Shift+j";
 
-/** 终端查看页的地址 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（search 只剩服务）。 */
+/** 终端查看页的地址 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（托管 Web 的 search 只剩服务）。 */
 const terminalUrl = (address: string) => new RegExp(`/terminals/[^/]+/${address}(\\?|$)`);
 
 type ElectronApp = Awaited<ReturnType<typeof launchDesktop>>;
@@ -105,14 +106,13 @@ function isolatedCore(root: string, socket: string) {
 
 test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套，⌘J 依次打开等你处理", async ({
   page,
-  browser,
 }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   test.setTimeout(180_000);
   const root = mkdtempSync("/tmp/sigo-inbox-sidebar-");
   const socket = join(root, "hc.sock");
   const { core, run, get, probe, report } = isolatedCore(root, socket);
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   let started = false;
   try {
     core("server", "start");
@@ -123,11 +123,10 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     const build = probe("build");
     const shipped = probe("shipped");
     const resting = probe("resting");
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
-    await linked.signIn(page);
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(linked.remoteHref);
-    await linked.confirmDevices(page);
+    await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
 
     // 降级：还没有任何终端上报。目录页和终端页都列出可直接打开的终端（主区不再有终端表格）。
@@ -165,7 +164,7 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
       .toBe("working");
     expect(get(helper!).parent).toBe(build);
 
-    await page.goto(linked.remoteHref);
+    await page.goto(local.href);
     await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toHaveCount(0, {
       timeout: 20_000,
     });
@@ -252,7 +251,7 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     await expect.poll(() => style(titleOf(askB), "fontWeight")).toBe("400");
   } finally {
     try {
-      await linked?.dispose();
+      await local?.dispose();
     } finally {
       try {
         if (started) core("server", "stop");
@@ -263,7 +262,7 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
   }
 });
 
-test("Inbox 标记归环境：两台设备看到同一份已读、稍后提醒与静音，新 turn 变回未读", async ({
+test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到同一份已读、稍后提醒与静音，新 turn 变回未读", async ({
   page,
   browser,
 }) => {
@@ -272,7 +271,7 @@ test("Inbox 标记归环境：两台设备看到同一份已读、稍后提醒�
   const root = mkdtempSync("/tmp/sigo-inbox-marks-");
   const socket = join(root, "hc.sock");
   const { core, get, probe, report } = isolatedCore(root, socket);
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   let started = false;
   const other = await browser.newContext();
   try {
@@ -282,19 +281,17 @@ test("Inbox 标记归环境：两台设备看到同一份已读、稍后提醒�
     const later = probe("later");
     const quiet = probe("quiet");
     // 稍后提醒缩短到 8 秒，观察到点后环境把条目放回未读。
-    linked = await startLinkedEnvironment({
-      browser,
+    local = await startLocalEnvironment({
       root,
       coreSocket: socket,
       env: { SIGO_INBOX_SNOOZE_MS: "8000" },
     });
     const deviceB = await other.newPage();
     for (const each of [page, deviceB]) {
-      await linked.signIn(each);
+      await local.signIn(each);
       await each.setViewportSize({ width: 1280, height: 900 });
-      await each.goto(linked.remoteHref);
+      await each.goto(local.href);
     }
-    await linked.confirmDevices(page, deviceB);
     for (const address of [ask, later, quiet]) await report(address, "b", "blocked");
 
     const sidebarA = page.getByRole("complementary", { name: "侧栏" });
@@ -368,7 +365,7 @@ test("Inbox 标记归环境：两台设备看到同一份已读、稍后提醒�
   } finally {
     try {
       await other.close();
-      await linked?.dispose();
+      await local?.dispose();
     } finally {
       try {
         if (started) core("server", "stop");

@@ -21,8 +21,9 @@ import {
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
-// G7（SIGO-115）：查看者在场。环境（Companion、桌面宿主）按打开着的查看流汇总「终端地址 → 谁在看」，
-// 随受信查看流的控制事件下发，每条流看到的是除自己以外的查看者；桌面工作台是同一个 Companion 的客户端，在场由它统一投影（ADR-0014）。
+// G7（SIGO-115）：查看者在场。环境（Companion）按打开着的查看流汇总「终端地址 → 谁在看」，
+// 随受信查看流的控制事件下发，每条流看到的是除自己以外的查看者。本机工作台（本机主人，桌面窗口同一身份）
+// 在设备那边显示为「这台电脑」（ADR-0014）。
 // 设备在 Node 侧直接走端到端加密隧道（与 control-holder.spec 同一写法），界面断言标签栏的「<设备名> 正在查看」。
 
 test.setTimeout(120_000);
@@ -164,7 +165,7 @@ test("受信设备在控制事件里看到别的受信设备在看，关掉后�
   }
 });
 
-test("Web：手机打开 Space 里的终端后标签栏写「Ada 的 iPhone 正在查看」，关掉后消失", async ({
+test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的 iPhone 正在查看」，手机看到「这台电脑」在看，关掉或离开后消失", async ({
   page,
   browser,
 }) => {
@@ -199,16 +200,16 @@ test("Web：手机打开 Space 里的终端后标签栏写「Ada 的 iPhone 正�
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const phone = await createDevice();
     const session = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
-    await linked.signIn(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(linked.remoteHref);
-    await linked.confirmDevices(page);
+    // 本机工作台：同一个 Companion 的本机页面，本机主人身份。
+    const workbench = await linked.signInLocal(page);
+    await page.goto(workbench);
     await expect(page.locator('[data-slot="pane-card"]')).toHaveCount(2, { timeout: 20_000 });
     await expect(page.locator('[data-slot="pane-grid"]').first()).toBeVisible({ timeout: 20_000 });
     const tabs = page.getByRole("region", { name: "标签栏" });
     const chip = tabs.locator('[data-slot="viewer-presence"]');
     await expect(chip).toHaveCount(0);
-    // 状态栏：Web 一页只开一台电脑，写「1 台电脑在线」和 ⌘J / ⌘K 提示。
+    // 状态栏：一页只开一台电脑，写「1 台电脑在线」和 ⌘J / ⌘K 提示。
     const status = page.getByRole("contentinfo", { name: "状态栏" });
     await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 台电脑在线");
     await expect(status).toContainText("下一个等你处理");
@@ -222,10 +223,10 @@ test("Web：手机打开 Space 里的终端后标签栏写「Ada 的 iPhone 正�
     );
     try {
       await expect(chip).toHaveText("Ada 的 iPhone 正在查看", { timeout: 15_000 });
-      // 手机这边也看到浏览器在看（浏览器在环境里的显示名）。
+      // 手机这边看到「这台电脑」在看（本机主人的查看流）。
       await expect
-        .poll(() => a.state.control?.viewers)
-        .toEqual([expect.objectContaining({ kind: "device" })]);
+        .poll(() => a.state.control?.viewers, { timeout: 15_000 })
+        .toEqual([{ kind: "computer" }]);
       await page.screenshot({
         path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-viewer-presence.png"),
       });
@@ -233,6 +234,25 @@ test("Web：手机打开 Space 里的终端后标签栏写「Ada 的 iPhone 正�
       await expect(chip).toHaveCount(0, { timeout: 15_000 });
     } finally {
       a.close();
+    }
+
+    // 页面放弃查看流（离开这个 Space）时查看者随即释放，手机看到的在场名单里不再有「这台电脑」。
+    const b = await observe(
+      linked.target,
+      phone,
+      session,
+      await probeCore(linked.target, phone, session),
+    );
+    try {
+      await expect
+        .poll(() => b.state.control?.viewers, { timeout: 15_000 })
+        .toEqual([{ kind: "computer" }]);
+      await page.goto(new URL("/settings/appearance", workbench).href);
+      await expect(page.getByRole("heading", { name: "外观" })).toBeVisible();
+      // 没有别的查看者时控制事件不带 viewers。
+      await expect.poll(() => b.state.control?.viewers ?? [], { timeout: 15_000 }).toEqual([]);
+    } finally {
+      b.close();
     }
   } finally {
     await linked?.dispose();
@@ -244,7 +264,8 @@ test("Web：手机打开 Space 里的终端后标签栏写「Ada 的 iPhone 正�
   }
 });
 
-test("桌面：手机经 Companion 打开同一个终端后标签栏写「Ada 的 iPhone 正在查看」，手机看到「这台电脑」在看 @desktop", async ({
+// 与本机工作台用例重复的在场断言已并入上面；桌面只留 sigo-local:// 协议转发下的查看流释放（桌面特有路径）。
+test("桌面：渲染进程离开终端页后协议释放查看流，手机看到的在场名单不再有「这台电脑」 @desktop", async ({
   browser,
 }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
@@ -279,30 +300,6 @@ test("桌面：手机经 Companion 打开同一个终端后标签栏写「Ada �
       .getByRole("link", { name: "desk-presence", exact: true })
       .press("Enter");
     await expect(window.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
-    const chip = window
-      .getByRole("region", { name: "标签栏" })
-      .locator('[data-slot="viewer-presence"]');
-    await expect(chip).toHaveCount(0);
-    const status = window.getByRole("contentinfo", { name: "状态栏" });
-    await expect(status.locator('[data-slot="status-online"]')).toHaveText("1 台电脑在线");
-
-    const a = await observe(target, phone, session, await probeCore(target, phone, session));
-    try {
-      // 桌面宿主转告 Companion：手机看到「这台电脑」在看。
-      await expect
-        .poll(() => a.state.control?.viewers, { timeout: 15_000 })
-        .toEqual([{ kind: "computer" }]);
-      // Companion 转告桌面：标签栏写手机的显示名。
-      await expect(chip).toHaveText("Ada 的 iPhone 正在查看", { timeout: 15_000 });
-      await window.screenshot({
-        path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-viewer-presence.png"),
-      });
-      a.close();
-      await expect(chip).toHaveCount(0, { timeout: 15_000 });
-    } finally {
-      a.close();
-    }
-
     // SIGO-118 B1：渲染进程放弃查看流（离开终端页）时，桌面的查看者随即释放，手机看到的在场名单里不再有「这台电脑」。
     // Electron 45 的 protocol.handle 不会中止 request.signal，释放靠渲染进程取消后协议对回复流体的 cancel。
     const b = await observe(target, phone, session, await probeCore(target, phone, session));

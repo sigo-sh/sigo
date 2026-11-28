@@ -1,16 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { launchDesktop } from "./desktop-fixture.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // G3（SIGO-104）：窗格标题栏（状态图标、标题、agent 名、列×行、控制胶囊）和等你回复条。
 // 期望值来自独立来源：agent 名和状态由探针按 OSC 7501 上报，行列读 `hc get`，布局直接写进 core 的
-// herdr-app 文档；「还有 N 个在等你」和侧栏角标对照。Web 经中继跑一遍，桌面直连本机 core 再跑一遍。
+// herdr-app 文档；「还有 N 个在等你」和侧栏角标对照。打本机页面（本机主人，ADR-0014）；桌面连同一个 Companion API，不再单独跑。
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -179,16 +178,15 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   };
 }
 
-test("Web：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致", async ({
+test("本机页面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致", async ({
   page,
-  browser,
 }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   test.setTimeout(180_000);
   const root = mkdtempSync("/tmp/sigo-pane-chrome-");
   const socket = join(root, "hc.sock");
   const core = isolatedCore(root, socket);
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   let started = false;
   try {
     const terminals = core.start();
@@ -196,58 +194,18 @@ test("Web：窗格标题栏显示状态、agent 名、core 行列，输入即接
     core.report(terminals.ask, "a");
     core.report(terminals.plain, "b");
     await writeLayout(socket, terminals.ask, terminals.plain);
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
-    await linked.signIn(page);
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(linked.remoteHref);
-    await linked.confirmDevices(page);
+    await page.goto(local.href);
     const grids = await checkPanes(page, core, terminals);
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-pane-chrome.png"),
     });
-    console.log("Web 窗格标题栏", { ...terminals, ...grids });
+    console.log("本机页面窗格标题栏", { ...terminals, ...grids });
   } finally {
     try {
-      await linked?.dispose();
-    } finally {
-      try {
-        if (started) core.stop();
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    }
-  }
-});
-
-test("桌面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致 @desktop", async () => {
-  test.skip(
-    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
-    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
-  );
-  test.setTimeout(120_000);
-  const root = mkdtempSync("/tmp/sigo-pane-chrome-desk-");
-  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
-  const socket = join(root, "herdr-core", "default.sock");
-  const core = isolatedCore(root, socket);
-  let started = false;
-  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
-  try {
-    const terminals = core.start();
-    started = true;
-    core.report(terminals.ask, "a");
-    core.report(terminals.plain, "b");
-    await writeLayout(socket, terminals.ask, terminals.plain);
-    app = await launchDesktop(root);
-    const page = await app.firstWindow({ timeout: 10_000 });
-    await page.setViewportSize({ width: 1440, height: 900 });
-    const grids = await checkPanes(page, core, terminals);
-    await page.screenshot({
-      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-pane-chrome.png"),
-    });
-    console.log("桌面窗格标题栏", { ...terminals, ...grids });
-  } finally {
-    try {
-      await app?.close();
+      await local?.dispose();
     } finally {
       try {
         if (started) core.stop();
