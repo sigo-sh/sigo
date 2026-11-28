@@ -16,6 +16,7 @@ import {
   checkAccountLink,
   coreSocketSource,
   CoreSessions,
+  environmentName,
   loadAccountLink,
   loadEnvironmentId,
   loadRelayIdentity,
@@ -38,6 +39,7 @@ import {
   type TerminalTarget,
 } from "@sigo/terminals/server";
 
+import { AccountLinker } from "./account-link.ts";
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi, handleLocalSession, type ApiCaller } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
@@ -354,9 +356,17 @@ async function runCompanion(
     options.webAssets ?? dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets")));
   const assets = new WebAssets(assetsDirectory, {
     headers: pageHeaders(assetsDirectory),
-    transformShell: (html) => markLocalEnvironment(html, environmentId),
+    // 账号所在的服务随挂账号变化，每次托管壳时现读。
+    transformShell: (html) => markLocalEnvironment(html, environmentId, relayOrigin()),
   });
   let port = options.port;
+  // 挂上账号后按新的链接重连中继（refreshRelay 在监听起来后才定义，这里经函数声明提升调用）。
+  const accountLink = new AccountLinker({
+    stateDirectory,
+    name: environmentName(),
+    signal: shutdown.signal,
+    onLinked: () => refreshRelay(),
+  });
 
   /** 本机直连（不是中继隧道）的 API 调用方：只认本实例的本机主人 cookie。 */
   function localCaller(request: IncomingMessage): ApiCaller | undefined {
@@ -430,6 +440,7 @@ async function runCompanion(
           repositories,
           origin,
           watchCore,
+          accountLink,
         }),
         response,
       );
