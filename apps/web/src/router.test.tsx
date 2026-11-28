@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { DesktopWorkbench } from "./features/desktop/desktop-workbench.ts";
-import { createAppRouter, type RouterContext } from "./router.tsx";
+import { createAppRouter, detectRouterContext, type RouterContext } from "./router.tsx";
 
 // 路由工厂：注入假的 router context（壳、预置会话的 QueryClient），用 memory history 导航，不起浏览器。
 // 只断言外部可观察的结果：最终地址、search 与页面上的可访问名称。
@@ -194,7 +194,7 @@ const OTHER = "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
 
 function desktopContext(localEnvironmentId: string | undefined = LOCAL): RouterContext {
   // 守卫只读 router context 里校验过的本机环境 id，不调用 bridge。
-  const desktop = { environmentId: localEnvironmentId } as unknown as DesktopWorkbench;
+  const desktop = { titleBar: "native" } as unknown as DesktopWorkbench;
   return {
     host: desktop,
     local: { environmentId: localEnvironmentId },
@@ -522,5 +522,45 @@ describe("本机环境连接 × Host 两个维度（ADR-0014）", () => {
     expect(await screen.findByRole("heading", { name: "需要重新打开本机工作台" })).toBeVisible();
     expect(calls).toContainEqual({ url: "/api/terminals", body: "{}" });
     expect(calls.some(({ url }) => url === "/api/challenge")).toBe(false);
+  });
+});
+
+describe("识别两个维度（ADR-0014）", () => {
+  function mark(environmentId: string) {
+    const meta = document.createElement("meta");
+    meta.name = "sigo-local-environment";
+    meta.content = environmentId;
+    document.head.append(meta);
+    return meta;
+  }
+  afterEach(() => {
+    document.head.querySelector('meta[name="sigo-local-environment"]')?.remove();
+    delete window.desktopWorkbench;
+  });
+
+  test("本机环境连接只看页面上的本机环境标记，与 Host 无关", () => {
+    mark(LOCAL);
+    expect(detectRouterContext(new QueryClient()).local).toEqual({ environmentId: LOCAL });
+    expect(detectRouterContext(new QueryClient()).host).toBeUndefined();
+
+    const host = { titleBar: "native" } as unknown as DesktopWorkbench;
+    window.desktopWorkbench = host;
+    const desktop = detectRouterContext(new QueryClient());
+    expect(desktop.local).toEqual({ environmentId: LOCAL });
+    expect(desktop.host).toBe(host);
+  });
+
+  test("桌面壳没有本机环境标记时本机环境 id 缺失（守卫转错误态），不从 Host 读", () => {
+    window.desktopWorkbench = {
+      titleBar: "native",
+      environmentId: LOCAL,
+    } as unknown as DesktopWorkbench;
+    expect(detectRouterContext(new QueryClient()).local).toEqual({ environmentId: undefined });
+  });
+
+  test("托管 Web：两个维度都没有", () => {
+    const context = detectRouterContext(new QueryClient());
+    expect(context.local).toBeUndefined();
+    expect(context.host).toBeUndefined();
   });
 });

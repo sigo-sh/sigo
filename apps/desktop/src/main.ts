@@ -216,9 +216,13 @@ async function start() {
   deliverDeepLink = (url) => void account.handleDeepLink(url);
   for (const url of deepLinks.splice(0)) deliverDeepLink(url);
   // 静态资源由协议 handler 直接从 web 产物目录返回（ADR-0011）。
+  // SPA 壳带本机环境标记（与 Companion 托管的本机页面同一种）：本机环境 id 经页面给出，不经 Host 接口。
   const assets = new WorkbenchAssets(
     dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets"))),
-    account.service,
+    {
+      ...(account.service && { service: account.service }),
+      environmentId,
+    },
   );
 
   const desktopSession = session.fromPartition("persist:sigo-workbench");
@@ -239,7 +243,7 @@ async function start() {
         : assets.serve(url.pathname);
     }
     // 本机接口转给 Companion（ADR-0011、ADR-0014）；另一台电脑由渲染进程经中继自己打开。
-    return serveWorkbenchApi(request, current, { environmentId });
+    return serveWorkbenchApi(request, current);
   });
 
   function assertWorkbench(event: IpcMainInvokeEvent) {
@@ -336,10 +340,8 @@ async function start() {
       webPreferences: {
         session: desktopSession,
         preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
-        // 本机环境 id：工作台按真实 id 打开本机（`/computers/$environmentId`），不设 `local` 特例段。
-        // 账号服务与本机名：渲染进程经中继打开其他电脑时连这个服务，兑换 grant 时自报这台电脑的名字（SIGO-167）。
+        // 账号服务与本机名（Host 的账号会话）：渲染进程经中继打开其他电脑时连这个服务，兑换 grant 时自报这台电脑的名字（SIGO-167）。
         additionalArguments: [
-          `--sigo-environment=${environmentId}`,
           ...(account.service ? [`--sigo-service=${account.service.origin}`] : []),
           `--sigo-device-name=${environmentName()}`,
         ],

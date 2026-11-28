@@ -77,12 +77,14 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       await page.evaluate(() => ({
         require: typeof Reflect.get(window, "require"),
         bridge: Object.keys(Reflect.get(window, "desktopWorkbench")),
+        local: document.querySelector<HTMLMetaElement>('meta[name="sigo-local-environment"]')
+          ?.content,
       })),
     ).toEqual({
       require: "undefined",
+      local: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      // Host 接口只含原生壳能力与桌面账号会话（ADR-0014）；本机环境 id 来自页面上的本机环境标记。
       bridge: [
-        // 本机环境 id（preload 经 additionalArguments 拿到）：工作台按它打开 `/computers/<本机环境 id>`。
-        "environmentId",
         // 账号服务与本机名（SIGO-167）：渲染进程经 Web 的中继客户端打开账号下其他电脑。
         "service",
         "deviceName",

@@ -17,8 +17,8 @@ import {
 
 /** 等待批准时多久查一次状态：批准后新设备要「自动打开」。 */
 const APPROVAL_POLL_MS = 2_000;
-/** 桌面多久读一次本机 core 目录：没开窗格时也要及时发现 core 断开。断开后的重读由退避重连负责。 */
-const DESKTOP_DIRECTORY_POLL_MS = 5_000;
+/** 多久读一次本机 core 目录：没开窗格时也要及时发现 core 断开。断开后的重读由退避重连负责。 */
+const LOCAL_DIRECTORY_POLL_MS = 5_000;
 /** 桌面看另一台电脑时多久重读一次它的目录：经中继，失联后也照常重试（窗格保留最后一帧，DeskStatePanes）。 */
 const REMOTE_DIRECTORY_POLL_MS = 10_000;
 
@@ -102,7 +102,7 @@ export function useEnvironmentRenewing(): boolean {
 }
 
 /**
- * 本机浏览器经同源 `/api` 读本机目录：本机主人 cookie 无效（过期、Companion 重启过、没经 token 打开）时
+ * 经同源 `/api` 读本机目录（桌面窗口与本机浏览器）。本机浏览器的本机主人 cookie 无效（过期、Companion 重启过、没经 token 打开）时
  * 本机监听回 403，按 `local_unauthorized` 提示用 `sigo open` 重新打开；其余失败照常抛出（core 断开等）。
  */
 async function readLocalEnvironment(client: EnvironmentClient, signal: AbortSignal) {
@@ -140,9 +140,8 @@ function useEnvironmentKey(view: "terminals" | "devices") {
 export function useEnvironmentQuery(view: "terminals" | "devices") {
   const { client: computer, host } = useWorkbench();
   const identity = environmentKey(computer.target);
-  // 桌面的本机经工作台协议；桌面看其他电脑与浏览器一样走 Web 的中继客户端（SIGO-167）。
-  const desktop = computer.target.via === "host";
-  const localBrowser = computer.target.via === "local";
+  // 本机（桌面窗口与本机浏览器同一种）走同源 `/api`；其他电脑走 Web 的中继客户端（SIGO-167）。
+  const local = computer.target.via === "local";
   const queryKey = useEnvironmentKey(view);
   return useQuery({
     queryKey,
@@ -153,9 +152,9 @@ export function useEnvironmentQuery(view: "terminals" | "devices") {
     }: {
       state: { data?: { kind: string } | undefined; status: string };
     }) => {
-      if (desktop || localBrowser) {
+      if (local) {
         if (state.data?.kind === "local_unauthorized") return false;
-        return state.status === "error" ? false : DESKTOP_DIRECTORY_POLL_MS;
+        return state.status === "error" ? false : LOCAL_DIRECTORY_POLL_MS;
       }
       if (state.data?.kind === "approval") return APPROVAL_POLL_MS;
       // 桌面主区看另一台电脑：持续重读，失联时窗格保留最后一帧；被拒或已退出时停下。
@@ -164,15 +163,7 @@ export function useEnvironmentQuery(view: "terminals" | "devices") {
       return false;
     },
     queryFn: async ({ signal }): Promise<EnvironmentState> => {
-      // 桌面的本机：经工作台协议转给本机 Companion（与本机浏览器同一个 `/api/terminals`）。
-      if (desktop)
-        return {
-          kind: "directory",
-          directory: terminalDirectorySchema.parse(
-            await computer.api.post("/api/terminals", { json: {}, signal }).json(),
-          ),
-        } as const;
-      if (localBrowser) return readLocalEnvironment(computer, signal);
+      if (local) return readLocalEnvironment(computer, signal);
       if (signedOut.has(identity)) return { kind: "disconnected" } as const;
       return readRemoteEnvironment(computer, view, signal);
     },

@@ -16,14 +16,13 @@ import { remoteConnection, type RelayAccount, type RemoteConnection } from "./re
 
 /**
  * 工作台要打开的那台电脑，以及怎么连过去（ADR-0014）：
- * - `host`：桌面的本机，经工作台协议转给本机 Companion，以本机主人身份；
- * - `local`：本机浏览器经同源 `/api` 直连本机 Companion，以本机主人身份（cookie），不带设备证明；
+ * - `local`：本机，经同源 `/api` 连本机 Companion，以本机主人身份，不带设备证明。本机浏览器凭 cookie 直连
+ *   loopback；桌面窗口的同源请求由工作台协议（`sigo-local://`）转给 Companion，Host 不参与；
  * - `relay`：经所选服务的中继，以受信设备身份；账号材料由 `account` 提供（浏览器直接请求账号服务，
  *   桌面由主进程代办，SIGO-167）。
  * 由路由参数和 router context 求出，不从地址栏读常量。
  */
 export type EnvironmentTarget =
-  | { readonly via: "host"; readonly environmentId: string }
   | { readonly via: "local"; readonly environmentId: string }
   | {
       readonly via: "relay";
@@ -36,20 +35,10 @@ export type EnvironmentTarget =
 export interface EnvironmentClient {
   readonly target: EnvironmentTarget;
   readonly api: KyInstance;
-  /** 经中继时账号给出的环境公钥与 JWT；本机（桌面协议、本机直连）不需要，为 undefined。 */
+  /** 经中继时账号给出的环境公钥与 JWT；本机不需要，为 undefined。 */
   readonly connection: RemoteConnection | undefined;
   /** 设备钥在 IndexedDB 里的范围：不同服务、不同环境看到的是不同的设备公钥。 */
   readonly keyScope: string;
-}
-
-/** 桌面打开本机：`/api/x` 改写成 `/api/computers/<本机环境 id>/x`，协议转给本机 Companion。 */
-function desktopComputerFetch(environmentId: string): typeof fetch {
-  return (input, init) => {
-    const request = new Request(input, init);
-    const url = new URL(request.url);
-    url.pathname = url.pathname.replace(/^\/api\//, `/api/computers/${environmentId}/`);
-    return fetch(new Request(url, request));
-  };
 }
 
 /** 浏览器经中继的 fetch：每个 `/api/*` 请求开一条端到端加密隧道（relay-api 懒加载）。 */
@@ -65,20 +54,12 @@ function relayFetch(
 
 /** 目标的身份：同一台服务上的同一台电脑共用一份接口和会话。 */
 export function environmentKey(target: EnvironmentTarget): string {
-  if (target.via === "host") return `desktop:${target.environmentId}`;
   if (target.via === "local") return `local:${target.environmentId}`;
   return `browser:${target.service.origin}:${target.environmentId}`;
 }
 
 function createClient(target: EnvironmentTarget): EnvironmentClient {
-  if (target.via === "host")
-    return {
-      target,
-      api: ky.create({ retry: 0, fetch: desktopComputerFetch(target.environmentId) }),
-      connection: undefined,
-      keyScope: "device",
-    };
-  // 本机浏览器：同源 `/api`，本机主人 cookie 由浏览器自动带上；不用设备钥。
+  // 本机：同源 `/api`（本机浏览器的 cookie 由浏览器带上，桌面由工作台协议转发）；不用设备钥。
   if (target.via === "local")
     return { target, api: ky.create({ retry: 0 }), connection: undefined, keyScope: "local" };
   const connection = remoteConnection(target, target.account);
@@ -105,8 +86,6 @@ export function environmentClient(target: EnvironmentTarget): EnvironmentClient 
 
 /** 求其他电脑接口所需的工作台信息（`Workbench` 满足它）。 */
 export interface ComputerScope {
-  /** 有原生壳（桌面）：本机经工作台协议。 */
-  readonly host: boolean;
   /** 主区这台电脑的接口。 */
   readonly client: EnvironmentClient;
   /** 本机环境连接下本机的环境 id。 */
@@ -118,17 +97,14 @@ export interface ComputerScope {
 }
 
 /**
- * 侧栏按电脑汇总时某台电脑的接口：本机经桌面协议（桌面）或同源 `/api`（本机浏览器），账号下其他电脑一律经
+ * 侧栏按电脑汇总时某台电脑的接口：本机走同源 `/api`（桌面与本机浏览器同一种），账号下其他电脑一律经
  * Web 的中继客户端（ADR-0014，桌面与本机浏览器同一套）。托管 Web 一页只打开一台电脑，就是主区那台。
  */
 export function computerClient(scope: ComputerScope, environmentId: string): EnvironmentClient {
   const current = scope.client;
   if (environmentId === current.target.environmentId) return current;
   if (environmentId === scope.localEnvironmentId)
-    return environmentClient({
-      via: scope.host ? "host" : "local",
-      environmentId,
-    });
+    return environmentClient({ via: "local", environmentId });
   if (scope.localEnvironmentId !== undefined && scope.service && scope.relayAccount)
     return environmentClient({
       via: "relay",

@@ -2,9 +2,13 @@ import { accountProviderSchema } from "@sigo/accounts/contract";
 import { accountEnvironmentsSchema, type DeviceKey } from "@sigo/relay/contract";
 import { z } from "zod";
 
+/**
+ * Host 接口（ADR-0014）：桌面 preload 给出的 `window.desktopWorkbench`，只含原生壳能力（标题栏、菜单快捷键截获、
+ * 开机自启、Companion 进程生命周期）和留在主进程的桌面账号会话（PKCE + 深链登录、账号 Bearer 不出主进程，
+ * 经它代办中继放行凭据、grant 与「添加手机」的登录交接）。环境能力一律经同源 `/api` 由 Companion 提供，不进这里；
+ * 本机环境 id 来自页面上的本机环境标记。
+ */
 export interface DesktopWorkbench {
-  /** 本机的环境 id（主进程经 preload 给出，未校验）；工作台按它打开本机的 `/computers/$environmentId`。 */
-  environmentId: unknown;
   /** 所配的账号服务 origin（未校验，未配置时 undefined）；经中继打开其他电脑时连它（SIGO-167）。 */
   service: unknown;
   /** 这台电脑的名字（未校验）：经中继接入其他电脑时自报的设备名。 */

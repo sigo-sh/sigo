@@ -1,10 +1,9 @@
 import { CompanionUnavailable, type OwnerSession } from "./companion-client.ts";
 import { WORKBENCH_HEADERS } from "./workbench-headers.ts";
-import { readComputerPath } from "./workbench-paths.ts";
 
 // 桌面工作台协议里 `/api/…` 的转发（ADR-0011、ADR-0014）：主进程不持有任何环境状态，本机接口原样转给
-// 这台电脑唯一的环境服务 Companion（loopback，以本机主人身份）。账号下另一台电脑由渲染进程经 Web 的中继客户端
-// 自己打开（SIGO-167），协议不转发。
+// 这台电脑唯一的环境服务 Companion（loopback，以本机主人身份），路径不改写：页面与本机浏览器一样只用同源 `/api`。
+// 账号下另一台电脑由渲染进程经 Web 的中继客户端自己打开（SIGO-167），主进程不开中继连接。
 // 这里不依赖 Electron，窗口身份由调用方（协议 handler）核对后传入；工作台 API 契约测试以同一入口驱动
 // 「桌面协议」传输。
 
@@ -66,20 +65,13 @@ async function readBody(request: Request) {
   return body;
 }
 
-export interface WorkbenchApiRoutes {
-  /** 本机环境 id：`/api/computers/<本机>/…` 与 `/api/…` 一样转给本机 Companion。 */
-  environmentId: string;
-}
-
 /**
- * 协议里一条 `/api/…` 请求（调用方已核对窗口身份、确认路径落在 `/api/` 下）。只认字面的 `/api/…`；
- * `/api/computers/<环境 id>/…` 指向别的电脑时按未知接口拒绝，其余转给本机 Companion。
+ * 协议里一条 `/api/…` 请求（调用方已核对窗口身份、确认路径落在 `/api/` 下），原样转给本机 Companion。
  * 方法、请求体上限、未知接口都由 Companion 判定，与本机浏览器、中继拿到的回复一致。
  */
 export async function serveWorkbenchApi(
   request: Request,
   window: WorkbenchWindow,
-  routes: WorkbenchApiRoutes,
 ): Promise<Response> {
   const url = new URL(request.url);
   // 接口只认字面的 `/api/<接口>`；`/api` 本身、首段编码过（`/%61pi/`）或大小写不同的写法按未知接口拒绝，
@@ -88,10 +80,6 @@ export async function serveWorkbenchApi(
   // 本机认证端点只给浏览器用：桌面窗口靠进程边界证明身份，cookie 由主进程兑换。
   if (url.pathname.startsWith("/api/local/")) return refuse(404);
 
-  const addressed = url.pathname.startsWith("/api/computers/");
-  const computer = addressed ? readComputerPath(url.pathname) : undefined;
-  // 不合法的电脑段不回退到本机接口；别的电脑由渲染进程经中继自己打开：都按未知接口拒绝。
-  if (addressed && computer?.environmentId !== routes.environmentId) return refuse(404);
   const body = await readBody(request);
   if (body === undefined) return refuse(413);
   // 渲染进程放弃请求或窗口关闭都中止转发。Electron 45 实测不中止 request.signal，而是取消回复的流体
@@ -101,7 +89,7 @@ export async function serveWorkbenchApi(
     return protect(
       await window.companion.fetch({
         method: request.method,
-        path: computer ? computer.path : url.pathname + url.search,
+        path: url.pathname + url.search,
         contentType: request.headers.get("content-type"),
         ...(body.byteLength > 0 && { body }),
         signal,

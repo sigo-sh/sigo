@@ -90,6 +90,18 @@ describe("WorkbenchAssets", () => {
     expectSecurityHeaders(response);
   });
 
+  test("SPA 壳带本机环境标记：本机环境 id 经页面给出，不经 Host 接口（ADR-0014）", async () => {
+    const marked = new WorkbenchAssets(join(root, "dist"), {
+      environmentId: "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d",
+    });
+    const response = await marked.serve("/settings/");
+    expect(await response.text()).toBe(
+      '<meta name="sigo-local-environment" content="0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d"><!doctype html><title>Sigo</title>',
+    );
+    // 静态文件原样返回。
+    expect(await (await marked.serve("/assets/app.js")).text()).toBe(SCRIPT);
+  });
+
   test("产物目录缺失时返回 500，带安全头", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {

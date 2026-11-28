@@ -11,8 +11,8 @@ import { routeTree } from "./routeTree.gen.ts";
 /**
  * 路由上下文（ADR-0014）：两个正交维度，加上页面共用的 `QueryClient`。
  * - `local`：本机环境连接。有，就是直接连这台电脑的 Companion（桌面窗口经主进程、本机浏览器经同源 `/api`），
- *   带本机环境 id（已校验；桌面 preload 没给出合法值时为 undefined，守卫转错误态）。托管 Web 没有。
- * - `host`：原生壳（Host）。只有桌面有，是 preload 给出的 bridge。
+ *   带本机环境 id（取自页面上的本机环境标记，已校验；桌面壳没有合法标记时为 undefined，守卫转错误态）。托管 Web 没有。
+ * - `host`：原生壳（Host）。只有桌面有，是 preload 给出的 bridge，只含原生壳能力。
  */
 export interface RouterContext {
   local?: LocalEnvironment;
@@ -42,18 +42,18 @@ export function createAppRouter(context: RouterContext, history?: RouterHistory)
 }
 
 /**
- * 按当前环境识别两个维度：桌面 bridge 给出 Host 与本机环境 id；本机工作台页面（Companion 托管的壳）带本机环境标记。
- * 构建期在 Node 里预渲染 SPA 壳时没有 `window`，两者都没有。
+ * 按当前环境识别两个维度，各看各的来源：本机环境连接只看页面上的本机环境标记（Companion 托管的本机页面和桌面
+ * 工作台协议托管的页面都带）；Host 只看 preload 给出的 bridge。桌面壳却没有合法标记时本机环境 id 为 undefined，
+ * 守卫转错误态。构建期在 Node 里预渲染 SPA 壳时没有 `window`，两者都没有。
  */
 export function detectRouterContext(queryClient: QueryClient): RouterContext {
   const host = readDesktopBridge();
-  if (host) {
-    const environmentId = isRelayId(host.environmentId) ? host.environmentId : undefined;
-    return { host, local: { environmentId }, queryClient };
-  }
   const marked = readLocalEnvironmentMark();
-  if (marked === undefined) return { queryClient };
-  return { local: { environmentId: isRelayId(marked) ? marked : undefined }, queryClient };
+  const local =
+    marked !== undefined || host
+      ? { local: { environmentId: isRelayId(marked) ? marked : undefined } }
+      : {};
+  return { ...(host && { host }), ...local, queryClient };
 }
 
 /** TanStack Start 的路由入口：启动时创建 `QueryClient`、识别两个维度，再调路由工厂。 */

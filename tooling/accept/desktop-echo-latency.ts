@@ -88,7 +88,9 @@ try {
         if (!coreId) await new Promise((done) => setTimeout(done, 200));
       }
       if (!coreId) throw new Error("没有读到隔离终端。");
-      const environmentId = Reflect.get(Reflect.get(window, "desktopWorkbench"), "environmentId");
+      const environmentId = document.querySelector<HTMLMetaElement>(
+        'meta[name="sigo-local-environment"]',
+      )?.content;
       const stream = new AbortController();
       const observed = await post(
         "/api/observe",

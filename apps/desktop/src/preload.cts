@@ -1,16 +1,13 @@
 // Electron sandbox 的 preload 只支持 CommonJS 导入；`import x = require()` 不可擦除，改用类型化 require。
 const electron: typeof import("electron") = require("electron");
 
-// 本机环境 id 由主进程经 additionalArguments 传入：工作台用它打开本机的 `/computers/$environmentId`，
-// 和账号下其他电脑用同一种地址结构（ADR-0011）。渲染端仍按外部输入校验。
-const ENVIRONMENT_ARGUMENT = "--sigo-environment=";
+// Host 接口（ADR-0014）：只有原生壳能力，以及留在主进程的桌面账号会话。环境能力（本机环境 id、终端、设备、
+// core 选择等）一律经同源 `/api` 由 Companion 提供，不在这里。主进程经 additionalArguments 传入的值渲染端仍按外部输入校验。
 function readArgument(prefix: string) {
   return process.argv.find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 }
-const environmentId = readArgument(ENVIRONMENT_ARGUMENT) ?? "";
 
 electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
-  environmentId,
   // 账号服务 origin（未配置时缺省）与这台电脑的名字：渲染进程经中继打开账号下其他电脑时用（SIGO-167）。
   service: readArgument("--sigo-service=") ?? null,
   deviceName: readArgument("--sigo-device-name=") ?? null,

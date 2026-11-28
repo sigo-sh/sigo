@@ -42,14 +42,13 @@ import {
   API_HEADERS,
   isTunnelRequest,
   loopbackRefusal,
-  markLocalEnvironment,
   pageHeaders,
   readPageOrigins,
   TUNNEL_HEADER,
 } from "./loopback.ts";
 import { Onboarding } from "./onboarding.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
-import { WebAssets } from "./web-assets.ts";
+import { markLocalEnvironment, WebAssets } from "./web-assets.ts";
 
 export interface CompanionOptions {
   /** 宿主类型，记入单实例锁供 `sigo status` 和后到的一方显示；Companion 不按它改变行为。 */

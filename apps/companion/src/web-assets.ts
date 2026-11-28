@@ -125,3 +125,18 @@ export class WebAssets {
     }
   }
 }
+
+/**
+ * 本机工作台的 SPA 壳注入本机环境标记（ADR-0014）：Web 据此判定「有本机环境连接」，本机电脑走同源 `/api`。
+ * Companion 托管的本机页面与桌面工作台协议托管的页面都带它，本机环境 id 不经 Host 接口给出。
+ */
+export const LOCAL_ENVIRONMENT_META = "sigo-local-environment";
+/** 这台电脑所用的 Sigo 服务（账号与中继）：本机页面登录账号、经中继打开其他电脑时默认用它。 */
+export const LOCAL_SERVICE_META = "sigo-local-service";
+
+/** `service` 是规范化的 origin（`URL.origin`），不含引号和尖括号，可以直接放进属性。 */
+export function markLocalEnvironment(html: string, environmentId: string, service?: URL): string {
+  let meta = `<meta name="${LOCAL_ENVIRONMENT_META}" content="${environmentId}">`;
+  if (service) meta += `<meta name="${LOCAL_SERVICE_META}" content="${service.origin}">`;
+  return html.includes("</head>") ? html.replace("</head>", `${meta}</head>`) : meta + html;
+}

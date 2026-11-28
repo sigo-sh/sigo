@@ -5,10 +5,9 @@ import { devContentSecurityPolicy } from "../src/dev-workbench.ts";
 import { workbenchHeaders } from "../src/workbench-headers.ts";
 import { serveWorkbenchApi } from "../src/workbench-protocol.ts";
 
-// 桌面协议只转本机（SIGO-167）：账号下其他电脑由渲染进程经 Web 的中继客户端打开，协议里指向别的电脑的
-// `/api/computers/<id>/…` 一律按未知接口拒绝，不转给 Companion，也不在主进程里开中继连接。
+// 桌面协议只把字面的 `/api/…` 原样转给本机 Companion（ADR-0014）：页面与本机浏览器一样走同源 `/api`，协议不认
+// 电脑段、不改写路径；账号下其他电脑由渲染进程经 Web 的中继客户端打开，主进程不开中继连接。
 
-const LOCAL = "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d";
 const OTHER = "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d";
 
 function window() {
@@ -27,27 +26,18 @@ function post(path: string) {
 }
 
 describe("serveWorkbenchApi", () => {
-  test("本机：`/api/…` 与 `/api/computers/<本机>/…` 转给 Companion", async () => {
+  test("`/api/…` 原样转给 Companion，带查询串，不改写电脑段", async () => {
     const { forwarded, window: current } = window();
+    expect((await serveWorkbenchApi(post("/api/terminals?x=1"), current)).status).toBe(200);
     expect(
-      (await serveWorkbenchApi(post("/api/terminals"), current, { environmentId: LOCAL })).status,
+      (await serveWorkbenchApi(post(`/api/computers/${OTHER}/terminals`), current)).status,
     ).toBe(200);
-    expect(
-      (
-        await serveWorkbenchApi(post(`/api/computers/${LOCAL}/terminals`), current, {
-          environmentId: LOCAL,
-        })
-      ).status,
-    ).toBe(200);
-    expect(forwarded).toEqual(["/api/terminals", "/api/terminals"]);
+    expect(forwarded).toEqual(["/api/terminals?x=1", `/api/computers/${OTHER}/terminals`]);
   });
 
-  test("别的电脑：404，不转发", async () => {
+  test("本机认证端点不对渲染进程开放", async () => {
     const { forwarded, window: current } = window();
-    const reply = await serveWorkbenchApi(post(`/api/computers/${OTHER}/terminals`), current, {
-      environmentId: LOCAL,
-    });
-    expect(reply.status).toBe(404);
+    expect((await serveWorkbenchApi(post("/api/local/session"), current)).status).toBe(404);
     expect(forwarded).toEqual([]);
   });
 });

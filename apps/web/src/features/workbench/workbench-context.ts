@@ -32,8 +32,8 @@ export interface Workbench {
 }
 
 /**
- * 按两个维度求出工作台：本机电脑在桌面经工作台协议、在浏览器走同源 `/api`；其余电脑一律经服务的中继，用 Web 的
- * 中继客户端（桌面与浏览器同一套，ADR-0014）。打开别的电脑却没有可用服务时为 undefined（页面提示从服务链接进入）。
+ * 按两个维度求出工作台：本机电脑只看本机环境连接，桌面与本机浏览器都走同源 `/api`；其余电脑一律经服务的中继，
+ * 用 Web 的中继客户端（桌面与浏览器同一套，ADR-0014）。Host 只决定经中继时的服务与账号材料从哪来。打开别的电脑却没有可用服务时为 undefined（页面提示从服务链接进入）。
  */
 export function resolveWorkbench(route: {
   host: DesktopWorkbench | undefined;
@@ -50,7 +50,7 @@ export function resolveWorkbench(route: {
       ? hostRelayAccount(host)
       : browserRelayAccount(service);
   let target: EnvironmentTarget;
-  if (local) target = { via: host ? "host" : "local", environmentId };
+  if (local) target = { via: "local", environmentId };
   else if (service && relayAccount)
     target = { via: "relay", service, environmentId, account: relayAccount };
   else return undefined;

@@ -49,7 +49,7 @@ export const desktopProtocol: WorkbenchTransport = {
                 signal,
               });
               return {
-                response: await serveWorkbenchApi(request, window, { environmentId }),
+                response: await serveWorkbenchApi(request, window),
               };
             },
           },
