@@ -73,6 +73,11 @@ export interface CompanionOptions {
    * 开发服务器把 `/api` 代理过来时，请求的 Origin 是开发服务器的地址（SIGO-161）。
    */
   pageOrigins?: readonly string[];
+  /**
+   * 沿用的本机凭据 secret（43 个 base64url 字符）。不设时每次启动新生成；开发入口（SIGO-161）在 Companion
+   * 自动重启间传同一份，已打开的页面的本机主人 cookie 继续有效。
+   */
+  localSecret?: string;
   /** 显式中继地址；不设时用 `sigo login` 或桌面登录挂上的服务。 */
   relayOrigin?: URL;
   /**
@@ -349,7 +354,7 @@ async function runCompanion(
   }
   let origin = new URL(`http://127.0.0.1:${options.port}`);
   // 本机主人（ADR-0014）：本轮凭据在监听起来后写进状态目录；中继隧道转入的请求凭内存里的隧道密钥识别。
-  const localOwner = new LocalOwnerAuth(stateDirectory);
+  const localOwner = new LocalOwnerAuth(stateDirectory, options.localSecret);
   const tunnelKey = randomBytes(32).toString("base64url");
   const pageOrigins = readPageOrigins(options.pageOrigins);
   const assetsDirectory =

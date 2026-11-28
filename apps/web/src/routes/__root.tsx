@@ -11,6 +11,7 @@ import {
 import type { ReactNode } from "react";
 import { z } from "zod";
 
+import { devInstance, devLocalEnvironment } from "../features/environment/dev-instance.ts";
 import type { RouterContext } from "../router.tsx";
 import { MotionProvider } from "../ui/motion/index.ts";
 
@@ -36,7 +37,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     meta: [
       { charSet: "UTF-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1.0" },
-      { title: "Sigo" },
+      // `pnpm dev`：标题带实例名，多个 worktree 的标签页一眼分清；本机环境标记由开发服务器提供。
+      { title: devInstance ? `Sigo · ${devInstance.name}` : "Sigo" },
+      ...(devLocalEnvironment
+        ? [{ name: "sigo-local-environment", content: devLocalEnvironment }]
+        : []),
     ],
     links: [{ rel: "stylesheet", href: stylesUrl }],
   }),

@@ -21,6 +21,8 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 | 桌面      | `_electron` + 真实 core（`SIGO_TEST_DESKTOP=1`）                                                          | Electron 桥、离线发现、窗口生命周期、桌面键盘路径                                 | 无图形会话时不可执行               |
 | 真机      | 无自动化入口，按 README 手工验收                                                                          | iOS/Android 触摸、输入法、旋转、读屏                                              | 不在 CI 覆盖范围                   |
 
+`pnpm dev` 与它的共享开发 core 只用于日常开发和手工试看，不出验收证据；Playwright 用例自己起协议夹具或隔离 core（`SIGO_TEST_HC`），不连共享开发 core，也不连日常 core。
+
 选择顺序：
 
 1. 只涉及 API 状态、grant、密文、版本冲突：放协议夹具，用 `request` 或页面驱动，不启真实 core。

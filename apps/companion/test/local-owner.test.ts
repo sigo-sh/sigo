@@ -39,13 +39,14 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-async function start(stateDirectory = join(root, "state")) {
+async function start(stateDirectory = join(root, "state"), extra: { localSecret?: string } = {}) {
   const result = await startCompanion({
     host: "cli",
     stateDirectory,
     coreSockets: [join(root, "missing-core.sock")],
     port: 0,
     webAssets: assets,
+    ...extra,
   });
   if (result.kind !== "started") throw new Error("Companion 没有启动。");
   running.push(result.companion);
@@ -103,7 +104,7 @@ test("一次性 token 兑换成 HttpOnly、SameSite=Strict、Path=/ 的实例 co
   const first = await redeem(origin, token);
   expect(first.status).toBe(200);
   const [set] = first.headers.getSetCookie();
-  expect(set).toMatch(/^sigo_local_[0-9a-f]{24}=[A-Za-z0-9_-]{43}; /);
+  expect(set).toMatch(/^sigo_local_[0-9a-f]{24}=[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}; /);
   const attributes = (set ?? "").split(";").map((part) => part.trim().toLowerCase());
   expect(attributes).toContain("httponly");
   expect(attributes).toContain("samesite=strict");
@@ -221,6 +222,33 @@ test("Companion 重启后旧 cookie 失效，凭据轮换", async () => {
   // 旧凭据签的 token 也换不到新 cookie。
   const stale = issueLocalOwnerToken({ secret: secret ?? "" });
   expect((await redeem(second.origin, stale)).status).toBe(403);
+});
+
+test("开发入口沿用同一份本机凭据重启 Companion：旧 cookie 仍有效，换了凭据就失效（SIGO-161）", async () => {
+  const localSecret = "s".repeat(43);
+  const first = await start(join(root, "state"), { localSecret });
+  const cookie = await ownerCookie(first.origin, first.stateDirectory);
+  expect(readLocalCredential(first.stateDirectory)?.secret).toBe(localSecret);
+  await first.companion.stop();
+  running.splice(0);
+
+  const again = await start(first.stateDirectory, { localSecret });
+  expect((await terminals(again.origin, { Cookie: cookie })).status).toBe(503);
+  // 篡改过的会话值不认。
+  const [name = "", value = ""] = cookie.split("=");
+  const tampered = `${name}=${value.slice(0, -1)}${value.endsWith("A") ? "B" : "A"}`;
+  expect((await terminals(again.origin, { Cookie: tampered })).status).toBe(403);
+  await again.companion.stop();
+  running.splice(0);
+
+  const rotated = await start(first.stateDirectory, { localSecret: "t".repeat(43) });
+  expect((await terminals(rotated.origin, { Cookie: cookie })).status).toBe(403);
+});
+
+test("本机凭据 secret 格式不对时 Companion 拒绝启动", async () => {
+  await expect(start(join(root, "state"), { localSecret: "short" })).rejects.toThrow(
+    "Local owner secret must be 43 base64url characters.",
+  );
 });
 
 test("两个状态目录的实例 cookie 名不同，各自认自己的 cookie", async () => {
