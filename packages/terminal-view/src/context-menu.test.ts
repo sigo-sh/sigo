@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { mountForTest, nextFrame } from "./testing/fixture.ts";
+import type { Mounted } from "./testing/fixture.ts";
+import { canvasOf, cellPoint, drag, mouseAt, textareaOf } from "./testing/pointer.ts";
+
+let mounted: Mounted | undefined;
+afterEach(() => {
+  mounted?.cleanup();
+  mounted = undefined;
+});
+
+/** 浏览器原生菜单弹出前的两步：右键按下，再派发 contextmenu（命中点上的元素）。 */
+function rightClick(m: Mounted, col: number, row: number) {
+  const point = cellPoint(m, col, row);
+  mouseAt(canvasOf(m), "mousedown", point, { button: 2 });
+  const target = document.elementFromPoint(point.x, point.y) ?? canvasOf(m);
+  const menu = mouseAt(target, "contextmenu", point, { button: 2 });
+  return { point, menu };
+}
+
+function focusables(m: Mounted) {
+  return m.host.querySelectorAll("textarea, input, button, [tabindex], [contenteditable]");
+}
+
+describe("右键菜单", () => {
+  test("右键时唯一输入框移到鼠标下并全选选中文本，原生菜单不被拦截", async () => {
+    mounted = await mountForTest();
+    const m = mounted;
+    m.view.write("hello world");
+    drag(m, [6, 0], [10, 0]);
+
+    const { point, menu } = rightClick(m, 8, 0);
+    const textarea = textareaOf(m);
+
+    expect(menu.defaultPrevented).toBe(false);
+    expect(document.elementFromPoint(point.x, point.y)).toBe(textarea);
+    expect(document.activeElement).toBe(textarea);
+    expect(textarea.value.slice(textarea.selectionStart, textarea.selectionEnd)).toBe("world");
+    expect(focusables(m)).toHaveLength(1);
+  });
+
+  test("菜单关闭后输入框回到光标格、内容清空，焦点仍在同一个输入框", async () => {
+    mounted = await mountForTest();
+    const m = mounted;
+    m.view.write("hello");
+    await nextFrame();
+    const textarea = textareaOf(m);
+    const caret = { left: textarea.style.left, top: textarea.style.top };
+    drag(m, [0, 0], [4, 0]);
+
+    rightClick(m, 2, 3);
+    expect(textarea.style.top).not.toBe(caret.top);
+    // 菜单关闭后用户点回终端。
+    mouseAt(canvasOf(m), "mousedown", cellPoint(m, 1, 1));
+    mouseAt(canvasOf(m), "mouseup", cellPoint(m, 1, 1));
+    await nextFrame();
+
+    expect(document.activeElement).toBe(textarea);
+    expect(textarea.value).toBe("");
+    expect({ left: textarea.style.left, top: textarea.style.top }).toEqual(caret);
+    expect(getComputedStyle(textarea).pointerEvents).toBe("none");
+    expect(focusables(m)).toHaveLength(1);
+  });
+
+  test("菜单关闭后直接打字：按键照常送出，输入框归位", async () => {
+    mounted = await mountForTest();
+    const m = mounted;
+    const textarea = textareaOf(m);
+    rightClick(m, 3, 2);
+    await userEvent.keyboard("a");
+    expect(m.inputs).toEqual([{ kind: "key", data: "a" }]);
+    expect(textarea.value).toBe("");
+    expect(getComputedStyle(textarea).pointerEvents).toBe("none");
+    expect(document.activeElement).toBe(textarea);
+  });
+
+  test("菜单里的粘贴以粘贴方式送出，之后输入框归位", async () => {
+    mounted = await mountForTest();
+    const m = mounted;
+    const textarea = textareaOf(m);
+    rightClick(m, 3, 2);
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "pasted");
+    textarea.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+    );
+    await Promise.resolve();
+    expect(m.inputs).toEqual([{ kind: "paste", data: "pasted" }]);
+    expect(textarea.value).toBe("");
+    expect(document.activeElement).toBe(textarea);
+  });
+
+  test("销毁时还在菜单准备态也不留下文档监听", async () => {
+    mounted = await mountForTest();
+    rightClick(mounted, 1, 1);
+    mounted.cleanup();
+    mounted = undefined;
+    // 文档上的按下监听若残留，会访问已销毁的视图并抛错。
+    expect(() => mouseAt(document.body, "mousedown", { x: 1, y: 1 })).not.toThrow();
+  });
+});

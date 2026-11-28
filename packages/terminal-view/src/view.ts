@@ -9,6 +9,7 @@ import type { TerminalEngine } from "./engine.ts";
 import type { CreateInputBackend } from "./input/backend.ts";
 import { encodeKey } from "./input/keyboard.ts";
 import { createTextareaBackend } from "./input/textarea-backend.ts";
+import { PointerController } from "./pointer/controller.ts";
 import { TitleTracker } from "./title.ts";
 
 /**
@@ -34,6 +35,8 @@ export interface TerminalViewEvents {
   reply: string;
   scroll: TerminalScroll;
   title: string;
+  /** 选区变化（拖选结束、双击选词、清除）；内容为选中文本，清除时为空串。 */
+  selection: string;
 }
 
 export interface TerminalViewOptions {
@@ -69,6 +72,9 @@ export interface TerminalView {
   getScroll(): TerminalScroll;
   /** 设置视口离底部的行数，超出范围时夹到 [0, scrollbackLength]。 */
   scrollTo(offset: number): void;
+  /** 当前选中的文本；没有选区时为空串。 */
+  getSelection(): string;
+  clearSelection(): void;
   on<K extends keyof TerminalViewEvents>(
     type: K,
     listener: (payload: TerminalViewEvents[K]) => void,
@@ -124,6 +130,7 @@ class View implements TerminalView {
   readonly #renderer: CanvasRenderer;
   readonly #encoder;
   readonly #input;
+  readonly #pointer: PointerController;
   readonly #titles = new TitleTracker();
   readonly #scrollback: number;
   readonly #shouldHandleKey: ((event: KeyboardEvent) => boolean) | undefined;
@@ -184,6 +191,22 @@ class View implements TerminalView {
       },
     });
 
+    this.#pointer = new PointerController({
+      root: this.#root,
+      canvas: this.#canvas,
+      input: this.#input.element,
+      renderer: this.#renderer,
+      terminal: () => this.#terminal,
+      offset: () => this.#offset,
+      setOffset: (offset) => this.#setOffset(offset),
+      rows: () => this.#rows,
+      cols: () => this.#cols,
+      focusInput: () => this.#input.focus(),
+      placeCaret: () => this.#placeCaret(),
+      requestRender: () => this.#scheduleRender(),
+      emitSelection: (text) => this.#events.emit("selection", text),
+    });
+
     this.#root.addEventListener("mousedown", this.#onMouseDown);
     this.#root.addEventListener("wheel", this.#onWheel, { passive: false });
     this.#render();
@@ -227,6 +250,7 @@ class View implements TerminalView {
     this.#rows = rows;
     this.#terminal.resize(cols, rows);
     this.#renderer.resize(cols, rows);
+    this.#pointer.reset();
     this.#setOffset(this.#offset);
     this.#forceFull = true;
     this.#render();
@@ -274,6 +298,7 @@ class View implements TerminalView {
         this.#rows,
         wasmConfig(next.theme, this.#scrollback),
       );
+      this.#pointer.reset();
       this.#setOffset(0);
     }
     this.#renderer.resize(this.#cols, this.#rows);
@@ -291,6 +316,15 @@ class View implements TerminalView {
     this.#setOffset(Math.round(offset));
   }
 
+  getSelection(): string {
+    return this.#disposed ? "" : this.#pointer.getSelection();
+  }
+
+  clearSelection(): void {
+    this.#assertOpen();
+    this.#pointer.clearSelection();
+  }
+
   on<K extends keyof TerminalViewEvents>(
     type: K,
     listener: (payload: TerminalViewEvents[K]) => void,
@@ -304,6 +338,7 @@ class View implements TerminalView {
     if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
     this.#root.removeEventListener("mousedown", this.#onMouseDown);
     this.#root.removeEventListener("wheel", this.#onWheel);
+    this.#pointer.dispose();
     this.#input.dispose();
     this.#renderer.dispose();
     this.#encoder.dispose();
@@ -399,6 +434,7 @@ class View implements TerminalView {
   }
 
   #placeCaret() {
+    if (this.#pointer.holdsCaret) return;
     const cursor = this.#terminal.getCursor();
     const { width, height } = this.#renderer.getMetrics();
     this.#input.placeCaret({

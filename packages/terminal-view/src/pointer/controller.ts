@@ -1,0 +1,181 @@
+// 指针交互（SIGO-152）：拖选与复制、右键菜单、链接、鼠标上报、滚动条。
+//
+// 选区管理器复用结论：自写，不用 ghostty-web 0.4.0 的 SelectionManager，也不包适配器。
+// - 它构造时在 document 上挂的 mousedown 是匿名函数，dispose 摘不掉；canvas 上的六个监听同样匿名。
+//   每销毁一个视图就留下一个闭包，连带引用 wasm 终端与渲染器，工作台频繁开关终端会持续泄漏。
+// - contextmenu 与复制失败回退都会借用并挪动输入框（改成 position: fixed、改 value、聚焦），
+//   直接破坏「唯一隐藏输入框跟随光标格」（ADR-0013）和 SIGO-151 的预编辑定位。
+// - 程序开启鼠标上报后本地选区必须让路，它没有开关，只能在捕获阶段抢事件，和它的 document 监听互相打架。
+// - 它真正有价值的部分（两端坐标、取文本、视口换算）不到两百行；渲染器只经四个方法读选区，
+//   自写的选区模型按同样形状交给 `renderer.setSelectionManager` 即可，不必构造它。
+import type { CanvasRenderer, GhosttyTerminal, SelectionManager } from "ghostty-web";
+
+import type { CellPoint } from "./cells.ts";
+import { ContextMenuPrep } from "./context-menu.ts";
+import { Selection } from "./selection.ts";
+
+export interface PointerHost {
+  readonly root: HTMLElement;
+  readonly canvas: HTMLCanvasElement;
+  /** 输入层的唯一焦点元素。 */
+  readonly input: HTMLElement;
+  readonly renderer: CanvasRenderer;
+  terminal(): GhosttyTerminal;
+  offset(): number;
+  setOffset(offset: number): void;
+  rows(): number;
+  cols(): number;
+  focusInput(): void;
+  /** 重新按光标格摆放输入框。 */
+  placeCaret(): void;
+  requestRender(): void;
+  emitSelection(text: string): void;
+}
+
+interface Drag {
+  readonly kind: "select";
+  /** 按下前是否已有选区：单击清除时据此决定要不要发空选区事件。 */
+  readonly hadSelection: boolean;
+  moved: boolean;
+}
+
+export class PointerController {
+  readonly #host: PointerHost;
+  readonly #selection: Selection;
+  readonly #menu: ContextMenuPrep;
+  #drag: Drag | null = null;
+
+  constructor(host: PointerHost) {
+    this.#host = host;
+    this.#selection = new Selection({
+      terminal: () => host.terminal(),
+      offset: () => host.offset(),
+      rows: () => host.rows(),
+      cols: () => host.cols(),
+    });
+    // 渲染器只调用 hasSelection / getSelectionCoords / getDirtySelectionRows / clearDirtySelectionRows。
+    host.renderer.setSelectionManager(this.#selection.renderTarget as unknown as SelectionManager);
+    this.#menu = new ContextMenuPrep({
+      root: host.root,
+      input: host.input,
+      restoreCaret: () => host.placeCaret(),
+    });
+    host.canvas.addEventListener("mousedown", this.#onMouseDown);
+    host.root.addEventListener("contextmenu", this.#onContextMenu);
+    host.input.addEventListener("copy", this.#onCopy);
+  }
+
+  /** 右键菜单准备期间输入框停在鼠标处，视图不要按光标格挪它。 */
+  get holdsCaret(): boolean {
+    return this.#menu.active;
+  }
+
+  getSelection(): string {
+    return this.#selection.text();
+  }
+
+  clearSelection(): void {
+    if (!this.#selection.hasSelection()) return;
+    this.#selection.clear();
+    this.#host.requestRender();
+    this.#host.emitSelection("");
+  }
+
+  /** 终端状态被重建或改尺寸：旧坐标不再可信。 */
+  reset(): void {
+    this.clearSelection();
+  }
+
+  dispose(): void {
+    this.#endDrag();
+    this.#menu.dispose();
+    this.#host.canvas.removeEventListener("mousedown", this.#onMouseDown);
+    this.#host.root.removeEventListener("contextmenu", this.#onContextMenu);
+    this.#host.input.removeEventListener("copy", this.#onCopy);
+  }
+
+  #cellAt(event: MouseEvent): { col: number; row: number } {
+    const rect = this.#host.canvas.getBoundingClientRect();
+    const { width, height } = this.#host.renderer.getMetrics();
+    const col = Math.floor((event.clientX - rect.left) / width);
+    const row = Math.floor((event.clientY - rect.top) / height);
+    return {
+      col: Math.max(0, Math.min(this.#host.cols() - 1, col)),
+      row: Math.max(0, Math.min(this.#host.rows() - 1, row)),
+    };
+  }
+
+  #pointAt(event: MouseEvent): CellPoint {
+    const { col, row } = this.#cellAt(event);
+    return this.#selection.toAbsolute(row, col);
+  }
+
+  #onMouseDown = (event: MouseEvent) => {
+    if (event.button === 2) {
+      this.#menu.prepare(event, this.#selection.text());
+      return;
+    }
+    if (event.button !== 0) return;
+    const point = this.#pointAt(event);
+    const hadSelection = this.#selection.text() !== "";
+    if (event.detail === 2) this.#selection.selectWord(point);
+    else if (event.detail >= 3) this.#selection.selectLine(point.row);
+    else if (event.shiftKey && this.#selection.hasSelection()) this.#selection.extendTo(point);
+    else this.#selection.set(point, point);
+    this.#host.requestRender();
+    this.#startDrag({ kind: "select", hadSelection, moved: event.detail >= 2 || event.shiftKey });
+  };
+
+  #startDrag(drag: Drag) {
+    this.#endDrag();
+    this.#drag = drag;
+    const doc = this.#host.root.ownerDocument;
+    doc.addEventListener("mousemove", this.#onDragMove);
+    doc.addEventListener("mouseup", this.#onDragEnd);
+  }
+
+  #endDrag() {
+    if (!this.#drag) return;
+    this.#drag = null;
+    const doc = this.#host.root.ownerDocument;
+    doc.removeEventListener("mousemove", this.#onDragMove);
+    doc.removeEventListener("mouseup", this.#onDragEnd);
+  }
+
+  #onDragMove = (event: MouseEvent) => {
+    const drag = this.#drag;
+    if (!drag) return;
+    drag.moved = true;
+    this.#selection.extendTo(this.#pointAt(event));
+    this.#host.requestRender();
+  };
+
+  #onDragEnd = () => {
+    const drag = this.#drag;
+    if (!drag) return;
+    this.#endDrag();
+    if (!drag.moved) {
+      // 单击：清掉选区，不留单格高亮。
+      this.#selection.clear();
+      this.#host.requestRender();
+      if (drag.hadSelection) this.#host.emitSelection("");
+      return;
+    }
+    const text = this.#selection.text();
+    this.#host.emitSelection(text);
+    // 沿用整包 Terminal 的行为：选完即复制。剪贴板权限被拒时静默放弃，⌘C / 右键菜单仍可复制。
+    if (text) navigator.clipboard?.writeText(text).catch(() => undefined);
+  };
+
+  #onContextMenu = (event: MouseEvent) => {
+    // 键盘菜单键等没有先经过 mousedown 的入口，这里补一次准备。
+    if (!this.#menu.active) this.#menu.prepare(event, this.#selection.text());
+  };
+
+  #onCopy = (event: ClipboardEvent) => {
+    const text = this.#selection.text();
+    if (!text || !event.clipboardData) return;
+    event.clipboardData.setData("text/plain", text);
+    event.preventDefault();
+  };
+}
