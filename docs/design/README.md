@@ -195,6 +195,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 首次启动页只在第一次打开时出现，走完后（「暂不登录」或登录后「进入工作台」）不再出现。理由：之后改 core 去设置页「通用」（SIGO-108 · Desktop）
 - 没找到 core 时第 1 步写「还没找到本机 herdr-core」和「重新查找」，可以先进工作台。理由：不让缺 core 挡住账号与设置入口（SIGO-108 · Desktop）
 - 登录按钮沿用设置页的横排样式，不是画板的整宽竖排；页脚「服务器 · 官方」只在登录后显示，没有「更改」。理由：桌面的账号服务由 SIGO_SERVICE_ORIGIN 决定，界面不能切换（SIGO-108 · Desktop）
+- 本机浏览器也显示这页；第 2 步没有 GitHub / Google 按钮，是一个「登录」按钮去登录页，登录后在这一步把这台电脑挂到账号（设备码，同「账号与设备」）。理由：完成标记在环境状态目录，桌面与本机浏览器共用；浏览器登录走所选服务的登录页与 OAuth 跳转，挂账号是本机 Companion 的设备码流程（SIGO-165 · Desktop）
 
 ### Desktop · 外观设置（DeskAppearance）
 
