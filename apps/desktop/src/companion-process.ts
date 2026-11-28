@@ -32,7 +32,7 @@ const started = await startCompanion({
   onDevicesChange: () => post("devices-changed"),
 });
 // 状态目录已被另一个 Companion 持有（例如命令行的 sigo）：不启动第二个，把持有者告诉主进程，
-// 由 CompanionHost 进入 blocked_by_cli、请本进程停止并低频重试。停止前设备与 ticket 请求按失败应答。
+// 由 CompanionHost 进入 external（桌面改作客户端连它）、请本进程停止，等持有者退出再接手。停止前设备与 ticket 请求按失败应答。
 const companion = started.kind === "started" ? started.companion : undefined;
 if (started.kind === "already_running") post({ kind: "already-running", holder: started.holder });
 
