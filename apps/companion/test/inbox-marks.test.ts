@@ -108,16 +108,16 @@ test("已读按条目身份记：同一请求保持已读，新 turn 或换了�
   expect(markOf(marks, entry("t1", { createdAt: 200 }))?.read).toBe(false);
 });
 
-test("另一进程写入的标记经 data_version 通知到订阅者（设备 A 标已读，设备 B 的流立刻看到）", async () => {
-  const { directory, marks: companion } = open();
-  const desktop = new InboxMarks(directory, "env");
-  cleanup.push(() => desktop.close());
+test("写入标记即通知订阅者，取消订阅后不再收到（设备 A 标已读，设备 B 的流立刻看到）", () => {
+  const { marks } = open();
   let notified = 0;
-  const off = companion.subscribe(() => (notified += 1));
-  cleanup.push(off);
-  desktop.mark("read", entry("t1"));
-  await expect.poll(() => notified, { timeout: 3000 }).toBeGreaterThan(0);
-  expect(markOf(companion, entry("t1"))?.read).toBe(true);
+  const off = marks.subscribe(() => (notified += 1));
+  marks.mark("read", entry("t1"));
+  expect(notified).toBe(1);
+  expect(markOf(marks, entry("t1"))?.read).toBe(true);
+  off();
+  marks.mark("mute", entry("t1"));
+  expect(notified).toBe(1);
 });
 
 test("稍后提醒：到点前收起；到点时请求仍有效就回到未读并记下已提醒", () => {

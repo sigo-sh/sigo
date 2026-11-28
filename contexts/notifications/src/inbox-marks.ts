@@ -24,8 +24,6 @@ export interface InboxSource {
 
 /** 「1 小时后提醒」。 */
 export const SNOOZE_MS: number = 60 * 60 * 1000;
-/** 查看别的进程（桌面主进程与 Companion 共用这份文件）有没有写入的间隔。 */
-const WATCH_MS = 500;
 
 const rowSchema = z.object({
   coreId: z.string(),
@@ -62,8 +60,8 @@ export interface InboxMarksOptions {
 
 /**
  * 环境侧的 Inbox 标记（已读、稍后提醒、静音），存在 `notifications.sqlite` 的 `inbox_marks`。
- * 每个终端每种标记最多一行，新标记覆盖旧标记。Companion 与桌面主进程各开一个连接；
- * 有人订阅时按 `PRAGMA data_version` 发现另一进程的写入，所有受信设备看到同一份标记。
+ * 每个终端每种标记最多一行，新标记覆盖旧标记。Companion 是唯一写入者（ADR-0014），本机工作台与受信设备
+ * 都经它读写，所以看到同一份标记；写入后直接通知订阅者，不需要发现别的进程写入。
  */
 export class InboxMarks {
   readonly #db: DatabaseSync;
@@ -71,8 +69,6 @@ export class InboxMarks {
   readonly #snoozeMs: number;
   readonly #now: () => number;
   readonly #listeners = new Set<() => void>();
-  #watch: ReturnType<typeof setInterval> | undefined;
-  #version: unknown;
   #rows: MarkRow[] | undefined;
 
   constructor(directory: string, environmentId: string, options: InboxMarksOptions = {}) {
@@ -90,7 +86,6 @@ export class InboxMarks {
         PRIMARY KEY (core_id, address, kind)
       );
     `);
-    this.#version = this.#dataVersion();
   }
 
   /** 记一次用户操作。已读与稍后提醒记条目身份，静音记终端；稍后提醒的到点时间由环境算，不信客户端时钟。 */
@@ -157,22 +152,10 @@ export class InboxMarks {
     };
   }
 
-  /** 标记变化（本进程或另一进程写入）后调用 listener；返回取消订阅。 */
+  /** 标记变化后调用 listener；返回取消订阅。 */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
-    this.#watch ??= setInterval(() => {
-      const version = this.#dataVersion();
-      if (version === this.#version) return;
-      this.#version = version;
-      this.#rows = undefined;
-      this.#notify();
-    }, WATCH_MS);
-    return () => {
-      this.#listeners.delete(listener);
-      if (this.#listeners.size || !this.#watch) return;
-      clearInterval(this.#watch);
-      this.#watch = undefined;
-    };
+    return () => this.#listeners.delete(listener);
   }
 
   /**
@@ -257,8 +240,6 @@ export class InboxMarks {
   }
 
   close(): void {
-    if (this.#watch) clearInterval(this.#watch);
-    this.#watch = undefined;
     this.#listeners.clear();
     this.#db.close();
   }
@@ -275,13 +256,8 @@ export class InboxMarks {
     return this.#rows;
   }
 
-  #dataVersion(): unknown {
-    return this.#db.prepare("PRAGMA data_version").get()?.data_version;
-  }
-
   #changed() {
     this.#rows = undefined;
-    this.#version = this.#dataVersion();
     this.#notify();
   }
 
