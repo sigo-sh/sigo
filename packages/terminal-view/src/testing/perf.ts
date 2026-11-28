@@ -87,7 +87,7 @@ function round(value: number): number {
  * 本机标尺：在同尺寸的 canvas 上用同样的字体按格子画满一屏（背景块 + 字形），取一次整屏绘制的中位耗时。
  * CI 机器与本地开发机的绝对速度差几倍，门禁比较的是「视图开销 / 标尺」，抵消机器和浏览器后端的差异。
  */
-export function calibrate(mounted: Mounted, rounds = 30): number {
+export function calibrate(mounted: Mounted, batches = 8, perBatch = 6): number {
   const { cols, rows, cellSize } = mounted.view;
   const scale = window.devicePixelRatio || 1;
   const canvas = document.createElement("canvas");
@@ -99,29 +99,33 @@ export function calibrate(mounted: Mounted, rounds = 30): number {
   context.font = "16px monospace";
   context.textBaseline = "alphabetic";
   const glyphs = "abcdefghijklmnopqrstuvwxyz0123456789{}[]()<>=+-*/";
+  // 按批计时再除以批内次数：WebKit 的 performance.now 只有 1ms 精度，单次整屏绘制只有几毫秒，逐次计时误差太大。
   const samples: number[] = [];
-  for (let round = 0; round < rounds; round += 1) {
+  let round = 0;
+  for (let batch = 0; batch < batches; batch += 1) {
     const begin = performance.now();
-    for (let row = 0; row < rows; row += 1) {
-      for (let col = 0; col < cols; col += 1) {
-        context.fillStyle = (row + col + round) % 7 === 0 ? "#203040" : "#101010";
-        context.fillRect(
-          col * cellSize.width,
-          row * cellSize.height,
-          cellSize.width,
-          cellSize.height,
-        );
-        context.fillStyle = "#f0f0f0";
-        context.fillText(
-          glyphs[(row * cols + col + round) % glyphs.length] ?? "x",
-          col * cellSize.width,
-          row * cellSize.height + cellSize.height - 4,
-        );
+    for (let repeat = 0; repeat < perBatch; repeat += 1, round += 1) {
+      for (let row = 0; row < rows; row += 1) {
+        for (let col = 0; col < cols; col += 1) {
+          context.fillStyle = (row + col + round) % 7 === 0 ? "#203040" : "#101010";
+          context.fillRect(
+            col * cellSize.width,
+            row * cellSize.height,
+            cellSize.width,
+            cellSize.height,
+          );
+          context.fillStyle = "#f0f0f0";
+          context.fillText(
+            glyphs[(row * cols + col + round) % glyphs.length] ?? "x",
+            col * cellSize.width,
+            row * cellSize.height + cellSize.height - 4,
+          );
+        }
       }
+      // 读回一个像素，逼浏览器把绘制命令真正执行完（否则只量到命令入队）。
+      context.getImageData(0, 0, 1, 1);
     }
-    // 读回一个像素，逼浏览器把绘制命令真正执行完（否则只量到命令入队）。
-    context.getImageData(0, 0, 1, 1);
-    samples.push(performance.now() - begin);
+    samples.push((performance.now() - begin) / perBatch);
   }
   return distribution(samples).p50;
 }
