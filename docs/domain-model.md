@@ -108,7 +108,7 @@ Agent 状态到界面分组的映射只有一处（`terminals` 的 Inbox 投影�
 | **access**      | `TrustedDevice`、`AccessSession`、`AccessPolicy`、`PendingApproval`、`AddDeviceTicket`        | grant 与 ticket 都只兑换一次；grant 的账号必须是环境所链接的账号；批准按公钥指纹；撤销 key 连带撤销全部会话；scope 只能收窄；`AccessPolicy` 只能在本机或受信设备上修改 | relay（/contract 收 BootstrapGrant） |
 | **environment** | `Environment`（id、name、version、capabilities、routes[]）；只读目录 `CoreSession`、`Machine` | id 跨重启不变；路由变更需确认；版本不兼容即停止，不静默降级；只读目录不得驱动本地决策                                                                                  | access（鉴权）、hc-transport         |
 
-> 部署：同一实现有两个宿主：桌面 App 用 utility process 托管，服务器上用 `sigo start` 由 systemd 或 launchd 托管。同一个状态目录同一时刻只允许一个 Companion 运行，进程生命周期归宿主管（[ADR-0006](./adr/0006-desktop-hosted-companion.md)）。
+> 部署：同一实现有两个宿主：桌面 App 用 utility process 托管，服务器上用 `sigo start` 由 systemd 或 launchd 托管。同一个状态目录同一时刻只允许一个 Companion 运行，进程生命周期归宿主管（[ADR-0006](./adr/0006-desktop-hosted-companion.md)）。提案中的 [ADR-0014](./adr/0014-one-environment-service-per-computer.md) 把 Companion 定为一台电脑唯一的环境服务：桌面窗口与本机浏览器都作为它的客户端，桌面主进程不再直连 core。
 
 ### 两侧共享 · headless（客户端与 companion 共用）
 

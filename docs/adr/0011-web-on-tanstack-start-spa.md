@@ -4,6 +4,8 @@ status: accepted
 
 # Web 改用 TanStack Start 的 SPA 模式，desktop 用协议直接托管
 
+> 提案中的 [ADR-0014](./0014-one-environment-service-per-computer.md) 拟修订「desktop 托管」一条：协议 handler 不再直接处理工作台接口，改为转给 Companion。定稿前以本文为准。
+
 Web 原本是 Vite + React，路由手写：页面全挂在 `/`，用查询串区分，模块加载时从 `location` 读出常量。迁移有两个目的，一是和 berth 统一技术栈，二是拿到类型化的文件路由。项目还在早期，所以一次性迁到 [TanStack Start](https://tanstack.com/start/latest)，同时按 Electron 最佳实践重做 desktop 的托管方式，不留兼容层，旧 URL 也不保留。
 
 ## 决定

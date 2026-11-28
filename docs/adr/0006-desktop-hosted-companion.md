@@ -4,6 +4,8 @@ status: accepted
 
 # 桌面内置 Companion 与命令行共用一套实现
 
+> 提案中的 [ADR-0014](./0014-one-environment-service-per-computer.md) 拟取代本文的「工作台直连 core」一条：桌面工作台改为 Companion 的客户端。定稿前以本文为准。
+
 设计稿要求桌面 App 内置 Companion 并在后台运行，没有图形界面的服务器用 `sigo login` 登录。HERD-41 已经让桌面在 Electron utility process 里托管 Companion，关窗后继续在线，退出 App 时优雅停止。本 ADR 补齐这套做法的边界：同一台电脑上桌面和命令行谁来运行 Companion、进程生命周期归谁、开机后怎样保持在线，以及两种运行方式怎样共用同一套实现。
 
 ## 决定
