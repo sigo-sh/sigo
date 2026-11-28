@@ -11,16 +11,15 @@ import {
   type TerminalInbox,
 } from "../../contexts/terminals/src/contract.ts";
 import {
-  createDevice,
-  environmentStream,
-  environmentRequest,
-  proveDevice,
-  type TestDevice,
-} from "./environment-client.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+  startLocalEnvironment,
+  type LocalEnvironment,
+  type LocalOwnerFetch,
+} from "./local-environment.ts";
 
 // Inbox 流对照真实隔离 core：探针按 stdin 指令上报 OSC 7501，每一步 Inbox 流里的条目都与 `hc get`
 // 逐字段一致；未上报终端只出现在降级列表；子终端带父引用；core 重启后从新快照恢复。
+// 环境是 `sigo start` 的本机工作台，Node 侧以本机主人身份（本机凭据换 cookie，ADR-0014）读 Inbox；
+// 受信设备经中继读 Inbox 的同一套接口由工作台契约测试（workbench-contract）覆盖。
 
 /** 领域模型第 0 节的分组表（独立于实现的期望来源）。 */
 const GROUPS: Record<string, string> = {
@@ -102,31 +101,38 @@ function expectedEntry(coreId: string, terminal: CoreTerminal) {
   };
 }
 
-/** 后台读一条 Inbox 流，随时可取最新的 Inbox。 */
-async function followInbox(linked: LinkedEnvironment, device: TestDevice, session: string) {
-  const proof = await proveDevice(linked.target, device, "inbox", session);
-  const stream = await environmentStream(linked.target, "/api/inbox/stream", proof, session);
-  expect(stream.status).toBe(200);
+/** 后台读一条 Inbox 流（按行的 JSON），随时可取最新的 Inbox。 */
+async function followInbox(owner: LocalOwnerFetch) {
+  const controller = new AbortController();
+  const response = await owner("/api/inbox/stream", {}, controller.signal);
+  expect(response.status).toBe(200);
   const state: { inbox: TerminalInbox | undefined; ended: boolean } = {
     inbox: undefined,
     ended: false,
   };
   void (async () => {
     try {
-      for await (const line of stream.lines)
-        state.inbox = applyInboxEvent(state.inbox, inboxEventSchema.parse(line));
+      const decoder = new TextDecoder();
+      let pending = "";
+      for await (const chunk of response.body!) {
+        pending += decoder.decode(chunk, { stream: true });
+        for (let end = pending.indexOf("\n"); end !== -1; end = pending.indexOf("\n")) {
+          const line = pending.slice(0, end);
+          pending = pending.slice(end + 1);
+          if (line.trim())
+            state.inbox = applyInboxEvent(state.inbox, inboxEventSchema.parse(JSON.parse(line)));
+        }
+      }
     } catch {
       // 流被关闭或断开；由 ended 标出。
     } finally {
       state.ended = true;
     }
   })();
-  return { state, close: () => stream.close() };
+  return { state, close: () => controller.abort() };
 }
 
-test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重启后从新快照恢复", async ({
-  browser,
-}) => {
+test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重启后从新快照恢复", async () => {
   test.setTimeout(240_000);
   const hc = process.env.SIGO_TEST_HC;
   test.skip(!hc, "需要隔离的真实 hc");
@@ -153,7 +159,7 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
     return JSON.parse(core("get", address, "--json")) as CoreTerminal;
   }
   writeFileSync(join(root, "probe.py"), PROBE);
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   let coreStarted = false;
   try {
     core("server", "start");
@@ -166,16 +172,10 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
       ).address;
     const probe = run("--name", "probe", "python3", "-u", join(root, "probe.py"), hc!);
     const plain = run("--name", "plain", "python3", "-c", "import time; time.sleep(600)");
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: environment.HC_SOCKET });
-    const device = await createDevice();
-    const session = await linked.trust(device);
-    await expect
-      .poll(async () => {
-        const proof = await proveDevice(linked!.target, device, "inbox", session);
-        return (await environmentRequest(linked!.target, "/api/inbox", proof, session)).status;
-      })
-      .toBe(200);
-    let follower = await followInbox(linked, device, session);
+    local = await startLocalEnvironment({ root, coreSocket: environment.HC_SOCKET });
+    const owner = await local.owner();
+    await expect.poll(async () => (await owner("/api/inbox")).status).toBe(200);
+    let follower = await followInbox(owner);
 
     // 没有任何已上报终端：降级为 live 终端列表，两个都在。
     await expect
@@ -248,13 +248,12 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
     await expect
       .poll(
         async () => {
-          const proof = await proveDevice(linked!.target, device, "inbox", session);
-          return (await environmentRequest(linked!.target, "/api/inbox", proof, session)).status;
+          return (await owner("/api/inbox")).status;
         },
         { timeout: 20_000 },
       )
       .toBe(200);
-    follower = await followInbox(linked, device, session);
+    follower = await followInbox(owner);
     // 探针是 error（等你处理），helper 是 working（进行中）：分组顺序固定。
     await expect(() =>
       expect(follower.state.inbox?.entries).toEqual([
@@ -283,20 +282,19 @@ test("Inbox 流随探针五种状态与 hc get 逐字段一致，并在 core 重
     await expect
       .poll(
         async () => {
-          const proof = await proveDevice(linked!.target, device, "inbox", session);
-          return (await environmentRequest(linked!.target, "/api/inbox", proof, session)).status;
+          return (await owner("/api/inbox")).status;
         },
         { timeout: 20_000 },
       )
       .toBe(200);
-    follower = await followInbox(linked, device, session);
+    follower = await followInbox(owner);
     await expect(() =>
       expect(follower.state.inbox?.entries).toEqual([expectedEntry(coreId, get(next))]),
     ).toPass({ timeout: 15_000 });
     follower.close();
   } finally {
     try {
-      await linked?.dispose();
+      await local?.dispose();
     } finally {
       try {
         if (coreStarted) core("server", "stop");

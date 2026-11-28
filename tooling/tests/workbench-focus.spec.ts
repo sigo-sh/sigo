@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
-import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// SIGO-97 统一 review B 段：工作台的焦点去向和 ⌘K 动作。Web 经中继跑真实隔离 core。
+// SIGO-97 统一 review B 段：工作台的焦点去向和 ⌘K 动作。打本机工作台（本机主人身份，ADR-0014）跑真实隔离 core。
 // - B1 新建终端 / 新建 Space：取消后焦点还给打开前的元素（不落 body）；建成后新窗格的终端拿到 DOM 焦点。
 // - B2 ⌘K 开着再按 ⌘K：收起并把焦点还给终端，不把面板输入框记成还焦点的目标。
 // - B3 单个终端页：⌘K 的「新建终端」能用，建好后换到那个 Space，新标签选中、新窗格有焦点。
@@ -124,26 +124,22 @@ const paneByTitle = (page: Page, title: string) =>
     has: page.locator('[data-slot="pane-title"]', { hasText: title }),
   });
 
-test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧打开、窗格菜单不抢焦点", async ({
-  page,
-  browser,
-}) => {
+test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧打开、窗格菜单不抢焦点", async ({ page }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   test.setTimeout(240_000);
   const root = mkdtempSync("/tmp/sigo-focus-web-");
   const socket = join(root, "hc.sock");
   const { start, stop } = isolatedCore(root, socket);
-  let linked: LinkedEnvironment | undefined;
+  let local: LocalEnvironment | undefined;
   let started = false;
   try {
     const { left, right, extra } = start();
     started = true;
     await writeLayout(socket, left, right);
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: socket });
-    await linked.signIn(page);
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
     await page.setViewportSize({ width: 1400, height: 900 });
-    await page.goto(linked.remoteHref);
-    await linked.confirmDevices(page);
+    await page.goto(local.href);
     const leftPane = paneByTitle(page, "focus-left");
     const rightPane = paneByTitle(page, "focus-right");
     await expect(leftPane.getByRole("region", { name: "终端画面" })).toBeVisible({
@@ -306,11 +302,11 @@ test("Web：弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在�
     const standalonePane = paneByTitle(page, "终端页任务");
     await expect.poll(() => focusInside(standalonePane), { timeout: 20_000 }).toBe(true);
     await page.screenshot({
-      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-workbench-focus.png"),
+      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "local-workbench-focus.png"),
     });
   } finally {
     try {
-      await linked?.dispose();
+      await local?.dispose();
     } finally {
       try {
         if (started) stop();

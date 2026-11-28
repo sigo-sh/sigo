@@ -6,9 +6,9 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
+import { pageAccessSession } from "./api-probe.ts";
 import { createDevice, environmentRequest, proveDevice } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
-import { pageAccessSession } from "./tunnel-probe.ts";
 
 // 设备接入：账号所有者的浏览器经中继打开电脑，代签 grant 只用一次就成为受信设备，之后凭设备钥读取隔离 core 的目录。
 // Companion 不再提供本机页面和配对入口；拿到别人的 AccessSession 也不能代替设备钥。
