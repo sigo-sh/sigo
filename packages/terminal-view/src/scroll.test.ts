@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import type { TerminalScroll } from "./index.ts";
 import { cellPixels, mountForTest, nextFrame } from "./testing/fixture.ts";
@@ -55,6 +56,15 @@ describe("滚动历史", () => {
     await nextFrame();
     expect(mounted.view.getScroll().offset).toBe(0);
     expect(rowSignature(mounted, 0)).toBe(bottomRow);
+  });
+
+  test("浏览器真实滚轮事件同样回看历史", async () => {
+    mounted = await mountForTest();
+    fillHistory(mounted);
+    const canvas = mounted.host.querySelector("canvas");
+    if (!canvas) throw new Error("视图里没有 canvas");
+    await userEvent.wheel(canvas, { delta: { y: -mounted.view.cellSize.height * 4 } });
+    await expect.poll(() => mounted?.view.getScroll().offset).toBeGreaterThan(0);
   });
 
   test("不足一行的滚轮增量累积起来再滚", async () => {
