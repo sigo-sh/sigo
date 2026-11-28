@@ -7,6 +7,8 @@ export default defineConfig({
   test: {
     name: "terminal-view",
     include: ["src/**/*.test.ts"],
+    // 性能基线：SIGO_PERF_UPDATE=1 时 perf-baseline.test.ts 改写 perf/<浏览器>-<平台>.json 而不比较。
+    provide: { perfUpdate: process.env["SIGO_PERF_UPDATE"] === "1" },
     browser: {
       enabled: true,
       headless: true,

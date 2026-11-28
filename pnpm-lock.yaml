@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   expo-libghostty@0.8.1:
-    hash: ea43a521c6b4d1c4ef0895ed79680eec94d8cb41b38c989b71cf229058a3d008
+    hash: 08355b43fc5e178a25912ce09bc49141bcc1b69a073ebf304bb7639ae90153d3
     path: patches/expo-libghostty@0.8.1.patch
   expo-notifications@58.1.9:
     hash: 30a963c6f4e7fe46f5d72d4d36d7c7deea46fb9661f7b1db9b1069a7da53b7ae
@@ -215,7 +215,7 @@ importers:
         version: 58.0.12(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       expo-libghostty:
         specifier: 0.8.1
-        version: 0.8.1(patch_hash=ea43a521c6b4d1c4ef0895ed79680eec94d8cb41b38c989b71cf229058a3d008)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
+        version: 0.8.1(patch_hash=08355b43fc5e178a25912ce09bc49141bcc1b69a073ebf304bb7639ae90153d3)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
       expo-linking:
         specifier: ~58.0.17
         version: 58.0.17(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
@@ -13443,7 +13443,7 @@ snapshots:
       react: 19.3.1
     optional: true
 
-  expo-libghostty@0.8.1(patch_hash=ea43a521c6b4d1c4ef0895ed79680eec94d8cb41b38c989b71cf229058a3d008)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
+  expo-libghostty@0.8.1(patch_hash=08355b43fc5e178a25912ce09bc49141bcc1b69a073ebf304bb7639ae90153d3)(expo@58.0.26)(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0):
     dependencies:
       expo: 58.0.26(@babel/core@7.29.13)(@expo/dom-webview@58.0.2)(react-dom@19.3.0(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)(typescript@7.0.2)
       react: 19.3.0

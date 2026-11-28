@@ -1,0 +1,92 @@
+{
+  "browser": "webkit",
+  "platform": "darwin",
+  "unitMs": 4.5,
+  "keyEcho": {
+    "render": {
+      "p50": 1,
+      "p95": 1,
+      "p99": 3,
+      "max": 3,
+      "mean": 0.583,
+      "n": 60
+    },
+    "latency": {
+      "p50": 16,
+      "p95": 18,
+      "p99": 20,
+      "max": 20,
+      "mean": 15.567,
+      "n": 60
+    },
+    "missed": 0
+  },
+  "composition": {
+    "latency": {
+      "p50": 16,
+      "p95": 17,
+      "p99": 17,
+      "max": 17,
+      "mean": 16.3,
+      "n": 30
+    }
+  },
+  "streaming": {
+    "render": {
+      "p50": 2,
+      "p95": 3,
+      "p99": 4,
+      "max": 23,
+      "mean": 2.608,
+      "n": 120
+    },
+    "interval": {
+      "p50": 17,
+      "p95": 18,
+      "p99": 19,
+      "max": 39,
+      "mean": 16.692,
+      "n": 120
+    }
+  },
+  "streamingLarge": {
+    "render": {
+      "p50": 27,
+      "p95": 30,
+      "p99": 31,
+      "max": 31,
+      "mean": 23.025,
+      "n": 120
+    },
+    "interval": {
+      "p50": 28,
+      "p95": 32,
+      "p99": 33,
+      "max": 45,
+      "mean": 26.625,
+      "n": 120
+    }
+  },
+  "flood": {
+    "throughputMBps": 23.5,
+    "chunkKB": 110,
+    "frame": {
+      "p50": 6,
+      "p95": 7,
+      "p99": 8,
+      "max": 8,
+      "mean": 6.375,
+      "n": 40
+    }
+  },
+  "scrollback": {
+    "render": {
+      "p50": 2,
+      "p95": 3,
+      "p99": 4,
+      "max": 4,
+      "mean": 2.067,
+      "n": 60
+    }
+  }
+}
