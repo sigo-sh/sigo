@@ -286,6 +286,36 @@ interface CapturedInput {
   command: { kind: "data"; data: string } | { kind: "resize"; cols: number; rows: number };
 }
 
+/** 接缝 B 关心的请求顺序：接管（带尺寸）与输入命令。 */
+interface SentRequest {
+  kind: "control" | "data" | "resize";
+  grid?: { cols: number; rows: number };
+}
+
+/**
+ * 唯一输入元素（候选框锚点）落在第几行第几列：按它相对画布的偏移和格子尺寸换算。
+ * 格子尺寸取画布尺寸除以 core 报的行列（窗格标题栏的「列×行」），不读视图内部。
+ */
+async function caretCell(page: Page) {
+  const label = await page.locator('[data-slot="pane-grid"]').first().getAttribute("aria-label");
+  const [, cols, rows] = /^(\d+) 列 (\d+) 行$/.exec(label ?? "") ?? [];
+  if (!cols || !rows) return undefined;
+  return page.evaluate(
+    ([cols, rows]) => {
+      const input = document.activeElement;
+      const canvas = input?.closest(".terminal-viewport")?.querySelector("canvas");
+      if (!input || !canvas) return undefined;
+      const box = canvas.getBoundingClientRect();
+      const caret = input.getBoundingClientRect();
+      return {
+        col: Math.round((caret.left - box.left) / (box.width / cols)),
+        row: Math.round((caret.top - box.top) / (box.height / rows)),
+      };
+    },
+    [Number(cols), Number(rows)] as const,
+  );
+}
+
 /** 记下页面经隧道发出的终端输入（加密前的请求体）。 */
 async function captureInput(page: Page) {
   const probe = await installTunnelProbe(page);
@@ -462,6 +492,16 @@ test("直接在终端里输入：中文候选回车不进终端，断线后恢�
       (await inputs()).flatMap(({ command }) =>
         command.kind === "data" ? [Buffer.from(command.data, "base64").toString()] : [],
       );
+    /** 页面发往终端的接管与输入，按发出顺序。 */
+    const terminalRequests = async () =>
+      (await probe.requests()).flatMap(({ path, body }): SentRequest[] => {
+        if (path === "/api/terminal/control") {
+          const { grid } = body as { grid: { cols: number; rows: number } };
+          return [{ kind: "control", grid }];
+        }
+        if (path === "/api/terminal/input") return [{ kind: (body as CapturedInput).command.kind }];
+        return [];
+      });
     await openComputer(linked, page);
     await page.getByRole("link", { name: "reconnect-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
@@ -471,12 +511,21 @@ test("直接在终端里输入：中文候选回车不进终端，断线后恢�
     const output = page.getByRole("region", { name: "终端画面" });
     await output.press("Enter");
     await expect(output).not.toBeFocused();
+    // 接缝 B（SIGO-153）：候选框锚点（唯一的输入元素）贴住程序输出的光标。探针画 `KEYS[]` 后光标在第 0 行第 6 列。
+    await expect.poll(() => caretCell(page)).toEqual({ col: 6, row: 0 });
+    const gridBefore = core.monitor ? (await readProbe(core.monitor)).grid : undefined;
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Input.imeSetComposition", {
       text: "nihao",
       selectionStart: 5,
       selectionEnd: 5,
     });
+    // 组合不算输入：不接管、不改 PTY 尺寸、不送字节；预编辑串画在光标处。
+    await expect(output.getByText("n", { exact: true }).first()).toBeVisible();
+    await expect.poll(() => caretCell(page)).toEqual({ col: 6, row: 0 });
+    await page.waitForTimeout(300);
+    expect(await terminalRequests()).toEqual([]);
+    if (core.monitor) expect((await readProbe(core.monitor)).grid).toEqual(gridBefore);
     const candidateEnter = {
       key: "Enter",
       code: "Enter",
@@ -494,6 +543,18 @@ test("直接在终端里输入：中文候选回车不进终端，断线后恢�
     // 选字的回车不进终端，只有确认的文字进。
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd]");
     expect(await typed()).toEqual(["你好"]);
+    // 确认后先接管（带本页尺寸改 PTY），再送这次确认的文字；探针字节只有「你好」。
+    const sent = await terminalRequests();
+    expect(sent.map(({ kind }) => kind)).toEqual(["control", "data"]);
+    const takeover = sent[0]?.grid;
+    expect(takeover).toBeDefined();
+    if (core.monitor) {
+      const probed = await readProbe(core.monitor);
+      expect(probed.keys).toBe("e4bda0e5a5bd");
+      expect(probed.grid).toEqual([takeover?.cols, takeover?.rows]);
+    }
+    // 程序重画后光标落在 `KEYS[e4bda0e5a5bd]` 之后：第 0 行第 18 列，候选框锚点跟过去。
+    await expect.poll(() => caretCell(page)).toEqual({ col: 18, row: 0 });
 
     // 环境收到下一条文字输入后丢掉它的回复：页面不知道是否送达。
     await probe.lose("/api/terminal/input", '"kind":"data"');
@@ -541,6 +602,25 @@ test("直接在终端里输入：中文候选回车不进终端，断线后恢�
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d647178031b040a]");
     await page.keyboard.press("Shift+Escape");
     await expect(output).toBeFocused();
+
+    // 粘贴不回归：Enter 回到终端，粘贴的文字原样送达（探针没开 bracketed paste，不带括号）。
+    await output.press("Enter");
+    await page.evaluate((text) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      document.activeElement?.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+      );
+    }, "粘");
+    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d647178031b040ae7b298]");
+    // 右键菜单不回归：右键后焦点仍在终端里，下一次按键照常送达，候选框锚点回到光标格（第 0 行第 42 列）。
+    await output.locator("canvas").click({ button: "right", position: { x: 40, y: 40 } });
+    await page.keyboard.type("y");
+    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d647178031b040ae7b29879]");
+    await expect.poll(() => caretCell(page)).toEqual({ col: 42, row: 0 });
+    if (core.monitor) {
+      expect((await readProbe(core.monitor)).keys).toBe("e4bda0e5a5bd0d647178031b040ae7b29879");
+    }
 
     // 从页面之外结束访问会话，浏览器凭设备钥重新接入后恢复查看，再输入即重新接管。
     const session = (await pageAccessSession(page)) ?? null;
