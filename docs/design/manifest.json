@@ -599,7 +599,13 @@
       },
       "fixture": "e2e:tooling/tests/desktop-devices.spec.ts#桌面「账号与设备」：账号与我的电脑、新设备已连接、批准与核对码、撤销、开关只写本地、退出登录 @desktop",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "设备框里多一块「已撤销或拒绝」列表与「解除撤销」按钮（画板没有），本机浏览器「账号与设备」也用这一节",
+          "why": "本机主人要能在页面里完成 sigo devices restore；撤销后设备记录已删除，只显示标识前 12 位与撤销日期",
+          "ticket": "SIGO-166"
+        }
+      ]
     },
     {
       "board": "DeskDevices",
@@ -613,7 +619,13 @@
       },
       "fixture": "e2e:tooling/tests/desktop-devices.spec.ts#桌面「账号与设备」：账号与我的电脑、新设备已连接、批准与核对码、撤销、开关只写本地、退出登录 @desktop",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "设备框里多一块「已撤销或拒绝」列表与「解除撤销」按钮（画板没有），本机浏览器「账号与设备」也用这一节",
+          "why": "本机主人要能在页面里完成 sigo devices restore；撤销后设备记录已删除，只显示标识前 12 位与撤销日期",
+          "ticket": "SIGO-166"
+        }
+      ]
     },
     {
       "board": "DeskDevices",

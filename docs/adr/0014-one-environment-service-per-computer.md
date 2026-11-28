@@ -36,6 +36,7 @@ status: proposed
 | 超限请求体的 413：桌面协议是空体，Companion 是 JSON `payload_too_large`                                    | 已消除（SIGO-162）：桌面协议转发 Companion          |
 | 桌面协议没有 `/api/inbox`（以及快速回复、`/api/inbox/open`、推送登记），回 404                             | 已消除（SIGO-162）                                  |
 | 桌面协议只服务当前窗口，无法与其他客户端在同一裁决者下争抢；桌面与设备的争抢靠宿主同步消息转告             | 已消除（SIGO-162）：多客户端用例对桌面照常运行      |
+| 中继隧道只放行两段路径，三段的本机主人端点（如 `/api/access/devices/revoke`）经隧道直接断开                | 已修（SIGO-166）：放宽到三段，回 403 `owner_only`   |
 
 ## 桌面协议怎么转发（SIGO-162 实测）
 
@@ -59,7 +60,7 @@ status: proposed
 
 p95 增加 0.6 ms，在 2 ms 预算内。多出来的是一跳进程间往返（主进程 ↔ utility process），系统负载高时这一跳对调度更敏感（负载约 50 时同一脚本测到改动后 p95 明显变差，改动前也变差），复测请在空闲机器上交替跑。
 
-宿主消息只剩生命周期（`ready`、`stop`、`already-running`）、`refresh-relay`、`switch-core`，以及设备与「添加手机」的本机操作（SIGO-165 / SIGO-166 移进 API 后删除）。「工作台在看哪个终端」就是窗口自己的查看流；「最后聚焦的终端」由窗口经 `POST /api/handoff/focus` 上报（Companion 重启后按原起点补报）；「电脑是否离开」由主进程按 powerMonitor 经 `POST /api/handoff/presence` 上报。这两个接口只对本机主人开放。
+宿主消息只剩生命周期（`ready`、`stop`、`already-running`）、`refresh-relay`、`switch-core`（SIGO-165 移进 API 后删除）。设备管理与「添加手机」的 ticket 已是本机主人专用的 `/api/access/*`（SIGO-166）：受信设备调这组端点一律 403 `owner_only`，仍用带证明的 `/api/devices`、`/api/policy`；本机主人调设备端点 403 `device_only`。「添加手机」二维码里的一次性登录交接属于账号会话，账号会话在哪里就由谁签：桌面在主进程（Host 的 `addDeviceLogin`），本机浏览器在页面自己的账号会话。「工作台在看哪个终端」就是窗口自己的查看流；「最后聚焦的终端」由窗口经 `POST /api/handoff/focus` 上报（Companion 重启后按原起点补报）；「电脑是否离开」由主进程按 powerMonitor 经 `POST /api/handoff/presence` 上报。这两个接口只对本机主人开放。
 
 ## 考虑过的方案
 
