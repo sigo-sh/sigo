@@ -269,10 +269,11 @@ pnpm dev
 | `pnpm dev --isolated`      | 本实例起一次性隔离 core（与验收同一种隔离），退出时停掉并删除 |
 | `pnpm dev --core <socket>` | 连指定 core，例如日常 core 或新版本 core；退出时不停它        |
 | `pnpm dev --no-open`       | 不自动打开浏览器                                              |
+| `pnpm dev:desktop`         | 同上再开桌面窗口（热更新，连同一个 Companion），不开浏览器    |
 | `pnpm dev:core status`     | 共享开发 core 是否在运行，以及正在运行的实例                  |
 | `pnpm dev:core stop`       | 停止共享开发 core                                             |
 
-多个 worktree 可以同时 `pnpm dev`：Vite 端口从 5173 往上自动挑空闲的，状态目录在各自 worktree 的 `.scratch/dev/state`，Access、Inbox 标记和本机凭据互不影响；所有实例看到同一份终端和 Spaces。Ctrl+C 只清理本实例。所有实例共用共享开发 core 的版本，测新版 core 用 `--isolated` 或 `--core`。实例 A 里输入抢走输入权时，实例 B 只看到尺寸变化、写不出是谁，与直连 core 的 CLI 输入是同一条产品边界。
+多个 worktree 可以同时 `pnpm dev`：Vite 端口从 5173 往上自动挑空闲的，状态目录在各自 worktree 的 `.scratch/dev/state`，Access、Inbox 标记和本机凭据互不影响；所有实例看到同一份终端和 Spaces。Ctrl+C 只清理本实例。所有实例共用共享开发 core 的版本，测新版 core 用 `--isolated` 或 `--core`。改标题栏、菜单快捷键、托盘这类原生壳能力，或要在桌面窗口里看 Web 改动时用 `pnpm dev:desktop`：桌面窗口的页面来自本实例的 Vite，`/api` 连本实例的 Companion，与浏览器同时打开时由同一个 Companion 裁决接管；改桌面主进程要重新跑一次。细节见 `desktop` skill。实例 A 里输入抢走输入权时，实例 B 只看到尺寸变化、写不出是谁，与直连 core 的 CLI 输入是同一条产品边界。
 
 ## 验证
 

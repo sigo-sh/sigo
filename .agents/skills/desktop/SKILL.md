@@ -28,7 +28,17 @@ echo "${DISPLAY-}${WAYLAND_DISPLAY-}"   # Linux 必须有值；macOS 忽略
 
 ## 2. 构建与启动
 
-日常开发与验收分开：改 Web 界面不需要起桌面，用 `pnpm dev`（共享开发 core + Vite 热更新，见 `worktree` skill）在浏览器里开发；只有改标题栏、菜单快捷键截获、托盘这类原生壳能力时才起桌面（`pnpm dev:desktop` 由 SIGO-168 提供，落地前按本节构建后启动）。要附证据的验收用第 3 节的隔离 core。
+日常开发与验收分开：改 Web 界面不需要起桌面，用 `pnpm dev`（共享开发 core + Vite 热更新，见 `worktree` skill）在浏览器里开发；只有改标题栏、菜单快捷键截获、托盘这类原生壳能力，或要在桌面窗口里看 Web 改动时，才用 `pnpm dev:desktop`。要附证据的验收用第 3 节的隔离 core，不用开发入口。
+
+`pnpm dev:desktop`（= `pnpm dev --desktop --no-open`，可加 `--isolated` / `--core <socket>`）：
+
+- 在 `pnpm dev` 之上先构建桌面主进程及其依赖（turbo 缓存命中时一两秒，不构建 `@sigo/web`），再起 Electron。窗口仍是 `sigo-local://workbench/`，页面和静态文件由主进程转给本实例的 Vite，改 `apps/web` 在桌面窗口里热更新；改主进程（`apps/desktop/src`）要重新跑一次。
+- 桌面只做客户端：经本实例状态目录 `.scratch/dev/state` 的本机凭据连 `pnpm dev` 起的 Companion，不托管第二个。所以桌面窗口与浏览器连的是同一个 Companion（一端接管，另一端显示「另一个窗格刚输入过」）；设置页的 Companion 托管状态显示「已停止」，经宿主消息的设备管理、添加手机在开发桌面里不可用（SIGO-166 移进 API 前）。
+- userData 在 `.scratch/dev/electron`，与日常 Sigo 和其他 worktree 的桌面互不占单实例锁。
+- 开发模式只由 `SIGO_DEV_WEB_ORIGIN`（回环 http origin）与 `SIGO_DEV_USER_DATA` 打开，打包产物一律忽略；开发 CSP 只为这一个 Vite 来源放行 HMR WebSocket 和内联脚本/样式，生产 CSP 不变（`apps/desktop/test/dev-workbench.test.ts` 核对）。
+- Ctrl+C 或开发入口被强杀时，看守进程只结束本次起的 Electron；单独关掉桌面 App 不影响浏览器和开发服务。
+
+不用开发入口、要跑构建产物时按下面构建后启动：
 
 ```sh
 pnpm install --frozen-lockfile

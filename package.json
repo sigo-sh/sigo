@@ -22,6 +22,7 @@
     "check:run": "pnpm format:check && pnpm lint && pnpm types:check && pnpm test",
     "ticket": "node tooling/ticket/cli.mjs",
     "dev": "node --import ./tooling/dev/src/source-hooks.ts tooling/dev/src/cli.ts",
+    "dev:desktop": "node --import ./tooling/dev/src/source-hooks.ts tooling/dev/src/cli.ts --desktop --no-open",
     "dev:core": "node tooling/dev/src/core-cli.ts",
     "start": "pnpm --filter @sigo/companion start",
     "audit:design": "node tooling/design-system/audit.mjs",
