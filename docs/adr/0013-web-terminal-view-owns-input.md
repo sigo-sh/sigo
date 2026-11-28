@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Web 终端视图用 Ghostty 部件组装，输入层由 Sigo 自有
