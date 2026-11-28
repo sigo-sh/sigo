@@ -30,6 +30,7 @@ import {
   protocol,
   safeStorage,
   session,
+  shell,
   type IpcMainInvokeEvent,
 } from "electron";
 
@@ -40,6 +41,7 @@ import { desktopFocusSchema, deviceActionSchema } from "./companion-messages.ts"
 import { CoreChoice } from "./core-choice.ts";
 import { CoreLog } from "./core-log.ts";
 import { watchPresence } from "./desktop-presence.ts";
+import { externalLinkTarget } from "./external-links.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { Onboarding } from "./onboarding.ts";
 import { QuitGuard } from "./quit-guard.ts";
@@ -545,7 +547,12 @@ async function start() {
     quitGuard.watch(view);
     const lifetime = new AbortController();
     window = { view, lifetime, id: randomUUID() };
-    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    // 不开新窗口；终端里点的网页、邮件链接交给系统浏览器。
+    view.webContents.setWindowOpenHandler(({ url }) => {
+      const target = externalLinkTarget(url);
+      if (target) void shell.openExternal(target).catch(() => undefined);
+      return { action: "deny" };
+    });
     interceptShortcuts(view.webContents, dispatchShortcut);
     view.webContents.on("will-navigate", (event, url) => {
       if (!isWorkbench(url)) event.preventDefault();

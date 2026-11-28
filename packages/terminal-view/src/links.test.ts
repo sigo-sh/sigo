@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { cellPixels, mountForTest, nextFrame } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
-import { canvasOf, cellPoint, click, mouseAt } from "./testing/pointer.ts";
+import { canvasOf, cellPoint, click, mouseAt, textareaOf } from "./testing/pointer.ts";
 
 let mounted: Mounted | undefined;
 afterEach(() => {
@@ -28,6 +28,11 @@ async function hover(m: Mounted, col: number, row: number) {
   await nextFrame();
 }
 
+/** 按指定平台跑：⌘ / Ctrl 的含义随平台变。 */
+function stubPlatform(platform: string) {
+  vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+}
+
 function spyOpen() {
   return vi.spyOn(window, "open").mockReturnValue(null);
 }
@@ -50,7 +55,8 @@ describe("普通 URL", () => {
     expect(m.host.querySelector<HTMLElement>("[data-terminal-view]")?.style.cursor).toBe("");
   });
 
-  test("⌘ / Ctrl + 点击按原方式在新窗口打开，普通点击不打开", async () => {
+  test("⌘ / Ctrl + 点击按原方式在新窗口打开，普通点击不打开（非 macOS）", async () => {
+    stubPlatform("Linux x86_64");
     const m = await mountWith("go https://example.com/a ok");
     const open = spyOpen();
 
@@ -64,6 +70,22 @@ describe("普通 URL", () => {
       ["https://example.com/a", "_blank", "noopener,noreferrer"],
     ]);
     expect(m.view.getSelection()).toBe("");
+  });
+
+  test("macOS 上 ⌘ + 点击打开；Ctrl + 左键是右键菜单，不打开链接也不起选区", async () => {
+    stubPlatform("MacIntel");
+    const m = await mountWith("go https://example.com/a ok");
+    const open = spyOpen();
+
+    click(m, 10, 0, { ctrlKey: true });
+    expect(open).not.toHaveBeenCalled();
+    // 和右键一样：唯一输入框挪到鼠标下，浏览器随后弹出的原生菜单才有复制 / 粘贴。
+    const point = cellPoint(m, 10, 0);
+    expect(document.elementFromPoint(point.x, point.y)).toBe(textareaOf(m));
+    expect(m.view.getSelection()).toBe("");
+
+    click(m, 10, 0, { metaKey: true });
+    expect(open.mock.calls).toEqual([["https://example.com/a", "_blank", "noopener,noreferrer"]]);
   });
 });
 
@@ -96,8 +118,8 @@ describe("OSC 8 链接", () => {
     expect(hasUnderline(m, 3, 0)).toBe(true);
     expect(hasUnderline(m, 1, 0)).toBe(false);
 
-    click(m, 1, 0, { ctrlKey: true });
-    click(m, 2, 0, { ctrlKey: true });
+    click(m, 1, 0, { metaKey: true });
+    click(m, 2, 0, { metaKey: true });
     expect(open.mock.calls.map(([url]) => url)).toEqual([
       "https://a.example/",
       "https://b.example/",

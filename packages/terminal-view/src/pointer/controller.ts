@@ -55,6 +55,11 @@ type Drag =
       readonly startOffset: number;
     };
 
+/** macOS（含 iPad 外接键盘）上 ⌘ 是打开链接的修饰键，Ctrl + 左键等同右键。 */
+function isMacPlatform(): boolean {
+  return /^(Mac|iPhone|iPad)/.test(navigator.platform);
+}
+
 // 滚轮换成上报时，一次滚动最多报几下（与全屏程序里换方向键的上限一致）。
 const MAX_WHEEL_REPORTS = 5;
 // 拖选越过上下边缘时每隔多久滚一行。
@@ -233,13 +238,15 @@ export class PointerController {
       this.#startDrag({ kind: "report", button: event.button });
       return;
     }
-    if (event.button === 2) {
+    const mac = isMacPlatform();
+    // macOS 的 Ctrl + 左键就是右键：浏览器随后弹原生菜单，这里按右键准备，不打开链接也不起选区。
+    if (event.button === 2 || (mac && event.button === 0 && event.ctrlKey)) {
       this.#menu.prepare(event, this.#selection.text());
       return;
     }
     if (event.button !== 0) return;
     const point = this.#pointAt(event);
-    if (event.metaKey || event.ctrlKey) {
+    if (event.metaKey || (!mac && event.ctrlKey)) {
       const link = linkAt(this.#host.terminal(), this.#links, point);
       if (link) {
         // 同整包 Terminal：⌘ / Ctrl + 点击在新窗口打开，不带 opener。

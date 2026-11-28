@@ -649,7 +649,7 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
   let linked: LinkedEnvironment | undefined;
   try {
     // 探针像 vim 一样进 alt screen 并开 SGR 鼠标上报。
-    core = await startCore(join(root, "core"), "wheel-probe", undefined, { fullscreen: true });
+    core = await startCore(join(root, "core"), "wheel-probe", undefined, { mode: "fullscreen" });
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const [screen, { probe, inputs }] = await Promise.all([
       captureScreen(page),
@@ -690,6 +690,60 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
     await page.mouse.wheel(0, -200);
     await expect.poll(async () => (await typed()).at(-1)).toMatch(/^\x1b\[<64;\d+;\d+M/);
     expect((await terminalRequests()).filter((kind) => kind === "control")).toHaveLength(1);
+  } finally {
+    await linked?.dispose();
+    try {
+      await core?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打开", async ({ page, browser }) => {
+  const root = mkdtempSync("/tmp/hb-ln-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let linked: LinkedEnvironment | undefined;
+  try {
+    // 探针在第二行画 OSC 8 链接「docs」→ https://sigo.example/doc。
+    core = await startCore(join(root, "core"), "link-probe", undefined, { mode: "link" });
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    const screen = await captureScreen(page);
+    await openComputer(linked, page);
+    await page.getByRole("link", { name: "link-probe" }).click();
+    await expect.poll(screen).toContain("docs");
+    // 真实 core 给新接入者的快照会丢掉 OSC 8（只剩文字），所以让程序重画一次，链接经实时流到达。
+    core.update("x");
+    await expect.poll(screen).toContain("KEYS[78]");
+    await page.evaluate(() => {
+      const opened: string[] = [];
+      Object.assign(window, { sigoOpened: opened });
+      window.open = (url) => {
+        opened.push(String(url));
+        return null;
+      };
+    });
+    const opened = () =>
+      page.evaluate(() => (window as unknown as { sigoOpened: string[] }).sigoOpened);
+    const label = await page.locator('[data-slot="pane-grid"]').first().getAttribute("aria-label");
+    const [, cols, rows] = /^(\d+) 列 (\d+) 行$/.exec(label ?? "") ?? [];
+    const box = await page
+      .getByRole("region", { name: "终端画面" })
+      .locator("canvas")
+      .boundingBox();
+    if (!box || !cols || !rows) throw new Error("终端画布没有布局");
+    // 「docs」第 1 行第 1 列的格子中心。
+    const x = box.x + (1.5 * box.width) / Number(cols);
+    const y = box.y + (1.5 * box.height) / Number(rows);
+
+    await page.mouse.click(x, y);
+    expect(await opened()).toEqual([]);
+    // macOS 用 ⌘（Ctrl + 左键在 macOS 是右键），其他平台用 Ctrl。
+    const modifier = process.platform === "darwin" ? "Meta" : "Control";
+    await page.keyboard.down(modifier);
+    await page.mouse.click(x, y);
+    await page.keyboard.up(modifier);
+    expect(await opened()).toEqual(["https://sigo.example/doc"]);
   } finally {
     await linked?.dispose();
     try {

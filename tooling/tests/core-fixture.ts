@@ -21,16 +21,24 @@ function fixtureFrame(channel: number, kind: number, data: Buffer) {
   return Buffer.concat([header, data]);
 }
 
+type ProbeMode = "fullscreen" | "link";
+// 与 probe.py 的 MODES 一致：夹具模式按同样的字节画面。
+const PROBE_MODES: Record<ProbeMode, readonly [string, string]> = {
+  fullscreen: ["\x1b[?1049h\x1b[?1000h\x1b[?1006h", ""],
+  link: ["", "\r\n\x1b]8;;https://sigo.example/doc\x1b\\docs\x1b]8;;\x1b\\"],
+};
+
 /**
  * `socketPath` 默认是 `<root>/core.sock`；要让桌面本机扫描发现时放到 `<XDG_RUNTIME_DIR>/herdr-core/` 下。
- * `fullscreen` 让探针像 vim 一样进 alt screen 并开 SGR 鼠标上报。
+ * `mode` 是探针画面：`fullscreen` 像 vim 一样进 alt screen 并开 SGR 鼠标上报；`link` 在第二行画 OSC 8 链接。
  */
 export async function startCore(
   root: string,
   name: string,
   socketPath = join(root, "core.sock"),
-  { fullscreen = false }: { fullscreen?: boolean } = {},
+  { mode }: { mode?: ProbeMode } = {},
 ) {
+  const [prefix, suffix] = mode ? PROBE_MODES[mode] : ["", ""];
   mkdirSync(root, { mode: 0o700 });
   const monitor = join(root, "probe.sock");
   const env = {
@@ -69,7 +77,7 @@ export async function startCore(
           "python3",
           probe,
           monitor,
-          ...(fullscreen ? ["fullscreen"] : []),
+          ...(mode ? [mode] : []),
         ),
       );
       expect(address).toBe("t7");
@@ -135,10 +143,7 @@ export async function startCore(
         1,
         0,
         Buffer.from(
-          (fullscreen ? "\x1b[?1049h\x1b[?1000h\x1b[?1006h" : "") +
-            "\x1b[2J\x1b[HKEYS[" +
-            Buffer.from(keys).toString("hex") +
-            "]",
+          prefix + "\x1b[2J\x1b[HKEYS[" + Buffer.from(keys).toString("hex") + "]" + suffix,
         ),
       ),
     );

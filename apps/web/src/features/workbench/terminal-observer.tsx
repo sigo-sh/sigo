@@ -607,17 +607,8 @@ export function TerminalObserver({
             event.stopPropagation();
         }}
       >
-        <div
-          ref={host}
-          className="w-max p-2"
-          onMouseDownCapture={(event) => {
-            // 终端中的链接来自程序输出，由查看者自行复制处理：⌘ / Ctrl + 点击不交给视图打开。
-            if (event.button === 0 && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault();
-              event.stopPropagation();
-            }
-          }}
-        />
+        {/* 链接的 ⌘ / Ctrl + 点击交给视图打开：视图只开白名单协议、不带 opener（故事 25）。 */}
+        <div ref={host} className="w-max p-2" />
       </div>
       {!frame && chrome.footer}
     </section>
