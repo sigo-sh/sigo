@@ -1,6 +1,6 @@
 ---
 name: worktree
-description: 在用户要创建、列出、识别或清理 Sigo 的隔离 git worktree 时使用；用 .worktrees 下的独立检出并行开发（create 默认 fetch、从主检出当前分支切，copy ignored .env* / .dev.vars），remove 默认保留分支、拒绝脏工作区，prune 清理回收区。触发词：建 worktree、隔离工作区、并行开发分支、查看 worktree、清理 worktree、git worktree。
+description: 在用户要创建、列出、识别或清理 Sigo 的隔离 git worktree 时使用；用 .worktrees 下的独立检出并行开发（create 默认 fetch、从主检出当前分支切，copy ignored .env* / .dev.vars），remove 默认保留分支、拒绝脏工作区，prune 清理回收区；多个 worktree 共用一个开发 core 并行调试。触发词：建 worktree、隔离工作区、并行开发分支、查看 worktree、清理 worktree、git worktree、多 worktree 并行调试、多实例调试。
 ---
 
 # git worktree 管理
@@ -82,6 +82,34 @@ git -C <path> rev-parse --show-toplevel
 - 链接 worktree 的 `.git` 是文件，不是目录；不要误判为未初始化仓库。
 - 比较路径前先 `cd <path> && pwd -P` 归一化；macOS 的 `/var` 与 `/private/var` 可能指向同一目录。
 - 看到不认识的路径、分支或未提交改动时先停，确认归属；不要删除或 reset 别人的 checkout。
+
+## 多 worktree 并行调试（共用一份 core 数据）
+
+多个 worktree 同时调试 Web 时，所有实例连**同一个开发用 core**，每个 worktree 起自己的 Companion 和 Web，状态目录与端口各自独立。不默认连日常 core：布局存在 core 的文档里，某个分支写坏布局会波及日常数据。
+
+目标形态是 SIGO-161 的 `pnpm dev`：默认复用共享开发 core、端口自动分配、退出只清本实例，落地后本节改写为那套命令。在它落地前，按下面的现行做法（2026-11-28 实测：两套 Companion 连同一 core 互不干扰）：
+
+```sh
+# 1. 只起一次共享 core（谁起谁负责最后 down），记下 ROOT
+SHARED=$(bash tooling/accept/isolated-core.sh up)
+
+# 2. 每个 worktree 各自执行（在该 worktree 根目录，已 pnpm build）
+. "$SHARED/env.sh"
+export SIGO_STATE_DIR="$PWD/.scratch/dev-state"   # 每个 worktree 独立，必须 0700
+mkdir -p -m 700 "$SIGO_STATE_DIR"
+MOBILE_SERVICE_PORT=0 WEB_PORT=0 node tooling/tests/mobile-account-site.ts \
+  > "$SIGO_STATE_DIR/site.log" 2>&1 &
+# READY 行给出本实例的 web= 地址；只 kill 这个 PID
+
+# 3. 全部结束后，由起 core 的人清理
+bash tooling/accept/isolated-core.sh down "$SHARED"
+```
+
+- 每个 worktree 的 `SIGO_STATE_DIR` 必须不同：单实例锁按状态目录加锁，共用会被拒绝启动。
+- 端口一律给 `0`，避免与其他 worktree 冲突。
+- 各实例经各自的本地账号服务登录，浏览器设备钥按来源（含端口）隔离，不会互相覆盖。
+- 实例 A 里输入抢走输入权时，实例 B 只看到尺寸变化、写不出是谁；与直连 core 的 CLI 输入是同一条已记录的产品边界。
+- 正式验收仍按 `web` / `desktop` skill 用每次独立的隔离 core，不用共享 core 出证据。
 
 ## 删除
 
