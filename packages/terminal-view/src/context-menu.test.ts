@@ -64,6 +64,35 @@ describe("右键菜单", () => {
     expect(focusables(m)).toHaveLength(1);
   });
 
+  test("菜单关闭后输入框重新贴住光标格，之后光标移动也继续跟随", async () => {
+    mounted = await mountForTest();
+    const m = mounted;
+    m.view.write("hello");
+    await nextFrame();
+    const textarea = textareaOf(m);
+    const { width, height } = m.view.cellSize;
+    const caretAt = () => ({
+      left: Number.parseFloat(textarea.style.left),
+      top: Number.parseFloat(textarea.style.top),
+    });
+
+    rightClick(m, 15, 4);
+    // 菜单开着时输出照常到达，输入框不被拉回光标格（菜单仍锚在鼠标处）。
+    m.view.write("!");
+    await nextFrame();
+    expect(caretAt()).not.toEqual({ left: 6 * width, top: 0 });
+    // 菜单关闭（失焦之外的任何关闭方式都一样）：按 Esc 关掉菜单后的第一次按键。
+    textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true }));
+    expect(caretAt()).toEqual({ left: 6 * width, top: 0 });
+    expect(textarea.style.position).toBe("absolute");
+
+    m.view.write("\r\nab");
+    await nextFrame();
+    expect(caretAt()).toEqual({ left: 2 * width, top: height });
+    expect(document.activeElement).toBe(textarea);
+    expect(focusables(m)).toHaveLength(1);
+  });
+
   test("菜单关闭后直接打字：按键照常送出，输入框归位", async () => {
     mounted = await mountForTest();
     const m = mounted;
