@@ -54,7 +54,7 @@ async function waitingForApproval(client: EnvironmentClient, waiting: WaitingApp
  * 用户点开电脑就看到终端。环境要求批准时显示核对码并轮询，
  * 批准后自动打开；过期后重新请求换一个新码；被拒绝后停在「已拒绝」。
  */
-async function readRemoteEnvironment(
+export async function readRemoteEnvironment(
   client: EnvironmentClient,
   view: "terminals" | "devices",
   signal: AbortSignal,

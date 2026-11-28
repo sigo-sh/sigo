@@ -5,21 +5,27 @@ import {
   type TerminalDirectory,
   type TerminalInbox,
 } from "@sigo/terminals/contract";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { skipToken, useQueries, useQuery } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 import { useState } from "react";
 import { z } from "zod";
 
+import { accountEnvironmentsQuery, accountSessionQuery } from "../account/account-session.ts";
 import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { useDesktopAccount, useDesktopEnvironments } from "../desktop/use-desktop.ts";
-import { environmentClient } from "../environment/environment-api.ts";
+import {
+  computerClient,
+  environmentClient,
+  type EnvironmentClient,
+} from "../environment/environment-api.ts";
+import { readRemoteEnvironment } from "../environment/use-environment.ts";
 import type { InboxState } from "../inbox/inbox-api.ts";
 import { useWorkbench } from "./workbench-context.ts";
 
-// 侧栏按电脑汇总（路线文档「电脑与 core」、SIGO-112）：登录账号后桌面列出账号下所有电脑，
-// 本机直连，其他电脑经主进程和中继读目录、布局（含仓库投影）和 Inbox；未登录时只有本机，不显示筛选。
-// Web 一页只打开一台电脑，就是这一台。
+// 侧栏按电脑汇总（路线文档「电脑与 core」、SIGO-112）：登录账号后桌面和本机浏览器列出账号下所有电脑，
+// 本机直连，其他电脑经中继读目录、布局（含仓库投影）和 Inbox（桌面经主进程，本机浏览器经 Web 的中继客户端，
+// SIGO-163）；未登录时只有本机，不显示筛选。托管 Web 一页只打开一台电脑，就是这一台。
 
 export type ComputerStatus =
   /** 读得到目录。 */
@@ -104,6 +110,50 @@ async function discoverLocal(desktop: DesktopWorkbench | undefined) {
   return terminalDirectorySchema.parse(await desktop?.discover());
 }
 
+/** 本机浏览器读本机目录（主区在看别的电脑时）：同源 `/api`，本机主人 cookie。 */
+async function readLocalDirectory(client: EnvironmentClient, signal: AbortSignal) {
+  return terminalDirectorySchema.parse(
+    await client.api.post("/api/terminals", { json: {}, signal }).json(),
+  );
+}
+
+/**
+ * 本机浏览器经中继读账号下另一台电脑的目录：与主区打开电脑同一套接入（设备钥在 IndexedDB，首次经 grant），
+ * 等待批准、被拒归成与桌面相同的失败原因。
+ */
+async function readRelayDirectory(client: EnvironmentClient, signal: AbortSignal) {
+  const state = await readRemoteEnvironment(client, "terminals", signal);
+  if (state.kind === "directory") return state.directory;
+  if (state.kind === "approval")
+    throw new ComputerUnavailable("approval_pending", state.waiting.code);
+  if (state.kind === "refused") throw new ComputerUnavailable(state.reason);
+  throw new ComputerUnavailable("unavailable");
+}
+
+/**
+ * 本机浏览器登录了所选服务时，账号「我的电脑」里的电脑（SIGO-163）。托管 Web 与桌面不读（`service` 为
+ * undefined）：托管 Web 一页一台，桌面经主进程读账号。与账号页共用同一份会话与列表缓存。
+ */
+function useBrowserAccountComputers(service: URL | undefined) {
+  const sessionOptions = service && accountSessionQuery(service);
+  const session = useQuery({
+    queryKey: sessionOptions?.queryKey ?? ["account", "none"],
+    queryFn: sessionOptions?.queryFn ?? skipToken,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+  const signedIn = Boolean(service && session.data);
+  const listOptions = signedIn && service ? accountEnvironmentsQuery(service) : undefined;
+  const environments = useQuery({
+    queryKey: listOptions?.queryKey ?? ["account-environments", "none"],
+    queryFn: listOptions?.queryFn ?? skipToken,
+    retry: false,
+    refetchInterval: listOptions?.refetchInterval ?? false,
+  });
+  return { signedIn, listed: signedIn ? (environments.data?.environments ?? []) : [] };
+}
+
 /**
  * 侧栏的电脑列表：本机（或 Web 当前那台）在前，其余按账号「我的电脑」的顺序。
  * `current` 是主区正在显示的那台电脑的目录。
@@ -113,30 +163,47 @@ export function useComputers(current: TerminalDirectory | undefined): {
   /** 已登录账号：显示「全部电脑」筛选。 */
   signedIn: boolean;
 } {
-  const { host, local: currentIsLocal, environmentId, localEnvironmentId } = useWorkbench();
+  const workbench = useWorkbench();
+  const { host, local: currentIsLocal, environmentId, localEnvironmentId } = workbench;
   const desktop = useDesktopBridge();
-  // 桌面主区正在看的另一台电脑；主区是本机（或在 Web 上）时为 undefined。
-  const desktopComputer = host && !currentIsLocal ? environmentId : undefined;
-  const signedIn = useDesktopAccount().data?.kind === "signed_in";
-  const listed = useDesktopEnvironments(signedIn).data?.environments ?? [];
-  const remotes = signedIn ? listed.filter(({ self }) => !self) : [];
+  // 本机浏览器（有本机环境连接、没有 Host）：账号下的其他电脑经 Web 的中继客户端读。
+  const localBrowser = !host && localEnvironmentId !== undefined;
+  const browser = useBrowserAccountComputers(localBrowser ? workbench.service : undefined);
+  const desktopSignedIn = useDesktopAccount().data?.kind === "signed_in";
+  const desktopListed = useDesktopEnvironments(desktopSignedIn).data?.environments ?? [];
+  const signedIn = host ? desktopSignedIn : browser.signedIn;
+  // 主区正在看的另一台电脑；主区是本机（或在托管 Web 上）时为 undefined。
+  const remoteInMain = (host || localBrowser) && !currentIsLocal ? environmentId : undefined;
+  const remotes = !signedIn
+    ? []
+    : host
+      ? desktopListed.filter(({ self }) => !self)
+      : browser.listed.filter(({ id }) => id !== localEnvironmentId);
   const local = useQuery({
     queryKey: ["computer-directory", "local"],
-    queryFn: () => discoverLocal(desktop),
-    enabled: Boolean(desktopComputer),
+    queryFn: ({ signal }) =>
+      host || !localEnvironmentId
+        ? discoverLocal(desktop)
+        : readLocalDirectory(computerClient(workbench, localEnvironmentId), signal),
+    enabled: Boolean(remoteInMain),
     retry: false,
     refetchInterval: LOCAL_DIRECTORY_POLL_MS,
   });
   const directories = useQueries({
     queries: remotes.map(({ id }) => ({
       queryKey: ["computer-directory", id],
-      queryFn: ({ signal }: { signal: AbortSignal }) => readComputerDirectory(id, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        host
+          ? readComputerDirectory(id, signal)
+          : readRelayDirectory(computerClient(workbench, id), signal),
+      // 本机浏览器主区那台由工作台自己读，侧栏不再并行接入一次。
+      enabled: host || id !== remoteInMain,
       retry: false,
       refetchInterval: REMOTE_DIRECTORY_POLL_MS,
     })),
   });
-  // 没有 Host：一页只列主区这台电脑（本机浏览器经中继列账号下的电脑由 SIGO-163 接上）。
-  if (!host)
+  // 托管 Web：一页只列主区这台电脑。
+  if (!host && !localBrowser)
     return {
       signedIn: false,
       computers: current
@@ -153,30 +220,33 @@ export function useComputers(current: TerminalDirectory | undefined): {
           ]
         : [],
     };
-  const localDirectory = desktopComputer ? local.data : current;
-  const self = listed.find(({ self }) => self);
+  const localDirectory = remoteInMain ? local.data : current;
+  const self = desktopListed.find(({ self }) => self);
   const computers: Computer[] = [];
-  if (localDirectory || !desktopComputer)
+  if (localDirectory || !remoteInMain)
     computers.push({
       environmentId: localDirectory?.environmentId ?? localEnvironmentId ?? self?.id ?? "",
       name: localDirectory?.name || "这台电脑",
       local: true,
-      current: !desktopComputer,
+      current: !remoteInMain,
       status: "online",
       approvalCode: undefined,
       directory: localDirectory,
     });
   remotes.forEach(({ id, name, online }, index) => {
     const query = directories[index];
+    const inMain = id === remoteInMain;
     const directory =
-      query?.data ??
-      (id === desktopComputer && current?.environmentId === id ? current : undefined);
+      query?.data ?? (inMain && current?.environmentId === id ? current : undefined);
     computers.push({
       environmentId: id,
       name,
       local: false,
-      current: id === desktopComputer,
-      status: computerStatus(query?.error, online, Boolean(query?.data)),
+      current: inMain,
+      status:
+        inMain && !host && current
+          ? "online"
+          : computerStatus(query?.error, online, Boolean(query?.data)),
       approvalCode: query?.error instanceof ComputerUnavailable ? query.error.code : undefined,
       directory,
     });

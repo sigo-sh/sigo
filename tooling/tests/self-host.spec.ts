@@ -41,7 +41,6 @@ async function tryService(page: Page, address: string) {
 
 test("填错服务地址时说明原因，仍停在当前服务的登录页", async ({ page }) => {
   const current = await site();
-  const otherWeb = await selfHosted({ webOrigin: "https://workbench.example.com" });
   const misdeclared = await selfHosted({
     webOrigin: current.webOrigin,
     declaredOrigin: "https://relay.example.com",
@@ -76,15 +75,8 @@ test("填错服务地址时说明原因，仍停在当前服务的登录页", as
     "这台服务器声明的地址是 relay.example.com，与填写的不一致。请检查它的 SIGO_SERVICE_ORIGIN。",
   );
 
-  await tryService(page, otherWeb.address.origin);
-  await expect(problem).toContainText("这台服务器只允许从 workbench.example.com 登录。");
-  const elsewhere = new URL(
-    (await problem
-      .getByRole("link", { name: "去 workbench.example.com 登录" })
-      .getAttribute("href")) ?? "",
-  );
-  expect(elsewhere.origin).toBe("https://workbench.example.com");
-  expect(elsewhere.searchParams.get("service")).toBe(otherWeb.address.origin);
+  // 「这台服务器只允许从 … 登录」（web_not_allowed）这里测不到：测试里托管 Web 在 127.0.0.1 上，服务一律接受
+  // 回环来源（本机工作台页面，SIGO-163）。判定本身由 apps/relay/test/service-switch.test.ts 覆盖。
 
   // 一直没离开当前服务。
   expect(new URL(page.url()).searchParams.get("service")).toBe(current.service.origin.origin);

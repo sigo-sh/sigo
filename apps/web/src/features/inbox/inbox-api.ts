@@ -11,6 +11,7 @@ import { useSyncExternalStore } from "react";
 import {
   computerClient,
   environmentKey,
+  type ComputerScope,
   workbenchProof,
   type EnvironmentClient,
 } from "../environment/environment-api.ts";
@@ -151,7 +152,7 @@ function subscribeInbox(client: EnvironmentClient, listener: () => void) {
 
 /** 一台电脑的 Inbox；还不知道是哪台电脑时为空。 */
 export function useComputerInbox(environmentId: string | undefined): InboxState {
-  const current = useWorkbench().client;
+  const current = useWorkbench();
   const client = environmentId ? computerClient(current, environmentId) : undefined;
   return useSyncExternalStore(
     (listener) => (client ? subscribeInbox(client, listener) : () => undefined),
@@ -174,7 +175,7 @@ function inboxSnapshot(clients: readonly EnvironmentClient[]): readonly InboxSta
 
 /** 侧栏按电脑汇总：各台电脑的 Inbox，顺序与传入的环境 id 一致。 */
 export function useInboxes(environmentIds: readonly string[]): readonly InboxState[] {
-  const current = useWorkbench().client;
+  const current = useWorkbench();
   const clients = environmentIds.map((environmentId) => computerClient(current, environmentId));
   return useSyncExternalStore(
     (listener) => {
@@ -192,7 +193,7 @@ export function useInboxes(environmentIds: readonly string[]): readonly InboxSta
  * 所有受信设备一致；这里不在本地先改，失败时由调用方提示。
  */
 export async function markInbox(
-  current: EnvironmentClient,
+  current: ComputerScope,
   entry: InboxEntry,
   action: InboxMarkAction,
   signal?: AbortSignal,

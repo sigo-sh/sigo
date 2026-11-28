@@ -163,7 +163,7 @@ export function CommandPalette({
   );
   const layouts = useQueries({
     queries: cores.map(({ environmentId, coreId }) =>
-      layoutQuery(computerClient(workbench.client, environmentId), coreId),
+      layoutQuery(computerClient(workbench, environmentId), coreId),
     ),
   });
   const layoutOf = new Map(

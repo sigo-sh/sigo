@@ -111,7 +111,7 @@ export function NewTerminalDialog({
   );
   const layouts = useQueries({
     queries: places.map(({ environmentId, coreId }) =>
-      layoutQuery(computerClient(workbench.client, environmentId), coreId),
+      layoutQuery(computerClient(workbench, environmentId), coreId),
     ),
   });
   // 布局查询按电脑、再按 core 平铺；逐台切回各自的 core 段。
@@ -137,7 +137,7 @@ export function NewTerminalDialog({
   const [id] = useState(() => crypto.randomUUID());
   const layoutComputer = target?.environmentId ?? computers[0]?.environmentId;
   const { layout, edit } = useLayout(
-    layoutComputer ? computerClient(workbench.client, layoutComputer) : undefined,
+    layoutComputer ? computerClient(workbench, layoutComputer) : undefined,
     target?.coreId ?? "",
   );
   const checked = presetOf(command);

@@ -28,7 +28,8 @@ export async function routeGitHub(
   github: ReturnType<typeof fakeGitHub>,
   approve = true,
 ) {
-  await page.route("**/v1/web/sign-in/github", async (route) => {
+  // 本机工作台页面登录时起点带 `?origin=`（落回本机页面），一并拦下。
+  await page.route(/\/v1\/web\/sign-in\/github(?:\?.*)?$/, async (route) => {
     const response = await route.fetch({ maxRedirects: 0 });
     const authorize = new URL(response.headers()["location"] ?? "");
     expect(authorize.origin + authorize.pathname).toBe(GITHUB_AUTHORIZE_URL);

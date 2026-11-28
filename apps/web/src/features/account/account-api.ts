@@ -4,6 +4,8 @@ import {
   type ServiceProbe as AccountServiceProbe,
 } from "@sigo/accounts/client";
 import {
+  isLoopbackOrigin,
+  WEB_SIGN_IN_ORIGIN_PARAM,
   WEB_SIGN_IN_PATH,
   type AccountProvider,
   type AccountSession,
@@ -64,8 +66,15 @@ async function withSession<T>(service: URL, run: (api: AccountApi) => Promise<T>
   }
 }
 
+/**
+ * 顶层跳去第三方登录的地址。本机工作台页面（回环来源）带上自己的 origin，服务登录完成后落回本页；
+ * 托管 Web 不带，落回服务配置的 Web。
+ */
 export function signInHref(service: URL, provider: AccountProvider) {
-  return new URL(`${WEB_SIGN_IN_PATH}/${provider}`, service).href;
+  const url = new URL(`${WEB_SIGN_IN_PATH}/${provider}`, service);
+  const page = pageOrigin();
+  if (isLoopbackOrigin(page)) url.searchParams.set(WEB_SIGN_IN_ORIGIN_PARAM, page);
+  return url.href;
 }
 
 /** 切换或打开服务时的判定：在元数据判定之外，还有填错格式和连不上两种情况。 */
