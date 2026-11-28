@@ -47,6 +47,7 @@ interface PaneCardProps extends Omit<React.ComponentProps<"section">, "title"> {
 /**
  * 工作台窗格卡片（PaneCard 画板，决策 0021–0027）：圆角 10、1px 环（阴影 token 自带，不占布局），焦点靠表面和阴影区分，
  * 非焦点内容不降不透明度；等你处理加琥珀描边。34px 头部：状态图标、标题、副标题、弹性空白、`actions`。
+ * 当前表面另以 `--pane-card-surface` 暴露给主体，终端拿它当默认底色，焦点切换时整卡一起变亮（决策 0023）。
  */
 function PaneCard({
   status,

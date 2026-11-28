@@ -3,6 +3,8 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   cellHasColor,
   cellIsBlank,
+  cellPixels,
+  hexToRgb,
   mountForTest,
   nextFrame,
   TEST_THEME,
@@ -33,5 +35,23 @@ describe("画面", () => {
     expect(cellHasColor(host, view, 0, 2, TEST_THEME.foreground)).toBe(true);
     expect(cellHasColor(host, view, 0, 2, TEST_THEME.red)).toBe(false);
     expect(cellIsBlank(host, view, 0, 3)).toBe(true);
+  });
+
+  test("换默认底色只换空格子的底，不清屏", async () => {
+    mounted = await mountForTest();
+    const { host, view } = mounted;
+    view.write(new TextEncoder().encode("\x1b[31mR\x1b[0m\r\nx"));
+    await nextFrame();
+    const backgroundPixel = (col: number, row: number) => cellPixels(host, view, col, row)[0];
+    expect(backgroundPixel(3, 0)).toEqual(hexToRgb(TEST_THEME.background));
+
+    view.setSurface("#202020");
+    await nextFrame();
+
+    // 空格子的底精确等于新底色；已经写下的文字和颜色还在，说明没重建终端状态。
+    expect(backgroundPixel(3, 0)).toEqual(hexToRgb("#202020"));
+    expect(backgroundPixel(4, 3)).toEqual(hexToRgb("#202020"));
+    expect(cellHasColor(host, view, 0, 0, TEST_THEME.red)).toBe(true);
+    expect(cellHasColor(host, view, 0, 1, TEST_THEME.foreground)).toBe(true);
   });
 });

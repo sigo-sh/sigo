@@ -65,6 +65,11 @@ export interface TerminalView {
   hasFocus(): boolean;
   /** 部分更新外观，输入先校验。改主题会重建终端引擎状态，画面清空，由调用方重放输出。 */
   setAppearance(update: TerminalAppearanceUpdate): void;
+  /**
+   * 只换默认底色（没有显式底色的格子），不重建终端状态、不清屏。
+   * 窗格卡片按焦点换表面时用（决策 0023）；颜色须 `#rgb` / `#rrggbb`。
+   */
+  setSurface(color: string): void;
   getScroll(): TerminalScroll;
   /** 设置视口离底部的行数，超出范围时夹到 [0, scrollbackLength]。 */
   scrollTo(offset: number): void;

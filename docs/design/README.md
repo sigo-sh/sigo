@@ -183,7 +183,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 - PaneCard 的 status、focused、title、meta 与画板同名；ptySize、note 放在 actions 插槽，notice 是节点（TakeoverBanner），footer 是节点（等你回复条 / 退出条 / 失联条三选一，exit 不单列），offline 是布尔值；status 多一个 done。对应关系见 apps/web/src/ui/pane-card.spec.md。理由：这几块带计时、重试、重新运行等行为，归 workbench 功能层；组件库只管卡片外观（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
 - 头部没有常驻的拆分 / 放大 / 关闭图标按钮，改由窗格菜单（⋯ 与右键菜单）给出。理由：沿用现有窗格菜单，本票只换外观和组件接口，不改交互（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
-- 终端主体的底色跟终端主题（surface-terminal），内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环。理由：主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
+- 终端主体的内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）。理由：主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑（SIGO-140 · Desktop status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false、Web status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false）
 
 ### 组件 · DeskSettingsNav 设置导航（DeskSettingsNav）
 

@@ -124,6 +124,33 @@ const paneByTitle = (page: Page, title: string) =>
     has: page.locator('[data-slot="pane-title"]', { hasText: title }),
   });
 
+/** 取终端画布右下角的底色像素（终端里只有左上角一个光标，右下角是空格子）。 */
+async function paneCanvasBackground(pane: Locator) {
+  return pane
+    .locator("canvas")
+    .first()
+    .evaluate((canvas) => {
+      const context = (canvas as HTMLCanvasElement).getContext("2d");
+      if (!context) throw new Error("画布取不到 2d 上下文");
+      const { width, height } = canvas as HTMLCanvasElement;
+      const { data } = context.getImageData(width - 8, height - 8, 1, 1);
+      return [data[0], data[1], data[2]];
+    });
+}
+
+/** token 的十六进制值转成画布读出的 RGB 三元组。 */
+async function tokenRgb(page: Page, name: string) {
+  return page.evaluate((name) => {
+    const hex = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    // 构建产物会把 #FFFFFF 压成 #fff。
+    const full = /^#[0-9a-f]{3}$/i.test(hex)
+      ? `#${hex.slice(1).replace(/./g, (digit) => digit + digit)}`
+      : hex;
+    const value = Number.parseInt(full.slice(1), 16);
+    return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
+  }, name);
+}
+
 test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧打开、窗格菜单不抢焦点", async ({ page }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   test.setTimeout(240_000);
@@ -155,6 +182,11 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     // B11：焦点窗格在右边时，键盘把焦点挪到左窗格的 `⋯`（菜单收起时 Radix 就是这样还焦点的），焦点窗格不变。
     await rightPane.getByRole("region", { name: "终端画面" }).click();
     await expect(rightPane).toHaveAttribute("data-focused", "true");
+    // 焦点靠表面（决策 0023）：终端默认底色跟着卡片底走，整张卡片一起变亮。
+    const cardSurface = await tokenRgb(page, "--surface-card");
+    const dimSurface = await tokenRgb(page, "--surface-card-dim");
+    await expect.poll(() => paneCanvasBackground(rightPane)).toEqual(cardSurface);
+    await expect.poll(() => paneCanvasBackground(leftPane)).toEqual(dimSurface);
     await leftPane.getByRole("button", { name: "窗格菜单" }).focus();
     await expect(leftPane.getByRole("button", { name: "窗格菜单" })).toBeFocused();
     await expect(rightPane).toHaveAttribute("data-focused", "true");
@@ -162,6 +194,9 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     // 完整走一遍：在左窗格菜单里选字号，菜单收起后马上点右窗格，焦点窗格留在右边。
     await leftPane.getByRole("button", { name: "窗格菜单" }).click();
     await expect(leftPane).toHaveAttribute("data-focused", "true");
+    // 焦点换到左边后两边底色跟着换，说明换表面没有重建终端（画面还在，见上面的 canvas 断言）。
+    await expect.poll(() => paneCanvasBackground(leftPane)).toEqual(cardSurface);
+    await expect.poll(() => paneCanvasBackground(rightPane)).toEqual(dimSurface);
     await page.getByRole("menuitem", { name: "字号" }).hover();
     await page.getByRole("menuitemradio", { name: "16 px" }).click();
     await rightPane.getByRole("region", { name: "终端画面" }).click();

@@ -27,7 +27,7 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 - `chatAvailable`：true / false
 - `requestMode`：keys / options
 
-`focused` 决定表面和阴影：焦点 `surface-card` + `elevation-lift`，非焦点 `surface-card-dim` + `elevation-rest`，内容不降不透明度。`status=attention` 时外加一圈 `status-attention-ring`，焦点卡片也加。`status=exited` 时状态图标换红叉、标题变 `fg-muted`。`chatAvailable=false` 时「对话」置灰并写悬停原因（默认「普通终端没有对话记录」，`chatUnavailableReason` 可换），主体留在终端。`requestMode` 只透传给对话视图里的请求卡片。对话视图里请求卡片取代等你回复条，调用方此时不传 `footer` 的等你回复条。
+`focused` 决定表面和阴影：焦点 `surface-card` + `elevation-lift`，非焦点 `surface-card-dim` + `elevation-rest`，内容不降不透明度。卡片把当前表面写成 `--pane-card-surface`，终端拿它当默认底色，焦点切换时整张卡片（含终端主体）一起变亮，不重建终端、不清屏。`status=attention` 时外加一圈 `status-attention-ring`，焦点卡片也加。`status=exited` 时状态图标换红叉、标题变 `fg-muted`。`chatAvailable=false` 时「对话」置灰并写悬停原因（默认「普通终端没有对话记录」，`chatUnavailableReason` 可换），主体留在终端。`requestMode` 只透传给对话视图里的请求卡片。对话视图里请求卡片取代等你回复条，调用方此时不传 `footer` 的等你回复条。
 
 ## Props 对应
 
@@ -107,4 +107,4 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 
 - 代码 props 只把 `status`、`focused`、`title`、`meta` 做成数据；`ptySize`、`note` 在 `actions` 插槽，`notice`、`footer`（含退出、失联）是节点，`offline` 是布尔值，`status` 多一个 `done`（SIGO-140）。
 - 头部没有常驻的拆分 / 放大 / 关闭图标按钮，由窗格菜单（`⋯` 与右键菜单）给出（SIGO-140）。
-- 终端主体底色跟终端主题（`surface-terminal`），内边距沿用终端画布现有留白、没按 14 / 16；`fitCols` 斜纹留边未实现；键盘切窗格时没有一次性的 `:focus-visible` 焦点环（SIGO-140）。
+- 终端主体的内边距沿用终端画布现有留白，没按字符格取 14 / 16；`fitCols` 的斜纹留边未实现；键盘切窗格时没有一次性的 `:focus-visible` 焦点环（SIGO-140）。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）。

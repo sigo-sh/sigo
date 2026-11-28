@@ -1,7 +1,13 @@
 import { CanvasRenderer } from "ghostty-web";
 import type { GhosttyTerminal } from "ghostty-web";
 
-import { ANSI_SLOTS, applyAppearanceUpdate, DEFAULT_APPEARANCE, wasmColor } from "./appearance.ts";
+import {
+  ANSI_SLOTS,
+  applyAppearanceUpdate,
+  DEFAULT_APPEARANCE,
+  parseThemeColor,
+  wasmColor,
+} from "./appearance.ts";
 import type { TerminalAppearance, TerminalAppearanceUpdate, TerminalTheme } from "./appearance.ts";
 import { installFocusAwareCursor } from "./cursor.ts";
 import { Emitter } from "./emitter.ts";
@@ -28,7 +34,9 @@ function wasmConfig(theme: TerminalTheme, scrollback: number) {
   return {
     scrollbackLimit: scrollback,
     fgColor: wasmColor(theme.foreground),
-    bgColor: wasmColor(theme.background),
+    // 默认底色不交给 wasm：空格子与 default 底留空(0)，由渲染器的 theme.background 画。
+    // 这样窗格换表面时只换渲染器底色，不必重建终端状态（决策 0023）。
+    bgColor: 0,
     cursorColor: wasmColor(theme.cursor),
     palette: ANSI_SLOTS.map((slot) => wasmColor(theme[slot])),
   };
@@ -54,6 +62,8 @@ class View implements TerminalView {
   readonly #shouldHandleKey: ((event: KeyboardEvent) => boolean) | undefined;
   #terminal: GhosttyTerminal;
   #appearance: TerminalAppearance;
+  /** 覆盖默认底色（窗格卡片表面）；undefined 时跟主题。只影响渲染器，不改终端状态。 */
+  #surface: string | undefined;
   #cols: number;
   #rows: number;
   #offset = 0;
@@ -237,9 +247,28 @@ class View implements TerminalView {
       this.#pointer.reset();
       this.#setOffset(0);
     }
+    this.#applyTheme();
     this.#renderer.resize(this.#cols, this.#rows);
     this.#forceFull = true;
     this.#render();
+  }
+
+  setSurface(color: string): void {
+    this.#assertOpen();
+    const next = parseThemeColor(color);
+    if (next === this.#surface) return;
+    this.#surface = next;
+    // 只换渲染器的默认底色：空格子和没有显式底的格子跟着变，画面内容不动。
+    this.#applyTheme();
+    this.#forceFull = true;
+    this.#render();
+  }
+
+  #applyTheme() {
+    const { theme } = this.#appearance;
+    this.#renderer.setTheme(
+      this.#surface === undefined ? theme : { ...theme, background: this.#surface },
+    );
   }
 
   getScroll(): TerminalScroll {
@@ -412,7 +441,7 @@ class View implements TerminalView {
         fontFamily: this.#appearance.fontFamily,
         fontSize: this.#appearance.fontSize,
         foreground: this.#appearance.theme.foreground,
-        background: this.#appearance.theme.background,
+        background: this.#surface ?? this.#appearance.theme.background,
       });
     }
   }

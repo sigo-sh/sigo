@@ -115,6 +115,17 @@ export function applyAppearanceUpdate(
   };
 }
 
+/** 校验单个终端颜色；窗格换默认底色时用，规则与主题里的颜色一致。 */
+export function parseThemeColor(value: unknown): string {
+  const result = color.safeParse(value);
+  if (!result.success) {
+    throw new InvalidTerminalAppearance(
+      result.error.issues.map((issue) => `${issue.path.join(".") || "(根)"}: ${issue.message}`),
+    );
+  }
+  return result.data;
+}
+
 /** 颜色转成 Ghostty wasm 的建终端配置（0xRRGGBB，0 表示默认）。 */
 export function wasmColor(value: string | undefined): number {
   if (!value) return 0;

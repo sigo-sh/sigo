@@ -80,6 +80,12 @@ function sameHolder(left: ControlHolder | undefined, right: ControlHolder | unde
   return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 }
 
+/** 外层窗格卡片当前表面（决策 0023）；不在卡片里（单个终端页）返回空串。 */
+function cardSurface(container: HTMLElement | null) {
+  const card = container?.closest<HTMLElement>('[data-slot="pane-card"]');
+  return card ? getComputedStyle(card).getPropertyValue("--pane-card-surface").trim() : "";
+}
+
 /** 接管后终端铺满视口：视口由窗格区撑开（不限高），行列按视口内尺寸和字宽算。 */
 function preferredGrid(viewport: HTMLElement, terminal: TerminalView): TerminalGrid {
   const { width, height } = terminal.cellSize;
@@ -99,6 +105,7 @@ export function TerminalObserver({
   viewportKey,
   paneFontSize,
   frame,
+  cardFocused,
   exited = false,
   paneId,
   onViewers,
@@ -114,6 +121,11 @@ export function TerminalObserver({
   paneFontSize?: number | undefined;
   /** 布局窗格把尺寸和控制提示放进自己的标题栏；没有时（单个终端页）放在终端上方一行。 */
   frame?: (chrome: TerminalChrome, view: ReactNode) => ReactNode;
+  /**
+   * 外层窗格卡片是否焦点（决策 0023）：终端默认底色跟随卡片表面，焦点切换时整卡一起变亮。
+   * 单个终端页没有卡片，不传。
+   */
+  cardFocused?: boolean;
   /**
    * 进程已退出（目录里的终端已结束）：不再连接，保留看着它退出时的最后一帧，不显示控制提示和断线提示；
    * 退出条由窗格给出。
@@ -357,6 +369,12 @@ export function TerminalObserver({
       viewer.look = look;
       // 视口留白（终端画布外的边距和横向滚动区）跟画布同底。
       container?.style.setProperty("--surface-terminal", theme.background ?? "");
+      // 窗格卡片里，终端默认底色跟着卡片表面（决策 0023）：焦点切换整卡一起变亮。
+      const surface = cardSurface(container);
+      if (surface) {
+        view.setSurface(surface);
+        container?.style.setProperty("--surface-terminal", surface);
+      }
       viewer.terminal = view;
       // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
       // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
@@ -482,6 +500,19 @@ export function TerminalObserver({
   useEffect(() => {
     applyFont();
   }, [fontSize, fontFamily]);
+
+  // 焦点换窗格时只换终端默认底色（renderer），不重建终端、不清屏。
+  const applyCardSurface = useEffectEvent(() => {
+    const container = viewport.current;
+    const terminal = connection.current?.terminal;
+    const surface = cardSurface(container);
+    if (!container || !terminal || !surface) return;
+    terminal.setSurface(surface);
+    container.style.setProperty("--surface-terminal", surface);
+  });
+  useEffect(() => {
+    applyCardSurface();
+  }, [cardFocused]);
 
   // 远端电脑失联：终端流断了但画面还在，调暗后在底部说明（DeskStatePanes）；恢复后由上层换 key 重连。
   const computer = coreLink.computer;

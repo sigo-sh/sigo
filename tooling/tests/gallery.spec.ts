@@ -141,3 +141,26 @@ for (const entry of GALLERY_ENTRIES) {
     });
   }
 }
+
+test("PaneCard 把当前表面交给主体：焦点 surface-card，非焦点 surface-card-dim（决策 0023）", async ({
+  page,
+}) => {
+  await openEntry(page, "pane-card", undefined, "dark");
+  const { cards, tokens } = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const read = (name: string) => root.getPropertyValue(name).trim();
+    return {
+      cards: [...document.querySelectorAll<HTMLElement>('[data-slot="pane-card"]')]
+        .slice(0, 2)
+        .map((card) => ({
+          focused: card.dataset["focused"],
+          surface: getComputedStyle(card).getPropertyValue("--pane-card-surface").trim(),
+        })),
+      tokens: { card: read("--surface-card"), dim: read("--surface-card-dim") },
+    };
+  });
+  expect(cards).toEqual([
+    { focused: "true", surface: tokens.card },
+    { focused: "false", surface: tokens.dim },
+  ]);
+});
