@@ -811,8 +811,12 @@ test.describe("桌面汇总账号下的电脑", () => {
     const dot = tokyo.locator('[data-slot="status-dot"]').first();
     await expect(dot).toHaveAttribute("title", "在线", { timeout: 45_000 });
 
+    // 在线点可能先按账号列表的在线状态亮起：等桌面真正经中继接入（读到那台电脑的 Space、设备列表里有它）。
+    await expect(spaceRow(tokyo, "beta")).toBeVisible({ timeout: 45_000 });
+    const listedDevice = () => /^\s+([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
+    await expect.poll(listedDevice, { timeout: 30_000 }).toBeDefined();
     // 那台电脑撤销本机：下一次读目录被拒，组头写「无法访问」并给「重试」。
-    const desktopDevice = /^\s+([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
+    const desktopDevice = listedDevice();
     expect(desktopDevice).toBeDefined();
     expect(runDevices(remote.env, "revoke", desktopDevice!).code).toBe(0);
     await expect(dot).toHaveAttribute("title", "无法访问", { timeout: 45_000 });
