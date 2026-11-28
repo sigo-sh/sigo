@@ -8,13 +8,7 @@ import { loadEnvironmentId } from "@sigo/environment/server";
 
 import { DEV_USAGE, DevUsageError, parseDevArguments, type CoreChoice } from "./arguments.ts";
 import { DevCompanion } from "./companion-supervisor.ts";
-import {
-  devHome,
-  ensureSharedCore,
-  startIsolatedCore,
-  stopIsolatedCore,
-  type DevHome,
-} from "./dev-core.ts";
+import { devHome, ensureSharedCore, startIsolatedCore, type DevHome } from "./dev-core.ts";
 import { registerInstance } from "./instances.ts";
 import { startViteDev } from "./vite-dev.ts";
 import { repositoryRoot } from "./workspace-sources.ts";
@@ -69,8 +63,6 @@ interface ConnectedCore {
   kind: CoreChoice["kind"];
   socket: string;
   label: string;
-  /** 退出时要做的清理（只有本实例起的隔离 core 才有）。 */
-  release(): Promise<void>;
 }
 
 async function connectCore(choice: CoreChoice, home: DevHome): Promise<ConnectedCore> {
@@ -81,7 +73,6 @@ async function connectCore(choice: CoreChoice, home: DevHome): Promise<Connected
         kind: "shared",
         socket: home.socket,
         label: `共享开发 core（${started ? "刚启动" : "已在运行"}）`,
-        release: () => Promise.resolve(),
       };
     }
     case "isolated": {
@@ -89,8 +80,8 @@ async function connectCore(choice: CoreChoice, home: DevHome): Promise<Connected
       return {
         kind: "isolated",
         socket: isolated.socket,
+        // 由 startIsolatedCore 挂的看守在本进程退出后停掉并删除。
         label: "本实例的隔离 core（退出时删除）",
-        release: () => stopIsolatedCore(isolated.root),
       };
     }
     case "explicit":
@@ -100,7 +91,6 @@ async function connectCore(choice: CoreChoice, home: DevHome): Promise<Connected
         kind: "explicit",
         socket: choice.socket,
         label: "指定的 core（退出时不停）",
-        release: () => Promise.resolve(),
       };
   }
 }
@@ -122,7 +112,7 @@ async function main(): Promise<number> {
   mkdirSync(stateDirectory, { recursive: true, mode: 0o700 });
 
   const core = await connectCore(parsed.core, home);
-  const cleanups: (() => Promise<void> | void)[] = [() => core.release()];
+  const cleanups: (() => Promise<void> | void)[] = [];
   let cleaning: Promise<void> | undefined;
   const cleanup = () =>
     (cleaning ??= (async () => {

@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
@@ -10,7 +10,7 @@ import { repositoryRoot } from "./workspace-sources.ts";
 // 开发用 core（SIGO-161）。三种来源：
 // - 共享开发 core（默认）：固定会话名 `sigo-dev`，socket 与状态都在 `~/.sigo-dev`（`SIGO_DEV_HOME` 可改）下，
 //   与日常 core 隔离。第一个 `pnpm dev` 起它，之后的实例直接连；它不属于任何 worktree，只有 `pnpm dev:core stop` 停。
-// - `--isolated`：本实例经 `tooling/accept/isolated-core.sh` 起一次性隔离 core（与验收同一种隔离），退出时删掉。
+// - `--isolated`：本实例经 `tooling/accept/isolated-core.sh` 起一次性隔离 core（与验收同一种隔离），本实例进程退出后删掉。
 // - `--core <socket>`：显式连指定 core，开发入口不起也不停它。
 
 const run = promisify(execFile);
@@ -124,21 +124,31 @@ export async function sharedCoreStatus(
 
 const ISOLATED_CORE_SCRIPT = join(repositoryRoot, "tooling/accept/isolated-core.sh");
 
-/** `--isolated`：起一次性隔离 core，返回它的 ROOT（退出时交给 `stopIsolatedCore`）与 socket。 */
-export async function startIsolatedCore(): Promise<{ root: string; socket: string }> {
-  const { stdout } = await run("bash", [ISOLATED_CORE_SCRIPT, "up"], {
-    cwd: repositoryRoot,
-    env: scrubCoreEnvironment(process.env),
-  });
+/**
+ * `--isolated`：起一次性隔离 core，返回它的 ROOT 与 socket；同时挂一个脱离进程组的看守，
+ * 等 `owner` 进程退出后执行 `isolated-core.sh down`。不在本进程的退出处理里清：`pnpm dev` 被 Ctrl+C 时
+ * pnpm 会直接结束子进程，来不及跑完异步清理；强杀时也一样能清掉。
+ */
+export async function startIsolatedCore(
+  owner: number = process.pid,
+): Promise<{ root: string; socket: string }> {
+  const env = scrubCoreEnvironment(process.env);
+  const { stdout } = await run("bash", [ISOLATED_CORE_SCRIPT, "up"], { cwd: repositoryRoot, env });
   const root = stdout.trim();
   const socket = /^export HC_SOCKET="(.+)"$/m.exec(readFileSync(join(root, "env.sh"), "utf8"))?.[1];
   if (!socket) throw new Error(`隔离 core 的 env.sh 里没有 HC_SOCKET：${root}`);
+  const watchdog = spawn(
+    "bash",
+    [
+      "-c",
+      'while kill -0 "$1" 2>/dev/null; do sleep 0.5; done; exec bash "$2" down "$3"',
+      "sigo-dev-isolated-core",
+      String(owner),
+      ISOLATED_CORE_SCRIPT,
+      root,
+    ],
+    { cwd: repositoryRoot, env, detached: true, stdio: "ignore" },
+  );
+  watchdog.unref();
   return { root, socket };
-}
-
-export async function stopIsolatedCore(root: string): Promise<void> {
-  await run("bash", [ISOLATED_CORE_SCRIPT, "down", root], {
-    cwd: repositoryRoot,
-    env: scrubCoreEnvironment(process.env),
-  });
 }
