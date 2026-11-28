@@ -111,7 +111,7 @@ bash tooling/accept/isolated-core.sh desktop "$ROOT"
 
 侧栏 Spaces 按电脑分组（SIGO-101）由 `tooling/tests/desktop-spaces.spec.ts` 覆盖（需 `SIGO_TEST_DESKTOP=1` 和 `SIGO_TEST_HC`，约 15 秒）：`herdr-core/` 下两个隔离 core 的 Space 合并在主机名这一组下，界面文字和 aria-label / title 里都不出现 coreId，同名 Space 才附 core 名，组头 `+` 新建的 Space 用 `doc.get` 核对写进所选 core；Spaces 段不超过侧栏 45%、单独滚动、可折叠。登录后在 Web 经中继再验分组和 `+`。
 
-接力（SIGO-79）由 `tooling/tests/desktop-handoff.spec.ts` 覆盖（只需 `SIGO_TEST_DESKTOP=1`，约 50 秒）：工作台焦点经宿主通道报给托管 Companion，锁屏 / 解锁用 `app.evaluate(({ powerMonitor }) => powerMonitor.emit("lock-screen"))` 注入，**不锁真实屏幕**。断言只扫一眼不产生、聚焦超过 30 秒后锁屏经中继的 Inbox 流带上指向同一终端的 `handoff`、解锁或设备打开查看流后消失。手机卡片的界面验收走 mobile skill：桌面托管 Companion 挂到 `mobile-account-site.ts`（`MOBILE_SITE_COMPUTER=none` 后用 `sigo login` + 手机输短码挂上，再起桌面）。
+接力（SIGO-79）由 `tooling/tests/desktop-handoff.spec.ts` 覆盖（只需 `SIGO_TEST_DESKTOP=1`，约 50 秒）：工作台窗口经 `POST /api/handoff/focus` 把焦点报给 Companion，主进程把 powerMonitor 的离开状态经 `POST /api/handoff/presence` 报上去（ADR-0014），锁屏 / 解锁用 `app.evaluate(({ powerMonitor }) => powerMonitor.emit("lock-screen"))` 注入，**不锁真实屏幕**。断言只扫一眼不产生、聚焦超过 30 秒后锁屏经中继的 Inbox 流带上指向同一终端的 `handoff`、解锁或设备打开查看流后消失。手机卡片的界面验收走 mobile skill：桌面托管 Companion 挂到 `mobile-account-site.ts`（`MOBILE_SITE_COMPUTER=none` 后用 `sigo login` + 手机输短码挂上，再起桌面）。
 
 ```sh
 # 全量：lint + 类型 + 构建 + Playwright 夹具；桌面真实 core 用例需下面两个变量才执行

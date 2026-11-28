@@ -207,11 +207,11 @@ pnpm --filter @sigo/desktop start
 
 首次准备 Electron 时需要下载运行时。启动后，桌面从系统运行目录和 herdr-core 的本机状态目录发现 core，即使云端离线也能使用。本机有多个 core 时，在「已连上本机 herdr-core」旁点 **更改** 选一个；连不上 core 时点 **换一个 socket** 改选。选择保存在状态目录里，工作台、桌面托管的 Companion 和命令行 Companion 都按它取 core，重启后仍然保留。保存的 core 不在时显示「连不上本机 core」，不会悄悄换到别的 core。用绝对路径设置 `HC_SOCKET` 时它优先于保存的选择，此时桌面不提供改选。新启动的 core 可用 **Refresh terminals** 或 **立即重连** 重新发现。
 
-桌面和浏览器使用同一份 core 布局。选择终端后可新建标签、向右或向下分屏，使用 Tab 和 Enter 操作工作台。直接在终端里输入即接管，PTY 按当前窗口尺寸重排；按 Enter 可从终端输出进入键盘输入，按 Shift+Escape 返回输出。使用拼音输入时，可在 **Reply draft** 用回车确认候选，再按一次回车提交草稿。直连时，输入权约束当前桌面窗口；其他直连客户端和 Companion 仍可发送输入或调整 PTY 尺寸。
+桌面和浏览器使用同一份 core 布局。选择终端后可新建标签、向右或向下分屏，使用 Tab 和 Enter 操作工作台。直接在终端里输入即接管，PTY 按当前窗口尺寸重排；按 Enter 可从终端输出进入键盘输入，按 Shift+Escape 返回输出。使用拼音输入时，可在 **Reply draft** 用回车确认候选，再按一次回车提交草稿。桌面窗口和本机浏览器、手机一样是本机 Companion 的客户端，接管由它统一裁决；直连 core 的 CLI 仍可发送输入或调整 PTY 尺寸。
 
 关闭窗格、关闭窗口和退出 Sigo 都会断开相应的查看连接。程序继续由 core 运行，重新打开 Sigo 后可从终端列表找回。在 core 中使用 `hc kill <终端地址>` 可结束程序。
 
-桌面在后台托管一个 Companion（Electron utility process），它和工作台发现同一组本机 core，状态目录同样取 `SIGO_STATE_DIR`（默认 `~/.sigo`），本机监听端口由系统分配。设置 `SIGO_SERVICE_ORIGIN` 后，工作台显示「使用 GitHub 继续」等登录按钮：在系统浏览器里登录后经 `sh.sigo.desktop:` 深链回到桌面，桌面用环境密钥把这台电脑挂到账号，Companion 随即接入中继，Web「我的电脑」里显示在线。不登录或断网时，桌面仍直接发现本机 core，不经过 Companion。关闭所有窗口后 Sigo 和 Companion 继续运行：所有平台都有托盘图标（macOS 在菜单栏），第一行显示 Companion 状态，可从这里打开窗口或退出，macOS 另可从 Dock 找回窗口。退出 Sigo 时 Companion 一起停止；在线时无论从托盘、应用菜单、Dock 还是 Cmd+Q 退出都会先确认，系统关机或注销时不确认。同一状态目录上不能再运行 `sigo start`：后起的 Companion 会说明持有者并退出。
+桌面在后台托管一个 Companion（Electron utility process），它和工作台发现同一组本机 core，状态目录同样取 `SIGO_STATE_DIR`（默认 `~/.sigo`），本机监听端口由系统分配。设置 `SIGO_SERVICE_ORIGIN` 后，工作台显示「使用 GitHub 继续」等登录按钮：在系统浏览器里登录后经 `sh.sigo.desktop:` 深链回到桌面，桌面用环境密钥把这台电脑挂到账号，Companion 随即接入中继，Web「我的电脑」里显示在线。工作台窗口也经这个 Companion 访问本机 core（主进程以本机主人身份经 loopback 转发），不登录或断网时照样可用；Companion 意外退出时画面短暂断开，桌面重启它后页面自动重连。关闭所有窗口后 Sigo 和 Companion 继续运行：所有平台都有托盘图标（macOS 在菜单栏），第一行显示 Companion 状态，可从这里打开窗口或退出，macOS 另可从 Dock 找回窗口。退出 Sigo 时 Companion 一起停止；在线时无论从托盘、应用菜单、Dock 还是 Cmd+Q 退出都会先确认，系统关机或注销时不确认。同一状态目录上不能再运行 `sigo start`：后起的 Companion 会说明持有者并退出。
 
 在有图形会话的环境中，可用真实 core 跑桌面端到端验收。测试会创建并停止隔离的 core。
 

@@ -22,7 +22,7 @@ import {
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
 // G7（SIGO-115）：查看者在场。环境（Companion、桌面宿主）按打开着的查看流汇总「终端地址 → 谁在看」，
-// 随受信查看流的控制事件下发，每条流看到的是除自己以外的查看者；桌面工作台和同机 Companion 经宿主通道互相转告。
+// 随受信查看流的控制事件下发，每条流看到的是除自己以外的查看者；桌面工作台是同一个 Companion 的客户端，在场由它统一投影（ADR-0014）。
 // 设备在 Node 侧直接走端到端加密隧道（与 control-holder.spec 同一写法），界面断言标签栏的「<设备名> 正在查看」。
 
 test.setTimeout(120_000);

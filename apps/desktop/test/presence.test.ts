@@ -1,6 +1,6 @@
+import type { HandoffPresence } from "@sigo/terminals/contract";
 import { expect, test } from "vitest";
 
-import type { DesktopPresence } from "../src/companion-messages.ts";
 import { trackPresence, type IdleState } from "../src/presence.ts";
 
 // 接力用的「已离开」判定：锁屏 / 睡眠 / 空闲算离开，解锁 / 唤醒后活动 / 恢复活动算回来。
@@ -10,7 +10,7 @@ function start(initial: IdleState = "active") {
   let state = initial;
   const changes: boolean[] = [];
   const presence = trackPresence(
-    ({ away }: DesktopPresence) => changes.push(away),
+    ({ away }: HandoffPresence) => changes.push(away),
     () => state,
   );
   return {

@@ -32,3 +32,28 @@ export const handoffSchema: z.ZodType<Handoff> = z.object({
   leftAt: timestamp,
   expiresAt: timestamp,
 });
+
+/**
+ * 本机主人报告最后聚焦的终端（`POST /api/handoff/focus`，ADR-0014）：没有聚焦任何终端时为 null，
+ * `since` 是聚焦起点（毫秒）。Companion 重启后客户端按原起点补报，接力结果不变。
+ */
+export interface HandoffFocus {
+  terminal: Pick<TerminalReference, "coreId" | "address"> | null;
+  since: number;
+}
+
+export const handoffFocusSchema: z.ZodType<HandoffFocus> = z.object({
+  terminal: terminalReferenceSchema.pick({ coreId: true, address: true }).nullable(),
+  since: timestamp,
+});
+
+/** 本机主人报告电脑锁屏 / 空闲（away）或用户回来，与发生时间（`POST /api/handoff/presence`）。 */
+export interface HandoffPresence {
+  away: boolean;
+  at: number;
+}
+
+export const handoffPresenceSchema: z.ZodType<HandoffPresence> = z.object({
+  away: z.boolean(),
+  at: timestamp,
+});

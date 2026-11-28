@@ -26,6 +26,21 @@ test("包边界按包名区分同名部署目录和 context 目录", () => {
   assert.ok(checkBoundary(root, connector, "@sigo/relay/src/contract.js"));
 });
 
+test("桌面主进程不依赖环境服务端入口，只有托管 Companion 的 utility process 入口可以", () => {
+  const main = resolve(root, "apps/desktop/src/main.ts");
+  const hosted = resolve(root, "apps/desktop/src/companion-process.ts");
+  for (const specifier of [
+    "@sigo/terminals/server",
+    "@sigo/notifications/server",
+    "@sigo/companion/workbench",
+    "@sigo/companion/daemon",
+  ])
+    assert.ok(checkBoundary(root, main, specifier), specifier);
+  assert.equal(checkBoundary(root, main, "@sigo/terminals/contract"), null);
+  assert.equal(checkBoundary(root, main, "@sigo/environment/server"), null);
+  assert.equal(checkBoundary(root, hosted, "@sigo/companion/daemon"), null);
+});
+
 test("禁用注释必须写原因", async () => {
   const { missingDisableReason } = await import("../oxlint-plugin-sigo.mjs");
   assert.ok(missingDisableReason(" oxlint-disable-next-line eslint/no-debugger"));

@@ -1,4 +1,4 @@
-import type { DesktopPresence } from "./companion-messages.ts";
+import type { HandoffPresence } from "@sigo/terminals/contract";
 
 /** 系统空闲状态（与 Electron `powerMonitor.getSystemIdleState` 同值）。 */
 export type IdleState = "active" | "idle" | "locked" | "unknown";
@@ -25,7 +25,7 @@ function awayIn(state: IdleState) {
  * 起步时按当时的空闲状态报一次（启动时电脑可能已空闲或锁屏），之后只在离开状态翻转时回调。
  */
 export function trackPresence(
-  onChange: (presence: DesktopPresence) => void,
+  onChange: (presence: HandoffPresence) => void,
   idleState: () => IdleState,
 ): Presence {
   let idle = idleState();

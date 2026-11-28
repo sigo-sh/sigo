@@ -47,8 +47,6 @@ export interface DesktopWorkbench {
   };
   /** 首次启动引导：是否还要显示；走完后记下，之后的启动直接进工作台。 */
   onboarding: { state(): Promise<unknown>; complete(): Promise<unknown> };
-  /** 接力：报告最后聚焦的终端（core + 地址，没有为 null）。 */
-  reportFocus(terminal: { coreId: string; address: string } | null): Promise<void>;
   /** 「添加手机」：签一张新码（作废上一张）、查看当前码、关掉时作废。 */
   addPhone: { start(): Promise<unknown>; status(): Promise<unknown>; stop(): Promise<void> };
   /** 「开机时在后台启动 Sigo」：读写系统登录项。 */

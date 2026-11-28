@@ -22,7 +22,7 @@ import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environ
 import { installTunnelProbe } from "./tunnel-probe.ts";
 
 // SIGO-72：另一方接管终端时，经中继查看的设备从控制事件里知道是谁接走的。
-// 受信设备接管带它在环境里的显示名；同机桌面工作台直连 core 接管经宿主通道告知 Companion，显示为「这台电脑」。
+// 受信设备接管带它在环境里的显示名；桌面工作台是同一个 Companion 的本机主人客户端（ADR-0014），接管显示为「这台电脑」。
 // 设备在 Node 侧直接走端到端加密隧道，探针字节从终端画面的 KEYS[...] 读（协议夹具与真实 hc 探针同形）。
 
 test.setTimeout(120_000);

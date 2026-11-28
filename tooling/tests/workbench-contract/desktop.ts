@@ -1,41 +1,45 @@
-import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-import { LocalWorkbench, type WorkbenchWindow } from "../../../apps/desktop/src/local-workbench.ts";
-import { loadEnvironmentId } from "../../../contexts/environment/src/server.ts";
+import { startCompanion } from "../../../apps/companion/src/daemon.ts";
+import { CompanionClient } from "../../../apps/desktop/src/companion-client.ts";
+import {
+  serveWorkbenchApi,
+  type WorkbenchWindow,
+} from "../../../apps/desktop/src/workbench-protocol.ts";
 import { localOwnerClient, type WorkbenchTransport } from "./harness.ts";
 
-// 桌面协议（`sigo-local://workbench/api/…` 当前的处理方式，ADR-0011）：主进程直连 core，协议 handler 把请求交给
-// `LocalWorkbench.serve`。这里不起 Electron，直接以同一入口驱动：窗口身份（独占分区、当前窗口）由协议 handler
-// 核对，适配器只模拟「当前窗口」——开新客户端就是开新窗口，旧窗口随之关闭，与桌面一次一个工作台窗口一致。
+// 桌面协议（`sigo-local://workbench/api/…`，ADR-0011、ADR-0014）：协议 handler 把请求经 loopback 转给这台电脑
+// 唯一的 Companion，以本机主人身份。这里不起 Electron，直接以同一入口驱动：窗口身份（独占分区、当前窗口）
+// 由协议 handler 核对，适配器只开「窗口」——每个窗口一个本机主人会话，与本机浏览器、中继共用同一个裁决者。
 
 export const desktopProtocol: WorkbenchTransport = {
   name: "桌面协议",
   identity: "本机主人",
-  multiClient:
-    "桌面协议只服务当前工作台窗口；桌面与其他客户端的争抢经宿主同步消息转告，SIGO-162 改由同一 Companion 裁决后再纳入",
-  deviations: {
-    "oversized-body":
-      "桌面协议对超限请求体回 413 空体（协议层拒绝），Companion 回 JSON payload_too_large；SIGO-162 改转发 Companion 后消除",
-    "inbox-snapshot":
-      "桌面协议没有 /api/inbox（Inbox 快照、快速回复只在 Companion），回 404 not_found；SIGO-162 改连 Companion 后消除",
-  },
+  multiClient: true,
+  deviations: {},
   async start({ root, core }) {
     const stateDirectory = join(root, "desktop-state");
-    const environmentId = loadEnvironmentId(stateDirectory);
-    const local = new LocalWorkbench({
-      coreSource: [core.socketPath],
-      environmentId,
+    const started = await startCompanion({
+      host: "desktop",
       stateDirectory,
+      coreSockets: [core.socketPath],
+      // 状态目录没挂账号、也不给中继地址：只有本机监听。
+      port: 0,
     });
-    let window: WorkbenchWindow | undefined;
+    if (started.kind !== "started") throw new Error("Companion 没有启动。");
+    const { companion } = started;
+    const companionClient = new CompanionClient({ stateDirectory });
+    const environmentId = (await companion.tickets.issue()).environmentId;
+    const windows: WorkbenchWindow[] = [];
     const noRemote = () => Promise.reject(new Error("契约测试不经桌面转发其他电脑。"));
     return {
       environmentId,
       async client() {
-        window?.lifetime.abort();
-        const current: WorkbenchWindow = { lifetime: new AbortController(), id: randomUUID() };
-        window = current;
+        const window: WorkbenchWindow = {
+          lifetime: new AbortController(),
+          companion: companionClient.session(),
+        };
+        windows.push(window);
         return localOwnerClient(
           {
             async post(path, body, _session, signal) {
@@ -45,15 +49,20 @@ export const desktopProtocol: WorkbenchTransport = {
                 body,
                 signal,
               });
-              return { response: await local.serve(request, current, noRemote) };
+              return {
+                response: await serveWorkbenchApi(request, window, {
+                  environmentId,
+                  remote: noRemote,
+                }),
+              };
             },
           },
           { kind: "computer" },
         );
       },
       async stop() {
-        window?.lifetime.abort();
-        local.close();
+        for (const window of windows) window.lifetime.abort();
+        await companion.stop();
       },
     };
   },

@@ -1,0 +1,238 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+
+import {
+  issueLocalOwnerToken,
+  localWorkbenchUrl,
+  readLocalCredential,
+} from "../../contexts/access/src/server.ts";
+import { inboxEntryIdentity, inboxEntrySchema } from "../../contexts/terminals/src/contract.ts";
+import { cleanUp, startCore, type FixtureAgent } from "./core-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
+
+// SIGO-162：一台电脑一个环境服务（ADR-0014）。桌面窗口经 `sigo-local://` 协议、主进程 loopback 转发连到
+// utility process 里的 Companion，本机浏览器经 Companion 的 loopback 页面连到同一个 Companion：
+// 接管、查看、Inbox 标记只有一个裁决者。Companion 意外退出时宿主退避重启，页面不重载，自动重连回原终端。
+// 断言外部结果：两端界面文字、探针 keys、两端各自经自己的传输读到的 `/api/inbox`。
+
+test.setTimeout(120_000);
+
+const PROBE = "single-probe";
+/** 夹具 t7 上报的 Agent 状态：Inbox 里出现这一条。 */
+const AGENT: FixtureAgent = { state: "done", createdMs: 1_000, statusMs: 2_000, turn: 1 };
+
+function hex(text: string) {
+  return Buffer.from(text).toString("hex");
+}
+
+/** 桌面托管的 Companion（utility process）的进程号。 */
+function companionPids(app: ElectronApplication) {
+  return app.evaluate(({ app: electronApp }) =>
+    electronApp
+      .getAppMetrics()
+      .filter((metric) => metric.type === "Utility" && metric.name === "Sigo Companion")
+      .map((metric) => metric.pid),
+  );
+}
+
+/** 页面经自己的传输读 `/api/inbox` 里探针那一条是否已读（桌面经协议，浏览器经同源 loopback）。 */
+function probeRead(page: Page) {
+  return page.evaluate(async () => {
+    const response = await fetch("/api/inbox", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const inbox = (await response.json()) as {
+      entries: { reference: { address: string }; mark: { read: boolean } }[];
+    };
+    return inbox.entries.find(({ reference }) => reference.address === "t7")?.mark.read;
+  });
+}
+
+/** 打开探针终端页，点进画面后输入一段文字（首次输入即接管）。 */
+async function typeInto(page: Page, path: string, text: string) {
+  if (new URL(page.url()).pathname !== path) {
+    await page.evaluate((target) => {
+      history.pushState(null, "", target);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, path);
+  }
+  const output = page.getByRole("region", { name: "终端画面" });
+  await expect(output).toBeVisible({ timeout: 20_000 });
+  await output.press("Enter");
+  await page.keyboard.type(text);
+}
+
+/** 用 core 夹具起 t7（带 Agent 状态），放在桌面本机扫描的 `$XDG_RUNTIME_DIR/herdr-core/` 下。 */
+async function startProbeCore(root: string) {
+  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
+  return startCore(join(root, "core"), PROBE, join(root, "herdr-core", "default.sock"), {
+    agent: AGENT,
+  });
+}
+
+/** 桌面窗口里探针终端页的路径（本机环境 id + 夹具 core id）。 */
+async function probePath(page: Page) {
+  let path: string | undefined;
+  await expect(async () => {
+    const directory = (await page.evaluate(async () => {
+      const response = await fetch("/api/terminals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      return response.json();
+    })) as { environmentId: string; cores: { coreId: string; terminals: { address: string }[] }[] };
+    const core = directory.cores.find(({ terminals }) =>
+      terminals.some(({ address }) => address === "t7"),
+    );
+    expect(core).toBeDefined();
+    path = `/computers/${directory.environmentId}/terminals/${core!.coreId}/t7`;
+  }).toPass({ timeout: 20_000 });
+  return path!;
+}
+
+test("桌面与本机浏览器同时打开：同一个 Companion 裁决接管，Inbox 标记两边一致 @desktop", async ({
+  browser,
+}) => {
+  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+  test.skip(!!process.env.SIGO_TEST_HC, "Inbox 需要夹具上报 Agent 状态；真实 core 的探针不上报。");
+  const root = mkdtempSync("/tmp/sigo-single-");
+  const core = await startProbeCore(root);
+  let app: ElectronApplication | undefined;
+  const context = await browser.newContext();
+  try {
+    app = await launchDesktop(root);
+    const desktop = await app.firstWindow({ timeout: 10_000 });
+    const path = await probePath(desktop);
+
+    // 本机浏览器：像 `sigo open` 一样读状态目录里的本机凭据，签一次性 token 打开同一个 Companion 的本机页面。
+    const credential = readLocalCredential(join(root, "state"));
+    if (!credential) throw new Error("桌面托管的 Companion 没有写本机凭据。");
+    const page = await context.newPage();
+    await page.goto(localWorkbenchUrl(credential, issueLocalOwnerToken(credential)).href);
+    await expect(page.getByRole("contentinfo", { name: "状态栏" })).toContainText("1 台电脑在线", {
+      timeout: 20_000,
+    });
+
+    // 桌面先输入：接管落在探针上。
+    await typeInto(desktop, path, "D");
+    await expect
+      .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
+      .toContain(hex("D"));
+    // 浏览器再输入：同一个 Companion 收回桌面的输入权，桌面窗格写出「另一个窗格刚输入过」。
+    await typeInto(page, path, "B");
+    await expect
+      .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
+      .toContain(hex("B"));
+    await expect(desktop.locator('[data-slot="pane-other-input"]')).toHaveText(
+      "另一个窗格刚输入过",
+    );
+    // 桌面接回：浏览器那边同样看到别处输入。
+    await desktop.getByRole("region", { name: "终端画面" }).press("Enter");
+    await desktop.keyboard.type("C");
+    await expect
+      .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
+      .toContain(hex("C"));
+    await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText("另一个窗格刚输入过");
+
+    // Inbox 标记只有一个写入者：浏览器标记已读，桌面经协议读到的同一条也已读。
+    await expect.poll(() => probeRead(desktop), { timeout: 15_000 }).toBe(false);
+    const marked = await page.evaluate(
+      async (entry) => {
+        const response = await fetch("/api/inbox/mark", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mark: { action: "read", entry } }),
+        });
+        return response.status;
+      },
+      await desktopInboxIdentity(desktop),
+    );
+    expect(marked).toBe(200);
+    await expect.poll(() => probeRead(desktop), { timeout: 15_000 }).toBe(true);
+    expect(await probeRead(page)).toBe(true);
+  } finally {
+    await cleanUp(
+      () => context.close(),
+      () => app?.close(),
+      () => core.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+/** 桌面经协议读到的探针 Inbox 条目身份（标记接口要它）。 */
+async function desktopInboxIdentity(page: Page) {
+  const entry = await page.evaluate(async () => {
+    const response = await fetch("/api/inbox", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const inbox = (await response.json()) as { entries: { reference: { address: string } }[] };
+    return inbox.entries.find(({ reference }) => reference.address === "t7");
+  });
+  if (!entry) throw new Error("桌面的 Inbox 里没有探针终端。");
+  return inboxEntryIdentity(inboxEntrySchema.parse(entry));
+}
+
+test("Companion 进程被杀：画面短暂断开，宿主重启后自动重连回原终端，页面不重载、布局与草稿都在 @desktop", async () => {
+  test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
+  const root = mkdtempSync("/tmp/sigo-restart-");
+  const core = await startProbeCore(root);
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchDesktop(root);
+    const desktop = await app.firstWindow({ timeout: 10_000 });
+    const path = await probePath(desktop);
+    await typeInto(desktop, path, "1");
+    await expect
+      .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
+      .toContain(hex("1"));
+
+    // 页面状态标记：重载会丢掉它。命令面板里打了一半的查询是页面里的草稿，开着它经历重启。
+    await desktop.evaluate(() => Reflect.set(window, "sigoRestartMarker", true));
+    await desktop.getByRole("button", { name: "跳转到终端或 Space" }).click();
+    const palette = desktop.getByRole("combobox");
+    await expect(palette).toBeVisible();
+    await palette.fill("single");
+
+    const [pid] = await companionPids(app);
+    if (!pid) throw new Error("没有托管的 Companion 进程。");
+    process.kill(pid, "SIGKILL");
+    // 宿主退避重启（首次 1 秒）：出现新的 Companion 进程。
+    await expect
+      .poll(async () => (await companionPids(app!)).filter((next) => next !== pid), {
+        timeout: 20_000,
+      })
+      .toHaveLength(1);
+
+    // 页面没有重载：标记、打了一半的查询、所在的终端页都在；关掉面板继续输入，输入落到同一个探针。
+    expect(await desktop.evaluate(() => Reflect.get(window, "sigoRestartMarker"))).toBe(true);
+    await expect(palette).toHaveValue("single");
+    await desktop.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
+    expect(new URL(desktop.url()).pathname).toBe(path);
+    await expect
+      .poll(
+        async () => {
+          await desktop.getByRole("region", { name: "终端画面" }).press("Enter");
+          await desktop.keyboard.type("2");
+          return (await core.probe()).keys;
+        },
+        { timeout: 30_000, intervals: [1_000] },
+      )
+      .toContain(hex("2"));
+    await expect(desktop.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
+  } finally {
+    await cleanUp(
+      () => app?.close(),
+      () => core.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});

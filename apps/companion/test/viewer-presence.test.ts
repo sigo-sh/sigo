@@ -4,7 +4,7 @@ import { TerminalControl } from "@sigo/terminals/server";
 import { expect, test } from "vitest";
 
 // 在场投影（SIGO-115）：TerminalControl 按查看流记下谁在看某个终端，随控制事件告诉每条流「除了自己还有谁」，
-// 并把本实例的查看者告诉同机另一方（桌面宿主 ↔ Companion）。这里不接 core：查看流的登记不碰 core。
+// 桌面窗口、本机浏览器与设备都是同一个 Companion 的查看者。这里不接 core：查看流的登记不碰 core。
 
 const REFERENCE = { environmentId: "env", coreId: "core-a", address: "t1" };
 const PHONE: ControlHolder = { kind: "device", name: "Ada 的 iPhone" };
@@ -56,38 +56,21 @@ test("每条流看到的是别的会话，同一会话的多条流只算一个�
   stopPhone();
 });
 
-test("本实例的查看者告诉同机另一方，转告来的查看者出现在本实例各流的投影里，不再转回去", () => {
-  const announced: { address: string; viewers: ControlHolder[] }[] = [];
-  const terminals = control({
-    onViewersChange: ({ address }, viewers) => announced.push({ address, viewers }),
-  });
-  const desktop = stream();
-  const stop = terminals.watch(REFERENCE, "window", desktop.publish);
-  expect(announced).toEqual([{ address: "t1", viewers: [{ kind: "computer" }] }]);
+test("只有设备的查看流算「设备在看」，并在打开时报出查看者身份；别的终端不受影响", () => {
+  const opened: ControlHolder[] = [];
+  const terminals = control({ onObserve: (_target, viewer) => opened.push(viewer) });
+  const stopDesktop = terminals.watch(REFERENCE, "window", stream().publish);
+  expect(terminals.isObservedByDevice(REFERENCE)).toBe(false);
 
-  // Companion 转告手机在看：桌面这条流看到手机，但不会把手机当成本机查看者再转回去。
-  terminals.setRemoteViewers(REFERENCE, [PHONE]);
-  expect(desktop.last()?.viewers).toEqual([PHONE]);
-  expect(announced).toHaveLength(1);
-  // 同样的转告不重复发事件。
-  const count = desktop.events.length;
-  terminals.setRemoteViewers(REFERENCE, [PHONE]);
-  expect(desktop.events).toHaveLength(count);
-
-  terminals.setRemoteViewers(REFERENCE, []);
-  expect(desktop.last()).not.toHaveProperty("viewers");
-
-  stop();
-  expect(announced.at(-1)).toEqual({ address: "t1", viewers: [] });
-});
-
-test("先转告、后打开的流也能看到转告来的查看者；别的终端不受影响", () => {
-  const terminals = control();
-  terminals.setRemoteViewers(REFERENCE, [{ kind: "computer" }]);
   const phone = stream();
-  const other = stream();
-  terminals.watch(REFERENCE, "phone-session", phone.publish, PHONE);
-  terminals.watch({ ...REFERENCE, address: "t2" }, "phone-session", other.publish, PHONE);
+  const stopPhone = terminals.watch(REFERENCE, "phone-session", phone.publish, PHONE);
+  expect(terminals.isObservedByDevice(REFERENCE)).toBe(true);
+  expect(terminals.isObservedByDevice({ ...REFERENCE, address: "t2" })).toBe(false);
+  // 本机主人与手机在同一个裁决者下：手机看到「这台电脑」在看。
   expect(phone.last()?.viewers).toEqual([{ kind: "computer" }]);
-  expect(other.last()).not.toHaveProperty("viewers");
+  expect(opened).toEqual([{ kind: "computer" }, PHONE]);
+
+  stopPhone();
+  expect(terminals.isObservedByDevice(REFERENCE)).toBe(false);
+  stopDesktop();
 });

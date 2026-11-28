@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const tiers = new Set(["apps", "contexts", "packages", "tooling"]);
 const allowedTiers = {
@@ -69,8 +69,25 @@ export function checkBoundary(root, file, specifier) {
   if (source.tier === "apps" && ["web", "mobile"].includes(source.name) && entry === "/server") {
     return "Client code may import the contract entry, not the server entry.";
   }
+  // 一台电脑一个环境服务（ADR-0014）：桌面主进程不持有环境状态，环境服务只在 utility process 里的 Companion。
+  if (
+    source.tier === "apps" &&
+    source.name === "desktop" &&
+    environmentServices.has(specifier) &&
+    relative(source.path, file) !== join("src", "companion-process.ts")
+  ) {
+    return "The desktop main process is a Companion client; environment services live in the Companion.";
+  }
   return null;
 }
+
+/** 环境服务端入口：桌面里只有托管 Companion 的 utility process 入口能用。 */
+const environmentServices = new Set([
+  "@sigo/companion/daemon",
+  "@sigo/terminals/server",
+  "@sigo/notifications/server",
+  "@sigo/layout/server",
+]);
 
 export const boundaryRule = {
   meta: { schema: [], messages: { boundary: "{{reason}}" } },
