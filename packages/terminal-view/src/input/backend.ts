@@ -9,12 +9,27 @@ export interface CaretRect {
   readonly height: number;
 }
 
+/** 输入法的预编辑串。selection 是输入法选中的分节（预编辑串内的 UTF-16 下标，start === end 表示只有插入点）。 */
+export interface Preedit {
+  readonly text: string;
+  readonly selectionStart: number;
+  readonly selectionEnd: number;
+}
+
 /** 后端把浏览器事件归一后交给视图。返回 true 表示视图已处理（后端据此 preventDefault）。 */
 export interface InputSink {
   /** 非组合状态下的按键。组合中的按键不进这里。 */
   key(event: KeyboardEvent): boolean;
   /** 剪贴板文本（已取 text/plain）。 */
   paste(text: string): void;
+  /** 输入法开始组合。之后的按键属于组合，不进 key。 */
+  compositionStart(): void;
+  /** 预编辑串变化（含分节选中范围）。 */
+  compositionUpdate(preedit: Preedit): void;
+  /** 组合结束（确认或取消）；确认时紧接着同步调用一次 text。 */
+  compositionEnd(): void;
+  /** 确认的文字：输入法提交，或不经按键编码到达的文本（表情面板、听写）。每段只调用一次。 */
+  text(data: string): void;
 }
 
 export interface InputBackend {
@@ -25,6 +40,8 @@ export interface InputBackend {
   hasFocus(): boolean;
   /** 光标格移动、写入、滚动、改尺寸或字号后调用，后端据此摆放自己（候选框锚点）。 */
   placeCaret(rect: CaretRect): void;
+  /** 终端字体变化时调用；输入框字号与终端一致，系统候选框按同样的行高排布。 */
+  setFont(fontFamily: string, fontSize: number): void;
   dispose(): void;
 }
 
