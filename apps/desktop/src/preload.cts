@@ -39,7 +39,7 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   // 设备：主进程转给本机 Companion 执行，渲染进程只发请求、拿结果。
   devices: (request: unknown): Promise<unknown> =>
     electron.ipcRenderer.invoke("devices-request", request),
-  // Companion 托管状态：running / restarting / blocked_by_cli（带持有者）/ stopped。
+  // Companion 托管状态：running / restarting / external（由命令行运行，带持有者）/ stopped。
   companion: {
     state: (): Promise<unknown> => electron.ipcRenderer.invoke("companion-state"),
   },

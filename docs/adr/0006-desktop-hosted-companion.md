@@ -12,7 +12,7 @@ status: accepted
 
 - **进程形态**：Companion 继续跑在 Electron utility process 里，不放进主进程，也不用 `child_process`。Access 用的是同步 `node:sqlite`，中继连接有持续 IO，放进主进程会卡住界面；进程隔离还让 `CompanionHost` 能在意外退出后按退避重启。utility process 自带 Electron 的 Node 和 `parentPort`，不需要另外打包一份运行时。
 - **共用的 seam 在 `startCompanion`**：`@sigo/companion/daemon` 只有这一个实现。命令行入口（`apps/companion/src/main.ts`）和桌面入口（`apps/desktop/src/companion-process.ts`）是两个 adapter，不再拆出新包。`@sigo/companion` 声明 `bin: sigo`，命令行用 `sigo start` 启动守护进程，取代现在不带参数的调用。
-- **单实例**：`startCompanion` 对状态目录持有独占锁。拿不到锁时返回 `already_running`，不会启动第二个。桌面收到这个结果后停止重启，并显示「Companion 已在命令行运行」；命令行收到后报错退出；`sigo status` 能显示锁被谁持有。锁放在 `startCompanion` 里面，两个 adapter 不用改代码就都受这条约束。
+- **单实例**：`startCompanion` 对状态目录持有独占锁。拿不到锁时返回 `already_running`，不会启动第二个。桌面收到这个结果后停止重启，并显示「Companion 已在命令行运行」（ADR-0014 / SIGO-164 起改为作为客户端连上命令行的 Companion，显示「Companion 由命令行运行」，持有者退出后接手托管）；命令行收到后报错退出；`sigo status` 能显示锁被谁持有。锁放在 `startCompanion` 里面，两个 adapter 不用改代码就都受这条约束。
 - **core 选择**：core socket 只有一个来源函数，按「显式 `HC_SOCKET` → 状态目录里持久化的选择 → 本机扫描」的顺序取。工作台、桌面里的 Companion 和命令行都用它。「首次启动」页的「更改」和「连不上 core」页的「换一个 socket」都写这份持久化选择。命令行不再强制要求 `HC_SOCKET`。
 - **生命周期归属**：
   - core 拥有终端和它自己的进程。桌面和 Companion 都不启动、不停止 core，core 缺失时只给出引导。

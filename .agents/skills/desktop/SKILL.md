@@ -107,7 +107,7 @@ bash tooling/accept/isolated-core.sh desktop "$ROOT"
 
 账号登录与 Companion 生命周期另有 `tooling/tests/desktop-companion.spec.ts`（只需 `SIGO_TEST_DESKTOP=1`，不需要 hc）：本地 Worker 当账号服务，登录后 Web「我的电脑」显示在线，关窗等过一次刷新仍在线，退出 App 后 Companion 进程消失、转为离线。手动验收登录时给桌面加 `SIGO_SERVICE_ORIGIN=<服务 origin>`；不设时工作台不显示登录入口。
 
-同一个状态目录只运行一个 Companion：`tooling/tests/desktop-blocked-by-cli.spec.ts`（只需 `SIGO_TEST_DESKTOP=1`）覆盖两种启动顺序。命令行 `sigo` 先运行时，桌面「账号与设备」页的「Companion」一节显示「Companion 已在命令行运行」和持有者进程号，桌面不留托管进程；停掉命令行后约 10 秒内恢复为「Companion 正在运行」。桌面先运行时，命令行报错退出，`sigo status` 显示持有者是「桌面 App」。
+同一个状态目录只运行一个 Companion：`tooling/tests/desktop-cli-companion.spec.ts`（只需 `SIGO_TEST_DESKTOP=1`，带 `SIGO_TEST_HC` 时改用真实 core）覆盖两种启动顺序。命令行 `sigo start` 先运行时，桌面不起第二个 Companion，作为客户端经状态目录里的本机凭据连上命令行的那个，工作台照常查看与输入；托盘第一行和「账号与设备」页的「Companion」一节显示「Companion 由命令行运行」和持有者进程号。停掉命令行后桌面盯到持有者进程退出，1 秒内接手托管，窗格自动重连回原终端，页面不重载。桌面先运行时，命令行报错退出，`sigo status` 显示持有者是「桌面 App」。
 
 「账号与设备」页（DeskDevices 画板，工作台侧栏底栏的人像按钮，`/settings/account`）由 `tooling/tests/desktop-devices.spec.ts` 覆盖（同样只需 `SIGO_TEST_DESKTOP=1`）：账号与「我的电脑」、新设备经中继 grant 接入后的「新设备已连接」与「是我」、开关开启后的批准请求与核对码（与设备一侧独立算出的码比对）、拒绝、撤销后会话 401、开关前后用 `sigo devices` 读同一状态目录核对只写本地、退出登录。设备操作经主进程 IPC 转给托管 Companion（utility process）执行，不经云端。
 
