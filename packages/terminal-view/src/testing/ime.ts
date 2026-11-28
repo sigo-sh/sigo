@@ -26,10 +26,12 @@ function dispatchInput(inputType: string, data: string | null, isComposing: bool
 
 /** 合成的 keydown；返回是否被取消（视图处理了就会 preventDefault）。 */
 export function dispatchKey(key: string, keyCode: number, isComposing: boolean): boolean {
+  // 带上真实的 code：输入法占用的按键在 Safari 里同样有物理键码，不能靠缺 code 让编码器漏掉。
   const event = new KeyboardEvent("keydown", {
     bubbles: true,
     cancelable: true,
     key,
+    code: key === "Process" ? "KeyN" : key,
     keyCode,
     isComposing,
   });
