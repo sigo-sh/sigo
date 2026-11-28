@@ -640,6 +640,66 @@ test("直接在终端里输入：中文候选回车不进终端，断线后恢�
   }
 });
 
+test("全屏程序里滚轮与点击不接管：未持有输入权时不发请求，持有后照常上报", async ({
+  page,
+  browser,
+}) => {
+  const root = mkdtempSync("/tmp/hb-wh-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let linked: LinkedEnvironment | undefined;
+  try {
+    // 探针像 vim 一样进 alt screen 并开 SGR 鼠标上报。
+    core = await startCore(join(root, "core"), "wheel-probe", undefined, { fullscreen: true });
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    const [screen, { probe, inputs }] = await Promise.all([
+      captureScreen(page),
+      captureInput(page),
+    ]);
+    const typed = async () =>
+      (await inputs()).flatMap(({ command }) =>
+        command.kind === "data" ? [Buffer.from(command.data, "base64").toString()] : [],
+      );
+    const terminalRequests = async () =>
+      (await probe.requests()).flatMap(({ path }) =>
+        path === "/api/terminal/control"
+          ? ["control"]
+          : path === "/api/terminal/input"
+            ? ["input"]
+            : [],
+      );
+    await openComputer(linked, page);
+    await page.getByRole("link", { name: "wheel-probe" }).click();
+    await expect.poll(screen).toContain("KEYS[]");
+    const gridBefore = core.monitor ? (await readProbe(core.monitor)).grid : undefined;
+    const canvas = page.getByRole("region", { name: "终端画面" }).locator("canvas");
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error("终端画布没有布局");
+    await page.mouse.move(box.x + 40, box.y + 40);
+    await page.mouse.wheel(0, -200);
+    await page.mouse.click(box.x + 40, box.y + 40);
+    if (core.monitor) expect((await readProbe(core.monitor)).grid).toEqual(gridBefore);
+
+    // 屏障：接着按一个键。页面按事件顺序处理，滚轮或点击若会发请求，必然排在这次接管之前；
+    // 所以请求序列恰好是「接管、这个键」就证明滚轮与点击既没接管也没送字节。
+    await page.keyboard.type("z");
+    await expect.poll(screen).toContain("KEYS[7a]");
+    expect(await terminalRequests()).toEqual(["control", "input"]);
+    expect(await typed()).toEqual(["z"]);
+
+    // 本机持有输入权后，滚轮照常编码成鼠标上报送给程序（SGR，按钮 64 = 向上）。
+    await page.mouse.wheel(0, -200);
+    await expect.poll(async () => (await typed()).at(-1)).toMatch(/^\x1b\[<64;\d+;\d+M/);
+    expect((await terminalRequests()).filter((kind) => kind === "control")).toHaveLength(1);
+  } finally {
+    await linked?.dispose();
+    try {
+      await core?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 /** 打开窗格的 `⋯` 菜单，点一项。 */
 async function paneMenu(pane: Locator, item: string) {
   await pane.getByRole("button", { name: "窗格菜单" }).click();

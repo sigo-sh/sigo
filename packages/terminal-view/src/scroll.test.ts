@@ -100,15 +100,15 @@ describe("滚动历史", () => {
     expect(mounted.view.getScroll()).toEqual({ offset: 7, scrollbackLength: 27 });
   });
 
-  test("全屏程序里滚轮换成方向键送给程序，不动视口", async () => {
+  test("全屏程序里滚轮换成方向键送给程序，不动视口；输入标为 wheel，与按键区分", async () => {
     mounted = await mountForTest();
     fillHistory(mounted);
     mounted.view.write("\x1b[?1049h");
     wheel(mounted, -2);
     wheel(mounted, 1);
     expect(mounted.inputs).toEqual([
-      { kind: "key", data: "\x1b[A\x1b[A" },
-      { kind: "key", data: "\x1b[B" },
+      { kind: "wheel", data: "\x1b[A\x1b[A" },
+      { kind: "wheel", data: "\x1b[B" },
     ]);
     expect(mounted.view.getScroll().offset).toBe(0);
   });

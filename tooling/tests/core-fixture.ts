@@ -21,8 +21,16 @@ function fixtureFrame(channel: number, kind: number, data: Buffer) {
   return Buffer.concat([header, data]);
 }
 
-/** `socketPath` 默认是 `<root>/core.sock`；要让桌面本机扫描发现时放到 `<XDG_RUNTIME_DIR>/herdr-core/` 下。 */
-export async function startCore(root: string, name: string, socketPath = join(root, "core.sock")) {
+/**
+ * `socketPath` 默认是 `<root>/core.sock`；要让桌面本机扫描发现时放到 `<XDG_RUNTIME_DIR>/herdr-core/` 下。
+ * `fullscreen` 让探针像 vim 一样进 alt screen 并开 SGR 鼠标上报。
+ */
+export async function startCore(
+  root: string,
+  name: string,
+  socketPath = join(root, "core.sock"),
+  { fullscreen = false }: { fullscreen?: boolean } = {},
+) {
   mkdirSync(root, { mode: 0o700 });
   const monitor = join(root, "probe.sock");
   const env = {
@@ -51,7 +59,18 @@ export async function startCore(root: string, name: string, socketPath = join(ro
         run("run", "--bg", "--no-parent", "--no-notify", "/usr/bin/true");
       }
       const { address } = JSON.parse(
-        run("run", "--bg", "--no-parent", "--no-notify", "--name", name, "python3", probe, monitor),
+        run(
+          "run",
+          "--bg",
+          "--no-parent",
+          "--no-notify",
+          "--name",
+          name,
+          "python3",
+          probe,
+          monitor,
+          ...(fullscreen ? ["fullscreen"] : []),
+        ),
       );
       expect(address).toBe("t7");
       return {
@@ -115,7 +134,12 @@ export async function startCore(root: string, name: string, socketPath = join(ro
       fixtureFrame(
         1,
         0,
-        Buffer.from("\x1b[2J\x1b[HKEYS[" + Buffer.from(keys).toString("hex") + "]"),
+        Buffer.from(
+          (fullscreen ? "\x1b[?1049h\x1b[?1000h\x1b[?1006h" : "") +
+            "\x1b[2J\x1b[HKEYS[" +
+            Buffer.from(keys).toString("hex") +
+            "]",
+        ),
       ),
     );
   }

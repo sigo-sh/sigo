@@ -355,7 +355,12 @@ export function TerminalObserver({
       container?.style.setProperty("--surface-terminal", theme.background ?? "");
       viewer.terminal = view;
       // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
-      view.on("input", ({ data }) => sendRawInput(viewer, data));
+      // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
+      // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
+      view.on("input", ({ kind, data }) => {
+        if ((kind === "mouse" || kind === "wheel") && !canWrite(viewer)) return;
+        sendRawInput(viewer, data);
+      });
       if (historyKey) {
         view.on("scroll", ({ offset }) => {
           if (restoringHistory) return;

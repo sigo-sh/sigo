@@ -20,9 +20,12 @@ import { TitleTracker } from "./title.ts";
  * - `text`：确认的文字：输入法选字确认（每段只发一次），或表情面板、听写等不经按键到达的文本。
  *   组合中的预编辑串不发出，组合本身不算输入。
  * - `mouse`：程序开启鼠标上报后，点击、拖动与滚轮编码成的字节（SIGO-152）。
+ * - `wheel`：全屏程序（alt screen）里没有鼠标上报时，滚轮换成的方向键。
+ *
+ * `mouse` 与 `wheel` 来自指针，不是用户有意的键盘输入；工作台据此决定只在已持有输入权时送出、不隐式接管。
  */
 export interface TerminalInput {
-  readonly kind: "key" | "paste" | "text" | "mouse";
+  readonly kind: "key" | "paste" | "text" | "mouse" | "wheel";
   readonly data: string;
 }
 
@@ -440,7 +443,7 @@ class View implements TerminalView {
         : whole < 0
           ? "\x1b[A"
           : "\x1b[B";
-      this.#events.emit("input", { kind: "key", data: arrow.repeat(Math.min(Math.abs(whole), 5)) });
+      this.#events.emit("input", { kind: "wheel", data: arrow.repeat(Math.min(Math.abs(whole), 5)) });
       return;
     }
     this.#setOffset(this.#offset - whole);
