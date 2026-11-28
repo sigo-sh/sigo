@@ -1,4 +1,4 @@
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -7,7 +7,6 @@ import {
   DESKTOP_WORKBENCH_HOST,
   DESKTOP_WORKBENCH_SCHEME,
 } from "@sigo/accounts/contract";
-import { environmentName, loadEnvironmentId } from "@sigo/environment/server";
 import type { ShortcutId } from "@sigo/keymap";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import type { HandoffPresence } from "@sigo/terminals/contract";
@@ -23,6 +22,7 @@ import {
 
 import { DesktopAccount } from "./account.ts";
 import { CompanionClient, type OwnerSession } from "./companion-client.ts";
+import { CompanionEnvironment } from "./companion-environment.ts";
 import { CompanionHost } from "./companion-host.ts";
 import { watchPresence } from "./desktop-presence.ts";
 import { readDevWorkbench, serveDevPage } from "./dev-workbench.ts";
@@ -60,6 +60,11 @@ const relayChannels = {
   credential: "relay-credential",
   grant: "relay-grant",
 } as const;
+
+/** 桌面作为设备接入别的电脑时自报的名字：这台电脑的主机名（与「我的电脑」里的名字同一来源）。 */
+function deviceName() {
+  return hostname().slice(0, 64) || "Sigo";
+}
 
 function isWorkbench(url: string) {
   const parsed = URL.parse(url);
@@ -125,7 +130,6 @@ if (!app.requestSingleInstanceLock()) {
 
 async function start() {
   const stateDirectory = process.env.SIGO_STATE_DIR || join(homedir(), ".sigo");
-  const environmentId = loadEnvironmentId(stateDirectory);
 
   // 当前工作台窗口；托管状态等回调可能在窗口打开前同步触发，先声明。
   let window:
@@ -164,8 +168,10 @@ async function start() {
     // 开发模式由 `pnpm dev` 起好的 Companion 服务这个状态目录：直接连，不等托管状态。
     whenServing: (signal) => (dev ? Promise.resolve() : companion.whenServing(signal)),
   });
-  /** 主进程自己的上报（电脑离开状态、关窗清焦点）用的会话。 */
+  /** 主进程自己的请求（电脑离开状态、关窗清焦点、环境 id、挂账号）用的会话。 */
   const hostSession = companionClient.session();
+  // 环境 id 与挂账号都问 Companion：主进程不读写环境状态目录（ADR-0014）。
+  const environment = new CompanionEnvironment(hostSession);
   async function hostRequest(path: string, json: unknown) {
     const response = await hostSession.fetch({
       method: "POST",
@@ -201,9 +207,11 @@ async function start() {
   });
   const account = new DesktopAccount({
     service: readRelayOrigin(process.env.SIGO_SERVICE_ORIGIN),
-    stateDirectory,
-    environmentId,
-    onLinked: () => companion.refreshRelay(),
+    environment: {
+      id: async () => (await environment.local()).id,
+      linkStatus: (signal) => environment.linkStatus(signal),
+      link: (service, bearer) => environment.link(service, bearer),
+    },
     onChange: () => {
       loginItem.followAccount(account.signedIn);
       window?.view.webContents.send(accountChannels.changed);
@@ -217,13 +225,22 @@ async function start() {
   for (const url of deepLinks.splice(0)) deliverDeepLink(url);
   // 静态资源由协议 handler 直接从 web 产物目录返回（ADR-0011）。
   // SPA 壳带本机环境标记（与 Companion 托管的本机页面同一种）：本机环境 id 经页面给出，不经 Host 接口。
-  const assets = new WorkbenchAssets(
-    dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets"))),
-    {
-      ...(account.service && { service: account.service }),
-      environmentId,
-    },
-  );
+  // id 向 Companion 要，第一次托管页面时等它在服务；拿到后不再变。
+  let assets: Promise<WorkbenchAssets> | undefined;
+  function workbenchAssets() {
+    assets ??= environment.local().then(
+      ({ id }) =>
+        new WorkbenchAssets(dirname(fileURLToPath(import.meta.resolve("@sigo/web/assets"))), {
+          ...(account.service && { service: account.service }),
+          environmentId: id,
+        }),
+      (error: unknown) => {
+        assets = undefined;
+        throw error;
+      },
+    );
+    return assets;
+  }
 
   const desktopSession = session.fromPartition("persist:sigo-workbench");
   desktopSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -238,9 +255,14 @@ async function start() {
     if (!isApiPath(url.pathname)) {
       if (request.method !== "GET") return refuse(405);
       // 开发模式：页面与静态文件转给 Vite（热更新）；打包产物不会进这里。
-      return dev
-        ? serveDevPage(request, dev.webOrigin, account.service)
-        : assets.serve(url.pathname);
+      if (dev) return serveDevPage(request, dev.webOrigin, account.service);
+      try {
+        return await (await workbenchAssets()).serve(url.pathname);
+      } catch (error: unknown) {
+        // Companion 一直不在服务：认不出本机环境，页面稍后重新载入再试。
+        console.error(error);
+        return refuse(503);
+      }
     }
     // 本机接口转给 Companion（ADR-0011、ADR-0014）；另一台电脑由渲染进程经中继自己打开。
     return serveWorkbenchApi(request, current);
@@ -290,7 +312,7 @@ async function start() {
   // 未登录或这台电脑没挂到账号时不签（返回 undefined）。
   ipcMain.handle(accountChannels.issueAddDeviceLogin, async (event) => {
     assertWorkbench(event);
-    const owner = account.addDeviceAccount();
+    const owner = await account.addDeviceAccount();
     const login = owner && (await account.issueAddDeviceLogin());
     if (!owner || !login) return undefined;
     return {
@@ -343,7 +365,7 @@ async function start() {
         // 账号服务与本机名（Host 的账号会话）：渲染进程经中继打开其他电脑时连这个服务，兑换 grant 时自报这台电脑的名字（SIGO-167）。
         additionalArguments: [
           ...(account.service ? [`--sigo-service=${account.service.origin}`] : []),
-          `--sigo-device-name=${environmentName()}`,
+          `--sigo-device-name=${deviceName()}`,
         ],
         contextIsolation: true,
         sandbox: true,

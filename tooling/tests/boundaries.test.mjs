@@ -34,10 +34,17 @@ test("桌面主进程不依赖环境服务端入口，只有托管 Companion 的
     "@sigo/notifications/server",
     "@sigo/companion/workbench",
     "@sigo/companion/daemon",
+    // 环境身份与账号链接也属于环境：主进程经本机主人 API 问 Companion（SIGO-158 review S1）。
+    "@sigo/environment/server",
   ])
     assert.ok(checkBoundary(root, main, specifier), specifier);
+  for (const file of ["account.ts", "companion-environment.ts"])
+    assert.ok(
+      checkBoundary(root, resolve(root, "apps/desktop/src", file), "@sigo/environment/server"),
+      file,
+    );
   assert.equal(checkBoundary(root, main, "@sigo/terminals/contract"), null);
-  assert.equal(checkBoundary(root, main, "@sigo/environment/server"), null);
+  assert.equal(checkBoundary(root, main, "@sigo/environment/contract"), null);
   assert.equal(checkBoundary(root, hosted, "@sigo/companion/daemon"), null);
 });
 

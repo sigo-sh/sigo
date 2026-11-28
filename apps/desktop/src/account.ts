@@ -14,19 +14,15 @@ import {
   type AccountProvider,
   type AddDeviceLogin,
 } from "@sigo/accounts/contract";
-import {
-  environmentName,
-  linkEnvironmentToAccount,
-  loadAccountLink,
-  type LinkOutcome,
-} from "@sigo/environment/server";
+import type { AccountLinkStatus } from "@sigo/environment/contract";
 import type { AccountEnvironments, DeviceKey } from "@sigo/relay/contract";
 import { app, safeStorage, shell } from "electron";
 import { z } from "zod";
 
 // 桌面账号：主进程持有账号会话（Bearer），渲染进程只经 IPC 读到展示用的状态。
 // 登录走 @better-auth/electron 的服务端协议：系统浏览器登录 → 深链带回授权码 → 主进程凭 PKCE verifier 换会话。
-// 换到会话后立即用环境密钥登记 EnvironmentLink，再让 Companion 按新链接接入中继。
+// 换到会话后立即经本机主人 API 把会话交给 Companion 登记 EnvironmentLink（与本机页面、`sigo login` 同一实现），
+// Companion 挂上后自己按新链接接入中继。主进程不读写环境状态目录（ADR-0014）。
 
 /** 渲染进程看到的账号状态；不含任何凭据。 */
 export type DesktopAccountState =
@@ -60,7 +56,30 @@ const storedSessionSchema = z.object({
 });
 type StoredSession = z.infer<typeof storedSessionSchema>;
 
-type LinkResult = { outcome: LinkOutcome["kind"] | "failed"; quota?: number };
+type LinkResult = {
+  outcome: "linked" | "quota_reached" | "environment_taken" | "failed";
+  quota?: number;
+};
+
+/** 这台电脑此刻挂着的账号（Companion 报告）；没挂为 null。 */
+type EnvironmentLinked = AccountLinkStatus["linked"];
+
+/** 挂账号的结果按桌面账号状态收窄：还在等或以别的原因结束都算失败。 */
+function linkResult(status: AccountLinkStatus): LinkResult {
+  const login = status.login;
+  switch (login?.state) {
+    case "linked":
+    case "environment_taken":
+      return { outcome: login.state };
+    case "quota_reached":
+      return { outcome: login.state, ...(login.quota !== undefined && { quota: login.quota }) };
+    default:
+      return { outcome: "failed" };
+  }
+}
+
+/** 读挂账号状态最多等这么久：Companion 重启期间托盘与设置页不长时间卡住，按上次读到的显示。 */
+const LINK_STATUS_TIMEOUT_MS = 3_000;
 
 /** 「我的电脑」：账号下的电脑与配额，`self` 标出这台电脑。 */
 export type DesktopEnvironments = Omit<AccountEnvironments, "environments"> & {
@@ -83,14 +102,20 @@ function pkce() {
   };
 }
 
+/** 这台电脑的环境：环境 id 与挂账号都经 Companion（本机主人 API）。 */
+export interface DesktopEnvironmentPort {
+  /** 环境 id，用来在「我的电脑」里标出自己。 */
+  id(): Promise<string>;
+  /** 此刻挂着的账号与最近一轮挂账号的结果。 */
+  linkStatus(signal: AbortSignal): Promise<AccountLinkStatus>;
+  /** 用账号会话把这台电脑挂到账号；挂上后 Companion 自己重连中继。 */
+  link(service: URL, bearer: string): Promise<AccountLinkStatus>;
+}
+
 export interface DesktopAccountOptions {
   /** 账号服务 origin；未配置时桌面只在本机使用，不提供登录。 */
   service: URL | undefined;
-  stateDirectory: string;
-  /** 这台电脑的环境标识，用来在「我的电脑」里标出自己。 */
-  environmentId: string;
-  /** 环境挂到账号后调用：让 Companion 重新确定中继地址。 */
-  onLinked(): void;
+  environment: DesktopEnvironmentPort;
   /** 状态变化时调用，用于通知窗口刷新。 */
   onChange(): void;
 }
@@ -100,6 +125,8 @@ export class DesktopAccount {
   readonly #sessionFile: string;
   #session: StoredSession | undefined;
   #link: LinkResult | undefined;
+  /** 最近一次从 Companion 读到的账号链接；读不到时沿用。 */
+  #linked: EnvironmentLinked | undefined;
   #pending: { provider: AccountProvider; state: string; verifier: string } | undefined;
   #failed: DesktopSignInFailure | undefined;
   #providers: AccountProvider[] | undefined;
@@ -122,7 +149,7 @@ export class DesktopAccount {
     if (!service) return { kind: "unavailable" };
     if (this.#pending) return { kind: "signing_in", provider: this.#pending.provider };
     if (this.#session) {
-      const link = this.#link ?? this.#storedLink();
+      const link = this.#link ?? (await this.#storedLink());
       return {
         kind: "signed_in",
         account: { name: this.#session.account.name, email: this.#session.account.email },
@@ -137,7 +164,7 @@ export class DesktopAccount {
       kind: "signed_out",
       providers: this.#providers,
       ...(this.#failed && { failed: this.#failed }),
-      ...(this.#linkedWithoutSession(service) && { linked: { server: service.host } }),
+      ...((await this.#linkedWithoutSession(service)) && { linked: { server: service.host } }),
     };
   }
 
@@ -200,10 +227,12 @@ export class DesktopAccount {
   async environments(): Promise<DesktopEnvironments | undefined> {
     const body = await this.#withSession((api) => api.readEnvironments());
     if (!body) return;
+    // Companion 正在重启时认不出自己：照常列出，只是这一次不标「这台电脑」。
+    const self = await this.#options.environment.id().catch(() => undefined);
     return {
       quota: body.quota,
       environments: body.environments.map((environment) =>
-        Object.assign(environment, { self: environment.id === this.#options.environmentId }),
+        Object.assign(environment, { self: environment.id === self }),
       ),
     };
   }
@@ -237,13 +266,13 @@ export class DesktopAccount {
   }
 
   /** 已登录且这台电脑已挂到该账号时，放进「添加手机」二维码的账号信息。 */
-  addDeviceAccount():
-    | { service: URL; name: string; provider: AccountProvider | undefined }
-    | undefined {
+  async addDeviceAccount(): Promise<
+    { service: URL; name: string; provider: AccountProvider | undefined } | undefined
+  > {
     const { service } = this.#options;
     const session = this.#session;
     if (!service || !session) return;
-    if ((this.#link ?? this.#storedLink()).outcome !== "linked") return;
+    if ((this.#link ?? (await this.#storedLink())).outcome !== "linked") return;
     return {
       service,
       name: session.account.name.trim() || session.account.email,
@@ -340,33 +369,36 @@ export class DesktopAccount {
 
   async #linkEnvironment(service: URL, session: StoredSession) {
     try {
-      const outcome = await linkEnvironmentToAccount({
-        service,
-        bearer: session.token,
-        stateDirectory: this.#options.stateDirectory,
-        name: environmentName(),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      this.#link = {
-        outcome: outcome.kind,
-        ...(outcome.kind === "quota_reached" && { quota: outcome.quota }),
-      };
-      if (outcome.kind === "linked") this.#options.onLinked();
+      const status = await this.#options.environment.link(service, session.token);
+      this.#linked = status.linked;
+      this.#link = linkResult(status);
     } catch (error: unknown) {
       console.error(error);
       this.#link = { outcome: "failed" };
     }
   }
 
-  /** 环境本地记着挂在当前服务的账号上且没有被解除；与桌面是否有会话无关。 */
-  #linkedWithoutSession(service: URL): boolean {
-    const link = loadAccountLink(this.#options.stateDirectory);
-    return link?.service === service.origin && !link.unlinkedAt;
+  /** Companion 报告的账号链接；读不到（正在重启）时沿用上次读到的。 */
+  async #readLinked(): Promise<EnvironmentLinked> {
+    try {
+      const status = await this.#options.environment.linkStatus(
+        AbortSignal.timeout(LINK_STATUS_TIMEOUT_MS),
+      );
+      this.#linked = status.linked;
+    } catch {
+      // Companion 不在服务：下次再读，这次按上次读到的。
+    }
+    return this.#linked ?? null;
   }
 
-  /** 重启后没有本次登记结果：以环境本地记下的链接为准。 */
-  #storedLink(): LinkResult {
-    const link = loadAccountLink(this.#options.stateDirectory);
+  /** 环境挂在当前服务的账号上且没有被解除；与桌面是否有会话无关。 */
+  async #linkedWithoutSession(service: URL): Promise<boolean> {
+    return (await this.#readLinked())?.service === service.origin;
+  }
+
+  /** 重启后没有本次登记结果：以环境记下的链接为准。 */
+  async #storedLink(): Promise<LinkResult> {
+    const link = await this.#readLinked();
     return {
       outcome:
         link &&

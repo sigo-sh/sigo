@@ -90,11 +90,6 @@ export interface Companion {
   port: number;
   /** 本机工作台地址，带现签的一次性 token（`sigo start` 打印、`sigo open` 同款）。 */
   localWorkbenchUrl(): URL;
-  /**
-   * 账号链接变化后（例如桌面登录完成）重新确定中继地址：断开当前中继连接，按新的链接重连；
-   * 仍没有中继地址时只在本机提供服务。
-   */
-  refreshRelay(): void;
   /** 此刻用哪个来源的 core、能不能连上；保存的 core 不在时报告 unreachable，不回退到扫描。 */
   core(signal?: AbortSignal): Promise<CoreReport>;
   /** 这台电脑的环境 id。 */
@@ -459,6 +454,7 @@ async function runCompanion(
     return link && readRelayOrigin(link.service);
   }
   let relay: AbortController | undefined;
+  /** 按当前账号链接（重新）接入中继：启动时一次，挂上账号后一次；仍没有中继地址时只在本机服务。 */
   function refreshRelay() {
     relay?.abort();
     relay = undefined;
@@ -503,7 +499,6 @@ async function runCompanion(
   return {
     port,
     localWorkbenchUrl: () => localWorkbenchUrl(credential, localOwner.issueToken()),
-    refreshRelay,
     core: async (signal) => reportCores(await coreSource(), signal),
     environmentId,
     stop() {

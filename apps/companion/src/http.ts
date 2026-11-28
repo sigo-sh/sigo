@@ -28,11 +28,12 @@ import {
   CORE_SELECT_PATH,
   CORE_STATE_PATH,
   coreSelectRequestSchema,
+  LOCAL_ENVIRONMENT_PATH,
   ONBOARDING_COMPLETE_PATH,
   ONBOARDING_PATH,
   type CompanionStatus,
 } from "@sigo/environment/contract";
-import type { CoreChoice, CoreLog } from "@sigo/environment/server";
+import { environmentName, type CoreChoice, type CoreLog } from "@sigo/environment/server";
 import { inboxTargetSchema, pushRegistrationForGatewaySchema } from "@sigo/notifications/contract";
 import {
   resolveAlert,
@@ -196,6 +197,7 @@ export type ApiCaller =
  * 是这台电脑本机的运行状态，受信设备不能读也不能代为操作。
  */
 const OWNER_ONLY_PATHS = new Set([
+  LOCAL_ENVIRONMENT_PATH,
   ACCOUNT_LINK_PATH,
   ACCOUNT_LINK_STATUS_PATH,
   CORE_STATE_PATH,
@@ -304,9 +306,19 @@ async function handleOwnerApi(
     case ACCOUNT_LINK_PATH: {
       const parsed = accountLinkRequestSchema.safeParse(await readJson(request));
       const service = parsed.success ? readRelayOrigin(parsed.data.service) : undefined;
-      if (!service) return reject(response, 400, "invalid_request");
-      return send(response, 200, await options.accountLink.start(service));
+      if (!parsed.success || !service) return reject(response, 400, "invalid_request");
+      const { bearer } = parsed.data;
+      return send(
+        response,
+        200,
+        bearer
+          ? await options.accountLink.link(service, bearer)
+          : await options.accountLink.start(service),
+      );
     }
+    case LOCAL_ENVIRONMENT_PATH:
+      request.resume();
+      return send(response, 200, { id: options.environmentId, name: environmentName() });
     case ACCOUNT_LINK_STATUS_PATH:
       request.resume();
       return send(response, 200, options.accountLink.status());

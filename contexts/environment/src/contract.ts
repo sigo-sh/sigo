@@ -170,15 +170,21 @@ export const repositoryProjectionSchema: RepositoryProjectionSchema = z.object({
 export type RepositoryProjection = z.infer<typeof repositoryProjectionSchema>;
 
 /**
- * 本机主人在本机工作台页面里把这台电脑挂到账号（与 `sigo login` 同一实现：设备码换一次账号会话，
- * 用环境身份登记 EnvironmentLink）。`POST /api/account/link {service}` 开始一轮（替掉进行中的那轮），
- * `POST /api/account/link/status` 读当前状态。只对本机主人开放。
+ * 本机主人把这台电脑挂到账号（与 `sigo login` 同一实现：拿到账号会话后用环境身份登记 EnvironmentLink，挂上即重连中继）。
+ * `POST /api/account/link {service}` 开始一轮设备码登录（本机页面；替掉进行中的那轮）；带 `bearer` 时直接用调用方已有的
+ * 账号会话登记（桌面主进程：PKCE 登录换来的会话），回复时这一轮已结束。`POST /api/account/link/status` 读当前状态。
+ * 只对本机主人开放。
  */
 export const ACCOUNT_LINK_PATH = "/api/account/link";
 export const ACCOUNT_LINK_STATUS_PATH = "/api/account/link/status";
 
-export const accountLinkRequestSchema: z.ZodObject<{ service: z.ZodString }> = z.object({
+export const accountLinkRequestSchema: z.ZodObject<{
+  service: z.ZodString;
+  bearer: z.ZodOptional<z.ZodString>;
+}> = z.object({
   service: z.string().max(2048),
+  /** 调用方已有的账号会话 token：Companion 只用它登记这一次，不落盘、不注销（会话仍归调用方）。 */
+  bearer: z.string().min(1).max(4096).optional(),
 });
 
 /** 一轮挂账号的进展：等待确认、已挂上，或以某个原因结束。 */
@@ -210,6 +216,7 @@ export const accountLinkStatusSchema: z.ZodObject<{
       userCode: z.ZodNullable<z.ZodString>;
       verificationUri: z.ZodNullable<z.ZodString>;
       expiresAt: z.ZodNullable<z.ZodNumber>;
+      quota: z.ZodOptional<z.ZodNumber>;
     }>
   >;
 }> = z.object({
@@ -223,10 +230,26 @@ export const accountLinkStatusSchema: z.ZodObject<{
       userCode: z.string().nullable(),
       verificationUri: z.string().nullable(),
       expiresAt: z.number().int().nullable(),
+      /** `quota_reached` 时账号的电脑配额。 */
+      quota: z.number().int().nonnegative().optional(),
     })
     .nullable(),
 });
 export type AccountLinkStatus = z.infer<typeof accountLinkStatusSchema>;
+
+/**
+ * `POST /api/environment`：这台电脑的环境 id 与名字（「我的电脑」里显示的主机名）。只对本机主人开放：
+ * 桌面主进程据此给工作台页面写本机环境标记、在「我的电脑」里标出自己，不自己读环境状态目录（ADR-0014）。
+ */
+export const LOCAL_ENVIRONMENT_PATH = "/api/environment";
+
+export const localEnvironmentSchema: z.ZodObject<{ id: z.ZodString; name: z.ZodString }> = z.object(
+  {
+    id: z.string().min(1).max(128),
+    name: z.string().max(256),
+  },
+);
+export type LocalEnvironment = z.infer<typeof localEnvironmentSchema>;
 
 /**
  * 本机环境的运行状态接口（SIGO-165，ADR-0014）：core 选择、连接日志、Companion 状态与首次启动引导。

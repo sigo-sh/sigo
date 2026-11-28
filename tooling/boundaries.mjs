@@ -87,6 +87,7 @@ export function checkBoundary(root, file, specifier) {
 /** 环境服务端入口：桌面里只有托管 Companion 的 utility process 入口能用。 */
 const environmentServices = new Set([
   "@sigo/companion/daemon",
+  "@sigo/environment/server",
   "@sigo/terminals/server",
   "@sigo/notifications/server",
   "@sigo/layout/server",

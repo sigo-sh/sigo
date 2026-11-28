@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { issueLocalOwnerToken, readLocalCredential } from "@sigo/access/server";
@@ -14,6 +14,8 @@ import { startCompanion, type Companion } from "../src/daemon.ts";
 let root: string;
 let assets: string;
 let service: Server | undefined;
+/** 账号服务替身收到的请求：路径与 Bearer。 */
+let calls: { path: string | undefined; bearer: string | undefined }[] = [];
 const running: Companion[] = [];
 
 beforeEach(() => {
@@ -30,6 +32,7 @@ afterEach(async () => {
   for (const companion of running.splice(0)) await companion.stop();
   await new Promise<void>((resolve) => (service ? service.close(() => resolve()) : resolve()));
   service = undefined;
+  calls = [];
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -46,6 +49,7 @@ async function drain(request: IncomingMessage) {
 async function startFakeService() {
   let polls = 0;
   service = createServer((request, response) => {
+    calls.push({ path: request.url, bearer: request.headers.authorization });
     void drain(request).then(() => {
       const origin = `http://${request.headers.host}`;
       switch (request.url) {
@@ -164,4 +168,44 @@ test("服务地址不合法时 400；没有本机主人 cookie 时 403", async (
   expect(anonymous.status).toBe(403);
   const idle = await post(origin, "/api/account/link/status", {}, cookie);
   expect(await idle.json()).toEqual({ linked: null, login: null });
+});
+
+test("带上调用方的账号会话挂账号（桌面）：不走设备码、不注销会话，回复时已挂上，SPA 壳带上服务", async () => {
+  const account = await startFakeService();
+  const { origin, cookie } = await start();
+
+  const linked = await post(
+    origin,
+    "/api/account/link",
+    { service: account, bearer: "desktop-session" },
+    cookie,
+  );
+  expect(linked.status).toBe(200);
+  expect(await linked.json()).toEqual({
+    linked: { service: account, accountId: "account-1" },
+    login: {
+      state: "linked",
+      service: account,
+      userCode: null,
+      verificationUri: null,
+      expiresAt: null,
+    },
+  });
+  expect(calls).toEqual([
+    { path: "/api/auth/get-session", bearer: "Bearer desktop-session" },
+    { path: "/v1/account/environments", bearer: "Bearer desktop-session" },
+  ]);
+  expect(await shell(origin)).toContain(`<meta name="sigo-local-service" content="${account}">`);
+});
+
+test("本机主人读这台电脑的环境 id 与名字；没有本机主人 cookie 时 403", async () => {
+  const { origin, cookie } = await start();
+  const anonymous = await post(origin, "/api/environment", {}, "");
+  expect(anonymous.status).toBe(403);
+  const read = await post(origin, "/api/environment", {}, cookie);
+  expect(read.status).toBe(200);
+  expect(await read.json()).toEqual({
+    id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    name: hostname().slice(0, 64),
+  });
 });

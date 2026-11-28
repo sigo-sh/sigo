@@ -1,7 +1,7 @@
 import type { CompanionHolder, CompanionHostState } from "@sigo/environment/contract";
 import { utilityProcess, type UtilityProcess } from "electron";
 
-import { companionMessageSchema, type HostMessage } from "./companion-messages.ts";
+import { companionMessageSchema } from "./companion-messages.ts";
 import { watchHolderExit } from "./holder-exit.ts";
 
 const STOP_TIMEOUT_MS = 5_000;
@@ -141,18 +141,6 @@ export class CompanionHost {
       this.start();
     });
     this.#restartTimer = setTimeout(() => this.start(), EXTERNAL_RETRY_MS);
-  }
-
-  /** 账号链接变了：让 Companion 按新链接重连中继。 */
-  refreshRelay(): void {
-    this.#post("refresh-relay");
-  }
-
-  #post(message: HostMessage): boolean {
-    if (!this.#child) return false;
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- UtilityProcess.postMessage 不是 window.postMessage，没有 targetOrigin 参数。
-    this.#child.postMessage(message);
-    return true;
   }
 
   async stop(): Promise<void> {
