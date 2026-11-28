@@ -14,7 +14,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      # webkit 供 @sigo/terminal-view 的 Vitest browser mode（接缝 A 覆盖 Safari 事件顺序）。
+      - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm check
   desktop:
     # 桌面 spec 默认跳过（需要 SIGO_TEST_DESKTOP=1 和图形会话），这里用 xvfb 补上，防止桌面断言在 main 上过期。
