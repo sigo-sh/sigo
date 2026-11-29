@@ -52,6 +52,8 @@ export interface Context {
   env: ContractEnvironment;
   /** 传输使用的身份名（本机主人 / 受信设备），用来断言设备的证明要求。 */
   identity: string;
+  /** 读目录用的那个客户端；新增用例复用它，避免多签一次设备 grant 撞上中继限流。 */
+  setupClient: WorkbenchClient;
   core: ContractCore;
   /** 第一次读目录得到的 core id（夹具是探针名，真实 core 由 core 生成）。 */
   coreId: string;
@@ -344,8 +346,7 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
   {
     id: "layout-watch",
     title: "布局推送：首帧快照、外部写入后新快照，断开后 core 订阅释放",
-    async run({ env, core, coreId, identity }) {
-      const client = await env.client("contract-layout-watch");
+    async run({ setupClient: client, core, coreId, identity }) {
       // 受信设备不带证明会被拒；本机主人由传输层证明身份，不带证明也照常进入。
       if (identity === "受信设备")
         expect(await client.probe("/api/layout/watch", { coreId })).toBe(403);
@@ -581,15 +582,17 @@ export function defineWorkbenchContract(transport: WorkbenchTransport): void {
       const seeded = await layoutRpc(core.socketPath, "doc.set", { version: 0, value: SEED });
       expect(seeded.result).toEqual({ version: 1 });
       const env = await transport.start({ root, core, browser });
+      const setupClient = await env.client("contract-setup");
       // core id 取自目录：夹具是探针名，真实 core 由 core 生成。
       const directory = terminalDirectorySchema.parse(
-        (await (await env.client("contract-setup")).request("/api/terminals")).body,
+        (await setupClient.request("/api/terminals")).body,
       );
       const coreId = directory.cores[0]?.coreId;
       if (!coreId) throw new Error("目录里没有 core。");
       context = {
         env,
         identity: transport.identity,
+        setupClient,
         core,
         coreId,
         reference: (address) => ({ environmentId: env.environmentId, coreId, address }),
