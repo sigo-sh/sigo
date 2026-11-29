@@ -1,0 +1,233 @@
+// SIGO-177 按键到像素同机对比。从仓库根目录运行，需 macOS、Xcode 命令行工具（swiftc）、Node 24+。
+// 运行说明见同目录 README.md。
+//
+//   node tooling/bench/key-to-pixel/cli.ts preflight
+//   node tooling/bench/key-to-pixel/cli.ts run --terminal ghostty --font 'Menlo 14'
+//   node tooling/bench/key-to-pixel/cli.ts report --calibration .scratch/key-to-pixel/slowmo.json
+import { spawn, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { parseArgs } from "node:util";
+
+import { z } from "zod";
+
+import { parseCalibrations, type Calibration } from "./calibration.ts";
+import type { DetectOptions } from "./detect.ts";
+import { renderReport, type ReportEnv } from "./report.ts";
+import { parseRunFile, sampleSchema, type RunFile } from "./run-file.ts";
+
+const HERE = import.meta.dirname;
+const OUT_DIR = resolve(".scratch/key-to-pixel");
+const RUNS_DIR = join(OUT_DIR, "runs");
+
+// 四个对标终端；Sigo 是 `pnpm dev:desktop` 起的开发版 Electron
+const TERMINALS: Record<string, { bundleId: string }> = {
+  ghostty: { bundleId: "com.mitchellh.ghostty" },
+  vscode: { bundleId: "com.microsoft.VSCode" },
+  herdr: { bundleId: "dev.herdr.app" },
+  sigo: { bundleId: "com.github.Electron" },
+};
+
+const DEFAULT_DETECT: DetectOptions = { minChangedPixels: 20, timeoutMs: 500 };
+
+const preflightSchema = z.object({
+  type: z.literal("preflight"),
+  screenCapture: z.boolean(),
+  accessibility: z.boolean(),
+  postEvents: z.boolean(),
+});
+
+const envLineSchema = z.object({
+  type: z.literal("env"),
+  refreshHz: z.number(),
+  display: z.string(),
+  window: z.object({ width: z.number(), height: z.number() }),
+  appVersion: z.string(),
+});
+
+const sampleLineSchema = sampleSchema.extend({ type: z.literal("sample") });
+
+function sh(command: string, args: readonly string[]): string {
+  return execFileSync(command, args, { encoding: "utf8" }).trim();
+}
+
+// 按源码哈希缓存编译产物，改了 capture.swift 自动重编
+async function helperBinary(): Promise<string> {
+  const source = join(HERE, "capture.swift");
+  const hash = createHash("sha256")
+    .update(await readFile(source))
+    .digest("hex")
+    .slice(0, 12);
+  const binary = join(OUT_DIR, "bin", `k2p-capture-${hash}`);
+  if (!existsSync(binary)) {
+    await mkdir(join(OUT_DIR, "bin"), { recursive: true });
+    console.error("编译采集端…");
+    sh("swiftc", ["-O", "-parse-as-library", source, "-o", binary]);
+  }
+  return binary;
+}
+
+async function preflight(): Promise<z.infer<typeof preflightSchema>> {
+  const parsed = preflightSchema.safeParse(
+    JSON.parse(sh(await helperBinary(), ["--preflight"])) as unknown,
+  );
+  if (!parsed.success) throw new Error("采集端 preflight 输出格式不对");
+  return parsed.data;
+}
+
+function permissionHint(p: z.infer<typeof preflightSchema>): string[] {
+  const hints: string[] = [];
+  if (!p.screenCapture)
+    hints.push(
+      "缺屏幕录制权限：系统设置 → 隐私与安全性 → 屏幕与系统音频录制，勾上运行本命令的终端",
+    );
+  if (!p.accessibility || !p.postEvents)
+    hints.push("缺辅助功能权限：系统设置 → 隐私与安全性 → 辅助功能，勾上运行本命令的终端");
+  return hints;
+}
+
+async function runCommand(argv: string[]): Promise<void> {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      terminal: { type: "string" },
+      "bundle-id": { type: "string" },
+      samples: { type: "string", default: "120" },
+      warmup: { type: "string", default: "5" },
+      window: { type: "string", default: "1200x800" },
+      roi: { type: "string" },
+      "title-inset": { type: "string" },
+      font: { type: "string", default: "未记录" },
+      "app-version": { type: "string" },
+      output: { type: "string" },
+    },
+  });
+  const terminal = values.terminal;
+  const known = terminal ? TERMINALS[terminal] : undefined;
+  const bundleId = values["bundle-id"] ?? known?.bundleId;
+  if (!terminal || !bundleId)
+    throw new Error(`--terminal 取 ${Object.keys(TERMINALS).join(" / ")}，或另给 --bundle-id`);
+
+  const permissions = await preflight();
+  const hints = permissionHint(permissions);
+  if (hints.length > 0) throw new Error(hints.join("\n"));
+
+  const helperArgs = [
+    "--bundle-id",
+    bundleId,
+    "--samples",
+    values.samples,
+    "--warmup",
+    values.warmup,
+  ];
+  helperArgs.push("--window", values.window);
+  if (values.roi) helperArgs.push("--roi", values.roi);
+  if (values["title-inset"]) helperArgs.push("--title-inset", values["title-inset"]);
+
+  console.error(`3 秒后切到 ${terminal} 并开始注入按键，期间不要动键盘鼠标…`);
+  await new Promise((r) => setTimeout(r, 3000));
+
+  const child = spawn(await helperBinary(), helperArgs, { stdio: ["ignore", "pipe", "inherit"] });
+  let env: z.infer<typeof envLineSchema> | undefined;
+  const samples: RunFile["samples"] = [];
+  for await (const line of createInterface({ input: child.stdout })) {
+    const raw = JSON.parse(line) as unknown;
+    const asEnv = envLineSchema.safeParse(raw);
+    if (asEnv.success) {
+      env = asEnv.data;
+      continue;
+    }
+    const asSample = sampleLineSchema.safeParse(raw);
+    if (!asSample.success) throw new Error(`采集端输出了无法识别的行：${line.slice(0, 120)}`);
+    const { type: _type, ...sample } = asSample.data;
+    samples.push(sample);
+    if (sample.index % 20 === 0) console.error(`  样本 ${sample.index}`);
+  }
+  const code = await new Promise<number | null>((r) => child.on("close", r));
+  if (code !== 0) throw new Error(`采集端退出码 ${code}`);
+  if (!env) throw new Error("采集端没有输出环境行");
+
+  const refreshHz = env.refreshHz;
+  const run: RunFile = {
+    meta: {
+      terminal,
+      appVersion:
+        values["app-version"] ??
+        (terminal === "sigo"
+          ? `git ${sh("git", ["rev-parse", "--short", "HEAD"])}`
+          : env.appVersion),
+      refreshHz,
+      display: env.display,
+      window: env.window,
+      font: values.font,
+      command: [
+        "node tooling/bench/key-to-pixel/cli.ts run",
+        ...argv.map((a) => (/\s/.test(a) ? `'${a}'` : a)),
+      ].join(" "),
+      startedAt: new Date().toISOString(),
+    },
+    samples,
+  };
+  const output = values.output ?? join(RUNS_DIR, `${terminal}-${refreshHz}hz.json`);
+  await mkdir(resolve(output, ".."), { recursive: true });
+  await writeFile(output, `${JSON.stringify(run)}\n`);
+  console.error(`写入 ${output}（${samples.length} 个样本，${refreshHz} Hz）`);
+}
+
+function reportEnv(): ReportEnv {
+  const os = `macOS ${sh("sw_vers", ["-productVersion"])} (${sh("sw_vers", ["-buildVersion"])})`;
+  return {
+    machine: sh("sysctl", ["-n", "hw.model"]),
+    os,
+    sigoCommit: sh("git", ["rev-parse", "--short", "HEAD"]),
+  };
+}
+
+async function reportCommand(argv: string[]): Promise<void> {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      runs: { type: "string", default: RUNS_DIR },
+      calibration: { type: "string" },
+      "min-changed-pixels": { type: "string" },
+      "timeout-ms": { type: "string" },
+      output: { type: "string", default: join(OUT_DIR, "report.md") },
+    },
+  });
+  const files = (await readdir(values.runs)).filter((f) => f.endsWith(".json")).toSorted();
+  const runs = await Promise.all(
+    files.map(async (f) => parseRunFile(await readFile(join(values.runs, f), "utf8"))),
+  );
+  if (runs.length === 0) throw new Error(`${values.runs} 下没有测量文件`);
+  const calibrations: Calibration[] = values.calibration
+    ? parseCalibrations(await readFile(values.calibration, "utf8"))
+    : [];
+  const detect: DetectOptions = {
+    minChangedPixels: Number(values["min-changed-pixels"] ?? DEFAULT_DETECT.minChangedPixels),
+    timeoutMs: Number(values["timeout-ms"] ?? DEFAULT_DETECT.timeoutMs),
+  };
+  await writeFile(values.output, renderReport(runs, reportEnv(), detect, calibrations));
+  console.error(`写入 ${values.output}`);
+}
+
+async function main(): Promise<void> {
+  const [command, ...rest] = process.argv.slice(2);
+  if (command === "preflight") {
+    const p = await preflight();
+    console.log(JSON.stringify(p));
+    for (const hint of permissionHint(p)) console.error(hint);
+    process.exitCode = permissionHint(p).length > 0 ? 1 : 0;
+  } else if (command === "run") await runCommand(rest);
+  else if (command === "report") await reportCommand(rest);
+  else throw new Error("用法：cli.ts preflight | run --terminal <名> | report");
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+}
