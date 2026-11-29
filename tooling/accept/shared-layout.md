@@ -105,3 +105,6 @@ bash tooling/accept/isolated-core.sh down "$ROOT"
 ```
 
 只停本次 `$ROOT` 的 core；Herdr App 和 rodeo 若还在运行，先退出它们。不要对日常 core 做任何操作。
+
+新建 Space、`herdr.space` / `herdr.tab` 标签、关闭与保留运行、退出清理的实测基线见
+[terminal-lifecycle.md](./terminal-lifecycle.md)。

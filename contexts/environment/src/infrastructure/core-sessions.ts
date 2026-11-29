@@ -2,6 +2,7 @@ import {
   callCoreDocument,
   type CoreRunRequest,
   killCoreTerminal,
+  labelCoreTerminal,
   type Grid,
   type CoreSubscriptionMessage,
   observeCore,
@@ -52,6 +53,12 @@ export interface CoreSession {
   run(request: CoreRunRequest, signal: AbortSignal): Promise<string>;
   /** 结束终端并从目录移除；新建终端写布局失败时收回刚开的终端。 */
   kill(address: string, signal: AbortSignal): Promise<void>;
+  /** 设置或清除标签（`key=` 清除）；停放窗格时清掉共享的 herdr.* 标签。 */
+  label(
+    address: string,
+    labels: Readonly<Record<string, string>>,
+    signal: AbortSignal,
+  ): Promise<void>;
   /** 终端当前屏幕的文字；终端不存在时为 undefined。 */
   screen(address: string, signal: AbortSignal): Promise<string | undefined>;
   openActive(
@@ -122,6 +129,8 @@ export class CoreSessions {
             runCoreTerminal(path, coreId, request, signal),
           kill: (address: string, signal: AbortSignal) =>
             killCoreTerminal(path, coreId, address, signal),
+          label: (address: string, labels: Readonly<Record<string, string>>, signal: AbortSignal) =>
+            labelCoreTerminal(path, coreId, address, labels, signal),
           screen: (address: string, signal: AbortSignal) =>
             readCoreScreen(path, coreId, address, signal),
           openActive: (address: string, grid: CoreGrid, signal: AbortSignal) =>

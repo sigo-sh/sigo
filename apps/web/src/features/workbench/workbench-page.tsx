@@ -34,6 +34,7 @@ import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.
 import { TerminalPageHostContext } from "../terminals/terminal-page.tsx";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
 import { DeskShell } from "./desk-shell.tsx";
+import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { useShortcut } from "./shortcuts.ts";
 import { resolveSpaceSelection, type SpaceSelection } from "./space-selection.ts";
@@ -206,6 +207,33 @@ function ComputerMain({
     reconnect.snapshot.recoveries + computer.recoveries + (localCore ? companionRestarts : 0);
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
   const refusal = authorize.isError ? remoteRefusal(authorize.error) : undefined;
+
+  // 单个终端页也算焦点终端（SIGO-197）：从 Inbox 或 ⌘K 打开后按「＋」仍沿用它的实际 cwd。
+  const pageTerminal =
+    result?.kind === "directory" && current
+      ? result.directory.cores
+          .find(({ coreId }) => coreId === current.coreId)
+          ?.terminals.find(({ address }) => address === current.address)
+      : undefined;
+  const pageEnvironment = current?.environmentId;
+  const pageCore = current?.coreId;
+  const pageAddress = current?.address;
+  const pageCwd = pageTerminal?.cwd ?? null;
+  useEffect(() => {
+    if (!terminalPage || !pageEnvironment || !pageCore || !pageAddress) return;
+    publishFocusedTerminal({
+      environmentId: pageEnvironment,
+      coreId: pageCore,
+      address: pageAddress,
+      cwd: pageCwd,
+    });
+    return () =>
+      clearFocusedTerminal({
+        environmentId: pageEnvironment,
+        coreId: pageCore,
+        address: pageAddress,
+      });
+  }, [terminalPage, pageEnvironment, pageCore, pageAddress, pageCwd]);
   let errorText = "";
   if (authorize.isError) errorText = refusal ? REFUSALS[refusal] : "连接失败，确认电脑在线后重试。";
   if (logout.isError) errorText = "退出没有成功，请重试。";

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
@@ -234,7 +234,11 @@ test("浏览器：⌘K 命令面板搜终端、Space 并执行动作", async ({ 
     const facts = JSON.parse(core("get", made.address, "--json"));
     expect(facts).toMatchObject({
       state: "live",
-      labels: { "sigo.space": "sp-palette", "sigo.name": "网页任务" },
+      labels: {
+        "herdr.space": "sp-palette",
+        "herdr.tab": madeTab?.id as string,
+        "sigo.name": "网页任务",
+      },
     });
     expect(facts.argv.slice(1)).toEqual(["-l"]);
     expect(facts.pid).toBeGreaterThan(0);
@@ -242,14 +246,18 @@ test("浏览器：⌘K 命令面板搜终端、Space 并执行动作", async ({ 
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-new-terminal.png"),
     });
 
-    // 动作：新建 Space 打开对话框并写进布局。
+    // 动作（SIGO-197）：新建 Space 不再开对话框，直接建 Space、首个标签和 shell 并进入；名称按目录自动生成。
     palette = await searchPalette(page, "新建 Space");
     await palette.getByRole("option", { name: "新建 Space" }).click();
-    const createSpace = page.getByRole("dialog", { name: "新建 Space" });
-    await expect(createSpace).toBeVisible();
-    await createSpace.getByLabel("名称").fill("Palette Made");
-    await createSpace.getByRole("button", { name: "新建" }).click();
-    await expect(createSpace).toHaveCount(0);
+    await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(sidebar.getByRole("button", { name: basename(root) })).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.locator('[data-slot="space-breadcrumb"]').dblclick();
+    await page.getByLabel("Space 名称").fill("Palette Made");
+    await page.getByLabel("Space 名称").press("Enter");
     await expect(sidebar.getByRole("button", { name: "Palette Made" })).toBeVisible({
       timeout: 20_000,
     });

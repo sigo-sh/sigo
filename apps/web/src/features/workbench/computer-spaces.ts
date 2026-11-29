@@ -1,4 +1,5 @@
 import type { RepositoryProjection, RepositoryWorktree } from "@sigo/environment/contract";
+import { spaceDisplayName } from "@sigo/layout/contract";
 import type { TerminalDirectory } from "@sigo/terminals/contract";
 
 import type { LayoutView } from "./layout-api.ts";
@@ -54,12 +55,12 @@ export function computerSpaces(
   layouts: readonly (LayoutView | undefined)[],
 ): ComputerSpace[] {
   const rows = cores.flatMap(({ coreId, name: coreName }, coreIndex) =>
-    (layouts[coreIndex]?.value?.spaces ?? []).map(({ id, name }, index) => ({
+    (layouts[coreIndex]?.value?.spaces ?? []).map((space, index) => ({
       coreId,
       coreName: coreName || `core ${coreIndex + 1}`,
-      spaceId: id,
-      name: name?.trim() || `Space ${index + 1}`,
-      repository: spaceRepository(layouts[coreIndex]?.repositories?.[id]),
+      spaceId: space.id,
+      name: spaceDisplayName(space, index),
+      repository: spaceRepository(layouts[coreIndex]?.repositories?.[space.id]),
     })),
   );
   const coresByName = new Map<string, Set<string>>();

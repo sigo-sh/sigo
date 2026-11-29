@@ -64,7 +64,8 @@ export function WorkspaceTabBar({
   function rename(target: { tabId?: string }, current: string, name: string) {
     setEditing(undefined);
     const next = name.trim();
-    if (next && next !== current) onRename(target, next);
+    // 清空名称表示恢复自动命名（SIGO-197）：仍然写回空名，而不是当作没改。
+    if (next !== current) onRename(target, next);
   }
 
   function drop(event: DragEvent, index: number) {

@@ -273,6 +273,31 @@ export async function killCoreTerminal(
   }
 }
 
+/**
+ * 设置或清除终端的标签（`terminal.label`；`key=` 清除一个）。核对过 core 身份才发送。
+ * 停放窗格时用它清掉 `herdr.space` / `herdr.tab`，免得 Herdr App、rodeo 按遗留标签把终端挂回来（SIGO-197）。
+ */
+export async function labelCoreTerminal(
+  path: string,
+  coreId: string,
+  address: string,
+  labels: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+): Promise<void> {
+  const socket = createConnection({
+    path,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
+  });
+  const reader = new CoreReader(socket);
+  try {
+    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    socket.write(request(2, "terminal.label", { terminal: address, labels }) + "\n");
+    readReply(await reader.line(), 2);
+  } finally {
+    socket.destroy();
+  }
+}
+
 /** 终端当前屏幕的文字（`terminal.read`，不带历史）；终端不存在时返回 undefined。 */
 export async function readCoreScreen(
   path: string,

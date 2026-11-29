@@ -44,6 +44,8 @@ const tab = z.looseObject({ id, name: z.string().nullish(), root: nodeSchema });
 const space = z.looseObject({
   id,
   name: z.string().nullish(),
+  /** 终端实际启动目录（SIGO-197）：目录不可用时其它客户端按它显示自动名称、推断所在检出。 */
+  folder: z.string().nullish(),
   tabs: z.array(tab),
 });
 const documentShape: z.ZodObject<
@@ -123,11 +125,17 @@ const terminal = id;
 const tabTarget = { spaceId: id, tabId: id };
 const paneTarget = { ...tabTarget, paneId: id };
 const direction: z.ZodEnum<{ right: "right"; down: "down" }> = z.enum(["right", "down"]);
+/** 客户端给出的启动目录（目标机上的绝对路径）；环境核对可用后才用它，否则退回主目录。 */
+const folder = z.string().trim().min(1).max(4096);
 
 /** 新终端放在哪：新 Space、某个 Space 的新标签，或拆分某个窗格（ADR-0008）。 */
 type TerminalPlacementSchema = z.ZodDiscriminatedUnion<
   [
-    z.ZodObject<{ kind: z.ZodLiteral<"space">; name: z.ZodString }>,
+    z.ZodObject<{
+      kind: z.ZodLiteral<"space">;
+      name: z.ZodOptional<z.ZodString>;
+      folder: z.ZodOptional<z.ZodString>;
+    }>,
     z.ZodObject<{ kind: z.ZodLiteral<"tab">; spaceId: z.ZodString }>,
     z.ZodObject<{
       kind: z.ZodLiteral<"split">;
@@ -140,7 +148,9 @@ type TerminalPlacementSchema = z.ZodDiscriminatedUnion<
   "kind"
 >;
 export const terminalPlacementSchema: TerminalPlacementSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("space"), name }),
+  // 新 Space 的名字可以不给：不给（或以后清空）就按第一个终端的目录自动命名（SIGO-197）。
+  // folder 是「＋」时目标机上焦点终端的实际 cwd；不给或不可用时环境退回主目录。
+  z.object({ kind: z.literal("space"), name: name.optional(), folder: folder.optional() }),
   z.object({ kind: z.literal("tab"), spaceId: id }),
   z.object({ kind: z.literal("split"), ...paneTarget, direction }),
 ]);
@@ -203,17 +213,25 @@ type SplitPaneIntentSchema = z.ZodObject<{
   tabId: z.ZodString;
   kind: z.ZodLiteral<"split-pane">;
 }>;
+/** 关掉窗格或标签后里面的终端怎么处理：keep 保留运行（默认，清掉共享标签防止被另一端挂回），end 结束。 */
+const closeDisposition = z.enum(["keep", "end"]).optional();
+
 type ClosePaneIntentSchema = z.ZodObject<{
   paneId: z.ZodString;
   spaceId: z.ZodString;
   tabId: z.ZodString;
   kind: z.ZodLiteral<"close-pane">;
+  disposition: z.ZodOptional<z.ZodEnum<{ keep: "keep"; end: "end" }>>;
 }>;
 type CloseTabIntentSchema = z.ZodObject<{
   spaceId: z.ZodString;
   tabId: z.ZodString;
   kind: z.ZodLiteral<"close-tab">;
+  disposition: z.ZodOptional<z.ZodEnum<{ keep: "keep"; end: "end" }>>;
 }>;
+/** 重命名可以清空（SIGO-197）：空名表示恢复按目录自动命名。 */
+const renameName = z.string().trim().max(100);
+
 type RenameIntentSchema = z.ZodObject<{
   kind: z.ZodLiteral<"rename">;
   spaceId: z.ZodString;
@@ -269,10 +287,10 @@ export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind
     terminal,
     direction,
   }),
-  z.object({ kind: z.literal("close-pane"), ...paneTarget }),
-  z.object({ kind: z.literal("close-tab"), ...tabTarget }),
-  // 重命名 Space（不带 tabId）或其中的标签（带 tabId），两者共用一个 intent。
-  z.object({ kind: z.literal("rename"), spaceId: id, tabId: id.optional(), name }),
+  z.object({ kind: z.literal("close-pane"), ...paneTarget, disposition: closeDisposition }),
+  z.object({ kind: z.literal("close-tab"), ...tabTarget, disposition: closeDisposition }),
+  // 重命名 Space（不带 tabId）或其中的标签（带 tabId），两者共用一个 intent。空名恢复自动命名。
+  z.object({ kind: z.literal("rename"), spaceId: id, tabId: id.optional(), name: renameName }),
   // 把标签挪到同一 Space 里的第 index 位（从 0 起，超出时放到最后）。
   z.object({ kind: z.literal("move-tab"), ...tabTarget, index: z.number().int().nonnegative() }),
   // 拖动分隔线松手后写回一组窗格的权重：splitId 是 row/column 节点，sizes 按顺序列出它的全部子节点。
@@ -396,8 +414,26 @@ export async function* readLayoutEvents(
 
 export interface TerminalSpace {
   spaceId: string;
-  /** Space 展示名；布局里没起名时按它在布局里的序号补「Space N」，与侧栏 Spaces 一致。 */
+  /** Space 展示名；布局里没起名时按第一个终端的目录、再按它在布局里的序号补「Space N」。 */
   name: string;
+}
+
+/**
+ * 自动名称（SIGO-197）：目录的最后一段。Space 的 folder 是首个终端的实际启动目录，
+ * 因此空名称显示为目录名或 Git 检出名；显式名称优先。
+ */
+export function autoSpaceName(folder: string | null | undefined): string | undefined {
+  const trimmed = folder?.trim();
+  if (!trimmed) return undefined;
+  return trimmed.split(/[\\/]/).findLast(Boolean);
+}
+
+/** Space 的展示名：显式名称 > 目录/检出自动名 > 「Space N」（与 Herdr App 的默认命名一致）。 */
+export function spaceDisplayName(
+  space: { name?: string | null | undefined; folder?: string | null | undefined },
+  index: number,
+): string {
+  return space.name?.trim() || autoSpaceName(space.folder) || `Space ${index + 1}`;
 }
 
 function containsTerminal(node: LayoutNode, terminal: string): boolean {
@@ -418,7 +454,7 @@ export function spaceOfTerminal(
   const spaces = document?.spaces ?? [];
   for (const [index, space] of spaces.entries()) {
     if (space.tabs.some(({ root }) => containsTerminal(root, terminal)))
-      return { spaceId: space.id, name: space.name?.trim() || `Space ${index + 1}` };
+      return { spaceId: space.id, name: spaceDisplayName(space, index) };
   }
   return undefined;
 }

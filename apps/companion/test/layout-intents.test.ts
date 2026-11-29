@@ -73,6 +73,12 @@ describe("标签 intent", () => {
       ),
     ).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 3 } });
     expect(current().version).toBe(3);
+
+    // 清空名称（SIGO-197）：写回空名，展示层恢复按目录自动命名。
+    expect(
+      await editLayout(documents, edit(3, { kind: "rename", spaceId: "sp-a", name: "  " })),
+    ).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 4 } });
+    expect(value().spaces[0]).toMatchObject({ name: "" });
   });
 
   test("move-tab 在同一 Space 内排序，越界放到最后", async () => {
@@ -336,10 +342,9 @@ describe("分隔线 intent", () => {
   });
 });
 
-test("线上 schema 拒绝空名字、负序号、缺目标的标签 intent 和非法权重", () => {
+test("线上 schema 拒绝负序号、缺目标的标签 intent 和非法权重；空名字表示恢复自动命名（SIGO-197）", () => {
   const split = { kind: "resize-split", spaceId: "sp-a", tabId: "tb-1", splitId: "tb-1" };
   for (const intent of [
-    { kind: "rename", spaceId: "sp-a", name: "   " },
     { kind: "rename", spaceId: "sp-a", tabId: "", name: "x" },
     { kind: "move-tab", spaceId: "sp-a", tabId: "tb-1", index: -1 },
     { kind: "move-tab", spaceId: "sp-a", tabId: "tb-1", index: 0.5 },

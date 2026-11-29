@@ -193,6 +193,7 @@ test("create-terminal 经 launcher 新建 worktree：新终端开在新工作树
         runs.push(cwd ?? "");
         return "t9";
       },
+      terminal: async () => undefined,
       kill: async () => {},
     },
     {

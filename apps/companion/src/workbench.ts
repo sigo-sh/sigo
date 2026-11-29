@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 
 import type { RepositoryProjection } from "@sigo/environment/contract";
@@ -11,7 +12,16 @@ import {
   type LayoutDocument,
   type LayoutSnapshot,
 } from "@sigo/layout/contract";
-import { createTerminal, editLayout, readLayout, type TerminalLauncher } from "@sigo/layout/server";
+import {
+  closingTerminals,
+  createTerminal,
+  editLayout,
+  HERDR_SPACE_LABEL,
+  HERDR_TAB_LABEL,
+  readLayout,
+  TERMINAL_NAME_LABEL,
+  type TerminalLauncher,
+} from "@sigo/layout/server";
 import type { InboxMarks, InboxSource } from "@sigo/notifications/server";
 import {
   diffInbox,
@@ -140,7 +150,7 @@ function loginShell(): string {
  * 由环境解析成路径；Space 没有所在仓库（或环境没接仓库投影）时只接受 null，用主目录。
  */
 export function coreTerminalLauncher(
-  core: Pick<CoreSession, "run" | "kill">,
+  core: Pick<CoreSession, "run" | "kill" | "terminal">,
   repositories: WorkbenchRepositories | undefined,
   coreId: string,
   signal: AbortSignal,
@@ -155,13 +165,32 @@ export function coreTerminalLauncher(
       if (!projection) return worktree === null ? home : undefined;
       return projection.worktrees.find(({ path }) => path === worktree)?.path;
     },
+    // 「＋」带上目标机上焦点终端的实际 cwd：仍然核对它是这台机器上的目录，不可用就退回主目录。
+    async folder(path) {
+      try {
+        return (await stat(path)).isDirectory() ? path : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     async addWorktree(base, request) {
       if (!repositories) return { rejected: "failed" };
       const added = await repositories.projector.addWorktree(base, request);
       return added.kind === "added" ? { cwd: added.path } : { rejected: added.reason };
     },
-    run: ({ argv, cwd, labels }) =>
-      core.run({ argv, cwd, name: null, labels, keep: false }, signal),
+    async run({ argv, cwd, labels }) {
+      const address = await core.run({ argv, cwd, name: null, labels, keep: false }, signal);
+      // 实际启动目录（terminal.get 的 cwd）写进 Space 的 folder；读不到事实时退回请求的目录。
+      const facts = await core.terminal(address, signal).catch(() => undefined);
+      const actual =
+        typeof facts === "object" &&
+        facts !== null &&
+        "cwd" in facts &&
+        typeof facts.cwd === "string"
+          ? facts.cwd
+          : cwd;
+      return { address, cwd: actual };
+    },
     // 收回发生在请求已中止（设备断开、会话失效）之后也要做完，不能沿用请求的 signal。
     kill: (address) => core.kill(address, AbortSignal.timeout(RECLAIM_TIMEOUT_MS)),
   };
@@ -169,6 +198,9 @@ export function coreTerminalLauncher(
 
 /** 收回没放进布局的终端时等 core 的上限；与请求生命周期无关。 */
 const RECLAIM_TIMEOUT_MS = 10_000;
+
+/** 关窗格/标签后处理终端的时限：结束或清标签都不该拖住布局回执。 */
+const CLOSE_TIMEOUT_MS = 10_000;
 
 /**
  * 各 Space 的仓库投影，按 Space id 索引；没有仓库的 Space 不出现。
@@ -336,6 +368,17 @@ async function layout(
     const { intent } = edit.data;
     if (intent.kind === "create-terminal" && !access.mayControl())
       return reject(403, "control_denied");
+    // 关窗格/标签：end 结束里面的终端，keep（默认）保留运行并清掉共享标签，免得另一端按遗留标签挂回来。
+    const closing =
+      intent.kind === "close-pane" || intent.kind === "close-tab"
+        ? (intent.disposition ?? "keep")
+        : undefined;
+    let closedTerminals: string[] = [];
+    if (closing) {
+      const before = await readLayout(documents);
+      if (before.version !== edit.data.version) return send(409, before);
+      closedTerminals = closingTerminals(before.value, intent);
+    }
     const result =
       intent.kind === "create-terminal"
         ? await createTerminal(
@@ -351,6 +394,8 @@ async function layout(
       return reject(status, code);
     }
     if (result.kind === "conflict") return send(409, result.snapshot);
+    if (closing && closedTerminals.length)
+      await releaseClosedTerminals(core, closedTerminals, closing);
     return send(200, { snapshot: result.snapshot, obsolete: result.obsolete });
   } catch {
     if (!access.active()) return reject(401, "session_required");
@@ -358,6 +403,28 @@ async function layout(
   } finally {
     unwatch();
   }
+}
+
+/**
+ * 关掉的窗格/标签里的终端：keep 清掉共享标签（终端继续运行，另一端不按 herdr.* 挂回），end 结束程序。
+ * 布局已经写成功，这里的失败不该把成功改判成失败；尽力而为，下一次读目录会显示真实状态。
+ */
+async function releaseClosedTerminals(
+  core: Pick<CoreSession, "kill" | "label">,
+  terminals: readonly string[],
+  disposition: "keep" | "end",
+): Promise<void> {
+  await Promise.allSettled(
+    terminals.map((address) =>
+      disposition === "end"
+        ? core.kill(address, AbortSignal.timeout(CLOSE_TIMEOUT_MS))
+        : core.label(
+            address,
+            { [HERDR_SPACE_LABEL]: "", [HERDR_TAB_LABEL]: "", [TERMINAL_NAME_LABEL]: "" },
+            AbortSignal.timeout(CLOSE_TIMEOUT_MS),
+          ),
+    ),
+  );
 }
 
 /**

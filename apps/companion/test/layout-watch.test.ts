@@ -139,6 +139,7 @@ function fakeCore(documents: (signal: AbortSignal) => CoreDocuments): CoreSessio
     observe: unused,
     run: unused,
     kill: unused,
+    label: unused,
     screen: unused,
     openActive: unused,
     input: unused,

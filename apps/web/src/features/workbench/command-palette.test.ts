@@ -159,33 +159,26 @@ describe("新建 Space 落点（SIGO-97 B7/B8）", () => {
   const local = { local: true, directory: directoryOf("env-local") };
   const remote = { local: false, directory: directoryOf("env-vps") };
   const offline = { local: false, directory: undefined };
-  // 本机 1 个 Space，vps 3 个。
-  const spaces = [
-    { environmentId: "env-local" },
-    { environmentId: "env-vps" },
-    { environmentId: "env-vps" },
-    { environmentId: "env-vps" },
-  ];
 
-  test("全部电脑时落本机，默认名只数本机的 Space", () => {
-    expect(newSpaceTarget([remote, local], false, spaces)).toMatchObject({
+  test("全部电脑时落本机，用它的第一个 core", () => {
+    expect(newSpaceTarget([remote, local], false)).toMatchObject({
       directory: { environmentId: "env-local" },
-      suggestedName: "Space 2",
+      coreId: "core-1",
     });
   });
 
-  test("筛选到一台时落那台，默认名只数那台的 Space", () => {
-    expect(newSpaceTarget([remote], true, spaces)).toMatchObject({
+  test("筛选到一台时落那台，用它的第一个 core", () => {
+    expect(newSpaceTarget([remote], true)).toMatchObject({
       directory: { environmentId: "env-vps" },
-      suggestedName: "Space 4",
+      coreId: "core-1",
     });
   });
 
   test("落点没有目录或没有 core 时不能新建", () => {
-    expect(newSpaceTarget([offline], true, spaces)).toBeUndefined();
-    expect(newSpaceTarget([remote], false, spaces)).toBeUndefined();
+    expect(newSpaceTarget([offline], true)).toBeUndefined();
+    expect(newSpaceTarget([remote], false)).toBeUndefined();
     const empty = { local: true, directory: { ...directoryOf("x"), cores: [] } };
-    expect(newSpaceTarget([empty], false, spaces)).toBeUndefined();
+    expect(newSpaceTarget([empty], false)).toBeUndefined();
   });
 });
 

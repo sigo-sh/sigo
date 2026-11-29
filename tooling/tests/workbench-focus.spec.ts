@@ -285,31 +285,29 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     });
     await expect.poll(() => focusInside(madePane), { timeout: 20_000 }).toBe(true);
 
-    // B1：侧栏组头 `+` 新建 Space，取消后焦点回到 `+`；建成后新 Space 的终端拿到焦点。
+    // B1（SIGO-197）：侧栏组头 `+` 一步新建 Space，不问名字；做成后新 Space 的首个终端拿到 DOM 焦点。
+    // 焦点不留在 `+` 上（新建是异步的，完成后交给终端），再双击面包屑改成 Focus Made。
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
-    const newSpace = page.getByRole("dialog", { name: "新建 Space" });
     const spacePlus = sidebar.getByRole("button", { name: "在这台机器新建 Space" });
     await spacePlus.click();
-    await expect(newSpace).toBeVisible();
-    await newSpace.getByRole("button", { name: "取消" }).click();
-    await expect(newSpace).toHaveCount(0);
-    await expect(spacePlus).toBeFocused();
-    await spacePlus.click();
-    await newSpace.getByLabel("名称").fill("Focus Made");
-    await newSpace.getByRole("button", { name: "新建" }).click();
-    await expect(newSpace).toHaveCount(0);
-    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Focus Made", {
+    await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
       timeout: 20_000,
     });
-    const madeSpace = (await readSpaces(socket)).find(({ name }) => name === "Focus Made");
-    const [spacePane] = blocks(madeSpace!.tabs[0]!.root);
-    expect(spacePane?.content?.terminal).toMatch(/^t\d+$/);
     const newSpacePane = page.locator('[data-slot="pane-card"]:visible');
     await expect(newSpacePane.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
     await expect.poll(() => focusInside(newSpacePane), { timeout: 20_000 }).toBe(true);
     await expect(newSpacePane.getByRole("button", { name: "窗格菜单" })).not.toBeFocused();
+    await page.locator('[data-slot="space-breadcrumb"]').dblclick();
+    await page.getByLabel("Space 名称").fill("Focus Made");
+    await page.getByLabel("Space 名称").press("Enter");
+    await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("Focus Made", {
+      timeout: 20_000,
+    });
+    const madeSpace = (await readSpaces(socket)).find(({ name }) => name === "Focus Made");
+    const [spacePane] = blocks(madeSpace!.tabs[0]!.root);
+    expect(spacePane?.content?.terminal).toMatch(/^t\d+$/);
 
     // B3：单个终端页（从 ⌘K 打开 focus-left）也能新建终端，建好后回到它所在的 Space、新标签选中并有焦点。
     await page.keyboard.press(`${mod}+k`);

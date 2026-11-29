@@ -1,0 +1,130 @@
+import {
+  layoutIds,
+  layoutReceiptSchema,
+  layoutSnapshotSchema,
+  type LayoutIntent,
+  type LayoutNode,
+  type LayoutSnapshot,
+} from "@sigo/layout/contract";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { HTTPError } from "ky";
+
+import { workbenchProof, type EnvironmentClient } from "../environment/environment-api.ts";
+import { layoutQuery, mergeLayoutView, type LayoutView } from "./layout-api.ts";
+
+// 一步新建 Space（SIGO-197，MainCards 画板 F2/F3）：侧栏组头 `+` 和 ⌘K「新建 Space」不再先问名字，
+// 直接在这台电脑上建 Space、首个标签和一个登录 shell，建好后进入新 Space、焦点交给首个终端。
+// 名称留空按目录/检出自动命名；启动目录用目标机上焦点终端的实际 cwd，没有时由环境退回主目录。
+
+export interface NewSpaceRequest {
+  client: EnvironmentClient;
+  environmentId: string;
+  coreId: string;
+  /** 目标机上焦点终端的实际 cwd；不在那台 core 上时为空。 */
+  cwd: string | undefined;
+}
+
+export interface CreatedSpace {
+  snapshot: LayoutSnapshot;
+  environmentId: string;
+  coreId: string;
+  spaceId: string;
+  /** 首个窗格 id（布局里找得到时），用来把 DOM 焦点交给它的终端。 */
+  paneId: string | undefined;
+  tabId: string | undefined;
+}
+
+/** 一次「＋」的布局 intent：空名称（自动命名）、首个终端跑登录 shell、目录由环境核对。 */
+export function newSpaceIntent(
+  id: string,
+  cwd: string | undefined,
+): Extract<LayoutIntent, { kind: "create-terminal" }> {
+  return {
+    kind: "create-terminal",
+    id,
+    placement: { kind: "space", ...(cwd && { folder: cwd }) },
+    run: { kind: "shell" },
+    worktree: null,
+  };
+}
+
+/** 布局里某个 Space 的首个窗格：优先「＋」算出的窗格 id，外部客户端先挂载时退回第一个标签的第一个窗格。 */
+export function firstPaneInSpace(
+  snapshot: LayoutSnapshot,
+  spaceId: string,
+  paneId: string,
+): { paneId: string | undefined; tabId: string | undefined } {
+  const space = snapshot.value?.spaces.find(({ id }) => id === spaceId);
+  const tab = space?.tabs.find(({ root }) => containsPane(root, paneId)) ?? space?.tabs[0];
+  if (!tab) return { paneId: undefined, tabId: undefined };
+  return {
+    paneId: containsPane(tab.root, paneId) ? paneId : firstPane(tab.root),
+    tabId: tab.id,
+  };
+}
+
+function containsPane(node: LayoutNode, paneId: string): boolean {
+  if (node.id === paneId) return true;
+  if (node.type !== "row" && node.type !== "column") return false;
+  return (node.children ?? []).some((child) => containsPane(child, paneId));
+}
+
+function firstPane(node: LayoutNode): string | undefined {
+  if (node.type !== "row" && node.type !== "column") return node.id;
+  for (const child of node.children ?? []) {
+    const found = firstPane(child);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * 写一次新建终端：同一个 id 重试不会开出第二个终端（环境按 id 去重），CAS 冲突时按最新版本重试。
+ * 回执快照写回布局缓存，侧栏和其它端立刻看到。
+ */
+export async function createSpaceInLayout(
+  queryClient: QueryClient,
+  { client, environmentId, coreId, cwd }: NewSpaceRequest,
+): Promise<CreatedSpace> {
+  const queryKey = layoutQuery(client, coreId).queryKey;
+  const id = crypto.randomUUID();
+  const intent = newSpaceIntent(id, cwd);
+  const { spaceId, paneId } = layoutIds({ id });
+  let version = (await queryClient.ensureQueryData(layoutQuery(client, coreId))).version;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const proof = await workbenchProof(client, "layout-edit");
+    try {
+      const reply = await client.api
+        .post("/api/layout/edit", { json: { ...proof, coreId, version, intent } })
+        .json();
+      const receipt = layoutReceiptSchema.parse(reply);
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<LayoutView>(queryKey, (current) =>
+        mergeLayoutView(current, receipt.snapshot),
+      );
+      void queryClient.invalidateQueries({ queryKey });
+      const target = firstPaneInSpace(receipt.snapshot, spaceId, paneId);
+      return {
+        snapshot: receipt.snapshot,
+        environmentId,
+        coreId,
+        spaceId,
+        paneId: target.paneId,
+        tabId: target.tabId,
+      };
+    } catch (error) {
+      if (!(error instanceof HTTPError) || error.response.status !== 409) throw error;
+      const snapshot = layoutSnapshotSchema.parse(await error.response.json());
+      version = snapshot.version;
+    }
+  }
+  throw new Error("Layout kept changing.");
+}
+
+/** 侧栏组头 `+` 和 ⌘K 共用：一个在途的新建，失败由调用方提示重试。 */
+export function useCreateSpace() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: NewSpaceRequest) => createSpaceInLayout(queryClient, request),
+  });
+}

@@ -44,6 +44,23 @@ describe("computerSpaces", () => {
       ["Space 3", undefined],
     ]);
   });
+
+  test("没起名时按 folder 的目录/检出显示（SIGO-197），显式名称优先", () => {
+    const rows = computerSpaces(cores, [
+      {
+        version: 1,
+        value: {
+          spaces: [
+            { id: "sp-0", name: "", folder: "/repos/herdbeat", tabs: [] },
+            { id: "sp-1", name: null, folder: "/repos/herdbeat/.worktrees/feat-x", tabs: [] },
+            { id: "sp-2", name: "笔记", folder: "/repos/other", tabs: [] },
+            { id: "sp-3", name: "  ", folder: "", tabs: [] },
+          ],
+        },
+      },
+    ]);
+    expect(rows.map(({ name }) => name)).toEqual(["herdbeat", "feat-x", "笔记", "Space 4"]);
+  });
 });
 
 describe("spaceRepository", () => {

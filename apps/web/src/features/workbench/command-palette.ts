@@ -219,18 +219,17 @@ export function filterPaletteRows<T extends { searchText: string }>(
 
 /**
  * ⌘K「新建 Space」落在哪台电脑：侧栏筛选到一台时就是那台，「全部电脑」时是本机（Web 上就是打开的这台）。
- * 那台电脑还没读到目录或没有 core 时不能新建。默认名「Space N」只数那台电脑上已有的 Space。
+ * 那台电脑还没读到目录或没有 core 时不能新建。组内落第一个 core（组头 `+` 会优先用当前 Space 的 core）。
  */
 export function newSpaceTarget(
   visible: readonly { local: boolean; directory: Directory | undefined }[],
   filtered: boolean,
-  spaces: readonly { environmentId: string }[],
-): { directory: Directory; suggestedName: string } | undefined {
+): { directory: Directory; coreId: string } | undefined {
   const computer = filtered ? visible[0] : visible.find(({ local }) => local);
   const directory = computer?.directory;
-  if (!directory?.cores.length) return undefined;
-  const count = spaces.filter(({ environmentId }) => environmentId === directory.environmentId);
-  return { directory, suggestedName: `Space ${count.length + 1}` };
+  const coreId = directory?.cores[0]?.coreId;
+  if (!directory || !coreId) return undefined;
+  return { directory, coreId };
 }
 
 /**

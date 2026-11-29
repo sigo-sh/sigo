@@ -2,14 +2,16 @@ import type { InboxEntry } from "@sigo/terminals/contract";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { GitBranch, Plus } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useRef } from "react";
 
-import { Button, SpaceTile, StatusDot, statusLabel } from "../../ui/index.ts";
+import { Button, SpaceTile, StatusDot, statusLabel, toast } from "../../ui/index.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
 import { computerSpaces } from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
-import { CreateSpaceDialog } from "./create-space.tsx";
+import { useCreateSpace } from "./create-space.ts";
+import { useFocusedTerminalCwd } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
+import { requestPaneFocus } from "./pane-requests.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { spaceWorktrees } from "./worktree-rows.ts";
@@ -47,8 +49,10 @@ export function ComputerSpaces({
   const layouts = useQueries({
     queries: cores.map(({ coreId }) => layoutQuery(client, coreId)),
   });
-  const [creating, setCreating] = useState(false);
   const queryClient = useQueryClient();
+  const createSpace = useCreateSpace();
+  // 连点两下只发一次：mutation 的 isPending 要等下一次渲染。
+  const creating = useRef(false);
   // 被拒后组头不再自己轮询；用户在这里重试时忘掉等待中的批准（被拒绝的那次），重新读这台电脑的目录、重新接入。
   async function retry() {
     if (client.target.via === "relay") clearWaitingApproval(client.target);
@@ -68,9 +72,31 @@ export function ComputerSpaces({
   const { name } = computer;
   const header = HEADER[status];
   const loaded = Boolean(directory) && layouts.every(({ data }) => data);
+  // 组头 `+` 的目标 core：当前选中的 Space 所在 core，否则这台电脑的第一个 core（与旧弹窗的默认一致）。
+  const targetCoreId = shown?.coreId ?? cores[0]?.coreId;
+  const targetCwd = useFocusedTerminalCwd(environmentId, targetCoreId ?? "");
   // 新建 Space 走布局 intent（F6b）：远端电脑经 Web 的中继客户端发出，由那台电脑的 Access 校验本设备受信后执行；
   // 等批准、被拒或离线时那台电脑不会接受，组头不给 `+`。
   const canCreate = computer.local || status === "online";
+
+  /** 一步新建（SIGO-197）：不再先问名字；用时序里的实际 cwd，建好后进入新 Space 并把焦点交给首个终端。 */
+  function addSpace() {
+    if (!targetCoreId || creating.current) return;
+    creating.current = true;
+    createSpace.mutate(
+      { client, environmentId, coreId: targetCoreId, cwd: targetCwd },
+      {
+        onSuccess: (created) => {
+          if (created.paneId) requestPaneFocus(created.paneId);
+          void navigate(spaceLink(environmentId, created.coreId, created.spaceId));
+        },
+        onError: () => toast.error("没有建成 Space，请重试。"),
+        onSettled: () => {
+          creating.current = false;
+        },
+      },
+    );
+  }
   return (
     <section
       aria-label={name}
@@ -87,8 +113,8 @@ export function ComputerSpaces({
           <button
             type="button"
             aria-label="在这台机器新建 Space"
-            disabled={cores.length === 0}
-            onClick={() => setCreating(true)}
+            disabled={cores.length === 0 || createSpace.isPending}
+            onClick={addSpace}
             className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
           >
             <Plus aria-hidden="true" className="size-3" />
@@ -202,15 +228,6 @@ export function ComputerSpaces({
           </Fragment>
         );
       })}
-      {creating && cores.length > 0 && (
-        <CreateSpaceDialog
-          environmentId={environmentId}
-          cores={cores}
-          initialCore={shown?.coreId ?? cores[0]?.coreId}
-          suggestedName={`Space ${spaces.length + 1}`}
-          onClose={() => setCreating(false)}
-        />
-      )}
     </section>
   );
 }

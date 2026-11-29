@@ -1243,7 +1243,9 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     expect(afterTabs.value.futureLayout).toEqual(value.futureLayout);
     // Web 上关窗格的 ⌘W 留给浏览器：窗格菜单里不写这个键位。
     await panes(page).first().getByRole("button", { name: "窗格菜单" }).click();
-    await expect(page.getByRole("menuitem", { name: "关闭窗格" })).toHaveText("关闭窗格");
+    await expect(page.getByRole("menuitem", { name: "关闭窗格" })).toHaveText(
+      "关闭窗格（保留运行）",
+    );
     await page.keyboard.press("Escape");
     if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
   } finally {

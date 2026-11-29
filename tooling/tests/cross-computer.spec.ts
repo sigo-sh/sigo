@@ -979,13 +979,16 @@ test.describe("桌面汇总账号下的电脑", () => {
     );
     await expect(create(tokyo)).toBeVisible({ timeout: 30_000 });
 
-    // 组头 `+`：在 vps-tokyo 上新建 Space「gamma」。主区换到那台电脑的 gamma，那台 core 的布局里有它和它的新终端。
+    // 组头 `+`（SIGO-197 一步新建）：在那台电脑的 core 上直接建 Space、首个标签和 shell，主区换到它；
+    // 名称按那台电脑上的主目录自动生成，随后双击面包屑改名为 gamma。
     await create(tokyo).click();
-    const spaceDialog = window.getByRole("dialog", { name: "新建 Space" });
-    await spaceDialog.getByLabel("名称").fill("gamma");
-    await spaceDialog.getByRole("button", { name: "新建" }).click();
-    await expect(spaceDialog).toHaveCount(0, { timeout: 30_000 });
     await expect(window).toHaveURL((url) => isOtherComputer(url, localPath), { timeout: 20_000 });
+    await expect(window.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
+      timeout: 30_000,
+    });
+    await window.locator('[data-slot="space-breadcrumb"]').dblclick();
+    await window.getByLabel("Space 名称").fill("gamma");
+    await window.getByLabel("Space 名称").press("Enter");
     await expect(spaceRow(group(spaces, 1), "gamma")).toHaveAttribute("aria-pressed", "true", {
       timeout: 30_000,
     });

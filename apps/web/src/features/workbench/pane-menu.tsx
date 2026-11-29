@@ -71,8 +71,10 @@ export interface PaneMenuProps {
   onToggleExpand: () => void;
   /** 窗格里有终端时才能调字号。 */
   font?: { size: number | undefined; onChange: (size: number | undefined) => void };
-  /** 能关闭的窗格（终端块）才有「关闭窗格」。 */
+  /** 能关闭的窗格（终端块）才有「关闭窗格」：移出布局，终端保留运行（SIGO-197）。 */
   close?: { disabled: boolean; onClose: () => void };
+  /** 「结束终端」：移出布局并结束程序（Herdr App 的 pane.close 语义）。 */
+  end?: { disabled: boolean; onEnd: () => void };
 }
 
 const DROPDOWN = {
@@ -103,6 +105,7 @@ function PaneMenuItems({
   onToggleExpand,
   font,
   close,
+  end,
 }: PaneMenuProps & { parts: typeof DROPDOWN | typeof CONTEXT }) {
   const appearance = useAppearance();
   const desktop = useDesktopBridge();
@@ -141,13 +144,20 @@ function PaneMenuItems({
       {close && (
         <>
           <Separator />
-          <Item variant="destructive" disabled={close.disabled} onSelect={close.onClose}>
+          <Item disabled={close.disabled} onSelect={close.onClose}>
             <X aria-hidden="true" />
             关闭窗格
+            <span className="text-fg-subtle">（保留运行）</span>
             {shortcutActive("close-pane", Boolean(desktop)) && (
               <Shortcut>{shortcutHint("close-pane")}</Shortcut>
             )}
           </Item>
+          {end && (
+            <Item variant="destructive" disabled={end.disabled} onSelect={end.onEnd}>
+              <X aria-hidden="true" />
+              结束终端
+            </Item>
+          )}
         </>
       )}
     </>

@@ -1,4 +1,5 @@
 import type { LayoutDocument, LayoutEdit } from "@sigo/layout/contract";
+import { layoutIds } from "@sigo/layout/contract";
 import { createTerminal, type CoreDocuments, type TerminalLauncher } from "@sigo/layout/server";
 import { expect, test } from "vitest";
 
@@ -34,7 +35,7 @@ function fakeLauncher() {
   const launcher: TerminalLauncher = {
     cwd: async () => "/home",
     addWorktree: async () => ({ rejected: "failed" }),
-    run: async () => "t9",
+    run: async () => ({ address: "t9", cwd: "/home" }),
     kill: async (address) => {
       killed.push(address);
     },
@@ -53,6 +54,43 @@ function newTab(version: number): LayoutEdit & { intent: { kind: "create-termina
       run: { kind: "shell" },
       worktree: null,
     },
+  };
+}
+
+function newSpace(version: number): LayoutEdit & { intent: { kind: "create-terminal" } } {
+  return {
+    coreId: "core-1",
+    version,
+    intent: {
+      kind: "create-terminal",
+      id: ID,
+      placement: { kind: "space" },
+      run: { kind: "shell" },
+      worktree: null,
+    },
+  };
+}
+
+/** 外部客户端（Herdr App / rodeo）按 herdr.space 标签把终端挂进布局后的文档。 */
+function adopted(spaceId: string, terminal: string): LayoutDocument {
+  return {
+    spaces: [
+      {
+        id: spaceId,
+        name: "",
+        folder: "/work",
+        tabs: [
+          {
+            id: "tb-adopted",
+            root: {
+              id: "tb-adopted",
+              type: "row",
+              children: [{ id: "p-adopted", type: "block", content: { terminal } }],
+            },
+          },
+        ],
+      },
+    ],
   };
 }
 
@@ -102,12 +140,31 @@ test("一直冲突：有限次重试后收回终端，回复冲突和最新快�
   expect(terminalsOf(layout.current().value)).toEqual(['"terminal":"t1"']);
 });
 
+test("冲突期间外部客户端先按 herdr 标签挂进共享布局：不追加第二个 Space、不收回终端（SIGO-197）", async () => {
+  const layout = memoryDocuments({ spaces: [space("a", "t1")] });
+  const { spaceId } = layoutIds({ id: ID });
+  layout.beforeWrite.push((value) => ({
+    spaces: [...value.spaces, ...adopted(spaceId, "t9").spaces],
+  }));
+  const { launcher, killed } = fakeLauncher();
+
+  const result = await createTerminal(layout.documents, launcher, "/bin/sh", newSpace(1));
+
+  expect(result).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 2 } });
+  // 终端已经在共享布局里：不收回，也不再写一份同 id 的 Space。
+  expect(killed).toEqual([]);
+  const { value } = layout.current();
+  expect(value.spaces.filter(({ id }) => id === spaceId)).toHaveLength(1);
+  expect(JSON.stringify(value)).toContain('"terminal":"t9"');
+});
+
 test("请求已中止时写布局失败：收回仍用独立的 signal 发到 core", async () => {
   const request = new AbortController();
   const kills: { address: string; aborted: boolean }[] = [];
   const launcher = coreTerminalLauncher(
     {
       run: async () => "t9",
+      terminal: async () => undefined,
       kill: async (address, signal) => {
         kills.push({ address, aborted: signal.aborted });
         signal.throwIfAborted();

@@ -114,10 +114,10 @@ Agent 状态到界面分组的映射只有一处（`terminals` 的 Inbox 投影�
 
 ### 两侧共享 · headless（客户端与 companion 共用）
 
-| Context       | 模型                                                                           | 不变量                                                                                                          | 依赖                                |
-| ------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| **terminals** | **投影** `Terminal`、`InboxEntry`、`Capabilities`；应用服务 `TerminalCommands` | 状态/turn/父子只来自 core；命令只转发不预测；`live && !foreground` = `awaiting-shell`；`finished` 后不可 attach | environment（连接端口）             |
-| **layout**    | `LayoutDocument`（version、spaces[]）；`Space`/`Tab`/`Pane` 树                 | 写入必带 version，冲突即失败；pane 引用失效保留占位；只写标准字段，不塞私有字段                                 | terminals（TerminalAddress 值对象） |
+| Context       | 模型                                                                               | 不变量                                                                                                                                 | 依赖                                |
+| ------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| **terminals** | **投影** `Terminal`、`InboxEntry`、`Capabilities`；应用服务 `TerminalCommands`     | 状态/turn/父子只来自 core；命令只转发不预测；`live && !foreground` = `awaiting-shell`；`finished` 后不可 attach                        | environment（连接端口）             |
+| **layout**    | `LayoutDocument`（version、spaces[]）；`Space`（`name`、`folder`）/`Tab`/`Pane` 树 | 写入必带 version，冲突即失败；pane 引用失效保留占位；只写标准字段，不塞私有字段；终端用共享的 `herdr.space` / `herdr.tab` 标签标记归属 | terminals（TerminalAddress 值对象） |
 
 ### 依赖图
 
