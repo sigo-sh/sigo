@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import { encodeEnvironmentKey, openBrowserChannel, openCompanionChannel } from "@sigo/relay-tunnel";
+import { tunnelFollowUpSchema } from "@sigo/relay/contract";
 import { test } from "vitest";
 
 // 隧道里的后续请求（SIGO-189）：浏览器在同一条端到端加密隧道上继续向 Companion 发请求（远程 Host 通道的上行），
@@ -46,4 +47,28 @@ test("上行帧被重放或乱序时解密失败", async () => {
   const first = await again.browser.seal(bytes("a"));
   assert.equal(decoder.decode(await again.accepted.open(first)), "a");
   await assert.rejects(again.accepted.open(first));
+});
+
+test("后续请求的形状按 relay 契约校验：只认允许列表里的路径与不超过上限的字符串请求体", () => {
+  const body = JSON.stringify({ channel: "c", messages: [] });
+  assert.deepEqual(tunnelFollowUpSchema.parse({ path: "/api/terminal/screen/update", body }), {
+    path: "/api/terminal/screen/update",
+    body,
+  });
+  for (const bad of [
+    { path: "/api/terminal/input", body },
+    { path: "/api/terminal/screen/update", body: 1 },
+    { path: "/api/terminal/screen/update" },
+    // 按 UTF-8 字节算上限：1366 个三字节汉字超过 4096 字节。
+    { path: "/api/terminal/screen/update", body: "终".repeat(1366) },
+    null,
+  ])
+    assert.equal(tunnelFollowUpSchema.safeParse(bad).success, false);
+  assert.equal(
+    tunnelFollowUpSchema.safeParse({
+      path: "/api/terminal/screen/update",
+      body: "终".repeat(1365),
+    }).success,
+    true,
+  );
 });

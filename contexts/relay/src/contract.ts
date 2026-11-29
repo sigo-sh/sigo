@@ -24,13 +24,18 @@ export interface TunnelRequest {
  * Companion 按序转给本机接口、沿用首个请求的会话，不回响应（结果在首个请求的响应流里体现）。
  * 只给远程 Host 通道的上行用：确认与订阅不必每次重新握手。
  */
-export interface TunnelFollowUp {
-  path: string;
-  body: string;
-}
-
 /** 允许作后续请求的路径；其余一律关隧道。 */
 export const TUNNEL_FOLLOW_UP_PATHS: readonly string[] = ["/api/terminal/screen/update"];
+
+const utf8 = new TextEncoder();
+
+/** 后续请求解密后的形状：路径在允许列表里，请求体是不超过 `MAX_RELAY_REQUEST_BODY` 字节（UTF-8）的字符串。 */
+export const tunnelFollowUpSchema: z.ZodType<{ path: string; body: string }> = z.object({
+  path: z.string().refine((path) => TUNNEL_FOLLOW_UP_PATHS.includes(path)),
+  body: z.string().refine((body) => utf8.encode(body).length <= MAX_RELAY_REQUEST_BODY),
+});
+
+export type TunnelFollowUp = z.infer<typeof tunnelFollowUpSchema>;
 
 export interface TunnelResponseHead {
   status: number;

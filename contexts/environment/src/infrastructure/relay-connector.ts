@@ -25,9 +25,9 @@ import {
   responseFrame,
   type TunnelRequest,
   type TunnelResponseHead,
-  TUNNEL_FOLLOW_UP_PATHS,
   TUNNEL_HEARTBEAT_MS,
   TUNNEL_TIMEOUT_MS,
+  tunnelFollowUpSchema,
   type TunnelFollowUp,
 } from "@sigo/relay/contract";
 
@@ -69,21 +69,11 @@ function readRequest(plaintext: Uint8Array<ArrayBuffer>): TunnelRequest | "too_l
   return { path: raw.path, body: raw.body, session: raw.session };
 }
 
-/** 解析隧道里的后续请求（SIGO-189）：只认允许列表里的路径，形状或大小不对就抛错关隧道。 */
+/** 解析隧道里的后续请求（SIGO-189）：按 relay 契约校验，只认允许列表里的路径，形状或大小不对就抛错关隧道。 */
 function readFollowUp(plaintext: Uint8Array<ArrayBuffer>): TunnelFollowUp {
-  const raw: unknown = JSON.parse(decoder.decode(plaintext));
-  if (
-    typeof raw !== "object" ||
-    !raw ||
-    !("path" in raw) ||
-    typeof raw.path !== "string" ||
-    !TUNNEL_FOLLOW_UP_PATHS.includes(raw.path) ||
-    !("body" in raw) ||
-    typeof raw.body !== "string" ||
-    Buffer.byteLength(raw.body) > MAX_RELAY_REQUEST_BODY
-  )
-    throw new Error("Invalid tunnel follow-up.");
-  return { path: raw.path, body: raw.body };
+  const followUp = tunnelFollowUpSchema.safeParse(JSON.parse(decoder.decode(plaintext)));
+  if (!followUp.success) throw new Error("Invalid tunnel follow-up.");
+  return followUp.data;
 }
 
 function requestLocalApi(
