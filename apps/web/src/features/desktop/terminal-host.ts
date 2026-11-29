@@ -8,6 +8,8 @@ import type { DesktopWorkbench } from "./desktop-workbench.ts";
 // 投到 window。页面每次加载要一条端口，收到 Host 握手后打到开发者工具控制台，
 // 并在开发悬浮面板登记「Host」分区；订阅与差分帧由 SIGO-179 起接在
 // 这条端口上（经 {@link currentTerminalHost} 取）。
+// Host 进程崩溃或退出后主进程会重启它并主动补发一条新端口：新端口握手后替换旧端口（旧端口关掉作废），
+// 再通知 {@link watchTerminalHost} 的订阅方，由它们在新端口上重新订阅（features/desktop/host-port-subscription.ts）。
 
 export interface TerminalHostConnection {
   readonly port: MessagePort;
@@ -16,6 +18,7 @@ export interface TerminalHostConnection {
 
 let connection: TerminalHostConnection | undefined;
 let connecting: Promise<TerminalHostConnection> | undefined;
+const watchers = new Set<(connection: TerminalHostConnection) => void>();
 
 /** 本页已接上的终端 Host 端口与握手；还没接上或不在桌面壳里时为 undefined。 */
 export function currentTerminalHost(): TerminalHostConnection | undefined {
@@ -73,22 +76,41 @@ export function terminalHostReady(): Promise<TerminalHostConnection | undefined>
   return connecting ?? Promise.resolve(undefined);
 }
 
-/** 向桌面要一条终端 Host 端口并等握手。只在桌面壳里、页面启动时调用一次。 */
+/**
+ * 端口换了（Host 进程重启后主进程补发的新端口握手到达）时回调；页面首次接上不算。返回取消订阅。
+ * 旧端口在回调前已经关掉：它上面的订阅、接管与没拿到结果的输入都作废，订阅方在新端口上重来。
+ */
+export function watchTerminalHost(
+  listener: (connection: TerminalHostConnection) => void,
+): () => void {
+  watchers.add(listener);
+  return () => watchers.delete(listener);
+}
+
+/**
+ * 向桌面要一条终端 Host 端口并等握手。只在桌面壳里、页面启动时调用一次；之后主进程补发的端口
+ * （Host 进程重启）也由这里接收，替换当前端口并通知 {@link watchTerminalHost}。
+ */
 export function connectTerminalHost(desktop: DesktopWorkbench): Promise<TerminalHostConnection> {
   connecting = new Promise((resolve) => {
-    const onMessage = (event: MessageEvent) => {
+    // 端口的先后：握手期间又来了更新的端口，这条握手完也不再采用。
+    let latest = 0;
+    window.addEventListener("message", (event: MessageEvent) => {
       const [port] = event.ports;
       if (!isPortMessage(event) || !port) return;
-      window.removeEventListener("message", onMessage);
+      const order = ++latest;
       void receiveTerminalHostGreeting(port).then((greeting) => {
+        if (order !== latest) return port.close();
+        const previous = connection;
         connection = { port, greeting };
         registerTerminalHostDevHud();
         if (greeting.kind === "hello") console.info(describeTerminalHost(greeting));
         else console.warn(describeTerminalHost(greeting));
-        resolve(connection);
+        if (!previous) return resolve(connection);
+        previous.port.close();
+        for (const watcher of watchers) watcher(connection);
       });
-    };
-    window.addEventListener("message", onMessage);
+    });
     desktop.terminalHost.connect();
   });
   return connecting;

@@ -1,13 +1,16 @@
 import {
   ScreenMirror,
-  subscribeTerminal,
   type TerminalHostClientPort,
   type TerminalSubscription,
   type TerminalSubscriptionHandlers,
 } from "@sigo/terminal-host/client";
 import { readTerminalRendererText } from "@sigo/terminal-renderer/client";
 
-import { terminalHostReady } from "../desktop/terminal-host.ts";
+import {
+  subscribeAcrossHostPorts,
+  type HostPortSource,
+} from "../desktop/host-port-subscription.ts";
+import { terminalHostReady, watchTerminalHost } from "../desktop/terminal-host.ts";
 import { registerDevHudSection } from "../dev-hud/dev-hud-registry.ts";
 
 // 终端 Host 查看路径（SIGO-179 起，ADR-0017）：桌面本机工作台上的终端画面由 Rust Host 直接从 core 取，
@@ -190,15 +193,43 @@ export async function terminalRoute(
     if (connection.greeting.kind !== "hello")
       return { kind: "unavailable", reason: connection.greeting.reason };
     hostTraffic.register();
-    return { kind: "host", route: hostRoute(connection.port), takesBeforeArbitration: true };
+    return {
+      kind: "host",
+      route: hostRoute(localPortSource(connection.port)),
+      takesBeforeArbitration: true,
+    };
   }
   const port = await remote?.();
   if (!port) return { kind: "unavailable", reason: REMOTE_HOST_UNAVAILABLE };
   hostTraffic.register();
-  return { kind: "host", route: hostRoute(port), takesBeforeArbitration: false };
+  return {
+    kind: "host",
+    route: hostRoute({ port, watch: () => () => {} }),
+    takesBeforeArbitration: false,
+  };
 }
 
-function hostRoute(port: TerminalHostClientPort): HostTerminalRoute {
+/**
+ * 桌面本机的端口来源（P5）：Host 进程重启后主进程补发新端口，`watchTerminalHost` 通知订阅方在新端口上
+ * 重新订阅；握手不是 hello 的新端口不采用（Host 不可用时换过去也画不出画面）。
+ */
+function localPortSource(port: MessagePort): HostPortSource {
+  let current = port;
+  return {
+    get port() {
+      return current;
+    },
+    watch(listener) {
+      return watchTerminalHost((next) => {
+        if (next.greeting.kind !== "hello") return;
+        current = next.port;
+        listener(next.port);
+      });
+    },
+  };
+}
+
+function hostRoute(source: HostPortSource): HostTerminalRoute {
   return {
     observe(terminal, handlers) {
       const traffic = hostTraffic.counts;
@@ -207,8 +238,8 @@ function hostRoute(port: TerminalHostClientPort): HostTerminalRoute {
       const mirror = new ScreenMirror(1, 1, {
         requestHistory: (first, count) => subscription?.requestHistory(first, count),
       });
-      subscription = subscribeTerminal(
-        port,
+      subscription = subscribeAcrossHostPorts(
+        source,
         terminal,
         {
           frame(frame, bytes, buffer) {

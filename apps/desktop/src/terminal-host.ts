@@ -2,56 +2,64 @@ import type { TerminalHostConnectMessage } from "@sigo/terminal-host/node";
 import {
   MessageChannelMain,
   utilityProcess,
-  type UtilityProcess,
+  type MessagePortMain,
   type WebContents,
 } from "electron";
+
+import { TerminalHostSupervisor } from "./terminal-host-supervisor.ts";
 
 /** 主进程把端口发给渲染端用的 IPC 通道（preload 再转进页面）。 */
 export const terminalHostChannels = {
   /** 渲染端 → 主进程：要一条 Host 端口（页面加载或重载时）。 */
   connect: "terminal-host-connect",
-  /** 主进程 → preload：附带端口。 */
+  /** 主进程 → preload：附带端口（页面要的，或 Host 进程重启后主动补发的）。 */
   port: "terminal-host-port",
 } as const;
 
 /**
- * 终端 Host 的 utility process（ADR-0017）。按需启动，意外退出后下次有窗口要端口时重启。主进程只做端口交接：
- * 每次 {@link connect} 新建一对 MessagePort，一头给 Host、一头给渲染端，之后不经手任何终端数据。
+ * 终端 Host 的 utility process（ADR-0017）。按需启动；意外退出后退避重启，起来后给已开窗口重新交接端口
+ * （监管逻辑见 {@link TerminalHostSupervisor}）。主进程只做端口交接：每次新建一对 MessagePort，
+ * 一头给 Host、一头给渲染端，之后不经手任何终端数据。
  * 与托管 Companion 分开两个进程：原生模块崩溃不带走 Companion，开发模式（不托管 Companion）也照常有 Host。
  */
 export class TerminalHostProcess {
-  readonly #entry: string;
-  #child: UtilityProcess | undefined;
+  readonly #supervisor: TerminalHostSupervisor<WebContents, MessagePortMain>;
 
   constructor(entry: string) {
-    this.#entry = entry;
-  }
-
-  #process(): UtilityProcess {
-    if (this.#child) return this.#child;
-    const child = utilityProcess.fork(this.#entry, [], {
-      serviceName: "Sigo Terminal Host",
-      stdio: "inherit",
+    this.#supervisor = new TerminalHostSupervisor({
+      fork() {
+        const child = utilityProcess.fork(entry, [], {
+          serviceName: "Sigo Terminal Host",
+          stdio: "inherit",
+        });
+        return {
+          connect(port) {
+            const message: TerminalHostConnectMessage = { kind: "connect" };
+            child.postMessage(message, [port]);
+          },
+          kill: () => child.kill(),
+          onSpawn: (listener) => child.once("spawn", listener),
+          onExit: (listener) => child.once("exit", listener),
+        };
+      },
+      channel() {
+        const { port1, port2 } = new MessageChannelMain();
+        return { host: port1, renderer: port2 };
+      },
+      deliver: (target, port) => target.postMessage(terminalHostChannels.port, null, [port]),
+      alive: (target) => !target.isDestroyed(),
+      now: () => performance.now(),
+      log: (message) => console.error(message),
     });
-    child.once("exit", (code) => {
-      if (this.#child === child) this.#child = undefined;
-      if (code !== 0) console.error(`终端 Host 进程退出：${code}`);
-    });
-    this.#child = child;
-    return child;
   }
 
   /** 给这个渲染端接一条 Host 端口。 */
   connect(target: WebContents): void {
-    const { port1, port2 } = new MessageChannelMain();
-    const message: TerminalHostConnectMessage = { kind: "connect" };
-    this.#process().postMessage(message, [port1]);
-    target.postMessage(terminalHostChannels.port, null, [port2]);
+    this.#supervisor.connect(target);
   }
 
-  /** 退出 App 时结束 Host 进程。 */
+  /** 退出 App 时结束 Host 进程（之后不再重启）。 */
   stop(): void {
-    this.#child?.kill();
-    this.#child = undefined;
+    this.#supervisor.stop();
   }
 }

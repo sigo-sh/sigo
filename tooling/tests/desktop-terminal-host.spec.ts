@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 
-import { captureScreen } from "./core-fixture.ts";
+import { captureScreen, readProbe } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 
 // 终端 Host（SIGO-178，ADR-0017）：桌面启动时在 utilityProcess 里加载 Rust Host，开窗时主进程把一条
@@ -217,6 +217,15 @@ test("回看历史：滚到顶部能看到第一行历史（SIGO-181） @desktop
   if (evidence) writeFileSync(join(evidence, "host-history-top.png"), shot);
 });
 
+/** 这一页 Host 路径收到的屏幕帧数（常驻验收埋点）：新端口上收到整屏快照后才算接回。 */
+function hostFrames(page: Page) {
+  return page.evaluate(
+    () =>
+      (Reflect.get(window, "sigoTerminalHost") as { traffic: () => { frames: number } }).traffic()
+        .frames,
+  );
+}
+
 /** 终端画面元素实际上屏的截图（PNG）；连续两次一样才算画稳了（新渲染器在 Worker 里异步加载字体后会重画）。 */
 async function stableScreen(page: Page) {
   const screen = page
@@ -305,4 +314,78 @@ test("桌面默认由 Rust 渲染器画终端：画布交给 Worker，画面有�
   }, shot.toString("base64"));
   expect(reds).toBeGreaterThan(20);
   if (evidence) await page.screenshot({ path: join(evidence, "renderer-window.png") });
+});
+
+// Host 进程崩溃后自动重启并重接（P5，ADR-0017）：主进程按退避重启 utility process，给已开窗口补发新端口；
+// 页面在新端口上重新订阅，Host 推整屏快照恢复画面；接管通道报断，下一次输入重新接管后照常写进 core。
+test("Host 进程崩溃后自动重启并接回：画面恢复、按键照常写出 @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
+    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
+  );
+  test.setTimeout(90_000);
+  root = mkdtempSync("/tmp/hbth-");
+  const base = root;
+  const env = {
+    HOME: base,
+    PATH: process.env.PATH ?? "",
+    XDG_RUNTIME_DIR: base,
+    XDG_CONFIG_HOME: base,
+    XDG_STATE_HOME: base,
+    XDG_DATA_HOME: base,
+    XDG_CACHE_HOME: base,
+    HC_SOCKET: join(base, "herdr-core", "default.sock"),
+  };
+  const run = (...args: string[]) =>
+    execFileSync(hc!, args, { env, cwd: base, encoding: "utf8", timeout: 10_000 });
+  mkdirSync(join(base, "herdr-core"), { mode: 0o700 });
+  run("server", "start");
+  stopCore = () => run("server", "stop");
+  run(
+    "run",
+    "--bg",
+    "--no-parent",
+    "--no-notify",
+    "--name",
+    "desktop-probe",
+    "python3",
+    probe,
+    join(base, "probe.sock"),
+  );
+
+  app = await launchDesktop(base);
+  const page = await app.firstWindow({ timeout: 10_000 });
+  const evidence = process.env.SIGO_EVIDENCE_DIR;
+  const screen = await captureScreen(page);
+  await page.reload();
+  await page.getByRole("link", { name: "desktop-probe", exact: true }).click();
+  const canvas = page.getByRole("region", { name: "终端画面" }).first().locator("canvas").first();
+  const probeSocket = join(base, "probe.sock");
+  await expect.poll(() => screen(canvas), { timeout: 20_000 }).toContain("KEYS[]");
+  const probeBefore = await readProbe(probeSocket);
+
+  // 只杀本次测试起的那个 Host utility process（按主进程报告的 pid，不按进程名杀）。
+  const hostPid = () =>
+    app!.evaluate(
+      ({ app: electronApp }) =>
+        electronApp.getAppMetrics().find((metric) => metric.name === "Sigo Terminal Host")?.pid,
+    );
+  const before = await hostPid();
+  expect(before).toBeTruthy();
+  const framesBefore = await hostFrames(page);
+  process.kill(before!, "SIGKILL");
+
+  // 重启起来的 Host 换了个进程，页面在新端口上重新订阅并拿回整屏快照（新端口上收到新帧才算接回）。
+  await expect.poll(hostPid, { timeout: 20_000 }).not.toBe(before);
+  await expect.poll(() => hostFrames(page), { timeout: 20_000 }).toBeGreaterThan(framesBefore);
+  await expect.poll(() => screen(canvas), { timeout: 20_000 }).toContain("KEYS[]");
+  // 探针是同一个程序、没收到任何输入：恢复的是快照，不是重开了终端。
+  expect(await readProbe(probeSocket)).toMatchObject({ pid: probeBefore.pid, keys: "" });
+
+  // 接管通道随旧端口断了：下一次输入重新接管，按键照常写进 core。
+  await canvas.click();
+  await page.keyboard.type("x");
+  await expect.poll(() => screen(canvas), { timeout: 15_000 }).toContain("KEYS[78]");
+  await expect.poll(async () => (await readProbe(probeSocket)).keys).toBe("78");
+  if (evidence) await page.screenshot({ path: join(evidence, "host-restart.png") });
 });
