@@ -1,0 +1,11 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/terminal-renderer/crates/**"],
+      "outputs": ["dist/**"],
+      "passThroughEnv": ["CI", "CARGO_HOME", "RUSTUP_HOME"]
+    }
+  }
+}
