@@ -19,6 +19,18 @@ importers:
       '@playwright/test':
         specifier: ^1.58.2
         version: 1.65.1
+      '@sigo/access':
+        specifier: workspace:*
+        version: link:contexts/access
+      '@sigo/accounts':
+        specifier: workspace:*
+        version: link:contexts/accounts
+      '@sigo/relay':
+        specifier: workspace:*
+        version: link:contexts/relay
+      '@sigo/terminals':
+        specifier: workspace:*
+        version: link:contexts/terminals
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2
