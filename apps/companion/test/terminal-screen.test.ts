@@ -14,7 +14,7 @@ import { handleWorkbenchApi, TerminalReruns, type WorkbenchAccess } from "../src
 
 const info = {
   version: "0.1.0",
-  ghostty: { version: "1", commit: "c", libVersion: "1", optimize: "ReleaseFast" },
+  ghostty: { version: "1", commit: "c".repeat(40), libVersion: "1", optimize: "ReleaseFast" },
 } as const;
 
 function fakeHost() {

@@ -8,7 +8,12 @@ import { RemoteRecordReader } from "./remote.ts";
 
 const info = {
   version: "0.1.0",
-  ghostty: { version: "1.3.2-dev", commit: "c", libVersion: "0.1.0-dev", optimize: "ReleaseFast" },
+  ghostty: {
+    version: "1.3.2-dev",
+    commit: "c".repeat(40),
+    libVersion: "0.1.0-dev",
+    optimize: "ReleaseFast",
+  },
 } as const;
 const id = "0b6d7c1e-2f3a-4b5c-8d9e-0a1b2c3d4e5f";
 

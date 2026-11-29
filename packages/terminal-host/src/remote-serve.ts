@@ -2,6 +2,8 @@ import { constants, createDeflateRaw } from "node:zlib";
 
 import {
   MAX_TERMINAL_HOST_INPUT_BYTES,
+  terminalHostGreetingSchema,
+  terminalHostMessageSchema,
   type TerminalHostGreeting,
   type TerminalHostMessage,
   type TerminalHostRequest,
@@ -105,7 +107,15 @@ export function serveRemoteTerminalHost(
 
   const port: TerminalHostPort = {
     postMessage(message: unknown) {
-      const outgoing = message as TerminalHostGreeting | TerminalHostMessage;
+      // Host 经端口发出的每条消息都是线上结构：按 schema 收窄一次再编码（不把 unknown 断言成某一种）。
+      const parsed = terminalHostMessageSchema.safeParse(message);
+      const outgoing: TerminalHostGreeting | TerminalHostMessage | undefined = parsed.success
+        ? parsed.data
+        : (() => {
+            const greeting = terminalHostGreetingSchema.safeParse(message);
+            return greeting.success ? greeting.data : undefined;
+          })();
+      if (!outgoing) return;
       if (outgoing.kind === "frame") emitted.add(outgoing.id);
       else if (outgoing.kind === "end") {
         pacer.close(outgoing.id);

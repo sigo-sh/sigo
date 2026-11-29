@@ -191,10 +191,14 @@ export function subscribeTerminal(
   let seq = 0;
   /** 选区与搜索的请求序号与等结果的回调（SIGO-192）；订阅结束时全部以 null 兑现。 */
   let query = 0;
-  const queries = new Map<number, (result: unknown) => void>();
+  // 两类只读查询分开收结果：回调按消息类型收窄，不用把联合类型断言成调用方要的那一种。
+  const selections = new Map<number, (result: TerminalSelectResult | null) => void>();
+  const matches = new Map<number, (result: TerminalSearchResult | null) => void>();
   const settleQueries = () => {
-    for (const resolve of queries.values()) resolve(null);
-    queries.clear();
+    for (const resolve of selections.values()) resolve(null);
+    for (const resolve of matches.values()) resolve(null);
+    selections.clear();
+    matches.clear();
   };
   const request = (message: TerminalHostRequest) => port.postMessage(message);
   const finish = (reason: TerminalSubscriptionEnd) => {
@@ -226,11 +230,16 @@ export function subscribeTerminal(
         return handlers.written?.(data.seq, data.at);
       case "unsent":
         return handlers.unsent?.(data.seq);
-      case "selection":
+      case "selection": {
+        const { kind: _kind, id: _id, seq: answered, ...result } = data;
+        const resolve = selections.get(answered);
+        selections.delete(answered);
+        return resolve?.(result);
+      }
       case "matches": {
         const { kind: _kind, id: _id, seq: answered, ...result } = data;
-        const resolve = queries.get(answered);
-        queries.delete(answered);
+        const resolve = matches.get(answered);
+        matches.delete(answered);
         return resolve?.(result);
       }
       case "frame":
@@ -269,13 +278,16 @@ export function subscribeTerminal(
     settleQueries();
     request({ kind: "unsubscribe", id });
   };
-  /** 发一次只读查询，等同序号的结果。 */
-  const ask = <T>(build: (seq: number) => TerminalHostRequest): Promise<T | null> => {
+  /** 发一次只读查询，按类型收结果；已退订时兑现 null。 */
+  const ask = <T>(
+    build: (seq: number) => TerminalHostRequest,
+    register: (seq: number, resolve: (result: T | null) => void) => void,
+  ): Promise<T | null> => {
     if (!open) return Promise.resolve(null);
     const current = query;
     query = (query + 1) >>> 0;
     return new Promise<T | null>((resolve) => {
-      queries.set(current, (result) => resolve(result as T | null));
+      register(current, resolve);
       request(build(current));
     });
   };
@@ -313,9 +325,15 @@ export function subscribeTerminal(
     focus: (focused: boolean) => control({ kind: "focus", id, focused }),
     release: () => control({ kind: "release", id }),
     select: (event: TerminalSelectEvent) =>
-      ask<TerminalSelectResult>((current) => ({ kind: "select", id, seq: current, event })),
+      ask<TerminalSelectResult>(
+        (current) => ({ kind: "select", id, seq: current, event }),
+        (current, resolve) => selections.set(current, resolve),
+      ),
     search: (text: string) =>
-      ask<TerminalSearchResult>((current) => ({ kind: "search", id, seq: current, query: text })),
+      ask<TerminalSearchResult>(
+        (current) => ({ kind: "search", id, seq: current, query: text }),
+        (current, resolve) => matches.set(current, resolve),
+      ),
     cell: (width: number, height: number) => {
       const [w, h] = [Math.round(width), Math.round(height)];
       if (w >= 1 && h >= 1 && w <= 1024 && h <= 1024)
