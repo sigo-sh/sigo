@@ -232,6 +232,25 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
     },
   },
   {
+    id: "input-core-stamp",
+    title: "输入回执带 core 收到输入的时间戳（按键延迟追踪的 core 点位，SIGO-176）",
+    async run(context) {
+      const client = await context.env.client("contract-stamp");
+      const { stream, control } = await observe(client, context);
+      const receipt = await take(client, control, { cols: 90, rows: 30 });
+      await stream.until(controlOf("self"));
+      const before = Date.now();
+      const sent = await input(client, control, receipt, { kind: "data", data: base64("t") });
+      const after = Date.now();
+      expect(sent.status).toBe(200);
+      // 墙钟毫秒（带小数）：落在这次请求发出与回复到达之间，渲染端据此换算到自己的时基。
+      const stamp = Number(sent.headers.get("x-sigo-core-at"));
+      expect(stamp).toBeGreaterThanOrEqual(before - 1);
+      expect(stamp).toBeLessThanOrEqual(after + 1);
+      await stream.close();
+    },
+  },
+  {
     id: "contention",
     title: "多客户端争抢：后接管的一方拿到输入权，先接管的一方输入 409 并看到接手者",
     multiClient: true,

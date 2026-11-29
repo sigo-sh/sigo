@@ -401,7 +401,7 @@ class View implements TerminalView {
       event,
     );
     if (data === null) return false;
-    this.#events.emit("input", { kind: "key", data });
+    this.#events.emit("input", { kind: "key", data, at: event.timeStamp });
     return true;
   }
 

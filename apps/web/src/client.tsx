@@ -3,6 +3,7 @@ import { startTransition } from "react";
 import { hydrateRoot } from "react-dom/client";
 
 import { readDesktopBridge } from "./features/desktop/desktop-workbench.ts";
+import { startDevHud } from "./features/dev-hud/dev-hud-runtime.ts";
 import { redeemLocalToken } from "./features/environment/local-session.ts";
 import { startAppearance } from "./features/settings/appearance.ts";
 import { startShortcuts } from "./features/workbench/shortcuts.ts";
@@ -14,6 +15,8 @@ startAppearance();
 if (desktop?.titleBar === "inset") document.documentElement.dataset.titlebar = "inset";
 // 统一键位层：整个页面只收一次键，处理器由各组件经 useShortcut 接上。
 startShortcuts(desktop);
+// 开发悬浮面板（按键延迟追踪、长帧）：`localStorage["sigo:dev-hud"] = "1"` 时才启用，默认关闭。
+startDevHud();
 
 // 本机工作台：先把地址里的一次性 token 换成 cookie 并清出地址栏，再启动路由（守卫与首个请求都已带上 cookie）。
 await redeemLocalToken();

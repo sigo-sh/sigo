@@ -19,6 +19,7 @@ import {
 
 import { Alert, AlertDescription, Separator } from "../../ui/index.ts";
 import { useDesktopFocus } from "../desktop/desktop-focus.ts";
+import { latencyTracer } from "../dev-hud/dev-hud-runtime.ts";
 import {
   setTerminalVisibility,
   takeTerminalControl,
@@ -78,6 +79,12 @@ export interface TerminalChrome {
   banner: ReactNode;
   footer: ReactNode;
 }
+/** 排队的一段输入，带着按键延迟追踪 ID（开发面板关闭或不是按键时没有）。 */
+interface PendingInput {
+  value: string;
+  trace?: number;
+}
+
 interface ViewerConnection extends ViewerCommands {
   visible: boolean;
   visibilityRevision: number;
@@ -90,7 +97,7 @@ interface ViewerConnection extends ViewerCommands {
   look?: ReturnType<typeof terminalLook>;
   targetGrid?: TerminalGrid;
   /** 接管回执到达前收到的输入：按顺序排队，拿到回执后原样送出，不丢也不重。 */
-  pendingInput: string[];
+  pendingInput: PendingInput[];
   /** 正在请求隐式接管；期间的输入继续排队。 */
   taking?: boolean;
   /** 第一帧已画出。之前不接管：先按字宽算行列，也免得在画面出来前改尺寸。 */
@@ -252,10 +259,12 @@ export function TerminalObserver({
   /** 接管回执到达前排队的输入按序送出；已有的排队先送，之后到达的输入会接在这条队列后面。 */
   function flushInput(viewer: ViewerConnection) {
     const values = viewer.pendingInput.splice(0);
-    for (const value of values) {
+    for (const { value, trace } of values) {
       const command = dataCommand(value);
       if (command) {
-        void enqueueCommand(viewer, command).then((result) => reportInput(viewer, result, value));
+        void enqueueCommand(viewer, command, trace).then((result) =>
+          reportInput(viewer, result, value),
+        );
       }
     }
   }
@@ -448,7 +457,7 @@ export function TerminalObserver({
     if (viewer.signal.aborted) return;
     viewer.visible = visible;
     if (!visible) {
-      viewer.pendingInput.length = 0;
+      for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
       delete viewer.receipt;
       delete viewer.targetGrid;
     }
@@ -464,7 +473,8 @@ export function TerminalObserver({
   const updateSize = useEffectEvent(resizeViewer);
   const attend = useEffectEvent(claimSize);
   const currentFontSize = useEffectEvent(() => fontSize);
-  const sendRawInput = useEffectEvent((viewer: ViewerConnection, value: string) => {
+  /** `keyAt`：按键的 DOM 事件时间，开发面板打开时作为延迟追踪起点。 */
+  const sendRawInput = useEffectEvent((viewer: ViewerConnection, value: string, keyAt?: number) => {
     if (!visible || !viewer.visible || host.current?.closest("[hidden]")) return;
     const command = dataCommand(value);
     if (!command) {
@@ -473,12 +483,18 @@ export function TerminalObserver({
     }
     setNotice(undefined);
     setUndelivered(undefined);
+    const trace = keyAt === undefined ? undefined : latencyTracer().begin(viewer, keyAt);
     // 已有输入权就直接送；否则先排队，接管回执到了再按顺序送。
     if (canWrite(viewer)) {
-      void enqueueCommand(viewer, command).then((result) => reportInput(viewer, result, value));
+      void enqueueCommand(viewer, command, trace).then((result) =>
+        reportInput(viewer, result, value),
+      );
     } else {
-      if (viewer.pendingInput.length >= 64) return;
-      viewer.pendingInput.push(value);
+      if (viewer.pendingInput.length >= 64) {
+        latencyTracer().abandon(trace);
+        return;
+      }
+      viewer.pendingInput.push({ value, ...(trace !== undefined && { trace }) });
       void acquireInput(viewer);
     }
   });
@@ -581,9 +597,9 @@ export function TerminalObserver({
       // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
       // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
       // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
-      view.on("input", ({ kind, data }) => {
+      view.on("input", ({ kind, data, at }) => {
         if ((kind === "mouse" || kind === "wheel") && !canWrite(viewer)) return;
-        sendRawInput(viewer, data);
+        sendRawInput(viewer, data, kind === "key" ? at : undefined);
       });
       if (historyKey) {
         view.on("scroll", ({ offset }) => {
@@ -650,7 +666,13 @@ export function TerminalObserver({
               return;
             }
           }
+          // 按键延迟追踪的 `echo` / `paint` 点位：输出到达即回显；视图在 rAF 里画，
+          // 这里排在它之后的 rAF 回调就是画完的那一帧。开发面板关闭时 echo 恒为空，不排 rAF。
+          const tracer = latencyTracer();
+          const echoed = tracer.echo(viewer, performance.now());
           paint(terminal, event.data);
+          if (echoed.length)
+            requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
           if (!viewer.painted) {
             viewer.painted = true;
             setStatus("viewing");
