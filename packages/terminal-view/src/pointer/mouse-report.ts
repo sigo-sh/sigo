@@ -41,17 +41,22 @@ export interface MouseReport {
   readonly ctrlKey: boolean;
 }
 
+/** 当前上报模式报不报这类事件（按下 / 松开 / 移动，移动时 `button` 3 表示没按键）。 */
+export function reportsMouse(
+  { tracking }: MouseModes,
+  action: MouseReport["action"],
+  button: number,
+): boolean {
+  if (tracking === "off") return false;
+  if (action === "move" && tracking !== "any" && !(tracking === "drag" && button !== 3))
+    return false;
+  return tracking !== "x10" || action === "press";
+}
+
 /** 按当前模式编码一次上报；该模式不报这类事件或坐标超出编码范围时返回 null。 */
 export function encodeMouse(modes: MouseModes, report: MouseReport): string | null {
   const { tracking, encoding } = modes;
-  if (tracking === "off") return null;
-  if (
-    report.action === "move" &&
-    tracking !== "any" &&
-    !(tracking === "drag" && report.button !== 3)
-  )
-    return null;
-  if (tracking === "x10" && report.action !== "press") return null;
+  if (!reportsMouse(modes, report.action, report.button)) return null;
 
   let code = report.button;
   if (tracking !== "x10") {

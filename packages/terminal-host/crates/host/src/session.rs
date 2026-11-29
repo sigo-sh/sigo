@@ -10,6 +10,7 @@
 use std::time::{Duration, Instant};
 
 use crate::differ::Differ;
+use sigo_ghostty_vt::{KeyInput, MouseInput};
 
 /// 两次出帧的最小间隔（约 120Hz），没开节拍时用；开了节拍时只用作同一批字节的合并窗口。
 pub const FRAME_INTERVAL: Duration = Duration::from_millis(8);
@@ -97,6 +98,18 @@ impl Session {
         self.stats.bytes_in += bytes.len() as u64;
         self.pending = true;
         self.awaiting_repaint = None;
+    }
+
+    /// 按 Host 镜像此刻的模式编码一次按键（SIGO-186）；还没 attach（不知道终端状态）时为 None。
+    pub fn encode_key(&mut self, input: &KeyInput) -> Option<Vec<u8>> {
+        self.differ.as_mut().map(|differ| differ.encode_key(input))
+    }
+
+    /// 按 Host 镜像此刻的上报模式编码一次鼠标事件（SIGO-186）；还没 attach 时为 None。
+    pub fn encode_mouse(&mut self, input: &MouseInput) -> Option<Vec<u8>> {
+        self.differ
+            .as_mut()
+            .map(|differ| differ.encode_mouse(input))
     }
 
     /// 渲染端画完一个显示帧：有变化就立刻出下一批。

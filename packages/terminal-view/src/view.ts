@@ -13,7 +13,7 @@ import { Emitter } from "./emitter.ts";
 import { ghosttyOf } from "./engine.ts";
 import { frameCells } from "./frame-cells.ts";
 import type { CreateInputBackend, Preedit } from "./input/backend.ts";
-import { encodeKey } from "./input/keyboard.ts";
+import { encodeKey, keyEventOf } from "./input/keyboard.ts";
 import { PreeditOverlay } from "./input/preedit-overlay.ts";
 import { createTextareaBackend } from "./input/textarea-backend.ts";
 import type {
@@ -70,7 +70,12 @@ class View implements TerminalView {
   /** 上屏的元素：平时就是 CanvasRenderer 的画布；有外部渲染器时是交给它的容器。指针层按它换算坐标。 */
   readonly #screen: HTMLElement;
   readonly #renderer: CanvasRenderer;
-  readonly #encoder;
+  /** 本地按键编码器（ghostty-web）；语义化输入（SIGO-186）时不建，按键交给 Host 编码。 */
+  readonly #encoder: ReturnType<ReturnType<typeof ghosttyOf>["createKeyEncoder"]> | undefined;
+  /** 语义化输入：按键与鼠标只发事件，不在视图里编码（SIGO-186）。 */
+  readonly #inputEvents: boolean;
+  /** 已发出 press 的按键（按物理键），松开时据此补 release。 */
+  readonly #pressed = new Set<string>();
   readonly #input;
   readonly #pointer: PointerController;
   readonly #titles = new TitleTracker();
@@ -114,6 +119,7 @@ class View implements TerminalView {
     this.#rows = options.rows;
     this.#scrollback = options.scrollback ?? 10_000;
     this.#shouldHandleKey = options.shouldHandleKey;
+    this.#inputEvents = options.inputEvents === true;
 
     this.#root = document.createElement("div");
     this.#root.dataset["terminalView"] = "";
@@ -161,12 +167,13 @@ class View implements TerminalView {
       this.#externalRenderer.attach(this.#screen);
       this.#syncExternalRenderer();
     }
-    this.#encoder = this.#engine.createKeyEncoder();
+    this.#encoder = this.#inputEvents ? undefined : this.#engine.createKeyEncoder();
     this.#input = createInput({
       parent: this.#root,
       label: options.label ?? "终端输入",
       sink: {
         key: (event) => this.#handleKey(event),
+        keyUp: (event) => this.#handleKeyUp(event),
         paste: (text) => this.paste(text),
         compositionStart: () => this.#compositionStart(),
         compositionUpdate: (preedit) => this.#compositionUpdate(preedit),
@@ -191,7 +198,10 @@ class View implements TerminalView {
       placeCaret: () => this.#placeCaret(),
       requestRender: () => this.#scheduleRender(),
       emitSelection: (text) => this.#events.emit("selection", text),
-      emitMouse: (data) => this.#events.emit("input", { kind: "mouse", data }),
+      emitMouse: (data, mouse) => {
+        if (this.#inputEvents) this.#events.emit("input", { kind: "mouse", data: "", mouse });
+        else if (data !== null) this.#events.emit("input", { kind: "mouse", data });
+      },
     });
 
     this.#root.addEventListener("mousedown", this.#onMouseDown);
@@ -447,7 +457,7 @@ class View implements TerminalView {
     this.#input.dispose();
     this.#preeditOverlay.dispose();
     this.#renderer.dispose();
-    this.#encoder.dispose();
+    this.#encoder?.dispose();
     this.#terminal.free();
     this.#root.remove();
     this.#events.clear();
@@ -472,6 +482,7 @@ class View implements TerminalView {
 
   #handleKey(event: KeyboardEvent): boolean {
     if (this.#shouldHandleKey && !this.#shouldHandleKey(event)) return false;
+    if (!this.#encoder) return this.#handleKeyEvent(event);
     const data = encodeKey(
       this.#encoder,
       {
@@ -483,6 +494,24 @@ class View implements TerminalView {
     if (data === null) return false;
     this.#events.emit("input", { kind: "key", data, at: event.timeStamp });
     return true;
+  }
+
+  /** 语义化按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），编码交给 Host。 */
+  #handleKeyEvent(event: KeyboardEvent): boolean {
+    const key = keyEventOf(event, event.repeat ? "repeat" : "press");
+    if (!key) return false;
+    this.#pressed.add(key.code);
+    const typed = !event.ctrlKey && !event.altKey && !event.metaKey;
+    const data = typed ? (key.text ?? "") : "";
+    this.#events.emit("input", { kind: "key", data, key, at: event.timeStamp });
+    return true;
+  }
+
+  /** 松开已发出 press 的按键：补一次 release（Host 只在程序要求报事件类型时编码出字节）。 */
+  #handleKeyUp(event: KeyboardEvent) {
+    if (!this.#inputEvents || !this.#pressed.delete(event.code || "Unidentified")) return;
+    const key = keyEventOf(event, "release");
+    if (key) this.#events.emit("input", { kind: "key", data: "", key, at: event.timeStamp });
   }
 
   #compositionStart() {
@@ -506,6 +535,8 @@ class View implements TerminalView {
     const focused = this.#input.hasFocus();
     if (focused === this.#focused) return;
     this.#focused = focused;
+    // 失焦后收不到 keyup：按下的键不再补 release。
+    if (!focused) this.#pressed.clear();
     this.#syncExternalRenderer();
     // 实心块盖住的格子要重画，否则换成空心框后底下仍是光标色。
     this.#forceFull = true;

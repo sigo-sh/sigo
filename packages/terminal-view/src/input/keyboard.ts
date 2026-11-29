@@ -1,6 +1,8 @@
 import { KeyEncoderOption } from "ghostty-web";
 import type { KeyEncoder } from "ghostty-web";
 
+import type { TerminalKeyEvent } from "../view-api.ts";
+
 // 非组合按键 → 终端字节，经 Ghostty 按键编码器（ADR-0013）。
 // 坑：ghostty-web 0.4.0 的 d.ts 声明了 `Key`、`Mods`、`KeyAction` 枚举，但运行时 bundle 没导出它们
 // （只导出 KeyEncoderOption），所以这里按 d.ts 的数值自建对照表。
@@ -153,6 +155,63 @@ function isPrintable(event: KeyboardEvent): boolean {
 function isHostKey(event: KeyboardEvent): boolean {
   if (event.metaKey) return true;
   return event.ctrlKey && !event.altKey && event.code === "KeyV";
+}
+
+/** 语义化按键的修饰键位（与 libghostty-vt `GhosttyMods` 同值）。 */
+const SEMANTIC_MODS = { capsLock: 16, numLock: 32 } as const;
+
+function semanticMods(event: KeyboardEvent): number {
+  let mods = modsOf(event);
+  if (event.getModifierState("CapsLock")) mods |= SEMANTIC_MODS.capsLock;
+  if (event.getModifierState("NumLock")) mods |= SEMANTIC_MODS.numLock;
+  return mods;
+}
+
+/** 单个码点的 key（BMP 长 1，补充平面长 2）。 */
+function singleCodepoint(key: string): number | undefined {
+  const codepoint = key.codePointAt(0);
+  if (codepoint === undefined) return undefined;
+  return key.length === (codepoint > 0xffff ? 2 : 1) ? codepoint : undefined;
+}
+
+/**
+ * 不按 Shift 时这个键的码点（kitty 协议用）。只在从 `key` 看得出时给：没按 Alt（macOS 的 Option 会改字），
+ * 且没按 Shift 或是字母（Shift 后的大写取小写）。其余（如 Shift+1 的 `!`）交给 Host 按美式布局补。
+ */
+function unshiftedOf(event: KeyboardEvent): number | undefined {
+  if (event.altKey) return undefined;
+  const codepoint = singleCodepoint(event.key);
+  if (codepoint === undefined) return undefined;
+  const lower = event.key.toLowerCase();
+  if (event.shiftKey && lower === event.key) return undefined;
+  return lower.codePointAt(0);
+}
+
+/**
+ * 把一次 keydown（或 keyup）换成语义化按键（SIGO-186，由终端 Host 编码）；视图不处理时返回 null。
+ * 处理范围与 {@link encodeKey} 一致：⌘ 组合与 Ctrl+V 留给宿主；可打印字符（无 Ctrl/Alt/⌘）带上文字；
+ * 其余只认对照表里的物理键（单按修饰键不算），文字与改造前编码器的取法相同（ASCII 取小写）。
+ */
+export function keyEventOf(
+  event: KeyboardEvent,
+  action: TerminalKeyEvent["action"],
+): TerminalKeyEvent | null {
+  if (isHostKey(event)) return null;
+  const code = event.code || "Unidentified";
+  const mods = semanticMods(event);
+  if (action === "release") return KEY_BY_CODE[code] === undefined ? null : { action, code, mods };
+  let text: string | undefined;
+  if (isPrintable(event)) text = event.key;
+  else if (KEY_BY_CODE[code] === undefined) return null;
+  else if (event.key.length === 1 && event.key.charCodeAt(0) < 128) text = event.key.toLowerCase();
+  const unshifted = text === undefined ? undefined : unshiftedOf(event);
+  return {
+    action,
+    code,
+    mods,
+    ...(text !== undefined && { text }),
+    ...(unshifted !== undefined && { unshifted }),
+  };
 }
 
 /** 把一次 keydown 编码成要送给程序的字节；视图不处理时返回 null。 */

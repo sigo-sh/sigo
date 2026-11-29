@@ -213,6 +213,11 @@ impl Control {
         }
     }
 
+    /// 这段输入没法发（按键事件不合规、还不知道终端状态，SIGO-186）：直接报 `Unsent`。
+    pub fn refuse(&self, seq: u32) {
+        (self.emit)(ControlEvent::Unsent { seq });
+    }
+
     /// 接管中改 PTY 尺寸（窗格变了）；没在接管时忽略。
     pub fn resize(&self, cols: u16, rows: u16) {
         if cols == 0 || rows == 0 {

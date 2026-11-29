@@ -1,4 +1,8 @@
-import type { TerminalControlState } from "@sigo/terminal-host/client";
+import type {
+  TerminalControlState,
+  TerminalKeyEvent,
+  TerminalMouseEvent,
+} from "@sigo/terminal-host/client";
 import {
   MAX_TERMINAL_INPUT_BYTES,
   type TerminalControlEvent,
@@ -11,6 +15,11 @@ import type { TerminalSubscription } from "./host-terminal.ts";
 // 终端 Host 路径上的输入与接管（SIGO-180，ADR-0017「输入与接管走端口」）：按键、粘贴、尺寸经订阅的那条
 // MessagePort 直达 Host，Host 在同一条 core 连接上写。接管判断仍在工作台（terminal-observer），这里只记
 // Host 一侧通道的状态、按序号对上每段输入的结果，并决定 Companion 的控制事件何时意味着要放开。
+
+/** 语义化输入（SIGO-186）：按键或鼠标事件，由 Host 按终端此刻的模式编码成字节。 */
+export type HostInputEvent =
+  | { readonly key: TerminalKeyEvent; readonly mouse?: undefined }
+  | { readonly mouse: TerminalMouseEvent; readonly key?: undefined };
 
 /** 一段输入的结果：已写进 core、没发出。已写出但结果未知的不重放（Host 不会报）。 */
 export interface HostInputReport {
@@ -78,6 +87,19 @@ export class HostInput {
     this.#inputs.set(this.#subscription.input(bytes), { value, trace });
     this.sent++;
     return bytes.length;
+  }
+
+  /**
+   * 送一次语义化按键或鼠标事件（SIGO-186），由 Host 编码；`value` 是这次按键打出的字（没送达时写进提示）。
+   * 不产生输出的事件 Host 也报已写入。
+   */
+  sendEvent(event: HostInputEvent, value: string, trace?: number): void {
+    this.#tracer.mark(trace, "send", performance.now());
+    const seq = event.key
+      ? this.#subscription.key(event.key)
+      : this.#subscription.mouse(event.mouse);
+    this.#inputs.set(seq, { value, trace });
+    this.sent++;
   }
 
   /** 接管中改 PTY 尺寸。 */

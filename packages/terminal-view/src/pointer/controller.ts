@@ -11,10 +11,11 @@
 import type { CanvasRenderer, SelectionManager } from "ghostty-web";
 
 import type { TerminalModel } from "../model.ts";
+import type { TerminalMouseEvent } from "../view-api.ts";
 import type { CellPoint } from "./cells.ts";
 import { ContextMenuPrep } from "./context-menu.ts";
 import { LinkHover } from "./link-hover.ts";
-import { encodeMouse, mouseModes } from "./mouse-report.ts";
+import { encodeMouse, mouseModes, reportsMouse } from "./mouse-report.ts";
 import type { MouseReport } from "./mouse-report.ts";
 import { isMacPlatform } from "./platform.ts";
 import { offsetForDrag, offsetForTrackClick, onThumb, scrollbarGeometry } from "./scrollbar.ts";
@@ -38,8 +39,11 @@ export interface PointerHost {
   placeCaret(): void;
   requestRender(): void;
   emitSelection(text: string): void;
-  /** 鼠标上报字节，算用户输入。 */
-  emitMouse(data: string): void;
+  /**
+   * 鼠标上报，算用户输入：本地编码的字节（视图自己编码时用），以及同一次上报的语义化事件
+   * （SIGO-186，交给终端 Host 编码时用）。本地编码超出坐标范围时字节为 null。
+   */
+  emitMouse(data: string | null, event: TerminalMouseEvent): void;
 }
 
 type Drag =
@@ -56,6 +60,20 @@ type Drag =
       readonly startY: number;
       readonly startOffset: number;
     };
+
+/** 把像素位置夹到第 `index` 格内（与按格子算出的坐标一致）。 */
+function withinCell(offset: number, cell: number, index: number): number {
+  return Math.min(Math.max(offset, index * cell), (index + 1) * cell - 0.001);
+}
+
+/** 本地上报的按钮号 → 语义化事件的按钮（3 = 移动时没按键）。 */
+const MOUSE_BUTTONS: Readonly<Record<number, TerminalMouseEvent["button"]>> = {
+  0: "left",
+  1: "middle",
+  2: "right",
+  64: "wheelUp",
+  65: "wheelDown",
+};
 
 // 滚轮换成上报时，一次滚动最多报几下（与全屏程序里换方向键的上限一致）。
 const MAX_WHEEL_REPORTS = 5;
@@ -194,8 +212,10 @@ export class PointerController {
   }
 
   #report(event: MouseEvent, action: MouseReport["action"], button: number) {
+    const modes = mouseModes(this.#host.terminal());
+    if (!reportsMouse(modes, action, button)) return;
     const { col, row } = this.#cellAt(event);
-    const data = encodeMouse(mouseModes(this.#host.terminal()), {
+    const data = encodeMouse(modes, {
       action,
       button,
       col,
@@ -203,7 +223,32 @@ export class PointerController {
       altKey: event.altKey,
       ctrlKey: event.ctrlKey,
     });
-    if (data !== null) this.#host.emitMouse(data);
+    this.#host.emitMouse(data, this.#mouseEvent(event, action, button, col, row));
+  }
+
+  /**
+   * 同一次上报的语义化事件（SIGO-186）：网格内的 CSS 像素位置（夹到网格内，与格子坐标一致）与格子尺寸。
+   * 修饰键与本地编码相同，只报 Alt 和 Ctrl（Shift 用来绕过上报走本地选区）。
+   */
+  #mouseEvent(
+    event: MouseEvent,
+    action: MouseReport["action"],
+    button: number,
+    col: number,
+    row: number,
+  ): TerminalMouseEvent {
+    const rect = this.#host.canvas.getBoundingClientRect();
+    const { width, height } = this.#host.renderer.getMetrics();
+    const named = MOUSE_BUTTONS[button];
+    return {
+      action: action === "move" ? "motion" : action,
+      ...(named && { button: named }),
+      mods: (event.altKey ? 4 : 0) | (event.ctrlKey ? 2 : 0),
+      x: withinCell(event.clientX - rect.left, width, col),
+      y: withinCell(event.clientY - rect.top, height, row),
+      cellWidth: width,
+      cellHeight: height,
+    };
   }
 
   #scrollbarAt(event: MouseEvent): ScrollbarGeometry | null {

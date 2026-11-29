@@ -36,12 +36,20 @@ function packageRoot(files: { build?: boolean; prebuilt?: boolean }) {
   return root;
 }
 
+/** 替身差分器类：带 SIGO-186 的键鼠编码方法（缺了按旧模块处理）。 */
+function currentDiffer() {
+  function ScreenDiffer() {}
+  ScreenDiffer.prototype.encodeKey = () => new Uint8Array();
+  ScreenDiffer.prototype.encodeMouse = () => new Uint8Array();
+  return ScreenDiffer;
+}
+
 /** 替身 require：记下加载了哪个文件，返回给定的原生导出。 */
 function fakeRequire(
   exports: unknown = {
     hostInfo: () => info,
     observeTerminal: () => ({ close() {} }),
-    ScreenDiffer: function ScreenDiffer() {},
+    ScreenDiffer: currentDiffer(),
   },
 ) {
   const loaded: string[] = [];
@@ -123,6 +131,19 @@ describe("加载终端 Host 原生模块", () => {
     });
     expect(outdated).toMatchObject({ kind: "unavailable" });
     expect(outdated.kind === "unavailable" && outdated.reason).toContain("observeTerminal");
+
+    // SIGO-186 之前的模块不会编码按键：同样不可用（渲染端已不再自己编码）。
+    const noEncoder = loadTerminalHost({
+      root,
+      target: "darwin-arm64",
+      env: {},
+      ...fakeRequire({
+        hostInfo: () => info,
+        observeTerminal: () => ({ close() {} }),
+        ScreenDiffer: function ScreenDiffer() {},
+      }),
+    });
+    expect(noEncoder.kind === "unavailable" && noEncoder.reason).toContain("键鼠编码");
   });
 });
 

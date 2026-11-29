@@ -20,6 +20,8 @@ export type {
 } from "./model.ts";
 export type {
   TerminalInput,
+  TerminalKeyEvent,
+  TerminalMouseEvent,
   TerminalScroll,
   TerminalView,
   TerminalViewEvents,

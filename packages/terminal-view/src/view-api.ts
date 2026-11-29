@@ -5,6 +5,35 @@ import type { ExternalTerminalModel, ExternalTerminalRenderer } from "./model.ts
 // 终端视图的公开接口形状；实现在 view.ts。
 
 /**
+ * 一次按键（语义化，SIGO-186）：只说按了什么，不编码。与终端 Host 端口上的 `TerminalKeyEvent` 同形。
+ * - `code`：W3C `KeyboardEvent.code`（物理键）。
+ * - `mods`：按位或，shift 1、ctrl 2、alt 4、super 8、capsLock 16、numLock 32。
+ * - `text`：这次按键产生的文字（可打印字符；Ctrl 组合给不按 Shift 的小写 ASCII）；功能键与松开省略。
+ * - `unshifted`：不按 Shift 时这个键的码点；视图看不出时省略（Host 按美式布局补）。
+ */
+export interface TerminalKeyEvent {
+  readonly action: "press" | "repeat" | "release";
+  readonly code: string;
+  readonly mods: number;
+  readonly text?: string;
+  readonly unshifted?: number;
+}
+
+/**
+ * 一次鼠标事件（语义化，SIGO-186）：位置是相对网格左上角的 CSS 像素，带当时的格子尺寸。
+ * 不按键的移动省略 `button`；滚轮是 `wheelUp` / `wheelDown` 的按下。
+ */
+export interface TerminalMouseEvent {
+  readonly action: "press" | "release" | "motion";
+  readonly button?: "left" | "middle" | "right" | "wheelUp" | "wheelDown";
+  readonly mods: number;
+  readonly x: number;
+  readonly y: number;
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+}
+
+/**
  * 用户输入。`kind` 区分来源，供工作台判断接管：
  * - `key`：非组合按键经 Ghostty 编码后的字节（含可打印字符、方向键、Ctrl 组合）。
  * - `paste`：粘贴；终端开了 bracketed paste 时已带括号。
@@ -17,7 +46,15 @@ import type { ExternalTerminalModel, ExternalTerminalRenderer } from "./model.ts
  */
 export interface TerminalInput {
   readonly kind: "key" | "paste" | "text" | "mouse" | "wheel";
+  /**
+   * 要写给程序的字节。打开 {@link TerminalViewOptions.inputEvents} 时视图不编码：`key` 的 `data` 只是这次按键
+   * 打出的字（功能键、Ctrl 组合与松开为空串，供提示用），`mouse` 为空串，真正的字节由 Host 按 `key` / `mouse` 编码。
+   */
   readonly data: string;
+  /** 语义化按键（只在 `inputEvents` 打开时、`kind` 为 `key` 时带）。 */
+  readonly key?: TerminalKeyEvent;
+  /** 语义化鼠标事件（只在 `inputEvents` 打开时、`kind` 为 `mouse` 时带）。 */
+  readonly mouse?: TerminalMouseEvent;
   /** 产生这次输入的 DOM 事件时间戳（`performance.now()` 时基）；目前只有 `key` 带，供按键延迟追踪用作起点。 */
   readonly at?: number;
 }
@@ -54,9 +91,15 @@ export interface TerminalViewOptions {
   shouldHandleKey?: (event: KeyboardEvent) => boolean;
   /**
    * 外部持有的屏幕镜像（终端 Host 路径，SIGO-179）：给了就不建 wasm 终端、不解析 VT，画面只来自镜像；
-   * 镜像内容变了由调用方调 {@link TerminalView.refresh}。`engine` 仍需要（输入层的按键编码）。
+   * 镜像内容变了由调用方调 {@link TerminalView.refresh}。
    */
   model?: ExternalTerminalModel;
+  /**
+   * 语义化输入（SIGO-186，终端 Host 路径）：按键与鼠标不在视图里编码，输入事件带 `key` / `mouse`，
+   * 由 Host 按终端此刻的模式（应用光标、kitty 键盘协议、鼠标上报格式）编码；松开已送出的按键也发一次
+   * （`action: "release"`）。粘贴、输入法提交、全屏程序里滚轮换的方向键仍按文本送出。
+   */
+  inputEvents?: boolean;
   /**
    * 外部渲染器（SIGO-182）：给了就把可见画布交给它，视图自己不再绘制，只推外观；与 `model` 一起用
    * （选区、光标位置、终端模式仍读镜像）。选区高亮、链接下划线、滚动条、光标闪烁暂不画（SIGO-185）。

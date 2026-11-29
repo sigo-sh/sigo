@@ -76,6 +76,17 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **结果未知不重放**：已写进 socket 的输入只报 `written`；排队中遇到接管失败或断线的报 `unsent`，渲染端把它当作「没有送达」显示，不自动重发。
 - **AUTOMATIC_INPUT**：core 自己应答终端查询并从输出里去掉；Host 的 VT 应答一律丢弃（与改造前渲染端不回写应答一致），协商结果只随 `control: active` 报上来。`resize_notifications` 只在 observe 通道上协商，active 通道不要。
 
+## 键鼠编码在 Host（SIGO-186）
+
+**请求**（追加在 v1 上，端口协议版本仍为 1）：`{kind:"key", id, seq, event}` 与 `{kind:"mouse", id, seq, event}`，与 `input` 共用 `seq` 与 `written` / `unsent` 结果。按键事件 `{action:"press"|"repeat"|"release", code, mods, text?, unshifted?}`：`code` 是 W3C `KeyboardEvent.code`，`mods` 按位或（shift 1、ctrl 2、alt 4、super 8、capsLock 16、numLock 32，同 libghostty-vt `GhosttyMods`），`text` 是这次按键产生的文字，`unshifted` 是不按 Shift 的码点（省略时 Host 按美式布局补）。鼠标事件 `{action:"press"|"release"|"motion", button?, mods, x, y, cellWidth, cellHeight}`：位置是相对网格左上角的 CSS 像素，`button` 为 `left|middle|right|wheelUp|wheelDown`，不按键的移动省略。
+
+- **按 Host 那份 VT 此刻的模式编码**：每次编码前 `ghostty_key_encoder_setopt_from_terminal` / `ghostty_mouse_encoder_setopt_from_terminal`，应用光标、小键盘、kitty 键盘协议、modifyOtherKeys、鼠标上报模式与格式都跟随程序；编码在订阅的 Session 锁里做，写 core 在 Control 锁里做，两把锁不嵌套。Host 的 VT 吃的是同一条 observe 流，与 core 自己的 VT 模式一致（core 只应答查询，不编码按键）。
+- **macOS Option 当 Alt**：编码器 `MACOS_OPTION_AS_ALT = true`，渲染端不把 Option 改出的字（≈ 等）放进 `text`，Alt 组合一律 ESC 前缀，与改造前 ghostty-web（wasm 非 Darwin 分支）一致。
+- **不产生输出也报 `written`**：legacy 模式下的松开、没开上报时的鼠标事件编码为空，Host 不写 socket、直接报 `written`；事件不合规或订阅还没拿到网格时报 `unsent`。
+- **鼠标像素**：libghostty-vt 的格子是整数像素，Host 把格宽高取整（至少 1），位置按「第几格 + 格内比例」换到取整后的格子上，格子坐标与渲染端一致；SGR-Pixels（1016）报的像素是取整后的近似值。
+- **仍按文本发的**：粘贴（bracketed paste 由渲染端按镜像模式加括号）、输入法提交、表情面板/听写文字、全屏程序里滚轮换成的方向键（按镜像的 DECCKM），都走 `input`。
+- **渲染端**：`@sigo/terminal-view` 的 `inputEvents` 选项打开时不建 ghostty-web 按键编码器，输入事件带 `key` / `mouse`，松开已送出的按键补一次 `release`；工作台 Host 路径打开它，远程/浏览器路径照旧本地编码。
+
 ## 考虑过的方案
 
 - **Host 与托管 Companion 同一个 utility process**：少一个进程、启动略快；但原生代码出错会连 Companion 一起带走，开发模式还得另起一份。远程场景 Companion 会内嵌同一个 Host（P4），那是库级复用，不必共用桌面进程。

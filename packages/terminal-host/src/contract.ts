@@ -73,6 +73,76 @@ const gridPart: z.ZodNumber = z.number().int().min(1).max(65535);
 const inputSeq: z.ZodNumber = z.number().int().min(0).max(0xffffffff);
 
 /**
+ * 修饰键位（SIGO-186，与 libghostty-vt `GhosttyMods` 同值）：按键与鼠标事件的 `mods` 按位或。
+ */
+export const TERMINAL_KEY_MODS = {
+  shift: 1,
+  ctrl: 2,
+  alt: 4,
+  super: 8,
+  capsLock: 16,
+  numLock: 32,
+} as const;
+
+/**
+ * 一次按键（语义化，SIGO-186）：渲染端只说「按了什么键」，Host 按自己那份 VT 此刻的模式（应用光标、
+ * kitty 键盘协议、modifyOtherKeys……）编码成字节。
+ * - `code`：W3C `KeyboardEvent.code`（物理键，与布局无关）。
+ * - `text`：这次按键产生的文字；功能键省略。粘贴与输入法提交不走这里，仍按文本发 `input`。
+ * - `unshifted`：不按 Shift 时这个键的码点（kitty 协议用）；省略时 Host 按美式布局补。
+ */
+export interface TerminalKeyEvent {
+  readonly action: "press" | "repeat" | "release";
+  readonly code: string;
+  readonly mods: number;
+  readonly text?: string | undefined;
+  readonly unshifted?: number | undefined;
+}
+
+/**
+ * 一次鼠标事件（语义化，SIGO-186）：位置是相对网格左上角的 CSS 像素，连同渲染端当时的格子尺寸
+ * （Host 据此换算格子与 SGR-Pixels 坐标）。不按键的移动省略 `button`；滚轮是 `wheelUp` / `wheelDown` 的按下。
+ */
+export interface TerminalMouseEvent {
+  readonly action: "press" | "release" | "motion";
+  readonly button?: "left" | "middle" | "right" | "wheelUp" | "wheelDown" | undefined;
+  readonly mods: number;
+  readonly x: number;
+  readonly y: number;
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+}
+
+/** 一次按键最多带的文字（字符，按 UTF-16 计两倍）：按键只产生一两个字素，长文本走 `input`。 */
+const MAX_KEY_TEXT = 32;
+const modsPart: z.ZodNumber = z.number().int().min(0).max(63);
+const pixel: z.ZodNumber = z.number().finite().min(-1e6).max(1e6);
+const cellPixels: z.ZodNumber = z.number().finite().positive().max(1e4);
+
+export const terminalKeyEventSchema: z.ZodType<TerminalKeyEvent> = z.object({
+  action: z.enum(["press", "repeat", "release"]),
+  code: z.string().min(1).max(64),
+  mods: modsPart,
+  // 按 UTF-16 码元数限长即可：只为挡住把长文本塞进按键的坏消息。
+  text: z
+    .string()
+    .min(1)
+    .max(MAX_KEY_TEXT * 2)
+    .optional(),
+  unshifted: z.number().int().min(1).max(0x10ffff).optional(),
+});
+
+export const terminalMouseEventSchema: z.ZodType<TerminalMouseEvent> = z.object({
+  action: z.enum(["press", "release", "motion"]),
+  button: z.enum(["left", "middle", "right", "wheelUp", "wheelDown"]).optional(),
+  mods: modsPart,
+  x: pixel,
+  y: pixel,
+  cellWidth: cellPixels,
+  cellHeight: cellPixels,
+});
+
+/**
  * 渲染端 → Host：订阅一个终端（observe，只看）或取消。`id` 由渲染端生成，同一条端口上唯一；
  * 订阅期间 Host 按显示帧节拍推差分帧，结束时推一次 `end`。
  *
@@ -84,6 +154,8 @@ const inputSeq: z.ZodNumber = z.number().int().min(0).max(0xffffffff);
  * `take` 以本窗格网格接管（已接管时只改尺寸）、`input` 写一段输入（`seq` 由渲染端递增，结果按它报回）、
  * `resize` 接管中改尺寸、`focus` 接管中报焦点、`release` 放开接管。接管判断（隐式接管、获得注意、后台
  * 保留）仍由工作台做，Host 只执行。
+ * SIGO-186 追加：`key` / `mouse` 写一次语义化按键 / 鼠标事件，Host 按自己那份 VT 此刻的模式编码后与 `input`
+ * 同样写给 core、同样按 `seq` 报结果（不产生输出的事件也报 `written`）。粘贴、输入法提交仍发 `input`。
  */
 export type TerminalHostRequest =
   | {
@@ -113,7 +185,19 @@ export type TerminalHostRequest =
     }
   | { readonly kind: "resize"; readonly id: string; readonly cols: number; readonly rows: number }
   | { readonly kind: "focus"; readonly id: string; readonly focused: boolean }
-  | { readonly kind: "release"; readonly id: string };
+  | { readonly kind: "release"; readonly id: string }
+  | {
+      readonly kind: "key";
+      readonly id: string;
+      readonly seq: number;
+      readonly event: TerminalKeyEvent;
+    }
+  | {
+      readonly kind: "mouse";
+      readonly id: string;
+      readonly seq: number;
+      readonly event: TerminalMouseEvent;
+    };
 
 /** 一次拉取最多的历史行数（与 Host 单页上限一致）。 */
 export const TERMINAL_HISTORY_PAGE_MAX = 256;
@@ -151,6 +235,18 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
     z.object({ kind: z.literal("resize"), id: subscriptionId, cols: gridPart, rows: gridPart }),
     z.object({ kind: z.literal("focus"), id: subscriptionId, focused: z.boolean() }),
     z.object({ kind: z.literal("release"), id: subscriptionId }),
+    z.object({
+      kind: z.literal("key"),
+      id: subscriptionId,
+      seq: inputSeq,
+      event: terminalKeyEventSchema,
+    }),
+    z.object({
+      kind: z.literal("mouse"),
+      id: subscriptionId,
+      seq: inputSeq,
+      event: terminalMouseEventSchema,
+    }),
   ],
 );
 

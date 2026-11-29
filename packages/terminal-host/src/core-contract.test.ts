@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { decodeScreenFrame, type ScreenFrame } from "./frame.ts";
+import { decodeHostFrame, type ScreenFrame } from "./frame.ts";
 import { ScreenMirror } from "./mirror.ts";
 import { loadTerminalHost, type TerminalEndReason } from "./native.ts";
 
@@ -106,8 +106,9 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
       (event) => {
         if (event.kind === "end") ended = event.reason;
         else if (event.kind === "frame") {
-          const frame = decodeScreenFrame(new Uint8Array(event.frame).buffer);
-          frames.push(frame);
+          // 原生订阅总带历史帧（SIGO-181，类型 4）：全部交给镜像，只把屏幕帧记下来核对顺序。
+          const frame = decodeHostFrame(new Uint8Array(event.frame).buffer);
+          if (frame.kind !== "history") frames.push(frame);
           mirror.apply(frame);
         }
       },
@@ -165,7 +166,7 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
       sized.address,
       (event) => {
         if (event.kind === "frame")
-          mirror.apply(decodeScreenFrame(new Uint8Array(event.frame).buffer));
+          mirror.apply(decodeHostFrame(new Uint8Array(event.frame).buffer));
         else events.push(event);
       },
     );
@@ -203,6 +204,68 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
     }
   }, 30_000);
 
+  it("语义化按键由 Host 按程序此刻的模式编码（SIGO-186）：程序收到的字节随应用光标模式与 kitty 协议变化", async () => {
+    if (host.kind !== "loaded") throw new Error(host.reason);
+    // 程序进 raw 模式，把每次读到的字节按十六进制回显；收到 a 打开应用光标模式，收到 k 推入 kitty disambiguate。
+    writeFileSync(
+      join(root, "keys.py"),
+      [
+        "import os, sys, tty",
+        "tty.setraw(0)",
+        "sys.stdout.write('ready\\r\\n'); sys.stdout.flush()",
+        "while True:",
+        "    data = os.read(0, 1024)",
+        "    if not data: break",
+        "    sys.stdout.write('keys %s\\r\\n' % data.hex())",
+        "    if data == b'a': sys.stdout.write('\\x1b[?1hmode app\\r\\n')",
+        "    if data == b'k': sys.stdout.write('\\x1b[>1umode kitty\\r\\n')",
+        "    sys.stdout.flush()",
+      ].join("\n"),
+    );
+    const probe = JSON.parse(
+      run("run", "--bg", "--no-parent", "--no-notify", "python3", join(root, "keys.py")),
+    ) as { address: string };
+    run("wait", probe.address, "--output", "ready");
+    const mirror = new ScreenMirror();
+    const results: unknown[] = [];
+    const observation = host.native.observeTerminal(
+      [env.HC_SOCKET ?? ""],
+      coreId,
+      probe.address,
+      (event) => {
+        if (event.kind === "frame")
+          mirror.apply(decodeHostFrame(new Uint8Array(event.frame).buffer));
+        else if (event.kind === "written" || event.kind === "unsent") results.push(event);
+      },
+    );
+    let seq = 0;
+    const key = (code: string, mods = 0, text?: string) =>
+      observation.key(seq++, { action: "press", code, mods, ...(text && { text }) });
+    const shows = (line: string) => until(() => mirror.text().split("\n").includes(line));
+    try {
+      expect(await shows("ready")).toBe(true);
+      observation.take(80, 24);
+      key("ArrowUp");
+      expect(await shows("keys 1b5b41")).toBe(true);
+      key("KeyC", 2, "c");
+      expect(await shows("keys 03")).toBe(true);
+      key("KeyA", 0, "a");
+      expect(await shows("mode app")).toBe(true);
+      key("ArrowUp");
+      expect(await shows("keys 1b4f41")).toBe(true);
+      key("KeyK", 0, "k");
+      expect(await shows("mode kitty")).toBe(true);
+      key("Escape");
+      expect(await shows("keys 1b5b323775")).toBe(true);
+      // legacy 下没有输出的松开同样按序号报 written（kitty 只开了 disambiguate，不报松开）。
+      observation.key(seq++, { action: "release", code: "KeyA", mods: 0 });
+      expect(await until(() => results.length === seq)).toBe(true);
+      expect(results.every((result) => (result as { kind: string }).kind === "written")).toBe(true);
+    } finally {
+      observation.close();
+    }
+  }, 30_000);
+
   it("core id 对不上或终端不存在时以 unavailable 结束", async () => {
     if (host.kind !== "loaded") throw new Error(host.reason);
     const ends: TerminalEndReason[] = [];
@@ -234,7 +297,7 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
     host.native.observeTerminal([env.HC_SOCKET ?? ""], coreId, short.address, (event) => {
       if (event.kind === "end") ended = event.reason;
       else if (event.kind === "frame")
-        mirror.apply(decodeScreenFrame(new Uint8Array(event.frame).buffer));
+        mirror.apply(decodeHostFrame(new Uint8Array(event.frame).buffer));
     });
     expect(await until(() => ended !== undefined, 10_000)).toBe(true);
     expect(ended).toBe("closed");

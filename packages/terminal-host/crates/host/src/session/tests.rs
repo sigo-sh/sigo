@@ -188,3 +188,53 @@ fn a_flood_produces_bounded_batches() {
         h.session.stats()
     );
 }
+
+/// 按键按 Host 镜像此刻的模式编码（SIGO-186）：程序打开应用光标模式后方向键改发 SS3；还没 attach 时无从编码。
+#[test]
+fn keys_are_encoded_with_the_current_terminal_modes() {
+    use sigo_ghostty_vt::{KeyAction, KeyInput};
+    let up = KeyInput {
+        action: KeyAction::Press,
+        code: "ArrowUp".to_owned(),
+        mods: 0,
+        text: String::new(),
+        unshifted: 0,
+    };
+    let mut detached = Session::new(false, Box::new(|_| {}));
+    assert_eq!(detached.encode_key(&up), None);
+    let mut harness = Harness::new(false);
+    assert_eq!(
+        harness.session.encode_key(&up).as_deref(),
+        Some(&b"\x1b[A"[..])
+    );
+    harness.session.write(b"\x1b[?1h");
+    assert_eq!(
+        harness.session.encode_key(&up).as_deref(),
+        Some(&b"\x1bOA"[..])
+    );
+}
+
+/// 鼠标同样按镜像此刻的上报模式编码。
+#[test]
+fn mouse_is_encoded_with_the_current_tracking_mode() {
+    use sigo_ghostty_vt::{MouseAction, MouseButton, MouseInput};
+    let click = MouseInput {
+        action: MouseAction::Press,
+        button: Some(MouseButton::Left),
+        mods: 0,
+        x: 20.0,
+        y: 24.0,
+        cell_width: 8.0,
+        cell_height: 16.0,
+    };
+    let mut harness = Harness::new(false);
+    assert_eq!(
+        harness.session.encode_mouse(&click).as_deref(),
+        Some(&b""[..])
+    );
+    harness.session.write(b"\x1b[?1000h\x1b[?1006h");
+    assert_eq!(
+        harness.session.encode_mouse(&click).as_deref(),
+        Some(&b"\x1b[<0;3;2M"[..])
+    );
+}
