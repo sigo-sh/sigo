@@ -18,67 +18,108 @@ import { registerDevHudSection } from "../dev-hud/dev-hud-registry.ts";
 // Companion 内嵌同一个 Host，端口换成远程 Host 通道（features/environment/screen-channel.ts），接管照样委托；
 // 通道打不开（旧 Companion、Host 加载不了）时报「终端 Host 不可用」（SIGO-187 起没有带输出的流这条退路）。
 
-const traffic = {
-  subscriptions: 0,
-  frames: 0,
-  frameBytes: 0,
-  historyFrames: 0,
-  historyBytes: 0,
-  mainOutputBytes: 0,
-  portInputs: 0,
-  portInputBytes: 0,
-};
-let registered = false;
+/** 这一页 Host 路径的计数（开发面板与验收读）：只增不减，只计数不改行为。 */
+interface HostTrafficCounts {
+  subscriptions: number;
+  frames: number;
+  frameBytes: number;
+  historyFrames: number;
+  historyBytes: number;
+  mainOutputBytes: number;
+  portInputs: number;
+  portInputBytes: number;
+}
+
+/**
+ * 一页一份的 Host 路径计数器：计数与「是否已挂到开发面板」都收在这里，不散落成模块级变量。
+ * 只有 `hostRoute` 与下面几个记数函数会写它。
+ */
+class HostTrafficMeter {
+  readonly counts: HostTrafficCounts = {
+    subscriptions: 0,
+    frames: 0,
+    frameBytes: 0,
+    historyFrames: 0,
+    historyBytes: 0,
+    mainOutputBytes: 0,
+    portInputs: 0,
+    portInputBytes: 0,
+  };
+  #registered = false;
+
+  snapshot(): Readonly<HostTrafficCounts> {
+    return { ...this.counts };
+  }
+
+  /** 第一次走上 Host 路径时挂开发埋点与开发面板一节；之后再调不重复挂。 */
+  register(): void {
+    if (this.#registered) return;
+    this.#registered = true;
+    exposeTestHooks();
+    registerDevHudSection({
+      id: "host-route",
+      title: "Host 链路",
+      order: 1,
+      rows: () => {
+        const counts = this.counts;
+        return [
+          { label: "订阅", value: String(counts.subscriptions) },
+          { label: "差分帧", value: `${counts.frames} · ${formatBytes(counts.frameBytes)}` },
+          {
+            label: "历史帧",
+            value: `${counts.historyFrames} · ${formatBytes(counts.historyBytes)}`,
+          },
+          // Host 路径上从 Companion（经桌面主进程）收到的终端输出；应恒为 0。
+          { label: "经主进程的输出", value: formatBytes(counts.mainOutputBytes) },
+          // SIGO-180：Host 路径上的按键、粘贴经端口直达 Host，不再每次一个 HTTP 请求。
+          {
+            label: "经端口的输入",
+            value: `${counts.portInputs} · ${formatBytes(counts.portInputBytes)}`,
+          },
+        ];
+      },
+    });
+  }
+}
+
+const hostTraffic = new HostTrafficMeter();
 
 function formatBytes(bytes: number) {
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KiB`;
 }
 
-function registerTraffic() {
-  if (registered) return;
-  registered = true;
-  // 常驻的开发埋点（SIGO-183）：验收与性能用例读计数，不必打开开发面板。只计数，不改行为。
-  // screenText（SIGO-187）：读某块终端画布上 Rust 渲染器画的文字（画布在 Worker 里，验收没法再拦 fillText）。
+/**
+ * 验收埋点 `window.sigoTerminalHost`：
+ * - `traffic`（SIGO-183）常驻：验收与性能用例读计数，不必打开开发面板；只计数，不改行为。
+ * - `screenText`（SIGO-187）只在开发服务器与测试构建（`VITE_SIGO_TEST_HOOKS=1`，`pnpm build:test`）里有：
+ *   读某块终端画布上 Rust 渲染器画的文字（画布在 Worker 里，验收没法再拦 fillText）。正式构建里整段折叠掉，
+ *   页面上的脚本读不到终端画面文字。
+ */
+function exposeTestHooks() {
+  const testHooks = import.meta.env.DEV || import.meta.env.VITE_SIGO_TEST_HOOKS === "1";
   Object.defineProperty(window, "sigoTerminalHost", {
-    value: { traffic: hostTerminalTraffic, screenText: readTerminalRendererText },
+    value: {
+      traffic: hostTerminalTraffic,
+      ...(testHooks && { screenText: readTerminalRendererText }),
+    },
     configurable: true,
-  });
-  registerDevHudSection({
-    id: "host-route",
-    title: "Host 链路",
-    order: 1,
-    rows: () => [
-      { label: "订阅", value: String(traffic.subscriptions) },
-      { label: "差分帧", value: `${traffic.frames} · ${formatBytes(traffic.frameBytes)}` },
-      {
-        label: "历史帧",
-        value: `${traffic.historyFrames} · ${formatBytes(traffic.historyBytes)}`,
-      },
-      // Host 路径上从 Companion（经桌面主进程）收到的终端输出；应恒为 0。
-      { label: "经主进程的输出", value: formatBytes(traffic.mainOutputBytes) },
-      // SIGO-180：Host 路径上的按键、粘贴经端口直达 Host，不再每次一个 HTTP 请求。
-      {
-        label: "经端口的输入",
-        value: `${traffic.portInputs} · ${formatBytes(traffic.portInputBytes)}`,
-      },
-    ],
   });
 }
 
 /** 这一页的 Host 路径计数（开发面板与验收读）。 */
-export function hostTerminalTraffic(): Readonly<typeof traffic> {
-  return { ...traffic };
+export function hostTerminalTraffic(): Readonly<HostTrafficCounts> {
+  return hostTraffic.snapshot();
 }
 
 /** Host 路径上，Companion 流里仍收到了终端输出（不该发生）：记进「经主进程的输出」。 */
 export function noteMainProcessOutput(bytes: number): void {
-  traffic.mainOutputBytes += bytes;
+  hostTraffic.counts.mainOutputBytes += bytes;
 }
 
 /** Host 路径上，一段输入投进了端口（开发面板计数）。 */
 export function notePortInput(bytes: number): void {
-  traffic.portInputs++;
-  traffic.portInputBytes += bytes;
+  hostTraffic.counts.portInputs++;
+  hostTraffic.counts.portInputBytes += bytes;
 }
 
 /** 一条 Host 订阅：屏幕镜像，加取消（调用它）、暂停、恢复与拉取历史，以及接管与输入（SIGO-180）。 */
@@ -119,7 +160,16 @@ export interface HostTerminalRoute {
  * SIGO-187 起没有 Companion 带输出的流这条退路：渲染端不再本地解析 VT。
  */
 export type TerminalRoute =
-  | { readonly kind: "host"; readonly route: HostTerminalRoute }
+  | {
+      readonly kind: "host";
+      readonly route: HostTerminalRoute;
+      /**
+       * 接管不等仲裁就执行：桌面本机的 Host 收到 `take` 就 attach、紧跟的按键当场写进 core；Companion 内嵌的
+       * 远程 Host 要等租约到了才执行，被拒时这次按键报没发出（ADR-0017「远程」）。接管被 Companion 拒绝时
+       * 据此如实提示按键是否已经写进终端。
+       */
+      readonly takesBeforeArbitration: boolean;
+    }
   | { readonly kind: "unavailable"; readonly reason: string };
 
 /** 远程 Host 通道打不开时的原因（Companion 版本过旧，或它那台机器上终端 Host 加载不了）。 */
@@ -139,18 +189,19 @@ export async function terminalRoute(
   if (connection) {
     if (connection.greeting.kind !== "hello")
       return { kind: "unavailable", reason: connection.greeting.reason };
-    registerTraffic();
-    return { kind: "host", route: hostRoute(connection.port) };
+    hostTraffic.register();
+    return { kind: "host", route: hostRoute(connection.port), takesBeforeArbitration: true };
   }
   const port = await remote?.();
   if (!port) return { kind: "unavailable", reason: REMOTE_HOST_UNAVAILABLE };
-  registerTraffic();
-  return { kind: "host", route: hostRoute(port) };
+  hostTraffic.register();
+  return { kind: "host", route: hostRoute(port), takesBeforeArbitration: false };
 }
 
 function hostRoute(port: TerminalHostClientPort): HostTerminalRoute {
   return {
     observe(terminal, handlers) {
+      const traffic = hostTraffic.counts;
       traffic.subscriptions++;
       let subscription: TerminalSubscription | undefined;
       const mirror = new ScreenMirror(1, 1, {
@@ -192,5 +243,3 @@ function hostRoute(port: TerminalHostClientPort): HostTerminalRoute {
     },
   };
 }
-
-export { ScreenMirror, type TerminalSubscription };

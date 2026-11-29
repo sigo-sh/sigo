@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { createLatencyTracer } from "../dev-hud/latency-trace.ts";
 import { HostInput } from "./host-control.ts";
-import type { TerminalSubscription } from "./host-terminal.ts";
+import type { TerminalSubscription } from "@sigo/terminal-host/client";
 import { LocalEcho, type LocalEchoScreen } from "./local-echo.ts";
 
 const OLD = "00000000-0000-4000-8000-000000000001";

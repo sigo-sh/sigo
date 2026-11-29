@@ -3,6 +3,7 @@ import {
   terminalRendererSupported,
   type TerminalRenderer,
 } from "@sigo/terminal-renderer/client";
+import type { ScreenMirror } from "@sigo/terminal-host/client";
 import { mountTerminalView, type TerminalView, type TerminalViewHost } from "@sigo/terminal-view";
 import type {
   ControlHolder,
@@ -49,7 +50,6 @@ import { HostInput, type HostInputEvent } from "./host-control.ts";
 import {
   noteMainProcessOutput,
   notePortInput,
-  ScreenMirror,
   terminalRoute,
   type HostTerminalRoute,
 } from "./host-terminal.ts";

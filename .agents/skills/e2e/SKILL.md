@@ -154,7 +154,7 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 
 ```sh
 pnpm exec playwright install chromium   # 首次
-pnpm build && pnpm exec playwright test --config tooling/tests/playwright.config.ts
+pnpm build:test && pnpm exec playwright test --config tooling/tests/playwright.config.ts
 SIGO_TEST_HC="$(command -v hc)" pnpm test
 pnpm check:full   # 收尾：快档 + 全量 Playwright
 ```
@@ -176,7 +176,7 @@ pnpm check:full   # 收尾：快档 + 全量 Playwright
 4. **canvas 不是 PTY。** `captureScreen` 拦截 `fillText` 并按坐标拼接，清屏、滚屏和绘制顺序都会影响结果。字节和尺寸只信探针。
 5. **夹具自证。** `observe.spec.ts` 的夹具用 `update(value)` 自己累加 `keys` 再画回页面，页面和夹具天然一致。这只证明 Companion 转发，不证明真实 hc。
 6. **编码错位。** 把 `keys` 当 UTF-8 断言，或把十六进制写成大写。统一用小写十六进制精确比较。
-7. **旧构建。** 改源码后直接 `playwright test` 会跑上一次 `dist`。先 `pnpm build`，或用会构建的 `pnpm test`。
+7. **旧构建。** 改源码后直接 `playwright test` 会跑上一次 `dist`。先 `pnpm build:test`（带 `VITE_SIGO_TEST_HOOKS=1`，验收埋点如 `window.sigoTerminalHost.screenText` 只在测试构建里有；正式 `pnpm build` 的产物里没有），或用会构建的 `pnpm test`。
 8. **状态目录复用。** 固定 `SIGO_STATE_DIR` 或端口会让旧设备、旧会话让用例假通过。每个用例新建临时根目录并断言资源都在其下。
 9. **并发没真正并发。** 不卡住两个 `/api/terminal/control` 请求，就只测到先后调用；200/409 可能因为时序偶然通过。
 10. **只断言 UI 文案。** 页面说 `You have control` 不代表输入送达。同时断言 API 状态或探针字节。
