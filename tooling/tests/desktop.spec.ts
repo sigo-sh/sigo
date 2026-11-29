@@ -90,6 +90,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "deviceName",
         "titleBar",
         "onShortcut",
+        // 终端 Host 端口交接（ADR-0017，SIGO-178）：只要一条 MessagePort，数据不经主进程。
+        "terminalHost",
         "account",
         "signIn",
         "cancelSignIn",
