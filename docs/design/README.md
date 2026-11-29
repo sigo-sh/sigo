@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：44 张画板、80 条记录，已实现 38、部分 17、未开始 25。
+覆盖率：45 张画板、82 条记录，已实现 38、部分 19、未开始 25。
 
 ### 基础规范
 
@@ -62,6 +62,8 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 |                                                              | platform=ios，requestMode=keys / options                                                            | iOS     | [RequestCard](../../apps/mobile/src/ui/patterns/request-card/RequestCard.tsx)，fixture `mobile-gallery:RequestCard`                                                                                                                                                                                                                   | 已实现          |
 | [组件 · DeskSettingsNav 设置导航](./DeskSettingsNav.dc.html) | page=general / appearance / account，platform=desktop                                               | Desktop | [DeskSettingsNav](../../apps/web/src/features/settings/settings-dialog.tsx)，fixture `e2e:tooling/tests/desktop-appearance.spec.ts#外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop`                                                                                                                                | 已实现 · 偏差 1 |
 |                                                              | page=appearance / account，platform=web                                                             | Web     | [DeskSettingsNav](../../apps/web/src/features/settings/settings-dialog.tsx)，fixture `e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回` | 已实现 · 偏差 1 |
+| [组件 · 终端视口](./TerminalViewport.dc.html)                | state=latest / history / fit / original / fullscreen                                                | Desktop | [TerminalObserver](../../apps/web/src/features/workbench/terminal-observer.tsx)，fixture `manual:web`                                                                                                                                                                                                                                 | 部分            |
+|                                                              | state=latest / history / fit / original / fullscreen                                                | Web     | [TerminalObserver](../../apps/web/src/features/workbench/terminal-observer.tsx)，fixture `manual:web`                                                                                                                                                                                                                                 | 部分            |
 
 ### Desktop / Web
 

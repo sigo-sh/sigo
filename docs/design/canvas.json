@@ -340,6 +340,14 @@
       "h": 844,
       "title": "iOS · 变更视图",
       "is_interactive": true
+    },
+    "TerminalViewport.dc.html": {
+      "expand": "fill",
+      "h": 360,
+      "title": "组件 · 终端视口",
+      "w": 720,
+      "x": 4560,
+      "y": 12800
     }
   },
   "createdOnFiles": {
@@ -470,7 +478,8 @@
     "PaneCard.dc.html",
     "ChatThread.dc.html",
     "RequestCard.dc.html",
-    "DeskSettingsNav.dc.html"
+    "DeskSettingsNav.dc.html",
+    "TerminalViewport.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"

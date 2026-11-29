@@ -210,7 +210,7 @@ IndexedDB：
 `localStorage`（跨会话保留）：
 
 - `sigo-account:<服务 origin>` -> 账号 Bearer 会话 token（`features/account/account-api.ts`）。是凭据，但要跨标签页和重启保持登录，所以放 `localStorage`；退出或服务判定会话失效时删除。
-- `sigo:viewport:<JSON [environmentId, coreId, tabId, paneId, address]>` 及其 `:font`、`:scroll`（`:x` / `:y` 子键）、`:history` 后缀 -> 字号、滚动位置与历史偏移。
+- `sigo:viewport:<JSON [environmentId, coreId, tabId, paneId, address]>` 及其 `:font`、`:history` 后缀 -> 字号与历史偏移。终端采用统一滚动区域后，不再读写旧的 `:scroll:x` / `:scroll:y` 画布平移位置；完整画面 / 原字号模式只在当前视图存活期间保留，刷新后默认完整画面。
 - `sigo:sidebar-collapsed` -> `true` / `false`，工作台侧栏是否收起（`workbench-chrome.tsx`）。底栏收起、⌘\ 或标签栏的展开按钮写入；读不到或坏值时按展开处理。桌面渲染器与 Web 各有自己的 origin / 会话分区，所以这份 key 就是「按设备」保存，不是账号级偏好。
 - `sigo:appearance` -> 外观偏好 JSON `{theme: "system"|"dark"|"light", density: "comfortable"|"compact", doneFolded: boolean, terminalFont: "jetbrains-mono"|"sf-mono"|"berkeley-mono", terminalFontSize: 10–20 的整数, terminalScheme: "sigo"|"contrast"|"paper"|"theme"}`（`appearance.ts`，桌面「外观」页写入，终端视图读字体、字号、配色）。读回按 zod 逐项校验，坏值各自落回默认（跟随系统、舒适、折叠、JetBrains Mono、13、跟随主题），其他项保留；不随退出登录删除。窗格自己的 `:font` 调过时优先于 `terminalFontSize`。
 - `sigo:computer-filter` -> 侧栏「全部电脑」筛选：`all` 或某台电脑的环境 id（`computers.ts`，SIGO-112）。下拉选择时写入；读回不是环境 id 时按 `all`，选的那台已不在账号里时显示全部。只有桌面登录账号后才用到，按设备保存，不随退出登录删除。

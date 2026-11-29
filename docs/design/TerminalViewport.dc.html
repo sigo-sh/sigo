@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>组件 · 终端视口</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/b62d488796ae7f31cfba42cd366d0d6a">
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}</style></helmet>
+<section aria-label="终端视口" class="{{themeClass}}" style="height:360px; display:flex; flex-direction:column; overflow:hidden; background:var(--surface-card); color:var(--fg); font-family:Inter,sans-serif">
+  <div style="position:relative; flex:1; min-height:0; overflow:hidden">
+    <div role="region" aria-label="终端画面" tabindex="0" style="height:100%; overflow:auto; scrollbar-width:thin; scrollbar-gutter:stable; scrollbar-color:var(--fg-subtle) transparent">
+      <pre style="{{screenStyle}}">{{screen}}</pre>
+    </div>
+    <div style="position:absolute; right:16px; bottom:8px; display:flex; gap:8px">
+      <sc-if value="{{reviewing}}" hint-placeholder-val="{{ true }}">
+        <button type="button" style="{{buttonStyle}}">回到最新</button>
+      </sc-if>
+      <sc-if value="{{showMode}}" hint-placeholder-val="{{ false }}">
+        <button type="button" aria-pressed="{{original}}" title="只调整本地显示，不改变终端尺寸；Shift＋滚轮平移画面" style="{{buttonStyle}}">{{modeLabel}}</button>
+      </sc-if>
+    </div>
+  </div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["latest","history","fit","original","fullscreen"],"default":"history"},"$preview":{"width":720,"height":360}}'>
+class Component extends DCLogic {
+  render() {
+    const state = this.props.state || 'history';
+    const original = state === 'original';
+    const fit = state === 'fit';
+    const reviewing = state === 'history';
+    const fullscreen = state === 'fullscreen';
+    const lines = Array.from({length: reviewing ? 30 : 16}, (_, i) =>
+      fullscreen ? '  ' + (i + 1) + '  const terminal = openTerminal();' : 'HISTORY-' + String(i + (reviewing ? 0 : 104)).padStart(3, '0')
+    );
+    return {
+      themeClass: this.props.theme === 'light' ? 'sd-light' : 'sd-dark',
+      original, reviewing, showMode: original || fit,
+      modeLabel: original ? '完整画面' : '原字号',
+      screen: lines.join('\n'),
+      screenStyle: 'margin:0; padding:8px; white-space:pre; font-family:JetBrains Mono,monospace; font-size:' + (fit ? 10 : 13) + 'px; line-height:20px; color:var(--fg-terminal);' + (original ? 'width:1100px; height:600px;' : ''),
+      buttonStyle: 'height:26px; padding:4px 6px; border:0; border-radius:var(--radius-control); background:var(--fill-regular); color:var(--fg); font:500 12px/18px Inter,sans-serif; cursor:pointer;'
+    };
+  }
+}
+</script>
+</body>
+</html>

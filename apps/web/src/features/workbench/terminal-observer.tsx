@@ -52,6 +52,7 @@ import {
 } from "./pane-requests.ts";
 import { undeliveredKey } from "./pane-status.ts";
 import { terminalEngine } from "./terminal-surface.ts";
+import { useTerminalViewport } from "./use-terminal-viewport.tsx";
 import {
   canWrite,
   dataCommand,
@@ -179,13 +180,12 @@ export function TerminalObserver({
   const { environmentId, coreId, address } = reference;
   const client = useComputerClient(environmentId);
   const headingId = useId();
-  const scrollKey = viewportKey && `${viewportKey}:scroll`;
   const historyKey = viewportKey && `${viewportKey}:history`;
   const appearance = useAppearance();
   const fontSize = paneFontSize ?? appearance.terminalFontSize;
   const fontFamily = terminalFontFamily(appearance.terminalFont);
-  const host = useRef<HTMLDivElement>(null);
-  const viewport = useRef<HTMLDivElement>(null);
+  const { host, viewport, attach, controls: viewportControls } = useTerminalViewport();
+  const attachViewport = useEffectEvent(attach);
   const connection = useRef<ViewerConnection>(null);
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
@@ -224,7 +224,7 @@ export function TerminalObserver({
     if (!focusRequested || !paneId || !viewing || !visible) return;
     viewport.current?.focus({ preventScroll: true });
     settlePaneFocus(paneId);
-  }, [focusRequested, paneId, viewing, visible]);
+  }, [focusRequested, paneId, viewing, visible, viewport]);
 
   function syncControl(viewer: ViewerConnection) {
     reportViewers(viewer.visible ? (viewer.control?.viewers ?? []) : []);
@@ -504,21 +504,12 @@ export function TerminalObserver({
     };
     connection.current = viewer;
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
-    let restoreViewport = !!scrollKey;
-    const scrollLeft = readViewportPreference(scrollKey && `${scrollKey}:x`, 0);
-    const scrollTop = readViewportPreference(scrollKey && `${scrollKey}:y`, 0);
+    let detachViewport: (() => void) | undefined;
     let restoreHistory = readViewportPreference(historyKey, 0);
     let restoringHistory = false;
 
-    function restoreScroll() {
-      if (!restoreViewport || !viewer.terminal || !container?.clientWidth) return;
-      restoreViewport = false;
-      container.scrollTo(scrollLeft, scrollTop);
-    }
-
     function scheduleResize() {
       if (!viewer.visible) return;
-      restoreScroll();
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         if (container) updateSize(viewer, container);
@@ -565,6 +556,7 @@ export function TerminalObserver({
         ...grid,
         appearance: { fontSize: currentFontSize(), fontFamily, theme },
         label: "终端输入",
+        externalScroll: true,
       });
       viewer.look = look;
       // 视口留白（终端画布外的边距和横向滚动区）跟画布同底。
@@ -576,6 +568,7 @@ export function TerminalObserver({
         container?.style.setProperty("--surface-terminal", surface);
       }
       viewer.terminal = view;
+      detachViewport = attachViewport(view);
       view.setRetainCanvas(retainCanvasAtMount());
       view.setVisible(viewer.visible);
       // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
@@ -587,7 +580,7 @@ export function TerminalObserver({
       });
       if (historyKey) {
         view.on("scroll", ({ offset }) => {
-          if (restoringHistory) return;
+          if (restoringHistory || restoreHistory) return;
           restoreHistory = 0;
           if (viewer.visible) saveViewportPreference(historyKey, offset);
         });
@@ -654,7 +647,6 @@ export function TerminalObserver({
           if (!viewer.painted) {
             viewer.painted = true;
             setStatus("viewing");
-            restoreScroll();
             attend(viewer);
           }
         }
@@ -690,6 +682,7 @@ export function TerminalObserver({
       connection.current = null;
       if (historyKey && viewer.terminal && !restoreHistory)
         saveViewportPreference(historyKey, viewer.terminal.getScroll().offset);
+      detachViewport?.();
       viewer.terminal?.dispose();
       element.replaceChildren();
     };
@@ -700,9 +693,10 @@ export function TerminalObserver({
     address,
     attempt,
     onConnectionEnd,
-    scrollKey,
     historyKey,
     viewportKey,
+    host,
+    viewport,
   ]);
 
   // 环境在重读（终端流断开后经中继重新接入）时，点「重新连接终端」先排队，读完再连：
@@ -846,51 +840,42 @@ export function TerminalObserver({
           <AlertDescription>{operationError}</AlertDescription>
         </Alert>
       )}
-      <div
-        ref={viewport}
-        className="terminal-viewport"
-        data-lost={lostFrame || undefined}
-        role="region"
-        aria-label="终端画面"
-        tabIndex={0}
-        onScroll={(event) => {
-          if (!scrollKey || !event.currentTarget.clientWidth) return;
-          saveViewportPreference(`${scrollKey}:x`, event.currentTarget.scrollLeft);
-          saveViewportPreference(`${scrollKey}:y`, event.currentTarget.scrollTop);
-        }}
-        onKeyDownCapture={(event) => {
-          // 输入法占用的按键不退回视口。Safari 取消组合的 Esc 晚于 compositionend 到达，isComposing 已是 false，
-          // 视图的组合状态此时也已结束，只剩 keyCode 229 可认（与视图输入层的判断一致）。
-          const imeKey = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
-          if (
-            event.target !== event.currentTarget &&
-            event.shiftKey &&
-            event.key === "Escape" &&
-            !imeKey
-          ) {
-            event.preventDefault();
-            event.stopPropagation();
-            event.currentTarget.focus();
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.target === event.currentTarget && event.key === "Enter") {
-            event.preventDefault();
-            connection.current?.terminal?.focus();
-          }
-        }}
-        onWheelCapture={(event) => {
-          const element = event.currentTarget;
-          const verticalRoom =
-            event.deltaY < 0
-              ? element.scrollTop > 0
-              : element.scrollTop < element.scrollHeight - element.clientHeight;
-          if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || verticalRoom)
-            event.stopPropagation();
-        }}
-      >
-        {/* 链接的 ⌘ / Ctrl + 点击交给视图打开：视图只开白名单协议、不带 opener（故事 25）。 */}
-        <div ref={host} className="w-max p-2" />
+      <div className="terminal-presentation">
+        <div
+          ref={viewport}
+          className="terminal-viewport"
+          data-lost={lostFrame || undefined}
+          role="region"
+          aria-label="终端画面"
+          tabIndex={0}
+          onKeyDownCapture={(event) => {
+            // 输入法占用的按键不退回视口。Safari 取消组合的 Esc 晚于 compositionend 到达，isComposing 已是 false，
+            // 视图的组合状态此时也已结束，只剩 keyCode 229 可认（与视图输入层的判断一致）。
+            const imeKey = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+            if (
+              event.target !== event.currentTarget &&
+              event.shiftKey &&
+              event.key === "Escape" &&
+              !imeKey
+            ) {
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.focus();
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.target === event.currentTarget && event.key === "Enter") {
+              event.preventDefault();
+              connection.current?.terminal?.focus();
+            }
+          }}
+        >
+          {/* 链接的 ⌘ / Ctrl + 点击交给视图打开：视图只开白名单协议、不带 opener（故事 25）。 */}
+          <div className="terminal-scroll-content">
+            <div ref={host} className="terminal-canvas-host" />
+          </div>
+        </div>
+        {viewportControls}
       </div>
       {!frame && chrome.footer}
     </section>

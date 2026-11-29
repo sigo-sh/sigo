@@ -30,6 +30,25 @@ function history(m: Mounted) {
 }
 
 describe("鼠标上报", () => {
+  test("画面缩小一半后，点击仍上报原终端的第三列第二行", async () => {
+    mounted = await mountForTest({ externalScroll: true });
+    mounted.host.style.transformOrigin = "top left";
+    mounted.host.style.transform = "scale(0.5)";
+    mounted.view.write("\x1b[?1000h\x1b[?1006h");
+    const canvas = canvasOf(mounted);
+    const rect = canvas.getBoundingClientRect();
+    const point = {
+      x: rect.left + mounted.view.cellSize.width * 2.5 * 0.5,
+      y: rect.top + mounted.view.cellSize.height * 1.5 * 0.5,
+    };
+    mouseAt(canvas, "mousedown", point, { button: 0 });
+    mouseAt(canvas, "mouseup", point, { button: 0 });
+    expect(mounted.inputs).toEqual([
+      { kind: "mouse", data: "\x1b[<0;3;2M" },
+      { kind: "mouse", data: "\x1b[<0;3;2m" },
+    ]);
+  });
+
   test("SGR 编码：点击发按下与松开，坐标从 1 起", async () => {
     mounted = await mountForTest();
     mounted.view.write("\x1b[?1000h\x1b[?1006h");

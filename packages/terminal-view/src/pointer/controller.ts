@@ -25,6 +25,7 @@ export interface PointerHost {
   readonly canvas: HTMLCanvasElement;
   /** 输入层的唯一焦点元素。 */
   readonly input: HTMLElement;
+  readonly externalScroll?: boolean;
   readonly renderer: CanvasRenderer;
   terminal(): GhosttyTerminal;
   offset(): number;
@@ -137,6 +138,7 @@ export class PointerController {
     const terminal = this.#host.terminal();
     const shown =
       terminal.getScrollbackLength() > 0 &&
+      !this.#host.externalScroll &&
       !terminal.isAlternateScreen() &&
       (this.#pointerInside || this.#host.offset() > 0 || this.#drag?.kind === "scrollbar");
     const repaint = this.#scrollbarShown && !shown;
@@ -173,9 +175,9 @@ export class PointerController {
 
   #cellAt(event: MouseEvent): { col: number; row: number } {
     const rect = this.#host.canvas.getBoundingClientRect();
-    const { width, height } = this.#host.renderer.getMetrics();
-    const col = Math.floor((event.clientX - rect.left) / width);
-    const row = Math.floor((event.clientY - rect.top) / height);
+    // 用实际显示矩形反算格子，查看端等比缩小时选区、链接和鼠标上报仍指向同一格。
+    const col = Math.floor(((event.clientX - rect.left) / rect.width) * this.#host.cols());
+    const row = Math.floor(((event.clientY - rect.top) / rect.height) * this.#host.rows());
     return {
       col: Math.max(0, Math.min(this.#host.cols() - 1, col)),
       row: Math.max(0, Math.min(this.#host.rows() - 1, row)),

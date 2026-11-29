@@ -60,6 +60,7 @@ class View implements TerminalView {
   readonly #pointer: PointerController;
   readonly #titles = new TitleTracker();
   readonly #scrollback: number;
+  readonly #externalScroll: boolean;
   readonly #shouldHandleKey: ((event: KeyboardEvent) => boolean) | undefined;
   #terminal: GhosttyTerminal;
   #appearance: TerminalAppearance;
@@ -92,6 +93,7 @@ class View implements TerminalView {
     this.#cols = options.cols;
     this.#rows = options.rows;
     this.#scrollback = options.scrollback ?? 10_000;
+    this.#externalScroll = options.externalScroll ?? false;
     this.#shouldHandleKey = options.shouldHandleKey;
 
     this.#root = document.createElement("div");
@@ -158,6 +160,7 @@ class View implements TerminalView {
       requestRender: () => this.#scheduleRender(),
       emitSelection: (text) => this.#events.emit("selection", text),
       emitMouse: (data) => this.#events.emit("input", { kind: "mouse", data }),
+      externalScroll: this.#externalScroll,
     });
 
     this.#root.addEventListener("mousedown", this.#onMouseDown);
@@ -175,6 +178,10 @@ class View implements TerminalView {
     return this.#rows;
   }
 
+  get alternateScreen(): boolean {
+    return this.#terminal.isAlternateScreen();
+  }
+
   get cellSize(): { readonly width: number; readonly height: number } {
     const { width, height } = this.#renderer.getMetrics();
     return { width, height };
@@ -183,6 +190,8 @@ class View implements TerminalView {
   write(data: Uint8Array | string): void {
     this.#assertOpen();
     const before = this.#terminal.getScrollbackLength();
+    const alternateBefore = this.alternateScreen;
+    const offsetBefore = this.#offset;
     this.#pointer.write(data);
     for (let reply = this.#terminal.readResponse(); reply; reply = this.#terminal.readResponse()) {
       this.#events.emit("reply", reply);
@@ -192,6 +201,12 @@ class View implements TerminalView {
       const after = this.#terminal.getScrollbackLength();
       this.#setOffset(this.#offset + Math.max(0, after - before));
     }
+    // 宿主的统一滚动范围也要跟随新增历史和主屏/全屏切换；跟随底部时 offset 不会变化。
+    if (
+      this.#offset === offsetBefore &&
+      (before !== this.#terminal.getScrollbackLength() || alternateBefore !== this.alternateScreen)
+    )
+      this.#events.emit("scroll", this.getScroll());
     const title = this.#titles.feed(data);
     if (title !== undefined) this.#events.emit("title", title);
     this.#scheduleRender();
@@ -438,11 +453,21 @@ class View implements TerminalView {
   };
 
   #onWheel = (event: WheelEvent) => {
-    event.preventDefault();
+    if (!this.#externalScroll) event.preventDefault();
+    // Shift 明确交给本地视口；横向手势不变成历史回滚或程序方向键。
+    if (
+      this.#externalScroll &&
+      (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY))
+    )
+      return;
     const lines = this.#wheel.lines(event, this.#renderer.getMetrics().height, this.#rows);
     if (lines === 0) return;
-    if (this.#pointer.wheel(event, lines)) return;
+    if (this.#pointer.wheel(event, lines)) {
+      event.preventDefault();
+      return;
+    }
     if (this.#terminal.isAlternateScreen()) {
+      event.preventDefault();
       // 全屏程序没有回看历史，又没开鼠标上报：滚轮换成方向键送给程序。
       this.#events.emit("input", {
         kind: "wheel",
@@ -450,6 +475,8 @@ class View implements TerminalView {
       });
       return;
     }
+    if (this.#externalScroll) return;
+    event.preventDefault();
     this.#setOffset(this.#offset - lines);
   };
 
