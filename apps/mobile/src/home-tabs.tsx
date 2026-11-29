@@ -16,6 +16,7 @@ import { SettingsScreen } from "./settings/settings-screen.tsx";
 import { usePushPreferenceSync } from "./settings/use-push-preference-sync.ts";
 import { SidebarSearchResults } from "./split/sidebar-search-results.tsx";
 import { searchSidebar } from "./split/sidebar-search.ts";
+import type { TerminalPlace } from "./terminal-link.ts";
 import {
   HOME_TAB_BAR_CLEARANCE,
   HomeTabBar,
@@ -79,8 +80,8 @@ export function HomeTabs({
   /** 点按推送带来的请求，进 Inbox 后先核对。 */
   verification: InboxVerification | undefined;
   spaces: ReactNode;
-  /** `title`：侧栏点开时已知的终端标题，右栏标题用它。 */
-  openTerminal: (reference: TerminalReference, title?: string) => void;
+  /** `title`：侧栏点开时已知的终端标题；`place`：工作目录与电脑名，右栏副标题用它。 */
+  openTerminal: (reference: TerminalReference, title?: string, place?: TerminalPlace) => void;
   /** 切到 Spaces 并打开这台电脑。 */
   showInSpaces: (computer: { id: string; name: string }) => void;
   /** 设置页账号组显示的账号。 */

@@ -138,7 +138,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 | 画板                                      | 状态 | 平台    | 落点                                                                                        | 实现          |
 | ----------------------------------------- | ---- | ------- | ------------------------------------------------------------------------------------------- | ------------- |
-| [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)，fixture `manual:verify-mobile`   | 部分 · 偏差 7 |
+| [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)，fixture `manual:verify-mobile`   | 部分 · 偏差 8 |
 | [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 1 |
 
 <!-- design:boards:end -->
@@ -253,7 +253,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 ### iOS · 终端（IOSTerminal）
 
-- 窄屏页头在 sigo.tsx 仍是终端地址加 Inbox / Spaces 按钮；终端主体在 terminal-observer.tsx 仍常驻地址、core、复制链接、读取屏幕文字和滚动历史。画板的返回 Inbox、真实终端标题、Space · worktree 副标题、窗格指示和更多菜单尚未落地。理由：SIGO-205 在 sigo.tsx 重排窄屏页头，iPad 页头经 split/terminal-detail-header.tsx；Space 与窗格投影复用已合入的 SIGO-201 共享布局，对话切换依赖 ADR-0012，本期不放无功能入口，不用地址冒充 Space。（SIGO-205 · iOS mode=observe / control）
+- 页头已还原为手机与 iPad 共用的结构：返回 Inbox、真实终端标题、工作目录 · 电脑副标题和「更多」菜单；地址、core、复制链接、读取屏幕文字、滚动历史移入菜单，别的设备刚输入提示移到页头。仍缺窗格指示 / 标签内切换和「终端 | 对话」视图切换。理由：SIGO-205 在 sigo.tsx 与 split/terminal-detail-header.tsx 重排页头，terminal-observer.tsx 只保留终端主体与菜单；窗格指示与「终端 | 对话」切换分别在后续批次（布局投影已随 SIGO-201 合入），本期不放无功能入口。副标题只用真实 cwd 目录名，不把目录冒充 Space。（SIGO-205 · iOS mode=observe / control）
 - 输入仍是 Card 内多行输入框加发送按钮；画板的胶囊输入栏、显示按键和可展开按键栏尚未落地，附加图片与听写按范围不提供。理由：SIGO-206 还原胶囊输入栏与可展开按键栏；附件和独立听写不在本批，听写交给系统键盘（保留 SIGO-142 取舍）。（SIGO-206 · iOS mode=observe / control）
 
 ### iOS · 对话视图（IOSChat）
@@ -292,7 +292,8 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 侧栏底色用 background，不用 sidebar token；选中行是整行 accent-dim 淡底，没有画板的左右 8pt 内缩和 14pt 圆角。理由：Inbox 行为左滑动作铺了不透明的 background 底（SIGO-95 · iPad）
 - 「跳转到终端或 Space」里 Space 仍只命中电脑，不索引各电脑的 Space 行；终端只搜各电脑 Inbox 里已上报的终端和降级列出的 live 终端，不逐台列全部终端。理由：手机先按电脑浏览真实 Space，搜索不在本票索引全部电脑的布局（SIGO-201）（SIGO-201 · iPad）
 - Spaces 段展开时固定占侧栏 45%（不是按内容「最多 45%」），内容是「我的电脑」页，进入电脑后才是 Space · worktree 列表；Spaces 可收起，Inbox 段不单独收起。理由：手机先按电脑接入和批准，与 iPhone 的 Spaces 路径一致（SIGO-201）（SIGO-201 · iPad）
-- 右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签；Space 和窗格在左栏 Spaces 详情里选，别处输入提示、回复框沿用手机终端页。理由：终端页仍按终端地址展示，本票只接续到同一终端（SIGO-201）（SIGO-201 · iPad）
+- 右栏页头左对齐显示真实终端标题和「工作目录 · 电脑」，没有「Space · worktree · 电脑」和窗格标签；副标题在缺 cwd 时回落「终端地址 · core」；别处输入提示、回复框沿用手机终端页。理由：手机终端页只拿到 cwd 目录名与电脑名，Space 和窗格投影在左栏 Spaces 详情里选（SIGO-201 已合入）（SIGO-95 · iPad）
+- 右栏页头右侧新增「更多」菜单，收纳地址、core、复制链接、读取屏幕文字和滚动历史；画板 iPad 页头没有这个菜单。理由：SIGO-205 把终端工具从主体收进可发现入口，iPad 路径沿用同一套菜单，不因跨端回退丢工具；以后画板补齐再对齐（SIGO-205 · iPad）
 - 没有 esc ctrl tab ↑ ↓ ⏎ 按键栏：终端视图直接收键，硬件键盘（含 ctrl / alt）和软键盘都编码成终端字节经接管通道发出；⌘ 快捷键（⌘J、⌘K 等）未做。理由：按键即接管；⌘ 快捷键要自写原生模块（SIGO-95 · iPad）
 - 宽屏快速回复铺在右栏，卡片限宽 640pt 居中，底部用「关闭快速回复」按钮代替点空白处关闭。理由：宽屏的快速回复不是半屏弹层，改用显式关闭（SIGO-95 · iPad）
 

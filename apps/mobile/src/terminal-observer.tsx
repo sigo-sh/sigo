@@ -36,23 +36,14 @@ import {
 import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
+import { TerminalDetailHeader } from "./split/terminal-detail-header.tsx";
 import { TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
 import { legacyControlKeys } from "./terminal-keys.ts";
-import type { TerminalLink } from "./terminal-link.ts";
+import { terminalPlaceSubtitle, type TerminalLink, type TerminalPlace } from "./terminal-link.ts";
 import { holderLabel, TerminalOtherInput } from "./terminal-other-input.tsx";
+import { TerminalToolsMenu } from "./terminal-tools-menu.tsx";
 import { viewportSize } from "./terminal-viewport.ts";
-import {
-  Button,
-  Callout,
-  Card,
-  Divider,
-  Input,
-  Inset,
-  Row,
-  Spinner,
-  Tag,
-  useCopy,
-} from "./ui/index.ts";
+import { Button, Callout, Card, Divider, Input, Spinner, Tag } from "./ui/index.ts";
 
 interface GridMetrics extends TerminalGrid {
   cellWidth: number;
@@ -121,16 +112,29 @@ function fitsGrid(current: TerminalGrid | undefined, grid: TerminalGrid) {
 export function TerminalObserver({
   link,
   environment,
+  title,
+  place,
+  hint,
   draft,
   setDraft,
   replyUnconfirmed,
   setReplyUnconfirmed,
   onAccessRequired,
   onRetry,
+  onInbox,
+  onSpaces,
+  tablet = false,
+  headerHidden = false,
   keyboardInput = false,
 }: {
   link: TerminalLink;
   environment: EnvironmentConnection;
+  /** 已知的终端标题；没有时页面用地址兜底。 */
+  title: string;
+  /** 真实工作目录和电脑名；没有时副标题回落地址 · core。 */
+  place?: TerminalPlace | undefined;
+  /** 从 Inbox 打开时的核对提示。 */
+  hint?: string | undefined;
   draft: string;
   setDraft: Dispatch<SetStateAction<string>>;
   replyUnconfirmed: boolean;
@@ -138,6 +142,14 @@ export function TerminalObserver({
   /** 环境不再接受本设备：带拒绝原因；没有原因（只有 401）时按「凭据未被接受」处理。 */
   onAccessRequired: (reason?: AccessRefusal) => void;
   onRetry: () => void;
+  /** 手机页头「返回 Inbox」：首页盖回终端上方，终端保持挂载。 */
+  onInbox?: (() => void) | undefined;
+  /** 手机「更多」菜单里的「回到 Spaces」；iPad 侧栏一直可见，不传。 */
+  onSpaces?: (() => void) | undefined;
+  /** iPad 右栏：页头左对齐、没有返回键。 */
+  tablet?: boolean;
+  /** 手机横屏且键盘弹出时收起页头，给终端留高度。 */
+  headerHidden?: boolean;
   /**
    * 接管后终端视图直接收键（iPad 双栏）：原生 expo-libghostty 把硬件键盘（含 ctrl / alt）和点按终端
    * 弹出的键盘编码成终端字节，经同一条接管通道发出。手机仍只用回复草稿。
@@ -171,7 +183,7 @@ export function TerminalObserver({
   const readingText = !failed && screenText !== undefined;
   const controlling = status === "observing" && control?.writable;
   const colors = useThemeColors();
-  const { copy, isCopied } = useCopy();
+  const subtitle = terminalPlaceSubtitle(place, link.reference.address, link.reference.coreId);
 
   function measureGrid() {
     const frame = bounds.current;
@@ -534,56 +546,45 @@ export function TerminalObserver({
         accessibilityElementsHidden={readingText}
         importantForAccessibility={readingText ? "no-hide-descendants" : "auto"}
       >
-        <Inset className="gap-0.5 pb-1">
-          <Row
-            size="xs"
-            label="终端"
-            mono={false}
-            value={link.reference.address}
+        {!headerHidden && (
+          <TerminalDetailHeader
+            layout={tablet ? "tablet" : "phone"}
+            title={title}
+            subtitle={subtitle}
+            onBack={tablet ? undefined : onInbox}
             trailing={
-              <Button
-                size="small"
-                variant="ghost"
-                leftIcon={isCopied(link.href) ? "checkmark" : "copy-outline"}
-                accessibilityLabel={isCopied(link.href) ? "终端链接已复制" : "复制终端链接"}
-                onPress={() => copy(link.href)}
-              >
-                {isCopied(link.href) ? "已复制" : "复制链接"}
-              </Button>
+              <TerminalToolsMenu
+                address={link.reference.address}
+                coreId={link.reference.coreId}
+                href={link.href}
+                folder={place?.folder}
+                computer={place?.computer}
+                canRead={status === "observing"}
+                canToggleHistory={status === "observing"}
+                historyOn={scrollHistory}
+                onReadScreen={() => void readScreen()}
+                onToggleHistory={() => setScrollHistory((current) => !current)}
+                onSpaces={tablet ? undefined : onSpaces}
+              />
+            }
+            notice={
+              !failed && otherInput ? (
+                <Tag tone="neutral">{`${holderLabel(otherInput.holder)} 刚输入过`}</Tag>
+              ) : undefined
             }
           />
-          <Row size="xs" label="core" mono={false} value={link.reference.coreId} divider />
-        </Inset>
-        <Inset className="flex-row flex-wrap items-center gap-[6px]">
-          {status === "connecting" ? (
-            <View style={styles.statusRow}>
-              <Spinner tone="neutral" accessibilityLabel="正在打开终端" />
-              <Text style={{ color: colors.fgMuted }}>{statusLabels.connecting}</Text>
-            </View>
-          ) : (
-            !failed &&
-            otherInput && (
-              <Tag tone="neutral">{`${holderLabel(otherInput.holder)} 刚输入过 · 按对方尺寸`}</Tag>
-            )
-          )}
-          <Button
-            size="small"
-            variant="secondary"
-            disabled={status !== "observing"}
-            onPress={() => void readScreen()}
-          >
-            读取屏幕文字
-          </Button>
-          {status === "observing" && (
-            <Button
-              size="small"
-              variant="secondary"
-              onPress={() => setScrollHistory((current) => !current)}
-            >
-              {scrollHistory ? "平移当前画面" : "滚动终端历史"}
-            </Button>
-          )}
-        </Inset>
+        )}
+        {hint !== undefined && (
+          <View style={styles.hint}>
+            <Text className="text-label text-fg-muted">{hint}</Text>
+          </View>
+        )}
+        {status === "connecting" && (
+          <View style={styles.statusRow}>
+            <Spinner tone="neutral" accessibilityLabel="正在打开终端" />
+            <Text style={{ color: colors.fgMuted }}>{statusLabels.connecting}</Text>
+          </View>
+        )}
         {failed && <TerminalConnectionBanner title={statusLabels[status]} onRetry={onRetry} />}
         {operationError && (
           <View style={styles.alertRow}>
@@ -601,7 +602,7 @@ export function TerminalObserver({
         )}
         {!failed && (
           <ScrollView
-            style={{ backgroundColor: colors.surfaceTerminal }}
+            style={[styles.terminalPane, { backgroundColor: colors.surfaceTerminal }]}
             horizontal
             nestedScrollEnabled
             onLayout={({ nativeEvent }) => {
@@ -708,8 +709,17 @@ export function TerminalObserver({
 
 const styles = StyleSheet.create({
   observer: { flex: 1 },
+  /** 终端画布占满页头、提示和输入栏之间的剩余高度；大尺寸终端在内部滚动，不把输入栏挤出屏幕。 */
+  terminalPane: { flex: 1 },
   alertRow: { paddingHorizontal: 16, paddingVertical: 4 },
-  statusRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  hint: { paddingHorizontal: 16, paddingBottom: 4 },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+  },
   draft: {
     flex: 1,
     borderWidth: 1,

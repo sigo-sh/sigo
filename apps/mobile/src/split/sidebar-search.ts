@@ -1,7 +1,7 @@
 import type { TerminalReference } from "@sigo/terminals/contract";
 
 import type { ComputerInbox } from "../inbox/account-inbox-feed.ts";
-import { isOffline } from "../inbox/inbox-view.ts";
+import { folderName, isOffline } from "../inbox/inbox-view.ts";
 
 // 侧栏顶部「跳转到终端或 Space」（IPadSplit）：在账号下各电脑的 Inbox 里找终端（含 helper 和
 // 没有上报状态的降级终端），在「我的电脑」里找电脑。真实 Space 先按电脑浏览，搜索不索引全部电脑的布局
@@ -10,6 +10,8 @@ import { isOffline } from "../inbox/inbox-view.ts";
 export interface TerminalHit {
   reference: TerminalReference;
   title: string;
+  /** 工作目录最后一段；右栏副标题用，不代表 Space。 */
+  folder: string | undefined;
   computerName: string;
   offline: boolean;
 }
@@ -57,7 +59,13 @@ export function searchSidebar(
     ];
     for (const { reference, title, cwd } of listed)
       if (matches(query, title, cwd, reference.address, computer.name))
-        terminals.push({ reference, title, computerName: computer.name, offline });
+        terminals.push({
+          reference,
+          title,
+          folder: folderName(cwd) || undefined,
+          computerName: computer.name,
+          offline,
+        });
   }
   return { terminals, computers };
 }

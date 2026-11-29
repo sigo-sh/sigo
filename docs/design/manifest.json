@@ -1068,8 +1068,8 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "窄屏页头在 sigo.tsx 仍是终端地址加 Inbox / Spaces 按钮；终端主体在 terminal-observer.tsx 仍常驻地址、core、复制链接、读取屏幕文字和滚动历史。画板的返回 Inbox、真实终端标题、Space · worktree 副标题、窗格指示和更多菜单尚未落地",
-          "why": "SIGO-205 在 sigo.tsx 重排窄屏页头，iPad 页头经 split/terminal-detail-header.tsx；Space 与窗格投影复用已合入的 SIGO-201 共享布局，对话切换依赖 ADR-0012，本期不放无功能入口，不用地址冒充 Space。",
+          "what": "页头已还原为手机与 iPad 共用的结构：返回 Inbox、真实终端标题、工作目录 · 电脑副标题和「更多」菜单；地址、core、复制链接、读取屏幕文字、滚动历史移入菜单，别的设备刚输入提示移到页头。仍缺窗格指示 / 标签内切换和「终端 | 对话」视图切换",
+          "why": "SIGO-205 在 sigo.tsx 与 split/terminal-detail-header.tsx 重排页头，terminal-observer.tsx 只保留终端主体与菜单；窗格指示与「终端 | 对话」切换分别在后续批次（布局投影已随 SIGO-201 合入），本期不放无功能入口。副标题只用真实 cwd 目录名，不把目录冒充 Space。",
           "ticket": "SIGO-205"
         },
         {
@@ -1411,9 +1411,14 @@
           "ticket": "SIGO-201"
         },
         {
-          "what": "右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签；Space 和窗格在左栏 Spaces 详情里选，别处输入提示、回复框沿用手机终端页",
-          "why": "终端页仍按终端地址展示，本票只接续到同一终端（SIGO-201）",
-          "ticket": "SIGO-201"
+          "what": "右栏页头左对齐显示真实终端标题和「工作目录 · 电脑」，没有「Space · worktree · 电脑」和窗格标签；副标题在缺 cwd 时回落「终端地址 · core」；别处输入提示、回复框沿用手机终端页",
+          "why": "手机终端页只拿到 cwd 目录名与电脑名，Space 和窗格投影在左栏 Spaces 详情里选（SIGO-201 已合入）",
+          "ticket": "SIGO-95"
+        },
+        {
+          "what": "右栏页头右侧新增「更多」菜单，收纳地址、core、复制链接、读取屏幕文字和滚动历史；画板 iPad 页头没有这个菜单",
+          "why": "SIGO-205 把终端工具从主体收进可发现入口，iPad 路径沿用同一套菜单，不因跨端回退丢工具；以后画板补齐再对齐",
+          "ticket": "SIGO-205"
         },
         {
           "what": "没有 esc ctrl tab ↑ ↓ ⏎ 按键栏：终端视图直接收键，硬件键盘（含 ctrl / alt）和软键盘都编码成终端字节经接管通道发出；⌘ 快捷键（⌘J、⌘K 等）未做",

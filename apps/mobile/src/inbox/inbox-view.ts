@@ -7,6 +7,7 @@ import {
   type InboxTerminal,
 } from "@sigo/terminals/contract";
 
+import type { TerminalPlace } from "../terminal-link.ts";
 import type { AccountComputer, ComputerInbox } from "./account-inbox-feed.ts";
 
 // 手机 Inbox 的视图数据：多台电脑的 Inbox 合并成一份分组（分组映射与 helper 归属沿用 terminals 的
@@ -134,6 +135,16 @@ export function kindLabel(entry: InboxEntry): string | undefined {
 /** 前台程序当前目录的最后一段：core 没有终端到 Space 的映射，与 Web / 桌面侧栏一样用它代替 Space 名。 */
 export function folderName(cwd: string | null): string {
   return cwd?.split("/").findLast(Boolean) ?? "";
+}
+
+/** 终端页副标题的上下文：工作目录最后一段 + 电脑名；没有目录时不伪造（页头回落地址 · core）。 */
+export function terminalPlace(
+  entry: InboxEntry,
+  computerName: string | undefined,
+): TerminalPlace | undefined {
+  const folder = folderName(entry.cwd);
+  if (!folder) return undefined;
+  return { folder, ...(computerName ? { computer: computerName } : {}) };
 }
 
 /** 条目的说明行：目录 · helper 数 · 电脑名（离线时注明）。 */

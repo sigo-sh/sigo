@@ -11,6 +11,26 @@ export interface TerminalLink {
   href: string;
 }
 
+/**
+ * 终端页副标题的已知上下文：工作目录最后一段和电脑名。core 没有终端到 Space 的映射，
+ * `folder` 只是 cwd 的目录名，不能当 Space 名用；深链和冷启动没有它会回落到地址 · core。
+ */
+export interface TerminalPlace {
+  readonly folder?: string;
+  readonly computer?: string;
+}
+
+/** 页头副标题：有工作目录写「目录 · 电脑」，没有就写「地址 · core」。 */
+export function terminalPlaceSubtitle(
+  place: TerminalPlace | undefined,
+  address: string,
+  coreId: string,
+): string {
+  const folder = place?.folder;
+  if (!folder) return `${address} · ${coreId}`;
+  return place?.computer ? `${folder} · ${place.computer}` : folder;
+}
+
 const RELAY_LINK = "sigo://remote";
 
 export function relayTerminalHref(

@@ -1,5 +1,6 @@
 import type { TerminalReference } from "@sigo/terminals/contract";
 
+import type { TerminalPlace } from "../terminal-link.ts";
 import { EmptyState, FormScrollView, SettingsGroup, SettingsRow } from "../ui/index.ts";
 import type { SidebarSearchResult } from "./sidebar-search.ts";
 
@@ -11,7 +12,7 @@ export function SidebarSearchResults({
   onOpenComputer,
 }: {
   result: SidebarSearchResult;
-  onOpenTerminal: (reference: TerminalReference, title: string) => void;
+  onOpenTerminal: (reference: TerminalReference, title: string, place?: TerminalPlace) => void;
   onOpenComputer: (computer: { id: string; name: string }) => void;
 }) {
   const { terminals, computers } = result;
@@ -26,7 +27,7 @@ export function SidebarSearchResults({
       )}
       {terminals.length > 0 && (
         <SettingsGroup caption="终端">
-          {terminals.map(({ reference, title, computerName, offline }) => (
+          {terminals.map(({ reference, title, folder, computerName, offline }) => (
             <SettingsRow
               key={`${reference.environmentId}:${reference.coreId}:${reference.address}`}
               label={title}
@@ -35,7 +36,13 @@ export function SidebarSearchResults({
               accessibilityRole="button"
               accessibilityState={{ disabled: offline }}
               testID={`sidebar-search-terminal-${reference.environmentId}-${reference.address}`}
-              {...(!offline && { onPress: () => onOpenTerminal(reference, title) })}
+              {...(!offline && {
+                onPress: () =>
+                  onOpenTerminal(reference, title, {
+                    ...(folder ? { folder } : {}),
+                    computer: computerName,
+                  }),
+              })}
             />
           ))}
         </SettingsGroup>

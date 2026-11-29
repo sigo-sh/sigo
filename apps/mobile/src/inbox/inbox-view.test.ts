@@ -7,6 +7,7 @@ import {
   elapsed,
   entryMeta,
   kindLabel,
+  terminalPlace,
   tileLetter,
 } from "./inbox-view.ts";
 
@@ -59,6 +60,14 @@ describe("手机 Inbox 行的文字（IOSInbox / AndroidInbox 画板）", () => 
     expect(entryMeta(entry({ cwd: null, progress: 40 }), 0, { name: "vps", offline: true })).toBe(
       "40% · vps · 离线",
     );
+  });
+
+  test("终端页副标题只取真实目录名；没有目录不伪造 Space", () => {
+    expect(terminalPlace(entry(), "MacBook Pro")).toEqual({
+      folder: "sigo",
+      computer: "MacBook Pro",
+    });
+    expect(terminalPlace(entry({ cwd: null }), "MacBook Pro")).toBeUndefined();
   });
 
   test("行首字母取目录名首字符，没有目录用标题", () => {

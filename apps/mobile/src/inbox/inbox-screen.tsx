@@ -13,6 +13,7 @@ import { EnvironmentError, markInboxEntry, openInboxItem } from "../environment-
 import { AccessRefused } from "../environment/join.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
 import { registerPushAll } from "../push-notifications.ts";
+import type { TerminalPlace } from "../terminal-link.ts";
 import { Button, Callout, EmptyState, Inset, SectionTitle, SkeletonList } from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
 import { ComputerUnreachable } from "./computer-unreachable.tsx";
@@ -22,6 +23,7 @@ import { FoldedRow, GroupSection, type RowContext } from "./inbox-rows.tsx";
 import {
   accountInboxView,
   effectiveFilter,
+  terminalPlace,
   type ComputerFilter,
   type DegradedComputer,
   isOffline,
@@ -140,8 +142,8 @@ export function InboxScreen({
   selected?: TerminalReference | undefined;
   /** 给出时（宽窗口）长按快速回复交给右栏内联打开，不弹页。 */
   onInlineReply?: ((reply: InlineQuickReply) => void) | undefined;
-  /** `title`：点开条目时已知的终端标题。 */
-  openTerminal: (reference: TerminalReference, title?: string) => void;
+  /** `title`：点开条目时已知的终端标题；`place`：真实工作目录与电脑名，页头副标题用。 */
+  openTerminal: (reference: TerminalReference, title?: string, place?: TerminalPlace) => void;
   /** 快速回复菜单「在 Space 中显示」：切到 Spaces 并打开这台电脑。 */
   showInSpaces: (computer: { id: string; name: string }) => void;
   /** 顶栏右上角齿轮。 */
@@ -201,10 +203,16 @@ export function InboxScreen({
     });
   }
 
+  /** 终端页副标题只取真实目录名和电脑名；缺目录时交给页头回落地址 · core。 */
+  function placeOf(entry: InboxEntry) {
+    return terminalPlace(entry, view.computers.get(entry.reference.environmentId)?.name);
+  }
+
   function open(entry: InboxEntry) {
     // 点开即已读；记不下也照常打开，下次打开再记。
     if (!entry.mark.read) mark(entry, "read", true);
-    if (entry.state !== "blocked") return openTerminal(entry.reference, entry.title);
+    if (entry.state !== "blocked")
+      return openTerminal(entry.reference, entry.title, placeOf(entry));
     verification.verify({
       environmentId: entry.reference.environmentId,
       target: entry.request ? { request: entry.request } : { terminal: entry.reference },
@@ -232,7 +240,7 @@ export function InboxScreen({
     disabled: verification.verifying,
     selected,
     onOpen: open,
-    onOpenTerminal: (entry) => openTerminal(entry.reference, entry.title),
+    onOpenTerminal: (entry) => openTerminal(entry.reference, entry.title, placeOf(entry)),
     onMark: mark,
     onQuickReply: quickReply,
   };
@@ -381,7 +389,7 @@ export function InboxScreen({
           onClose={() => setReplying(undefined)}
           onOpenTerminal={() => {
             setReplying(undefined);
-            openTerminal(replying.entry.reference, replying.entry.title);
+            openTerminal(replying.entry.reference, replying.entry.title, placeOf(replying.entry));
           }}
           onMark={(action) => mark(replying.entry, action)}
           onShowInSpaces={() =>

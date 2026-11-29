@@ -59,6 +59,7 @@ describe("侧栏「跳转到终端或 Space」", () => {
     expect(searchSidebar(inboxes, "sigo").terminals.map(({ title }) => title)).toEqual([
       "SIGO-13 收尾",
     ]);
+    expect(searchSidebar(inboxes, "sigo").terminals[0]?.folder).toBe("sigo");
     expect(searchSidebar(inboxes, "EDGEX").terminals.map(({ title }) => title)).toEqual([
       "审查 MR 769",
     ]);
@@ -70,6 +71,7 @@ describe("侧栏「跳转到终端或 Space」", () => {
         {
           reference: { environmentId: "vps", coreId: "c2", address: "t9" },
           title: "metrics",
+          folder: undefined,
           computerName: "vps-tokyo",
           offline: true,
         },
