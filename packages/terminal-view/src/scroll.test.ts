@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import type { TerminalScroll } from "./index.ts";
-import { cellPixels, mountForTest, nextFrame } from "./testing/fixture.ts";
+import { mountForTest, nextFrame } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 
 let mounted: Mounted | undefined;
@@ -12,14 +12,14 @@ afterEach(() => {
 });
 
 /** 30 行编号输出写进 5 行终端：25 行进入回看历史。 */
-function fillHistory(mounted: Mounted) {
+async function fillHistory(mounted: Mounted) {
   const lines = Array.from({ length: 30 }, (_, index) => `L${String(index).padStart(2, "0")}`);
-  mounted.view.write(lines.join("\r\n"));
+  await mounted.write(lines.join("\r\n"));
 }
 
 function wheel(mounted: Mounted, lines: number) {
-  const canvas = mounted.host.querySelector("canvas");
-  if (!canvas) throw new Error("视图里没有 canvas");
+  const canvas = mounted.renderer.container;
+  if (!canvas) throw new Error("视图没有画面容器");
   const event = new WheelEvent("wheel", {
     deltaY: lines * mounted.view.cellSize.height,
     deltaMode: WheelEvent.DOM_DELTA_PIXEL,
@@ -30,19 +30,20 @@ function wheel(mounted: Mounted, lines: number) {
   return event;
 }
 
-function rowSignature(mounted: Mounted, row: number) {
-  return JSON.stringify([1, 2].map((col) => cellPixels(mounted.host, mounted.view, col, row)));
+/** 视口顶部推给渲染器的回看历史文字（贴底时为空）。 */
+function topHistory(mounted: Mounted) {
+  return mounted.renderer.layer?.history?.text ?? "";
 }
 
 describe("滚动历史", () => {
   test("滚轮向上回看：视口离底部的行数增加，画面换成更早的行，并发出滚动事件", async () => {
     mounted = await mountForTest();
-    fillHistory(mounted);
+    await fillHistory(mounted);
     await nextFrame();
     expect(mounted.view.getScroll()).toEqual({ offset: 0, scrollbackLength: 25 });
     const scrolls: TerminalScroll[] = [];
     mounted.view.on("scroll", (scroll) => scrolls.push(scroll));
-    const bottomRow = rowSignature(mounted, 0);
+    expect(topHistory(mounted)).toBe("");
 
     const event = wheel(mounted, -3);
     await nextFrame();
@@ -50,26 +51,27 @@ describe("滚动历史", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(mounted.view.getScroll()).toEqual({ offset: 3, scrollbackLength: 25 });
     expect(scrolls).toEqual([{ offset: 3, scrollbackLength: 25 }]);
-    expect(rowSignature(mounted, 0)).not.toBe(bottomRow);
+    // 视口顶部三行换成历史里最近的三行（L22–L24）。
+    expect(topHistory(mounted)).toBe("L22L23L24");
 
     wheel(mounted, 3);
     await nextFrame();
     expect(mounted.view.getScroll().offset).toBe(0);
-    expect(rowSignature(mounted, 0)).toBe(bottomRow);
+    expect(topHistory(mounted)).toBe("");
   });
 
   test("浏览器真实滚轮事件同样回看历史", async () => {
     mounted = await mountForTest();
-    fillHistory(mounted);
-    const canvas = mounted.host.querySelector("canvas");
-    if (!canvas) throw new Error("视图里没有 canvas");
+    await fillHistory(mounted);
+    const canvas = mounted.renderer.container;
+    if (!canvas) throw new Error("视图没有画面容器");
     await userEvent.wheel(canvas, { delta: { y: -mounted.view.cellSize.height * 4 } });
     await expect.poll(() => mounted?.view.getScroll().offset).toBeGreaterThan(0);
   });
 
   test("不足一行的滚轮增量累积起来再滚", async () => {
     mounted = await mountForTest();
-    fillHistory(mounted);
+    await fillHistory(mounted);
     wheel(mounted, -0.5);
     expect(mounted.view.getScroll().offset).toBe(0);
     wheel(mounted, -0.5);
@@ -78,7 +80,7 @@ describe("滚动历史", () => {
 
   test("滚动位置可设，超出范围时夹到历史两端", async () => {
     mounted = await mountForTest();
-    fillHistory(mounted);
+    await fillHistory(mounted);
     const scrolls: number[] = [];
     mounted.view.on("scroll", ({ offset }) => scrolls.push(offset));
 
@@ -94,16 +96,16 @@ describe("滚动历史", () => {
 
   test("回看时新输出不把视口拉回底部", async () => {
     mounted = await mountForTest();
-    fillHistory(mounted);
+    await fillHistory(mounted);
     mounted.view.scrollTo(5);
-    mounted.view.write("\r\nnew1\r\nnew2");
+    await mounted.write("\r\nnew1\r\nnew2");
     expect(mounted.view.getScroll()).toEqual({ offset: 7, scrollbackLength: 27 });
   });
 
   test("全屏程序里滚轮换成方向键送给程序，不动视口；输入标为 wheel，与按键区分", async () => {
     mounted = await mountForTest();
-    fillHistory(mounted);
-    mounted.view.write("\x1b[?1049h");
+    await fillHistory(mounted);
+    await mounted.write("\x1b[?1049h");
     wheel(mounted, -2);
     wheel(mounted, 1);
     expect(mounted.inputs).toEqual([

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { FakeMirror } from "./testing/fake-mirror.ts";
-import { mountForTest, nextFrame } from "./testing/fixture.ts";
+import { mountForTest } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 
 // 读屏层（SIGO-188）：可见行的视觉隐藏 DOM 镜像 + aria-live 增量播报。只经公开接口挂载，按无障碍角色读 DOM。
@@ -45,18 +45,15 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * 先清屏：ghostty-web 0.4.0 新建的 wasm 终端会带出同页上一个已释放终端的格子（画布上同样可见，
- * 与读屏层无关；perf 用例同样先清屏），SIGO-187 去掉 ghostty-web 后可删。
- */
+/** 先清屏、光标回左上角，提示符从第 0 行起。 */
 const CLEAR = "\x1b[2J\x1b[H";
 
 /** 等读屏层同步完、攒着的播报也发出去（节流 100ms + 安静 150ms，留足余量）。 */
 const settle = () => sleep(600);
 
 async function mountWithPrompt(): Promise<Mounted> {
-  mounted = await mountForTest({ cols: 20, rows: 5, scrollback: 1000 });
-  mounted.view.write(`${CLEAR}$ `);
+  // 提示符是挂上时已有的内容（挂之前写进终端），不算新输出。
+  mounted = await mountForTest({ cols: 20, rows: 5, initial: `${CLEAR}$ ` });
   await expect.poll(() => rowsOf(mounted!.host)[0]).toBe("$");
   return mounted;
 }
@@ -64,7 +61,7 @@ async function mountWithPrompt(): Promise<Mounted> {
 describe("可见行镜像", () => {
   test("每个可见行是一项，去掉行尾空白", async () => {
     mounted = await mountForTest({ cols: 20, rows: 5 });
-    mounted.view.write(`${CLEAR}hello  \r\nworld`);
+    await mounted.write(`${CLEAR}hello  \r\nworld`);
     await expect.poll(() => rowsOf(mounted!.host)).toEqual(["hello", "world", "", "", ""]);
   });
 
@@ -83,16 +80,16 @@ describe("可见行镜像", () => {
     const changes: MutationRecord[] = [];
     const observer = new MutationObserver((records) => changes.push(...records));
     observer.observe(listOf(m.host), { subtree: true, childList: true, characterData: true });
-    m.view.write("ls");
-    await nextFrame();
-    expect(changes).toHaveLength(0);
+    // 帧到达（write 结束时镜像 apply + refresh）的同一任务里镜像 DOM 不动，节流到点才改。
+    await m.write("ls");
+    expect([...changes, ...observer.takeRecords()]).toHaveLength(0);
     await expect.poll(() => rowsOf(m.host)[0]).toBe("$ ls");
     observer.disconnect();
   });
 
   test("回看历史时镜像跟着视口，滚动不算新输出", async () => {
     const m = await mountWithPrompt();
-    m.view.write(Array.from({ length: 12 }, (_, i) => `\r\nline ${i}`).join(""));
+    await m.write(Array.from({ length: 12 }, (_, i) => `\r\nline ${i}`).join(""));
     await settle();
     const said = recordAnnouncements(m.host);
     m.view.scrollTo(3);
@@ -120,16 +117,16 @@ describe("新输出播报", () => {
     const said = recordAnnouncements(m.host);
     await settle();
     expect(said).toEqual([]);
-    m.view.write("\r\nfoo bar\r\nbaz");
+    await m.write("\r\nfoo bar\r\nbaz");
     await expect.poll(() => said).toEqual(["foo bar\nbaz"]);
   });
 
   test("同一行续写只播报续上的部分", async () => {
     const m = await mountWithPrompt();
     const said = recordAnnouncements(m.host);
-    m.view.write("\r\nBuilding");
+    await m.write("\r\nBuilding");
     await expect.poll(() => said).toEqual(["Building"]);
-    m.view.write("... done");
+    await m.write("... done");
     await expect.poll(() => said).toEqual(["Building", "... done"]);
   });
 
@@ -139,17 +136,17 @@ describe("新输出播报", () => {
     m.view.focus();
     await userEvent.keyboard("ls");
     expect(m.inputs.map((input) => input.data).join("")).toBe("ls");
-    m.view.write("ls");
+    await m.write("ls");
     await settle();
     expect(said).toEqual([]);
-    m.view.write("\r\nREADME.md");
+    await m.write("\r\nREADME.md");
     await expect.poll(() => said).toEqual(["README.md"]);
   });
 
   test("刷屏合并成一条摘要：行数加最后一行", async () => {
     const m = await mountWithPrompt();
     const said = recordAnnouncements(m.host);
-    m.view.write(Array.from({ length: 200 }, (_, i) => `\r\nline ${i}`).join(""));
+    await m.write(Array.from({ length: 200 }, (_, i) => `\r\nline ${i}`).join(""));
     await settle();
     expect(said).toHaveLength(1);
     expect(said[0]).toMatch(/^新增 \d+ 行输出，最后一行：line 199$/u);
@@ -158,10 +155,10 @@ describe("新输出播报", () => {
   test("持续输出时节流：一秒多的连续输出只播报一两次", async () => {
     const m = await mountWithPrompt();
     const said = recordAnnouncements(m.host);
-    for (let i = 0; i < 60; i++) {
-      m.view.write(`\r\ntick ${i}`);
-      await sleep(25);
-    }
+    await m.play(
+      Array.from({ length: 60 }, (_, i) => `\r\ntick ${i}`),
+      25,
+    );
     await settle();
     expect(said.length).toBeGreaterThanOrEqual(1);
     expect(said.length).toBeLessThanOrEqual(3);
@@ -172,7 +169,7 @@ describe("新输出播报", () => {
     const m = await mountWithPrompt();
     const said = recordAnnouncements(m.host);
     m.view.setVisible(false);
-    m.view.write("\r\nwhile hidden");
+    await m.write("\r\nwhile hidden");
     await settle();
     m.view.setVisible(true);
     await expect.poll(() => rowsOf(m.host)[1]).toBe("while hidden");
@@ -182,7 +179,7 @@ describe("新输出播报", () => {
 
   test("改尺寸后整屏重排不当作新输出", async () => {
     const m = await mountWithPrompt();
-    m.view.write("\r\nabc");
+    await m.write("\r\nabc");
     await settle();
     const said = recordAnnouncements(m.host);
     m.view.resize(30, 6);

@@ -1,5 +1,5 @@
 // @sigo/terminal-view 公开入口：Web 与桌面唯一的终端视图实现（ADR-0013）。
-// 不暴露内部输入框、覆盖层或 ghostty-web 类型。
+// 不暴露内部输入框、指针层或读屏层。
 export { ANSI_SLOTS, InvalidTerminalAppearance } from "./appearance.ts";
 export type {
   AnsiSlot,
@@ -8,8 +8,6 @@ export type {
   TerminalAppearanceUpdate,
   TerminalTheme,
 } from "./appearance.ts";
-export { loadTerminalEngine } from "./engine.ts";
-export type { TerminalEngine } from "./engine.ts";
 export { mountTerminalView } from "./view.ts";
 export type {
   ExternalRendererLook,

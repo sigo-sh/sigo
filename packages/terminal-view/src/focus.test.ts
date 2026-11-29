@@ -11,9 +11,9 @@ afterEach(() => {
 });
 
 function canvasOf(host: HTMLElement) {
-  const canvas = host.querySelector("canvas");
-  if (!canvas) throw new Error("视图里没有 canvas");
-  return canvas;
+  const screen = host.querySelector<HTMLElement>("[data-terminal-view] > div");
+  if (!screen) throw new Error("视图里没有画面容器");
+  return screen;
 }
 
 describe("焦点", () => {

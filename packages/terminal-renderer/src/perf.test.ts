@@ -1,7 +1,6 @@
 // 渲染器性能门禁（接缝 3，SIGO-182）：给新渲染器喂原生差分器录下的差分帧序列，在 Chromium 与 WebKit 里测
 // - 大屏流式输出（240×70，每帧 3 行带色输出、整屏滚动）每帧耗时：Worker 里解码应用 + 建场景上传提交，
-//   到 GPU 做完这一帧为止（`gpuMs`）；同一份帧在同一次运行里也喂给现有渲染器（屏幕镜像 + CanvasRenderer，
-//   主线程帧夹测）作对照，验收要求新渲染器更快；
+//   到 GPU 做完这一帧为止（`gpuMs`）；SIGO-187 删掉旧渲染器后不再有「快于现有渲染器」的对照；
 //   1x 与 2x DPR 各测一遍（SIGO-184：字形由 Rust 字体栈光栅，2x 下图集与像素量都是四倍）；
 // - 回显延迟（80×24，每次一格的增量帧）：从主线程转交差分帧到这一帧 GPU 做完；
 // - P2 退出标准（SIGO-187）：4K 单窗格（2x DPR、3840×2160 设备像素铺满）每帧总耗时要在 120Hz 一帧（8.33ms）内；
@@ -16,7 +15,7 @@ import { z } from "zod";
 
 import { mountPane, prerequisites, record, testHost } from "./testing/panes.ts";
 import type { Pane } from "./testing/panes.ts";
-import { calibrate, distribution, frame, outputLine, probeFrame } from "./testing/perf.ts";
+import { calibrate, distribution, frame, outputLine } from "./testing/perf.ts";
 import type { Distribution } from "./testing/perf.ts";
 
 const LARGE = { cols: 240, rows: 70 } as const;
@@ -36,6 +35,8 @@ let quarterBatches: ArrayBuffer[][] = [];
 /** 4K 屏的 CSS 像素（2x DPR 下 3840×2160 设备像素）。 */
 const SCREEN_4K = { width: 1920, height: 1080 } as const;
 const FRAME_120HZ_MS = 1000 / 120;
+/** 测试字体 16px 的格子（本机标尺按它画 80×24）。 */
+let probeCell = { width: 10, height: 20 };
 const FRAME_60HZ_MS = 1000 / 60;
 const panes: Pane[] = [];
 
@@ -58,8 +59,9 @@ beforeAll(async () => {
   streamBatches = recordedStream;
   echoBatches = recordedEcho;
   // 网格按视图量出的格子铺满屏幕（与工作台按视口算行列同一口径）。
-  const probe = await mountPane({ gpu: false, ...SMALL });
+  const probe = await mountPane({ ...SMALL, host: testHost() });
   const cell = probe.view.cellSize;
+  probeCell = cell;
   probe.cleanup();
   fullGrid = {
     cols: Math.floor(SCREEN_4K.width / cell.width),
@@ -101,8 +103,8 @@ interface Size {
   readonly rows: number;
 }
 
-async function mount(gpu: boolean, size: Size) {
-  const pane = await mountPane({ gpu, ...size, host: testHost() });
+async function mount(size: Size) {
+  const pane = await mountPane({ ...size, host: testHost() });
   panes.push(pane);
   return pane;
 }
@@ -114,7 +116,7 @@ function release(pane: Pane) {
 
 /** 新渲染器：每批帧推过去，等这一帧画完，取 Worker 报的耗时。 */
 async function streamGpu(batches: readonly ArrayBuffer[][], size: Size = LARGE) {
-  const pane = await mount(true, size);
+  const pane = await mount(size);
   const [first = [], ...rest] = batches;
   for (const bytes of first) pane.push(bytes);
   await pane.settle();
@@ -136,7 +138,7 @@ async function streamGpu(batches: readonly ArrayBuffer[][], size: Size = LARGE) 
  * 取这一批从转交到 GPU 做完的总耗时，以及 Worker 报的绘制批次耗时（四个窗格里最长的一个）。
  */
 async function streamFour(batches: readonly ArrayBuffer[][], size: Size) {
-  const four = await Promise.all([0, 1, 2, 3].map(() => mount(true, size)));
+  const four = await Promise.all([0, 1, 2, 3].map(() => mount(size)));
   const [first = [], ...rest] = batches;
   for (const pane of four) for (const bytes of first) pane.push(bytes.slice(0));
   await Promise.all(four.map((pane) => pane.settle()));
@@ -154,28 +156,9 @@ async function streamFour(batches: readonly ArrayBuffer[][], size: Size) {
   return { batch: distribution(batch), worker: distribution(worker) };
 }
 
-/** 现有渲染器（镜像 + CanvasRenderer，主线程）：同一份帧，帧夹测每帧渲染开销。 */
-async function streamCanvas(batches: readonly ArrayBuffer[][]) {
-  const pane = await mount(false, LARGE);
-  const [first = [], ...rest] = batches;
-  for (const bytes of first) pane.push(bytes);
-  await pane.settle();
-  const render: number[] = [];
-  for (const batch of rest) {
-    render.push(
-      await probeFrame(() => {
-        for (const bytes of batch) pane.push(bytes);
-      }),
-    );
-  }
-  const cellSize = pane.view.cellSize;
-  release(pane);
-  return { render: distribution(render), cellSize };
-}
-
 /** 回显延迟：主线程转交一格的增量帧 → 新渲染器这一帧 GPU 做完。 */
 async function echoGpu(batches: readonly ArrayBuffer[][]) {
-  const pane = await mount(true, SMALL);
+  const pane = await mount(SMALL);
   const [first = [], ...rest] = batches;
   for (const bytes of first) pane.push(bytes);
   await pane.settle();
@@ -199,9 +182,6 @@ interface Report {
   readonly gpuStreamingLarge: { frame: Distribution; cpu: Distribution };
   /** 同上，2x DPR。 */
   readonly gpuStreamingLarge2x: { frame: Distribution; cpu: Distribution };
-  /** 现有渲染器吃同一份帧的每帧渲染开销（对照，1x / 2x）。 */
-  readonly canvasStreamingLarge: { render: Distribution };
-  readonly canvasStreamingLarge2x: { render: Distribution };
   /** 新渲染器 80×24 回显：转交差分帧到 GPU 做完。 */
   readonly gpuEcho: { latency: Distribution };
   /** P2：4K 单窗格（2x DPR）流式输出每帧总耗时与 Worker CPU。 */
@@ -214,24 +194,32 @@ interface Report {
   readonly grids: { full: Size; quarter: Size };
 }
 
+/** 本机标尺在 1x DPR 下量（与 SIGO-182 基线同口径）。 */
+function atDpr1<T>(run: () => T): T {
+  const own = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+  Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => 1 });
+  try {
+    return run();
+  } finally {
+    if (own) Object.defineProperty(window, "devicePixelRatio", own);
+    else Reflect.deleteProperty(window, "devicePixelRatio");
+  }
+}
+
 async function measure(): Promise<Report> {
-  const canvas = await atDpr(1, () => streamCanvas(streamBatches));
-  const before = calibrate(canvas.cellSize);
+  const before = atDpr1(() => calibrate(probeCell));
   const gpu = await atDpr(1, () => streamGpu(streamBatches));
-  const canvas2x = await atDpr(2, () => streamCanvas(streamBatches));
   const gpu2x = await atDpr(2, () => streamGpu(streamBatches));
   const echo = await atDpr(1, () => echoGpu(echoBatches));
   const full = await atDpr(2, () => streamGpu(fullBatches, fullGrid));
   const four = await atDpr(2, () => streamFour(quarterBatches, quarterGrid));
-  const unitMs = Math.round(((before + calibrate(canvas.cellSize)) / 2) * 1000) / 1000;
+  const unitMs = Math.round(((before + atDpr1(() => calibrate(probeCell))) / 2) * 1000) / 1000;
   return {
     browser: server.browser,
     platform: server.platform,
     unitMs,
     gpuStreamingLarge: gpu,
     gpuStreamingLarge2x: gpu2x,
-    canvasStreamingLarge: { render: canvas.render },
-    canvasStreamingLarge2x: { render: canvas2x.render },
     gpuEcho: echo,
     gpuStreaming4k: full,
     gpuStreamingFour: four,
@@ -311,7 +299,7 @@ function regressions(current: Report, baseline: Baseline): Map<string, string> {
 }
 
 describe("渲染器性能基线", () => {
-  test("新渲染器大屏每帧快于现有渲染器，回退不超过阈值", { timeout: 480_000 }, async (context) => {
+  test("渲染器每帧耗时回退不超过阈值，报告 P2 实测", { timeout: 480_000 }, async (context) => {
     if (skip) return context.skip(skip);
     const report = await measure();
     console.log(`[perf] ${JSON.stringify(report)}`);
@@ -323,13 +311,6 @@ describe("渲染器性能基线", () => {
         `${evidence}/perf-${server.browser}-${server.platform}.json`,
         `${JSON.stringify({ ...report, p2: p2Verdict(report) }, null, 2)}\n`,
       );
-    expect(
-      report.gpuStreamingLarge.frame.mean,
-      "240×70 流式输出：新渲染器每帧总耗时应低于现有渲染器吃同一份帧的每帧渲染开销",
-    ).toBeLessThan(report.canvasStreamingLarge.render.mean);
-    expect(report.gpuStreamingLarge2x.frame.mean, "2x DPR 下同样应低于现有渲染器").toBeLessThan(
-      report.canvasStreamingLarge2x.render.mean,
-    );
 
     if (inject("perfUpdate")) {
       await commands.writeFile(baselinePath(), `${JSON.stringify(report, null, 2)}\n`);

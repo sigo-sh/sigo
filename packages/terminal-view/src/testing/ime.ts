@@ -104,11 +104,11 @@ export interface Rect {
   height: number;
 }
 
-/** 当前聚焦输入元素相对 canvas 左上角的矩形（系统候选框锚定的元素），取整到像素（格子尺寸本身是整数）。 */
+/** 当前聚焦输入元素相对画面容器左上角的矩形（系统候选框锚定的元素），取整到像素（格子尺寸本身是整数）。 */
 export function focusedInputRect(mounted: Mounted): Rect {
-  const canvas = mounted.host.querySelector("canvas");
-  if (!canvas) throw new Error("视图里没有 canvas");
-  const origin = canvas.getBoundingClientRect();
+  const screen = mounted.renderer.container;
+  if (!screen) throw new Error("视图没有画面容器");
+  const origin = screen.getBoundingClientRect();
   const rect = focusedInput().getBoundingClientRect();
   return {
     left: Math.round(rect.left - origin.left),
@@ -118,67 +118,8 @@ export function focusedInputRect(mounted: Mounted): Rect {
   };
 }
 
-/** 第 col 列、第 row 行格子相对 canvas 左上角的矩形。 */
+/** 第 col 列、第 row 行格子相对画面容器左上角的矩形。 */
 export function cellRect(mounted: Mounted, col: number, row: number): Rect {
   const { width, height } = mounted.view.cellSize;
   return { left: col * width, top: row * height, width, height };
-}
-
-/** 宿主元素的实际屏幕截图（含 canvas 之上的 DOM 覆盖层），按格子查颜色。 */
-export interface ScreenShot {
-  /** 格子里有没有接近某颜色的像素。 */
-  cellHasColor(col: number, row: number, hex: string): boolean;
-  /** 格子是否只有该背景色。 */
-  cellIsOnly(col: number, row: number, hex: string): boolean;
-  /** 格子里接近某颜色的像素占比（0–1）。 */
-  cellShare(col: number, row: number, hex: string): number;
-}
-
-function rgbOf(hex: string) {
-  const value = Number.parseInt(hex.slice(1), 16);
-  return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff] as const;
-}
-
-export async function screenshot(mounted: Mounted): Promise<ScreenShot> {
-  const { page } = await import("vitest/browser");
-  const base64 = await page.screenshot({ element: mounted.host, save: false });
-  const blob = await (await fetch(`data:image/png;base64,${base64}`)).blob();
-  const bitmap = await createImageBitmap(blob);
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("取不到 2d 上下文");
-  context.drawImage(bitmap, 0, 0);
-  const scale = bitmap.width / mounted.host.getBoundingClientRect().width;
-  const { width, height } = mounted.view.cellSize;
-  const pixels = (col: number, row: number) => {
-    // 四周各收 1 像素，避开相邻格的抗锯齿边。
-    const image = context.getImageData(
-      Math.round((col * width + 1) * scale),
-      Math.round((row * height + 1) * scale),
-      Math.max(1, Math.floor((width - 2) * scale)),
-      Math.max(1, Math.floor((height - 2) * scale)),
-    );
-    const out: (readonly [number, number, number])[] = [];
-    for (let index = 0; index < image.data.length; index += 4) {
-      out.push([image.data[index] ?? 0, image.data[index + 1] ?? 0, image.data[index + 2] ?? 0]);
-    }
-    return out;
-  };
-  const near = (pixel: readonly number[], target: readonly number[], tolerance: number) =>
-    pixel.every((value, index) => Math.abs(value - (target[index] ?? 0)) <= tolerance);
-  return {
-    cellHasColor(col, row, hex) {
-      const target = rgbOf(hex);
-      return pixels(col, row).some((pixel) => near(pixel, target, 40));
-    },
-    cellIsOnly(col, row, hex) {
-      const target = rgbOf(hex);
-      return pixels(col, row).every((pixel) => near(pixel, target, 8));
-    },
-    cellShare(col, row, hex) {
-      const target = rgbOf(hex);
-      const all = pixels(col, row);
-      return all.filter((pixel) => near(pixel, target, 40)).length / all.length;
-    },
-  };
 }

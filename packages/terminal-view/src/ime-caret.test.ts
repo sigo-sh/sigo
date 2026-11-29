@@ -27,7 +27,7 @@ describe("组合期间输入框贴住光标格", () => {
 
   test("行中：写入后跟到新光标位置", async () => {
     const m = await focused();
-    m.view.write("abc\r\nde");
+    await m.write("abc\r\nde");
     await compose("ni");
     await nextFrame();
     expect(focusedInputRect(m)).toEqual(cellRect(m, 2, 1));
@@ -35,7 +35,7 @@ describe("组合期间输入框贴住光标格", () => {
 
   test("宽字符之后：每个汉字占 2 格", async () => {
     const m = await focused();
-    m.view.write("中文");
+    await m.write("中文");
     await compose("ni");
     await nextFrame();
     expect(focusedInputRect(m)).toEqual(cellRect(m, 4, 0));
@@ -43,7 +43,7 @@ describe("组合期间输入框贴住光标格", () => {
 
   test("程序隐藏光标（DECTCEM）时仍取真实光标位置", async () => {
     const m = await focused();
-    m.view.write("\x1b[?25lab\x1b[3;6H");
+    await m.write("\x1b[?25lab\x1b[3;6H");
     await compose("ni");
     await nextFrame();
     expect(focusedInputRect(m)).toEqual(cellRect(m, 5, 2));
@@ -52,14 +52,14 @@ describe("组合期间输入框贴住光标格", () => {
   test("组合期间光标随输出移动，输入框跟着走", async () => {
     const m = await focused();
     await compose("ni");
-    m.view.write("xyz");
+    await m.write("xyz");
     await nextFrame();
     expect(focusedInputRect(m)).toEqual(cellRect(m, 3, 0));
   });
 
   test("在回看历史中开始组合：视口回到底部，输入框贴住真实光标", async () => {
     const m = await focused();
-    m.view.write(Array.from({ length: 30 }, (_, index) => `L${index}`).join("\r\n"));
+    await m.write(Array.from({ length: 30 }, (_, index) => `L${index}`).join("\r\n"));
     m.view.scrollTo(10);
     await nextFrame();
     await compose("ni");
@@ -71,7 +71,7 @@ describe("组合期间输入框贴住光标格", () => {
 
   test("改字号后按新格子尺寸对齐", async () => {
     const m = await focused();
-    m.view.write("abcd");
+    await m.write("abcd");
     await compose("ni");
     m.view.setAppearance({ fontSize: 24 });
     await nextFrame();
@@ -84,7 +84,7 @@ describe("组合期间输入框贴住光标格", () => {
 
   test("改行列后仍贴住光标", async () => {
     const m = await focused();
-    m.view.write("abcd\r\nef");
+    await m.write("abcd\r\nef");
     await compose("ni");
     m.view.resize(40, 10);
     await nextFrame();

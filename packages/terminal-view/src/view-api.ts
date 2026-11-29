@@ -1,5 +1,4 @@
 import type { TerminalAppearanceUpdate } from "./appearance.ts";
-import type { TerminalEngine } from "./engine.ts";
 import type { ExternalTerminalModel, ExternalTerminalRenderer } from "./model.ts";
 
 // 终端视图的公开接口形状；实现在 view.ts。
@@ -35,11 +34,11 @@ export interface TerminalMouseEvent {
 
 /**
  * 用户输入。`kind` 区分来源，供工作台判断接管：
- * - `key`：非组合按键经 Ghostty 编码后的字节（含可打印字符、方向键、Ctrl 组合）。
+ * - `key`：非组合按键（语义化，见 `key`；字节由终端 Host 编码）。
  * - `paste`：粘贴；终端开了 bracketed paste 时已带括号。
  * - `text`：确认的文字：输入法选字确认（每段只发一次），或表情面板、听写等不经按键到达的文本。
  *   组合中的预编辑串不发出，组合本身不算输入。
- * - `mouse`：程序开启鼠标上报后，点击、拖动与滚轮编码成的字节（SIGO-152）。
+ * - `mouse`：程序开启鼠标上报后的点击、拖动与滚轮（语义化，见 `mouse`；SIGO-152）。
  * - `wheel`：全屏程序（alt screen）里没有鼠标上报时，滚轮换成的方向键。
  *
  * `mouse` 与 `wheel` 来自指针，不是用户有意的键盘输入；工作台据此决定只在已持有输入权时送出、不隐式接管。
@@ -47,13 +46,13 @@ export interface TerminalMouseEvent {
 export interface TerminalInput {
   readonly kind: "key" | "paste" | "text" | "mouse" | "wheel";
   /**
-   * 要写给程序的字节。打开 {@link TerminalViewOptions.inputEvents} 时视图不编码：`key` 的 `data` 只是这次按键
-   * 打出的字（功能键、Ctrl 组合与松开为空串，供提示用），`mouse` 为空串，真正的字节由 Host 按 `key` / `mouse` 编码。
+   * 粘贴、文字与滚轮方向键是要写给程序的字节；`key` 的 `data` 只是这次按键打出的字（功能键、Ctrl 组合与
+   * 松开为空串，供提示用），`mouse` 为空串，真正的字节由终端 Host 按 `key` / `mouse` 编码（SIGO-186）。
    */
   readonly data: string;
-  /** 语义化按键（只在 `inputEvents` 打开时、`kind` 为 `key` 时带）。 */
+  /** 语义化按键（`kind` 为 `key` 时带）。 */
   readonly key?: TerminalKeyEvent;
-  /** 语义化鼠标事件（只在 `inputEvents` 打开时、`kind` 为 `mouse` 时带）。 */
+  /** 语义化鼠标事件（`kind` 为 `mouse` 时带）。 */
   readonly mouse?: TerminalMouseEvent;
   /** 产生这次输入的 DOM 事件时间戳（`performance.now()` 时基）；目前只有 `key` 带，供按键延迟追踪用作起点。 */
   readonly at?: number;
@@ -67,21 +66,15 @@ export interface TerminalScroll {
 
 export interface TerminalViewEvents {
   input: TerminalInput;
-  /** 终端对查询序列（DSR 等）的自动回复；不是用户输入，不触发接管。 */
-  reply: string;
   scroll: TerminalScroll;
-  title: string;
   /** 选区变化（拖选结束、双击选词、清除）；内容为选中文本，清除时为空串。 */
   selection: string;
 }
 
 export interface TerminalViewOptions {
-  engine: TerminalEngine;
   cols: number;
   rows: number;
   appearance?: TerminalAppearanceUpdate;
-  /** 回看历史上限（行）。 */
-  scrollback?: number;
   /** 输入框的读屏名称。 */
   label?: string;
   /**
@@ -90,21 +83,15 @@ export interface TerminalViewOptions {
    */
   shouldHandleKey?: (event: KeyboardEvent) => boolean;
   /**
-   * 外部持有的屏幕镜像（终端 Host 路径，SIGO-179）：给了就不建 wasm 终端、不解析 VT，画面只来自镜像；
-   * 镜像内容变了由调用方调 {@link TerminalView.refresh}。
+   * 屏幕镜像（终端 Host 的差分帧驱动，SIGO-179）：视图不解析 VT，终端状态只读镜像；镜像内容变了由调用方调
+   * {@link TerminalView.refresh}。按键与鼠标发语义化事件，由 Host 按终端此刻的模式编码（SIGO-186）。
    */
-  model?: ExternalTerminalModel;
+  model: ExternalTerminalModel;
   /**
-   * 语义化输入（SIGO-186，终端 Host 路径）：按键与鼠标不在视图里编码，输入事件带 `key` / `mouse`，
-   * 由 Host 按终端此刻的模式（应用光标、kitty 键盘协议、鼠标上报格式）编码；松开已送出的按键也发一次
-   * （`action: "release"`）。粘贴、输入法提交、全屏程序里滚轮换的方向键仍按文本送出。
+   * 渲染器（Worker 里的 Rust 渲染器，ADR-0018）：视图把容器交给它，自己不绘制，只推外观与交互图层。
+   * 画面内容由持有方直接喂给渲染器（与镜像同一份差分帧）。
    */
-  inputEvents?: boolean;
-  /**
-   * 外部渲染器（SIGO-182）：给了就把可见画布交给它，视图自己不再绘制，只推外观；与 `model` 一起用
-   * （选区、光标位置、终端模式仍读镜像）。选区高亮、链接下划线、滚动条、光标闪烁暂不画（SIGO-185）。
-   */
-  renderer?: ExternalTerminalRenderer;
+  renderer: ExternalTerminalRenderer;
 }
 
 export interface TerminalView {
@@ -112,9 +99,7 @@ export interface TerminalView {
   readonly rows: number;
   /** 当前格子尺寸（CSS 像素），随字体与字号变化。 */
   readonly cellSize: { readonly width: number; readonly height: number };
-  /** 写入一段 VT 输出（本地解析）。用外部屏幕镜像时不可用。 */
-  write(data: Uint8Array | string): void;
-  /** 外部屏幕镜像内容变了：排一次重画（下一帧）。 */
+  /** 屏幕镜像内容变了：输入框与交互图层跟上，排一次重画（下一帧）。 */
   refresh(): void;
   resize(cols: number, rows: number): void;
   /** 以用户粘贴的方式送出文本（右键菜单等入口），按终端模式决定是否加 bracketed paste。 */
@@ -122,14 +107,14 @@ export interface TerminalView {
   focus(): void;
   blur(): void;
   hasFocus(): boolean;
-  /** 隐藏时保留仿真状态，暂停绘制并退出输入；恢复时用最新状态刷新画面。 */
+  /** 隐藏时暂停推图层并退出输入；恢复时用最新状态刷新画面。 */
   setVisible(visible: boolean): void;
   /**
-   * 隐藏时是否保留画布像素（默认保留）。不保留时隐藏即释放画布内存、也不预画，
-   * 只留仿真状态；显示时重新分配画布并整屏重画。
+   * 隐藏时是否保留画布像素（默认保留）。不保留时隐藏即请渲染器释放画布内存，网格状态留在渲染器里；
+   * 显示时重新分配画布并整屏重画。
    */
   setRetainCanvas(retain: boolean): void;
-  /** 部分更新外观，输入先校验。改主题会重建终端引擎状态，画面清空，由调用方重放输出。 */
+  /** 部分更新外观，输入先校验。换主题只换镜像解析颜色用的主题色，画面内容不动。 */
   setAppearance(update: TerminalAppearanceUpdate): void;
   /**
    * 只换默认底色（没有显式底色的格子），不重建终端状态、不清屏。

@@ -1,11 +1,6 @@
 import type { TerminalKeyEvent } from "../view-api.ts";
-import { encodeLegacyKey } from "./legacy-keys.ts";
-import type { TerminalModes } from "./legacy-keys.ts";
 
-export type { TerminalModes } from "./legacy-keys.ts";
-
-// 非组合按键 → 语义化按键（交给终端 Host 编码，SIGO-186）或本地传统编码（浏览器与中继路径，SIGO-187 起纯 TS，
-// 见 legacy-keys.ts），ADR-0013。
+// 非组合按键 → 语义化按键，交给终端 Host 编码（SIGO-186，ADR-0013）。
 
 /** 视图认的物理键（KeyboardEvent.code → Ghostty Key 的数值，同 libghostty-vt key/event.h 的顺序；只用来判断认不认这个键）。 */
 const KEY_BY_CODE: Readonly<Record<string, number>> = {
@@ -180,7 +175,7 @@ function unshiftedOf(event: KeyboardEvent): number | undefined {
 
 /**
  * 把一次 keydown（或 keyup）换成语义化按键（SIGO-186，由终端 Host 编码）；视图不处理时返回 null。
- * 处理范围与 {@link encodeKey} 一致：⌘ 组合与 Ctrl+V 留给宿主；可打印字符（无 Ctrl/Alt/⌘）带上文字；
+ * ⌘ 组合与 Ctrl+V 留给宿主；可打印字符（无 Ctrl/Alt/⌘）带上文字；
  * 其余只认对照表里的物理键（单按修饰键不算），文字与改造前编码器的取法相同（ASCII 取小写）。
  */
 export function keyEventOf(
@@ -203,12 +198,4 @@ export function keyEventOf(
     ...(text !== undefined && { text }),
     ...(unshifted !== undefined && { unshifted }),
   };
-}
-
-/** 把一次 keydown 编码成要送给程序的字节（本地传统编码）；视图不处理时返回 null。 */
-export function encodeKey(modes: TerminalModes, event: KeyboardEvent): string | null {
-  if (isHostKey(event)) return null;
-  if (isPrintable(event)) return event.key;
-  if (KEY_BY_CODE[event.code] === undefined) return null;
-  return encodeLegacyKey(event, modes);
 }

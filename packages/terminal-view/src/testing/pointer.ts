@@ -1,4 +1,4 @@
-// 指针测试夹具：按格子坐标派发鼠标事件。坐标取格子中心，换算只依赖公开的 cellSize 与 canvas 的位置。
+// 指针测试夹具：按格子坐标派发鼠标事件。坐标取格子中心，换算只依赖公开的 cellSize 与画面容器的位置。
 import type { Mounted } from "./fixture.ts";
 
 export interface MouseOptions {
@@ -12,10 +12,11 @@ export interface MouseOptions {
   buttons?: number;
 }
 
-export function canvasOf(mounted: Mounted): HTMLCanvasElement {
-  const canvas = mounted.host.querySelector("canvas");
-  if (!canvas) throw new Error("视图里没有 canvas");
-  return canvas;
+/** 上屏的画面元素（交给渲染器的容器）：指针事件挂在它上面，坐标按它换算。 */
+export function canvasOf(mounted: Mounted): HTMLElement {
+  const screen = mounted.renderer.container;
+  if (!screen) throw new Error("视图没有把容器交给渲染器");
+  return screen;
 }
 
 export function textareaOf(mounted: Mounted): HTMLTextAreaElement {

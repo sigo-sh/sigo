@@ -1,4 +1,4 @@
-// 字体栈验收（SIGO-184）：新渲染器画中英混排、emoji、Powerline、连字、方框线与块元素，按上屏像素断言
+// 字体栈验收（SIGO-184）：渲染器画中英混排、emoji、Powerline、连字、方框线与块元素，按上屏像素断言
 // ——方框线跨格不断、宽字符两半都有墨、emoji 是彩色的、Powerline 箭头贴着前一格的底色、2x DPR 线宽翻倍、
 // DPR 变化（跨屏）后画布跟着重定像素尺寸。
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
@@ -11,7 +11,6 @@ import {
   nextFrames,
   prerequisites,
   record,
-  saveSideBySide,
   shoot,
 } from "./testing/panes.ts";
 import type { Pane, Pixels } from "./testing/panes.ts";
@@ -87,27 +86,14 @@ async function sample(dpr: number) {
       cursorBlink: false,
       theme: PROBE_THEME,
     };
-    // 左边挂一个现有渲染器作对照（证据里的并排图）；WebKit 也要页面上有它在画，Worker 的 WebGPU 画布才合成上屏。
-    const reference = await mountPane({
-      gpu: false,
-      cols: SAMPLE_COLS,
-      rows: SAMPLE_ROWS,
-      appearance,
-    });
-    const pane = await mountPane({ gpu: true, cols: SAMPLE_COLS, rows: SAMPLE_ROWS, appearance });
-    panes.push(reference, pane);
-    for (const frame of frames) {
-      reference.push(frame);
-      pane.push(frame);
-    }
-    await reference.settle();
+    const pane = await mountPane({ cols: SAMPLE_COLS, rows: SAMPLE_ROWS, appearance });
+    panes.push(pane);
+    for (const frame of frames) pane.push(frame);
     await pane.settle();
     const canvas = pane.host.querySelector("canvas");
-    const referenceCanvas = reference.host.querySelector("canvas");
-    if (!canvas || !referenceCanvas) throw new Error("视图里没有画布");
+    if (!canvas) throw new Error("视图里没有画布");
     const image = await shootPresented(canvas);
-    const left = await shoot(referenceCanvas);
-    return { pane, canvas, image, left };
+    return { pane, canvas, image };
   } finally {
     if (own) Object.defineProperty(window, "devicePixelRatio", own);
     else Reflect.deleteProperty(window, "devicePixelRatio");
@@ -136,15 +122,11 @@ function inkRows(image: Pixels, box: ReturnType<typeof cellBox>): number[] {
   return rows;
 }
 
-const BROWSER = navigator.userAgent.includes("Chrome") ? "chromium" : "webkit";
-
 describe("新渲染器字体栈", () => {
   for (const dpr of [1, 2]) {
     test(`${dpr}x DPR：方框线跨格不断、线宽按 DPR`, async (context) => {
       if (skip) return context.skip(skip);
-      const { canvas, image, left } = await sample(dpr);
-      // 左：现有渲染器（浏览器 Canvas 2D）；右：新渲染器（Rust 字体栈）。
-      await saveSideBySide(`font-samples-${dpr}x-${BROWSER}`, left, image);
+      const { canvas, image } = await sample(dpr);
       // 画布按 DPR 定像素尺寸（截图按页面真实像素比取，2x 画布在 1x 页面上会被缩小显示，线宽在 Rust 单测里验）。
       expect(
         Math.abs(canvas.width - Number.parseFloat(canvas.style.width) * dpr),

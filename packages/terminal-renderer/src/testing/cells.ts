@@ -43,7 +43,7 @@ export function probeScreen(): string {
   return `${ESC}2J${ESC}H${lines.join("\r\n")}`;
 }
 
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 
 function pixel(image: Pixels, x: number, y: number): Rgb {
   const at = (y * image.width + x) * 4;
@@ -54,7 +54,7 @@ export function distance(a: Rgb, b: Rgb): number {
   return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
 }
 
-interface CellReading {
+export interface CellReading {
   /** 整格平均色。 */
   readonly mean: Rgb;
   /** 出现最多的像素色：就是这一格的底色（或实心光标色）。 */
@@ -84,7 +84,13 @@ function mostCommon(image: Pixels, x0: number, y0: number, x1: number, y1: numbe
   return [(best >> 16) & 0xff, (best >> 8) & 0xff, best & 0xff];
 }
 
-function readCell(image: Pixels, x0: number, y0: number, x1: number, y1: number): CellReading {
+export function readCell(
+  image: Pixels,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): CellReading {
   const ground = mostCommon(image, x0, y0, x1, y1);
   const sum = [0, 0, 0];
   let farthest = 0;
@@ -189,14 +195,14 @@ export function compareCells(
  * 底色（像素值）差上限：同一个颜色两边应逐值相同，留 2 吸收合成取整。画错一种颜色（256 色立方错一级是 40，
  * 反显没换、默认底没露出表面）远超这个数。
  */
-const GROUND_LIMIT = 2;
+export const GROUND_LIMIT = 2;
 /**
  * 墨色差上限：浓墨像素平均色，抗锯齿边缘被 60% 门槛筛掉。两套光栅器在细横笔上实测最大差 29（T 的横笔），
  * 同色字其余都在个位数；字色画错是几十上百（256 色立方错一级是 40 起，且整片格子一起错）。
  */
 const INK_LIMIT = 36;
 /** 有墨的门槛：格内最远像素离底色不到这个数就当空白格。 */
-const INK_PRESENT = 48;
+export const INK_PRESENT = 48;
 /** 浓墨：一边到了这个数而另一边几乎没有墨，就是一边漏画（或多画）了字。 */
 const INK_STRONG = 96;
 /** 整格平均色差上限：字形粗细一致时两边几乎相同（实测最大 2）。 */

@@ -7,7 +7,7 @@ import { z } from "zod";
 // （ArrayBuffer 转移），overlay 推交互图层（SIGO-185），close 关窗格；localFonts（Worker 级）交来经 queryLocalFonts
 // 读出的某个字体族的本机字体文件（ArrayBuffer 转移，SIGO-184），同族窗格共用；read 读窗格画上的屏幕文字。
 // Worker：backend（Worker 级，选定的后端）/ ready / unavailable（没有 WebGPU 也没有 WebGL2，或 wasm 未构建，调用方
-// 回退到现有渲染器；不带 pane 时归全部窗格）/ error（坏帧、设备错误等终态错误；不带 pane 时归全部窗格）
+// 终端视图报「渲染器不可用」；不带 pane 时归全部窗格）/ error（坏帧、设备错误等终态错误；不带 pane 时归全部窗格）
 // / rendered（开了 report 时每画一帧报一次耗时，性能门禁用）/ text（read 的回复）。
 
 const rgb: z.ZodNumber = z.number().int().min(0).max(0xffffff);
@@ -57,7 +57,7 @@ const lookSchema: z.ZodObject<
   },
   z.core.$strict
 > = z.strictObject({
-  /** 格子度量（CSS 像素，与现有渲染器 getMetrics 同义）。 */
+  /** 格子度量（CSS 像素，终端视图量的，与视图 cellSize 同源）。 */
   cellWidth: z.number().positive().max(512),
   cellHeight: z.number().positive().max(512),
   baseline: z.number().min(0).max(512),

@@ -1,6 +1,6 @@
-// 程序请求的鼠标上报（DECSET 9 / 1000 / 1002 / 1003），编码按 1006（SGR）、1015（urxvt）、1005（UTF-8）
-// 或默认的 X10 字节。按钮号与修饰位按 xterm 的 ctlseqs：左 0、中 1、右 2、松开 3、滚轮 64/65，
-// 移动 +32，Shift +4、Alt +8、Ctrl +16。Shift 留给本地选区（按住 Shift 绕过上报），所以不会出现在上报里。
+// 程序请求的鼠标上报（DECSET 9 / 1000 / 1002 / 1003）：本地只判断报不报（按镜像的模式位），字节由终端 Host
+// 按 1006 / 1015 / 1005 / X10 编码（SIGO-186）。按钮号按 xterm：左 0、中 1、右 2、移动时没按键 3、滚轮 64/65。
+// Shift 留给本地选区（按住 Shift 绕过上报）。
 import type { TerminalModel } from "../model.ts";
 
 export type MouseTracking = "off" | "x10" | "press" | "drag" | "any";
@@ -51,31 +51,4 @@ export function reportsMouse(
   if (action === "move" && tracking !== "any" && !(tracking === "drag" && button !== 3))
     return false;
   return tracking !== "x10" || action === "press";
-}
-
-/** 按当前模式编码一次上报；该模式不报这类事件或坐标超出编码范围时返回 null。 */
-export function encodeMouse(modes: MouseModes, report: MouseReport): string | null {
-  const { tracking, encoding } = modes;
-  if (!reportsMouse(modes, report.action, report.button)) return null;
-
-  let code = report.button;
-  if (tracking !== "x10") {
-    if (report.altKey) code += 8;
-    if (report.ctrlKey) code += 16;
-  }
-  if (report.action === "move") code += 32;
-  const x = report.col + 1;
-  const y = report.row + 1;
-
-  if (encoding === "sgr") {
-    return `\x1b[<${code};${x};${y}${report.action === "release" ? "m" : "M"}`;
-  }
-  // 其余编码不区分松开的是哪个键。
-  if (report.action === "release") code = (code & ~0b11) | 3;
-  if (encoding === "urxvt") return `\x1b[${code + 32};${x};${y}M`;
-  // 视图输出的是字符串，送出时按 UTF-8 编码：默认编码只能用 ASCII 范围，
-  // 1005 用码点表示（上限 2015，同 xterm）。
-  const limit = encoding === "utf8" ? 2015 : 94;
-  if (x > limit || y > limit) return null;
-  return `\x1b[M${String.fromCodePoint(code + 32, x + 32, y + 32)}`;
 }

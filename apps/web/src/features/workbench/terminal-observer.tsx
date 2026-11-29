@@ -3,7 +3,7 @@ import {
   terminalRendererSupported,
   type TerminalRenderer,
 } from "@sigo/terminal-renderer/client";
-import { mountTerminalView, type TerminalEngine, type TerminalView } from "@sigo/terminal-view";
+import { mountTerminalView, type TerminalView } from "@sigo/terminal-view";
 import type {
   ControlHolder,
   TerminalControlEvent,
@@ -67,7 +67,7 @@ import {
   useTerminalFocusRequest,
 } from "./pane-requests.ts";
 import { undeliveredKey } from "./pane-status.ts";
-import { terminalEngine } from "./terminal-surface.ts";
+import { terminalFontReady } from "./terminal-surface.ts";
 import {
   canWrite,
   dataCommand,
@@ -88,8 +88,13 @@ class TerminalHostUnavailable extends Error {
   }
 }
 
-/** 建流后多久内的输出算回放，不计入隐藏窗格的后台输出量。 */
-const REPLAY_GRACE_MS = 2000;
+/** 环境既没有 WebGPU 也没有 WebGL2：终端画不出来（SIGO-187 起没有主线程渲染器这条退路）。 */
+class TerminalRendererUnavailable extends Error {
+  constructor() {
+    super("终端渲染器不可用：这个浏览器既没有 WebGPU 也没有 WebGL2");
+    this.name = "TerminalRendererUnavailable";
+  }
+}
 
 /**
  * 交给窗格框的几项：core 实际的行列（还没收到尺寸时没有）、控制胶囊，以及远端电脑失联时的失联条
@@ -143,8 +148,8 @@ interface ViewerConnection extends ViewerCommands {
 
 /** 这一刻能直接写：Host 路径看 Host 的通道，否则看 Companion 的回执是否对得上当前代次。 */
 /**
- * 桌面本机（Host 路径）窗格的画面交给 Rust 渲染器（ADR-0018，SIGO-187 起默认）：页面共用一个渲染 Worker、一个
- * GPU 设备，没有 WebGPU 时回退 WebGL2；两者都没有时返回 undefined，用现有渲染器。归调用方所有，窗格卸载时 dispose。
+ * 窗格的画面交给 Rust 渲染器（ADR-0018）：页面共用一个渲染 Worker、一个 GPU 设备，没有 WebGPU 时回退 WebGL2；
+ * 两者都没有时返回 undefined（调用方报「渲染器不可用」）。归调用方所有，窗格卸载时 dispose。
  */
 async function hostTerminalRenderer(): Promise<TerminalRenderer | undefined> {
   if (!(await terminalRendererSupported())) return undefined;
@@ -746,14 +751,12 @@ export function TerminalObserver({
     /** 首个尺寸事件到达时挂上终端视图。挂上不抢焦点：用户点选或在视口按 Enter 后才进入键盘输入。 */
     function mount(
       element: HTMLDivElement,
-      engine: TerminalEngine,
       grid: TerminalGrid,
-      model?: ScreenMirror,
-      renderer?: TerminalRenderer,
+      model: ScreenMirror,
+      renderer: TerminalRenderer,
     ) {
       const { look, theme, fontFamily } = currentTerminalLook();
       const view = mountTerminalView(element, {
-        engine,
         ...grid,
         appearance: { fontSize: currentFontSize(), fontFamily, theme },
         label: "终端输入",
@@ -791,9 +794,8 @@ export function TerminalObserver({
       return view;
     }
 
-    /** 写入一段输出；之前停在回看历史里时，等历史够长后滚回记住的位置（新输出本身不会把视口拉回底部）。 */
-    function paint(view: TerminalView, data: string) {
-      view.write(Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0)));
+    /** 之前停在回看历史里时，等镜像的历史够长后滚回记住的位置（新输出本身不会把视口拉回底部）。 */
+    function restoreHistoryOffset(view: TerminalView) {
       if (!restoreHistory || view.getScroll().scrollbackLength < restoreHistory) return;
       restoringHistory = true;
       try {
@@ -820,15 +822,16 @@ export function TerminalObserver({
      */
     function observeHost(
       element: HTMLDivElement,
-      engine: TerminalEngine,
       route: HostTerminalRoute,
-      renderer: TerminalRenderer | undefined,
+      renderer: TerminalRenderer,
     ) {
       const { mirror, subscription } = route.observe(
         { coreId, address },
         {
           history() {
-            if (!signal.aborted) viewer.terminal?.refresh();
+            if (signal.aborted || !viewer.terminal) return;
+            viewer.terminal.refresh();
+            restoreHistoryOffset(viewer.terminal);
           },
           control(state) {
             if (signal.aborted) return;
@@ -840,7 +843,7 @@ export function TerminalObserver({
           frame(frame, _bytes, buffer) {
             if (signal.aborted) return;
             // 同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
-            renderer?.pushFrame(buffer);
+            renderer.pushFrame(buffer);
             const grid = mirror.getDimensions();
             const terminal = viewer.terminal;
             if (frame.kind === "size") {
@@ -850,10 +853,12 @@ export function TerminalObserver({
             }
             const tracer = latencyTracer();
             const echoed = tracer.echo(viewer, performance.now());
-            if (terminal) terminal.refresh();
-            else {
+            if (terminal) {
+              terminal.refresh();
+              restoreHistoryOffset(terminal);
+            } else {
               setGrid(grid);
-              mount(element, engine, grid, mirror, renderer);
+              mount(element, grid, mirror, renderer);
             }
             if (echoed.length)
               requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
@@ -876,38 +881,34 @@ export function TerminalObserver({
       if (!viewer.visible) subscription.pause();
       signal.addEventListener("abort", subscription, { once: true });
       // 渲染器跟视图同生命周期（卸下时释放），不随连接结束：远端电脑失联时最后一帧要留着调暗（DeskStatePanes）。
-      if (renderer) releaseRenderer = () => renderer.dispose();
+      releaseRenderer = () => renderer.dispose();
     }
 
     async function observe(element: HTMLDivElement) {
-      const engine = await terminalEngine();
+      await terminalFontReady();
       if (signal.aborted) return;
       const route = await terminalRoute(client.target.via === "local", () =>
         remoteScreenPort(client),
       );
       if (signal.aborted) return;
-      // 桌面本机只走 Host（SIGO-183）：Host 不可用时报错，不回退到经主进程转发输出的旧链路。
+      // 只走 Host（桌面本机 SIGO-183、浏览器与中继 SIGO-189）：Host 不可用时报错，没有带输出的旧链路可退。
       if (route.kind === "unavailable") throw new TerminalHostUnavailable(route.reason);
-      const host = route.kind === "host";
-      const renderer = host ? await hostTerminalRenderer() : undefined;
+      const renderer = await hostTerminalRenderer();
       if (signal.aborted) {
         renderer?.dispose();
         return;
       }
-      if (route.kind === "host") observeHost(element, engine, route.route, renderer);
-      let hiddenBytes = 0;
-      let hiddenSince = 0;
-      // 建流后的回放（长历史）不计入后台输出量：预热的隐藏窗格一建流就会收到整段历史。
-      const replayUntil = performance.now() + REPLAY_GRACE_MS;
+      if (!renderer) throw new TerminalRendererUnavailable();
+      observeHost(element, route.route, renderer);
+      // Companion 的流只带控制事件（接管、在场），不带终端输出（`output: false`，桌面主进程也只转发这种流）。
       for await (const event of terminalEvents(
         client,
         { environmentId, coreId, address },
         signal,
         Boolean(viewportKey),
-        { output: !host },
+        { output: false },
       )) {
         if (signal.aborted) break;
-        const terminal = viewer.terminal;
         if (event.kind === "control") {
           const first = !viewer.control;
           noteControl(viewer, event);
@@ -915,37 +916,9 @@ export function TerminalObserver({
           // 窗格刚挂上（打开、切到这个标签）就是获得注意；之后的控制事件（别处接手）不抢回。
           // 画面还没出来时等第一帧再接管（要按字宽算行列）。
           if (first) attend(viewer);
-        } else if (host) {
-          // Host 路径上尺寸以 Host 的尺寸帧为准；Companion 流不带输出（桌面主进程也不转发带输出的流），
-          // 万一带了也只记数不画（开发面板「经主进程的输出」应恒为 0）。
-          if (event.kind === "data") noteMainProcessOutput(atob(event.data).length);
-        } else if (event.kind === "resize") {
-          const grid = { cols: event.cols, rows: event.rows };
-          setGrid(grid);
-          if (terminal) terminal.resize(grid.cols, grid.rows);
-          else mount(element, engine, grid);
-        } else {
-          if (!terminal) throw new Error("Missing initial terminal size.");
-          if (!viewer.visible && performance.now() >= replayUntil) {
-            const now = performance.now();
-            if (now - hiddenSince >= 1000) {
-              hiddenBytes = 0;
-              hiddenSince = now;
-            }
-            hiddenBytes += event.data.length;
-            if (hiddenBytes > (client.target.via === "local" ? 256 : 32) * 1024) {
-              expireHidden(viewer);
-              endConnection();
-              return;
-            }
-          }
-          // 按键延迟追踪的 `echo` / `paint` 点位：输出到达即回显；视图在 rAF 里画，
-          // 这里排在它之后的 rAF 回调就是画完的那一帧。开发面板关闭时 echo 恒为空，不排 rAF。
-          const tracer = latencyTracer();
-          const echoed = tracer.echo(viewer, performance.now());
-          paint(terminal, event.data);
-          if (echoed.length) requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
-          painted();
+        } else if (event.kind === "data") {
+          // 尺寸以 Host 的尺寸帧为准；万一流里带了输出也只记数不画（开发面板「经主进程的输出」应恒为 0）。
+          noteMainProcessOutput(atob(event.data).length);
         }
       }
       if (!signal.aborted) {
@@ -957,8 +930,9 @@ export function TerminalObserver({
 
     void observe(element).catch((error: unknown) => {
       if (signal.aborted) return;
-      // 桌面 Host 不可用（没有原生模块等）：说清原因，不让人以为是电脑离线。
-      if (error instanceof TerminalHostUnavailable) setOperationError(error.message);
+      // 终端 Host 或渲染器不可用（没有原生模块、浏览器没有 WebGPU/WebGL2 等）：说清原因，不让人以为是电脑离线。
+      if (error instanceof TerminalHostUnavailable || error instanceof TerminalRendererUnavailable)
+        setOperationError(error.message);
       if (!viewer.visible) expireHidden(viewer);
       if (
         (error instanceof HTTPError && error.response.status === 404) ||

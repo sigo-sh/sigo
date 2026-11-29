@@ -1,7 +1,6 @@
-// 验收（SIGO-185）：新渲染器画出现有终端视图的全部交互效果——选区高亮、链接下划线、可拖动滚动条、回看历史、
-// 光标闪烁、输入法预编辑——并与现有渲染器（CanvasRenderer + DOM 预编辑覆盖层）并排截图逐格一致；中文输入法的
-// 候选框锚点与确认回车在新渲染器下照旧。断言沿用 terminal-view 对应测试（selection / links / scrollbar /
-// preedit / ime-caret / ime-commit）的口径，改写到「同一份 Host 帧喂两个窗格」的接缝上。
+// 验收（SIGO-185）：渲染器画出终端视图的全部交互效果——选区高亮、链接下划线、可拖动滚动条、回看历史、
+// 光标闪烁、输入法预编辑；中文输入法的候选框锚点与确认回车照旧。SIGO-187 删掉旧渲染器后，期望改为固定值：
+// 颜色取测试主题与默认选区色，墨位取画面内容（哪几格有字），不再与旧渲染器并排比较。
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
@@ -24,14 +23,7 @@ import {
   settle,
 } from "./testing/interaction.ts";
 import type { Rgb } from "./testing/interaction.ts";
-import {
-  PROBE_THEME,
-  mountPane,
-  prerequisites,
-  record,
-  saveSideBySide,
-  shoot,
-} from "./testing/panes.ts";
+import { PROBE_THEME, mountPane, prerequisites, record, shoot } from "./testing/panes.ts";
 import type { Pane } from "./testing/panes.ts";
 
 const GRID = { cols: 40, rows: 6 } as const;
@@ -50,14 +42,13 @@ const SCREEN = [
   "$ ",
 ].join("\r\n");
 const CURSOR = { col: 2, row: 5 } as const;
-/** CanvasRenderer 的默认选区底色（PROBE_THEME 没给）。 */
+/** 默认选区底色（PROBE_THEME 没给）。 */
 const SELECTION = hexToRgb("#d4d4d4");
 const BACKGROUND = hexToRgb(PROBE_THEME.background);
 const FOREGROUND = hexToRgb(PROBE_THEME.foreground);
 const CURSOR_COLOR = hexToRgb(PROBE_THEME.cursor);
 /** 底色逐值相同，留 2 吸收合成取整（同 render.test）。 */
 const GROUND_LIMIT = 2;
-const BROWSER = isChromium ? "chromium" : "webkit";
 
 let skip: string | undefined;
 let frames: ArrayBuffer[] = [];
@@ -77,9 +68,8 @@ afterEach(() => {
   resetIme();
 });
 
-async function mount(gpu: boolean, cursorBlink = false): Promise<Pane> {
+async function mount(cursorBlink = false): Promise<Pane> {
   const pane = await mountPane({
-    gpu,
     ...GRID,
     appearance: { fontFamily: "monospace", fontSize: 16, cursorBlink, theme: PROBE_THEME },
   });
@@ -87,12 +77,8 @@ async function mount(gpu: boolean, cursorBlink = false): Promise<Pane> {
   for (const frame of frames) pane.push(frame);
   await settle(pane);
   // Playwright WebKit：新建的 WebGPU 画布在页面第一次截图里恒为白（之后的截图正常），先空截一张。
-  if (gpu) await shoot(canvasOf(pane));
+  await shoot(canvasOf(pane));
   return pane;
-}
-
-async function mountBoth() {
-  return { canvas: await mount(false), gpu: await mount(true) };
 }
 
 function canvasOf(pane: Pane): HTMLCanvasElement {
@@ -121,24 +107,15 @@ function ink(pixels: readonly Rgb[]) {
 /** 墨的门槛（同 render.test 的 INK_PRESENT）。 */
 const INK_PRESENT = 48;
 
-async function compareWhole(name: string, canvas: Pane, gpu: Pane) {
-  const left = await snap(canvas);
-  const right = await snap(gpu);
-  await saveSideBySide(`interaction-${name}-${BROWSER}`, left, right);
-  expect(groundOffenders(left, right, GRID, GROUND_LIMIT)).toEqual([]);
-  return { left, right };
-}
-
 describe("选区", () => {
-  test("跨行拖选：选区文本正确，高亮与现有渲染器逐格一致", async (context) => {
+  test("跨行拖选：选区文本正确，选中的格子铺选区底色", async (context) => {
     if (skip) return context.skip(skip);
-    const { canvas, gpu } = await mountBoth();
-    for (const pane of [canvas, gpu]) drag(pane, [6, 2], [5, 3]);
+    const gpu = await mount();
+    drag(gpu, [6, 2], [5, 3]);
     expect(gpu.view.getSelection()).toBe("world\nsecond");
-    // 点进终端会聚焦它：两边都失焦，光标同为空心框再比。
     gpu.view.blur();
-    await settle(canvas, gpu);
-    const { right } = await compareWhole("selection", canvas, gpu);
+    await settle(gpu);
+    const right = await snap(gpu);
     expect(distance(ground(cellPixels(right, GRID, 8, 2)), SELECTION)).toBeLessThanOrEqual(2);
     expect(distance(ground(cellPixels(right, GRID, 2, 2)), SELECTION)).toBeGreaterThan(40);
     expect(distance(ground(cellPixels(right, GRID, 6, 3)), SELECTION)).toBeGreaterThan(40);
@@ -146,7 +123,7 @@ describe("选区", () => {
 
   test("单击清除选区后高亮消失", async (context) => {
     if (skip) return context.skip(skip);
-    const gpu = await mount(true);
+    const gpu = await mount();
     drag(gpu, [6, 2], [5, 3]);
     await settle(gpu);
     mouseAt(screenOf(gpu), "mousedown", cellPoint(gpu, 0, 0));
@@ -159,20 +136,17 @@ describe("选区", () => {
 });
 
 describe("链接", () => {
-  test("悬停时整段 URL 画下划线、指针变手形，与现有渲染器同列；移开后消失", async (context) => {
+  test("悬停时整段 URL 画下划线、指针变手形；移开后消失", async (context) => {
     if (skip) return context.skip(skip);
-    const { canvas, gpu } = await mountBoth();
-    for (const pane of [canvas, gpu]) mouseAt(screenOf(pane), "mousemove", cellPoint(pane, 8, 4));
-    await settle(canvas, gpu);
-    const left = await snap(canvas);
+    const gpu = await mount();
+    mouseAt(screenOf(gpu), "mousemove", cellPoint(gpu, 8, 4));
+    await settle(gpu);
     const right = await snap(gpu);
-    await saveSideBySide(`interaction-link-${BROWSER}`, left, right);
-    const underlined = (shot: typeof left) =>
+    const underlined = (shot: typeof right) =>
       Array.from({ length: GRID.cols }, (_, col) => hasUnderline(cellPixels(shot, GRID, col, 4)));
     // 「https://example.com/a」在第 4 至 24 列。
     const expected = Array.from({ length: GRID.cols }, (_, col) => col >= 4 && col <= 24);
     expect(underlined(right)).toEqual(expected);
-    expect(underlined(left)).toEqual(expected);
     expect(rootOf(gpu).style.cursor).toBe("pointer");
 
     mouseAt(screenOf(gpu), "mousemove", cellPoint(gpu, 1, 0));
@@ -189,16 +163,19 @@ function stripColumn(pane: Pane, width: number) {
 }
 
 describe("滚动条", () => {
-  test("有历史时指针移入出现、移出消失，与现有渲染器逐格一致", async (context) => {
+  test("有历史时指针移入出现、移出消失", async (context) => {
     if (skip) return context.skip(skip);
-    const { canvas, gpu } = await mountBoth();
-    for (const pane of [canvas, gpu]) mouseAt(rootOf(pane), "mouseenter", { x: 0, y: 0 });
-    await settle(canvas, gpu);
-    const { left, right } = await compareWhole("scrollbar", canvas, gpu);
+    const gpu = await mount();
+    mouseAt(rootOf(gpu), "mouseenter", { x: 0, y: 0 });
+    await settle(gpu);
+    const right = await snap(gpu);
     const strip = (shot: typeof right) =>
       columnBrighter(shot, stripColumn(gpu, shot.width), BACKGROUND, 6);
-    expect(strip(right).filter(Boolean).length).toBeGreaterThan(20);
-    expect(strip(right)).toEqual(strip(left));
+    // 轨道铺满整个高度（比底色亮），竖条以外（左边 12px 处）照旧是底色。
+    expect(strip(right).filter(Boolean).length).toBeGreaterThan(strip(right).length * 0.9);
+    expect(
+      columnBrighter(right, stripColumn(gpu, right.width) - 12, BACKGROUND, 6).some(Boolean),
+    ).toBe(false);
 
     mouseAt(rootOf(gpu), "mouseleave", { x: 0, y: 0 });
     await settle(gpu);
@@ -207,7 +184,7 @@ describe("滚动条", () => {
 
   test("拖动滑块到顶看到最早的历史，拖回底部回到最新；不产生选区或输入", async (context) => {
     if (skip) return context.skip(skip);
-    const gpu = await mount(true);
+    const gpu = await mount();
     const inputs: unknown[] = [];
     gpu.view.on("input", (input) => inputs.push(input));
     mouseAt(rootOf(gpu), "mouseenter", { x: 0, y: 0 });
@@ -237,25 +214,26 @@ describe("滚动条", () => {
 });
 
 describe("回看历史", () => {
-  test("回看时视口顶部画历史行、屏幕行下移、不画光标，与现有渲染器逐格一致", async (context) => {
+  test("回看时视口顶部画历史行、屏幕行下移、不画光标", async (context) => {
     if (skip) return context.skip(skip);
-    const { canvas, gpu } = await mountBoth();
-    for (const pane of [canvas, gpu]) {
-      pane.view.focus();
-      pane.view.scrollTo(4);
-    }
-    await settle(canvas, gpu);
-    const { left, right } = await compareWhole("history", canvas, gpu);
-    // 有墨的格子两边一致（WebKit 字形偏粗只影响墨量，不影响有没有墨）。
-    const inked = (shot: typeof left) =>
+    const gpu = await mount();
+    gpu.view.focus();
+    gpu.view.scrollTo(4);
+    await settle(gpu);
+    const right = await snap(gpu);
+    const inked = (shot: typeof right) =>
       Array.from({ length: GRID.rows }, (_, row) =>
         Array.from({ length: GRID.cols }, (_, col) =>
           ink(cellPixels(shot, GRID, col, row)) >= INK_PRESENT ? 1 : 0,
         ).join(""),
       );
-    expect(inked(right)).toEqual(inked(left));
-    // 视口第 0 行是历史 L24（回看 4 行：L24–L29 后接 hello world、second line 的前两行）。
-    expect(inked(right)[0]?.startsWith("111")).toBe(true);
+    // 回看 4 行：视口是历史 L24–L27 与屏幕下移的 L28、L29，每行三个字；最右两列是回看时出现的滚动条，另看。
+    const rows = inked(right);
+    expect(rows.map((row) => row.slice(0, GRID.cols - 2))).toEqual(
+      Array.from({ length: GRID.rows }, () => "111".padEnd(GRID.cols - 2, "0")),
+    );
+    // 离底部 4 行（历史 28 行）：滑块在轨道下段。
+    expect(rows.map((row) => row.endsWith("11"))).toEqual([false, false, false, true, true, true]);
     expect(hasColor(cellPixels(right, GRID, CURSOR.col, CURSOR.row), CURSOR_COLOR)).toBe(false);
   });
 });
@@ -263,7 +241,7 @@ describe("回看历史", () => {
 describe("光标", () => {
   test("闪烁：光标格亮暗交替，其余格子不变", async (context) => {
     if (skip) return context.skip(skip);
-    const gpu = await mount(true, true);
+    const gpu = await mount(true);
     gpu.view.focus();
     await settle(gpu);
     const seen = new Set<string>();
@@ -311,30 +289,20 @@ function cellRect(pane: Pane, col: number, row: number) {
 }
 
 describe("输入法预编辑", () => {
-  test("预编辑串从光标格起画在后面的格子上（宽字符占 2 格），底色与现有覆盖层一致，确认后消失", async (context) => {
+  test("预编辑串从光标格起画在后面的格子上（宽字符占 2 格），底色是窗格底色，确认后消失", async (context) => {
     if (skip) return context.skip(skip);
-    const canvas = await mount(false);
-    canvas.view.focus();
-    await compose("中a");
-    await settle(canvas);
-    const left = await snap(canvas);
-    await commit("中a");
-    resetIme();
-    const gpu = await mount(true);
+    const gpu = await mount();
     gpu.view.focus();
     await compose("中a");
     await settle(gpu);
     const right = await snap(gpu);
-    await saveSideBySide(`interaction-preedit-${BROWSER}`, left, right);
     // 「中」盖住第 2–3 列，「a」在第 4 列：都有前景色的字形或下划线；第 5 列不受影响。
     const covered = (shot: typeof right) =>
       [2, 3, 4, 5].map((col) => hasColor(cellPixels(shot, GRID, col, CURSOR.row), FOREGROUND));
     expect(covered(right)).toEqual([true, true, true, false]);
-    expect(covered(left)).toEqual([true, true, true, false]);
     for (const col of [2, 3, 4]) {
-      const a = ground(cellPixels(left, GRID, col, CURSOR.row));
-      const b = ground(cellPixels(right, GRID, col, CURSOR.row));
-      expect(distance(a, b), `第 ${col} 列底色`).toBeLessThanOrEqual(GROUND_LIMIT);
+      const color = ground(cellPixels(right, GRID, col, CURSOR.row));
+      expect(distance(color, BACKGROUND), `第 ${col} 列底色`).toBeLessThanOrEqual(GROUND_LIMIT);
     }
     // 已有内容不被推开：第 4 行的链接行照旧。
     expect(ink(cellPixels(right, GRID, 0, 4))).toBeGreaterThan(INK_PRESENT);
@@ -364,7 +332,7 @@ async function enterDuringComposition() {
 describe("中文输入法验收（新渲染器）", () => {
   test("组合期间唯一输入框（候选框锚点）贴住光标格", async (context) => {
     if (skip) return context.skip(skip);
-    const gpu = await mount(true);
+    const gpu = await mount();
     gpu.view.focus();
     await compose("ni");
     await settle(gpu);
@@ -373,9 +341,12 @@ describe("中文输入法验收（新渲染器）", () => {
 
   test("选字回车只发出一次确认的文字，回车本身不发出", async (context) => {
     if (skip) return context.skip(skip);
-    const gpu = await mount(true);
+    const gpu = await mount();
     const inputs: { kind: string; data: string }[] = [];
-    gpu.view.on("input", (input) => inputs.push({ kind: input.kind, data: input.data }));
+    // 松开按键的 release 事件不带字节（Host 只在程序要求报事件类型时编码），不算。
+    gpu.view.on("input", (input) => {
+      if (input.key?.action !== "release") inputs.push({ kind: input.kind, data: input.data });
+    });
     gpu.view.focus();
     await compose("n");
     await compose("ni");

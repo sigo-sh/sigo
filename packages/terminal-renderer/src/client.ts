@@ -164,7 +164,7 @@ function webgl2Context(): boolean {
 
 /**
  * 本环境能不能用新渲染器：有 OffscreenCanvas 转移，且有 WebGPU 适配器或 WebGL2（回退）。在挂视图之前先问，
- * 拿不到就用现有渲染器（画布一旦转给 Worker 就收不回来）。结果缓存。
+ * 拿不到时工作台报「终端渲染器不可用」（画布一旦转给 Worker 就收不回来）。结果缓存。
  */
 export function terminalRendererSupported(): Promise<boolean> {
   support ??= (async () => {

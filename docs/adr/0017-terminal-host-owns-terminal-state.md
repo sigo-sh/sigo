@@ -92,7 +92,7 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **不产生输出也报 `written`**：legacy 模式下的松开、没开上报时的鼠标事件编码为空，Host 不写 socket、直接报 `written`；事件不合规或订阅还没拿到网格时报 `unsent`。
 - **鼠标像素**：libghostty-vt 的格子是整数像素，Host 把格宽高取整（至少 1），位置按「第几格 + 格内比例」换到取整后的格子上，格子坐标与渲染端一致；SGR-Pixels（1016）报的像素是取整后的近似值。
 - **仍按文本发的**：粘贴（bracketed paste 由渲染端按镜像模式加括号）、输入法提交、表情面板/听写文字、全屏程序里滚轮换成的方向键（按镜像的 DECCKM），都走 `input`。
-- **渲染端**：`@sigo/terminal-view` 的 `inputEvents` 选项打开时不建 ghostty-web 按键编码器，输入事件带 `key` / `mouse`，松开已送出的按键补一次 `release`；桌面 Host 路径打开它；SIGO-189 起浏览器与经中继的电脑走远程 Host 通道，同样打开（只有退回 Companion 查看流时本地编码）。
+- **渲染端**：`@sigo/terminal-view` 的 `inputEvents` 选项打开时不建 ghostty-web 按键编码器，输入事件带 `key` / `mouse`，松开已送出的按键补一次 `release`；桌面 Host 路径打开它；SIGO-189 起浏览器与经中继的电脑走远程 Host 通道，同样打开；SIGO-187 起视图只发语义化事件（`inputEvents` 选项与本地编码一并删除）。
 
 ## 远程走 Host（SIGO-189）
 

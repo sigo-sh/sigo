@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { hexToRgb, mountForTest, nextFrame, TEST_THEME } from "./testing/fixture.ts";
+import { mountForTest, nextFrame } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 import { canvasOf, mouseAt } from "./testing/pointer.ts";
 import type { ClientPoint } from "./testing/pointer.ts";
@@ -12,50 +12,28 @@ afterEach(() => {
   mounted = undefined;
 });
 
-// 滚动条画在 canvas 右侧：距右边 4px、宽 8px 的竖条（ghostty-web CanvasRenderer.renderScrollbar）。
+// 滚动条在画面右侧：距右边 4px、宽 8px 的竖条（几何见 pointer/scrollbar.ts，与指针层命中检测同一套）。
+// 画法归渲染器，这里读视图推给它的交互图层里的滚动条（位置、不透明度）。
 function stripX(m: Mounted) {
   return canvasOf(m).getBoundingClientRect().right - 8;
 }
 
-/** 右侧竖条上（自上而下）亮于背景的像素占比。 */
-function stripCoverage(m: Mounted) {
-  const canvas = canvasOf(m);
-  const rect = canvas.getBoundingClientRect();
-  const scale = canvas.width / rect.width;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("canvas 取不到 2d 上下文");
-  const x = Math.round((stripX(m) - rect.left) * scale);
-  const image = context.getImageData(x, 0, 1, canvas.height);
-  const background = hexToRgb(TEST_THEME.background);
-  const rows: boolean[] = [];
-  for (let index = 0; index < image.data.length; index += 4) {
-    rows.push((image.data[index] ?? 0) > background.r + 6);
-  }
-  return rows;
+/** 滚动条现在看得见吗（图层里有滚动条且不透明度大于 0）。 */
+function stripVisible(m: Mounted) {
+  const bar = m.renderer.layer?.scrollbar;
+  return !!bar && bar.opacity > 0;
 }
 
-/** 滑块所在的竖向范围（视口坐标）：竖条上更亮的那段。 */
+/** 滑块中心（视口坐标）。 */
 function thumbCenter(m: Mounted): ClientPoint {
-  const canvas = canvasOf(m);
-  const rect = canvas.getBoundingClientRect();
-  const scale = canvas.width / rect.width;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("canvas 取不到 2d 上下文");
-  const x = Math.round((stripX(m) - rect.left) * scale);
-  const image = context.getImageData(x, 0, 1, canvas.height);
-  let brightest = 0;
-  for (let index = 0; index < image.data.length; index += 4)
-    brightest = Math.max(brightest, image.data[index] ?? 0);
-  const thumbRows: number[] = [];
-  for (let index = 0; index < image.data.length; index += 4) {
-    if ((image.data[index] ?? 0) >= brightest - 2) thumbRows.push(index / 4);
-  }
-  const middle = (thumbRows[0]! + thumbRows[thumbRows.length - 1]!) / 2;
-  return { x: stripX(m), y: rect.top + middle / scale };
+  const bar = m.renderer.layer?.scrollbar;
+  if (!bar) throw new Error("图层里没有滚动条");
+  const rect = canvasOf(m).getBoundingClientRect();
+  return { x: stripX(m), y: rect.top + bar.thumbTop + bar.thumbHeight / 2 };
 }
 
-function fillHistory(m: Mounted) {
-  m.view.write(Array.from({ length: 30 }, (_, index) => `L${index}`).join("\r\n"));
+async function fillHistory(m: Mounted) {
+  await m.write(Array.from({ length: 30 }, (_, index) => `L${index}`).join("\r\n"));
 }
 
 describe("滚动条", () => {
@@ -63,29 +41,29 @@ describe("滚动条", () => {
     mounted = await mountForTest();
     await userEvent.hover(canvasOf(mounted));
     await nextFrame();
-    expect(stripCoverage(mounted).some(Boolean)).toBe(false);
+    expect(stripVisible(mounted)).toBe(false);
 
-    fillHistory(mounted);
+    await fillHistory(mounted);
     await nextFrame();
-    expect(stripCoverage(mounted).filter(Boolean).length).toBeGreaterThan(20);
+    expect(stripVisible(mounted)).toBe(true);
 
     await userEvent.unhover(canvasOf(mounted));
     mouseAt(mounted.host.firstElementChild!, "mouseleave", { x: 0, y: 0 });
     await nextFrame();
-    expect(stripCoverage(mounted).some(Boolean)).toBe(false);
+    expect(stripVisible(mounted)).toBe(false);
   });
 
   test("回看中即使指针不在上面也显示", async () => {
     mounted = await mountForTest();
-    fillHistory(mounted);
+    await fillHistory(mounted);
     mounted.view.scrollTo(4);
     await nextFrame();
-    expect(stripCoverage(mounted).filter(Boolean).length).toBeGreaterThan(20);
+    expect(stripVisible(mounted)).toBe(true);
   });
 
   test("拖动滑块到顶看到最早的历史，拖回底部回到最新；不产生选区或输入", async () => {
     mounted = await mountForTest();
-    fillHistory(mounted);
+    await fillHistory(mounted);
     await userEvent.hover(canvasOf(mounted));
     await nextFrame();
     const rect = canvasOf(mounted).getBoundingClientRect();
@@ -111,7 +89,7 @@ describe("滚动条", () => {
 
   test("拖动一半行程约回看一半历史", async () => {
     mounted = await mountForTest();
-    fillHistory(mounted);
+    await fillHistory(mounted);
     await userEvent.hover(canvasOf(mounted));
     await nextFrame();
     const canvas = canvasOf(mounted);
@@ -132,7 +110,7 @@ describe("滚动条", () => {
 
   test("点击滑块上方的轨道跳过去", async () => {
     mounted = await mountForTest();
-    fillHistory(mounted);
+    await fillHistory(mounted);
     await userEvent.hover(canvasOf(mounted));
     await nextFrame();
     const rect = canvasOf(mounted).getBoundingClientRect();

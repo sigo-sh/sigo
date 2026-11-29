@@ -2,7 +2,7 @@
   "name": "@sigo/terminal-view",
   "version": "0.0.0",
   "private": true,
-  "description": "Web 与桌面的终端视图：用 ghostty-web 部件组装画面，输入层由 Sigo 自有（ADR-0013）。React-free。",
+  "description": "Web 与桌面的终端视图：输入层、指针层与读屏层由 Sigo 自有（ADR-0013），终端状态读终端 Host 的屏幕镜像，画面交给 Rust 渲染器（ADR-0018）。React-free。",
   "type": "module",
   "exports": {
     ".": "./dist/index.js"
@@ -12,10 +12,10 @@
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
-    "ghostty-web": "0.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@sigo/terminal-host": "workspace:*",
     "@sigo/typescript-config": "workspace:*",
     "@vitest/browser-playwright": "5.1.1",
     "playwright": "1.65.1",

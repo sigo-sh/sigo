@@ -1,6 +1,3 @@
-import { CanvasRenderer } from "ghostty-web";
-import type { SelectionManager } from "ghostty-web";
-
 import { ScreenReaderLayer } from "./a11y/screen-reader.ts";
 import {
   ANSI_SLOTS,
@@ -10,26 +7,20 @@ import {
   wasmColor,
 } from "./appearance.ts";
 import type { TerminalAppearance, TerminalAppearanceUpdate, TerminalTheme } from "./appearance.ts";
-import { installFocusAwareCursor } from "./cursor.ts";
 import { Emitter } from "./emitter.ts";
-import { ghosttyOf } from "./engine.ts";
 import { buildOverlay, sameOverlay } from "./external-overlay.ts";
-import { frameCells } from "./frame-cells.ts";
 import type { CreateInputBackend, Preedit } from "./input/backend.ts";
-import { encodeKey, keyEventOf } from "./input/keyboard.ts";
-import { PreeditOverlay } from "./input/preedit-overlay.ts";
+import { keyEventOf } from "./input/keyboard.ts";
 import { createTextareaBackend } from "./input/textarea-backend.ts";
 import { measureCell } from "./metrics.ts";
 import type {
   ExternalRendererOverlay,
   ExternalTerminalModel,
   ExternalTerminalRenderer,
-  TerminalModel,
   TerminalModelColors,
 } from "./model.ts";
 import { PointerController } from "./pointer/controller.ts";
 import type { CellMetrics, PointerPaint } from "./pointer/paint.ts";
-import { TitleTracker } from "./title.ts";
 import type {
   TerminalScroll,
   TerminalView,
@@ -38,23 +29,15 @@ import type {
 } from "./view-api.ts";
 import { WheelLines, wheelArrows } from "./wheel.ts";
 
+// 终端视图（ADR-0013 / ADR-0018）：终端状态来自外部的屏幕镜像（终端 Host 的差分帧），画面交给外部渲染器
+// （Worker 里的 Rust 渲染器）。视图只管输入层、指针层、读屏层，把外观与交互图层推给渲染器（SIGO-187 起
+// 不再有本地 VT 解析与主线程 Canvas 渲染）。
+
 export function mountTerminalView(host: HTMLElement, options: TerminalViewOptions): TerminalView {
   return new View(host, options, createTextareaBackend);
 }
 
-function wasmConfig(theme: TerminalTheme, scrollback: number) {
-  return {
-    scrollbackLimit: scrollback,
-    fgColor: wasmColor(theme.foreground),
-    // 默认底色不交给 wasm：空格子与 default 底留空(0)，由渲染器的 theme.background 画。
-    // 这样窗格换表面时只换渲染器底色，不必重建终端状态（决策 0023）。
-    bgColor: 0,
-    cursorColor: wasmColor(theme.cursor),
-    palette: ANSI_SLOTS.map((slot) => wasmColor(theme[slot])),
-  };
-}
-
-/** 交给外部屏幕镜像的主题色：与 wasm 配置同一来源（默认前景 + 16 色调色板）。 */
+/** 交给屏幕镜像的主题色：默认前景 + 16 色调色板（0 表示主题没给）。 */
 function modelColors(theme: TerminalTheme): TerminalModelColors {
   return {
     foreground: wasmColor(theme.foreground),
@@ -70,34 +53,23 @@ function assertSize(cols: number, rows: number) {
 
 class View implements TerminalView {
   readonly #events = new Emitter<TerminalViewEvents>();
-  readonly #engine;
   readonly #root: HTMLDivElement;
-  /** 上屏的元素：平时就是 CanvasRenderer 的画布；有外部渲染器时是交给它的容器。指针层按它换算坐标。 */
-  readonly #screen: HTMLElement;
-  /** 现有渲染器（主线程 Canvas 2D）；有外部渲染器时不建（SIGO-187）。 */
-  readonly #canvas:
-    | { readonly element: HTMLCanvasElement; readonly renderer: CanvasRenderer }
-    | undefined;
-  /** 有外部渲染器时视图自己量的格子（字体变了重量）。 */
-  #cell: CellMetrics | undefined;
-  /** 外部渲染器的画布是否因隐藏而释放（显示时再推一次外观建回来）。 */
-  #externalReleased = false;
-  /** 语义化输入：按键与鼠标只发事件，不在视图里编码（SIGO-186）。 */
-  readonly #inputEvents: boolean;
+  /** 交给渲染器的容器（画布由渲染器在里面建、换）。指针层按它换算坐标。 */
+  readonly #screen: HTMLDivElement;
+  /** 视图自己量的格子（字体变了重量）。 */
+  #cell: CellMetrics;
+  /** 渲染器的画布是否因隐藏而释放（显示时再推一次外观建回来）。 */
+  #released = false;
   /** 已发出 press 的按键（按物理键），松开时据此补 release。 */
   readonly #pressed = new Set<string>();
   readonly #input;
   readonly #pointer: PointerController;
-  readonly #titles = new TitleTracker();
-  readonly #scrollback: number;
-  /** 上次 refresh 时外部镜像的历史行数（回看时按增量下移视口）。 */
+  /** 上次 refresh 时镜像的历史行数（回看时按增量下移视口）。 */
   #knownScrollback = 0;
   readonly #shouldHandleKey: ((event: KeyboardEvent) => boolean) | undefined;
-  #terminal: TerminalModel;
-  /** 外部持有的屏幕镜像（终端 Host 路径）；有它时视图不建 wasm 终端，也不解析 VT。 */
-  readonly #external: ExternalTerminalModel | undefined;
-  /** 外部渲染器（Worker 里的 wgpu 渲染器）；有它时画面归它，视图自己量格子、不建 CanvasRenderer。 */
-  readonly #externalRenderer: ExternalTerminalRenderer | undefined;
+  /** 屏幕镜像（终端 Host 的差分帧驱动）。 */
+  readonly #terminal: ExternalTerminalModel;
+  readonly #renderer: ExternalTerminalRenderer;
   #appearance: TerminalAppearance;
   /** 覆盖默认底色（窗格卡片表面）；undefined 时跟主题。只影响渲染器，不改终端状态。 */
   #surface: string | undefined;
@@ -106,37 +78,29 @@ class View implements TerminalView {
   #offset = 0;
   readonly #wheel = new WheelLines();
   #frame: number | undefined;
-  #forceFull = true;
   #disposed = false;
   #visible = true;
-  #needsCanvasResize = false;
-  /** 隐藏期间是否已经预画过一帧（每次隐藏最多一次）。 */
-  #preparedWhileHidden = false;
-  #prepareTimer: ReturnType<typeof setTimeout> | undefined;
-  /** 隐藏时是否保留画布像素；不保留时释放画布内存，只留仿真状态，显示时重新分配并整屏重画。 */
+  /** 隐藏时是否保留画布像素；不保留时隐藏即请渲染器释放，显示时整屏重画。 */
   #retainCanvas = true;
   /** 输入框是否聚焦；决定光标画实心还是空心。 */
   #focused = false;
-  /** 预编辑串的 DOM 覆盖层（只在现有渲染器下用；外部渲染器把预编辑画在图层里）。 */
-  readonly #preeditOverlay: PreeditOverlay | undefined;
   /** 组合中的预编辑串；不在组合中为 null。 */
   #preedit: Preedit | null = null;
-  /** 上次推给外部渲染器的交互图层（没变就不再推）。 */
+  /** 上次推给渲染器的交互图层（没变就不再推）。 */
   #overlay: ExternalRendererOverlay | undefined;
-  /** 最近一帧的滚动条不透明度（外部渲染器的图层在帧外推送时沿用）。 */
+  /** 最近一帧的滚动条不透明度（图层在帧外推送时沿用）。 */
   #scrollbarOpacity = 0;
   /** 读屏层（SIGO-188）：可见行的隐藏 DOM 镜像与新输出播报，节流更新，不进绘制。 */
   readonly #reader: ScreenReaderLayer;
 
   constructor(host: HTMLElement, options: TerminalViewOptions, createInput: CreateInputBackend) {
     assertSize(options.cols, options.rows);
-    this.#engine = ghosttyOf(options.engine);
     this.#appearance = applyAppearanceUpdate(DEFAULT_APPEARANCE, options.appearance ?? {});
     this.#cols = options.cols;
     this.#rows = options.rows;
-    this.#scrollback = options.scrollback ?? 10_000;
     this.#shouldHandleKey = options.shouldHandleKey;
-    this.#inputEvents = options.inputEvents === true;
+    this.#terminal = options.model;
+    this.#renderer = options.renderer;
 
     this.#root = document.createElement("div");
     this.#root.dataset["terminalView"] = "";
@@ -145,53 +109,15 @@ class View implements TerminalView {
       width: "max-content",
       height: "max-content",
     } satisfies Partial<CSSStyleDeclaration>);
-    this.#externalRenderer = options.renderer;
-    if (this.#externalRenderer) {
-      // 外部渲染器：上屏的是一个容器（画布由渲染器在里面建、换），格子由视图自己量。
-      this.#screen = document.createElement("div");
-      this.#cell = measureCell(this.#appearance.fontFamily, this.#appearance.fontSize);
-    } else {
-      const element = document.createElement("canvas");
-      // macOS 上 Chromium 画 canvas 文字默认走 CoreText 笔画加粗；关掉后与原生终端（Ghostty/GPUI）粗细一致。
-      // 实测同一行 JetBrains Mono 墨量降约 23%，Chrome 与 Electron 一致；其他平台不认此属性，无副作用。
-      element.style.setProperty("-webkit-font-smoothing", "antialiased");
-      this.#screen = element;
-      this.#canvas = {
-        element,
-        renderer: new CanvasRenderer(element, {
-          fontFamily: this.#appearance.fontFamily,
-          fontSize: this.#appearance.fontSize,
-          cursorStyle: this.#appearance.cursorStyle,
-          cursorBlink: this.#appearance.cursorBlink,
-          theme: this.#appearance.theme,
-        }),
-      };
-    }
+    this.#screen = document.createElement("div");
     this.#screen.style.display = "block";
+    this.#cell = measureCell(this.#appearance.fontFamily, this.#appearance.fontSize);
     this.#root.append(this.#screen);
     host.append(this.#root);
 
-    this.#external = options.model;
-    if (this.#external) this.#external.setColors(modelColors(this.#appearance.theme));
-    this.#terminal =
-      this.#external ??
-      this.#engine.createTerminal(
-        this.#cols,
-        this.#rows,
-        wasmConfig(this.#appearance.theme, this.#scrollback),
-      );
-    if (this.#canvas) {
-      installFocusAwareCursor(this.#canvas.renderer, this.#canvas.element, {
-        focused: () => this.#focused,
-        // 未给光标色时与渲染器实心光标同色（ghostty-web 默认 #ffffff）。
-        color: () => this.#appearance.theme.cursor ?? "#ffffff",
-      });
-      this.#canvas.renderer.resize(this.#cols, this.#rows);
-    }
-    if (this.#externalRenderer) {
-      this.#externalRenderer.attach(this.#screen);
-      this.#syncExternalRenderer();
-    }
+    this.#terminal.setColors(modelColors(this.#appearance.theme));
+    this.#renderer.attach(this.#screen);
+    this.#syncRenderer();
     this.#input = createInput({
       parent: this.#root,
       label: options.label ?? "终端输入",
@@ -206,7 +132,6 @@ class View implements TerminalView {
       },
     });
     this.#input.setFont(this.#appearance.fontFamily, this.#appearance.fontSize);
-    this.#preeditOverlay = this.#canvas ? new PreeditOverlay(this.#root) : undefined;
 
     this.#pointer = new PointerController({
       root: this.#root,
@@ -222,10 +147,7 @@ class View implements TerminalView {
       placeCaret: () => this.#placeCaret(),
       requestRender: () => this.#scheduleRender(),
       emitSelection: (text) => this.#events.emit("selection", text),
-      emitMouse: (data, mouse) => {
-        if (this.#inputEvents) this.#events.emit("input", { kind: "mouse", data: "", mouse });
-        else if (data !== null) this.#events.emit("input", { kind: "mouse", data });
-      },
+      emitMouse: (mouse) => this.#events.emit("input", { kind: "mouse", data: "", mouse }),
     });
 
     this.#reader = new ScreenReaderLayer(this.#root, {
@@ -242,7 +164,7 @@ class View implements TerminalView {
     this.#root.addEventListener("wheel", this.#onWheel, { passive: false });
     this.#input.element.addEventListener("focus", this.#onFocusChange);
     this.#input.element.addEventListener("blur", this.#onFocusChange);
-    this.#render();
+    this.#scheduleRender();
   }
 
   get cols(): number {
@@ -254,64 +176,29 @@ class View implements TerminalView {
   }
 
   get cellSize(): { readonly width: number; readonly height: number } {
-    const { width, height } = this.#metrics();
+    const { width, height } = this.#cell;
     return { width, height };
   }
 
-  /** 格子度量：现有渲染器量的，或外部渲染器下视图自己量的。 */
-  #metrics(): CellMetrics {
-    const metrics = this.#canvas?.renderer.getMetrics() ?? this.#cell;
-    if (!metrics) throw new Error("终端视图没有格子度量");
-    return metrics;
-  }
-
-  /** 交给指针层的画面接口：现有渲染器直接读选区与悬停链接；外部渲染器经交互图层推送（#syncOverlay）。 */
+  /** 交给指针层的画面接口：选区与悬停链接经交互图层推给渲染器（#syncOverlay），这里只给度量。 */
   #paint(): PointerPaint {
-    const canvas = this.#canvas;
-    if (!canvas) {
-      return {
-        getMetrics: () => this.#metrics(),
-        setHoveredLinkRange: () => {},
-        setSelection: () => {},
-      };
-    }
     return {
-      getMetrics: () => canvas.renderer.getMetrics(),
-      setHoveredLinkRange: (range) => canvas.renderer.setHoveredLinkRange(range),
-      // CanvasRenderer 只调用选区的四个读方法，自写的选区模型按同样形状交过去（见 pointer/controller.ts）。
-      setSelection: (target) =>
-        canvas.renderer.setSelectionManager(target as unknown as SelectionManager),
+      getMetrics: () => this.#cell,
+      setHoveredLinkRange: () => {},
+      setSelection: () => {},
     };
-  }
-
-  write(data: Uint8Array | string): void {
-    this.#assertOpen();
-    const before = this.#terminal.getScrollbackLength();
-    this.#pointer.write(data);
-    for (let reply = this.#terminal.readResponse(); reply; reply = this.#terminal.readResponse()) {
-      this.#events.emit("reply", reply);
-    }
-    // 回看中不被新输出拉回底部：视口按新增的历史行数下移，保持看着同一段内容。
-    if (this.#offset > 0) {
-      const after = this.#terminal.getScrollbackLength();
-      this.#setOffset(this.#offset + Math.max(0, after - before));
-    }
-    const title = this.#titles.feed(data);
-    if (title !== undefined) this.#events.emit("title", title);
-    this.#reader.invalidate();
-    this.#scheduleRender();
   }
 
   refresh(): void {
     this.#assertOpen();
-    // 外部镜像（SIGO-181）的历史也会增长：回看中同样按新增的历史行数下移视口，保持看着同一段内容。
+    // 镜像的历史也会增长（SIGO-181）：回看中按新增的历史行数下移视口，保持看着同一段内容。
     const after = this.#terminal.getScrollbackLength();
     if (this.#offset > 0)
       this.#setOffset(this.#offset + Math.max(0, after - this.#knownScrollback));
     this.#knownScrollback = after;
     this.#reader.invalidate();
-    if (this.#externalRenderer && this.#visible) {
-      // 外部渲染器收到同一份差分帧后自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
+    if (this.#visible) {
+      // 渲染器收到同一份差分帧后自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
       this.#placeCaret();
       this.#syncOverlay();
     }
@@ -324,15 +211,11 @@ class View implements TerminalView {
     if (cols === this.#cols && rows === this.#rows) return;
     this.#cols = cols;
     this.#rows = rows;
-    this.#terminal.resize(cols, rows);
-    if (this.#visible) this.#canvas?.renderer.resize(cols, rows);
-    else this.#needsCanvasResize = true;
     this.#pointer.reset();
     this.#setOffset(this.#offset);
-    this.#forceFull = true;
-    this.#syncExternalRenderer();
+    this.#syncRenderer();
     this.#reader.reset();
-    this.#render();
+    this.#scheduleRender();
   }
 
   paste(text: string): void {
@@ -363,17 +246,11 @@ class View implements TerminalView {
     if (visible === this.#visible) return;
     this.#visible = visible;
     this.#reader.setVisible(visible);
-    this.#cancelPrepare();
-    this.#preparedWhileHidden = false;
     if (visible) {
-      if (this.#needsCanvasResize) {
-        this.#canvas?.renderer.resize(this.#cols, this.#rows);
-        this.#needsCanvasResize = false;
-      }
-      if (this.#externalReleased) {
-        // 隐藏时释放了外部渲染器的画布：再推一次外观，渲染器按尺寸建回画布并整屏重画。
-        this.#externalReleased = false;
-        this.#syncExternalRenderer();
+      if (this.#released) {
+        // 隐藏时释放了画布：再推一次外观，渲染器按尺寸建回画布并整屏重画。
+        this.#released = false;
+        this.#syncRenderer();
       }
       this.#scheduleRender();
     } else {
@@ -393,19 +270,10 @@ class View implements TerminalView {
   }
 
   #releaseCanvas() {
-    if (this.#externalRenderer) {
-      // 外部渲染器的画布在 Worker 里：让它释放画布像素（网格留着），显示时再推外观建回来。
-      this.#externalRenderer.release();
-      this.#externalReleased = true;
-      return;
-    }
-    if (!this.#canvas) return;
-    this.#cancelPrepare();
-    // 宽高置零即释放画布的像素缓冲；CSS 尺寸不动。显示时由 renderer.resize 重新分配。
-    this.#canvas.element.width = 0;
-    this.#canvas.element.height = 0;
-    this.#needsCanvasResize = true;
-    this.#forceFull = true;
+    if (this.#released) return;
+    // 画布在 Worker 里：让渲染器释放画布像素（网格留着），显示时再推外观建回来。
+    this.#renderer.release();
+    this.#released = true;
   }
 
   setAppearance(input: TerminalAppearanceUpdate): void {
@@ -421,37 +289,14 @@ class View implements TerminalView {
     )
       return;
     this.#appearance = next;
-    const renderer = this.#canvas?.renderer;
-    if (next.fontFamily !== previous.fontFamily) renderer?.setFontFamily(next.fontFamily);
-    if (next.fontSize !== previous.fontSize) renderer?.setFontSize(next.fontSize);
-    if (next.cursorStyle !== previous.cursorStyle) renderer?.setCursorStyle(next.cursorStyle);
-    if (next.cursorBlink !== previous.cursorBlink) renderer?.setCursorBlink(next.cursorBlink);
     if (next.fontFamily !== previous.fontFamily || next.fontSize !== previous.fontSize) {
       this.#input.setFont(next.fontFamily, next.fontSize);
-      if (this.#cell) this.#cell = measureCell(next.fontFamily, next.fontSize);
+      this.#cell = measureCell(next.fontFamily, next.fontSize);
     }
-    if (next.theme !== previous.theme && this.#external) {
-      // 屏幕镜像按颜色来源保存格子：换主题只换解析用的主题色，内容不动。
-      renderer?.setTheme(next.theme);
-      this.#external.setColors(modelColors(next.theme));
-    } else if (next.theme !== previous.theme) {
-      // 格子颜色在写入时由 wasm 按建终端时的调色板定死，换主题只能重建终端状态。
-      renderer?.setTheme(next.theme);
-      this.#terminal.free();
-      this.#terminal = this.#engine.createTerminal(
-        this.#cols,
-        this.#rows,
-        wasmConfig(next.theme, this.#scrollback),
-      );
-      this.#pointer.reset();
-      this.#setOffset(0);
-      this.#reader.reset();
-    }
-    this.#applyTheme();
-    renderer?.resize(this.#cols, this.#rows);
-    this.#forceFull = true;
-    this.#syncExternalRenderer();
-    this.#render();
+    // 屏幕镜像按颜色来源保存格子：换主题只换解析用的主题色，内容不动。
+    if (next.theme !== previous.theme) this.#terminal.setColors(modelColors(next.theme));
+    this.#syncRenderer();
+    this.#scheduleRender();
   }
 
   setSurface(color: string): void {
@@ -460,29 +305,17 @@ class View implements TerminalView {
     if (next === this.#surface) return;
     this.#surface = next;
     // 只换渲染器的默认底色：空格子和没有显式底的格子跟着变，画面内容不动。
-    this.#applyTheme();
-    this.#forceFull = true;
-    this.#syncExternalRenderer();
-    this.#render();
+    this.#syncRenderer();
   }
 
-  #applyTheme() {
-    const { theme } = this.#appearance;
-    this.#canvas?.renderer.setTheme(
-      this.#surface === undefined ? theme : { ...theme, background: this.#surface },
-    );
-  }
-
-  /** 把外观推给外部渲染器，并按格子度量铺好容器的 CSS 尺寸。 */
-  #syncExternalRenderer() {
-    const target = this.#externalRenderer;
-    if (!target) return;
-    const { width, height, baseline } = this.#metrics();
+  /** 把外观推给渲染器，并按格子度量铺好容器的 CSS 尺寸。 */
+  #syncRenderer() {
+    const { width, height, baseline } = this.#cell;
     this.#screen.style.width = `${this.#cols * width}px`;
     this.#screen.style.height = `${this.#rows * height}px`;
     const { theme, fontFamily, fontSize, cursorStyle } = this.#appearance;
     const colors = modelColors(theme);
-    target.configure({
+    this.#renderer.configure({
       cols: this.#cols,
       rows: this.#rows,
       cellWidth: width,
@@ -503,11 +336,9 @@ class View implements TerminalView {
     });
   }
 
-  /** 把交互图层（选区、链接、滚动条、预编辑、回看历史）推给外部渲染器；与上次一样就不推。 */
+  /** 把交互图层（选区、链接、滚动条、预编辑、回看历史）推给渲染器；与上次一样就不推。 */
   #syncOverlay() {
-    const target = this.#externalRenderer;
-    if (!target) return;
-    const { width, height } = this.#metrics();
+    const { width, height } = this.#cell;
     const cursor = this.#terminal.getCursor();
     const next = buildOverlay({
       terminal: this.#terminal,
@@ -526,7 +357,7 @@ class View implements TerminalView {
     });
     if (this.#overlay && sameOverlay(this.#overlay, next)) return;
     this.#overlay = next;
-    target.overlay(next);
+    this.#renderer.overlay(next);
   }
 
   getScroll(): TerminalScroll {
@@ -558,7 +389,6 @@ class View implements TerminalView {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.#cancelPrepare();
     if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
     this.#root.removeEventListener("mousedown", this.#onMouseDown);
     this.#root.removeEventListener("wheel", this.#onWheel);
@@ -567,9 +397,6 @@ class View implements TerminalView {
     this.#pointer.dispose();
     this.#reader.dispose();
     this.#input.dispose();
-    this.#preeditOverlay?.dispose();
-    this.#canvas?.renderer.dispose();
-    this.#terminal.free();
     this.#root.remove();
     this.#events.clear();
   }
@@ -592,23 +419,9 @@ class View implements TerminalView {
     this.#events.emit("scroll", this.getScroll());
   }
 
+  /** 按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），字节由终端 Host 编码。 */
   #handleKey(event: KeyboardEvent): boolean {
     if (this.#shouldHandleKey && !this.#shouldHandleKey(event)) return false;
-    if (this.#inputEvents) return this.#handleKeyEvent(event);
-    const data = encodeKey(
-      {
-        applicationCursor: this.#terminal.getMode(1),
-        applicationKeypad: this.#terminal.getMode(66),
-      },
-      event,
-    );
-    if (data === null) return false;
-    this.#events.emit("input", { kind: "key", data, at: event.timeStamp });
-    return true;
-  }
-
-  /** 语义化按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），编码交给 Host。 */
-  #handleKeyEvent(event: KeyboardEvent): boolean {
     const key = keyEventOf(event, event.repeat ? "repeat" : "press");
     if (!key) return false;
     this.#pressed.add(key.code);
@@ -620,7 +433,7 @@ class View implements TerminalView {
 
   /** 松开已发出 press 的按键：补一次 release（Host 只在程序要求报事件类型时编码出字节）。 */
   #handleKeyUp(event: KeyboardEvent) {
-    if (!this.#inputEvents || !this.#pressed.delete(event.code || "Unidentified")) return;
+    if (!this.#pressed.delete(event.code || "Unidentified")) return;
     const key = keyEventOf(event, "release");
     if (key) this.#events.emit("input", { kind: "key", data: "", key, at: event.timeStamp });
   }
@@ -640,7 +453,6 @@ class View implements TerminalView {
 
   #compositionEnd() {
     this.#preedit = null;
-    this.#preeditOverlay?.hide();
     this.#syncOverlay();
   }
 
@@ -650,21 +462,19 @@ class View implements TerminalView {
     this.#focused = focused;
     // 失焦后收不到 keyup：按下的键不再补 release。
     if (!focused) this.#pressed.clear();
-    this.#syncExternalRenderer();
-    // 实心块盖住的格子要重画，否则换成空心框后底下仍是光标色。
-    this.#forceFull = true;
+    this.#syncRenderer();
     this.#scheduleRender();
   };
 
   #onMouseDown = (event: MouseEvent) => {
-    // 点进终端一律落到唯一的输入元素；阻止默认行为，免得焦点落到 canvas 或页面上。
+    // 点进终端一律落到唯一的输入元素；阻止默认行为，免得焦点落到画布或页面上。
     event.preventDefault();
     this.#input.focus();
   };
 
   #onWheel = (event: WheelEvent) => {
     event.preventDefault();
-    const lines = this.#wheel.lines(event, this.#metrics().height, this.#rows);
+    const lines = this.#wheel.lines(event, this.#cell.height, this.#rows);
     if (lines === 0) return;
     if (this.#pointer.wheel(event, lines)) return;
     if (this.#terminal.isAlternateScreen()) {
@@ -679,147 +489,37 @@ class View implements TerminalView {
   };
 
   #scheduleRender() {
-    if (!this.#visible) {
-      this.#schedulePrepare();
-      return;
-    }
-    if (this.#frame !== undefined || this.#disposed) return;
+    if (!this.#visible || this.#frame !== undefined || this.#disposed) return;
     this.#frame = requestAnimationFrame(() => {
       this.#frame = undefined;
-      this.#render();
+      this.#draw();
     });
   }
 
-  /**
-   * 隐藏时的预画：输出停下 PREPARE_QUIET_MS 后排进全局空闲队列，画一帧把脏行消化掉，
-   * 之后这次隐藏期间不再绘制。切回来时只剩之后变化的行要画，首次显示的窗格不必整屏重画。
-   * 持续有输出的隐藏终端一直等不到安静，就一直不画。
-   */
-  #schedulePrepare() {
-    if (this.#disposed || this.#visible || this.#preparedWhileHidden || !this.#retainCanvas) return;
-    this.#cancelPrepare();
-    this.#prepareTimer = setTimeout(() => {
-      this.#prepareTimer = undefined;
-      enqueuePrepare(this.#prepare);
-    }, PREPARE_QUIET_MS);
-  }
-
-  #cancelPrepare() {
-    if (this.#prepareTimer !== undefined) clearTimeout(this.#prepareTimer);
-    this.#prepareTimer = undefined;
-    dequeuePrepare(this.#prepare);
-  }
-
-  #prepare = () => {
-    if (this.#disposed || this.#visible || this.#preparedWhileHidden || !this.#retainCanvas) return;
-    this.#preparedWhileHidden = true;
-    if (this.#needsCanvasResize) {
-      this.#canvas?.renderer.resize(this.#cols, this.#rows);
-      this.#needsCanvasResize = false;
-    }
-    this.#draw();
-  };
-
-  #render() {
-    if (this.#disposed) return;
-    if (!this.#visible) {
-      this.#schedulePrepare();
-      return;
-    }
-    this.#draw();
-  }
-
+  /** 每帧：画面由渲染器在 Worker 里画；主线程只让输入框跟住光标，并把交互图层推过去（光标闪烁也归渲染器）。 */
   #draw() {
-    const canvas = this.#canvas;
-    if (!canvas) {
-      // 画面由外部渲染器在 Worker 里画；主线程只让输入框跟住光标，并把交互图层推过去（光标闪烁也归渲染器）。
-      this.#scrollbarOpacity = this.#pointer.scrollbarFrame().opacity;
-      this.#placeCaret();
-      this.#syncOverlay();
-      return;
-    }
-    const terminal = this.#terminal;
-    const scrollback = {
-      getScrollbackLength: () => terminal.getScrollbackLength(),
-      getScrollbackLine: (offset: number) => terminal.getScrollbackLine(offset),
-    };
-    const scrollbar = this.#pointer.scrollbarFrame();
-    const force = this.#forceFull || scrollbar.repaint;
-    this.#forceFull = false;
-    canvas.renderer.render(
-      frameCells(terminal),
-      force,
-      this.#offset,
-      scrollback,
-      scrollbar.opacity,
-    );
+    if (this.#disposed || !this.#visible) return;
+    this.#scrollbarOpacity = this.#pointer.scrollbarFrame().opacity;
     this.#placeCaret();
-    // 光标闪烁要持续重画；不闪时只在有变化时画。隐藏时不续闪。
-    if (this.#appearance.cursorBlink && this.#visible) this.#scheduleRender();
+    this.#syncOverlay();
   }
 
-  /** 输入框与预编辑串跟随真实光标（程序隐藏光标时也一样）。 */
+  /** 输入框跟随真实光标（程序隐藏光标时也一样）；预编辑串由渲染器画在光标格（图层）。 */
   #placeCaret() {
     if (this.#pointer.holdsCaret) return;
     const cursor = this.#terminal.getCursor();
-    const { width, height } = this.#metrics();
+    const { width, height } = this.#cell;
     this.#input.placeCaret({
       left: cursor.x * width,
       top: (cursor.y + this.#offset) * height,
       width,
       height,
     });
-    // 有外部渲染器时预编辑串由它画在光标格（图层），不用 DOM 覆盖层。
-    if (this.#preedit && this.#preeditOverlay) {
-      this.#preeditOverlay.show(this.#preedit, {
-        col: cursor.x,
-        row: cursor.y + this.#offset,
-        cols: this.#cols,
-        rows: this.#rows,
-        cellWidth: width,
-        cellHeight: height,
-        fontFamily: this.#appearance.fontFamily,
-        fontSize: this.#appearance.fontSize,
-        foreground: this.#appearance.theme.foreground,
-        background: this.#surface ?? this.#appearance.theme.background,
-      });
-    }
   }
 }
 
-/** ghostty-web 渲染器的默认底色与光标色（主题没给时，外部渲染器用同样的值）。 */
+/** 主题没给时的默认底色、光标色与选区色（沿用 ghostty-web 渲染器的默认值，界面观感不变）。 */
 const DEFAULT_BACKGROUND = "#1e1e1e";
 const DEFAULT_CURSOR = "#ffffff";
-/** ghostty-web 渲染器的默认选区色。 */
 const DEFAULT_SELECTION_BACKGROUND = "#d4d4d4";
 const DEFAULT_SELECTION_FOREGROUND = "#1e1e1e";
-
-/** 隐藏终端停止输出多久后预画一帧。 */
-const PREPARE_QUIET_MS = 300;
-
-/** 全部视图共用的预画队列：每次空闲回调只画一个，进入 core 时几十个后台窗格不会挤在同一帧里。 */
-const prepareQueue: (() => void)[] = [];
-let prepareScheduled = false;
-
-function enqueuePrepare(prepare: () => void) {
-  if (!prepareQueue.includes(prepare)) prepareQueue.push(prepare);
-  schedulePrepareQueue();
-}
-
-function dequeuePrepare(prepare: () => void) {
-  const index = prepareQueue.indexOf(prepare);
-  if (index >= 0) prepareQueue.splice(index, 1);
-}
-
-function schedulePrepareQueue() {
-  if (prepareScheduled || !prepareQueue.length) return;
-  prepareScheduled = true;
-  const run = () => {
-    prepareScheduled = false;
-    prepareQueue.shift()?.();
-    schedulePrepareQueue();
-  };
-  // WebKit 没有 requestIdleCallback：退回下一轮宏任务。
-  if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 1000 });
-  else setTimeout(run, 16);
-}

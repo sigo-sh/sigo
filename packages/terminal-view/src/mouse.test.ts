@@ -25,79 +25,89 @@ function wheelAt(m: Mounted, col: number, row: number, lines: number, shiftKey =
   return event;
 }
 
-function history(m: Mounted) {
-  m.view.write(Array.from({ length: 30 }, (_, index) => `L${index}`).join("\r\n"));
+async function history(m: Mounted) {
+  await m.write(Array.from({ length: 30 }, (_, index) => `L${index}`).join("\r\n"));
+}
+
+/**
+ * 发出的鼠标上报：动作、按钮、格子（由网格内像素换算）与修饰键位（ctrl 2、alt 4）。字节由终端 Host 按程序要的
+ * 格式编码（SIGO-186，期望见 packages/terminal-host/src/input.test.ts），视图只判断报不报、报什么。
+ */
+function reports(m: Mounted) {
+  const { width, height } = m.view.cellSize;
+  return m.rawInputs
+    .filter((input) => input.kind === "mouse")
+    .map(({ data, mouse }) => [
+      data,
+      mouse?.action,
+      mouse?.button,
+      Math.floor((mouse?.x ?? -1) / width),
+      Math.floor((mouse?.y ?? -1) / height),
+      mouse?.mods,
+    ]);
 }
 
 describe("鼠标上报", () => {
-  test("SGR 编码：点击发按下与松开，坐标从 1 起", async () => {
+  test("点击发按下与松开，位置落在点的格子，不建本地选区", async () => {
     mounted = await mountForTest();
-    mounted.view.write("\x1b[?1000h\x1b[?1006h");
+    await mounted.write("\x1b[?1000h\x1b[?1006h");
     click(mounted, 2, 1);
-    expect(mounted.inputs).toEqual([
-      { kind: "mouse", data: "\x1b[<0;3;2M" },
-      { kind: "mouse", data: "\x1b[<0;3;2m" },
+    expect(reports(mounted)).toEqual([
+      ["", "press", "left", 2, 1, 0],
+      ["", "release", "left", 2, 1, 0],
     ]);
     expect(mounted.view.getSelection()).toBe("");
   });
 
-  test("SGR 编码：右键、修饰键与滚轮", async () => {
+  test("右键带 Ctrl、滚轮按行数报 wheelUp / wheelDown；程序接管右键不弹菜单", async () => {
     mounted = await mountForTest();
-    mounted.view.write("\x1b[?1000h\x1b[?1006h");
+    await mounted.write("\x1b[?1000h\x1b[?1006h");
     const canvas = canvasOf(mounted);
     const point = cellPoint(mounted, 0, 0);
     const down = mouseAt(canvas, "mousedown", point, { button: 2, ctrlKey: true });
     mouseAt(canvas, "mouseup", point, { button: 2, ctrlKey: true });
-    // 程序接管右键：不弹浏览器菜单。
     const menu = mouseAt(canvas, "contextmenu", point, { button: 2 });
     wheelAt(mounted, 4, 2, -2);
     wheelAt(mounted, 4, 2, 1);
     expect(down.defaultPrevented).toBe(true);
     expect(menu.defaultPrevented).toBe(true);
-    expect(mounted.inputs.map((input) => input.data)).toEqual([
-      "\x1b[<18;1;1M",
-      "\x1b[<18;1;1m",
-      "\x1b[<64;5;3M",
-      "\x1b[<64;5;3M",
-      "\x1b[<65;5;3M",
-    ]);
-  });
-
-  test("默认（X10 字节）编码：按下与松开", async () => {
-    mounted = await mountForTest();
-    mounted.view.write("\x1b[?1000h");
-    click(mounted, 2, 1);
-    expect(mounted.inputs).toEqual([
-      { kind: "mouse", data: '\x1b[M #"' },
-      { kind: "mouse", data: '\x1b[M##"' },
+    expect(reports(mounted)).toEqual([
+      ["", "press", "right", 0, 0, 2],
+      ["", "release", "right", 0, 0, 2],
+      ["", "press", "wheelUp", 4, 2, 0],
+      ["", "press", "wheelUp", 4, 2, 0],
+      ["", "press", "wheelDown", 4, 2, 0],
     ]);
   });
 
   test("按键拖动模式（1002）上报按住时的移动，普通模式（1000）不报", async () => {
     mounted = await mountForTest();
-    mounted.view.write("\x1b[?1000h\x1b[?1006h");
+    await mounted.write("\x1b[?1000h\x1b[?1006h");
     drag(mounted, [0, 0], [3, 0]);
-    expect(mounted.inputs.map((input) => input.data)).toEqual(["\x1b[<0;1;1M", "\x1b[<0;4;1m"]);
-    mounted.inputs.length = 0;
-    mounted.view.write("\x1b[?1002h");
+    expect(reports(mounted)).toEqual([
+      ["", "press", "left", 0, 0, 0],
+      ["", "release", "left", 3, 0, 0],
+    ]);
+    mounted.rawInputs.length = 0;
+    await mounted.write("\x1b[?1002h");
     drag(mounted, [0, 0], [3, 0]);
-    expect(mounted.inputs.map((input) => input.data)).toEqual([
-      "\x1b[<0;1;1M",
-      "\x1b[<32;4;1M",
-      "\x1b[<0;4;1m",
+    expect(reports(mounted)).toEqual([
+      ["", "press", "left", 0, 0, 0],
+      ["", "motion", "left", 3, 0, 0],
+      ["", "release", "left", 3, 0, 0],
     ]);
   });
 
   test("任意移动模式（1003）不按键也上报移动", async () => {
     mounted = await mountForTest();
-    mounted.view.write("\x1b[?1003h\x1b[?1006h");
+    await mounted.write("\x1b[?1003h\x1b[?1006h");
     mouseAt(canvasOf(mounted), "mousemove", cellPoint(mounted, 5, 2));
-    expect(mounted.inputs.map((input) => input.data)).toEqual(["\x1b[<35;6;3M"]);
+    expect(reports(mounted)).toEqual([["", "motion", undefined, 5, 2, 0]]);
   });
 
   test("按住 Shift 绕过上报，走本地选区", async () => {
     mounted = await mountForTest();
-    mounted.view.write("hello\x1b[?1000h\x1b[?1006h");
+    await mounted.write("hello\x1b[?1000h\x1b[?1006h");
     drag(mounted, [0, 0], [4, 0], { shiftKey: true });
     expect(mounted.inputs).toEqual([]);
     expect(mounted.view.getSelection()).toBe("hello");
@@ -105,11 +115,11 @@ describe("鼠标上报", () => {
 
   test("关闭上报后恢复本地选区与滚动", async () => {
     mounted = await mountForTest();
-    history(mounted);
-    mounted.view.write("\x1b[?1000h\x1b[?1006h");
+    await history(mounted);
+    await mounted.write("\x1b[?1000h\x1b[?1006h");
     wheelAt(mounted, 0, 0, -2);
     expect(mounted.view.getScroll().offset).toBe(0);
-    mounted.view.write("\x1b[?1000l\x1b[?1006l");
+    await mounted.write("\x1b[?1000l\x1b[?1006l");
     mounted.inputs.length = 0;
 
     wheelAt(mounted, 0, 0, -2);

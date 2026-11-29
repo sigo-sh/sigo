@@ -16,7 +16,7 @@ import { registerDevHudSection } from "../dev-hud/dev-hud-registry.ts";
 // 控制事件（接管、在场）仍走 Companion 的流，但那条流不带终端输出（`output: false`），桌面主进程也只转发
 // 这种流（apps/desktop/src/workbench-protocol.ts）。SIGO-189 起浏览器（本机回环）与经中继的电脑也走 Host：
 // Companion 内嵌同一个 Host，端口换成远程 Host 通道（features/environment/screen-channel.ts），接管照样委托；
-// 通道打不开（旧 Companion、Host 加载不了）时才退回 Companion 带输出的流。
+// 通道打不开（旧 Companion、Host 加载不了）时报「终端 Host 不可用」（SIGO-187 起没有带输出的流这条退路）。
 
 const traffic = {
   subscriptions: 0,
@@ -111,18 +111,21 @@ export interface HostTerminalRoute {
 }
 
 /**
- * 一个窗格的查看路径：Host（桌面本机经 MessagePort；浏览器与经中继的电脑经远程 Host 通道）、Companion 带输出的流
- * （远程通道打不开时的退路），或桌面 Host 不可用。
+ * 一个窗格的查看路径：Host（桌面本机经 MessagePort；浏览器与经中继的电脑经远程 Host 通道），或终端 Host 不可用。
+ * SIGO-187 起没有 Companion 带输出的流这条退路：渲染端不再本地解析 VT。
  */
 export type TerminalRoute =
   | { readonly kind: "host"; readonly route: HostTerminalRoute }
-  | { readonly kind: "companion" }
   | { readonly kind: "unavailable"; readonly reason: string };
+
+/** 远程 Host 通道打不开时的原因（Companion 版本过旧，或它那台机器上终端 Host 加载不了）。 */
+export const REMOTE_HOST_UNAVAILABLE =
+  "这台电脑的 Companion 没有可用的终端 Host（版本过旧或 Host 加载失败）";
 
 /**
  * 本窗格走哪条路径：桌面本机工作台走桌面的 Host（页面刚加载时先等握手），Host 不可用就报不可用；
  * 不在桌面壳里（本机浏览器）或经中继打开的电脑走 Companion 内嵌 Host 的远程通道（`remote` 给出端口），
- * 打不开时退回 Companion 的流。
+ * 打不开时报不可用（SIGO-187 起没有 Companion 带输出的流这条退路）。
  */
 export async function terminalRoute(
   local: boolean,
@@ -136,7 +139,7 @@ export async function terminalRoute(
     return { kind: "host", route: hostRoute(connection.port) };
   }
   const port = await remote?.();
-  if (!port) return { kind: "companion" };
+  if (!port) return { kind: "unavailable", reason: REMOTE_HOST_UNAVAILABLE };
   registerTraffic();
   return { kind: "host", route: hostRoute(port) };
 }

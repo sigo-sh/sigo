@@ -1,49 +1,13 @@
 import { afterEach, describe, expect, test } from "vitest";
 
-import type {
-  ExternalRendererLook,
-  ExternalRendererOverlay,
-  ExternalTerminalRenderer,
-} from "./index.ts";
 import { FakeMirror } from "./testing/fake-mirror.ts";
-import { mountForTest, nextFrame } from "./testing/fixture.ts";
+import { mountForTest, nextFrame, RecordingRenderer } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 import { compose, resetSyntheticIme } from "./testing/ime.ts";
 import { mouseAt } from "./testing/pointer.ts";
 
 // 外部渲染器（SIGO-182，ADR-0018）：视图把一个按网格铺好的容器交给渲染器，自己不再绘制，只在外观、尺寸、焦点
 // 变化时推一次外观。期望值来自测试主题与 mountForTest 的外观字面量，不由视图代码推导。
-
-class RecordingRenderer implements ExternalTerminalRenderer {
-  container: HTMLElement | undefined;
-  looks: ExternalRendererLook[] = [];
-  overlays: ExternalRendererOverlay[] = [];
-  releases = 0;
-
-  release() {
-    this.releases += 1;
-  }
-
-  attach(container: HTMLElement) {
-    this.container = container;
-  }
-
-  configure(look: ExternalRendererLook) {
-    this.looks.push(look);
-  }
-
-  overlay(state: ExternalRendererOverlay) {
-    this.overlays.push(state);
-  }
-
-  get layer(): ExternalRendererOverlay | undefined {
-    return this.overlays.at(-1);
-  }
-
-  get last(): ExternalRendererLook | undefined {
-    return this.looks.at(-1);
-  }
-}
 
 let mounted: Mounted | undefined;
 afterEach(() => {
@@ -112,16 +76,15 @@ describe("外部渲染器", () => {
     expect(renderer.last?.cursorStyle).toBe("bar");
   });
 
-  test("格子度量由视图自己量，与同字体同字号的现有渲染器一致；换字号后重量", async () => {
-    const reference = await mountForTest({ model: new FakeMirror() });
-    const expected = reference.view.cellSize;
-    reference.view.setAppearance({ fontSize: 24 });
-    const larger = reference.view.cellSize;
-    reference.cleanup();
+  test("格子度量由视图自己量：换字号后按比例变大，推给渲染器的外观跟着变", async () => {
     const { renderer, mounted: view } = await mountWithRenderer();
-    expect(view.view.cellSize).toEqual(expected);
+    const normal = view.view.cellSize;
     view.view.setAppearance({ fontSize: 24 });
-    expect(view.view.cellSize).toEqual(larger);
+    const larger = view.view.cellSize;
+    // 16px → 24px：等宽字体的格宽、行高约放大 1.5 倍（取整到像素，留余量）。
+    expect(larger.width / normal.width).toBeGreaterThan(1.3);
+    expect(larger.width / normal.width).toBeLessThan(1.7);
+    expect(larger.height / normal.height).toBeGreaterThan(1.3);
     expect(renderer.last).toMatchObject({ cellWidth: larger.width, cellHeight: larger.height });
   });
 

@@ -28,7 +28,7 @@ describe("右键菜单", () => {
   test("右键时唯一输入框移到鼠标下并全选选中文本，原生菜单不被拦截", async () => {
     mounted = await mountForTest();
     const m = mounted;
-    m.view.write("hello world");
+    await m.write("hello world");
     drag(m, [6, 0], [10, 0]);
 
     const { point, menu } = rightClick(m, 8, 0);
@@ -44,7 +44,7 @@ describe("右键菜单", () => {
   test("菜单关闭后输入框回到光标格、内容清空，焦点仍在同一个输入框", async () => {
     mounted = await mountForTest();
     const m = mounted;
-    m.view.write("hello");
+    await m.write("hello");
     await nextFrame();
     const textarea = textareaOf(m);
     const caret = { left: textarea.style.left, top: textarea.style.top };
@@ -67,7 +67,7 @@ describe("右键菜单", () => {
   test("菜单关闭后输入框重新贴住光标格，之后光标移动也继续跟随", async () => {
     mounted = await mountForTest();
     const m = mounted;
-    m.view.write("hello");
+    await m.write("hello");
     await nextFrame();
     const textarea = textareaOf(m);
     const { width, height } = m.view.cellSize;
@@ -78,7 +78,7 @@ describe("右键菜单", () => {
 
     rightClick(m, 15, 4);
     // 菜单开着时输出照常到达，输入框不被拉回光标格（菜单仍锚在鼠标处）。
-    m.view.write("!");
+    await m.write("!");
     await nextFrame();
     expect(caretAt()).not.toEqual({ left: 6 * width, top: 0 });
     // 菜单关闭（失焦之外的任何关闭方式都一样）：按 Esc 关掉菜单后的第一次按键。
@@ -86,7 +86,7 @@ describe("右键菜单", () => {
     expect(caretAt()).toEqual({ left: 6 * width, top: 0 });
     expect(textarea.style.position).toBe("absolute");
 
-    m.view.write("\r\nab");
+    await m.write("\r\nab");
     await nextFrame();
     expect(caretAt()).toEqual({ left: 2 * width, top: height });
     expect(document.activeElement).toBe(textarea);

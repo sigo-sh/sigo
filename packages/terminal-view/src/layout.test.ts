@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 
 import { InvalidTerminalAppearance } from "./index.ts";
-import { cellHasColor, mountForTest, nextFrame } from "./testing/fixture.ts";
+import { mountForTest, nextFrame } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 
 let mounted: Mounted | undefined;
@@ -10,10 +10,11 @@ afterEach(() => {
   mounted = undefined;
 });
 
+/** 交给渲染器的画面容器的 CSS 尺寸（视图按网格与格子铺）。 */
 function canvasSize(host: HTMLElement) {
-  const canvas = host.querySelector("canvas");
-  if (!canvas) throw new Error("视图里没有 canvas");
-  const { width, height } = canvas.getBoundingClientRect();
+  const screen = host.querySelector("[data-terminal-view] > div");
+  if (!screen) throw new Error("视图里没有画面容器");
+  const { width, height } = screen.getBoundingClientRect();
   return { width, height };
 }
 
@@ -52,15 +53,6 @@ describe("行列与外观", () => {
     // serif 是比例字体，「M」比等宽字体宽，格宽按「M」量。
     view.setAppearance({ fontFamily: "serif" });
     expect(view.cellSize.width).not.toBe(mono);
-  });
-
-  test("换主题后按新调色板出画面", async () => {
-    mounted = await mountForTest();
-    const { host, view } = mounted;
-    view.setAppearance({ theme: { background: "#101010", foreground: "#f0f0f0", red: "#00ff00" } });
-    view.write("\x1b[31mR");
-    await nextFrame();
-    expect(cellHasColor(host, view, 0, 0, "#00ff00")).toBe(true);
   });
 
   test("外观里的坏值被拒绝，视图保持原样", async () => {

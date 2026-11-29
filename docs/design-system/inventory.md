@@ -747,7 +747,7 @@ HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.i
 | Liquid Glass        | 不适用                    | iOS 26+ `@expo/ui`                     | 实色退化                              | 平台退化测试                                                                               |
 | 聊天组合件          | 不适用（web 无聊天壳）    | 同 JS 实现                             | 同 JS 实现                            | `chat.test.tsx`；无产品会话面                                                              |
 | 图表                | recharts + 纯 SVG         | react-native-svg                       | 同 iOS                                | SIGO-91 移除：两端都没有产品消费点                                                         |
-| 终端画布            | ghostty-web               | expo-libghostty                        | expo-libghostty                       | web 真实 core 探针；两端构建通过（SIGO-19/20/21），SIGO-22 的 Android 交互按用户决定未验收 |
+| 终端画布            | Rust 渲染器（SIGO-187）   | expo-libghostty                        | expo-libghostty                       | web 真实 core 探针；两端构建通过（SIGO-19/20/21），SIGO-22 的 Android 交互按用户决定未验收 |
 
 ### 逐项证据索引
 

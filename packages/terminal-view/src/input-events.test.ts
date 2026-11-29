@@ -6,7 +6,7 @@ import { mountForTest } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 import { canvasOf, cellPoint, click, mouseAt } from "./testing/pointer.ts";
 
-// 语义化输入（SIGO-186）：`inputEvents` 打开时视图不再自己编码，按键与鼠标只说「按了什么」，
+// 语义化输入（SIGO-186）：视图不自己编码，按键与鼠标只说「按了什么」，
 // 由终端 Host 按终端此刻的模式编码。期望值按 W3C KeyboardEvent.code 与修饰键位（shift 1、ctrl 2、alt 4）写。
 
 let mounted: Mounted | undefined;
@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 async function focused() {
-  mounted = await mountForTest({ inputEvents: true });
+  mounted = await mountForTest();
   mounted.view.focus();
   return mounted;
 }
@@ -49,7 +49,6 @@ describe("语义化按键", () => {
 
   test("松开已送出的按键时发 release（kitty 协议报事件类型用），宿主没收的键不发", async () => {
     mounted = await mountForTest({
-      inputEvents: true,
       shouldHandleKey: (event) => event.key !== "x",
     });
     mounted.view.focus();
@@ -81,8 +80,8 @@ describe("语义化鼠标", () => {
   }
 
   test("程序开了上报：点击发按下与松开，位置是网格内像素并带格子尺寸", async () => {
-    mounted = await mountForTest({ inputEvents: true });
-    mounted.view.write("\x1b[?1000h\x1b[?1006h");
+    mounted = await mountForTest();
+    await mounted.write("\x1b[?1000h\x1b[?1006h");
     click(mounted, 2, 1);
     const { width, height } = mounted.view.cellSize;
     const sent = mouseInputs(mounted);
@@ -100,8 +99,8 @@ describe("语义化鼠标", () => {
   });
 
   test("Ctrl 记在修饰键里；滚轮发 wheelUp / wheelDown 按下", async () => {
-    mounted = await mountForTest({ inputEvents: true });
-    mounted.view.write("\x1b[?1000h\x1b[?1006h");
+    mounted = await mountForTest();
+    await mounted.write("\x1b[?1000h\x1b[?1006h");
     const canvas = canvasOf(mounted);
     const point = cellPoint(mounted, 0, 0);
     mouseAt(canvas, "mousedown", point, { button: 2, ctrlKey: true });
@@ -126,7 +125,7 @@ describe("语义化鼠标", () => {
   });
 
   test("程序没开上报时不发鼠标输入（照常本地选区）", async () => {
-    mounted = await mountForTest({ inputEvents: true });
+    mounted = await mountForTest();
     click(mounted, 2, 1);
     expect(mouseInputs(mounted)).toEqual([]);
   });

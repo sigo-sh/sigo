@@ -1,8 +1,8 @@
-// 浏览器测试夹具：录差分帧、并排挂「现有渲染器」与「新渲染器」两个终端视图、截图读像素。
+// 浏览器测试夹具：录差分帧、挂终端视图（画面交给本包的渲染器）、截图读像素。
 // 只经公开接口：@sigo/terminal-view 的 mountTerminalView（model / renderer 选项）与本包 client。
 import { ScreenMirror } from "@sigo/terminal-host/client";
 import { decodeHostFrame } from "@sigo/terminal-host/contract";
-import { loadTerminalEngine, mountTerminalView } from "@sigo/terminal-view";
+import { mountTerminalView } from "@sigo/terminal-view";
 import type { TerminalAppearanceUpdate, TerminalView } from "@sigo/terminal-view";
 import { inject } from "vitest";
 import { commands, page } from "vitest/browser";
@@ -58,8 +58,8 @@ export const PROBE_THEME = {
 } as const;
 
 /**
- * 测试用终端字体：JetBrains Mono（与新渲染器内置字体同一份文件），页面里登记成 @font-face，现有渲染器
- * 与新渲染器画的是同一个字体，并排比较的是光栅差异而不是字体差异。
+ * 测试用终端字体：JetBrains Mono（与渲染器内置字体同一份文件），页面里登记成 @font-face，格子度量与
+ * 渲染器的字形同一个字体。
  */
 export const PROBE_FONT = '"JetBrains Mono", monospace';
 
@@ -134,11 +134,11 @@ export interface Pane {
   readonly host: HTMLElement;
   readonly view: TerminalView;
   readonly mirror: ScreenMirror;
-  readonly renderer: TerminalRenderer | undefined;
-  /** 喂一份 Host 帧（镜像拿全部；屏幕帧另拷一份给新渲染器）。 */
+  readonly renderer: TerminalRenderer;
+  /** 喂一份 Host 帧（镜像拿全部；屏幕帧另拷一份给渲染器）。 */
   push(frame: ArrayBuffer): void;
-  /** 等新渲染器画完下一帧（GPU 做完）；现有渲染器等两帧。返回新渲染器这一帧的耗时报告。 */
-  settle(): Promise<RenderedEvent | undefined>;
+  /** 等渲染器画完下一帧（GPU 做完），返回这一帧的耗时报告。 */
+  settle(): Promise<RenderedEvent>;
   cleanup(): void;
 }
 
@@ -158,37 +158,30 @@ export function testHost(): TerminalRendererHost {
   return sharedTestHost;
 }
 
-/** 挂一个终端视图：`gpu` 为 true 时画面交给新渲染器（Worker + WebGPU），否则用现有 CanvasRenderer。 */
+/** 挂一个终端视图，画面交给渲染器（Worker 里 WebGPU，或回退 WebGL2）。 */
 export async function mountPane(options: {
-  gpu: boolean;
   cols: number;
   rows: number;
   appearance?: TerminalAppearanceUpdate;
   /** 开在哪个渲染宿主上；默认测试共用的那个（一个 Worker、一个 GPU 设备）。 */
   host?: TerminalRendererHost;
 }): Promise<Pane> {
-  const engine = await loadTerminalEngine();
   await loadProbeFonts();
   const host = document.createElement("div");
   host.style.display = "inline-block";
   host.style.margin = "4px";
   document.body.append(host);
   const mirror = new ScreenMirror();
-  const renderer = options.gpu
-    ? (options.host ?? testHost()).createRenderer({ report: true })
-    : undefined;
+  const renderer = (options.host ?? testHost()).createRenderer({ report: true });
   const view = mountTerminalView(host, {
-    engine,
     cols: options.cols,
     rows: options.rows,
     appearance: options.appearance ?? PROBE_APPEARANCE,
     model: mirror,
-    ...(renderer && { renderer }),
+    renderer,
   });
-  if (renderer) {
-    const status = await renderer.status;
-    if (status.kind !== "ready") throw new Error(`新渲染器不可用：${status.reason}`);
-  }
+  const status = await renderer.status;
+  if (status.kind !== "ready") throw new Error(`渲染器不可用：${status.reason}`);
   return {
     host,
     view,
@@ -197,20 +190,16 @@ export async function mountPane(options: {
     push(bytes) {
       const frame = decodeHostFrame(bytes);
       mirror.apply(frame);
-      // 历史帧只进镜像（回看用）；新渲染器只吃屏幕帧，与工作台 Host 路径一致。
-      if (frame.kind !== "history") renderer?.pushFrame(bytes.slice(0));
+      // 历史帧只进镜像（回看用）；渲染器只吃屏幕帧，与工作台 Host 路径一致。
+      if (frame.kind !== "history") renderer.pushFrame(bytes.slice(0));
       view.refresh();
     },
-    async settle() {
-      if (!renderer) {
-        await nextFrames(2);
-        return undefined;
-      }
+    settle() {
       return renderer.whenRendered();
     },
     cleanup() {
       view.dispose();
-      renderer?.dispose();
+      renderer.dispose();
       host.remove();
     },
   };
@@ -251,7 +240,7 @@ export async function shoot(element: Element): Promise<Pixels> {
   return { width, height, data: context.getImageData(0, 0, width, height).data };
 }
 
-/** 两张截图并排拼成一张 PNG（左现有、右新渲染器）写进证据目录；没设 SIGO_EVIDENCE_DIR 就不写。 */
+/** 两张截图并排拼成一张 PNG 写进证据目录；没设 SIGO_EVIDENCE_DIR 就不写。 */
 export async function saveSideBySide(name: string, left: Pixels, right: Pixels): Promise<void> {
   const dir = inject("evidenceDir");
   if (!dir) return;

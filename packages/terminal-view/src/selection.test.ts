@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 
-import { cellHasColor, mountForTest, nextFrame } from "./testing/fixture.ts";
+import { mountForTest, nextFrame } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 import {
   canvasOf,
@@ -28,13 +28,13 @@ async function mountWithText(text: string) {
       theme: { background: "#101010", foreground: "#f0f0f0", selectionBackground: SELECTION },
     },
   });
-  mounted.view.write(text);
+  await mounted.write(text);
   await nextFrame();
   return mounted;
 }
 
 describe("选区", () => {
-  test("跨行拖选：选区文本正确，高亮画出，并发出选区事件", async () => {
+  test("跨行拖选：选区文本正确，高亮交给渲染器，并发出选区事件", async () => {
     const m = await mountWithText("hello world\r\nsecond line");
     const events: string[] = [];
     m.view.on("selection", (text) => events.push(text));
@@ -44,8 +44,9 @@ describe("选区", () => {
 
     expect(m.view.getSelection()).toBe("world\nsecond");
     expect(events).toEqual(["world\nsecond"]);
-    expect(cellHasColor(m.host, m.view, 8, 0, SELECTION)).toBe(true);
-    expect(cellHasColor(m.host, m.view, 2, 0, SELECTION)).toBe(false);
+    // 高亮由渲染器画：交给它的图层带视口坐标的选区，外观带主题的选区底色。
+    expect(m.renderer.layer?.selection).toEqual({ startRow: 0, startCol: 6, endRow: 1, endCol: 5 });
+    expect(m.renderer.last?.selectionBackground).toBe(0x00ff00);
   });
 
   test("反向拖选与正向结果一致", async () => {

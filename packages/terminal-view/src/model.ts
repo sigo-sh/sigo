@@ -1,7 +1,7 @@
 /**
- * 一格（与 ghostty-web `GhosttyCell` 同构，公开接口不暴露 ghostty-web 类型）：颜色是已解析的 RGB，
- * 默认底色为 0,0,0（渲染器不画底）；`width` 0 是宽字符尾格；`grapheme_len > 0` 时完整文字经
- * `getGraphemeString` 取。`flags` 同 ghostty-web `CellFlags`。
+ * 一格：颜色是已解析的 RGB，默认底色为 0,0,0（渲染器不画底）；`width` 0 是宽字符尾格；`grapheme_len > 0`
+ * 时完整文字经 `getGraphemeString` 取。`flags` 是样式位（ADR-0017 差分帧同值：粗 1、斜 2、下划线 4、删除线 8、
+ * 反显 16、隐藏 32、暗淡 128）。
  */
 export interface TerminalCell {
   codepoint: number;
@@ -18,16 +18,10 @@ export interface TerminalCell {
 }
 
 /**
- * 视图读写的终端状态：ghostty-web 的 wasm `GhosttyTerminal`（本地解析 VT），或外部给的屏幕镜像
- * （终端 Host 的差分帧驱动，SIGO-179）。只列视图、指针层与渲染器实际用到的成员，两者结构上都满足。
+ * 视图读的终端状态：屏幕镜像（终端 Host 的差分帧驱动，SIGO-179）。只列视图、指针层与读屏层实际用到的成员。
  */
 export interface TerminalModel {
   readonly cols: number;
-  write(data: string | Uint8Array): void;
-  resize(cols: number, rows: number): void;
-  free(): void;
-  /** 渲染前把终端状态同步到渲染快照（wasm 需要，镜像无事可做）。 */
-  update(): unknown;
   getViewport(): TerminalCell[];
   getLine(y: number): TerminalCell[] | null;
   getCursor(): { x: number; y: number; visible: boolean };
@@ -42,7 +36,6 @@ export interface TerminalModel {
   isAlternateScreen(): boolean;
   hasBracketedPaste(): boolean;
   getMode(mode: number, isAnsi?: boolean): boolean;
-  readResponse(): string | null;
 }
 
 /** 主题色（0xRRGGBB）：默认前景与 16 色调色板，按 ANSI 槽位顺序。 */
@@ -80,7 +73,7 @@ export interface ExternalRendererLook {
   readonly focused: boolean;
   /** 光标闪烁（SIGO-185）：渲染器自己按 530ms 的节拍切亮暗，只重画光标。 */
   readonly cursorBlink: boolean;
-  /** 选区底色与字色（0xRRGGBB；主题没给时取 CanvasRenderer 默认的 #d4d4d4 / #1e1e1e）。 */
+  /** 选区底色与字色（0xRRGGBB；主题没给时取 #d4d4d4 / #1e1e1e）。 */
   readonly selectionBackground: number;
   readonly selectionForeground: number;
 }
@@ -126,9 +119,9 @@ export interface ExternalRendererOverlay {
 }
 
 /**
- * 外部渲染器（Rust + wgpu 渲染器，在 Worker 里画，ADR-0018）：视图给它一个按网格尺寸铺好的容器，画布由它在
- * 容器里自己建（尺寸变化时可能换画布），视图不再绘制，只在外观、尺寸、焦点变化时推一次外观。画面内容由持有方
- * 直接喂给渲染器（与外部镜像同一份差分帧）。渲染器归调用方所有：视图销毁时不释放它。
+ * 渲染器（Rust + wgpu 渲染器，在 Worker 里画，ADR-0018）：视图给它一个按网格尺寸铺好的容器，画布由它在
+ * 容器里自己建（尺寸变化时可能换画布），视图不绘制，只在外观、尺寸、焦点变化时推一次外观。画面内容由持有方
+ * 直接喂给渲染器（与镜像同一份差分帧）。渲染器归调用方所有：视图销毁时不释放它。
  */
 export interface ExternalTerminalRenderer {
   attach(container: HTMLElement): void;

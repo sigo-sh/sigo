@@ -1,5 +1,5 @@
-// 接缝 3 的测量工具（SIGO-182）：分布统计、本机标尺、模拟 agent 输出。标尺与输出行和 terminal-view 的
-// 性能门禁（SIGO-154，packages/terminal-view/src/testing/perf.ts）同一写法，两边的归一化值可以对照。
+// 接缝 3 的测量工具（SIGO-182）：分布统计、本机标尺、模拟 agent 输出。标尺与输出行沿用 SIGO-154 接缝 A 门禁
+// 的写法（该门禁随旧渲染器在 SIGO-187 删除），归一化值与旧基线可以对照。
 
 export interface Distribution {
   readonly p50: number;
@@ -37,21 +37,6 @@ export function distribution(samples: readonly number[]): Distribution {
 export function frame(): Promise<number> {
   return new Promise((resolve) => {
     requestAnimationFrame(() => resolve(performance.now()));
-  });
-}
-
-/**
- * 帧夹测（同 terminal-view）：先登记回调 A，再做会让视图排渲染的动作，最后登记回调 C；
- * 下一帧依次跑 A → 视图渲染 → C，C − A 就是这一帧主线程的渲染开销。
- */
-export async function probeFrame(act: () => void): Promise<number> {
-  let before = 0;
-  requestAnimationFrame(() => {
-    before = performance.now();
-  });
-  act();
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => resolve(performance.now() - before));
   });
 }
 

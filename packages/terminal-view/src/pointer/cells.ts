@@ -1,8 +1,7 @@
 // 指针层共用的格子读取：行号一律是「绝对行」（回看历史 0..len-1 之后接屏幕行），
 // 不随视口滚动变化；视口行 = 绝对行 - 回看行数 + 视口离底部的行数。
-import type { GhosttyCell } from "ghostty-web";
 
-import type { TerminalModel } from "../model.ts";
+import type { TerminalCell, TerminalModel } from "../model.ts";
 
 export interface CellPoint {
   /** 绝对行。 */
@@ -14,7 +13,7 @@ export function comparePoints(a: CellPoint, b: CellPoint): number {
   return a.row - b.row || a.col - b.col;
 }
 
-export function lineAt(terminal: TerminalModel, row: number): GhosttyCell[] | null {
+export function lineAt(terminal: TerminalModel, row: number): TerminalCell[] | null {
   const scrollback = terminal.getScrollbackLength();
   return row < scrollback ? terminal.getScrollbackLine(row) : terminal.getLine(row - scrollback);
 }
@@ -24,7 +23,7 @@ export function cellText(
   terminal: TerminalModel,
   row: number,
   col: number,
-  cell: GhosttyCell,
+  cell: TerminalCell,
 ): string {
   if (cell.width === 0) return "";
   if (cell.codepoint === 0) return " ";

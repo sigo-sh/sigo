@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TerminalHostConnection } from "../desktop/terminal-host.ts";
 import { terminalRoute } from "./host-terminal.ts";
 
-// 桌面工作台的终端只走 Rust Host（SIGO-183）：没有开关。浏览器与经中继的电脑走 Companion 内嵌 Host 的
-// 远程通道（SIGO-189），通道打不开时才退回 Companion 的流。
+// 终端只走 Host（SIGO-183 / 189 / 187）：桌面本机走桌面的 Host，浏览器与经中继的电脑走 Companion 内嵌 Host 的
+// 远程通道；打不开时报「终端 Host 不可用」，不再退回 Companion 带输出的流（渲染端已没有本地 VT）。
 
 const hello: TerminalHostGreeting = {
   kind: "hello",
@@ -39,10 +39,10 @@ describe("终端查看路径", () => {
     postMessage: () => undefined,
   };
 
-  it("浏览器里打开本机工作台（不在桌面壳）：走远程 Host 通道；打不开时退回 Companion 的流", async () => {
+  it("浏览器里打开本机工作台（不在桌面壳）：走远程 Host 通道；打不开时报终端 Host 不可用", async () => {
     expect((await terminalRoute(true, async () => remotePort)).kind).toBe("host");
-    expect(await terminalRoute(true, async () => undefined)).toEqual({ kind: "companion" });
-    expect(await terminalRoute(true)).toEqual({ kind: "companion" });
+    expect((await terminalRoute(true, async () => undefined)).kind).toBe("unavailable");
+    expect((await terminalRoute(true)).kind).toBe("unavailable");
   });
 
   it("桌面里经中继打开账号下另一台电脑：不用桌面的 Host，走远程 Host 通道", async () => {
@@ -54,7 +54,7 @@ describe("终端查看路径", () => {
     });
     expect(route.kind).toBe("host");
     expect(opened).toBe(1);
-    expect(await terminalRoute(false, async () => undefined)).toEqual({ kind: "companion" });
+    expect((await terminalRoute(false, async () => undefined)).kind).toBe("unavailable");
   });
 
   it("桌面本机、Host 握手成功：不需要任何开关就走 Host", async () => {

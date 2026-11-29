@@ -14,7 +14,7 @@ import type { CellPoint } from "./cells.ts";
 import { ContextMenuPrep } from "./context-menu.ts";
 import { LinkHover } from "./link-hover.ts";
 import type { ViewportLink } from "./link-hover.ts";
-import { encodeMouse, mouseModes, reportsMouse } from "./mouse-report.ts";
+import { mouseModes, reportsMouse } from "./mouse-report.ts";
 import type { MouseReport } from "./mouse-report.ts";
 import type { PointerPaint } from "./paint.ts";
 import { isMacPlatform } from "./platform.ts";
@@ -41,11 +41,8 @@ export interface PointerHost {
   placeCaret(): void;
   requestRender(): void;
   emitSelection(text: string): void;
-  /**
-   * 鼠标上报，算用户输入：本地编码的字节（视图自己编码时用），以及同一次上报的语义化事件
-   * （SIGO-186，交给终端 Host 编码时用）。本地编码超出坐标范围时字节为 null。
-   */
-  emitMouse(data: string | null, event: TerminalMouseEvent): void;
+  /** 鼠标上报，算用户输入：语义化事件（SIGO-186），字节由终端 Host 按程序要的上报格式编码。 */
+  emitMouse(event: TerminalMouseEvent): void;
 }
 
 type Drag =
@@ -175,9 +172,6 @@ export class PointerController {
   }
 
   /** 写入终端输出；顺带记下 OSC 8 链接的位置。 */
-  write(data: Uint8Array | string): void {
-    this.#links.write(data);
-  }
 
   /** 视口滚动后悬停的链接位置失效，等下一次移动再算。 */
   onScroll(): void {
@@ -225,15 +219,7 @@ export class PointerController {
     const modes = mouseModes(this.#host.terminal());
     if (!reportsMouse(modes, action, button)) return;
     const { col, row } = this.#cellAt(event);
-    const data = encodeMouse(modes, {
-      action,
-      button,
-      col,
-      row,
-      altKey: event.altKey,
-      ctrlKey: event.ctrlKey,
-    });
-    this.#host.emitMouse(data, this.#mouseEvent(event, action, button, col, row));
+    this.#host.emitMouse(this.#mouseEvent(event, action, button, col, row));
   }
 
   /**

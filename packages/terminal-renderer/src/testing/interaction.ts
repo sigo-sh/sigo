@@ -1,4 +1,4 @@
-// 交互图层验收夹具（SIGO-185）：在两个窗格（现有渲染器 / 新渲染器）上派发同样的鼠标与输入法事件，
+// 交互图层验收夹具（SIGO-185）：在窗格上派发鼠标与输入法事件，
 // 逐格读截图。坐标只经公开的 cellSize 与上屏元素的位置换算，与 terminal-view 的指针测试夹具同一口径。
 /// <reference types="@vitest/browser-playwright" />
 // ↑ 引入 provider 类型，让 cdp() 带上 Playwright CDPSession 的 send 签名。
@@ -9,7 +9,7 @@ import type { Pane, Pixels } from "./panes.ts";
 
 export type Rgb = readonly [number, number, number];
 
-/** 视图上屏的画面元素（现有渲染器是画布，新渲染器是装画布的容器）：指针事件挂在它上面。 */
+/** 视图上屏的画面元素（装画布的容器）：指针事件挂在它上面。 */
 export function screenOf(pane: Pane): HTMLElement {
   const screen = pane.host.querySelector("[data-terminal-view]")?.firstElementChild;
   if (!(screen instanceof HTMLElement)) throw new Error("视图里没有画面元素");
