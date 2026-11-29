@@ -5,6 +5,7 @@
 
 use std::ptr;
 
+mod history;
 mod screen;
 
 pub use screen::{Capture, Cell, Color, Cursor, CursorStyle, Width, attr};
@@ -78,7 +79,18 @@ pub fn build_info() -> BuildInfo {
 pub struct Terminal {
     raw: ffi::Terminal,
     render: screen::RenderState,
+    /// 读历史专用的第二份 render_state（视口滚到历史里读，不动 `render` 的脏行），见 `history.rs`。
+    history: screen::RenderState,
+    /// 同步输出（DEC 2026）的暂停状态；回调经 userdata 指到这里，所以放在堆上。
+    hold: Box<history::Hold>,
+    /// 历史计数的锚点：上次标记时活动区第一行（见 [`Terminal::mark_history`]）。
+    mark: history::Mark,
 }
+
+// SAFETY: libghostty-vt 的终端与 render_state 没有线程亲和（不用线程局部状态），只要求同一时刻只有一个线程
+// 操作；Terminal 的方法都要 &mut self 或只读，跨线程共享时由调用方加锁（Host 的订阅放在 Mutex 里）。
+// 回调只在本线程的 vt_write / resize 期间同步调用。
+unsafe impl Send for Terminal {}
 
 /// 镜像需要的 DEC 私有模式（输入层据此编码按键与鼠标，见 terminal-view）。
 pub const TRACKED_MODES: [u16; 13] = [
@@ -92,9 +104,14 @@ impl Terminal {
         let rc =
             unsafe { ffi::ghostty_terminal_new(ptr::null(), &mut raw, cols.max(1), rows.max(1)) };
         assert_eq!(rc, ffi::SUCCESS, "ghostty_terminal_new 失败：{rc}");
+        let render = screen::RenderState::new();
+        let hold = history::Hold::install(raw, render.handle());
         Terminal {
             raw,
-            render: screen::RenderState::new(),
+            render,
+            history: screen::RenderState::new(),
+            hold,
+            mark: history::Mark::default(),
         }
     }
 
@@ -105,8 +122,10 @@ impl Terminal {
     }
 
     /// 读一次屏幕（见 [`Capture`]）：`force_full` 时整屏，否则按脏标记只给变了的行。
+    /// 同步输出期间（[`Terminal::held`]）读的是开始前最后完成的那一帧。
     pub fn capture(&mut self, force_full: bool) -> Capture {
-        self.render.capture(self.raw, force_full)
+        let update = !self.held();
+        self.render.capture(self.raw, force_full, update)
     }
 
     /// 程序用 OSC 0/2 设的标题；没设过时为空串。
@@ -207,6 +226,7 @@ impl Terminal {
 
 impl Drop for Terminal {
     fn drop(&mut self) {
+        self.mark.free();
         // SAFETY: `raw` 由 ghostty_terminal_new 创建，只在这里释放一次。
         unsafe { ffi::ghostty_terminal_free(self.raw) }
     }
@@ -234,6 +254,14 @@ mod ffi {
     pub const RS_CURSOR: i32 = 18;
     pub const ROW_DIRTY: i32 = 1;
     pub const ROW_CELLS: i32 = 3;
+    pub const ROW_VIEWPORT_Y: i32 = 6;
+    pub const RS_OPTION_OVERSCAN: i32 = 1;
+
+    #[repr(C)]
+    pub struct Overscan {
+        pub above: u16,
+        pub below: u16,
+    }
     pub const CELL_RAW: i32 = 1;
     pub const CELL_STYLE: i32 = 2;
     pub const CELL_GRAPHEMES_LEN: i32 = 3;
@@ -402,6 +430,11 @@ mod ffi {
         pub fn ghostty_render_state_update(state: RenderState, t: Terminal) -> i32;
         pub fn ghostty_render_state_clean(state: RenderState) -> i32;
         pub fn ghostty_render_state_get(state: RenderState, data: i32, out: *mut c_void) -> i32;
+        pub fn ghostty_render_state_set(
+            state: RenderState,
+            option: i32,
+            value: *const c_void,
+        ) -> i32;
         pub fn ghostty_render_state_row_iterator_new(
             alloc: *const c_void,
             out: *mut RowIterator,

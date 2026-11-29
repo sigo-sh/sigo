@@ -1,0 +1,190 @@
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::differ::Differ;
+
+// 帧类型（ADR-0017）：1 快照、2 增量、3 尺寸、4 历史。期望值按协议字面量写，不由被测代码推导。
+const SNAPSHOT: u8 = 1;
+const DELTA: u8 = 2;
+const SIZE: u8 = 3;
+const HISTORY: u8 = 4;
+
+struct Harness {
+    session: Session,
+    sent: Arc<Mutex<Vec<Vec<u8>>>>,
+    now: Instant,
+}
+
+impl Harness {
+    fn new(paced: bool) -> Harness {
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&sent);
+        let mut session = Session::new(
+            paced,
+            Box::new(move |frame| sink.lock().unwrap().push(frame)),
+        );
+        let now = Instant::now();
+        session.attach(Differ::new(10, 3), now);
+        Harness { session, sent, now }
+    }
+
+    fn later(&mut self, ms: u64) -> Instant {
+        self.now += Duration::from_millis(ms);
+        self.now
+    }
+
+    /// 取出这段时间送出的帧类型。
+    fn take(&mut self) -> Vec<u8> {
+        self.sent
+            .lock()
+            .unwrap()
+            .drain(..)
+            .map(|frame| frame[1])
+            .collect()
+    }
+}
+
+/// 节拍模式：没收到 ready 前读线程怎么 tick 都不出帧；每个 ready 最多一批。
+#[test]
+fn paced_sessions_emit_at_most_one_batch_per_ready() {
+    let mut h = Harness::new(true);
+    h.session.write(b"hello");
+    let now = h.later(1);
+    h.session.tick(now);
+    assert_eq!(h.take(), Vec::<u8>::new(), "首批前要等一个合并间隔");
+    let now = h.later(10);
+    h.session.tick(now);
+    assert_eq!(h.take(), [SIZE, HISTORY, SNAPSHOT]);
+
+    for n in 0..100 {
+        h.session.write(format!("{n}\r\n").as_bytes());
+        let now = h.later(10);
+        h.session.tick(now);
+    }
+    assert_eq!(h.take(), Vec::<u8>::new(), "没有 ready 不出帧");
+    assert_eq!(
+        h.session.next_deadline(h.now),
+        None,
+        "没有 ready 时读线程不必定时醒"
+    );
+    let now = h.later(1);
+    h.session.ready(now);
+    let batch = h.take();
+    assert_eq!(batch.last(), Some(&DELTA));
+    assert!(batch.contains(&HISTORY));
+    let now = h.later(1);
+    h.session.ready(now);
+    assert_eq!(h.take(), Vec::<u8>::new(), "没变化时 ready 不出帧");
+    assert_eq!(h.session.stats().batches, 2);
+}
+
+/// 没开节拍的旧订阅照旧按间隔合并出帧。
+#[test]
+fn unpaced_sessions_emit_on_the_frame_interval() {
+    let mut h = Harness::new(false);
+    h.session.write(b"a");
+    let now = h.later(10);
+    h.session.tick(now);
+    assert_eq!(h.take(), [SIZE, HISTORY, SNAPSHOT]);
+    h.session.write(b"b");
+    let now = h.later(2);
+    h.session.tick(now);
+    assert_eq!(h.take(), Vec::<u8>::new());
+    let now = h.later(10);
+    h.session.tick(now);
+    assert_eq!(h.take(), [DELTA]);
+}
+
+/// 暂停期间照常吃字节但不出帧；恢复时一批整屏快照（加历史重来）。
+#[test]
+fn paused_sessions_keep_state_and_resume_with_a_snapshot() {
+    let mut h = Harness::new(true);
+    let now = h.later(10);
+    h.session.tick(now);
+    h.take();
+    h.session.pause();
+    h.session.write(b"while hidden\r\n");
+    let now = h.later(1);
+    h.session.ready(now);
+    let now = h.later(20);
+    h.session.tick(now);
+    assert_eq!(h.take(), Vec::<u8>::new());
+    let now = h.later(1);
+    h.session.resume(now);
+    assert_eq!(h.take(), [HISTORY, SNAPSHOT]);
+}
+
+/// RESIZE 之后等 core 的重画再出帧（最多 100ms），尺寸帧与快照一起出。
+#[test]
+fn resize_waits_for_the_repaint() {
+    let mut h = Harness::new(false);
+    let now = h.later(10);
+    h.session.tick(now);
+    h.take();
+    let now = h.later(1);
+    h.session.resize(20, 5, now);
+    let now = h.later(20);
+    h.session.tick(now);
+    assert_eq!(h.take(), Vec::<u8>::new(), "重画没到不出帧");
+    h.session.write(b"\x18\x1b[H\x1b[2Jrepainted");
+    let now = h.later(10);
+    h.session.tick(now);
+    assert_eq!(h.take(), [SIZE, HISTORY, SNAPSHOT]);
+
+    let now = h.later(1);
+    h.session.resize(30, 5, now);
+    let now = h.later(150);
+    h.session.tick(now);
+    assert_eq!(h.take(), [SIZE, HISTORY, SNAPSHOT], "超时后按现状出帧");
+}
+
+/// 以 CAN 开头的 DATA 是 core 的重画：下一批是整屏快照（镜像整体替换）。
+#[test]
+fn a_repaint_replaces_the_mirror_with_a_snapshot() {
+    let mut h = Harness::new(false);
+    let now = h.later(10);
+    h.session.tick(now);
+    h.take();
+    h.session.write(b"\x18\x1b[H\x1b[2Jfresh");
+    let now = h.later(10);
+    h.session.tick(now);
+    assert_eq!(h.take(), [HISTORY, SNAPSHOT]);
+}
+
+/// 流结束时不论节拍补出最后一批；之后再 ready 也不出帧。
+#[test]
+fn finishing_flushes_the_last_batch_once() {
+    let mut h = Harness::new(true);
+    let now = h.later(10);
+    h.session.tick(now);
+    h.take();
+    h.session.write(b"bye");
+    h.session.finish();
+    assert_eq!(h.take(), [DELTA]);
+    h.session.write(b"more");
+    let now = h.later(10);
+    h.session.ready(now);
+    assert_eq!(h.take(), Vec::<u8>::new());
+}
+
+/// 刷屏时单批负载有上界：几千行一次涌入，单批里历史行不超过单帧上限，整批大小与网格同量级。
+#[test]
+fn a_flood_produces_bounded_batches() {
+    let mut h = Harness::new(true);
+    let now = h.later(10);
+    h.session.tick(now);
+    h.take();
+    let line = "x".repeat(10);
+    let flood: String = (0..5_000).map(|_| format!("{line}\r\n")).collect();
+    h.session.write(flood.as_bytes());
+    let now = h.later(1);
+    h.session.ready(now);
+    assert_eq!(h.take(), [HISTORY, DELTA]);
+    // 10 列 × 256 行历史，每行一个区段：每格 2 字节 + 区段头，远小于 16 KiB。
+    assert!(
+        h.session.stats().max_batch < 16 * 1024,
+        "{:?}",
+        h.session.stats()
+    );
+}

@@ -4,6 +4,7 @@ import {
   RGB_COLOR,
   SCREEN_MODES,
   type ScreenCell,
+  type HistoryFrame,
   type ScreenCursor,
   type ScreenFrame,
 } from "./frame.ts";
@@ -11,7 +12,8 @@ import {
 // 渲染端的屏幕镜像（SIGO-179）：应用 Host 的差分帧，按现有渲染器（ghostty-web CanvasRenderer）要的行接口
 // 交出格子。不解析 VT；终端模式（应用光标键、鼠标上报、bracketed paste、备用屏）由差分帧里的模式位驱动，
 // 现有输入层照常读。React-free、DOM-free，契约测试里同一份镜像当参考镜像用。
-// 回看历史不在 v1：getScrollbackLength 恒为 0，历史追加帧由 SIGO-181 补。
+// 回看历史（SIGO-181）：历史帧按序号缓存最近的若干行（上限 `historyLimit`，按最近使用淘汰），缓存里没有的行
+// 先给空行，并经 `requestHistory` 向 Host 拉一页，页帧到了整屏重画。
 
 /** 现有渲染器要的格子形状（与 ghostty-web `GhosttyCell` 同构）。 */
 export interface MirrorCell {
@@ -58,6 +60,18 @@ function extendedColor(index: number): number {
   );
 }
 
+/** 构造镜像的选项（都可省；省掉 `requestHistory` 时缓存外的历史行恒为空行）。 */
+export interface ScreenMirrorOptions {
+  /** 缓存的历史行数上限。 */
+  readonly historyLimit?: number;
+  /** 向 Host 拉取序号 `first` 起的 `count` 行历史（Host 以页帧回）。 */
+  readonly requestHistory?: (first: number, count: number) => void;
+}
+
+/** 一次拉取的行数（与 Host 单页上限一致），按它对齐，相邻的空行合成一次请求。 */
+export const HISTORY_PAGE_LINES = 256;
+const DEFAULT_HISTORY_LIMIT = 5_000;
+
 const BLANK: ScreenCell = { text: "", width: 1, attrs: 0, fg: DEFAULT_COLOR, bg: DEFAULT_COLOR };
 
 function blankLine(cols: number): ScreenCell[] {
@@ -75,15 +89,28 @@ export class ScreenMirror {
   #full = true;
   #foreground = 0xcccccc;
   #palette: readonly number[] = XTERM_16;
+  /** Host 现有历史是 `[#oldest, #end)`；缓存按序号存其中一部分，Map 的顺序即最近使用顺序。 */
+  #oldest = 0;
+  #end = 0;
+  readonly #history = new Map<number, readonly ScreenCell[]>();
+  /** 已发出、还没回的拉取（按页对齐的首行序号）。 */
+  readonly #requested = new Set<number>();
+  readonly #historyLimit: number;
+  readonly #requestHistory: ((first: number, count: number) => void) | undefined;
 
-  constructor(cols = 1, rows = 1) {
+  constructor(cols = 1, rows = 1, options: ScreenMirrorOptions = {}) {
     this.#cols = cols;
     this.#rows = rows;
     this.#lines = Array.from({ length: rows }, () => blankLine(cols));
+    this.#historyLimit = Math.max(1, options.historyLimit ?? DEFAULT_HISTORY_LIMIT);
+    this.#requestHistory = options.requestHistory;
   }
 
-  /** 应用一份差分帧。尺寸帧清空网格等快照；快照替换整屏；增量替换给出的行。 */
-  apply(frame: ScreenFrame): void {
+  /**
+   * 应用一份帧。尺寸帧清空网格等快照；快照替换整屏；增量替换给出的行；历史帧追加、补页或重来。
+   */
+  apply(frame: ScreenFrame | HistoryFrame): void {
+    if (frame.kind === "history") return this.#applyHistory(frame);
     if (frame.cols !== this.#cols || frame.rows !== this.#rows) {
       this.#cols = frame.cols;
       this.#rows = frame.rows;
@@ -99,6 +126,48 @@ export class ScreenMirror {
     this.#cursor = frame.cursor;
     this.#modes = frame.modes;
     if (frame.title !== undefined) this.#title = frame.title;
+  }
+
+  #applyHistory(frame: HistoryFrame): void {
+    if (frame.reset) {
+      this.#history.clear();
+      this.#requested.clear();
+    }
+    if (frame.page) this.#requested.delete(frame.first - (frame.first % HISTORY_PAGE_LINES));
+    this.#oldest = frame.oldest;
+    this.#end = frame.end;
+    frame.lines.forEach((cells, index) => {
+      const sequence = frame.first + index;
+      this.#history.delete(sequence);
+      this.#history.set(sequence, cells);
+    });
+    // Host 已裁掉的行丢掉；超过上限时从最久没用的删起（Map 按插入顺序迭代，读一次就挪到末尾）。
+    for (const sequence of this.#history.keys())
+      if (sequence < this.#oldest) this.#history.delete(sequence);
+    for (const sequence of this.#history.keys()) {
+      if (this.#history.size <= this.#historyLimit) break;
+      this.#history.delete(sequence);
+    }
+    // 回看中的画面可能正显示刚到的行（页帧）或被裁掉的行：整屏重画。
+    if (frame.page || frame.reset || frame.lines.length) this.#full = true;
+  }
+
+  /** 第 `offset` 行历史（0 是最旧的一行）；缓存里没有时为 undefined，并按页发一次拉取。 */
+  #historyLine(offset: number): readonly ScreenCell[] | undefined {
+    if (this.isAlternateScreen() || offset < 0 || offset >= this.#end - this.#oldest) return;
+    const sequence = this.#oldest + offset;
+    const cells = this.#history.get(sequence);
+    if (cells) {
+      this.#history.delete(sequence);
+      this.#history.set(sequence, cells);
+      return cells;
+    }
+    const page = sequence - (sequence % HISTORY_PAGE_LINES);
+    if (this.#requestHistory && !this.#requested.has(page)) {
+      this.#requested.add(page);
+      this.#requestHistory(page, HISTORY_PAGE_LINES);
+    }
+    return undefined;
   }
 
   /** 程序设的标题（OSC 0/2）。 */
@@ -207,16 +276,33 @@ export class ScreenMirror {
     return this.#lines[row]?.[col]?.text ?? "";
   }
 
+  /** 历史行数（备用屏没有历史，为 0）。 */
   getScrollbackLength(): number {
-    return 0;
+    return this.isAlternateScreen() ? 0 : this.#end - this.#oldest;
   }
 
-  getScrollbackLine(): MirrorCell[] | null {
-    return null;
+  /** 第 `offset` 行历史（0 是最旧的一行）；还没拉到的行先给空行，到了再整屏重画。 */
+  getScrollbackLine(offset: number): MirrorCell[] | null {
+    if (offset < 0 || offset >= this.getScrollbackLength()) return null;
+    const cells = this.#historyLine(offset) ?? [];
+    return Array.from({ length: this.#cols }, (_, col) => this.#cell(cells[col] ?? BLANK));
   }
 
-  getScrollbackGraphemeString(): string {
-    return "";
+  /**
+   * 第 `offset` 行历史的文字（去行尾空白，与 {@link text} 同写法）；还没拉到时为 undefined 并发起拉取。
+   * 复制、搜索与契约测试用。
+   */
+  scrollbackText(offset: number): string | undefined {
+    if (offset < 0 || offset >= this.getScrollbackLength()) return undefined;
+    return this.#historyLine(offset)
+      ?.filter((cell) => cell.width !== 0)
+      .map((cell) => cell.text || " ")
+      .join("")
+      .trimEnd();
+  }
+
+  getScrollbackGraphemeString(offset: number, col: number): string {
+    return this.#historyLine(offset)?.[col]?.text ?? "";
   }
 
   getMode(mode: number, isAnsi = false): boolean {

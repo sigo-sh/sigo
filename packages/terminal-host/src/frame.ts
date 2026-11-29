@@ -53,6 +53,28 @@ export type ScreenFrame =
       readonly lines: readonly ScreenLine[];
     };
 
+/**
+ * 历史帧（类型 4，SIGO-181）：主屏滚出视口的行。每行历史有一个只增的序号，Host 现有历史是 `[oldest, end)`。
+ * 追加帧（`page` 为假）带其中最新的一段（`first + lines.length === end`）；页帧应渲染端的拉取请求带更旧的一段，
+ * 不改 `end`。`reset` 时渲染端先丢掉缓存的全部历史行再收（换行重排、订阅开始、恢复订阅）。
+ * 与 {@link ScreenFrame} 分开：只关心屏幕的消费方不必处理它。
+ */
+export interface HistoryFrame {
+  readonly kind: "history";
+  readonly cols: number;
+  readonly rows: number;
+  readonly reset: boolean;
+  readonly page: boolean;
+  readonly oldest: number;
+  readonly end: number;
+  readonly first: number;
+  /** 旧到新，每行是一串格子（格数一般等于 `cols`）。 */
+  readonly lines: readonly (readonly ScreenCell[])[];
+}
+
+/** Host 发来的任意一份帧。 */
+export type HostFrame = ScreenFrame | HistoryFrame;
+
 export class ScreenFrameError extends Error {
   constructor(message: string) {
     super(`差分帧不合规：${message}`);
@@ -61,7 +83,7 @@ export class ScreenFrameError extends Error {
 }
 
 const CURSOR_STYLES: readonly ScreenCursorStyle[] = ["bar", "block", "underline", "block-hollow"];
-const KINDS = { 1: "snapshot", 2: "delta", 3: "size" } as const;
+const KINDS = { 1: "snapshot", 2: "delta", 3: "size", 4: "history" } as const;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 class Reader {
@@ -101,6 +123,15 @@ class Reader {
     return value;
   }
 
+  /** u64 序号：超过 2^53 的值 JS 数字表示不了，按不合规处理。 */
+  sequence() {
+    this.#need(8);
+    const value = this.#view.getBigUint64(this.#at, true);
+    this.#at += 8;
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw new ScreenFrameError("历史序号过大");
+    return Number(value);
+  }
+
   text(length: number) {
     this.#need(length);
     const bytes = this.#bytes.subarray(this.#at, this.#at + length);
@@ -121,9 +152,7 @@ class Reader {
   }
 }
 
-function readLine(reader: Reader, cols: number, rows: number): ScreenLine {
-  const y = reader.u16();
-  if (y >= rows) throw new ScreenFrameError(`行号 ${y} 超出 ${rows} 行`);
+function readCells(reader: Reader): ScreenCell[] {
   const cells: ScreenCell[] = [];
   for (let runs = reader.u16(); runs > 0; runs--) {
     const attrs = reader.u8();
@@ -136,23 +165,54 @@ function readLine(reader: Reader, cols: number, rows: number): ScreenLine {
       cells.push({ text: reader.text(reader.u8()), width, attrs, fg, bg });
     }
   }
+  return cells;
+}
+
+function readLine(reader: Reader, cols: number, rows: number): ScreenLine {
+  const y = reader.u16();
+  if (y >= rows) throw new ScreenFrameError(`行号 ${y} 超出 ${rows} 行`);
+  const cells = readCells(reader);
   if (cells.length !== cols)
     throw new ScreenFrameError(`第 ${y} 行有 ${cells.length} 格，应为 ${cols}`);
   return { y, cells };
 }
 
-/** 解一份差分帧。 */
+function readHistory(reader: Reader, cols: number, rows: number): HistoryFrame {
+  const flags = reader.u8();
+  const oldest = reader.sequence();
+  const end = reader.sequence();
+  const first = reader.sequence();
+  const lines: ScreenCell[][] = [];
+  for (let count = reader.u16(); count > 0; count--) lines.push(readCells(reader));
+  if (!reader.done) throw new ScreenFrameError("帧尾有多余字节");
+  if (oldest > end) throw new ScreenFrameError("历史最旧序号大于末尾");
+  if (first < oldest || first + lines.length > end)
+    throw new ScreenFrameError("历史行超出 Host 现有范围");
+  const page = (flags & 2) !== 0;
+  if (!page && first + lines.length !== end) throw new ScreenFrameError("追加的历史行没有接到末尾");
+  return { kind: "history", cols, rows, reset: (flags & 1) !== 0, page, oldest, end, first, lines };
+}
+
+/** 解一份差分帧（屏幕帧）；历史帧在这里不合规，要收历史帧用 {@link decodeHostFrame}。 */
 export function decodeScreenFrame(buffer: ArrayBuffer): ScreenFrame {
+  const frame = decodeHostFrame(buffer);
+  if (frame.kind === "history") throw new ScreenFrameError("未知帧类型 4");
+  return frame;
+}
+
+/** 解 Host 发来的任意一份帧：屏幕帧或历史帧。 */
+export function decodeHostFrame(buffer: ArrayBuffer): HostFrame {
   const reader = new Reader(buffer);
   const version = reader.u8();
   if (version !== SCREEN_FRAME_VERSION) throw new ScreenFrameError(`未知版本 ${version}`);
   const code = reader.u8();
-  const kind = code === 1 || code === 2 || code === 3 ? KINDS[code] : undefined;
+  const kind = code === 1 || code === 2 || code === 3 || code === 4 ? KINDS[code] : undefined;
   if (!kind) throw new ScreenFrameError(`未知帧类型 ${code}`);
   const cols = reader.u16();
   const rows = reader.u16();
   reader.u16();
   if (!cols || !rows) throw new ScreenFrameError("网格为空");
+  if (kind === "history") return readHistory(reader, cols, rows);
   if (kind === "size") {
     if (!reader.done) throw new ScreenFrameError("尺寸帧带了多余字节");
     return { kind, cols, rows };

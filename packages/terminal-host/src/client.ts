@@ -5,9 +5,15 @@ import {
   type TerminalHostMessage,
   type TerminalHostRequest,
 } from "./contract.ts";
-import { decodeScreenFrame, ScreenFrameError, type ScreenFrame } from "./frame.ts";
+import { decodeHostFrame, ScreenFrameError, type HistoryFrame, type ScreenFrame } from "./frame.ts";
 
-export { ScreenMirror, type MirrorCell, type MirrorColors } from "./mirror.ts";
+export {
+  HISTORY_PAGE_LINES,
+  ScreenMirror,
+  type MirrorCell,
+  type MirrorColors,
+  type ScreenMirrorOptions,
+} from "./mirror.ts";
 
 // 渲染端（浏览器环境）接终端 Host 端口的流程，React-free。端口由桌面 preload 转进页面（ADR-0017）。
 
@@ -64,21 +70,45 @@ export type TerminalSubscriptionEnd =
 export interface TerminalSubscriptionHandlers {
   /** 一份已解码的差分帧（尺寸帧、整屏快照或增量），按 Host 发出的顺序；`bytes` 是帧的线上字节数。 */
   frame(frame: ScreenFrame, bytes: number): void;
+  /**
+   * 一份历史帧（SIGO-181）。给了这个回调才向 Host 要历史帧；与屏幕帧按 Host 发出的顺序交错到达。
+   */
+  history?(frame: HistoryFrame, bytes: number): void;
   /** 订阅结束，之后不再有帧。 */
   end(reason: TerminalSubscriptionEnd): void;
 }
 
+export interface TerminalSubscriptionOptions {
+  /**
+   * 开节拍（SIGO-181）：收到帧后在下一个显示帧调 `tick`，由它向 Host 发 `ready`，Host 每个 `ready` 最多推一批帧，
+   * 渲染端帧率就是推帧的上限。传 `requestAnimationFrame` 一类的调度函数；省略时按 Host 的固定间隔合并。
+   */
+  schedule?: (tick: () => void) => void;
+}
+
+/** 一条订阅：调用它取消（取消后不再回调），另有暂停、恢复与拉取历史（SIGO-181）。 */
+export type TerminalSubscription = (() => void) & {
+  /** 窗格隐藏：Host 照常维护状态但不推帧。 */
+  pause(): void;
+  /** 窗格显示：Host 先推整屏快照与历史重来。 */
+  resume(): void;
+  /** 拉取序号 `first` 起的 `count` 行历史（Host 以页帧回，交给 `history` 回调）。 */
+  requestHistory(first: number, count: number): void;
+};
+
 /**
  * 在 Host 端口上订阅一个终端（observe）。同一条端口可以同时有多个订阅，各自以随机 id 区分。
- * 返回取消函数：取消后不再回调。帧按外部输入校验，不合规时退订并以 `invalid` 结束。
+ * 返回取消函数（带暂停、恢复与拉历史）：取消后不再回调。帧按外部输入校验，不合规时退订并以 `invalid` 结束。
  */
 export function subscribeTerminal(
   port: TerminalHostClientPort,
   terminal: { readonly coreId: string; readonly address: string },
   handlers: TerminalSubscriptionHandlers,
-): () => void {
+  { schedule }: TerminalSubscriptionOptions = {},
+): TerminalSubscription {
   const id = crypto.randomUUID();
   let open = true;
+  let ticking = false;
   const request = (message: TerminalHostRequest) => port.postMessage(message);
   const finish = (reason: TerminalSubscriptionEnd) => {
     if (!open) return;
@@ -86,28 +116,55 @@ export function subscribeTerminal(
     port.removeEventListener("message", listener);
     handlers.end(reason);
   };
+  // 一个显示帧里收到的多份帧只回一次 ready：Host 那边每个 ready 最多推一批。
+  const scheduleReady = () => {
+    if (!schedule || ticking) return;
+    ticking = true;
+    schedule(() => {
+      ticking = false;
+      if (open) request({ kind: "ready", id });
+    });
+  };
   const listener = (event: Event) => {
     const message = terminalHostMessageSchema.safeParse("data" in event ? event.data : undefined);
     if (!open || !message.success || message.data.id !== id) return;
     if (message.data.kind === "end") return finish(message.data.reason);
-    let frame: ScreenFrame;
+    let frame: ScreenFrame | HistoryFrame;
     try {
-      frame = decodeScreenFrame(message.data.frame);
+      frame = decodeHostFrame(message.data.frame);
     } catch (error) {
       if (!(error instanceof ScreenFrameError)) throw error;
       console.error(error);
       request({ kind: "unsubscribe", id });
       return finish("invalid");
     }
-    handlers.frame(frame, message.data.frame.byteLength);
+    scheduleReady();
+    const bytes = message.data.frame.byteLength;
+    if (frame.kind === "history") handlers.history?.(frame, bytes);
+    else handlers.frame(frame, bytes);
   };
   port.addEventListener("message", listener);
   port.start();
-  request({ kind: "subscribe", id, ...terminal });
-  return () => {
+  request({
+    kind: "subscribe",
+    id,
+    ...terminal,
+    ...(schedule && { paced: true }),
+    ...(handlers.history && { history: true }),
+  });
+  const stop = () => {
     if (!open) return;
     open = false;
     port.removeEventListener("message", listener);
     request({ kind: "unsubscribe", id });
   };
+  const control = (message: TerminalHostRequest) => {
+    if (open) request(message);
+  };
+  return Object.assign(stop, {
+    pause: () => control({ kind: "pause", id }),
+    resume: () => control({ kind: "resume", id }),
+    requestHistory: (first: number, count: number) =>
+      control({ kind: "history", id, first, count }),
+  });
 }

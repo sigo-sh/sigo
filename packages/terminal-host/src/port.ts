@@ -4,7 +4,7 @@ import {
   type TerminalHostGreeting,
   type TerminalHostMessage,
 } from "./contract.ts";
-import type { LoadedTerminalHost } from "./native.ts";
+import type { LoadedTerminalHost, NativeObservation } from "./native.ts";
 
 /**
  * Host 一侧的端口：Electron utilityProcess 里的 `MessagePortMain`（EventEmitter，`message` 事件给 `{ data }`），
@@ -24,6 +24,12 @@ export interface ServeOptions {
    */
   sockets?: () => Promise<readonly string[]>;
 }
+
+/** 帧头第二个字节是帧类型；4 = 历史帧（ADR-0017，SIGO-181）。 */
+const HISTORY_FRAME = 4;
+
+/** 一条订阅在 Host 侧的控制面：原生订阅建好之前先记下暂停状态，建好后补上。 */
+type Controls = Pick<NativeObservation, "close" | "ready" | "pause" | "resume" | "requestHistory">;
 
 /** 原生帧可能是池化 Buffer 的一段：拷成恰好大小的 ArrayBuffer 再发（MessagePortMain 只能转移端口，帧按值克隆）。 */
 function ownBuffer(frame: Uint8Array): ArrayBuffer {
@@ -46,17 +52,29 @@ export function serveTerminalHostPort(
     host.kind === "loaded"
       ? { kind: "hello", protocol: TERMINAL_HOST_PROTOCOL, host: host.info }
       : { kind: "unavailable", reason: host.reason };
-  const observations = new Map<string, { close(): void }>();
+  const observations = new Map<string, Controls>();
   let closed = false;
   const send = (message: TerminalHostMessage) => {
     if (!closed) port.postMessage(message);
   };
 
-  async function subscribe(id: string, coreId: string, address: string) {
+  async function subscribe(
+    id: string,
+    coreId: string,
+    address: string,
+    { paced = false, history = false }: { paced?: boolean; history?: boolean },
+  ) {
     if (host.kind !== "loaded") return send({ kind: "end", id, reason: "unavailable" });
-    // 解析 socket 期间先占住 id：重复订阅不重复连，期间取消也作数。
+    // 解析 socket 期间先占住 id：重复订阅不重复连，期间取消、暂停也作数（节拍与拉历史这时没有意义，丢掉）。
     let cancelled = false;
-    const placeholder = { close: () => (cancelled = true) };
+    let paused = false;
+    const placeholder: Controls = {
+      close: () => (cancelled = true),
+      pause: () => (paused = true),
+      resume: () => (paused = false),
+      ready: () => undefined,
+      requestHistory: () => undefined,
+    };
     observations.set(id, placeholder);
     const paths = await sockets().catch(() => []);
     if (closed) return;
@@ -64,11 +82,22 @@ export function serveTerminalHostPort(
       if (observations.get(id) === placeholder) observations.delete(id);
       return send({ kind: "end", id, reason: "cancelled" });
     }
-    const observation = host.native.observeTerminal(paths, coreId, address, (event) => {
-      if (event.kind === "frame") return send({ kind: "frame", id, frame: ownBuffer(event.frame) });
-      if (observations.get(id) === observation) observations.delete(id);
-      send({ kind: "end", id, reason: event.reason });
-    });
+    const observation = host.native.observeTerminal(
+      paths,
+      coreId,
+      address,
+      (event) => {
+        if (event.kind === "frame") {
+          // 没要历史的订阅（旧渲染端）不收历史帧。
+          if (!history && event.frame[1] === HISTORY_FRAME) return;
+          return send({ kind: "frame", id, frame: ownBuffer(event.frame) });
+        }
+        if (observations.get(id) === observation) observations.delete(id);
+        send({ kind: "end", id, reason: event.reason });
+      },
+      { paced },
+    );
+    if (paused) observation.pause();
     observations.set(id, observation);
   }
 
@@ -76,12 +105,23 @@ export function serveTerminalHostPort(
     const request = terminalHostRequestSchema.safeParse(data);
     // 不合规的请求不回：端口上只有本页这一个对端，回错误码没人能处理。
     if (!request.success) return;
-    if (request.data.kind === "subscribe") {
-      const { id, coreId, address } = request.data;
-      if (!observations.has(id)) void subscribe(id, coreId, address);
-    } else {
-      observations.get(request.data.id)?.close();
+    const { data: message } = request;
+    if (message.kind === "subscribe") {
+      const { id, coreId, address, paced, history } = message;
+      if (!observations.has(id))
+        void subscribe(id, coreId, address, {
+          ...(paced !== undefined && { paced }),
+          ...(history !== undefined && { history }),
+        });
+      return;
     }
+    const observation = observations.get(message.id);
+    if (!observation) return;
+    if (message.kind === "unsubscribe") observation.close();
+    else if (message.kind === "ready") observation.ready();
+    else if (message.kind === "pause") observation.pause();
+    else if (message.kind === "resume") observation.resume();
+    else observation.requestHistory(message.first, message.count);
   });
   port.on("close", () => {
     closed = true;
