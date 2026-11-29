@@ -106,6 +106,16 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **中继隧道的后续请求**：中继本来就双向转发；HPKE exporter 另派生一把 `Sigo relay v1 follow-up` 密钥（独立计数器），浏览器在响应头之后用它加密 `{path, body}` 继续发请求，Companion 按序转给本机接口、沿用这条隧道的会话、不回响应（失败即关隧道）。只允许 `/api/terminal/screen/update`（`TUNNEL_FOLLOW_UP_PATHS`）。确认和按键因此不用每次重新握手。
 - **Worker**：浏览器一侧的隧道（WebSocket、HPKE 握手与 AES-GCM 帧解密，都是 WebCrypto）、deflate 解压（`DecompressionStream`）与记录解码都在专用 Worker 里（`apps/web/src/features/environment/screen-channel.worker.ts`），主线程只收解好的端口消息，帧以转移方式交出；对页面它就是一条终端 Host 端口，`subscribeTerminal`、镜像、渲染器、`HostInput` 与桌面同一套。
 - **已知限制**：差分帧还不带 OSC 8 超链接（桌面自 SIGO-183 起同样），浏览器与经中继的电脑上 ⌘ / Ctrl + 点击打不开链接；补上帧格式后恢复。
+- **输入后立即放行（SIGO-191）**：远端的 input / key / mouse 交给 Host 后，`RemotePacer.nudge` 让这个订阅的下一次放行不等 16ms 间隔（只一次，在途预算照样守），回显不排在节流后面。
+
+## 本地预测回显（SIGO-191）
+
+高延迟时打出的字先在渲染端以预测样式画出，参照 mosh 的预测与确认；挂在 `HostInput` 上，远程与桌面同一处（`apps/web/src/features/workbench/local-echo.ts`）。
+
+- **何时开**：往返 = 按键投进端口到收到 Host 的 `written` 回执（渲染端同一时钟，不用 `written.at` 的 Companion 墙钟），平滑后高过 30ms 开始预测、低于 20ms 停。桌面本机与回环工作台往返约 1ms，不预测。
+- **预测什么**：没有 Ctrl / Alt / Super 的单个窄字符（`key.text`，宽字符、表情、组合字素不预测）；退格撤掉本轮最后一个未确认的预测；光标藏着（TUI 自己画光标）、落到最后一列时不预测。
+- **轮与确认**：回车、方向键、Ctrl 组合、粘贴 / 输入法提交、鼠标按下开新一轮。新一轮的预测先是试探、不画，其中一个被程序回显确认后这一轮才画出来，所以密码提示、vim 普通模式这类不回显的场景什么都不画。预测只在收到它的 `written` 之后才拿屏幕核对：格子上是预测的字即确认；光标已越过它还不是即猜错，整批撤回并开新一轮；`written` 之后 max(500ms, 2 个往返) 仍没回显同样撤回。尺寸帧、`unsent` 也撤回。
+- **画法**：预测随交互图层（`ExternalRendererOverlay.prediction`）推给渲染器，由渲染器画（ADR-0018）；核对在镜像应用屏幕帧之后、视图 `refresh` 之前，确认的那一帧里预测与真实格子同一任务交给 Worker，不闪。没有外部渲染器（现有 Canvas 渲染器）时不画预测。
 
 ## 考虑过的方案
 

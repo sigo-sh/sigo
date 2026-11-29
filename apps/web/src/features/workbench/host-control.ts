@@ -11,6 +11,7 @@ import {
 
 import type { LatencyTracer } from "../dev-hud/latency-trace.ts";
 import type { TerminalSubscription } from "./host-terminal.ts";
+import type { LocalEcho } from "./local-echo.ts";
 
 // 终端 Host 路径上的输入与接管（SIGO-180，ADR-0017「输入与接管走端口」）：按键、粘贴、尺寸经订阅的那条
 // MessagePort 直达 Host，Host 在同一条 core 连接上写。接管判断仍在工作台（terminal-observer），这里只记
@@ -50,11 +51,19 @@ export class HostInput {
   readonly #tracer: LatencyTracer;
   readonly #report: HostInputReport;
   readonly #encoder = new TextEncoder();
+  /** 本地预测回显（SIGO-191）：远程与桌面同一处挂；桌面往返低，预测自己不开。 */
+  readonly #echo: LocalEcho | undefined;
 
-  constructor(subscription: TerminalSubscription, tracer: LatencyTracer, report: HostInputReport) {
+  constructor(
+    subscription: TerminalSubscription,
+    tracer: LatencyTracer,
+    report: HostInputReport,
+    echo?: LocalEcho,
+  ) {
     this.#subscription = subscription;
     this.#tracer = tracer;
     this.#report = report;
+    this.#echo = echo;
   }
 
   /** 能直接写：通道开着且窗格没隐藏。 */
@@ -84,7 +93,9 @@ export class HostInput {
       return 0;
     }
     this.#tracer.mark(trace, "send", performance.now());
-    this.#inputs.set(this.#subscription.input(bytes), { value, trace });
+    const seq = this.#subscription.input(bytes);
+    this.#inputs.set(seq, { value, trace });
+    this.#echo?.interrupt(seq);
     this.sent++;
     return bytes.length;
   }
@@ -99,6 +110,8 @@ export class HostInput {
       ? this.#subscription.key(event.key)
       : this.#subscription.mouse(event.mouse);
     this.#inputs.set(seq, { value, trace });
+    if (event.key) this.#echo?.key(event.key, seq);
+    else if (event.mouse.action === "press") this.#echo?.interrupt(seq);
     this.sent++;
   }
 
@@ -140,6 +153,7 @@ export class HostInput {
 
   /** `seq` 已写进 core；`at` 是 Host 的墙钟毫秒，换到本页时基作为 `core` 点位。 */
   onWritten(seq: number, at: number): void {
+    this.#echo?.written(seq);
     const input = this.#take(seq);
     if (!input) return;
     this.#tracer.settleCore(input.trace, at - performance.timeOrigin);
@@ -148,10 +162,21 @@ export class HostInput {
 
   /** `seq` 没有发出。 */
   onUnsent(seq: number): void {
+    this.#echo?.unsent(seq);
     const input = this.#take(seq);
     if (!input) return;
     this.#tracer.abandon(input.trace);
     this.#report.unsent(input.value);
+  }
+
+  /** 镜像应用了一份屏幕帧（在视图重画之前调）：预测回显据此确认或撤回。 */
+  onScreenFrame(): void {
+    this.#echo?.frame();
+  }
+
+  /** 网格尺寸变了：已画的预测位置作废。 */
+  onScreenResize(): void {
+    this.#echo?.reset();
   }
 
   /** 该不该给 Companion 报一次「经 Sigo 输入」（节流）；该报时记下时间。 */

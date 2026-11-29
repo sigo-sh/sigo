@@ -1,10 +1,12 @@
 import type { TerminalKeyEvent, TerminalMouseEvent } from "@sigo/terminal-host/client";
+import type { TerminalPrediction } from "@sigo/terminal-view";
 import type { TerminalControlEvent } from "@sigo/terminals/contract";
 import { describe, expect, it } from "vitest";
 
 import { createLatencyTracer } from "../dev-hud/latency-trace.ts";
 import { HostInput } from "./host-control.ts";
 import type { TerminalSubscription } from "./host-terminal.ts";
+import { LocalEcho, type LocalEchoScreen } from "./local-echo.ts";
 
 const OLD = "00000000-0000-4000-8000-000000000001";
 const NEW = "00000000-0000-4000-8000-000000000002";
@@ -171,5 +173,71 @@ describe("Host 路径上的输入与接管", () => {
     expect(input.activityDue(10_000)).toBe(true);
     expect(input.activityDue(10_500)).toBe(false);
     expect(input.activityDue(11_000)).toBe(true);
+  });
+
+  it("预测回显（SIGO-191）挂在 Host 输入上：按键喂预测、回执量往返、屏幕帧核对，文本输入开新一轮", () => {
+    const { subscription } = fakeSubscription();
+    let now = 0;
+    let line = " ".repeat(10);
+    const cursor = { x: 0, y: 0, visible: true };
+    const screen: LocalEchoScreen = {
+      getCursor: () => ({ ...cursor }),
+      getDimensions: () => ({ cols: 10, rows: 2 }),
+      getLine: (y) =>
+        y === 0
+          ? line.split("").map((char) => ({
+              codepoint: char === " " ? 0 : (char.codePointAt(0) ?? 0),
+              fg_r: 0,
+              fg_g: 0,
+              fg_b: 0,
+              bg_r: 0,
+              bg_g: 0,
+              bg_b: 0,
+              flags: 0,
+              width: 1,
+              hyperlink_id: 0,
+              grapheme_len: 0,
+            }))
+          : null,
+      getGraphemeString: () => "",
+    };
+    const shown: (TerminalPrediction | null)[] = [];
+    const echo = new LocalEcho(screen, {
+      now: () => now,
+      setTimer: () => 0,
+      clearTimer: () => undefined,
+      onChange: (prediction) => shown.push(prediction),
+    });
+    const input = new HostInput(
+      subscription,
+      createLatencyTracer({ enabled: false }),
+      { accepted: () => undefined, unsent: () => undefined },
+      echo,
+    );
+    input.take({ cols: 10, rows: 2 }, OLD);
+    const typed = (text: string) => ({
+      key: { action: "press" as const, code: "KeyA", mods: 0, text },
+    });
+    // 第 0 段：回车，150ms 后回执到（量出往返）；第 1 段：a，回执后程序回显、帧到。
+    input.sendEvent({ key: { action: "press", code: "Enter", mods: 0 } }, "\r");
+    now += 150;
+    input.onWritten(0, performance.timeOrigin);
+    input.sendEvent(typed("a"), "a");
+    now += 150;
+    input.onWritten(1, performance.timeOrigin);
+    line = "a" + line.slice(1);
+    cursor.x = 1;
+    input.onScreenFrame();
+    input.sendEvent(typed("b"), "b");
+    expect(shown.at(-1)).toEqual({
+      cells: [{ col: 1, row: 0, text: "b" }],
+      cursor: { col: 2, row: 0 },
+    });
+    // 粘贴（文本输入）之后的字先试探；尺寸帧撤掉已画的预测。
+    input.send("xyz");
+    input.sendEvent(typed("c"), "c");
+    expect(shown.at(-1)?.cells.map((cell) => cell.text)).toEqual(["b"]);
+    input.onScreenResize();
+    expect(shown.at(-1)).toBeNull();
   });
 });

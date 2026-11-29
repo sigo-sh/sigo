@@ -53,6 +53,7 @@ import {
   terminalRoute,
   type HostTerminalRoute,
 } from "./host-terminal.ts";
+import { LocalEcho } from "./local-echo.ts";
 import {
   PaneControl,
   PaneGrid,
@@ -844,12 +845,15 @@ export function TerminalObserver({
             const grid = mirror.getDimensions();
             const terminal = viewer.terminal;
             if (frame.kind === "size") {
+              viewer.host?.onScreenResize();
               setGrid(grid);
               if (terminal) terminal.resize(grid.cols, grid.rows);
               return;
             }
             const tracer = latencyTracer();
             const echoed = tracer.echo(viewer, performance.now());
+            // 预测回显（SIGO-191）先按新屏幕核对，视图 refresh 时与这一帧同一任务推出图层。
+            viewer.host?.onScreenFrame();
             if (terminal) terminal.refresh();
             else {
               setGrid(grid);
@@ -869,10 +873,25 @@ export function TerminalObserver({
         },
       );
       viewer.hostFeed = subscription;
-      viewer.host = new HostInput(subscription, latencyTracer(), {
-        accepted: (value) => reportHostInput(viewer, "accepted", value),
-        unsent: (value) => reportHostInput(viewer, "unsent", value),
+      // 本地预测回显（SIGO-191）：往返高时才开（远程经中继）；桌面本机往返约 1ms，不会预测。
+      const echo = new LocalEcho(mirror, {
+        now: () => performance.now(),
+        setTimer: (run, ms) => setTimeout(run, ms),
+        clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+        onChange: (prediction) => {
+          if (!signal.aborted) viewer.terminal?.setPrediction(prediction);
+        },
       });
+      viewer.host = new HostInput(
+        subscription,
+        latencyTracer(),
+        {
+          accepted: (value) => reportHostInput(viewer, "accepted", value),
+          unsent: (value) => reportHostInput(viewer, "unsent", value),
+        },
+        echo,
+      );
+      signal.addEventListener("abort", () => echo.dispose(), { once: true });
       if (!viewer.visible) subscription.pause();
       signal.addEventListener("abort", subscription, { once: true });
       // 渲染器跟视图同生命周期（卸下时释放），不随连接结束：远端电脑失联时最后一帧要留着调暗（DeskStatePanes）。
