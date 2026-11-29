@@ -314,6 +314,26 @@ export async function startCore(
           if (method === "terminal.kill") terminal.state = "finished";
           else terminals.splice(index, 1);
           reply(method === "terminal.kill" ? terminal : { removed: terminal.address });
+        } else if (method === "terminal.label") {
+          // 停放窗格清共享标签（SIGO-197）：`key=` 移除，其余设置。
+          const terminal = terminals.find(({ address }) => address === params.terminal);
+          if (!terminal) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "not_found" } },
+              }) + "\n",
+            );
+            continue;
+          }
+          const labels = { ...terminal.labels };
+          for (const [key, value] of Object.entries(params.labels as Record<string, string>)) {
+            if (value) labels[key] = value;
+            else delete labels[key];
+          }
+          terminal.labels = labels;
+          reply({ address: terminal.address, state: terminal.state, labels });
         } else if (method === "events.subscribe") {
           // Companion 的 Agent 投影订阅：给快照后保持连接，不再发事件。没给 `agent` 时夹具终端不上报状态，
           // 带前台进程的 live 终端进 Inbox 降级列表（侧栏里打开终端的入口）；给了就作为一条 Agent 条目进 Inbox。
