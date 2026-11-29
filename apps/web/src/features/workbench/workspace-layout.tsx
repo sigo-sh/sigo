@@ -24,7 +24,12 @@ import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
-import { pendingPaneFocus, requestPaneFocus, useProvideSplitBeside } from "./pane-requests.ts";
+import {
+  pendingPaneFocus,
+  requestPaneFocus,
+  subscribePaneFocusRequests,
+  useProvideSplitBeside,
+} from "./pane-requests.ts";
 import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
 import { retainedTabLimits, useRetainedTabs } from "./retained-tabs.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
@@ -204,6 +209,17 @@ function CoreWorkspace({
       remembered: next.tabId ? new Map(remembered).set(next.spaceId, next.tabId) : remembered,
     }));
   }
+
+  // 挂载之后到达的窗格聚焦请求（工作树入口进入已有 Space）：先切到目标窗格所在的标签，
+  // 否则主区可能停在另一个标签、目标窗格没挂载，焦点掉到 body 而请求一直残留（SIGO-199 review K3）。
+  const onPaneFocusRequest = useEffectEvent((paneId: string) => {
+    if (!space) return;
+    const targetTab = space.tabs.find(({ root }) => containsPane(root, paneId));
+    if (!targetTab) return;
+    select({ spaceId: space.id, tabId: targetTab.id, paneId });
+    focusPane(paneId);
+  });
+  useEffect(() => subscribePaneFocusRequests(onPaneFocusRequest), []);
 
   function submit(intent: LayoutIntent, onApplied?: () => void) {
     if (!layout.data || disabled) return;

@@ -8,6 +8,8 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 // - 终端页聚焦：Inbox 点开、⌘K 选中的终端在单个终端页挂上后拿到焦点（终端页可能等目录重读完才挂上）。
 
 const listeners = new Set<() => void>();
+/** 挂载中的主区订阅新到的聚焦请求：请求时先切到目标窗格所在的标签（SIGO-199 review K3）。 */
+const focusRequests = new Set<(paneId: string) => void>();
 
 function notify() {
   for (const listener of listeners) listener();
@@ -24,6 +26,13 @@ let focusRequest: string | undefined;
 export function requestPaneFocus(paneId: string): void {
   focusRequest = paneId;
   notify();
+  for (const listener of focusRequests) listener(paneId);
+}
+
+/** 主区订阅挂载之后到达的聚焦请求；卸载时取消订阅。 */
+export function subscribePaneFocusRequests(listener: (paneId: string) => void): () => void {
+  focusRequests.add(listener);
+  return () => focusRequests.delete(listener);
 }
 
 /** 当前等着拿焦点的窗格 id（不订阅；窗格区挂上时据此选中新窗格所在的标签）。 */

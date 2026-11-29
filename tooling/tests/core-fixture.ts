@@ -62,7 +62,8 @@ export async function startCore(
   }: {
     mode?: ProbeMode;
     agent?: FixtureAgent;
-    extraTerminals?: readonly string[];
+    /** 额外终端；可给启动目录（真实 core 用 --cwd，夹具写进 terminal.get 的 cwd）。 */
+    extraTerminals?: readonly (string | { name: string; cwd: string })[];
     /** 只对真实 core 生效：按名字起刷屏终端（flood.py），`history` 行长历史后每秒 `rate` 字节。 */
     floods?: readonly { name: string; history: number; rate: number }[];
     /** 头几次 `terminal.run` 以失败回复（模拟 shell 启动失败）；只对夹具生效。 */
@@ -112,13 +113,16 @@ export async function startCore(
         ),
       );
       expect(address).toBe("t7");
-      const extraAddresses = extraTerminals.map((label, index) => {
+      const extraAddresses = extraTerminals.map((extra, index) => {
+        const label = typeof extra === "string" ? extra : extra.name;
+        const cwd = typeof extra === "string" ? undefined : extra.cwd;
         const { address } = JSON.parse(
           run(
             "run",
             "--bg",
             "--no-parent",
             "--no-notify",
+            ...(cwd ? ["--cwd", cwd] : []),
             "--name",
             label,
             "python3",
@@ -201,10 +205,11 @@ export async function startCore(
     cwd?: string | null;
     labels?: Record<string, string>;
   };
-  const extra = extraTerminals.map((name, index): FixtureTerminal => ({
+  const extra = extraTerminals.map((terminal, index): FixtureTerminal => ({
     address: `t${index + 8}`,
-    name,
+    name: typeof terminal === "string" ? terminal : terminal.name,
     state: "live",
+    ...(typeof terminal !== "string" && { cwd: terminal.cwd }),
   }));
   const terminals: FixtureTerminal[] = [{ address: "t7", name, state: "live" }, ...extra];
   const runs: FixtureTerminal[] = [];

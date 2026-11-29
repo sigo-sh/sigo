@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import type { ComputerSpace } from "./computer-spaces.ts";
 import {
+  gestureCreation,
   spaceAtCheckout,
   worktreeBase,
   worktreeChoices,
@@ -49,6 +50,23 @@ describe("spaceAtCheckout", () => {
 
   test("另一台 core 上的同一路径不算同一个检出", () => {
     expect(spaceAtCheckout(spaces, "core-a", "/r/sigo")?.spaceId).not.toBe("sp-other-core");
+  });
+
+  test("投影这一轮算不出时按 Space 的 folder 认出检出，避免重复建 Space（review K4）", () => {
+    const pending: ComputerSpace = {
+      coreId: "core-a",
+      spaceId: "sp-pending",
+      name: "暂时读不到",
+      core: undefined,
+      folder: "/r/sigo.worktrees/sigo-3/src",
+      nested: false,
+    };
+    expect(spaceAtCheckout([pending], "core-a", "/r/sigo.worktrees/sigo-3")?.spaceId).toBe(
+      "sp-pending",
+    );
+    expect(spaceAtCheckout([pending], "core-a", "/r/sigo")).toBeUndefined();
+    // 路径段比较：前缀相同的另一个目录不算这个检出。
+    expect(spaceAtCheckout([pending], "core-a", "/r/sigo.worktrees/sigo-30")).toBeUndefined();
   });
 });
 
@@ -100,5 +118,23 @@ describe("worktreeBase", () => {
       "/r/sigo",
     );
     expect(worktreeBase(undefined, choices)).toBeUndefined();
+  });
+});
+
+describe("gestureCreation", () => {
+  const existing = { path: "/r/sigo", name: "", branch: "" };
+  const worktree = { path: "/r/sigo", name: "sigo-3", branch: "feat/sigo-3" };
+
+  test("同一个请求内容重试复用 id，换了检出或名字/分支就换新 id（review K5）", () => {
+    let next = 0;
+    const newId = () => `id-${++next}`;
+    const first = gestureCreation(undefined, existing, newId);
+    expect(gestureCreation(first, existing, newId)).toBe(first);
+    const moved = gestureCreation(first, { path: "/r/sigo-feat", name: "", branch: "" }, newId);
+    expect(moved.id).not.toBe(first.id);
+    const renamed = gestureCreation(first, { ...worktree, name: "other" }, newId);
+    expect(renamed.id).not.toBe(first.id);
+    // 同名工作树的同一次请求仍复用。
+    expect(gestureCreation(first, worktree, newId)).not.toBe(first);
   });
 });

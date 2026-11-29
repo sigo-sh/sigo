@@ -342,7 +342,8 @@ export const TERMINAL_NAME_LABEL = "sigo.name";
 /** 环境一侧开终端的能力：解析工作树、经 core run 开终端、收回终端。 */
 export interface TerminalLauncher {
   /**
-   * 工作树标识对应的 cwd。`space` 为 undefined 表示新 Space（还没有仓库）。
+   * 工作树标识对应的 cwd。`space` 为 undefined 表示新 Space（还没有仓库）：
+   * 工作树入口打开一个已有检出但还没有 Space 时，标识是那个检出目录，环境必须核对它仍然存在；
    * 标识不属于该 Space 所在仓库（或 Space 没有仓库却给了标识）时返回 undefined。
    */
   cwd(space: Space | undefined, worktree: string | null): Promise<string | undefined>;

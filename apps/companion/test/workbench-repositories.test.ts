@@ -1,8 +1,12 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import type { RepositoryProjection } from "@sigo/environment/contract";
 import type { LayoutDocument } from "@sigo/layout/contract";
 import { expect, test } from "vitest";
 
-import { projectSpaceRepositories } from "../src/workbench.ts";
+import { coreTerminalLauncher, projectSpaceRepositories } from "../src/workbench.ts";
 
 // SIGO-198 review J4：落点不可用的 Space 记进 pending，客户端据此暂不写回顺序；
 // 落点已知但不在 Git 仓库里的 Space 不属于 pending，仍按顶层归组。
@@ -62,4 +66,27 @@ test("落点未知记 pending；已知不在 Git 的 Space 不算 pending", asyn
   const result = await projectSpaceRepositories(repositories, "core-1", layout);
   expect(Object.keys(result.repositories).sort()).toEqual(["sp-0", "sp-3"]);
   expect(result.pending).toEqual(["sp-1"]);
+});
+
+test("新 Space 的 worktree 是明确检出：目录还在才接受，已删目录不退回主目录（SIGO-199 review K2）", async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "sigo-worktree-cwd-")));
+  const home = join(root, "home");
+  const checkout = join(root, "checkout");
+  mkdirSync(home);
+  mkdirSync(checkout);
+  try {
+    const launcher = coreTerminalLauncher(
+      {} as Parameters<typeof coreTerminalLauncher>[0],
+      undefined,
+      "core-1",
+      new AbortController().signal,
+      home,
+    );
+    expect(await launcher.cwd(undefined, checkout)).toBe(checkout);
+    expect(await launcher.cwd(undefined, join(root, "gone"))).toBeUndefined();
+    // 没有 worktree 标识时仍是主目录：组头「＋」的焦点目录不可用要按父票语义回退（SIGO-197）。
+    expect(await launcher.cwd(undefined, null)).toBe(home);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

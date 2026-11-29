@@ -29,3 +29,4 @@ SIGO-198 之后侧栏只列共享布局里的真实 Space，并按 Space 实际�
 - 工作树弹窗必须只列当前 Space 仓库投影里的 `worktrees`，不为任意目录造条目。
 - 已有 Space 的检出点击后不发出 `create-terminal`；测试用 core 的终端数量和 `runs` 核对。
 - 新建工作树的请求必须带当前检出的 `folder` / `worktree` 基准；失败重试复用同一 creation id，成功后只有一个目标 Space 和一个首个 shell。
+- 进入已有 Space 时先切到目标窗格所在的标签再聚焦，聚焦请求兑现后必须撤掉；`prunable` 的检出不得出现在列表里，已删目录被选中时只报错、不新建 Space。

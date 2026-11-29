@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { RepositoryProjection } from "@sigo/environment/contract";
-import { RepositoryProjector } from "@sigo/environment/server";
+import { parseWorktreeList, RepositoryProjector } from "@sigo/environment/server";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 // 仓库投影组件接临时真实仓库（ADR-0009）：分支、工作树、落后数，以及切分支、上游新提交、cwd 变化后更新；
@@ -236,3 +236,18 @@ test("恶意仓库 config 不被执行：fsmonitor、hooks、外部 diff、textc
   );
   // 这条用例串行跑十几条真实 git 命令并触发陷阱脚本，全量测试并发时超过默认 20 秒。
 }, 60_000);
+
+test("prunable 的检出（目录已删）从工作树列表里丢掉", () => {
+  const output = [
+    "worktree /r/sigo",
+    "HEAD 1111111111111111111111111111111111111111",
+    "branch refs/heads/main",
+    "",
+    "worktree /r/sigo-doomed",
+    "HEAD 2222222222222222222222222222222222222222",
+    "branch refs/heads/doomed",
+    "prunable gitdir file points to non-existent location",
+    "",
+  ].join("\0");
+  expect(parseWorktreeList(output).map(({ path }) => path)).toEqual(["/r/sigo"]);
+});

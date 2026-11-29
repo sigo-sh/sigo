@@ -71,22 +71,22 @@ function repository(root: string, git: Git) {
   };
 }
 
-function space(id: string, name: string, terminal: string, folder: string) {
+/** 一个 Space；给多个终端时每个终端一个标签，主标签名是 Main。 */
+function space(id: string, name: string, terminals: string | readonly string[], folder: string) {
+  const list = typeof terminals === "string" ? [terminals] : terminals;
   return {
     id,
     name,
     folder,
-    tabs: [
-      {
-        id: `tb-${id}`,
-        name: "Main",
-        root: {
-          type: "row",
-          id: `tb-${id}`,
-          children: [{ id: `p-${id}`, type: "block", content: { terminal } }],
-        },
+    tabs: list.map((terminal, index) => ({
+      id: `tb-${id}-${index}`,
+      name: index === 0 ? "Main" : `Tab ${index + 1}`,
+      root: {
+        type: "row",
+        id: `tb-${id}-${index}`,
+        children: [{ id: `p-${id}-${index}`, type: "block", content: { terminal } }],
       },
-    ],
+    })),
   };
 }
 
@@ -103,6 +103,42 @@ async function readSpaces(socket: string) {
       };
     }
   ).value.spaces;
+}
+
+function coreCliEnv(root: string, socket: string) {
+  return {
+    PATH: process.env.PATH ?? "",
+    HOME: root,
+    HC_SOCKET: socket,
+    XDG_RUNTIME_DIR: root,
+    XDG_CONFIG_HOME: root,
+    XDG_STATE_HOME: root,
+    XDG_DATA_HOME: root,
+    XDG_CACHE_HOME: root,
+  };
+}
+
+/** 真实 core 模式下核对终端数量和 cwd；夹具模式用 `core.runs`。 */
+function terminalCount(root: string, socket: string): number {
+  return (
+    JSON.parse(
+      execFileSync(hc!, ["ls", "--json"], {
+        env: coreCliEnv(root, socket),
+        cwd: root,
+        encoding: "utf8",
+      }),
+    ) as { terminals: unknown[] }
+  ).terminals.length;
+}
+
+function terminalFacts(root: string, socket: string, address: string) {
+  return JSON.parse(
+    execFileSync(hc!, ["get", address, "--json"], {
+      env: coreCliEnv(root, socket),
+      cwd: root,
+      encoding: "utf8",
+    }),
+  ) as { state: string; cwd?: string; labels?: Record<string, string> };
 }
 
 const groupOf = (page: Page) => page.locator('[data-slot="computer-spaces"]');
@@ -129,13 +165,17 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
   const repo = repository(root, git);
   const socket = join(root, "core", "core.sock");
   const core = await startCore(join(root, "core"), "worktree-entry", socket, {
-    extraTerminals: ["main-shell", "feat-shell"],
+    extraTerminals: [
+      { name: "main-shell", cwd: repo.repo },
+      { name: "feat-shell", cwd: repo.feat },
+      { name: "second-shell", cwd: repo.repo },
+    ],
   });
   const runs = core.runs ?? [];
   let local: LocalEnvironment | undefined;
   try {
     await writeSpaces(socket, [
-      space("sp-main", "sigo", "t8", repo.repo),
+      space("sp-main", "sigo", ["t8", "t10"], repo.repo),
       space("sp-feat", "工作树 A", "t9", repo.feat),
     ]);
     local = await startLocalEnvironment({ root, coreSocket: socket });
@@ -147,6 +187,13 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     });
     await row(page, "sp-main").click();
     await expect(row(page, "sp-main")).toHaveAttribute("aria-pressed", "true");
+    const terminalsBefore = hc ? terminalCount(root, socket) : 0;
+    // 同一个 Space 停在第二个标签：入口进入它时要先切回首个标签，否则首标签窗格没挂载、焦点落空。
+    const tabBar = page.getByRole("region", { name: "标签栏" });
+    await tabBar.getByRole("tab", { name: "Tab 2" }).click();
+    await expect(
+      page.locator('[data-slot="pane-card"]').filter({ hasText: "second-shell" }),
+    ).toBeVisible();
 
     const dialog = await openWorktrees(page);
     // 三个真实检出都在；已有 Space 的两个标出对应 Space，没有 Space 的 idle 不标。
@@ -161,14 +208,33 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
     await page.screenshot({ path: join(evidence, "worktree-entry-dialog.png") });
 
-    // 选择已有 Space 的检出：进入原来的 Space 和终端，夹具没有收到任何 terminal.run。
-    await choice(dialog, repo.feat).click();
+    // 进入已有 Space（当前停在第二个标签）：切回首标签并把焦点交给原终端，聚焦请求不残留。
+    await choice(dialog, repo.repo).click();
     await expect(dialog).toHaveCount(0);
+    await expect(tabBar.getByRole("tab", { name: "Main" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const mainPane = page.locator('[data-slot="pane-card"]').filter({ hasText: "main-shell" });
+    // 终端视口拿到焦点；聚焦请求在兑现后撤掉，不会等以后切标签再抢焦点。
+    await expect(mainPane.getByRole("region", { name: "终端画面" })).toBeFocused({
+      timeout: 20_000,
+    });
+    await expect(mainPane.locator('[data-focus-requested="true"]')).toHaveCount(0);
+    await expect(row(page, "sp-main")).toHaveAttribute("aria-pressed", "true");
+    if (hc) expect(terminalCount(root, socket)).toBe(terminalsBefore);
+    else expect(runs).toHaveLength(0);
+
+    // 选择另一个已有 Space 的检出：进入原来的 Space 和终端，夹具没有收到任何 terminal.run。
+    const featDialog = await openWorktrees(page);
+    await choice(featDialog, repo.feat).click();
+    await expect(featDialog).toHaveCount(0);
     await expect(row(page, "sp-feat")).toHaveAttribute("aria-pressed", "true");
     await expect(
       page.locator('[data-slot="pane-card"]').filter({ hasText: "feat-shell" }),
     ).toBeVisible({ timeout: 20_000 });
-    expect(runs).toHaveLength(0);
+    if (hc) expect(terminalCount(root, socket)).toBe(terminalsBefore);
+    else expect(runs).toHaveLength(0);
 
     // 没有 Space 的检出：以它自己的目录新建 Space，只开一个 shell，首个终端 cwd 就是这个检出。
     const again = await openWorktrees(page);
@@ -183,16 +249,26 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     await page.keyboard.press("Enter");
     await expect(again).toHaveCount(0, { timeout: 30_000 });
     await expect(rows(page)).toHaveCount(3);
-    expect(runs).toHaveLength(1);
-    expect(runs[0]?.cwd).toBe(repo.idle);
     const created = (await readSpaces(socket)).find(({ folder }) => folder === repo.idle);
     expect(created).toBeDefined();
     expect(created?.tabs).toHaveLength(1);
-    // 首个终端带共享的 herdr.space / herdr.tab 标签，Herdr App 和 rodeo 按同一份文档挂载这个 Space。
-    expect(runs[0]?.labels).toMatchObject({
-      "herdr.space": created!.id,
-      "herdr.tab": created!.tabs[0]!.id,
-    });
+    const createdTerminal = JSON.stringify(created!.tabs).match(/"terminal":"([^"]+)"/)?.[1];
+    expect(createdTerminal).toBeTruthy();
+    // 首个终端在目标检出里启动，带共享的 herdr.space / herdr.tab 标签，Herdr App 和 rodeo 按同一份文档挂载。
+    if (hc) {
+      expect(terminalFacts(root, socket, createdTerminal!)).toMatchObject({
+        state: "live",
+        cwd: repo.idle,
+        labels: { "herdr.space": created!.id, "herdr.tab": created!.tabs[0]!.id },
+      });
+    } else {
+      expect(runs).toHaveLength(1);
+      expect(runs[0]?.cwd).toBe(repo.idle);
+      expect(runs[0]?.labels).toMatchObject({
+        "herdr.space": created!.id,
+        "herdr.tab": created!.tabs[0]!.id,
+      });
+    }
     expect(await row(page, created!.id).getAttribute("aria-pressed")).toBe("true");
     // 侧栏按既定规则归组：新建的关联工作树 Space 缩进在第一个主检出 Space 下。
     await expect(row(page, created!.id)).toHaveAttribute("data-nested", "true", {
@@ -216,6 +292,9 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
 test("工作树入口：非法名字和同名分支有提示；工作树已建但 shell 启动失败后重试复用，只留一个 Space", async ({
   page,
 }) => {
+  // 启动失败注入只对协议夹具有效：真实 core 的登录 shell 来自系统账号，无法安全地只失败一次；
+  // 真实 core 的现有/新建工作树、导航和 cwd 由第 1、3 条用例覆盖。
+  test.skip(Boolean(hc), "启动失败注入只对协议夹具生效。");
   test.setTimeout(120_000);
   const root = realpathSync(mkdtempSync("/tmp/sigo-worktree-entry-fail-"));
   const git = gitRunner(root);
@@ -233,7 +312,7 @@ test("工作树入口：非法名字和同名分支有提示；工作树已建�
   const socket = join(root, "core", "core.sock");
   // 第一次 terminal.run 失败：模拟工作树已建好、shell 没起来。
   const core = await startCore(join(root, "core"), "worktree-entry-fail", socket, {
-    extraTerminals: ["main-shell"],
+    extraTerminals: [{ name: "main-shell", cwd: repo.repo }],
     failRuns: 1,
   });
   const runs = core.runs ?? [];
@@ -303,6 +382,57 @@ test("工作树入口：非法名字和同名分支有提示；工作树已建�
       target: repo.target("sigo-3"),
       address: runs[0]?.address,
     });
+  } finally {
+    try {
+      await local?.dispose();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("工作树入口：已删目录的检出不回退到主目录，报错不新增 Space；prunable 检出从列表消失", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const root = realpathSync(mkdtempSync("/tmp/sigo-worktree-entry-gone-"));
+  const git = gitRunner(root);
+  const repo = repository(root, git);
+  const doomed = join(root, "sigo-doomed");
+  git(repo.repo, "worktree", "add", "-q", "-b", "doomed", doomed);
+  const socket = join(root, "core", "core.sock");
+  const core = await startCore(join(root, "core"), "worktree-entry-gone", socket, {
+    extraTerminals: [{ name: "main-shell", cwd: repo.repo }],
+  });
+  const runs = core.runs ?? [];
+  let local: LocalEnvironment | undefined;
+  try {
+    await writeSpaces(socket, [space("sp-main", "sigo", "t8", repo.repo)]);
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
+    await page.goto(local.href);
+    await expect(row(page, "sp-main").locator('[data-slot="space-branch"]')).toHaveText("main", {
+      timeout: 20_000,
+    });
+    const dialog = await openWorktrees(page);
+    await expect(dialog.locator('[data-slot="worktree-choice"]')).toHaveCount(4);
+    // 目录在弹窗打开后消失：点这个检出不带 folder，环境核对 worktree 路径失败后拒绝，不能退回主目录。
+    rmSync(doomed, { recursive: true, force: true });
+    await choice(dialog, doomed).click();
+    await expect(dialog.getByRole("alert")).toContainText("这个 worktree 已经不在了", {
+      timeout: 30_000,
+    });
+    await expect(rows(page)).toHaveCount(1);
+    expect(runs).toHaveLength(0);
+    // 触发一次仓库重算：parseWorktreeList 丢掉 prunable 条目，已删目录不再出现在弹窗里。
+    git(repo.repo, "commit", "-q", "--allow-empty", "-m", "refresh projections");
+    await expect(dialog.locator('[data-slot="worktree-choice"]')).toHaveCount(3, {
+      timeout: 20_000,
+    });
+    await expect(dialog.locator(`[data-worktree-path="${doomed}"]`)).toHaveCount(0);
+    const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
+    await page.screenshot({ path: join(evidence, "worktree-entry-gone.png") });
+    console.log("工作树入口：已删检出被拒", { doomed });
   } finally {
     try {
       await local?.dispose();

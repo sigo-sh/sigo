@@ -330,9 +330,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
         selectors.every(
           (selector) =>
             /^button\[data-space-id="[^"]+"\]$/.test(selector) ||
-            // 组头「工作树」和「＋」两个 20px 按钮：两个都带 size-5 后，axe 可能用共用类名或各自的长度类定位。
-            selector === ".size-5" ||
-            selector === ".disabled\\:opacity-40" ||
+            // 组头两个 20px 按钮只按可访问名认，任何 20px 目标不能靠类名放过（SIGO-199 review K6）。
             /^button\[aria-label="(打开或新建工作树|在这台机器新建 Space)"\]$/.test(selector),
         ),
       ).toBe(true);

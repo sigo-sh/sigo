@@ -18,6 +18,8 @@ export interface ComputerSpace {
   core: string | undefined;
   /** Space 所在仓库和检出的摘要；环境没算出仓库时为空，只显示名字。 */
   repository?: SpaceRepository | undefined;
+  /** Space 的启动目录；仓库投影暂时算不出时，工作树入口用它认出 Space 落在哪个检出（SIGO-199 review K4）。 */
+  folder?: string | undefined;
   /** 关联工作树 Space：显示在该仓库第一个主检出 Space 下并缩进（SIGO-198）。 */
   nested: boolean;
 }
@@ -105,6 +107,7 @@ export function computerSpaces(
         name: spaceDisplayName(space, index),
         core: undefined,
         repository: spaceRepository(layouts[coreIndex]?.repositories?.[space.id]),
+        folder: typeof space.folder === "string" && space.folder.trim() ? space.folder : undefined,
         nested: false,
       })),
     ),
@@ -115,12 +118,13 @@ export function computerSpaces(
   const coresByName = new Map<string, Set<string>>();
   for (const { name, coreId } of rows)
     coresByName.set(name, (coresByName.get(name) ?? new Set()).add(coreId));
-  return rows.map(({ coreId, spaceId, name, repository, nested }) => ({
+  return rows.map(({ coreId, spaceId, name, repository, folder, nested }) => ({
     coreId,
     spaceId,
     name,
     core: (coresByName.get(name)?.size ?? 0) > 1 ? coreNames.get(coreId) : undefined,
     repository,
+    folder,
     nested,
   }));
 }

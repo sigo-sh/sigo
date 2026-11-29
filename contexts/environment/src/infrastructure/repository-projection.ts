@@ -65,16 +65,18 @@ interface RepositoryEntry {
   checkouts: Map<string, CheckoutEntry>;
 }
 
-/** 由工作树列表的 `-z` 输出解析出工作树；每条记录以空字段结束。 */
+/** 由工作树列表的 `-z` 输出解析出工作树；每条记录以空字段结束。`prunable` 的工作树目录已经不在，整条丢掉。 */
 export function parseWorktreeList(
   output: string,
 ): (RepositoryWorktree & { head: string | null })[] {
   const worktrees: (RepositoryWorktree & { head: string | null })[] = [];
   let current: (RepositoryWorktree & { head: string | null }) | undefined;
+  let prunable = false;
   for (const field of output.split("\0")) {
     if (!field) {
-      if (current) worktrees.push(current);
+      if (current && !prunable) worktrees.push(current);
       current = undefined;
+      prunable = false;
       continue;
     }
     const space = field.indexOf(" ");
@@ -84,8 +86,9 @@ export function parseWorktreeList(
     else if (!current) continue;
     else if (key === "branch") current.branch = value.replace(/^refs\/heads\//, "") || null;
     else if (key === "HEAD") current.head = value || null;
+    else if (key === "prunable") prunable = true;
   }
-  if (current) worktrees.push(current);
+  if (current && !prunable) worktrees.push(current);
   return worktrees;
 }
 

@@ -168,7 +168,7 @@ export function ComputerSpaces({
             aria-label="在这台机器新建 Space"
             disabled={cores.length === 0 || createSpace.isPending}
             onClick={addSpace}
-            className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
+            className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
           >
             <Plus aria-hidden="true" className="size-3" />
           </button>

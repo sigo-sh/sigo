@@ -147,8 +147,9 @@ function loginShell(): string {
 }
 
 /**
- * 新建终端在某个 core 上的落点（ADR-0008）：工作树标识只认这个 Space 所在仓库投影里的工作树，
- * 由环境解析成路径；Space 没有所在仓库（或环境没接仓库投影）时只接受 null，用主目录。
+ * 新建终端在某个 core 上的落点（ADR-0008）：工作树标识通常只认这个 Space 所在仓库投影里的工作树；
+ * 工作树入口打开一个还没有 Space 的检出时，`space` 为空、`worktree` 是目标机给出的检出目录，
+ * 必须核对它现在仍是本机目录，不存在就拒绝，不能退回主目录（SIGO-199 review K2）。
  */
 export function coreTerminalLauncher(
   core: Pick<CoreSession, "run" | "kill" | "terminal">,
@@ -159,11 +160,19 @@ export function coreTerminalLauncher(
 ): TerminalLauncher {
   return {
     async cwd(space, worktree) {
-      const projection =
-        space && repositories
-          ? (await projectSpaceRepositories(repositories, coreId, { spaces: [space] }))
-              .repositories[space.id]
-          : undefined;
+      if (!space) {
+        if (worktree === null) return home;
+        try {
+          return (await stat(worktree)).isDirectory() ? worktree : undefined;
+        } catch {
+          return undefined;
+        }
+      }
+      const projection = repositories
+        ? (await projectSpaceRepositories(repositories, coreId, { spaces: [space] })).repositories[
+            space.id
+          ]
+        : undefined;
       if (!projection) return worktree === null ? home : undefined;
       return projection.worktrees.find(({ path }) => path === worktree)?.path;
     },

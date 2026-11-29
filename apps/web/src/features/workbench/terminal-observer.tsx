@@ -786,6 +786,7 @@ export function TerminalObserver({
   const view = (
     <section
       className="terminal-view"
+      data-focus-requested={focusRequested ? "true" : undefined}
       {...(viewportKey ? { "aria-label": title } : { "aria-labelledby": headingId })}
       {...focusHandlers}
     >

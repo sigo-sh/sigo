@@ -16,13 +16,19 @@ import {
 } from "../../ui/index.ts";
 import type { EnvironmentClient } from "../environment/environment-api.ts";
 import type { ComputerSpace } from "./computer-spaces.ts";
-import { creationIdFor, firstPaneOfSpace, useCreateSpace } from "./create-space.ts";
+import { firstPaneOfSpace, useCreateSpace } from "./create-space.ts";
+import { keepCloseFocus } from "./focus-return.ts";
 import type { LayoutView } from "./layout-api.ts";
 import { createFailure, parseWorktreeDraft, type WorktreeDraft } from "./new-terminal.ts";
 import { NewWorktreeFields } from "./new-worktree-fields.tsx";
 import { requestPaneFocus } from "./pane-requests.ts";
 import { spaceLink } from "./workbench-links.ts";
-import { worktreeBase, worktreeChoices } from "./worktree-entry.ts";
+import {
+  gestureCreation,
+  worktreeBase,
+  worktreeChoices,
+  type CreationGesture,
+} from "./worktree-entry.ts";
 
 // 工作树入口（SIGO-199）：侧栏电脑组头打开的弹窗，列出当前 Space 实际仓库里的检出。
 // 已有 Space 的检出直接进入那个 Space 和原终端，不再开 shell；还没有 Space 的以该检出目录一步新建 Space。
@@ -59,8 +65,9 @@ export function WorktreeDialog({
   const createSpace = useCreateSpace();
   const [draft, setDraft] = useState<WorktreeDraft>();
   const [problem, setProblem] = useState("");
-  // 同一次手势的重试复用同一个 id：环境按 id 去重，不会建出第二个 Space 或第二个首个终端。
-  const pendingId = useRef<string | undefined>(undefined);
+  // 同一次手势的重试复用同一个 id：环境按 id 去重，不会建出第二个 Space 或第二个首个终端；
+  // 换了检出或工作树名字/分支就换新 id，免得响应丢失后改选别的检出却导航回旧 Space（review K5）。
+  const pendingGesture = useRef<CreationGesture | undefined>(undefined);
   const creating = useRef(false);
   const ids = { repository: useId() };
 
@@ -78,30 +85,38 @@ export function WorktreeDialog({
       enter({ coreId: choice.space.coreId, spaceId: choice.space.spaceId, paneId: target.paneId });
       return;
     }
-    create({ cwd: choice.path }, "没有建成 Space，请重试。");
+    // 不带 folder：环境按 worktree 核对这个检出仍在，已删目录会拒绝而不是退回主目录（review K2）。
+    create({ worktree: choice.path }, "没有建成 Space，请重试。");
   }
 
   function create(
-    request: { cwd: string; worktree?: string; newWorktree?: NewWorktree },
+    request: { cwd?: string; worktree?: string; newWorktree?: NewWorktree },
     failure: string,
   ) {
     if (creating.current) return;
     creating.current = true;
-    pendingId.current = creationIdFor(pendingId.current);
+    const gesture = gestureCreation(pendingGesture.current, {
+      path: request.worktree ?? request.cwd ?? "",
+      ...(request.newWorktree && {
+        name: request.newWorktree.name,
+        branch: request.newWorktree.branch,
+      }),
+    });
+    pendingGesture.current = gesture;
     setProblem("");
     createSpace.mutate(
       {
         client,
         environmentId,
         coreId,
-        id: pendingId.current,
+        id: gesture.id,
         cwd: request.cwd,
         ...(request.worktree && { worktree: request.worktree }),
         ...(request.newWorktree && { newWorktree: request.newWorktree }),
       },
       {
         onSuccess: (created) => {
-          pendingId.current = undefined;
+          pendingGesture.current = undefined;
           setDraft(undefined);
           enter(created);
         },
@@ -144,7 +159,12 @@ export function WorktreeDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="lg" anchor="top">
+      <DialogContent
+        size="lg"
+        anchor="top"
+        // 焦点交给进入的 Space 的终端（或失败后留在弹窗内），不让 Radix 还给已经不存在的触发按钮。
+        onCloseAutoFocus={keepCloseFocus}
+      >
         <form style={{ display: "block", maxWidth: "none", margin: 0 }} onSubmit={submit}>
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
