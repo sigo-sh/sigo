@@ -1,0 +1,34 @@
+{
+  "name": "@sigo/terminal-renderer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "终端渲染器：Rust + wgpu 编成 wasm，在 Worker 里用 WebGPU 把屏幕差分镜像画到 OffscreenCanvas（SIGO-182，ADR-0018）。client 与 contract React-free；主线程只转交画布、外观和差分帧，不参与绘制。",
+  "type": "module",
+  "imports": {
+    "#wasm": {
+      "types": "./src/wasm.d.ts",
+      "default": "./wasm/sigo_terminal_renderer.js"
+    }
+  },
+  "exports": {
+    "./client": "./dist/client.js",
+    "./contract": "./dist/contract.js"
+  },
+  "scripts": {
+    "build": "tsdown && node scripts/build.ts",
+    "types:check": "tsc --noEmit",
+    "rust:check": "node scripts/rust-check.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@sigo/terminal-host": "workspace:*",
+    "@sigo/terminal-view": "workspace:*",
+    "@sigo/typescript-config": "workspace:*",
+    "@types/node": "^24.0.0",
+    "@vitest/browser-playwright": "5.1.1",
+    "playwright": "1.65.1",
+    "vitest": "5.1.1"
+  }
+}

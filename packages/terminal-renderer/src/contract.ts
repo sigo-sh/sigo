@@ -1,0 +1,141 @@
+import { z } from "zod";
+
+// 主线程 ↔ 渲染 Worker 的消息（结构化克隆，两头都按外部输入校验）。React-free、DOM 类型只在运行时判断。
+// 主线程：init 交出画布（OffscreenCanvas 转移），canvas 换画布，look 推外观，frame 转交 Host 的差分帧（ArrayBuffer 转移）。
+// Worker：ready / unavailable（没有 WebGPU 或 wasm 未构建，调用方回退到现有渲染器）/ error（坏帧等终态错误）
+// / rendered（开了 report 时每画一帧报一次耗时，性能门禁与开发面板用）。
+
+const rgb: z.ZodNumber = z.number().int().min(0).max(0xffffff);
+
+/** 一条 @font-face：Worker 有自己的字体集，页面里随包的 Web 字体要在 Worker 里再登记一次。 */
+const fontFaceSchema: z.ZodObject<
+  {
+    family: z.ZodString;
+    source: z.ZodString;
+    weight: z.ZodOptional<z.ZodString>;
+    style: z.ZodOptional<z.ZodString>;
+    stretch: z.ZodOptional<z.ZodString>;
+    unicodeRange: z.ZodOptional<z.ZodString>;
+  },
+  z.core.$strict
+> = z.strictObject({
+  family: z.string().min(1),
+  /** CSS `src` 描述符，url() 已解析成绝对地址。 */
+  source: z.string().min(1),
+  weight: z.string().optional(),
+  style: z.string().optional(),
+  stretch: z.string().optional(),
+  unicodeRange: z.string().optional(),
+});
+export type RendererFontFace = z.infer<typeof fontFaceSchema>;
+
+export const RENDERER_CURSOR_STYLES = ["block", "bar", "underline"] as const;
+
+const lookSchema: z.ZodObject<
+  {
+    cellWidth: z.ZodNumber;
+    cellHeight: z.ZodNumber;
+    baseline: z.ZodNumber;
+    dpr: z.ZodNumber;
+    fontFamily: z.ZodString;
+    fontSize: z.ZodNumber;
+    foreground: z.ZodNumber;
+    background: z.ZodNumber;
+    cursor: z.ZodNumber;
+    palette: z.ZodArray<z.ZodNumber>;
+    cursorStyle: z.ZodEnum<{ block: "block"; bar: "bar"; underline: "underline" }>;
+    focused: z.ZodBoolean;
+    fonts: z.ZodArray<typeof fontFaceSchema>;
+  },
+  z.core.$strict
+> = z.strictObject({
+  /** 格子度量（CSS 像素，与现有渲染器 getMetrics 同义）。 */
+  cellWidth: z.number().positive().max(512),
+  cellHeight: z.number().positive().max(512),
+  baseline: z.number().min(0).max(512),
+  dpr: z.number().positive().max(8),
+  fontFamily: z.string().min(1),
+  fontSize: z.number().positive().max(256),
+  /** 0xRRGGBB：默认前景、窗格底色、光标色、16 色调色板。 */
+  foreground: rgb,
+  background: rgb,
+  cursor: rgb,
+  palette: z.array(rgb).length(16),
+  cursorStyle: z.enum(RENDERER_CURSOR_STYLES),
+  focused: z.boolean(),
+  fonts: z.array(fontFaceSchema).max(64),
+});
+/** Worker 画一个窗格要的外观。 */
+export type RendererLook = z.infer<typeof lookSchema>;
+
+const offscreenCanvas = z.custom<OffscreenCanvas>(
+  (value) => typeof OffscreenCanvas !== "undefined" && value instanceof OffscreenCanvas,
+  "须为 OffscreenCanvas",
+);
+const arrayBuffer = z.custom<ArrayBuffer>(
+  (value) => value instanceof ArrayBuffer,
+  "须为 ArrayBuffer",
+);
+
+export const rendererRequestSchema: z.ZodDiscriminatedUnion<
+  [
+    z.ZodObject<
+      { kind: z.ZodLiteral<"init">; canvas: z.ZodCustom<OffscreenCanvas>; report: z.ZodBoolean },
+      z.core.$strict
+    >,
+    z.ZodObject<
+      { kind: z.ZodLiteral<"canvas">; canvas: z.ZodCustom<OffscreenCanvas> },
+      z.core.$strict
+    >,
+    z.ZodObject<{ kind: z.ZodLiteral<"look">; look: typeof lookSchema }, z.core.$strict>,
+    z.ZodObject<{ kind: z.ZodLiteral<"frame">; frame: z.ZodCustom<ArrayBuffer> }, z.core.$strict>,
+    z.ZodObject<{ kind: z.ZodLiteral<"dispose"> }, z.core.$strict>,
+  ]
+> = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("init"), canvas: offscreenCanvas, report: z.boolean() }),
+  // 画布像素尺寸变了：主线程换一块按新尺寸建好的画布（WebKit 里 Worker 改尺寸后 WebGPU 不再上屏）。
+  z.strictObject({ kind: z.literal("canvas"), canvas: offscreenCanvas }),
+  z.strictObject({ kind: z.literal("look"), look: lookSchema }),
+  z.strictObject({ kind: z.literal("frame"), frame: arrayBuffer }),
+  z.strictObject({ kind: z.literal("dispose") }),
+]);
+export type RendererRequest = z.infer<typeof rendererRequestSchema>;
+
+const duration: z.ZodNumber = z.number().min(0);
+
+export const rendererEventSchema: z.ZodDiscriminatedUnion<
+  [
+    z.ZodObject<{ kind: z.ZodLiteral<"ready"> }, z.core.$strict>,
+    z.ZodObject<{ kind: z.ZodLiteral<"unavailable">; reason: z.ZodString }, z.core.$strict>,
+    z.ZodObject<{ kind: z.ZodLiteral<"error">; message: z.ZodString }, z.core.$strict>,
+    z.ZodObject<
+      {
+        kind: z.ZodLiteral<"rendered">;
+        seq: z.ZodNumber;
+        frames: z.ZodNumber;
+        applyMs: z.ZodNumber;
+        renderMs: z.ZodNumber;
+        gpuMs: z.ZodNumber;
+      },
+      z.core.$strict
+    >,
+  ]
+> = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("ready") }),
+  z.strictObject({ kind: z.literal("unavailable"), reason: z.string() }),
+  z.strictObject({ kind: z.literal("error"), message: z.string() }),
+  z.strictObject({
+    kind: z.literal("rendered"),
+    /** 画这一帧时 Worker 已收到的消息数：主线程据此判断自己发出的外观、帧是否都已画上（见 client 的 whenRendered）。 */
+    seq: z.number().int().min(0),
+    /** 这一帧消化了几份差分帧。 */
+    frames: z.number().int().min(0),
+    /** 解码并应用这些差分帧的耗时（毫秒，Worker 内）。 */
+    applyMs: duration,
+    /** 建场景、上传、编码并提交的耗时。 */
+    renderMs: duration,
+    /** 从应用第一份差分帧到 GPU 做完这一帧的总耗时。 */
+    gpuMs: duration,
+  }),
+]);
+export type RendererEvent = z.infer<typeof rendererEventSchema>;

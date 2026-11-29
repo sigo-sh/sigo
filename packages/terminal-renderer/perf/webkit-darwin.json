@@ -1,0 +1,43 @@
+{
+  "browser": "webkit",
+  "platform": "darwin",
+  "unitMs": 4.5,
+  "gpuStreamingLarge": {
+    "frame": {
+      "p50": 2,
+      "p95": 3,
+      "p99": 5,
+      "max": 13,
+      "mean": 2.267,
+      "n": 120
+    },
+    "cpu": {
+      "p50": 1,
+      "p95": 1,
+      "p99": 2,
+      "max": 12,
+      "mean": 0.633,
+      "n": 120
+    }
+  },
+  "canvasStreamingLarge": {
+    "render": {
+      "p50": 13,
+      "p95": 16,
+      "p99": 17,
+      "max": 17,
+      "mean": 11.233,
+      "n": 120
+    }
+  },
+  "gpuEcho": {
+    "latency": {
+      "p50": 2,
+      "p95": 3,
+      "p99": 5,
+      "max": 5,
+      "mean": 1.85,
+      "n": 60
+    }
+  }
+}
