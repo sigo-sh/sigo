@@ -178,7 +178,7 @@ function wrap(exports: RawExports): NativeCanvasModule {
 }
 
 /**
- * 找本机构建的原生模块（`pnpm build` 在 macOS 上编出的 `dist/native/<平台>-<架构>/`）并加载。
+ * 找本机构建的原生模块（`SIGO_NATIVE_CANVAS_BUILD=1 pnpm build` 在 macOS 上编出的 `dist/native/<平台>-<架构>/`）并加载。
  * 找不到、加载失败或系统太旧时返回 `unavailable` 与原因，不抛错。
  */
 export function loadNativeCanvas({
@@ -194,7 +194,7 @@ export function loadNativeCanvas({
   if (!exists(path))
     return {
       kind: "unavailable",
-      reason: `没有原生画布的本地构建（${path}）：装 Rust 工具链后运行 pnpm build`,
+      reason: `没有原生画布的本地构建（${path}）：装 Rust 工具链后运行 SIGO_NATIVE_CANVAS_BUILD=1 pnpm build`,
     };
   let exports: unknown;
   try {

@@ -13,17 +13,37 @@ crate-type = ["cdylib", "rlib"]
 napi = { version = "3", default-features = false, features = ["napi4"] }
 napi-derive = "3"
 
+# 原生画布本体（AppKit / Metal / 渲染器）只在 `native` feature 下编：默认构建与 rust:check 只编平台无关的
+# 按键编码、布局换算、预编辑编码，渲染器 crate 改接口时不会挡住质量门（原型不采用，见 ADR-0019）。
+[features]
+native = [
+  "dep:sigo-terminal-renderer",
+  "dep:wgpu",
+  "dep:pollster",
+  "dep:objc2",
+  "dep:objc2-foundation",
+  "dep:objc2-app-kit",
+  "dep:objc2-quartz-core",
+  "dep:objc2-core-foundation",
+  "dep:objc2-core-graphics",
+  "dep:objc2-core-text",
+]
+
 [target.'cfg(target_os = "macos")'.dependencies]
-sigo-terminal-renderer = { path = "../../../terminal-renderer/crates/renderer" }
-wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "metal"] }
-pollster = "0.4"
-objc2 = "0.6"
-objc2-foundation = "0.3"
-objc2-app-kit = "0.3"
-objc2-quartz-core = "0.3"
-objc2-core-foundation = "0.3"
-objc2-core-graphics = "0.3"
-objc2-core-text = "0.3"
+sigo-terminal-renderer = { path = "../../../terminal-renderer/crates/renderer", optional = true }
+wgpu = { version = "30", default-features = false, features = [
+  "std",
+  "wgsl",
+  "metal",
+], optional = true }
+pollster = { version = "0.4", optional = true }
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3", optional = true }
+objc2-app-kit = { version = "0.3", optional = true }
+objc2-quartz-core = { version = "0.3", optional = true }
+objc2-core-foundation = { version = "0.3", optional = true }
+objc2-core-graphics = { version = "0.3", optional = true }
+objc2-core-text = { version = "0.3", optional = true }
 
 [build-dependencies]
 napi-build = "2"

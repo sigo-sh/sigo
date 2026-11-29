@@ -8,6 +8,11 @@ export function isMacOS(): boolean {
   return process.platform === "darwin";
 }
 
+/** 原型默认不编原生部分；`SIGO_NATIVE_CANVAS_BUILD=1` 时才编（ADR-0019）。 */
+export function nativeRequested(): boolean {
+  return process.env.SIGO_NATIVE_CANVAS_BUILD === "1";
+}
+
 export function hasCargo(): boolean {
   try {
     execFileSync("cargo", ["--version"], { stdio: "ignore" });

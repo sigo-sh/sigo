@@ -6,7 +6,7 @@ use std::time::Instant;
 use sigo_terminal_renderer::atlas::Atlas;
 use sigo_terminal_renderer::color::{Rgb, Theme};
 use sigo_terminal_renderer::font::FontStack;
-use sigo_terminal_renderer::gpu::{GpuRenderer, RenderError, request_device};
+use sigo_terminal_renderer::gpu::{GpuRenderer, GpuShared, RenderError, request_device};
 use sigo_terminal_renderer::grid::{Applied, Grid};
 use sigo_terminal_renderer::overlay::Overlay;
 use sigo_terminal_renderer::scene::{CursorLook, Inputs, Metrics, Scene};
@@ -81,7 +81,8 @@ impl Canvas {
             instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(layer))
         }
         .map_err(|error| RenderError(format!("建 Metal Surface 失败：{error}")))?;
-        let (device, queue) = pollster::block_on(request_device(&instance))?;
+        let (_adapter, device, queue) =
+            pollster::block_on(request_device(&instance, Some(&surface)))?;
         // 非 sRGB：着色器在 gamma 空间混色（ADR-0018）。
         let format = wgpu::TextureFormat::Bgra8Unorm;
         let config = wgpu::SurfaceConfiguration {
@@ -101,8 +102,9 @@ impl Canvas {
             view_formats: vec![],
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
-        let gpu = GpuRenderer::new(device, queue, format);
-        let (initial, limit) = gpu.atlas_sizes();
+        let shared = GpuShared::new(device, queue, format);
+        let (initial, limit) = shared.atlas_sizes();
+        let gpu = GpuRenderer::new(&shared);
         let mut fonts = FontStack::new();
         fonts.set_size(font_size * dpr);
         Ok(Self {
@@ -154,7 +156,8 @@ impl Canvas {
         if (width, height) != (self.config.width, self.config.height) {
             self.config.width = width;
             self.config.height = height;
-            self.surface.configure(self.gpu.device(), &self.config);
+            self.surface
+                .configure(self.gpu.shared().device(), &self.config);
             self.grid.invalidate();
         }
         self.dirty = true;
@@ -219,20 +222,21 @@ impl Canvas {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
             other => {
-                self.surface.configure(self.gpu.device(), &self.config);
+                self.surface
+                    .configure(self.gpu.shared().device(), &self.config);
                 return Err(format!("取不到 drawable：{other:?}"));
             }
         };
         self.gpu
             .draw(&frame.texture, self.theme.background, &self.metrics);
-        self.gpu.queue().present(frame);
+        self.gpu.shared().queue().present(frame);
         self.dirty = false;
         let elapsed = started.elapsed().as_secs_f64() * 1000.0;
         self.stats.frames += 1;
         self.stats.presented_at = uptime();
         self.stats.last_ms = elapsed;
         self.stats.total_ms += elapsed;
-        if let Some(error) = self.gpu.take_error() {
+        if let Some(error) = self.gpu.shared().take_error() {
             return Err(error);
         }
         Ok(true)

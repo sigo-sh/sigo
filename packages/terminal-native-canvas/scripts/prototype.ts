@@ -1,5 +1,5 @@
 // 起原生画布原型（SIGO-190）：隔离 core（tooling/accept/isolated-core.sh）里开一个干净 shell，再用本地 Electron
-// 起 dist/prototype/main.js 连上它。先 `pnpm build`。用法（仓库根目录）：
+// 起 dist/prototype/main.js 连上它。先 `SIGO_NATIVE_CANVAS_BUILD=1 pnpm build`。用法（仓库根目录）：
 //
 //   node packages/terminal-native-canvas/scripts/prototype.ts [--layer above|below] [--pacing display-link|immediate]
 //        [--present fifo|immediate] [--bounds x,y,w,h] [--root /tmp/sigo-accept.xxx] [--terminal <地址>]
@@ -84,7 +84,7 @@ const address =
 const electron: unknown = createRequire(join(packageRoot, "package.json"))("electron");
 if (typeof electron !== "string") throw new Error("找不到 Electron 运行时");
 const main = join(packageRoot, "dist", "prototype", "main.js");
-if (!existsSync(main)) throw new Error("先在仓库根目录跑 pnpm build");
+if (!existsSync(main)) throw new Error("先在仓库根目录跑 SIGO_NATIVE_CANVAS_BUILD=1 pnpm build");
 console.error(`隔离 core ${env.HC_SOCKET}（${coreId}），终端 ${address}`);
 const child = spawn(electron, [main, `--user-data-dir=${join(root, "native-canvas-electron")}`], {
   stdio: "inherit",

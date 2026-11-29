@@ -5,6 +5,7 @@
     "build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/terminal-renderer/crates/**"],
       "outputs": ["dist/**"],
+      "env": ["SIGO_NATIVE_CANVAS_BUILD"],
       "passThroughEnv": ["CI", "CARGO_HOME", "RUSTUP_HOME"]
     }
   }
