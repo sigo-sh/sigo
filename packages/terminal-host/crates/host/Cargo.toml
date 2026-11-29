@@ -1,0 +1,21 @@
+[package]
+name = "sigo-terminal-host"
+description = "Sigo 终端 Host：在 Electron utilityProcess 里经 napi-rs 运行，持有终端状态（SIGO-175）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = { version = "3", default-features = false, features = ["napi4"] }
+napi-derive = "3"
+sigo-ghostty-vt = { path = "../ghostty-vt" }
+
+[build-dependencies]
+napi-build = "2"
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "outputs": ["dist/**"],
+      "env": ["SIGO_TERMINAL_HOST_PREBUILT", "SIGO_TERMINAL_HOST_PREBUILD_BASE"],
+      "passThroughEnv": ["ZIG", "GHOSTTY_SRC", "CI", "XDG_CACHE_HOME", "CARGO_HOME", "RUSTUP_HOME"]
+    }
+  }
+}

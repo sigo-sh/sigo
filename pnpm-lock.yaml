@@ -128,6 +128,9 @@ importers:
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
+      '@sigo/terminal-host':
+        specifier: workspace:*
+        version: link:../../packages/terminal-host
       '@sigo/terminals':
         specifier: workspace:*
         version: link:../../contexts/terminals
@@ -407,6 +410,9 @@ importers:
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
+      '@sigo/terminal-host':
+        specifier: workspace:*
+        version: link:../../packages/terminal-host
       '@sigo/terminal-view':
         specifier: workspace:*
         version: link:../../packages/terminal-view
@@ -686,6 +692,19 @@ importers:
       '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+
+  packages/terminal-host:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@sigo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
 
   packages/terminal-view:
     dependencies:

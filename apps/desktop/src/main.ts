@@ -17,6 +17,7 @@ import {
   protocol,
   session,
   shell,
+  type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
 
@@ -31,6 +32,7 @@ import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { QuitGuard } from "./quit-guard.ts";
 import { forgetLegacyDeviceKeys, issueRelayGrant, readRelayCredential } from "./relay-account.ts";
 import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts.ts";
+import { TerminalHostProcess, terminalHostChannels } from "./terminal-host.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
 import { WorkbenchAssets } from "./workbench-assets.ts";
 import { isApiPath } from "./workbench-paths.ts";
@@ -197,11 +199,16 @@ async function start() {
   }
   // 开发模式不托管第二个 Companion：它会和开发入口的 Companion 抢状态目录（开发 Companion 重启的间隙）。
   if (!dev) void companion.launch();
+  // 终端 Host（ADR-0017）：独立的 utility process，开发模式也启动；主进程只在开窗时交接端口。
+  const terminalHost = new TerminalHostProcess(
+    fileURLToPath(new URL("./terminal-host-process.js", import.meta.url)),
+  );
   // 所有退出路径（托盘、应用菜单、Dock、Cmd+Q）：在线时先确认，再停掉 Companion 放行。
   const quitGuard = new QuitGuard({
     needsConfirmation: () => tray?.status.kind === "online",
     beforeExit: () => companion.stop(),
   });
+  app.once("will-quit", () => terminalHost.stop());
 
   // 开机启动开关：用户没改过时随账号走，登录开、退出关。
   const loginItem = new LoginItem({
@@ -270,7 +277,7 @@ async function start() {
     return serveWorkbenchApi(request, current);
   });
 
-  function assertWorkbench(event: IpcMainInvokeEvent) {
+  function assertWorkbench(event: IpcMainEvent | IpcMainInvokeEvent) {
     if (
       !window ||
       event.sender !== window.view.webContents ||
@@ -280,6 +287,16 @@ async function start() {
     )
       throw new Error("Invalid local workbench sender.");
   }
+  // 页面加载或重载时要一条终端 Host 端口：新建一对，一头给 Host，一头经 preload 交给页面，主进程之后不经手数据。
+  ipcMain.on(terminalHostChannels.connect, (event) => {
+    try {
+      assertWorkbench(event);
+    } catch (error: unknown) {
+      console.error(error);
+      return;
+    }
+    terminalHost.connect(event.sender);
+  });
   ipcMain.handle(accountChannels.state, (event) => {
     assertWorkbench(event);
     return account.state();

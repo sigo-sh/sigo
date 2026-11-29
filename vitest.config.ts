@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// 唯一的单元测试入口：web（jsdom）、mobile（RN 替身）、relay（Miniflare + 真实 D1 迁移）、companion（进程内 startCompanion）、desktop（主进程纯逻辑）、design-tokens（token 闸）、keymap（快捷键登记表）、terminal-view（真实浏览器）、design-harness（design:check）、dev（pnpm dev 入口）、tooling。
+// 唯一的单元测试入口：web（jsdom）、mobile（RN 替身）、relay（Miniflare + 真实 D1 迁移）、companion（进程内 startCompanion）、desktop（主进程纯逻辑）、design-tokens（token 闸）、keymap（快捷键登记表）、terminal-host（终端 Host 原生模块加载与端口握手）、terminal-view（真实浏览器）、design-harness（design:check）、dev（pnpm dev 入口）、tooling。
 export default defineConfig({
   test: {
     projects: [
@@ -11,6 +11,7 @@ export default defineConfig({
       "apps/desktop/vitest.config.ts",
       "packages/design-tokens/vitest.config.ts",
       "packages/keymap/vitest.config.ts",
+      "packages/terminal-host/vitest.config.ts",
       "packages/terminal-view/vitest.config.ts",
       "tooling/design/vitest.config.ts",
       "tooling/dev/vitest.config.ts",

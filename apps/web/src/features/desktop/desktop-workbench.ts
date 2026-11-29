@@ -15,6 +15,11 @@ export interface DesktopWorkbench {
   deviceName: unknown;
   /** `inset`：macOS 窗口没有系统标题栏，红绿灯压在页面左上角，页面要留位置并给出拖动区。 */
   titleBar: "inset" | "native";
+  /**
+   * 终端 Host（ADR-0017）：`connect` 向主进程要一条 Host 端口，端口随后以 `{sigo: "terminal-host-port"}` 消息投到
+   * window（contextBridge 传不了 MessagePort）。见 `terminal-host.ts`。
+   */
+  terminalHost: { connect(): void };
   /** 主进程截获的快捷键 id（未校验）；返回取消订阅。 */
   onShortcut(listener: (id: unknown) => void): () => void;
   account(): Promise<unknown>;
