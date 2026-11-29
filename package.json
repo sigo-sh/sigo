@@ -22,7 +22,7 @@
     "test:e2e": "playwright test --config tooling/tests/playwright.config.ts",
     "gallery:linux": "node tooling/tests/gallery-linux.mjs",
     "check": "pnpm format:check && pnpm lint && pnpm types:check && pnpm rust:check && pnpm test:unit",
-    "rust:check": "pnpm --filter @sigo/terminal-host --filter @sigo/terminal-renderer --filter @sigo/terminal-native-canvas --workspace-concurrency=1 rust:check",
+    "rust:check": "pnpm --filter @sigo/terminal-host --filter @sigo/terminal-renderer --workspace-concurrency=1 rust:check",
     "check:full": "node tooling/ticket/cli.mjs check",
     "check:full:run": "pnpm check && pnpm test:e2e",
     "ticket": "node tooling/ticket/cli.mjs",

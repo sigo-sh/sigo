@@ -13,7 +13,6 @@ export default defineConfig({
       "packages/keymap/vitest.config.ts",
       "packages/terminal-host/vitest.config.ts",
       "packages/terminal-renderer/vitest.config.ts",
-      "packages/terminal-native-canvas/vitest.config.ts",
       "packages/terminal-view/vitest.config.ts",
       "tooling/design/vitest.config.ts",
       "tooling/dev/vitest.config.ts",
