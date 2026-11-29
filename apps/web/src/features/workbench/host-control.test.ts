@@ -1,3 +1,4 @@
+import type { TerminalKeyEvent, TerminalMouseEvent } from "@sigo/terminal-host/client";
 import type { TerminalControlEvent } from "@sigo/terminals/contract";
 import { describe, expect, it } from "vitest";
 
@@ -20,6 +21,14 @@ function fakeSubscription() {
     take: ({ cols, rows }: { cols: number; rows: number }) => sent.push(["take", cols, rows]),
     input: (bytes: Uint8Array) => {
       sent.push(["input", new TextDecoder().decode(bytes)]);
+      return seq++;
+    },
+    key: (event: TerminalKeyEvent) => {
+      sent.push(["key", event.code, event.action]);
+      return seq++;
+    },
+    mouse: (event: TerminalMouseEvent) => {
+      sent.push(["mouse", event.action, event.button]);
       return seq++;
     },
     resize: ({ cols, rows }: { cols: number; rows: number }) => sent.push(["resize", cols, rows]),
@@ -64,6 +73,36 @@ describe("Host 路径上的输入与接管", () => {
     // 同一序号的重复结果不再报。
     input.onWritten(0, performance.timeOrigin + 2);
     expect(results).toEqual(["unsent:你好\r", "ok:y"]);
+  });
+
+  it("语义化按键与鼠标（SIGO-186）交给 Host 编码，与文本共用序号；结果按序号对上提示用的原文", () => {
+    const { input, sent, results } = setup();
+    input.take({ cols: 80, rows: 24 }, OLD);
+    input.sendEvent({ key: { action: "press", code: "KeyY", mods: 0, text: "y" } }, "y");
+    input.send("你");
+    input.sendEvent(
+      {
+        mouse: {
+          action: "press",
+          button: "left",
+          mods: 0,
+          x: 1,
+          y: 1,
+          cellWidth: 8,
+          cellHeight: 16,
+        },
+      },
+      "",
+    );
+    expect(sent).toEqual([
+      ["take", 80, 24],
+      ["key", "KeyY", "press"],
+      ["input", "你"],
+      ["mouse", "press", "left"],
+    ]);
+    input.onUnsent(0);
+    input.onWritten(2, performance.timeOrigin + 1);
+    expect(results).toEqual(["unsent:y", "ok:"]);
   });
 
   it("过长的输入不发", () => {

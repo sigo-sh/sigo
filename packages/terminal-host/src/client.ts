@@ -4,9 +4,12 @@ import {
   type TerminalHostGreeting,
   type TerminalHostMessage,
   type TerminalHostRequest,
+  type TerminalKeyEvent,
+  type TerminalMouseEvent,
 } from "./contract.ts";
 import { decodeHostFrame, ScreenFrameError, type HistoryFrame, type ScreenFrame } from "./frame.ts";
 
+export { TERMINAL_KEY_MODS, type TerminalKeyEvent, type TerminalMouseEvent } from "./contract.ts";
 export {
   HISTORY_PAGE_LINES,
   ScreenMirror,
@@ -112,8 +115,15 @@ export type TerminalSubscription = (() => void) & {
   requestHistory(first: number, count: number): void;
   /** 以这个网格接管（core 调整 PTY 尺寸）；已接管时只改尺寸。 */
   take(grid: { readonly cols: number; readonly rows: number }): void;
-  /** 写一段输入，返回它的序号（结果经 `written` / `unsent` 按序号异步报回）。 */
+  /** 写一段输入，返回它的序号（结果经 `written` / `unsent` 按序号异步报回）。粘贴、输入法提交走这里。 */
   input(data: Uint8Array): number;
+  /**
+   * 写一次语义化按键（SIGO-186），由 Host 按终端此刻的模式编码；与 `input` 共用序号，结果同样按序号报回
+   * （不产生输出的按键也报 `written`）。
+   */
+  key(event: TerminalKeyEvent): number;
+  /** 写一次语义化鼠标事件（SIGO-186），规则同 `key`。 */
+  mouse(event: TerminalMouseEvent): number;
   /** 接管中改 PTY 尺寸。 */
   resize(grid: { readonly cols: number; readonly rows: number }): void;
   /** 接管中报焦点。 */
@@ -200,6 +210,14 @@ export function subscribeTerminal(
   const control = (message: TerminalHostRequest) => {
     if (open) request(message);
   };
+  /** 取下一个输入序号发出请求；已退订时不上端口，异步报没发出（调用方先拿到序号再收到结果）。 */
+  const sequenced = (build: (seq: number) => TerminalHostRequest) => {
+    const current = seq;
+    seq = (seq + 1) >>> 0;
+    if (open) request(build(current));
+    else queueMicrotask(() => handlers.unsent?.(current));
+    return current;
+  };
   return Object.assign(stop, {
     pause: () => control({ kind: "pause", id }),
     resume: () => control({ kind: "resume", id }),
@@ -207,17 +225,17 @@ export function subscribeTerminal(
       control({ kind: "history", id, first, count }),
     take: ({ cols, rows }: { readonly cols: number; readonly rows: number }) =>
       control({ kind: "take", id, cols, rows }),
-    input: (bytes: Uint8Array) => {
-      const current = seq;
-      seq = (seq + 1) >>> 0;
-      // 拷成恰好大小的 ArrayBuffer：调用方的视图可能是更大缓冲的一段。
-      const buffer = new ArrayBuffer(bytes.byteLength);
-      new Uint8Array(buffer).set(bytes);
-      if (open) request({ kind: "input", id, seq: current, data: buffer });
-      // 已退订：不上端口，异步报没发出（调用方先拿到序号再收到结果）。
-      else queueMicrotask(() => handlers.unsent?.(current));
-      return current;
-    },
+    input: (bytes: Uint8Array) =>
+      sequenced((current) => {
+        // 拷成恰好大小的 ArrayBuffer：调用方的视图可能是更大缓冲的一段。
+        const buffer = new ArrayBuffer(bytes.byteLength);
+        new Uint8Array(buffer).set(bytes);
+        return { kind: "input", id, seq: current, data: buffer };
+      }),
+    key: (event: TerminalKeyEvent) =>
+      sequenced((current) => ({ kind: "key", id, seq: current, event })),
+    mouse: (event: TerminalMouseEvent) =>
+      sequenced((current) => ({ kind: "mouse", id, seq: current, event })),
     resize: ({ cols, rows }: { readonly cols: number; readonly rows: number }) =>
       control({ kind: "resize", id, cols, rows }),
     focus: (focused: boolean) => control({ kind: "focus", id, focused }),

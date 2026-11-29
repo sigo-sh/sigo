@@ -9,7 +9,9 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use sigo_ghostty_vt::{Cursor, TRACKED_MODES, Terminal};
+use sigo_ghostty_vt::{
+    Cursor, KeyEncoder, KeyInput, MouseEncoder, MouseInput, TRACKED_MODES, Terminal,
+};
 
 use crate::frame::{
     HISTORY_PAGE, HISTORY_RESET, History, KIND_DELTA, KIND_SNAPSHOT, Screen, encode_history,
@@ -49,6 +51,9 @@ pub struct Differ {
     scrollback: Scrollback,
     /// 渲染端拉取的历史页（首行序号、行数），按到达顺序，每批出一页。
     pages: VecDeque<(u64, usize)>,
+    /// 键鼠编码器（SIGO-186）：编码时读这份 VT 此刻的模式。
+    keys: KeyEncoder,
+    mouse: MouseEncoder,
 }
 
 impl Differ {
@@ -71,7 +76,19 @@ impl Differ {
                 reset: true,
             },
             pages: VecDeque::new(),
+            keys: KeyEncoder::new(),
+            mouse: MouseEncoder::new(),
         }
+    }
+
+    /// 按终端此刻的模式（应用光标、kitty 键盘协议等）把一次按键编码成写给程序的字节（SIGO-186）。
+    pub fn encode_key(&mut self, input: &KeyInput) -> Vec<u8> {
+        self.keys.encode(&self.terminal, input)
+    }
+
+    /// 按终端此刻的鼠标上报模式与格式编码一次鼠标事件；程序没开上报时为空（SIGO-186）。
+    pub fn encode_mouse(&mut self, input: &MouseInput) -> Vec<u8> {
+        self.mouse.encode(&self.terminal, input)
     }
 
     /// 喂 core 发来的 VT 字节（首画、程序输出、重画）。

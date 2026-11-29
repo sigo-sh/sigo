@@ -1,0 +1,193 @@
+import { afterEach, describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { FakeMirror } from "./testing/fake-mirror.ts";
+import { mountForTest, nextFrame } from "./testing/fixture.ts";
+import type { Mounted } from "./testing/fixture.ts";
+
+// 读屏层（SIGO-188）：可见行的视觉隐藏 DOM 镜像 + aria-live 增量播报。只经公开接口挂载，按无障碍角色读 DOM。
+
+let mounted: Mounted | undefined;
+afterEach(() => {
+  mounted?.cleanup();
+  mounted = undefined;
+});
+
+function listOf(host: HTMLElement): Element {
+  const list = host.querySelector('[role="list"][aria-label="终端输出"]');
+  if (!list) throw new Error("没有终端输出列表");
+  return list;
+}
+
+function rowsOf(host: HTMLElement): string[] {
+  return [...listOf(host).querySelectorAll('[role="listitem"]')].map(
+    (item) => item.textContent ?? "",
+  );
+}
+
+function liveOf(host: HTMLElement): Element {
+  const live = host.querySelector('[aria-live="polite"]');
+  if (!live) throw new Error("没有播报区");
+  return live;
+}
+
+/** 记下播报区新增的每一条（读屏只读新增的节点）。 */
+function recordAnnouncements(host: HTMLElement): string[] {
+  const said: string[] = [];
+  new MutationObserver((records) => {
+    for (const record of records)
+      for (const node of record.addedNodes) said.push(node.textContent ?? "");
+  }).observe(liveOf(host), { childList: true });
+  return said;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * 先清屏：ghostty-web 0.4.0 新建的 wasm 终端会带出同页上一个已释放终端的格子（画布上同样可见，
+ * 与读屏层无关；perf 用例同样先清屏），SIGO-187 去掉 ghostty-web 后可删。
+ */
+const CLEAR = "\x1b[2J\x1b[H";
+
+/** 等读屏层同步完、攒着的播报也发出去（节流 100ms + 安静 150ms，留足余量）。 */
+const settle = () => sleep(600);
+
+async function mountWithPrompt(): Promise<Mounted> {
+  mounted = await mountForTest({ cols: 20, rows: 5, scrollback: 1000 });
+  mounted.view.write(`${CLEAR}$ `);
+  await expect.poll(() => rowsOf(mounted!.host)[0]).toBe("$");
+  return mounted;
+}
+
+describe("可见行镜像", () => {
+  test("每个可见行是一项，去掉行尾空白", async () => {
+    mounted = await mountForTest({ cols: 20, rows: 5 });
+    mounted.view.write(`${CLEAR}hello  \r\nworld`);
+    await expect.poll(() => rowsOf(mounted!.host)).toEqual(["hello", "world", "", "", ""]);
+  });
+
+  test("镜像视觉隐藏、不可聚焦，不改变 Tab 顺序", async () => {
+    mounted = await mountForTest();
+    const list = listOf(mounted.host);
+    const box = list.getBoundingClientRect();
+    expect(box.width).toBeLessThanOrEqual(1);
+    expect(box.height).toBeLessThanOrEqual(1);
+    const layer = list.parentElement;
+    expect(layer?.querySelectorAll("[tabindex], a, button, input, textarea")).toHaveLength(0);
+  });
+
+  test("写入当帧不碰镜像，节流后才跟上（不进渲染热路径）", async () => {
+    const m = await mountWithPrompt();
+    const changes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => changes.push(...records));
+    observer.observe(listOf(m.host), { subtree: true, childList: true, characterData: true });
+    m.view.write("ls");
+    await nextFrame();
+    expect(changes).toHaveLength(0);
+    await expect.poll(() => rowsOf(m.host)[0]).toBe("$ ls");
+    observer.disconnect();
+  });
+
+  test("回看历史时镜像跟着视口，滚动不算新输出", async () => {
+    const m = await mountWithPrompt();
+    m.view.write(Array.from({ length: 12 }, (_, i) => `\r\nline ${i}`).join(""));
+    await settle();
+    const said = recordAnnouncements(m.host);
+    m.view.scrollTo(3);
+    await expect
+      .poll(() => rowsOf(m.host))
+      .toEqual(["line 4", "line 5", "line 6", "line 7", "line 8"]);
+    await settle();
+    expect(said).toEqual([]);
+  });
+
+  test("外部屏幕镜像 refresh 后镜像跟上", async () => {
+    const mirror = new FakeMirror();
+    mounted = await mountForTest({ model: mirror });
+    await expect.poll(() => rowsOf(mounted!.host)[0]).toBe("R");
+    mirror.text = ["R", "RR", "", "", ""];
+    mirror.markDirty();
+    mounted.view.refresh();
+    await expect.poll(() => rowsOf(mounted!.host)[1]).toBe("RR");
+  });
+});
+
+describe("新输出播报", () => {
+  test("挂载时的已有内容不播报，之后的新输出逐行播报", async () => {
+    const m = await mountWithPrompt();
+    const said = recordAnnouncements(m.host);
+    await settle();
+    expect(said).toEqual([]);
+    m.view.write("\r\nfoo bar\r\nbaz");
+    await expect.poll(() => said).toEqual(["foo bar\nbaz"]);
+  });
+
+  test("同一行续写只播报续上的部分", async () => {
+    const m = await mountWithPrompt();
+    const said = recordAnnouncements(m.host);
+    m.view.write("\r\nBuilding");
+    await expect.poll(() => said).toEqual(["Building"]);
+    m.view.write("... done");
+    await expect.poll(() => said).toEqual(["Building", "... done"]);
+  });
+
+  test("用户打的字回显出来不再播报，回车后的输出照常播报", async () => {
+    const m = await mountWithPrompt();
+    const said = recordAnnouncements(m.host);
+    m.view.focus();
+    await userEvent.keyboard("ls");
+    expect(m.inputs.map((input) => input.data).join("")).toBe("ls");
+    m.view.write("ls");
+    await settle();
+    expect(said).toEqual([]);
+    m.view.write("\r\nREADME.md");
+    await expect.poll(() => said).toEqual(["README.md"]);
+  });
+
+  test("刷屏合并成一条摘要：行数加最后一行", async () => {
+    const m = await mountWithPrompt();
+    const said = recordAnnouncements(m.host);
+    m.view.write(Array.from({ length: 200 }, (_, i) => `\r\nline ${i}`).join(""));
+    await settle();
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/^新增 \d+ 行输出，最后一行：line 199$/u);
+  });
+
+  test("持续输出时节流：一秒多的连续输出只播报一两次", async () => {
+    const m = await mountWithPrompt();
+    const said = recordAnnouncements(m.host);
+    for (let i = 0; i < 60; i++) {
+      m.view.write(`\r\ntick ${i}`);
+      await sleep(25);
+    }
+    await settle();
+    expect(said.length).toBeGreaterThanOrEqual(1);
+    expect(said.length).toBeLessThanOrEqual(3);
+    expect(said.at(-1)).toContain("tick 59");
+  });
+
+  test("隐藏的窗格不播报；显示后镜像是最新内容，也不补报", async () => {
+    const m = await mountWithPrompt();
+    const said = recordAnnouncements(m.host);
+    m.view.setVisible(false);
+    m.view.write("\r\nwhile hidden");
+    await settle();
+    m.view.setVisible(true);
+    await expect.poll(() => rowsOf(m.host)[1]).toBe("while hidden");
+    await settle();
+    expect(said).toEqual([]);
+  });
+
+  test("改尺寸后整屏重排不当作新输出", async () => {
+    const m = await mountWithPrompt();
+    m.view.write("\r\nabc");
+    await settle();
+    const said = recordAnnouncements(m.host);
+    m.view.resize(30, 6);
+    await expect.poll(() => rowsOf(m.host)).toHaveLength(6);
+    await settle();
+    expect(said).toEqual([]);
+  });
+});

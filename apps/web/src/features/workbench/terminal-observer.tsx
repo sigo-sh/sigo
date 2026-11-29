@@ -41,12 +41,12 @@ import {
 } from "../settings/viewport-preferences.ts";
 import { useCoreLink } from "./core-link.ts";
 import { hostTerminalRenderer } from "./gpu-terminal.ts";
-import { HostInput } from "./host-control.ts";
+import { HostInput, type HostInputEvent } from "./host-control.ts";
 import {
-  hostTerminalRoute,
   noteMainProcessOutput,
   notePortInput,
   ScreenMirror,
+  terminalRoute,
   type HostTerminalRoute,
 } from "./host-terminal.ts";
 import {
@@ -76,6 +76,14 @@ import { workbenchLink } from "./workbench-links.ts";
 
 type ViewStatus = PaneConnection;
 
+/** 桌面本机的终端 Host 没有起来（握手报不可用）：窗格按打不开处理。 */
+class TerminalHostUnavailable extends Error {
+  constructor(reason: string) {
+    super(`终端 Host 不可用：${reason}`);
+    this.name = "TerminalHostUnavailable";
+  }
+}
+
 /** 建流后多久内的输出算回放，不计入隐藏窗格的后台输出量。 */
 const REPLAY_GRACE_MS = 2000;
 
@@ -94,6 +102,8 @@ export interface TerminalChrome {
 interface PendingInput {
   value: string;
   trace?: number;
+  /** Host 路径的语义化按键或鼠标事件（SIGO-186）：有它时送事件，`value` 只用于提示。 */
+  event?: HostInputEvent;
 }
 
 interface ViewerConnection extends ViewerCommands {
@@ -355,9 +365,16 @@ export function TerminalObserver({
   }
 
   /** Host 路径上送一段输入；持有回执时顺带（节流）让 Companion 记一笔「经 Sigo 输入」。 */
-  function sendHostInput(viewer: ViewerConnection, link: HostInput, value: string, trace?: number) {
-    const bytes = link.send(value, trace);
-    if (!bytes) return;
+  function sendHostInput(
+    viewer: ViewerConnection,
+    link: HostInput,
+    value: string,
+    trace?: number,
+    event?: HostInputEvent,
+  ) {
+    // 语义化按键 / 鼠标（SIGO-186）由 Host 编码，渲染端不知道字节数，计一次输入、0 字节。
+    const bytes = event ? (link.sendEvent(event, value, trace), 0) : link.send(value, trace);
+    if (!event && !bytes) return;
     notePortInput(bytes);
     const { control, receipt } = viewer;
     if (control && receipt && link.activityDue(performance.now()))
@@ -393,7 +410,7 @@ export function TerminalObserver({
     link.take(grid, control.generation);
     viewer.targetGrid = grid;
     const sentBefore = link.sent;
-    for (const { value, trace } of queued) sendHostInput(viewer, link, value, trace);
+    for (const { value, trace, event } of queued) sendHostInput(viewer, link, value, trace, event);
     try {
       const receipt = await takeTerminalControl(viewer.client, control, grid, viewer.signal, {
         delegated: true,
@@ -573,33 +590,45 @@ export function TerminalObserver({
   const attend = useEffectEvent(claimSize);
   const currentFontSize = useEffectEvent(() => fontSize);
   /** `keyAt`：按键的 DOM 事件时间，开发面板打开时作为延迟追踪起点。 */
-  const sendRawInput = useEffectEvent((viewer: ViewerConnection, value: string, keyAt?: number) => {
-    if (!visible || !viewer.visible || host.current?.closest("[hidden]")) return;
-    const command = dataCommand(value);
-    if (!command) {
-      setOperationError("输入太长，分几次发。");
-      return;
-    }
-    setNotice(undefined);
-    setUndelivered(undefined);
-    const trace = keyAt === undefined ? undefined : latencyTracer().begin(viewer, keyAt);
-    // Host 路径：接管中直接投进端口；否则排队，接管时与「接管」连着发出（不等回执）。
-    if (viewer.host?.canWrite()) {
-      sendHostInput(viewer, viewer.host, value, trace);
-    } else if (!viewer.host && canWrite(viewer)) {
-      // 已有输入权就直接送；否则先排队，接管回执到了再按顺序送。
-      void enqueueCommand(viewer, command, trace).then((result) =>
-        reportInput(viewer, result, value),
-      );
-    } else {
-      if (viewer.pendingInput.length >= 64) {
-        latencyTracer().abandon(trace);
+  /** `event`：Host 路径上的语义化按键或鼠标（SIGO-186），由 Host 编码；这时 `value` 只是打出的字。 */
+  const sendRawInput = useEffectEvent(
+    (viewer: ViewerConnection, value: string, keyAt?: number, event?: HostInputEvent) => {
+      if (!visible || !viewer.visible || host.current?.closest("[hidden]")) return;
+      // 松开（kitty 报事件类型用）不算输入：只在已持有输入权时随手送出，不接管、不排队、不动提示。
+      if (event?.key?.action === "release") {
+        if (viewer.host?.canWrite()) sendHostInput(viewer, viewer.host, value, undefined, event);
         return;
       }
-      viewer.pendingInput.push({ value, ...(trace !== undefined && { trace }) });
-      void acquireInput(viewer);
-    }
-  });
+      const command = event ? undefined : dataCommand(value);
+      if (!event && !command) {
+        setOperationError("输入太长，分几次发。");
+        return;
+      }
+      setNotice(undefined);
+      setUndelivered(undefined);
+      const trace = keyAt === undefined ? undefined : latencyTracer().begin(viewer, keyAt);
+      // Host 路径：接管中直接投进端口；否则排队，接管时与「接管」连着发出（不等回执）。
+      if (viewer.host?.canWrite()) {
+        sendHostInput(viewer, viewer.host, value, trace, event);
+      } else if (!viewer.host && command && canWrite(viewer)) {
+        // 已有输入权就直接送；否则先排队，接管回执到了再按顺序送。
+        void enqueueCommand(viewer, command, trace).then((result) =>
+          reportInput(viewer, result, value),
+        );
+      } else {
+        if (viewer.pendingInput.length >= 64) {
+          latencyTracer().abandon(trace);
+          return;
+        }
+        viewer.pendingInput.push({
+          value,
+          ...(trace !== undefined && { trace }),
+          ...(event && { event }),
+        });
+        void acquireInput(viewer);
+      }
+    },
+  );
 
   useEffect(() => {
     const element = host.current;
@@ -689,7 +718,8 @@ export function TerminalObserver({
         ...grid,
         appearance: { fontSize: currentFontSize(), fontFamily, theme },
         label: "终端输入",
-        ...(model && { model }),
+        // Host 路径：按键与鼠标发语义化事件，由 Host 按终端此刻的模式编码（SIGO-186）。
+        ...(model && { model, inputEvents: true }),
         ...(renderer && { renderer }),
       });
       viewer.look = look;
@@ -707,9 +737,10 @@ export function TerminalObserver({
       // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
       // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
       // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
-      view.on("input", ({ kind, data, at }) => {
+      view.on("input", ({ kind, data, at, key, mouse }) => {
         if ((kind === "mouse" || kind === "wheel") && !writable(viewer)) return;
-        sendRawInput(viewer, data, kind === "key" ? at : undefined);
+        const event: HostInputEvent | undefined = key ? { key } : mouse ? { mouse } : undefined;
+        sendRawInput(viewer, data, kind === "key" ? at : undefined, event);
       });
       if (historyKey) {
         view.on("scroll", ({ offset }) => {
@@ -811,14 +842,17 @@ export function TerminalObserver({
     async function observe(element: HTMLDivElement) {
       const engine = await terminalEngine();
       if (signal.aborted) return;
-      const host = await hostTerminalRoute(client.target.via === "local");
+      const route = await terminalRoute(client.target.via === "local");
       if (signal.aborted) return;
+      // 桌面本机只走 Host（SIGO-183）：Host 不可用时报错，不回退到经主进程转发输出的旧链路。
+      if (route.kind === "unavailable") throw new TerminalHostUnavailable(route.reason);
+      const host = route.kind === "host";
       const renderer = host ? await hostTerminalRenderer() : undefined;
       if (signal.aborted) {
         renderer?.dispose();
         return;
       }
-      if (host) observeHost(element, engine, host, renderer);
+      if (route.kind === "host") observeHost(element, engine, route.route, renderer);
       let hiddenBytes = 0;
       let hiddenSince = 0;
       // 建流后的回放（长历史）不计入后台输出量：预热的隐藏窗格一建流就会收到整段历史。
@@ -840,7 +874,8 @@ export function TerminalObserver({
           // 画面还没出来时等第一帧再接管（要按字宽算行列）。
           if (first) attend(viewer);
         } else if (host) {
-          // Host 路径上尺寸以 Host 的尺寸帧为准；Companion 流本不该带输出，带了也只记数不画。
+          // Host 路径上尺寸以 Host 的尺寸帧为准；Companion 流不带输出（桌面主进程也不转发带输出的流），
+          // 万一带了也只记数不画（开发面板「经主进程的输出」应恒为 0）。
           if (event.kind === "data") noteMainProcessOutput(atob(event.data).length);
         } else if (event.kind === "resize") {
           const grid = { cols: event.cols, rows: event.rows };
@@ -880,6 +915,8 @@ export function TerminalObserver({
 
     void observe(element).catch((error: unknown) => {
       if (signal.aborted) return;
+      // 桌面 Host 不可用（没有原生模块等）：说清原因，不让人以为是电脑离线。
+      if (error instanceof TerminalHostUnavailable) setOperationError(error.message);
       if (!viewer.visible) expireHidden(viewer);
       if (
         (error instanceof HTTPError && error.response.status === 404) ||

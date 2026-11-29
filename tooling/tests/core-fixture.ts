@@ -2,7 +2,7 @@
 // 否则用协议夹具模拟同一个 t7 终端。captureScreen 读 xterm 画到 canvas 上的文字。
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -138,6 +138,7 @@ export async function startCore(
             flood,
             String(history),
             String(rate),
+            join(root, `${label}.bytes`),
           ),
         ) as { address: string };
         return address;
@@ -146,6 +147,14 @@ export async function startCore(
         socketPath,
         extraAddresses,
         floodAddresses,
+        /** 刷屏终端 `name` 到此刻实际写进 PTY 的累计字节数（flood.py 每 0.5 秒记一次）。 */
+        floodBytes: (label: string) => {
+          try {
+            return Number(readFileSync(join(root, `${label}.bytes`), "utf8"));
+          } catch {
+            return 0;
+          }
+        },
         /** 读第 index 个额外终端的探针（`extraTerminals` 顺序）。 */
         probeExtra: (index: number): Promise<ProbeReading> =>
           readProbe(join(root, `p${index}.sock`)),
@@ -198,14 +207,16 @@ export async function startCore(
   // 地址单调递增：rm 之后不复用旧地址，免得新终端顶替刚回收的那个，掩盖回收断言。
   let nextAddress = 8 + extra.length;
   let size = { cols: 80, rows: 24 };
-  const viewers = new Set<Socket>();
+  // 每条连接上收画面的那个通道：observe 通道；只开了接管通道的连接（Companion 的 active 流）收在接管通道上。
+  // 终端 Host 在同一条连接上先开 observe 通道、接管时再开 active 通道（SIGO-180），通道号按连接递增。
+  const viewers = new Map<Socket, number>();
   function resizeViewers(grid: typeof size) {
     size = grid;
     const payload = Buffer.alloc(4);
     payload.writeUInt16LE(grid.cols);
     payload.writeUInt16LE(grid.rows, 2);
-    for (const viewer of viewers) {
-      viewer.write(fixtureFrame(1, 3, payload));
+    for (const [viewer, channel] of viewers) {
+      viewer.write(fixtureFrame(channel, 3, payload));
       paint(viewer);
     }
   }
@@ -213,7 +224,7 @@ export async function startCore(
   function paint(socket: Socket) {
     socket.write(
       fixtureFrame(
-        1,
+        viewers.get(socket) ?? 1,
         0,
         Buffer.from(
           prefix + "\x1b[2J\x1b[HKEYS[" + Buffer.from(keys).toString("hex") + "]" + suffix,
@@ -230,7 +241,9 @@ export async function startCore(
       viewers.delete(socket);
     });
     let framed = false;
-    let observing = true;
+    let nextChannel = 1;
+    const observeChannels = new Set<number>();
+    const activeChannels = new Set<number>();
     let pending = Buffer.alloc(0);
     socket.on("data", (chunk) => {
       pending = Buffer.concat([pending, chunk]);
@@ -244,14 +257,21 @@ export async function startCore(
         const kind = framed ? pending[4] : 0;
         pending = pending.subarray(length + (framed ? 9 : 1));
         if (channel !== 0) {
-          if (!observing && kind === 0) {
+          if (activeChannels.has(channel) && kind === 0) {
             keys += payload.toString();
-            viewers.forEach(paint);
-          } else if (!observing && kind === 3) {
+            for (const viewer of viewers.keys()) paint(viewer);
+          } else if (activeChannels.has(channel) && kind === 3) {
             resizeViewers({
               cols: payload.readUInt16LE(),
               rows: payload.readUInt16LE(2),
             });
+          } else if (kind === 2) {
+            // 客户端关通道（放开接管、退订）。
+            activeChannels.delete(channel);
+            observeChannels.delete(channel);
+          } else if (activeChannels.has(channel)) {
+            // 接管通道上的 credit、焦点：夹具不处理。
+            expect([1, 4]).toContain(kind);
           } else {
             expect(kind).toBe(1);
           }
@@ -366,20 +386,24 @@ export async function startCore(
           }
         } else {
           expect(method).toBe("terminal.attach");
-          expect(params).toMatchObject({ resize_notifications: params.observe });
+          // 只有 observe 通道协商尺寸通知；终端 Host 的接管通道（SIGO-180）不带这个字段，等同 false。
+          expect(params.resize_notifications ?? false).toBe(params.observe);
           expect(terminals.map(({ address }) => address)).toContain(params.terminal);
+          const channel = nextChannel++;
           reply({
-            channel: 1,
+            channel,
             resize_notifications: params.observe,
             terminal: { address: params.terminal },
           });
           const grid = Buffer.alloc(4);
-          observing = params.observe;
-          if (!observing) resizeViewers({ cols: params.cols, rows: params.rows });
+          if (params.observe) observeChannels.add(channel);
+          else activeChannels.add(channel);
+          // 收画面的通道：有 observe 通道就用它，否则用这条接管通道（Companion 的 active 流）。
+          if (params.observe || !viewers.has(socket)) viewers.set(socket, channel);
+          if (!params.observe) resizeViewers({ cols: params.cols, rows: params.rows });
           grid.writeUInt16LE(size.cols);
           grid.writeUInt16LE(size.rows, 2);
-          if (observing) socket.write(fixtureFrame(1, 3, grid));
-          viewers.add(socket);
+          if (params.observe) socket.write(fixtureFrame(channel, 3, grid));
           paint(socket);
         }
       }
@@ -391,6 +415,7 @@ export async function startCore(
     socketPath,
     extraAddresses: extra.map(({ address }) => address),
     floodAddresses: [] as string[],
+    floodBytes: (_label: string) => 0,
     probeExtra: undefined,
     monitor: undefined,
     direct: undefined,
@@ -398,11 +423,12 @@ export async function startCore(
     /** 夹具收到的 terminal.run（新建终端）；真实 core 用 `hc ls` 核对。 */
     runs,
     writeOutput(value: string) {
-      for (const viewer of viewers) viewer.write(fixtureFrame(1, 0, Buffer.from(value)));
+      for (const [viewer, channel] of viewers)
+        viewer.write(fixtureFrame(channel, 0, Buffer.from(value)));
     },
     update(value: string) {
       keys += value;
-      viewers.forEach(paint);
+      for (const viewer of viewers.keys()) paint(viewer);
     },
     /** 夹具记下的 PTY 尺寸与按键，形状同真实探针（没有探针进程，`pid` 为 undefined）。 */
     probe: async (): Promise<ProbeReading> => ({

@@ -9,6 +9,8 @@ import {
   terminalHostInfoSchema,
   type TerminalHostInfo,
   type TerminalHostMessage,
+  type TerminalKeyEvent,
+  type TerminalMouseEvent,
 } from "./contract.ts";
 
 /**
@@ -66,6 +68,10 @@ export interface NativeScreenDiffer {
   requestSnapshot(): void;
   /** 拉取序号 `first` 起的 `count` 行历史，下一批以页帧回（SIGO-181）。 */
   requestHistory(first: number, count: number): void;
+  /** 按当前模式编码一次按键（SIGO-186）；不产生输出或事件不合规时为空。 */
+  encodeKey(event: TerminalKeyEvent): Uint8Array;
+  /** 按当前上报模式编码一次鼠标事件（SIGO-186）；程序没开上报或事件不合规时为空。 */
+  encodeMouse(event: TerminalMouseEvent): Uint8Array;
 }
 
 /** 订阅的出帧统计（SIGO-181）：收到的终端字节、批数 / 帧数 / 字节、单帧与单批最大字节数。 */
@@ -95,6 +101,13 @@ export interface NativeObservation {
   take(cols: number, rows: number): void;
   /** 写一段输入（SIGO-180），结果以 `written` / `unsent` 事件按 `seq` 报回。 */
   input(seq: number, bytes: Uint8Array): void;
+  /**
+   * 写一次按键（SIGO-186）：按 Host 那份 VT 此刻的模式编码后同 `input` 一样写给 core，结果按 `seq` 报回；
+   * 不产生输出的按键报 `written`，事件不合规或还不知道终端状态时报 `unsent`。
+   */
+  key(seq: number, event: TerminalKeyEvent): void;
+  /** 写一次鼠标上报（SIGO-186），规则同 {@link NativeObservation.key}。 */
+  mouse(seq: number, event: TerminalMouseEvent): void;
   /** 接管中改 PTY 尺寸（SIGO-180）。 */
   resize(cols: number, rows: number): void;
   /** 接管中报焦点（SIGO-180）。 */
@@ -140,8 +153,18 @@ function exportsFunction(exports: object, key: string): boolean {
 }
 
 function isNativeExports(exports: object): exports is NativeExports {
-  return ["hostInfo", "observeTerminal", "ScreenDiffer"].every((key) =>
-    exportsFunction(exports, key),
+  if (
+    !["hostInfo", "observeTerminal", "ScreenDiffer"].every((key) => exportsFunction(exports, key))
+  )
+    return false;
+  // SIGO-186 起按键在 Host 编码：没有编码能力的旧模块按过旧处理。
+  const differ: unknown = Reflect.get(exports, "ScreenDiffer");
+  const prototype: unknown = typeof differ === "function" ? differ.prototype : undefined;
+  return (
+    typeof prototype === "object" &&
+    prototype !== null &&
+    exportsFunction(prototype, "encodeKey") &&
+    exportsFunction(prototype, "encodeMouse")
   );
 }
 
@@ -190,7 +213,7 @@ function readNative(exports: unknown): { info: TerminalHostInfo; native: Termina
   if (typeof exports !== "object" || exports === null || !exportsFunction(exports, "hostInfo"))
     throw new Error("原生模块没有导出 hostInfo");
   if (!isNativeExports(exports))
-    throw new Error("原生模块没有导出 observeTerminal / ScreenDiffer（版本过旧）");
+    throw new Error("原生模块没有导出 observeTerminal / ScreenDiffer 或键鼠编码（版本过旧）");
   const info = terminalHostInfoSchema.safeParse(exports.hostInfo());
   if (!info.success) throw new Error(`原生模块报出的版本不合规：${info.error.message}`);
   const { ScreenDiffer } = exports;

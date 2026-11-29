@@ -81,6 +81,11 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
     pendingKey = "unhandled";
   };
 
+  const onKeyUp = (event: KeyboardEvent) => {
+    if (composing || event.isComposing || event.keyCode === 229) return;
+    sink.keyUp?.(event);
+  };
+
   const onPaste = (event: ClipboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -155,6 +160,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
   };
 
   textarea.addEventListener("keydown", onKeyDown);
+  textarea.addEventListener("keyup", onKeyUp);
   textarea.addEventListener("paste", onPaste);
   textarea.addEventListener("compositionstart", onCompositionStart);
   textarea.addEventListener("compositionupdate", onCompositionUpdate);
@@ -188,6 +194,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
     },
     dispose() {
       textarea.removeEventListener("keydown", onKeyDown);
+      textarea.removeEventListener("keyup", onKeyUp);
       textarea.removeEventListener("paste", onPaste);
       textarea.removeEventListener("compositionstart", onCompositionStart);
       textarea.removeEventListener("compositionupdate", onCompositionUpdate);

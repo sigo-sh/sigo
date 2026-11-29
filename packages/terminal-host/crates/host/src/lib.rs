@@ -6,6 +6,7 @@ mod control;
 mod core;
 mod differ;
 mod frame;
+mod input;
 mod session;
 
 use std::sync::{Arc, Mutex};
@@ -96,6 +97,24 @@ impl ScreenDiffer {
     #[napi]
     pub fn request_history(&mut self, first: f64, count: u32) {
         self.inner.request_history(sequence(first), count as usize);
+    }
+
+    /// 按当前模式编码一次按键（SIGO-186）；不认识的事件或不产生输出时为空。
+    #[napi]
+    pub fn encode_key(&mut self, event: input::KeyEvent) -> Buffer {
+        input::key(&event)
+            .map(|key| self.inner.encode_key(&key))
+            .unwrap_or_default()
+            .into()
+    }
+
+    /// 按当前上报模式编码一次鼠标事件（SIGO-186）；程序没开上报或事件不合规时为空。
+    #[napi]
+    pub fn encode_mouse(&mut self, event: input::MouseEvent) -> Buffer {
+        input::mouse(&event)
+            .map(|mouse| self.inner.encode_mouse(&mouse))
+            .unwrap_or_default()
+            .into()
     }
 }
 
@@ -217,6 +236,22 @@ impl Observation {
         self.control.input(seq, bytes);
     }
 
+    /// 写一次按键（SIGO-186）：按 Host 镜像此刻的模式编码后与 `input` 同样写给 core，结果按 `seq` 报回。
+    /// 不产生输出的按键（如 legacy 模式下的松开）报 `written`；事件不合规或还不知道终端状态时报 `unsent`。
+    #[napi]
+    pub fn key(&self, seq: u32, event: input::KeyEvent) {
+        let bytes = input::key(&event).and_then(|key| core::lock(&self.session).encode_key(&key));
+        self.write_encoded(seq, bytes);
+    }
+
+    /// 写一次鼠标上报（SIGO-186），规则同 [`Observation::key`]。
+    #[napi]
+    pub fn mouse(&self, seq: u32, event: input::MouseEvent) {
+        let bytes =
+            input::mouse(&event).and_then(|mouse| core::lock(&self.session).encode_mouse(&mouse));
+        self.write_encoded(seq, bytes);
+    }
+
     /// 接管中改 PTY 尺寸（SIGO-180）。
     #[napi]
     pub fn resize(&self, cols: u16, rows: u16) {
@@ -246,6 +281,16 @@ impl Observation {
             bytes_out: stats.bytes_out as f64,
             max_frame: stats.max_frame as f64,
             max_batch: stats.max_batch as f64,
+        }
+    }
+}
+
+impl Observation {
+    /// 编码结果写给 core：锁已放开（编码在 Session 锁里，写在 Control 锁里，两把锁不嵌套）。
+    fn write_encoded(&self, seq: u32, bytes: Option<Vec<u8>>) {
+        match bytes {
+            Some(bytes) => self.control.input(seq, &bytes),
+            None => self.control.refuse(seq),
         }
     }
 }

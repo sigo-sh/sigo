@@ -49,6 +49,8 @@ export interface Context {
   /** 第一次读目录得到的 core id（夹具是探针名，真实 core 由 core 生成）。 */
   coreId: string;
   reference: (address: string) => TerminalReference;
+  /** 传输不转发终端字节（桌面协议）：查看流带 `output: false`，只要尺寸与控制事件。 */
+  controlOnly: boolean;
 }
 
 export interface ContractCase {
@@ -56,6 +58,8 @@ export interface ContractCase {
   title: string;
   /** 需要同时保持两个独立客户端。 */
   multiClient?: boolean;
+  /** 要经 HTTP 收发终端字节（画面字节或输入）；传输不转发终端字节时跳过。 */
+  terminalBytes?: true;
   /** 只能在协议夹具上跑的原因（真实 core 下跳过）。 */
   fixtureOnly?: string;
   run(context: Context): Promise<void>;
@@ -76,7 +80,10 @@ function controlOf(owner: TerminalControlEvent["owner"]) {
 
 /** 打开 t7 的查看流，读到第一条控制事件（拿到接管要用的 streamId 与代次）。 */
 async function observe(client: WorkbenchClient, context: Context, address = "t7") {
-  const stream = await client.stream("/api/observe", { reference: context.reference(address) });
+  const stream = await client.stream("/api/observe", {
+    reference: context.reference(address),
+    ...(context.controlOnly && { output: false }),
+  });
   expect(stream.status, JSON.stringify(stream.body)).toBe(200);
   const control = await stream.until(isControl);
   return { stream, control };
@@ -176,6 +183,7 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
   {
     id: "observe",
     title: "画面流：先给 PTY 尺寸，再给控制状态和画面字节",
+    terminalBytes: true,
     async run(context) {
       const client = await context.env.client("contract-observe");
       const stream = await client.stream("/api/observe", { reference: context.reference("t7") });
@@ -197,7 +205,10 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
     title: "查看不存在的终端：404 terminal_unavailable",
     async run(context) {
       const client = await context.env.client("contract-missing");
-      const stream = await client.stream("/api/observe", { reference: context.reference("t999") });
+      const stream = await client.stream("/api/observe", {
+        reference: context.reference("t999"),
+        ...(context.controlOnly && { output: false }),
+      });
       expect({ status: stream.status, body: stream.body }).toEqual({
         status: 404,
         body: { error: "terminal_unavailable" },
@@ -205,8 +216,45 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
     },
   },
   {
+    id: "terminal-bytes",
+    title:
+      "不带输出的查看流只给尺寸与控制事件；不转发终端字节的传输拒绝 HTTP 输入与带输出的查看流（404）",
+    async run(context) {
+      // 复用 take-and-input 的客户端名：中继按 IP 限制授权次数，这条用例不再多授权一台设备。
+      const client = await context.env.client("contract-input");
+      const stream = await client.stream("/api/observe", {
+        reference: context.reference("t7"),
+        output: false,
+      });
+      expect(stream.status).toBe(200);
+      const first = terminalObserveEventSchema.parse(await stream.next());
+      expect(first.kind).toBe("resize");
+      const control = await stream.until(isControl);
+      // 换个尺寸让探针重画：带输出的流此时必然收到画面字节，不带输出的流只收到新的尺寸。
+      const receipt = await take(client, control, { cols: 83, rows: 27 });
+      await expect.poll(async () => (await context.core.probe()).grid).toEqual([83, 27]);
+      const resized = await stream.until(
+        (event): event is { kind: "resize"; cols: number; rows: number } => {
+          const parsed = terminalObserveEventSchema.safeParse(event);
+          expect(parsed.success && parsed.data.kind).not.toBe("data");
+          return parsed.success && parsed.data.kind === "resize" && parsed.data.cols === 83;
+        },
+      );
+      expect(resized.rows).toBe(27);
+      await stream.close();
+      if (!context.controlOnly) return;
+      const bare = await client.stream("/api/observe", { reference: context.reference("t7") });
+      expect(bare.status).toBe(404);
+      await bare.close().catch(() => undefined);
+      const typed = await input(client, control, receipt, { kind: "data", data: base64("x") });
+      expect(typed.status).toBe(404);
+      expect((await context.core.probe()).keys).not.toContain(hex("x"));
+    },
+  },
+  {
     id: "take-and-input",
     title: "首次输入即接管：接管带 PTY 尺寸，输入和改尺寸落到探针",
+    terminalBytes: true,
     async run(context) {
       const client = await context.env.client("contract-input");
       const before = await context.core.probe();
@@ -234,6 +282,7 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
   {
     id: "input-core-stamp",
     title: "输入回执带 core 收到输入的时间戳（按键延迟追踪的 core 点位，SIGO-176）",
+    terminalBytes: true,
     async run(context) {
       // 复用 take-and-input 的客户端名：中继按 IP 限制授权次数，这条用例不再多授权一台设备。
       const client = await context.env.client("contract-input");
@@ -254,6 +303,7 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
   {
     id: "contention",
     title: "多客户端争抢：后接管的一方拿到输入权，先接管的一方输入 409 并看到接手者",
+    terminalBytes: true,
     multiClient: true,
     async run(context) {
       const a = await context.env.client("contract-a");
@@ -565,6 +615,7 @@ export function defineWorkbenchContract(transport: WorkbenchTransport): void {
         core,
         coreId,
         reference: (address) => ({ environmentId: env.environmentId, coreId, address }),
+        controlOnly: transport.terminalBytes !== undefined,
       };
     });
 
@@ -586,6 +637,8 @@ export function defineWorkbenchContract(transport: WorkbenchTransport): void {
         if (contract.multiClient && transport.multiClient !== true)
           test.skip(true, transport.multiClient);
         if (contract.fixtureOnly) test.skip(!!hc, contract.fixtureOnly);
+        if (contract.terminalBytes && transport.terminalBytes)
+          test.skip(true, transport.terminalBytes);
         const deviation = transport.deviations[contract.id];
         if (deviation) {
           test.info().annotations.push({ type: "偏差", description: deviation });
