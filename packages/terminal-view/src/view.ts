@@ -1,6 +1,7 @@
 import { CanvasRenderer } from "ghostty-web";
 import type { SelectionManager } from "ghostty-web";
 
+import { ScreenReaderLayer } from "./a11y/screen-reader.ts";
 import {
   ANSI_SLOTS,
   applyAppearanceUpdate,
@@ -124,6 +125,8 @@ class View implements TerminalView {
   #overlay: ExternalRendererOverlay | undefined;
   /** 最近一帧的滚动条不透明度（外部渲染器的图层在帧外推送时沿用）。 */
   #scrollbarOpacity = 0;
+  /** 读屏层（SIGO-188）：可见行的隐藏 DOM 镜像与新输出播报，节流更新，不进绘制。 */
+  readonly #reader: ScreenReaderLayer;
 
   constructor(host: HTMLElement, options: TerminalViewOptions, createInput: CreateInputBackend) {
     assertSize(options.cols, options.rows);
@@ -225,6 +228,16 @@ class View implements TerminalView {
       },
     });
 
+    this.#reader = new ScreenReaderLayer(this.#root, {
+      terminal: () => this.#terminal,
+      cols: () => this.#cols,
+      rows: () => this.#rows,
+      offset: () => this.#offset,
+    });
+    this.#events.on("input", (input) => {
+      if (input.kind === "key" || input.kind === "text") this.#reader.noteTyped(input.data);
+    });
+
     this.#root.addEventListener("mousedown", this.#onMouseDown);
     this.#root.addEventListener("wheel", this.#onWheel, { passive: false });
     this.#input.element.addEventListener("focus", this.#onFocusChange);
@@ -285,6 +298,7 @@ class View implements TerminalView {
     }
     const title = this.#titles.feed(data);
     if (title !== undefined) this.#events.emit("title", title);
+    this.#reader.invalidate();
     this.#scheduleRender();
   }
 
@@ -295,6 +309,7 @@ class View implements TerminalView {
     if (this.#offset > 0)
       this.#setOffset(this.#offset + Math.max(0, after - this.#knownScrollback));
     this.#knownScrollback = after;
+    this.#reader.invalidate();
     if (this.#externalRenderer && this.#visible) {
       // 外部渲染器收到同一份差分帧后自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
       this.#placeCaret();
@@ -316,6 +331,7 @@ class View implements TerminalView {
     this.#setOffset(this.#offset);
     this.#forceFull = true;
     this.#syncExternalRenderer();
+    this.#reader.reset();
     this.#render();
   }
 
@@ -346,6 +362,7 @@ class View implements TerminalView {
     this.#assertOpen();
     if (visible === this.#visible) return;
     this.#visible = visible;
+    this.#reader.setVisible(visible);
     this.#cancelPrepare();
     this.#preparedWhileHidden = false;
     if (visible) {
@@ -428,6 +445,7 @@ class View implements TerminalView {
       );
       this.#pointer.reset();
       this.#setOffset(0);
+      this.#reader.reset();
     }
     this.#applyTheme();
     renderer?.resize(this.#cols, this.#rows);
@@ -547,6 +565,7 @@ class View implements TerminalView {
     this.#input.element.removeEventListener("focus", this.#onFocusChange);
     this.#input.element.removeEventListener("blur", this.#onFocusChange);
     this.#pointer.dispose();
+    this.#reader.dispose();
     this.#input.dispose();
     this.#preeditOverlay?.dispose();
     this.#canvas?.renderer.dispose();
@@ -568,6 +587,7 @@ class View implements TerminalView {
     if (next === this.#offset) return;
     this.#offset = next;
     this.#pointer.onScroll();
+    this.#reader.invalidate();
     this.#scheduleRender();
     this.#events.emit("scroll", this.getScroll());
   }
