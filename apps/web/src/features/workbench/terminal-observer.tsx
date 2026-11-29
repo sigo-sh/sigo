@@ -255,8 +255,9 @@ export function TerminalObserver({
   }
 
   /**
-   * 隐式接管：先按本页尺寸接管，拿到回执后再送出排队的输入。输入或获得注意时调用；
-   * 获得注意的那次没有排队输入，接管失败不提示（下次获得注意或输入时再来）。
+   * 隐式接管：先按本页尺寸接管，拿到回执后再送出排队的输入。输入或获得注意时调用。
+   * 获得注意的那次开始时没有排队输入：失败不提示；期间用户按了键，就立刻按这次输入再接管一次
+   * （注意触发的接管可能撞上可见序号刷新的旧代次，不能让用户的按键等到下一次控制事件）。
    */
   async function acquireInput(viewer: ViewerConnection) {
     const element = viewport.current;
@@ -272,7 +273,9 @@ export function TerminalObserver({
       return;
     viewer.taking = true;
     const revision = viewer.visibilityRevision;
-    if (viewer.pendingInput.length) setOperationError("");
+    const forAttention = !viewer.pendingInput.length;
+    let retry = false;
+    if (!forAttention) setOperationError("");
     const grid = preferredGrid(element, viewer.terminal);
     try {
       const receipt = await takeTerminalControl(viewer.client, viewer.control, grid, viewer.signal);
@@ -291,6 +294,10 @@ export function TerminalObserver({
         !viewer.pendingInput.length
       )
         return;
+      if (forAttention) {
+        retry = true;
+        return;
+      }
       setOperationError(
         error instanceof HTTPError && error.response.status === 409
           ? "输入权刚被别的设备占用了，请再输入一次。"
@@ -298,7 +305,11 @@ export function TerminalObserver({
       );
     } finally {
       viewer.taking = false;
-      if (viewer.visibilityRevision !== revision && viewer.visible && viewer.pendingInput.length)
+      if (
+        viewer.visible &&
+        viewer.pendingInput.length &&
+        (retry || viewer.visibilityRevision !== revision)
+      )
         void acquireInput(viewer);
     }
   }
