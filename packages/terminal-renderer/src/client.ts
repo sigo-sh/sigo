@@ -4,10 +4,10 @@
 // 画布像素尺寸由主线程在转交前定好，Worker 从不改它：WebKit 里 Worker 改 OffscreenCanvas 尺寸后 WebGPU 画面
 // 不再上屏（实测 Playwright WebKit 27.2，改尺寸前后重新 configure 都不行）。尺寸变了就换一块新画布。
 import { rendererEventSchema } from "./contract.ts";
-import type { RendererEvent, RendererLook, RendererRequest } from "./contract.ts";
+import type { RendererEvent, RendererLook, RendererOverlay, RendererRequest } from "./contract.ts";
 import { pageFontFaces } from "./fonts.ts";
 
-export type { RendererEvent, RendererLook } from "./contract.ts";
+export type { RendererEvent, RendererLook, RendererOverlay } from "./contract.ts";
 
 /** 一帧的耗时报告。 */
 export type RenderedEvent = Extract<RendererEvent, { kind: "rendered" }>;
@@ -35,6 +35,8 @@ export interface TerminalRenderer {
   /** 在容器里建画布（转成 OffscreenCanvas 交给 Worker）；画布在第一次 configure 时按尺寸建出。只能调一次。 */
   attach(container: HTMLElement): void;
   configure(look: TerminalRendererLook): void;
+  /** 交互图层（SIGO-185）：与差分帧按发送顺序应用（结构化克隆，调用方可以继续持有）。 */
+  overlay(state: RendererOverlay): void;
   /** 转交一份差分帧（ArrayBuffer 被转移，调用方之后不能再用它）。 */
   pushFrame(frame: ArrayBuffer): void;
   /** Worker 建好设备后兑现 ready；没有 WebGPU 或 wasm 未构建时兑现 unavailable。 */
@@ -203,6 +205,9 @@ export function createTerminalRenderer(options: TerminalRendererOptions = {}): T
     },
     pushFrame(frame) {
       send({ kind: "frame", frame }, [frame]);
+    },
+    overlay(state) {
+      send({ kind: "overlay", overlay: state });
     },
     dispose() {
       if (disposed) return;

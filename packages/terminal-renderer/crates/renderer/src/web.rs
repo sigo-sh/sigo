@@ -11,6 +11,7 @@ use crate::atlas::{Atlas, GlyphStyle, Rasterizer};
 use crate::color::{Rgb, Theme};
 use crate::gpu::{GpuRenderer, request_device};
 use crate::grid::{Applied, Grid};
+use crate::overlay::{LinkSpan, Overlay, Scrollbar, SelectionColors, Span};
 use crate::scene::{CursorLook, CursorStyle, Inputs, Metrics, Scene};
 
 /// 图集边长（单通道 2048² = 4 MiB）：ASCII 四种样式在 2x DPR 下只用到很小一角。
@@ -22,6 +23,10 @@ fn js_error(message: impl std::fmt::Display) -> JsError {
 
 fn js_value_error(value: JsValue) -> JsError {
     js_error(value.as_string().unwrap_or_else(|| format!("{value:?}")))
+}
+
+fn clamp_u16(value: u32) -> u16 {
+    u16::try_from(value).unwrap_or(u16::MAX)
 }
 
 fn method(target: &JsValue, name: &str) -> Result<Function, JsError> {
@@ -212,6 +217,7 @@ pub struct WebRenderer {
     theme: Theme,
     metrics: Metrics,
     cursor: CursorLook,
+    overlay: Overlay,
 }
 
 #[wasm_bindgen]
@@ -246,6 +252,7 @@ impl WebRenderer {
             theme: Theme::default(),
             metrics,
             cursor: CursorLook::default(),
+            overlay: Overlay::default(),
         })
     }
 
@@ -327,6 +334,101 @@ impl WebRenderer {
         self.cursor = CursorLook { style, focused };
     }
 
+    /// 选区底色与字色（0xRRGGBB，主题的 selectionBackground / selectionForeground）。
+    #[wasm_bindgen(js_name = setSelectionColors)]
+    pub fn set_selection_colors(&mut self, background: u32, foreground: u32) {
+        let colors = SelectionColors {
+            background: Rgb::from_u32(background),
+            foreground: Rgb::from_u32(foreground),
+        };
+        if colors != self.overlay.selection_colors {
+            self.overlay.selection_colors = colors;
+            self.grid.invalidate();
+        }
+    }
+
+    /// 光标闪烁的亮暗相：只改光标实例，格子不重建（光标实例独立于格子，见 scene.rs）。
+    #[wasm_bindgen(js_name = setCursorBlink)]
+    pub fn set_cursor_blink(&mut self, on: bool) {
+        self.overlay.cursor_on = on;
+    }
+
+    /// 交互图层（SIGO-185，主线程终端视图整份推来）：回看历史（`history_rows` 行，格子编码见
+    /// [`Overlay::set_history`]）、选区 `[起行, 起列, 止行, 止列]`、悬停链接 `[行, 起列, 止列]`、
+    /// 滚动条 `[左, 轨道顶, 轨道高, 滑块顶, 滑块高, 不透明度, 回看中 0/1]`（CSS 像素）与预编辑串
+    /// （编码见 [`Overlay::set_preedit`]）。空数组表示没有这一项。不合规时整份拒绝。
+    #[wasm_bindgen(js_name = setOverlay)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_overlay(
+        &mut self,
+        history_rows: u16,
+        history: &[u32],
+        history_text: String,
+        selection: &[u32],
+        link: &[u32],
+        scrollbar: &[f32],
+        preedit: &[u32],
+        preedit_text: String,
+    ) -> Result<(), JsError> {
+        let selection = match *selection {
+            [] => None,
+            [start_row, start_col, end_row, end_col] => Some(Span {
+                start_row: clamp_u16(start_row),
+                start_col: clamp_u16(start_col),
+                end_row: clamp_u16(end_row),
+                end_col: clamp_u16(end_col),
+            }),
+            _ => return Err(js_error("选区须为 4 个数")),
+        };
+        let link = match *link {
+            [] => None,
+            [row, start_col, end_col] => Some(LinkSpan {
+                row: clamp_u16(row),
+                start_col: clamp_u16(start_col),
+                end_col: clamp_u16(end_col),
+            }),
+            _ => return Err(js_error("链接须为 3 个数")),
+        };
+        let scrollbar = match *scrollbar {
+            [] => None,
+            [
+                left,
+                track_top,
+                track_height,
+                thumb_top,
+                thumb_height,
+                opacity,
+                scrolled,
+            ] => Some(Scrollbar {
+                left,
+                track_top,
+                track_height,
+                thumb_top,
+                thumb_height,
+                opacity: opacity.clamp(0.0, 1.0),
+                scrolled: scrolled > 0.0,
+            }),
+            _ => return Err(js_error("滚动条须为 7 个数")),
+        };
+        let mut next = self.overlay.clone();
+        next.set_history(&mut self.grid, history_rows, history, &history_text)
+            .map_err(js_error)?;
+        next.set_preedit(&mut self.grid, preedit, &preedit_text)
+            .map_err(js_error)?;
+        next.selection = selection;
+        next.link = link;
+        next.scrollbar = scrollbar;
+        // 历史与选区改的是格子本身的样子，整屏重建；链接、滚动条、预编辑在图层里，每帧都重写。
+        if history_rows > 0
+            || self.overlay.history_rows() > 0
+            || next.selection != self.overlay.selection
+        {
+            self.grid.invalidate();
+        }
+        self.overlay = next;
+        Ok(())
+    }
+
     /// 应用一份差分帧，返回帧类型（1 快照、2 增量、3 尺寸）。坏帧抛错，调用方结束订阅。
     #[wasm_bindgen(js_name = applyFrame)]
     pub fn apply_frame(&mut self, bytes: &[u8]) -> Result<u8, JsError> {
@@ -363,6 +465,7 @@ impl WebRenderer {
                 cursor: self.cursor,
                 atlas: &mut self.atlas,
                 rasterizer: &mut self.rasterizer,
+                overlay: &self.overlay,
             },
         );
         self.gpu.upload_glyphs(&self.atlas.take_uploads());

@@ -9,6 +9,7 @@ pub mod color;
 pub mod frame;
 pub mod gpu;
 pub mod grid;
+pub mod overlay;
 pub mod scene;
 #[cfg(test)]
 mod test_frames;

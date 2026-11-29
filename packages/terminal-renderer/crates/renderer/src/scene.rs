@@ -10,7 +10,8 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::atlas::{Atlas, AtlasFull, GlyphStyle, Rasterizer};
 use crate::color::{Rgb, Theme};
-use crate::grid::{Grid, TextRef, attrs};
+use crate::grid::{Cell, Grid, TextRef, attrs};
+use crate::overlay::Overlay;
 
 /// 实例标志位（着色器里同名常量）。
 pub mod flags {
@@ -124,6 +125,8 @@ pub struct Inputs<'a> {
     pub cursor: CursorLook,
     pub atlas: &'a mut Atlas,
     pub rasterizer: &'a mut dyn Rasterizer,
+    /// 交互图层（选区、链接、滚动条、闪烁、预编辑、回看历史；SIGO-185）。
+    pub overlay: &'a Overlay,
 }
 
 #[derive(Default)]
@@ -131,6 +134,8 @@ pub struct Scene {
     instances: Vec<Instance>,
     cols: u16,
     rows: u16,
+    /// 交互图层占的实例槽（排在光标之后；按需倍增，见 [`Overlay::layer_len`]）。
+    layer: usize,
 }
 
 impl Scene {
@@ -141,10 +146,17 @@ impl Scene {
     /// 按网格的脏行重建实例，清掉网格的脏标记。
     pub fn update(&mut self, grid: &mut Grid, inputs: &mut Inputs<'_>) -> Update {
         let mut update = Update::default();
-        if grid.cols() != self.cols || grid.rows() != self.rows || self.instances.is_empty() {
+        let layer = inputs.overlay.layer_len();
+        if grid.cols() != self.cols
+            || grid.rows() != self.rows
+            || self.instances.is_empty()
+            || layer > self.layer
+        {
             self.cols = grid.cols();
             self.rows = grid.rows();
-            let count = usize::from(self.cols) * usize::from(self.rows) + CURSOR_INSTANCES;
+            self.layer = self.layer.max(layer).next_power_of_two();
+            let count =
+                usize::from(self.cols) * usize::from(self.rows) + CURSOR_INSTANCES + self.layer;
             self.instances = vec![Instance::default(); count];
             grid.invalidate();
             update.resized = true;
@@ -157,8 +169,17 @@ impl Scene {
             update.ranges.clear();
             let _ = self.rebuild_rows(grid, inputs, &mut update.ranges);
         }
-        let cursor_start = self.instances.len() - CURSOR_INSTANCES;
+        let cursor_start = usize::from(self.cols) * usize::from(self.rows);
         self.build_cursor(grid, inputs, cursor_start);
+        let layer_start = cursor_start + CURSOR_INSTANCES;
+        inputs.overlay.build(
+            &mut self.instances[layer_start..],
+            grid,
+            inputs.theme,
+            inputs.metrics,
+            inputs.atlas,
+            inputs.rasterizer,
+        );
         push_range(&mut update.ranges, cursor_start..self.instances.len());
         grid.clear_dirty();
         update
@@ -195,13 +216,17 @@ impl Scene {
         let (cell_width, cell_height) = inputs.metrics.device_cell();
         let top = f32::from(y) * cell_height;
         let mut failed = Ok(());
-        for (x, cell) in grid.row(y).iter().enumerate() {
-            let slot = &mut self.instances[start + x];
+        let row = inputs.overlay.row(grid, y);
+        for x in 0..self.cols {
+            let cell = row
+                .and_then(|row| row.get(usize::from(x)))
+                .unwrap_or(&Cell::BLANK);
+            let slot = &mut self.instances[start + usize::from(x)];
             if cell.width == 0 {
                 *slot = Instance::default();
                 continue;
             }
-            let paint = inputs.theme.paint(cell);
+            let paint = inputs.overlay.restyle(inputs.theme.paint(cell), x, y);
             let mut instance_flags = 0;
             let mut glyph = [0, 0];
             if cell.attrs & attrs::INVISIBLE == 0 {
@@ -241,7 +266,7 @@ impl Scene {
             }
             *slot = Instance {
                 rect: [
-                    x as f32 * cell_width,
+                    f32::from(x) * cell_width,
                     top,
                     cell_width * f32::from(cell.width),
                     cell_height,
@@ -259,7 +284,11 @@ impl Scene {
         let cursor = grid.cursor();
         let slots = &mut self.instances[start..start + CURSOR_INSTANCES];
         slots.fill(Instance::default());
-        if !cursor.visible || cursor.x >= grid.cols() || cursor.y >= grid.rows() {
+        if !cursor.visible
+            || !inputs.overlay.cursor_shown()
+            || cursor.x >= grid.cols()
+            || cursor.y >= grid.rows()
+        {
             return;
         }
         let Metrics {

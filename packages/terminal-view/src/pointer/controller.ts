@@ -14,12 +14,14 @@ import type { TerminalModel } from "../model.ts";
 import type { CellPoint } from "./cells.ts";
 import { ContextMenuPrep } from "./context-menu.ts";
 import { LinkHover } from "./link-hover.ts";
+import type { ViewportLink } from "./link-hover.ts";
 import { encodeMouse, mouseModes } from "./mouse-report.ts";
 import type { MouseReport } from "./mouse-report.ts";
 import { isMacPlatform } from "./platform.ts";
 import { offsetForDrag, offsetForTrackClick, onThumb, scrollbarGeometry } from "./scrollbar.ts";
 import type { ScrollbarGeometry } from "./scrollbar.ts";
 import { Selection } from "./selection.ts";
+import type { ViewportSelection } from "./selection.ts";
 
 export interface PointerHost {
   readonly root: HTMLElement;
@@ -144,6 +146,14 @@ export class PointerController {
     const repaint = this.#scrollbarShown && !shown;
     this.#scrollbarShown = shown;
     return { opacity: shown ? 1 : 0, repaint };
+  }
+
+  /** 外部渲染器要画的指针状态（SIGO-185）：视口坐标的选区与悬停链接。 */
+  layers(): { selection: ViewportSelection | null; link: ViewportLink | null } {
+    return {
+      selection: this.#selection.renderTarget.getSelectionCoords(),
+      link: this.#links.hovered,
+    };
   }
 
   /** 写入终端输出；顺带记下 OSC 8 链接的位置。 */

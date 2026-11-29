@@ -1,4 +1,5 @@
 use super::*;
+use crate::overlay::{FIXED_LAYER_INSTANCES as LAYER, Overlay};
 use crate::test_frames::{Bytes, DEFAULT};
 
 /// 测试光栅器：空格全透明，其余全不透明。
@@ -59,6 +60,7 @@ fn update(scene: &mut Scene, grid: &mut Grid, atlas: &mut Atlas, cursor: CursorL
             cursor,
             atlas,
             rasterizer: &mut raster,
+            overlay: &Overlay::default(),
         },
     )
 }
@@ -70,7 +72,8 @@ fn first_update_lays_out_every_cell_in_device_pixels() {
     let mut scene = Scene::default();
     let result = update(&mut scene, &mut grid, &mut atlas, CursorLook::default());
     assert!(result.resized);
-    assert_eq!(result.ranges, vec![0..6 + CURSOR_INSTANCES]);
+    // 格子、光标，再加交互图层的固定槽（SIGO-185，没有图层内容时为空实例）。
+    assert_eq!(result.ranges, vec![0..6 + CURSOR_INSTANCES + LAYER]);
     let cells = scene.instances();
     // 第 0 行：红字（未给调色板时的 xterm 红）、默认底露出主题表面、带下划线。
     assert_eq!(cells[0].rect, [0.0, 0.0, 20.0, 40.0]);
@@ -90,7 +93,7 @@ fn first_update_lays_out_every_cell_in_device_pixels() {
     assert_eq!(cursor.rect, [20.0, 0.0, 20.0, 40.0]);
     assert_eq!(cursor.flags, flags::SOLID);
     assert_eq!(cursor.fg, pack(Rgb(0xaa, 0xbb, 0xcc), 255));
-    assert_eq!(cells[7..], [Instance::default(); 3]);
+    assert_eq!(cells[7..], [Instance::default(); 3 + LAYER]);
 }
 
 #[test]
@@ -106,10 +109,10 @@ fn later_updates_only_touch_dirty_rows_and_the_cursor() {
     grid.apply(&delta).unwrap();
     let result = update(&mut scene, &mut grid, &mut atlas, CursorLook::default());
     assert!(!result.resized);
-    // 第 0 行是光标所在行（光标行总会标脏），第 1 行有内容变化，再加光标实例：整段相连。
-    assert_eq!(result.ranges, vec![0..10]);
+    // 第 0 行是光标所在行（光标行总会标脏），第 1 行有内容变化，再加光标与图层实例：整段相连。
+    assert_eq!(result.ranges, vec![0..10 + LAYER]);
     let idle = update(&mut scene, &mut grid, &mut atlas, CursorLook::default());
-    assert_eq!(idle.ranges, vec![6..10]);
+    assert_eq!(idle.ranges, vec![6..10 + LAYER]);
 }
 
 #[test]
@@ -174,6 +177,6 @@ fn full_atlas_is_reset_and_the_screen_rebuilt() {
     let mut atlas = Atlas::new(20, 20, 40);
     let mut scene = Scene::default();
     let result = update(&mut scene, &mut grid, &mut atlas, CursorLook::default());
-    assert_eq!(result.ranges, vec![0..10]);
+    assert_eq!(result.ranges, vec![0..10 + LAYER]);
     assert!(!grid.needs_full());
 }

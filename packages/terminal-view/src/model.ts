@@ -78,6 +78,51 @@ export interface ExternalRendererLook {
   readonly palette: readonly number[];
   readonly cursorStyle: "block" | "bar" | "underline";
   readonly focused: boolean;
+  /** 光标闪烁（SIGO-185）：渲染器自己按 530ms 的节拍切亮暗，只重画光标。 */
+  readonly cursorBlink: boolean;
+  /** 选区底色与字色（0xRRGGBB；主题没给时取 CanvasRenderer 默认的 #d4d4d4 / #1e1e1e）。 */
+  readonly selectionBackground: number;
+  readonly selectionForeground: number;
+}
+
+/**
+ * 交给外部渲染器的交互图层（SIGO-185）：状态都归视图（指针层、输入层、滚动位置），每次变化整份推过去。
+ * 坐标一律是视口格坐标（0 起）或视口内 CSS 像素；没有某一项时为 null。
+ *
+ * - `history`：回看时视口顶部 `rows` 行的历史（主线程镜像里取，颜色已按主题解析）。每格 3 个字
+ *   `[前景 0xRRGGBB, 底色 0xRRGGBB, 样式位 | 宽度 << 8 | 字数 << 16]`，各格文字按码点依次拼在 `text` 里。
+ *   屏幕行随之下移 `rows` 行；有历史时不画光标（与 CanvasRenderer 一致）。
+ * - `selection`：选区（闭区间，起点在前）。`link`：悬停链接所在行与列段（闭区间）。
+ * - `scrollbar`：竖条左边、轨道与滑块的纵向位置（CSS 像素，与指针层命中检测同一套几何）与不透明度。
+ * - `preedit`：预编辑串按格排好的字素，每个 3 个字 `[列, 行, 宽度 | 输入法选中 << 8 | 字数 << 16]`。
+ */
+export interface ExternalRendererOverlay {
+  readonly history: {
+    readonly rows: number;
+    readonly cells: Uint32Array;
+    readonly text: string;
+  } | null;
+  readonly selection: {
+    readonly startRow: number;
+    readonly startCol: number;
+    readonly endRow: number;
+    readonly endCol: number;
+  } | null;
+  readonly link: {
+    readonly row: number;
+    readonly startCol: number;
+    readonly endCol: number;
+  } | null;
+  readonly scrollbar: {
+    readonly left: number;
+    readonly trackTop: number;
+    readonly trackHeight: number;
+    readonly thumbTop: number;
+    readonly thumbHeight: number;
+    readonly opacity: number;
+    readonly scrolled: boolean;
+  } | null;
+  readonly preedit: { readonly cells: Uint32Array; readonly text: string } | null;
 }
 
 /**
@@ -88,4 +133,6 @@ export interface ExternalRendererLook {
 export interface ExternalTerminalRenderer {
   attach(container: HTMLElement): void;
   configure(look: ExternalRendererLook): void;
+  /** 交互图层变了（SIGO-185）：与差分帧走同一条通道，按发送顺序生效。 */
+  overlay(state: ExternalRendererOverlay): void;
 }
