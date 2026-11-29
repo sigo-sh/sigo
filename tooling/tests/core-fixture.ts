@@ -270,8 +270,8 @@ export async function startCore(
             activeChannels.delete(channel);
             observeChannels.delete(channel);
           } else if (activeChannels.has(channel)) {
-            // 接管通道上的 credit、焦点：夹具不处理。
-            expect([1, 4]).toContain(kind);
+            // 接管通道上的 credit、焦点、显示信息（FACTS，SIGO-193 格子像素）与自动应答：夹具不处理。
+            expect([1, 4, 5, 6]).toContain(kind);
           } else {
             expect(kind).toBe(1);
           }
