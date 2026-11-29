@@ -463,3 +463,66 @@ test("真实三端：Sigo 与 Herdr App 收敛到同一顺序，rodeo 仍打开�
     }
   }
 });
+
+test("真实 Herdr App 单独运行：把同一批 Space 收敛到与 Sigo 相同的顺序（SIGO_TEST_THREE_CLIENTS=1）", async () => {
+  test.skip(
+    process.env.SIGO_TEST_THREE_CLIENTS !== "1" || !hc,
+    "设 SIGO_TEST_THREE_CLIENTS=1 且安装 Herdr App 时跑真实三端。",
+  );
+  test.skip(!existsSync("/Applications/Herdr.app/Contents/MacOS/Herdr"), "本机没有 Herdr App。");
+  test.setTimeout(120_000);
+  const root = realpathSync(mkdtempSync("/tmp/sigo-space-groups-herdr-"));
+  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
+  const socket = join(root, "herdr-core", "herdr-only.sock");
+  const core = isolatedCore(root, socket);
+  let started = false;
+  let herdr: ReturnType<typeof spawn> | undefined;
+  try {
+    const repo = join(root, "sigo");
+    core.git(root, "init", "-q", "-b", "main", repo);
+    core.git(repo, "commit", "-q", "--allow-empty", "-m", "first");
+    core.git(repo, "worktree", "add", "-q", "-b", "feat/a", join(root, "sigo-a"));
+    const plain = join(root, "notes");
+    mkdirSync(plain);
+    core.start();
+    started = true;
+    // 没有终端也能分组：Herdr 和我们一样用 Space 的 folder 作为落点。
+    await writeSpaces(socket, [
+      space("sp-wt", "工作树 A", [], join(root, "sigo-a")),
+      space("sp-note", "笔记", [], plain),
+      space("sp-main", "sigo-1", [], repo),
+    ]);
+
+    // 不打开 Sigo：只让 Herdr App 连同一个隔离 core，看它自己把文档改成什么顺序。
+    herdr = spawn("/Applications/Herdr.app/Contents/MacOS/Herdr", [], {
+      env: core.env,
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    await expect
+      .poll(async () => (await readDocument(socket)).value.spaces.map(({ id }) => id), {
+        timeout: 40_000,
+        intervals: [500, 1000, 2000],
+      })
+      .toEqual(["sp-note", "sp-main", "sp-wt"]);
+    const converged = await readDocument(socket);
+    expect(converged.value.spaces.map(({ id }) => id)).toEqual(["sp-note", "sp-main", "sp-wt"]);
+    console.log("Herdr 单独收敛", {
+      version: converged.version,
+      herdr: execFileSync("defaults", [
+        "read",
+        "/Applications/Herdr.app/Contents/Info.plist",
+        "CFBundleShortVersionString",
+      ])
+        .toString()
+        .trim(),
+      hc: execFileSync(hc!, ["--version"], { env: core.env }).toString().trim(),
+    });
+  } finally {
+    herdr?.kill("SIGTERM");
+    try {
+      if (started) core.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
