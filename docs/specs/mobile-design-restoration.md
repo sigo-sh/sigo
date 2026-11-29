@@ -57,36 +57,36 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 - 尺寸取 `canvas.json` 的画板 `w × h`；主题取画板 `data-props`，没有 `theme` 属性时只有固定外观一张。
 - 实现入口是 manifest 的 `target.component`；`—` 表示本批不实现或尚未开始，不提供入口。
 
-| 画板                | 状态                                           | 平台    | 尺寸      | 主题         | 截图（现存/应有） | 源码哈希                  | 实现入口                                                                  | manifest    |
-| ------------------- | ---------------------------------------------- | ------- | --------- | ------------ | ----------------- | ------------------------- | ------------------------------------------------------------------------- | ----------- |
-| Foundations         | 默认                                           | ios     | 1440×3000 | 固定外观     | 0/1               | `sha256:c37a956b00001b02` | `packages/design-tokens/src/index.ts#COLOR_TOKENS`                        | implemented |
-| Foundations         | 默认                                           | android | 1440×3000 | 固定外观     | 0/1               | `sha256:c37a956b00001b02` | `packages/design-tokens/src/index.ts#COLOR_TOKENS`                        | implemented |
-| RequestCard         | platform=ios / requestMode=keys\|options       | ios     | 560×200   | dark / light | 0/8（与桌面共享） | `sha256:39f6b3ea41681137` | `apps/mobile/src/ui/patterns/request-card/RequestCard.tsx#RequestCard`    | implemented |
-| DeskStatePanes      | 默认                                           | ios     | 1440×900  | dark / light | 0/6               | `sha256:2d84e255dd16b2a5` | `apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput`             | partial     |
-| IOSInbox            | handoff=true\|false                            | ios     | 390×844   | dark / light | 0/4               | `sha256:0ab3c3ac4849876c` | `apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen`                      | partial     |
-| IOSQuickReply       | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:4ad4b637b5a14336` | `apps/mobile/src/inbox/quick-reply.tsx#QuickReply`                        | implemented |
-| IOSLockScreen       | 默认                                           | ios     | 390×844   | 固定外观     | 0/1               | `sha256:3fe5e21c27162cad` | `apps/mobile/src/live-activity.ts#useLiveActivitySync`                    | implemented |
-| IOSTerminal         | mode=observe\|control                          | ios     | 390×844   | dark / light | 0/4               | `sha256:279f87794d2a4572` | `apps/mobile/src/terminal-observer.tsx#TerminalObserver`                  | partial     |
-| IOSChat             | requestMode=keys\|options                      | ios     | 390×844   | dark / light | 0/4               | `sha256:7a060d8075fe8155` | `apps/mobile/src/ui/patterns/chat-thread/ChatThread.tsx#ChatThread`       | partial     |
-| IOSQueue            | step=request\|done / requestMode=keys\|options | ios     | 390×844   | dark / light | 0/8               | `sha256:172265a1f39d4a61` | —                                                                         | not-started |
-| IOSChanges          | screen=files\|file                             | ios     | 390×844   | dark / light | 0/4               | `sha256:404aa886afaf9057` | —                                                                         | not-started |
-| IOSPaneMap          | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:63d5b34bce77432e` | —                                                                         | not-started |
-| IOSCompose          | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:c7ab5e3015fd1ef7` | —                                                                         | not-started |
-| IOSSpaces           | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:bfd13c5b51e89a26` | `apps/mobile/src/account/space-list.tsx#SpaceList`                        | partial     |
-| IOSSearch           | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:6b305cd642c4d069` | —                                                                         | not-started |
-| IOSSearch           | 默认                                           | ipad    | 390×844   | dark / light | 0/2               | `sha256:6b305cd642c4d069` | `apps/mobile/src/split/sidebar-search-results.tsx#SidebarSearchResults`   | partial     |
-| IOSSettings         | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a92ca7c37f5ba6a1` | `apps/mobile/src/settings/settings-screen.tsx#SettingsScreen`             | implemented |
-| IOSSettings         | 默认                                           | android | 390×844   | dark / light | 0/2               | `sha256:a92ca7c37f5ba6a1` | `apps/mobile/src/settings/settings-screen.tsx#SettingsScreen`             | implemented |
-| IOSPair             | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:95b414562b81c4ea` | `apps/mobile/src/account/pair-screen.tsx#PairScreen`                      | implemented |
-| IOSStateEmpty       | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:d9c62aef9c1f7058` | `apps/mobile/src/account/account-screens.tsx#WelcomeScreen`               | partial     |
-| IOSStateNoMachine   | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:91c9fe3557f57aaa` | `apps/mobile/src/account/account-screens.tsx#ComputersScreen`             | implemented |
-| IOSStateApproval    | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a8d24d9721240679` | `apps/mobile/src/account/approval-views.tsx#WaitingForApproval`           | implemented |
-| IOSStateReconnect   | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:3a968b39924f330b` | `apps/mobile/src/terminal-connection-banner.tsx#TerminalConnectionBanner` | partial     |
-| IOSStateLostControl | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:23bcf4591a27e7cd` | `apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput`             | implemented |
-| IOSStateStale       | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a7890bd910507f16` | `apps/mobile/src/inbox/stale-request.tsx#StaleRequestPanel`               | implemented |
-| IOSStateOffline     | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:7c00080a0896bf46` | `apps/mobile/src/inbox/computer-unreachable.tsx#ComputerUnreachable`      | implemented |
-| IPadSplit           | 默认                                           | ipad    | 1180×820  | dark / light | 0/2               | `sha256:66a4989ade656cde` | `apps/mobile/src/split/split-shell.tsx#SplitShell`                        | partial     |
-| AndroidInbox        | 默认                                           | android | 412×915   | dark / light | 0/2               | `sha256:e92406f17ac712fa` | `apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen`                      | partial     |
+| 画板                | 状态                                           | 平台    | 尺寸      | 主题         | 截图（现存/应有） | 源码哈希                  | 实现入口                                                                                                                                                                      | manifest    |
+| ------------------- | ---------------------------------------------- | ------- | --------- | ------------ | ----------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Foundations         | 默认                                           | ios     | 1440×3000 | 固定外观     | 0/1               | `sha256:c37a956b00001b02` | `packages/design-tokens/src/index.ts#COLOR_TOKENS`                                                                                                                            | implemented |
+| Foundations         | 默认                                           | android | 1440×3000 | 固定外观     | 0/1               | `sha256:c37a956b00001b02` | `packages/design-tokens/src/index.ts#COLOR_TOKENS`                                                                                                                            | implemented |
+| RequestCard         | platform=ios / requestMode=keys\|options       | ios     | 560×200   | dark / light | 0/8（与桌面共享） | `sha256:39f6b3ea41681137` | `apps/mobile/src/ui/patterns/request-card/RequestCard.tsx#RequestCard`                                                                                                        | implemented |
+| DeskStatePanes      | 默认                                           | ios     | 1440×900  | dark / light | 0/6               | `sha256:2d84e255dd16b2a5` | `apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput`                                                                                                                 | partial     |
+| IOSInbox            | handoff=true\|false                            | ios     | 390×844   | dark / light | 0/4               | `sha256:0ab3c3ac4849876c` | `apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen`                                                                                                                          | partial     |
+| IOSQuickReply       | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:4ad4b637b5a14336` | `apps/mobile/src/inbox/quick-reply.tsx#QuickReply`                                                                                                                            | implemented |
+| IOSLockScreen       | 默认                                           | ios     | 390×844   | 固定外观     | 0/1               | `sha256:3fe5e21c27162cad` | `apps/mobile/src/live-activity.ts#useLiveActivitySync`（同步）；`apps/mobile/plugins/live-activity/SigoLiveActivityWidget.swift#SigoLiveActivityWidget`（视觉）               | implemented |
+| IOSTerminal         | mode=observe\|control                          | ios     | 390×844   | dark / light | 0/4               | `sha256:279f87794d2a4572` | `apps/mobile/src/sigo.tsx`（窄屏页头）；`apps/mobile/src/split/terminal-detail-header.tsx`（iPad 页头）；`apps/mobile/src/terminal-observer.tsx#TerminalObserver`（终端主体） | partial     |
+| IOSChat             | requestMode=keys\|options                      | ios     | 390×844   | dark / light | 0/4               | `sha256:7a060d8075fe8155` | `apps/mobile/src/ui/patterns/chat-thread/ChatThread.tsx#ChatThread`                                                                                                           | partial     |
+| IOSQueue            | step=request\|done / requestMode=keys\|options | ios     | 390×844   | dark / light | 0/8               | `sha256:172265a1f39d4a61` | —                                                                                                                                                                             | not-started |
+| IOSChanges          | screen=files\|file                             | ios     | 390×844   | dark / light | 0/4               | `sha256:404aa886afaf9057` | —                                                                                                                                                                             | not-started |
+| IOSPaneMap          | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:63d5b34bce77432e` | —                                                                                                                                                                             | not-started |
+| IOSCompose          | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:c7ab5e3015fd1ef7` | —                                                                                                                                                                             | not-started |
+| IOSSpaces           | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:bfd13c5b51e89a26` | `apps/mobile/src/account/space-list.tsx#SpaceList`                                                                                                                            | partial     |
+| IOSSearch           | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:6b305cd642c4d069` | —                                                                                                                                                                             | not-started |
+| IOSSearch           | 默认                                           | ipad    | 390×844   | dark / light | 0/2               | `sha256:6b305cd642c4d069` | `apps/mobile/src/split/sidebar-search-results.tsx#SidebarSearchResults`                                                                                                       | partial     |
+| IOSSettings         | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a92ca7c37f5ba6a1` | `apps/mobile/src/settings/settings-screen.tsx#SettingsScreen`                                                                                                                 | implemented |
+| IOSSettings         | 默认                                           | android | 390×844   | dark / light | 0/2               | `sha256:a92ca7c37f5ba6a1` | `apps/mobile/src/settings/settings-screen.tsx#SettingsScreen`                                                                                                                 | implemented |
+| IOSPair             | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:95b414562b81c4ea` | `apps/mobile/src/account/pair-screen.tsx#PairScreen`                                                                                                                          | implemented |
+| IOSStateEmpty       | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:d9c62aef9c1f7058` | `apps/mobile/src/account/account-screens.tsx#WelcomeScreen`                                                                                                                   | partial     |
+| IOSStateNoMachine   | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:91c9fe3557f57aaa` | `apps/mobile/src/account/account-screens.tsx#ComputersScreen`                                                                                                                 | implemented |
+| IOSStateApproval    | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a8d24d9721240679` | `apps/mobile/src/account/approval-views.tsx#WaitingForApproval`                                                                                                               | implemented |
+| IOSStateReconnect   | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:3a968b39924f330b` | `apps/mobile/src/terminal-connection-banner.tsx#TerminalConnectionBanner`                                                                                                     | partial     |
+| IOSStateLostControl | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:23bcf4591a27e7cd` | `apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput`                                                                                                                 | implemented |
+| IOSStateStale       | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a7890bd910507f16` | `apps/mobile/src/inbox/stale-request.tsx#StaleRequestPanel`                                                                                                                   | implemented |
+| IOSStateOffline     | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:7c00080a0896bf46` | `apps/mobile/src/inbox/computer-unreachable.tsx#ComputerUnreachable`                                                                                                          | implemented |
+| IPadSplit           | 默认                                           | ipad    | 1180×820  | dark / light | 0/2               | `sha256:66a4989ade656cde` | `apps/mobile/src/split/split-shell.tsx#SplitShell`                                                                                                                            | partial     |
+| AndroidInbox        | 默认                                           | android | 412×915   | dark / light | 0/2               | `sha256:e92406f17ac712fa` | `apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen`                                                                                                                          | partial     |
 
 截图文件名、状态与主题的逐条映射见各画板 `spec.md` 的「状态截图」表，不在本文件复制。缺失 PNG 一律 pending，等有画布账号的内置浏览器按 `docs/design/export/README.md` 截图后运行 `pnpm design:shots <Board>`。
 
@@ -106,7 +106,7 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 
 现有能力可以还原的部分：
 
-- 返回 Inbox 已存在（窄屏是 Inbox 按钮 + 隐藏图层的返回终端，iPad 是侧栏）。
+- 返回 Inbox 已存在（窄屏页头在 `sigo.tsx`，iPad 页头在 `split/terminal-detail-header.tsx`；窄屏打开终端后 Inbox / Spaces 用按钮盖回首页）。
 - 真实终端标题已经可得：从 Inbox 打开时用 `InboxEntry.title`（`status.title` → 终端名 → 终端标题 → 地址）；深链 / 冷启动没有标题时保留地址兜底。
 - Space / worktree 副标题不能凭空造：当前只有 `cwd` 的最后一段和电脑名可用，Space 投影依赖 SIGO-201。还原时用 `cwd` 目录名 + 电脑名，或在没有 `cwd` 时写 `地址 · core`，并明确这是目录不是 Space。
 - 窗格计数、标签内窗格切换、窗格地图依赖 SIGO-201 的布局投影；本期不放空按钮，等 SIGO-201 后再接。
@@ -135,7 +135,7 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 
 ### Inbox（IOSInbox、AndroidInbox）→ SIGO-204
 
-- 现状：`inbox-rows.tsx` 用 `ListItem` 渲染分组行，等你处理条目靠长按打开快速回复；没有摘要卡，没有卡内 1–3 / ⏎ / esc 回复键，也没有把状态、标题、问题 / 最后摘要、耗时、Space / worktree 组织进一张卡。
+- 现状：`inbox-rows.tsx` 用 `ListItem` 渲染分组行，组名、状态点、标题、问题、耗时和 `entryMeta`（`cwd` 目录名 + 电脑名）已经存在并复用；缺的是画板的摘要卡容器、卡内 1–3 / ⏎ / esc 回复键，以及真实 Space / worktree 映射。等你处理条目现在靠长按打开快速回复。
 - 目标：按决策 0036 每行是摘要卡；等你处理卡直接带回复键且不高亮选项；点卡片进终端，长按看终端末尾；已读、稍后提醒、静音和错误态保持可用，回复按钮不触发整卡导航。
 - 字段口径：状态、标题、问题 / 最后摘要、耗时来自现成 Inbox 投影；Space / worktree 只能用 `cwd` 目录名，core 没有 Space 映射，缺失时诚实留空，不推断。
 - manifest：IOSInbox、AndroidInbox 改 `partial`，补偏差和 `manual:mobile`。
@@ -159,6 +159,7 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 - 现状：`failed` 时不再渲染终端视图，输入区只在 `status === "observing"` 时显示；断线只看到横幅，最后画面和草稿都消失。
 - 目标：保留最后一帧并标明「显示的是 HH:MM 的最后画面」，横幅写「连接中断，正在重连」和「重连」；草稿置灰并标「未发送」，发送在恢复前禁用；重连仍由用户触发。
 - 不变量：不自动重放未送达输入；重连后先看最新画面再发送；已发送但结果未知仍显示核对提示。
+- 验证口径：本票是静态审计，没有移动端输入证据；中文组合输入和断线恢复留 SIGO-206/209 的模拟器实测，现有 Web 组合测试不能替代。
 - manifest：IOSStateReconnect 改 `partial`，偏差带 SIGO-207。
 
 ### 欢迎页示例卡（IOSStateEmpty）→ SIGO-208
@@ -170,9 +171,9 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 
 ### Spaces（IOSSpaces）→ SIGO-201（已合入）
 
-- 现状：SIGO-201 已合入。Spaces 顶层是 `account-home.tsx` 的 `ComputersScreen`（定义在 `account-screens.tsx`）；打开电脑后 `computer-screen.tsx#ComputerScreen` 投影共享布局，`space-list.tsx#SpaceList` 列真实 Space（关联工作树缩进、hc machine 状态行、未在 Space 中的终端分组），`space-detail.tsx#SpaceDetail` 列标签与窗格并接续到同一终端地址。
+- 现状：SIGO-201 已合入。Spaces 顶层是 `account-home.tsx:152` 渲染的 `ComputersScreen`（定义在 `account-screens.tsx`）；打开电脑后 `computer-screen.tsx#ComputerScreen` 投影共享布局，`space-list.tsx#SpaceList` 列真实 Space（关联工作树缩进、hc machine 状态行、未在 Space 中的终端分组），`space-detail.tsx#SpaceDetail` 列标签与窗格并接续到同一终端地址。
 - 目标：按 `IOSSpaces` 展示真实 Space 与工作树；不伪造 Space，不把电脑列表改名冒充。
-- manifest：IOSSpaces 保持 `partial`，偏差沿用 SIGO-200/201 已登记项；手机仍是「先选电脑再列 Space」的两段式，不是画板的单页多电脑列表。
+- manifest：IOSSpaces 保持 `partial`，偏差沿用 SIGO-200/201 已合入的登记项；手机仍是「先选电脑再列 Space」的两段式，不是画板的单页多电脑列表。
 
 ### 对话 / 变更 / 队列 / 窗格地图 / 长文本编辑
 
@@ -183,6 +184,7 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 ### 已实现状态的验收现状
 
 - QuickReply、LockScreen、Pair、NoMachine、Approval、LostControl、Stale、Offline、Settings 以及 iPad 共享路径已有实现和既定偏差；本票只核对了入口和源码哈希，没有新增代码级偏差。
+- LockScreen 的 manifest 入口 `useLiveActivitySync` 只负责推送 token 与登记同步；画板视觉在 `apps/mobile/plugins/live-activity/SigoLiveActivityWidget.swift` 的 `SigoLiveActivityWidget`，对照截图时按 Swift Widget 看，不把同步 hook 当视觉入口。
 - 这些记录的 PNG 同样 pending，不能据 manifest 的 `implemented` 宣称视觉一致。
 - iPad 双栏的 7 条既定偏差保留（SIGO-95）；SIGO-209 负责验证共享组件无回退。
 

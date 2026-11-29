@@ -1021,8 +1021,8 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "Inbox 行仍是 ListItem 加长按快速回复；画板的摘要卡、卡内 1–3 / ⏎ / esc 回复键、状态标题与 Space / worktree 字段尚未落地",
-          "why": "SIGO-204 按决策 0036 改造；字段缺失时诚实降级，不推断 agent 状态，过期请求不发送。",
+          "what": "Inbox 行仍用 ListItem 展示组名、状态点、标题、问题、耗时和 cwd 目录名 / 电脑名；缺画板的摘要卡容器、卡内 1–3 / ⏎ / esc 回复键，以及真实 Space / worktree 映射",
+          "why": "SIGO-204 复用现有 Inbox 投影字段，只改卡片容器和卡内按键；core 没有 Space 映射，用 cwd 目录名诚实降级，不推断 agent 状态，过期请求不发送。",
           "ticket": "SIGO-204"
         }
       ]
@@ -1047,7 +1047,13 @@
       },
       "fixture": "manual:verify-mobile",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "manifest 的 target 指向 useLiveActivitySync，它只负责实时活动的推送 token 与登记同步；画板视觉由 apps/mobile/plugins/live-activity/SigoLiveActivityWidget.swift#SigoLiveActivityWidget 渲染",
+          "why": "保留同步 hook 作为数据入口，视觉入口单列，避免把同步 hook 当作画板实现；本票只做基准核对。",
+          "ticket": "SIGO-203"
+        }
+      ]
     },
     {
       "board": "IOSTerminal",
@@ -1062,8 +1068,8 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "页头仍是终端地址加 Inbox / Spaces 按钮；画板的返回 Inbox、真实终端标题、Space · worktree 副标题、窗格指示和更多菜单尚未落地，地址、core、复制链接、读取屏幕文字、滚动历史仍常驻终端主体",
-          "why": "SIGO-205 按真实终端标题重排页头并收纳现有工具；Space 与窗格投影复用已合入的 SIGO-201 共享布局，对话切换依赖 ADR-0012，本期不放无功能入口，不用地址冒充 Space。",
+          "what": "窄屏页头在 sigo.tsx 仍是终端地址加 Inbox / Spaces 按钮；终端主体在 terminal-observer.tsx 仍常驻地址、core、复制链接、读取屏幕文字和滚动历史。画板的返回 Inbox、真实终端标题、Space · worktree 副标题、窗格指示和更多菜单尚未落地",
+          "why": "SIGO-205 在 sigo.tsx 重排窄屏页头，iPad 页头经 split/terminal-detail-header.tsx；Space 与窗格投影复用已合入的 SIGO-201 共享布局，对话切换依赖 ADR-0012，本期不放无功能入口，不用地址冒充 Space。",
           "ticket": "SIGO-205"
         },
         {
@@ -1336,7 +1342,7 @@
       "deviations": [
         {
           "what": "断线时卸载终端画面并隐藏输入区，只显示横幅；画板要求保留最后一帧、最后画面时间、置灰草稿「未发送」和发送禁用",
-          "why": "SIGO-207 实现保帧与可见草稿；已验证的请求有效性校验、中文组合输入和「未送达不自动重放」语义保持不变。",
+          "why": "SIGO-207 实现保帧与可见草稿；沿用既有请求有效性校验与「未送达不自动重放」语义，断线恢复和中文组合输入待移动端实测（SIGO-206/209）。",
           "ticket": "SIGO-207"
         }
       ]
@@ -1432,8 +1438,8 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "Inbox 行仍是 ListItem 加长按快速回复；画板的摘要卡、卡内 1–3 / ⏎ / esc 回复键、状态标题与 Space / worktree 字段尚未落地",
-          "why": "SIGO-204 按决策 0036 改造；字段缺失时诚实降级，不推断 agent 状态，过期请求不发送。",
+          "what": "Inbox 行仍用 ListItem 展示组名、状态点、标题、问题、耗时和 cwd 目录名 / 电脑名；缺画板的摘要卡容器、卡内 1–3 / ⏎ / esc 回复键，以及真实 Space / worktree 映射",
+          "why": "SIGO-204 复用现有 Inbox 投影字段，只改卡片容器和卡内按键；core 没有 Space 映射，用 cwd 目录名诚实降级，不推断 agent 状态，过期请求不发送。",
           "ticket": "SIGO-204"
         }
       ]
