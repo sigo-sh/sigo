@@ -33,6 +33,7 @@ import {
 
 import type { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import type { TerminalReruns } from "./terminal-rerun.ts";
+import type { TerminalScreenChannels } from "./terminal-screen-channel.ts";
 
 export { TerminalReruns } from "./terminal-rerun.ts";
 
@@ -110,6 +111,8 @@ export interface WorkbenchOptions {
   /** 重新运行已退出的程序；跨请求共用一个，才能合并同一个终端的并发请求。 */
   reruns: TerminalReruns;
   observationChannels?: TerminalObservationChannels;
+  /** 远程 Host 通道（SIGO-189）：Companion 内嵌的终端 Host 给设备与本机浏览器推屏幕差分；桌面主进程不装。 */
+  screens?: TerminalScreenChannels;
   /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；桌面主进程和 Companion 都接入。 */
   repositories?: WorkbenchRepositories;
   /** 每次读终端目录的成败（Companion 据此记连接日志）：成功时给出运行中的终端数。 */
@@ -247,6 +250,9 @@ export async function handleWorkbenchApi(
           streamTerminal(options, access, reference, signal, false, output),
         ) ?? reject(404, "not_found")
       );
+    case "/api/terminal/screen":
+    case "/api/terminal/screen/update":
+      return options.screens?.handle(request, access) ?? reject(404, "not_found");
     case "/api/terminal/rerun":
       return rerun(request, options, access);
     case "/api/terminal/visibility": {
@@ -381,7 +387,7 @@ async function rerun(
 
 async function control(
   request: WorkbenchRequest,
-  { terminalControl }: WorkbenchOptions,
+  { terminalControl, screens }: WorkbenchOptions,
   access: WorkbenchAccess,
 ): Promise<Response> {
   const { controlScopeId } = access;
@@ -394,9 +400,10 @@ async function control(
     const parsed = takeControlSchema.safeParse(body);
     if (!parsed.success) return reject(400, "invalid_request");
     const holder = access.holder();
-    // 委托接管（SIGO-180）只给本机主人：执行端是这台电脑上桌面的终端 Host。
+    // 委托接管：执行端是这台电脑上的终端 Host——本机主人是桌面的 Host（SIGO-180），受信设备与本机浏览器是
+    // Companion 内嵌的 Host，经远程 Host 通道写（SIGO-189，只在装了通道时）。
     const delegated = parsed.data.delegated === true;
-    if (delegated && holder.kind !== "computer") return reject(400, "invalid_request");
+    if (delegated && holder.kind !== "computer" && !screens) return reject(400, "invalid_request");
     const result = await terminalControl.take(
       controlScopeId,
       parsed.data,

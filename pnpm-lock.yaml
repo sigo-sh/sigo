@@ -91,6 +91,9 @@ importers:
       '@sigo/relay':
         specifier: workspace:*
         version: link:../../contexts/relay
+      '@sigo/terminal-host':
+        specifier: workspace:*
+        version: link:../../packages/terminal-host
       '@sigo/terminals':
         specifier: workspace:*
         version: link:../../contexts/terminals
@@ -353,6 +356,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 5.20260730.1
         version: 5.20260730.1
+      '@sigo/relay-tunnel':
+        specifier: workspace:*
+        version: link:../../packages/relay-tunnel
       '@sigo/terminals':
         specifier: workspace:*
         version: link:../../contexts/terminals

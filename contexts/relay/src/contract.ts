@@ -19,6 +19,19 @@ export interface TunnelRequest {
   session: string | null;
 }
 
+/**
+ * 隧道里的后续请求（SIGO-189）：响应头到了之后，浏览器可在同一条隧道上继续发请求（用 `seal` 加密），
+ * Companion 按序转给本机接口、沿用首个请求的会话，不回响应（结果在首个请求的响应流里体现）。
+ * 只给远程 Host 通道的上行用：确认与订阅不必每次重新握手。
+ */
+export interface TunnelFollowUp {
+  path: string;
+  body: string;
+}
+
+/** 允许作后续请求的路径；其余一律关隧道。 */
+export const TUNNEL_FOLLOW_UP_PATHS: readonly string[] = ["/api/terminal/screen/update"];
+
 export interface TunnelResponseHead {
   status: number;
   contentType: string;

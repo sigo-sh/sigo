@@ -25,6 +25,7 @@ import {
 } from "@sigo/environment/server";
 import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
+import { loadTerminalHost, type LoadedTerminalHost } from "@sigo/terminal-host/node";
 import {
   AgentProjection,
   HandoffTracker,
@@ -49,6 +50,7 @@ import {
 import { Onboarding } from "./onboarding.ts";
 import { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
+import { TerminalScreenChannels } from "./terminal-screen-channel.ts";
 import { markLocalEnvironment, WebAssets } from "./web-assets.ts";
 
 export interface CompanionOptions {
@@ -235,6 +237,22 @@ async function runCompanion(
   });
   const reruns = new TerminalReruns(coreSessions, environmentId);
   const observationChannels = new TerminalObservationChannels();
+  // 远程 Host 通道（SIGO-189）：第一次有设备或本机浏览器要屏幕差分时加载内嵌的终端 Host（与桌面同一个原生模块），
+  // 之后复用；加载不了时通道回 503，远端退回 Companion 的终端流。
+  let terminalHost: LoadedTerminalHost | undefined;
+  const screens = new TerminalScreenChannels({
+    host() {
+      if (!terminalHost) {
+        terminalHost = loadTerminalHost();
+        if (terminalHost.kind === "loaded")
+          console.log(`终端 Host ${terminalHost.info.version} 已加载（${terminalHost.source}）`);
+        else console.warn(`终端 Host 不可用：${terminalHost.reason}`);
+      }
+      return terminalHost;
+    },
+    sockets: () => coreSessions.sockets(),
+    mayWrite: (scope, terminal) => terminalControl.holdsInput(scope, terminal),
+  });
   /** 本机主人（桌面）最近一次报告的离开状态；undefined 是没人报告过（命令行宿主），按离开处理。 */
   let desktopAway: boolean | undefined;
   /** 接力上报（本机主人经 API）：桌面最后聚焦的终端与电脑离开状态。 */
@@ -393,6 +411,7 @@ async function runCompanion(
           coreSessions,
           terminalControl,
           observationChannels,
+          screens,
           reruns,
           environmentId,
           repositories,

@@ -31,6 +31,7 @@ import {
   takeTerminalControl,
   terminalEvents,
 } from "../environment/environment-api.ts";
+import { remoteScreenPort } from "../environment/screen-channel.ts";
 import { TerminalObservationError } from "../environment/terminal-observation-channel.ts";
 import { useEnvironmentRenewing } from "../environment/use-environment.ts";
 import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
@@ -135,6 +136,9 @@ interface ViewerConnection extends ViewerCommands {
   host?: HostInput;
   /** Host 路径的订阅（SIGO-181）：窗格隐藏时暂停推帧，显示时恢复（Host 先推整屏快照）。 */
   hostFeed?: { pause(): void; resume(): void };
+  /** 获得注意时视口还没排好版，接管留到排好版（逐帧重试）或下一次尺寸变化。 */
+  attendOnResize?: boolean;
+  attendRetries?: number;
 }
 
 /** 这一刻能直接写：Host 路径看 Host 的通道，否则看 Companion 的回执是否对得上当前代次。 */
@@ -334,7 +338,7 @@ export function TerminalObserver({
       !viewer.control ||
       (viewer.control.visibilityRevision ?? 0) < viewer.visibilityRevision ||
       !viewer.terminal ||
-      !element ||
+      !element?.clientWidth ||
       viewer.signal.aborted
     )
       return;
@@ -414,7 +418,7 @@ export function TerminalObserver({
       !control ||
       (control.visibilityRevision ?? 0) < viewer.visibilityRevision ||
       !viewer.terminal ||
-      !element ||
+      !element?.clientWidth ||
       viewer.signal.aborted
     )
       return;
@@ -468,8 +472,23 @@ export function TerminalObserver({
       !hasAttention()
     )
       return;
-    if (writable(viewer)) resizeViewer(viewer, element, true);
-    else void acquireInput(viewer);
+    if (writable(viewer)) return resizeViewer(viewer, element, true);
+    // 视口还没排好版（刚进入查看态、窄到放不下几格）：按它接管会把 PTY 改成 2×2，等下一次尺寸变化再接管。
+    const { width, height } = viewer.terminal?.cellSize ?? { width: 0, height: 0 };
+    if (!width || element.clientWidth < 16 + 4 * width || element.clientHeight < 16 + 2 * height) {
+      // 逐帧再看（最多约一秒），排好版就接管；仍放不下就等下一次尺寸变化。
+      viewer.attendOnResize = true;
+      const retries = (viewer.attendRetries ?? 0) + 1;
+      viewer.attendRetries = retries;
+      if (retries <= 60)
+        requestAnimationFrame(() => {
+          if (!viewer.signal.aborted && viewer.attendOnResize) claimSize(viewer);
+        });
+      return;
+    }
+    viewer.attendOnResize = false;
+    viewer.attendRetries = 0;
+    void acquireInput(viewer);
   }
 
   function reportInput(viewer: ViewerConnection, result: CommandResult, value?: string) {
@@ -673,6 +692,7 @@ export function TerminalObserver({
     const scrollTop = readViewportPreference(scrollKey && `${scrollKey}:y`, 0);
     let restoreHistory = readViewportPreference(historyKey, 0);
     let restoringHistory = false;
+    let releaseRenderer: (() => void) | undefined;
 
     function restoreScroll() {
       if (!restoreViewport || !viewer.terminal || !container?.clientWidth) return;
@@ -685,7 +705,9 @@ export function TerminalObserver({
       restoreScroll();
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
-        if (container) updateSize(viewer, container);
+        if (!container) return;
+        if (viewer.attendOnResize) attend(viewer);
+        else updateSize(viewer, container);
       }, 120);
     }
     /**
@@ -853,13 +875,16 @@ export function TerminalObserver({
       });
       if (!viewer.visible) subscription.pause();
       signal.addEventListener("abort", subscription, { once: true });
-      if (renderer) signal.addEventListener("abort", () => renderer.dispose(), { once: true });
+      // 渲染器跟视图同生命周期（卸下时释放），不随连接结束：远端电脑失联时最后一帧要留着调暗（DeskStatePanes）。
+      if (renderer) releaseRenderer = () => renderer.dispose();
     }
 
     async function observe(element: HTMLDivElement) {
       const engine = await terminalEngine();
       if (signal.aborted) return;
-      const route = await terminalRoute(client.target.via === "local");
+      const route = await terminalRoute(client.target.via === "local", () =>
+        remoteScreenPort(client),
+      );
       if (signal.aborted) return;
       // 桌面本机只走 Host（SIGO-183）：Host 不可用时报错，不回退到经主进程转发输出的旧链路。
       if (route.kind === "unavailable") throw new TerminalHostUnavailable(route.reason);
@@ -957,6 +982,7 @@ export function TerminalObserver({
       if (historyKey && viewer.terminal && !restoreHistory)
         saveViewportPreference(historyKey, viewer.terminal.getScroll().offset);
       viewer.terminal?.dispose();
+      releaseRenderer?.();
       element.replaceChildren();
     };
   }, [

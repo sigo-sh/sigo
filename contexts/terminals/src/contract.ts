@@ -108,7 +108,7 @@ export const terminalVisibilitySchema: z.ZodObject<{
 }> = z.object({ streamId: z.uuid(), revision: z.int().positive(), visible: z.boolean() });
 
 /**
- * 接管请求。`delegated`（SIGO-180，只认本机主人）：输入与尺寸由桌面的终端 Host 在它自己的 core 连接上执行，
+ * 接管请求。`delegated`（SIGO-180 本机主人；SIGO-189 起受信设备经远程 Host 通道）：输入与尺寸由桌面的终端 Host 在它自己的 core 连接上执行，
  * Companion 照常仲裁（推进代次、记接管者、推在场投影、收回别处的持有），只是不开 active 流。
  */
 export const takeControlSchema: z.ZodObject<{

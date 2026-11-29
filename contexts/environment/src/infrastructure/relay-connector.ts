@@ -25,8 +25,10 @@ import {
   responseFrame,
   type TunnelRequest,
   type TunnelResponseHead,
+  TUNNEL_FOLLOW_UP_PATHS,
   TUNNEL_HEARTBEAT_MS,
   TUNNEL_TIMEOUT_MS,
+  type TunnelFollowUp,
 } from "@sigo/relay/contract";
 
 interface Options {
@@ -67,9 +69,26 @@ function readRequest(plaintext: Uint8Array<ArrayBuffer>): TunnelRequest | "too_l
   return { path: raw.path, body: raw.body, session: raw.session };
 }
 
+/** 解析隧道里的后续请求（SIGO-189）：只认允许列表里的路径，形状或大小不对就抛错关隧道。 */
+function readFollowUp(plaintext: Uint8Array<ArrayBuffer>): TunnelFollowUp {
+  const raw: unknown = JSON.parse(decoder.decode(plaintext));
+  if (
+    typeof raw !== "object" ||
+    !raw ||
+    !("path" in raw) ||
+    typeof raw.path !== "string" ||
+    !TUNNEL_FOLLOW_UP_PATHS.includes(raw.path) ||
+    !("body" in raw) ||
+    typeof raw.body !== "string" ||
+    Buffer.byteLength(raw.body) > MAX_RELAY_REQUEST_BODY
+  )
+    throw new Error("Invalid tunnel follow-up.");
+  return { path: raw.path, body: raw.body };
+}
+
 function requestLocalApi(
   local: Options["local"],
-  { path, body }: TunnelRequest,
+  { path, body }: Pick<TunnelRequest, "path" | "body">,
   cookie: string | undefined,
   signal: AbortSignal,
 ) {
@@ -158,7 +177,11 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
       await waitForTunnel(socket, handshake);
       const channel = await openCompanionChannel(environmentId, identity.signingKey);
       await tunnel.send(channel.greeting, handshake);
-      const { request: plaintext, encrypt } = await channel.accept(await tunnel.read(handshake));
+      const {
+        request: plaintext,
+        encrypt,
+        open: openFollowUp,
+      } = await channel.accept(await tunnel.read(handshake));
 
       let sending = Promise.resolve();
       function send(kind: number, content: Uint8Array<ArrayBuffer> = new Uint8Array()) {
@@ -193,6 +216,21 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
         ...(session !== undefined && { session }),
       };
       await send(responseFrame.headers, encoder.encode(JSON.stringify(header)));
+
+      // 后续请求（SIGO-189）：响应头之后浏览器在同一条隧道上发来的请求，按序转给本机接口、沿用这条隧道的会话，
+      // 回复只看状态（失败就关隧道，浏览器按流中断处理）。没有后续请求的隧道在这里一直等到隧道关闭。
+      const followUpCookie = accessCookie.forRequest(
+        session === undefined ? apiRequest.session : session,
+      );
+      void (async () => {
+        while (!connected.aborted) {
+          const followUp = readFollowUp(await openFollowUp(await tunnel.read(connected)));
+          const answer = await requestLocalApi(local, followUp, followUpCookie, connected);
+          answer.resume();
+          if (!answer.statusCode || answer.statusCode >= 400)
+            throw new Error("Tunnel follow-up refused.");
+        }
+      })().catch(() => disconnected.abort());
 
       // 空闲时仍证明数据通道可达。所有帧共用顺序计数器。
       const heartbeat = setInterval(() => {
