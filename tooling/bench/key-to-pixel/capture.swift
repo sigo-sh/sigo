@@ -300,6 +300,21 @@ struct Capture {
 
     for index in 0..<(o.warmup + o.samples) {
       // 防止把按键打进别的应用：每次注入前确认目标仍在最前
+      // 别的应用短暂抢走前台（同机并行跑的桌面测试开关窗口）时，先被动等它把前台还回来（最多 60 秒，不去抢，
+      // 免得打断别人的测试），还不回来再激活一次目标。注入前的判断不变：只在目标在最前时发键（SIGO-190）。
+      if NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
+        var waited = 0
+        while waited < 120 && NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
+          await sleepMs(500)
+          waited += 1
+        }
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
+          app.activate()
+          await sleepMs(500)
+        }
+        FileHandle.standardError.write(Data("k2p-capture: 第 \(index) 次前目标失去前台，等了 \(waited / 2) 秒\n".utf8))
+        await sleepMs(300)
+      }
       guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
         try? await stream.stopCapture()
         fail("目标应用不在最前，已停止（第 \(index) 次）")
@@ -312,6 +327,16 @@ struct Capture {
       let frames = sink.end()
       if index >= o.warmup {
         emit(["type": "sample", "index": index - o.warmup, "keyDownAt": keyDownAt, "frames": frames])
+      }
+      // 退格同样只在目标在最前时发（等它回来；拿不回就停止，别把退格打进别的应用）
+      var erasable = 0
+      while erasable < 120 && NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
+        await sleepMs(500)
+        erasable += 1
+      }
+      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+        try? await stream.stopCapture()
+        fail("目标应用不在最前，已停止（第 \(index) 次退格前）")
       }
       postKey(o.eraseKeyCode)
       await waitQuiet(sink, settleMs: o.settleMs)
