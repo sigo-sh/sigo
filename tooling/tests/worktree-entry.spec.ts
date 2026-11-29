@@ -284,7 +284,11 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     try {
       await local?.dispose();
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      try {
+        await core.stop();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
     }
   }
 });
@@ -437,7 +441,11 @@ test("工作树入口：已删目录的检出不回退到主目录，报错不�
     try {
       await local?.dispose();
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      try {
+        await core.stop();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
     }
   }
 });
