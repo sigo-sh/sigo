@@ -7,7 +7,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 
-// SIGO-180 验收：终端 Host 开关打开时，按键经 MessagePort 直达 Host、写进 core。
+// SIGO-180 验收：桌面上按键经 MessagePort 直达 Host、写进 core（SIGO-183 起是唯一路径，改造前的 HTTP 输入
+// 对照已随旧链路删除，对照数据见 SIGO-180 证据）。
 // 用 SIGO-176 的按键延迟追踪（开发面板开关）分两组量：
 // - 持续按键：已持有输入权时连按 KEYS 次——「本机按键到 core 写入」（send → core）p99 ≤ 2ms；
 // - 第一次按键：每轮先让同一页面的另一条查看流委托接管（窗格随即放开 Host 的通道），再按一次键，
@@ -151,10 +152,7 @@ test("终端 Host：持续按键 send→core p99 ≤ 2ms，第一次按键与之
     app = await launchDesktop(root);
     const page = await app.firstWindow({ timeout: 10_000 });
     await page.setViewportSize({ width: 1440, height: 900 }).catch(() => undefined);
-    await page.evaluate(() => {
-      localStorage.setItem("sigo:dev-hud", "1");
-      localStorage.setItem("sigo:debug:terminal-host", "on");
-    });
+    await page.evaluate(() => localStorage.setItem("sigo:dev-hud", "1"));
     await page.reload();
     const environmentId = await page.evaluate(
       () =>
@@ -184,7 +182,6 @@ test("终端 Host：持续按键 send→core p99 ≤ 2ms，第一次按键与之
       return { steady, first };
     }
 
-    // 开关打开：按键经端口直达 Host。
     const keysBefore = (await core.probe()).keys.length / 2;
     const host = await measure();
     const keysAfterHost = (await core.probe()).keys.length / 2;
@@ -193,14 +190,9 @@ test("终端 Host：持续按键 send→core p99 ≤ 2ms，第一次按键与之
         Reflect.get(window, "sigoTerminalHost") as { traffic: () => Record<string, number> }
       ).traffic(),
     );
-    // 对照：开关关闭，同一台机器、同一个探针走 Companion 的 HTTP 输入（改造前的路径）。
-    await page.evaluate(() => localStorage.removeItem("sigo:debug:terminal-host"));
-    await page.reload();
-    const http = await measure();
     const report = {
       host: { steady: describe(host.steady), first: describe(host.first) },
-      http: { steady: describe(http.steady), first: describe(http.first) },
-      paths: [...new Set([...host.steady, ...host.first, ...http.steady].map(({ path }) => path))],
+      paths: [...new Set([...host.steady, ...host.first].map(({ path }) => path))],
       hostKeysDelivered: keysAfterHost - keysBefore,
       traffic,
     };
@@ -215,10 +207,8 @@ test("终端 Host：持续按键 send→core p99 ≤ 2ms，第一次按键与之
     expect(traffic.portInputs).toBe(KEYS + FIRST_KEYS);
     // 本机按键到 core 写入 p99 ≤ 2ms。
     expect(report.host.steady.uplink.p99).toBeLessThanOrEqual(2);
-    // 第一次按键不多等 Companion 的接管往返：send → core 中位数在 2ms 内（只多 core 回 attach 的那一下），
-    // 端到端中位数快于改造前同一场景（那时先等 HTTP 接管回执，再发 HTTP 输入）。
+    // 第一次按键不多等 Companion 的接管往返：send → core 中位数在 2ms 内（只多 core 回 attach 的那一下）。
     expect(report.host.first.uplink.p50).toBeLessThanOrEqual(2);
-    expect(report.host.first.total.p50).toBeLessThan(report.http.first.total.p50);
   } finally {
     await cleanUp(
       () => app?.close(),
