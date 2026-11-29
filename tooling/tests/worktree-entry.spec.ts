@@ -189,7 +189,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     expect(created).toBeDefined();
     expect(created?.tabs).toHaveLength(1);
     // 首个终端带共享的 herdr.space / herdr.tab 标签，Herdr App 和 rodeo 按同一份文档挂载这个 Space。
-    expect(core.runs[0]?.labels).toMatchObject({
+    expect(runs[0]?.labels).toMatchObject({
       "herdr.space": created!.id,
       "herdr.tab": created!.tabs[0]!.id,
     });
