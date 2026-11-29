@@ -613,6 +613,25 @@ impl WebRenderer {
         Ok(())
     }
 
+    /// 预测回显（SIGO-191，主线程终端视图随图层推来）：每个字 `[列, 行, 宽度 | 字数 << 16]`、文字拼接，
+    /// `cursor` 为 `[列, 行]`（空 = 不挪光标）。只改图层与光标实例，格子不重建。不合规时保持原样并报错。
+    #[wasm_bindgen(js_name = setPrediction)]
+    pub fn set_prediction(
+        &mut self,
+        cells: &[u32],
+        text: String,
+        cursor: &[u32],
+    ) -> Result<(), JsError> {
+        let cursor = match *cursor {
+            [] => None,
+            [col, row] => Some((clamp_u16(col), clamp_u16(row))),
+            _ => return Err(js_error("预测光标须为 2 个数")),
+        };
+        self.overlay
+            .set_prediction(&mut self.grid, cells, &text, cursor)
+            .map_err(js_error)
+    }
+
     /// 应用一份差分帧，返回帧类型（1 快照、2 增量、3 尺寸）。坏帧抛错，调用方结束订阅。
     #[wasm_bindgen(js_name = applyFrame)]
     pub fn apply_frame(&mut self, bytes: &[u8]) -> Result<u8, JsError> {

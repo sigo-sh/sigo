@@ -162,4 +162,45 @@ describe("RemotePacer", () => {
     expect(sent).toBeLessThanOrEqual(RATE * 21);
     expect(frontGrants).toBeGreaterThanOrEqual(15);
   });
+
+  it("写类请求之后（SIGO-191）立即放行一次：绕过 16ms 间隔，但不绕在途预算", () => {
+    const { time, grants, pacer: subject } = pacer();
+    subject.open("a");
+    subject.emitted("a");
+    subject.sent(1000);
+    time.advance(16);
+    expect(grants).toEqual(["a"]);
+    // 刚放行过、Host 立刻又出了一批：平时要等满 16ms。
+    subject.emitted("a");
+    subject.sent(1000);
+    time.advance(1);
+    expect(grants).toEqual(["a"]);
+    subject.nudge("a");
+    expect(grants).toEqual(["a", "a"]);
+    // 只绕一次：下一批照常等间隔。
+    subject.emitted("a");
+    time.advance(1);
+    expect(grants).toEqual(["a", "a"]);
+    time.advance(15);
+    expect(grants).toEqual(["a", "a", "a"]);
+
+    // 在途到了预算：催也不放。
+    const other = pacer();
+    other.pacer.open("b");
+    other.pacer.emitted("b");
+    other.pacer.sent(REMOTE_BUDGET_MAX * 2);
+    other.pacer.nudge("b");
+    expect(other.grants).toEqual([]);
+  });
+
+  it("订阅手里还有许可时催一下，留给它下一批用", () => {
+    const { time, grants, pacer: subject } = pacer();
+    subject.open("a");
+    subject.nudge("a");
+    expect(grants).toEqual([]);
+    subject.emitted("a");
+    subject.sent(100);
+    time.advance(1);
+    expect(grants).toEqual(["a"]);
+  });
 });

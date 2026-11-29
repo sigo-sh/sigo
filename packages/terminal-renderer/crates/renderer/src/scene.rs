@@ -183,6 +183,22 @@ impl Scene {
         self.overlay_glyphs.clear();
         let overlay = inputs.overlay;
         let theme = inputs.theme;
+        // 预测回显（SIGO-191）在下、预编辑在上。
+        for cell in overlay.prediction(grid) {
+            let paint = Paint {
+                background: theme.background,
+                text: theme.foreground,
+                coverage: 255,
+            };
+            let _ = glyphs::place_cell(
+                grid,
+                cell.text,
+                (cell.col, cell.row, cell.width),
+                paint,
+                inputs,
+                &mut self.overlay_glyphs,
+            );
+        }
         for (cell, color) in overlay.preedit_glyphs(grid, theme) {
             let paint = Paint {
                 background: theme.background,
@@ -313,13 +329,15 @@ impl Scene {
     }
 
     fn build_cursor(&mut self, grid: &Grid, inputs: &Inputs<'_>, start: usize) {
-        let cursor = grid.cursor();
+        let visible = grid.cursor().visible;
+        // 有预测回显时光标画在最后一个预测字之后（SIGO-191）。
+        let (cursor_x, cursor_y) = inputs.overlay.cursor_position(grid);
         let slots = &mut self.instances[start..start + CURSOR_INSTANCES];
         slots.fill(Instance::default());
-        if !cursor.visible
+        if !visible
             || !inputs.overlay.cursor_shown()
-            || cursor.x >= grid.cols()
-            || cursor.y >= grid.rows()
+            || cursor_x >= grid.cols()
+            || cursor_y >= grid.rows()
         {
             return;
         }
@@ -329,8 +347,8 @@ impl Scene {
             dpr,
             ..
         } = inputs.metrics;
-        let x = f32::from(cursor.x) * cell_width;
-        let y = f32::from(cursor.y) * cell_height;
+        let x = f32::from(cursor_x) * cell_width;
+        let y = f32::from(cursor_y) * cell_height;
         // CSS 像素的矩形；放进实例时乘 DPR。
         let rects: Vec<[f32; 4]> = if inputs.cursor.focused {
             vec![match inputs.cursor.style {

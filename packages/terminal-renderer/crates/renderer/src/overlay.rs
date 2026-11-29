@@ -9,6 +9,8 @@
 //! - 光标：回看历史时不画；闪烁的暗相不画。
 //! - 预编辑：从光标格起逐字素盖住后面的格子，前景字 + 底部 2px 下划线，输入法选中的分节反色。
 //! - 回看历史：视口顶部 `history_rows` 行是主线程镜像里的历史行（已解析成 RGB），屏幕行整体下移。
+//! - 预测回显（SIGO-191）：本地预测、还没被程序回显的字，前景字 + 底部 1px 细线（预测样式），光标改画在
+//!   最后一个预测字之后；回看中不画。画在预编辑之下。
 //!
 //! 图层实例排在格子与光标之后（后画的盖住先画的），见 [`crate::scene::Scene`]。
 
@@ -91,6 +93,15 @@ pub struct PreeditCell {
     pub text: TextKey,
 }
 
+/// 一个预测回显的字：屏幕格坐标、占几格。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PredictedCell {
+    pub col: u16,
+    pub row: u16,
+    pub width: u8,
+    pub text: TextKey,
+}
+
 /// 图层载荷不合规（来自主线程，按外部输入校验）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OverlayError(pub String);
@@ -117,8 +128,10 @@ const THUMB_ALPHA: f32 = 0.3;
 const THUMB_ALPHA_SCROLLED: f32 = 0.5;
 /// 预编辑下划线：画在格底的 2px（覆盖层的 `inset 0 -2px 0`）。
 const PREEDIT_UNDERLINE: f32 = 2.0;
+/// 预测回显的细线：格底 1px（比预编辑的 2px 细，两者能分清）。
+const PREDICTION_UNDERLINE: f32 = 1.0;
 
-/// 固定的图层实例：链接 1 条、滚动条 3 块（擦底、轨道、滑块）。预编辑每个字素另占 2 个（字格、下划线）。
+/// 固定的图层实例：链接 1 条、滚动条 3 块（擦底、轨道、滑块）。预测回显与预编辑每个字另占 2 个（字格、下划线）。
 pub const FIXED_LAYER_INSTANCES: usize = 4;
 
 /// `under` 上叠一层 alpha 的灰，取整到 8 位（Canvas 逐层合成）。
@@ -197,6 +210,8 @@ pub struct Overlay {
     history_cols: u16,
     history: Vec<Cell>,
     preedit: Vec<PreeditCell>,
+    prediction: Vec<PredictedCell>,
+    predicted_cursor: Option<(u16, u16)>,
 }
 
 impl Default for Overlay {
@@ -211,6 +226,8 @@ impl Default for Overlay {
             history_cols: 0,
             history: Vec::new(),
             preedit: Vec::new(),
+            prediction: Vec::new(),
+            predicted_cursor: None,
         }
     }
 }
@@ -288,6 +305,54 @@ impl Overlay {
         Ok(())
     }
 
+    /// 换预测回显（SIGO-191）：每个字 3 个字 `[列, 行, 宽度 | 字数 << 16]`（屏幕格坐标），文字依次拼在
+    /// `text` 里；`cursor` 是预测光标（列, 行）。空数组 = 没有预测。不合规时保持原样并报错。
+    pub fn set_prediction(
+        &mut self,
+        grid: &mut Grid,
+        words: &[u32],
+        text: &str,
+        cursor: Option<(u16, u16)>,
+    ) -> Result<(), OverlayError> {
+        let mut records = Records::new(words, text, 3)?;
+        let mut cells = Vec::with_capacity(words.len() / 3);
+        for &[col, row, meta] in records.words.as_chunks::<3>().0 {
+            let text = records.take_text(meta >> 16)?;
+            cells.push(PredictedCell {
+                col: u16::try_from(col).map_err(|_| error("预测列号越界"))?,
+                row: u16::try_from(row).map_err(|_| error("预测行号越界"))?,
+                width: width_of(meta & 0xff)?.max(1),
+                text: grid.intern_text(&text),
+            });
+        }
+        records.finish()?;
+        self.prediction = cells;
+        self.predicted_cursor = cursor;
+        Ok(())
+    }
+
+    /// 要画的预测字（贴底时、落在网格内的）。
+    pub fn prediction<'s>(&'s self, grid: &Grid) -> impl Iterator<Item = &'s PredictedCell> + 's {
+        let (rows, cols) = (grid.rows(), grid.cols());
+        let shown = self.history_rows == 0;
+        self.prediction
+            .iter()
+            .filter(move |cell| shown && cell.row < rows && cell.col < cols)
+    }
+
+    /// 光标画在哪：有预测时在预测光标处（落在网格内才算），否则在网格光标处。
+    pub fn cursor_position(&self, grid: &Grid) -> (u16, u16) {
+        let cursor = grid.cursor();
+        match self.predicted_cursor {
+            Some((x, y))
+                if self.prediction(grid).next().is_some() && x < grid.cols() && y < grid.rows() =>
+            {
+                (x, y)
+            }
+            _ => (cursor.x, cursor.y),
+        }
+    }
+
     /// 视口第 `y` 行的格子：顶部 `history_rows` 行取历史，其余取屏幕第 `y - history_rows` 行。
     /// 历史是按别的列数推来的（改尺寸与图层更新之间）时返回 `None`（画空行），等下一份图层。
     pub fn row<'a>(&'a self, grid: &'a Grid, y: u16) -> Option<&'a [Cell]> {
@@ -303,8 +368,24 @@ impl Overlay {
     }
 
     /// 视口上画的文字（回看时顶部是历史行），写法同 [`Grid::screen_text`]：验收读「画上了什么」（SIGO-187）。
+    /// 贴底时叠上预测回显的字（它们也画在画面上）。
     pub fn viewport_text(&self, grid: &Grid) -> String {
-        grid.text_of((0..grid.rows()).map(|y| self.row(grid, y).unwrap_or(&[])))
+        let mut rows: Vec<Vec<Cell>> = (0..grid.rows())
+            .map(|y| self.row(grid, y).unwrap_or(&[]).to_vec())
+            .collect();
+        for cell in self.prediction(grid) {
+            if let Some(slot) = rows
+                .get_mut(usize::from(cell.row))
+                .and_then(|row| row.get_mut(usize::from(cell.col)))
+            {
+                *slot = Cell {
+                    text: cell.text,
+                    width: cell.width,
+                    ..Cell::BLANK
+                };
+            }
+        }
+        grid.text_of(rows.iter().map(Vec::as_slice))
     }
 
     /// 回看中不画光标（与 CanvasRenderer 一致，光标只在视口贴底时画），闪烁暗相也不画。
@@ -326,7 +407,7 @@ impl Overlay {
 
     /// 图层实例需要的槽数。
     pub fn layer_len(&self) -> usize {
-        FIXED_LAYER_INSTANCES + self.preedit.len() * 2
+        FIXED_LAYER_INSTANCES + (self.prediction.len() + self.preedit.len()) * 2
     }
 
     /// 预编辑格的字色（选中的分节反色）。
@@ -402,7 +483,29 @@ impl Overlay {
         }
         let rows = grid.rows();
         let cols = grid.cols();
-        let pairs = slots[FIXED_LAYER_INSTANCES..].as_chunks_mut::<2>().0;
+        let (predicted, rest) =
+            slots[FIXED_LAYER_INSTANCES..].split_at_mut(self.prediction.len() * 2);
+        // 预测回显：字格底盖住格子与原光标，底部细线是预测样式；字形见 [`Self::prediction`]。
+        for (cell, pair) in self
+            .prediction(grid)
+            .zip(predicted.as_chunks_mut::<2>().0.iter_mut())
+        {
+            let x = f32::from(cell.col) * cell_width;
+            let y = f32::from(cell.row) * cell_height;
+            let width = cell_width * f32::from(cell.width);
+            pair[0] = solid([x, y, width, cell_height], theme.background, dpr);
+            pair[1] = solid(
+                [
+                    x,
+                    y + cell_height - PREDICTION_UNDERLINE,
+                    width,
+                    PREDICTION_UNDERLINE,
+                ],
+                theme.foreground,
+                dpr,
+            );
+        }
+        let pairs = rest.as_chunks_mut::<2>().0;
         for (cell, pair) in self.preedit.iter().zip(pairs) {
             if cell.row >= rows || cell.col >= cols {
                 continue;

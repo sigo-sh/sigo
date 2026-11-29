@@ -18,6 +18,7 @@ import type {
   ExternalTerminalModel,
   ExternalTerminalRenderer,
   TerminalModelColors,
+  TerminalPrediction,
 } from "./model.ts";
 import { PointerController } from "./pointer/controller.ts";
 import type { CellMetrics, PointerPaint } from "./pointer/paint.ts";
@@ -88,6 +89,8 @@ class View implements TerminalView {
   #preedit: Preedit | null = null;
   /** 上次推给渲染器的交互图层（没变就不再推）。 */
   #overlay: ExternalRendererOverlay | undefined;
+  /** 本地预测回显（SIGO-191，宿主算好）：随交互图层推给渲染器。 */
+  #prediction: TerminalPrediction | null = null;
   /** 最近一帧的滚动条不透明度（图层在帧外推送时沿用）。 */
   #scrollbarOpacity = 0;
   /** 读屏层（SIGO-188）：可见行的隐藏 DOM 镜像与新输出播报，节流更新，不进绘制。 */
@@ -354,10 +357,18 @@ class View implements TerminalView {
         col: cursor.x,
         row: cursor.y + this.#offset,
       },
+      prediction: this.#prediction,
     });
     if (this.#overlay && sameOverlay(this.#overlay, next)) return;
     this.#overlay = next;
     this.#renderer.overlay(next);
+  }
+
+  setPrediction(prediction: TerminalPrediction | null): void {
+    this.#assertOpen();
+    this.#prediction = prediction;
+    // 与差分帧同一任务推出：确认回显的那一帧里预测同时撤下，不闪。
+    if (this.#visible) this.#syncOverlay();
   }
 
   getScroll(): TerminalScroll {

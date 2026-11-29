@@ -120,6 +120,20 @@ const packedCells: z.ZodObject<
   z.core.$strict
 > = z.strictObject({ cells: uint32Array, text: z.string() });
 
+/** 预测回显（SIGO-191）：预测字按格编码（同 packedCells）与预测光标。 */
+const predictionSchema: z.ZodObject<
+  {
+    cells: z.ZodCustom<Uint32Array>;
+    text: z.ZodString;
+    cursor: z.ZodNullable<z.ZodObject<{ col: z.ZodNumber; row: z.ZodNumber }, z.core.$strict>>;
+  },
+  z.core.$strict
+> = z.strictObject({
+  cells: uint32Array,
+  text: z.string(),
+  cursor: z.strictObject({ col: cellIndex, row: cellIndex }).nullable(),
+});
+
 const overlaySchema: z.ZodObject<
   {
     history: z.ZodNullable<
@@ -152,6 +166,7 @@ const overlaySchema: z.ZodObject<
       >
     >;
     preedit: z.ZodNullable<typeof packedCells>;
+    prediction: z.ZodOptional<z.ZodNullable<typeof predictionSchema>>;
   },
   z.core.$strict
 > = z.strictObject({
@@ -177,6 +192,7 @@ const overlaySchema: z.ZodObject<
     })
     .nullable(),
   preedit: packedCells.nullable(),
+  prediction: predictionSchema.nullable().optional(),
 });
 /** 交互图层（SIGO-185）：选区、悬停链接、滚动条、预编辑与回看历史，主线程终端视图整份推来。 */
 export type RendererOverlay = z.infer<typeof overlaySchema>;

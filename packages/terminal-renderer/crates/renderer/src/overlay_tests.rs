@@ -366,3 +366,86 @@ fn viewport_text_reads_history_on_top_then_screen() {
         .unwrap();
     assert_eq!(overlay.viewport_text(&grid), "xy\nabc");
 }
+
+#[test]
+fn predicted_echo_draws_text_with_a_thin_underline_and_moves_the_cursor() {
+    // 光标在 (1, 1)；预测「x」落在光标格，预测光标挪到 (2, 1)。
+    let mut grid = grid();
+    let mut overlay = Overlay::default();
+    overlay
+        .set_prediction(&mut grid, &[1, 1, 1 | 1 << 16], "x", Some((2, 1)))
+        .unwrap();
+    let scene = render(&mut grid, &overlay);
+    let layer = layer(&scene);
+    // 字格底是终端底色（盖住下面的格子与原光标），底部 1px 前景色细线。
+    assert_eq!(layer[0].rect, [10.0, 20.0, 10.0, 20.0]);
+    assert_eq!(layer[0].fg, pack(Rgb(0x10, 0x10, 0x10), 255));
+    assert_eq!(layer[1].rect, [10.0, 39.0, 10.0, 1.0]);
+    assert_eq!(layer[1].fg, pack(Rgb(0xf0, 0xf0, 0xf0), 255));
+    assert_eq!(layer.len(), 2);
+    let glyphs = scene.overlay_glyphs();
+    assert_eq!(glyphs.len(), 1);
+    // 字形落在预测格里（字体栈的字形按基线摆，纵向只看落在这一行内）。
+    assert_eq!(glyphs[0].rect[0], 10.0);
+    assert!((20.0..40.0).contains(&glyphs[0].rect[1]));
+    assert_eq!(glyphs[0].color, pack(Rgb(0xf0, 0xf0, 0xf0), 255));
+    // 光标画在预测光标处（实心块，未聚焦时是空心框；这里只看左上角）。
+    let cursor = cursor(&scene);
+    assert!(!cursor.is_empty());
+    assert_eq!(cursor[0].rect[..2], [20.0, 20.0]);
+    // 「画上了什么」带着预测字。
+    assert_eq!(overlay.viewport_text(&grid), "abc\n x");
+}
+
+#[test]
+fn predicted_echo_is_not_drawn_while_reading_history_and_clears() {
+    let mut grid = grid();
+    let mut overlay = Overlay::default();
+    overlay
+        .set_prediction(&mut grid, &[1, 1, 1 | 1 << 16], "x", Some((2, 1)))
+        .unwrap();
+    let meta = |chars: u32| 1 << 8 | chars << 16;
+    overlay
+        .set_history(
+            &mut grid,
+            1,
+            &[0, 0, meta(1), 0, 0, meta(1), 0, 0, meta(0)],
+            "xy",
+        )
+        .unwrap();
+    let scene = render(&mut grid, &overlay);
+    assert!(layer(&scene).is_empty());
+    assert!(scene.overlay_glyphs().is_empty());
+
+    let mut grid = self::grid();
+    overlay.set_prediction(&mut grid, &[], "", None).unwrap();
+    overlay.set_history(&mut grid, 0, &[], "").unwrap();
+    let scene = render(&mut grid, &overlay);
+    assert!(layer(&scene).is_empty());
+    assert_eq!(
+        cursor(&scene)[0].rect[..2],
+        [10.0, 20.0],
+        "光标回到网格光标"
+    );
+}
+
+#[test]
+fn bad_prediction_payloads_are_rejected() {
+    let mut grid = grid();
+    let mut overlay = Overlay::default();
+    assert!(
+        overlay
+            .set_prediction(&mut grid, &[0, 0], "x", None)
+            .is_err()
+    );
+    assert!(
+        overlay
+            .set_prediction(&mut grid, &[0, 0, 1 | 2 << 16], "x", None)
+            .is_err()
+    );
+    assert!(
+        overlay
+            .set_prediction(&mut grid, &[0, 0, 1 | 1 << 16], "xy", None)
+            .is_err()
+    );
+}

@@ -200,4 +200,36 @@ describe("外部渲染器的交互图层", () => {
     // 画面里不再有 DOM 预编辑覆盖层的格子（由渲染器画）。
     expect(view.host.querySelectorAll("[aria-hidden] span")).toHaveLength(0);
   });
+
+  test("预测回显（SIGO-191）随图层推给渲染器：按格编码、带预测光标；回看中不推，撤空后为 null", async () => {
+    const model = new FakeMirror();
+    model.history = 10;
+    const { renderer, mounted: view } = await mountWithRenderer(model);
+    view.view.setPrediction({
+      cells: [
+        { col: 4, row: 2, text: "l" },
+        { col: 5, row: 2, text: "s" },
+      ],
+      cursor: { col: 6, row: 2 },
+    });
+    // 每个字 [列, 行, 宽度 | 字数 << 16]，与预编辑同一套编码。
+    expect(Array.from(renderer.layer?.prediction?.cells ?? [])).toEqual([
+      4,
+      2,
+      1 | (1 << 16),
+      5,
+      2,
+      1 | (1 << 16),
+    ]);
+    expect(renderer.layer?.prediction?.text).toBe("ls");
+    expect(renderer.layer?.prediction?.cursor).toEqual({ col: 6, row: 2 });
+    view.view.scrollTo(3);
+    await nextFrame();
+    expect(renderer.layer?.prediction).toBeNull();
+    view.view.scrollTo(0);
+    await nextFrame();
+    expect(renderer.layer?.prediction?.text).toBe("ls");
+    view.view.setPrediction(null);
+    expect(renderer.layer?.prediction).toBeNull();
+  });
 });

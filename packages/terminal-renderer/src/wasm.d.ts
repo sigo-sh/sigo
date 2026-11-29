@@ -63,6 +63,8 @@ export class WebRenderer {
     preedit: Uint32Array,
     preeditText: string,
   ): void;
+  /** 预测回显（SIGO-191）：格子编码同预编辑，`cursor` 为 `[列, 行]` 或空；不合规时抛错。 */
+  setPrediction(cells: Uint32Array, text: string, cursor: Uint32Array): void;
   /** 返回帧类型：1 快照、2 增量、3 尺寸；坏帧抛错。 */
   applyFrame(bytes: Uint8Array): number;
   cols(): number;

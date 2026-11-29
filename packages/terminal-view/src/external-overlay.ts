@@ -3,7 +3,12 @@
 // packages/terminal-renderer/crates/renderer/src/overlay.rs，两边改一边要同步另一边。
 import type { Preedit } from "./input/backend.ts";
 import { layoutPreedit } from "./input/preedit-layout.ts";
-import type { ExternalRendererOverlay, TerminalCell, TerminalModel } from "./model.ts";
+import type {
+  ExternalRendererOverlay,
+  TerminalCell,
+  TerminalModel,
+  TerminalPrediction,
+} from "./model.ts";
 import type { ViewportLink } from "./pointer/link-hover.ts";
 import { scrollbarGeometry } from "./pointer/scrollbar.ts";
 import type { ViewportSelection } from "./pointer/selection.ts";
@@ -21,6 +26,8 @@ export interface OverlayInput {
   readonly scrollbarOpacity: number;
   /** 组合中的预编辑串与光标格；不在组合中为 null。 */
   readonly preedit: { readonly value: Preedit; readonly col: number; readonly row: number } | null;
+  /** 本地预测回显（SIGO-191）；回看中不画。 */
+  readonly prediction?: TerminalPrediction | null;
 }
 
 function rgb(r: number, g: number, b: number): number {
@@ -89,6 +96,23 @@ function packPreedit(input: OverlayInput): ExternalRendererOverlay["preedit"] {
   return { cells, text };
 }
 
+/** 预测字按格编码 `[列, 行, 宽度 | 字数 << 16]`（宿主只预测窄字符，宽度恒为 1）。 */
+function packPrediction(
+  input: OverlayInput,
+): NonNullable<ExternalRendererOverlay["prediction"]> | null {
+  const { prediction } = input;
+  if (!prediction?.cells.length || input.offset > 0) return null;
+  const cells = new Uint32Array(prediction.cells.length * 3);
+  let text = "";
+  prediction.cells.forEach((cell, index) => {
+    cells[index * 3] = cell.col;
+    cells[index * 3 + 1] = cell.row;
+    cells[index * 3 + 2] = 1 | (codePoints(cell.text) << 16);
+    text += cell.text;
+  });
+  return { cells, text, cursor: prediction.cursor && { ...prediction.cursor } };
+}
+
 function scrollbar(input: OverlayInput): ExternalRendererOverlay["scrollbar"] {
   if (input.scrollbarOpacity <= 0) return null;
   const geometry = scrollbarGeometry(
@@ -118,6 +142,7 @@ export function buildOverlay(input: OverlayInput): ExternalRendererOverlay {
       input.link && input.link.row >= 0 && input.link.row < input.rows ? { ...input.link } : null,
     scrollbar: scrollbar(input),
     preedit: packPreedit(input),
+    prediction: packPrediction(input),
   };
 }
 
@@ -146,6 +171,8 @@ export function sameOverlay(a: ExternalRendererOverlay, b: ExternalRendererOverl
     a.history?.rows === b.history?.rows &&
     samePacked(a.history, b.history) &&
     samePacked(a.preedit, b.preedit) &&
+    samePacked(a.prediction ?? null, b.prediction ?? null) &&
+    sameFields(a.prediction?.cursor ?? null, b.prediction?.cursor ?? null) &&
     sameFields(a.selection, b.selection) &&
     sameFields(a.link, b.link) &&
     sameFields(a.scrollbar, b.scrollbar)
