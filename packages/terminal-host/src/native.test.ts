@@ -41,6 +41,7 @@ function currentDiffer() {
   function ScreenDiffer() {}
   ScreenDiffer.prototype.encodeKey = () => new Uint8Array();
   ScreenDiffer.prototype.encodeMouse = () => new Uint8Array();
+  ScreenDiffer.prototype.enableExtras = () => undefined;
   return ScreenDiffer;
 }
 

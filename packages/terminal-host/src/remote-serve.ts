@@ -240,7 +240,7 @@ export function serveRemoteTerminalHost(
   function writeRequest(
     message: Exclude<
       RemoteHostRequest,
-      { kind: "subscribe" | "unsubscribe" | "ready" | "pause" | "resume" | "history" }
+      { kind: "subscribe" | "unsubscribe" | "ready" | "pause" | "resume" | "history" | "cell" }
     >,
   ) {
     if (message.kind === "release") {
@@ -293,6 +293,8 @@ export function serveRemoteTerminalHost(
           case "pause":
           case "resume":
           case "history":
+          // 格子像素只影响 Host 的换算与接管中的 FACTS（接管本身另经授权），不算写类请求（SIGO-193）。
+          case "cell":
             toHost(message);
             break;
           default:

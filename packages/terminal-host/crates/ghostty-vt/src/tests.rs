@@ -229,3 +229,113 @@ fn keeps_history_up_to_the_line_limit() {
     terminal.write(&numbered(0, 1500));
     assert_eq!(terminal.scrollback_rows(), 1381);
 }
+
+/// 链接所在的格子与它的目标，按列给出 `(起列, 终列不含, 目标)`。
+fn link_spans(cells: &[Cell]) -> Vec<(usize, usize, String)> {
+    let mut spans: Vec<(usize, usize, String)> = Vec::new();
+    for (x, cell) in cells.iter().enumerate() {
+        let Some(uri) = &cell.link else { continue };
+        match spans.last_mut() {
+            Some((_, end, last)) if *end == x && last == uri => *end = x + 1,
+            _ => spans.push((x, x + 1, uri.clone())),
+        }
+    }
+    spans
+}
+
+/// OSC 8 超链接（SIGO-193）：屏幕行的格子带上链接目标，链接外的格子没有。
+#[test]
+fn capture_carries_osc8_link_targets() {
+    let mut terminal = Terminal::new(20, 3);
+    terminal.write(b"go \x1b]8;;https://example.com/a\x1b\\here\x1b]8;;\x1b\\ now");
+    let capture = terminal.capture(true);
+    let (_, cells) = &capture.lines[0];
+    assert_eq!(
+        link_spans(cells),
+        vec![(3, 7, "https://example.com/a".to_owned())]
+    );
+}
+
+/// 滚进历史的行也带链接目标（追加读最新几行、拉取读任意一段两条路都要）。
+#[test]
+fn history_rows_carry_osc8_link_targets() {
+    let mut terminal = Terminal::new(20, 2);
+    terminal.set_scrollback_lines(100);
+    terminal.write(b"\x1b]8;;https://example.com/old\x1b\\old\x1b]8;;\x1b\\\r\nb\r\nc\r\nd");
+    terminal.capture(true);
+    let tail = terminal.history_tail(2);
+    assert_eq!(
+        link_spans(&tail[0]),
+        vec![(0, 3, "https://example.com/old".to_owned())]
+    );
+    let rows = terminal.history_rows(0, 1);
+    assert_eq!(
+        link_spans(&rows[0]),
+        vec![(0, 3, "https://example.com/old".to_owned())]
+    );
+}
+
+/// OSC 52 写剪贴板（SIGO-193）：解码后的文字按目标交出来，取一次就清空。
+#[test]
+fn osc52_writes_are_collected_once() {
+    let mut terminal = Terminal::new(20, 3);
+    terminal.write(b"\x1b]52;c;aGVsbG8gd29ybGQ=\x07");
+    assert_eq!(
+        terminal.take_clipboard(),
+        vec![ClipboardWrite {
+            target: ClipboardTarget::Standard,
+            text: "hello world".to_owned()
+        }]
+    );
+    assert!(terminal.take_clipboard().is_empty());
+}
+
+/// OSC 52 读剪贴板一律不应答（Host 拿不到用户的剪贴板，也不该替用户交出去）。
+#[test]
+fn osc52_reads_get_no_answer() {
+    let mut terminal = Terminal::new(20, 3);
+    terminal.write(b"\x1b]52;c;?\x07");
+    assert!(terminal.take_clipboard().is_empty());
+    assert_eq!(String::from_utf8_lossy(&terminal.take_replies()), "");
+}
+
+/// kitty 图片（SIGO-193）：打开图片存储后，查询得到 OK 应答，放置的图片可以读出位置与像素。
+#[test]
+fn kitty_images_are_answered_and_readable() {
+    let mut terminal = Terminal::new(20, 5);
+    terminal.resize_with_cell(20, 5, 10, 20);
+    terminal.enable_images(64 << 20);
+    terminal.write(b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\");
+    assert_eq!(
+        String::from_utf8_lossy(&terminal.take_replies()),
+        "\x1b_Gi=31;OK\x1b\\"
+    );
+    // 一个 2×1 的 RGBA 图片放在第 1 行第 2 列。
+    terminal.write(b"\r\n  \x1b_Gi=7,a=T,f=32,s=2,v=1,q=2;/wAA/wD/AP8=\x1b\\");
+    let images = terminal.images();
+    assert_eq!(images.placements.len(), 1);
+    let placement = &images.placements[0];
+    assert_eq!((placement.image, placement.col, placement.row), (7, 2, 1));
+    assert_eq!((placement.width, placement.height), (2, 1));
+    let image = terminal.image(7).expect("图片还在");
+    assert_eq!((image.width, image.height), (2, 1));
+    assert_eq!(image.rgba, vec![255, 0, 0, 255, 0, 255, 0, 255]);
+    assert!(image.generation > 0);
+}
+
+/// PNG 载荷由 Host 解码成 RGBA。
+#[test]
+fn kitty_png_images_are_decoded() {
+    let mut terminal = Terminal::new(20, 5);
+    terminal.resize_with_cell(20, 5, 10, 20);
+    terminal.enable_images(64 << 20);
+    terminal.write(b"\x1b_Gi=9,a=T,f=100,q=2;iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAE0lEQVR4nGP4z8DwHwyBNAg0AABJSQl4KKDbdwAAAABJRU5ErkJggg==\x1b\\");
+    let image = terminal.image(9).expect("PNG 解码成功");
+    assert_eq!((image.width, image.height), (2, 2));
+    assert_eq!(
+        image.rgba,
+        vec![
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 128
+        ]
+    );
+}

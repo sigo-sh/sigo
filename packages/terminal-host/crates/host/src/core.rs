@@ -371,7 +371,13 @@ impl Connection {
                         }
                     }
                     DATA if grid => {
-                        lock(session).write(&payload);
+                        let replies = {
+                            let mut session = lock(session);
+                            session.write(&payload);
+                            session.take_replies()
+                        };
+                        // kitty 图片应答（SIGO-193）：放锁后经接管通道交给 core（锁不嵌套）。
+                        control.reply(&replies);
                         // 与输入共用写锁（control.rs），帧不交错。
                         if !payload.is_empty()
                             && control

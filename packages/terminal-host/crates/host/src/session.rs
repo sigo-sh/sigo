@@ -46,12 +46,24 @@ pub struct Session {
     awaiting_repaint: Option<Instant>,
     last_emit: Option<Instant>,
     ended: bool,
+    /// 附加内容（SIGO-193）：attach 时打开。
+    extras: bool,
+    /// 渲染端最近报的格子像素；attach 时交给 Differ。
+    cell: Option<(u32, u32)>,
     stats: Stats,
     emit: Box<dyn FnMut(Vec<u8>) + Send>,
 }
 
 impl Session {
     /// `paced`：渲染端会发节拍（每个显示帧一次 `ready`）。订阅开始时视为已准备好收第一批。
+    /// 附加内容（SIGO-193：链接、图片、剪贴板帧与 kitty 应答）；attach 前调用。
+    pub fn enable_extras(&mut self) {
+        self.extras = true;
+        if let Some(differ) = self.differ.as_mut() {
+            differ.enable_extras();
+        }
+    }
+
     pub fn new(paced: bool, emit: Box<dyn FnMut(Vec<u8>) + Send>) -> Session {
         Session {
             differ: None,
@@ -62,13 +74,21 @@ impl Session {
             awaiting_repaint: None,
             last_emit: None,
             ended: false,
+            extras: false,
+            cell: None,
             stats: Stats::default(),
             emit,
         }
     }
 
     /// attach 成功、知道了网格：开始维护屏幕。第一批出帧前至少等一个间隔（首画在 RESIZE 之后到达）。
-    pub fn attach(&mut self, differ: Differ, now: Instant) {
+    pub fn attach(&mut self, mut differ: Differ, now: Instant) {
+        if self.extras {
+            differ.enable_extras();
+        }
+        if let Some((width, height)) = self.cell {
+            differ.set_cell(width, height);
+        }
         self.differ = Some(differ);
         self.pending = true;
         self.last_emit = Some(now);
@@ -95,6 +115,10 @@ impl Session {
             differ.request_snapshot();
         }
         differ.write(bytes);
+        // 窗格隐藏（暂停）时程序写的剪贴板不执行（SIGO-193）。
+        if self.paused {
+            differ.drop_clipboard();
+        }
         self.stats.bytes_in += bytes.len() as u64;
         self.pending = true;
         self.awaiting_repaint = None;
@@ -110,6 +134,24 @@ impl Session {
         self.differ
             .as_mut()
             .map(|differ| differ.encode_mouse(input))
+    }
+
+    /// 取走要交给 core 的终端应答（kitty 图片应答，SIGO-193）。
+    pub fn take_replies(&mut self) -> Vec<u8> {
+        self.differ
+            .as_mut()
+            .map(Differ::take_replies)
+            .unwrap_or_default()
+    }
+
+    /// 渲染端的格子像素（SIGO-193）：kitty 图片按它换算。还没 attach 时记下，attach 时补上。
+    pub fn set_cell(&mut self, width: u32, height: u32, now: Instant) {
+        self.cell = Some((width, height));
+        if let Some(differ) = self.differ.as_mut() {
+            differ.set_cell(width, height);
+            self.pending = true;
+            self.flush(now, true);
+        }
     }
 
     /// 渲染端画完一个显示帧：有变化就立刻出下一批。

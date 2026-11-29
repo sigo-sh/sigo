@@ -135,6 +135,7 @@ export type RemoteHostRequest =
       readonly address: string;
       readonly paced?: boolean | undefined;
       readonly history?: boolean | undefined;
+      readonly extras?: boolean | undefined;
     }
   | { readonly kind: "unsubscribe"; readonly id: string }
   | { readonly kind: "ready"; readonly id: string; readonly received?: number | undefined }
@@ -168,7 +169,8 @@ export type RemoteHostRequest =
       readonly id: string;
       readonly seq: number;
       readonly event: TerminalMouseEvent;
-    };
+    }
+  | { readonly kind: "cell"; readonly id: string; readonly width: number; readonly height: number };
 
 export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discriminatedUnion("kind", [
   z.object({
@@ -178,6 +180,7 @@ export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discrimin
     address: referencePart,
     paced: z.boolean().optional(),
     history: z.boolean().optional(),
+    extras: z.boolean().optional(),
   }),
   z.object({ kind: z.literal("unsubscribe"), id: subscriptionId }),
   z.object({
@@ -215,6 +218,12 @@ export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discrimin
     id: subscriptionId,
     seq: inputSeq,
     event: terminalMouseEventSchema,
+  }),
+  z.object({
+    kind: z.literal("cell"),
+    id: subscriptionId,
+    width: z.number().int().min(1).max(1024),
+    height: z.number().int().min(1).max(1024),
   }),
 ]);
 

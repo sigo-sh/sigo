@@ -6,16 +6,17 @@
 //! - 同步输出（DEC 2026）期间不出帧，结束后出一份合并差分；程序超过 [`MAX_HOLD`] 不结束就强制放开。
 //! - [`Differ::request_snapshot`]：恢复订阅、core 重画后下一批是整屏快照加历史重来，镜像整体替换。
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use sigo_ghostty_vt::{
-    Cursor, KeyEncoder, KeyInput, MouseEncoder, MouseInput, TRACKED_MODES, Terminal,
+    ClipboardTarget, Cursor, KeyEncoder, KeyInput, MouseEncoder, MouseInput, Placement,
+    TRACKED_MODES, Terminal,
 };
 
 use crate::frame::{
-    HISTORY_PAGE, HISTORY_RESET, History, KIND_DELTA, KIND_SNAPSHOT, Screen, encode_history,
-    encode_screen, encode_size,
+    HISTORY_PAGE, HISTORY_RESET, History, KIND_DELTA, KIND_SNAPSHOT, Screen, encode_clipboard,
+    encode_history, encode_image, encode_placements, encode_screen, encode_size,
 };
 
 /// 模式位里「在备用屏」那一位（其余位按 [`TRACKED_MODES`] 的顺序）。
@@ -28,6 +29,10 @@ pub const HISTORY_PAGE_MAX: usize = 256;
 pub const SCROLLBACK_LINES: usize = 10_000;
 /// 同步输出最长暂停这么久，超时强制放开（与 render.h 建议的一秒一致）。
 pub const MAX_HOLD: Duration = Duration::from_secs(1);
+/// kitty 图片存储上限（每个订阅一份；Ghostty 默认 320MB，Host 每终端一份，取小一些）。
+pub const IMAGE_STORAGE: u64 = 128 << 20;
+/// 一份图片帧的像素上限：超过就按整数步长抽样缩小（远程记录上限 4 MiB，留出余量）。
+pub const MAX_IMAGE_FRAME_BYTES: usize = 3 << 20;
 
 /// Host 一侧的历史编号：现有历史是 `[oldest, end)`。
 struct Scrollback {
@@ -54,6 +59,14 @@ pub struct Differ {
     /// 键鼠编码器（SIGO-186）：编码时读这份 VT 此刻的模式。
     keys: KeyEncoder,
     mouse: MouseEncoder,
+    /// 附加内容（SIGO-193）：链接区段、图片、剪贴板帧，以及 kitty 应答。旧渲染端的订阅不开。
+    extras: bool,
+    /// 渲染端的格子像素（kitty 图片按它换算占几格）。
+    cell: (u32, u32),
+    /// 已发给渲染端的图片（id → 变更戳）。
+    sent_images: HashMap<u32, u64>,
+    /// 上次发出的放置（与格子像素一起比较）；None = 下一批必发。
+    placements: Option<((u32, u32), Vec<Placement>)>,
 }
 
 impl Differ {
@@ -78,7 +91,43 @@ impl Differ {
             pages: VecDeque::new(),
             keys: KeyEncoder::new(),
             mouse: MouseEncoder::new(),
+            extras: false,
+            cell: (0, 0),
+            sent_images: HashMap::new(),
+            placements: None,
         }
+    }
+
+    /// 打开附加内容（SIGO-193）：屏幕与历史帧带链接区段，收 kitty 图片并出放置 / 图片帧，OSC 52 出剪贴板帧，
+    /// kitty 查询的应答可经 [`Differ::take_replies`] 取出交给 core。
+    pub fn enable_extras(&mut self) {
+        self.extras = true;
+        self.terminal.enable_images(IMAGE_STORAGE);
+    }
+
+    /// 渲染端的格子像素变了（字号、缩放）：kitty 图片按它换算，下一批重算放置。
+    pub fn set_cell(&mut self, width: u32, height: u32) {
+        if (width, height) == self.cell {
+            return;
+        }
+        self.cell = (width, height);
+        self.terminal
+            .resize_with_cell(self.cols, self.rows, width, height);
+    }
+
+    /// 取走 kitty 图片应答（`ESC _ G … ESC \`），交给 core 转给程序；终端的其他应答丢弃（core 自己回过了）。
+    /// 没开附加内容时恒为空。
+    pub fn take_replies(&mut self) -> Vec<u8> {
+        let replies = self.terminal.take_replies();
+        if !self.extras {
+            return Vec::new();
+        }
+        kitty_replies(&replies)
+    }
+
+    /// 丢掉还没送出的剪贴板写入（窗格隐藏时程序写的剪贴板不执行）。
+    pub fn drop_clipboard(&mut self) {
+        self.terminal.take_clipboard();
     }
 
     /// 按终端此刻的模式（应用光标、kitty 键盘协议等）把一次按键编码成写给程序的字节（SIGO-186）。
@@ -114,6 +163,8 @@ impl Differ {
     pub fn request_snapshot(&mut self) {
         self.snapshot = true;
         self.scrollback.reset = true;
+        self.sent_images.clear();
+        self.placements = None;
     }
 
     /// 渲染端要序号 `first` 起的 `count` 行历史；下一批（不在同步输出、在主屏时）以页帧回。
@@ -187,7 +238,19 @@ impl Differ {
                 modes,
                 title: (snapshot || title_changed).then_some(title.as_str()),
                 lines: &capture.lines,
+                links: self.extras,
             }));
+        }
+        if self.extras {
+            self.image_frames(&mut frames);
+            for write in self.terminal.take_clipboard() {
+                let target = match write.target {
+                    ClipboardTarget::Standard => 0,
+                    ClipboardTarget::Selection => 1,
+                    ClipboardTarget::Primary => 2,
+                };
+                frames.push(encode_clipboard(self.cols, self.rows, target, &write.text));
+            }
         }
         self.cursor = Some(capture.cursor);
         self.modes = modes;
@@ -248,6 +311,7 @@ impl Differ {
             end,
             first: start,
             lines: &lines,
+            links: self.extras,
         }))
     }
 
@@ -261,6 +325,75 @@ impl Differ {
             end: self.scrollback.end,
             first: self.scrollback.end - lines.len() as u64,
             lines,
+            links: self.extras,
         })
     }
+
+    /// 放置变了（传图、删图、滚动、换格子像素）时：先发渲染端还没有的图片，再发整份放置。
+    fn image_frames(&mut self, frames: &mut Vec<Vec<u8>>) {
+        let images = self.terminal.images();
+        let current = (self.cell, images.placements);
+        if self.placements.as_ref() == Some(&current) {
+            return;
+        }
+        let (cell, placements) = current;
+        for placement in &placements {
+            let sent = self.sent_images.get(&placement.image).copied();
+            let Some(image) = self.terminal.image(placement.image) else {
+                continue;
+            };
+            if sent == Some(image.generation) {
+                continue;
+            }
+            let (size, rgba) = shrink(image.width, image.height, &image.rgba);
+            frames.push(encode_image(
+                self.cols,
+                self.rows,
+                image.id,
+                size,
+                (image.width, image.height),
+                &rgba,
+            ));
+            self.sent_images.insert(image.id, image.generation);
+        }
+        // 放置不再引用的图片忘掉：之后同 id 重新出现时重发。
+        self.sent_images
+            .retain(|id, _| placements.iter().any(|placement| placement.image == *id));
+        frames.push(encode_placements(self.cols, self.rows, cell, &placements));
+        self.placements = Some((cell, placements));
+    }
+}
+
+/// 像素超过 [`MAX_IMAGE_FRAME_BYTES`] 时按整数步长抽样缩小；返回帧里的尺寸与像素。
+fn shrink(width: u32, height: u32, rgba: &[u8]) -> ((u32, u32), Vec<u8>) {
+    if rgba.len() <= MAX_IMAGE_FRAME_BYTES {
+        return ((width, height), rgba.to_vec());
+    }
+    let ratio = rgba.len() as f64 / MAX_IMAGE_FRAME_BYTES as f64;
+    let step = ratio.sqrt().ceil().max(2.0) as usize;
+    let (w, h) = (width as usize, height as usize);
+    let (out_w, out_h) = (w.div_ceil(step), h.div_ceil(step));
+    let mut out = Vec::with_capacity(out_w * out_h * 4);
+    for y in (0..h).step_by(step) {
+        for x in (0..w).step_by(step) {
+            let at = (y * w + x) * 4;
+            out.extend_from_slice(&rgba[at..at + 4]);
+        }
+    }
+    ((out_w as u32, out_h as u32), out)
+}
+
+/// 从终端的应答字节里挑出 kitty 图片应答（`ESC _ G … ESC \\`）。
+fn kitty_replies(replies: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(offset) = replies[at..].windows(3).position(|w| w == b"\x1b_G") {
+        let start = at + offset;
+        let Some(end) = replies[start..].windows(2).position(|w| w == b"\x1b\\") else {
+            break;
+        };
+        out.extend_from_slice(&replies[start..start + end + 2]);
+        at = start + end + 2;
+    }
+    out
 }

@@ -17,6 +17,8 @@ pub const CREDIT: u8 = 1;
 pub const CLOSE: u8 = 2;
 pub const RESIZE: u8 = 3;
 pub const FOCUS: u8 = 4;
+pub const FACTS: u8 = 5;
+pub const AUTOMATIC_INPUT: u8 = 6;
 const HEADER: usize = 9;
 
 /// 接管通道的状态变化与每段输入的结果，按发生顺序交给上层（同一个回调里与差分帧同序）。
@@ -63,6 +65,8 @@ enum Active {
     },
     Live {
         channel: u32,
+        /// core 接受 AUTOMATIC_INPUT：终端应答按它发（不算人的活动）。
+        automatic: bool,
     },
 }
 
@@ -76,6 +80,8 @@ struct State {
     /// 本端关掉、core 还可能发来尾帧的通道。
     closing: Vec<u32>,
     next_id: u64,
+    /// 最近一次的显示信息（FACTS，SIGO-193：格子像素）；接管建立时补发。
+    facts: Option<Vec<u8>>,
 }
 
 type Emit = Box<dyn Fn(ControlEvent) + Send + Sync>;
@@ -120,6 +126,7 @@ impl Control {
                 closing: Vec::new(),
                 // 1、2 是 hello 与 observe 的 attach。
                 next_id: 3,
+                facts: None,
             }),
             emit: Box::new(emit),
         })
@@ -159,7 +166,7 @@ impl Control {
         }
         let mut state = self.lock();
         match &mut state.active {
-            Active::Live { channel } => {
+            Active::Live { channel, .. } => {
                 let channel = *channel;
                 if write_locked(&mut state, channel, RESIZE, &grid(cols, rows)).is_err() {
                     self.lost(&mut state);
@@ -197,7 +204,7 @@ impl Control {
     pub fn input(&self, seq: u32, bytes: &[u8]) {
         let mut state = self.lock();
         match &mut state.active {
-            Active::Live { channel } => {
+            Active::Live { channel, .. } => {
                 let channel = *channel;
                 self.send_input(&mut state, channel, seq, bytes);
             }
@@ -231,10 +238,40 @@ impl Control {
         self.command(Pending::Focus(focused));
     }
 
+    /// 显示信息（SIGO-193）：本窗格的格子像素，core 据此回答程序的像素尺寸查询（kitty 图片按它排版）。
+    /// 接管中直接发 FACTS 帧；没在接管时记下，接管建立时补发。
+    pub fn facts(&self, cell_width: u32, cell_height: u32) {
+        let payload = serde_json::json!({ "cell": [cell_width, cell_height] })
+            .to_string()
+            .into_bytes();
+        let mut state = self.lock();
+        state.facts = Some(payload.clone());
+        if let Active::Live { channel, .. } = state.active
+            && write_locked(&mut state, channel, FACTS, &payload).is_err()
+        {
+            self.lost(&mut state);
+        }
+    }
+
+    /// 终端对程序的应答（SIGO-193：kitty 图片应答）。只在接管中发：core 接受 AUTOMATIC_INPUT 时按它发
+    /// （不算人的活动），否则按普通输入发；没在接管时丢弃（observe 通道不能写，core 等不到就按没人回答处理）。
+    pub fn reply(&self, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
+        let mut state = self.lock();
+        if let Active::Live { channel, automatic } = state.active {
+            let kind = if automatic { AUTOMATIC_INPUT } else { DATA };
+            if write_locked(&mut state, channel, kind, bytes).is_err() {
+                self.lost(&mut state);
+            }
+        }
+    }
+
     fn command(&self, command: Pending) {
         let mut state = self.lock();
         match &mut state.active {
-            Active::Live { channel } => {
+            Active::Live { channel, .. } => {
                 let channel = *channel;
                 if write_pending(&mut state, channel, &command).is_err() {
                     self.lost(&mut state);
@@ -253,7 +290,7 @@ impl Control {
     pub fn release(&self) {
         let mut state = self.lock();
         match std::mem::replace(&mut state.active, Active::None) {
-            Active::Live { channel } => {
+            Active::Live { channel, .. } => {
                 state.closing.push(channel);
                 let _ = write_locked(&mut state, channel, CLOSE, &[]);
             }
@@ -304,9 +341,17 @@ impl Control {
             let _ = write_locked(&mut state, channel, CLOSE, &[]);
             return true;
         }
-        state.active = Active::Live { channel };
         let automatic_input = value["result"]["automatic_input"] == true;
+        state.active = Active::Live {
+            channel,
+            automatic: automatic_input,
+        };
         (self.emit)(ControlEvent::Active { automatic_input });
+        if let Some(facts) = state.facts.clone()
+            && write_locked(&mut state, channel, FACTS, &facts).is_err()
+        {
+            self.lost(&mut state);
+        }
         for command in queue {
             if !matches!(state.active, Active::Live { .. }) {
                 if let Pending::Input(seq, _) = command {
@@ -335,7 +380,7 @@ impl Control {
             }
             return true;
         }
-        let Active::Live { channel: live } = state.active else {
+        let Active::Live { channel: live, .. } = state.active else {
             return false;
         };
         if live != channel {
@@ -513,6 +558,46 @@ mod tests {
         );
         assert!(matches!(events[1], ControlEvent::Written { seq: 1, .. }));
         assert!(matches!(events[2], ControlEvent::Written { seq: 2, .. }));
+    }
+
+    #[test]
+    fn 格子像素随_facts_帧报给_core_接管建立时补发最近一次() {
+        let (control, mut core, _events) = setup();
+        control.facts(9, 18);
+        control.take(80, 24);
+        let (_, _, payload) = read_frame(&mut core);
+        let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        control.on_reply(&attach_reply(id, 3));
+        let (channel, kind, payload) = read_frame(&mut core);
+        assert_eq!((channel, kind), (3, FACTS));
+        let facts: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+        assert_eq!(facts, serde_json::json!({ "cell": [9, 18] }));
+        control.facts(10, 20);
+        let (_, kind, payload) = read_frame(&mut core);
+        assert_eq!(kind, FACTS);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["cell"],
+            serde_json::json!([10, 20])
+        );
+    }
+
+    #[test]
+    fn 终端应答按协商走_automatic_input_没在接管时丢弃() {
+        let (control, mut core, _events) = setup();
+        control.reply(b"\x1b_Gi=1;OK\x1b\\");
+        control.take(80, 24);
+        let (_, _, payload) = read_frame(&mut core);
+        let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        control.on_reply(&attach_reply(id, 3));
+        control.reply(b"\x1b_Gi=2;OK\x1b\\");
+        assert_eq!(
+            read_frame(&mut core),
+            (3, AUTOMATIC_INPUT, b"\x1b_Gi=2;OK\x1b\\".to_vec())
+        );
     }
 
     #[test]

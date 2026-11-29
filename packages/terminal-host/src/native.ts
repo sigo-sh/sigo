@@ -72,6 +72,12 @@ export interface NativeScreenDiffer {
   encodeKey(event: TerminalKeyEvent): Uint8Array;
   /** 按当前上报模式编码一次鼠标事件（SIGO-186）；程序没开上报或事件不合规时为空。 */
   encodeMouse(event: TerminalMouseEvent): Uint8Array;
+  /** 打开附加内容（SIGO-193）：链接区段、kitty 图片的放置 / 图片帧、剪贴板帧与 kitty 应答。 */
+  enableExtras(): void;
+  /** 渲染端的格子像素（SIGO-193，kitty 图片按它换算）。 */
+  setCell(width: number, height: number): void;
+  /** 取走要交给 core 的终端应答（只有 kitty 图片应答，SIGO-193）。 */
+  takeReplies(): Uint8Array;
 }
 
 /** 订阅的出帧统计（SIGO-181）：收到的终端字节、批数 / 帧数 / 字节、单帧与单批最大字节数。 */
@@ -114,12 +120,19 @@ export interface NativeObservation {
   focus(focused: boolean): void;
   /** 放开接管（SIGO-180）。 */
   release(): void;
+  /**
+   * 渲染端的格子像素（设备像素，SIGO-193）：Host 的 VT 按它换算 kitty 图片，并经 FACTS 告诉 core
+   * （core 据此回答程序的像素尺寸查询）。
+   */
+  cell(width: number, height: number): void;
 }
 
 /** 订阅选项（SIGO-181）。 */
 export interface NativeObserveOptions {
   /** 渲染端会发节拍（{@link NativeObservation.ready}），每个节拍最多出一批帧。 */
   readonly paced?: boolean;
+  /** 附加内容（SIGO-193）：链接、kitty 图片、剪贴板帧，并把 kitty 应答交给 core。 */
+  readonly extras?: boolean;
 }
 
 /** Host 原生模块的能力：订阅终端（core 客户端 + 原生 VT + 差分）与离线差分器。 */
@@ -143,7 +156,7 @@ interface NativeExports {
     coreId: string,
     address: string,
     onEvent: (event: unknown) => void,
-    options?: { paced?: boolean },
+    options?: { paced?: boolean; extras?: boolean },
   ): NativeObservation;
   ScreenDiffer: new (cols: number, rows: number) => NativeScreenDiffer;
 }
@@ -164,7 +177,9 @@ function isNativeExports(exports: object): exports is NativeExports {
     typeof prototype === "object" &&
     prototype !== null &&
     exportsFunction(prototype, "encodeKey") &&
-    exportsFunction(prototype, "encodeMouse")
+    exportsFunction(prototype, "encodeMouse") &&
+    // SIGO-193：附加内容（链接、图片、剪贴板）。
+    exportsFunction(prototype, "enableExtras")
   );
 }
 
@@ -213,7 +228,9 @@ function readNative(exports: unknown): { info: TerminalHostInfo; native: Termina
   if (typeof exports !== "object" || exports === null || !exportsFunction(exports, "hostInfo"))
     throw new Error("原生模块没有导出 hostInfo");
   if (!isNativeExports(exports))
-    throw new Error("原生模块没有导出 observeTerminal / ScreenDiffer 或键鼠编码（版本过旧）");
+    throw new Error(
+      "原生模块没有导出 observeTerminal / ScreenDiffer、键鼠编码或附加内容（版本过旧）",
+    );
   const info = terminalHostInfoSchema.safeParse(exports.hostInfo());
   if (!info.success) throw new Error(`原生模块报出的版本不合规：${info.error.message}`);
   const { ScreenDiffer } = exports;
@@ -226,7 +243,10 @@ function readNative(exports: unknown): { info: TerminalHostInfo; native: Termina
           coreId,
           address,
           (event) => onEvent(readEvent(event)),
-          options?.paced === undefined ? undefined : { paced: options.paced },
+          options && {
+            ...(options.paced !== undefined && { paced: options.paced }),
+            ...(options.extras !== undefined && { extras: options.extras }),
+          },
         ),
       createScreenDiffer: (cols, rows) => new ScreenDiffer(cols, rows),
     },

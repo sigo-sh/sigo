@@ -7,13 +7,23 @@ import {
   type TerminalKeyEvent,
   type TerminalMouseEvent,
 } from "./contract.ts";
-import { decodeHostFrame, ScreenFrameError, type HistoryFrame, type ScreenFrame } from "./frame.ts";
+import {
+  decodeHostFrame,
+  ScreenFrameError,
+  type ExtraFrame,
+  type HistoryFrame,
+  type HostFrame,
+  type ScreenFrame,
+} from "./frame.ts";
 
 export { TERMINAL_KEY_MODS, type TerminalKeyEvent, type TerminalMouseEvent } from "./contract.ts";
+export type { ExtraFrame, ImagePlacement } from "./frame.ts";
 export {
   HISTORY_PAGE_LINES,
   ScreenMirror,
   type MirrorCell,
+  type MirrorImage,
+  type MirrorImages,
   type MirrorColors,
   type ScreenMirrorOptions,
 } from "./mirror.ts";
@@ -80,6 +90,11 @@ export interface TerminalSubscriptionHandlers {
    * 一份历史帧（SIGO-181）。给了这个回调才向 Host 要历史帧；与屏幕帧按 Host 发出的顺序交错到达。
    */
   history?(frame: HistoryFrame, bytes: number): void;
+  /**
+   * 附加内容帧（SIGO-193）：kitty 图片的放置与像素、OSC 52 剪贴板写入。给了这个回调才向 Host 要附加内容
+   * （屏幕帧与历史帧随之带链接区段）。
+   */
+  extra?(frame: ExtraFrame): void;
   /** 订阅结束，之后不再有帧。 */
   end(reason: TerminalSubscriptionEnd): void;
   /** 接管通道建立了、被 core 拒绝或断了（SIGO-180）。 */
@@ -130,6 +145,8 @@ export type TerminalSubscription = (() => void) & {
   focus(focused: boolean): void;
   /** 放开接管。 */
   release(): void;
+  /** 本窗格格子的设备像素（SIGO-193）：kitty 图片按它换算，接管时 Host 经 FACTS 告诉 core。 */
+  cell(width: number, height: number): void;
 };
 
 /**
@@ -178,7 +195,7 @@ export function subscribeTerminal(
       case "frame":
         break;
     }
-    let frame: ScreenFrame | HistoryFrame;
+    let frame: HostFrame;
     try {
       frame = decodeHostFrame(data.frame);
     } catch (error) {
@@ -190,6 +207,8 @@ export function subscribeTerminal(
     scheduleReady();
     const bytes = data.frame.byteLength;
     if (frame.kind === "history") handlers.history?.(frame, bytes);
+    else if (frame.kind === "placements" || frame.kind === "image" || frame.kind === "clipboard")
+      handlers.extra?.(frame);
     else handlers.frame(frame, bytes, data.frame);
   };
   port.addEventListener("message", listener);
@@ -200,6 +219,7 @@ export function subscribeTerminal(
     ...terminal,
     ...(schedule && { paced: true }),
     ...(handlers.history && { history: true }),
+    ...(handlers.extra && { extras: true }),
   });
   const stop = () => {
     if (!open) return;
@@ -240,6 +260,11 @@ export function subscribeTerminal(
       control({ kind: "resize", id, cols, rows }),
     focus: (focused: boolean) => control({ kind: "focus", id, focused }),
     release: () => control({ kind: "release", id }),
+    cell: (width: number, height: number) => {
+      const [w, h] = [Math.round(width), Math.round(height)];
+      if (w >= 1 && h >= 1 && w <= 1024 && h <= 1024)
+        control({ kind: "cell", id, width: w, height: h });
+    },
   });
 }
 
