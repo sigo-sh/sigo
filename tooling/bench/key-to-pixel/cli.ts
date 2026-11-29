@@ -95,6 +95,8 @@ async function runCommand(argv: string[]): Promise<void> {
     options: {
       terminal: { type: "string" },
       "bundle-id": { type: "string" },
+      // 同一 bundle id 有多个实例时（日常 Electron 与本次起的原型 / 开发版）按进程号指定，SIGO-190
+      pid: { type: "string" },
       samples: { type: "string", default: "120" },
       warmup: { type: "string", default: "5" },
       window: { type: "string", default: "1200x800" },
@@ -108,16 +110,17 @@ async function runCommand(argv: string[]): Promise<void> {
   const terminal = values.terminal;
   const known = terminal ? TERMINALS[terminal] : undefined;
   const bundleId = values["bundle-id"] ?? known?.bundleId;
-  if (!terminal || !bundleId)
-    throw new Error(`--terminal 取 ${Object.keys(TERMINALS).join(" / ")}，或另给 --bundle-id`);
+  if (!terminal || (!bundleId && !values.pid))
+    throw new Error(
+      `--terminal 取 ${Object.keys(TERMINALS).join(" / ")}，或另给 --bundle-id / --pid`,
+    );
 
   const permissions = await preflight();
   const hints = permissionHint(permissions);
   if (hints.length > 0) throw new Error(hints.join("\n"));
 
   const helperArgs = [
-    "--bundle-id",
-    bundleId,
+    ...(values.pid ? ["--pid", values.pid] : ["--bundle-id", bundleId ?? ""]),
     "--samples",
     values.samples,
     "--warmup",
