@@ -450,9 +450,13 @@ export async function captureScreen(page: Page) {
   await page.addInitScript(() => {
     // 按坐标记下画到 canvas 上的每个字；渲染器清行（整行 fillRect 背景）、清屏（整画布 fillRect）
     // 或 clearRect 时把落在矩形里的字一并删掉，否则旧格子会一直留着，「保留最后一帧」之类的断言会假绿。
-    const paints = new WeakMap<HTMLCanvasElement, Map<string, [number, number, string]>>();
+    // 字格另按 y 分行建索引：渲染器整屏重画时每格一次 fillRect，逐格扫全部字格是平方级，
+    // 200×120 的画面重画一次就要卡住页面几秒。
+    type Cell = [number, number, string];
+    type Painted = { cells: Map<string, Cell>; rows: Map<number, Set<string>> };
+    const paints = new WeakMap<HTMLCanvasElement, Painted>();
     const queued = new WeakSet<HTMLCanvasElement>();
-    const publish = (canvas: HTMLCanvasElement, cells: Map<string, [number, number, string]>) => {
+    const publish = (canvas: HTMLCanvasElement, { cells }: Painted) => {
       if (queued.has(canvas)) return;
       queued.add(canvas);
       queueMicrotask(() => {
@@ -462,36 +466,49 @@ export async function captureScreen(page: Page) {
         );
       });
     };
-    const cellsOf = (canvas: HTMLCanvasElement) => {
-      let cells = paints.get(canvas);
-      if (!cells) {
-        cells = new Map();
-        paints.set(canvas, cells);
+    const paintedOf = (canvas: HTMLCanvasElement) => {
+      let painted = paints.get(canvas);
+      if (!painted) {
+        painted = { cells: new Map(), rows: new Map() };
+        paints.set(canvas, painted);
       }
-      return cells;
+      return painted;
     };
     const erase = (canvas: HTMLCanvasElement, x: number, y: number, w: number, h: number) => {
-      const cells = paints.get(canvas);
-      if (!cells?.size) return;
+      const painted = paints.get(canvas);
+      if (!painted?.cells.size) return;
       const [left, right] = w < 0 ? [x + w, x] : [x, x + w];
       const [top, bottom] = h < 0 ? [y + h, y] : [y, y + h];
       let erased = false;
-      for (const [key, [cx, cy]] of cells) {
-        if (cx >= left && cx < right && cy >= top && cy <= bottom) {
-          cells.delete(key);
-          erased = true;
+      for (const [cy, keys] of painted.rows) {
+        if (cy < top || cy > bottom) continue;
+        for (const key of keys) {
+          const cell = painted.cells.get(key);
+          if (cell && cell[0] >= left && cell[0] < right) {
+            painted.cells.delete(key);
+            keys.delete(key);
+            erased = true;
+          }
         }
+        if (!keys.size) painted.rows.delete(cy);
       }
-      if (erased) publish(canvas, cells);
+      if (erased) publish(canvas, painted);
     };
     const prototype = CanvasRenderingContext2D.prototype;
     const { fillText, fillRect, clearRect } = prototype;
     prototype.fillText = function (text, x, y, maxWidth) {
       if (maxWidth === undefined) fillText.call(this, text, x, y);
       else fillText.call(this, text, x, y, maxWidth);
-      const cells = cellsOf(this.canvas);
-      cells.set(`${y},${x}`, [x, y, text]);
-      publish(this.canvas, cells);
+      const painted = paintedOf(this.canvas);
+      const key = `${y},${x}`;
+      painted.cells.set(key, [x, y, text]);
+      let row = painted.rows.get(y);
+      if (!row) {
+        row = new Set();
+        painted.rows.set(y, row);
+      }
+      row.add(key);
+      publish(this.canvas, painted);
     };
     prototype.fillRect = function (x, y, w, h) {
       fillRect.call(this, x, y, w, h);
