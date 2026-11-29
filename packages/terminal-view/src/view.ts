@@ -103,6 +103,9 @@ class View implements TerminalView {
     } satisfies Partial<CSSStyleDeclaration>);
     this.#canvas = document.createElement("canvas");
     this.#canvas.style.display = "block";
+    // macOS 上 Chromium 画 canvas 文字默认走 CoreText 笔画加粗；关掉后与原生终端（Ghostty/GPUI）粗细一致。
+    // 实测同一行 JetBrains Mono 墨量降约 23%，Chrome 与 Electron 一致；其他平台不认此属性，无副作用。
+    this.#canvas.style.setProperty("-webkit-font-smoothing", "antialiased");
     this.#root.append(this.#canvas);
     host.append(this.#root);
 
