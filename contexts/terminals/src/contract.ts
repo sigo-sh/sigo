@@ -107,6 +107,10 @@ export const terminalVisibilitySchema: z.ZodObject<{
   visible: z.ZodBoolean;
 }> = z.object({ streamId: z.uuid(), revision: z.int().positive(), visible: z.boolean() });
 
+/**
+ * 接管请求。`delegated`（SIGO-180，只认本机主人）：输入与尺寸由桌面的终端 Host 在它自己的 core 连接上执行，
+ * Companion 照常仲裁（推进代次、记接管者、推在场投影、收回别处的持有），只是不开 active 流。
+ */
 export const takeControlSchema: z.ZodObject<{
   streamId: z.ZodUUID;
   generation: z.ZodUUID;
@@ -114,8 +118,10 @@ export const takeControlSchema: z.ZodObject<{
     cols: z.ZodNumber;
     rows: z.ZodNumber;
   }>;
+  delegated: z.ZodOptional<z.ZodBoolean>;
 }> = controlVersionSchema.extend({
   grid: gridSchema,
+  delegated: z.boolean().optional(),
 });
 export const terminalCommandSchema: z.ZodDiscriminatedUnion<
   [
@@ -163,6 +169,16 @@ export const terminalInputSchema: z.ZodObject<{
   receipt: z.uuid(),
   command: terminalCommandSchema,
 });
+/**
+ * 委托接管期间经 Sigo 的输入（SIGO-180）：字节由终端 Host 直接写给 core，Companion 只据此更新接管记录
+ * （Inbox 的「谁处理了」），渲染端节流后报。
+ */
+export const terminalActivitySchema: z.ZodObject<{
+  streamId: z.ZodUUID;
+  generation: z.ZodUUID;
+  receipt: z.ZodUUID;
+}> = controlVersionSchema.extend({ receipt: z.uuid() });
+
 export const controlReceiptSchema: z.ZodObject<{
   generation: z.ZodUUID;
   receipt: z.ZodUUID;

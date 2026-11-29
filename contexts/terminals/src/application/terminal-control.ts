@@ -69,6 +69,20 @@ const COMPUTER: ControlHolder = { kind: "computer" };
 /** 接管记录只留最近这么多个终端（有界）；更早的按最久未更新先丢。 */
 const MAX_CONTROL_RECORDS = 512;
 
+/**
+ * 委托接管（SIGO-180）的执行端占位：输入与尺寸由桌面的终端 Host 在它自己的 core 连接上写，Companion 不开
+ * active 流。改尺寸视为已执行（Host 那边做），输入一律不经这里；租约结束（`signal` 中止）即关闭。
+ */
+function delegatedViewer(signal: AbortSignal): ActiveViewer {
+  return {
+    send: (command) => command.kind === "resize",
+    closed: new Promise<undefined>((resolve) => {
+      if (signal.aborted) resolve(undefined);
+      else signal.addEventListener("abort", () => resolve(undefined), { once: true });
+    }),
+  };
+}
+
 /** 快速回复的输入对应 core 的命名按键或粘贴文本（core 的按键名与白名单同名）。 */
 export function coreInputOf(input: QuickReplyInput): { keys: string[] } | { text: string } {
   return input.kind === "key" ? { keys: [input.key] } : { text: input.text };
@@ -179,12 +193,16 @@ export class TerminalControl {
     return this.#event(group, streamId);
   }
 
-  /** `holder` 是接管方在其他查看者那里显示的身份。接管同时收回快速回复留下的持有。 */
+  /**
+   * `holder` 是接管方在其他查看者那里显示的身份。接管同时收回快速回复留下的持有。
+   * `delegated`：输入与尺寸由桌面终端 Host 执行（SIGO-180），这里只仲裁，不连 core。
+   */
   async take(
     session: string,
     reference: ControlVersion,
     grid: TerminalGrid,
     holder: ControlHolder,
+    { delegated = false }: { delegated?: boolean } = {},
   ): Promise<ControlReceipt | "conflict" | "unavailable"> {
     const observer = this.#authorizedObserver(session, reference);
     if (!observer || (observer.group.lease && !observer.group.lease.active)) return "conflict";
@@ -209,6 +227,20 @@ export class TerminalControl {
       receipt: randomUUID(),
       controller: new AbortController(),
     };
+    if (delegated) {
+      // 委托接管不跨异步边界：执行端（终端 Host）此刻已经在写，代次推进与「本机持有」一次发布，
+      // 中间不出现「无人操作」（委托方会把它当作被收回而放开）。
+      const active = delegatedViewer(lease.controller.signal);
+      lease.active = active;
+      group.generation = randomUUID();
+      group.lease = lease;
+      previous?.controller.abort();
+      this.#replied.delete(group.key);
+      void active.closed.then(() => this.#release(group, lease));
+      this.#record(group.key, { holder, at: Date.now(), input: null });
+      this.#publish(group);
+      return { generation: group.generation, receipt: lease.receipt };
+    }
     // 先推进代次，再跨异步边界建立 active 流。旧流此刻起无法写入。
     group.generation = randomUUID();
     group.lease = lease;
@@ -240,6 +272,35 @@ export class TerminalControl {
     reference: ControlVersion & ControlReceipt,
     command: TerminalCommand,
   ): "accepted" | "conflict" | "unavailable" {
+    const held = this.#heldLease(session, reference);
+    if (!held) return "conflict";
+    const { group, lease, active } = held;
+    const payload =
+      command.kind === "data"
+        ? { kind: command.kind, data: Buffer.from(command.data, "base64") }
+        : command;
+    if (!active.send(payload)) return "unavailable";
+    if (command.kind === "data")
+      this.#record(group.key, { holder: lease.holder, at: Date.now(), input: null });
+    return "accepted";
+  }
+
+  /**
+   * 委托接管期间经 Sigo 的输入（SIGO-180）：字节已由终端 Host 写给 core，这里只更新接管记录
+   * （Inbox 的「谁处理了」）。回执过期或不在持有时不算。
+   */
+  noteActivity(
+    session: string,
+    reference: ControlVersion & ControlReceipt,
+  ): "accepted" | "conflict" {
+    const held = this.#heldLease(session, reference);
+    if (!held) return "conflict";
+    this.#record(held.group.key, { holder: held.lease.holder, at: Date.now(), input: null });
+    return "accepted";
+  }
+
+  /** 这条流以这张回执确实持有输入权（未挂起）时给出终端组与租约。 */
+  #heldLease(session: string, reference: ControlVersion & ControlReceipt) {
     const group = this.#authorizedObserver(session, reference)?.group;
     const lease = group?.lease;
     if (
@@ -249,15 +310,8 @@ export class TerminalControl {
       lease.streamId !== reference.streamId ||
       lease.receipt !== reference.receipt
     )
-      return "conflict";
-    const payload =
-      command.kind === "data"
-        ? { kind: command.kind, data: Buffer.from(command.data, "base64") }
-        : command;
-    if (!lease.active.send(payload)) return "unavailable";
-    if (command.kind === "data")
-      this.#record(group.key, { holder: lease.holder, at: Date.now(), input: null });
-    return "accepted";
+      return undefined;
+    return { group, lease, active: lease.active };
   }
 
   /**
