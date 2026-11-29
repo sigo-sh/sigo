@@ -69,6 +69,39 @@ describe("卡内回复先核对再发送", () => {
     expect(calls).toEqual([]);
   });
 
+  it("发送时请求已过期：报 stale 而不是 sent", async () => {
+    const calls: unknown[] = [];
+    const handled: InboxReplyResult = { status: "handled", agent: null, handler: null };
+    const outcome = await sendCardReply({
+      environment: ENVIRONMENT,
+      request: REQUEST,
+      key: "2",
+      signal: signal(),
+      preview: previewOf(CURRENT),
+      send: sendOf(handled, calls),
+    });
+    expect(outcome).toEqual({ kind: "stale", stale: handled });
+    expect(calls).toEqual([{ kind: "key", key: "2" }]);
+  });
+
+  it("核对成功后信号已中止：不发送任何字节", async () => {
+    const calls: unknown[] = [];
+    const controller = new AbortController();
+    const outcome = await sendCardReply({
+      environment: ENVIRONMENT,
+      request: REQUEST,
+      key: "enter",
+      signal: controller.signal,
+      preview: async () => {
+        controller.abort();
+        return CURRENT;
+      },
+      send: sendOf({ status: "sent", agent: null }, calls),
+    });
+    expect(outcome).toEqual({ kind: "failed" });
+    expect(calls).toEqual([]);
+  });
+
   it("核对失败：报 failed，不进入发送", async () => {
     const calls: unknown[] = [];
     const outcome = await sendCardReply({

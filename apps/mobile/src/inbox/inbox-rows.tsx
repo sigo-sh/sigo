@@ -49,6 +49,8 @@ export interface RowContext {
   /** 宽窗口侧栏里高亮的终端（右栏正在看的那个），卡底用 accent 淡底（线 D Q3）。 */
   selected: TerminalReference | undefined;
   onOpen: (entry: InboxEntry) => void;
+  /** 直接打开终端，不再向 core 核对请求（核对会把已处理的请求挡在「这项请求已处理」）。 */
+  onOpenTerminal: (entry: InboxEntry) => void;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
   /** 长按等你处理的请求：打开快速回复看终端末尾。 */
   onQuickReply: (entry: InboxEntry) => void;
@@ -137,6 +139,18 @@ function ReplyNotice({
   reply: ReturnType<typeof useCardReply>;
 }) {
   if (reply.state.kind === "idle" || reply.state.kind === "checking") return null;
+  if (reply.state.kind === "sent") {
+    return (
+      <Callout
+        tone="accent"
+        alert
+        testID={`${entryTestId(entry)}-sent`}
+        action={{ label: "打开终端", onPress: () => context.onOpenTerminal(entry) }}
+      >
+        已发送，等待终端更新。
+      </Callout>
+    );
+  }
   if (reply.state.kind === "stale") {
     return (
       <Callout
@@ -162,7 +176,7 @@ function ReplyNotice({
         tone="warning"
         alert
         testID={`${entryTestId(entry)}-unconfirmed`}
-        action={{ label: "打开终端", onPress: () => context.onOpen(entry) }}
+        action={{ label: "打开终端", onPress: () => context.onOpenTerminal(entry) }}
       >
         没能确认是否送达。请打开终端核对，再决定要不要重发。
       </Callout>

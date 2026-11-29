@@ -141,6 +141,24 @@ describe("SummaryCard 按 IOSInbox / AndroidInbox 画板", () => {
     act(() => renderer.unmount());
   });
 
+  it("disabled 只拦点击，不淡化整张卡；淡化只看 dimmed", () => {
+    function styleHasDim(value: unknown): boolean {
+      if (Array.isArray(value)) return value.some(styleHasDim);
+      if (typeof value !== "object" || value === null) return false;
+      return "opacity" in value && value.opacity === 0.55;
+    }
+    const disabled = render(card({ disabled: true }), "ios");
+    const enabled = render(card({ disabled: true, dimmed: true }), "ios");
+    const rootStyle = (renderer: ReturnType<typeof render>) => {
+      const root = renderer.container.children[0];
+      return isNode(root) ? root.props.style : undefined;
+    };
+    expect(styleHasDim(rootStyle(disabled))).toBe(false);
+    expect(styleHasDim(rootStyle(enabled))).toBe(true);
+    act(() => disabled.unmount());
+    act(() => enabled.unmount());
+  });
+
   it("回复按键在跳转区之外：点键不会走整卡 onPress", () => {
     const renderer = render(
       card({

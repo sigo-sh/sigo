@@ -80,7 +80,7 @@ export function SummaryCard({
         spec.card,
         { backgroundColor: colors.surfaceCard },
         attention && { borderColor: colors.statusAttentionRing },
-        (dimmed || disabled) && styles.common.dimmed,
+        dimmed && styles.common.dimmed,
       ]}
     >
       {selected && (

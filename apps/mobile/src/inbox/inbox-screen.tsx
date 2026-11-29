@@ -232,6 +232,7 @@ export function InboxScreen({
     disabled: verification.verifying,
     selected,
     onOpen: open,
+    onOpenTerminal: (entry) => openTerminal(entry.reference, entry.title),
     onMark: mark,
     onQuickReply: quickReply,
   };
