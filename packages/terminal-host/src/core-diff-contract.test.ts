@@ -149,6 +149,7 @@ describe.runIf(hc && host.kind === "loaded")("Host 差分补全接真实 core（
           state.ended = event.reason;
           return;
         }
+        if (event.kind !== "frame") return;
         const frame = decodeHostFrame(new Uint8Array(event.frame).buffer);
         frames.push(frame);
         mirror.apply(frame);

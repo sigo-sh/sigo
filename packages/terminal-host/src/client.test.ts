@@ -201,6 +201,71 @@ describe("订阅的节拍、暂停与回看历史（SIGO-181）", () => {
   });
 });
 
+describe("Host 订阅上的接管与输入", () => {
+  it("接管、输入、尺寸、焦点、放开按调用顺序上端口，输入带递增序号；结果按序号回调", async () => {
+    const { port1, port2 } = channel();
+    const requests: { kind: string; id: string; [key: string]: unknown }[] = [];
+    port2.on("message", (data: { kind: string; id: string }) => requests.push(data));
+    const events: unknown[] = [];
+    const subscription = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      {
+        frame: () => undefined,
+        end: () => undefined,
+        control: (state) => events.push(["control", state]),
+        written: (seq, at) => events.push(["written", seq, at]),
+        unsent: (seq) => events.push(["unsent", seq]),
+      },
+    );
+    subscription.take({ cols: 100, rows: 30 });
+    const pooled = new TextEncoder().encode("xay");
+    expect(subscription.input(pooled.subarray(1, 2))).toBe(0);
+    subscription.resize({ cols: 90, rows: 30 });
+    subscription.focus(true);
+    expect(subscription.input(new TextEncoder().encode("\r"))).toBe(1);
+    subscription.release();
+    await until(() => requests.length === 7);
+    const id = requests[0]?.id;
+    expect(requests.slice(1).every((request) => request.id === id)).toBe(true);
+    const text = (data: unknown) =>
+      data instanceof ArrayBuffer ? new TextDecoder().decode(data) : undefined;
+    expect(requests.slice(1).map((request) => [request.kind, text(request.data)])).toEqual([
+      ["take", undefined],
+      ["input", "a"],
+      ["resize", undefined],
+      ["focus", undefined],
+      ["input", "\r"],
+      ["release", undefined],
+    ]);
+    expect(requests.slice(1)).toMatchObject([
+      { cols: 100, rows: 30 },
+      { seq: 0 },
+      { cols: 90, rows: 30 },
+      { focused: true },
+      { seq: 1 },
+      {},
+    ]);
+
+    port2.postMessage({ kind: "control", id, state: "active", automaticInput: false });
+    port2.postMessage({ kind: "written", id, seq: 0, at: 99.5 });
+    port2.postMessage({ kind: "unsent", id: "other", seq: 1 });
+    port2.postMessage({ kind: "unsent", id, seq: 1 });
+    await until(() => events.length === 3);
+    expect(events).toEqual([
+      ["control", "active"],
+      ["written", 0, 99.5],
+      ["unsent", 1],
+    ]);
+
+    // 退订之后的输入不上端口，直接报没发出。
+    subscription();
+    expect(subscription.input(new TextEncoder().encode("z"))).toBe(2);
+    await until(() => events.length === 4);
+    expect(events.at(-1)).toEqual(["unsent", 2]);
+  });
+});
+
 async function until(check: () => boolean) {
   for (let i = 0; i < 100 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
   expect(check()).toBe(true);

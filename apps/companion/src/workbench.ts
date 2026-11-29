@@ -16,6 +16,7 @@ import {
   inboxMarkRequestSchema,
   takeControlSchema,
   TERMINAL_INPUT_CORE_AT_HEADER,
+  terminalActivitySchema,
   terminalInputSchema,
   terminalReferenceSchema,
   terminalVisibilitySchema,
@@ -264,6 +265,7 @@ export async function handleWorkbenchApi(
     }
     case "/api/terminal/control":
     case "/api/terminal/input":
+    case "/api/terminal/activity":
       return control(request, options, access);
     default:
       return reject(404, "not_found");
@@ -391,16 +393,30 @@ async function control(
   if (request.path === "/api/terminal/control") {
     const parsed = takeControlSchema.safeParse(body);
     if (!parsed.success) return reject(400, "invalid_request");
+    const holder = access.holder();
+    // 委托接管（SIGO-180）只给本机主人：执行端是这台电脑上桌面的终端 Host。
+    const delegated = parsed.data.delegated === true;
+    if (delegated && holder.kind !== "computer") return reject(400, "invalid_request");
     const result = await terminalControl.take(
       controlScopeId,
       parsed.data,
       parsed.data.grid,
-      access.holder(),
+      holder,
+      {
+        delegated,
+      },
     );
     if (result === "conflict") return reject(409, "control_changed");
     if (result === "unavailable") return reject(503, "core_unavailable");
     if (!access.active()) return reject(401, "session_required");
     return send(200, result);
+  }
+  if (request.path === "/api/terminal/activity") {
+    const activity = terminalActivitySchema.safeParse(body);
+    if (!activity.success) return reject(400, "invalid_request");
+    return terminalControl.noteActivity(controlScopeId, activity.data) === "accepted"
+      ? send(200, { accepted: true })
+      : reject(409, "control_changed");
   }
   const input = terminalInputSchema.safeParse(body);
   if (!input.success) return reject(400, "invalid_request");

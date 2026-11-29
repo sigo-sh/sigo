@@ -15,7 +15,15 @@ const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py"
 const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
 const hc = process.env.SIGO_TEST_HC;
 
-test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序 @desktop", async () => {
+// 开关（`sigo:debug:terminal-host`）关时终端走 Companion 的流与 HTTP 输入；开时画面来自终端 Host 的差分帧，
+// 按键、粘贴、尺寸经端口直达 Host（SIGO-179、SIGO-180）。两条路径跑同一套验收，探针的 keys、grid、pid 断言不变。
+// 标题写成字面量：设计稿 manifest 的用例登记（design:check）按标题原文查找。
+test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序 @desktop", () =>
+  desktopAcceptance("off"));
+test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序（终端 Host 开关打开） @desktop", () =>
+  desktopAcceptance("on"));
+
+async function desktopAcceptance(hostSwitch: "off" | "on") {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -71,6 +79,10 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const launch = () => launchDesktop(root);
     app = await launch();
     let page = await app.firstWindow({ timeout: 10_000 });
+    if (hostSwitch === "on") {
+      await page.evaluate(() => localStorage.setItem("sigo:debug:terminal-host", "on"));
+      await page.reload();
+    }
     const terminal = () => page.getByRole("link", { name: "desktop-probe", exact: true });
     await expect(terminal()).toBeVisible();
     expect(
@@ -371,13 +383,21 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(outputs).toHaveCount(1);
     await menu(paneFrames.first(), "还原窗格");
     await expect(outputs).toHaveCount(2);
+    // 字号看字格宽度（画布宽 ÷ core 的列数）：这一格打开时已按获得注意接管（ADR-0016），换字号后行列按视口
+    // 重算，画布宽度始终贴着视口，只比画布宽会量不出字号变化。
     const canvas = paneFrames.first().locator("canvas");
-    const width = () => canvas.evaluate((element) => element.getBoundingClientRect().width);
-    const before18 = await width();
+    const cellWidth = async () => {
+      const grid = await paneFrames.first().locator('[data-slot="pane-grid"]').textContent();
+      const cols = Number(grid?.split("×")[0]);
+      const width = await canvas.evaluate((element) => element.getBoundingClientRect().width);
+      return cols ? width / cols : 0;
+    };
+    const before18 = await cellWidth();
+    expect(before18).toBeGreaterThan(0);
     await paneFrames.first().getByRole("button", { name: "窗格菜单" }).click();
     await page.getByRole("menuitem", { name: "字号" }).click();
     await page.getByRole("menuitemradio", { name: "18 px" }).click();
-    await expect.poll(width).toBeGreaterThan(before18 * 1.2);
+    await expect.poll(cellWidth).toBeGreaterThan(before18 * 1.2);
     // 菜单收起、焦点还给第一格的菜单按钮之后，再点最后一格：否则还焦点落在点击之后，焦点窗格被拉回第一格，
     // ⌘W 会关错窗格。
     await expect(page.getByRole("menu")).toHaveCount(0);
@@ -498,6 +518,18 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const active = await readProbe();
     expect(active.grid).not.toEqual(before.grid);
     expect(active.pid).toBe(before.pid);
+    if (hostSwitch === "on") {
+      // 输入经端口直达 Host（不再每键一个 HTTP 请求），终端输出也不经主进程（Host 路径的页内计数）。
+      const traffic = await page.evaluate(() => {
+        const host: unknown = Reflect.get(window, "sigoTerminalHost");
+        if (typeof host !== "object" || !host || !("traffic" in host)) return undefined;
+        const read = host.traffic;
+        return typeof read === "function" ? (read() as Record<string, number>) : undefined;
+      });
+      expect(traffic?.portInputs).toBeGreaterThan(0);
+      expect(traffic?.frames).toBeGreaterThan(0);
+      expect(traffic?.mainOutputBytes).toBe(0);
+    }
     const cli = spawn("python3", [directViewer, hc!, address, "57", "19"], {
       env: { ...env, HC_SOCKET: coreSocket },
       cwd: root,
@@ -526,7 +558,9 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(creating).toBeVisible();
     await creating
       .getByRole("textbox", { name: "命令" })
-      .fill("printf 'NEW-TAB-%s' \"$HOME\"; exec sh");
+      // 输出自成一行：新标签获得注意即按窗格尺寸接管（ADR-0016），shell 收到 SIGWINCH 会清掉并重画提示符
+      // 所在的那一行，和提示符同一行的输出会被一起抹掉。
+      .fill("printf 'NEW-TAB-%s\\n' \"$HOME\"; exec sh");
     await creating.getByLabel("任务名").fill("新标签任务");
     await nativeKey(app, "Enter", ["meta"]);
     await expect(tabs.getByRole("tab", { name: "新标签任务" })).toHaveAttribute(
@@ -570,7 +604,18 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       .getByRole("link", { name: "desktop-probe", exact: true })
       .click();
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
-    await expect.poll(readProbe).toEqual({ ...before, keys: keysWithCli });
+    // 找回的是同一个程序、没有多出输入。窗口有焦点时打开即按本窗格尺寸接管（ADR-0016），PTY 尺寸与窗格
+    // 显示的 core 行列一致；窗口没焦点时不接管，仍是关窗前的尺寸——两种都对，只比对 core 与窗格一致。
+    await expect.poll(readProbe).toMatchObject({ pid: before.pid, keys: keysWithCli });
+    await expect
+      .poll(async () => {
+        const [cols, rows] = (await readProbe()).grid;
+        return page
+          .locator('[data-slot="pane-grid"]')
+          .getAttribute("aria-label")
+          .then((label) => label === `${cols} 列 ${rows} 行`);
+      })
+      .toBe(true);
   } finally {
     try {
       await app?.close();
@@ -579,4 +624,4 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       rmSync(root, { recursive: true, force: true });
     }
   }
-});
+}

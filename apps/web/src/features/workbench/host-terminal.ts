@@ -32,6 +32,8 @@ const traffic = {
   historyFrames: 0,
   historyBytes: 0,
   mainOutputBytes: 0,
+  portInputs: 0,
+  portInputBytes: 0,
 };
 let registered = false;
 
@@ -42,6 +44,11 @@ function formatBytes(bytes: number) {
 function registerTraffic() {
   if (registered) return;
   registered = true;
+  // 验收读计数（开关只是调试开关，SIGO-183 随开关一起删）：不必打开开发面板。
+  Object.defineProperty(window, "sigoTerminalHost", {
+    value: { traffic: hostTerminalTraffic },
+    configurable: true,
+  });
   registerDevHudSection({
     id: "host-route",
     title: "Host 链路",
@@ -55,6 +62,11 @@ function registerTraffic() {
       },
       // Host 路径上从 Companion（经桌面主进程）收到的终端输出；应恒为 0。
       { label: "经主进程的输出", value: formatBytes(traffic.mainOutputBytes) },
+      // SIGO-180：Host 路径上的按键、粘贴经端口直达 Host，不再每次一个 HTTP 请求。
+      {
+        label: "经端口的输入",
+        value: `${traffic.portInputs} · ${formatBytes(traffic.portInputBytes)}`,
+      },
     ],
   });
 }
@@ -69,7 +81,13 @@ export function noteMainProcessOutput(bytes: number): void {
   traffic.mainOutputBytes += bytes;
 }
 
-/** 一条 Host 订阅：屏幕镜像，加取消（调用它）、暂停、恢复与拉取历史。 */
+/** Host 路径上，一段输入投进了端口（开发面板计数）。 */
+export function notePortInput(bytes: number): void {
+  traffic.portInputs++;
+  traffic.portInputBytes += bytes;
+}
+
+/** 一条 Host 订阅：屏幕镜像，加取消（调用它）、暂停、恢复与拉取历史，以及接管与输入（SIGO-180）。 */
 export interface HostTerminalObservation {
   readonly mirror: ScreenMirror;
   readonly subscription: TerminalSubscription;
@@ -81,6 +99,10 @@ export interface HostTerminalHandlers {
   /** 历史帧（追加、补页、重来）已应用到镜像：回看中的画面可能要重画。 */
   history(): void;
   end: TerminalSubscriptionHandlers["end"];
+  /** 接管通道的变化与每段输入的结果（SIGO-180）。 */
+  control?: TerminalSubscriptionHandlers["control"];
+  written?: TerminalSubscriptionHandlers["written"];
+  unsent?: TerminalSubscriptionHandlers["unsent"];
 }
 
 export interface HostTerminalRoute {
@@ -128,6 +150,9 @@ export async function hostTerminalRoute(local: boolean): Promise<HostTerminalRou
             handlers.history();
           },
           end: (reason) => handlers.end(reason),
+          ...(handlers.control && { control: handlers.control }),
+          ...(handlers.written && { written: handlers.written }),
+          ...(handlers.unsent && { unsent: handlers.unsent }),
         },
         { schedule: (tick) => requestAnimationFrame(tick) },
       );
@@ -136,4 +161,4 @@ export async function hostTerminalRoute(local: boolean): Promise<HostTerminalRou
   };
 }
 
-export { ScreenMirror };
+export { ScreenMirror, type TerminalSubscription };

@@ -3,12 +3,14 @@
 //! 一条订阅一条连接：plain 模式 `hello`（framed）→ 核对 core id → `terminal.attach`（observe +
 //! resize_notifications，带 [`ATTACH_HISTORY`] 行历史）→ 读该通道的 RESIZE / DATA / CLOSE。DATA 喂进订阅的
 //! [`Session`]，写进去就归还 credit；何时出帧由 Session 决定（渲染端节拍、暂停、同步输出，见 session.rs）。
-//! observe 不输入，本机 VT 对查询序列的应答直接丢弃。字节级对照：`packages/hc-rpc/src/index.ts` 的 `readViewer`。
+//! observe 通道不输入，本机 VT 对查询序列的应答直接丢弃；接管与输入在同一条连接上另开 active 通道，
+//! 由 [`Control`] 从 JS 线程直接写（见 control.rs），读线程只处理它的 attach 回复、credit 与关流。字节级对照：`packages/hc-rpc/src/index.ts` 的 `readViewer`。
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::control::Control;
 use crate::differ::{Differ, SCROLLBACK_LINES};
 use crate::session::Session;
 
@@ -86,9 +88,15 @@ impl Cancel {
     }
 }
 
-/// 订阅一个终端，阻塞到流结束；字节喂给 `session`（由它出帧），返回结束原因。
+/// 订阅一个终端，阻塞到流结束；字节喂给 `session`（由它出帧），返回结束原因。接管与输入经 `control`
+/// 写在同一条连接上。
 #[cfg(unix)]
-pub fn observe(target: &Target, cancel: &Arc<Cancel>, session: &Mutex<Session>) -> End {
+pub fn observe(
+    target: &Target,
+    cancel: &Arc<Cancel>,
+    session: &Mutex<Session>,
+    control: &Control,
+) -> End {
     use std::os::unix::net::UnixStream;
 
     for socket in &target.sockets {
@@ -107,7 +115,13 @@ pub fn observe(target: &Target, cancel: &Arc<Cancel>, session: &Mutex<Session>) 
         if cancel.cancelled() {
             return End::Cancelled;
         }
-        match Connection::new(stream).run(target, cancel, session) {
+        let Ok(writer) = stream.try_clone() else {
+            continue;
+        };
+        control.connect(writer);
+        let outcome = Connection::new(stream).run(target, cancel, session, control);
+        control.disconnect();
+        match outcome {
             Outcome::WrongCore => continue,
             Outcome::End(end) => {
                 return if cancel.cancelled() {
@@ -122,7 +136,12 @@ pub fn observe(target: &Target, cancel: &Arc<Cancel>, session: &Mutex<Session>) 
 }
 
 #[cfg(not(unix))]
-pub fn observe(_target: &Target, _cancel: &Arc<Cancel>, _session: &Mutex<Session>) -> End {
+pub fn observe(
+    _target: &Target,
+    _cancel: &Arc<Cancel>,
+    _session: &Mutex<Session>,
+    _control: &Control,
+) -> End {
     End::Unavailable
 }
 
@@ -146,7 +165,13 @@ impl Connection {
         }
     }
 
-    fn run(&mut self, target: &Target, cancel: &Cancel, session: &Mutex<Session>) -> Outcome {
+    fn run(
+        &mut self,
+        target: &Target,
+        cancel: &Cancel,
+        session: &Mutex<Session>,
+        control: &Control,
+    ) -> Outcome {
         if self.stream.set_read_timeout(Some(ATTACH_TIMEOUT)).is_err() {
             return Outcome::End(End::Lost);
         }
@@ -160,7 +185,8 @@ impl Connection {
             Ok(None) => return Outcome::End(End::Unavailable),
             Err(_) => return Outcome::End(End::Lost),
         };
-        Outcome::End(self.stream_frames(channel, cancel, session))
+        control.streaming(&target.address);
+        Outcome::End(self.stream_frames(channel, cancel, session, control))
     }
 
     fn write_frame(&mut self, channel: u32, kind: u8, payload: &[u8]) -> std::io::Result<()> {
@@ -293,7 +319,13 @@ impl Connection {
         Ok(Some(channel))
     }
 
-    fn stream_frames(&mut self, channel: u32, cancel: &Cancel, session: &Mutex<Session>) -> End {
+    fn stream_frames(
+        &mut self,
+        channel: u32,
+        cancel: &Cancel,
+        session: &Mutex<Session>,
+        control: &Control,
+    ) -> End {
         let mut grid = false;
         let started = Instant::now();
         loop {
@@ -308,6 +340,14 @@ impl Connection {
                 };
                 let (from, kind, payload) = frame;
                 if from != channel {
+                    // channel 0 上是接管 attach 的回复；其他通道是接管通道（SIGO-180，见 control.rs）。
+                    if from == 0 && kind == DATA {
+                        control.on_reply(&payload);
+                        continue;
+                    }
+                    if control.on_frame(from, kind, &payload) {
+                        continue;
+                    }
                     return End::Lost;
                 }
                 match kind {
@@ -332,9 +372,10 @@ impl Connection {
                     }
                     DATA if grid => {
                         lock(session).write(&payload);
+                        // 与输入共用写锁（control.rs），帧不交错。
                         if !payload.is_empty()
-                            && self
-                                .write_frame(channel, CREDIT, &(payload.len() as u32).to_le_bytes())
+                            && control
+                                .write(channel, CREDIT, &(payload.len() as u32).to_le_bytes())
                                 .is_err()
                         {
                             return End::Lost;

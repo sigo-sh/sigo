@@ -79,7 +79,16 @@ export interface TerminalSubscriptionHandlers {
   history?(frame: HistoryFrame, bytes: number): void;
   /** 订阅结束，之后不再有帧。 */
   end(reason: TerminalSubscriptionEnd): void;
+  /** 接管通道建立了、被 core 拒绝或断了（SIGO-180）。 */
+  control?(state: TerminalControlState): void;
+  /** `seq` 那段输入已写进 core；`at` 是写完时的墙钟毫秒（SIGO-180）。 */
+  written?(seq: number, at: number): void;
+  /** `seq` 那段输入没有发出（SIGO-180）。 */
+  unsent?(seq: number): void;
 }
+
+/** 接管通道的状态（见 `terminalControlStateSchema`）。 */
+export type TerminalControlState = Extract<TerminalHostMessage, { kind: "control" }>["state"];
 
 export interface TerminalSubscriptionOptions {
   /**
@@ -89,7 +98,11 @@ export interface TerminalSubscriptionOptions {
   schedule?: (tick: () => void) => void;
 }
 
-/** 一条订阅：调用它取消（取消后不再回调），另有暂停、恢复与拉取历史（SIGO-181）。 */
+/**
+ * 一条订阅：调用它取消（取消后不再回调），另有暂停、恢复与拉取历史（SIGO-181），以及在同一条端口上
+ * 接管与输入（SIGO-180）。这些请求与订阅按发出顺序到 Host，所以「接管 + 这次按键」可以连着发，不等任何回执；
+ * Host 在同一条 core 连接上按序写出。
+ */
 export type TerminalSubscription = (() => void) & {
   /** 窗格隐藏：Host 照常维护状态但不推帧。 */
   pause(): void;
@@ -97,6 +110,16 @@ export type TerminalSubscription = (() => void) & {
   resume(): void;
   /** 拉取序号 `first` 起的 `count` 行历史（Host 以页帧回，交给 `history` 回调）。 */
   requestHistory(first: number, count: number): void;
+  /** 以这个网格接管（core 调整 PTY 尺寸）；已接管时只改尺寸。 */
+  take(grid: { readonly cols: number; readonly rows: number }): void;
+  /** 写一段输入，返回它的序号（结果经 `written` / `unsent` 按序号异步报回）。 */
+  input(data: Uint8Array): number;
+  /** 接管中改 PTY 尺寸。 */
+  resize(grid: { readonly cols: number; readonly rows: number }): void;
+  /** 接管中报焦点。 */
+  focus(focused: boolean): void;
+  /** 放开接管。 */
+  release(): void;
 };
 
 /**
@@ -112,6 +135,7 @@ export function subscribeTerminal(
   const id = crypto.randomUUID();
   let open = true;
   let ticking = false;
+  let seq = 0;
   const request = (message: TerminalHostRequest) => port.postMessage(message);
   const finish = (reason: TerminalSubscriptionEnd) => {
     if (!open) return;
@@ -131,10 +155,22 @@ export function subscribeTerminal(
   const listener = (event: Event) => {
     const message = terminalHostMessageSchema.safeParse("data" in event ? event.data : undefined);
     if (!open || !message.success || message.data.id !== id) return;
-    if (message.data.kind === "end") return finish(message.data.reason);
+    const { data } = message;
+    switch (data.kind) {
+      case "end":
+        return finish(data.reason);
+      case "control":
+        return handlers.control?.(data.state);
+      case "written":
+        return handlers.written?.(data.seq, data.at);
+      case "unsent":
+        return handlers.unsent?.(data.seq);
+      case "frame":
+        break;
+    }
     let frame: ScreenFrame | HistoryFrame;
     try {
-      frame = decodeHostFrame(message.data.frame);
+      frame = decodeHostFrame(data.frame);
     } catch (error) {
       if (!(error instanceof ScreenFrameError)) throw error;
       console.error(error);
@@ -142,9 +178,9 @@ export function subscribeTerminal(
       return finish("invalid");
     }
     scheduleReady();
-    const bytes = message.data.frame.byteLength;
+    const bytes = data.frame.byteLength;
     if (frame.kind === "history") handlers.history?.(frame, bytes);
-    else handlers.frame(frame, bytes, message.data.frame);
+    else handlers.frame(frame, bytes, data.frame);
   };
   port.addEventListener("message", listener);
   port.start();
@@ -169,5 +205,22 @@ export function subscribeTerminal(
     resume: () => control({ kind: "resume", id }),
     requestHistory: (first: number, count: number) =>
       control({ kind: "history", id, first, count }),
+    take: ({ cols, rows }: { readonly cols: number; readonly rows: number }) =>
+      control({ kind: "take", id, cols, rows }),
+    input: (bytes: Uint8Array) => {
+      const current = seq;
+      seq = (seq + 1) >>> 0;
+      // 拷成恰好大小的 ArrayBuffer：调用方的视图可能是更大缓冲的一段。
+      const buffer = new ArrayBuffer(bytes.byteLength);
+      new Uint8Array(buffer).set(bytes);
+      if (open) request({ kind: "input", id, seq: current, data: buffer });
+      // 已退订：不上端口，异步报没发出（调用方先拿到序号再收到结果）。
+      else queueMicrotask(() => handlers.unsent?.(current));
+      return current;
+    },
+    resize: ({ cols, rows }: { readonly cols: number; readonly rows: number }) =>
+      control({ kind: "resize", id, cols, rows }),
+    focus: (focused: boolean) => control({ kind: "focus", id, focused }),
+    release: () => control({ kind: "release", id }),
   });
 }

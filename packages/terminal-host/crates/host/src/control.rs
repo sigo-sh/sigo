@@ -1,0 +1,636 @@
+//! 输入与接管（SIGO-180）：在订阅的同一条 core 连接上另开一个 active 通道，写按键、粘贴、尺寸与焦点。
+//!
+//! 订阅本身是 observe 通道（画面只从那里来）；接管时在同一条连接的 channel 0 上发 `terminal.attach`
+//! （`observe:false` + 本窗格网格，core 据此调整 PTY 尺寸），拿到通道号前的输入按序排队，回复一到原样冲出，
+//! 所以「接管 + 这次按键」可以连着发，不必等任何回执。写由调用方（JS 线程）直接做，读线程只处理回复、
+//! 归还 active 通道的 credit 和关流；两边写同一个 socket，经 [`Control`] 里的锁串行，帧不会交错。
+//!
+//! 自动应答（AUTOMATIC_INPUT）：core 自己应答终端查询并从输出里去掉，本机 VT 的应答一律丢弃，与改造前
+//! 渲染端不回写应答一致；协商结果只随 `Active` 事件报给上层。已写出但结果未知的输入不重放：连接断开时
+//! 排队中的输入报 `Unsent`，已写出的不再管。
+
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub const DATA: u8 = 0;
+pub const CREDIT: u8 = 1;
+pub const CLOSE: u8 = 2;
+pub const RESIZE: u8 = 3;
+pub const FOCUS: u8 = 4;
+const HEADER: usize = 9;
+
+/// 接管通道的状态变化与每段输入的结果，按发生顺序交给上层（同一个回调里与差分帧同序）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum ControlEvent {
+    /// active 通道已建立；`automatic_input` 是 core 对 AUTOMATIC_INPUT 的协商结果。
+    Active { automatic_input: bool },
+    /// active 通道没了：`unavailable` 是 core 拒绝 attach，`lost` 是 core 关了通道或连接断开。
+    Ended(ControlEnd),
+    /// 这段输入已写进 core 的 socket；`at` 是写完时的墙钟毫秒（按键延迟追踪的 `core` 点位）。
+    Written { seq: u32, at: f64 },
+    /// 这段输入没有发出（没在接管、接管失败或连接已断）。
+    Unsent { seq: u32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControlEnd {
+    Unavailable,
+    Lost,
+}
+
+impl ControlEnd {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ControlEnd::Unavailable => "unavailable",
+            ControlEnd::Lost => "lost",
+        }
+    }
+}
+
+enum Pending {
+    Input(u32, Vec<u8>),
+    Resize(u16, u16),
+    Focus(bool),
+}
+
+enum Active {
+    None,
+    /// 已发 attach，等 channel 0 上 `id` 的回复；`release` 表示期间被放开，回复到了立刻关掉。
+    Attaching {
+        id: u64,
+        queue: Vec<Pending>,
+        release: bool,
+    },
+    Live {
+        channel: u32,
+    },
+}
+
+struct State {
+    #[cfg(unix)]
+    writer: Option<std::os::unix::net::UnixStream>,
+    /// observe 通道已建立：之后才接受接管。
+    streaming: bool,
+    address: String,
+    active: Active,
+    /// 本端关掉、core 还可能发来尾帧的通道。
+    closing: Vec<u32>,
+    next_id: u64,
+}
+
+type Emit = Box<dyn Fn(ControlEvent) + Send + Sync>;
+
+/// 一条订阅的接管通道。JS 线程调 `take` / `input` / `resize` / `focus` / `release`，读线程调 `on_*`。
+pub struct Control {
+    state: Mutex<State>,
+    emit: Emit,
+}
+
+fn now_ms() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs_f64() * 1000.0)
+        .unwrap_or(0.0)
+}
+
+fn frame(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {
+    let mut message = Vec::with_capacity(HEADER + payload.len());
+    message.extend_from_slice(&channel.to_le_bytes());
+    message.push(kind);
+    message.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    message.extend_from_slice(payload);
+    message
+}
+
+fn grid(cols: u16, rows: u16) -> [u8; 4] {
+    let [c0, c1] = cols.to_le_bytes();
+    let [r0, r1] = rows.to_le_bytes();
+    [c0, c1, r0, r1]
+}
+
+impl Control {
+    pub fn new(emit: impl Fn(ControlEvent) + Send + Sync + 'static) -> Arc<Control> {
+        Arc::new(Control {
+            state: Mutex::new(State {
+                #[cfg(unix)]
+                writer: None,
+                streaming: false,
+                address: String::new(),
+                active: Active::None,
+                closing: Vec::new(),
+                // 1、2 是 hello 与 observe 的 attach。
+                next_id: 3,
+            }),
+            emit: Box::new(emit),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// 读线程连上一个 core socket 时登记写端（换 socket 时覆盖）。
+    #[cfg(unix)]
+    pub fn connect(&self, writer: std::os::unix::net::UnixStream) {
+        let mut state = self.lock();
+        state.writer = Some(writer);
+        state.streaming = false;
+    }
+
+    /// observe 通道已建立，开始接受接管。
+    pub fn streaming(&self, address: &str) {
+        let mut state = self.lock();
+        state.streaming = true;
+        state.address = address.to_owned();
+    }
+
+    /// 写一帧（读线程归还 credit 也走这里，与输入串行）。
+    pub fn write(&self, channel: u32, kind: u8, payload: &[u8]) -> std::io::Result<()> {
+        let mut state = self.lock();
+        write_locked(&mut state, channel, kind, payload)
+    }
+
+    /// 接管：没有 active 通道时按 `cols`×`rows` attach（core 调整 PTY 尺寸）；已有时只改尺寸。
+    pub fn take(&self, cols: u16, rows: u16) {
+        if cols == 0 || rows == 0 {
+            return;
+        }
+        let mut state = self.lock();
+        match &mut state.active {
+            Active::Live { channel } => {
+                let channel = *channel;
+                if write_locked(&mut state, channel, RESIZE, &grid(cols, rows)).is_err() {
+                    self.lost(&mut state);
+                }
+            }
+            Active::Attaching { queue, release, .. } => {
+                *release = false;
+                queue.push(Pending::Resize(cols, rows));
+            }
+            Active::None => {
+                if !state.streaming {
+                    drop(state);
+                    return (self.emit)(ControlEvent::Ended(ControlEnd::Unavailable));
+                }
+                let id = state.next_id;
+                state.next_id += 1;
+                let request = serde_json::json!({
+                    "jsonrpc": "2.0", "id": id, "method": "terminal.attach",
+                    "params": { "terminal": state.address, "cols": cols, "rows": rows, "observe": false },
+                });
+                if write_locked(&mut state, 0, DATA, request.to_string().as_bytes()).is_err() {
+                    drop(state);
+                    return (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+                }
+                state.active = Active::Attaching {
+                    id,
+                    queue: Vec::new(),
+                    release: false,
+                };
+            }
+        }
+    }
+
+    /// 一段输入（按键、粘贴、草稿）。接管中直接写；attach 回复前排队；没在接管就报 `Unsent`。
+    pub fn input(&self, seq: u32, bytes: &[u8]) {
+        let mut state = self.lock();
+        match &mut state.active {
+            Active::Live { channel } => {
+                let channel = *channel;
+                self.send_input(&mut state, channel, seq, bytes);
+            }
+            Active::Attaching {
+                queue,
+                release: false,
+                ..
+            } => queue.push(Pending::Input(seq, bytes.to_vec())),
+            _ => {
+                drop(state);
+                (self.emit)(ControlEvent::Unsent { seq });
+            }
+        }
+    }
+
+    /// 接管中改 PTY 尺寸（窗格变了）；没在接管时忽略。
+    pub fn resize(&self, cols: u16, rows: u16) {
+        if cols == 0 || rows == 0 {
+            return;
+        }
+        self.command(Pending::Resize(cols, rows));
+    }
+
+    /// 接管中报焦点（FOCUS 帧）；没在接管时忽略。
+    pub fn focus(&self, focused: bool) {
+        self.command(Pending::Focus(focused));
+    }
+
+    fn command(&self, command: Pending) {
+        let mut state = self.lock();
+        match &mut state.active {
+            Active::Live { channel } => {
+                let channel = *channel;
+                if write_pending(&mut state, channel, &command).is_err() {
+                    self.lost(&mut state);
+                }
+            }
+            Active::Attaching {
+                queue,
+                release: false,
+                ..
+            } => queue.push(command),
+            _ => {}
+        }
+    }
+
+    /// 放开接管：关掉 active 通道（CLOSE），PTY 尺寸留在 core 那里，与改造前关掉 active 流一致。
+    pub fn release(&self) {
+        let mut state = self.lock();
+        match std::mem::replace(&mut state.active, Active::None) {
+            Active::Live { channel } => {
+                state.closing.push(channel);
+                let _ = write_locked(&mut state, channel, CLOSE, &[]);
+            }
+            Active::Attaching { id, queue, .. } => {
+                state.active = Active::Attaching {
+                    id,
+                    queue: Vec::new(),
+                    release: true,
+                };
+                drop(state);
+                self.unsent(queue);
+            }
+            Active::None => {}
+        }
+    }
+
+    /// 读线程：channel 0 上的一条 JSON-RPC 回复。是接管 attach 的回复就处理并返回 true。
+    pub fn on_reply(&self, payload: &[u8]) -> bool {
+        let Ok(value) = serde_json::from_slice::<serde_json::Value>(payload) else {
+            return false;
+        };
+        let mut state = self.lock();
+        let Active::Attaching { id, .. } = &state.active else {
+            return false;
+        };
+        if value["id"] != *id {
+            return false;
+        }
+        let Active::Attaching { queue, release, .. } =
+            std::mem::replace(&mut state.active, Active::None)
+        else {
+            return false;
+        };
+        let channel = value["result"]["channel"]
+            .as_u64()
+            .and_then(|channel| u32::try_from(channel).ok())
+            .filter(|channel| *channel >= 1);
+        let Some(channel) = channel else {
+            drop(state);
+            self.unsent(queue);
+            if !release {
+                (self.emit)(ControlEvent::Ended(ControlEnd::Unavailable));
+            }
+            return true;
+        };
+        if release {
+            state.closing.push(channel);
+            let _ = write_locked(&mut state, channel, CLOSE, &[]);
+            return true;
+        }
+        state.active = Active::Live { channel };
+        let automatic_input = value["result"]["automatic_input"] == true;
+        (self.emit)(ControlEvent::Active { automatic_input });
+        for command in queue {
+            if !matches!(state.active, Active::Live { .. }) {
+                if let Pending::Input(seq, _) = command {
+                    (self.emit)(ControlEvent::Unsent { seq });
+                }
+                continue;
+            }
+            match command {
+                Pending::Input(seq, bytes) => self.send_input(&mut state, channel, seq, &bytes),
+                other => {
+                    if write_pending(&mut state, channel, &other).is_err() {
+                        self.lost(&mut state);
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// 读线程：这个通道是不是接管（或刚放开的）通道；是就处理这一帧并返回 true。
+    pub fn on_frame(&self, channel: u32, kind: u8, payload: &[u8]) -> bool {
+        let mut state = self.lock();
+        if let Some(index) = state.closing.iter().position(|closing| *closing == channel) {
+            if kind == CLOSE {
+                state.closing.swap_remove(index);
+            }
+            return true;
+        }
+        let Active::Live { channel: live } = state.active else {
+            return false;
+        };
+        if live != channel {
+            return false;
+        }
+        match kind {
+            // 画面只从 observe 通道取：active 通道的输出只归还 credit。
+            DATA if !payload.is_empty() => {
+                let credit = (payload.len() as u32).to_le_bytes();
+                if write_locked(&mut state, channel, CREDIT, &credit).is_err() {
+                    self.lost(&mut state);
+                }
+            }
+            CLOSE => {
+                state.active = Active::None;
+                drop(state);
+                (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// 读线程：连接结束（换 socket、断开或订阅结束）。排队的输入报 `Unsent`，接管中的报 `lost`。
+    pub fn disconnect(&self) {
+        let mut state = self.lock();
+        #[cfg(unix)]
+        {
+            state.writer = None;
+        }
+        state.streaming = false;
+        state.closing.clear();
+        match std::mem::replace(&mut state.active, Active::None) {
+            Active::None => {}
+            Active::Live { .. } => {
+                drop(state);
+                (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+            }
+            Active::Attaching { queue, release, .. } => {
+                drop(state);
+                self.unsent(queue);
+                if !release {
+                    (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+                }
+            }
+        }
+    }
+
+    fn send_input(&self, state: &mut State, channel: u32, seq: u32, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return (self.emit)(ControlEvent::Written { seq, at: now_ms() });
+        }
+        match write_locked(state, channel, DATA, bytes) {
+            Ok(()) => (self.emit)(ControlEvent::Written { seq, at: now_ms() }),
+            Err(_) => {
+                (self.emit)(ControlEvent::Unsent { seq });
+                self.lost(state);
+            }
+        }
+    }
+
+    fn lost(&self, state: &mut State) {
+        state.active = Active::None;
+        (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+    }
+
+    fn unsent(&self, queue: Vec<Pending>) {
+        for command in queue {
+            if let Pending::Input(seq, _) = command {
+                (self.emit)(ControlEvent::Unsent { seq });
+            }
+        }
+    }
+}
+
+fn write_pending(state: &mut State, channel: u32, command: &Pending) -> std::io::Result<()> {
+    match command {
+        Pending::Resize(cols, rows) => write_locked(state, channel, RESIZE, &grid(*cols, *rows)),
+        Pending::Focus(focused) => write_locked(state, channel, FOCUS, &[u8::from(*focused)]),
+        Pending::Input(_, bytes) => write_locked(state, channel, DATA, bytes),
+    }
+}
+
+#[cfg(unix)]
+fn write_locked(state: &mut State, channel: u32, kind: u8, payload: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    match state.writer.as_mut() {
+        Some(writer) => writer.write_all(&frame(channel, kind, payload)),
+        None => Err(std::io::ErrorKind::NotConnected.into()),
+    }
+}
+
+#[cfg(not(unix))]
+fn write_locked(
+    _state: &mut State,
+    _channel: u32,
+    _kind: u8,
+    _payload: &[u8],
+) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::io::Read;
+    use std::os::unix::net::UnixStream;
+    use std::sync::mpsc;
+
+    /// 假 core：socketpair 的另一头，按帧读出 Host 写了什么。
+    fn read_frame(core: &mut UnixStream) -> (u32, u8, Vec<u8>) {
+        let mut header = [0u8; HEADER];
+        core.read_exact(&mut header).unwrap();
+        let channel = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
+        let length = u32::from_le_bytes([header[5], header[6], header[7], header[8]]) as usize;
+        let mut payload = vec![0u8; length];
+        core.read_exact(&mut payload).unwrap();
+        (channel, header[4], payload)
+    }
+
+    fn setup() -> (Arc<Control>, UnixStream, mpsc::Receiver<ControlEvent>) {
+        let (host, core) = UnixStream::pair().unwrap();
+        let (send, events) = mpsc::channel();
+        let send = Mutex::new(send);
+        let control = Control::new(move |event| {
+            let _ = send.lock().unwrap().send(event);
+        });
+        control.connect(host);
+        control.streaming("t7");
+        (control, core, events)
+    }
+
+    fn drain(events: &mpsc::Receiver<ControlEvent>) -> Vec<ControlEvent> {
+        events.try_iter().collect()
+    }
+
+    fn attach_reply(id: u64, channel: u32) -> Vec<u8> {
+        serde_json::json!({
+            "jsonrpc": "2.0", "id": id,
+            "result": { "channel": channel, "automatic_input": true, "terminal": { "address": "t7" } },
+        })
+        .to_string()
+        .into_bytes()
+    }
+
+    #[test]
+    fn 接管与这次按键连着发_回复前的输入按序排队() {
+        let (control, mut core, events) = setup();
+        control.take(100, 30);
+        control.input(1, b"a");
+        control.resize(90, 30);
+        control.input(2, b"b");
+
+        // core 先只看到 attach：带本窗格网格、observe:false。
+        let (channel, kind, payload) = read_frame(&mut core);
+        assert_eq!((channel, kind), (0, DATA));
+        let request: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+        assert_eq!(request["method"], "terminal.attach");
+        assert_eq!(request["params"]["terminal"], "t7");
+        assert_eq!(request["params"]["cols"], 100);
+        assert_eq!(request["params"]["rows"], 30);
+        assert_eq!(request["params"]["observe"], false);
+        assert!(drain(&events).is_empty());
+
+        assert!(control.on_reply(&attach_reply(request["id"].as_u64().unwrap(), 5)));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"a".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, RESIZE, vec![90, 0, 30, 0]));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"b".to_vec()));
+        let events = drain(&events);
+        assert_eq!(
+            events[0],
+            ControlEvent::Active {
+                automatic_input: true
+            }
+        );
+        assert!(matches!(events[1], ControlEvent::Written { seq: 1, .. }));
+        assert!(matches!(events[2], ControlEvent::Written { seq: 2, .. }));
+    }
+
+    #[test]
+    fn 接管中直接写_再次接管只改尺寸_焦点走_focus_帧() {
+        let (control, mut core, events) = setup();
+        control.take(80, 24);
+        let (_, _, payload) = read_frame(&mut core);
+        let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        control.on_reply(&attach_reply(id, 3));
+        control.input(7, "你好\r".as_bytes());
+        assert_eq!(
+            read_frame(&mut core),
+            (3, DATA, "你好\r".as_bytes().to_vec())
+        );
+        control.take(120, 40);
+        assert_eq!(read_frame(&mut core), (3, RESIZE, vec![120, 0, 40, 0]));
+        control.focus(true);
+        assert_eq!(read_frame(&mut core), (3, FOCUS, vec![1]));
+        // active 通道的输出只归还 credit。
+        assert!(control.on_frame(3, DATA, b"xyz"));
+        assert_eq!(
+            read_frame(&mut core),
+            (3, CREDIT, 3u32.to_le_bytes().to_vec())
+        );
+        assert!(!control.on_frame(1, DATA, b"observe"));
+        assert!(
+            drain(&events)
+                .iter()
+                .any(|event| matches!(event, ControlEvent::Written { seq: 7, .. }))
+        );
+    }
+
+    #[test]
+    fn 没在接管的输入不发_报_unsent() {
+        let (control, _core, events) = setup();
+        control.input(4, b"x");
+        assert_eq!(drain(&events), vec![ControlEvent::Unsent { seq: 4 }]);
+    }
+
+    #[test]
+    fn core_拒绝_attach_时排队的输入报_unsent_并以_unavailable_结束() {
+        let (control, mut core, events) = setup();
+        control.take(80, 24);
+        control.input(1, b"a");
+        let (_, _, payload) = read_frame(&mut core);
+        let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"].clone();
+        let error = serde_json::json!({
+            "jsonrpc": "2.0", "id": id, "error": { "code": 1, "message": "x", "data": { "kind": "finished" } },
+        });
+        assert!(control.on_reply(error.to_string().as_bytes()));
+        assert_eq!(
+            drain(&events),
+            vec![
+                ControlEvent::Unsent { seq: 1 },
+                ControlEvent::Ended(ControlEnd::Unavailable)
+            ]
+        );
+    }
+
+    #[test]
+    fn 放开后关掉通道_之后的输入不发_尾帧被吞掉() {
+        let (control, mut core, events) = setup();
+        control.take(80, 24);
+        let (_, _, payload) = read_frame(&mut core);
+        let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        control.on_reply(&attach_reply(id, 9));
+        control.release();
+        assert_eq!(read_frame(&mut core), (9, CLOSE, vec![]));
+        assert!(control.on_frame(9, DATA, b"tail"));
+        assert!(control.on_frame(9, CLOSE, b""));
+        assert!(!control.on_frame(9, DATA, b"later"));
+        control.input(2, b"z");
+        let events = drain(&events);
+        assert_eq!(events.last(), Some(&ControlEvent::Unsent { seq: 2 }));
+    }
+
+    #[test]
+    fn 回复前放开_回复到了立刻关掉_core_关通道报_lost() {
+        let (control, mut core, events) = setup();
+        control.take(80, 24);
+        control.input(1, b"a");
+        control.release();
+        let (_, _, payload) = read_frame(&mut core);
+        let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        control.on_reply(&attach_reply(id, 4));
+        assert_eq!(read_frame(&mut core), (4, CLOSE, vec![]));
+        assert_eq!(drain(&events), vec![ControlEvent::Unsent { seq: 1 }]);
+
+        control.take(80, 24);
+        let (_, _, payload) = read_frame(&mut core);
+        let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        control.on_reply(&attach_reply(id, 6));
+        assert!(control.on_frame(6, CLOSE, br#"{"reason":"exited"}"#));
+        assert_eq!(
+            drain(&events),
+            vec![
+                ControlEvent::Active {
+                    automatic_input: true
+                },
+                ControlEvent::Ended(ControlEnd::Lost)
+            ]
+        );
+    }
+
+    #[test]
+    fn 观察通道建立前接管报_unavailable() {
+        let (send, events) = mpsc::channel();
+        let send = Mutex::new(send);
+        let control = Control::new(move |event| {
+            let _ = send.lock().unwrap().send(event);
+        });
+        control.take(80, 24);
+        assert_eq!(
+            drain(&events),
+            vec![ControlEvent::Ended(ControlEnd::Unavailable)]
+        );
+    }
+}
