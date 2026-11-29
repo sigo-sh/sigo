@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "outputs": ["dist/**", "wasm/**"],
+      "passThroughEnv": ["CI", "XDG_CACHE_HOME", "CARGO_HOME", "RUSTUP_HOME", "WASM_BINDGEN"]
+    }
+  }
+}

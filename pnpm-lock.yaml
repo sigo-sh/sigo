@@ -413,6 +413,9 @@ importers:
       '@sigo/terminal-host':
         specifier: workspace:*
         version: link:../../packages/terminal-host
+      '@sigo/terminal-renderer':
+        specifier: workspace:*
+        version: link:../../packages/terminal-renderer
       '@sigo/terminal-view':
         specifier: workspace:*
         version: link:../../packages/terminal-view
@@ -705,6 +708,34 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2
+
+  packages/terminal-renderer:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@sigo/terminal-host':
+        specifier: workspace:*
+        version: link:../terminal-host
+      '@sigo/terminal-view':
+        specifier: workspace:*
+        version: link:../terminal-view
+      '@sigo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      '@vitest/browser-playwright':
+        specifier: 5.1.1
+        version: 5.1.1(playwright@1.65.1)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@types/node@24.19.2)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(jsdom@27.4.0(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/terminal-view:
     dependencies:

@@ -11,7 +11,13 @@ export type {
 export { loadTerminalEngine } from "./engine.ts";
 export type { TerminalEngine } from "./engine.ts";
 export { mountTerminalView } from "./view.ts";
-export type { ExternalTerminalModel, TerminalCell, TerminalModelColors } from "./model.ts";
+export type {
+  ExternalRendererLook,
+  ExternalTerminalModel,
+  ExternalTerminalRenderer,
+  TerminalCell,
+  TerminalModelColors,
+} from "./model.ts";
 export type {
   TerminalInput,
   TerminalScroll,

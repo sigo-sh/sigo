@@ -22,6 +22,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          # 终端渲染器（ADR-0018）编成 wasm：缺这个目标时构建与 rust:check 直接失败。
+          targets: wasm32-unknown-unknown
+      # 与 packages/terminal-renderer/Cargo.lock 同版本的 wasm-bindgen-cli 由构建脚本装进这里，缓存住免得每次重编。
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/sigo/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('packages/terminal-renderer/Cargo.lock') }}
       # webkit 供 @sigo/terminal-view 的 Vitest browser mode（接缝 A 覆盖 Safari 事件顺序）。
       - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm check
@@ -44,6 +51,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          # 终端渲染器（ADR-0018）编成 wasm：缺这个目标时构建与 rust:check 直接失败。
+          targets: wasm32-unknown-unknown
+      # 与 packages/terminal-renderer/Cargo.lock 同版本的 wasm-bindgen-cli 由构建脚本装进这里，缓存住免得每次重编。
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/sigo/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('packages/terminal-renderer/Cargo.lock') }}
       - run: pnpm exec playwright install --with-deps chromium
       # Ubuntu 24.04 的 AppArmor 默认禁止非特权 user namespace，Electron 沙箱起不来。
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

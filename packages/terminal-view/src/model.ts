@@ -58,3 +58,34 @@ export interface TerminalModelColors {
 export interface ExternalTerminalModel extends TerminalModel {
   setColors(colors: TerminalModelColors): void;
 }
+
+/**
+ * 交给外部渲染器的外观（SIGO-182）：格子度量是 CSS 像素（与视图 `cellSize` 同源，另带基线），颜色是 0xRRGGBB，
+ * 调色板按 ANSI 槽位顺序；`background` 是实际要铺的默认底色（窗格表面优先于主题底色）。
+ */
+export interface ExternalRendererLook {
+  readonly cols: number;
+  readonly rows: number;
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  readonly baseline: number;
+  readonly dpr: number;
+  readonly fontFamily: string;
+  readonly fontSize: number;
+  readonly foreground: number;
+  readonly background: number;
+  readonly cursor: number;
+  readonly palette: readonly number[];
+  readonly cursorStyle: "block" | "bar" | "underline";
+  readonly focused: boolean;
+}
+
+/**
+ * 外部渲染器（Rust + wgpu 渲染器，在 Worker 里画，ADR-0018）：视图给它一个按网格尺寸铺好的容器，画布由它在
+ * 容器里自己建（尺寸变化时可能换画布），视图不再绘制，只在外观、尺寸、焦点变化时推一次外观。画面内容由持有方
+ * 直接喂给渲染器（与外部镜像同一份差分帧）。渲染器归调用方所有：视图销毁时不释放它。
+ */
+export interface ExternalTerminalRenderer {
+  attach(container: HTMLElement): void;
+  configure(look: ExternalRendererLook): void;
+}

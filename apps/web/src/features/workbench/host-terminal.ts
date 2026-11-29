@@ -137,11 +137,11 @@ export async function hostTerminalRoute(local: boolean): Promise<HostTerminalRou
         port,
         terminal,
         {
-          frame(frame, bytes) {
+          frame(frame, bytes, buffer) {
             traffic.frames++;
             traffic.frameBytes += bytes;
             mirror.apply(frame);
-            handlers.frame(frame, bytes);
+            handlers.frame(frame, bytes, buffer);
           },
           history(frame, bytes) {
             traffic.historyFrames++;

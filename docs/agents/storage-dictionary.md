@@ -216,6 +216,7 @@ IndexedDB：
 - `sigo:computer-filter` -> 侧栏「全部电脑」筛选：`all` 或某台电脑的环境 id（`computers.ts`，SIGO-112）。下拉选择时写入；读回不是环境 id 时按 `all`，选的那台已不在账号里时显示全部。只有桌面登录账号后才用到，按设备保存，不随退出登录删除。
 - `sigo:debug:tab-retention` -> `prewarm` 时工作台进入 core 后在后台预热其余标签（`retained-tabs.ts`，SIGO-174 原型）；其他值或读不到时按 `recent`，只复用最近看过的标签。没有界面入口，开发和性能验收（`terminal-prewarm.spec.ts`）手工写入，进入工作台时读一次。按设备保存。
 - `sigo:debug:terminal-host` -> `on` 时桌面本机工作台打开终端改走终端 Host 查看路径（`apps/web/src/features/workbench/host-terminal.ts`，SIGO-179 原型）：画面来自 Host 的屏幕差分，Companion 流不带终端输出；其他值或读不到时照旧。没有界面入口，开发和验收（`desktop-terminal-host.spec.ts`）手工写入，每次打开终端时读。按设备保存，SIGO-183 默认走 Host 后删除。
+- `sigo:debug:terminal-renderer` -> `wgpu` 时走终端 Host 路径的窗格改由 Rust + wgpu 渲染器在 Worker 里用 WebGPU 绘制（`apps/web/src/features/workbench/gpu-terminal.ts`，SIGO-182，ADR-0018）；只在 `sigo:debug:terminal-host` 也打开时生效，拿不到 WebGPU 适配器或其他值、读不到时用现有渲染器。没有界面入口，开发和验收（`desktop-terminal-host.spec.ts`）手工写入，每次打开终端时读。按设备保存，SIGO-187 默认启用后删除。
 - `sigo:new-terminal:last-run` -> `claude` / `codex` / `opencode` / `shell`，新建终端弹窗上次用的运行预设（`new-terminal.tsx`）。创建时写入（命令改成自定义时不写），下次打开时默认选中并标「上次用过」；读不到或坏值时默认 `claude`。按设备保存，不随退出登录删除。
 
 `sessionStorage`（标签页内保留）：

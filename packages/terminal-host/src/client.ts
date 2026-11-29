@@ -68,8 +68,11 @@ export type TerminalSubscriptionEnd =
   | "invalid";
 
 export interface TerminalSubscriptionHandlers {
-  /** 一份已解码的差分帧（尺寸帧、整屏快照或增量），按 Host 发出的顺序；`bytes` 是帧的线上字节数。 */
-  frame(frame: ScreenFrame, bytes: number): void;
+  /**
+   * 一份已解码的差分帧（尺寸帧、整屏快照或增量），按 Host 发出的顺序；`bytes` 是帧的线上字节数，
+   * `buffer` 是原始帧字节（回调之后不再使用，接收方可以转移它，例如交给渲染 Worker，SIGO-182）。
+   */
+  frame(frame: ScreenFrame, bytes: number, buffer: ArrayBuffer): void;
   /**
    * 一份历史帧（SIGO-181）。给了这个回调才向 Host 要历史帧；与屏幕帧按 Host 发出的顺序交错到达。
    */
@@ -177,7 +180,7 @@ export function subscribeTerminal(
     scheduleReady();
     const bytes = data.frame.byteLength;
     if (frame.kind === "history") handlers.history?.(frame, bytes);
-    else handlers.frame(frame, bytes);
+    else handlers.frame(frame, bytes, data.frame);
   };
   port.addEventListener("message", listener);
   port.start();

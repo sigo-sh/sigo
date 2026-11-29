@@ -1,0 +1,225 @@
+// 浏览器测试夹具：录差分帧、并排挂「现有渲染器」与「新渲染器」两个终端视图、截图读像素。
+// 只经公开接口：@sigo/terminal-view 的 mountTerminalView（model / renderer 选项）与本包 client。
+import { ScreenMirror } from "@sigo/terminal-host/client";
+import { decodeHostFrame } from "@sigo/terminal-host/contract";
+import { loadTerminalEngine, mountTerminalView } from "@sigo/terminal-view";
+import type { TerminalAppearanceUpdate, TerminalView } from "@sigo/terminal-view";
+import { inject } from "vitest";
+import { commands, page } from "vitest/browser";
+
+import { createTerminalRenderer, terminalRendererSupported } from "../client.ts";
+import type { RenderedEvent, TerminalRenderer } from "../client.ts";
+import type { RecordedFrames } from "./commands.ts";
+
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    recordScreenFrames(
+      chunks: readonly string[],
+      cols: number,
+      rows: number,
+    ): Promise<RecordedFrames>;
+  }
+}
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    perfUpdate: boolean;
+    evidenceDir: string;
+    ci: boolean;
+  }
+}
+
+/** 测试主题：16 色全给，前景、底色、光标彼此远离。 */
+export const PROBE_THEME = {
+  background: "#101418",
+  foreground: "#e8e8e8",
+  cursor: "#ffcc00",
+  black: "#000000",
+  red: "#e06c75",
+  green: "#98c379",
+  yellow: "#e5c07b",
+  blue: "#61afef",
+  magenta: "#c678dd",
+  cyan: "#56b6c2",
+  white: "#dcdfe4",
+  brightBlack: "#5c6370",
+  brightRed: "#ff7a85",
+  brightGreen: "#b5e890",
+  brightYellow: "#ffd68a",
+  brightBlue: "#7cc4ff",
+  brightMagenta: "#de9bff",
+  brightCyan: "#72d6e2",
+  brightWhite: "#ffffff",
+} as const;
+
+export const PROBE_APPEARANCE: TerminalAppearanceUpdate = {
+  fontFamily: "monospace",
+  fontSize: 16,
+  cursorBlink: false,
+  theme: PROBE_THEME,
+};
+
+function decodeBase64(text: string): ArrayBuffer {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes.buffer;
+}
+
+/** 用原生差分器把每段 VT 文本录成一批差分帧；没有原生模块时返回原因。 */
+export async function record(
+  chunks: readonly string[],
+  cols: number,
+  rows: number,
+): Promise<ArrayBuffer[][] | string> {
+  const result = await commands.recordScreenFrames(chunks, cols, rows);
+  if (result.kind === "unavailable") return result.reason;
+  return result.batches.map((batch) => batch.map(decodeBase64));
+}
+
+/**
+ * 跑这组测试的前提：原生 Host 模块（录帧）与 WebGPU 适配器。返回不满足的原因（调用方跳过）。
+ * CI 上 Host 模块一定编过，缺了直接失败；没有 GPU 的 CI 机器上 WebGPU 可能拿不到适配器，只跳过
+ * （WebGL2 回退与无 GPU 环境的门禁由 SIGO-187 补，见证据「偏差」）。
+ */
+export async function prerequisites(): Promise<string | undefined> {
+  const probe = await record([""], 2, 1);
+  if (typeof probe === "string") {
+    const reason = `没有终端 Host 原生模块：${probe}`;
+    if (inject("ci")) throw new Error(`CI 上渲染器测试的前提不满足：${reason}`);
+    return reason;
+  }
+  return (await terminalRendererSupported()) ? undefined : "没有 WebGPU 适配器";
+}
+
+export interface Pane {
+  readonly host: HTMLElement;
+  readonly view: TerminalView;
+  readonly mirror: ScreenMirror;
+  readonly renderer: TerminalRenderer | undefined;
+  /** 喂一份 Host 帧（镜像拿全部；屏幕帧另拷一份给新渲染器）。 */
+  push(frame: ArrayBuffer): void;
+  /** 等新渲染器画完下一帧（GPU 做完）；现有渲染器等两帧。返回新渲染器这一帧的耗时报告。 */
+  settle(): Promise<RenderedEvent | undefined>;
+  cleanup(): void;
+}
+
+/** 挂一个终端视图：`gpu` 为 true 时画面交给新渲染器（Worker + WebGPU），否则用现有 CanvasRenderer。 */
+export async function mountPane(options: {
+  gpu: boolean;
+  cols: number;
+  rows: number;
+  appearance?: TerminalAppearanceUpdate;
+}): Promise<Pane> {
+  const engine = await loadTerminalEngine();
+  const host = document.createElement("div");
+  host.style.display = "inline-block";
+  host.style.margin = "4px";
+  document.body.append(host);
+  const mirror = new ScreenMirror();
+  const renderer = options.gpu
+    ? createTerminalRenderer({
+        report: true,
+        createWorker: () =>
+          new Worker(new URL("../worker.ts", import.meta.url), { type: "module" }),
+      })
+    : undefined;
+  const view = mountTerminalView(host, {
+    engine,
+    cols: options.cols,
+    rows: options.rows,
+    appearance: options.appearance ?? PROBE_APPEARANCE,
+    model: mirror,
+    ...(renderer && { renderer }),
+  });
+  if (renderer) {
+    const status = await renderer.status;
+    if (status.kind !== "ready") throw new Error(`新渲染器不可用：${status.reason}`);
+  }
+  return {
+    host,
+    view,
+    mirror,
+    renderer,
+    push(bytes) {
+      const frame = decodeHostFrame(bytes);
+      mirror.apply(frame);
+      // 历史帧只进镜像（回看用）；新渲染器只吃屏幕帧，与工作台 Host 路径一致。
+      if (frame.kind !== "history") renderer?.pushFrame(bytes.slice(0));
+      view.refresh();
+    },
+    async settle() {
+      if (!renderer) {
+        await nextFrames(2);
+        return undefined;
+      }
+      return renderer.whenRendered();
+    },
+    cleanup() {
+      view.dispose();
+      renderer?.dispose();
+      host.remove();
+    },
+  };
+}
+
+export function nextFrames(count: number): Promise<void> {
+  return new Promise((resolve) => {
+    const step = (left: number) => {
+      if (left === 0) resolve();
+      else requestAnimationFrame(() => step(left - 1));
+    };
+    step(count);
+  });
+}
+
+export interface Pixels {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8ClampedArray;
+}
+
+/**
+ * 截下元素实际上屏的像素（合成后的结果，WebGPU 画布与 2D 画布同一口径）。截整个视口再按元素位置裁：
+ * Playwright WebKit 的元素截图拍不到 Worker 里 WebGPU 画的 OffscreenCanvas（恒为白），整页截图能。
+ */
+export async function shoot(element: Element): Promise<Pixels> {
+  const base64 = await page.screenshot({ save: false });
+  const blob = new Blob([decodeBase64(base64)], { type: "image/png" });
+  const bitmap = await createImageBitmap(blob);
+  const scale = bitmap.width / window.innerWidth;
+  const rect = element.getBoundingClientRect();
+  const width = Math.round(rect.width * scale);
+  const height = Math.round(rect.height * scale);
+  const canvas = new OffscreenCanvas(width, height);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("取不到 2d 上下文");
+  context.drawImage(bitmap, -Math.round(rect.x * scale), -Math.round(rect.y * scale));
+  return { width, height, data: context.getImageData(0, 0, width, height).data };
+}
+
+/** 两张截图并排拼成一张 PNG（左现有、右新渲染器）写进证据目录；没设 SIGO_EVIDENCE_DIR 就不写。 */
+export async function saveSideBySide(name: string, left: Pixels, right: Pixels): Promise<void> {
+  const dir = inject("evidenceDir");
+  if (!dir) return;
+  const gap = 8;
+  const canvas = new OffscreenCanvas(
+    left.width + gap + right.width,
+    Math.max(left.height, right.height),
+  );
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.fillStyle = "#808080";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.putImageData(new ImageData(new Uint8ClampedArray(left.data), left.width), 0, 0);
+  context.putImageData(
+    new ImageData(new Uint8ClampedArray(right.data), right.width),
+    left.width + gap,
+    0,
+  );
+  const blob = await canvas.convertToBlob({ type: "image/png" });
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  await commands.writeFile(`${dir}/${name}.png`, btoa(binary), { encoding: "base64" });
+}
