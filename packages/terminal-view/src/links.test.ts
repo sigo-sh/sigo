@@ -90,8 +90,53 @@ describe("普通 URL", () => {
   });
 });
 
-// OSC 8 超链接：差分帧还没带链接目标（SIGO-189 起远程、SIGO-183 起桌面都走 Host 差分），渲染端认不出，
-// 等帧格式加上超链接后恢复（见 SIGO-187 证据偏差、notes-renderer.md 给 193）。
+// OSC 8 超链接（SIGO-193）：差分帧带上链接目标（ADR-0017 链接区段），视图按镜像的 hyperlink_id 认出整段链接。
+describe("OSC 8 超链接", () => {
+  const link = (uri: string, text: string) => `\x1b]8;;${uri}\x1b\\${text}\x1b]8;;\x1b\\`;
+
+  test("悬停时整段链接文字画下划线，⌘ / Ctrl + 点击打开链接目标（不是文字）", async () => {
+    stubPlatform("Linux x86_64");
+    const m = await mountWith(`see ${link("https://example.com/docs", "the docs")} now`);
+    const open = spyOpen();
+
+    await hover(m, 6, 0);
+    expect(hasUnderline(m, 4, 0)).toBe(true);
+    expect(hasUnderline(m, 11, 0)).toBe(true);
+    expect(hasUnderline(m, 3, 0)).toBe(false);
+    expect(hasUnderline(m, 12, 0)).toBe(false);
+
+    click(m, 6, 0);
+    expect(open).not.toHaveBeenCalled();
+    click(m, 6, 0, { ctrlKey: true });
+    expect(open.mock.calls).toEqual([
+      ["https://example.com/docs", "_blank", "noopener,noreferrer"],
+    ]);
+  });
+
+  test("不可打开的协议（javascript:、file:）不当链接", async () => {
+    stubPlatform("Linux x86_64");
+    const m = await mountWith(
+      `${link("javascript:alert(1)", "evil")} ${link("file:///etc/passwd", "file")}`,
+    );
+    const open = spyOpen();
+    await hover(m, 1, 0);
+    expect(m.renderer.layer?.link ?? null).toBeNull();
+    click(m, 1, 0, { ctrlKey: true });
+    click(m, 6, 0, { ctrlKey: true });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  test("滚进回看历史的 OSC 8 链接仍可打开", async () => {
+    stubPlatform("Linux x86_64");
+    const m = await mountWith(link("https://old.example/b", "old") + "\r\nx".repeat(6));
+    const open = spyOpen();
+    m.view.scrollTo(3);
+    await nextFrame();
+    click(m, 1, 0, { ctrlKey: true });
+    expect(open.mock.calls.map(([url]) => url)).toEqual(["https://old.example/b"]);
+  });
+});
+
 describe("回看历史里的 URL", () => {
   test("URL 滚进回看历史后仍可打开", async () => {
     const m = await mountWith("https://old.example/a" + "\r\nx".repeat(6));

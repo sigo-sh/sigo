@@ -25,6 +25,9 @@ export const vtFrames: BrowserCommand<
     const host = loadTerminalHost();
     if (host.kind !== "loaded") return { kind: "unavailable", reason: host.reason };
     differ = host.native.createScreenDiffer(cols, rows);
+    // 与线上订阅一致要附加内容（SIGO-193）：帧带 OSC 8 链接区段、kitty 图片帧。
+    differ.enableExtras();
+    differ.setCell(10, 20);
     sessions.set(session, differ);
   }
   if (text) differ.write(new TextEncoder().encode(text));

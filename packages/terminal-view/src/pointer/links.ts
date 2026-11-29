@@ -1,4 +1,4 @@
-// 链接：文本里的普通 URL（OSC 8 见 linkAt 注释）。
+// 链接：OSC 8 超链接（差分帧带的链接目标，SIGO-193）与文本里的普通 URL。
 import type { TerminalCell, TerminalModel } from "../model.ts";
 import { lineAt } from "./cells.ts";
 import type { CellPoint } from "./cells.ts";
@@ -56,13 +56,27 @@ function urlInLine(cells: readonly TerminalCell[], col: number) {
   return null;
 }
 
+/** 这一格所在的 OSC 8 链接：同一行上 `hyperlink_id` 相同的连续格子算一段。 */
+function hyperlinkInLine(terminal: TerminalModel, cells: readonly TerminalCell[], col: number) {
+  const id = cells[col]?.hyperlink_id ?? 0;
+  const uri = id > 0 ? terminal.hyperlinkUri?.(id) : undefined;
+  if (uri === undefined) return null;
+  let startCol = col;
+  while (startCol > 0 && cells[startCol - 1]?.hyperlink_id === id) startCol--;
+  let endCol = col;
+  while (endCol + 1 < cells.length && cells[endCol + 1]?.hyperlink_id === id) endCol++;
+  return { uri, startCol, endCol };
+}
+
 /**
- * 某格上的可打开链接：文本里的 URL。OSC 8 超链接要等差分帧带上链接目标（SIGO-193 起评估）：
- * 终端状态改由终端 Host 的屏幕镜像提供后（SIGO-187），渲染端不再看到原始字节流，认不出 OSC 8。
+ * 某格上的可打开链接：OSC 8 超链接优先（目标来自差分帧的链接区段，SIGO-193），否则是文本里的 URL。
+ * 两种都只认 {@link isOpenableUri} 放行的协议。
  */
 export function linkAt(terminal: TerminalModel, point: CellPoint): Link | null {
   const cells = lineAt(terminal, point.row);
   if (!cells?.[point.col]) return null;
+  const hyperlink = hyperlinkInLine(terminal, cells, point.col);
+  if (hyperlink) return isOpenableUri(hyperlink.uri) ? { ...hyperlink, row: point.row } : null;
   const url = urlInLine(cells, point.col);
   return url && isOpenableUri(url.uri) ? { ...url, row: point.row } : null;
 }

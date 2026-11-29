@@ -36,6 +36,47 @@ export interface TerminalModel {
   isAlternateScreen(): boolean;
   hasBracketedPaste(): boolean;
   getMode(mode: number, isAnsi?: boolean): boolean;
+  /** 格子 `hyperlink_id` 对应的 OSC 8 链接目标（SIGO-193）；没有这个能力的模型只认文本里的 URL。 */
+  hyperlinkUri?(id: number): string | undefined;
+  /** 当前屏幕的 kitty 图片放置（SIGO-193）；没有这个能力的模型不画图片。 */
+  images?(): TerminalImages;
+}
+
+/**
+ * 一张 kitty 图片的像素（RGBA）。`sourceWidth`/`sourceHeight` 是原图尺寸：像素可能被 Host 抽样缩小过，
+ * 放置的源矩形按原图给。
+ */
+export interface TerminalImage {
+  readonly id: number;
+  readonly width: number;
+  readonly height: number;
+  readonly sourceWidth: number;
+  readonly sourceHeight: number;
+  readonly rgba: Uint8ClampedArray<ArrayBuffer>;
+}
+
+/**
+ * 当前屏幕的图片放置（SIGO-193）：位置是屏幕格（行可为负 = 顶部滚出），偏移与尺寸按 Host 的格子像素
+ * （`cellWidth`×`cellHeight`），视图按自己的格子等比换算。`version` 变了才需要重摆。
+ */
+export interface TerminalImages {
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  readonly version: number;
+  readonly placements: readonly {
+    readonly image: TerminalImage;
+    readonly col: number;
+    readonly row: number;
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    readonly sourceX: number;
+    readonly sourceY: number;
+    readonly sourceWidth: number;
+    readonly sourceHeight: number;
+    readonly z: number;
+  }[];
 }
 
 /** 主题色（0xRRGGBB）：默认前景与 16 色调色板，按 ANSI 槽位顺序。 */

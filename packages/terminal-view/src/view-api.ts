@@ -73,6 +73,10 @@ export interface TerminalViewEvents {
   scroll: TerminalScroll;
   /** 选区变化（拖选结束、双击选词、清除）；内容为选中文本，清除时为空串。 */
   selection: string;
+  /**
+   * 终端得到 / 失去焦点（SIGO-193）：输入框聚焦且窗口在前台算得到。宿主据此给程序报焦点（DEC 1004）。
+   */
+  focus: boolean;
 }
 
 export interface TerminalViewOptions {
