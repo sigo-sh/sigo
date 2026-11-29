@@ -25,6 +25,7 @@ export function SpaceDetail({
   layout,
   loading,
   failed,
+  active,
   onRetry,
   onBack,
   onOpenTerminal,
@@ -34,6 +35,8 @@ export function SpaceDetail({
   layout: LayoutView | undefined;
   loading: boolean;
   failed: boolean;
+  /** Spaces 可见且在前台；终端页盖住它时不抢 Android 返回。 */
+  active: boolean;
   onRetry: () => void;
   onBack: () => void;
   onOpenTerminal: (reference: TerminalReference, title: string) => void;
@@ -44,12 +47,13 @@ export function SpaceDetail({
   const meta = [space.machine?.name, space.core, branch].filter(Boolean).join(" · ");
   // Android 系统返回先回 Space 列表，不直接退出 App（reviewer N4）。
   useEffect(() => {
+    if (!active) return;
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
       onBack();
       return true;
     });
     return () => back.remove();
-  }, [onBack]);
+  }, [active, onBack]);
   return (
     <FormScrollView
       className="bg-surface-grouped"

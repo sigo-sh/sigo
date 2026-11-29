@@ -69,6 +69,7 @@ describe("SpaceDetail", () => {
           layout={undefined}
           loading={false}
           failed={false}
+          active
           onRetry={() => undefined}
           onBack={onBack}
           onOpenTerminal={() => undefined}
@@ -96,6 +97,7 @@ describe("SpaceDetail", () => {
           layout={undefined}
           loading={false}
           failed={false}
+          active
           onRetry={() => undefined}
           onBack={() => undefined}
           onOpenTerminal={() => undefined}

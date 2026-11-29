@@ -169,6 +169,7 @@ function ComputerSpaces({
         layout={openedIndex >= 0 ? layouts.views[openedIndex] : undefined}
         loading={layouts.loading}
         failed={layouts.failed}
+        active={active}
         onRetry={layouts.retry}
         onBack={() => setOpened(undefined)}
         onOpenTerminal={onOpenTerminal}
