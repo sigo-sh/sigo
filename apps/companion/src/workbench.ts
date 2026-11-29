@@ -18,6 +18,7 @@ import {
   editLayout,
   HERDR_SPACE_LABEL,
   HERDR_TAB_LABEL,
+  layoutShowsTerminal,
   readLayout,
   TERMINAL_NAME_LABEL,
   type TerminalLauncher,
@@ -366,13 +367,14 @@ async function layout(
       return send(200, repositories ? { ...snapshot, repositories } : snapshot);
     }
     const { intent } = edit.data;
-    if (intent.kind === "create-terminal" && !access.mayControl())
-      return reject(403, "control_denied");
     // 关窗格/标签：end 结束里面的终端，keep（默认）保留运行并清掉共享标签，免得另一端按遗留标签挂回来。
     const closing =
       intent.kind === "close-pane" || intent.kind === "close-tab"
         ? (intent.disposition ?? "keep")
         : undefined;
+    // 会结束程序的 intent 和新建终端一样要求接管权限（ADR-0008：权限等同接管）。
+    if ((intent.kind === "create-terminal" || closing === "end") && !access.mayControl())
+      return reject(403, "control_denied");
     let closedTerminals: string[] = [];
     if (closing) {
       const before = await readLayout(documents);
@@ -388,14 +390,24 @@ async function layout(
             { ...edit.data, intent },
           )
         : await editLayout(documents, edit.data);
-    if (!access.active()) return reject(401, "session_required");
     if (result.kind === "rejected") {
+      if (!access.active()) return reject(401, "session_required");
       const [status, code] = WORKTREE_REJECTIONS[result.reason];
       return reject(status, code);
     }
-    if (result.kind === "conflict") return send(409, result.snapshot);
-    if (closing && closedTerminals.length)
-      await releaseClosedTerminals(core, closedTerminals, closing);
+    if (result.kind === "conflict") {
+      if (!access.active()) return reject(401, "session_required");
+      return send(409, result.snapshot);
+    }
+    if (closing && closedTerminals.length) {
+      // 写成功后无条件收尾：即使请求方此刻断开（access 失效），布局已经变了，遗留标签会让另一端把终端挂回。
+      // 只释放写完后不再出现在文档里的终端：同一个终端 split 到别的窗格时要保留它的标签和程序。
+      const released = closedTerminals.filter(
+        (address) => !layoutShowsTerminal(result.snapshot.value, address),
+      );
+      await releaseClosedTerminals(core, released, closing);
+    }
+    if (!access.active()) return reject(401, "session_required");
     return send(200, { snapshot: result.snapshot, obsolete: result.obsolete });
   } catch {
     if (!access.active()) return reject(401, "session_required");

@@ -20,8 +20,15 @@ export interface NewSpaceRequest {
   client: EnvironmentClient;
   environmentId: string;
   coreId: string;
+  /** 触发这次手势时保留的 id：超时重试复用同一个 id，环境按 id 去重，不会开出第二个 Space/终端。 */
+  id: string;
   /** 目标机上焦点终端的实际 cwd；不在那台 core 上时为空。 */
   cwd: string | undefined;
+}
+
+/** 同一次手势重试复用同一个 id；成功后调用方清掉，下一次手势换新 id。 */
+export function creationIdFor(previous: string | undefined): string {
+  return previous ?? crypto.randomUUID();
 }
 
 export interface CreatedSpace {
@@ -84,10 +91,9 @@ function firstPane(node: LayoutNode): string | undefined {
  */
 export async function createSpaceInLayout(
   queryClient: QueryClient,
-  { client, environmentId, coreId, cwd }: NewSpaceRequest,
+  { client, environmentId, coreId, id, cwd }: NewSpaceRequest,
 ): Promise<CreatedSpace> {
   const queryKey = layoutQuery(client, coreId).queryKey;
-  const id = crypto.randomUUID();
   const intent = newSpaceIntent(id, cwd);
   const { spaceId, paneId } = layoutIds({ id });
   let version = (await queryClient.ensureQueryData(layoutQuery(client, coreId))).version;

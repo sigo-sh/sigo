@@ -8,7 +8,7 @@ import { Button, SpaceTile, StatusDot, statusLabel, toast } from "../../ui/index
 import { clearWaitingApproval } from "../environment/remote-access.ts";
 import { computerSpaces } from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
-import { useCreateSpace } from "./create-space.ts";
+import { creationIdFor, useCreateSpace } from "./create-space.ts";
 import { useFocusedTerminalCwd } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { requestPaneFocus } from "./pane-requests.ts";
@@ -53,6 +53,8 @@ export function ComputerSpaces({
   const createSpace = useCreateSpace();
   // 连点两下只发一次：mutation 的 isPending 要等下一次渲染。
   const creating = useRef(false);
+  // 同一次手势的 id 保留到成功：响应丢失后用户再点「＋」复用同一个 id，不会建第二个 Space/终端。
+  const pendingId = useRef<string | undefined>(undefined);
   // 被拒后组头不再自己轮询；用户在这里重试时忘掉等待中的批准（被拒绝的那次），重新读这台电脑的目录、重新接入。
   async function retry() {
     if (client.target.via === "relay") clearWaitingApproval(client.target);
@@ -83,10 +85,18 @@ export function ComputerSpaces({
   function addSpace() {
     if (!targetCoreId || creating.current) return;
     creating.current = true;
+    pendingId.current = creationIdFor(pendingId.current);
     createSpace.mutate(
-      { client, environmentId, coreId: targetCoreId, cwd: targetCwd },
+      {
+        client,
+        environmentId,
+        coreId: targetCoreId,
+        id: pendingId.current,
+        cwd: targetCwd,
+      },
       {
         onSuccess: (created) => {
+          pendingId.current = undefined;
           if (created.paneId) requestPaneFocus(created.paneId);
           void navigate(spaceLink(environmentId, created.coreId, created.spaceId));
         },

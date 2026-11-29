@@ -41,8 +41,8 @@ import {
 } from "./command-palette.ts";
 import { computerSpaces } from "./computer-spaces.ts";
 import type { Computer } from "./computers.ts";
-import { useCreateSpace } from "./create-space.ts";
-import { focusedTerminalCwd } from "./focused-terminal.ts";
+import { useCreateSpace, creationIdFor } from "./create-space.ts";
+import { focusedTerminalCwd, useFocusedTerminal } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { requestPaneFocus, requestTerminalFocus, useSplitBeside } from "./pane-requests.ts";
 import {
@@ -152,6 +152,8 @@ export function CommandPalette({
   const createSpace = useCreateSpace();
   // 连点两下只发一次：mutation 的 isPending 要等下一次渲染。
   const creating = useRef(false);
+  // 同一次手势的 id 保留到成功：响应丢失后用户再点「＋」复用同一个 id，不会建第二个 Space/终端。
+  const pendingId = useRef<string | undefined>(undefined);
   const workbench = useWorkbench();
   const navigate = useNavigate();
   const settings = useSettingsLink();
@@ -192,8 +194,9 @@ export function CommandPalette({
       spaceNames,
     }),
   );
-  // 新建 Space 落在筛选出的那台电脑，「全部电脑」时落本机；组内落第一个 core。
-  const spaceHome = newSpaceTarget(computers, filtered);
+  // 新建 Space 落在筛选出的那台电脑，「全部电脑」时落本机；组内优先焦点终端所在的 core。
+  const focus = useFocusedTerminal();
+  const spaceHome = newSpaceTarget(computers, filtered, focus);
   const splitBeside = useSplitBeside();
   const canCreateTerminal = useShortcutHandled("new-terminal");
   // Web 上 ⌘, 留给浏览器，动作行也不写这个键位。
@@ -257,6 +260,7 @@ export function CommandPalette({
   function createSpaceNow() {
     if (!spaceHome || creating.current) return;
     creating.current = true;
+    pendingId.current = creationIdFor(pendingId.current);
     const { directory, coreId } = spaceHome;
     const environmentId = directory.environmentId;
     createSpace.mutate(
@@ -264,10 +268,12 @@ export function CommandPalette({
         client: computerClient(workbench, environmentId),
         environmentId,
         coreId,
+        id: pendingId.current,
         cwd: focusedTerminalCwd(environmentId, coreId),
       },
       {
         onSuccess: (created) => {
+          pendingId.current = undefined;
           if (created.paneId) requestPaneFocus(created.paneId);
           void navigate(spaceLink(environmentId, created.coreId, created.spaceId));
         },

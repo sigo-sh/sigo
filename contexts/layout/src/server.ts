@@ -2,7 +2,6 @@ import {
   layoutIds,
   layoutSnapshotSchema,
   layoutVersionSchema,
-  paneTerminals,
   type LayoutDocument,
   type LayoutEdit,
   type LayoutIntent,
@@ -520,7 +519,8 @@ export function closingTerminals(document: LayoutDocument | null, intent: Layout
   if (!space) return [];
   const tab = space.tabs.find(({ id }) => id === intent.tabId);
   if (!tab) return [];
-  if (intent.kind === "close-tab") return [...new Set(paneTerminals(space))];
+  // close-tab 只涉及这个标签里的终端；别把同一 Space 其它标签的终端一起清标签或结束（SIGO-197 review）。
+  if (intent.kind === "close-tab") return [...new Set(collectTerminalAddresses(tab.root, []))];
   const node = findLayoutNode(tab.root, intent.paneId);
   if (node?.type !== "block") return [];
   return [...new Set(collectTerminalAddresses(node, []))];

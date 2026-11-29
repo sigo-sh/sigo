@@ -174,6 +174,24 @@ describe("新建 Space 落点（SIGO-97 B7/B8）", () => {
     });
   });
 
+  test("焦点终端在第二个 core：⌘K 落那个 core（SIGO-197 review H2）", () => {
+    const twoCores = {
+      local: false,
+      directory: {
+        environmentId: "env-vps",
+        name: "vps",
+        cores: [...cores, { ...cores[0]!, coreId: "core-2", name: "second" }],
+      },
+    };
+    expect(
+      newSpaceTarget([twoCores], true, { environmentId: "env-vps", coreId: "core-2" }),
+    ).toMatchObject({ coreId: "core-2" });
+    // 焦点终端属于别的电脑：仍落这台电脑的第一个 core。
+    expect(
+      newSpaceTarget([twoCores], true, { environmentId: "env-local", coreId: "core-2" }),
+    ).toMatchObject({ coreId: "core-1" });
+  });
+
   test("落点没有目录或没有 core 时不能新建", () => {
     expect(newSpaceTarget([offline], true)).toBeUndefined();
     expect(newSpaceTarget([remote], false)).toBeUndefined();

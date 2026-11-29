@@ -62,3 +62,8 @@ export function focusedTerminalCwd(environmentId: string, coreId: string): strin
 export function useFocusedTerminalCwd(environmentId: string, coreId: string): string | undefined {
   return useSyncExternalStore(subscribe, () => focusedTerminalCwd(environmentId, coreId));
 }
+
+/** 当前焦点终端（含 core）：⌘K 新建 Space 要落在它所在的 core 上。 */
+export function useFocusedTerminal(): FocusedTerminal | undefined {
+  return useSyncExternalStore(subscribe, () => focused);
+}

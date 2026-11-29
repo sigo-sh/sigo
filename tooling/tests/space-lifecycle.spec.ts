@@ -207,6 +207,84 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
   expect(facts(address!).labels ?? {}).not.toHaveProperty("herdr.space");
 });
 
+test("两个标签的 Space：关标签 A（保留运行）只清 A 的终端标签，B 的终端和标签不变", async ({
+  page,
+}) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
+  test.setTimeout(120_000);
+  root = mkdtempSync("/tmp/sigo-space-tabs-");
+  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
+  const core = await startCore(
+    join(root, "core"),
+    "tabs-probe",
+    join(root, "herdr-core", "tabs.sock"),
+  );
+  cores.push(core);
+  const facts = (address: string) => {
+    if (!core.get) throw new Error("这条用例只跑真实 core。");
+    return core.get(address);
+  };
+  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+  const sidebar = page.locator('[data-slot="sidebar-spaces"]');
+  await expect(sidebar.getByRole("button", { name: "在这台机器新建 Space" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await sidebar.getByRole("button", { name: "在这台机器新建 Space" }).click();
+  await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({ timeout: 20_000 });
+
+  // 新建终端放到第二个标签。
+  const tabBar = page.getByRole("region", { name: "标签栏" });
+  await tabBar.getByRole("button", { name: "新建终端" }).click();
+  const dialog = page.getByRole("dialog", { name: "新建终端" });
+  await dialog.getByRole("radio", { name: /shell/ }).click();
+  await dialog.getByLabel("任务名").fill("B");
+  await dialog.getByRole("button", { name: /创建/ }).click();
+  await expect(tabBar.getByRole("tab")).toHaveCount(2, { timeout: 20_000 });
+
+  const before = (await layoutRpc(core.socketPath, "doc.get")).result as {
+    version: number;
+    value: {
+      spaces: {
+        id: string;
+        tabs: {
+          id: string;
+          name?: string;
+          root: { children: { content?: { terminal?: string } }[] };
+        }[];
+      }[];
+    };
+  };
+  const space = before.value.spaces[0]!;
+  expect(space.tabs).toHaveLength(2);
+  const [firstTab, secondTab] = space.tabs;
+  const firstAddress = firstTab?.root.children[0]?.content?.terminal;
+  const secondAddress = secondTab?.root.children[0]?.content?.terminal;
+  expect(firstAddress).toMatch(/^t\d+$/);
+  expect(secondAddress).toMatch(/^t\d+$/);
+  expect(facts(secondAddress!)).toMatchObject({
+    state: "live",
+    labels: { "herdr.space": space.id, "herdr.tab": secondTab?.id },
+  });
+
+  // 右键第一个标签关闭（保留运行）：只清它的终端标签，第二个标签的终端留在文档且标签不变。
+  await tabBar.getByRole("tab").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "关闭标签" }).click();
+  await expect(tabBar.getByRole("tab")).toHaveCount(1, { timeout: 20_000 });
+  await expect(tabBar.getByRole("tab")).toHaveText(/B/);
+  expect(facts(firstAddress!)).toMatchObject({ state: "live" });
+  expect(facts(firstAddress!).labels ?? {}).not.toHaveProperty("herdr.space");
+  expect(facts(secondAddress!)).toMatchObject({
+    state: "live",
+    labels: { "herdr.space": space.id, "herdr.tab": secondTab?.id },
+  });
+  const after = (await layoutRpc(core.socketPath, "doc.get")).result as {
+    value: { spaces: { tabs: { id: string }[] }[] };
+  };
+  expect(after.value.spaces[0]?.tabs.map(({ id }) => id)).toEqual([secondTab?.id]);
+});
+
 test("真实三端共连：Herdr App、rodeo 与 Sigo 读写同一份 herdr-app（SIGO_TEST_THREE_CLIENTS=1）", async ({
   page,
 }) => {
@@ -316,9 +394,23 @@ test("真实三端共连：Herdr App、rodeo 与 Sigo 读写同一份 herdr-app�
       labels: { "herdr.space": created.id, "herdr.tab": created.tabs[0]?.id },
     });
     expect(layout.version).toBeGreaterThan(0);
+    // 版本从实际二进制读，不写死；rodeo 的终端确实在跑。
+    const herdrVersion = execFileSync(
+      "defaults",
+      ["read", "/Applications/Herdr.app/Contents/Info.plist", "CFBundleShortVersionString"],
+      { encoding: "utf8" },
+    ).trim();
+    const rodeoVersion = execFileSync("rodeo", ["--version"], { env, encoding: "utf8" }).trim();
+    const hcVersion = execFileSync(process.env.SIGO_TEST_HC!, ["--version"], {
+      env,
+      encoding: "utf8",
+    }).trim();
+    expect(facts(rodeo.address)).toMatchObject({ state: "live" });
     console.log("三端共连", {
-      herdr: "0.1.18",
-      rodeo: rodeo.address,
+      hc: hcVersion,
+      herdr: herdrVersion,
+      rodeo: rodeoVersion,
+      rodeoTerminal: rodeo.address,
       space: created.id,
       terminal: address,
       folder: created.folder,

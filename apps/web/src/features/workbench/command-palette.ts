@@ -219,15 +219,21 @@ export function filterPaletteRows<T extends { searchText: string }>(
 
 /**
  * ⌘K「新建 Space」落在哪台电脑：侧栏筛选到一台时就是那台，「全部电脑」时是本机（Web 上就是打开的这台）。
- * 那台电脑还没读到目录或没有 core 时不能新建。组内落第一个 core（组头 `+` 会优先用当前 Space 的 core）。
+ * 那台电脑还没读到目录或没有 core 时不能新建。组内优先用焦点终端/当前 Space 所在的 core（且属于目标电脑），
+ * 否则第一个 core；这样「全局入口使用当前目标」在多 core 上也成立（SIGO-197 review）。
  */
 export function newSpaceTarget(
   visible: readonly { local: boolean; directory: Directory | undefined }[],
   filtered: boolean,
+  focus?: { environmentId: string; coreId: string },
 ): { directory: Directory; coreId: string } | undefined {
   const computer = filtered ? visible[0] : visible.find(({ local }) => local);
   const directory = computer?.directory;
-  const coreId = directory?.cores[0]?.coreId;
+  const focusedCore =
+    focus && directory?.environmentId === focus.environmentId
+      ? directory.cores.find(({ coreId }) => coreId === focus.coreId)?.coreId
+      : undefined;
+  const coreId = focusedCore ?? directory?.cores[0]?.coreId;
   if (!directory || !coreId) return undefined;
   return { directory, coreId };
 }
