@@ -3,7 +3,7 @@ import {
   terminalRendererSupported,
   type TerminalRenderer,
 } from "@sigo/terminal-renderer/client";
-import { mountTerminalView, type TerminalView } from "@sigo/terminal-view";
+import { mountTerminalView, type TerminalView, type TerminalViewHost } from "@sigo/terminal-view";
 import type {
   ControlHolder,
   TerminalControlEvent,
@@ -68,6 +68,7 @@ import {
   useTerminalFocusRequest,
 } from "./pane-requests.ts";
 import { undeliveredKey } from "./pane-status.ts";
+import { terminalViewHost } from "./terminal-gestures.ts";
 import { terminalFontReady } from "./terminal-surface.ts";
 import {
   canWrite,
@@ -755,6 +756,7 @@ export function TerminalObserver({
       grid: TerminalGrid,
       model: ScreenMirror,
       renderer: TerminalRenderer,
+      host: TerminalViewHost,
     ) {
       const { look, theme, fontFamily } = currentTerminalLook();
       const view = mountTerminalView(element, {
@@ -764,6 +766,8 @@ export function TerminalObserver({
         // Host 路径：按键与鼠标发语义化事件，由 Host 按终端此刻的模式编码（SIGO-186）。
         ...(model && { model, inputEvents: true }),
         ...(renderer && { renderer }),
+        // 选区手势与回看搜索也交给 Host（SIGO-192，与 Ghostty 一致）。
+        host,
       });
       viewer.look = look;
       // 视口留白（终端画布外的边距和横向滚动区）跟画布同底。
@@ -862,7 +866,7 @@ export function TerminalObserver({
               restoreHistoryOffset(terminal);
             } else {
               setGrid(grid);
-              mount(element, grid, mirror, renderer);
+              mount(element, grid, mirror, renderer, terminalViewHost(subscription, mirror));
             }
             if (echoed.length)
               requestAnimationFrame(() => tracer.painted(echoed, performance.now()));

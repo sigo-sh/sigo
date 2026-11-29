@@ -1,0 +1,43 @@
+import type { TerminalHostSelection } from "@sigo/terminal-host/client";
+import type { TerminalRange, TerminalViewHost } from "@sigo/terminal-view";
+
+import type { ScreenMirror, TerminalSubscription } from "./host-terminal.ts";
+
+// 终端视图的选区手势与回看搜索（SIGO-192）交给终端 Host（libghostty-vt，与 Ghostty 一致）。视图按镜像行号说话，
+// Host 按历史序号说话，这里经镜像换算（React-free）。
+
+function toView(mirror: ScreenMirror, range: TerminalHostSelection): TerminalRange {
+  return {
+    start: { row: mirror.rowOfSequence(range.start.row), col: range.start.col },
+    end: { row: mirror.rowOfSequence(range.end.row), col: range.end.col },
+    rectangle: range.rectangle,
+  };
+}
+
+export function terminalViewHost(
+  subscription: Pick<TerminalSubscription, "select" | "search">,
+  mirror: ScreenMirror,
+): TerminalViewHost {
+  return {
+    async select(gesture) {
+      const outcome = await subscription.select({
+        ...gesture,
+        row: Math.max(0, mirror.sequenceOfRow(gesture.row)),
+      });
+      if (!outcome) return null;
+      return {
+        selection: outcome.selection && toView(mirror, outcome.selection),
+        clicks: outcome.clicks,
+        ...(outcome.text !== undefined && { text: outcome.text }),
+      };
+    },
+    async search(query) {
+      const outcome = await subscription.search(query);
+      if (!outcome) return null;
+      return {
+        total: outcome.total,
+        matches: outcome.matches.map((match) => toView(mirror, match)),
+      };
+    },
+  };
+}

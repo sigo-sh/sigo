@@ -36,6 +36,8 @@ function fakeSubscription() {
     resize: ({ cols, rows }: { cols: number; rows: number }) => sent.push(["resize", cols, rows]),
     focus: (focused: boolean) => sent.push(["focus", focused]),
     release: () => sent.push(["release"]),
+    select: () => Promise.resolve(null),
+    search: () => Promise.resolve(null),
   });
   return { subscription, sent };
 }

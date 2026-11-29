@@ -1,7 +1,14 @@
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
-import { vtClose, vtFrames, vtFramesBatch, vtResize } from "./src/testing/commands.ts";
+import {
+  vtClose,
+  vtFrames,
+  vtFramesBatch,
+  vtResize,
+  vtSearch,
+  vtSelect,
+} from "./src/testing/commands.ts";
 
 // 接缝 A（SIGO-148）：公开接口跑在真实浏览器里。jsdom 没有布局，测不了格子尺寸、输入框位置与输入法事件顺序，
 // 所以用 Vitest browser mode，由 Playwright 驱动 Chromium 与 WebKit。终端状态来自终端 Host 原生差分器录的帧
@@ -15,7 +22,7 @@ export default defineConfig({
       headless: true,
       provider: playwright(),
       screenshotFailures: false,
-      commands: { vtFrames, vtFramesBatch, vtResize, vtClose },
+      commands: { vtFrames, vtFramesBatch, vtResize, vtClose, vtSelect, vtSearch },
       instances: [{ browser: "chromium" }, { browser: "webkit" }],
     },
   },

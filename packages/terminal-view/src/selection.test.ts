@@ -45,7 +45,13 @@ describe("选区", () => {
     expect(m.view.getSelection()).toBe("world\nsecond");
     expect(events).toEqual(["world\nsecond"]);
     // 高亮由渲染器画：交给它的图层带视口坐标的选区，外观带主题的选区底色。
-    expect(m.renderer.layer?.selection).toEqual({ startRow: 0, startCol: 6, endRow: 1, endCol: 5 });
+    expect(m.renderer.layer?.selection).toEqual({
+      startRow: 0,
+      startCol: 6,
+      endRow: 1,
+      endCol: 5,
+      rectangle: false,
+    });
     expect(m.renderer.last?.selectionBackground).toBe(0x00ff00);
   });
 

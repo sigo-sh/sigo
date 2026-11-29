@@ -28,6 +28,10 @@ export interface OverlayInput {
   readonly preedit: { readonly value: Preedit; readonly col: number; readonly row: number } | null;
   /** 本地预测回显（SIGO-191）；回看中不画。 */
   readonly prediction?: TerminalPrediction | null;
+  /** 亚行滚动（SIGO-192）：在 `offset` 之上再往上滚的行数（0 ≤ fraction < 1）。 */
+  readonly fraction?: number;
+  /** 视口里的搜索匹配（SIGO-192，已换成视口坐标）。 */
+  readonly matches?: { readonly spans: Uint32Array; readonly active: number } | null;
 }
 
 function rgb(r: number, g: number, b: number): number {
@@ -47,14 +51,23 @@ function codePoints(text: string): number {
   return count;
 }
 
-/** 视口顶部 `rows` 行历史（与 CanvasRenderer 相同：第 t 行是历史第 `长度 - offset + t` 行）。 */
+/** 停在两行之间（亚行滚动）：多推视口之上那一行。 */
+function between(input: OverlayInput): boolean {
+  return (input.fraction ?? 0) > 0;
+}
+
+/**
+ * 视口顶部 `rows` 行历史（与 CanvasRenderer 相同：第 t 行是历史第 `长度 - offset + t` 行）。亚行滚动时（SIGO-192）
+ * 顶上多一行：视口第 0 行之上那一行。
+ */
 function packHistory(input: OverlayInput): ExternalRendererOverlay["history"] {
-  const rows = Math.min(input.offset, input.rows);
+  const above = between(input) ? 1 : 0;
+  const rows = Math.min(input.offset, input.rows) + above;
   if (rows <= 0) return null;
   const { terminal, cols } = input;
   const cells = new Uint32Array(rows * cols * 3);
   let text = "";
-  const first = terminal.getScrollbackLength() - input.offset;
+  const first = terminal.getScrollbackLength() - input.offset - above;
   for (let row = 0; row < rows; row++) {
     const line = first + row;
     const source = line >= 0 ? terminal.getScrollbackLine(line) : null;
@@ -143,6 +156,8 @@ export function buildOverlay(input: OverlayInput): ExternalRendererOverlay {
     scrollbar: scrollbar(input),
     preedit: packPreedit(input),
     prediction: packPrediction(input),
+    scroll: between(input) ? (input.fraction ?? 0) * input.cellHeight : 0,
+    matches: input.matches ?? null,
   };
 }
 
@@ -175,6 +190,16 @@ export function sameOverlay(a: ExternalRendererOverlay, b: ExternalRendererOverl
     sameFields(a.prediction?.cursor ?? null, b.prediction?.cursor ?? null) &&
     sameFields(a.selection, b.selection) &&
     sameFields(a.link, b.link) &&
-    sameFields(a.scrollbar, b.scrollbar)
+    sameFields(a.scrollbar, b.scrollbar) &&
+    (a.scroll ?? 0) === (b.scroll ?? 0) &&
+    sameMatches(a.matches ?? null, b.matches ?? null)
   );
+}
+
+function sameMatches(
+  a: { readonly spans: Uint32Array; readonly active: number } | null,
+  b: { readonly spans: Uint32Array; readonly active: number } | null,
+): boolean {
+  if (!a || !b) return a === b;
+  return a.active === b.active && sameWords(a.spans, b.spans);
 }

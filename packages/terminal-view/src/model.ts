@@ -88,6 +88,11 @@ export interface ExternalRendererLook {
  * - `selection`：选区（闭区间，起点在前）。`link`：悬停链接所在行与列段（闭区间）。
  * - `scrollbar`：竖条左边、轨道与滑块的纵向位置（CSS 像素，与指针层命中检测同一套几何）与不透明度。
  * - `preedit`：预编辑串按格排好的字素，每个 3 个字 `[列, 行, 宽度 | 输入法选中 << 8 | 字数 << 16]`。
+ * - `scroll`（SIGO-192）：亚行滚动，视口在 `history` 之上再往上滚的 CSS 像素（不足一行）。大于 0 时 `history` 的第一行是
+ *   视口第 0 行之上那一行（渲染器把它画在视口之上，格子与字形整体下移 `scroll`，滚动条不动）。可省略（等同 0）。
+ * - `matches`（SIGO-192）：回看搜索的匹配，`spans` 每个 4 个字 `[起行, 起列, 止行, 止列]`（视口坐标，闭区间），`active`
+ *   是当前项在其中的下标（-1 = 当前项不在视口里）。可省略（等同 null）。
+ * - `selection.rectangle`（SIGO-192）：矩形选区（两端是左上与右下两角）。
  * - `prediction`（SIGO-191）：本地预测回显的字，每个 3 个字 `[列, 行, 宽度 | 字数 << 16]`（屏幕格坐标）与预测光标；
  *   渲染器按预测样式画（字 + 底部细线），光标改画在 `cursor`。回看中不推。可省略（等同 null）。
  */
@@ -102,6 +107,7 @@ export interface ExternalRendererOverlay {
     readonly startCol: number;
     readonly endRow: number;
     readonly endCol: number;
+    readonly rectangle?: boolean;
   } | null;
   readonly link: {
     readonly row: number;
@@ -123,6 +129,8 @@ export interface ExternalRendererOverlay {
     readonly text: string;
     readonly cursor: { readonly col: number; readonly row: number } | null;
   } | null;
+  readonly scroll?: number;
+  readonly matches?: { readonly spans: Uint32Array; readonly active: number } | null;
 }
 
 /**

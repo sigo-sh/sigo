@@ -1,7 +1,14 @@
 // 视图测试的服务端命令（Node 里跑，vitest.config.ts 登记）：每个测试会话一个终端 Host 原生差分器（真实
 // libghostty-vt + 差分编码，与桌面 Host 同一个 .node），浏览器把 VT 文本交过来，拿回差分帧喂给屏幕镜像。
 // SIGO-187 起视图不再本地解析 VT，测试里「写一段输出」就是走这条路。
-import { loadTerminalHost } from "@sigo/terminal-host/node";
+import type { TerminalSelectEvent } from "@sigo/terminal-host/contract";
+import {
+  loadTerminalHost,
+  readSearchResult,
+  readSelectResult,
+  type HostSearchResult,
+  type HostSelectResult,
+} from "@sigo/terminal-host/node";
 import type { BrowserCommand } from "vitest/node";
 
 type Differ = ReturnType<
@@ -60,4 +67,23 @@ export const vtResize: BrowserCommand<[session: string, cols: number, rows: numb
 /** 结束会话（测试清理）。 */
 export const vtClose: BrowserCommand<[session: string], void> = (_context, session) => {
   sessions.delete(session);
+};
+
+/** 选区手势（SIGO-192）：交给会话差分器那份 VT（与桌面 Host 同一套 libghostty-vt 手势），行是 Host 历史序号。 */
+export const vtSelect: BrowserCommand<
+  [session: string, event: TerminalSelectEvent],
+  HostSelectResult | null
+> = (_context, session, event) => {
+  const differ = sessions.get(session);
+  return differ?.select ? readSelectResult(differ.select(event)) : null;
+};
+
+/** 回看搜索（SIGO-192）：在会话差分器那份 VT 里搜。 */
+export const vtSearch: BrowserCommand<[session: string, query: string], HostSearchResult | null> = (
+  _context,
+  session,
+  query,
+) => {
+  const differ = sessions.get(session);
+  return differ?.search ? readSearchResult(differ.search(query)) : null;
 };

@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, test } from "vitest";
+
+import { mountForTest, nextFrame } from "./testing/fixture.ts";
+import type { Mounted } from "./testing/fixture.ts";
+
+// SIGO-192：回看历史按像素平滑滚动。期望值按 5 行终端写 30 行编号输出（L00..L29，25 行进历史）手算。
+
+let mounted: Mounted | undefined;
+afterEach(() => {
+  mounted?.cleanup();
+  mounted = undefined;
+});
+
+async function filled() {
+  const m = await mountForTest();
+  mounted = m;
+  await m.write(
+    Array.from({ length: 30 }, (_, index) => `L${String(index).padStart(2, "0")}`).join("\r\n"),
+  );
+  await nextFrame();
+  return m;
+}
+
+function wheel(m: Mounted, deltaY: number, deltaMode: number = WheelEvent.DOM_DELTA_PIXEL) {
+  m.renderer.container?.dispatchEvent(
+    new WheelEvent("wheel", { deltaY, deltaMode, bubbles: true, cancelable: true }),
+  );
+}
+
+describe("平滑滚动", () => {
+  test("不足一行的像素增量让视口停在两行之间：顶上多推一行历史，画面按像素下移", async () => {
+    const m = await filled();
+    const height = m.view.cellSize.height;
+    wheel(m, -height * 0.25);
+    await nextFrame();
+    expect(m.view.getScroll().offset).toBe(0);
+    // 顶上露出历史最近一行 L24 的下面四分之一。
+    expect(m.renderer.layer?.history?.rows).toBe(1);
+    expect(m.renderer.layer?.history?.text).toBe("L24");
+    expect(m.renderer.layer?.scroll).toBeCloseTo(height * 0.25, 5);
+
+    // 再滚一行半（共 1.75 行）：整行回看 1 行（视口第 0 行是 L24），再往上 0.75 行，顶上露出 L23。
+    wheel(m, -height * 1.5);
+    await nextFrame();
+    expect(m.view.getScroll().offset).toBe(1);
+    expect(m.renderer.layer?.history?.text).toBe("L23L24");
+    expect(m.renderer.layer?.scroll).toBeCloseTo(height * 0.75, 5);
+  });
+
+  test("滚回整行上时不再多推一行，停回底部时没有历史", async () => {
+    const m = await filled();
+    const height = m.view.cellSize.height;
+    wheel(m, -height * 0.5);
+    wheel(m, -height * 0.5);
+    await nextFrame();
+    expect(m.view.getScroll().offset).toBe(1);
+    expect(m.renderer.layer?.history?.text).toBe("L24");
+    expect(m.renderer.layer?.scroll).toBe(0);
+    wheel(m, height);
+    await nextFrame();
+    expect(m.view.getScroll().offset).toBe(0);
+    expect(m.renderer.layer?.history).toBeNull();
+  });
+
+  test("历史顶端停在整行上（没有更早的一行可露）", async () => {
+    const m = await filled();
+    wheel(m, -m.view.cellSize.height * 100.5);
+    await nextFrame();
+    expect(m.view.getScroll().offset).toBe(25);
+    expect(m.renderer.layer?.scroll).toBe(0);
+  });
+
+  test("按行的滚轮缓动过去：途中停在两行之间，最后落到整行", async () => {
+    const m = await filled();
+    wheel(m, -3, WheelEvent.DOM_DELTA_LINE);
+    await nextFrame();
+    const midway = m.view.getScroll().offset;
+    expect(midway).toBeLessThan(3);
+    await expect.poll(() => m.view.getScroll().offset).toBe(3);
+    await nextFrame();
+    expect(m.renderer.layer?.scroll).toBe(0);
+    expect(m.renderer.layer?.history?.text).toBe("L22L23L24");
+  });
+
+  test("回看中来了新输出：视口跟着下移，亚行位置不丢", async () => {
+    const m = await filled();
+    const height = m.view.cellSize.height;
+    wheel(m, -height * 2.5);
+    await m.write("\r\nnew1");
+    await nextFrame();
+    expect(m.view.getScroll().offset).toBe(3);
+    expect(m.renderer.layer?.scroll).toBeCloseTo(height * 0.5, 5);
+  });
+});

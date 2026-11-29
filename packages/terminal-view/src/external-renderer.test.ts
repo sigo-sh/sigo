@@ -153,7 +153,13 @@ describe("外部渲染器的交互图层", () => {
     mouseAt(document, "mousemove", at(5, 3), { buttons: 1 });
     mouseAt(document, "mouseup", at(5, 3));
     await nextFrame();
-    expect(renderer.layer?.selection).toEqual({ startRow: 1, startCol: 2, endRow: 3, endCol: 5 });
+    expect(renderer.layer?.selection).toEqual({
+      startRow: 1,
+      startCol: 2,
+      endRow: 3,
+      endCol: 5,
+      rectangle: false,
+    });
     mouseAt(screen, "mousedown", at(0, 0));
     mouseAt(document, "mouseup", at(0, 0));
     await nextFrame();

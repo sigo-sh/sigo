@@ -9,7 +9,12 @@
 // - 它真正有价值的部分（两端坐标、取文本、视口换算）不到两百行；渲染器只经四个方法读选区，
 //   自写的选区模型按同样形状交给画面（`PointerPaint.setSelection`）即可，不必构造它。
 import type { TerminalModel } from "../model.ts";
-import type { TerminalMouseEvent } from "../view-api.ts";
+import type {
+  TerminalMouseEvent,
+  TerminalSelectGesture,
+  TerminalSelectOutcome,
+  TerminalViewHost,
+} from "../view-api.ts";
 import type { CellPoint } from "./cells.ts";
 import { ContextMenuPrep } from "./context-menu.ts";
 import { LinkHover } from "./link-hover.ts";
@@ -22,6 +27,7 @@ import { offsetForDrag, offsetForTrackClick, onThumb, scrollbarGeometry } from "
 import type { ScrollbarGeometry } from "./scrollbar.ts";
 import { Selection } from "./selection.ts";
 import type { ViewportSelection } from "./selection.ts";
+import { smartRangeAt } from "./smart-word.ts";
 
 export interface PointerHost {
   readonly root: HTMLElement;
@@ -33,6 +39,8 @@ export interface PointerHost {
   readonly paint: PointerPaint;
   terminal(): TerminalModel;
   offset(): number;
+  /** 亚行滚动（SIGO-192）：在 `offset` 之上再往上滚的行数（0 ≤ fraction < 1），画面整体下移这么多。 */
+  fraction(): number;
   setOffset(offset: number): void;
   rows(): number;
   cols(): number;
@@ -43,6 +51,8 @@ export interface PointerHost {
   emitSelection(text: string): void;
   /** 鼠标上报，算用户输入：语义化事件（SIGO-186），字节由终端 Host 按程序要的上报格式编码。 */
   emitMouse(event: TerminalMouseEvent): void;
+  /** 终端 Host 的选区手势（SIGO-192）；没有时按本地规则选。 */
+  gestures(): TerminalViewHost | undefined;
 }
 
 type Drag =
@@ -51,6 +61,11 @@ type Drag =
       /** 按下前是否已有选区：单击清除时据此决定要不要发空选区事件。 */
       readonly hadSelection: boolean;
       moved: boolean;
+      /** 这次手势交给终端 Host 算（SIGO-192）；否则按本地规则。 */
+      readonly host: boolean;
+      /** 矩形 / 选命令输出的修饰键（按下时定）。 */
+      readonly rectangle: boolean;
+      readonly output: boolean;
     }
   | { readonly kind: "report"; readonly button: number }
   | {
@@ -139,8 +154,13 @@ export class PointerController {
    * 滚轮：程序开了鼠标上报且没按 Shift 时编码成滚轮上报并返回 true，视图不再滚动或换方向键。
    * `lines` 是已换算的整行数，负数向上。
    */
+  /** 这次滚轮会被换成鼠标上报（程序开了上报且没按 Shift）。 */
+  reportsWheel(event: WheelEvent): boolean {
+    return !event.shiftKey && this.#reporting();
+  }
+
   wheel(event: WheelEvent, lines: number): boolean {
-    if (event.shiftKey || !this.#reporting()) return false;
+    if (!this.reportsWheel(event)) return false;
     const button = lines < 0 ? 64 : 65;
     for (let index = 0; index < Math.min(Math.abs(lines), MAX_WHEEL_REPORTS); index++) {
       this.#report(event, "press", button);
@@ -195,14 +215,23 @@ export class PointerController {
     this.#host.input.removeEventListener("copy", this.#onCopy);
   }
 
+  /** 指针下的视口格（亚行滚动时画面下移了 `fraction` 行，顶上露出的那一行是第 -1 行）。 */
   #cellAt(event: MouseEvent): { col: number; row: number } {
+    const { x, y } = this.#position(event);
+    const top = this.#host.fraction() > 0 ? -1 : 0;
+    return {
+      col: Math.max(0, Math.min(this.#host.cols() - 1, Math.floor(x))),
+      row: Math.max(top, Math.min(this.#host.rows() - 1, Math.floor(y))),
+    };
+  }
+
+  /** 指针在视口里按格算的位置（带格内小数；未夹取）。 */
+  #position(event: MouseEvent): { x: number; y: number } {
     const rect = this.#host.canvas.getBoundingClientRect();
     const { width, height } = this.#host.paint.getMetrics();
-    const col = Math.floor((event.clientX - rect.left) / width);
-    const row = Math.floor((event.clientY - rect.top) / height);
     return {
-      col: Math.max(0, Math.min(this.#host.cols() - 1, col)),
-      row: Math.max(0, Math.min(this.#host.rows() - 1, row)),
+      x: (event.clientX - rect.left) / width,
+      y: (event.clientY - rect.top) / height - this.#host.fraction(),
     };
   }
 
@@ -291,13 +320,112 @@ export class PointerController {
     const point = this.#pointAt(event);
     if ((event.metaKey || (!mac && event.ctrlKey)) && this.#links.open(point)) return;
     const hadSelection = this.#selection.text() !== "";
+    // Ghostty：macOS 按 Option 拖成矩形，其余平台 Ctrl/⌘ + Alt；三击时按 Ctrl/⌘ 选命令输出。
+    const rectangle = mac ? event.altKey : (event.ctrlKey || event.metaKey) && event.altKey;
+    const output = mac ? event.metaKey : event.ctrlKey || event.metaKey;
+    const shiftExtend = event.shiftKey && this.#selection.hasSelection();
+    if (this.#host.gestures() && !shiftExtend) {
+      // 交给终端 Host（SIGO-192）：连击数、按词 / 按行、半格规则都按 Ghostty 算，结果回来再画。
+      this.#gesture("press", event, point, { rectangle, output });
+      this.#startDrag({
+        kind: "select",
+        hadSelection,
+        moved: false,
+        host: true,
+        rectangle,
+        output,
+      });
+      return;
+    }
     if (event.detail === 2) this.#selection.selectWord(point);
     else if (event.detail >= 3) this.#selection.selectLine(point.row);
-    else if (event.shiftKey && this.#selection.hasSelection()) this.#selection.extendTo(point);
+    else if (shiftExtend) this.#selection.extendTo(point);
     else this.#selection.set(point, point);
     this.#host.requestRender();
-    this.#startDrag({ kind: "select", hadSelection, moved: event.detail >= 2 || event.shiftKey });
+    this.#startDrag({
+      kind: "select",
+      hadSelection,
+      moved: event.detail >= 2 || event.shiftKey,
+      host: false,
+      rectangle,
+      output,
+    });
   };
+
+  /** 已发出、按序号排的手势（Host 按序回；只认比已应用的更新的结果）。 */
+  #gestureSeq = 0;
+  #appliedGesture = 0;
+  /** 最近一次按下是双击且落在 URL / 路径上：选区换成整段（Ghostty Surface 的双击规则），复制按镜像读。 */
+  #smart = false;
+
+  /** 把一次手势交给终端 Host，结果回来后按序应用。 */
+  #gesture(
+    action: TerminalSelectGesture["action"],
+    event: MouseEvent | null,
+    point: CellPoint,
+    modifiers: { rectangle: boolean; output: boolean },
+    after?: (outcome: TerminalSelectOutcome) => void,
+  ) {
+    const host = this.#host.gestures();
+    if (!host) return;
+    const rows = this.#host.rows();
+    const cols = this.#host.cols();
+    const position = event
+      ? this.#position(event)
+      : { x: point.col + 0.5, y: point.row - this.#selection.toAbsolute(0, 0).row + 0.5 };
+    const seq = ++this.#gestureSeq;
+    void host
+      .select({
+        action,
+        row: Math.max(0, point.row),
+        col: point.col,
+        x: Math.max(0, Math.min(cols - 0.001, position.x)),
+        y: Math.max(0, Math.min(rows - 0.001, position.y)),
+        rows,
+        ...(event && { time: event.timeStamp }),
+        rectangle: modifiers.rectangle,
+        output: modifiers.output,
+      })
+      .then((outcome) => {
+        if (!outcome || seq < this.#appliedGesture) return;
+        this.#appliedGesture = seq;
+        this.#applyOutcome(action, point, outcome);
+        after?.(outcome);
+      });
+  }
+
+  #applyOutcome(
+    action: TerminalSelectGesture["action"],
+    point: CellPoint,
+    outcome: TerminalSelectOutcome,
+  ) {
+    if (action === "press") {
+      this.#smart = false;
+      const smart = outcome.clicks === 2 ? smartRangeAt(this.#host.terminal(), point) : null;
+      if (smart) {
+        this.#smart = true;
+        this.#selection.set(
+          { row: point.row, col: smart.startCol },
+          { row: point.row, col: smart.endCol },
+        );
+      } else if (outcome.selection) this.#applyRange(outcome.selection);
+      else this.#selection.clear();
+    } else if (outcome.selection && (action === "drag" || !this.#smart)) {
+      if (action === "drag") this.#smart = false;
+      this.#applyRange(outcome.selection);
+    }
+    if (action === "release" && outcome.text !== undefined && !this.#smart)
+      this.#selection.setHostText(outcome.text);
+    this.#host.requestRender();
+  }
+
+  #applyRange(range: NonNullable<TerminalSelectOutcome["selection"]>) {
+    this.#selection.set(
+      { row: range.start.row, col: range.start.col },
+      { row: range.end.row, col: range.end.col },
+      range.rectangle,
+    );
+  }
 
   #startDrag(drag: Drag) {
     this.#endDrag();
@@ -351,8 +479,11 @@ export class PointerController {
       return;
     }
     drag.moved = true;
-    this.#selection.extendTo(this.#pointAt(event));
-    this.#host.requestRender();
+    if (drag.host) this.#gesture("drag", event, this.#pointAt(event), drag);
+    else {
+      this.#selection.extendTo(this.#pointAt(event));
+      this.#host.requestRender();
+    }
     const rect = this.#host.canvas.getBoundingClientRect();
     if (event.clientY < rect.top) this.#startAutoScroll(-1);
     else if (event.clientY > rect.bottom) this.#startAutoScroll(1);
@@ -366,11 +497,13 @@ export class PointerController {
     const timer = setInterval(() => {
       const host = this.#host;
       host.setOffset(host.offset() - direction);
-      this.#selection.extendTo(
+      const edge =
         direction < 0
           ? this.#selection.toAbsolute(0, 0)
-          : this.#selection.toAbsolute(host.rows() - 1, host.cols() - 1),
-      );
+          : this.#selection.toAbsolute(host.rows() - 1, host.cols() - 1);
+      const drag = this.#drag;
+      if (drag?.kind === "select" && drag.host) this.#gesture("drag", null, edge, drag);
+      else this.#selection.extendTo(edge);
       host.requestRender();
     }, AUTO_SCROLL_INTERVAL_MS);
     this.#autoScroll = { timer, direction };
@@ -392,6 +525,21 @@ export class PointerController {
     }
     if (drag.kind === "scrollbar") {
       this.#host.requestRender();
+      return;
+    }
+    if (drag.host) {
+      // Host 回来的松开结果带此刻的选区与复制文字；单击（没拖、单击）时选区已在按下时清掉。
+      this.#gesture("release", event, this.#pointAt(event), drag, (outcome) => {
+        const text = this.#selection.text();
+        if (!this.#selection.hasSelection() || (!drag.moved && outcome.clicks < 2)) {
+          if (this.#selection.hasSelection()) this.#selection.clear();
+          this.#host.requestRender();
+          if (drag.hadSelection) this.#host.emitSelection("");
+          return;
+        }
+        this.#host.emitSelection(text);
+        if (text) navigator.clipboard?.writeText(text).catch(() => undefined);
+      });
       return;
     }
     if (!drag.moved) {

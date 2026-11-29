@@ -73,6 +73,61 @@ export interface TerminalViewEvents {
   scroll: TerminalScroll;
   /** 选区变化（拖选结束、双击选词、清除）；内容为选中文本，清除时为空串。 */
   selection: string;
+  /** 回看搜索的状态变了（SIGO-192）：结果到了、换了当前项、结束。 */
+  search: TerminalSearchState;
+}
+
+/**
+ * 一次选区手势（SIGO-192），交给终端 Host 按 Ghostty 的规则算。`row` 是视图行号（镜像行号：历史 0..长度-1 之后接
+ * 屏幕行），`col` 是列；`x` / `y` 是视口里按格算的位置（带格内小数）；`rows` 是视口行数；`time` 是事件时间戳（毫秒，
+ * 连击判断）；`rectangle` 拖成矩形；`output` 三击选命令输出。
+ */
+export interface TerminalSelectGesture {
+  readonly action: "press" | "drag" | "release";
+  readonly row: number;
+  readonly col: number;
+  readonly x: number;
+  readonly y: number;
+  readonly rows: number;
+  readonly time?: number;
+  readonly rectangle?: boolean;
+  readonly output?: boolean;
+}
+
+/** Host 给的一段选区或一个搜索匹配（视图行号，两端都含、起点在前）。 */
+export interface TerminalRange {
+  readonly start: { readonly row: number; readonly col: number };
+  readonly end: { readonly row: number; readonly col: number };
+  readonly rectangle: boolean;
+}
+
+/** 选区手势的结果：此刻的选区、连击数；松开时带复制文字（Ghostty 的写法：软换行接回）。 */
+export interface TerminalSelectOutcome {
+  readonly selection: TerminalRange | null;
+  readonly clicks: number;
+  readonly text?: string | undefined;
+}
+
+/** 回看搜索的结果：总数与最新的若干个匹配（最新在前）。 */
+export interface TerminalSearchOutcome {
+  readonly total: number;
+  readonly matches: readonly TerminalRange[];
+}
+
+/**
+ * 终端 Host 的只读能力（SIGO-192）：选区手势与回看搜索用 libghostty-vt 算，与 Ghostty 一致。宿主负责在视图行号与
+ * Host 的历史序号之间换算（镜像的 `sequenceOfRow` / `rowOfSequence`）。不给时视图退回本地按格 / 按词选区，没有搜索。
+ */
+export interface TerminalViewHost {
+  select(gesture: TerminalSelectGesture): Promise<TerminalSelectOutcome | null>;
+  search(query: string): Promise<TerminalSearchOutcome | null>;
+}
+
+/** 回看搜索的状态：关键词、总数（Host 搜到的全部）、当前项（最新为 0，往旧数；没有为 null）。 */
+export interface TerminalSearchState {
+  readonly query: string;
+  readonly total: number;
+  readonly index: number | null;
 }
 
 export interface TerminalViewOptions {
@@ -96,6 +151,8 @@ export interface TerminalViewOptions {
    * 画面内容由持有方直接喂给渲染器（与镜像同一份差分帧）。
    */
   renderer: ExternalTerminalRenderer;
+  /** 终端 Host 的选区手势与回看搜索（SIGO-192）。 */
+  host?: TerminalViewHost;
 }
 
 export interface TerminalView {
@@ -136,6 +193,15 @@ export interface TerminalView {
   /** 当前选中的文本；没有选区时为空串。 */
   getSelection(): string;
   clearSelection(): void;
+  /**
+   * 回看搜索（SIGO-192）：在 Host 里搜历史与屏幕（ASCII 不分大小写），高亮视口里的匹配，当前项是最新的那个并滚到可见。
+   * 输出继续时结果跟着刷新。空串等同 {@link clearSearch}。没有 `host` 时总数恒 0。
+   */
+  search(query: string): Promise<TerminalSearchState>;
+  /** 换到下一个（`1`，更旧）或上一个（`-1`，更新）匹配并滚到可见，首尾循环。 */
+  searchStep(direction: 1 | -1): TerminalSearchState;
+  /** 结束搜索：撤掉高亮。 */
+  clearSearch(): void;
   on<K extends keyof TerminalViewEvents>(
     type: K,
     listener: (payload: TerminalViewEvents[K]) => void,

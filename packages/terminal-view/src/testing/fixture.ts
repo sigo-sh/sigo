@@ -2,6 +2,7 @@
 // 写的 VT 文本录出（testing/commands.ts）；画面交给记录用的渲染器替身，断言读它收到的外观与交互图层。
 import { ScreenMirror } from "@sigo/terminal-host/client";
 import { decodeHostFrame } from "@sigo/terminal-host/contract";
+import type { TerminalSelectEvent } from "@sigo/terminal-host/contract";
 import { commands } from "vitest/browser";
 
 import { mountTerminalView } from "../index.ts";
@@ -14,6 +15,7 @@ import type {
   TerminalView,
   TerminalViewOptions,
 } from "../index.ts";
+import type { TerminalRange, TerminalViewHost } from "../index.ts";
 import type { VtFrames } from "./commands.ts";
 
 declare module "vitest/browser" {
@@ -27,6 +29,18 @@ declare module "vitest/browser" {
     ): Promise<VtFrames[]>;
     vtResize(session: string, cols: number, rows: number): Promise<VtFrames>;
     vtClose(session: string): Promise<void>;
+    vtSelect(
+      session: string,
+      event: TerminalSelectEvent,
+    ): Promise<{
+      selection: TerminalRange | null;
+      clicks: number;
+      text?: string;
+    } | null>;
+    vtSearch(
+      session: string,
+      query: string,
+    ): Promise<{ total: number; matches: TerminalRange[] } | null>;
   }
 }
 
@@ -111,9 +125,14 @@ export async function mountForTest(
     renderer?: RecordingRenderer;
     /** 挂视图之前就写进终端的输出（挂上时已有的内容）。 */
     initial?: string;
+    /**
+     * 接上终端 Host 的选区手势与回看搜索（SIGO-192）：交给同一个会话差分器那份 VT（与桌面 Host 同一套 libghostty-vt），
+     * 行号经镜像在视图行号与 Host 序号之间换算（与工作台一致）。
+     */
+    withHost?: boolean;
   } = {},
 ): Promise<Mounted> {
-  const { model, renderer: given, initial = "", ...rest } = options;
+  const { model, renderer: given, initial = "", withHost = false, ...rest } = options;
   const cols = rest.cols ?? 20;
   const rows = rest.rows ?? 5;
   const session = `view-${crypto.randomUUID()}`;
@@ -139,6 +158,35 @@ export async function mountForTest(
   if (first?.kind === "unavailable") throw new Error(`没有终端 Host 原生模块：${first.reason}`);
   if (mirror && first)
     for (const base64 of first.frames) mirror.apply(decodeHostFrame(decodeBase64(base64)));
+  const toView = (range: TerminalRange): TerminalRange =>
+    mirror
+      ? {
+          start: { row: mirror.rowOfSequence(range.start.row), col: range.start.col },
+          end: { row: mirror.rowOfSequence(range.end.row), col: range.end.col },
+          rectangle: range.rectangle,
+        }
+      : range;
+  const terminalHost: TerminalViewHost | undefined =
+    withHost && mirror
+      ? {
+          async select(gesture) {
+            const outcome = await commands.vtSelect(session, {
+              ...gesture,
+              row: mirror.sequenceOfRow(gesture.row),
+            });
+            return (
+              outcome && {
+                ...outcome,
+                selection: outcome.selection && toView(outcome.selection),
+              }
+            );
+          },
+          async search(query) {
+            const outcome = await commands.vtSearch(session, query);
+            return outcome && { total: outcome.total, matches: outcome.matches.map(toView) };
+          },
+        }
+      : undefined;
   view = mountTerminalView(host, {
     cols,
     rows,
@@ -146,6 +194,7 @@ export async function mountForTest(
     ...rest,
     model: model ?? (mirror as ScreenMirror),
     renderer,
+    ...(terminalHost && { host: terminalHost }),
   });
   const mounted = view;
   const inputs: TerminalInput[] = [];

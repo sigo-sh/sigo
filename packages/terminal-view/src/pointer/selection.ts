@@ -13,12 +13,13 @@ export interface SelectionViewport {
   cols(): number;
 }
 
-/** 渲染器读取选区用的视口坐标（闭区间）。 */
+/** 渲染器读取选区用的视口坐标（闭区间）；`rectangle` 时两端是左上与右下两角（SIGO-192）。 */
 export interface ViewportSelection {
   startCol: number;
   startRow: number;
   endCol: number;
   endRow: number;
+  rectangle: boolean;
 }
 
 /** CanvasRenderer 实际调用的选区接口。 */
@@ -36,6 +37,10 @@ export class Selection {
   readonly #dirtyRows = new Set<number>();
   #anchor: CellPoint | null = null;
   #head: CellPoint | null = null;
+  /** 矩形选区（SIGO-192，Host 的手势给出）。 */
+  #rectangle = false;
+  /** Host 按 Ghostty 的写法给的复制文字（软换行接回）；选区一变就作废，退回按镜像读。 */
+  #hostText: string | undefined;
 
   readonly renderTarget: SelectionRenderTarget = {
     hasSelection: () => this.hasSelection(),
@@ -53,8 +58,22 @@ export class Selection {
   }
 
   text(): string {
+    if (this.#hostText !== undefined && this.hasSelection()) return this.#hostText;
     const range = this.#range();
-    return range ? readText(this.#viewport.terminal(), range.start, range.end) : "";
+    if (!range) return "";
+    const terminal = this.#viewport.terminal();
+    if (!this.#rectangle) return readText(terminal, range.start, range.end);
+    const left = Math.min(range.start.col, range.end.col);
+    const right = Math.max(range.start.col, range.end.col);
+    const lines: string[] = [];
+    for (let row = range.start.row; row <= range.end.row; row++)
+      lines.push(readText(terminal, { row, col: left }, { row, col: right }));
+    return lines.join("\n");
+  }
+
+  /** 记下 Host 给的复制文字（与当前选区对应，SIGO-192）。 */
+  setHostText(text: string): void {
+    this.#hostText = text;
   }
 
   /** 视口行列转绝对位置。 */
@@ -63,16 +82,18 @@ export class Selection {
     return { row: scrollback + viewportRow - this.#viewport.offset(), col };
   }
 
-  set(anchor: CellPoint, head: CellPoint): void {
+  set(anchor: CellPoint, head: CellPoint, rectangle = false): void {
     this.#markDirty();
     this.#anchor = anchor;
     this.#head = head;
+    this.#rectangle = rectangle;
+    this.#hostText = undefined;
     this.#markDirty();
   }
 
   extendTo(head: CellPoint): void {
     if (!this.#anchor) return;
-    this.set(this.#anchor, head);
+    this.set(this.#anchor, head, this.#rectangle);
   }
 
   selectWord(at: CellPoint): void {
@@ -106,6 +127,8 @@ export class Selection {
     this.#markDirty();
     this.#anchor = null;
     this.#head = null;
+    this.#rectangle = false;
+    this.#hostText = undefined;
   }
 
   #range(): { start: CellPoint; end: CellPoint } | null {
@@ -125,15 +148,17 @@ export class Selection {
     let startCol = range.start.col;
     let endCol = range.end.col;
     if (endRow < 0 || startRow > last) return null;
+    const rectangle = this.#rectangle;
+    // 矩形选区越出视口时只裁行，列不变。
     if (startRow < 0) {
       startRow = 0;
-      startCol = 0;
+      if (!rectangle) startCol = 0;
     }
     if (endRow > last) {
       endRow = last;
-      endCol = this.#viewport.cols() - 1;
+      if (!rectangle) endCol = this.#viewport.cols() - 1;
     }
-    return { startCol, startRow, endCol, endRow };
+    return { startCol, startRow, endCol, endRow, rectangle };
   }
 
   #markDirty() {
