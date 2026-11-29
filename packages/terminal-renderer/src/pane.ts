@@ -1,0 +1,271 @@
+import type {
+  RenderedEvent,
+  TerminalRenderer,
+  TerminalRendererEvent,
+  TerminalRendererLook,
+  TerminalRendererOptions,
+  TerminalRendererStatus,
+} from "./client-types.ts";
+// 单个窗格的渲染器（主线程一侧）：在视图给的容器里建画布、按外观定像素尺寸，画布、外观、差分帧都带窗格号
+// 经渲染宿主发给共用的 Worker；Worker 回来的事件按窗格号分到这里。
+import type { RendererBackend, RendererEvent, RendererLook, RendererRequest } from "./contract.ts";
+import { watchDevicePixelRatio } from "./dpr.ts";
+import { pageFontFaces } from "./fonts.ts";
+
+/** 容器 → 画在里面的渲染器（开发埋点按页面元素找窗格）。 */
+const attached = new WeakMap<Element, TerminalRenderer>();
+
+/**
+ * 读某个终端视图画上的屏幕文字：`element` 是画布或装画布的容器。不是新渲染器的画面时返回 undefined。
+ * 常驻开发埋点（工作台挂在 `window.sigoTerminalHost.screenText`）：验收读画面不再靠拦截 2D 画布的 fillText。
+ */
+export function readTerminalRendererText(element: Element): Promise<string | undefined> {
+  const renderer =
+    attached.get(element) ?? (element.parentElement && attached.get(element.parentElement));
+  return renderer ? renderer.readText() : Promise.resolve(undefined);
+}
+
+/** 窗格在宿主里登记的回调。 */
+export interface PaneSink {
+  onEvent(event: RendererEvent): void;
+}
+
+/** status 兑现之前的占位。 */
+function ignoreStatus(_status: TerminalRendererStatus) {}
+
+export interface PaneWiring {
+  readonly pane: number;
+  readonly options: Omit<TerminalRendererOptions, "host">;
+  readonly backend: Promise<RendererBackend | undefined>;
+  post(request: RendererRequest, transfer?: Transferable[]): void;
+  loadLocalFonts(family: string): Promise<void>;
+  register(sink: PaneSink): void;
+  unregister(): void;
+}
+
+/** Worker 事件 → 交给窗格使用方的事件（去掉窗格号）。 */
+function toPaneEvent(message: RendererEvent): TerminalRendererEvent | undefined {
+  switch (message.kind) {
+    case "ready":
+      return { kind: "ready" };
+    case "unavailable":
+      return { kind: "unavailable", reason: message.reason };
+    case "error":
+      return { kind: "error", message: message.message };
+    case "rendered": {
+      const { pane: _pane, ...rest } = message;
+      return rest;
+    }
+    case "backend":
+    case "text":
+      return undefined;
+  }
+}
+
+/** 在宿主上开一个窗格：画布、外观、差分帧都带窗格号发给共用的 Worker。 */
+export function openPane(wiring: PaneWiring): TerminalRenderer {
+  const { pane, options } = wiring;
+  let container: HTMLElement | undefined;
+  let canvas: HTMLCanvasElement | undefined;
+  /** 画布当前的像素尺寸（WebGL2 下由 Worker 改宽高，主线程的画布元素读不到）。 */
+  let pixels: { width: number; height: number } | undefined;
+  let opened = false;
+  let lastLook: TerminalRendererLook | undefined;
+  let disposed = false;
+  /** 宿主选定的后端；兑现之前不建画布（WebGPU 换画布、WebGL2 改尺寸，两种做法要先知道是哪种）。 */
+  let backend: RendererBackend | undefined;
+  let backendKnown = false;
+  /** 发给 Worker 的这个窗格的消息数，与 rendered 事件的 seq 对照。 */
+  let sent = 0;
+  let lastRendered: RenderedEvent | undefined;
+  let failure: Error | undefined;
+  const waiters: {
+    target: number;
+    resolve(event: RenderedEvent): void;
+    reject(error: Error): void;
+  }[] = [];
+  let nextRead = 0;
+  const reads = new Map<number, (text: string) => void>();
+  let fontFamily: string | undefined;
+  let fonts: RendererLook["fonts"] = [];
+  let stopWatchingDpr: (() => void) | undefined;
+  /** 窗格开出来（open）之前要发的消息。 */
+  const queued: { request: RendererRequest; transfer: Transferable[] }[] = [];
+  let settle: (status: TerminalRendererStatus) => void = ignoreStatus;
+  const status = new Promise<TerminalRendererStatus>((resolve) => {
+    settle = resolve;
+  });
+
+  const post = (request: RendererRequest, transfer: Transferable[] = []) => {
+    sent += 1;
+    wiring.post(request, transfer);
+  };
+
+  const send = (request: RendererRequest, transfer: Transferable[] = []) => {
+    if (disposed) return;
+    if (opened) post(request, transfer);
+    else queued.push({ request, transfer });
+  };
+
+  const settleWaiters = () => {
+    for (let index = waiters.length - 1; index >= 0; index -= 1) {
+      const waiter = waiters[index];
+      if (!waiter) continue;
+      if (failure) waiter.reject(failure);
+      else if (lastRendered && lastRendered.seq >= waiter.target) waiter.resolve(lastRendered);
+      else continue;
+      waiters.splice(index, 1);
+    }
+  };
+
+  wiring.register({
+    onEvent(message) {
+      if (message.kind === "text") {
+        reads.get(message.id)?.(message.text);
+        reads.delete(message.id);
+        return;
+      }
+      const event = toPaneEvent(message);
+      if (!event) return;
+      if (event.kind === "ready") settle({ kind: "ready" });
+      if (event.kind === "unavailable") {
+        settle({ kind: "unavailable", reason: event.reason });
+        failure = new Error(`渲染器不可用：${event.reason}`);
+        for (const resolve of reads.values()) resolve("");
+        reads.clear();
+      }
+      if (event.kind === "error") failure = new Error(event.message);
+      if (event.kind === "rendered") lastRendered = event;
+      settleWaiters();
+      options.onEvent?.(event);
+    },
+  });
+
+  const open = (offscreen: OffscreenCanvas) => {
+    post({ kind: "open", pane, canvas: offscreen, report: options.report ?? false }, [offscreen]);
+    opened = true;
+    for (const { request, transfer } of queued.splice(0)) post(request, transfer);
+  };
+
+  /** 新建一块画布挂进容器，返回转成的 OffscreenCanvas。 */
+  const freshCanvas = (width: number, height: number) => {
+    const next = document.createElement("canvas");
+    next.width = width;
+    next.height = height;
+    next.style.display = "block";
+    container?.replaceChildren(next);
+    canvas = next;
+    pixels = { width, height };
+    return next.transferControlToOffscreen();
+  };
+
+  /** 按外观定画布：CSS 尺寸每次都跟上；像素尺寸变了 WebGPU 换一块新画布，WebGL2 让 Worker 改尺寸。 */
+  const placeCanvas = (look: TerminalRendererLook) => {
+    if (!container || !backendKnown || disposed) return;
+    const width = Math.max(1, Math.round(look.cols * look.cellWidth * look.dpr));
+    const height = Math.max(1, Math.round(look.rows * look.cellHeight * look.dpr));
+    if (!canvas) {
+      const offscreen = freshCanvas(width, height);
+      if (opened) send({ kind: "canvas", pane, canvas: offscreen }, [offscreen]);
+      else open(offscreen);
+    } else if (pixels?.width !== width || pixels.height !== height) {
+      if (backend === "webgl2") {
+        pixels = { width, height };
+        send({ kind: "resize", pane, width, height });
+      } else {
+        const offscreen = freshCanvas(width, height);
+        send({ kind: "canvas", pane, canvas: offscreen }, [offscreen]);
+      }
+    }
+    if (canvas) {
+      canvas.style.width = `${look.cols * look.cellWidth}px`;
+      canvas.style.height = `${look.rows * look.cellHeight}px`;
+    }
+  };
+
+  void wiring.backend.then((chosen) => {
+    backend = chosen;
+    backendKnown = true;
+    if (disposed) return;
+    if (!chosen) {
+      // 宿主不可用：Worker 已经（或将会）报 unavailable；这里兜底，免得 status 一直悬着。
+      settle({ kind: "unavailable", reason: "没有 WebGPU，也没有 WebGL2" });
+      return;
+    }
+    if (lastLook) placeCanvas(lastLook);
+  });
+
+  const configure = (look: TerminalRendererLook) => {
+    lastLook = look;
+    if (look.fontFamily !== fontFamily) {
+      fontFamily = look.fontFamily;
+      fonts = pageFontFaces(look.fontFamily);
+      void wiring.loadLocalFonts(look.fontFamily);
+    }
+    placeCanvas(look);
+    const { cols: _cols, rows: _rows, ...rest } = look;
+    send({ kind: "look", pane, look: { ...rest, fonts } });
+  };
+
+  const renderer: TerminalRenderer = {
+    status,
+    attach(target) {
+      if (container || disposed) throw new Error("渲染器已接过容器");
+      container = target;
+      attached.set(target, renderer);
+      // DPR 变了（跨屏、缩放）：按新 DPR 重定画布像素尺寸并重新光栅，不等视图下一次推外观。
+      stopWatchingDpr = watchDevicePixelRatio((dpr) => {
+        if (lastLook && lastLook.dpr !== dpr) configure({ ...lastLook, dpr });
+      });
+      if (lastLook) configure(lastLook);
+    },
+    configure,
+    whenRendered() {
+      return new Promise<RenderedEvent>((resolve, reject) => {
+        if (!options.report) {
+          reject(new Error("whenRendered 需要 report: true"));
+          return;
+        }
+        waiters.push({ target: sent, resolve, reject });
+        settleWaiters();
+      });
+    },
+    pushFrame(frame) {
+      send({ kind: "frame", pane, frame }, [frame]);
+    },
+    readText() {
+      if (disposed) return Promise.resolve("");
+      const id = nextRead;
+      nextRead += 1;
+      return new Promise<string>((resolve) => {
+        reads.set(id, resolve);
+        send({ kind: "read", pane, id });
+      });
+    },
+    overlay(state) {
+      send({ kind: "overlay", pane, overlay: state });
+    },
+    release() {
+      if (!canvas || disposed) return;
+      send({ kind: "release", pane });
+      canvas.remove();
+      canvas = undefined;
+      pixels = undefined;
+    },
+    dispose() {
+      if (disposed) return;
+      if (opened) post({ kind: "close", pane });
+      disposed = true;
+      wiring.unregister();
+      stopWatchingDpr?.();
+      failure = new Error("渲染器已释放");
+      settleWaiters();
+      for (const resolve of reads.values()) resolve("");
+      reads.clear();
+      queued.length = 0;
+      canvas?.remove();
+      settle({ kind: "unavailable", reason: "渲染器已释放" });
+    },
+  };
+  return renderer;
+}
