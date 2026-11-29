@@ -26,6 +26,13 @@ function sameLink(left: Link | null, right: Link | null): boolean {
   );
 }
 
+/** 悬停链接在视口里的一段（行与列都是视口坐标，列为闭区间）。 */
+export interface ViewportLink {
+  readonly row: number;
+  readonly startCol: number;
+  readonly endCol: number;
+}
+
 export class LinkHover {
   readonly #host: LinkHoverHost;
   readonly #tracker = new HyperlinkTracker();
@@ -57,6 +64,15 @@ export class LinkHover {
     // 同整包 Terminal：在新窗口打开，不带 opener。
     window.open(link.uri, "_blank", "noopener,noreferrer");
     return true;
+  }
+
+  /** 悬停的链接在视口里的位置（外部渲染器画下划线用，SIGO-185）；没有悬停时为 null。 */
+  get hovered(): ViewportLink | null {
+    const link = this.#hovered;
+    if (!link) return null;
+    const host = this.#host;
+    const row = link.row - host.terminal().getScrollbackLength() + host.offset();
+    return { row, startCol: link.startCol, endCol: link.endCol };
   }
 
   hover(link: Link | null): void {

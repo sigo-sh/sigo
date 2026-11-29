@@ -1,9 +1,19 @@
 // 验收：开关打开时（新渲染器），探针画面与现有渲染器并排截图一致——ASCII、16 色、256 色、真彩色、样式、
 // 光标三种形状与失焦空心框。两边吃同一份原生差分器录出的帧，截的是合成后的上屏像素，逐格比颜色。
+// 两边都用 JetBrains Mono（新渲染器内置的同一份字体文件）：现有渲染器经浏览器 Canvas 2D 光栅，新渲染器经
+// Rust 字体栈（swash，SIGO-184）光栅。
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 
-import { mountPane, prerequisites, record, saveSideBySide, shoot } from "./testing/panes.ts";
+import {
+  PROBE_FONT,
+  PROBE_THEME,
+  mountPane,
+  prerequisites,
+  record,
+  saveSideBySide,
+  shoot,
+} from "./testing/panes.ts";
 import type { Pane, Pixels } from "./testing/panes.ts";
 
 const COLS = 48;
@@ -129,13 +139,12 @@ function readCell(image: Pixels, x0: number, y0: number, x1: number, y1: number)
 
 /**
  * 两张截图逐格比：
- * - 底色（格内出现最多的像素色）：16 / 256 / 真彩色底、反显、默认底露出表面、实心光标色。两个浏览器都比。
- * - `strict` 时再比「浓墨」平均色（字色）与整格平均色（字形粗细）：Chromium 上两边同一套 Canvas 2D 光栅、
- *   同样关掉 CoreText 笔画加粗，应逐格一致。WebKit 的 Worker 画布关不掉 CoreText 加粗（没有
- *   -webkit-font-smoothing，也不认 textRendering），字形更粗、抗锯齿边缘不同，只比底色；字形与 Ghostty 对齐
- *   由 SIGO-184 的 Rust 字体栈完成（偏差记在证据里）。
+ * - 底色（格内出现最多的像素色）：16 / 256 / 真彩色底、反显、默认底露出表面、实心光标色。
+ * - 「浓墨」平均色（字色）与整格平均色（字形粗细）。SIGO-184 起新渲染器的字形由 Rust 字体栈光栅，与浏览器
+ *   无关，Chromium 与 WebKit 用同一套门槛（SIGO-182 时 WebKit 的 Worker 画布关不掉 CoreText 加粗，只比底色）。
+ *   swash 与浏览器 Canvas 2D 是两套光栅器，细横笔（如 T 的横）的抗锯齿分布不同，墨色门槛相应放宽。
  */
-function compareCells(left: Pixels, right: Pixels, strict: boolean) {
+function compareCells(left: Pixels, right: Pixels) {
   expect([right.width, right.height], "两边画布像素尺寸应相同").toEqual([left.width, left.height]);
   const cellWidth = left.width / COLS;
   const cellHeight = left.height / ROWS;
@@ -166,7 +175,7 @@ function compareCells(left: Pixels, right: Pixels, strict: boolean) {
       worstMean = Math.max(worstMean, mean);
       worstGround = Math.max(worstGround, ground);
       worstInk = Math.max(worstInk, ink);
-      if (ground > GROUND_LIMIT || (strict && (ink > INK_LIMIT || mean > MEAN_LIMIT))) {
+      if (ground > GROUND_LIMIT || ink > INK_LIMIT || mean > MEAN_LIMIT) {
         offenders.push(
           `(${col},${row}) 底色差 ${ground.toFixed(0)}，墨色差 ${ink.toFixed(0)}，平均色差 ${mean.toFixed(1)}`,
         );
@@ -181,13 +190,16 @@ function compareCells(left: Pixels, right: Pixels, strict: boolean) {
  * 反显没换、默认底没露出表面）远超这个数。
  */
 const GROUND_LIMIT = 2;
-/** 墨色差上限：浓墨像素平均色，抗锯齿边缘被 60% 门槛筛掉，同色字剩个位数差异；字色画错是几十上百。 */
-const INK_LIMIT = 24;
+/**
+ * 墨色差上限：浓墨像素平均色，抗锯齿边缘被 60% 门槛筛掉。两套光栅器在细横笔上实测最大差 29（T 的横笔），
+ * 同色字其余都在个位数；字色画错是几十上百（256 色立方错一级是 40 起，且整片格子一起错）。
+ */
+const INK_LIMIT = 36;
 /** 有墨的门槛：格内最远像素离底色不到这个数就当空白格。 */
 const INK_PRESENT = 48;
 /** 浓墨：一边到了这个数而另一边几乎没有墨，就是一边漏画（或多画）了字。 */
 const INK_STRONG = 96;
-/** 整格平均色差上限（严格模式）：字形粗细一致时两边几乎相同。 */
+/** 整格平均色差上限：字形粗细一致时两边几乎相同（实测最大 2）。 */
 const MEAN_LIMIT = 6;
 
 let skip: string | undefined;
@@ -210,11 +222,11 @@ afterEach(() => {
 
 async function mountBoth(cursorStyle: "block" | "bar" | "underline") {
   const appearance = {
-    fontFamily: "monospace",
+    fontFamily: PROBE_FONT,
     fontSize: 16,
     cursorBlink: false,
     cursorStyle,
-    theme: (await import("./testing/panes.ts")).PROBE_THEME,
+    theme: PROBE_THEME,
   };
   const canvas = await mountPane({ gpu: false, cols: COLS, rows: ROWS, appearance });
   const gpu = await mountPane({ gpu: true, cols: COLS, rows: ROWS, appearance });
@@ -229,8 +241,6 @@ async function mountBoth(cursorStyle: "block" | "bar" | "underline") {
 }
 
 const BROWSER = navigator.userAgent.includes("Chrome") ? "chromium" : "webkit";
-/** 字形粗细只在 Chromium 上要求一致（见 compareCells）。 */
-const STRICT = BROWSER === "chromium";
 
 function report(name: string, result: ReturnType<typeof compareCells>) {
   console.log(
@@ -251,7 +261,7 @@ describe("新渲染器与现有渲染器并排一致", () => {
     const left = await shoot(canvasOf(canvas));
     const right = await shoot(canvasOf(gpu));
     await saveSideBySide(`side-by-side-unfocused-${BROWSER}`, left, right);
-    const result = compareCells(left, right, STRICT);
+    const result = compareCells(left, right);
     report("失焦", result);
     expect(result.offenders).toEqual([]);
   });
@@ -267,7 +277,7 @@ describe("新渲染器与现有渲染器并排一致", () => {
       await gpu.settle();
       const right = await shoot(canvasOf(gpu));
       await saveSideBySide(`side-by-side-${style}-${BROWSER}`, left, right);
-      const result = compareCells(left, right, STRICT);
+      const result = compareCells(left, right);
       report(style, result);
       expect(result.offenders).toEqual([]);
     });

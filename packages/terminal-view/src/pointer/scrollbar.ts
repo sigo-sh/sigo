@@ -9,6 +9,8 @@ const MIN_THUMB = 20;
 const HIT_SLOP = 3;
 
 export interface ScrollbarGeometry {
+  /** 画出来的竖条左边。 */
+  readonly barLeft: number;
   readonly hitLeft: number;
   readonly trackTop: number;
   readonly trackHeight: number;
@@ -29,6 +31,7 @@ export function scrollbarGeometry(
   const thumbHeight = Math.max(MIN_THUMB, (rows / (scrollback + rows)) * trackHeight);
   const ratio = scrollback === 0 ? 0 : offset / scrollback;
   return {
+    barLeft: width - BAR_WIDTH - RIGHT_MARGIN,
     hitLeft: width - BAR_WIDTH - RIGHT_MARGIN - HIT_SLOP,
     trackTop: PADDING,
     trackHeight,
