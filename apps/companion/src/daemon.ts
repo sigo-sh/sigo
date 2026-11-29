@@ -238,7 +238,7 @@ async function runCompanion(
   const reruns = new TerminalReruns(coreSessions, environmentId);
   const observationChannels = new TerminalObservationChannels();
   // 远程 Host 通道（SIGO-189）：第一次有设备或本机浏览器要屏幕差分时加载内嵌的终端 Host（与桌面同一个原生模块），
-  // 之后复用；加载不了时通道回 503，远端退回 Companion 的终端流。
+  // 之后复用；加载不了时通道回 503，远端窗格报「终端 Host 不可用」（SIGO-187 起没有带输出的终端流可退）。
   let terminalHost: LoadedTerminalHost | undefined;
   const screens = new TerminalScreenChannels({
     host() {
