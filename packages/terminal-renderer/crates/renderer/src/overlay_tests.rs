@@ -104,6 +104,7 @@ fn selected_cells_use_the_selection_colors() {
             start_col: 1,
             end_row: 1,
             end_col: 0,
+            rectangle: false,
         }),
         ..Overlay::default()
     };
@@ -448,4 +449,153 @@ fn bad_prediction_payloads_are_rejected() {
             .set_prediction(&mut grid, &[0, 0, 1 | 1 << 16], "xy", None)
             .is_err()
     );
+}
+
+// —— SIGO-192：亚行平滑滚动、矩形选区、搜索高亮 ——
+
+/// 一行历史：两格各一个字，前景红（底默认）。
+fn history_line(text: &str) -> (Vec<u32>, String) {
+    let meta = |chars: u32| 1 << 8 | chars << 16;
+    let mut words = Vec::new();
+    for c in text.chars().take(3) {
+        let _ = c;
+        words.extend([0xff0000, 0, meta(1)]);
+    }
+    for _ in text.chars().count()..3 {
+        words.extend([0xff0000, 0, meta(0)]);
+    }
+    (words, text.chars().take(3).collect())
+}
+
+fn history(lines: &[&str]) -> (Vec<u32>, String) {
+    let mut words = Vec::new();
+    let mut text = String::new();
+    for line in lines {
+        let (w, t) = history_line(line);
+        words.extend(w);
+        text.push_str(&t);
+    }
+    (words, text)
+}
+
+#[test]
+fn partial_row_scroll_draws_the_row_above_and_reports_the_shift() {
+    let mut grid = grid();
+    let mut overlay = Overlay::default();
+    // 视口回看一行又往上滚了 5px：顶上多推一行（「pq」），视口第 0 行是历史「xy」，第 1 行是屏幕第 0 行。
+    let (words, text) = history(&["pq", "xy"]);
+    overlay.set_history(&mut grid, 2, &words, &text).unwrap();
+    overlay.set_scroll(5.0, METRICS.cell_height);
+    let scene = render(&mut grid, &overlay);
+    assert_eq!(overlay.scroll(), 5.0);
+    let cells = scene.instances();
+    assert_eq!(cells[0].rect[1], 0.0);
+    assert_eq!(cells[3].rect[1], 20.0);
+    // 视口第 1 行是屏幕的 abc，第 0 行是历史 xy（3 个字形在第 0 行之上的那一行之外）。
+    assert_eq!(overlay.viewport_text(&grid), "xy\nabc");
+    // 顶上那一行画在视口之上一格（整体下移 5px 后露出底部 5px）。
+    let above = &cells[scene.above_range()];
+    assert_eq!(above.len(), 3);
+    assert!(
+        above
+            .iter()
+            .all(|cell| cell.rect[1] == -20.0 && cell.rect[3] == 20.0)
+    );
+    let above_glyphs = scene
+        .glyphs()
+        .iter()
+        .filter(|glyph| glyph.rect[1] < 0.0)
+        .count();
+    assert_eq!(above_glyphs, 2);
+    assert!(cursor(&scene).is_empty());
+}
+
+#[test]
+fn partial_row_scroll_at_the_bottom_keeps_the_screen_in_place() {
+    let mut grid = grid();
+    let mut overlay = Overlay::default();
+    // 刚从底部往上滚了 8px：只多推顶上那一行，屏幕两行原位。
+    let (words, text) = history(&["pq"]);
+    overlay.set_history(&mut grid, 1, &words, &text).unwrap();
+    overlay.set_scroll(8.0, METRICS.cell_height);
+    let scene = render(&mut grid, &overlay);
+    assert_eq!(overlay.viewport_text(&grid), "abc");
+    assert_eq!(scene.instances()[0].rect[1], 0.0);
+    assert!(scene.glyphs().iter().any(|glyph| glyph.rect[1] < 0.0));
+    assert!(cursor(&scene).is_empty());
+}
+
+#[test]
+fn scroll_is_clamped_below_one_row_and_dropped_without_history() {
+    let mut grid = grid();
+    let mut overlay = Overlay::default();
+    overlay.set_scroll(25.0, METRICS.cell_height);
+    // 没有顶上那一行可画：不滚。
+    assert_eq!(overlay.scroll(), 0.0);
+    let (words, text) = history(&["pq"]);
+    overlay.set_history(&mut grid, 1, &words, &text).unwrap();
+    overlay.set_scroll(25.0, METRICS.cell_height);
+    assert!(overlay.scroll() < METRICS.cell_height);
+    overlay.set_scroll(-3.0, METRICS.cell_height);
+    assert_eq!(overlay.scroll(), 0.0);
+}
+
+#[test]
+fn scrollbar_stays_put_while_the_content_shifts() {
+    let mut grid = grid();
+    let overlay = Overlay {
+        scrollbar: Some(Scrollbar {
+            left: 18.0,
+            track_top: 4.0,
+            track_height: 32.0,
+            thumb_top: 10.0,
+            thumb_height: 20.0,
+            opacity: 1.0,
+            scrolled: true,
+        }),
+        ..Overlay::default()
+    };
+    let scene = render(&mut grid, &overlay);
+    assert!(
+        layer(&scene)
+            .iter()
+            .all(|instance| instance.flags & flags::PINNED != 0)
+    );
+}
+
+#[test]
+fn rectangle_selection_highlights_the_same_columns_on_every_row() {
+    let mut grid = grid();
+    let overlay = Overlay {
+        selection: Some(Span {
+            start_row: 0,
+            start_col: 1,
+            end_row: 1,
+            end_col: 1,
+            rectangle: true,
+        }),
+        ..Overlay::default()
+    };
+    let scene = render(&mut grid, &overlay);
+    let cells = scene.instances();
+    let selected = pack(SelectionColors::default().background, 255);
+    let picked: Vec<bool> = cells[..6].iter().map(|cell| cell.bg == selected).collect();
+    assert_eq!(picked, [false, true, false, false, true, false]);
+}
+
+#[test]
+fn search_matches_use_ghostty_highlight_colors_and_the_active_one_stands_out() {
+    let mut grid = grid();
+    let mut overlay = Overlay::default();
+    // 两个匹配：第 0 行第 0 列、第 0 行第 2 列；第二个是当前项。
+    overlay
+        .set_matches(&[0, 0, 0, 0, 0, 2, 0, 2], Some(1))
+        .unwrap();
+    let scene = render(&mut grid, &overlay);
+    let cells = scene.instances();
+    assert_eq!(cells[0].bg, pack(Rgb(0xff, 0xe0, 0x82), 255));
+    assert_eq!(cells[0].fg, pack(Rgb(0, 0, 0), 255));
+    assert_eq!(cells[1].bg, pack(Rgb(0x10, 0x10, 0x10), 255));
+    assert_eq!(cells[2].bg, pack(Rgb(0xf2, 0xa5, 0x7e), 255));
+    assert!(overlay.set_matches(&[0, 0, 0], None).is_err());
 }

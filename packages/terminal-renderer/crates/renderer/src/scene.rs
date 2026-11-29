@@ -21,6 +21,8 @@ pub mod flags {
     pub const SOLID: u32 = 2;
     pub const UNDERLINE: u32 = 4;
     pub const STRIKE: u32 = 8;
+    /// 不随亚行滚动平移（滚动条，SIGO-192）。
+    pub const PINNED: u32 = 16;
 }
 
 /// 一个格子实例：矩形（设备像素 x, y, w, h）、线色（下划线/删除线，含覆盖度乘数）、底色、标志。
@@ -156,6 +158,8 @@ pub struct Scene {
     rows: u16,
     /// 交互图层占的实例槽（排在光标之后；按需倍增，见 [`Overlay::layer_len`]）。
     layer: usize,
+    /// 亚行滚动时视口之上那一行的字形（SIGO-192）；格子实例在 [`Self::above_range`]。
+    above_glyphs: Vec<GlyphInstance>,
 }
 
 impl Scene {
@@ -172,6 +176,11 @@ impl Scene {
     /// 格子实例的个数：之后是光标与图层实例（画在字形之上）。
     pub fn cell_count(&self) -> usize {
         usize::from(self.cols) * usize::from(self.rows)
+    }
+
+    /// 视口之上那一行的格子实例（SIGO-192，亚行滚动时露出一部分）：排在图层之后，与格子一起画在字形之前。
+    pub fn above_range(&self) -> Range<usize> {
+        self.instances.len() - usize::from(self.cols)..self.instances.len()
     }
 
     /// 图层之上的字形实例（预编辑串，SIGO-185），每帧都重传。
@@ -229,8 +238,10 @@ impl Scene {
             self.cols = grid.cols();
             self.rows = grid.rows();
             self.layer = self.layer.max(layer).next_power_of_two();
-            let count =
-                usize::from(self.cols) * usize::from(self.rows) + CURSOR_INSTANCES + self.layer;
+            let count = usize::from(self.cols) * usize::from(self.rows)
+                + CURSOR_INSTANCES
+                + self.layer
+                + usize::from(self.cols);
             self.instances = vec![Instance::default(); count];
             self.row_glyphs = vec![Vec::new(); usize::from(self.rows)];
             grid.invalidate();
@@ -244,24 +255,32 @@ impl Scene {
             update.ranges.clear();
             let _ = self.rebuild_rows(grid, inputs, &mut update.ranges);
         }
-        if !update.ranges.is_empty() {
+        let rebuilt = !update.ranges.is_empty();
+        if rebuilt {
+            // 格子有重建（含整屏失效）时顶上那一行跟着重建：它只在历史变了时变，历史变了会整屏失效。
+            let _ = self.build_above(grid, inputs);
             self.glyphs.clear();
             for row in &self.row_glyphs {
                 self.glyphs.extend_from_slice(row);
             }
+            self.glyphs.extend_from_slice(&self.above_glyphs);
             update.glyphs = true;
         }
         let cursor_start = usize::from(self.cols) * usize::from(self.rows);
         self.build_cursor(grid, inputs, cursor_start);
         let layer_start = cursor_start + CURSOR_INSTANCES;
+        let layer_end = self.above_range().start;
         inputs.overlay.build(
-            &mut self.instances[layer_start..],
+            &mut self.instances[layer_start..layer_end],
             grid,
             inputs.theme,
             inputs.metrics,
         );
         self.build_overlay_glyphs(grid, inputs);
-        push_range(&mut update.ranges, cursor_start..self.instances.len());
+        push_range(&mut update.ranges, cursor_start..layer_end);
+        if rebuilt {
+            push_range(&mut update.ranges, self.above_range());
+        }
         grid.clear_dirty();
         update
     }
@@ -289,10 +308,46 @@ impl Scene {
         failed
     }
 
+    /// 亚行滚动时视口之上那一行（SIGO-192）：按第 0 行排好再整体上移一行，不套选区色。没有时清空。
+    fn build_above(&mut self, grid: &Grid, inputs: &mut Inputs<'_>) -> Result<(), AtlasFull> {
+        let start = self.above_range().start;
+        let cols = usize::from(self.cols);
+        self.above_glyphs.clear();
+        let Some(row) = inputs.overlay.above_row(grid) else {
+            self.instances[start..start + cols].fill(Instance::default());
+            return Ok(());
+        };
+        let height = (inputs.metrics.row_edge(1) - inputs.metrics.row_edge(0)) as f32;
+        self.fill_row(row, 0, None, inputs, start);
+        for slot in &mut self.instances[start..start + cols] {
+            slot.rect[1] -= height;
+        }
+        let mut glyphs = Vec::new();
+        let result = glyphs::build_cells(grid, row, 0, false, inputs, &mut glyphs);
+        for glyph in &mut glyphs {
+            glyph.rect[1] -= height;
+        }
+        self.above_glyphs = glyphs;
+        result
+    }
+
     fn build_row(&mut self, grid: &Grid, y: u16, inputs: &Inputs<'_>, start: usize) {
+        let row = inputs.overlay.row(grid, y);
+        self.fill_row(row.unwrap_or(&[]), y, Some(y), inputs, start);
+    }
+
+    /// 把一行格子写成第 `y` 行位置上的实例；`restyle` 给出视口行号时套选区 / 匹配色。
+    fn fill_row(
+        &mut self,
+        row: &[Cell],
+        y: u16,
+        restyle: Option<u16>,
+        inputs: &Inputs<'_>,
+        start: usize,
+    ) {
         let top = inputs.metrics.row_edge(usize::from(y)) as f32;
         let bottom = inputs.metrics.row_edge(usize::from(y) + 1) as f32;
-        let row = inputs.overlay.row(grid, y);
+        let row = Some(row);
         for x in 0..self.cols {
             let cell = row
                 .and_then(|row| row.get(usize::from(x)))
@@ -302,7 +357,10 @@ impl Scene {
                 *slot = Instance::default();
                 continue;
             }
-            let paint = inputs.overlay.restyle(inputs.theme.paint(cell), x, y);
+            let paint = match restyle {
+                Some(y) => inputs.overlay.restyle(inputs.theme.paint(cell), x, y),
+                None => inputs.theme.paint(cell),
+            };
             let mut instance_flags = 0;
             if cell.attrs & attrs::INVISIBLE == 0 {
                 if cell.attrs & attrs::UNDERLINE != 0 {

@@ -30,7 +30,8 @@ struct Uniforms {
     viewport: [f32; 2],
     underline: [f32; 2],
     strike: [f32; 2],
-    pad: [f32; 2],
+    /// `[0]` 是亚行滚动的下移量（设备像素，SIGO-192）。
+    scroll: [f32; 2],
 }
 
 const INSTANCE_ATTRIBUTES: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
@@ -68,6 +69,10 @@ pub struct GpuRenderer {
     instance_count: u32,
     /// 格子实例数：之后的光标与图层实例画在字形之上。
     cell_count: u32,
+    /// 视口之上那一行的格子实例（SIGO-192），与格子一起画在字形之前。
+    above: std::ops::Range<u32>,
+    /// 亚行滚动的下移量（CSS 像素，SIGO-192）。
+    scroll: f32,
 }
 
 /// 请求一个高性能适配器与设备。WebGPU 与原生不绑定 surface（画布由各形态自己管）；WebGL2 的适配器
@@ -236,6 +241,8 @@ impl GpuRenderer {
             instances,
             instance_count: 0,
             cell_count: 0,
+            above: 0..0,
+            scroll: 0.0,
         }
     }
 
@@ -283,6 +290,9 @@ impl GpuRenderer {
         }
         self.instance_count = u32::try_from(instances.len()).unwrap_or(u32::MAX);
         self.cell_count = u32::try_from(scene.cell_count()).unwrap_or(u32::MAX);
+        let above = scene.above_range();
+        self.above = u32::try_from(above.start).unwrap_or(u32::MAX)
+            ..u32::try_from(above.end).unwrap_or(u32::MAX);
         if update.glyphs {
             self.glyphs.upload_instances(
                 &self.shared.device,
@@ -299,6 +309,11 @@ impl GpuRenderer {
         );
     }
 
+    /// 亚行滚动（SIGO-192）：格子与字形整体下移 `pixels` CSS 像素（滚动条不动），下一次 [`Self::draw`] 生效。
+    pub fn set_scroll(&mut self, pixels: f32) {
+        self.scroll = pixels;
+    }
+
     /// 画一帧到 `target`（画面纹理，格式须是建管线时的 `format`）：清成主题底色，实例化绘制格子、字形、光标，
     /// 提交。上屏由各形态负责（WebGPU 画布在任务结束时自动上屏）。
     pub fn draw(&mut self, target: &wgpu::Texture, background: Rgb, metrics: &Metrics) {
@@ -306,7 +321,8 @@ impl GpuRenderer {
             viewport: [target.width() as f32, target.height() as f32],
             underline: metrics.underline().into(),
             strike: metrics.strike().into(),
-            pad: [0.0, 0.0],
+            // 取整到设备像素：格子边与字形纹素都对齐像素格，滚动中不糊。
+            scroll: [(self.scroll * metrics.dpr).round(), 0.0],
         };
         self.shared
             .queue
@@ -341,16 +357,20 @@ impl GpuRenderer {
                 multiview_mask: None,
             });
             // 格子 → 字形 → 光标与交互图层 → 图层上的字形（预编辑串）。
+            // 视口之上那一行（SIGO-192）排在实例末尾，与格子一起先画。
             let cells = self.cell_count.min(self.instance_count);
+            let above =
+                self.above.start.min(self.instance_count)..self.above.end.min(self.instance_count);
             pass.set_pipeline(&self.shared.pipeline);
             pass.set_bind_group(0, &self.bind_group, &[]);
             pass.set_vertex_buffer(0, self.instances.slice(..));
             pass.draw(0..4, 0..cells);
+            pass.draw(0..4, above.clone());
             self.glyphs.draw(&mut pass, Layer::Cells);
             pass.set_pipeline(&self.shared.pipeline);
             pass.set_bind_group(0, &self.bind_group, &[]);
             pass.set_vertex_buffer(0, self.instances.slice(..));
-            pass.draw(0..4, cells..self.instance_count);
+            pass.draw(0..4, cells..above.start.max(cells));
             self.glyphs.draw(&mut pass, Layer::Overlay);
         }
         self.shared.queue.submit([encoder.finish()]);

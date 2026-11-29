@@ -69,14 +69,34 @@ pub fn build_row(
     inputs: &mut Inputs<'_>,
     out: &mut Vec<GlyphInstance>,
 ) -> Result<(), AtlasFull> {
+    let row: &[Cell] = inputs.overlay.row(grid, y).unwrap_or(&[]);
+    build_cells(grid, row, y, true, inputs, out)
+}
+
+/// 把一行格子排成第 `y` 行位置上的字形实例（写进 `out`，先清空）；`restyle` 时按视口第 `y` 行套选区 / 匹配色。
+/// 亚行滚动时视口之上那一行（SIGO-192）也用它，排在第 0 行再由场景上移。
+pub fn build_cells(
+    grid: &Grid,
+    row: &[Cell],
+    y: u16,
+    restyle: bool,
+    inputs: &mut Inputs<'_>,
+    out: &mut Vec<GlyphInstance>,
+) -> Result<(), AtlasFull> {
     out.clear();
     let overlay = inputs.overlay;
-    let row: &[Cell] = overlay.row(grid, y).unwrap_or(&[]);
     let row = &row[..row.len().min(usize::from(grid.cols()))];
     let paints: Vec<Paint> = row
         .iter()
         .enumerate()
-        .map(|(x, cell)| overlay.restyle(inputs.theme.paint(cell), x as u16, y))
+        .map(|(x, cell)| {
+            let paint = inputs.theme.paint(cell);
+            if restyle {
+                overlay.restyle(paint, x as u16, y)
+            } else {
+                paint
+            }
+        })
         .collect();
     let baseline = baseline(&inputs.metrics, y);
     let mut failed = Ok(());

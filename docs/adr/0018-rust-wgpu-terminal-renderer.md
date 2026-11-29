@@ -38,4 +38,5 @@ status: accepted
 - WebKit 的 Worker 画布关不掉 CoreText 笔画加粗；SIGO-184 起拉丁字形由 swash 光栅，两个浏览器逐像素相同，只剩浏览器字体栈回退的字形（中日韩、emoji）受影响。
 - 桌面验收读画面改读渲染器画上的视口文字（`readText`，Worker 用网格与图层拼出，常驻开发埋点 `window.sigoTerminalHost.screenText`），不再靠拦截 2D 画布的 `fillText`。它证明的是「Worker 画的那份网格里有什么」，像素层面的正确性由 `render.test.ts` / `panes.test.ts` 的逐格并排比较负责。
 - 主线程仍保留一份屏幕镜像给输入层读终端模式、光标与选区文字；它只应用差分帧，不绘制。差分帧在主线程与 Worker 各解码一次，Host 端口直通 Worker 留给 SIGO-183/187 评估。
+- **亚行平滑滚动、矩形选区与搜索高亮（SIGO-192）**：回看历史可以停在两行之间。视图把位置记成整行 `offset` 加不足一行的小数，图层多推视口之上那一行并带 `scroll`（CSS 像素）；渲染器把那一行的实例排在实例缓冲末尾（与格子一起先画），格子与字形在着色器里整体下移 `scroll`（取整到设备像素），滚动条实例带 `PINNED` 不动。只改 `scroll` 的帧不重建格子（`Overlay::same_cells`），跨过整行时历史变了才整屏重建；`perf.test.ts` 加「回看平滑滚动」两项进门禁。像素滚轮直接跟手（惯性用系统的动量事件），按行 / 按页的滚轮缓动过去。选区可以是矩形；搜索匹配按 Ghostty 默认的 `search-background`（#FFE082）与当前项 `search-selected-background`（#F2A57E）换格子颜色，选区盖过匹配。
 - **原生 Metal 形态（SIGO-190）**：原型做了、同机测了按键到像素，原生画布没有比 Worker 里的 WebGPU 版快一帧，不采用，见 [ADR-0019](./0019-macos-native-canvas-prototype.md)。crate 的平台无关分层（grid / scene / atlas / font / gpu）在原型里原样复用，这一层设计不变。

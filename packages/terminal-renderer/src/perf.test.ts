@@ -7,13 +7,15 @@
 //   四个大窗格（4K 屏四等分，各 1920×1080 设备像素）挂在同一个设备上同时刷屏，每批四个窗格一起画完要在
 //   60Hz 一帧（16.7ms）内。4K 单窗格进基线比较；四窗格一批要等四块画布的 GPU 完成，和 check 里其他浏览器测试
 //   抢 GPU 时波动到数倍（WebKit 实测 2.5ms → 10ms），只报告不比较。P2 是否达标另打报告（绝对值随机器变，不硬断言）。
+// - 回看平滑滚动（SIGO-192）：240×70、带几百行历史，像素滚轮每次滚 0.37 行（多数帧停在两行之间、隔几帧跨一行），
+//   每帧从视图推图层到 GPU 做完的耗时与 Worker CPU；只改亚行平移的帧不重建格子。
 // 换算成本机标尺倍数后与 perf/<浏览器>-<平台>.json 比，方法同 SIGO-154：2.5 倍阈值、1ms 余量、超阈值重测一次。
 // 更新基线（仓库根目录）：SIGO_PERF_UPDATE=1 pnpm exec vitest run --project terminal-renderer packages/terminal-renderer/src/perf.test.ts
 import { afterEach, beforeAll, describe, expect, inject, test } from "vitest";
 import { commands, page, server } from "vitest/browser";
 import { z } from "zod";
 
-import { mountPane, prerequisites, record, testHost } from "./testing/panes.ts";
+import { mountPane, nextFrames, prerequisites, record, testHost } from "./testing/panes.ts";
 import type { Pane } from "./testing/panes.ts";
 import { calibrate, distribution, frame, outputLine } from "./testing/perf.ts";
 import type { Distribution } from "./testing/perf.ts";
@@ -156,6 +158,36 @@ async function streamFour(batches: readonly ArrayBuffer[][], size: Size) {
   return { batch: distribution(batch), worker: distribution(worker) };
 }
 
+/** 每次滚轮滚的行数（不整除：多数帧停在两行之间，隔两三帧跨过一行）。 */
+const SCROLL_STEP_ROWS = 0.37;
+const SCROLL_FRAMES = 120;
+
+/** 回看平滑滚动（SIGO-192）：喂完整段输出（几百行历史）后逐帧向上滚，取每帧 Worker 报的耗时。 */
+async function scrollGpu(batches: readonly ArrayBuffer[][], size: Size = LARGE) {
+  const pane = await mount(size);
+  for (const batch of batches) for (const bytes of batch) pane.push(bytes);
+  await pane.settle();
+  const canvas = pane.host.querySelector("canvas");
+  if (!canvas) throw new Error("视图里没有画布");
+  const step = pane.view.cellSize.height * SCROLL_STEP_ROWS;
+  const total: number[] = [];
+  const cpu: number[] = [];
+  for (let index = 0; index < SCROLL_FRAMES; index += 1) {
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: -step, deltaMode: 0, bubbles: true, cancelable: true }),
+    );
+    // 视图在下一个显示帧把图层推给 Worker：等它推出去再等这一帧画完。
+    await nextFrames(1);
+    const event = await pane.settle();
+    if (!event) throw new Error("新渲染器没有报耗时");
+    total.push(event.gpuMs);
+    cpu.push(event.applyMs + event.renderMs);
+  }
+  if (pane.view.getScroll().offset < 30) throw new Error("历史不够长，滚动没走起来");
+  release(pane);
+  return { frame: distribution(total), cpu: distribution(cpu) };
+}
+
 /** 回显延迟：主线程转交一格的增量帧 → 新渲染器这一帧 GPU 做完。 */
 async function echoGpu(batches: readonly ArrayBuffer[][]) {
   const pane = await mount(SMALL);
@@ -191,6 +223,8 @@ interface Report {
    * （判 60fps 用）；`batch`：主线程转交到四个都画完，含等 Worker 的垂直同步，只作参考。
    */
   readonly gpuStreamingFour: { batch: Distribution; worker: Distribution };
+  /** 240×70 回看平滑滚动（1x DPR，SIGO-192）：每帧总耗时（到 GPU 做完）与 Worker CPU。 */
+  readonly gpuScrollback: { frame: Distribution; cpu: Distribution };
   readonly grids: { full: Size; quarter: Size };
 }
 
@@ -213,6 +247,7 @@ async function measure(): Promise<Report> {
   const echo = await atDpr(1, () => echoGpu(echoBatches));
   const full = await atDpr(2, () => streamGpu(fullBatches, fullGrid));
   const four = await atDpr(2, () => streamFour(quarterBatches, quarterGrid));
+  const scrollback = await atDpr(1, () => scrollGpu(streamBatches));
   const unitMs = Math.round(((before + atDpr1(() => calibrate(probeCell))) / 2) * 1000) / 1000;
   return {
     browser: server.browser,
@@ -223,6 +258,7 @@ async function measure(): Promise<Report> {
     gpuEcho: echo,
     gpuStreaming4k: full,
     gpuStreamingFour: four,
+    gpuScrollback: scrollback,
     grids: { full: fullGrid, quarter: quarterGrid },
   };
 }
@@ -256,6 +292,8 @@ const GATED: Record<string, (report: Baseline) => number> = {
     report.gpuStreamingLarge2x.cpu.mean,
   "新渲染器回显延迟（均值）": (report) => report.gpuEcho.latency.mean,
   "新渲染器 4K 单窗格每帧总耗时（均值）": (report) => report.gpuStreaming4k.frame.mean,
+  "新渲染器回看平滑滚动每帧总耗时（均值）": (report) => report.gpuScrollback.frame.mean,
+  "新渲染器回看平滑滚动每帧 Worker CPU（均值）": (report) => report.gpuScrollback.cpu.mean,
 };
 const RELATIVE_LIMIT = 2.5;
 const ABSOLUTE_SLACK_MS = 1;
@@ -267,6 +305,7 @@ const baselineSchema = z.object({
   gpuStreamingLarge2x: z.object({ frame: mean, cpu: mean }),
   gpuEcho: z.object({ latency: mean }),
   gpuStreaming4k: z.object({ frame: mean, cpu: mean }),
+  gpuScrollback: z.object({ frame: mean, cpu: mean }),
 });
 type Baseline = z.infer<typeof baselineSchema>;
 

@@ -134,6 +134,12 @@ const predictionSchema: z.ZodObject<
   cursor: z.strictObject({ col: cellIndex, row: cellIndex }).nullable(),
 });
 
+/** 搜索匹配（SIGO-192）：每个 4 个字 `[起行, 起列, 止行, 止列]`（视口坐标），`active` 是当前项下标（-1 = 没有）。 */
+const matchesSchema: z.ZodObject<
+  { spans: z.ZodCustom<Uint32Array>; active: z.ZodNumber },
+  z.core.$strict
+> = z.strictObject({ spans: uint32Array, active: z.number().int().min(-1) });
+
 const overlaySchema: z.ZodObject<
   {
     history: z.ZodNullable<
@@ -144,7 +150,13 @@ const overlaySchema: z.ZodObject<
     >;
     selection: z.ZodNullable<
       z.ZodObject<
-        { startRow: z.ZodNumber; startCol: z.ZodNumber; endRow: z.ZodNumber; endCol: z.ZodNumber },
+        {
+          startRow: z.ZodNumber;
+          startCol: z.ZodNumber;
+          endRow: z.ZodNumber;
+          endCol: z.ZodNumber;
+          rectangle: z.ZodOptional<z.ZodBoolean>;
+        },
         z.core.$strict
       >
     >;
@@ -167,6 +179,8 @@ const overlaySchema: z.ZodObject<
     >;
     preedit: z.ZodNullable<typeof packedCells>;
     prediction: z.ZodOptional<z.ZodNullable<typeof predictionSchema>>;
+    scroll: z.ZodOptional<z.ZodNumber>;
+    matches: z.ZodOptional<z.ZodNullable<typeof matchesSchema>>;
   },
   z.core.$strict
 > = z.strictObject({
@@ -177,6 +191,7 @@ const overlaySchema: z.ZodObject<
       startCol: cellIndex,
       endRow: cellIndex,
       endCol: cellIndex,
+      rectangle: z.boolean().optional(),
     })
     .nullable(),
   link: z.strictObject({ row: cellIndex, startCol: cellIndex, endCol: cellIndex }).nullable(),
@@ -193,6 +208,9 @@ const overlaySchema: z.ZodObject<
     .nullable(),
   preedit: packedCells.nullable(),
   prediction: predictionSchema.nullable().optional(),
+  // SIGO-192：亚行滚动（CSS 像素，不足一行）与搜索匹配。
+  scroll: z.number().min(0).max(0x10000).optional(),
+  matches: matchesSchema.nullable().optional(),
 });
 /** 交互图层（SIGO-185）：选区、悬停链接、滚动条、预编辑与回看历史，主线程终端视图整份推来。 */
 export type RendererOverlay = z.infer<typeof overlaySchema>;

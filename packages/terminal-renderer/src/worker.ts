@@ -167,7 +167,13 @@ function applyOverlay(target: WebRenderer, overlay: RendererOverlay) {
     history?.cells ?? NONE,
     history?.text ?? "",
     selection
-      ? Uint32Array.of(selection.startRow, selection.startCol, selection.endRow, selection.endCol)
+      ? Uint32Array.of(
+          selection.startRow,
+          selection.startCol,
+          selection.endRow,
+          selection.endCol,
+          selection.rectangle ? 1 : 0,
+        )
       : NONE,
     link ? Uint32Array.of(link.row, link.startCol, link.endCol) : NONE,
     scrollbar
@@ -184,6 +190,9 @@ function applyOverlay(target: WebRenderer, overlay: RendererOverlay) {
     preedit?.cells ?? NONE,
     preedit?.text ?? "",
   );
+  // 亚行滚动与搜索匹配（SIGO-192）：各一个入口，没有时清零 / 清空。
+  target.setScroll(overlay.scroll ?? 0);
+  target.setMatches(overlay.matches?.spans ?? NONE, overlay.matches?.active ?? -1);
   // 预测回显（SIGO-191）：单独一个入口，没有时清空。
   const prediction = overlay.prediction;
   target.setPrediction(

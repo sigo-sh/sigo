@@ -554,15 +554,23 @@ impl WebRenderer {
         preedit: &[u32],
         preedit_text: String,
     ) -> Result<(), JsError> {
+        // 第 5 个数（可省）是矩形选区（SIGO-192）。
+        let span = |start_row, start_col, end_row, end_col, rectangle| Span {
+            start_row: clamp_u16(start_row),
+            start_col: clamp_u16(start_col),
+            end_row: clamp_u16(end_row),
+            end_col: clamp_u16(end_col),
+            rectangle,
+        };
         let selection = match *selection {
             [] => None,
-            [start_row, start_col, end_row, end_col] => Some(Span {
-                start_row: clamp_u16(start_row),
-                start_col: clamp_u16(start_col),
-                end_row: clamp_u16(end_row),
-                end_col: clamp_u16(end_col),
-            }),
-            _ => return Err(js_error("选区须为 4 个数")),
+            [start_row, start_col, end_row, end_col] => {
+                Some(span(start_row, start_col, end_row, end_col, false))
+            }
+            [start_row, start_col, end_row, end_col, rectangle] => {
+                Some(span(start_row, start_col, end_row, end_col, rectangle != 0))
+            }
+            _ => return Err(js_error("选区须为 4 或 5 个数")),
         };
         let link = match *link {
             [] => None,
@@ -603,10 +611,34 @@ impl WebRenderer {
         next.link = link;
         next.scrollbar = scrollbar;
         // 历史与选区改的是格子本身的样子，整屏重建；链接、滚动条、预编辑在图层里，每帧都重写。
-        if history_rows > 0
-            || self.overlay.history_rows() > 0
-            || next.selection != self.overlay.selection
-        {
+        // 历史内容没变（只是亚行滚动、链接、滚动条变了，SIGO-192）时不重建：滚动中多数帧只改着色器里的平移。
+        if !next.same_cells(&self.overlay) {
+            self.grid.invalidate();
+        }
+        self.overlay = next;
+        Ok(())
+    }
+
+    /// 亚行滚动（SIGO-192）：视口在当前历史之上再往上滚 `pixels` CSS 像素（不足一行；没有顶上那一行时不滚）。
+    /// 在 [`Self::set_overlay`] 之后调。只改着色器里的平移，进出「停在两行之间」时整屏重建。
+    #[wasm_bindgen(js_name = setScroll)]
+    pub fn set_scroll(&mut self, pixels: f32) {
+        let before = self.overlay.between_rows();
+        self.overlay.set_scroll(pixels, self.metrics.cell_height);
+        if before != self.overlay.between_rows() {
+            self.grid.invalidate();
+        }
+        self.gpu.set_scroll(self.overlay.scroll());
+    }
+
+    /// 搜索匹配（SIGO-192）：每个 `[起行, 起列, 止行, 止列]`（视口坐标），`active` 是当前项下标（负数 = 没有）。
+    /// 匹配改的是格子颜色，变了就整屏重建。不合规时保持原样并报错。
+    #[wasm_bindgen(js_name = setMatches)]
+    pub fn set_matches(&mut self, matches: &[u32], active: i32) -> Result<(), JsError> {
+        let mut next = self.overlay.clone();
+        next.set_matches(matches, usize::try_from(active).ok())
+            .map_err(js_error)?;
+        if !next.same_cells(&self.overlay) {
             self.grid.invalidate();
         }
         self.overlay = next;

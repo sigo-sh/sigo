@@ -131,8 +131,9 @@ fn first_update_lays_out_every_cell_in_device_pixels() {
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert!(result.resized);
     assert!(result.glyphs);
-    // 格子、光标，再加交互图层的固定槽（SIGO-185，没有图层内容时为空实例）。
-    assert_eq!(result.ranges, vec![0..6 + CURSOR_INSTANCES + LAYER]);
+    // 格子、光标、交互图层的固定槽（SIGO-185，没有图层内容时为空实例），最后是视口之上那一行的 3 格
+    // （SIGO-192，不在亚行滚动时为空实例）。
+    assert_eq!(result.ranges, vec![0..6 + CURSOR_INSTANCES + LAYER + 3]);
     let cells = scene.instances();
     // 第 0 行：红字（未给调色板时的 xterm 红）、默认底露出主题表面、带下划线。
     assert_eq!(cells[0].rect, [0.0, 0.0, 20.0, 40.0]);
@@ -150,7 +151,7 @@ fn first_update_lays_out_every_cell_in_device_pixels() {
     assert_eq!(cursor.rect, [20.0, 0.0, 20.0, 40.0]);
     assert_eq!(cursor.flags, flags::SOLID);
     assert_eq!(cursor.fg, pack(Rgb(0xaa, 0xbb, 0xcc), 255));
-    assert_eq!(cells[7..], [Instance::default(); 3 + LAYER]);
+    assert_eq!(cells[7..], [Instance::default(); 3 + LAYER + 3]);
 }
 
 #[test]
@@ -272,8 +273,8 @@ fn later_updates_only_touch_dirty_rows_and_the_cursor() {
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert!(!result.resized);
     assert!(result.glyphs);
-    // 第 0 行是光标所在行（光标行总会标脏），第 1 行有内容变化，再加光标与图层实例：整段相连。
-    assert_eq!(result.ranges, vec![0..10 + LAYER]);
+    // 第 0 行是光标所在行（光标行总会标脏），第 1 行有内容变化，再加光标与图层实例、视口之上那一行：整段相连。
+    assert_eq!(result.ranges, vec![0..10 + LAYER + 3]);
     let idle = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert_eq!(idle.ranges, vec![6..10 + LAYER]);
     assert!(!idle.glyphs, "只有光标变了，字形不重传");
@@ -341,7 +342,7 @@ fn full_atlas_is_recycled_and_the_screen_rebuilt() {
     let mut fixture = Fixture::with_atlas(Atlas::new(40, 40));
     let mut scene = Scene::default();
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
-    assert_eq!(result.ranges, vec![0..10 + LAYER]);
+    assert_eq!(result.ranges, vec![0..10 + LAYER + 3]);
     assert!(!grid.needs_full());
     assert!(scene.glyphs().len() < 3);
 }

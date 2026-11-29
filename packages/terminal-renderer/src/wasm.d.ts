@@ -63,6 +63,10 @@ export class WebRenderer {
     preedit: Uint32Array,
     preeditText: string,
   ): void;
+  /** 亚行滚动（SIGO-192）：在 setOverlay 之后调，CSS 像素。 */
+  setScroll(pixels: number): void;
+  /** 搜索匹配（SIGO-192）：每个 `[起行, 起列, 止行, 止列]`，`active` 是当前项下标（-1 = 没有）。 */
+  setMatches(spans: Uint32Array, active: number): void;
   /** 预测回显（SIGO-191）：格子编码同预编辑，`cursor` 为 `[列, 行]` 或空；不合规时抛错。 */
   setPrediction(cells: Uint32Array, text: string, cursor: Uint32Array): void;
   /** 返回帧类型：1 快照、2 增量、3 尺寸；坏帧抛错。 */

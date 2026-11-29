@@ -5,12 +5,15 @@ const GLYPH: u32 = 1u;
 const SOLID: u32 = 2u;
 const UNDERLINE: u32 = 4u;
 const STRIKE: u32 = 8u;
+// 不随亚行滚动平移（滚动条，SIGO-192）。
+const PINNED: u32 = 16u;
 
+// `scroll.x`：亚行滚动的下移量（设备像素，SIGO-192）；`scroll.y` 未用。
 struct Uniforms {
     viewport: vec2<f32>,
     underline: vec2<f32>,
     strike: vec2<f32>,
-    pad: vec2<f32>,
+    scroll: vec2<f32>,
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -34,7 +37,10 @@ struct Varyings {
 fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> Varyings {
     let corner = vec2<f32>(f32(index & 1u), f32(index >> 1u));
     let local = corner * instance.rect.zw;
-    let pixel = instance.rect.xy + local;
+    var pixel = instance.rect.xy + local;
+    if (instance.flags & PINNED) == 0u {
+        pixel.y = pixel.y + u.scroll.x;
+    }
     var out: Varyings;
     out.position = vec4<f32>(pixel.x / u.viewport.x * 2.0 - 1.0, 1.0 - pixel.y / u.viewport.y * 2.0, 0.0, 1.0);
     out.local = local;

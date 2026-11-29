@@ -12,26 +12,40 @@
 //! - 预测回显（SIGO-191）：本地预测、还没被程序回显的字，前景字 + 底部 1px 细线（预测样式），光标改画在
 //!   最后一个预测字之后；回看中不画。画在预编辑之下。
 //!
+//! - 亚行滚动（SIGO-192）：回看时视口可以停在两行之间。`scroll` 是再往上滚的 CSS 像素（不足一行），此时历史多推
+//!   顶上一行（视口第 0 行之上那一行），格子与字形整体下移 `scroll`（着色器里平移，滚动条不动）。
+//! - 选区可以是矩形（SIGO-192，Ghostty 的 Option 拖选）；搜索匹配用 Ghostty 的默认高亮色，当前项另一种颜色。
+//!
 //! 图层实例排在格子与光标之后（后画的盖住先画的），见 [`crate::scene::Scene`]。
 
 use crate::color::{Paint, Rgb, Theme};
 use crate::grid::{Cell, Color, Grid, TextKey};
 use crate::scene::{Instance, Metrics, flags, pack};
 
-/// 选区（视口坐标，闭区间；起点在终点之前）。
+/// 选区（视口坐标，闭区间；起点在终点之前）。`rectangle` 时两端是左上与右下两角（SIGO-192）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
     pub start_row: u16,
     pub start_col: u16,
     pub end_row: u16,
     pub end_col: u16,
+    pub rectangle: bool,
 }
 
 impl Span {
     /// 与 CanvasRenderer.isInSelection 相同：首行从起列到行尾，末行从行首到止列，中间整行。
+    /// 矩形选区每行取同一段列。
     pub fn contains(&self, col: u16, row: u16) -> bool {
         if row < self.start_row || row > self.end_row {
             return false;
+        }
+        if self.rectangle {
+            let (left, right) = if self.start_col <= self.end_col {
+                (self.start_col, self.end_col)
+            } else {
+                (self.end_col, self.start_col)
+            };
+            return col >= left && col <= right;
         }
         if self.start_row == self.end_row {
             return col >= self.start_col && col <= self.end_col;
@@ -131,6 +145,19 @@ const PREEDIT_UNDERLINE: f32 = 2.0;
 /// 预测回显的细线：格底 1px（比预编辑的 2px 细，两者能分清）。
 const PREDICTION_UNDERLINE: f32 = 1.0;
 
+/// 搜索匹配的高亮（Ghostty 默认的 `search-background` / `search-foreground`）与当前项
+/// （`search-selected-background` / `search-selected-foreground`）。
+const MATCH_COLORS: SelectionColors = SelectionColors {
+    background: Rgb(0xff, 0xe0, 0x82),
+    foreground: Rgb(0, 0, 0),
+};
+const ACTIVE_MATCH_COLORS: SelectionColors = SelectionColors {
+    background: Rgb(0xf2, 0xa5, 0x7e),
+    foreground: Rgb(0, 0, 0),
+};
+/// 一次最多画的搜索匹配（Host 一次最多回 1000 个，视口里的只是其中一部分）。
+const MAX_MATCHES: usize = 4096;
+
 /// 固定的图层实例：链接 1 条、滚动条 3 块（擦底、轨道、滑块）。预测回显与预编辑每个字另占 2 个（字格、下划线）。
 pub const FIXED_LAYER_INSTANCES: usize = 4;
 
@@ -148,6 +175,14 @@ fn solid(rect: [f32; 4], color: Rgb, dpr: f32) -> Instance {
         bg: color,
         flags: flags::SOLID,
         pad: 0,
+    }
+}
+
+/// 不随内容平移的实色块（滚动条）。
+fn pinned(rect: [f32; 4], color: Rgb, dpr: f32) -> Instance {
+    Instance {
+        flags: flags::SOLID | flags::PINNED,
+        ..solid(rect, color, dpr)
     }
 }
 
@@ -212,6 +247,11 @@ pub struct Overlay {
     preedit: Vec<PreeditCell>,
     prediction: Vec<PredictedCell>,
     predicted_cursor: Option<(u16, u16)>,
+    /// 亚行滚动（CSS 像素，不足一行；SIGO-192）。
+    scroll: f32,
+    /// 搜索匹配（视口坐标）与当前项下标（SIGO-192）。
+    matches: Vec<Span>,
+    active_match: Option<usize>,
 }
 
 impl Default for Overlay {
@@ -228,6 +268,9 @@ impl Default for Overlay {
             preedit: Vec::new(),
             prediction: Vec::new(),
             predicted_cursor: None,
+            scroll: 0.0,
+            matches: Vec::new(),
+            active_match: None,
         }
     }
 }
@@ -274,9 +317,85 @@ impl Overlay {
         }
         records.finish()?;
         self.history = cells;
-        self.history_rows = rows.min(grid.rows());
+        // 亚行滚动时多一行（视口之上那一行）。
+        self.history_rows = rows.min(grid.rows().saturating_add(1));
         self.history_cols = cols;
+        if self.history_rows == 0 {
+            self.scroll = 0.0;
+        }
         Ok(())
+    }
+
+    /// 亚行滚动（SIGO-192）：视口再往上滚 `pixels` CSS 像素（夹到 [0, 一行)）。没有历史（顶上那一行）时不滚。
+    /// 先 [`Self::set_history`] 再调。
+    pub fn set_scroll(&mut self, pixels: f32, cell_height: f32) {
+        self.scroll = if self.history_rows == 0 || !pixels.is_finite() || pixels <= 0.0 {
+            0.0
+        } else {
+            pixels.min(cell_height * 0.999)
+        };
+    }
+
+    /// 当前的亚行滚动（CSS 像素）：格子与字形整体下移这么多。
+    pub fn scroll(&self) -> f32 {
+        self.scroll
+    }
+
+    /// 正停在两行之间（亚行滚动中，历史第一行是视口之上那一行）。
+    pub fn between_rows(&self) -> bool {
+        self.above() == 1
+    }
+
+    /// 历史第一行是视口之上那一行（亚行滚动中）。
+    fn above(&self) -> u16 {
+        u16::from(self.scroll > 0.0 && self.history_rows > 0)
+    }
+
+    /// 视口之上那一行的格子（亚行滚动中才有）；列数对不上时为 None（画空行）。
+    pub fn above_row<'a>(&'a self, grid: &Grid) -> Option<&'a [Cell]> {
+        if self.above() == 0 || self.history_cols != grid.cols() {
+            return None;
+        }
+        self.history.get(..usize::from(grid.cols()))
+    }
+
+    /// 换搜索匹配（SIGO-192）：每个 4 个字 `[起行, 起列, 止行, 止列]`（视口坐标，闭区间），`active` 是当前项下标。
+    /// 不合规时保持原样并报错。
+    pub fn set_matches(
+        &mut self,
+        words: &[u32],
+        active: Option<usize>,
+    ) -> Result<(), OverlayError> {
+        if !words.len().is_multiple_of(4) {
+            return Err(error(format!("匹配长度 {} 不是 4 的倍数", words.len())));
+        }
+        let clamp = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
+        self.matches = words
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .take(MAX_MATCHES)
+            .map(|&[start_row, start_col, end_row, end_col]| Span {
+                start_row: clamp(start_row),
+                start_col: clamp(start_col),
+                end_row: clamp(end_row),
+                end_col: clamp(end_col),
+                rectangle: false,
+            })
+            .collect();
+        self.active_match = active.filter(|index| *index < self.matches.len());
+        Ok(())
+    }
+
+    /// 历史内容与选区、匹配都相同（只差亚行滚动、链接、滚动条等每帧重写的部分）：格子不必重建。
+    pub fn same_cells(&self, other: &Overlay) -> bool {
+        self.history_rows == other.history_rows
+            && self.history_cols == other.history_cols
+            && self.above() == other.above()
+            && self.history == other.history
+            && self.selection == other.selection
+            && self.matches == other.matches
+            && self.active_match == other.active_match
     }
 
     /// 换预编辑串：每个字素 3 个字 `[列, 行, 宽度 | 选中 << 8 | 字数 << 16]`（视口格坐标，布局由主线程按
@@ -356,14 +475,16 @@ impl Overlay {
     /// 视口第 `y` 行的格子：顶部 `history_rows` 行取历史，其余取屏幕第 `y - history_rows` 行。
     /// 历史是按别的列数推来的（改尺寸与图层更新之间）时返回 `None`（画空行），等下一份图层。
     pub fn row<'a>(&'a self, grid: &'a Grid, y: u16) -> Option<&'a [Cell]> {
-        if y >= self.history_rows {
-            return Some(grid.row(y - self.history_rows));
+        let above = self.above();
+        let visible = self.history_rows - above;
+        if y >= visible {
+            return Some(grid.row(y - visible));
         }
         if self.history_cols != grid.cols() {
             return None;
         }
         let cols = usize::from(grid.cols());
-        let start = usize::from(y) * cols;
+        let start = usize::from(y + above) * cols;
         self.history.get(start..start + cols)
     }
 
@@ -393,15 +514,29 @@ impl Overlay {
         self.history_rows == 0 && self.cursor_on
     }
 
-    /// 选中的格子换成选区色；其余原样。
+    /// 选中的格子换成选区色；搜索匹配换成匹配色（当前项另一种）；其余原样。选区盖过匹配。
     pub fn restyle(&self, paint: Paint, col: u16, row: u16) -> Paint {
-        match self.selection {
-            Some(span) if span.contains(col, row) => Paint {
-                background: self.selection_colors.background,
-                text: self.selection_colors.foreground,
+        let colors = match self.selection {
+            Some(span) if span.contains(col, row) => Some(self.selection_colors),
+            _ => self
+                .matches
+                .iter()
+                .position(|span| span.contains(col, row))
+                .map(|index| {
+                    if Some(index) == self.active_match {
+                        ACTIVE_MATCH_COLORS
+                    } else {
+                        MATCH_COLORS
+                    }
+                }),
+        };
+        match colors {
+            Some(colors) => Paint {
+                background: colors.background,
+                text: colors.foreground,
                 coverage: paint.coverage,
             },
-            _ => paint,
+            None => paint,
         }
     }
 
@@ -465,17 +600,18 @@ impl Overlay {
             } else {
                 THUMB_ALPHA
             };
-            slots[1] = solid(
+            // 滚动条不随亚行滚动平移（PINNED）。
+            slots[1] = pinned(
                 [bar.left - STRIP_LEFT, 0.0, STRIP_WIDTH, height],
                 theme.background,
                 dpr,
             );
-            slots[2] = solid(
+            slots[2] = pinned(
                 [bar.left, bar.track_top, BAR_WIDTH, bar.track_height],
                 track,
                 dpr,
             );
-            slots[3] = solid(
+            slots[3] = pinned(
                 [bar.left, bar.thumb_top, BAR_WIDTH, bar.thumb_height],
                 over_gray(track, thumb_alpha * bar.opacity),
                 dpr,
