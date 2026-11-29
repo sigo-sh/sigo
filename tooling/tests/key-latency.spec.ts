@@ -42,15 +42,20 @@ interface DevHudReport {
 
 const block = (id: string, terminal: string) => ({ id, type: "block", content: { terminal } });
 
-/** 一个前台标签放探针；有刷屏终端时每四个一组放进后台标签。 */
-async function writeLayout(socketPath: string, floods: readonly string[]) {
-  const floodTabs = Array.from({ length: Math.ceil(floods.length / 4) }, (_, tab) => ({
+/**
+ * 一个前台标签放探针；有刷屏终端时每四个一组放进后台标签。`front` 时前台标签里探针下方叠放
+ * 一个刷屏终端（后台标签不订阅终端流，后台刷屏压不到主线程，见 SIGO-176 报告）。
+ */
+async function writeLayout(socketPath: string, floods: readonly string[], front = false) {
+  const beside = front ? floods[0] : undefined;
+  const background = front ? floods.slice(1) : floods;
+  const floodTabs = Array.from({ length: Math.ceil(background.length / 4) }, (_, tab) => ({
     id: `flood-${tab}`,
     name: `刷屏 ${tab + 1}`,
     root: {
       id: `flood-${tab}-root`,
       type: "row",
-      children: floods
+      children: background
         .slice(tab * 4, tab * 4 + 4)
         .map((address, index) => block(`flood-${tab}-${index}`, address)),
     },
@@ -64,7 +69,21 @@ async function writeLayout(socketPath: string, floods: readonly string[]) {
           id: "latency",
           name: "延迟",
           folder: "",
-          tabs: [{ id: "front", name: "前台", root: block("front-pane", "t7") }, ...floodTabs],
+          tabs: [
+            {
+              id: "front",
+              name: "前台",
+              root: beside
+                ? {
+                    id: "front-root",
+                    // 上下叠放：探针保持整宽，KEYS 串留在第 0 行供独立计时读取。
+                    type: "column",
+                    children: [block("front-pane", "t7"), block("front-flood", beside)],
+                  }
+                : block("front-pane", "t7"),
+            },
+            ...floodTabs,
+          ],
         },
       ],
     },
@@ -156,9 +175,11 @@ async function typeAndTrace(
     await page
       .getByRole("complementary", { name: "开发面板" })
       .screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR, `dev-hud-${shot}.png`) });
-  const diffs = independent.map((value, index) =>
-    Math.abs(value - (report.samples[index]?.total ?? Number.NaN)),
+  /** 独立计时 − 追踪器总延迟：正数表示独立计时更晚（它在渲染步骤之后的任务里读画布）。 */
+  const signed = independent.map(
+    (value, index) => value - (report.samples[index]?.total ?? Number.NaN),
   );
+  const diffs = signed.map(Math.abs);
   return {
     keys: count,
     summary: report.summary,
@@ -172,6 +193,8 @@ async function typeAndTrace(
       p99: quantile(independent, 0.99),
       maxDiffFromTrace: Math.max(...diffs),
       p95DiffFromTrace: quantile(diffs, 0.95),
+      minSignedDiff: Math.min(...signed),
+      p50SignedDiff: quantile(signed, 0.5),
     },
   };
 }
@@ -181,28 +204,35 @@ function quantile(values: number[], q: number) {
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * q) - 1))]!;
 }
 
-function check(report: Awaited<ReturnType<typeof typeAndTrace>>) {
+/**
+ * `crossCheck`：独立计时与追踪器逐次对照的松紧。前台有刷屏时，渲染步骤之后的任务队列排着刷屏
+ * 终端的流事件，独立计时被推迟（恒为正向偏差），只要求追踪器不晚于像素。
+ */
+function check(
+  report: Awaited<ReturnType<typeof typeAndTrace>>,
+  crossCheck: "strict" | "lower-bound" = "strict",
+) {
   expect(report.summary.count).toBe(report.keys);
   expect(report.paths).toEqual(["local"]);
   // 验收：各跳之和与端到端总延迟误差 ≤ 1ms。
   expect(report.summary.maxSumError).toBeLessThanOrEqual(1);
   expect(Object.keys(report.summary.hops).sort()).toEqual(["core", "input", "paint", "uplink"]);
   // 追踪器的 key → paint 与外部独立计时对得上（独立计时在渲染步骤之后读，略晚于 paint 点位）。
-  expect.soft(report.independent.p95DiffFromTrace).toBeLessThanOrEqual(2);
+  expect(report.independent.minSignedDiff).toBeGreaterThanOrEqual(-1);
+  if (crossCheck === "strict")
+    expect.soft(report.independent.p95DiffFromTrace).toBeLessThanOrEqual(2);
 }
 
 test.describe("按键端到端延迟追踪 @key-latency", () => {
   test.skip(!perf, "性能验收：需要 SIGO_TEST_PERF=1 与 SIGO_TEST_HC。");
 
-  for (const load of ["idle", "flood"] as const) {
-    test(`${load === "idle" ? "空闲" : "后台刷屏"}：${KEYS} 次按键的逐跳分布与长帧`, async ({
-      browser,
-      browserName,
-    }) => {
+  const LOADS = { idle: "空闲", flood: "后台刷屏", "front-flood": "前台叠放刷屏" } as const;
+  for (const load of ["idle", "flood", "front-flood"] as const) {
+    test(`${LOADS[load]}：${KEYS} 次按键的逐跳分布与长帧`, async ({ browser, browserName }) => {
       test.setTimeout(240_000);
       const root = mkdtempSync(`/tmp/sigo-key-latency-${load}-`);
       const floods =
-        load === "flood"
+        load !== "idle"
           ? Array.from({ length: 8 }, (_, index) => ({
               name: `f${index}`,
               history: 2000,
@@ -213,7 +243,7 @@ test.describe("按键端到端延迟追踪 @key-latency", () => {
       let core: Awaited<ReturnType<typeof startCore>> | undefined;
       try {
         core = await startCore(join(root, "core"), "echo-probe", undefined, { floods });
-        await writeLayout(core.socketPath, core.floodAddresses);
+        await writeLayout(core.socketPath, core.floodAddresses, load === "front-flood");
         linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
         const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
         const page = await context.newPage();
@@ -230,10 +260,16 @@ test.describe("按键端到端延迟追踪 @key-latency", () => {
           evidence(root, `key-latency-${load}-${browserName}.json`, {
             browser: browserName,
             load:
-              load === "flood" ? { floods: floods.length, bytesPerSecond: floods[0]!.rate } : {},
+              load === "idle"
+                ? {}
+                : {
+                    floods: floods.length,
+                    front: load === "front-flood" ? 1 : 0,
+                    bytesPerSecond: floods[0]!.rate,
+                  },
             ...report,
           });
-          check(report);
+          check(report, load === "front-flood" ? "lower-bound" : "strict");
         } finally {
           await context.close();
         }

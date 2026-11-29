@@ -407,9 +407,13 @@ async function control(
   if (result === "unavailable") return reject(503, "core_unavailable");
   // 按键延迟追踪的 `core` 点位（SIGO-176）：字节已写进 core 套接字的墙钟时间（毫秒，微秒精度），
   // 渲染端换算到自己的时基。只是一个响应头，不改线上结构。
-  return send(200, { accepted: true }, {
-    [TERMINAL_INPUT_CORE_AT_HEADER]: (performance.timeOrigin + performance.now()).toFixed(3),
-  });
+  return send(
+    200,
+    { accepted: true },
+    {
+      [TERMINAL_INPUT_CORE_AT_HEADER]: (performance.timeOrigin + performance.now()).toFixed(3),
+    },
+  );
 }
 
 /** 单条终端流积压超过这个字节数就断开，客户端重连后从新快照开始。 */

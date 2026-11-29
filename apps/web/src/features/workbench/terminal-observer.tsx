@@ -671,8 +671,7 @@ export function TerminalObserver({
           const tracer = latencyTracer();
           const echoed = tracer.echo(viewer, performance.now());
           paint(terminal, event.data);
-          if (echoed.length)
-            requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
+          if (echoed.length) requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
           if (!viewer.painted) {
             viewer.painted = true;
             setStatus("viewing");

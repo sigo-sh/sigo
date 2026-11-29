@@ -1,9 +1,9 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { DevHud } from "./dev-hud.tsx";
 import { registerDevHudSection } from "./dev-hud-registry.ts";
 import { latencyTracer, startDevHud, stopDevHud } from "./dev-hud-runtime.ts";
+import { DevHud } from "./dev-hud.tsx";
 
 afterEach(() => {
   stopDevHud();

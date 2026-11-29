@@ -38,7 +38,7 @@ describe("按键编码", () => {
     } finally {
       document.removeEventListener("keydown", record, { capture: true });
     }
-    const key = m.inputs.find((input) => input.kind === "key");
+    const key = m.rawInputs.find((input) => input.kind === "key");
     expect(stamps).toHaveLength(1);
     expect(key?.at).toBe(stamps[0]);
   });
