@@ -37,7 +37,13 @@ function packageRoot(files: { build?: boolean; prebuilt?: boolean }) {
 }
 
 /** 替身 require：记下加载了哪个文件，返回给定的原生导出。 */
-function fakeRequire(exports: unknown = { hostInfo: () => info }) {
+function fakeRequire(
+  exports: unknown = {
+    hostInfo: () => info,
+    observeTerminal: () => ({ close() {} }),
+    ScreenDiffer: function ScreenDiffer() {},
+  },
+) {
   const loaded: string[] = [];
   return {
     loaded,
@@ -107,6 +113,16 @@ describe("加载终端 Host 原生模块", () => {
       ...fakeRequire({ hostInfo: () => ({ version: "0.1.0" }) }),
     });
     expect(malformed).toMatchObject({ kind: "unavailable" });
+
+    // SIGO-178 的旧模块只有 hostInfo：缺订阅能力也算不可用。
+    const outdated = loadTerminalHost({
+      root,
+      target: "darwin-arm64",
+      env: {},
+      ...fakeRequire({ hostInfo: () => info }),
+    });
+    expect(outdated).toMatchObject({ kind: "unavailable" });
+    expect(outdated.kind === "unavailable" && outdated.reason).toContain("observeTerminal");
   });
 });
 

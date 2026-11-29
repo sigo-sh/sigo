@@ -3,7 +3,12 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { terminalHostInfoSchema, type TerminalHostInfo } from "./contract.ts";
+import {
+  terminalEndReasonSchema,
+  terminalHostInfoSchema,
+  type TerminalHostInfo,
+  type TerminalHostMessage,
+} from "./contract.ts";
 
 /**
  * 加载结果：`source` 说明用的是哪一份原生模块——`env`（`SIGO_TERMINAL_HOST_NATIVE` 指定）、
@@ -15,6 +20,7 @@ export type LoadedTerminalHost =
       readonly source: "env" | "build" | "prebuilt";
       readonly path: string;
       readonly info: TerminalHostInfo;
+      readonly native: TerminalHostNative;
     }
   | { readonly kind: "unavailable"; readonly reason: string };
 
@@ -30,18 +36,90 @@ export interface LoadOptions {
 
 const NATIVE_FILE = "terminal-host.node";
 
-/** 原生模块里 Host 当前导出的函数（napi-rs 把 `host_info` 导出为 `hostInfo`）。 */
-function readInfo(exports: unknown): TerminalHostInfo {
-  if (
-    typeof exports !== "object" ||
-    exports === null ||
-    !("hostInfo" in exports) ||
-    typeof exports.hostInfo !== "function"
-  )
+/** 订阅结束的原因（见 `terminalEndReasonSchema`）。 */
+export type TerminalEndReason = Extract<TerminalHostMessage, { kind: "end" }>["reason"];
+
+/** 订阅推来的一件事：一份差分帧（ADR-0017 帧格式），或结束。 */
+export type NativeTerminalEvent =
+  | { readonly kind: "frame"; readonly frame: Uint8Array }
+  | { readonly kind: "end"; readonly reason: TerminalEndReason };
+
+/** 不接 core 的差分器：喂 VT 字节、取差分帧（契约测试与录制差分序列用）。 */
+export interface NativeScreenDiffer {
+  write(bytes: Uint8Array): void;
+  resize(cols: number, rows: number): void;
+  frames(): Uint8Array[];
+}
+
+/** Host 原生模块的能力：订阅终端（core 客户端 + 原生 VT + 差分）与离线差分器。 */
+export interface TerminalHostNative {
+  /** 依次连 `sockets`，取 core id 为 `coreId` 的那个，以 observe 方式 attach `address`。 */
+  observeTerminal(
+    sockets: readonly string[],
+    coreId: string,
+    address: string,
+    onEvent: (event: NativeTerminalEvent) => void,
+  ): { close(): void };
+  createScreenDiffer(cols: number, rows: number): NativeScreenDiffer;
+}
+
+/** napi-rs 生成的导出形状（`host_info` → `hostInfo`，`ScreenDiffer` 类，`observe_terminal` → `observeTerminal`）。 */
+interface NativeExports {
+  hostInfo(): unknown;
+  observeTerminal(
+    sockets: string[],
+    coreId: string,
+    address: string,
+    onEvent: (event: unknown) => void,
+  ): { close(): void };
+  ScreenDiffer: new (cols: number, rows: number) => NativeScreenDiffer;
+}
+
+function exportsFunction(exports: object, key: string): boolean {
+  return typeof Reflect.get(exports, key) === "function";
+}
+
+function isNativeExports(exports: object): exports is NativeExports {
+  return ["hostInfo", "observeTerminal", "ScreenDiffer"].every((key) =>
+    exportsFunction(exports, key),
+  );
+}
+
+/** 原生回调交来的事件也当外部输入：形状不对就当连接出错。 */
+function readEvent(event: unknown): NativeTerminalEvent {
+  if (typeof event === "object" && event !== null) {
+    if ("frame" in event && event.frame instanceof Uint8Array)
+      return { kind: "frame", frame: event.frame };
+    if ("end" in event) {
+      const reason = terminalEndReasonSchema.safeParse(event.end);
+      if (reason.success) return { kind: "end", reason: reason.data };
+    }
+  }
+  return { kind: "end", reason: "lost" };
+}
+
+/**
+ * 原生模块的导出（napi-rs 把 `host_info` 导出为 `hostInfo`，`ScreenDiffer` 类、`observeTerminal` 同名）。
+ * 读出版本并包好能力；缺导出或版本不合规时抛错。
+ */
+function readNative(exports: unknown): { info: TerminalHostInfo; native: TerminalHostNative } {
+  if (typeof exports !== "object" || exports === null || !exportsFunction(exports, "hostInfo"))
     throw new Error("原生模块没有导出 hostInfo");
+  if (!isNativeExports(exports))
+    throw new Error("原生模块没有导出 observeTerminal / ScreenDiffer（版本过旧）");
   const info = terminalHostInfoSchema.safeParse(exports.hostInfo());
   if (!info.success) throw new Error(`原生模块报出的版本不合规：${info.error.message}`);
-  return info.data;
+  const { ScreenDiffer } = exports;
+  return {
+    info: info.data,
+    native: {
+      observeTerminal: (sockets, coreId, address, onEvent) =>
+        exports.observeTerminal([...sockets], coreId, address, (event) =>
+          onEvent(readEvent(event)),
+        ),
+      createScreenDiffer: (cols, rows) => new ScreenDiffer(cols, rows),
+    },
+  };
 }
 
 /**
@@ -69,7 +147,7 @@ export function loadTerminalHost({
       reason: `${target} 没有终端 Host 预编译包，也没有本地构建（装 Zig 0.16 后运行 pnpm build，或按 README 拿预编译包）`,
     };
   try {
-    return { kind: "loaded", ...found, info: readInfo(require(found.path)) };
+    return { kind: "loaded", ...found, ...readNative(require(found.path)) };
   } catch (error) {
     return {
       kind: "unavailable",

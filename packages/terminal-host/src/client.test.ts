@@ -2,11 +2,11 @@ import { MessageChannel } from "node:worker_threads";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { receiveTerminalHostGreeting } from "./client.ts";
+import { receiveTerminalHostGreeting, subscribeTerminal } from "./client.ts";
 
 const hello = {
   kind: "hello",
-  protocol: 0,
+  protocol: 1,
   host: {
     version: "0.1.0",
     ghostty: {
@@ -55,3 +55,81 @@ describe("渲染端接上终端 Host 端口", () => {
     expect(result).toEqual({ kind: "unavailable", reason: "终端 Host 20ms 内没有回握手" });
   });
 });
+
+describe("在端口上订阅终端", () => {
+  // 一份手写的 v1 尺寸帧：版本 1、类型 3、3×2。
+  const sizeFrame = new Uint8Array([1, 3, 3, 0, 2, 0, 0, 0]).buffer;
+
+  it("发出订阅请求，按自己的 id 收帧并解码，结束后不再回调；退订发出 unsubscribe", async () => {
+    const { port1, port2 } = channel();
+    const requests: unknown[] = [];
+    port2.on("message", (data: unknown) => requests.push(data));
+    const frames: unknown[] = [];
+    const ends: string[] = [];
+    const stop = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      { frame: (frame) => frames.push(frame), end: (reason) => ends.push(reason) },
+    );
+    await until(() => requests.length === 1);
+    const subscribe = requests[0] as { kind: string; id: string; coreId: string; address: string };
+    expect(subscribe).toMatchObject({ kind: "subscribe", coreId: "core", address: "t1" });
+
+    port2.postMessage({ kind: "frame", id: "someone-else", frame: sizeFrame.slice(0) });
+    port2.postMessage({ kind: "frame", id: subscribe.id, frame: sizeFrame.slice(0) });
+    await until(() => frames.length === 1);
+    expect(frames).toEqual([{ kind: "size", cols: 3, rows: 2 }]);
+
+    stop();
+    await until(() => requests.length === 2);
+    expect(requests[1]).toEqual({ kind: "unsubscribe", id: subscribe.id });
+    port2.postMessage({ kind: "end", id: subscribe.id, reason: "cancelled" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ends).toEqual([]);
+  });
+
+  it("收到不合规的帧时退订，以 invalid 结束", async () => {
+    const { port1, port2 } = channel();
+    const requests: { kind: string; id: string }[] = [];
+    port2.on("message", (data: { kind: string; id: string }) => requests.push(data));
+    const ends: string[] = [];
+    subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      { frame: () => undefined, end: (reason) => ends.push(reason) },
+    );
+    await until(() => requests.length === 1);
+    const id = requests[0]?.id;
+    const error = console.error;
+    console.error = () => undefined;
+    try {
+      port2.postMessage({ kind: "frame", id, frame: new Uint8Array([7, 3]).buffer });
+      await until(() => ends.length === 1);
+    } finally {
+      console.error = error;
+    }
+    expect(ends).toEqual(["invalid"]);
+    expect(requests.at(-1)).toEqual({ kind: "unsubscribe", id });
+  });
+
+  it("Host 报结束时把原因交给调用方", async () => {
+    const { port1, port2 } = channel();
+    const requests: { id: string }[] = [];
+    port2.on("message", (data: { id: string }) => requests.push(data));
+    const ends: string[] = [];
+    subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      { frame: () => undefined, end: (reason) => ends.push(reason) },
+    );
+    await until(() => requests.length === 1);
+    port2.postMessage({ kind: "end", id: requests[0]?.id, reason: "closed" });
+    await until(() => ends.length === 1);
+    expect(ends).toEqual(["closed"]);
+  });
+});
+
+async function until(check: () => boolean) {
+  for (let i = 0; i < 100 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(check()).toBe(true);
+}

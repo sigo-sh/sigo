@@ -7,8 +7,10 @@ import { z } from "zod";
  * 终端数据（屏幕差分）走 ArrayBuffer 转移，帧格式由 SIGO-179 定稿后追加到 ADR-0017。
  */
 
-/** 端口协议版本。0 = 只有握手（SIGO-178）；差分协议 v1 由 SIGO-179 升到 1。 */
-export const TERMINAL_HOST_PROTOCOL = 0 as const;
+/**
+ * 端口协议版本。0 = 只有握手（SIGO-178）；1 = 订阅终端、屏幕差分帧 v1（SIGO-179，帧格式见 ADR-0017 与 `./frame.ts`）。
+ */
+export const TERMINAL_HOST_PROTOCOL = 1 as const;
 
 /** Host 自报的版本：Host 自己与链接进来的 Ghostty。 */
 export interface TerminalHostInfo {
@@ -58,3 +60,76 @@ export const terminalHostGreetingSchema: z.ZodType<TerminalHostGreeting> = z.dis
     z.object({ kind: z.literal("unavailable"), reason: z.string() }),
   ],
 );
+
+const subscriptionId: z.ZodString = z.string().min(1).max(64);
+const referencePart: z.ZodString = z.string().min(1).max(256);
+
+/**
+ * 渲染端 → Host：订阅一个终端（observe，只看）或取消。`id` 由渲染端生成，同一条端口上唯一；
+ * 订阅期间 Host 按显示帧节拍推差分帧，结束时推一次 `end`。
+ */
+export type TerminalHostRequest =
+  | {
+      readonly kind: "subscribe";
+      readonly id: string;
+      readonly coreId: string;
+      readonly address: string;
+    }
+  | { readonly kind: "unsubscribe"; readonly id: string };
+
+export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discriminatedUnion(
+  "kind",
+  [
+    z.object({
+      kind: z.literal("subscribe"),
+      id: subscriptionId,
+      coreId: referencePart,
+      address: referencePart,
+    }),
+    z.object({ kind: z.literal("unsubscribe"), id: subscriptionId }),
+  ],
+);
+
+/** 订阅结束的原因：找不到 core 或终端、core 关了流（程序退出等）、连接意外断开、订阅方取消。 */
+export const terminalEndReasonSchema: z.ZodEnum<{
+  unavailable: "unavailable";
+  closed: "closed";
+  lost: "lost";
+  cancelled: "cancelled";
+}> = z.enum(["unavailable", "closed", "lost", "cancelled"]);
+
+/**
+ * Host → 渲染端（握手之后）：一份差分帧（ArrayBuffer，按 `decodeScreenFrame` 解），或订阅结束。
+ * MessagePortMain 只能转移端口，帧按结构化克隆拷贝过去，不经 JSON 或 base64。
+ */
+export type TerminalHostMessage =
+  | { readonly kind: "frame"; readonly id: string; readonly frame: ArrayBuffer }
+  | {
+      readonly kind: "end";
+      readonly id: string;
+      readonly reason: z.infer<typeof terminalEndReasonSchema>;
+    };
+
+export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discriminatedUnion(
+  "kind",
+  [
+    z.object({ kind: z.literal("frame"), id: subscriptionId, frame: z.instanceof(ArrayBuffer) }),
+    z.object({ kind: z.literal("end"), id: subscriptionId, reason: terminalEndReasonSchema }),
+  ],
+);
+
+export {
+  ALTERNATE_SCREEN_BIT,
+  DEFAULT_COLOR,
+  decodeScreenFrame,
+  RGB_COLOR,
+  SCREEN_FRAME_VERSION,
+  SCREEN_MODES,
+  ScreenFrameError,
+  type ScreenCell,
+  type ScreenColor,
+  type ScreenCursor,
+  type ScreenCursorStyle,
+  type ScreenFrame,
+  type ScreenLine,
+} from "./frame.ts";

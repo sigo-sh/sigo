@@ -1,0 +1,171 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { decodeScreenFrame, type ScreenFrame } from "./frame.ts";
+import { ScreenMirror } from "./mirror.ts";
+import { loadTerminalHost, type TerminalEndReason } from "./native.ts";
+
+// Host 契约（SIGO-179，SIGO-175「接缝 2」）：Host 接隔离的真实 core，把差分帧应用到参考镜像，屏幕文字必须与
+// core 自己读出的屏幕（`hc read`，即 terminal.read）一致。覆盖首画与连续增量。
+// 需要真实 hc：按现有约定由 SIGO_TEST_HC（hc 的绝对路径）门控；临时 HOME/XDG、显式 HC_SOCKET，结束时停掉 core。
+
+const hc = process.env.SIGO_TEST_HC;
+const host = loadTerminalHost();
+
+// 程序：先画一屏带颜色、粗体、中文与宽字符的首画，之后每收到一行就以不同颜色回显一行。
+const PROGRAM = String.raw`
+import sys
+sys.stdout.write("\x1b]2;contract\x07\x1b[1;32mready\x1b[0m 中文 \x1b[38;2;10;20;30mrgb\x1b[0m\r\n")
+sys.stdout.flush()
+n = 0
+for line in sys.stdin:
+    sys.stdout.write("\x1b[3%dm%d: %s\x1b[0m\r\n" % (n % 8, n, line.strip()))
+    sys.stdout.flush()
+    n += 1
+`;
+
+describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契约", () => {
+  let root: string;
+  let env: Record<string, string>;
+  let address: string;
+  let coreId: string;
+  const run = (...args: string[]) =>
+    execFileSync(hc ?? "hc", args, { env, cwd: root, encoding: "utf8", timeout: 10_000 });
+
+  beforeAll(() => {
+    root = mkdtempSync("/tmp/hbhost-");
+    env = {
+      PATH: process.env.PATH ?? "",
+      HOME: root,
+      HC_SESSION: "contract",
+      HC_SOCKET: join(root, "core.sock"),
+      XDG_RUNTIME_DIR: root,
+      XDG_CONFIG_HOME: root,
+      XDG_STATE_HOME: root,
+      XDG_DATA_HOME: root,
+      XDG_CACHE_HOME: root,
+    };
+    writeFileSync(join(root, "program.py"), PROGRAM);
+    run("server", "start");
+    const started = JSON.parse(
+      run(
+        "run",
+        "--bg",
+        "--no-parent",
+        "--no-notify",
+        "--name",
+        "contract",
+        "python3",
+        join(root, "program.py"),
+      ),
+    ) as { address: string };
+    address = started.address;
+    run("wait", address, "--output", "rgb");
+    coreId = (JSON.parse(run("server", "status", "--json")) as { core: { id: string } }).core.id;
+  });
+
+  afterAll(() => {
+    try {
+      run("server", "stop");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  /** core 自己读出的屏幕文字（去掉行尾空白与末尾空行，与镜像 text() 同一写法）。 */
+  function coreScreen() {
+    const { text } = JSON.parse(run("read", address, "--json")) as { text: string };
+    const lines = text.split("\n").map((line) => line.trimEnd());
+    while (lines.length && !lines.at(-1)) lines.pop();
+    return lines.join("\n");
+  }
+
+  async function until(check: () => boolean, timeout = 5_000) {
+    const deadline = Date.now() + timeout;
+    while (!check() && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    return check();
+  }
+
+  it("首画与连续增量应用到镜像后，屏幕文字与 hc read 一致", async () => {
+    if (host.kind !== "loaded") throw new Error(host.reason);
+    const mirror = new ScreenMirror();
+    const frames: ScreenFrame[] = [];
+    let ended: TerminalEndReason | undefined;
+    const observation = host.native.observeTerminal(
+      ["/nonexistent/other.sock", env.HC_SOCKET ?? ""],
+      coreId,
+      address,
+      (event) => {
+        if (event.kind === "end") ended = event.reason;
+        else {
+          const frame = decodeScreenFrame(new Uint8Array(event.frame).buffer);
+          frames.push(frame);
+          mirror.apply(frame);
+        }
+      },
+    );
+    try {
+      // 首画：先尺寸帧再整屏快照，内容就是 core 当前的屏幕。
+      expect(await until(() => mirror.text().includes("rgb"))).toBe(true);
+      expect(frames.slice(0, 2).map((frame) => frame.kind)).toEqual(["size", "snapshot"]);
+      expect(mirror.title).toBe("contract");
+      expect(mirror.text()).toBe(coreScreen());
+      const firstLine = mirror.getLine(0) ?? [];
+      expect(firstLine[0]?.flags).toBe(1);
+
+      // 连续增量：每发一行程序回显一行，镜像只靠增量帧跟上。
+      for (let index = 0; index < 5; index++) run("send", address, `line-${index}`);
+      expect(await until(() => mirror.text().includes("4: line-4"))).toBe(true);
+      expect(frames.slice(2).some((frame) => frame.kind === "delta")).toBe(true);
+      expect(frames.slice(2).every((frame) => frame.kind === "delta")).toBe(true);
+      expect(await until(() => mirror.text() === coreScreen())).toBe(true);
+      expect(mirror.text()).toBe(coreScreen());
+      expect(ended).toBeUndefined();
+    } finally {
+      observation.close();
+    }
+    expect(await until(() => ended !== undefined)).toBe(true);
+    expect(ended).toBe("cancelled");
+  }, 30_000);
+
+  it("core id 对不上或终端不存在时以 unavailable 结束", async () => {
+    if (host.kind !== "loaded") throw new Error(host.reason);
+    const ends: TerminalEndReason[] = [];
+    host.native.observeTerminal([env.HC_SOCKET ?? ""], "not-this-core", address, (event) => {
+      if (event.kind === "end") ends.push(event.reason);
+    });
+    host.native.observeTerminal([env.HC_SOCKET ?? ""], coreId, "t999", (event) => {
+      if (event.kind === "end") ends.push(event.reason);
+    });
+    expect(await until(() => ends.length === 2)).toBe(true);
+    expect(ends).toEqual(["unavailable", "unavailable"]);
+  }, 30_000);
+
+  it("程序退出时 core 关流，订阅以 closed 结束，最后一屏已送到", async () => {
+    if (host.kind !== "loaded") throw new Error(host.reason);
+    const short = JSON.parse(
+      run(
+        "run",
+        "--bg",
+        "--no-parent",
+        "--no-notify",
+        "sh",
+        "-c",
+        "sleep 1; printf bye; sleep 0.3",
+      ),
+    ) as { address: string };
+    const mirror = new ScreenMirror();
+    let ended: TerminalEndReason | undefined;
+    host.native.observeTerminal([env.HC_SOCKET ?? ""], coreId, short.address, (event) => {
+      if (event.kind === "end") ended = event.reason;
+      else mirror.apply(decodeScreenFrame(new Uint8Array(event.frame).buffer));
+    });
+    expect(await until(() => ended !== undefined, 10_000)).toBe(true);
+    expect(ended).toBe("closed");
+    expect(mirror.text()).toContain("bye");
+  }, 30_000);
+});

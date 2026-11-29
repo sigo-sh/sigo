@@ -1,10 +1,15 @@
 import { EventEmitter, once } from "node:events";
-import { MessageChannel } from "node:worker_threads";
+import { MessageChannel, type MessagePort } from "node:worker_threads";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { terminalHostGreetingSchema } from "./contract.ts";
-import { serveTerminalHostConnections, serveTerminalHostPort } from "./port.ts";
+import { terminalHostGreetingSchema, terminalHostMessageSchema } from "./contract.ts";
+import type { LoadedTerminalHost, NativeTerminalEvent, TerminalHostNative } from "./native.ts";
+import {
+  serveTerminalHostConnections,
+  serveTerminalHostPort,
+  type TerminalHostPort,
+} from "./port.ts";
 
 const info = {
   version: "0.1.0",
@@ -16,33 +21,154 @@ const info = {
   },
 } as const;
 
-/** 渲染端那一头收到的第一条消息，按线上结构校验。 */
-async function firstMessage(serve: (port: MessageChannel["port1"]) => void) {
-  const { port1, port2 } = new MessageChannel();
-  serve(port1);
-  const [data] = (await once(port2, "message")) as [unknown];
-  port1.close();
-  return terminalHostGreetingSchema.parse(data);
+/** Node 的 MessagePort 包成 Electron `MessagePortMain` 的形状（`message` 事件给 `{ data }`）。 */
+function mainPort(port: MessagePort): TerminalHostPort {
+  return {
+    postMessage: (message) => port.postMessage(message),
+    start: () => port.start(),
+    on: (event: "message" | "close", listener: (event: { data: unknown }) => void) =>
+      event === "message"
+        ? port.on("message", (data: unknown) => listener({ data }))
+        : port.on("close", () => listener({ data: undefined })),
+  };
+}
+
+/** 替身原生模块：记下每次订阅，测试按需推事件。 */
+function fakeNative() {
+  const subscriptions: {
+    sockets: readonly string[];
+    coreId: string;
+    address: string;
+    emit: (event: NativeTerminalEvent) => void;
+    closed: boolean;
+  }[] = [];
+  const native: TerminalHostNative = {
+    observeTerminal(sockets, coreId, address, onEvent) {
+      const subscription = { sockets, coreId, address, emit: onEvent, closed: false };
+      subscriptions.push(subscription);
+      return {
+        close() {
+          subscription.closed = true;
+          onEvent({ kind: "end", reason: "cancelled" });
+        },
+      };
+    },
+    createScreenDiffer: () => {
+      throw new Error("测试不用");
+    },
+  };
+  return { native, subscriptions };
+}
+
+const channels: MessageChannel[] = [];
+afterEach(() => {
+  for (const { port1, port2 } of channels.splice(0)) {
+    port1.close();
+    port2.close();
+  }
+});
+
+function channel() {
+  const created = new MessageChannel();
+  channels.push(created);
+  return created;
+}
+
+/** 渲染端那一头依次收到的消息。 */
+function inbox(port: MessagePort) {
+  const messages: unknown[] = [];
+  port.on("message", (data: unknown) => messages.push(data));
+  return messages;
+}
+
+async function until(check: () => boolean) {
+  for (let i = 0; i < 100 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(check()).toBe(true);
 }
 
 describe("终端 Host 端口", () => {
-  it("接上端口后先报 Host 与 Ghostty 版本", async () => {
-    const greeting = await firstMessage((port) =>
-      serveTerminalHostPort(port, {
-        kind: "loaded",
-        source: "prebuilt",
-        path: "/x.node",
-        info,
-      }),
-    );
-    expect(greeting).toEqual({ kind: "hello", protocol: 0, host: info });
+  it("接上端口后先报 Host 与 Ghostty 版本（协议 1）", async () => {
+    const { port1, port2 } = channel();
+    const { native } = fakeNative();
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "prebuilt",
+      path: "/x.node",
+      info,
+      native,
+    });
+    const [data] = (await once(port2, "message")) as [unknown];
+    expect(terminalHostGreetingSchema.parse(data)).toEqual({
+      kind: "hello",
+      protocol: 1,
+      host: info,
+    });
   });
 
-  it("原生模块不可用时如实告诉渲染端原因", async () => {
-    const greeting = await firstMessage((port) =>
-      serveTerminalHostPort(port, { kind: "unavailable", reason: "linux-x64 没有预编译包" }),
-    );
-    expect(greeting).toEqual({ kind: "unavailable", reason: "linux-x64 没有预编译包" });
+  it("原生模块不可用时如实告诉渲染端原因，订阅直接以 unavailable 结束", async () => {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "unavailable",
+      reason: "linux-x64 没有预编译包",
+    });
+    port2.postMessage({ kind: "subscribe", id: "a", coreId: "core", address: "t1" });
+    await until(() => messages.length === 2);
+    expect(messages[0]).toEqual({ kind: "unavailable", reason: "linux-x64 没有预编译包" });
+    expect(messages[1]).toEqual({ kind: "end", id: "a", reason: "unavailable" });
+  });
+
+  it("订阅时按当前 socket 列表接 core，帧以 ArrayBuffer 送到渲染端，结束原因随后送到", async () => {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    const { native, subscriptions } = fakeNative();
+    const host: LoadedTerminalHost = { kind: "loaded", source: "build", path: "/x", info, native };
+    serveTerminalHostPort(mainPort(port1), host, {
+      sockets: () => Promise.resolve(["/run/a.sock", "/run/b.sock"]),
+    });
+    port2.postMessage({ kind: "subscribe", id: "s1", coreId: "core-1", address: "t7" });
+    port2.postMessage({ kind: "subscribe", id: "s1", coreId: "core-1", address: "t7" });
+    port2.postMessage({ kind: "bogus" });
+    await until(() => subscriptions.length === 1);
+    expect(subscriptions[0]).toMatchObject({
+      sockets: ["/run/a.sock", "/run/b.sock"],
+      coreId: "core-1",
+      address: "t7",
+    });
+
+    // 原生帧可能是更大缓冲的一段：送出的是恰好这几个字节。
+    const pooled = new Uint8Array([9, 1, 2, 3, 9]);
+    subscriptions[0]?.emit({ kind: "frame", frame: pooled.subarray(1, 4) });
+    subscriptions[0]?.emit({ kind: "end", reason: "closed" });
+    await until(() => messages.length === 3);
+    const frame = terminalHostMessageSchema.parse(messages[1]);
+    expect(frame.kind === "frame" && [...new Uint8Array(frame.frame)]).toEqual([1, 2, 3]);
+    expect(messages[2]).toEqual({ kind: "end", id: "s1", reason: "closed" });
+    // 重复的订阅与不合规的请求都不另起连接。
+    expect(subscriptions).toHaveLength(1);
+  });
+
+  it("退订关掉对应连接；端口关闭（页面重载）时关掉这条端口上的全部订阅", async () => {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    const { native, subscriptions } = fakeNative();
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "build",
+      path: "/x",
+      info,
+      native,
+    });
+    for (const id of ["a", "b", "c"])
+      port2.postMessage({ kind: "subscribe", id, coreId: "core", address: id });
+    await until(() => subscriptions.length === 3);
+    port2.postMessage({ kind: "unsubscribe", id: "a" });
+    await until(() => subscriptions[0]?.closed === true);
+    expect(messages.at(-1)).toEqual({ kind: "end", id: "a", reason: "cancelled" });
+    expect(subscriptions.map((subscription) => subscription.closed)).toEqual([true, false, false]);
+
+    port2.close();
+    await until(() => subscriptions.every((subscription) => subscription.closed));
   });
 });
 
@@ -51,17 +177,17 @@ describe("Host 进程接受窗口连接", () => {
     const parent = new EventEmitter();
     serveTerminalHostConnections(parent, { kind: "unavailable", reason: "测试" });
 
-    const ignored = new MessageChannel();
+    const ignored = channel();
     parent.emit("message", { data: { kind: "connect" }, ports: [] });
-    parent.emit("message", { data: { kind: "other" }, ports: [ignored.port1] });
+    parent.emit("message", { data: { kind: "other" }, ports: [mainPort(ignored.port1)] });
 
-    const windows = [new MessageChannel(), new MessageChannel()];
+    const windows = [channel(), channel()];
     const greetings = windows.map(async ({ port2 }) => {
       const [data] = (await once(port2, "message")) as [unknown];
       return terminalHostGreetingSchema.parse(data);
     });
     for (const { port1 } of windows)
-      parent.emit("message", { data: { kind: "connect" }, ports: [port1] });
+      parent.emit("message", { data: { kind: "connect" }, ports: [mainPort(port1)] });
     expect(await Promise.all(greetings)).toEqual([
       { kind: "unavailable", reason: "测试" },
       { kind: "unavailable", reason: "测试" },
@@ -72,9 +198,5 @@ describe("Host 进程接受窗口连接", () => {
       new Promise((resolve) => setTimeout(resolve, 50, "silent")),
     ]);
     expect(silent).toBe("silent");
-    for (const channel of [ignored, ...windows]) {
-      channel.port1.close();
-      channel.port2.close();
-    }
   });
 });

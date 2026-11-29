@@ -1,9 +1,13 @@
 //! 终端 Host 用到的 libghostty-vt 调用，包在安全接口后面。
 //!
-//! FFI 声明与 herdr-core `crates/ghostty-vt`（Apache-2.0）同源，只取 Host 当前用到的部分；
-//! 屏幕差分（render_state）与键鼠编码由后续票（SIGO-179 起）按需追加。
+//! FFI 声明与 herdr-core `crates/ghostty-vt`、herdr-app `src/vt.rs`（均 Apache-2.0）同源，只取 Host 当前用到的部分；
+//! 键鼠编码由后续票（SIGO-180 起）按需追加。
 
 use std::ptr;
+
+mod screen;
+
+pub use screen::{Capture, Cell, Color, Cursor, CursorStyle, Width, attr};
 
 /// 锁定的 Ghostty 提交（`ghostty.json`，与 herdr-core 一致）。
 pub const COMMIT: &str = env!("GHOSTTY_COMMIT");
@@ -69,9 +73,17 @@ pub fn build_info() -> BuildInfo {
 }
 
 /// 一个 VT 终端：喂字节，读屏幕。
+///
+/// 不设 `WRITE_PTY` 回调：终端对查询序列的应答直接丢弃（Host 只看不写，应答由 core 自己回）。
 pub struct Terminal {
     raw: ffi::Terminal,
+    render: screen::RenderState,
 }
+
+/// 镜像需要的 DEC 私有模式（输入层据此编码按键与鼠标，见 terminal-view）。
+pub const TRACKED_MODES: [u16; 13] = [
+    1, 66, 2004, 9, 1000, 1002, 1003, 1005, 1006, 1015, 1004, 25, 1016,
+];
 
 impl Terminal {
     pub fn new(cols: u16, rows: u16) -> Terminal {
@@ -80,7 +92,69 @@ impl Terminal {
         let rc =
             unsafe { ffi::ghostty_terminal_new(ptr::null(), &mut raw, cols.max(1), rows.max(1)) };
         assert_eq!(rc, ffi::SUCCESS, "ghostty_terminal_new 失败：{rc}");
-        Terminal { raw }
+        Terminal {
+            raw,
+            render: screen::RenderState::new(),
+        }
+    }
+
+    /// 改网格尺寸（core 发来 RESIZE 时，先改尺寸再喂之后的重画字节）。
+    pub fn resize(&mut self, cols: u16, rows: u16) {
+        // SAFETY: `raw` 有效；像素尺寸 Host 用不到，给 0。
+        unsafe { ffi::ghostty_terminal_resize(self.raw, cols.max(1), rows.max(1), 0, 0) };
+    }
+
+    /// 读一次屏幕（见 [`Capture`]）：`force_full` 时整屏，否则按脏标记只给变了的行。
+    pub fn capture(&mut self, force_full: bool) -> Capture {
+        self.render.capture(self.raw, force_full)
+    }
+
+    /// 程序用 OSC 0/2 设的标题；没设过时为空串。
+    pub fn title(&self) -> String {
+        let mut title = ffi::GhosttyString {
+            ptr: ptr::null(),
+            len: 0,
+        };
+        // SAFETY: `raw` 有效；借出的字符串在下一次改动终端前有效，这里立刻拷出。
+        unsafe {
+            if ffi::ghostty_terminal_get(
+                self.raw,
+                ffi::TERMINAL_DATA_TITLE,
+                (&raw mut title).cast(),
+            ) != ffi::SUCCESS
+                || title.ptr.is_null()
+            {
+                return String::new();
+            }
+            String::from_utf8_lossy(std::slice::from_raw_parts(title.ptr, title.len)).into_owned()
+        }
+    }
+
+    /// DEC 私有模式（`?n`）当前是否打开；不认识的模式为 false。
+    pub fn dec_mode(&self, mode: u16) -> bool {
+        let mut config = ffi::ModeConfig {
+            mode: mode & 0x7fff,
+            value: false,
+        };
+        // SAFETY: `raw` 有效；ModeConfig 按头文件冻结布局，mode 由调用方初始化。
+        let rc = unsafe {
+            ffi::ghostty_terminal_get(self.raw, ffi::TERMINAL_DATA_MODE, (&raw mut config).cast())
+        };
+        rc == ffi::SUCCESS && config.value
+    }
+
+    /// 是否在备用屏（全屏程序）。
+    pub fn alternate_screen(&self) -> bool {
+        let mut screen: i32 = 0;
+        // SAFETY: `raw` 有效；出参是 int 枚举。
+        unsafe {
+            ffi::ghostty_terminal_get(
+                self.raw,
+                ffi::TERMINAL_DATA_ACTIVE_SCREEN,
+                (&raw mut screen).cast(),
+            );
+        }
+        screen == 1
     }
 
     /// 喂一段 VT 字节（可以在任意位置截断，解析状态跨调用保留）。
@@ -143,6 +217,121 @@ mod ffi {
 
     pub type Terminal = *mut c_void;
     pub type Formatter = *mut c_void;
+    pub type RenderState = *mut c_void;
+    pub type RowIterator = *mut c_void;
+    pub type RowCells = *mut c_void;
+
+    pub const TERMINAL_DATA_ACTIVE_SCREEN: i32 = 6;
+    pub const TERMINAL_DATA_TITLE: i32 = 12;
+    pub const TERMINAL_DATA_MODE: i32 = 37;
+
+    pub const DIRTY_FALSE: i32 = 0;
+    pub const DIRTY_FULL: i32 = 2;
+    pub const RS_COLS: i32 = 1;
+    pub const RS_ROWS: i32 = 2;
+    pub const RS_DIRTY: i32 = 3;
+    pub const RS_ROW_ITERATOR: i32 = 4;
+    pub const RS_CURSOR: i32 = 18;
+    pub const ROW_DIRTY: i32 = 1;
+    pub const ROW_CELLS: i32 = 3;
+    pub const CELL_RAW: i32 = 1;
+    pub const CELL_STYLE: i32 = 2;
+    pub const CELL_GRAPHEMES_LEN: i32 = 3;
+    pub const CELL_GRAPHEMES_BUF: i32 = 4;
+    pub const CELL_DATA_CONTENT_TAG: i32 = 2;
+    pub const CELL_DATA_WIDE: i32 = 3;
+    pub const CELL_DATA_COLOR_PALETTE: i32 = 10;
+    pub const CELL_DATA_COLOR_RGB: i32 = 11;
+    pub const CONTENT_BG_PALETTE: i32 = 2;
+    pub const CONTENT_BG_RGB: i32 = 3;
+    pub const STYLE_COLOR_PALETTE: i32 = 1;
+    pub const STYLE_COLOR_RGB: i32 = 2;
+
+    #[repr(C)]
+    #[derive(Default, Clone, Copy)]
+    pub struct Rgb {
+        pub r: u8,
+        pub g: u8,
+        pub b: u8,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub union StyleColorValue {
+        pub palette: u8,
+        pub rgb: Rgb,
+        pub padding: u64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct StyleColor {
+        pub tag: i32,
+        pub value: StyleColorValue,
+    }
+
+    impl Default for StyleColor {
+        fn default() -> StyleColor {
+            StyleColor {
+                tag: 0,
+                value: StyleColorValue { padding: 0 },
+            }
+        }
+    }
+
+    impl StyleColor {
+        pub fn color(&self) -> super::Color {
+            // SAFETY: 按 tag 读联合体里对应的成员（style.h 约定）。
+            unsafe {
+                match self.tag {
+                    STYLE_COLOR_PALETTE => super::Color::Palette(self.value.palette),
+                    STYLE_COLOR_RGB => {
+                        let rgb = self.value.rgb;
+                        super::Color::Rgb(rgb.r, rgb.g, rgb.b)
+                    }
+                    _ => super::Color::Default,
+                }
+            }
+        }
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct Style {
+        pub size: usize,
+        pub fg_color: StyleColor,
+        pub bg_color: StyleColor,
+        pub underline_color: StyleColor,
+        pub bold: bool,
+        pub italic: bool,
+        pub faint: bool,
+        pub blink: bool,
+        pub inverse: bool,
+        pub invisible: bool,
+        pub strikethrough: bool,
+        pub overline: bool,
+        pub underline: i32,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct RenderStateCursor {
+        pub size: usize,
+        pub viewport_has_value: bool,
+        pub viewport_x: u16,
+        pub viewport_y: u16,
+        pub wide_tail: bool,
+        pub visible: bool,
+        pub blinking: bool,
+        pub password_input: bool,
+        pub visual_style: i32,
+    }
+
+    #[repr(C)]
+    pub struct ModeConfig {
+        pub mode: u16,
+        pub value: bool,
+    }
 
     pub const SUCCESS: i32 = 0;
     pub const BUILD_INFO_OPTIMIZE: i32 = 4;
@@ -200,6 +389,39 @@ mod ffi {
         ) -> i32;
         pub fn ghostty_terminal_free(t: Terminal);
         pub fn ghostty_terminal_vt_write(t: Terminal, data: *const u8, len: usize);
+        pub fn ghostty_terminal_resize(
+            t: Terminal,
+            cols: u16,
+            rows: u16,
+            cell_width_px: u32,
+            cell_height_px: u32,
+        ) -> i32;
+        pub fn ghostty_terminal_get(t: Terminal, data: i32, out: *mut c_void) -> i32;
+        pub fn ghostty_render_state_new(alloc: *const c_void, out: *mut RenderState) -> i32;
+        pub fn ghostty_render_state_free(state: RenderState);
+        pub fn ghostty_render_state_update(state: RenderState, t: Terminal) -> i32;
+        pub fn ghostty_render_state_clean(state: RenderState) -> i32;
+        pub fn ghostty_render_state_get(state: RenderState, data: i32, out: *mut c_void) -> i32;
+        pub fn ghostty_render_state_row_iterator_new(
+            alloc: *const c_void,
+            out: *mut RowIterator,
+        ) -> i32;
+        pub fn ghostty_render_state_row_iterator_free(iterator: RowIterator);
+        pub fn ghostty_render_state_row_iterator_next(iterator: RowIterator) -> bool;
+        pub fn ghostty_render_state_row_get(
+            iterator: RowIterator,
+            data: i32,
+            out: *mut c_void,
+        ) -> i32;
+        pub fn ghostty_render_state_row_cells_new(alloc: *const c_void, out: *mut RowCells) -> i32;
+        pub fn ghostty_render_state_row_cells_free(cells: RowCells);
+        pub fn ghostty_render_state_row_cells_next(cells: RowCells) -> bool;
+        pub fn ghostty_render_state_row_cells_get(
+            cells: RowCells,
+            data: i32,
+            out: *mut c_void,
+        ) -> i32;
+        pub fn ghostty_cell_get(cell: u64, data: i32, out: *mut c_void) -> i32;
         pub fn ghostty_formatter_terminal_new(
             alloc: *const c_void,
             out: *mut Formatter,
