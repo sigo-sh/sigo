@@ -212,7 +212,16 @@ test("经中继连续查看 30 个标签时后台有界，最近标签可复用 
       await expect.poll(() => painted(page.locator("canvas:visible"))).toContain("KEYS[]");
       expect(await page.locator(".workspace-tree[hidden] canvas").count()).toBeLessThanOrEqual(8);
     }
-    const opens = (await api.requests("/api/observe")).length;
+    // 最后一个标签画出来时它的控制流可能还没发出（Rust 渲染器有真 GPU 时画得比请求快，SIGO-192）：
+    // 等打开次数半秒内不再变再记。
+    let opens = -1;
+    await expect
+      .poll(async () => {
+        const before = opens;
+        opens = (await api.requests("/api/observe")).length;
+        return opens === before;
+      }, { intervals: [500] })
+      .toBe(true);
     const previous = page.getByRole("tab", { name: "标签 29", exact: true });
     await previous.evaluate((element) => (element as HTMLElement).click());
     await expect(previous).toHaveAttribute("aria-selected", "true");

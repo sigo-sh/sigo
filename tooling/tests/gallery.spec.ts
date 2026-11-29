@@ -46,6 +46,9 @@ test.use({
   deviceScaleFactor: 1,
   locale: "zh-CN",
   timezoneId: "Asia/Shanghai",
+  // 截图基线是软件光栅（SwiftShader）出的：不吃 playwright.config.ts 给终端用例开的 GPU 开关（SIGO-192），
+  // 否则 GPU 合成的抗锯齿差一两个像素，逐像素比较必挂。
+  launchOptions: { args: [] },
 });
 
 // axe 结果从页面传回，按外部输入收窄；只取断言用到的字段。
