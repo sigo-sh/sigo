@@ -6,12 +6,13 @@ import { HomeTabs, type HomeTab } from "../home-tabs.tsx";
 import type { InboxVerification, InlineQuickReply } from "../inbox/inbox-screen.tsx";
 import type { TerminalPlace } from "../terminal-link.ts";
 import { Button, Callout, FormScrollView, LoadingPanel } from "../ui/index.ts";
-import { ComputersScreen, WelcomeScreen } from "./account-screens.tsx";
+import { ComputersScreen } from "./account-screens.tsx";
 import { ComputerScreen } from "./computer-screen.tsx";
 import { DeviceConfirmScreen } from "./device-confirm.tsx";
 import { serviceProblemText, ServiceSwitch } from "./service-switch.tsx";
 import { useAccount } from "./use-account.ts";
 import type { Computer } from "./use-computers.ts";
+import { WelcomeScreen } from "./welcome-screen.tsx";
 
 /** 打开着的电脑：列表里点开的，或扫码添加后直接打开的。 */
 export type OpenedComputer = Pick<Computer, "id" | "name">;

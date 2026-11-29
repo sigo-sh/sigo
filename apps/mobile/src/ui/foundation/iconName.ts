@@ -78,6 +78,7 @@ export const ICON_SF_SYMBOLS = {
   "notifications-outline": "bell",
   pin: "pin.fill",
   "pin-outline": "pin",
+  "pulse-outline": "waveform.path.ecg",
   "open-outline": "arrow.up.forward.square",
   "options-outline": "slider.horizontal.3",
   pencil: "pencil",

@@ -1296,14 +1296,19 @@
       "state": {},
       "platform": "ios",
       "target": {
-        "component": "apps/mobile/src/account/account-screens.tsx#WelcomeScreen"
+        "component": "apps/mobile/src/account/welcome-screen.tsx#WelcomeScreen"
       },
       "fixture": "manual:verify-mobile",
       "status": "partial",
       "deviations": [
         {
-          "what": "欢迎页只有品牌标题、说明和登录按钮，缺画板两张静态示例摘要卡；「先看演示」没有能力支撑，不提供入口",
-          "why": "SIGO-208 加入明确标注为示例的静态摘要卡；本批不做交互演示，避免用假入口冒充能力。",
+          "what": "示例摘要卡上方多一行「示例 · 登录后这里会显示你的 agent」，整张卡对读屏隐藏；画板是纯装饰卡，没有这行说明",
+          "why": "SIGO-208 明确标注示例用途，避免把演示条目当成账号真实数据；读屏只念说明、不念假条目。",
+          "ticket": "SIGO-208"
+        },
+        {
+          "what": "「先看演示」不提供入口；画板底部的「服务器 · 官方」由现有服务切换组件承担，多出切换按钮",
+          "why": "本批不做可交互演示，不放没有行为的入口；自建服务切换必须保持可用（SIGO-48）。",
           "ticket": "SIGO-208"
         }
       ]

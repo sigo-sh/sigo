@@ -126,7 +126,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 | 画板                                                 | 状态 | 平台 | 落点                                                                                                             | 实现          |
 | ---------------------------------------------------- | ---- | ---- | ---------------------------------------------------------------------------------------------------------------- | ------------- |
-| [状态 · 欢迎与登录](./IOSStateEmpty.dc.html)         | —    | iOS  | [WelcomeScreen](../../apps/mobile/src/account/account-screens.tsx)，fixture `manual:verify-mobile`               | 部分 · 偏差 1 |
+| [状态 · 欢迎与登录](./IOSStateEmpty.dc.html)         | —    | iOS  | [WelcomeScreen](../../apps/mobile/src/account/welcome-screen.tsx)，fixture `manual:verify-mobile`                | 部分 · 偏差 2 |
 | [状态 · 还没有电脑](./IOSStateNoMachine.dc.html)     | —    | iOS  | [ComputersScreen](../../apps/mobile/src/account/account-screens.tsx)，fixture `manual:verify-mobile`             | 已实现        |
 | [状态 · 等待批准](./IOSStateApproval.dc.html)        | —    | iOS  | [WaitingForApproval](../../apps/mobile/src/account/approval-views.tsx)，fixture `manual:verify-mobile`           | 已实现        |
 | [状态 · 断线重连](./IOSStateReconnect.dc.html)       | —    | iOS  | [TerminalConnectionBanner](../../apps/mobile/src/terminal-connection-banner.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 1 |
@@ -280,7 +280,8 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 ### 状态 · 欢迎与登录（IOSStateEmpty）
 
-- 欢迎页只有品牌标题、说明和登录按钮，缺画板两张静态示例摘要卡；「先看演示」没有能力支撑，不提供入口。理由：SIGO-208 加入明确标注为示例的静态摘要卡；本批不做交互演示，避免用假入口冒充能力。（SIGO-208 · iOS）
+- 示例摘要卡上方多一行「示例 · 登录后这里会显示你的 agent」，整张卡对读屏隐藏；画板是纯装饰卡，没有这行说明。理由：SIGO-208 明确标注示例用途，避免把演示条目当成账号真实数据；读屏只念说明、不念假条目。（SIGO-208 · iOS）
+- 「先看演示」不提供入口；画板底部的「服务器 · 官方」由现有服务切换组件承担，多出切换按钮。理由：本批不做可交互演示，不放没有行为的入口；自建服务切换必须保持可用（SIGO-48）。（SIGO-208 · iOS）
 
 ### 状态 · 断线重连（IOSStateReconnect）
 
