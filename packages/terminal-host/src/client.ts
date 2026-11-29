@@ -61,24 +61,53 @@ export type TerminalSubscriptionEnd =
   | Extract<TerminalHostMessage, { kind: "end" }>["reason"]
   | "invalid";
 
+/** 接管通道的状态（见 `terminalControlStateSchema`）。 */
+export type TerminalControlState = Extract<TerminalHostMessage, { kind: "control" }>["state"];
+
 export interface TerminalSubscriptionHandlers {
   /** 一份已解码的差分帧（尺寸帧、整屏快照或增量），按 Host 发出的顺序；`bytes` 是帧的线上字节数。 */
   frame(frame: ScreenFrame, bytes: number): void;
   /** 订阅结束，之后不再有帧。 */
   end(reason: TerminalSubscriptionEnd): void;
+  /** 接管通道建立了、被 core 拒绝或断了（SIGO-180）。 */
+  control?(state: TerminalControlState): void;
+  /** `seq` 那段输入已写进 core；`at` 是写完时的墙钟毫秒。 */
+  written?(seq: number, at: number): void;
+  /** `seq` 那段输入没有发出。 */
+  unsent?(seq: number): void;
+}
+
+/**
+ * 一条订阅：取消，以及在同一条端口上接管与输入（SIGO-180）。这些请求与订阅按发出顺序到 Host，
+ * 所以「接管 + 这次按键」可以连着发，不等任何回执；Host 在同一条 core 连接上按序写出。
+ */
+export interface TerminalSubscription {
+  /** 取消订阅：之后不再回调。 */
+  stop(): void;
+  /** 以这个网格接管（core 调整 PTY 尺寸）；已接管时只改尺寸。 */
+  take(grid: { readonly cols: number; readonly rows: number }): void;
+  /** 写一段输入，返回它的序号（结果经 `written` / `unsent` 按序号异步报回）。 */
+  input(data: Uint8Array): number;
+  /** 接管中改 PTY 尺寸。 */
+  resize(grid: { readonly cols: number; readonly rows: number }): void;
+  /** 接管中报焦点。 */
+  focus(focused: boolean): void;
+  /** 放开接管。 */
+  release(): void;
 }
 
 /**
  * 在 Host 端口上订阅一个终端（observe）。同一条端口可以同时有多个订阅，各自以随机 id 区分。
- * 返回取消函数：取消后不再回调。帧按外部输入校验，不合规时退订并以 `invalid` 结束。
+ * 取消后不再回调。帧按外部输入校验，不合规时退订并以 `invalid` 结束。
  */
 export function subscribeTerminal(
   port: TerminalHostClientPort,
   terminal: { readonly coreId: string; readonly address: string },
   handlers: TerminalSubscriptionHandlers,
-): () => void {
+): TerminalSubscription {
   const id = crypto.randomUUID();
   let open = true;
+  let seq = 0;
   const request = (message: TerminalHostRequest) => port.postMessage(message);
   const finish = (reason: TerminalSubscriptionEnd) => {
     if (!open) return;
@@ -89,25 +118,62 @@ export function subscribeTerminal(
   const listener = (event: Event) => {
     const message = terminalHostMessageSchema.safeParse("data" in event ? event.data : undefined);
     if (!open || !message.success || message.data.id !== id) return;
-    if (message.data.kind === "end") return finish(message.data.reason);
+    const { data } = message;
+    switch (data.kind) {
+      case "end":
+        return finish(data.reason);
+      case "control":
+        return handlers.control?.(data.state);
+      case "written":
+        return handlers.written?.(data.seq, data.at);
+      case "unsent":
+        return handlers.unsent?.(data.seq);
+      case "frame":
+        break;
+    }
     let frame: ScreenFrame;
     try {
-      frame = decodeScreenFrame(message.data.frame);
+      frame = decodeScreenFrame(data.frame);
     } catch (error) {
       if (!(error instanceof ScreenFrameError)) throw error;
       console.error(error);
       request({ kind: "unsubscribe", id });
       return finish("invalid");
     }
-    handlers.frame(frame, message.data.frame.byteLength);
+    handlers.frame(frame, data.frame.byteLength);
   };
   port.addEventListener("message", listener);
   port.start();
   request({ kind: "subscribe", id, ...terminal });
-  return () => {
-    if (!open) return;
-    open = false;
-    port.removeEventListener("message", listener);
-    request({ kind: "unsubscribe", id });
+  return {
+    stop() {
+      if (!open) return;
+      open = false;
+      port.removeEventListener("message", listener);
+      request({ kind: "unsubscribe", id });
+    },
+    take({ cols, rows }) {
+      if (open) request({ kind: "take", id, cols, rows });
+    },
+    input(bytes) {
+      const current = seq;
+      seq = (seq + 1) >>> 0;
+      // 拷成恰好大小的 ArrayBuffer：调用方的视图可能是更大缓冲的一段。
+      const data = new ArrayBuffer(bytes.byteLength);
+      new Uint8Array(data).set(bytes);
+      if (open) request({ kind: "input", id, seq: current, data });
+      // 已退订：不上端口，异步报没发出（调用方先拿到序号再收到结果）。
+      else queueMicrotask(() => handlers.unsent?.(current));
+      return current;
+    },
+    resize({ cols, rows }) {
+      if (open) request({ kind: "resize", id, cols, rows });
+    },
+    focus(focused) {
+      if (open) request({ kind: "focus", id, focused });
+    },
+    release() {
+      if (open) request({ kind: "release", id });
+    },
   };
 }

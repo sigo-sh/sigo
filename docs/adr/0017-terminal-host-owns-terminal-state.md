@@ -36,6 +36,15 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - 颜色保留来源而不在 Host 解析：渲染端镜像按自己的主题解析（默认前景、16 色取主题，16–255 取 xterm 标准色），换主题不必重建 Host 状态；默认底色交给渲染器自己的底色（窗格表面）。
 - v1 不含：历史追加帧与回看、DEC 2026 同步输出的暂停、渲染端帧节拍驱动的节流、订阅暂停与恢复（SIGO-181）；超链接 id、OSC 4/10/11 动态改色、下划线样式与颜色也没有带。
 
+## 输入与接管走端口（SIGO-180）
+
+**请求**（追加在 v1 上，旧消息不变，端口协议版本仍为 1）：`{kind:"take", id, cols, rows}` 以本窗格网格接管（已接管时只改尺寸）、`{kind:"input", id, seq, data: ArrayBuffer}` 写一段输入、`{kind:"resize", id, cols, rows}`、`{kind:"focus", id, focused}`、`{kind:"release", id}`；`id` 是订阅 id，`seq` 由渲染端递增。**消息**：`{kind:"control", id, state:"active"|"unavailable"|"lost", automaticInput?}`、`{kind:"written", id, seq, at}`（`at` 是 Host 写完 core socket 时的墙钟毫秒，按键延迟追踪的 `core` 点位）、`{kind:"unsent", id, seq}`。
+
+- **同一条 core 连接**：接管时在订阅那条连接的 channel 0 上再发一次 `terminal.attach`（`observe:false` + 网格，core 据此调整 PTY 尺寸），拿到 active 通道号前的输入、尺寸、焦点按序排队，回复一到原样冲出。所以渲染端「接管 + 这次按键」连着发，不等 Companion 的接管回执，也不另开连接。画面仍只从 observe 通道来；active 通道的输出只归还 credit。写由 Host 进程的 JS 线程直接做，读线程只处理回复、credit 与关流，两边经同一把锁写 socket，帧不交错。
+- **判断在工作台，执行在 Host**：隐式接管（ADR-0004）、获得注意即接管（ADR-0016）、后台保留不接管（ADR-0015）仍由渲染端按 Companion 推来的控制事件决定。渲染端在发 `take` 的同时向 Companion 发「委托接管」（`/api/terminal/control` 带 `delegated:true`，只认本机主人）：Companion 照常推进代次、记接管者、推在场投影、收回别处的持有，只是不自己开 active 流。别处接管（控制事件变成 `other` 或 `none`）时渲染端发 `release`；窗格隐藏时不放开，active 通道留着维持 PTY 尺寸（与 Companion 挂起租约同义），回到前台再接管只改尺寸。经 Sigo 的输入记录（Inbox「谁处理了」）由渲染端节流（每秒至多一次）报给 Companion。
+- **结果未知不重放**：已写进 socket 的输入只报 `written`；排队中遇到接管失败或断线的报 `unsent`，渲染端把它当作「没有送达」显示，不自动重发。
+- **AUTOMATIC_INPUT**：core 自己应答终端查询并从输出里去掉；Host 的 VT 应答一律丢弃（与改造前渲染端不回写应答一致），协商结果只随 `control: active` 报上来。`resize_notifications` 只在 observe 通道上协商，active 通道不要。
+
 ## 考虑过的方案
 
 - **Host 与托管 Companion 同一个 utility process**：少一个进程、启动略快；但原生代码出错会连 Companion 一起带走，开发模式还得另起一份。远程场景 Companion 会内嵌同一个 Host（P4），那是库级复用，不必共用桌面进程。

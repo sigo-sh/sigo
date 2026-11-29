@@ -41,16 +41,24 @@ function fakeNative() {
     address: string;
     emit: (event: NativeTerminalEvent) => void;
     closed: boolean;
+    /** 收到的接管与输入调用，按顺序。 */
+    calls: unknown[][];
   }[] = [];
   const native: TerminalHostNative = {
     observeTerminal(sockets, coreId, address, onEvent) {
-      const subscription = { sockets, coreId, address, emit: onEvent, closed: false };
+      const calls: unknown[][] = [];
+      const subscription = { sockets, coreId, address, emit: onEvent, closed: false, calls };
       subscriptions.push(subscription);
       return {
         close() {
           subscription.closed = true;
           onEvent({ kind: "end", reason: "cancelled" });
         },
+        take: (cols, rows) => calls.push(["take", cols, rows]),
+        input: (seq, bytes) => calls.push(["input", seq, new TextDecoder().decode(bytes)]),
+        resize: (cols, rows) => calls.push(["resize", cols, rows]),
+        focus: (focused) => calls.push(["focus", focused]),
+        release: () => calls.push(["release"]),
       };
     },
     createScreenDiffer: () => {
@@ -169,6 +177,69 @@ describe("终端 Host 端口", () => {
 
     port2.close();
     await until(() => subscriptions.every((subscription) => subscription.closed));
+  });
+
+  it("接管与输入按到达顺序交给那条订阅；写入结果与接管通道的变化按订阅 id 报回", async () => {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    const { native, subscriptions } = fakeNative();
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "build",
+      path: "/x",
+      info,
+      native,
+    });
+    port2.postMessage({ kind: "subscribe", id: "s", coreId: "core", address: "t1" });
+    await until(() => subscriptions.length === 1);
+    const bytes = (text: string) => new TextEncoder().encode(text).buffer;
+    port2.postMessage({ kind: "take", id: "s", cols: 100, rows: 30 });
+    port2.postMessage({ kind: "input", id: "s", seq: 1, data: bytes("你") });
+    port2.postMessage({ kind: "resize", id: "s", cols: 90, rows: 30 });
+    port2.postMessage({ kind: "focus", id: "s", focused: false });
+    port2.postMessage({ kind: "input", id: "s", seq: 2, data: bytes("\r") });
+    port2.postMessage({ kind: "release", id: "s" });
+    // 越界的网格是坏消息，不执行。
+    port2.postMessage({ kind: "take", id: "s", cols: 0, rows: 30 });
+    await until(() => subscriptions[0]?.calls.length === 6);
+    expect(subscriptions[0]?.calls).toEqual([
+      ["take", 100, 30],
+      ["input", 1, "你"],
+      ["resize", 90, 30],
+      ["focus", false],
+      ["input", 2, "\r"],
+      ["release"],
+    ]);
+
+    subscriptions[0]?.emit({ kind: "control", state: "active", automaticInput: true });
+    subscriptions[0]?.emit({ kind: "written", seq: 1, at: 1234.5 });
+    subscriptions[0]?.emit({ kind: "unsent", seq: 2 });
+    subscriptions[0]?.emit({ kind: "control", state: "lost" });
+    await until(() => messages.length === 5);
+    expect(messages.slice(1)).toEqual([
+      { kind: "control", id: "s", state: "active", automaticInput: true },
+      { kind: "written", id: "s", seq: 1, at: 1234.5 },
+      { kind: "unsent", id: "s", seq: 2 },
+      { kind: "control", id: "s", state: "lost" },
+    ]);
+  });
+
+  it("没有这条订阅时的输入直接报 unsent，不写给任何 core", async () => {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    const { native, subscriptions } = fakeNative();
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "build",
+      path: "/x",
+      info,
+      native,
+    });
+    port2.postMessage({ kind: "take", id: "nope", cols: 80, rows: 24 });
+    port2.postMessage({ kind: "input", id: "nope", seq: 3, data: new ArrayBuffer(1) });
+    await until(() => messages.length === 2);
+    expect(messages[1]).toEqual({ kind: "unsent", id: "nope", seq: 3 });
+    expect(subscriptions).toHaveLength(0);
   });
 });
 

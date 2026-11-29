@@ -2,6 +2,7 @@
 //!
 //! 报版本（SIGO-178）；订阅终端：core 客户端 + 每终端一份原生 VT + 屏幕差分（SIGO-179，帧格式见 ADR-0017）。
 
+mod control;
 mod core;
 mod differ;
 mod frame;
@@ -84,17 +85,57 @@ impl ScreenDiffer {
     }
 }
 
-/// 订阅推给 JS 的一件事：一份差分帧，或结束（`unavailable` | `closed` | `lost` | `cancelled`）。
+/// 订阅推给 JS 的一件事：一份差分帧，或结束（`unavailable` | `closed` | `lost` | `cancelled`）；
+/// SIGO-180 起还有接管通道的变化（`control`：`active` | `unavailable` | `lost`）与每段输入的结果
+/// （`written` + `at` 写进 core 的墙钟毫秒，或 `unsent`）。每件事只带其中一项。
 #[napi(object)]
 pub struct TerminalHostEvent {
     pub frame: Option<Buffer>,
     pub end: Option<String>,
+    pub control: Option<String>,
+    pub automatic_input: Option<bool>,
+    pub written: Option<u32>,
+    pub at: Option<f64>,
+    pub unsent: Option<u32>,
+}
+
+impl TerminalHostEvent {
+    fn empty() -> TerminalHostEvent {
+        TerminalHostEvent {
+            frame: None,
+            end: None,
+            control: None,
+            automatic_input: None,
+            written: None,
+            at: None,
+            unsent: None,
+        }
+    }
+
+    fn of_control(event: control::ControlEvent) -> TerminalHostEvent {
+        use control::ControlEvent;
+        let mut message = TerminalHostEvent::empty();
+        match event {
+            ControlEvent::Active { automatic_input } => {
+                message.control = Some("active".to_owned());
+                message.automatic_input = Some(automatic_input);
+            }
+            ControlEvent::Ended(end) => message.control = Some(end.as_str().to_owned()),
+            ControlEvent::Written { seq, at } => {
+                message.written = Some(seq);
+                message.at = Some(at);
+            }
+            ControlEvent::Unsent { seq } => message.unsent = Some(seq),
+        }
+        message
+    }
 }
 
 /// 一条进行中的订阅。
 #[napi]
 pub struct Observation {
     cancel: Arc<core::Cancel>,
+    control: Arc<control::Control>,
 }
 
 #[napi]
@@ -103,6 +144,36 @@ impl Observation {
     #[napi]
     pub fn close(&self) {
         self.cancel.cancel();
+    }
+
+    /// 接管：在同一条 core 连接上以本窗格网格 attach active 通道（已接管时只改尺寸）。
+    #[napi]
+    pub fn take(&self, cols: u16, rows: u16) {
+        self.control.take(cols, rows);
+    }
+
+    /// 写一段输入；结果以 `written` / `unsent` 事件按 `seq` 报回。
+    #[napi]
+    pub fn input(&self, seq: u32, bytes: &[u8]) {
+        self.control.input(seq, bytes);
+    }
+
+    /// 接管中改 PTY 尺寸。
+    #[napi]
+    pub fn resize(&self, cols: u16, rows: u16) {
+        self.control.resize(cols, rows);
+    }
+
+    /// 接管中报焦点。
+    #[napi]
+    pub fn focus(&self, focused: bool) {
+        self.control.focus(focused);
+    }
+
+    /// 放开接管：关掉 active 通道。
+    #[napi]
+    pub fn release(&self) {
+        self.control.release();
     }
 }
 
@@ -117,6 +188,15 @@ pub fn observe_terminal(
 ) -> Observation {
     let cancel = Arc::new(core::Cancel::default());
     let worker = Arc::clone(&cancel);
+    let on_event = Arc::new(on_event);
+    let on_control = Arc::clone(&on_event);
+    let control = control::Control::new(move |event| {
+        on_control.call(
+            TerminalHostEvent::of_control(event),
+            ThreadsafeFunctionCallMode::NonBlocking,
+        );
+    });
+    let reader = Arc::clone(&control);
     let target = core::Target {
         sockets,
         core_id,
@@ -127,19 +207,19 @@ pub fn observe_terminal(
             on_event.call(
                 TerminalHostEvent {
                     frame: Some(Buffer::from(frame)),
-                    end: None,
+                    ..TerminalHostEvent::empty()
                 },
                 ThreadsafeFunctionCallMode::NonBlocking,
             );
         };
-        let end = core::observe(&target, &worker, &mut emit);
+        let end = core::observe(&target, &worker, &reader, &mut emit);
         on_event.call(
             TerminalHostEvent {
-                frame: None,
                 end: Some(end.as_str().to_owned()),
+                ..TerminalHostEvent::empty()
             },
             ThreadsafeFunctionCallMode::NonBlocking,
         );
     });
-    Observation { cancel }
+    Observation { cancel, control }
 }

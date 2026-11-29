@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::control::Control;
 use crate::differ::Differ;
 
 /// 两次出帧的最小间隔（约 120Hz）。DEC 2026 与渲染端帧节拍驱动的节流在 SIGO-181。
@@ -78,9 +79,14 @@ impl Cancel {
     }
 }
 
-/// 订阅一个终端，阻塞到流结束；每份差分帧交给 `emit`，返回结束原因。
+/// 订阅一个终端，阻塞到流结束；每份差分帧交给 `emit`，返回结束原因。接管与输入经 `control` 写在同一条连接上。
 #[cfg(unix)]
-pub fn observe(target: &Target, cancel: &Arc<Cancel>, emit: &mut dyn FnMut(Vec<u8>)) -> End {
+pub fn observe(
+    target: &Target,
+    cancel: &Arc<Cancel>,
+    control: &Control,
+    emit: &mut dyn FnMut(Vec<u8>),
+) -> End {
     use std::os::unix::net::UnixStream;
 
     for socket in &target.sockets {
@@ -99,7 +105,13 @@ pub fn observe(target: &Target, cancel: &Arc<Cancel>, emit: &mut dyn FnMut(Vec<u
         if cancel.cancelled() {
             return End::Cancelled;
         }
-        match Connection::new(stream).run(target, cancel, emit) {
+        let Ok(writer) = stream.try_clone() else {
+            continue;
+        };
+        control.connect(writer);
+        let outcome = Connection::new(stream).run(target, cancel, control, emit);
+        control.disconnect();
+        match outcome {
             Outcome::WrongCore => continue,
             Outcome::End(end) => {
                 return if cancel.cancelled() {
@@ -114,7 +126,12 @@ pub fn observe(target: &Target, cancel: &Arc<Cancel>, emit: &mut dyn FnMut(Vec<u
 }
 
 #[cfg(not(unix))]
-pub fn observe(_target: &Target, _cancel: &Arc<Cancel>, _emit: &mut dyn FnMut(Vec<u8>)) -> End {
+pub fn observe(
+    _target: &Target,
+    _cancel: &Arc<Cancel>,
+    _control: &Control,
+    _emit: &mut dyn FnMut(Vec<u8>),
+) -> End {
     End::Unavailable
 }
 
@@ -138,7 +155,13 @@ impl Connection {
         }
     }
 
-    fn run(&mut self, target: &Target, cancel: &Cancel, emit: &mut dyn FnMut(Vec<u8>)) -> Outcome {
+    fn run(
+        &mut self,
+        target: &Target,
+        cancel: &Cancel,
+        control: &Control,
+        emit: &mut dyn FnMut(Vec<u8>),
+    ) -> Outcome {
         if self.stream.set_read_timeout(Some(ATTACH_TIMEOUT)).is_err() {
             return Outcome::End(End::Lost);
         }
@@ -152,7 +175,8 @@ impl Connection {
             Ok(None) => return Outcome::End(End::Unavailable),
             Err(_) => return Outcome::End(End::Lost),
         };
-        Outcome::End(self.stream_frames(channel, Differ::new(cols, rows), cancel, emit))
+        control.streaming(&target.address);
+        Outcome::End(self.stream_frames(channel, Differ::new(cols, rows), cancel, control, emit))
     }
 
     fn write_frame(&mut self, channel: u32, kind: u8, payload: &[u8]) -> std::io::Result<()> {
@@ -295,6 +319,7 @@ impl Connection {
         channel: u32,
         mut differ: Differ,
         cancel: &Cancel,
+        control: &Control,
         emit: &mut dyn FnMut(Vec<u8>),
     ) -> End {
         // 首画在 RESIZE 之后到达；第一次出帧前至少等一个间隔，免得先发一张空屏。
@@ -314,6 +339,14 @@ impl Connection {
                 };
                 let (from, kind, payload) = frame;
                 if from != channel {
+                    // channel 0 上是接管 attach 的回复；其他通道是接管通道（SIGO-180，见 control.rs）。
+                    if from == 0 && kind == DATA {
+                        control.on_reply(&payload);
+                        continue;
+                    }
+                    if control.on_frame(from, kind, &payload) {
+                        continue;
+                    }
                     return End::Lost;
                 }
                 match kind {
@@ -336,9 +369,10 @@ impl Connection {
                     DATA if grid => {
                         differ.write(&payload);
                         pending = true;
+                        // 与输入共用写锁（control.rs），帧不交错。
                         if !payload.is_empty()
-                            && self
-                                .write_frame(channel, CREDIT, &(payload.len() as u32).to_le_bytes())
+                            && control
+                                .write(channel, CREDIT, &(payload.len() as u32).to_le_bytes())
                                 .is_err()
                         {
                             return End::Lost;

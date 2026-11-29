@@ -64,9 +64,20 @@ export const terminalHostGreetingSchema: z.ZodType<TerminalHostGreeting> = z.dis
 const subscriptionId: z.ZodString = z.string().min(1).max(64);
 const referencePart: z.ZodString = z.string().min(1).max(256);
 
+/** 端口上一段输入的上限（字节）。渲染端另按 `MAX_TERMINAL_INPUT_BYTES` 拦过长输入，这里只防坏消息。 */
+export const MAX_TERMINAL_HOST_INPUT_BYTES: number = 64 * 1024;
+
+const gridPart: z.ZodNumber = z.number().int().min(1).max(65535);
+const inputSeq: z.ZodNumber = z.number().int().min(0).max(0xffffffff);
+
 /**
  * 渲染端 → Host：订阅一个终端（observe，只看）或取消。`id` 由渲染端生成，同一条端口上唯一；
  * 订阅期间 Host 按显示帧节拍推差分帧，结束时推一次 `end`。
+ *
+ * 输入与接管（SIGO-180）走同一条端口、同一个订阅 `id`，Host 按收到的顺序写给 core：
+ * `take` 以本窗格网格接管（已接管时只改尺寸）、`input` 写一段输入（`seq` 由渲染端递增，结果按它报回）、
+ * `resize` 接管中改尺寸、`focus` 接管中报焦点、`release` 放开接管。接管判断（隐式接管、获得注意、后台
+ * 保留）仍由工作台做，Host 只执行。
  */
 export type TerminalHostRequest =
   | {
@@ -75,7 +86,17 @@ export type TerminalHostRequest =
       readonly coreId: string;
       readonly address: string;
     }
-  | { readonly kind: "unsubscribe"; readonly id: string };
+  | { readonly kind: "unsubscribe"; readonly id: string }
+  | { readonly kind: "take"; readonly id: string; readonly cols: number; readonly rows: number }
+  | {
+      readonly kind: "input";
+      readonly id: string;
+      readonly seq: number;
+      readonly data: ArrayBuffer;
+    }
+  | { readonly kind: "resize"; readonly id: string; readonly cols: number; readonly rows: number }
+  | { readonly kind: "focus"; readonly id: string; readonly focused: boolean }
+  | { readonly kind: "release"; readonly id: string };
 
 export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discriminatedUnion(
   "kind",
@@ -87,8 +108,27 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
       address: referencePart,
     }),
     z.object({ kind: z.literal("unsubscribe"), id: subscriptionId }),
+    z.object({ kind: z.literal("take"), id: subscriptionId, cols: gridPart, rows: gridPart }),
+    z.object({
+      kind: z.literal("input"),
+      id: subscriptionId,
+      seq: inputSeq,
+      data: z
+        .instanceof(ArrayBuffer)
+        .refine((data) => data.byteLength <= MAX_TERMINAL_HOST_INPUT_BYTES),
+    }),
+    z.object({ kind: z.literal("resize"), id: subscriptionId, cols: gridPart, rows: gridPart }),
+    z.object({ kind: z.literal("focus"), id: subscriptionId, focused: z.boolean() }),
+    z.object({ kind: z.literal("release"), id: subscriptionId }),
   ],
 );
+
+/** 接管通道的状态：建立了；core 拒绝接管（终端不在、已结束）；core 关了通道或连接断开。 */
+export const terminalControlStateSchema: z.ZodEnum<{
+  active: "active";
+  unavailable: "unavailable";
+  lost: "lost";
+}> = z.enum(["active", "unavailable", "lost"]);
 
 /** 订阅结束的原因：找不到 core 或终端、core 关了流（程序退出等）、连接意外断开、订阅方取消。 */
 export const terminalEndReasonSchema: z.ZodEnum<{
@@ -108,13 +148,37 @@ export type TerminalHostMessage =
       readonly kind: "end";
       readonly id: string;
       readonly reason: z.infer<typeof terminalEndReasonSchema>;
-    };
+    }
+  /** 接管通道的变化（SIGO-180）；`automaticInput` 是 core 对 AUTOMATIC_INPUT 的协商结果（只在 active 时带）。 */
+  | {
+      readonly kind: "control";
+      readonly id: string;
+      readonly state: z.infer<typeof terminalControlStateSchema>;
+      readonly automaticInput?: boolean | undefined;
+    }
+  /** 这段输入已写进 core 的 socket；`at` 是写完时的墙钟毫秒（按键延迟追踪的 `core` 点位）。 */
+  | { readonly kind: "written"; readonly id: string; readonly seq: number; readonly at: number }
+  /** 这段输入没有发出（没在接管、接管失败或连接断开）。已写出但结果未知的输入不会出现在这里，也不重放。 */
+  | { readonly kind: "unsent"; readonly id: string; readonly seq: number };
 
 export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discriminatedUnion(
   "kind",
   [
     z.object({ kind: z.literal("frame"), id: subscriptionId, frame: z.instanceof(ArrayBuffer) }),
     z.object({ kind: z.literal("end"), id: subscriptionId, reason: terminalEndReasonSchema }),
+    z.object({
+      kind: z.literal("control"),
+      id: subscriptionId,
+      state: terminalControlStateSchema,
+      automaticInput: z.boolean().optional(),
+    }),
+    z.object({
+      kind: z.literal("written"),
+      id: subscriptionId,
+      seq: inputSeq,
+      at: z.number().finite(),
+    }),
+    z.object({ kind: z.literal("unsent"), id: subscriptionId, seq: inputSeq }),
   ],
 );
 

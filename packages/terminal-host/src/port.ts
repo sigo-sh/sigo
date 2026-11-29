@@ -4,7 +4,7 @@ import {
   type TerminalHostGreeting,
   type TerminalHostMessage,
 } from "./contract.ts";
-import type { LoadedTerminalHost } from "./native.ts";
+import type { LoadedTerminalHost, NativeObservation } from "./native.ts";
 
 /**
  * Host 一侧的端口：Electron utilityProcess 里的 `MessagePortMain`（EventEmitter，`message` 事件给 `{ data }`），
@@ -46,7 +46,8 @@ export function serveTerminalHostPort(
     host.kind === "loaded"
       ? { kind: "hello", protocol: TERMINAL_HOST_PROTOCOL, host: host.info }
       : { kind: "unavailable", reason: host.reason };
-  const observations = new Map<string, { close(): void }>();
+  // 解析 socket 期间是只有 close 的占位：这时来的接管请求不执行，输入报 unsent。
+  const observations = new Map<string, NativeObservation | { close(): void }>();
   let closed = false;
   const send = (message: TerminalHostMessage) => {
     if (!closed) port.postMessage(message);
@@ -65,9 +66,24 @@ export function serveTerminalHostPort(
       return send({ kind: "end", id, reason: "cancelled" });
     }
     const observation = host.native.observeTerminal(paths, coreId, address, (event) => {
-      if (event.kind === "frame") return send({ kind: "frame", id, frame: ownBuffer(event.frame) });
-      if (observations.get(id) === observation) observations.delete(id);
-      send({ kind: "end", id, reason: event.reason });
+      switch (event.kind) {
+        case "frame":
+          return send({ kind: "frame", id, frame: ownBuffer(event.frame) });
+        case "control":
+          return send({
+            kind: "control",
+            id,
+            state: event.state,
+            ...(event.automaticInput !== undefined && { automaticInput: event.automaticInput }),
+          });
+        case "written":
+          return send({ kind: "written", id, seq: event.seq, at: event.at });
+        case "unsent":
+          return send({ kind: "unsent", id, seq: event.seq });
+        case "end":
+          if (observations.get(id) === observation) observations.delete(id);
+          return send({ kind: "end", id, reason: event.reason });
+      }
     });
     observations.set(id, observation);
   }
@@ -76,11 +92,30 @@ export function serveTerminalHostPort(
     const request = terminalHostRequestSchema.safeParse(data);
     // 不合规的请求不回：端口上只有本页这一个对端，回错误码没人能处理。
     if (!request.success) return;
-    if (request.data.kind === "subscribe") {
-      const { id, coreId, address } = request.data;
+    const { data: message } = request;
+    if (message.kind === "subscribe") {
+      const { id, coreId, address } = message;
       if (!observations.has(id)) void subscribe(id, coreId, address);
-    } else {
-      observations.get(request.data.id)?.close();
+      return;
+    }
+    const observation = observations.get(message.id);
+    if (message.kind === "unsubscribe") return observation?.close();
+    // 输入与接管（SIGO-180）：按到达顺序原样交给原生订阅，写在它那条 core 连接上。
+    if (!observation || !("take" in observation)) {
+      if (message.kind === "input") send({ kind: "unsent", id: message.id, seq: message.seq });
+      return;
+    }
+    switch (message.kind) {
+      case "take":
+        return observation.take(message.cols, message.rows);
+      case "input":
+        return observation.input(message.seq, new Uint8Array(message.data));
+      case "resize":
+        return observation.resize(message.cols, message.rows);
+      case "focus":
+        return observation.focus(message.focused);
+      case "release":
+        return observation.release();
     }
   });
   port.on("close", () => {
