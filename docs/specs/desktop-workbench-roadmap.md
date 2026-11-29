@@ -53,11 +53,12 @@
 
 **仓库投影（分支、worktree、落后数）**
 
-- 参照 Conductor、Superset 一类「一个 worktree 一个工作区」的 agent 工作台：Space 行显示分支、worktree 数和落后上游的提交数。
-- 定义：Space 所在仓库，是 Space 里各窗格终端前台 cwd 所属的 git 仓库，取窗格数最多的那个。分支是主工作树当前的分支。worktree 是该仓库 `git worktree list` 列出的全部工作树。↓N 是本地上游跟踪引用领先 HEAD 的提交数。
+- 参照 Conductor、Superset 一类「一个 worktree 一个工作区」的 agent 工作台：Space 行显示它所在检出的分支和落后上游的提交数（SIGO-198）。
+- 定义：Space 所在检出，由首个读得到当前目录的终端决定，没有时用 Space 的 `folder`；仓库按目标 core 和 Git 公共目录识别。分支和 ↓N 都属于该检出。worktree 是该仓库 `git worktree list` 列出的全部工作树。
+- 侧栏只列共享布局里的真实 Space；关联工作树的 Space 缩进在该仓库第一个主检出 Space 下，没有主检出 Space 时留在顶层，排序与 Herdr App 收敛（[ADR-0019](../adr/0019-worktree-space-grouping.md)）。
 - 计算放在环境一侧（本机在桌面主进程，远端在 Companion），不放进 herdr-core，因为 core 只管终端生命周期。结果作为 Space 的仓库投影随布局投影一起下发。
 - 安全加固、命令清单和监听方式见 [ADR-0009 仓库投影](../adr/0009-repository-projection.md)。
-- worktree 子行只在当前 Space 下展开（README 决策）。每行显示分支名和状态点：状态点取 cwd 落在该工作树里的终端的最高优先级 agent 状态（等你处理 > 出错 > 进行中），没有这样的终端就不显示点。
+- 磁盘上没有 Space 的工作树不画子行；打开已有工作树或新建工作树由工作树入口完成（SIGO-199）。
 
 ## 阶段与顺序
 

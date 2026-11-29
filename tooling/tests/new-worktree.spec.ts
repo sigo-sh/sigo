@@ -145,7 +145,7 @@ async function verifyCreated(
 
 const worktreeRows = (scope: Page | Locator) => scope.locator('[data-slot="worktree-row"]');
 
-test("本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行；同名分支被拒", async ({
+test("本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒", async ({
   page,
 }) => {
   test.skip(!hc, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
@@ -169,7 +169,7 @@ test("本机页面：新建终端时新建 worktree，终端开在新工作树�
     await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(1, {
       timeout: 20_000,
     });
-    // Space 行写出仓库分支；还没有链接工作树，没有子行。
+    // Space 行写出仓库分支；磁盘上的工作树没有 Space 就没有行（SIGO-198）。
     await expect(
       sidebar
         .locator('[data-slot="space-row"]')
@@ -192,12 +192,9 @@ test("本机页面：新建终端时新建 worktree，终端开在新工作树�
     const terminal = await terminalOfTab(setup.socket, "Web worktree 任务");
     if (!terminal) throw new Error("布局里没有新标签。");
     const { target } = await verifyCreated(setup, repo, root, terminal, "web/sigo-23");
-    // 侧栏子行随即出现：目录名和分支。
-    const row = worktreeRows(sidebar).filter({ hasText: "sigo-23" });
-    await expect(row.locator('[data-slot="worktree-name"]')).toHaveText("sigo-23", {
-      timeout: 10_000,
-    });
-    await expect(row.locator('[data-slot="worktree-branch"]')).toHaveText("web/sigo-23");
+    // 新终端放在现有 Space 的新标签里：侧栏仍然是那一个真实 Space，不为磁盘上的工作树新增行。
+    await expect(sidebar.locator('[data-slot="space-row"]')).toHaveCount(1);
+    await expect(worktreeRows(sidebar)).toHaveCount(0);
     await page.screenshot({ path: join(evidence, "local-new-worktree-created.png") });
 
     // 再开一次，用已存在的分支名：环境拒绝，弹窗给出提示，不建目录。

@@ -75,15 +75,15 @@ async function until(
   }
 }
 
-test("分支、工作树、落后数正确，切分支、上游新提交、新工作树后更新", async () => {
+test("主检出的分支、工作树、落后数正确，切分支、上游新提交、新工作树后更新", async () => {
   const { origin, main } = cloneWithUpstream();
   const feature = join(root, "feature");
   git(main, "worktree", "add", "-q", "-b", "feat/x", feature);
   mkdirSync(join(feature, "src"));
 
-  // 两个窗格的 cwd 一个在主工作树，一个在链接工作树的子目录，都算同一个仓库。
-  const cwds = [main, join(feature, "src")];
-  expect(await projector.project(cwds)).toEqual({
+  // 落点只有一个：首个终端的当前目录（目录不可用时是 Space 的 folder）。
+  expect(await projector.project([main])).toEqual({
+    commonDir: join(main, ".git"),
     branch: "main",
     head: null,
     behind: 0,
@@ -91,6 +91,13 @@ test("分支、工作树、落后数正确，切分支、上游新提交、新�
       { path: main, branch: "main", head: headOf(main) },
       { path: feature, branch: "feat/x", head: headOf(feature) },
     ],
+    checkout: { path: main, branch: "main", head: null, behind: 0, linked: false },
+  });
+  // 关联工作树里的落点：主工作树信息不变，checkout 换到那个检出（SIGO-198）。
+  expect(await projector.project([join(feature, "src")])).toMatchObject({
+    branch: "main",
+    behind: 0,
+    checkout: { path: feature, branch: "feat/x", head: null, behind: null, linked: true },
   });
 
   let notified = 0;
@@ -103,40 +110,40 @@ test("分支、工作树、落后数正确，切分支、上游新提交、新�
   git(other, "commit", "-q", "--allow-empty", "-m", "third");
   git(other, "push", "-q", "origin", "main");
   git(main, "fetch", "-q", "origin");
-  expect((await until(cwds, (p) => p?.behind === 2))?.behind).toBe(2);
+  expect((await until([main], (p) => p?.checkout.behind === 2))?.checkout.behind).toBe(2);
   expect(notified).toBeGreaterThan(0);
 
   // 主工作树切到没有上游的新分支：分支跟着变，落后数为空。
   git(main, "switch", "-q", "-c", "topic");
-  const switched = await until(cwds, (p) => p?.branch === "topic");
-  expect(switched).toMatchObject({ branch: "topic", behind: null });
+  const switched = await until([main], (p) => p?.checkout.branch === "topic");
+  expect(switched).toMatchObject({ branch: "topic", checkout: { branch: "topic", behind: null } });
 
   // 在主工作树上新提交、切回 main 再拉齐：落后数归零。
   git(main, "commit", "-q", "--allow-empty", "-m", "topic work");
   git(main, "switch", "-q", "main");
   git(main, "merge", "-q", "--ff-only", "origin/main");
-  expect(await until(cwds, (p) => p?.branch === "main" && p.behind === 0)).toMatchObject({
-    branch: "main",
-    behind: 0,
-  });
+  expect(
+    await until([main], (p) => p?.checkout.branch === "main" && p.checkout.behind === 0),
+  ).toMatchObject({ branch: "main", behind: 0 });
 
   // 新加一个工作树：列表跟着变。
   const third = join(root, "third");
   git(main, "worktree", "add", "-q", "--detach", third);
-  const added = await until(cwds, (p) => p?.worktrees.length === 3);
+  const added = await until([main], (p) => p?.worktrees.length === 3);
   expect(added?.worktrees.at(-1)).toEqual({ path: third, branch: null, head: headOf(third) });
 
-  // 链接工作树里切分支：它那一行的分支跟着变。
+  // 链接工作树里切分支：它那一行的分支跟着变，该检出的 checkout 也跟着变。
   git(feature, "switch", "-q", "-c", "feat/y");
-  const renamed = await until(cwds, (p) => p?.worktrees[1]?.branch === "feat/y");
+  const renamed = await until([feature], (p) => p?.worktrees[1]?.branch === "feat/y");
   expect(renamed?.worktrees[1]).toEqual({
     path: feature,
     branch: "feat/y",
     head: headOf(feature),
   });
+  expect(renamed?.checkout).toMatchObject({ path: feature, branch: "feat/y", linked: true });
 });
 
-test("cwd 变化后改投窗格最多的仓库，分离 HEAD 时给短提交号", async () => {
+test("按落点顺序取第一个能认出仓库的目录；分离 HEAD 时给短提交号", async () => {
   const { main } = cloneWithUpstream();
   const second = join(root, "second");
   git(root, "init", "-q", "-b", "trunk", second);
@@ -144,16 +151,17 @@ test("cwd 变化后改投窗格最多的仓库，分离 HEAD 时给短提交号"
   const sha = git(second, "rev-parse", "HEAD").trim();
   git(second, "switch", "-q", "--detach", "HEAD");
 
-  expect((await projector.project([main, main, second]))?.branch).toBe("main");
-  // 终端换目录：多数窗格到了 second。
-  expect(await projector.project([main, second, second])).toEqual({
+  expect((await projector.project([main]))?.branch).toBe("main");
+  // 第一个落点不在仓库里：取下一个（SIGO-198 不再按窗格多数投票）。
+  const plain = join(root, "plain");
+  mkdirSync(plain);
+  expect((await projector.project([plain, second]))?.checkout).toMatchObject({
+    path: second,
     branch: null,
     head: sha.slice(0, 7),
-    behind: null,
-    worktrees: [{ path: second, branch: null, head: sha.slice(0, 7) }],
+    linked: false,
   });
-  // 平票取先出现的仓库。
-  expect((await projector.project([second, main]))?.head).toBe(sha.slice(0, 7));
+  expect((await projector.project([second, main]))?.checkout.path).toBe(second);
 });
 
 test("非 git 目录、不存在的目录、相对路径都只得到空投影", async () => {
@@ -226,4 +234,5 @@ test("恶意仓库 config 不被执行：fsmonitor、hooks、外部 diff、textc
   expect(readdirSync(sentinels)).toEqual(
     expect.arrayContaining(["fsmonitor", "hook", "external-diff", "textconv", "network"]),
   );
-});
+  // 这条用例串行跑十几条真实 git 命令并触发陷阱脚本，全量测试并发时超过默认 20 秒。
+}, 60_000);

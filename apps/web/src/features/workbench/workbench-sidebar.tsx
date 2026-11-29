@@ -135,7 +135,6 @@ export function WorkbenchSidebar({
                 computer={computer}
                 selected={computer.current ? selectedSpace : undefined}
                 selectsFirst={computer.current && !current && !selectedSpace}
-                entries={inbox.inbox?.entries ?? []}
               />
             ))
           ) : (

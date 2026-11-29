@@ -4,6 +4,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 
 import {
   repositoryProjectionSchema,
+  type RepositoryCheckout,
   type RepositoryProjection,
   type RepositoryWorktree,
 } from "../contract.ts";
@@ -15,9 +16,10 @@ import {
   type WorktreeRejection,
 } from "./worktree-add.ts";
 
-// 仓库投影（ADR-0009）：由终端 cwd 推出 Space 所在仓库，算主工作树分支、工作树列表和落后上游的提交数。
-// 只跑只读命令，每次调用都覆盖仓库 config 里能执行代码的项；不 fetch、不跑 status。
-// 结果按仓库（公共 git 目录）缓存，监听 HEAD、refs、packed-refs、worktrees 变化后防抖重算。
+// 仓库投影（ADR-0009）：由 Space 的落点（首个终端 cwd，目录不可用时取 Space 的 folder）推出所在仓库和检出，
+// 算该检出的分支、落差，以及仓库的工作树列表。只跑只读命令，每次调用都覆盖仓库 config 里能执行代码的项；
+// 不 fetch、不跑 status。结果按仓库（公共 git 目录）缓存，监听 HEAD、refs、packed-refs、worktrees 变化后防抖重算。
+// SIGO-198 起按落点决定归属：不再让各窗格的 cwd 投票，关联工作树因此可以和主检出分开显示。
 
 const COMMAND_TIMEOUT_MS = 3000;
 const DEBOUNCE_MS = 150;
@@ -35,7 +37,19 @@ export interface RepositoryProjectorOptions {
 
 interface CwdEntry {
   at: number;
-  repository: Promise<string | undefined>;
+  repository: Promise<RepositoryLocation | undefined>;
+}
+
+/** 一个落点所属仓库：公共 git 目录（身份）和它所在的检出根目录。 */
+interface RepositoryLocation {
+  commonDir: string;
+  top: string;
+}
+
+interface CheckoutEntry {
+  /** 算这个落后数时代仓库投影的代号；重算后旧值不再用。 */
+  generation: number;
+  behind: Promise<number | null>;
 }
 
 interface RepositoryEntry {
@@ -47,6 +61,8 @@ interface RepositoryEntry {
   timer: ReturnType<typeof setTimeout> | undefined;
   /** 防抖期间又来了变化：当前这轮算完后再算一次。 */
   generation: number;
+  /** 各检出的落后数，按检出目录缓存；仓库一变就清掉。 */
+  checkouts: Map<string, CheckoutEntry>;
 }
 
 /** 由工作树列表的 `-z` 输出解析出工作树；每条记录以空字段结束。 */
@@ -73,9 +89,14 @@ export function parseWorktreeList(
   return worktrees;
 }
 
+/** 两个路径是不是同一个检出根目录：忽略末尾斜杠，别的写法差异交给项目调用方按真实路径处理。 */
+function sameRoot(a: string, b: string): boolean {
+  return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+}
+
 /**
- * 环境侧的仓库投影组件。`project(cwds)` 返回这些 cwd 中多数所在仓库的投影，没有仓库时为 undefined；
- * 仓库变化重算后通知订阅者。React-free，桌面主进程和 Companion 共用。
+ * 环境侧的仓库投影组件。`project(places)` 按落点顺序取第一个能认出仓库的落点，返回它的仓库和检出投影
+ * （SIGO-198）；没有仓库时为 undefined。仓库变化重算后通知订阅者。React-free，桌面主进程和 Companion 共用。
  */
 export class RepositoryProjector {
   readonly #git: GitRunner;
@@ -91,21 +112,23 @@ export class RepositoryProjector {
   }
 
   /**
-   * Space 所在仓库的投影：每个 cwd 代表一个窗格，按所属仓库计票，取票数最多的仓库（平票取先出现的）。
-   * 任何一步失败都只让这一项为空，不抛错。
+   * Space 所在仓库和检出的投影：落点通常只有一个（首个终端的当前目录，没有时是 Space 的 folder）；
+   * 多个时按顺序取第一个能认出仓库的，不再按窗格投票。任何一步失败都只让这一项为空，不抛错。
    */
-  async project(cwds: readonly string[]): Promise<RepositoryProjection | undefined> {
+  async project(places: readonly string[]): Promise<RepositoryProjection | undefined> {
     if (this.#closed) return undefined;
     this.#sweep();
-    const repositories = await Promise.all(cwds.map((cwd) => this.#repositoryOf(cwd)));
-    const votes = new Map<string, number>();
-    for (const repository of repositories)
-      if (repository) votes.set(repository, (votes.get(repository) ?? 0) + 1);
-    let chosen: string | undefined;
-    let most = 0;
-    for (const [repository, count] of votes) if (count > most) [chosen, most] = [repository, count];
-    if (!chosen || this.#closed) return undefined;
-    return this.#entry(chosen).projection;
+    let location: RepositoryLocation | undefined;
+    for (const place of places) {
+      location = await this.#repositoryOf(place);
+      if (location) break;
+    }
+    if (!location || this.#closed) return undefined;
+    const entry = this.#entry(location.commonDir);
+    const projection = await entry.projection;
+    if (!projection || this.#closed) return undefined;
+    const checkout = await this.#checkout(entry, projection, location);
+    return checkout ? { ...projection, checkout } : undefined;
   }
 
   /**
@@ -118,9 +141,9 @@ export class RepositoryProjector {
   ): Promise<{ kind: "added"; path: string } | { kind: "rejected"; reason: WorktreeRejection }> {
     const failed = { kind: "rejected", reason: "failed" } as const;
     if (this.#closed) return failed;
-    const commonDir = await this.#repositoryOf(base);
-    if (!commonDir || this.#closed) return failed;
-    const entry = this.#entry(commonDir);
+    const location = await this.#repositoryOf(base);
+    if (!location || this.#closed) return failed;
+    const entry = this.#entry(location.commonDir);
     const projection = await entry.projection;
     if (!projection?.worktrees.some(({ path }) => path === base)) return failed;
     const outcome = await addWorktree(this.#git, projection, base, request);
@@ -153,8 +176,8 @@ export class RepositoryProjector {
     return this.#git.run(args, cwd);
   }
 
-  /** cwd 所属仓库的公共 git 目录（真实路径），不在仓库里时为 undefined。 */
-  #repositoryOf(cwd: string): Promise<string | undefined> {
+  /** 落点所属仓库的公共 git 目录和检出根目录（都是真实路径），不在仓库里时为 undefined。 */
+  #repositoryOf(cwd: string): Promise<RepositoryLocation | undefined> {
     if (!isAbsolute(cwd)) return Promise.resolve(undefined);
     const now = Date.now();
     const cached = this.#cwds.get(cwd);
@@ -162,14 +185,68 @@ export class RepositoryProjector {
     const repository = this.#run(
       ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
       cwd,
-    ).then(async (output) => {
+    ).then(async (output): Promise<RepositoryLocation | undefined> => {
       const lines = output?.split("\n").filter(Boolean);
+      const top = lines?.[0];
       const commonDir = lines?.[1];
-      if (!commonDir) return undefined;
-      return realpath(resolve(cwd, commonDir)).catch(() => undefined);
+      if (!top || !commonDir) return undefined;
+      const [root, common] = await Promise.all([
+        realpath(top).catch(() => top),
+        realpath(resolve(cwd, commonDir)).catch(() => resolve(cwd, commonDir)),
+      ]);
+      return { commonDir: common, top: root };
     });
     this.#cwds.set(cwd, { at: now, repository });
     return repository;
+  }
+
+  /**
+   * 落点所在检出的分支、短提交号和落后数（SIGO-198）。工作树列表里一般已经有分支和 HEAD；
+   * 匹配不到（并发改动、路径写法不同）时直接问 git。落后数按这个检出的 HEAD 和上游算，主检出沿用仓库投影里那次计算。
+   */
+  async #checkout(
+    entry: RepositoryEntry,
+    projection: RepositoryProjection,
+    location: RepositoryLocation,
+  ): Promise<RepositoryCheckout | undefined> {
+    const worktree = projection.worktrees.find(({ path }) => sameRoot(path, location.top));
+    let branch = worktree?.branch ?? null;
+    let head = worktree?.branch ? null : (worktree?.head ?? null);
+    if (!worktree) {
+      const [ref, sha] = await Promise.all([
+        this.#run(["symbolic-ref", "-q", "--short", "HEAD"], location.top),
+        this.#run(["rev-parse", "--short=7", "HEAD"], location.top),
+      ]);
+      branch = ref?.trim() || null;
+      head = branch ? null : sha?.trim() || null;
+    }
+    const main = projection.worktrees[0];
+    const known = main && sameRoot(main.path, location.top) ? projection.behind : undefined;
+    return {
+      path: location.top,
+      branch,
+      head,
+      behind: await this.#behind(entry, location.top, known),
+      // 主检出的公共目录就是它自己的 `.git`；不一样就是关联工作树（与 Herdr App 的判定一致）。
+      linked: location.commonDir !== join(location.top, ".git"),
+    };
+  }
+
+  /** 某个检出的落后数，按仓库投影的代号缓存；`known` 直接给出时不再跑 git。 */
+  #behind(
+    entry: RepositoryEntry,
+    path: string,
+    known: number | null | undefined,
+  ): Promise<number | null> {
+    if (known !== undefined) return Promise.resolve(known);
+    const cached = entry.checkouts.get(path);
+    if (cached?.generation === entry.generation) return cached.behind;
+    const behind = this.#run(["rev-list", "--count", "HEAD..@{upstream}"], path).then((output) => {
+      const count = output === undefined ? Number.NaN : Number(output.trim());
+      return Number.isSafeInteger(count) && count >= 0 ? count : null;
+    });
+    entry.checkouts.set(path, { generation: entry.generation, behind });
+    return behind;
   }
 
   #entry(commonDir: string): RepositoryEntry {
@@ -186,6 +263,7 @@ export class RepositoryProjector {
       worktreesWatcher: undefined,
       timer: undefined,
       generation: 0,
+      checkouts: new Map(),
     };
     this.#repositories.set(commonDir, entry);
     this.#watch(entry);
@@ -204,15 +282,26 @@ export class RepositoryProjector {
         ? undefined
         : await this.#run(["rev-list", "--count", "HEAD..@{upstream}"], commonDir);
     const count = behind === undefined ? Number.NaN : Number(behind.trim());
+    const mainBehind = Number.isSafeInteger(count) && count >= 0 ? count : null;
+    const mainHead = main.branch === null && main.head ? main.head.slice(0, 7) : null;
     const projection = repositoryProjectionSchema.safeParse({
+      commonDir,
       branch: main.branch,
-      head: main.branch === null && main.head ? main.head.slice(0, 7) : null,
-      behind: Number.isSafeInteger(count) && count >= 0 ? count : null,
+      head: mainHead,
+      behind: mainBehind,
       worktrees: worktrees.map(({ path, branch, head }) => ({
         path,
         branch,
         head: head ? head.slice(0, 7) : null,
       })),
+      // 缓存里放主检出的视图；`project()` 再按 Space 的实际落点换成那个检出（SIGO-198）。
+      checkout: {
+        path: main.path,
+        branch: main.branch,
+        head: mainHead,
+        behind: mainBehind,
+        linked: commonDir !== join(main.path, ".git"),
+      },
     });
     return projection.success ? projection.data : undefined;
   }
@@ -268,6 +357,8 @@ export class RepositoryProjector {
   async #recompute(entry: RepositoryEntry): Promise<void> {
     entry.timer = undefined;
     const generation = ++entry.generation;
+    // 分支、上游可能都变了：各检出的落后数沿用旧值没有意义。
+    entry.checkouts.clear();
     const before = await entry.projection;
     const next = this.#compute(entry.commonDir);
     entry.projection = next;

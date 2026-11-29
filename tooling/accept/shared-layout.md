@@ -108,3 +108,18 @@ bash tooling/accept/isolated-core.sh down "$ROOT"
 
 新建 Space、`herdr.space` / `herdr.tab` 标签、关闭与保留运行、退出清理的实测基线见
 [terminal-lifecycle.md](./terminal-lifecycle.md)。
+
+## 6. 工作树分组与顺序（SIGO-198 起）
+
+侧栏按各 Space 实际所在的检出归组，并把归组后的完整顺序写回同一份文档。三端共连时两端算出的目标顺序相同，
+写一次后版本稳定、不往返改写。可重跑的真实 core 场景：
+
+```sh
+SIGO_TEST_HC="$(command -v hc)" playwright test --config tooling/tests/playwright.config.ts \
+  tooling/tests/space-worktree-groups.spec.ts
+# 加真实 Herdr App 与 rodeo：
+SIGO_TEST_HC="$(command -v hc)" SIGO_TEST_THREE_CLIENTS=1 playwright test \
+  --config tooling/tests/playwright.config.ts tooling/tests/space-worktree-groups.spec.ts
+```
+
+Herdr App 的规则见 `defaults/mods/spaces/main.js` 的 `ordered()`（本机实测 0.1.18）；rodeo 只读同一批 Space id。

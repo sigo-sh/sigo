@@ -262,7 +262,29 @@ type AppliedIntent =
   | Exclude<LayoutIntent, { kind: "create-terminal" }>
   | (Extract<LayoutIntent, { kind: "split-pane" }> & { title?: string });
 
+/**
+ * 按给定顺序重排 Space（SIGO-198）。只重排、不增删：顺序里必须恰好是文档现有的全部 id，
+ * 少一个、多一个或重复都按过期处理（返回 undefined，不写）；顺序已经一致时不写。
+ */
+function reorderSpaces(
+  document: LayoutDocument,
+  order: readonly string[],
+): LayoutDocument | undefined {
+  const current = document.spaces.map(({ id }) => id);
+  if (order.length !== current.length) return undefined;
+  const byId = new Map(document.spaces.map((space) => [space.id, space]));
+  if (new Set(order).size !== current.length) return undefined;
+  const spaces = order.flatMap((id) => {
+    const space = byId.get(id);
+    return space ? [space] : [];
+  });
+  if (spaces.length !== current.length) return undefined;
+  if (spaces.every((space, index) => space.id === current[index])) return document;
+  return { ...document, spaces };
+}
+
 function applyIntent(document: LayoutDocument, intent: AppliedIntent): LayoutDocument | undefined {
+  if (intent.kind === "reorder-spaces") return reorderSpaces(document, intent.order);
   const space = document.spaces.find(({ id }) => id === intent.spaceId);
   if (!space) return undefined;
   if (intent.kind === "rename" && intent.tabId === undefined) {

@@ -90,6 +90,11 @@
           "what": "DeskShell 只承载整窗网格、侧栏收起和 dimMain；focus、panes、viewer、offlineMachine/offlineFor、grid 由数据和 context 给出，platform 取自 WorkbenchContext，workNotice 走 Workspace 的 notices 插槽",
           "why": "数据驱动，不做展示 props",
           "ticket": "SIGO-141"
+        },
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0019）",
+          "ticket": "SIGO-198"
         }
       ]
     },
@@ -123,6 +128,11 @@
           "what": "DeskShell 只承载整窗网格、侧栏收起和 dimMain；focus、panes、viewer、offlineMachine/offlineFor、grid 由数据和 context 给出，platform 取自 WorkbenchContext，workNotice 走 Workspace 的 notices 插槽",
           "why": "数据驱动，不做展示 props",
           "ticket": "SIGO-141"
+        },
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0019）",
+          "ticket": "SIGO-198"
         }
       ]
     },
@@ -378,7 +388,13 @@
       },
       "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#本机页面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0019）",
+          "ticket": "SIGO-198"
+        }
+      ]
     },
     {
       "board": "MainCards",
@@ -393,7 +409,13 @@
       },
       "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#本机页面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0019）",
+          "ticket": "SIGO-198"
+        }
+      ]
     },
     {
       "board": "MainCards",
@@ -424,7 +446,13 @@
       },
       "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0019）",
+          "ticket": "SIGO-198"
+        }
+      ]
     },
     {
       "board": "MainCardsLight",
@@ -435,7 +463,13 @@
       },
       "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0019）",
+          "ticket": "SIGO-198"
+        }
+      ]
     },
     {
       "board": "MainChat",
@@ -679,7 +713,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
-      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行；同名分支被拒",
+      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒",
       "status": "implemented",
       "deviations": []
     },
@@ -690,7 +724,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
-      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行；同名分支被拒",
+      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒",
       "status": "implemented",
       "deviations": []
     },

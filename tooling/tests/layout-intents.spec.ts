@@ -158,3 +158,52 @@ test("真实 core：标签与分隔线 intent 写回 herdr-app，读写之间被
     }
   }
 });
+
+test("真实 core：reorder-spaces 写回完整顺序，未知字段和 Space 本身都不变", async () => {
+  test.skip(!hc, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
+  const root = mkdtempSync("/tmp/hb-layout-order-");
+  const core = await startCore(join(root, basename(root)), "layout-order-probe");
+  const document = async () => (await layoutRpc(core.socketPath, "doc.get")).result;
+  try {
+    const spaces = [
+      { id: "sp-main", name: "sigo", folder: "/repo", futureSpace: "keep", tabs: [] },
+      { id: "sp-wt", name: "sigo-feat", folder: "/repo-feat", tabs: [] },
+      { id: "sp-note", name: "笔记", folder: "/notes", tabs: [] },
+    ];
+    expect(
+      (await layoutRpc(core.socketPath, "doc.set", { version: 0, value: { spaces } })).result,
+    ).toEqual({ version: 1 });
+    const documents = coreDocuments(core.socketPath);
+    expect(
+      await editLayout(
+        documents,
+        edit(1, { kind: "reorder-spaces", order: ["sp-note", "sp-main", "sp-wt"] }),
+      ),
+    ).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 2 } });
+    const written = await document();
+    expect(written.value.spaces.map(({ id }: { id: string }) => id)).toEqual([
+      "sp-note",
+      "sp-main",
+      "sp-wt",
+    ]);
+    expect(written.value.spaces[1]).toMatchObject({
+      name: "sigo",
+      folder: "/repo",
+      futureSpace: "keep",
+    });
+    // 顺序已经一致：不再写入。
+    expect(
+      await editLayout(
+        documents,
+        edit(2, { kind: "reorder-spaces", order: ["sp-note", "sp-main", "sp-wt"] }),
+      ),
+    ).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 2 } });
+    expect((await document()).version).toBe(2);
+  } finally {
+    try {
+      await core.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});

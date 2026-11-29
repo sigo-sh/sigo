@@ -349,6 +349,7 @@ test("线上 schema 拒绝负序号、缺目标的标签 intent 和非法权重�
     { kind: "move-tab", spaceId: "sp-a", tabId: "tb-1", index: -1 },
     { kind: "move-tab", spaceId: "sp-a", tabId: "tb-1", index: 0.5 },
     { kind: "close-tab", spaceId: "sp-a" },
+    { kind: "reorder-spaces", order: [""] },
     { ...split, sizes: [] },
     {
       ...split,
@@ -370,4 +371,47 @@ test("线上 schema 拒绝负序号、缺目标的标签 intent 和非法权重�
       intent,
       accepted: layoutEditSchema.safeParse({ coreId: "core", version: 1, intent }).success,
     }).toEqual({ intent, accepted: false });
+});
+
+describe("Space 顺序 intent（SIGO-198）", () => {
+  const space = (id: string) => ({ id, name: id, folder: "", tabs: [] });
+  const orderSeed = {
+    spaces: [space("sp-main"), space("sp-wt"), space("sp-note")],
+    futureLayout: { keep: true },
+  };
+  const ids = (value: Loose) => value.spaces.map(({ id }: { id: string }) => id);
+
+  test("reorder-spaces 按给定顺序重排，保留未知字段；顺序相同不写", async () => {
+    const memory = memoryDocuments(orderSeed);
+    expect(
+      await editLayout(
+        memory.documents,
+        edit(1, { kind: "reorder-spaces", order: ["sp-note", "sp-main", "sp-wt"] }),
+      ),
+    ).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 2 } });
+    expect(ids(memory.current().value)).toEqual(["sp-note", "sp-main", "sp-wt"]);
+    expect(memory.current().value.futureLayout).toEqual({ keep: true });
+
+    expect(
+      await editLayout(
+        memory.documents,
+        edit(2, { kind: "reorder-spaces", order: ["sp-note", "sp-main", "sp-wt"] }),
+      ),
+    ).toMatchObject({ kind: "settled", obsolete: false, snapshot: { version: 2 } });
+    expect(memory.current().version).toBe(2);
+  });
+
+  test("id 集合和文档对不上（少一个、多一个、重复）时按过期处理，不写", async () => {
+    const memory = memoryDocuments(orderSeed);
+    for (const order of [
+      ["sp-note", "sp-main"],
+      ["sp-note", "sp-main", "sp-wt", "sp-extra"],
+      ["sp-note", "sp-note", "sp-main"],
+    ])
+      expect(
+        await editLayout(memory.documents, edit(1, { kind: "reorder-spaces", order })),
+      ).toMatchObject({ kind: "settled", obsolete: true, snapshot: { version: 1 } });
+    expect(memory.current().version).toBe(1);
+    expect(ids(memory.current().value)).toEqual(["sp-main", "sp-wt", "sp-note"]);
+  });
 });

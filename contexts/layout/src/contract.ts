@@ -55,6 +55,7 @@ const documentShape: z.ZodObject<
         {
           id: z.ZodString;
           name: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+          folder: z.ZodOptional<z.ZodNullable<z.ZodString>>;
           tabs: z.ZodArray<
             z.ZodObject<
               {
@@ -252,6 +253,11 @@ type ResizeSplitIntentSchema = z.ZodObject<{
   splitId: z.ZodString;
   sizes: z.ZodArray<SplitSizeSchema>;
 }>;
+/** 侧栏按检出归组后的完整 Space 顺序（SIGO-198）；id 集合必须和当前文档完全一致，否则按过期处理。 */
+type ReorderSpacesIntentSchema = z.ZodObject<{
+  kind: z.ZodLiteral<"reorder-spaces">;
+  order: z.ZodArray<z.ZodString>;
+}>;
 type LayoutIntentSchema = z.ZodDiscriminatedUnion<
   [
     CreateTerminalIntentSchema,
@@ -261,6 +267,7 @@ type LayoutIntentSchema = z.ZodDiscriminatedUnion<
     RenameIntentSchema,
     MoveTabIntentSchema,
     ResizeSplitIntentSchema,
+    ReorderSpacesIntentSchema,
   ],
   "kind"
 >;
@@ -304,6 +311,9 @@ export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind
       .min(2)
       .max(64),
   }),
+  // 按检出归组后的 Space 顺序写回共享文档（SIGO-198）：与 Herdr App 的 space.move 收敛到同一顺序。
+  // 只重排已有的 Space，不增删；id 集合和文档对不上（另一端刚新建或关闭）时按过期处理，不写。
+  z.object({ kind: z.literal("reorder-spaces"), order: z.array(id).max(1024) }),
 ]);
 export type LayoutIntent = z.infer<typeof layoutIntentSchema>;
 

@@ -6,6 +6,8 @@ import type { LayoutView } from "./layout-api.ts";
 
 // 侧栏 Spaces 按电脑分组（路线文档「电脑与 core」）：一台电脑上多个 core 的 Space 合并成一组，
 // core 是实现细节；只有不同 core 里出现同名 Space 时才在名字后附 core 展示名，任何时候都不露 coreId。
+// SIGO-198 起只列共享布局里的真实 Space，并按各 Space 实际所在的检出归组：关联工作树的 Space 缩进在
+// 该仓库第一个主检出 Space 下（与 Herdr App 的 ordered() 同一规则），磁盘上没有 Space 的工作树不出现。
 
 export interface ComputerSpace {
   coreId: string;
@@ -14,63 +16,111 @@ export interface ComputerSpace {
   name: string;
   /** 同名 Space 出现在别的 core 里时附上的 core 展示名，否则为空。 */
   core: string | undefined;
-  /** Space 所在仓库的摘要（MainCards 画板 Space 行）；环境没算出仓库时为空，只显示名字。 */
+  /** Space 所在仓库和检出的摘要；环境没算出仓库时为空，只显示名字。 */
   repository?: SpaceRepository | undefined;
+  /** 关联工作树 Space：显示在该仓库第一个主检出 Space 下并缩进（SIGO-198）。 */
+  nested: boolean;
 }
 
 export interface SpaceRepository {
-  /** 主工作树当前分支；分离 HEAD 时是短提交号。 */
+  /** 仓库身份：Git 公共目录；同一目标（core）下相同才算同一个仓库。 */
+  commonDir: string;
+  /** Space 所在检出的分支；分离 HEAD 时是短提交号，没有检出时为 `""`。 */
   branch: string;
-  /** 「main」或「main · 2 个 worktree」；非当前 Space 行用整串。 */
-  label: string;
-  /** 落后上游的提交数，大于 0 才有。 */
+  /** 该检出落后上游的提交数，大于 0 才有。 */
   behind: number | undefined;
+  /** 所在检出是关联工作树（仓库另有主检出）时为真。 */
+  linked: boolean;
   /** `git worktree list` 的全部工作树，主工作树在第一个。 */
   worktrees: RepositoryWorktree[];
 }
 
-/**
- * Space 行的仓库摘要：主工作树分支，多于一个工作树时附「N 个 worktree」，落后上游时给出 ↓N。
- * 当前 Space 展开 worktree 子行时只取 `branch`，把数量让给子行（MainCards 画板）。
- */
+/** Space 行的仓库摘要：Space 实际所在检出的分支和落后数（SIGO-198），不是主工作树的。 */
 export function spaceRepository(projection: RepositoryProjection | undefined) {
   if (!projection) return undefined;
-  const { branch, head, behind, worktrees } = projection;
-  const current = branch ?? head ?? "";
-  const parts = [current].filter(Boolean);
-  if (worktrees.length > 1) parts.push(`${worktrees.length} 个 worktree`);
+  const { checkout } = projection;
   return {
-    branch: current,
-    label: parts.join(" · "),
-    behind: behind && behind > 0 ? behind : undefined,
-    worktrees,
+    commonDir: projection.commonDir,
+    branch: checkout.branch ?? checkout.head ?? "",
+    behind: checkout.behind && checkout.behind > 0 ? checkout.behind : undefined,
+    linked: checkout.linked,
+    worktrees: projection.worktrees,
   } satisfies SpaceRepository;
+}
+
+/** 仓库身份带上目标 core：不同 core（或不同机器）的同路径检出各有独立身份。 */
+function repositoryKey(space: ComputerSpace): string | undefined {
+  return space.repository ? `${space.coreId}\u0000${space.repository.commonDir}` : undefined;
+}
+
+/**
+ * 按检出归组（SIGO-198，规则取自 Herdr App 的 `ordered()`）：先按现有顺序放非关联 Space，
+ * 每个仓库第一个主检出 Space 后面紧跟该仓库的关联工作树 Space；关联 Space 移出原位。
+ * 没有主检出 Space 的仓库不缩进，关联 Space 留在顶层。原有的相对顺序都不变，写回时能收敛。
+ */
+export function groupSpaces(rows: readonly ComputerSpace[]): ComputerSpace[] {
+  const entries = rows.map((row) => ({ row, repo: repositoryKey(row) }));
+  const mains = new Set(
+    entries.flatMap(({ row, repo }) => (repo && !row.repository?.linked ? [repo] : [])),
+  );
+  const nested = ({ row, repo }: { row: ComputerSpace; repo: string | undefined }) =>
+    Boolean(repo && row.repository?.linked && mains.has(repo));
+  const placed = new Set<string>();
+  const out: ComputerSpace[] = [];
+  for (const entry of entries) {
+    if (nested(entry)) continue;
+    out.push({ ...entry.row, nested: false });
+    const { row, repo } = entry;
+    if (!repo || row.repository?.linked || placed.has(repo)) continue;
+    placed.add(repo);
+    for (const kid of entries.filter((child) => nested(child) && child.repo === repo))
+      out.push({ ...kid.row, nested: true });
+  }
+  return out;
 }
 
 type Core = TerminalDirectory["cores"][number];
 
-/** 合并各 core 的布局为一组 Space 行，按 core 在目录里的顺序、再按布局里的顺序排列。 */
+/** 合并各 core 的布局为一组 Space 行：先按 core 在目录里的顺序，再按每个 core 内归组后的顺序。 */
 export function computerSpaces(
   cores: readonly Core[],
   layouts: readonly (LayoutView | undefined)[],
 ): ComputerSpace[] {
-  const rows = cores.flatMap(({ coreId, name: coreName }, coreIndex) =>
-    (layouts[coreIndex]?.value?.spaces ?? []).map((space, index) => ({
-      coreId,
-      coreName: coreName || `core ${coreIndex + 1}`,
-      spaceId: space.id,
-      name: spaceDisplayName(space, index),
-      repository: spaceRepository(layouts[coreIndex]?.repositories?.[space.id]),
-    })),
+  const rows = cores.flatMap(({ coreId }, coreIndex) =>
+    groupSpaces(
+      (layouts[coreIndex]?.value?.spaces ?? []).map((space, index) => ({
+        coreId,
+        spaceId: space.id,
+        name: spaceDisplayName(space, index),
+        core: undefined,
+        repository: spaceRepository(layouts[coreIndex]?.repositories?.[space.id]),
+        nested: false,
+      })),
+    ),
+  );
+  const coreNames = new Map(
+    cores.map(({ coreId, name }, index) => [coreId, name || `core ${index + 1}`]),
   );
   const coresByName = new Map<string, Set<string>>();
   for (const { name, coreId } of rows)
     coresByName.set(name, (coresByName.get(name) ?? new Set()).add(coreId));
-  return rows.map(({ coreId, coreName, spaceId, name, repository }) => ({
+  return rows.map(({ coreId, spaceId, name, repository, nested }) => ({
     coreId,
     spaceId,
     name,
-    core: (coresByName.get(name)?.size ?? 0) > 1 ? coreName : undefined,
+    core: (coresByName.get(name)?.size ?? 0) > 1 ? coreNames.get(coreId) : undefined,
     repository,
+    nested,
   }));
+}
+
+/** 每个 core 文档应有的 Space 顺序（去掉重复的 coreId），用于把归组结果写回共享布局。 */
+export function spaceOrder(rows: readonly ComputerSpace[]): Map<string, string[]> {
+  const order = new Map<string, string[]>();
+  for (const row of rows) {
+    const ids = order.get(row.coreId);
+    if (ids) ids.push(row.spaceId);
+    else order.set(row.coreId, [row.spaceId]);
+  }
+  return order;
 }

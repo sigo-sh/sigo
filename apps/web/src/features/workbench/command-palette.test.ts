@@ -103,8 +103,8 @@ describe("查询", () => {
   test("Space 行带电脑名，同名 Space 才带 core 名", () => {
     const rows = spacePaletteRows(
       [
-        { coreId: "core-1", spaceId: "sp-1", name: "sigo", core: undefined },
-        { coreId: "core-2", spaceId: "sp-2", name: "sigo", core: "work" },
+        { coreId: "core-1", spaceId: "sp-1", name: "sigo", core: undefined, nested: false },
+        { coreId: "core-2", spaceId: "sp-2", name: "sigo", core: "work", nested: false },
       ],
       "MacBook Pro",
       "env-1",

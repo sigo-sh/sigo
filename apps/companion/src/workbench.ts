@@ -205,7 +205,8 @@ const CLOSE_TIMEOUT_MS = 10_000;
 
 /**
  * 各 Space 的仓库投影，按 Space id 索引；没有仓库的 Space 不出现。
- * 每个窗格按它的终端 cwd 投一票，由投影组件选出 Space 所在仓库。
+ * 每个 Space 取首个有当前目录的终端作为落点，没有时用 Space 的 folder（SIGO-198，与 Herdr App 的 place 一致）；
+ * 不再让各窗格投票，关联工作树的 Space 因此能和主检出分开归组。
  */
 export async function projectSpaceRepositories(
   { projector, cwds }: WorkbenchRepositories,
@@ -215,16 +216,27 @@ export async function projectSpaceRepositories(
   const terminals = cwds(coreId);
   const entries = await Promise.all(
     (document?.spaces ?? []).map(async (space) => {
-      const paneCwds = paneTerminals(space).flatMap((terminal) => {
-        const cwd = terminals.get(terminal);
-        return cwd ? [cwd] : [];
-      });
-      return [space.id, await projector.project(paneCwds)] as const;
+      const place = spacePlace(space, terminals);
+      return [space.id, await projector.project(place ? [place] : [])] as const;
     }),
   );
   const repositories: Record<string, RepositoryProjection> = {};
   for (const [spaceId, projection] of entries) if (projection) repositories[spaceId] = projection;
   return repositories;
+}
+
+/** Space 的落点：首个读得到当前目录的终端，没有时用 Space 的 folder（首个终端的实际启动目录）。 */
+function spacePlace(
+  space: LayoutDocument["spaces"][number],
+  terminals: ReadonlyMap<string, string>,
+): string | undefined {
+  for (const terminal of paneTerminals(space)) {
+    const cwd = terminals.get(terminal);
+    if (cwd) return cwd;
+  }
+  // 共享文档的 Space 类型对未知字段是宽松的；folder 运行时是字符串，按外部输入再收窄一次。
+  const folder = space.folder;
+  return typeof folder === "string" && folder.trim() ? folder.trim() : undefined;
 }
 
 /** 新建终端时工作树被拒的稳定错误码；409 留给布局版本冲突（客户端按 409 读快照重试），这里不用。 */

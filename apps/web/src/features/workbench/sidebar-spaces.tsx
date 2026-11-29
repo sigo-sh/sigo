@@ -1,23 +1,23 @@
-import type { InboxEntry } from "@sigo/terminals/contract";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { GitBranch, Plus } from "lucide-react";
-import { Fragment, useRef } from "react";
+import { useRef } from "react";
 
-import { Button, SpaceTile, StatusDot, statusLabel, toast } from "../../ui/index.ts";
+import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
-import { computerSpaces } from "./computer-spaces.ts";
+import { computerSpaces, spaceOrder } from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
 import { creationIdFor, useCreateSpace } from "./create-space.ts";
 import { useFocusedTerminalCwd } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { requestPaneFocus } from "./pane-requests.ts";
+import { useSpaceOrdering } from "./space-order.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
-import { spaceWorktrees } from "./worktree-rows.ts";
 
 // 侧栏 Spaces 段的一个电脑分组（MainCards 画板）：组头是在线点、电脑名和 `+`，下面是这台电脑上各 core 的 Space 合并列表。
 // 登录账号后每台电脑一组（SIGO-112）：远端掉线时组头换成离线点，已读到的 Space 照常列出。
+// SIGO-198：只列共享布局里的真实 Space；关联工作树的 Space 缩进在仓库第一个主检出 Space 下。
 
 type Selection = { coreId: string; spaceId: string };
 
@@ -33,14 +33,11 @@ export function ComputerSpaces({
   computer,
   selected,
   selectsFirst,
-  entries,
 }: {
   computer: Computer;
   selected: Selection | undefined;
   /** 目录页没选过 Space 时，主区显示第一个 core 的第一个 Space，侧栏也把它标为选中。 */
   selectsFirst: boolean;
-  /** 当前 Inbox 条目：worktree 子行的状态点按终端 cwd 取最高的 agent 状态。 */
-  entries: readonly InboxEntry[];
 }) {
   const { environmentId, directory, status } = computer;
   const cores = directory?.cores ?? [];
@@ -63,6 +60,25 @@ export function ComputerSpaces({
   const spaces = computerSpaces(
     cores,
     layouts.map(({ data }) => data),
+  );
+  // 归组结果写回共享布局（SIGO-198）：Herdr App 的 space.move 也收敛到同一顺序。
+  const order = spaceOrder(spaces);
+  useSpaceOrdering(
+    client,
+    cores.flatMap(({ coreId }, index) => {
+      const view = layouts[index]?.data;
+      const target = order.get(coreId);
+      return view?.value && target
+        ? [
+            {
+              coreId,
+              version: view.version,
+              current: view.value.spaces.map(({ id }) => id),
+              order: target,
+            },
+          ]
+        : [];
+    }),
   );
   const first = spaces.find(({ coreId }) => coreId === cores[0]?.coreId);
   const shown =
@@ -156,86 +172,54 @@ export function ComputerSpaces({
       )}
       {spaces.map((space) => {
         const current = space === shown;
-        // 「N 个 worktree」只在非当前 Space 行保留；当前 Space 改用下面的子行展开（MainCards 画板）。
-        const branch = current ? space.repository?.branch : space.repository?.label;
-        const worktrees =
-          current && space.repository
-            ? spaceWorktrees(space.repository.worktrees, entries, {
-                environmentId,
-                coreId: space.coreId,
-              })
-            : [];
+        const branch = space.repository?.branch;
         return (
-          <Fragment key={`${space.coreId}/${space.spaceId}`}>
-            <button
-              type="button"
-              aria-pressed={current}
-              onClick={() => void navigate(spaceLink(environmentId, space.coreId, space.spaceId))}
-              data-slot="space-row"
-              className="flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body text-fg hover:bg-fill-hover aria-pressed:bg-fill-selected"
-            >
+          <button
+            key={`${space.coreId}/${space.spaceId}`}
+            type="button"
+            aria-pressed={current}
+            data-slot="space-row"
+            data-space-id={space.spaceId}
+            data-nested={space.nested ? "true" : undefined}
+            onClick={() => void navigate(spaceLink(environmentId, space.coreId, space.spaceId))}
+            className={`flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent text-left hover:bg-fill-hover aria-pressed:bg-fill-selected ${
+              space.nested ? "pr-2 pl-8.5 text-body-sm text-fg-muted" : "px-2 text-body text-fg"
+            }`}
+          >
+            {space.nested ? (
+              <GitBranch aria-hidden="true" className="size-3 flex-none text-fg-subtle" />
+            ) : (
               <SpaceTile name={space.name} />
-              <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                <span className="truncate font-medium">{space.name}</span>
-                {space.core && (
-                  <span data-slot="space-core" className="flex-none text-caption text-fg-subtle">
-                    {space.core}
-                  </span>
-                )}
-                {branch && (
-                  <span
-                    data-slot="space-branch"
-                    className="min-w-0 truncate text-caption text-fg-subtle"
-                  >
-                    {branch}
-                  </span>
-                )}
+            )}
+            <span className="flex min-w-0 flex-1 items-baseline gap-2">
+              <span className={space.nested ? "truncate" : "truncate font-medium"}>
+                {space.name}
               </span>
-              {space.repository?.behind && (
-                <span
-                  data-slot="space-behind"
-                  title="落后远端"
-                  className="flex-none font-mono text-caption text-status-attention"
-                >
-                  ↓{space.repository.behind}
+              {space.nested && <span className="sr-only">关联工作树</span>}
+              {space.core && (
+                <span data-slot="space-core" className="flex-none text-caption text-fg-subtle">
+                  {space.core}
                 </span>
               )}
-            </button>
-            {worktrees.length > 0 && (
-              <div
-                role="list"
-                aria-label={`${space.name} 的 worktree`}
-                data-slot="space-worktrees"
-                className="flex flex-col gap-px"
+              {branch && (
+                <span
+                  data-slot="space-branch"
+                  className="min-w-0 truncate text-caption text-fg-subtle"
+                >
+                  {branch}
+                </span>
+              )}
+            </span>
+            {space.repository?.behind && (
+              <span
+                data-slot="space-behind"
+                title="落后远端"
+                className="flex-none font-mono text-caption text-status-attention"
               >
-                {worktrees.map((worktree) => (
-                  <div
-                    key={worktree.path}
-                    role="listitem"
-                    data-slot="worktree-row"
-                    className="flex h-6.5 items-center gap-2 rounded-control pr-2 pl-8.5 text-body-sm text-fg-muted"
-                  >
-                    <GitBranch aria-hidden="true" className="size-3 flex-none text-fg-subtle" />
-                    <span data-slot="worktree-name" className="flex-none">
-                      {worktree.name}
-                    </span>
-                    <span
-                      data-slot="worktree-branch"
-                      className="min-w-0 flex-1 truncate text-caption text-fg-subtle"
-                    >
-                      {worktree.branch}
-                    </span>
-                    {worktree.status && (
-                      <>
-                        <StatusDot status={worktree.status} variant="dot" />
-                        <span className="sr-only">{statusLabel(worktree.status)}</span>
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
+                ↓{space.repository.behind}
+              </span>
             )}
-          </Fragment>
+          </button>
         );
       })}
     </section>

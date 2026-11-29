@@ -7,8 +7,9 @@ import { expect, test, type Locator } from "@playwright/test";
 import { layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
-// F5a（SIGO-107）：环境服务（Companion）按终端 cwd 推出 Space 所在仓库，本机工作台的 Space 行显示分支、
-// 「N 个 worktree」和 ↓N。桌面与本机浏览器连同一个 Companion API（ADR-0014），这里打本机工作台。
+// F5a（SIGO-107）：环境服务（Companion）按 Space 的首个终端 cwd 推出所在仓库和检出，本机工作台的 Space 行显示
+// 该检出的分支和 ↓N（SIGO-198：不再显示 worktree 数，磁盘上没有 Space 的工作树不画子行）。桌面与本机浏览器连同一个
+// Companion API（ADR-0014），这里打本机工作台。
 // 期望值来自独立来源：测试自己用 git 造仓库、工作树和上游提交，直接写 core 的布局文档，不经 UI。
 // 隔离真实 core（临时 HOME/XDG、显式 socket），结束时停掉。
 
@@ -63,7 +64,7 @@ async function writeSpaces(socketPath: string, spaces: object[]) {
 const row = (sidebar: Locator, name: string) =>
   sidebar.locator('[data-slot="space-row"]').filter({ hasText: name });
 
-test("Space 行显示分支、worktree 数和 ↓N，切分支、cwd 变化后更新，非 git 目录只显示名字", async ({
+test("Space 行显示所在检出的分支和 ↓N，切分支、cwd 变化后更新，非 git 目录只显示名字", async ({
   page,
 }) => {
   test.skip(!hc, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
@@ -135,13 +136,15 @@ test("Space 行显示分支、worktree 数和 ↓N，切分支、cwd 变化后�
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
 
-    // 仓库 Space：主工作树分支、落后 2；当前 Space 的数量让给 worktree 子行（F5b）。
+    // 仓库 Space：所在检出的分支、落后 2；磁盘上的工作树没有 Space，侧栏只有这两个 Space。
     const sigo = row(sidebar, "sigo");
     await expect(sigo.locator('[data-slot="space-branch"]')).toHaveText("main", {
       timeout: 20_000,
     });
     await expect(sigo.locator('[data-slot="space-behind"]')).toHaveText("↓2");
     await expect(sigo.locator('[data-slot="space-behind"]')).toHaveAttribute("title", "落后远端");
+    await expect(sidebar.locator('[data-slot="space-row"]')).toHaveCount(2);
+    await expect(sidebar.locator('[data-slot="worktree-row"]')).toHaveCount(0);
     // 非 git 目录的 Space：只有名字，不报错。
     const misc = row(sidebar, "misc");
     await expect(misc).toBeVisible();

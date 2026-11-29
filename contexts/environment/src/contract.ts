@@ -137,11 +137,20 @@ type RepositoryWorktreeSchema = z.ZodObject<{
   branch: z.ZodNullable<z.ZodString>;
   head: z.ZodDefault<z.ZodNullable<z.ZodString>>;
 }>;
+type RepositoryCheckoutSchema = z.ZodObject<{
+  path: z.ZodString;
+  branch: z.ZodNullable<z.ZodString>;
+  head: z.ZodDefault<z.ZodNullable<z.ZodString>>;
+  behind: z.ZodNullable<z.ZodNumber>;
+  linked: z.ZodBoolean;
+}>;
 type RepositoryProjectionSchema = z.ZodObject<{
+  commonDir: z.ZodString;
   branch: z.ZodNullable<z.ZodString>;
   head: z.ZodNullable<z.ZodString>;
   behind: z.ZodNullable<z.ZodNumber>;
   worktrees: z.ZodArray<RepositoryWorktreeSchema>;
+  checkout: RepositoryCheckoutSchema;
 }>;
 
 /**
@@ -156,16 +165,32 @@ export const repositoryWorktreeSchema: RepositoryWorktreeSchema = z.object({
 export type RepositoryWorktree = z.infer<typeof repositoryWorktreeSchema>;
 
 /**
+ * Space 所在的检出（SIGO-198）：首个终端的当前目录落在哪个工作树里（目录不可用时取 Space 的 folder）。
+ * `path` 是这个工作树的根目录；`linked` 为真表示它是关联工作树，仓库另有主检出；`branch`/`head`/`behind`
+ * 都是这个检出自己的，不是主工作树的。仓库身份按 `commonDir`（Git 公共目录）和所属目标区分。
+ */
+export const repositoryCheckoutSchema: RepositoryCheckoutSchema = z.object({
+  path: repositoryPath,
+  branch: repositoryBranch,
+  head: repositoryBranch.default(null),
+  behind: z.number().int().nonnegative().nullable(),
+  linked: z.boolean(),
+});
+export type RepositoryCheckout = z.infer<typeof repositoryCheckoutSchema>;
+
+/**
  * Space 所在仓库的投影（ADR-0009）：由环境用只读 git 算出，随布局投影下发。
- * `branch` 是主工作树当前分支，分离 HEAD 时为 null，此时 `head` 是短提交号；
- * `behind` 是本地上游跟踪引用领先 HEAD 的提交数，没有上游时为 null；
+ * `commonDir` 是仓库身份（Git 公共目录）；`branch`、`head`、`behind` 是主工作树的；
+ * `checkout` 是该 Space 实际所在检出的分支、短提交号和落后数（SIGO-198）；
  * `worktrees` 是 `git worktree list` 的全部工作树，主工作树在第一个。
  */
 export const repositoryProjectionSchema: RepositoryProjectionSchema = z.object({
+  commonDir: repositoryPath,
   branch: repositoryBranch,
   head: z.string().min(1).max(64).nullable(),
   behind: z.number().int().nonnegative().nullable(),
   worktrees: z.array(repositoryWorktreeSchema).max(256),
+  checkout: repositoryCheckoutSchema,
 });
 export type RepositoryProjection = z.infer<typeof repositoryProjectionSchema>;
 
