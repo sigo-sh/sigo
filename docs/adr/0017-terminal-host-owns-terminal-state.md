@@ -74,6 +74,7 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **同一条 core 连接**：接管时在订阅那条连接的 channel 0 上再发一次 `terminal.attach`（`observe:false` + 网格，core 据此调整 PTY 尺寸），拿到 active 通道号前的输入、尺寸、焦点按序排队，回复一到原样冲出。所以渲染端「接管 + 这次按键」连着发，不等 Companion 的接管回执，也不另开连接。画面仍只从 observe 通道来；active 通道的输出只归还 credit。写由 Host 进程的 JS 线程直接做，读线程只处理回复、credit 与关流，两边经同一把锁写 socket，帧不交错。
 - **判断在工作台，执行在 Host**：隐式接管（ADR-0004）、获得注意即接管（ADR-0016）、后台保留不接管（ADR-0015）仍由渲染端按 Companion 推来的控制事件决定。渲染端在发 `take` 的同时向 Companion 发「委托接管」（`/api/terminal/control` 带 `delegated:true`，只认本机主人）：Companion 照常推进代次、记接管者、推在场投影、收回别处的持有，只是不自己开 active 流。别处接管（控制事件变成 `other` 或 `none`）时渲染端发 `release`；窗格隐藏时不放开，active 通道留着维持 PTY 尺寸（与 Companion 挂起租约同义），回到前台再接管只改尺寸。经 Sigo 的输入记录（Inbox「谁处理了」）由渲染端节流（每秒至多一次）报给 Companion。
 - **结果未知不重放**：已写进 socket 的输入只报 `written`；排队中遇到接管失败或断线的报 `unsent`，渲染端把它当作「没有送达」显示，不自动重发。
+- **委托接管被拒（409）**：本地 Host 收到 `take` 就执行，紧跟的按键当场写进 core，Companion 的仲裁是后到的；远程 Host 要等租约，被拒时那一键不会写进 core（见「远程走 Host」）。两边被拒时都放开 Host 的接管通道，PTY 尺寸随 core 侧持有者重新接管回到对方的网格（ADR-0015/0016）。界面按本地 / 远程如实说明：本地是「这次输入已经写进终端，不会再发第二遍」，远程是「这次输入没有发出」，不再提示「请再输入一次」；要接着输入先在这边重新接管。
 - **AUTOMATIC_INPUT**：core 自己应答终端查询并从输出里去掉；Host 的 VT 应答一律丢弃（与改造前渲染端不回写应答一致），协商结果只随 `control: active` 报上来。`resize_notifications` 只在 observe 通道上协商，active 通道不要。
 
 ## 桌面只走 Host（SIGO-183）
@@ -82,6 +83,7 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **主进程不转发终端字节**：桌面协议（`apps/desktop/src/workbench-protocol.ts`）不转发 `/api/terminal/input` 与远程 Host 通道 `/api/terminal/screen*`，查看流（`/api/observe`、通道里的 `open`）只转发带 `output: false` 的，其余一律 404。主进程经手的只剩控制面：控制事件流（尺寸、接管、在场）、委托接管、可见性与活动记录。`output: false` 因此是常驻的接口参数（「只要控制事件的查看流」），不是过渡物。工作台 API 契约在桌面协议上跳过经 HTTP 收发终端字节的用例，另有一条用例核对这条边界。
 - **后台保留**：ADR-0015 的保留与回收在桌面上换成订阅的暂停与恢复，冷恢复用整屏快照（见 ADR-0015「工作台走终端 Host」）。
 - **开发埋点**：开发悬浮面板「Host 链路」分区与 `window.sigoTerminalHost.traffic()` 常驻（订阅数、差分帧与历史帧字节、经端口的输入、经主进程的输出），供验收和性能用例读；只计数，不改行为。
+- **Host 进程退出后重启**：utility process 意外退出时主进程按退避重启（250ms 起、每次加倍、上限 8s；连续 5 次起来后都没跑满 30s 就停，等页面重载再试；没有打开的窗口时不急着重启）。起来后给每个要过端口的窗口补发一条新端口：页面关掉旧端口，在新端口重新握手、重新订阅，Host 先推整屏快照恢复画面；窗格的暂停与格子像素随之补发。旧端口上的接管报 `lost`，下次输入重新接管；没拿到结果的输入报 `unsent`，不当作已送达。
 
 ## 键鼠编码在 Host（SIGO-186）
 
@@ -154,5 +156,6 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 
 - 本机构建与 `pnpm check` 的 Rust 部分（fmt、clippy、cargo test）需要 Zig 0.16 与 cargo；没装时 `rust:check` 只跑 fmt 并说明跳过了什么，CI 一律要求装齐。
 - 第一次发布预编译包之前，没有 Zig 的贡献者拿到的是「Host 不可用」：SIGO-183 起桌面不再有旧链路，这时桌面打不开终端；SIGO-189 起浏览器与经中继的工作台也经 Companion 内嵌的同一个原生模块取差分，SIGO-187 删了带输出查看流的退路，所以它们同样报「终端 Host 不可用」（手机端不受影响）。发布后更新 `prebuilds.json` 即可。
+- Host 差分层有性能门禁，随 `pnpm check` 跑：`packages/terminal-host/src/differ-perf.test.ts` 给离线差分器喂一段确定性的 240×70 刷屏 VT 流，测每批差分与整屏快照的总耗时，换算成本机标尺倍数后与 `perf/<平台>-<架构>.json` 比（2.5 倍阈值、1ms 余量、超阈值重测一次，与渲染器门禁同一方法）；缺本平台基线只告警，没有原生模块时跳过（CI 上必须有）。
 - 冷恢复不再需要渲染端回放：Host 持有状态，切回时直接给整屏快照，ADR-0015 中回放边界的待办随之简化（SIGO-179 起落地）。
 - 渲染端只画不解析之后，画面由 Rust + wgpu 渲染器在 Worker 里画（[ADR-0018](./0018-rust-wgpu-terminal-renderer.md)）；macOS 原生画布原型不采用（[ADR-0019](./0019-macos-native-canvas-prototype.md)），桌面与 Web 共用本 ADR 的差分帧。SIGO-175 各阶段退出标准的实测结果与剩余差距见 [终端 Host 与 Rust 渲染器重构的收口结果](../research/terminal-host-renderer-outcome.md)。
