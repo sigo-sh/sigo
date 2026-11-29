@@ -80,7 +80,7 @@ export class RemoteRepositoryProjector {
     places: readonly string[],
     signal?: AbortSignal,
   ): Promise<RepositoryProjection | undefined> {
-    signal?.throwIfAborted();
+    if (signal?.aborted) return undefined;
     let location: { commonDir: string; top: string } | undefined;
     for (const place of places) {
       location = await this.#repositoryOf(place, signal);
@@ -98,7 +98,7 @@ export class RemoteRepositoryProjector {
     request: NewWorktreeRequest,
     signal?: AbortSignal,
   ): Promise<{ kind: "added"; path: string } | { kind: "rejected"; reason: WorktreeRejection }> {
-    signal?.throwIfAborted();
+    if (signal?.aborted) return { kind: "rejected", reason: "failed" };
     const failed = { kind: "rejected", reason: "failed" } as const;
     const git = this.#git(signal);
     const location = await this.#repositoryOf(base, signal);
@@ -157,8 +157,8 @@ export class RemoteRepositoryProjector {
       );
       if (result.timedOut || result.truncated) return undefined;
       return { code: result.code, stdout: result.stdout };
-    } catch (error) {
-      if (signal?.aborted) throw signal.reason ?? error;
+    } catch {
+      // 取消只结束这一次读取，不向调用方抛错：布局读取按「这次算不出」继续（review M3）。
       return undefined;
     }
   }
@@ -190,9 +190,15 @@ export class RemoteRepositoryProjector {
       });
     const entry = { at: now, repository };
     this.#cwds.set(cwd, entry);
-    repository.catch(() => {
-      if (this.#cwds.get(cwd) === entry) this.#cwds.delete(cwd);
-    });
+    void repository.then(
+      () => {
+        // 被取消的读取留在缓存里会让下一个客户端也拿到 undefined：清掉它，下轮重新算。
+        if (signal?.aborted && this.#cwds.get(cwd) === entry) this.#cwds.delete(cwd);
+      },
+      () => {
+        if (this.#cwds.get(cwd) === entry) this.#cwds.delete(cwd);
+      },
+    );
     return repository;
   }
 
@@ -206,9 +212,15 @@ export class RemoteRepositoryProjector {
     const projection = this.#compute(commonDir, signal);
     const entry = { at: now, projection };
     this.#repositories.set(commonDir, entry);
-    projection.catch(() => {
-      if (this.#repositories.get(commonDir) === entry) this.#repositories.delete(commonDir);
-    });
+    void projection.then(
+      () => {
+        if (signal?.aborted && this.#repositories.get(commonDir) === entry)
+          this.#repositories.delete(commonDir);
+      },
+      () => {
+        if (this.#repositories.get(commonDir) === entry) this.#repositories.delete(commonDir);
+      },
+    );
     return projection;
   }
 

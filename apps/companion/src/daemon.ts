@@ -209,7 +209,8 @@ async function runCompanion(
   // 仓库投影（ADR-0009）：与桌面主进程同一组件，用只读 git 按终端 cwd 算各 Space 的分支、worktree 和落后数，
   // 随布局读取经中继发给受信设备（布局读取要受信设备的持钥证明）。cwd 取自同一份 Agent 投影。
   const repositoryProjector = new RepositoryProjector();
-  const remoteProjectors = new Map<string, RemoteRepositoryProjector>();
+  /** 每台机器只保留当前身份下的一个投影器：key 变了就地替换，旧缓存随之丢掉（review M5）。 */
+  const remoteProjectors = new Map<string, { key: string; projector: RemoteRepositoryProjector }>();
   const repositories = {
     cwds: (coreId: string) => agents.cwds(coreId),
     // 本机 core 用本机 git；`hc machine` 目标经 core 在目标机上跑只读 git（SIGO-200）。
@@ -218,10 +219,10 @@ async function runCompanion(
       // 键带本机 core、远端 id 和本机对它的称呼：core 重启换 id 或 `hc machine rename` 后
       // 旧投影器的 exec 闭包会一直打到旧名字/旧 core，必须换一个新的（SIGO-200 review L2）。
       const key = `${target.machine.sourceCoreId}:${target.machine.id}:${target.machine.name}`;
-      const existing = remoteProjectors.get(key);
-      if (existing) return existing;
+      const existing = remoteProjectors.get(target.machine.id);
+      if (existing?.key === key) return existing.projector;
       const projector = new RemoteRepositoryProjector(target.machine);
-      remoteProjectors.set(key, projector);
+      remoteProjectors.set(target.machine.id, { key, projector });
       return projector;
     },
   };

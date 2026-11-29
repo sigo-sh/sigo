@@ -191,12 +191,20 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
   test.skip(Boolean(process.env.SIGO_TEST_HC), "机器目标只在协议夹具里预置。");
   root = mkdtempSync("/tmp/hbds-machine-empty-");
   const core = await startCore(join(root, "core-a"), "probe-a", join(root, "core-a.sock"), {
+    extraTerminals: [{ name: "local-focus", cwd: "/local-cwd" }],
     machines: [{ name: "empty", id: "machine-empty", document: { version: 0, value: null } }],
   });
   cores.push(core);
+  // 本机先有一个带焦点终端的 Space：空机器入口不能把这个 core 的 cwd 带到目标机（review M1）。
+  await layoutRpc(core.socketPath, "doc.set", {
+    version: 0,
+    value: { spaces: [space("sp-local-focus", "本地焦点", "t8", "/local-cwd")] },
+  });
   local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
   await local.signIn(page);
   await page.goto(local.href);
+  await rowNamed(page, "本地焦点").click();
+  await expect(page.locator('[data-slot="pane-card"]')).toBeVisible();
 
   // 空机器没有 space-row，但仍要有组内可见入口。
   const entry = page.locator('[data-slot="space-machine-empty"][data-target="empty"]');
@@ -209,9 +217,39 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
     .toBe(1);
   const created = (await readMachineDocument(core.socketPath, "empty")).value.spaces[0];
   expect(created.folder).toBeUndefined();
+  expect(created.folder).not.toBe("/local-cwd");
   expect(created.tabs[0].root.children[0].content.terminal).toMatch(/^t\d+$/);
   const localDocument = (await layoutRpc(core.socketPath, "doc.get")).result as { value: Loose };
-  expect(localDocument.value?.spaces ?? []).toEqual([]);
+  expect(localDocument.value?.spaces.map(({ id }: { id: string }) => id)).toEqual([
+    "sp-local-focus",
+  ]);
+});
+
+test("机器已连接但布局首读失败时，不显示会重复建的空入口", async ({ page }) => {
+  test.skip(Boolean(process.env.SIGO_TEST_HC), "机器目标只在协议夹具里预置。");
+  root = mkdtempSync("/tmp/hbds-machine-layout-error-");
+  const core = await startCore(join(root, "core-a"), "probe-a", join(root, "core-a.sock"), {
+    machines: [
+      {
+        name: "tx",
+        id: "machine-tx",
+        document: { version: 1, value: { spaces: [space("sp-remote", "已有", "t1", "/srv/app")] } },
+        terminals: [{ address: "t1", name: "远端 shell", cwd: "/srv/app" }],
+      },
+    ],
+  });
+  cores.push(core);
+  await page.route("**/api/layout", async (route) => {
+    const body = route.request().postDataJSON() as { coreId?: string } | undefined;
+    if (body?.coreId === "machine-tx") await route.abort();
+    else await route.continue();
+  });
+  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+
+  await expect(page.locator('[data-slot="space-machine-empty"][data-target="tx"]')).toHaveCount(0);
+  await expect(rowNamed(page, "已有")).toHaveCount(0);
 });
 
 test("在目标机新建 Space：终端与 folder 落在目标机，本机布局不被写入", async ({ page }) => {

@@ -118,10 +118,16 @@ export function ComputerSpaces({
   const machines = cores.flatMap((core) => (core.machine ? [core.machine] : []));
   const offlineMachines = machines.filter((machine) => machine.state !== "connected");
   // 在线但还没有 Space 的机器也要有可见入口：组头 `+` 默认落在本机，空机器上没有 Space 可选（review L7）。
-  const emptyMachines = cores.filter(
-    (core) =>
-      core.machine?.state === "connected" && !spaces.some((space) => space.coreId === core.coreId),
-  );
+  // 只有该机器布局真的读到且没有错误时才说「还没有 Space」，避免首读失败时给出会重复建的入口（review M2）。
+  const emptyMachines = cores.filter((core, index) => {
+    const layout = layouts[index];
+    return (
+      core.machine?.state === "connected" &&
+      Boolean(layout?.data) &&
+      !layout?.isError &&
+      !spaces.some((space) => space.coreId === core.coreId)
+    );
+  });
   // 组头 `+` 的目标 core：当前选中的 Space 所在 core，否则这台电脑的第一个 core（与旧弹窗的默认一致）。
   const targetCoreId = shown?.coreId ?? cores[0]?.coreId;
   const targetMachine = cores.find(({ coreId }) => coreId === targetCoreId)?.machine;
@@ -141,7 +147,7 @@ export function ComputerSpaces({
   const canCreate = computer.local || status === "online";
 
   /** 一步新建（SIGO-197）：不再先问名字；用时序里的实际 cwd，建好后进入新 Space 并把焦点交给首个终端。 */
-  function addSpace(coreId = targetCoreId, cwd = targetCwd) {
+  function addSpace(coreId: string | undefined, cwd: string | undefined) {
     if (!coreId || creating.current) return;
     creating.current = true;
     pendingId.current = creationIdFor(pendingId.current);
@@ -195,7 +201,7 @@ export function ComputerSpaces({
             type="button"
             aria-label="在这台机器新建 Space"
             disabled={cores.length === 0 || createSpace.isPending || !targetReachable}
-            onClick={() => addSpace()}
+            onClick={() => addSpace(targetCoreId, targetCwd)}
             className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
           >
             <Plus aria-hidden="true" className="size-3" />

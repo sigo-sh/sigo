@@ -692,8 +692,9 @@ export async function openActiveCore(
   return { send, closed };
 }
 
-/** 远端 / 旧 core 的观察流靠轮询终端事实跟踪尺寸的间隔。 */
+/** 远端 / 旧 core 的观察流靠轮询终端事实跟踪尺寸；未变化时退到 3 秒一次。 */
 const GRID_POLL_MS = 1000;
+const GRID_POLL_MAX_MS = 3000;
 
 function waitFor(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
@@ -832,7 +833,18 @@ async function* readViewer(
       return true;
     });
 
+    const pollAbort = new AbortController();
+    const pollSignal = AbortSignal.any([signal, pollAbort.signal]);
     async function* frames(): AsyncGenerator<CoreObserveEvent> {
+      try {
+        yield* frameEvents();
+      } finally {
+        // 画面流先结束（终端关闭、连接断开）时不用等下一次轮询或 terminal.get 超时。
+        pollAbort.abort();
+      }
+    }
+
+    async function* frameEvents(): AsyncGenerator<CoreObserveEvent> {
       for (let message = await reader.frame(); message; message = await reader.frame()) {
         if (message.channel !== channel) throw new Error("Unexpected core channel.");
         if (message.kind === CLOSE) return;
@@ -860,25 +872,46 @@ async function* readViewer(
     }
 
     async function* pollGrids(): AsyncGenerator<CoreObserveEvent> {
-      while (!signal.aborted) {
-        await waitFor(GRID_POLL_MS, signal);
-        if (signal.aborted) return;
-        let facts: unknown;
-        try {
-          facts = await readCoreTerminal(path, coreId, address, signal);
-        } catch {
-          if (signal.aborted) return;
-          continue;
+      let delay = GRID_POLL_MS;
+      try {
+        while (!pollSignal.aborted) {
+          await waitFor(delay, pollSignal);
+          if (pollSignal.aborted) return;
+          let facts: unknown;
+          try {
+            facts = await readCoreTerminal(path, coreId, address, pollSignal);
+          } catch {
+            if (pollSignal.aborted) return;
+            delay = Math.min(delay * 2, GRID_POLL_MAX_MS);
+            continue;
+          }
+          if (
+            typeof facts !== "object" ||
+            facts === null ||
+            !("cols" in facts) ||
+            !("rows" in facts)
+          ) {
+            delay = Math.min(delay * 2, GRID_POLL_MAX_MS);
+            continue;
+          }
+          const cols = facts.cols;
+          const rows = facts.rows;
+          if (typeof cols !== "number" || typeof rows !== "number" || cols < 1 || rows < 1) {
+            delay = Math.min(delay * 2, GRID_POLL_MAX_MS);
+            continue;
+          }
+          if (lastGrid?.cols === cols && lastGrid.rows === rows) {
+            // 没变就退到 3 秒一次，少给机器目标加 ssh 往返。
+            delay = Math.min(delay * 2, GRID_POLL_MAX_MS);
+            continue;
+          }
+          delay = GRID_POLL_MS;
+          lastGrid = { cols, rows };
+          hasGrid = true;
+          yield { kind: "resize", cols, rows };
         }
-        if (typeof facts !== "object" || facts === null || !("cols" in facts) || !("rows" in facts))
-          continue;
-        const cols = facts.cols;
-        const rows = facts.rows;
-        if (typeof cols !== "number" || typeof rows !== "number" || cols < 1 || rows < 1) continue;
-        if (lastGrid?.cols === cols && lastGrid.rows === rows) continue;
-        lastGrid = { cols, rows };
-        hasGrid = true;
-        yield { kind: "resize", cols, rows };
+      } finally {
+        pollAbort.abort();
       }
     }
 
