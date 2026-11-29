@@ -49,6 +49,7 @@ const REMOTE_KINDS = new Set([
   "release",
   "key",
   "mouse",
+  "cell",
 ]);
 
 function toBase64(bytes: Uint8Array) {

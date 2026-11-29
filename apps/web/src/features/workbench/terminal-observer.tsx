@@ -68,6 +68,7 @@ import {
   useTerminalFocusRequest,
 } from "./pane-requests.ts";
 import { undeliveredKey } from "./pane-status.ts";
+import { terminalClipboardWrite } from "./terminal-clipboard.ts";
 import { terminalFontReady } from "./terminal-surface.ts";
 import {
   canWrite,
@@ -141,7 +142,7 @@ interface ViewerConnection extends ViewerCommands {
    */
   host?: HostInput;
   /** Host 路径的订阅（SIGO-181）：窗格隐藏时暂停推帧，显示时恢复（Host 先推整屏快照）。 */
-  hostFeed?: { pause(): void; resume(): void };
+  hostFeed?: { pause(): void; resume(): void; cell(width: number, height: number): void };
   /** 获得注意时视口还没排好版，接管留到排好版（逐帧重试）或下一次尺寸变化。 */
   attendOnResize?: boolean;
   attendRetries?: number;
@@ -785,6 +786,9 @@ export function TerminalObserver({
         const event: HostInputEvent | undefined = key ? { key } : mouse ? { mouse } : undefined;
         sendRawInput(viewer, data, kind === "key" ? at : undefined, event);
       });
+      // 焦点上报（SIGO-193）：输入框得到 / 失去焦点交给 Host，程序开了 DEC 1004 时收到 CSI I / O。
+      view.on("focus", (focused) => viewer.host?.setFocus(focused));
+      reportCell(view);
       if (historyKey) {
         view.on("scroll", ({ offset }) => {
           if (restoringHistory) return;
@@ -793,6 +797,13 @@ export function TerminalObserver({
         });
       }
       return view;
+    }
+
+    /** 格子的设备像素报给 Host（SIGO-193）：kitty 图片按它换算，接管时经 FACTS 告诉 core。 */
+    function reportCell(view: TerminalView) {
+      const { width, height } = view.cellSize;
+      const ratio = window.devicePixelRatio || 1;
+      viewer.hostFeed?.cell(width * ratio, height * ratio);
     }
 
     /** 之前停在回看历史里时，等镜像的历史够长后滚回记住的位置（新输出本身不会把视口拉回底部）。 */
@@ -840,6 +851,20 @@ export function TerminalObserver({
             if (state === "unavailable") hostRefused();
           },
           written: (seq, at) => viewer.host?.onWritten(seq, at),
+          images() {
+            if (!signal.aborted) viewer.terminal?.refresh();
+          },
+          clipboard(text) {
+            if (signal.aborted) return;
+            const allowed = terminalClipboardWrite(text, {
+              paneFocused: viewer.terminal?.hasFocus() ?? false,
+              windowFocused: document.hasFocus(),
+              visible: viewer.visible && !host.current?.closest("[hidden]"),
+            });
+            // 写失败（浏览器不给权限）不打扰用户：程序那边本来就收不到回执。
+            if (allowed !== undefined)
+              void navigator.clipboard?.writeText(allowed).catch(() => undefined);
+          },
           unsent: (seq) => viewer.host?.onUnsent(seq),
           frame(frame, _bytes, buffer) {
             if (signal.aborted) return;
@@ -1024,6 +1049,9 @@ export function TerminalObserver({
     const terminal = viewer?.terminal;
     if (!visible || !viewer || !terminal || !viewport.current) return;
     terminal.setAppearance({ fontSize, fontFamily });
+    // 格子像素跟着变（SIGO-193）：kitty 图片按新格子换算。
+    const ratio = window.devicePixelRatio || 1;
+    viewer.hostFeed?.cell(terminal.cellSize.width * ratio, terminal.cellSize.height * ratio);
     resizeViewer(viewer, viewport.current);
   });
   useEffect(() => {

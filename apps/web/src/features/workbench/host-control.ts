@@ -46,6 +46,8 @@ export class HostInput {
   #takenAt: string | undefined;
   readonly #inputs = new Map<number, SentInput>();
   #activityAt = Number.NEGATIVE_INFINITY;
+  /** 终端此刻有没有焦点（SIGO-193 焦点上报）：接管时据此补报一次。 */
+  #focused = false;
 
   readonly #subscription: TerminalSubscription;
   readonly #tracer: LatencyTracer;
@@ -80,6 +82,17 @@ export class HostInput {
     this.attached = true;
     this.suspended = false;
     this.#takenAt = generation;
+    // 焦点上报（SIGO-193）：程序只在焦点变化时收到 CSI I / O；接管时窗格已有焦点就紧跟着报一次。
+    if (this.#focused) this.#subscription.focus(true);
+  }
+
+  /**
+   * 终端得到 / 失去焦点（SIGO-193）：能写时报给 Host（core 只在程序开了 DEC 1004 时转成 CSI I / O）；
+   * 不能写时只记下，接管时补报。
+   */
+  setFocus(focused: boolean): void {
+    this.#focused = focused;
+    if (this.canWrite()) this.#subscription.focus(focused);
   }
 
   /** 已投进端口的输入段数（接管失败时据此判断期间用户是否输入过）。 */
