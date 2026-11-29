@@ -2,7 +2,7 @@ import { act, type ReactElement } from "react";
 import { createRoot, type Root, type TestInstance } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
-import { lastFrameClock, TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
+import { TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "ActivityIndicator",
@@ -47,7 +47,7 @@ describe("TerminalConnectionBanner", () => {
       "连接中断，正在重连",
     );
     expect(textOf(byTestID(renderer, "terminal-connection-detail"))).toBe(
-      `显示的是 ${lastFrameClock(LAST_FRAME)} 的最后画面`,
+      "显示的是 09:07 的最后画面",
     );
     expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain("重连");
   });
@@ -59,19 +59,44 @@ describe("TerminalConnectionBanner", () => {
     );
   });
 
-  it("终端失效不冒充普通重连；有 Spaces 入口时优先回 Spaces", () => {
+  it("终端失效不冒充普通重连，且读屏标签跟随「回到 Spaces」", () => {
     const onSpaces = vi.fn();
     const onRetry = vi.fn();
     const renderer = render(
-      <TerminalConnectionBanner kind="unavailable" onRetry={onRetry} onSpaces={onSpaces} />,
+      <TerminalConnectionBanner
+        kind="unavailable"
+        lastFrameAt={LAST_FRAME}
+        onRetry={onRetry}
+        onSpaces={onSpaces}
+      />,
     );
     const banner = byTestID(renderer, "terminal-connection-banner");
     expect(textOf(banner)).toContain("终端链接已失效");
     expect(textOf(banner)).not.toContain("连接中断");
+    expect(textOf(byTestID(renderer, "terminal-connection-detail"))).toBe(
+      "这个终端已失效；显示的是 09:07 的最后画面",
+    );
     const action = byTestID(renderer, "terminal-connection-banner-button");
+    expect(action.props.accessibilityLabel).toBe("回到 Spaces");
     act(() => (action.props.onPress as () => void)());
     expect(onSpaces).toHaveBeenCalledTimes(1);
     expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it("iPad 失效只重查一次，第二次不再给无效按钮", () => {
+    const renderer = render(<TerminalConnectionBanner kind="unavailable" onRetry={vi.fn()} />);
+    expect(byTestID(renderer, "terminal-connection-banner-button").props.accessibilityLabel).toBe(
+      "重新检查",
+    );
+
+    const exhausted = render(
+      <TerminalConnectionBanner kind="unavailable" retryExhausted onRetry={vi.fn()} />,
+    );
+    expect(
+      exhausted.container.queryAll(
+        (element) => element.props.testID === "terminal-connection-banner-button",
+      ),
+    ).toHaveLength(0);
   });
 
   it("正在重新连接时按钮转圈且不可重复点按", () => {

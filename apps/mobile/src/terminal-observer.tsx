@@ -199,6 +199,11 @@ export function TerminalObserver({
   /** 最近一帧真实到达时间；断线时冻结成界面上的「最后画面」时间，不用示例值。 */
   const lastFrameAtRef = useRef<number>(undefined);
   const [lastFrameAt, setLastFrameAt] = useState<number>();
+  /** 流正常结束但访问可能已被撤销：先做一次轻量接入探测，再决定是断线还是拒绝。 */
+  const [connectionProbe, setConnectionProbe] = useState(false);
+  /** 终端失效后允许用户重查一次；第二次仍失效就不再提供无效的重试按钮。 */
+  const unavailableTries = useRef(0);
+  const [retryExhausted, setRetryExhausted] = useState(false);
   const failed = status !== "connecting" && status !== "observing";
   const reconnecting = status === "connecting" && lastFrameAt !== undefined;
   const [screenText, setScreenText] = useState<string>();
@@ -576,6 +581,10 @@ export function TerminalObserver({
               await surface.write(event.data.slice(offset, offset + 65536));
             }
             lastFrameAtRef.current = Date.now();
+            if (unavailableTries.current > 0) {
+              unavailableTries.current = 0;
+              setRetryExhausted(false);
+            }
             setStatus("observing");
           }
         }
@@ -586,6 +595,24 @@ export function TerminalObserver({
         setOperation(undefined);
         setLastFrameAt(lastFrameAtRef.current);
         setStatus("disconnected");
+        // 撤权时 Companion 只正常关流，看不到 401；带证明再接入一次，只有真正被拒才交给拒绝页。
+        setConnectionProbe(true);
+        try {
+          await environment.join(AbortSignal.any([signal, AbortSignal.timeout(4_000)]));
+        } catch (cause) {
+          if (signal.aborted) return;
+          if (cause instanceof EnvironmentError && cause.status === 401) {
+            accessRequired();
+            return;
+          }
+          if (cause instanceof AccessRefused) {
+            accessRequired(cause.reason);
+            return;
+          }
+          // 网络类失败仍是断线，保持 disconnected 状态。
+        } finally {
+          if (!signal.aborted) setConnectionProbe(false);
+        }
       } catch (cause) {
         if (signal.aborted) return;
         delete connection.keys;
@@ -602,6 +629,10 @@ export function TerminalObserver({
           return;
         }
         // 404 是终端本身已不在；有旧画面的网络 / 中继故障按断线处理，只有首次就连不上才用「无法打开」。
+        if (cause instanceof EnvironmentError && cause.status === 404) {
+          unavailableTries.current += 1;
+          setRetryExhausted(unavailableTries.current > 1);
+        }
         setStatus(
           cause instanceof EnvironmentError && cause.status === 404
             ? "unavailable"
@@ -631,13 +662,15 @@ export function TerminalObserver({
     }
   }
 
-  const sendDisabled = status !== "observing";
+  const sendDisabled = status !== "observing" || connectionProbe;
   const composerVisible = status === "observing" || failed || reconnecting || draft !== "";
-  const draftNotice = (failed || reconnecting) && (
+  const draftNotice = !connectionProbe && (failed || reconnecting) && draft !== "" && (
     <View testID="terminal-draft-notice" className="gap-1 px-4 pb-1">
-      {draft !== "" && <Tag tone="warning">未发送</Tag>}
+      <Tag tone="warning">未发送</Tag>
       <Text className="text-label text-fg-muted">
-        草稿已保留。重连后先看最新画面，确认后再按发送，没送达的按键不会自动重放。
+        {status === "unavailable"
+          ? "草稿保留在这里。这个终端已失效，回 Spaces 重新打开后再核对画面；草稿不会自动重放。"
+          : "草稿已保留。重连后先看最新画面，确认后再按发送，没送达的按键不会自动重放。"}
       </Text>
     </View>
   );
@@ -697,13 +730,19 @@ export function TerminalObserver({
             <Text className="text-label text-fg-muted">{hint}</Text>
           </View>
         )}
-        {status === "connecting" && lastFrameAt === undefined && (
+        {status === "connecting" && lastFrameAt === undefined && !connectionProbe && (
           <View style={styles.statusRow}>
             <Spinner tone="neutral" accessibilityLabel="正在打开终端" />
             <Text style={{ color: colors.fgMuted }}>{statusLabels.connecting}</Text>
           </View>
         )}
-        {(failed || reconnecting) && (
+        {connectionProbe && (
+          <View style={styles.statusRow}>
+            <Spinner tone="neutral" accessibilityLabel="正在确认访问" />
+            <Text style={{ color: colors.fgMuted }}>正在确认连接…</Text>
+          </View>
+        )}
+        {!connectionProbe && (failed || reconnecting) && (
           <TerminalConnectionBanner
             kind={
               status === "failed"
@@ -714,6 +753,7 @@ export function TerminalObserver({
             }
             lastFrameAt={lastFrameAt}
             reconnecting={reconnecting}
+            retryExhausted={retryExhausted}
             onRetry={onRetry}
             onSpaces={tablet ? undefined : onSpaces}
           />

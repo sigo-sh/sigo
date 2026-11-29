@@ -44,7 +44,10 @@ const COPY: Record<
     title: "终端链接已失效",
     retry: "重新检查",
     icon: "warning-outline",
-    detail: () => "这个终端可能已经关闭，或在电脑上被移除。",
+    detail: (lastFrameAt) =>
+      lastFrameAt === undefined
+        ? "这个终端可能已经关闭，或在电脑上被移除。"
+        : `这个终端已失效；显示的是 ${lastFrameClock(lastFrameAt)} 的最后画面`,
   },
 };
 
@@ -56,6 +59,7 @@ export function TerminalConnectionBanner({
   kind,
   lastFrameAt,
   reconnecting = false,
+  retryExhausted = false,
   onRetry,
   onSpaces,
 }: {
@@ -63,6 +67,8 @@ export function TerminalConnectionBanner({
   lastFrameAt?: number | undefined;
   /** 已点按重连、正在重新建立连接。按钮转圈，旧画面仍按最后更新时间展示。 */
   reconnecting?: boolean | undefined;
+  /** 终端失效已经重查过一次：不再重复提供重试，避免无效动作。 */
+  retryExhausted?: boolean | undefined;
   onRetry: () => void;
   /** 终端失效时优先回 Spaces 重新打开；iPad 侧栏常驻，不传。 */
   onSpaces?: (() => void) | undefined;
@@ -70,7 +76,11 @@ export function TerminalConnectionBanner({
   const colors = useThemeColors();
   const copy = COPY[kind];
   const returnToSpaces = kind === "unavailable" && onSpaces !== undefined;
-  const onAction = returnToSpaces ? onSpaces : onRetry;
+  const action = returnToSpaces
+    ? { label: "回到 Spaces", onPress: onSpaces }
+    : kind === "unavailable" && retryExhausted
+      ? undefined
+      : { label: copy.retry, onPress: onRetry };
   return (
     <View
       accessibilityRole="alert"
@@ -86,17 +96,28 @@ export function TerminalConnectionBanner({
           {copy.detail(lastFrameAt)}
         </Text>
       </View>
-      <Button
-        testID="terminal-connection-banner-button"
-        size="small"
-        variant="secondary"
-        loading={reconnecting}
-        disabled={reconnecting}
-        accessibilityLabel={reconnecting ? "正在重新连接" : copy.retry}
-        onPress={onAction}
-      >
-        {reconnecting ? "正在重连" : returnToSpaces ? "回到 Spaces" : copy.retry}
-      </Button>
+      {reconnecting ? (
+        <Button
+          testID="terminal-connection-banner-button"
+          size="small"
+          variant="secondary"
+          loading
+          disabled
+          accessibilityLabel="正在重新连接"
+        >
+          正在重连
+        </Button>
+      ) : action === undefined ? null : (
+        <Button
+          testID="terminal-connection-banner-button"
+          size="small"
+          variant="secondary"
+          accessibilityLabel={action.label}
+          onPress={action.onPress}
+        >
+          {action.label}
+        </Button>
+      )}
     </View>
   );
 }
