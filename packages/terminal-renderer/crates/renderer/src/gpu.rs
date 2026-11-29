@@ -1,13 +1,16 @@
 //! wgpu 绘制：格子一条实例化管线（底色、下划线、删除线、光标），字形另一趟（[`crate::gpu_glyphs`]，两页图集）。
 //! 顺序：格子 → 字形 → 光标（实心块光标盖住字形，与现有渲染器一致）。与平台无关：画到调用方给的纹理上——wasm 上
 //! 是 WebGPU 画布的当前纹理（`web.rs`），原生上是 CAMetalLayer 的 drawable（SIGO-190）。
+//!
+//! 一个设备画多个窗格（SIGO-187）：[`GpuShared`] 持有设备、队列、两条管线与错误槽，建一次；每个窗格一个
+//! [`GpuRenderer`]，只持有自己的 uniform、实例缓冲与图集纹理。窗格释放时这些随之释放，设备与管线留给其余窗格。
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
 use crate::atlas::Atlas;
 use crate::color::Rgb;
-use crate::gpu_glyphs::{GlyphPass, Layer};
+use crate::gpu_glyphs::{GlyphPass, GlyphPipeline, Layer};
 use crate::scene::{Instance, Metrics, Scene, Update};
 
 #[derive(Debug)]
@@ -42,11 +45,22 @@ const ATLAS_INITIAL: u32 = 512;
 /// 图集页边长上限（再受设备限制）：单通道 4096² = 16 MiB、彩色 64 MiB；装满就回收。
 const ATLAS_LIMIT: u32 = 4096;
 
-pub struct GpuRenderer {
+/// 一个设备上全部窗格共用的部分：设备、队列、画面格式、两条管线与设备错误槽。克隆只加引用计数。
+#[derive(Clone)]
+pub struct GpuShared {
     device: wgpu::Device,
     queue: wgpu::Queue,
     format: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
+    bind_layout: wgpu::BindGroupLayout,
+    glyphs: GlyphPipeline,
+    /// 设备报上来的第一个未捕获错误（校验错误、设备丢失等），由调用方取走上报。
+    error: Arc<Mutex<Option<String>>>,
+}
+
+/// 一个窗格的 GPU 资源：uniform（视口尺寸随画布变）、格子实例缓冲、字形图集纹理与字形实例缓冲。
+pub struct GpuRenderer {
+    shared: GpuShared,
     uniforms: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     glyphs: GlyphPass,
@@ -54,24 +68,24 @@ pub struct GpuRenderer {
     instance_count: u32,
     /// 格子实例数：之后的光标与图层实例画在字形之上。
     cell_count: u32,
-    /// 设备报上来的第一个未捕获错误（校验错误、设备丢失等），由调用方取走上报。
-    error: Arc<Mutex<Option<String>>>,
 }
 
-/// 请求一个高性能适配器与设备（不绑定 surface：画布由各形态自己管）。
+/// 请求一个高性能适配器与设备。WebGPU 与原生不绑定 surface（画布由各形态自己管）；WebGL2 的适配器
+/// 跟一块画布的 GL 上下文绑定，要给 `surface`（SIGO-187 回退）。
 pub async fn request_device(
     instance: &wgpu::Instance,
-) -> Result<(wgpu::Device, wgpu::Queue), RenderError> {
+    surface: Option<&wgpu::Surface<'_>>,
+) -> Result<(wgpu::Adapter, wgpu::Device, wgpu::Queue), RenderError> {
     let adapter = instance
         .request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             force_fallback_adapter: false,
-            compatible_surface: None,
+            compatible_surface: surface,
             apply_limit_buckets: false,
         })
         .await
         .map_err(|error| RenderError(format!("没有可用的 GPU 适配器：{error}")))?;
-    adapter
+    let (device, queue) = adapter
         .request_device(&wgpu::DeviceDescriptor {
             label: Some("sigo-terminal"),
             required_limits: wgpu::Limits::downlevel_webgl2_defaults()
@@ -79,12 +93,13 @@ pub async fn request_device(
             ..Default::default()
         })
         .await
-        .map_err(|error| RenderError(format!("建 GPU 设备失败：{error}")))
+        .map_err(|error| RenderError(format!("建 GPU 设备失败：{error}")))?;
+    Ok((adapter, device, queue))
 }
 
-impl GpuRenderer {
+impl GpuShared {
     /// 在给定设备上建管线。`format` 是画面纹理格式（应取非 sRGB：着色器在 gamma 空间混色，与 Canvas 2D
-    /// 合成一致）。
+    /// 合成一致）。设备的未捕获错误由这里接管（一个设备只能有一个接收者）。
     pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat) -> Self {
         let error: Arc<Mutex<Option<String>>> = Arc::default();
         let sink = Arc::clone(&error);
@@ -93,7 +108,6 @@ impl GpuRenderer {
                 slot.get_or_insert_with(|| reported.to_string());
             }
         }));
-
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("terminal"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
@@ -148,6 +162,51 @@ impl GpuRenderer {
             multiview_mask: None,
             cache: None,
         });
+        let glyphs = GlyphPipeline::new(&device, format);
+        Self {
+            device,
+            queue,
+            format,
+            pipeline,
+            bind_layout,
+            glyphs,
+            error,
+        }
+    }
+
+    /// 取走设备报上来的错误（有的话）。
+    pub fn take_error(&self) -> Option<String> {
+        self.error.lock().ok().and_then(|mut slot| slot.take())
+    }
+
+    pub fn device(&self) -> &wgpu::Device {
+        &self.device
+    }
+
+    pub fn queue(&self) -> &wgpu::Queue {
+        &self.queue
+    }
+
+    pub fn format(&self) -> wgpu::TextureFormat {
+        self.format
+    }
+
+    fn limit(&self) -> u32 {
+        ATLAS_LIMIT.min(self.device.limits().max_texture_dimension_2d)
+    }
+
+    /// 图集页的 (初始边长, 上限)：CPU 侧 [`Atlas`] 按这两个数建。
+    pub fn atlas_sizes(&self) -> (u16, u16) {
+        let limit = self.limit();
+        let clamp = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
+        (clamp(ATLAS_INITIAL.min(limit)), clamp(limit))
+    }
+}
+
+impl GpuRenderer {
+    /// 在共用设备上给一个窗格建资源。
+    pub fn new(shared: &GpuShared) -> Self {
+        let device = &shared.device;
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("terminal uniforms"),
             size: size_of::<Uniforms>() as u64,
@@ -156,32 +215,33 @@ impl GpuRenderer {
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("terminal"),
-            layout: &bind_layout,
+            layout: &shared.bind_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: uniforms.as_entire_binding(),
             }],
         });
         let glyphs = GlyphPass::new(
-            &device,
-            format,
-            &uniforms,
-            ATLAS_INITIAL.min(Self::limit(&device)),
-        );
-        let instances = Self::instance_buffer(&device, 1);
-        Self {
             device,
-            queue,
-            format,
-            pipeline,
+            &shared.glyphs,
+            &uniforms,
+            ATLAS_INITIAL.min(shared.limit()),
+        );
+        let instances = Self::instance_buffer(device, 1);
+        Self {
+            shared: shared.clone(),
             uniforms,
             bind_group,
             glyphs,
             instances,
             instance_count: 0,
             cell_count: 0,
-            error,
         }
+    }
+
+    /// 共用部分（设备、队列、管线）。
+    pub fn shared(&self) -> &GpuShared {
+        &self.shared
     }
 
     fn instance_buffer(device: &wgpu::Device, count: usize) -> wgpu::Buffer {
@@ -193,51 +253,28 @@ impl GpuRenderer {
         })
     }
 
-    /// 取走设备报上来的错误（有的话）。
-    pub fn take_error(&self) -> Option<String> {
-        self.error.lock().ok().and_then(|mut slot| slot.take())
-    }
-
-    pub fn queue(&self) -> &wgpu::Queue {
-        &self.queue
-    }
-
-    fn limit(device: &wgpu::Device) -> u32 {
-        ATLAS_LIMIT.min(device.limits().max_texture_dimension_2d)
-    }
-
-    /// 图集页的 (初始边长, 上限)：CPU 侧 [`Atlas`] 按这两个数建。
-    pub fn atlas_sizes(&self) -> (u16, u16) {
-        let limit = Self::limit(&self.device);
-        let clamp = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
-        (clamp(ATLAS_INITIAL.min(limit)), clamp(limit))
-    }
-
-    pub fn device(&self) -> &wgpu::Device {
-        &self.device
-    }
-
-    pub fn format(&self) -> wgpu::TextureFormat {
-        self.format
-    }
-
     /// 新字形写进图集纹理（图集页变大时先扩纹理）。
     pub fn upload_glyphs(&mut self, atlas: &mut Atlas) {
-        self.glyphs
-            .upload_atlas(&self.device, &self.queue, &self.uniforms, atlas);
+        self.glyphs.upload_atlas(
+            &self.shared.device,
+            &self.shared.queue,
+            &self.uniforms,
+            atlas,
+        );
     }
 
     /// 只上传变了的实例区间；网格尺寸变了就重建缓冲整体上传。
     pub fn upload_instances(&mut self, scene: &Scene, update: &Update) {
         let instances = scene.instances();
         if update.resized {
-            self.instances = Self::instance_buffer(&self.device, instances.len());
-            self.queue
+            self.instances = Self::instance_buffer(&self.shared.device, instances.len());
+            self.shared
+                .queue
                 .write_buffer(&self.instances, 0, bytemuck::cast_slice(instances));
         } else {
             for range in &update.ranges {
                 let offset = (range.start * size_of::<Instance>()) as u64;
-                self.queue.write_buffer(
+                self.shared.queue.write_buffer(
                     &self.instances,
                     offset,
                     bytemuck::cast_slice(&instances[range.clone()]),
@@ -247,12 +284,16 @@ impl GpuRenderer {
         self.instance_count = u32::try_from(instances.len()).unwrap_or(u32::MAX);
         self.cell_count = u32::try_from(scene.cell_count()).unwrap_or(u32::MAX);
         if update.glyphs {
-            self.glyphs
-                .upload_instances(&self.device, &self.queue, Layer::Cells, scene.glyphs());
+            self.glyphs.upload_instances(
+                &self.shared.device,
+                &self.shared.queue,
+                Layer::Cells,
+                scene.glyphs(),
+            );
         }
         self.glyphs.upload_instances(
-            &self.device,
-            &self.queue,
+            &self.shared.device,
+            &self.shared.queue,
             Layer::Overlay,
             scene.overlay_glyphs(),
         );
@@ -267,14 +308,16 @@ impl GpuRenderer {
             strike: metrics.strike().into(),
             pad: [0.0, 0.0],
         };
-        self.queue
+        self.shared
+            .queue
             .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
         let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("terminal"),
-            });
+        let mut encoder =
+            self.shared
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("terminal"),
+                });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("terminal"),
@@ -299,17 +342,17 @@ impl GpuRenderer {
             });
             // 格子 → 字形 → 光标与交互图层 → 图层上的字形（预编辑串）。
             let cells = self.cell_count.min(self.instance_count);
-            pass.set_pipeline(&self.pipeline);
+            pass.set_pipeline(&self.shared.pipeline);
             pass.set_bind_group(0, &self.bind_group, &[]);
             pass.set_vertex_buffer(0, self.instances.slice(..));
             pass.draw(0..4, 0..cells);
             self.glyphs.draw(&mut pass, Layer::Cells);
-            pass.set_pipeline(&self.pipeline);
+            pass.set_pipeline(&self.shared.pipeline);
             pass.set_bind_group(0, &self.bind_group, &[]);
             pass.set_vertex_buffer(0, self.instances.slice(..));
             pass.draw(0..4, cells..self.instance_count);
             self.glyphs.draw(&mut pass, Layer::Overlay);
         }
-        self.queue.submit([encoder.finish()]);
+        self.shared.queue.submit([encoder.finish()]);
     }
 }

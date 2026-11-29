@@ -302,6 +302,11 @@ impl Overlay {
         self.history.get(start..start + cols)
     }
 
+    /// 视口上画的文字（回看时顶部是历史行），写法同 [`Grid::screen_text`]：验收读「画上了什么」（SIGO-187）。
+    pub fn viewport_text(&self, grid: &Grid) -> String {
+        grid.text_of((0..grid.rows()).map(|y| self.row(grid, y).unwrap_or(&[])))
+    }
+
     /// 回看中不画光标（与 CanvasRenderer 一致，光标只在视口贴底时画），闪烁暗相也不画。
     pub fn cursor_shown(&self) -> bool {
         self.history_rows == 0 && self.cursor_on

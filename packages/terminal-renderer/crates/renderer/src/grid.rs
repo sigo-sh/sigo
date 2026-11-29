@@ -160,6 +160,38 @@ impl Grid {
         }
     }
 
+    /// 屏幕文字（与 `hc read`、ScreenMirror.text() 同写法：每行去尾空白、宽字符尾格跳过、去掉末尾空行）。
+    /// 渲染器画的就是这份网格：验收与开发埋点据此读「画上了什么」（SIGO-187）。
+    pub fn screen_text(&self) -> String {
+        self.text_of((0..self.rows).map(|y| self.row(y)))
+    }
+
+    /// 按 [`Grid::screen_text`] 的写法把若干行格子（文字键属于这个网格）拼成文字。
+    pub fn text_of<'a>(&self, rows: impl IntoIterator<Item = &'a [Cell]>) -> String {
+        let mut lines: Vec<String> = rows
+            .into_iter()
+            .map(|row| {
+                let mut line = String::new();
+                for cell in row {
+                    if cell.width == 0 {
+                        continue;
+                    }
+                    match self.text(cell.text) {
+                        TextRef::Blank => line.push(' '),
+                        TextRef::Char(c) => line.push(c),
+                        TextRef::Cluster(text) => line.push_str(text),
+                    }
+                }
+                line.truncate(line.trim_end().len());
+                line
+            })
+            .collect();
+        while lines.last().is_some_and(String::is_empty) {
+            lines.pop();
+        }
+        lines.join("\n")
+    }
+
     pub fn needs_full(&self) -> bool {
         self.full
     }

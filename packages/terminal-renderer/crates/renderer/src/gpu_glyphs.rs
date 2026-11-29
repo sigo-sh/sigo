@@ -125,9 +125,16 @@ pub enum Layer {
     Overlay,
 }
 
-pub struct GlyphPass {
+/// 字形管线与绑定组布局：一个设备建一次，全部窗格共用（SIGO-187）。
+#[derive(Clone)]
+pub struct GlyphPipeline {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
+}
+
+/// 一个窗格的字形资源：图集两页纹理、绑定组与两组实例缓冲。
+pub struct GlyphPass {
+    pipeline: GlyphPipeline,
     coverage: Page,
     color: Page,
     bind_group: wgpu::BindGroup,
@@ -135,13 +142,8 @@ pub struct GlyphPass {
     overlay: Batch,
 }
 
-impl GlyphPass {
-    pub fn new(
-        device: &wgpu::Device,
-        format: wgpu::TextureFormat,
-        uniforms: &wgpu::Buffer,
-        initial: u32,
-    ) -> Self {
+impl GlyphPipeline {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("glyphs"),
             source: wgpu::ShaderSource::Wgsl(include_str!("glyph.wgsl").into()),
@@ -220,12 +222,22 @@ impl GlyphPass {
             multiview_mask: None,
             cache: None,
         });
+        Self { pipeline, layout }
+    }
+}
+
+impl GlyphPass {
+    pub fn new(
+        device: &wgpu::Device,
+        pipeline: &GlyphPipeline,
+        uniforms: &wgpu::Buffer,
+        initial: u32,
+    ) -> Self {
         let coverage = Page::new(device, initial, wgpu::TextureFormat::R8Unorm);
         let color = Page::new(device, initial, wgpu::TextureFormat::Rgba8Unorm);
-        let bind_group = Self::bind(device, &layout, uniforms, &coverage, &color);
+        let bind_group = Self::bind(device, &pipeline.layout, uniforms, &coverage, &color);
         Self {
-            pipeline,
-            layout,
+            pipeline: pipeline.clone(),
             coverage,
             color,
             bind_group,
@@ -291,8 +303,13 @@ impl GlyphPass {
             .color
             .grow(device, queue, u32::from(atlas.page_size(true)));
         if grew_coverage || grew_color {
-            self.bind_group =
-                Self::bind(device, &self.layout, uniforms, &self.coverage, &self.color);
+            self.bind_group = Self::bind(
+                device,
+                &self.pipeline.layout,
+                uniforms,
+                &self.coverage,
+                &self.color,
+            );
         }
         for upload in atlas.take_uploads() {
             if upload.color {
@@ -325,7 +342,7 @@ impl GlyphPass {
         if batch.count == 0 {
             return;
         }
-        pass.set_pipeline(&self.pipeline);
+        pass.set_pipeline(&self.pipeline.pipeline);
         pass.set_bind_group(0, &self.bind_group, &[]);
         pass.set_vertex_buffer(0, batch.buffer.slice(..));
         pass.draw(0..4, 0..batch.count);

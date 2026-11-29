@@ -7,9 +7,7 @@
 //   直接破坏「唯一隐藏输入框跟随光标格」（ADR-0013）和 SIGO-151 的预编辑定位。
 // - 程序开启鼠标上报后本地选区必须让路，它没有开关，只能在捕获阶段抢事件，和它的 document 监听互相打架。
 // - 它真正有价值的部分（两端坐标、取文本、视口换算）不到两百行；渲染器只经四个方法读选区，
-//   自写的选区模型按同样形状交给 `renderer.setSelectionManager` 即可，不必构造它。
-import type { CanvasRenderer, SelectionManager } from "ghostty-web";
-
+//   自写的选区模型按同样形状交给画面（`PointerPaint.setSelection`）即可，不必构造它。
 import type { TerminalModel } from "../model.ts";
 import type { TerminalMouseEvent } from "../view-api.ts";
 import type { CellPoint } from "./cells.ts";
@@ -18,6 +16,7 @@ import { LinkHover } from "./link-hover.ts";
 import type { ViewportLink } from "./link-hover.ts";
 import { encodeMouse, mouseModes, reportsMouse } from "./mouse-report.ts";
 import type { MouseReport } from "./mouse-report.ts";
+import type { PointerPaint } from "./paint.ts";
 import { isMacPlatform } from "./platform.ts";
 import { offsetForDrag, offsetForTrackClick, onThumb, scrollbarGeometry } from "./scrollbar.ts";
 import type { ScrollbarGeometry } from "./scrollbar.ts";
@@ -30,7 +29,8 @@ export interface PointerHost {
   readonly canvas: HTMLElement;
   /** 输入层的唯一焦点元素。 */
   readonly input: HTMLElement;
-  readonly renderer: CanvasRenderer;
+  /** 画面：格子度量与选区、悬停链接的去处（CanvasRenderer 或外部渲染器的适配）。 */
+  readonly paint: PointerPaint;
   terminal(): TerminalModel;
   offset(): number;
   setOffset(offset: number): void;
@@ -101,10 +101,10 @@ export class PointerController {
       cols: () => host.cols(),
     });
     // 渲染器只调用 hasSelection / getSelectionCoords / getDirtySelectionRows / clearDirtySelectionRows。
-    host.renderer.setSelectionManager(this.#selection.renderTarget as unknown as SelectionManager);
+    host.paint.setSelection(this.#selection.renderTarget);
     this.#links = new LinkHover({
       root: host.root,
-      renderer: host.renderer,
+      paint: host.paint,
       terminal: () => host.terminal(),
       offset: () => host.offset(),
       requestRender: () => host.requestRender(),
@@ -203,7 +203,7 @@ export class PointerController {
 
   #cellAt(event: MouseEvent): { col: number; row: number } {
     const rect = this.#host.canvas.getBoundingClientRect();
-    const { width, height } = this.#host.renderer.getMetrics();
+    const { width, height } = this.#host.paint.getMetrics();
     const col = Math.floor((event.clientX - rect.left) / width);
     const row = Math.floor((event.clientY - rect.top) / height);
     return {
@@ -248,7 +248,7 @@ export class PointerController {
     row: number,
   ): TerminalMouseEvent {
     const rect = this.#host.canvas.getBoundingClientRect();
-    const { width, height } = this.#host.renderer.getMetrics();
+    const { width, height } = this.#host.paint.getMetrics();
     const named = MOUSE_BUTTONS[button];
     return {
       action: action === "move" ? "motion" : action,

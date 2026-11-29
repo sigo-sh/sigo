@@ -16,8 +16,14 @@ rustybuzz = { version = "0.20", default-features = false, features = ["std"] }
 swash = "0.2"
 # 每帧每格都要查的表（字体解析、图集、整形缓存）用 FxHash：比默认的 SipHash 快几倍，键不来自攻击者。
 rustc-hash = "2"
-# webgpu 只在 wasm 上生效；metal 只在 Apple 平台生效（原生形态，SIGO-190）。WebGL2 回退由 SIGO-187 加。
-wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "webgpu", "metal"] }
+# webgpu、webgl 只在 wasm 上生效（webgl 是没有 WebGPU 时的回退，SIGO-187）；metal 只在 Apple 平台生效（原生形态，SIGO-190）。
+wgpu = { version = "30", default-features = false, features = [
+  "std",
+  "wgsl",
+  "webgpu",
+  "webgl",
+  "metal",
+] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"

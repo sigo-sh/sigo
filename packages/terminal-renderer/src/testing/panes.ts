@@ -7,8 +7,13 @@ import type { TerminalAppearanceUpdate, TerminalView } from "@sigo/terminal-view
 import { inject } from "vitest";
 import { commands, page } from "vitest/browser";
 
-import { createTerminalRenderer, terminalRendererSupported } from "../client.ts";
-import type { RenderedEvent, TerminalRenderer } from "../client.ts";
+import { createTerminalRendererHost, terminalRendererSupported } from "../client.ts";
+import type {
+  RenderedEvent,
+  RendererBackendPreference,
+  TerminalRenderer,
+  TerminalRendererHost,
+} from "../client.ts";
 import type { RecordedFrames } from "./commands.ts";
 
 declare module "vitest/browser" {
@@ -111,9 +116,9 @@ export async function record(
 }
 
 /**
- * 跑这组测试的前提：原生 Host 模块（录帧）与 WebGPU 适配器。返回不满足的原因（调用方跳过）。
- * CI 上 Host 模块一定编过，缺了直接失败；没有 GPU 的 CI 机器上 WebGPU 可能拿不到适配器，只跳过
- * （WebGL2 回退与无 GPU 环境的门禁由 SIGO-187 补，见证据「偏差」）。
+ * 跑这组测试的前提：原生 Host 模块（录帧）与新渲染器可用（WebGPU 适配器，或回退的 WebGL2，SIGO-187）。
+ * 返回不满足的原因（调用方跳过）。CI 上 Host 模块一定编过，缺了直接失败；没有 GPU 的 CI 机器上 WebGPU
+ * 拿不到适配器时走 WebGL2（软件光栅）照常跑。
  */
 export async function prerequisites(): Promise<string | undefined> {
   const probe = await record([""], 2, 1);
@@ -122,7 +127,7 @@ export async function prerequisites(): Promise<string | undefined> {
     if (inject("ci")) throw new Error(`CI 上渲染器测试的前提不满足：${reason}`);
     return reason;
   }
-  return (await terminalRendererSupported()) ? undefined : "没有 WebGPU 适配器";
+  return (await terminalRendererSupported()) ? undefined : "没有 WebGPU 适配器，也没有 WebGL2";
 }
 
 export interface Pane {
@@ -137,12 +142,30 @@ export interface Pane {
   cleanup(): void;
 }
 
+/** 从源码跑的渲染宿主（测试用 worker.ts，不经构建产物）。 */
+export function createTestHost(backend: RendererBackendPreference = "auto"): TerminalRendererHost {
+  return createTerminalRendererHost({
+    backend,
+    createWorker: () => new Worker(new URL("../worker.ts", import.meta.url), { type: "module" }),
+  });
+}
+
+let sharedTestHost: TerminalRendererHost | undefined;
+
+/** 测试默认共用的宿主（同页面共用一个 Worker，与工作台一致）。 */
+export function testHost(): TerminalRendererHost {
+  sharedTestHost ??= createTestHost();
+  return sharedTestHost;
+}
+
 /** 挂一个终端视图：`gpu` 为 true 时画面交给新渲染器（Worker + WebGPU），否则用现有 CanvasRenderer。 */
 export async function mountPane(options: {
   gpu: boolean;
   cols: number;
   rows: number;
   appearance?: TerminalAppearanceUpdate;
+  /** 开在哪个渲染宿主上；默认测试共用的那个（一个 Worker、一个 GPU 设备）。 */
+  host?: TerminalRendererHost;
 }): Promise<Pane> {
   const engine = await loadTerminalEngine();
   await loadProbeFonts();
@@ -152,11 +175,7 @@ export async function mountPane(options: {
   document.body.append(host);
   const mirror = new ScreenMirror();
   const renderer = options.gpu
-    ? createTerminalRenderer({
-        report: true,
-        createWorker: () =>
-          new Worker(new URL("../worker.ts", import.meta.url), { type: "module" }),
-      })
+    ? (options.host ?? testHost()).createRenderer({ report: true })
     : undefined;
   const view = mountTerminalView(host, {
     engine,

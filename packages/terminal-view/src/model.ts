@@ -60,7 +60,7 @@ export interface ExternalTerminalModel extends TerminalModel {
 }
 
 /**
- * 交给外部渲染器的外观（SIGO-182）：格子度量是 CSS 像素（与视图 `cellSize` 同源，另带基线），颜色是 0xRRGGBB，
+ * 交给外部渲染器的外观（SIGO-182）：格子度量是 CSS 像素（视图自己量，与 `cellSize` 同源，另带基线），颜色是 0xRRGGBB，
  * 调色板按 ANSI 槽位顺序；`background` 是实际要铺的默认底色（窗格表面优先于主题底色）。
  */
 export interface ExternalRendererLook {
@@ -135,4 +135,9 @@ export interface ExternalTerminalRenderer {
   configure(look: ExternalRendererLook): void;
   /** 交互图层变了（SIGO-185）：与差分帧走同一条通道，按发送顺序生效。 */
   overlay(state: ExternalRendererOverlay): void;
+  /**
+   * 视图隐藏且不保留画布时调用（SIGO-187）：释放画布像素，网格状态留着。视图显示时会再推一次外观，渲染器据此
+   * 按尺寸建回画布、整屏重画。
+   */
+  release(): void;
 }

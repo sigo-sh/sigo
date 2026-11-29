@@ -1,4 +1,8 @@
-import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
+import {
+  createTerminalRenderer,
+  terminalRendererSupported,
+  type TerminalRenderer,
+} from "@sigo/terminal-renderer/client";
 import { mountTerminalView, type TerminalEngine, type TerminalView } from "@sigo/terminal-view";
 import type {
   ControlHolder,
@@ -40,7 +44,6 @@ import {
   saveViewportPreference,
 } from "../settings/viewport-preferences.ts";
 import { useCoreLink } from "./core-link.ts";
-import { hostTerminalRenderer } from "./gpu-terminal.ts";
 import { HostInput, type HostInputEvent } from "./host-control.ts";
 import {
   noteMainProcessOutput,
@@ -135,6 +138,20 @@ interface ViewerConnection extends ViewerCommands {
 }
 
 /** 这一刻能直接写：Host 路径看 Host 的通道，否则看 Companion 的回执是否对得上当前代次。 */
+/**
+ * 桌面本机（Host 路径）窗格的画面交给 Rust 渲染器（ADR-0018，SIGO-187 起默认）：页面共用一个渲染 Worker、一个
+ * GPU 设备，没有 WebGPU 时回退 WebGL2；两者都没有时返回 undefined，用现有渲染器。归调用方所有，窗格卸载时 dispose。
+ */
+async function hostTerminalRenderer(): Promise<TerminalRenderer | undefined> {
+  if (!(await terminalRendererSupported())) return undefined;
+  return createTerminalRenderer({
+    onEvent(event) {
+      if (event.kind === "error") console.error(`终端渲染器出错：${event.message}`);
+      if (event.kind === "unavailable") console.error(`终端渲染器不可用：${event.reason}`);
+    },
+  });
+}
+
 function writable(viewer: ViewerConnection) {
   return viewer.host ? !viewer.signal.aborted && viewer.host.canWrite() : canWrite(viewer);
 }
@@ -800,7 +817,7 @@ export function TerminalObserver({
           unsent: (seq) => viewer.host?.onUnsent(seq),
           frame(frame, _bytes, buffer) {
             if (signal.aborted) return;
-            // 新渲染器开着：同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
+            // 同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
             renderer?.pushFrame(buffer);
             const grid = mirror.getDimensions();
             const terminal = viewer.terminal;

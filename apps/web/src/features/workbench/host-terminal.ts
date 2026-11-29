@@ -4,6 +4,7 @@ import {
   type TerminalSubscription,
   type TerminalSubscriptionHandlers,
 } from "@sigo/terminal-host/client";
+import { readTerminalRendererText } from "@sigo/terminal-renderer/client";
 
 import { terminalHostReady } from "../desktop/terminal-host.ts";
 import { registerDevHudSection } from "../dev-hud/dev-hud-registry.ts";
@@ -34,8 +35,9 @@ function registerTraffic() {
   if (registered) return;
   registered = true;
   // 常驻的开发埋点（SIGO-183）：验收与性能用例读计数，不必打开开发面板。只计数，不改行为。
+  // screenText（SIGO-187）：读某块终端画布上 Rust 渲染器画的文字（画布在 Worker 里，验收没法再拦 fillText）。
   Object.defineProperty(window, "sigoTerminalHost", {
-    value: { traffic: hostTerminalTraffic },
+    value: { traffic: hostTerminalTraffic, screenText: readTerminalRendererText },
     configurable: true,
   });
   registerDevHudSection({

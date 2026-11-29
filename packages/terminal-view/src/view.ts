@@ -1,4 +1,5 @@
 import { CanvasRenderer } from "ghostty-web";
+import type { SelectionManager } from "ghostty-web";
 
 import {
   ANSI_SLOTS,
@@ -17,6 +18,7 @@ import type { CreateInputBackend, Preedit } from "./input/backend.ts";
 import { encodeKey, keyEventOf } from "./input/keyboard.ts";
 import { PreeditOverlay } from "./input/preedit-overlay.ts";
 import { createTextareaBackend } from "./input/textarea-backend.ts";
+import { measureCell } from "./metrics.ts";
 import type {
   ExternalRendererOverlay,
   ExternalTerminalModel,
@@ -25,6 +27,7 @@ import type {
   TerminalModelColors,
 } from "./model.ts";
 import { PointerController } from "./pointer/controller.ts";
+import type { CellMetrics, PointerPaint } from "./pointer/paint.ts";
 import { TitleTracker } from "./title.ts";
 import type {
   TerminalScroll,
@@ -68,12 +71,16 @@ class View implements TerminalView {
   readonly #events = new Emitter<TerminalViewEvents>();
   readonly #engine;
   readonly #root: HTMLDivElement;
-  readonly #canvas: HTMLCanvasElement;
   /** 上屏的元素：平时就是 CanvasRenderer 的画布；有外部渲染器时是交给它的容器。指针层按它换算坐标。 */
   readonly #screen: HTMLElement;
-  readonly #renderer: CanvasRenderer;
-  /** 本地按键编码器（ghostty-web）；语义化输入（SIGO-186）时不建，按键交给 Host 编码。 */
-  readonly #encoder: ReturnType<ReturnType<typeof ghosttyOf>["createKeyEncoder"]> | undefined;
+  /** 现有渲染器（主线程 Canvas 2D）；有外部渲染器时不建（SIGO-187）。 */
+  readonly #canvas:
+    | { readonly element: HTMLCanvasElement; readonly renderer: CanvasRenderer }
+    | undefined;
+  /** 有外部渲染器时视图自己量的格子（字体变了重量）。 */
+  #cell: CellMetrics | undefined;
+  /** 外部渲染器的画布是否因隐藏而释放（显示时再推一次外观建回来）。 */
+  #externalReleased = false;
   /** 语义化输入：按键与鼠标只发事件，不在视图里编码（SIGO-186）。 */
   readonly #inputEvents: boolean;
   /** 已发出 press 的按键（按物理键），松开时据此补 release。 */
@@ -88,7 +95,7 @@ class View implements TerminalView {
   #terminal: TerminalModel;
   /** 外部持有的屏幕镜像（终端 Host 路径）；有它时视图不建 wasm 终端，也不解析 VT。 */
   readonly #external: ExternalTerminalModel | undefined;
-  /** 外部渲染器（Worker 里的 wgpu 渲染器）；有它时可见画布归它，CanvasRenderer 只用来量格子。 */
+  /** 外部渲染器（Worker 里的 wgpu 渲染器）；有它时画面归它，视图自己量格子、不建 CanvasRenderer。 */
   readonly #externalRenderer: ExternalTerminalRenderer | undefined;
   #appearance: TerminalAppearance;
   /** 覆盖默认底色（窗格卡片表面）；undefined 时跟主题。只影响渲染器，不改终端状态。 */
@@ -109,7 +116,8 @@ class View implements TerminalView {
   #retainCanvas = true;
   /** 输入框是否聚焦；决定光标画实心还是空心。 */
   #focused = false;
-  readonly #preeditOverlay: PreeditOverlay;
+  /** 预编辑串的 DOM 覆盖层（只在现有渲染器下用；外部渲染器把预编辑画在图层里）。 */
+  readonly #preeditOverlay: PreeditOverlay | undefined;
   /** 组合中的预编辑串；不在组合中为 null。 */
   #preedit: Preedit | null = null;
   /** 上次推给外部渲染器的交互图层（没变就不再推）。 */
@@ -134,14 +142,28 @@ class View implements TerminalView {
       width: "max-content",
       height: "max-content",
     } satisfies Partial<CSSStyleDeclaration>);
-    this.#canvas = document.createElement("canvas");
-    this.#canvas.style.display = "block";
-    // macOS 上 Chromium 画 canvas 文字默认走 CoreText 笔画加粗；关掉后与原生终端（Ghostty/GPUI）粗细一致。
-    // 实测同一行 JetBrains Mono 墨量降约 23%，Chrome 与 Electron 一致；其他平台不认此属性，无副作用。
-    this.#canvas.style.setProperty("-webkit-font-smoothing", "antialiased");
     this.#externalRenderer = options.renderer;
-    // 有外部渲染器时上屏的是一个容器（画布由渲染器在里面建、换），CanvasRenderer 的画布不挂进文档。
-    this.#screen = this.#externalRenderer ? document.createElement("div") : this.#canvas;
+    if (this.#externalRenderer) {
+      // 外部渲染器：上屏的是一个容器（画布由渲染器在里面建、换），格子由视图自己量。
+      this.#screen = document.createElement("div");
+      this.#cell = measureCell(this.#appearance.fontFamily, this.#appearance.fontSize);
+    } else {
+      const element = document.createElement("canvas");
+      // macOS 上 Chromium 画 canvas 文字默认走 CoreText 笔画加粗；关掉后与原生终端（Ghostty/GPUI）粗细一致。
+      // 实测同一行 JetBrains Mono 墨量降约 23%，Chrome 与 Electron 一致；其他平台不认此属性，无副作用。
+      element.style.setProperty("-webkit-font-smoothing", "antialiased");
+      this.#screen = element;
+      this.#canvas = {
+        element,
+        renderer: new CanvasRenderer(element, {
+          fontFamily: this.#appearance.fontFamily,
+          fontSize: this.#appearance.fontSize,
+          cursorStyle: this.#appearance.cursorStyle,
+          cursorBlink: this.#appearance.cursorBlink,
+          theme: this.#appearance.theme,
+        }),
+      };
+    }
     this.#screen.style.display = "block";
     this.#root.append(this.#screen);
     host.append(this.#root);
@@ -155,25 +177,18 @@ class View implements TerminalView {
         this.#rows,
         wasmConfig(this.#appearance.theme, this.#scrollback),
       );
-    // 有外部渲染器时 CanvasRenderer 的画布不上屏：只用它量格子、给指针层换算坐标。
-    this.#renderer = new CanvasRenderer(this.#canvas, {
-      fontFamily: this.#appearance.fontFamily,
-      fontSize: this.#appearance.fontSize,
-      cursorStyle: this.#appearance.cursorStyle,
-      cursorBlink: this.#appearance.cursorBlink,
-      theme: this.#appearance.theme,
-    });
-    installFocusAwareCursor(this.#renderer, this.#canvas, {
-      focused: () => this.#focused,
-      // 未给光标色时与渲染器实心光标同色（ghostty-web 默认 #ffffff）。
-      color: () => this.#appearance.theme.cursor ?? "#ffffff",
-    });
-    this.#renderer.resize(this.#cols, this.#rows);
+    if (this.#canvas) {
+      installFocusAwareCursor(this.#canvas.renderer, this.#canvas.element, {
+        focused: () => this.#focused,
+        // 未给光标色时与渲染器实心光标同色（ghostty-web 默认 #ffffff）。
+        color: () => this.#appearance.theme.cursor ?? "#ffffff",
+      });
+      this.#canvas.renderer.resize(this.#cols, this.#rows);
+    }
     if (this.#externalRenderer) {
       this.#externalRenderer.attach(this.#screen);
       this.#syncExternalRenderer();
     }
-    this.#encoder = this.#inputEvents ? undefined : this.#engine.createKeyEncoder();
     this.#input = createInput({
       parent: this.#root,
       label: options.label ?? "终端输入",
@@ -188,13 +203,13 @@ class View implements TerminalView {
       },
     });
     this.#input.setFont(this.#appearance.fontFamily, this.#appearance.fontSize);
-    this.#preeditOverlay = new PreeditOverlay(this.#root);
+    this.#preeditOverlay = this.#canvas ? new PreeditOverlay(this.#root) : undefined;
 
     this.#pointer = new PointerController({
       root: this.#root,
       canvas: this.#screen,
       input: this.#input.element,
-      renderer: this.#renderer,
+      paint: this.#paint(),
       terminal: () => this.#terminal,
       offset: () => this.#offset,
       setOffset: (offset) => this.#setOffset(offset),
@@ -226,8 +241,34 @@ class View implements TerminalView {
   }
 
   get cellSize(): { readonly width: number; readonly height: number } {
-    const { width, height } = this.#renderer.getMetrics();
+    const { width, height } = this.#metrics();
     return { width, height };
+  }
+
+  /** 格子度量：现有渲染器量的，或外部渲染器下视图自己量的。 */
+  #metrics(): CellMetrics {
+    const metrics = this.#canvas?.renderer.getMetrics() ?? this.#cell;
+    if (!metrics) throw new Error("终端视图没有格子度量");
+    return metrics;
+  }
+
+  /** 交给指针层的画面接口：现有渲染器直接读选区与悬停链接；外部渲染器经交互图层推送（#syncOverlay）。 */
+  #paint(): PointerPaint {
+    const canvas = this.#canvas;
+    if (!canvas) {
+      return {
+        getMetrics: () => this.#metrics(),
+        setHoveredLinkRange: () => {},
+        setSelection: () => {},
+      };
+    }
+    return {
+      getMetrics: () => canvas.renderer.getMetrics(),
+      setHoveredLinkRange: (range) => canvas.renderer.setHoveredLinkRange(range),
+      // CanvasRenderer 只调用选区的四个读方法，自写的选区模型按同样形状交过去（见 pointer/controller.ts）。
+      setSelection: (target) =>
+        canvas.renderer.setSelectionManager(target as unknown as SelectionManager),
+    };
   }
 
   write(data: Uint8Array | string): void {
@@ -269,7 +310,7 @@ class View implements TerminalView {
     this.#cols = cols;
     this.#rows = rows;
     this.#terminal.resize(cols, rows);
-    if (this.#visible) this.#renderer.resize(cols, rows);
+    if (this.#visible) this.#canvas?.renderer.resize(cols, rows);
     else this.#needsCanvasResize = true;
     this.#pointer.reset();
     this.#setOffset(this.#offset);
@@ -309,8 +350,13 @@ class View implements TerminalView {
     this.#preparedWhileHidden = false;
     if (visible) {
       if (this.#needsCanvasResize) {
-        this.#renderer.resize(this.#cols, this.#rows);
+        this.#canvas?.renderer.resize(this.#cols, this.#rows);
         this.#needsCanvasResize = false;
+      }
+      if (this.#externalReleased) {
+        // 隐藏时释放了外部渲染器的画布：再推一次外观，渲染器按尺寸建回画布并整屏重画。
+        this.#externalReleased = false;
+        this.#syncExternalRenderer();
       }
       this.#scheduleRender();
     } else {
@@ -330,12 +376,17 @@ class View implements TerminalView {
   }
 
   #releaseCanvas() {
-    // 外部渲染器的画布在 Worker 里，释放由渲染器持有方决定。
-    if (this.#externalRenderer) return;
+    if (this.#externalRenderer) {
+      // 外部渲染器的画布在 Worker 里：让它释放画布像素（网格留着），显示时再推外观建回来。
+      this.#externalRenderer.release();
+      this.#externalReleased = true;
+      return;
+    }
+    if (!this.#canvas) return;
     this.#cancelPrepare();
     // 宽高置零即释放画布的像素缓冲；CSS 尺寸不动。显示时由 renderer.resize 重新分配。
-    this.#canvas.width = 0;
-    this.#canvas.height = 0;
+    this.#canvas.element.width = 0;
+    this.#canvas.element.height = 0;
     this.#needsCanvasResize = true;
     this.#forceFull = true;
   }
@@ -353,20 +404,22 @@ class View implements TerminalView {
     )
       return;
     this.#appearance = next;
-    if (next.fontFamily !== previous.fontFamily) this.#renderer.setFontFamily(next.fontFamily);
-    if (next.fontSize !== previous.fontSize) this.#renderer.setFontSize(next.fontSize);
-    if (next.cursorStyle !== previous.cursorStyle) this.#renderer.setCursorStyle(next.cursorStyle);
-    if (next.cursorBlink !== previous.cursorBlink) this.#renderer.setCursorBlink(next.cursorBlink);
+    const renderer = this.#canvas?.renderer;
+    if (next.fontFamily !== previous.fontFamily) renderer?.setFontFamily(next.fontFamily);
+    if (next.fontSize !== previous.fontSize) renderer?.setFontSize(next.fontSize);
+    if (next.cursorStyle !== previous.cursorStyle) renderer?.setCursorStyle(next.cursorStyle);
+    if (next.cursorBlink !== previous.cursorBlink) renderer?.setCursorBlink(next.cursorBlink);
     if (next.fontFamily !== previous.fontFamily || next.fontSize !== previous.fontSize) {
       this.#input.setFont(next.fontFamily, next.fontSize);
+      if (this.#cell) this.#cell = measureCell(next.fontFamily, next.fontSize);
     }
     if (next.theme !== previous.theme && this.#external) {
       // 屏幕镜像按颜色来源保存格子：换主题只换解析用的主题色，内容不动。
-      this.#renderer.setTheme(next.theme);
+      renderer?.setTheme(next.theme);
       this.#external.setColors(modelColors(next.theme));
     } else if (next.theme !== previous.theme) {
       // 格子颜色在写入时由 wasm 按建终端时的调色板定死，换主题只能重建终端状态。
-      this.#renderer.setTheme(next.theme);
+      renderer?.setTheme(next.theme);
       this.#terminal.free();
       this.#terminal = this.#engine.createTerminal(
         this.#cols,
@@ -377,7 +430,7 @@ class View implements TerminalView {
       this.#setOffset(0);
     }
     this.#applyTheme();
-    this.#renderer.resize(this.#cols, this.#rows);
+    renderer?.resize(this.#cols, this.#rows);
     this.#forceFull = true;
     this.#syncExternalRenderer();
     this.#render();
@@ -397,7 +450,7 @@ class View implements TerminalView {
 
   #applyTheme() {
     const { theme } = this.#appearance;
-    this.#renderer.setTheme(
+    this.#canvas?.renderer.setTheme(
       this.#surface === undefined ? theme : { ...theme, background: this.#surface },
     );
   }
@@ -406,7 +459,7 @@ class View implements TerminalView {
   #syncExternalRenderer() {
     const target = this.#externalRenderer;
     if (!target) return;
-    const { width, height, baseline } = this.#renderer.getMetrics();
+    const { width, height, baseline } = this.#metrics();
     this.#screen.style.width = `${this.#cols * width}px`;
     this.#screen.style.height = `${this.#rows * height}px`;
     const { theme, fontFamily, fontSize, cursorStyle } = this.#appearance;
@@ -436,7 +489,7 @@ class View implements TerminalView {
   #syncOverlay() {
     const target = this.#externalRenderer;
     if (!target) return;
-    const { width, height } = this.#renderer.getMetrics();
+    const { width, height } = this.#metrics();
     const cursor = this.#terminal.getCursor();
     const next = buildOverlay({
       terminal: this.#terminal,
@@ -495,9 +548,8 @@ class View implements TerminalView {
     this.#input.element.removeEventListener("blur", this.#onFocusChange);
     this.#pointer.dispose();
     this.#input.dispose();
-    this.#preeditOverlay.dispose();
-    this.#renderer.dispose();
-    this.#encoder?.dispose();
+    this.#preeditOverlay?.dispose();
+    this.#canvas?.renderer.dispose();
     this.#terminal.free();
     this.#root.remove();
     this.#events.clear();
@@ -522,9 +574,8 @@ class View implements TerminalView {
 
   #handleKey(event: KeyboardEvent): boolean {
     if (this.#shouldHandleKey && !this.#shouldHandleKey(event)) return false;
-    if (!this.#encoder) return this.#handleKeyEvent(event);
+    if (this.#inputEvents) return this.#handleKeyEvent(event);
     const data = encodeKey(
-      this.#encoder,
       {
         applicationCursor: this.#terminal.getMode(1),
         applicationKeypad: this.#terminal.getMode(66),
@@ -569,7 +620,7 @@ class View implements TerminalView {
 
   #compositionEnd() {
     this.#preedit = null;
-    this.#preeditOverlay.hide();
+    this.#preeditOverlay?.hide();
     this.#syncOverlay();
   }
 
@@ -593,7 +644,7 @@ class View implements TerminalView {
 
   #onWheel = (event: WheelEvent) => {
     event.preventDefault();
-    const lines = this.#wheel.lines(event, this.#renderer.getMetrics().height, this.#rows);
+    const lines = this.#wheel.lines(event, this.#metrics().height, this.#rows);
     if (lines === 0) return;
     if (this.#pointer.wheel(event, lines)) return;
     if (this.#terminal.isAlternateScreen()) {
@@ -643,7 +694,7 @@ class View implements TerminalView {
     if (this.#disposed || this.#visible || this.#preparedWhileHidden || !this.#retainCanvas) return;
     this.#preparedWhileHidden = true;
     if (this.#needsCanvasResize) {
-      this.#renderer.resize(this.#cols, this.#rows);
+      this.#canvas?.renderer.resize(this.#cols, this.#rows);
       this.#needsCanvasResize = false;
     }
     this.#draw();
@@ -659,7 +710,8 @@ class View implements TerminalView {
   }
 
   #draw() {
-    if (this.#externalRenderer) {
+    const canvas = this.#canvas;
+    if (!canvas) {
       // 画面由外部渲染器在 Worker 里画；主线程只让输入框跟住光标，并把交互图层推过去（光标闪烁也归渲染器）。
       this.#scrollbarOpacity = this.#pointer.scrollbarFrame().opacity;
       this.#placeCaret();
@@ -674,7 +726,13 @@ class View implements TerminalView {
     const scrollbar = this.#pointer.scrollbarFrame();
     const force = this.#forceFull || scrollbar.repaint;
     this.#forceFull = false;
-    this.#renderer.render(frameCells(terminal), force, this.#offset, scrollback, scrollbar.opacity);
+    canvas.renderer.render(
+      frameCells(terminal),
+      force,
+      this.#offset,
+      scrollback,
+      scrollbar.opacity,
+    );
     this.#placeCaret();
     // 光标闪烁要持续重画；不闪时只在有变化时画。隐藏时不续闪。
     if (this.#appearance.cursorBlink && this.#visible) this.#scheduleRender();
@@ -684,7 +742,7 @@ class View implements TerminalView {
   #placeCaret() {
     if (this.#pointer.holdsCaret) return;
     const cursor = this.#terminal.getCursor();
-    const { width, height } = this.#renderer.getMetrics();
+    const { width, height } = this.#metrics();
     this.#input.placeCaret({
       left: cursor.x * width,
       top: (cursor.y + this.#offset) * height,
@@ -692,7 +750,7 @@ class View implements TerminalView {
       height,
     });
     // 有外部渲染器时预编辑串由它画在光标格（图层），不用 DOM 覆盖层。
-    if (this.#preedit && !this.#externalRenderer) {
+    if (this.#preedit && this.#preeditOverlay) {
       this.#preeditOverlay.show(this.#preedit, {
         col: cursor.x,
         row: cursor.y + this.#offset,

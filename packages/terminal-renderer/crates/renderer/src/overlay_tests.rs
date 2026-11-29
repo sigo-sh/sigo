@@ -348,3 +348,21 @@ fn layer_capacity_grows_without_disturbing_the_cells() {
     assert_eq!(scene.overlay_glyphs().len(), 40);
     assert_eq!(scene.glyphs().len(), 3, "屏幕字形不受图层扩容影响");
 }
+
+#[test]
+fn viewport_text_reads_history_on_top_then_screen() {
+    // 回看一行：视口 = 历史「xy」+ 屏幕第 0 行「abc」（屏幕第 1 行被挤出视口）；贴底时就是屏幕文字。
+    let mut grid = grid();
+    let mut overlay = Overlay::default();
+    assert_eq!(overlay.viewport_text(&grid), "abc");
+    let meta = |chars: u32| 1 << 8 | chars << 16;
+    overlay
+        .set_history(
+            &mut grid,
+            1,
+            &[0, 0, meta(1), 0, 0, meta(1), 0, 0, meta(0)],
+            "xy",
+        )
+        .unwrap();
+    assert_eq!(overlay.viewport_text(&grid), "xy\nabc");
+}

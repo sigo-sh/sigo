@@ -77,20 +77,6 @@ out.flush()
 time.sleep(600)
 `;
 
-/** 画布像素（data URL）；连续两次一样才算画稳了。 */
-async function stableCanvas(page: Page) {
-  const canvas = page.getByRole("region", { name: "终端画面" }).first().locator("canvas").first();
-  await expect(canvas).toBeVisible({ timeout: 15_000 });
-  let previous = "";
-  for (let attempt = 0; attempt < 40; attempt++) {
-    await page.waitForTimeout(250);
-    const current = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
-    if (current === previous) return current;
-    previous = current;
-  }
-  throw new Error("终端画面一直在变。");
-}
-
 test("终端画面由 Host 的差分提供，画出探针与带样式的画面，主进程不经手输出 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
@@ -143,7 +129,7 @@ test("终端画面由 Host 的差分提供，画出探针与带样式的画面�
   const page = await app.firstWindow({ timeout: 10_000 });
   const evidence = process.env.SIGO_EVIDENCE_DIR;
   const home = page.url();
-  // 画面断言读画布的 fillText 记录（captureScreen），像素另存为证据。
+  // 画面断言读 Rust 渲染器画上的视口文字（captureScreen 经常驻开发埋点读），像素另存为证据。
   const screen = await captureScreen(page);
   await page.evaluate(() => localStorage.setItem("sigo:dev-hud", "1"));
   await page.reload();
@@ -154,15 +140,11 @@ test("终端画面由 Host 的差分提供，画出探针与带样式的画面�
   for (const name of ["desktop-probe", "palette"] as const) {
     await page.goto(home);
     await page.getByRole("link", { name, exact: true }).click();
-    const shot = await stableCanvas(page);
+    const shot = await stableScreen(page);
     const canvas = page.getByRole("region", { name: "终端画面" }).first().locator("canvas").first();
     for (const text of expected[name])
       await expect.poll(async () => (await screen(canvas)).replace(/\s+/g, "")).toContain(text);
-    if (evidence)
-      writeFileSync(
-        join(evidence, `host-${name}.png`),
-        Buffer.from(shot.replace(/^data:image\/png;base64,/, ""), "base64"),
-      );
+    if (evidence) writeFileSync(join(evidence, `host-${name}.png`), shot);
   }
   // 开发面板「Host 链路」：有差分帧，Companion 流（经主进程）收到的终端输出为 0。
   const hud = page.getByRole("complementary", { name: "开发面板" });
@@ -223,20 +205,16 @@ test("回看历史：滚到顶部能看到第一行历史（SIGO-181） @desktop
   const screen = await captureScreen(page);
   await page.reload();
   await page.getByRole("link", { name: "history", exact: true }).click();
-  await stableCanvas(page);
+  await stableScreen(page);
   const canvas = page.getByRole("region", { name: "终端画面" }).first().locator("canvas").first();
   await expect.poll(() => screen(canvas)).toContain("history-ready");
-  // 滚到历史最顶上（缓存外的行由镜像向 Host 拉取，到了再重画；stableCanvas 等画面不再变）。
+  // 滚到历史最顶上（缓存外的行由镜像向 Host 拉取，到了再重画；stableScreen 等画面不再变）。
   await canvas.hover();
   for (let step = 0; step < 60; step++) await page.mouse.wheel(0, -2000);
-  const shot = await stableCanvas(page);
+  const shot = await stableScreen(page);
   await expect.poll(() => screen(canvas)).toContain("H0000");
   expect(await screen(canvas)).toContain("H0001");
-  if (evidence)
-    writeFileSync(
-      join(evidence, "host-history-top.png"),
-      Buffer.from(shot.replace(/^data:image\/png;base64,/, ""), "base64"),
-    );
+  if (evidence) writeFileSync(join(evidence, "host-history-top.png"), shot);
 });
 
 /** 终端画面元素实际上屏的截图（PNG）；连续两次一样才算画稳了（新渲染器在 Worker 里异步加载字体后会重画）。 */
@@ -257,42 +235,7 @@ async function stableScreen(page: Page) {
   throw new Error("终端画面一直在变。");
 }
 
-/** 两张同尺寸截图的差异（在页面里解码比较）：像素差（RGB 最大通道）超过 48 的比例与平均差。 */
-async function pixelDifference(page: Page, left: Buffer, right: Buffer) {
-  return page.evaluate(
-    async ([a, b]) => {
-      const decode = async (base64: string) => {
-        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-        const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
-        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-        const context = canvas.getContext("2d");
-        if (!context) throw new Error("取不到 2d 上下文");
-        context.drawImage(bitmap, 0, 0);
-        return context.getImageData(0, 0, bitmap.width, bitmap.height);
-      };
-      const [first, second] = await Promise.all([decode(a), decode(b)]);
-      if (first.width !== second.width || first.height !== second.height)
-        return { sameSize: false, strong: 1, mean: 255 };
-      let strong = 0;
-      let total = 0;
-      for (let index = 0; index < first.data.length; index += 4) {
-        let worst = 0;
-        for (let channel = 0; channel < 3; channel++)
-          worst = Math.max(
-            worst,
-            Math.abs((first.data[index + channel] ?? 0) - (second.data[index + channel] ?? 0)),
-          );
-        total += worst;
-        if (worst > 48) strong++;
-      }
-      const pixels = first.width * first.height;
-      return { sameSize: true, strong: strong / pixels, mean: total / pixels };
-    },
-    [left.toString("base64"), right.toString("base64")] as const,
-  );
-}
-
-test("Rust 渲染器开关打开时，探针终端画面与现有渲染器并排一致 @desktop", async () => {
+test("桌面默认由 Rust 渲染器画终端：画布交给 Worker，画面有探针内容与色板颜色 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -317,62 +260,49 @@ test("Rust 渲染器开关打开时，探针终端画面与现有渲染器并排
   stopCore = () => run("server", "stop");
   writeFileSync(join(base, "palette.py"), PALETTE);
   const background = ["run", "--bg", "--no-parent", "--no-notify", "--name"] as const;
-  run(...background, "desktop-probe", "python3", probe, join(base, "probe.sock"));
   run(...background, "palette", "python3", join(base, "palette.py"));
 
   app = await launchDesktop(base);
   const page = await app.firstWindow({ timeout: 10_000 });
   const evidence = process.env.SIGO_EVIDENCE_DIR;
-  const home = page.url();
   // 截图时不开开发面板：它浮在终端画面之上，会进截图。
   await page.evaluate(() => localStorage.removeItem("sigo:dev-hud"));
-  const shots: Record<string, Record<string, Buffer>> = {};
-  for (const mode of ["canvas", "wgpu"] as const) {
-    await page.evaluate((wgpu) => {
-      if (wgpu) localStorage.setItem("sigo:debug:terminal-renderer", "wgpu");
-      else localStorage.removeItem("sigo:debug:terminal-renderer");
-    }, mode === "wgpu");
-    await page.reload();
-    shots[mode] = {};
-    for (const name of ["desktop-probe", "palette"]) {
-      await page.goto(home);
-      await page.getByRole("link", { name, exact: true }).click();
-      const shot = await stableScreen(page);
-      shots[mode][name] = shot;
-      if (evidence) writeFileSync(join(evidence, `renderer-${mode}-${name}.png`), shot);
-    }
-  }
-  // 新渲染器在画：开发面板「渲染器」分区有窗格与每帧耗时，没有「不可用」；终端视图里没有 2D 画布，
-  // 上屏的是交给 Worker 的 OffscreenCanvas（主线程不画）。
-  await page.evaluate(() => localStorage.setItem("sigo:dev-hud", "1"));
   await page.reload();
-  await page.goto(home);
+  const screen = await captureScreen(page);
   await page.getByRole("link", { name: "palette", exact: true }).click();
-  await stableScreen(page);
-  const hud = page.getByRole("complementary", { name: "开发面板" });
-  await expect(hud).toContainText("渲染器");
-  await expect(hud).toContainText(/每帧（到 GPU 做完）\s*\d+\.\d+ ms 均值/);
-  await expect(hud).not.toContainText("不可用");
-  const contexts = await page
-    .getByRole("region", { name: "终端画面" })
-    .first()
-    .locator("canvas")
-    .evaluateAll((canvases: HTMLCanvasElement[]) =>
-      canvases.map((canvas) => {
-        try {
-          return canvas.getContext("2d") === null ? "none" : "2d";
-        } catch {
-          return "offscreen";
-        }
-      }),
-    );
+  const shot = await stableScreen(page);
+  if (evidence) writeFileSync(join(evidence, "renderer-palette.png"), shot);
+  // 终端视图里没有 2D 画布：上屏的是交给 Worker 的 OffscreenCanvas（主线程不画，SIGO-187 起默认、无开关）。
+  const region = page.getByRole("region", { name: "终端画面" }).first();
+  const contexts = await region.locator("canvas").evaluateAll((canvases: HTMLCanvasElement[]) =>
+    canvases.map((canvas) => {
+      try {
+        return canvas.getContext("2d") === null ? "none" : "2d";
+      } catch {
+        return "offscreen";
+      }
+    }),
+  );
   expect(contexts).toEqual(["offscreen"]);
-  if (evidence) await page.screenshot({ path: join(evidence, "renderer-wgpu-window.png") });
-  for (const name of ["desktop-probe", "palette"]) {
-    const difference = await pixelDifference(page, shots.canvas![name]!, shots.wgpu![name]!);
-    // 同一套浏览器字体栈光栅、同样的颜色解析：只剩合成取整的零星像素。画错一种颜色或漏画字形会远超这个比例。
-    expect(difference.sameSize, `${name} 两边画面尺寸应相同`).toBe(true);
-    expect(difference.strong, `${name} 明显不同的像素比例`).toBeLessThan(0.005);
-    expect(difference.mean, `${name} 平均像素差`).toBeLessThan(2);
-  }
+  await expect
+    .poll(async () => (await screen(region.locator("canvas").first())).replace(/\s+/g, ""))
+    .toContain("truecolor");
+  // 截图里确实有色板的颜色（不是只有底色）：palette.py 第一行红字 31m（#cd3131 一类），这里只看明显的红。
+  const reds = await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("取不到 2d 上下文");
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    let count = 0;
+    for (let index = 0; index < data.length; index += 4) {
+      const [r = 0, g = 0, b = 0] = [data[index], data[index + 1], data[index + 2]];
+      if (r > 150 && g < 90 && b < 90) count++;
+    }
+    return count;
+  }, shot.toString("base64"));
+  expect(reds).toBeGreaterThan(20);
+  if (evidence) await page.screenshot({ path: join(evidence, "renderer-window.png") });
 });

@@ -575,7 +575,15 @@ export async function captureScreen(page: Page) {
   return (canvas = page.locator("canvas")) =>
     canvas
       .evaluate(
-        (canvas) => {
+        async (canvas) => {
+          // Rust 渲染器（SIGO-187 起桌面默认）在 Worker 里画，拦不到 fillText：改读它画上的视口文字（常驻开发埋点）。
+          const host: unknown = Reflect.get(window, "sigoTerminalHost");
+          const screenText =
+            host && typeof host === "object" ? Reflect.get(host, "screenText") : undefined;
+          if (canvas.dataset.painted === undefined && typeof screenText === "function") {
+            const text: unknown = await screenText(canvas);
+            if (typeof text === "string") return text;
+          }
           const cells: [string, string][] = JSON.parse(canvas.dataset.painted ?? "[]");
           return cells
             .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
