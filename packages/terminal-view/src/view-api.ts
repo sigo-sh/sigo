@@ -212,3 +212,10 @@ export interface TerminalView {
   ): () => void;
   dispose(): void;
 }
+
+/** 终端行列须为正整数（视图构造与 resize 的入参校验）。 */
+export function assertTerminalGrid(cols: number, rows: number): void {
+  if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1) {
+    throw new RangeError(`终端行列须为正整数：${cols}×${rows}`);
+  }
+}

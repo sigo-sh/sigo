@@ -21,3 +21,12 @@ export interface PointerPaint {
   setHoveredLinkRange(range: HoveredLinkRange | null): void;
   setSelection(target: SelectionRenderTarget): void;
 }
+
+/** 选区与链接由外部渲染器按交互图层画，指针层只要量格子；这两个方法什么也不做。 */
+export function metricsOnlyPaint(cell: () => CellMetrics): PointerPaint {
+  return {
+    getMetrics: cell,
+    setHoveredLinkRange: () => {},
+    setSelection: () => {},
+  };
+}
