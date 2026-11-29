@@ -1,6 +1,7 @@
 use super::*;
 use crate::atlas::{Bitmap, GlyphStyle};
 use crate::glyphs::{GlyphInstance, glyph_flags};
+use crate::overlay::{FIXED_LAYER_INSTANCES as LAYER, Overlay};
 use crate::test_frames::{Bytes, DEFAULT};
 
 /// 测试平台光栅器：记下被画的字素簇与给的位图尺寸；`彩` 出彩色位图，其余出覆盖度。
@@ -112,6 +113,7 @@ impl Fixture {
                 atlas: &mut self.atlas,
                 fonts: &mut self.fonts,
                 rasterizer: &mut self.platform,
+                overlay: &Overlay::default(),
             },
         )
     }
@@ -129,7 +131,8 @@ fn first_update_lays_out_every_cell_in_device_pixels() {
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert!(result.resized);
     assert!(result.glyphs);
-    assert_eq!(result.ranges, vec![0..6 + CURSOR_INSTANCES]);
+    // 格子、光标，再加交互图层的固定槽（SIGO-185，没有图层内容时为空实例）。
+    assert_eq!(result.ranges, vec![0..6 + CURSOR_INSTANCES + LAYER]);
     let cells = scene.instances();
     // 第 0 行：红字（未给调色板时的 xterm 红）、默认底露出主题表面、带下划线。
     assert_eq!(cells[0].rect, [0.0, 0.0, 20.0, 40.0]);
@@ -147,7 +150,7 @@ fn first_update_lays_out_every_cell_in_device_pixels() {
     assert_eq!(cursor.rect, [20.0, 0.0, 20.0, 40.0]);
     assert_eq!(cursor.flags, flags::SOLID);
     assert_eq!(cursor.fg, pack(Rgb(0xaa, 0xbb, 0xcc), 255));
-    assert_eq!(cells[7..], [Instance::default(); 3]);
+    assert_eq!(cells[7..], [Instance::default(); 3 + LAYER]);
 }
 
 #[test]
@@ -231,6 +234,7 @@ fn box_drawing_fills_whole_cells_so_lines_join_across_cells() {
             atlas: &mut fixture.atlas,
             fonts: &mut fixture.fonts,
             rasterizer: &mut fixture.platform,
+            overlay: &Overlay::default(),
         },
     );
     let rects: Vec<[f32; 4]> = scene.glyphs().iter().map(|glyph| glyph.rect).collect();
@@ -268,10 +272,10 @@ fn later_updates_only_touch_dirty_rows_and_the_cursor() {
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
     assert!(!result.resized);
     assert!(result.glyphs);
-    // 第 0 行是光标所在行（光标行总会标脏），第 1 行有内容变化，再加光标实例：整段相连。
-    assert_eq!(result.ranges, vec![0..10]);
+    // 第 0 行是光标所在行（光标行总会标脏），第 1 行有内容变化，再加光标与图层实例：整段相连。
+    assert_eq!(result.ranges, vec![0..10 + LAYER]);
     let idle = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
-    assert_eq!(idle.ranges, vec![6..10]);
+    assert_eq!(idle.ranges, vec![6..10 + LAYER]);
     assert!(!idle.glyphs, "只有光标变了，字形不重传");
 }
 
@@ -337,7 +341,7 @@ fn full_atlas_is_recycled_and_the_screen_rebuilt() {
     let mut fixture = Fixture::with_atlas(Atlas::new(40, 40));
     let mut scene = Scene::default();
     let result = update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
-    assert_eq!(result.ranges, vec![0..10]);
+    assert_eq!(result.ranges, vec![0..10 + LAYER]);
     assert!(!grid.needs_full());
     assert!(scene.glyphs().len() < 3);
 }

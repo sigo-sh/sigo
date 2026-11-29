@@ -89,14 +89,50 @@ impl Page {
     }
 }
 
+/// 一组字形实例的 GPU 缓冲。
+struct Batch {
+    buffer: wgpu::Buffer,
+    count: u32,
+}
+
+impl Batch {
+    fn new(device: &wgpu::Device) -> Self {
+        Self {
+            buffer: GlyphPass::buffer(device, 1),
+            count: 0,
+        }
+    }
+
+    /// 整组上传（容量不够就换更大的缓冲，按 1.5 倍留余量）。
+    fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, glyphs: &[GlyphInstance]) {
+        let needed = size_of_val(glyphs) as u64;
+        if needed > self.buffer.size() {
+            self.buffer = GlyphPass::buffer(device, glyphs.len() + glyphs.len() / 2);
+        }
+        if !glyphs.is_empty() {
+            queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(glyphs));
+        }
+        self.count = u32::try_from(glyphs.len()).unwrap_or(u32::MAX);
+    }
+}
+
+/// 画哪一组字形。
+#[derive(Clone, Copy)]
+pub enum Layer {
+    /// 屏幕格子的字形（格子之后、光标之前）。
+    Cells,
+    /// 交互图层之上的字形（预编辑串）。
+    Overlay,
+}
+
 pub struct GlyphPass {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     coverage: Page,
     color: Page,
     bind_group: wgpu::BindGroup,
-    instances: wgpu::Buffer,
-    count: u32,
+    cells: Batch,
+    overlay: Batch,
 }
 
 impl GlyphPass {
@@ -193,8 +229,8 @@ impl GlyphPass {
             coverage,
             color,
             bind_group,
-            instances: Self::buffer(device, 1),
-            count: 0,
+            cells: Batch::new(device),
+            overlay: Batch::new(device),
         }
     }
 
@@ -267,30 +303,31 @@ impl GlyphPass {
         }
     }
 
-    /// 整组上传字形实例（容量不够就换更大的缓冲，按 1.5 倍留余量）。
+    /// 整组上传一层的字形实例。
     pub fn upload_instances(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
+        layer: Layer,
         glyphs: &[GlyphInstance],
     ) {
-        let needed = size_of_val(glyphs) as u64;
-        if needed > self.instances.size() {
-            self.instances = Self::buffer(device, glyphs.len() + glyphs.len() / 2);
+        match layer {
+            Layer::Cells => self.cells.upload(device, queue, glyphs),
+            Layer::Overlay => self.overlay.upload(device, queue, glyphs),
         }
-        if !glyphs.is_empty() {
-            queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(glyphs));
-        }
-        self.count = u32::try_from(glyphs.len()).unwrap_or(u32::MAX);
     }
 
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        if self.count == 0 {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, layer: Layer) {
+        let batch = match layer {
+            Layer::Cells => &self.cells,
+            Layer::Overlay => &self.overlay,
+        };
+        if batch.count == 0 {
             return;
         }
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.bind_group, &[]);
-        pass.set_vertex_buffer(0, self.instances.slice(..));
-        pass.draw(0..4, 0..self.count);
+        pass.set_vertex_buffer(0, batch.buffer.slice(..));
+        pass.draw(0..4, 0..batch.count);
     }
 }

@@ -52,7 +52,8 @@ export function serveTerminalHostPort(
     host.kind === "loaded"
       ? { kind: "hello", protocol: TERMINAL_HOST_PROTOCOL, host: host.info }
       : { kind: "unavailable", reason: host.reason };
-  const observations = new Map<string, Controls>();
+  // 解析 socket 期间是占位（只有暂停与取消算数）：这时来的接管请求不执行，输入报 unsent。
+  const observations = new Map<string, Controls | NativeObservation>();
   let closed = false;
   const send = (message: TerminalHostMessage) => {
     if (!closed) port.postMessage(message);
@@ -87,13 +88,26 @@ export function serveTerminalHostPort(
       coreId,
       address,
       (event) => {
-        if (event.kind === "frame") {
-          // 没要历史的订阅（旧渲染端）不收历史帧。
-          if (!history && event.frame[1] === HISTORY_FRAME) return;
-          return send({ kind: "frame", id, frame: ownBuffer(event.frame) });
+        switch (event.kind) {
+          case "frame":
+            // 没要历史的订阅（旧渲染端）不收历史帧。
+            if (!history && event.frame[1] === HISTORY_FRAME) return;
+            return send({ kind: "frame", id, frame: ownBuffer(event.frame) });
+          case "control":
+            return send({
+              kind: "control",
+              id,
+              state: event.state,
+              ...(event.automaticInput !== undefined && { automaticInput: event.automaticInput }),
+            });
+          case "written":
+            return send({ kind: "written", id, seq: event.seq, at: event.at });
+          case "unsent":
+            return send({ kind: "unsent", id, seq: event.seq });
+          case "end":
+            if (observations.get(id) === observation) observations.delete(id);
+            return send({ kind: "end", id, reason: event.reason });
         }
-        if (observations.get(id) === observation) observations.delete(id);
-        send({ kind: "end", id, reason: event.reason });
       },
       { paced },
     );
@@ -116,12 +130,35 @@ export function serveTerminalHostPort(
       return;
     }
     const observation = observations.get(message.id);
-    if (!observation) return;
-    if (message.kind === "unsubscribe") observation.close();
-    else if (message.kind === "ready") observation.ready();
-    else if (message.kind === "pause") observation.pause();
-    else if (message.kind === "resume") observation.resume();
-    else observation.requestHistory(message.first, message.count);
+    switch (message.kind) {
+      case "unsubscribe":
+        return observation?.close();
+      case "ready":
+        return observation?.ready();
+      case "pause":
+        return observation?.pause();
+      case "resume":
+        return observation?.resume();
+      case "history":
+        return observation?.requestHistory(message.first, message.count);
+    }
+    // 输入与接管（SIGO-180）：按到达顺序原样交给原生订阅，写在它那条 core 连接上。
+    if (!observation || !("take" in observation)) {
+      if (message.kind === "input") send({ kind: "unsent", id: message.id, seq: message.seq });
+      return;
+    }
+    switch (message.kind) {
+      case "take":
+        return observation.take(message.cols, message.rows);
+      case "input":
+        return observation.input(message.seq, new Uint8Array(message.data));
+      case "resize":
+        return observation.resize(message.cols, message.rows);
+      case "focus":
+        return observation.focus(message.focused);
+      case "release":
+        return observation.release();
+    }
   });
   port.on("close", () => {
     closed = true;

@@ -26,6 +26,20 @@ export class WebRenderer {
   setCanvas(canvas: OffscreenCanvas): void;
   /** 0 实心块、1 竖线、2 下划线。 */
   setCursor(style: number, focused: boolean): void;
+  setSelectionColors(background: number, foreground: number): void;
+  /** 光标闪烁的亮暗相：只重建光标实例。 */
+  setCursorBlink(on: boolean): void;
+  /** 交互图层（SIGO-185）；空数组表示没有这一项，不合规时抛错。 */
+  setOverlay(
+    historyRows: number,
+    history: Uint32Array,
+    historyText: string,
+    selection: Uint32Array,
+    link: Uint32Array,
+    scrollbar: Float32Array,
+    preedit: Uint32Array,
+    preeditText: string,
+  ): void;
   /** 返回帧类型：1 快照、2 增量、3 尺寸；坏帧抛错。 */
   applyFrame(bytes: Uint8Array): number;
   cols(): number;

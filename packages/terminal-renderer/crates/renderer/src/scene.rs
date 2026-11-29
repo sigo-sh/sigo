@@ -10,10 +10,11 @@ use std::ops::Range;
 use bytemuck::{Pod, Zeroable};
 
 use crate::atlas::{Atlas, AtlasFull, Rasterizer};
-use crate::color::{Rgb, Theme};
+use crate::color::{Paint, Rgb, Theme};
 use crate::font::FontStack;
 use crate::glyphs::{self, GlyphInstance};
-use crate::grid::{Grid, attrs};
+use crate::grid::{Cell, Grid, attrs};
+use crate::overlay::Overlay;
 
 /// 格子实例标志位（着色器里同名常量）。
 pub mod flags {
@@ -139,6 +140,8 @@ pub struct Inputs<'a> {
     pub fonts: &'a mut FontStack,
     /// 字体栈里没有的字素簇交给它（wasm：浏览器字体栈）。
     pub rasterizer: &'a mut dyn Rasterizer,
+    /// 交互图层（选区、链接、滚动条、闪烁、预编辑、回看历史；SIGO-185）。
+    pub overlay: &'a Overlay,
 }
 
 #[derive(Default)]
@@ -147,8 +150,12 @@ pub struct Scene {
     /// 每行的字形实例；`glyphs` 是按行拼起来的整组。
     row_glyphs: Vec<Vec<GlyphInstance>>,
     glyphs: Vec<GlyphInstance>,
+    /// 图层之上的字形（预编辑串）：每帧重建，画在图层实例之后。
+    overlay_glyphs: Vec<GlyphInstance>,
     cols: u16,
     rows: u16,
+    /// 交互图层占的实例槽（排在光标之后；按需倍增，见 [`Overlay::layer_len`]）。
+    layer: usize,
 }
 
 impl Scene {
@@ -162,13 +169,52 @@ impl Scene {
         &self.glyphs
     }
 
+    /// 格子实例的个数：之后是光标与图层实例（画在字形之上）。
+    pub fn cell_count(&self) -> usize {
+        usize::from(self.cols) * usize::from(self.rows)
+    }
+
+    /// 图层之上的字形实例（预编辑串，SIGO-185），每帧都重传。
+    pub fn overlay_glyphs(&self) -> &[GlyphInstance] {
+        &self.overlay_glyphs
+    }
+
+    fn build_overlay_glyphs(&mut self, grid: &Grid, inputs: &mut Inputs<'_>) {
+        self.overlay_glyphs.clear();
+        let overlay = inputs.overlay;
+        let theme = inputs.theme;
+        for (cell, color) in overlay.preedit_glyphs(grid, theme) {
+            let paint = Paint {
+                background: theme.background,
+                text: color,
+                coverage: 255,
+            };
+            // 图集满了就只画底和下划线（下一帧场景会回收图集重建）。
+            let _ = glyphs::place_cell(
+                grid,
+                cell.text,
+                (cell.col, cell.row, cell.width),
+                paint,
+                inputs,
+                &mut self.overlay_glyphs,
+            );
+        }
+    }
+
     /// 按网格的脏行重建实例，清掉网格的脏标记。
     pub fn update(&mut self, grid: &mut Grid, inputs: &mut Inputs<'_>) -> Update {
         let mut update = Update::default();
-        if grid.cols() != self.cols || grid.rows() != self.rows || self.instances.is_empty() {
+        let layer = inputs.overlay.layer_len();
+        if grid.cols() != self.cols
+            || grid.rows() != self.rows
+            || self.instances.is_empty()
+            || layer > self.layer
+        {
             self.cols = grid.cols();
             self.rows = grid.rows();
-            let count = usize::from(self.cols) * usize::from(self.rows) + CURSOR_INSTANCES;
+            self.layer = self.layer.max(layer).next_power_of_two();
+            let count =
+                usize::from(self.cols) * usize::from(self.rows) + CURSOR_INSTANCES + self.layer;
             self.instances = vec![Instance::default(); count];
             self.row_glyphs = vec![Vec::new(); usize::from(self.rows)];
             grid.invalidate();
@@ -189,8 +235,16 @@ impl Scene {
             }
             update.glyphs = true;
         }
-        let cursor_start = self.instances.len() - CURSOR_INSTANCES;
+        let cursor_start = usize::from(self.cols) * usize::from(self.rows);
         self.build_cursor(grid, inputs, cursor_start);
+        let layer_start = cursor_start + CURSOR_INSTANCES;
+        inputs.overlay.build(
+            &mut self.instances[layer_start..],
+            grid,
+            inputs.theme,
+            inputs.metrics,
+        );
+        self.build_overlay_glyphs(grid, inputs);
         push_range(&mut update.ranges, cursor_start..self.instances.len());
         grid.clear_dirty();
         update
@@ -222,13 +276,17 @@ impl Scene {
     fn build_row(&mut self, grid: &Grid, y: u16, inputs: &Inputs<'_>, start: usize) {
         let top = inputs.metrics.row_edge(usize::from(y)) as f32;
         let bottom = inputs.metrics.row_edge(usize::from(y) + 1) as f32;
-        for (x, cell) in grid.row(y).iter().enumerate() {
-            let slot = &mut self.instances[start + x];
+        let row = inputs.overlay.row(grid, y);
+        for x in 0..self.cols {
+            let cell = row
+                .and_then(|row| row.get(usize::from(x)))
+                .unwrap_or(&Cell::BLANK);
+            let slot = &mut self.instances[start + usize::from(x)];
             if cell.width == 0 {
                 *slot = Instance::default();
                 continue;
             }
-            let paint = inputs.theme.paint(cell);
+            let paint = inputs.overlay.restyle(inputs.theme.paint(cell), x, y);
             let mut instance_flags = 0;
             if cell.attrs & attrs::INVISIBLE == 0 {
                 if cell.attrs & attrs::UNDERLINE != 0 {
@@ -239,8 +297,11 @@ impl Scene {
                 }
             }
             // 格子按取整后的格线铺：相邻格不重叠、不留缝。
-            let left = inputs.metrics.column_edge(x) as f32;
-            let right = inputs.metrics.column_edge(x + usize::from(cell.width)) as f32;
+            let left = inputs.metrics.column_edge(usize::from(x)) as f32;
+            let right = inputs
+                .metrics
+                .column_edge(usize::from(x) + usize::from(cell.width))
+                as f32;
             *slot = Instance {
                 rect: [left, top, right - left, bottom - top],
                 fg: pack(paint.text, paint.coverage),
@@ -255,7 +316,11 @@ impl Scene {
         let cursor = grid.cursor();
         let slots = &mut self.instances[start..start + CURSOR_INSTANCES];
         slots.fill(Instance::default());
-        if !cursor.visible || cursor.x >= grid.cols() || cursor.y >= grid.rows() {
+        if !cursor.visible
+            || !inputs.overlay.cursor_shown()
+            || cursor.x >= grid.cols()
+            || cursor.y >= grid.rows()
+        {
             return;
         }
         let Metrics {

@@ -8,6 +8,7 @@ import type {
   RendererFontFace,
   RendererLocalFont,
   RendererLook,
+  RendererOverlay,
 } from "./contract.ts";
 
 /** Worker 全局里用到的部分（包按 DOM lib 编译，不引入 WebWorker lib 以免两套全局类型冲突）。 */
@@ -32,6 +33,11 @@ const IMMEDIATE_AFTER_MS = 1000 / 120;
 
 const CURSOR_CODES = { block: 0, bar: 1, underline: 2 } as const;
 
+/** 光标闪烁的半周期（与 CanvasRenderer 的 530ms 一致）。 */
+const BLINK_INTERVAL_MS = 530;
+
+const NONE = new Uint32Array(0);
+
 let renderer: WebRenderer | undefined;
 /** 设备还没建好时换来的画布：建好后再换上。 */
 let pendingCanvas: OffscreenCanvas | undefined;
@@ -41,7 +47,10 @@ let look: RendererLook | undefined;
 let scheduled = false;
 let lastDraw = Number.NEGATIVE_INFINITY;
 let failed = false;
-const pending: ArrayBuffer[] = [];
+/** 待应用的差分帧与交互图层，按收到的顺序（图层要配合同一时刻的网格尺寸）。 */
+const pending: (ArrayBuffer | RendererOverlay)[] = [];
+let blinkTimer: ReturnType<typeof setInterval> | undefined;
+let blinkOn = true;
 let pendingApplyMs = 0;
 /** 收到的消息数（含 init）；画一帧时记下，随 rendered 报回。 */
 let received = 0;
@@ -77,6 +86,49 @@ function applyLook(target: WebRenderer, next: RendererLook) {
   );
   target.setTheme(next.foreground, next.background, next.cursor, Uint32Array.from(next.palette));
   target.setCursor(CURSOR_CODES[next.cursorStyle], next.focused);
+  target.setSelectionColors(next.selectionBackground, next.selectionForeground);
+}
+
+/** 光标闪烁：只切光标实例的亮暗相再画一帧（格子不重建）。不闪时恒亮。 */
+function applyBlink(enabled: boolean) {
+  if (enabled === (blinkTimer !== undefined)) return;
+  if (blinkTimer !== undefined) clearInterval(blinkTimer);
+  blinkTimer = undefined;
+  blinkOn = true;
+  renderer?.setCursorBlink(true);
+  if (!enabled) return;
+  blinkTimer = setInterval(() => {
+    if (!renderer || disposed) return;
+    blinkOn = !blinkOn;
+    renderer.setCursorBlink(blinkOn);
+    schedule();
+  }, BLINK_INTERVAL_MS);
+}
+
+function applyOverlay(target: WebRenderer, overlay: RendererOverlay) {
+  const { history, selection, link, scrollbar, preedit } = overlay;
+  target.setOverlay(
+    history?.rows ?? 0,
+    history?.cells ?? NONE,
+    history?.text ?? "",
+    selection
+      ? Uint32Array.of(selection.startRow, selection.startCol, selection.endRow, selection.endCol)
+      : NONE,
+    link ? Uint32Array.of(link.row, link.startCol, link.endCol) : NONE,
+    scrollbar
+      ? Float32Array.of(
+          scrollbar.left,
+          scrollbar.trackTop,
+          scrollbar.trackHeight,
+          scrollbar.thumbTop,
+          scrollbar.thumbHeight,
+          scrollbar.opacity,
+          scrollbar.scrolled ? 1 : 0,
+        )
+      : new Float32Array(0),
+    preedit?.cells ?? NONE,
+    preedit?.text ?? "",
+  );
 }
 
 function fontKey(face: RendererFontFace) {
@@ -124,8 +176,12 @@ function applyLocalFonts(target: WebRenderer, fonts: readonly RendererLocalFont[
 
 function applyPending(target: WebRenderer) {
   const begin = performance.now();
-  for (let frame = pending.shift(); frame; frame = pending.shift()) {
-    target.applyFrame(new Uint8Array(frame));
+  for (let item = pending.shift(); item; item = pending.shift()) {
+    if (!(item instanceof ArrayBuffer)) {
+      applyOverlay(target, item);
+      continue;
+    }
+    target.applyFrame(new Uint8Array(item));
     pendingApplied += 1;
   }
   pendingApplyMs += performance.now() - begin;
@@ -200,6 +256,7 @@ async function start(canvas: OffscreenCanvas) {
   if (look) applyLook(renderer, look);
   if (pendingLocalFonts) applyLocalFonts(renderer, pendingLocalFonts);
   pendingLocalFonts = undefined;
+  renderer.setCursorBlink(blinkOn);
   post({ kind: "ready" });
   schedule();
 }
@@ -232,6 +289,7 @@ scope.addEventListener("message", (event) => {
     case "look":
       look = request.look;
       if (renderer) applyLook(renderer, look);
+      applyBlink(look.cursorBlink);
       void loadFonts(look.fonts);
       schedule();
       return;
@@ -254,8 +312,13 @@ scope.addEventListener("message", (event) => {
       applyLocalFonts(renderer, request.fonts);
       schedule();
       return;
+    case "overlay":
+      pending.push(request.overlay);
+      schedule();
+      return;
     case "dispose":
       disposed = true;
+      applyBlink(false);
       renderer?.free();
       renderer = undefined;
       scope.close();

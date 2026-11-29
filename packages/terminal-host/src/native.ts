@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  terminalControlStateSchema,
   terminalEndReasonSchema,
   terminalHostInfoSchema,
   type TerminalHostInfo,
@@ -39,10 +40,22 @@ const NATIVE_FILE = "terminal-host.node";
 /** 订阅结束的原因（见 `terminalEndReasonSchema`）。 */
 export type TerminalEndReason = Extract<TerminalHostMessage, { kind: "end" }>["reason"];
 
-/** 订阅推来的一件事：一份差分帧（ADR-0017 帧格式），或结束。 */
+/** 接管通道的状态（见 `terminalControlStateSchema`）。 */
+export type TerminalControlState = Extract<TerminalHostMessage, { kind: "control" }>["state"];
+
+/**
+ * 订阅推来的一件事：一份差分帧（ADR-0017 帧格式），或结束；SIGO-180 起还有接管通道的变化与每段输入的结果。
+ */
 export type NativeTerminalEvent =
   | { readonly kind: "frame"; readonly frame: Uint8Array }
-  | { readonly kind: "end"; readonly reason: TerminalEndReason };
+  | { readonly kind: "end"; readonly reason: TerminalEndReason }
+  | {
+      readonly kind: "control";
+      readonly state: TerminalControlState;
+      readonly automaticInput?: boolean;
+    }
+  | { readonly kind: "written"; readonly seq: number; readonly at: number }
+  | { readonly kind: "unsent"; readonly seq: number };
 
 /** 不接 core 的差分器：喂 VT 字节、取差分帧（契约测试与录制差分序列用）。 */
 export interface NativeScreenDiffer {
@@ -78,6 +91,16 @@ export interface NativeObservation {
   /** 拉取序号 `first` 起的 `count` 行历史，随下一批以页帧回（SIGO-181）。 */
   requestHistory(first: number, count: number): void;
   stats(): NativeObservationStats;
+  /** 接管（SIGO-180）：同一条 core 连接上以这个网格 attach active 通道；已接管时只改尺寸。 */
+  take(cols: number, rows: number): void;
+  /** 写一段输入（SIGO-180），结果以 `written` / `unsent` 事件按 `seq` 报回。 */
+  input(seq: number, bytes: Uint8Array): void;
+  /** 接管中改 PTY 尺寸（SIGO-180）。 */
+  resize(cols: number, rows: number): void;
+  /** 接管中报焦点（SIGO-180）。 */
+  focus(focused: boolean): void;
+  /** 放开接管（SIGO-180）。 */
+  release(): void;
 }
 
 /** 订阅选项（SIGO-181）。 */
@@ -122,11 +145,35 @@ function isNativeExports(exports: object): exports is NativeExports {
   );
 }
 
-/** 原生回调交来的事件也当外部输入：形状不对就当连接出错。 */
+function readSeq(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
+/** 原生回调交来的事件也当外部输入：形状不对就当连接出错。napi 把没有的字段给成 null 或不带。 */
 function readEvent(event: unknown): NativeTerminalEvent {
   if (typeof event === "object" && event !== null) {
     if ("frame" in event && event.frame instanceof Uint8Array)
       return { kind: "frame", frame: event.frame };
+    if ("written" in event && event.written != null) {
+      const seq = readSeq(event.written);
+      const at = "at" in event ? event.at : undefined;
+      if (seq !== undefined && typeof at === "number" && Number.isFinite(at))
+        return { kind: "written", seq, at };
+    }
+    if ("unsent" in event && event.unsent != null) {
+      const seq = readSeq(event.unsent);
+      if (seq !== undefined) return { kind: "unsent", seq };
+    }
+    if ("control" in event && event.control != null) {
+      const state = terminalControlStateSchema.safeParse(event.control);
+      const automatic = "automaticInput" in event ? event.automaticInput : undefined;
+      if (state.success)
+        return {
+          kind: "control",
+          state: state.data,
+          ...(typeof automatic === "boolean" && { automaticInput: automatic }),
+        };
+    }
     if ("end" in event) {
       const reason = terminalEndReasonSchema.safeParse(event.end);
       if (reason.success) return { kind: "end", reason: reason.data };

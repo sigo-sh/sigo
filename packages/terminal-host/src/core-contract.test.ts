@@ -77,7 +77,11 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
 
   /** core 自己读出的屏幕文字（去掉行尾空白与末尾空行，与镜像 text() 同一写法）。 */
   function coreScreen() {
-    const { text } = JSON.parse(run("read", address, "--json")) as { text: string };
+    return coreScreenOf(address);
+  }
+
+  function coreScreenOf(terminal: string) {
+    const { text } = JSON.parse(run("read", terminal, "--json")) as { text: string };
     const lines = text.split("\n").map((line) => line.trimEnd());
     while (lines.length && !lines.at(-1)) lines.pop();
     return lines.join("\n");
@@ -101,7 +105,7 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
       address,
       (event) => {
         if (event.kind === "end") ended = event.reason;
-        else {
+        else if (event.kind === "frame") {
           const frame = decodeScreenFrame(new Uint8Array(event.frame).buffer);
           frames.push(frame);
           mirror.apply(frame);
@@ -130,6 +134,73 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
     }
     expect(await until(() => ended !== undefined)).toBe(true);
     expect(ended).toBe("cancelled");
+  }, 30_000);
+
+  // SIGO-180：接管与这次按键连着发，Host 在同一条 core 连接上按序写——先按本窗格网格 attach active
+  // （PTY 尺寸随之改变），再写按键；放开后再输入不发出。程序收到 SIGWINCH 时报尺寸、每收到一行回显一行。
+  it("接管与按键连着发：PTY 先调整到本窗格网格再收到按键；放开后的输入报 unsent", async () => {
+    if (host.kind !== "loaded") throw new Error(host.reason);
+    writeFileSync(
+      join(root, "sized.py"),
+      [
+        "import os, signal, sys",
+        "def size(*_):",
+        "    cols, rows = os.get_terminal_size(0)",
+        "    sys.stdout.write('size %dx%d\\r\\n' % (cols, rows)); sys.stdout.flush()",
+        "signal.signal(signal.SIGWINCH, size)",
+        "size()",
+        "for line in sys.stdin:",
+        "    sys.stdout.write('got %s\\r\\n' % line.strip()); sys.stdout.flush()",
+      ].join("\n"),
+    );
+    const sized = JSON.parse(
+      run("run", "--bg", "--no-parent", "--no-notify", "python3", join(root, "sized.py")),
+    ) as { address: string };
+    run("wait", sized.address, "--output", "size");
+    const mirror = new ScreenMirror();
+    const events: unknown[] = [];
+    const observation = host.native.observeTerminal(
+      [env.HC_SOCKET ?? ""],
+      coreId,
+      sized.address,
+      (event) => {
+        if (event.kind === "frame")
+          mirror.apply(decodeScreenFrame(new Uint8Array(event.frame).buffer));
+        else events.push(event);
+      },
+    );
+    try {
+      expect(await until(() => mirror.text().includes("size"))).toBe(true);
+      const sentAt = Date.now();
+      observation.take(101, 31);
+      observation.input(1, new TextEncoder().encode("你好\r"));
+      expect(await until(() => mirror.text().includes("got 你好"))).toBe(true);
+      const text = mirror.text();
+      expect(text.indexOf("size 101x31")).toBeGreaterThan(-1);
+      expect(text.indexOf("size 101x31")).toBeLessThan(text.indexOf("got 你好"));
+      expect(events[0]).toMatchObject({ kind: "control", state: "active" });
+      const written = events[1] as { kind: string; seq: number; at: number };
+      expect(written).toMatchObject({ kind: "written", seq: 1 });
+      expect(written.at).toBeGreaterThanOrEqual(sentAt - 1);
+      expect(written.at).toBeLessThan(sentAt + 2_000);
+
+      // 接管中再改尺寸，走同一个 active 通道。
+      observation.resize(90, 25);
+      expect(await until(() => mirror.text().includes("size 90x25"))).toBe(true);
+
+      observation.release();
+      observation.input(2, new TextEncoder().encode("late\r"));
+      expect(
+        await until(() => events.some((event) => JSON.stringify(event).includes('"unsent"'))),
+      ).toBe(true);
+      expect(events.at(-1)).toEqual({ kind: "unsent", seq: 2 });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(mirror.text()).not.toContain("got late");
+      // 放开不改 PTY 尺寸：仍是最后一次接管的网格。
+      expect(coreScreenOf(sized.address)).toContain("size 90x25");
+    } finally {
+      observation.close();
+    }
   }, 30_000);
 
   it("core id 对不上或终端不存在时以 unavailable 结束", async () => {
@@ -162,7 +233,8 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
     let ended: TerminalEndReason | undefined;
     host.native.observeTerminal([env.HC_SOCKET ?? ""], coreId, short.address, (event) => {
       if (event.kind === "end") ended = event.reason;
-      else mirror.apply(decodeScreenFrame(new Uint8Array(event.frame).buffer));
+      else if (event.kind === "frame")
+        mirror.apply(decodeScreenFrame(new Uint8Array(event.frame).buffer));
     });
     expect(await until(() => ended !== undefined, 10_000)).toBe(true);
     expect(ended).toBe("closed");

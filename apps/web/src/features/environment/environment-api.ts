@@ -215,11 +215,15 @@ export async function setTerminalVisibility(
   return terminalControlEventSchema.parse(result);
 }
 
+/**
+ * 接管。`delegated`（SIGO-180）：输入与尺寸由桌面终端 Host 执行，Companion 只仲裁（只在本机工作台用）。
+ */
 export async function takeTerminalControl(
   client: EnvironmentClient,
   version: ControlVersion,
   grid: TerminalGrid,
   signal: AbortSignal,
+  { delegated = false }: { delegated?: boolean } = {},
 ) {
   const reply = await client.api
     .post("/api/terminal/control", {
@@ -227,11 +231,24 @@ export async function takeTerminalControl(
         streamId: version.streamId,
         generation: version.generation,
         grid,
+        ...(delegated && { delegated }),
       },
       signal,
     })
     .json();
   return controlReceiptSchema.parse(reply);
+}
+
+/** 委托接管期间经 Sigo 的输入（SIGO-180）：只让 Companion 更新接管记录，字节已由终端 Host 写出。 */
+export async function noteTerminalActivity(
+  client: EnvironmentClient,
+  version: ControlVersion & ControlReceipt,
+  signal: AbortSignal,
+): Promise<void> {
+  await client.api.post("/api/terminal/activity", {
+    json: { streamId: version.streamId, generation: version.generation, receipt: version.receipt },
+    signal,
+  });
 }
 
 export function sendTerminalCommand(

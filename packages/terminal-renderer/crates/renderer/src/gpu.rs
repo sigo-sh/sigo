@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 
 use crate::atlas::Atlas;
 use crate::color::Rgb;
-use crate::gpu_glyphs::GlyphPass;
-use crate::scene::{CURSOR_INSTANCES, Instance, Metrics, Scene, Update};
+use crate::gpu_glyphs::{GlyphPass, Layer};
+use crate::scene::{Instance, Metrics, Scene, Update};
 
 #[derive(Debug)]
 pub struct RenderError(pub String);
@@ -52,6 +52,8 @@ pub struct GpuRenderer {
     glyphs: GlyphPass,
     instances: wgpu::Buffer,
     instance_count: u32,
+    /// 格子实例数：之后的光标与图层实例画在字形之上。
+    cell_count: u32,
     /// 设备报上来的第一个未捕获错误（校验错误、设备丢失等），由调用方取走上报。
     error: Arc<Mutex<Option<String>>>,
 }
@@ -177,6 +179,7 @@ impl GpuRenderer {
             glyphs,
             instances,
             instance_count: 0,
+            cell_count: 0,
             error,
         }
     }
@@ -242,10 +245,17 @@ impl GpuRenderer {
             }
         }
         self.instance_count = u32::try_from(instances.len()).unwrap_or(u32::MAX);
+        self.cell_count = u32::try_from(scene.cell_count()).unwrap_or(u32::MAX);
         if update.glyphs {
             self.glyphs
-                .upload_instances(&self.device, &self.queue, scene.glyphs());
+                .upload_instances(&self.device, &self.queue, Layer::Cells, scene.glyphs());
         }
+        self.glyphs.upload_instances(
+            &self.device,
+            &self.queue,
+            Layer::Overlay,
+            scene.overlay_glyphs(),
+        );
     }
 
     /// 画一帧到 `target`（画面纹理，格式须是建管线时的 `format`）：清成主题底色，实例化绘制格子、字形、光标，
@@ -287,16 +297,18 @@ impl GpuRenderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            let cells = self.instance_count.saturating_sub(CURSOR_INSTANCES as u32);
+            // 格子 → 字形 → 光标与交互图层 → 图层上的字形（预编辑串）。
+            let cells = self.cell_count.min(self.instance_count);
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.bind_group, &[]);
             pass.set_vertex_buffer(0, self.instances.slice(..));
             pass.draw(0..4, 0..cells);
-            self.glyphs.draw(&mut pass);
+            self.glyphs.draw(&mut pass, Layer::Cells);
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.bind_group, &[]);
             pass.set_vertex_buffer(0, self.instances.slice(..));
             pass.draw(0..4, cells..self.instance_count);
+            self.glyphs.draw(&mut pass, Layer::Overlay);
         }
         self.queue.submit([encoder.finish()]);
     }
