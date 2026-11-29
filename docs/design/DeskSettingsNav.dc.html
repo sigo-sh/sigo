@@ -15,7 +15,7 @@
 body{margin:0}
 </style>
 </helmet>
-<nav aria-label="设置" class="{{themeClass}}" style="height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 0 8px; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
+<nav aria-label="设置" class="{{themeClass}}" style="height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 0 8px; background: var(--surface-card-dim); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
   <sc-for list="{{nav}}" as="n" hint-placeholder-count="5">
     <a href="{{n.href}}" aria-current="{{n.current}}" style="{{n.style}}">{{n.name}}</a>
   </sc-for>

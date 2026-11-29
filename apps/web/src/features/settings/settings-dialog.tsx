@@ -126,8 +126,8 @@ export function SettingsDialog() {
           showCloseButton={false}
           aria-describedby={undefined}
           className={cn(
-            // 画板 DeskAppearance / DeskDevices（决策 0039）：底色 ground，内容区的分组卡片才分得出层次。
-            "flex gap-0 overflow-hidden border-line-hair bg-surface-ground p-0 shadow-modal",
+            // 画板 DeskAppearance / DeskDevices（决策 0039）：底色 card-dim，比窗口 ground 亮一档，分组卡片 card 仍高一层。
+            "flex gap-0 overflow-hidden border-line-hair bg-surface-card-dim p-0 shadow-modal",
             "max-sm:top-0 max-sm:flex-col max-sm:rounded-none",
             "sm:h-170 sm:max-h-[calc(100dvh-4rem)] sm:max-w-240 sm:rounded-surface",
           )}
