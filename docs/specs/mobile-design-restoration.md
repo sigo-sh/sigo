@@ -6,15 +6,15 @@
 
 父票：[SIGO-202](https://multica.sigla.pro/sigo/issues/SIGO-202)。新票全部为 Backlog、未分配，不自动启动实现。
 
-| 阶段 | 子票 | 范围 |
-| --- | --- | --- |
-| 1 | SIGO-203 | 设计基准与 manifest 核实 |
-| 2 | SIGO-204 | iOS / Android Inbox 摘要卡 |
-| 2 | SIGO-205 | 手机终端详情页壳 |
-| 2 | SIGO-208 | 欢迎页示例与布局 |
-| 3 | SIGO-206 | 输入与终端按键栏 |
-| 4 | SIGO-207 | 断线画面与草稿 |
-| 5 | SIGO-209 | 截图与真实输入验收收口 |
+| 阶段 | 子票     | 范围                       |
+| ---- | -------- | -------------------------- |
+| 1    | SIGO-203 | 设计基准与 manifest 核实   |
+| 2    | SIGO-204 | iOS / Android Inbox 摘要卡 |
+| 2    | SIGO-205 | 手机终端详情页壳           |
+| 2    | SIGO-208 | 欢迎页示例与布局           |
+| 3    | SIGO-206 | 输入与终端按键栏           |
+| 4    | SIGO-207 | 断线画面与草稿             |
+| 5    | SIGO-209 | 截图与真实输入验收收口     |
 
 ## 审计依据与限制
 
@@ -22,14 +22,14 @@
 
 ## 已确认问题
 
-| 范围 | 实现证据 | 对照依据 | 结论 |
-| --- | --- | --- | --- |
-| Inbox | inbox/inbox-rows.tsx 的 ListItem 与 onLongPress | IOSInbox、AndroidInbox、决策 0036 | 未落地摘要卡与卡内回复键 |
-| 终端外壳 | sigo.tsx 的地址标题、Inbox/Spaces 按钮；terminal-observer.tsx 常驻地址/core/工具按钮 | IOSTerminal | 页面结构不同，implemented/零偏差不准确 |
-| 输入 | terminal-observer.tsx 的 Card、Input、文字发送按钮 | IOSTerminal、决策 0015 | 未接胶囊输入栏和展开按键栏 |
-| 断线 | terminal-observer.tsx 的 !failed 卸载终端、observing 条件隐藏输入区 | IOSStateReconnect | 未保留可见最后画面、时间与置灰草稿 |
-| 欢迎页 | account/account-screens.tsx 的 hero/actions | IOSStateEmpty | 缺静态示例摘要卡，演示入口没有能力支撑 |
-| Spaces | account/account-home.tsx、computer-screen.tsx | IOSSpaces、IPadSplit、GLOSSARY | 电脑列表不是 Space，已有 SIGO-201 覆盖能力补齐 |
+| 范围     | 实现证据                                                                             | 对照依据                          | 结论                                           |
+| -------- | ------------------------------------------------------------------------------------ | --------------------------------- | ---------------------------------------------- |
+| Inbox    | inbox/inbox-rows.tsx 的 ListItem 与 onLongPress                                      | IOSInbox、AndroidInbox、决策 0036 | 未落地摘要卡与卡内回复键                       |
+| 终端外壳 | sigo.tsx 的地址标题、Inbox/Spaces 按钮；terminal-observer.tsx 常驻地址/core/工具按钮 | IOSTerminal                       | 页面结构不同，implemented/零偏差不准确         |
+| 输入     | terminal-observer.tsx 的 Card、Input、文字发送按钮                                   | IOSTerminal、决策 0015            | 未接胶囊输入栏和展开按键栏                     |
+| 断线     | terminal-observer.tsx 的 !failed 卸载终端、observing 条件隐藏输入区                  | IOSStateReconnect                 | 未保留可见最后画面、时间与置灰草稿             |
+| 欢迎页   | account/account-screens.tsx 的 hero/actions                                          | IOSStateEmpty                     | 缺静态示例摘要卡，演示入口没有能力支撑         |
+| Spaces   | account/account-home.tsx、computer-screen.tsx                                        | IOSSpaces、IPadSplit、GLOSSARY    | 电脑列表不是 Space，已有 SIGO-201 覆盖能力补齐 |
 
 快速回复和设置未发现足以单开票的新增结构问题；仍需截图核对，不能据此宣称一致。
 
