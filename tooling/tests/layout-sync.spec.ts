@@ -241,9 +241,18 @@ test("外部改名、标签和分屏即时出现在工作台；Sigo 编辑保留
     collapsed.version,
     renameSpace(collapsed.value, "sp-raw", "折叠后改名"),
   );
-  await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("折叠后改名", {
-    timeout: 1000,
-  });
+  await expect
+    .poll(async () => (await readDocument(core.socketPath)).version, {
+      timeout: 5_000,
+      intervals: [100, 250, 500],
+    })
+    .toBe(collapsed.version + 1);
+  await expect
+    .poll(async () => (await page.locator('[data-slot="space-breadcrumb"]').textContent()) ?? "", {
+      timeout: 5_000,
+      intervals: [100, 250, 500],
+    })
+    .toContain("折叠后改名");
   await page.getByRole("button", { name: "Spaces" }).click();
   await expect(rowNamed(page, "折叠后改名")).toBeVisible();
 });

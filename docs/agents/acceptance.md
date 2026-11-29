@@ -98,6 +98,8 @@ unset HOME HC_SESSION HC_SOCKET XDG_RUNTIME_DIR XDG_CONFIG_HOME \
 
 一次性验收证据放在**主检出**仓库根的 `.scratch/<任务名>/`（已 gitignore），报告里写**绝对路径**。在 worktree 里工作时也写到主检出（`git rev-parse --git-common-dir` 的上一级），worktree 删除时它自己的 `.scratch/` 会一起消失。票务验收是例外：按 `implement-ticket` 写在当前 worktree 的 `.scratch/ticket/<ID>/`，由 `ticket cleanup` 归档到主检出。
 
+Playwright 用例的截图默认写到主检出的 `.scratch/ticket/<票号>/`：`tooling/tests/core-fixture.ts` 的 `evidenceDir()` 按 `git rev-parse --git-common-dir` 回到主检出并建目录，不写 `finally` 里会被删掉的临时根。需要别的目录时用 `SIGO_EVIDENCE_DIR=/abs/path` 覆盖；它优先于默认路径。
+
 每次验收至少记录：
 
 1. 结论：通过 / 不通过 / 部分通过；未执行的检查点标「未验证」，无对应行为的项目标「不适用」，只产计划时明确写「未执行：仅规划」。
@@ -126,6 +128,52 @@ SIGO_TEST_HC="$(command -v hc)" SIGO_TEST_DESKTOP=1 pnpm test
 - **协议夹具**：只在测试进程内复现 hc 线协议，不能证明真实协议兼容。
 
 夹具通过不等于真实 core 通过；未跑真实 core 时写明「仅夹具验证」。
+
+### 197/198 的默认覆盖与真实 core 边界
+
+以下纯逻辑在默认 `pnpm check` 的 Vitest 层就有断言，不需要设置 `SIGO_TEST_HC`：
+
+- `reorder-spaces` 按顺序重排、保留未知字段、顺序相同不写：`apps/companion/test/layout-intents.test.ts`。
+- 新 Space 的 folder 回退（目标目录不可用时退回主目录）和实际启动目录写进 `folder`：`apps/companion/test/create-terminal.test.ts`。
+- 没起名时按目录/检出自动命名，以及按检出归组、`spaceOrder`：`apps/web/src/features/workbench/computer-spaces.test.ts`。
+- 关闭窗格保留运行并只清最新文档里确实不再出现的共享标签：`apps/companion/test/close-release.test.ts`。
+
+仍只能由真实 core 证明的部分保留在 `tooling/tests/space-lifecycle.spec.ts`（一步新建时首个终端的真实 cwd、关闭保留后程序仍在跑、关页面后接续）和 `tooling/tests/space-worktree-groups.spec.ts`（真实工作树与 `git worktree list`、归组顺序写回、外部顺序收敛）。默认未设 `SIGO_TEST_HC` 时这些用例 skip，计入 skipped 而不是通过：
+
+```sh
+SIGO_TEST_HC="$(command -v hc)" pnpm exec playwright test \
+  --config tooling/tests/playwright.config.ts \
+  tooling/tests/space-lifecycle.spec.ts tooling/tests/space-worktree-groups.spec.ts
+```
+
+只跑单条时加 `-g "用例名"`。
+
+### 三个外部客户端（SIGO_TEST_THREE_CLIENTS）
+
+`SIGO_TEST_THREE_CLIENTS=1` 打开与外部客户端共用同一个 core 的用例：`space-lifecycle.spec.ts` 里的 Sigo + rodeo 终端，以及 `space-worktree-groups.spec.ts` 里的 Sigo + rodeo 终端和 Herdr App 单独收敛。后两条要求本机装有 `/Applications/Herdr.app` 和 `rodeo`；缺任一显式 skip 并写原因。
+
+```sh
+SIGO_TEST_HC="$(command -v hc)" SIGO_TEST_THREE_CLIENTS=1 pnpm exec playwright test \
+  --config tooling/tests/playwright.config.ts \
+  tooling/tests/space-lifecycle.spec.ts tooling/tests/space-worktree-groups.spec.ts
+```
+
+### 真实 hc machine（SIGO_TEST_MACHINE_SOCKET / SIGO_TEST_MACHINE）
+
+`tooling/tests/real-machine.spec.ts` 连已在隔离 core 上配置好的 `hc machine` 目标（目标机默认 Linux，落点 `/home/ubuntu`）。缺变量时用例显式 skip 并写原因，不算通过：
+
+- `SIGO_TEST_MACHINE_SOCKET`：带机器目标的隔离 core socket 绝对路径，必须属于本次隔离环境。
+- `SIGO_TEST_MACHINE`：`hc machine` 的名字，例如 `tx-accept`。
+- `SIGO_KEEP_MACHINE=1`（可选）：跳过目标机上的清理，留下本次建的终端和 Space 供 rodeo/Herdr 核对。
+
+```sh
+SIGO_TEST_MACHINE_SOCKET=/abs/isolated/herdr-core/core.sock \
+SIGO_TEST_MACHINE=tx-accept \
+pnpm exec playwright test --config tooling/tests/playwright.config.ts \
+  tooling/tests/real-machine.spec.ts
+```
+
+用例会在目标机上建/删终端、仓库和布局，只对隔离环境执行；报告写目标机、`hc --version`、是否清理。
 
 ## 浏览器信任边界
 

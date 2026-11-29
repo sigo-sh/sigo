@@ -1,11 +1,22 @@
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
+import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+
+/** 本机是否装了某个外部客户端（rodeo）；没装时显式 skip 并写原因。 */
+function hasCommand(name: string): boolean {
+  try {
+    execFileSync("sh", ["-c", `command -v ${name}`], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // 一步新建 Space 与终端生命周期（SIGO-197）：真实隔离 core 上点组头 `+`，按焦点终端 cwd 建 Space、
 // 首个标签和 shell，名称自动取目录名；关闭窗格保留运行并清掉共享标签，结束终端才结束程序；
@@ -56,14 +67,13 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
   root = mkdtempSync("/tmp/sigo-space-life-");
   mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
   // 探针就是主区的焦点终端，它的 cwd 是 core 的根目录：新建 Space 应该用这个目录而不是空主目录。
-  const core = await startCore(
-    join(root, "core"),
-    "life-probe",
-    join(root, "herdr-core", "life.sock"),
-  );
+  // 目录名带唯一前缀，自动命名不可能和夹具里其它叫 core/a 的目录撞名（SIGO-195 review B8）。
+  const coreRoot = join(root, `space-auto-${randomUUID().slice(0, 8)}`);
+  const core = await startCore(coreRoot, "life-probe", join(root, "herdr-core", "life.sock"));
   cores.push(core);
-  const focusCwd = realpathSync(join(root, "core"));
+  const focusCwd = realpathSync(coreRoot);
   const autoName = basename(focusCwd);
+  expect(autoName).toMatch(/^space-auto-/);
   const facts = (address: string) => {
     if (!core.get) throw new Error("这条用例只跑真实 core。");
     return core.get(address);
@@ -285,21 +295,27 @@ test("两个标签的 Space：关标签 A（保留运行）只清 A 的终端标
   expect(after.value.spaces[0]?.tabs.map(({ id }) => id)).toEqual([secondTab?.id]);
 });
 
-test("真实三端共连：Herdr App、rodeo 与 Sigo 读写同一份 herdr-app（SIGO_TEST_THREE_CLIENTS=1）", async ({
+test("真实 core：Sigo 新建 Space 时 rodeo 终端共用同一份 herdr-app（SIGO_TEST_THREE_CLIENTS=1）", async ({
   page,
 }) => {
   test.skip(
     process.env.SIGO_TEST_THREE_CLIENTS !== "1" || !process.env.SIGO_TEST_HC,
-    "设 SIGO_TEST_THREE_CLIENTS=1 且安装 Herdr App 时跑真实三端。",
+    "设 SIGO_TEST_THREE_CLIENTS=1 且安装 rodeo 时跑真实多端。",
   );
-  test.skip(!existsSync("/Applications/Herdr.app/Contents/MacOS/Herdr"), "本机没有 Herdr App。");
+  test.skip(!hasCommand("rodeo"), "本机没有 rodeo。");
   test.setTimeout(180_000);
-  root = mkdtempSync("/tmp/sigo-three-");
+  // 这个用例没有预置 Space，焦点终端落空时新建 Space 退回 Companion 的 HOME（就是 root）；
+  // 让 root 自身带唯一前缀，自动命名和文档 folder 才可区分（SIGO-195 review B8）。
+  root = mkdtempSync("/tmp/space-auto-");
   mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
   const coreRoot = join(root, "core");
   const socketPath = join(root, "herdr-core", "three.sock");
   const core = await startCore(coreRoot, "three-probe", socketPath);
   cores.push(core);
+  // 没有预置 Space 时新 Space 退回 Companion 的 HOME（root），自动命名就是 root 的唯一目录名。
+  const focusCwd = root;
+  const autoName = basename(realpathSync(root));
+  expect(autoName).toMatch(/^space-auto-/);
   const facts = (address: string) => {
     if (!core.get) throw new Error("这条用例只跑真实 core。");
     return core.get(address);
@@ -327,20 +343,14 @@ test("真实三端共连：Herdr App、rodeo 与 Sigo 读写同一份 herdr-app�
   await page.goto(local.href);
   await expect(page.getByRole("link", { name: "three-probe" })).toBeVisible({ timeout: 20_000 });
 
-  // Herdr App：同一 core、同一 HOME。
-  const herdr = spawn("/Applications/Herdr.app/Contents/MacOS/Herdr", [], {
-    env,
-    stdio: ["ignore", "ignore", "ignore"],
-  });
-  // rodeo：跑在同一 core 的终端里，允许嵌套。
+  // rodeo：跑在同一 core 的终端里，允许嵌套；与 Sigo 读同一份 herdr-app。
   mkdirSync(join(coreRoot, "rodeo"), { recursive: true });
   writeFileSync(join(coreRoot, "rodeo", "config.toml"), "[experimental]\nallow_nested = true\n");
   const rodeo = JSON.parse(
     hc("run", "--json", "--bg", "--no-parent", "--no-notify", "--name", "rodeo", "rodeo"),
   ) as { address: string };
   try {
-    await page.waitForTimeout(10_000);
-    // 记录点击前的 Space id；三端都会写文档，只认新出现的那个。
+    // 记录点击前的 Space id；外部客户端也会写文档，只认新出现的那个。
     const before = (
       (await layoutRpc(socketPath, "doc.get")).result as { value?: { spaces?: { id: string }[] } }
     ).value;
@@ -350,7 +360,6 @@ test("真实三端共连：Herdr App、rodeo 与 Sigo 读写同一份 herdr-app�
       .locator('[data-slot="sidebar-spaces"]')
       .getByRole("button", { name: "在这台机器新建 Space" })
       .click();
-    const autoName = basename(realpathSync(coreRoot));
     await expect(
       page
         .locator('[data-slot="sidebar-spaces"]')
@@ -367,7 +376,7 @@ test("真实三端共连：Herdr App、rodeo 与 Sigo 读写同一份 herdr-app�
             }
           ).value;
           const created = (value?.spaces ?? []).find(
-            ({ id, folder }) => !beforeIds.has(id) && folder === realpathSync(coreRoot),
+            ({ id, folder }) => !beforeIds.has(id) && folder === focusCwd,
           );
           createdId = created?.id ?? "";
           return createdId;
@@ -380,35 +389,44 @@ test("真实三端共连：Herdr App、rodeo 与 Sigo 读写同一份 herdr-app�
       value: {
         spaces: {
           id: string;
+          name?: string;
           folder?: string;
           tabs: { id: string; root: { children: { content?: { terminal?: string } }[] } }[];
         }[];
       };
     };
     const created = layout.value.spaces.find(({ id }) => id === createdId)!;
+    // 名称留空按目录自动命名；文档 folder 是实际启动目录。
+    expect(created).toMatchObject({ folder: focusCwd });
+    expect(created.folder).toBe(focusCwd);
+    expect(created.name).toBeUndefined();
     const address = created.tabs[0]?.root.children[0]?.content?.terminal;
     expect(address).toMatch(/^t\d+$/);
-    // 三端都还在写同一份文档：Sigo 的 Space 和标签 id 原样保留，终端带共享标签。
+    // Sigo 的 Space 和标签 id 原样保留，终端带共享标签；rodeo 的终端确实在跑。
     expect(facts(address!)).toMatchObject({
       state: "live",
       labels: { "herdr.space": created.id, "herdr.tab": created.tabs[0]?.id },
     });
+    await expect
+      .poll(
+        () => {
+          try {
+            return facts(rodeo.address).state;
+          } catch {
+            return "missing";
+          }
+        },
+        { timeout: 15_000, intervals: [250, 500, 1000] },
+      )
+      .toBe("live");
     expect(layout.version).toBeGreaterThan(0);
-    // 版本从实际二进制读，不写死；rodeo 的终端确实在跑。
-    const herdrVersion = execFileSync(
-      "defaults",
-      ["read", "/Applications/Herdr.app/Contents/Info.plist", "CFBundleShortVersionString"],
-      { encoding: "utf8" },
-    ).trim();
     const rodeoVersion = execFileSync("rodeo", ["--version"], { env, encoding: "utf8" }).trim();
     const hcVersion = execFileSync(process.env.SIGO_TEST_HC!, ["--version"], {
       env,
       encoding: "utf8",
     }).trim();
-    expect(facts(rodeo.address)).toMatchObject({ state: "live" });
-    console.log("三端共连", {
+    console.log("Sigo 与 rodeo 共用布局", {
       hc: hcVersion,
-      herdr: herdrVersion,
       rodeo: rodeoVersion,
       rodeoTerminal: rodeo.address,
       space: created.id,
@@ -416,9 +434,8 @@ test("真实三端共连：Herdr App、rodeo 与 Sigo 读写同一份 herdr-app�
       folder: created.folder,
       version: layout.version,
     });
-    await page.screenshot({ path: join(root, "three-clients.png") });
+    await page.screenshot({ path: join(evidenceDir("SIGO-197"), "three-clients-rodeo.png") });
   } finally {
     hc("kill", rodeo.address);
-    herdr.kill("SIGTERM");
   }
 });

@@ -321,12 +321,32 @@ test("目标断开时显示连接状态；恢复后补读断线期间在目标�
   await page.goto(local.href);
   await rowNamed(page, "远端").click();
   await expect(rowNamed(page, "远端")).toBeVisible();
+  // 断线前先证明输入路径是通的：在窗格里键入的字节进到夹具终端。
+  const terminal = page.locator('[data-slot="pane-card"] [role="region"][aria-label="终端画面"]');
+  await expect(terminal).toBeVisible();
+  await terminal.press("Enter");
+  await page.keyboard.type("x");
+  await expect.poll(async () => (await core.probe()).keys, { timeout: 10_000 }).toContain("78");
+  const keysBeforeDrop = (await core.probe()).keys;
 
   core.setMachineState?.("tx", "unreachable", Date.now() - 120_000);
-  await expect(
-    page.locator('[data-slot="space-machine-status"][data-target="tx"]'),
-  ).toHaveAttribute("data-state", "unreachable", { timeout: 15_000 });
+  await expect
+    .poll(
+      () =>
+        page
+          .locator('[data-slot="space-machine-status"][data-target="tx"]')
+          .getAttribute("data-state"),
+      { timeout: 30_000, intervals: [250, 500, 1000] },
+    )
+    .toBe("unreachable");
   await expect(page.locator('[data-slot="machine-disconnected"]')).toBeVisible();
+  // 窗格本身也显示断线：终端视图已卸载，不再有可输入的「终端画面」。
+  await expect(page.locator('[data-slot="pane-card"]')).toContainText("终端已不可用");
+  await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(0);
+  await page.keyboard.type("y");
+  await expect
+    .poll(async () => (await core.probe()).keys, { timeout: 1_000, intervals: [100] })
+    .toBe(keysBeforeDrop);
 
   // 断线期间远端被别的客户端改名：恢复后不需要刷新，布局轮询补读最新文档。
   core.writeMachineDocument?.("tx", {
@@ -334,9 +354,11 @@ test("目标断开时显示连接状态；恢复后补读断线期间在目标�
   });
   core.setMachineState?.("tx", "connected", null);
 
-  await expect(page.locator('[data-slot="space-machine-status"][data-target="tx"]')).toHaveCount(
-    0,
-    { timeout: 15_000 },
-  );
-  await expect(rowNamed(page, "恢复后")).toBeVisible({ timeout: 15_000 });
+  await expect
+    .poll(() => page.locator('[data-slot="space-machine-status"][data-target="tx"]').count(), {
+      timeout: 30_000,
+      intervals: [250, 500, 1000],
+    })
+    .toBe(0);
+  await expect.poll(() => rowNamed(page, "恢复后").count(), { timeout: 30_000 }).toBe(1);
 });

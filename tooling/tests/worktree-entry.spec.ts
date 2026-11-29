@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { layoutRpc, startCore } from "./core-fixture.ts";
+import { evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // SIGO-199：工作树入口。侧栏电脑组头列出当前 Space 实际仓库里的检出：
@@ -205,7 +205,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     await expect(choice(dialog, repo.feat)).toHaveAttribute("data-opened", "true");
     await expect(choice(dialog, repo.idle)).not.toHaveAttribute("data-opened", "true");
     await expect(dialog).toContainText(repo.idle);
-    const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
+    const evidence = evidenceDir("SIGO-199");
     await page.screenshot({ path: join(evidence, "worktree-entry-dialog.png") });
 
     // 进入已有 Space（当前停在第二个标签）：切回首标签并把焦点交给原终端，聚焦请求不残留。
@@ -329,7 +329,7 @@ test("工作树入口：非法名字和同名分支有提示；工作树已建�
     await expect(row(page, "sp-main").locator('[data-slot="space-branch"]')).toHaveText("main", {
       timeout: 20_000,
     });
-    const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
+    const evidence = evidenceDir("SIGO-199");
 
     const dialog = await openWorktrees(page);
     await dialog.getByRole("button", { name: "新建工作树" }).click();
@@ -390,7 +390,11 @@ test("工作树入口：非法名字和同名分支有提示；工作树已建�
     try {
       await local?.dispose();
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      try {
+        await core.stop();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
     }
   }
 });
@@ -434,7 +438,7 @@ test("工作树入口：已删目录的检出不回退到主目录，报错不�
       timeout: 20_000,
     });
     await expect(dialog.locator(`[data-worktree-path="${doomed}"]`)).toHaveCount(0);
-    const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
+    const evidence = evidenceDir("SIGO-199");
     await page.screenshot({ path: join(evidence, "worktree-entry-gone.png") });
     console.log("工作树入口：已删检出被拒", { doomed });
   } finally {
@@ -508,7 +512,7 @@ test.describe("真实 core", () => {
         timeout: 30_000,
       });
       await row(page, "sp-main").click();
-      const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
+      const evidence = evidenceDir("SIGO-199");
 
       // 已有 Space 的检出：进入原来的标签和终端，core 里的终端数量不变。
       const before = (JSON.parse(core("ls", "--json", "--all")) as { terminals: unknown[] })

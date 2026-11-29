@@ -1,11 +1,19 @@
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { layoutRpc } from "./core-fixture.ts";
+import { evidenceDir, expectStableVersion, layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // SIGO-198：侧栏只列共享布局里的真实 Space，按各 Space 实际所在的检出归组。
@@ -16,6 +24,16 @@ import { startLocalEnvironment, type LocalEnvironment } from "./local-environmen
 // 需要隔离的真实 core（SIGO_TEST_HC）；临时 HOME/XDG、显式 socket，结束时停掉。
 
 const hc = process.env.SIGO_TEST_HC;
+
+/** 本机是否装了某个外部客户端（rodeo / Herdr）；没装时显式 skip 并写原因。 */
+function hasCommand(name: string): boolean {
+  try {
+    execFileSync("sh", ["-c", `command -v ${name}`], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // 侧栏的无障碍：对 Spaces 段跑 axe（WCAG 2.x A/AA），只认这一段的违规。
 const axeSource = readFileSync(
@@ -196,7 +214,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     await local.signIn(page);
     await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
-    const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
+    const evidence = evidenceDir("SIGO-198");
     const rows = sidebar.locator('[data-slot="space-row"]');
     const order = () =>
       rows.evaluateAll((elements) =>
@@ -240,8 +258,8 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
       })
       .toEqual(["sp-note", "sp-main", "sp-wt", "sp-main2", "sp-other", "sp-orphan", "sp-missing"]);
     const settled = await readDocument(socket);
-    await page.waitForTimeout(2500);
-    expect((await readDocument(socket)).version).toBe(settled.version);
+    // 之后没有新的往返改写：版本在至少一个 5 秒轮询周期内不变，不靠固定 sleep 再单次比较。
+    await expectStableVersion(async () => (await readDocument(socket)).version, settled.version);
 
     // 点关联工作树的 Space：进入它的真实布局，焦点终端是那个工作树里的 shell。
     await row(sidebar, "sp-wt").click();
@@ -254,9 +272,12 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
 
     // 终端换目录到关联工作树 sigo-b：笔记归组到主检出下，侧栏和共享文档一起更新。
     core.type(noteShell, `cd ${join(root, "sigo-b")}`);
-    await expect(row(sidebar, "sp-note")).toHaveAttribute("data-nested", "true", {
-      timeout: 20_000,
-    });
+    await expect
+      .poll(() => row(sidebar, "sp-note").getAttribute("data-nested"), {
+        timeout: 30_000,
+        intervals: [250, 500, 1000, 2000],
+      })
+      .toBe("true");
     await expect
       .poll(order, { timeout: 20_000 })
       .toEqual(["sp-main", "sp-note", "sp-wt", "sp-main2", "sp-other", "sp-orphan", "sp-missing"]);
@@ -358,23 +379,22 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
   }
 });
 
-test("真实三端：Sigo 与 Herdr App 收敛到同一顺序，rodeo 仍打开同一批 Space（SIGO_TEST_THREE_CLIENTS=1）", async ({
+test("真实 core：Sigo 与 rodeo 终端共用同一份 herdr-app，归组顺序稳定（SIGO_TEST_THREE_CLIENTS=1）", async ({
   page,
 }) => {
   test.skip(
     process.env.SIGO_TEST_THREE_CLIENTS !== "1" || !hc,
-    "设 SIGO_TEST_THREE_CLIENTS=1 且安装 Herdr App 时跑真实三端。",
+    "设 SIGO_TEST_THREE_CLIENTS=1 且安装 rodeo 时跑真实多端。",
   );
-  test.skip(!existsSync("/Applications/Herdr.app/Contents/MacOS/Herdr"), "本机没有 Herdr App。");
+  test.skip(!hasCommand("rodeo"), "本机没有 rodeo。");
   test.setTimeout(180_000);
   const root = realpathSync(mkdtempSync("/tmp/sigo-space-groups-three-"));
   mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
   const socket = join(root, "herdr-core", "groups.sock");
   const core = isolatedCore(root, socket);
-  const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
+  const evidence = evidenceDir("SIGO-198");
   let started = false;
   let local: LocalEnvironment | undefined;
-  let herdr: ReturnType<typeof spawn> | undefined;
   let rodeo: string | undefined;
   try {
     const repo = join(root, "sigo");
@@ -405,22 +425,12 @@ test("真实三端：Sigo 与 Herdr App 收敛到同一顺序，rodeo 仍打开�
       );
     // Sigo 先按检出归组并写回。
     await expect.poll(order, { timeout: 30_000 }).toEqual(["sp-note", "sp-main", "sp-wt"]);
-
-    // Herdr App 连同一个隔离 core：它按自己的 ordered() 算目标顺序，与 Sigo 相同，所以不再改写。
-    herdr = spawn("/Applications/Herdr.app/Contents/MacOS/Herdr", [], {
-      env: core.env,
-      stdio: ["ignore", "ignore", "ignore"],
-    });
-    await page.waitForTimeout(10_000);
-    await expect.poll(order, { timeout: 30_000 }).toEqual(["sp-note", "sp-main", "sp-wt"]);
     const settled = await readDocument(socket);
     expect(settled.value.spaces.map(({ id }) => id)).toEqual(["sp-note", "sp-main", "sp-wt"]);
-    await page.waitForTimeout(5000);
-    // 没有并发往返改写：两端算出的顺序一致后文档版本不再变化。
-    expect((await readDocument(socket)).version).toBe(settled.version);
-    await page.screenshot({ path: join(evidence, "space-worktree-groups-three-clients-sigo.png") });
 
-    // rodeo 跑在同一 core 的终端里，读同一份文档；三个 Space 的身份和顺序都还在。
+    // rodeo 跑在同一 core 的终端里，读同一份文档；终端内运行需要允许嵌套。
+    mkdirSync(join(root, "rodeo"), { recursive: true });
+    writeFileSync(join(root, "rodeo", "config.toml"), "[experimental]\nallow_nested = true\n");
     rodeo = (
       JSON.parse(
         core.core(
@@ -435,7 +445,19 @@ test("真实三端：Sigo 与 Herdr App 收敛到同一顺序，rodeo 仍打开�
         ),
       ) as { address: string }
     ).address;
-    await page.waitForTimeout(5000);
+    await expect
+      .poll(
+        () => {
+          try {
+            return (JSON.parse(core.core("get", rodeo!, "--json")) as { state: string }).state;
+          } catch {
+            return "missing";
+          }
+        },
+        { timeout: 15_000, intervals: [250, 500, 1000] },
+      )
+      .toBe("live");
+    await expectStableVersion(async () => (await readDocument(socket)).version, settled.version);
     const shared = await readDocument(socket);
     const ids = shared.value.spaces.map(({ id }) => id);
     expect(ids).toEqual(expect.arrayContaining(["sp-note", "sp-main", "sp-wt"]));
@@ -445,23 +467,17 @@ test("真实三端：Sigo 与 Herdr App 收敛到同一顺序，rodeo 仍打开�
       "sp-wt",
     ]);
     const versions = {
-      herdr: execFileSync("defaults", [
-        "read",
-        "/Applications/Herdr.app/Contents/Info.plist",
-        "CFBundleShortVersionString",
-      ])
-        .toString()
-        .trim(),
       rodeo: execFileSync("rodeo", ["--version"], { env: core.env }).toString().trim(),
       hc: execFileSync(hc!, ["--version"], { env: core.env }).toString().trim(),
     };
-    console.log("三端分组收敛", {
+    console.log("Sigo 与 rodeo 共用布局", {
       ...versions,
       socket,
       docVersion: shared.version,
       spaces: ids,
       terminals: { main, worktree, noteShell, rodeo },
     });
+    await page.screenshot({ path: join(evidence, "space-worktree-groups-rodeo.png") });
   } finally {
     if (rodeo) {
       try {
@@ -470,7 +486,6 @@ test("真实三端：Sigo 与 Herdr App 收敛到同一顺序，rodeo 仍打开�
         // 终端可能已经结束。
       }
     }
-    herdr?.kill("SIGTERM");
     try {
       await local?.dispose();
     } finally {

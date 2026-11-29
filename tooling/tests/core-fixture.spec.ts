@@ -8,8 +8,8 @@ import { expect, test } from "@playwright/test";
 
 import { captureScreen, cleanUp, startCore } from "./core-fixture.ts";
 
-/** 对夹具发一条换行分隔的 JSON-RPC，回 result。 */
-async function rpc(socketPath: string, method: string, params: object) {
+/** 对夹具发一条换行分隔的 JSON-RPC，回完整回复（含 `result` 或 `error`）。 */
+async function rpcReply(socketPath: string, method: string, params: object) {
   const socket = createConnection(socketPath).setEncoding("utf8");
   try {
     socket.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) + "\n");
@@ -17,12 +17,17 @@ async function rpc(socketPath: string, method: string, params: object) {
     for await (const chunk of socket) {
       pending += chunk;
       const newline = pending.indexOf("\n");
-      if (newline >= 0) return JSON.parse(pending.slice(0, newline)).result;
+      if (newline >= 0) return JSON.parse(pending.slice(0, newline));
     }
     throw new Error("fixture did not reply");
   } finally {
     socket.destroy();
   }
+}
+
+/** 对夹具发一条换行分隔的 JSON-RPC，回 result。 */
+async function rpc(socketPath: string, method: string, params: object) {
+  return (await rpcReply(socketPath, method, params)).result;
 }
 
 test("协议夹具：terminal.rm 之后新开的终端不复用旧地址", async () => {
@@ -39,6 +44,38 @@ test("协议夹具：terminal.rm 之后新开的终端不复用旧地址", async
     });
     const third = await run();
     expect(new Set([first, second, third]).size).toBe(3);
+  } finally {
+    try {
+      await core.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("协议夹具：机器 unreachable 时 attach/get/label/run 都回 unavailable", async () => {
+  test.skip(!!process.env.SIGO_TEST_HC, "只守协议夹具；真实 core 的机器状态由 hc 给出。");
+  const root = mkdtempSync("/tmp/hb-fixture-machine-");
+  const core = await startCore(join(root, "core"), "fixture-probe", undefined, {
+    machines: [
+      {
+        name: "tx",
+        id: "machine-tx",
+        state: "unreachable",
+        terminals: [{ address: "t1", name: "remote shell", cwd: "/srv/app" }],
+      },
+    ],
+  });
+  try {
+    for (const [method, params] of [
+      ["terminal.get", { terminal: "tx/t1" }],
+      ["terminal.label", { terminal: "tx/t1", labels: { "herdr.space": "sp" } }],
+      ["terminal.run", { on: "tx", argv: ["/bin/sh"] }],
+      ["terminal.attach", { terminal: "tx/t1", cols: 80, rows: 24, observe: true }],
+    ] as const) {
+      const reply = await rpcReply(core.socketPath, method, params);
+      expect({ method, kind: reply.error?.data?.kind }).toEqual({ method, kind: "unavailable" });
+    }
   } finally {
     try {
       await core.stop();

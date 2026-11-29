@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { expect, test, type Locator } from "@playwright/test";
 
-import { layoutRpc } from "./core-fixture.ts";
+import { evidenceDir, layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 // F5a（SIGO-107）：环境服务（Companion）按 Space 的首个终端 cwd 推出所在仓库和检出，本机工作台的 Space 行显示
@@ -134,7 +134,7 @@ test("Space 行显示所在检出的分支和 ↓N，切分支、cwd 变化后�
     await local.signIn(page);
     await page.goto(local.href);
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
-    const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
+    const evidence = evidenceDir("SIGO-107");
 
     // 仓库 Space：所在检出的分支、落后 2；磁盘上的工作树没有 Space，侧栏只有这两个 Space。
     const sigo = row(sidebar, "sigo");
