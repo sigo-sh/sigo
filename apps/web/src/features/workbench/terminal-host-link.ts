@@ -1,0 +1,205 @@
+// 终端 Host 的观察链路（SIGO-179 / SIGO-181 / SIGO-191 / SIGO-193）：首个尺寸帧到达时挂上视图，把镜像的
+// 差分帧原样转给渲染器；历史、图片、控制、写回与剪贴板事件都接到视图与 HostInput 上。
+import type { ScreenMirror } from "@sigo/terminal-host/client";
+import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
+import { mountTerminalView, type TerminalView, type TerminalViewHost } from "@sigo/terminal-view";
+import type { TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
+import type { Dispatch, SetStateAction } from "react";
+
+import { latencyTracer } from "../dev-hud/dev-hud-runtime.ts";
+import { currentTerminalLook } from "../settings/terminal-appearance.ts";
+import { HostInput } from "./host-control.ts";
+import type { HostTerminalRoute } from "./host-terminal.ts";
+import { LocalEcho } from "./local-echo.ts";
+import { terminalClipboardWrite } from "./terminal-clipboard.ts";
+import { terminalViewHost } from "./terminal-gestures.ts";
+import type { InputFlow } from "./terminal-input-flow.ts";
+import {
+  cardSurface,
+  writable,
+  type ViewerConnection,
+  type ViewStatus,
+} from "./terminal-session-types.ts";
+
+export interface HostLinkPorts {
+  readonly viewer: ViewerConnection;
+  readonly signal: AbortSignal;
+  readonly flow: InputFlow;
+  /** 视图挂载的容器与尺寸来源。 */
+  readonly viewport: () => HTMLDivElement | null;
+  /** 画面容器；用 `[hidden]` 判断整个窗格是否藏起来了。 */
+  readonly host: () => HTMLDivElement | null;
+  readonly reference: TerminalReference;
+  /** 回看历史位置：键、恢复入口与用户滚动时的保存。 */
+  readonly history: {
+    readonly key: string | undefined;
+    restore(view: TerminalView): void;
+    onScroll(offset: number): void;
+  };
+  readonly retainCanvas: () => boolean;
+  readonly fontSize: () => number;
+  readonly setGrid: (grid: TerminalGrid | undefined) => void;
+  readonly setStatus: (status: ViewStatus) => void;
+  readonly setError: Dispatch<SetStateAction<string>>;
+  /** 首帧出来了（会话据此进入查看态、恢复滚动位置并按本端尺寸接管）。 */
+  readonly painted: () => void;
+  /** 流在窗格隐藏时结束：交给会话决定丢掉视图还是标记重连。 */
+  readonly expireHidden: () => void;
+}
+
+/**
+ * Host 路径（SIGO-179）：画面来自终端 Host 的差分帧，镜像交给视图画；尺寸帧即 core 的实际行列。
+ * SIGO-181：推帧跟随显示帧节拍；窗格隐藏时暂停订阅（不收帧，也就没有后台输出上限的问题），显示时恢复拿整屏；
+ * 回看历史由镜像按需向 Host 拉取。返回释放渲染器的回调（渲染器跟视图同生命周期，不随连接结束）。
+ */
+export function observeHostLink(
+  element: HTMLDivElement,
+  route: HostTerminalRoute,
+  renderer: TerminalRenderer,
+  takesBeforeArbitration: boolean,
+  ports: HostLinkPorts,
+): () => void {
+  const { viewer, signal, flow, history } = ports;
+  viewer.takesBeforeArbitration = takesBeforeArbitration;
+  const { mirror, subscription } = route.observe(
+    { coreId: ports.reference.coreId, address: ports.reference.address },
+    {
+      history() {
+        if (signal.aborted || !viewer.terminal) return;
+        viewer.terminal.refresh();
+        history.restore(viewer.terminal);
+      },
+      control(state) {
+        if (signal.aborted) return;
+        viewer.host?.onHostControl(state);
+        if (state === "unavailable") ports.setError("没能取得输入权，请重试。");
+      },
+      written: (seq, at) => viewer.host?.onWritten(seq, at),
+      images() {
+        if (!signal.aborted) viewer.terminal?.refresh();
+      },
+      clipboard(text) {
+        if (signal.aborted) return;
+        const allowed = terminalClipboardWrite(text, {
+          paneFocused: viewer.terminal?.hasFocus() ?? false,
+          windowFocused: document.hasFocus(),
+          visible: viewer.visible && !ports.host()?.closest("[hidden]"),
+        });
+        // 写失败（浏览器不给权限）不打扰用户：程序那边本来就收不到回执。
+        if (allowed !== undefined)
+          void navigator.clipboard?.writeText(allowed).catch(() => undefined);
+      },
+      unsent: (seq) => viewer.host?.onUnsent(seq),
+      frame(frame, _bytes, buffer) {
+        if (signal.aborted) return;
+        // 同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
+        renderer.pushFrame(buffer);
+        const grid = mirror.getDimensions();
+        const terminal = viewer.terminal;
+        if (frame.kind === "size") {
+          viewer.host?.onScreenResize();
+          ports.setGrid(grid);
+          if (terminal) terminal.resize(grid.cols, grid.rows);
+          return;
+        }
+        const tracer = latencyTracer();
+        const echoed = tracer.echo(viewer, performance.now());
+        // 预测回显（SIGO-191）先按新屏幕核对，视图 refresh 时与这一帧同一任务推出图层。
+        viewer.host?.onScreenFrame();
+        if (terminal) {
+          terminal.refresh();
+          history.restore(terminal);
+        } else {
+          ports.setGrid(grid);
+          mount(element, grid, mirror, renderer, terminalViewHost(subscription, mirror));
+        }
+        if (echoed.length) requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
+        ports.painted();
+      },
+      end(reason) {
+        if (signal.aborted) return;
+        if (!viewer.visible) ports.expireHidden();
+        if (reason === "unavailable") return ports.setStatus("unavailable");
+        ports.setStatus(reason === "closed" ? "closed" : "error");
+        viewer.disconnect();
+      },
+    },
+  );
+  viewer.hostFeed = subscription;
+  // 本地预测回显（SIGO-191）：往返高时才开（远程经中继）；桌面本机往返约 1ms，不会预测。
+  const echo = new LocalEcho(mirror, {
+    now: () => performance.now(),
+    setTimer: (run, ms) => setTimeout(run, ms),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    onChange: (prediction) => {
+      if (!signal.aborted) viewer.terminal?.setPrediction(prediction);
+    },
+  });
+  viewer.host = new HostInput(
+    subscription,
+    latencyTracer(),
+    {
+      accepted: (value) => flow.report(viewer, "accepted", value),
+      unsent: (value) => flow.report(viewer, "unsent", value),
+    },
+    echo,
+  );
+  signal.addEventListener("abort", () => echo.dispose(), { once: true });
+  if (!viewer.visible) subscription.pause();
+  signal.addEventListener("abort", subscription, { once: true });
+  return () => renderer.dispose();
+
+  /** 首个尺寸事件到达时挂上终端视图。挂上不抢焦点：用户点选或在视口按 Enter 后才进入键盘输入。 */
+  function mount(
+    target: HTMLDivElement,
+    grid: TerminalGrid,
+    model: ScreenMirror,
+    paint: TerminalRenderer,
+    host: TerminalViewHost,
+  ) {
+    const container = ports.viewport();
+    const { look, theme, fontFamily } = currentTerminalLook();
+    const view = mountTerminalView(target, {
+      ...grid,
+      appearance: { fontSize: ports.fontSize(), fontFamily, theme },
+      label: "终端输入",
+      // Host 路径：按键与鼠标发语义化事件，由 Host 按终端此刻的模式编码（SIGO-186）。
+      ...(model && { model, inputEvents: true }),
+      ...(paint && { renderer: paint }),
+      // 选区手势与回看搜索也交给 Host（SIGO-192，与 Ghostty 一致）。
+      host,
+    });
+    viewer.look = look;
+    // 视口留白（终端画布外的边距和横向滚动区）跟画布同底。
+    container?.style.setProperty("--surface-terminal", theme.background ?? "");
+    // 窗格卡片里，终端默认底色跟着卡片表面（决策 0023）：焦点切换整卡一起变亮。
+    const surface = cardSurface(container);
+    if (surface) {
+      view.setSurface(surface);
+      container?.style.setProperty("--surface-terminal", surface);
+    }
+    viewer.terminal = view;
+    view.setRetainCanvas(ports.retainCanvas());
+    view.setVisible(viewer.visible);
+    // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
+    // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
+    // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
+    view.on("input", ({ kind, data, at, key, mouse }) => {
+      if ((kind === "mouse" || kind === "wheel") && !writable(viewer)) return;
+      const event = key ? { key } : mouse ? { mouse } : undefined;
+      flow.sendRaw(viewer, data, kind === "key" ? at : undefined, event);
+    });
+    // 焦点上报（SIGO-193）：输入框得到 / 失去焦点交给 Host，程序开了 DEC 1004 时收到 CSI I / O。
+    view.on("focus", (focused) => viewer.host?.setFocus(focused));
+    reportCell(view);
+    if (history.key) view.on("scroll", ({ offset }) => history.onScroll(offset));
+    return view;
+  }
+
+  /** 格子的设备像素报给 Host（SIGO-193）：kitty 图片按它换算，接管时经 FACTS 告诉 core。 */
+  function reportCell(view: TerminalView) {
+    const { width, height } = view.cellSize;
+    const ratio = window.devicePixelRatio || 1;
+    viewer.hostFeed?.cell(width * ratio, height * ratio);
+  }
+}

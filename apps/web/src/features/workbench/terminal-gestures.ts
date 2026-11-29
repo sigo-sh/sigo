@@ -1,7 +1,6 @@
 import type { TerminalHostSelection } from "@sigo/terminal-host/client";
-import type { TerminalRange, TerminalViewHost } from "@sigo/terminal-view";
-
 import type { ScreenMirror, TerminalSubscription } from "@sigo/terminal-host/client";
+import type { TerminalRange, TerminalViewHost } from "@sigo/terminal-view";
 
 // 终端视图的选区手势与回看搜索（SIGO-192）交给终端 Host（libghostty-vt，与 Ghostty 一致）。视图按镜像行号说话，
 // Host 按历史序号说话，这里经镜像换算（React-free）。

@@ -1,0 +1,258 @@
+// 终端输入与接管（SIGO-180 / SIGO-186）：输入经 Host 端口排队、隐式接管、409 提示、获得注意时按本端尺寸
+// 接管；也处理 Control 事件对提示与本地持有状态的影射。视图与连接的装配在 terminal-session.ts。
+import type { TerminalControlEvent } from "@sigo/terminals/contract";
+import { MAX_TERMINAL_INPUT_BYTES } from "@sigo/terminals/contract";
+import { HTTPError } from "ky";
+import type { Dispatch, SetStateAction } from "react";
+
+import { latencyTracer } from "../dev-hud/dev-hud-runtime.ts";
+import { noteTerminalActivity, takeTerminalControl } from "../environment/environment-api.ts";
+import type { HostInput, HostInputEvent } from "./host-control.ts";
+import { notePortInput } from "./host-terminal.ts";
+import { undeliveredKey } from "./pane-status.ts";
+import {
+  hasAttention,
+  preferredGrid,
+  sameHolder,
+  writable,
+  type CommandResult,
+  type TakeoverNotice,
+  type ViewerConnection,
+} from "./terminal-session-types.ts";
+import { takeoverFailureMessage } from "./terminal-takeover.ts";
+
+export interface InputFlowPorts {
+  readonly viewport: () => HTMLDivElement | null;
+  /** 画面容器；用 `[hidden]` 判断整个窗格是否藏起来了。 */
+  readonly panel: () => HTMLDivElement | null;
+  readonly visible: () => boolean;
+  readonly setError: Dispatch<SetStateAction<string>>;
+  readonly setUndelivered: Dispatch<SetStateAction<string | undefined>>;
+  readonly setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
+  /** 把「此刻谁开着这个终端」报给工作台（在场投影，SIGO-115）。 */
+  readonly syncControl: (viewer: ViewerConnection) => void;
+}
+
+export class InputFlow {
+  readonly #ports: InputFlowPorts;
+
+  constructor(ports: InputFlowPorts) {
+    this.#ports = ports;
+  }
+
+  /**
+   * 持有输入权时按视口重发尺寸。`force`：同样的尺寸也再发一次。外部客户端（Herdr app、`hc attach`）
+   * 改了 PTY 尺寸时本机的租约还在、目标尺寸没变，不重发就拿不回来。
+   */
+  resize(viewer: ViewerConnection, element: HTMLElement, force = false): void {
+    if (!viewer.visible || !viewer.terminal || !writable(viewer) || !element.clientWidth) return;
+    const grid = preferredGrid(element, viewer.terminal);
+    if (!force && grid.cols === viewer.targetGrid?.cols && grid.rows === viewer.targetGrid.rows)
+      return;
+    viewer.targetGrid = grid;
+    viewer.host?.resize(grid);
+  }
+
+  /** 隐式接管（SIGO-180）：先让 Host 按本页尺寸接管，排队的输入紧跟着上同一条端口。 */
+  async acquire(viewer: ViewerConnection): Promise<void> {
+    const link = viewer.host;
+    if (!link) return;
+    return this.#acquireHostInput(viewer, link);
+  }
+
+  /** Host 路径上送一段输入；持有回执时顺带（节流）让 Companion 记一笔「经 Sigo 输入」。 */
+  send(
+    viewer: ViewerConnection,
+    link: HostInput,
+    value: string,
+    trace?: number,
+    event?: HostInputEvent,
+  ) {
+    // 语义化按键 / 鼠标（SIGO-186）由 Host 编码，渲染端不知道字节数，计一次输入、0 字节。
+    const bytes = event ? (link.sendEvent(event, value, trace), 0) : link.send(value, trace);
+    if (!event && !bytes) return;
+    notePortInput(bytes);
+    const { control, receipt } = viewer;
+    if (control && receipt && link.activityDue(performance.now()))
+      void noteTerminalActivity(viewer.client, { ...control, ...receipt }, viewer.signal).catch(
+        () => undefined,
+      );
+  }
+
+  /**
+   * 获得注意：按本端尺寸接管；已持有输入权时重发尺寸，把外部客户端改走的尺寸拿回来。
+   * 后台保留的视图（窗格不可见，ADR-0015）不接管。
+   */
+  claim(viewer: ViewerConnection): void {
+    const { viewport, panel } = this.#ports;
+    const element = viewport();
+    if (
+      !element ||
+      !viewer.visible ||
+      panel()?.closest("[hidden]") ||
+      !viewer.painted ||
+      !viewer.control ||
+      !hasAttention()
+    )
+      return;
+    if (writable(viewer)) return this.resize(viewer, element, true);
+    // 视口还没排好版（刚进入查看态、窄到放不下几格）：按它接管会把 PTY 改成 2×2，等下一次尺寸变化再接管。
+    const { width, height } = viewer.terminal?.cellSize ?? { width: 0, height: 0 };
+    if (!width || element.clientWidth < 16 + 4 * width || element.clientHeight < 16 + 2 * height) {
+      // 逐帧再看（最多约一秒），排好版就接管；仍放不下就等下一次尺寸变化。
+      viewer.attendOnResize = true;
+      const retries = (viewer.attendRetries ?? 0) + 1;
+      viewer.attendRetries = retries;
+      if (retries <= 60)
+        requestAnimationFrame(() => {
+          if (!viewer.signal.aborted && viewer.attendOnResize) this.claim(viewer);
+        });
+      return;
+    }
+    viewer.attendOnResize = false;
+    viewer.attendRetries = 0;
+    void this.acquire(viewer);
+  }
+
+  /** 送达结果：没送达的可见输入写进接管提示；已被接管时不再另弹错误。 */
+  report(viewer: ViewerConnection, result: CommandResult, value?: string): void {
+    const { setError, setUndelivered } = this.#ports;
+    if (result === "accepted") {
+      setUndelivered(undefined);
+      return;
+    }
+    const key = value === undefined ? undefined : undeliveredKey(value);
+    if (key) setUndelivered(key);
+    if (viewer.control?.owner === "other") return;
+    if (!viewer.signal.aborted) setError((current) => current || "输入没有发出。");
+  }
+
+  /**
+   * 视图送来的一段输入：能直接写就写，否则排队并隐式接管。松开（kitty 报事件类型用）不算输入，只在已持有
+   * 输入权时随手送出，不接管、不排队、不动提示。指针派生的输入由调用方保证只在本机持有输入权时送来。
+   */
+  sendRaw(viewer: ViewerConnection, value: string, keyAt?: number, event?: HostInputEvent): void {
+    const { visible, panel, setError, setUndelivered, setNotice } = this.#ports;
+    if (!visible() || !viewer.visible || panel()?.closest("[hidden]")) return;
+    if (event?.key?.action === "release") {
+      if (viewer.host?.canWrite()) this.send(viewer, viewer.host, value, undefined, event);
+      return;
+    }
+    if (!event && new TextEncoder().encode(value).byteLength > MAX_TERMINAL_INPUT_BYTES) {
+      setError("输入太长，分几次发。");
+      return;
+    }
+    setNotice(undefined);
+    setUndelivered(undefined);
+    const trace = keyAt === undefined ? undefined : latencyTracer().begin(viewer, keyAt);
+    // Host 路径：接管中直接投进端口；否则排队，接管时与「接管」连着发出（不等回执）。
+    if (viewer.host?.canWrite()) {
+      this.send(viewer, viewer.host, value, trace, event);
+      return;
+    }
+    if (viewer.pendingInput.length >= 64) {
+      latencyTracer().abandon(trace);
+      return;
+    }
+    viewer.pendingInput.push({
+      value,
+      ...(trace !== undefined && { trace }),
+      ...(event && { event }),
+    });
+    void this.acquire(viewer);
+  }
+
+  /** 控制事件：提示谁刚输入过、放开 Host 通道、清掉作废的回执，并按可见序号决定是否接管。 */
+  applyControl(viewer: ViewerConnection, event: TerminalControlEvent): void {
+    const { setError, setNotice, setUndelivered, syncControl } = this.#ports;
+    if ((event.visibilityRevision ?? 0) < viewer.visibilityRevision) return;
+    const previous = viewer.control;
+    const hadInput = viewer.inputHeld === true || previous?.owner === "self" || !!viewer.receipt;
+    const changed =
+      event.owner === "other" &&
+      previous !== undefined &&
+      (previous.owner !== "other" ||
+        previous.generation !== event.generation ||
+        !sameHolder(previous.holder, event.holder));
+    viewer.control = event;
+    // Host 路径：本机不再持有（别处接管、租约被收回）就放开 Host 的通道（SIGO-180）。
+    viewer.host?.onControl(event);
+    if (event.owner === "self") viewer.inputHeld = true;
+    if (changed) {
+      setNotice({ holder: event.holder, banner: hadInput });
+      // 提示条已经说明了，不再叠「输入没有发出」。
+      if (hadInput) setError("");
+      viewer.inputHeld = false;
+    } else if (event.owner !== "other") {
+      setNotice(undefined);
+      setUndelivered(undefined);
+    }
+    // 别人持有输入时，本地旧回执已经作废；留着会在下一次提示里误判「本机刚输入过」。
+    if (event.owner !== "self") {
+      delete viewer.receipt;
+      delete viewer.targetGrid;
+    }
+    syncControl(viewer);
+    if (viewer.visible && (event.visibilityRevision ?? 0) > (previous?.visibilityRevision ?? 0)) {
+      // 切回这个标签、服务端确认了新的可见序号：有排队输入就接管送出，没有也算获得注意（ADR-0016）。
+      if (viewer.pendingInput.length) void this.acquire(viewer);
+      else this.claim(viewer);
+    }
+  }
+
+  /**
+   * Host 路径上的隐式接管（SIGO-180）：先让 Host 按本页尺寸接管，排队的输入紧跟着上同一条端口，Host 按序
+   * 写给 core；同时向 Companion 委托接管，由它照常仲裁（代次、在场、收回别处的持有）。Companion 拒绝时放开
+   * Host 的通道，PTY 尺寸随之回到持有者那边（core 侧持有者重新接管会改回自己看着的尺寸，ADR-0015/0016）。
+   * 被拒时告诉用户这次输入到底有没有写进终端，不诱导重复输入。
+   */
+  async #acquireHostInput(viewer: ViewerConnection, link: HostInput) {
+    const element = this.#ports.viewport();
+    const { setError, syncControl } = this.#ports;
+    const control = viewer.control;
+    if (
+      viewer.taking ||
+      !viewer.visible ||
+      !control ||
+      (control.visibilityRevision ?? 0) < viewer.visibilityRevision ||
+      !viewer.terminal ||
+      !element?.clientWidth ||
+      viewer.signal.aborted
+    )
+      return;
+    viewer.taking = true;
+    const revision = viewer.visibilityRevision;
+    const queued = viewer.pendingInput.splice(0);
+    const forAttention = !queued.length;
+    if (!forAttention) setError("");
+    const grid = preferredGrid(element, viewer.terminal);
+    link.take(grid, control.generation);
+    viewer.targetGrid = grid;
+    const sentBefore = link.sent;
+    for (const { value, trace, event } of queued) this.send(viewer, link, value, trace, event);
+    try {
+      const receipt = await takeTerminalControl(viewer.client, control, grid, viewer.signal, {
+        delegated: true,
+      });
+      if (viewer.signal.aborted || !link.attached) return;
+      viewer.receipt = receipt;
+      viewer.inputHeld = true;
+      if (viewer.visible && viewer.visibilityRevision === revision) syncControl(viewer);
+    } catch (error) {
+      if (viewer.signal.aborted) return;
+      link.release();
+      if (viewer.targetGrid === grid) delete viewer.targetGrid;
+      // 获得注意的那次接管失败不提示，除非期间用户已经输入过。
+      if (forAttention && link.sent === sentBefore) return;
+      setError(
+        takeoverFailureMessage(
+          error instanceof HTTPError && error.response.status === 409,
+          viewer.takesBeforeArbitration,
+        ),
+      );
+    } finally {
+      viewer.taking = false;
+      if (viewer.visible && viewer.pendingInput.length) void this.acquire(viewer);
+    }
+  }
+}

@@ -77,6 +77,9 @@ export function terminalLook(appearance: Appearance, theme: ResolvedTheme) {
   return terminalPaletteName(appearance.terminalScheme, theme);
 }
 
+/** 终端当前配色（调色板名）：变化时要重连，按新配色重放输出。 */
+export type TerminalLook = ReturnType<typeof terminalLook>;
+
 export function currentTerminalPalette(appearance: Appearance, theme: ResolvedTheme) {
   return terminalPalette(appearance.terminalScheme, theme);
 }

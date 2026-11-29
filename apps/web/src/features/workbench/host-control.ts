@@ -3,6 +3,7 @@ import type {
   TerminalKeyEvent,
   TerminalMouseEvent,
 } from "@sigo/terminal-host/client";
+import type { TerminalSubscription } from "@sigo/terminal-host/client";
 import {
   MAX_TERMINAL_INPUT_BYTES,
   type TerminalControlEvent,
@@ -10,7 +11,6 @@ import {
 } from "@sigo/terminals/contract";
 
 import type { LatencyTracer } from "../dev-hud/latency-trace.ts";
-import type { TerminalSubscription } from "@sigo/terminal-host/client";
 import type { LocalEcho } from "./local-echo.ts";
 
 // 终端 Host 路径上的输入与接管（SIGO-180，ADR-0017「输入与接管走端口」）：按键、粘贴、尺寸经订阅的那条
