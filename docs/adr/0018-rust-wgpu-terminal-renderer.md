@@ -37,3 +37,4 @@ status: accepted
 - WebKit 的 Worker 画布关不掉 CoreText 笔画加粗；SIGO-184 起拉丁字形由 swash 光栅，两个浏览器逐像素相同，只剩浏览器字体栈回退的字形（中日韩、emoji）受影响。
 - 桌面验收读画面改读渲染器画上的视口文字（`readText`，Worker 用网格与图层拼出，常驻开发埋点 `window.sigoTerminalHost.screenText`），不再靠拦截 2D 画布的 `fillText`。它证明的是「Worker 画的那份网格里有什么」，像素层面的正确性由 `render.test.ts` / `panes.test.ts` 的逐格并排比较负责。
 - 主线程仍保留一份屏幕镜像给输入层读终端模式、光标与选区文字；它只应用差分帧，不绘制。差分帧在主线程与 Worker 各解码一次，Host 端口直通 Worker 留给 SIGO-183/187 评估。
+- **原生 Metal 形态（SIGO-190）**：原型做了、同机测了按键到像素，原生画布没有比 Worker 里的 WebGPU 版快一帧，不采用，见 [ADR-0019](./0019-macos-native-canvas-prototype.md)。crate 的平台无关分层（grid / scene / atlas / font / gpu）在原型里原样复用，这一层设计不变。

@@ -21,6 +21,8 @@ import ScreenCaptureKit
 struct Options {
   var preflight = false
   var bundleId = ""
+  // 指定进程（同一 bundle id 有多个实例时，如日常 Electron 与本次起的 Electron；SIGO-190）
+  var pid: pid_t? = nil
   var samples = 120
   var warmup = 5
   var windowSize = CGSize(width: 1200, height: 800)
@@ -55,6 +57,7 @@ func parseOptions() -> Options {
     switch a {
     case "--preflight": o.preflight = true
     case "--bundle-id": o.bundleId = next(a)
+    case "--pid": o.pid = pid_t(int(a))
     case "--samples": o.samples = int(a)
     case "--warmup": o.warmup = int(a)
     case "--settle-ms": o.settleMs = int(a)
@@ -222,7 +225,10 @@ func sleepMs(_ ms: Int) async { try? await Task.sleep(nanoseconds: UInt64(ms) * 
 func waitQuiet(_ sink: FrameSink, settleMs: Int) async {
   let deadline = nowNs() + 3_000_000_000
   while nowNs() < deadline {
-    if nowNs() - sink.snapshot().lastFrameNs >= UInt64(settleMs) * 1_000_000 { return }
+    // displayTime 是该帧预定上屏的时刻，可能晚于现在：先比大小再减，免得 UInt64 下溢陷阱（SIGO-190 修）
+    let now = nowNs()
+    let last = sink.snapshot().lastFrameNs
+    if now > last && now - last >= UInt64(settleMs) * 1_000_000 { return }
     await sleepMs(10)
   }
 }
@@ -238,11 +244,13 @@ struct Capture {
       ])
       return
     }
-    guard !o.bundleId.isEmpty else { fail("缺 --bundle-id") }
+    guard !o.bundleId.isEmpty || o.pid != nil else { fail("缺 --bundle-id 或 --pid") }
     guard CGPreflightScreenCaptureAccess() else { fail("没有屏幕录制权限") }
     guard AXIsProcessTrusted() else { fail("没有辅助功能权限") }
-    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: o.bundleId).first else {
-      fail("\(o.bundleId) 没在运行，先打开终端并停在 shell 提示符")
+    let found = o.pid.flatMap { NSRunningApplication(processIdentifier: $0) }
+      ?? NSRunningApplication.runningApplications(withBundleIdentifier: o.bundleId).first
+    guard let app = found else {
+      fail("\(o.pid.map { "进程 \($0)" } ?? o.bundleId) 没在运行，先打开终端并停在 shell 提示符")
     }
     app.activate()
     await sleepMs(500)
@@ -292,6 +300,21 @@ struct Capture {
 
     for index in 0..<(o.warmup + o.samples) {
       // 防止把按键打进别的应用：每次注入前确认目标仍在最前
+      // 别的应用短暂抢走前台（同机并行跑的桌面测试开关窗口）时，先被动等它把前台还回来（最多 60 秒，不去抢，
+      // 免得打断别人的测试），还不回来再激活一次目标。注入前的判断不变：只在目标在最前时发键（SIGO-190）。
+      if NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
+        var waited = 0
+        while waited < 120 && NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
+          await sleepMs(500)
+          waited += 1
+        }
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
+          app.activate()
+          await sleepMs(500)
+        }
+        FileHandle.standardError.write(Data("k2p-capture: 第 \(index) 次前目标失去前台，等了 \(waited / 2) 秒\n".utf8))
+        await sleepMs(300)
+      }
       guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
         try? await stream.stopCapture()
         fail("目标应用不在最前，已停止（第 \(index) 次）")
@@ -304,6 +327,16 @@ struct Capture {
       let frames = sink.end()
       if index >= o.warmup {
         emit(["type": "sample", "index": index - o.warmup, "keyDownAt": keyDownAt, "frames": frames])
+      }
+      // 退格同样只在目标在最前时发（等它回来；拿不回就停止，别把退格打进别的应用）
+      var erasable = 0
+      while erasable < 120 && NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier {
+        await sleepMs(500)
+        erasable += 1
+      }
+      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+        try? await stream.stopCapture()
+        fail("目标应用不在最前，已停止（第 \(index) 次退格前）")
       }
       postKey(o.eraseKeyCode)
       await waitQuiet(sink, settleMs: o.settleMs)

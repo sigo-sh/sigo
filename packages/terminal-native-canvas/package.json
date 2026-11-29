@@ -1,0 +1,23 @@
+{
+  "name": "@sigo/terminal-native-canvas",
+  "version": "0.1.0",
+  "private": true,
+  "description": "macOS 原生画布原型（SIGO-190，默认不启用）：Electron 主进程里嵌 NSView + CAMetalLayer，用终端渲染器的原生 Metal 形态画屏幕差分，CADisplayLink 驱动，NSTextInputClient 收键。node 入口只在 Electron 主进程里用。",
+  "type": "module",
+  "exports": {
+    "./node": "./dist/node.js"
+  },
+  "scripts": {
+    "build": "tsdown && node scripts/build.ts",
+    "types:check": "tsc --noEmit",
+    "rust:check": "node scripts/rust-check.ts",
+    "prototype": "node scripts/prototype.ts"
+  },
+  "devDependencies": {
+    "@sigo/terminal-host": "workspace:*",
+    "@sigo/typescript-config": "workspace:*",
+    "@types/node": "^24.0.0",
+    "electron": "45.4.1",
+    "vitest": "5.1.1"
+  }
+}
