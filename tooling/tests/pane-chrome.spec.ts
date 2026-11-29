@@ -159,12 +159,10 @@ async function checkPanes(page: Page, core: Core, terminals: { ask: string; plai
   await expect(sidebar.getByLabel("1 项等你处理")).toBeVisible();
   await expect(ask.locator('[data-slot="pane-attention"]')).not.toContainText("还有");
 
-  // 输入即接管：ask 里按一个键，PTY 按窗格尺寸重排，标题栏写出的行列与 `hc get` 一致。
-  const openedGrid = core.grid(terminals.ask);
+  // 打开即按窗格尺寸接管（ADR-0016），按键直接送达；标题栏写出的行列与 `hc get` 一致。
   const output = ask.getByRole("region", { name: "终端画面" });
   await output.press("Enter");
   await page.keyboard.type("x");
-  await expect.poll(() => core.grid(terminals.ask), { timeout: 15_000 }).not.toBe(openedGrid);
   await expect
     .poll(
       async () =>

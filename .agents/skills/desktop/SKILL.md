@@ -103,7 +103,7 @@ bash tooling/accept/isolated-core.sh desktop "$ROOT"
 ## 4. 定向验收步骤
 
 1. **本机发现**：窗口打开后落在 `/computers/<本机环境 id>`（桌面没有「我的电脑」页，`/` 直接转到本机工作台），`Terminals` 区域列出 `acceptance-probe` 和 `other-terminal`。验收环境不配 `SIGO_RELAY_ORIGIN`（或指向不可达地址），列表仍应出现，证明离线也能用。
-2. **查看**：点击终端名，进入 `/computers/<本机环境 id>/terminals/<core id>/<终端地址>`，打开、聚焦、滚动都不改 PTY 尺寸，没有键入前探针 `grid` 不变。核对画面里的 `KEYS[...]` 与探针 `keys` 一致。
+2. **查看**：点击终端名，进入 `/computers/<本机环境 id>/terminals/<core id>/<终端地址>`，打开即按本窗格尺寸接管（ADR-0016），没有键入前探针 `grid` 变成本窗格行列、`keys` 为空；滚动不改 PTY 尺寸。核对画面里的 `KEYS[...]` 与探针 `keys` 一致。
 3. **接管**：接管是隐式的（SIGO-116），没有接管按钮和只读标签；在终端里第一次键入、粘贴或从草稿发送时自动接管，先把 PTY 调整到本窗格再送出这次输入。接管时 PTY 尺寸随窗格变化，探针 `grid` 应更新，`pid` 保持不变。
 4. **输入**：在 `终端画面` 上按 Enter 进入键盘输入，键入字符后核对探针 `keys` 的十六进制；按 Shift+Escape 回到输出导航。
 5. **中文草稿**：取得控制权后在 `Reply draft` 用输入法编辑。候选确认的回车只确认候选，草稿值变化但探针 `keys` 仍为空；再按一次回车才提交，探针应收到完整 UTF-8 字节加回车（`你好\r` = `e4bda0e5a5bd0d`）。

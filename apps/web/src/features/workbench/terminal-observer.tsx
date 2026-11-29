@@ -90,6 +90,8 @@ interface ViewerConnection extends ViewerCommands {
   pendingInput: string[];
   /** 正在请求隐式接管；期间的输入继续排队。 */
   taking?: boolean;
+  /** 第一帧已画出。之前不接管：先按字宽算行列，也免得在画面出来前改尺寸。 */
+  painted?: boolean;
   /** 本机最近一次确实拿到过输入权；别处接管时中间那条「无人操作」不清掉它，用来决定提示条是否出现。 */
   inputHeld?: boolean;
 }
@@ -103,6 +105,15 @@ function sameHolder(left: ControlHolder | undefined, right: ControlHolder | unde
 function cardSurface(container: HTMLElement | null) {
   const card = container?.closest<HTMLElement>('[data-slot="pane-card"]');
   return card ? getComputedStyle(card).getPropertyValue("--pane-card-surface").trim() : "";
+}
+
+/**
+ * 这一端正被看着：页面在前台、窗口有焦点。获得注意时按本端尺寸接管（GLOSSARY「接管」，ADR-0016），
+ * 同 tmux 的 `window-size latest`：尺寸跟最近被看着的一端走，看着的那一端不留白。
+ * 窗格本身还要可见（后台保留的标签不算，ADR-0015），由调用方另查。
+ */
+function hasAttention() {
+  return document.visibilityState === "visible" && document.hasFocus();
 }
 
 /** 接管后终端铺满视口：视口由窗格区撑开（不限高），行列按视口内尺寸和字宽算。 */
@@ -213,10 +224,15 @@ export function TerminalObserver({
     reportViewers(viewer.visible ? (viewer.control?.viewers ?? []) : []);
   }
 
-  function resizeViewer(viewer: ViewerConnection, element: HTMLElement) {
+  /**
+   * 持有输入权时按视口重发尺寸。`force`：同样的尺寸也再发一次。外部客户端（Herdr app、`hc attach`）
+   * 改了 PTY 尺寸时本机的租约还在、目标尺寸没变，不重发就拿不回来。
+   */
+  function resizeViewer(viewer: ViewerConnection, element: HTMLElement, force = false) {
     if (!viewer.visible || !viewer.terminal || !canWrite(viewer) || !element.clientWidth) return;
     const grid = preferredGrid(element, viewer.terminal);
-    if (grid.cols === viewer.targetGrid?.cols && grid.rows === viewer.targetGrid.rows) return;
+    if (!force && grid.cols === viewer.targetGrid?.cols && grid.rows === viewer.targetGrid.rows)
+      return;
     viewer.targetGrid = grid;
     void enqueueCommand(viewer, { kind: "resize", ...grid }).then((result) => {
       if (result !== "accepted" && viewer.targetGrid === grid) delete viewer.targetGrid;
@@ -238,7 +254,10 @@ export function TerminalObserver({
     }
   }
 
-  /** 第一次输入时隐式接管：先按本页尺寸接管，拿到回执后再送出排队的输入。 */
+  /**
+   * 隐式接管：先按本页尺寸接管，拿到回执后再送出排队的输入。输入或获得注意时调用；
+   * 获得注意的那次没有排队输入，接管失败不提示（下次获得注意或输入时再来）。
+   */
   async function acquireInput(viewer: ViewerConnection) {
     const element = viewport.current;
     if (
@@ -253,7 +272,7 @@ export function TerminalObserver({
       return;
     viewer.taking = true;
     const revision = viewer.visibilityRevision;
-    setOperationError("");
+    if (viewer.pendingInput.length) setOperationError("");
     const grid = preferredGrid(element, viewer.terminal);
     try {
       const receipt = await takeTerminalControl(viewer.client, viewer.control, grid, viewer.signal);
@@ -265,7 +284,12 @@ export function TerminalObserver({
       syncControl(viewer);
       flushInput(viewer);
     } catch (error) {
-      if (viewer.signal.aborted || !viewer.visible || viewer.visibilityRevision !== revision)
+      if (
+        viewer.signal.aborted ||
+        !viewer.visible ||
+        viewer.visibilityRevision !== revision ||
+        !viewer.pendingInput.length
+      )
         return;
       setOperationError(
         error instanceof HTTPError && error.response.status === 409
@@ -277,6 +301,25 @@ export function TerminalObserver({
       if (viewer.visibilityRevision !== revision && viewer.visible && viewer.pendingInput.length)
         void acquireInput(viewer);
     }
+  }
+
+  /**
+   * 获得注意：按本端尺寸接管；已持有输入权时重发尺寸，把外部客户端改走的尺寸拿回来。
+   * 后台保留的视图（窗格不可见，ADR-0015）不接管。
+   */
+  function claimSize(viewer: ViewerConnection) {
+    const element = viewport.current;
+    if (
+      !element ||
+      !viewer.visible ||
+      host.current?.closest("[hidden]") ||
+      !viewer.painted ||
+      !viewer.control ||
+      !hasAttention()
+    )
+      return;
+    if (canWrite(viewer)) resizeViewer(viewer, element, true);
+    else void acquireInput(viewer);
   }
 
   function reportInput(viewer: ViewerConnection, result: CommandResult, value?: string) {
@@ -327,12 +370,11 @@ export function TerminalObserver({
       delete viewer.targetGrid;
     }
     syncControl(viewer);
-    if (
-      viewer.visible &&
-      viewer.pendingInput.length &&
-      (event.visibilityRevision ?? 0) > (previous?.visibilityRevision ?? 0)
-    )
-      void acquireInput(viewer);
+    if (viewer.visible && (event.visibilityRevision ?? 0) > (previous?.visibilityRevision ?? 0)) {
+      // 切回这个标签、服务端确认了新的可见序号：有排队输入就接管送出，没有也算获得注意（ADR-0016）。
+      if (viewer.pendingInput.length) void acquireInput(viewer);
+      else claimSize(viewer);
+    }
   }
 
   function syncVisibility(viewer: ViewerConnection, streamId: string) {
@@ -399,6 +441,7 @@ export function TerminalObserver({
   }, [visible]);
   const startExited = useEffectEvent(() => exited);
   const updateSize = useEffectEvent(resizeViewer);
+  const attend = useEffectEvent(claimSize);
   const currentFontSize = useEffectEvent(() => fontSize);
   const sendRawInput = useEffectEvent((viewer: ViewerConnection, value: string) => {
     if (!visible || !viewer.visible || host.current?.closest("[hidden]")) return;
@@ -460,6 +503,16 @@ export function TerminalObserver({
         if (container) updateSize(viewer, container);
       }, 120);
     }
+    /**
+     * 窗口重新获得焦点、页面回到前台：按本端尺寸接管。只在切换这一下，不轮询；窗格尺寸变化不算
+     * （被接手后标题栏下挂提示条也会改窗格高度，算了就会抢回来）。
+     */
+    function onAttention() {
+      attend(viewer);
+    }
+    function onVisibility() {
+      if (document.visibilityState === "visible") onAttention();
+    }
     const resizeObserver = new ResizeObserver(scheduleResize);
     function observeSize(visible: boolean) {
       if (visible && container) {
@@ -472,6 +525,9 @@ export function TerminalObserver({
       }
     }
     observeSize(viewer.visible);
+    // 隐藏的保留视图也挂着：接管时另查窗格可见（claimSize）。
+    window.addEventListener("focus", onAttention);
+    document.addEventListener("visibilitychange", onVisibility);
 
     function endConnection() {
       controller.abort();
@@ -533,7 +589,6 @@ export function TerminalObserver({
     async function observe(element: HTMLDivElement) {
       const engine = await terminalEngine();
       if (signal.aborted) return;
-      let painted = false;
       let hiddenBytes = 0;
       let hiddenSince = 0;
       for await (const event of terminalEvents(
@@ -545,8 +600,12 @@ export function TerminalObserver({
         if (signal.aborted) break;
         const terminal = viewer.terminal;
         if (event.kind === "control") {
+          const first = !viewer.control;
           noteControl(viewer, event);
           scheduleResize();
+          // 窗格刚挂上（打开、切到这个标签）就是获得注意；之后的控制事件（别处接手）不抢回。
+          // 画面还没出来时等第一帧再接管（要按字宽算行列）。
+          if (first) attend(viewer);
         } else if (event.kind === "resize") {
           const grid = { cols: event.cols, rows: event.rows };
           setGrid(grid);
@@ -568,10 +627,11 @@ export function TerminalObserver({
             }
           }
           paint(terminal, event.data);
-          if (!painted) {
-            painted = true;
+          if (!viewer.painted) {
+            viewer.painted = true;
             setStatus("viewing");
             restoreScroll();
+            attend(viewer);
           }
         }
       }
@@ -601,6 +661,8 @@ export function TerminalObserver({
       clearTimeout(resizeTimer);
       resizeObserver.disconnect();
       window.removeEventListener("resize", scheduleResize);
+      window.removeEventListener("focus", onAttention);
+      document.removeEventListener("visibilitychange", onVisibility);
       connection.current = null;
       if (historyKey && viewer.terminal && !restoreHistory)
         saveViewportPreference(historyKey, viewer.terminal.getScroll().offset);
@@ -634,12 +696,13 @@ export function TerminalObserver({
     else setAttempt((value) => value + 1);
   }
 
-  // 终端配色随外观偏好和主题：未持有输入权时重连，按新配色重画；持有输入权时不重连（会丢输入权），
-  // 下次打开再换色。
+  // 终端配色随外观偏好和主题：重连拿新快照，按新配色重画（就地换色要重建终端状态，画面会清空）。
+  // 持有输入权时也重连：重连后窗格挂上即获得注意，按本端尺寸重新接管（ADR-0016）。
+  // 正在接管、有排队输入时不重连，免得丢掉这次输入；下次换色或打开时再换。
   const look = terminalLook(appearance, useResolvedTheme());
   const repaintForLook = useEffectEvent(() => {
     const viewer = connection.current;
-    if (visible && viewer?.terminal && viewer.look !== look && !canWrite(viewer)) retry();
+    if (visible && viewer?.terminal && viewer.look !== look && !viewer.taking) retry();
   });
   useEffect(() => {
     repaintForLook();

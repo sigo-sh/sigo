@@ -62,7 +62,7 @@ async function openProbe(local: LocalEnvironment, page: Page, name: string) {
   await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
 }
 
-test("未输入时改字号不改 PTY 尺寸，输入接管后改字号按新字宽改尺寸", async ({ page }) => {
+test("打开即按当前字宽接管，改字号不用先输入就按新字宽改尺寸", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-ta-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
@@ -82,27 +82,32 @@ test("未输入时改字号不改 PTY 尺寸，输入接管后改字号按新字
     const settings = await page.context().newPage();
     await settings.goto(local.origin);
 
-    // 未输入：13 → 18，本地画面变大，PTY 尺寸不变，页面不发 resize。
-    const canvas = page.locator("canvas");
-    const width = () => canvas.evaluate((element) => element.getBoundingClientRect().width);
-    const readOnlyGrid = await grid();
-    const before = await width();
-    await setAppearance(settings, { terminalFontSize: 18 });
-    await expect.poll(width).toBeGreaterThan(before * 1.2);
-    expect(await grid()).toEqual(readOnlyGrid);
-    expect(await resizes()).toEqual([]);
-
-    // 第一次按键即接管：尺寸按 18px 的字宽定下，改回 13 后列数变多。
-    await page.getByRole("region", { name: "终端画面" }).press("Enter");
-    await page.keyboard.type("x");
-    // 接管请求带着按 18px 字宽算出的尺寸；之后的 resize 是改字号触发的。
+    // 打开即接管（ADR-0016）：接管请求带着按 13px 字宽算出的尺寸，没有送出按键。
     await expect.poll(async () => (await probe.requests("/api/terminal/control")).length).toBe(1);
     const taken = (await probe.requests("/api/terminal/control")).at(-1)?.body as
       | { grid: { cols: number; rows: number } }
       | undefined;
     if (!taken) throw new Error("未捕获接管请求。");
-    const large = taken.grid;
+    const opened = taken.grid;
+    if (monitor) {
+      await expect.poll(grid).toEqual([opened.cols, opened.rows]);
+      expect((await readProbe(monitor)).keys).toBe("");
+    }
+
+    // 13 → 18：字变宽，列数变少，PTY 跟着改。
+    await setAppearance(settings, { terminalFontSize: 18 });
+    await expect
+      .poll(async () => {
+        const last = (await resizes()).at(-1);
+        return last?.kind === "resize" && last.cols < opened.cols;
+      })
+      .toBe(true);
+    const lastLarge = (await resizes()).at(-1);
+    if (lastLarge?.kind !== "resize") throw new Error("未捕获改字号后的尺寸。");
+    const large = { cols: lastLarge.cols, rows: lastLarge.rows };
     if (monitor) await expect.poll(grid).toEqual([large.cols, large.rows]);
+
+    // 18 → 13：列数变多。
     await setAppearance(settings, { terminalFontSize: 13 });
     await expect
       .poll(async () => (await resizes()).at(-1))
@@ -112,9 +117,9 @@ test("未输入时改字号不改 PTY 尺寸，输入接管后改字号按新字
     if (monitor) {
       await expect.poll(async () => ((await grid())?.[0] ?? 0) > large.cols).toBe(true);
       console.log(
-        "真实探针 PTY 尺寸：只读",
-        readOnlyGrid,
-        "接管 18px",
+        "真实探针 PTY 尺寸：打开 13px",
+        opened,
+        "改 18px",
         large,
         "改 13px",
         await grid(),

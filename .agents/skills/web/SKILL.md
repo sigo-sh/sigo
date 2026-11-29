@@ -94,7 +94,7 @@ LOCAL_URL=$(node apps/companion/dist/main.js open --print | tail -n 1)
 
 ## 3. 查看（未输入）
 
-1. 点击探针名称，等终端画面打开。没有接管按钮和只读标签，打开、聚焦、滚动都不改 PTY 尺寸。
+1. 点击探针名称，等终端画面打开。没有接管按钮和只读标签，打开即按本窗格尺寸接管（ADR-0016），探针 `grid` 变成本窗格行列、`keys` 仍为空；滚动不改 PTY 尺寸。
 2. 确认页面出现 `终端画面` 区域和 canvas，地址栏是 path 路由 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（`?service=` 保留），刷新后仍打开同一终端。
 3. 读取探针，记录 `pid`、`grid`、`keys`。
 4. 缩小窗口并滚动画面，确认只滚动本地视口；再次读探针，`pid`、`grid`、`keys` 均不变。

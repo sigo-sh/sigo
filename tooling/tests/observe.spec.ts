@@ -111,14 +111,15 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     await expect(page.getByRole("link", { name: "revocation-probe" })).toBeVisible();
     core.update("r");
     await expect.poll(retainedScreen).toContain("KEYS[72]");
+    // 同一程序、按键送达；尺寸跟持有输入权的窗格走（ADR-0016），窗格高度变了会重排，不比。
     if (core.monitor && before) {
       const monitor = core.monitor;
       await expect
-        .poll(() => readProbe(monitor))
-        .toEqual({
-          ...before,
-          keys: "72",
-        });
+        .poll(async () => {
+          const { pid, keys } = await readProbe(monitor);
+          return { pid, keys };
+        })
+        .toEqual({ pid: before.pid, keys: "72" });
     }
     await expect(retained.locator("canvas")).toBeVisible();
     await expect(retained.getByRole("alert")).toHaveCount(0);
@@ -197,21 +198,23 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     await page.goto(pathB.href);
     await expect.poll(screen).toContain("KEYS[62]");
     await page.setViewportSize({ width: 360, height: 720 });
-    if (monitor && before) expect(await readProbe(monitor)).toEqual({ ...before, keys: "62" });
+    // 被看着的一端按本窗格尺寸接管（ADR-0016）：窄屏后 PTY 跟着变窄，不横向溢出；程序和按键不变。
     const output = page.getByRole("region", { name: "终端画面" });
-    expect(await output.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(
-      true,
-    );
+    await expect
+      .poll(() => output.evaluate((element) => element.scrollWidth > element.clientWidth))
+      .toBe(false);
+    const sameProgram = async (keys: string) => {
+      if (!monitor || !before) return;
+      const { pid, keys: received } = await readProbe(monitor);
+      expect({ pid, keys: received }).toEqual({ pid: before.pid, keys });
+    };
+    await sameProgram("62");
     b.update("c");
     await expect.poll(screen).toContain("KEYS[6263]");
-    if (monitor && before) expect(await readProbe(monitor)).toEqual({ ...before, keys: "6263" });
+    await sameProgram("6263");
     await page.reload();
     await expect.poll(screen).toContain("KEYS[6263]");
-    if (monitor && before) {
-      const after = await readProbe(monitor);
-      expect(after).toEqual({ ...before, keys: "6263" });
-      console.log("真实探针刷新前后 PID 与 PTY 尺寸", before.pid, before.grid, after.grid);
-    }
+    await sameProgram("6263");
 
     // 终端地址指向已不存在的 core 或终端：可返回的错误态，不连终端流。
     for (const pathname of [
@@ -290,6 +293,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
   });
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
+  let referee: Page | undefined;
   try {
     core = await startCore(join(root, "core"), "control-probe");
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
@@ -307,8 +311,22 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       await expect(device.locator("canvas")).toBeVisible();
       await expect(device.locator('[data-slot="pane-grid"]')).toBeVisible();
     }
-    const original = core.monitor ? await readProbe(core.monitor) : undefined;
     const controlPath = "/api/terminal/control";
+    // 打开即按本窗格尺寸接管（ADR-0016），先打开的两页之一会持有输入权。第三台设备最后打开、接走尺寸，
+    // 两页都回到「别处持有」，下面才是同一代次上的两次接管争抢。
+    referee = await browser.newPage({ viewport: { width: 900, height: 500 } });
+    const refereeInput = await captureInput(referee);
+    await openLocal(local, referee);
+    await referee.getByRole("link", { name: "control-probe" }).click();
+    await expect.poll(async () => (await refereeInput.probe.requests(controlPath)).length).toBe(1);
+    for (const device of [page, other]) {
+      await expect(device.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");
+    }
+    const original = core.monitor ? await readProbe(core.monitor) : undefined;
+    const claimedOnOpen = [
+      (await first.probe.requests(controlPath)).length,
+      (await second.probe.requests(controlPath)).length,
+    ];
     // 桌面和 Web 没有回复框：在终端里按键即隐式接管。
     const typeInTerminal = async (device: Page, text: string) => {
       await device.getByRole("region", { name: "终端画面" }).press("Enter");
@@ -325,8 +343,8 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     await Promise.all([page.keyboard.type("A"), other.keyboard.type("B")]);
     await expect.poll(async () => (await first.probe.held()) + (await second.probe.held())).toBe(2);
     const sent = [
-      ...(await first.probe.requests(controlPath)),
-      ...(await second.probe.requests(controlPath)),
+      ...(await first.probe.requests(controlPath)).slice(claimedOnOpen[0]),
+      ...(await second.probe.requests(controlPath)).slice(claimedOnOpen[1]),
     ].map(({ body }) => body as { generation: string });
     expect(sent).toHaveLength(2);
     expect(sent[0]?.generation).toBe(sent[1]?.generation);
@@ -413,6 +431,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       await expect.poll(secondScreen).toContain(`KEYS[${sentKeys}43]`);
     }
   } finally {
+    await referee?.close();
     await other.close();
     await local?.dispose();
     try {
@@ -453,6 +472,12 @@ test("直接在终端里输入：中文候选回车不进终端，回执丢失�
     await openLocal(local, page);
     await page.getByRole("link", { name: "reconnect-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
+    // 打开即按本窗格尺寸接管（ADR-0016）：先有一次带本页尺寸的接管，之后只看这之后的请求。
+    await expect
+      .poll(async () => (await terminalRequests()).map(({ kind }) => kind))
+      .toEqual(["control"]);
+    const opened = (await terminalRequests())[0]?.grid;
+    const afterOpen = async () => (await terminalRequests()).slice(1);
     // 桌面和 Web 没有回复框，只在手机端保留。
     await expect(page.getByRole("textbox", { name: "Reply draft" })).toHaveCount(0);
     const output = page.getByRole("region", { name: "终端画面" });
@@ -467,12 +492,12 @@ test("直接在终端里输入：中文候选回车不进终端，回执丢失�
       selectionStart: 5,
       selectionEnd: 5,
     });
-    // 组合不算输入：不接管、不改 PTY 尺寸、不送字节；预编辑串画在光标处。
+    // 组合不算输入：不发请求、不改 PTY 尺寸、不送字节；预编辑串画在光标处。
     await expect(output.getByText("n", { exact: true }).first()).toBeVisible();
     await expect.poll(() => caretCell(page)).toEqual({ col: 6, row: 0 });
-    // 「没发生」不靠等待证明：下面确认后请求序列恰好是「接管、文字」，组合期间若发过请求必然排在它们之前。
+    // 「没发生」不靠等待证明：下面确认后新请求恰好只有「文字」，组合期间若发过请求必然排在它前面。
     // 这里的即时检查只是提前给出更直白的失败信息。
-    expect(await terminalRequests()).toEqual([]);
+    expect(await afterOpen()).toEqual([]);
     if (core.monitor) expect((await readProbe(core.monitor)).grid).toEqual(gridBefore);
     const candidateEnter = {
       key: "Enter",
@@ -491,15 +516,14 @@ test("直接在终端里输入：中文候选回车不进终端，回执丢失�
     // 选字的回车不进终端，只有确认的文字进。
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd]");
     expect(await typed()).toEqual(["你好"]);
-    // 确认后先接管（带本页尺寸改 PTY），再送这次确认的文字；探针字节只有「你好」。
-    const sent = await terminalRequests();
-    expect(sent.map(({ kind }) => kind)).toEqual(["control", "data"]);
-    const takeover = sent[0]?.grid;
-    expect(takeover).toBeDefined();
+    // 已持有输入权：确认后只送这次确认的文字，PTY 仍是打开时接管的本页尺寸；探针字节只有「你好」。
+    const sent = await afterOpen();
+    expect(sent.map(({ kind }) => kind)).toEqual(["data"]);
+    expect(opened).toBeDefined();
     if (core.monitor) {
       const probed = await readProbe(core.monitor);
       expect(probed.keys).toBe("e4bda0e5a5bd");
-      expect(probed.grid).toEqual([takeover?.cols, takeover?.rows]);
+      expect(probed.grid).toEqual([opened?.cols, opened?.rows]);
     }
     // 程序重画后光标落在 `KEYS[e4bda0e5a5bd]` 之后：第 0 行第 18 列，候选框锚点跟过去。
     await expect.poll(() => caretCell(page)).toEqual({ col: 18, row: 0 });
@@ -693,10 +717,14 @@ test("组合中按 Shift+Esc 不退回视口：Chromium 与 Safari 的事件顺�
   }
 });
 
-test("全屏程序里滚轮与点击不接管：未持有输入权时不发请求，持有后照常上报", async ({ page }) => {
+test("全屏程序里滚轮与点击不接管：未持有输入权时不发请求，持有后照常上报", async ({
+  page,
+  browser,
+}) => {
   const root = mkdtempSync("/tmp/hb-wh-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
+  let other: Page | undefined;
   try {
     // 探针像 vim 一样进 alt screen 并开 SGR 鼠标上报。
     core = await startCore(join(root, "core"), "wheel-probe", undefined, { mode: "fullscreen" });
@@ -709,17 +737,30 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
       (await inputs()).flatMap(({ command }) =>
         command.kind === "data" ? [Buffer.from(command.data, "base64").toString()] : [],
       );
+    // 接管与送字节，按发出顺序；改尺寸不算（接管后提示条收起、窗格变高，会补发一次尺寸）。
     const terminalRequests = async () =>
-      (await probe.requests()).flatMap(({ path }) =>
+      (await probe.requests()).flatMap(({ path, body }) =>
         path === "/api/terminal/control"
           ? ["control"]
-          : path === "/api/terminal/input"
+          : path === "/api/terminal/input" && (body as CapturedInput).command.kind !== "resize"
             ? ["input"]
             : [],
       );
     await openLocal(local, page);
     await page.getByRole("link", { name: "wheel-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
+    // 打开即按本窗格尺寸接管（ADR-0016）。另一台设备随后打开、接走尺寸，本页回到未持有输入权；
+    // 之后只看这之后的请求。
+    await expect.poll(terminalRequests).toEqual(["control"]);
+    other = await browser.newPage({ viewport: { width: 640, height: 720 } });
+    const otherProbe = await installApiProbe(other);
+    await openLocal(local, other);
+    await other.getByRole("link", { name: "wheel-probe" }).click();
+    await expect
+      .poll(async () => (await otherProbe.requests("/api/terminal/control")).length)
+      .toBe(1);
+    await expect(page.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");
+    const afterHandoff = async () => (await terminalRequests()).slice(1);
     const gridBefore = core.monitor ? (await readProbe(core.monitor)).grid : undefined;
     const canvas = page.getByRole("region", { name: "终端画面" }).locator("canvas");
     const box = await canvas.boundingBox();
@@ -733,14 +774,15 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
     // 所以请求序列恰好是「接管、这个键」就证明滚轮与点击既没接管也没送字节。
     await page.keyboard.type("z");
     await expect.poll(screen).toContain("KEYS[7a]");
-    expect(await terminalRequests()).toEqual(["control", "input"]);
+    expect(await afterHandoff()).toEqual(["control", "input"]);
     expect(await typed()).toEqual(["z"]);
 
     // 本机持有输入权后，滚轮照常编码成鼠标上报送给程序（SGR，按钮 64 = 向上）。
     await page.mouse.wheel(0, -200);
     await expect.poll(async () => (await typed()).at(-1)?.startsWith("\x1b[<64;")).toBe(true);
-    expect((await terminalRequests()).filter((kind) => kind === "control")).toHaveLength(1);
+    expect((await afterHandoff()).filter((kind) => kind === "control")).toHaveLength(1);
   } finally {
+    await other?.close();
     await local?.dispose();
     try {
       await core?.stop();
@@ -909,7 +951,11 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
     });
     await page.getByRole("link", { name: "layout-probe" }).click();
     await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
-    if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
+    // 同一程序、按键不丢；尺寸跟最近被看着的窗格走（ADR-0016），窗格重挂会重新接管，不比。
+    if (core.monitor && before) {
+      const { pid, keys } = await readProbe(core.monitor);
+      expect({ pid, keys }).toEqual({ pid: before.pid, keys: before.keys });
+    }
   } finally {
     await phone.close();
     await local?.dispose();
@@ -978,6 +1024,12 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     const desktopScreen = await captureScreen(page);
     const phoneScreen = await captureScreen(phone);
     const phoneProbe = await installApiProbe(phone);
+    // 这条只验布局与窗格记忆：两个窗口都当作在后台、没被看着，不按自己的尺寸接管（ADR-0016），
+    // PTY 保持 core 的初始尺寸，窄窗格照旧横向滚动。
+    for (const client of [page, phone])
+      await client.addInitScript(() => {
+        Document.prototype.hasFocus = () => false;
+      });
     await page.setViewportSize({ width: 1280, height: 900 });
     for (const client of [page, phone]) {
       await openLocal(local, client);
@@ -1263,7 +1315,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await page.getByRole("link", { name: "relay-probe" }).click();
     await expect.poll(remoteScreen).toContain("KEYS[]");
     expect(grantRequests).toBe(1);
-    // 第一次按键即隐式接管，随后把 PTY 改成本机尺寸。
+    // 打开即按本窗格尺寸接管（ADR-0016），按键直接送达。
     await page.getByRole("region", { name: "终端画面" }).press("Enter");
     await page.keyboard.type("a");
     await page.keyboard.press("Enter");
@@ -1307,7 +1359,11 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect.poll(remoteScreen).toContain("KEYS[610d7a]");
     await expect(page.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
-    if (core.monitor && offline) expect(await readProbe(core.monitor)).toEqual(offline);
+    // 恢复后同一程序、按键不重送；重连的窗格会重新接管尺寸（ADR-0016），不比。
+    if (core.monitor && offline) {
+      const { pid, keys } = await readProbe(core.monitor);
+      expect({ pid, keys }).toEqual({ pid: offline.pid, keys: offline.keys });
+    }
 
     // 中继只见密文：终端字节、AccessSession 都不以明文出现在浏览器与中继之间的帧里。
     const accessSession = await page.evaluate(
