@@ -124,16 +124,23 @@ export async function launchDesktop(
 
 /**
  * `SIGO_TEST_TERMINAL_HOST=on` 时整套桌面用例都在终端 Host 开关打开下跑（SIGO-179、SIGO-180 的验收）：
- * 之后的每个页面加载前写开关；首个窗口已经在加载，写好后重载一次。开关随 SIGO-183 删除。
+ * 每个页面加载前写开关，只写一次（记下已写过），用例自己关掉开关（desktop-terminal-host 比对开关两态）后不再改回；
+ * 已经打开的窗口写好后重载一次（开机启动这类不开窗口的用例没有窗口，只靠加载前写）。开关随 SIGO-183 删除。
  */
 async function switchTerminalHostOn(app: ElectronApplication) {
-  await app.context().addInitScript(() => localStorage.setItem("sigo:debug:terminal-host", "on"));
-  const first = await app.firstWindow({ timeout: 10_000 });
-  await first.waitForLoadState("domcontentloaded");
-  const on = await first.evaluate(() => localStorage.getItem("sigo:debug:terminal-host") === "on");
-  if (on) return;
-  await first.evaluate(() => localStorage.setItem("sigo:debug:terminal-host", "on"));
-  await first.reload();
+  const seed = () => {
+    if (localStorage.getItem("sigo:test:terminal-host-seeded")) return;
+    localStorage.setItem("sigo:test:terminal-host-seeded", "1");
+    localStorage.setItem("sigo:debug:terminal-host", "on");
+  };
+  await app.context().addInitScript(seed);
+  for (const window of app.windows()) {
+    await window.waitForLoadState("domcontentloaded");
+    if (await window.evaluate(() => localStorage.getItem("sigo:test:terminal-host-seeded")))
+      continue;
+    await window.evaluate(seed);
+    await window.reload();
+  }
 }
 
 /** 在「账号」区域点 GitHub 登录，替浏览器走完授权，把深链交回桌面。 */
