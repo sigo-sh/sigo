@@ -78,7 +78,7 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 | IOSSettings         | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a92ca7c37f5ba6a1` | `apps/mobile/src/settings/settings-screen.tsx#SettingsScreen`                                                                                                                 | implemented |
 | IOSSettings         | 默认                                           | android | 390×844   | dark / light | 0/2               | `sha256:a92ca7c37f5ba6a1` | `apps/mobile/src/settings/settings-screen.tsx#SettingsScreen`                                                                                                                 | implemented |
 | IOSPair             | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:95b414562b81c4ea` | `apps/mobile/src/account/pair-screen.tsx#PairScreen`                                                                                                                          | implemented |
-| IOSStateEmpty       | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:d9c62aef9c1f7058` | `apps/mobile/src/account/account-screens.tsx#WelcomeScreen`                                                                                                                   | partial     |
+| IOSStateEmpty       | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:d9c62aef9c1f7058` | `apps/mobile/src/account/welcome-screen.tsx#WelcomeScreen`                                                                                                                    | partial     |
 | IOSStateNoMachine   | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:91c9fe3557f57aaa` | `apps/mobile/src/account/account-screens.tsx#ComputersScreen`                                                                                                                 | implemented |
 | IOSStateApproval    | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a8d24d9721240679` | `apps/mobile/src/account/approval-views.tsx#WaitingForApproval`                                                                                                               | implemented |
 | IOSStateReconnect   | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:3a968b39924f330b` | `apps/mobile/src/terminal-connection-banner.tsx#TerminalConnectionBanner`                                                                                                     | partial     |
@@ -168,6 +168,7 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 - 目标：加入明确标为示例的静态摘要卡（画板示例：`claude · sigo`「推进 done 吗？」/ `MacBook Pro`；`codex · edgex-web`「跑测试中 · 3 分钟」/ `vps-tokyo`），不读取账号数据，不被误认为真实待办。
 - 不做：不建设可交互演示，不提供「先看演示」假入口；独立听写和附件不扩范围。
 - manifest：IOSStateEmpty 改 `partial`，偏差带 SIGO-208。
+- 进度：已由 `171af515` 落地（SIGO-208）；画板状态 PNG 仍 pending，偏差见 manifest。
 
 ### Spaces（IOSSpaces）→ SIGO-201（已合入）
 
