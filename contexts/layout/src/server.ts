@@ -1,3 +1,5 @@
+import { CoreIdentityChangedError } from "@sigo/environment/server";
+
 import {
   layoutIds,
   layoutSnapshotSchema,
@@ -73,8 +75,11 @@ export async function* watchLayout(
         last = snapshot.version;
         yield snapshot;
       }
-    } catch {
+    } catch (error) {
       if (signal.aborted) return;
+      // 连上的 core 换了身份：重连到旧 socket 也不会再给出这个 core 的文档，结束生成器让 hub 标 done、
+      // 客户端退回查询轮询并按目录换到新 core（SIGO-195 review C5）。
+      if (error instanceof CoreIdentityChangedError) return;
     }
     if (signal.aborted) return;
     await waitFor(delay, signal);

@@ -26,6 +26,8 @@ export function AccountHome({
   onInlineReply,
   active,
   spacesActive,
+  spacesOpen,
+  onSpacesOpen,
   tab,
   onTab,
   verification,
@@ -46,6 +48,9 @@ export function AccountHome({
   active: boolean;
   /** Spaces 当前可见且 App 在前台；为 false 时电脑目录和布局停止轮询。 */
   spacesActive: boolean;
+  /** 宽窗口（iPad）Spaces 段的展开状态；由外壳持有，收起后停止轮询（SIGO-195 review A9）。 */
+  spacesOpen: boolean;
+  onSpacesOpen: (open: boolean) => void;
   tab: HomeTab;
   onTab: (tab: HomeTab) => void;
   /** 点按推送带来、要先核对的请求。 */
@@ -106,6 +111,8 @@ export function AccountHome({
       selected={selected}
       onInlineReply={onInlineReply}
       active={active}
+      spacesOpen={spacesOpen}
+      onSpacesOpen={onSpacesOpen}
       tab={tab}
       onTab={onTab}
       verification={verification}

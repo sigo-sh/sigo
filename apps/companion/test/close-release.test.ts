@@ -216,6 +216,64 @@ describe("关窗格/标签后的收尾", () => {
     expect(kills).toEqual([]);
   });
 
+  test("写入后另一客户端把同一终端 split 回来：重读最新文档，不清共享标签（SIGO-195 review C4）", async () => {
+    const layout = memoryDocuments(seed());
+    // 本次关闭写入成功后，另一端立刻在新标签里放回 t1。
+    layout.afterWrite.push((value) => ({
+      spaces: value.spaces.map((space) => ({
+        ...space,
+        tabs: [...space.tabs, tab("tb-again", "t1")],
+      })),
+    }));
+    const labels: ReleaseFakes["labels"] = [];
+    const kills: string[] = [];
+    const fake = {
+      coreId: "core-1",
+      name: "core",
+      directory: { cores: [] },
+      documents: () => layout.documents,
+      terminal: async () => undefined,
+      run: async () => "t9",
+      kill: async (address: string) => {
+        kills.push(address);
+      },
+      label: async (address: string, value: Record<string, string>) => {
+        labels.push({ address, labels: value });
+      },
+    } as unknown as CoreSession;
+    const coreSessions = new CoreSessions([]);
+    vi.spyOn(coreSessions, "find").mockResolvedValue(fake);
+    const response = await handleWorkbenchApi(
+      {
+        method: "POST",
+        path: "/api/layout/edit",
+        json: async () => ({
+          coreId: "core-1",
+          version: 1,
+          intent: { kind: "close-tab", spaceId: "sp-a", tabId: "tb-a", disposition: "keep" },
+        }),
+      },
+      {
+        coreSessions,
+        environmentId: "env-1",
+        terminalControl: new TerminalControl(coreSessions, "env-1"),
+        reruns: new TerminalReruns(coreSessions, "env-1"),
+      },
+      {
+        controlScopeId: "scope",
+        mayControl: () => true,
+        holder: () => ({ kind: "computer" }),
+        active: () => true,
+        authorize: () => undefined,
+        watch: () => () => {},
+      },
+    );
+    expect(response.status).toBe(200);
+    // 最新文档里 t1 又出现了：保留它的标签和程序。
+    expect(labels).toEqual([]);
+    expect(kills).toEqual([]);
+  });
+
   test("布局已写成功后请求方断开（access 失效）：仍然清掉标签", async () => {
     let calls = 0;
     const labels: ReleaseFakes["labels"] = [];

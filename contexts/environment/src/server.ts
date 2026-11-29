@@ -1,5 +1,9 @@
 export { environmentName, loadEnvironmentId } from "./infrastructure/environment-identity.ts";
-export { CoreInputUnavailable, CoreSessions } from "./infrastructure/core-sessions.ts";
+export {
+  CoreIdentityChangedError,
+  CoreInputUnavailable,
+  CoreSessions,
+} from "./infrastructure/core-sessions.ts";
 export type {
   CoreDocuments,
   CoreFeed,

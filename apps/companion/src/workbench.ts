@@ -266,14 +266,21 @@ export async function projectSpaceRepositories(
 }> {
   const terminals = source.cwds(target.coreId);
   const projector = source.projectorFor(target);
+  // 同一轮里多个 Space 落在同一目录时只算一次：远端目标每个落点都要走 ssh，重复请求没有意义
+  // （SIGO-195 review C7）。
+  const byPlace = new Map<string, ReturnType<typeof projector.project>>();
+  const project = (place: string) => {
+    let projection = byPlace.get(place);
+    if (!projection) {
+      projection = projector.project([place], signal);
+      byPlace.set(place, projection);
+    }
+    return projection;
+  };
   const entries = await Promise.all(
     (document?.spaces ?? []).map(async (space) => {
       const place = spacePlace(space, terminals);
-      return [
-        space.id,
-        place,
-        place ? await projector.project([place], signal) : undefined,
-      ] as const;
+      return [space.id, place, place ? await project(place) : undefined] as const;
     }),
   );
   const bySpace: Record<string, RepositoryProjection> = {};
@@ -488,9 +495,11 @@ async function layout(
     }
     if (closing && closedTerminals.length) {
       // 写成功后无条件收尾：即使请求方此刻断开（access 失效），布局已经变了，遗留标签会让另一端把终端挂回。
-      // 只释放写完后不再出现在文档里的终端：同一个终端 split 到别的窗格时要保留它的标签和程序。
+      // 释放前再读一次最新文档：本次写入后别的客户端可能把同一个终端 split 回来，那时不能清掉它的共享标签
+      // （SIGO-195 review C4）。读不到最新文档时退回本次写入的回执。
+      const latest = await readLayout(documents).catch(() => result.snapshot);
       const released = closedTerminals.filter(
-        (address) => !layoutShowsTerminal(result.snapshot.value, address),
+        (address) => !layoutShowsTerminal(latest.value ?? result.snapshot.value, address),
       );
       await releaseClosedTerminals(core, released, closing);
     }

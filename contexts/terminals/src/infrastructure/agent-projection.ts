@@ -39,11 +39,18 @@ interface FollowedCore {
 }
 
 /**
- * 订阅身份：本机 core 只看 coreId；`hc machine` 远端还要带上本机对它的称呼和状态。
- * 机器改名后旧 follower 的 `machine/` 前缀匹配不到新地址，必须按新身份重建（SIGO-200 review L3）。
+ * 订阅身份：本机 core 只看 coreId；`hc machine` 远端还要带上本机对它的称呼、状态和提供它的本机 core。
+ * 机器改名后旧 follower 的 `machine/` 前缀匹配不到新地址（SIGO-200 review L3）；
+ * 同一机器从 core A 换到 core B 提供时路由也变了，必须重建，否则订阅停在旧快照、Inbox 整批消失
+ * （SIGO-195 review C1）。
  */
 function targetKey(session: Pick<CoreSession, "coreId" | "machine">): string {
-  return [session.coreId, session.machine?.name ?? "", session.machine?.state ?? ""].join("\u0000");
+  return [
+    session.coreId,
+    session.machine?.sourceCoreId ?? "",
+    session.machine?.name ?? "",
+    session.machine?.state ?? "",
+  ].join("\u0000");
 }
 
 /**
@@ -69,13 +76,20 @@ export class AgentProjection {
     return this.#projected;
   }
 
-  /** 这个 core 上 live 终端的前台 cwd（地址 → cwd）；仓库投影按它推出 Space 所在仓库。 */
+  /**
+   * 这个 core 上各终端的 cwd（地址 → cwd），仓库投影按它推出 Space 所在仓库。
+   * live 优先用前台 cwd；没有前台进程和已结束的终端退回目录/事实里的 `cwd`（SIGO-195 review C3）：
+   * Herdr/rodeo 建的 Space 没有 folder，终端退出后仍要能算出落点，否则整个 core 的排序写回一直停摆。
+   */
   cwds(coreId: string): ReadonlyMap<string, string> {
     const cwds = new Map<string, string>();
     for (const core of this.#cores.values()) {
       if (core.coreId !== coreId) continue;
-      for (const { address, state, foreground } of core.terminals.values())
-        if (state === "live" && foreground?.cwd) cwds.set(address, foreground.cwd);
+      for (const terminal of core.terminals.values()) {
+        const cwd =
+          terminal.state === "live" ? (terminal.foreground?.cwd ?? terminal.cwd) : terminal.cwd;
+        if (cwd) cwds.set(terminal.address, cwd);
+      }
     }
     return cwds;
   }

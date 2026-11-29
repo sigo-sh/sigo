@@ -19,6 +19,7 @@ import { useCoreLink } from "./core-link.ts";
 import { captureFocus, returnFocus } from "./focus-return.ts";
 import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
 import { useLayout } from "./layout-api.ts";
+import { layoutReadable, showsLayoutError } from "./layout-status.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
 import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
@@ -149,12 +150,17 @@ function CoreWorkspace({
   const onThisComputer = useWorkbench().localEnvironmentId !== undefined;
   const navigate = useNavigate();
   const client = useComputerClient(environmentId);
-  const { layout, edit, refresh: refreshLayout } = useLayout(client, core.coreId);
+  // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
+  const coreLink = useCoreLink();
+  // 电脑或机器不可达时不轮询布局，恢复后由 coreLink 和 machine.state 重新启用（SIGO-195 review A5）。
+  const {
+    layout,
+    edit,
+    refresh: refreshLayout,
+  } = useLayout(client, core.coreId, !coreLink.lost && layoutReadable("online", core.machine));
   // 新建终端可以落在账号下其他在线电脑上（F6b）；建好后经 router 换到那台电脑的工作台。
   const { computers } = useComputers(directory);
   const { inbox } = useComputerInbox(environmentId);
-  // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
-  const coreLink = useCoreLink();
   // Space 由侧栏经地址栏选；这里只记每个 Space 里选的标签。从终端页或别的 core 新建终端后换到这里时，
   // 选中等着拿焦点的新窗格所在的标签（布局读到前还不知道是哪个标签，按窗格 id 记）。
   const [selection, setSelection] = useState<
@@ -497,7 +503,11 @@ function CoreWorkspace({
           正在读取布局…
         </p>
       )}
-      {layout.isError && !coreLink.lost && (
+      {showsLayoutError({
+        isError: layout.isError,
+        coreLost: coreLink.lost,
+        machine: core.machine,
+      }) && (
         <Alert variant="destructive">
           <AlertDescription>读不到布局，正在重试…</AlertDescription>
         </Alert>

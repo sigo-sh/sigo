@@ -1,5 +1,6 @@
 import {
   callCoreDocument,
+  CoreIdentityChangedError,
   type CoreMachineExecRequest,
   type CoreMachineExecResult,
   type CoreRunRequest,
@@ -22,7 +23,7 @@ import { z } from "zod";
 
 import { coreDisplayName, coreMachineSchema } from "../contract.ts";
 
-export { CoreInputUnavailable } from "@sigo/hc-rpc";
+export { CoreIdentityChangedError, CoreInputUnavailable } from "@sigo/hc-rpc";
 export type { CoreRunRequest, CoreSubscriptionMessage } from "@sigo/hc-rpc";
 
 /** 一条到 core 的事实订阅：快照加增量，并可按地址补读单个终端（事件里缺的字段以它为准）。 */
@@ -176,7 +177,7 @@ async function targetFollow(
   const subscription = await subscribeCore(path, signal);
   if (subscription.coreId !== expectedCoreId) {
     subscription.close();
-    throw new Error("Core identity changed.");
+    throw new CoreIdentityChangedError();
   }
   return {
     coreId: feedCoreId,

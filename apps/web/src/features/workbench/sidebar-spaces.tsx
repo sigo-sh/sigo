@@ -8,10 +8,13 @@ import { clearWaitingApproval } from "../environment/remote-access.ts";
 import { computerSpaces, machineStatusText, spaceOrder } from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
 import { creationIdFor, useCreateSpace } from "./create-space.ts";
-import { useFocusedTerminalCwd } from "./focused-terminal.ts";
+import { useFocusReturn } from "./focus-return.ts";
+import { useFocusedTerminal, useFocusedTerminalCwd } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
+import { layoutReadable } from "./layout-status.ts";
 import { requestPaneFocus } from "./pane-requests.ts";
 import { useSpaceOrdering } from "./space-order.ts";
+import { spaceTargetCore } from "./space-target.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { WorktreeDialog } from "./worktree-entry.tsx";
@@ -21,6 +24,14 @@ import { WorktreeDialog } from "./worktree-entry.tsx";
 // SIGO-198：只列共享布局里的真实 Space；关联工作树的 Space 缩进在仓库第一个主检出 Space 下。
 
 type Selection = { coreId: string; spaceId: string };
+
+/** 这台电脑上的一个 core 是否值得继续挂布局推送和轮询：离线电脑、断线机器都不挂。 */
+function coreLayoutReadable(
+  status: ComputerStatus,
+  core: { machine?: { state: string } | undefined },
+) {
+  return layoutReadable(status, core.machine);
+}
 
 /** 组头状态点：在线绿、离线灰、等批准琥珀；无法访问也按离线显示，旁边写原因。 */
 const HEADER: Record<ComputerStatus, { dot: "done" | "idle" | "attention"; label: string }> = {
@@ -33,23 +44,25 @@ const HEADER: Record<ComputerStatus, { dot: "done" | "idle" | "attention"; label
 export function ComputerSpaces({
   computer,
   selected,
-  selectsFirst,
 }: {
   computer: Computer;
+  /** 默认 Space 由外框算一次后同时喂侧栏和主区，避免两边按不同顺序各选一个（SIGO-195 review A7）。 */
   selected: Selection | undefined;
-  /** 目录页没选过 Space 时，主区显示第一个 core 的第一个 Space，侧栏也把它标为选中。 */
-  selectsFirst: boolean;
 }) {
   const { environmentId, directory, status } = computer;
   const cores = directory?.cores ?? [];
   const client = useComputerClient(environmentId);
   const navigate = useNavigate();
   const layouts = useQueries({
-    queries: cores.map(({ coreId }) => layoutQuery(client, coreId)),
+    queries: cores.map((core) =>
+      layoutQuery(client, core.coreId, coreLayoutReadable(status, core)),
+    ),
   });
   const queryClient = useQueryClient();
   const createSpace = useCreateSpace();
   const [worktreeOpen, setWorktreeOpen] = useState(false);
+  // 工作树弹窗打开前的焦点：Esc/取消后还回去，和新建终端弹窗一致（SIGO-195 review A3）。
+  const worktreeFocus = useFocusReturn();
   // 连点两下只发一次：mutation 的 isPending 要等下一次渲染。
   const creating = useRef(false);
   // 同一次手势的 id 保留到成功：响应丢失后用户再点「＋」复用同一个 id，不会建第二个 Space/终端。
@@ -67,9 +80,9 @@ export function ComputerSpaces({
   const order = spaceOrder(spaces);
   useSpaceOrdering(
     client,
-    cores.flatMap(({ coreId }, index) => {
+    cores.flatMap((core, index) => {
       const view = layouts[index]?.data;
-      const target = order.get(coreId);
+      const target = order.get(core.coreId);
       if (!view?.value || !target) return [];
       // 落点未知的 Space（终端已退出、folder 也不可用）可能只是暂时读不到 Git：
       // 这一轮不写回，免得把它错误地移到顶层，等下一次读取再收敛（SIGO-198 review J4）。
@@ -77,22 +90,22 @@ export function ComputerSpaces({
       const complete = !view.pendingRepositories?.some((id) => ids.has(id));
       return [
         {
-          coreId,
+          coreId: core.coreId,
           version: view.version,
           current: view.value.spaces.map(({ id }) => id),
           order: target,
           complete,
+          // 离线电脑和断线机器不尝试写回；恢复后 status/machine.state 变化会重新排（SIGO-195 review A6）。
+          reachable: coreLayoutReadable(status, core),
         },
       ];
     }),
   );
-  const first = spaces.find(({ coreId }) => coreId === cores[0]?.coreId);
-  const shown =
-    (selected &&
-      spaces.find(
+  const shown = selected
+    ? spaces.find(
         ({ coreId, spaceId }) => coreId === selected.coreId && spaceId === selected.spaceId,
-      )) ||
-    (selectsFirst ? first : undefined);
+      )
+    : undefined;
   const { name } = computer;
   const header = HEADER[status];
   const loaded = Boolean(directory) && layouts.every(({ data }) => data);
@@ -111,13 +124,18 @@ export function ComputerSpaces({
       !spaces.some((space) => space.coreId === core.coreId)
     );
   });
-  // 组头 `+` 的目标 core：当前选中的 Space 所在 core，否则这台电脑的第一个 core（与旧弹窗的默认一致）。
-  const targetCoreId = shown?.coreId ?? cores[0]?.coreId;
+  // 组头 `+` 与工作树入口共用「焦点终端 core → 选中 Space core → cores[0]」（SIGO-195 review A2）。
+  const focus = useFocusedTerminal();
+  const targetCoreId = spaceTargetCore({
+    directory: directory && { environmentId: directory.environmentId, cores },
+    focus,
+    selected: selected && { environmentId, coreId: selected.coreId },
+  });
   const targetMachine = cores.find(({ coreId }) => coreId === targetCoreId)?.machine;
   const targetReachable = !targetMachine || targetMachine.state === "connected";
   const targetCwd = useFocusedTerminalCwd(environmentId, targetCoreId ?? "");
-  // 工作树入口（SIGO-199）按当前 Space 的实际仓库列出检出；这个电脑组还没有 Space 时入口不可用。
-  const entrySpace = shown ?? spaces[0];
+  // 工作树入口（SIGO-199）同样按目标 core 上的 Space 列检出；焦点在机器终端时不会误用本机仓库。
+  const entrySpace = spaces.find(({ coreId }) => coreId === targetCoreId) ?? shown ?? spaces[0];
   const entryIndex = entrySpace
     ? cores.findIndex(({ coreId }) => coreId === entrySpace.coreId)
     : -1;
@@ -128,6 +146,23 @@ export function ComputerSpaces({
   // 新建 Space 走布局 intent（F6b）：远端电脑经 Web 的中继客户端发出，由那台电脑的 Access 校验本设备受信后执行；
   // 等批准、被拒或离线时那台电脑不会接受，组头不给 `+`。
   const canCreate = computer.local || status === "online";
+
+  /** 打开工作树入口前记下焦点；Esc/取消时还回去，不让焦点落到 body（SIGO-195 review A3）。 */
+  function openWorktrees() {
+    worktreeFocus.capture();
+    setWorktreeOpen(true);
+  }
+
+  function cancelWorktrees() {
+    setWorktreeOpen(false);
+    worktreeFocus.restore();
+  }
+
+  /** 进入已有或新建的 Space：焦点跟随新页面，不再还给组头按钮。 */
+  function enteredWorktrees() {
+    setWorktreeOpen(false);
+    worktreeFocus.forget();
+  }
 
   /** 一步新建（SIGO-197）：不再先问名字；用时序里的实际 cwd，建好后进入新 Space 并把焦点交给首个终端。 */
   function addSpace(coreId: string | undefined, cwd: string | undefined) {
@@ -173,7 +208,7 @@ export function ComputerSpaces({
             aria-label="打开或新建工作树"
             title={entrySpace?.repository ? undefined : "当前 Space 不在 Git 仓库里"}
             disabled={!entrySpace || !targetReachable}
-            onClick={() => setWorktreeOpen(true)}
+            onClick={openWorktrees}
             className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
           >
             <GitBranch aria-hidden="true" className="size-3" />
@@ -319,7 +354,8 @@ export function ComputerSpaces({
           space={entrySpace}
           layout={entryLayout}
           pending={entryPending}
-          onClose={() => setWorktreeOpen(false)}
+          onClose={cancelWorktrees}
+          onEntered={enteredWorktrees}
         />
       )}
     </section>

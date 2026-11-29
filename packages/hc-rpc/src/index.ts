@@ -1,5 +1,13 @@
 import { createConnection, type Socket } from "node:net";
 
+/** 连上的 core 与预期身份不一致：调用方应结束当前订阅，等目录给出新 core 后重新开始（SIGO-195 review C5）。 */
+export class CoreIdentityChangedError extends Error {
+  override name = "CoreIdentityChangedError";
+  constructor() {
+    super("Core identity changed.");
+  }
+}
+
 const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
 const RPC_TIMEOUT_MS = 3000;
 const HEADER_BYTES = 9;
@@ -201,7 +209,7 @@ export async function execCoreProgram(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(
       request(2, "machine.exec", {
         argv: [...exec.argv],
@@ -242,7 +250,7 @@ export async function readCoreTerminal(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(request(2, "terminal.get", { terminal: address }) + "\n");
     try {
       return readReply(await reader.line(), 2);
@@ -285,7 +293,7 @@ export async function runCoreTerminal(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     const params = {
       argv: run.argv,
       cwd: run.cwd,
@@ -334,7 +342,7 @@ export async function killCoreTerminal(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     for (const [id, method] of [
       [2, "terminal.kill"],
       [3, "terminal.rm"],
@@ -369,7 +377,7 @@ export async function labelCoreTerminal(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(request(2, "terminal.label", { terminal: address, labels }) + "\n");
     readReply(await reader.line(), 2);
   } finally {
@@ -390,7 +398,7 @@ export async function readCoreScreen(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(request(2, "terminal.read", { terminal: address, lines: 0 }) + "\n");
     let result: unknown;
     try {
@@ -434,7 +442,7 @@ export async function sendCoreInput(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(
       ("keys" in input
         ? request(2, "terminal.keys", { terminal: address, keys: input.keys })
@@ -599,7 +607,7 @@ export async function callCoreDocument(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(request(2, method, params) + "\n");
     try {
       return {
@@ -630,7 +638,7 @@ export async function* watchCoreDocument(
   const subscription = await subscribeCore(path, signal, { docs: [name] });
   if (subscription.coreId !== coreId) {
     subscription.close();
-    throw new Error("Core identity changed.");
+    throw new CoreIdentityChangedError();
   }
   try {
     for await (const message of subscription.messages) {

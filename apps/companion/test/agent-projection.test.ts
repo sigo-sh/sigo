@@ -25,6 +25,8 @@ interface FakeTerminal {
   status_ms: number | null;
   turn: number;
   parent: string | null;
+  /** 目录/事实里的当前目录；已结束终端没有前台进程时靠它（SIGO-195 review C3）。 */
+  cwd?: string;
   foreground: { cwd: string } | null;
 }
 
@@ -309,6 +311,72 @@ test("机器改名后按新机器名重建订阅，拿到改名后的终端事�
   started.projection.refresh();
   await expect.poll(() => started.projection.cwds("machine-1").get("t2")).toBe("/renamed");
   expect(started.projection.cwds("machine-1").get("t1")).toBeUndefined();
+});
+
+test("同一机器从 core A 换到 core B 提供时按 sourceCoreId 重建订阅（SIGO-195 review C1）", async () => {
+  stop = new AbortController();
+  // 同一远端机器（coreId/名字/状态都不变），只是由另一台本机 core 提供。
+  let source = "core-a";
+  let followed = 0;
+  function session() {
+    const owner = source;
+    return {
+      coreId: "machine-1",
+      name: "tx",
+      machine: {
+        id: "machine-1",
+        name: "tx",
+        state: "connected",
+        sourceCoreId: owner,
+      },
+      async follow() {
+        followed += 1;
+        const terminal = owner === "core-a" ? "ta" : "tb";
+        return {
+          coreId: "machine-1",
+          messages: (async function* () {
+            yield {
+              kind: "snapshot",
+              seq: 1,
+              terminals: [
+                {
+                  address: terminal,
+                  name: null,
+                  title: "",
+                  state: "live",
+                  foreground: { cwd: `/${owner}` },
+                },
+              ],
+            };
+            await new Promise<void>((resolve) =>
+              stop.signal.addEventListener("abort", () => resolve(), { once: true }),
+            );
+          })(),
+          terminal: async () => undefined,
+        };
+      },
+    };
+  }
+  const sessions = {
+    async list() {
+      return [session()];
+    },
+  } as unknown as CoreSessions;
+  const projection = new AgentProjection(sessions, "env-1");
+  void projection.run(stop.signal);
+  await expect.poll(() => projection.cwds("machine-1").get("ta")).toBe("/core-a");
+  source = "core-b";
+  projection.refresh();
+  await expect.poll(() => projection.cwds("machine-1").get("tb")).toBe("/core-b");
+  expect(followed).toBe(2);
+  expect(projection.cwds("machine-1").get("ta")).toBeUndefined();
+});
+
+test("已结束终端退回目录里的 cwd，Space 落点不永久 pending（SIGO-195 review C3）", async () => {
+  const { core, projection } = await start();
+  core.terminals.set("t1", terminal("t1", { state: "finished", foreground: null, cwd: "/gone" }));
+  // 事件快照带着目录里的 cwd：finished 没有前台进程，仍能算出落点。
+  await expect.poll(() => projection.cwds("fake-core").get("t1")).toBe("/gone");
 });
 
 test("解析 socket 期间 refresh：解析完立即再扫一轮，不等 5 秒", async () => {

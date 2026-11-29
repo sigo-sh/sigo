@@ -57,6 +57,51 @@ test("没有 core 或电脑时不请求", async () => {
   expect(noComputer.result.current.layout.fetchStatus).toBe("idle");
 });
 
+test("电脑离线或机器断线时布局查询不轮询，恢复后重新读（SIGO-195 review A5）", async () => {
+  const query = renderHook(
+    ({ enabled }: { enabled: boolean }) => useLayout(computer, "core-1", enabled),
+    {
+      wrapper,
+      initialProps: { enabled: false },
+    },
+  );
+  await new Promise((done) => setTimeout(done, 50));
+  expect(requests).toHaveLength(0);
+  expect(query.result.current.layout.fetchStatus).toBe("idle");
+  // 恢复在线（enabled 变 true）后同一个查询立刻开始读。
+  query.rerender({ enabled: true });
+  await waitFor(() => expect(query.result.current.layout.data?.version).toBe(1));
+  expect(requests).toEqual([{ coreId: "core-1" }]);
+});
+
+test("推送路由 404/501 时直接退回轮询，不再反复重连（SIGO-195 review C5）", async () => {
+  vi.useFakeTimers();
+  try {
+    const calls: number[] = [];
+    const unavailable = {
+      target: { via: "local", environmentId: "env-old" },
+      api: {
+        post: async () => {
+          calls.push(Date.now());
+          return new Response(null, { status: 501 });
+        },
+      },
+    } as unknown as EnvironmentClient;
+    const { unmount } = renderHook(() => useLayoutLive(unavailable, "core-1"), { wrapper });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(calls).toHaveLength(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(calls).toHaveLength(1);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("旧版 Companion 的仓库投影解析失败只丢那一项，布局读取不整体失败（SIGO-198 review J1）", () => {
   const oldProjection = {
     branch: "main",

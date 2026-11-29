@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { HTTPError } from "ky";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -14,7 +15,10 @@ vi.mock("../environment/environment-api.ts", () => ({
   workbenchProof: async () => ({}),
 }));
 
-function client(failFirst: boolean) {
+function client(
+  failure: "none" | "once" | "always" = "none",
+  error: unknown = new Error("offline"),
+) {
   let failed = false;
   return {
     target: { via: "local", environmentId: "env" },
@@ -24,9 +28,9 @@ function client(failFirst: boolean) {
         { json }: { json: { version: number; intent: { order: string[] } } },
       ) => {
         posts.push({ version: json.version, order: json.intent.order });
-        if (failFirst && !failed) {
+        if (failure === "always" || (failure === "once" && !failed)) {
           failed = true;
-          throw new Error("offline");
+          if (error instanceof Error) throw error;
         }
         return {
           json: async () => ({
@@ -54,6 +58,7 @@ const targets = [
     current: ["sp-a", "sp-b"],
     order: ["sp-b", "sp-a"],
     complete: true,
+    reachable: true,
   },
 ];
 
@@ -69,7 +74,7 @@ function makeWrapper() {
 }
 
 test("写回失败后同一版本会退避重试一次，成功后不再连续重发", async () => {
-  const environment = client(true);
+  const environment = client("once");
   const { unmount } = renderHook(() => useSpaceOrdering(environment, targets), {
     wrapper: makeWrapper(),
   });
@@ -82,8 +87,61 @@ test("写回失败后同一版本会退避重试一次，成功后不再连续�
   unmount();
 });
 
+test("不可达目标不写回（SIGO-195 review A6）", async () => {
+  const environment = client();
+  const { unmount } = renderHook(
+    () => useSpaceOrdering(environment, [{ ...targets[0]!, reachable: false }]),
+    { wrapper: makeWrapper() },
+  );
+  await new Promise((done) => setTimeout(done, 300));
+  expect(posts).toHaveLength(0);
+  unmount();
+});
+
+test("永久 4xx 记该版本放弃，不再重试（SIGO-195 review A6）", async () => {
+  const denied = new HTTPError(
+    new Response(null, { status: 403 }),
+    new Request("http://local/api/layout/edit"),
+    {} as never,
+  );
+  const environment = client("always", denied);
+  const { unmount } = renderHook(() => useSpaceOrdering(environment, targets), {
+    wrapper: makeWrapper(),
+  });
+  await waitFor(() => expect(posts).toHaveLength(1));
+  await new Promise((done) => setTimeout(done, 2500));
+  expect(posts).toHaveLength(1);
+  unmount();
+});
+
+test("持续可重试失败有上限，不会每 2 秒无限重试（SIGO-195 review A6）", async () => {
+  vi.useFakeTimers();
+  try {
+    const environment = client("always");
+    const { unmount } = renderHook(() => useSpaceOrdering(environment, targets), {
+      wrapper: makeWrapper(),
+    });
+    // 首次 + 5 次退避重试后放弃。
+    for (let index = 0; index < 6; index++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+    }
+    expect(posts.length).toBeGreaterThan(1);
+    expect(posts.length).toBeLessThanOrEqual(5);
+    const settled = posts.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(posts).toHaveLength(settled);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("落点未知时本帧不写，恢复后同一版本重新写（SIGO-198 review J4/J6）", async () => {
-  const environment = client(false);
+  const environment = client("none");
   const target = targets[0]!;
   const { rerender, unmount } = renderHook(
     ({ complete }: { complete: boolean }) =>

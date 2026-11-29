@@ -42,6 +42,7 @@ export function WorktreeDialog({
   layout,
   pending,
   onClose,
+  onEntered,
 }: {
   /** 电脑展示名，只在说明里用。 */
   computer: string;
@@ -54,7 +55,10 @@ export function WorktreeDialog({
   layout: LayoutView | undefined;
   /** 这个 Space 的落点暂时算不出（终端退出、folder 也不可用）：原因不是「不在 Git 仓库」。 */
   pending: boolean;
+  /** Esc、取消或点外面：打开方把焦点还回组头的工作树按钮。 */
   onClose: () => void;
+  /** 进入了已有或新建的 Space：焦点跟随新页面，不再还给打开方。 */
+  onEntered: () => void;
 }) {
   const navigate = useNavigate();
   const environmentId = client.target.environmentId;
@@ -72,7 +76,7 @@ export function WorktreeDialog({
   const ids = { repository: useId() };
 
   function enter(created: { coreId: string; spaceId: string; paneId: string | undefined }) {
-    onClose();
+    onEntered();
     if (created.paneId) requestPaneFocus(created.paneId);
     void navigate(spaceLink(environmentId, created.coreId, created.spaceId));
   }

@@ -12,6 +12,9 @@
 
 **受信设备（Trusted device）** 是环境已经信任、可以查看和接管终端的手机、电脑或浏览器。撤销后，该设备在这个环境上的所有访问立即失效。
 
+**机器目标（Machine target）** 是本机 core 经 `hc machine` 链接的另一个 core，在布局和终端目录里表现为这台电脑下的一个目标。它继承宿主环境的设备授权：目标机不单独审批 Sigo 设备，也不出现在账号的电脑列表里（[ADR-0021](./docs/adr/0021-machine-target-inherits-host-authorization.md)）。
+_避免_：远端电脑、第二台环境、子 core
+
 **本机工作台（Local workbench）** 是在这台电脑上直接打开本机环境的工作台：桌面窗口，或本机浏览器打开的回环地址页面。它不经账号和中继，不登录也能看本机终端；登录后同样能打开账号下的其他电脑。
 _避免_：本地 Web、Companion 页面、localhost 页面
 

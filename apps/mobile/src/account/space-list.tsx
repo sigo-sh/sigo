@@ -17,6 +17,7 @@ import {
   SkeletonList,
 } from "../ui/index.ts";
 import {
+  emptyMachineCores,
   layoutSpace,
   spaceCards,
   spaceCounts,
@@ -63,12 +64,7 @@ export function SpaceList({
   const spaces = computerSpaces(directory.cores, layouts);
   const cards = spaceCards(spaces);
   const unplaced = unplacedTerminals(directory, layouts);
-  const emptyMachines = directory.cores.filter(
-    (core) =>
-      core.machine?.state === "connected" &&
-      Boolean(layoutByCore.get(core.coreId)) &&
-      !spaces.some((space) => space.coreId === core.coreId),
-  );
+  const emptyMachines = emptyMachineCores(directory, layouts, spaces, failedCoreIds);
   return (
     <FormScrollView
       className="bg-surface-grouped"

@@ -8,6 +8,7 @@ import { CommandPalette } from "./command-palette.tsx";
 import { ComputerFilter } from "./computer-filter.tsx";
 import { mergeInboxes, useComputerFilter, useComputers, visibleComputers } from "./computers.ts";
 import { useLayoutLive } from "./layout-api.ts";
+import { layoutReadable } from "./layout-status.ts";
 import { useShortcut } from "./shortcuts.ts";
 import { ComputerSpaces } from "./sidebar-spaces.tsx";
 import { useTerminalSpaceNames } from "./terminal-spaces.ts";
@@ -19,9 +20,17 @@ import {
 import { useComputerClient } from "./workbench-context.ts";
 
 /** 挂在侧栏常驻层，不随 Spaces 段折叠卸载（SIGO-196）：折叠后外部编辑仍然即时进入当前视图。 */
-function LayoutLive({ environmentId, coreId }: { environmentId: string; coreId: string }) {
+function LayoutLive({
+  environmentId,
+  coreId,
+  enabled,
+}: {
+  environmentId: string;
+  coreId: string;
+  enabled: boolean;
+}) {
   const client = useComputerClient(environmentId);
-  const live = useLayoutLive(client, coreId);
+  const live = useLayoutLive(client, coreId, enabled);
   return (
     <span hidden data-slot="layout-live" data-core={coreId} data-live={live ? "true" : "false"} />
   );
@@ -58,9 +67,7 @@ export function WorkbenchSidebar({
   const inboxes = useInboxes(visible.map(({ environmentId }) => environmentId));
   const inbox = mergeInboxes(visible, inboxes);
   // Inbox 行副标题用「终端 → Space」映射，布局与 Spaces 段共用同一份查询。
-  const spaceNames = useTerminalSpaceNames(
-    visible.flatMap(({ directory: shown }) => (shown ? [shown] : [])),
-  );
+  const spaceNames = useTerminalSpaceNames(visible);
   const scope = visible.length === computers.length ? "全部电脑" : (visible[0]?.name ?? "全部电脑");
   const [inboxOpen, setInboxOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -93,12 +100,13 @@ export function WorkbenchSidebar({
         <SidebarCollapseButton onCollapse={onCollapse} />
       </div>
       <SidebarSearchButton onOpen={openPalette} />
-      {visible.flatMap(({ environmentId, directory: shown }) =>
-        (shown?.cores ?? []).map(({ coreId }) => (
+      {visible.flatMap(({ environmentId, directory: shown, status }) =>
+        (shown?.cores ?? []).map((core) => (
           <LayoutLive
-            key={`${environmentId}/${coreId}`}
+            key={`${environmentId}/${core.coreId}`}
             environmentId={environmentId}
-            coreId={coreId}
+            coreId={core.coreId}
+            enabled={layoutReadable(status, core.machine)}
           />
         )),
       )}
@@ -134,7 +142,6 @@ export function WorkbenchSidebar({
                 key={computer.environmentId}
                 computer={computer}
                 selected={computer.current ? selectedSpace : undefined}
-                selectsFirst={computer.current && !current && !selectedSpace}
               />
             ))
           ) : (
@@ -151,6 +158,11 @@ export function WorkbenchSidebar({
         filtered={visible.length !== computers.length}
         entries={inbox.inbox?.entries ?? []}
         spaceNames={spaceNames}
+        selectedSpace={
+          selectedSpace && directory
+            ? { environmentId: directory.environmentId, coreId: selectedSpace.coreId }
+            : undefined
+        }
         addPhone={chrome.addPhone}
         onDismiss={restorePaletteFocus}
       />

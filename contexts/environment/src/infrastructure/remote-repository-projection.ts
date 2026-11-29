@@ -15,7 +15,8 @@ import { addWorktree, type NewWorktreeRequest, type WorktreeRejection } from "./
 // 本机路径不参与判断。远端没有 inotify 式的仓库监听，按请求做短缓存；布局轮询和 WS 断线恢复会重新算。
 
 const READ_TIMEOUT_SECONDS = 5;
-const CACHE_TTL_MS = 2000;
+/** 远端没有 inotify，只能按请求缓存；比布局轮询（5 秒）长，避免每一轮都全量走 ssh（SIGO-195 review C7）。 */
+const CACHE_TTL_MS = 10_000;
 
 interface CwdEntry {
   at: number;
@@ -25,6 +26,11 @@ interface CwdEntry {
 interface RepositoryEntry {
   at: number;
   projection: Promise<RepositoryProjection | undefined>;
+}
+
+interface CheckoutEntry {
+  at: number;
+  checkout: Promise<RepositoryCheckout | undefined>;
 }
 
 function sameRoot(a: string, b: string): boolean {
@@ -71,6 +77,7 @@ export class RemoteRepositoryProjector {
   readonly #machine: CoreMachineTarget;
   readonly #cwds = new Map<string, CwdEntry>();
   readonly #repositories = new Map<string, RepositoryEntry>();
+  readonly #checkouts = new Map<string, CheckoutEntry>();
 
   constructor(machine: CoreMachineTarget) {
     this.#machine = machine;
@@ -89,7 +96,7 @@ export class RemoteRepositoryProjector {
     if (!location) return undefined;
     const projection = await this.#entry(location.commonDir, signal);
     if (!projection) return undefined;
-    const checkout = await this.#checkout(projection, location, signal);
+    const checkout = await this.#checkoutCached(projection, location, signal);
     return checkout ? { ...projection, checkout } : undefined;
   }
 
@@ -112,6 +119,8 @@ export class RemoteRepositoryProjector {
     if (outcome.kind === "rejected") return outcome;
     this.#repositories.delete(location.commonDir);
     this.#cwds.clear();
+    for (const key of this.#checkouts.keys())
+      if (key.startsWith(`${location.commonDir}\u0000`)) this.#checkouts.delete(key);
     void this.#entry(location.commonDir, signal);
     return { kind: "added", path: outcome.target };
   }
@@ -266,6 +275,30 @@ export class RemoteRepositoryProjector {
       },
     });
     return projection.success ? projection.data : undefined;
+  }
+
+  /** 单个检出的分支/落后数也按 TTL 缓存：同一仓库多个 Space 时不再各跑一遍 git（SIGO-195 review C7）。 */
+  #checkoutCached(
+    projection: RepositoryProjection,
+    location: { commonDir: string; top: string },
+    signal?: AbortSignal,
+  ): Promise<RepositoryCheckout | undefined> {
+    const key = `${location.commonDir}\u0000${location.top}`;
+    const now = Date.now();
+    const existing = this.#checkouts.get(key);
+    if (existing && now - existing.at < CACHE_TTL_MS) return existing.checkout;
+    const checkout = this.#checkout(projection, location, signal);
+    const entry = { at: now, checkout };
+    this.#checkouts.set(key, entry);
+    void checkout.then(
+      () => {
+        if (signal?.aborted && this.#checkouts.get(key) === entry) this.#checkouts.delete(key);
+      },
+      () => {
+        if (this.#checkouts.get(key) === entry) this.#checkouts.delete(key);
+      },
+    );
+    return checkout;
   }
 
   async #checkout(

@@ -51,12 +51,17 @@ export function mergeLayoutView(current: LayoutView | undefined, next: LayoutVie
  * 外部改动由 `useLayoutLive` 的推送即时写回缓存；这里的轮询只是推送断了（旧环境、重连期间）时的兜底，
  * 也顺带刷新随时间变化的仓库投影（分支、落后数）。
  */
-export function layoutQuery(client: EnvironmentClient | undefined, coreId: string) {
+export function layoutQuery(
+  client: EnvironmentClient | undefined,
+  coreId: string,
+  /** 电脑离线、等待批准或机器断线时为 false：不轮询，恢复后调用方重新启用（SIGO-195 review A5）。 */
+  enabled = true,
+) {
   return queryOptions({
     queryKey: ["layout", client?.target.environmentId ?? "", coreId],
-    enabled: Boolean(client && coreId),
+    enabled: Boolean(client && coreId) && enabled,
     retry: false,
-    refetchInterval: 5000,
+    refetchInterval: enabled ? 5000 : false,
     queryFn: async ({ signal }) => {
       if (!client) throw new Error("Missing computer.");
       const proof = await workbenchProof(client, "layout-read", signal);
@@ -75,9 +80,9 @@ export function layoutQuery(client: EnvironmentClient | undefined, coreId: strin
 }
 
 /** 一台电脑上一个 core 的布局与编辑；还没选出电脑（`computer` 为 undefined）或 core 时不请求。 */
-export function useLayout(computer: EnvironmentClient | undefined, coreId: string) {
+export function useLayout(computer: EnvironmentClient | undefined, coreId: string, enabled = true) {
   const client = useQueryClient();
-  const query = layoutQuery(computer, coreId);
+  const query = layoutQuery(computer, coreId, enabled);
   const { queryKey } = query;
   const layout = useQuery(query);
 
@@ -131,12 +136,17 @@ const LIVE_RETRY_MAX_MS = 10_000;
  * 即时写进布局缓存，不用等轮询。断线后自动重连并补读最新文档；旧版 Companion 没有这条路由回 404，
  * 有路由但环境没有文档通知回 501，都退回查询自己的轮询。
  */
-export function useLayoutLive(client: EnvironmentClient | undefined, coreId: string) {
+export function useLayoutLive(
+  client: EnvironmentClient | undefined,
+  coreId: string,
+  /** 电脑离线或机器断线时为 false：不挂推送，恢复后重新挂上（SIGO-195 review A5）。 */
+  enabled = true,
+) {
   const queryClient = useQueryClient();
   /** 收到过至少一条推送快照：页面用它判断推送真的接上了（测试和折叠状态排查可见）。 */
   const [live, setLive] = useState(false);
   useEffect(() => {
-    if (!client || !coreId) return;
+    if (!client || !coreId || !enabled) return;
     const queryKey = ["layout", client.target.environmentId, coreId] as const;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -153,6 +163,11 @@ export function useLayoutLive(client: EnvironmentClient | undefined, coreId: str
           json: { ...proof, coreId },
           signal: controller.signal,
         });
+        // 旧环境没有这条路由（404）或不支持文档通知（501）：直接退回查询自己的轮询，不再反复重连。
+        if (response.status === 404 || response.status === 501) {
+          setLive(false);
+          return;
+        }
         if (!response.ok || !response.body) throw new Error("Layout watch unavailable.");
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         async function* chunks() {
@@ -191,6 +206,7 @@ export function useLayoutLive(client: EnvironmentClient | undefined, coreId: str
       controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [client, coreId, queryClient]);
-  return live;
+  }, [client, coreId, enabled, queryClient]);
+  // 停用的 core 不报告「推送已接上」；重新启用时等第一条快照再翻真。
+  return enabled && live;
 }

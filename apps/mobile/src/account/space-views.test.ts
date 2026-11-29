@@ -3,6 +3,7 @@ import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { describe, expect, test } from "vitest";
 
 import {
+  emptyMachineCores,
   findOpenedSpace,
   layoutFailureState,
   spaceCards,
@@ -194,6 +195,43 @@ describe("layoutFailureState", () => {
   test("没有本机 core 时沿用整台电脑的失败提示", () => {
     const cores = [{ coreId: "machine", machine: { name: "tx" } }];
     expect(layoutFailureState(cores, new Set(["machine"])).failed).toBe(true);
+  });
+});
+
+describe("emptyMachineCores", () => {
+  test("布局读不到的机器不再显示「在线 · 还没有 Space」（SIGO-195 review A8）", () => {
+    const directory = {
+      environmentId: "env-a",
+      name: "MacBook Pro",
+      cores: [
+        { coreId: "local", name: "default", terminals: [] },
+        {
+          coreId: "machine-1",
+          name: "tx",
+          machine: { id: "machine-1", name: "tx", state: "connected" },
+          terminals: [],
+        },
+        {
+          coreId: "machine-2",
+          name: "vps",
+          machine: { id: "machine-2", name: "vps", state: "connected" },
+          terminals: [],
+        },
+      ],
+    } as unknown as TerminalDirectory;
+    const layouts = [
+      { version: 1, value: { spaces: [{ id: "sp-a", name: "a", tabs: [] }] } } as LayoutView,
+      undefined,
+      { version: 1, value: { spaces: [] } } as LayoutView,
+    ];
+    const spaces = [
+      { coreId: "local", spaceId: "sp-a", name: "a", core: undefined, nested: false },
+    ];
+    expect(
+      emptyMachineCores(directory, layouts, spaces, new Set(["machine-1"])).map(
+        ({ coreId }) => coreId,
+      ),
+    ).toEqual(["machine-2"]);
   });
 });
 

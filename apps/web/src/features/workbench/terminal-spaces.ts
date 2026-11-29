@@ -3,7 +3,9 @@ import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
 
 import { computerClient } from "../environment/environment-api.ts";
+import type { ComputerStatus } from "./computers.ts";
 import { layoutQuery } from "./layout-api.ts";
+import { layoutReadable } from "./layout-status.ts";
 import { useWorkbench } from "./workbench-context.ts";
 
 // 终端 → Space 映射（路线文档 F4）：一个终端地址只在一个 core 内唯一，
@@ -38,14 +40,21 @@ export function terminalSpaceNames(
  * 工作台里各电脑、各 core 的「终端 → Space 展示名」；沿用侧栏 Spaces 的布局查询缓存。
  * core id 由 core 自己生成，跨电脑也不重复，映射键不另带电脑。
  */
-export function useTerminalSpaceNames(directories: readonly TerminalDirectory[]) {
-  const cores = directories.flatMap(({ environmentId, cores }) =>
-    cores.map((core) => ({ environmentId, core })),
+export function useTerminalSpaceNames(
+  computers: readonly { directory: TerminalDirectory | undefined; status: ComputerStatus }[],
+) {
+  const cores = computers.flatMap(({ directory, status }) =>
+    (directory?.cores ?? []).map((core) => ({
+      environmentId: directory!.environmentId,
+      core,
+      // 离线电脑和断线机器不额外挂一份轮询（SIGO-195 review A5）。
+      enabled: layoutReadable(status, core.machine),
+    })),
   );
   const current = useWorkbench();
   const layouts = useQueries({
-    queries: cores.map(({ environmentId, core }) =>
-      layoutQuery(computerClient(current, environmentId), core.coreId),
+    queries: cores.map(({ environmentId, core, enabled }) =>
+      layoutQuery(computerClient(current, environmentId), core.coreId, enabled),
     ),
   });
   return terminalSpaceNames(

@@ -115,7 +115,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 | [iOS · 变更视图](./IOSChanges.dc.html)              | screen=files / file                             | iOS     | —                                                                                                               | 未开始          |
 | [iOS · 窗格地图](./IOSPaneMap.dc.html)              | —                                               | iOS     | —                                                                                                               | 未开始          |
 | [iOS · 长文本编辑](./IOSCompose.dc.html)            | —                                               | iOS     | —                                                                                                               | 未开始          |
-| [iOS · Spaces](./IOSSpaces.dc.html)                 | —                                               | iOS     | [SpaceList](../../apps/mobile/src/account/space-list.tsx)，fixture `manual:verify-mobile`                        | 部分 · 偏差 2   |
+| [iOS · Spaces](./IOSSpaces.dc.html)                 | —                                               | iOS     | [SpaceList](../../apps/mobile/src/account/space-list.tsx)，fixture `manual:verify-mobile`                        | 部分 · 偏差 5   |
 | [iOS · 跳转搜索](./IOSSearch.dc.html)               | —                                               | iOS     | —                                                                                                               | 未开始          |
 |                                                     | —                                               | iPad    | [SidebarSearchResults](../../apps/mobile/src/split/sidebar-search-results.tsx)，fixture `manual:verify-mobile`  | 部分            |
 | [iOS · 设置](./IOSSettings.dc.html)                 | —                                               | iOS     | [SettingsScreen](../../apps/mobile/src/settings/settings-screen.tsx)，fixture `manual:verify-mobile`            | 已实现 · 偏差 6 |
@@ -252,6 +252,9 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 - 手机 Spaces 先列已授权电脑，进入一台电脑后再列该电脑各 core 与 hc machine 目标上的真实 Space；不是画板的单页多电脑列表。理由：手机仍按「我的电脑」分组接入，批准与离线状态归属单台电脑（SIGO-201）（SIGO-201 · iOS）
 - 行内窗格小地图只画中性格子，不按 agent 状态着色；点开 Space 后在详情页列出标签和窗格终端。理由：手机这次只做浏览和接续，列表不订阅每台电脑的 Inbox 状态（SIGO-201）（SIGO-201 · iOS）
+- Spaces 列表多了 `hc machine` 目标的连接状态行：目标断线、需要重新登录或布局暂时读不到时，在 Space 列表上方写机器名和状态。理由：机器目标经本机 core 接续，断线要和 Space 被关闭分开显示，恢复后自动补读（SIGO-200/SIGO-201，画板未画出机器状态）（SIGO-200 · iOS）
+- 在线但还没有 Space 的机器目标多一行「在线 · 还没有 Space」；布局读取失败的目标不显示这一行，避免和状态行重复。理由：机器目标需要有可见入口，且不能让同一台机器同时显示「布局暂时读不到」和「还没有 Space」（SIGO-200 review）（SIGO-200 · iOS）
+- Spaces 列表末尾多出「未在 Space 中的终端」分组，列出目录里仍在运行但没有被任何 Space 窗格引用的终端。理由：手机要能接续 `hc run` 起的临时终端；画板只画了 Space 列表（SIGO-201 review）（SIGO-201 · iOS）
 
 ### iOS · 设置（IOSSettings）
 

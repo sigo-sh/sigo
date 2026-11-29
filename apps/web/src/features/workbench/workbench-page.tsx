@@ -1,5 +1,5 @@
 import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -32,12 +32,18 @@ import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx";
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
 import { TerminalPageHostContext } from "../terminals/terminal-page.tsx";
+import { computerSpaces } from "./computer-spaces.ts";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
 import { DeskShell } from "./desk-shell.tsx";
 import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
+import { layoutReadable } from "./layout-status.ts";
 import { useShortcut } from "./shortcuts.ts";
-import { resolveSpaceSelection, type SpaceSelection } from "./space-selection.ts";
+import {
+  defaultSpaceSelection,
+  resolveSpaceSelection,
+  type SpaceSelection,
+} from "./space-selection.ts";
 import { viewerNames } from "./viewer-presence.ts";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
 import { useWorkbench } from "./workbench-context.ts";
@@ -61,15 +67,21 @@ const REFUSALS: Record<RemoteRefusal, string> = {
 function useSelectedSpace(
   requested: SpaceSelection | undefined,
   directory: TerminalDirectory | undefined,
+  computerOnline: boolean,
 ) {
   const { client, environmentId } = useWorkbench();
   const navigate = useNavigate();
-  const coreId =
-    requested && directory?.cores.some((core) => core.coreId === requested.coreId)
-      ? requested.coreId
-      : "";
+  const core = requested && directory?.cores.find((core) => core.coreId === requested.coreId);
+  const coreId = core ? core.coreId : "";
   // 与侧栏 Spaces 段同一个布局查询（同一份缓存）；重读期间不下结论，新建的空间写回缓存前不会被当成无效。
-  const layout = useQuery(layoutQuery(coreId ? client : undefined, coreId));
+  // 电脑离线或机器断线时不轮询，恢复后 core/status 变化会重新启用（SIGO-195 review A5）。
+  const layout = useQuery(
+    layoutQuery(
+      coreId ? client : undefined,
+      coreId,
+      computerOnline && layoutReadable("online", core?.machine),
+    ),
+  );
   const settled = layout.isSuccess && !layout.isFetching;
   const spaceIds = settled ? (layout.data.value?.spaces ?? []).map(({ id }) => id) : undefined;
   const { space, invalid } = resolveSpaceSelection(requested, directory, spaceIds);
@@ -104,7 +116,26 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
     !current.page && search.space && search.core
       ? { coreId: search.core, spaceId: search.space }
       : undefined;
-  const selectedSpace = useSelectedSpace(requestedSpace, directory);
+  const resolvedSpace = useSelectedSpace(requestedSpace, directory, !environment.isError);
+  // 地址里没选 Space 时的默认项只算一次：侧栏高亮和主区显示同一个归组后的 Space（SIGO-195 review A7）。
+  const defaultLayouts = useQueries({
+    queries: (directory?.cores ?? []).map((core) =>
+      layoutQuery(
+        client,
+        core.coreId,
+        !environment.isError && layoutReadable("online", core.machine),
+      ),
+    ),
+  });
+  const selectedSpace =
+    resolvedSpace ??
+    defaultSpaceSelection(
+      computerSpaces(
+        directory?.cores ?? [],
+        defaultLayouts.map(({ data: layout }) => layout),
+      ),
+      directory?.cores[0]?.coreId,
+    );
   const isTrusted = data?.kind === "directory" || data?.kind === "devices";
   // 受信设备（经中继）在工作台各页都能看到「新设备已连接」；本机主人与桌面不经设备证明，不读这一项。
   const newDevices = useNewDevices(isTrusted && client.target.via === "relay");

@@ -71,6 +71,34 @@ test("落点未知记 pending；已知不在 Git 的 Space 不算 pending", asyn
   expect(result.pending).toEqual(["sp-1"]);
 });
 
+test("同一轮里落在同一目录的 Space 只投影一次（SIGO-195 review C7）", async () => {
+  let calls = 0;
+  const repositories = {
+    projectorFor: () => ({
+      project: async () => {
+        calls += 1;
+        return projection("/repo/main");
+      },
+      addWorktree: async (): Promise<{ kind: "rejected"; reason: "failed" }> => ({
+        kind: "rejected",
+        reason: "failed",
+      }),
+    }),
+    cwds: () =>
+      new Map([
+        ["t-a", "/repo/main"],
+        ["t-b", "/repo/main"],
+      ]),
+  };
+  const result = await projectSpaceRepositories(
+    repositories,
+    { coreId: "core-1" },
+    document(["t-a", "t-b"]),
+  );
+  expect(Object.keys(result.repositories)).toEqual(["sp-0", "sp-1"]);
+  expect(calls).toBe(1);
+});
+
 test("新 Space 的 worktree 是明确检出：目录还在才接受，已删目录不退回主目录（SIGO-199 review K2）", async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "sigo-worktree-cwd-")));
   const home = join(root, "home");

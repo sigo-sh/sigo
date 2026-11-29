@@ -71,6 +71,37 @@ describe("终端行", () => {
     });
   });
 
+  test("hc machine 目标的终端行带机器名，可按机器名搜索（SIGO-195 review A1）", () => {
+    const machineCores = [
+      ...cores,
+      {
+        coreId: "machine-1",
+        name: "tx",
+        machine: { id: "machine-1", name: "tx", state: "connected" },
+        terminals: [{ address: "m1", name: "remote", title: "", state: "live" as const }],
+      },
+    ];
+    const rows = terminalPaletteRows({
+      environmentId,
+      computer: "MacBook Pro",
+      cores: machineCores as never,
+      entries: [
+        entry({
+          reference: { environmentId, coreId: "machine-1", address: "m2" },
+          title: "远端任务",
+        }),
+      ],
+      spaceNames: new Map(),
+    });
+    expect(rows.map(({ reference, meta }) => [reference.coreId, meta]).slice(0, 3)).toEqual([
+      ["machine-1", "MacBook Pro · tx · sigo"],
+      ["core-1", "MacBook Pro"],
+      ["core-1", "MacBook Pro"],
+    ]);
+    expect(rows.at(-1)?.meta).toBe("MacBook Pro · tx");
+    expect(filterPaletteRows(rows, "tx").map(({ title }) => title)).toEqual(["远端任务", "remote"]);
+  });
+
   test("别的环境的 Inbox 条目不进当前电脑的结果", () => {
     const rows = terminalPaletteRows({
       environmentId,
@@ -113,6 +144,33 @@ describe("查询", () => {
     // 行记下所在电脑：选中后打开那台电脑上的 Space（SIGO-112）。
     expect(rows.map(({ environmentId }) => environmentId)).toEqual(["env-1", "env-1"]);
     expect(filterPaletteRows(rows, "pro work")).toHaveLength(1);
+  });
+
+  test("hc machine 的 Space 行带机器名，同名 Space 可按机器区分（SIGO-195 review A1）", () => {
+    const rows = spacePaletteRows(
+      [
+        {
+          coreId: "machine-1",
+          spaceId: "sp-1",
+          name: "sigo",
+          core: undefined,
+          machine: { name: "tx", state: "connected", since: null, why: null },
+          nested: false,
+        },
+        {
+          coreId: "machine-2",
+          spaceId: "sp-2",
+          name: "sigo",
+          core: undefined,
+          machine: { name: "vps", state: "connected", since: null, why: null },
+          nested: false,
+        },
+      ],
+      "MacBook Pro",
+      "env-1",
+    );
+    expect(rows.map(({ meta }) => meta)).toEqual(["MacBook Pro · tx", "MacBook Pro · vps"]);
+    expect(filterPaletteRows(rows, "tx").map(({ spaceId }) => spaceId)).toEqual(["sp-1"]);
   });
 
   test("动作列新建终端、新建 Space、设置和添加手机；Web 上新建终端不写 ⌘T", () => {
@@ -189,6 +247,32 @@ describe("新建 Space 落点（SIGO-97 B7/B8）", () => {
     // 焦点终端属于别的电脑：仍落这台电脑的第一个 core。
     expect(
       newSpaceTarget([twoCores], true, { environmentId: "env-local", coreId: "core-2" }),
+    ).toMatchObject({ coreId: "core-1" });
+  });
+
+  test("没有焦点终端时用选中 Space 的 core，再退回第一个 core（SIGO-195 review A2）", () => {
+    const twoCores = {
+      local: false,
+      directory: {
+        environmentId: "env-vps",
+        name: "vps",
+        cores: [...cores, { ...cores[0]!, coreId: "core-2", name: "second" }],
+      },
+    };
+    expect(
+      newSpaceTarget([twoCores], true, undefined, {
+        environmentId: "env-vps",
+        coreId: "core-2",
+      }),
+    ).toMatchObject({ coreId: "core-2" });
+    // 焦点终端优先于选中 Space。
+    expect(
+      newSpaceTarget(
+        [twoCores],
+        true,
+        { environmentId: "env-vps", coreId: "core-1" },
+        { environmentId: "env-vps", coreId: "core-2" },
+      ),
     ).toMatchObject({ coreId: "core-1" });
   });
 

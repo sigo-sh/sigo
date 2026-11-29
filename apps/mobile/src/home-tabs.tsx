@@ -50,6 +50,8 @@ export function HomeTabs({
   selected,
   onInlineReply,
   active,
+  spacesOpen,
+  onSpacesOpen,
   tab,
   onTab,
   verification,
@@ -69,6 +71,9 @@ export function HomeTabs({
   onInlineReply: ((reply: InlineQuickReply) => void) | undefined;
   /** App 在前台：后台时停掉所有 Inbox 流。 */
   active: boolean;
+  /** 宽窗口 Spaces 段是否展开；外壳据此决定是否继续轮询（SIGO-195 review A9）。 */
+  spacesOpen: boolean;
+  onSpacesOpen: (open: boolean) => void;
   tab: HomeTab;
   onTab: (tab: HomeTab) => void;
   /** 点按推送带来的请求，进 Inbox 后先核对。 */
@@ -92,7 +97,6 @@ export function HomeTabs({
   /** 设置页盖在两个标签上；标签保持挂载，关掉后筛选和展开状态还在。 */
   const [settings, setSettings] = useState(false);
   const [query, setQuery] = useState("");
-  const [spacesOpen, setSpacesOpen] = useState(true);
   const colors = useThemeColors();
   const searching = split && query.trim() !== "";
   return (
@@ -136,7 +140,7 @@ export function HomeTabs({
             }}
             onOpenComputer={(computer) => {
               setQuery("");
-              setSpacesOpen(true);
+              onSpacesOpen(true);
               showInSpaces(computer);
             }}
           />
@@ -163,7 +167,7 @@ export function HomeTabs({
               accessibilityLabel="Spaces"
               accessibilityState={{ expanded: spacesOpen }}
               testID="sidebar-spaces-toggle"
-              onPress={() => setSpacesOpen(!spacesOpen)}
+              onPress={() => onSpacesOpen(!spacesOpen)}
               style={[styles.spacesHeader, { borderTopColor: colors.line }]}
             >
               <Text className="flex-1 text-title-lg font-semibold text-fg">Spaces</Text>

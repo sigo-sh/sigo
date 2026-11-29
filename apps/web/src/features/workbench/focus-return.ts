@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 // 弹窗关掉后的焦点去向。Radix 的模态 Dialog 关闭时把焦点还给 DialogTrigger；工作台的弹窗都由快捷键、
 // ⌘K 或别处的按钮打开，没有 Trigger，焦点就落到 body。打开方在打开时记下焦点，取消时自己还回去。
 
@@ -23,4 +25,29 @@ export function returnFocus(target: HTMLElement | null, fallback?: () => void): 
 /** 给 DialogContent 的 onCloseAutoFocus：不让 Radix 把焦点扔给不存在的 Trigger（落到 body），由打开方处理。 */
 export function keepCloseFocus(event: Event): void {
   event.preventDefault();
+}
+
+/**
+ * 打开方记录/归还焦点的成对入口（SIGO-195 review A3）：打开弹窗前 `capture`，取消时 `restore`。
+ * 成功后进入新页面时调用 `forget`，不把焦点还给已经离开的按钮。
+ */
+export function useFocusReturn(): {
+  capture: () => void;
+  restore: (fallback?: () => void) => void;
+  forget: () => void;
+} {
+  const opener = useRef<HTMLElement | null>(null);
+  return {
+    capture: () => {
+      opener.current = captureFocus();
+    },
+    restore: (fallback?: () => void) => {
+      const target = opener.current;
+      opener.current = null;
+      returnFocus(target, fallback);
+    },
+    forget: () => {
+      opener.current = null;
+    },
+  };
 }

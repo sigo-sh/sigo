@@ -48,6 +48,28 @@ export interface UnplacedTerminal {
   terminal: Terminal;
 }
 
+/**
+ * 在线但还没有 Space 的机器行：布局读失败的 core 不算「还没有 Space」，否则同一台机器会同时
+ * 出现「布局暂时读不到」和「在线 · 还没有 Space」（SIGO-195 review A8）。
+ */
+export function emptyMachineCores(
+  directory: TerminalDirectory,
+  layouts: readonly (LayoutView | undefined)[],
+  spaces: readonly ComputerSpace[],
+  failedCoreIds: ReadonlySet<string>,
+): Core[] {
+  const layoutByCore = new Map(
+    directory.cores.map(({ coreId }, index) => [coreId, layouts[index]]),
+  );
+  return directory.cores.filter(
+    (core) =>
+      core.machine?.state === "connected" &&
+      !failedCoreIds.has(core.coreId) &&
+      Boolean(layoutByCore.get(core.coreId)) &&
+      !spaces.some((space) => space.coreId === core.coreId),
+  );
+}
+
 /** 一张 Space 卡片：关联工作树 Space 缩进在主检出 Space 的卡片里。 */
 export interface SpaceCard {
   space: ComputerSpace;

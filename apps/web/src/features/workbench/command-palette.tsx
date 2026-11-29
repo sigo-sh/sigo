@@ -44,6 +44,7 @@ import type { Computer } from "./computers.ts";
 import { useCreateSpace, creationIdFor } from "./create-space.ts";
 import { focusedTerminalCwd, useFocusedTerminal } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
+import { layoutReadable } from "./layout-status.ts";
 import { requestPaneFocus, requestTerminalFocus, useSplitBeside } from "./pane-requests.ts";
 import {
   isApple,
@@ -111,6 +112,7 @@ export function CommandPalette({
   filtered,
   entries,
   spaceNames = EMPTY_SPACE_NAMES,
+  selectedSpace,
   addPhone,
   onDismiss,
 }: {
@@ -126,6 +128,8 @@ export function CommandPalette({
   entries: readonly InboxEntry[];
   /** 终端 → Space 名（F4）；与侧栏 Inbox 共用同一份映射。 */
   spaceNames?: ReadonlyMap<string, string>;
+  /** 侧栏选中的 Space：⌘K 新建 Space 与组头 `+` 共用落点规则（SIGO-195 review A2）。 */
+  selectedSpace?: { environmentId: string; coreId: string } | undefined;
   /** 桌面才有「添加手机」。 */
   addPhone: boolean;
   /**
@@ -158,21 +162,26 @@ export function CommandPalette({
   const navigate = useNavigate();
   const settings = useSettingsLink();
   const stopAddPhone = useStopAddPhone();
-  const shown = computers.flatMap(({ directory, name }) =>
-    directory ? [{ directory, name }] : [],
+  const shown = computers.flatMap(({ directory, name, status }) =>
+    directory ? [{ directory, name, status }] : [],
   );
-  // 与侧栏 Spaces 段共用同一组布局查询，结果进 React Query 缓存，不额外请求。
-  const cores = shown.flatMap(({ directory }) =>
-    directory.cores.map(({ coreId }) => ({ environmentId: directory.environmentId, coreId })),
+  // 与侧栏 Spaces 段共用同一组布局查询，结果进 React Query 缓存，不额外请求；
+  // 离线电脑和断线机器不挂轮询（SIGO-195 review A5）。
+  const cores = shown.flatMap(({ directory, status }) =>
+    directory.cores.map((core) => ({
+      environmentId: directory.environmentId,
+      core,
+      enabled: layoutReadable(status, core.machine),
+    })),
   );
   const layouts = useQueries({
-    queries: cores.map(({ environmentId, coreId }) =>
-      layoutQuery(computerClient(workbench, environmentId), coreId),
+    queries: cores.map(({ environmentId, core, enabled }) =>
+      layoutQuery(computerClient(workbench, environmentId), core.coreId, enabled),
     ),
   });
   const layoutOf = new Map(
-    cores.map(({ environmentId, coreId }, index) => [
-      `${environmentId}\n${coreId}`,
+    cores.map(({ environmentId, core }, index) => [
+      `${environmentId}\n${core.coreId}`,
       layouts[index]?.data,
     ]),
   );
@@ -196,7 +205,7 @@ export function CommandPalette({
   );
   // 新建 Space 落在筛选出的那台电脑，「全部电脑」时落本机；组内优先焦点终端所在的 core。
   const focus = useFocusedTerminal();
-  const spaceHome = newSpaceTarget(computers, filtered, focus);
+  const spaceHome = newSpaceTarget(computers, filtered, focus, selectedSpace);
   const splitBeside = useSplitBeside();
   const canCreateTerminal = useShortcutHandled("new-terminal");
   // Web 上 ⌘, 留给浏览器，动作行也不写这个键位。

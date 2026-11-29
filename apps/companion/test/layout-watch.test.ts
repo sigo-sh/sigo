@@ -1,4 +1,9 @@
-import { CoreSessions, type CoreDocuments, type CoreSession } from "@sigo/environment/server";
+import {
+  CoreIdentityChangedError,
+  CoreSessions,
+  type CoreDocuments,
+  type CoreSession,
+} from "@sigo/environment/server";
 import type { LayoutDocument } from "@sigo/layout/contract";
 import { watchLayout } from "@sigo/layout/server";
 import { TerminalControl } from "@sigo/terminals/server";
@@ -112,6 +117,29 @@ test("断线后重连，补读断开期间写入的最新文档", async () => {
   expect(recovered.value).toMatchObject({ version: 2, value: { spaces: [] } });
   abort.abort();
   await expect(snapshots.next()).resolves.toEqual({ done: true, value: undefined });
+});
+
+test("core 身份变化时结束生成器，不再无限重连旧快照（SIGO-195 review C5）", async () => {
+  let reads = 0;
+  const documents: CoreDocuments = {
+    async read() {
+      reads += 1;
+      return { version: 1, value: { spaces: [] } };
+    },
+    async write() {
+      return { kind: "conflict" };
+    },
+    async *watch() {
+      yield;
+      throw new CoreIdentityChangedError();
+    },
+  };
+  const abort = new AbortController();
+  const snapshots = watchLayout(documents, abort.signal);
+  await expect(snapshots.next()).resolves.toMatchObject({ done: false, value: { version: 1 } });
+  await expect(snapshots.next()).resolves.toEqual({ done: true, value: undefined });
+  // 没有退避重连：身份不符时重连只会再失败。
+  expect(reads).toBe(1);
 });
 
 test("环境不支持文档通知时不产出，调用方退回轮询", async () => {

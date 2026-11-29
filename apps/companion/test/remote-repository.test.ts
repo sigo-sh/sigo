@@ -121,6 +121,12 @@ test("远端仓库投影按目标机路径算检出，旧 git 不认 -z 时按�
     });
     expect(projection?.worktrees.map(({ path }) => path)).toEqual([repo, linked]);
 
+    // TTL 覆盖布局轮询间隔（SIGO-195 review C7）：同一检出在 10 秒内重复读取不再走 ssh，分支/落后数也一样。
+    const requests = machine.requests.length;
+    const again = await projector.project([linked]);
+    expect(again).toEqual(projection);
+    expect(machine.requests).toHaveLength(requests);
+
     const added = await projector.addWorktree(repo, { name: "task", branch: "task" });
     expect(added.kind).toBe("added");
     if (added.kind !== "added") return;
