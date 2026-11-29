@@ -1,6 +1,6 @@
 import type { TerminalAppearanceUpdate } from "./appearance.ts";
 import type { TerminalEngine } from "./engine.ts";
-import type { ExternalTerminalModel } from "./model.ts";
+import type { ExternalTerminalModel, ExternalTerminalRenderer } from "./model.ts";
 
 // 终端视图的公开接口形状；实现在 view.ts。
 
@@ -57,6 +57,11 @@ export interface TerminalViewOptions {
    * 镜像内容变了由调用方调 {@link TerminalView.refresh}。`engine` 仍需要（输入层的按键编码）。
    */
   model?: ExternalTerminalModel;
+  /**
+   * 外部渲染器（SIGO-182）：给了就把可见画布交给它，视图自己不再绘制，只推外观；与 `model` 一起用
+   * （选区、光标位置、终端模式仍读镜像）。选区高亮、链接下划线、滚动条、光标闪烁暂不画（SIGO-185）。
+   */
+  renderer?: ExternalTerminalRenderer;
 }
 
 export interface TerminalView {

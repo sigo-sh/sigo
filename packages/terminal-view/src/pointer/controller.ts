@@ -23,7 +23,8 @@ import { Selection } from "./selection.ts";
 
 export interface PointerHost {
   readonly root: HTMLElement;
-  readonly canvas: HTMLCanvasElement;
+  /** 上屏的画面元素（CanvasRenderer 的画布，或外部渲染器的容器）：只用来挂指针事件、换算坐标。 */
+  readonly canvas: HTMLElement;
   /** 输入层的唯一焦点元素。 */
   readonly input: HTMLElement;
   readonly renderer: CanvasRenderer;

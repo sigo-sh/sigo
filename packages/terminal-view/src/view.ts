@@ -16,7 +16,12 @@ import type { CreateInputBackend, Preedit } from "./input/backend.ts";
 import { encodeKey } from "./input/keyboard.ts";
 import { PreeditOverlay } from "./input/preedit-overlay.ts";
 import { createTextareaBackend } from "./input/textarea-backend.ts";
-import type { ExternalTerminalModel, TerminalModel, TerminalModelColors } from "./model.ts";
+import type {
+  ExternalTerminalModel,
+  ExternalTerminalRenderer,
+  TerminalModel,
+  TerminalModelColors,
+} from "./model.ts";
 import { PointerController } from "./pointer/controller.ts";
 import { TitleTracker } from "./title.ts";
 import type {
@@ -62,6 +67,8 @@ class View implements TerminalView {
   readonly #engine;
   readonly #root: HTMLDivElement;
   readonly #canvas: HTMLCanvasElement;
+  /** 上屏的元素：平时就是 CanvasRenderer 的画布；有外部渲染器时是交给它的容器。指针层按它换算坐标。 */
+  readonly #screen: HTMLElement;
   readonly #renderer: CanvasRenderer;
   readonly #encoder;
   readonly #input;
@@ -72,6 +79,8 @@ class View implements TerminalView {
   #terminal: TerminalModel;
   /** 外部持有的屏幕镜像（终端 Host 路径）；有它时视图不建 wasm 终端，也不解析 VT。 */
   readonly #external: ExternalTerminalModel | undefined;
+  /** 外部渲染器（Worker 里的 wgpu 渲染器）；有它时可见画布归它，CanvasRenderer 只用来量格子。 */
+  readonly #externalRenderer: ExternalTerminalRenderer | undefined;
   #appearance: TerminalAppearance;
   /** 覆盖默认底色（窗格卡片表面）；undefined 时跟主题。只影响渲染器，不改终端状态。 */
   #surface: string | undefined;
@@ -116,7 +125,11 @@ class View implements TerminalView {
     // macOS 上 Chromium 画 canvas 文字默认走 CoreText 笔画加粗；关掉后与原生终端（Ghostty/GPUI）粗细一致。
     // 实测同一行 JetBrains Mono 墨量降约 23%，Chrome 与 Electron 一致；其他平台不认此属性，无副作用。
     this.#canvas.style.setProperty("-webkit-font-smoothing", "antialiased");
-    this.#root.append(this.#canvas);
+    this.#externalRenderer = options.renderer;
+    // 有外部渲染器时上屏的是一个容器（画布由渲染器在里面建、换），CanvasRenderer 的画布不挂进文档。
+    this.#screen = this.#externalRenderer ? document.createElement("div") : this.#canvas;
+    this.#screen.style.display = "block";
+    this.#root.append(this.#screen);
     host.append(this.#root);
 
     this.#external = options.model;
@@ -128,6 +141,7 @@ class View implements TerminalView {
         this.#rows,
         wasmConfig(this.#appearance.theme, this.#scrollback),
       );
+    // 有外部渲染器时 CanvasRenderer 的画布不上屏：只用它量格子、给指针层换算坐标。
     this.#renderer = new CanvasRenderer(this.#canvas, {
       fontFamily: this.#appearance.fontFamily,
       fontSize: this.#appearance.fontSize,
@@ -141,6 +155,10 @@ class View implements TerminalView {
       color: () => this.#appearance.theme.cursor ?? "#ffffff",
     });
     this.#renderer.resize(this.#cols, this.#rows);
+    if (this.#externalRenderer) {
+      this.#externalRenderer.attach(this.#screen);
+      this.#syncExternalRenderer();
+    }
     this.#encoder = this.#engine.createKeyEncoder();
     this.#input = createInput({
       parent: this.#root,
@@ -159,7 +177,7 @@ class View implements TerminalView {
 
     this.#pointer = new PointerController({
       root: this.#root,
-      canvas: this.#canvas,
+      canvas: this.#screen,
       input: this.#input.element,
       renderer: this.#renderer,
       terminal: () => this.#terminal,
@@ -228,6 +246,7 @@ class View implements TerminalView {
     this.#pointer.reset();
     this.#setOffset(this.#offset);
     this.#forceFull = true;
+    this.#syncExternalRenderer();
     this.#render();
   }
 
@@ -283,6 +302,8 @@ class View implements TerminalView {
   }
 
   #releaseCanvas() {
+    // 外部渲染器的画布在 Worker 里，释放由渲染器持有方决定。
+    if (this.#externalRenderer) return;
     this.#cancelPrepare();
     // 宽高置零即释放画布的像素缓冲；CSS 尺寸不动。显示时由 renderer.resize 重新分配。
     this.#canvas.width = 0;
@@ -330,6 +351,7 @@ class View implements TerminalView {
     this.#applyTheme();
     this.#renderer.resize(this.#cols, this.#rows);
     this.#forceFull = true;
+    this.#syncExternalRenderer();
     this.#render();
   }
 
@@ -341,6 +363,7 @@ class View implements TerminalView {
     // 只换渲染器的默认底色：空格子和没有显式底的格子跟着变，画面内容不动。
     this.#applyTheme();
     this.#forceFull = true;
+    this.#syncExternalRenderer();
     this.#render();
   }
 
@@ -349,6 +372,33 @@ class View implements TerminalView {
     this.#renderer.setTheme(
       this.#surface === undefined ? theme : { ...theme, background: this.#surface },
     );
+  }
+
+  /** 把外观推给外部渲染器，并按格子度量铺好容器的 CSS 尺寸。 */
+  #syncExternalRenderer() {
+    const target = this.#externalRenderer;
+    if (!target) return;
+    const { width, height, baseline } = this.#renderer.getMetrics();
+    this.#screen.style.width = `${this.#cols * width}px`;
+    this.#screen.style.height = `${this.#rows * height}px`;
+    const { theme, fontFamily, fontSize, cursorStyle } = this.#appearance;
+    const colors = modelColors(theme);
+    target.configure({
+      cols: this.#cols,
+      rows: this.#rows,
+      cellWidth: width,
+      cellHeight: height,
+      baseline,
+      dpr: window.devicePixelRatio || 1,
+      fontFamily,
+      fontSize,
+      foreground: colors.foreground ?? 0,
+      background: wasmColor(this.#surface ?? theme.background ?? DEFAULT_BACKGROUND),
+      cursor: wasmColor(theme.cursor ?? DEFAULT_CURSOR),
+      palette: colors.palette ?? [],
+      cursorStyle,
+      focused: this.#focused,
+    });
   }
 
   getScroll(): TerminalScroll {
@@ -449,6 +499,7 @@ class View implements TerminalView {
     const focused = this.#input.hasFocus();
     if (focused === this.#focused) return;
     this.#focused = focused;
+    this.#syncExternalRenderer();
     // 实心块盖住的格子要重画，否则换成空心框后底下仍是光标色。
     this.#forceFull = true;
     this.#scheduleRender();
@@ -528,6 +579,11 @@ class View implements TerminalView {
   }
 
   #draw() {
+    if (this.#externalRenderer) {
+      // 画面由外部渲染器在 Worker 里画；主线程只让输入框跟住光标。
+      this.#placeCaret();
+      return;
+    }
     const terminal = this.#terminal;
     const scrollback = {
       getScrollbackLength: () => terminal.getScrollbackLength(),
@@ -569,6 +625,10 @@ class View implements TerminalView {
     }
   }
 }
+
+/** ghostty-web 渲染器的默认底色与光标色（主题没给时，外部渲染器用同样的值）。 */
+const DEFAULT_BACKGROUND = "#1e1e1e";
+const DEFAULT_CURSOR = "#ffffff";
 
 /** 隐藏终端停止输出多久后预画一帧。 */
 const PREPARE_QUIET_MS = 300;

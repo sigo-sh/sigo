@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import type { ExternalTerminalModel, TerminalCell, TerminalModelColors } from "./index.ts";
+import { FakeMirror } from "./testing/fake-mirror.ts";
 import {
   cellHasColor,
   cellIsBlank,
@@ -13,94 +13,6 @@ import type { Mounted } from "./testing/fixture.ts";
 
 // 外部屏幕镜像（终端 Host 路径，SIGO-179）：视图不解析 VT，画面只来自镜像；换主题只把主题色交给镜像；
 // 输入层照常按镜像报的终端模式编码按键。替身镜像按「调色板序号 → 主题色」解析，与真镜像同一约定。
-
-/** 最小替身：一屏格子，`R` 用调色板 1（红），记下收到的主题色。 */
-class FakeMirror implements ExternalTerminalModel {
-  colors: TerminalModelColors[] = [];
-  text: string[] = ["R", "", "", "", ""];
-  applicationCursor = false;
-  #dirty = true;
-  readonly cols = 20;
-
-  setColors(colors: TerminalModelColors) {
-    this.colors.push(colors);
-    this.#dirty = true;
-  }
-
-  #cell(char: string | undefined): TerminalCell {
-    const red = this.colors.at(-1)?.palette?.[1] ?? 0;
-    return {
-      codepoint: char ? (char.codePointAt(0) ?? 0) : 0,
-      fg_r: (red >> 16) & 0xff,
-      fg_g: (red >> 8) & 0xff,
-      fg_b: red & 0xff,
-      bg_r: 0,
-      bg_g: 0,
-      bg_b: 0,
-      flags: 0,
-      width: 1,
-      hyperlink_id: 0,
-      grapheme_len: 0,
-    };
-  }
-
-  write(): void {
-    throw new Error("镜像不解析 VT");
-  }
-  resize(): void {}
-  free(): void {}
-  update(): void {}
-  getLine(y: number) {
-    const row = this.text[y];
-    if (row === undefined) return null;
-    return Array.from({ length: 20 }, (_, x) => this.#cell(row[x]));
-  }
-  getViewport() {
-    return this.text.flatMap((_, y) => this.getLine(y) ?? []);
-  }
-  getCursor() {
-    return { x: 0, y: 4, visible: false };
-  }
-  getDimensions() {
-    return { cols: 20, rows: 5 };
-  }
-  isRowDirty() {
-    return this.#dirty;
-  }
-  needsFullRedraw() {
-    return this.#dirty;
-  }
-  clearDirty() {
-    this.#dirty = false;
-  }
-  markDirty() {
-    this.#dirty = true;
-  }
-  getGraphemeString(row: number, col: number) {
-    return this.text[row]?.[col] ?? "";
-  }
-  getScrollbackLength() {
-    return 0;
-  }
-  getScrollbackLine() {
-    return null;
-  }
-  getScrollbackGraphemeString() {
-    return "";
-  }
-  isAlternateScreen() {
-    return false;
-  }
-  hasBracketedPaste() {
-    return false;
-  }
-  getMode(mode: number) {
-    return mode === 1 && this.applicationCursor;
-  }
-  readResponse() {
-    return null;
-  }
-}
 
 let mounted: Mounted | undefined;
 afterEach(() => {
