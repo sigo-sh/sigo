@@ -1,5 +1,5 @@
 import type { ComputerSpace, LayoutView } from "@sigo/layout/client";
-import { nodeTerminals, type LayoutDocument } from "@sigo/layout/contract";
+import { nodeTerminals, paneTerminals, type LayoutDocument } from "@sigo/layout/contract";
 import type { TerminalDirectory } from "@sigo/terminals/contract";
 
 // 手机 Spaces 的纯视图投影（SIGO-201）：把共享布局的 Space/Tab/Pane 和终端目录对齐，
@@ -7,6 +7,24 @@ import type { TerminalDirectory } from "@sigo/terminals/contract";
 
 export type Core = TerminalDirectory["cores"][number];
 export type Terminal = Core["terminals"][number];
+export type LayoutCore = { coreId: string; machine?: unknown };
+
+/**
+ * 区分本机 core 与 `hc machine` 目标：机器断开是单台机器的可预期状态，不应让整台电脑的 Space
+ * 列表一直显示「布局暂时读不到」并让重试必然再失败（reviewer N2）。
+ */
+export function layoutFailureState(
+  cores: readonly LayoutCore[],
+  failedCoreIds: ReadonlySet<string>,
+): { failed: boolean; failedCoreIds: ReadonlySet<string> } {
+  const hasLocal = cores.some(({ machine }) => machine === undefined);
+  return {
+    failed: cores.some(
+      ({ coreId, machine }) => failedCoreIds.has(coreId) && (!hasLocal || machine === undefined),
+    ),
+    failedCoreIds,
+  };
+}
 
 /** 一个标签里的窗格：终端地址和该地址在这台电脑目录里的展示。布局可能比目录新。 */
 export interface SpacePaneView {
@@ -20,6 +38,14 @@ export interface SpaceTabView {
   id: string;
   name: string;
   panes: SpacePaneView[];
+}
+
+/** 目录里仍运行、但没有任何 Space 窗格引用的终端；旧版手机从终端列表还能打开它们。 */
+export interface UnplacedTerminal {
+  coreId: string;
+  /** 机器目标优先显示机器名，本机 core 用 core 展示名。 */
+  coreName: string;
+  terminal: Terminal;
 }
 
 /** 一张 Space 卡片：关联工作树 Space 缩进在主检出 Space 的卡片里。 */
@@ -77,6 +103,38 @@ export function layoutSpace(
   spaceId: string,
 ): LayoutDocument["spaces"][number] | undefined {
   return layout?.value?.spaces.find(({ id }) => id === spaceId);
+}
+
+/** 在归组后的行里找打开着的 Space；另一端关掉后返回 undefined（reviewer N1）。 */
+export function findOpenedSpace(
+  rows: readonly ComputerSpace[],
+  opened: { coreId: string; spaceId: string } | undefined,
+): ComputerSpace | undefined {
+  return opened
+    ? rows.find(({ coreId, spaceId }) => coreId === opened.coreId && spaceId === opened.spaceId)
+    : undefined;
+}
+
+/**
+ * 目录里仍运行、但不在任何 Space 窗格里的终端：`hc run` 起的临时终端不再从手机上消失（reviewer N3）。
+ * 布局还没读到的 core 先不猜，免得把已有 Space 的终端误报成未放入。
+ */
+export function unplacedTerminals(
+  directory: TerminalDirectory,
+  layouts: readonly (LayoutView | undefined)[],
+): UnplacedTerminal[] {
+  return directory.cores.flatMap((core, index) => {
+    const layout = layouts[index];
+    if (!layout?.value) return [];
+    const placed = new Set(layout.value.spaces.flatMap((space) => paneTerminals(space)));
+    return core.terminals
+      .filter(({ address, state }) => state === "live" && !placed.has(address))
+      .map((terminal) => ({
+        coreId: core.coreId,
+        coreName: core.machine?.name || core.name,
+        terminal,
+      }));
+  });
 }
 
 /** 把归组后的扁平行变成卡片：关联工作树行挂到前一张卡片下；没有主检出 Space 时它自己是一张卡。 */

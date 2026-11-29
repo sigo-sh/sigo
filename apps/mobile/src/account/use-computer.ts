@@ -16,9 +16,14 @@ export type ComputerState = ComputerAccess | { kind: "loading" } | { kind: "fail
  * 打开后每隔几秒重读目录，断线恢复后也继续轮询，另一端的终端变化能自动出现（SIGO-201）。
  * `attempt` 变化即重试（新的 query key，回到加载中）。
  */
-export function useComputerAccess(connection: EnvironmentConnection, attempt: number) {
+export function useComputerAccess(
+  connection: EnvironmentConnection,
+  attempt: number,
+  enabled = true,
+) {
   const access = useQuery({
     queryKey: ["computer-access", connection.id, attempt],
+    enabled,
     // 等待中时带上一次的等待状态：先查批准状态，不重新请求（重新请求会换码）。
     queryFn: ({ signal, client, queryKey }) => {
       const previous = client.getQueryData<ComputerAccess>(queryKey);
@@ -57,7 +62,7 @@ export function useApprovalRequests(connection: EnvironmentConnection, enabled: 
     queryFn: ({ signal }) => listDevices(connection, signal),
     select: ({ approvals }) => approvals,
     enabled,
-    refetchInterval: REQUESTS_REFRESH_MS,
+    refetchInterval: enabled ? REQUESTS_REFRESH_MS : false,
     // 读取失败时保留上次的请求；下一轮再试。
     retry: false,
   });

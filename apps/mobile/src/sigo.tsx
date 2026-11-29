@@ -1,5 +1,5 @@
 import { readAddDeviceLink, type AddDeviceCode } from "@sigo/access/contract";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getLastNotificationResponse } from "expo-notifications";
 import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -153,6 +153,10 @@ function MobileScreen() {
   const layout = signedIn ? windowLayout : ({ split: false } as const);
   const keyboardVisible = useKeyboardVisible();
   const foreground = useForeground();
+  // RN 没有浏览器的 visibilitychange；把前后台信号交给 React Query，后台不跑 focus 触发的重读（reviewer N7）。
+  useEffect(() => {
+    focusManager.setFocused(foreground.active);
+  }, [foreground.active]);
   const [link, setLink] = useState<TerminalLink>();
   /** 打开时已知的终端标题（iPad 右栏标题）；深链和冷启动恢复没有标题，用地址。 */
   const [linkTitle, setLinkTitle] = useState<string>();
@@ -272,6 +276,8 @@ function MobileScreen() {
   const terminalVisible = layout.split ? !inlineReply : !overlay;
   // 双栏里内联回复只盖住终端视图，终端流和输入状态保持；窄窗口被首页盖住时才停流。
   const terminalActive = layout.split || terminalVisible;
+  // Spaces 停靠时一直可见；窄窗口只在 Spaces 标签盖住终端时轮询（reviewer N7）。
+  const spacesActive = foreground.active && (layout.split || (tab === "spaces" && showHome));
 
   const home =
     serviceChoice.ready &&
@@ -283,6 +289,7 @@ function MobileScreen() {
         selected={layout.split ? link?.reference : undefined}
         onInlineReply={layout.split ? setInlineReply : undefined}
         active={foreground.active}
+        spacesActive={spacesActive}
         tab={tab}
         onTab={setTab}
         verification={verification}

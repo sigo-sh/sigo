@@ -25,6 +25,7 @@ export function AccountHome({
   selected,
   onInlineReply,
   active,
+  spacesActive,
   tab,
   onTab,
   verification,
@@ -43,6 +44,8 @@ export function AccountHome({
   onInlineReply: ((reply: InlineQuickReply) => void) | undefined;
   /** App 在前台。 */
   active: boolean;
+  /** Spaces 当前可见且 App 在前台；为 false 时电脑目录和布局停止轮询。 */
+  spacesActive: boolean;
   tab: HomeTab;
   onTab: (tab: HomeTab) => void;
   /** 点按推送带来、要先核对的请求。 */
@@ -144,6 +147,7 @@ export function AccountHome({
               service={service}
               environmentId={computer.id}
               computerName={computer.name}
+              active={spacesActive}
               onLeave={() => setComputer(undefined)}
               onOpenTerminal={(reference, title) => onOpenTerminal(reference, false, title)}
             />

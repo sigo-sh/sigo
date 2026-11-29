@@ -1,13 +1,28 @@
 import type { ComputerSpace, LayoutView } from "@sigo/layout/client";
 import { computerSpaces, machineStatusText } from "@sigo/layout/client";
 import { nodeTerminals } from "@sigo/layout/contract";
-import type { TerminalDirectory } from "@sigo/terminals/contract";
+import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
-import { Callout, Card, EmptyState, FormScrollView, Icon, SkeletonList } from "../ui/index.ts";
-import { layoutSpace, spaceCards, spaceCounts } from "./space-views.ts";
+import {
+  Callout,
+  Card,
+  EmptyState,
+  FormScrollView,
+  Icon,
+  SettingsGroup,
+  SettingsRow,
+  SkeletonList,
+} from "../ui/index.ts";
+import {
+  layoutSpace,
+  spaceCards,
+  spaceCounts,
+  terminalLabel,
+  unplacedTerminals,
+} from "./space-views.ts";
 import { TerminalTile } from "./terminal-tile.tsx";
 
 // 手机 Spaces 的列表（SIGO-201，IOSSpaces）：只列共享布局里的真实 Space，
@@ -19,27 +34,35 @@ export function SpaceList({
   layouts,
   loading,
   failed,
+  failedCoreIds,
   reconnecting = false,
+  notice,
   onRetry,
   approvals,
   onOpenSpace,
+  onOpenTerminal,
 }: {
   directory: TerminalDirectory;
   /** 与 directory.cores 同序的布局。 */
   layouts: (LayoutView | undefined)[];
   loading: boolean;
   failed: boolean;
+  /** 读取失败的 core：机器目标用它更新自己的状态行，不触发全局失败条（reviewer N2）。 */
+  failedCoreIds: ReadonlySet<string>;
   /** 电脑目录重读失败：断线期间保留上次的列表并说明正在重连。 */
   reconnecting?: boolean;
+  /** 打开着的 Space 被另一端关掉后的短暂提示（reviewer N1）。 */
+  notice?: string | undefined;
   onRetry: () => void;
   approvals?: ReactNode;
   onOpenSpace: (space: { coreId: string; spaceId: string }) => void;
+  onOpenTerminal: (reference: TerminalReference, title: string) => void;
 }) {
   const coreIds = directory.cores.map(({ coreId }) => coreId);
   const layoutByCore = new Map(coreIds.map((coreId, index) => [coreId, layouts[index]]));
   const spaces = computerSpaces(directory.cores, layouts);
   const cards = spaceCards(spaces);
-  const machines = directory.cores.flatMap(({ machine }) => (machine ? [machine] : []));
+  const unplaced = unplacedTerminals(directory, layouts);
   const emptyMachines = directory.cores.filter(
     (core) =>
       core.machine?.state === "connected" &&
@@ -53,6 +76,11 @@ export function SpaceList({
       testID="space-list"
     >
       {approvals}
+      {notice && (
+        <Callout tone="neutral" testID="space-closed-notice">
+          {notice}
+        </Callout>
+      )}
       {reconnecting && (
         <Callout tone="neutral" testID="computer-reconnecting">
           电脑连接中断，正在重连。恢复后会自动更新 Space 和终端。
@@ -71,20 +99,26 @@ export function SpaceList({
           className="gap-2"
         />
       )}
-      {machines.map((machine) =>
-        machine.state === "connected" ? null : (
+      {directory.cores.map(({ coreId, machine }) => {
+        if (!machine) return null;
+        const layoutFailed = failedCoreIds.has(coreId);
+        if (machine.state === "connected" && !layoutFailed) return null;
+        return (
           <View
-            key={`${machine.id}:${machine.state}`}
+            key={coreId}
             className="flex-row items-center gap-2 px-1"
             testID={`space-machine-${machine.name}`}
           >
             <View className="h-[7px] w-[7px] rounded-full bg-fg-subtle" />
             <Text className="text-label text-fg-subtle" numberOfLines={1}>
-              {machine.name} · {machineStatusText(machine)}
+              {machine.name} ·{" "}
+              {machine.state === "connected"
+                ? "布局暂时读不到，正在重连"
+                : machineStatusText(machine)}
             </Text>
           </View>
-        ),
-      )}
+        );
+      })}
       {emptyMachines.map((core) => (
         <View
           key={core.coreId}
@@ -115,13 +149,45 @@ export function SpaceList({
           ))}
         </View>
       )}
-      {!loading && !failed && cards.length === 0 && emptyMachines.length === 0 && (
-        <EmptyState
-          icon="browsers-outline"
-          title="还没有 Space"
-          text="在电脑上打开的 Space 会出现在这里。"
-        />
+      {unplaced.length > 0 && (
+        <SettingsGroup caption="未在 Space 中的终端">
+          {unplaced.map(({ coreId, coreName, terminal }) => {
+            const label = terminalLabel(terminal);
+            return (
+              <SettingsRow
+                key={`${coreId}/${terminal.address}`}
+                label={label}
+                sub={`${coreName} · ${terminal.address} · 运行中`}
+                leading={<TerminalTile label={label} />}
+                chevron
+                accessibilityRole="button"
+                testID={`unplaced-terminal-${coreId}-${terminal.address}`}
+                onPress={() =>
+                  onOpenTerminal(
+                    {
+                      environmentId: directory.environmentId,
+                      coreId,
+                      address: terminal.address,
+                    },
+                    label,
+                  )
+                }
+              />
+            );
+          })}
+        </SettingsGroup>
       )}
+      {!loading &&
+        !failed &&
+        cards.length === 0 &&
+        unplaced.length === 0 &&
+        emptyMachines.length === 0 && (
+          <EmptyState
+            icon="browsers-outline"
+            title="还没有 Space"
+            text="在电脑上打开的 Space 会出现在这里。"
+          />
+        )}
     </FormScrollView>
   );
 }
@@ -226,11 +292,7 @@ function TabMap({ layout, spaceId }: { layout: LayoutView | undefined; spaceId: 
   const space = layoutSpace(layout, spaceId);
   const tabs = space?.tabs.slice(0, 3) ?? [];
   return (
-    <View
-      accessible={false}
-      style={styles.tabMap}
-      accessibilityLabel={`${space?.tabs.length ?? 0} 个标签`}
-    >
+    <View style={styles.tabMap}>
       {tabs.map((tab) => {
         const panes = Math.min(4, Math.max(1, nodeTerminals(tab.root).length));
         return (

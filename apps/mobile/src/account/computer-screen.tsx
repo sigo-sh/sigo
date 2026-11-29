@@ -1,6 +1,6 @@
 import { computerSpaces } from "@sigo/layout/client";
 import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { cancelApproval } from "../environment-api.ts";
 import type { EnvironmentConnection } from "../environment/connection.ts";
@@ -11,6 +11,7 @@ import { Callout, FormScrollView, SkeletonList } from "../ui/index.ts";
 import { ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
 import { SpaceDetail } from "./space-detail.tsx";
 import { SpaceList } from "./space-list.tsx";
+import { findOpenedSpace } from "./space-views.ts";
 import { useComputerLayouts } from "./use-computer-layouts.ts";
 import { useApprovalRequests, useComputerAccess } from "./use-computer.ts";
 
@@ -30,12 +31,15 @@ export function ComputerScreen({
   service,
   environmentId,
   computerName,
+  active,
   onOpenTerminal,
   onLeave,
 }: {
   service: URL;
   environmentId: string;
   computerName: string;
+  /** Spaces 当前可见且 App 在前台；不可见时停止目录、布局和批准轮询。 */
+  active: boolean;
   /** `title`：列表里显示的终端名，iPad 右栏标题用它。 */
   onOpenTerminal: (reference: TerminalReference, title: string) => void;
   /** 等待页「取消」后回到「我的电脑」。 */
@@ -44,8 +48,8 @@ export function ComputerScreen({
   const connection = relayConnectionFor(service, environmentId);
   const [attempt, setAttempt] = useState(0);
   const [cancelling, setCancelling] = useState(false);
-  const { state, readAt, reconnecting } = useComputerAccess(connection, attempt);
-  const requests = useApprovalRequests(connection, state.kind === "ready");
+  const { state, readAt, reconnecting } = useComputerAccess(connection, attempt, active);
+  const requests = useApprovalRequests(connection, active && state.kind === "ready");
 
   function cancel() {
     if (cancelling) return;
@@ -110,6 +114,7 @@ export function ComputerScreen({
       connection={connection}
       directory={state.directory}
       approvals={approvals}
+      active={active}
       reconnecting={reconnecting}
       onOpenTerminal={onOpenTerminal}
     />
@@ -121,27 +126,41 @@ function ComputerSpaces({
   connection,
   directory,
   approvals,
+  active,
   reconnecting,
   onOpenTerminal,
 }: {
   connection: EnvironmentConnection;
   directory: TerminalDirectory;
   approvals: ReactNode;
+  active: boolean;
   reconnecting: boolean;
   onOpenTerminal: (reference: TerminalReference, title: string) => void;
 }) {
   const [opened, setOpened] = useState<{ coreId: string; spaceId: string }>();
-  const layouts = useComputerLayouts(
-    connection,
-    directory.cores.map(({ coreId }) => coreId),
-  );
+  const [closedNotice, setClosedNotice] = useState(false);
+  const layouts = useComputerLayouts(connection, directory.cores, active);
   const rows = computerSpaces(directory.cores, layouts.views);
-  const openedSpace =
-    opened &&
-    rows.find(({ coreId, spaceId }) => coreId === opened.coreId && spaceId === opened.spaceId);
+  const openedSpace = findOpenedSpace(rows, opened);
   const openedIndex = openedSpace
     ? directory.cores.findIndex(({ coreId }) => coreId === openedSpace.coreId)
     : -1;
+  // 打开着的 Space 被另一端删掉时，rows 里没有它：清掉选择并短暂提示，而不是静默回列表（reviewer N1）。
+  const openedMissing = Boolean(opened) && !openedSpace && !layouts.failed && !layouts.loading;
+  useEffect(() => {
+    if (!openedMissing) return;
+    // 等这一帧渲染完再清选择，避免在 effect 里同步 setState 造成级联渲染。
+    const timer = setTimeout(() => {
+      setOpened(undefined);
+      setClosedNotice(true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [openedMissing]);
+  useEffect(() => {
+    if (!closedNotice) return;
+    const timer = setTimeout(() => setClosedNotice(false), 5_000);
+    return () => clearTimeout(timer);
+  }, [closedNotice]);
   if (openedSpace)
     return (
       <SpaceDetail
@@ -161,10 +180,13 @@ function ComputerSpaces({
       layouts={layouts.views}
       loading={layouts.loading}
       failed={layouts.failed}
+      failedCoreIds={layouts.failedCoreIds}
       reconnecting={reconnecting}
+      notice={closedNotice ? "这个 Space 已被另一端关闭" : undefined}
       onRetry={layouts.retry}
       approvals={approvals}
       onOpenSpace={setOpened}
+      onOpenTerminal={onOpenTerminal}
     />
   );
 }
