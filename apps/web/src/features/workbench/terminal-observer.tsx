@@ -43,10 +43,10 @@ import { useCoreLink } from "./core-link.ts";
 import { hostTerminalRenderer } from "./gpu-terminal.ts";
 import { HostInput } from "./host-control.ts";
 import {
-  hostTerminalRoute,
   noteMainProcessOutput,
   notePortInput,
   ScreenMirror,
+  terminalRoute,
   type HostTerminalRoute,
 } from "./host-terminal.ts";
 import {
@@ -75,6 +75,14 @@ import { useComputerClient } from "./workbench-context.ts";
 import { workbenchLink } from "./workbench-links.ts";
 
 type ViewStatus = PaneConnection;
+
+/** 桌面本机的终端 Host 没有起来（握手报不可用）：窗格按打不开处理。 */
+class TerminalHostUnavailable extends Error {
+  constructor(reason: string) {
+    super(`终端 Host 不可用：${reason}`);
+    this.name = "TerminalHostUnavailable";
+  }
+}
 
 /** 建流后多久内的输出算回放，不计入隐藏窗格的后台输出量。 */
 const REPLAY_GRACE_MS = 2000;
@@ -811,14 +819,17 @@ export function TerminalObserver({
     async function observe(element: HTMLDivElement) {
       const engine = await terminalEngine();
       if (signal.aborted) return;
-      const host = await hostTerminalRoute(client.target.via === "local");
+      const route = await terminalRoute(client.target.via === "local");
       if (signal.aborted) return;
+      // 桌面本机只走 Host（SIGO-183）：Host 不可用时报错，不回退到经主进程转发输出的旧链路。
+      if (route.kind === "unavailable") throw new TerminalHostUnavailable(route.reason);
+      const host = route.kind === "host";
       const renderer = host ? await hostTerminalRenderer() : undefined;
       if (signal.aborted) {
         renderer?.dispose();
         return;
       }
-      if (host) observeHost(element, engine, host, renderer);
+      if (route.kind === "host") observeHost(element, engine, route.route, renderer);
       let hiddenBytes = 0;
       let hiddenSince = 0;
       // 建流后的回放（长历史）不计入后台输出量：预热的隐藏窗格一建流就会收到整段历史。
@@ -840,7 +851,8 @@ export function TerminalObserver({
           // 画面还没出来时等第一帧再接管（要按字宽算行列）。
           if (first) attend(viewer);
         } else if (host) {
-          // Host 路径上尺寸以 Host 的尺寸帧为准；Companion 流本不该带输出，带了也只记数不画。
+          // Host 路径上尺寸以 Host 的尺寸帧为准；Companion 流不带输出（桌面主进程也不转发带输出的流），
+          // 万一带了也只记数不画（开发面板「经主进程的输出」应恒为 0）。
           if (event.kind === "data") noteMainProcessOutput(atob(event.data).length);
         } else if (event.kind === "resize") {
           const grid = { cols: event.cols, rows: event.rows };
@@ -880,6 +892,8 @@ export function TerminalObserver({
 
     void observe(element).catch((error: unknown) => {
       if (signal.aborted) return;
+      // 桌面 Host 不可用（没有原生模块等）：说清原因，不让人以为是电脑离线。
+      if (error instanceof TerminalHostUnavailable) setOperationError(error.message);
       if (!viewer.visible) expireHidden(viewer);
       if (
         (error instanceof HTTPError && error.response.status === 404) ||

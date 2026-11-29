@@ -76,6 +76,7 @@ export type ContractCaseId =
   | "directory"
   | "observe"
   | "observe-missing"
+  | "terminal-bytes"
   | "take-and-input"
   | "input-core-stamp"
   | "contention"
@@ -107,6 +108,11 @@ export interface WorkbenchTransport {
    * 仍不一致时算通过，一旦被修好就会报「意外通过」，提醒删掉这条标注。
    */
   deviations: Partial<Record<ContractCaseId, string>>;
+  /**
+   * 有值时这个传输不转发终端字节（HTTP 输入、带输出的查看流），值是原因：桌面协议的终端画面与输入只走
+   * Rust Host 的端口（SIGO-183）。经 HTTP 收发终端字节的用例跳过并带上原因，查看流改用 `output: false`。
+   */
+  terminalBytes?: string;
   start(context: TransportContext): Promise<ContractEnvironment>;
 }
 
