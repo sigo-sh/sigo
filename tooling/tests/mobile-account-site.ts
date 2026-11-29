@@ -220,6 +220,12 @@ async function linkComputer() {
   await companion.origin;
   console.log(`READY service=${front} web=${webEntry()} companion=${await companion.origin}`);
   stopCompanion = () => companion.stop();
+  // 基准脚本经父子进程 IPC 获取替身账号会话，避免把会话写进日志。
+  if (process.env.MOBILE_SITE_BENCHMARK === "1") {
+    if (!process.send) throw new Error("基准模式需要父进程 IPC。");
+    process.send({ service: front, webOrigin, origin: await companion.origin, bearer });
+    return;
+  }
   if (process.env.MOBILE_SITE_SECOND_COMPUTER) await linkSecondComputer(bearer);
   await printAddPhoneLink(bearer);
   process.on("SIGUSR2", () => void printAddPhoneLink(bearer));

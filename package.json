@@ -30,6 +30,10 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.58.2",
+    "@sigo/access": "workspace:*",
+    "@sigo/accounts": "workspace:*",
+    "@sigo/relay": "workspace:*",
+    "@sigo/terminals": "workspace:*",
     "@types/node": "^24.0.0",
     "axe-core": "4.14.0",
     "eslint-plugin-react-hooks": "7.1.1",
