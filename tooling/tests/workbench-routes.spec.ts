@@ -306,7 +306,9 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
     await expect(page.getByRole("heading", { name: "外观" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "设置" })).toBeVisible();
-    await page.getByRole("link", { name: "全部终端" }).click();
+    // 设置是叠在当前页上的弹窗（决策 0039）：背后的工作台链接不可达，关掉弹窗即回到这个终端。
+    await page.getByRole("button", { name: "关闭设置" }).click();
+    await expect(page.getByRole("dialog", { name: "设置" })).toHaveCount(0);
     await expectTerminal(page, "route-ask", ask);
     expect(place(page.url())).toEqual(fromInbox);
     const other = await browser.newPage();

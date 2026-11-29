@@ -371,13 +371,21 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(outputs).toHaveCount(1);
     await menu(paneFrames.first(), "还原窗格");
     await expect(outputs).toHaveCount(2);
+    // 字号看字格宽度（画布宽 ÷ core 的列数）：这一格打开时已按获得注意接管（ADR-0016），换字号后行列按视口
+    // 重算，画布宽度始终贴着视口，只比画布宽会量不出字号变化。
     const canvas = paneFrames.first().locator("canvas");
-    const width = () => canvas.evaluate((element) => element.getBoundingClientRect().width);
-    const before18 = await width();
+    const cellWidth = async () => {
+      const grid = await paneFrames.first().locator('[data-slot="pane-grid"]').textContent();
+      const cols = Number(grid?.split("×")[0]);
+      const width = await canvas.evaluate((element) => element.getBoundingClientRect().width);
+      return cols ? width / cols : 0;
+    };
+    const before18 = await cellWidth();
+    expect(before18).toBeGreaterThan(0);
     await paneFrames.first().getByRole("button", { name: "窗格菜单" }).click();
     await page.getByRole("menuitem", { name: "字号" }).click();
     await page.getByRole("menuitemradio", { name: "18 px" }).click();
-    await expect.poll(width).toBeGreaterThan(before18 * 1.2);
+    await expect.poll(cellWidth).toBeGreaterThan(before18 * 1.2);
     // 菜单收起、焦点还给第一格的菜单按钮之后，再点最后一格：否则还焦点落在点击之后，焦点窗格被拉回第一格，
     // ⌘W 会关错窗格。
     await expect(page.getByRole("menu")).toHaveCount(0);
@@ -526,7 +534,9 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(creating).toBeVisible();
     await creating
       .getByRole("textbox", { name: "命令" })
-      .fill("printf 'NEW-TAB-%s' \"$HOME\"; exec sh");
+      // 输出自成一行：新标签获得注意即按窗格尺寸接管（ADR-0016），shell 收到 SIGWINCH 会清掉并重画提示符
+      // 所在的那一行，和提示符同一行的输出会被一起抹掉。
+      .fill("printf 'NEW-TAB-%s\\n' \"$HOME\"; exec sh");
     await creating.getByLabel("任务名").fill("新标签任务");
     await nativeKey(app, "Enter", ["meta"]);
     await expect(tabs.getByRole("tab", { name: "新标签任务" })).toHaveAttribute(
@@ -570,7 +580,18 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       .getByRole("link", { name: "desktop-probe", exact: true })
       .click();
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
-    await expect.poll(readProbe).toEqual({ ...before, keys: keysWithCli });
+    // 找回的是同一个程序、没有多出输入。窗口有焦点时打开即按本窗格尺寸接管（ADR-0016），PTY 尺寸与窗格
+    // 显示的 core 行列一致；窗口没焦点时不接管，仍是关窗前的尺寸——两种都对，只比对 core 与窗格一致。
+    await expect.poll(readProbe).toMatchObject({ pid: before.pid, keys: keysWithCli });
+    await expect
+      .poll(async () => {
+        const [cols, rows] = (await readProbe()).grid;
+        return page
+          .locator('[data-slot="pane-grid"]')
+          .getAttribute("aria-label")
+          .then((label) => label === `${cols} 列 ${rows} 行`);
+      })
+      .toBe(true);
   } finally {
     try {
       await app?.close();
