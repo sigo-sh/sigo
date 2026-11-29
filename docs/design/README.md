@@ -115,7 +115,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 | [iOS · 变更视图](./IOSChanges.dc.html)              | screen=files / file                             | iOS     | —                                                                                                               | 未开始          |
 | [iOS · 窗格地图](./IOSPaneMap.dc.html)              | —                                               | iOS     | —                                                                                                               | 未开始          |
 | [iOS · 长文本编辑](./IOSCompose.dc.html)            | —                                               | iOS     | —                                                                                                               | 未开始          |
-| [iOS · Spaces](./IOSSpaces.dc.html)                 | —                                               | iOS     | [ComputerScreen](../../apps/mobile/src/account/computer-screen.tsx)，fixture `manual:verify-mobile`             | 部分            |
+| [iOS · Spaces](./IOSSpaces.dc.html)                 | —                                               | iOS     | [SpaceList](../../apps/mobile/src/account/space-list.tsx)，fixture `manual:verify-mobile`                        | 部分 · 偏差 2   |
 | [iOS · 跳转搜索](./IOSSearch.dc.html)               | —                                               | iOS     | —                                                                                                               | 未开始          |
 |                                                     | —                                               | iPad    | [SidebarSearchResults](../../apps/mobile/src/split/sidebar-search-results.tsx)，fixture `manual:verify-mobile`  | 部分            |
 | [iOS · 设置](./IOSSettings.dc.html)                 | —                                               | iOS     | [SettingsScreen](../../apps/mobile/src/settings/settings-screen.tsx)，fixture `manual:verify-mobile`            | 已实现 · 偏差 6 |
@@ -248,6 +248,11 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - ChatThread 只覆盖分段控件以下的对话主体；页头（返回、标题、窗格圆点、窗格地图、更多）归屏幕壳，还没有接进 iOS 终端页。理由：本票只做展示组件，屏幕接线随对话视图数据层（ADR-0012）一起做（SIGO-142 · iOS requestMode=keys / options）
 - 输入框沿用 ChatComposer：没有画板里的「听写」键，胶囊是 surface-float 实色而不是玻璃，空草稿时发送键置灰（画板常亮 accent）。理由：系统键盘自带听写，RN 不能从按钮唤起；chat-composer 是 mobile 共用输入栏，不为单屏改材质（SIGO-142 · iOS requestMode=keys / options）
 
+### iOS · Spaces（IOSSpaces）
+
+- 手机 Spaces 先列已授权电脑，进入一台电脑后再列该电脑各 core 与 hc machine 目标上的真实 Space；不是画板的单页多电脑列表。理由：手机仍按「我的电脑」分组接入，批准与离线状态归属单台电脑（SIGO-201）（SIGO-201 · iOS）
+- 行内窗格小地图只画中性格子，不按 agent 状态着色；点开 Space 后在详情页列出标签和窗格终端。理由：手机这次只做浏览和接续，列表不订阅每台电脑的 Inbox 状态（SIGO-201）（SIGO-201 · iOS）
+
 ### iOS · 设置（IOSSettings）
 
 - 账号行副标题写邮箱和「官方服务器 / 自定义服务器 host」，不写「GitHub 登录」。理由：会话里没有登录方式（SIGO-93 · iOS、Android）
@@ -261,9 +266,9 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 - 按窗口宽度切换，断点 960pt（侧栏最小 320 + 80 列 × 8pt 单元格），窄于断点退回 Inbox / Spaces 底部标签。理由：依据写在 SIGO-95 票评论（SIGO-95 · iPad）
 - 侧栏底色用 background，不用 sidebar token；选中行是整行 accent-dim 淡底，没有画板的左右 8pt 内缩和 14pt 圆角。理由：Inbox 行为左滑动作铺了不透明的 background 底（SIGO-95 · iPad）
-- 「跳转到终端或 Space」里 Space 命中的是电脑；终端只搜各电脑 Inbox 里已上报的终端和降级列出的 live 终端，不逐台列全部终端。理由：手机的 Spaces 就是「我的电脑」（SIGO-95 · iPad）
-- Spaces 段展开时固定占侧栏 45%（不是按内容「最多 45%」），内容是「我的电脑」页，不是画板的 Space · worktree 列表；Spaces 可收起，Inbox 段不单独收起。理由：手机没有 Space 投影（SIGO-95 · iPad）
-- 右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签；别处输入提示、回复框沿用手机终端页。理由：手机拿不到 Space 和窗格投影（SIGO-95 · iPad）
+- 「跳转到终端或 Space」里 Space 仍只命中电脑，不索引各电脑的 Space 行；终端只搜各电脑 Inbox 里已上报的终端和降级列出的 live 终端，不逐台列全部终端。理由：手机先按电脑浏览真实 Space，搜索不在本票索引全部电脑的布局（SIGO-201）（SIGO-201 · iPad）
+- Spaces 段展开时固定占侧栏 45%（不是按内容「最多 45%」），内容是「我的电脑」页，进入电脑后才是 Space · worktree 列表；Spaces 可收起，Inbox 段不单独收起。理由：手机先按电脑接入和批准，与 iPhone 的 Spaces 路径一致（SIGO-201）（SIGO-201 · iPad）
+- 右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签；Space 和窗格在左栏 Spaces 详情里选，别处输入提示、回复框沿用手机终端页。理由：终端页仍按终端地址展示，本票只接续到同一终端（SIGO-201）（SIGO-201 · iPad）
 - 没有 esc ctrl tab ↑ ↓ ⏎ 按键栏：终端视图直接收键，硬件键盘（含 ctrl / alt）和软键盘都编码成终端字节经接管通道发出；⌘ 快捷键（⌘J、⌘K 等）未做。理由：按键即接管；⌘ 快捷键要自写原生模块（SIGO-95 · iPad）
 - 宽屏快速回复铺在右栏，卡片限宽 640pt 居中，底部用「关闭快速回复」按钮代替点空白处关闭。理由：宽屏的快速回复不是半屏弹层，改用显式关闭（SIGO-95 · iPad）
 

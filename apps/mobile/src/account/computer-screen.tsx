@@ -1,21 +1,17 @@
-import type { TerminalReference } from "@sigo/terminals/contract";
-import { useState } from "react";
+import { computerSpaces } from "@sigo/layout/client";
+import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
+import { useState, type ReactNode } from "react";
 
 import { cancelApproval } from "../environment-api.ts";
+import type { EnvironmentConnection } from "../environment/connection.ts";
 import { mobileDeviceLabel } from "../environment/device-label.ts";
 import type { ComputerRefusal } from "../environment/open-computer.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
-import {
-  Callout,
-  EmptyState,
-  FormScrollView,
-  SettingsGroup,
-  SettingsRow,
-  SpaceTile,
-  spaceTileTone,
-  SkeletonList,
-} from "../ui/index.ts";
+import { Callout, FormScrollView, SkeletonList } from "../ui/index.ts";
 import { ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
+import { SpaceDetail } from "./space-detail.tsx";
+import { SpaceList } from "./space-list.tsx";
+import { useComputerLayouts } from "./use-computer-layouts.ts";
 import { useApprovalRequests, useComputerAccess } from "./use-computer.ts";
 
 // 打开一台电脑：经中继接入（已受信设备直接连接，首次打开由账号代签 grant），列出它的终端。
@@ -48,7 +44,7 @@ export function ComputerScreen({
   const connection = relayConnectionFor(service, environmentId);
   const [attempt, setAttempt] = useState(0);
   const [cancelling, setCancelling] = useState(false);
-  const { state, readAt } = useComputerAccess(connection, attempt);
+  const { state, readAt, reconnecting } = useComputerAccess(connection, attempt);
   const requests = useApprovalRequests(connection, state.kind === "ready");
 
   function cancel() {
@@ -109,55 +105,66 @@ export function ComputerScreen({
       onDecide={requests.onDecide}
     />
   );
-  // 目录里也带已结束的终端（桌面窗格显示退出码用）；手机列表照旧只列运行中的。
-  const cores = state.directory.cores
-    .map((core) => ({ ...core, terminals: core.terminals.filter(({ state }) => state === "live") }))
-    .filter(({ terminals }) => terminals.length > 0);
-  if (cores.length === 0)
-    return (
-      <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4 gap-6">
-        {approvals}
-        <EmptyState icon="laptop-outline" title="没有终端" text="这台电脑上还没有打开的终端。" />
-      </FormScrollView>
-    );
   return (
-    <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4 gap-6">
-      {approvals}
-      {cores.map((core) => (
-        <SettingsGroup key={core.coreId} caption={core.coreId}>
-          {core.terminals.map((terminal) => (
-            <SettingsRow
-              key={terminal.address}
-              label={terminalLabel(terminal)}
-              leading={<TerminalTile label={terminalLabel(terminal)} />}
-              sub={`${terminal.address} · ${terminal.state === "live" ? "运行中" : "已结束"}`}
-              chevron
-              accessibilityRole="button"
-              onPress={() =>
-                onOpenTerminal(
-                  {
-                    environmentId: state.directory.environmentId,
-                    coreId: core.coreId,
-                    address: terminal.address,
-                  },
-                  terminalLabel(terminal),
-                )
-              }
-            />
-          ))}
-        </SettingsGroup>
-      ))}
-    </FormScrollView>
+    <ComputerSpaces
+      connection={connection}
+      directory={state.directory}
+      approvals={approvals}
+      reconnecting={reconnecting}
+      onOpenTerminal={onOpenTerminal}
+    />
   );
 }
 
-function terminalLabel(terminal: { name: string | null; title: string; address: string }) {
-  return terminal.name ?? (terminal.title || terminal.address);
-}
-
-/** IOSSpaces 的首字母方块：字母和四色都按终端名取，同名同色（与 Inbox、桌面同一算法）。 */
-function TerminalTile({ label }: { label: string }) {
-  const first = label.codePointAt(0);
-  const letter = first === undefined ? "" : String.fromCodePoint(first).toUpperCase();
-  return <SpaceTile letter={letter} tone={spaceTileTone(label)} />;
+/** 已接入后的 Spaces：列表按共享布局展示 Space 与关联工作树，点开 Space 再看标签和窗格。 */
+function ComputerSpaces({
+  connection,
+  directory,
+  approvals,
+  reconnecting,
+  onOpenTerminal,
+}: {
+  connection: EnvironmentConnection;
+  directory: TerminalDirectory;
+  approvals: ReactNode;
+  reconnecting: boolean;
+  onOpenTerminal: (reference: TerminalReference, title: string) => void;
+}) {
+  const [opened, setOpened] = useState<{ coreId: string; spaceId: string }>();
+  const layouts = useComputerLayouts(
+    connection,
+    directory.cores.map(({ coreId }) => coreId),
+  );
+  const rows = computerSpaces(directory.cores, layouts.views);
+  const openedSpace =
+    opened &&
+    rows.find(({ coreId, spaceId }) => coreId === opened.coreId && spaceId === opened.spaceId);
+  const openedIndex = openedSpace
+    ? directory.cores.findIndex(({ coreId }) => coreId === openedSpace.coreId)
+    : -1;
+  if (openedSpace)
+    return (
+      <SpaceDetail
+        space={openedSpace}
+        directory={directory}
+        layout={openedIndex >= 0 ? layouts.views[openedIndex] : undefined}
+        loading={layouts.loading}
+        failed={layouts.failed}
+        onRetry={layouts.retry}
+        onBack={() => setOpened(undefined)}
+        onOpenTerminal={onOpenTerminal}
+      />
+    );
+  return (
+    <SpaceList
+      directory={directory}
+      layouts={layouts.views}
+      loading={layouts.loading}
+      failed={layouts.failed}
+      reconnecting={reconnecting}
+      onRetry={layouts.retry}
+      approvals={approvals}
+      onOpenSpace={setOpened}
+    />
+  );
 }

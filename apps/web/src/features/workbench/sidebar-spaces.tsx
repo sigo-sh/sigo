@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 
 import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
-import { computerSpaces, spaceOrder } from "./computer-spaces.ts";
+import { computerSpaces, machineStatusText, spaceOrder } from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
 import { creationIdFor, useCreateSpace } from "./create-space.ts";
 import { useFocusedTerminalCwd } from "./focused-terminal.ts";
@@ -29,23 +29,6 @@ const HEADER: Record<ComputerStatus, { dot: "done" | "idle" | "attention"; label
   approval: { dot: "attention", label: "等待这台电脑批准" },
   refused: { dot: "idle", label: "无法访问" },
 };
-
-/** `hc machine` 的连接状态：文案按 core 给出的状态词，恢复连接后目录和布局轮询会自动刷新。 */
-function machineStatus(machine: { state: string; since: number | null }): string {
-  switch (machine.state) {
-    case "connected":
-      return "在线";
-    case "connecting":
-      return "正在重连…";
-    case "needs_login":
-      return "需要重新登录";
-    default: {
-      if (!machine.since) return "已断开";
-      const minutes = Math.max(1, Math.floor((Date.now() - machine.since) / 60_000));
-      return `已断开 ${minutes} 分钟`;
-    }
-  }
-}
 
 export function ComputerSpaces({
   computer,
@@ -236,9 +219,9 @@ export function ComputerSpaces({
           data-state={machine.state}
           className="m-0 flex items-center gap-1.5 px-2 text-body-sm text-fg-subtle"
         >
-          <StatusDot status="idle" variant="dot" title={machineStatus(machine)} />
+          <StatusDot status="idle" variant="dot" title={machineStatusText(machine)} />
           <span className="truncate">{machine.name}</span>
-          <span className="truncate">{machineStatus(machine)}</span>
+          <span className="truncate">{machineStatusText(machine)}</span>
         </p>
       ))}
       {emptyMachines.map((core) => (

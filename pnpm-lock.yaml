@@ -189,6 +189,9 @@ importers:
       '@sigo/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
+      '@sigo/layout':
+        specifier: workspace:*
+        version: link:../../contexts/layout
       '@sigo/notifications':
         specifier: workspace:*
         version: link:../../contexts/notifications
@@ -609,6 +612,12 @@ importers:
 
   contexts/layout:
     dependencies:
+      '@sigo/environment':
+        specifier: workspace:*
+        version: link:../environment
+      '@sigo/terminals':
+        specifier: workspace:*
+        version: link:../terminals
       zod:
         specifier: ^4.3.6
         version: 4.6.7

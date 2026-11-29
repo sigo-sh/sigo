@@ -3,7 +3,7 @@
 # iOS · Spaces（IOSSpaces）
 
 - 源码：[IOSSpaces.dc.html](../IOSSpaces.dc.html)
-- 源码哈希：`sha256:bfd13c5b51e89a26`
+- 源码哈希：`sha256:8e214dc52e79fa69`
 - 页面标题：Sigo iOS Spaces
 - 分组：iOS
 - 预览尺寸：390 × 844
@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | ios | partial | 0 |
+| — | ios | partial | 2 |
 
 状态截图（`docs/design/export/IOSSpaces/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 
@@ -44,8 +44,6 @@ manifest 记录（`docs/design/manifest.json`）：
 
 只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
 
-- button aria-label=“新建 Space” type=“button”
-  - svg
 - button aria-label=“设置” type=“button”
   - svg
 - h1 “Spaces”
@@ -83,7 +81,6 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 模板
 
-- “新建 Space”
 - “设置”
 - “Spaces”
 - “主导航”

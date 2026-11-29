@@ -1,4 +1,4 @@
-import { repositoryProjectionSchema, type RepositoryProjection } from "@sigo/environment/contract";
+import { parseLayoutView, type LayoutView } from "@sigo/layout/client";
 import {
   layoutReceiptSchema,
   layoutSnapshotSchema,
@@ -15,44 +15,10 @@ import {
 } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 import { useEffect, useState } from "react";
-import { z } from "zod";
 
 import { workbenchProof, type EnvironmentClient } from "../environment/environment-api.ts";
 
-/**
- * 布局读取的回复：布局快照，加上环境算出的各 Space 仓库投影（按 Space id 索引，ADR-0009）。
- * 没有接入仓库投影的环境（旧版 Companion）不带这一项，Space 行只显示名字。
- * `repositories` 在线上放宽成 unknown 后逐条校验：旧版 Companion 发的投影没有 commonDir/checkout
- * （SIGO-198），不能让一条旧投影把整份布局读取变成硬失败。`pendingRepositories` 是本轮算不出落点的
- * Space（终端已退出且 folder 不可用），侧栏据此暂不写回顺序。
- */
-export const layoutViewSchema = layoutSnapshotSchema.extend({
-  repositories: z.record(z.string(), z.unknown()).optional(),
-  pendingRepositories: z.array(z.string()).optional(),
-});
-
-export interface LayoutView extends LayoutSnapshot {
-  repositories?: Record<string, RepositoryProjection>;
-  pendingRepositories?: string[];
-}
-
-/**
- * 解析布局读取的回复：布局本身必须合法；每条仓库投影单独校验，认不出的丢掉，只影响那一行的分支信息。
- * 旧版 Companion 的旧形状投影（没有 commonDir/checkout）按此丢弃，不会让改名、关闭等编辑不可用。
- */
-export function parseLayoutView(reply: unknown): LayoutView {
-  const { repositories: raw, pendingRepositories, ...snapshot } = layoutViewSchema.parse(reply);
-  const repositories: Record<string, RepositoryProjection> = {};
-  for (const [spaceId, value] of Object.entries(raw ?? {})) {
-    const parsed = repositoryProjectionSchema.safeParse(value);
-    if (parsed.success) repositories[spaceId] = parsed.data;
-  }
-  return {
-    ...snapshot,
-    ...(raw && { repositories }),
-    ...(pendingRepositories && { pendingRepositories }),
-  };
-}
+export { parseLayoutView, type LayoutView };
 
 /**
  * 两份布局视图合并：较旧的版本不覆盖较新的。轮询请求可能先发出、推送先落地，旧响应回来时

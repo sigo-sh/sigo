@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./client": "./dist/client.js",
     "./contract": "./dist/contract.js",
     "./server": "./dist/server.js"
   },
@@ -12,6 +13,8 @@
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
+    "@sigo/environment": "workspace:*",
+    "@sigo/terminals": "workspace:*",
     "zod": "^4.3.6"
   },
   "devDependencies": {

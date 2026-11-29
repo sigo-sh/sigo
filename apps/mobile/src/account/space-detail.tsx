@@ -1,0 +1,157 @@
+import type { ComputerSpace, LayoutView } from "@sigo/layout/client";
+import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { useThemeColors } from "../platform/theme/useThemeColors.ts";
+import {
+  Callout,
+  EmptyState,
+  FormScrollView,
+  Icon,
+  SettingsGroup,
+  SettingsRow,
+  SkeletonList,
+} from "../ui/index.ts";
+import { layoutSpace, spaceTabs, type SpaceTabView } from "./space-views.ts";
+import { TerminalTile } from "./terminal-tile.tsx";
+
+// 手机 Space 详情（SIGO-201，IOSSpaces）：按共享布局列出这个 Space 的标签和窗格，
+// 点运行中的窗格导航到与桌面相同的终端地址。手机只浏览和接续，不改布局。
+
+export function SpaceDetail({
+  space,
+  directory,
+  layout,
+  loading,
+  failed,
+  onRetry,
+  onBack,
+  onOpenTerminal,
+}: {
+  space: ComputerSpace;
+  directory: TerminalDirectory;
+  layout: LayoutView | undefined;
+  loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
+  onBack: () => void;
+  onOpenTerminal: (reference: TerminalReference, title: string) => void;
+}) {
+  const colors = useThemeColors();
+  const tabs = spaceTabs(layout, space.spaceId, directory, space.coreId);
+  const exists = Boolean(layoutSpace(layout, space.spaceId));
+  const branch = space.repository?.branch;
+  const meta = [space.machine?.name, space.core, branch].filter(Boolean).join(" · ");
+  return (
+    <FormScrollView
+      className="bg-surface-grouped"
+      contentContainerClassName="p-4 gap-6"
+      testID="space-detail"
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="返回 Space 列表"
+        onPress={onBack}
+        style={styles.back}
+      >
+        <Icon name="chevron-back" size={17} color={colors.accent} />
+        <Text className="text-body text-accent">Spaces</Text>
+      </Pressable>
+      <View className="flex-row items-center gap-3 px-1">
+        <TerminalTile label={space.name} />
+        <View className="min-w-0 flex-1">
+          <Text accessibilityRole="header" className="text-title font-semibold text-fg">
+            {space.name}
+          </Text>
+          {meta.length > 0 && (
+            <Text className="mt-0.5 text-label text-fg-subtle" numberOfLines={1}>
+              {meta}
+            </Text>
+          )}
+        </View>
+      </View>
+      {loading && !layout && (
+        <SkeletonList
+          count={2}
+          accessibilityLabel="正在读取 Space"
+          itemClassName="h-[52px] w-full rounded-card"
+          className="gap-2"
+        />
+      )}
+      {failed && (
+        <Callout tone="neutral" action={{ label: "重试", onPress: onRetry }} testID="space-retry">
+          布局暂时读不到，正在重连。恢复后会自动显示最新布局。
+        </Callout>
+      )}
+      {!loading && !failed && layout && !exists && (
+        <Callout tone="neutral" testID="space-closed">
+          这个 Space 已被另一端关闭，返回列表看最新的 Space。
+        </Callout>
+      )}
+      {tabs.map((tab) => (
+        <TabSection
+          key={tab.id}
+          tab={tab}
+          directory={directory}
+          coreId={space.coreId}
+          onOpenTerminal={onOpenTerminal}
+        />
+      ))}
+      {exists && tabs.length === 0 && (
+        <EmptyState
+          icon="terminal-outline"
+          title="这个 Space 还没有标签"
+          text="在电脑上打开标签后会出现在这里。"
+        />
+      )}
+    </FormScrollView>
+  );
+}
+
+function TabSection({
+  tab,
+  directory,
+  coreId,
+  onOpenTerminal,
+}: {
+  tab: SpaceTabView;
+  directory: TerminalDirectory;
+  coreId: string;
+  onOpenTerminal: (reference: TerminalReference, title: string) => void;
+}) {
+  return (
+    <SettingsGroup caption={tab.name}>
+      {tab.panes.length === 0 ? (
+        <SettingsRow label="这个标签没有窗格" sub="在电脑上打开终端后会出现在这里。" />
+      ) : (
+        tab.panes.map((pane) => (
+          <SettingsRow
+            key={pane.address}
+            label={pane.label}
+            sub={`${pane.address} · ${pane.live ? "运行中" : "不在运行"}`}
+            leading={<TerminalTile label={pane.label} />}
+            chevron={pane.live}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !pane.live }}
+            testID={`space-pane-${pane.address}`}
+            {...(pane.live && {
+              onPress: () =>
+                onOpenTerminal(
+                  {
+                    environmentId: directory.environmentId,
+                    coreId,
+                    address: pane.address,
+                  },
+                  pane.label,
+                ),
+            })}
+          />
+        ))
+      )}
+    </SettingsGroup>
+  );
+}
+
+const styles = StyleSheet.create({
+  back: { flexDirection: "row", alignItems: "center", gap: 4 },
+});

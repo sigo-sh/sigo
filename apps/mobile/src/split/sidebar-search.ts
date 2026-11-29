@@ -4,7 +4,8 @@ import type { ComputerInbox } from "../inbox/account-inbox-feed.ts";
 import { isOffline } from "../inbox/inbox-view.ts";
 
 // 侧栏顶部「跳转到终端或 Space」（IPadSplit）：在账号下各电脑的 Inbox 里找终端（含 helper 和
-// 没有上报状态的降级终端），在「我的电脑」里找电脑。手机的 Spaces 就是电脑列表，所以 Space 命中的是电脑。
+// 没有上报状态的降级终端），在「我的电脑」里找电脑。真实 Space 先按电脑浏览，搜索不索引全部电脑的布局
+// （SIGO-201），所以 Space 仍只命中电脑。
 
 export interface TerminalHit {
   reference: TerminalReference;

@@ -475,10 +475,19 @@ function collectTerminals(node: LayoutNode, into: string[]): void {
   else if (node.type === "block" && node.content?.terminal) into.push(node.content.terminal);
 }
 
+/** 一个窗格树里的终端，按布局顺序，一个窗格一项（同一终端放进两个窗格就出现两次）。 */
+export function nodeTerminals(node: LayoutNode): string[] {
+  const terminals: string[] = [];
+  collectTerminals(node, terminals);
+  return terminals;
+}
+
 /** Space 各标签里每个窗格放的终端，按布局顺序，一个窗格一项（同一终端放进两个窗格就出现两次）。 */
 export function paneTerminals(space: LayoutDocument["spaces"][number]): string[] {
   const terminals: string[] = [];
-  for (const { root } of space.tabs) collectTerminals(root, terminals);
+  for (const { root } of space.tabs) {
+    for (const terminal of nodeTerminals(root)) terminals.push(terminal);
+  }
   return terminals;
 }
 
