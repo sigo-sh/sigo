@@ -22,9 +22,7 @@ const FRAME_MS = 1000 / 60;
 const evidenceDir = process.env.SIGO_EVIDENCE_DIR;
 
 test.skip(!hc, "需要 SIGO_TEST_HC（真实 core）。");
-// 无头 Chromium 默认没有 GPU 适配器，渲染器落到软件 WebGL2，一帧要上百毫秒，量不出「一帧」；
-// 与渲染器门禁相同，开 WebGPU 并走 Metal（macOS）。
-test.use({ launchOptions: { args: ["--enable-unsafe-webgpu", "--use-angle=metal"] } });
+// 无头 Chromium 的 WebGPU 开关（量「一帧」要真 GPU）由 playwright.config.ts 统一给（SIGO-192）。
 
 function quantile(values: readonly number[], q: number) {
   const sorted = [...values].sort((a, b) => a - b);

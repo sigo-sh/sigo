@@ -2,6 +2,19 @@ import { defineConfig } from "@playwright/test";
 
 import { galleryServer } from "./gallery-server.ts";
 
+const browserName = (process.env.SIGO_TEST_BROWSER_NAME ?? "chromium") as
+  | "chromium"
+  | "webkit"
+  | "firefox";
+
+// 终端由 Rust 渲染器在 Worker 里画（ADR-0018）。无头 Chromium 默认没有 GPU 适配器，渲染器落到软件 WebGL2，
+// 一帧上百毫秒，真实 core 用例并行时间歇超时（SIGO-192）；与渲染器门禁相同，开 WebGPU，macOS 上走 Metal。
+// 只对 Chromium 生效（WebKit 无头本来就有 WebGPU，也不认这些开关）。
+const chromiumGpuArgs = [
+  "--enable-unsafe-webgpu",
+  ...(process.platform === "darwin" ? ["--use-angle=metal"] : []),
+];
+
 // Electron 用例都打 @desktop 标签，单独一个 project 串行跑：一台机器只有一份系统键盘焦点，
 // 并行的桌面窗口会互相抢焦点，原生按键落到别的窗口。其余用例照常并行。
 export default defineConfig({
@@ -13,9 +26,8 @@ export default defineConfig({
     reducedMotion: "reduce",
     ...(process.env.SIGO_TEST_BROWSER && { channel: process.env.SIGO_TEST_BROWSER }),
     // 换浏览器引擎（例如 webkit）复跑同一批用例；默认 chromium。
-    ...(process.env.SIGO_TEST_BROWSER_NAME && {
-      browserName: process.env.SIGO_TEST_BROWSER_NAME as "chromium" | "webkit" | "firefox",
-    }),
+    browserName,
+    ...(browserName === "chromium" && { launchOptions: { args: chromiumGpuArgs } }),
   },
   projects: [
     { name: "web", grepInvert: /@desktop/ },
