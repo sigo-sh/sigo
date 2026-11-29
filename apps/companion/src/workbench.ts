@@ -5,11 +5,19 @@ import type { CoreSession, CoreSessions, RepositoryProjector } from "@sigo/envir
 import {
   isUnsupportedIntent,
   layoutEditSchema,
+  layoutStreamEventSchema,
   layoutTargetSchema,
   paneTerminals,
   type LayoutDocument,
+  type LayoutSnapshot,
 } from "@sigo/layout/contract";
-import { createTerminal, editLayout, readLayout, type TerminalLauncher } from "@sigo/layout/server";
+import {
+  createTerminal,
+  editLayout,
+  readLayout,
+  watchLayout,
+  type TerminalLauncher,
+} from "@sigo/layout/server";
 import type { InboxMarks, InboxSource } from "@sigo/notifications/server";
 import {
   diffInbox,
@@ -85,6 +93,11 @@ const encoder = new TextEncoder();
 
 function ndjson(event: object): Uint8Array {
   return encoder.encode(JSON.stringify(event) + "\n");
+}
+
+/** 布局流的一条快照事件；只带布局本身，仓库投影随下一次读取刷新。 */
+function layoutEvent(snapshot: LayoutSnapshot): Uint8Array {
+  return ndjson(layoutStreamEventSchema.parse({ kind: "snapshot", snapshot }));
 }
 
 /** 流的缓冲上限，和 Node 可写流的默认值一致：超过它就等消费方读走（对应原来的 drain）。 */
@@ -223,6 +236,8 @@ export async function handleWorkbenchApi(
     case "/api/layout":
     case "/api/layout/edit":
       return layout(request, options, access);
+    case "/api/layout/watch":
+      return watchLayoutStream(request, options, access);
     case "/api/observe": {
       if (!access.active()) return reject(401, "session_required");
       const body = await request.json();
@@ -346,6 +361,109 @@ async function layout(
   } finally {
     unwatch();
   }
+}
+
+/** 单条布局流积压超过这个字节数就断开，客户端重连后从新快照开始（布局文档本身最大 1 MiB）。 */
+const MAX_LAYOUT_BACKLOG_BYTES = 4 * 1024 * 1024;
+
+/**
+ * 布局流（NDJSON，SIGO-196）：先发当前快照，之后 core 的文档通知一到就重读并再发一份。
+ * 外部客户端（Herdr App、rodeo）的写入、本环境自己的写入和多端并发都以同一份文档版本为准；
+ * 会话失效、窗口关闭、请求方断开或消费方积压时结束，客户端重新订阅后从新快照恢复。
+ */
+async function watchLayoutStream(
+  request: WorkbenchRequest,
+  options: WorkbenchOptions,
+  access: WorkbenchAccess,
+): Promise<Response> {
+  if (!access.active()) return reject(401, "session_required");
+  const body = await request.json();
+  if (access.authorize("layout-read", body)) return reject(403, "invalid_proof");
+  const target = layoutTargetSchema.safeParse(body);
+  if (!target.success) return reject(400, "invalid_request");
+
+  const controller = new AbortController();
+  const { signal } = controller;
+  const abort = () => controller.abort();
+  if (request.signal?.aborted) abort();
+  else request.signal?.addEventListener("abort", abort, { once: true });
+  const unwatch = access.watch(controller);
+  let released = false;
+  function release() {
+    if (released) return;
+    released = true;
+    controller.abort();
+    unwatch();
+    request.signal?.removeEventListener("abort", abort);
+  }
+
+  let events: AsyncGenerator<LayoutSnapshot>;
+  let first: IteratorResult<LayoutSnapshot>;
+  try {
+    const core = await options.coreSessions.find(target.data.coreId, signal);
+    if (!core) {
+      release();
+      return reject(404, "core_unavailable");
+    }
+    const documents = core.documents(signal);
+    if (!documents.watch) {
+      release();
+      return reject(501, "watch_unavailable");
+    }
+    events = watchLayout(documents, signal);
+    first = await events.next();
+  } catch {
+    release();
+    if (!access.active()) return reject(401, "session_required");
+    return reject(503, "layout_unavailable");
+  }
+  if (first.done || signal.aborted || !access.active()) {
+    release();
+    void events.return(undefined);
+    return reject(503, "layout_unavailable");
+  }
+
+  let open = true;
+  let sink!: ReadableStreamDefaultController<Uint8Array>;
+  function finish(failure?: Error) {
+    if (!open) return;
+    open = false;
+    const error =
+      failure ??
+      (backlog(sink) >= STREAM_HIGH_WATER_BYTES ? new Error("layout stream backlog") : undefined);
+    release();
+    void events.return(undefined).catch(() => undefined);
+    if (error) sink.error(error);
+    else sink.close();
+  }
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      start(controller: ReadableStreamDefaultController<Uint8Array>) {
+        sink = controller;
+        controller.enqueue(layoutEvent(first.value));
+        signal.addEventListener("abort", () => finish(), { once: true });
+      },
+      async pull(controller) {
+        try {
+          const next = await events.next();
+          if (!open) return;
+          if (next.done || signal.aborted || !access.active()) return finish();
+          controller.enqueue(layoutEvent(next.value));
+          if (backlog(controller) > MAX_LAYOUT_BACKLOG_BYTES)
+            finish(new Error("layout stream backlog"));
+        } catch {
+          finish();
+        }
+      },
+      cancel() {
+        open = false;
+        release();
+        void events.return(undefined).catch(() => undefined);
+      },
+    },
+    new ByteLengthQueuingStrategy({ highWaterMark: STREAM_HIGH_WATER_BYTES }),
+  );
+  return new Response(stream, { status: 200, headers: STREAM_HEADERS });
 }
 
 /** 重新运行已退出的程序：起新终端并让布局里显示旧终端的窗格改显示它，属于布局改动，用 layout-edit 证明。 */

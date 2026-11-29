@@ -358,6 +358,42 @@ export const layoutReceiptSchema: z.ZodObject<{
   obsolete: z.boolean(),
 });
 
+/**
+ * 布局变化流的一条事件（`/api/layout/watch`，NDJSON）：订阅和重连时先给当前快照，之后文档版本变化各给一次。
+ * 只带布局本身；仓库投影随下一次读取刷新。
+ */
+type LayoutStreamEventSchema = z.ZodObject<{
+  kind: z.ZodLiteral<"snapshot">;
+  snapshot: typeof layoutSnapshotSchema;
+}>;
+export const layoutStreamEventSchema: LayoutStreamEventSchema = z.object({
+  kind: z.literal("snapshot"),
+  snapshot: layoutSnapshotSchema,
+});
+export type LayoutStreamEvent = z.infer<typeof layoutStreamEventSchema>;
+
+/** 布局流单条事件的上限：布局文档本身最大 1 MiB，留出包装的余量。 */
+const MAX_LAYOUT_EVENT_LENGTH = 2 * 1024 * 1024;
+
+/** 按行读布局流；一条事件超上限或最后一行不完整就报错，由客户端重连后从新快照开始。 */
+export async function* readLayoutEvents(
+  chunks: AsyncIterable<string>,
+): AsyncGenerator<LayoutStreamEvent> {
+  let pending = "";
+  for await (const chunk of chunks) {
+    pending += chunk;
+    let start = 0;
+    for (let end = pending.indexOf("\n"); end !== -1; end = pending.indexOf("\n", start)) {
+      if (end - start > MAX_LAYOUT_EVENT_LENGTH) throw new Error("Layout event exceeds limit.");
+      yield layoutStreamEventSchema.parse(JSON.parse(pending.slice(start, end)));
+      start = end + 1;
+    }
+    pending = pending.slice(start);
+    if (pending.length > MAX_LAYOUT_EVENT_LENGTH) throw new Error("Layout event exceeds limit.");
+  }
+  if (pending) throw new Error("Incomplete layout event.");
+}
+
 export interface TerminalSpace {
   spaceId: string;
   /** Space 展示名；布局里没起名时按它在布局里的序号补「Space N」，与侧栏 Spaces 一致。 */

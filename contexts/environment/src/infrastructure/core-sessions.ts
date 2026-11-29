@@ -12,6 +12,7 @@ import {
   runCoreTerminal,
   sendCoreInput,
   subscribeCore,
+  watchCoreDocument,
 } from "@sigo/hc-rpc";
 
 import { coreDisplayName } from "../contract.ts";
@@ -33,6 +34,8 @@ export type CoreGrid = Grid;
 export interface CoreDocuments {
   read(name: string): Promise<unknown>;
   write(name: string, version: number, value: object): ReturnType<typeof callCoreDocument>;
+  /** 文档变化通知：订阅成功和 core 补发快照时先给一次，之后每次写入再给一次；只带通知，不带内容。 */
+  watch(name: string, signal: AbortSignal): AsyncGenerator<void>;
 }
 
 /** 一个可达 core 的会话入口：目录快照、文档、只读观察和接管。 */
@@ -108,6 +111,8 @@ export class CoreSessions {
             },
             write: (name: string, version: number, value: object) =>
               callCoreDocument(path, coreId, "doc.set", { name, version, value }, signal),
+            watch: (name: string, signal: AbortSignal) =>
+              watchCoreDocument(path, coreId, name, signal),
           }),
           observe: (address: string, signal: AbortSignal) =>
             observeCore(path, coreId, address, signal),

@@ -167,6 +167,8 @@ export async function startCore(
             cwd: root,
             stdio: ["pipe", "pipe", "inherit"],
           }),
+        /** 模拟 core 断开订阅（重启 core）：文档保留，订阅连接断开，客户端重连后补读。 */
+        disconnect: () => run("server", "restart"),
         stop: async () => {
           run("server", "stop");
         },
@@ -179,6 +181,12 @@ export async function startCore(
 
   let keys = "";
   let document = { version: 0, value: null as unknown };
+  // 订阅了共享文档的连接（SIGO-196）：doc.set 之后给它们发 `event`（只带名字和版本，和 core 一致）。
+  const docSubscribers = new Map<Socket, readonly string[]>();
+  let seq = 0;
+  function docMatches(name: string, pattern: string) {
+    return pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern;
+  }
   // 新建终端（terminal.run）开出的终端：地址从 t8 起，画面和 t7 共用同一份夹具输出。
   type FixtureTerminal = {
     address: string;
@@ -228,6 +236,7 @@ export async function startCore(
     socket.once("close", () => {
       sockets.delete(socket);
       viewers.delete(socket);
+      docSubscribers.delete(socket);
     });
     let framed = false;
     let observing = true;
@@ -306,24 +315,30 @@ export async function startCore(
         } else if (method === "events.subscribe") {
           // Companion 的 Agent 投影订阅：给快照后保持连接，不再发事件。没给 `agent` 时夹具终端不上报状态，
           // 带前台进程的 live 终端进 Inbox 降级列表（侧栏里打开终端的入口）；给了就作为一条 Agent 条目进 Inbox。
+          // 只订共享文档的订阅（SIGO-196）按 core 的规则给空终端快照，之后每次 doc.set 再发一条 doc 事件。
+          const docs = Array.isArray(params.docs) ? (params.docs as string[]) : [];
+          const documentOnly = docs.length > 0;
+          if (documentOnly) docSubscribers.set(socket, docs);
           reply({
             channel: null,
-            seq: 0,
-            terminals: [
-              {
-                address: "t7",
-                name,
-                state: "live",
-                foreground: { cwd: "/" },
-                ...(agent && {
-                  reported: true,
-                  status: { state: agent.state, app: "fixture", title: name },
-                  created_ms: agent.createdMs,
-                  status_ms: agent.statusMs,
-                  turn: agent.turn,
-                }),
-              },
-            ],
+            seq,
+            terminals: documentOnly
+              ? []
+              : [
+                  {
+                    address: "t7",
+                    name,
+                    state: "live",
+                    foreground: { cwd: "/" },
+                    ...(agent && {
+                      reported: true,
+                      status: { state: agent.state, app: "fixture", title: name },
+                      created_ms: agent.createdMs,
+                      status_ms: agent.statusMs,
+                      turn: agent.turn,
+                    }),
+                  },
+                ],
           });
         } else if (method === "terminal.get") {
           // 单个终端的事实（重新运行沿用已结束终端的 argv、cwd、名字和 labels）。
@@ -363,6 +378,20 @@ export async function startCore(
           } else {
             document = { version: document.version + 1, value: params.value };
             reply({ version: document.version });
+            seq += 1;
+            const event = JSON.stringify({
+              jsonrpc: "2.0",
+              method: "event",
+              params: {
+                seq,
+                type: "doc",
+                terminal: "",
+                data: { name: "herdr-app", version: document.version },
+              },
+            });
+            for (const [subscriber, patterns] of docSubscribers)
+              if (patterns.some((pattern) => docMatches("herdr-app", pattern)))
+                subscriber.write(event + "\n");
           }
         } else {
           expect(method).toBe("terminal.attach");
@@ -397,6 +426,11 @@ export async function startCore(
     get: undefined,
     /** 夹具收到的 terminal.run（新建终端）；真实 core 用 `hc ls` 核对。 */
     runs,
+    /** 模拟 core 断开文档订阅：现有订阅连接关闭，重连后照常收到新快照。 */
+    disconnect() {
+      for (const subscriber of docSubscribers.keys()) subscriber.destroy();
+      docSubscribers.clear();
+    },
     writeOutput(value: string) {
       for (const viewer of viewers) viewer.write(fixtureFrame(1, 0, Buffer.from(value)));
     },

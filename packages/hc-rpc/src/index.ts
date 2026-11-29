@@ -367,10 +367,12 @@ const SUBSCRIPTION_IDLE_MS = 45_000;
 /**
  * 订阅 core 的事实变化（plain 模式）。先返回 core 身份；`messages` 首帧是快照，`missed` 也作为新快照交出，
  * 调用方按 seq 丢弃快照之前的事件。连接断开或超时时生成器抛错。
+ * `docs` 只订阅这些共享文档（可带 `*` 前缀），只关心文档时终端快照是空的。
  */
 export async function subscribeCore(
   path: string,
   signal: AbortSignal,
+  { docs }: { docs?: readonly string[] } = {},
 ): Promise<{ coreId: string; messages: AsyncGenerator<CoreSubscriptionMessage> }> {
   const socket = createConnection({ path, signal });
   const reader = new CoreReader(socket);
@@ -389,7 +391,7 @@ export async function subscribeCore(
   let first: CoreSubscriptionMessage;
   try {
     coreId = await hello(socket, reader, false);
-    socket.write(request(2, "events.subscribe", {}) + "\n");
+    socket.write(request(2, "events.subscribe", docs?.length ? { docs: [...docs] } : {}) + "\n");
     first = readSnapshot(readReply(await reader.line(), 2));
     touch();
   } catch (error) {
@@ -495,6 +497,27 @@ export async function callCoreDocument(
     }
   } finally {
     socket.destroy();
+  }
+}
+
+/**
+ * 订阅一个共享文档的变化：首次订阅和 core 补发快照（`missed`）时先给一次通知，让调用方补读；
+ * 之后每收到这个文档的 `doc` 事件再通知一次。事件只带版本，不带文档内容，调用方自己 `doc.get`。
+ * 连接断开或超时时生成器抛错，由调用方重连。
+ */
+export async function* watchCoreDocument(
+  path: string,
+  coreId: string,
+  name: string,
+  signal: AbortSignal,
+): AsyncGenerator<void> {
+  const { coreId: actual, messages } = await subscribeCore(path, signal, { docs: [name] });
+  if (actual !== coreId) {
+    await messages.return(undefined);
+    throw new Error("Core identity changed.");
+  }
+  for await (const message of messages) {
+    if (message.kind === "snapshot" || message.type === "doc") yield;
   }
 }
 

@@ -2,11 +2,13 @@ import { repositoryProjectionSchema } from "@sigo/environment/contract";
 import {
   layoutReceiptSchema,
   layoutSnapshotSchema,
+  readLayoutEvents,
   type LayoutIntent,
   type LayoutSnapshot,
 } from "@sigo/layout/contract";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
+import { useEffect } from "react";
 import { z } from "zod";
 
 import { workbenchProof, type EnvironmentClient } from "../environment/environment-api.ts";
@@ -22,14 +24,16 @@ export type LayoutView = z.infer<typeof layoutViewSchema>;
 
 /**
  * 一台电脑上一个 core 的布局查询；侧栏按电脑汇总多个 core、多台电脑时用 useQueries 共用同一份缓存。
- * 还没选出电脑或 core（弹窗没有落点）时不请求，免得每 3 秒拿空 coreId 打一次环境。
+ * 还没选出电脑或 core（弹窗没有落点）时不请求，免得拿空 coreId 打一次环境。
+ * 外部改动由 `useLayoutLive` 的推送即时写回缓存；这里的轮询只是推送断了（旧环境、重连期间）时的兜底，
+ * 也顺带刷新随时间变化的仓库投影（分支、落后数）。
  */
 export function layoutQuery(client: EnvironmentClient | undefined, coreId: string) {
   return queryOptions({
     queryKey: ["layout", client?.target.environmentId ?? "", coreId],
     enabled: Boolean(client && coreId),
     retry: false,
-    refetchInterval: 3000,
+    refetchInterval: 5000,
     queryFn: async ({ signal }) => {
       if (!client) throw new Error("Missing computer.");
       const proof = await workbenchProof(client, "layout-read", signal);
@@ -94,4 +98,67 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
   }
 
   return { layout, edit, refresh };
+}
+
+/** 布局流重连的间隔：先快后慢，最多 10 秒一次；推送断开时查询的兜底轮询继续跑。 */
+const LIVE_RETRY_MIN_MS = 500;
+const LIVE_RETRY_MAX_MS = 10_000;
+
+/**
+ * 订阅这台电脑上一个 core 的布局变化（SIGO-196）：先收到当前快照，之后外部客户端或另一端写入时
+ * 即时写进布局缓存，不用等轮询。断线后自动重连并补读最新文档；环境不支持推送（旧版 Companion）时
+ * 流被拒，退回查询自己的轮询。
+ */
+export function useLayoutLive(client: EnvironmentClient | undefined, coreId: string) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!client || !coreId) return;
+    const queryKey = ["layout", client.target.environmentId, coreId] as const;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    function update(snapshot: LayoutSnapshot) {
+      queryClient.setQueryData<LayoutView>(queryKey, (current) =>
+        current && current.version > snapshot.version
+          ? current
+          : { ...snapshot, ...(current?.repositories && { repositories: current.repositories }) },
+      );
+    }
+    async function connect() {
+      try {
+        const proof = await workbenchProof(client!, "layout-read", controller.signal);
+        const response = await client!.api.post("/api/layout/watch", {
+          json: { ...proof, coreId },
+          signal: controller.signal,
+        });
+        if (!response.ok || !response.body) throw new Error("Layout watch unavailable.");
+        attempt = 0;
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        async function* chunks() {
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) return;
+              yield value;
+            }
+          } finally {
+            await reader.cancel().catch(() => undefined);
+            reader.releaseLock();
+          }
+        }
+        for await (const event of readLayoutEvents(chunks())) update(event.snapshot);
+        throw new Error("Layout stream ended.");
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+      const delay = Math.min(LIVE_RETRY_MIN_MS * 2 ** attempt, LIVE_RETRY_MAX_MS);
+      attempt += 1;
+      timer = setTimeout(() => void connect(), delay);
+    }
+    void connect();
+    return () => {
+      controller.abort();
+      if (timer) clearTimeout(timer);
+    };
+  }, [client, coreId, queryClient]);
 }
