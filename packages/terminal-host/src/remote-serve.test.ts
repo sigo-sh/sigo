@@ -1,0 +1,211 @@
+import { inflateRawSync } from "node:zlib";
+
+import { describe, expect, it } from "vitest";
+
+import type { LoadedTerminalHost, NativeTerminalEvent, TerminalHostNative } from "./native.ts";
+import { serveRemoteTerminalHost } from "./remote-serve.ts";
+import { RemoteRecordReader } from "./remote.ts";
+
+const info = {
+  version: "0.1.0",
+  ghostty: { version: "1.3.2-dev", commit: "c", libVersion: "0.1.0-dev", optimize: "ReleaseFast" },
+} as const;
+const id = "0b6d7c1e-2f3a-4b5c-8d9e-0a1b2c3d4e5f";
+
+function fakeHost() {
+  const subscriptions: {
+    coreId: string;
+    address: string;
+    options: { paced?: boolean } | undefined;
+    emit: (event: NativeTerminalEvent) => void;
+    calls: unknown[];
+  }[] = [];
+  const native: TerminalHostNative = {
+    observeTerminal(_sockets, coreId, address, onEvent, options) {
+      const calls: unknown[] = [];
+      subscriptions.push({ coreId, address, options, emit: onEvent, calls });
+      return {
+        close() {
+          calls.push("close");
+          onEvent({ kind: "end", reason: "cancelled" });
+        },
+        ready: () => calls.push("ready"),
+        pause: () => calls.push("pause"),
+        resume: () => calls.push("resume"),
+        requestHistory: (first, count) => calls.push(`history ${first} ${count}`),
+        stats: () => ({ bytesIn: 0, batches: 0, frames: 0, bytesOut: 0, maxFrame: 0, maxBatch: 0 }),
+        take: (cols, rows) => calls.push(["take", cols, rows]),
+        input: (seq, bytes) => calls.push(["input", seq, new TextDecoder().decode(bytes)]),
+        key: (seq, event) => calls.push(["key", seq, event.code]),
+        mouse: (seq) => calls.push(["mouse", seq]),
+        resize: () => calls.push("resize"),
+        focus: () => calls.push("focus"),
+        release: () => calls.push("release"),
+      };
+    },
+    createScreenDiffer: () => {
+      throw new Error("测试不用");
+    },
+  };
+  const host: LoadedTerminalHost = {
+    kind: "loaded",
+    source: "build",
+    path: "/x.node",
+    info,
+    native,
+  };
+  return { host, subscriptions };
+}
+
+/** 读下行流：累计压缩字节，解压后按记录还原。 */
+function downstream(body: ReadableStream<Uint8Array>) {
+  const reader = body.getReader();
+  const compressed: Uint8Array[] = [];
+  const messages: unknown[] = [];
+  let received = 0;
+  void (async () => {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      received += value.length;
+      compressed.push(value);
+      // 同步刷出的流每次都能解到当前为止（Z_SYNC_FLUSH = 2）：从头解一遍，取全部记录。
+      const all = inflateRawSync(Buffer.concat(compressed), { finishFlush: 2 });
+      messages.splice(0, messages.length, ...new RemoteRecordReader().push(all));
+    }
+  })();
+  return {
+    messages,
+    received: () => received,
+    cancel: () => reader.cancel(),
+  };
+}
+
+async function until(check: () => boolean) {
+  for (let i = 0; i < 200 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(check()).toBe(true);
+}
+
+describe("远程 Host 通道（SIGO-189）", () => {
+  it("先推握手；订阅一律按节拍推帧，帧经压缩流原样送到远端", async () => {
+    const { host, subscriptions } = fakeHost();
+    const remote = serveRemoteTerminalHost(host);
+    const down = downstream(remote.body);
+    await until(() => down.messages.length === 1);
+    expect(down.messages[0]).toMatchObject({ kind: "hello", protocol: 1 });
+
+    remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1", history: true }]);
+    await until(() => subscriptions.length === 1);
+    expect(subscriptions[0]?.options).toEqual({ paced: true });
+    const frame = Uint8Array.from([1, 2, 3, 4, 5]);
+    subscriptions[0]?.emit({ kind: "frame", frame });
+    await until(() => down.messages.length === 2);
+    const message = down.messages[1] as { kind: string; id: string; frame: ArrayBuffer };
+    expect(message.kind).toBe("frame");
+    expect(message.id).toBe(id);
+    expect([...new Uint8Array(message.frame)]).toEqual([1, 2, 3, 4, 5]);
+    remote.close();
+  });
+
+  it("远端的 ready 当确认用：在途字节确认后才给 Host 下一个 ready", async () => {
+    const { host, subscriptions } = fakeHost();
+    const remote = serveRemoteTerminalHost(host);
+    const down = downstream(remote.body);
+    remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1" }]);
+    await until(() => subscriptions.length === 1);
+    const subscription = subscriptions[0];
+    if (!subscription) throw new Error("missing subscription");
+    // 一批大到超过起始预算的帧（随机字节压不小）。
+    const big = new Uint8Array(200 * 1024);
+    for (let offset = 0; offset < big.length; offset += 65536)
+      crypto.getRandomValues(big.subarray(offset, offset + 65536));
+    subscription.emit({ kind: "frame", frame: big });
+    await until(() => down.received() > 0 && remote.stats().inflight > 64 * 1024);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(subscription.calls).not.toContain("ready");
+    remote.deliver([{ kind: "ready", id, received: down.received() }]);
+    await until(() => subscription.calls.includes("ready"));
+    remote.close();
+  });
+
+  it("接管与输入只在这个会话持有输入权时交给 Host；等不到租约时接管报 unavailable、输入报 unsent", async () => {
+    const { host, subscriptions } = fakeHost();
+    let held = false;
+    const remote = serveRemoteTerminalHost(host, {
+      authorizeInput: (terminal) => held && terminal.address === "t1",
+      leaseWaitMs: 50,
+    });
+    const down = downstream(remote.body);
+    remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1" }]);
+    await until(() => subscriptions.length === 1);
+    const subscription = subscriptions[0];
+    if (!subscription) throw new Error("missing subscription");
+    remote.deliver([
+      { kind: "take", id, cols: 80, rows: 24 },
+      { kind: "input", id, seq: 0, data: "aGk=" },
+      { kind: "pause", id },
+    ]);
+    await until(() => subscription.calls.includes("pause"));
+    expect(subscription.calls).toEqual(["pause"]);
+    await until(() => down.messages.length >= 3);
+    expect(down.messages.slice(1)).toEqual([
+      { kind: "control", id, state: "unavailable" },
+      { kind: "unsent", id, seq: 0 },
+    ]);
+
+    held = true;
+    // 长输入拆段：最后一段到了才整段写给 Host。
+    remote.deliver([
+      { kind: "take", id, cols: 100, rows: 30 },
+      { kind: "input", id, seq: 1, data: "aGVs", more: true },
+      { kind: "input", id, seq: 1, data: "bG8=" },
+      { kind: "key", id, seq: 2, event: { action: "press", code: "KeyA", mods: 0, text: "a" } },
+      { kind: "release", id },
+    ]);
+    await until(() => subscription.calls.includes("release"));
+    expect(subscription.calls.slice(1)).toEqual([
+      ["take", 100, 30],
+      ["input", 1, "hello"],
+      ["key", 2, "KeyA"],
+      "release",
+    ]);
+    remote.close();
+  });
+
+  it("接管先于 Companion 记下租约到达：接管与之后的输入按序暂存，租约一到就照原顺序交给 Host", async () => {
+    const { host, subscriptions } = fakeHost();
+    let held = false;
+    const remote = serveRemoteTerminalHost(host, { authorizeInput: () => held });
+    downstream(remote.body);
+    remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1" }]);
+    await until(() => subscriptions.length === 1);
+    const subscription = subscriptions[0];
+    if (!subscription) throw new Error("missing subscription");
+    remote.deliver([
+      { kind: "take", id, cols: 90, rows: 20 },
+      { kind: "input", id, seq: 0, data: "YQ==" },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(subscription.calls).toEqual([]);
+    held = true;
+    remote.deliver([{ kind: "input", id, seq: 1, data: "Yg==" }]);
+    await until(() => subscription.calls.length === 3);
+    expect(subscription.calls).toEqual([
+      ["take", 90, 20],
+      ["input", 0, "a"],
+      ["input", 1, "b"],
+    ]);
+    remote.close();
+  });
+
+  it("远端取消下行流时取消全部订阅", async () => {
+    const { host, subscriptions } = fakeHost();
+    const remote = serveRemoteTerminalHost(host);
+    const down = downstream(remote.body);
+    remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1" }]);
+    await until(() => subscriptions.length === 1);
+    await down.cancel();
+    await until(() => subscriptions[0]?.calls.includes("close") === true);
+    expect(remote.stats().inflight).toBeGreaterThanOrEqual(0);
+  });
+});

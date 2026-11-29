@@ -1,8 +1,14 @@
 //! wasm 形态：在 Worker 里用 WebGPU 画 OffscreenCanvas（ADR-0018）。JS 侧见 `src/worker.ts`。
 //!
+//! 一个 Worker 一个 [`WebDevice`]（一个 GPUDevice、一套管线），每个窗格一个 [`WebRenderer`]，各自一块画布
+//! （SIGO-187）。没有 WebGPU 时回退 WebGL2：GL 上下文跟画布绑定，所以回退时每个窗格自己一个设备
+//! （[`WebRenderer::create_webgl2`]），画布尺寸由 wgpu 的 Surface 设定。
+//!
 //! 字形由 Rust 字体栈整形、光栅（[`crate::font`]，SIGO-184：内置 JetBrains Mono + 主线程经 `queryLocalFonts`
 //! 交来的本机字体，几何字形按格子画）；字体栈里没有的字素簇（中日韩、彩色 emoji、读不到字节的本机字体）
 //! 由同一 Worker 里的 OffscreenCanvas 2D 用浏览器字体栈光栅，读回后进图集（彩色的进彩色页）。
+
+use std::sync::Arc;
 
 use js_sys::{Function, Object, Promise, Reflect};
 use wasm_bindgen::prelude::*;
@@ -11,7 +17,7 @@ use web_sys::{OffscreenCanvas, OffscreenCanvasRenderingContext2d};
 use crate::atlas::{Atlas, Bitmap, GlyphStyle, Rasterizer};
 use crate::color::{Rgb, Theme};
 use crate::font::{FontStack, premultiply};
-use crate::gpu::{GpuRenderer, request_device};
+use crate::gpu::{GpuRenderer, GpuShared, request_device};
 use crate::grid::{Applied, Grid};
 use crate::overlay::{LinkSpan, Overlay, Scrollbar, SelectionColors, Span};
 use crate::scene::{CursorLook, CursorStyle, Inputs, Metrics, Scene};
@@ -229,11 +235,110 @@ impl Rasterizer for CanvasRasterizer {
     }
 }
 
+fn install_panic_hook() {
+    static HOOK: std::sync::Once = std::sync::Once::new();
+    HOOK.call_once(|| {
+        std::panic::set_hook(Box::new(|info| {
+            web_sys::console::error_1(&format!("渲染器 panic：{info}").into());
+        }));
+    });
+}
+
+/// 一个 Worker 的 WebGPU 设备：全部窗格共用设备、队列与管线（SIGO-187）。
+#[wasm_bindgen]
+pub struct WebDevice {
+    shared: GpuShared,
+    format_name: &'static str,
+}
+
+#[wasm_bindgen]
+impl WebDevice {
+    /// 建 WebGPU 设备与管线；没有 WebGPU 适配器时拒绝（调用方回退 WebGL2）。
+    pub async fn create() -> Result<WebDevice, JsError> {
+        install_panic_hook();
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::BROWSER_WEBGPU,
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        });
+        let (format, format_name) = preferred_format()?;
+        let (_adapter, device, queue) = request_device(&instance, None).await.map_err(js_error)?;
+        Ok(WebDevice {
+            shared: GpuShared::new(device, queue, format),
+            format_name,
+        })
+    }
+
+    /// 在这个设备上给一块画布建窗格渲染器。
+    pub fn pane(&self, canvas: OffscreenCanvas) -> Result<WebRenderer, JsError> {
+        let target = CanvasTarget::new(canvas, self.shared.device(), self.format_name)?;
+        WebRenderer::new(
+            Target::Canvas {
+                target,
+                format_name: self.format_name,
+            },
+            &self.shared,
+        )
+    }
+
+    /// 取走设备报上来的错误（校验错误、设备丢失）；没有就是 undefined。设备共用，错误归全部窗格。
+    #[wasm_bindgen(js_name = takeError)]
+    pub fn take_error(&self) -> Option<String> {
+        self.shared.take_error()
+    }
+
+    /// 已提交的 GPU 工作全部完成时兑现（测量每帧真实耗时用）。
+    #[wasm_bindgen(js_name = gpuIdle)]
+    pub fn gpu_idle(&self) -> Promise {
+        gpu_idle(&self.shared)
+    }
+}
+
+fn gpu_idle(shared: &GpuShared) -> Promise {
+    match shared.queue().as_webgpu() {
+        Some(queue) => queue.on_submitted_work_done().unchecked_into(),
+        // WebGL2：提交即同步执行到 GL 命令流，没有可等的完成信号。
+        None => Promise::resolve(&JsValue::UNDEFINED),
+    }
+}
+
+/// 一个窗格画到哪里。
+enum Target {
+    /// WebGPU：自己管 GPUCanvasContext（见 [`CanvasTarget`]），画布尺寸由主线程定，换尺寸就换画布。
+    Canvas {
+        target: CanvasTarget,
+        format_name: &'static str,
+    },
+    /// WebGL2 回退：wgpu 的 Surface 管画布，尺寸由 [`WebRenderer::resize`] 设定。
+    Surface {
+        surface: wgpu::Surface<'static>,
+        config: wgpu::SurfaceConfiguration,
+    },
+}
+
+/// 一本机字体文件（主线程经 `queryLocalFonts` 读出），Worker 里登记一次，各窗格共用同一份字节。
+#[wasm_bindgen]
+pub struct LocalFont {
+    bytes: Arc<[u8]>,
+    family: String,
+    style: u8,
+}
+
+#[wasm_bindgen]
+impl LocalFont {
+    #[wasm_bindgen(constructor)]
+    pub fn new(bytes: Vec<u8>, family: String, style: u8) -> LocalFont {
+        LocalFont {
+            bytes: Arc::from(bytes),
+            family,
+            style,
+        }
+    }
+}
+
 /// Worker 里的一个窗格渲染器。
 #[wasm_bindgen]
 pub struct WebRenderer {
-    target: CanvasTarget,
-    format_name: &'static str,
+    target: Target,
     gpu: GpuRenderer,
     grid: Grid,
     scene: Scene,
@@ -246,29 +351,12 @@ pub struct WebRenderer {
     overlay: Overlay,
 }
 
-#[wasm_bindgen]
 impl WebRenderer {
-    /// 在 OffscreenCanvas 上建 WebGPU 设备与管线；没有 WebGPU 适配器时拒绝（调用方回退到现有渲染器）。
-    pub async fn create(canvas: OffscreenCanvas) -> Result<WebRenderer, JsError> {
-        static HOOK: std::sync::Once = std::sync::Once::new();
-        HOOK.call_once(|| {
-            std::panic::set_hook(Box::new(|info| {
-                web_sys::console::error_1(&format!("渲染器 panic：{info}").into());
-            }));
-        });
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::BROWSER_WEBGPU,
-            ..wgpu::InstanceDescriptor::new_without_display_handle()
-        });
-        let (format, format_name) = preferred_format()?;
-        let (device, queue) = request_device(&instance).await.map_err(js_error)?;
-        let gpu = GpuRenderer::new(device, queue, format);
-        let target = CanvasTarget::new(canvas, gpu.device(), format_name)?;
-        let metrics = Metrics::default();
-        let (atlas_initial, atlas_limit) = gpu.atlas_sizes();
+    fn new(target: Target, shared: &GpuShared) -> Result<WebRenderer, JsError> {
+        let gpu = GpuRenderer::new(shared);
+        let (atlas_initial, atlas_limit) = shared.atlas_sizes();
         Ok(WebRenderer {
             target,
-            format_name,
             gpu,
             grid: Grid::default(),
             scene: Scene::default(),
@@ -276,10 +364,61 @@ impl WebRenderer {
             fonts: FontStack::new(),
             rasterizer: CanvasRasterizer::new().map_err(|error| js_error(format!("{error:?}")))?,
             theme: Theme::default(),
-            metrics,
+            metrics: Metrics::default(),
             cursor: CursorLook::default(),
             overlay: Overlay::default(),
         })
+    }
+}
+
+#[wasm_bindgen]
+impl WebRenderer {
+    /// WebGL2 回退：在这块画布上建自己的 GL 设备与管线（GL 上下文跟画布绑定，不能跨窗格共用）。
+    #[wasm_bindgen(js_name = createWebgl2)]
+    pub async fn create_webgl2(canvas: OffscreenCanvas) -> Result<WebRenderer, JsError> {
+        install_panic_hook();
+        let (width, height) = (canvas.width().max(1), canvas.height().max(1));
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::GL,
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        });
+        let surface = instance
+            .create_surface(wgpu::SurfaceTarget::OffscreenCanvas(canvas))
+            .map_err(|error| js_error(format!("取不到 WebGL2 画布：{error}")))?;
+        let (adapter, device, queue) = request_device(&instance, Some(&surface))
+            .await
+            .map_err(js_error)?;
+        let capabilities = surface.get_capabilities(&adapter);
+        // 着色器在 gamma 空间混色：取非 sRGB 格式（与 WebGPU 路径、Canvas 2D 合成一致）。
+        let format = capabilities
+            .formats
+            .iter()
+            .copied()
+            .find(|format| !format.is_srgb())
+            .or_else(|| capabilities.formats.first().copied())
+            .ok_or_else(|| js_error("WebGL2 画布没有可用格式"))?;
+        let mut config = surface
+            .get_default_config(&adapter, width, height)
+            .ok_or_else(|| js_error("WebGL2 画布不能配置"))?;
+        config.format = format;
+        config.view_formats = vec![];
+        if capabilities
+            .alpha_modes
+            .contains(&wgpu::CompositeAlphaMode::Opaque)
+        {
+            config.alpha_mode = wgpu::CompositeAlphaMode::Opaque;
+        }
+        surface.configure(&device, &config);
+        let shared = GpuShared::new(device, queue, format);
+        WebRenderer::new(Target::Surface { surface, config }, &shared)
+    }
+
+    /// 后端名：`webgpu` 或 `webgl2`。
+    pub fn backend(&self) -> String {
+        match self.target {
+            Target::Canvas { .. } => "webgpu".into(),
+            Target::Surface { .. } => "webgl2".into(),
+        }
     }
 
     /// 字体与格子度量（CSS 像素，取自主线程 CanvasRenderer.getMetrics）与 DPR。变了就清空图集、整屏重画。
@@ -317,12 +456,11 @@ impl WebRenderer {
         self.grid.invalidate();
     }
 
-    /// 登记一个本机字体文件（主线程经 `queryLocalFonts` 读出的字节）。`style`：1 粗体、2 斜体。
-    /// 字节不是可用字体时抛错（调用方跳过这一个）。
+    /// 登记一个本机字体（Worker 里建一次的 [`LocalFont`]，字节各窗格共用）。不是可用字体时抛错（调用方跳过）。
     #[wasm_bindgen(js_name = addFont)]
-    pub fn add_font(&mut self, bytes: Vec<u8>, family: &str, style: u8) -> Result<(), JsError> {
+    pub fn add_font(&mut self, font: &LocalFont) -> Result<(), JsError> {
         self.fonts
-            .add_face(bytes, family, style)
+            .add_shared_face(Arc::clone(&font.bytes), &font.family, font.style)
             .map_err(js_error)?;
         self.atlas.reset();
         self.grid.invalidate();
@@ -489,15 +627,44 @@ impl WebRenderer {
         self.grid.cols()
     }
 
+    /// 视口上画的文字（回看时顶部是历史行；每行去尾空白、去末尾空行）：验收与开发埋点读「画上了什么」。
+    pub fn text(&self) -> String {
+        self.overlay.viewport_text(&self.grid)
+    }
+
     pub fn rows(&self) -> u16 {
         self.grid.rows()
     }
 
-    /// 换画布：主线程按新尺寸建好画布再交过来（Worker 不改画布尺寸，见 [`CanvasTarget`]）。
+    /// 换画布（WebGPU）：主线程按新尺寸建好画布再交过来（Worker 不改画布尺寸，见 [`CanvasTarget`]）。
     #[wasm_bindgen(js_name = setCanvas)]
     pub fn set_canvas(&mut self, canvas: OffscreenCanvas) -> Result<(), JsError> {
-        self.target = CanvasTarget::new(canvas, self.gpu.device(), self.format_name)?;
-        Ok(())
+        match &mut self.target {
+            Target::Canvas {
+                target,
+                format_name,
+            } => {
+                *target = CanvasTarget::new(canvas, self.gpu.shared().device(), format_name)?;
+                Ok(())
+            }
+            Target::Surface { .. } => Err(js_error("WebGL2 窗格不换画布，改用 resize")),
+        }
+    }
+
+    /// 改画布像素尺寸（WebGL2）：重新配置 Surface（它会改画布宽高）。
+    pub fn resize(&mut self, width: u32, height: u32) -> Result<(), JsError> {
+        match &mut self.target {
+            Target::Surface { surface, config } => {
+                let (width, height) = (width.max(1), height.max(1));
+                if config.width != width || config.height != height {
+                    config.width = width;
+                    config.height = height;
+                    surface.configure(self.gpu.shared().device(), config);
+                }
+                Ok(())
+            }
+            Target::Canvas { .. } => Err(js_error("WebGPU 窗格换尺寸要换画布")),
+        }
     }
 
     /// 画一帧：重建脏行，只上传变了的实例与新字形，画到画布的当前纹理并提交（Worker 任务结束时上屏）。
@@ -517,24 +684,40 @@ impl WebRenderer {
         );
         self.gpu.upload_glyphs(&mut self.atlas);
         self.gpu.upload_instances(&self.scene, &update);
-        let texture = self.target.current(self.gpu.device(), self.gpu.format())?;
-        self.gpu
-            .draw(&texture, self.theme.background, &self.metrics);
+        let shared = self.gpu.shared().clone();
+        match &mut self.target {
+            Target::Canvas { target, .. } => {
+                let texture = target.current(shared.device(), shared.format())?;
+                self.gpu
+                    .draw(&texture, self.theme.background, &self.metrics);
+            }
+            Target::Surface { surface, config } => {
+                let frame = match surface.get_current_texture() {
+                    wgpu::CurrentSurfaceTexture::Success(frame)
+                    | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+                    wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                        surface.configure(shared.device(), config);
+                        return Ok(());
+                    }
+                    _ => return Ok(()),
+                };
+                self.gpu
+                    .draw(&frame.texture, self.theme.background, &self.metrics);
+                shared.queue().present(frame);
+            }
+        }
         Ok(())
     }
 
-    /// 取走 GPU 设备报上来的错误（校验错误、设备丢失）；没有就是 undefined。
+    /// 取走这个窗格所在设备报上来的错误（WebGL2 窗格各自一个设备）；没有就是 undefined。
     #[wasm_bindgen(js_name = takeError)]
     pub fn take_error(&self) -> Option<String> {
-        self.gpu.take_error()
+        self.gpu.shared().take_error()
     }
 
-    /// 已提交的 GPU 工作全部完成时兑现（测量每帧真实耗时用）。
+    /// 这个窗格所在设备已提交的 GPU 工作全部完成时兑现。
     #[wasm_bindgen(js_name = gpuIdle)]
     pub fn gpu_idle(&self) -> Promise {
-        match self.gpu.queue().as_webgpu() {
-            Some(queue) => queue.on_submitted_work_done().unchecked_into(),
-            None => Promise::resolve(&JsValue::UNDEFINED),
-        }
+        gpu_idle(self.gpu.shared())
     }
 }

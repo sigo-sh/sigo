@@ -144,3 +144,35 @@ fn rejects_frames_that_break_the_format() {
         assert!(grid.apply(&bytes).is_err(), "{name} 应被拒绝");
     }
 }
+
+#[test]
+fn screen_text_reads_rows_like_terminal_read() {
+    // 与 `hc read` / ScreenMirror.text() 同写法：每行去尾空白、宽字符尾格不重复、去掉末尾空行。
+    let mut grid = Grid::new(1, 1);
+    let bytes = Bytes::header(1, 4, 4)
+        .screen((0, 0, 0b011), 0, None, 4)
+        .line(
+            0,
+            &[(0, DEFAULT, DEFAULT, &[(1, "a"), (1, ""), (1, "b"), (1, "")])],
+        )
+        .line(
+            1,
+            &[(
+                0,
+                DEFAULT,
+                DEFAULT,
+                &[(2, "中"), (0, ""), (1, "é"), (1, "")],
+            )],
+        )
+        .line(
+            2,
+            &[(0, DEFAULT, DEFAULT, &[(1, ""), (1, ""), (1, ""), (1, "")])],
+        )
+        .line(
+            3,
+            &[(0, DEFAULT, DEFAULT, &[(1, ""), (1, ""), (1, ""), (1, "")])],
+        )
+        .0;
+    grid.apply(&bytes).unwrap();
+    assert_eq!(grid.screen_text(), "a b\n中é");
+}

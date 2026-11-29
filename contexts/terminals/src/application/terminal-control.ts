@@ -167,6 +167,16 @@ export class TerminalControl {
     return false;
   }
 
+  /**
+   * 这个访问会话此刻是否持有该终端的输入权（委托或自己连 core 都算，挂起不算）。远程 Host 通道（SIGO-189）
+   * 据此决定是否把远端的接管、输入交给 Companion 内嵌的终端 Host 执行：仲裁仍在这里，Host 只执行。
+   */
+  holdsInput(session: string, target: TerminalTarget): boolean {
+    const lease = this.#terminals.get(targetKey(target))?.lease;
+    if (!lease?.active || lease.suspended) return false;
+    return this.#observers.get(lease.streamId)?.session === session;
+  }
+
   setVisibility(
     session: string,
     streamId: string,

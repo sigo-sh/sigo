@@ -2,7 +2,11 @@ import { requestThroughRelay } from "@sigo/relay/client";
 import type { TunnelRequest } from "@sigo/relay/contract";
 
 import { pageOrigin } from "../account/page-location.ts";
-import type { RemoteConnection, RemoteEnvironment } from "./remote-connection.ts";
+import {
+  relaySessionKey,
+  type RemoteConnection,
+  type RemoteEnvironment,
+} from "./remote-connection.ts";
 
 /**
  * 远程环境的 fetch：每个 `/api/*` 请求经中继开一条端到端加密隧道（@sigo/relay/client）。
@@ -12,7 +16,7 @@ export function createRelayFetch(
   { service, environmentId }: RemoteEnvironment,
   connection: RemoteConnection,
 ): typeof fetch {
-  const sessionKey = `sigo-relay-session:${service.origin}:${environmentId}`;
+  const sessionKey = relaySessionKey({ service, environmentId });
   return async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);

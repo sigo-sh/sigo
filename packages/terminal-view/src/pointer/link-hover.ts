@@ -1,14 +1,13 @@
 // 链接的悬停高亮与打开：记录写入流里的 OSC 8 位置，悬停时画下划线、指针变手形，⌘ / Ctrl + 点击时打开。
-import type { CanvasRenderer } from "ghostty-web";
-
 import type { TerminalModel } from "../model.ts";
 import type { CellPoint } from "./cells.ts";
 import { HyperlinkTracker, linkAt } from "./links.ts";
 import type { Link } from "./links.ts";
+import type { PointerPaint } from "./paint.ts";
 
 export interface LinkHoverHost {
   readonly root: HTMLElement;
-  readonly renderer: CanvasRenderer;
+  readonly paint: PointerPaint;
   terminal(): TerminalModel;
   offset(): number;
   requestRender(): void;
@@ -82,14 +81,14 @@ export class LinkHover {
     host.root.style.cursor = link ? "pointer" : "";
     if (link) {
       const row = link.row - host.terminal().getScrollbackLength() + host.offset();
-      host.renderer.setHoveredLinkRange({
+      host.paint.setHoveredLinkRange({
         startX: link.startCol,
         startY: row,
         endX: link.endCol,
         endY: row,
       });
     } else {
-      host.renderer.setHoveredLinkRange(null);
+      host.paint.setHoveredLinkRange(null);
     }
     host.requestRender();
   }

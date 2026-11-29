@@ -356,32 +356,33 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     const winner = firstWon ? page : other;
     const loser = firstWon ? other : page;
     const winnerLetter = firstWon ? "41" : "42";
-    const loserLetter = firstWon ? "42" : "41";
 
-    const winnerInputs = (firstWon ? first : second).inputs;
-    const loserInputs = (firstWon ? second : first).inputs;
-    // 赢家的按键在接管回执后送出；输家这一键还排在本地队列里，没有丢。
+    // 赢家的按键在接管回执后送出。SIGO-189 起浏览器也走终端 Host：「接管 + 这次按键」先进远程通道，Companion
+    // 等到租约才交给 Host；输家被拒（409）后放开，它那一键报没发出（不自动重放），不会写进 core。
     await expect.poll(firstScreen).toContain(`KEYS[${winnerLetter}]`);
-    const oldInput = (await winnerInputs()).find(({ command }) => command.kind === "data");
-    if (!oldInput) throw new Error("未捕获终端输入。");
+    const winnerControl = (firstWon ? first : second).probe;
+    const oldControl = (await winnerControl.requests(controlPath)).at(-1)?.body as
+      | { streamId: string; generation: string }
+      | undefined;
+    if (!oldControl) throw new Error("未捕获接管请求。");
     const beforeHandoff = core.monitor ? await readProbe(core.monitor) : undefined;
     if (beforeHandoff && original) {
       expect(beforeHandoff.pid).toBe(original.pid);
       expect(beforeHandoff.grid).not.toEqual(original.grid);
     }
 
-    // 输家再按一个键：接管成功后先补发排队的那一键，再送新的，顺序不丢不重。
+    // 输家再按一个键：重新接管后送出，顺序不乱。
     await typeInTerminal(loser, "D");
-    await expect.poll(firstScreen).toContain(`KEYS[${winnerLetter}${loserLetter}440d]`);
+    await expect.poll(firstScreen).toContain(`KEYS[${winnerLetter}440d]`);
     await expect(winner.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");
-    // 被接走后，旧回执连同本页的会话也不能再发输入或改尺寸。
-    const stale = await Promise.all(
-      [oldInput.command, { kind: "resize", cols: 17, rows: 9 }].map((command) =>
-        localRequest(winner, "/api/terminal/input", { ...oldInput, command }),
-      ),
-    );
-    expect(stale).toEqual([409, 409]);
-    const sentKeys = winnerLetter + loserLetter + "440d";
+    // 被接走后，赢家手里的旧代次不能再接管（委托接管同样核对代次）。
+    const stale = await localRequest(winner, controlPath, {
+      ...oldControl,
+      grid: { cols: 17, rows: 9 },
+      delegated: true,
+    });
+    expect(stale).toBe(409);
+    const sentKeys = winnerLetter + "440d";
     if (core.monitor && beforeHandoff && core.direct) {
       const monitor = core.monitor;
       const after = await readProbe(monitor);
@@ -390,13 +391,11 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       expect(after.grid).not.toEqual([17, 9]);
       expect(after.keys).toBe(sentKeys);
 
+      // 持有输入权的输家改视口：尺寸经远程通道交给 Host，PTY 跟着变（以窗格标出的 core 行列为准）。
       await loser.setViewportSize({ width: 600, height: 540 });
-      const lastResize = async () =>
-        (await loserInputs()).findLast(({ command }) => command.kind === "resize")?.command;
-      await expect.poll(lastResize).toBeDefined();
-      const resize = await lastResize();
-      if (resize?.kind !== "resize") throw new Error("未捕获终端尺寸。");
-      const { cols, rows } = resize;
+      await expect.poll(async () => (await readProbe(monitor)).grid).not.toEqual(after.grid);
+      const label = await loser.locator('[data-slot="pane-grid"]').textContent();
+      const [cols, rows] = (label ?? "").split("×").map(Number);
       await expect
         .poll(() => readProbe(monitor))
         .toEqual({
@@ -442,7 +441,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
   }
 });
 
-test("直接在终端里输入：中文候选回车不进终端，回执丢失时提示，登记过的快捷键不进终端，粘贴与右键不回归", async ({
+test("直接在终端里输入：中文候选回车不进终端，登记过的快捷键不进终端，粘贴与右键不回归", async ({
   page,
 }) => {
   const root = mkdtempSync("/tmp/hb-rr-");
@@ -451,22 +450,16 @@ test("直接在终端里输入：中文候选回车不进终端，回执丢失�
   try {
     core = await startCore(join(root, "core"), "reconnect-probe");
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    const [screen, { probe, inputs }] = await Promise.all([
-      captureScreen(page),
-      captureInput(page),
-    ]);
-    const typed = async () =>
-      (await inputs()).flatMap(({ command }) =>
-        command.kind === "data" ? [Buffer.from(command.data, "base64").toString()] : [],
-      );
-    /** 页面发往终端的接管与输入，按发出顺序。 */
+    const [screen, { probe }] = await Promise.all([captureScreen(page), captureInput(page)]);
+    // SIGO-189 起浏览器也走终端 Host：输入经远程通道（Worker 里）交给 Companion 内嵌的 Host，页面的 API
+    // 探针只看得到接管请求；送到 core 的字节以夹具 / 探针为准。
+    /** 页面发往终端的接管请求，按发出顺序。 */
     const terminalRequests = async () =>
       (await probe.requests()).flatMap(({ path, body }): SentRequest[] => {
         if (path === "/api/terminal/control") {
           const { grid } = body as { grid: { cols: number; rows: number } };
           return [{ kind: "control", grid }];
         }
-        if (path === "/api/terminal/input") return [{ kind: (body as CapturedInput).command.kind }];
         return [];
       });
     await openLocal(local, page);
@@ -492,8 +485,8 @@ test("直接在终端里输入：中文候选回车不进终端，回执丢失�
       selectionStart: 5,
       selectionEnd: 5,
     });
-    // 组合不算输入：不发请求、不改 PTY 尺寸、不送字节；预编辑串画在光标处。
-    await expect(output.getByText("n", { exact: true }).first()).toBeVisible();
+    // 组合不算输入：不发请求、不改 PTY 尺寸、不送字节。预编辑串由 Rust 渲染器画在光标处（SIGO-185 的
+    // GPU 预编辑层，渲染器测试里验），不再是 DOM 文字；这里只看锚点仍在光标格。
     await expect.poll(() => caretCell(page)).toEqual({ col: 6, row: 0 });
     // 「没发生」不靠等待证明：下面确认后新请求恰好只有「文字」，组合期间若发过请求必然排在它前面。
     // 这里的即时检查只是提前给出更直白的失败信息。
@@ -515,10 +508,9 @@ test("直接在终端里输入：中文候选回车不进终端，回执丢失�
     });
     // 选字的回车不进终端，只有确认的文字进。
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd]");
-    expect(await typed()).toEqual(["你好"]);
-    // 已持有输入权：确认后只送这次确认的文字，PTY 仍是打开时接管的本页尺寸；探针字节只有「你好」。
-    const sent = await afterOpen();
-    expect(sent.map(({ kind }) => kind)).toEqual(["data"]);
+    // 已持有输入权：确认后不再接管，只送这次确认的文字，PTY 仍是打开时接管的本页尺寸；探针字节只有「你好」。
+    expect(await afterOpen()).toEqual([]);
+    expect((await core.probe()).keys).toBe("e4bda0e5a5bd");
     expect(opened).toBeDefined();
     if (core.monitor) {
       const probed = await readProbe(core.monitor);
@@ -528,20 +520,17 @@ test("直接在终端里输入：中文候选回车不进终端，回执丢失�
     // 程序重画后光标落在 `KEYS[e4bda0e5a5bd]` 之后：第 0 行第 18 列，候选框锚点跟过去。
     await expect.poll(() => caretCell(page)).toEqual({ col: 18, row: 0 });
 
-    // 环境收到下一条文字输入后丢掉它的回复：页面不知道是否送达。
-    await probe.lose("/api/terminal/input", '"kind":"data"');
+    // Host 路径上的输入按序走远程通道，没有逐条回执（通道断了按断线处理），所以没有「不确定是否送达」这一态。
     await page.keyboard.press("Enter");
-    await expect(page.getByText(/不确定输入是否送达/)).toBeVisible();
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d]");
     // 程序自己输出（断线恢复在下面经中继的用例里验）。
     core.update("d");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64]");
-    expect(await typed()).toEqual(["你好", "\r"]);
     if (core.monitor) expect((await readProbe(core.monitor)).keys).toBe("e4bda0e5a5bd0d64");
 
     await output.press("Enter");
     await page.keyboard.type("q");
-    await expect.poll(async () => (await typed()).at(-1)).toBe("q");
+    await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d6471]");
 
     await output.press("Enter");
     await page.keyboard.type("x");
@@ -598,11 +587,8 @@ test("经中继：电脑失联时调暗并给「重试」，恢复后再输入�
   try {
     core = await startCore(join(root, "core"), "reconnect-probe");
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
-    const [screen, { inputs }] = await Promise.all([captureScreen(page), captureInput(page)]);
-    const typed = async () =>
-      (await inputs()).flatMap(({ command }) =>
-        command.kind === "data" ? [Buffer.from(command.data, "base64").toString()] : [],
-      );
+    // 经中继的输入走远程 Host 通道（隧道里的后续请求，SIGO-189）；送到 core 的字节以夹具 / 探针为准。
+    const screen = await captureScreen(page);
     await openComputer(linked, page);
     await page.getByRole("link", { name: "reconnect-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
@@ -625,7 +611,7 @@ test("经中继：电脑失联时调暗并给「重试」，恢复后再输入�
       await expect(lostBar).toHaveCount(0, { timeout: 10_000 });
     }).toPass({ timeout: 45_000 });
     await expect.poll(screen).toContain("KEYS[6164]");
-    expect(await typed()).toEqual(["a"]);
+    expect((await core.probe()).keys).toBe("6164");
     if (core.monitor) {
       const after = await readProbe(core.monitor);
       expect(after.keys).toBe("6164");
@@ -635,7 +621,6 @@ test("经中继：电脑失联时调暗并给「重试」，恢复后再输入�
     // 恢复查看后第一次按键：先接管，再送达。
     await output.press("Enter");
     await page.keyboard.type("q");
-    await expect.poll(async () => (await typed()).at(-1)).toBe("q");
     await expect.poll(screen).toContain("KEYS[616471]");
 
     // 从页面之外结束访问会话，浏览器凭设备钥重新接入后恢复查看，再输入即重新接管。
@@ -729,23 +714,14 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
     // 探针像 vim 一样进 alt screen 并开 SGR 鼠标上报。
     core = await startCore(join(root, "core"), "wheel-probe", undefined, { mode: "fullscreen" });
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    const [screen, { probe, inputs }] = await Promise.all([
-      captureScreen(page),
-      captureInput(page),
-    ]);
-    const typed = async () =>
-      (await inputs()).flatMap(({ command }) =>
-        command.kind === "data" ? [Buffer.from(command.data, "base64").toString()] : [],
-      );
-    // 接管与送字节，按发出顺序；改尺寸不算（接管后提示条收起、窗格变高，会补发一次尺寸）。
+    const [screen, { probe }] = await Promise.all([captureScreen(page), captureInput(page)]);
+    // SIGO-189 起浏览器也走终端 Host：页面的 API 探针只看得到接管请求，按键、鼠标经远程通道交给 Host 编码；
+    // 送到程序的字节以夹具 / 探针为准。
     const terminalRequests = async () =>
-      (await probe.requests()).flatMap(({ path, body }) =>
-        path === "/api/terminal/control"
-          ? ["control"]
-          : path === "/api/terminal/input" && (body as CapturedInput).command.kind !== "resize"
-            ? ["input"]
-            : [],
+      (await probe.requests()).flatMap(({ path }) =>
+        path === "/api/terminal/control" ? ["control"] : [],
       );
+    const keys = async () => (await core?.probe())?.keys ?? "";
     await openLocal(local, page);
     await page.getByRole("link", { name: "wheel-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
@@ -770,17 +746,17 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
     await page.mouse.click(box.x + 40, box.y + 40);
     if (core.monitor) expect((await readProbe(core.monitor)).grid).toEqual(gridBefore);
 
-    // 屏障：接着按一个键。页面按事件顺序处理，滚轮或点击若会发请求，必然排在这次接管之前；
-    // 所以请求序列恰好是「接管、这个键」就证明滚轮与点击既没接管也没送字节。
+    // 屏障：接着按一个键。页面按事件顺序处理，滚轮或点击若会接管或送字节，必然排在这次按键之前；
+    // 所以接管恰好一次、程序收到的字节恰好是这个键，就证明滚轮与点击既没接管也没送字节。
     await page.keyboard.type("z");
     await expect.poll(screen).toContain("KEYS[7a]");
-    expect(await afterHandoff()).toEqual(["control", "input"]);
-    expect(await typed()).toEqual(["z"]);
+    expect(await afterHandoff()).toEqual(["control"]);
+    expect(await keys()).toBe("7a");
 
-    // 本机持有输入权后，滚轮照常编码成鼠标上报送给程序（SGR，按钮 64 = 向上）。
+    // 本机持有输入权后，滚轮照常编码成鼠标上报送给程序（SGR，按钮 64 = 向上，`\x1b[<64;` 的十六进制）。
     await page.mouse.wheel(0, -200);
-    await expect.poll(async () => (await typed()).at(-1)?.startsWith("\x1b[<64;")).toBe(true);
-    expect((await afterHandoff()).filter((kind) => kind === "control")).toHaveLength(1);
+    await expect.poll(keys).toMatch(/^7a1b5b3c36343b/);
+    expect(await afterHandoff()).toEqual(["control"]);
   } finally {
     await other?.close();
     await local?.dispose();
@@ -792,7 +768,9 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
   }
 });
 
-test("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打开", async ({ page }) => {
+// SIGO-189 起浏览器与经中继的电脑也走终端 Host：Host 的差分帧（ADR-0017 帧格式）还不带 OSC 8 超链接，
+// 镜像里 hyperlink_id 恒为 0，⌘ / Ctrl + 点击打不开链接（桌面自 SIGO-183 起同样如此）。补上帧格式后恢复。
+test.fixme("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打开", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-ln-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;

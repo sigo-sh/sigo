@@ -242,3 +242,16 @@ export function subscribeTerminal(
     release: () => control({ kind: "release", id }),
   });
 }
+
+// 远程 Host 通道（SIGO-189）：远端（Worker）解下行记录、拼上行请求用。
+export {
+  encodeRemoteRecord,
+  MAX_REMOTE_INPUT_CHUNK,
+  MAX_REMOTE_RECORD,
+  MAX_REMOTE_REQUESTS,
+  RemoteRecordError,
+  RemoteRecordReader,
+  remoteHostRequestSchema,
+  type RemoteHostRequest,
+  type RemoteScreenUpdate,
+} from "./remote.ts";

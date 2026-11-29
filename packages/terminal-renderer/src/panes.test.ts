@@ -1,0 +1,173 @@
+// 验收（SIGO-187）：一个 GPU 设备画多个窗格——同一宿主（一个 Worker）上的几个窗格各画各的画布、互不串画，
+// 关掉其中一个后其余照常出新帧；隐藏释放画布再显示能整屏画回来。强制关掉 WebGPU 时回退 WebGL2，探针画面
+// 与现有渲染器同样逐格一致。期望来自现有渲染器吃同一份帧的截图（独立实现），不由新渲染器推导。
+import { afterEach, beforeAll, describe, expect, test } from "vitest";
+import { page } from "vitest/browser";
+
+import type { TerminalRendererHost } from "./client.ts";
+import { COLS, ROWS, compareCells, probeScreen } from "./testing/cells.ts";
+import {
+  PROBE_FONT,
+  PROBE_THEME,
+  createTestHost,
+  mountPane,
+  prerequisites,
+  record,
+  shoot,
+} from "./testing/panes.ts";
+import type { Pane } from "./testing/panes.ts";
+
+const APPEARANCE = { fontFamily: PROBE_FONT, fontSize: 16, cursorBlink: false, theme: PROBE_THEME };
+const ESC = "\x1b[";
+
+/** 第二个窗格的画面：与探针不同的文字与底色，串画时一眼看得出。 */
+function otherScreen(label: string): string {
+  const lines = [
+    `${ESC}44m pane ${label} ${ESC}0m ${ESC}32mgreen${ESC}0m ${ESC}1;35mbold magenta${ESC}0m`,
+    `${ESC}48;5;202m${" ".repeat(20)}${ESC}0m ${label.repeat(10)}`,
+    "third line ASCII mixed 0123",
+  ];
+  return `${ESC}2J${ESC}H${lines.join("\r\n")}`;
+}
+
+let skip: string | undefined;
+let probe: ArrayBuffer[] = [];
+let other: ArrayBuffer[] = [];
+let next: ArrayBuffer[] = [];
+/** 网格多两行时录的帧（以尺寸帧开头，镜像与新渲染器的网格都跟着变）。 */
+let taller: ArrayBuffer[] = [];
+const panes: Pane[] = [];
+const hosts: TerminalRendererHost[] = [];
+
+beforeAll(async () => {
+  await page.viewport(1600, 1000);
+  skip = await prerequisites();
+  if (skip) return;
+  const recordedProbe = await record([probeScreen()], COLS, ROWS);
+  const recordedOther = await record([otherScreen("B"), otherScreen("C")], COLS, ROWS);
+  if (typeof recordedProbe === "string") throw new Error(recordedProbe);
+  if (typeof recordedOther === "string") throw new Error(recordedOther);
+  const recordedTaller = await record([otherScreen("D")], COLS, ROWS + 2);
+  if (typeof recordedTaller === "string") throw new Error(recordedTaller);
+  taller = recordedTaller.flat();
+  probe = recordedProbe.flat();
+  const [first = [], second = []] = recordedOther;
+  other = first;
+  next = second;
+});
+
+afterEach(() => {
+  for (const pane of panes.splice(0)) pane.cleanup();
+  for (const host of hosts.splice(0)) host.dispose();
+});
+
+async function webgpuAdapter(): Promise<boolean> {
+  const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+  return gpu !== undefined && (await gpu.requestAdapter()) !== null;
+}
+
+function host(backend: "auto" | "webgl2"): TerminalRendererHost {
+  const created = createTestHost(backend);
+  hosts.push(created);
+  return created;
+}
+
+async function mount(gpu: TerminalRendererHost | undefined, frames: readonly ArrayBuffer[]) {
+  const pane = await mountPane({
+    gpu: gpu !== undefined,
+    cols: COLS,
+    rows: ROWS,
+    appearance: APPEARANCE,
+    ...(gpu && { host: gpu }),
+  });
+  panes.push(pane);
+  feed(pane, frames);
+  await pane.settle();
+  return pane;
+}
+
+function feed(pane: Pane, frames: readonly ArrayBuffer[]) {
+  for (const frame of frames) pane.push(frame.slice(0));
+}
+
+function canvasOf(pane: Pane): HTMLCanvasElement {
+  const element = pane.host.querySelector("canvas");
+  if (!element) throw new Error("视图里没有画布");
+  return element;
+}
+
+async function expectSame(reference: Pane, pane: Pane) {
+  const result = compareCells(await shoot(canvasOf(reference)), await shoot(canvasOf(pane)));
+  expect(result.offenders).toEqual([]);
+}
+
+describe("一个设备画多个窗格", () => {
+  test("同一宿主的三个窗格各画各的，关掉一个后其余照常出新帧", async (context) => {
+    if (skip) return context.skip(skip);
+    const shared = host("auto");
+    const probeRef = await mount(undefined, probe);
+    const otherRef = await mount(undefined, other);
+    const a = await mount(shared, probe);
+    const b = await mount(shared, other);
+    const c = await mount(shared, probe);
+    // 有 WebGPU 适配器时是一个 GPUDevice 画三个窗格；没有 GPU 的机器上回退 WebGL2（每窗格一个上下文）。
+    expect(await shared.backend).toBe((await webgpuAdapter()) ? "webgpu" : "webgl2");
+    expect(shared.panes).toBe(3);
+    await expectSame(probeRef, a);
+    await expectSame(otherRef, b);
+    await expectSame(probeRef, c);
+
+    a.cleanup();
+    panes.splice(panes.indexOf(a), 1);
+    expect(shared.panes).toBe(2);
+    feed(otherRef, next);
+    feed(b, next);
+    await otherRef.settle();
+    await b.settle();
+    await expectSame(otherRef, b);
+    await expectSame(probeRef, c);
+  });
+
+  test("读回窗格画上的屏幕文字，与主线程镜像（TS 实现）逐行一致", async (context) => {
+    if (skip) return context.skip(skip);
+    const shared = host("auto");
+    const pane = await mount(shared, other);
+    const text = await pane.renderer?.readText();
+    expect(text).toBe(pane.mirror.text());
+    expect(text).toContain("pane B");
+  });
+
+  test("隐藏且不保留画布时释放，显示后整屏画回来", async (context) => {
+    if (skip) return context.skip(skip);
+    const shared = host("auto");
+    const reference = await mount(undefined, probe);
+    const pane = await mount(shared, probe);
+    pane.view.setRetainCanvas(false);
+    pane.view.setVisible(false);
+    expect(pane.host.querySelector("canvas"), "释放后画布不留在容器里").toBeNull();
+    pane.view.setVisible(true);
+    await pane.settle();
+    await expectSame(reference, pane);
+  });
+});
+
+describe("WebGL2 回退", () => {
+  test("强制关掉 WebGPU 时用 WebGL2 画，探针画面与现有渲染器逐格一致，改尺寸照常", async (context) => {
+    if (skip) return context.skip(skip);
+    const fallback = host("webgl2");
+    const reference = await mount(undefined, probe);
+    const pane = await mount(fallback, probe);
+    expect(await fallback.backend).toBe("webgl2");
+    await expectSame(reference, pane);
+
+    // 改尺寸（与工作台收到尺寸帧时一样先改视图）：WebGL2 不换画布，由 Worker 改画布宽高。
+    for (const target of [reference, pane]) {
+      target.view.resize(COLS, ROWS + 2);
+      feed(target, taller);
+      await target.settle();
+    }
+    const left = await shoot(canvasOf(reference));
+    const right = await shoot(canvasOf(pane));
+    expect(compareCells(left, right, COLS, ROWS + 2).offenders).toEqual([]);
+  });
+});

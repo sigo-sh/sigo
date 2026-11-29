@@ -69,12 +69,28 @@ export async function markRowZero(page: Page) {
       clearRect.call(this, x, y, w, h);
       erase(this.canvas, x, y, w, h);
     };
-    Reflect.set(window, "__rowZero", (canvas: HTMLCanvasElement) =>
-      [...(rows.get(canvas) ?? new Map<number, [number, string]>()).entries()]
-        .sort(([a], [b]) => a - b)
-        .map(([, [, text]]) => text)
-        .join(""),
-    );
+    // Rust 渲染器（SIGO-187 起桌面默认）在 Worker 里画，拦不到 fillText：改读它画上的视口文字（常驻开发埋点
+    // screenText，异步）。这里保持同步接口：返回上一次读回的前三行，并发起下一次读——比 2D 钩子晚约一次 Worker
+    // 往返，性能用例在桌面上的回显耗时因此偏大一点（见 SIGO-187 证据偏差）。
+    const remote = new WeakMap<HTMLCanvasElement, string>();
+    const screenText = (canvas: HTMLCanvasElement) => {
+      const host: unknown = Reflect.get(window, "sigoTerminalHost");
+      const read = host && typeof host === "object" ? Reflect.get(host, "screenText") : undefined;
+      if (typeof read !== "function") return "";
+      void (read(canvas) as Promise<string | undefined>).then((text) => {
+        if (text !== undefined) remote.set(canvas, text.split("\n").slice(0, 3).join(""));
+      });
+      return remote.get(canvas) ?? "";
+    };
+    Reflect.set(window, "__rowZero", (canvas: HTMLCanvasElement) => {
+      const own = rows.get(canvas);
+      if (own?.size)
+        return [...own.entries()]
+          .sort(([a], [b]) => a - b)
+          .map(([, [, text]]) => text)
+          .join("");
+      return screenText(canvas);
+    });
   });
 }
 

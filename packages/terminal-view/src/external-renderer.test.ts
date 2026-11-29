@@ -18,6 +18,11 @@ class RecordingRenderer implements ExternalTerminalRenderer {
   container: HTMLElement | undefined;
   looks: ExternalRendererLook[] = [];
   overlays: ExternalRendererOverlay[] = [];
+  releases = 0;
+
+  release() {
+    this.releases += 1;
+  }
 
   attach(container: HTMLElement) {
     this.container = container;
@@ -105,6 +110,31 @@ describe("外部渲染器", () => {
     expect(renderer.last?.background).toBe(0x223344);
     view.view.setAppearance({ cursorStyle: "bar" });
     expect(renderer.last?.cursorStyle).toBe("bar");
+  });
+
+  test("格子度量由视图自己量，与同字体同字号的现有渲染器一致；换字号后重量", async () => {
+    const reference = await mountForTest({ model: new FakeMirror() });
+    const expected = reference.view.cellSize;
+    reference.view.setAppearance({ fontSize: 24 });
+    const larger = reference.view.cellSize;
+    reference.cleanup();
+    const { renderer, mounted: view } = await mountWithRenderer();
+    expect(view.view.cellSize).toEqual(expected);
+    view.view.setAppearance({ fontSize: 24 });
+    expect(view.view.cellSize).toEqual(larger);
+    expect(renderer.last).toMatchObject({ cellWidth: larger.width, cellHeight: larger.height });
+  });
+
+  test("隐藏且不保留画布时请渲染器释放画布，显示时重推外观建回来", async () => {
+    const { renderer, mounted: view } = await mountWithRenderer();
+    view.view.setVisible(false);
+    expect(renderer.releases).toBe(0);
+    view.view.setRetainCanvas(false);
+    expect(renderer.releases).toBe(1);
+    const looks = renderer.looks.length;
+    view.view.setVisible(true);
+    expect(renderer.looks.length).toBe(looks + 1);
+    expect(renderer.last).toMatchObject({ cols: 20, rows: 5 });
   });
 
   test("外观带上光标闪烁与选区色（主题没给时取 CanvasRenderer 的默认值）", async () => {

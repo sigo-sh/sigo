@@ -294,9 +294,10 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       const after = Date.now();
       expect(sent.status).toBe(200);
       // 墙钟毫秒（带小数）：落在这次请求发出与回复到达之间，渲染端据此换算到自己的时基。
+      // 容差 2ms：stamp 是别的进程取的亚毫秒墙钟，Date.now 取整到毫秒，两边各差不到 1ms（1ms 容差实测偶发超 0.1–0.3ms）。
       const stamp = Number(sent.headers.get("x-sigo-core-at"));
-      expect(stamp).toBeGreaterThanOrEqual(before - 1);
-      expect(stamp).toBeLessThanOrEqual(after + 1);
+      expect(stamp).toBeGreaterThanOrEqual(before - 2);
+      expect(stamp).toBeLessThanOrEqual(after + 2);
       await stream.close();
     },
   },

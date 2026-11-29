@@ -43,6 +43,11 @@ export interface RemoteEnvironment {
   readonly environmentId: string;
 }
 
+/** 经中继的访问会话在本标签页 sessionStorage 里的键（每个环境 API 请求与远程 Host 通道共用）。 */
+export function relaySessionKey({ service, environmentId }: RemoteEnvironment): string {
+  return `sigo-relay-session:${service.origin}:${environmentId}`;
+}
+
 /** 账号 JWT 15 分钟过期；提前换新，避免隧道握手时恰好过期。 */
 const TOKEN_REFRESH_MS = 10 * 60 * 1000;
 

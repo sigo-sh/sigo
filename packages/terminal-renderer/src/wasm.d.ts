@@ -4,10 +4,31 @@
 /** 加载并实例化 wasm；默认按胶水旁边的 `_bg.wasm` 地址取。 */
 export default function init(input?: { module_or_path?: string | URL }): Promise<unknown>;
 
+/** 一个 Worker 的 WebGPU 设备：全部窗格共用设备、队列与管线（SIGO-187）。 */
+export class WebDevice {
+  private constructor();
+  /** 建 WebGPU 设备与管线；没有适配器时拒绝（调用方回退 WebGL2）。 */
+  static create(): Promise<WebDevice>;
+  /** 在这个设备上给一块画布建窗格渲染器。 */
+  pane(canvas: OffscreenCanvas): WebRenderer;
+  /** 取走设备报上来的错误（校验错误、设备丢失），归全部窗格。 */
+  takeError(): string | undefined;
+  gpuIdle(): Promise<unknown>;
+  free(): void;
+}
+
+/** 一个本机字体文件，Worker 里建一次，各窗格共用字节（style：1 粗体、2 斜体）。 */
+export class LocalFont {
+  constructor(bytes: Uint8Array, family: string, style: number);
+  free(): void;
+}
+
 export class WebRenderer {
   private constructor();
-  /** 在 OffscreenCanvas 上建 WebGPU 设备与管线；没有适配器时拒绝。 */
-  static create(canvas: OffscreenCanvas): Promise<WebRenderer>;
+  /** WebGL2 回退：在这块画布上建自己的 GL 设备与管线。 */
+  static createWebgl2(canvas: OffscreenCanvas): Promise<WebRenderer>;
+  /** `webgpu` 或 `webgl2`。 */
+  backend(): string;
   setMetrics(
     cellWidth: number,
     cellHeight: number,
@@ -18,12 +39,14 @@ export class WebRenderer {
   ): void;
   setTheme(foreground: number, background: number, cursor: number, palette: Uint32Array): void;
   resetGlyphs(): void;
-  /** 登记一个本机字体文件（style：1 粗体、2 斜体）；不是可用字体时抛错。 */
-  addFont(bytes: Uint8Array, family: string, style: number): void;
+  /** 登记一个本机字体；不是可用字体时抛错。 */
+  addFont(font: LocalFont): void;
   /** 去掉全部本机字体。 */
   clearFonts(): void;
-  /** 换一块按新尺寸建好的画布。 */
+  /** 换一块按新尺寸建好的画布（WebGPU）。 */
   setCanvas(canvas: OffscreenCanvas): void;
+  /** 改画布像素尺寸（WebGL2）。 */
+  resize(width: number, height: number): void;
   /** 0 实心块、1 竖线、2 下划线。 */
   setCursor(style: number, focused: boolean): void;
   setSelectionColors(background: number, foreground: number): void;
@@ -43,9 +66,11 @@ export class WebRenderer {
   /** 返回帧类型：1 快照、2 增量、3 尺寸；坏帧抛错。 */
   applyFrame(bytes: Uint8Array): number;
   cols(): number;
+  /** 视口上画的文字（回看时顶部是历史行；每行去尾空白、去末尾空行）。 */
+  text(): string;
   rows(): number;
   render(): void;
-  /** 取走 GPU 设备报上来的错误（校验错误、设备丢失）。 */
+  /** 取走这个窗格所在设备报上来的错误（WebGL2 窗格各自一个设备）。 */
   takeError(): string | undefined;
   gpuIdle(): Promise<unknown>;
   free(): void;

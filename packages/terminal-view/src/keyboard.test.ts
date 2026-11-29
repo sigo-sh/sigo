@@ -73,6 +73,55 @@ describe("按键编码", () => {
     expect(keyBytes(m)).toEqual(["\t", "\x1b", "\r", "\x7f"]);
   });
 
+  test("带修饰的功能键按 xterm 参数编码（1 + Shift1/Alt2/Ctrl4）", async () => {
+    const m = await focused();
+    await userEvent.keyboard(
+      "{Shift>}{ArrowUp}{/Shift}{Control>}{ArrowLeft}{/Control}{Alt>}{ArrowRight}{/Alt}{Shift>}{Control>}{ArrowDown}{/Control}{/Shift}",
+    );
+    expect(keyBytes(m)).toEqual(["\x1b[1;2A", "\x1b[1;5D", "\x1b[1;3C", "\x1b[1;6B"]);
+  });
+
+  test("编辑键与翻页键：CSI 数字 ~，Home/End 普通模式 CSI、应用光标模式 SS3", async () => {
+    const m = await focused();
+    await userEvent.keyboard("{Insert}{Delete}{PageUp}{PageDown}{Home}{End}");
+    m.view.write("\x1b[?1h");
+    await userEvent.keyboard("{Home}{End}");
+    m.view.write("\x1b[?1l");
+    await userEvent.keyboard("{Control>}{Delete}{/Control}");
+    expect(keyBytes(m)).toEqual([
+      "\x1b[2~",
+      "\x1b[3~",
+      "\x1b[5~",
+      "\x1b[6~",
+      "\x1b[H",
+      "\x1b[F",
+      "\x1bOH",
+      "\x1bOF",
+      "\x1b[3;5~",
+    ]);
+  });
+
+  test("F1–F4 发 SS3 P–S，F5 起发 CSI 数字 ~，带修饰时改 CSI 带参数", async () => {
+    const m = await focused();
+    await userEvent.keyboard("{F1}{F4}{F5}{F12}{Shift>}{F1}{/Shift}{Control>}{F5}{/Control}");
+    expect(keyBytes(m)).toEqual([
+      "\x1bOP",
+      "\x1bOS",
+      "\x1b[15~",
+      "\x1b[24~",
+      "\x1b[1;2P",
+      "\x1b[15;5~",
+    ]);
+  });
+
+  test("Shift+Tab 发 CSI Z；Alt 组合前缀 ESC；Ctrl+空格发 NUL；Ctrl+[ 发 ESC", async () => {
+    const m = await focused();
+    await userEvent.keyboard(
+      "{Shift>}{Tab}{/Shift}{Alt>}b{/Alt}{Alt>}{Backspace}{/Alt}{Control>}{Space}{/Control}{Control>}[[{/Control}",
+    );
+    expect(keyBytes(m)).toEqual(["\x1b[Z", "\x1bb", "\x1b\x7f", "\x00", "\x1b"]);
+  });
+
   test("Tab 留在终端里，不把焦点移出", async () => {
     const m = await focused();
     await userEvent.keyboard("{Tab}");

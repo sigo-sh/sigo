@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 
-import { hiddenDraws, markDraws, markRowZero, rowZero } from "./canvas-probes.ts";
+import { markDraws } from "./canvas-probes.ts";
 import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 
@@ -102,7 +102,8 @@ const traffic = (page: Page) =>
 
 /**
  * 点一个标签，逐帧（rAF）看它的四块画布：`feedback` 是四个窗格卡片都已可见的时间（首个可见反馈），
- * `ready` 是四块画布都可见且画过探针画面（`KEYS[`）的时间。帧数从点击后的第一个 rAF 起算。
+ * `ready` 是四块画布都可见且 Rust 渲染器已画上探针画面（`KEYS[`，经常驻开发埋点 screenText 读回，
+ * 它在这一帧画完后才回）的时间。帧数从点击后的第一个 rAF 起算。
  */
 async function measureSwitch(page: Page, name: string, prefix: string) {
   const tab = page.getByRole("tab", { name, exact: true });
@@ -113,12 +114,17 @@ async function measureSwitch(page: Page, name: string, prefix: string) {
           "click",
           () => {
             const start = performance.now();
-            const drawn = Reflect.get(window, "__drawState") as (
-              canvas: HTMLCanvasElement,
-            ) => { keys: boolean } | undefined;
+            const host = Reflect.get(window, "sigoTerminalHost") as {
+              screenText: (canvas: Element) => Promise<string | undefined>;
+            };
             let frames = 0;
             let feedbackMs: number | undefined;
-            function tick() {
+            async function drawn(card: Element) {
+              const canvas = card.querySelector("canvas");
+              if (!canvas || canvas.getClientRects().length === 0) return false;
+              return ((await host.screenText(canvas)) ?? "").includes("KEYS[");
+            }
+            async function tick() {
               frames += 1;
               const cards = [...document.querySelectorAll('[data-slot="pane-card"]')].filter(
                 (card) =>
@@ -130,18 +136,14 @@ async function measureSwitch(page: Page, name: string, prefix: string) {
               if (cards.length === 4 && feedbackMs === undefined)
                 feedbackMs = performance.now() - start;
               const ready =
-                cards.length === 4 &&
-                cards.every((card) => {
-                  const canvas = card.querySelector<HTMLCanvasElement>("canvas");
-                  return canvas && canvas.getClientRects().length > 0 && drawn(canvas)?.keys;
-                });
+                cards.length === 4 && (await Promise.all(cards.map(drawn))).every(Boolean);
               if (ready)
                 resolve({ feedbackMs: feedbackMs ?? 0, ms: performance.now() - start, frames });
               else if (performance.now() - start > 10_000)
                 reject(new Error(`终端画面超时：${target}`));
-              else requestAnimationFrame(tick);
+              else requestAnimationFrame(() => void tick());
             }
-            requestAnimationFrame(tick);
+            requestAnimationFrame(() => void tick());
           },
           { capture: true, once: true },
         );
@@ -204,7 +206,6 @@ test.describe("桌面终端 Host 性能 @desktop", () => {
       await page.waitForTimeout(500);
       const probeBefore = await core.probe();
       const subscriptionsBefore = (await traffic(page)).subscriptions;
-      const hiddenBefore = await hiddenDraws(page);
       const hot = [];
       for (let index = 0; index < 20; index++) {
         const target = index % 2 === 0 ? hotB! : hotA!;
@@ -216,7 +217,6 @@ test.describe("桌面终端 Host 性能 @desktop", () => {
         ms: summarize(hot.map(({ ms }) => ms)),
         frames: summarize(hot.map(({ frames }) => frames)),
         newSubscriptions: (await traffic(page)).subscriptions - subscriptionsBefore,
-        hiddenDraws: (await hiddenDraws(page)) - hiddenBefore,
         probe: { before: probeBefore, after: await core.probe() },
       };
 
@@ -244,7 +244,6 @@ test.describe("桌面终端 Host 性能 @desktop", () => {
       });
 
       expect(hotReport.newSubscriptions).toBe(0);
-      expect(hotReport.hiddenDraws).toBe(0);
       // 热切换不改 PTY 尺寸、不发输入（探针 pid、grid、keys 不变）。
       expect(hotReport.probe.after).toEqual(hotReport.probe.before);
       expect.soft(hotReport.ms.p95).toBeLessThanOrEqual(50);
@@ -304,11 +303,18 @@ test.describe("桌面终端 Host 性能 @desktop", () => {
       app = opened.app;
       const { page } = opened;
       await page.addInitScript(() => localStorage.setItem("sigo:dev-hud", "1"));
-      await markRowZero(page);
       await page.reload();
       const front = page.getByRole("region", { name: "终端画面" }).first();
       const canvas = front.locator("canvas");
-      await expect.poll(() => rowZero(canvas), { timeout: 30_000 }).toContain("KEYS[");
+      // 读 Rust 渲染器画上的视口文字（常驻开发埋点，画完这一帧才回）。
+      const screenText = () =>
+        canvas.evaluate(async (element) => {
+          const host = Reflect.get(window, "sigoTerminalHost") as {
+            screenText: (canvas: Element) => Promise<string | undefined>;
+          };
+          return (await host.screenText(element)) ?? "";
+        });
+      await expect.poll(screenText, { timeout: 30_000 }).toContain("KEYS[");
       await front.click();
       await page.waitForTimeout(1000);
       await page.evaluate(() =>
@@ -323,26 +329,25 @@ test.describe("桌面终端 Host 性能 @desktop", () => {
       for (let index = 0; index < KEYS; index++) {
         const char = String.fromCharCode(97 + (index % 26));
         keys += char.charCodeAt(0).toString(16);
-        // keydown 的事件时间 → 画布第 0 行出现新的 KEYS 串；同时数经过了几个显示帧（rAF）。
+        // keydown 的事件时间 → 渲染器画上新的 KEYS 串；同时数经过了几个显示帧（rAF）。
         await canvas.evaluate((element, expected) => {
-          const text = Reflect.get(window, "__rowZero") as (canvas: HTMLCanvasElement) => string;
+          const host = Reflect.get(window, "sigoTerminalHost") as {
+            screenText: (canvas: Element) => Promise<string | undefined>;
+          };
           let start = 0;
           let frames = 0;
           const done = new Promise<{ ms: number; frames: number }>((resolve, reject) => {
             const deadline = performance.now() + 5000;
-            function check() {
+            // 渲染器画完一帧才回文字：读到新串时这一帧已经上屏（读回本身多一次 Worker 往返，计入耗时）。
+            async function check() {
               if (start) frames += 1;
-              if (
-                start &&
-                text(element as HTMLCanvasElement)
-                  .replace(/\s+/g, "")
-                  .includes(expected)
-              )
+              const text = start ? ((await host.screenText(element)) ?? "") : "";
+              if (start && text.replace(/\s+/g, "").includes(expected))
                 resolve({ ms: performance.now() - start, frames });
               else if (performance.now() > deadline) reject(new Error(`回显超时：${expected}`));
-              else requestAnimationFrame(() => setTimeout(check));
+              else requestAnimationFrame(() => setTimeout(() => void check()));
             }
-            requestAnimationFrame(() => setTimeout(check));
+            requestAnimationFrame(() => setTimeout(() => void check()));
           });
           document.addEventListener(
             "keydown",

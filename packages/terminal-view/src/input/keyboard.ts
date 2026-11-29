@@ -1,13 +1,13 @@
-import { KeyEncoderOption } from "ghostty-web";
-import type { KeyEncoder } from "ghostty-web";
-
 import type { TerminalKeyEvent } from "../view-api.ts";
+import { encodeLegacyKey } from "./legacy-keys.ts";
+import type { TerminalModes } from "./legacy-keys.ts";
 
-// 非组合按键 → 终端字节，经 Ghostty 按键编码器（ADR-0013）。
-// 坑：ghostty-web 0.4.0 的 d.ts 声明了 `Key`、`Mods`、`KeyAction` 枚举，但运行时 bundle 没导出它们
-// （只导出 KeyEncoderOption），所以这里按 d.ts 的数值自建对照表。
+export type { TerminalModes } from "./legacy-keys.ts";
 
-/** KeyboardEvent.code → Ghostty Key（数值同 ghostty-web d.ts 的 `enum Key`）。 */
+// 非组合按键 → 语义化按键（交给终端 Host 编码，SIGO-186）或本地传统编码（浏览器与中继路径，SIGO-187 起纯 TS，
+// 见 legacy-keys.ts），ADR-0013。
+
+/** 视图认的物理键（KeyboardEvent.code → Ghostty Key 的数值，同 libghostty-vt key/event.h 的顺序；只用来判断认不认这个键）。 */
 const KEY_BY_CODE: Readonly<Record<string, number>> = {
   KeyA: 20,
   KeyB: 21,
@@ -121,15 +121,6 @@ const KEY_BY_CODE: Readonly<Record<string, number>> = {
 };
 
 const MODS = { shift: 1, ctrl: 2, alt: 4, super: 8 } as const;
-const KEY_ACTION_PRESS = 1;
-
-/** 编码时要读的终端模式（DEC 私有模式号）。 */
-export interface TerminalModes {
-  /** DECCKM（模式 1）：方向键发 SS3（ESC O A）而不是 CSI（ESC [ A）。 */
-  applicationCursor: boolean;
-  /** DECKPAM（模式 66）：小键盘发应用序列。 */
-  applicationKeypad: boolean;
-}
 
 function modsOf(event: KeyboardEvent): number {
   let mods = 0;
@@ -214,28 +205,10 @@ export function keyEventOf(
   };
 }
 
-/** 把一次 keydown 编码成要送给程序的字节；视图不处理时返回 null。 */
-export function encodeKey(
-  encoder: KeyEncoder,
-  modes: TerminalModes,
-  event: KeyboardEvent,
-): string | null {
+/** 把一次 keydown 编码成要送给程序的字节（本地传统编码）；视图不处理时返回 null。 */
+export function encodeKey(modes: TerminalModes, event: KeyboardEvent): string | null {
   if (isHostKey(event)) return null;
   if (isPrintable(event)) return event.key;
-  const key = KEY_BY_CODE[event.code];
-  if (key === undefined) return null;
-  encoder.setOption(KeyEncoderOption.CURSOR_KEY_APPLICATION, modes.applicationCursor);
-  encoder.setOption(KeyEncoderOption.KEYPAD_KEY_APPLICATION, modes.applicationKeypad);
-  const ascii = event.key.length === 1 && event.key.charCodeAt(0) < 128;
-  const bytes = encoder.encode({
-    // oxlint-disable-next-line typescript/no-unsafe-enum-assignment -- ghostty-web 运行时没导出 Key/Mods/KeyAction 枚举，只能传同值数字
-    action: KEY_ACTION_PRESS,
-    // oxlint-disable-next-line typescript/no-unsafe-enum-assignment -- ghostty-web 运行时没导出 Key/Mods/KeyAction 枚举，只能传同值数字
-    key,
-    // oxlint-disable-next-line typescript/no-unsafe-enum-assignment -- ghostty-web 运行时没导出 Key/Mods/KeyAction 枚举，只能传同值数字
-    mods: modsOf(event),
-    ...(ascii && { utf8: event.key.toLowerCase() }),
-  });
-  if (bytes.length === 0) return null;
-  return new TextDecoder().decode(bytes);
+  if (KEY_BY_CODE[event.code] === undefined) return null;
+  return encodeLegacyKey(event, modes);
 }

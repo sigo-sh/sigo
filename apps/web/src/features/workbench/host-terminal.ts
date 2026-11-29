@@ -1,9 +1,11 @@
 import {
   ScreenMirror,
   subscribeTerminal,
+  type TerminalHostClientPort,
   type TerminalSubscription,
   type TerminalSubscriptionHandlers,
 } from "@sigo/terminal-host/client";
+import { readTerminalRendererText } from "@sigo/terminal-renderer/client";
 
 import { terminalHostReady } from "../desktop/terminal-host.ts";
 import { registerDevHudSection } from "../dev-hud/dev-hud-registry.ts";
@@ -12,7 +14,9 @@ import { registerDevHudSection } from "../dev-hud/dev-hud-registry.ts";
 // 经 MessagePort 把屏幕差分送到渲染端的镜像，再交给渲染器；按键、粘贴、尺寸也经端口直达 Host（SIGO-180）。
 // SIGO-183 起这是桌面唯一的路径：没有开关，Host 不可用时窗格报错，不回退到经主进程转发输出的旧链路。
 // 控制事件（接管、在场）仍走 Companion 的流，但那条流不带终端输出（`output: false`），桌面主进程也只转发
-// 这种流（apps/desktop/src/workbench-protocol.ts）。浏览器与经中继的电脑照旧走 Companion 的流（SIGO-189）。
+// 这种流（apps/desktop/src/workbench-protocol.ts）。SIGO-189 起浏览器（本机回环）与经中继的电脑也走 Host：
+// Companion 内嵌同一个 Host，端口换成远程 Host 通道（features/environment/screen-channel.ts），接管照样委托；
+// 通道打不开（旧 Companion、Host 加载不了）时才退回 Companion 带输出的流。
 
 const traffic = {
   subscriptions: 0,
@@ -34,8 +38,9 @@ function registerTraffic() {
   if (registered) return;
   registered = true;
   // 常驻的开发埋点（SIGO-183）：验收与性能用例读计数，不必打开开发面板。只计数，不改行为。
+  // screenText（SIGO-187）：读某块终端画布上 Rust 渲染器画的文字（画布在 Worker 里，验收没法再拦 fillText）。
   Object.defineProperty(window, "sigoTerminalHost", {
-    value: { traffic: hostTerminalTraffic },
+    value: { traffic: hostTerminalTraffic, screenText: readTerminalRendererText },
     configurable: true,
   });
   registerDevHudSection({
@@ -105,27 +110,38 @@ export interface HostTerminalRoute {
   ): HostTerminalObservation;
 }
 
-/** 一个窗格的查看路径：Host（桌面本机）、Companion 的流（浏览器、经中继），或 Host 不可用。 */
+/**
+ * 一个窗格的查看路径：Host（桌面本机经 MessagePort；浏览器与经中继的电脑经远程 Host 通道）、Companion 带输出的流
+ * （远程通道打不开时的退路），或桌面 Host 不可用。
+ */
 export type TerminalRoute =
   | { readonly kind: "host"; readonly route: HostTerminalRoute }
   | { readonly kind: "companion" }
   | { readonly kind: "unavailable"; readonly reason: string };
 
 /**
- * 本窗格走哪条路径：桌面本机工作台走 Host（页面刚加载时先等握手），Host 不可用就报不可用；
- * 不在桌面壳里（浏览器）或经中继打开的电脑走 Companion 的流。
+ * 本窗格走哪条路径：桌面本机工作台走桌面的 Host（页面刚加载时先等握手），Host 不可用就报不可用；
+ * 不在桌面壳里（本机浏览器）或经中继打开的电脑走 Companion 内嵌 Host 的远程通道（`remote` 给出端口），
+ * 打不开时退回 Companion 的流。
  */
-export async function terminalRoute(local: boolean): Promise<TerminalRoute> {
-  if (!local) return { kind: "companion" };
-  const connection = await terminalHostReady();
-  if (!connection) return { kind: "companion" };
-  if (connection.greeting.kind !== "hello")
-    return { kind: "unavailable", reason: connection.greeting.reason };
+export async function terminalRoute(
+  local: boolean,
+  remote?: () => Promise<TerminalHostClientPort | undefined>,
+): Promise<TerminalRoute> {
+  const connection = local ? await terminalHostReady() : undefined;
+  if (connection) {
+    if (connection.greeting.kind !== "hello")
+      return { kind: "unavailable", reason: connection.greeting.reason };
+    registerTraffic();
+    return { kind: "host", route: hostRoute(connection.port) };
+  }
+  const port = await remote?.();
+  if (!port) return { kind: "companion" };
   registerTraffic();
-  return { kind: "host", route: hostRoute(connection.port) };
+  return { kind: "host", route: hostRoute(port) };
 }
 
-function hostRoute(port: MessagePort): HostTerminalRoute {
+function hostRoute(port: TerminalHostClientPort): HostTerminalRoute {
   return {
     observe(terminal, handlers) {
       traffic.subscriptions++;

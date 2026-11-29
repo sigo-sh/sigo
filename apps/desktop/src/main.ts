@@ -36,6 +36,7 @@ import { TerminalHostProcess, terminalHostChannels } from "./terminal-host.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
 import { WorkbenchAssets } from "./workbench-assets.ts";
 import { isApiPath } from "./workbench-paths.ts";
+import { grantsWorkbenchPermission } from "./workbench-permissions.ts";
 import { refuse, serveWorkbenchApi } from "./workbench-protocol.ts";
 
 const scheme = DESKTOP_WORKBENCH_SCHEME;
@@ -252,8 +253,13 @@ async function start() {
   }
 
   const desktopSession = session.fromPartition("persist:sigo-workbench");
-  desktopSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  desktopSession.setPermissionCheckHandler(() => false);
+  // 只放行终端渲染器读本机字体（SIGO-187），其余权限一律拒绝。
+  desktopSession.setPermissionRequestHandler((_contents, permission, callback, details) =>
+    callback(grantsWorkbenchPermission(permission, details.requestingUrl, isWorkbench)),
+  );
+  desktopSession.setPermissionCheckHandler((_contents, permission, origin) =>
+    grantsWorkbenchPermission(permission, origin, isWorkbench),
+  );
   desktopSession.protocol.handle(scheme, async (request) => {
     const current = window;
     const url = new URL(request.url);

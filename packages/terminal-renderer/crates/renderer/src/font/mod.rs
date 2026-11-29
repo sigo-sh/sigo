@@ -248,15 +248,21 @@ impl FontStack {
         family: &str,
         style: u8,
     ) -> Result<FaceId, FontError> {
+        self.add_shared_face(Arc::from(bytes), family, style)
+    }
+
+    /// 同 [`FontStack::add_face`]，字节由调用方共享（一个 Worker 里多个窗格各有一份字体栈，本机字体文件只存一份，SIGO-187）。
+    pub fn add_shared_face(
+        &mut self,
+        bytes: Arc<[u8]>,
+        family: &str,
+        style: u8,
+    ) -> Result<FaceId, FontError> {
         let family = family.trim().to_lowercase();
         if family.is_empty() {
             return Err(FontError("字体族名为空".into()));
         }
-        let face = Face::new(
-            Arc::from(bytes),
-            Some(family),
-            style & (Style::BOLD | Style::ITALIC),
-        )?;
+        let face = Face::new(bytes, Some(family), style & (Style::BOLD | Style::ITALIC))?;
         let id = FaceId(u16::try_from(self.faces.len()).map_err(|_| FontError("字体太多".into()))?);
         self.faces.push(face);
         self.choose_primary();

@@ -8,7 +8,9 @@ import {
   RELAY_PROTOCOL,
   responseFrame,
   TUNNEL_IDLE_MS,
+  TUNNEL_FOLLOW_UP_PATHS,
   TUNNEL_TIMEOUT_MS,
+  type TunnelFollowUp,
   type TunnelRequest,
   type TunnelResponseHead,
 } from "./contract.ts";
@@ -37,6 +39,11 @@ export interface RelayTunnelResponse {
   head: TunnelResponseHead;
   /** 依次产出响应体分块；读完、出错或调用方提前结束时关闭隧道。 */
   body: AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined>;
+  /**
+   * 在同一条隧道上发后续请求（SIGO-189，见 `TunnelFollowUp`）：按调用顺序加密发出，不等回复。
+   * 路径不在允许列表或请求体超限时抛错；隧道已关时抛错。
+   */
+  send(followUp: TunnelFollowUp): Promise<void>;
   close(): void;
 }
 
@@ -110,7 +117,21 @@ export async function requestThroughRelay(
         tunnel.close();
       }
     }
-    return { head, body: body(), close: () => tunnel.close() };
+    let sending = Promise.resolve();
+    function send(followUp: TunnelFollowUp) {
+      if (!TUNNEL_FOLLOW_UP_PATHS.includes(followUp.path))
+        return Promise.reject(new Error("Unsupported tunnel follow-up."));
+      if (encoder.encode(followUp.body).byteLength > MAX_RELAY_REQUEST_BODY)
+        return Promise.reject(new Error("Environment request is too large."));
+      // 加密计数器要求按序：串起来逐个加密、发送。
+      const next = sending.then(async () => {
+        const sealed = await channel.seal(encoder.encode(JSON.stringify(followUp)));
+        await tunnel.send(sealed, signal);
+      });
+      sending = next.catch(() => undefined);
+      return next;
+    }
+    return { head, body: body(), send, close: () => tunnel.close() };
   } catch (error) {
     tunnel.close();
     throw error;

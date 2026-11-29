@@ -8,7 +8,6 @@ import {
   terminalObserveEventSchema,
   type TerminalControlEvent,
 } from "../../contexts/terminals/src/contract.ts";
-import { installApiProbe } from "./api-probe.ts";
 import { startCore } from "./core-fixture.ts";
 import {
   createDevice,
@@ -186,16 +185,8 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const phone = await createDevice();
     const session = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
-    // addInitScript 只对之后的导航生效，要在打开页面前装上。
-    const tunnel = await installApiProbe(page);
-    const sentInput = async () =>
-      (await tunnel.requests("/api/terminal/input")).filter(
-        ({ body }) =>
-          typeof body === "object" &&
-          body !== null &&
-          "command" in body &&
-          JSON.stringify(body.command) === JSON.stringify({ kind: "data", data: "eA==" }),
-      ).length;
+    // SIGO-189 起本机浏览器也走终端 Host：按键经远程通道交给 Companion 内嵌的 Host，送到 core 的字节以夹具 / 探针为准。
+    const probe = core;
     // 本机工作台：同一个 Companion 的本机页面，本机主人身份（与桌面窗口一样，持有者是「这台电脑」）。
     await page.goto(await linked.signInLocal(page));
     await page.getByRole("link", { name: "pill-probe" }).click();
@@ -225,8 +216,8 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
         .poll(() => a.state.control, { timeout: 15_000 })
         .toMatchObject({ owner: "other", holder: { kind: "computer" } });
       expect(await a.send(receipt, "x")).toBe(409);
-      // 等浏览器真的拿到回执并送出这一键，再让手机接走。
-      await expect.poll(sentInput, { timeout: 15_000 }).toBe(1);
+      // 等浏览器这一键真的写进 core（`x` = 78），再让手机接走。
+      await expect.poll(async () => (await probe.probe()).keys, { timeout: 15_000 }).toBe("78");
 
       // G6a（SIGO-110）：浏览器在输入时被手机接走，标题栏下出现提示；没有「接回来」按钮。
       const banner = page.locator('[data-slot="pane-takeover"]');
