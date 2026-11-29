@@ -255,43 +255,43 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 
 ### patterns
 
-| 组件                                | 成熟度       | 归属             | 依赖 / 平台差异                                    | 结果                                                 |
-| ----------------------------------- | ------------ | ---------------- | -------------------------------------------------- | ---------------------------------------------------- |
-| Field                               | stable       | 通用             | 输入法、键盘避让                                   | 已迁入                                               |
-| SearchField                         | stable       | 通用             | 输入法、键盘避让                                   | 已迁入（接口）                                       |
-| TextareaField                       | stable       | 通用             | 输入法、键盘避让                                   | 已迁入（接口）                                       |
-| HoldButton                          | stable       | 通用交互         | 长按确认；本地计时，去 Berth trade-settings        | 已迁入（接口）                                       |
-| ActionMenu                          | stable       | 通用             | iOS SwiftUI Menu / Android ChoiceSheet 退化        | 已迁入（接口）                                       |
-| Menu                                | stable       | 通用             | iOS SwiftUI Menu / Android ChoiceSheet 退化        | 已迁入（接口；设置行菜单）                           |
-| ContextMenu                         | stable       | 通用             | iOS SwiftUI ContextMenu / Android 长按 ChoiceSheet | 已迁入（接口）                                       |
-| ChoiceSheet                         | stable       | 通用             | 单选 / 动作列表 sheet                              | 已迁入（接口；Menu / ActionMenu / ContextMenu 复用） |
-| InfoSheet                           | stable       | 通用             | TrueSheet                                          | 已迁入（接口）                                       |
-| SheetHeader                         | stable       | 通用             | TrueSheet header 槽                                | 已迁入（接口）                                       |
-| BackButton / Header                 | experimental | 通用             | iOS 原生导航；Sigo 无导航栈，两端 in-page JS       | 已迁入（Header 用于应用页头）                        |
-| BottomActionBar                     | stable       | 通用             | 安全区                                             | 已迁入（接口）                                       |
-| Callout                             | stable       | 通用             | 纯展示                                             | 已迁入（接入 / 终端错误提示）                        |
-| StatePanel                          | stable       | 通用             | 状态                                               | 已迁入（接口）                                       |
-| ErrorCard                           | stable       | 通用             | 状态                                               | 已迁入（接口）                                       |
-| DegradedNotice                      | stable       | 通用             | 状态                                               | 已迁入（接口）                                       |
-| RetryRow                            | stable       | 通用             | 状态                                               | 已迁入（待处理事项重试）                             |
-| LoadingPanel                        | stable       | 通用             | 状态                                               | 已迁入（待处理事项加载）                             |
-| EmptyState                          | stable       | 通用             | 状态                                               | 已迁入（待处理事项空态）                             |
-| SkeletonList                        | stable       | 通用             | 状态                                               | 已迁入（待处理事项骨架）                             |
-| LoadMoreButton                      | stable       | 通用             | 列表                                               | 已迁入（接口）                                       |
-| SettingsGroup                       | stable       | 通用             | 布局                                               | 已迁入（接口）                                       |
-| SettingsRow                         | stable       | 通用             | 布局 / Menu                                        | 已迁入（接口）                                       |
-| SwipeTabs                           | stable       | 通用             | pager-view                                         | 已迁入（接口）                                       |
-| Bubble                              | stable       | 通用但暂无消费面 | Sigo 无会话界面                                    | 已迁入（接口）                                       |
-| CardSlot / ChatCardRegistryProvider | stable       | 通用但暂无消费面 | 壳按 kind 注册卡片渲染器；缺省不画                 | 已迁入（接口）                                       |
-| ChatSurface                         | stable       | 通用但暂无消费面 | Sigo 无会话界面                                    | 已迁入（接口）                                       |
-| ChatComposer                        | stable       | 通用但暂无消费面 | Sigo 无会话界面；无 Liquid Glass                   | 已迁入（接口）                                       |
-| DateDivider                         | stable       | 通用但暂无消费面 | Sigo 无会话界面；本地日期文案                      | 已迁入（接口）                                       |
-| TriggerPicker                       | stable       | 通用但暂无消费面 | Sigo 无会话界面                                    | 已迁入（接口）                                       |
-| MessageActions                      | stable       | 通用但暂无消费面 | Sigo 无会话界面；不依赖 SheetHeader / Input        | 已迁入（接口）                                       |
-| MessageRow                          | stable       | 通用但暂无消费面 | Sigo 无会话界面；本地中文状态文案                  | 已迁入（接口）                                       |
-| ReactionBar                         | stable       | 通用但暂无消费面 | Sigo 无会话界面                                    | 已迁入（接口）                                       |
-| ReplyPreview / ReplyQuote           | stable       | 通用但暂无消费面 | Sigo 无会话界面                                    | 已迁入（接口）                                       |
-| RichText                            | stable       | 通用但暂无消费面 | Sigo 无会话界面；本地 RichText 类型                | 已迁入（接口）                                       |
+| 组件                                | 成熟度       | 归属             | 依赖 / 平台差异                                                        | 结果                                                 |
+| ----------------------------------- | ------------ | ---------------- | ---------------------------------------------------------------------- | ---------------------------------------------------- |
+| Field                               | stable       | 通用             | 输入法、键盘避让                                                       | 已迁入                                               |
+| SearchField                         | stable       | 通用             | 输入法、键盘避让                                                       | 已迁入（接口）                                       |
+| TextareaField                       | stable       | 通用             | 输入法、键盘避让                                                       | 已迁入（接口）                                       |
+| HoldButton                          | stable       | 通用交互         | 长按确认；本地计时，去 Berth trade-settings                            | 已迁入（接口）                                       |
+| ActionMenu                          | stable       | 通用             | iOS SwiftUI Menu / Android ChoiceSheet 退化                            | 已迁入（接口）                                       |
+| Menu                                | stable       | 通用             | iOS SwiftUI Menu / Android ChoiceSheet 退化                            | 已迁入（接口；设置行菜单）                           |
+| ContextMenu                         | stable       | 通用             | iOS SwiftUI ContextMenu / Android 长按 ChoiceSheet                     | 已迁入（接口）                                       |
+| ChoiceSheet                         | stable       | 通用             | 单选 / 动作列表 sheet                                                  | 已迁入（接口；Menu / ActionMenu / ContextMenu 复用） |
+| InfoSheet                           | stable       | 通用             | TrueSheet                                                              | 已迁入（接口）                                       |
+| SheetHeader                         | stable       | 通用             | TrueSheet header 槽                                                    | 已迁入（接口）                                       |
+| BackButton / Header                 | experimental | 通用             | iOS 原生导航；Sigo 无导航栈，两端 in-page JS                           | 已迁入（Header 用于应用页头）                        |
+| BottomActionBar                     | stable       | 通用             | 安全区                                                                 | 已迁入（接口）                                       |
+| Callout                             | stable       | 通用             | 纯展示                                                                 | 已迁入（接入 / 终端错误提示）                        |
+| StatePanel                          | stable       | 通用             | 状态                                                                   | 已迁入（接口）                                       |
+| ErrorCard                           | stable       | 通用             | 状态                                                                   | 已迁入（接口）                                       |
+| DegradedNotice                      | stable       | 通用             | 状态                                                                   | 已迁入（接口）                                       |
+| RetryRow                            | stable       | 通用             | 状态                                                                   | 已迁入（待处理事项重试）                             |
+| LoadingPanel                        | stable       | 通用             | 状态                                                                   | 已迁入（待处理事项加载）                             |
+| EmptyState                          | stable       | 通用             | 状态                                                                   | 已迁入（待处理事项空态）                             |
+| SkeletonList                        | stable       | 通用             | 状态                                                                   | 已迁入（待处理事项骨架）                             |
+| LoadMoreButton                      | stable       | 通用             | 列表                                                                   | 已迁入（接口）                                       |
+| SettingsGroup                       | stable       | 通用             | 布局                                                                   | 已迁入（接口）                                       |
+| SettingsRow                         | stable       | 通用             | 布局 / Menu                                                            | 已迁入（接口）                                       |
+| SwipeTabs                           | stable       | 通用             | pager-view                                                             | 已迁入（接口）                                       |
+| Bubble                              | stable       | 通用但暂无消费面 | Sigo 无会话界面                                                        | 已迁入（接口）                                       |
+| CardSlot / ChatCardRegistryProvider | stable       | 通用但暂无消费面 | 壳按 kind 注册卡片渲染器；缺省不画                                     | 已迁入（接口）                                       |
+| ChatSurface                         | stable       | 通用但暂无消费面 | Sigo 无会话界面                                                        | 已迁入（接口）                                       |
+| ChatComposer                        | stable       | 通用但暂无消费面 | 手机终端输入栏已消费（SIGO-206），ChatThread 尚未上线；无 Liquid Glass | 已迁入（IOSTerminal 输入栏）                         |
+| DateDivider                         | stable       | 通用但暂无消费面 | Sigo 无会话界面；本地日期文案                                          | 已迁入（接口）                                       |
+| TriggerPicker                       | stable       | 通用但暂无消费面 | Sigo 无会话界面                                                        | 已迁入（接口）                                       |
+| MessageActions                      | stable       | 通用但暂无消费面 | Sigo 无会话界面；不依赖 SheetHeader / Input                            | 已迁入（接口）                                       |
+| MessageRow                          | stable       | 通用但暂无消费面 | Sigo 无会话界面；本地中文状态文案                                      | 已迁入（接口）                                       |
+| ReactionBar                         | stable       | 通用但暂无消费面 | Sigo 无会话界面                                                        | 已迁入（接口）                                       |
+| ReplyPreview / ReplyQuote           | stable       | 通用但暂无消费面 | Sigo 无会话界面                                                        | 已迁入（接口）                                       |
+| RichText                            | stable       | 通用但暂无消费面 | Sigo 无会话界面；本地 RichText 类型                                    | 已迁入（接口）                                       |
 
 ### infra
 

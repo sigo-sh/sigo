@@ -9,10 +9,15 @@ import {
   type TerminalKeyDefinition,
   type TerminalModifiers,
 } from "./terminalKeys.ts";
+import { DEFAULT_TERMINAL_MODES, type TerminalModes } from "./terminalModes.ts";
 
 const NONE: TerminalModifiers = { ctrl: false, alt: false };
 const CTRL: TerminalModifiers = { ctrl: true, alt: false };
 const ALT: TerminalModifiers = { ctrl: false, alt: true };
+
+function ascii(text: string): number[] {
+  return Array.from({ length: text.length }, (_, index) => text.charCodeAt(index));
+}
 
 function key(id: string): TerminalKeyDefinition {
   for (const page of TERMINAL_KEY_PAGES) {
@@ -62,6 +67,32 @@ describe("terminalKeys", () => {
     expect(nextModifiers(key("control"), CTRL)).toEqual(NONE);
     expect(nextModifiers(key("alternate"), CTRL)).toEqual({ ctrl: true, alt: true });
     expect(nextModifiers(key("tab"), { ctrl: true, alt: true })).toEqual(NONE);
+  });
+
+  it("DECCKM 应用光标模式下方向键改发 SS3，带修饰仍走 xterm CSI", () => {
+    const application: TerminalModes = { ...DEFAULT_TERMINAL_MODES, applicationCursorKeys: true };
+    expect(encodeTerminalArrow("up", NONE, application)).toEqual([0x1b, 0x4f, 0x41]);
+    expect(encodeTerminalArrow("down", NONE, application)).toEqual([0x1b, 0x4f, 0x42]);
+    expect(encodeTerminalArrow("right", NONE, application)).toEqual([0x1b, 0x4f, 0x43]);
+    expect(encodeTerminalArrow("left", NONE, application)).toEqual([0x1b, 0x4f, 0x44]);
+    expect(encodeTerminalArrow("up", CTRL, application)).toEqual([
+      0x1b, 0x5b, 0x31, 0x3b, 0x35, 0x41,
+    ]);
+  });
+
+  it("kitty 键盘协议下带修饰的 Tab / Enter / Esc / 退格走 CSI-u", () => {
+    const kitty: TerminalModes = { applicationCursorKeys: false, kittyKeyboardFlags: 1 };
+    expect(encodeTerminalKey(key("tab"), CTRL, kitty)).toEqual(ascii(`\x1b[9;5u`));
+    expect(encodeTerminalKey(TERMINAL_ENTER_KEY, CTRL, kitty)).toEqual(ascii(`\x1b[13;5u`));
+    expect(encodeTerminalKey(key("shift-tab"), NONE, kitty)).toEqual(ascii(`\x1b[9;2u`));
+    expect(encodeTerminalKey(key("backspace"), CTRL, kitty)).toEqual(ascii(`\x1b[127;5u`));
+    expect(encodeTerminalKey(key("escape"), ALT, kitty)).toEqual(ascii(`\x1b[27;3u`));
+  });
+
+  it("没开 kitty 时保留旧编码", () => {
+    expect(encodeTerminalKey(key("tab"), CTRL)).toEqual([0x09]);
+    expect(encodeTerminalKey(TERMINAL_ENTER_KEY, ALT)).toEqual([0x1b, 0x0d]);
+    expect(encodeTerminalKey(key("shift-tab"), NONE)).toEqual([0x1b, 0x5b, 0x5a]);
   });
 
   it("方向键是 CSI 序列，Ctrl / Alt 走 xterm 修饰形式", () => {

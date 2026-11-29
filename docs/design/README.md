@@ -254,7 +254,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 ### iOS · 终端（IOSTerminal）
 
 - 页头已还原为手机与 iPad 共用的结构：返回 Inbox、真实终端标题、工作目录 · 电脑副标题和「更多」菜单；地址、core、复制链接、读取屏幕文字、滚动历史移入菜单，别的设备刚输入提示移到页头。仍缺窗格指示 / 标签内切换和「终端 | 对话」视图切换。理由：SIGO-205 在 sigo.tsx 与 split/terminal-detail-header.tsx 重排页头，terminal-observer.tsx 只保留终端主体与菜单；窗格指示与「终端 | 对话」切换分别在后续批次（布局投影已随 SIGO-201 合入），本期不放无功能入口。副标题只用真实 cwd 目录名，不把目录冒充 Space。（SIGO-205 · iOS mode=observe / control）
-- 输入栏已换成胶囊 ChatComposer：发送、显示 / 收起终端按键、三页按键栏（每页 6 键，含方向控制与独立回车、修饰锁、退格按住重复）已落地；附件与独立听写不提供，胶囊沿用 surface-float 实色而不是画板玻璃，占位不写「⏎ 发送」（回车只换行，避免输入法候选确认误发），iPad 仍无按键栏。理由：SIGO-206 按决策 0015 和 ADR-0016 实现输入即接管；附件 / 粘贴截图需要新的上传通道，听写交给系统键盘（保留 SIGO-142 取舍）；按键只走现有 data 通道，断线、后台和失败后丢弃队列，不缓存重放。（SIGO-206 · iOS mode=observe / control）
+- 输入栏已换成胶囊 ChatComposer：发送、显示 / 收起终端按键、三页按键栏（每页 6 键，含方向控制与独立回车、修饰锁、退格按住重复）已落地；方向键跟随 DECCKM、带修饰功能键跟随 kitty 键盘协议，按键栏 84 高以给分页 44pt 命中区；附件与独立听写不提供，胶囊沿用 surface-float 实色而不是画板玻璃，占位不写「⏎ 发送」（回车只换行，避免输入法候选确认误发），iPad 仍无按键栏。理由：SIGO-206 按决策 0015 和 ADR-0016 实现输入即接管；附件 / 粘贴截图需要新的上传通道，听写交给系统键盘（保留 SIGO-142 取舍）；按键只走现有 data 通道，断线、后台和失败后丢弃队列，不缓存重放。DECCKM / kitty 模式由 PTY 输出镜像到 JS，原生 surface 仍按自己的解析绘制。（SIGO-206 · iOS mode=observe / control）
 
 ### iOS · 对话视图（IOSChat）
 

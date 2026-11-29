@@ -13,6 +13,7 @@ import {
 } from "react-native";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { hitSlopFor } from "../../foundation/hitTarget.ts";
 import { GlassBackdrop } from "../../primitives/glass-backdrop/GlassBackdrop.tsx";
 import { Icon } from "../../primitives/icon/Icon.tsx";
 import { KeyCap } from "../../primitives/key-cap/KeyCap.tsx";
@@ -26,6 +27,7 @@ import {
   type TerminalKeyDefinition,
   type TerminalModifiers,
 } from "./terminalKeys.ts";
+import { DEFAULT_TERMINAL_MODES, type TerminalModes } from "./terminalModes.ts";
 
 const NO_MODIFIERS: TerminalModifiers = { ctrl: false, alt: false };
 const ARROW_SIZE = 36;
@@ -65,6 +67,8 @@ function clearRepeat(repeat: {
 interface TerminalKeyBarProps {
   /** 没有输入权、尺寸未就绪或断线时禁用；只是不让按，不改变布局。 */
   readonly disabled?: boolean;
+  /** 终端当前的 DECCKM / kitty 键盘模式；方向键和带修饰的功能键据此换编码。 */
+  readonly modes?: TerminalModes;
   /** 收到要送到终端的字节；调用方负责隐式接管和丢弃断线时的队列。 */
   readonly onKeys: (bytes: readonly number[]) => void;
   readonly testID?: string;
@@ -72,6 +76,7 @@ interface TerminalKeyBarProps {
 
 export function TerminalKeyBar({
   disabled = false,
+  modes = DEFAULT_TERMINAL_MODES,
   onKeys,
   testID = "terminal-key-bar",
 }: TerminalKeyBarProps) {
@@ -114,14 +119,14 @@ export function TerminalKeyBar({
   function sendKey(key: TerminalKeyDefinition) {
     if (disabled) return;
     const current = modifiersRef.current;
-    const bytes = encodeTerminalKey(key, current);
+    const bytes = encodeTerminalKey(key, current, modes);
     setLocks(nextModifiers(key, current));
     if (bytes.length > 0) onKeys(bytes);
   }
 
   function sendArrow(direction: TerminalArrowDirection) {
     if (disabled) return;
-    const bytes = encodeTerminalArrow(direction, modifiersRef.current);
+    const bytes = encodeTerminalArrow(direction, modifiersRef.current, modes);
     setLocks(NO_MODIFIERS);
     onKeys(bytes);
   }
@@ -205,11 +210,11 @@ export function TerminalKeyBar({
   const current = TERMINAL_KEY_PAGES[page] ?? TERMINAL_KEY_PAGES[0];
   const nextPage = (page + 1) % TERMINAL_KEY_PAGES.length;
   return (
-    <View testID={testID} className="flex-row gap-[8px]">
+    <View testID={testID} className="flex-row items-center gap-[8px]">
       <View
         accessibilityRole="toolbar"
         accessibilityLabel={`终端按键，第 ${page + 1} 页，共 ${TERMINAL_KEY_PAGES.length} 页`}
-        className="h-[50px] min-w-0 flex-1 justify-center gap-[2px] overflow-hidden rounded-full border-[0.5px] border-line-glass px-[8px]"
+        className="h-[84px] min-w-0 flex-1 justify-center gap-[4px] rounded-full border-[0.5px] border-line-glass px-[8px]"
       >
         <GlassBackdrop shape="capsule" />
         <View className="flex-row items-center justify-between">
@@ -261,6 +266,7 @@ export function TerminalKeyBar({
               setPressingArrow(false);
               stopArrowRepeat();
             }}
+            hitSlop={hitSlopFor(36)}
             className={`h-[36px] w-[36px] items-center justify-center rounded-full ${
               pressingArrow ? "bg-fill-key-active" : "bg-fill-key"
             } ${disabled ? "opacity-40" : ""}`}
@@ -273,8 +279,7 @@ export function TerminalKeyBar({
           accessibilityRole="button"
           accessibilityLabel={`终端按键第 ${page + 1} 页，共 ${TERMINAL_KEY_PAGES.length} 页，点按切换到第 ${nextPage + 1} 页`}
           onPress={() => changePage(nextPage)}
-          hitSlop={{ top: 0, bottom: 12, left: 40, right: 40 }}
-          className="h-[10px] flex-row items-center justify-center gap-[4px]"
+          className="h-[44px] flex-row items-center justify-center gap-[6px]"
         >
           {TERMINAL_KEY_PAGES.map((item, index) => (
             <View
@@ -284,6 +289,7 @@ export function TerminalKeyBar({
               }`}
             />
           ))}
+          <Icon accessible={false} name="chevron-forward" size={12} color={colors.fgMuted} />
         </Pressable>
       </View>
       <Pressable

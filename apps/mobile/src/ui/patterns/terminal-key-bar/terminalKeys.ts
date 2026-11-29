@@ -5,6 +5,10 @@
 // 和普通 UTF-8 可见字符；不新增协议，也不在本地模拟 TUI 状态。
 //
 // 修饰键是一次性锁：点一下 Ctrl / Alt 变亮，按下一个键时生效并自动松开；再点一下取消。
+// 终端开了 DECCKM 或 kitty 键盘协议时，方向键 / 带修饰的功能键会切换编码；模式来自
+// TerminalModeTracker 对 PTY 输出的镜像。
+
+import { DEFAULT_TERMINAL_MODES, type TerminalModes } from "./terminalModes.ts";
 
 export type TerminalModifier = "ctrl" | "alt";
 export type TerminalArrowDirection = "up" | "down" | "left" | "right";
@@ -98,13 +102,51 @@ export interface TerminalModifiers {
 export function encodeTerminalKey(
   key: TerminalKeyDefinition,
   modifiers: TerminalModifiers,
+  modes: TerminalModes = DEFAULT_TERMINAL_MODES,
 ): readonly number[] {
   if (key.modifier !== undefined) return [];
+  const kitty = modes.kittyKeyboardFlags > 0;
+  const functional = kittyKeycode(key);
+  if (kitty && functional !== undefined) {
+    const modifier = kittyModifier(key, modifiers);
+    if (modifier > 1) return csiU(functional, modifier);
+  }
   const bytes = [...key.bytes];
-  if (modifiers.ctrl && !key.control) {
-    if (key.id === "backspace" && bytes.length === 1) bytes[0] = 0x08;
+  if (modifiers.ctrl && !key.control && key.id === "backspace" && bytes.length === 1) {
+    bytes[0] = 0x08;
   }
   return modifiers.alt ? [ESC, ...bytes] : bytes;
+}
+
+/** kitty 协议里 Tab / Enter / Esc / 退格的键码；其他键（含符号、预组合控制键）不在本表。 */
+function kittyKeycode(key: TerminalKeyDefinition): number | undefined {
+  switch (key.id) {
+    case "tab":
+    case "shift-tab":
+      return 9;
+    case "enter":
+      return 13;
+    case "escape":
+      return 27;
+    case "backspace":
+      return 127;
+    default:
+      return undefined;
+  }
+}
+
+/** kitty 修饰位：1 + shift(1) / alt(2) / ctrl(4)。 */
+function kittyModifier(key: TerminalKeyDefinition, modifiers: TerminalModifiers): number {
+  let bits = 0;
+  if (key.id === "shift-tab") bits |= 1;
+  if (modifiers.alt) bits |= 2;
+  if (modifiers.ctrl) bits |= 4;
+  return 1 + bits;
+}
+
+function csiU(keycode: number, modifier: number): readonly number[] {
+  const text = `\x1b[${String(keycode)};${String(modifier)}u`;
+  return Array.from({ length: text.length }, (_, index) => text.charCodeAt(index));
 }
 
 /**
@@ -114,10 +156,14 @@ export function encodeTerminalKey(
 export function encodeTerminalArrow(
   direction: TerminalArrowDirection,
   modifiers: TerminalModifiers,
+  modes: TerminalModes = DEFAULT_TERMINAL_MODES,
 ): readonly number[] {
   const final = { up: 0x41, down: 0x42, right: 0x43, left: 0x44 }[direction];
   const modifier = modifiers.ctrl && modifiers.alt ? 7 : modifiers.ctrl ? 5 : modifiers.alt ? 3 : 0;
-  if (modifier === 0) return [ESC, LEFT_BRACKET, final];
+  if (modifier === 0) {
+    // DECCKM：应用光标键用 SS3（ESC O A-D），普通模式用 CSI（ESC [ A-D）。
+    return modes.applicationCursorKeys ? [ESC, 0x4f, final] : [ESC, LEFT_BRACKET, final];
+  }
   return [ESC, LEFT_BRACKET, 0x31, SEMICOLON, 0x30 + modifier, final];
 }
 

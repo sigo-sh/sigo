@@ -47,10 +47,13 @@ import {
   Button,
   Callout,
   ChatComposer,
+  createTerminalModeTracker,
+  DEFAULT_TERMINAL_MODES,
   Divider,
   Spinner,
   Tag,
   TerminalKeyBar,
+  type TerminalModes,
 } from "./ui/index.ts";
 
 interface GridMetrics extends TerminalGrid {
@@ -186,6 +189,8 @@ export function TerminalObserver({
   const [preferredGrid, setPreferredGrid] = useState<TerminalGrid>();
   const [scrollHistory, setScrollHistory] = useState(false);
   const [keysExpanded, setKeysExpanded] = useState(false);
+  const [terminalModes, setTerminalModes] = useState<TerminalModes>(DEFAULT_TERMINAL_MODES);
+  const modeTracker = useRef(createTerminalModeTracker());
   const failed = status !== "connecting" && status !== "observing";
   const [screenText, setScreenText] = useState<string>();
   const accessRequired = useEffectEvent(onAccessRequired);
@@ -258,8 +263,14 @@ export function TerminalObserver({
     if (reply === undefined || connection.pending || connection.signal.aborted) return;
     if (!writable(connection)) {
       void takeControl().then((taken) => {
-        if (taken) continueReply(connection);
-        else delete connection.resend;
+        if (taken) {
+          // 接管期间按下的键先发完，再发排队的草稿；失败时两样都丢掉，不留下旧键。
+          continueKeys(connection);
+          continueReply(connection);
+        } else {
+          delete connection.resend;
+          delete connection.keys;
+        }
       });
       return;
     }
@@ -354,8 +365,9 @@ export function TerminalObserver({
       const rejected = error instanceof EnvironmentError && [401, 409].includes(error.status);
       if (submittedDraft !== undefined && rejected) setReplyUnconfirmed(false);
       if (fromKeys) {
-        // 按键结果未知：丢掉还没发的队列，不自动重放；让用户核对画面后重新按。
+        // 按键结果未知：丢掉还没发的队列和排队的草稿，不自动重放；让用户核对画面后重新按。
         delete connection.keys;
+        delete connection.resend;
         setOperationError("按键可能没有送达，请核对终端画面后再试。");
       } else {
         setOperationError(
@@ -527,6 +539,8 @@ export function TerminalObserver({
     }
 
     async function connect() {
+      modeTracker.current.reset();
+      setTerminalModes(DEFAULT_TERMINAL_MODES);
       try {
         let sized = false;
         for await (const event of observeTerminal(environment, link.reference, signal)) {
@@ -538,6 +552,8 @@ export function TerminalObserver({
             sized = true;
           } else if (event.kind === "data") {
             if (!sized) throw new Error("环境尚未发送终端尺寸。");
+            if (modeTracker.current.consume(atob(event.data)))
+              setTerminalModes(modeTracker.current.state);
             const surface = terminal.current;
             if (!surface) return;
             // 保持字节顺序，单次跨桥写入最多 48 KiB。
@@ -730,6 +746,7 @@ export function TerminalObserver({
                     disabled={
                       control === undefined || (!controlling && preferredGrid === undefined)
                     }
+                    modes={terminalModes}
                     onKeys={sendPanelKeys}
                   />
                 ),

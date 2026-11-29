@@ -115,6 +115,46 @@ describe("TerminalKeyBar", () => {
     act(() => disabled.unmount());
   });
 
+  it("DECCKM 应用光标模式透传到方向键；kitty 模式透传到 Ctrl+Tab", () => {
+    const onKeys = vi.fn();
+    const renderer = render(
+      <TerminalKeyBar
+        modes={{ applicationCursorKeys: true, kittyKeyboardFlags: 0 }}
+        onKeys={onKeys}
+      />,
+    );
+    act(() =>
+      (
+        byTestID(renderer, "terminal-key-bar-arrows").props.onAccessibilityAction as (
+          event: unknown,
+        ) => void
+      )({ nativeEvent: { actionName: "up" } }),
+    );
+    expect(onKeys).toHaveBeenLastCalledWith([0x1b, 0x4f, 0x41]);
+    act(() => renderer.unmount());
+
+    const kitty = render(
+      <TerminalKeyBar
+        modes={{ applicationCursorKeys: false, kittyKeyboardFlags: 1 }}
+        onKeys={onKeys}
+      />,
+    );
+    press(kitty, "terminal-key-bar-control");
+    press(kitty, "terminal-key-bar-tab");
+    expect(onKeys).toHaveBeenLastCalledWith(
+      Array.from({ length: 6 }, (_, index) => "\x1b[9;5u".charCodeAt(index)),
+    );
+    act(() => kitty.unmount());
+  });
+
+  it("分页是 44pt 高的实际命中区，方向键补到 44pt", () => {
+    const renderer = render(<TerminalKeyBar onKeys={vi.fn()} />);
+    expect(byTestID(renderer, "terminal-key-bar-page").props.className).toContain("h-[44px]");
+    const arrows = byTestID(renderer, "terminal-key-bar-arrows");
+    expect(36 + 2 * arrows.props.hitSlop).toBeGreaterThanOrEqual(44);
+    act(() => renderer.unmount());
+  });
+
   it("退格按住重复由按下 / 松开控制，松开后不会再补发", () => {
     const onKeys = vi.fn();
     const renderer = render(<TerminalKeyBar onKeys={onKeys} />);
