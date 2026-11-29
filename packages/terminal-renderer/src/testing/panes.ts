@@ -52,8 +52,41 @@ export const PROBE_THEME = {
   brightWhite: "#ffffff",
 } as const;
 
+/**
+ * 测试用终端字体：JetBrains Mono（与新渲染器内置字体同一份文件），页面里登记成 @font-face，现有渲染器
+ * 与新渲染器画的是同一个字体，并排比较的是光栅差异而不是字体差异。
+ */
+export const PROBE_FONT = '"JetBrains Mono", monospace';
+
+const PROBE_FONT_FILES = [
+  ["JetBrainsMono-Regular.ttf", "400", "normal"],
+  ["JetBrainsMono-Bold.ttf", "700", "normal"],
+  ["JetBrainsMono-Italic.ttf", "400", "italic"],
+  ["JetBrainsMono-BoldItalic.ttf", "700", "italic"],
+] as const;
+
+let probeFonts: Promise<void> | undefined;
+
+/** 在页面里登记并加载 JetBrains Mono 四个样式（只做一次）。 */
+export function loadProbeFonts(): Promise<void> {
+  probeFonts ??= (async () => {
+    const style = document.createElement("style");
+    style.textContent = PROBE_FONT_FILES.map(
+      ([file, weight, fontStyle]) =>
+        `@font-face { font-family: "JetBrains Mono"; src: url("${new URL(`../../crates/renderer/fonts/${file}`, import.meta.url).href}"); font-weight: ${weight}; font-style: ${fontStyle}; }`,
+    ).join("\n");
+    document.head.append(style);
+    await Promise.all(
+      PROBE_FONT_FILES.map(([, weight, fontStyle]) =>
+        document.fonts.load(`${fontStyle} ${weight} 16px "JetBrains Mono"`),
+      ),
+    );
+  })();
+  return probeFonts;
+}
+
 export const PROBE_APPEARANCE: TerminalAppearanceUpdate = {
-  fontFamily: "monospace",
+  fontFamily: PROBE_FONT,
   fontSize: 16,
   cursorBlink: false,
   theme: PROBE_THEME,
@@ -112,6 +145,7 @@ export async function mountPane(options: {
   appearance?: TerminalAppearanceUpdate;
 }): Promise<Pane> {
   const engine = await loadTerminalEngine();
+  await loadProbeFonts();
   const host = document.createElement("div");
   host.style.display = "inline-block";
   host.style.margin = "4px";

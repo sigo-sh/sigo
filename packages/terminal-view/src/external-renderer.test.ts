@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, test } from "vitest";
 
-import type { ExternalRendererLook, ExternalTerminalRenderer } from "./index.ts";
+import type {
+  ExternalRendererLook,
+  ExternalRendererOverlay,
+  ExternalTerminalRenderer,
+} from "./index.ts";
 import { FakeMirror } from "./testing/fake-mirror.ts";
 import { mountForTest, nextFrame } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
+import { compose, resetSyntheticIme } from "./testing/ime.ts";
+import { mouseAt } from "./testing/pointer.ts";
 
 // 外部渲染器（SIGO-182，ADR-0018）：视图把一个按网格铺好的容器交给渲染器，自己不再绘制，只在外观、尺寸、焦点
 // 变化时推一次外观。期望值来自测试主题与 mountForTest 的外观字面量，不由视图代码推导。
@@ -11,6 +17,7 @@ import type { Mounted } from "./testing/fixture.ts";
 class RecordingRenderer implements ExternalTerminalRenderer {
   container: HTMLElement | undefined;
   looks: ExternalRendererLook[] = [];
+  overlays: ExternalRendererOverlay[] = [];
 
   attach(container: HTMLElement) {
     this.container = container;
@@ -18,6 +25,14 @@ class RecordingRenderer implements ExternalTerminalRenderer {
 
   configure(look: ExternalRendererLook) {
     this.looks.push(look);
+  }
+
+  overlay(state: ExternalRendererOverlay) {
+    this.overlays.push(state);
+  }
+
+  get layer(): ExternalRendererOverlay | undefined {
+    return this.overlays.at(-1);
   }
 
   get last(): ExternalRendererLook | undefined {
@@ -29,12 +44,19 @@ let mounted: Mounted | undefined;
 afterEach(() => {
   mounted?.cleanup();
   mounted = undefined;
+  resetSyntheticIme();
 });
 
-async function mountWithRenderer() {
+async function mountWithRenderer(model = new FakeMirror()) {
   const renderer = new RecordingRenderer();
-  mounted = await mountForTest({ model: new FakeMirror(), renderer });
-  return { renderer, mounted };
+  mounted = await mountForTest({ model, renderer });
+  return { renderer, mounted, model };
+}
+
+/** 外部渲染器的容器（指针坐标按它换算，与平时的画布同位置）。 */
+function screenOf(renderer: RecordingRenderer): HTMLElement {
+  if (!renderer.container) throw new Error("渲染器没有拿到容器");
+  return renderer.container;
 }
 
 describe("外部渲染器", () => {
@@ -83,5 +105,106 @@ describe("外部渲染器", () => {
     expect(renderer.last?.background).toBe(0x223344);
     view.view.setAppearance({ cursorStyle: "bar" });
     expect(renderer.last?.cursorStyle).toBe("bar");
+  });
+
+  test("外观带上光标闪烁与选区色（主题没给时取 CanvasRenderer 的默认值）", async () => {
+    const { renderer, mounted: view } = await mountWithRenderer();
+    expect(renderer.last).toMatchObject({
+      cursorBlink: false,
+      selectionBackground: 0xd4d4d4,
+      selectionForeground: 0x1e1e1e,
+    });
+    view.view.setAppearance({
+      cursorBlink: true,
+      theme: {
+        background: "#101010",
+        selectionBackground: "#335577",
+        selectionForeground: "#ffeedd",
+      },
+    });
+    expect(renderer.last).toMatchObject({
+      cursorBlink: true,
+      selectionBackground: 0x335577,
+      selectionForeground: 0xffeedd,
+    });
+  });
+});
+
+// 交互图层（SIGO-185）：选区、链接、滚动条、预编辑与回看历史的状态仍归视图（指针层、输入层），画面交给外部
+// 渲染器；视图每次变化后把整份图层推给它。期望值来自操作的格子坐标与测试字面量。
+describe("外部渲染器的交互图层", () => {
+  test("Host 帧移动光标后，refresh 当场把输入框挪到新光标格（不等下一帧）", async () => {
+    const { model, mounted: view } = await mountWithRenderer();
+    view.view.focus();
+    model.cursor = { x: 7, y: 2, visible: true };
+    view.view.refresh();
+    const textarea = view.host.querySelector("textarea");
+    const screen = view.host.querySelector("[data-terminal-view] > div");
+    if (!textarea || !screen) throw new Error("缺输入框或画面容器");
+    const { width, height } = view.view.cellSize;
+    const left = textarea.getBoundingClientRect().left - screen.getBoundingClientRect().left;
+    const top = textarea.getBoundingClientRect().top - screen.getBoundingClientRect().top;
+    expect(Math.round(left)).toBe(Math.round(7 * width));
+    expect(Math.round(top)).toBe(Math.round(2 * height));
+  });
+
+  test("拖选的选区以视口坐标推给渲染器，单击清除后推空", async () => {
+    const { renderer, mounted: view } = await mountWithRenderer();
+    const screen = screenOf(renderer);
+    const at = (col: number, row: number) => {
+      const rect = screen.getBoundingClientRect();
+      const { width, height } = view.view.cellSize;
+      return { x: rect.left + (col + 0.5) * width, y: rect.top + (row + 0.5) * height };
+    };
+    mouseAt(screen, "mousedown", at(2, 1));
+    mouseAt(document, "mousemove", at(5, 3), { buttons: 1 });
+    mouseAt(document, "mouseup", at(5, 3));
+    await nextFrame();
+    expect(renderer.layer?.selection).toEqual({ startRow: 1, startCol: 2, endRow: 3, endCol: 5 });
+    mouseAt(screen, "mousedown", at(0, 0));
+    mouseAt(document, "mouseup", at(0, 0));
+    await nextFrame();
+    expect(renderer.layer?.selection).toBeNull();
+  });
+
+  test("回看历史时推可见的历史行（已解析颜色）与滚动条；回到底部后历史为空", async () => {
+    const model = new FakeMirror();
+    model.history = 10;
+    const { renderer, mounted: view } = await mountWithRenderer(model);
+    view.view.scrollTo(3);
+    await nextFrame();
+    const layer = renderer.layer;
+    // 视口顶部 3 行是历史，每格 3 个字；历史行是替身的第 0 行（「R」，红字）。
+    expect(layer?.history?.rows).toBe(3);
+    expect(layer?.history?.cells.length).toBe(3 * 20 * 3);
+    expect(layer?.history?.cells[0]).toBe(0xff0000);
+    // 第一格：无样式、1 格宽、1 个字。
+    expect(layer?.history?.cells[2]).toBe((1 << 8) | (1 << 16));
+    expect(layer?.history?.text).toBe("RRR");
+    expect(layer?.scrollbar).toMatchObject({ opacity: 1, scrolled: true });
+    view.view.scrollTo(0);
+    await nextFrame();
+    expect(renderer.layer?.history).toBeNull();
+  });
+
+  test("组合中把预编辑串按格排在光标处推给渲染器，宽字符占 2 格，确认后清空", async () => {
+    const model = new FakeMirror();
+    model.cursor = { x: 3, y: 1, visible: true };
+    const { renderer, mounted: view } = await mountWithRenderer(model);
+    view.view.focus();
+    await compose("中a");
+    await nextFrame();
+    // 每个字素 [列, 行, 宽度 | 选中 << 8 | 字数 << 16]：「中」从 (3, 1) 起占 2 格，「a」在 (5, 1)。
+    expect(Array.from(renderer.layer?.preedit?.cells ?? [])).toEqual([
+      3,
+      1,
+      2 | (1 << 16),
+      5,
+      1,
+      1 | (1 << 16),
+    ]);
+    expect(renderer.layer?.preedit?.text).toBe("中a");
+    // 画面里不再有 DOM 预编辑覆盖层的格子（由渲染器画）。
+    expect(view.host.querySelectorAll("[aria-hidden] span")).toHaveLength(0);
   });
 });

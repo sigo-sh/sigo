@@ -13,6 +13,7 @@ export type { TerminalEngine } from "./engine.ts";
 export { mountTerminalView } from "./view.ts";
 export type {
   ExternalRendererLook,
+  ExternalRendererOverlay,
   ExternalTerminalModel,
   ExternalTerminalRenderer,
   TerminalCell,

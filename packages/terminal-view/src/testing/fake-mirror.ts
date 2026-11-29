@@ -9,6 +9,8 @@ export class FakeMirror implements ExternalTerminalModel {
   #dirty = true;
   readonly cols: number = 20;
   history: number = 0;
+  /** 光标位置（测试可改，模拟 Host 帧移动光标）。 */
+  cursor: { x: number; y: number; visible: boolean } = { x: 0, y: 4, visible: false };
 
   setColors(colors: TerminalModelColors): void {
     this.colors.push(colors);
@@ -47,7 +49,7 @@ export class FakeMirror implements ExternalTerminalModel {
     return this.text.flatMap((_, y) => this.getLine(y) ?? []);
   }
   getCursor(): { x: number; y: number; visible: boolean } {
-    return { x: 0, y: 4, visible: false };
+    return this.cursor;
   }
   getDimensions(): { cols: number; rows: number } {
     return { cols: 20, rows: 5 };

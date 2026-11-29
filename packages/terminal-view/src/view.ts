@@ -11,12 +11,14 @@ import type { TerminalAppearance, TerminalAppearanceUpdate, TerminalTheme } from
 import { installFocusAwareCursor } from "./cursor.ts";
 import { Emitter } from "./emitter.ts";
 import { ghosttyOf } from "./engine.ts";
+import { buildOverlay, sameOverlay } from "./external-overlay.ts";
 import { frameCells } from "./frame-cells.ts";
 import type { CreateInputBackend, Preedit } from "./input/backend.ts";
 import { encodeKey, keyEventOf } from "./input/keyboard.ts";
 import { PreeditOverlay } from "./input/preedit-overlay.ts";
 import { createTextareaBackend } from "./input/textarea-backend.ts";
 import type {
+  ExternalRendererOverlay,
   ExternalTerminalModel,
   ExternalTerminalRenderer,
   TerminalModel,
@@ -110,6 +112,10 @@ class View implements TerminalView {
   readonly #preeditOverlay: PreeditOverlay;
   /** 组合中的预编辑串；不在组合中为 null。 */
   #preedit: Preedit | null = null;
+  /** 上次推给外部渲染器的交互图层（没变就不再推）。 */
+  #overlay: ExternalRendererOverlay | undefined;
+  /** 最近一帧的滚动条不透明度（外部渲染器的图层在帧外推送时沿用）。 */
+  #scrollbarOpacity = 0;
 
   constructor(host: HTMLElement, options: TerminalViewOptions, createInput: CreateInputBackend) {
     assertSize(options.cols, options.rows);
@@ -248,6 +254,11 @@ class View implements TerminalView {
     if (this.#offset > 0)
       this.#setOffset(this.#offset + Math.max(0, after - this.#knownScrollback));
     this.#knownScrollback = after;
+    if (this.#externalRenderer && this.#visible) {
+      // 外部渲染器收到同一份差分帧后自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
+      this.#placeCaret();
+      this.#syncOverlay();
+    }
     this.#scheduleRender();
   }
 
@@ -415,7 +426,36 @@ class View implements TerminalView {
       palette: colors.palette ?? [],
       cursorStyle,
       focused: this.#focused,
+      cursorBlink: this.#appearance.cursorBlink,
+      selectionBackground: wasmColor(theme.selectionBackground ?? DEFAULT_SELECTION_BACKGROUND),
+      selectionForeground: wasmColor(theme.selectionForeground ?? DEFAULT_SELECTION_FOREGROUND),
     });
+  }
+
+  /** 把交互图层（选区、链接、滚动条、预编辑、回看历史）推给外部渲染器；与上次一样就不推。 */
+  #syncOverlay() {
+    const target = this.#externalRenderer;
+    if (!target) return;
+    const { width, height } = this.#renderer.getMetrics();
+    const cursor = this.#terminal.getCursor();
+    const next = buildOverlay({
+      terminal: this.#terminal,
+      cols: this.#cols,
+      rows: this.#rows,
+      offset: this.#offset,
+      cellWidth: width,
+      cellHeight: height,
+      ...this.#pointer.layers(),
+      scrollbarOpacity: this.#scrollbarOpacity,
+      preedit: this.#preedit && {
+        value: this.#preedit,
+        col: cursor.x,
+        row: cursor.y + this.#offset,
+      },
+    });
+    if (this.#overlay && sameOverlay(this.#overlay, next)) return;
+    this.#overlay = next;
+    target.overlay(next);
   }
 
   getScroll(): TerminalScroll {
@@ -524,11 +564,13 @@ class View implements TerminalView {
   #compositionUpdate(preedit: Preedit) {
     this.#preedit = preedit;
     this.#placeCaret();
+    this.#syncOverlay();
   }
 
   #compositionEnd() {
     this.#preedit = null;
     this.#preeditOverlay.hide();
+    this.#syncOverlay();
   }
 
   #onFocusChange = () => {
@@ -618,8 +660,10 @@ class View implements TerminalView {
 
   #draw() {
     if (this.#externalRenderer) {
-      // 画面由外部渲染器在 Worker 里画；主线程只让输入框跟住光标。
+      // 画面由外部渲染器在 Worker 里画；主线程只让输入框跟住光标，并把交互图层推过去（光标闪烁也归渲染器）。
+      this.#scrollbarOpacity = this.#pointer.scrollbarFrame().opacity;
       this.#placeCaret();
+      this.#syncOverlay();
       return;
     }
     const terminal = this.#terminal;
@@ -647,7 +691,8 @@ class View implements TerminalView {
       width,
       height,
     });
-    if (this.#preedit) {
+    // 有外部渲染器时预编辑串由它画在光标格（图层），不用 DOM 覆盖层。
+    if (this.#preedit && !this.#externalRenderer) {
       this.#preeditOverlay.show(this.#preedit, {
         col: cursor.x,
         row: cursor.y + this.#offset,
@@ -667,6 +712,9 @@ class View implements TerminalView {
 /** ghostty-web 渲染器的默认底色与光标色（主题没给时，外部渲染器用同样的值）。 */
 const DEFAULT_BACKGROUND = "#1e1e1e";
 const DEFAULT_CURSOR = "#ffffff";
+/** ghostty-web 渲染器的默认选区色。 */
+const DEFAULT_SELECTION_BACKGROUND = "#d4d4d4";
+const DEFAULT_SELECTION_FOREGROUND = "#1e1e1e";
 
 /** 隐藏终端停止输出多久后预画一帧。 */
 const PREPARE_QUIET_MS = 300;

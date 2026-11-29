@@ -1,8 +1,8 @@
 import type { Preedit } from "./backend.ts";
-import { graphemeCells } from "./cell-width.ts";
+import { layoutPreedit } from "./preedit-layout.ts";
 
 // 预编辑覆盖层：把输入法的预编辑串画在光标处，盖在后面的格子上，不推开已有内容。
-// 每个字素按格子绝对定位（宽字符 2 格），超出行尾折到下一行行首；容器裁到终端画面范围，
+// 每个字素按格子绝对定位（布局见 preedit-layout.ts）；容器裁到终端画面范围，
 // 不产生横向滚动，也不撑大页面。
 
 /** ghostty-web CanvasRenderer 的默认前景、背景，主题没给时与画面一致。 */
@@ -22,8 +22,6 @@ export interface PreeditLayout {
   readonly foreground: string | undefined;
   readonly background: string | undefined;
 }
-
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 export class PreeditOverlay {
   readonly #container: HTMLDivElement;
@@ -59,21 +57,10 @@ export class PreeditOverlay {
     } satisfies Partial<CSSStyleDeclaration>);
 
     const cells: HTMLSpanElement[] = [];
-    let col = layout.col;
-    let row = layout.row;
-    for (const { segment, index } of segmenter.segment(preedit.text)) {
-      const width = graphemeCells(segment);
-      if (col + width > layout.cols) {
-        col = 0;
-        row += 1;
-      }
+    for (const { text, col, row, width, selected } of layoutPreedit(preedit, layout)) {
       // 输入法选中的分节反色显示，其余为终端前景色加下划线。
-      const selected =
-        preedit.selectionStart < preedit.selectionEnd &&
-        index >= preedit.selectionStart &&
-        index < preedit.selectionEnd;
       const cell = document.createElement("span");
-      cell.textContent = segment;
+      cell.textContent = text;
       Object.assign(cell.style, {
         position: "absolute",
         left: `${col * layout.cellWidth}px`,
@@ -92,7 +79,6 @@ export class PreeditOverlay {
         boxShadow: `inset 0 -2px 0 ${selected ? background : foreground}`,
       } satisfies Partial<CSSStyleDeclaration>);
       cells.push(cell);
-      col += width;
     }
     container.replaceChildren(...cells);
   }

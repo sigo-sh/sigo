@@ -186,6 +186,11 @@ impl Grid {
         self.full = true;
     }
 
+    /// 驻留一段字素簇，得到与差分帧里的格子同一套键（交互图层的历史行、预编辑串用，SIGO-185）。
+    pub fn intern_text(&mut self, text: &str) -> TextKey {
+        self.intern(text)
+    }
+
     fn intern(&mut self, text: &str) -> TextKey {
         let mut chars = text.chars();
         match (chars.next(), chars.next()) {
