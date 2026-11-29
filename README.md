@@ -215,6 +215,18 @@ pnpm --filter @sigo/desktop start
 
 桌面主进程不持有任何环境状态，只负责窗口、标题栏、菜单快捷键、托盘、开机自启、深链、系统通知、托管 Companion 和桌面的账号会话；终端、Inbox、设备管理、core 选择这些都由 Companion 提供，桌面窗口和本机浏览器拿到的是同一份（[ADR-0014](./docs/adr/0014-one-environment-service-per-computer.md)）。
 
+### 终端 Host（原生模块）
+
+桌面在另一个 utility process（`Sigo Terminal Host`）里加载终端 Host：Rust 模块经 napi-rs 链接原生 libghostty-vt，Ghostty 提交与 herdr-core 锁定一致（`packages/terminal-host/ghostty.json`）。页面每次加载时主进程把一条 MessagePort 经 preload 交给页面，之后终端数据只在这条端口上走（[ADR-0017](./docs/adr/0017-terminal-host-owns-terminal-state.md)）。握手结果打在开发者工具控制台：`终端 Host 0.1.0，Ghostty 1.3.2-dev（<提交>），libghostty-vt 0.1.0-dev ReleaseFast，协议 0`，或「终端 Host 不可用：<原因>」。
+
+`pnpm build` 按本机工具链选一条路：
+
+- **装了 Zig 0.16 和 Rust（cargo）**：下载并校验锁定的 Ghostty 源码（缓存在 `~/.cache/sigo/ghostty/`，`XDG_CACHE_HOME` 优先），本地编出 `packages/terminal-host/dist/native/<平台>-<架构>/terminal-host.node`。macOS 用 `brew install zig@0.16`（keg-only，构建脚本会在 Homebrew 目录里找到它）或设 `ZIG=<zig 路径>`；Rust 用 rustup 装 stable，带 rustfmt 与 clippy。
+- **没装 Zig（干净环境）**：照常执行上面的 `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm --filter @sigo/desktop start` 即可启动桌面。构建会按 `packages/terminal-host/prebuilds.json` 从 GitHub Release 下载本平台预编译包（mac arm64/x64、Linux x64、Windows x64），校验 sha256 后放进被忽略的 `packages/terminal-host/prebuilds/`。本平台还没有发布或离线时，构建提示「终端 Host 不可用，桌面照常运行」，桌面能正常启动，控制台报不可用的原因，终端走现有链路。装了 Zig 也想用预编译包时设 `SIGO_TERMINAL_HOST_PREBUILT=1`；预编译包放在镜像或本地目录时用 `SIGO_TERMINAL_HOST_PREBUILD_BASE=<地址或目录>`（目录结构 `<release>/terminal-host-<平台>-<架构>.node`）。
+- 运行时也可用 `SIGO_TERMINAL_HOST_NATIVE=<.node 路径>` 指定模块，优先于以上两者。
+
+`pnpm check` 包含终端 Host 的 Rust 质量门（`pnpm rust:check`：`cargo fmt --check`、clippy 拒绝警告、`cargo test`）；没装 Zig 时只跑 fmt 并说明跳过了哪些，CI 要求装齐。发布预编译包：手动运行 `Terminal Host prebuilds` 工作流并填 release（如 `terminal-host-v0.1.0`），再把它打印的各平台 sha256 写进 `prebuilds.json`。
+
 在有图形会话的环境中，可用真实 core 跑桌面端到端验收。测试会创建并停止隔离的 core。
 
 ```sh

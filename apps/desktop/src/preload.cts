@@ -7,6 +7,16 @@ function readArgument(prefix: string) {
   return process.argv.find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 }
 
+// 终端 Host 端口（ADR-0017）：contextBridge 传不了 MessagePort，主进程发来的端口经 window.postMessage 转进页面
+// （同一个窗口，Electron 文档里隔离上下文的做法）。页面按 `sigo` 标记认领。
+// preload 的类型环境没有 DOM，这里只声明用到的 window.postMessage。
+const page = globalThis as typeof globalThis & {
+  postMessage(message: unknown, targetOrigin: string, transfer: readonly unknown[]): void;
+};
+electron.ipcRenderer.on("terminal-host-port", (event) => {
+  page.postMessage({ sigo: "terminal-host-port" }, "*", [...event.ports]);
+});
+
 electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   // 账号服务 origin（未配置时缺省）与这台电脑的名字：渲染进程经中继打开账号下其他电脑时用（SIGO-167）。
   service: readArgument("--sigo-service=") ?? null,
@@ -18,6 +28,10 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     const notify = (_event: unknown, id: unknown) => listener(id);
     electron.ipcRenderer.on("workbench-shortcut", notify);
     return () => electron.ipcRenderer.off("workbench-shortcut", notify);
+  },
+  // 终端 Host：向主进程要一条端口，端口随后以 `{sigo: "terminal-host-port"}` 消息投到 window（见上）。
+  terminalHost: {
+    connect: (): void => electron.ipcRenderer.send("terminal-host-connect"),
   },
   // 账号：渲染进程只拿到展示状态，会话 token 留在主进程。
   account: (): Promise<unknown> => electron.ipcRenderer.invoke("account-state"),

@@ -5,7 +5,8 @@ permissions:
 jobs:
   ci-ok:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 首次要用 Zig 编 libghostty-vt、cargo 编 Host（无缓存约几分钟）。
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -14,6 +15,13 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # 终端 Host（ADR-0017）：Zig 0.16 编 libghostty-vt，cargo 编 napi 模块；CI 缺工具链时构建与 rust:check 直接失败。
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       # webkit 供 @sigo/terminal-view 的 Vitest browser mode（接缝 A 覆盖 Safari 事件顺序）。
       - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm check
@@ -29,6 +37,13 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # 终端 Host（ADR-0017）：Zig 0.16 编 libghostty-vt，cargo 编 napi 模块；CI 缺工具链时构建与 rust:check 直接失败。
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - run: pnpm exec playwright install --with-deps chromium
       # Ubuntu 24.04 的 AppArmor 默认禁止非特权 user namespace，Electron 沙箱起不来。
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

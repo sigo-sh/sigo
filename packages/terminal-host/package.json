@@ -1,0 +1,24 @@
+{
+  "name": "@sigo/terminal-host",
+  "version": "0.1.0",
+  "private": true,
+  "description": "终端 Host：Rust + 原生 libghostty-vt（napi-rs），在 Electron utilityProcess 里持有终端状态（SIGO-175，ADR-0017）。contract 与 client React-free（client 是渲染端接端口的流程）；node 只在 Node / Electron utilityProcess 里用。",
+  "type": "module",
+  "exports": {
+    "./client": "./dist/client.js",
+    "./contract": "./dist/contract.js",
+    "./node": "./dist/node.js"
+  },
+  "scripts": {
+    "build": "tsdown && node scripts/build.ts",
+    "types:check": "tsc --noEmit",
+    "rust:check": "node scripts/rust-check.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@sigo/typescript-config": "workspace:*",
+    "@types/node": "^24.0.0"
+  }
+}
