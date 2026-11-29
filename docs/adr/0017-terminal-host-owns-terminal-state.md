@@ -155,4 +155,4 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - 本机构建与 `pnpm check` 的 Rust 部分（fmt、clippy、cargo test）需要 Zig 0.16 与 cargo；没装时 `rust:check` 只跑 fmt 并说明跳过了什么，CI 一律要求装齐。
 - 第一次发布预编译包之前，没有 Zig 的贡献者拿到的是「Host 不可用」：SIGO-183 起桌面不再有旧链路，这时桌面打不开终端；SIGO-189 起浏览器与经中继的工作台也经 Companion 内嵌的同一个原生模块取差分，SIGO-187 删了带输出查看流的退路，所以它们同样报「终端 Host 不可用」（手机端不受影响）。发布后更新 `prebuilds.json` 即可。
 - 冷恢复不再需要渲染端回放：Host 持有状态，切回时直接给整屏快照，ADR-0015 中回放边界的待办随之简化（SIGO-179 起落地）。
-- 渲染端只画不解析之后，画面由 Rust + wgpu 渲染器在 Worker 里画（[ADR-0018](./0018-rust-wgpu-terminal-renderer.md)）；macOS 原生画布原型不采用（[ADR-0019](./0019-macos-native-canvas-prototype.md)），桌面与 Web 共用本 ADR 的差分帧。
+- 渲染端只画不解析之后，画面由 Rust + wgpu 渲染器在 Worker 里画（[ADR-0018](./0018-rust-wgpu-terminal-renderer.md)）；macOS 原生画布原型不采用（[ADR-0019](./0019-macos-native-canvas-prototype.md)），桌面与 Web 共用本 ADR 的差分帧。SIGO-175 各阶段退出标准的实测结果与剩余差距见 [终端 Host 与 Rust 渲染器重构的收口结果](../research/terminal-host-renderer-outcome.md)。
