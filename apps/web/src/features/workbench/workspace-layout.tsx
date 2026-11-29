@@ -184,12 +184,12 @@ function CoreWorkspace({
     tab && (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root));
   const focusedNode = tab && focused ? findPane(tab.root, focused) : undefined;
   const limits = retainedTabLimits[client.target.via];
-  const { panels, forget, recordCanvasBytes, pageVisible } = useRetainedTabs(
+  const { panels, forget, recordCanvasBytes, pageVisible, duration, warming } = useRetainedTabs(
     spaces,
     space,
     tab,
-    coreLink.lost ? 0 : limits.panes,
-    limits.bytes,
+    limits,
+    coreLink.lost,
   );
 
   function select(next: TabSelection) {
@@ -452,11 +452,12 @@ function CoreWorkspace({
       )}
       {edit.data?.obsolete && <p role="status">布局已在别的设备上改动，请重新选择窗格或标签。</p>}
       {layout.data && !space && <p className="workspace-empty">这台电脑上还没有 Space。</p>}
-      {panels.map(({ space, tab, visible }) => (
+      {panels.map(({ space, tab, visible, retainCanvas }) => (
         <WorkspaceTabPanel
           key={`${space.id}:${tab.id}`}
           visible={visible}
-          duration={limits.duration}
+          warming={visible && warming}
+          duration={duration}
           density={paneDensity(paneIds(tab.root).length)}
           onExpire={() => forget(space.id, tab.id)}
           onHiddenCost={(bytes) => recordCanvasBytes(space.id, tab.id, bytes)}
@@ -485,6 +486,7 @@ function CoreWorkspace({
                   paneId={node.id}
                   expanded={visible && expanded === node.id}
                   visible={visible && pageVisible}
+                  retainCanvas={retainCanvas}
                   discardHidden={visible ? undefined : () => forget(space.id, tab.id)}
                   onFocus={() => focusPane(node.id)}
                   onToggleExpand={() => expand(expanded ? undefined : node.id)}
@@ -505,6 +507,7 @@ function CoreWorkspace({
 
 function WorkspaceTabPanel({
   visible,
+  warming,
   duration,
   density,
   onExpire,
@@ -512,7 +515,10 @@ function WorkspaceTabPanel({
   children,
 }: {
   visible: boolean;
-  duration: number;
+  /** 后台还在分批预热其余标签；只写在可见标签上，供验收量启动预热时间。 */
+  warming: boolean;
+  /** 隐藏多久后回收；预热模式下不按时间回收。 */
+  duration: number | undefined;
   density: ReturnType<typeof paneDensity>;
   onExpire: () => void;
   onHiddenCost: (bytes: number) => void;
@@ -522,17 +528,37 @@ function WorkspaceTabPanel({
   const recordCost = useEffectEvent(onHiddenCost);
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (visible) return;
-    const canvases = host.current?.querySelectorAll("canvas");
-    if (canvases)
-      recordCost(
-        Array.from(canvases).reduce((sum, canvas) => sum + canvas.width * canvas.height * 4, 0),
-      );
-    const timer = setTimeout(() => expire(), duration);
-    return () => clearTimeout(timer);
+    const element = host.current;
+    if (visible || !element) return;
+    // 隐藏期间画布还会挂上（预热的标签）或改尺寸：按实际画布像素记开销，供后台预算使用。
+    // 释放了像素的画布（宽高为 0）量不出真实开销，这时沿用上次的记录。
+    const measure = () => {
+      const canvases = Array.from(element.querySelectorAll("canvas"));
+      if (canvases.some((canvas) => canvas.width === 0)) return;
+      recordCost(canvases.reduce((sum, canvas) => sum + canvas.width * canvas.height * 4, 0));
+    };
+    measure();
+    const observer = new MutationObserver(measure);
+    observer.observe(element, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["width", "height"],
+    });
+    const timer = duration === undefined ? undefined : setTimeout(() => expire(), duration);
+    return () => {
+      observer.disconnect();
+      clearTimeout(timer);
+    };
   }, [visible, duration]);
   return (
-    <div ref={host} className="workspace-tree" hidden={!visible} data-panes={density}>
+    <div
+      ref={host}
+      className="workspace-tree"
+      hidden={!visible}
+      data-panes={density}
+      data-warming={warming || undefined}
+    >
       {children}
     </div>
   );
@@ -576,6 +602,7 @@ function WorkspacePane({
   inbox,
   focused,
   visible,
+  retainCanvas,
   discardHidden,
   paneId,
   expanded,
@@ -597,6 +624,8 @@ function WorkspacePane({
   inbox: readonly InboxEntry[];
   focused: boolean;
   visible: boolean;
+  /** 隐藏时是否保留画布像素（后台预算决定）。 */
+  retainCanvas: boolean;
   discardHidden: (() => void) | undefined;
   /** 布局里的窗格 id：新建终端后由 requestPaneFocus 把焦点交给它。 */
   paneId: string;
@@ -707,6 +736,7 @@ function WorkspacePane({
       frame={frame}
       cardFocused={focused}
       visible={visible}
+      retainCanvas={retainCanvas}
       discardHidden={discardHidden}
       exited={exited}
       paneId={paneId}

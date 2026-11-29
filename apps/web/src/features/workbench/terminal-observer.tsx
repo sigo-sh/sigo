@@ -64,6 +64,9 @@ import { workbenchLink } from "./workbench-links.ts";
 
 type ViewStatus = PaneConnection;
 
+/** 建流后多久内的输出算回放，不计入隐藏窗格的后台输出量。 */
+const REPLAY_GRACE_MS = 2000;
+
 /**
  * 交给窗格框的几项：core 实际的行列（还没收到尺寸时没有）、控制胶囊，以及远端电脑失联时的失联条
  * （DeskStatePanes，放在窗格底部）。
@@ -140,6 +143,7 @@ export function TerminalObserver({
   paneId,
   onViewers,
   visible = true,
+  retainCanvas = true,
   discardHidden,
 }: {
   reference: TerminalReference;
@@ -168,6 +172,8 @@ export function TerminalObserver({
   /** 在场投影（SIGO-115）：除了本机这一方，此刻还有谁开着这个终端；断开或卸下时报空。 */
   onViewers?: (viewers: readonly ControlHolder[]) => void;
   visible?: boolean;
+  /** 隐藏时是否保留画布像素；后台预算装不下时只留仿真状态和查看流。 */
+  retainCanvas?: boolean;
   discardHidden?: (() => void) | undefined;
 }) {
   const { environmentId, coreId, address } = reference;
@@ -423,6 +429,10 @@ export function TerminalObserver({
     applyControl(viewer, event);
   });
   const visibilityAtMount = useEffectEvent(() => visible);
+  const retainCanvasAtMount = useEffectEvent(() => retainCanvas);
+  useEffect(() => {
+    connection.current?.terminal?.setRetainCanvas(retainCanvas);
+  }, [retainCanvas]);
   const expireHidden = useEffectEvent((viewer: ViewerConnection) => {
     if (discardHidden) discardHidden();
     else viewer.reconnectOnShow = true;
@@ -566,6 +576,7 @@ export function TerminalObserver({
         container?.style.setProperty("--surface-terminal", surface);
       }
       viewer.terminal = view;
+      view.setRetainCanvas(retainCanvasAtMount());
       view.setVisible(viewer.visible);
       // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
       // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
@@ -602,6 +613,8 @@ export function TerminalObserver({
       if (signal.aborted) return;
       let hiddenBytes = 0;
       let hiddenSince = 0;
+      // 建流后的回放（长历史）不计入后台输出量：预热的隐藏窗格一建流就会收到整段历史。
+      const replayUntil = performance.now() + REPLAY_GRACE_MS;
       for await (const event of terminalEvents(
         client,
         { environmentId, coreId, address },
@@ -624,7 +637,7 @@ export function TerminalObserver({
           else mount(element, engine, grid);
         } else {
           if (!terminal) throw new Error("Missing initial terminal size.");
-          if (!viewer.visible) {
+          if (!viewer.visible && performance.now() >= replayUntil) {
             const now = performance.now();
             if (now - hiddenSince >= 1000) {
               hiddenBytes = 0;

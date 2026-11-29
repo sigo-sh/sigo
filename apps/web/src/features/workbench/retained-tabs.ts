@@ -1,15 +1,44 @@
 import type { LayoutDocument, LayoutNode } from "@sigo/layout/contract";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 type Space = LayoutDocument["spaces"][number];
 type Tab = Space["tabs"][number];
-type TabKey = { spaceId: string; tabId: string; canvasBytes?: number };
+export type TabKey = { spaceId: string; tabId: string };
 const BUFFER_BYTES_PER_PANE = 4 * 1024 * 1024;
 
+/**
+ * 后台保留预算（ADR-0015）。`recent` 只保留最近看过的标签，按 `duration` 回收；
+ * `prewarm` 是 SIGO-174 的原型：进入 core 后把其余标签分批挂到后台，不按时间回收，只按预算和后台输出量回收。
+ */
 export const retainedTabLimits = {
-  local: { panes: 12, bytes: 128 * 1024 * 1024, duration: 30_000 },
-  relay: { panes: 8, bytes: 96 * 1024 * 1024, duration: 10_000 },
+  local: {
+    panes: 12,
+    bytes: 128 * 1024 * 1024,
+    duration: 30_000,
+    prewarm: { panes: 48, bytes: 256 * 1024 * 1024 },
+  },
+  relay: { panes: 8, bytes: 96 * 1024 * 1024, duration: 10_000, prewarm: undefined },
 } as const;
+
+export type RetainedTabLimits = (typeof retainedTabLimits)[keyof typeof retainedTabLimits];
+
+/**
+ * 预热原型的开关（SIGO-174）：本浏览器 localStorage 里写 `prewarm` 才启用，默认仍是只复用最近标签的热切换。
+ * 原型在 hc 默认 200×120 的终端上首次切入 p95 未达到 50 ms 门槛（瓶颈记在票的证据里），达标前不替换默认策略。
+ */
+const RETENTION_KEY = "sigo:debug:tab-retention";
+
+function readRetention(): "recent" | "prewarm" {
+  try {
+    return localStorage.getItem(RETENTION_KEY) === "prewarm" ? "prewarm" : "recent";
+  } catch {
+    return "recent";
+  }
+}
+
+function costKey({ spaceId, tabId }: TabKey) {
+  return JSON.stringify([spaceId, tabId]);
+}
 
 function sameTab(a: TabKey | undefined, b: TabKey | undefined) {
   return a?.spaceId === b?.spaceId && a?.tabId === b?.tabId;
@@ -21,6 +50,97 @@ function paneCount(node: LayoutNode): number {
   return 1;
 }
 
+/** 预热顺序：当前 Space 的标签在前，其余 Space 按布局顺序。 */
+export function prewarmOrder(spaces: readonly Space[], spaceId: string | undefined): TabKey[] {
+  const ordered = [
+    ...spaces.filter(({ id }) => id === spaceId),
+    ...spaces.filter(({ id }) => id !== spaceId),
+  ];
+  return ordered.flatMap((space) =>
+    space.tabs.map((tab) => ({ spaceId: space.id, tabId: tab.id })),
+  );
+}
+
+export interface RetainedPlan {
+  /** `retainCanvas`：隐藏时是否保留画布像素；超出字节预算的后台标签只留仿真状态和查看流。 */
+  panels: { space: Space; tab: Tab; visible: boolean; warm: boolean; retainCanvas: boolean }[];
+  /** 仍在预算内的最近标签（下一轮的历史）。 */
+  recent: TabKey[];
+}
+
+/**
+ * 决定挂载哪些标签：选中的标签总是可见；后台先放最近看过的，再放预热标签，整标签计入窗格数与字节预算。
+ * 被后台输出量回收过的标签不再预热，等用户真正看过再说。
+ */
+export function planRetainedTabs({
+  spaces,
+  selected,
+  candidates,
+  warm,
+  discarded,
+  canvasBytes,
+  maxPanes,
+  maxBytes,
+}: {
+  spaces: readonly Space[];
+  selected: TabKey | undefined;
+  candidates: readonly TabKey[];
+  warm: readonly TabKey[];
+  discarded: readonly TabKey[];
+  /** 各标签实测的画布字节（还没量到的按 0）。 */
+  canvasBytes: (key: TabKey) => number;
+  maxPanes: number;
+  maxBytes: number;
+}): RetainedPlan {
+  const panels: RetainedPlan["panels"] = [];
+  const recent: TabKey[] = [];
+  const owner = (key: TabKey) => {
+    const space = spaces.find(({ id }) => id === key.spaceId);
+    const tab = space?.tabs.find(({ id }) => id === key.tabId);
+    return space && tab ? { space, tab } : undefined;
+  };
+  const current = selected && owner(selected);
+  if (current) panels.push({ ...current, visible: true, warm: false, retainCanvas: true });
+  let remaining = maxPanes;
+  let remainingBytes = maxBytes;
+  const seen: TabKey[] = selected ? [selected] : [];
+  const hidden = [
+    ...candidates.map((entry) => ({ entry, warm: false })),
+    ...warm
+      .filter((entry) => !discarded.some((gone) => sameTab(gone, entry)))
+      .map((entry) => ({ entry, warm: true })),
+  ];
+  // 第一轮按窗格数和状态预留挑出要挂的后台标签；第二轮再把剩下的字节按同一顺序分给画布像素，
+  // 免得前面标签的大画布把后面标签的状态挤掉。
+  const mounted: { found: { space: Space; tab: Tab }; entry: TabKey; warm: boolean }[] = [];
+  if (remaining > 0)
+    for (const { entry, warm: isWarm } of hidden) {
+      if (seen.some((key) => sameTab(key, entry))) continue;
+      seen.push(entry);
+      const found = owner(entry);
+      if (!found) continue;
+      const panes = paneCount(found.tab.root);
+      const state = panes * BUFFER_BYTES_PER_PANE;
+      if (panes > remaining || state > remainingBytes) {
+        // 最近标签按使用顺序回收：放不下的这个及更早的都不留。预热标签只是跳过，后面更小的还能放。
+        if (isWarm) continue;
+        break;
+      }
+      remaining -= panes;
+      remainingBytes -= state;
+      if (!isWarm) recent.push(entry);
+      mounted.push({ found, entry, warm: isWarm });
+    }
+  for (const { found, entry, warm: isWarm } of mounted) {
+    // 画布装不下的标签只留仿真状态，切回时重新分配画布。
+    const canvas = canvasBytes(entry);
+    const retainCanvas = canvas <= remainingBytes;
+    if (retainCanvas) remainingBytes -= canvas;
+    panels.push({ ...found, visible: false, warm: isWarm, retainCanvas });
+  }
+  return { panels, recent };
+}
+
 function subscribeVisibility(change: () => void) {
   document.addEventListener("visibilitychange", change);
   return () => document.removeEventListener("visibilitychange", change);
@@ -29,65 +149,92 @@ function subscribeVisibility(change: () => void) {
 const readVisibility = () => !document.hidden;
 const serverVisibility = () => true;
 
+/** 空闲时推进一步；WebKit 没有 requestIdleCallback 时退回下一轮宏任务。 */
+function whenIdle(step: () => void) {
+  if (typeof requestIdleCallback === "function") {
+    const handle = requestIdleCallback(step, { timeout: 100 });
+    return () => cancelIdleCallback(handle);
+  }
+  const handle = setTimeout(step, 16);
+  return () => clearTimeout(handle);
+}
+
 export function useRetainedTabs(
   spaces: readonly Space[],
   space: Space | undefined,
   tab: Tab | undefined,
-  maxHiddenPanes: number,
-  maxHiddenBytes: number,
+  limits: RetainedTabLimits,
+  suspended: boolean,
 ) {
   const selected = space && tab ? { spaceId: space.id, tabId: tab.id } : undefined;
+  const [retention] = useState(readRetention);
+  const prewarm = retention === "prewarm" ? limits.prewarm : undefined;
   const [history, setHistory] = useState<{ current: TabKey | undefined; recent: TabKey[] }>({
     current: selected,
     recent: [],
   });
+  // 预热按标签逐个推进：首帧只挂选中的标签，空闲时每次多挂一个，避免进入 core 时一次建满所有查看流。
+  const [warmed, setWarmed] = useState(0);
+  const [discarded, setDiscarded] = useState<TabKey[]>([]);
+  const [costs, setCosts] = useState<ReadonlyMap<string, number>>(() => new Map());
   const changed = !sameTab(history.current, selected);
   const candidates =
     changed && history.current ? [history.current, ...history.recent] : history.recent;
 
   const pageVisible = useSyncExternalStore(subscribeVisibility, readVisibility, serverVisibility);
+  const active = pageVisible && !suspended;
+  // 页面进入后台或 core 断开时后台全部卸掉；回来后重新分批预热。
+  if (!active && warmed > 0) setWarmed(0);
+  if (changed && selected && discarded.some((entry) => sameTab(entry, selected)))
+    setDiscarded(discarded.filter((entry) => !sameTab(entry, selected)));
+
+  const order = prewarm ? prewarmOrder(spaces, space?.id) : [];
+  const plan = planRetainedTabs({
+    spaces,
+    selected,
+    candidates,
+    warm: order.slice(0, warmed),
+    discarded,
+    canvasBytes: (key) => costs.get(costKey(key)) ?? 0,
+    maxPanes: active ? (prewarm?.panes ?? limits.panes) : 0,
+    maxBytes: prewarm?.bytes ?? limits.bytes,
+  });
+  const warming = active && warmed < order.length;
+  useEffect(() => {
+    if (!warming) return;
+    return whenIdle(() => setWarmed((count) => count + 1));
+  }, [warming, warmed]);
 
   function forget(spaceId: string, tabId: string) {
+    const key = { spaceId, tabId };
     setHistory((previous) => ({
       ...previous,
-      recent: previous.recent.filter((entry) => !sameTab(entry, { spaceId, tabId })),
+      recent: previous.recent.filter((entry) => !sameTab(entry, key)),
     }));
+    if (prewarm)
+      setDiscarded((previous) =>
+        previous.some((entry) => sameTab(entry, key)) ? previous : [...previous, key],
+      );
   }
 
   function recordCanvasBytes(spaceId: string, tabId: string, canvasBytes: number) {
-    setHistory((previous) => {
-      const entry = previous.recent.find((candidate) => sameTab(candidate, { spaceId, tabId }));
-      if (!entry || entry.canvasBytes === canvasBytes) return previous;
-      return {
-        ...previous,
-        recent: previous.recent.map((candidate) =>
-          candidate === entry ? { ...entry, canvasBytes } : candidate,
-        ),
-      };
-    });
+    const key = costKey({ spaceId, tabId });
+    setCosts((previous) =>
+      previous.get(key) === canvasBytes ? previous : new Map(previous).set(key, canvasBytes),
+    );
   }
 
-  const panels: { space: Space; tab: Tab; visible: boolean }[] = [];
-  const recent: TabKey[] = [];
-  if (space && tab) panels.push({ space, tab, visible: true });
-  let remaining = maxHiddenPanes;
-  let remainingBytes = maxHiddenBytes;
-  if (pageVisible && remaining > 0)
-    for (const entry of candidates) {
-      if (sameTab(entry, selected)) continue;
-      const owner = spaces.find(({ id }) => id === entry.spaceId);
-      const hiddenTab = owner?.tabs.find(({ id }) => id === entry.tabId);
-      if (!owner || !hiddenTab) continue;
-      const panes = paneCount(hiddenTab.root);
-      remaining -= panes;
-      remainingBytes -= panes * BUFFER_BYTES_PER_PANE + (entry.canvasBytes ?? 0);
-      if (remaining < 0 || remainingBytes < 0) break;
-      recent.push(entry);
-      panels.push({ space: owner, tab: hiddenTab, visible: false });
-    }
-  if (changed || history.recent.length !== recent.length) {
+  if (changed || history.recent.length !== plan.recent.length) {
     const current = candidates.find((entry) => sameTab(entry, selected)) ?? selected;
-    setHistory({ current, recent });
+    setHistory({ current, recent: plan.recent });
   }
-  return { panels, forget, recordCanvasBytes, pageVisible };
+  return {
+    panels: plan.panels,
+    forget,
+    recordCanvasBytes,
+    pageVisible,
+    /** 预热模式下后台标签不按时间回收。 */
+    duration: prewarm ? undefined : limits.duration,
+    warming: prewarm ? warming : false,
+  };
 }
