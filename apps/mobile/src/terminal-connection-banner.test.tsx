@@ -1,0 +1,94 @@
+import { act, type ReactElement } from "react";
+import { createRoot, type Root, type TestInstance } from "test-renderer";
+import { describe, expect, it, vi } from "vitest";
+
+import { lastFrameClock, TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
+
+vi.mock("react-native", () => ({
+  ActivityIndicator: "ActivityIndicator",
+  Pressable: "Pressable",
+  Text: "Text",
+  View: "View",
+}));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("./platform/theme/useThemeColors.ts", () => ({
+  useThemeColors: () => ({
+    statusAttention: "#ATTENTION",
+    fg: "#FG",
+    fgMuted: "#MUTED",
+    fgDisabled: "#DISABLED",
+  }),
+}));
+
+function render(node: ReactElement): Root {
+  const renderer = createRoot({ textComponentTypes: ["Text"] });
+  act(() => renderer.render(node));
+  return renderer;
+}
+
+function byTestID(renderer: Root, testID: string): TestInstance {
+  const matches = renderer.container.queryAll((element) => element.props.testID === testID);
+  expect(matches).toHaveLength(1);
+  return matches[0] as TestInstance;
+}
+
+function textOf(node: TestInstance): string {
+  return node.children.map((child) => (typeof child === "string" ? child : textOf(child))).join("");
+}
+
+const LAST_FRAME = new Date(2026, 10, 30, 9, 7, 0).getTime();
+
+describe("TerminalConnectionBanner", () => {
+  it("断流时用真实最后更新时间，并给出「重连」", () => {
+    const renderer = render(
+      <TerminalConnectionBanner kind="disconnected" lastFrameAt={LAST_FRAME} onRetry={vi.fn()} />,
+    );
+    expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain(
+      "连接中断，正在重连",
+    );
+    expect(textOf(byTestID(renderer, "terminal-connection-detail"))).toBe(
+      `显示的是 ${lastFrameClock(LAST_FRAME)} 的最后画面`,
+    );
+    expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain("重连");
+  });
+
+  it("首次连接失败没有旧画面时如实说明，不编造时间", () => {
+    const renderer = render(<TerminalConnectionBanner kind="disconnected" onRetry={vi.fn()} />);
+    expect(textOf(byTestID(renderer, "terminal-connection-detail"))).toBe(
+      "还没有收到可保留的终端画面。",
+    );
+  });
+
+  it("终端失效不冒充普通重连；有 Spaces 入口时优先回 Spaces", () => {
+    const onSpaces = vi.fn();
+    const onRetry = vi.fn();
+    const renderer = render(
+      <TerminalConnectionBanner kind="unavailable" onRetry={onRetry} onSpaces={onSpaces} />,
+    );
+    const banner = byTestID(renderer, "terminal-connection-banner");
+    expect(textOf(banner)).toContain("终端链接已失效");
+    expect(textOf(banner)).not.toContain("连接中断");
+    const action = byTestID(renderer, "terminal-connection-banner-button");
+    act(() => (action.props.onPress as () => void)());
+    expect(onSpaces).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it("正在重新连接时按钮转圈且不可重复点按", () => {
+    const onRetry = vi.fn();
+    const renderer = render(
+      <TerminalConnectionBanner
+        kind="disconnected"
+        lastFrameAt={LAST_FRAME}
+        reconnecting
+        onRetry={onRetry}
+      />,
+    );
+    const banner = byTestID(renderer, "terminal-connection-banner");
+    expect(textOf(banner)).toContain("正在重新连接…");
+    const action = byTestID(renderer, "terminal-connection-banner-button");
+    expect(action.props.disabled).toBe(true);
+    expect(action.props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+});

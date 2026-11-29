@@ -119,7 +119,8 @@ function TerminalScreen({
 
   return active ? (
     <TerminalObserver
-      key={`${resume}:${attempt}`}
+      // 重连不换 key：保留原生终端里的最后一帧；attempt 只作为重新建立观察流的口令。
+      key={resume}
       link={link}
       environment={relayConnectionFor(link.service, link.environmentId)}
       title={title}
@@ -136,6 +137,7 @@ function TerminalScreen({
       // 电脑由账号代签接入；被拒时说明原因。
       onAccessRequired={(reason) => setRefusal(reason ?? "grant_rejected")}
       onRetry={() => setAttempt((current) => current + 1)}
+      reconnectToken={attempt}
       keyboardInput={keyboardInput}
     />
   ) : (
