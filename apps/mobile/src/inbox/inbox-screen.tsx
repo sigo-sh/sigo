@@ -226,6 +226,7 @@ export function InboxScreen({
   }
 
   const context: RowContext = {
+    service,
     computers: view.computers,
     now,
     disabled: verification.verifying,

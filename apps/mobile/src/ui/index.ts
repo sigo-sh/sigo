@@ -133,9 +133,8 @@ export { SwipeTabs, type SwipeTabSpec } from "./patterns/swipe-tabs/SwipeTabs.ts
 export { ActionCard } from "./patterns/action-card/ActionCard.tsx";
 export { ListItem, useListItemInsets } from "./patterns/list-item/ListItem.tsx";
 export { ListSectionHeader } from "./patterns/list-section-header/ListSectionHeader.tsx";
-// 状态列表行内容与带筛选的页头：Metro 按后缀分派 iOS / Android 实现，页面只调用一次。
-export { StatusEntryContent } from "./patterns/status-entry/StatusEntryContent.tsx";
-export type { StatusEntryContentProps } from "./patterns/status-entry/statusEntryProps.ts";
+// Inbox 摘要卡（决策 0036）与带筛选的页头。
+export { SummaryCard, type SummaryCardProps } from "./patterns/summary-card/SummaryCard.tsx";
 export { FilterHeader } from "./patterns/filter-header/FilterHeader.tsx";
 export type {
   FilterHeaderOption,

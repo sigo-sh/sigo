@@ -245,7 +245,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 ### iOS · Inbox（IOSInbox）
 
-- Inbox 行仍用 ListItem 展示组名、状态点、标题、问题、耗时和 cwd 目录名 / 电脑名；缺画板的摘要卡容器、卡内 1–3 / ⏎ / esc 回复键，以及真实 Space / worktree 映射。理由：SIGO-204 复用现有 Inbox 投影字段，只改卡片容器和卡内按键；core 没有 Space 映射，用 cwd 目录名诚实降级，不推断 agent 状态，过期请求不发送。（SIGO-204 · iOS handoff=true / false）
+- 摘要卡、卡内 1–3 / ⏎ / esc 与回复前核对已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截。理由：SIGO-204 完成摘要卡与卡内回复；core 没有终端到 Space 的映射，按 cwd 目录名诚实降级，不推断 agent 状态或最后摘要；模拟器截图作为本票证据，未登记为画板 PNG。（SIGO-204 · iOS handoff=true / false）
 
 ### iOS · 锁屏通知与实时活动（IOSLockScreen）
 
@@ -298,7 +298,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 ### Android · Inbox（AndroidInbox）
 
-- Inbox 行仍用 ListItem 展示组名、状态点、标题、问题、耗时和 cwd 目录名 / 电脑名；缺画板的摘要卡容器、卡内 1–3 / ⏎ / esc 回复键，以及真实 Space / worktree 映射。理由：SIGO-204 复用现有 Inbox 投影字段，只改卡片容器和卡内按键；core 没有 Space 映射，用 cwd 目录名诚实降级，不推断 agent 状态，过期请求不发送。（SIGO-204 · Android）
+- 摘要卡、卡内 1–3 / ⏎ / esc 与回复前核对已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截。理由：SIGO-204 完成摘要卡与卡内回复；core 没有终端到 Space 的映射，按 cwd 目录名诚实降级，不推断 agent 状态或最后摘要；模拟器截图作为本票证据，未登记为画板 PNG。（SIGO-204 · Android）
 
 <!-- design:deviations:end -->
 
