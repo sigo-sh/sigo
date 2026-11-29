@@ -89,6 +89,26 @@ function canvasOf(pane: Pane): HTMLCanvasElement {
 
 const snap = (pane: Pane) => shoot(canvasOf(pane));
 
+type Shot = Awaited<ReturnType<typeof snap>>;
+
+/** 截图等画面变到预期的最长时间。 */
+const PAINT_TIMEOUT = 2000;
+
+/**
+ * 反复截图直到 `ready` 成立或超时，返回最后一张，断言照旧写在调用处。WebKit 里 Worker 的 WebGPU 画布在 GPU
+ * 做完后何时上屏不定，settle 之后的第一张截图偶尔还是上一帧（SIGO-192 偏差 8），多等固定帧数不能根治；
+ * 轮询到画面就绪才是稳定的等待。超时不抛，让调用处的断言给出具体差异。
+ */
+async function snapUntil(pane: Pane, ready: (shot: Shot) => boolean): Promise<Shot> {
+  const deadline = performance.now() + PAINT_TIMEOUT;
+  let shot = await snap(pane);
+  while (!ready(shot) && performance.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    shot = await snap(pane);
+  }
+  return shot;
+}
+
 /** 偏蓝的像素只可能来自链接下划线（测试主题的前景、底色都是灰阶，文字里没有蓝）。 */
 function hasUnderline(pixels: readonly Rgb[]) {
   return pixels.some(([r, , b]) => b - r > 40);
@@ -115,7 +135,10 @@ describe("选区", () => {
     expect(gpu.view.getSelection()).toBe("world\nsecond");
     gpu.view.blur();
     await settle(gpu);
-    const right = await snap(gpu);
+    const right = await snapUntil(
+      gpu,
+      (shot) => distance(ground(cellPixels(shot, GRID, 8, 2)), SELECTION) <= 2,
+    );
     expect(distance(ground(cellPixels(right, GRID, 8, 2)), SELECTION)).toBeLessThanOrEqual(2);
     expect(distance(ground(cellPixels(right, GRID, 2, 2)), SELECTION)).toBeGreaterThan(40);
     expect(distance(ground(cellPixels(right, GRID, 6, 3)), SELECTION)).toBeGreaterThan(40);
@@ -130,7 +153,10 @@ describe("选区", () => {
     mouseAt(document, "mouseup", cellPoint(gpu, 0, 0));
     await settle(gpu);
     expect(gpu.view.getSelection()).toBe("");
-    const shot = await snap(gpu);
+    const shot = await snapUntil(
+      gpu,
+      (image) => distance(ground(cellPixels(image, GRID, 8, 2)), BACKGROUND) <= 2,
+    );
     expect(distance(ground(cellPixels(shot, GRID, 8, 2)), BACKGROUND)).toBeLessThanOrEqual(2);
   });
 });
@@ -141,17 +167,20 @@ describe("链接", () => {
     const gpu = await mount();
     mouseAt(screenOf(gpu), "mousemove", cellPoint(gpu, 8, 4));
     await settle(gpu);
-    const right = await snap(gpu);
-    const underlined = (shot: typeof right) =>
+    const underlined = (shot: Shot) =>
       Array.from({ length: GRID.cols }, (_, col) => hasUnderline(cellPixels(shot, GRID, col, 4)));
     // 「https://example.com/a」在第 4 至 24 列。
     const expected = Array.from({ length: GRID.cols }, (_, col) => col >= 4 && col <= 24);
+    const right = await snapUntil(gpu, (shot) =>
+      underlined(shot).every((on, col) => on === expected[col]),
+    );
     expect(underlined(right)).toEqual(expected);
     expect(rootOf(gpu).style.cursor).toBe("pointer");
 
     mouseAt(screenOf(gpu), "mousemove", cellPoint(gpu, 1, 0));
     await settle(gpu);
-    expect(underlined(await snap(gpu)).some(Boolean)).toBe(false);
+    const cleared = await snapUntil(gpu, (shot) => !underlined(shot).some(Boolean));
+    expect(underlined(cleared).some(Boolean)).toBe(false);
     expect(rootOf(gpu).style.cursor).toBe("");
   });
 });
@@ -168,9 +197,9 @@ describe("滚动条", () => {
     const gpu = await mount();
     mouseAt(rootOf(gpu), "mouseenter", { x: 0, y: 0 });
     await settle(gpu);
-    const right = await snap(gpu);
-    const strip = (shot: typeof right) =>
-      columnBrighter(shot, stripColumn(gpu, shot.width), BACKGROUND, 6);
+    const strip = (shot: Shot) => columnBrighter(shot, stripColumn(gpu, shot.width), BACKGROUND, 6);
+    const shown = (shot: Shot) => strip(shot).filter(Boolean).length > strip(shot).length * 0.9;
+    const right = await snapUntil(gpu, shown);
     // 轨道铺满整个高度（比底色亮），竖条以外（左边 12px 处）照旧是底色。
     expect(strip(right).filter(Boolean).length).toBeGreaterThan(strip(right).length * 0.9);
     expect(
@@ -179,7 +208,8 @@ describe("滚动条", () => {
 
     mouseAt(rootOf(gpu), "mouseleave", { x: 0, y: 0 });
     await settle(gpu);
-    expect(strip(await snap(gpu)).some(Boolean)).toBe(false);
+    const hidden = await snapUntil(gpu, (shot) => !strip(shot).some(Boolean));
+    expect(strip(hidden).some(Boolean)).toBe(false);
   });
 
   test("拖动滑块到顶看到最早的历史，拖回底部回到最新；不产生选区或输入", async (context) => {
@@ -201,7 +231,7 @@ describe("滚动条", () => {
     expect(gpu.view.getScroll().offset).toBe(scrollback);
     await settle(gpu);
     // 视口第 0 行是最早的历史「L0」：有墨。
-    const top = await snap(gpu);
+    const top = await snapUntil(gpu, (shot) => ink(cellPixels(shot, GRID, 0, 0)) > INK_PRESENT);
     expect(ink(cellPixels(top, GRID, 0, 0))).toBeGreaterThan(INK_PRESENT);
 
     mouseAt(screenOf(gpu), "mousedown", { x, y: rect.top + 6 });
@@ -220,20 +250,26 @@ describe("回看历史", () => {
     gpu.view.focus();
     gpu.view.scrollTo(4);
     await settle(gpu);
-    const right = await snap(gpu);
-    const inked = (shot: typeof right) =>
+    const inked = (shot: Shot) =>
       Array.from({ length: GRID.rows }, (_, row) =>
         Array.from({ length: GRID.cols }, (_, col) =>
           ink(cellPixels(shot, GRID, col, row)) >= INK_PRESENT ? 1 : 0,
         ).join(""),
       );
     // 回看 4 行：视口是历史 L24–L27 与屏幕下移的 L28、L29，每行三个字；最右两列是回看时出现的滚动条，另看。
-    const rows = inked(right);
-    expect(rows.map((row) => row.slice(0, GRID.cols - 2))).toEqual(
-      Array.from({ length: GRID.rows }, () => "111".padEnd(GRID.cols - 2, "0")),
-    );
+    const text = Array.from({ length: GRID.rows }, () => "111".padEnd(GRID.cols - 2, "0"));
     // 离底部 4 行（历史 28 行）：滑块在轨道下段。
-    expect(rows.map((row) => row.endsWith("11"))).toEqual([false, false, false, true, true, true]);
+    const thumb = [false, false, false, true, true, true];
+    const right = await snapUntil(gpu, (shot) => {
+      const rows = inked(shot);
+      return (
+        rows.every((row, index) => row.slice(0, GRID.cols - 2) === text[index]) &&
+        rows.every((row, index) => row.endsWith("11") === thumb[index])
+      );
+    });
+    const rows = inked(right);
+    expect(rows.map((row) => row.slice(0, GRID.cols - 2))).toEqual(text);
+    expect(rows.map((row) => row.endsWith("11"))).toEqual(thumb);
     expect(hasColor(cellPixels(right, GRID, CURSOR.col, CURSOR.row), CURSOR_COLOR)).toBe(false);
   });
 });
@@ -245,7 +281,7 @@ describe("光标", () => {
     gpu.view.focus();
     await settle(gpu);
     const seen = new Set<string>();
-    let reference: Awaited<ReturnType<typeof snap>> | undefined;
+    let reference: Shot | undefined;
     const deadline = performance.now() + 2500;
     while (performance.now() < deadline && seen.size < 2) {
       const shot = await snap(gpu);
@@ -295,10 +331,10 @@ describe("输入法预编辑", () => {
     gpu.view.focus();
     await compose("中a");
     await settle(gpu);
-    const right = await snap(gpu);
     // 「中」盖住第 2–3 列，「a」在第 4 列：都有前景色的字形或下划线；第 5 列不受影响。
-    const covered = (shot: typeof right) =>
+    const covered = (shot: Shot) =>
       [2, 3, 4, 5].map((col) => hasColor(cellPixels(shot, GRID, col, CURSOR.row), FOREGROUND));
+    const right = await snapUntil(gpu, (shot) => covered(shot).join() === "true,true,true,false");
     expect(covered(right)).toEqual([true, true, true, false]);
     for (const col of [2, 3, 4]) {
       const color = ground(cellPixels(right, GRID, col, CURSOR.row));
@@ -309,10 +345,10 @@ describe("输入法预编辑", () => {
 
     await commit("中a");
     await settle(gpu);
-    const after = await snap(gpu);
-    expect(
-      [3, 4].map((col) => hasColor(cellPixels(after, GRID, col, CURSOR.row), FOREGROUND)),
-    ).toEqual([false, false]);
+    const lit = (shot: Shot) =>
+      [3, 4].map((col) => hasColor(cellPixels(shot, GRID, col, CURSOR.row), FOREGROUND));
+    const after = await snapUntil(gpu, (shot) => !lit(shot).some(Boolean));
+    expect(lit(after)).toEqual([false, false]);
   });
 });
 
