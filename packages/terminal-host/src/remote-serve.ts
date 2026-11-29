@@ -194,6 +194,13 @@ export function serveRemoteTerminalHost(
     { writes: Write[]; deadline: number; timer?: ReturnType<typeof setTimeout> }
   >();
 
+  /** 写类请求交给 Host；输入类顺带催 pacer 放行一次，回显不等节流间隔（SIGO-191）。 */
+  function writeToHost(write: Write) {
+    toHost(write);
+    if (write.kind === "input" || write.kind === "key" || write.kind === "mouse")
+      pacer.nudge(write.id);
+  }
+
   function refusalOf(write: Write): TerminalHostMessage | undefined {
     if (write.kind === "input" || write.kind === "key" || write.kind === "mouse")
       return { kind: "unsent", id: write.id, seq: write.seq };
@@ -220,7 +227,7 @@ export function serveRemoteTerminalHost(
     const entry = parked.get(id);
     if (!entry || closed) return;
     if (mayWrite(id)) {
-      for (const write of unpark(id) ?? []) toHost(write);
+      for (const write of unpark(id) ?? []) writeToHost(write);
       return;
     }
     if (performance.now() >= entry.deadline) {
@@ -252,7 +259,7 @@ export function serveRemoteTerminalHost(
       entry.writes.push(write);
       return;
     }
-    if (mayWrite(write.id)) return toHost(write);
+    if (mayWrite(write.id)) return writeToHost(write);
     if (write.kind === "take") {
       parked.set(write.id, { writes: [write], deadline: performance.now() + leaseWaitMs });
       return waitForLease(write.id);

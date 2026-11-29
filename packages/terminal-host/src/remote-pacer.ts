@@ -4,6 +4,8 @@
 // - 预算按时延自适应（LEDBAT 式）：确认往返贴着基线就加，往返涨过基线 + 目标排队时延就乘性减，
 //   排队时延因此保持在几十到几百毫秒，前台终端的回显不会排在长队后面；
 // - 同一订阅两次放行至少隔一个显示帧（60 帧封顶）；多个订阅按等待先后轮流放行。
+// - 远端写类请求（按键、粘贴）之后，这个订阅的下一次放行不等间隔（SIGO-191，`nudge`）：回显不排在节流后面；
+//   在途预算照样守。
 // 远端每画完一帧回 ready 时带上「累计收到的压缩字节」，这里据此算往返与在途。
 
 /** 预算下限：刷屏时一批压缩后约 2 KiB，低速链路上至少留两批在途，排队时延仍短。 */
@@ -44,6 +46,8 @@ interface Subscription {
   /** 已给 Host 放行、Host 还没出帧。订阅刚开始时 Host 视为已准备好收第一批。 */
   permit: boolean;
   lastGrant: number;
+  /** 远端刚写过：下一次放行不等最小间隔（只一次）。 */
+  urgent: boolean;
 }
 
 export class RemotePacer {
@@ -70,7 +74,7 @@ export class RemotePacer {
 
   /** 新订阅：Host 已持有第一批的许可。 */
   open(id: string): void {
-    this.#subscriptions.set(id, { permit: true, lastGrant: this.#options.now() });
+    this.#subscriptions.set(id, { permit: true, lastGrant: this.#options.now(), urgent: false });
   }
 
   close(id: string): void {
@@ -85,6 +89,14 @@ export class RemotePacer {
     if (!subscription || !subscription.permit) return;
     subscription.permit = false;
     this.#waiting.push(id);
+    this.#evaluate();
+  }
+
+  /** 远端对这个订阅的终端写了输入：下一次放行绕过最小间隔（不绕预算）。 */
+  nudge(id: string): void {
+    const subscription = this.#subscriptions.get(id);
+    if (!subscription) return;
+    subscription.urgent = true;
     this.#evaluate();
   }
 
@@ -157,7 +169,7 @@ export class RemotePacer {
         this.#waiting.splice(index, 1);
         continue;
       }
-      const due = subscription.lastGrant + REMOTE_MIN_INTERVAL_MS - now;
+      const due = subscription.urgent ? 0 : subscription.lastGrant + REMOTE_MIN_INTERVAL_MS - now;
       if (due > 0) {
         wait = Math.min(wait, due);
         index++;
@@ -165,6 +177,7 @@ export class RemotePacer {
       }
       this.#waiting.splice(index, 1);
       subscription.permit = true;
+      subscription.urgent = false;
       subscription.lastGrant = now;
       this.#grants++;
       this.#options.grant(id);
