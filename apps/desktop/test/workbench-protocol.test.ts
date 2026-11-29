@@ -42,6 +42,75 @@ describe("serveWorkbenchApi", () => {
   });
 });
 
+// SIGO-183（ADR-0017）：桌面的终端画面与输入只走 Rust Host 的端口，主进程不再转发终端字节。
+describe("serveWorkbenchApi 不转发终端输出与输入", () => {
+  const reference = { environmentId: OTHER, coreId: "core-a", address: "t7" };
+  const json = (path: string, body: unknown) =>
+    new Request(`sigo-local://workbench${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  test("HTTP 输入接口不转发：按键与尺寸经 Host 端口直达 core", async () => {
+    const { forwarded, window: current } = window();
+    const reply = await serveWorkbenchApi(
+      json("/api/terminal/input", { reference, kind: "data", data: "YQ==" }),
+      current,
+    );
+    expect(reply.status).toBe(404);
+    expect(forwarded).toEqual([]);
+  });
+
+  test("查看流只转发不带输出的（`output: false`，只有尺寸与控制事件）", async () => {
+    const { forwarded, window: current } = window();
+    const withOutput = await serveWorkbenchApi(json("/api/observe", { reference }), current);
+    const explicit = await serveWorkbenchApi(
+      json("/api/observe", { reference, output: true }),
+      current,
+    );
+    const controlOnly = await serveWorkbenchApi(
+      json("/api/observe", { reference, background: true, output: false }),
+      current,
+    );
+    expect([withOutput.status, explicit.status, controlOnly.status]).toEqual([404, 404, 200]);
+    expect(forwarded).toEqual(["/api/observe"]);
+  });
+
+  test("复用通道里打开终端同样要 `output: false`；通道本身与其余更新照常转发", async () => {
+    const { forwarded, window: current } = window();
+    const open = { kind: "open", channel: "c", subscription: "s", reference };
+    const statuses = [
+      await serveWorkbenchApi(json("/api/observe/channel", {}), current),
+      await serveWorkbenchApi(json("/api/observe/channel/update", open), current),
+      await serveWorkbenchApi(
+        json("/api/observe/channel/update", { ...open, output: false }),
+        current,
+      ),
+      await serveWorkbenchApi(
+        json("/api/observe/channel/update", { kind: "close", channel: "c", subscription: "s" }),
+        current,
+      ),
+    ].map(({ status }) => status);
+    expect(statuses).toEqual([200, 404, 200, 200]);
+    expect(forwarded).toEqual([
+      "/api/observe/channel",
+      "/api/observe/channel/update",
+      "/api/observe/channel/update",
+    ]);
+  });
+
+  test("请求体不是 JSON 的查看请求不转发", async () => {
+    const { forwarded, window: current } = window();
+    const reply = await serveWorkbenchApi(
+      new Request("sigo-local://workbench/api/observe", { method: "POST", body: "not json" }),
+      current,
+    );
+    expect(reply.status).toBe(404);
+    expect(forwarded).toEqual([]);
+  });
+});
+
 describe("workbenchHeaders", () => {
   const csp = (service: URL | undefined) =>
     workbenchHeaders(service)["Content-Security-Policy"] ?? "";

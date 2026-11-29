@@ -1,0 +1,56 @@
+import type { TerminalHostGreeting } from "@sigo/terminal-host/contract";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { TerminalHostConnection } from "../desktop/terminal-host.ts";
+import { terminalRoute } from "./host-terminal.ts";
+
+// 桌面工作台的终端只走 Rust Host（SIGO-183）：没有开关；浏览器与经中继的电脑照旧走 Companion 的流
+// （远程路径由 SIGO-189 处理）。
+
+const hello: TerminalHostGreeting = {
+  kind: "hello",
+  protocol: 1,
+  host: {
+    version: "0.1.0",
+    ghostty: {
+      version: "1.3.2-dev",
+      commit: "1e5cdb865807abc990181efb8ebfa9122955cce2",
+      libVersion: "0.1.0-dev",
+      optimize: "ReleaseFast",
+    },
+  },
+};
+
+let desktop: TerminalHostConnection | undefined;
+vi.mock("../desktop/terminal-host.ts", () => ({
+  terminalHostReady: () => Promise.resolve(desktop),
+}));
+
+beforeEach(() => {
+  desktop = undefined;
+  localStorage.clear();
+});
+
+describe("终端查看路径", () => {
+  it("浏览器里打开本机工作台（不在桌面壳）：走 Companion 的流", async () => {
+    expect(await terminalRoute(true)).toEqual({ kind: "companion" });
+  });
+
+  it("桌面里经中继打开账号下另一台电脑：走 Companion 的流", async () => {
+    desktop = { port: {} as MessagePort, greeting: hello };
+    expect(await terminalRoute(false)).toEqual({ kind: "companion" });
+  });
+
+  it("桌面本机、Host 握手成功：不需要任何开关就走 Host", async () => {
+    desktop = { port: {} as MessagePort, greeting: hello };
+    expect((await terminalRoute(true)).kind).toBe("host");
+  });
+
+  it("桌面本机、Host 不可用：报原因，不回退到经主进程转发输出的旧链路", async () => {
+    desktop = {
+      port: {} as MessagePort,
+      greeting: { kind: "unavailable", reason: "没有预编译包" },
+    };
+    expect(await terminalRoute(true)).toEqual({ kind: "unavailable", reason: "没有预编译包" });
+  });
+});

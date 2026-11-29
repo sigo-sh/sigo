@@ -12,7 +12,7 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **桌面进程**：Host 在独立的 Electron utility process（`Sigo Terminal Host`）里运行，不与托管 Companion 合并：原生模块崩溃不带走 Companion，开发模式（不托管 Companion）也照常有 Host。
 - **端口交接**：页面每次加载经 preload 向主进程要一条端口，主进程新建一对 `MessagePortMain`，一头随 `connect` 消息交给 Host 进程，一头经 `webContents.postMessage` 交给 preload，preload 用 `window.postMessage` 转进页面（contextBridge 传不了 MessagePort）。主进程之后不经手任何终端数据。端口上的首条消息是握手：Host 版本与链接进来的 Ghostty（版本、提交、库自报版本与优化档），或原生模块不可用的原因。
 - **线上结构**：控制消息是结构化克隆的普通对象，由 `@sigo/terminal-host/contract` 的 schema 校验；终端数据是二进制 ArrayBuffer，不经 JSON 或 base64。Electron 的 `MessagePortMain` 只能转移端口，帧按结构化克隆拷贝过去（一次 memcpy）。端口协议版本从 0（只有握手）起，SIGO-179 升到 1（订阅与差分帧 v1，见下节），本机与中继共用同一帧格式。
-- **预编译包不入库**：二进制按平台（mac arm64/x64、Linux x64、Windows x64）由 `terminal-host-prebuilds` 工作流编出、发布到 GitHub Release；仓库只提交 `prebuilds.json`（发布 tag、对应的 Ghostty 提交、各平台 sha256）。本机没有 Zig 时 `pnpm build` 按它下载并校验，放进被忽略的 `prebuilds/`；拿不到时 Host 在握手里报不可用，桌面照常运行。
+- **预编译包不入库**：二进制按平台（mac arm64/x64、Linux x64、Windows x64）由 `terminal-host-prebuilds` 工作流编出、发布到 GitHub Release；仓库只提交 `prebuilds.json`（发布 tag、对应的 Ghostty 提交、各平台 sha256）。本机没有 Zig 时 `pnpm build` 按它下载并校验，放进被忽略的 `prebuilds/`；拿不到时 Host 在握手里报不可用，桌面其余功能照常，终端窗格报不可用（SIGO-183 起没有旧链路可退）。
 
 ## 端口协议 v1 与差分帧格式（SIGO-179）
 
@@ -76,6 +76,13 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **结果未知不重放**：已写进 socket 的输入只报 `written`；排队中遇到接管失败或断线的报 `unsent`，渲染端把它当作「没有送达」显示，不自动重发。
 - **AUTOMATIC_INPUT**：core 自己应答终端查询并从输出里去掉；Host 的 VT 应答一律丢弃（与改造前渲染端不回写应答一致），协商结果只随 `control: active` 报上来。`resize_notifications` 只在 observe 通道上协商，active 通道不要。
 
+## 桌面只走 Host（SIGO-183）
+
+- **唯一路径**：桌面本机工作台的全部窗格、标签与空间都经 Host 订阅（同一终端出现在多个窗格时各订阅一份），没有开关。握手报不可用时窗格报「终端 Host 不可用：<原因>」，不回退到经主进程转发输出的旧链路。浏览器打开的本机工作台与经中继打开的电脑仍走 Companion 的查看流（SIGO-189）。
+- **主进程不转发终端字节**：桌面协议（`apps/desktop/src/workbench-protocol.ts`）不转发 `/api/terminal/input`，查看流（`/api/observe`、通道里的 `open`）只转发带 `output: false` 的，其余一律 404。主进程经手的只剩控制面：控制事件流（尺寸、接管、在场）、委托接管、可见性与活动记录。`output: false` 因此是常驻的接口参数（「只要控制事件的查看流」），不是过渡物。工作台 API 契约在桌面协议上跳过经 HTTP 收发终端字节的用例，另有一条用例核对这条边界。
+- **后台保留**：ADR-0015 的保留与回收在桌面上换成订阅的暂停与恢复，冷恢复用整屏快照（见 ADR-0015「桌面走终端 Host」）。
+- **开发埋点**：开发悬浮面板「Host 链路」分区与 `window.sigoTerminalHost.traffic()` 常驻（订阅数、差分帧与历史帧字节、经端口的输入、经主进程的输出），供验收和性能用例读；只计数，不改行为。
+
 ## 键鼠编码在 Host（SIGO-186）
 
 **请求**（追加在 v1 上，端口协议版本仍为 1）：`{kind:"key", id, seq, event}` 与 `{kind:"mouse", id, seq, event}`，与 `input` 共用 `seq` 与 `written` / `unsent` 结果。按键事件 `{action:"press"|"repeat"|"release", code, mods, text?, unshifted?}`：`code` 是 W3C `KeyboardEvent.code`，`mods` 按位或（shift 1、ctrl 2、alt 4、super 8、capsLock 16、numLock 32，同 libghostty-vt `GhosttyMods`），`text` 是这次按键产生的文字，`unshifted` 是不按 Shift 的码点（省略时 Host 按美式布局补）。鼠标事件 `{action:"press"|"release"|"motion", button?, mods, x, y, cellWidth, cellHeight}`：位置是相对网格左上角的 CSS 像素，`button` 为 `left|middle|right|wheelUp|wheelDown`，不按键的移动省略。
@@ -85,7 +92,7 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **不产生输出也报 `written`**：legacy 模式下的松开、没开上报时的鼠标事件编码为空，Host 不写 socket、直接报 `written`；事件不合规或订阅还没拿到网格时报 `unsent`。
 - **鼠标像素**：libghostty-vt 的格子是整数像素，Host 把格宽高取整（至少 1），位置按「第几格 + 格内比例」换到取整后的格子上，格子坐标与渲染端一致；SGR-Pixels（1016）报的像素是取整后的近似值。
 - **仍按文本发的**：粘贴（bracketed paste 由渲染端按镜像模式加括号）、输入法提交、表情面板/听写文字、全屏程序里滚轮换成的方向键（按镜像的 DECCKM），都走 `input`。
-- **渲染端**：`@sigo/terminal-view` 的 `inputEvents` 选项打开时不建 ghostty-web 按键编码器，输入事件带 `key` / `mouse`，松开已送出的按键补一次 `release`；工作台 Host 路径打开它，远程/浏览器路径照旧本地编码。
+- **渲染端**：`@sigo/terminal-view` 的 `inputEvents` 选项打开时不建 ghostty-web 按键编码器，输入事件带 `key` / `mouse`，松开已送出的按键补一次 `release`；桌面 Host 路径打开它，浏览器打开的本机工作台与经中继打开的电脑（仍走 Companion 查看流）照旧本地编码。
 
 ## 考虑过的方案
 
@@ -96,5 +103,5 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 ## 后果
 
 - 本机构建与 `pnpm check` 的 Rust 部分（fmt、clippy、cargo test）需要 Zig 0.16 与 cargo；没装时 `rust:check` 只跑 fmt 并说明跳过了什么，CI 一律要求装齐。
-- 第一次发布预编译包之前，没有 Zig 的贡献者拿到的是「Host 不可用」，终端仍走现有链路；发布后更新 `prebuilds.json` 即可。
+- 第一次发布预编译包之前，没有 Zig 的贡献者拿到的是「Host 不可用」：SIGO-183 起桌面不再有旧链路，这时桌面打不开终端（浏览器里的本机工作台照常）；发布后更新 `prebuilds.json` 即可。
 - 冷恢复不再需要渲染端回放：Host 持有状态，切回时直接给整屏快照，ADR-0015 中回放边界的待办随之简化（SIGO-179 起落地）。
