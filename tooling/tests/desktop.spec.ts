@@ -17,9 +17,11 @@ const hc = process.env.SIGO_TEST_HC;
 
 // 开关（`sigo:debug:terminal-host`）关时终端走 Companion 的流与 HTTP 输入；开时画面来自终端 Host 的差分帧，
 // 按键、粘贴、尺寸经端口直达 Host（SIGO-179、SIGO-180）。两条路径跑同一套验收，探针的 keys、grid、pid 断言不变。
-for (const hostSwitch of ["off", "on"] as const)
-  test(`桌面离线发现 core，操作布局和终端，关窗后找回同一程序${hostSwitch === "on" ? "（终端 Host 开关打开）" : ""} @desktop`, () =>
-    desktopAcceptance(hostSwitch));
+// 标题写成字面量：设计稿 manifest 的用例登记（design:check）按标题原文查找。
+test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序 @desktop", () =>
+  desktopAcceptance("off"));
+test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序（终端 Host 开关打开） @desktop", () =>
+  desktopAcceptance("on"));
 
 async function desktopAcceptance(hostSwitch: "off" | "on") {
   test.skip(
