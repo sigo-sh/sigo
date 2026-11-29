@@ -12,6 +12,7 @@ import type { TerminalAppearance, TerminalAppearanceUpdate, TerminalTheme } from
 import { installFocusAwareCursor } from "./cursor.ts";
 import { Emitter } from "./emitter.ts";
 import { ghosttyOf } from "./engine.ts";
+import { frameCells } from "./frame-cells.ts";
 import type { CreateInputBackend, Preedit } from "./input/backend.ts";
 import { encodeKey } from "./input/keyboard.ts";
 import { PreeditOverlay } from "./input/preedit-overlay.ts";
@@ -73,6 +74,11 @@ class View implements TerminalView {
   #disposed = false;
   #visible = true;
   #needsCanvasResize = false;
+  /** 隐藏期间是否已经预画过一帧（每次隐藏最多一次）。 */
+  #preparedWhileHidden = false;
+  #prepareTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 隐藏时是否保留画布像素；不保留时释放画布内存，只留仿真状态，显示时重新分配并整屏重画。 */
+  #retainCanvas = true;
   /** 输入框是否聚焦；决定光标画实心还是空心。 */
   #focused = false;
   readonly #preeditOverlay: PreeditOverlay;
@@ -230,6 +236,8 @@ class View implements TerminalView {
     this.#assertOpen();
     if (visible === this.#visible) return;
     this.#visible = visible;
+    this.#cancelPrepare();
+    this.#preparedWhileHidden = false;
     if (visible) {
       if (this.#needsCanvasResize) {
         this.#renderer.resize(this.#cols, this.#rows);
@@ -241,7 +249,24 @@ class View implements TerminalView {
       this.#frame = undefined;
       this.#input.cancelComposition?.();
       this.#input.blur();
+      if (!this.#retainCanvas) this.#releaseCanvas();
     }
+  }
+
+  setRetainCanvas(retain: boolean): void {
+    this.#assertOpen();
+    if (retain === this.#retainCanvas) return;
+    this.#retainCanvas = retain;
+    if (!retain && !this.#visible) this.#releaseCanvas();
+  }
+
+  #releaseCanvas() {
+    this.#cancelPrepare();
+    // 宽高置零即释放画布的像素缓冲；CSS 尺寸不动。显示时由 renderer.resize 重新分配。
+    this.#canvas.width = 0;
+    this.#canvas.height = 0;
+    this.#needsCanvasResize = true;
+    this.#forceFull = true;
   }
 
   setAppearance(input: TerminalAppearanceUpdate): void {
@@ -329,6 +354,7 @@ class View implements TerminalView {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#cancelPrepare();
     if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
     this.#root.removeEventListener("mousedown", this.#onMouseDown);
     this.#root.removeEventListener("wheel", this.#onWheel);
@@ -425,15 +451,57 @@ class View implements TerminalView {
   };
 
   #scheduleRender() {
-    if (this.#frame !== undefined || this.#disposed || !this.#visible) return;
+    if (!this.#visible) {
+      this.#schedulePrepare();
+      return;
+    }
+    if (this.#frame !== undefined || this.#disposed) return;
     this.#frame = requestAnimationFrame(() => {
       this.#frame = undefined;
       this.#render();
     });
   }
 
+  /**
+   * 隐藏时的预画：输出停下 PREPARE_QUIET_MS 后排进全局空闲队列，画一帧把脏行消化掉，
+   * 之后这次隐藏期间不再绘制。切回来时只剩之后变化的行要画，首次显示的窗格不必整屏重画。
+   * 持续有输出的隐藏终端一直等不到安静，就一直不画。
+   */
+  #schedulePrepare() {
+    if (this.#disposed || this.#visible || this.#preparedWhileHidden || !this.#retainCanvas) return;
+    this.#cancelPrepare();
+    this.#prepareTimer = setTimeout(() => {
+      this.#prepareTimer = undefined;
+      enqueuePrepare(this.#prepare);
+    }, PREPARE_QUIET_MS);
+  }
+
+  #cancelPrepare() {
+    if (this.#prepareTimer !== undefined) clearTimeout(this.#prepareTimer);
+    this.#prepareTimer = undefined;
+    dequeuePrepare(this.#prepare);
+  }
+
+  #prepare = () => {
+    if (this.#disposed || this.#visible || this.#preparedWhileHidden || !this.#retainCanvas) return;
+    this.#preparedWhileHidden = true;
+    if (this.#needsCanvasResize) {
+      this.#renderer.resize(this.#cols, this.#rows);
+      this.#needsCanvasResize = false;
+    }
+    this.#draw();
+  };
+
   #render() {
-    if (this.#disposed || !this.#visible) return;
+    if (this.#disposed) return;
+    if (!this.#visible) {
+      this.#schedulePrepare();
+      return;
+    }
+    this.#draw();
+  }
+
+  #draw() {
     const terminal = this.#terminal;
     const scrollback = {
       getScrollbackLength: () => terminal.getScrollbackLength(),
@@ -442,10 +510,10 @@ class View implements TerminalView {
     const scrollbar = this.#pointer.scrollbarFrame();
     const force = this.#forceFull || scrollbar.repaint;
     this.#forceFull = false;
-    this.#renderer.render(terminal, force, this.#offset, scrollback, scrollbar.opacity);
+    this.#renderer.render(frameCells(terminal), force, this.#offset, scrollback, scrollbar.opacity);
     this.#placeCaret();
-    // 光标闪烁要持续重画；不闪时只在有变化时画。
-    if (this.#appearance.cursorBlink) this.#scheduleRender();
+    // 光标闪烁要持续重画；不闪时只在有变化时画。隐藏时不续闪。
+    if (this.#appearance.cursorBlink && this.#visible) this.#scheduleRender();
   }
 
   /** 输入框与预编辑串跟随真实光标（程序隐藏光标时也一样）。 */
@@ -474,4 +542,34 @@ class View implements TerminalView {
       });
     }
   }
+}
+
+/** 隐藏终端停止输出多久后预画一帧。 */
+const PREPARE_QUIET_MS = 300;
+
+/** 全部视图共用的预画队列：每次空闲回调只画一个，进入 core 时几十个后台窗格不会挤在同一帧里。 */
+const prepareQueue: (() => void)[] = [];
+let prepareScheduled = false;
+
+function enqueuePrepare(prepare: () => void) {
+  if (!prepareQueue.includes(prepare)) prepareQueue.push(prepare);
+  schedulePrepareQueue();
+}
+
+function dequeuePrepare(prepare: () => void) {
+  const index = prepareQueue.indexOf(prepare);
+  if (index >= 0) prepareQueue.splice(index, 1);
+}
+
+function schedulePrepareQueue() {
+  if (prepareScheduled || !prepareQueue.length) return;
+  prepareScheduled = true;
+  const run = () => {
+    prepareScheduled = false;
+    prepareQueue.shift()?.();
+    schedulePrepareQueue();
+  };
+  // WebKit 没有 requestIdleCallback：退回下一轮宏任务。
+  if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 1000 });
+  else setTimeout(run, 16);
 }

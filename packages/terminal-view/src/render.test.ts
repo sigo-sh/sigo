@@ -76,4 +76,62 @@ describe("画面", () => {
       paint.mockRestore();
     }
   });
+  test("隐藏时输出停下后在空闲时预画一帧，此后这次隐藏期间不再绘制", async () => {
+    mounted = await mountForTest();
+    const { host, view } = mounted;
+    view.setVisible(false);
+    const paint = vi.spyOn(CanvasRenderingContext2D.prototype, "fillText");
+    try {
+      view.write("\x1b[2J\x1b[HKEYS[]");
+      await nextFrame();
+      expect(paint).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(paint).toHaveBeenCalled(), { timeout: 3000 });
+      paint.mockClear();
+      view.write("\x1b[31mB");
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      expect(paint).not.toHaveBeenCalled();
+      view.setVisible(true);
+      await nextFrame();
+      expect(cellHasColor(host, view, 6, 0, TEST_THEME.red)).toBe(true);
+    } finally {
+      paint.mockRestore();
+    }
+  });
+
+  test("隐藏时持续有输出就一直不预画", async () => {
+    mounted = await mountForTest();
+    const { view } = mounted;
+    view.setVisible(false);
+    const paint = vi.spyOn(CanvasRenderingContext2D.prototype, "fillText");
+    try {
+      for (let index = 0; index < 10; index += 1) {
+        view.write(`line ${index}\r\n`);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      expect(paint).not.toHaveBeenCalled();
+    } finally {
+      paint.mockRestore();
+    }
+  });
+  test("不保留画布时隐藏即释放像素、也不预画，显示时重新分配并画出最新输出", async () => {
+    mounted = await mountForTest();
+    const { host, view } = mounted;
+    const canvas = host.querySelector("canvas")!;
+    const size = [canvas.width, canvas.height];
+    view.setRetainCanvas(false);
+    view.setVisible(false);
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
+    const paint = vi.spyOn(CanvasRenderingContext2D.prototype, "fillText");
+    try {
+      view.write("\x1b[31mR");
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      expect(paint).not.toHaveBeenCalled();
+    } finally {
+      paint.mockRestore();
+    }
+    view.setVisible(true);
+    await nextFrame();
+    expect([canvas.width, canvas.height]).toEqual(size);
+    expect(cellHasColor(host, view, 0, 0, TEST_THEME.red)).toBe(true);
+  });
 });

@@ -65,6 +65,11 @@ export interface TerminalView {
   hasFocus(): boolean;
   /** 隐藏时保留仿真状态，暂停绘制并退出输入；恢复时用最新状态刷新画面。 */
   setVisible(visible: boolean): void;
+  /**
+   * 隐藏时是否保留画布像素（默认保留）。不保留时隐藏即释放画布内存、也不预画，
+   * 只留仿真状态；显示时重新分配画布并整屏重画。
+   */
+  setRetainCanvas(retain: boolean): void;
   /** 部分更新外观，输入先校验。改主题会重建终端引擎状态，画面清空，由调用方重放输出。 */
   setAppearance(update: TerminalAppearanceUpdate): void;
   /**
