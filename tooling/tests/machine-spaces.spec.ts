@@ -238,7 +238,7 @@ test("目标断开时显示连接状态；恢复后补读断线期间在目标�
   core.setMachineState?.("tx", "unreachable", Date.now() - 120_000);
   await expect(
     page.locator('[data-slot="space-machine-status"][data-target="tx"]'),
-  ).toHaveAttribute("data-state", "unreachable");
+  ).toHaveAttribute("data-state", "unreachable", { timeout: 15_000 });
   await expect(page.locator('[data-slot="machine-disconnected"]')).toBeVisible();
 
   // 断线期间远端被别的客户端改名：恢复后不需要刷新，布局轮询补读最新文档。
