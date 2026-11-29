@@ -24,7 +24,6 @@ import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { useStopAddPhone } from "../devices/add-phone.ts";
 import { AddPhoneDialog } from "../devices/desktop-add-phone.tsx";
 import { computerClient } from "../environment/environment-api.ts";
-import { defaultSection } from "../environment/shell-guard.ts";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import {
@@ -151,7 +150,7 @@ export function CommandPalette({
   const [addingPhone, setAddingPhone] = useState(false);
   const workbench = useWorkbench();
   const navigate = useNavigate();
-  const settings = useSettingsLink(defaultSection(workbench.host));
+  const settings = useSettingsLink();
   const stopAddPhone = useStopAddPhone();
   const shown = computers.flatMap(({ directory, name }) =>
     directory ? [{ directory, name }] : [],

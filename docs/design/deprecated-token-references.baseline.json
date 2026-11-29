@@ -16,9 +16,6 @@
     "apps/web/src/features/settings/desktop-appearance.tsx": {
       "surface-canvas": 1
     },
-    "apps/web/src/features/settings/settings-shell.tsx": {
-      "surface-sidebar": 1
-    },
     "apps/web/src/styles.css": {
       "surface-canvas": 1
     },

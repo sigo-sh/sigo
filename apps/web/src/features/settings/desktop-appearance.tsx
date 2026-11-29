@@ -73,7 +73,6 @@ export function DesktopAppearance() {
   const appearance = useAppearance();
   return (
     <>
-      <h1 className="m-0 text-title-lg font-semibold">外观</h1>
       <Section id="theme-heading" title="主题">
         <SettingsChoiceGroup
           aria-label="主题"

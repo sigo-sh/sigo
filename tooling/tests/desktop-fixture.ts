@@ -131,7 +131,7 @@ export async function signInDesktop(
   // 工作台不再放账号卡片；账号区域在设置页「账号与设备」。已经在这一页时直接用。
   let account = window.getByRole("region", { name: "账号" });
   if ((await account.count()) === 0) {
-    await window.goto(new URL("/settings/account", window.url()).href);
+    await window.goto(new URL("/?settings=account", window.url()).href);
     account = window.getByRole("region", { name: "账号" });
   }
   await account.getByRole("button", { name: "使用 GitHub 继续" }).click();

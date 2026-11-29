@@ -73,7 +73,7 @@ test("禁用注释必须写原因", async () => {
 test("视觉值回退门：一份范围表覆盖 web 与 mobile 壳", async () => {
   const { visualShellOf } = await import("../oxlint-plugin-sigo.mjs");
   assert.equal(
-    visualShellOf(root, resolve(root, "apps/web/src/features/settings/settings-shell.tsx")),
+    visualShellOf(root, resolve(root, "apps/web/src/features/settings/settings-dialog.tsx")),
     "web",
   );
   // 合并前 web 的 .ts 只有 hex 规则管，现在同一范围。
@@ -92,7 +92,7 @@ test("视觉值回退门：一份范围表覆盖 web 与 mobile 壳", async () =
 
 test("壳代码不写字面色值，含类名里的 -[#hex] 任意值", async () => {
   const { isColorLiteral, shellVisualLiteral } = await import("../oxlint-plugin-sigo.mjs");
-  const web = resolve(root, "apps/web/src/features/settings/settings-shell.tsx");
+  const web = resolve(root, "apps/web/src/features/settings/settings-dialog.tsx");
   const webTs = resolve(root, "apps/web/src/terminal-theme.ts");
   const mobile = resolve(root, "apps/mobile/src/terminal-observer.tsx");
   const ui = resolve(root, "apps/web/src/ui/button.tsx");
@@ -111,7 +111,7 @@ test("壳代码不写字面色值，含类名里的 -[#hex] 任意值", async ()
 
 test("web 壳不写 px 任意值类名，也不在样式对象里写 px 值", async () => {
   const { shellVisualLiteral, shellVisualProperty } = await import("../oxlint-plugin-sigo.mjs");
-  const web = resolve(root, "apps/web/src/features/settings/settings-shell.tsx");
+  const web = resolve(root, "apps/web/src/features/settings/settings-dialog.tsx");
   const mobile = resolve(root, "apps/mobile/src/terminal-observer.tsx");
   assert.ok(shellVisualLiteral(root, web, "text-[13px] font-medium"));
   assert.ok(shellVisualLiteral(root, web, "w-[calc(100%-12px)]"));

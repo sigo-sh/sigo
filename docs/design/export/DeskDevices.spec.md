@@ -3,7 +3,7 @@
 # Desktop · 账号与设备（DeskDevices）
 
 - 源码：[DeskDevices.dc.html](../DeskDevices.dc.html)
-- 源码哈希：`sha256:b02d7e6067f91b77`
+- 源码哈希：`sha256:39ac59edaaa02a0b`
 - 页面标题：Sigo 账号与设备
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -43,72 +43,84 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## 共享组件
 
+- **DeskShell**（theme={{theme}}）
 - **DeskSettingsNav**（theme={{theme}}，page=account，platform={{platform}}）
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-segment`、`--line`、`--line-hair`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-card`、`--surface-ground`
+`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--line`、`--line-hair`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-card`、`--surface-ground`
 
 ## 结构
 
 只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
 
-- 组件 **DeskSettingsNav**
-- main
-  - section aria-label=“账号”
-    - “A”
-    - “alex-chen”
-    - “GitHub 登录 · 官方服务器 · 端到端加密”
-    - button type=“button” “退出登录”
-  - section
-    - h2 “我的电脑”
-    - “3 / 3 台 · 手机和浏览器不占名额”
-    - 逐项 `{{machines}}` 为 `m`
-      - “{{m.name}}”
-      - 若 `{{m.isSelf}}` “这台电脑”
-      - “{{m.meta}}”
-      - “{{m.status}}”
-    - p
-      - “在别的电脑装 Sigo 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行”
-      - code “sigo login”
-      - “。”
-  - section
-    - h2 “能访问这台电脑的设备”
-    - a → DeskAddPhone
+- 组件 **DeskShell**
+- section role=“dialog” aria-label=“设置” aria-modal=“true”
+  - aside
+    - h2 “设置”
+    - 组件 **DeskSettingsNav**
+  - header
+    - h3 “账号与设备”
+    - button aria-label=“关闭设置” type=“button”
       - svg
-      - “添加手机”
-    - 若 `{{showNewBanner}}`
-      - div role=“status”
+  - main
+    - section aria-label=“账号”
+      - “A”
+      - “alex-chen”
+      - “GitHub 登录 · 官方服务器 · 端到端加密”
+      - button type=“button” “退出登录”
+    - section
+      - h2 “我的电脑”
+      - “3 / 3 台 · 手机和浏览器不占名额”
+      - 逐项 `{{machines}}` 为 `m`
+        - “{{m.name}}”
+        - 若 `{{m.isSelf}}` “这台电脑”
+        - “{{m.meta}}”
+        - “{{m.status}}”
+      - p
+        - “在别的电脑装 Sigo 并登录同一账号，它会自动出现在这里。没有图形界面的服务器运行”
+        - code “sigo login”
+        - “。”
+    - section
+      - h2 “能访问这台电脑的设备”
+      - a → DeskAddPhone
         - svg
-        - “Pixel 8 刚通过你的账号连上这台电脑。”
-        - button type=“button” “是我”
-        - button type=“button” “不是我，撤销”
-    - 若 `{{showRequest}}`
-      - div role=“status”
-        - svg
-        - “Pixel 8 请求访问”
-        - “核对手机上显示的码”
-        - “K7QM-2XFD”
-        - “· 9 分钟后失效”
-        - button type=“button” “拒绝”
-        - button type=“button” “批准”
-    - 逐项 `{{devices}}` 为 `d`
-      - 若 `{{d.isPhone}}`
-        - svg
-      - 若 `{{d.isBrowser}}`
-        - svg
-      - “{{d.name}}”
-      - “{{d.meta}}”
-      - “{{d.activity}}”
-      - button type=“button” “撤销”
-    - “新设备需批准”
-    - “关闭时，登录你账号的设备可以直接连接。开启后，即使账号被盗，新设备也要在这里核对短码才能进来。”
-    - button role=“switch” aria-label=“新设备需批准” aria-checked=“{{approvalOn}}” type=“button”
+        - “添加手机”
+      - 若 `{{showNewBanner}}`
+        - div role=“status”
+          - svg
+          - “Pixel 8 刚通过你的账号连上这台电脑。”
+          - button type=“button” “是我”
+          - button type=“button” “不是我，撤销”
+      - 若 `{{showRequest}}`
+        - div role=“status”
+          - svg
+          - “Pixel 8 请求访问”
+          - “核对手机上显示的码”
+          - “K7QM-2XFD”
+          - “· 9 分钟后失效”
+          - button type=“button” “拒绝”
+          - button type=“button” “批准”
+      - 逐项 `{{devices}}` 为 `d`
+        - 若 `{{d.isPhone}}`
+          - svg
+        - 若 `{{d.isBrowser}}`
+          - svg
+        - “{{d.name}}”
+        - “{{d.meta}}”
+        - “{{d.activity}}”
+        - button type=“button” “撤销”
+      - “新设备需批准”
+      - “关闭时，登录你账号的设备可以直接连接。开启后，即使账号被盗，新设备也要在这里核对短码才能进来。”
+      - button role=“switch” aria-label=“新设备需批准” aria-checked=“{{approvalOn}}” type=“button”
 
 ## 文案
 
 ### 模板
 
+- “设置”
+- “账号与设备”
+- “关闭设置”
 - “账号”
 - “A”
 - “alex-chen”

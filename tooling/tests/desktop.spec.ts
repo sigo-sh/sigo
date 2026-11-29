@@ -175,14 +175,14 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     // 头像进「账号与设备」，齿轮进设置。
     await footer.getByRole("link", { name: /账号与设备/ }).click();
     await expect(page.getByRole("navigation", { name: "设置" })).toBeVisible();
-    await expect(page.getByRole("main")).toContainText("没有配置账号服务");
-    await page.getByRole("link", { name: "返回工作台" }).click();
+    await expect(page.getByRole("dialog", { name: "设置" })).toContainText("没有配置账号服务");
+    await page.getByRole("button", { name: "关闭设置" }).click();
     await expect(terminal()).toBeVisible();
     await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
     await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
       "已连上本机 herdr-core",
     );
-    await page.getByRole("link", { name: "返回工作台" }).click();
+    await page.getByRole("button", { name: "关闭设置" }).click();
     await expect(terminal()).toBeVisible();
 
     // ⌘\ 收起侧栏；收起后标签栏左侧出现展开按钮，刷新（重启后）保持。
@@ -220,8 +220,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
       "已连上本机 herdr-core",
     );
-    // 从终端页进的设置，「返回工作台」回到这个终端页（SIGO-125）；再经「全部终端」回到工作台。
-    await page.getByRole("link", { name: "返回工作台" }).click();
+    // 设置叠在终端页上，关掉仍在这个终端页（SIGO-125）；再经「全部终端」回到工作台。
+    await page.getByRole("button", { name: "关闭设置" }).click();
     await expect(
       page.locator(".terminal-view").getByRole("heading", { name: "desktop-probe" }),
     ).toBeVisible();
@@ -558,11 +558,11 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     page = await app.firstWindow({ timeout: 10_000 });
     await expect(page.getByRole("tab", { name: "Second tab" })).toBeVisible();
     // 设置页「通用」里能改本机 core（工作台不再放 core 卡片）。
-    await page.goto(new URL("/settings/general", page.url()).href);
+    await page.goto(new URL("/?settings=general", page.url()).href);
     await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
       "已连上本机 herdr-core",
     );
-    await page.getByRole("link", { name: "返回工作台" }).click();
+    await page.getByRole("button", { name: "关闭设置" }).click();
     await page
       .getByRole("complementary", { name: "侧栏" })
       .getByRole("link", { name: "desktop-probe", exact: true })

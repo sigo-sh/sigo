@@ -200,7 +200,7 @@ test("「是我」收起提示；设备列表显示名称、类型、添加方�
   const self = list.getByRole("listitem").filter({ hasText: "这个浏览器" });
   await expect(self).toContainText("浏览器");
   await expect(self.getByRole("button", { name: "撤销", exact: true })).toHaveCount(0);
-  await trusted.getByRole("link", { name: "全部终端" }).click();
+  await trusted.getByRole("button", { name: "关闭设置" }).click();
 });
 
 test("sigo devices 列出设备、确认与撤销；撤销后浏览器的终端流立即断开", async ({ browser }) => {

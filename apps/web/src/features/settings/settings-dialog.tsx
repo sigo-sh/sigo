@@ -1,0 +1,161 @@
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+
+import { Button, cn, Dialog, DialogClose, DialogContent, DialogTitle } from "../../ui/index.ts";
+import { DesktopDevices } from "../devices/desktop-devices.tsx";
+import { useWorkbench } from "../workbench/workbench-context.ts";
+import { AccountSections } from "./desktop-account-settings.tsx";
+import { DesktopAppearance } from "./desktop-appearance.tsx";
+import { DesktopCompanion } from "./desktop-companion.tsx";
+import { DesktopGeneral } from "./desktop-general.tsx";
+import {
+  closeSettingsLink,
+  resolveSection,
+  settingsLink,
+  settingsParamSchema,
+  settingsSections,
+  type SettingsSection,
+} from "./settings-links.ts";
+import { WebSettingsAccount } from "./web-settings-account.tsx";
+
+// 设置弹窗：叠在工作台上，左侧分区导航，右侧当前分区；打开与否、哪个分区都由地址里的 `settings` 决定
+// （见 settings-links.ts）。桌面与 Web 同一个弹窗，窄屏撑满视口、导航改成顶部一行。改动即时生效，没有保存按钮。
+
+const LABELS: Record<SettingsSection, string> = {
+  general: "通用",
+  appearance: "外观",
+  account: "账号与设备",
+};
+
+function CloseIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M4 4l8 8M12 4l-8 8" />
+    </svg>
+  );
+}
+
+/**
+ * 设置导航（DeskSettingsNav）：各分区一行，选中项 `aria-current="page"`。切分区替换当前历史记录，
+ * 后退直接关掉弹窗，不在分区之间来回。
+ */
+export function DeskSettingsNav({
+  section,
+  sections,
+}: {
+  section: SettingsSection;
+  sections: readonly SettingsSection[];
+}) {
+  return (
+    <nav
+      aria-label="设置"
+      className="flex gap-px max-sm:overflow-x-auto max-sm:px-3 max-sm:pb-2 sm:flex-col sm:px-2"
+    >
+      {sections.map((item) => (
+        <Link
+          key={item}
+          {...settingsLink(item, true)}
+          {...(item === section && { "aria-current": "page" as const })}
+          className={cn(
+            "flex h-7.5 flex-none items-center rounded-control px-2.5 text-body",
+            item === section
+              ? "bg-fill-selected font-medium text-fg"
+              : "text-fg-muted hover:bg-fill-hover",
+          )}
+        >
+          {LABELS[item]}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function SectionBody({ section }: { section: SettingsSection }) {
+  const { host, localEnvironmentId, service } = useWorkbench();
+  if (section === "general") return <DesktopGeneral />;
+  if (section === "appearance") return <DesktopAppearance />;
+  if (host)
+    return (
+      <>
+        <AccountSections />
+        <DesktopCompanion />
+        <DesktopDevices />
+      </>
+    );
+  if (service) return <WebSettingsAccount service={service} />;
+  return (
+    <p className="text-body text-fg-muted">
+      {localEnvironmentId === undefined
+        ? "没有选定账号服务，请从服务链接重新进入。"
+        : "没有配置账号服务：这台电脑只在本机使用，其他设备无法经账号连接。"}
+    </p>
+  );
+}
+
+/**
+ * 工作台上的设置弹窗。分区由地址给出，不属于这个壳的分区（托管 Web 的「通用」）回落到默认分区。
+ * 只能放在工作台里（WorkbenchContext 之内）。
+ */
+export function SettingsDialog() {
+  // 根路由已校验过 `settings`；非严格模式下类型是各路由 search 的并集，这里再收窄一次。
+  const requested = settingsParamSchema.parse(
+    useSearch({ strict: false, select: (search) => search.settings }),
+  );
+  const { host, localEnvironmentId } = useWorkbench();
+  const navigate = useNavigate();
+  const local = localEnvironmentId !== undefined;
+  const section = requested && resolveSection(requested, { host, local });
+  return (
+    <Dialog
+      open={section !== undefined}
+      closeOnRouteChange={false}
+      onOpenChange={(open) => {
+        if (!open) void navigate(closeSettingsLink());
+      }}
+    >
+      {section && (
+        <DialogContent
+          showCloseButton={false}
+          aria-describedby={undefined}
+          className={cn(
+            // 画板 DeskAppearance / DeskDevices（决策 0039）：底色 ground，内容区的分组卡片才分得出层次。
+            "flex gap-0 overflow-hidden border-line-hair bg-surface-ground p-0 shadow-modal",
+            "max-sm:top-0 max-sm:flex-col max-sm:rounded-none",
+            "sm:h-170 sm:max-h-[calc(100dvh-4rem)] sm:max-w-240 sm:rounded-surface",
+          )}
+        >
+          <aside className="flex flex-none flex-col gap-3 max-sm:pt-4 sm:w-52 sm:border-r sm:border-line-hair sm:py-4">
+            <DialogTitle className="px-4.5 text-body-lg font-semibold">设置</DialogTitle>
+            <DeskSettingsNav section={section} sections={settingsSections(local)} />
+          </aside>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <header className="flex flex-none items-center gap-3 border-b border-line-hair py-3 pr-3 pl-8 max-sm:pl-4">
+              <h2 className="m-0 flex-1 text-body-lg font-semibold">{LABELS[section]}</h2>
+              <DialogClose asChild>
+                <Button type="button" variant="ghost" size="small" aria-label="关闭设置">
+                  <CloseIcon />
+                </Button>
+              </DialogClose>
+            </header>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div
+                data-layout="settings"
+                className="mx-auto flex max-w-180 flex-col gap-6 px-8 pt-6 pb-8 max-sm:px-4"
+              >
+                <SectionBody section={section} />
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+}

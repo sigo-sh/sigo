@@ -2,6 +2,7 @@ import { getRouteApi } from "@tanstack/react-router";
 
 import { DesktopMissingService, MissingService } from "../account/account-states.tsx";
 import { selectedService } from "../account/service-choice.ts";
+import { SettingsDialog } from "../settings/settings-dialog.tsx";
 import { WorkbenchContext, workbenchForRoute } from "./workbench-context.ts";
 import { WorkbenchPage } from "./workbench-page.tsx";
 
@@ -22,6 +23,7 @@ export function ComputerWorkbench() {
   return (
     <WorkbenchContext value={workbench}>
       <WorkbenchPage search={search} />
+      <SettingsDialog />
     </WorkbenchContext>
   );
 }

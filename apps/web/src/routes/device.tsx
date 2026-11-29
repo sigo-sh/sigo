@@ -30,7 +30,7 @@ const deviceSearchSchema = z.object({
 export const Route = createFileRoute("/device")({
   validateSearch: deviceSearchSchema,
   beforeLoad: async ({ context, location, search }) => {
-    enforceShell(Boolean(context.host), { page: "device" });
+    enforceShell(context);
     const service = selectedService(search);
     await requireAccount({ queryClient: context.queryClient, service, location });
   },

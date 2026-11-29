@@ -12,13 +12,14 @@ import type { ReactNode } from "react";
 import { z } from "zod";
 
 import { devInstance, devLocalEnvironment } from "../features/environment/dev-instance.ts";
+import { settingsParamSchema } from "../features/settings/settings-links.ts";
 import type { RouterContext } from "../router.tsx";
 import { MotionProvider } from "../ui/motion/index.ts";
 
 import stylesUrl from "../styles.css?url";
 
 /**
- * 根路由的 search：`service` 指向用户选的 Sigo 服务（账号 + 中继），只接受 https origin（本机开发放行
+ * 根路由的 search：`settings` 打开设置弹窗；`service` 指向用户选的 Sigo 服务（账号 + 中继），只接受 https origin（本机开发放行
  * http://127.0.0.1）。非法值丢掉，回落到官方服务（`selectedService`）；没有官方服务时页面提示从服务链接进入，不白屏。
  */
 const rootSearchSchema = z.object({
@@ -27,6 +28,8 @@ const rootSearchSchema = z.object({
     .refine((value) => readRelayOrigin(value) !== undefined)
     .optional()
     .catch(undefined),
+  /** 叠在当前页面上的设置弹窗分区（见 features/settings/settings-links.ts）；不随跳转保留。 */
+  settings: settingsParamSchema,
 });
 
 export const Route = createRootRouteWithContext<RouterContext>()({

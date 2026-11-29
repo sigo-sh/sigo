@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { use } from "react";
 
 import { Alert, AlertDescription, Button, Skeleton } from "../../ui/index.ts";
@@ -13,8 +14,9 @@ import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
 import { LocalAccountLink } from "../environment/local-account-link.tsx";
 import { useEnvironment } from "../environment/use-environment.ts";
 import { WorkbenchContext } from "../workbench/workbench-context.ts";
+import { closeSettingsLink } from "./settings-links.ts";
 
-// Web 设置壳的「账号与设备」一节：账号名与退出登录并入这里，连同本机的设备与批准开关。
+// Web 设置弹窗的「账号与设备」分区：账号名与退出登录并入这里，连同本机的设备与批准开关。
 // 数据与桌面同一份（账号服务 + 环境 Access）；操作只写环境和账号，不经别的客户端。
 
 function AccountSection({ service }: { service: URL }) {
@@ -83,6 +85,7 @@ function AccountSection({ service }: { service: URL }) {
 
 function ComputerSection() {
   const { environment, authorize, logout } = useEnvironment("devices");
+  const navigate = useNavigate();
   const { confirm, revoke, approve, deny, policy } = useDeviceActions();
   const result = environment.data;
   const notices = useNewDevices(result?.kind === "devices");
@@ -128,7 +131,10 @@ function ComputerSection() {
           size="small"
           className="self-start"
           loading={logout.isPending}
-          onClick={() => logout.mutate()}
+          // 退出后工作台自己显示「已退出这台电脑」和「重新连接」：关掉设置回到那里。
+          onClick={() =>
+            logout.mutate(undefined, { onSuccess: () => void navigate(closeSettingsLink()) })
+          }
         >
           退出这台电脑
         </Button>
@@ -193,32 +199,16 @@ function ThisComputer({ service }: { service: URL }) {
   );
 }
 
-/**
- * Web 设置壳的「账号与设备」页：账号、我的电脑入口、本机设备与批准开关。
- * `hasComputer` 为 false（地址没指明电脑）时没有设备可管，设备一节提示先打开一台电脑。
- */
-export function WebSettingsAccount({
-  service,
-  hasComputer,
-}: {
-  service: URL;
-  hasComputer: boolean;
-}) {
+/** Web 设置弹窗的「账号与设备」分区：账号、本机设备与批准开关（设置只在工作台里打开，总有一台电脑）。 */
+export function WebSettingsAccount({ service }: { service: URL }) {
   return (
     <>
-      <h1 className="m-0 text-title-lg font-semibold">账号与设备</h1>
       <AccountSection service={service} />
       <section aria-labelledby="web-devices-heading" className="flex flex-col gap-2.5">
         <h2 id="web-devices-heading" className="m-0 text-body font-semibold">
           这台电脑
         </h2>
-        {hasComputer ? (
-          <ThisComputer service={service} />
-        ) : (
-          <p className="m-0 text-body-sm text-fg-subtle">
-            先在「我的电脑」打开一台电脑，再回到这里管理它的设备。
-          </p>
-        )}
+        <ThisComputer service={service} />
       </section>
     </>
   );

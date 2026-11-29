@@ -333,7 +333,7 @@
       },
       "platform": "desktop",
       "target": {
-        "component": "apps/web/src/features/settings/settings-shell.tsx#DeskSettingsNav"
+        "component": "apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav"
       },
       "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop",
       "status": "implemented",
@@ -341,11 +341,6 @@
         {
           "what": "画板导航有「快捷键」「通知」两项占位，代码没有这两页",
           "why": "两页还没有设计和实现，占位只在画板里",
-          "ticket": "SIGO-143"
-        },
-        {
-          "what": "代码导航底色是 surface-sidebar、行高 30；画板是 surface-ground、返回链接高 26",
-          "why": "导航沿用卡片方案前的侧栏样式，surface-sidebar 已在基础规范标废弃，随设置页卡片化一起改",
           "ticket": "SIGO-143"
         }
       ]
@@ -358,7 +353,7 @@
       },
       "platform": "web",
       "target": {
-        "component": "apps/web/src/features/settings/settings-shell.tsx#DeskSettingsNav"
+        "component": "apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav"
       },
       "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
       "status": "implemented",
@@ -366,11 +361,6 @@
         {
           "what": "画板导航有「快捷键」「通知」两项占位，代码没有这两页",
           "why": "两页还没有设计和实现，占位只在画板里",
-          "ticket": "SIGO-143"
-        },
-        {
-          "what": "代码导航底色是 surface-sidebar、行高 30；画板是 surface-ground、返回链接高 26",
-          "why": "导航沿用卡片方案前的侧栏样式，surface-sidebar 已在基础规范标废弃，随设置页卡片化一起改",
           "ticket": "SIGO-143"
         }
       ]
@@ -742,7 +732,7 @@
           "ticket": "SIGO-94"
         },
         {
-          "what": "桌面从侧栏底栏齿轮进入，有「通用」「外观」「账号与设备」；Web 复用同一设置壳，只显示「外观」和「账号与设备」，只靠齿轮入口",
+          "what": "桌面从侧栏底栏齿轮或 ⌘, 打开设置弹窗，有「通用」「外观」「账号与设备」；Web 是同一个弹窗，只显示「外观」和「账号与设备」，从齿轮或 ⌘K 打开",
           "why": "core 选择只属于桌面；⌘, 由浏览器保留",
           "ticket": "SIGO-94"
         },
@@ -791,7 +781,7 @@
           "ticket": "SIGO-94"
         },
         {
-          "what": "桌面从侧栏底栏齿轮进入，有「通用」「外观」「账号与设备」；Web 复用同一设置壳，只显示「外观」和「账号与设备」，只靠齿轮入口",
+          "what": "桌面从侧栏底栏齿轮或 ⌘, 打开设置弹窗，有「通用」「外观」「账号与设备」；Web 是同一个弹窗，只显示「外观」和「账号与设备」，从齿轮或 ⌘K 打开",
           "why": "core 选择只属于桌面；⌘, 由浏览器保留",
           "ticket": "SIGO-94"
         },

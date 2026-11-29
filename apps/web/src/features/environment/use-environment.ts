@@ -190,9 +190,16 @@ export function useEnvironmentActions(view: "terminals" | "devices") {
       await computer.api.post("/api/logout");
       if (computer.target.via === "relay") clearWaitingApproval(computer.target);
     },
+    // 退出的是整台电脑：两个视图（工作台目录、设置里的设备）都置为已退出。设置弹窗叠在工作台上，
+    // 关掉后工作台要直接显示「已退出这台电脑」，不能留着退出前的目录。
     onSuccess: async () => {
-      await client.cancelQueries({ queryKey });
-      client.setQueryData(queryKey, { kind: "disconnected" });
+      const keys = (["terminals", "devices"] as const).map((each) => [
+        "environment",
+        each,
+        identity,
+      ]);
+      await Promise.all(keys.map((key) => client.cancelQueries({ queryKey: key })));
+      for (const key of keys) client.setQueryData(key, { kind: "disconnected" });
       authorize.reset();
     },
   });

@@ -1,8 +1,6 @@
 import type { AccountProvider } from "@sigo/accounts/contract";
 import { terminalDirectorySchema } from "@sigo/terminals/contract";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { use } from "react";
 
 import { Alert, AlertDescription, Button, cn, Skeleton } from "../../ui/index.ts";
 import { officialService } from "../account/service-choice.ts";
@@ -13,21 +11,9 @@ import {
   useDesktopEnvironments,
   useDesktopSignOut,
 } from "../desktop/use-desktop.ts";
-import { DesktopDevices } from "../devices/desktop-devices.tsx";
 import { useLocalClient } from "../environment/use-local-environment.ts";
-import { WorkbenchContext } from "../workbench/workbench-context.ts";
-import { DesktopAppearance } from "./desktop-appearance.tsx";
-import { DesktopCompanion } from "./desktop-companion.tsx";
-import { DesktopGeneral } from "./desktop-general.tsx";
-import {
-  settingsLink,
-  settingsReturnLink,
-  type SettingsSearch,
-  type SettingsSection,
-} from "./settings-links.ts";
-import { WebSettingsAccount } from "./web-settings-account.tsx";
 
-// 桌面「账号与设备」设置页：DeskDevices 画板。账号与「我的电脑」来自账号服务（主进程持 Bearer），
+// 桌面设置「账号与设备」分区的账号与「我的电脑」两节：DeskDevices 画板。账号与「我的电脑」来自账号服务（主进程持 Bearer），
 // 设备、批准请求与「新设备需批准」开关来自环境本机（主进程转给托管的 Companion），不登录也能管理。
 
 const PROVIDER_NAMES: Partial<Record<AccountProvider, string>> = {
@@ -219,7 +205,8 @@ function SignedInAccount({
   );
 }
 
-function AccountSections() {
+/** 账号（未登录时登录入口）与「我的电脑」；设备一节由设置弹窗接在后面。 */
+export function AccountSections() {
   const state = useDesktopAccount().data;
   if (!state) return <Skeleton className="h-10 w-full" />;
   if (state.kind === "unavailable")
@@ -234,163 +221,5 @@ function AccountSections() {
       <SignedInAccount state={state} />
       <Computers />
     </>
-  );
-}
-
-function BackIcon() {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M10 3L5 8l5 5" />
-    </svg>
-  );
-}
-
-const DESKTOP_PAGES: { section: SettingsSection; label: string }[] = [
-  { section: "general", label: "通用" },
-  { section: "appearance", label: "外观" },
-  { section: "account", label: "账号与设备" },
-];
-
-const WEB_PAGES: { section: SettingsSection; label: string }[] = [
-  { section: "appearance", label: "外观" },
-  { section: "account", label: "账号与设备" },
-];
-
-/** 本机浏览器：另有「通用」（本机 core 与 Companion 状态）。 */
-const LOCAL_WEB_PAGES: { section: SettingsSection; label: string }[] = [
-  { section: "general", label: "通用" },
-  ...WEB_PAGES,
-];
-
-/**
- * 设置导航（DeskSettingsNav 画板）：返回链接加各设置分区；`section` 选中当前分区，`platform=web` 只在本机浏览器
- * （`local`）有「通用」，返回链接写「全部终端」。导航和返回都带着进入设置前的工作台。规格见同目录 `settings-shell.spec.md`。
- */
-export function DeskSettingsNav({
-  section,
-  platform,
-  local = false,
-  search,
-  environmentId,
-}: {
-  section: SettingsSection;
-  platform: "desktop" | "web";
-  /** 有本机环境连接（本机浏览器）：浏览器导航也列「通用」。 */
-  local?: boolean;
-  /** 进入设置前的工作台（电脑、空间）：导航和返回都带着它。 */
-  search: SettingsSearch;
-  /** 返回的工作台所在电脑；浏览器没有指明电脑时为 undefined，返回「我的电脑」。 */
-  environmentId: string | undefined;
-}) {
-  const pages = platform === "desktop" ? DESKTOP_PAGES : local ? LOCAL_WEB_PAGES : WEB_PAGES;
-  const backClass = "mb-2.5 flex h-7.5 items-center gap-2 rounded-control px-2 hover:bg-fill-hover";
-  const back = (
-    <span className="flex items-center gap-2 text-fg-muted">
-      <BackIcon />
-      {platform === "desktop" ? "返回工作台" : "全部终端"}
-    </span>
-  );
-  return (
-    <aside
-      data-layout="settings"
-      data-platform={platform}
-      className="flex max-w-60 shrink grow basis-55 flex-col gap-px border-r border-line-hair bg-surface-sidebar px-2 pt-13 pb-2 data-[platform=web]:pt-3"
-    >
-      {environmentId ? (
-        <Link {...settingsReturnLink(environmentId, search)} className={backClass}>
-          {back}
-        </Link>
-      ) : (
-        <Link to="/" search={{}} className={backClass}>
-          {back}
-        </Link>
-      )}
-      <nav aria-label="设置" className="flex flex-col gap-px">
-        {pages.map((item) => (
-          <Link
-            key={item.section}
-            {...settingsLink(item.section, search)}
-            {...(item.section === section && { "aria-current": "page" as const })}
-            className={cn(
-              "flex h-7.5 items-center rounded-control px-2.5",
-              item.section === section ? "bg-fill-selected" : "hover:bg-fill-hover",
-            )}
-          >
-            <span
-              className={cn(item.section === section ? "font-medium text-fg" : "text-fg-muted")}
-            >
-              {item.label}
-            </span>
-          </Link>
-        ))}
-      </nav>
-    </aside>
-  );
-}
-
-/**
- * 设置整页：左侧设置导航，右侧当前分区。桌面有「通用」「外观」「账号」「我的电脑」与设备；
- * Web 经底栏齿轮进入同一个壳，有「外观」和「账号与设备」；本机浏览器另有「通用」（本机 core 与 Companion 状态）。
- * 哪些分区属于哪个壳由壳守卫保证，这里只按 `platform` 列导航。
- */
-export function SettingsShell({
-  section,
-  platform,
-  search,
-  environmentId,
-  service,
-}: {
-  section: SettingsSection;
-  platform: "desktop" | "web";
-  /** 进入设置前的工作台（电脑、空间）：导航和返回都带着它。 */
-  search: SettingsSearch;
-  /** 返回的工作台所在电脑；浏览器没有指明电脑时为 undefined，返回「我的电脑」。 */
-  environmentId: string | undefined;
-  /** Web 设置页所属的账号服务（用于账号与设备一节）。 */
-  service?: URL;
-}) {
-  const local = use(WorkbenchContext)?.localEnvironmentId !== undefined;
-  return (
-    <div className="flex min-h-dvh flex-wrap text-body">
-      {/* 窗口没有系统标题栏时，顶部 44px 留作拖动区（样式只在 macOS 桌面生效）。 */}
-      <div className="window-drag" aria-hidden="true" />
-      <DeskSettingsNav
-        section={section}
-        platform={platform}
-        local={local}
-        search={search}
-        environmentId={environmentId}
-      />
-      <main
-        data-layout="settings"
-        data-platform={platform}
-        className="flex min-w-0 shrink grow-999 basis-140 flex-col gap-7"
-      >
-        {section === "general" ? (
-          <DesktopGeneral />
-        ) : section === "appearance" ? (
-          <DesktopAppearance />
-        ) : platform === "web" ? (
-          service ? (
-            <WebSettingsAccount service={service} hasComputer={Boolean(environmentId)} />
-          ) : null
-        ) : (
-          <>
-            <AccountSections />
-            <DesktopCompanion />
-            <DesktopDevices />
-          </>
-        )}
-      </main>
-    </div>
   );
 }

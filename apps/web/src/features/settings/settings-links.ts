@@ -1,54 +1,53 @@
-import { isRelayId } from "@sigo/relay/contract";
 import { z } from "zod";
 
-import { terminalLink } from "../terminals/terminal-links.ts";
-import { searchId, workbenchLink, workbenchSearchSchema } from "../workbench/workbench-links.ts";
+// 设置是叠在当前页面上的弹窗，地址由根路由 search 里的 `settings=<分区>` 表达：
+// 打开、切分区、关闭都只改这一个参数，路径和其余 search（`service`、空间、终端）原样保留，
+// 刷新、复制地址和前进后退都回到同一个分区，关掉就回到打开前的页面。
 
-// 设置 `/settings/$section` 与受信设备 `/devices` 的分区、search 与应用内链接。
-// 进入设置前所在的工作台（电脑、空间或终端）放在 search 里：返回按钮据此回到原处，Web 的设备页也用它定位要管理的电脑。
-// `service` 由根路由的 retainSearchParams 自动带上。
-
-/** 设置分区：`general` 只属于桌面；`account` 在桌面是「账号与设备」整页，在浏览器是 `/devices`。 */
+/** 设置分区：`general` 只在有本机环境连接时出现（桌面、本机浏览器），其余各壳都有。 */
 export const settingsSectionSchema = z.enum(["general", "appearance", "account"]);
 export type SettingsSection = z.infer<typeof settingsSectionSchema>;
 
+/** 根路由 search 的 `settings`：非法分区丢掉，弹窗不打开。 */
+export const settingsParamSchema = settingsSectionSchema.optional().catch(undefined);
+
+/** 某个壳能看到的分区，顺序即导航顺序。 */
+export function settingsSections(local: boolean): readonly SettingsSection[] {
+  return local ? ["general", "appearance", "account"] : ["appearance", "account"];
+}
+
+/** 这个壳：有没有原生壳（Host，桌面）、有没有本机环境连接（桌面、本机浏览器）。 */
+export interface ShellTraits {
+  readonly host: boolean;
+  readonly local: boolean;
+}
+
+/** 打开设置时的默认分区：桌面「通用」，浏览器（含本机浏览器）「外观」。 */
+export function defaultSection(shell: ShellTraits): SettingsSection {
+  return shell.host ? "general" : "appearance";
+}
+
+/** 请求的分区不属于这个壳时回落到默认分区。 */
+export function resolveSection(requested: SettingsSection, shell: ShellTraits): SettingsSection {
+  return settingsSections(shell.local).includes(requested) ? requested : defaultSection(shell);
+}
+
 /**
- * 进入设置前的工作台：`computer` 是那台电脑的环境 id，`space` + `core` 是主区选中的空间，
- * `terminal` + `core` 是打开的终端页。非法值丢掉。
+ * 在当前页面上打开（或切到）某个设置分区。`replace` 用于弹窗内切分区：后退直接关掉弹窗，
+ * 不在分区之间来回。
  */
-export const settingsSearchSchema = workbenchSearchSchema.extend({
-  terminal: searchId,
-  computer: z
-    .string()
-    .refine((value) => isRelayId(value))
-    .optional()
-    .catch(undefined),
-});
-export type SettingsSearch = z.infer<typeof settingsSearchSchema>;
-
-/** 只保留有值的字段：search 里不留 undefined。 */
-export function settingsSearch(origin: {
-  computer?: string | undefined;
-  space?: string | undefined;
-  core?: string | undefined;
-  terminal?: string | undefined;
-}): SettingsSearch {
+export function settingsLink(section: SettingsSection, replace = false) {
   return {
-    ...(origin.computer && { computer: origin.computer }),
-    ...(origin.space && { space: origin.space }),
-    ...(origin.core && { core: origin.core }),
-    ...(origin.terminal && { terminal: origin.terminal }),
-  };
+    to: ".",
+    search: (previous: Record<string, unknown>) => ({ ...previous, settings: section }),
+    ...(replace && { replace: true }),
+  } as const;
 }
 
-/** 设置页的返回：回到进入设置前的终端页，没有终端时回到那台电脑工作台里的空间。 */
-export function settingsReturnLink(environmentId: string, search: SettingsSearch) {
-  if (search.core && search.terminal)
-    return terminalLink({ environmentId, coreId: search.core, address: search.terminal });
-  return workbenchLink(environmentId, search);
-}
-
-/** 某个设置分区（浏览器上 `account` 由壳守卫转到 `/devices`）。 */
-export function settingsLink(section: SettingsSection, search: SettingsSearch) {
-  return { to: "/settings/$section", params: { section }, search: settingsSearch(search) } as const;
+/** 关闭设置弹窗：去掉 `settings`，留在原页面。 */
+export function closeSettingsLink() {
+  return {
+    to: ".",
+    search: ({ settings: _closed, ...rest }: Record<string, unknown>) => rest,
+  } as const;
 }

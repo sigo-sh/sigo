@@ -32,7 +32,7 @@ function openAtLogin(electron: ElectronApplication) {
 }
 
 async function signOut(window: Page) {
-  await window.goto(`${workbench}settings/account`);
+  await window.goto(`${workbench}?settings=account`);
   const account = window.getByRole("region", { name: "账号" });
   await account.getByRole("button", { name: "退出登录" }).click();
   await expect(account.getByRole("button", { name: "使用 GitHub 继续" })).toBeVisible();
@@ -55,7 +55,7 @@ test("开机启动默认随账号：登录后开启、退出登录后关闭；�
   await signInDesktop(electron, window, service, github);
   await expect(window.getByRole("region", { name: "账号" })).toContainText("Ada Lovelace");
   await expect.poll(() => openAtLogin(electron)).toBe(true);
-  await window.goto(`${workbench}settings/general`);
+  await window.goto(`${workbench}?settings=general`);
   const loginSwitch = window.getByRole("switch", { name: "开机时在后台启动 Sigo" });
   await expect(loginSwitch).toBeChecked();
 
@@ -67,7 +67,7 @@ test("开机启动默认随账号：登录后开启、退出登录后关闭；�
   await window.goto(workbench);
   await signInDesktop(electron, window, service, github);
   await expect.poll(() => openAtLogin(electron)).toBe(true);
-  await window.goto(`${workbench}settings/general`);
+  await window.goto(`${workbench}?settings=general`);
   await loginSwitch.click();
   await expect(loginSwitch).not.toBeChecked();
   await expect.poll(() => openAtLogin(electron)).toBe(false);
@@ -78,7 +78,7 @@ test("开机启动默认随账号：登录后开启、退出登录后关闭；�
   expect(await openAtLogin(electron)).toBe(false);
 
   // 手动打开后退出登录，仍是开启。
-  await window.goto(`${workbench}settings/general`);
+  await window.goto(`${workbench}?settings=general`);
   await loginSwitch.click();
   await expect(loginSwitch).toBeChecked();
   await expect.poll(() => openAtLogin(electron)).toBe(true);

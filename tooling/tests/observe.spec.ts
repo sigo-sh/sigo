@@ -81,7 +81,7 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     const revokedSession = (await pageAccessSession(revoked)) ?? null;
     const before = core.monitor && (await readProbe(core.monitor));
 
-    // 底栏：Web 没有「添加手机」，齿轮开同一个设置壳（只有外观与账号与设备），头像开账号与设备。
+    // 底栏：Web 没有「添加手机」，齿轮开设置弹窗（只有外观与账号与设备），头像开账号与设备。
     const footer = page.getByLabel("底栏");
     await expect(footer.getByRole("button", { name: "添加手机" })).toHaveCount(0);
     await footer.getByRole("link", { name: "设置" }).click();
@@ -90,7 +90,7 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     await expect(settingsNav.getByRole("link", { name: "外观" })).toBeVisible();
     await expect(settingsNav.getByRole("link", { name: "账号与设备" })).toBeVisible();
     await expect(settingsNav.getByRole("link", { name: "通用" })).toHaveCount(0);
-    await page.getByRole("link", { name: "全部终端" }).click();
+    await page.getByRole("button", { name: "关闭设置" }).click();
     await expect(page.getByRole("link", { name: "revocation-probe" })).toBeVisible();
 
     await page.getByRole("link", { name: /账号与设备/ }).click();
@@ -107,7 +107,7 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     await revoked.getByRole("button", { name: "重新连接" }).click();
     await expect(revoked.getByText("已在电脑上被撤销")).toBeVisible();
 
-    await page.getByRole("link", { name: "全部终端" }).click();
+    await page.getByRole("button", { name: "关闭设置" }).click();
     await expect(page.getByRole("link", { name: "revocation-probe" })).toBeVisible();
     core.update("r");
     await expect.poll(retainedScreen).toContain("KEYS[72]");
@@ -1489,7 +1489,9 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     await expect(page.locator("canvas")).toHaveCount(0);
     await page.getByRole("button", { name: "重新连接" }).click();
     await expect(page.getByText("已在电脑上被撤销")).toBeVisible();
-    await direct.getByRole("link", { name: "全部终端" }).click();
+    // 设置叠在终端页上：关掉后回工作台再重新打开这个终端，读到的是当前画面。
+    await direct.getByRole("button", { name: "关闭设置" }).click();
+    await direct.goto(direct.url().replace(/\/terminals\/[^?]*/, ""));
     await direct.getByRole("link", { name: "relay-probe" }).click();
     await expect.poll(directScreen).toContain("KEYS[610d7a]");
   } finally {

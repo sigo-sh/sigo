@@ -143,7 +143,7 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
   expect(asked.reply.status).toBe(202);
   const code = await verificationCode(target.pin, ipad.key, asked.challenge, asked.nonce);
   // 有未处理的设备通知时，工作台底栏头像带角标；入口仍进同一页。
-  await window.getByRole("link", { name: "返回工作台" }).click();
+  await window.getByRole("button", { name: "关闭设置" }).click();
   const avatar = window.getByLabel("底栏").getByRole("link", { name: /账号与设备/ });
   await expect(avatar).toHaveAccessibleName(/1 条设备通知待处理/);
   await avatar.click();
@@ -190,6 +190,6 @@ test("桌面「账号与设备」：账号与我的电脑、新设备已连接�
   await expect(computers).toHaveCount(0);
   await expect(devices.getByRole("listitem", { name: "Pixel 8" })).toBeVisible();
 
-  await window.getByRole("link", { name: "返回工作台" }).click();
+  await window.getByRole("button", { name: "关闭设置" }).click();
   await expect(window.getByRole("link", { name: "账号与设备" })).toBeVisible();
 });

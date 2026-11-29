@@ -1,8 +1,7 @@
 import type { AccountSession } from "@sigo/accounts/contract";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { DesktopWorkbench } from "./features/desktop/desktop-workbench.ts";
@@ -290,134 +289,88 @@ describe("环境工作台路由", () => {
   });
 });
 
-describe("设置与设备路由的壳守卫", () => {
-  const browser = () => ({ queryClient: seededClient(ADA) });
+describe("设置弹窗", () => {
   const withService = (path: string, extra: Record<string, string> = {}) =>
     `${path}?${new URLSearchParams({ service: SERVICE, ...extra })}`;
 
-  test("桌面直接打开各分区，留在原地址", async () => {
-    for (const section of ["general", "appearance", "account"]) {
-      const location = await loadAt(`/settings/${section}`, desktopContext());
-      expect(location.pathname).toBe(`/settings/${section}`);
+  /** 预置这台电脑的目录：工作台直接渲染，不等连接。 */
+  function seededWorkbench() {
+    const queryClient = seededClient(ADA);
+    queryClient.setQueryData(["environment", "terminals", `browser:${SERVICE}:${OTHER}`], {
+      kind: "directory",
+      directory: { environmentId: OTHER, name: "Tokyo", cores: [] },
+    });
+    return queryClient;
+  }
+
+  test("桌面没有登录页和设备码确认页，都转到本机工作台并打开「账号与设备」", async () => {
+    for (const path of ["/login", "/device?user_code=ABCD2345"]) {
+      const location = await loadAt(path, desktopContext());
+      expect(location.pathname).toBe(`/computers/${LOCAL}`);
+      expect(location.search).toEqual({ settings: "account" });
     }
   });
 
-  test("桌面打开未知分区，回落到「通用」", async () => {
-    const location = await loadAt("/settings/nope", desktopContext());
-    expect(location.pathname).toBe("/settings/general");
+  test("本机根路径带着 settings 进本机工作台：/?settings=… 是打开本机设置的稳定地址", async () => {
+    const location = await loadAt("/?settings=general", desktopContext());
+    expect(location.pathname).toBe(`/computers/${LOCAL}`);
+    expect(location.search).toEqual({ settings: "general" });
   });
 
-  test("桌面打开浏览器专属的 /devices，去等价的「账号与设备」，搜索条件保留", async () => {
-    const location = await loadAt(`/devices?computer=${OTHER}&core=c1&space=s1`, desktopContext());
-    expect(location.pathname).toBe("/settings/account");
-    expect(location.search).toEqual({ computer: OTHER, core: "c1", space: "s1" });
-  });
-
-  test("桌面没有登录页和设备码确认页，都转到设置里的「账号与设备」", async () => {
-    const login = await loadAt("/login", desktopContext());
-    expect(login.pathname).toBe("/settings/account");
-    const device = await loadAt("/device?user_code=ABCD2345", desktopContext());
-    expect(device.pathname).toBe("/settings/account");
-  });
-
-  test("浏览器打开桌面专属的「通用」，去等价的「外观」，服务和进入前的工作台保留", async () => {
-    const location = await loadAt(
-      withService("/settings/general", { computer: OTHER, core: "c1", space: "s1" }),
-      browser(),
-    );
-    expect(location.pathname).toBe("/settings/appearance");
-    expect(location.search).toEqual({ service: SERVICE, computer: OTHER, core: "c1", space: "s1" });
-  });
-
-  test("浏览器的「账号与设备」是 /devices", async () => {
-    const location = await loadAt(withService("/settings/account", { computer: OTHER }), browser());
-    expect(location.pathname).toBe("/devices");
-    expect(location.search).toEqual({ service: SERVICE, computer: OTHER });
-  });
-
-  test("浏览器直接打开「外观」和 /devices，留在原地址", async () => {
-    const appearance = await loadAt(withService("/settings/appearance"), browser());
-    expect(appearance.pathname).toBe("/settings/appearance");
-    const devices = await loadAt(withService("/devices"), browser());
-    expect(devices.pathname).toBe("/devices");
-  });
-
-  test("浏览器打开未知分区，回落到「外观」", async () => {
-    const location = await loadAt(withService("/settings/nope"), browser());
-    expect(location.pathname).toBe("/settings/appearance");
-    expect(location.search).toEqual({ service: SERVICE });
-  });
-
-  test("非法的 computer 丢掉，不白屏", async () => {
-    const location = await loadAt(
-      withService("/settings/appearance", { computer: "not-a-computer", core: "42" }),
-      browser(),
-    );
-    expect(location.validated).toEqual({ service: SERVICE, core: "42" });
-  });
-
-  test("浏览器未登录打开设置或设备页，去登录页并带上原地址", async () => {
-    for (const path of ["/settings/appearance", "/devices"]) {
-      const location = await loadAt(withService(path), {
-        queryClient: seededClient(null),
-      });
-      expect(location.pathname).toBe("/login");
-      const back = new URL(String(location.search.redirect), "http://web.test");
-      expect(back.pathname).toBe(path);
-    }
-  });
-
-  test("浏览器没有登录会话时，守卫先转分区再要求登录：通用 → 外观 → 登录页", async () => {
-    const location = await loadAt(withService("/settings/general"), {
+  test("浏览器打开「账号与设备」先要登录（本机浏览器打开本机也一样），登录后回到这个分区", async () => {
+    const location = await loadAt(withService(`/computers/${LOCAL}`, { settings: "account" }), {
+      local: { environmentId: LOCAL },
       queryClient: seededClient(null),
     });
     expect(location.pathname).toBe("/login");
-    expect(new URL(String(location.search.redirect), "http://web.test").pathname).toBe(
-      "/settings/appearance",
+    const back = new URL(String(location.search.redirect), "http://web.test");
+    expect(back.pathname).toBe(`/computers/${LOCAL}`);
+    expect(back.searchParams.get("settings")).toBe("account");
+    // 其他分区不要求登录。
+    const appearance = await loadAt(
+      withService(`/computers/${LOCAL}`, { settings: "appearance" }),
+      {
+        local: { environmentId: LOCAL },
+        queryClient: seededClient(null),
+      },
     );
+    expect(appearance.pathname).toBe(`/computers/${LOCAL}`);
   });
 
-  test("从终端页进的设置，返回回到原终端地址", async () => {
-    renderAt(
-      withService("/settings/appearance", { computer: OTHER, core: "c1", terminal: "t7" }),
-      seededClient(ADA),
-    );
-    const back = await screen.findByRole("link", { name: "全部终端" });
-    const terminal = new URL(back.getAttribute("href") ?? "", "http://web.test");
-    expect(terminal.pathname).toBe(`/computers/${OTHER}/terminals/c1/t7`);
-    expect(Object.fromEntries(terminal.searchParams)).toEqual({ service: SERVICE });
+  test("地址里的 settings 校验分区，非法值丢掉", async () => {
+    const valid = await loadAt(`/computers/${LOCAL}?settings=appearance`, desktopContext());
+    expect(valid.validated).toEqual({ settings: "appearance" });
+    const invalid = await loadAt(`/computers/${LOCAL}?settings=nope&core=c1`, desktopContext());
+    expect(invalid.validated).toEqual({ core: "c1" });
   });
 
-  test("从空间进的设置，返回回到原空间", async () => {
-    renderAt(
-      withService("/settings/appearance", { computer: OTHER, core: "c1", space: "s1" }),
-      seededClient(ADA),
+  test("设置叠在工作台上：切分区只改 settings，关闭回到原地址", async () => {
+    const router = renderAt(
+      withService(`/computers/${OTHER}`, { settings: "appearance" }),
+      seededWorkbench(),
     );
-    const back = await screen.findByRole("link", { name: "全部终端" });
-    const space = new URL(back.getAttribute("href") ?? "", "http://web.test");
-    expect(space.pathname).toBe(`/computers/${OTHER}`);
-    expect(Object.fromEntries(space.searchParams)).toEqual({
-      service: SERVICE,
-      core: "c1",
-      space: "s1",
-    });
-  });
+    const dialog = () => screen.getByRole("dialog", { name: "设置" });
+    expect(await screen.findByRole("heading", { name: "外观" })).toBeVisible();
+    const nav = within(dialog()).getByRole("navigation", { name: "设置" });
+    // 托管 Web 没有「通用」。
+    expect(within(nav).queryByRole("link", { name: "通用" })).toBeNull();
 
-  test("浏览器打开不带 computer 的 /devices：渲染账号与提示，不进错误边界", async () => {
-    const router = renderAt(withService("/devices"), seededClient(ADA));
+    // Radix 的焦点陷阱和 user-event 的指针模拟在 jsdom 里会卡住，弹窗内的点击用 fireEvent。
+    fireEvent.click(within(nav).getByRole("link", { name: "账号与设备" }));
     expect(await screen.findByRole("heading", { name: "账号与设备" })).toBeVisible();
-    expect(
-      screen.getByText("先在「我的电脑」打开一台电脑，再回到这里管理它的设备。"),
-    ).toBeVisible();
-    expect(router.state.location.pathname).toBe("/devices");
+    expect(router.state.location.pathname).toBe(`/computers/${OTHER}`);
+    expect(router.state.location.search).toEqual({ service: SERVICE, settings: "account" });
+
+    fireEvent.click(within(dialog()).getByRole("button", { name: "关闭设置" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "设置" })).toBeNull());
+    expect(router.state.location.pathname).toBe(`/computers/${OTHER}`);
+    expect(router.state.location.search).toEqual({ service: SERVICE });
   });
 
-  test("从「外观」点「账号与设备」转到 /devices，没有 computer 时同样不报错", async () => {
-    const router = renderAt(withService("/settings/appearance"), seededClient(ADA));
-    const nav = await screen.findByRole("navigation", { name: "设置" });
-    await userEvent.click(within(nav).getByRole("link", { name: "账号与设备" }));
-    expect(await screen.findByRole("heading", { name: "账号与设备" })).toBeVisible();
-    expect(router.state.location.pathname).toBe("/devices");
+  test("托管 Web 打开「通用」回落到「外观」，不白屏", async () => {
+    renderAt(withService(`/computers/${OTHER}`, { settings: "general" }), seededWorkbench());
+    expect(await screen.findByRole("heading", { name: "外观" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "设置" })).toBeVisible();
   });
 });
 
@@ -443,17 +396,6 @@ describe("未知地址", () => {
       seededClient(ADA),
     );
     expect(await screen.findByRole("heading", { name: "找不到这个页面" })).toBeVisible();
-  });
-
-  test("/settings 没有分区：桌面转到「通用」，浏览器转到「外观」，search 保留", async () => {
-    const desktop = await loadAt(`/settings?computer=${OTHER}`, desktopContext());
-    expect(desktop.pathname).toBe("/settings/general");
-    expect(desktop.search).toEqual({ computer: OTHER });
-    const browser = await loadAt(`/settings?service=${encodeURIComponent(SERVICE)}`, {
-      queryClient: seededClient(ADA),
-    });
-    expect(browser.pathname).toBe("/settings/appearance");
-    expect(browser.search).toEqual({ service: SERVICE });
   });
 });
 
@@ -481,11 +423,6 @@ describe("本机环境连接 × Host 两个维度（ADR-0014）", () => {
   test("本机浏览器打开别的电脑仍经账号：未登录去登录页", async () => {
     const path = `/computers/${OTHER}?${new URLSearchParams({ service: SERVICE })}`;
     expect((await loadAt(path, localBrowser())).pathname).toBe("/login");
-  });
-
-  test("本机浏览器有「通用」（本机 core 与 Companion 状态），默认分区仍是外观，都不要求登录", async () => {
-    expect((await loadAt("/settings/general", localBrowser())).pathname).toBe("/settings/general");
-    expect((await loadAt("/settings", localBrowser())).pathname).toBe("/settings/appearance");
   });
 
   test("本机浏览器的登录页留在原处（桌面才转到设置）", async () => {

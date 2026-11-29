@@ -87,7 +87,7 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const { host, client, local, localEnvironmentId } = useWorkbench();
   const desktop = host;
   const navigate = useNavigate();
-  const settings = useSettingsLink("general");
+  const settings = useSettingsLink();
   const environment = useEnvironmentQuery("terminals");
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
   // 侧栏收起和设置由统一键位层分发；⌘, 只有桌面接（Web 留给浏览器）。
@@ -433,7 +433,7 @@ function LocalEntry({ search }: { search: WorkbenchSearch }) {
 
 /**
  * `/computers/$environmentId` 的页面：本机工作台（桌面、本机浏览器，先过首次引导）或经中继打开的电脑。
- * 工作台身份由外层的 WorkbenchContext 给出；设置和设备是独立路由（`/settings/$section`、`/devices`）。
+ * 工作台身份由外层的 WorkbenchContext 给出；设置是叠在工作台上的弹窗（地址里的 `settings`）。
  */
 export function WorkbenchPage({ search }: { search: WorkbenchSearch }) {
   const { localEnvironmentId } = useWorkbench();

@@ -322,32 +322,17 @@
     inset: calc(50% - 1px) 0;
   }
 }
-/* 设置页与引导页的元素规则同在 base 层：压过上面的通用元素样式，但让组件 utilities 生效。 */
+/* 设置弹窗与引导页的元素规则同在 base 层：压过上面的通用元素样式，但让组件 utilities 生效。 */
 @layer base {
-  /* 桌面设置页内容栏按 DeskDevices 画板（内容宽 720，顶部留出窗口标题栏）。 */
-  main[data-layout="settings"] {
-    max-width: 784px;
-    padding: 52px 32px 32px;
-    margin: 0 auto;
-  }
-  /* Web 设置壳没有系统标题栏，不需要给红绿灯留 52px（侧栏的 Web 顶距由 settings-shell 的 utility 给）。 */
-  main[data-layout="settings"][data-platform="web"] {
-    padding-top: 24px;
-  }
   /* 首次启动引导（DeskCoreMissing）的步骤标题与设置页同字号：两步标题一致。 */
-  main[data-layout="settings"] h2,
+  [data-layout="settings"] h2,
   main[data-layout="welcome"] h2 {
     margin: 0;
     font-size: 13px;
     line-height: 18px;
   }
-  main[data-layout="settings"] p {
+  [data-layout="settings"] p {
     margin: 0;
-  }
-  /* 设置导航是界面控件，不按正文链接着色。 */
-  aside[data-layout="settings"] a {
-    color: inherit;
-    text-decoration: none;
   }
 }
 

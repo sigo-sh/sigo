@@ -15,13 +15,30 @@
 body{margin:0}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="width: 100%; height: 900px; display: flex; flex-wrap: wrap; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; overflow: hidden; -webkit-font-smoothing: antialiased">
-  <div style="flex: 1 1 220px; max-width: 240px; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr)">
-    <dc-import name="DeskSettingsNav" theme="{{theme}}" page="account" platform="{{platform}}" hint-size="100%,100%"></dc-import>
+<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
+  <!-- 设置叠在工作台上：DeskShell 加 fill-scrim，和 DeskAddPhone、DeskPalette 一样 -->
+  <div aria-hidden="true" style="position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); pointer-events: none; isolation: isolate">
+    <dc-import name="DeskShell" theme="{{theme}}" hint-size="100%,900px"></dc-import>
   </div>
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--fill-scrim)"></div>
 
-  <main style="flex: 999 1 560px; min-width: 0; height: 100%; overflow: hidden">
-    <div style="max-width: 720px; margin: 0 auto; padding: 44px 32px 32px; display: flex; flex-direction: column; gap: 24px">
+  <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 32px">
+    <section role="dialog" aria-modal="true" aria-label="设置" style="width: 100%; max-width: 960px; height: 680px; display: flex; border-radius: 12px; background: var(--surface-ground); box-shadow: var(--elevation-modal), 0 0 0 1px var(--line-hair); overflow: hidden">
+      <aside style="width: 208px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-right: 1px solid var(--line-hair)">
+        <h2 style="margin: 0; padding: 0 18px; font-size: 14px; line-height: 20px; font-weight: 600">设置</h2>
+        <div style="flex: 1; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr)">
+          <dc-import name="DeskSettingsNav" theme="{{theme}}" page="account" platform="{{platform}}" hint-size="100%,100%"></dc-import>
+        </div>
+      </aside>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+        <header style="flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 32px; border-bottom: 1px solid var(--line-hair)">
+          <h3 style="flex: 1; margin: 0; font-size: 14px; line-height: 20px; font-weight: 600">账号与设备</h3>
+          <button type="button" aria-label="关闭设置" style="width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg-subtle)">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+          </button>
+        </header>
+        <main style="flex: 1; min-height: 0; overflow: hidden">
+          <div style="max-width: 720px; margin: 0 auto; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 24px">
       <section aria-label="账号" style="{{groupPad}} display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
         <span style="width: 40px; height: 40px; flex: none; border-radius: 999px; background: var(--fill-segment); color: var(--fg); display: grid; place-items: center; font-size: 16px; font-weight: 600">A</span>
         <span style="flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px">
@@ -110,8 +127,11 @@ body{margin:0}
           </div>
         </div>
       </section>
-    </div>
-  </main>
+          </div>
+        </main>
+      </div>
+    </section>
+  </div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"requireApproval":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>

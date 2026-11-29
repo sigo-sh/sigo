@@ -294,8 +294,8 @@
     "DeskSettingsNav.dc.html": {
       "x": 5200,
       "y": -3600,
-      "w": 240,
-      "h": 900,
+      "w": 208,
+      "h": 200,
       "title": "组件 · DeskSettingsNav 设置导航"
     },
     "MainOverview.dc.html": {

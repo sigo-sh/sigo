@@ -23,10 +23,11 @@ export const Route = createFileRoute("/")({
           service: selectedService(search),
           location,
         });
+      // 只带上设置弹窗（`/?settings=…` 是打开本机设置的稳定地址），其余 search 不留。
       throw redirect({
         to: "/computers/$environmentId",
         params: { environmentId: context.local.environmentId },
-        search: {},
+        search: search.settings ? { settings: search.settings } : {},
         replace: true,
       });
     }

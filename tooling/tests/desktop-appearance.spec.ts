@@ -73,7 +73,7 @@ test("外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开
   expect(await height()).toBe(28);
   expect(await window.evaluate(() => document.documentElement.dataset.density)).toBeUndefined();
 
-  await window.goto(`${workbench}settings/appearance`);
+  await window.goto(`${workbench}?settings=appearance`);
   const compact = window.getByRole("radio", { name: "紧凑" });
   await compact.click();
   await expect(compact).toBeChecked();

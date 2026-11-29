@@ -15,32 +15,20 @@
 body{margin:0}
 </style>
 </helmet>
-<nav aria-label="设置" class="{{themeClass}}" style="height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 0 8px 8px; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
-  <div style="height: 44px; flex: none; display: flex; align-items: center; padding: 0 8px">
-    <sc-if value="{{isDesktop}}" hint-placeholder-val="{{ true }}">
-      <div style="display: flex; gap: 8px" aria-hidden="true">
-        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--line)"></span>
-        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--line)"></span>
-        <span style="width: 12px; height: 12px; border-radius: 999px; background: var(--line)"></span>
-      </div>
-    </sc-if>
-  </div>
-  <a href="MainCards.dc.html" style="height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 8px; margin-bottom: 10px; border-radius: 6px; text-decoration: none; color: var(--fg-muted)">
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>
-    返回工作台
-  </a>
+<nav aria-label="设置" class="{{themeClass}}" style="height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 0 8px; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
   <sc-for list="{{nav}}" as="n" hint-placeholder-count="5">
     <a href="{{n.href}}" aria-current="{{n.current}}" style="{{n.style}}">{{n.name}}</a>
   </sc-for>
 </nav>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"page":{"editor":"enum","options":["general","appearance","account"],"default":"appearance"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"$preview":{"width":240,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"page":{"editor":"enum","options":["general","appearance","account"],"default":"appearance"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"$preview":{"width":208,"height":200}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     const page = this.props.page ?? 'appearance';
     const desktop = (this.props.platform ?? 'desktop') === 'desktop';
-    // 桌面有「通用」（core 选择只属于桌面）；Web 复用同一个设置壳，不显示「通用」（README · DeskAppearance / SIGO-94）
+    // 设置弹窗左栏的分区导航：标题「设置」和关闭按钮属于弹窗，不在组件里。
+    // 桌面有「通用」（core 选择只属于桌面）；Web 复用同一个设置弹窗，不显示「通用」（README · DeskAppearance / SIGO-94）
     const item = (id, name, href) => {
       const on = id === page;
       return {
@@ -55,7 +43,7 @@ class Component extends DCLogic {
       item('account', '账号与设备', 'DeskDevices.dc.html'),
       item('notifications', '通知')
     ].filter((n) => desktop || n.name !== '通用');
-    return { themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', isDesktop: desktop, nav };
+    return { themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', nav };
   }
 }
 </script>

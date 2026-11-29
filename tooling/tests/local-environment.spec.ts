@@ -161,7 +161,7 @@ test("本机浏览器首次打开先走引导；在引导里换 core、断开时
     expect((await probeNames(page)).cores.map(({ probe }) => probe)).toEqual(["probe-alpha"]);
 
     // 「通用」：本机浏览器能看到 Companion 由命令行运行，以及当前的本机 core。
-    await page.goto(new URL("/settings/general", page.url()).href);
+    await page.goto(new URL("/?settings=general", page.url()).href);
     await expect(
       page.getByRole("navigation", { name: "设置" }).getByRole("link", { name: "通用" }),
     ).toHaveAttribute("aria-current", "page");

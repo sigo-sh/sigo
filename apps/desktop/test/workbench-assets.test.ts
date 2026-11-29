@@ -48,7 +48,7 @@ describe("WorkbenchAssets", () => {
     expectSecurityHeaders(response);
   });
 
-  test.each(["/", "/computers/0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d/terminals/c1/t7", "/settings/"])(
+  test.each(["/", "/computers/0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d/terminals/c1/t7", "/login/"])(
     "没有扩展名的页面路径 %s 回退 SPA 壳",
     async (pathname) => {
       const response = await assets.serve(pathname);
@@ -94,7 +94,7 @@ describe("WorkbenchAssets", () => {
     const marked = new WorkbenchAssets(join(root, "dist"), {
       environmentId: "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d",
     });
-    const response = await marked.serve("/settings/");
+    const response = await marked.serve("/login/");
     expect(await response.text()).toBe(
       '<meta name="sigo-local-environment" content="0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d"><!doctype html><title>Sigo</title>',
     );

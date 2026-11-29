@@ -5,10 +5,8 @@ import { useState } from "react";
 import { cn, Kbd } from "../../ui/index.ts";
 import { AccountIcon } from "../account/account-chrome.tsx";
 import { AddPhoneFooterButton } from "../devices/desktop-add-phone.tsx";
-import { defaultSection } from "../environment/shell-guard.ts";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { shortcutHint } from "./shortcuts.ts";
-import { useWorkbench } from "./workbench-context.ts";
 
 // 侧栏框架（MainCards 画板 F1）：顶行的收起按钮、底栏三个入口，以及 ⌘\ 收起状态的按设备保存。
 // 桌面和 Web 共用；红绿灯由系统画在侧栏顶行，Web 没有，「添加手机」也只由桌面壳传进来。
@@ -102,9 +100,8 @@ export function WorkbenchFooter({
   /** 桌面才有「添加手机」。 */
   addPhone: boolean;
 }) {
-  const { host } = useWorkbench();
   const account = useSettingsLink("account");
-  const settings = useSettingsLink(defaultSection(host));
+  const settings = useSettingsLink();
   const accountLabel = noticeCount ? `账号与设备，${noticeCount} 条设备通知待处理` : "账号与设备";
   return (
     <div

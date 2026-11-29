@@ -247,8 +247,8 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
       await expect
         .poll(() => b.state.control?.viewers, { timeout: 15_000 })
         .toEqual([{ kind: "computer" }]);
-      await page.goto(new URL("/settings/appearance", workbench).href);
-      await expect(page.getByRole("heading", { name: "外观" })).toBeVisible();
+      await page.goto(new URL("/no-such-page", workbench).href);
+      await expect(page.getByRole("heading", { name: "找不到这个页面" })).toBeVisible();
       // 没有别的查看者时控制事件不带 viewers。
       await expect.poll(() => b.state.control?.viewers ?? [], { timeout: 15_000 }).toEqual([]);
     } finally {

@@ -179,8 +179,8 @@ test("账号设备经代签 grant 接入一次，之后凭设备钥读取隔离 
       session,
     );
     expect(challenge.status).toBe(401);
+    // 退出后设置弹窗关掉，工作台自己给「重新连接」；连上后侧栏直接列出终端。
     await page.getByRole("button", { name: "重新连接" }).click();
-    await page.getByRole("link", { name: "全部终端" }).click();
     await expect(page.getByRole("link", { name: terminal.name, exact: true })).toBeVisible();
     expect(grants).toBe(1);
   } finally {
