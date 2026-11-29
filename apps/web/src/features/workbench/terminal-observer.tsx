@@ -21,6 +21,7 @@ import { Alert, AlertDescription, Separator } from "../../ui/index.ts";
 import { useDesktopFocus } from "../desktop/desktop-focus.ts";
 import { latencyTracer } from "../dev-hud/dev-hud-runtime.ts";
 import {
+  noteTerminalActivity,
   setTerminalVisibility,
   takeTerminalControl,
   terminalEvents,
@@ -38,9 +39,11 @@ import {
   saveViewportPreference,
 } from "../settings/viewport-preferences.ts";
 import { useCoreLink } from "./core-link.ts";
+import { HostInput } from "./host-control.ts";
 import {
   hostTerminalRoute,
   noteMainProcessOutput,
+  notePortInput,
   ScreenMirror,
   type HostTerminalRoute,
 } from "./host-terminal.ts";
@@ -110,6 +113,16 @@ interface ViewerConnection extends ViewerCommands {
   painted?: boolean;
   /** 本机最近一次确实拿到过输入权；别处接管时中间那条「无人操作」不清掉它，用来决定提示条是否出现。 */
   inputHeld?: boolean;
+  /**
+   * 终端 Host 路径（SIGO-180）：输入、粘贴、尺寸经端口直达 Host，接管时「接管 + 这次按键」连着发，
+   * 不等 Companion 的回执。没有时走 Companion 的 HTTP 输入。
+   */
+  host?: HostInput;
+}
+
+/** 这一刻能直接写：Host 路径看 Host 的通道，否则看 Companion 的回执是否对得上当前代次。 */
+function writable(viewer: ViewerConnection) {
+  return viewer.host ? !viewer.signal.aborted && viewer.host.canWrite() : canWrite(viewer);
 }
 
 /** 两次控制事件里的接手方是不是同一方。 */
@@ -248,11 +261,12 @@ export function TerminalObserver({
    * 改了 PTY 尺寸时本机的租约还在、目标尺寸没变，不重发就拿不回来。
    */
   function resizeViewer(viewer: ViewerConnection, element: HTMLElement, force = false) {
-    if (!viewer.visible || !viewer.terminal || !canWrite(viewer) || !element.clientWidth) return;
+    if (!viewer.visible || !viewer.terminal || !writable(viewer) || !element.clientWidth) return;
     const grid = preferredGrid(element, viewer.terminal);
     if (!force && grid.cols === viewer.targetGrid?.cols && grid.rows === viewer.targetGrid.rows)
       return;
     viewer.targetGrid = grid;
+    if (viewer.host) return viewer.host.resize(grid);
     void enqueueCommand(viewer, { kind: "resize", ...grid }).then((result) => {
       if (result !== "accepted" && viewer.targetGrid === grid) delete viewer.targetGrid;
       if (result === "unknown" && connection.current === viewer) {
@@ -281,6 +295,7 @@ export function TerminalObserver({
    * （注意触发的接管可能撞上可见序号刷新的旧代次，不能让用户的按键等到下一次控制事件）。
    */
   async function acquireInput(viewer: ViewerConnection) {
+    if (viewer.host) return acquireHostInput(viewer, viewer.host);
     const element = viewport.current;
     if (
       viewer.taking ||
@@ -335,6 +350,71 @@ export function TerminalObserver({
     }
   }
 
+  /** Host 路径上送一段输入；持有回执时顺带（节流）让 Companion 记一笔「经 Sigo 输入」。 */
+  function sendHostInput(viewer: ViewerConnection, link: HostInput, value: string, trace?: number) {
+    const bytes = link.send(value, trace);
+    if (!bytes) return;
+    notePortInput(bytes);
+    const { control, receipt } = viewer;
+    if (control && receipt && link.activityDue(performance.now()))
+      void noteTerminalActivity(viewer.client, { ...control, ...receipt }, viewer.signal).catch(
+        () => undefined,
+      );
+  }
+
+  /**
+   * Host 路径上的隐式接管（SIGO-180）：先让 Host 按本页尺寸接管，排队的输入紧跟着上同一条端口，Host 按序
+   * 写给 core；同时向 Companion 委托接管，由它照常仲裁（代次、在场、收回别处的持有）。Companion 拒绝时放开
+   * Host 的通道。判断条件与 HTTP 路径相同。
+   */
+  async function acquireHostInput(viewer: ViewerConnection, link: HostInput) {
+    const element = viewport.current;
+    const control = viewer.control;
+    if (
+      viewer.taking ||
+      !viewer.visible ||
+      !control ||
+      (control.visibilityRevision ?? 0) < viewer.visibilityRevision ||
+      !viewer.terminal ||
+      !element ||
+      viewer.signal.aborted
+    )
+      return;
+    viewer.taking = true;
+    const revision = viewer.visibilityRevision;
+    const queued = viewer.pendingInput.splice(0);
+    const forAttention = !queued.length;
+    if (!forAttention) setOperationError("");
+    const grid = preferredGrid(element, viewer.terminal);
+    link.take(grid, control.generation);
+    viewer.targetGrid = grid;
+    const sentBefore = link.sent;
+    for (const { value, trace } of queued) sendHostInput(viewer, link, value, trace);
+    try {
+      const receipt = await takeTerminalControl(viewer.client, control, grid, viewer.signal, {
+        delegated: true,
+      });
+      if (viewer.signal.aborted || !link.attached) return;
+      viewer.receipt = receipt;
+      viewer.inputHeld = true;
+      if (viewer.visible && viewer.visibilityRevision === revision) syncControl(viewer);
+    } catch (error) {
+      if (viewer.signal.aborted) return;
+      link.release();
+      if (viewer.targetGrid === grid) delete viewer.targetGrid;
+      // 获得注意的那次接管失败不提示，除非期间用户已经输入过。
+      if (forAttention && link.sent === sentBefore) return;
+      setOperationError(
+        error instanceof HTTPError && error.response.status === 409
+          ? "输入权刚被别的设备占用了，请再输入一次。"
+          : "没能取得输入权，请重试。",
+      );
+    } finally {
+      viewer.taking = false;
+      if (viewer.visible && viewer.pendingInput.length) void acquireInput(viewer);
+    }
+  }
+
   /**
    * 获得注意：按本端尺寸接管；已持有输入权时重发尺寸，把外部客户端改走的尺寸拿回来。
    * 后台保留的视图（窗格不可见，ADR-0015）不接管。
@@ -350,7 +430,7 @@ export function TerminalObserver({
       !hasAttention()
     )
       return;
-    if (canWrite(viewer)) resizeViewer(viewer, element, true);
+    if (writable(viewer)) resizeViewer(viewer, element, true);
     else void acquireInput(viewer);
   }
 
@@ -374,6 +454,9 @@ export function TerminalObserver({
   }
 
   const updateControl = useEffectEvent(syncControl);
+  const reportHostInput = useEffectEvent(reportInput);
+  // Host 报 core 拒绝接管（终端不在或已结束）：与 HTTP 路径接管失败同一句提示。
+  const hostRefused = useEffectEvent(() => setOperationError("没能取得输入权，请重试。"));
   // 别处输入后写提示；只在进入「对方」或换人时提示，初次快照不算「刚输入过」。
   function applyControl(viewer: ViewerConnection, event: TerminalControlEvent) {
     if ((event.visibilityRevision ?? 0) < viewer.visibilityRevision) return;
@@ -386,6 +469,8 @@ export function TerminalObserver({
         previous.generation !== event.generation ||
         !sameHolder(previous.holder, event.holder));
     viewer.control = event;
+    // Host 路径：本机不再持有（别处接管、租约被收回）就放开 Host 的通道（SIGO-180）。
+    viewer.host?.onControl(event);
     if (event.owner === "self") viewer.inputHeld = true;
     if (changed) {
       setNotice({ holder: event.holder, banner: hadInput });
@@ -466,6 +551,8 @@ export function TerminalObserver({
       for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
       delete viewer.receipt;
       delete viewer.targetGrid;
+      // 后台保留（ADR-0015）：Host 的通道留着维持 PTY 尺寸，不再写；回到前台要重新接管。
+      viewer.host?.suspend();
     }
     viewer.terminal?.setVisible(visible);
     viewer.observeSize(visible);
@@ -490,8 +577,11 @@ export function TerminalObserver({
     setNotice(undefined);
     setUndelivered(undefined);
     const trace = keyAt === undefined ? undefined : latencyTracer().begin(viewer, keyAt);
-    // 已有输入权就直接送；否则先排队，接管回执到了再按顺序送。
-    if (canWrite(viewer)) {
+    // Host 路径：接管中直接投进端口；否则排队，接管时与「接管」连着发出（不等回执）。
+    if (viewer.host?.canWrite()) {
+      sendHostInput(viewer, viewer.host, value, trace);
+    } else if (!viewer.host && canWrite(viewer)) {
+      // 已有输入权就直接送；否则先排队，接管回执到了再按顺序送。
       void enqueueCommand(viewer, command, trace).then((result) =>
         reportInput(viewer, result, value),
       );
@@ -610,7 +700,7 @@ export function TerminalObserver({
       // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
       // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
       view.on("input", ({ kind, data, at }) => {
-        if ((kind === "mouse" || kind === "wheel") && !canWrite(viewer)) return;
+        if ((kind === "mouse" || kind === "wheel") && !writable(viewer)) return;
         sendRawInput(viewer, data, kind === "key" ? at : undefined);
       });
       if (historyKey) {
@@ -655,7 +745,14 @@ export function TerminalObserver({
       route: HostTerminalRoute,
     ) {
       const mirror = new ScreenMirror();
-      const stop = route.observe({ coreId, address }, mirror, {
+      const subscription = route.observe({ coreId, address }, mirror, {
+        control(state) {
+          if (signal.aborted) return;
+          viewer.host?.onHostControl(state);
+          if (state === "unavailable") hostRefused();
+        },
+        written: (seq, at) => viewer.host?.onWritten(seq, at),
+        unsent: (seq) => viewer.host?.onUnsent(seq),
         frame(frame) {
           if (signal.aborted) return;
           const grid = mirror.getDimensions();
@@ -683,7 +780,11 @@ export function TerminalObserver({
           endConnection();
         },
       });
-      signal.addEventListener("abort", stop, { once: true });
+      viewer.host = new HostInput(subscription, latencyTracer(), {
+        accepted: (value) => reportHostInput(viewer, "accepted", value),
+        unsent: (value) => reportHostInput(viewer, "unsent", value),
+      });
+      signal.addEventListener("abort", () => subscription.stop(), { once: true });
     }
 
     async function observe(element: HTMLDivElement) {

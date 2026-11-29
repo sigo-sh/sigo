@@ -15,7 +15,13 @@ const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py"
 const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
 const hc = process.env.SIGO_TEST_HC;
 
-test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序 @desktop", async () => {
+// 开关（`sigo:debug:terminal-host`）关时终端走 Companion 的流与 HTTP 输入；开时画面来自终端 Host 的差分帧，
+// 按键、粘贴、尺寸经端口直达 Host（SIGO-179、SIGO-180）。两条路径跑同一套验收，探针的 keys、grid、pid 断言不变。
+for (const hostSwitch of ["off", "on"] as const)
+  test(`桌面离线发现 core，操作布局和终端，关窗后找回同一程序${hostSwitch === "on" ? "（终端 Host 开关打开）" : ""} @desktop`, () =>
+    desktopAcceptance(hostSwitch));
+
+async function desktopAcceptance(hostSwitch: "off" | "on") {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -71,6 +77,10 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const launch = () => launchDesktop(root);
     app = await launch();
     let page = await app.firstWindow({ timeout: 10_000 });
+    if (hostSwitch === "on") {
+      await page.evaluate(() => localStorage.setItem("sigo:debug:terminal-host", "on"));
+      await page.reload();
+    }
     const terminal = () => page.getByRole("link", { name: "desktop-probe", exact: true });
     await expect(terminal()).toBeVisible();
     expect(
@@ -506,6 +516,18 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const active = await readProbe();
     expect(active.grid).not.toEqual(before.grid);
     expect(active.pid).toBe(before.pid);
+    if (hostSwitch === "on") {
+      // 输入经端口直达 Host（不再每键一个 HTTP 请求），终端输出也不经主进程（Host 路径的页内计数）。
+      const traffic = await page.evaluate(() => {
+        const host: unknown = Reflect.get(window, "sigoTerminalHost");
+        if (typeof host !== "object" || !host || !("traffic" in host)) return undefined;
+        const read = host.traffic;
+        return typeof read === "function" ? (read() as Record<string, number>) : undefined;
+      });
+      expect(traffic?.portInputs).toBeGreaterThan(0);
+      expect(traffic?.frames).toBeGreaterThan(0);
+      expect(traffic?.mainOutputBytes).toBe(0);
+    }
     const cli = spawn("python3", [directViewer, hc!, address, "57", "19"], {
       env: { ...env, HC_SOCKET: coreSocket },
       cwd: root,
@@ -600,4 +622,4 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       rmSync(root, { recursive: true, force: true });
     }
   }
-});
+}

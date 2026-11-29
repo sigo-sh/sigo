@@ -1,6 +1,7 @@
 import {
   ScreenMirror,
   subscribeTerminal,
+  type TerminalSubscription,
   type TerminalSubscriptionHandlers,
 } from "@sigo/terminal-host/client";
 
@@ -24,7 +25,14 @@ function switchedOn(): boolean {
   }
 }
 
-const traffic = { subscriptions: 0, frames: 0, frameBytes: 0, mainOutputBytes: 0 };
+const traffic = {
+  subscriptions: 0,
+  frames: 0,
+  frameBytes: 0,
+  mainOutputBytes: 0,
+  portInputs: 0,
+  portInputBytes: 0,
+};
 let registered = false;
 
 function formatBytes(bytes: number) {
@@ -34,6 +42,11 @@ function formatBytes(bytes: number) {
 function registerTraffic() {
   if (registered) return;
   registered = true;
+  // 验收读计数（开关只是调试开关，SIGO-183 随开关一起删）：不必打开开发面板。
+  Object.defineProperty(window, "sigoTerminalHost", {
+    value: { traffic: hostTerminalTraffic },
+    configurable: true,
+  });
   registerDevHudSection({
     id: "host-route",
     title: "Host 链路",
@@ -43,6 +56,11 @@ function registerTraffic() {
       { label: "差分帧", value: `${traffic.frames} · ${formatBytes(traffic.frameBytes)}` },
       // Host 路径上从 Companion（经桌面主进程）收到的终端输出；应恒为 0。
       { label: "经主进程的输出", value: formatBytes(traffic.mainOutputBytes) },
+      // SIGO-180：Host 路径上的按键、粘贴经端口直达 Host，不再每次一个 HTTP 请求。
+      {
+        label: "经端口的输入",
+        value: `${traffic.portInputs} · ${formatBytes(traffic.portInputBytes)}`,
+      },
     ],
   });
 }
@@ -57,13 +75,21 @@ export function noteMainProcessOutput(bytes: number): void {
   traffic.mainOutputBytes += bytes;
 }
 
+/** Host 路径上，一段输入投进了端口（开发面板计数）。 */
+export function notePortInput(bytes: number): void {
+  traffic.portInputs++;
+  traffic.portInputBytes += bytes;
+}
+
 export interface HostTerminalRoute {
-  /** 订阅一个终端：差分帧应用到 `mirror` 之后回调。返回取消函数。 */
+  /**
+   * 订阅一个终端：差分帧应用到 `mirror` 之后回调。返回订阅：取消，以及在同一条端口上接管与输入（SIGO-180）。
+   */
   observe(
     terminal: { readonly coreId: string; readonly address: string },
     mirror: ScreenMirror,
     handlers: TerminalSubscriptionHandlers,
-  ): () => void;
+  ): TerminalSubscription;
 }
 
 /**
@@ -80,16 +106,16 @@ export async function hostTerminalRoute(local: boolean): Promise<HostTerminalRou
     observe(terminal, mirror, handlers) {
       traffic.subscriptions++;
       return subscribeTerminal(port, terminal, {
+        ...handlers,
         frame(frame, bytes) {
           traffic.frames++;
           traffic.frameBytes += bytes;
           mirror.apply(frame);
           handlers.frame(frame, bytes);
         },
-        end: (reason) => handlers.end(reason),
       });
     },
   };
 }
 
-export { ScreenMirror };
+export { ScreenMirror, type TerminalSubscription };

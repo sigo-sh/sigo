@@ -1,0 +1,147 @@
+import type { TerminalControlState } from "@sigo/terminal-host/client";
+import {
+  MAX_TERMINAL_INPUT_BYTES,
+  type TerminalControlEvent,
+  type TerminalGrid,
+} from "@sigo/terminals/contract";
+
+import type { LatencyTracer } from "../dev-hud/latency-trace.ts";
+import type { TerminalSubscription } from "./host-terminal.ts";
+
+// 终端 Host 路径上的输入与接管（SIGO-180，ADR-0017「输入与接管走端口」）：按键、粘贴、尺寸经订阅的那条
+// MessagePort 直达 Host，Host 在同一条 core 连接上写。接管判断仍在工作台（terminal-observer），这里只记
+// Host 一侧通道的状态、按序号对上每段输入的结果，并决定 Companion 的控制事件何时意味着要放开。
+
+/** 一段输入的结果：已写进 core、没发出。已写出但结果未知的不重放（Host 不会报）。 */
+export interface HostInputReport {
+  accepted(value: string): void;
+  unsent(value: string): void;
+}
+
+/** 写进 core 前的一段输入：原文（没送达时写进提示）与按键延迟追踪 ID。 */
+interface SentInput {
+  value: string;
+  trace: number | undefined;
+}
+
+/** 两次「经 Sigo 输入」记录之间至少隔这么久（Inbox 的「谁处理了」只要大致时间）。 */
+const ACTIVITY_INTERVAL_MS = 1000;
+
+export class HostInput {
+  /** 已发 `take`、未放开：Host 的 active 通道开着或正在建立，可以直接写。 */
+  attached = false;
+  /** 窗格隐藏（ADR-0015）：通道留着维持 PTY 尺寸，但不再写输入，回到前台要重新接管。 */
+  suspended = false;
+  /** 接管那一刻的控制代次：之前代次的控制事件已过时，不据此放开。 */
+  #takenAt: string | undefined;
+  readonly #inputs = new Map<number, SentInput>();
+  #activityAt = Number.NEGATIVE_INFINITY;
+
+  readonly #subscription: TerminalSubscription;
+  readonly #tracer: LatencyTracer;
+  readonly #report: HostInputReport;
+  readonly #encoder = new TextEncoder();
+
+  constructor(subscription: TerminalSubscription, tracer: LatencyTracer, report: HostInputReport) {
+    this.#subscription = subscription;
+    this.#tracer = tracer;
+    this.#report = report;
+  }
+
+  /** 能直接写：通道开着且窗格没隐藏。 */
+  canWrite(): boolean {
+    return this.attached && !this.suspended;
+  }
+
+  /**
+   * 接管：Host 以 `grid` attach active 通道（已开着时只改尺寸）。紧跟着的 `send` 在同一条端口上排在它后面，
+   * Host 按序写，所以不等任何回执。`generation` 是此刻控制事件的代次。
+   */
+  take(grid: TerminalGrid, generation: string): void {
+    this.#subscription.take(grid);
+    this.attached = true;
+    this.suspended = false;
+    this.#takenAt = generation;
+  }
+
+  /** 已投进端口的输入段数（接管失败时据此判断期间用户是否输入过）。 */
+  sent = 0;
+
+  /** 送一段输入，返回投进端口的字节数；超出单次上限时不发并返回 0。`trace` 是按键延迟追踪 ID。 */
+  send(value: string, trace?: number): number {
+    const bytes = this.#encoder.encode(value);
+    if (!bytes.length || bytes.length > MAX_TERMINAL_INPUT_BYTES) {
+      this.#tracer.abandon(trace);
+      return 0;
+    }
+    this.#tracer.mark(trace, "send", performance.now());
+    this.#inputs.set(this.#subscription.input(bytes), { value, trace });
+    this.sent++;
+    return bytes.length;
+  }
+
+  /** 接管中改 PTY 尺寸。 */
+  resize(grid: TerminalGrid): void {
+    if (this.canWrite()) this.#subscription.resize(grid);
+  }
+
+  /** 放开：关掉 Host 的 active 通道（别处接管、接管被拒）。 */
+  release(): void {
+    if (!this.attached) return;
+    this.attached = false;
+    this.suspended = false;
+    this.#subscription.release();
+  }
+
+  /** 窗格隐藏：保留通道（PTY 尺寸不变），停写输入。 */
+  suspend(): void {
+    if (this.attached) this.suspended = true;
+  }
+
+  /**
+   * Companion 推来新的控制事件：本机不再持有（别处接管，或租约被收回）就放开 Host 的通道。
+   * 接管之前代次的事件已过时；隐藏时 Companion 挂起租约给出的「无人操作」不放开（留着维持尺寸）。
+   */
+  onControl(event: TerminalControlEvent): void {
+    if (!this.attached || event.owner === "self" || event.generation === this.#takenAt) return;
+    if (event.owner === "none" && this.suspended) return;
+    this.release();
+  }
+
+  /** Host 报接管通道的变化：被拒或断了就不再算接管中。 */
+  onHostControl(state: TerminalControlState): void {
+    if (state !== "active") {
+      this.attached = false;
+      this.suspended = false;
+    }
+  }
+
+  /** `seq` 已写进 core；`at` 是 Host 的墙钟毫秒，换到本页时基作为 `core` 点位。 */
+  onWritten(seq: number, at: number): void {
+    const input = this.#take(seq);
+    if (!input) return;
+    this.#tracer.settleCore(input.trace, at - performance.timeOrigin);
+    this.#report.accepted(input.value);
+  }
+
+  /** `seq` 没有发出。 */
+  onUnsent(seq: number): void {
+    const input = this.#take(seq);
+    if (!input) return;
+    this.#tracer.abandon(input.trace);
+    this.#report.unsent(input.value);
+  }
+
+  /** 该不该给 Companion 报一次「经 Sigo 输入」（节流）；该报时记下时间。 */
+  activityDue(now: number): boolean {
+    if (now - this.#activityAt < ACTIVITY_INTERVAL_MS) return false;
+    this.#activityAt = now;
+    return true;
+  }
+
+  #take(seq: number) {
+    const input = this.#inputs.get(seq);
+    this.#inputs.delete(seq);
+    return input;
+  }
+}
