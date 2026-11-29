@@ -1,0 +1,33 @@
+---
+status: accepted
+---
+
+# 一份 Rust + wgpu 终端渲染器，部署成 wasm + WebGPU 与原生 Metal 两种形态
+
+终端状态归了终端 Host（[ADR-0017](./0017-terminal-host-owns-terminal-state.md)）之后，渲染端只剩画：拿到屏幕差分，画出来。现有渲染器是 ghostty-web 的 `CanvasRenderer`，在主线程上逐格调用 Canvas 2D 的 `fillRect`/`fillText`。240×70 的大窗格持续滚屏时，每帧要画一万六千多格，单这一项就要 8–24ms（SIGO-154 基线），和 React 工作台、输入法挤在同一个主线程上，4K、高 DPI、多个大窗格同时刷屏都没有余量（SIGO-175）。我们决定用 Rust + wgpu 写一份自己的渲染器 `packages/terminal-renderer`：Web 与桌面编成 wasm，在 Worker 里用 WebGPU 画到 OffscreenCanvas；同一份 crate 留给 macOS 原生画布原型编成原生 Metal 版（SIGO-190）。取代 [ADR-0013](./0013-web-terminal-view-owns-input.md) 中「渲染器暂时复用 `CanvasRenderer`」的部分；ADR-0013 的「输入层由 Sigo 自有」不变。
+
+## 决定
+
+- **一份 crate、两种形态**：`crates/renderer` 分四层。`grid` 应用差分帧 v1，维护屏幕镜像并记脏行；`color` 按主题解析颜色（规则照抄渲染端镜像 `mirror.ts`）；`atlas` 是按需光栅、货架式装箱的单通道字形图集，光栅交给 `Rasterizer` trait；`scene` 把脏行换成 GPU 实例；`gpu` 只认 wgpu 设备、队列和一张目标纹理，与平台无关。平台相关的只有 `web.rs`（wasm-bindgen 导出、WebGPU 画布、OffscreenCanvas 2D 光栅器），原生形态以后加自己的 surface 与光栅器。
+- **绘制模型**：每格一个实例，一个四边形同时画底色、字形覆盖度、下划线与删除线；光标是末尾四个纯色实例（实心块、竖线、下划线，失焦时 1px 空心框）。整屏一次实例化绘制。实例缓冲常驻 GPU，每帧只上传脏行与光标的实例区间。混色在 gamma 空间里做（`mix(底, 字, 覆盖度)`，画面格式取非 sRGB），与 Canvas 2D 的合成一致，所以新旧渲染器能逐格对照。
+- **在 Worker 里画**：`@sigo/terminal-renderer/client`（React-free）在终端视图给的容器里建画布，`transferControlToOffscreen` 后连同外观交给一个模块 Worker；Host 的差分帧在主线程解码给屏幕镜像（输入层要读终端模式与光标）之后，原样转移给 Worker，由 Worker 里的 wasm 再解一次、画出来。主线程不参与绘制。终端视图新增 `renderer` 选项（`ExternalTerminalRenderer`：`attach` / `configure`），有它时视图只推外观（格子度量、DPR、字体、主题色、光标样式、焦点），自己不画。
+- **帧节奏**：Worker 在距上次绘制超过 1/120 秒时收到新内容就立刻画（下一个宏任务），不等自己的动画帧；连续输出时退回动画帧合并，一帧最多画一次。Chromium 里 Worker 的动画帧与页面同一个垂直同步，内容在帧中间到达时要多等将近一帧（SIGO-176 基线中 paint 一跳的「多等一帧」）；这样改后，从转交差分帧到 GPU 画完的中位数在 Chromium 从 18.5ms 降到约 1.2ms（本机实测）。
+- **WebGPU 画布自己管**：不用 wgpu 的 `Surface`，在 `web.rs` 里直接配置 `GPUCanvasContext`，每帧把 `getCurrentTexture()` 包成 wgpu 纹理画上去。原因是 wgpu 每次 configure 都重设画布宽高，而 WebKit 里 Worker 一旦改过 OffscreenCanvas 的宽高，WebGPU 画面就不再上屏。画布像素尺寸只由主线程在转交前定，尺寸变了就换一块新画布（`canvas` 消息）。
+- **字形先用浏览器字体栈**：本阶段的 `Rasterizer` 是 Worker 里的 OffscreenCanvas 2D：每个字形用 `fillText` 光栅一次，读回覆盖度进图集，与现有渲染器同一套字体与基线，画面逐格一致。macOS 上 Chromium 的 canvas 文字默认带 CoreText 笔画加粗，现有渲染器在可见画布上用 `-webkit-font-smoothing: antialiased` 关掉它；Worker 里的画布没有样式，改用 `textRendering = "geometricPrecision"`，实测墨量与 antialiased 逐值相同。页面用 `@font-face` 随包的字体（JetBrains Mono）在 Worker 的字体集里不存在，client 从页面样式表收集同族的 `@font-face`，交给 Worker 再登记一次。rustybuzz 整形、swash 光栅、系统字体与几何字形由 SIGO-184 换上。
+- **构建与质量门**：`packages/terminal-renderer` 是独立的 Cargo 工作区（不依赖 Zig，与 Host 互不拖累）。`pnpm build` 用 cargo 编 `wasm32-unknown-unknown` release，再用与 `Cargo.lock` 同版本的 wasm-bindgen（缺了就 `cargo install` 进 `~/.cache/sigo/wasm-bindgen/<版本>`）生成 `--target web` 胶水到 `wasm/`，Worker 经 `package.json` 的 `#wasm` 引用。`pnpm rust:check` 跑 fmt、原生与 wasm32 两个目标的 clippy（`-D warnings`）和原生 cargo test。缺工具链时与 ADR-0017 同一约定：本机写占位胶水并说明（开关打开也照常用现有渲染器），CI 直接失败。
+- **性能门禁（接缝 3）**：`packages/terminal-renderer/src/perf.test.ts` 在 Chromium 与 WebKit 的 Vitest 浏览器模式里，用终端 Host 原生差分器录下的差分帧序列测 240×70 流式输出每帧耗时（到 GPU 做完）、Worker CPU 耗时和回显延迟；同一份帧同一次运行里也喂给现有渲染器作对照，要求新渲染器更快。换算成本机标尺倍数后与 `perf/<浏览器>-<平台>.json` 比，2.5 倍阈值、1ms 余量、超阈值重测一次（SIGO-154 方法）。
+- **开关**：`localStorage["sigo:debug:terminal-renderer"] = "wgpu"`，只在终端 Host 路径上生效（新渲染器吃的是差分帧），环境拿不到 WebGPU 适配器时照旧用现有渲染器。默认启用、一个 GPUDevice 画全部窗格、WebGL2 回退和删除 ghostty-web 由 SIGO-187 完成。
+
+## 考虑过的方案
+
+- **继续优化 Canvas 2D**（脏格合批、按颜色分组 `fillText`）：能省一部分，但仍在主线程上逐格调用 2D API，大窗格的绘制开销与格子数成正比，4K 与多窗格同刷没有余量；字形质量也被浏览器的 canvas 文字路径限制。
+- **TypeScript + 原生 WebGPU**：省掉 wasm 构建链，但原生画布原型（SIGO-190）就得再写一份 Metal 渲染器；Rust + wgpu 一份代码覆盖两种形态，字体栈（rustybuzz、swash）也在 Rust 生态里。
+- **WebGL2 起步**：兼容面更大，但 Chromium 与 Safari 都已默认带 WebGPU，Worker 里用 WebGPU 画 OffscreenCanvas 是更直接的路径；WebGL2 作为 wgpu 后端回退由 SIGO-187 加，不另写一套。
+- **用 wgpu 的 `Surface`**：省几十行，但它在 configure 时重设画布宽高，触发 WebKit 的上屏问题（见上）。
+
+## 后果
+
+- 本机构建与 `pnpm check` 的渲染器部分需要 cargo 与 `wasm32-unknown-unknown` 目标（`rustup target add wasm32-unknown-unknown`），首次构建会装一份 wasm-bindgen-cli；CI 两个 job 都要装这个目标。
+- 新渲染器暂不画选区高亮、链接下划线、滚动条、光标闪烁与输入法预编辑串（SIGO-185），越出格子的字形被裁掉，宽字符与 emoji 依赖浏览器字体回退（SIGO-184）。开关打开时这些能力在新渲染器下缺席。
+- WebKit 的 Worker 画布关不掉 CoreText 笔画加粗，新渲染器在 Safari 里字形比现有渲染器略粗；颜色、底色、光标逐格一致。SIGO-184 换成 swash 光栅后与平台字体路径无关。
+- 主线程仍保留一份屏幕镜像给输入层读终端模式、光标与选区文字；它只应用差分帧，不绘制。差分帧在主线程与 Worker 各解码一次，Host 端口直通 Worker 留给 SIGO-183/187 评估。

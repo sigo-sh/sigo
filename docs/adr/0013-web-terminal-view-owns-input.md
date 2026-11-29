@@ -16,5 +16,5 @@ ADR-0004 定了 Ghostty VT 是共同内核、视图持有正在组合的文字�
 ## 后果
 
 - 输入法、粘贴、按键编码、输入即接管的入口都归 Sigo 维护，ghostty-web 升级时只需核对这些部件的 API。
-- 渲染器暂时复用 `CanvasRenderer`。要不要像 Ovis 那样自己编译 wasm、自己写渲染器，看性能基线的数据再定。
+- ~~渲染器暂时复用 `CanvasRenderer`。要不要像 Ovis 那样自己编译 wasm、自己写渲染器，看性能基线的数据再定。~~ 已由 [ADR-0018](./0018-rust-wgpu-terminal-renderer.md) 取代：Rust + wgpu 渲染器在 Worker 里用 WebGPU 绘制（SIGO-182）。本 ADR 的输入层决定不变。
 - 移动端仍走 Expo + `expo-libghostty` 原生输入（`UITextInput`），遵守同一套输入约定：候选框贴光标格、预编辑串画在光标处、确认时只提交一次。Web 的输入层代码不复用到移动端。
