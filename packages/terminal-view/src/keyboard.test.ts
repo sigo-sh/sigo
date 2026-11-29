@@ -28,6 +28,21 @@ describe("按键编码", () => {
     expect(keyBytes(m)).toEqual(["a", "Z"]);
   });
 
+  test("按键输入带上 keydown 的事件时间戳，供端到端延迟追踪用作起点", async () => {
+    const m = await focused();
+    const stamps: number[] = [];
+    const record = (event: KeyboardEvent) => stamps.push(event.timeStamp);
+    document.addEventListener("keydown", record, { capture: true });
+    try {
+      await userEvent.keyboard("q");
+    } finally {
+      document.removeEventListener("keydown", record, { capture: true });
+    }
+    const key = m.rawInputs.find((input) => input.kind === "key");
+    expect(stamps).toHaveLength(1);
+    expect(key?.at).toBe(stamps[0]);
+  });
+
   test("方向键：普通模式发 CSI，应用光标模式（DECCKM）发 SS3", async () => {
     const m = await focused();
     await userEvent.keyboard("{ArrowUp}{ArrowDown}{ArrowRight}{ArrowLeft}");

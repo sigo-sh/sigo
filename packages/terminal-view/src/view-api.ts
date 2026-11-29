@@ -17,6 +17,8 @@ import type { TerminalEngine } from "./engine.ts";
 export interface TerminalInput {
   readonly kind: "key" | "paste" | "text" | "mouse" | "wheel";
   readonly data: string;
+  /** 产生这次输入的 DOM 事件时间戳（`performance.now()` 时基）；目前只有 `key` 带，供按键延迟追踪用作起点。 */
+  readonly at?: number;
 }
 
 /** 视口滚动位置。`offset` 是视口顶离底部回看了多少行（0 = 跟随最新输出）。 */

@@ -11,6 +11,7 @@ import {
 import type { ReactNode } from "react";
 import { z } from "zod";
 
+import { DevHud } from "../features/dev-hud/dev-hud.tsx";
 import { devInstance, devLocalEnvironment } from "../features/environment/dev-instance.ts";
 import { settingsParamSchema } from "../features/settings/settings-links.ts";
 import type { RouterContext } from "../router.tsx";
@@ -82,6 +83,7 @@ function RootLayout() {
       <MotionProvider>
         <ClientOnly>
           <Outlet />
+          <DevHud />
         </ClientOnly>
       </MotionProvider>
     </QueryClientProvider>

@@ -13,6 +13,19 @@ export * from "./inbox-arrangement.ts";
 
 export const MAX_TERMINAL_INPUT_BYTES = 2304;
 
+/**
+ * `/api/terminal/input` 回执的响应头：环境把字节写进 core 套接字时的墙钟毫秒（三位小数）。
+ * 按键延迟追踪的 `core` 点位用它（SIGO-176）；中继隧道不转发响应头，经中继时没有。
+ */
+export const TERMINAL_INPUT_CORE_AT_HEADER = "x-sigo-core-at";
+
+/** 解析 `TERMINAL_INPUT_CORE_AT_HEADER`：缺失或不是有限正数时为 undefined。 */
+export function parseCoreAt(value: string | null): number | undefined {
+  if (value === null || !/^\d+(\.\d+)?$/.test(value)) return undefined;
+  const at = Number(value);
+  return Number.isFinite(at) && at > 0 ? at : undefined;
+}
+
 export const terminalSchema: z.ZodObject<{
   address: z.ZodString;
   name: z.ZodDefault<z.ZodNullable<z.ZodString>>;

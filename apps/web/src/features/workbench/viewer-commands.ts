@@ -1,11 +1,14 @@
 import {
   MAX_TERMINAL_INPUT_BYTES,
+  parseCoreAt,
+  TERMINAL_INPUT_CORE_AT_HEADER,
   type ControlReceipt,
   type TerminalCommand,
   type TerminalControlEvent,
 } from "@sigo/terminals/contract";
 import { HTTPError } from "ky";
 
+import { latencyTracer } from "../dev-hud/dev-hud-runtime.ts";
 import { sendTerminalCommand, type EnvironmentClient } from "../environment/environment-api.ts";
 
 export type CommandResult = "accepted" | "unsent" | "unknown";
@@ -28,16 +31,37 @@ export function canWrite(viewer: ViewerCommands) {
   );
 }
 
-export function enqueueCommand(viewer: ViewerCommands, command: TerminalCommand) {
+/**
+ * 输入回执里 core 收到输入的时间，换到本页 `performance.now()` 时基（按键延迟追踪的 `core` 点位）。
+ * 只认本机路径：经中继时环境在另一台电脑上，墙钟不可比（SIGO-176 只记总延迟）。
+ */
+function coreAt(client: EnvironmentClient, response: Response) {
+  if (client.target.via !== "local") return undefined;
+  const at = parseCoreAt(response.headers.get(TERMINAL_INPUT_CORE_AT_HEADER));
+  return at === undefined ? undefined : at - performance.timeOrigin;
+}
+
+/** 排队送一条命令；`trace` 是这次按键的延迟追踪 ID（开发面板关闭时为 undefined）。 */
+export function enqueueCommand(viewer: ViewerCommands, command: TerminalCommand, trace?: number) {
+  const tracer = latencyTracer();
   const control = viewer.control;
   const receipt = viewer.receipt;
-  if (!control || !receipt || !canWrite(viewer) || viewer.queued >= 64)
+  if (!control || !receipt || !canWrite(viewer) || viewer.queued >= 64) {
+    tracer.abandon(trace);
     return Promise.resolve<CommandResult>("unsent");
+  }
   viewer.queued++;
   const result = viewer.tail.then(async (): Promise<CommandResult> => {
     if (!canWrite(viewer) || viewer.control?.generation !== control.generation) return "unsent";
     try {
-      await sendTerminalCommand(viewer.client, { ...control, ...receipt }, command, viewer.signal);
+      tracer.mark(trace, "send", performance.now());
+      const response = await sendTerminalCommand(
+        viewer.client,
+        { ...control, ...receipt },
+        command,
+        viewer.signal,
+      );
+      tracer.settleCore(trace, coreAt(viewer.client, response));
       return "accepted";
     } catch (error) {
       if (error instanceof HTTPError) {
@@ -58,8 +82,9 @@ export function enqueueCommand(viewer: ViewerCommands, command: TerminalCommand)
       return "unknown";
     }
   });
-  viewer.tail = result.then(() => {
+  viewer.tail = result.then((outcome) => {
     viewer.queued--;
+    if (outcome !== "accepted") tracer.abandon(trace);
   });
   return result;
 }

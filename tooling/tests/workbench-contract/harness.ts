@@ -29,6 +29,8 @@ export interface ContractReply {
   status: number;
   /** 按 JSON 解析的响应体；空体为 undefined。 */
   body: unknown;
+  /** 环境回复的响应头（中继隧道只带状态码与内容类型，其余头不转发）。 */
+  headers: Headers;
 }
 
 /** 一条 NDJSON 流：非 200 时 `body` 是错误体，`next` 立即结束。 */
@@ -75,6 +77,7 @@ export type ContractCaseId =
   | "observe"
   | "observe-missing"
   | "take-and-input"
+  | "input-core-stamp"
   | "contention"
   | "inbox-stream-mark"
   | "inbox-snapshot"
@@ -200,7 +203,11 @@ export function localOwnerClient(wire: WorkbenchWire, holder: ControlHolder): Wo
     holder,
     async request(path, body = {}) {
       const { reply } = await send(wire, path, JSON.stringify(body), null);
-      return { status: reply.response.status, body: await readJson(reply.response) };
+      return {
+        status: reply.response.status,
+        headers: reply.response.headers,
+        body: await readJson(reply.response),
+      };
     },
     async stream(path, body = {}) {
       const { reply, abort } = await send(wire, path, JSON.stringify(body), null);
@@ -208,7 +215,11 @@ export function localOwnerClient(wire: WorkbenchWire, holder: ControlHolder): Wo
     },
     async requestText(path, text) {
       const { reply } = await send(wire, path, text, null);
-      return { status: reply.response.status, body: await readJson(reply.response) };
+      return {
+        status: reply.response.status,
+        headers: reply.response.headers,
+        body: await readJson(reply.response),
+      };
     },
   };
 }
@@ -257,7 +268,11 @@ export function trustedDeviceClient(
     holder,
     async request(path, body = {}) {
       const { reply } = await post(path, body);
-      return { status: reply.response.status, body: await readJson(reply.response) };
+      return {
+        status: reply.response.status,
+        headers: reply.response.headers,
+        body: await readJson(reply.response),
+      };
     },
     async stream(path, body = {}) {
       const { reply, abort } = await post(path, body);
@@ -265,7 +280,11 @@ export function trustedDeviceClient(
     },
     async requestText(path, text) {
       const { reply } = await send(wire, path, text, session);
-      return { status: reply.response.status, body: await readJson(reply.response) };
+      return {
+        status: reply.response.status,
+        headers: reply.response.headers,
+        body: await readJson(reply.response),
+      };
     },
   };
 }

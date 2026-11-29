@@ -4,6 +4,7 @@ import { hydrateRoot } from "react-dom/client";
 
 import { readDesktopBridge } from "./features/desktop/desktop-workbench.ts";
 import { connectTerminalHost } from "./features/desktop/terminal-host.ts";
+import { startDevHud } from "./features/dev-hud/dev-hud-runtime.ts";
 import { redeemLocalToken } from "./features/environment/local-session.ts";
 import { startAppearance } from "./features/settings/appearance.ts";
 import { startShortcuts } from "./features/workbench/shortcuts.ts";
@@ -15,6 +16,8 @@ startAppearance();
 if (desktop?.titleBar === "inset") document.documentElement.dataset.titlebar = "inset";
 // 统一键位层：整个页面只收一次键，处理器由各组件经 useShortcut 接上。
 startShortcuts(desktop);
+// 开发悬浮面板（按键延迟追踪、长帧）：`localStorage["sigo:dev-hud"] = "1"` 时才启用，默认关闭。
+startDevHud();
 // 终端 Host 端口（ADR-0017）：只有桌面壳有；握手结果打到开发者工具控制台。
 if (desktop) void connectTerminalHost(desktop);
 

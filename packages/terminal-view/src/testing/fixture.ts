@@ -13,7 +13,10 @@ export const TEST_THEME = {
 export interface Mounted {
   host: HTMLElement;
   view: TerminalView;
+  /** 输入事件的 `kind` 与 `data`（去掉随时间变化的 `at`，便于按字面量比较）。 */
   inputs: TerminalInput[];
+  /** 原样记录的输入事件（含 `at`）。 */
+  rawInputs: TerminalInput[];
   cleanup(): void;
 }
 
@@ -31,11 +34,16 @@ export async function mountForTest(
     ...options,
   });
   const inputs: TerminalInput[] = [];
-  view.on("input", (input) => inputs.push(input));
+  const rawInputs: TerminalInput[] = [];
+  view.on("input", (input) => {
+    rawInputs.push(input);
+    inputs.push({ kind: input.kind, data: input.data });
+  });
   return {
     host,
     view,
     inputs,
+    rawInputs,
     cleanup() {
       view.dispose();
       host.remove();
