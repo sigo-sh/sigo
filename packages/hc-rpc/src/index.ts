@@ -692,7 +692,12 @@ export async function openActiveCore(
   return { send, closed };
 }
 
-/** 远端 / 旧 core 的观察流靠轮询终端事实跟踪尺寸；未变化时退到 3 秒一次。 */
+/**
+ * 远端 / 旧 core 的观察流靠轮询终端事实跟踪尺寸；未变化时退到 3 秒一次。
+ * 每次 `terminal.get` 新建一条到本机 core 的连接，机器目标还要多一层 ssh 往返；没有在已 framed 的
+ * attach 连接上复用 RPC，避免把普通 JSON 回复混进画面帧流。上限是每个观察终端每 3 秒一次、
+ * 单次最多 3 秒 RPC 超时，画面流一结束就 abort。
+ */
 const GRID_POLL_MS = 1000;
 const GRID_POLL_MAX_MS = 3000;
 
