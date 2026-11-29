@@ -48,23 +48,30 @@ async function measureSwitch(page: Page, { name, probePrefix }: (typeof tabsUnde
         "click",
         () => {
           const start = performance.now();
+          // SIGO-189 起本机浏览器也走终端 Host + Rust 渲染器（画布在 Worker 里），画没画上读常驻开发埋点 screenText；
+          // 退回 2D 画布时仍看 captureScreen 记下的 data-painted。
+          const host = Reflect.get(window, "sigoTerminalHost") as
+            | { screenText?: (canvas: Element) => Promise<string | undefined> }
+            | undefined;
           let frames = 0;
-          function tick() {
+          async function drawn(card: Element) {
+            const canvas = card.querySelector<HTMLCanvasElement>("canvas");
+            if (!canvas || canvas.getClientRects().length === 0) return false;
+            if (canvas.dataset.painted !== undefined) return true;
+            return Boolean(await host?.screenText?.(canvas));
+          }
+          async function tick() {
             frames += 1;
             const cards = [...document.querySelectorAll('[data-slot="pane-card"]')].filter((card) =>
               card.querySelector('[data-slot="pane-title"]')?.textContent?.startsWith(`${target}-`),
             );
             const ready =
-              cards.length === 4 &&
-              cards.every((card) => {
-                const canvas = card.querySelector<HTMLCanvasElement>("canvas[data-painted]");
-                return canvas && canvas.getClientRects().length > 0;
-              });
+              cards.length === 4 && (await Promise.all(cards.map(drawn))).every(Boolean);
             if (ready) resolve({ ms: performance.now() - start, frames });
             else if (performance.now() - start > 5000) reject(new Error(`终端画面超时：${target}`));
-            else requestAnimationFrame(tick);
+            else requestAnimationFrame(() => void tick());
           }
-          requestAnimationFrame(tick);
+          requestAnimationFrame(() => void tick());
         },
         { capture: true, once: true },
       );
