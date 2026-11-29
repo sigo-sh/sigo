@@ -22,6 +22,7 @@ export default defineConfig({
           include: [
             "tooling/tests/**/*.test.mjs",
             "tooling/ticket/**/*.test.mjs",
+            "tooling/bench/**/*.test.ts",
             ".agents/skills/**/*.test.mjs",
           ],
         },
