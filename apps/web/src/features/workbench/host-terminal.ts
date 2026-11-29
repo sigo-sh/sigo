@@ -29,6 +29,8 @@ const traffic = {
   subscriptions: 0,
   frames: 0,
   frameBytes: 0,
+  historyFrames: 0,
+  historyBytes: 0,
   mainOutputBytes: 0,
   portInputs: 0,
   portInputBytes: 0,
@@ -54,6 +56,10 @@ function registerTraffic() {
     rows: () => [
       { label: "订阅", value: String(traffic.subscriptions) },
       { label: "差分帧", value: `${traffic.frames} · ${formatBytes(traffic.frameBytes)}` },
+      {
+        label: "历史帧",
+        value: `${traffic.historyFrames} · ${formatBytes(traffic.historyBytes)}`,
+      },
       // Host 路径上从 Companion（经桌面主进程）收到的终端输出；应恒为 0。
       { label: "经主进程的输出", value: formatBytes(traffic.mainOutputBytes) },
       // SIGO-180：Host 路径上的按键、粘贴经端口直达 Host，不再每次一个 HTTP 请求。
@@ -81,15 +87,33 @@ export function notePortInput(bytes: number): void {
   traffic.portInputBytes += bytes;
 }
 
+/** 一条 Host 订阅：屏幕镜像，加取消（调用它）、暂停、恢复与拉取历史，以及接管与输入（SIGO-180）。 */
+export interface HostTerminalObservation {
+  readonly mirror: ScreenMirror;
+  readonly subscription: TerminalSubscription;
+}
+
+export interface HostTerminalHandlers {
+  /** 屏幕帧（尺寸、快照、增量）已应用到镜像。 */
+  frame: TerminalSubscriptionHandlers["frame"];
+  /** 历史帧（追加、补页、重来）已应用到镜像：回看中的画面可能要重画。 */
+  history(): void;
+  end: TerminalSubscriptionHandlers["end"];
+  /** 接管通道的变化与每段输入的结果（SIGO-180）。 */
+  control?: TerminalSubscriptionHandlers["control"];
+  written?: TerminalSubscriptionHandlers["written"];
+  unsent?: TerminalSubscriptionHandlers["unsent"];
+}
+
 export interface HostTerminalRoute {
   /**
-   * 订阅一个终端：差分帧应用到 `mirror` 之后回调。返回订阅：取消，以及在同一条端口上接管与输入（SIGO-180）。
+   * 订阅一个终端：帧应用到新建的镜像之后回调。推帧跟随渲染端的显示帧节拍（每画完一帧要下一批，SIGO-181），
+   * 回看到缓存外的历史行时镜像自己向 Host 拉取。
    */
   observe(
     terminal: { readonly coreId: string; readonly address: string },
-    mirror: ScreenMirror,
-    handlers: TerminalSubscriptionHandlers,
-  ): TerminalSubscription;
+    handlers: HostTerminalHandlers,
+  ): HostTerminalObservation;
 }
 
 /**
@@ -103,17 +127,36 @@ export async function hostTerminalRoute(local: boolean): Promise<HostTerminalRou
   registerTraffic();
   const { port } = connection;
   return {
-    observe(terminal, mirror, handlers) {
+    observe(terminal, handlers) {
       traffic.subscriptions++;
-      return subscribeTerminal(port, terminal, {
-        ...handlers,
-        frame(frame, bytes) {
-          traffic.frames++;
-          traffic.frameBytes += bytes;
-          mirror.apply(frame);
-          handlers.frame(frame, bytes);
-        },
+      let subscription: TerminalSubscription | undefined;
+      const mirror = new ScreenMirror(1, 1, {
+        requestHistory: (first, count) => subscription?.requestHistory(first, count),
       });
+      subscription = subscribeTerminal(
+        port,
+        terminal,
+        {
+          frame(frame, bytes) {
+            traffic.frames++;
+            traffic.frameBytes += bytes;
+            mirror.apply(frame);
+            handlers.frame(frame, bytes);
+          },
+          history(frame, bytes) {
+            traffic.historyFrames++;
+            traffic.historyBytes += bytes;
+            mirror.apply(frame);
+            handlers.history();
+          },
+          end: (reason) => handlers.end(reason),
+          ...(handlers.control && { control: handlers.control }),
+          ...(handlers.written && { written: handlers.written }),
+          ...(handlers.unsent && { unsent: handlers.unsent }),
+        },
+        { schedule: (tick) => requestAnimationFrame(tick) },
+      );
+      return { mirror, subscription };
     },
   };
 }

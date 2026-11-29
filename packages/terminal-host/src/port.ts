@@ -25,6 +25,12 @@ export interface ServeOptions {
   sockets?: () => Promise<readonly string[]>;
 }
 
+/** 帧头第二个字节是帧类型；4 = 历史帧（ADR-0017，SIGO-181）。 */
+const HISTORY_FRAME = 4;
+
+/** 一条订阅在 Host 侧的控制面：原生订阅建好之前先记下暂停状态，建好后补上。 */
+type Controls = Pick<NativeObservation, "close" | "ready" | "pause" | "resume" | "requestHistory">;
+
 /** 原生帧可能是池化 Buffer 的一段：拷成恰好大小的 ArrayBuffer 再发（MessagePortMain 只能转移端口，帧按值克隆）。 */
 function ownBuffer(frame: Uint8Array): ArrayBuffer {
   const copy = new ArrayBuffer(frame.byteLength);
@@ -46,18 +52,30 @@ export function serveTerminalHostPort(
     host.kind === "loaded"
       ? { kind: "hello", protocol: TERMINAL_HOST_PROTOCOL, host: host.info }
       : { kind: "unavailable", reason: host.reason };
-  // 解析 socket 期间是只有 close 的占位：这时来的接管请求不执行，输入报 unsent。
-  const observations = new Map<string, NativeObservation | { close(): void }>();
+  // 解析 socket 期间是占位（只有暂停与取消算数）：这时来的接管请求不执行，输入报 unsent。
+  const observations = new Map<string, Controls | NativeObservation>();
   let closed = false;
   const send = (message: TerminalHostMessage) => {
     if (!closed) port.postMessage(message);
   };
 
-  async function subscribe(id: string, coreId: string, address: string) {
+  async function subscribe(
+    id: string,
+    coreId: string,
+    address: string,
+    { paced = false, history = false }: { paced?: boolean; history?: boolean },
+  ) {
     if (host.kind !== "loaded") return send({ kind: "end", id, reason: "unavailable" });
-    // 解析 socket 期间先占住 id：重复订阅不重复连，期间取消也作数。
+    // 解析 socket 期间先占住 id：重复订阅不重复连，期间取消、暂停也作数（节拍与拉历史这时没有意义，丢掉）。
     let cancelled = false;
-    const placeholder = { close: () => (cancelled = true) };
+    let paused = false;
+    const placeholder: Controls = {
+      close: () => (cancelled = true),
+      pause: () => (paused = true),
+      resume: () => (paused = false),
+      ready: () => undefined,
+      requestHistory: () => undefined,
+    };
     observations.set(id, placeholder);
     const paths = await sockets().catch(() => []);
     if (closed) return;
@@ -65,26 +83,35 @@ export function serveTerminalHostPort(
       if (observations.get(id) === placeholder) observations.delete(id);
       return send({ kind: "end", id, reason: "cancelled" });
     }
-    const observation = host.native.observeTerminal(paths, coreId, address, (event) => {
-      switch (event.kind) {
-        case "frame":
-          return send({ kind: "frame", id, frame: ownBuffer(event.frame) });
-        case "control":
-          return send({
-            kind: "control",
-            id,
-            state: event.state,
-            ...(event.automaticInput !== undefined && { automaticInput: event.automaticInput }),
-          });
-        case "written":
-          return send({ kind: "written", id, seq: event.seq, at: event.at });
-        case "unsent":
-          return send({ kind: "unsent", id, seq: event.seq });
-        case "end":
-          if (observations.get(id) === observation) observations.delete(id);
-          return send({ kind: "end", id, reason: event.reason });
-      }
-    });
+    const observation = host.native.observeTerminal(
+      paths,
+      coreId,
+      address,
+      (event) => {
+        switch (event.kind) {
+          case "frame":
+            // 没要历史的订阅（旧渲染端）不收历史帧。
+            if (!history && event.frame[1] === HISTORY_FRAME) return;
+            return send({ kind: "frame", id, frame: ownBuffer(event.frame) });
+          case "control":
+            return send({
+              kind: "control",
+              id,
+              state: event.state,
+              ...(event.automaticInput !== undefined && { automaticInput: event.automaticInput }),
+            });
+          case "written":
+            return send({ kind: "written", id, seq: event.seq, at: event.at });
+          case "unsent":
+            return send({ kind: "unsent", id, seq: event.seq });
+          case "end":
+            if (observations.get(id) === observation) observations.delete(id);
+            return send({ kind: "end", id, reason: event.reason });
+        }
+      },
+      { paced },
+    );
+    if (paused) observation.pause();
     observations.set(id, observation);
   }
 
@@ -94,12 +121,27 @@ export function serveTerminalHostPort(
     if (!request.success) return;
     const { data: message } = request;
     if (message.kind === "subscribe") {
-      const { id, coreId, address } = message;
-      if (!observations.has(id)) void subscribe(id, coreId, address);
+      const { id, coreId, address, paced, history } = message;
+      if (!observations.has(id))
+        void subscribe(id, coreId, address, {
+          ...(paced !== undefined && { paced }),
+          ...(history !== undefined && { history }),
+        });
       return;
     }
     const observation = observations.get(message.id);
-    if (message.kind === "unsubscribe") return observation?.close();
+    switch (message.kind) {
+      case "unsubscribe":
+        return observation?.close();
+      case "ready":
+        return observation?.ready();
+      case "pause":
+        return observation?.pause();
+      case "resume":
+        return observation?.resume();
+      case "history":
+        return observation?.requestHistory(message.first, message.count);
+    }
     // 输入与接管（SIGO-180）：按到达顺序原样交给原生订阅，写在它那条 core 连接上。
     if (!observation || !("take" in observation)) {
       if (message.kind === "input") send({ kind: "unsent", id: message.id, seq: message.seq });

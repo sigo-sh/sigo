@@ -115,3 +115,117 @@ fn reports_title_modes_alternate_screen_and_resize() {
     assert_eq!(capture.lines.len(), 5);
     assert_eq!(capture.lines[0].1.len(), 20);
 }
+
+fn numbered(from: usize, to: usize) -> Vec<u8> {
+    (from..to)
+        .map(|n| format!("line-{n}\r\n"))
+        .collect::<String>()
+        .into_bytes()
+}
+
+/// 滚出屏幕的行进历史：标记之后新进历史的行数可数，最新的几行按旧到新读得出。
+#[test]
+fn counts_and_reads_lines_scrolled_into_history() {
+    let mut terminal = Terminal::new(10, 3);
+    assert_eq!(terminal.scrollback_rows(), 0);
+    terminal.write(&numbered(0, 5));
+    // 5 行加末尾空行共 6 行，屏幕 3 行：line-0..line-2 进了历史。
+    assert_eq!(terminal.scrollback_rows(), 3);
+    terminal.capture(false);
+    terminal.mark_history();
+    assert_eq!(terminal.history_since_mark(), Some(0));
+    terminal.write(&numbered(5, 9));
+    terminal.capture(false);
+    assert_eq!(terminal.history_since_mark(), Some(4));
+    let tail: Vec<String> = terminal
+        .history_tail(2)
+        .iter()
+        .map(|cells| line_text(cells))
+        .collect();
+    assert_eq!(tail, ["line-5", "line-6"]);
+}
+
+/// 按历史序号读任意一段旧行；读完不打乱屏幕的脏行（之后只改一格也只报那一行）。
+#[test]
+fn reads_any_history_rows_without_disturbing_dirty_tracking() {
+    let mut terminal = Terminal::new(10, 3);
+    terminal.write(&numbered(0, 20));
+    terminal.capture(false);
+    let rows: Vec<String> = terminal
+        .history_rows(4, 3)
+        .iter()
+        .map(|cells| line_text(cells))
+        .collect();
+    assert_eq!(rows, ["line-4", "line-5", "line-6"]);
+    assert!(terminal.capture(false).lines.is_empty());
+    terminal.write(b"x");
+    let next = terminal.capture(false);
+    assert!(!next.full);
+    assert_eq!(next.lines.len(), 1);
+}
+
+/// 清掉历史（CSI 3J）后历史行数归零；标记还在屏幕上，所以新进历史的行数仍可数（为 0）。
+#[test]
+fn erasing_history_drops_the_rows() {
+    let mut terminal = Terminal::new(10, 3);
+    terminal.write(&numbered(0, 10));
+    terminal.capture(false);
+    terminal.mark_history();
+    terminal.write(b"\x1b[3J");
+    assert_eq!(terminal.scrollback_rows(), 0);
+    assert_eq!(terminal.history_since_mark(), Some(0));
+}
+
+/// 同步输出（DEC 2026）期间屏幕停在开始前那一帧；结束后一次给出全部变化。
+#[test]
+fn synchronized_output_holds_the_last_finished_frame() {
+    let mut terminal = Terminal::new(10, 2);
+    terminal.write(b"old");
+    terminal.capture(false);
+    terminal.write(b"\x1b[?2026h\x1b[2J\x1b[Hhalf");
+    assert!(terminal.held());
+    let during = terminal.capture(false);
+    assert!(
+        during.lines.is_empty(),
+        "同步期间不该有变化：{:?}",
+        during.lines.len()
+    );
+    terminal.write(b"-done\x1b[?2026l");
+    assert!(!terminal.held());
+    let after = terminal.capture(false);
+    assert_eq!(line_text(&after.lines[0].1), "half-done");
+}
+
+/// 一帧结束紧接着下一帧开始（同一段字节里）：读到的是刚结束的那一帧，而不是下一帧的半成品。
+#[test]
+fn back_to_back_synchronized_frames_show_the_finished_one() {
+    let mut terminal = Terminal::new(10, 2);
+    terminal.capture(false);
+    terminal.write(b"\x1b[?2026hframe-1\x1b[?2026l\x1b[?2026h\x1b[2J\x1b[Hpar");
+    assert!(terminal.held());
+    let capture = terminal.capture(false);
+    assert_eq!(line_text(&capture.lines[0].1), "frame-1");
+}
+
+/// 程序一直不结束同步输出时可以强制放开，之后照常读到最新屏幕。
+#[test]
+fn a_hold_can_be_released_by_force() {
+    let mut terminal = Terminal::new(10, 2);
+    terminal.capture(false);
+    terminal.write(b"\x1b[?2026hstuck");
+    assert!(terminal.hold_started().is_some());
+    terminal.release_hold();
+    assert!(!terminal.held());
+    assert!(!terminal.dec_mode(2026));
+    let capture = terminal.capture(false);
+    assert_eq!(line_text(&capture.lines[0].1), "stuck");
+}
+
+/// 历史按行数上限保留（不受默认字节上限限制）：宽屏上印 1500 行，滚出去的 1380 行都在。
+#[test]
+fn keeps_history_up_to_the_line_limit() {
+    let mut terminal = Terminal::new(200, 120);
+    terminal.set_scrollback_lines(10_000);
+    terminal.write(&numbered(0, 1500));
+    assert_eq!(terminal.scrollback_rows(), 1381);
+}

@@ -80,7 +80,7 @@ describe("在端口上订阅终端", () => {
     await until(() => frames.length === 1);
     expect(frames).toEqual([{ kind: "size", cols: 3, rows: 2 }]);
 
-    stop.stop();
+    stop();
     await until(() => requests.length === 2);
     expect(requests[1]).toEqual({ kind: "unsubscribe", id: subscribe.id });
     port2.postMessage({ kind: "end", id: subscribe.id, reason: "cancelled" });
@@ -126,6 +126,78 @@ describe("在端口上订阅终端", () => {
     port2.postMessage({ kind: "end", id: requests[0]?.id, reason: "closed" });
     await until(() => ends.length === 1);
     expect(ends).toEqual(["closed"]);
+  });
+});
+
+describe("订阅的节拍、暂停与回看历史（SIGO-181）", () => {
+  const sizeFrame = new Uint8Array([1, 3, 3, 0, 2, 0, 0, 0]).buffer;
+  // 手写的历史帧：帧头（版本 1、类型 4、3×2、保留 0）、标志 0、最旧 0、末尾 1、首行 0（u64 小端）、1 行；
+  // 这一行一个区段：样式 0、默认前景、默认背景、3 格，每格宽 1、1 字节 "a"。
+  const sequence = (value: number) => [value, 0, 0, 0, 0, 0, 0, 0];
+  const cells = [1, 1, 97, 1, 1, 97, 1, 1, 97];
+  const historyFrame = new Uint8Array(
+    [1, 4, 3, 0, 2, 0, 0, 0, 0].concat(
+      sequence(0),
+      sequence(1),
+      sequence(0),
+      [1, 0, 1, 0, 0, 0, 0, 3, 0],
+      cells,
+    ),
+  ).buffer;
+
+  it("开了节拍：每收到一批帧，下一个显示帧发一次 ready；同一显示帧里的多份帧只发一次", async () => {
+    const { port1, port2 } = channel();
+    const requests: { kind: string; id: string }[] = [];
+    port2.on("message", (data: { kind: string; id: string }) => requests.push(data));
+    const ticks: (() => void)[] = [];
+    subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      { frame: () => undefined, end: () => undefined },
+      { schedule: (tick) => ticks.push(tick) },
+    );
+    await until(() => requests.length === 1);
+    expect(requests[0]).toMatchObject({ kind: "subscribe", paced: true });
+    const id = requests[0]?.id;
+    port2.postMessage({ kind: "frame", id, frame: sizeFrame.slice(0) });
+    port2.postMessage({ kind: "frame", id, frame: sizeFrame.slice(0) });
+    await until(() => ticks.length === 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ticks).toHaveLength(1);
+    ticks[0]?.();
+    await until(() => requests.length === 2);
+    expect(requests[1]).toEqual({ kind: "ready", id });
+  });
+
+  it("暂停、恢复与拉历史发出对应请求；给了 history 回调才要历史帧并收到解码后的历史帧", async () => {
+    const { port1, port2 } = channel();
+    const requests: Record<string, unknown>[] = [];
+    port2.on("message", (data: Record<string, unknown>) => requests.push(data));
+    const history: unknown[] = [];
+    const subscription = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      {
+        frame: () => undefined,
+        history: (frame) => history.push(frame),
+        end: () => undefined,
+      },
+    );
+    await until(() => requests.length === 1);
+    const id = requests[0]?.id;
+    expect(requests[0]).toMatchObject({ kind: "subscribe", history: true });
+    subscription.pause();
+    subscription.resume();
+    subscription.requestHistory(256, 256);
+    await until(() => requests.length === 4);
+    expect(requests.slice(1)).toEqual([
+      { kind: "pause", id },
+      { kind: "resume", id },
+      { kind: "history", id, first: 256, count: 256 },
+    ]);
+    port2.postMessage({ kind: "frame", id, frame: historyFrame.slice(0) });
+    await until(() => history.length === 1);
+    expect(history[0]).toMatchObject({ kind: "history", oldest: 0, end: 1, first: 0 });
   });
 });
 
@@ -187,7 +259,7 @@ describe("Host 订阅上的接管与输入", () => {
     ]);
 
     // 退订之后的输入不上端口，直接报没发出。
-    subscription.stop();
+    subscription();
     expect(subscription.input(new TextEncoder().encode("z"))).toBe(2);
     await until(() => events.length === 4);
     expect(events.at(-1)).toEqual(["unsent", 2]);

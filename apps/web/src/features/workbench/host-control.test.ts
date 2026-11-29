@@ -13,17 +13,19 @@ const STREAM = "00000000-0000-4000-8000-0000000000aa";
 function fakeSubscription() {
   const sent: unknown[][] = [];
   let seq = 0;
-  const subscription: TerminalSubscription = {
-    stop: () => sent.push(["stop"]),
-    take: ({ cols, rows }) => sent.push(["take", cols, rows]),
-    input: (bytes) => {
+  const subscription: TerminalSubscription = Object.assign(() => sent.push(["stop"]), {
+    pause: () => sent.push(["pause"]),
+    resume: () => sent.push(["resume"]),
+    requestHistory: () => undefined,
+    take: ({ cols, rows }: { cols: number; rows: number }) => sent.push(["take", cols, rows]),
+    input: (bytes: Uint8Array) => {
       sent.push(["input", new TextDecoder().decode(bytes)]);
       return seq++;
     },
-    resize: ({ cols, rows }) => sent.push(["resize", cols, rows]),
-    focus: (focused) => sent.push(["focus", focused]),
+    resize: ({ cols, rows }: { cols: number; rows: number }) => sent.push(["resize", cols, rows]),
+    focus: (focused: boolean) => sent.push(["focus", focused]),
     release: () => sent.push(["release"]),
-  };
+  });
   return { subscription, sent };
 }
 

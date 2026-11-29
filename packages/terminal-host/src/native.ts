@@ -57,21 +57,56 @@ export type NativeTerminalEvent =
   | { readonly kind: "written"; readonly seq: number; readonly at: number }
   | { readonly kind: "unsent"; readonly seq: number };
 
-/** 一条进行中的订阅：取消，以及在同一条 core 连接上接管、写输入（SIGO-180）。 */
-export interface NativeObservation {
-  close(): void;
-  take(cols: number, rows: number): void;
-  input(seq: number, bytes: Uint8Array): void;
-  resize(cols: number, rows: number): void;
-  focus(focused: boolean): void;
-  release(): void;
-}
-
 /** 不接 core 的差分器：喂 VT 字节、取差分帧（契约测试与录制差分序列用）。 */
 export interface NativeScreenDiffer {
   write(bytes: Uint8Array): void;
   resize(cols: number, rows: number): void;
   frames(): Uint8Array[];
+  /** 下一批发整屏快照与历史重来（SIGO-181）。 */
+  requestSnapshot(): void;
+  /** 拉取序号 `first` 起的 `count` 行历史，下一批以页帧回（SIGO-181）。 */
+  requestHistory(first: number, count: number): void;
+}
+
+/** 订阅的出帧统计（SIGO-181）：收到的终端字节、批数 / 帧数 / 字节、单帧与单批最大字节数。 */
+export interface NativeObservationStats {
+  readonly bytesIn: number;
+  readonly batches: number;
+  readonly frames: number;
+  readonly bytesOut: number;
+  readonly maxFrame: number;
+  readonly maxBatch: number;
+}
+
+/** 一条进行中的订阅。 */
+export interface NativeObservation {
+  /** 取消：随后收到一次 `end: "cancelled"`。 */
+  close(): void;
+  /** 渲染端画完一个显示帧（节拍）：有变化就出下一批（SIGO-181）。 */
+  ready(): void;
+  /** 暂停出帧，Host 照常维护状态（SIGO-181）。 */
+  pause(): void;
+  /** 恢复出帧：下一批是整屏快照加历史重来（SIGO-181）。 */
+  resume(): void;
+  /** 拉取序号 `first` 起的 `count` 行历史，随下一批以页帧回（SIGO-181）。 */
+  requestHistory(first: number, count: number): void;
+  stats(): NativeObservationStats;
+  /** 接管（SIGO-180）：同一条 core 连接上以这个网格 attach active 通道；已接管时只改尺寸。 */
+  take(cols: number, rows: number): void;
+  /** 写一段输入（SIGO-180），结果以 `written` / `unsent` 事件按 `seq` 报回。 */
+  input(seq: number, bytes: Uint8Array): void;
+  /** 接管中改 PTY 尺寸（SIGO-180）。 */
+  resize(cols: number, rows: number): void;
+  /** 接管中报焦点（SIGO-180）。 */
+  focus(focused: boolean): void;
+  /** 放开接管（SIGO-180）。 */
+  release(): void;
+}
+
+/** 订阅选项（SIGO-181）。 */
+export interface NativeObserveOptions {
+  /** 渲染端会发节拍（{@link NativeObservation.ready}），每个节拍最多出一批帧。 */
+  readonly paced?: boolean;
 }
 
 /** Host 原生模块的能力：订阅终端（core 客户端 + 原生 VT + 差分）与离线差分器。 */
@@ -82,6 +117,7 @@ export interface TerminalHostNative {
     coreId: string,
     address: string,
     onEvent: (event: NativeTerminalEvent) => void,
+    options?: NativeObserveOptions,
   ): NativeObservation;
   createScreenDiffer(cols: number, rows: number): NativeScreenDiffer;
 }
@@ -94,6 +130,7 @@ interface NativeExports {
     coreId: string,
     address: string,
     onEvent: (event: unknown) => void,
+    options?: { paced?: boolean },
   ): NativeObservation;
   ScreenDiffer: new (cols: number, rows: number) => NativeScreenDiffer;
 }
@@ -160,9 +197,13 @@ function readNative(exports: unknown): { info: TerminalHostInfo; native: Termina
   return {
     info: info.data,
     native: {
-      observeTerminal: (sockets, coreId, address, onEvent) =>
-        exports.observeTerminal([...sockets], coreId, address, (event) =>
-          onEvent(readEvent(event)),
+      observeTerminal: (sockets, coreId, address, onEvent, options) =>
+        exports.observeTerminal(
+          [...sockets],
+          coreId,
+          address,
+          (event) => onEvent(readEvent(event)),
+          options?.paced === undefined ? undefined : { paced: options.paced },
         ),
       createScreenDiffer: (cols, rows) => new ScreenDiffer(cols, rows),
     },

@@ -39,21 +39,35 @@ function fakeNative() {
     sockets: readonly string[];
     coreId: string;
     address: string;
+    options: { paced?: boolean } | undefined;
     emit: (event: NativeTerminalEvent) => void;
     closed: boolean;
-    /** 收到的接管与输入调用，按顺序。 */
-    calls: unknown[][];
+    /** 收到的控制调用（节拍、暂停、恢复、拉历史；接管与输入，SIGO-180），按顺序。 */
+    calls: unknown[];
   }[] = [];
   const native: TerminalHostNative = {
-    observeTerminal(sockets, coreId, address, onEvent) {
-      const calls: unknown[][] = [];
-      const subscription = { sockets, coreId, address, emit: onEvent, closed: false, calls };
+    observeTerminal(sockets, coreId, address, onEvent, options) {
+      const subscription = {
+        sockets,
+        coreId,
+        address,
+        options,
+        emit: onEvent,
+        closed: false,
+        calls: [] as unknown[],
+      };
+      const calls = subscription.calls;
       subscriptions.push(subscription);
       return {
         close() {
           subscription.closed = true;
           onEvent({ kind: "end", reason: "cancelled" });
         },
+        ready: () => subscription.calls.push("ready"),
+        pause: () => subscription.calls.push("pause"),
+        resume: () => subscription.calls.push("resume"),
+        requestHistory: (first, count) => subscription.calls.push(`history ${first} ${count}`),
+        stats: () => ({ bytesIn: 0, batches: 0, frames: 0, bytesOut: 0, maxFrame: 0, maxBatch: 0 }),
         take: (cols, rows) => calls.push(["take", cols, rows]),
         input: (seq, bytes) => calls.push(["input", seq, new TextDecoder().decode(bytes)]),
         resize: (cols, rows) => calls.push(["resize", cols, rows]),
@@ -240,6 +254,70 @@ describe("终端 Host 端口", () => {
     await until(() => messages.length === 2);
     expect(messages[1]).toEqual({ kind: "unsent", id: "nope", seq: 3 });
     expect(subscriptions).toHaveLength(0);
+  });
+});
+
+describe("终端 Host 端口：节拍、暂停与回看历史（SIGO-181）", () => {
+  function serve() {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    const { native, subscriptions } = fakeNative();
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "build",
+      path: "/x",
+      info,
+      native,
+    });
+    return { port: port2, messages, subscriptions };
+  }
+
+  it("节拍、暂停、恢复与拉历史交给对应订阅；带 paced 的订阅按节拍出帧", async () => {
+    const { port, subscriptions } = serve();
+    port.postMessage({ kind: "subscribe", id: "a", coreId: "core", address: "t1", paced: true });
+    await until(() => subscriptions.length === 1);
+    expect(subscriptions[0]?.options).toEqual({ paced: true });
+    port.postMessage({ kind: "ready", id: "a" });
+    port.postMessage({ kind: "pause", id: "a" });
+    port.postMessage({ kind: "resume", id: "a" });
+    port.postMessage({ kind: "history", id: "a", first: 512, count: 256 });
+    port.postMessage({ kind: "ready", id: "nobody" });
+    await until(() => subscriptions[0]?.calls.length === 4);
+    expect(subscriptions[0]?.calls).toEqual(["ready", "pause", "resume", "history 512 256"]);
+  });
+
+  it("订阅还在解析 socket 时就暂停：接上后立即暂停", async () => {
+    const { port, subscriptions } = serve();
+    port.postMessage({ kind: "subscribe", id: "a", coreId: "core", address: "t1" });
+    port.postMessage({ kind: "pause", id: "a" });
+    await until(() => subscriptions.length === 1);
+    expect(subscriptions[0]?.calls).toEqual(["pause"]);
+  });
+
+  it("没要历史的订阅收不到历史帧（旧渲染端不受新帧类型影响）", async () => {
+    const { port, messages, subscriptions } = serve();
+    port.postMessage({ kind: "subscribe", id: "old", coreId: "core", address: "t1" });
+    port.postMessage({
+      kind: "subscribe",
+      id: "new",
+      coreId: "core",
+      address: "t2",
+      history: true,
+    });
+    await until(() => subscriptions.length === 2);
+    // 帧头第二个字节是类型：4 = 历史帧，2 = 增量。
+    const history = new Uint8Array([1, 4, 3, 0, 2, 0, 0, 0]);
+    const delta = new Uint8Array([1, 2, 3, 0, 2, 0, 0, 0]);
+    for (const subscription of subscriptions) {
+      subscription.emit({ kind: "frame", frame: history });
+      subscription.emit({ kind: "frame", frame: delta });
+    }
+    await until(() => messages.length === 4);
+    const kinds = messages.slice(1).map((message) => {
+      const parsed = terminalHostMessageSchema.parse(message);
+      return parsed.kind === "frame" ? `${parsed.id}:${new Uint8Array(parsed.frame)[1]}` : "";
+    });
+    expect(kinds).toEqual(["old:2", "new:4", "new:2"]);
   });
 });
 

@@ -6,8 +6,10 @@ mod control;
 mod core;
 mod differ;
 mod frame;
+mod session;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use napi::Status;
 use napi::bindgen_prelude::Buffer;
@@ -83,6 +85,27 @@ impl ScreenDiffer {
     pub fn frames(&mut self) -> Vec<Buffer> {
         self.inner.frames().into_iter().map(Buffer::from).collect()
     }
+
+    /// 下一批发整屏快照与历史重来（SIGO-181）。
+    #[napi]
+    pub fn request_snapshot(&mut self) {
+        self.inner.request_snapshot();
+    }
+
+    /// 拉取序号 `first` 起的 `count` 行历史，下一批以页帧回（SIGO-181）。
+    #[napi]
+    pub fn request_history(&mut self, first: f64, count: u32) {
+        self.inner.request_history(sequence(first), count as usize);
+    }
+}
+
+/// JS 数字转历史序号：负数、非数字按 0（序号在 2^53 以内，JS 数字精确表示）。
+fn sequence(value: f64) -> u64 {
+    if value.is_finite() && value > 0.0 {
+        value as u64
+    } else {
+        0
+    }
 }
 
 /// 订阅推给 JS 的一件事：一份差分帧，或结束（`unavailable` | `closed` | `lost` | `cancelled`）；
@@ -135,7 +158,19 @@ impl TerminalHostEvent {
 #[napi]
 pub struct Observation {
     cancel: Arc<core::Cancel>,
+    session: Arc<Mutex<session::Session>>,
     control: Arc<control::Control>,
+}
+
+/// 订阅的出帧统计（SIGO-181）：收到的终端字节、出的批数 / 帧数 / 字节、单帧与单批的最大字节数。
+#[napi(object)]
+pub struct ObservationStats {
+    pub bytes_in: f64,
+    pub batches: f64,
+    pub frames: f64,
+    pub bytes_out: f64,
+    pub max_frame: f64,
+    pub max_batch: f64,
 }
 
 #[napi]
@@ -146,35 +181,80 @@ impl Observation {
         self.cancel.cancel();
     }
 
-    /// 接管：在同一条 core 连接上以本窗格网格 attach active 通道（已接管时只改尺寸）。
+    /// 渲染端画完一个显示帧（节拍）：有变化就出下一批（SIGO-181）。
+    #[napi]
+    pub fn ready(&self) {
+        core::lock(&self.session).ready(Instant::now());
+    }
+
+    /// 暂停出帧（窗格隐藏）；Host 照常维护状态（SIGO-181）。
+    #[napi]
+    pub fn pause(&self) {
+        core::lock(&self.session).pause();
+    }
+
+    /// 恢复出帧：下一批是整屏快照加历史重来（SIGO-181）。
+    #[napi]
+    pub fn resume(&self) {
+        core::lock(&self.session).resume(Instant::now());
+    }
+
+    /// 拉取序号 `first` 起的 `count` 行历史，随下一批以页帧回（SIGO-181）。
+    #[napi]
+    pub fn request_history(&self, first: f64, count: u32) {
+        core::lock(&self.session).request_history(sequence(first), count as usize, Instant::now());
+    }
+
+    /// 接管（SIGO-180）：在同一条 core 连接上以本窗格网格 attach active 通道（已接管时只改尺寸）。
     #[napi]
     pub fn take(&self, cols: u16, rows: u16) {
         self.control.take(cols, rows);
     }
 
-    /// 写一段输入；结果以 `written` / `unsent` 事件按 `seq` 报回。
+    /// 写一段输入（SIGO-180）；结果以 `written` / `unsent` 事件按 `seq` 报回。
     #[napi]
     pub fn input(&self, seq: u32, bytes: &[u8]) {
         self.control.input(seq, bytes);
     }
 
-    /// 接管中改 PTY 尺寸。
+    /// 接管中改 PTY 尺寸（SIGO-180）。
     #[napi]
     pub fn resize(&self, cols: u16, rows: u16) {
         self.control.resize(cols, rows);
     }
 
-    /// 接管中报焦点。
+    /// 接管中报焦点（SIGO-180）。
     #[napi]
     pub fn focus(&self, focused: bool) {
         self.control.focus(focused);
     }
 
-    /// 放开接管：关掉 active 通道。
+    /// 放开接管（SIGO-180）：关掉 active 通道。
     #[napi]
     pub fn release(&self) {
         self.control.release();
     }
+
+    /// 出帧统计（SIGO-181）。
+    #[napi]
+    pub fn stats(&self) -> ObservationStats {
+        let stats = core::lock(&self.session).stats();
+        ObservationStats {
+            bytes_in: stats.bytes_in as f64,
+            batches: stats.batches as f64,
+            frames: stats.frames as f64,
+            bytes_out: stats.bytes_out as f64,
+            max_frame: stats.max_frame as f64,
+            max_batch: stats.max_batch as f64,
+        }
+    }
+}
+
+/// 订阅选项（SIGO-181，可省）。
+#[napi(object)]
+pub struct ObserveOptions {
+    /// 渲染端会发节拍（每画完一个显示帧调一次 `ready`），Host 每个节拍最多出一批帧。省略时按固定间隔合并。
+    pub paced: Option<bool>,
 }
 
 /// 订阅一个终端（observe）：依次连 `sockets`，取 core id 为 `core_id` 的那个，attach `address`。
@@ -185,10 +265,24 @@ pub fn observe_terminal(
     core_id: String,
     address: String,
     on_event: ThreadsafeFunction<TerminalHostEvent, (), TerminalHostEvent, Status, false>,
+    options: Option<ObserveOptions>,
 ) -> Observation {
-    let cancel = Arc::new(core::Cancel::default());
-    let worker = Arc::clone(&cancel);
+    let paced = options.and_then(|options| options.paced).unwrap_or(false);
     let on_event = Arc::new(on_event);
+    let frames = Arc::clone(&on_event);
+    let session = Arc::new(Mutex::new(session::Session::new(
+        paced,
+        Box::new(move |frame: Vec<u8>| {
+            frames.call(
+                TerminalHostEvent {
+                    frame: Some(Buffer::from(frame)),
+                    ..TerminalHostEvent::empty()
+                },
+                ThreadsafeFunctionCallMode::NonBlocking,
+            );
+        }),
+    )));
+    // 接管与输入的结果（SIGO-180）：写在 JS 线程或读线程上，事件经同一个回调按发生顺序交回。
     let on_control = Arc::clone(&on_event);
     let control = control::Control::new(move |event| {
         on_control.call(
@@ -197,22 +291,19 @@ pub fn observe_terminal(
         );
     });
     let reader = Arc::clone(&control);
+    let cancel = Arc::new(core::Cancel::default());
+    let worker = Arc::clone(&cancel);
+    let shared = Arc::clone(&session);
     let target = core::Target {
         sockets,
         core_id,
         address,
     };
     std::thread::spawn(move || {
-        let mut emit = |frame: Vec<u8>| {
-            on_event.call(
-                TerminalHostEvent {
-                    frame: Some(Buffer::from(frame)),
-                    ..TerminalHostEvent::empty()
-                },
-                ThreadsafeFunctionCallMode::NonBlocking,
-            );
-        };
-        let end = core::observe(&target, &worker, &reader, &mut emit);
+        let end = core::observe(&target, &worker, &shared, &reader);
+        // 在锁里结束：JS 线程（节拍、恢复）此后不会再出帧，结束事件排在所有帧之后。
+        let mut session = core::lock(&shared);
+        session.end();
         on_event.call(
             TerminalHostEvent {
                 end: Some(end.as_str().to_owned()),
@@ -220,6 +311,11 @@ pub fn observe_terminal(
             },
             ThreadsafeFunctionCallMode::NonBlocking,
         );
+        drop(session);
     });
-    Observation { cancel, control }
+    Observation {
+        cancel,
+        session,
+        control,
+    }
 }
