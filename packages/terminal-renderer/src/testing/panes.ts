@@ -1,7 +1,7 @@
 // 浏览器测试夹具：录差分帧、并排挂「现有渲染器」与「新渲染器」两个终端视图、截图读像素。
 // 只经公开接口：@sigo/terminal-view 的 mountTerminalView（model / renderer 选项）与本包 client。
 import { ScreenMirror } from "@sigo/terminal-host/client";
-import { decodeScreenFrame } from "@sigo/terminal-host/contract";
+import { decodeHostFrame } from "@sigo/terminal-host/contract";
 import { loadTerminalEngine, mountTerminalView } from "@sigo/terminal-view";
 import type { TerminalAppearanceUpdate, TerminalView } from "@sigo/terminal-view";
 import { inject } from "vitest";
@@ -97,7 +97,7 @@ export interface Pane {
   readonly view: TerminalView;
   readonly mirror: ScreenMirror;
   readonly renderer: TerminalRenderer | undefined;
-  /** 喂一份差分帧（镜像与新渲染器各拿一份拷贝）。 */
+  /** 喂一份 Host 帧（镜像拿全部；屏幕帧另拷一份给新渲染器）。 */
   push(frame: ArrayBuffer): void;
   /** 等新渲染器画完下一帧（GPU 做完）；现有渲染器等两帧。返回新渲染器这一帧的耗时报告。 */
   settle(): Promise<RenderedEvent | undefined>;
@@ -141,9 +141,11 @@ export async function mountPane(options: {
     view,
     mirror,
     renderer,
-    push(frame) {
-      mirror.apply(decodeScreenFrame(frame));
-      renderer?.pushFrame(frame.slice(0));
+    push(bytes) {
+      const frame = decodeHostFrame(bytes);
+      mirror.apply(frame);
+      // 历史帧只进镜像（回看用）；新渲染器只吃屏幕帧，与工作台 Host 路径一致。
+      if (frame.kind !== "history") renderer?.pushFrame(bytes.slice(0));
       view.refresh();
     },
     async settle() {
