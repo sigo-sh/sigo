@@ -75,6 +75,16 @@ describe("computerSpaces", () => {
     ]);
   });
 
+  test("同一 core 经两条 socket 路径发现时只列一次，写回顺序也不重复（SIGO-198 review J3）", () => {
+    const first = cores[0]!;
+    const rows = computerSpaces(
+      [first, { ...first, name: "alias" }],
+      [layout("sigo", "docs"), layout("sigo", "docs")],
+    );
+    expect(rows.map(({ spaceId }) => spaceId)).toEqual(["sp-0", "sp-1"]);
+    expect(spaceOrder(rows)).toEqual(new Map([[first.coreId, ["sp-0", "sp-1"]]]));
+  });
+
   test("没起名时按 folder 的目录/检出显示（SIGO-197），显式名称优先", () => {
     const rows = computerSpaces(cores, [
       {

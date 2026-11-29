@@ -4,7 +4,13 @@ import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { EnvironmentClient } from "../environment/environment-api.ts";
-import { layoutQuery, mergeLayoutView, useLayout, useLayoutLive } from "./layout-api.ts";
+import {
+  layoutQuery,
+  mergeLayoutView,
+  parseLayoutView,
+  useLayout,
+  useLayoutLive,
+} from "./layout-api.ts";
 
 // 布局查询（SIGO-97 B6）：新建终端弹窗没有落点时 coreId 为空，不能拿空 coreId 去请求环境。
 
@@ -49,6 +55,39 @@ test("没有 core 或电脑时不请求", async () => {
   expect(requests).toEqual([{ coreId: "core-2" }]);
   expect(empty.result.current.layout.fetchStatus).toBe("idle");
   expect(noComputer.result.current.layout.fetchStatus).toBe("idle");
+});
+
+test("旧版 Companion 的仓库投影解析失败只丢那一项，布局读取不整体失败（SIGO-198 review J1）", () => {
+  const oldProjection = {
+    branch: "main",
+    head: null,
+    behind: 2,
+    worktrees: [{ path: "/repo/sigo", branch: "main", head: "1111111" }],
+  };
+  const projection = {
+    commonDir: "/repo/sigo/.git",
+    ...oldProjection,
+    checkout: { path: "/repo/sigo", branch: "main", head: null, behind: 2, linked: false },
+  };
+  const view = parseLayoutView({
+    version: 4,
+    value: {
+      spaces: [
+        { id: "sp-old", name: "旧环境", tabs: [] },
+        { id: "sp-new", name: "新环境", tabs: [] },
+      ],
+    },
+    repositories: { "sp-old": oldProjection, "sp-new": projection },
+    pendingRepositories: ["sp-old"],
+  });
+  // 布局本身照常可用（侧栏、改名、关窗格都依赖它），旧形状的投影只让那一行没有分支。
+  expect(view.value?.spaces.map(({ name }) => name)).toEqual(["旧环境", "新环境"]);
+  expect(view.version).toBe(4);
+  expect(view.repositories?.["sp-old"]).toBeUndefined();
+  expect(view.repositories?.["sp-new"]).toMatchObject({ commonDir: "/repo/sigo/.git" });
+  expect(view.pendingRepositories).toEqual(["sp-old"]);
+  // 缺 repositories 的老环境也能解析。
+  expect(parseLayoutView({ version: 1, value: { spaces: [] } }).repositories).toBeUndefined();
 });
 
 test("旧查询结果不覆盖推送已经落地的新版本", () => {

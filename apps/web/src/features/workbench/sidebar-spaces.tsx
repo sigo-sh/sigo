@@ -68,16 +68,20 @@ export function ComputerSpaces({
     cores.flatMap(({ coreId }, index) => {
       const view = layouts[index]?.data;
       const target = order.get(coreId);
-      return view?.value && target
-        ? [
-            {
-              coreId,
-              version: view.version,
-              current: view.value.spaces.map(({ id }) => id),
-              order: target,
-            },
-          ]
-        : [];
+      if (!view?.value || !target) return [];
+      // 落点未知的 Space（终端已退出、folder 也不可用）可能只是暂时读不到 Git：
+      // 这一轮不写回，免得把它错误地移到顶层，等下一次读取再收敛（SIGO-198 review J4）。
+      const ids = new Set(view.value.spaces.map(({ id }) => id));
+      const complete = !view.pendingRepositories?.some((id) => ids.has(id));
+      return [
+        {
+          coreId,
+          version: view.version,
+          current: view.value.spaces.map(({ id }) => id),
+          order: target,
+          complete,
+        },
+      ];
     }),
   );
   const first = spaces.find(({ coreId }) => coreId === cores[0]?.coreId);

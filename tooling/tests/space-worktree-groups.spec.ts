@@ -315,7 +315,24 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     await expect(rows).toHaveCount(7);
     await expect(row(sidebar, "sp-wt")).toBeVisible();
     await expect(row(sidebar, "sp-wt")).toHaveAttribute("data-nested", "true");
-    expect((await sidebarViolations(page)).filter(({ id }) => id !== "target-size")).toEqual([]);
+    const violations = await sidebarViolations(page);
+    expect(violations.filter(({ id }) => id !== "target-size")).toEqual([]);
+    // 只容忍已知的 target-size：Space 行按钮和组头 20px 的「＋」，且节点数不超过「行数 + 1」。
+    // 规则按节点选择器和数量核对，以后同类新回退不会被整体过滤掉（SIGO-198 review J5）。
+    const targetSize = violations
+      .filter(({ id }) => id === "target-size")
+      .flatMap(({ nodes }) => nodes);
+    expect(targetSize.length).toBeLessThanOrEqual(8);
+    for (const { target } of targetSize) {
+      const selectors = target.filter((part): part is string => typeof part === "string");
+      expect(selectors.length).toBeGreaterThan(0);
+      expect(
+        selectors.every(
+          (selector) =>
+            /^button\[data-space-id="[^"]+"\]$/.test(selector) || selector === ".size-5",
+        ),
+      ).toBe(true);
+    }
     await page.screenshot({ path: join(evidence, "space-worktree-groups-narrow.png") });
 
     console.log("侧栏按真实工作树 Space 归组", {

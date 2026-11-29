@@ -28,3 +28,4 @@ SIGO-195 要求 Sigo 的 Spaces 侧栏与 Herdr App、rodeo 共用同一份 `her
 - `reorder-spaces` 是新增的线上 intent；旧环境不认时回 `unsupported_intent`，只影响排序写回，侧栏仍按归组顺序显示。
 - 仓库投影新增 `commonDir` 和 `checkout`；`branch`/`head`/`behind` 保留为主工作树的值，旧消费者不受影响，Space 行改用 `checkout`。
 - 关联工作树的落后数按检出分别计算并缓存；工作树很多时每个被显示的检出多一次只读 `git rev-list`。
+- 落点完全不可用（终端已退出、Space 也没有 `folder`）时这一轮标为待定，客户端暂不写回顺序，等下一次读到再收敛。`folder` 指向已删除目录时按「已知不在 Git」处理，可能触发一次顺序改写；不逐个 `stat` folder，避免一个长期失效的 Space 永远拦住排序。

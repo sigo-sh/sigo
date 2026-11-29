@@ -86,10 +86,18 @@ export function computerSpaces(
   cores: readonly Core[],
   layouts: readonly (LayoutView | undefined)[],
 ): ComputerSpace[] {
-  const rows = cores.flatMap(({ coreId }, coreIndex) =>
+  // 同一 core 可能经两条 socket 路径被发现：按 coreId 去重、保留第一次出现，避免 Space 行和 React key 重复，
+  // 也让写回顺序的 id 列表和文档一致（SIGO-198 review J3）。
+  const seen = new Set<string>();
+  const unique = cores.flatMap((core, index) => {
+    if (seen.has(core.coreId)) return [];
+    seen.add(core.coreId);
+    return [{ core, index }];
+  });
+  const rows = unique.flatMap(({ core, index: coreIndex }) =>
     groupSpaces(
       (layouts[coreIndex]?.value?.spaces ?? []).map((space, index) => ({
-        coreId,
+        coreId: core.coreId,
         spaceId: space.id,
         name: spaceDisplayName(space, index),
         core: undefined,
@@ -99,7 +107,7 @@ export function computerSpaces(
     ),
   );
   const coreNames = new Map(
-    cores.map(({ coreId, name }, index) => [coreId, name || `core ${index + 1}`]),
+    unique.map(({ core, index }) => [core.coreId, core.name || `core ${index + 1}`]),
   );
   const coresByName = new Map<string, Set<string>>();
   for (const { name, coreId } of rows)
@@ -114,13 +122,16 @@ export function computerSpaces(
   }));
 }
 
-/** 每个 core 文档应有的 Space 顺序（去掉重复的 coreId），用于把归组结果写回共享布局。 */
+/** 每个 core 文档应有的 Space 顺序；同一 Space 重复出现时只留一次，保证和文档的 id 集合一致。 */
 export function spaceOrder(rows: readonly ComputerSpace[]): Map<string, string[]> {
   const order = new Map<string, string[]>();
   for (const row of rows) {
     const ids = order.get(row.coreId);
-    if (ids) ids.push(row.spaceId);
-    else order.set(row.coreId, [row.spaceId]);
+    if (!ids) {
+      order.set(row.coreId, [row.spaceId]);
+      continue;
+    }
+    if (!ids.includes(row.spaceId)) ids.push(row.spaceId);
   }
   return order;
 }

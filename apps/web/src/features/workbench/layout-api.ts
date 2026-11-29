@@ -1,4 +1,4 @@
-import { repositoryProjectionSchema } from "@sigo/environment/contract";
+import { repositoryProjectionSchema, type RepositoryProjection } from "@sigo/environment/contract";
 import {
   layoutReceiptSchema,
   layoutSnapshotSchema,
@@ -22,15 +22,42 @@ import { workbenchProof, type EnvironmentClient } from "../environment/environme
 /**
  * 布局读取的回复：布局快照，加上环境算出的各 Space 仓库投影（按 Space id 索引，ADR-0009）。
  * 没有接入仓库投影的环境（旧版 Companion）不带这一项，Space 行只显示名字。
+ * `repositories` 在线上放宽成 unknown 后逐条校验：旧版 Companion 发的投影没有 commonDir/checkout
+ * （SIGO-198），不能让一条旧投影把整份布局读取变成硬失败。`pendingRepositories` 是本轮算不出落点的
+ * Space（终端已退出且 folder 不可用），侧栏据此暂不写回顺序。
  */
 export const layoutViewSchema = layoutSnapshotSchema.extend({
-  repositories: z.record(z.string(), repositoryProjectionSchema).optional(),
+  repositories: z.record(z.string(), z.unknown()).optional(),
+  pendingRepositories: z.array(z.string()).optional(),
 });
-export type LayoutView = z.infer<typeof layoutViewSchema>;
+
+export interface LayoutView extends LayoutSnapshot {
+  repositories?: Record<string, RepositoryProjection>;
+  pendingRepositories?: string[];
+}
+
+/**
+ * 解析布局读取的回复：布局本身必须合法；每条仓库投影单独校验，认不出的丢掉，只影响那一行的分支信息。
+ * 旧版 Companion 的旧形状投影（没有 commonDir/checkout）按此丢弃，不会让改名、关闭等编辑不可用。
+ */
+export function parseLayoutView(reply: unknown): LayoutView {
+  const { repositories: raw, pendingRepositories, ...snapshot } = layoutViewSchema.parse(reply);
+  const repositories: Record<string, RepositoryProjection> = {};
+  for (const [spaceId, value] of Object.entries(raw ?? {})) {
+    const parsed = repositoryProjectionSchema.safeParse(value);
+    if (parsed.success) repositories[spaceId] = parsed.data;
+  }
+  return {
+    ...snapshot,
+    ...(raw && { repositories }),
+    ...(pendingRepositories && { pendingRepositories }),
+  };
+}
 
 /**
  * 两份布局视图合并：较旧的版本不覆盖较新的。轮询请求可能先发出、推送先落地，旧响应回来时
- * 不能把已经更新的侧栏/标签栏退回去（ADR-0017「不闪回」）。
+ * 不能把已经更新的侧栏/标签栏退回去（ADR-0017「不闪回」）。推送快照不带仓库投影和待定落点时，
+ * 沿用上一份读取的结果。
  */
 export function mergeLayoutView(current: LayoutView | undefined, next: LayoutView): LayoutView {
   if (!current) return next;
@@ -38,6 +65,9 @@ export function mergeLayoutView(current: LayoutView | undefined, next: LayoutVie
   const merged = {
     ...next,
     ...(next.repositories ? {} : current.repositories && { repositories: current.repositories }),
+    ...(next.pendingRepositories
+      ? {}
+      : current.pendingRepositories && { pendingRepositories: current.pendingRepositories }),
   };
   // 和 React Query 默认的 structural sharing 一致：内容没变时保留旧对象，
   // 空闲轮询和重复回执不会让每个用布局的组件都重算重渲。
@@ -65,7 +95,7 @@ export function layoutQuery(client: EnvironmentClient | undefined, coreId: strin
           signal,
         })
         .json();
-      return layoutViewSchema.parse(reply);
+      return parseLayoutView(reply);
     },
     // 轮询响应可能晚于推送到达：旧快照不覆盖新快照。
     structuralSharing: (current, next) =>

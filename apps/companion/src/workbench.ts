@@ -161,7 +161,8 @@ export function coreTerminalLauncher(
     async cwd(space, worktree) {
       const projection =
         space && repositories
-          ? (await projectSpaceRepositories(repositories, coreId, { spaces: [space] }))[space.id]
+          ? (await projectSpaceRepositories(repositories, coreId, { spaces: [space] }))
+              .repositories[space.id]
           : undefined;
       if (!projection) return worktree === null ? home : undefined;
       return projection.worktrees.find(({ path }) => path === worktree)?.path;
@@ -207,22 +208,31 @@ const CLOSE_TIMEOUT_MS = 10_000;
  * 各 Space 的仓库投影，按 Space id 索引；没有仓库的 Space 不出现。
  * 每个 Space 取首个有当前目录的终端作为落点，没有时用 Space 的 folder（SIGO-198，与 Herdr App 的 place 一致）；
  * 不再让各窗格投票，关联工作树的 Space 因此能和主检出分开归组。
+ * 落点都不可用的 Space 记进 `pending`：它可能只是终端退出、目录暂时不可读，不能当成「不在 Git 仓库」，
+ * 客户端据此暂不把这一轮归组结果写回共享顺序（SIGO-198 review J4）。
  */
 export async function projectSpaceRepositories(
   { projector, cwds }: WorkbenchRepositories,
   coreId: string,
   document: LayoutDocument | null,
-): Promise<Record<string, RepositoryProjection>> {
+): Promise<{
+  repositories: Record<string, RepositoryProjection>;
+  pending: string[];
+}> {
   const terminals = cwds(coreId);
   const entries = await Promise.all(
     (document?.spaces ?? []).map(async (space) => {
       const place = spacePlace(space, terminals);
-      return [space.id, await projector.project(place ? [place] : [])] as const;
+      return [space.id, place, place ? await projector.project([place]) : undefined] as const;
     }),
   );
   const repositories: Record<string, RepositoryProjection> = {};
-  for (const [spaceId, projection] of entries) if (projection) repositories[spaceId] = projection;
-  return repositories;
+  const pending: string[] = [];
+  for (const [spaceId, place, projection] of entries) {
+    if (projection) repositories[spaceId] = projection;
+    else if (place === undefined) pending.push(spaceId);
+  }
+  return { repositories, pending };
 }
 
 /** Space 的落点：首个读得到当前目录的终端，没有时用 Space 的 folder（首个终端的实际启动目录）。 */
@@ -372,11 +382,20 @@ async function layout(
     const documents = core.documents(controller.signal);
     if (!edit?.success) {
       const snapshot = await readLayout(documents);
-      const repositories =
+      const projected =
         options.repositories &&
         (await projectSpaceRepositories(options.repositories, target.data.coreId, snapshot.value));
       if (!access.active()) return reject(401, "session_required");
-      return send(200, repositories ? { ...snapshot, repositories } : snapshot);
+      return send(
+        200,
+        projected
+          ? {
+              ...snapshot,
+              repositories: projected.repositories,
+              ...(projected.pending.length && { pendingRepositories: projected.pending }),
+            }
+          : snapshot,
+      );
     }
     const { intent } = edit.data;
     // 关窗格/标签：end 结束里面的终端，keep（默认）保留运行并清掉共享标签，免得另一端按遗留标签挂回来。
