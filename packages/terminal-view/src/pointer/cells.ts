@@ -1,6 +1,8 @@
 // 指针层共用的格子读取：行号一律是「绝对行」（回看历史 0..len-1 之后接屏幕行），
 // 不随视口滚动变化；视口行 = 绝对行 - 回看行数 + 视口离底部的行数。
-import type { GhosttyCell, GhosttyTerminal } from "ghostty-web";
+import type { GhosttyCell } from "ghostty-web";
+
+import type { TerminalModel } from "../model.ts";
 
 export interface CellPoint {
   /** 绝对行。 */
@@ -12,14 +14,14 @@ export function comparePoints(a: CellPoint, b: CellPoint): number {
   return a.row - b.row || a.col - b.col;
 }
 
-export function lineAt(terminal: GhosttyTerminal, row: number): GhosttyCell[] | null {
+export function lineAt(terminal: TerminalModel, row: number): GhosttyCell[] | null {
   const scrollback = terminal.getScrollbackLength();
   return row < scrollback ? terminal.getScrollbackLine(row) : terminal.getLine(row - scrollback);
 }
 
 /** 一格的显示文字；宽字符的占位格（width 0）返回空串，空格子返回空格。 */
 export function cellText(
-  terminal: GhosttyTerminal,
+  terminal: TerminalModel,
   row: number,
   col: number,
   cell: GhosttyCell,
@@ -36,7 +38,7 @@ export function cellText(
 }
 
 /** [start, end] 闭区间内的文字：每行去掉行尾空白，行间用 \n。 */
-export function readText(terminal: GhosttyTerminal, start: CellPoint, end: CellPoint): string {
+export function readText(terminal: TerminalModel, start: CellPoint, end: CellPoint): string {
   const lines: string[] = [];
   for (let row = start.row; row <= end.row; row++) {
     const cells = lineAt(terminal, row) ?? [];

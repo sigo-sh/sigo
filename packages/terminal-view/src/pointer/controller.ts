@@ -8,8 +8,9 @@
 // - 程序开启鼠标上报后本地选区必须让路，它没有开关，只能在捕获阶段抢事件，和它的 document 监听互相打架。
 // - 它真正有价值的部分（两端坐标、取文本、视口换算）不到两百行；渲染器只经四个方法读选区，
 //   自写的选区模型按同样形状交给 `renderer.setSelectionManager` 即可，不必构造它。
-import type { CanvasRenderer, GhosttyTerminal, SelectionManager } from "ghostty-web";
+import type { CanvasRenderer, SelectionManager } from "ghostty-web";
 
+import type { TerminalModel } from "../model.ts";
 import type { CellPoint } from "./cells.ts";
 import { ContextMenuPrep } from "./context-menu.ts";
 import { LinkHover } from "./link-hover.ts";
@@ -26,7 +27,7 @@ export interface PointerHost {
   /** 输入层的唯一焦点元素。 */
   readonly input: HTMLElement;
   readonly renderer: CanvasRenderer;
-  terminal(): GhosttyTerminal;
+  terminal(): TerminalModel;
   offset(): number;
   setOffset(offset: number): void;
   rows(): number;

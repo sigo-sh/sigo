@@ -1,5 +1,6 @@
 import type { TerminalAppearanceUpdate } from "./appearance.ts";
 import type { TerminalEngine } from "./engine.ts";
+import type { ExternalTerminalModel } from "./model.ts";
 
 // 终端视图的公开接口形状；实现在 view.ts。
 
@@ -51,6 +52,11 @@ export interface TerminalViewOptions {
    * （例如工作台的 Shift+Esc 退回视口）。
    */
   shouldHandleKey?: (event: KeyboardEvent) => boolean;
+  /**
+   * 外部持有的屏幕镜像（终端 Host 路径，SIGO-179）：给了就不建 wasm 终端、不解析 VT，画面只来自镜像；
+   * 镜像内容变了由调用方调 {@link TerminalView.refresh}。`engine` 仍需要（输入层的按键编码）。
+   */
+  model?: ExternalTerminalModel;
 }
 
 export interface TerminalView {
@@ -58,7 +64,10 @@ export interface TerminalView {
   readonly rows: number;
   /** 当前格子尺寸（CSS 像素），随字体与字号变化。 */
   readonly cellSize: { readonly width: number; readonly height: number };
+  /** 写入一段 VT 输出（本地解析）。用外部屏幕镜像时不可用。 */
   write(data: Uint8Array | string): void;
+  /** 外部屏幕镜像内容变了：排一次重画（下一帧）。 */
+  refresh(): void;
   resize(cols: number, rows: number): void;
   /** 以用户粘贴的方式送出文本（右键菜单等入口），按终端模式决定是否加 bracketed paste。 */
   paste(text: string): void;

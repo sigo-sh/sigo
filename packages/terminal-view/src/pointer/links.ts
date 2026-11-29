@@ -4,8 +4,9 @@
 // 也只是「有链接」标记（实测所有链接都是 1），所以目标由我们在写入流里自己认：写到每个 OSC 8 序列末尾时
 // 记下光标的绝对位置，两次标记之间写出的格子就属于那个链接。悬停与点击时，格子仍带链接标记才查这张表，
 // 被清屏或覆盖的旧记录自然失效。
-import type { GhosttyCell, GhosttyTerminal } from "ghostty-web";
+import type { GhosttyCell } from "ghostty-web";
 
+import type { TerminalModel } from "../model.ts";
 import { comparePoints, lineAt } from "./cells.ts";
 import type { CellPoint } from "./cells.ts";
 
@@ -73,7 +74,7 @@ export class HyperlinkTracker {
   #spans: Span[] = [];
 
   /** 把输出写进终端；遇到 OSC 8 时在序列末尾切开，记下光标位置。 */
-  write(terminal: GhosttyTerminal, data: Uint8Array | string): void {
+  write(terminal: TerminalModel, data: Uint8Array | string): void {
     const bytes = typeof data === "string" ? this.#encoder.encode(data) : data;
     let from = 0;
     for (let index = 0; index < bytes.length; index++) {
@@ -93,7 +94,7 @@ export class HyperlinkTracker {
   }
 
   /** 某格所属链接的目标；没有记录时返回 undefined。 */
-  uriAt(terminal: GhosttyTerminal, point: CellPoint): string | undefined {
+  uriAt(terminal: TerminalModel, point: CellPoint): string | undefined {
     if (this.#open) {
       const end = cursorPoint(terminal);
       if (contains({ ...this.#open, end, cols: terminal.cols }, point)) return this.#open.uri;
@@ -146,7 +147,7 @@ export class HyperlinkTracker {
     return separator < 0 ? undefined : body.slice(separator + 1);
   }
 
-  #mark(terminal: GhosttyTerminal, uri: string) {
+  #mark(terminal: TerminalModel, uri: string) {
     const point = cursorPoint(terminal);
     if (this.#open) {
       this.#spans.push({ ...this.#open, end: point, cols: terminal.cols });
@@ -157,7 +158,7 @@ export class HyperlinkTracker {
   }
 }
 
-function cursorPoint(terminal: GhosttyTerminal): CellPoint {
+function cursorPoint(terminal: TerminalModel): CellPoint {
   const cursor = terminal.getCursor();
   return { row: terminal.getScrollbackLength() + cursor.y, col: cursor.x };
 }
@@ -187,7 +188,7 @@ function urlInLine(cells: readonly GhosttyCell[], col: number) {
 
 /** 某格上的可打开链接：先看 OSC 8，再看文本里的 URL。 */
 export function linkAt(
-  terminal: GhosttyTerminal,
+  terminal: TerminalModel,
   tracker: HyperlinkTracker,
   point: CellPoint,
 ): Link | null {

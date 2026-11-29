@@ -1,12 +1,12 @@
 // 选区模型（SIGO-152）。没有复用 ghostty-web 的 SelectionManager，理由见 controller.ts 顶部。
 // 这里只存两端的绝对位置；渲染器通过 `renderTarget` 读视口坐标，形状与 SelectionManager 被渲染器调用的四个方法一致。
-import type { GhosttyTerminal } from "ghostty-web";
 
+import type { TerminalModel } from "../model.ts";
 import { cellText, comparePoints, lineAt, readText } from "./cells.ts";
 import type { CellPoint } from "./cells.ts";
 
 export interface SelectionViewport {
-  terminal(): GhosttyTerminal;
+  terminal(): TerminalModel;
   /** 视口离底部回看的行数。 */
   offset(): number;
   rows(): number;

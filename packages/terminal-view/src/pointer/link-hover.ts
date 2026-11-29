@@ -1,6 +1,7 @@
 // 链接的悬停高亮与打开：记录写入流里的 OSC 8 位置，悬停时画下划线、指针变手形，⌘ / Ctrl + 点击时打开。
-import type { CanvasRenderer, GhosttyTerminal } from "ghostty-web";
+import type { CanvasRenderer } from "ghostty-web";
 
+import type { TerminalModel } from "../model.ts";
 import type { CellPoint } from "./cells.ts";
 import { HyperlinkTracker, linkAt } from "./links.ts";
 import type { Link } from "./links.ts";
@@ -8,7 +9,7 @@ import type { Link } from "./links.ts";
 export interface LinkHoverHost {
   readonly root: HTMLElement;
   readonly renderer: CanvasRenderer;
-  terminal(): GhosttyTerminal;
+  terminal(): TerminalModel;
   offset(): number;
   requestRender(): void;
 }

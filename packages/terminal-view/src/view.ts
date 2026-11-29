@@ -1,5 +1,4 @@
 import { CanvasRenderer } from "ghostty-web";
-import type { GhosttyTerminal } from "ghostty-web";
 
 import {
   ANSI_SLOTS,
@@ -17,6 +16,7 @@ import type { CreateInputBackend, Preedit } from "./input/backend.ts";
 import { encodeKey } from "./input/keyboard.ts";
 import { PreeditOverlay } from "./input/preedit-overlay.ts";
 import { createTextareaBackend } from "./input/textarea-backend.ts";
+import type { ExternalTerminalModel, TerminalModel, TerminalModelColors } from "./model.ts";
 import { PointerController } from "./pointer/controller.ts";
 import { TitleTracker } from "./title.ts";
 import type {
@@ -43,6 +43,14 @@ function wasmConfig(theme: TerminalTheme, scrollback: number) {
   };
 }
 
+/** 交给外部屏幕镜像的主题色：与 wasm 配置同一来源（默认前景 + 16 色调色板）。 */
+function modelColors(theme: TerminalTheme): TerminalModelColors {
+  return {
+    foreground: wasmColor(theme.foreground),
+    palette: ANSI_SLOTS.map((slot) => wasmColor(theme[slot])),
+  };
+}
+
 function assertSize(cols: number, rows: number) {
   if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols < 1 || rows < 1) {
     throw new RangeError(`终端行列须为正整数：${cols}×${rows}`);
@@ -61,7 +69,9 @@ class View implements TerminalView {
   readonly #titles = new TitleTracker();
   readonly #scrollback: number;
   readonly #shouldHandleKey: ((event: KeyboardEvent) => boolean) | undefined;
-  #terminal: GhosttyTerminal;
+  #terminal: TerminalModel;
+  /** 外部持有的屏幕镜像（终端 Host 路径）；有它时视图不建 wasm 终端，也不解析 VT。 */
+  readonly #external: ExternalTerminalModel | undefined;
   #appearance: TerminalAppearance;
   /** 覆盖默认底色（窗格卡片表面）；undefined 时跟主题。只影响渲染器，不改终端状态。 */
   #surface: string | undefined;
@@ -109,11 +119,15 @@ class View implements TerminalView {
     this.#root.append(this.#canvas);
     host.append(this.#root);
 
-    this.#terminal = this.#engine.createTerminal(
-      this.#cols,
-      this.#rows,
-      wasmConfig(this.#appearance.theme, this.#scrollback),
-    );
+    this.#external = options.model;
+    if (this.#external) this.#external.setColors(modelColors(this.#appearance.theme));
+    this.#terminal =
+      this.#external ??
+      this.#engine.createTerminal(
+        this.#cols,
+        this.#rows,
+        wasmConfig(this.#appearance.theme, this.#scrollback),
+      );
     this.#renderer = new CanvasRenderer(this.#canvas, {
       fontFamily: this.#appearance.fontFamily,
       fontSize: this.#appearance.fontSize,
@@ -194,6 +208,11 @@ class View implements TerminalView {
     }
     const title = this.#titles.feed(data);
     if (title !== undefined) this.#events.emit("title", title);
+    this.#scheduleRender();
+  }
+
+  refresh(): void {
+    this.#assertOpen();
     this.#scheduleRender();
   }
 
@@ -292,7 +311,11 @@ class View implements TerminalView {
     if (next.fontFamily !== previous.fontFamily || next.fontSize !== previous.fontSize) {
       this.#input.setFont(next.fontFamily, next.fontSize);
     }
-    if (next.theme !== previous.theme) {
+    if (next.theme !== previous.theme && this.#external) {
+      // 屏幕镜像按颜色来源保存格子：换主题只换解析用的主题色，内容不动。
+      this.#renderer.setTheme(next.theme);
+      this.#external.setColors(modelColors(next.theme));
+    } else if (next.theme !== previous.theme) {
       // 格子颜色在写入时由 wasm 按建终端时的调色板定死，换主题只能重建终端状态。
       this.#renderer.setTheme(next.theme);
       this.#terminal.free();

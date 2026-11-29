@@ -1,7 +1,7 @@
 // 程序请求的鼠标上报（DECSET 9 / 1000 / 1002 / 1003），编码按 1006（SGR）、1015（urxvt）、1005（UTF-8）
 // 或默认的 X10 字节。按钮号与修饰位按 xterm 的 ctlseqs：左 0、中 1、右 2、松开 3、滚轮 64/65，
 // 移动 +32，Shift +4、Alt +8、Ctrl +16。Shift 留给本地选区（按住 Shift 绕过上报），所以不会出现在上报里。
-import type { GhosttyTerminal } from "ghostty-web";
+import type { TerminalModel } from "../model.ts";
 
 export type MouseTracking = "off" | "x10" | "press" | "drag" | "any";
 
@@ -10,7 +10,7 @@ export interface MouseModes {
   readonly encoding: "x10" | "utf8" | "sgr" | "urxvt";
 }
 
-export function mouseModes(terminal: GhosttyTerminal): MouseModes {
+export function mouseModes(terminal: TerminalModel): MouseModes {
   const tracking: MouseTracking = terminal.getMode(1003)
     ? "any"
     : terminal.getMode(1002)
