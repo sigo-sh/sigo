@@ -1,0 +1,133 @@
+import { afterEach, describe, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import type { TerminalInput } from "./index.ts";
+import { mountForTest } from "./testing/fixture.ts";
+import type { Mounted } from "./testing/fixture.ts";
+import { canvasOf, cellPoint, click, mouseAt } from "./testing/pointer.ts";
+
+// 语义化输入（SIGO-186）：`inputEvents` 打开时视图不再自己编码，按键与鼠标只说「按了什么」，
+// 由终端 Host 按终端此刻的模式编码。期望值按 W3C KeyboardEvent.code 与修饰键位（shift 1、ctrl 2、alt 4）写。
+
+let mounted: Mounted | undefined;
+afterEach(() => {
+  mounted?.cleanup();
+  mounted = undefined;
+});
+
+async function focused() {
+  mounted = await mountForTest({ inputEvents: true });
+  mounted.view.focus();
+  return mounted;
+}
+
+function keys(m: Mounted, action: "press" | "release" = "press") {
+  return m.rawInputs
+    .filter((input) => input.kind === "key" && input.key?.action === action)
+    .map(({ data, key }) => ({ data, key }));
+}
+
+describe("语义化按键", () => {
+  test("可打印字符带上文字与不按 Shift 的码点，data 是这次按键打出的字", async () => {
+    const m = await focused();
+    await userEvent.keyboard("a{Shift>}Z{/Shift}");
+    expect(keys(m)).toEqual([
+      { data: "a", key: { action: "press", code: "KeyA", mods: 0, text: "a", unshifted: 97 } },
+      { data: "Z", key: { action: "press", code: "KeyZ", mods: 1, text: "Z", unshifted: 122 } },
+    ]);
+  });
+
+  test("功能键与 Ctrl 组合只说按了哪个键，不在视图里编码", async () => {
+    const m = await focused();
+    await userEvent.keyboard("{ArrowUp}{Control>}c{/Control}{Escape}");
+    expect(keys(m)).toEqual([
+      { data: "", key: { action: "press", code: "ArrowUp", mods: 0 } },
+      { data: "", key: { action: "press", code: "KeyC", mods: 2, text: "c", unshifted: 99 } },
+      { data: "", key: { action: "press", code: "Escape", mods: 0 } },
+    ]);
+  });
+
+  test("松开已送出的按键时发 release（kitty 协议报事件类型用），宿主没收的键不发", async () => {
+    mounted = await mountForTest({
+      inputEvents: true,
+      shouldHandleKey: (event) => event.key !== "x",
+    });
+    mounted.view.focus();
+    await userEvent.keyboard("{Shift>}{/Shift}ax");
+    expect(keys(mounted, "release")).toEqual([
+      { data: "", key: { action: "release", code: "KeyA", mods: 0 } },
+    ]);
+    expect(keys(mounted).map(({ key }) => key?.code)).toEqual(["KeyA"]);
+  });
+
+  test("⌘ 组合留给宿主，不发任何输入", async () => {
+    const m = await focused();
+    await userEvent.keyboard("{Meta>}k{/Meta}");
+    expect(m.rawInputs).toEqual([]);
+  });
+
+  test("粘贴仍按文本送出", async () => {
+    const m = await focused();
+    m.view.paste("ls");
+    expect(m.inputs).toEqual([{ kind: "paste", data: "ls" }]);
+  });
+});
+
+describe("语义化鼠标", () => {
+  function mouseInputs(m: Mounted) {
+    return m.rawInputs.filter((input): input is TerminalInput & { kind: "mouse" } => {
+      return input.kind === "mouse";
+    });
+  }
+
+  test("程序开了上报：点击发按下与松开，位置是网格内像素并带格子尺寸", async () => {
+    mounted = await mountForTest({ inputEvents: true });
+    mounted.view.write("\x1b[?1000h\x1b[?1006h");
+    click(mounted, 2, 1);
+    const { width, height } = mounted.view.cellSize;
+    const sent = mouseInputs(mounted);
+    expect(
+      sent.map(({ data, mouse }) => ({ data, action: mouse?.action, button: mouse?.button })),
+    ).toEqual([
+      { data: "", action: "press", button: "left" },
+      { data: "", action: "release", button: "left" },
+    ]);
+    const event = sent[0]?.mouse;
+    expect(event?.cellWidth).toBeCloseTo(width);
+    expect(event?.cellHeight).toBeCloseTo(height);
+    expect(Math.floor((event?.x ?? -1) / width)).toBe(2);
+    expect(Math.floor((event?.y ?? -1) / height)).toBe(1);
+  });
+
+  test("Ctrl 记在修饰键里；滚轮发 wheelUp / wheelDown 按下", async () => {
+    mounted = await mountForTest({ inputEvents: true });
+    mounted.view.write("\x1b[?1000h\x1b[?1006h");
+    const canvas = canvasOf(mounted);
+    const point = cellPoint(mounted, 0, 0);
+    mouseAt(canvas, "mousedown", point, { button: 2, ctrlKey: true });
+    mouseAt(canvas, "mouseup", point, { button: 2, ctrlKey: true });
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: -mounted.view.cellSize.height,
+        deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+        clientX: point.x,
+        clientY: point.y,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(
+      mouseInputs(mounted).map(({ mouse }) => [mouse?.action, mouse?.button, mouse?.mods]),
+    ).toEqual([
+      ["press", "right", 2],
+      ["release", "right", 2],
+      ["press", "wheelUp", 0],
+    ]);
+  });
+
+  test("程序没开上报时不发鼠标输入（照常本地选区）", async () => {
+    mounted = await mountForTest({ inputEvents: true });
+    click(mounted, 2, 1);
+    expect(mouseInputs(mounted)).toEqual([]);
+  });
+});

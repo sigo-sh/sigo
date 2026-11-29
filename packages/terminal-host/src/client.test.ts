@@ -264,6 +264,42 @@ describe("Host 订阅上的接管与输入", () => {
     await until(() => events.length === 4);
     expect(events.at(-1)).toEqual(["unsent", 2]);
   });
+
+  it("语义化按键与鼠标事件（SIGO-186）与文本输入共用递增序号，按调用顺序上端口", async () => {
+    const { port1, port2 } = channel();
+    const requests: { kind: string; [key: string]: unknown }[] = [];
+    port2.on("message", (data: { kind: string }) => requests.push(data));
+    const unsent: number[] = [];
+    const subscription = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      { frame: () => undefined, end: () => undefined, unsent: (seq) => unsent.push(seq) },
+    );
+    const key = { action: "press", code: "ArrowUp", mods: 0 } as const;
+    const mouse = {
+      action: "press",
+      button: "wheelUp",
+      mods: 0,
+      x: 10,
+      y: 20,
+      cellWidth: 8,
+      cellHeight: 16,
+    } as const;
+    expect(subscription.key(key)).toBe(0);
+    expect(subscription.input(new TextEncoder().encode("你"))).toBe(1);
+    expect(subscription.mouse(mouse)).toBe(2);
+    await until(() => requests.length === 4);
+    expect(requests.slice(1)).toMatchObject([
+      { kind: "key", seq: 0, event: key },
+      { kind: "input", seq: 1 },
+      { kind: "mouse", seq: 2, event: mouse },
+    ]);
+
+    subscription();
+    expect(subscription.key(key)).toBe(3);
+    await until(() => unsent.length === 1);
+    expect(unsent).toEqual([3]);
+  });
 });
 
 async function until(check: () => boolean) {

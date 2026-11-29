@@ -6,8 +6,12 @@
 use std::ptr;
 
 mod history;
+mod input;
 mod screen;
 
+pub use input::{
+    KeyAction, KeyEncoder, KeyInput, MouseAction, MouseButton, MouseEncoder, MouseInput, mods,
+};
 pub use screen::{Capture, Cell, Color, Cursor, CursorStyle, Width, attr};
 
 /// 锁定的 Ghostty 提交（`ghostty.json`，与 herdr-core 一致）。
@@ -162,6 +166,18 @@ impl Terminal {
         rc == ffi::SUCCESS && config.value
     }
 
+    /// 当前网格（列，行）。
+    pub fn size(&self) -> (u16, u16) {
+        let mut cols: u16 = 0;
+        let mut rows: u16 = 0;
+        // SAFETY: `raw` 有效；COLS / ROWS 的出参是 uint16_t。
+        unsafe {
+            ffi::ghostty_terminal_get(self.raw, ffi::TERMINAL_DATA_COLS, (&raw mut cols).cast());
+            ffi::ghostty_terminal_get(self.raw, ffi::TERMINAL_DATA_ROWS, (&raw mut rows).cast());
+        }
+        (cols, rows)
+    }
+
     /// 是否在备用屏（全屏程序）。
     pub fn alternate_screen(&self) -> bool {
         let mut screen: i32 = 0;
@@ -241,6 +257,8 @@ mod ffi {
     pub type RowIterator = *mut c_void;
     pub type RowCells = *mut c_void;
 
+    pub const TERMINAL_DATA_COLS: i32 = 1;
+    pub const TERMINAL_DATA_ROWS: i32 = 2;
     pub const TERMINAL_DATA_ACTIVE_SCREEN: i32 = 6;
     pub const TERMINAL_DATA_TITLE: i32 = 12;
     pub const TERMINAL_DATA_MODE: i32 = 37;

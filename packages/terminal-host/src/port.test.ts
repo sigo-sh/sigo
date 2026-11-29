@@ -70,6 +70,8 @@ function fakeNative() {
         stats: () => ({ bytesIn: 0, batches: 0, frames: 0, bytesOut: 0, maxFrame: 0, maxBatch: 0 }),
         take: (cols, rows) => calls.push(["take", cols, rows]),
         input: (seq, bytes) => calls.push(["input", seq, new TextDecoder().decode(bytes)]),
+        key: (seq, event) => calls.push(["key", seq, event]),
+        mouse: (seq, event) => calls.push(["mouse", seq, event]),
         resize: (cols, rows) => calls.push(["resize", cols, rows]),
         focus: (focused) => calls.push(["focus", focused]),
         release: () => calls.push(["release"]),
@@ -236,6 +238,71 @@ describe("终端 Host 端口", () => {
       { kind: "unsent", id: "s", seq: 2 },
       { kind: "control", id: "s", state: "lost" },
     ]);
+  });
+
+  it("语义化按键与鼠标事件（SIGO-186）与文本输入同序交给订阅；不合规的事件不执行", async () => {
+    const { port1, port2 } = channel();
+    inbox(port2);
+    const { native, subscriptions } = fakeNative();
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "build",
+      path: "/x",
+      info,
+      native,
+    });
+    port2.postMessage({ kind: "subscribe", id: "s", coreId: "core", address: "t1" });
+    await until(() => subscriptions.length === 1);
+    const key = { action: "press", code: "KeyC", mods: 2, text: "c" };
+    const mouse = {
+      action: "press",
+      button: "left",
+      mods: 0,
+      x: 4,
+      y: 8,
+      cellWidth: 8,
+      cellHeight: 16,
+    };
+    port2.postMessage({ kind: "take", id: "s", cols: 80, rows: 24 });
+    port2.postMessage({ kind: "key", id: "s", seq: 0, event: key });
+    port2.postMessage({
+      kind: "input",
+      id: "s",
+      seq: 1,
+      data: new TextEncoder().encode("你").buffer,
+    });
+    port2.postMessage({ kind: "mouse", id: "s", seq: 2, event: mouse });
+    port2.postMessage({ kind: "key", id: "s", seq: 3, event: { ...key, action: "hold" } });
+    port2.postMessage({ kind: "release", id: "s" });
+    await until(() => subscriptions[0]?.calls.length === 5);
+    expect(subscriptions[0]?.calls).toEqual([
+      ["take", 80, 24],
+      ["key", 0, key],
+      ["input", 1, "你"],
+      ["mouse", 2, mouse],
+      ["release"],
+    ]);
+  });
+
+  it("没有这条订阅时的按键同样报 unsent", async () => {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    const { native } = fakeNative();
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "build",
+      path: "/x",
+      info,
+      native,
+    });
+    port2.postMessage({
+      kind: "key",
+      id: "nope",
+      seq: 7,
+      event: { action: "press", code: "KeyA", mods: 0, text: "a" },
+    });
+    await until(() => messages.length === 2);
+    expect(messages[1]).toEqual({ kind: "unsent", id: "nope", seq: 7 });
   });
 
   it("没有这条订阅时的输入直接报 unsent，不写给任何 core", async () => {

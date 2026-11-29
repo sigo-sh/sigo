@@ -488,6 +488,9 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d");
     await page.keyboard.press("Control+c");
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d03");
+    // 方向键：探针没开应用光标模式，发 CSI A（Host 路径上由 Host 按终端模式编码，SIGO-186）。
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d031b5b41");
     // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的 ⌘K 被主进程拦下，不进终端。
     for (const [key, modifiers] of [
       ["Escape", []],
@@ -503,7 +506,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(page.getByRole("option", { name: /新建终端/ })).toContainText("⌘T");
     await nativeKey(app, "Escape");
     await expect(paletteDialog).toHaveCount(0);
-    await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d031b040a");
+    await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d031b5b411b040a");
     await page.keyboard.press("Shift+Escape");
     await expect(output).toBeFocused();
     const active = await readProbe();
