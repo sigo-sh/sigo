@@ -2,6 +2,7 @@ import {
   MAX_REMOTE_INPUT_CHUNK,
   MAX_REMOTE_REQUESTS,
   RemoteRecordReader,
+  remoteHostRequestSchema,
   type RemoteHostRequest,
 } from "@sigo/terminal-host/client";
 
@@ -35,26 +36,6 @@ export interface ScreenLinkOptions {
   decompress?: () => TransformStream<Uint8Array, Uint8Array>;
 }
 
-/** 端口协议里能经远程通道送出的请求；`input` 另行换成 base64 分段。 */
-const REMOTE_KINDS = new Set([
-  "subscribe",
-  "unsubscribe",
-  "ready",
-  "pause",
-  "resume",
-  "history",
-  "take",
-  "resize",
-  "focus",
-  "release",
-  "key",
-  "mouse",
-  // SIGO-192：选区手势与回看搜索（只读）。
-  "select",
-  "search",
-  "cell",
-]);
-
 function toBase64(bytes: Uint8Array) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -79,7 +60,7 @@ export class ScreenLink {
     this.#options = options;
   }
 
-  /** 连上之后开始转发；回复不是 200 时报失败（页面退回 Companion 的终端流）。 */
+  /** 连上之后开始转发；回复不是 200 时报失败（页面报「终端 Host 不可用」）。 */
   async start(connect: () => Promise<ScreenConnection>): Promise<void> {
     let connection: ScreenConnection;
     try {
@@ -143,9 +124,11 @@ export class ScreenLink {
       this.#flush();
       return;
     }
-    if (typeof message.kind !== "string" || !REMOTE_KINDS.has(message.kind)) return;
-    // 端口请求由本页的 subscribeTerminal 生成，形状已对；Companion 仍按 schema 校验。
-    const request = message as RemoteHostRequest;
+    // 页面经 postMessage 送来的是外部输入：按远程协议的 schema 收窄，形状不对或不能经远程通道送的丢弃
+    // （Companion 那头照样再校验一次）。`input` 在上面另行换成 base64 分段。
+    const parsed = remoteHostRequestSchema.safeParse(message);
+    if (!parsed.success) return;
+    const request = parsed.data;
     this.#queue.push(
       request.kind === "ready"
         ? { kind: "ready", id: request.id, received: this.#received }

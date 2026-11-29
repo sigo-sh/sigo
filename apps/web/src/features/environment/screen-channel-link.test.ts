@@ -113,7 +113,23 @@ describe("远程 Host 通道的 Worker 一侧（SIGO-189）", () => {
       expect(new TextEncoder().encode(JSON.stringify(update)).length).toBeLessThanOrEqual(4096);
   });
 
-  it("回复不是 200 时报失败（页面退回 Companion 的终端流）；下行结束时报通道关闭", async () => {
+  it("页面送来的端口请求按远程协议校验：形状不对或不能经远程通道送的丢弃，不上行", async () => {
+    const { subject } = link();
+    const link$ = connection();
+    void subject.start(async () => link$.value);
+    await settle();
+    subject.request({ kind: "take", id, cols: -1, rows: 24 });
+    subject.request({ kind: "resize", id, cols: "80", rows: 24 });
+    subject.request({ kind: "subscribe", id });
+    subject.request({ kind: "shutdown", id });
+    subject.request({ kind: "take", id, cols: 80, rows: 24 });
+    await settle();
+    await settle();
+    const messages = link$.sent.flatMap((update) => (update as { messages: unknown[] }).messages);
+    expect(messages).toEqual([{ kind: "take", id, cols: 80, rows: 24 }]);
+  });
+
+  it("回复不是 200 时报失败（页面报「终端 Host 不可用」）；下行结束时报通道关闭", async () => {
     const refused = link();
     await refused.subject.start(async () => connection(503).value);
     expect(refused.posted.map(({ message }) => message)).toEqual([
