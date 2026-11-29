@@ -12,6 +12,10 @@ export default defineConfig({
   use: {
     reducedMotion: "reduce",
     ...(process.env.SIGO_TEST_BROWSER && { channel: process.env.SIGO_TEST_BROWSER }),
+    // 换浏览器引擎（例如 webkit）复跑同一批用例；默认 chromium。
+    ...(process.env.SIGO_TEST_BROWSER_NAME && {
+      browserName: process.env.SIGO_TEST_BROWSER_NAME as "chromium" | "webkit" | "firefox",
+    }),
   },
   projects: [
     { name: "web", grepInvert: /@desktop/ },

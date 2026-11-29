@@ -11,6 +11,7 @@ import { expect, type Page } from "@playwright/test";
 
 const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url));
 const hc = process.env.SIGO_TEST_HC;
+const flood = fileURLToPath(new URL("./flood.py", import.meta.url));
 const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
 
 function fixtureFrame(channel: number, kind: number, data: Buffer) {
@@ -56,10 +57,13 @@ export async function startCore(
     mode,
     agent,
     extraTerminals = [],
+    floods = [],
   }: {
     mode?: ProbeMode;
     agent?: FixtureAgent;
     extraTerminals?: readonly string[];
+    /** 只对真实 core 生效：按名字起刷屏终端（flood.py），`history` 行长历史后每秒 `rate` 字节。 */
+    floods?: readonly { name: string; history: number; rate: number }[];
   } = {},
 ) {
   const [prefix, suffix] = mode ? PROBE_MODES[mode] : ["", ""];
@@ -121,9 +125,30 @@ export async function startCore(
         ) as { address: string };
         return address;
       });
+      const floodAddresses = floods.map(({ name: label, history, rate }) => {
+        const { address } = JSON.parse(
+          run(
+            "run",
+            "--bg",
+            "--no-parent",
+            "--no-notify",
+            "--name",
+            label,
+            "python3",
+            flood,
+            String(history),
+            String(rate),
+          ),
+        ) as { address: string };
+        return address;
+      });
       return {
         socketPath,
         extraAddresses,
+        floodAddresses,
+        /** 读第 index 个额外终端的探针（`extraTerminals` 顺序）。 */
+        probeExtra: (index: number): Promise<ProbeReading> =>
+          readProbe(join(root, `p${index}.sock`)),
         monitor,
         writeOutput: undefined,
         runs: undefined,
@@ -365,6 +390,8 @@ export async function startCore(
   return {
     socketPath,
     extraAddresses: extra.map(({ address }) => address),
+    floodAddresses: [] as string[],
+    probeExtra: undefined,
     monitor: undefined,
     direct: undefined,
     get: undefined,
