@@ -150,7 +150,9 @@ export class TerminalViewport {
     const historyHeight = this.#history * line;
     const offset = Math.max(
       0,
-      Math.min(this.#history, Math.ceil((historyHeight - viewport.scrollTop) / line)),
+      // 缩放后的行高常是分数，浏览器又会把 scrollTop 落在整像素；用 round 容掉不足半行的取整误差，
+      // 否则底部差 0.03 行也会被 ceil 放大成回看一整行，画面停在上一行、跟丢新输出。
+      Math.min(this.#history, Math.round((historyHeight - viewport.scrollTop) / line)),
     );
     this.#host.style.top = `${this.#padding() + historyHeight - offset * line}px`;
     this.#offset = offset;
