@@ -13,6 +13,7 @@ import {
   SettingsRow,
   SkeletonList,
 } from "../ui/index.ts";
+import type { TerminalPlace } from "../terminal-link.ts";
 import { spaceTabs, type SpaceTabView } from "./space-views.ts";
 import { TerminalTile } from "./terminal-tile.tsx";
 
@@ -39,7 +40,7 @@ export function SpaceDetail({
   active: boolean;
   onRetry: () => void;
   onBack: () => void;
-  onOpenTerminal: (reference: TerminalReference, title: string) => void;
+  onOpenTerminal: (reference: TerminalReference, title: string, place?: TerminalPlace) => void;
 }) {
   const colors = useThemeColors();
   const tabs = spaceTabs(layout, space.spaceId, directory, space.coreId);
@@ -124,7 +125,7 @@ function TabSection({
   tab: SpaceTabView;
   directory: TerminalDirectory;
   coreId: string;
-  onOpenTerminal: (reference: TerminalReference, title: string) => void;
+  onOpenTerminal: (reference: TerminalReference, title: string, place?: TerminalPlace) => void;
 }) {
   // 同一标签里同一终端可以在两个窗格各出现一次；用出现序号区分，不用数组下标（reviewer N5）。
   const paneOccurrences = new Map<string, number>();
@@ -155,6 +156,7 @@ function TabSection({
                       address: pane.address,
                     },
                     pane.label,
+                    pane.place,
                   ),
               })}
             />

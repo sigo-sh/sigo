@@ -135,9 +135,9 @@ export function HomeTabs({
         {searching && (
           <SidebarSearchResults
             result={searchSidebar(inboxes, query)}
-            onOpenTerminal={(reference, title) => {
+            onOpenTerminal={(reference, title, place) => {
               setQuery("");
-              openTerminal(reference, title);
+              openTerminal(reference, title, place);
             }}
             onOpenComputer={(computer) => {
               setQuery("");

@@ -2,6 +2,9 @@ import type { ComputerSpace, LayoutView } from "@sigo/layout/client";
 import { nodeTerminals, paneTerminals, type LayoutDocument } from "@sigo/layout/contract";
 import type { TerminalDirectory } from "@sigo/terminals/contract";
 
+import { folderName } from "../inbox/inbox-view.ts";
+import type { TerminalPlace } from "../terminal-link.ts";
+
 // 手机 Spaces 的纯视图投影（SIGO-201）：把共享布局的 Space/Tab/Pane 和终端目录对齐，
 // 让列表只展示真实 Space、详情能认出标签和窗格；不写布局，也不改变桌面的焦点。
 
@@ -32,6 +35,8 @@ export interface SpacePaneView {
   /** 终端名；目录里没有这个地址时退回地址。 */
   label: string;
   live: boolean;
+  /** 终端页副标题上下文：cwd 目录名 + 电脑名；目录里没有这个地址时为空。 */
+  place: TerminalPlace | undefined;
 }
 
 export interface SpaceTabView {
@@ -94,12 +99,22 @@ function terminalAt(
     ?.terminals.find(({ address: item }) => item === address);
 }
 
+/** 终端页副标题上下文：前台 cwd 的目录名 + 电脑名；cwd 旧版 core 可能不带。 */
+export function terminalPlaceOf(
+  terminal: { cwd?: string | null | undefined },
+  computer: string,
+): TerminalPlace {
+  const folder = folderName(terminal.cwd ?? null);
+  return { ...(folder ? { folder } : {}), ...(computer ? { computer } : {}) };
+}
+
 function paneView(directory: TerminalDirectory, coreId: string, address: string): SpacePaneView {
   const terminal = terminalAt(directory, coreId, address);
   return {
     address,
     label: terminal ? terminalLabel(terminal) : address,
     live: terminal?.state === "live",
+    place: terminal ? terminalPlaceOf(terminal, directory.name) : undefined,
   };
 }
 

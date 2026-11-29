@@ -21,7 +21,7 @@ const directory: TerminalDirectory = {
       coreId: "core-a",
       name: "default",
       terminals: [
-        { address: "t1", name: "编辑器", title: "", state: "live" },
+        { address: "t1", name: "编辑器", title: "", state: "live", cwd: "/Users/z/repos/sigo" },
         { address: "t2", name: null, title: "日志", state: "finished" },
       ],
     },
@@ -77,8 +77,13 @@ describe("spaceTabs", () => {
         id: "tab-a",
         name: "开发",
         panes: [
-          { address: "t1", label: "编辑器", live: true },
-          { address: "t2", label: "日志", live: false },
+          {
+            address: "t1",
+            label: "编辑器",
+            live: true,
+            place: { folder: "sigo", computer: "MacBook Pro" },
+          },
+          { address: "t2", label: "日志", live: false, place: { computer: "MacBook Pro" } },
         ],
       },
       {
@@ -138,7 +143,7 @@ describe("spaceTabs", () => {
       {
         id: "tab-tx",
         name: "远端标签",
-        panes: [{ address: "t1", label: "远端 shell", live: true }],
+        panes: [{ address: "t1", label: "远端 shell", live: true, place: { computer: "MacBook Pro" } }],
       },
     ]);
   });

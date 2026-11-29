@@ -165,7 +165,9 @@ export function AccountHome({
               computerName={computer.name}
               active={spacesActive}
               onLeave={() => setComputer(undefined)}
-              onOpenTerminal={(reference, title) => onOpenTerminal(reference, false, title)}
+              onOpenTerminal={(reference, title, place) =>
+                onOpenTerminal(reference, false, title, place)
+              }
             />
           </View>
         ) : (

@@ -36,10 +36,10 @@ export function useCopy(): CopyApi {
   return {
     copy: (value) => {
       setError(null);
-      setFlash((prev) => ({ value, seq: (prev?.seq ?? 0) + 1 }));
       Clipboard.setStringAsync(value).then(
         (ok) => {
-          if (!ok) fail(value);
+          if (ok) setFlash((prev) => ({ value, seq: (prev?.seq ?? 0) + 1 }));
+          else fail(value);
         },
         () => fail(value),
       );

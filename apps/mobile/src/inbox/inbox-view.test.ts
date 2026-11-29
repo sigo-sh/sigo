@@ -6,6 +6,8 @@ import {
   effectiveFilter,
   elapsed,
   entryMeta,
+  inboxEntryForReference,
+  inboxFallbackForReference,
   kindLabel,
   terminalPlace,
   tileLetter,
@@ -73,6 +75,41 @@ describe("手机 Inbox 行的文字（IOSInbox / AndroidInbox 画板）", () => 
   test("行首字母取目录名首字符，没有目录用标题", () => {
     expect(tileLetter(entry())).toBe("S");
     expect(tileLetter(entry({ cwd: null, title: "审查 MR" }))).toBe("审");
+  });
+});
+
+describe("核对成功后找回 Inbox 条目", () => {
+  test("按终端引用命中条目或降级终端；找不到返回 undefined", () => {
+    const inboxes = [
+      {
+        computer: { id: "mac", name: "MacBook Pro", online: true },
+        connected: true,
+        refused: undefined,
+        inbox: {
+          entries: [entry()],
+          fallback: [
+            {
+              reference: { environmentId: "vps", coreId: "core", address: "t9" },
+              title: "metrics",
+            },
+          ],
+        },
+      },
+    ];
+    expect(inboxEntryForReference(inboxes, entry().reference)?.title).toBe("SIGO-13 收尾");
+    expect(
+      inboxFallbackForReference(inboxes, {
+        environmentId: "vps",
+        coreId: "core",
+        address: "t9",
+      })?.title,
+    ).toBe("metrics");
+    expect(
+      inboxEntryForReference(inboxes, { environmentId: "mac", coreId: "core", address: "t2" }),
+    ).toBeUndefined();
+    expect(
+      inboxFallbackForReference(inboxes, { environmentId: "mac", coreId: "core", address: "t1" }),
+    ).toBeUndefined();
   });
 });
 

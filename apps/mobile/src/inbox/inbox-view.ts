@@ -1,10 +1,12 @@
 import {
   arrangeInbox,
   partitionSnoozed,
+  sameTerminalReference,
   type Handoff,
   type InboxEntry,
   type InboxSection,
   type InboxTerminal,
+  type TerminalReference,
 } from "@sigo/terminals/contract";
 
 import type { TerminalPlace } from "../terminal-link.ts";
@@ -135,6 +137,34 @@ export function kindLabel(entry: InboxEntry): string | undefined {
 /** 前台程序当前目录的最后一段：core 没有终端到 Space 的映射，与 Web / 桌面侧栏一样用它代替 Space 名。 */
 export function folderName(cwd: string | null): string {
   return cwd?.split("/").findLast(Boolean) ?? "";
+}
+
+/** 核对成功后按终端引用找回 Inbox 条目，页头才能继续用真实标题和目录。 */
+export function inboxEntryForReference(
+  inboxes: readonly ComputerInbox[],
+  reference: TerminalReference,
+): InboxEntry | undefined {
+  for (const { inbox } of inboxes) {
+    const entry = inbox?.entries.find((candidate) =>
+      sameTerminalReference(candidate.reference, reference),
+    );
+    if (entry) return entry;
+  }
+  return undefined;
+}
+
+/** 同上，但找的是没有 Inbox 状态、只列出 title 的降级终端。 */
+export function inboxFallbackForReference(
+  inboxes: readonly ComputerInbox[],
+  reference: TerminalReference,
+): InboxTerminal | undefined {
+  for (const { inbox } of inboxes) {
+    const terminal = inbox?.fallback?.find((candidate) =>
+      sameTerminalReference(candidate.reference, reference),
+    );
+    if (terminal) return terminal;
+  }
+  return undefined;
 }
 
 /** 终端页副标题的上下文：工作目录最后一段 + 电脑名；没有目录时不伪造（页头回落地址 · core）。 */

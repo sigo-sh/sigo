@@ -4,6 +4,7 @@ import { getLastNotificationResponse } from "expo-notifications";
 import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
+  BackHandler,
   KeyboardAvoidingView,
   Linking,
   StyleSheet,
@@ -84,6 +85,17 @@ function TerminalScreen({
   const [draft, setDraft] = useState("");
   const [replyUnconfirmed, setReplyUnconfirmed] = useState(false);
   const colors = useThemeColors();
+  const backToInbox = useEffectEvent(onInbox);
+
+  // 手机终端页：系统返回先回首页（终端保持挂载）；文字面板自己后注册的返回处理优先，iPad 双栏不注册。
+  useEffect(() => {
+    if (tablet) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      backToInbox();
+      return true;
+    });
+    return () => back.remove();
+  }, [tablet]);
 
   if (refusal)
     return (

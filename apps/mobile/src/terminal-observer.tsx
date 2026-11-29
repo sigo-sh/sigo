@@ -539,6 +539,22 @@ export function TerminalObserver({
     }
   }
 
+  const toolsMenu = (
+    <TerminalToolsMenu
+      address={link.reference.address}
+      coreId={link.reference.coreId}
+      href={link.href}
+      folder={place?.folder}
+      computer={place?.computer}
+      canRead={status === "observing"}
+      canToggleHistory={status === "observing"}
+      historyOn={scrollHistory}
+      onReadScreen={() => void readScreen()}
+      onToggleHistory={() => setScrollHistory((current) => !current)}
+      onSpaces={tablet ? undefined : onSpaces}
+    />
+  );
+
   return (
     <View style={styles.observer}>
       <View
@@ -546,27 +562,18 @@ export function TerminalObserver({
         accessibilityElementsHidden={readingText}
         importantForAccessibility={readingText ? "no-hide-descendants" : "auto"}
       >
-        {!headerHidden && (
+        {headerHidden ? (
+          // 横屏 + 键盘只收标题和返回，保留「更多」，读取屏幕文字 / 历史 / 复制仍可达。
+          <View style={[styles.compactHeader, { backgroundColor: colors.surfaceTerminal }]}>
+            {toolsMenu}
+          </View>
+        ) : (
           <TerminalDetailHeader
             layout={tablet ? "tablet" : "phone"}
             title={title}
             subtitle={subtitle}
             onBack={tablet ? undefined : onInbox}
-            trailing={
-              <TerminalToolsMenu
-                address={link.reference.address}
-                coreId={link.reference.coreId}
-                href={link.href}
-                folder={place?.folder}
-                computer={place?.computer}
-                canRead={status === "observing"}
-                canToggleHistory={status === "observing"}
-                historyOn={scrollHistory}
-                onReadScreen={() => void readScreen()}
-                onToggleHistory={() => setScrollHistory((current) => !current)}
-                onSpaces={tablet ? undefined : onSpaces}
-              />
-            }
+            trailing={toolsMenu}
             notice={
               !failed && otherInput ? (
                 <Tag tone="neutral">{`${holderLabel(otherInput.holder)} 刚输入过`}</Tag>
@@ -711,6 +718,14 @@ const styles = StyleSheet.create({
   observer: { flex: 1 },
   /** 终端画布占满页头、提示和输入栏之间的剩余高度；大尺寸终端在内部滚动，不把输入栏挤出屏幕。 */
   terminalPane: { flex: 1 },
+  /** 横屏 + 键盘时只留「更多」，不给标题区占高度。 */
+  compactHeader: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingHorizontal: 16,
+  },
   alertRow: { paddingHorizontal: 16, paddingVertical: 4 },
   hint: { paddingHorizontal: 16, paddingBottom: 4 },
   statusRow: {

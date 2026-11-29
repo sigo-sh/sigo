@@ -23,6 +23,8 @@ import { FoldedRow, GroupSection, type RowContext } from "./inbox-rows.tsx";
 import {
   accountInboxView,
   effectiveFilter,
+  inboxEntryForReference,
+  inboxFallbackForReference,
   terminalPlace,
   type ComputerFilter,
   type DegradedComputer,
@@ -162,7 +164,7 @@ export function InboxScreen({
   const verification = useVerification(
     service,
     initialVerification?.reply ? undefined : initialVerification,
-    openTerminal,
+    openVerified,
   );
   if (pendingReply?.reply) {
     const { environmentId, reply } = pendingReply;
@@ -205,7 +207,19 @@ export function InboxScreen({
 
   /** 终端页副标题只取真实目录名和电脑名；缺目录时交给页头回落地址 · core。 */
   function placeOf(entry: InboxEntry) {
-    return terminalPlace(entry, view.computers.get(entry.reference.environmentId)?.name);
+    const computer = inboxes.find(
+      ({ computer: candidate }) => candidate.id === entry.reference.environmentId,
+    )?.computer;
+    return terminalPlace(entry, computer?.name);
+  }
+
+  /** 核对成功后只拿得到终端引用：回到 Inbox 里找回条目，恢复标题与目录；找不到才用地址兜底。 */
+  function openVerified(reference: TerminalReference) {
+    const entry = inboxEntryForReference(inboxes, reference);
+    if (entry) return openTerminal(entry.reference, entry.title, placeOf(entry));
+    const fallback = inboxFallbackForReference(inboxes, reference);
+    if (fallback) return openTerminal(fallback.reference, fallback.title);
+    openTerminal(reference);
   }
 
   function open(entry: InboxEntry) {
