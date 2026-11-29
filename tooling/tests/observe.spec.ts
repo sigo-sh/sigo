@@ -333,7 +333,11 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       await device.keyboard.type(text);
       await device.keyboard.press("Enter");
     };
-    const conflict = (device: Page) => device.getByText("输入权刚被别的设备占用了，请再输入一次。");
+    // 409 文案（SIGO-175 P2）：浏览器经 Companion 内嵌 Host，宿主要在租约到后才写，被拒时这一键没发出。
+    const conflict = (device: Page) =>
+      device.getByText(
+        "输入权刚被别的设备占用了。这次输入没有发出；要接着输入，请先在这边重新接管。",
+      );
     // 两边同时按键：各自先发接管请求，都扣在页面里凑齐后放行。同一代次只能有一个成功。
     await Promise.all([first.probe.hold(controlPath), second.probe.hold(controlPath)]);
     await Promise.all([
