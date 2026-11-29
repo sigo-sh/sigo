@@ -1,5 +1,5 @@
 // Gallery 覆盖面：ui 公开入口导出的每个组件都要在 Gallery 有条目，条目也不能指向不存在的组件。
-// 只读源码文本比对，不渲染：渲染要原生模块，Gallery 本身在 iOS 模拟器验收（mobile skill）。
+// 只读源码文本比对，不渲染：渲染要原生模块，Gallery 本身在 iOS 模拟器验收（verify-mobile skill）。
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 

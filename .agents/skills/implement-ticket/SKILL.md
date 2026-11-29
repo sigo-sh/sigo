@@ -38,7 +38,7 @@ multica issue comment list <ID> --output json --compact
 
 按 AGENTS.md、GLOSSARY.md 和领域模型实现，只改本票范围。先跑最小可观察命令（定向测试、单包 `types:check`、`oxlint <文件>`）。
 
-- **实测**：改了用户可见行为或终端协议，按 `web` / `mobile` / `desktop` skill 实测，用隔离 core（临时 HOME/XDG、显式 `HC_SOCKET`），只清理本次启动的资源。会话由 hc 启动时，环境里的 `HC_SOCKET` 指向大佬日常在用的 core：起隔离 core 前覆盖它，不对它的终端做任何操作。
+- **实测**：改了用户可见行为或终端协议，按 `verify-web` / `verify-mobile` / `verify-desktop` skill 实测，用隔离 core（临时 HOME/XDG、显式 `HC_SOCKET`），只清理本次启动的资源。会话由 hc 启动时，环境里的 `HC_SOCKET` 指向大佬日常在用的 core：起隔离 core 前覆盖它，不对它的终端做任何操作。
 - **独自实现**：不开子代理或 hc 子终端来写代码。
 - **设备锁**：模拟器、Electron 在一台机器上只有一份。占用前 `until mkdir "$(git rev-parse --git-common-dir)/ticket-pipeline/device.lock" 2>/dev/null; do sleep 20; done`，用完 `rmdir` 同一路径；能靠读代码和自动化测试定论的不占设备。
 - **过渡物**：为衔接后续子票临时加的东西（兼容 hook、规则覆盖、临时依赖），写清由哪张同父票的后续子票删除。找不到合适的票，或本票没有父票，就当场去掉。

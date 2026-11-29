@@ -30,4 +30,4 @@ ADR-0002 要求 Web 站点和 Worker 分开托管，Worker 不下发前端代码
 ## 后果
 
 - React Compiler 仍按 ADR-0005 走 `@vitejs/plugin-react` 的 Oxc 原生编译，插件放在 `tanstackStart()` 之后。
-- 以下几处跟着改，迁移时必须同步：`tooling/tests` 里托管 `apps/web/dist` 的夹具和用到的 URL、`web`/`desktop`/`e2e` 这几个 skill 里的路径和查询参数、README 里「从浏览器打开」一节的地址。
+- 以下几处跟着改，迁移时必须同步：`tooling/tests` 里托管 `apps/web/dist` 的夹具和用到的 URL、`verify-web`/`verify-desktop`/`e2e` 这几个 skill 里的路径和查询参数、README 里「从浏览器打开」一节的地址。

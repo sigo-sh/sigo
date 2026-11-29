@@ -10,7 +10,7 @@ Sigo 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。
 - 域和基础设施保持 React-free。TypeScript 使用严格检查、具名导出与明确的外部输入校验。React Compiler 管理渲染优化。
 - 实现或修改界面前，先在 [设计稿索引](./docs/design/README.md) 找对应画板。找到就按画板导出的 `spec.md`、状态 PNG 和设计决策实现结构、状态、文案与交互，视觉值经 `packages/design-tokens` 和组件库落地；与设计稿不一致处记在 `docs/design/manifest.json` 对应条目的偏差里并带票号。没有对应画板时沿用设计决策和现有组件库。
 - 终端协议改动以隔离 core 验证。用临时 HOME、XDG 目录及显式 `HC_SOCKET`，结束时停止该 core。
-- 日常开发入口是 `pnpm dev`：Companion + Vite 热更新，浏览器里开发。默认连日常 core（真实终端数据，布局与 Space 会写进去）；agent 在 worktree 里自行起实例时加 `--dev-core` 连共享开发 core（`pnpm dev:core status|stop`），不碰大佬的日常 core；用法见 `worktree` skill。只有改标题栏、菜单快捷键、托盘这类原生壳能力时才用 `pnpm dev:desktop`（同一套 Companion + Vite，再开一个热更新的桌面窗口；见 `desktop` skill）。验收仍用隔离 core。
+- 日常开发入口是 `pnpm dev`：Companion + Vite 热更新，浏览器里开发。默认连日常 core（真实终端数据，布局与 Space 会写进去）；agent 在 worktree 里自行起实例时加 `--dev-core` 连共享开发 core（`pnpm dev:core status|stop`），不碰大佬的日常 core；用法见 `worktree` skill。只有改标题栏、菜单快捷键、托盘这类原生壳能力时才用 `pnpm dev:desktop`（同一套 Companion + Vite，再开一个热更新的桌面窗口；见 `verify-desktop` skill）。验收仍用隔离 core。
 - 质量门分两档：`pnpm check` 是日常快档（格式、lint、类型、构建、单测，不含 Playwright），开发中随时跑，配合相关的 `playwright test <spec>`；`pnpm check:full` 是快档加全量 Playwright，跨 worktree 排队并按代码树记录，`ticket close` / `land` 和推送前只认它。验收场景和启动步骤见 [README.md](./README.md)。
 - Sigo 票在 [Multica](https://multica.sigla.pro/sigo/issues)，用 `multica issue get SIGO-<n>` 读取。票的开工、收尾、合入用 `node tooling/ticket/cli.mjs start|close|land|cleanup`，它负责勾验收、发证据、推状态；不手敲 tracker 写命令。
 
@@ -24,9 +24,10 @@ Sigo 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。
 | 出画板、改画板，导出 spec.md 与状态 PNG，更新 manifest                    | `design-board`             |
 | 改 token、新增或修改组件库组件，写组件规格，更新 Gallery 基线             | `design-system`            |
 | 交付界面前跑 Gallery 回归与 axe，出实现与画板的并排对照                   | `design-review`            |
-| 启动 Companion + Web，验收配对、查看、接管、探针输入与尺寸                | `web`                      |
-| 启动桌面工作台，验收本机 core 发现与终端交互                              | `desktop`                  |
-| 在 iOS / Android 模拟器或真机验收配对、接管、中文输入、旋转、系统返回     | `mobile`                   |
+| 根据改动和验收项选择平台、组织定向验收并汇总证据                          | `verify`                   |
+| 启动 Companion + Web，验收账号接入、查看、接管、探针输入与尺寸            | `verify-web`               |
+| 启动桌面工作台，验收本机 core 发现与终端交互                              | `verify-desktop`           |
+| 在 iOS / Android 模拟器或真机验收账号接入、接管、中文输入、旋转、系统返回 | `verify-mobile`            |
 | 编写或审查 Playwright 验收，选择测试层与断言目标                          | `e2e`                      |
 | 在限定范围探索式巡检，复现并分类未知问题                                  | `dogfood`                  |
 | 创建、列出、清理隔离 worktree；多 worktree 各跑 `pnpm dev` 并行调试       | `worktree`                 |

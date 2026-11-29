@@ -86,15 +86,15 @@ agent 入口只有 `docs/design/README.md`，它只做导航，正文全部来�
 
 **L5 验证**
 
-| 门                                                    | 拦什么                     | 进 `pnpm check`                |
-| ----------------------------------------------------- | -------------------------- | ------------------------------ |
-| lint `sigo/shell-visual-literal`                      | 壳代码写字面值             | 进（已有）                     |
-| `tokens:check`                                        | 值漂移、对比度、缺槽、悬空 | 进                             |
-| `design:check`（manifest、导出物同步、画板无字面值）  | 映射缺失、导出过期         | 进                             |
-| web Gallery 截图回归（Playwright `toHaveScreenshot`） | 组件视觉被意外改动         | 进                             |
-| web Gallery axe 扫描                                  | 可访问性回退               | 进                             |
-| mobile Gallery 截图                                   | 同上                       | 不进，按 `mobile` skill 按需跑 |
-| 画面对照（实现截图与画板 PNG 同尺寸、同状态并排）     | 实现不像画板               | 不进；界面类票交付时必附       |
+| 门                                                    | 拦什么                     | 质量门归属                            |
+| ----------------------------------------------------- | -------------------------- | ------------------------------------- |
+| lint `sigo/shell-visual-literal`                      | 壳代码写字面值             | 进（已有）                            |
+| `tokens:check`                                        | 值漂移、对比度、缺槽、悬空 | 进                                    |
+| `design:check`（manifest、导出物同步、画板无字面值）  | 映射缺失、导出过期         | 进                                    |
+| web Gallery 截图回归（Playwright `toHaveScreenshot`） | 组件视觉被意外改动         | `pnpm check:full`                     |
+| web Gallery axe 扫描                                  | 可访问性回退               | `pnpm check:full`                     |
+| mobile Gallery 截图                                   | 同上                       | 不进，按 `verify-mobile` skill 按需跑 |
+| 画面对照（实现截图与画板 PNG 同尺寸、同状态并排）     | 实现不像画板               | 不进；界面类票交付时必附              |
 
 - 截图回归只截 Gallery，不截真实终端内容，避免不稳定。
 - 画面对照不做像素 diff，由 agent 和大佬判断，证据进票。

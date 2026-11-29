@@ -8,7 +8,7 @@
 //
 // --impl 给 URL 时先用 Playwright 按 --size、--dpr、--theme 截一张，存成 <out 去扩展名>.impl.png；
 // 带 --selector 时只截匹配的第一个元素（组件级对照，如 Gallery 页里的一张卡片），视口默认 1024x768。
-// 页面要登录的（真实工作台）先按 web / desktop / mobile skill 自己截图，再把 PNG 传给 --impl。
+// 页面要登录的（真实工作台）先按 verify-web / verify-desktop / verify-mobile skill 自己截图，再把 PNG 传给 --impl。
 // 画板 PNG 不存在时（画布还没截，pending）右侧画占位，照样出图，报告里写明。
 import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";

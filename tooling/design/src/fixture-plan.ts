@@ -62,7 +62,7 @@ function manualNote(target: FixtureTarget): { note: string; command: string | un
     case "mobile-gallery":
       return {
         note: `mobile Gallery（sigo://dev/gallery）打开组件 ${target.component}，深浅主题各截一张`,
-        command: "按 mobile skill 启动模拟器并打开 sigo://dev/gallery",
+        command: "按 verify-mobile skill 启动模拟器并打开 sigo://dev/gallery",
       };
     case "e2e":
       return {
