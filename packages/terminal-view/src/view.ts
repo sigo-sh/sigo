@@ -68,6 +68,8 @@ class View implements TerminalView {
   readonly #pointer: PointerController;
   readonly #titles = new TitleTracker();
   readonly #scrollback: number;
+  /** 上次 refresh 时外部镜像的历史行数（回看时按增量下移视口）。 */
+  #knownScrollback = 0;
   readonly #shouldHandleKey: ((event: KeyboardEvent) => boolean) | undefined;
   #terminal: TerminalModel;
   /** 外部持有的屏幕镜像（终端 Host 路径）；有它时视图不建 wasm 终端，也不解析 VT。 */
@@ -213,6 +215,11 @@ class View implements TerminalView {
 
   refresh(): void {
     this.#assertOpen();
+    // 外部镜像（SIGO-181）的历史也会增长：回看中同样按新增的历史行数下移视口，保持看着同一段内容。
+    const after = this.#terminal.getScrollbackLength();
+    if (this.#offset > 0)
+      this.#setOffset(this.#offset + Math.max(0, after - this.#knownScrollback));
+    this.#knownScrollback = after;
     this.#scheduleRender();
   }
 
