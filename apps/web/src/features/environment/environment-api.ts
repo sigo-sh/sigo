@@ -160,19 +160,29 @@ export async function rerunTerminal(
   return terminalRerunReceiptSchema.parse(reply).address;
 }
 
+/**
+ * 终端事件流。`output: false`：只要尺寸与控制事件，不要终端输出——画面由桌面终端 Host 直接从 core 取
+ * （SIGO-179），输出字节不经 Companion 回复、也就不经桌面主进程。
+ */
 export async function* terminalEvents(
   client: EnvironmentClient,
   reference: TerminalReference,
   signal: AbortSignal,
   workspace = false,
+  { output = true }: { output?: boolean } = {},
 ) {
   if (workspace && client.target.via === "local") {
-    yield* observeOnChannel(client.api, reference, signal);
+    yield* observeOnChannel(client.api, reference, signal, output);
     return;
   }
   const proof = await workbenchProof(client, "observe", signal);
   const response = await client.api.post("/api/observe", {
-    json: { ...proof, reference, ...(workspace && { background: true }) },
+    json: {
+      ...proof,
+      reference,
+      ...(workspace && { background: true }),
+      ...(!output && { output }),
+    },
     signal,
   });
   if (!response.body) throw new Error("Missing terminal stream.");

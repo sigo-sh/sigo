@@ -168,6 +168,10 @@ export class ScreenMirror {
 
   update(): void {}
 
+  get cols(): number {
+    return this.#cols;
+  }
+
   getDimensions(): { cols: number; rows: number } {
     return { cols: this.#cols, rows: this.#rows };
   }

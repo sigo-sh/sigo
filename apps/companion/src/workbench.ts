@@ -231,17 +231,19 @@ export async function handleWorkbenchApi(
         return reject(400, "invalid_request");
       const background = "background" in body ? body.background : false;
       if (typeof background !== "boolean") return reject(400, "invalid_request");
+      const output = "output" in body ? body.output : true;
+      if (typeof output !== "boolean") return reject(400, "invalid_request");
       const reference = terminalReferenceSchema.safeParse(body.reference);
       if (!reference.success) return reject(400, "invalid_request");
       const error = access.authorize("observe", body);
       if (error) return reject(error === "invalid_request" ? 400 : 403, error);
-      return streamTerminal(options, access, reference.data, request.signal, !background);
+      return streamTerminal(options, access, reference.data, request.signal, !background, output);
     }
     case "/api/observe/channel":
     case "/api/observe/channel/update":
       return (
-        options.observationChannels?.handle(request, access, (reference, signal) =>
-          streamTerminal(options, access, reference, signal, false),
+        options.observationChannels?.handle(request, access, (reference, signal, output) =>
+          streamTerminal(options, access, reference, signal, false, output),
         ) ?? reject(404, "not_found")
       );
     case "/api/terminal/rerun":
@@ -424,12 +426,17 @@ const MAX_TERMINAL_BACKLOG_BYTES = 6 * 1024 * 1024;
  * 控制权变化随时插入。消费方取消、请求方断开、会话失效或窗口关闭（`access.watch`）时结束，
  * 结束时消费方还有积压就以错误断开，否则正常结束。
  */
+async function* withoutOutput<T extends { kind: string }>(events: AsyncGenerator<T>) {
+  for await (const event of events) if (event.kind !== "data") yield event;
+}
+
 async function streamTerminal(
   { coreSessions, terminalControl, environmentId }: WorkbenchOptions,
   access: WorkbenchAccess,
   reference: TerminalReference,
   closed: AbortSignal | undefined,
   initiallyVisible: boolean,
+  output = true,
 ): Promise<Response> {
   const controller = new AbortController();
   const { signal } = controller;
@@ -453,7 +460,10 @@ async function streamTerminal(
     closed?.removeEventListener("abort", abort);
   }
 
-  const events = observeTerminal(coreSessions, environmentId, reference, signal);
+  const observed = observeTerminal(coreSessions, environmentId, reference, signal);
+  // 不带输出（`output: false`）：画面改由桌面的终端 Host 直接从 core 取（SIGO-179），这条流只送尺寸与
+  // 控制事件，终端输出字节不进回复，也就不经桌面主进程转发。
+  const events = output ? observed : withoutOutput(observed);
   let first: Awaited<ReturnType<typeof events.next>>;
   try {
     first = await events.next();

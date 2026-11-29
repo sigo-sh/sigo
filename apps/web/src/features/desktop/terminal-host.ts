@@ -15,6 +15,7 @@ export interface TerminalHostConnection {
 }
 
 let connection: TerminalHostConnection | undefined;
+let connecting: Promise<TerminalHostConnection> | undefined;
 
 /** 本页已接上的终端 Host 端口与握手；还没接上或不在桌面壳里时为 undefined。 */
 export function currentTerminalHost(): TerminalHostConnection | undefined {
@@ -64,9 +65,17 @@ function registerTerminalHostDevHud(): void {
   });
 }
 
+/**
+ * 等本页的终端 Host 端口接上（握手到达）；不在桌面壳里（从没开始接）时立即给 undefined。
+ * 页面一加载就打开的窗格可能早于握手，走 Host 路径前先等它（SIGO-179）。
+ */
+export function terminalHostReady(): Promise<TerminalHostConnection | undefined> {
+  return connecting ?? Promise.resolve(undefined);
+}
+
 /** 向桌面要一条终端 Host 端口并等握手。只在桌面壳里、页面启动时调用一次。 */
 export function connectTerminalHost(desktop: DesktopWorkbench): Promise<TerminalHostConnection> {
-  return new Promise((resolve) => {
+  connecting = new Promise((resolve) => {
     const onMessage = (event: MessageEvent) => {
       const [port] = event.ports;
       if (!isPortMessage(event) || !port) return;
@@ -82,4 +91,5 @@ export function connectTerminalHost(desktop: DesktopWorkbench): Promise<Terminal
     window.addEventListener("message", onMessage);
     desktop.terminalHost.connect();
   });
+  return connecting;
 }

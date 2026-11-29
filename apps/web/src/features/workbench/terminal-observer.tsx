@@ -39,6 +39,12 @@ import {
 } from "../settings/viewport-preferences.ts";
 import { useCoreLink } from "./core-link.ts";
 import {
+  hostTerminalRoute,
+  noteMainProcessOutput,
+  ScreenMirror,
+  type HostTerminalRoute,
+} from "./host-terminal.ts";
+import {
   PaneControl,
   PaneGrid,
   PaneLostBar,
@@ -574,13 +580,19 @@ export function TerminalObserver({
     }
 
     /** 首个尺寸事件到达时挂上终端视图。挂上不抢焦点：用户点选或在视口按 Enter 后才进入键盘输入。 */
-    function mount(element: HTMLDivElement, engine: TerminalEngine, grid: TerminalGrid) {
+    function mount(
+      element: HTMLDivElement,
+      engine: TerminalEngine,
+      grid: TerminalGrid,
+      model?: ScreenMirror,
+    ) {
       const { look, theme, fontFamily } = currentTerminalLook();
       const view = mountTerminalView(element, {
         engine,
         ...grid,
         appearance: { fontSize: currentFontSize(), fontFamily, theme },
         label: "终端输入",
+        ...(model && { model }),
       });
       viewer.look = look;
       // 视口留白（终端画布外的边距和横向滚动区）跟画布同底。
@@ -624,9 +636,62 @@ export function TerminalObserver({
       restoreHistory = 0;
     }
 
+    /** 画面出来了：首帧时进入查看态、恢复滚动位置并按本端尺寸接管。 */
+    function painted() {
+      if (viewer.painted) return;
+      viewer.painted = true;
+      setStatus("viewing");
+      restoreScroll();
+      attend(viewer);
+    }
+
+    /**
+     * Host 路径（SIGO-179）：画面来自终端 Host 的差分帧，镜像交给视图画；尺寸帧即 core 的实际行列。
+     * 隐藏窗格的后台输出上限与回看历史不在这条路径上（SIGO-181、SIGO-183）。
+     */
+    function observeHost(
+      element: HTMLDivElement,
+      engine: TerminalEngine,
+      route: HostTerminalRoute,
+    ) {
+      const mirror = new ScreenMirror();
+      const stop = route.observe({ coreId, address }, mirror, {
+        frame(frame) {
+          if (signal.aborted) return;
+          const grid = mirror.getDimensions();
+          const terminal = viewer.terminal;
+          if (frame.kind === "size") {
+            setGrid(grid);
+            if (terminal) terminal.resize(grid.cols, grid.rows);
+            return;
+          }
+          const tracer = latencyTracer();
+          const echoed = tracer.echo(viewer, performance.now());
+          if (terminal) terminal.refresh();
+          else {
+            setGrid(grid);
+            mount(element, engine, grid, mirror);
+          }
+          if (echoed.length) requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
+          painted();
+        },
+        end(reason) {
+          if (signal.aborted) return;
+          if (!viewer.visible) expireHidden(viewer);
+          if (reason === "unavailable") return setStatus("unavailable");
+          setStatus(reason === "closed" ? "closed" : "error");
+          endConnection();
+        },
+      });
+      signal.addEventListener("abort", stop, { once: true });
+    }
+
     async function observe(element: HTMLDivElement) {
       const engine = await terminalEngine();
       if (signal.aborted) return;
+      const host = await hostTerminalRoute(client.target.via === "local");
+      if (signal.aborted) return;
+      if (host) observeHost(element, engine, host);
       let hiddenBytes = 0;
       let hiddenSince = 0;
       // 建流后的回放（长历史）不计入后台输出量：预热的隐藏窗格一建流就会收到整段历史。
@@ -636,6 +701,7 @@ export function TerminalObserver({
         { environmentId, coreId, address },
         signal,
         Boolean(viewportKey),
+        { output: !host },
       )) {
         if (signal.aborted) break;
         const terminal = viewer.terminal;
@@ -646,6 +712,9 @@ export function TerminalObserver({
           // 窗格刚挂上（打开、切到这个标签）就是获得注意；之后的控制事件（别处接手）不抢回。
           // 画面还没出来时等第一帧再接管（要按字宽算行列）。
           if (first) attend(viewer);
+        } else if (host) {
+          // Host 路径上尺寸以 Host 的尺寸帧为准；Companion 流本不该带输出，带了也只记数不画。
+          if (event.kind === "data") noteMainProcessOutput(atob(event.data).length);
         } else if (event.kind === "resize") {
           const grid = { cols: event.cols, rows: event.rows };
           setGrid(grid);
@@ -672,12 +741,7 @@ export function TerminalObserver({
           const echoed = tracer.echo(viewer, performance.now());
           paint(terminal, event.data);
           if (echoed.length) requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
-          if (!viewer.painted) {
-            viewer.painted = true;
-            setStatus("viewing");
-            restoreScroll();
-            attend(viewer);
-          }
+          painted();
         }
       }
       if (!signal.aborted) {

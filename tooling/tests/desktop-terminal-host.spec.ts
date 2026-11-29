@@ -1,6 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { expect, test, type ElectronApplication } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 
 import { launchDesktop } from "./desktop-fixture.ts";
 
@@ -10,14 +13,23 @@ import { launchDesktop } from "./desktop-fixture.ts";
 
 const PINNED_COMMIT = "1e5cdb865807abc990181efb8ebfa9122955cce2";
 
+const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url));
+const hc = process.env.SIGO_TEST_HC;
+
 let root: string | undefined;
 let app: ElectronApplication | undefined;
+let stopCore: (() => void) | undefined;
 
 test.afterEach(async () => {
   await app?.close();
-  if (root) rmSync(root, { recursive: true, force: true });
-  app = undefined;
-  root = undefined;
+  try {
+    stopCore?.();
+  } finally {
+    if (root) rmSync(root, { recursive: true, force: true });
+    app = undefined;
+    root = undefined;
+    stopCore = undefined;
+  }
 });
 
 test("渲染端经端口收到 Host 报告的版本，重载页面后重新握手 @desktop", async () => {
@@ -51,4 +63,116 @@ test("渲染端经端口收到 Host 报告的版本，重载页面后重新握�
   await expect(window.getByRole("complementary", { name: "开发面板" })).toContainText(
     `0.1.0 · Ghostty 1.3.2-dev（${PINNED_COMMIT.slice(0, 8)}）`,
   );
+});
+
+// 一屏带样式的画面：16 色、256 色、真彩色、粗体、反显、中文宽字符、方框线，画完不再输出。
+const PALETTE = String.raw`
+import sys, time
+out = sys.stdout
+out.write("\x1b[1mbold\x1b[0m \x1b[31mred\x1b[32m green\x1b[0m \x1b[38;5;208m256\x1b[0m \x1b[38;2;80;160;240mtruecolor\x1b[0m\r\n")
+out.write("\x1b[7minverse\x1b[0m \x1b[44m blue bg \x1b[0m 中文宽字符 ┌──┐\r\n")
+out.write("\x1b[2mfaint\x1b[0m \x1b[4munderline\x1b[0m \x1b[9mstrike\x1b[0m\r\n")
+out.flush()
+time.sleep(600)
+`;
+
+/** 画布像素（data URL）；连续两次一样才算画稳了。 */
+async function stableCanvas(page: Page) {
+  const canvas = page.getByRole("region", { name: "终端画面" }).first().locator("canvas").first();
+  await expect(canvas).toBeVisible({ timeout: 15_000 });
+  let previous = "";
+  for (let attempt = 0; attempt < 40; attempt++) {
+    await page.waitForTimeout(250);
+    const current = await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL());
+    if (current === previous) return current;
+    previous = current;
+  }
+  throw new Error("终端画面一直在变。");
+}
+
+test("开关打开时终端画面由 Host 的差分提供，与关闭时一致，主进程不经手输出 @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
+    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
+  );
+  test.setTimeout(90_000);
+  root = mkdtempSync("/tmp/hbth-");
+  const base = root;
+  const coreSocket = join(base, "herdr-core", "default.sock");
+  const env = {
+    HOME: base,
+    PATH: process.env.PATH ?? "",
+    XDG_RUNTIME_DIR: base,
+    XDG_CONFIG_HOME: base,
+    XDG_STATE_HOME: base,
+    XDG_DATA_HOME: base,
+    XDG_CACHE_HOME: base,
+    HC_SOCKET: coreSocket,
+  };
+  const run = (...args: string[]) =>
+    execFileSync(hc!, args, { env, cwd: base, encoding: "utf8", timeout: 10_000 });
+  mkdirSync(join(base, "herdr-core"), { mode: 0o700 });
+  run("server", "start");
+  stopCore = () => run("server", "stop");
+  writeFileSync(join(base, "palette.py"), PALETTE);
+  run(
+    "run",
+    "--bg",
+    "--no-parent",
+    "--no-notify",
+    "--name",
+    "desktop-probe",
+    "python3",
+    probe,
+    join(base, "probe.sock"),
+  );
+  run(
+    "run",
+    "--bg",
+    "--no-parent",
+    "--no-notify",
+    "--name",
+    "palette",
+    "python3",
+    join(base, "palette.py"),
+  );
+
+  // 桌面按本机扫描找到 core（不给 HC_SOCKET），与日常一样。
+  app = await launchDesktop(base);
+  const page = await app.firstWindow({ timeout: 10_000 });
+  const evidence = process.env.SIGO_EVIDENCE_DIR;
+  const shots: Record<string, Record<string, string>> = {};
+  const home = page.url();
+  await page.evaluate(() => localStorage.setItem("sigo:dev-hud", "1"));
+  await page.reload();
+  for (const mode of ["off", "on"] as const) {
+    await page.evaluate((on) => {
+      if (on) localStorage.setItem("sigo:debug:terminal-host", "on");
+      else localStorage.removeItem("sigo:debug:terminal-host");
+    }, mode === "on");
+    shots[mode] = {};
+    for (const name of ["desktop-probe", "palette"]) {
+      await page.goto(home);
+      await page.getByRole("link", { name, exact: true }).click();
+      const shot = await stableCanvas(page);
+      shots[mode][name] = shot;
+      if (evidence)
+        writeFileSync(
+          join(evidence, `host-${mode}-${name}.png`),
+          Buffer.from(shot.replace(/^data:image\/png;base64,/, ""), "base64"),
+        );
+    }
+    const hud = page.getByRole("complementary", { name: "开发面板" });
+    if (mode === "on") {
+      // Host 路径：有差分帧，Companion 流（经主进程）收到的终端输出为 0。
+      await expect(hud).toContainText("Host 链路");
+      await expect(hud).toContainText(/差分帧\s*[1-9]\d* ·/);
+      await expect(hud).toContainText(/经主进程的输出\s*0 B/);
+    } else {
+      await expect(hud).not.toContainText("Host 链路");
+    }
+    if (evidence) await page.screenshot({ path: join(evidence, `host-${mode}-window.png`) });
+  }
+  expect(shots.on?.["desktop-probe"]).toBe(shots.off?.["desktop-probe"]);
+  expect(shots.on?.palette).toBe(shots.off?.palette);
 });

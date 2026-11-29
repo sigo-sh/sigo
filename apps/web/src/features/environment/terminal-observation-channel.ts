@@ -80,7 +80,7 @@ class ObservationChannel {
     return this.#controller.signal.aborted;
   }
 
-  async *observe(reference: TerminalReference, signal: AbortSignal) {
+  async *observe(reference: TerminalReference, signal: AbortSignal, output: boolean) {
     if (signal.aborted) return;
     const subscription = crypto.randomUUID();
     const channel = this.#id;
@@ -102,7 +102,7 @@ class ObservationChannel {
       await this.#opening;
       if (signal.aborted) return;
       await this.#api.post("/api/observe/channel/update", {
-        json: { kind: "open", channel, subscription, reference },
+        json: { kind: "open", channel, subscription, reference, ...(!output && { output }) },
         signal: this.#controller.signal,
       });
       registered = true;
@@ -160,11 +160,12 @@ export function observeOnChannel(
   api: KyInstance,
   reference: TerminalReference,
   signal: AbortSignal,
+  output = true,
 ) {
   let channel = channels.get(api);
   if (!channel || channel.closed) {
     channel = new ObservationChannel(api);
     channels.set(api, channel);
   }
-  return channel.observe(reference, signal);
+  return channel.observe(reference, signal, output);
 }

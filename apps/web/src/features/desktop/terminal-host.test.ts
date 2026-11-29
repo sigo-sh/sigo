@@ -7,7 +7,7 @@ import { connectTerminalHost, terminalHostDevHudRows } from "./terminal-host.ts"
 
 const hello: TerminalHostGreeting = {
   kind: "hello",
-  protocol: 0,
+  protocol: 1,
   host: {
     version: "0.1.0",
     ghostty: {

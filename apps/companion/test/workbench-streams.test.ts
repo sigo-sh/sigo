@@ -80,6 +80,7 @@ function fakeCore() {
 async function observe(
   options: ReturnType<typeof fakeCore>["options"],
   access: ReturnType<typeof workbenchWindow>["access"],
+  extra: { output?: boolean } = {},
 ) {
   const response = await handleWorkbenchApi(
     {
@@ -87,6 +88,7 @@ async function observe(
       path: "/api/observe",
       json: async () => ({
         reference: { environmentId: "env-1", coreId: "core-1", address: "t1" },
+        ...extra,
       }),
     },
     options,
@@ -125,6 +127,24 @@ test("关闭工作台窗口：进行中的终端流在服务端结束，core 查
 
   window.close();
   await expect(reader.read()).resolves.toEqual({ done: true, value: undefined });
+  await expect.poll(() => observers.released).toBe(1);
+});
+
+test("不带输出的终端流（画面由终端 Host 取）：只送尺寸与控制事件，终端输出字节不进回复", async () => {
+  const { observers, options } = fakeCore();
+  const window = workbenchWindow();
+  const reader = await observe(options, window.access, { output: false });
+  expect(await readLines(reader, 2)).toEqual([
+    { kind: "resize", cols: 80, rows: 24 },
+    expect.objectContaining({ kind: "control", owner: "none" }),
+  ]);
+  // core 那边已经给出 "hi"，回复里却没有下一条：输出被留在 Companion。
+  const next = await Promise.race([
+    reader.read().then(({ value }) => value ?? "done"),
+    new Promise((resolve) => setTimeout(resolve, 50, "nothing")),
+  ]);
+  expect(next).toBe("nothing");
+  window.close();
   await expect.poll(() => observers.released).toBe(1);
 });
 

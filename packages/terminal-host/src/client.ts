@@ -62,8 +62,8 @@ export type TerminalSubscriptionEnd =
   | "invalid";
 
 export interface TerminalSubscriptionHandlers {
-  /** 一份已解码的差分帧（尺寸帧、整屏快照或增量），按 Host 发出的顺序。 */
-  frame(frame: ScreenFrame): void;
+  /** 一份已解码的差分帧（尺寸帧、整屏快照或增量），按 Host 发出的顺序；`bytes` 是帧的线上字节数。 */
+  frame(frame: ScreenFrame, bytes: number): void;
   /** 订阅结束，之后不再有帧。 */
   end(reason: TerminalSubscriptionEnd): void;
 }
@@ -99,7 +99,7 @@ export function subscribeTerminal(
       request({ kind: "unsubscribe", id });
       return finish("invalid");
     }
-    handlers.frame(frame);
+    handlers.frame(frame, message.data.frame.byteLength);
   };
   port.addEventListener("message", listener);
   port.start();

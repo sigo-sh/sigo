@@ -7,11 +7,20 @@ const channelSchema = z.object({ channel: z.uuid() });
 // 客户端每次打开都生成新订阅 ID，避免把已发出的旧帧认作新订阅的帧。
 const subscriptionSchema = channelSchema.extend({ subscription: z.uuid() });
 const updateSchema = z.discriminatedUnion("kind", [
-  subscriptionSchema.extend({ kind: z.literal("open"), reference: terminalReferenceSchema }),
+  subscriptionSchema.extend({
+    kind: z.literal("open"),
+    reference: terminalReferenceSchema,
+    // false：只送尺寸与控制事件，不送终端输出（画面由桌面终端 Host 直接取，SIGO-179）。
+    output: z.boolean().default(true),
+  }),
   subscriptionSchema.extend({ kind: z.literal("close") }),
 ]);
 
-type OpenTerminal = (reference: TerminalReference, signal: AbortSignal) => Promise<Response>;
+type OpenTerminal = (
+  reference: TerminalReference,
+  signal: AbortSignal,
+  output: boolean,
+) => Promise<Response>;
 type SubscriptionFrame = { line: string } | { status: number };
 
 const MAX_CHANNELS_PER_SESSION = 4;
@@ -88,12 +97,17 @@ class ObservationChannel {
     this.#controller.abort();
   }
 
-  open(subscription: string, reference: TerminalReference, openTerminal: OpenTerminal) {
+  open(
+    subscription: string,
+    reference: TerminalReference,
+    output: boolean,
+    openTerminal: OpenTerminal,
+  ) {
     if (this.#subscriptions.has(subscription)) return error(409, "subscription_exists");
     if (this.#subscriptions.size >= MAX_SUBSCRIPTIONS) return error(429, "subscription_limit");
     const controller = new AbortController();
     this.#subscriptions.set(subscription, controller);
-    void this.#forward(subscription, reference, openTerminal, controller);
+    void this.#forward(subscription, reference, output, openTerminal, controller);
     return new Response(null, { status: 204 });
   }
 
@@ -129,12 +143,13 @@ class ObservationChannel {
   async #forward(
     subscription: string,
     reference: TerminalReference,
+    output: boolean,
     openTerminal: OpenTerminal,
     controller: AbortController,
   ) {
     const { signal } = controller;
     try {
-      const response = await openTerminal(reference, signal);
+      const response = await openTerminal(reference, signal, output);
       if (!response.ok || !response.body) {
         void response.body?.cancel().catch(() => undefined);
         await this.#send(subscription, signal, { status: response.ok ? 503 : response.status });
@@ -201,7 +216,7 @@ export class TerminalObservationChannels {
     const stream = channels.get(channel);
     if (!stream) return error(404, "channel_unavailable");
     if (parsed.data.kind === "close") return stream.close(subscription);
-    return stream.open(subscription, parsed.data.reference, openTerminal);
+    return stream.open(subscription, parsed.data.reference, parsed.data.output, openTerminal);
   }
 }
 

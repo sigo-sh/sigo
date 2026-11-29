@@ -11,8 +11,30 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **构建**：`packages/terminal-host` 是 Cargo 工作区。`crates/ghostty-vt` 用 Zig 0.16 从 `ghostty.json` 锁定的提交编出 libghostty-vt 静态库（`-Demit-lib-vt -Doptimize=ReleaseFast -Dcpu=baseline`，参数照搬 herdr-core，不打补丁）；源码包按 sha256 校验，`build.rs` 核对提交标记，拿错版本就失败。`crates/host` 经 napi-rs 编成 `.node`。升级 Ghostty 只改 `ghostty.json`，跟随 herdr-core 的 `vendor/ghostty` 子模块。
 - **桌面进程**：Host 在独立的 Electron utility process（`Sigo Terminal Host`）里运行，不与托管 Companion 合并：原生模块崩溃不带走 Companion，开发模式（不托管 Companion）也照常有 Host。
 - **端口交接**：页面每次加载经 preload 向主进程要一条端口，主进程新建一对 `MessagePortMain`，一头随 `connect` 消息交给 Host 进程，一头经 `webContents.postMessage` 交给 preload，preload 用 `window.postMessage` 转进页面（contextBridge 传不了 MessagePort）。主进程之后不经手任何终端数据。端口上的首条消息是握手：Host 版本与链接进来的 Ghostty（版本、提交、库自报版本与优化档），或原生模块不可用的原因。
-- **线上结构**：控制消息是结构化克隆的普通对象，由 `@sigo/terminal-host/contract` 的 schema 校验；终端数据走 ArrayBuffer 转移，不经 JSON 或 base64。端口协议版本从 0（只有握手）起，差分帧格式由 SIGO-179 定稿后追加到本 ADR，本机与中继共用同一格式。
+- **线上结构**：控制消息是结构化克隆的普通对象，由 `@sigo/terminal-host/contract` 的 schema 校验；终端数据是二进制 ArrayBuffer，不经 JSON 或 base64。Electron 的 `MessagePortMain` 只能转移端口，帧按结构化克隆拷贝过去（一次 memcpy）。端口协议版本从 0（只有握手）起，SIGO-179 升到 1（订阅与差分帧 v1，见下节），本机与中继共用同一帧格式。
 - **预编译包不入库**：二进制按平台（mac arm64/x64、Linux x64、Windows x64）由 `terminal-host-prebuilds` 工作流编出、发布到 GitHub Release；仓库只提交 `prebuilds.json`（发布 tag、对应的 Ghostty 提交、各平台 sha256）。本机没有 Zig 时 `pnpm build` 按它下载并校验，放进被忽略的 `prebuilds/`；拿不到时 Host 在握手里报不可用，桌面照常运行。
+
+## 端口协议 v1 与差分帧格式（SIGO-179）
+
+**请求与消息**（结构化克隆的对象，`contract.ts` 校验）：渲染端发 `{kind:"subscribe", id, coreId, address}` 订阅一个终端（observe，只看），`{kind:"unsubscribe", id}` 取消；`id` 由渲染端生成、同一端口内唯一。Host 回 `{kind:"frame", id, frame: ArrayBuffer}` 与一次 `{kind:"end", id, reason}`，`reason` 是 `unavailable`（找不到 core 或终端）、`closed`（core 关流，如程序退出）、`lost`（连接断开或协议出错）、`cancelled`（订阅方取消）。端口关闭（页面重载、窗口关闭）时 Host 取消这条端口上的全部订阅。
+
+**core 一侧**：每个订阅一条 core 连接，`hello`（framed）后核对 core id（socket 由装配方按「HC_SOCKET → 保存的选择 → 本机扫描」给出，Host 依次尝试），`terminal.attach` 用 `observe + resize_notifications`；RESIZE 先改原生 VT 的尺寸，DATA 写进 VT 后立即归还 credit；本机 VT 对查询序列的应答丢弃。出帧按约 120Hz 合并（两次至少隔 8ms，停下输出后一个间隔内补发）。
+
+**差分帧 v1**（小端，编码 `crates/host/src/frame.rs`，解码 `src/frame.ts`）：
+
+| 部分           | 字段                                                                                                                                                                               |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 帧头（8 字节） | `u8 版本 = 1`、`u8 类型`（1 整屏快照、2 增量、3 尺寸）、`u16 列`、`u16 行`、`u16 保留 = 0`                                                                                         |
+| 尺寸帧         | 只有帧头；后面紧跟一份整屏快照                                                                                                                                                     |
+| 快照 / 增量    | `u8 标志`（bit0 带标题）、`u16 光标列`、`u16 光标行`、`u8 光标`（bit0 可见，bit1–2 形状：条 / 块 / 下划线 / 空心块）、`u32 模式位`、`[u32 标题字节数 + UTF-8]`、`u16 行数`，再逐行 |
+| 行             | `u16 行号`、`u16 区段数`，逐区段 `u8 样式位`、`前景色`、`背景色`、`u16 格数`，逐格 `u8 宽度`（0 宽字符尾格 / 1 / 2）、`u8 字节数`、`UTF-8 字素簇`；每行格数之和等于列数            |
+| 颜色           | `u8 标记`：0 默认色、1 调色板（+`u8` 序号）、2 真彩色（+`u8 r,g,b`）                                                                                                               |
+
+- 快照带全部行与标题；增量只带 render_state 标脏的行（光标离开的行也会被标脏），标题变了才带。光标、模式位每份都带。
+- 样式位与 ghostty-web `CellFlags` 同值：粗体 1、斜体 2、下划线 4、删除线 8、反显 16、隐藏 32、闪烁 64、暗淡 128。
+- 模式位依次是 DEC 私有模式 1、66、2004、9、1000、1002、1003、1005、1006、1015、1004、25、1016，第 13 位是「在备用屏」——现有输入层编码按键与鼠标要读的就是这些。
+- 颜色保留来源而不在 Host 解析：渲染端镜像按自己的主题解析（默认前景、16 色取主题，16–255 取 xterm 标准色），换主题不必重建 Host 状态；默认底色交给渲染器自己的底色（窗格表面）。
+- v1 不含：历史追加帧与回看、DEC 2026 同步输出的暂停、渲染端帧节拍驱动的节流、订阅暂停与恢复（SIGO-181）；超链接 id、OSC 4/10/11 动态改色、下划线样式与颜色也没有带。
 
 ## 考虑过的方案
 
