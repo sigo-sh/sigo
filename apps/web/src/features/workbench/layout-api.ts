@@ -6,7 +6,13 @@ import {
   type LayoutIntent,
   type LayoutSnapshot,
 } from "@sigo/layout/contract";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  replaceEqualDeep,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { HTTPError } from "ky";
 import { useEffect, useState } from "react";
 import { z } from "zod";
@@ -27,11 +33,15 @@ export type LayoutView = z.infer<typeof layoutViewSchema>;
  * 不能把已经更新的侧栏/标签栏退回去（ADR-0017「不闪回」）。
  */
 export function mergeLayoutView(current: LayoutView | undefined, next: LayoutView): LayoutView {
-  if (current && current.version > next.version) return current;
-  return {
+  if (!current) return next;
+  if (current.version > next.version) return current;
+  const merged = {
     ...next,
-    ...(next.repositories ? {} : current?.repositories && { repositories: current.repositories }),
+    ...(next.repositories ? {} : current.repositories && { repositories: current.repositories }),
   };
+  // 和 React Query 默认的 structural sharing 一致：内容没变时保留旧对象，
+  // 空闲轮询和重复回执不会让每个用布局的组件都重算重渲。
+  return replaceEqualDeep<LayoutView>(current, merged);
 }
 
 /**
@@ -72,12 +82,7 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
 
   function publish(snapshot: LayoutSnapshot) {
     // 写入回执只带布局；仓库投影沿用上次读到的，等下次读取再刷新。
-    client.setQueryData<LayoutView>(queryKey, (current) =>
-      mergeLayoutView(current, {
-        ...snapshot,
-        ...(current?.repositories && { repositories: current.repositories }),
-      }),
-    );
+    client.setQueryData<LayoutView>(queryKey, (current) => mergeLayoutView(current, snapshot));
   }
 
   const edit = useMutation({
@@ -137,10 +142,7 @@ export function useLayoutLive(client: EnvironmentClient | undefined, coreId: str
     let attempt = 0;
     function update(snapshot: LayoutSnapshot) {
       queryClient.setQueryData<LayoutView>(queryKey, (current) =>
-        mergeLayoutView(current, {
-          ...snapshot,
-          ...(current?.repositories && { repositories: current.repositories }),
-        }),
+        mergeLayoutView(current, snapshot),
       );
     }
     async function connect() {

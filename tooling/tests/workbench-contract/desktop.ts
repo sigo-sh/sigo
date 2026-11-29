@@ -15,6 +15,7 @@ import { localOwnerClient, type WorkbenchTransport } from "./harness.ts";
 export const desktopProtocol: WorkbenchTransport = {
   name: "桌面协议",
   identity: "本机主人",
+  proofRequired: false,
   multiClient: true,
   deviations: {},
   async start({ root, core }) {

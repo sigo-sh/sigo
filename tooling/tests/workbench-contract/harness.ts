@@ -98,6 +98,8 @@ export interface WorkbenchTransport {
   name: string;
   /** 身份名，如「本机主人」「受信设备」。 */
   identity: string;
+  /** 这个身份要不要为工作台接口提交设备证明（本机主人由传输层证明，受信设备要签）。 */
+  proofRequired: boolean;
   /**
    * 能同时保持两个独立客户端吗；不能时写原因，多客户端用例跳过并带上原因。
    */

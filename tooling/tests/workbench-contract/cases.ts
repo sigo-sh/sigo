@@ -50,8 +50,10 @@ const AGENT: FixtureAgent = { state: "done", createdMs: 1_000, statusMs: 2_000, 
 
 export interface Context {
   env: ContractEnvironment;
-  /** 传输使用的身份名（本机主人 / 受信设备），用来断言设备的证明要求。 */
+  /** 传输使用的身份名（本机主人 / 受信设备）。 */
   identity: string;
+  /** 这个身份要不要为工作台接口提交设备证明；403 用例按能力分支，不比对展示名。 */
+  proofRequired: boolean;
   /** 读目录用的那个客户端；新增用例复用它，避免多签一次设备 grant 撞上中继限流。 */
   setupClient: WorkbenchClient;
   core: ContractCore;
@@ -346,35 +348,54 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
   {
     id: "layout-watch",
     title: "布局推送：首帧快照、外部写入后新快照，断开后 core 订阅释放",
-    async run({ setupClient: client, core, coreId, identity }) {
+    async run({ setupClient: client, core, coreId, proofRequired }) {
       // 受信设备不带证明会被拒；本机主人由传输层证明身份，不带证明也照常进入。
-      if (identity === "受信设备")
-        expect(await client.probe("/api/layout/watch", { coreId })).toBe(403);
+      if (proofRequired) expect(await client.probe("/api/layout/watch", { coreId })).toBe(403);
 
-      const stream = await client.stream("/api/layout/watch", { coreId });
-      expect(stream.status, JSON.stringify(stream.body)).toBe(200);
-      const first = layoutStreamEventSchema.parse(await stream.next());
-      expect(first.snapshot.version).toBeGreaterThan(0);
+      // 同一个 core 开两条并发流：共享 hub 只应该有一条 core 订阅。
+      const [firstStream, secondStream] = await Promise.all([
+        client.stream("/api/layout/watch", { coreId }),
+        client.stream("/api/layout/watch", { coreId }),
+      ]);
+      expect(firstStream.status, JSON.stringify(firstStream.body)).toBe(200);
+      expect(secondStream.status, JSON.stringify(secondStream.body)).toBe(200);
 
-      // 外部客户端（Herdr App / rodeo）直接写 core 的文档：推送流不用轮询就收到新版本。
+      // 首帧必须等于这一刻 core 的文档：不能拿 hub 里过期的 latest 冒充。
       const current = (await layoutRpc(core.socketPath, "doc.get")).result as {
         version: number;
         value: { spaces: unknown[] } | null;
       };
+      const [rawFirst, rawSecond] = await Promise.all([firstStream.next(), secondStream.next()]);
+      const first = layoutStreamEventSchema.parse(rawFirst);
+      const second = layoutStreamEventSchema.parse(rawSecond);
+      expect(first.snapshot).toEqual(current);
+      expect(second.snapshot).toEqual(current);
+
+      // 多订阅者共用一条上游：不是每个 HTTP 流各开一条。
+      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+
+      // 外部客户端（Herdr App / rodeo）直接写 core 的文档：两条流都收到同一新版本。
       await layoutRpc(core.socketPath, "doc.set", {
         version: current.version,
         value: { ...(current.value ?? { spaces: [] }), futureLayout: { keep: true } },
       });
-      const next = await stream.until((event): event is LayoutStreamEvent => {
+      const newer = (event: unknown): event is LayoutStreamEvent => {
         const parsed = layoutStreamEventSchema.safeParse(event);
-        return parsed.success && parsed.data.snapshot.version > first.snapshot.version;
-      }, 5_000);
-      expect(next.snapshot.value).toMatchObject({ futureLayout: { keep: true } });
+        return parsed.success && parsed.data.snapshot.version > current.version;
+      };
+      const [nextFirst, nextSecond] = await Promise.all([
+        firstStream.until(newer, 5_000),
+        secondStream.until(newer, 5_000),
+      ]);
+      expect(nextFirst.snapshot.version).toBe(current.version + 1);
+      expect(nextSecond.snapshot).toEqual(nextFirst.snapshot);
+      expect(nextFirst.snapshot.value).toMatchObject({ futureLayout: { keep: true } });
 
-      const subscribers = core.documentSubscribers?.();
-      await stream.close();
-      if (subscribers !== undefined)
-        await expect.poll(() => core.documentSubscribers?.()).toBeLessThan(subscribers);
+      // 关一条仍共用上游；两条都关才放开 core 订阅。
+      await firstStream.close();
+      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      await secondStream.close();
+      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(0);
 
       const missing = await client.request("/api/layout/watch", { coreId: "missing-core" });
       expect(missing.status).toBe(404);
@@ -592,6 +613,7 @@ export function defineWorkbenchContract(transport: WorkbenchTransport): void {
       context = {
         env,
         identity: transport.identity,
+        proofRequired: transport.proofRequired,
         setupClient,
         core,
         coreId,

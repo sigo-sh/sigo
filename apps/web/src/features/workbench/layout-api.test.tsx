@@ -61,6 +61,10 @@ test("旧查询结果不覆盖推送已经落地的新版本", () => {
   if (typeof sharing !== "function") throw new Error("layoutQuery 没有合并函数。");
   expect(sharing(current, stale)).toBe(current);
   expect(sharing(stale, current)).toEqual(current);
+  // 同版本、内容相同：保留旧对象引用，空闲轮询和重复回执不触发重渲。
+  const same = { version: 3, value: { spaces: [] } };
+  expect(mergeLayoutView(current, same)).toBe(current);
+  expect(sharing(current, same)).toBe(current);
 });
 
 test("推送连上后立刻断开时逐步退避，不按最短间隔反复重连", async () => {

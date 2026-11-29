@@ -8,6 +8,7 @@ import { trustedDeviceClient, type WorkbenchTransport } from "./harness.ts";
 export const relayDevice: WorkbenchTransport = {
   name: "中继",
   identity: "受信设备",
+  proofRequired: true,
   multiClient: true,
   deviations: {},
   async start({ root, core, browser }) {
