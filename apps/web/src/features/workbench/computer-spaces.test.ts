@@ -119,6 +119,7 @@ describe("spaceRepository", () => {
       ),
     ).toEqual({
       commonDir: "/r/sigo/.git",
+      path: "/r/sigo-feat",
       branch: "feat/x",
       behind: undefined,
       linked: true,

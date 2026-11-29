@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { GitBranch, Plus } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
@@ -14,8 +14,9 @@ import { requestPaneFocus } from "./pane-requests.ts";
 import { useSpaceOrdering } from "./space-order.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
+import { WorktreeDialog } from "./worktree-entry.tsx";
 
-// 侧栏 Spaces 段的一个电脑分组（MainCards 画板）：组头是在线点、电脑名和 `+`，下面是这台电脑上各 core 的 Space 合并列表。
+// 侧栏 Spaces 段的一个电脑分组（MainCards 画板）：组头是在线点、电脑名、工作树入口和 `+`，下面是这台电脑上各 core 的 Space 合并列表。
 // 登录账号后每台电脑一组（SIGO-112）：远端掉线时组头换成离线点，已读到的 Space 照常列出。
 // SIGO-198：只列共享布局里的真实 Space；关联工作树的 Space 缩进在仓库第一个主检出 Space 下。
 
@@ -48,6 +49,7 @@ export function ComputerSpaces({
   });
   const queryClient = useQueryClient();
   const createSpace = useCreateSpace();
+  const [worktreeOpen, setWorktreeOpen] = useState(false);
   // 连点两下只发一次：mutation 的 isPending 要等下一次渲染。
   const creating = useRef(false);
   // 同一次手势的 id 保留到成功：响应丢失后用户再点「＋」复用同一个 id，不会建第二个 Space/终端。
@@ -97,6 +99,15 @@ export function ComputerSpaces({
   // 组头 `+` 的目标 core：当前选中的 Space 所在 core，否则这台电脑的第一个 core（与旧弹窗的默认一致）。
   const targetCoreId = shown?.coreId ?? cores[0]?.coreId;
   const targetCwd = useFocusedTerminalCwd(environmentId, targetCoreId ?? "");
+  // 工作树入口（SIGO-199）按当前 Space 的实际仓库列出检出；这个电脑组还没有 Space 时入口不可用。
+  const entrySpace = shown ?? spaces[0];
+  const entryIndex = entrySpace
+    ? cores.findIndex(({ coreId }) => coreId === entrySpace.coreId)
+    : -1;
+  const entryLayout = entryIndex === -1 ? undefined : layouts[entryIndex]?.data;
+  const entryPending = Boolean(
+    entrySpace && entryLayout?.pendingRepositories?.includes(entrySpace.spaceId),
+  );
   // 新建 Space 走布局 intent（F6b）：远端电脑经 Web 的中继客户端发出，由那台电脑的 Access 校验本设备受信后执行；
   // 等批准、被拒或离线时那台电脑不会接受，组头不给 `+`。
   const canCreate = computer.local || status === "online";
@@ -139,6 +150,18 @@ export function ComputerSpaces({
         <StatusDot status={header.dot} variant="dot" title={header.label} />
         <span className="sr-only">{header.label}</span>
         <span className="min-w-0 flex-1 truncate">{name}</span>
+        {canCreate && (
+          <button
+            type="button"
+            aria-label="打开或新建工作树"
+            title={entrySpace?.repository ? undefined : "当前 Space 不在 Git 仓库里"}
+            disabled={!entrySpace}
+            onClick={() => setWorktreeOpen(true)}
+            className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
+          >
+            <GitBranch aria-hidden="true" className="size-3" />
+          </button>
+        )}
         {canCreate && (
           <button
             type="button"
@@ -226,6 +249,17 @@ export function ComputerSpaces({
           </button>
         );
       })}
+      {worktreeOpen && entrySpace && (
+        <WorktreeDialog
+          computer={name}
+          client={client}
+          spaces={spaces}
+          space={entrySpace}
+          layout={entryLayout}
+          pending={entryPending}
+          onClose={() => setWorktreeOpen(false)}
+        />
+      )}
     </section>
   );
 }

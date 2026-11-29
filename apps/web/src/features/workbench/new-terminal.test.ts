@@ -22,6 +22,7 @@ const spaces: ComputerSpace[] = [
     nested: false,
     repository: {
       commonDir: "/r/sigo/.git",
+      path: "/r/sigo",
       branch: "main",
       behind: undefined,
       linked: false,

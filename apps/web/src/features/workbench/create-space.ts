@@ -5,6 +5,7 @@ import {
   type LayoutIntent,
   type LayoutNode,
   type LayoutSnapshot,
+  type NewWorktree,
 } from "@sigo/layout/contract";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
@@ -24,6 +25,13 @@ export interface NewSpaceRequest {
   id: string;
   /** 目标机上焦点终端的实际 cwd；不在那台 core 上时为空。 */
   cwd: string | undefined;
+  /**
+   * 新建工作树时的基准检出（仓库投影里的工作树路径，SIGO-199）。给了 `newWorktree` 时必填；
+   * 已有检出直接建 Space 时不需要。工作树已建但终端启动失败后重试复用同一个基准和名字。
+   */
+  worktree?: string;
+  /** 先在该仓库新建工作树，再在它的目录里建 Space（SIGO-199）；名字、分支由调用方先校过。 */
+  newWorktree?: NewWorktree;
 }
 
 /** 同一次手势重试复用同一个 id；成功后调用方清掉，下一次手势换新 id。 */
@@ -41,17 +49,22 @@ export interface CreatedSpace {
   tabId: string | undefined;
 }
 
-/** 一次「＋」的布局 intent：空名称（自动命名）、首个终端跑登录 shell、目录由环境核对。 */
+/**
+ * 一次「＋」的布局 intent：空名称（自动命名）、首个终端跑登录 shell、目录由环境核对。
+ * 工作树入口（SIGO-199）建新工作树时把基准检出作为 worktree，环境先建好工作树再在当前目录起 shell。
+ */
 export function newSpaceIntent(
   id: string,
   cwd: string | undefined,
+  { worktree, newWorktree }: { worktree?: string; newWorktree?: NewWorktree } = {},
 ): Extract<LayoutIntent, { kind: "create-terminal" }> {
   return {
     kind: "create-terminal",
     id,
     placement: { kind: "space", ...(cwd && { folder: cwd }) },
     run: { kind: "shell" },
-    worktree: null,
+    worktree: worktree ?? null,
+    ...(newWorktree && { newWorktree }),
   };
 }
 
@@ -76,6 +89,17 @@ function containsPane(node: LayoutNode, paneId: string): boolean {
   return (node.children ?? []).some((child) => containsPane(child, paneId));
 }
 
+/** 布局里一个 Space 的第一个标签、第一个窗格：工作树入口打开已有 Space 时把焦点交给原来的终端。 */
+export function firstPaneOfSpace(
+  snapshot: LayoutSnapshot,
+  spaceId: string,
+): { paneId: string | undefined; tabId: string | undefined } {
+  const space = snapshot.value?.spaces.find(({ id }) => id === spaceId);
+  const tab = space?.tabs[0];
+  if (!tab) return { paneId: undefined, tabId: undefined };
+  return { paneId: firstPane(tab.root), tabId: tab.id };
+}
+
 function firstPane(node: LayoutNode): string | undefined {
   if (node.type !== "row" && node.type !== "column") return node.id;
   for (const child of node.children ?? []) {
@@ -91,10 +115,13 @@ function firstPane(node: LayoutNode): string | undefined {
  */
 export async function createSpaceInLayout(
   queryClient: QueryClient,
-  { client, environmentId, coreId, id, cwd }: NewSpaceRequest,
+  { client, environmentId, coreId, id, cwd, worktree, newWorktree }: NewSpaceRequest,
 ): Promise<CreatedSpace> {
   const queryKey = layoutQuery(client, coreId).queryKey;
-  const intent = newSpaceIntent(id, cwd);
+  const intent = newSpaceIntent(id, cwd, {
+    ...(worktree && { worktree }),
+    ...(newWorktree && { newWorktree }),
+  });
   const { spaceId, paneId } = layoutIds({ id });
   let version = (await queryClient.ensureQueryData(layoutQuery(client, coreId))).version;
   for (let attempt = 0; attempt < 5; attempt++) {

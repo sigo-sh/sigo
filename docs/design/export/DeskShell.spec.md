@@ -33,9 +33,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop | desktop | partial | 2 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop | desktop | partial | 3 |
 | claudeView=chat，platform=desktop | desktop | not-started | 0 |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web | web | partial | 2 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web | web | partial | 3 |
 | claudeView=chat，platform=web | web | not-started | 0 |
 | claudeView=changes，platform=desktop | desktop | not-started | 0 |
 | claudeView=changes，platform=web | web | not-started | 0 |

@@ -58,12 +58,15 @@ export async function startCore(
     agent,
     extraTerminals = [],
     floods = [],
+    failRuns = 0,
   }: {
     mode?: ProbeMode;
     agent?: FixtureAgent;
     extraTerminals?: readonly string[];
     /** 只对真实 core 生效：按名字起刷屏终端（flood.py），`history` 行长历史后每秒 `rate` 字节。 */
     floods?: readonly { name: string; history: number; rate: number }[];
+    /** 头几次 `terminal.run` 以失败回复（模拟 shell 启动失败）；只对夹具生效。 */
+    failRuns?: number;
   } = {},
 ) {
   const [prefix, suffix] = mode ? PROBE_MODES[mode] : ["", ""];
@@ -207,6 +210,8 @@ export async function startCore(
   const runs: FixtureTerminal[] = [];
   // 地址单调递增：rm 之后不复用旧地址，免得新终端顶替刚回收的那个，掩盖回收断言。
   let nextAddress = 8 + extra.length;
+  // 注入的启动失败：用掉一次就恢复，便于验证重试。
+  let failures = failRuns;
   let size = { cols: 80, rows: 24 };
   const viewers = new Set<Socket>();
   function resizeViewers(grid: typeof size) {
@@ -287,6 +292,17 @@ export async function startCore(
               .map(({ address, name, state }) => ({ address, name, state })),
           });
         } else if (method === "terminal.run") {
+          if (failures > 0) {
+            failures -= 1;
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "failed" } },
+              }) + "\n",
+            );
+            continue;
+          }
           const terminal: FixtureTerminal = {
             address: `t${nextAddress++}`,
             name: params.name ?? null,

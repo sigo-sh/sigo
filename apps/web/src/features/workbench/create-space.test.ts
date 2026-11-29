@@ -29,6 +29,22 @@ test("新建 intent：空名称（自动命名）、登录 shell、只带 cwd，
   expect(newSpaceIntent(ID, undefined).placement).not.toHaveProperty("folder");
 });
 
+test("工作树入口建新工作树：基准检出写进 worktree，建好后在它的目录起 shell（SIGO-199）", () => {
+  expect(
+    newSpaceIntent(ID, "/repos/sigo", {
+      worktree: "/repos/sigo",
+      newWorktree: { name: "sigo-3", branch: "feat/sigo-3" },
+    }),
+  ).toEqual({
+    kind: "create-terminal",
+    id: ID,
+    placement: { kind: "space", folder: "/repos/sigo" },
+    run: { kind: "shell" },
+    worktree: "/repos/sigo",
+    newWorktree: { name: "sigo-3", branch: "feat/sigo-3" },
+  });
+});
+
 describe("firstPaneInSpace", () => {
   const block = (id: string) => ({ id, type: "block", content: { terminal: `t-${id}` } });
   const snapshot = (spaces: NonNullable<LayoutSnapshot["value"]>): LayoutSnapshot => ({

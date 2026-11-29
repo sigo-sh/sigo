@@ -25,6 +25,8 @@ export interface ComputerSpace {
 export interface SpaceRepository {
   /** 仓库身份：Git 公共目录；同一目标（core）下相同才算同一个仓库。 */
   commonDir: string;
+  /** Space 实际所在检出的根目录（工作树入口据此认出哪个检出已有 Space，SIGO-199）。 */
+  path: string;
   /** Space 所在检出的分支；分离 HEAD 时是短提交号，没有检出时为 `""`。 */
   branch: string;
   /** 该检出落后上游的提交数，大于 0 才有。 */
@@ -41,6 +43,7 @@ export function spaceRepository(projection: RepositoryProjection | undefined) {
   const { checkout } = projection;
   return {
     commonDir: projection.commonDir,
+    path: checkout.path,
     branch: checkout.branch ?? checkout.head ?? "",
     behind: checkout.behind && checkout.behind > 0 ? checkout.behind : undefined,
     linked: checkout.linked,

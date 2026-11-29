@@ -317,19 +317,23 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     await expect(row(sidebar, "sp-wt")).toHaveAttribute("data-nested", "true");
     const violations = await sidebarViolations(page);
     expect(violations.filter(({ id }) => id !== "target-size")).toEqual([]);
-    // 只容忍已知的 target-size：Space 行按钮和组头 20px 的「＋」，且节点数不超过「行数 + 1」。
+    // 只容忍已知的 target-size：Space 行按钮和组头 20px 的「＋」「工作树」两个按钮，节点数不超过「行数 + 2」。
     // 规则按节点选择器和数量核对，以后同类新回退不会被整体过滤掉（SIGO-198 review J5）。
     const targetSize = violations
       .filter(({ id }) => id === "target-size")
       .flatMap(({ nodes }) => nodes);
-    expect(targetSize.length).toBeLessThanOrEqual(8);
+    expect(targetSize.length).toBeLessThanOrEqual(9);
     for (const { target } of targetSize) {
       const selectors = target.filter((part): part is string => typeof part === "string");
       expect(selectors.length).toBeGreaterThan(0);
       expect(
         selectors.every(
           (selector) =>
-            /^button\[data-space-id="[^"]+"\]$/.test(selector) || selector === ".size-5",
+            /^button\[data-space-id="[^"]+"\]$/.test(selector) ||
+            // 组头「工作树」和「＋」两个 20px 按钮：两个都带 size-5 后，axe 可能用共用类名或各自的长度类定位。
+            selector === ".size-5" ||
+            selector === ".disabled\\:opacity-40" ||
+            /^button\[aria-label="(打开或新建工作树|在这台机器新建 Space)"\]$/.test(selector),
         ),
       ).toBe(true);
     }

@@ -123,3 +123,17 @@ SIGO_TEST_HC="$(command -v hc)" SIGO_TEST_THREE_CLIENTS=1 playwright test \
 ```
 
 Herdr App 的规则见 `defaults/mods/spaces/main.js` 的 `ordered()`（本机实测 0.1.18）；rodeo 只读同一批 Space id。
+
+## 7. 打开或新建工作树 Space（SIGO-199 起）
+
+工作树入口按当前 Space 实际仓库的 `git worktree list` 列检出：已有 Space 的直接进入，没有 Space 的以该目录新建；
+也可以从当前检出新建工作树后直接进入。可重跑的真实 core 场景：
+
+```sh
+SIGO_TEST_HC="$(command -v hc)" playwright test --config tooling/tests/playwright.config.ts \
+  tooling/tests/worktree-entry.spec.ts
+```
+
+手工验收时在同一个隔离 core 上准备主检出、一个有关联工作树 Space 的检出和一个没有 Space 的检出，
+分别从 Sigo 进入与新建；用 `hc get <address> --json` 核对首个终端的 `cwd`、`herdr.space` / `herdr.tab` 标签，
+再在 Herdr App / rodeo 里打开同一份 `herdr-app` 文档确认能进入该 Space。只清理本次 `$ROOT` 的 core 和终端。
