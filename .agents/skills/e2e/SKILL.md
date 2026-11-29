@@ -156,7 +156,7 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 pnpm exec playwright install chromium   # 首次
 pnpm build && pnpm exec playwright test --config tooling/tests/playwright.config.ts
 SIGO_TEST_HC="$(command -v hc)" pnpm test
-pnpm check
+pnpm check:full   # 收尾：快档 + 全量 Playwright
 ```
 
 - 只跑单文件或单用例时加路径和 `-g`；`pnpm test` 会先构建，直接 `playwright test` 不会。
@@ -164,7 +164,7 @@ pnpm check
 - 观察交互：加 `--headed`；调试：`--ui` 或 `--debug`；固定单 worker：`--workers=1`；保留轨迹：`--trace=on`。
 - 指定本机浏览器通道：`SIGO_TEST_BROWSER=chrome`（值传给 Playwright `channel`）。
 
-完成标准：目标用例在其适用层绿；跨协议行为在夹具和真实 core 两种模式下都绿；红证已记录并复原；`pnpm check` 通过；证据落到 `.scratch/<任务名>/`。
+完成标准：目标用例在其适用层绿；跨协议行为在夹具和真实 core 两种模式下都绿；红证已记录并复原；`pnpm check:full` 通过；证据落到 `.scratch/<任务名>/`。
 
 ## 假绿陷阱
 

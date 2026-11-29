@@ -15,7 +15,7 @@
 ```sh
 hc run --bg --json --name sigo-<n> --outlive-parent --label pipeline=SIGO-<p> --cwd "$PWD" \
   claude --model <opus|sonnet> --permission-mode auto -n "SIGO-<n> <票标题>" \
-  "/implement-ticket SIGO-<n> 开工用 \`start SIGO-<n> --here\`。收尾：只改本票范围；按 commit skill 提交、不 push；最终代码树上跑 pnpm check；close 复核全 ✓ 后停下汇报。"
+  "/implement-ticket SIGO-<n> 开工用 \`start SIGO-<n> --here\`。收尾：只改本票范围；按 commit skill 提交、不 push；最终代码树上跑 pnpm check:full；close 复核全 ✓ 后停下汇报。"
 ```
 
 - `--permission-mode auto`：没人盯着时不卡在权限确认上。

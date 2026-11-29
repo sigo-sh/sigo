@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Sigo 票务 CLI：单票生命周期 + 流水线状态。tracker 写操作、git 合入、状态推进都在这里，agent 只做判断。
 //
-//   check                                   跑整份质量门并按代码树记录结果（pnpm check 即此命令）
+//   check                                   跑整份质量门并按代码树记录结果（pnpm check:full 即此命令）
 //   start   <ID> [--here] [--dry-run]       核前置 → 建/复用 worktree feat/sigo-<n> → in_progress → 证据模板；stdout 只有检出路径
 //   close   <ID> [--in-review | --blocked <原因>] [--dry-run]
 //                                           核提交、check 记录、证据 → 勾验收框 → 证据评论 → 状态 → 放行流水线 → 复核
@@ -153,7 +153,7 @@ export function main(argv, { cwd = process.cwd(), tracker, out, err } = {}) {
           })}\n`,
         );
         warn(
-          "下一步：在该检出里实现、提交、pnpm check，填 .scratch/ticket/<ID>/evidence.md，然后 close\n",
+          "下一步：在该检出里实现（日常用 pnpm check）、提交、pnpm check:full，填 .scratch/ticket/<ID>/evidence.md，然后 close\n",
         );
         return 0;
       case "close": {

@@ -15,7 +15,7 @@ description: Sigo 的 TypeScript、React 与跨包架构硬规范。写或修改
 pnpm format       # oxfmt，就地格式化
 pnpm lint
 pnpm types:check
-pnpm check
+pnpm check        # 日常快档，不含 Playwright；改到界面或接入路径时补跑相关 playwright spec
 ```
 
 `pnpm lint` 是 oxlint（`.oxlintrc.json`：`correctness`、`suspicious`、`perf` 三类按 error，type-aware 与 deny-warnings 全开；原生 `typescript`、`react`、`import`、`unicorn`、`oxc`、`node`、`vitest` 插件，web 加 `jsx-a11y`；JS 插件 `sigo/boundaries`、`sigo/disable-reason`、`sigo/shell-visual-literal`（web/mobile 壳代码不写字面色值和写死的字号，web 另不写 px 值）、设计决策规则 `sigo/blue-in-progress-only`、`sigo/no-unread-dot`、`sigo/no-dim-unfocused-pane`、`sigo/no-emoji-icon`（见下文「设计稿优先」）和 `react-hooks-js` 的 React Compiler 规则）。规则逻辑的单测在 `tooling/tests/boundaries.test.mjs` 与 `tooling/tests/design-decision-rules.test.mjs`，随 `vitest run` 执行。禁用注释写成 `// oxlint-disable-next-line <规则> -- <原因>`，缺原因或已失效的禁用注释都会失败；在配置里关规则也要在上一行写 `// 关闭原因：…`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑 Playwright 协议夹具。
@@ -155,5 +155,5 @@ SIGO_TEST_HC="$(command -v hc)" pnpm test
 - 变更没有跨过未声明的包入口，也没有把 React 带进 domain/infrastructure。
 - 外部输入有 schema 校验，错误码稳定，未知结果不自动重放。
 - 没有新增手动 memo；effect 有清理；异步后检查取消。
-- 相关测试已补，`pnpm check` 通过；真实 core 未跑时在报告里写明。
+- 相关测试已补，`pnpm check` 和相关 Playwright spec 通过（收尾前跑 `pnpm check:full`）；真实 core 未跑时在报告里写明。
 - React 诊断工具不是质量门。是否使用、覆盖边界和已知误报见 [react-diagnostics.md](../../../docs/agents/react-diagnostics.md)。

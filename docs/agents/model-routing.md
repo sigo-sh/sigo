@@ -84,15 +84,15 @@ Multica 的 stage 屏障认 `done`/`cancelled`/`in_review`，子票合入即转 
 
 ## 质量门分工
 
-`pnpm check` 在所有 worktree 间排队：同一时刻只跑一份（锁在 `<git common dir>/sigo-check/run.lock`），后来者打印「排队」并等待。并行 implementer 的 check 会串行完成，不再因负载互相拖超时。最终结论以编排者在 integration branch 上跑的那一次完整 `pnpm check` 为准。
+日常快档 `pnpm check` 不含 Playwright、不排队；`pnpm check:full` 在所有 worktree 间排队：同一时刻只跑一份（锁在 `<git common dir>/sigo-check/run.lock`），后来者打印「排队」并等待。并行 implementer 的 check 会串行完成，不再因负载互相拖超时。最终结论以编排者在 integration branch 上跑的那一次完整 `pnpm check:full` 为准。
 
 编排者在 integration 检出跑 `close` 时用前台命令；`Monitor` 等待循环、后台 shell 的工作目录落在该检出里会被 `close` 判为残留进程。
 
 ## 收尾
 
-证据和状态一律经 `tooling/ticket` 写，不手敲 `multica` 写命令。`close` 在 integration branch 的检出上也能用：它取 `main..HEAD` 里标题带票号的提交，读该检出的 `.scratch/ticket/<ID>/evidence.md`，要求 HEAD 代码树有绿的 `pnpm check` 记录。
+证据和状态一律经 `tooling/ticket` 写，不手敲 `multica` 写命令。`close` 在 integration branch 的检出上也能用：它取 `main..HEAD` 里标题带票号的提交，读该检出的 `.scratch/ticket/<ID>/evidence.md`，要求 HEAD 代码树有绿的 `pnpm check:full` 记录。
 
 1. 派 implementer 时，prompt 让它在自己的 worktree 跑 `node tooling/ticket/cli.mjs start <ID> --here`：票转 `in_progress`，生成证据模板。implementer 交付前按模板逐条填实测和偏差。
 2. 合入 integration branch 后，编排者把 `<implementer worktree>/.scratch/ticket/<ID>/` 拷到 integration 检出的同一路径（`.scratch/` 被 gitignore，不随 merge 走），再在 integration 检出跑 `close <ID> --in-review`：勾验收框、发证据评论、转 `in_review`。
-3. `code-review` 修复合入后，按 [验收约定](./acceptance.md) 对 integration branch 做验收，把实测补进各票证据，重跑 `pnpm check`，再对每张票跑 `close <ID>` 推进 `done`；仍要人验的保持 `--in-review`。
+3. `code-review` 修复合入后，按 [验收约定](./acceptance.md) 对 integration branch 做验收，把实测补进各票证据，重跑 `pnpm check:full`，再对每张票跑 `close <ID>` 推进 `done`；仍要人验的保持 `--in-review`。
 4. 删 implementer worktree 前，把它 `.scratch/` 下的其他证据（截图、日志）移到主检出的 `.scratch/<任务名>/`，`remove` 会连目录一起删。

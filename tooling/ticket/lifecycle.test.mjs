@@ -157,7 +157,7 @@ test("close：check 记录、提交、证据齐了才写；回写验收框、发
 
   assert.throws(
     () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
-    /没跑过 pnpm check/,
+    /没跑过 pnpm check:full/,
   );
   commitAndCheck(dir, "SIGO-1");
   assert.throws(
@@ -200,7 +200,7 @@ test("close：check 失败、缺提交时拒绝；未验证项要显式 --in-rev
   commitAndCheck(dir, "SIGO-1", 1);
   assert.throws(
     () => close("SIGO-1", { cwd: dir, processes: noProcesses, tracker }),
-    /pnpm check 失败（退出码 1）/,
+    /pnpm check:full 失败（退出码 1）/,
   );
 
   runCheck(dir, { run: () => 0 });
@@ -307,7 +307,7 @@ test("land 只合 check 全绿且能 ff 的分支；cleanup 归档证据并删 w
   writeFileSync(join(dir, "SIGO-1.txt"), "x");
   run(dir, ["add", "-A"]);
   run(dir, ["commit", "-q", "-m", "feat: x (SIGO-1)"]);
-  assert.throws(() => land("SIGO-1", { cwd: dir }), /没跑过 pnpm check/);
+  assert.throws(() => land("SIGO-1", { cwd: dir }), /没跑过 pnpm check:full/);
   assert.throws(() => cleanup("SIGO-1", { cwd: dir }), /还没合入 main/);
 
   runCheck(dir, { run: () => 0 });

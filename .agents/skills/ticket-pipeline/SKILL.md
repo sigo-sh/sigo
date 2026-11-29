@@ -64,7 +64,7 @@ $T pipeline plan <PARENT>
 
 子会话停下时编排者被叫醒（桌面由 app 叫醒，hc 由后台的 `hc wait` 返回）。下文的「发给会话」在桌面是 `SendMessage`，在 hc 是 `hc send <会话名>`。每张票一个循环：
 
-1. **读汇报**：子会话的最后一条消息（提交、`pnpm check`、偏差、过渡物、未验证）。子会话提问就按最佳实践作答并发给会话，属于暂停条件的转给用户。
+1. **读汇报**：子会话的最后一条消息（提交、`pnpm check:full`、偏差、过渡物、未验证）。子会话提问就按最佳实践作答并发给会话，属于暂停条件的转给用户。
 2. **核对**：`$T audit <ID>`（子会话的 `close` 已跑过一次，这里是编排者自己复核）。有 ✗ → 把输出里的「补发」原样发给该会话，等它再停下，回到 1。全 ✓ → 下一步；⚠ in_review 记进人工验收清单（还要验什么、为什么 agent 验不了）。
 3. **逐票 review**：派一个只读 reviewer（`cavecrew-reviewer`）审本票提交（`git log --format=%H --grep='(<ID>)' <base>..HEAD`），只找正确性缺陷：副作用与回收、重复执行、并发与过期、权限闸门、焦点与键位。要修的发给会话，等它补提交后回到 2；拿不准的记进第 5 步清单。
 4. **交接**：audit 打出的偏差和过渡物逐条判断归属。影响后续子票的写到那张票的评论里：「上游 <ID>（<sha>）遗留：…」或「上游 <ID>（<sha>）过渡物：…，由本票删除」。只影响用户决策的记进待拍板清单。轮到接收过渡物的票收尾时，确认过渡物确实已删除。
@@ -85,11 +85,11 @@ $T pipeline plan <PARENT>
 
 ```sh
 git rebase main        # main 前进过才需要；有非机械冲突停下问用户
-pnpm check
+pnpm check:full
 $T start <PARENT> --here   # 父票已 in_progress 时只补证据模板
 ```
 
-- `pnpm check` 红 → 修一轮（修复提交带 `<PARENT>`）；同一症状仍红就停下问用户。
+- `pnpm check:full` 红 → 修一轮（修复提交带 `<PARENT>`）；同一症状仍红就停下问用户。
 - 父票证据写 `.scratch/ticket/<PARENT>/evidence.md`：「命令与结果」汇总子票提交、人工验收项、review 结论；验收对照逐条核父票标准，本次执行能证明的勾 `[x]`。
 - `$T close <PARENT>`，有要人验的项加 `--in-review`。父票的提交核对把子票号也算在内。
 - 合入 `main` 前停下问用户。用户同意后 `$T land <PARENT>`：它在主检出核同一代码树的绿记录后 `merge --ff-only`，不重跑 check。不 push，除非用户明确要求。
@@ -110,7 +110,7 @@ $T start <PARENT> --here   # 父票已 in_progress 时只补证据模板
 - 依赖票在父票之外且无法核实；tracker 状态 `blocked`。
 - 不可逆操作；需要真实凭据、设备或外部服务。
 - 同一张票升到 opus 后，验证仍连续两轮不过。
-- 收口 `pnpm check` 同一症状修一轮仍红；合入 `main` 有非机械冲突或会覆盖用户改动。
+- 收口 `pnpm check:full` 同一症状修一轮仍红；合入 `main` 有非机械冲突或会覆盖用户改动。
 
 ## 工作流自身的验证禁区
 

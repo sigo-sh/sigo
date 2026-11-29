@@ -186,7 +186,7 @@ export function renderEvidence(content, { id, branch, commits, check }) {
     .join("\n")
     .trim();
   const gate = check
-    ? `\`pnpm check\` 通过（tree \`${check.tree.slice(0, 10)}\`，${Math.round(check.durationMs / 1000)}s，${check.finishedAt}）`
+    ? `\`pnpm check:full\` 通过（tree \`${check.tree.slice(0, 10)}\`，${Math.round(check.durationMs / 1000)}s，${check.finishedAt}）`
     : "未跑（票被外部条件卡住）";
   return [
     headingOf(id),

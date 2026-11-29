@@ -27,7 +27,7 @@
 每条线的第一张：
 
 ```
-/implement-ticket SIGO-<n> 开工用 `start SIGO-<n> --here`。收尾：只改本票范围；按 commit skill 提交、不 push；最终代码树上跑 pnpm check；close 复核全 ✓ 后停下汇报。
+/implement-ticket SIGO-<n> 开工用 `start SIGO-<n> --here`。收尾：只改本票范围；按 commit skill 提交、不 push；最终代码树上跑 pnpm check:full；close 复核全 ✓ 后停下汇报。
 ```
 
 排在后面的票，在票号之后加排队段：
@@ -39,7 +39,7 @@
 统一 review 的修复会话（`name` 用父票号小写加 `-review`）：
 
 ```
-等 .scratch/ticket-pipeline/SIGO-<p>/review.md 出现（Bash run_in_background：`until test -f …; do sleep 60; done`）或编排者发来「review 已就绪」，再逐条修其中标「要修」的发现：修复提交标题带 (SIGO-<p>)，不 push，最终代码树上 pnpm check 绿，停下汇报每条的处理。
+等 .scratch/ticket-pipeline/SIGO-<p>/review.md 出现（Bash run_in_background：`until test -f …; do sleep 60; done`）或编排者发来「review 已就绪」，再逐条修其中标「要修」的发现：修复提交标题带 (SIGO-<p>)，不 push，最终代码树上 pnpm check:full 绿，停下汇报每条的处理。
 ```
 
 ## 放行顺序
@@ -55,5 +55,5 @@
 同 stage、改动文件不相交、确认表里写过理由的票，才另开线：
 
 - `use_worktree: true`，`source_branch` = 实现分支，不传 `cwd`；brief 写明：不碰实现 worktree、只在自己分支提交、先 `pnpm install --frozen-lockfile`、按 failure-modes.md 预热新 worktree。
-- 这条线的票收尾后，编排者在实现 worktree 里 `git rebase` 或 `git merge --ff-only` 合回它的分支，再跑一次 `pnpm check`，然后才放行下一 stage。
+- 这条线的票收尾后，编排者在实现 worktree 里 `git rebase` 或 `git merge --ff-only` 合回它的分支，再跑一次 `pnpm check:full`，然后才放行下一 stage。
 - 状态文件在 git common dir，另开的 worktree 里 `pipeline ready` 读到的是同一份。

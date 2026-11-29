@@ -1,4 +1,5 @@
-// pnpm check 记录：按工作区内容的 tree hash 存，证明「这份代码树跑过整份质量门且全绿」。
+// pnpm check:full 记录：按工作区内容的 tree hash 存，证明「这份代码树跑过整份质量门（含全量 Playwright）且全绿」。
+// 日常开发用的 `pnpm check` 是不含 Playwright 的快档，不排队、不写记录；close / land 只认这里的记录。
 // 记录在 <git common dir>/sigo-check/<tree>.json，所有 worktree 共用；同一份 tree 在哪个检出跑过都算数。
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -7,8 +8,8 @@ import process from "node:process";
 
 import { commonDir, dirtyPaths, headTree, listPaths, workingTree } from "./git.mjs";
 
-/** 真正的质量门步骤；`pnpm check` 包一层写记录。 */
-export const CHECK_SCRIPT = "check:run";
+/** 真正的质量门步骤（快档 `pnpm check` + 全量 Playwright）；`pnpm check:full` 包一层排队、写记录。 */
+export const CHECK_SCRIPT = "check:full:run";
 
 export function recordPath(cwd, tree) {
   return join(commonDir(cwd), "sigo-check", `${tree}.json`);
@@ -43,7 +44,9 @@ export function runCheck(cwd, { run = defaultRun, now = () => new Date(), lock =
   const finishedAt = now();
   const after = workingTree(cwd);
   if (after !== tree) {
-    process.stderr.write("✗ pnpm check 期间工作区内容变了，不写记录；确认改动后重跑 pnpm check\n");
+    process.stderr.write(
+      "✗ pnpm check:full 期间工作区内容变了，不写记录；确认改动后重跑 pnpm check:full\n",
+    );
     return status === 0 ? 1 : status;
   }
   writeRecord(cwd, {
@@ -54,7 +57,9 @@ export function runCheck(cwd, { run = defaultRun, now = () => new Date(), lock =
     finishedAt: finishedAt.toISOString(),
     durationMs: finishedAt.getTime() - startedAt.getTime(),
   });
-  process.stderr.write(`${status === 0 ? "✓" : "✗"} pnpm check 记录 tree ${tree.slice(0, 10)}\n`);
+  process.stderr.write(
+    `${status === 0 ? "✓" : "✗"} pnpm check:full 记录 tree ${tree.slice(0, 10)}\n`,
+  );
   return status;
 }
 
@@ -111,7 +116,7 @@ function sleep(ms) {
 }
 
 function logWaiting(holder) {
-  process.stderr.write(`… 另一份 pnpm check 正在跑（pid ${holder}），排队等它结束\n`);
+  process.stderr.write(`… 另一份 pnpm check:full 正在跑（pid ${holder}），排队等它结束\n`);
 }
 
 function defaultRun(cwd) {
@@ -131,8 +136,11 @@ export function checkProof(cwd, ref = "HEAD") {
   }
   const tree = headTree(cwd, ref);
   const record = readRecord(cwd, tree);
-  if (!record) return { ok: false, reason: `${ref} 的代码树没跑过 pnpm check` };
+  if (!record) return { ok: false, reason: `${ref} 的代码树没跑过 pnpm check:full` };
   if (!record.ok)
-    return { ok: false, reason: `${ref} 的代码树 pnpm check 失败（退出码 ${record.exitCode}）` };
+    return {
+      ok: false,
+      reason: `${ref} 的代码树 pnpm check:full 失败（退出码 ${record.exitCode}）`,
+    };
   return { ok: true, record };
 }

@@ -74,7 +74,7 @@ test("渲染的评论带机器事实，并能通过复核", () => {
     check: { tree: "f".repeat(40), durationMs: 61_000, finishedAt: "2026-11-25T12:00:00.000Z" },
   });
   assert.match(comment, /^## 验收证据 SIGO-9\n\n- 提交：\n {2}- `a1b2c3d` feat: x \(SIGO-9\)$/m);
-  assert.match(comment, /- 质量门：`pnpm check` 通过（tree `ffffffffff`，61s/);
+  assert.match(comment, /- 质量门：`pnpm check:full` 通过（tree `ffffffffff`，61s/);
   assert.equal(comment.match(/## 验收证据/g).length, 1);
   const result = auditTicket({
     id: "SIGO-9",

@@ -1,6 +1,6 @@
 ---
 name: implement-ticket
-description: 在独立会话里实现一张 SIGO 票：start 开工、实现、自测、提交、pnpm check、写证据、close 收尾。单票直接用，也是 ticket-pipeline 编排者开子会话时的首条 prompt。
+description: 在独立会话里实现一张 SIGO 票：start 开工、实现、自测、提交、pnpm check:full、写证据、close 收尾。单票直接用，也是 ticket-pipeline 编排者开子会话时的首条 prompt。
 disable-model-invocation: true
 ---
 
@@ -47,9 +47,9 @@ multica issue comment list <ID> --output json --compact
 
 按 `commit` skill 提交：只暂存本票文件，跑敏感扫描，每个提交标题按仓库风格带 `(SIGO-<n>)`。不 push，不合并 `main`。
 
-然后在**最终代码树**上跑 `pnpm check`。它会按代码树内容记下结果，`close` 只认与当前 HEAD 同一份代码树的绿记录。跑完又改了文件就重提交、重跑；格式失败先 `pnpm format`。
+实现过程中用快档 `pnpm check`（不含 Playwright）加相关的 `playwright test <spec>` 反馈；最后在**最终代码树**上跑一次 `pnpm check:full`（快档 + 全量 Playwright）。它会按代码树内容记下结果，`close` 只认与当前 HEAD 同一份代码树的绿记录。跑完又改了文件就重提交、重跑；格式失败先 `pnpm format`。
 
-**完成**：工作区干净，`pnpm check` 最后一行是 `✓ pnpm check 记录 tree …`。
+**完成**：工作区干净，`pnpm check:full` 最后一行是 `✓ pnpm check:full 记录 tree …`。
 
 ## 4. 证据
 
@@ -79,7 +79,7 @@ $T close <ID> --blocked <原因>   # 依赖或外部条件卡住；不要求提�
 
 ## 6. 汇报
 
-最后一条消息给编排者或大佬：提交 sha、`pnpm check` 结果、偏差、过渡物、未验证、还要人工验什么。
+最后一条消息给编排者或大佬：提交 sha、`pnpm check:full` 结果、偏差、过渡物、未验证、还要人工验什么。
 
 单票（不在流水线里）合入 `main` 前停下问大佬。同意后在主检出跑 `$T land <ID>`（核 check 记录后 `merge --ff-only`），再跑 `$T cleanup <ID>`（证据归档到主检出 `.scratch/ticket-archive/`，删 worktree 和分支）。
 

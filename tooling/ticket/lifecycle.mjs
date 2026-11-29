@@ -1,4 +1,4 @@
-// 单票生命周期：start → （实现、提交、pnpm check、写证据）→ close → land → cleanup。
+// 单票生命周期：start → （实现、提交、pnpm check:full、写证据）→ close → land → cleanup。
 // 每步先读现状、已完成的跳过，可安全重跑；前置不满足抛 Blocked，stderr 写下一步。
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -165,7 +165,8 @@ export function close(
 
   // 外部卡住时可能还没有改动；其余情况必须有提交和绿的 check 记录。
   const proof = checkProof(dir);
-  if (!proof.ok && !blocked) throw new Blocked(`${proof.reason}；先提交本票改动，再跑 pnpm check`);
+  if (!proof.ok && !blocked)
+    throw new Blocked(`${proof.reason}；先提交本票改动，再跑 pnpm check:full`);
 
   const issue = tracker.get(id);
   const parent = parentOf(tracker, issue);
@@ -304,10 +305,10 @@ export function land(id, { cwd, branch: given }) {
   const dirty = dirtyPaths(root);
   if (dirty.length > 0) throw new Blocked(`主检出不干净：${listPaths(dirty)}`);
   const proof = checkProof(root, branch);
-  if (!proof.ok) throw new Blocked(`${proof.reason}；在票分支上跑 pnpm check`);
+  if (!proof.ok) throw new Blocked(`${proof.reason}；在票分支上跑 pnpm check:full`);
   if (!isAncestor(root, MAIN_BRANCH, branch)) {
     throw new Blocked(
-      `${branch} 不能 ff 到 ${MAIN_BRANCH}；在票分支上 rebase ${MAIN_BRANCH} 后重跑 pnpm check`,
+      `${branch} 不能 ff 到 ${MAIN_BRANCH}；在票分支上 rebase ${MAIN_BRANCH} 后重跑 pnpm check:full`,
     );
   }
   git(root, ["merge", "--ff-only", branch]);
