@@ -37,6 +37,7 @@ export interface InputBackend {
   readonly element: HTMLElement;
   focus(): void;
   blur(): void;
+  cancelComposition?(): void;
   hasFocus(): boolean;
   /** 光标格移动、写入、滚动、改尺寸或字号后调用，后端据此摆放自己（候选框锚点）。 */
   placeCaret(rect: CaretRect): void;

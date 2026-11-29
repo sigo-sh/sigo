@@ -23,6 +23,8 @@ interface Observer {
   session: string;
   /** 这条查看流在其他查看者那里显示的身份（在场投影）。 */
   viewer: ControlHolder;
+  visible: boolean;
+  visibilityRevision: number;
   group: TerminalObservers;
   publish: (event: TerminalControlEvent) => void;
 }
@@ -33,6 +35,7 @@ interface ControlLease {
   receipt: string;
   controller: AbortController;
   active?: ActiveViewer;
+  suspended?: boolean;
 }
 
 interface TerminalObservers {
@@ -102,6 +105,7 @@ export class TerminalControl {
     session: string,
     publish: Observer["publish"],
     viewer: ControlHolder = COMPUTER,
+    visible = true,
   ): () => void {
     const key = targetKey(reference);
     const group = this.#terminals.get(key) ?? {
@@ -112,11 +116,19 @@ export class TerminalControl {
     };
     const streamId = randomUUID();
     this.#terminals.set(key, group);
-    this.#observers.set(streamId, { reference, session, viewer, group, publish });
+    this.#observers.set(streamId, {
+      reference,
+      session,
+      viewer,
+      group,
+      publish,
+      visible,
+      visibilityRevision: 0,
+    });
     group.streams.add(streamId);
     // 新流拿到当前状态；已在看的流的在场投影多了这一方（版本不变，进行中的接管不受影响）。
     this.#publish(group);
-    this.options.onObserve?.(group.target, viewer);
+    if (visible) this.options.onObserve?.(group.target, viewer);
     return () => {
       if (!this.#observers.delete(streamId)) return;
       group.streams.delete(streamId);
@@ -134,9 +146,37 @@ export class TerminalControl {
   isObservedByDevice(target: TerminalTarget): boolean {
     const group = this.#terminals.get(targetKey(target));
     if (!group) return false;
-    for (const streamId of group.streams)
-      if (this.#observers.get(streamId)?.viewer.kind === "device") return true;
+    for (const streamId of group.streams) {
+      const observer = this.#observers.get(streamId);
+      if (observer?.visible && observer.viewer.kind === "device") return true;
+    }
     return false;
+  }
+
+  setVisibility(
+    session: string,
+    streamId: string,
+    revision: number,
+    visible: boolean,
+  ): TerminalControlEvent | undefined {
+    const observer = this.#observers.get(streamId);
+    if (!observer || observer.session !== session) return undefined;
+    const { group } = observer;
+    if (revision <= observer.visibilityRevision) return this.#event(group, streamId);
+    observer.visibilityRevision = revision;
+    if (observer.visible === visible) return this.#event(group, streamId);
+    observer.visible = visible;
+    const lease = group.lease;
+    if (!visible && lease?.streamId === streamId) {
+      if (lease.active) {
+        // 保留 core 的活跃连接以维持 PTY 尺寸，隐藏窗格的旧输入回执立即失效。
+        lease.suspended = true;
+        group.generation = randomUUID();
+        this.#publish(group);
+      } else this.#release(group, lease);
+    } else this.#publish(group);
+    if (visible) this.options.onObserve?.(group.target, observer.viewer);
+    return this.#event(group, streamId);
   }
 
   /** `holder` 是接管方在其他查看者那里显示的身份。接管同时收回快速回复留下的持有。 */
@@ -150,6 +190,19 @@ export class TerminalControl {
     if (!observer || (observer.group.lease && !observer.group.lease.active)) return "conflict";
     const { group } = observer;
     const previous = group.lease;
+    if (previous?.suspended && previous.streamId === reference.streamId && previous.active) {
+      if (!previous.active.send({ kind: "resize", ...grid })) {
+        this.#release(group, previous);
+        return "unavailable";
+      }
+      previous.suspended = false;
+      previous.receipt = randomUUID();
+      group.generation = randomUUID();
+      this.#replied.delete(group.key);
+      this.#record(group.key, { holder, at: Date.now(), input: null });
+      this.#publish(group);
+      return { generation: group.generation, receipt: previous.receipt };
+    }
     const lease: ControlLease = {
       streamId: reference.streamId,
       holder,
@@ -192,6 +245,7 @@ export class TerminalControl {
     if (
       !group ||
       !lease?.active ||
+      lease.suspended ||
       lease.streamId !== reference.streamId ||
       lease.receipt !== reference.receipt
     )
@@ -249,7 +303,11 @@ export class TerminalControl {
 
   #authorizedObserver(session: string, version: ControlVersion) {
     const observer = this.#observers.get(version.streamId);
-    if (observer?.session === session && observer.group.generation === version.generation)
+    if (
+      observer?.visible &&
+      observer.session === session &&
+      observer.group.generation === version.generation
+    )
       return observer;
     return undefined;
   }
@@ -273,7 +331,7 @@ export class TerminalControl {
     const viewers = new Map<string, ControlHolder>();
     for (const streamId of group.streams) {
       const observer = this.#observers.get(streamId);
-      if (observer && observer.session !== except && !viewers.has(observer.session))
+      if (observer?.visible && observer.session !== except && !viewers.has(observer.session))
         viewers.set(observer.session, observer.viewer);
     }
     return viewers;
@@ -294,8 +352,14 @@ export class TerminalControl {
 
   #control(group: TerminalObservers, streamId: string): TerminalControlEvent {
     const lease = group.lease;
-    const version = { kind: "control", streamId, generation: group.generation } as const;
-    if (lease?.active)
+    const visibilityRevision = this.#observers.get(streamId)?.visibilityRevision;
+    const version = {
+      kind: "control",
+      streamId,
+      generation: group.generation,
+      ...(visibilityRevision && { visibilityRevision }),
+    } as const;
+    if (lease?.active && !lease.suspended)
       return lease.streamId === streamId
         ? { ...version, owner: "self" }
         : { ...version, owner: "other", holder: lease.holder };

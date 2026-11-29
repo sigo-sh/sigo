@@ -20,6 +20,7 @@ import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
 import { pendingPaneFocus, requestPaneFocus, useProvideSplitBeside } from "./pane-requests.ts";
 import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
+import { retainedTabLimits, useRetainedTabs } from "./retained-tabs.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
@@ -34,6 +35,7 @@ import { worktreeNameAt } from "./worktree-rows.ts";
 // 选中的标签、焦点窗格和展开的窗格是本机视图状态，放在这一层，标签栏、窗格和快捷键共用，不写进布局。
 
 type Core = TerminalDirectory["cores"][number];
+type TabSelection = { spaceId: string; tabId?: string; paneId?: string | undefined };
 
 /** agent 终端的「对话」置灰原因：对话记录读取（ADR-0012 数据层）还没接上。 */
 const CHAT_NOT_CONNECTED_REASON = "还读不到这个 agent 的对话记录";
@@ -70,7 +72,7 @@ export function Workspace({
     );
   return (
     <CoreWorkspace
-      key={core.coreId}
+      key={JSON.stringify([directory.environmentId, core.coreId])}
       directory={directory}
       core={core}
       spaceId={selectedSpace?.coreId === core.coreId ? selectedSpace.spaceId : undefined}
@@ -135,11 +137,8 @@ function CoreWorkspace({
   // 本机环境连接下「这台电脑」是另一个窗格（桌面、本机浏览器）。
   const onThisComputer = useWorkbench().localEnvironmentId !== undefined;
   const navigate = useNavigate();
-  const {
-    layout,
-    edit,
-    refresh: refreshLayout,
-  } = useLayout(useComputerClient(environmentId), core.coreId);
+  const client = useComputerClient(environmentId);
+  const { layout, edit, refresh: refreshLayout } = useLayout(client, core.coreId);
   // 新建终端可以落在账号下其他在线电脑上（F6b）；建好后经 router 换到那台电脑的工作台。
   const { computers } = useComputers(directory);
   const { inbox } = useComputerInbox(environmentId);
@@ -147,11 +146,13 @@ function CoreWorkspace({
   const coreLink = useCoreLink();
   // Space 由侧栏经地址栏选；这里只记每个 Space 里选的标签。从终端页或别的 core 新建终端后换到这里时，
   // 选中等着拿焦点的新窗格所在的标签（布局读到前还不知道是哪个标签，按窗格 id 记）。
-  const [selection, select] = useState<{
-    spaceId: string;
-    tabId?: string;
-    paneId?: string | undefined;
-  }>(() => ({ spaceId: "", paneId: pendingPaneFocus() }));
+  const [selection, setSelection] = useState<
+    TabSelection & { remembered: ReadonlyMap<string, string> }
+  >(() => ({
+    spaceId: "",
+    paneId: pendingPaneFocus(),
+    remembered: new Map(),
+  }));
   const [expandedPane, expand] = useState<string>();
   const [focusedPane, focusPane] = useState(pendingPaneFocus);
   // 在场投影（SIGO-115）：各窗格收到的「还有谁在看」，按窗格 id 记；标签栏合并选中标签里的。
@@ -166,10 +167,11 @@ function CoreWorkspace({
   // 没起名时的展示名与侧栏 Spaces 一致：Space N、标签 N。
   const spaceName = space && (space.name?.trim() || `Space ${spaces.indexOf(space) + 1}`);
   const requestedPane = selection.paneId;
+  const selectedTab =
+    space &&
+    (selection.spaceId === space.id ? selection.tabId : selection.remembered.get(space.id));
   const tab =
-    (selection.spaceId === space?.id
-      ? space.tabs.find(({ id }) => id === selection.tabId)
-      : undefined) ??
+    space?.tabs.find(({ id }) => id === selectedTab) ??
     (requestedPane
       ? space?.tabs.find(({ root }) => containsPane(root, requestedPane))
       : undefined) ??
@@ -181,6 +183,21 @@ function CoreWorkspace({
   const focused =
     tab && (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root));
   const focusedNode = tab && focused ? findPane(tab.root, focused) : undefined;
+  const limits = retainedTabLimits[client.target.via];
+  const { panels, forget, recordCanvasBytes, pageVisible } = useRetainedTabs(
+    spaces,
+    space,
+    tab,
+    coreLink.lost ? 0 : limits.panes,
+    limits.bytes,
+  );
+
+  function select(next: TabSelection) {
+    setSelection(({ remembered }) => ({
+      ...next,
+      remembered: next.tabId ? new Map(remembered).set(next.spaceId, next.tabId) : remembered,
+    }));
+  }
 
   function submit(intent: LayoutIntent, onApplied?: () => void) {
     if (!layout.data || disabled) return;
@@ -435,12 +452,18 @@ function CoreWorkspace({
       )}
       {edit.data?.obsolete && <p role="status">布局已在别的设备上改动，请重新选择窗格或标签。</p>}
       {layout.data && !space && <p className="workspace-empty">这台电脑上还没有 Space。</p>}
-      {space && tab && (
-        <div className="workspace-tree" data-panes={paneDensity(paneIds(tab.root).length)}>
+      {panels.map(({ space, tab, visible }) => (
+        <WorkspaceTabPanel
+          key={`${space.id}:${tab.id}`}
+          visible={visible}
+          duration={limits.duration}
+          density={paneDensity(paneIds(tab.root).length)}
+          onExpire={() => forget(space.id, tab.id)}
+          onHiddenCost={(bytes) => recordCanvasBytes(space.id, tab.id, bytes)}
+        >
           <LayoutTree
-            key={tab.id}
             node={tab.root}
-            expanded={expanded}
+            expanded={visible ? expanded : undefined}
             resizeDisabled={disabled}
             onResize={({ splitId, sizes }) =>
               submit({ kind: "resize-split", spaceId: space.id, tabId: tab.id, splitId, sizes })
@@ -458,9 +481,11 @@ function CoreWorkspace({
                   entry={core.terminals.find((item) => item.address === address)}
                   repository={layout.data?.repositories?.[space.id]}
                   inbox={inbox?.entries ?? []}
-                  focused={focused === node.id}
+                  focused={visible && focused === node.id}
                   paneId={node.id}
-                  expanded={expanded === node.id}
+                  expanded={visible && expanded === node.id}
+                  visible={visible && pageVisible}
+                  discardHidden={visible ? undefined : () => forget(space.id, tab.id)}
                   onFocus={() => focusPane(node.id)}
                   onToggleExpand={() => expand(expanded ? undefined : node.id)}
                   closeDisabled={disabled}
@@ -472,9 +497,44 @@ function CoreWorkspace({
               );
             }}
           />
-        </div>
-      )}
+        </WorkspaceTabPanel>
+      ))}
     </WorkspaceFrame>
+  );
+}
+
+function WorkspaceTabPanel({
+  visible,
+  duration,
+  density,
+  onExpire,
+  onHiddenCost,
+  children,
+}: {
+  visible: boolean;
+  duration: number;
+  density: ReturnType<typeof paneDensity>;
+  onExpire: () => void;
+  onHiddenCost: (bytes: number) => void;
+  children: ReactNode;
+}) {
+  const expire = useEffectEvent(onExpire);
+  const recordCost = useEffectEvent(onHiddenCost);
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (visible) return;
+    const canvases = host.current?.querySelectorAll("canvas");
+    if (canvases)
+      recordCost(
+        Array.from(canvases).reduce((sum, canvas) => sum + canvas.width * canvas.height * 4, 0),
+      );
+    const timer = setTimeout(() => expire(), duration);
+    return () => clearTimeout(timer);
+  }, [visible, duration]);
+  return (
+    <div ref={host} className="workspace-tree" hidden={!visible} data-panes={density}>
+      {children}
+    </div>
   );
 }
 
@@ -515,6 +575,8 @@ function WorkspacePane({
   repository,
   inbox,
   focused,
+  visible,
+  discardHidden,
   paneId,
   expanded,
   onFocus,
@@ -534,6 +596,8 @@ function WorkspacePane({
   /** Inbox 条目：标题栏的状态图标、agent 名和等你回复条都从这里取。 */
   inbox: readonly InboxEntry[];
   focused: boolean;
+  visible: boolean;
+  discardHidden: (() => void) | undefined;
   /** 布局里的窗格 id：新建终端后由 requestPaneFocus 把焦点交给它。 */
   paneId: string;
   expanded: boolean;
@@ -642,6 +706,8 @@ function WorkspacePane({
       onConnectionEnd={refreshTerminals}
       frame={frame}
       cardFocused={focused}
+      visible={visible}
+      discardHidden={discardHidden}
       exited={exited}
       paneId={paneId}
       onViewers={onViewers}

@@ -120,7 +120,7 @@ async function activeLabel(page: Page) {
 }
 
 const paneByTitle = (page: Page, title: string) =>
-  page.locator('[data-slot="pane-card"]').filter({
+  page.locator('[data-slot="pane-card"]:visible').filter({
     has: page.locator('[data-slot="pane-title"]', { hasText: title }),
   });
 
@@ -304,7 +304,7 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     const madeSpace = (await readSpaces(socket)).find(({ name }) => name === "Focus Made");
     const [spacePane] = blocks(madeSpace!.tabs[0]!.root);
     expect(spacePane?.content?.terminal).toMatch(/^t\d+$/);
-    const newSpacePane = page.locator('[data-slot="pane-card"]');
+    const newSpacePane = page.locator('[data-slot="pane-card"]:visible');
     await expect(newSpacePane.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });

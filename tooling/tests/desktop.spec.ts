@@ -277,7 +277,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const outputs = page.getByRole("region", { name: "终端画面" });
     await expect(outputs).toHaveCount(1, { timeout: 10_000 });
     const panesBox = await box(page.locator(".workbench-panes"));
-    const paneFrames = page.locator('[data-slot="pane-card"]');
+    const paneFrames = page.locator('[data-slot="pane-card"]:visible');
     // 单窗格也是卡片（决策 0022，SIGO-155）：四周各留 6px 底色。
     const GROUND = 6;
     expect(await box(paneFrames.first())).toEqual({

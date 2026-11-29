@@ -207,6 +207,9 @@
 .workspace-tree[data-panes="dense"] {
   --pane-gap: var(--spacing-pane-gap-dense);
 }
+.workspace-tree[hidden] {
+  display: none;
+}
 .layout-branch {
   display: flex;
   align-items: stretch;

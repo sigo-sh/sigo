@@ -63,6 +63,8 @@ export interface TerminalView {
   focus(): void;
   blur(): void;
   hasFocus(): boolean;
+  /** 隐藏时保留仿真状态，暂停绘制并退出输入；恢复时用最新状态刷新画面。 */
+  setVisible(visible: boolean): void;
   /** 部分更新外观，输入先校验。改主题会重建终端引擎状态，画面清空，由调用方重放输出。 */
   setAppearance(update: TerminalAppearanceUpdate): void;
   /**

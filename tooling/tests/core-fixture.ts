@@ -52,7 +52,15 @@ export async function startCore(
   root: string,
   name: string,
   socketPath = join(root, "core.sock"),
-  { mode, agent }: { mode?: ProbeMode; agent?: FixtureAgent } = {},
+  {
+    mode,
+    agent,
+    extraTerminals = [],
+  }: {
+    mode?: ProbeMode;
+    agent?: FixtureAgent;
+    extraTerminals?: readonly string[];
+  } = {},
 ) {
   const [prefix, suffix] = mode ? PROBE_MODES[mode] : ["", ""];
   mkdirSync(root, { mode: 0o700 });
@@ -97,8 +105,25 @@ export async function startCore(
         ),
       );
       expect(address).toBe("t7");
+      const extraAddresses = extraTerminals.map((label, index) => {
+        const { address } = JSON.parse(
+          run(
+            "run",
+            "--bg",
+            "--no-parent",
+            "--no-notify",
+            "--name",
+            label,
+            "python3",
+            probe,
+            join(root, `p${index}.sock`),
+          ),
+        ) as { address: string };
+        return address;
+      });
       return {
         socketPath,
+        extraAddresses,
         monitor,
         writeOutput: undefined,
         runs: undefined,
@@ -138,10 +163,15 @@ export async function startCore(
     cwd?: string | null;
     labels?: Record<string, string>;
   };
-  const terminals: FixtureTerminal[] = [{ address: "t7", name, state: "live" }];
+  const extra = extraTerminals.map((name, index): FixtureTerminal => ({
+    address: `t${index + 8}`,
+    name,
+    state: "live",
+  }));
+  const terminals: FixtureTerminal[] = [{ address: "t7", name, state: "live" }, ...extra];
   const runs: FixtureTerminal[] = [];
   // 地址单调递增：rm 之后不复用旧地址，免得新终端顶替刚回收的那个，掩盖回收断言。
-  let nextAddress = 8;
+  let nextAddress = 8 + extra.length;
   let size = { cols: 80, rows: 24 };
   const viewers = new Set<Socket>();
   function resizeViewers(grid: typeof size) {
@@ -334,6 +364,7 @@ export async function startCore(
   await once(fixture, "listening");
   return {
     socketPath,
+    extraAddresses: extra.map(({ address }) => address),
     monitor: undefined,
     direct: undefined,
     get: undefined,

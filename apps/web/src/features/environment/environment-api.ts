@@ -2,6 +2,7 @@ import { challengeResponseSchema, type ProofPurpose } from "@sigo/access/contrac
 import {
   controlReceiptSchema,
   readTerminalEvents,
+  terminalControlEventSchema,
   terminalRerunReceiptSchema,
   type ControlReceipt,
   type ControlVersion,
@@ -13,6 +14,7 @@ import ky, { type KyInstance } from "ky";
 
 import { loadDeviceKey, signChallenge } from "./device-key.ts";
 import { remoteConnection, type RelayAccount, type RemoteConnection } from "./remote-connection.ts";
+import { observeOnChannel } from "./terminal-observation-channel.ts";
 
 /**
  * 工作台要打开的那台电脑，以及怎么连过去（ADR-0014）：
@@ -162,10 +164,15 @@ export async function* terminalEvents(
   client: EnvironmentClient,
   reference: TerminalReference,
   signal: AbortSignal,
+  workspace = false,
 ) {
+  if (workspace && client.target.via === "local") {
+    yield* observeOnChannel(client.api, reference, signal);
+    return;
+  }
   const proof = await workbenchProof(client, "observe", signal);
   const response = await client.api.post("/api/observe", {
-    json: { ...proof, reference },
+    json: { ...proof, reference, ...(workspace && { background: true }) },
     signal,
   });
   if (!response.body) throw new Error("Missing terminal stream.");
@@ -183,6 +190,19 @@ export async function* terminalEvents(
     }
   }
   yield* readTerminalEvents(chunks());
+}
+
+export async function setTerminalVisibility(
+  client: EnvironmentClient,
+  streamId: string,
+  revision: number,
+  visible: boolean,
+  signal: AbortSignal,
+) {
+  const result = await client.api
+    .post("/api/terminal/visibility", { json: { streamId, revision, visible }, signal })
+    .json();
+  return terminalControlEventSchema.parse(result);
 }
 
 export async function takeTerminalControl(

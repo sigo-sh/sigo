@@ -71,6 +71,8 @@ class View implements TerminalView {
   #frame: number | undefined;
   #forceFull = true;
   #disposed = false;
+  #visible = true;
+  #needsCanvasResize = false;
   /** 输入框是否聚焦；决定光标画实心还是空心。 */
   #focused = false;
   readonly #preeditOverlay: PreeditOverlay;
@@ -193,7 +195,8 @@ class View implements TerminalView {
     this.#cols = cols;
     this.#rows = rows;
     this.#terminal.resize(cols, rows);
-    this.#renderer.resize(cols, rows);
+    if (this.#visible) this.#renderer.resize(cols, rows);
+    else this.#needsCanvasResize = true;
     this.#pointer.reset();
     this.#setOffset(this.#offset);
     this.#forceFull = true;
@@ -223,10 +226,36 @@ class View implements TerminalView {
     return !this.#disposed && this.#input.hasFocus();
   }
 
+  setVisible(visible: boolean): void {
+    this.#assertOpen();
+    if (visible === this.#visible) return;
+    this.#visible = visible;
+    if (visible) {
+      if (this.#needsCanvasResize) {
+        this.#renderer.resize(this.#cols, this.#rows);
+        this.#needsCanvasResize = false;
+      }
+      this.#scheduleRender();
+    } else {
+      if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
+      this.#frame = undefined;
+      this.#input.cancelComposition?.();
+      this.#input.blur();
+    }
+  }
+
   setAppearance(input: TerminalAppearanceUpdate): void {
     this.#assertOpen();
     const previous = this.#appearance;
     const next = applyAppearanceUpdate(previous, input);
+    if (
+      next.fontFamily === previous.fontFamily &&
+      next.fontSize === previous.fontSize &&
+      next.cursorStyle === previous.cursorStyle &&
+      next.cursorBlink === previous.cursorBlink &&
+      next.theme === previous.theme
+    )
+      return;
     this.#appearance = next;
     if (next.fontFamily !== previous.fontFamily) this.#renderer.setFontFamily(next.fontFamily);
     if (next.fontSize !== previous.fontSize) this.#renderer.setFontSize(next.fontSize);
@@ -396,7 +425,7 @@ class View implements TerminalView {
   };
 
   #scheduleRender() {
-    if (this.#frame !== undefined || this.#disposed) return;
+    if (this.#frame !== undefined || this.#disposed || !this.#visible) return;
     this.#frame = requestAnimationFrame(() => {
       this.#frame = undefined;
       this.#render();
@@ -404,7 +433,7 @@ class View implements TerminalView {
   }
 
   #render() {
-    if (this.#disposed) return;
+    if (this.#disposed || !this.#visible) return;
     const terminal = this.#terminal;
     const scrollback = {
       getScrollbackLength: () => terminal.getScrollbackLength(),

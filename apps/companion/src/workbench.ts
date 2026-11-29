@@ -17,6 +17,7 @@ import {
   takeControlSchema,
   terminalInputSchema,
   terminalReferenceSchema,
+  terminalVisibilitySchema,
   type ControlHolder,
   type TerminalReference,
   type TerminalRerunReceipt,
@@ -28,6 +29,7 @@ import {
   TerminalUnavailable,
 } from "@sigo/terminals/server";
 
+import type { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import type { TerminalReruns } from "./terminal-rerun.ts";
 
 export { TerminalReruns } from "./terminal-rerun.ts";
@@ -105,6 +107,7 @@ export interface WorkbenchOptions {
   environmentId: string;
   /** 重新运行已退出的程序；跨请求共用一个，才能合并同一个终端的并发请求。 */
   reruns: TerminalReruns;
+  observationChannels?: TerminalObservationChannels;
   /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；桌面主进程和 Companion 都接入。 */
   repositories?: WorkbenchRepositories;
   /** 每次读终端目录的成败（Companion 据此记连接日志）：成功时给出运行中的终端数。 */
@@ -225,14 +228,37 @@ export async function handleWorkbenchApi(
       const body = await request.json();
       if (typeof body !== "object" || !body || !("reference" in body))
         return reject(400, "invalid_request");
+      const background = "background" in body ? body.background : false;
+      if (typeof background !== "boolean") return reject(400, "invalid_request");
       const reference = terminalReferenceSchema.safeParse(body.reference);
       if (!reference.success) return reject(400, "invalid_request");
       const error = access.authorize("observe", body);
       if (error) return reject(error === "invalid_request" ? 400 : 403, error);
-      return streamTerminal(options, access, reference.data, request.signal);
+      return streamTerminal(options, access, reference.data, request.signal, !background);
     }
+    case "/api/observe/channel":
+    case "/api/observe/channel/update":
+      return (
+        options.observationChannels?.handle(request, access, (reference, signal) =>
+          streamTerminal(options, access, reference, signal, false),
+        ) ?? reject(404, "not_found")
+      );
     case "/api/terminal/rerun":
       return rerun(request, options, access);
+    case "/api/terminal/visibility": {
+      if (!access.active()) return reject(401, "session_required");
+      const parsed = terminalVisibilitySchema.safeParse(await request.json());
+      if (!parsed.success) return reject(400, "invalid_request");
+      if (!access.active()) return reject(401, "session_required");
+      const { streamId, revision, visible } = parsed.data;
+      const event = options.terminalControl.setVisibility(
+        access.controlScopeId,
+        streamId,
+        revision,
+        visible,
+      );
+      return event ? send(200, event) : reject(404, "stream_unavailable");
+    }
     case "/api/terminal/control":
     case "/api/terminal/input":
       return control(request, options, access);
@@ -394,6 +420,7 @@ async function streamTerminal(
   access: WorkbenchAccess,
   reference: TerminalReference,
   closed: AbortSignal | undefined,
+  initiallyVisible: boolean,
 ): Promise<Response> {
   const controller = new AbortController();
   const { signal } = controller;
@@ -471,6 +498,7 @@ async function streamTerminal(
             },
             // 在场投影里这条流显示的身份：设备用它在环境里的显示名，桌面工作台是「这台电脑」。
             access.holder(),
+            initiallyVisible,
           );
         } catch (error) {
           // 挂控制权投影失败：流建不起来，先放掉已建好的会话关注、定时器和 core 查看流再抛出。

@@ -74,3 +74,35 @@ test("只有设备的查看流算「设备在看」，并在打开时报出查�
   expect(terminals.isObservedByDevice(REFERENCE)).toBe(false);
   stopDesktop();
 });
+
+test("后台查看流不计入在场和接力，旧的可见性请求不能撤回新选择", async () => {
+  const opened: ControlHolder[] = [];
+  const terminals = control({ onObserve: (_target, viewer) => opened.push(viewer) });
+  const phone = stream();
+  const desktop = stream();
+  const stopDesktop = terminals.watch(REFERENCE, "window", desktop.publish);
+  const stopPhone = terminals.watch(REFERENCE, "phone", phone.publish, PHONE, false);
+  try {
+    const initial = phone.last()!;
+    expect(desktop.last()?.viewers).toBeUndefined();
+    expect(terminals.isObservedByDevice(REFERENCE)).toBe(false);
+    expect(opened).toEqual([{ kind: "computer" }]);
+    expect(terminals.setVisibility("window", initial.streamId, 1, true)).toBeUndefined();
+    expect(terminals.setVisibility("phone", initial.streamId, 2, true)?.visibilityRevision).toBe(2);
+    expect(terminals.setVisibility("phone", initial.streamId, 1, false)?.visibilityRevision).toBe(
+      2,
+    );
+    expect(desktop.last()?.viewers).toEqual([PHONE]);
+    expect(terminals.isObservedByDevice(REFERENCE)).toBe(true);
+    terminals.setVisibility("phone", initial.streamId, 3, false);
+    expect(desktop.last()?.viewers).toBeUndefined();
+    expect(terminals.isObservedByDevice(REFERENCE)).toBe(false);
+    await expect(terminals.take("phone", initial, { cols: 80, rows: 24 }, PHONE)).resolves.toBe(
+      "conflict",
+    );
+    expect(opened).toEqual([{ kind: "computer" }, PHONE]);
+  } finally {
+    stopPhone();
+    stopDesktop();
+  }
+});

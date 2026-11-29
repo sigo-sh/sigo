@@ -116,11 +116,9 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
     updatePreedit(preeditText);
   };
 
-  const onCompositionEnd = (event: CompositionEvent) => {
+  const finishComposition = (committed: string) => {
     if (!composing) return;
     composing = false;
-    // compositionend.data 是确认的文字；取消时为空串。
-    const committed = event.data;
     preeditText = "";
     reset();
     scrollGuard.restore();
@@ -132,6 +130,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
       sink.text(committed);
     }
   };
+  const onCompositionEnd = (event: CompositionEvent) => finishComposition(event.data);
 
   const onInput = (event: Event) => {
     const input = event instanceof InputEvent ? event : null;
@@ -169,6 +168,9 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
     },
     blur() {
       textarea.blur();
+    },
+    cancelComposition() {
+      finishComposition("");
     },
     hasFocus() {
       return textarea.ownerDocument.activeElement === textarea;

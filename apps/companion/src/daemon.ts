@@ -47,6 +47,7 @@ import {
   TUNNEL_HEADER,
 } from "./loopback.ts";
 import { Onboarding } from "./onboarding.ts";
+import { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
 import { markLocalEnvironment, WebAssets } from "./web-assets.ts";
 
@@ -233,6 +234,7 @@ async function runCompanion(
     },
   });
   const reruns = new TerminalReruns(coreSessions, environmentId);
+  const observationChannels = new TerminalObservationChannels();
   /** 本机主人（桌面）最近一次报告的离开状态；undefined 是没人报告过（命令行宿主），按离开处理。 */
   let desktopAway: boolean | undefined;
   /** 接力上报（本机主人经 API）：桌面最后聚焦的终端与电脑离开状态。 */
@@ -390,6 +392,7 @@ async function runCompanion(
           marks,
           coreSessions,
           terminalControl,
+          observationChannels,
           reruns,
           environmentId,
           repositories,

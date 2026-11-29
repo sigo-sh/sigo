@@ -7,11 +7,24 @@ import type {
 } from "@sigo/terminals/contract";
 import { Link } from "@tanstack/react-router";
 import { HTTPError } from "ky";
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Alert, AlertDescription, Separator } from "../../ui/index.ts";
 import { useDesktopFocus } from "../desktop/desktop-focus.ts";
-import { takeTerminalControl, terminalEvents } from "../environment/environment-api.ts";
+import {
+  setTerminalVisibility,
+  takeTerminalControl,
+  terminalEvents,
+} from "../environment/environment-api.ts";
+import { TerminalObservationError } from "../environment/terminal-observation-channel.ts";
 import { useEnvironmentRenewing } from "../environment/use-environment.ts";
 import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
 import {
@@ -63,6 +76,12 @@ export interface TerminalChrome {
   footer: ReactNode;
 }
 interface ViewerConnection extends ViewerCommands {
+  visible: boolean;
+  visibilityRevision: number;
+  requestedVisibility: boolean;
+  reconnectOnShow?: boolean;
+  disconnect: () => void;
+  observeSize: (visible: boolean) => void;
   terminal?: TerminalView;
   /** 终端创建时的调色板；配色变了且没在操作时重连，按新配色重画。 */
   look?: ReturnType<typeof terminalLook>;
@@ -109,6 +128,8 @@ export function TerminalObserver({
   exited = false,
   paneId,
   onViewers,
+  visible = true,
+  discardHidden,
 }: {
   reference: TerminalReference;
   title: string;
@@ -135,6 +156,8 @@ export function TerminalObserver({
   paneId?: string;
   /** 在场投影（SIGO-115）：除了本机这一方，此刻还有谁开着这个终端；断开或卸下时报空。 */
   onViewers?: (viewers: readonly ControlHolder[]) => void;
+  visible?: boolean;
+  discardHidden?: (() => void) | undefined;
 }) {
   const { environmentId, coreId, address } = reference;
   const client = useComputerClient(environmentId);
@@ -181,17 +204,17 @@ export function TerminalObserver({
 
   // 主区请这个窗格拿焦点（新建出来的窗格、弹窗取消后交还）：聚焦终端视口，撤掉请求。
   useEffect(() => {
-    if (!focusRequested || !paneId || !viewing) return;
+    if (!focusRequested || !paneId || !viewing || !visible) return;
     viewport.current?.focus({ preventScroll: true });
     settlePaneFocus(paneId);
-  }, [focusRequested, paneId, viewing]);
+  }, [focusRequested, paneId, viewing, visible]);
 
   function syncControl(viewer: ViewerConnection) {
-    reportViewers(viewer.control?.viewers ?? []);
+    reportViewers(viewer.visible ? (viewer.control?.viewers ?? []) : []);
   }
 
   function resizeViewer(viewer: ViewerConnection, element: HTMLElement) {
-    if (!viewer.terminal || !canWrite(viewer) || !element.clientWidth) return;
+    if (!viewer.visible || !viewer.terminal || !canWrite(viewer) || !element.clientWidth) return;
     const grid = preferredGrid(element, viewer.terminal);
     if (grid.cols === viewer.targetGrid?.cols && grid.rows === viewer.targetGrid.rows) return;
     viewer.targetGrid = grid;
@@ -218,21 +241,32 @@ export function TerminalObserver({
   /** 第一次输入时隐式接管：先按本页尺寸接管，拿到回执后再送出排队的输入。 */
   async function acquireInput(viewer: ViewerConnection) {
     const element = viewport.current;
-    if (viewer.taking || !viewer.control || !viewer.terminal || !element || viewer.signal.aborted)
+    if (
+      viewer.taking ||
+      !viewer.visible ||
+      !viewer.control ||
+      (viewer.control.visibilityRevision ?? 0) < viewer.visibilityRevision ||
+      !viewer.terminal ||
+      !element ||
+      viewer.signal.aborted
+    )
       return;
     viewer.taking = true;
+    const revision = viewer.visibilityRevision;
     setOperationError("");
     const grid = preferredGrid(element, viewer.terminal);
     try {
       const receipt = await takeTerminalControl(viewer.client, viewer.control, grid, viewer.signal);
-      if (viewer.signal.aborted) return;
+      if (viewer.signal.aborted || !viewer.visible || viewer.visibilityRevision !== revision)
+        return;
       viewer.receipt = receipt;
       viewer.targetGrid = grid;
       viewer.inputHeld = true;
       syncControl(viewer);
       flushInput(viewer);
     } catch (error) {
-      if (viewer.signal.aborted) return;
+      if (viewer.signal.aborted || !viewer.visible || viewer.visibilityRevision !== revision)
+        return;
       setOperationError(
         error instanceof HTTPError && error.response.status === 409
           ? "输入权刚被别的设备占用了，请再输入一次。"
@@ -240,6 +274,8 @@ export function TerminalObserver({
       );
     } finally {
       viewer.taking = false;
+      if (viewer.visibilityRevision !== revision && viewer.visible && viewer.pendingInput.length)
+        void acquireInput(viewer);
     }
   }
 
@@ -264,7 +300,8 @@ export function TerminalObserver({
 
   const updateControl = useEffectEvent(syncControl);
   // 别处输入后写提示；只在进入「对方」或换人时提示，初次快照不算「刚输入过」。
-  const noteControl = useEffectEvent((viewer: ViewerConnection, event: TerminalControlEvent) => {
+  function applyControl(viewer: ViewerConnection, event: TerminalControlEvent) {
+    if ((event.visibilityRevision ?? 0) < viewer.visibilityRevision) return;
     const previous = viewer.control;
     const hadInput = viewer.inputHeld === true || previous?.owner === "self" || !!viewer.receipt;
     const changed =
@@ -290,11 +327,81 @@ export function TerminalObserver({
       delete viewer.targetGrid;
     }
     syncControl(viewer);
+    if (
+      viewer.visible &&
+      viewer.pendingInput.length &&
+      (event.visibilityRevision ?? 0) > (previous?.visibilityRevision ?? 0)
+    )
+      void acquireInput(viewer);
+  }
+
+  function syncVisibility(viewer: ViewerConnection, streamId: string) {
+    if (viewer.requestedVisibility === viewer.visible) return;
+    const revision = ++viewer.visibilityRevision;
+    viewer.requestedVisibility = viewer.visible;
+    const before = viewer.control;
+    void setTerminalVisibility(
+      viewer.client,
+      streamId,
+      revision,
+      viewer.visible,
+      viewer.signal,
+    ).then(
+      (event) => {
+        if (
+          !viewer.signal.aborted &&
+          revision === viewer.visibilityRevision &&
+          viewer.control === before
+        )
+          applyControl(viewer, event);
+      },
+      () => {
+        if (viewer.signal.aborted || revision !== viewer.visibilityRevision) return;
+        if (viewer.visible) setStatus("error");
+        else if (discardHidden) discardHidden();
+        else viewer.reconnectOnShow = true;
+        viewer.disconnect();
+      },
+    );
+  }
+
+  const noteControl = useEffectEvent((viewer: ViewerConnection, event: TerminalControlEvent) => {
+    syncVisibility(viewer, event.streamId);
+    applyControl(viewer, event);
   });
+  const visibilityAtMount = useEffectEvent(() => visible);
+  const expireHidden = useEffectEvent((viewer: ViewerConnection) => {
+    if (discardHidden) discardHidden();
+    else viewer.reconnectOnShow = true;
+  });
+  const applyVisibility = useEffectEvent(() => {
+    const viewer = connection.current;
+    if (!viewer || viewer.visible === visible) return;
+    if (visible && viewer.reconnectOnShow) {
+      setStatus("connecting");
+      setAttempt((current) => current + 1);
+      return;
+    }
+    if (viewer.signal.aborted) return;
+    viewer.visible = visible;
+    if (!visible) {
+      viewer.pendingInput.length = 0;
+      delete viewer.receipt;
+      delete viewer.targetGrid;
+    }
+    viewer.terminal?.setVisible(visible);
+    viewer.observeSize(visible);
+    syncControl(viewer);
+    if (viewer.control) syncVisibility(viewer, viewer.control.streamId);
+  });
+  useLayoutEffect(() => {
+    applyVisibility();
+  }, [visible]);
   const startExited = useEffectEvent(() => exited);
   const updateSize = useEffectEvent(resizeViewer);
   const currentFontSize = useEffectEvent(() => fontSize);
   const sendRawInput = useEffectEvent((viewer: ViewerConnection, value: string) => {
+    if (!visible || !viewer.visible || host.current?.closest("[hidden]")) return;
     const command = dataCommand(value);
     if (!command) {
       setOperationError("输入太长，分几次发。");
@@ -306,6 +413,7 @@ export function TerminalObserver({
     if (canWrite(viewer)) {
       void enqueueCommand(viewer, command).then((result) => reportInput(viewer, result, value));
     } else {
+      if (viewer.pendingInput.length >= 64) return;
       viewer.pendingInput.push(value);
       void acquireInput(viewer);
     }
@@ -321,6 +429,11 @@ export function TerminalObserver({
     const viewer: ViewerConnection = {
       client,
       signal,
+      visible: visibilityAtMount(),
+      visibilityRevision: 0,
+      requestedVisibility: !viewportKey,
+      disconnect: endConnection,
+      observeSize,
       tail: Promise.resolve(),
       queued: 0,
       pendingInput: [],
@@ -340,6 +453,7 @@ export function TerminalObserver({
     }
 
     function scheduleResize() {
+      if (!viewer.visible) return;
       restoreScroll();
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
@@ -347,8 +461,17 @@ export function TerminalObserver({
       }, 120);
     }
     const resizeObserver = new ResizeObserver(scheduleResize);
-    resizeObserver.observe(container);
-    window.addEventListener("resize", scheduleResize);
+    function observeSize(visible: boolean) {
+      if (visible && container) {
+        resizeObserver.observe(container);
+        window.addEventListener("resize", scheduleResize);
+      } else {
+        clearTimeout(resizeTimer);
+        resizeObserver.disconnect();
+        window.removeEventListener("resize", scheduleResize);
+      }
+    }
+    observeSize(viewer.visible);
 
     function endConnection() {
       controller.abort();
@@ -376,6 +499,7 @@ export function TerminalObserver({
         container?.style.setProperty("--surface-terminal", surface);
       }
       viewer.terminal = view;
+      view.setVisible(viewer.visible);
       // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
       // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
       // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
@@ -387,7 +511,7 @@ export function TerminalObserver({
         view.on("scroll", ({ offset }) => {
           if (restoringHistory) return;
           restoreHistory = 0;
-          saveViewportPreference(historyKey, offset);
+          if (viewer.visible) saveViewportPreference(historyKey, offset);
         });
       }
       return view;
@@ -410,10 +534,13 @@ export function TerminalObserver({
       const engine = await terminalEngine();
       if (signal.aborted) return;
       let painted = false;
+      let hiddenBytes = 0;
+      let hiddenSince = 0;
       for await (const event of terminalEvents(
         client,
         { environmentId, coreId, address },
         signal,
+        Boolean(viewportKey),
       )) {
         if (signal.aborted) break;
         const terminal = viewer.terminal;
@@ -427,6 +554,19 @@ export function TerminalObserver({
           else mount(element, engine, grid);
         } else {
           if (!terminal) throw new Error("Missing initial terminal size.");
+          if (!viewer.visible) {
+            const now = performance.now();
+            if (now - hiddenSince >= 1000) {
+              hiddenBytes = 0;
+              hiddenSince = now;
+            }
+            hiddenBytes += event.data.length;
+            if (hiddenBytes > (client.target.via === "local" ? 256 : 32) * 1024) {
+              expireHidden(viewer);
+              endConnection();
+              return;
+            }
+          }
           paint(terminal, event.data);
           if (!painted) {
             painted = true;
@@ -436,6 +576,7 @@ export function TerminalObserver({
         }
       }
       if (!signal.aborted) {
+        if (!viewer.visible) expireHidden(viewer);
         setStatus("closed");
         endConnection();
       }
@@ -443,7 +584,11 @@ export function TerminalObserver({
 
     void observe(element).catch((error: unknown) => {
       if (signal.aborted) return;
-      if (error instanceof HTTPError && error.response.status === 404) {
+      if (!viewer.visible) expireHidden(viewer);
+      if (
+        (error instanceof HTTPError && error.response.status === 404) ||
+        (error instanceof TerminalObservationError && error.status === 404)
+      ) {
         setStatus("unavailable");
       } else {
         setStatus("error");
@@ -457,10 +602,22 @@ export function TerminalObserver({
       resizeObserver.disconnect();
       window.removeEventListener("resize", scheduleResize);
       connection.current = null;
+      if (historyKey && viewer.terminal && !restoreHistory)
+        saveViewportPreference(historyKey, viewer.terminal.getScroll().offset);
       viewer.terminal?.dispose();
       element.replaceChildren();
     };
-  }, [client, environmentId, coreId, address, attempt, onConnectionEnd, scrollKey, historyKey]);
+  }, [
+    client,
+    environmentId,
+    coreId,
+    address,
+    attempt,
+    onConnectionEnd,
+    scrollKey,
+    historyKey,
+    viewportKey,
+  ]);
 
   // 环境在重读（终端流断开后经中继重新接入）时，点「重新连接终端」先排队，读完再连：
   // 否则这次连接还带着已失效的会话，第一次必然打不开（SIGO-97 B12）。
@@ -482,37 +639,37 @@ export function TerminalObserver({
   const look = terminalLook(appearance, useResolvedTheme());
   const repaintForLook = useEffectEvent(() => {
     const viewer = connection.current;
-    if (viewer?.terminal && viewer.look !== look && !canWrite(viewer)) retry();
+    if (visible && viewer?.terminal && viewer.look !== look && !canWrite(viewer)) retry();
   });
   useEffect(() => {
     repaintForLook();
-  }, [look]);
+  }, [look, visible]);
 
   // 字体和字号就地改渲染器。未持有输入权时只缩放本地画面，不发尺寸，电脑上的 PTY 不变；
   // 持有输入权时按新字宽重算行列并发尺寸（resizeViewer 只在可写时发）。
   const applyFont = useEffectEvent(() => {
     const viewer = connection.current;
     const terminal = viewer?.terminal;
-    if (!viewer || !terminal || !viewport.current) return;
+    if (!visible || !viewer || !terminal || !viewport.current) return;
     terminal.setAppearance({ fontSize, fontFamily });
     resizeViewer(viewer, viewport.current);
   });
   useEffect(() => {
     applyFont();
-  }, [fontSize, fontFamily]);
+  }, [fontSize, fontFamily, visible]);
 
   // 焦点换窗格时只换终端默认底色（renderer），不重建终端、不清屏。
   const applyCardSurface = useEffectEvent(() => {
     const container = viewport.current;
     const terminal = connection.current?.terminal;
     const surface = cardSurface(container);
-    if (!container || !terminal || !surface) return;
+    if (!visible || !container || !terminal || !surface) return;
     terminal.setSurface(surface);
     container.style.setProperty("--surface-terminal", surface);
   });
   useEffect(() => {
     applyCardSurface();
-  }, [cardFocused]);
+  }, [cardFocused, visible]);
 
   // 远端电脑失联：终端流断了但画面还在，调暗后在底部说明（DeskStatePanes）；恢复后由上层换 key 重连。
   const computer = coreLink.computer;

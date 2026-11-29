@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   cellHasColor,
@@ -53,5 +53,27 @@ describe("画面", () => {
     expect(backgroundPixel(4, 3)).toEqual(hexToRgb("#202020"));
     expect(cellHasColor(host, view, 0, 0, TEST_THEME.red)).toBe(true);
     expect(cellHasColor(host, view, 0, 1, TEST_THEME.foreground)).toBe(true);
+  });
+
+  test("隐藏时接收输出和行列变化但不绘制，切回后同一画布显示最新输出", async () => {
+    mounted = await mountForTest({ appearance: { cursorBlink: true, theme: TEST_THEME } });
+    const { host, view } = mounted;
+    view.write("A");
+    await nextFrame();
+    const canvas = host.querySelector("canvas");
+    const paint = vi.spyOn(CanvasRenderingContext2D.prototype, "fillText");
+    try {
+      view.setVisible(false);
+      view.resize(30, 6);
+      view.write("\x1b[31mB");
+      await nextFrame();
+      expect(paint).not.toHaveBeenCalled();
+      view.setVisible(true);
+      await nextFrame();
+      expect(host.querySelector("canvas")).toBe(canvas);
+      expect(cellHasColor(host, view, 1, 0, TEST_THEME.red)).toBe(true);
+    } finally {
+      paint.mockRestore();
+    }
   });
 });

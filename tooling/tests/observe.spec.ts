@@ -831,7 +831,7 @@ async function setPaneFont(pane: Locator, size: string) {
   await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
-const panes = (device: Page) => device.locator('[data-slot="pane-card"]');
+const panes = (device: Page) => device.locator('[data-slot="pane-card"]:visible');
 
 /**
  * 拆分焦点窗格：标签栏拆分按钮打开新建终端弹窗（预选方向），点「创建」开一个登录 shell 放进新窗格（ADR-0008）。

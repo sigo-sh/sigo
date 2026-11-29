@@ -88,6 +88,12 @@ const controlVersionSchema: z.ZodObject<{
 export type ControlVersion = z.infer<typeof controlVersionSchema>;
 export type TerminalGrid = z.infer<typeof gridSchema>;
 
+export const terminalVisibilitySchema: z.ZodObject<{
+  streamId: z.ZodUUID;
+  revision: z.ZodNumber;
+  visible: z.ZodBoolean;
+}> = z.object({ streamId: z.uuid(), revision: z.int().positive(), visible: z.boolean() });
+
 export const takeControlSchema: z.ZodObject<{
   streamId: z.ZodUUID;
   generation: z.ZodUUID;
@@ -156,7 +162,7 @@ export type ControlReceipt = z.infer<typeof controlReceiptSchema>;
 /** 在场投影里一个终端最多列出的查看者。 */
 export const MAX_VIEWERS = 32;
 
-const terminalControlEventSchema: z.ZodObject<{
+export const terminalControlEventSchema: z.ZodObject<{
   streamId: z.ZodUUID;
   generation: z.ZodUUID;
   kind: z.ZodLiteral<"control">;
@@ -167,6 +173,7 @@ const terminalControlEventSchema: z.ZodObject<{
   }>;
   holder: z.ZodOptional<typeof controlHolderSchema>;
   viewers: z.ZodOptional<z.ZodArray<typeof controlHolderSchema>>;
+  visibilityRevision: z.ZodOptional<z.ZodNumber>;
 }> = controlVersionSchema.extend({
   kind: z.literal("control"),
   owner: z.enum(["none", "self", "other"]),
@@ -177,6 +184,7 @@ const terminalControlEventSchema: z.ZodObject<{
    * 没有别人在看时省略。
    */
   viewers: z.array(controlHolderSchema).max(MAX_VIEWERS).optional(),
+  visibilityRevision: z.int().positive().optional(),
 });
 export type TerminalControlEvent = z.infer<typeof terminalControlEventSchema>;
 

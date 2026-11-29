@@ -1,0 +1,224 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { installApiProbe } from "./api-probe.ts";
+import { captureScreen, cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
+import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+
+// 在浏览器动画帧内观察四块终端画布；输入和行列用隔离 core 内的探针读数核对。
+const tabsUnderTest = [
+  { name: "标签甲", probePrefix: "alpha" },
+  { name: "标签乙", probePrefix: "beta" },
+] as const;
+const terminalNames = tabsUnderTest.flatMap(({ probePrefix }) =>
+  Array.from({ length: 4 }, (_, index) => `${probePrefix}-${index + 1}`),
+);
+
+function tabLayout(name: string, prefix: string, addresses: string[]) {
+  const pane = (terminal: string, index: number) => ({
+    id: `${prefix}-pane-${index}`,
+    type: "block",
+    content: { terminal },
+  });
+  return {
+    id: prefix,
+    name,
+    root: {
+      id: `${prefix}-root`,
+      type: "row",
+      children: [0, 2].map((start) => ({
+        id: `${prefix}-split-${start}`,
+        type: "column",
+        children: addresses
+          .slice(start, start + 2)
+          .map((address, index) => pane(address, start + index)),
+      })),
+    },
+  };
+}
+
+async function measureSwitch(page: Page, { name, probePrefix }: (typeof tabsUnderTest)[number]) {
+  const tab = page.getByRole("tab", { name, exact: true });
+  const ready = tab.evaluate((element, target) => {
+    return new Promise<{ ms: number; frames: number }>((resolve, reject) => {
+      element.addEventListener(
+        "click",
+        () => {
+          const start = performance.now();
+          let frames = 0;
+          function tick() {
+            frames += 1;
+            const cards = [...document.querySelectorAll('[data-slot="pane-card"]')].filter((card) =>
+              card.querySelector('[data-slot="pane-title"]')?.textContent?.startsWith(`${target}-`),
+            );
+            const ready =
+              cards.length === 4 &&
+              cards.every((card) => {
+                const canvas = card.querySelector<HTMLCanvasElement>("canvas[data-painted]");
+                return canvas && canvas.getClientRects().length > 0;
+              });
+            if (ready) resolve({ ms: performance.now() - start, frames });
+            else if (performance.now() - start > 5000) reject(new Error(`终端画面超时：${target}`));
+            else requestAnimationFrame(tick);
+          }
+          requestAnimationFrame(tick);
+        },
+        { capture: true, once: true },
+      );
+      (element as HTMLElement).click();
+    });
+  }, probePrefix);
+  return ready;
+}
+
+test("本机工作台切回四窗格标签时复用查看流，各窗格仍能输入 @terminal-tab-switch", async ({
+  page,
+}, testInfo) => {
+  const root = mkdtempSync("/tmp/sigo-tabs-");
+  const core = await startCore(join(root, "core"), "alpha-1", undefined, {
+    extraTerminals: terminalNames.slice(1),
+  }).catch((error: unknown) => {
+    rmSync(root, { recursive: true, force: true });
+    throw error;
+  });
+  let local: LocalEnvironment | undefined;
+  try {
+    const addresses = ["t7", ...core.extraAddresses];
+    const { version } = (await layoutRpc(core.socketPath, "doc.get")).result as { version: number };
+    const tabs = tabsUnderTest.map(({ name }, index) =>
+      tabLayout(name, `tab-${index}`, addresses.slice(index * 4, index * 4 + 4)),
+    );
+    const layout = await layoutRpc(core.socketPath, "doc.set", {
+      version,
+      value: { spaces: [{ id: "space-tabs", name: "切换验收", folder: "", tabs }] },
+    });
+    expect(layout.result).toEqual({ version: version + 1 });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    await local.signIn(page);
+    const screen = await captureScreen(page);
+    let opens = 0;
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (
+        path === "/api/observe" ||
+        (path === "/api/observe/channel/update" && request.postDataJSON()?.kind === "open")
+      )
+        opens += 1;
+    });
+    await page.goto(local.href);
+    const probe = page.getByRole("region", { name: "终端画面" }).first();
+    await expect.poll(() => screen(probe.locator("canvas"))).toContain("KEYS[]");
+    await probe.click();
+    await page.keyboard.type("A");
+    await expect.poll(async () => (await core.probe()).keys).toBe("41");
+    const original = await core.probe();
+    const firstOpen = await measureSwitch(page, tabsUnderTest[1]);
+    const startOpens = opens;
+    const samples = [];
+    for (let index = 0; index < 20; index += 1) {
+      samples.push(
+        await measureSwitch(page, index % 2 === 0 ? tabsUnderTest[0] : tabsUnderTest[1]),
+      );
+    }
+    const report = {
+      firstOpen,
+      samples,
+      p95Ms: samples.map(({ ms }) => ms).sort((left, right) => left - right)[18],
+      newObserveRequests: opens - startOpens,
+      probe: original,
+    };
+    await testInfo.attach("标签切换基线", {
+      body: JSON.stringify(report, null, 2),
+      contentType: "application/json",
+    });
+    console.info(JSON.stringify(report));
+    expect.soft(await core.probe()).toEqual(original);
+    expect.soft(report.newObserveRequests).toBe(0);
+    expect.soft(Math.max(...samples.map(({ frames }) => frames))).toBeLessThanOrEqual(2);
+    await measureSwitch(page, tabsUnderTest[0]);
+    await probe.click();
+    await page.keyboard.type("B");
+    await expect.poll(async () => (await core.probe()).keys).toBe("4142");
+  } finally {
+    await cleanUp(
+      () => local?.dispose(),
+      () => core.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+test("经中继连续查看 30 个标签时后台有界，最近标签可复用 @terminal-tab-switch", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const root = mkdtempSync("/tmp/sigo-relay-tabs-");
+  const core = await startCore(join(root, "core"), "relay-tabs").catch((error: unknown) => {
+    rmSync(root, { recursive: true, force: true });
+    throw error;
+  });
+  let linked: LinkedEnvironment | undefined;
+  try {
+    const names = Array.from({ length: 30 }, (_, index) => `标签 ${index + 1}`);
+    const tabs = names.map((name, index) => ({
+      id: `relay-tab-${index}`,
+      name,
+      root: { id: `relay-pane-${index}`, type: "block", content: { terminal: "t7" } },
+    }));
+    const { version } = (await layoutRpc(core.socketPath, "doc.get")).result as { version: number };
+    expect(
+      (
+        await layoutRpc(core.socketPath, "doc.set", {
+          version,
+          value: { spaces: [{ id: "relay-space", name: "中继切换验收", folder: "", tabs }] },
+        })
+      ).result,
+    ).toEqual({ version: version + 1 });
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    await linked.signIn(page);
+    const delay = Number(process.env.SIGO_TEST_TAB_RELAY_DELAY_MS ?? 0);
+    if (delay > 0) {
+      const network = await page.context().newCDPSession(page);
+      await network.send("Network.enable");
+      await network.send("Network.emulateNetworkConditions", {
+        offline: false,
+        latency: delay,
+        downloadThroughput: 10 * 1024 * 1024,
+        uploadThroughput: 10 * 1024 * 1024,
+      });
+    }
+    const api = await installApiProbe(page);
+    const painted = await captureScreen(page);
+    await page.goto(linked.remoteHref);
+    await expect
+      .poll(() => painted(page.locator("canvas:visible")), { timeout: 15_000 })
+      .toContain("KEYS[]");
+    await linked.confirmDevices(page);
+    for (const name of names.slice(1)) {
+      const tab = page.getByRole("tab", { name, exact: true });
+      await tab.evaluate((element) => (element as HTMLElement).click());
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await expect.poll(() => painted(page.locator("canvas:visible"))).toContain("KEYS[]");
+      expect(await page.locator(".workspace-tree[hidden] canvas").count()).toBeLessThanOrEqual(8);
+    }
+    const opens = (await api.requests("/api/observe")).length;
+    const previous = page.getByRole("tab", { name: "标签 29", exact: true });
+    await previous.evaluate((element) => (element as HTMLElement).click());
+    await expect(previous).toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => painted(page.locator("canvas:visible"))).toContain("KEYS[]");
+    expect(await api.requests("/api/observe")).toHaveLength(opens);
+    await page.getByRole("region", { name: "终端画面" }).click();
+    await page.keyboard.type("R");
+    await expect.poll(async () => (await core.probe()).keys).toBe("52");
+  } finally {
+    await cleanUp(
+      () => linked?.dispose(),
+      () => core.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
