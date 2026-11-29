@@ -2,7 +2,7 @@ import { stat } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 
 import type { RepositoryProjection } from "@sigo/environment/contract";
-import type { CoreSession, CoreSessions, RepositoryProjector } from "@sigo/environment/server";
+import type { CoreMachineTarget, CoreSession, CoreSessions } from "@sigo/environment/server";
 import {
   isUnsupportedIntent,
   layoutEditSchema,
@@ -22,6 +22,7 @@ import {
   readLayout,
   TERMINAL_NAME_LABEL,
   type TerminalLauncher,
+  type WorktreeRejection,
 } from "@sigo/layout/server";
 import type { InboxMarks, InboxSource } from "@sigo/notifications/server";
 import {
@@ -114,10 +115,25 @@ function backlog(sink: ReadableStreamDefaultController<Uint8Array>): number {
   return STREAM_HIGH_WATER_BYTES - (sink.desiredSize ?? 0);
 }
 
-/** 仓库投影的来源：投影组件，加上某个 core 上终端的前台 cwd（地址 → cwd）。 */
+/** 一个目标上的仓库投影：本机用 `RepositoryProjector`，`hc machine` 用远端执行（SIGO-200）。 */
+export interface RepositoryProjectionService {
+  project(places: readonly string[]): Promise<RepositoryProjection | undefined>;
+  addWorktree(
+    base: string,
+    request: { name: string; branch: string },
+  ): Promise<{ kind: "added"; path: string } | { kind: "rejected"; reason: WorktreeRejection }>;
+}
+
+/** 一个工作台目标：本机 core 或 `hc machine` 远端；仓库投影按它选执行位置。 */
+export interface WorkbenchTarget {
+  coreId: string;
+  machine?: CoreMachineTarget | undefined;
+}
+
+/** 仓库投影的来源：按目标选投影组件，加上该 core 上终端的前台 cwd（地址 → cwd）。 */
 export interface WorkbenchRepositories {
-  projector: Pick<RepositoryProjector, "project" | "addWorktree">;
   cwds: (coreId: string) => ReadonlyMap<string, string>;
+  projectorFor: (target: WorkbenchTarget) => RepositoryProjectionService;
 }
 
 export interface WorkbenchOptions {
@@ -152,41 +168,57 @@ function loginShell(): string {
  * 必须核对它现在仍是本机目录，不存在就拒绝，不能退回主目录（SIGO-199 review K2）。
  */
 export function coreTerminalLauncher(
-  core: Pick<CoreSession, "run" | "kill" | "terminal">,
+  core: Pick<CoreSession, "run" | "kill" | "terminal" | "machine">,
   repositories: WorkbenchRepositories | undefined,
   coreId: string,
   signal: AbortSignal,
   home: string = homedir(),
 ): TerminalLauncher {
+  const machine = core.machine;
+  /** 目标机上的目录检查：本机直接 stat，`hc machine` 经 core 在远端跑 `test -d`。 */
+  async function directory(path: string): Promise<boolean> {
+    if (!machine) {
+      try {
+        return (await stat(path)).isDirectory();
+      } catch {
+        return false;
+      }
+    }
+    try {
+      const result = await machine.exec(
+        { argv: ["test", "-d", path], timeoutSeconds: 5 },
+        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+      );
+      return result.code === 0;
+    } catch {
+      return false;
+    }
+  }
+  const target = { coreId, ...(machine && { machine }) };
+  const projector = repositories ? repositories.projectorFor(target) : undefined;
+  /** 没有可用目录时的默认落点：本机 core 用登录用户主目录，机器目标交给远端 core（它自己知道主目录）。 */
+  const fallback = machine ? null : home;
   return {
     async cwd(space, worktree) {
       if (!space) {
-        if (worktree === null) return home;
-        try {
-          return (await stat(worktree)).isDirectory() ? worktree : undefined;
-        } catch {
-          return undefined;
-        }
+        if (worktree === null) return fallback;
+        return (await directory(worktree)) ? worktree : undefined;
       }
-      const projection = repositories
-        ? (await projectSpaceRepositories(repositories, coreId, { spaces: [space] })).repositories[
+      const projection = projector
+        ? (await projectSpaceRepositories(repositories!, target, { spaces: [space] })).repositories[
             space.id
           ]
         : undefined;
-      if (!projection) return worktree === null ? home : undefined;
+      if (!projection) return worktree === null ? fallback : undefined;
       return projection.worktrees.find(({ path }) => path === worktree)?.path;
     },
     // 「＋」带上目标机上焦点终端的实际 cwd：仍然核对它是这台机器上的目录，不可用就退回主目录。
     async folder(path) {
-      try {
-        return (await stat(path)).isDirectory() ? path : undefined;
-      } catch {
-        return undefined;
-      }
+      return (await directory(path)) ? path : undefined;
     },
     async addWorktree(base, request) {
-      if (!repositories) return { rejected: "failed" };
-      const added = await repositories.projector.addWorktree(base, request);
+      if (!projector) return { rejected: "failed" };
+      const added = await projector.addWorktree(base, request);
       return added.kind === "added" ? { cwd: added.path } : { rejected: added.reason };
     },
     async run({ argv, cwd, labels }) {
@@ -199,7 +231,7 @@ export function coreTerminalLauncher(
         "cwd" in facts &&
         typeof facts.cwd === "string"
           ? facts.cwd
-          : cwd;
+          : (cwd ?? "");
       return { address, cwd: actual };
     },
     // 收回发生在请求已中止（设备断开、会话失效）之后也要做完，不能沿用请求的 signal。
@@ -221,27 +253,28 @@ const CLOSE_TIMEOUT_MS = 10_000;
  * 客户端据此暂不把这一轮归组结果写回共享顺序（SIGO-198 review J4）。
  */
 export async function projectSpaceRepositories(
-  { projector, cwds }: WorkbenchRepositories,
-  coreId: string,
+  source: WorkbenchRepositories,
+  target: WorkbenchTarget,
   document: LayoutDocument | null,
 ): Promise<{
   repositories: Record<string, RepositoryProjection>;
   pending: string[];
 }> {
-  const terminals = cwds(coreId);
+  const terminals = source.cwds(target.coreId);
+  const projector = source.projectorFor(target);
   const entries = await Promise.all(
     (document?.spaces ?? []).map(async (space) => {
       const place = spacePlace(space, terminals);
       return [space.id, place, place ? await projector.project([place]) : undefined] as const;
     }),
   );
-  const repositories: Record<string, RepositoryProjection> = {};
+  const bySpace: Record<string, RepositoryProjection> = {};
   const pending: string[] = [];
   for (const [spaceId, place, projection] of entries) {
-    if (projection) repositories[spaceId] = projection;
+    if (projection) bySpace[spaceId] = projection;
     else if (place === undefined) pending.push(spaceId);
   }
-  return { repositories, pending };
+  return { repositories: bySpace, pending };
 }
 
 /** Space 的落点：首个读得到当前目录的终端，没有时用 Space 的 folder（首个终端的实际启动目录）。 */
@@ -393,7 +426,7 @@ async function layout(
       const snapshot = await readLayout(documents);
       const projected =
         options.repositories &&
-        (await projectSpaceRepositories(options.repositories, target.data.coreId, snapshot.value));
+        (await projectSpaceRepositories(options.repositories, core, snapshot.value));
       if (!access.active()) return reject(401, "session_required");
       return send(
         200,

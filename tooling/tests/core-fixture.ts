@@ -44,6 +44,26 @@ export interface FixtureAgent {
   turn: number;
 }
 
+/** 夹具里的一个 `hc machine` 目标：永久 id、本机 core 对它的称呼、连接状态和默认终端。 */
+export interface FixtureMachineOption {
+  name: string;
+  id?: string;
+  state?: string;
+  since?: number | null;
+  why?: string | null;
+  terminals?: readonly { address: string; name?: string; cwd?: string; title?: string }[];
+  /** 目标机上已有的共享布局文档。 */
+  document?: { version: number; value: unknown };
+  /** `machine.exec` 的结果；远端仓库投影的用例可以把路径映射到本机临时目录。 */
+  exec?: (request: { argv: readonly string[]; cwd?: string | null; on?: string }) =>
+    | { code: number; stdout?: string; stderr?: string }
+    | Promise<{
+        code: number;
+        stdout?: string;
+        stderr?: string;
+      }>;
+}
+
 /**
  * `socketPath` 默认是 `<root>/core.sock`；要让桌面本机扫描发现时放到 `<XDG_RUNTIME_DIR>/herdr-core/` 下。
  * `mode` 是探针画面：`fullscreen` 像 vim 一样进 alt screen 并开 SGR 鼠标上报；`link` 在第二行画 OSC 8 链接。
@@ -59,6 +79,7 @@ export async function startCore(
     extraTerminals = [],
     floods = [],
     failRuns = 0,
+    machines = [],
   }: {
     mode?: ProbeMode;
     agent?: FixtureAgent;
@@ -68,6 +89,8 @@ export async function startCore(
     floods?: readonly { name: string; history: number; rate: number }[];
     /** 头几次 `terminal.run` 以失败回复（模拟 shell 启动失败）；只对夹具生效。 */
     failRuns?: number;
+    /** 已连接的 `hc machine` 目标（SIGO-200）；只对夹具生效。`state` 可在用例里改动。 */
+    machines?: readonly FixtureMachineOption[];
   } = {},
 ) {
   const [prefix, suffix] = mode ? PROBE_MODES[mode] : ["", ""];
@@ -178,6 +201,9 @@ export async function startCore(
         disconnect: () => run("server", "restart"),
         /** 真实 core 看不到订阅连接数；只有协议夹具能给出。 */
         documentSubscribers: () => undefined,
+        setMachineState: undefined,
+        machineAddresses: undefined,
+        writeMachineDocument: undefined,
         stop: async () => {
           run("server", "stop");
         },
@@ -204,6 +230,7 @@ export async function startCore(
     argv?: string[];
     cwd?: string | null;
     labels?: Record<string, string>;
+    title?: string;
   };
   const extra = extraTerminals.map((terminal, index): FixtureTerminal => ({
     address: `t${index + 8}`,
@@ -215,6 +242,56 @@ export async function startCore(
   const runs: FixtureTerminal[] = [];
   // 地址单调递增：rm 之后不复用旧地址，免得新终端顶替刚回收的那个，掩盖回收断言。
   let nextAddress = 8 + extra.length;
+  type FixtureMachine = {
+    name: string;
+    id: string;
+    state: string;
+    since: number | null;
+    why: string | null;
+    terminals: FixtureTerminal[];
+    exec: FixtureMachineOption["exec"];
+    document?: { version: number; value: unknown } | undefined;
+  };
+  function machineTerminal(terminal: {
+    address: string;
+    name?: string;
+    cwd?: string;
+    title?: string;
+  }): FixtureTerminal {
+    const value: FixtureTerminal = {
+      address: terminal.address,
+      name: terminal.name ?? null,
+      state: "live",
+      labels: {},
+    };
+    if (terminal.cwd !== undefined) value.cwd = terminal.cwd;
+    if (terminal.title) value.title = terminal.title;
+    return value;
+  }
+  const machineState: FixtureMachine[] = machines.map((machine, index) => ({
+    name: machine.name,
+    id: machine.id ?? `machine-core-${index + 1}`,
+    state: machine.state ?? "connected",
+    since: machine.since ?? null,
+    why: machine.why ?? null,
+    terminals: (machine.terminals ?? [{ address: "t1", name: `${machine.name}-shell` }]).map(
+      machineTerminal,
+    ),
+    exec: machine.exec,
+    document: machine.document,
+  }));
+  let nextMachineAddress = 2;
+  /** 拆开 `machine/t7`：没有前缀是本机终端。 */
+  function locate(address: unknown) {
+    if (typeof address !== "string") return undefined;
+    const slash = address.indexOf("/");
+    if (slash < 0) {
+      return { machine: undefined, local: address, address };
+    }
+    const machine = machineState.find(({ name: label }) => label === address.slice(0, slash));
+    if (!machine) return undefined;
+    return { machine, local: address.slice(slash + 1), address };
+  }
   // 注入的启动失败：用掉一次就恢复，便于验证重试。
   let failures = failRuns;
   let size = { cols: 80, rows: 24 };
@@ -253,7 +330,7 @@ export async function startCore(
     let framed = false;
     let observing = true;
     let pending = Buffer.alloc(0);
-    socket.on("data", (chunk) => {
+    socket.on("data", async (chunk) => {
       pending = Buffer.concat([pending, chunk]);
       while (pending.length) {
         const newline = framed ? -1 : pending.indexOf(10);
@@ -291,10 +368,41 @@ export async function startCore(
           });
           framed = params.framed === true;
         } else if (method === "terminal.list") {
+          const listed = (terminal: FixtureTerminal, remote: FixtureMachine | undefined) => ({
+            address: remote ? `${remote.name}/${terminal.address}` : terminal.address,
+            name: terminal.name,
+            state: terminal.state,
+            ...(terminal.cwd ? { cwd: terminal.cwd } : {}),
+            ...(terminal.title ? { title: terminal.title } : {}),
+          });
           reply({
-            terminals: terminals
-              .filter(({ state }) => params.all === true || state === "live")
-              .map(({ address, name, state }) => ({ address, name, state })),
+            terminals: [
+              ...terminals
+                .filter(({ state }) => params.all === true || state === "live")
+                .map((terminal) => listed(terminal, undefined)),
+              ...machineState.flatMap((machine) =>
+                machine.state === "connected"
+                  ? machine.terminals
+                      .filter(({ state }) => params.all === true || state === "live")
+                      .map((terminal) => listed(terminal, machine))
+                  : [],
+              ),
+            ],
+            machines: machineState.map((machine) => ({
+              name: machine.name,
+              id: machine.id,
+              state: machine.state,
+              since: machine.since,
+              why: machine.why,
+              host: "fixture-machine",
+              version: "0.1.22",
+              target: "fixture",
+              session: null,
+              temporary: false,
+              via: false,
+              keeps_running_after_logout: null,
+              logout_linger_user: null,
+            })),
           });
         } else if (method === "terminal.run") {
           if (failures > 0) {
@@ -308,20 +416,43 @@ export async function startCore(
             );
             continue;
           }
+          const targetMachine =
+            typeof params.on === "string"
+              ? machineState.find(({ name: label }) => label === params.on)
+              : undefined;
+          if (
+            typeof params.on === "string" &&
+            (!targetMachine || targetMachine.state !== "connected")
+          ) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "unavailable" } },
+              }) + "\n",
+            );
+            continue;
+          }
           const terminal: FixtureTerminal = {
-            address: `t${nextAddress++}`,
+            address: targetMachine ? `t${nextMachineAddress++}` : `t${nextAddress++}`,
             name: params.name ?? null,
             state: "live",
             argv: params.argv,
             cwd: params.cwd,
             labels: params.labels,
           };
-          terminals.push(terminal);
-          runs.push(terminal);
-          reply({ address: terminal.address });
+          (targetMachine?.terminals ?? terminals).push(terminal);
+          if (!targetMachine) runs.push(terminal);
+          reply({
+            address: targetMachine ? `${targetMachine.name}/${terminal.address}` : terminal.address,
+          });
         } else if (method === "terminal.kill" || method === "terminal.rm") {
-          const index = terminals.findIndex(({ address }) => address === params.terminal);
-          const terminal = terminals[index];
+          const located = locate(params.terminal);
+          const pool = located?.machine ? located.machine.terminals : terminals;
+          const index = pool.findIndex(
+            ({ address }) => address === (located?.local ?? params.terminal),
+          );
+          const terminal = pool[index];
           if (!terminal) {
             socket.write(
               JSON.stringify({
@@ -333,11 +464,14 @@ export async function startCore(
             continue;
           }
           if (method === "terminal.kill") terminal.state = "finished";
-          else terminals.splice(index, 1);
+          else pool.splice(index, 1);
           reply(method === "terminal.kill" ? terminal : { removed: terminal.address });
         } else if (method === "terminal.label") {
           // 停放窗格清共享标签（SIGO-197）：`key=` 移除，其余设置。
-          const terminal = terminals.find(({ address }) => address === params.terminal);
+          const located = locate(params.terminal);
+          const terminal = (located?.machine ? located.machine.terminals : terminals).find(
+            ({ address }) => address === (located?.local ?? params.terminal),
+          );
           if (!terminal) {
             socket.write(
               JSON.stringify({
@@ -381,11 +515,26 @@ export async function startCore(
                       turn: agent.turn,
                     }),
                   },
+                  // `hc machine` 的终端也经本机 core 的订阅下发，地址带机器前缀（SIGO-200）；
+                  // 远端 core 断开时不列。
+                  ...machineState.flatMap((machine) =>
+                    machine.state === "connected"
+                      ? machine.terminals.map((terminal) => ({
+                          address: `${machine.name}/${terminal.address}`,
+                          name: terminal.name,
+                          state: terminal.state,
+                          ...(terminal.cwd && { foreground: { cwd: terminal.cwd } }),
+                        }))
+                      : [],
+                  ),
                 ],
           });
         } else if (method === "terminal.get") {
           // 单个终端的事实（重新运行沿用已结束终端的 argv、cwd、名字和 labels）。
-          const terminal = terminals.find(({ address }) => address === params.terminal);
+          const located = locate(params.terminal);
+          const terminal = (located?.machine ? located.machine.terminals : terminals).find(
+            ({ address }) => address === (located?.local ?? params.terminal),
+          );
           if (!terminal) {
             socket.write(
               JSON.stringify({
@@ -397,7 +546,9 @@ export async function startCore(
             continue;
           }
           reply({
-            address: terminal.address,
+            address: located?.machine
+              ? `${located.machine.name}/${terminal.address}`
+              : terminal.address,
             name: terminal.name,
             state: terminal.state,
             argv: terminal.argv ?? ["/bin/sh"],
@@ -405,11 +556,80 @@ export async function startCore(
             labels: terminal.labels ?? {},
             keep: false,
           });
+        } else if (method === "machine.exec") {
+          const machine =
+            typeof params.on === "string"
+              ? machineState.find(({ name: label }) => label === params.on)
+              : undefined;
+          if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "machine_unknown" } },
+              }) + "\n",
+            );
+            continue;
+          }
+          const result = machine?.exec
+            ? await machine.exec(params)
+            : { code: 1, stdout: "", stderr: "" };
+          reply({
+            code: result.code,
+            stdout: Buffer.from(result.stdout ?? "").toString("base64"),
+            stderr: Buffer.from(result.stderr ?? "").toString("base64"),
+            timed_out: false,
+            truncated: false,
+          });
         } else if (method === "doc.get") {
           expect(params.name).toBe("herdr-app");
-          reply(document);
+          const machine =
+            typeof params.on === "string"
+              ? machineState.find(({ name: label }) => label === params.on)
+              : undefined;
+          if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "unavailable" } },
+              }) + "\n",
+            );
+            continue;
+          }
+          reply(machine ? (machine.document ?? { version: 0, value: null }) : document);
         } else if (method === "doc.set") {
           expect(params.name).toBe("herdr-app");
+          const machine =
+            typeof params.on === "string"
+              ? machineState.find(({ name: label }) => label === params.on)
+              : undefined;
+          if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "unavailable" } },
+              }) + "\n",
+            );
+            continue;
+          }
+          if (machine) {
+            const current = machine.document ?? { version: 0, value: null };
+            if (params.version !== current.version) {
+              socket.write(
+                JSON.stringify({
+                  jsonrpc: "2.0",
+                  id,
+                  error: { code: -32000, data: { kind: "conflict" } },
+                }) + "\n",
+              );
+              continue;
+            }
+            machine.document = { version: current.version + 1, value: params.value };
+            reply({ version: machine.document.version });
+            continue;
+          }
           if (params.version !== document.version) {
             socket.write(
               JSON.stringify({
@@ -439,7 +659,12 @@ export async function startCore(
         } else {
           expect(method).toBe("terminal.attach");
           expect(params).toMatchObject({ resize_notifications: params.observe });
-          expect(terminals.map(({ address }) => address)).toContain(params.terminal);
+          const attached = locate(params.terminal);
+          expect(
+            attached?.machine
+              ? attached.machine.terminals.some(({ address }) => address === attached.local)
+              : terminals.some(({ address }) => address === params.terminal),
+          ).toBe(true);
           reply({
             channel: 1,
             resize_notifications: params.observe,
@@ -482,6 +707,31 @@ export async function startCore(
     update(value: string) {
       keys += value;
       viewers.forEach(paint);
+    },
+    /** 改 `hc machine` 目标的连接状态（SIGO-200）：断线、重连和身份冲突的用例用它。 */
+    setMachineState(name: string, state: string, since: number | null = null) {
+      const machine = machineState.find((candidate) => candidate.name === name);
+      if (!machine) throw new Error(`Unknown fixture machine: ${name}`);
+      machine.state = state;
+      machine.since = since;
+      for (const subscriber of docSubscribers.keys()) subscriber.destroy();
+      docSubscribers.clear();
+    },
+    /** 夹具机器上的终端地址（不带机器前缀）。 */
+    machineAddresses(name: string): string[] {
+      return (
+        machineState
+          .find((candidate) => candidate.name === name)
+          ?.terminals.map(({ address }) => address) ?? []
+      );
+    },
+    /** 目标机上直接改共享布局（不经过本机 core），用来模拟断线期间远端被别的客户端写入。 */
+    writeMachineDocument(name: string, value: unknown): number {
+      const machine = machineState.find((candidate) => candidate.name === name);
+      if (!machine) throw new Error(`Unknown fixture machine: ${name}`);
+      const version = (machine.document?.version ?? 0) + 1;
+      machine.document = { version, value };
+      return version;
     },
     /** 夹具记下的 PTY 尺寸与按键，形状同真实探针（没有探针进程，`pid` 为 undefined）。 */
     probe: async (): Promise<ProbeReading> => ({

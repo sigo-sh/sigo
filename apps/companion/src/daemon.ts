@@ -16,6 +16,7 @@ import {
   loadAccountLink,
   loadEnvironmentId,
   loadRelayIdentity,
+  RemoteRepositoryProjector,
   reportCores,
   RepositoryProjector,
   resolveCoreSource,
@@ -51,6 +52,7 @@ import { Onboarding } from "./onboarding.ts";
 import { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
 import { markLocalEnvironment, WebAssets } from "./web-assets.ts";
+import type { WorkbenchTarget } from "./workbench.ts";
 
 export interface CompanionOptions {
   /** 宿主类型，记入单实例锁供 `sigo status` 和后到的一方显示；Companion 不按它改变行为。 */
@@ -207,9 +209,18 @@ async function runCompanion(
   // 仓库投影（ADR-0009）：与桌面主进程同一组件，用只读 git 按终端 cwd 算各 Space 的分支、worktree 和落后数，
   // 随布局读取经中继发给受信设备（布局读取要受信设备的持钥证明）。cwd 取自同一份 Agent 投影。
   const repositoryProjector = new RepositoryProjector();
+  const remoteProjectors = new Map<string, RemoteRepositoryProjector>();
   const repositories = {
-    projector: repositoryProjector,
     cwds: (coreId: string) => agents.cwds(coreId),
+    // 本机 core 用本机 git；`hc machine` 目标经 core 在目标机上跑只读 git（SIGO-200）。
+    projectorFor: (target: WorkbenchTarget) => {
+      if (!target.machine) return repositoryProjector;
+      const existing = remoteProjectors.get(target.machine.id);
+      if (existing) return existing;
+      const projector = new RemoteRepositoryProjector(target.machine);
+      remoteProjectors.set(target.machine.id, projector);
+      return projector;
+    },
   };
   // 接力：离开时查一次终端名（Agent 用 Inbox 里的标题，与手机 Inbox 行一致），终端已不在就不产生。
   const handoff = new HandoffTracker(environmentId, async (target, signal) => {

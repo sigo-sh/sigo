@@ -45,14 +45,17 @@ function document(terminals: (string | undefined)[]): LayoutDocument {
 test("落点未知记 pending；已知不在 Git 的 Space 不算 pending", async () => {
   const repo = projection("/repo/main");
   const repositories = {
-    projector: {
+    projectorFor: () => ({
       project: async (places: readonly string[]) => {
         if (places[0] === "/repo/main") return repo;
         if (places[0] === "/repo/feature") return projection("/repo/feature");
         return undefined;
       },
-      addWorktree: async () => ({ kind: "rejected", reason: "failed" }) as const,
-    },
+      addWorktree: async (): Promise<{ kind: "rejected"; reason: "failed" }> => ({
+        kind: "rejected",
+        reason: "failed",
+      }),
+    }),
     cwds: () =>
       new Map([
         ["t-main", "/repo/main"],
@@ -63,7 +66,7 @@ test("落点未知记 pending；已知不在 Git 的 Space 不算 pending", asyn
   // sp-2：终端在非 Git 目录 → 已知不在仓库；sp-3：终端不在目录里但 folder 是工作树 → 用 folder。
   const layout = document(["t-main", "t-gone", "t-plain", "t-gone"]);
   layout.spaces[3]!.folder = "/repo/feature";
-  const result = await projectSpaceRepositories(repositories, "core-1", layout);
+  const result = await projectSpaceRepositories(repositories, { coreId: "core-1" }, layout);
   expect(Object.keys(result.repositories).sort()).toEqual(["sp-0", "sp-3"]);
   expect(result.pending).toEqual(["sp-1"]);
 });

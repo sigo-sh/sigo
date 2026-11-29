@@ -25,7 +25,7 @@ const coreTerminalListSchema = z.object({
   terminals: z.array(coreTerminalSchema).optional(),
 });
 
-function projectCoreDirectory({ coreId, name, directory }: CoreSession) {
+function projectCoreDirectory({ coreId, name, machine, directory }: CoreSession) {
   const listed = coreTerminalListSchema.safeParse(directory);
   // 前台进程的 cwd 比启动目录新；窗格副标题用它在仓库投影里找 worktree。
   // 已结束的终端带上退出码和结束时间（窗格的「进程已退出 · 代码 N」）；运行中的不带。
@@ -40,7 +40,22 @@ function projectCoreDirectory({ coreId, name, directory }: CoreSession) {
         );
       })
     : undefined;
-  return coreDirectorySchema.parse({ coreId, name, terminals });
+  return coreDirectorySchema.parse({
+    coreId,
+    name,
+    ...(machine && {
+      machine: {
+        id: machine.id,
+        name: machine.name,
+        state: machine.state,
+        since: machine.since,
+        why: machine.why,
+        host: machine.host,
+        version: machine.version,
+      },
+    }),
+    terminals,
+  });
 }
 
 export async function listTerminals(

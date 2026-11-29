@@ -119,7 +119,7 @@ test("环境不支持文档通知时不产出，调用方退回轮询", async ()
   const documents: CoreDocuments = {
     read: layout.documents.read,
     write: layout.documents.write,
-  } as unknown as CoreDocuments;
+  };
   const abort = new AbortController();
   const snapshots = watchLayout(documents, abort.signal);
   await expect(snapshots.next()).resolves.toEqual({ done: true, value: undefined });
@@ -135,6 +135,7 @@ function fakeCore(documents: (signal: AbortSignal) => CoreDocuments): CoreSessio
     name: "core",
     directory: { cores: [] },
     documents,
+    follow: unused,
     terminal: unused,
     observe: unused,
     run: unused,
@@ -202,7 +203,7 @@ test("/api/layout/watch：先发快照，文档变化再发；取消后放掉 co
     async *watch(name, watchSignal) {
       opened += 1;
       try {
-        yield* layout.documents.watch(name, watchSignal);
+        yield* layout.documents.watch!(name, watchSignal);
       } finally {
         released += 1;
       }
@@ -237,13 +238,10 @@ test("/api/layout/watch：先发快照，文档变化再发；取消后放掉 co
 
 test("/api/layout/watch：旧环境没有文档通知时 501，读不到 core 时 404", async () => {
   const layout = fakeDocuments();
-  const old = workbench(
-    () =>
-      ({
-        read: layout.documents.read,
-        write: layout.documents.write,
-      }) as unknown as CoreDocuments,
-  );
+  const old = workbench(() => ({
+    read: layout.documents.read,
+    write: layout.documents.write,
+  }));
   const response = await handleWorkbenchApi(
     { method: "POST", path: "/api/layout/watch", json: async () => ({ coreId: "core-1" }) },
     old.options,
@@ -257,7 +255,9 @@ test("/api/layout/watch：旧环境没有文档通知时 501，读不到 core �
   const missing = workbench(() => ({
     read: layout.documents.read,
     write: layout.documents.write,
-    watch: layout.documents.watch.bind(layout.documents),
+    ...(layout.documents.watch && {
+      watch: layout.documents.watch.bind(layout.documents),
+    }),
   }));
   const notFound = await handleWorkbenchApi(
     { method: "POST", path: "/api/layout/watch", json: async () => ({ coreId: "other" }) },

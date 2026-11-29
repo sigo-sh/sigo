@@ -58,14 +58,14 @@ function create(
 
 /** 记下开过和收回的终端；cwd 固定返回 /work（工作树解析由下面的仓库用例单独验）。 */
 function fakeLauncher(cwd: (worktree: string | null) => string | undefined = () => "/work") {
-  const runs: { argv: string[]; cwd: string; labels: Record<string, string> }[] = [];
+  const runs: { argv: string[]; cwd: string | null; labels: Record<string, string> }[] = [];
   const kills: string[] = [];
   const launcher: TerminalLauncher = {
     cwd: async (_space, worktree) => cwd(worktree),
     addWorktree: async () => ({ rejected: "failed" }),
     run: async (request) => {
       runs.push(request);
-      return { address: `t${100 + runs.length}`, cwd: request.cwd };
+      return { address: `t${100 + runs.length}`, cwd: request.cwd ?? "/work" };
     },
     kill: async (address) => {
       kills.push(address);
@@ -199,14 +199,14 @@ describe("create-terminal 接布局文档", () => {
 
   // 冲突重放、目标被删、重试用完见 create-terminal-placement.test.ts。
   test("新 Space 带 folder（SIGO-197）：用客户端给的实际 cwd，写进 folder；名称留空按目录自动命名", async () => {
-    const runs: { cwd: string }[] = [];
+    const runs: { cwd: string | null }[] = [];
     const launcher: TerminalLauncher = {
       cwd: async () => "/home",
       folder: async (path) => (path === "/repo/feature" ? path : undefined),
       addWorktree: async () => ({ rejected: "failed" }),
       run: async (request) => {
         runs.push({ cwd: request.cwd });
-        return { address: "t42", cwd: request.cwd };
+        return { address: "t42", cwd: request.cwd ?? "/home" };
       },
       kill: async () => {},
     };
@@ -225,14 +225,14 @@ describe("create-terminal 接布局文档", () => {
   });
 
   test("新 Space 的 folder 在目标机上不可用：退回主目录，folder 写实际启动目录", async () => {
-    const runs: { cwd: string }[] = [];
+    const runs: { cwd: string | null }[] = [];
     const launcher: TerminalLauncher = {
       cwd: async () => "/home",
       folder: async () => undefined,
       addWorktree: async () => ({ rejected: "failed" }),
       run: async (request) => {
         runs.push({ cwd: request.cwd });
-        return { address: "t43", cwd: request.cwd };
+        return { address: "t43", cwd: request.cwd ?? "/home" };
       },
       kill: async () => {},
     };
@@ -423,7 +423,7 @@ test("工作树标识只认 Space 所在仓库的工作树；没有仓库的 Spa
   try {
     const launcher = coreTerminalLauncher(
       core,
-      { projector, cwds: () => cwds },
+      { projectorFor: () => projector, cwds: () => cwds },
       "core",
       AbortSignal.timeout(10_000),
       "/home/u",

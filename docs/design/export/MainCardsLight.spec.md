@@ -19,8 +19,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | desktop | partial | 2 |
-| — | web | partial | 2 |
+| — | desktop | partial | 3 |
+| — | web | partial | 3 |
 
 状态截图（`docs/design/export/MainCardsLight/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 

@@ -30,6 +30,23 @@ const HEADER: Record<ComputerStatus, { dot: "done" | "idle" | "attention"; label
   refused: { dot: "idle", label: "无法访问" },
 };
 
+/** `hc machine` 的连接状态：文案按 core 给出的状态词，恢复连接后目录和布局轮询会自动刷新。 */
+function machineStatus(machine: { state: string; since: number | null }): string {
+  switch (machine.state) {
+    case "connected":
+      return "在线";
+    case "connecting":
+      return "正在重连…";
+    case "needs_login":
+      return "需要重新登录";
+    default: {
+      if (!machine.since) return "已断开";
+      const minutes = Math.max(1, Math.floor((Date.now() - machine.since) / 60_000));
+      return `已断开 ${minutes} 分钟`;
+    }
+  }
+}
+
 export function ComputerSpaces({
   computer,
   selected,
@@ -96,8 +113,14 @@ export function ComputerSpaces({
   const { name } = computer;
   const header = HEADER[status];
   const loaded = Boolean(directory) && layouts.every(({ data }) => data);
+  // `hc machine` 目标（SIGO-200）：同一台机器可能经多条入口发现，目录已按永久 id 归并；
+  // 断线时仍列在这里，组头写明连接状态，恢复后布局轮询会补读最新文档。
+  const machines = cores.flatMap((core) => (core.machine ? [core.machine] : []));
+  const offlineMachines = machines.filter((machine) => machine.state !== "connected");
   // 组头 `+` 的目标 core：当前选中的 Space 所在 core，否则这台电脑的第一个 core（与旧弹窗的默认一致）。
   const targetCoreId = shown?.coreId ?? cores[0]?.coreId;
+  const targetMachine = cores.find(({ coreId }) => coreId === targetCoreId)?.machine;
+  const targetReachable = !targetMachine || targetMachine.state === "connected";
   const targetCwd = useFocusedTerminalCwd(environmentId, targetCoreId ?? "");
   // 工作树入口（SIGO-199）按当前 Space 的实际仓库列出检出；这个电脑组还没有 Space 时入口不可用。
   const entrySpace = shown ?? spaces[0];
@@ -155,7 +178,7 @@ export function ComputerSpaces({
             type="button"
             aria-label="打开或新建工作树"
             title={entrySpace?.repository ? undefined : "当前 Space 不在 Git 仓库里"}
-            disabled={!entrySpace}
+            disabled={!entrySpace || !targetReachable}
             onClick={() => setWorktreeOpen(true)}
             className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
           >
@@ -166,7 +189,7 @@ export function ComputerSpaces({
           <button
             type="button"
             aria-label="在这台机器新建 Space"
-            disabled={cores.length === 0 || createSpace.isPending}
+            disabled={cores.length === 0 || createSpace.isPending || !targetReachable}
             onClick={addSpace}
             className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
           >
@@ -194,6 +217,19 @@ export function ComputerSpaces({
       {!directory && status === "offline" && (
         <p className="m-0 px-2 text-body-sm text-fg-subtle">离线，还没读到 Space。</p>
       )}
+      {offlineMachines.map((machine) => (
+        <p
+          key={`${machine.id}:${machine.state}`}
+          data-slot="space-machine-status"
+          data-target={machine.name}
+          data-state={machine.state}
+          className="m-0 flex items-center gap-1.5 px-2 text-body-sm text-fg-subtle"
+        >
+          <StatusDot status="idle" variant="dot" title={machineStatus(machine)} />
+          <span className="truncate">{machine.name}</span>
+          <span className="truncate">{machineStatus(machine)}</span>
+        </p>
+      ))}
       {loaded && spaces.length === 0 && (
         <p className="m-0 px-2 text-body-sm text-fg-subtle">还没有 Space</p>
       )}
@@ -223,6 +259,15 @@ export function ComputerSpaces({
                 {space.name}
               </span>
               {space.nested && <span className="sr-only">关联工作树</span>}
+              {space.machine && (
+                <span
+                  data-slot="space-machine"
+                  title={`hc machine ${space.machine.name}`}
+                  className="flex-none text-caption text-fg-subtle"
+                >
+                  {space.machine.name}
+                </span>
+              )}
               {space.core && (
                 <span data-slot="space-core" className="flex-none text-caption text-fg-subtle">
                   {space.core}

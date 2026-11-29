@@ -53,6 +53,7 @@ function fakeCore() {
       }
     },
     documents: unused,
+    follow: unused,
     terminal: unused,
     run: unused,
     kill: unused,

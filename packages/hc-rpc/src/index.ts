@@ -156,6 +156,79 @@ export async function readCoreDirectory(
   }
 }
 
+/** `machine.exec` 的一次运行结果：退出码、stdout 与 stderr 的原始字节（线上是 base64）。 */
+export interface CoreMachineExecResult {
+  code: number | null;
+  timedOut: boolean;
+  truncated: boolean;
+  stdout: Buffer;
+  stderr: Buffer;
+}
+
+export interface CoreMachineExecRequest {
+  argv: readonly string[];
+  cwd?: string | null;
+  env?: Readonly<Record<string, string>>;
+  /** 在另一台已连接机器上运行（`machine.name`）；省略时在本 core 上运行。 */
+  on?: string;
+  /** 秒；core 的默认 60，最多 600。 */
+  timeoutSeconds?: number;
+}
+
+const EXEC_TIMEOUT_MS = 70_000;
+const MAX_EXEC_STDOUT_BYTES = 8 * 1024 * 1024;
+
+function decodeBase64(value: unknown): Buffer {
+  if (typeof value !== "string") throw new Error("Invalid machine.exec reply.");
+  const buffer = Buffer.from(value, "base64");
+  if (buffer.length > MAX_EXEC_STDOUT_BYTES) throw new Error("machine.exec output exceeds limit.");
+  return buffer;
+}
+
+/**
+ * 在 core 本机或另一台已连接机器上跑一个程序（`machine.exec`）：不经终端、返回退出码和原始输出。
+ * 远端仓库投影用它跑只读 git 和目录检查（SIGO-200）。核对过 core 身份才发送。
+ */
+export async function execCoreProgram(
+  path: string,
+  coreId: string,
+  exec: CoreMachineExecRequest,
+  signal: AbortSignal,
+): Promise<CoreMachineExecResult> {
+  const socket = createConnection({
+    path,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(EXEC_TIMEOUT_MS)]),
+  });
+  const reader = new CoreReader(socket);
+  try {
+    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    socket.write(
+      request(2, "machine.exec", {
+        argv: [...exec.argv],
+        ...(exec.cwd !== undefined && { cwd: exec.cwd }),
+        ...(exec.env && { env: exec.env }),
+        ...(exec.on && { on: exec.on }),
+        ...(exec.timeoutSeconds !== undefined && { timeout: exec.timeoutSeconds }),
+      }) + "\n",
+    );
+    const result: unknown = readReply(await reader.line(), 2);
+    if (typeof result !== "object" || result === null || !("code" in result)) {
+      throw new Error("Invalid machine.exec reply.");
+    }
+    const { code, stdout, stderr, timed_out, truncated } = result as Record<string, unknown>;
+    if (code !== null && typeof code !== "number") throw new Error("Invalid machine.exec reply.");
+    return {
+      code: code ?? null,
+      timedOut: timed_out === true,
+      truncated: truncated === true,
+      stdout: decodeBase64(stdout ?? ""),
+      stderr: decodeBase64(stderr ?? ""),
+    };
+  } finally {
+    socket.destroy();
+  }
+}
+
 /** 单个终端的事实（`terminal.get`）；不存在时返回 undefined。 */
 export async function readCoreTerminal(
   path: string,
@@ -189,6 +262,11 @@ export interface CoreRunRequest {
   name: string | null;
   labels: Readonly<Record<string, string>>;
   keep: boolean;
+  /**
+   * 在另一台已连接机器上起终端（SIGO-200）：给出 `machine.name`，core 返回
+   * `machine/t7` 形式的地址。省略时在本 core 上起。
+   */
+  on?: string;
 }
 
 /**
@@ -215,6 +293,7 @@ export async function runCoreTerminal(
       keep: run.keep,
       no_parent: true,
       no_notify: true,
+      ...(run.on && { on: run.on }),
     };
     let result: unknown;
     try {
@@ -500,7 +579,9 @@ export async function callCoreDocument(
   path: string,
   coreId: string,
   method: "doc.get" | "doc.set",
-  params: { name: string } | { name: string; version: number; value: object },
+  params:
+    | { name: string; on?: string }
+    | { name: string; version: number; value: object; on?: string },
   signal: AbortSignal,
 ): Promise<
   | {
@@ -664,7 +745,6 @@ async function* readViewer(
       !Number.isInteger(result.channel) ||
       result.channel < 1 ||
       result.channel > 0xffffffff ||
-      (!active && (!("resize_notifications" in result) || result.resize_notifications !== true)) ||
       !("terminal" in result) ||
       typeof result.terminal !== "object" ||
       result.terminal === null ||
@@ -675,6 +755,18 @@ async function* readViewer(
 
     if (result.terminal.address !== address) return;
     const channel = result.channel;
+    // 旧 core 和经 `hc machine` 转发的远端核心不理解 resize 通知（`resize_notifications: false`）。
+    // 观察流仍可用：先按 attach 回复里的尺寸给一次尺寸，再收画面字节（SIGO-200）。
+    let hasGrid = false;
+    if (!active && (!("resize_notifications" in result) || result.resize_notifications !== true)) {
+      const cols = "cols" in result.terminal ? result.terminal.cols : undefined;
+      const rows = "rows" in result.terminal ? result.terminal.rows : undefined;
+      if (typeof cols === "number" && typeof rows === "number" && cols > 0 && rows > 0) {
+        clearTimeout(timeout);
+        hasGrid = true;
+        yield { kind: "resize", cols, rows };
+      }
+    }
     active?.onReady((command) => {
       if (signal.aborted || !socket.writable || socket.writableLength > 65536) return false;
       if (command.kind === "data") {
@@ -687,7 +779,6 @@ async function* readViewer(
       }
       return true;
     });
-    let hasGrid = false;
     for (let message = await reader.frame(); message; message = await reader.frame()) {
       if (message.channel !== channel) throw new Error("Unexpected core channel.");
       if (message.kind === CLOSE) return;

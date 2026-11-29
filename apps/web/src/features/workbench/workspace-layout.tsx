@@ -485,6 +485,13 @@ function CoreWorkspace({
           onClose={cancelCreating}
         />
       )}
+      {core.machine && core.machine.state !== "connected" && (
+        <Alert variant="destructive" data-slot="machine-disconnected">
+          <AlertDescription>
+            {core.machine.name} 连接中断，正在重连；恢复后自动补读最新布局。
+          </AlertDescription>
+        </Alert>
+      )}
       {layout.isPending && (
         <p role="status" className="workspace-empty">
           正在读取布局…

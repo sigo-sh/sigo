@@ -197,7 +197,7 @@ test("create-terminal 经 launcher 新建 worktree：新终端开在新工作树
       kill: async () => {},
     },
     {
-      projector,
+      projectorFor: () => projector,
       cwds: () =>
         new Map([
           ["t1", main],

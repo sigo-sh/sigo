@@ -346,7 +346,7 @@ export interface TerminalLauncher {
    * 工作树入口打开一个已有检出但还没有 Space 时，标识是那个检出目录，环境必须核对它仍然存在；
    * 标识不属于该 Space 所在仓库（或 Space 没有仓库却给了标识）时返回 undefined。
    */
-  cwd(space: Space | undefined, worktree: string | null): Promise<string | undefined>;
+  cwd(space: Space | undefined, worktree: string | null): Promise<string | null | undefined>;
   /** 客户端给的新 Space 启动目录（通常是焦点终端的实际 cwd）；不可用时返回 undefined，退回主目录。 */
   folder?(folder: string): Promise<string | undefined>;
   /**
@@ -357,10 +357,13 @@ export interface TerminalLauncher {
     base: string,
     request: NewWorktree,
   ): Promise<{ cwd: string } | { rejected: WorktreeRejection }>;
-  /** 起终端，返回地址和实际启动目录（写进 Space 的 folder）。 */
+  /**
+   * 起终端，返回地址和实际启动目录（写进 Space 的 folder）。`cwd` 为 null 时由目标 core 决定
+   * （`hc machine` 目标用它落到那台机器自己的主目录，SIGO-200）。
+   */
   run(request: {
     argv: string[];
-    cwd: string;
+    cwd: string | null;
     labels: Record<string, string>;
   }): Promise<{ address: string; cwd: string }>;
   kill(address: string): Promise<void>;
@@ -419,7 +422,7 @@ export async function createTerminal(
   if (cwd === undefined) return { kind: "rejected", reason: "worktree" };
   if (intent.newWorktree) {
     // 新 worktree 只能建在 Space 所在仓库上：没有仓库（worktree 为 null，cwd 是主目录）时拒绝。
-    if (intent.worktree === null) return { kind: "rejected", reason: "worktree" };
+    if (intent.worktree === null || cwd === null) return { kind: "rejected", reason: "worktree" };
     const added = await launcher.addWorktree(cwd, intent.newWorktree);
     if ("rejected" in added) return { kind: "rejected", reason: `worktree-${added.rejected}` };
     cwd = added.cwd;

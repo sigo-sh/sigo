@@ -1,0 +1,255 @@
+// 从同一工作台接续 `hc machine` 上的 Spaces（SIGO-200）：目标机的共享布局、标签和终端经本机 core 的
+// `machine/` 前缀路由；同一目标经多条入口发现时只显示一次；断线显示状态，恢复后补读最新布局。
+// 默认用协议夹具（没有 SIGO_TEST_HC 也跑）。真实 core 没有预先添加的机器目标，这里只覆盖夹具场景。
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+
+let root: string | undefined;
+let local: LocalEnvironment | undefined;
+const cores: Awaited<ReturnType<typeof startCore>>[] = [];
+
+test.afterEach(async () => {
+  await cleanUp(
+    () => local?.dispose(),
+    () => Promise.allSettled(cores.splice(0).map((core) => core.stop())),
+    () => root && rmSync(root, { recursive: true, force: true }),
+  );
+  local = undefined;
+  root = undefined;
+});
+
+type Loose = Record<string, any>;
+
+function pane(id: string, terminal: string): Loose {
+  return { id, type: "block", content: { terminal } };
+}
+
+function space(id: string, name: string, terminal: string, folder: string): Loose {
+  return {
+    id,
+    name,
+    folder,
+    tabs: [
+      {
+        id: `tb-${id}`,
+        name: `${name}标签`,
+        root: { id: `g-${id}`, type: "row", children: [pane(`p-${id}`, terminal)] },
+      },
+    ],
+  };
+}
+
+const rowNamed = (page: Page, name: string) =>
+  page
+    .locator('[data-slot="sidebar-spaces"]')
+    .locator('[data-slot="space-row"]')
+    .filter({ hasText: name });
+
+async function coreIds(page: Page) {
+  return page.evaluate(async () => {
+    const response = await fetch("/api/terminals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const directory = (await response.json()) as {
+      cores: { coreId: string; machine?: { name: string; state: string } }[];
+    };
+    return directory.cores;
+  });
+}
+
+async function readMachineDocument(socketPath: string, machine: string) {
+  return (await layoutRpc(socketPath, "doc.get", { on: machine })).result as {
+    version: number;
+    value: Loose;
+  };
+}
+
+test("同一台 hc machine 经两条入口发现只显示一次；打开的是目标机上的 Space、标签和终端", async ({
+  page,
+}) => {
+  test.skip(Boolean(process.env.SIGO_TEST_HC), "机器目标只在协议夹具里预置。");
+  root = mkdtempSync("/tmp/hbds-machine-spaces-");
+  const machineDoc = {
+    version: 1,
+    value: {
+      spaces: [space("sp-remote", "远端", "t1", "/srv/app")],
+    },
+  };
+  const core = await startCore(join(root, "core-a"), "probe-a", join(root, "core-a.sock"), {
+    machines: [
+      {
+        name: "tx",
+        id: "machine-tx",
+        document: machineDoc,
+        terminals: [{ address: "t1", name: "远端 shell", cwd: "/srv/app" }],
+      },
+      // 同一台机器经另一个名字再发现一次：永久 id 相同，必须归并成一条。
+      {
+        name: "tx-alias",
+        id: "machine-tx",
+        terminals: [{ address: "t9", name: "alias shell", cwd: "/srv/app" }],
+      },
+    ],
+  });
+  cores.push(core);
+  await layoutRpc(core.socketPath, "doc.set", {
+    version: 0,
+    value: { spaces: [space("sp-local", "本地", "t7", "/local")] },
+  });
+  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+
+  // 同一目标只出现一次：两台机器名里只有 tx 的 Space 行，目录里也只有一条机器 core。
+  await expect(rowNamed(page, "远端")).toHaveCount(1);
+  await expect(rowNamed(page, "本地")).toHaveCount(1);
+  await expect(rowNamed(page, "远端").locator('[data-slot="space-machine"]')).toHaveText("tx");
+  const directory = await coreIds(page);
+  expect(directory.filter(({ machine }) => machine)).toHaveLength(1);
+  expect(directory.find(({ machine }) => machine)?.machine).toMatchObject({
+    name: "tx",
+    state: "connected",
+  });
+
+  // 打开目标机的 Space：标签和窗格都来自远端布局，终端经本机 core 的 `tx/t1` 前缀接上。
+  await rowNamed(page, "远端").click();
+  const tabBar = page.getByRole("region", { name: "标签栏" });
+  await expect(tabBar.getByRole("tab", { name: "远端标签" })).toBeVisible();
+  await expect(page.locator('[data-slot="pane-card"]')).toContainText("远端 shell");
+});
+
+test("两台机器上相同路径、同名 Space 和相同布局 ID 各自独立", async ({ page }) => {
+  test.skip(Boolean(process.env.SIGO_TEST_HC), "机器目标只在协议夹具里预置。");
+  root = mkdtempSync("/tmp/hbds-machine-same-");
+  const shared = (terminal: string) => ({
+    spaces: [space("sp-same", "同名", terminal, "/srv/app")],
+  });
+  const core = await startCore(join(root, "core-a"), "probe-a", join(root, "core-a.sock"), {
+    machines: [
+      {
+        name: "alpha",
+        id: "machine-alpha",
+        document: { version: 1, value: shared("t1") },
+        terminals: [{ address: "t1", name: "alpha shell", cwd: "/srv/app" }],
+      },
+      {
+        name: "beta",
+        id: "machine-beta",
+        document: { version: 1, value: shared("t1") },
+        terminals: [{ address: "t1", name: "beta shell", cwd: "/srv/app" }],
+      },
+    ],
+  });
+  cores.push(core);
+  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+
+  // 同名 Space 分属两台机器：两行都在，各自带机器名。
+  const rows = rowNamed(page, "同名");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "alpha" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "beta" })).toHaveCount(1);
+
+  const panes = page.locator('[data-slot="pane-card"]');
+  await rows.filter({ hasText: "alpha" }).click();
+  await expect(panes).toContainText("alpha shell");
+  await rows.filter({ hasText: "beta" }).click();
+  await expect(panes).toContainText("beta shell");
+});
+
+test("在目标机新建 Space：终端与 folder 落在目标机，本机布局不被写入", async ({ page }) => {
+  test.skip(Boolean(process.env.SIGO_TEST_HC), "机器目标只在协议夹具里预置。");
+  root = mkdtempSync("/tmp/hbds-machine-create-");
+  const core = await startCore(join(root, "core-a"), "probe-a", join(root, "core-a.sock"), {
+    machines: [
+      {
+        name: "tx",
+        id: "machine-tx",
+        document: { version: 1, value: { spaces: [space("sp-remote", "远端", "t1", "/srv/app")] } },
+        terminals: [{ address: "t1", name: "远端 shell", cwd: "/srv/app" }],
+        exec: ({ argv }) =>
+          argv[0] === "test" && argv[1] === "-d" && argv[2] === "/srv/app"
+            ? { code: 0 }
+            : { code: 1 },
+      },
+    ],
+  });
+  cores.push(core);
+  await layoutRpc(core.socketPath, "doc.set", {
+    version: 0,
+    value: { spaces: [space("sp-local", "本地", "t7", "/local")] },
+  });
+  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+  await rowNamed(page, "远端").click();
+
+  await page.getByRole("button", { name: "在这台机器新建 Space" }).click();
+
+  // 目标机文档多了一个 Space，folder 是远端解析出的实际目录；终端地址是目标机自己的 t2。
+  await expect
+    .poll(async () => (await readMachineDocument(core.socketPath, "tx")).value.spaces.length, {
+      timeout: 10_000,
+    })
+    .toBe(2);
+  const document = await readMachineDocument(core.socketPath, "tx");
+  const created = document.value.spaces.find(({ id }: { id: string }) => id !== "sp-remote");
+  expect(created.folder).toBe("/srv/app");
+  expect(created.tabs[0].root.children[0].content.terminal).toBe("t2");
+  expect(core.machineAddresses?.("tx")).toEqual(["t1", "t2"]);
+
+  // 本机 core 的共享布局没有多出 Space：新建只发生在目标机。
+  const localDocument = (await layoutRpc(core.socketPath, "doc.get")).result as {
+    value: Loose;
+  };
+  expect(localDocument.value.spaces.map(({ id }: { id: string }) => id)).toEqual(["sp-local"]);
+  await expect(rowNamed(page, "远端")).toHaveCount(1);
+  expect((await coreIds(page)).find(({ machine }) => machine)?.machine?.name).toBe("tx");
+});
+
+test("目标断开时显示连接状态；恢复后补读断线期间在目标机上写入的布局", async ({ page }) => {
+  test.skip(Boolean(process.env.SIGO_TEST_HC), "机器目标只在协议夹具里预置。");
+  root = mkdtempSync("/tmp/hbds-machine-reconnect-");
+  const core = await startCore(join(root, "core-a"), "probe-a", join(root, "core-a.sock"), {
+    machines: [
+      {
+        name: "tx",
+        id: "machine-tx",
+        document: { version: 1, value: { spaces: [space("sp-remote", "远端", "t1", "/srv/app")] } },
+        terminals: [{ address: "t1", name: "远端 shell", cwd: "/srv/app" }],
+      },
+    ],
+  });
+  cores.push(core);
+  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+  await rowNamed(page, "远端").click();
+  await expect(rowNamed(page, "远端")).toBeVisible();
+
+  core.setMachineState?.("tx", "unreachable", Date.now() - 120_000);
+  await expect(
+    page.locator('[data-slot="space-machine-status"][data-target="tx"]'),
+  ).toHaveAttribute("data-state", "unreachable");
+  await expect(page.locator('[data-slot="machine-disconnected"]')).toBeVisible();
+
+  // 断线期间远端被别的客户端改名：恢复后不需要刷新，布局轮询补读最新文档。
+  core.writeMachineDocument?.("tx", {
+    spaces: [space("sp-remote", "恢复后", "t1", "/srv/app")],
+  });
+  core.setMachineState?.("tx", "connected", null);
+
+  await expect(page.locator('[data-slot="space-machine-status"][data-target="tx"]')).toHaveCount(
+    0,
+    { timeout: 15_000 },
+  );
+  await expect(rowNamed(page, "恢复后")).toBeVisible({ timeout: 15_000 });
+});

@@ -4,6 +4,7 @@ export type {
   CoreDocuments,
   CoreFeed,
   CoreGrid,
+  CoreMachineTarget,
   CoreRunRequest,
   CoreSession,
   CoreSubscriptionMessage,
@@ -43,6 +44,7 @@ export {
   RepositoryProjector,
   type RepositoryProjectorOptions,
 } from "./infrastructure/repository-projection.ts";
+export { RemoteRepositoryProjector } from "./infrastructure/remote-repository-projection.ts";
 export {
   worktreeTarget,
   type NewWorktreeRequest,

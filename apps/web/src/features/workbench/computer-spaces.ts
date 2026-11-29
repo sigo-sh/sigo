@@ -9,6 +9,14 @@ import type { LayoutView } from "./layout-api.ts";
 // SIGO-198 起只列共享布局里的真实 Space，并按各 Space 实际所在的检出归组：关联工作树的 Space 缩进在
 // 该仓库第一个主检出 Space 下（与 Herdr App 的 ordered() 同一规则），磁盘上没有 Space 的工作树不出现。
 
+/** 一个 `hc machine` 目标在侧栏里的展示：机器名、连接状态和断开时刻（SIGO-200）。 */
+export interface SpaceMachine {
+  name: string;
+  state: string;
+  since: number | null;
+  why: string | null;
+}
+
 export interface ComputerSpace {
   coreId: string;
   spaceId: string;
@@ -16,6 +24,8 @@ export interface ComputerSpace {
   name: string;
   /** 同名 Space 出现在别的 core 里时附上的 core 展示名，否则为空。 */
   core: string | undefined;
+  /** Space 所在的 `hc machine` 目标；本机 core 上为空。 */
+  machine?: SpaceMachine | undefined;
   /** Space 所在仓库和检出的摘要；环境没算出仓库时为空，只显示名字。 */
   repository?: SpaceRepository | undefined;
   /** Space 的启动目录；仓库投影暂时算不出时，工作树入口用它认出 Space 落在哪个检出（SIGO-199 review K4）。 */
@@ -106,6 +116,14 @@ export function computerSpaces(
         spaceId: space.id,
         name: spaceDisplayName(space, index),
         core: undefined,
+        machine: core.machine
+          ? {
+              name: core.machine.name,
+              state: core.machine.state,
+              since: core.machine.since,
+              why: core.machine.why,
+            }
+          : undefined,
         repository: spaceRepository(layouts[coreIndex]?.repositories?.[space.id]),
         folder: typeof space.folder === "string" && space.folder.trim() ? space.folder : undefined,
         nested: false,
@@ -118,11 +136,12 @@ export function computerSpaces(
   const coresByName = new Map<string, Set<string>>();
   for (const { name, coreId } of rows)
     coresByName.set(name, (coresByName.get(name) ?? new Set()).add(coreId));
-  return rows.map(({ coreId, spaceId, name, repository, folder, nested }) => ({
+  return rows.map(({ coreId, spaceId, name, machine, repository, folder, nested }) => ({
     coreId,
     spaceId,
     name,
     core: (coresByName.get(name)?.size ?? 0) > 1 ? coreNames.get(coreId) : undefined,
+    machine,
     repository,
     folder,
     nested,

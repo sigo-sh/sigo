@@ -40,14 +40,40 @@ export const terminalSchema: z.ZodObject<{
   finishedAt: z.number().int().nonnegative().nullable().optional(),
 });
 
+/**
+ * 一个 `hc machine` 目标（SIGO-200）：远端 core 的永久身份、本机 core 对它的称呼和连接状态。
+ * 本机 core 没有这一项。
+ */
+export const coreMachineSchema: z.ZodObject<{
+  id: z.ZodString;
+  name: z.ZodString;
+  state: z.ZodString;
+  since: z.ZodNullable<z.ZodNumber>;
+  why: z.ZodNullable<z.ZodString>;
+  host: z.ZodNullable<z.ZodString>;
+  version: z.ZodNullable<z.ZodString>;
+}> = z.object({
+  id: referencePart,
+  name: z.string().min(1).max(256),
+  state: z.string().min(1).max(32),
+  since: z.number().int().nonnegative().nullable(),
+  why: z.string().max(4096).nullable(),
+  host: z.string().max(256).nullable(),
+  version: z.string().max(64).nullable(),
+});
+export type TerminalMachine = z.infer<typeof coreMachineSchema>;
+
 export const coreDirectorySchema: z.ZodObject<{
   coreId: z.ZodString;
   name: z.ZodDefault<z.ZodString>;
+  machine: z.ZodOptional<typeof coreMachineSchema>;
   terminals: z.ZodArray<typeof terminalSchema>;
 }> = z.object({
   coreId: referencePart,
-  /** core 的展示名（socket 文件名）；同一台电脑上出现同名 Space 时用它区分，界面不显示 coreId。 */
+  /** core 的展示名（socket 文件名或机器名）；同一台电脑上出现同名 Space 时用它区分，界面不显示 coreId。 */
   name: z.string().max(256).default(""),
+  /** 远端 `hc machine` 目标；本机 core 不带。 */
+  machine: coreMachineSchema.optional(),
   terminals: z.array(terminalSchema),
 });
 
