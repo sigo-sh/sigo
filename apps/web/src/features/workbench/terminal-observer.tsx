@@ -1,3 +1,4 @@
+import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
 import { mountTerminalView, type TerminalEngine, type TerminalView } from "@sigo/terminal-view";
 import type {
   ControlHolder,
@@ -38,6 +39,7 @@ import {
   saveViewportPreference,
 } from "../settings/viewport-preferences.ts";
 import { useCoreLink } from "./core-link.ts";
+import { hostTerminalRenderer } from "./gpu-terminal.ts";
 import {
   hostTerminalRoute,
   noteMainProcessOutput,
@@ -585,6 +587,7 @@ export function TerminalObserver({
       engine: TerminalEngine,
       grid: TerminalGrid,
       model?: ScreenMirror,
+      renderer?: TerminalRenderer,
     ) {
       const { look, theme, fontFamily } = currentTerminalLook();
       const view = mountTerminalView(element, {
@@ -593,6 +596,7 @@ export function TerminalObserver({
         appearance: { fontSize: currentFontSize(), fontFamily, theme },
         label: "终端输入",
         ...(model && { model }),
+        ...(renderer && { renderer }),
       });
       viewer.look = look;
       // 视口留白（终端画布外的边距和横向滚动区）跟画布同底。
@@ -653,11 +657,14 @@ export function TerminalObserver({
       element: HTMLDivElement,
       engine: TerminalEngine,
       route: HostTerminalRoute,
+      renderer: TerminalRenderer | undefined,
     ) {
       const mirror = new ScreenMirror();
       const stop = route.observe({ coreId, address }, mirror, {
-        frame(frame) {
+        frame(frame, _bytes, buffer) {
           if (signal.aborted) return;
+          // 新渲染器开着：同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
+          renderer?.pushFrame(buffer);
           const grid = mirror.getDimensions();
           const terminal = viewer.terminal;
           if (frame.kind === "size") {
@@ -670,7 +677,7 @@ export function TerminalObserver({
           if (terminal) terminal.refresh();
           else {
             setGrid(grid);
-            mount(element, engine, grid, mirror);
+            mount(element, engine, grid, mirror, renderer);
           }
           if (echoed.length) requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
           painted();
@@ -683,7 +690,14 @@ export function TerminalObserver({
           endConnection();
         },
       });
-      signal.addEventListener("abort", stop, { once: true });
+      signal.addEventListener(
+        "abort",
+        () => {
+          stop();
+          renderer?.dispose();
+        },
+        { once: true },
+      );
     }
 
     async function observe(element: HTMLDivElement) {
@@ -691,7 +705,12 @@ export function TerminalObserver({
       if (signal.aborted) return;
       const host = await hostTerminalRoute(client.target.via === "local");
       if (signal.aborted) return;
-      if (host) observeHost(element, engine, host);
+      const renderer = host ? await hostTerminalRenderer() : undefined;
+      if (signal.aborted) {
+        renderer?.dispose();
+        return;
+      }
+      if (host) observeHost(element, engine, host, renderer);
       let hiddenBytes = 0;
       let hiddenSince = 0;
       // 建流后的回放（长历史）不计入后台输出量：预热的隐藏窗格一建流就会收到整段历史。

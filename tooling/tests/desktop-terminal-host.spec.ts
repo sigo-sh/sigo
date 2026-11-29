@@ -176,3 +176,144 @@ test("开关打开时终端画面由 Host 的差分提供，与关闭时一致�
   expect(shots.on?.["desktop-probe"]).toBe(shots.off?.["desktop-probe"]);
   expect(shots.on?.palette).toBe(shots.off?.palette);
 });
+
+/** 终端画面元素实际上屏的截图（PNG）；连续两次一样才算画稳了（新渲染器在 Worker 里异步加载字体后会重画）。 */
+async function stableScreen(page: Page) {
+  const screen = page
+    .getByRole("region", { name: "终端画面" })
+    .first()
+    .locator("[data-terminal-view] > :first-child")
+    .first();
+  await expect(screen).toBeVisible({ timeout: 15_000 });
+  let previous: Buffer | undefined;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    await page.waitForTimeout(250);
+    const current = await screen.screenshot();
+    if (previous?.equals(current)) return current;
+    previous = current;
+  }
+  throw new Error("终端画面一直在变。");
+}
+
+/** 两张同尺寸截图的差异（在页面里解码比较）：像素差（RGB 最大通道）超过 48 的比例与平均差。 */
+async function pixelDifference(page: Page, left: Buffer, right: Buffer) {
+  return page.evaluate(
+    async ([a, b]) => {
+      const decode = async (base64: string) => {
+        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("取不到 2d 上下文");
+        context.drawImage(bitmap, 0, 0);
+        return context.getImageData(0, 0, bitmap.width, bitmap.height);
+      };
+      const [first, second] = await Promise.all([decode(a), decode(b)]);
+      if (first.width !== second.width || first.height !== second.height)
+        return { sameSize: false, strong: 1, mean: 255 };
+      let strong = 0;
+      let total = 0;
+      for (let index = 0; index < first.data.length; index += 4) {
+        let worst = 0;
+        for (let channel = 0; channel < 3; channel++)
+          worst = Math.max(
+            worst,
+            Math.abs((first.data[index + channel] ?? 0) - (second.data[index + channel] ?? 0)),
+          );
+        total += worst;
+        if (worst > 48) strong++;
+      }
+      const pixels = first.width * first.height;
+      return { sameSize: true, strong: strong / pixels, mean: total / pixels };
+    },
+    [left.toString("base64"), right.toString("base64")] as const,
+  );
+}
+
+test("Rust 渲染器开关打开时，探针终端画面与现有渲染器并排一致 @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
+    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
+  );
+  test.setTimeout(90_000);
+  root = mkdtempSync("/tmp/hbth-");
+  const base = root;
+  const env = {
+    HOME: base,
+    PATH: process.env.PATH ?? "",
+    XDG_RUNTIME_DIR: base,
+    XDG_CONFIG_HOME: base,
+    XDG_STATE_HOME: base,
+    XDG_DATA_HOME: base,
+    XDG_CACHE_HOME: base,
+    HC_SOCKET: join(base, "herdr-core", "default.sock"),
+  };
+  const run = (...args: string[]) =>
+    execFileSync(hc!, args, { env, cwd: base, encoding: "utf8", timeout: 10_000 });
+  mkdirSync(join(base, "herdr-core"), { mode: 0o700 });
+  run("server", "start");
+  stopCore = () => run("server", "stop");
+  writeFileSync(join(base, "palette.py"), PALETTE);
+  const background = ["run", "--bg", "--no-parent", "--no-notify", "--name"] as const;
+  run(...background, "desktop-probe", "python3", probe, join(base, "probe.sock"));
+  run(...background, "palette", "python3", join(base, "palette.py"));
+
+  app = await launchDesktop(base);
+  const page = await app.firstWindow({ timeout: 10_000 });
+  const evidence = process.env.SIGO_EVIDENCE_DIR;
+  const home = page.url();
+  // 截图时不开开发面板：它浮在终端画面之上，会进截图。
+  await page.evaluate(() => {
+    localStorage.removeItem("sigo:dev-hud");
+    localStorage.setItem("sigo:debug:terminal-host", "on");
+  });
+  const shots: Record<string, Record<string, Buffer>> = {};
+  for (const mode of ["canvas", "wgpu"] as const) {
+    await page.evaluate((wgpu) => {
+      if (wgpu) localStorage.setItem("sigo:debug:terminal-renderer", "wgpu");
+      else localStorage.removeItem("sigo:debug:terminal-renderer");
+    }, mode === "wgpu");
+    await page.reload();
+    shots[mode] = {};
+    for (const name of ["desktop-probe", "palette"]) {
+      await page.goto(home);
+      await page.getByRole("link", { name, exact: true }).click();
+      const shot = await stableScreen(page);
+      shots[mode][name] = shot;
+      if (evidence) writeFileSync(join(evidence, `renderer-${mode}-${name}.png`), shot);
+    }
+  }
+  // 新渲染器在画：开发面板「渲染器」分区有窗格与每帧耗时，没有「不可用」；终端视图里没有 2D 画布，
+  // 上屏的是交给 Worker 的 OffscreenCanvas（主线程不画）。
+  await page.evaluate(() => localStorage.setItem("sigo:dev-hud", "1"));
+  await page.reload();
+  await page.goto(home);
+  await page.getByRole("link", { name: "palette", exact: true }).click();
+  await stableScreen(page);
+  const hud = page.getByRole("complementary", { name: "开发面板" });
+  await expect(hud).toContainText("渲染器");
+  await expect(hud).toContainText(/每帧（到 GPU 做完）\s*\d+\.\d+ ms 均值/);
+  await expect(hud).not.toContainText("不可用");
+  const contexts = await page
+    .getByRole("region", { name: "终端画面" })
+    .first()
+    .locator("canvas")
+    .evaluateAll((canvases: HTMLCanvasElement[]) =>
+      canvases.map((canvas) => {
+        try {
+          return canvas.getContext("2d") === null ? "none" : "2d";
+        } catch {
+          return "offscreen";
+        }
+      }),
+    );
+  expect(contexts).toEqual(["offscreen"]);
+  if (evidence) await page.screenshot({ path: join(evidence, "renderer-wgpu-window.png") });
+  for (const name of ["desktop-probe", "palette"]) {
+    const difference = await pixelDifference(page, shots.canvas![name]!, shots.wgpu![name]!);
+    // 同一套浏览器字体栈光栅、同样的颜色解析：只剩合成取整的零星像素。画错一种颜色或漏画字形会远超这个比例。
+    expect(difference.sameSize, `${name} 两边画面尺寸应相同`).toBe(true);
+    expect(difference.strong, `${name} 明显不同的像素比例`).toBeLessThan(0.005);
+    expect(difference.mean, `${name} 平均像素差`).toBeLessThan(2);
+  }
+});

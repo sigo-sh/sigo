@@ -80,11 +80,11 @@ export async function hostTerminalRoute(local: boolean): Promise<HostTerminalRou
     observe(terminal, mirror, handlers) {
       traffic.subscriptions++;
       return subscribeTerminal(port, terminal, {
-        frame(frame, bytes) {
+        frame(frame, bytes, buffer) {
           traffic.frames++;
           traffic.frameBytes += bytes;
           mirror.apply(frame);
-          handlers.frame(frame, bytes);
+          handlers.frame(frame, bytes, buffer);
         },
         end: (reason) => handlers.end(reason),
       });
