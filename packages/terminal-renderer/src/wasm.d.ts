@@ -18,6 +18,10 @@ export class WebRenderer {
   ): void;
   setTheme(foreground: number, background: number, cursor: number, palette: Uint32Array): void;
   resetGlyphs(): void;
+  /** 登记一个本机字体文件（style：1 粗体、2 斜体）；不是可用字体时抛错。 */
+  addFont(bytes: Uint8Array, family: string, style: number): void;
+  /** 去掉全部本机字体。 */
+  clearFonts(): void;
   /** 换一块按新尺寸建好的画布。 */
   setCanvas(canvas: OffscreenCanvas): void;
   /** 0 实心块、1 竖线、2 下划线。 */

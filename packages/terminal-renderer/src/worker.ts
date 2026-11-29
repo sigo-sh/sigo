@@ -3,7 +3,12 @@
 import init, { WebRenderer } from "#wasm";
 
 import { rendererRequestSchema } from "./contract.ts";
-import type { RendererEvent, RendererFontFace, RendererLook } from "./contract.ts";
+import type {
+  RendererEvent,
+  RendererFontFace,
+  RendererLocalFont,
+  RendererLook,
+} from "./contract.ts";
 
 /** Worker 全局里用到的部分（包按 DOM lib 编译，不引入 WebWorker lib 以免两套全局类型冲突）。 */
 interface WorkerScope {
@@ -42,6 +47,8 @@ let pendingApplyMs = 0;
 let received = 0;
 let pendingApplied = 0;
 const loadedFonts = new Set<string>();
+/** 设备还没建好时收到的本机字体：建好后再登记。 */
+let pendingLocalFonts: RendererLocalFont[] | undefined;
 
 function post(event: RendererEvent) {
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker 全局的 postMessage 没有 targetOrigin（发回创建它的页面）
@@ -100,6 +107,18 @@ async function loadFonts(faces: readonly RendererFontFace[]) {
   if (renderer && !disposed) {
     renderer.resetGlyphs();
     schedule();
+  }
+}
+
+/** 整组替换本机字体；个别文件不是可用字体时跳过（Rust 侧校验）。 */
+function applyLocalFonts(target: WebRenderer, fonts: readonly RendererLocalFont[]) {
+  target.clearFonts();
+  for (const font of fonts) {
+    try {
+      target.addFont(new Uint8Array(font.data), font.family, font.style);
+    } catch (error) {
+      console.warn(`渲染器跳过本机字体 ${font.family}：`, error);
+    }
   }
 }
 
@@ -179,6 +198,8 @@ async function start(canvas: OffscreenCanvas) {
   }
   pendingCanvas = undefined;
   if (look) applyLook(renderer, look);
+  if (pendingLocalFonts) applyLocalFonts(renderer, pendingLocalFonts);
+  pendingLocalFonts = undefined;
   post({ kind: "ready" });
   schedule();
 }
@@ -223,6 +244,14 @@ scope.addEventListener("message", (event) => {
           fail(error);
         }
       }
+      schedule();
+      return;
+    case "localFonts":
+      if (!renderer) {
+        pendingLocalFonts = request.fonts;
+        return;
+      }
+      applyLocalFonts(renderer, request.fonts);
       schedule();
       return;
     case "dispose":

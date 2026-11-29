@@ -6,6 +6,7 @@
 import { rendererEventSchema } from "./contract.ts";
 import type { RendererEvent, RendererLook, RendererRequest } from "./contract.ts";
 import { pageFontFaces } from "./fonts.ts";
+import { readLocalFonts } from "./local-fonts.ts";
 
 export type { RendererEvent, RendererLook } from "./contract.ts";
 
@@ -29,6 +30,26 @@ export interface TerminalRendererOptions {
   readonly onEvent?: (event: RendererEvent) => void;
   /** 建 Worker；默认用包内的 worker.js。测试从源码跑时传入指向 worker.ts 的工厂。 */
   readonly createWorker?: () => Worker;
+}
+
+/**
+ * 跟踪 devicePixelRatio：窗口拖到另一块 DPR 不同的屏幕、或浏览器缩放时，`(resolution: Ndppx)` 媒体查询
+ * 不再匹配，回调一次并换成新 DPR 的查询。返回停止跟踪的函数。
+ */
+export function watchDevicePixelRatio(onChange: (dpr: number) => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  let query: MediaQueryList | undefined;
+  const listen = () => {
+    query?.removeEventListener("change", changed);
+    query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    query.addEventListener("change", changed);
+  };
+  function changed() {
+    listen();
+    onChange(window.devicePixelRatio || 1);
+  }
+  listen();
+  return () => query?.removeEventListener("change", changed);
 }
 
 export interface TerminalRenderer {
@@ -99,6 +120,7 @@ export function createTerminalRenderer(options: TerminalRendererOptions = {}): T
   }[] = [];
   let fontFamily: string | undefined;
   let fonts: RendererLook["fonts"] = [];
+  let stopWatchingDpr: (() => void) | undefined;
   const queued: { request: RendererRequest; transfer: Transferable[] }[] = [];
   let settle: (status: TerminalRendererStatus) => void = ignoreStatus;
   const status = new Promise<TerminalRendererStatus>((resolve) => {
@@ -172,11 +194,22 @@ export function createTerminalRenderer(options: TerminalRendererOptions = {}): T
     canvas.style.height = `${look.rows * look.cellHeight}px`;
   };
 
+  /** 读本机字体交给 Worker（异步；读完时字体设置已经又变了就丢掉这次结果）。 */
+  const loadLocalFonts = async (family: string) => {
+    const local = await readLocalFonts(family);
+    if (disposed || family !== fontFamily || !local.length) return;
+    send(
+      { kind: "localFonts", fonts: local },
+      local.map((font) => font.data),
+    );
+  };
+
   const configure = (look: TerminalRendererLook) => {
     lastLook = look;
     if (look.fontFamily !== fontFamily) {
       fontFamily = look.fontFamily;
       fonts = pageFontFaces(look.fontFamily);
+      void loadLocalFonts(look.fontFamily);
     }
     placeCanvas(look);
     const { cols: _cols, rows: _rows, ...rest } = look;
@@ -188,6 +221,10 @@ export function createTerminalRenderer(options: TerminalRendererOptions = {}): T
     attach(target) {
       if (container || disposed) throw new Error("渲染器已接过容器");
       container = target;
+      // DPR 变了（跨屏、缩放）：按新 DPR 重定画布像素尺寸并重新光栅，不等视图下一次推外观。
+      stopWatchingDpr = watchDevicePixelRatio((dpr) => {
+        if (lastLook && lastLook.dpr !== dpr) configure({ ...lastLook, dpr });
+      });
       if (lastLook) configure(lastLook);
     },
     configure,
@@ -208,6 +245,7 @@ export function createTerminalRenderer(options: TerminalRendererOptions = {}): T
       if (disposed) return;
       if (worker) post(worker, { kind: "dispose" });
       disposed = true;
+      stopWatchingDpr?.();
       failure = new Error("渲染器已释放");
       settleWaiters();
       worker?.removeEventListener("message", onMessage);

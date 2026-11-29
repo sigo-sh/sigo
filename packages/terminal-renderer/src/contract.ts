@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 // 主线程 ↔ 渲染 Worker 的消息（结构化克隆，两头都按外部输入校验）。React-free、DOM 类型只在运行时判断。
-// 主线程：init 交出画布（OffscreenCanvas 转移），canvas 换画布，look 推外观，frame 转交 Host 的差分帧（ArrayBuffer 转移）。
+// 主线程：init 交出画布（OffscreenCanvas 转移），canvas 换画布，look 推外观，frame 转交 Host 的差分帧（ArrayBuffer 转移），
+// localFonts 交来经 queryLocalFonts 读出的本机字体文件（ArrayBuffer 转移，SIGO-184）。
 // Worker：ready / unavailable（没有 WebGPU 或 wasm 未构建，调用方回退到现有渲染器）/ error（坏帧等终态错误）
 // / rendered（开了 report 时每画一帧报一次耗时，性能门禁与开发面板用）。
 
@@ -68,6 +69,9 @@ const lookSchema: z.ZodObject<
 /** Worker 画一个窗格要的外观。 */
 export type RendererLook = z.infer<typeof lookSchema>;
 
+/** 本机字体文件的上限（单个）：再大的（整套 CJK 字体集合）不进 Worker，交给浏览器字体栈画。 */
+export const LOCAL_FONT_MAX_BYTES: number = 32 * 1024 * 1024;
+
 const offscreenCanvas = z.custom<OffscreenCanvas>(
   (value) => typeof OffscreenCanvas !== "undefined" && value instanceof OffscreenCanvas,
   "须为 OffscreenCanvas",
@@ -76,6 +80,20 @@ const arrayBuffer = z.custom<ArrayBuffer>(
   (value) => value instanceof ArrayBuffer,
   "须为 ArrayBuffer",
 );
+
+/** 一个本机字体文件：族名、样式（1 粗体、2 斜体）与字节。 */
+const localFontSchema: z.ZodObject<
+  { family: z.ZodString; style: z.ZodNumber; data: z.ZodCustom<ArrayBuffer> },
+  z.core.$strict
+> = z.strictObject({
+  family: z.string().min(1).max(256),
+  style: z.number().int().min(0).max(3),
+  data: arrayBuffer.refine(
+    (buffer) => buffer.byteLength > 0 && buffer.byteLength <= LOCAL_FONT_MAX_BYTES,
+    "字体文件为空或过大",
+  ),
+});
+export type RendererLocalFont = z.infer<typeof localFontSchema>;
 
 export const rendererRequestSchema: z.ZodDiscriminatedUnion<
   [
@@ -89,6 +107,10 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
     >,
     z.ZodObject<{ kind: z.ZodLiteral<"look">; look: typeof lookSchema }, z.core.$strict>,
     z.ZodObject<{ kind: z.ZodLiteral<"frame">; frame: z.ZodCustom<ArrayBuffer> }, z.core.$strict>,
+    z.ZodObject<
+      { kind: z.ZodLiteral<"localFonts">; fonts: z.ZodArray<typeof localFontSchema> },
+      z.core.$strict
+    >,
     z.ZodObject<{ kind: z.ZodLiteral<"dispose"> }, z.core.$strict>,
   ]
 > = z.discriminatedUnion("kind", [
@@ -97,6 +119,8 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
   z.strictObject({ kind: z.literal("canvas"), canvas: offscreenCanvas }),
   z.strictObject({ kind: z.literal("look"), look: lookSchema }),
   z.strictObject({ kind: z.literal("frame"), frame: arrayBuffer }),
+  // 整组替换：Worker 先清掉之前登记的本机字体再逐个登记。
+  z.strictObject({ kind: z.literal("localFonts"), fonts: z.array(localFontSchema).max(32) }),
   z.strictObject({ kind: z.literal("dispose") }),
 ]);
 export type RendererRequest = z.infer<typeof rendererRequestSchema>;

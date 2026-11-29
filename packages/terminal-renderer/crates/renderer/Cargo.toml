@@ -11,6 +11,11 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
+# 字体栈（SIGO-184）：rustybuzz 整形（连字、组合字符），swash 光栅（灰阶覆盖度、彩色位图/COLR 字形）。
+rustybuzz = { version = "0.20", default-features = false, features = ["std"] }
+swash = "0.2"
+# 每帧每格都要查的表（字体解析、图集、整形缓存）用 FxHash：比默认的 SipHash 快几倍，键不来自攻击者。
+rustc-hash = "2"
 # webgpu 只在 wasm 上生效；metal 只在 Apple 平台生效（原生形态，SIGO-190）。WebGL2 回退由 SIGO-187 加。
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "webgpu", "metal"] }
 

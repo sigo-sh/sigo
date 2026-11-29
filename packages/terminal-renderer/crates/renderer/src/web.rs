@@ -1,20 +1,19 @@
 //! wasm 形态：在 Worker 里用 WebGPU 画 OffscreenCanvas（ADR-0018）。JS 侧见 `src/worker.ts`。
 //!
-//! 字形由同一 Worker 里的另一块 OffscreenCanvas 2D 光栅（与现有 CanvasRenderer 同一套浏览器字体栈），
-//! 每个字形只光栅一次，读回覆盖度后进图集。
+//! 字形由 Rust 字体栈整形、光栅（[`crate::font`]，SIGO-184：内置 JetBrains Mono + 主线程经 `queryLocalFonts`
+//! 交来的本机字体，几何字形按格子画）；字体栈里没有的字素簇（中日韩、彩色 emoji、读不到字节的本机字体）
+//! 由同一 Worker 里的 OffscreenCanvas 2D 用浏览器字体栈光栅，读回后进图集（彩色的进彩色页）。
 
 use js_sys::{Function, Object, Promise, Reflect};
 use wasm_bindgen::prelude::*;
 use web_sys::{OffscreenCanvas, OffscreenCanvasRenderingContext2d};
 
-use crate::atlas::{Atlas, GlyphStyle, Rasterizer};
+use crate::atlas::{Atlas, Bitmap, GlyphStyle, Rasterizer};
 use crate::color::{Rgb, Theme};
+use crate::font::{FontStack, premultiply};
 use crate::gpu::{GpuRenderer, request_device};
 use crate::grid::{Applied, Grid};
 use crate::scene::{CursorLook, CursorStyle, Inputs, Metrics, Scene};
-
-/// 图集边长（单通道 2048² = 4 MiB）：ASCII 四种样式在 2x DPR 下只用到很小一角。
-const ATLAS_SIZE: u32 = 2048;
 
 fn js_error(message: impl std::fmt::Display) -> JsError {
     JsError::new(&message.to_string())
@@ -157,18 +156,31 @@ impl CanvasRasterizer {
     }
 }
 
+/// 白字画出来的像素是不是彩色的（emoji）：有不透明像素的颜色明显不是白色。
+fn is_colored(rgba: &[u8]) -> bool {
+    rgba.as_chunks::<4>().0.iter().any(|pixel| {
+        let [r, g, b, a] = *pixel;
+        a > 32 && (r.min(g).min(b) < 224)
+    })
+}
+
 impl Rasterizer for CanvasRasterizer {
-    fn rasterize(&mut self, text: &str, style: GlyphStyle, width: u16, height: u16) -> Vec<u8> {
-        let (width, height) = (u32::from(width), u32::from(height));
-        let empty = vec![0u8; (width * height) as usize];
-        if self.canvas.width() < width || self.canvas.height() < height {
-            self.canvas.set_width(self.canvas.width().max(width));
-            self.canvas.set_height(self.canvas.height().max(height));
+    fn rasterize(
+        &mut self,
+        text: &str,
+        style: GlyphStyle,
+        width: u16,
+        height: u16,
+    ) -> Option<Bitmap> {
+        let (w, h) = (u32::from(width), u32::from(height));
+        if self.canvas.width() < w || self.canvas.height() < h {
+            self.canvas.set_width(self.canvas.width().max(w));
+            self.canvas.set_height(self.canvas.height().max(h));
         }
         let context = &self.context;
         let dpr = f64::from(self.dpr);
         let _ = context.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
-        context.clear_rect(0.0, 0.0, f64::from(width), f64::from(height));
+        context.clear_rect(0.0, 0.0, f64::from(w), f64::from(h));
         // 与 CanvasRenderer 相同：画布按 DPR 缩放，字体按 CSS 像素，基线在格内 baseline 处。
         let _ = context.set_transform(dpr, 0.0, 0.0, dpr, 0.0, 0.0);
         let italic = if style.italic() { "italic " } else { "" };
@@ -180,22 +192,35 @@ impl Rasterizer for CanvasRasterizer {
         context.set_text_baseline("alphabetic");
         context.set_text_align("left");
         context.set_fill_style_str("#ffffff");
-        if context
+        context
             .fill_text(text, 0.0, f64::from(self.baseline))
-            .is_err()
-        {
-            return empty;
-        }
-        let Ok(image) = context.get_image_data(0.0, 0.0, f64::from(width), f64::from(height))
-        else {
-            return empty;
+            .ok()?;
+        let image = context
+            .get_image_data(0.0, 0.0, f64::from(w), f64::from(h))
+            .ok()?;
+        let mut rgba = image.data().0;
+        let color = is_colored(&rgba);
+        let data = if color {
+            premultiply(&mut rgba);
+            rgba
+        } else {
+            rgba.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|pixel| pixel[3])
+                .collect()
         };
-        let rgba = image.data().0;
-        rgba.as_chunks::<4>()
-            .0
-            .iter()
-            .map(|pixel| pixel[3])
-            .collect()
+        if !color && data.iter().all(|alpha| *alpha == 0) {
+            return None;
+        }
+        Some(Bitmap {
+            width,
+            height,
+            left: 0,
+            top: 0,
+            color,
+            data,
+        })
     }
 }
 
@@ -208,6 +233,7 @@ pub struct WebRenderer {
     grid: Grid,
     scene: Scene,
     atlas: Atlas,
+    fonts: FontStack,
     rasterizer: CanvasRasterizer,
     theme: Theme,
     metrics: Metrics,
@@ -230,18 +256,18 @@ impl WebRenderer {
         });
         let (format, format_name) = preferred_format()?;
         let (device, queue) = request_device(&instance).await.map_err(js_error)?;
-        let gpu = GpuRenderer::new(device, queue, format, ATLAS_SIZE);
+        let gpu = GpuRenderer::new(device, queue, format);
         let target = CanvasTarget::new(canvas, gpu.device(), format_name)?;
         let metrics = Metrics::default();
-        let (slot_width, slot_height) = metrics.slot();
-        let atlas_size = u16::try_from(gpu.atlas_size()).unwrap_or(u16::MAX);
+        let (atlas_initial, atlas_limit) = gpu.atlas_sizes();
         Ok(WebRenderer {
             target,
             format_name,
             gpu,
             grid: Grid::default(),
             scene: Scene::default(),
-            atlas: Atlas::new(atlas_size, slot_width, slot_height),
+            atlas: Atlas::new(atlas_initial, atlas_limit),
+            fonts: FontStack::new(),
             rasterizer: CanvasRasterizer::new().map_err(|error| js_error(format!("{error:?}")))?,
             theme: Theme::default(),
             metrics,
@@ -278,8 +304,29 @@ impl WebRenderer {
         self.rasterizer.font_family = font_family;
         self.rasterizer.baseline = baseline;
         self.rasterizer.dpr = dpr;
-        let (slot_width, slot_height) = metrics.slot();
-        self.atlas.reset(slot_width, slot_height);
+        self.fonts.set_size(font_size * dpr);
+        self.fonts.set_families(&self.rasterizer.font_family);
+        self.atlas.reset();
+        self.grid.invalidate();
+    }
+
+    /// 登记一个本机字体文件（主线程经 `queryLocalFonts` 读出的字节）。`style`：1 粗体、2 斜体。
+    /// 字节不是可用字体时抛错（调用方跳过这一个）。
+    #[wasm_bindgen(js_name = addFont)]
+    pub fn add_font(&mut self, bytes: Vec<u8>, family: &str, style: u8) -> Result<(), JsError> {
+        self.fonts
+            .add_face(bytes, family, style)
+            .map_err(js_error)?;
+        self.atlas.reset();
+        self.grid.invalidate();
+        Ok(())
+    }
+
+    /// 去掉全部本机字体（换字体设置时由主线程重新登记）。
+    #[wasm_bindgen(js_name = clearFonts)]
+    pub fn clear_fonts(&mut self) {
+        self.fonts.clear_local();
+        self.atlas.reset();
         self.grid.invalidate();
     }
 
@@ -311,8 +358,7 @@ impl WebRenderer {
     /// 字体加载完成等字形会变的场合：清空图集，整屏重新光栅。
     #[wasm_bindgen(js_name = resetGlyphs)]
     pub fn reset_glyphs(&mut self) {
-        let (slot_width, slot_height) = self.metrics.slot();
-        self.atlas.reset(slot_width, slot_height);
+        self.atlas.reset();
         self.grid.invalidate();
     }
 
@@ -362,10 +408,11 @@ impl WebRenderer {
                 metrics: self.metrics,
                 cursor: self.cursor,
                 atlas: &mut self.atlas,
+                fonts: &mut self.fonts,
                 rasterizer: &mut self.rasterizer,
             },
         );
-        self.gpu.upload_glyphs(&self.atlas.take_uploads());
+        self.gpu.upload_glyphs(&mut self.atlas);
         self.gpu.upload_instances(&self.scene, &update);
         let texture = self.target.current(self.gpu.device(), self.gpu.format())?;
         self.gpu
