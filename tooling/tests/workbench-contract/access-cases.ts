@@ -105,7 +105,9 @@ export const ACCESS_CASES: readonly ContractCase[] = [
       const ticket = issuedTicketSchema.parse(issued.body);
       expect(ticket.environmentId).toBe(env.environmentId);
       expect(ticket.expiresAt).toBeGreaterThan(Date.now());
-      const waiting = await client.request("/api/access/tickets/status", { ticket: ticket.ticket });
+      const waiting = await statusOf(client, "/api/access/tickets/status", {
+        ticket: ticket.ticket,
+      });
       expect(waiting).toEqual({
         status: 200,
         body: { state: "waiting", expiresAt: ticket.expiresAt },

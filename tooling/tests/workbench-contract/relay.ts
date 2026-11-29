@@ -1,4 +1,4 @@
-import { createDevice, environmentFetch } from "../environment-client.ts";
+import { createDevice, environmentFetch, type TestDevice } from "../environment-client.ts";
 import { startLinkedEnvironment } from "../linked-environment.ts";
 import { trustedDeviceClient, type WorkbenchTransport } from "./harness.ts";
 
@@ -16,11 +16,23 @@ export const relayDevice: WorkbenchTransport = {
   async start({ root, core, browser }) {
     const linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const { target } = linked;
+    // 中继按 IP 限制授权次数（每分钟 20 次）：同名客户端复用已受信的设备，不重复授权。
+    const trusted = new Map<string, Promise<{ device: TestDevice; session: string }>>();
+    const trust = (label: string) => {
+      let entry = trusted.get(label);
+      if (!entry) {
+        entry = (async () => {
+          const device = await createDevice();
+          return { device, session: await linked.trust(device, { name: label, kind: "computer" }) };
+        })();
+        trusted.set(label, entry);
+      }
+      return entry;
+    };
     return {
       environmentId: target.environmentId,
       async client(label) {
-        const device = await createDevice();
-        const session = await linked.trust(device, { name: label, kind: "computer" });
+        const { device, session } = await trust(label);
         return trustedDeviceClient(
           {
             post: (path, body, current, signal) =>

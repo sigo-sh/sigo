@@ -235,7 +235,8 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
     id: "input-core-stamp",
     title: "输入回执带 core 收到输入的时间戳（按键延迟追踪的 core 点位，SIGO-176）",
     async run(context) {
-      const client = await context.env.client("contract-stamp");
+      // 复用 take-and-input 的客户端名：中继按 IP 限制授权次数，这条用例不再多授权一台设备。
+      const client = await context.env.client("contract-input");
       const { stream, control } = await observe(client, context);
       const receipt = await take(client, control, { cols: 90, rows: 30 });
       await stream.until(controlOf("self"));
