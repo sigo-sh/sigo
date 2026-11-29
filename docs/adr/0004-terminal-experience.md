@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: proposed（「Web 使用 WASM 作为仿真内核」部分 superseded by ADR-0017）
 ---
 
 # 跨端共享终端语义，各平台拥有输入和显示体验

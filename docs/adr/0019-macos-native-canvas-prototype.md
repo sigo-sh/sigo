@@ -65,5 +65,5 @@ SIGO-175 的 P5 要回答：在 Electron 窗口里嵌一块原生 Metal 画布�
 
 - 这台机器上按键到像素的大头是系统事件投递（约 6ms）和 present 之后的合成上屏（约两帧），换渲染器形态改变不了。后续优化延迟应看输入投递与帧节奏（例如 Worker 帧到即画的门槛、Host 的出帧合并），不在原生画布上投入。
 - 重新评估的条件：P0 的按键到像素在同一刷新率下显示 WebGPU 版比 Ghostty 慢至少一帧，或 Chromium / Electron 的合成路径变化让 Worker 画布多出一帧。复测直接用原型入口和 `key-to-pixel run --pid`。
-- 原型的按键编码是自带的 xterm 传统编码；SIGO-186 起按键在 Host 编码（`observation.key()`），如果以后重启原生路线，应改为发语义按键。
+- 原型的按键编码是自带的 xterm 传统编码；SIGO-186 起按键在 Host 编码（`observation.key()`，[ADR-0017](./0017-terminal-host-owns-terminal-state.md)「键鼠编码在 Host」），如果以后重启原生路线，应改为发语义按键。
 - 测量的限制：各轮在不同时间跑，机器上同时有其他 worktree 的构建和测试（load average 9–33）；ProMotion 屏的 p95/p99 波动大；Ghostty 120Hz 那轮的窗口被系统压到 1200×252；WebGPU 60Hz 有效样本 88 个，不足 100；没有手机慢动作校准。结论依据的是 p50 的方向和逐段拆解，没有依赖小于一帧的差值。
