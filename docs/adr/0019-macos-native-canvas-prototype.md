@@ -8,7 +8,7 @@ SIGO-175 的 P5 要回答：在 Electron 窗口里嵌一块原生 Metal 画布�
 
 ## 原型
 
-- `packages/terminal-native-canvas`：Rust 原生模块（napi-rs），只在 macOS 上编，缺 cargo 或不是 macOS 时 `pnpm build` 跳过。核心是一个 NSView 子类：layer 是 CAMetalLayer，wgpu Metal 后端的 Surface 画在上面。`grid`、`scene`、`atlas`、`font`、`gpu` 直接复用渲染器 crate，平台相关的只有三样：Surface、CoreText 光栅器、视图本身。中日韩与 emoji 交给 CoreText 的系统回退，不读系统字体文件，所以不用处理 .ttc 的字体索引。`NSView.displayLink`（macOS 14 起的 CADisplayLink）每个显示帧回调一次，有变化才画。NSTextInputClient 收按键与输入法，预编辑串画进渲染器的交互图层。
+- `packages/terminal-native-canvas`：Rust 原生模块（napi-rs）。AppKit / Metal 部分在 cargo feature `native` 里，只有 `SIGO_NATIVE_CANVAS_BUILD=1 pnpm build` 且在装了 cargo 的 macOS 上才编，其余情况跳过。核心是一个 NSView 子类：layer 是 CAMetalLayer，wgpu Metal 后端的 Surface 画在上面。`grid`、`scene`、`atlas`、`font`、`gpu` 直接复用渲染器 crate，平台相关的只有三样：Surface、CoreText 光栅器、视图本身。中日韩与 emoji 交给 CoreText 的系统回退，不读系统字体文件，所以不用处理 .ttc 的字体索引。`NSView.displayLink`（macOS 14 起的 CADisplayLink）每个显示帧回调一次，有变化才画。NSTextInputClient 收按键与输入法，预编辑串画进渲染器的交互图层。
 - 原型入口 `node packages/terminal-native-canvas/scripts/prototype.ts`：在隔离 core 里开一个干净的 shell，再起一个独立的 Electron 窗口，窗口里有工具栏、网页菜单、网页浮层、可拖动的小块和原生画布。终端 Host 原生模块在主进程里直接订阅终端，差分帧交给画布，画布收到的按键编码后经同一个订阅写回 core。这个窗口不进桌面工作台，默认路径不加载它。
 - 两种层级都能切：画布在网页之上（`--layer above`），或在网页之下、网页对应区域透明（`--layer below`）。绘制节奏也能切：CADisplayLink 回调里画（`display-link`），或差分帧一到就画（`immediate`）。
 
@@ -53,7 +53,7 @@ SIGO-175 的 P5 要回答：在 Electron 窗口里嵌一块原生 Metal 画布�
   - 按键到像素：60Hz 与 120Hz 下原生画布都没有比 WebGPU 版快一帧，反而慢 5–23ms（p50）。
   - 层级：挖洞有可行解，但前提「快至少一帧」不成立，不值得承担焦点、快捷键、读屏、布局同步上的额外复杂度。
   - P5 退出标准「追平 Ghostty」：在同一工具下，WebGPU 版的 p50 已低于 Ghostty（60Hz 35.5 对 46.7，120Hz 38.8 对 52.6）。
-- 原型代码留在 `packages/terminal-native-canvas`，作为复测工具。默认路径不加载它，非 macOS 或缺工具链时跳过构建。
+- 原型代码留在 `packages/terminal-native-canvas`，作为复测工具。默认路径不加载它，默认构建也不编原生部分（要用时 `SIGO_NATIVE_CANVAS_BUILD=1 pnpm build`）。默认的 `rust:check` 只编平台无关的按键编码、布局换算、预编辑编码并跑单测，渲染器 crate 改接口不会挡住质量门；SIGO-187 拆出 `GpuShared` 时原型就被这样挡过一次。
 
 ## 考虑过的方案
 
