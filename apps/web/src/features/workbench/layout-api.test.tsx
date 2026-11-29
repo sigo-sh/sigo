@@ -90,6 +90,42 @@ test("旧版 Companion 的仓库投影解析失败只丢那一项，布局读取
   expect(parseLayoutView({ version: 1, value: { spaces: [] } }).repositories).toBeUndefined();
 });
 
+test("完整读取把待定落点归一为空，推送快照沿用上一份（SIGO-198 review J6）", () => {
+  const projection = {
+    commonDir: "/repo/sigo/.git",
+    branch: "main",
+    head: null,
+    behind: 0,
+    worktrees: [{ path: "/repo/sigo", branch: "main", head: "1111111" }],
+    checkout: { path: "/repo/sigo", branch: "main", head: null, behind: 0, linked: false },
+  };
+  const current = {
+    version: 3,
+    value: { spaces: [{ id: "sp-a", name: "a", tabs: [] }] },
+    repositories: { "sp-a": projection },
+    pendingRepositories: ["sp-a"],
+  };
+  // 推送只带布局：待定落点和仓库投影都沿用上一份读取。
+  const pushed = mergeLayoutView(current, { version: 4, value: current.value });
+  expect(pushed.pendingRepositories).toEqual(["sp-a"]);
+  expect(pushed.repositories?.["sp-a"]?.commonDir).toBe("/repo/sigo/.git");
+
+  // 落点恢复后的完整读取：服务端会给空的 pendingRepositories；即使旧服务省略，也归一为空。
+  const recovered = mergeLayoutView(current, {
+    version: 4,
+    value: current.value,
+    repositories: { "sp-a": projection },
+  });
+  expect(recovered.pendingRepositories).toEqual([]);
+  const explicit = mergeLayoutView(current, {
+    version: 4,
+    value: current.value,
+    repositories: { "sp-a": projection },
+    pendingRepositories: [],
+  });
+  expect(explicit.pendingRepositories).toEqual([]);
+});
+
 test("旧查询结果不覆盖推送已经落地的新版本", () => {
   const current = { version: 3, value: { spaces: [] } };
   const stale = { version: 2, value: { spaces: [] } };

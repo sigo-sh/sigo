@@ -82,13 +82,19 @@ test("写回失败后同一版本会退避重试一次，成功后不再连续�
   unmount();
 });
 
-test("落点未知（complete=false）时本帧不写，也不留下已试记录", async () => {
+test("落点未知时本帧不写，恢复后同一版本重新写（SIGO-198 review J4/J6）", async () => {
   const environment = client(false);
-  const { unmount } = renderHook(
-    () => useSpaceOrdering(environment, [{ ...targets[0]!, complete: false }]),
-    { wrapper: makeWrapper() },
+  const target = targets[0]!;
+  const { rerender, unmount } = renderHook(
+    ({ complete }: { complete: boolean }) =>
+      useSpaceOrdering(environment, [{ ...target, complete }]),
+    { wrapper: makeWrapper(), initialProps: { complete: false } },
   );
   await new Promise((done) => setTimeout(done, 200));
   expect(posts).toHaveLength(0);
+  // 落点恢复（pending 清空）后，同一版本、同一顺序会重新发出写回。
+  rerender({ complete: true });
+  await waitFor(() => expect(posts).toHaveLength(1), { timeout: 3000 });
+  expect(posts[0]).toEqual({ version: 1, order: ["sp-b", "sp-a"] });
   unmount();
 });

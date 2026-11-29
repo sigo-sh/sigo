@@ -392,7 +392,8 @@ async function layout(
           ? {
               ...snapshot,
               repositories: projected.repositories,
-              ...(projected.pending.length && { pendingRepositories: projected.pending }),
+              // 总是带上（含空数组）：客户端据此清掉上一份读取留下的待定落点。
+              pendingRepositories: projected.pending,
             }
           : snapshot,
       );

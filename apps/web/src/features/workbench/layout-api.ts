@@ -64,10 +64,15 @@ export function mergeLayoutView(current: LayoutView | undefined, next: LayoutVie
   if (current.version > next.version) return current;
   const merged = {
     ...next,
+    // 完整读取（带 repositories）就是这一轮的全部投影：待定落点没给就归一为空，
+    // 否则「先 pending、后来恢复」时缓存里的旧 pending 永远清不掉（SIGO-198 review J6）。
+    ...(next.repositories
+      ? { pendingRepositories: next.pendingRepositories ?? [] }
+      : next.pendingRepositories
+        ? {}
+        : current.pendingRepositories && { pendingRepositories: current.pendingRepositories }),
+    // 推送快照只带布局：仓库投影沿用上一份读取。
     ...(next.repositories ? {} : current.repositories && { repositories: current.repositories }),
-    ...(next.pendingRepositories
-      ? {}
-      : current.pendingRepositories && { pendingRepositories: current.pendingRepositories }),
   };
   // 和 React Query 默认的 structural sharing 一致：内容没变时保留旧对象，
   // 空闲轮询和重复回执不会让每个用布局的组件都重算重渲。
