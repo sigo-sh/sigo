@@ -106,6 +106,8 @@ export function useTerminalConnection(
       session.current = null;
       current.dispose();
     };
+    // Effect Event 按 React 约定不进依赖；放进依赖会让连接在每次渲染后重建（实测 638 次订阅）。
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reportViewers 是 Effect Event，不参与重跑
   }, [
     client,
     environmentId,
@@ -125,7 +127,6 @@ export function useTerminalConnection(
     setError,
     setUndelivered,
     setNotice,
-    reportViewers,
   ]);
 
   // 可见性：隐藏时暂停推帧、退出输入；显示时恢复（会话自己同步到 Companion）。
