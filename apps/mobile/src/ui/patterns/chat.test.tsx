@@ -30,6 +30,7 @@ vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => ({
 }));
 
 vi.mock("react-native", () => ({
+  ActivityIndicator: "ActivityIndicator",
   Pressable: "Pressable",
   ScrollView: "ScrollView",
   Text: "Text",
@@ -350,6 +351,58 @@ describe("ChatComposer", () => {
     );
     act(() => (byTestID(renderer, "composer-send").props.onPress as () => void)());
     expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("终端按键入口展开态可见；发送中发送键转圈并禁止重复发送", () => {
+    const onToggleKeys = vi.fn();
+    const onSend = vi.fn();
+    const renderer = render(
+      <ChatComposer
+        testID="composer"
+        value="回复"
+        onChangeText={vi.fn()}
+        placeholder="回复"
+        onSend={onSend}
+        onStop={vi.fn()}
+        busy={false}
+        ready
+        keysExpanded={false}
+        onToggleKeys={onToggleKeys}
+        sendLabel="发送"
+        stopLabel="停止"
+      />,
+    );
+    const keys = byTestID(renderer, "composer-keys");
+    expect(keys.props.accessibilityLabel).toBe("显示终端按键");
+    expect(keys.props.accessibilityState).toMatchObject({ expanded: false });
+    act(() => (keys.props.onPress as () => void)());
+    expect(onToggleKeys).toHaveBeenCalledTimes(1);
+
+    act(() =>
+      renderer.render(
+        <ChatComposer
+          testID="composer"
+          value="回复"
+          onChangeText={vi.fn()}
+          placeholder="回复"
+          onSend={onSend}
+          onStop={vi.fn()}
+          busy={false}
+          ready
+          keysExpanded
+          onToggleKeys={onToggleKeys}
+          sending
+          sendLabel="发送"
+          stopLabel="停止"
+        />,
+      ),
+    );
+    expect(byTestID(renderer, "composer-keys").props.accessibilityLabel).toBe("收起终端按键");
+    const send = byTestID(renderer, "composer-send");
+    expect(send.props.accessibilityLabel).toBe("正在发送");
+    expect(send.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(send.props.disabled).toBe(true);
+    expect(onSend).not.toHaveBeenCalled();
   });
 
   it("busy 时发送键让位给停止键；附件 chip 可移除", () => {

@@ -17,6 +17,7 @@ import {
   SearchField,
   SheetHeader,
   SwipeTabs,
+  TerminalKeyBar,
   TextareaField,
   TopAppBar,
 } from "../../../ui/index.ts";
@@ -330,4 +331,11 @@ export const patternNavigationEntries: readonly GalleryEntry[] = [
   },
   { component: "HomeTabBar", states: [{ label: "带角标", render: () => <HomeTabBarDemo /> }] },
   { component: "SwipeTabs", states: [{ label: "四页横滑", render: () => <SwipeTabsDemo /> }] },
+  {
+    component: "TerminalKeyBar",
+    states: [
+      { label: "第 1 页 + 方向 + 回车", render: () => <TerminalKeyBar onKeys={noop} /> },
+      { label: "disabled", render: () => <TerminalKeyBar disabled onKeys={noop} /> },
+    ],
+  },
 ];

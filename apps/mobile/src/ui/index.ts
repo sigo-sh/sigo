@@ -205,6 +205,20 @@ export {
   type ChatComposerAttachmentAction,
   type ChatComposerProps,
 } from "./patterns/chat-composer/ChatComposer.tsx";
+export { TerminalKeyBar } from "./patterns/terminal-key-bar/TerminalKeyBar.tsx";
+export {
+  encodeTerminalArrow,
+  encodeTerminalKey,
+  nextModifiers,
+  TERMINAL_ARROW_DEFAULTS,
+  TERMINAL_ENTER_KEY,
+  TERMINAL_KEY_PAGES,
+  type TerminalArrowDirection,
+  type TerminalKeyDefinition,
+  type TerminalKeyPage,
+  type TerminalModifier,
+  type TerminalModifiers,
+} from "./patterns/terminal-key-bar/terminalKeys.ts";
 
 // infra：底座与门（原生 sheet、pager、平台退化、破坏性确认）。
 export { Sheet, type SheetProps, type SheetSize, type SheetSurface } from "./infra/sheet/Sheet.tsx";

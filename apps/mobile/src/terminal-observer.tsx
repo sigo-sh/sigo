@@ -43,7 +43,15 @@ import { terminalPlaceSubtitle, type TerminalLink, type TerminalPlace } from "./
 import { holderLabel, TerminalOtherInput } from "./terminal-other-input.tsx";
 import { TerminalToolsMenu } from "./terminal-tools-menu.tsx";
 import { viewportSize } from "./terminal-viewport.ts";
-import { Button, Callout, Card, Divider, Input, Spinner, Tag } from "./ui/index.ts";
+import {
+  Button,
+  Callout,
+  ChatComposer,
+  Divider,
+  Spinner,
+  Tag,
+  TerminalKeyBar,
+} from "./ui/index.ts";
 
 interface GridMetrics extends TerminalGrid {
   cellWidth: number;
@@ -177,6 +185,7 @@ export function TerminalObserver({
   const [operationError, setOperationError] = useState("");
   const [preferredGrid, setPreferredGrid] = useState<TerminalGrid>();
   const [scrollHistory, setScrollHistory] = useState(false);
+  const [keysExpanded, setKeysExpanded] = useState(false);
   const failed = status !== "connecting" && status !== "observing";
   const [screenText, setScreenText] = useState<string>();
   const accessRequired = useEffectEvent(onAccessRequired);
@@ -243,32 +252,34 @@ export function TerminalObserver({
     continueReply(connection);
   }
 
-  /** 接管生效后把等待发送的草稿发出去，只发一次。 */
+  /** 有等待发送的草稿就发出去；没输入权时先隐式接管。发送期间只留一份，最新草稿覆盖旧的。 */
   function continueReply(connection: Viewer) {
     const reply = connection.resend;
-    if (reply === undefined || connection.pending || !writable(connection)) return;
+    if (reply === undefined || connection.pending || connection.signal.aborted) return;
+    if (!writable(connection)) {
+      void takeControl().then((taken) => {
+        if (taken) continueReply(connection);
+        else delete connection.resend;
+      });
+      return;
+    }
     delete connection.resend;
     setLost(undefined);
     setOtherInput(undefined);
     sendText(reply);
   }
 
-  /** 没持有输入权时发送草稿：先隐式接管，拿到回执再发；失败时草稿留在输入框里。 */
-  async function sendDraft() {
+  /** 发送草稿：有输入权就发；没有就排队等接管。失败时草稿留在输入框里。 */
+  function sendDraft() {
     const connection = viewer.current;
-    if (!connection || !draft || connection.pending || connection.signal.aborted) return;
+    if (!connection || !draft || connection.signal.aborted) return;
     setLost(undefined);
     setOtherInput(undefined);
-    if (writable(connection)) {
-      sendText(draft);
-      return;
-    }
     connection.resend = draft;
-    if (await takeControl()) continueReply(connection);
-    else delete connection.resend;
+    continueReply(connection);
   }
 
-  async function takeControl(): Promise<boolean> {
+  async function takeControl(showOperation = true): Promise<boolean> {
     const connection = viewer.current;
     if (!connection || connection.signal.aborted || writable(connection) || connection.pending)
       return false;
@@ -282,7 +293,7 @@ export function TerminalObserver({
     }
 
     connection.pending = "take";
-    setOperation("take");
+    if (showOperation) setOperation("take");
     setOperationError("");
     try {
       const receipt = await takeTerminalControl(
@@ -307,18 +318,18 @@ export function TerminalObserver({
       return false;
     } finally {
       delete connection.pending;
-      if (!connection.signal.aborted) setOperation(undefined);
+      if (!connection.signal.aborted && showOperation) setOperation(undefined);
     }
   }
 
-  async function runCommand(command: TerminalCommand, submittedDraft?: string) {
+  async function runCommand(command: TerminalCommand, submittedDraft?: string, fromKeys = false) {
     const connection = viewer.current;
     if (!connection?.control || !connection.receipt || !writable(connection) || connection.pending)
       return;
 
     const receipt = connection.receipt;
     connection.pending = command.kind === "data" ? "send" : "resize";
-    setOperation(connection.pending);
+    if (!fromKeys) setOperation(connection.pending);
     if (submittedDraft !== undefined) {
       setOperationError("");
       setReplyUnconfirmed(true);
@@ -342,19 +353,26 @@ export function TerminalObserver({
       syncControl(connection);
       const rejected = error instanceof EnvironmentError && [401, 409].includes(error.status);
       if (submittedDraft !== undefined && rejected) setReplyUnconfirmed(false);
-      setOperationError(
-        command.kind === "resize"
-          ? "无法确认终端尺寸，重新输入后再试。"
-          : rejected
-            ? "回复未发送，再发送一次即重新接管。"
-            : "",
-      );
+      if (fromKeys) {
+        // 按键结果未知：丢掉还没发的队列，不自动重放；让用户核对画面后重新按。
+        delete connection.keys;
+        setOperationError("按键可能没有送达，请核对终端画面后再试。");
+      } else {
+        setOperationError(
+          command.kind === "resize"
+            ? "无法确认终端尺寸，重新输入后再试。"
+            : rejected
+              ? "回复未发送，再发送一次即重新接管。"
+              : "",
+        );
+      }
     } finally {
       delete connection.pending;
       if (!connection.signal.aborted) {
-        setOperation(undefined);
-        // 发送期间按下的键接着发；没有输入权时先接管。
+        if (!fromKeys) setOperation(undefined);
+        // 发送期间按下的键接着发；没有输入权时先接管。按键发完再发排队的草稿。
         continueKeys(connection);
+        continueReply(connection);
       }
     }
   }
@@ -395,30 +413,53 @@ export function TerminalObserver({
     const connection = viewer.current;
     if (!connection) return;
     const bytes = legacyControlKeys(Array.from(atob(base64), (char) => char.charCodeAt(0)));
-    connection.keys = [...(connection.keys ?? []), ...bytes];
+    enqueueKeys(connection, bytes);
+  }
+
+  /** 可展开按键栏的字节：只在本机看着终端时入队；断线、后台或失败态直接丢弃，不缓存重放。 */
+  function sendPanelKeys(bytes: readonly number[]) {
+    const connection = viewer.current;
+    if (!connection || status !== "observing" || AppState.currentState !== "active") return;
+    enqueueKeys(connection, bytes);
+  }
+
+  function enqueueKeys(connection: Viewer, bytes: readonly number[]) {
+    if (!bytes.length || connection.signal.aborted) return;
+    const queued = [...(connection.keys ?? []), ...bytes];
+    // 单次请求上限；持续按住也不会无限攒着。
+    connection.keys = queued.slice(0, MAX_TERMINAL_INPUT_BYTES);
     setLost(undefined);
     setOtherInput(undefined);
     continueKeys(connection);
   }
 
-  /** 有输入权就按序发；没有则先接管，接管成功后接着发。 */
+  /** 有输入权就按序发；没有则先接管，接管成功后接着发。失败即丢弃队列，不自动重放。 */
   function continueKeys(connection: Viewer) {
     if (!connection.keys?.length || connection.pending) return;
+    if (connection.signal.aborted) {
+      delete connection.keys;
+      return;
+    }
     if (writable(connection)) {
       flushKeys(connection);
       return;
     }
-    void takeControl().then((taken) => {
+    void takeControl(false).then((taken) => {
       if (taken) flushKeys(connection);
+      else delete connection.keys;
     });
   }
 
   function flushKeys(connection: Viewer) {
     const keys = connection.keys;
     if (!keys?.length || connection.pending || !writable(connection)) return;
+    if (connection.signal.aborted) {
+      delete connection.keys;
+      return;
+    }
     const batch = keys.slice(0, MAX_TERMINAL_INPUT_BYTES);
     connection.keys = keys.slice(batch.length);
-    void runCommand({ kind: "data", data: btoa(String.fromCharCode(...batch)) });
+    void runCommand({ kind: "data", data: btoa(String.fromCharCode(...batch)) }, undefined, true);
   }
 
   function sendText(text: string) {
@@ -453,7 +494,12 @@ export function TerminalObserver({
     const connection: Viewer = { signal };
     viewer.current = connection;
     const appState = AppState.addEventListener("change", (state) => {
-      if (state !== "active") controller.abort();
+      if (state !== "active") {
+        // 失焦 / 后台：停止发送，丢掉还没送出的按键，不缓存到回前台再重放。
+        delete connection.keys;
+        setKeysExpanded(false);
+        controller.abort();
+      }
     });
 
     async function resize(grid: TerminalGrid) {
@@ -503,9 +549,13 @@ export function TerminalObserver({
           }
         }
         if (signal.aborted) return;
+        delete connection.keys;
+        setKeysExpanded(false);
         setStatus("disconnected");
       } catch (cause) {
         if (signal.aborted) return;
+        delete connection.keys;
+        setKeysExpanded(false);
         if (cause instanceof EnvironmentError && cause.status === 401) {
           accessRequired();
           return;
@@ -650,44 +700,41 @@ export function TerminalObserver({
         )}
         {lost && <TerminalOtherInput holder={lost.holder} />}
         {status === "observing" && (
-          <>
-            <Divider />
-            <Card pad="sm" className="flex-row items-center gap-2">
-              <Input
-                style={[
-                  styles.draft,
-                  {
-                    color: colors.fg,
-                    backgroundColor: colors.fillRegular,
-                    borderColor: colors.lineWell,
-                  },
-                ]}
-                accessibilityLabel="回复草稿"
-                placeholder="回复，⏎ 发送"
-                multiline
-                submitBehavior="newline"
-                disableFullscreenUI
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={operation !== "send" && operation !== "take"}
-                value={draft}
-                onChangeText={setDraft}
-              />
-              <Button
-                size="regular"
-                loading={operation === "send"}
-                disabled={!!operation || !draft || (!controlling && !(preferredGrid && control))}
-                onPress={() => void sendDraft()}
-                testID="terminal-send"
-              >
-                {operation === "send"
-                  ? "正在发送…"
-                  : operation === "take"
-                    ? "正在接管…"
-                    : "发送回复"}
-              </Button>
-            </Card>
-          </>
+          <ChatComposer
+            testID="terminal-composer"
+            value={draft}
+            onChangeText={setDraft}
+            placeholder="回复"
+            onSend={sendDraft}
+            onStop={() => undefined}
+            busy={false}
+            ready={
+              operation === undefined &&
+              (controlling || (preferredGrid !== undefined && control !== undefined))
+            }
+            sending={operation === "send" || operation === "take"}
+            sendingLabel={operation === "take" ? "正在接管" : "正在发送"}
+            sendLabel="发送"
+            stopLabel="停止"
+            autoCapitalize="none"
+            autoCorrect={false}
+            fadeColor={colors.surfaceTerminal}
+            keysExpanded={keysExpanded}
+            {...(!tablet && {
+              onToggleKeys: () => setKeysExpanded((current) => !current),
+            })}
+            {...(!tablet &&
+              keysExpanded && {
+                header: (
+                  <TerminalKeyBar
+                    disabled={
+                      control === undefined || (!controlling && preferredGrid === undefined)
+                    }
+                    onKeys={sendPanelKeys}
+                  />
+                ),
+              })}
+          />
         )}
       </View>
       {readingText && (
@@ -734,14 +781,6 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 16,
     paddingVertical: 6,
-  },
-  draft: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
-    minHeight: 44,
-    maxHeight: 96,
-    padding: 8,
   },
   textPanel: { paddingTop: 8 },
   textContent: { padding: 16 },

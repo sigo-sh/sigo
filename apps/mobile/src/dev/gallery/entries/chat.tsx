@@ -17,6 +17,7 @@ import {
   ReplyQuote,
   RequestCard,
   RichText,
+  TerminalKeyBar,
   TriggerPicker,
   type ChatAction,
   type ChatCardRegistry,
@@ -70,10 +71,12 @@ function ComposerDemo({
   busy,
   initial,
   locked,
+  sending,
 }: {
   busy: boolean;
   initial: string;
   locked?: boolean;
+  sending?: boolean;
 }) {
   const [value, setValue] = useState(initial);
   return (
@@ -90,6 +93,7 @@ function ComposerDemo({
       placement="inline"
       testID="gallery-composer"
       {...(locked === true && { locked })}
+      {...(sending === true && { sending })}
     />
   );
 }
@@ -118,6 +122,29 @@ function ComposerAttachmentDemo() {
       stopLabel="停止"
       placement="inline"
       testID="gallery-composer-attachment"
+    />
+  );
+}
+
+function TerminalComposerDemo() {
+  const [value, setValue] = useState("继续");
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <ChatComposer
+      value={value}
+      onChangeText={setValue}
+      placeholder="回复"
+      onSend={noop}
+      onStop={noop}
+      busy={false}
+      ready
+      keysExpanded={expanded}
+      onToggleKeys={() => setExpanded((current) => !current)}
+      header={expanded ? <TerminalKeyBar onKeys={noop} /> : undefined}
+      sendLabel="发送"
+      stopLabel="停止"
+      placement="inline"
+      testID="gallery-composer-terminal"
     />
   );
 }
@@ -374,6 +401,8 @@ export const chatEntries: readonly GalleryEntry[] = [
       { label: "busy（可停止）", render: () => <ComposerDemo busy initial="" /> },
       { label: "locked", render: () => <ComposerDemo busy={false} initial="" locked /> },
       { label: "附件无效", render: () => <ComposerAttachmentDemo /> },
+      { label: "终端按键入口 + 按键栏", render: () => <TerminalComposerDemo /> },
+      { label: "发送中", render: () => <ComposerDemo busy={false} initial="继续" sending /> },
     ],
   },
   {

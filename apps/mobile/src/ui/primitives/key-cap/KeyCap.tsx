@@ -14,6 +14,9 @@ interface KeyCapProps {
   active?: boolean;
   disabled?: boolean;
   onPress?: () => void;
+  /** 按住重复：按下即开始，松开停止。 */
+  onPressIn?: () => void;
+  onPressOut?: () => void;
   testID?: string;
 }
 
@@ -23,6 +26,8 @@ export function KeyCap({
   active = false,
   disabled = false,
   onPress,
+  onPressIn,
+  onPressOut,
   testID,
 }: KeyCapProps) {
   return (
@@ -33,6 +38,8 @@ export function KeyCap({
       accessibilityState={{ disabled, selected: active }}
       disabled={disabled}
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       hitSlop={hitSlopFor(KEY_HEIGHT)}
       className={`h-[36px] min-w-[36px] items-center justify-center rounded-md px-[6px] ${
         active ? "bg-fill-key-active" : "bg-fill-key active:bg-fill-key-active"

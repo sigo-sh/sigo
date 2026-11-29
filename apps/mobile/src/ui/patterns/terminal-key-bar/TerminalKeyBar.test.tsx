@@ -1,0 +1,129 @@
+import { act, type ReactElement } from "react";
+import { createRoot, type Root, type TestInstance } from "test-renderer";
+import { describe, expect, it, vi } from "vitest";
+
+import { TerminalKeyBar } from "./TerminalKeyBar.tsx";
+
+vi.mock("react-native", () => ({
+  AppState: {
+    addEventListener: () => ({ remove: vi.fn() }),
+  },
+  Pressable: "Pressable",
+  StyleSheet: { absoluteFill: {} },
+  Text: "Text",
+  View: "View",
+}));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: "Ionicons" }));
+vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
+  useThemeColors: () => ({ fg: "#FG", accent: "#ACCENT" }),
+}));
+
+function render(node: ReactElement): Root {
+  const renderer = createRoot({ textComponentTypes: ["Text"] });
+  act(() => renderer.render(node));
+  return renderer;
+}
+
+function byTestID(renderer: Root, testID: string): TestInstance {
+  const matches = renderer.container.queryAll((element) => element.props.testID === testID);
+  expect(matches).toHaveLength(1);
+  return matches[0] as TestInstance;
+}
+
+function press(renderer: Root, testID: string): void {
+  act(() => (byTestID(renderer, testID).props.onPress as () => void)());
+}
+
+describe("TerminalKeyBar", () => {
+  it("第 1 页按 esc / Tab / 退格送真实字节，右侧回车独立发送", () => {
+    const onKeys = vi.fn();
+    const renderer = render(<TerminalKeyBar onKeys={onKeys} />);
+
+    press(renderer, "terminal-key-bar-escape");
+    expect(onKeys).toHaveBeenLastCalledWith([0x1b]);
+    press(renderer, "terminal-key-bar-tab");
+    expect(onKeys).toHaveBeenLastCalledWith([0x09]);
+    press(renderer, "terminal-key-bar-shift-tab");
+    expect(onKeys).toHaveBeenLastCalledWith([0x1b, 0x5b, 0x5a]);
+    press(renderer, "terminal-key-bar-backspace");
+    expect(onKeys).toHaveBeenLastCalledWith([0x7f]);
+    press(renderer, "terminal-key-bar-enter");
+    expect(onKeys).toHaveBeenLastCalledWith([0x0d]);
+
+    act(() => renderer.unmount());
+  });
+
+  it("修饰键点一下变亮，下一个键生效后自动松开", () => {
+    const onKeys = vi.fn();
+    const renderer = render(<TerminalKeyBar onKeys={onKeys} />);
+
+    press(renderer, "terminal-key-bar-control");
+    expect(byTestID(renderer, "terminal-key-bar-control").props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    press(renderer, "terminal-key-bar-backspace");
+    expect(onKeys).toHaveBeenLastCalledWith([0x08]);
+    expect(byTestID(renderer, "terminal-key-bar-control").props.accessibilityState).toMatchObject({
+      selected: false,
+    });
+
+    press(renderer, "terminal-key-bar-alternate");
+    press(renderer, "terminal-key-bar-tab");
+    expect(onKeys).toHaveBeenLastCalledWith([0x1b, 0x09]);
+
+    act(() => renderer.unmount());
+  });
+
+  it("翻页到控制键与符号页；翻页会清掉修饰锁", () => {
+    const onKeys = vi.fn();
+    const renderer = render(<TerminalKeyBar onKeys={onKeys} />);
+
+    press(renderer, "terminal-key-bar-page");
+    press(renderer, "terminal-key-bar-ctrl-c");
+    expect(onKeys).toHaveBeenLastCalledWith([0x03]);
+
+    press(renderer, "terminal-key-bar-page");
+    press(renderer, "terminal-key-bar-pipe");
+    expect(onKeys).toHaveBeenLastCalledWith([0x7c]);
+    press(renderer, "terminal-key-bar-underscore");
+    expect(onKeys).toHaveBeenLastCalledWith([0x5f]);
+
+    press(renderer, "terminal-key-bar-page");
+    expect(byTestID(renderer, "terminal-key-bar-page").props.accessibilityLabel).toBe(
+      "终端按键第 1 页，共 3 页，点按切换到第 2 页",
+    );
+
+    act(() => renderer.unmount());
+  });
+
+  it("方向控制用访问动作发 CSI；禁用后不再发", () => {
+    const onKeys = vi.fn();
+    const renderer = render(<TerminalKeyBar onKeys={onKeys} />);
+    const arrows = byTestID(renderer, "terminal-key-bar-arrows");
+    act(() =>
+      (arrows.props.onAccessibilityAction as (event: unknown) => void)({
+        nativeEvent: { actionName: "up" },
+      }),
+    );
+    expect(onKeys).toHaveBeenLastCalledWith([0x1b, 0x5b, 0x41]);
+
+    act(() => renderer.unmount());
+
+    const disabled = render(<TerminalKeyBar disabled onKeys={onKeys} />);
+    press(disabled, "terminal-key-bar-escape");
+    expect(onKeys).toHaveBeenCalledTimes(1);
+    act(() => disabled.unmount());
+  });
+
+  it("退格按住重复由按下 / 松开控制，松开后不会再补发", () => {
+    const onKeys = vi.fn();
+    const renderer = render(<TerminalKeyBar onKeys={onKeys} />);
+    const backspace = byTestID(renderer, "terminal-key-bar-backspace");
+    act(() => (backspace.props.onPressIn as () => void)());
+    expect(onKeys).toHaveBeenCalledTimes(1);
+    act(() => (backspace.props.onPressOut as () => void)());
+    act(() => (backspace.props.onPress as () => void)());
+    expect(onKeys).toHaveBeenCalledTimes(1);
+    act(() => renderer.unmount());
+  });
+});
