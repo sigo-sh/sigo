@@ -62,6 +62,23 @@ describe("serveWorkbenchApi 不转发终端输出与输入", () => {
     expect(forwarded).toEqual([]);
   });
 
+  test("远程 Host 通道（屏幕差分流与上行）不转发：桌面窗口的画面只走本机 Host 的端口", async () => {
+    const { forwarded, window: current } = window();
+    const channel = "5d3c2b1a-0f9e-4d8c-b7a6-123456789abc";
+    const statuses = [];
+    for (const request of [
+      json("/api/terminal/screen", { channel }),
+      json("/api/terminal/screen/update", {
+        channel,
+        messages: [{ kind: "release", id: channel }],
+      }),
+      json("/api/terminal/screen/anything", {}),
+    ])
+      statuses.push((await serveWorkbenchApi(request, current)).status);
+    expect(statuses).toEqual([404, 404, 404]);
+    expect(forwarded).toEqual([]);
+  });
+
   test("查看流只转发不带输出的（`output: false`，只有尺寸与控制事件）", async () => {
     const { forwarded, window: current } = window();
     const withOutput = await serveWorkbenchApi(json("/api/observe", { reference }), current);

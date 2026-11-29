@@ -79,7 +79,7 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 ## 桌面只走 Host（SIGO-183）
 
 - **唯一路径**：桌面本机工作台的全部窗格、标签与空间都经 Host 订阅（同一终端出现在多个窗格时各订阅一份），没有开关。握手报不可用时窗格报「终端 Host 不可用：<原因>」，不回退到经主进程转发输出的旧链路。浏览器打开的本机工作台与经中继打开的电脑当时仍走 Companion 的查看流，SIGO-189 起也走 Host（见「远程走 Host」）。
-- **主进程不转发终端字节**：桌面协议（`apps/desktop/src/workbench-protocol.ts`）不转发 `/api/terminal/input`，查看流（`/api/observe`、通道里的 `open`）只转发带 `output: false` 的，其余一律 404。主进程经手的只剩控制面：控制事件流（尺寸、接管、在场）、委托接管、可见性与活动记录。`output: false` 因此是常驻的接口参数（「只要控制事件的查看流」），不是过渡物。工作台 API 契约在桌面协议上跳过经 HTTP 收发终端字节的用例，另有一条用例核对这条边界。
+- **主进程不转发终端字节**：桌面协议（`apps/desktop/src/workbench-protocol.ts`）不转发 `/api/terminal/input` 与远程 Host 通道 `/api/terminal/screen*`，查看流（`/api/observe`、通道里的 `open`）只转发带 `output: false` 的，其余一律 404。主进程经手的只剩控制面：控制事件流（尺寸、接管、在场）、委托接管、可见性与活动记录。`output: false` 因此是常驻的接口参数（「只要控制事件的查看流」），不是过渡物。工作台 API 契约在桌面协议上跳过经 HTTP 收发终端字节的用例，另有一条用例核对这条边界。
 - **后台保留**：ADR-0015 的保留与回收在桌面上换成订阅的暂停与恢复，冷恢复用整屏快照（见 ADR-0015「工作台走终端 Host」）。
 - **开发埋点**：开发悬浮面板「Host 链路」分区与 `window.sigoTerminalHost.traffic()` 常驻（订阅数、差分帧与历史帧字节、经端口的输入、经主进程的输出），供验收和性能用例读；只计数，不改行为。
 

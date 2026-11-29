@@ -11,16 +11,19 @@ import { WORKBENCH_HEADERS } from "./workbench-headers.ts";
 
 /**
  * 终端字节不经主进程（SIGO-183，ADR-0017）：桌面上的终端画面、按键与尺寸只走 Rust Host 的端口。
- * 主进程不转发 HTTP 输入，查看流只转发不带输出的（`output: false`：尺寸与接管、在场等控制事件）。
+ * 主进程不转发 HTTP 输入，也不转发 Companion 内嵌 Host 的远程通道（`/api/terminal/screen` 及其上行，
+ * SIGO-189：带屏幕差分与按键），查看流只转发不带输出的（`output: false`：尺寸与接管、在场等控制事件）。
  * Companion 的这些接口仍服务本机浏览器与经中继的设备，只是桌面窗口用不到。
  */
 const TERMINAL_INPUT_PATH = "/api/terminal/input";
+const TERMINAL_SCREEN_PATH = "/api/terminal/screen";
 const controlOnlyObserveSchema = z.object({ output: z.literal(false) });
 const channelUpdateSchema = z.object({ kind: z.string() });
 
 /** 这条请求会让主进程转发终端字节（输出或输入）：协议不转发。 */
 function carriesTerminalBytes(path: string, body: Uint8Array) {
   if (path === TERMINAL_INPUT_PATH) return true;
+  if (path === TERMINAL_SCREEN_PATH || path.startsWith(`${TERMINAL_SCREEN_PATH}/`)) return true;
   if (path !== "/api/observe" && path !== "/api/observe/channel/update") return false;
   let parsed: unknown;
   try {
