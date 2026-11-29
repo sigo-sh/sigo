@@ -3,7 +3,7 @@
 # 组件 · 终端视口（TerminalViewport）
 
 - 源码：[TerminalViewport.dc.html](../TerminalViewport.dc.html)
-- 源码哈希：`sha256:36c3027df60b03fa`
+- 源码哈希：`sha256:2062cd7a0e37040f`
 - 页面标题：组件 · 终端视口
 - 分组：共享组件
 - 预览尺寸：720 × 360
@@ -46,7 +46,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--fg`、`--fg-subtle`、`--fg-terminal`、`--fill-regular`、`--radius-control`、`--surface-card`
+`--fg`、`--fg-subtle`、`--fg-terminal`、`--fill-regular`、`--surface-card`
 
 ## 结构
 
