@@ -108,12 +108,33 @@ impl RenderState {
         RenderState { state, rows, cells }
     }
 
+    /// render_state 句柄（同步输出开始时在回调里更新它，见 `hold.rs`）。
+    pub(crate) fn handle(&self) -> ffi::RenderState {
+        self.state
+    }
+
+    /// 只从终端更新、不读：吸收终端的脏标记（脏行留在本 render_state 里，直到下次读完清脏）。
+    pub(crate) fn update(&mut self, terminal: ffi::Terminal) {
+        // SAFETY: 两个句柄都有效；update 只读终端、写本 render_state。
+        unsafe {
+            ffi::ghostty_render_state_update(self.state, terminal);
+        }
+    }
+
     /// 从终端更新一次并读出；`force_full` 时不论脏标记都读整屏。读完清脏。
-    pub(crate) fn capture(&mut self, terminal: ffi::Terminal, force_full: bool) -> Capture {
+    /// `update` 为 false 时不从终端更新，读的是上次更新留下的那一帧（同步输出期间）。
+    pub(crate) fn capture(
+        &mut self,
+        terminal: ffi::Terminal,
+        force_full: bool,
+        update: bool,
+    ) -> Capture {
         // SAFETY: 句柄都由 new 创建、在 Drop 前有效；各出参类型按 render.h 约定（u16 / int 枚举 /
         // 句柄指针 / 带 size 的结构体）。行与格迭代器只在本次 update 之后、clean 之前使用。
         unsafe {
-            ffi::ghostty_render_state_update(self.state, terminal);
+            if update {
+                ffi::ghostty_render_state_update(self.state, terminal);
+            }
             let mut cols: u16 = 0;
             let mut rows: u16 = 0;
             ffi::ghostty_render_state_get(self.state, ffi::RS_COLS, (&raw mut cols).cast());
@@ -175,6 +196,44 @@ impl RenderState {
                 },
             }
         }
+    }
+
+    /// 按 overscan 请求更新一次，读出全部行（含视口外的 overscan 行），每行带相对视口顶的行号
+    /// （视口上方为负）。读完清脏。只给历史读取用的那份 render_state 调用。
+    pub(crate) fn capture_rows(
+        &mut self,
+        terminal: ffi::Terminal,
+        above: u16,
+        below: u16,
+    ) -> Vec<(i32, Vec<Cell>)> {
+        let overscan = ffi::Overscan { above, below };
+        let mut lines = Vec::new();
+        // SAFETY: 句柄有效；overscan 结构体按 render.h 布局（两个 u16）；行号出参是 int32。
+        // 行与格迭代器只在本次 update 之后、clean 之前使用。
+        unsafe {
+            ffi::ghostty_render_state_set(
+                self.state,
+                ffi::RS_OPTION_OVERSCAN,
+                (&raw const overscan).cast(),
+            );
+            ffi::ghostty_render_state_update(self.state, terminal);
+            ffi::ghostty_render_state_get(
+                self.state,
+                ffi::RS_ROW_ITERATOR,
+                (&raw mut self.rows).cast(),
+            );
+            while ffi::ghostty_render_state_row_iterator_next(self.rows) {
+                let mut y: i32 = 0;
+                ffi::ghostty_render_state_row_get(
+                    self.rows,
+                    ffi::ROW_VIEWPORT_Y,
+                    (&raw mut y).cast(),
+                );
+                lines.push((y, self.read_row()));
+            }
+            ffi::ghostty_render_state_clean(self.state);
+        }
+        lines
     }
 
     /// 读当前行的全部格子。

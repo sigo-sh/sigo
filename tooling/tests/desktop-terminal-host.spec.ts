@@ -177,6 +177,80 @@ test("开关打开时终端画面由 Host 的差分提供，与关闭时一致�
   expect(shots.on?.palette).toBe(shots.off?.palette);
 });
 
+const HISTORY = String.raw`
+import sys, time
+for n in range(100):
+    sys.stdout.write("\x1b[3%dmH%04d\x1b[0m scrolled history line\r\n" % (n % 7 + 1, n))
+sys.stdout.write("history-ready\r\n")
+sys.stdout.flush()
+time.sleep(3600)
+`;
+
+// 历史行数控制在旧链路（Companion 回放）也能带全的范围内，两条路径滚到顶部才可逐像素比；更长的历史旧链路
+// 带不全（实测 400 行时旧链路从第 282 行起），Host 路径从第一行起都在，见 SIGO-181 证据截图。
+test("回看历史：开关打开时滚到历史顶部的画面与关闭时一致（SIGO-181） @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
+    "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
+  );
+  test.setTimeout(90_000);
+  root = mkdtempSync("/tmp/hbth-");
+  const base = root;
+  const env = {
+    HOME: base,
+    PATH: process.env.PATH ?? "",
+    XDG_RUNTIME_DIR: base,
+    XDG_CONFIG_HOME: base,
+    XDG_STATE_HOME: base,
+    XDG_DATA_HOME: base,
+    XDG_CACHE_HOME: base,
+    HC_SOCKET: join(base, "herdr-core", "default.sock"),
+  };
+  const run = (...args: string[]) =>
+    execFileSync(hc!, args, { env, cwd: base, encoding: "utf8", timeout: 10_000 });
+  mkdirSync(join(base, "herdr-core"), { mode: 0o700 });
+  run("server", "start");
+  stopCore = () => run("server", "stop");
+  writeFileSync(join(base, "history.py"), HISTORY);
+  run(
+    "run",
+    "--bg",
+    "--no-parent",
+    "--no-notify",
+    "--name",
+    "history",
+    "python3",
+    join(base, "history.py"),
+  );
+
+  app = await launchDesktop(base);
+  const page = await app.firstWindow({ timeout: 10_000 });
+  const evidence = process.env.SIGO_EVIDENCE_DIR;
+  const home = page.url();
+  const shots: Record<string, string> = {};
+  for (const mode of ["off", "on"] as const) {
+    await page.evaluate((on) => {
+      if (on) localStorage.setItem("sigo:debug:terminal-host", "on");
+      else localStorage.removeItem("sigo:debug:terminal-host");
+    }, mode === "on");
+    await page.goto(home);
+    await page.getByRole("link", { name: "history", exact: true }).click();
+    await stableCanvas(page);
+    // 滚到历史最顶上（缓存外的行由镜像向 Host 拉取，到了再重画；stableCanvas 等画面不再变）。
+    const canvas = page.getByRole("region", { name: "终端画面" }).first().locator("canvas").first();
+    await canvas.hover();
+    for (let step = 0; step < 40; step++) await page.mouse.wheel(0, -2000);
+    const shot = await stableCanvas(page);
+    shots[mode] = shot;
+    if (evidence)
+      writeFileSync(
+        join(evidence, `host-${mode}-history-top.png`),
+        Buffer.from(shot.replace(/^data:image\/png;base64,/, ""), "base64"),
+      );
+  }
+  expect(shots.on).toBe(shots.off);
+});
+
 /** 终端画面元素实际上屏的截图（PNG）；连续两次一样才算画稳了（新渲染器在 Worker 里异步加载字体后会重画）。 */
 async function stableScreen(page: Page) {
   const screen = page

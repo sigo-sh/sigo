@@ -112,6 +112,8 @@ interface ViewerConnection extends ViewerCommands {
   painted?: boolean;
   /** 本机最近一次确实拿到过输入权；别处接管时中间那条「无人操作」不清掉它，用来决定提示条是否出现。 */
   inputHeld?: boolean;
+  /** Host 路径的订阅（SIGO-181）：窗格隐藏时暂停推帧，显示时恢复（Host 先推整屏快照）。 */
+  host?: { pause(): void; resume(): void };
 }
 
 /** 两次控制事件里的接手方是不是同一方。 */
@@ -469,6 +471,8 @@ export function TerminalObserver({
       delete viewer.receipt;
       delete viewer.targetGrid;
     }
+    if (visible) viewer.host?.resume();
+    else viewer.host?.pause();
     viewer.terminal?.setVisible(visible);
     viewer.observeSize(visible);
     syncControl(viewer);
@@ -651,7 +655,8 @@ export function TerminalObserver({
 
     /**
      * Host 路径（SIGO-179）：画面来自终端 Host 的差分帧，镜像交给视图画；尺寸帧即 core 的实际行列。
-     * 隐藏窗格的后台输出上限与回看历史不在这条路径上（SIGO-181、SIGO-183）。
+     * SIGO-181：推帧跟随显示帧节拍；窗格隐藏时暂停订阅（不收帧，也就没有后台输出上限的问题），显示时恢复拿整屏；
+     * 回看历史由镜像按需向 Host 拉取。
      */
     function observeHost(
       element: HTMLDivElement,
@@ -659,45 +664,47 @@ export function TerminalObserver({
       route: HostTerminalRoute,
       renderer: TerminalRenderer | undefined,
     ) {
-      const mirror = new ScreenMirror();
-      const stop = route.observe({ coreId, address }, mirror, {
-        frame(frame, _bytes, buffer) {
-          if (signal.aborted) return;
-          // 新渲染器开着：同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
-          renderer?.pushFrame(buffer);
-          const grid = mirror.getDimensions();
-          const terminal = viewer.terminal;
-          if (frame.kind === "size") {
-            setGrid(grid);
-            if (terminal) terminal.resize(grid.cols, grid.rows);
-            return;
-          }
-          const tracer = latencyTracer();
-          const echoed = tracer.echo(viewer, performance.now());
-          if (terminal) terminal.refresh();
-          else {
-            setGrid(grid);
-            mount(element, engine, grid, mirror, renderer);
-          }
-          if (echoed.length) requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
-          painted();
+      const { mirror, subscription } = route.observe(
+        { coreId, address },
+        {
+          history() {
+            if (!signal.aborted) viewer.terminal?.refresh();
+          },
+          frame(frame, _bytes, buffer) {
+            if (signal.aborted) return;
+            // 新渲染器开着：同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
+            renderer?.pushFrame(buffer);
+            const grid = mirror.getDimensions();
+            const terminal = viewer.terminal;
+            if (frame.kind === "size") {
+              setGrid(grid);
+              if (terminal) terminal.resize(grid.cols, grid.rows);
+              return;
+            }
+            const tracer = latencyTracer();
+            const echoed = tracer.echo(viewer, performance.now());
+            if (terminal) terminal.refresh();
+            else {
+              setGrid(grid);
+              mount(element, engine, grid, mirror, renderer);
+            }
+            if (echoed.length)
+              requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
+            painted();
+          },
+          end(reason) {
+            if (signal.aborted) return;
+            if (!viewer.visible) expireHidden(viewer);
+            if (reason === "unavailable") return setStatus("unavailable");
+            setStatus(reason === "closed" ? "closed" : "error");
+            endConnection();
+          },
         },
-        end(reason) {
-          if (signal.aborted) return;
-          if (!viewer.visible) expireHidden(viewer);
-          if (reason === "unavailable") return setStatus("unavailable");
-          setStatus(reason === "closed" ? "closed" : "error");
-          endConnection();
-        },
-      });
-      signal.addEventListener(
-        "abort",
-        () => {
-          stop();
-          renderer?.dispose();
-        },
-        { once: true },
       );
+      viewer.host = subscription;
+      if (!viewer.visible) subscription.pause();
+      signal.addEventListener("abort", subscription, { once: true });
+      if (renderer) signal.addEventListener("abort", () => renderer.dispose(), { once: true });
     }
 
     async function observe(element: HTMLDivElement) {

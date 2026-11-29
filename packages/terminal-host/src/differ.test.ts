@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { decodeScreenFrame, type ScreenFrame } from "./frame.ts";
+import { decodeHostFrame, type HistoryFrame, type ScreenFrame } from "./frame.ts";
 import { ScreenMirror } from "./mirror.ts";
 import { loadTerminalHost } from "./native.ts";
 
@@ -13,25 +13,52 @@ const required = host.kind === "loaded" || process.env.CI !== undefined;
 function differ(cols: number, rows: number) {
   if (host.kind !== "loaded") throw new Error(host.reason);
   const native = host.native.createScreenDiffer(cols, rows);
-  const mirror = new ScreenMirror();
+  const requested: { first: number; count: number }[] = [];
+  const mirror = new ScreenMirror(1, 1, {
+    requestHistory: (first, count) => requested.push({ first, count }),
+  });
   const frames: ScreenFrame[] = [];
+  const history: HistoryFrame[] = [];
   return {
+    native,
     mirror,
     frames,
+    history,
+    requested,
     write(text: string) {
       native.write(new TextEncoder().encode(text));
     },
     resize(c: number, r: number) {
       native.resize(c, r);
     },
-    /** 取出这一批差分帧，解码后应用到镜像；返回这一批。 */
+    /** 取出这一批帧，解码后应用到镜像；返回这一批里的屏幕帧（历史帧另收在 `history`）。 */
     flush() {
-      const batch = native.frames().map((bytes) => decodeScreenFrame(new Uint8Array(bytes).buffer));
-      for (const frame of batch) mirror.apply(frame);
+      const batch: ScreenFrame[] = [];
+      for (const bytes of native.frames()) {
+        const frame = decodeHostFrame(new Uint8Array(bytes).buffer);
+        mirror.apply(frame);
+        if (frame.kind === "history") history.push(frame);
+        else batch.push(frame);
+      }
       frames.push(...batch);
       return batch;
     },
   };
+}
+
+/** 镜像里第 `offset` 行历史的文字（0 是最旧的一行）。 */
+function scrollbackText(mirror: ScreenMirror, offset: number): string {
+  return (mirror.getScrollbackLine(offset) ?? [])
+    .filter((cell) => cell.width !== 0)
+    .map((cell) => (cell.codepoint ? String.fromCodePoint(cell.codepoint) : " "))
+    .join("")
+    .trimEnd();
+}
+
+function numbered(from: number, to: number): string {
+  let text = "";
+  for (let n = from; n < to; n++) text += `line-${n}\r\n`;
+  return text;
 }
 
 describe.runIf(required)("原生差分器 → 镜像", () => {
@@ -119,5 +146,109 @@ describe.runIf(required)("原生差分器 → 镜像", () => {
     expect(screen.mirror.getLine(0)).toHaveLength(20);
     expect(screen.mirror.text()).toBe("keep");
     expect(screen.mirror.needsFullRedraw()).toBe(true);
+  });
+
+  it("滚出屏幕的行以历史帧只增不改地追加，镜像能按偏移读回（0 是最旧的一行）", () => {
+    const screen = differ(10, 3);
+    screen.write(numbered(0, 5));
+    screen.flush();
+    // 订阅开始的历史帧是「重来」：带 Host 现有的全部历史（这里 3 行，没超过单帧上限）。
+    expect(screen.history.map((frame) => [frame.reset, frame.oldest, frame.end])).toEqual([
+      [true, 0, 3],
+    ]);
+    expect(screen.mirror.getScrollbackLength()).toBe(3);
+    expect(scrollbackText(screen.mirror, 0)).toBe("line-0");
+    expect(scrollbackText(screen.mirror, 2)).toBe("line-2");
+
+    screen.write(numbered(5, 9));
+    screen.flush();
+    const append = screen.history.at(-1);
+    expect([append?.reset, append?.first, append?.lines.length, append?.end]).toEqual([
+      false,
+      3,
+      4,
+      7,
+    ]);
+    expect(screen.mirror.getScrollbackLength()).toBe(7);
+    expect(scrollbackText(screen.mirror, 6)).toBe("line-6");
+    expect(screen.mirror.text()).toBe("line-7\nline-8");
+    expect(screen.requested).toEqual([]);
+  });
+
+  it("一帧里滚过的行超过上限时只带最新的一段，其余按需向 Host 拉取", () => {
+    const screen = differ(12, 4);
+    screen.flush();
+    screen.write(numbered(0, 1_000));
+    screen.flush();
+    const append = screen.history.at(-1);
+    expect(append?.end).toBe(997);
+    expect(append?.lines.length).toBeLessThan(997);
+    // 缓存里没有的旧行先给空行并发一次拉取请求，Host 回页帧后读得到。
+    expect(scrollbackText(screen.mirror, 10)).toBe("");
+    expect(screen.requested).toHaveLength(1);
+    const [request] = screen.requested;
+    expect(request && request.first <= 10 && request.first + request.count > 10).toBe(true);
+    scrollbackText(screen.mirror, 11);
+    expect(screen.requested).toHaveLength(1);
+    screen.native.requestHistory(request?.first ?? 0, request?.count ?? 0);
+    screen.flush();
+    expect(screen.history.at(-1)?.page).toBe(true);
+    expect(scrollbackText(screen.mirror, 10)).toBe("line-10");
+    expect(scrollbackText(screen.mirror, 11)).toBe("line-11");
+  });
+
+  it("同步输出（DEC 2026）期间不出帧，结束后一份合并差分", () => {
+    const screen = differ(10, 3);
+    screen.write("before");
+    screen.flush();
+    screen.write("\x1b[?2026h\x1b[2J\x1b[Hhalf");
+    expect(screen.flush()).toEqual([]);
+    screen.write("-way\r\nmore");
+    expect(screen.flush()).toEqual([]);
+    expect(screen.mirror.text()).toBe("before");
+    screen.write("\x1b[?2026l");
+    const batch = screen.flush();
+    expect(batch.map((frame) => frame.kind)).toEqual(["delta"]);
+    expect(screen.mirror.text()).toBe("half-way\nmore");
+  });
+
+  it("请求快照后下一批是整屏快照与历史重来，镜像整体替换", () => {
+    const screen = differ(10, 3);
+    screen.write(numbered(0, 6));
+    screen.flush();
+    expect(screen.flush()).toEqual([]);
+    screen.native.requestSnapshot();
+    const batch = screen.flush();
+    expect(batch.map((frame) => frame.kind)).toEqual(["snapshot"]);
+    expect(screen.history.at(-1)?.reset).toBe(true);
+    expect(screen.mirror.getScrollbackLength()).toBe(4);
+    expect(screen.mirror.text()).toBe("line-4\nline-5");
+  });
+
+  it("改尺寸后历史重来（换行重排会改旧行），镜像丢掉旧缓存", () => {
+    const screen = differ(10, 3);
+    screen.write(numbered(0, 6));
+    screen.flush();
+    screen.resize(20, 3);
+    screen.flush();
+    const reset = screen.history.at(-1);
+    expect(reset?.reset).toBe(true);
+    expect(reset?.cols).toBe(20);
+    expect(screen.mirror.getScrollbackLength()).toBe((reset?.end ?? 0) - (reset?.oldest ?? 0));
+    expect(scrollbackText(screen.mirror, 0)).toBe("line-0");
+  });
+
+  it("备用屏没有历史：镜像在备用屏时历史长度为 0，回到主屏后历史仍在", () => {
+    const screen = differ(10, 3);
+    screen.write(numbered(0, 6));
+    screen.flush();
+    screen.write("\x1b[?1049h");
+    screen.write(numbered(100, 110));
+    screen.flush();
+    expect(screen.mirror.getScrollbackLength()).toBe(0);
+    screen.write("\x1b[?1049l");
+    screen.flush();
+    expect(screen.mirror.getScrollbackLength()).toBe(4);
+    expect(scrollbackText(screen.mirror, 3)).toBe("line-3");
   });
 });

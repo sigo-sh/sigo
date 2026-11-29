@@ -8,6 +8,10 @@
 //!   `u8 样式位`、`颜色 前景`、`颜色 背景`、`u16 格数`，逐格 `u8 宽度(0 尾格/1/2)`、`u8 字节数`、`UTF-8`。
 //!   颜色是 `u8 标记(0 默认/1 调色板/2 真彩色)` 加 0、1、3 字节。每行的格数之和等于列数。
 //!   快照带全部行与标题；增量只带脏行，标题变了才带。
+//! - 历史帧（4，SIGO-181）：帧头之后 `u8 标志(bit0 重来，bit1 页)`、`u64 最旧序号`、`u64 末尾序号`、
+//!   `u64 首行序号`、`u16 行数`，再逐行一个区段列表（同上，没有行号）。序号给每行历史一个只增的编号：
+//!   Host 现有历史是 `[最旧, 末尾)`；追加帧带其中最新的一段（首行 + 行数 = 末尾），页帧应渲染端的拉取请求
+//!   带更旧的一段；「重来」时渲染端先丢掉缓存的全部历史行（换行重排、订阅开始、恢复订阅）。
 
 use sigo_ghostty_vt::{Cell, Color, Cursor, CursorStyle, Width};
 
@@ -15,6 +19,23 @@ pub const VERSION: u8 = 1;
 pub const KIND_SNAPSHOT: u8 = 1;
 pub const KIND_DELTA: u8 = 2;
 pub const KIND_SIZE: u8 = 3;
+pub const KIND_HISTORY: u8 = 4;
+
+/// 历史帧标志：渲染端先丢掉缓存的历史。
+pub const HISTORY_RESET: u8 = 1;
+/// 历史帧标志：应拉取请求回的一页旧行（不改末尾）。
+pub const HISTORY_PAGE: u8 = 2;
+
+/// 一份历史帧的内容（见模块说明）。
+pub struct History<'a> {
+    pub cols: u16,
+    pub rows: u16,
+    pub flags: u8,
+    pub oldest: u64,
+    pub end: u64,
+    pub first: u64,
+    pub lines: &'a [Vec<Cell>],
+}
 
 /// 一份快照或增量的内容。
 pub struct Screen<'a> {
@@ -117,6 +138,22 @@ pub fn encode_screen(screen: &Screen<'_>) -> Vec<u8> {
     out.extend_from_slice(&(screen.lines.len() as u16).to_le_bytes());
     for (y, cells) in screen.lines {
         out.extend_from_slice(&y.to_le_bytes());
+        line(&mut out, cells);
+    }
+    out
+}
+
+pub fn encode_history(history: &History<'_>) -> Vec<u8> {
+    let mut out =
+        Vec::with_capacity(36 + history.lines.len() * usize::from(history.cols.max(1)) * 3);
+    header(&mut out, KIND_HISTORY, history.cols, history.rows);
+    out.push(history.flags);
+    out.extend_from_slice(&history.oldest.to_le_bytes());
+    out.extend_from_slice(&history.end.to_le_bytes());
+    out.extend_from_slice(&history.first.to_le_bytes());
+    let count = u16::try_from(history.lines.len()).unwrap_or(u16::MAX);
+    out.extend_from_slice(&count.to_le_bytes());
+    for cells in history.lines.iter().take(usize::from(count)) {
         line(&mut out, cells);
     }
     out

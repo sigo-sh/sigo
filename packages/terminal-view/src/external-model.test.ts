@@ -60,4 +60,20 @@ describe("外部屏幕镜像", () => {
     await userEvent.keyboard("{ArrowUp}");
     expect(mounted.inputs.map((input) => input.data)).toEqual(["\x1b[A", "\x1bOA"]);
   });
+
+  test("回看历史时镜像的历史增长（SIGO-181），refresh 后视口下移，看着的还是同一段", async () => {
+    const mirror = new FakeMirror();
+    mirror.history = 100;
+    mounted = await mountForTest({ model: mirror });
+    await nextFrame();
+    mounted.view.refresh();
+    mounted.view.scrollTo(30);
+    mirror.history = 112;
+    mounted.view.refresh();
+    expect(mounted.view.getScroll()).toEqual({ offset: 42, scrollbackLength: 112 });
+    mounted.view.scrollTo(0);
+    mirror.history = 120;
+    mounted.view.refresh();
+    expect(mounted.view.getScroll().offset).toBe(0);
+  });
 });

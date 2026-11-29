@@ -8,6 +8,7 @@ export class FakeMirror implements ExternalTerminalModel {
   applicationCursor: boolean = false;
   #dirty = true;
   readonly cols: number = 20;
+  history: number = 0;
 
   setColors(colors: TerminalModelColors): void {
     this.colors.push(colors);
@@ -67,10 +68,10 @@ export class FakeMirror implements ExternalTerminalModel {
     return this.text[row]?.[col] ?? "";
   }
   getScrollbackLength(): number {
-    return 0;
+    return this.history;
   }
-  getScrollbackLine(): null {
-    return null;
+  getScrollbackLine(offset: number): TerminalCell[] | null {
+    return offset < this.history ? (this.getLine(0) ?? null) : null;
   }
   getScrollbackGraphemeString(): string {
     return "";

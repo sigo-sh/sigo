@@ -1,0 +1,228 @@
+//! 一条订阅的出帧节奏（SIGO-181）：core 读线程喂字节，渲染端（JS 线程）发节拍、暂停、恢复、拉历史，
+//! 两边经同一把锁操作这里，出帧也在锁里完成，所以帧的先后与调用顺序一致。
+//!
+//! - 节拍（`paced`）：渲染端每画完一个显示帧发一次 `ready`，Host 每个 `ready` 最多出一批帧；渲染端帧率就是上限。
+//!   没开节拍的旧订阅照旧按 [`FRAME_INTERVAL`] 合并。
+//! - 暂停：Host 照常吃字节、维护状态，但不出帧；恢复时下一批是整屏快照加历史重来。
+//! - 改尺寸后先等 core 的权威重画（RESIZE 之后的 DATA），最多 [`REPAINT_WAIT`]，免得先发一张没重画的屏。
+//! - 以 CAN 开头的 DATA 是 core 的重画（首画、落后 4MiB 后、RESIZE 后）：请求快照，镜像整体替换。
+
+use std::time::{Duration, Instant};
+
+use crate::differ::Differ;
+
+/// 两次出帧的最小间隔（约 120Hz），没开节拍时用；开了节拍时只用作同一批字节的合并窗口。
+pub const FRAME_INTERVAL: Duration = Duration::from_millis(8);
+/// RESIZE 之后最多等这么久的重画，再按现状出帧。
+pub const REPAINT_WAIT: Duration = Duration::from_millis(100);
+/// core 重画的第一个字节（CAN，取消未完成的转义序列）。
+const CAN: u8 = 0x18;
+
+/// 订阅的出帧统计（测试与开发面板用）。
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Stats {
+    /// 从 core 收到的终端字节数。
+    pub bytes_in: u64,
+    /// 出了多少批帧（每批对应一次出帧，节拍模式下即每个 `ready` 最多一批）。
+    pub batches: u64,
+    /// 出的帧数与字节数。
+    pub frames: u64,
+    pub bytes_out: u64,
+    /// 单帧与单批的最大字节数。
+    pub max_frame: u64,
+    pub max_batch: u64,
+}
+
+pub struct Session {
+    differ: Option<Differ>,
+    paced: bool,
+    /// 节拍模式下：渲染端已准备好收下一批。
+    ready: bool,
+    paused: bool,
+    /// 有没送出的变化（字节、尺寸、快照或历史请求）。
+    pending: bool,
+    /// 等 RESIZE 之后的重画，从这一刻起。
+    awaiting_repaint: Option<Instant>,
+    last_emit: Option<Instant>,
+    ended: bool,
+    stats: Stats,
+    emit: Box<dyn FnMut(Vec<u8>) + Send>,
+}
+
+impl Session {
+    /// `paced`：渲染端会发节拍（每个显示帧一次 `ready`）。订阅开始时视为已准备好收第一批。
+    pub fn new(paced: bool, emit: Box<dyn FnMut(Vec<u8>) + Send>) -> Session {
+        Session {
+            differ: None,
+            paced,
+            ready: true,
+            paused: false,
+            pending: false,
+            awaiting_repaint: None,
+            last_emit: None,
+            ended: false,
+            stats: Stats::default(),
+            emit,
+        }
+    }
+
+    /// attach 成功、知道了网格：开始维护屏幕。第一批出帧前至少等一个间隔（首画在 RESIZE 之后到达）。
+    pub fn attach(&mut self, differ: Differ, now: Instant) {
+        self.differ = Some(differ);
+        self.pending = true;
+        self.last_emit = Some(now);
+    }
+
+    /// core 的 RESIZE：先改尺寸，等随后的重画。
+    pub fn resize(&mut self, cols: u16, rows: u16, now: Instant) {
+        if let Some(differ) = self.differ.as_mut() {
+            differ.resize(cols, rows);
+            self.pending = true;
+            self.awaiting_repaint = Some(now);
+        }
+    }
+
+    /// core 的 DATA。以 CAN 开头的是重画：镜像整体替换。
+    pub fn write(&mut self, bytes: &[u8]) {
+        let Some(differ) = self.differ.as_mut() else {
+            return;
+        };
+        if bytes.is_empty() {
+            return;
+        }
+        if bytes[0] == CAN {
+            differ.request_snapshot();
+        }
+        differ.write(bytes);
+        self.stats.bytes_in += bytes.len() as u64;
+        self.pending = true;
+        self.awaiting_repaint = None;
+    }
+
+    /// 渲染端画完一个显示帧：有变化就立刻出下一批。
+    pub fn ready(&mut self, now: Instant) {
+        self.ready = true;
+        self.flush(now, true);
+    }
+
+    pub fn pause(&mut self) {
+        self.paused = true;
+    }
+
+    /// 恢复：下一批是整屏快照加历史重来。
+    pub fn resume(&mut self, now: Instant) {
+        if !self.paused {
+            return;
+        }
+        self.paused = false;
+        if let Some(differ) = self.differ.as_mut() {
+            differ.request_snapshot();
+            self.pending = true;
+        }
+        self.flush(now, true);
+    }
+
+    /// 渲染端拉取历史：随下一批回页帧。
+    pub fn request_history(&mut self, first: u64, count: usize, now: Instant) {
+        if let Some(differ) = self.differ.as_mut() {
+            differ.request_history(first, count);
+            self.pending = true;
+            self.flush(now, true);
+        }
+    }
+
+    /// 读线程每处理完一轮字节、或读超时时调用：到了出帧时机就出一批。
+    pub fn tick(&mut self, now: Instant) {
+        self.flush(now, false);
+    }
+
+    /// 流结束（core 关流）：不论节拍与暂停，补出最后一批，之后不再出帧。
+    pub fn finish(&mut self) {
+        if !self.ended && self.pending && !self.paused {
+            self.emit_batch(Instant::now());
+        }
+        self.ended = true;
+    }
+
+    /// 订阅已结束（取消、断开）：之后不再出帧，并放掉出帧回调（它持有的 JS 回调句柄不再让进程空转）。
+    pub fn end(&mut self) {
+        self.ended = true;
+        self.emit = Box::new(|_| {});
+    }
+
+    pub fn stats(&self) -> Stats {
+        self.stats
+    }
+
+    /// 读线程下次最晚何时醒来检查出帧（None = 等字节就行）。
+    pub fn next_deadline(&self, now: Instant) -> Option<Duration> {
+        if self.ended || !self.pending || self.paused || self.differ.is_none() {
+            return None;
+        }
+        if self.paced && !self.ready {
+            // 节拍模式下没收到 ready 不出帧；同步输出期间也要定时看超时，ready 到了会由 JS 线程直接出帧。
+            return None;
+        }
+        if let Some(since) = self.awaiting_repaint {
+            return Some(REPAINT_WAIT.saturating_sub(now.duration_since(since)));
+        }
+        let since = self
+            .last_emit
+            .map_or(FRAME_INTERVAL, |last| now.duration_since(last));
+        Some(
+            FRAME_INTERVAL
+                .saturating_sub(since)
+                .max(Duration::from_millis(1)),
+        )
+    }
+
+    fn flush(&mut self, now: Instant, from_renderer: bool) {
+        if self.ended || !self.pending || self.paused || self.differ.is_none() {
+            return;
+        }
+        if self.paced && !self.ready {
+            return;
+        }
+        if let Some(since) = self.awaiting_repaint {
+            if now.duration_since(since) < REPAINT_WAIT {
+                return;
+            }
+            self.awaiting_repaint = None;
+        }
+        // 渲染端主动要（ready、恢复、拉历史）时不再等合并窗口；读线程的定时出帧按间隔合并。
+        let due = self
+            .last_emit
+            .is_none_or(|last| now.duration_since(last) >= FRAME_INTERVAL);
+        if from_renderer || due {
+            self.emit_batch(now);
+        }
+    }
+
+    fn emit_batch(&mut self, now: Instant) {
+        let Some(differ) = self.differ.as_mut() else {
+            return;
+        };
+        let frames = differ.frames();
+        // 同步输出期间什么都不出：保留 pending，稍后再试（暂停太久时 Differ 自己放开）。
+        self.pending = differ.held() || differ.has_requests();
+        if frames.is_empty() {
+            return;
+        }
+        let batch: u64 = frames.iter().map(|frame| frame.len() as u64).sum();
+        self.stats.batches += 1;
+        self.stats.frames += frames.len() as u64;
+        self.stats.bytes_out += batch;
+        self.stats.max_batch = self.stats.max_batch.max(batch);
+        for frame in frames {
+            self.stats.max_frame = self.stats.max_frame.max(frame.len() as u64);
+            (self.emit)(frame);
+        }
+        self.last_emit = Some(now);
+        if self.paced {
+            self.ready = false;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
