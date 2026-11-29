@@ -373,13 +373,25 @@ export async function subscribeCore(
   path: string,
   signal: AbortSignal,
   { docs }: { docs?: readonly string[] } = {},
-): Promise<{ coreId: string; messages: AsyncGenerator<CoreSubscriptionMessage> }> {
+): Promise<{
+  coreId: string;
+  messages: AsyncGenerator<CoreSubscriptionMessage>;
+  /** 主动关闭订阅：清掉心跳定时器并销毁连接；可以重复调用。 */
+  close(): void;
+}> {
   const socket = createConnection({ path, signal });
   const reader = new CoreReader(socket);
   let idle = setTimeout(
     () => socket.destroy(new Error("Core subscription timed out.")),
     RPC_TIMEOUT_MS,
   );
+  let closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearTimeout(idle);
+    socket.destroy();
+  }
   function touch() {
     clearTimeout(idle);
     idle = setTimeout(
@@ -395,8 +407,7 @@ export async function subscribeCore(
     first = readSnapshot(readReply(await reader.line(), 2));
     touch();
   } catch (error) {
-    clearTimeout(idle);
-    socket.destroy();
+    close();
     throw error;
   }
   async function* messages(): AsyncGenerator<CoreSubscriptionMessage> {
@@ -415,11 +426,10 @@ export async function subscribeCore(
         else if (message.method !== "heartbeat") throw new Error("Unknown core notification.");
       }
     } finally {
-      clearTimeout(idle);
-      socket.destroy();
+      close();
     }
   }
-  return { coreId, messages: messages() };
+  return { coreId, messages: messages(), close };
 }
 
 function readSeq(value: unknown): number {
@@ -511,13 +521,18 @@ export async function* watchCoreDocument(
   name: string,
   signal: AbortSignal,
 ): AsyncGenerator<void> {
-  const { coreId: actual, messages } = await subscribeCore(path, signal, { docs: [name] });
-  if (actual !== coreId) {
-    await messages.return(undefined);
+  const subscription = await subscribeCore(path, signal, { docs: [name] });
+  if (subscription.coreId !== coreId) {
+    subscription.close();
     throw new Error("Core identity changed.");
   }
-  for await (const message of messages) {
-    if (message.kind === "snapshot" || message.type === "doc") yield;
+  try {
+    for await (const message of subscription.messages) {
+      if (message.kind === "snapshot" || message.type === "doc") yield;
+    }
+  } finally {
+    // 调用方提前放弃（stream 被取消、window 关闭）时也放掉 socket；生成器 finally 之外再兜一次。
+    subscription.close();
   }
 }
 

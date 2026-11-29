@@ -38,6 +38,7 @@ import { AccountLinker } from "./account-link.ts";
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi, handleLocalSession, type ApiCaller, type LocalRuntime } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
+import { LayoutWatchHub } from "./layout-watch.ts";
 import {
   API_HEADERS,
   isTunnelRequest,
@@ -234,6 +235,7 @@ async function runCompanion(
     },
   });
   const reruns = new TerminalReruns(coreSessions, environmentId);
+  const layoutWatches = new LayoutWatchHub();
   const observationChannels = new TerminalObservationChannels();
   /** 本机主人（桌面）最近一次报告的离开状态；undefined 是没人报告过（命令行宿主），按离开处理。 */
   let desktopAway: boolean | undefined;
@@ -394,6 +396,7 @@ async function runCompanion(
           terminalControl,
           observationChannels,
           reruns,
+          layoutWatches,
           environmentId,
           repositories,
           origin,

@@ -84,6 +84,19 @@ const rowNamed = (page: Page, name: string) => spaceRows(page).filter({ hasText:
 
 const tabBar = (page: Page) => page.getByRole("region", { name: "标签栏" });
 
+/** 等这个 core 的推送流真正收到首帧；之后才能只靠推送断言，不靠兜底轮询。 */
+async function waitLive(page: Page, coreId: string) {
+  await expect(page.locator(`[data-slot="layout-live"][data-core="${coreId}"]`)).toHaveAttribute(
+    "data-live",
+    "true",
+  );
+}
+
+/** 首读和推送都就绪后掐掉轮询：后续更新只可能来自推送，用例才不会被 5 秒轮询假绿。 */
+async function onlyPush(page: Page) {
+  await page.route(/\/api\/layout$/, (route) => route.abort());
+}
+
 /** 一个 Space 的布局，标签名和窗格里的终端可由测试指定。 */
 function basicSpace(id: string, name: string, terminal: string, tabName: string): Loose {
   return space(id, name, [
@@ -146,8 +159,10 @@ test("外部改名、标签和分屏即时出现在工作台；Sigo 编辑保留
   await page.goto(local.href);
   await expect(rowNamed(page, "sigo")).toBeVisible();
   await expect(rowNamed(page, "上游内容")).toBeVisible();
-  // 推送订阅在首帧后建立（React effect）；等它挂上再让外部客户端写入，断言才只看推送，不靠 5 秒兜底轮询。
-  await page.waitForTimeout(750);
+  const [firstCore] = await coreIds(page);
+  if (!firstCore) throw new Error("没有读到 core。");
+  await waitLive(page, firstCore);
+  await onlyPush(page);
 
   // 外部客户端改名 Space、改名标签，并把一个窗格拆成两格（第二个终端是夹具的 t8）。
   const before = await readDocument(core.socketPath);
@@ -173,29 +188,22 @@ test("外部改名、标签和分屏即时出现在工作台；Sigo 编辑保留
   await expect(tabBar(page).getByRole("tab", { name: "接口" })).toBeVisible();
 
   // Sigo 自己改名（同一个工作台接口），写回后上游未知字段和 webview 节点都原样保留。
-  const [coreId] = await coreIds(page);
+  // 版本直接取 core 的最新文档（与页面的推送同步版本一致），不再读 /api/layout。
+  const beforeEdit = await readDocument(core.socketPath);
   const rename = await page.evaluate(
-    async ({ coreId }) => {
-      const headers = { "Content-Type": "application/json" };
-      const layout = (await (
-        await fetch("/api/layout", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ coreId }),
-        })
-      ).json()) as { version: number };
+    async ({ coreId, version }) => {
       const response = await fetch("/api/layout/edit", {
         method: "POST",
-        headers,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           coreId,
-          version: layout.version,
+          version,
           intent: { kind: "rename", spaceId: "sp-raw", name: "本端改名" },
         }),
       });
       return { status: response.status, body: await response.json() };
     },
-    { coreId },
+    { coreId: firstCore, version: beforeEdit.version },
   );
   expect(rename.status).toBe(200);
   const written = await readDocument(core.socketPath);
@@ -224,6 +232,20 @@ test("外部改名、标签和分屏即时出现在工作台；Sigo 编辑保留
     },
   });
   await expect(rowNamed(page, "本端改名")).toBeVisible();
+
+  // 折叠 Spaces 段后推送不跟着卸载：主区的 Space 名仍即时更新，不用等轮询。
+  await page.getByRole("button", { name: "Spaces" }).click();
+  const collapsed = await readDocument(core.socketPath);
+  await writeDocument(
+    core.socketPath,
+    collapsed.version,
+    renameSpace(collapsed.value, "sp-raw", "折叠后改名"),
+  );
+  await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText("折叠后改名", {
+    timeout: 1000,
+  });
+  await page.getByRole("button", { name: "Spaces" }).click();
+  await expect(rowNamed(page, "折叠后改名")).toBeVisible();
 });
 
 test("两个页面各自停在不同的 Space；过期写入不覆盖较新文档，断线重连后补读最新布局", async ({
@@ -247,6 +269,12 @@ test("两个页面各自停在不同的 Space；过期写入不覆盖较新文�
     await pageB.goto(local.href);
     await expect(rowNamed(pageA, "甲")).toBeVisible();
     await expect(rowNamed(pageB, "乙")).toBeVisible();
+    const [coreIdA] = await coreIds(pageA);
+    if (!coreIdA) throw new Error("没有读到 core。");
+    await waitLive(pageA, coreIdA);
+    await waitLive(pageB, coreIdA);
+    await onlyPush(pageA);
+    await onlyPush(pageB);
 
     // 当前 Space 是各端自己的视图：A 停在乙，B 停在甲。
     await rowNamed(pageA, "乙").click();
@@ -255,8 +283,6 @@ test("两个页面各自停在不同的 Space；过期写入不覆盖较新文�
     await expect(rowNamed(pageB, "甲")).toHaveAttribute("aria-pressed", "true");
     await expect(tabBar(pageA).getByRole("tab", { name: "B 标签" })).toBeVisible();
     await expect(tabBar(pageB).getByRole("tab", { name: "A 标签" })).toBeVisible();
-    await pageA.waitForTimeout(750);
-    await pageB.waitForTimeout(750);
 
     // 外部客户端同时改两个 Space：两端都即时更新，但各自停的 Space 和标签不变。
     const before = await readDocument(core.socketPath);
@@ -343,7 +369,10 @@ test("同机两个 core 里的同名 Space 各自打开自己的布局，一端�
   });
   await local.signIn(page);
   await page.goto(local.href);
-  expect(await coreIds(page)).toHaveLength(2);
+  const ids = await coreIds(page);
+  expect(ids).toHaveLength(2);
+  for (const id of ids) await waitLive(page, id);
+  await onlyPush(page);
 
   const group = page.locator('[data-slot="sidebar-spaces"]');
   await expect(group.locator('[data-slot="space-row"]')).toHaveCount(2);
@@ -354,7 +383,6 @@ test("同机两个 core 里的同名 Space 各自打开自己的布局，一端�
   await expect(rowB).toContainText("core-b");
   await expect(rowA).toContainText("sigo");
   await expect(rowB).toContainText("sigo");
-  await page.waitForTimeout(750);
 
   // 同名 Space 点开后是各自 core 的标签和终端。
   await rowA.click();

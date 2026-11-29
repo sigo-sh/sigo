@@ -11,13 +11,7 @@ import {
   type LayoutDocument,
   type LayoutSnapshot,
 } from "@sigo/layout/contract";
-import {
-  createTerminal,
-  editLayout,
-  readLayout,
-  watchLayout,
-  type TerminalLauncher,
-} from "@sigo/layout/server";
+import { createTerminal, editLayout, readLayout, type TerminalLauncher } from "@sigo/layout/server";
 import type { InboxMarks, InboxSource } from "@sigo/notifications/server";
 import {
   diffInbox,
@@ -37,6 +31,7 @@ import {
   TerminalUnavailable,
 } from "@sigo/terminals/server";
 
+import type { LayoutSubscription, LayoutWatchHub } from "./layout-watch.ts";
 import type { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import type { TerminalReruns } from "./terminal-rerun.ts";
 
@@ -123,6 +118,8 @@ export interface WorkbenchOptions {
   observationChannels?: TerminalObservationChannels;
   /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；桌面主进程和 Companion 都接入。 */
   repositories?: WorkbenchRepositories;
+  /** 每个 core 一条布局推送的共享 hub；没有接入时 `/api/layout/watch` 回 501。 */
+  layoutWatches?: LayoutWatchHub;
   /** 每次读终端目录的成败（Companion 据此记连接日志）：成功时给出运行中的终端数。 */
   onDirectoryRead?: (result: { live: number } | { error: unknown }) => void;
 }
@@ -363,13 +360,11 @@ async function layout(
   }
 }
 
-/** 单条布局流积压超过这个字节数就断开，客户端重连后从新快照开始（布局文档本身最大 1 MiB）。 */
-const MAX_LAYOUT_BACKLOG_BYTES = 4 * 1024 * 1024;
-
 /**
  * 布局流（NDJSON，SIGO-196）：先发当前快照，之后 core 的文档通知一到就重读并再发一份。
  * 外部客户端（Herdr App、rodeo）的写入、本环境自己的写入和多端并发都以同一份文档版本为准；
- * 会话失效、窗口关闭、请求方断开或消费方积压时结束，客户端重新订阅后从新快照恢复。
+ * 会话失效、窗口关闭或请求方断开时结束，客户端重新订阅后从新快照恢复。慢消费方由流自己的背压
+ * 挡住，hub 只保留最新快照，不会为每个客户端堆历史事件。
  */
 async function watchLayoutStream(
   request: WorkbenchRequest,
@@ -397,29 +392,29 @@ async function watchLayoutStream(
     request.signal?.removeEventListener("abort", abort);
   }
 
-  let events: AsyncGenerator<LayoutSnapshot>;
-  let first: IteratorResult<LayoutSnapshot>;
+  let subscription: LayoutSubscription | undefined;
+  let first: LayoutSnapshot | undefined;
   try {
     const core = await options.coreSessions.find(target.data.coreId, signal);
     if (!core) {
       release();
       return reject(404, "core_unavailable");
     }
-    const documents = core.documents(signal);
-    if (!documents.watch) {
+    if (!core.documents(signal).watch || !options.layoutWatches) {
       release();
       return reject(501, "watch_unavailable");
     }
-    events = watchLayout(documents, signal);
-    first = await events.next();
+    subscription = await options.layoutWatches.subscribe(core, signal);
+    first = (await subscription.snapshots.next()).value;
   } catch {
+    subscription?.close();
     release();
     if (!access.active()) return reject(401, "session_required");
     return reject(503, "layout_unavailable");
   }
-  if (first.done || signal.aborted || !access.active()) {
+  if (!first || signal.aborted || !access.active()) {
+    subscription.close();
     release();
-    void events.return(undefined);
     return reject(503, "layout_unavailable");
   }
 
@@ -428,37 +423,34 @@ async function watchLayoutStream(
   function finish(failure?: Error) {
     if (!open) return;
     open = false;
-    const error =
-      failure ??
-      (backlog(sink) >= STREAM_HIGH_WATER_BYTES ? new Error("layout stream backlog") : undefined);
+    subscription?.close();
     release();
-    void events.return(undefined).catch(() => undefined);
-    if (error) sink.error(error);
+    if (failure) sink.error(failure);
     else sink.close();
   }
   const stream = new ReadableStream<Uint8Array>(
     {
       start(controller: ReadableStreamDefaultController<Uint8Array>) {
         sink = controller;
-        controller.enqueue(layoutEvent(first.value));
+        controller.enqueue(layoutEvent(first));
         signal.addEventListener("abort", () => finish(), { once: true });
       },
       async pull(controller) {
         try {
-          const next = await events.next();
+          // 每个消费方只取最新快照；慢消费方由流自己的背压挡住，不会在 hub 里堆历史事件。
+          const next = await subscription.snapshots.next();
           if (!open) return;
           if (next.done || signal.aborted || !access.active()) return finish();
           controller.enqueue(layoutEvent(next.value));
-          if (backlog(controller) > MAX_LAYOUT_BACKLOG_BYTES)
-            finish(new Error("layout stream backlog"));
         } catch {
           finish();
         }
       },
       cancel() {
+        if (!open) return;
         open = false;
+        subscription?.close();
         release();
-        void events.return(undefined).catch(() => undefined);
       },
     },
     new ByteLengthQueuingStrategy({ highWaterMark: STREAM_HIGH_WATER_BYTES }),

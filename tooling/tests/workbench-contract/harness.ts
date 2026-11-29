@@ -50,6 +50,8 @@ export interface WorkbenchClient {
   stream(path: string, body?: object): Promise<ContractStream>;
   /** 原样发一段请求体文本（不带设备证明），用来验请求体上限这类边界。 */
   requestText(path: string, text: string): Promise<ContractReply>;
+  /** 不带设备证明发一次，只取状态码并丢掉响应体（歧义流由调用方关掉）；受信设备应为 403。 */
+  probe(path: string, body?: object): Promise<number>;
 }
 
 /** 一次运行里的环境：同一个 core 上，按需开出互相独立的客户端。 */
@@ -79,6 +81,7 @@ export type ContractCaseId =
   | "inbox-stream-mark"
   | "inbox-snapshot"
   | "layout-conflict"
+  | "layout-watch"
   | "create-terminal"
   | "rerun"
   | "unknown-endpoint"
@@ -210,6 +213,12 @@ export function localOwnerClient(wire: WorkbenchWire, holder: ControlHolder): Wo
       const { reply } = await send(wire, path, text, null);
       return { status: reply.response.status, body: await readJson(reply.response) };
     },
+    async probe(path, body = {}) {
+      const { reply, abort } = await send(wire, path, JSON.stringify(body), null);
+      await reply.response.body?.cancel().catch(() => undefined);
+      abort();
+      return reply.response.status;
+    },
   };
 }
 
@@ -218,6 +227,7 @@ const PROOF_PURPOSES: Readonly<Record<string, string>> = {
   "/api/terminals": "directory",
   "/api/observe": "observe",
   "/api/layout": "layout-read",
+  "/api/layout/watch": "layout-read",
   "/api/layout/edit": "layout-edit",
   "/api/terminal/rerun": "layout-edit",
   "/api/inbox": "inbox",
@@ -266,6 +276,12 @@ export function trustedDeviceClient(
     async requestText(path, text) {
       const { reply } = await send(wire, path, text, session);
       return { status: reply.response.status, body: await readJson(reply.response) };
+    },
+    async probe(path, body = {}) {
+      const { reply, abort } = await send(wire, path, JSON.stringify(body), session);
+      await reply.response.body?.cancel().catch(() => undefined);
+      abort();
+      return reply.response.status;
     },
   };
 }

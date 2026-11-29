@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { EnvironmentClient } from "../environment/environment-api.ts";
-import { useLayout } from "./layout-api.ts";
+import { layoutQuery, mergeLayoutView, useLayout, useLayoutLive } from "./layout-api.ts";
 
 // 布局查询（SIGO-97 B6）：新建终端弹窗没有落点时 coreId 为空，不能拿空 coreId 去请求环境。
 
@@ -49,4 +49,65 @@ test("没有 core 或电脑时不请求", async () => {
   expect(requests).toEqual([{ coreId: "core-2" }]);
   expect(empty.result.current.layout.fetchStatus).toBe("idle");
   expect(noComputer.result.current.layout.fetchStatus).toBe("idle");
+});
+
+test("旧查询结果不覆盖推送已经落地的新版本", () => {
+  const current = { version: 3, value: { spaces: [] } };
+  const stale = { version: 2, value: { spaces: [] } };
+  expect(mergeLayoutView(current, stale)).toBe(current);
+  // layoutQuery 的 structuralSharing 用同一个合并：React Query 拿到旧响应也保留新快照。
+  const sharing = layoutQuery(computer, "core-1").structuralSharing;
+  expect(typeof sharing).toBe("function");
+  if (typeof sharing !== "function") throw new Error("layoutQuery 没有合并函数。");
+  expect(sharing(current, stale)).toBe(current);
+  expect(sharing(stale, current)).toEqual(current);
+});
+
+test("推送连上后立刻断开时逐步退避，不按最短间隔反复重连", async () => {
+  vi.useFakeTimers();
+  try {
+    const calls: number[] = [];
+    const live = {
+      target: { via: "local", environmentId: "env-live" },
+      api: {
+        post: async () => {
+          calls.push(Date.now());
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.close();
+              },
+            }),
+            { status: 200 },
+          );
+        },
+      },
+    } as unknown as EnvironmentClient;
+    const { unmount } = renderHook(() => useLayoutLive(live, "core-1"), { wrapper });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(calls).toHaveLength(1);
+    // 第一次重连要等 500ms；如果收到 200 就复位，会在这里立刻再连一次。
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(499);
+    });
+    expect(calls).toHaveLength(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(calls).toHaveLength(2);
+    // 第二次是 1 秒。
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(999);
+    });
+    expect(calls).toHaveLength(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(calls).toHaveLength(3);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
 });

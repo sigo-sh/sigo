@@ -169,6 +169,8 @@ export async function startCore(
           }),
         /** 模拟 core 断开订阅（重启 core）：文档保留，订阅连接断开，客户端重连后补读。 */
         disconnect: () => run("server", "restart"),
+        /** 真实 core 看不到订阅连接数；只有协议夹具能给出。 */
+        documentSubscribers: () => undefined,
         stop: async () => {
           run("server", "stop");
         },
@@ -431,6 +433,8 @@ export async function startCore(
       for (const subscriber of docSubscribers.keys()) subscriber.destroy();
       docSubscribers.clear();
     },
+    /** 当前到 core 的文档订阅连接数（断言 HTTP 流关闭后 core 订阅不残留）。 */
+    documentSubscribers: () => docSubscribers.size,
     writeOutput(value: string) {
       for (const viewer of viewers) viewer.write(fixtureFrame(1, 0, Buffer.from(value)));
     },

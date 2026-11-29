@@ -9,7 +9,7 @@ import { clearWaitingApproval } from "../environment/remote-access.ts";
 import { computerSpaces } from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
 import { CreateSpaceDialog } from "./create-space.tsx";
-import { layoutQuery, useLayoutLive } from "./layout-api.ts";
+import { layoutQuery } from "./layout-api.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { spaceWorktrees } from "./worktree-rows.ts";
@@ -18,18 +18,6 @@ import { spaceWorktrees } from "./worktree-rows.ts";
 // 登录账号后每台电脑一组（SIGO-112）：远端掉线时组头换成离线点，已读到的 Space 照常列出。
 
 type Selection = { coreId: string; spaceId: string };
-
-/** 每个 core 一条布局推送（SIGO-196）：外部客户端的改名、标签和分屏不用等轮询就出现在侧栏和主区。 */
-function LayoutLive({
-  client,
-  coreId,
-}: {
-  client: ReturnType<typeof useComputerClient> | undefined;
-  coreId: string;
-}) {
-  useLayoutLive(client, coreId);
-  return null;
-}
 
 /** 组头状态点：在线绿、离线灰、等批准琥珀；无法访问也按离线显示，旁边写原因。 */
 const HEADER: Record<ComputerStatus, { dot: "done" | "idle" | "attention"; label: string }> = {
@@ -90,9 +78,6 @@ export function ComputerSpaces({
       data-status={status}
       className="flex flex-col gap-px"
     >
-      {cores.map(({ coreId }) => (
-        <LayoutLive key={coreId} client={client} coreId={coreId} />
-      ))}
       {/* 组头吸顶：Space 多、段内滚动时 `+` 仍在手边。 */}
       <div className="sticky top-0 z-10 flex h-5.5 flex-none items-center gap-1.5 bg-surface-ground pr-1 pl-2 text-caption font-medium text-fg-subtle">
         <StatusDot status={header.dot} variant="dot" title={header.label} />

@@ -9,7 +9,12 @@ import {
   coreLogSchema,
   coreStateSchema,
 } from "../../../contexts/environment/src/contract.ts";
-import { layoutEditSchema, layoutSnapshotSchema } from "../../../contexts/layout/src/contract.ts";
+import {
+  layoutEditSchema,
+  layoutSnapshotSchema,
+  layoutStreamEventSchema,
+  type LayoutStreamEvent,
+} from "../../../contexts/layout/src/contract.ts";
 import {
   applyInboxEvent,
   controlReceiptSchema,
@@ -45,6 +50,8 @@ const AGENT: FixtureAgent = { state: "done", createdMs: 1_000, statusMs: 2_000, 
 
 export interface Context {
   env: ContractEnvironment;
+  /** 传输使用的身份名（本机主人 / 受信设备），用来断言设备的证明要求。 */
+  identity: string;
   core: ContractCore;
   /** 第一次读目录得到的 core id（夹具是探针名，真实 core 由 core 生成）。 */
   coreId: string;
@@ -335,6 +342,46 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
     },
   },
   {
+    id: "layout-watch",
+    title: "布局推送：首帧快照、外部写入后新快照，断开后 core 订阅释放",
+    async run({ env, core, coreId, identity }) {
+      const client = await env.client("contract-layout-watch");
+      // 受信设备不带证明会被拒；本机主人由传输层证明身份，不带证明也照常进入。
+      if (identity === "受信设备")
+        expect(await client.probe("/api/layout/watch", { coreId })).toBe(403);
+
+      const stream = await client.stream("/api/layout/watch", { coreId });
+      expect(stream.status, JSON.stringify(stream.body)).toBe(200);
+      const first = layoutStreamEventSchema.parse(await stream.next());
+      expect(first.snapshot.version).toBeGreaterThan(0);
+
+      // 外部客户端（Herdr App / rodeo）直接写 core 的文档：推送流不用轮询就收到新版本。
+      const current = (await layoutRpc(core.socketPath, "doc.get")).result as {
+        version: number;
+        value: { spaces: unknown[] } | null;
+      };
+      await layoutRpc(core.socketPath, "doc.set", {
+        version: current.version,
+        value: { ...(current.value ?? { spaces: [] }), futureLayout: { keep: true } },
+      });
+      const next = await stream.until((event): event is LayoutStreamEvent => {
+        const parsed = layoutStreamEventSchema.safeParse(event);
+        return parsed.success && parsed.data.snapshot.version > first.snapshot.version;
+      }, 5_000);
+      expect(next.snapshot.value).toMatchObject({ futureLayout: { keep: true } });
+
+      const subscribers = core.documentSubscribers?.();
+      await stream.close();
+      if (subscribers !== undefined)
+        await expect.poll(() => core.documentSubscribers?.()).toBeLessThan(subscribers);
+
+      const missing = await client.request("/api/layout/watch", { coreId: "missing-core" });
+      expect(missing.status).toBe(404);
+      // 501 只在「有路由但环境没有文档通知」时出现；真实 Companion 总有 watch，契约层造不出这个环境，
+      // 由 apps/companion/test/layout-watch.test.ts 的 handler 用例覆盖。
+    },
+  },
+  {
     id: "create-terminal",
     title: "新建终端：core 起新终端并写进布局，目录里能看到它",
     async run({ env, coreId }) {
@@ -542,6 +589,7 @@ export function defineWorkbenchContract(transport: WorkbenchTransport): void {
       if (!coreId) throw new Error("目录里没有 core。");
       context = {
         env,
+        identity: transport.identity,
         core,
         coreId,
         reference: (address) => ({ environmentId: env.environmentId, coreId, address }),

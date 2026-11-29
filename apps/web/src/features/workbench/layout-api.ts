@@ -8,7 +8,7 @@ import {
 } from "@sigo/layout/contract";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 
 import { workbenchProof, type EnvironmentClient } from "../environment/environment-api.ts";
@@ -21,6 +21,18 @@ export const layoutViewSchema = layoutSnapshotSchema.extend({
   repositories: z.record(z.string(), repositoryProjectionSchema).optional(),
 });
 export type LayoutView = z.infer<typeof layoutViewSchema>;
+
+/**
+ * 两份布局视图合并：较旧的版本不覆盖较新的。轮询请求可能先发出、推送先落地，旧响应回来时
+ * 不能把已经更新的侧栏/标签栏退回去（ADR-0017「不闪回」）。
+ */
+export function mergeLayoutView(current: LayoutView | undefined, next: LayoutView): LayoutView {
+  if (current && current.version > next.version) return current;
+  return {
+    ...next,
+    ...(next.repositories ? {} : current?.repositories && { repositories: current.repositories }),
+  };
+}
 
 /**
  * 一台电脑上一个 core 的布局查询；侧栏按电脑汇总多个 core、多台电脑时用 useQueries 共用同一份缓存。
@@ -45,6 +57,9 @@ export function layoutQuery(client: EnvironmentClient | undefined, coreId: strin
         .json();
       return layoutViewSchema.parse(reply);
     },
+    // 轮询响应可能晚于推送到达：旧快照不覆盖新快照。
+    structuralSharing: (current, next) =>
+      mergeLayoutView(current as LayoutView | undefined, next as LayoutView),
   });
 }
 
@@ -58,9 +73,10 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
   function publish(snapshot: LayoutSnapshot) {
     // 写入回执只带布局；仓库投影沿用上次读到的，等下次读取再刷新。
     client.setQueryData<LayoutView>(queryKey, (current) =>
-      current && current.version > snapshot.version
-        ? current
-        : { ...snapshot, ...(current?.repositories && { repositories: current.repositories }) },
+      mergeLayoutView(current, {
+        ...snapshot,
+        ...(current?.repositories && { repositories: current.repositories }),
+      }),
     );
   }
 
@@ -106,11 +122,13 @@ const LIVE_RETRY_MAX_MS = 10_000;
 
 /**
  * 订阅这台电脑上一个 core 的布局变化（SIGO-196）：先收到当前快照，之后外部客户端或另一端写入时
- * 即时写进布局缓存，不用等轮询。断线后自动重连并补读最新文档；环境不支持推送（旧版 Companion）时
- * 流被拒，退回查询自己的轮询。
+ * 即时写进布局缓存，不用等轮询。断线后自动重连并补读最新文档；旧版 Companion 没有这条路由回 404，
+ * 有路由但环境没有文档通知回 501，都退回查询自己的轮询。
  */
 export function useLayoutLive(client: EnvironmentClient | undefined, coreId: string) {
   const queryClient = useQueryClient();
+  /** 收到过至少一条推送快照：页面用它判断推送真的接上了（测试和折叠状态排查可见）。 */
+  const [live, setLive] = useState(false);
   useEffect(() => {
     if (!client || !coreId) return;
     const queryKey = ["layout", client.target.environmentId, coreId] as const;
@@ -119,9 +137,10 @@ export function useLayoutLive(client: EnvironmentClient | undefined, coreId: str
     let attempt = 0;
     function update(snapshot: LayoutSnapshot) {
       queryClient.setQueryData<LayoutView>(queryKey, (current) =>
-        current && current.version > snapshot.version
-          ? current
-          : { ...snapshot, ...(current?.repositories && { repositories: current.repositories }) },
+        mergeLayoutView(current, {
+          ...snapshot,
+          ...(current?.repositories && { repositories: current.repositories }),
+        }),
       );
     }
     async function connect() {
@@ -132,7 +151,6 @@ export function useLayoutLive(client: EnvironmentClient | undefined, coreId: str
           signal: controller.signal,
         });
         if (!response.ok || !response.body) throw new Error("Layout watch unavailable.");
-        attempt = 0;
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         async function* chunks() {
           try {
@@ -146,10 +164,20 @@ export function useLayoutLive(client: EnvironmentClient | undefined, coreId: str
             reader.releaseLock();
           }
         }
-        for await (const event of readLayoutEvents(chunks())) update(event.snapshot);
+        let received = false;
+        for await (const event of readLayoutEvents(chunks())) {
+          // 只有真的收到快照才认为流可用；200 后立刻断掉的流仍按失败退避重连。
+          if (!received) {
+            received = true;
+            attempt = 0;
+            setLive(true);
+          }
+          update(event.snapshot);
+        }
         throw new Error("Layout stream ended.");
       } catch {
         if (controller.signal.aborted) return;
+        setLive(false);
       }
       const delay = Math.min(LIVE_RETRY_MIN_MS * 2 ** attempt, LIVE_RETRY_MAX_MS);
       attempt += 1;
@@ -161,4 +189,5 @@ export function useLayoutLive(client: EnvironmentClient | undefined, coreId: str
       if (timer) clearTimeout(timer);
     };
   }, [client, coreId, queryClient]);
+  return live;
 }

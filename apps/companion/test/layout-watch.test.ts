@@ -4,6 +4,7 @@ import { watchLayout } from "@sigo/layout/server";
 import { TerminalControl } from "@sigo/terminals/server";
 import { expect, test } from "vitest";
 
+import { LayoutWatchHub } from "../src/layout-watch.ts";
 import { handleWorkbenchApi, TerminalReruns } from "../src/workbench.ts";
 
 // 布局推送（SIGO-196）：core 的文档通知只带版本，watchLayout 自己补读；版本没变不重复给，
@@ -157,6 +158,7 @@ function workbench(documents: (signal: AbortSignal) => CoreDocuments) {
     environmentId: "env-1",
     terminalControl: new TerminalControl(coreSessions, "env-1"),
     reruns: new TerminalReruns(coreSessions, "env-1"),
+    layoutWatches: new LayoutWatchHub(),
   };
   let active = true;
   const access = {

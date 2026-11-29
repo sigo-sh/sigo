@@ -7,6 +7,7 @@ import { InboxBadge, InboxPanel } from "../inbox/inbox-sidebar.tsx";
 import { CommandPalette } from "./command-palette.tsx";
 import { ComputerFilter } from "./computer-filter.tsx";
 import { mergeInboxes, useComputerFilter, useComputers, visibleComputers } from "./computers.ts";
+import { useLayoutLive } from "./layout-api.ts";
 import { useShortcut } from "./shortcuts.ts";
 import { ComputerSpaces } from "./sidebar-spaces.tsx";
 import { useTerminalSpaceNames } from "./terminal-spaces.ts";
@@ -15,6 +16,16 @@ import {
   SidebarSearchButton,
   WorkbenchFooter,
 } from "./workbench-chrome.tsx";
+import { useComputerClient } from "./workbench-context.ts";
+
+/** 挂在侧栏常驻层，不随 Spaces 段折叠卸载（SIGO-196）：折叠后外部编辑仍然即时进入当前视图。 */
+function LayoutLive({ environmentId, coreId }: { environmentId: string; coreId: string }) {
+  const client = useComputerClient(environmentId);
+  const live = useLayoutLive(client, coreId);
+  return (
+    <span hidden data-slot="layout-live" data-core={coreId} data-live={live ? "true" : "false"} />
+  );
+}
 
 // MainCards 画板侧栏：顶行收起按钮、上半 Inbox、下半 Spaces、底栏三个入口。
 // 两段各自折叠和滚动，Spaces 最多占 45%（SplitSidebar）；收起状态由壳层保存。
@@ -82,6 +93,15 @@ export function WorkbenchSidebar({
         <SidebarCollapseButton onCollapse={onCollapse} />
       </div>
       <SidebarSearchButton onOpen={openPalette} />
+      {visible.flatMap(({ environmentId, directory: shown }) =>
+        (shown?.cores ?? []).map(({ coreId }) => (
+          <LayoutLive
+            key={`${environmentId}/${coreId}`}
+            environmentId={environmentId}
+            coreId={coreId}
+          />
+        )),
+      )}
       <SplitSidebar
         aria-label="Inbox 与 Spaces"
         top={{
