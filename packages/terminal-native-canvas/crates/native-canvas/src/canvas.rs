@@ -27,6 +27,11 @@ pub fn metrics_for(font_size: f32, dpr: f32) -> Metrics {
     }
 }
 
+/// 系统启动以来的秒数（与 NSEvent.timestamp 同一时钟）。
+pub fn uptime() -> f64 {
+    objc2_foundation::NSProcessInfo::processInfo().systemUptime()
+}
+
 /// 每帧计时（给原型面板与结论用）。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stats {
@@ -34,6 +39,8 @@ pub struct Stats {
     pub last_ms: f64,
     pub total_ms: f64,
     pub applied: u64,
+    /// 最近一次 present 的时刻（系统启动以来的秒数）。
+    pub presented_at: f64,
 }
 
 pub struct Canvas {
@@ -222,6 +229,7 @@ impl Canvas {
         self.dirty = false;
         let elapsed = started.elapsed().as_secs_f64() * 1000.0;
         self.stats.frames += 1;
+        self.stats.presented_at = uptime();
         self.stats.last_ms = elapsed;
         self.stats.total_ms += elapsed;
         if let Some(error) = self.gpu.take_error() {

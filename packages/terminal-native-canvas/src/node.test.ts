@@ -8,6 +8,7 @@ const BUILT = "/pkg/dist/native/darwin-arm64/native-canvas.node";
 function fakeNative(supported: boolean) {
   return {
     nativeCanvasSupported: () => supported,
+    nativeCanvasUptime: () => 1,
     NativeCanvas: function NativeCanvas() {},
   };
 }
@@ -42,7 +43,7 @@ describe("loadNativeCanvas", () => {
       platform: "darwin",
       arch: "arm64",
       exists: (path) => path === BUILT,
-      require: () => ({ nativeCanvasSupported: () => true }),
+      require: () => ({ nativeCanvasSupported: () => true, nativeCanvasUptime: () => 1 }),
     });
     expect(result.kind).toBe("unavailable");
   });

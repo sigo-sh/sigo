@@ -10,7 +10,14 @@ import { fileURLToPath } from "node:url";
 
 /** 画布推来的一件事：一段编码好的 PTY 输入、焦点变化或绘制错误。 */
 export type NativeCanvasEvent =
-  | { readonly kind: "input"; readonly bytes: Uint8Array }
+  /** `at`：按键事件时刻（秒，与 {@link NativeCanvasModule.uptime} 同一时钟）。 */
+  /** `handled`：原生视图开始处理这次按键的时刻（同一时钟）。 */
+  | {
+      readonly kind: "input";
+      readonly bytes: Uint8Array;
+      readonly at: number;
+      readonly handled: number;
+    }
   | { readonly kind: "focus"; readonly focused: boolean }
   | { readonly kind: "error"; readonly message: string };
 
@@ -29,6 +36,8 @@ export interface NativeCanvasStats {
   readonly applied: number;
   readonly lastMs: number;
   readonly meanMs: number;
+  /** 最近一次 present 的时刻（秒，同 {@link NativeCanvasModule.uptime}）。 */
+  readonly presentedAt: number;
 }
 
 export interface NativeCanvas {
@@ -45,6 +54,8 @@ export interface NativeCanvas {
 }
 
 export interface NativeCanvasModule {
+  /** 系统启动以来的秒数（NSEvent.timestamp 的时钟），分段计时用。 */
+  uptime(): number;
   /** `handle` 是 `BrowserWindow.getNativeWindowHandle()`。 */
   create(
     handle: Uint8Array,
@@ -79,6 +90,7 @@ interface RawCanvas {
 
 interface RawExports {
   nativeCanvasSupported(): boolean;
+  nativeCanvasUptime(): number;
   NativeCanvas: new (
     handle: Uint8Array,
     options: { above: boolean; fontSize: number; pacing?: string; immediatePresent?: boolean },
@@ -91,6 +103,7 @@ function isRawExports(value: unknown): value is RawExports {
     typeof value === "object" &&
     value !== null &&
     typeof Reflect.get(value, "nativeCanvasSupported") === "function" &&
+    typeof Reflect.get(value, "nativeCanvasUptime") === "function" &&
     typeof Reflect.get(value, "NativeCanvas") === "function"
   );
 }
@@ -103,7 +116,13 @@ function finite(value: unknown): number {
 function readEvent(event: unknown): NativeCanvasEvent {
   if (typeof event === "object" && event !== null) {
     const input: unknown = Reflect.get(event, "input");
-    if (input instanceof Uint8Array) return { kind: "input", bytes: input };
+    if (input instanceof Uint8Array)
+      return {
+        kind: "input",
+        bytes: input,
+        at: finite(Reflect.get(event, "at")),
+        handled: finite(Reflect.get(event, "handled")),
+      };
     const focus: unknown = Reflect.get(event, "focus");
     if (typeof focus === "boolean") return { kind: "focus", focused: focus };
     const error: unknown = Reflect.get(event, "error");
@@ -122,6 +141,7 @@ function readGrid(value: unknown): { cols: number; rows: number } {
 
 function wrap(exports: RawExports): NativeCanvasModule {
   return {
+    uptime: () => exports.nativeCanvasUptime(),
     create: (handle, options, onEvent) => {
       const raw = new exports.NativeCanvas(
         handle,
@@ -148,6 +168,7 @@ function wrap(exports: RawExports): NativeCanvasModule {
             applied: read("applied"),
             lastMs: read("lastMs"),
             meanMs: read("meanMs"),
+            presentedAt: read("presentedAt"),
           };
         },
         destroy: () => raw.destroy(),

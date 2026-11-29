@@ -50,6 +50,11 @@ function readSettings(): Settings {
   };
 }
 
+function median(values: number[]): number {
+  const sorted = values.toSorted((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
 const PACKAGE_ROOT = join(import.meta.dirname, "..", "..");
 
 async function main(): Promise<void> {
@@ -77,14 +82,35 @@ async function main(): Promise<void> {
 
   let canvas: NativeCanvas | undefined;
   let seq = 0;
+  const uptime = () => canvasModule.native.uptime();
+  // 按键分段计时（同一时钟，毫秒）：按键事件时间戳 → 原生视图开始处理 → JS 收到（napi 线程安全回调）→ 回显帧到 JS → 画完 present。
+  // 只记「上一个按键之后的第一份帧」；present 时刻在帧到达后下一个显示帧读。
+  const segments = {
+    toView: [] as number[],
+    toJs: [] as number[],
+    toEcho: [] as number[],
+    toPresent: [] as number[],
+  };
+  let pendingKey: { at: number; js: number } | undefined;
   let grid: { cols: number; rows: number } | undefined;
   const observation = host.native.observeTerminal(
     [settings.socket],
     settings.coreId,
     settings.address,
     (event) => {
-      if (event.kind === "frame") canvas?.applyFrame(event.frame);
-      else if (event.kind === "end") console.error(`订阅结束：${event.reason}`);
+      if (event.kind === "frame") {
+        const echo = uptime();
+        canvas?.applyFrame(event.frame);
+        const key = pendingKey;
+        pendingKey = undefined;
+        if (key) {
+          segments.toEcho.push((echo - key.js) * 1000);
+          setTimeout(() => {
+            const presented = canvas?.stats().presentedAt ?? 0;
+            if (presented >= echo) segments.toPresent.push((presented - echo) * 1000);
+          }, 50);
+        }
+      } else if (event.kind === "end") console.error(`订阅结束：${event.reason}`);
       else if (event.kind === "control") console.error(`接管：${event.state}`);
       else if (event.kind === "unsent") console.error(`输入 ${event.seq} 没有发出`);
     },
@@ -100,6 +126,10 @@ async function main(): Promise<void> {
     },
     (event) => {
       if (event.kind === "input") {
+        const js = uptime();
+        if (event.at > 0) segments.toView.push((event.handled - event.at) * 1000);
+        if (event.handled > 0) segments.toJs.push((js - event.handled) * 1000);
+        pendingKey = { at: event.at, js };
         observation.input(seq, event.bytes);
         seq = (seq + 1) >>> 0;
       } else if (event.kind === "error") console.error(`原生画布：${event.message}`);
@@ -125,7 +155,14 @@ async function main(): Promise<void> {
   window.on("focus", () => canvas?.focus());
 
   const stats = setInterval(() => {
-    if (canvas) console.info(`画布统计 ${JSON.stringify(canvas.stats())}`);
+    if (!canvas) return;
+    console.info(`画布统计 ${JSON.stringify(canvas.stats())}`);
+    if (segments.toEcho.length > 0)
+      console.info(
+        `按键分段 p50（ms，${segments.toEcho.length} 次）：事件→视图 ${median(segments.toView).toFixed(2)}，` +
+          `视图→JS ${median(segments.toJs).toFixed(2)}，` +
+          `JS→回显帧 ${median(segments.toEcho).toFixed(2)}，回显帧→present ${median(segments.toPresent).toFixed(2)}`,
+      );
   }, 5000);
   window.on("closed", () => {
     clearInterval(stats);

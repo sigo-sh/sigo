@@ -24,8 +24,10 @@ use crate::layout::{CssRect, fit_grid, view_frame};
 
 /// 视图交给调用方（napi 层转 JS）的事。
 pub enum ViewEvent {
-    /// 一次按键 / 输入法提交编码好的 PTY 字节。
-    Input(Vec<u8>),
+    /// 一次按键 / 输入法提交编码好的 PTY 字节，`at` 是按键事件的时刻（系统启动以来的秒数，与
+    /// `NSProcessInfo.systemUptime` 同一时钟），分段计时用。
+    /// `handled` 是视图开始处理这次按键的时刻（同一时钟）。
+    Input(Vec<u8>, f64, f64),
     Focus(bool),
     Error(String),
 }
@@ -48,6 +50,9 @@ pub struct Ivars {
     /// interpretKeyEvents 期间是否已经有 insertText / doCommand 处理了这次按键。
     handled: Cell<bool>,
     mods: Cell<Mods>,
+    /// 正在处理的按键事件时刻（秒）。
+    key_at: Cell<f64>,
+    handled_at: Cell<f64>,
 }
 
 /// DEC 私有模式 1（应用光标键）在差分帧模式位里的位置（ADR-0017 的 TRACKED_MODES 顺序第 0 位）。
@@ -241,6 +246,8 @@ impl TerminalView {
             pacing: Cell::new(pacing),
             handled: Cell::new(false),
             mods: Cell::new(Mods::default()),
+            key_at: Cell::new(0.0),
+            handled_at: Cell::new(0.0),
         });
         // SAFETY: NSView 的指定初始化方法。
         unsafe { msg_send![super(this), initWithFrame: NSRect::ZERO] }
@@ -407,11 +414,17 @@ impl TerminalView {
     fn send(&self, key: &Key, mods: Mods) {
         let bytes = encode(key, mods, self.app_cursor());
         if !bytes.is_empty() {
-            self.emit(ViewEvent::Input(bytes));
+            self.emit(ViewEvent::Input(
+                bytes,
+                self.ivars().key_at.get(),
+                self.ivars().handled_at.get(),
+            ));
         }
     }
 
     fn handle_key(&self, event: &NSEvent) {
+        self.ivars().handled_at.set(crate::canvas::uptime());
+        self.ivars().key_at.set(event.timestamp());
         let flags = event.modifierFlags();
         let mods = Mods {
             ctrl: flags.contains(NSEventModifierFlags::Control),

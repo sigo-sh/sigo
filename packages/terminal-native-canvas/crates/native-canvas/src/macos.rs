@@ -14,6 +14,10 @@ use crate::view::{Pacing, TerminalView, ViewEvent, parent_view};
 #[napi(object)]
 pub struct NativeCanvasEvent {
     pub input: Option<Buffer>,
+    /// 按键事件时刻（秒，同 [`native_canvas_uptime`]）。
+    pub at: Option<f64>,
+    /// 视图开始处理这次按键的时刻（秒）。
+    pub handled: Option<f64>,
     pub focus: Option<bool>,
     pub error: Option<String>,
 }
@@ -35,6 +39,8 @@ pub struct NativeCanvasStats {
     pub applied: f64,
     pub last_ms: f64,
     pub mean_ms: f64,
+    /// 最近一次 present 的时刻（秒，同 [`native_canvas_uptime`]）。
+    pub presented_at: f64,
 }
 
 #[napi(object)]
@@ -82,18 +88,24 @@ impl NativeCanvas {
         let view = TerminalView::new(mtm, pacing);
         let sink = Box::new(move |event: ViewEvent| {
             let message = match event {
-                ViewEvent::Input(bytes) => NativeCanvasEvent {
+                ViewEvent::Input(bytes, at, handled) => NativeCanvasEvent {
                     input: Some(Buffer::from(bytes)),
+                    at: Some(at),
+                    handled: Some(handled),
                     focus: None,
                     error: None,
                 },
                 ViewEvent::Focus(focused) => NativeCanvasEvent {
                     input: None,
+                    at: None,
+                    handled: None,
                     focus: Some(focused),
                     error: None,
                 },
                 ViewEvent::Error(error) => NativeCanvasEvent {
                     input: None,
+                    at: None,
+                    handled: None,
                     focus: None,
                     error: Some(error),
                 },
@@ -151,6 +163,7 @@ impl NativeCanvas {
             frames: stats.frames as f64,
             applied: stats.applied as f64,
             last_ms: stats.last_ms,
+            presented_at: stats.presented_at,
             mean_ms: if stats.frames == 0 {
                 0.0
             } else {
@@ -164,4 +177,10 @@ impl NativeCanvas {
     pub fn destroy(&self) {
         self.view.detach();
     }
+}
+
+/// 系统启动以来的秒数（NSEvent.timestamp 的时钟），原型做按键分段计时用。
+#[napi]
+pub fn native_canvas_uptime() -> f64 {
+    crate::canvas::uptime()
 }

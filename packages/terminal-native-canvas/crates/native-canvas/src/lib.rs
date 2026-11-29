@@ -8,7 +8,7 @@ pub mod preedit;
 #[cfg(target_os = "macos")]
 mod canvas;
 #[cfg(target_os = "macos")]
-mod macos;
+pub mod macos;
 #[cfg(target_os = "macos")]
 mod raster;
 #[cfg(target_os = "macos")]
