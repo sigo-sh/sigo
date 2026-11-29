@@ -1,70 +1,70 @@
 {
   "browser": "webkit",
   "platform": "darwin",
-  "unitMs": 4.584,
+  "unitMs": 4.917,
   "gpuStreamingLarge": {
     "frame": {
       "p50": 3,
       "p95": 5,
-      "p99": 8,
-      "max": 40,
-      "mean": 3.65,
+      "p99": 22,
+      "max": 23,
+      "mean": 3.475,
       "n": 120
     },
     "cpu": {
       "p50": 1,
       "p95": 3,
-      "p99": 5,
-      "max": 27,
-      "mean": 1.725,
+      "p99": 19,
+      "max": 19,
+      "mean": 1.433,
       "n": 120
     }
   },
   "gpuStreamingLarge2x": {
     "frame": {
       "p50": 4,
-      "p95": 6,
-      "p99": 13,
-      "max": 44,
-      "mean": 4.842,
+      "p95": 7,
+      "p99": 8,
+      "max": 28,
+      "mean": 4.333,
       "n": 120
     },
     "cpu": {
       "p50": 1,
       "p95": 2,
-      "p99": 9,
-      "max": 39,
-      "mean": 1.675,
+      "p99": 4,
+      "max": 23,
+      "mean": 1.175,
       "n": 120
     }
   },
   "canvasStreamingLarge": {
     "render": {
       "p50": 13,
-      "p95": 28,
-      "p99": 33,
-      "max": 35,
-      "mean": 13.6,
+      "p95": 16,
+      "p99": 18,
+      "max": 26,
+      "mean": 11.883,
       "n": 120
     }
   },
   "canvasStreamingLarge2x": {
     "render": {
       "p50": 14,
-      "p95": 21,
-      "p99": 24,
-      "max": 24,
-      "mean": 12.975,
+      "p95": 22,
+      "p99": 27,
+      "max": 29,
+      "mean": 13.3,
       "n": 120
     }
   },
   "gpuEcho": {
     "latency": {
       "p50": 2,
-      "p95": 2,
-      "p99": 3,
-      "max": 3,
-      "mean": 1.583,
+      "p95": 3,
+      "p99": 5,
+      "max": 5,
+      "mean": 1.967,
       "n": 60
     }
   }
