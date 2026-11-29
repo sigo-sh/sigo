@@ -76,80 +76,107 @@ export class RemoteRepositoryProjector {
     this.#machine = machine;
   }
 
-  async project(places: readonly string[]): Promise<RepositoryProjection | undefined> {
+  async project(
+    places: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<RepositoryProjection | undefined> {
+    signal?.throwIfAborted();
     let location: { commonDir: string; top: string } | undefined;
     for (const place of places) {
-      location = await this.#repositoryOf(place);
+      location = await this.#repositoryOf(place, signal);
       if (location) break;
     }
     if (!location) return undefined;
-    const projection = await this.#entry(location.commonDir);
+    const projection = await this.#entry(location.commonDir, signal);
     if (!projection) return undefined;
-    const checkout = await this.#checkout(projection, location);
+    const checkout = await this.#checkout(projection, location, signal);
     return checkout ? { ...projection, checkout } : undefined;
   }
 
   async addWorktree(
     base: string,
     request: NewWorktreeRequest,
+    signal?: AbortSignal,
   ): Promise<{ kind: "added"; path: string } | { kind: "rejected"; reason: WorktreeRejection }> {
+    signal?.throwIfAborted();
     const failed = { kind: "rejected", reason: "failed" } as const;
-    const location = await this.#repositoryOf(base);
+    const git = this.#git(signal);
+    const location = await this.#repositoryOf(base, signal);
     if (!location) return failed;
-    const entry = this.#entry(location.commonDir);
-    const projection = entry ? await entry : undefined;
+    const projection = await this.#entry(location.commonDir, signal);
     if (!projection?.worktrees.some(({ path }) => path === base)) return failed;
-    const outcome = await addWorktree(this.#git(), projection, base, request, {
-      exists: (path) => this.#pathExists(path),
+    const outcome = await addWorktree(git, projection, base, request, {
+      exists: (path) => this.#pathExists(path, signal),
       same: async (a, b) => sameRoot(a, b),
     });
     if (outcome.kind === "rejected") return outcome;
     this.#repositories.delete(location.commonDir);
     this.#cwds.clear();
-    void this.#entry(location.commonDir);
+    void this.#entry(location.commonDir, signal);
     return { kind: "added", path: outcome.target };
   }
 
-  #git(): GitRunner {
+  #git(signal?: AbortSignal): GitRunner {
     return {
       run: async (args, cwd, timeoutMs) => {
         const result = await this.#exec(
           ["git", ...GIT_HARDENING, ...args],
           cwd,
           timeoutMs ? Math.max(1, Math.ceil(timeoutMs / 1000)) : READ_TIMEOUT_SECONDS,
+          signal,
         );
         return result && result.code === 0 ? result.stdout.toString("utf8") : undefined;
       },
     };
   }
 
+  /**
+   * 在目标机上跑一个程序。环境变量只补能安全覆盖的几项；目标 core 自身环境里的 `GIT_DIR` 等无法经
+   * `machine.exec` 移除，按可信目标接受（SIGO-200 review L8）。截断或超时的输出不当作完整结果（L9）。
+   */
   async #exec(
     argv: readonly string[],
     cwd: string | null,
     timeoutSeconds: number,
+    signal?: AbortSignal,
   ): Promise<{ code: number | null; stdout: Buffer } | undefined> {
+    const timeout = AbortSignal.timeout((timeoutSeconds + 10) * 1000);
     try {
       const result = await this.#machine.exec(
-        { argv, cwd, timeoutSeconds },
-        AbortSignal.timeout((timeoutSeconds + 10) * 1000),
+        {
+          argv,
+          cwd,
+          timeoutSeconds,
+          env: {
+            GIT_OPTIONAL_LOCKS: "0",
+            GIT_TERMINAL_PROMPT: "0",
+            GIT_PAGER: "cat",
+          },
+        },
+        signal ? AbortSignal.any([signal, timeout]) : timeout,
       );
+      if (result.timedOut || result.truncated) return undefined;
       return { code: result.code, stdout: result.stdout };
-    } catch {
+    } catch (error) {
+      if (signal?.aborted) throw signal.reason ?? error;
       return undefined;
     }
   }
 
-  async #pathExists(path: string): Promise<boolean> {
-    const result = await this.#exec(["test", "-e", path], null, READ_TIMEOUT_SECONDS);
+  async #pathExists(path: string, signal?: AbortSignal): Promise<boolean> {
+    const result = await this.#exec(["test", "-e", path], null, READ_TIMEOUT_SECONDS, signal);
     return result?.code === 0;
   }
 
-  #repositoryOf(cwd: string): Promise<{ commonDir: string; top: string } | undefined> {
+  #repositoryOf(
+    cwd: string,
+    signal?: AbortSignal,
+  ): Promise<{ commonDir: string; top: string } | undefined> {
     if (!isAbsolute(cwd)) return Promise.resolve(undefined);
     const now = Date.now();
     const cached = this.#cwds.get(cwd);
     if (cached && now - cached.at < CACHE_TTL_MS) return cached.repository;
-    const repository = this.#git()
+    const repository = this.#git(signal)
       .run(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], cwd)
       .then((output): { commonDir: string; top: string } | undefined => {
         const lines = output?.split("\n").filter(Boolean);
@@ -161,21 +188,35 @@ export class RemoteRepositoryProjector {
           commonDir: isAbsolute(commonDir) ? commonDir : posix.resolve(cwd, commonDir),
         };
       });
-    this.#cwds.set(cwd, { at: now, repository });
+    const entry = { at: now, repository };
+    this.#cwds.set(cwd, entry);
+    repository.catch(() => {
+      if (this.#cwds.get(cwd) === entry) this.#cwds.delete(cwd);
+    });
     return repository;
   }
 
-  #entry(commonDir: string): Promise<RepositoryProjection | undefined> | undefined {
+  #entry(
+    commonDir: string,
+    signal?: AbortSignal,
+  ): Promise<RepositoryProjection | undefined> | undefined {
     const now = Date.now();
     const existing = this.#repositories.get(commonDir);
     if (existing && now - existing.at < CACHE_TTL_MS) return existing.projection;
-    const projection = this.#compute(commonDir);
-    this.#repositories.set(commonDir, { at: now, projection });
+    const projection = this.#compute(commonDir, signal);
+    const entry = { at: now, projection };
+    this.#repositories.set(commonDir, entry);
+    projection.catch(() => {
+      if (this.#repositories.get(commonDir) === entry) this.#repositories.delete(commonDir);
+    });
     return projection;
   }
 
-  async #compute(commonDir: string): Promise<RepositoryProjection | undefined> {
-    const git = this.#git();
+  async #compute(
+    commonDir: string,
+    signal?: AbortSignal,
+  ): Promise<RepositoryProjection | undefined> {
+    const git = this.#git(signal);
     // 目标机的 git 可能较旧（实测 Ubuntu 22.04 的 2.34 不认 `-z`）：退回按行解析。
     const listed = await git.run(["worktree", "list", "--porcelain", "-z"], commonDir);
     const plain =
@@ -218,8 +259,9 @@ export class RemoteRepositoryProjector {
   async #checkout(
     projection: RepositoryProjection,
     location: { commonDir: string; top: string },
+    signal?: AbortSignal,
   ): Promise<RepositoryCheckout | undefined> {
-    const git = this.#git();
+    const git = this.#git(signal);
     const worktree = projection.worktrees.find(({ path }) => sameRoot(path, location.top));
     let branch = worktree?.branch ?? null;
     let head = worktree?.branch ? null : (worktree?.head ?? null);

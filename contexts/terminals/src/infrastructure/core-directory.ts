@@ -48,7 +48,7 @@ function projectCoreDirectory({ coreId, name, machine, directory }: CoreSession)
         id: machine.id,
         name: machine.name,
         state: machine.state,
-        since: machine.since,
+        since: machine.since_ms,
         why: machine.why,
         host: machine.host,
         version: machine.version,

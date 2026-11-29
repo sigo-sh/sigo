@@ -215,10 +215,13 @@ async function runCompanion(
     // 本机 core 用本机 git；`hc machine` 目标经 core 在目标机上跑只读 git（SIGO-200）。
     projectorFor: (target: WorkbenchTarget) => {
       if (!target.machine) return repositoryProjector;
-      const existing = remoteProjectors.get(target.machine.id);
+      // 键带本机 core、远端 id 和本机对它的称呼：core 重启换 id 或 `hc machine rename` 后
+      // 旧投影器的 exec 闭包会一直打到旧名字/旧 core，必须换一个新的（SIGO-200 review L2）。
+      const key = `${target.machine.sourceCoreId}:${target.machine.id}:${target.machine.name}`;
+      const existing = remoteProjectors.get(key);
       if (existing) return existing;
       const projector = new RemoteRepositoryProjector(target.machine);
-      remoteProjectors.set(target.machine.id, projector);
+      remoteProjectors.set(key, projector);
       return projector;
     },
   };

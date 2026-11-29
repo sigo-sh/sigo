@@ -51,7 +51,14 @@ export interface FixtureMachineOption {
   state?: string;
   since?: number | null;
   why?: string | null;
-  terminals?: readonly { address: string; name?: string; cwd?: string; title?: string }[];
+  terminals?: readonly {
+    address: string;
+    name?: string;
+    cwd?: string;
+    title?: string;
+    cols?: number;
+    rows?: number;
+  }[];
   /** 目标机上已有的共享布局文档。 */
   document?: { version: number; value: unknown };
   /** `machine.exec` 的结果；远端仓库投影的用例可以把路径映射到本机临时目录。 */
@@ -204,6 +211,7 @@ export async function startCore(
         setMachineState: undefined,
         machineAddresses: undefined,
         writeMachineDocument: undefined,
+        resizeTerminal: undefined,
         stop: async () => {
           run("server", "stop");
         },
@@ -231,6 +239,8 @@ export async function startCore(
     cwd?: string | null;
     labels?: Record<string, string>;
     title?: string;
+    cols?: number;
+    rows?: number;
   };
   const extra = extraTerminals.map((terminal, index): FixtureTerminal => ({
     address: `t${index + 8}`,
@@ -257,12 +267,16 @@ export async function startCore(
     name?: string;
     cwd?: string;
     title?: string;
+    cols?: number;
+    rows?: number;
   }): FixtureTerminal {
     const value: FixtureTerminal = {
       address: terminal.address,
       name: terminal.name ?? null,
       state: "live",
       labels: {},
+      cols: terminal.cols ?? 200,
+      rows: terminal.rows ?? 120,
     };
     if (terminal.cwd !== undefined) value.cwd = terminal.cwd;
     if (terminal.title) value.title = terminal.title;
@@ -392,7 +406,7 @@ export async function startCore(
               name: machine.name,
               id: machine.id,
               state: machine.state,
-              since: machine.since,
+              since_ms: machine.since,
               why: machine.why,
               host: "fixture-machine",
               version: "0.1.22",
@@ -553,6 +567,8 @@ export async function startCore(
             state: terminal.state,
             argv: terminal.argv ?? ["/bin/sh"],
             cwd: terminal.cwd ?? null,
+            cols: terminal.cols ?? size.cols,
+            rows: terminal.rows ?? size.rows,
             labels: terminal.labels ?? {},
             keep: false,
           });
@@ -658,24 +674,35 @@ export async function startCore(
           }
         } else {
           expect(method).toBe("terminal.attach");
-          expect(params).toMatchObject({ resize_notifications: params.observe });
           const attached = locate(params.terminal);
+          const machineTerminal = attached?.machine
+            ? attached.machine.terminals.find(({ address }) => address === attached.local)
+            : undefined;
           expect(
             attached?.machine
-              ? attached.machine.terminals.some(({ address }) => address === attached.local)
+              ? machineTerminal !== undefined
               : terminals.some(({ address }) => address === params.terminal),
           ).toBe(true);
+          // 经机器转发时远端 core 不理解 resize 通知：回 false、不主动发 RESIZE，观察方自己跟踪尺寸。
+          const remote = Boolean(attached?.machine);
+          const notifications = remote ? false : params.observe;
           reply({
             channel: 1,
-            resize_notifications: params.observe,
-            terminal: { address: params.terminal },
+            resize_notifications: notifications,
+            terminal: {
+              address: params.terminal,
+              cols: machineTerminal?.cols ?? size.cols,
+              rows: machineTerminal?.rows ?? size.rows,
+            },
           });
-          const grid = Buffer.alloc(4);
           observing = params.observe;
           if (!observing) resizeViewers({ cols: params.cols, rows: params.rows });
-          grid.writeUInt16LE(size.cols);
-          grid.writeUInt16LE(size.rows, 2);
-          if (observing) socket.write(fixtureFrame(1, 3, grid));
+          if (observing && !remote) {
+            const grid = Buffer.alloc(4);
+            grid.writeUInt16LE(size.cols);
+            grid.writeUInt16LE(size.rows, 2);
+            socket.write(fixtureFrame(1, 3, grid));
+          }
           viewers.add(socket);
           paint(socket);
         }
@@ -716,6 +743,17 @@ export async function startCore(
       machine.since = since;
       for (const subscriber of docSubscribers.keys()) subscriber.destroy();
       docSubscribers.clear();
+    },
+    /** 改一个终端的行列：本机终端照 core 的 RESIZE 通知，机器终端只改事实（观察方要自己轮询）。 */
+    resizeTerminal(address: string, cols: number, rows: number) {
+      const located = locate(address);
+      const terminal = (located?.machine ? located.machine.terminals : terminals).find(
+        ({ address: candidate }) => candidate === (located?.local ?? address),
+      );
+      if (!terminal) throw new Error(`Unknown fixture terminal: ${address}`);
+      terminal.cols = cols;
+      terminal.rows = rows;
+      if (!located?.machine) resizeViewers({ cols, rows });
     },
     /** 夹具机器上的终端地址（不带机器前缀）。 */
     machineAddresses(name: string): string[] {

@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
+import { captureScreen, cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 let root: string | undefined;
@@ -71,7 +71,7 @@ async function readMachineDocument(socketPath: string, machine: string) {
   };
 }
 
-test("同一台 hc machine 经两条入口发现只显示一次；打开的是目标机上的 Space、标签和终端", async ({
+test("同一台 hc machine 经多条入口发现只留可用的那条；打开的是目标机上的 Space、标签和终端", async ({
   page,
 }) => {
   test.skip(Boolean(process.env.SIGO_TEST_HC), "机器目标只在协议夹具里预置。");
@@ -84,8 +84,16 @@ test("同一台 hc machine 经两条入口发现只显示一次；打开的是�
   };
   const core = await startCore(join(root, "core-a"), "probe-a", join(root, "core-a.sock"), {
     machines: [
+      // 同 id 的旧入口先出现且断线：不能盖住后面可用的 connected 入口。
       {
         name: "tx",
+        id: "machine-tx",
+        state: "unreachable",
+        since: Date.now() - 60_000,
+        terminals: [{ address: "t9", name: "stale shell", cwd: "/srv/app" }],
+      },
+      {
+        name: "tx-ok",
         id: "machine-tx",
         document: machineDoc,
         terminals: [{ address: "t1", name: "远端 shell", cwd: "/srv/app" }],
@@ -94,7 +102,7 @@ test("同一台 hc machine 经两条入口发现只显示一次；打开的是�
       {
         name: "tx-alias",
         id: "machine-tx",
-        terminals: [{ address: "t9", name: "alias shell", cwd: "/srv/app" }],
+        terminals: [{ address: "t8", name: "alias shell", cwd: "/srv/app" }],
       },
     ],
   });
@@ -105,16 +113,17 @@ test("同一台 hc machine 经两条入口发现只显示一次；打开的是�
   });
   local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
   await local.signIn(page);
+  const screen = await captureScreen(page);
   await page.goto(local.href);
 
   // 同一目标只出现一次：两台机器名里只有 tx 的 Space 行，目录里也只有一条机器 core。
   await expect(rowNamed(page, "远端")).toHaveCount(1);
   await expect(rowNamed(page, "本地")).toHaveCount(1);
-  await expect(rowNamed(page, "远端").locator('[data-slot="space-machine"]')).toHaveText("tx");
+  await expect(rowNamed(page, "远端").locator('[data-slot="space-machine"]')).toHaveText("tx-ok");
   const directory = await coreIds(page);
   expect(directory.filter(({ machine }) => machine)).toHaveLength(1);
   expect(directory.find(({ machine }) => machine)?.machine).toMatchObject({
-    name: "tx",
+    name: "tx-ok",
     state: "connected",
   });
 
@@ -122,7 +131,14 @@ test("同一台 hc machine 经两条入口发现只显示一次；打开的是�
   await rowNamed(page, "远端").click();
   const tabBar = page.getByRole("region", { name: "标签栏" });
   await expect(tabBar.getByRole("tab", { name: "远端标签" })).toBeVisible();
-  await expect(page.locator('[data-slot="pane-card"]')).toContainText("远端 shell");
+  const pane = page.locator('[data-slot="pane-card"]');
+  await expect(pane).toContainText("远端 shell");
+  // 目标终端字节真的进了画布，不只断言标题。
+  await expect.poll(() => screen()).toContain("KEYS[");
+  // 机器观察流 `resize_notifications:false`：接管方改尺寸后，观察端靠轮询事实更新行列。
+  await expect(pane).toContainText("200×120");
+  core.resizeTerminal?.("tx-ok/t1", 120, 40);
+  await expect(pane).toContainText("120×40", { timeout: 10_000 });
 });
 
 test("两台机器上相同路径、同名 Space 和相同布局 ID 各自独立", async ({ page }) => {
@@ -155,14 +171,47 @@ test("两台机器上相同路径、同名 Space 和相同布局 ID 各自独立
   // 同名 Space 分属两台机器：两行都在，各自带机器名。
   const rows = rowNamed(page, "同名");
   await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: "alpha" })).toHaveCount(1);
-  await expect(rows.filter({ hasText: "beta" })).toHaveCount(1);
+  const alpha = rows.filter({ hasText: "alpha" });
+  const beta = rows.filter({ hasText: "beta" });
+  await expect(alpha).toHaveCount(1);
+  await expect(beta).toHaveCount(1);
+  // 机器行只显示机器名，不再把同名 core 名附一遍（review L12）。
+  await expect(alpha.locator('[data-slot="space-machine"]')).toHaveText("alpha");
+  await expect(alpha.locator('[data-slot="space-core"]')).toHaveCount(0);
+  await expect(rows.getByText("alpha alpha")).toHaveCount(0);
 
   const panes = page.locator('[data-slot="pane-card"]');
   await rows.filter({ hasText: "alpha" }).click();
   await expect(panes).toContainText("alpha shell");
   await rows.filter({ hasText: "beta" }).click();
   await expect(panes).toContainText("beta shell");
+});
+
+test("在线但没有 Space 的机器有可见入口，新建落在目标机", async ({ page }) => {
+  test.skip(Boolean(process.env.SIGO_TEST_HC), "机器目标只在协议夹具里预置。");
+  root = mkdtempSync("/tmp/hbds-machine-empty-");
+  const core = await startCore(join(root, "core-a"), "probe-a", join(root, "core-a.sock"), {
+    machines: [{ name: "empty", id: "machine-empty", document: { version: 0, value: null } }],
+  });
+  cores.push(core);
+  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+
+  // 空机器没有 space-row，但仍要有组内可见入口。
+  const entry = page.locator('[data-slot="space-machine-empty"][data-target="empty"]');
+  await expect(entry).toBeVisible();
+  await entry.getByRole("button", { name: "在 empty 新建 Space" }).click();
+  await expect
+    .poll(async () => (await readMachineDocument(core.socketPath, "empty")).value?.spaces.length, {
+      timeout: 10_000,
+    })
+    .toBe(1);
+  const created = (await readMachineDocument(core.socketPath, "empty")).value.spaces[0];
+  expect(created.folder).toBeUndefined();
+  expect(created.tabs[0].root.children[0].content.terminal).toMatch(/^t\d+$/);
+  const localDocument = (await layoutRpc(core.socketPath, "doc.get")).result as { value: Loose };
+  expect(localDocument.value?.spaces ?? []).toEqual([]);
 });
 
 test("在目标机新建 Space：终端与 folder 落在目标机，本机布局不被写入", async ({ page }) => {

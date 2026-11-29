@@ -96,13 +96,13 @@ export type CoreReport = z.infer<typeof coreReportSchema>;
 /**
  * 一个已添加的 `hc machine` 目标（SIGO-200）：本机 core 经 ssh 连到另一台机器上的 core。
  * `id` 是远端 core 的永久身份，与 `name`（本机 core 对它的称呼、地址前缀）一起用于路由和归并重复入口。
- * `state` 沿用 core 的 `connecting` / `connected` / `needs_login` / `unreachable`；断线时 `since` 是断开时刻。
+ * `state` 沿用 core 的 `connecting` / `connected` / `needs_login` / `unreachable`；断线时 `since_ms` 是断开时刻。
  */
 export const coreMachineSchema: z.ZodObject<{
   id: z.ZodString;
   name: z.ZodString;
   state: z.ZodString;
-  since: z.ZodDefault<z.ZodNullable<z.ZodNumber>>;
+  since_ms: z.ZodDefault<z.ZodNullable<z.ZodNumber>>;
   why: z.ZodDefault<z.ZodNullable<z.ZodString>>;
   host: z.ZodDefault<z.ZodNullable<z.ZodString>>;
   version: z.ZodDefault<z.ZodNullable<z.ZodString>>;
@@ -110,7 +110,7 @@ export const coreMachineSchema: z.ZodObject<{
   id: z.string().min(1).max(256),
   name: z.string().min(1).max(256),
   state: z.string().min(1).max(32),
-  since: z.number().int().nonnegative().nullable().default(null),
+  since_ms: z.number().int().nonnegative().nullable().default(null),
   why: z.string().max(4096).nullable().default(null),
   host: z.string().max(256).nullable().default(null),
   version: z.string().max(64).nullable().default(null),

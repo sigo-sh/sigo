@@ -117,10 +117,14 @@ function backlog(sink: ReadableStreamDefaultController<Uint8Array>): number {
 
 /** 一个目标上的仓库投影：本机用 `RepositoryProjector`，`hc machine` 用远端执行（SIGO-200）。 */
 export interface RepositoryProjectionService {
-  project(places: readonly string[]): Promise<RepositoryProjection | undefined>;
+  project(
+    places: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<RepositoryProjection | undefined>;
   addWorktree(
     base: string,
     request: { name: string; branch: string },
+    signal?: AbortSignal,
   ): Promise<{ kind: "added"; path: string } | { kind: "rejected"; reason: WorktreeRejection }>;
 }
 
@@ -205,9 +209,8 @@ export function coreTerminalLauncher(
         return (await directory(worktree)) ? worktree : undefined;
       }
       const projection = projector
-        ? (await projectSpaceRepositories(repositories!, target, { spaces: [space] })).repositories[
-            space.id
-          ]
+        ? (await projectSpaceRepositories(repositories!, target, { spaces: [space] }, signal))
+            .repositories[space.id]
         : undefined;
       if (!projection) return worktree === null ? fallback : undefined;
       return projection.worktrees.find(({ path }) => path === worktree)?.path;
@@ -218,7 +221,7 @@ export function coreTerminalLauncher(
     },
     async addWorktree(base, request) {
       if (!projector) return { rejected: "failed" };
-      const added = await projector.addWorktree(base, request);
+      const added = await projector.addWorktree(base, request, signal);
       return added.kind === "added" ? { cwd: added.path } : { rejected: added.reason };
     },
     async run({ argv, cwd, labels }) {
@@ -231,7 +234,7 @@ export function coreTerminalLauncher(
         "cwd" in facts &&
         typeof facts.cwd === "string"
           ? facts.cwd
-          : (cwd ?? "");
+          : cwd;
       return { address, cwd: actual };
     },
     // 收回发生在请求已中止（设备断开、会话失效）之后也要做完，不能沿用请求的 signal。
@@ -256,6 +259,7 @@ export async function projectSpaceRepositories(
   source: WorkbenchRepositories,
   target: WorkbenchTarget,
   document: LayoutDocument | null,
+  signal?: AbortSignal,
 ): Promise<{
   repositories: Record<string, RepositoryProjection>;
   pending: string[];
@@ -265,7 +269,11 @@ export async function projectSpaceRepositories(
   const entries = await Promise.all(
     (document?.spaces ?? []).map(async (space) => {
       const place = spacePlace(space, terminals);
-      return [space.id, place, place ? await projector.project([place]) : undefined] as const;
+      return [
+        space.id,
+        place,
+        place ? await projector.project([place], signal) : undefined,
+      ] as const;
     }),
   );
   const bySpace: Record<string, RepositoryProjection> = {};
@@ -426,7 +434,12 @@ async function layout(
       const snapshot = await readLayout(documents);
       const projected =
         options.repositories &&
-        (await projectSpaceRepositories(options.repositories, core, snapshot.value));
+        (await projectSpaceRepositories(
+          options.repositories,
+          core,
+          snapshot.value,
+          controller.signal,
+        ));
       if (!access.active()) return reject(401, "session_required");
       return send(
         200,

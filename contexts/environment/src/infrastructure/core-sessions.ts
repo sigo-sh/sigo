@@ -51,6 +51,8 @@ export interface CoreDocuments {
  * 加上远程执行能力（远端仓库投影和目录检查用它跑只读 git）。
  */
 export type CoreMachineTarget = z.infer<typeof coreMachineSchema> & {
+  /** 本机 core 的永久 id：本机 core 重启后远端目标不变，但远程执行要走新 core。 */
+  sourceCoreId: string;
   exec(
     request: Omit<CoreMachineExecRequest, "on">,
     signal: AbortSignal,
@@ -237,20 +239,53 @@ export class CoreSessions {
       };
       sessions.push(localSession(path, coreId, localDirectory));
     }
+    type MachineCandidate = {
+      order: number;
+      path: string;
+      localCoreId: string;
+      machine: z.infer<typeof coreMachineSchema>;
+      terminals: unknown[];
+    };
+    // 同一个远端经多条入口发现：按永久 id 归并；先选 connected 且带终端的那条（可能不是目录里的第一条），
+    // 断线条目不能盖住可用的同 id 目标（SIGO-200 review L6）。
+    const candidates: MachineCandidate[] = [];
+    let order = 0;
     for (const { path, coreId, directory } of reachable) {
       const { terminals, machines } = readCoreTargets(directory);
       for (const machine of machines) {
-        // 同一个远端经多条入口发现：按永久 id 归并；与本机 core 同 id 时以本机为准。
-        if (seen.has(machine.id)) continue;
         if (!machine.name || machine.name.includes("/")) continue;
-        seen.add(machine.id);
         const prefix = `${machine.name}/`;
         const machineTerminals = terminals.flatMap((terminal) => {
           if (!terminal.address.startsWith(prefix)) return [];
           return [{ ...terminal, address: terminal.address.slice(prefix.length) }];
         });
-        sessions.push(machineSession(path, coreId, machine, machineTerminals));
+        candidates.push({
+          order: order++,
+          path,
+          localCoreId: coreId,
+          machine,
+          terminals: machineTerminals,
+        });
       }
+    }
+    const rank = (candidate: MachineCandidate) =>
+      (candidate.machine.state === "connected" ? 0 : 2) + (candidate.terminals.length ? 0 : 1);
+    const chosen = new Map<string, MachineCandidate>();
+    for (const candidate of candidates) {
+      const current = chosen.get(candidate.machine.id);
+      if (!current || rank(candidate) < rank(current)) chosen.set(candidate.machine.id, candidate);
+    }
+    for (const candidate of [...chosen.values()].sort((a, b) => a.order - b.order)) {
+      if (seen.has(candidate.machine.id)) continue;
+      seen.add(candidate.machine.id);
+      sessions.push(
+        machineSession(
+          candidate.path,
+          candidate.localCoreId,
+          candidate.machine,
+          candidate.terminals,
+        ),
+      );
     }
     return sessions;
   }
@@ -309,6 +344,7 @@ function machineSession(
     name: machine.name,
     machine: {
       ...machine,
+      sourceCoreId: localCoreId,
       exec: (request, signal) =>
         execCoreProgram(path, localCoreId, { ...request, on: machine.name }, signal),
     },

@@ -140,7 +140,8 @@ export function computerSpaces(
     coreId,
     spaceId,
     name,
-    core: (coresByName.get(name)?.size ?? 0) > 1 ? coreNames.get(coreId) : undefined,
+    // 机器行已经显示机器名，不再把同名的 core 名附一遍（SIGO-200 review L12）。
+    core: !machine && (coresByName.get(name)?.size ?? 0) > 1 ? coreNames.get(coreId) : undefined,
     machine,
     repository,
     folder,

@@ -182,7 +182,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - DeskShell 只承载整窗网格、侧栏收起和 dimMain；focus、panes、viewer、offlineMachine/offlineFor、grid 由数据和 context 给出，platform 取自 WorkbenchContext，workNotice 走 Workspace 的 notices 插槽。理由：数据驱动，不做展示 props（SIGO-141 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
 - 侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下。理由：侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0019）（SIGO-198 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
 - 侧栏电脑组头增加工作树入口：弹窗列出当前 Space 实际仓库的检出，已有 Space 的直接进入不动终端，没有 Space 的以该检出目录新建 Space；也可以从当前检出新建工作树后直接进入。理由：侧栏不再画磁盘工作树子行（ADR-0019）；入口沿用现有按钮、弹窗、Badge 和 Alert 组件，画板未预先画出该入口（ADR-0020、设计决策 0041）（SIGO-199 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
-- 侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，主区显示连接中断条。理由：hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）（SIGO-200 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
+- 侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条。理由：hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）（SIGO-200 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web）
 
 ### 组件 · PaneCard 窗格卡片（PaneCard）
 
@@ -198,13 +198,13 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 - 侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下。理由：侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0019）（SIGO-198 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options）
 - 侧栏电脑组头增加工作树入口：弹窗列出当前 Space 实际仓库的检出，已有 Space 的直接进入不动终端，没有 Space 的以该检出目录新建 Space；也可以从当前检出新建工作树后直接进入。理由：侧栏不再画磁盘工作树子行（ADR-0019）；入口沿用现有按钮、弹窗、Badge 和 Alert 组件，画板未预先画出该入口（ADR-0020、设计决策 0041）（SIGO-199 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options）
-- 侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，主区显示连接中断条。理由：hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）（SIGO-200 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options）
+- 侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条。理由：hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）（SIGO-200 · Desktop focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options、Web focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options）
 
 ### Desktop · 工作台 · 卡片（浅色）（MainCardsLight）
 
 - 侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下。理由：侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0019）（SIGO-198 · Desktop、Web）
 - 侧栏电脑组头增加工作树入口：弹窗列出当前 Space 实际仓库的检出，已有 Space 的直接进入不动终端，没有 Space 的以该检出目录新建 Space；也可以从当前检出新建工作树后直接进入。理由：侧栏不再画磁盘工作树子行（ADR-0019）；入口沿用现有按钮、弹窗、Badge 和 Alert 组件，画板未预先画出该入口（ADR-0020、设计决策 0041）（SIGO-199 · Desktop、Web）
-- 侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，主区显示连接中断条。理由：hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）（SIGO-200 · Desktop、Web）
+- 侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条。理由：hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）（SIGO-200 · Desktop、Web）
 
 ### Desktop · 首次启动（DeskCoreMissing）
 

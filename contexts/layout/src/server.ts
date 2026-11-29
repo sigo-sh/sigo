@@ -211,7 +211,7 @@ function placeTerminal(
   document: LayoutDocument,
   intent: CreateTerminal,
   address: string,
-  cwd: string,
+  cwd: string | null,
 ): LayoutDocument | undefined {
   const { placement, name } = intent;
   const { spaceId, tabId, paneId } = layoutIds(intent);
@@ -223,8 +223,9 @@ function placeTerminal(
         {
           id: spaceId,
           // 没有显式名称时保留自动命名：folder 供各端按目录/检出显示（SIGO-197）。
+          // 实际启动目录未知时省略，不能写空串冒充主目录（SIGO-200 review L11）。
           ...(placement.name?.trim() && { name: placement.name.trim() }),
-          folder: cwd,
+          ...(cwd ? { folder: cwd } : {}),
           tabs: [newTab(tabId, paneId, address, undefined, name)],
         },
       ],
@@ -365,7 +366,7 @@ export interface TerminalLauncher {
     argv: string[];
     cwd: string | null;
     labels: Record<string, string>;
-  }): Promise<{ address: string; cwd: string }>;
+  }): Promise<{ address: string; cwd: string | null }>;
   kill(address: string): Promise<void>;
 }
 
@@ -462,7 +463,7 @@ async function placeWithRetry(
   documents: CoreDocuments,
   intent: CreateTerminal,
   address: string,
-  cwd: string,
+  cwd: string | null,
   initial: LayoutSnapshot,
 ): Promise<{ result: EditResult; placed: boolean }> {
   let current = initial;

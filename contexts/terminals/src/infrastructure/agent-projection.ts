@@ -38,9 +38,12 @@ interface FollowedCore {
   terminals: Map<string, CoreTerminal>;
 }
 
-/** 目标的去重键：本机 core 和 `hc machine` 远端都用各自的永久 coreId（SIGO-200）。 */
-function targetKey(session: Pick<CoreSession, "coreId">): string {
-  return session.coreId;
+/**
+ * 订阅身份：本机 core 只看 coreId；`hc machine` 远端还要带上本机对它的称呼和状态。
+ * 机器改名后旧 follower 的 `machine/` 前缀匹配不到新地址，必须按新身份重建（SIGO-200 review L3）。
+ */
+function targetKey(session: Pick<CoreSession, "coreId" | "machine">): string {
+  return [session.coreId, session.machine?.name ?? "", session.machine?.state ?? ""].join("\u0000");
 }
 
 /**

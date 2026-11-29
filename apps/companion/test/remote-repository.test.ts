@@ -18,16 +18,30 @@ const gitEnv = {
   GIT_COMMITTER_EMAIL: "t@example.com",
 };
 
-function remoteMachine({ legacyGit = true }: { legacyGit?: boolean } = {}): CoreMachineTarget {
-  return {
+function remoteMachine({
+  legacyGit = true,
+  truncated = false,
+  timedOut = false,
+}: {
+  legacyGit?: boolean;
+  truncated?: boolean;
+  timedOut?: boolean;
+} = {}): CoreMachineTarget & {
+  requests: { argv: readonly string[]; env?: Readonly<Record<string, string>> }[];
+} {
+  const requests: { argv: readonly string[]; env?: Readonly<Record<string, string>> }[] = [];
+  const machine: CoreMachineTarget & { requests: typeof requests } = {
     id: "machine-tx",
     name: "tx",
     state: "connected",
-    since: null,
+    sourceCoreId: "local-core",
+    since_ms: null,
     why: null,
     host: "tx",
     version: "0.1.16",
-    async exec({ argv, cwd }) {
+    requests,
+    async exec({ argv, cwd, env }) {
+      requests.push({ argv, ...(env && { env }) });
       // git 2.34 的 `worktree list` 不认 `-z`：让这条命令失败，投影应退回按行解析。
       if (legacyGit && argv.includes("worktree") && argv.includes("-z")) {
         return {
@@ -46,8 +60,8 @@ function remoteMachine({ legacyGit = true }: { legacyGit?: boolean } = {}): Core
         });
         return {
           code: 0,
-          timedOut: false,
-          truncated: false,
+          timedOut,
+          truncated,
           stdout,
           stderr: Buffer.alloc(0),
         };
@@ -55,14 +69,15 @@ function remoteMachine({ legacyGit = true }: { legacyGit?: boolean } = {}): Core
         const failure = error as { status?: number; stdout?: Buffer; stderr?: Buffer };
         return {
           code: failure.status ?? 1,
-          timedOut: false,
-          truncated: false,
+          timedOut,
+          truncated,
           stdout: failure.stdout ?? Buffer.alloc(0),
           stderr: failure.stderr ?? Buffer.alloc(0),
         };
       }
     },
   };
+  return machine;
 }
 
 test("远端仓库投影按目标机路径算检出，旧 git 不认 -z 时按行退回", async () => {
@@ -94,7 +109,26 @@ test("远端仓库投影按目标机路径算检出，旧 git 不认 -z 时按�
     expect(added.path).toBe(join(root, "sigo.worktrees", "task"));
     expect(existsSync(added.path)).toBe(true);
     expect(git(repo, "worktree", "list", "--porcelain").toString()).toContain(added.path);
+    // 远端 git 也带只读、不提示凭据的开关（review L8）。
+    expect(
+      machine.requests.some(
+        ({ argv, env }) =>
+          argv[0] === "git" && env?.GIT_TERMINAL_PROMPT === "0" && env.GIT_OPTIONAL_LOCKS === "0",
+      ),
+    ).toBe(true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("截断或超时的输出不当作完整投影；调用方取消时中止", async () => {
+  expect(
+    await new RemoteRepositoryProjector(remoteMachine({ truncated: true })).project(["/repo"]),
+  ).toBeUndefined();
+  expect(
+    await new RemoteRepositoryProjector(remoteMachine({ timedOut: true })).project(["/repo"]),
+  ).toBeUndefined();
+  await expect(
+    new RemoteRepositoryProjector(remoteMachine()).project(["/repo"], AbortSignal.abort()),
+  ).rejects.toThrow(/abort/i);
 });

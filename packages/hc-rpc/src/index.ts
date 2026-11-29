@@ -692,6 +692,47 @@ export async function openActiveCore(
   return { send, closed };
 }
 
+/** 远端 / 旧 core 的观察流靠轮询终端事实跟踪尺寸的间隔。 */
+const GRID_POLL_MS = 1000;
+
+function waitFor(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+/** 合并两条观察事件流：谁先来就先交出去；结束时收掉另一条。 */
+async function* mergeObserve(
+  frames: AsyncGenerator<CoreObserveEvent>,
+  grids: AsyncGenerator<CoreObserveEvent>,
+): AsyncGenerator<CoreObserveEvent> {
+  let nextFrame = frames.next();
+  let nextGrid = grids.next();
+  const tagged = <Side extends "frames" | "grids">(
+    side: Side,
+    value: Promise<IteratorResult<CoreObserveEvent>>,
+  ) => value.then((result) => ({ side, result }));
+  try {
+    while (true) {
+      const ready = await Promise.race([tagged("frames", nextFrame), tagged("grids", nextGrid)]);
+      if (ready.result.done) return;
+      yield ready.result.value;
+      if (ready.side === "frames") nextFrame = frames.next();
+      else nextGrid = grids.next();
+    }
+  } finally {
+    await frames.return?.(undefined).catch(() => undefined);
+    await grids.return?.(undefined).catch(() => undefined);
+  }
+}
+
 async function* readViewer(
   path: string,
   coreId: string,
@@ -755,23 +796,34 @@ async function* readViewer(
 
     if (result.terminal.address !== address) return;
     const channel = result.channel;
-    // 旧 core 和经 `hc machine` 转发的远端核心不理解 resize 通知（`resize_notifications: false`）。
-    // 观察流仍可用：先按 attach 回复里的尺寸给一次尺寸，再收画面字节（SIGO-200）。
+    const reported = (grid: Grid | undefined): grid is Grid =>
+      grid !== undefined && grid.cols > 0 && grid.rows > 0;
+    const attachedGrid =
+      "cols" in result.terminal &&
+      "rows" in result.terminal &&
+      typeof result.terminal.cols === "number" &&
+      typeof result.terminal.rows === "number"
+        ? { cols: result.terminal.cols, rows: result.terminal.rows }
+        : undefined;
+    // 旧 core 和经 `hc machine` 转发的远端核心不理解 resize 通知（`resize_notifications: false`）；
+    // core 文档要求观察方自己跟踪尺寸，这里按周期读终端事实，变化时补一条 resize（SIGO-200）。
+    const tracksGrid =
+      !active && (!("resize_notifications" in result) || result.resize_notifications !== true);
     let hasGrid = false;
-    if (!active && (!("resize_notifications" in result) || result.resize_notifications !== true)) {
-      const cols = "cols" in result.terminal ? result.terminal.cols : undefined;
-      const rows = "rows" in result.terminal ? result.terminal.rows : undefined;
-      if (typeof cols === "number" && typeof rows === "number" && cols > 0 && rows > 0) {
-        clearTimeout(timeout);
-        hasGrid = true;
-        yield { kind: "resize", cols, rows };
-      }
+    let lastGrid: Grid | undefined;
+    if (tracksGrid && reported(attachedGrid)) {
+      clearTimeout(timeout);
+      hasGrid = true;
+      lastGrid = attachedGrid;
+      yield { kind: "resize", cols: attachedGrid.cols, rows: attachedGrid.rows };
     }
     active?.onReady((command) => {
       if (signal.aborted || !socket.writable || socket.writableLength > 65536) return false;
       if (command.kind === "data") {
         socket.write(frame(channel, DATA, Buffer.from(command.data)));
       } else {
+        // 接管后本端行列已经应用，回给 core 的同时记下来，避免下一次轮询再报一遍旧尺寸。
+        lastGrid = { cols: command.cols, rows: command.rows };
         const size = Buffer.allocUnsafe(4);
         size.writeUInt16LE(command.cols);
         size.writeUInt16LE(command.rows, 2);
@@ -779,29 +831,62 @@ async function* readViewer(
       }
       return true;
     });
-    for (let message = await reader.frame(); message; message = await reader.frame()) {
-      if (message.channel !== channel) throw new Error("Unexpected core channel.");
-      if (message.kind === CLOSE) return;
-      if (message.kind === RESIZE && message.data.length === 4) {
-        const cols = message.data.readUInt16LE(0);
-        const rows = message.data.readUInt16LE(2);
-        if (!cols || !rows) throw new Error("Invalid core grid.");
-        clearTimeout(timeout);
-        hasGrid = true;
-        yield { kind: "resize", cols, rows };
-      } else if (message.kind === DATA && (active || hasGrid)) {
-        clearTimeout(timeout);
-        yield { kind: "data", data: message.data };
-        // 下游接收这一帧后才归还 credit，限制慢连接的缓存。
-        if (message.data.length && !socket.destroyed) {
-          const credit = Buffer.allocUnsafe(4);
-          credit.writeUInt32LE(message.data.length);
-          socket.write(frame(channel, CREDIT, credit));
+
+    async function* frames(): AsyncGenerator<CoreObserveEvent> {
+      for (let message = await reader.frame(); message; message = await reader.frame()) {
+        if (message.channel !== channel) throw new Error("Unexpected core channel.");
+        if (message.kind === CLOSE) return;
+        if (message.kind === RESIZE && message.data.length === 4) {
+          const cols = message.data.readUInt16LE(0);
+          const rows = message.data.readUInt16LE(2);
+          if (!cols || !rows) throw new Error("Invalid core grid.");
+          clearTimeout(timeout);
+          hasGrid = true;
+          lastGrid = { cols, rows };
+          yield { kind: "resize", cols, rows };
+        } else if (message.kind === DATA && (active || hasGrid)) {
+          clearTimeout(timeout);
+          yield { kind: "data", data: message.data };
+          // 下游接收这一帧后才归还 credit，限制慢连接的缓存。
+          if (message.data.length && !socket.destroyed) {
+            const credit = Buffer.allocUnsafe(4);
+            credit.writeUInt32LE(message.data.length);
+            socket.write(frame(channel, CREDIT, credit));
+          }
+        } else {
+          throw new Error("Unsupported core viewer frame.");
         }
-      } else {
-        throw new Error("Unsupported core viewer frame.");
       }
     }
+
+    async function* pollGrids(): AsyncGenerator<CoreObserveEvent> {
+      while (!signal.aborted) {
+        await waitFor(GRID_POLL_MS, signal);
+        if (signal.aborted) return;
+        let facts: unknown;
+        try {
+          facts = await readCoreTerminal(path, coreId, address, signal);
+        } catch {
+          if (signal.aborted) return;
+          continue;
+        }
+        if (typeof facts !== "object" || facts === null || !("cols" in facts) || !("rows" in facts))
+          continue;
+        const cols = facts.cols;
+        const rows = facts.rows;
+        if (typeof cols !== "number" || typeof rows !== "number" || cols < 1 || rows < 1) continue;
+        if (lastGrid?.cols === cols && lastGrid.rows === rows) continue;
+        lastGrid = { cols, rows };
+        hasGrid = true;
+        yield { kind: "resize", cols, rows };
+      }
+    }
+
+    if (!tracksGrid) {
+      yield* frames();
+      return;
+    }
+    yield* mergeObserve(frames(), pollGrids());
   } finally {
     clearTimeout(timeout);
     socket.destroy();
