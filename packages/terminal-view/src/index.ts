@@ -18,6 +18,7 @@ export type {
   ExternalTerminalRenderer,
   TerminalCell,
   TerminalModelColors,
+  TerminalPrediction,
 } from "./model.ts";
 export type {
   TerminalInput,

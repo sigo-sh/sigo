@@ -34,6 +34,7 @@ status: accepted
 - 本机构建与 `pnpm check` 的渲染器部分需要 cargo 与 `wasm32-unknown-unknown` 目标（`rustup target add wasm32-unknown-unknown`），首次构建会装一份 wasm-bindgen-cli；CI 两个 job 都要装这个目标。
 - 中日韩与彩色 emoji 仍经浏览器字体栈光栅（SIGO-184），WebKit 下这部分字形带 CoreText 笔画加粗；没有本机 Nerd Font（或没授权）时 Nerd Font 图标显示为缺字框，Powerline 分隔符不受影响（几何字形）。
 - **交互图层（SIGO-185）**：选区、悬停链接、滚动条、预编辑串与回看位置仍归主线程的终端视图（指针层、输入层），视图每次变化把整份图层（`ExternalRendererOverlay`）经同一个 Worker 通道推给渲染器，Worker 与差分帧按收到的顺序应用；渲染器在格子之上画选区色、链接下划线、滚动条与预编辑格，光标闪烁由 Worker 自己按 530ms 切亮暗、只重写光标实例。回看历史不在 Worker 里另存：视图把视口顶部可见的历史行（主线程镜像里已按主题解析的格子）随图层推过去，屏幕行整体下移。Host 帧到达时视图当场（同一任务）挪输入框、推图层，候选框不慢一帧。
+- **预测回显图层（SIGO-191）**：宿主算好的预测字随交互图层推给渲染器（Worker 里单独的 `setPrediction` 入口），渲染器在格子与光标之上、预编辑之下画字格底 + 前景字 + 底部 1px 细线（预测样式），光标改画在最后一个预测字之后；回看时不画。`readText` 读到的视口文字含预测字（它们也画在画面上）。预测与确认规则见 ADR-0017「本地预测回显」。
 - WebKit 的 Worker 画布关不掉 CoreText 笔画加粗；SIGO-184 起拉丁字形由 swash 光栅，两个浏览器逐像素相同，只剩浏览器字体栈回退的字形（中日韩、emoji）受影响。
 - 桌面验收读画面改读渲染器画上的视口文字（`readText`，Worker 用网格与图层拼出，常驻开发埋点 `window.sigoTerminalHost.screenText`），不再靠拦截 2D 画布的 `fillText`。它证明的是「Worker 画的那份网格里有什么」，像素层面的正确性由 `render.test.ts` / `panes.test.ts` 的逐格并排比较负责。
 - 主线程仍保留一份屏幕镜像给输入层读终端模式、光标与选区文字；它只应用差分帧，不绘制。差分帧在主线程与 Worker 各解码一次，Host 端口直通 Worker 留给 SIGO-183/187 评估。

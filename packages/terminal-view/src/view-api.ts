@@ -1,6 +1,10 @@
 import type { TerminalAppearanceUpdate } from "./appearance.ts";
 import type { TerminalEngine } from "./engine.ts";
-import type { ExternalTerminalModel, ExternalTerminalRenderer } from "./model.ts";
+import type {
+  ExternalTerminalModel,
+  ExternalTerminalRenderer,
+  TerminalPrediction,
+} from "./model.ts";
 
 // 终端视图的公开接口形状；实现在 view.ts。
 
@@ -136,6 +140,11 @@ export interface TerminalView {
    * 窗格卡片按焦点换表面时用（决策 0023）；颜色须 `#rgb` / `#rrggbb`。
    */
   setSurface(color: string): void;
+  /**
+   * 本地预测回显（SIGO-191）：高延迟时由宿主算好要叠画的预测字，交给外部渲染器按预测样式画；null 撤空。
+   * 只在有外部渲染器时生效（现有 Canvas 渲染器不画预测）。
+   */
+  setPrediction(prediction: TerminalPrediction | null): void;
   getScroll(): TerminalScroll;
   /** 设置视口离底部的行数，超出范围时夹到 [0, scrollbackLength]。 */
   scrollTo(offset: number): void;

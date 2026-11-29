@@ -95,6 +95,8 @@ export interface ExternalRendererLook {
  * - `selection`：选区（闭区间，起点在前）。`link`：悬停链接所在行与列段（闭区间）。
  * - `scrollbar`：竖条左边、轨道与滑块的纵向位置（CSS 像素，与指针层命中检测同一套几何）与不透明度。
  * - `preedit`：预编辑串按格排好的字素，每个 3 个字 `[列, 行, 宽度 | 输入法选中 << 8 | 字数 << 16]`。
+ * - `prediction`（SIGO-191）：本地预测回显的字，每个 3 个字 `[列, 行, 宽度 | 字数 << 16]`（屏幕格坐标）与预测光标；
+ *   渲染器按预测样式画（字 + 底部细线），光标改画在 `cursor`。回看中不推。可省略（等同 null）。
  */
 export interface ExternalRendererOverlay {
   readonly history: {
@@ -123,6 +125,20 @@ export interface ExternalRendererOverlay {
     readonly scrolled: boolean;
   } | null;
   readonly preedit: { readonly cells: Uint32Array; readonly text: string } | null;
+  readonly prediction?: {
+    readonly cells: Uint32Array;
+    readonly text: string;
+    readonly cursor: { readonly col: number; readonly row: number } | null;
+  } | null;
+}
+
+/**
+ * 本地预测回显（SIGO-191）：高延迟时按键先以预测样式画在光标处，等程序真正回显后撤下。坐标是屏幕格坐标（0 起，
+ * 贴底时即视口坐标）；`cursor` 是光标该显示的位置（最后一个预测字之后），没有预测时整份为 null。
+ */
+export interface TerminalPrediction {
+  readonly cells: readonly { readonly col: number; readonly row: number; readonly text: string }[];
+  readonly cursor: { readonly col: number; readonly row: number } | null;
 }
 
 /**

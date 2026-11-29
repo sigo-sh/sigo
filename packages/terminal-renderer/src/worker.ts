@@ -184,6 +184,13 @@ function applyOverlay(target: WebRenderer, overlay: RendererOverlay) {
     preedit?.cells ?? NONE,
     preedit?.text ?? "",
   );
+  // 预测回显（SIGO-191）：单独一个入口，没有时清空。
+  const prediction = overlay.prediction;
+  target.setPrediction(
+    prediction?.cells ?? NONE,
+    prediction?.text ?? "",
+    prediction?.cursor ? Uint32Array.of(prediction.cursor.col, prediction.cursor.row) : NONE,
+  );
 }
 
 function fontKey(face: RendererFontFace) {
