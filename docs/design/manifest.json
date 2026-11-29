@@ -1017,8 +1017,15 @@
       "target": {
         "component": "apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen"
       },
-      "status": "not-started",
-      "deviations": []
+      "fixture": "manual:verify-mobile",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Inbox 行仍是 ListItem 加长按快速回复；画板的摘要卡、卡内 1–3 / ⏎ / esc 回复键、状态标题与 Space / worktree 字段尚未落地",
+          "why": "SIGO-204 按决策 0036 改造；字段缺失时诚实降级，不推断 agent 状态，过期请求不发送。",
+          "ticket": "SIGO-204"
+        }
+      ]
     },
     {
       "board": "IOSQuickReply",
@@ -1052,8 +1059,19 @@
         "component": "apps/mobile/src/terminal-observer.tsx#TerminalObserver"
       },
       "fixture": "manual:verify-mobile",
-      "status": "implemented",
-      "deviations": []
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "页头仍是终端地址加 Inbox / Spaces 按钮；画板的返回 Inbox、真实终端标题、Space · worktree 副标题、窗格指示和更多菜单尚未落地，地址、core、复制链接、读取屏幕文字、滚动历史仍常驻终端主体",
+          "why": "SIGO-205 按真实终端标题重排页头并收纳现有工具；Space 与窗格投影复用已合入的 SIGO-201 共享布局，对话切换依赖 ADR-0012，本期不放无功能入口，不用地址冒充 Space。",
+          "ticket": "SIGO-205"
+        },
+        {
+          "what": "输入仍是 Card 内多行输入框加发送按钮；画板的胶囊输入栏、显示按键和可展开按键栏尚未落地，附加图片与听写按范围不提供",
+          "why": "SIGO-206 还原胶囊输入栏与可展开按键栏；附件和独立听写不在本批，听写交给系统键盘（保留 SIGO-142 取舍）。",
+          "ticket": "SIGO-206"
+        }
+      ]
     },
     {
       "board": "IOSChat",
@@ -1275,8 +1293,14 @@
         "component": "apps/mobile/src/account/account-screens.tsx#WelcomeScreen"
       },
       "fixture": "manual:verify-mobile",
-      "status": "implemented",
-      "deviations": []
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "欢迎页只有品牌标题、说明和登录按钮，缺画板两张静态示例摘要卡；「先看演示」没有能力支撑，不提供入口",
+          "why": "SIGO-208 加入明确标注为示例的静态摘要卡；本批不做交互演示，避免用假入口冒充能力。",
+          "ticket": "SIGO-208"
+        }
+      ]
     },
     {
       "board": "IOSStateNoMachine",
@@ -1308,8 +1332,14 @@
         "component": "apps/mobile/src/terminal-connection-banner.tsx#TerminalConnectionBanner"
       },
       "fixture": "manual:verify-mobile",
-      "status": "implemented",
-      "deviations": []
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "断线时卸载终端画面并隐藏输入区，只显示横幅；画板要求保留最后一帧、最后画面时间、置灰草稿「未发送」和发送禁用",
+          "why": "SIGO-207 实现保帧与可见草稿；已验证的请求有效性校验、中文组合输入和「未送达不自动重放」语义保持不变。",
+          "ticket": "SIGO-207"
+        }
+      ]
     },
     {
       "board": "IOSStateLostControl",
@@ -1398,8 +1428,15 @@
       "target": {
         "component": "apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen"
       },
-      "status": "not-started",
-      "deviations": []
+      "fixture": "manual:verify-mobile",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "Inbox 行仍是 ListItem 加长按快速回复；画板的摘要卡、卡内 1–3 / ⏎ / esc 回复键、状态标题与 Space / worktree 字段尚未落地",
+          "why": "SIGO-204 按决策 0036 改造；字段缺失时诚实降级，不推断 agent 状态，过期请求不发送。",
+          "ticket": "SIGO-204"
+        }
+      ]
     },
     {
       "board": "TerminalViewport",

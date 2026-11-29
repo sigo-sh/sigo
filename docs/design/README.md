@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：45 张画板、82 条记录，已实现 38、部分 19、未开始 25。
+覆盖率：45 张画板、82 条记录，已实现 35、部分 24、未开始 23。
 
 ### 基础规范
 
@@ -106,10 +106,10 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 | 画板                                                | 状态                                            | 平台    | 落点                                                                                                            | 实现            |
 | --------------------------------------------------- | ----------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------- | --------------- |
-| [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false                            | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)                                                     | 未开始          |
+| [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false                            | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile`                     | 部分 · 偏差 1   |
 | [iOS · 快速回复](./IOSQuickReply.dc.html)           | —                                               | iOS     | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)，fixture `manual:verify-mobile`                       | 已实现          |
 | [iOS · 锁屏通知与实时活动](./IOSLockScreen.dc.html) | —                                               | iOS     | [useLiveActivitySync](../../apps/mobile/src/live-activity.ts)，fixture `manual:verify-mobile`                   | 已实现          |
-| [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control                          | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)，fixture `manual:verify-mobile`                 | 已实现          |
+| [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control                          | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)，fixture `manual:verify-mobile`                 | 部分 · 偏差 2   |
 | [iOS · 对话视图](./IOSChat.dc.html)                 | requestMode=keys / options                      | iOS     | [ChatThread](../../apps/mobile/src/ui/patterns/chat-thread/ChatThread.tsx)，fixture `mobile-gallery:ChatThread` | 部分 · 偏差 2   |
 | [iOS · 逐个处理](./IOSQueue.dc.html)                | step=request / done，requestMode=keys / options | iOS     | —                                                                                                               | 未开始          |
 | [iOS · 变更视图](./IOSChanges.dc.html)              | screen=files / file                             | iOS     | —                                                                                                               | 未开始          |
@@ -124,22 +124,22 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 ### iOS 状态
 
-| 画板                                                 | 状态 | 平台 | 落点                                                                                                             | 实现   |
-| ---------------------------------------------------- | ---- | ---- | ---------------------------------------------------------------------------------------------------------------- | ------ |
-| [状态 · 欢迎与登录](./IOSStateEmpty.dc.html)         | —    | iOS  | [WelcomeScreen](../../apps/mobile/src/account/account-screens.tsx)，fixture `manual:verify-mobile`               | 已实现 |
-| [状态 · 还没有电脑](./IOSStateNoMachine.dc.html)     | —    | iOS  | [ComputersScreen](../../apps/mobile/src/account/account-screens.tsx)，fixture `manual:verify-mobile`             | 已实现 |
-| [状态 · 等待批准](./IOSStateApproval.dc.html)        | —    | iOS  | [WaitingForApproval](../../apps/mobile/src/account/approval-views.tsx)，fixture `manual:verify-mobile`           | 已实现 |
-| [状态 · 断线重连](./IOSStateReconnect.dc.html)       | —    | iOS  | [TerminalConnectionBanner](../../apps/mobile/src/terminal-connection-banner.tsx)，fixture `manual:verify-mobile` | 已实现 |
-| [状态 · 控制权被接走](./IOSStateLostControl.dc.html) | —    | iOS  | [TerminalOtherInput](../../apps/mobile/src/terminal-other-input.tsx)，fixture `manual:verify-mobile`             | 已实现 |
-| [状态 · 过期提醒](./IOSStateStale.dc.html)           | —    | iOS  | [StaleRequestPanel](../../apps/mobile/src/inbox/stale-request.tsx)，fixture `manual:verify-mobile`               | 已实现 |
-| [状态 · 机器离线](./IOSStateOffline.dc.html)         | —    | iOS  | [ComputerUnreachable](../../apps/mobile/src/inbox/computer-unreachable.tsx)，fixture `manual:verify-mobile`      | 已实现 |
+| 画板                                                 | 状态 | 平台 | 落点                                                                                                             | 实现          |
+| ---------------------------------------------------- | ---- | ---- | ---------------------------------------------------------------------------------------------------------------- | ------------- |
+| [状态 · 欢迎与登录](./IOSStateEmpty.dc.html)         | —    | iOS  | [WelcomeScreen](../../apps/mobile/src/account/account-screens.tsx)，fixture `manual:verify-mobile`               | 部分 · 偏差 1 |
+| [状态 · 还没有电脑](./IOSStateNoMachine.dc.html)     | —    | iOS  | [ComputersScreen](../../apps/mobile/src/account/account-screens.tsx)，fixture `manual:verify-mobile`             | 已实现        |
+| [状态 · 等待批准](./IOSStateApproval.dc.html)        | —    | iOS  | [WaitingForApproval](../../apps/mobile/src/account/approval-views.tsx)，fixture `manual:verify-mobile`           | 已实现        |
+| [状态 · 断线重连](./IOSStateReconnect.dc.html)       | —    | iOS  | [TerminalConnectionBanner](../../apps/mobile/src/terminal-connection-banner.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 1 |
+| [状态 · 控制权被接走](./IOSStateLostControl.dc.html) | —    | iOS  | [TerminalOtherInput](../../apps/mobile/src/terminal-other-input.tsx)，fixture `manual:verify-mobile`             | 已实现        |
+| [状态 · 过期提醒](./IOSStateStale.dc.html)           | —    | iOS  | [StaleRequestPanel](../../apps/mobile/src/inbox/stale-request.tsx)，fixture `manual:verify-mobile`               | 已实现        |
+| [状态 · 机器离线](./IOSStateOffline.dc.html)         | —    | iOS  | [ComputerUnreachable](../../apps/mobile/src/inbox/computer-unreachable.tsx)，fixture `manual:verify-mobile`      | 已实现        |
 
 ### iPad / Android
 
-| 画板                                      | 状态 | 平台    | 落点                                                                                      | 实现          |
-| ----------------------------------------- | ---- | ------- | ----------------------------------------------------------------------------------------- | ------------- |
-| [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 7 |
-| [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)                               | 未开始        |
+| 画板                                      | 状态 | 平台    | 落点                                                                                        | 实现          |
+| ----------------------------------------- | ---- | ------- | ------------------------------------------------------------------------------------------- | ------------- |
+| [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)，fixture `manual:verify-mobile`   | 部分 · 偏差 7 |
+| [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 1 |
 
 <!-- design:boards:end -->
 
@@ -243,6 +243,15 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 来源是本机扫描且 socket 文件已不在时，写「本机没有找到 herdr-core」和启动命令，不写 socket 路径。理由：这种情况是 core 正常停止，给出能做的下一步（SIGO-108 · Desktop）
 - 「查看连接日志」打开应用内对话框，列出这次启动以来连上、连不上和改选 core 的记录。理由：只在内存里，不落盘（SIGO-108 · Desktop）
 
+### iOS · Inbox（IOSInbox）
+
+- Inbox 行仍是 ListItem 加长按快速回复；画板的摘要卡、卡内 1–3 / ⏎ / esc 回复键、状态标题与 Space / worktree 字段尚未落地。理由：SIGO-204 按决策 0036 改造；字段缺失时诚实降级，不推断 agent 状态，过期请求不发送。（SIGO-204 · iOS handoff=true / false）
+
+### iOS · 终端（IOSTerminal）
+
+- 页头仍是终端地址加 Inbox / Spaces 按钮；画板的返回 Inbox、真实终端标题、Space · worktree 副标题、窗格指示和更多菜单尚未落地，地址、core、复制链接、读取屏幕文字、滚动历史仍常驻终端主体。理由：SIGO-205 按真实终端标题重排页头并收纳现有工具；Space 与窗格投影复用已合入的 SIGO-201 共享布局，对话切换依赖 ADR-0012，本期不放无功能入口，不用地址冒充 Space。（SIGO-205 · iOS mode=observe / control）
+- 输入仍是 Card 内多行输入框加发送按钮；画板的胶囊输入栏、显示按键和可展开按键栏尚未落地，附加图片与听写按范围不提供。理由：SIGO-206 还原胶囊输入栏与可展开按键栏；附件和独立听写不在本批，听写交给系统键盘（保留 SIGO-142 取舍）。（SIGO-206 · iOS mode=observe / control）
+
 ### iOS · 对话视图（IOSChat）
 
 - ChatThread 只覆盖分段控件以下的对话主体；页头（返回、标题、窗格圆点、窗格地图、更多）归屏幕壳，还没有接进 iOS 终端页。理由：本票只做展示组件，屏幕接线随对话视图数据层（ADR-0012）一起做（SIGO-142 · iOS requestMode=keys / options）
@@ -265,6 +274,14 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 行首图标底色用中性 fill2 加前景色图标，不用画板的橙 / 绿 / 紫 / 红 / 蓝块；开关用组件库 Toggle（开态 primary 色）。理由：没有对应语义 token，蓝也只表示「进行中」（SIGO-93 · iOS、Android）
 - Inbox 右上角只有齿轮，没有「新建终端」；Android 顶栏用齿轮，不用画板的头像圆圈。理由：新建终端不在本路线（见 new-capabilities-roadmap）；设计决策 0019「设置用标准齿轮」（SIGO-93 · iOS、Android）
 
+### 状态 · 欢迎与登录（IOSStateEmpty）
+
+- 欢迎页只有品牌标题、说明和登录按钮，缺画板两张静态示例摘要卡；「先看演示」没有能力支撑，不提供入口。理由：SIGO-208 加入明确标注为示例的静态摘要卡；本批不做交互演示，避免用假入口冒充能力。（SIGO-208 · iOS）
+
+### 状态 · 断线重连（IOSStateReconnect）
+
+- 断线时卸载终端画面并隐藏输入区，只显示横幅；画板要求保留最后一帧、最后画面时间、置灰草稿「未发送」和发送禁用。理由：SIGO-207 实现保帧与可见草稿；已验证的请求有效性校验、中文组合输入和「未送达不自动重放」语义保持不变。（SIGO-207 · iOS）
+
 ### iPad · 双栏（IPadSplit）
 
 - 按窗口宽度切换，断点 960pt（侧栏最小 320 + 80 列 × 8pt 单元格），窄于断点退回 Inbox / Spaces 底部标签。理由：依据写在 SIGO-95 票评论（SIGO-95 · iPad）
@@ -274,6 +291,10 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签；Space 和窗格在左栏 Spaces 详情里选，别处输入提示、回复框沿用手机终端页。理由：终端页仍按终端地址展示，本票只接续到同一终端（SIGO-201）（SIGO-201 · iPad）
 - 没有 esc ctrl tab ↑ ↓ ⏎ 按键栏：终端视图直接收键，硬件键盘（含 ctrl / alt）和软键盘都编码成终端字节经接管通道发出；⌘ 快捷键（⌘J、⌘K 等）未做。理由：按键即接管；⌘ 快捷键要自写原生模块（SIGO-95 · iPad）
 - 宽屏快速回复铺在右栏，卡片限宽 640pt 居中，底部用「关闭快速回复」按钮代替点空白处关闭。理由：宽屏的快速回复不是半屏弹层，改用显式关闭（SIGO-95 · iPad）
+
+### Android · Inbox（AndroidInbox）
+
+- Inbox 行仍是 ListItem 加长按快速回复；画板的摘要卡、卡内 1–3 / ⏎ / esc 回复键、状态标题与 Space / worktree 字段尚未落地。理由：SIGO-204 按决策 0036 改造；字段缺失时诚实降级，不推断 agent 状态，过期请求不发送。（SIGO-204 · Android）
 
 <!-- design:deviations:end -->
 

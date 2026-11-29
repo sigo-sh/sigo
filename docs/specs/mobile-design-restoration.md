@@ -1,6 +1,8 @@
-# Mobile 现有页面还原设计稿
+# 移动端设计还原基准
 
-日期：2026-11-29。大佬已确认：最新设计决策优先于画板；先还原现有页面，缺失能力另列依赖。
+日期：2026-11-29。父票：SIGO-202。基准票：SIGO-203。
+
+本文件是本批 7 张子票共同引用的范围、现状和完成判据事实源。它以现有 manifest、`docs/design/export/*.spec.md`、画板源码、设计决策和 `apps/mobile/src` 静态审计为依据；没有模拟器视觉通过结论，也不把源码推断写成截图通过。
 
 ## 追踪票
 
@@ -16,45 +18,205 @@
 | 4    | SIGO-207 | 断线画面与草稿             |
 | 5    | SIGO-209 | 截图与真实输入验收收口     |
 
-## 审计依据与限制
+## 结论摘要
 
-静态核对 apps/mobile/src、docs/design/export 的 spec、画板源码、manifest 和设计决策。没有运行模拟器或真机，没有同尺寸视觉对照；字号、间距、材质、键盘遮挡和原生可访问性仍需实测。manifest 移动端共 28 条记录，16 条 implemented、5 条 partial、7 条 not-started；状态不能代替视觉验收。
+- 移动端 manifest 共 28 条记录，覆盖 25 张画板：iOS 23 条（含 Foundations 和 RequestCard 的共享记录）、iPad 2 条、Android 3 条。
+- 本次把被高估的 6 条记录改为与现状相符：IOSTerminal、IOSStateReconnect、IOSStateEmpty 从 `implemented` 降为 `partial`；IOSInbox、AndroidInbox 从 `not-started` 升为 `partial`；IOSSpaces 保持 `partial`，沿用 SIGO-200/201 合入后已登记的偏差。调整后 13 条 `implemented`、10 条 `partial`、5 条 `not-started`。
+- 移动端应有 72 张状态 PNG（25 张画板，状态 × 主题；共享画板只算一次），仓库现存 0 张。全部截图记为 **pending**，不与源码推断混用。
+- 画板源码哈希由 `pnpm design:generate` 写入 `spec.md`，`pnpm design:check` 的 `exports` 检查会核对它和 `.dc.html` 当前字节一致。本文件矩阵里的哈希是本次生成时的值。
+- 继续使用 SIGO-135 已落地的导出链路，不新建导出器、截图目录或登记格式。
 
-## 已确认问题
+## 边界
 
-| 范围     | 实现证据                                                                             | 对照依据                          | 结论                                           |
-| -------- | ------------------------------------------------------------------------------------ | --------------------------------- | ---------------------------------------------- |
-| Inbox    | inbox/inbox-rows.tsx 的 ListItem 与 onLongPress                                      | IOSInbox、AndroidInbox、决策 0036 | 未落地摘要卡与卡内回复键                       |
-| 终端外壳 | sigo.tsx 的地址标题、Inbox/Spaces 按钮；terminal-observer.tsx 常驻地址/core/工具按钮 | IOSTerminal                       | 页面结构不同，implemented/零偏差不准确         |
-| 输入     | terminal-observer.tsx 的 Card、Input、文字发送按钮                                   | IOSTerminal、决策 0015            | 未接胶囊输入栏和展开按键栏                     |
-| 断线     | terminal-observer.tsx 的 !failed 卸载终端、observing 条件隐藏输入区                  | IOSStateReconnect                 | 未保留可见最后画面、时间与置灰草稿             |
-| 欢迎页   | account/account-screens.tsx 的 hero/actions                                          | IOSStateEmpty                     | 缺静态示例摘要卡，演示入口没有能力支撑         |
-| Spaces   | account/account-home.tsx、computer-screen.tsx                                        | IOSSpaces、IPadSplit、GLOSSARY    | 电脑列表不是 Space，已有 SIGO-201 覆盖能力补齐 |
+- 最新设计决策优先于画板。保留 SIGO-93（设置与系统听写）、SIGO-95（iPad 取舍）、SIGO-116（注意即接管）、SIGO-142（对话组件与输入栏）的既定结论。
+- 本批只还原现有页面：Inbox、终端详情页壳、输入栏、断线保帧、欢迎页。不实现对话、变更、队列、完整 Spaces / 窗格投影或交互演示。
+- 不恢复显式接管按钮或只读模式；输入即接管（ADR-0016），旁观时不显示「只读」标签。
+- 不提供没有能力支撑的入口：对话、变更、窗格地图、先看演示、新建终端 / Space 都不在本批加空按钮。字段缺失时显示真实降级，不推断 agent 状态或 Space 名。
+- 每张实现票自己补验证、截图和偏差，不把质量全部留到 SIGO-209。
 
-快速回复和设置未发现足以单开票的新增结构问题；仍需截图核对，不能据此宣称一致。
+## 复用 SIGO-135 导出链路
 
-## 第一批边界与顺序
+SIGO-135 已建立并验证以下能力，本批只消费，不重复建设：
 
-1. 基准核对：落实受影响画板、状态、主题、平台、现有截图可用性和未登记偏差。复用 SIGO-135 的画板导出成果，不重复建设导出链路。
-2. 页面外壳与欢迎页、Inbox 摘要卡。标题优先使用真实终端标题，没有 Space 信息时登记缺口，不编造数据。
-3. 终端输入与按键栏，再处理断线保帧与草稿。共享终端文件顺序实现，避免相互覆盖。
-4. 同尺寸截图对照、mobile Gallery、可访问性和隔离 core 输入验收；最终更新 manifest 与生成物。
+| 能力                          | 入口                                                       | 本次核对                                                              |
+| ----------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------- |
+| 结构化规格 `<Board>.spec.md`  | `pnpm design:generate`                                     | 25 张移动相关画板的规格齐全，源码哈希可读                             |
+| 状态截图目录与登记            | `docs/design/export/<Board>/`、`pnpm design:shots <Board>` | 目录与登记规则存在；移动端 0 张 PNG                                   |
+| 截图齐全与源码过期检查        | `pnpm design:check`                                        | 移动端 72 张全部 pending，按约定只报 warning，不阻止 `pnpm check`     |
+| 字面色值基线与检查            | `literal-colors.baseline.json`、`design:check`             | 本次未新增画板字面色值                                                |
+| 画板/规格/README 生成物一致性 | `pnpm design:check` 的 `exports`、`readme`                 | 本次改 manifest 后运行 `pnpm design:generate`，由 `design:check` 复核 |
 
-每张实现票同时补自己的验证与偏差，不把质量全部推到末票。每次 close 前按仓库约定通过 pnpm check:full；它不覆盖原生界面，原生证据单独提交。
+SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 张、移动端 72 张，仍全部待截。本票不修改 `design:shots`、`shot-checks.ts` 或截图步骤。
 
-## 保留的既定取舍
+## 状态矩阵
 
-设置页与系统听写沿用 SIGO-93；iPad 已登记取舍沿用 SIGO-95；ChatComposer 和 ChatThread 已登记取舍沿用 SIGO-142；其他设备输入提示沿用 SIGO-116，并遵守 ADR-0016 的注意即接管语义。旧画板 mode 仅描述显示状态，不恢复显式接管按钮或只读模式。
+口径：
 
-不提供无功能的对话/变更/窗格地图入口；不为还原欢迎页擅自建设可交互演示；不把读取屏幕文字等可访问能力直接删除，应收纳到合适入口。
+- 一行对应一条 manifest 记录；状态属性写 `a|b` 时表示展开后的多个取值。
+- 「截图」是 `export/<Board>.spec.md` 的「状态截图」表算出的应有张数，现存张数是仓库实际 PNG；除 RequestCard 与 Foundations 外，同一组状态只截一次，不按平台重复。
+- 尺寸取 `canvas.json` 的画板 `w × h`；主题取画板 `data-props`，没有 `theme` 属性时只有固定外观一张。
+- 实现入口是 manifest 的 `target.component`；`—` 表示本批不实现或尚未开始，不提供入口。
+
+| 画板                | 状态                                           | 平台    | 尺寸      | 主题         | 截图（现存/应有） | 源码哈希                  | 实现入口                                                                  | manifest    |
+| ------------------- | ---------------------------------------------- | ------- | --------- | ------------ | ----------------- | ------------------------- | ------------------------------------------------------------------------- | ----------- |
+| Foundations         | 默认                                           | ios     | 1440×3000 | 固定外观     | 0/1               | `sha256:c37a956b00001b02` | `packages/design-tokens/src/index.ts#COLOR_TOKENS`                        | implemented |
+| Foundations         | 默认                                           | android | 1440×3000 | 固定外观     | 0/1               | `sha256:c37a956b00001b02` | `packages/design-tokens/src/index.ts#COLOR_TOKENS`                        | implemented |
+| RequestCard         | platform=ios / requestMode=keys\|options       | ios     | 560×200   | dark / light | 0/8（与桌面共享） | `sha256:39f6b3ea41681137` | `apps/mobile/src/ui/patterns/request-card/RequestCard.tsx#RequestCard`    | implemented |
+| DeskStatePanes      | 默认                                           | ios     | 1440×900  | dark / light | 0/6               | `sha256:2d84e255dd16b2a5` | `apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput`             | partial     |
+| IOSInbox            | handoff=true\|false                            | ios     | 390×844   | dark / light | 0/4               | `sha256:0ab3c3ac4849876c` | `apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen`                      | partial     |
+| IOSQuickReply       | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:4ad4b637b5a14336` | `apps/mobile/src/inbox/quick-reply.tsx#QuickReply`                        | implemented |
+| IOSLockScreen       | 默认                                           | ios     | 390×844   | 固定外观     | 0/1               | `sha256:3fe5e21c27162cad` | `apps/mobile/src/live-activity.ts#useLiveActivitySync`                    | implemented |
+| IOSTerminal         | mode=observe\|control                          | ios     | 390×844   | dark / light | 0/4               | `sha256:279f87794d2a4572` | `apps/mobile/src/terminal-observer.tsx#TerminalObserver`                  | partial     |
+| IOSChat             | requestMode=keys\|options                      | ios     | 390×844   | dark / light | 0/4               | `sha256:7a060d8075fe8155` | `apps/mobile/src/ui/patterns/chat-thread/ChatThread.tsx#ChatThread`       | partial     |
+| IOSQueue            | step=request\|done / requestMode=keys\|options | ios     | 390×844   | dark / light | 0/8               | `sha256:172265a1f39d4a61` | —                                                                         | not-started |
+| IOSChanges          | screen=files\|file                             | ios     | 390×844   | dark / light | 0/4               | `sha256:404aa886afaf9057` | —                                                                         | not-started |
+| IOSPaneMap          | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:63d5b34bce77432e` | —                                                                         | not-started |
+| IOSCompose          | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:c7ab5e3015fd1ef7` | —                                                                         | not-started |
+| IOSSpaces           | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:bfd13c5b51e89a26` | `apps/mobile/src/account/space-list.tsx#SpaceList`                        | partial     |
+| IOSSearch           | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:6b305cd642c4d069` | —                                                                         | not-started |
+| IOSSearch           | 默认                                           | ipad    | 390×844   | dark / light | 0/2               | `sha256:6b305cd642c4d069` | `apps/mobile/src/split/sidebar-search-results.tsx#SidebarSearchResults`   | partial     |
+| IOSSettings         | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a92ca7c37f5ba6a1` | `apps/mobile/src/settings/settings-screen.tsx#SettingsScreen`             | implemented |
+| IOSSettings         | 默认                                           | android | 390×844   | dark / light | 0/2               | `sha256:a92ca7c37f5ba6a1` | `apps/mobile/src/settings/settings-screen.tsx#SettingsScreen`             | implemented |
+| IOSPair             | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:95b414562b81c4ea` | `apps/mobile/src/account/pair-screen.tsx#PairScreen`                      | implemented |
+| IOSStateEmpty       | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:d9c62aef9c1f7058` | `apps/mobile/src/account/account-screens.tsx#WelcomeScreen`               | partial     |
+| IOSStateNoMachine   | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:91c9fe3557f57aaa` | `apps/mobile/src/account/account-screens.tsx#ComputersScreen`             | implemented |
+| IOSStateApproval    | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a8d24d9721240679` | `apps/mobile/src/account/approval-views.tsx#WaitingForApproval`           | implemented |
+| IOSStateReconnect   | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:3a968b39924f330b` | `apps/mobile/src/terminal-connection-banner.tsx#TerminalConnectionBanner` | partial     |
+| IOSStateLostControl | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:23bcf4591a27e7cd` | `apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput`             | implemented |
+| IOSStateStale       | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a7890bd910507f16` | `apps/mobile/src/inbox/stale-request.tsx#StaleRequestPanel`               | implemented |
+| IOSStateOffline     | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:7c00080a0896bf46` | `apps/mobile/src/inbox/computer-unreachable.tsx#ComputerUnreachable`      | implemented |
+| IPadSplit           | 默认                                           | ipad    | 1180×820  | dark / light | 0/2               | `sha256:66a4989ade656cde` | `apps/mobile/src/split/split-shell.tsx#SplitShell`                        | partial     |
+| AndroidInbox        | 默认                                           | android | 412×915   | dark / light | 0/2               | `sha256:e92406f17ac712fa` | `apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen`                      | partial     |
+
+截图文件名、状态与主题的逐条映射见各画板 `spec.md` 的「状态截图」表，不在本文件复制。缺失 PNG 一律 pending，等有画布账号的内置浏览器按 `docs/design/export/README.md` 截图后运行 `pnpm design:shots <Board>`。
+
+## 页头与输入规格
+
+### 终端详情页页头（IOSTerminal）
+
+画板结构（来自 `IOSTerminal.spec.md`）：
+
+1. 返回 Inbox。
+2. 主标题：真实终端标题（画板示例「SIGO-13 收尾」）。
+3. 副标题：Space / worktree 信息（画板示例「sigo · sigo-13」）。
+4. 窗格指示：当前第几个、共几个；旁边是标签内窗格切换（画板示例「第 1 个窗格，共 3 个」）。
+5. 「更多」菜单。
+6. 视图切换：`终端 | 对话`。
+7. 别的设备刚输入时显示「<设备名> 刚输入过」。
+
+现有能力可以还原的部分：
+
+- 返回 Inbox 已存在（窄屏是 Inbox 按钮 + 隐藏图层的返回终端，iPad 是侧栏）。
+- 真实终端标题已经可得：从 Inbox 打开时用 `InboxEntry.title`（`status.title` → 终端名 → 终端标题 → 地址）；深链 / 冷启动没有标题时保留地址兜底。
+- Space / worktree 副标题不能凭空造：当前只有 `cwd` 的最后一段和电脑名可用，Space 投影依赖 SIGO-201。还原时用 `cwd` 目录名 + 电脑名，或在没有 `cwd` 时写 `地址 · core`，并明确这是目录不是 Space。
+- 窗格计数、标签内窗格切换、窗格地图依赖 SIGO-201 的布局投影；本期不放空按钮，等 SIGO-201 后再接。
+- 对话切换依赖 ADR-0012 的 conversations context 和 SIGO-142 的展示组件；本期不提供入口，终端页保持单视图。
+- 现有「复制链接」「读取屏幕文字」「滚动终端历史」是已实现能力，应移进「更多」菜单，不删除可访问入口；「地址」「core」可作为菜单里的信息行，不再常驻终端主体。
+
+### 底部输入栏（IOSTerminal、决策 0015）
+
+画板结构（来自 `IOSTerminal.spec.md`）：
+
+- 常驻胶囊输入栏，标签「回复」，占位「回复，⏎ 发送」。
+- 左侧附加图片 / 粘贴截图按钮（`aria-label="附加图片或粘贴截图"`）。
+- 观察状态显示「显示终端按键」按钮；控制状态显示可展开按键栏：分页按键、方向键按住拖动、回车。
+- 右侧「听写」和「发送」。
+- 占位与提示使用真实终端状态；没有显式接管按钮。
+
+现有能力可以还原的部分：
+
+- 草稿、发送、发送中 / 接管中状态、中文组合输入、请求有效性校验、结果未知提示和不自动重放都已存在。
+- 发送即接管（ADR-0016）；旁观时输入框仍可编辑，发送时取得输入权，不显示只读模式。
+- 系统键盘已提供听写；按 SIGO-142 的取舍不额外做「听写」按钮。
+- 按键栏需要把现有终端按键映射扩成手机端的可展开栏（分页、方向键拖动、回车），由 SIGO-206 实现。
+- 附件 / 粘贴截图需要新的附件能力和上传通道，不在本批；不添加没有行为的附件按钮，作为偏差登记。
+
+## 逐项现状与偏差映射
+
+### Inbox（IOSInbox、AndroidInbox）→ SIGO-204
+
+- 现状：`inbox-rows.tsx` 用 `ListItem` 渲染分组行，等你处理条目靠长按打开快速回复；没有摘要卡，没有卡内 1–3 / ⏎ / esc 回复键，也没有把状态、标题、问题 / 最后摘要、耗时、Space / worktree 组织进一张卡。
+- 目标：按决策 0036 每行是摘要卡；等你处理卡直接带回复键且不高亮选项；点卡片进终端，长按看终端末尾；已读、稍后提醒、静音和错误态保持可用，回复按钮不触发整卡导航。
+- 字段口径：状态、标题、问题 / 最后摘要、耗时来自现成 Inbox 投影；Space / worktree 只能用 `cwd` 目录名，core 没有 Space 映射，缺失时诚实留空，不推断。
+- manifest：IOSInbox、AndroidInbox 改 `partial`，补偏差和 `manual:mobile`。
+
+### 终端详情页壳与常驻工具（IOSTerminal）→ SIGO-205
+
+- 现状：窄屏页头是地址标题加 Inbox / Spaces 按钮；终端主体里常驻「终端地址」「core」「复制链接」「读取屏幕文字」「滚动终端历史」。
+- 目标：页头按上一节还原，地址 / core / 复制链接 / 读取屏幕文字 / 历史收纳到「更多」等可发现入口；不删无障碍能力。
+- 依赖：Space / 窗格导航等 SIGO-201；对话视图等 ADR-0012。缺能力时不放无功能入口，在实现票里逐条登记偏差。
+- manifest：IOSTerminal 改 `partial`，页头偏差带 SIGO-205。
+
+### 胶囊输入栏与按键栏（IOSTerminal）→ SIGO-206
+
+- 现状：`terminal-observer.tsx` 的输入区是 `Card` + 多行 `Input` + 「发送回复」按钮；没有胶囊布局、按键展开、分页按键、方向键拖动。
+- 目标：按上一节还原底部输入栏；保留草稿、中文组合输入、请求有效性校验、发送即接管和结果未知提示。
+- 不扩范围：附件 / 粘贴截图和独立听写不做；听写交给系统键盘（SIGO-142）。手机按键栏只发送现有终端能接收的按键字节。
+- manifest：IOSTerminal 的输入偏差带 SIGO-206。
+
+### 断线保帧与草稿（IOSStateReconnect）→ SIGO-207
+
+- 现状：`failed` 时不再渲染终端视图，输入区只在 `status === "observing"` 时显示；断线只看到横幅，最后画面和草稿都消失。
+- 目标：保留最后一帧并标明「显示的是 HH:MM 的最后画面」，横幅写「连接中断，正在重连」和「重连」；草稿置灰并标「未发送」，发送在恢复前禁用；重连仍由用户触发。
+- 不变量：不自动重放未送达输入；重连后先看最新画面再发送；已发送但结果未知仍显示核对提示。
+- manifest：IOSStateReconnect 改 `partial`，偏差带 SIGO-207。
+
+### 欢迎页示例卡（IOSStateEmpty）→ SIGO-208
+
+- 现状：`WelcomeScreen` 有品牌标题、说明、登录按钮和扫码入口，没有画板的两张静态示例摘要卡。
+- 目标：加入明确标为示例的静态摘要卡（画板示例：`claude · sigo`「推进 done 吗？」/ `MacBook Pro`；`codex · edgex-web`「跑测试中 · 3 分钟」/ `vps-tokyo`），不读取账号数据，不被误认为真实待办。
+- 不做：不建设可交互演示，不提供「先看演示」假入口；独立听写和附件不扩范围。
+- manifest：IOSStateEmpty 改 `partial`，偏差带 SIGO-208。
+
+### Spaces（IOSSpaces）→ SIGO-201（已合入）
+
+- 现状：SIGO-201 已合入。Spaces 顶层是 `account-home.tsx` 的 `ComputersScreen`（定义在 `account-screens.tsx`）；打开电脑后 `computer-screen.tsx#ComputerScreen` 投影共享布局，`space-list.tsx#SpaceList` 列真实 Space（关联工作树缩进、hc machine 状态行、未在 Space 中的终端分组），`space-detail.tsx#SpaceDetail` 列标签与窗格并接续到同一终端地址。
+- 目标：按 `IOSSpaces` 展示真实 Space 与工作树；不伪造 Space，不把电脑列表改名冒充。
+- manifest：IOSSpaces 保持 `partial`，偏差沿用 SIGO-200/201 已登记项；手机仍是「先选电脑再列 Space」的两段式，不是画板的单页多电脑列表。
+
+### 对话 / 变更 / 队列 / 窗格地图 / 长文本编辑
+
+- `IOSChat` 只做到展示组件，屏幕接线依赖 ADR-0012 的 conversations context；已登记偏差保留 SIGO-142，不在本批扩范围。
+- `IOSChanges`、`IOSQueue`、`IOSPaneMap`、`IOSCompose` 保持 `not-started`，不新增空入口。
+- 对话数据、变更数据、窗格地图分别要有各自的能力和状态规格后再开实现票；本批只用 `docs/design/manifest.json` 记录缺口。
+
+### 已实现状态的验收现状
+
+- QuickReply、LockScreen、Pair、NoMachine、Approval、LostControl、Stale、Offline、Settings 以及 iPad 共享路径已有实现和既定偏差；本票只核对了入口和源码哈希，没有新增代码级偏差。
+- 这些记录的 PNG 同样 pending，不能据 manifest 的 `implemented` 宣称视觉一致。
+- iPad 双栏的 7 条既定偏差保留（SIGO-95）；SIGO-209 负责验证共享组件无回退。
+
+## 偏差映射汇总
+
+| 子票                | 范围                                            | manifest 记录                                       |
+| ------------------- | ----------------------------------------------- | --------------------------------------------------- |
+| SIGO-204            | Inbox 摘要卡与卡内回复                          | IOSInbox、AndroidInbox                              |
+| SIGO-205            | 终端详情页壳、页头、工具收纳                    | IOSTerminal（页头偏差）                             |
+| SIGO-206            | 胶囊输入栏与可展开按键栏                        | IOSTerminal（输入偏差）                             |
+| SIGO-207            | 断线保帧、最后画面时间、置灰草稿                | IOSStateReconnect                                   |
+| SIGO-208            | 欢迎页静态示例摘要卡                            | IOSStateEmpty                                       |
+| SIGO-201            | 真实 Space、工作树、标签 / 窗格投影             | IOSSpaces，以及 IOSTerminal 页头的 Space / 窗格缺口 |
+| SIGO-209            | 截图对照、Gallery / axe、可访问性与真实输入验收 | 全部移动记录                                        |
+| SIGO-142 / ADR-0012 | 对话组件与对话数据层                            | IOSChat；本批不扩范围                               |
 
 ## 后续能力与已有票
 
-- SIGO-201（todo，依赖 SIGO-200）：手机真实 Spaces、工作树分组、标签/窗格导航与跨端更新。直接沿用，不另开相同能力票。
+- SIGO-201（已合入）：手机真实 Spaces、工作树分组、标签 / 窗格导航与跨端更新。直接沿用，不另开相同能力票。
 - SIGO-96（todo）：Android 电脑标签与首次真机验收；本批验收需核对其边界，避免重复宣称完成。
 - 对话屏幕接线与数据层依 ADR-0012，复用 SIGO-142 的展示组件；变更、队列、窗格地图、Compose、完整手机搜索分别需要补齐能力与状态规格，再进入后续批次。
 - 附件、独立听写、新建终端/Space、交互演示不属于本批。
 
 ## 完成判据
 
-受影响状态逐条有深浅主题、平台和尺寸对应证据；画板 PNG 缺失时记录阻塞，不用源码推断视觉通过。保留请求有效性校验、中文组合输入、草稿、断线不自动重放和隐式接管语义。iOS/Android 实测，iPad 验证共享组件无回退；未运行范围明确标记。所有剩余偏差关联票号。
+- 受影响状态逐条有深色、浅色、平台和尺寸对应证据；本文件矩阵的 pending 项清零后才能宣称视觉一致。
+- 保留请求有效性校验、中文组合输入、草稿、断线不自动重放和隐式接管语义。
+- iOS / Android 模拟器实测账号打开、Inbox 回复、终端输入、断线恢复、旋转和 Android 系统返回；iPad 验证共享组件无回退。未运行范围逐条写明。
+- `pnpm design:generate` 后 `pnpm design:check` 没有 error；manifest 状态、偏差票号和生成物一致。
+- 不新增无功能的对话 / 变更 / 队列 / 窗格地图 / 演示入口，不恢复显式接管按钮或只读模式。
+- 七张子票全部达到 `done` 或 `in_review`，各自证据与偏差齐全。
+
+## 未验证
+
+- 移动端 72 张状态 PNG 全部缺失（pending）。本票没有画布账号和内置浏览器，不能截图；不用源码推断视觉通过。
+- 本票是静态审计，没有运行 iOS / Android 模拟器或真机，没有同尺寸视觉对照、键盘遮挡、旋转、读屏和触达尺寸证据。
+- `design:check` 另有全仓 45 条 pending 提示，其中包含样式表未重新上传；这些属于 SIGO-135 的前置条件，不在本票修复。
