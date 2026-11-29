@@ -17,6 +17,8 @@ export interface ScreenCell {
   readonly attrs: number;
   readonly fg: ScreenColor;
   readonly bg: ScreenColor;
+  /** OSC 8 超链接的目标（SIGO-193，只有要了附加内容的订阅才带）；不在链接里时省略。 */
+  readonly link?: string;
 }
 
 export interface ScreenLine {
@@ -72,8 +74,63 @@ export interface HistoryFrame {
   readonly lines: readonly (readonly ScreenCell[])[];
 }
 
+/**
+ * kitty 图片的一处放置（SIGO-193）：画在视口第 `row` 行第 `col` 列起（行可为负 = 顶部已滚出），再偏移
+ * `x`/`y` 像素，画成 `width`×`height`。这些像素按 Host 的格子口径（放置帧的 `cellWidth`/`cellHeight`），
+ * 渲染端按自己的格子等比换算。`source*` 是原图上的源矩形。`z` < 0 在文字下方。
+ */
+export interface ImagePlacement {
+  readonly image: number;
+  readonly placement: number;
+  readonly col: number;
+  readonly row: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly sourceX: number;
+  readonly sourceY: number;
+  readonly sourceWidth: number;
+  readonly sourceHeight: number;
+  readonly z: number;
+}
+
+/**
+ * 附加内容帧（SIGO-193，只发给要了附加内容的订阅）：
+ * - `placements`（类型 5）：整份替换当前屏幕的图片放置；
+ * - `image`（类型 6）：一张图片的 RGBA 像素（原图太大时 Host 抽样缩小过，`sourceWidth`/`sourceHeight` 是原图尺寸）；
+ * - `clipboard`（类型 7）：程序经 OSC 52 写剪贴板（写不写由渲染端按焦点决定）。
+ */
+export type ExtraFrame =
+  | {
+      readonly kind: "placements";
+      readonly cols: number;
+      readonly rows: number;
+      readonly cellWidth: number;
+      readonly cellHeight: number;
+      readonly placements: readonly ImagePlacement[];
+    }
+  | {
+      readonly kind: "image";
+      readonly cols: number;
+      readonly rows: number;
+      readonly id: number;
+      readonly width: number;
+      readonly height: number;
+      readonly sourceWidth: number;
+      readonly sourceHeight: number;
+      readonly rgba: Uint8ClampedArray<ArrayBuffer>;
+    }
+  | {
+      readonly kind: "clipboard";
+      readonly cols: number;
+      readonly rows: number;
+      readonly target: "standard" | "selection" | "primary";
+      readonly text: string;
+    };
+
 /** Host 发来的任意一份帧。 */
-export type HostFrame = ScreenFrame | HistoryFrame;
+export type HostFrame = ScreenFrame | HistoryFrame | ExtraFrame;
 
 export class ScreenFrameError extends Error {
   constructor(message: string) {
@@ -83,7 +140,18 @@ export class ScreenFrameError extends Error {
 }
 
 const CURSOR_STYLES: readonly ScreenCursorStyle[] = ["bar", "block", "underline", "block-hollow"];
-const KINDS = { 1: "snapshot", 2: "delta", 3: "size", 4: "history" } as const;
+const KINDS = {
+  1: "snapshot",
+  2: "delta",
+  3: "size",
+  4: "history",
+  5: "placements",
+  6: "image",
+  7: "clipboard",
+} as const;
+const CLIPBOARD_TARGETS = ["standard", "selection", "primary"] as const;
+/** 一份图片帧最多的像素字节（Host 超过就缩小）；再大当坏帧。 */
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 class Reader {
@@ -98,6 +166,20 @@ class Reader {
 
   get done() {
     return this.#at === this.#bytes.length;
+  }
+
+  /** 剩下的全部字节（视图，不拷贝）。 */
+  rest() {
+    const bytes = this.#bytes.subarray(this.#at);
+    this.#at = this.#bytes.length;
+    return bytes;
+  }
+
+  i32() {
+    this.#need(4);
+    const value = this.#view.getInt32(this.#at, true);
+    this.#at += 4;
+    return value;
   }
 
   #need(length: number) {
@@ -168,6 +250,100 @@ function readCells(reader: Reader): ScreenCell[] {
   return cells;
 }
 
+/**
+ * 帧尾的链接区段（SIGO-193）：`row` 对屏幕帧是行号、对历史帧是下标。返回按行收好的链接（列 → 目标）；
+ * 区段指向帧里没有的行或越出列数时不合规。
+ */
+function readLinks(
+  reader: Reader,
+  lines: readonly (readonly ScreenCell[])[],
+  rowIndex: (row: number) => number,
+): Map<number, Map<number, string>> {
+  const links = new Map<number, Map<number, string>>();
+  for (let count = reader.u16(); count > 0; count--) {
+    const row = reader.u16();
+    const start = reader.u16();
+    const length = reader.u16();
+    const uri = reader.text(reader.u16());
+    const index = rowIndex(row);
+    const cells = lines[index];
+    if (!cells || !length || start + length > cells.length)
+      throw new ScreenFrameError(`链接区段越界（行 ${row}，列 ${start}+${length}）`);
+    const columns = links.get(index) ?? new Map<number, string>();
+    for (let col = start; col < start + length; col++) columns.set(col, uri);
+    links.set(index, columns);
+  }
+  return links;
+}
+
+function withLinks(cells: ScreenCell[], columns: Map<number, string> | undefined): ScreenCell[] {
+  if (!columns) return cells;
+  return cells.map((cell, col) => {
+    const link = columns.get(col);
+    return link === undefined ? cell : { ...cell, link };
+  });
+}
+
+function readPlacements(reader: Reader, cols: number, rows: number): ExtraFrame {
+  const cellWidth = reader.u16();
+  const cellHeight = reader.u16();
+  const placements: ImagePlacement[] = [];
+  for (let count = reader.u16(); count > 0; count--) {
+    placements.push({
+      image: reader.u32(),
+      placement: reader.u32(),
+      col: reader.i32(),
+      row: reader.i32(),
+      x: reader.u32(),
+      y: reader.u32(),
+      width: reader.u32(),
+      height: reader.u32(),
+      sourceX: reader.u32(),
+      sourceY: reader.u32(),
+      sourceWidth: reader.u32(),
+      sourceHeight: reader.u32(),
+      z: reader.i32(),
+    });
+  }
+  if (!reader.done) throw new ScreenFrameError("帧尾有多余字节");
+  return { kind: "placements", cols, rows, cellWidth, cellHeight, placements };
+}
+
+function readImage(reader: Reader, cols: number, rows: number): ExtraFrame {
+  const id = reader.u32();
+  const width = reader.u32();
+  const height = reader.u32();
+  const sourceWidth = reader.u32();
+  const sourceHeight = reader.u32();
+  const pixels = reader.rest();
+  if (!width || !height || pixels.length !== width * height * 4 || pixels.length > MAX_IMAGE_BYTES)
+    throw new ScreenFrameError("图片像素与尺寸不符");
+  return {
+    kind: "image",
+    cols,
+    rows,
+    id,
+    width,
+    height,
+    sourceWidth,
+    sourceHeight,
+    rgba: new Uint8ClampedArray(pixels),
+  };
+}
+
+function readClipboard(reader: Reader, cols: number, rows: number): ExtraFrame {
+  const target = CLIPBOARD_TARGETS[reader.u8()];
+  if (!target) throw new ScreenFrameError("未知剪贴板目标");
+  const bytes = reader.rest();
+  let text: string;
+  try {
+    text = decoder.decode(bytes);
+  } catch {
+    throw new ScreenFrameError("文字不是 UTF-8");
+  }
+  return { kind: "clipboard", cols, rows, target, text };
+}
+
 function readLine(reader: Reader, cols: number, rows: number): ScreenLine {
   const y = reader.u16();
   if (y >= rows) throw new ScreenFrameError(`行号 ${y} 超出 ${rows} 行`);
@@ -182,8 +358,12 @@ function readHistory(reader: Reader, cols: number, rows: number): HistoryFrame {
   const oldest = reader.sequence();
   const end = reader.sequence();
   const first = reader.sequence();
-  const lines: ScreenCell[][] = [];
+  let lines: ScreenCell[][] = [];
   for (let count = reader.u16(); count > 0; count--) lines.push(readCells(reader));
+  if (flags & 4) {
+    const links = readLinks(reader, lines, (row) => row);
+    lines = lines.map((cells, index) => withLinks(cells, links.get(index)));
+  }
   if (!reader.done) throw new ScreenFrameError("帧尾有多余字节");
   if (oldest > end) throw new ScreenFrameError("历史最旧序号大于末尾");
   if (first < oldest || first + lines.length > end)
@@ -193,10 +373,12 @@ function readHistory(reader: Reader, cols: number, rows: number): HistoryFrame {
   return { kind: "history", cols, rows, reset: (flags & 1) !== 0, page, oldest, end, first, lines };
 }
 
-/** 解一份差分帧（屏幕帧）；历史帧在这里不合规，要收历史帧用 {@link decodeHostFrame}。 */
+/** 解一份差分帧（屏幕帧）；历史帧与附加内容帧在这里不合规，要收它们用 {@link decodeHostFrame}。 */
 export function decodeScreenFrame(buffer: ArrayBuffer): ScreenFrame {
   const frame = decodeHostFrame(buffer);
   if (frame.kind === "history") throw new ScreenFrameError("未知帧类型 4");
+  if (frame.kind === "placements" || frame.kind === "image" || frame.kind === "clipboard")
+    throw new ScreenFrameError(`未知帧类型 ${new Uint8Array(buffer)[1] ?? 0}`);
   return frame;
 }
 
@@ -206,13 +388,19 @@ export function decodeHostFrame(buffer: ArrayBuffer): HostFrame {
   const version = reader.u8();
   if (version !== SCREEN_FRAME_VERSION) throw new ScreenFrameError(`未知版本 ${version}`);
   const code = reader.u8();
-  const kind = code === 1 || code === 2 || code === 3 || code === 4 ? KINDS[code] : undefined;
+  const kind =
+    code === 1 || code === 2 || code === 3 || code === 4 || code === 5 || code === 6 || code === 7
+      ? KINDS[code]
+      : undefined;
   if (!kind) throw new ScreenFrameError(`未知帧类型 ${code}`);
   const cols = reader.u16();
   const rows = reader.u16();
   reader.u16();
   if (!cols || !rows) throw new ScreenFrameError("网格为空");
   if (kind === "history") return readHistory(reader, cols, rows);
+  if (kind === "placements") return readPlacements(reader, cols, rows);
+  if (kind === "image") return readImage(reader, cols, rows);
+  if (kind === "clipboard") return readClipboard(reader, cols, rows);
   if (kind === "size") {
     if (!reader.done) throw new ScreenFrameError("尺寸帧带了多余字节");
     return { kind, cols, rows };
@@ -224,8 +412,19 @@ export function decodeHostFrame(buffer: ArrayBuffer): HostFrame {
   const style = CURSOR_STYLES[(cursorByte >> 1) & 3] ?? "block";
   const modes = reader.u32();
   const title = flags & 1 ? reader.text(reader.u32()) : undefined;
-  const lines: ScreenLine[] = [];
+  let lines: ScreenLine[] = [];
   for (let count = reader.u16(); count > 0; count--) lines.push(readLine(reader, cols, rows));
+  if (flags & 2) {
+    const links = readLinks(
+      reader,
+      lines.map((line) => line.cells),
+      (row) => lines.findIndex((line) => line.y === row),
+    );
+    lines = lines.map((line, index) => ({
+      y: line.y,
+      cells: withLinks([...line.cells], links.get(index)),
+    }));
+  }
   if (!reader.done) throw new ScreenFrameError("帧尾有多余字节");
   return {
     kind,

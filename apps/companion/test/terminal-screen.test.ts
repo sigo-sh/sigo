@@ -38,6 +38,7 @@ function fakeHost() {
           pause: () => undefined,
           resume: () => undefined,
           requestHistory: () => undefined,
+          cell: () => undefined,
           stats: () => ({
             bytesIn: 0,
             batches: 0,

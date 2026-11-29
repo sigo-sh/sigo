@@ -248,6 +248,7 @@ export function serveRemoteTerminalHost(
           | "pause"
           | "resume"
           | "history"
+          | "cell"
           | "select"
           | "search";
       }
@@ -306,6 +307,8 @@ export function serveRemoteTerminalHost(
           // SIGO-192：选区与搜索只读 Host 那份 VT，不核对输入权。
           case "select":
           case "search":
+          // 格子像素只影响 Host 的换算与接管中的 FACTS（接管本身另经授权），不算写类请求（SIGO-193）。
+          case "cell":
             toHost(message);
             break;
           default:

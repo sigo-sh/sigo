@@ -108,7 +108,8 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
         else if (event.kind === "frame") {
           // 原生订阅总带历史帧（SIGO-181，类型 4）：全部交给镜像，只把屏幕帧记下来核对顺序。
           const frame = decodeHostFrame(new Uint8Array(event.frame).buffer);
-          if (frame.kind !== "history") frames.push(frame);
+          if (frame.kind === "size" || frame.kind === "snapshot" || frame.kind === "delta")
+            frames.push(frame);
           mirror.apply(frame);
         }
       },
@@ -261,6 +262,81 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
       observation.key(seq++, { action: "release", code: "KeyA", mods: 0 });
       expect(await until(() => results.length === seq)).toBe(true);
       expect(results.every((result) => (result as { kind: string }).kind === "written")).toBe(true);
+    } finally {
+      observation.close();
+    }
+  }, 30_000);
+
+  it("附加内容（SIGO-193）：kitty 查询经接管通道应答、格子像素经 FACTS 回答像素查询、放置的图片到镜像、OSC 52 出剪贴板帧、焦点上报", async () => {
+    if (host.kind !== "loaded") throw new Error(host.reason);
+    // 程序进 raw 模式回显收到的字节；按收到的字母发 kitty 查询、像素尺寸查询、放图、写剪贴板或打开焦点上报。
+    writeFileSync(
+      join(root, "extras.py"),
+      [
+        "import os, sys, tty",
+        "tty.setraw(0)",
+        "w = sys.stdout.write",
+        "w('ready\\r\\n'); sys.stdout.flush()",
+        "while True:",
+        "    data = os.read(0, 1024)",
+        "    if not data: break",
+        "    w('keys %s\\r\\n' % data.hex())",
+        "    if data == b'q': w('\\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\\x1b\\\\')",
+        "    if data == b's': w('\\x1b[14t')",
+        "    if data == b'p': w('\\x1b_Gi=7,a=T,f=32,s=2,v=1,c=2,r=1,q=2;/wAA/wD/AP8=\\x1b\\\\placed\\r\\n')",
+        "    if data == b'c': w('\\x1b]52;c;5L2g5aW9\\x07copied\\r\\n')",
+        "    if data == b'f': w('\\x1b[?1004hmode focus\\r\\n')",
+        "    sys.stdout.flush()",
+      ].join("\n"),
+    );
+    const probe = JSON.parse(
+      run("run", "--bg", "--no-parent", "--no-notify", "python3", join(root, "extras.py")),
+    ) as { address: string };
+    run("wait", probe.address, "--output", "ready");
+    const mirror = new ScreenMirror();
+    const clipboard: string[] = [];
+    const observation = host.native.observeTerminal(
+      [env.HC_SOCKET ?? ""],
+      coreId,
+      probe.address,
+      (event) => {
+        if (event.kind !== "frame") return;
+        const frame = decodeHostFrame(new Uint8Array(event.frame).buffer);
+        if (frame.kind === "clipboard") clipboard.push(frame.text);
+        else mirror.apply(frame);
+      },
+      { extras: true },
+    );
+    let seq = 0;
+    const type = (text: string) => observation.input(seq++, new TextEncoder().encode(text));
+    const shows = (needle: string) => until(() => mirror.text().includes(needle));
+    try {
+      expect(await shows("ready")).toBe(true);
+      observation.cell(9, 18);
+      observation.take(80, 24);
+      // kitty 查询：Host 的 VT 应答 OK（ESC _ G i=31;OK ESC \），经接管通道交给 core 转给程序。
+      type("q");
+      expect(await shows("1b5f47693d33313b4f4b1b5c")).toBe(true);
+      // 像素尺寸查询（CSI 14 t）：core 按 FACTS 的格子像素回答 24×18 高、80×9 宽。
+      type("s");
+      expect(await shows("1b5b343b3433323b37323074")).toBe(true);
+      type("p");
+      expect(await shows("placed")).toBe(true);
+      expect(await until(() => mirror.images().placements.length === 1)).toBe(true);
+      expect(mirror.images().placements[0]).toMatchObject({ width: 18, height: 18 });
+      expect([...(mirror.images().placements[0]?.image.rgba ?? [])]).toEqual([
+        255, 0, 0, 255, 0, 255, 0, 255,
+      ]);
+      type("c");
+      expect(await shows("copied")).toBe(true);
+      expect(await until(() => clipboard.length === 1)).toBe(true);
+      expect(clipboard).toEqual(["你好"]);
+      type("f");
+      expect(await shows("mode focus")).toBe(true);
+      observation.focus(false);
+      expect(await shows("keys 1b5b4f")).toBe(true);
+      observation.focus(true);
+      expect(await shows("keys 1b5b49")).toBe(true);
     } finally {
       observation.close();
     }

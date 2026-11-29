@@ -22,6 +22,8 @@ pub(crate) struct Hold {
     held: Cell<bool>,
     started: Cell<Option<Instant>>,
     render: base::RenderState,
+    /// 其余回调（剪贴板、应答，SIGO-193）共用这份 userdata，收集到的内容放在这里，见 effects.rs。
+    pub(crate) effects: crate::effects::Effects,
 }
 
 impl Hold {
@@ -31,6 +33,7 @@ impl Hold {
             held: Cell::new(false),
             started: Cell::new(None),
             render,
+            effects: crate::effects::Effects::default(),
         });
         let callback: ffi::RenderHoldFn = on_render_hold;
         // SAFETY: `terminal` 有效；userdata 指向堆上的 Hold，它与 Terminal 同生命周期（Terminal 先释放终端
@@ -43,6 +46,7 @@ impl Hold {
             );
             ffi::ghostty_terminal_set(terminal, ffi::OPT_RENDER_HOLD, callback as *const c_void);
         }
+        crate::effects::install(terminal);
         hold
     }
 }

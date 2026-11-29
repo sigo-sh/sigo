@@ -9,6 +9,7 @@ import {
 import type { TerminalAppearance, TerminalAppearanceUpdate, TerminalTheme } from "./appearance.ts";
 import { Emitter } from "./emitter.ts";
 import { buildOverlay, sameOverlay } from "./external-overlay.ts";
+import { ImageLayer } from "./images.ts";
 import type { CreateInputBackend, Preedit } from "./input/backend.ts";
 import { keyEventOf } from "./input/keyboard.ts";
 import { createTextareaBackend } from "./input/textarea-backend.ts";
@@ -123,6 +124,10 @@ class View implements TerminalView {
   #scrollbarOpacity = 0;
   /** 读屏层（SIGO-188）：可见行的隐藏 DOM 镜像与新输出播报，节流更新，不进绘制。 */
   readonly #reader: ScreenReaderLayer;
+  /** kitty 图片图层（SIGO-193）：画布上方按格子摆放的图片。 */
+  readonly #images: ImageLayer;
+  /** 上次报出的「终端得到焦点」（输入框聚焦且窗口在前台，SIGO-193 焦点上报用）。 */
+  #reportedFocus = false;
 
   constructor(host: HTMLElement, options: TerminalViewOptions, createInput: CreateInputBackend) {
     assertSize(options.cols, options.rows);
@@ -145,6 +150,7 @@ class View implements TerminalView {
     this.#screen.style.display = "block";
     this.#cell = measureCell(this.#appearance.fontFamily, this.#appearance.fontSize);
     this.#root.append(this.#screen);
+    this.#images = new ImageLayer(this.#root);
     host.append(this.#root);
 
     this.#terminal.setColors(modelColors(this.#appearance.theme));
@@ -198,6 +204,8 @@ class View implements TerminalView {
     this.#root.addEventListener("wheel", this.#onWheel, { passive: false });
     this.#input.element.addEventListener("focus", this.#onFocusChange);
     this.#input.element.addEventListener("blur", this.#onFocusChange);
+    this.#input.element.addEventListener("focus", this.#onFocusReport);
+    this.#input.element.addEventListener("blur", this.#onFocusReport);
     this.#scheduleRender();
   }
 
@@ -239,6 +247,7 @@ class View implements TerminalView {
       // 渲染器收到同一份差分帧后自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
       this.#placeCaret();
       this.#syncOverlay();
+      this.#syncImages();
     }
     this.#scheduleRender();
   }
@@ -564,6 +573,9 @@ class View implements TerminalView {
     this.#root.removeEventListener("wheel", this.#onWheel);
     this.#input.element.removeEventListener("focus", this.#onFocusChange);
     this.#input.element.removeEventListener("blur", this.#onFocusChange);
+    this.#input.element.removeEventListener("focus", this.#onFocusReport);
+    this.#input.element.removeEventListener("blur", this.#onFocusReport);
+    this.#images.dispose();
     this.#pointer.dispose();
     this.#reader.dispose();
     this.#input.dispose();
@@ -701,6 +713,14 @@ class View implements TerminalView {
     this.#scheduleRender();
   };
 
+  /** 焦点上报（SIGO-193）：输入框聚焦且窗口在前台算得到焦点；切窗口时输入框也会收到 focus / blur。 */
+  #onFocusReport = () => {
+    const focused = this.#input.hasFocus() && document.hasFocus();
+    if (focused === this.#reportedFocus) return;
+    this.#reportedFocus = focused;
+    this.#events.emit("focus", focused);
+  };
+
   #onMouseDown = (event: MouseEvent) => {
     // 点进终端一律落到唯一的输入元素；阻止默认行为，免得焦点落到画布或页面上。
     event.preventDefault();
@@ -751,6 +771,18 @@ class View implements TerminalView {
     this.#scrollbarOpacity = this.#pointer.scrollbarFrame().opacity;
     this.#placeCaret();
     this.#syncOverlay();
+    this.#syncImages();
+  }
+
+  #syncImages() {
+    const { width, height } = this.#cell;
+    this.#images.sync(this.#terminal.images?.(), {
+      cellWidth: width,
+      cellHeight: height,
+      cols: this.#cols,
+      rows: this.#rows,
+      offset: this.#offset,
+    });
   }
 
   /** 输入框跟随真实光标（程序隐藏光标时也一样）；预编辑串由渲染器画在光标格（图层）。 */

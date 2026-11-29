@@ -302,6 +302,9 @@ impl Grid {
             }
             self.dirty[usize::from(y)] = true;
         }
+        if screen.links {
+            reader.skip_links()?;
+        }
         reader.finish()?;
         // 光标离开的行与到达的行都要重画（光标画在格子之上）。
         let previous = self.cursor.y;

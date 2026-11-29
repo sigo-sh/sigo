@@ -176,3 +176,25 @@ fn screen_text_reads_rows_like_terminal_read() {
     grid.apply(&bytes).unwrap();
     assert_eq!(grid.screen_text(), "a b\n中é");
 }
+
+/// 帧尾带 OSC 8 链接区段的快照（SIGO-193，标志 bit1）：渲染器不画链接（悬停下划线走交互图层），
+/// 跳过区段照常应用；区段截断时按坏帧报错。
+#[test]
+fn snapshot_with_link_spans_applies_and_skips_them() {
+    let mut grid = Grid::new(1, 1);
+    let mut bytes = Bytes::header(1, 2, 1)
+        .screen((0, 0, 0b011), 0, None, 1)
+        .line(0, &[(0, DEFAULT, DEFAULT, &[(1, "a"), (1, "b")])])
+        .0;
+    bytes[8] |= 2;
+    let uri = b"https://example.com";
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    for value in [0u16, 0, 2, uri.len() as u16] {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    bytes.extend_from_slice(uri);
+    assert_eq!(grid.apply(&bytes), Ok(Applied::Snapshot));
+    assert_eq!(grid.text(grid.row(0)[1].text), TextRef::Char('b'));
+    let mut truncated = Grid::new(1, 1);
+    assert!(truncated.apply(&bytes[..bytes.len() - 3]).is_err());
+}

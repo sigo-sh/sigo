@@ -56,6 +56,32 @@ describe("渲染端接上终端 Host 端口", () => {
   });
 });
 
+describe("附加内容（SIGO-193）", () => {
+  it("给了 extra 回调才要附加内容；剪贴板帧交给 extra，格子像素随 cell 请求发出", async () => {
+    const { port1, port2 } = channel();
+    const requests: { kind: string; id: string }[] = [];
+    port2.on("message", (data: { kind: string; id: string }) => requests.push(data));
+    const extras: unknown[] = [];
+    const subscription = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      { frame: () => undefined, end: () => undefined, extra: (frame) => extras.push(frame) },
+    );
+    subscription.cell(18, 36);
+    await until(() => requests.length === 2);
+    const [subscribe, cell] = requests;
+    expect(subscribe).toMatchObject({ kind: "subscribe", extras: true });
+    expect(cell).toEqual({ kind: "cell", id: subscribe?.id, width: 18, height: 36 });
+    // 手写的剪贴板帧：版本 1、类型 7、3×2，目标 0，文字 "hi"。
+    const clipboard = new Uint8Array([1, 7, 3, 0, 2, 0, 0, 0, 0, 104, 105]).buffer;
+    port2.postMessage({ kind: "frame", id: subscribe?.id, frame: clipboard });
+    await until(() => extras.length === 1);
+    expect(extras).toEqual([
+      { kind: "clipboard", cols: 3, rows: 2, target: "standard", text: "hi" },
+    ]);
+  });
+});
+
 describe("在端口上订阅终端", () => {
   // 一份手写的 v1 尺寸帧：版本 1、类型 3、3×2。
   const sizeFrame = new Uint8Array([1, 3, 3, 0, 2, 0, 0, 0]).buffer;

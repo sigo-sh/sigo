@@ -768,9 +768,8 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
   }
 });
 
-// SIGO-189 起浏览器与经中继的电脑也走终端 Host：Host 的差分帧（ADR-0017 帧格式）还不带 OSC 8 超链接，
-// 镜像里 hyperlink_id 恒为 0，⌘ / Ctrl + 点击打不开链接（桌面自 SIGO-183 起同样如此）。补上帧格式后恢复。
-test.fixme("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打开", async ({ page }) => {
+// SIGO-193：Host 的差分帧带上 OSC 8 链接区段（ADR-0017「附加内容」），镜像按链接目标认出整段链接。
+test("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打开", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-ln-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;

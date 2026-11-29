@@ -52,6 +52,7 @@ const REMOTE_KINDS = new Set([
   // SIGO-192：选区手势与回看搜索（只读）。
   "select",
   "search",
+  "cell",
 ]);
 
 function toBase64(bytes: Uint8Array) {

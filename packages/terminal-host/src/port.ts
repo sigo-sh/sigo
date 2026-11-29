@@ -64,7 +64,11 @@ export function serveTerminalHostPort(
     id: string,
     coreId: string,
     address: string,
-    { paced = false, history = false }: { paced?: boolean; history?: boolean },
+    {
+      paced = false,
+      history = false,
+      extras = false,
+    }: { paced?: boolean; history?: boolean; extras?: boolean },
   ) {
     if (host.kind !== "loaded") return send({ kind: "end", id, reason: "unavailable" });
     // 解析 socket 期间先占住 id：重复订阅不重复连，期间取消、暂停也作数（节拍与拉历史这时没有意义，丢掉）。
@@ -110,7 +114,7 @@ export function serveTerminalHostPort(
             return send({ kind: "end", id, reason: event.reason });
         }
       },
-      { paced },
+      { paced, ...(extras && { extras }) },
     );
     if (paused) observation.pause();
     observations.set(id, observation);
@@ -122,11 +126,12 @@ export function serveTerminalHostPort(
     if (!request.success) return;
     const { data: message } = request;
     if (message.kind === "subscribe") {
-      const { id, coreId, address, paced, history } = message;
+      const { id, coreId, address, paced, history, extras } = message;
       if (!observations.has(id))
         void subscribe(id, coreId, address, {
           ...(paced !== undefined && { paced }),
           ...(history !== undefined && { history }),
+          ...(extras !== undefined && { extras }),
         });
       return;
     }
@@ -184,6 +189,9 @@ export function serveTerminalHostPort(
         return observation.resize(message.cols, message.rows);
       case "focus":
         return observation.focus(message.focused);
+      // SIGO-193：格子像素（kitty 图片换算、经 FACTS 告诉 core）。
+      case "cell":
+        return observation.cell(message.width, message.height);
       case "release":
         return observation.release();
     }

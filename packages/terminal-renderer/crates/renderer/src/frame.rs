@@ -41,6 +41,8 @@ pub struct Screen<'a> {
     pub modes: u32,
     pub title: Option<&'a str>,
     pub lines: u16,
+    /// 帧尾带 OSC 8 链接区段（SIGO-193，标志 bit1）：渲染器不用，读完行后跳过。
+    pub links: bool,
 }
 
 pub struct Reader<'a> {
@@ -146,7 +148,18 @@ impl<'a> Reader<'a> {
             modes,
             title,
             lines,
+            links: flags & 2 == 2,
         })
+    }
+
+    /// 跳过帧尾的链接区段（SIGO-193）：`u16 区段数`，逐区段 `u16 行`、`u16 起列`、`u16 格数`、`u16 URI 长` + URI。
+    pub fn skip_links(&mut self) -> Result<(), FrameError> {
+        for _ in 0..self.u16()? {
+            self.take(6)?;
+            let length = self.u16()?;
+            self.text(usize::from(length))?;
+        }
+        Ok(())
     }
 
     pub fn finish(&self) -> Result<(), FrameError> {

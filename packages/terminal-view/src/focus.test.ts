@@ -57,3 +57,15 @@ describe("焦点", () => {
     expect(() => view.focus()).toThrow("终端视图已销毁");
   });
 });
+
+describe("焦点上报（SIGO-193）", () => {
+  test("输入框得到 / 失去焦点时发 focus 事件，重复的不再发", async () => {
+    mounted = await mountForTest();
+    const reports: boolean[] = [];
+    mounted.view.on("focus", (focused) => reports.push(focused));
+    mounted.view.focus();
+    mounted.view.focus();
+    mounted.view.blur();
+    expect(reports).toEqual([true, false]);
+  });
+});

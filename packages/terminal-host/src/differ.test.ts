@@ -39,7 +39,8 @@ function differ(cols: number, rows: number) {
         const frame = decodeHostFrame(new Uint8Array(bytes).buffer);
         mirror.apply(frame);
         if (frame.kind === "history") history.push(frame);
-        else batch.push(frame);
+        else if (frame.kind === "size" || frame.kind === "snapshot" || frame.kind === "delta")
+          batch.push(frame);
       }
       frames.push(...batch);
       return batch;
@@ -275,5 +276,108 @@ describe.runIf(required)("原生差分器 → 镜像", () => {
     screen.flush();
     expect(screen.mirror.getScrollbackLength()).toBe(4);
     expect(scrollbackText(screen.mirror, 3)).toBe("line-3");
+  });
+});
+
+/** 带附加内容（SIGO-193：链接、图片、剪贴板）的差分器，另收剪贴板帧。 */
+function extrasDiffer(cols: number, rows: number) {
+  const screen = differ(cols, rows);
+  screen.native.enableExtras();
+  screen.native.setCell(10, 20);
+  const clipboard: { target: string; text: string }[] = [];
+  return {
+    ...screen,
+    clipboard,
+    flush() {
+      for (const bytes of screen.native.frames()) {
+        const frame = decodeHostFrame(new Uint8Array(bytes).buffer);
+        if (frame.kind === "clipboard") clipboard.push({ target: frame.target, text: frame.text });
+        else screen.mirror.apply(frame);
+      }
+    },
+  };
+}
+
+function linkOf(mirror: ScreenMirror, cells: ReturnType<ScreenMirror["getLine"]>, col: number) {
+  return mirror.hyperlinkUri(cells?.[col]?.hyperlink_id ?? 0);
+}
+
+describe.runIf(required)("附加内容：链接、图片、剪贴板（SIGO-193）", () => {
+  it("OSC 8 链接随屏幕帧到镜像，链接外的格子没有链接", () => {
+    const screen = extrasDiffer(20, 3);
+    screen.write("go \x1b]8;;https://example.com/a\x1b\\here\x1b]8;;\x1b\\ now");
+    screen.flush();
+    const line = screen.mirror.getLine(0);
+    expect(linkOf(screen.mirror, line, 2)).toBeUndefined();
+    expect([3, 4, 5, 6].map((col) => linkOf(screen.mirror, line, col))).toEqual(
+      Array(4).fill("https://example.com/a"),
+    );
+    expect(linkOf(screen.mirror, line, 7)).toBeUndefined();
+  });
+
+  it("增量只替换带来的行的链接：重写成普通文字后链接消失", () => {
+    const screen = extrasDiffer(20, 3);
+    screen.write("\x1b]8;;https://example.com/a\x1b\\link\x1b]8;;\x1b\\");
+    screen.flush();
+    screen.write("\r\x1b[2Kplain");
+    screen.flush();
+    expect(linkOf(screen.mirror, screen.mirror.getLine(0), 0)).toBeUndefined();
+  });
+
+  it("滚进历史的行也带链接", () => {
+    const screen = extrasDiffer(20, 2);
+    screen.write("\x1b]8;;https://example.com/old\x1b\\old\x1b]8;;\x1b\\\r\nb\r\nc\r\nd");
+    screen.flush();
+    expect(linkOf(screen.mirror, screen.mirror.getScrollbackLine(0), 1)).toBe(
+      "https://example.com/old",
+    );
+  });
+
+  it("没开附加内容的订阅（旧渲染端）不收链接", () => {
+    const screen = differ(20, 3);
+    screen.write("\x1b]8;;https://example.com/a\x1b\\here\x1b]8;;\x1b\\");
+    screen.flush();
+    expect(screen.mirror.getLine(0)?.[0]?.hyperlink_id).toBe(0);
+  });
+
+  it("kitty 图片：像素与放置到镜像，删掉后放置也清空", () => {
+    const screen = extrasDiffer(20, 5);
+    screen.write("\r\n  \x1b_Gi=7,a=T,f=32,s=2,v=1,q=2;/wAA/wD/AP8=\x1b\\");
+    screen.flush();
+    const images = screen.mirror.images();
+    expect({ cellWidth: images.cellWidth, cellHeight: images.cellHeight }).toEqual({
+      cellWidth: 10,
+      cellHeight: 20,
+    });
+    expect(images.placements).toHaveLength(1);
+    const [placement] = images.placements;
+    expect(placement).toMatchObject({ col: 2, row: 1, width: 2, height: 1, z: 0 });
+    expect(placement?.image.width).toBe(2);
+    expect([...(placement?.image.rgba ?? [])]).toEqual([255, 0, 0, 255, 0, 255, 0, 255]);
+    screen.write("\x1b_Ga=d,d=A,q=2\x1b\\");
+    screen.flush();
+    expect(screen.mirror.images().placements).toEqual([]);
+  });
+
+  it("没开附加内容时不收图片，也不应答 kitty 查询", () => {
+    const screen = differ(20, 5);
+    screen.write("\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\");
+    screen.flush();
+    expect([...screen.native.takeReplies()]).toEqual([]);
+  });
+
+  it("kitty 查询的应答可以取出（交给 core），其余查询的应答不给", () => {
+    const screen = extrasDiffer(20, 5);
+    screen.write("\x1b[c\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[6n");
+    expect(new TextDecoder().decode(screen.native.takeReplies())).toBe("\x1b_Gi=31;OK\x1b\\");
+    expect([...screen.native.takeReplies()]).toEqual([]);
+  });
+
+  it("OSC 52 写剪贴板出剪贴板帧，读请求没有任何输出", () => {
+    const screen = extrasDiffer(20, 3);
+    screen.write("\x1b]52;c;5L2g5aW9\x07\x1b]52;c;?\x07");
+    screen.flush();
+    expect(screen.clipboard).toEqual([{ target: "standard", text: "你好" }]);
+    expect([...screen.native.takeReplies()]).toEqual([]);
   });
 });

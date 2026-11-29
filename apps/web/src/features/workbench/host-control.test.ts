@@ -38,6 +38,7 @@ function fakeSubscription() {
     release: () => sent.push(["release"]),
     select: () => Promise.resolve(null),
     search: () => Promise.resolve(null),
+    cell: (width: number, height: number) => sent.push(["cell", width, height]),
   });
   return { subscription, sent };
 }
@@ -241,5 +242,40 @@ describe("Host 路径上的输入与接管", () => {
     expect(shown.at(-1)?.cells.map((cell) => cell.text)).toEqual(["b"]);
     input.onScreenResize();
     expect(shown.at(-1)).toBeNull();
+  });
+});
+
+describe("焦点上报（SIGO-193）", () => {
+  it("接管中焦点变化直接报给 Host；没接管时只记下", () => {
+    const { input, sent } = setup();
+    input.setFocus(true);
+    expect(sent).toEqual([]);
+    input.take({ cols: 80, rows: 24 }, OLD);
+    input.setFocus(false);
+    input.setFocus(true);
+    expect(sent).toEqual([
+      ["take", 80, 24],
+      ["focus", true],
+      ["focus", false],
+      ["focus", true],
+    ]);
+  });
+
+  it("接管时窗格已有焦点：紧跟接管报一次得到焦点；隐藏挂起后不报", () => {
+    const { input, sent } = setup();
+    input.setFocus(true);
+    input.take({ cols: 80, rows: 24 }, OLD);
+    input.suspend();
+    input.setFocus(false);
+    expect(sent).toEqual([
+      ["take", 80, 24],
+      ["focus", true],
+    ]);
+  });
+
+  it("没有焦点时接管不报焦点", () => {
+    const { input, sent } = setup();
+    input.take({ cols: 80, rows: 24 }, OLD);
+    expect(sent).toEqual([["take", 80, 24]]);
   });
 });

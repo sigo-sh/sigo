@@ -75,6 +75,10 @@ export interface TerminalViewEvents {
   selection: string;
   /** 回看搜索的状态变了（SIGO-192）：结果到了、换了当前项、结束。 */
   search: TerminalSearchState;
+  /**
+   * 终端得到 / 失去焦点（SIGO-193）：输入框聚焦且窗口在前台算得到。宿主据此给程序报焦点（DEC 1004）。
+   */
+  focus: boolean;
 }
 
 /**

@@ -97,6 +97,10 @@ export interface HostTerminalHandlers {
   control?: TerminalSubscriptionHandlers["control"];
   written?: TerminalSubscriptionHandlers["written"];
   unsent?: TerminalSubscriptionHandlers["unsent"];
+  /** kitty 图片的像素或放置已应用到镜像（SIGO-193）：视图要重摆图片图层。 */
+  images?(): void;
+  /** 程序经 OSC 52 要写系统剪贴板（SIGO-193）；写不写由调用方按焦点决定。选区 / 主选区的写入不交出来。 */
+  clipboard?(text: string): void;
 }
 
 export interface HostTerminalRoute {
@@ -167,6 +171,15 @@ function hostRoute(port: TerminalHostClientPort): HostTerminalRoute {
             traffic.historyBytes += bytes;
             mirror.apply(frame);
             handlers.history();
+          },
+          // 附加内容（SIGO-193）：屏幕帧随之带 OSC 8 链接区段；图片进镜像，剪贴板交给调用方。
+          extra(frame) {
+            if (frame.kind === "clipboard") {
+              if (frame.target === "standard") handlers.clipboard?.(frame.text);
+              return;
+            }
+            mirror.apply(frame);
+            handlers.images?.();
           },
           end: (reason) => handlers.end(reason),
           ...(handlers.control && { control: handlers.control }),

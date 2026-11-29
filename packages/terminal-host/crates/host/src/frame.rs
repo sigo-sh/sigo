@@ -12,6 +12,17 @@
 //!   `u64 首行序号`、`u16 行数`，再逐行一个区段列表（同上，没有行号）。序号给每行历史一个只增的编号：
 //!   Host 现有历史是 `[最旧, 末尾)`；追加帧带其中最新的一段（首行 + 行数 = 末尾），页帧应渲染端的拉取请求
 //!   带更旧的一段；「重来」时渲染端先丢掉缓存的全部历史行（换行重排、订阅开始、恢复订阅）。
+//!
+//! SIGO-193 追加（只发给要了附加内容的订阅，旧渲染端收不到）：
+//! - 链接：快照 / 增量的标志 bit1、历史帧的标志 bit2 表示帧尾带链接区段：`u16 区段数`，逐区段
+//!   `u16 行`（屏幕帧是行号，历史帧是相对首行的下标）、`u16 起列`、`u16 格数`、`u16 URI 字节数`、URI（UTF-8）。
+//!   帧里每一行的链接以帧尾区段为准（没有区段的行就没有链接）。
+//! - 放置帧（5）：`u16 格宽像素`、`u16 格高像素`（Host 换算放置用的格子），`u16 放置数`，逐放置 13 个 4 字节字段
+//!   `u32 图片`、`u32 放置`、`i32 列`、`i32 行`、`u32 x 偏移`、`u32 y 偏移`、`u32 宽`、`u32 高`（像素，Host 格子口径）、
+//!   `u32 源 x`、`u32 源 y`、`u32 源宽`、`u32 源高`（原图像素）、`i32 z`。整份替换渲染端的放置。
+//! - 图片帧（6）：`u32 图片`、`u32 宽`、`u32 高`（帧里像素的尺寸）、`u32 原宽`、`u32 原高`，再 `宽×高×4` 字节 RGBA。
+//!   原图太大时 Host 按整数步长抽样缩小，源矩形仍按原图像素给，渲染端按比例换算。
+//! - 剪贴板帧（7）：`u8 目标(0 系统剪贴板/1 选区/2 主选区)`，其余是 UTF-8 文字（程序经 OSC 52 写剪贴板）。
 
 use sigo_ghostty_vt::{Cell, Color, Cursor, CursorStyle, Width};
 
@@ -20,6 +31,14 @@ pub const KIND_SNAPSHOT: u8 = 1;
 pub const KIND_DELTA: u8 = 2;
 pub const KIND_SIZE: u8 = 3;
 pub const KIND_HISTORY: u8 = 4;
+pub const KIND_PLACEMENTS: u8 = 5;
+pub const KIND_IMAGE: u8 = 6;
+pub const KIND_CLIPBOARD: u8 = 7;
+
+/// 屏幕帧标志：帧尾带链接区段（SIGO-193）。
+pub const SCREEN_LINKS: u8 = 2;
+/// 历史帧标志：帧尾带链接区段（SIGO-193）。
+pub const HISTORY_LINKS: u8 = 4;
 
 /// 历史帧标志：渲染端先丢掉缓存的历史。
 pub const HISTORY_RESET: u8 = 1;
@@ -35,6 +54,8 @@ pub struct History<'a> {
     pub end: u64,
     pub first: u64,
     pub lines: &'a [Vec<Cell>],
+    /// 帧尾带链接区段（SIGO-193）。
+    pub links: bool,
 }
 
 /// 一份快照或增量的内容。
@@ -46,6 +67,8 @@ pub struct Screen<'a> {
     pub modes: u32,
     pub title: Option<&'a str>,
     pub lines: &'a [(u16, Vec<Cell>)],
+    /// 帧尾带链接区段（SIGO-193）。
+    pub links: bool,
 }
 
 fn header(out: &mut Vec<u8>, kind: u8, cols: u16, rows: u16) {
@@ -126,7 +149,7 @@ fn line(out: &mut Vec<u8>, cells: &[Cell]) {
 pub fn encode_screen(screen: &Screen<'_>) -> Vec<u8> {
     let mut out = Vec::with_capacity(32 + screen.lines.len() * usize::from(screen.cols) * 3);
     header(&mut out, screen.kind, screen.cols, screen.rows);
-    out.push(u8::from(screen.title.is_some()));
+    out.push(u8::from(screen.title.is_some()) | if screen.links { SCREEN_LINKS } else { 0 });
     out.extend_from_slice(&screen.cursor.x.to_le_bytes());
     out.extend_from_slice(&screen.cursor.y.to_le_bytes());
     out.push(cursor_byte(&screen.cursor));
@@ -140,6 +163,108 @@ pub fn encode_screen(screen: &Screen<'_>) -> Vec<u8> {
         out.extend_from_slice(&y.to_le_bytes());
         line(&mut out, cells);
     }
+    if screen.links {
+        link_spans(
+            &mut out,
+            screen.lines.iter().map(|(y, cells)| (*y, cells.as_slice())),
+        );
+    }
+    out
+}
+
+/// 帧尾的链接区段：每行里目标相同的连续格子算一段（宽字符的尾格随前一格）。
+fn link_spans<'a>(out: &mut Vec<u8>, lines: impl Iterator<Item = (u16, &'a [Cell])>) {
+    let count_at = out.len();
+    out.extend_from_slice(&0u16.to_le_bytes());
+    let mut count: u16 = 0;
+    for (y, cells) in lines {
+        let mut x = 0;
+        while x < cells.len() && count < u16::MAX {
+            let Some(uri) = cells[x]
+                .link
+                .as_deref()
+                .filter(|uri| uri.len() <= usize::from(u16::MAX))
+            else {
+                x += 1;
+                continue;
+            };
+            let start = x;
+            while x < cells.len() && cells[x].link.as_deref() == Some(uri) {
+                x += 1;
+            }
+            out.extend_from_slice(&y.to_le_bytes());
+            out.extend_from_slice(&(start as u16).to_le_bytes());
+            out.extend_from_slice(&((x - start) as u16).to_le_bytes());
+            out.extend_from_slice(&(uri.len() as u16).to_le_bytes());
+            out.extend_from_slice(uri.as_bytes());
+            count += 1;
+        }
+    }
+    out[count_at..count_at + 2].copy_from_slice(&count.to_le_bytes());
+}
+
+/// 放置帧（5）：`cell` 是 Host 换算放置用的格子像素。
+pub fn encode_placements(
+    cols: u16,
+    rows: u16,
+    cell: (u32, u32),
+    placements: &[sigo_ghostty_vt::Placement],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(14 + placements.len() * 52);
+    header(&mut out, KIND_PLACEMENTS, cols, rows);
+    let clamp = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
+    out.extend_from_slice(&clamp(cell.0).to_le_bytes());
+    out.extend_from_slice(&clamp(cell.1).to_le_bytes());
+    let count = u16::try_from(placements.len()).unwrap_or(u16::MAX);
+    out.extend_from_slice(&count.to_le_bytes());
+    for p in placements.iter().take(usize::from(count)) {
+        for value in [p.image, p.placement] {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+        for value in [p.col, p.row] {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+        for value in [
+            p.x_offset,
+            p.y_offset,
+            p.width,
+            p.height,
+            p.source_x,
+            p.source_y,
+            p.source_width,
+            p.source_height,
+        ] {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+        out.extend_from_slice(&p.z.to_le_bytes());
+    }
+    out
+}
+
+/// 图片帧（6）：`rgba` 是 `width`×`height` 的像素，`original` 是原图尺寸（缩小过时不同）。
+pub fn encode_image(
+    cols: u16,
+    rows: u16,
+    id: u32,
+    (width, height): (u32, u32),
+    original: (u32, u32),
+    rgba: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(28 + rgba.len());
+    header(&mut out, KIND_IMAGE, cols, rows);
+    for value in [id, width, height, original.0, original.1] {
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    out.extend_from_slice(rgba);
+    out
+}
+
+/// 剪贴板帧（7）。
+pub fn encode_clipboard(cols: u16, rows: u16, target: u8, text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(9 + text.len());
+    header(&mut out, KIND_CLIPBOARD, cols, rows);
+    out.push(target);
+    out.extend_from_slice(text.as_bytes());
     out
 }
 
@@ -147,7 +272,7 @@ pub fn encode_history(history: &History<'_>) -> Vec<u8> {
     let mut out =
         Vec::with_capacity(36 + history.lines.len() * usize::from(history.cols.max(1)) * 3);
     header(&mut out, KIND_HISTORY, history.cols, history.rows);
-    out.push(history.flags);
+    out.push(history.flags | if history.links { HISTORY_LINKS } else { 0 });
     out.extend_from_slice(&history.oldest.to_le_bytes());
     out.extend_from_slice(&history.end.to_le_bytes());
     out.extend_from_slice(&history.first.to_le_bytes());
@@ -155,6 +280,17 @@ pub fn encode_history(history: &History<'_>) -> Vec<u8> {
     out.extend_from_slice(&count.to_le_bytes());
     for cells in history.lines.iter().take(usize::from(count)) {
         line(&mut out, cells);
+    }
+    if history.links {
+        link_spans(
+            &mut out,
+            history
+                .lines
+                .iter()
+                .take(usize::from(count))
+                .enumerate()
+                .map(|(index, cells)| (index as u16, cells.as_slice())),
+        );
     }
     out
 }

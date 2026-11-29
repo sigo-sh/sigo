@@ -48,6 +48,8 @@ pub struct Cell {
     pub attrs: u8,
     pub fg: Color,
     pub bg: Color,
+    /// OSC 8 超链接的目标（SIGO-193）；不在链接里为 None。
+    pub link: Option<String>,
 }
 
 /// 光标形状（DECSCUSR）。
@@ -161,7 +163,9 @@ impl RenderState {
                         );
                     }
                     if row_dirty {
-                        lines.push((y, self.read_row()));
+                        let mut cells = self.read_row();
+                        crate::links::resolve(terminal, i32::from(y), &mut cells);
+                        lines.push((y, cells));
                     }
                     y += 1;
                 }
@@ -229,7 +233,9 @@ impl RenderState {
                     ffi::ROW_VIEWPORT_Y,
                     (&raw mut y).cast(),
                 );
-                lines.push((y, self.read_row()));
+                let mut cells = self.read_row();
+                crate::links::resolve(terminal, y, &mut cells);
+                lines.push((y, cells));
             }
             ffi::ghostty_render_state_clean(self.state);
         }
@@ -333,12 +339,21 @@ impl RenderState {
                 }
             }
 
+            // 链接目标不在 render_state 里：先记「有链接」，读完一行后按格子坐标向终端取（见 links.rs）。
+            let mut has_link = false;
+            ffi::ghostty_cell_get(
+                raw,
+                ffi::CELL_DATA_HAS_HYPERLINK,
+                (&raw mut has_link).cast(),
+            );
+
             Cell {
                 text,
                 width,
                 attrs,
                 fg: style.fg_color.color(),
                 bg,
+                link: has_link.then(String::new),
             }
         }
     }

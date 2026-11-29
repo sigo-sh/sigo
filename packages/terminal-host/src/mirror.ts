@@ -5,8 +5,9 @@ import {
   SCREEN_MODES,
   type ScreenCell,
   type HistoryFrame,
+  type HostFrame,
+  type ImagePlacement,
   type ScreenCursor,
-  type ScreenFrame,
 } from "./frame.ts";
 
 // 渲染端的屏幕镜像（SIGO-179）：应用 Host 的差分帧，按现有渲染器（ghostty-web CanvasRenderer）要的行接口
@@ -60,6 +61,25 @@ function extendedColor(index: number): number {
   );
 }
 
+/** 镜像里的一张 kitty 图片（SIGO-193）：RGBA 像素；`sourceWidth`/`sourceHeight` 是原图尺寸（像素可能抽样缩小过）。 */
+export interface MirrorImage {
+  readonly id: number;
+  readonly width: number;
+  readonly height: number;
+  readonly sourceWidth: number;
+  readonly sourceHeight: number;
+  readonly rgba: Uint8ClampedArray<ArrayBuffer>;
+}
+
+/** 当前屏幕的图片（SIGO-193）：放置的像素按 Host 的格子口径（`cellWidth`×`cellHeight`），渲染端等比换算。 */
+export interface MirrorImages {
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  /** 每次图片或放置变了都换一个新值（视图据此决定要不要重摆）。 */
+  readonly version: number;
+  readonly placements: readonly (Omit<ImagePlacement, "image"> & { readonly image: MirrorImage })[];
+}
+
 /** 构造镜像的选项（都可省；省掉 `requestHistory` 时缓存外的历史行恒为空行）。 */
 export interface ScreenMirrorOptions {
   /** 缓存的历史行数上限。 */
@@ -96,6 +116,14 @@ export class ScreenMirror {
   /** 已发出、还没回的拉取（按页对齐的首行序号）。 */
   readonly #requested = new Set<number>();
   readonly #historyLimit: number;
+  /** OSC 8 链接目标 ↔ 编号（格子的 `hyperlink_id`，0 = 没有链接）；只增不删，量级很小。 */
+  readonly #linkIds = new Map<string, number>();
+  readonly #links: string[] = [""];
+  /** kitty 图片（SIGO-193）。 */
+  readonly #images = new Map<number, MirrorImage>();
+  #placements: readonly ImagePlacement[] = [];
+  #imageCell = { width: 0, height: 0 };
+  #imagesVersion = 0;
   readonly #requestHistory: ((first: number, count: number) => void) | undefined;
 
   constructor(cols = 1, rows = 1, options: ScreenMirrorOptions = {}) {
@@ -109,8 +137,24 @@ export class ScreenMirror {
   /**
    * 应用一份帧。尺寸帧清空网格等快照；快照替换整屏；增量替换给出的行；历史帧追加、补页或重来。
    */
-  apply(frame: ScreenFrame | HistoryFrame): void {
+  apply(frame: HostFrame): void {
     if (frame.kind === "history") return this.#applyHistory(frame);
+    if (frame.kind === "clipboard") return;
+    if (frame.kind === "image") {
+      const { id, width, height, sourceWidth, sourceHeight, rgba } = frame;
+      this.#images.set(id, { id, width, height, sourceWidth, sourceHeight, rgba });
+      this.#imagesVersion++;
+      return;
+    }
+    if (frame.kind === "placements") {
+      this.#placements = frame.placements;
+      this.#imageCell = { width: frame.cellWidth, height: frame.cellHeight };
+      // 不再被放置引用的图片丢掉（Host 之后重新放置时会重发）。
+      for (const id of this.#images.keys())
+        if (!frame.placements.some((placement) => placement.image === id)) this.#images.delete(id);
+      this.#imagesVersion++;
+      return;
+    }
     if (frame.cols !== this.#cols || frame.rows !== this.#rows) {
       this.#cols = frame.cols;
       this.#rows = frame.rows;
@@ -170,6 +214,36 @@ export class ScreenMirror {
     return undefined;
   }
 
+  /** 格子 `hyperlink_id` 对应的 OSC 8 链接目标（SIGO-193）；0 或不认识的编号为 undefined。 */
+  hyperlinkUri(id: number): string | undefined {
+    return id > 0 ? this.#links[id] : undefined;
+  }
+
+  /** 当前屏幕的 kitty 图片放置（SIGO-193）；像素还没到的放置不给。 */
+  images(): MirrorImages {
+    const placements = this.#placements.flatMap((placement) => {
+      const image = this.#images.get(placement.image);
+      return image ? [{ ...placement, image }] : [];
+    });
+    return {
+      cellWidth: this.#imageCell.width,
+      cellHeight: this.#imageCell.height,
+      version: this.#imagesVersion,
+      placements,
+    };
+  }
+
+  #linkId(uri: string | undefined): number {
+    if (uri === undefined) return 0;
+    let id = this.#linkIds.get(uri);
+    if (id === undefined) {
+      id = this.#links.length;
+      this.#links.push(uri);
+      this.#linkIds.set(uri, id);
+    }
+    return id;
+  }
+
   /** 程序设的标题（OSC 0/2）。 */
   get title(): string {
     return this.#title;
@@ -218,7 +292,7 @@ export class ScreenMirror {
       bg_b: bg & 0xff,
       flags: cell.attrs,
       width: cell.width,
-      hyperlink_id: 0,
+      hyperlink_id: this.#linkId(cell.link),
       grapheme_len: Math.max(0, codepoints.length - 1),
     };
   }

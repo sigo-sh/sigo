@@ -5,11 +5,16 @@
 
 use std::ptr;
 
+mod effects;
 mod history;
+mod images;
 mod input;
+mod links;
 mod screen;
 mod select;
 
+pub use effects::{ClipboardTarget, ClipboardWrite};
+pub use images::{Image, Images, Placement};
 pub use input::{
     KeyAction, KeyEncoder, KeyInput, MouseAction, MouseButton, MouseEncoder, MouseInput, mods,
 };
@@ -84,7 +89,8 @@ pub fn build_info() -> BuildInfo {
 
 /// 一个 VT 终端：喂字节，读屏幕。
 ///
-/// 不设 `WRITE_PTY` 回调：终端对查询序列的应答直接丢弃（Host 只看不写，应答由 core 自己回）。
+/// 终端对查询序列的应答（`WRITE_PTY`）收集起来由调用方取（[`Terminal::take_replies`]）；Host 只把 core 等着
+/// viewer 回答的那部分（kitty 图片应答）写回，其余丢弃（core 自己回，SIGO-193）。
 pub struct Terminal {
     raw: ffi::Terminal,
     render: screen::RenderState,
@@ -94,6 +100,8 @@ pub struct Terminal {
     hold: Box<history::Hold>,
     /// 历史计数的锚点：上次标记时活动区第一行（见 [`Terminal::mark_history`]）。
     mark: history::Mark,
+    /// 格子的像素尺寸（kitty 图片换算用）。
+    cell: (u32, u32),
 }
 
 // SAFETY: libghostty-vt 的终端与 render_state 没有线程亲和（不用线程局部状态），只要求同一时刻只有一个线程
@@ -121,13 +129,30 @@ impl Terminal {
             history: screen::RenderState::new(),
             hold,
             mark: history::Mark::default(),
+            cell: (0, 0),
         }
     }
 
-    /// 改网格尺寸（core 发来 RESIZE 时，先改尺寸再喂之后的重画字节）。
+    /// 改网格尺寸（core 发来 RESIZE 时，先改尺寸再喂之后的重画字节）。格子像素沿用上次给的（见
+    /// [`Terminal::resize_with_cell`]），没给过为 0。
     pub fn resize(&mut self, cols: u16, rows: u16) {
-        // SAFETY: `raw` 有效；像素尺寸 Host 用不到，给 0。
-        unsafe { ffi::ghostty_terminal_resize(self.raw, cols.max(1), rows.max(1), 0, 0) };
+        let (width, height) = self.cell;
+        self.resize_with_cell(cols, rows, width, height);
+    }
+
+    /// 改网格尺寸并告诉终端格子的像素尺寸（kitty 图片按它换算占几格，SIGO-193）。
+    pub fn resize_with_cell(&mut self, cols: u16, rows: u16, cell_width: u32, cell_height: u32) {
+        self.cell = (cell_width, cell_height);
+        // SAFETY: `raw` 有效。
+        unsafe {
+            ffi::ghostty_terminal_resize(
+                self.raw,
+                cols.max(1),
+                rows.max(1),
+                cell_width,
+                cell_height,
+            )
+        };
     }
 
     /// 读一次屏幕（见 [`Capture`]）：`force_full` 时整屏，否则按脏标记只给变了的行。
@@ -291,6 +316,7 @@ mod ffi {
     pub const CELL_GRAPHEMES_BUF: i32 = 4;
     pub const CELL_DATA_CONTENT_TAG: i32 = 2;
     pub const CELL_DATA_WIDE: i32 = 3;
+    pub const CELL_DATA_HAS_HYPERLINK: i32 = 7;
     pub const CELL_DATA_COLOR_PALETTE: i32 = 10;
     pub const CELL_DATA_COLOR_RGB: i32 = 11;
     pub const CONTENT_BG_PALETTE: i32 = 2;
@@ -492,6 +518,7 @@ mod ffi {
         ) -> i32;
         pub fn ghostty_formatter_free(f: Formatter);
         pub fn ghostty_free(alloc: *const c_void, ptr: *mut u8, len: usize);
+        pub fn ghostty_alloc(alloc: *const c_void, len: usize) -> *mut u8;
     }
 }
 

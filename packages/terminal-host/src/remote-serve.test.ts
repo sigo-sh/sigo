@@ -33,6 +33,7 @@ function fakeHost() {
         pause: () => calls.push("pause"),
         resume: () => calls.push("resume"),
         requestHistory: (first, count) => calls.push(`history ${first} ${count}`),
+        cell: (width, height) => calls.push(`cell ${width} ${height}`),
         stats: () => ({ bytesIn: 0, batches: 0, frames: 0, bytesOut: 0, maxFrame: 0, maxBatch: 0 }),
         take: (cols, rows) => calls.push(["take", cols, rows]),
         input: (seq, bytes) => calls.push(["input", seq, new TextDecoder().decode(bytes)]),

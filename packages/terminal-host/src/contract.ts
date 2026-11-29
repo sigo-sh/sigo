@@ -171,6 +171,8 @@ export const terminalHostSelectionSchema: z.ZodType<TerminalHostSelection> = z.o
 const MAX_KEY_TEXT = 32;
 const modsPart: z.ZodNumber = z.number().int().min(0).max(63);
 const pixel: z.ZodNumber = z.number().finite().min(-1e6).max(1e6);
+/** 格子的设备像素（SIGO-193 `cell` 请求）。 */
+const cellPart: z.ZodNumber = z.number().int().min(1).max(1024);
 const cellPixels: z.ZodNumber = z.number().finite().positive().max(1e4);
 
 export const terminalKeyEventSchema: z.ZodType<TerminalKeyEvent> = z.object({
@@ -210,6 +212,8 @@ export const terminalMouseEventSchema: z.ZodType<TerminalMouseEvent> = z.object(
  * 保留）仍由工作台做，Host 只执行。
  * SIGO-186 追加：`key` / `mouse` 写一次语义化按键 / 鼠标事件，Host 按自己那份 VT 此刻的模式编码后与 `input`
  * 同样写给 core、同样按 `seq` 报结果（不产生输出的事件也报 `written`）。粘贴、输入法提交仍发 `input`。
+ * SIGO-193 追加：`subscribe.extras` 要附加内容（帧尾链接区段、kitty 图片的放置 / 图片帧、OSC 52 剪贴板帧，Host 并把
+ * kitty 图片应答经接管通道交给 core）；`cell` 报本窗格格子的设备像素（kitty 图片按它换算，接管时经 FACTS 告诉 core）。
  */
 export type TerminalHostRequest =
   | {
@@ -219,6 +223,7 @@ export type TerminalHostRequest =
       readonly address: string;
       readonly paced?: boolean | undefined;
       readonly history?: boolean | undefined;
+      readonly extras?: boolean | undefined;
     }
   | { readonly kind: "unsubscribe"; readonly id: string }
   | { readonly kind: "ready"; readonly id: string }
@@ -259,7 +264,8 @@ export type TerminalHostRequest =
       readonly seq: number;
       readonly event: TerminalSelectEvent;
     }
-  | { readonly kind: "search"; readonly id: string; readonly seq: number; readonly query: string };
+  | { readonly kind: "search"; readonly id: string; readonly seq: number; readonly query: string }
+  | { readonly kind: "cell"; readonly id: string; readonly width: number; readonly height: number };
 
 /** 一次拉取最多的历史行数（与 Host 单页上限一致）。 */
 export const TERMINAL_HISTORY_PAGE_MAX = 256;
@@ -274,6 +280,7 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
       address: referencePart,
       paced: z.boolean().optional(),
       history: z.boolean().optional(),
+      extras: z.boolean().optional(),
     }),
     z.object({ kind: z.literal("unsubscribe"), id: subscriptionId }),
     z.object({ kind: z.literal("ready"), id: subscriptionId }),
@@ -321,6 +328,7 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
       seq: inputSeq,
       query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
     }),
+    z.object({ kind: z.literal("cell"), id: subscriptionId, width: cellPart, height: cellPart }),
   ],
 );
 
@@ -424,8 +432,10 @@ export {
   SCREEN_FRAME_VERSION,
   SCREEN_MODES,
   ScreenFrameError,
+  type ExtraFrame,
   type HistoryFrame,
   type HostFrame,
+  type ImagePlacement,
   type ScreenCell,
   type ScreenColor,
   type ScreenCursor,

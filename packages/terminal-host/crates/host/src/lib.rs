@@ -100,6 +100,24 @@ impl ScreenDiffer {
         self.inner.request_history(sequence(first), count as usize);
     }
 
+    /// 打开附加内容（SIGO-193）：链接区段、kitty 图片的放置 / 图片帧、剪贴板帧与 kitty 应答。
+    #[napi]
+    pub fn enable_extras(&mut self) {
+        self.inner.enable_extras();
+    }
+
+    /// 渲染端的格子像素（SIGO-193，kitty 图片按它换算）。
+    #[napi]
+    pub fn set_cell(&mut self, width: u32, height: u32) {
+        self.inner.set_cell(width, height);
+    }
+
+    /// 取走要交给 core 的终端应答（只有 kitty 图片应答，SIGO-193）。
+    #[napi]
+    pub fn take_replies(&mut self) -> Buffer {
+        self.inner.take_replies().into()
+    }
+
     /// 按当前模式编码一次按键（SIGO-186）；不认识的事件或不产生输出时为空。
     #[napi]
     pub fn encode_key(&mut self, event: input::KeyEvent) -> Buffer {
@@ -265,6 +283,17 @@ impl Observation {
         self.control.focus(focused);
     }
 
+    /// 渲染端的格子像素（设备像素，SIGO-193）：Host 的 VT 按它换算 kitty 图片占几格，并经 FACTS 告诉 core
+    /// （core 据此回答程序的像素尺寸查询）。
+    #[napi]
+    pub fn cell(&self, width: u32, height: u32) {
+        if width == 0 || height == 0 || width > 1024 || height > 1024 {
+            return;
+        }
+        core::lock(&self.session).set_cell(width, height, Instant::now());
+        self.control.facts(width, height);
+    }
+
     /// 放开接管（SIGO-180）：关掉 active 通道。
     #[napi]
     pub fn release(&self) {
@@ -301,6 +330,8 @@ impl Observation {
 pub struct ObserveOptions {
     /// 渲染端会发节拍（每画完一个显示帧调一次 `ready`），Host 每个节拍最多出一批帧。省略时按固定间隔合并。
     pub paced: Option<bool>,
+    /// 附加内容（SIGO-193）：链接区段、kitty 图片、剪贴板帧，并把 kitty 应答交给 core。省略时不开（旧渲染端）。
+    pub extras: Option<bool>,
 }
 
 /// 订阅一个终端（observe）：依次连 `sockets`，取 core id 为 `core_id` 的那个，attach `address`。
@@ -313,7 +344,14 @@ pub fn observe_terminal(
     on_event: ThreadsafeFunction<TerminalHostEvent, (), TerminalHostEvent, Status, false>,
     options: Option<ObserveOptions>,
 ) -> Observation {
-    let paced = options.and_then(|options| options.paced).unwrap_or(false);
+    let paced = options
+        .as_ref()
+        .and_then(|options| options.paced)
+        .unwrap_or(false);
+    let extras = options
+        .as_ref()
+        .and_then(|options| options.extras)
+        .unwrap_or(false);
     let on_event = Arc::new(on_event);
     let frames = Arc::clone(&on_event);
     let session = Arc::new(Mutex::new(session::Session::new(
@@ -328,6 +366,9 @@ pub fn observe_terminal(
             );
         }),
     )));
+    if extras {
+        core::lock(&session).enable_extras();
+    }
     // 接管与输入的结果（SIGO-180）：写在 JS 线程或读线程上，事件经同一个回调按发生顺序交回。
     let on_control = Arc::clone(&on_event);
     let control = control::Control::new(move |event| {
