@@ -301,6 +301,19 @@ export class ScreenMirror {
       .trimEnd();
   }
 
+  /**
+   * 镜像行号（历史 0..长度-1 之后接屏幕行；备用屏只有屏幕行）→ Host 的历史序号（SIGO-192：选区与搜索的坐标）。
+   * 与 Host 同一套编号：主屏第 0 行是最旧的历史行，备用屏第 0 行接在主屏历史末尾。
+   */
+  sequenceOfRow(row: number): number {
+    return row + (this.isAlternateScreen() ? this.#end : this.#oldest);
+  }
+
+  /** {@link sequenceOfRow} 的反向：Host 的历史序号 → 镜像行号（可能落在镜像之外，调用方自己夹）。 */
+  rowOfSequence(sequence: number): number {
+    return sequence - (this.isAlternateScreen() ? this.#end : this.#oldest);
+  }
+
   getScrollbackGraphemeString(offset: number, col: number): string {
     return this.#historyLine(offset)?.[col]?.text ?? "";
   }

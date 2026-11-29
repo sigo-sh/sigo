@@ -300,6 +300,35 @@ describe("Host 订阅上的接管与输入", () => {
     await until(() => unsent.length === 1);
     expect(unsent).toEqual([3]);
   });
+
+  it("选区手势与回看搜索（SIGO-192）按序号等各自的结果；订阅结束后未回的查询兑现为 null", async () => {
+    const { port1, port2 } = channel();
+    const requests: { kind: string; id: string; seq: number }[] = [];
+    port2.on("message", (data: { kind: string; id: string; seq: number }) => requests.push(data));
+    const subscription = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      { frame: () => undefined, end: () => undefined },
+    );
+    const event = { action: "press", row: 3, col: 1, x: 1.5, y: 0.5, rows: 24 } as const;
+    const selected = subscription.select(event);
+    const found = subscription.search("err");
+    await until(() => requests.length === 3);
+    const [, select, search] = requests;
+    expect(select).toMatchObject({ kind: "select", seq: 0, event });
+    expect(search).toMatchObject({ kind: "search", seq: 1, query: "err" });
+    const id = select?.id ?? "";
+    // 结果可以乱序回：按序号认领。
+    port2.postMessage({ kind: "matches", id, seq: 1, total: 0, matches: [] });
+    port2.postMessage({ kind: "selection", id, seq: 0, selection: null, clicks: 1, text: "x" });
+    await expect(selected).resolves.toEqual({ selection: null, clicks: 1, text: "x" });
+    await expect(found).resolves.toEqual({ total: 0, matches: [] });
+
+    const pending = subscription.search("late");
+    subscription();
+    await expect(pending).resolves.toBeNull();
+    await expect(subscription.search("after")).resolves.toBeNull();
+  });
 });
 
 async function until(check: () => boolean) {

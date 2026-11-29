@@ -6,6 +6,7 @@ mod control;
 mod core;
 mod differ;
 mod frame;
+mod gesture;
 mod input;
 mod session;
 

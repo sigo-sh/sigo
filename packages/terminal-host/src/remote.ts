@@ -1,13 +1,16 @@
 import { z } from "zod";
 
 import {
+  MAX_TERMINAL_SEARCH_QUERY,
   TERMINAL_HISTORY_PAGE_MAX,
   terminalKeyEventSchema,
   terminalMouseEventSchema,
+  terminalSelectEventSchema,
   type TerminalHostGreeting,
   type TerminalHostMessage,
   type TerminalKeyEvent,
   type TerminalMouseEvent,
+  type TerminalSelectEvent,
 } from "./contract.ts";
 
 // 远程 Host 通道的线上结构（SIGO-189，ADR-0017「远程走 Host」）：Companion 内嵌的 Host 经中继隧道或本机回环
@@ -168,7 +171,15 @@ export type RemoteHostRequest =
       readonly id: string;
       readonly seq: number;
       readonly event: TerminalMouseEvent;
-    };
+    }
+  /** SIGO-192：选区手势与回看搜索，只读，不要输入权。 */
+  | {
+      readonly kind: "select";
+      readonly id: string;
+      readonly seq: number;
+      readonly event: TerminalSelectEvent;
+    }
+  | { readonly kind: "search"; readonly id: string; readonly seq: number; readonly query: string };
 
 export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discriminatedUnion("kind", [
   z.object({
@@ -215,6 +226,18 @@ export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discrimin
     id: subscriptionId,
     seq: inputSeq,
     event: terminalMouseEventSchema,
+  }),
+  z.object({
+    kind: z.literal("select"),
+    id: subscriptionId,
+    seq: inputSeq,
+    event: terminalSelectEventSchema,
+  }),
+  z.object({
+    kind: z.literal("search"),
+    id: subscriptionId,
+    seq: inputSeq,
+    query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
   }),
 ]);
 

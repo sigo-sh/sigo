@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { decodeHostFrame, type HistoryFrame, type ScreenFrame } from "./frame.ts";
+import { readSearchResult, readSelectResult } from "./gesture.ts";
 import { ScreenMirror } from "./mirror.ts";
 import { loadTerminalHost } from "./native.ts";
 
@@ -71,6 +72,30 @@ describe.runIf(required)("原生差分器 → 镜像", () => {
     expect(screen.mirror.text()).toBe("hello\nworld");
     expect(screen.mirror.getCursor()).toEqual({ x: 5, y: 1, visible: true });
     expect(screen.mirror.getLine(1)?.[0]?.flags).toBe(1);
+  });
+
+  it("选区与搜索（SIGO-192）按 Host 序号回来，经镜像换回镜像行号后指着同一行", () => {
+    const screen = differ(20, 4);
+    screen.write(numbered(0, 30));
+    screen.flush();
+    const { native, mirror } = screen;
+    // line-7 在历史第 7 行；双击它的编号「7」以外的词：Ghostty 的分词符不含 `-`，整个「line-7」是一个词。
+    const at = { row: mirror.sequenceOfRow(7), col: 2, x: 2.5, y: 0.5, rows: 4 };
+    native.select?.({ action: "press", ...at, time: 1000 });
+    native.select?.({ action: "release", ...at, time: 1000 });
+    const word = readSelectResult(native.select?.({ action: "press", ...at, time: 1100 }));
+    expect(word.clicks).toBe(2);
+    expect(word.selection && mirror.rowOfSequence(word.selection.start.row)).toBe(7);
+    expect(word.selection?.end.col).toBe(5);
+    const done = readSelectResult(native.select?.({ action: "release", ...at, time: 1100 }));
+    expect(done.text).toBe("line-7");
+
+    const found = readSearchResult(native.search?.("LINE-2"));
+    // line-2、line-20..29：最新在前。
+    expect(found.total).toBe(11);
+    expect(found.matches.map((match) => mirror.rowOfSequence(match.start.row))).toEqual([
+      29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 2,
+    ]);
   });
 
   it("之后只发增量：只带变了的行，屏幕没变时不发帧", () => {

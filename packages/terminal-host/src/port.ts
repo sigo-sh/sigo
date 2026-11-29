@@ -4,6 +4,7 @@ import {
   type TerminalHostGreeting,
   type TerminalHostMessage,
 } from "./contract.ts";
+import { readSearchResult, readSelectResult } from "./gesture.ts";
 import type { LoadedTerminalHost, NativeObservation } from "./native.ts";
 
 /**
@@ -141,6 +142,27 @@ export function serveTerminalHostPort(
         return observation?.resume();
       case "history":
         return observation?.requestHistory(message.first, message.count);
+      // SIGO-192：选区手势与回看搜索只读 Host 那份 VT，不经接管；还没建好订阅（或旧原生模块）时回空结果。
+      case "select": {
+        const raw =
+          observation && "select" in observation ? observation.select?.(message.event) : null;
+        return send({
+          kind: "selection",
+          id: message.id,
+          seq: message.seq,
+          ...readSelectResult(raw),
+        });
+      }
+      case "search": {
+        const raw =
+          observation && "search" in observation ? observation.search?.(message.query) : null;
+        return send({
+          kind: "matches",
+          id: message.id,
+          seq: message.seq,
+          ...readSearchResult(raw),
+        });
+      }
     }
     // 输入与接管（SIGO-180）：按到达顺序原样交给原生订阅，写在它那条 core 连接上。
     if (!observation || !("take" in observation)) {

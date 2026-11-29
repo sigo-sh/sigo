@@ -75,6 +75,22 @@ function fakeNative() {
         resize: (cols, rows) => calls.push(["resize", cols, rows]),
         focus: (focused) => calls.push(["focus", focused]),
         release: () => calls.push(["release"]),
+        // SIGO-192：替身照原生的 napi 形状回（没有的字段是 null）。
+        select: (event) => {
+          calls.push(["select", event]);
+          return {
+            selection: { start: { row: 7, col: 0 }, end: { row: 7, col: 4 }, rectangle: false },
+            clicks: 2,
+            text: null,
+          };
+        },
+        search: (query) => {
+          calls.push(["search", query]);
+          return {
+            total: 3,
+            matches: [{ start: { row: 9, col: 1 }, end: { row: 9, col: 2 }, rectangle: false }],
+          };
+        },
       };
     },
     createScreenDiffer: () => {
@@ -282,6 +298,49 @@ describe("终端 Host 端口", () => {
       ["mouse", 2, mouse],
       ["release"],
     ]);
+  });
+
+  it("选区手势与回看搜索（SIGO-192）交给订阅算，结果按请求序号报回；没有订阅时回空结果", async () => {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    const { native, subscriptions } = fakeNative();
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "build",
+      path: "/x",
+      info,
+      native,
+    });
+    port2.postMessage({ kind: "subscribe", id: "s", coreId: "core", address: "t1" });
+    await until(() => subscriptions.length === 1);
+    const event = { action: "press", row: 7, col: 2, x: 2.3, y: 0.5, rows: 24, time: 12 };
+    port2.postMessage({ kind: "select", id: "s", seq: 4, event });
+    port2.postMessage({ kind: "search", id: "s", seq: 5, query: "err" });
+    port2.postMessage({ kind: "search", id: "nope", seq: 6, query: "err" });
+    await until(() => messages.length === 4);
+    expect(subscriptions[0]?.calls).toEqual([
+      ["select", event],
+      ["search", "err"],
+    ]);
+    expect(messages.slice(1)).toEqual([
+      {
+        kind: "selection",
+        id: "s",
+        seq: 4,
+        selection: { start: { row: 7, col: 0 }, end: { row: 7, col: 4 }, rectangle: false },
+        clicks: 2,
+      },
+      {
+        kind: "matches",
+        id: "s",
+        seq: 5,
+        total: 3,
+        matches: [{ start: { row: 9, col: 1 }, end: { row: 9, col: 2 }, rectangle: false }],
+      },
+      { kind: "matches", id: "nope", seq: 6, total: 0, matches: [] },
+    ]);
+    for (const message of messages.slice(1))
+      expect(terminalHostMessageSchema.safeParse(message).success).toBe(true);
   });
 
   it("没有这条订阅时的按键同样报 unsent", async () => {

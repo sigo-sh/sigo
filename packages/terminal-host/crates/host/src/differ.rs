@@ -10,7 +10,8 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use sigo_ghostty_vt::{
-    Cursor, KeyEncoder, KeyInput, MouseEncoder, MouseInput, TRACKED_MODES, Terminal,
+    Cursor, Geometry, GestureAction, GestureInput, KeyEncoder, KeyInput, MouseEncoder, MouseInput,
+    ScreenPoint, Search, Selected, SelectionGesture, TRACKED_MODES, Terminal,
 };
 
 use crate::frame::{
@@ -54,7 +55,61 @@ pub struct Differ {
     /// 键鼠编码器（SIGO-186）：编码时读这份 VT 此刻的模式。
     keys: KeyEncoder,
     mouse: MouseEncoder,
+    /// 选区手势（SIGO-192）：Ghostty 的连击、按词/按行、半格规则都在这台状态机里。
+    gesture: SelectionGesture,
+    /// 手势最近一次给出的选区（序号坐标）：松开时据此取复制文字。
+    selection: Option<SeqSelection>,
+    /// 回看搜索（SIGO-192），第一次搜索时建。
+    search: Option<Search>,
 }
+
+/// 选区里一端的位置：`row` 是历史序号（与历史帧同一套，活动区第 r 行 = 历史末尾 + r；备用屏的第 r 行 =
+/// 主屏历史末尾 + r），`col` 是列。渲染端按镜像的最旧序号换成自己的行号。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeqPoint {
+    pub row: u64,
+    pub col: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeqSelection {
+    pub start: SeqPoint,
+    pub end: SeqPoint,
+    pub rectangle: bool,
+}
+
+/// 渲染端的一次选区手势（SIGO-192）。位置按格算：`x` 是视口里的列（带格内小数），`y` 是视口里的行（带小数）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelectInput {
+    pub action: GestureAction,
+    pub at: SeqPoint,
+    pub x: f64,
+    pub y: f64,
+    /// 视口行数（拖动越界判断用）。
+    pub rows: u16,
+    /// 单调时间（毫秒）；连击按它与 [`sigo_ghostty_vt::REPEAT_INTERVAL_NS`] 判断。
+    pub time_ms: Option<f64>,
+    pub rectangle: bool,
+    pub output: bool,
+}
+
+/// 手势的结果：此刻的选区、连击数；松开时带复制文字。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SelectOutcome {
+    pub selection: Option<SeqSelection>,
+    pub clicks: u8,
+    pub text: Option<String>,
+}
+
+/// 搜索结果：总数与最新的若干个匹配（最新在前，序号坐标）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SeqSearch {
+    pub total: usize,
+    pub matches: Vec<SeqSelection>,
+}
+
+/// 手势位置的单位：一格 100 个单位（库按整数格宽取模判断半格，这样不受 CSS 像素小数影响）。
+const GESTURE_CELL: f64 = 100.0;
 
 impl Differ {
     pub fn new(cols: u16, rows: u16) -> Differ {
@@ -78,6 +133,130 @@ impl Differ {
             pages: VecDeque::new(),
             keys: KeyEncoder::new(),
             mouse: MouseEncoder::new(),
+            gesture: SelectionGesture::new(),
+            selection: None,
+            search: None,
+        }
+    }
+
+    /// 整屏坐标第 0 行的序号：主屏是最旧的历史行，备用屏是主屏历史末尾（备用屏没有历史）。
+    /// 按终端此刻的状态算（含还没出帧的新历史），与之后的历史帧编号一致。
+    fn seq_base(&self) -> u64 {
+        if self.terminal.alternate_screen() {
+            return self.scrollback.end;
+        }
+        let since = if self.scrollback.reset {
+            0
+        } else {
+            self.terminal.history_since_mark().unwrap_or(0) as u64
+        };
+        (self.scrollback.end + since).saturating_sub(self.terminal.scrollback_rows() as u64)
+    }
+
+    fn to_screen(&self, point: SeqPoint) -> ScreenPoint {
+        let base = self.seq_base();
+        let last =
+            (self.terminal.scrollback_rows() as u64 + u64::from(self.rows)).saturating_sub(1);
+        let y = point.row.saturating_sub(base).min(last);
+        ScreenPoint {
+            x: point.col.min(self.cols - 1),
+            y: u32::try_from(y).unwrap_or(u32::MAX),
+        }
+    }
+
+    fn to_seq(&self, selected: Selected, base: u64) -> SeqSelection {
+        let point = |at: ScreenPoint| SeqPoint {
+            row: base + u64::from(at.y),
+            col: at.x,
+        };
+        SeqSelection {
+            start: point(selected.start),
+            end: point(selected.end),
+            rectangle: selected.rectangle,
+        }
+    }
+
+    /// 应用一次选区手势（SIGO-192）。松开时带上最后那次选区的复制文字（Ghostty 的写法）。
+    pub fn select(&mut self, input: &SelectInput) -> SelectOutcome {
+        let base = self.seq_base();
+        let at = self.to_screen(input.at);
+        let gesture = GestureInput {
+            action: input.action,
+            at,
+            position: (input.x * GESTURE_CELL, input.y * GESTURE_CELL),
+            time_ns: input
+                .time_ms
+                .filter(|time| time.is_finite() && *time >= 0.0)
+                .map(|time| (time * 1_000_000.0) as u64),
+            rectangle: input.rectangle,
+            output: input.output,
+            geometry: Geometry {
+                columns: u32::from(self.cols),
+                cell_width: GESTURE_CELL as u32,
+                screen_height: u32::from(input.rows.max(1)) * GESTURE_CELL as u32,
+            },
+        };
+        let selected = self.terminal.gesture(&mut self.gesture, &gesture);
+        let clicks = self.gesture.clicks(&self.terminal);
+        match input.action {
+            GestureAction::Press => self.selection = selected.map(|s| self.to_seq(s, base)),
+            GestureAction::Drag => {
+                if let Some(selected) = selected {
+                    self.selection = Some(self.to_seq(selected, base));
+                }
+            }
+            GestureAction::Release => {}
+        }
+        let text = (input.action == GestureAction::Release)
+            .then(|| {
+                self.selection
+                    .and_then(|selection| self.selection_text(&selection))
+            })
+            .flatten();
+        SelectOutcome {
+            selection: self.selection,
+            clicks,
+            text,
+        }
+    }
+
+    /// 一段选区（序号坐标）的复制文字；已裁掉的行按最旧一行算。
+    pub fn selection_text(&self, selection: &SeqSelection) -> Option<String> {
+        self.terminal.selection_text(&Selected {
+            start: self.to_screen(selection.start),
+            end: self.to_screen(selection.end),
+            rectangle: selection.rectangle,
+        })
+    }
+
+    /// 在历史与屏幕里搜 `needle`（ASCII 不分大小写），最多给最新的 `limit` 个匹配（SIGO-192）；空串结束搜索。
+    pub fn search(&mut self, needle: &str, limit: usize) -> SeqSearch {
+        if needle.is_empty() {
+            self.search = None;
+            return SeqSearch::default();
+        }
+        let base = self.seq_base();
+        let search = self
+            .search
+            .get_or_insert_with(|| Search::new(&self.terminal));
+        let result = search.run(&mut self.terminal, needle, limit);
+        SeqSearch {
+            total: result.total,
+            matches: result
+                .matches
+                .into_iter()
+                .map(|selected| {
+                    let point = |at: ScreenPoint| SeqPoint {
+                        row: base + u64::from(at.y),
+                        col: at.x,
+                    };
+                    SeqSelection {
+                        start: point(selected.start),
+                        end: point(selected.end),
+                        rectangle: false,
+                    }
+                })
+                .collect(),
         }
     }
 
@@ -264,3 +443,7 @@ impl Differ {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "differ_tests.rs"]
+mod tests;

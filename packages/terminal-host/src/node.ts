@@ -26,3 +26,10 @@ export {
   remoteScreenUpdateSchema,
   type RemoteHostRequest,
 } from "./remote.ts";
+// 选区手势与回看搜索（SIGO-192）：原生返回值的读法（契约测试、视图测试夹具直接调原生差分器时用）。
+export {
+  readSearchResult,
+  readSelectResult,
+  type HostSearchResult,
+  type HostSelectResult,
+} from "./gesture.ts";

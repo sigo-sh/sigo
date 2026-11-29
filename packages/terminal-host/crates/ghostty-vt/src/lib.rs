@@ -8,11 +8,16 @@ use std::ptr;
 mod history;
 mod input;
 mod screen;
+mod select;
 
 pub use input::{
     KeyAction, KeyEncoder, KeyInput, MouseAction, MouseButton, MouseEncoder, MouseInput, mods,
 };
 pub use screen::{Capture, Cell, Color, Cursor, CursorStyle, Width, attr};
+pub use select::{
+    Geometry, GestureAction, GestureInput, REPEAT_INTERVAL_NS, ScreenPoint, Search, SearchResult,
+    Selected, SelectionGesture,
+};
 
 /// 锁定的 Ghostty 提交（`ghostty.json`，与 herdr-core 一致）。
 pub const COMMIT: &str = env!("GHOSTTY_COMMIT");

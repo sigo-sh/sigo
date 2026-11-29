@@ -240,7 +240,17 @@ export function serveRemoteTerminalHost(
   function writeRequest(
     message: Exclude<
       RemoteHostRequest,
-      { kind: "subscribe" | "unsubscribe" | "ready" | "pause" | "resume" | "history" }
+      {
+        kind:
+          | "subscribe"
+          | "unsubscribe"
+          | "ready"
+          | "pause"
+          | "resume"
+          | "history"
+          | "select"
+          | "search";
+      }
     >,
   ) {
     if (message.kind === "release") {
@@ -293,6 +303,9 @@ export function serveRemoteTerminalHost(
           case "pause":
           case "resume":
           case "history":
+          // SIGO-192：选区与搜索只读 Host 那份 VT，不核对输入权。
+          case "select":
+          case "search":
             toHost(message);
             break;
           default:

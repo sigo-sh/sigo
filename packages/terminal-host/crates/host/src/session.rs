@@ -112,6 +112,21 @@ impl Session {
             .map(|differ| differ.encode_mouse(input))
     }
 
+    /// 应用一次选区手势（SIGO-192）；还没 attach 时为 None。
+    pub fn select(
+        &mut self,
+        input: &crate::differ::SelectInput,
+    ) -> Option<crate::differ::SelectOutcome> {
+        self.differ.as_mut().map(|differ| differ.select(input))
+    }
+
+    /// 回看搜索（SIGO-192）；还没 attach 时为 None。
+    pub fn search(&mut self, needle: &str, limit: usize) -> Option<crate::differ::SeqSearch> {
+        self.differ
+            .as_mut()
+            .map(|differ| differ.search(needle, limit))
+    }
+
     /// 渲染端画完一个显示帧：有变化就立刻出下一批。
     pub fn ready(&mut self, now: Instant) {
         self.ready = true;

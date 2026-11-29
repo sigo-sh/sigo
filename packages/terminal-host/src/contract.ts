@@ -113,6 +113,60 @@ export interface TerminalMouseEvent {
   readonly cellHeight: number;
 }
 
+/**
+ * 一次选区手势（SIGO-192）：Host 用 libghostty-vt 的选区手势状态机算（连击数、按词 / 按行、半格规则、矩形），
+ * 与 Ghostty 一致。`row` 是指针下那一行的历史序号（与历史帧同一套：活动区第 r 行 = 历史末尾 + r，备用屏同理），
+ * `col` 是列；`x` / `y` 是视口里按格算的位置（带格内小数）；`rows` 是视口行数；`time` 是单调毫秒（连击判断）；
+ * `rectangle` 拖成矩形（Ghostty：macOS 按 Option，其余 Ctrl+Alt）；`output` 三击选命令输出（按 Ctrl / ⌘）。
+ */
+export interface TerminalSelectEvent {
+  readonly action: "press" | "drag" | "release";
+  readonly row: number;
+  readonly col: number;
+  readonly x: number;
+  readonly y: number;
+  readonly rows: number;
+  readonly time?: number | undefined;
+  readonly rectangle?: boolean | undefined;
+  readonly output?: boolean | undefined;
+}
+
+/** Host 给出的一段选区或一个搜索匹配：两端都含、起点在前，行是历史序号（SIGO-192）。 */
+export interface TerminalHostSelection {
+  readonly start: { readonly row: number; readonly col: number };
+  readonly end: { readonly row: number; readonly col: number };
+  readonly rectangle: boolean;
+}
+
+/** 回看搜索一次最多回的匹配数（与 Host 一致；更早的匹配只体现在总数里）。 */
+export const MAX_TERMINAL_SEARCH_MATCHES = 1000;
+/** 搜索关键词的上限（UTF-16 码元）。 */
+export const MAX_TERMINAL_SEARCH_QUERY = 1024;
+
+const sequenceRow: z.ZodNumber = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const gridCol: z.ZodNumber = z.number().int().min(0).max(65535);
+const cellPosition: z.ZodNumber = z.number().finite().min(0).max(1e6);
+
+export const terminalSelectEventSchema: z.ZodType<TerminalSelectEvent> = z.object({
+  action: z.enum(["press", "drag", "release"]),
+  row: sequenceRow,
+  col: gridCol,
+  x: cellPosition,
+  y: cellPosition,
+  rows: z.number().int().min(1).max(65535),
+  time: z.number().finite().nonnegative().optional(),
+  rectangle: z.boolean().optional(),
+  output: z.boolean().optional(),
+});
+
+const hostPoint = z.object({ row: sequenceRow, col: gridCol });
+
+export const terminalHostSelectionSchema: z.ZodType<TerminalHostSelection> = z.object({
+  start: hostPoint,
+  end: hostPoint,
+  rectangle: z.boolean(),
+});
+
 /** 一次按键最多带的文字（字符，按 UTF-16 计两倍）：按键只产生一两个字素，长文本走 `input`。 */
 const MAX_KEY_TEXT = 32;
 const modsPart: z.ZodNumber = z.number().int().min(0).max(63);
@@ -197,7 +251,15 @@ export type TerminalHostRequest =
       readonly id: string;
       readonly seq: number;
       readonly event: TerminalMouseEvent;
-    };
+    }
+  /** SIGO-192：选区手势与回看搜索（只读，不经接管）；`seq` 由渲染端递增，结果按它报回。 */
+  | {
+      readonly kind: "select";
+      readonly id: string;
+      readonly seq: number;
+      readonly event: TerminalSelectEvent;
+    }
+  | { readonly kind: "search"; readonly id: string; readonly seq: number; readonly query: string };
 
 /** 一次拉取最多的历史行数（与 Host 单页上限一致）。 */
 export const TERMINAL_HISTORY_PAGE_MAX = 256;
@@ -247,6 +309,18 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
       seq: inputSeq,
       event: terminalMouseEventSchema,
     }),
+    z.object({
+      kind: z.literal("select"),
+      id: subscriptionId,
+      seq: inputSeq,
+      event: terminalSelectEventSchema,
+    }),
+    z.object({
+      kind: z.literal("search"),
+      id: subscriptionId,
+      seq: inputSeq,
+      query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
+    }),
   ],
 );
 
@@ -286,7 +360,24 @@ export type TerminalHostMessage =
   /** 这段输入已写进 core 的 socket；`at` 是写完时的墙钟毫秒（按键延迟追踪的 `core` 点位）。 */
   | { readonly kind: "written"; readonly id: string; readonly seq: number; readonly at: number }
   /** 这段输入没有发出（没在接管、接管失败或连接断开）。已写出但结果未知的输入不会出现在这里，也不重放。 */
-  | { readonly kind: "unsent"; readonly id: string; readonly seq: number };
+  | { readonly kind: "unsent"; readonly id: string; readonly seq: number }
+  /** 选区手势的结果（SIGO-192）：此刻的选区（没有为 null）、连击数；松开时带复制文字（Ghostty 的写法）。 */
+  | {
+      readonly kind: "selection";
+      readonly id: string;
+      readonly seq: number;
+      readonly selection: TerminalHostSelection | null;
+      readonly clicks: number;
+      readonly text?: string | undefined;
+    }
+  /** 回看搜索的结果（SIGO-192）：总数与最新的若干个匹配（最新在前）。 */
+  | {
+      readonly kind: "matches";
+      readonly id: string;
+      readonly seq: number;
+      readonly total: number;
+      readonly matches: readonly TerminalHostSelection[];
+    };
 
 export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discriminatedUnion(
   "kind",
@@ -306,6 +397,21 @@ export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discr
       at: z.number().finite(),
     }),
     z.object({ kind: z.literal("unsent"), id: subscriptionId, seq: inputSeq }),
+    z.object({
+      kind: z.literal("selection"),
+      id: subscriptionId,
+      seq: inputSeq,
+      selection: terminalHostSelectionSchema.nullable(),
+      clicks: z.number().int().min(0).max(255),
+      text: z.string().optional(),
+    }),
+    z.object({
+      kind: z.literal("matches"),
+      id: subscriptionId,
+      seq: inputSeq,
+      total: z.number().int().nonnegative(),
+      matches: z.array(terminalHostSelectionSchema).max(MAX_TERMINAL_SEARCH_MATCHES),
+    }),
   ],
 );
 

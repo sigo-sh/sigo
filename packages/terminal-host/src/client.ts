@@ -6,10 +6,17 @@ import {
   type TerminalHostRequest,
   type TerminalKeyEvent,
   type TerminalMouseEvent,
+  type TerminalSelectEvent,
 } from "./contract.ts";
 import { decodeHostFrame, ScreenFrameError, type HistoryFrame, type ScreenFrame } from "./frame.ts";
 
-export { TERMINAL_KEY_MODS, type TerminalKeyEvent, type TerminalMouseEvent } from "./contract.ts";
+export {
+  TERMINAL_KEY_MODS,
+  type TerminalHostSelection,
+  type TerminalKeyEvent,
+  type TerminalMouseEvent,
+  type TerminalSelectEvent,
+} from "./contract.ts";
 export {
   HISTORY_PAGE_LINES,
   ScreenMirror,
@@ -130,7 +137,26 @@ export type TerminalSubscription = (() => void) & {
   focus(focused: boolean): void;
   /** 放开接管。 */
   release(): void;
+  /**
+   * 选区手势（SIGO-192）：Host 用 libghostty-vt 算此刻的选区（行是历史序号）；松开时带复制文字。
+   * 订阅已结束时兑现为 null。
+   */
+  select(event: TerminalSelectEvent): Promise<TerminalSelectResult | null>;
+  /** 回看搜索（SIGO-192）：空串结束搜索。订阅已结束时兑现为 null。 */
+  search(query: string): Promise<TerminalSearchResult | null>;
 };
+
+/** 选区手势的结果（SIGO-192）。 */
+export type TerminalSelectResult = Omit<
+  Extract<TerminalHostMessage, { kind: "selection" }>,
+  "kind" | "id" | "seq"
+>;
+
+/** 回看搜索的结果（SIGO-192）。 */
+export type TerminalSearchResult = Omit<
+  Extract<TerminalHostMessage, { kind: "matches" }>,
+  "kind" | "id" | "seq"
+>;
 
 /**
  * 在 Host 端口上订阅一个终端（observe）。同一条端口可以同时有多个订阅，各自以随机 id 区分。
@@ -146,11 +172,19 @@ export function subscribeTerminal(
   let open = true;
   let ticking = false;
   let seq = 0;
+  /** 选区与搜索的请求序号与等结果的回调（SIGO-192）；订阅结束时全部以 null 兑现。 */
+  let query = 0;
+  const queries = new Map<number, (result: unknown) => void>();
+  const settleQueries = () => {
+    for (const resolve of queries.values()) resolve(null);
+    queries.clear();
+  };
   const request = (message: TerminalHostRequest) => port.postMessage(message);
   const finish = (reason: TerminalSubscriptionEnd) => {
     if (!open) return;
     open = false;
     port.removeEventListener("message", listener);
+    settleQueries();
     handlers.end(reason);
   };
   // 一个显示帧里收到的多份帧只回一次 ready：Host 那边每个 ready 最多推一批。
@@ -175,6 +209,13 @@ export function subscribeTerminal(
         return handlers.written?.(data.seq, data.at);
       case "unsent":
         return handlers.unsent?.(data.seq);
+      case "selection":
+      case "matches": {
+        const { kind: _kind, id: _id, seq: answered, ...result } = data;
+        const resolve = queries.get(answered);
+        queries.delete(answered);
+        return resolve?.(result);
+      }
       case "frame":
         break;
     }
@@ -205,7 +246,18 @@ export function subscribeTerminal(
     if (!open) return;
     open = false;
     port.removeEventListener("message", listener);
+    settleQueries();
     request({ kind: "unsubscribe", id });
+  };
+  /** 发一次只读查询，等同序号的结果。 */
+  const ask = <T>(build: (seq: number) => TerminalHostRequest): Promise<T | null> => {
+    if (!open) return Promise.resolve(null);
+    const current = query;
+    query = (query + 1) >>> 0;
+    return new Promise<T | null>((resolve) => {
+      queries.set(current, (result) => resolve(result as T | null));
+      request(build(current));
+    });
   };
   const control = (message: TerminalHostRequest) => {
     if (open) request(message);
@@ -240,6 +292,10 @@ export function subscribeTerminal(
       control({ kind: "resize", id, cols, rows }),
     focus: (focused: boolean) => control({ kind: "focus", id, focused }),
     release: () => control({ kind: "release", id }),
+    select: (event: TerminalSelectEvent) =>
+      ask<TerminalSelectResult>((current) => ({ kind: "select", id, seq: current, event })),
+    search: (text: string) =>
+      ask<TerminalSearchResult>((current) => ({ kind: "search", id, seq: current, query: text })),
   });
 }
 

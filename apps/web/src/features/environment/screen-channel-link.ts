@@ -49,6 +49,9 @@ const REMOTE_KINDS = new Set([
   "release",
   "key",
   "mouse",
+  // SIGO-192：选区手势与回看搜索（只读）。
+  "select",
+  "search",
 ]);
 
 function toBase64(bytes: Uint8Array) {

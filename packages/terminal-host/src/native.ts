@@ -11,6 +11,7 @@ import {
   type TerminalHostMessage,
   type TerminalKeyEvent,
   type TerminalMouseEvent,
+  type TerminalSelectEvent,
 } from "./contract.ts";
 
 /**
@@ -72,6 +73,10 @@ export interface NativeScreenDiffer {
   encodeKey(event: TerminalKeyEvent): Uint8Array;
   /** 按当前上报模式编码一次鼠标事件（SIGO-186）；程序没开上报或事件不合规时为空。 */
   encodeMouse(event: TerminalMouseEvent): Uint8Array;
+  /** 选区手势（SIGO-192），结果未校验，经 `./gesture.ts` 的 `readSelectResult` 读。旧模块没有。 */
+  select?(event: TerminalSelectEvent): unknown;
+  /** 回看搜索（SIGO-192），结果经 `readSearchResult` 读。旧模块没有。 */
+  search?(query: string): unknown;
 }
 
 /** 订阅的出帧统计（SIGO-181）：收到的终端字节、批数 / 帧数 / 字节、单帧与单批最大字节数。 */
@@ -114,6 +119,10 @@ export interface NativeObservation {
   focus(focused: boolean): void;
   /** 放开接管（SIGO-180）。 */
   release(): void;
+  /** 选区手势（SIGO-192），结果未校验，经 `./gesture.ts` 的 `readSelectResult` 读。旧模块没有。 */
+  select?(event: TerminalSelectEvent): unknown;
+  /** 回看搜索（SIGO-192），结果经 `readSearchResult` 读。旧模块没有。 */
+  search?(query: string): unknown;
 }
 
 /** 订阅选项（SIGO-181）。 */

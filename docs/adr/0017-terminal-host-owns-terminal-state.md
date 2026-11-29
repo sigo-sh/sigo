@@ -117,6 +117,13 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **轮与确认**：回车、方向键、Ctrl 组合、粘贴 / 输入法提交、鼠标按下开新一轮。新一轮的预测先是试探、不画，其中一个被程序回显确认后这一轮才画出来，所以密码提示、vim 普通模式这类不回显的场景什么都不画。预测只在收到它的 `written` 之后才拿屏幕核对：格子上是预测的字即确认；光标已越过它还不是即猜错，整批撤回并开新一轮；`written` 之后 max(500ms, 2 个往返) 仍没回显同样撤回。尺寸帧、`unsent` 也撤回。
 - **画法**：预测随交互图层（`ExternalRendererOverlay.prediction`）推给渲染器，由渲染器画（ADR-0018）；核对在镜像应用屏幕帧之后、视图 `refresh` 之前，确认的那一帧里预测与真实格子同一任务交给 Worker，不闪。没有外部渲染器（现有 Canvas 渲染器）时不画预测。
 
+## 选区手势与回看搜索在 Host（SIGO-192）
+
+- 端口上追加只读请求 `select{id, seq, event}` 与 `search{id, seq, query}`（远程通道同名，不核对输入权），Host 分别回 `selection{id, seq, selection, clicks, text?}` 与 `matches{id, seq, total, matches}`；协议版本不变（旧 Host 不认这两种请求，渲染端拿不到结果时退回本地选区）。
+- 选区用 libghostty-vt 的 selection gesture 状态机算：连击数（500ms、一格距离内）、单击按格 / 双击按词 / 三击按行（按 Ctrl/⌘ 三击选命令输出）、拖动的半格规则、矩形（macOS 按 Option，其余 Ctrl/⌘+Alt），与 Ghostty 一致；松开时带复制文字（`selection_format`：软换行接回、去行尾空白）。双击落在 URL / 路径上时选整段是 Ghostty Surface 层的规则，由终端视图按 Ghostty 的链接正则补上。
+- 搜索用 libghostty-vt 的 search，覆盖主屏历史与活动区，ASCII 不分大小写，一次最多回最新的 1000 个匹配（总数照实报）。
+- 坐标一律是历史序号：主屏整屏第 y 行 = 最旧序号 + y（含还没出帧的新历史），备用屏第 r 行 = 主屏历史末尾 + r。渲染端按镜像换回自己的行号（`ScreenMirror.sequenceOfRow` / `rowOfSequence`）；结果在途时新出的历史会让行号短暂差几行，下一个结果即纠正。
+
 ## 考虑过的方案
 
 - **Host 与托管 Companion 同一个 utility process**：少一个进程、启动略快；但原生代码出错会连 Companion 一起带走，开发模式还得另起一份。远程场景 Companion 会内嵌同一个 Host（P4），那是库级复用，不必共用桌面进程。
