@@ -43,11 +43,14 @@ PROJECT=$(multica project list --output json \
 读操作：
 
 ```sh
-multica issue get <ID> --output json
+node tooling/ticket/cli.mjs show <ID>
 multica issue list --project "$PROJECT" --status todo --output json --limit 100
 multica issue children <ID> --output json
 multica issue comment list <ID> --output json --compact
 ```
+
+- 单票优先用 `ticket show`：它复用 `workspaceEnv`，自动解析 `sigo` 工作区，不依赖本机默认工作区。
+- 需要原始 `multica issue get` 时，先按上面的 `MULTICA_WORKSPACE_ID` 设置环境；不要用 `multica workspace switch` 改用户默认工作区。
 
 - `multica issue children <ID> --output json` 返回 `{stages:[{stage,total,done,issues}], total, unstaged}`；`unstaged` 是没有 stage 的子票。不要假设存在其它顶层形状。
 - `issue list` 有分页；`has_more` 为真时按 `--offset` 继续。

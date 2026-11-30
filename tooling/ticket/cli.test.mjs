@@ -15,6 +15,7 @@ test("参数解析：子命令、开关、带值参数、票号", () => {
   assert.equal(close.values.get("--blocked"), "缺真机");
   assert.ok(close.flags.has("--dry-run"));
   assert.equal(parseArgs(["check"]).command, "check");
+  assert.deepEqual(parseArgs(["show", "SIGO-1"]).id, "SIGO-1");
   assert.deepEqual(parseArgs(["pipeline", "show", "SIGO-2"]), {
     command: "pipeline",
     rest: ["show", "SIGO-2"],
@@ -33,6 +34,19 @@ test("参数解析：未知命令、未知开关、缺值、票号非法、互�
   ]) {
     assert.ok(parseArgs(argv).error, argv.join(" "));
   }
+});
+
+test("show 只读一张票并输出 JSON，自动走 tracker 的 sigo 工作区解析", () => {
+  const lines = [];
+  const tracker = {
+    get: (id) => ({ identifier: id, title: "测试票", status: "in_review" }),
+  };
+  assert.equal(main(["show", "SIGO-195"], { tracker, out: (text) => lines.push(text) }), 0);
+  assert.deepEqual(JSON.parse(lines.join("")), {
+    identifier: "SIGO-195",
+    title: "测试票",
+    status: "in_review",
+  });
 });
 
 test("用法错退出 2，不碰 tracker", () => {

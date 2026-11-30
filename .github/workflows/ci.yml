@@ -32,6 +32,22 @@ jobs:
       # webkit 供 @sigo/terminal-view 的 Vitest browser mode（接缝 A 覆盖 Safari 事件顺序）。
       - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm check
+  e2e:
+    # 全量 Web 验收只跑协议夹具和隔离环境，不要求在 CI 里连真实 core；真实 core 用例由本地按需开启 SIGO_TEST_HC。
+    # 桌面 project 继续由下面的 desktop job 串行跑。CI 是默认质量门，本地 daily 只跑 pnpm check + 相关 spec。
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build
+      - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web
   desktop:
     # 桌面 spec 默认跳过（需要 SIGO_TEST_DESKTOP=1 和图形会话），这里用 xvfb 补上，防止桌面断言在 main 上过期。
     runs-on: ubuntu-latest

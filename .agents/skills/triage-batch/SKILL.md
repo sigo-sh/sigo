@@ -37,7 +37,7 @@ done | jq -s -r '
 ### 2.1 读票
 
 ```sh
-multica issue get <ID> --output json
+node tooling/ticket/cli.mjs show <ID>
 multica issue comment list <ID> --output json --compact
 multica issue children <ID> --output json
 ```
@@ -165,7 +165,7 @@ multica issue status <ID> cancelled --duplicate-of <原票>
 ### 2.7 只读复核
 
 ```sh
-multica issue get <ID> --output json \
+node tooling/ticket/cli.mjs show <ID> \
   | jq '{identifier,status,labels:[.labels[].name],parent_issue_id}'
 multica issue comment list <ID> --output json --compact \
   | jq -r 'sort_by(.created_at) | last | .content' | head -5
@@ -189,7 +189,7 @@ multica issue comment list <ID> --output json --compact \
 
 开发和验证本 skill 时只读 tracker：
 
-- 允许 `multica issue get/list/children/comment list`、`jq`、`git grep`、`git log`、`pnpm check`。
+- 允许 `node tooling/ticket/cli.mjs show`、`multica issue get/list/children/comment list`、`jq`、`git grep`、`git log`、`pnpm check`。
 - **禁止**对任何真实票执行 `create`、`update`、`comment add`、`label add/remove`、`status`。
 - 用只读 JSON 快照或临时 fixture 校验队列查询和判定逻辑；写操作在开发阶段标为未实测。
 - 只有用户明确要求分诊某批票时，才按第 2 步改这些票。

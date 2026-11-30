@@ -8,6 +8,7 @@
     "types:check": "tsc --noEmit"
   },
   "dependencies": {
+    "@sigo/access": "workspace:*",
     "@sigo/companion": "workspace:*",
     "@sigo/environment": "workspace:*",
     "vite": "8.3.8",

@@ -69,7 +69,7 @@ git ls-files <路径>
 逐票核对：
 
 ```sh
-multica issue get <ID> --output json
+node tooling/ticket/cli.mjs show <ID>
 git ls-files <票面引用的路径>
 git status --short
 ```

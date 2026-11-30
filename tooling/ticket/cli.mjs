@@ -2,6 +2,7 @@
 // Sigo 票务 CLI：单票生命周期 + 流水线状态。tracker 写操作、git 合入、状态推进都在这里，agent 只做判断。
 //
 //   check                                   跑整份质量门并按代码树记录结果（pnpm check:full 即此命令）
+//   show    <ID>                            只读一张票（自动解析 sigo 工作区），stdout 为 JSON
 //   start   <ID> [--here] [--dry-run]       核前置 → 建/复用 worktree feat/sigo-<n> → in_progress → 证据模板；stdout 只有检出路径
 //   close   <ID> [--in-review | --blocked <原因>] [--dry-run]
 //                                           核提交、check 记录、证据 → 勾验收框 → 证据评论 → 状态 → 放行流水线 → 复核
@@ -28,6 +29,7 @@ import { createTracker } from "./tracker.mjs";
 
 const USAGE = `用法：
   ticket check
+  ticket show <ID>
   ticket start <ID> [--here] [--dry-run]
   ticket close <ID> [--in-review | --blocked <原因>] [--dry-run]
   ticket audit <ID>
@@ -39,13 +41,14 @@ const USAGE = `用法：
 
 const FLAGS = {
   check: { bool: [], value: [] },
+  show: { bool: [], value: [] },
   start: { bool: ["--here", "--dry-run"], value: [] },
   close: { bool: ["--in-review", "--dry-run"], value: ["--blocked"] },
   audit: { bool: [], value: [] },
   land: { bool: [], value: ["--branch"] },
   cleanup: { bool: [], value: ["--branch"] },
 };
-const ARITY = { check: 0, start: 1, close: 1, audit: 1, land: 1, cleanup: 1 };
+const ARITY = { check: 0, show: 1, start: 1, close: 1, audit: 1, land: 1, cleanup: 1 };
 
 /** argv → { command, id, flags, values } 或 { error }。pipeline 子命令原样交给 runPipeline。 */
 export function parseArgs(argv) {
@@ -143,6 +146,9 @@ export function main(argv, { cwd = process.cwd(), tracker, out, err } = {}) {
     switch (args.command) {
       case "check":
         return runCheck(cwd);
+      case "show":
+        write(`${JSON.stringify(trackerOf().get(args.id), null, 2)}\n`);
+        return 0;
       case "start":
         write(
           `${start(args.id, {

@@ -77,7 +77,7 @@ test -n "$WEB"
 
 ## 质量门
 
-以根 `package.json` 为准：`pnpm check` 是格式、lint、类型、构建与单测的快档，不含 Playwright；相关场景可单独运行 `pnpm exec playwright test --config tooling/tests/playwright.config.ts <spec>`。`pnpm check:full` 加全量 Playwright，并由票务工具排队记录代码树；收票、合入与推送只认该记录。
+以根 `package.json` 为准：`pnpm check` 是格式、lint、类型、构建与单测的快档，不含 Playwright；相关场景可单独运行 `pnpm exec playwright test --config tooling/tests/playwright.config.ts <spec>`。全量 Web e2e 由 CI 的 `e2e` job 跑；本地日常不主动跑 `pnpm check:full`。`pnpm check:full` 仍可在需要本地复现整轮时使用，并由票务工具排队记录代码树；收票、合入与推送的现有闸口仍按票务工具执行。
 
 质量门、真实 core 与原生设备实测分别报告；单测／夹具通过不能替代原生界面、系统输入法或真实协议验收。移动端设备操作使用 agent-device 不代表这些操作已加入 CI。
 

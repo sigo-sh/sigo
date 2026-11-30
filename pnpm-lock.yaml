@@ -798,6 +798,9 @@ importers:
 
   tooling/dev:
     dependencies:
+      '@sigo/access':
+        specifier: workspace:*
+        version: link:../../contexts/access
       '@sigo/companion':
         specifier: workspace:*
         version: link:../../apps/companion

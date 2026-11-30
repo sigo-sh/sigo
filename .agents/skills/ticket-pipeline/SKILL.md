@@ -13,7 +13,7 @@ disable-model-invocation: true
 ## 0. 实现 worktree
 
 ```sh
-multica issue get <PARENT> --output json
+$T show <PARENT>
 bash .agents/skills/worktree/worktree-manager.sh list
 bash .agents/skills/worktree/worktree-manager.sh create feat/sigo-<n>-pipeline main   # 已有就复用
 cd <脚本最后一行输出的绝对路径>
@@ -30,7 +30,7 @@ pnpm install --frozen-lockfile
 $T pipeline plan <PARENT>
 ```
 
-它从 Multica 读子票，按 stage 与票号排序，给出 tracker 判定（ready / waiting / triage / blocked / review / done），并在首次运行时记下 base（当前 HEAD）。票面「阻塞于」引用父票之外的票：先 `multica issue get` 核实它是 `done` / `cancelled` / `in_review`，再 `$T pipeline plan <PARENT> --resolved SIGO-<x>`。
+它从 Multica 读子票，按 stage 与票号排序，给出 tracker 判定（ready / waiting / triage / blocked / review / done），并在首次运行时记下 base（当前 HEAD）。票面「阻塞于」引用父票之外的票：先 `$T show` 核实它是 `done` / `cancelled` / `in_review`，再 `$T pipeline plan <PARENT> --resolved SIGO-<x>`。
 
 然后逐张定两件事，用 `$T pipeline set <PARENT> <ID> key=value` 写进状态：
 
