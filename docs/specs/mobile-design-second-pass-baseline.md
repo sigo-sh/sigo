@@ -1,0 +1,34 @@
+# 移动端第二批画板基准（SIGO-217）
+
+本次核对以 `b94e8396` 为基线。首页原生标签迁移 `5c7345a2` 已合入，入口是 `apps/mobile/src/ui/patterns/home-tab-bar/HomeTabBar.tsx#HomeTabBar`，iOS 采用系统玻璃和 SF Symbols，Android 采用原生 Material 3。旧画板的自定义底栏以[设计决策 0018](../design/decisions/0018-platform-visual-style.md)为准。iPad 宽屏继续走双栏，电脑 → Space 导航沿用 SIGO-201，底色、选中行和 Spaces 固定占高交由 SIGO-222 收敛。无电脑页的下载分享依赖可用的电脑下载与分发链路。
+
+SIGO-135 的规格导出提交 `beec3d5d`、重导提交 `0671c58e` 和开工基线均无本批 PNG 或 `shots.json` 记录。下表的版本是当前规格记录的画板源码哈希。画布可打开并渲染，但当前会话只有「可查看」权限，状态切换与导出控件均不可用。参考图每行等待 SIGO-135 的有效导出，即由有权限的会话在匹配版本的画布中按状态截图，再按[现有流程](../design/export/README.md)登记。以下各行均未做视觉对照。
+
+实现证据栏是已有原生截图。209 路径相对于 SIGO-209 归档的 `shots/`，原生 tabs 路径相对于首页原生导航迁移的 `.scratch/liquid-glass/`。归档截图来自各自验收环境，尺寸和提交以各自记录为准。
+
+| 画板（源码 SHA-256 前缀）            | 平台    | 状态          | 主题  | 画板尺寸（逻辑尺寸，2× 输出像素） | 代码入口                                                             | 待导出参考图（SIGO-135）                                 | 已归档的实现截图                                    |
+| ------------------------------------ | ------- | ------------- | ----- | --------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------- |
+| IOSInbox `0ab3c3ac4849876c`          | ios     | handoff=true  | dark  | 390×844，780×1688                 | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)          | `docs/design/export/IOSInbox/handoff-true.dark.png`      | 待取图                                              |
+| IOSInbox `0ab3c3ac4849876c`          | ios     | handoff=true  | light | 390×844，780×1688                 | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)          | `docs/design/export/IOSInbox/handoff-true.light.png`     | 待取图                                              |
+| IOSInbox `0ab3c3ac4849876c`          | ios     | handoff=false | dark  | 390×844，780×1688                 | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)          | `docs/design/export/IOSInbox/handoff-false.dark.png`     | 原生 tabs · ios-inbox-dark.png                      |
+| IOSInbox `0ab3c3ac4849876c`          | ios     | handoff=false | light | 390×844，780×1688                 | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)          | `docs/design/export/IOSInbox/handoff-false.light.png`    | 原生 tabs · ios-inbox-light.png                     |
+| AndroidInbox `e92406f17ac712fa`      | android | 默认          | dark  | 412×915，824×1830                 | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)          | `docs/design/export/AndroidInbox/default.dark.png`       | 原生 tabs · android-inbox-bottom-dark.png（仅底部） |
+| AndroidInbox `e92406f17ac712fa`      | android | 默认          | light | 412×915，824×1830                 | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)          | `docs/design/export/AndroidInbox/default.light.png`      | 原生 tabs · android-inbox-light.png                 |
+| IOSQuickReply `4ad4b637b5a14336`     | ios     | 默认          | dark  | 390×844，780×1688                 | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)            | `docs/design/export/IOSQuickReply/default.dark.png`      | 209 · ios/quick-reply-dark.png                      |
+| IOSQuickReply `4ad4b637b5a14336`     | ios     | 默认          | light | 390×844，780×1688                 | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)            | `docs/design/export/IOSQuickReply/default.light.png`     | 209 · ios/quick-reply-light.png                     |
+| IOSTerminal `279f87794d2a4572`       | ios     | mode=observe  | dark  | 390×844，780×1688                 | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)      | `docs/design/export/IOSTerminal/mode-observe.dark.png`   | 209 · ios/terminal-observe-dark.png                 |
+| IOSTerminal `279f87794d2a4572`       | ios     | mode=observe  | light | 390×844，780×1688                 | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)      | `docs/design/export/IOSTerminal/mode-observe.light.png`  | 209 · ios/terminal-observe-light.png                |
+| IOSTerminal `279f87794d2a4572`       | ios     | mode=control  | dark  | 390×844，780×1688                 | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)      | `docs/design/export/IOSTerminal/mode-control.dark.png`   | 209 · ios/terminal-control-dark.png                 |
+| IOSTerminal `279f87794d2a4572`       | ios     | mode=control  | light | 390×844，780×1688                 | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)      | `docs/design/export/IOSTerminal/mode-control.light.png`  | 209 · ios/terminal-control-light.png                |
+| IOSStateOffline `7c00080a0896bf46`   | ios     | 默认          | dark  | 390×844，780×1688                 | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)          | `docs/design/export/IOSStateOffline/default.dark.png`    | 209 · ios/offline-dark.png                          |
+| IOSStateOffline `7c00080a0896bf46`   | ios     | 默认          | light | 390×844，780×1688                 | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)          | `docs/design/export/IOSStateOffline/default.light.png`   | 209 · ios/offline-light.png                         |
+| IOSStateNoMachine `91c9fe3557f57aaa` | ios     | 默认          | dark  | 390×844，780×1688                 | [ComputersScreen](../../apps/mobile/src/account/account-screens.tsx) | `docs/design/export/IOSStateNoMachine/default.dark.png`  | 待取图                                              |
+| IOSStateNoMachine `91c9fe3557f57aaa` | ios     | 默认          | light | 390×844，780×1688                 | [ComputersScreen](../../apps/mobile/src/account/account-screens.tsx) | `docs/design/export/IOSStateNoMachine/default.light.png` | 待取图                                              |
+| IPadSplit `66a4989ade656cde`         | ipad    | 默认          | dark  | 1180×820，2360×1640               | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)            | `docs/design/export/IPadSplit/default.dark.png`          | 209 · ipad/ipad-split-dark.png                      |
+| IPadSplit `66a4989ade656cde`         | ipad    | 默认          | light | 1180×820，2360×1640               | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)            | `docs/design/export/IPadSplit/default.light.png`         | 209 · ipad/ipad-split-light.png                     |
+
+快速回复常用五键和横向视口提示是现有画板状态内的实现变化。离线分组还需在 SIGO-221、SIGO-223 验证多台离线电脑、同屏在线与离线和首次打开离线终端。iPad 收敛还需覆盖展开、收起与短、长列表。画板当前没有为这些变体定义独立状态轴，因此它们没有单独的参考 PNG。
+
+## 可访问性
+
+SIGO-209 的原生 Gallery 已检查 RequestCard、SummaryCard、ChatComposer 和 TerminalKeyBar 的读屏标签、阅读顺序、命中区与放大字体。静态核对显示当前快速回复的按键、发送和关闭仍声明可访问性标签，无电脑页保留「复制命令」标签、短码按钮角色和上线状态通知。新一轮 VoiceOver / TalkBack 的页面焦点遍历、各状态的最大字号与实际命中区由后续定向验收补齐。
