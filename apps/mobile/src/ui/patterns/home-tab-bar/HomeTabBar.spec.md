@@ -4,7 +4,7 @@ component: apps/mobile/src/ui/patterns/home-tab-bar/HomeTabBar.tsx#HomeTabBar
 
 # HomeTabBar 首页原生标签导航
 
-Inbox / Spaces 的页面容器和底部标签栏，按[设计决策 0018](../../../../../../../docs/design/decisions/0018-platform-visual-style.md)对齐 Sigla 的 NativeTabs。
+Inbox / Spaces 的页面容器和底部标签栏，按[设计决策 0018](../../../../../../docs/design/decisions/0018-platform-visual-style.md)对齐 Sigla 的 NativeTabs。
 
 ## 结构
 
