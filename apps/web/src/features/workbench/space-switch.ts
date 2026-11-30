@@ -165,14 +165,13 @@ export class SpaceSwitch {
 }
 
 export function spaceSwitchMode() {
+  if (typeof document.startViewTransition !== "function") return undefined;
   try {
     const mode = localStorage.getItem("sigo:debug:space-switch");
-    return (mode === "canvas" || mode === "canvas-hot") &&
-      typeof document.startViewTransition === "function"
-      ? mode
-      : undefined;
+    if (mode === null) return "canvas-hot";
+    return mode === "canvas" || mode === "canvas-hot" ? mode : undefined;
   } catch {
-    return undefined;
+    return "canvas-hot";
   }
 }
 

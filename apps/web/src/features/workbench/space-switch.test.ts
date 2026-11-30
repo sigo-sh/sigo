@@ -1,8 +1,37 @@
 import { MAX_TERMINAL_INPUT_BYTES } from "@sigo/terminals/contract";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { SceneInput } from "./scene-input.ts";
-import { SpaceSwitch } from "./space-switch.ts";
+import { SpaceSwitch, spaceSwitchMode } from "./space-switch.ts";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("支持整窗交接时首次启动默认启用热切，显式关闭后仍可回退", () => {
+  vi.stubGlobal("document", { startViewTransition: vi.fn() });
+  const getItem = vi.fn((): string | null => null);
+  vi.stubGlobal("localStorage", { getItem });
+  expect(spaceSwitchMode()).toBe("canvas-hot");
+  getItem.mockReturnValue("off");
+  expect(spaceSwitchMode()).toBeUndefined();
+  getItem.mockReturnValue("canvas");
+  expect(spaceSwitchMode()).toBe("canvas");
+  getItem.mockReturnValue("canvas-hot");
+  expect(spaceSwitchMode()).toBe("canvas-hot");
+  getItem.mockReturnValue("unknown");
+  expect(spaceSwitchMode()).toBeUndefined();
+});
+
+it("存储不可读时仍使用默认交接；浏览器缺少能力时关闭", () => {
+  vi.stubGlobal("document", { startViewTransition: vi.fn() });
+  vi.stubGlobal("localStorage", {
+    getItem: () => {
+      throw new Error("存储不可用");
+    },
+  });
+  expect(spaceSwitchMode()).toBe("canvas-hot");
+  vi.stubGlobal("document", {});
+  expect(spaceSwitchMode()).toBeUndefined();
+});
 
 it("替换准备中的目标后，迟到的绘制回执不能改变当前 Space", () => {
   const handoff = new SpaceSwitch();
