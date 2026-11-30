@@ -57,12 +57,40 @@ function link() {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const hostHello = {
+  kind: "hello",
+  protocol: 2,
+  host: {
+    version: "0.1.0",
+    ghostty: { version: "1", commit: "c".repeat(40), libVersion: "1", optimize: "ReleaseFast" },
+  },
+} as const;
+const greeting = encodeRemoteRecord(hostHello);
 
 describe("远程 Host 通道的 Worker 一侧（SIGO-189）", () => {
+  it("旧 Companion 的真实格式 hello 立即拒绝，不开放端口或上行写入", async () => {
+    const { posted, subject } = link();
+    const link$ = connection();
+    const running = subject.start(async () => link$.value);
+    await settle();
+    expect(posted).toEqual([]);
+    const old = Buffer.from(encodeRemoteRecord(hostHello));
+    old[old.indexOf('"protocol":2') + '"protocol":'.length] = 49;
+    link$.push(old);
+    link$.push(undefined);
+    await running;
+    subject.request({ kind: "take", id, cols: 80, rows: 24, takeId: 41 });
+    expect(posted.map(({ message }) => message)).toEqual([{ sigo: "screen-failed", status: 426 }]);
+    expect(link$.sent).toEqual([]);
+    expect(link$.closed()).toBe(true);
+  });
+
   it("连上后报会话；下行记录还原成端口消息，帧以转移方式交出；ready 带上累计收到的字节", async () => {
     const { posted, subject } = link();
     const link$ = connection();
     void subject.start(async () => link$.value);
+    link$.push(greeting);
+    await settle();
     await settle();
     expect(posted[0]?.message).toEqual({ sigo: "screen-opened", session: "s2" });
 
@@ -82,7 +110,7 @@ describe("远程 Host 通道的 Worker 一侧（SIGO-189）", () => {
         channel,
         messages: [
           { kind: "subscribe", id, coreId: "c", address: "t1", paced: true },
-          { kind: "ready", id, received: record.length },
+          { kind: "ready", id, received: greeting.length + record.length },
         ],
       },
     ]);
@@ -92,6 +120,8 @@ describe("远程 Host 通道的 Worker 一侧（SIGO-189）", () => {
     const { subject } = link();
     const link$ = connection();
     void subject.start(async () => link$.value);
+    link$.push(greeting);
+    await settle();
     await settle();
     const data = new Uint8Array(5000).fill(65);
     subject.request({ kind: "input", id, seq: 3, data: data.buffer });
@@ -117,16 +147,19 @@ describe("远程 Host 通道的 Worker 一侧（SIGO-189）", () => {
     const { subject } = link();
     const link$ = connection();
     void subject.start(async () => link$.value);
+    link$.push(greeting);
     await settle();
-    subject.request({ kind: "take", id, cols: -1, rows: 24 });
+    await settle();
+    subject.request({ kind: "take", id, cols: -1, rows: 24, takeId: 41 });
     subject.request({ kind: "resize", id, cols: "80", rows: 24 });
     subject.request({ kind: "subscribe", id });
     subject.request({ kind: "shutdown", id });
     subject.request({ kind: "take", id, cols: 80, rows: 24 });
+    subject.request({ kind: "take", id, cols: 80, rows: 24, takeId: 41 });
     await settle();
     await settle();
     const messages = link$.sent.flatMap((update) => (update as { messages: unknown[] }).messages);
-    expect(messages).toEqual([{ kind: "take", id, cols: 80, rows: 24 }]);
+    expect(messages).toEqual([{ kind: "take", id, cols: 80, rows: 24, takeId: 41 }]);
   });
 
   it("回复不是 200 时报失败（页面报「终端 Host 不可用」）；下行结束时报通道关闭", async () => {

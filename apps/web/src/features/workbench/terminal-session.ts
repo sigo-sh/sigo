@@ -11,7 +11,7 @@ import {
   terminalEvents,
   type EnvironmentClient,
 } from "../environment/environment-api.ts";
-import { remoteScreenPort } from "../environment/screen-channel.ts";
+import { remoteScreenPort, TerminalScreenProtocolError } from "../environment/screen-channel.ts";
 import { TerminalObservationError } from "../environment/terminal-observation-channel.ts";
 import {
   readViewportPreference,
@@ -379,7 +379,11 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   void observe(hostElement).catch((error: unknown) => {
     if (signal.aborted) return;
     // 终端 Host 或渲染器不可用（没有原生模块、浏览器没有 WebGPU/WebGL2 等）：说清原因，不让人以为是电脑离线。
-    if (error instanceof TerminalHostUnavailable || error instanceof TerminalRendererUnavailable)
+    if (
+      error instanceof TerminalHostUnavailable ||
+      error instanceof TerminalRendererUnavailable ||
+      error instanceof TerminalScreenProtocolError
+    )
       ports.setError(error.message);
     if (!viewer.visible) expireHidden();
     if (

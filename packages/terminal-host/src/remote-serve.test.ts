@@ -40,7 +40,7 @@ function fakeHost() {
         requestHistory: (first, count) => calls.push(`history ${first} ${count}`),
         cell: (width, height) => calls.push(`cell ${width} ${height}`),
         stats: () => ({ bytesIn: 0, batches: 0, frames: 0, bytesOut: 0, maxFrame: 0, maxBatch: 0 }),
-        take: (cols, rows) => calls.push(["take", cols, rows]),
+        take: (cols, rows, takeId) => calls.push(["take", cols, rows, takeId]),
         input: (seq, bytes) => calls.push(["input", seq, new TextDecoder().decode(bytes)]),
         key: (seq, event) => calls.push(["key", seq, event.code]),
         mouse: (seq) => calls.push(["mouse", seq]),
@@ -102,7 +102,7 @@ describe("远程 Host 通道（SIGO-189）", () => {
     const remote = serveRemoteTerminalHost(host);
     const down = downstream(remote.body);
     await until(() => down.messages.length === 1);
-    expect(down.messages[0]).toMatchObject({ kind: "hello", protocol: 1 });
+    expect(down.messages[0]).toMatchObject({ kind: "hello", protocol: 2 });
 
     remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1", history: true }]);
     await until(() => subscriptions.length === 1);
@@ -151,7 +151,7 @@ describe("远程 Host 通道（SIGO-189）", () => {
     const subscription = subscriptions[0];
     if (!subscription) throw new Error("missing subscription");
     remote.deliver([
-      { kind: "take", id, cols: 80, rows: 24 },
+      { kind: "take", id, cols: 80, rows: 24, takeId: 41 },
       { kind: "input", id, seq: 0, data: "aGk=" },
       { kind: "pause", id },
     ]);
@@ -159,14 +159,14 @@ describe("远程 Host 通道（SIGO-189）", () => {
     expect(subscription.calls).toEqual(["pause"]);
     await until(() => down.messages.length >= 3);
     expect(down.messages.slice(1)).toEqual([
-      { kind: "control", id, state: "unavailable" },
+      { kind: "control", id, state: "unavailable", takeId: 41 },
       { kind: "unsent", id, seq: 0 },
     ]);
 
     held = true;
     // 长输入拆段：最后一段到了才整段写给 Host。
     remote.deliver([
-      { kind: "take", id, cols: 100, rows: 30 },
+      { kind: "take", id, cols: 100, rows: 30, takeId: 41 },
       { kind: "input", id, seq: 1, data: "aGVs", more: true },
       { kind: "input", id, seq: 1, data: "bG8=" },
       { kind: "key", id, seq: 2, event: { action: "press", code: "KeyA", mods: 0, text: "a" } },
@@ -174,7 +174,7 @@ describe("远程 Host 通道（SIGO-189）", () => {
     ]);
     await until(() => subscription.calls.includes("release"));
     expect(subscription.calls.slice(1)).toEqual([
-      ["take", 100, 30],
+      ["take", 100, 30, 41],
       ["input", 1, "hello"],
       ["key", 2, "KeyA"],
       "release",
@@ -205,7 +205,7 @@ describe("远程 Host 通道（SIGO-189）", () => {
     const subscription = subscriptions[0];
     if (!subscription) throw new Error("missing subscription");
     remote.deliver([
-      { kind: "take", id, cols: 90, rows: 20 },
+      { kind: "take", id, cols: 90, rows: 20, takeId: 41 },
       { kind: "input", id, seq: 0, data: "YQ==" },
     ]);
     await new Promise((resolve) => setTimeout(resolve, 60));
@@ -214,7 +214,7 @@ describe("远程 Host 通道（SIGO-189）", () => {
     remote.deliver([{ kind: "input", id, seq: 1, data: "Yg==" }]);
     await until(() => subscription.calls.length === 3);
     expect(subscription.calls).toEqual([
-      ["take", 90, 20],
+      ["take", 90, 20, 41],
       ["input", 0, "a"],
       ["input", 1, "b"],
     ]);

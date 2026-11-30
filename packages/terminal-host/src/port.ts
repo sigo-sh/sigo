@@ -103,6 +103,7 @@ export function serveTerminalHostPort(
               kind: "control",
               id,
               state: event.state,
+              takeId: event.takeId,
               ...(event.automaticInput !== undefined && { automaticInput: event.automaticInput }),
             });
           case "written":
@@ -177,7 +178,7 @@ export function serveTerminalHostPort(
     }
     switch (message.kind) {
       case "take":
-        return observation.take(message.cols, message.rows);
+        return observation.take(message.cols, message.rows, message.takeId);
       case "input":
         return observation.input(message.seq, new Uint8Array(message.data));
       // SIGO-186：语义化按键与鼠标事件，由原生订阅按它那份 VT 此刻的模式编码后写出。

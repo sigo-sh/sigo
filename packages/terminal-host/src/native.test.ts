@@ -48,7 +48,7 @@ function currentDiffer() {
 /** 替身 require：记下加载了哪个文件，返回给定的原生导出。 */
 function fakeRequire(
   exports: unknown = {
-    hostInfo: () => info,
+    hostInfo: () => ({ ...info, protocol: 2 }),
     observeTerminal: () => ({ close() {} }),
     ScreenDiffer: currentDiffer(),
   },
@@ -64,6 +64,20 @@ function fakeRequire(
 }
 
 describe("加载终端 Host 原生模块", () => {
+  it("v1 原生模块即使有旧键鼠能力也不能作为 v2 Host 打开", () => {
+    const root = packageRoot({ prebuilt: true });
+    const old = fakeRequire({
+      hostInfo: () => info,
+      observeTerminal: () => ({ close() {} }),
+      ScreenDiffer: currentDiffer(),
+    });
+    for (const env of [{}, { SIGO_TERMINAL_HOST_NATIVE: "/opt/v1-host.node" }]) {
+      const host = loadTerminalHost({ root, target: "darwin-arm64", env, ...old });
+      expect(host.kind).toBe("unavailable");
+      expect(host.kind === "unavailable" && host.reason).toContain("原生模块协议版本不匹配");
+    }
+  });
+
   it("没有本地构建时用本平台的预编译包", () => {
     const root = packageRoot({ prebuilt: true });
     const native = fakeRequire();

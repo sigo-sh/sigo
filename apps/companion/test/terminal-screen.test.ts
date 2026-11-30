@@ -128,17 +128,53 @@ function records(body: ReadableStream<Uint8Array>) {
   return { messages, done: () => done };
 }
 
+test("旧缓存 Web 缺版本或仍请求 v1 时无远程通道可写，v2 通道也拒绝旧 take", async () => {
+  const { host, subscribed } = fakeHost();
+  const options = setup(host);
+  const device = session("scope-1");
+  for (const body of [{ channel }, { channel, protocol: 1 }]) {
+    const refused = await call(options, device.access, "/api/terminal/screen", body);
+    await refused.body?.cancel();
+    expect(refused.status).toBe(426);
+  }
+  const noChannel = await call(options, device.access, "/api/terminal/screen/update", {
+    channel,
+    messages: [{ kind: "subscribe", id, coreId: "core-1", address: "t1" }],
+  });
+  expect(noChannel.status).toBe(404);
+  expect(subscribed).toEqual([]);
+
+  const current = await call(options, device.access, "/api/terminal/screen", {
+    channel,
+    protocol: 2,
+  });
+  try {
+    expect(current.status).toBe(200);
+    const oldTake = await call(options, device.access, "/api/terminal/screen/update", {
+      channel,
+      messages: [{ kind: "take", id, cols: 80, rows: 24 }],
+    });
+    expect(oldTake.status).toBe(400);
+  } finally {
+    await current.body?.cancel();
+    device.end();
+  }
+});
+
 test("开通道先收到握手；同一会话送来的订阅按 Companion 的 core socket 接上 Host，帧随下行流送到", async () => {
   const { host, subscribed } = fakeHost();
   const options = setup(host);
   const device = session("scope-1");
-  const opened = await call(options, device.access, "/api/terminal/screen", { channel });
+  const opened = await call(options, device.access, "/api/terminal/screen", {
+    channel,
+    protocol: 2,
+  });
   expect(opened.status).toBe(200);
   expect(opened.headers.get("content-type")).toBe("application/octet-stream");
   if (!opened.body) throw new Error("missing body");
   const down = records(opened.body);
   await expect.poll(() => down.messages.length).toBe(1);
-  expect(down.messages[0]).toMatchObject({ kind: "hello" });
+  expect(down.messages[0]).toMatchObject({ kind: "hello", protocol: 2 });
 
   const update = await call(options, device.access, "/api/terminal/screen/update", {
     channel,
@@ -154,7 +190,10 @@ test("别的访问会话碰不到这条通道；会话失效时通道结束、�
   const { host, closed } = fakeHost();
   const options = setup(host);
   const device = session("scope-1");
-  const opened = await call(options, device.access, "/api/terminal/screen", { channel });
+  const opened = await call(options, device.access, "/api/terminal/screen", {
+    channel,
+    protocol: 2,
+  });
   if (!opened.body) throw new Error("missing body");
   const down = records(opened.body);
   await call(options, device.access, "/api/terminal/screen/update", {
@@ -179,12 +218,14 @@ test("受信设备没有持钥证明打不开；Host 加载不了时回 503，�
   const options = setup(host);
   const refused = await call(options, session("scope-1", "bad").access, "/api/terminal/screen", {
     channel,
+    protocol: 2,
   });
   expect(refused.status).toBe(403);
 
   const missing = setup({ kind: "unavailable", reason: "没有原生模块" });
   const unavailable = await call(missing, session("scope-1").access, "/api/terminal/screen", {
     channel,
+    protocol: 2,
   });
   expect(unavailable.status).toBe(503);
   expect(await unavailable.json()).toEqual({ error: "terminal_host_unavailable" });
@@ -252,7 +293,10 @@ test("受信设备以 delegated 接管后，远程通道上的接管与输入才
     text.split("\n").find((line) => line.includes('"control"')) ?? "{}",
   ) as { streamId: string; generation: string };
 
-  const opened = await call(options, device.access, "/api/terminal/screen", { channel });
+  const opened = await call(options, device.access, "/api/terminal/screen", {
+    channel,
+    protocol: 2,
+  });
   if (!opened.body) throw new Error("missing body");
   records(opened.body);
   const send = (messages: object[]) =>
@@ -269,7 +313,7 @@ test("受信设备以 delegated 接管后，远程通道上的接管与输入才
   });
   expect(taken.status).toBe(200);
   await send([
-    { kind: "take", id, cols: 100, rows: 30 },
+    { kind: "take", id, cols: 100, rows: 30, takeId: 41 },
     { kind: "input", id, seq: 1, data: "eWVz" },
   ]);
   await expect

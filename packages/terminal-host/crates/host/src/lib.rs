@@ -37,6 +37,8 @@ pub struct GhosttyInfo {
 pub struct HostInfo {
     /// Host 的版本（Cargo 工作区版本）。
     pub version: String,
+    /// 原生回调和请求实现的端口契约，须和加载器一致。
+    pub protocol: u32,
     pub ghostty: GhosttyInfo,
 }
 
@@ -46,6 +48,7 @@ pub fn host_info() -> HostInfo {
     let build = vt::build_info();
     HostInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
+        protocol: 2,
         ghostty: GhosttyInfo {
             version: vt::GHOSTTY_VERSION.to_owned(),
             commit: vt::COMMIT.to_owned(),
@@ -154,6 +157,7 @@ pub struct TerminalHostEvent {
     pub frame: Option<Buffer>,
     pub end: Option<String>,
     pub control: Option<String>,
+    pub take_id: Option<u32>,
     pub automatic_input: Option<bool>,
     pub written: Option<u32>,
     pub at: Option<f64>,
@@ -166,6 +170,7 @@ impl TerminalHostEvent {
             frame: None,
             end: None,
             control: None,
+            take_id: None,
             automatic_input: None,
             written: None,
             at: None,
@@ -177,11 +182,18 @@ impl TerminalHostEvent {
         use control::ControlEvent;
         let mut message = TerminalHostEvent::empty();
         match event {
-            ControlEvent::Active { automatic_input } => {
+            ControlEvent::Active {
+                automatic_input,
+                take_id,
+            } => {
                 message.control = Some("active".to_owned());
                 message.automatic_input = Some(automatic_input);
+                message.take_id = Some(take_id);
             }
-            ControlEvent::Ended(end) => message.control = Some(end.as_str().to_owned()),
+            ControlEvent::Ended { end, take_id } => {
+                message.control = Some(end.as_str().to_owned());
+                message.take_id = Some(take_id);
+            }
             ControlEvent::Written { seq, at } => {
                 message.written = Some(seq);
                 message.at = Some(at);
@@ -245,8 +257,8 @@ impl Observation {
 
     /// 接管（SIGO-180）：在同一条 core 连接上以本窗格网格 attach active 通道（已接管时只改尺寸）。
     #[napi]
-    pub fn take(&self, cols: u16, rows: u16) {
-        self.control.take(cols, rows);
+    pub fn take(&self, cols: u16, rows: u16, take_id: u32) {
+        self.control.take(cols, rows, take_id);
     }
 
     /// 写一段输入（SIGO-180）；结果以 `written` / `unsent` 事件按 `seq` 报回。

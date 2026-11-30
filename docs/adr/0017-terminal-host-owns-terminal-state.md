@@ -11,7 +11,7 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **构建**：`packages/terminal-host` 是 Cargo 工作区。`crates/ghostty-vt` 用 Zig 0.16 从 `ghostty.json` 锁定的提交编出 libghostty-vt 静态库（`-Demit-lib-vt -Doptimize=ReleaseFast -Dcpu=baseline`，参数照搬 herdr-core，不打补丁）；源码包按 sha256 校验，`build.rs` 核对提交标记，拿错版本就失败。`crates/host` 经 napi-rs 编成 `.node`。升级 Ghostty 只改 `ghostty.json`，跟随 herdr-core 的 `vendor/ghostty` 子模块。
 - **桌面进程**：Host 在独立的 Electron utility process（`Sigo Terminal Host`）里运行，不与托管 Companion 合并：原生模块崩溃不带走 Companion，开发模式（不托管 Companion）也照常有 Host。
 - **端口交接**：页面每次加载经 preload 向主进程要一条端口，主进程新建一对 `MessagePortMain`，一头随 `connect` 消息交给 Host 进程，一头经 `webContents.postMessage` 交给 preload，preload 用 `window.postMessage` 转进页面（contextBridge 传不了 MessagePort）。主进程之后不经手任何终端数据。端口上的首条消息是握手：Host 版本与链接进来的 Ghostty（版本、提交、库自报版本与优化档），或原生模块不可用的原因。
-- **线上结构**：控制消息是结构化克隆的普通对象，由 `@sigo/terminal-host/contract` 的 schema 校验；终端数据是二进制 ArrayBuffer，不经 JSON 或 base64。Electron 的 `MessagePortMain` 只能转移端口，帧按结构化克隆拷贝过去（一次 memcpy）。端口协议版本从 0（只有握手）起，SIGO-179 升到 1（订阅与差分帧 v1，见下节），本机与中继共用同一帧格式。
+- **线上结构**：控制消息是结构化克隆的普通对象，由 `@sigo/terminal-host/contract` 的 schema 校验；终端数据是二进制 ArrayBuffer，不经 JSON 或 base64。Electron 的 `MessagePortMain` 只能转移端口，帧按结构化克隆拷贝过去（一次 memcpy）。端口协议版本从 0（只有握手）起，SIGO-179 升到 1（订阅与差分帧 v1，见下节），本机与中继共用同一帧格式。SIGO-229 将端口协议升至 2，接管请求和状态携带同一 `takeId`。屏幕差分与 core 协议保持原版本。 Web 开通道时声明端口版本，Companion 对旧缓存页面的缺省版本或版本不符返回 426。Web 验证下行首条 Host 握手后才开放端口。发布时应成套更新工作台、Companion 和原生 Host。加载器校验 `hostInfo.protocol`，旧预编译包或 `SIGO_TERMINAL_HOST_NATIVE` 指向旧模块时显示 Host 不可用。
 - **预编译包不入库**：二进制按平台（mac arm64/x64、Linux x64、Windows x64）由 `terminal-host-prebuilds` 工作流编出、发布到 GitHub Release；仓库只提交 `prebuilds.json`（发布 tag、对应的 Ghostty 提交、各平台 sha256）。本机没有 Zig 时 `pnpm build` 按它下载并校验，放进被忽略的 `prebuilds/`；拿不到时 Host 在握手里报不可用，桌面其余功能照常，终端窗格报不可用（SIGO-183 起没有旧链路可退）。
 
 ## 端口协议 v1 与差分帧格式（SIGO-179）
@@ -69,7 +69,7 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 
 ## 输入与接管走端口（SIGO-180）
 
-**请求**（追加在 v1 上，旧消息不变，端口协议版本仍为 1）：`{kind:"take", id, cols, rows}` 以本窗格网格接管（已接管时只改尺寸）、`{kind:"input", id, seq, data: ArrayBuffer}` 写一段输入、`{kind:"resize", id, cols, rows}`、`{kind:"focus", id, focused}`、`{kind:"release", id}`；`id` 是订阅 id，`seq` 由渲染端递增。**消息**：`{kind:"control", id, state:"active"|"unavailable"|"lost", automaticInput?}`、`{kind:"written", id, seq, at}`（`at` 是 Host 写完 core socket 时的墙钟毫秒，按键延迟追踪的 `core` 点位）、`{kind:"unsent", id, seq}`。
+**请求**（端口协议 v2）：`{kind:"take", id, cols, rows, takeId}` 以本窗格网格接管（已接管时只改尺寸）、`{kind:"input", id, seq, data: ArrayBuffer}` 写一段输入、`{kind:"resize", id, cols, rows}`、`{kind:"focus", id, focused}`、`{kind:"release", id}`；`id` 是订阅 id，`seq` 由渲染端递增。同一订阅中的新一轮接管分配新的 `takeId`，已接管时再次校尺沿用当前值。放开后，迟来的旧状态不会确认新一轮接管。**消息**：`{kind:"control", id, takeId, state:"active"|"unavailable"|"lost", automaticInput?}`、`{kind:"written", id, seq, at}`（`at` 是 Host 写完 core socket 时的墙钟毫秒，按键延迟追踪的 `core` 点位）、`{kind:"unsent", id, seq}`。
 
 - **同一条 core 连接**：接管时在订阅那条连接的 channel 0 上再发一次 `terminal.attach`（`observe:false` + 网格，core 据此调整 PTY 尺寸），拿到 active 通道号前的输入、尺寸、焦点按序排队，回复一到原样冲出。所以渲染端「接管 + 这次按键」连着发，不等 Companion 的接管回执，也不另开连接。画面仍只从 observe 通道来；active 通道的输出只归还 credit。写由 Host 进程的 JS 线程直接做，读线程只处理回复、credit 与关流，两边经同一把锁写 socket，帧不交错。
 - **判断在工作台，执行在 Host**：隐式接管（ADR-0004）、获得注意即接管（ADR-0016）、后台保留不接管（ADR-0015）仍由渲染端按 Companion 推来的控制事件决定。渲染端在发 `take` 的同时向 Companion 发「委托接管」（`/api/terminal/control` 带 `delegated:true`，只认本机主人）：Companion 照常推进代次、记接管者、推在场投影、收回别处的持有，只是不自己开 active 流。别处接管（控制事件变成 `other` 或 `none`）时渲染端发 `release`；窗格隐藏时不放开，active 通道留着维持 PTY 尺寸（与 Companion 挂起租约同义），回到前台再接管只改尺寸。经 Sigo 的输入记录（Inbox「谁处理了」）由渲染端节流（每秒至多一次）报给 Companion。

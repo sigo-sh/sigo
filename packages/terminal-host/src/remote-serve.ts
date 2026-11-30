@@ -214,7 +214,8 @@ export function serveRemoteTerminalHost(
   function refusalOf(write: Write): TerminalHostMessage | undefined {
     if (write.kind === "input" || write.kind === "key" || write.kind === "mouse")
       return { kind: "unsent", id: write.id, seq: write.seq };
-    if (write.kind === "take") return { kind: "control", id: write.id, state: "unavailable" };
+    if (write.kind === "take")
+      return { kind: "control", id: write.id, state: "unavailable", takeId: write.takeId };
     return undefined;
   }
 

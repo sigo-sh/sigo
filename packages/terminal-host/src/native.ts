@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  TERMINAL_HOST_PROTOCOL,
   terminalControlStateSchema,
   terminalEndReasonSchema,
   terminalHostInfoSchema,
@@ -55,6 +56,7 @@ export type NativeTerminalEvent =
   | {
       readonly kind: "control";
       readonly state: TerminalControlState;
+      readonly takeId: number;
       readonly automaticInput?: boolean;
     }
   | { readonly kind: "written"; readonly seq: number; readonly at: number }
@@ -109,7 +111,7 @@ export interface NativeObservation {
   requestHistory(first: number, count: number): void;
   stats(): NativeObservationStats;
   /** 接管（SIGO-180）：同一条 core 连接上以这个网格 attach active 通道；已接管时只改尺寸。 */
-  take(cols: number, rows: number): void;
+  take(cols: number, rows: number, takeId: number): void;
   /** 写一段输入（SIGO-180），结果以 `written` / `unsent` 事件按 `seq` 报回。 */
   input(seq: number, bytes: Uint8Array): void;
   /**
@@ -213,11 +215,13 @@ function readEvent(event: unknown): NativeTerminalEvent {
     }
     if ("control" in event && event.control != null) {
       const state = terminalControlStateSchema.safeParse(event.control);
+      const takeId = "takeId" in event ? readSeq(event.takeId) : undefined;
       const automatic = "automaticInput" in event ? event.automaticInput : undefined;
-      if (state.success)
+      if (state.success && takeId !== undefined)
         return {
           kind: "control",
           state: state.data,
+          takeId,
           ...(typeof automatic === "boolean" && { automaticInput: automatic }),
         };
     }
@@ -240,8 +244,16 @@ function readNative(exports: unknown): { info: TerminalHostInfo; native: Termina
     throw new Error(
       "原生模块没有导出 observeTerminal / ScreenDiffer、键鼠编码或附加内容（版本过旧）",
     );
-  const info = terminalHostInfoSchema.safeParse(exports.hostInfo());
+  const rawInfo = exports.hostInfo();
+  const info = terminalHostInfoSchema.safeParse(rawInfo);
   if (!info.success) throw new Error(`原生模块报出的版本不合规：${info.error.message}`);
+  if (
+    typeof rawInfo !== "object" ||
+    rawInfo === null ||
+    !("protocol" in rawInfo) ||
+    rawInfo.protocol !== TERMINAL_HOST_PROTOCOL
+  )
+    throw new Error(`终端 Host 原生模块协议版本不匹配（需要 v${TERMINAL_HOST_PROTOCOL}）`);
   const { ScreenDiffer } = exports;
   return {
     info: info.data,

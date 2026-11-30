@@ -64,7 +64,8 @@ describe("跨 Host 端口的订阅", () => {
     const first = new FakePort();
     const ports = source(first);
     const callbacks = handlers();
-    subscribeAcrossHostPorts(ports.value, terminal, callbacks);
+    const subscription = subscribeAcrossHostPorts(ports.value, terminal, callbacks);
+    subscription.take({ cols: 80, rows: 24 });
     const oldId = first.subscriptionId;
 
     const second = new FakePort();
@@ -72,9 +73,10 @@ describe("跨 Host 端口的订阅", () => {
     expect(second.sent[0]).toMatchObject({ kind: "subscribe", ...terminal });
 
     // 旧端口上迟到的消息不再回调。
-    first.emit({ kind: "control", id: oldId, state: "active" });
+    first.emit({ kind: "control", id: oldId, state: "active", takeId: 0 });
     expect(callbacks.control).not.toHaveBeenCalledWith("active");
-    second.emit({ kind: "control", id: second.subscriptionId, state: "active" });
+    subscription.take({ cols: 80, rows: 24 });
+    second.emit({ kind: "control", id: second.subscriptionId, state: "active", takeId: 0 });
     expect(callbacks.control).toHaveBeenLastCalledWith("active");
   });
 

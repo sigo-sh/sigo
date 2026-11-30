@@ -6,7 +6,7 @@ import { receiveTerminalHostGreeting, subscribeTerminal } from "./client.ts";
 
 const hello = {
   kind: "hello",
-  protocol: 1,
+  protocol: 2,
   host: {
     version: "0.1.0",
     ghostty: {
@@ -228,6 +228,44 @@ describe("订阅的节拍、暂停与回看历史（SIGO-181）", () => {
 });
 
 describe("Host 订阅上的接管与输入", () => {
+  it("旧通道的 active 跨过下一次 take 时，不能确认尚在等待的这次接管", async () => {
+    const { port1, port2 } = channel();
+    const requests: { kind: string; id: string; takeId?: number }[] = [];
+    port2.on("message", (data: (typeof requests)[number]) => requests.push(data));
+    const states: string[] = [];
+    let barrier = false;
+    const subscription = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      {
+        frame: () => undefined,
+        end: () => undefined,
+        control: (state) => states.push(state),
+        written: () => (barrier = true),
+      },
+    );
+    subscription.take({ cols: 80, rows: 24 });
+    subscription.release();
+    subscription.take({ cols: 90, rows: 30 });
+    await until(() => requests.length === 4);
+    const first = requests[1]!;
+    const second = requests[3]!;
+    port2.postMessage({
+      kind: "control",
+      id: first.id,
+      state: "active",
+      takeId: first.takeId,
+    });
+    port2.postMessage({ kind: "control", id: first.id, takeId: first.takeId, state: "lost" });
+    port2.postMessage({ kind: "written", id: first.id, seq: 0, at: 1 });
+    await until(() => barrier);
+    expect(states).toEqual([]);
+    expect(first.takeId).not.toBe(second.takeId);
+    subscription.release();
+    await until(() => requests.length === 5);
+    expect(requests[4]?.kind).toBe("release");
+  });
+
   it("接管、输入、尺寸、焦点、放开按调用顺序上端口，输入带递增序号；结果按序号回调", async () => {
     const { port1, port2 } = channel();
     const requests: { kind: string; id: string; [key: string]: unknown }[] = [];
@@ -273,13 +311,11 @@ describe("Host 订阅上的接管与输入", () => {
       {},
     ]);
 
-    port2.postMessage({ kind: "control", id, state: "active", automaticInput: false });
     port2.postMessage({ kind: "written", id, seq: 0, at: 99.5 });
     port2.postMessage({ kind: "unsent", id: "other", seq: 1 });
     port2.postMessage({ kind: "unsent", id, seq: 1 });
-    await until(() => events.length === 3);
+    await until(() => events.length === 2);
     expect(events).toEqual([
-      ["control", "active"],
       ["written", 0, 99.5],
       ["unsent", 1],
     ]);
@@ -287,7 +323,7 @@ describe("Host 订阅上的接管与输入", () => {
     // 退订之后的输入不上端口，直接报没发出。
     subscription();
     expect(subscription.input(new TextEncoder().encode("z"))).toBe(2);
-    await until(() => events.length === 4);
+    await until(() => events.length === 3);
     expect(events.at(-1)).toEqual(["unsent", 2]);
   });
 

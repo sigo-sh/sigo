@@ -11,8 +11,9 @@ import { z } from "zod";
  * 端口协议版本。0 = 只有握手（SIGO-178）；1 = 订阅终端、屏幕差分帧 v1（SIGO-179，帧格式见 ADR-0017 与 `./frame.ts`）。
  * SIGO-181 在 1 上只追加：订阅选项 `paced` / `history`、请求 `ready` / `pause` / `resume` / `history`、历史帧（类型 4，
  * 只发给要了历史的订阅）。旧渲染端不发这些也收不到新帧，所以版本号不变。
+ * SIGO-229 升到 2：take 与接管状态带同一 takeId；帧格式保持 v1。
  */
-export const TERMINAL_HOST_PROTOCOL = 1 as const;
+export const TERMINAL_HOST_PROTOCOL = 2 as const;
 
 /** Host 自报的版本：Host 自己与链接进来的 Ghostty。 */
 export interface TerminalHostInfo {
@@ -71,6 +72,19 @@ export const MAX_TERMINAL_HOST_INPUT_BYTES: number = 64 * 1024;
 
 const gridPart: z.ZodNumber = z.number().int().min(1).max(65535);
 const inputSeq: z.ZodNumber = z.number().int().min(0).max(0xffffffff);
+export const terminalHostTakeSchema: z.ZodObject<{
+  kind: z.ZodLiteral<"take">;
+  id: z.ZodString;
+  cols: z.ZodNumber;
+  rows: z.ZodNumber;
+  takeId: z.ZodNumber;
+}> = z.object({
+  kind: z.literal("take"),
+  id: subscriptionId,
+  cols: gridPart,
+  rows: gridPart,
+  takeId: inputSeq,
+});
 
 /**
  * 修饰键位（SIGO-186，与 libghostty-vt `GhosttyMods` 同值）：按键与鼠标事件的 `mods` 按位或。
@@ -235,7 +249,7 @@ export type TerminalHostRequest =
       readonly first: number;
       readonly count: number;
     }
-  | { readonly kind: "take"; readonly id: string; readonly cols: number; readonly rows: number }
+  | Readonly<z.infer<typeof terminalHostTakeSchema>>
   | {
       readonly kind: "input";
       readonly id: string;
@@ -292,7 +306,7 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
       first: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
       count: z.number().int().positive().max(TERMINAL_HISTORY_PAGE_MAX),
     }),
-    z.object({ kind: z.literal("take"), id: subscriptionId, cols: gridPart, rows: gridPart }),
+    terminalHostTakeSchema,
     z.object({
       kind: z.literal("input"),
       id: subscriptionId,
@@ -363,6 +377,7 @@ export type TerminalHostMessage =
       readonly kind: "control";
       readonly id: string;
       readonly state: z.infer<typeof terminalControlStateSchema>;
+      readonly takeId: number;
       readonly automaticInput?: boolean | undefined;
     }
   /** 这段输入已写进 core 的 socket；`at` 是写完时的墙钟毫秒（按键延迟追踪的 `core` 点位）。 */
@@ -396,6 +411,7 @@ export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discr
       kind: z.literal("control"),
       id: subscriptionId,
       state: terminalControlStateSchema,
+      takeId: inputSeq,
       automaticInput: z.boolean().optional(),
     }),
     z.object({

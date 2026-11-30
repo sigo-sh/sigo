@@ -17,7 +17,7 @@ describe("远程记录（SIGO-189）", () => {
     const bytes = [
       encodeRemoteRecord({
         kind: "hello",
-        protocol: 1,
+        protocol: 2,
         host: {
           version: "0.1.0",
           ghostty: { version: "1", commit: "c", libVersion: "1", optimize: "ReleaseFast" },

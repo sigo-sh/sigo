@@ -1,5 +1,8 @@
+import { MessageChannel } from "node:worker_threads";
+
 import type { TerminalKeyEvent, TerminalMouseEvent } from "@sigo/terminal-host/client";
-import type { TerminalSubscription } from "@sigo/terminal-host/client";
+import { subscribeTerminal, type TerminalSubscription } from "@sigo/terminal-host/client";
+import { terminalHostRequestSchema, type TerminalHostRequest } from "@sigo/terminal-host/contract";
 import type { TerminalPrediction } from "@sigo/terminal-view";
 import type { TerminalControlEvent } from "@sigo/terminals/contract";
 import { describe, expect, it } from "vitest";
@@ -191,6 +194,51 @@ describe("Host 路径上的输入与接管", () => {
     ]);
     expect(input.canWrite()).toBe(false);
     expect(input.confirmed).toBe(false);
+  });
+
+  it("旧通道的 active 到达时新 attach 仍在等待，再次隐藏仍释放", async () => {
+    const { port1, port2 } = new MessageChannel();
+    const requests: TerminalHostRequest[] = [];
+    port2.on("message", (data: unknown) => {
+      requests.push(terminalHostRequestSchema.parse(data));
+    });
+    let barrier = false;
+    const subscription = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      {
+        frame() {},
+        end() {},
+        control: (state) => input.onHostControl(state),
+        written: () => (barrier = true),
+      },
+    );
+    const input = new HostInput(subscription, createLatencyTracer({ enabled: false }), {
+      accepted() {},
+      unsent() {},
+      controlLost() {},
+    });
+    try {
+      input.take({ cols: 80, rows: 24 }, OLD);
+      input.suspend();
+      input.take({ cols: 90, rows: 30 }, NEW);
+      await expect.poll(() => requests.length).toBe(4);
+      const first = requests[1];
+      if (first?.kind !== "take") throw new Error("缺少旧通道接管");
+      port2.postMessage({ kind: "control", id: first.id, takeId: first.takeId, state: "active" });
+      port2.postMessage({ kind: "written", id: first.id, seq: 0, at: 1 });
+      await expect.poll(() => barrier).toBe(true);
+      input.suspend();
+      await expect
+        .poll(() => requests.map(({ kind }) => kind))
+        .toEqual(["subscribe", "take", "release", "take", "release"]);
+      expect(input.confirmed).toBe(false);
+      expect(input.canWrite()).toBe(false);
+    } finally {
+      subscription();
+      port1.close();
+      port2.close();
+    }
   });
 
   it("Host 报接管被拒或通道断了：不再算接管中，后续输入要重新接管", () => {

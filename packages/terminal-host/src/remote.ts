@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   MAX_TERMINAL_SEARCH_QUERY,
   TERMINAL_HISTORY_PAGE_MAX,
+  terminalHostTakeSchema,
   terminalKeyEventSchema,
   terminalMouseEventSchema,
   terminalSelectEventSchema,
@@ -150,7 +151,7 @@ export type RemoteHostRequest =
       readonly first: number;
       readonly count: number;
     }
-  | { readonly kind: "take"; readonly id: string; readonly cols: number; readonly rows: number }
+  | Readonly<z.infer<typeof terminalHostTakeSchema>>
   | {
       readonly kind: "input";
       readonly id: string;
@@ -207,7 +208,7 @@ export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discrimin
     first: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     count: z.number().int().positive().max(TERMINAL_HISTORY_PAGE_MAX),
   }),
-  z.object({ kind: z.literal("take"), id: subscriptionId, cols: gridPart, rows: gridPart }),
+  terminalHostTakeSchema,
   z.object({
     kind: z.literal("input"),
     id: subscriptionId,
@@ -265,6 +266,11 @@ export const remoteScreenUpdateSchema: z.ZodType<RemoteScreenUpdate> = z.object(
 });
 
 /** `/api/terminal/screen` 的请求体（另带受信设备的持钥证明）：通道 id 由远端生成。 */
-export const remoteScreenOpenSchema: z.ZodType<{ readonly channel: string }> = z.object({
+export const remoteScreenOpenSchema: z.ZodType<{
+  readonly channel: string;
+  readonly protocol?: number | undefined;
+}> = z.object({
   channel: z.uuid(),
+  // 旧缓存页面省略版本，由打开通道的路由统一回 426。
+  protocol: z.number().int().nonnegative().optional(),
 });

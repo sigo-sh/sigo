@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { deflateRawSync } from "node:zlib";
 
 import { expect, test, type Page } from "@playwright/test";
 import { takeControlSchema } from "@sigo/terminals/contract";
@@ -377,6 +378,69 @@ test("DOM 仍聚焦时别处取得输入权，旧按键连发不重新接管", a
     },
     "keyboard-events",
   );
+});
+
+test("混合 Host 端口版本显示失败且保持 PTY 无输入", async ({ page }) => {
+  const root = mkdtempSync("/tmp/sigo-keyboard-version-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), "screen-version", undefined, {
+      extraTerminals: ["next-probe"],
+    });
+    const { probe } = core;
+    await setKeyboardTabs(core.socketPath, core.extraAddresses[0]);
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    const owner = await local.owner();
+    const oldOpen = await owner("/api/terminal/screen", { channel: crypto.randomUUID() });
+    expect(oldOpen.status).toBe(426);
+    expect(await oldOpen.json()).toEqual({ error: "terminal_host_protocol_mismatch" });
+
+    // 保留旧 Companion 的二进制记录和 HTTP 200 行为，以实际浏览器 Worker 读取。
+    const oldHello = Buffer.from(
+      JSON.stringify({
+        kind: "hello",
+        protocol: 1,
+        host: {
+          version: "0.1.0",
+          ghostty: {
+            version: "1",
+            commit: "c".repeat(40),
+            libVersion: "1",
+            optimize: "ReleaseFast",
+          },
+        },
+      }),
+    );
+    // 远端记录是 u32 LE 长度、类型 0、JSON。
+    const header = Buffer.alloc(5);
+    header.writeUInt32LE(oldHello.length + 1);
+    const versions: unknown[] = [];
+    await page.context().route("**/api/terminal/screen", async (route) => {
+      versions.push(route.request().postDataJSON()?.protocol);
+      await route.fulfill({
+        status: 200,
+        contentType: "application/octet-stream",
+        body: deflateRawSync(Buffer.concat([header, oldHello])),
+      });
+    });
+    const api = await installApiProbe(page);
+    await local.signIn(page);
+    await page.goto(local.href);
+    await expect(
+      page.getByText("终端 Host 协议版本不匹配。请刷新工作台或更新 Companion。"),
+    ).toBeVisible();
+    expect(versions).toEqual([2]);
+    await expect(page.getByRole("textbox", { name: "终端输入" })).toHaveCount(0);
+    expect(await api.requests("/api/terminal/control")).toEqual([]);
+    expect((await probe()).keys).toBe("");
+  } finally {
+    await cleanUp(
+      () => local?.dispose(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
 });
 
 async function setKeyboardTabs(socketPath: string, next: string | undefined) {

@@ -189,6 +189,8 @@ export function subscribeTerminal(
   let open = true;
   let ticking = false;
   let seq = 0;
+  let nextTakeId = 0;
+  let takeId: number | undefined;
   /** 选区与搜索的请求序号与等结果的回调（SIGO-192）；订阅结束时全部以 null 兑现。 */
   let query = 0;
   // 两类只读查询分开收结果：回调按消息类型收窄，不用把联合类型断言成调用方要的那一种。
@@ -225,6 +227,9 @@ export function subscribeTerminal(
       case "end":
         return finish(data.reason);
       case "control":
+        // 收、发是独立队列。先前通道的回执可能晚于下一次 take 被本端送出。
+        if (data.takeId !== takeId) return;
+        if (data.state !== "active") takeId = undefined;
         return handlers.control?.(data.state);
       case "written":
         return handlers.written?.(data.seq, data.at);
@@ -307,8 +312,13 @@ export function subscribeTerminal(
     resume: () => control({ kind: "resume", id }),
     requestHistory: (first: number, count: number) =>
       control({ kind: "history", id, first, count }),
-    take: ({ cols, rows }: { readonly cols: number; readonly rows: number }) =>
-      control({ kind: "take", id, cols, rows }),
+    take: ({ cols, rows }: { readonly cols: number; readonly rows: number }) => {
+      if (takeId === undefined) {
+        takeId = nextTakeId;
+        nextTakeId = (nextTakeId + 1) >>> 0;
+      }
+      control({ kind: "take", id, cols, rows, takeId });
+    },
     input: (bytes: Uint8Array) =>
       sequenced((current) => {
         // 拷成恰好大小的 ArrayBuffer：调用方的视图可能是更大缓冲的一段。
@@ -323,7 +333,10 @@ export function subscribeTerminal(
     resize: ({ cols, rows }: { readonly cols: number; readonly rows: number }) =>
       control({ kind: "resize", id, cols, rows }),
     focus: (focused: boolean) => control({ kind: "focus", id, focused }),
-    release: () => control({ kind: "release", id }),
+    release: () => {
+      takeId = undefined;
+      control({ kind: "release", id });
+    },
     select: (event: TerminalSelectEvent) =>
       ask<TerminalSelectResult>(
         (current) => ({ kind: "select", id, seq: current, event }),

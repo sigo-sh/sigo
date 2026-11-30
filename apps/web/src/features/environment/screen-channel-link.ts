@@ -5,6 +5,7 @@ import {
   remoteHostRequestSchema,
   type RemoteHostRequest,
 } from "@sigo/terminal-host/client";
+import { TERMINAL_HOST_PROTOCOL, terminalHostGreetingSchema } from "@sigo/terminal-host/contract";
 
 // 远程 Host 通道在 Worker 里的那一半（SIGO-189）：连上 Companion 的 `/api/terminal/screen`（中继隧道或本机回环），
 // 解压下行流、按记录还原端口消息交给页面；页面的端口请求攒成批经上行送回（中继上是同一条隧道里的后续请求）。
@@ -54,6 +55,7 @@ export class ScreenLink {
   #flushing = false;
   #sending: Promise<void> = Promise.resolve();
   #closed = false;
+  #opened = false;
 
   constructor(channel: string, options: ScreenLinkOptions) {
     this.#channel = channel;
@@ -66,23 +68,14 @@ export class ScreenLink {
     try {
       connection = await connect();
     } catch {
-      this.#options.post({ sigo: "screen-failed", status: 0 } satisfies ScreenLinkEvent);
-      return;
-    }
-    if (connection.status !== 200) {
-      connection.close();
-      this.#options.post({
-        sigo: "screen-failed",
-        status: connection.status,
-      } satisfies ScreenLinkEvent);
+      this.#fail(0);
       return;
     }
     this.#connection = connection;
-    this.#options.post({
-      sigo: "screen-opened",
-      ...(connection.session !== undefined && { session: connection.session }),
-    } satisfies ScreenLinkEvent);
-    this.#flush();
+    if (connection.status !== 200) {
+      this.#fail(connection.status);
+      return;
+    }
     try {
       await this.#pump(connection);
       this.close("下行流结束");
@@ -94,7 +87,14 @@ export class ScreenLink {
 
   /** 页面的一条端口请求。 */
   request(message: unknown): void {
-    if (this.#closed || typeof message !== "object" || !message || !("kind" in message)) return;
+    if (
+      !this.#opened ||
+      this.#closed ||
+      typeof message !== "object" ||
+      !message ||
+      !("kind" in message)
+    )
+      return;
     if (
       message.kind === "input" &&
       "id" in message &&
@@ -147,6 +147,38 @@ export class ScreenLink {
     } satisfies ScreenLinkEvent);
   }
 
+  #fail(status: number): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#connection?.close();
+    this.#options.post({ sigo: "screen-failed", status } satisfies ScreenLinkEvent);
+  }
+
+  #acceptGreeting(message: unknown, session: ScreenConnection["session"]): boolean {
+    const greeting = terminalHostGreetingSchema.safeParse(message);
+    if (!greeting.success) {
+      const incompatible =
+        typeof message === "object" &&
+        message !== null &&
+        "kind" in message &&
+        message.kind === "hello" &&
+        "protocol" in message &&
+        message.protocol !== TERMINAL_HOST_PROTOCOL;
+      this.#fail(incompatible ? 426 : 502);
+      return false;
+    }
+    if (greeting.data.kind === "unavailable") {
+      this.#fail(503);
+      return false;
+    }
+    this.#opened = true;
+    this.#options.post({
+      sigo: "screen-opened",
+      ...(session !== undefined && { session }),
+    } satisfies ScreenLinkEvent);
+    return true;
+  }
+
   async #pump(connection: ScreenConnection) {
     const decompress =
       this.#options.decompress?.() ??
@@ -170,6 +202,13 @@ export class ScreenLink {
       const { value, done } = await reader.read();
       if (done || this.#closed) break;
       for (const message of records.push(value)) {
+        if (!this.#opened) {
+          if (!this.#acceptGreeting(message, connection.session)) {
+            void reader.cancel().catch(() => undefined);
+            return;
+          }
+          continue;
+        }
         const frame =
           typeof message === "object" && message && "frame" in message ? message.frame : undefined;
         this.#options.post(message, frame instanceof ArrayBuffer ? [frame] : undefined);

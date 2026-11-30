@@ -27,9 +27,9 @@ const HEADER: usize = 9;
 #[derive(Debug, Clone, PartialEq)]
 pub enum ControlEvent {
     /// active 通道已建立；`automatic_input` 是 core 对 AUTOMATIC_INPUT 的协商结果。
-    Active { automatic_input: bool },
+    Active { automatic_input: bool, take_id: u32 },
     /// active 通道没了：`unavailable` 是 core 拒绝 attach，`lost` 是 core 关了通道或连接断开。
-    Ended(ControlEnd),
+    Ended { end: ControlEnd, take_id: u32 },
     /// 这段输入已写进 core 的 socket；`at` 是写完时的墙钟毫秒（按键延迟追踪的 `core` 点位）。
     Written { seq: u32, at: f64 },
     /// 这段输入没有发出（没在接管、接管失败或连接已断）。
@@ -84,6 +84,7 @@ struct State {
     streaming: bool,
     address: String,
     active: Active,
+    take_id: u32,
     /// 本端关掉、core 还可能发来尾帧的通道。
     closing: Vec<u32>,
     next_id: u64,
@@ -132,6 +133,7 @@ impl Control {
                 streaming: false,
                 address: String::new(),
                 active: Active::None,
+                take_id: 0,
                 closing: Vec::new(),
                 // 1、2 是 hello 与 observe 的 attach。
                 next_id: 3,
@@ -170,16 +172,26 @@ impl Control {
     }
 
     /// 接管：没有 active 通道时按 `cols`×`rows` attach（core 调整 PTY 尺寸）；已有时只改尺寸。
-    pub fn take(&self, cols: u16, rows: u16) {
+    pub fn take(&self, cols: u16, rows: u16, take_id: u32) {
         if cols == 0 || rows == 0 {
             return;
         }
         let mut state = self.lock();
+        let previous_take = std::mem::replace(&mut state.take_id, take_id);
+        if previous_take != take_id {
+            state.pressed.clear();
+        }
         match &mut state.active {
-            Active::Live { channel, .. } => {
+            Active::Live { channel, automatic } => {
                 let channel = *channel;
+                let automatic_input = *automatic;
                 if write_locked(&mut state, channel, RESIZE, &grid(cols, rows)).is_err() {
                     self.lost(&mut state);
+                } else if previous_take != take_id {
+                    (self.emit)(ControlEvent::Active {
+                        automatic_input,
+                        take_id,
+                    });
                 }
             }
             Active::Attaching { queue, release, .. } => {
@@ -189,7 +201,10 @@ impl Control {
             Active::None => {
                 if !state.streaming {
                     drop(state);
-                    return (self.emit)(ControlEvent::Ended(ControlEnd::Unavailable));
+                    return (self.emit)(ControlEvent::Ended {
+                        end: ControlEnd::Unavailable,
+                        take_id,
+                    });
                 }
                 let id = state.next_id;
                 state.next_id += 1;
@@ -199,7 +214,10 @@ impl Control {
                 });
                 if write_locked(&mut state, 0, DATA, request.to_string().as_bytes()).is_err() {
                     drop(state);
-                    return (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+                    return (self.emit)(ControlEvent::Ended {
+                        end: ControlEnd::Lost,
+                        take_id,
+                    });
                 }
                 state.active = Active::Attaching {
                     id,
@@ -338,6 +356,7 @@ impl Control {
         if value["id"] != *id {
             return false;
         }
+        let take_id = state.take_id;
         let Active::Attaching { queue, release, .. } =
             std::mem::replace(&mut state.active, Active::None)
         else {
@@ -351,7 +370,10 @@ impl Control {
             drop(state);
             self.unsent(queue);
             if !release {
-                (self.emit)(ControlEvent::Ended(ControlEnd::Unavailable));
+                (self.emit)(ControlEvent::Ended {
+                    end: ControlEnd::Unavailable,
+                    take_id,
+                });
             }
             return true;
         };
@@ -365,7 +387,10 @@ impl Control {
             channel,
             automatic: automatic_input,
         };
-        (self.emit)(ControlEvent::Active { automatic_input });
+        (self.emit)(ControlEvent::Active {
+            automatic_input,
+            take_id,
+        });
         if let Some(facts) = state.facts.clone()
             && write_locked(&mut state, channel, FACTS, &facts).is_err()
         {
@@ -418,8 +443,12 @@ impl Control {
             CLOSE => {
                 state.active = Active::None;
                 state.pressed.clear();
+                let take_id = state.take_id;
                 drop(state);
-                (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+                (self.emit)(ControlEvent::Ended {
+                    end: ControlEnd::Lost,
+                    take_id,
+                });
             }
             _ => {}
         }
@@ -436,17 +465,24 @@ impl Control {
         state.streaming = false;
         state.closing.clear();
         state.pressed.clear();
+        let take_id = state.take_id;
         match std::mem::replace(&mut state.active, Active::None) {
             Active::None => {}
             Active::Live { .. } => {
                 drop(state);
-                (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+                (self.emit)(ControlEvent::Ended {
+                    end: ControlEnd::Lost,
+                    take_id,
+                });
             }
             Active::Attaching { queue, release, .. } => {
                 drop(state);
                 self.unsent(queue);
                 if !release {
-                    (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+                    (self.emit)(ControlEvent::Ended {
+                        end: ControlEnd::Lost,
+                        take_id,
+                    });
                 }
             }
         }
@@ -488,7 +524,10 @@ impl Control {
     fn lost(&self, state: &mut State) {
         state.active = Active::None;
         state.pressed.clear();
-        (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+        (self.emit)(ControlEvent::Ended {
+            end: ControlEnd::Lost,
+            take_id: state.take_id,
+        });
     }
 
     fn unsent(&self, queue: Vec<Pending>) {
@@ -573,7 +612,7 @@ mod tests {
     #[test]
     fn 接管与这次按键连着发_回复前的输入按序排队() {
         let (control, mut core, events) = setup();
-        control.take(100, 30);
+        control.take(100, 30, 41);
         control.input(1, b"a");
         control.resize(90, 30);
         control.input(2, b"b");
@@ -597,7 +636,8 @@ mod tests {
         assert_eq!(
             events[0],
             ControlEvent::Active {
-                automatic_input: true
+                automatic_input: true,
+                take_id: 41,
             }
         );
         assert!(matches!(events[1], ControlEvent::Written { seq: 1, .. }));
@@ -607,7 +647,7 @@ mod tests {
     #[test]
     fn 接管确认前排队的按下和松开按顺序写给核心() {
         let (control, mut core, _) = setup();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, _) = read_frame(&mut core);
         control.key_input(1, b"press", KeyAction::Press, "KeyA".into());
         control.key_input(2, b"release", KeyAction::Release, "KeyA".into());
@@ -619,11 +659,11 @@ mod tests {
     #[test]
     fn 连发和松键只跟随该写入通道真正发出的按下() {
         let (control, mut core, _) = setup();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, _) = read_frame(&mut core);
         control.key_input(1, b"old press", KeyAction::Press, "KeyA".into());
         control.release();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         control.on_reply(&attach_reply(3, 5));
         assert_eq!(read_frame(&mut core), (5, RESIZE, vec![80, 0, 24, 0]));
 
@@ -634,17 +674,19 @@ mod tests {
         control.key_input(6, b"release", KeyAction::Release, "KeyA".into());
         control.key_input(7, b"repeat release", KeyAction::Release, "KeyA".into());
         control.input(8, b"barrier");
+        control.release();
         assert_eq!(read_frame(&mut core), (5, DATA, b"press".to_vec()));
         assert_eq!(read_frame(&mut core), (5, DATA, b"repeat".to_vec()));
         assert_eq!(read_frame(&mut core), (5, DATA, b"release".to_vec()));
         assert_eq!(read_frame(&mut core), (5, DATA, b"barrier".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, CLOSE, vec![]));
     }
 
     #[test]
     fn 格子像素随_facts_帧报给_core_接管建立时补发最近一次() {
         let (control, mut core, _events) = setup();
         control.facts(9, 18);
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
             .as_u64()
@@ -667,7 +709,7 @@ mod tests {
     fn 终端应答按协商走_automatic_input_没在接管时丢弃() {
         let (control, mut core, _events) = setup();
         control.reply(b"\x1b_Gi=1;OK\x1b\\");
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
             .as_u64()
@@ -683,7 +725,7 @@ mod tests {
     #[test]
     fn 接管中直接写_再次接管只改尺寸_焦点走_focus_帧() {
         let (control, mut core, events) = setup();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
             .as_u64()
@@ -694,7 +736,7 @@ mod tests {
             read_frame(&mut core),
             (3, DATA, "你好\r".as_bytes().to_vec())
         );
-        control.take(120, 40);
+        control.take(120, 40, 41);
         assert_eq!(read_frame(&mut core), (3, RESIZE, vec![120, 0, 40, 0]));
         control.focus(true);
         assert_eq!(read_frame(&mut core), (3, FOCUS, vec![1]));
@@ -722,7 +764,7 @@ mod tests {
     #[test]
     fn core_拒绝_attach_时排队的输入报_unsent_并以_unavailable_结束() {
         let (control, mut core, events) = setup();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         control.input(1, b"a");
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"].clone();
@@ -734,7 +776,10 @@ mod tests {
             drain(&events),
             vec![
                 ControlEvent::Unsent { seq: 1 },
-                ControlEvent::Ended(ControlEnd::Unavailable)
+                ControlEvent::Ended {
+                    end: ControlEnd::Unavailable,
+                    take_id: 41
+                }
             ]
         );
     }
@@ -742,7 +787,7 @@ mod tests {
     #[test]
     fn 放开后关掉通道_之后的输入不发_尾帧被吞掉() {
         let (control, mut core, events) = setup();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
             .as_u64()
@@ -761,7 +806,7 @@ mod tests {
     #[test]
     fn 回复前放开_回复到了立刻关掉_core_关通道报_lost() {
         let (control, mut core, events) = setup();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         control.input(1, b"a");
         control.release();
         let (_, _, payload) = read_frame(&mut core);
@@ -772,7 +817,7 @@ mod tests {
         assert_eq!(read_frame(&mut core), (4, CLOSE, vec![]));
         assert_eq!(drain(&events), vec![ControlEvent::Unsent { seq: 1 }]);
 
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
             .as_u64()
@@ -783,9 +828,13 @@ mod tests {
             drain(&events),
             vec![
                 ControlEvent::Active {
-                    automatic_input: true
+                    automatic_input: true,
+                    take_id: 41,
                 },
-                ControlEvent::Ended(ControlEnd::Lost)
+                ControlEvent::Ended {
+                    end: ControlEnd::Lost,
+                    take_id: 41
+                }
             ]
         );
     }
@@ -797,10 +846,13 @@ mod tests {
         let control = Control::new(move |event| {
             let _ = send.lock().unwrap().send(event);
         });
-        control.take(80, 24);
+        control.take(80, 24, 41);
         assert_eq!(
             drain(&events),
-            vec![ControlEvent::Ended(ControlEnd::Unavailable)]
+            vec![ControlEvent::Ended {
+                end: ControlEnd::Unavailable,
+                take_id: 41
+            }]
         );
     }
 }

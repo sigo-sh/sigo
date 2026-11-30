@@ -69,7 +69,7 @@ function fakeNative() {
         requestHistory: (first, count) => subscription.calls.push(`history ${first} ${count}`),
         cell: (width, height) => subscription.calls.push(`cell ${width} ${height}`),
         stats: () => ({ bytesIn: 0, batches: 0, frames: 0, bytesOut: 0, maxFrame: 0, maxBatch: 0 }),
-        take: (cols, rows) => calls.push(["take", cols, rows]),
+        take: (cols, rows, takeId) => calls.push(["take", cols, rows, takeId]),
         input: (seq, bytes) => calls.push(["input", seq, new TextDecoder().decode(bytes)]),
         key: (seq, event) => calls.push(["key", seq, event]),
         mouse: (seq, event) => calls.push(["mouse", seq, event]),
@@ -141,7 +141,7 @@ describe("终端 Host 端口", () => {
     const [data] = (await once(port2, "message")) as [unknown];
     expect(terminalHostGreetingSchema.parse(data)).toEqual({
       kind: "hello",
-      protocol: 1,
+      protocol: 2,
       host: info,
     });
   });
@@ -226,17 +226,17 @@ describe("终端 Host 端口", () => {
     port2.postMessage({ kind: "subscribe", id: "s", coreId: "core", address: "t1" });
     await until(() => subscriptions.length === 1);
     const bytes = (text: string) => new TextEncoder().encode(text).buffer;
-    port2.postMessage({ kind: "take", id: "s", cols: 100, rows: 30 });
+    port2.postMessage({ kind: "take", id: "s", cols: 100, rows: 30, takeId: 41 });
     port2.postMessage({ kind: "input", id: "s", seq: 1, data: bytes("你") });
     port2.postMessage({ kind: "resize", id: "s", cols: 90, rows: 30 });
     port2.postMessage({ kind: "focus", id: "s", focused: false });
     port2.postMessage({ kind: "input", id: "s", seq: 2, data: bytes("\r") });
     port2.postMessage({ kind: "release", id: "s" });
     // 越界的网格是坏消息，不执行。
-    port2.postMessage({ kind: "take", id: "s", cols: 0, rows: 30 });
+    port2.postMessage({ kind: "take", id: "s", cols: 0, rows: 30, takeId: 41 });
     await until(() => subscriptions[0]?.calls.length === 6);
     expect(subscriptions[0]?.calls).toEqual([
-      ["take", 100, 30],
+      ["take", 100, 30, 41],
       ["input", 1, "你"],
       ["resize", 90, 30],
       ["focus", false],
@@ -244,16 +244,16 @@ describe("终端 Host 端口", () => {
       ["release"],
     ]);
 
-    subscriptions[0]?.emit({ kind: "control", state: "active", automaticInput: true });
+    subscriptions[0]?.emit({ kind: "control", state: "active", takeId: 41, automaticInput: true });
     subscriptions[0]?.emit({ kind: "written", seq: 1, at: 1234.5 });
     subscriptions[0]?.emit({ kind: "unsent", seq: 2 });
-    subscriptions[0]?.emit({ kind: "control", state: "lost" });
+    subscriptions[0]?.emit({ kind: "control", state: "lost", takeId: 41 });
     await until(() => messages.length === 5);
     expect(messages.slice(1)).toEqual([
-      { kind: "control", id: "s", state: "active", automaticInput: true },
+      { kind: "control", id: "s", state: "active", takeId: 41, automaticInput: true },
       { kind: "written", id: "s", seq: 1, at: 1234.5 },
       { kind: "unsent", id: "s", seq: 2 },
-      { kind: "control", id: "s", state: "lost" },
+      { kind: "control", id: "s", state: "lost", takeId: 41 },
     ]);
   });
 
@@ -280,7 +280,7 @@ describe("终端 Host 端口", () => {
       cellWidth: 8,
       cellHeight: 16,
     };
-    port2.postMessage({ kind: "take", id: "s", cols: 80, rows: 24 });
+    port2.postMessage({ kind: "take", id: "s", cols: 80, rows: 24, takeId: 41 });
     port2.postMessage({ kind: "key", id: "s", seq: 0, event: key });
     port2.postMessage({
       kind: "input",
@@ -293,7 +293,7 @@ describe("终端 Host 端口", () => {
     port2.postMessage({ kind: "release", id: "s" });
     await until(() => subscriptions[0]?.calls.length === 5);
     expect(subscriptions[0]?.calls).toEqual([
-      ["take", 80, 24],
+      ["take", 80, 24, 41],
       ["key", 0, key],
       ["input", 1, "你"],
       ["mouse", 2, mouse],
@@ -376,7 +376,7 @@ describe("终端 Host 端口", () => {
       info,
       native,
     });
-    port2.postMessage({ kind: "take", id: "nope", cols: 80, rows: 24 });
+    port2.postMessage({ kind: "take", id: "nope", cols: 80, rows: 24, takeId: 41 });
     port2.postMessage({ kind: "input", id: "nope", seq: 3, data: new ArrayBuffer(1) });
     await until(() => messages.length === 2);
     expect(messages[1]).toEqual({ kind: "unsent", id: "nope", seq: 3 });
