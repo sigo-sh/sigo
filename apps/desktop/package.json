@@ -2,12 +2,15 @@
   "name": "@sigo/desktop",
   "version": "0.0.0",
   "private": true,
+  "description": "Sigo 桌面工作台",
+  "author": "Sigo",
   "type": "module",
   "main": "dist/main.js",
   "scripts": {
     "build": "tsdown",
     "types:check": "tsc --noEmit",
-    "start": "electron ."
+    "start": "electron .",
+    "package:mac": "bash scripts/package-mac.sh"
   },
   "dependencies": {
     "@sigo/access": "workspace:*",
@@ -24,7 +27,8 @@
   },
   "devDependencies": {
     "@sigo/typescript-config": "workspace:*",
-    "electron": "45.4.1"
+    "electron": "45.4.1",
+    "electron-builder": "26.18.0"
   },
   "productName": "Sigo"
 }
