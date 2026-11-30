@@ -1,3 +1,4 @@
+import type { InboxEntryIdentity } from "@sigo/terminals/contract";
 import { describe, expect, it } from "vitest";
 
 import { markInboxEntry, replyInboxRequest } from "./environment-api.ts";
@@ -13,6 +14,8 @@ const request = {
   turn: 1,
   blockedAt: 2,
 };
+
+const entry: InboxEntryIdentity = { ...request, state: "blocked", since: request.blockedAt };
 
 function response(status: number, body: object): EnvironmentReply {
   return {
@@ -40,7 +43,7 @@ describe("Inbox 写入只在发起时的连接上发送", () => {
     标记: {
       path: "/api/inbox/mark",
       run: (environment: EnvironmentConnection, canSend: () => boolean) =>
-        markInboxEntry(environment, request, "read", new AbortController().signal, canSend),
+        markInboxEntry(environment, entry, "read", new AbortController().signal, canSend),
     },
   };
   for (const [label, { path, run }] of Object.entries(actions)) {
