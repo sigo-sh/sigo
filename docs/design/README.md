@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：45 张画板、82 条记录，已实现 32、部分 27、未开始 23。
+覆盖率：45 张画板、82 条记录，已实现 33、部分 26、未开始 23。
 
 ### 基础规范
 
@@ -107,7 +107,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 | 画板                                                | 状态                                            | 平台    | 落点                                                                                                            | 实现            |
 | --------------------------------------------------- | ----------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------- | --------------- |
 | [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false                            | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile`                     | 部分 · 偏差 4   |
-| [iOS · 快速回复](./IOSQuickReply.dc.html)           | —                                               | iOS     | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)，fixture `manual:verify-mobile`                       | 部分 · 偏差 1   |
+| [iOS · 快速回复](./IOSQuickReply.dc.html)           | —                                               | iOS     | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)，fixture `manual:verify-mobile`                       | 已实现          |
 | [iOS · 锁屏通知与实时活动](./IOSLockScreen.dc.html) | —                                               | iOS     | [useLiveActivitySync](../../apps/mobile/src/live-activity.ts)，fixture `manual:verify-mobile`                   | 已实现 · 偏差 1 |
 | [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control                          | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)，fixture `manual:verify-mobile`                 | 部分 · 偏差 6   |
 | [iOS · 对话视图](./IOSChat.dc.html)                 | requestMode=keys / options                      | iOS     | [ChatThread](../../apps/mobile/src/ui/patterns/chat-thread/ChatThread.tsx)，fixture `mobile-gallery:ChatThread` | 部分 · 偏差 2   |
@@ -249,10 +249,6 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 卡内回复遇到 401 / 撤权时报「未发送：访问已失效」并给「回到 Spaces」，不再提示「可能已送达」。理由：SIGO-202 A4 让卡内回复区分「确定没发送」和「结果未知」：访问被拒与断线保帧的撤权分支使用同一判断，避免用户为没送出的按键去终端核对重复。（SIGO-202 · iOS handoff=true / false）
 - 摘要卡的时长、字阶、字重、问题行和 esc 键宽比仍需与画板对齐。理由：本批校准共用摘要卡排版，沿用现有请求核对和真实数据降级。（SIGO-218 · iOS handoff=true / false）
 - 首页底部标签已使用系统原生材质、选中态和动效，旧画板仍画出自定义底栏。理由：已合入的原生标签栏按最新设计决策 0018 执行，旧底栏画法等画板同步。（SIGO-217 · iOS handoff=true / false）
-
-### iOS · 快速回复（IOSQuickReply）
-
-- 快速回复仍把数字 1–9 放在一行、回车和 esc 另起一行，画板常用键为 1–3、回车和 esc 单行。理由：常用五键布局由 SIGO-219 收敛，4–9 仍可在完整终端输入，ADR-0007 的快速回复接口继续支持 1–9。（SIGO-219 · iOS）
 
 ### iOS · 锁屏通知与实时活动（IOSLockScreen）
 
