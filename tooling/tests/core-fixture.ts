@@ -88,6 +88,7 @@ export async function startCore(
     extraTerminals = [],
     sceneMarkers = false,
     floods = [],
+    delayActiveAttach,
     failRuns = 0,
     machines = [],
   }: {
@@ -99,6 +100,8 @@ export async function startCore(
     extraTerminals?: readonly (string | { name: string; cwd: string })[];
     /** 只对真实 core 生效：按名字起刷屏终端（flood.py），`history` 行长历史后每秒 `rate` 字节。 */
     floods?: readonly { name: string; history: number; rate: number }[];
+    /** 协议夹具可扣住 active 回复，并等待收到对应通道的 CLOSE。 */
+    delayActiveAttach?: (address: string, closed: Promise<void>) => Promise<void> | undefined;
     /** 头几次 `terminal.run` 以失败回复（模拟 shell 启动失败）；只对夹具生效。 */
     failRuns?: number;
     /** 已连接的 `hc machine` 目标（SIGO-200）；只对夹具生效。`state` 可在用例里改动。 */
@@ -372,6 +375,7 @@ export async function startCore(
     let nextChannel = 1;
     const observeChannels = new Set<number>();
     const activeChannels = new Set<number>();
+    const activeCloses = new Map<number, () => void>();
     let pending = Buffer.alloc(0);
     socket.on("data", async (chunk) => {
       pending = Buffer.concat([pending, chunk]);
@@ -397,6 +401,8 @@ export async function startCore(
             // 客户端关通道（放开接管、退订）。
             activeChannels.delete(channel);
             observeChannels.delete(channel);
+            activeCloses.get(channel)?.();
+            activeCloses.delete(channel);
           } else if (activeChannels.has(channel)) {
             // 接管通道上的 credit、焦点、显示信息（FACTS，SIGO-193 格子像素）与自动应答：夹具不处理。
             expect([1, 4, 5, 6]).toContain(kind);
@@ -751,6 +757,18 @@ export async function startCore(
           // 只有 observe 通道协商尺寸通知；终端 Host 的接管通道（SIGO-180）不带这个字段，等同 false。
           expect(remote || (params.resize_notifications ?? false) === notifications).toBe(true);
           const channel = nextChannel++;
+          if (!params.observe && delayActiveAttach) {
+            let notifyClose = () => {};
+            const closed = new Promise<void>((resolve) => {
+              notifyClose = resolve;
+            });
+            const delay = delayActiveAttach(params.terminal, closed);
+            if (delay) {
+              activeCloses.set(channel, notifyClose);
+              await delay;
+              if (socket.destroyed) return;
+            }
+          }
           reply({
             channel,
             resize_notifications: notifications,

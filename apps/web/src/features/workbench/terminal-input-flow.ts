@@ -33,6 +33,13 @@ export interface InputFlowPorts {
   readonly syncControl: (viewer: ViewerConnection) => void;
 }
 
+function hasPendingPress(viewer: ViewerConnection, code: string): boolean {
+  const previous = viewer.pendingInput.findLast(
+    ({ event }) => event?.key?.code === code && event.key.action !== "repeat",
+  );
+  return previous?.event?.key?.action === "press";
+}
+
 export class InputFlow {
   readonly #ports: InputFlowPorts;
 
@@ -144,18 +151,20 @@ export class InputFlow {
    */
   sendRaw(viewer: ViewerConnection, value: string, keyAt?: number, event?: HostInputEvent): void {
     const { visible, panel, setError, setUndelivered, setNotice } = this.#ports;
+    const key = event?.key;
     if (event?.key?.action === "release") {
       if (viewer.signal.aborted) return;
       const host = viewer.host;
       // 松开的归属在 Host 当前写入通道校验；场景锁只拦截新输入。
       if (host?.canWrite()) {
         host.sendEvent(event, value);
-      } else if (viewer.visible && visible() && viewer.inputMode?.() !== "blocked") {
-        const code = event.key.code;
-        const last = viewer.pendingInput.findLast(
-          ({ event: pending }) => pending?.key?.code === code && pending.key.action !== "repeat",
-        );
-        if (last?.event?.key?.action === "press") viewer.pendingInput.push({ value, event });
+      } else if (
+        viewer.visible &&
+        visible() &&
+        viewer.inputMode?.() !== "blocked" &&
+        hasPendingPress(viewer, event.key.code)
+      ) {
+        viewer.pendingInput.push({ value, event });
       }
       return;
     }
@@ -166,6 +175,10 @@ export class InputFlow {
       panel()?.closest("[hidden]")
     )
       return;
+    const host = viewer.host;
+    const writer = host?.canWrite() ? host : undefined;
+    const repeat = key?.action === "repeat";
+    if (repeat && !writer && !hasPendingPress(viewer, key.code)) return;
     if (!event && new TextEncoder().encode(value).byteLength > MAX_TERMINAL_INPUT_BYTES) {
       setError("输入太长，分几次发。");
       return;
@@ -174,8 +187,8 @@ export class InputFlow {
     setUndelivered(undefined);
     const trace = keyAt === undefined ? undefined : latencyTracer().begin(viewer, keyAt);
     // Host 路径：接管中直接投进端口；否则排队，接管时与「接管」连着发出（不等回执）。
-    if (viewer.host?.canWrite()) {
-      this.send(viewer, viewer.host, value, trace, event);
+    if (writer) {
+      this.send(viewer, writer, value, trace, event);
       return;
     }
     if (viewer.pendingInput.length >= 64) {
@@ -187,7 +200,7 @@ export class InputFlow {
       ...(trace !== undefined && { trace }),
       ...(event && { event }),
     });
-    void this.acquire(viewer);
+    if (!repeat) void this.acquire(viewer);
   }
 
   /** 控制事件：提示谁刚输入过、放开 Host 通道、清掉作废的回执，并按可见序号决定是否接管。 */

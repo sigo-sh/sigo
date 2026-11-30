@@ -460,10 +460,12 @@ impl Control {
         bytes: &[u8],
         key: Option<KeyWrite>,
     ) {
-        let unmatched_release = key.as_ref().is_some_and(|key| {
-            key.action == KeyAction::Release && !state.pressed.remove(&key.code)
+        let owned = key.as_ref().is_none_or(|key| match key.action {
+            KeyAction::Press => true,
+            KeyAction::Repeat => state.pressed.contains(&key.code),
+            KeyAction::Release => state.pressed.remove(&key.code),
         });
-        if bytes.is_empty() || unmatched_release {
+        if bytes.is_empty() || !owned {
             return (self.emit)(ControlEvent::Written { seq, at: now_ms() });
         }
         match write_locked(state, channel, DATA, bytes) {
@@ -615,7 +617,7 @@ mod tests {
     }
 
     #[test]
-    fn 松键只跟随该写入通道真正发出的按下() {
+    fn 连发和松键只跟随该写入通道真正发出的按下() {
         let (control, mut core, _) = setup();
         control.take(80, 24);
         let (_, _, _) = read_frame(&mut core);
@@ -625,12 +627,15 @@ mod tests {
         control.on_reply(&attach_reply(3, 5));
         assert_eq!(read_frame(&mut core), (5, RESIZE, vec![80, 0, 24, 0]));
 
-        control.key_input(2, b"old release", KeyAction::Release, "KeyA".into());
-        control.key_input(3, b"press", KeyAction::Press, "KeyA".into());
-        control.key_input(4, b"release", KeyAction::Release, "KeyA".into());
-        control.key_input(5, b"repeat release", KeyAction::Release, "KeyA".into());
-        control.input(6, b"barrier");
+        control.key_input(2, b"old repeat", KeyAction::Repeat, "KeyA".into());
+        control.key_input(3, b"old release", KeyAction::Release, "KeyA".into());
+        control.key_input(4, b"press", KeyAction::Press, "KeyA".into());
+        control.key_input(5, b"repeat", KeyAction::Repeat, "KeyA".into());
+        control.key_input(6, b"release", KeyAction::Release, "KeyA".into());
+        control.key_input(7, b"repeat release", KeyAction::Release, "KeyA".into());
+        control.input(8, b"barrier");
         assert_eq!(read_frame(&mut core), (5, DATA, b"press".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"repeat".to_vec()));
         assert_eq!(read_frame(&mut core), (5, DATA, b"release".to_vec()));
         assert_eq!(read_frame(&mut core), (5, DATA, b"barrier".to_vec()));
     }

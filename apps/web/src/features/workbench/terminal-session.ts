@@ -107,6 +107,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       if (next === "blocked" && previous !== next) {
         viewer.terminal?.cancelComposition();
         viewer.terminal?.blur();
+        viewer.host?.releaseUnconfirmed();
       }
       if (lostSizing) {
         viewer.host?.release();

@@ -27,16 +27,21 @@ it("接管条件尚未就绪时，排队按下的松开跟在同一队列且不�
     pendingInput: [],
   };
   const press: HostInputEvent = { key: { code: "KeyA", mods: 0, action: "press" } };
+  const repeat: HostInputEvent = { key: { code: "KeyA", mods: 0, action: "repeat" } };
   const release: HostInputEvent = { key: { code: "KeyA", mods: 0, action: "release" } };
 
   flow.sendRaw(viewer, "", undefined, release);
+  flow.sendRaw(viewer, "a", undefined, repeat);
   flow.sendRaw(viewer, "a", undefined, press);
+  flow.sendRaw(viewer, "a", undefined, repeat);
   flow.sendRaw(viewer, "", undefined, release);
+  flow.sendRaw(viewer, "a", undefined, repeat);
   flow.sendRaw(viewer, "", undefined, release);
 
   expect(acquire).toHaveBeenCalledTimes(1);
   expect(viewer.pendingInput).toEqual([
     { value: "a", event: press },
+    { value: "a", event: repeat },
     { value: "", event: release },
   ]);
 });

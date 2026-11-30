@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { takeControlSchema } from "@sigo/terminals/contract";
 
-import { installApiProbe } from "./api-probe.ts";
+import { installApiProbe, takeControlFromOtherViewer } from "./api-probe.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
@@ -244,30 +244,7 @@ test("切到另一个标签时，已送达的按键在旧终端收到且只收�
     const { probe, probeExtra } = core;
     if (!probeExtra) throw new Error("缺少隔离 core 的第二个 PTY 探针");
     const next = core.extraAddresses[0];
-    await layoutRpc(core.socketPath, "doc.set", {
-      version: 0,
-      value: {
-        spaces: [
-          {
-            id: "key-space",
-            name: "松键",
-            folder: "",
-            tabs: [
-              ["旧终端", "t7"],
-              ["新终端", next],
-            ].map(([name, terminal], index) => ({
-              id: `key-tab-${index}`,
-              name,
-              root: {
-                id: `key-pane-${index}`,
-                type: "block",
-                content: { terminal },
-              },
-            })),
-          },
-        ],
-      },
-    });
+    await setKeyboardTabs(core.socketPath, next);
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await local.signIn(page);
     const api = await installApiProbe(page);
@@ -312,6 +289,123 @@ test("切到另一个标签时，已送达的按键在旧终端收到且只收�
     );
   }
 });
+
+test("旧标签在接管已回复、active attach 仍在排队时关闭整组输入", async ({ page }) => {
+  test.skip(Boolean(process.env.SIGO_TEST_HC), "用隔离协议夹具卡住原生 Host 的 active attach 回复");
+  const root = mkdtempSync("/tmp/sigo-keyboard-delayed-");
+  let openGate = () => {};
+  const gate = new Promise<void>((resolve) => {
+    openGate = resolve;
+  });
+  let held = false;
+  let retired = false;
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), "delayed-attach", undefined, {
+      mode: "keyboard-events",
+      extraTerminals: ["next-probe"],
+      delayActiveAttach(address, closed) {
+        if (address !== "t7") return;
+        held = true;
+        void closed.then(() => {
+          retired = true;
+        });
+        return gate;
+      },
+    });
+    const { probe } = core;
+    await setKeyboardTabs(core.socketPath, core.extraAddresses[0]);
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    await local.signIn(page);
+    const companionTake = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/terminal/control" && response.status() === 200,
+    );
+    await page.goto(local.href);
+    const output = page.getByRole("region", { name: "终端画面" });
+    await output.press("Enter");
+    await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await page.keyboard.down("a");
+    await (await companionTake).finished();
+    await expect.poll(() => held).toBe(true);
+    expect((await probe()).keys).toBe("");
+    const nextTab = page.getByRole("tab", { name: "新终端" });
+    await nextTab.dispatchEvent("click");
+    await expect(nextTab).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.up("a");
+    openGate();
+    await expect
+      .poll(async () => ({ retired, keys: (await probe()).keys }))
+      .toEqual({
+        retired: true,
+        keys: "",
+      });
+  } finally {
+    openGate();
+    await cleanUp(
+      () => local?.dispose(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+test("DOM 仍聚焦时别处取得输入权，旧按键连发不重新接管", async ({ page }) => {
+  test.skip(!process.env.SIGO_TEST_HC, "用两个独立观察流和真实隔离 PTY 核对代次");
+  const api = await installApiProbe(page);
+  await withKeyboardPane(
+    page,
+    async (probe) => {
+      const input = page.getByRole("textbox", { name: "终端输入" });
+      const takes = () => api.requests("/api/terminal/control");
+      await page.keyboard.down("a");
+      await expect.poll(async () => (await probe()).keys).toBe("1b5b393775");
+      expect(await takeControlFromOtherViewer(page, "t7")).toBe(200);
+      const lost = page.locator('[data-slot="pane-takeover"]');
+      await expect(lost).toBeVisible();
+      await expect(input).toBeFocused();
+      const before = (await takes()).length;
+      await page.keyboard.down("a");
+      await page.keyboard.up("a");
+      await expect(lost).toBeVisible();
+      expect((await takes()).length).toBe(before);
+      await page.keyboard.press("b");
+      await expect
+        .poll(async () => (await probe()).keys)
+        .toBe("1b5b3937751b5b3938751b5b39383b313a3375");
+    },
+    "keyboard-events",
+  );
+});
+
+async function setKeyboardTabs(socketPath: string, next: string | undefined) {
+  if (!next) throw new Error("缺少切换目标的测试终端");
+  return layoutRpc(socketPath, "doc.set", {
+    version: 0,
+    value: {
+      spaces: [
+        {
+          id: "key-space",
+          name: "松键",
+          folder: "",
+          tabs: [
+            ["旧终端", "t7"],
+            ["新终端", next],
+          ].map(([name, terminal], index) => ({
+            id: `key-tab-${index}`,
+            name,
+            root: {
+              id: `key-pane-${index}`,
+              type: "block",
+              content: { terminal },
+            },
+          })),
+        },
+      ],
+    },
+  });
+}
 
 test.describe("以 Linux Chromium 客户端验证页面路由", () => {
   test.use({
@@ -386,12 +480,13 @@ test.describe("以 Linux Chromium 客户端验证页面路由", () => {
 async function withKeyboardPane(
   page: Page,
   verify: (probe: Awaited<ReturnType<typeof startCore>>["probe"]) => Promise<void>,
+  mode?: "keyboard-events",
 ) {
   const root = mkdtempSync("/tmp/sigo-keyboard-browser-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
   try {
-    core = await startCore(join(root, "core"), "web-host-probe");
+    core = await startCore(join(root, "core"), "web-host-probe", undefined, mode ? { mode } : {});
     const probe = core.probe;
     await layoutRpc(core.socketPath, "doc.set", {
       version: 0,

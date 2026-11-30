@@ -189,6 +189,8 @@ export interface TerminalView {
   hasFocus(): boolean;
   /** 当前输入后端正在处理组合，宿主应将这段按键留给输入法。 */
   isComposing(): boolean;
+  /** 当前写入通道已失效，清除旧按键归属并保留输入焦点。 */
+  resetKeyOwnership(): void;
   /** 隐藏时暂停推图层并退出输入；恢复时用最新状态刷新画面。 */
   setVisible(visible: boolean): void;
   /**

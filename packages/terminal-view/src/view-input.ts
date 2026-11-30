@@ -117,6 +117,10 @@ export class ViewInput {
     return this.#backend.isComposing();
   }
 
+  resetKeyOwnership(): void {
+    this.#pressed.clear();
+  }
+
   cancelComposition(): void {
     this.#backend.cancelComposition?.();
   }

@@ -170,6 +170,7 @@ export function observeHostLink(
     {
       accepted: (value) => flow.report(viewer, "accepted", value),
       unsent: (value) => flow.report(viewer, "unsent", value),
+      controlLost: () => viewer.terminal?.resetKeyOwnership(),
     },
     echo,
   );

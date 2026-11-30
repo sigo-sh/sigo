@@ -26,6 +26,7 @@ export type HostInputEvent =
 export interface HostInputReport {
   accepted(value: string): void;
   unsent(value: string): void;
+  controlLost(): void;
 }
 
 /** 写进 core 前的一段输入：原文（没送达时写进提示）与按键延迟追踪 ID。 */
@@ -143,14 +144,18 @@ export class HostInput {
   /** 放开：关掉 Host 的 active 通道（别处接管、接管被拒）。 */
   release(): void {
     if (!this.attached) return;
-    this.attached = false;
-    this.confirmed = false;
-    this.suspended = false;
+    this.#forgetControl();
     this.#subscription.release();
   }
 
-  /** 窗格隐藏：保留通道（PTY 尺寸不变），停写输入。 */
+  /** 离开场景时取消尚未确认的 attach，避免它迟到后写旧队列。 */
+  releaseUnconfirmed(): void {
+    if (!this.confirmed) this.release();
+  }
+
+  /** 窗格隐藏：仅保留已确认的通道，暂停写入。关闭未确认通道也不会重置 PTY 尺寸。 */
   suspend(): void {
+    this.releaseUnconfirmed();
     if (this.attached) this.suspended = true;
   }
 
@@ -166,11 +171,16 @@ export class HostInput {
 
   /** Host 报接管通道的变化：被拒或断了就不再算接管中。 */
   onHostControl(state: TerminalControlState): void {
-    this.confirmed = this.attached && state === "active";
-    if (state !== "active") {
-      this.attached = false;
-      this.suspended = false;
-    }
+    if (state === "active") this.confirmed = this.attached;
+    else this.#forgetControl();
+  }
+
+  #forgetControl(): void {
+    const wasAttached = this.attached;
+    this.attached = false;
+    this.confirmed = false;
+    this.suspended = false;
+    if (wasAttached) this.#report.controlLost();
   }
 
   /** `seq` 已写进 core；`at` 是 Host 的墙钟毫秒，换到本页时基作为 `core` 点位。 */

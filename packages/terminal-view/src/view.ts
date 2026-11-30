@@ -304,6 +304,10 @@ class View implements TerminalView {
     return !this.#disposed && this.#input.isComposing();
   }
 
+  resetKeyOwnership(): void {
+    if (!this.#disposed) this.#input.resetKeyOwnership();
+  }
+
   setVisible(visible: boolean): void {
     this.#assertOpen();
     this.#loop.setVisible(visible);
