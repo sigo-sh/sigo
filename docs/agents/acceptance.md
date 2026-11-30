@@ -135,7 +135,7 @@ SIGO_TEST_HC="$(command -v hc)" SIGO_TEST_DESKTOP=1 pnpm test
 
 - `reorder-spaces` 按顺序重排、保留未知字段、顺序相同不写：`apps/companion/test/layout-intents.test.ts`。
 - 新 Space 的 folder 回退（目标目录不可用时退回主目录）和实际启动目录写进 `folder`：`apps/companion/test/create-terminal.test.ts`。
-- 没起名时按目录/检出自动命名，以及按检出归组、`spaceOrder`：`apps/web/src/features/workbench/computer-spaces.test.ts`。
+- 没起名时按首终端所在检出/目录自动命名，以及按检出归组、`spaceOrder`：`apps/web/src/features/workbench/computer-spaces.test.ts`。
 - 关闭窗格保留运行并只清最新文档里确实不再出现的共享标签：`apps/companion/test/close-release.test.ts`。
 
 仍只能由真实 core 证明的部分保留在 `tooling/tests/space-lifecycle.spec.ts`（一步新建时首个终端的真实 cwd、关闭保留后程序仍在跑、关页面后接续）和 `tooling/tests/space-worktree-groups.spec.ts`（真实工作树与 `git worktree list`、归组顺序写回、外部顺序收敛）。默认未设 `SIGO_TEST_HC` 时这些用例 skip，计入 skipped 而不是通过：

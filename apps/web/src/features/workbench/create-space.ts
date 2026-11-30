@@ -15,7 +15,7 @@ import { layoutQuery, mergeLayoutView, type LayoutView } from "./layout-api.ts";
 
 // 一步新建 Space（SIGO-197，MainCards 画板 F2/F3）：侧栏组头 `+` 和 ⌘K「新建 Space」不再先问名字，
 // 直接在这台电脑上建 Space、首个标签和一个登录 shell，建好后进入新 Space、焦点交给首个终端。
-// 名称留空按目录/检出自动命名；启动目录用目标机上焦点终端的实际 cwd，没有时由环境退回主目录。
+// 名称留空按首终端当前所在的检出/目录自动命名；启动目录用目标机上焦点终端的实际 cwd，没有时由环境退回主目录。
 
 export interface NewSpaceRequest {
   client: EnvironmentClient;

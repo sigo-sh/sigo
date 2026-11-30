@@ -3,6 +3,8 @@ import { expect, test } from "vitest";
 import {
   agentNow,
   ago,
+  CARD_REPLY_KEYS,
+  cardKeyLabel,
   describeInput,
   handlerName,
   KEY_ROWS,
@@ -15,6 +17,17 @@ const NOW = Date.parse("2026-11-26T12:00:00Z");
 test("按键栏正好是 1–9、⏎、Esc，没有别的键", () => {
   expect(KEY_ROWS.flat()).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "enter", "esc"]);
   expect(KEY_ROWS.flat().map(keyGlyph)).toEqual([..."123456789".split(""), "⏎", "esc"]);
+});
+
+test("卡内回复键只有 1–3、⏎、Esc，读屏名按画板写「发送 …」", () => {
+  expect(CARD_REPLY_KEYS).toEqual(["1", "2", "3", "enter", "esc"]);
+  expect(CARD_REPLY_KEYS.map(cardKeyLabel)).toEqual([
+    "发送 1",
+    "发送 2",
+    "发送 3",
+    "发送回车",
+    "发送 esc",
+  ]);
 });
 
 test("过期页：对得上处理者写设备名与时间，对不上写「已在别处处理」", () => {

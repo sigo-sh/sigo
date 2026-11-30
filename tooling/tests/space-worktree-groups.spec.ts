@@ -208,6 +208,8 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
       space("sp-orphan", "仅有工作树", [orphanShell]),
       // Git 信息不可用的 Space：终端已不在目录里，folder 也不存在；它仍然是一个可以打开的 Space。
       space("sp-missing", "缺失", ["t-missing"], join(root, "missing-repo")),
+      // 已删 worktree：Git 算不出仓库，但 folder 仍在主检出的 .worktrees 下，应缩进到它下面。
+      space("sp-gone-wt", "已删工作树", ["t-missing"], join(repo, ".worktrees", "gone")),
     ]);
 
     local = await startLocalEnvironment({ root, coreSocket: socket });
@@ -221,16 +223,27 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
         elements.map((element) => element.getAttribute("data-space-id")),
       );
 
-    // 关联工作树 Space 没动位置前先写进文档：[工作树, 笔记, 主检出, 主检出 2, 独立仓库, 缺失]。
-    // 归组后显示：笔记、sigo-1、缩进的工作树 A、sigo-2、sigo-other、仅有工作树（顶层）、缺失。
+    // 关联工作树 Space 没动位置前先写进文档：[工作树, 笔记, 主检出, 主检出 2, 独立仓库, 缺失, 已删工作树]。
+    // 归组后显示：笔记、sigo-1、缩进的工作树 A、缩进的已删工作树、sigo-2、sigo-other、仅有工作树（顶层）、缺失。
     await expect(row(sidebar, "sp-main").locator('[data-slot="space-branch"]')).toHaveText("main", {
       timeout: 20_000,
     });
     await expect
       .poll(order, { timeout: 20_000 })
-      .toEqual(["sp-note", "sp-main", "sp-wt", "sp-main2", "sp-other", "sp-orphan", "sp-missing"]);
+      .toEqual([
+        "sp-note",
+        "sp-main",
+        "sp-wt",
+        "sp-gone-wt",
+        "sp-main2",
+        "sp-other",
+        "sp-orphan",
+        "sp-missing",
+      ]);
     await expect(row(sidebar, "sp-wt")).toHaveAttribute("data-nested", "true");
     await expect(row(sidebar, "sp-main")).not.toHaveAttribute("data-nested", "true");
+    // worktree 目录已删、Git 算不出仓库时，仍按 folder 路径缩进到主检出下。
+    await expect(row(sidebar, "sp-gone-wt")).toHaveAttribute("data-nested", "true");
     // 同一仓库的第二个主检出 Space 保持顶层；独立仓库的同名仓库也不互相缩进。
     await expect(row(sidebar, "sp-main2")).not.toHaveAttribute("data-nested", "true");
     await expect(row(sidebar, "sp-other")).not.toHaveAttribute("data-nested", "true");
@@ -248,7 +261,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     await expect(row(sidebar, "sp-missing").locator('[data-slot="space-branch"]')).toHaveCount(0);
     await expect(rows.filter({ hasText: "sigo-b" })).toHaveCount(0);
     await expect(sidebar.locator('[data-slot="worktree-row"]')).toHaveCount(0);
-    await expect(rows).toHaveCount(7);
+    await expect(rows).toHaveCount(8);
     await page.screenshot({ path: join(evidence, "space-worktree-groups.png") });
 
     // 归组顺序写回共享布局：Space 一个不少，顺序与侧栏一致；之后没有新的往返改写。
@@ -256,7 +269,16 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
       .poll(async () => (await readDocument(socket)).value.spaces.map(({ id }) => id), {
         timeout: 20_000,
       })
-      .toEqual(["sp-note", "sp-main", "sp-wt", "sp-main2", "sp-other", "sp-orphan", "sp-missing"]);
+      .toEqual([
+        "sp-note",
+        "sp-main",
+        "sp-wt",
+        "sp-gone-wt",
+        "sp-main2",
+        "sp-other",
+        "sp-orphan",
+        "sp-missing",
+      ]);
     const settled = await readDocument(socket);
     // 之后没有新的往返改写：版本在至少一个 5 秒轮询周期内不变，不靠固定 sleep 再单次比较。
     await expectStableVersion(async () => (await readDocument(socket)).version, settled.version);
@@ -280,12 +302,30 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
       .toBe("true");
     await expect
       .poll(order, { timeout: 20_000 })
-      .toEqual(["sp-main", "sp-note", "sp-wt", "sp-main2", "sp-other", "sp-orphan", "sp-missing"]);
+      .toEqual([
+        "sp-main",
+        "sp-note",
+        "sp-wt",
+        "sp-gone-wt",
+        "sp-main2",
+        "sp-other",
+        "sp-orphan",
+        "sp-missing",
+      ]);
     await expect
       .poll(async () => (await readDocument(socket)).value.spaces.map(({ id }) => id), {
         timeout: 20_000,
       })
-      .toEqual(["sp-main", "sp-note", "sp-wt", "sp-main2", "sp-other", "sp-orphan", "sp-missing"]);
+      .toEqual([
+        "sp-main",
+        "sp-note",
+        "sp-wt",
+        "sp-gone-wt",
+        "sp-main2",
+        "sp-other",
+        "sp-orphan",
+        "sp-missing",
+      ]);
     await page.screenshot({ path: join(evidence, "space-worktree-groups-regrouped.png") });
 
     // 另一端（外部客户端）把顺序改回去：Sigo 按最新文档重放归组，收敛回同一顺序，不会覆盖别的字段。
@@ -299,6 +339,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
       "sp-other",
       "sp-orphan",
       "sp-missing",
+      "sp-gone-wt",
     ].map((id) => byId.get(id)!);
     expect(
       (
@@ -310,12 +351,30 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     ).toEqual({ version: external.version + 1 });
     await expect
       .poll(order, { timeout: 20_000 })
-      .toEqual(["sp-main", "sp-wt", "sp-note", "sp-main2", "sp-other", "sp-orphan", "sp-missing"]);
+      .toEqual([
+        "sp-main",
+        "sp-wt",
+        "sp-note",
+        "sp-gone-wt",
+        "sp-main2",
+        "sp-other",
+        "sp-orphan",
+        "sp-missing",
+      ]);
     await expect
       .poll(async () => (await readDocument(socket)).value.spaces.map(({ id }) => id), {
         timeout: 20_000,
       })
-      .toEqual(["sp-main", "sp-wt", "sp-note", "sp-main2", "sp-other", "sp-orphan", "sp-missing"]);
+      .toEqual([
+        "sp-main",
+        "sp-wt",
+        "sp-note",
+        "sp-gone-wt",
+        "sp-main2",
+        "sp-other",
+        "sp-orphan",
+        "sp-missing",
+      ]);
     await page.screenshot({ path: join(evidence, "space-worktree-groups-external.png") });
 
     // 键盘：行是原生按钮，Tab 聚焦后回车打开；关联工作树的行同样可以键盘进入。
@@ -333,7 +392,7 @@ test("侧栏按真实工作树 Space 归组：缩进、顶层、只列真实 Spa
     // 例外：WCAG 2.5.8 目标尺寸（2.5.8 / target-size）对密集行和 20px 的「＋」按钮报尺寸不足，
     // 这是工作台侧栏既有的紧凑行样式（SIGO-197 及更早），不因本票的归组引入；记进证据的偏差。
     await page.setViewportSize({ width: 760, height: 620 });
-    await expect(rows).toHaveCount(7);
+    await expect(rows).toHaveCount(8);
     await expect(row(sidebar, "sp-wt")).toBeVisible();
     await expect(row(sidebar, "sp-wt")).toHaveAttribute("data-nested", "true");
     const violations = await sidebarViolations(page);

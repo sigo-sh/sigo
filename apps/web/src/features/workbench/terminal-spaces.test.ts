@@ -1,4 +1,5 @@
-import type { LayoutNode, LayoutSnapshot } from "@sigo/layout/contract";
+import type { LayoutView } from "@sigo/layout/client";
+import type { LayoutNode } from "@sigo/layout/contract";
 import { describe, expect, test } from "vitest";
 
 import { terminalSpaceKey, terminalSpaceNames } from "./terminal-spaces.ts";
@@ -18,9 +19,7 @@ function split(terminal: string): LayoutNode {
   };
 }
 
-function layout(
-  ...spaces: { id: string; name: string | null; terminal: string }[]
-): LayoutSnapshot {
+function layout(...spaces: { id: string; name: string | null; terminal: string }[]): LayoutView {
   return {
     version: 1,
     value: {
@@ -76,6 +75,14 @@ describe("terminalSpaceNames", () => {
       ),
     ]);
     expect(names.get(terminalSpaceKey("core-a", "t7"))).toBe("Space 2");
+  });
+
+  test("空名称的终端副标题和侧栏用同一个落点命名", () => {
+    const view = layout({ id: "sp1", name: null, terminal: "t7" });
+    view.places = { sp1: "/repos/edgeX-core-app" };
+    view.home = "/Users/leen";
+    const names = terminalSpaceNames(cores, [view]);
+    expect(names.get(terminalSpaceKey("core-a", "t7"))).toBe("edgeX-core-app");
   });
 
   test("布局还没读到时没有映射", () => {

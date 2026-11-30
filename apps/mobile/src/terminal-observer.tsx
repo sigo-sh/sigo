@@ -36,22 +36,25 @@ import {
 import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
+import { TerminalDetailHeader } from "./split/terminal-detail-header.tsx";
 import { TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
 import { legacyControlKeys } from "./terminal-keys.ts";
-import type { TerminalLink } from "./terminal-link.ts";
+import { terminalPlaceSubtitle, type TerminalLink, type TerminalPlace } from "./terminal-link.ts";
 import { holderLabel, TerminalOtherInput } from "./terminal-other-input.tsx";
+import { TerminalToolsMenu } from "./terminal-tools-menu.tsx";
 import { viewportSize } from "./terminal-viewport.ts";
 import {
   Button,
   Callout,
-  Card,
+  ChatComposer,
+  createTerminalModeTracker,
+  DEFAULT_TERMINAL_MODES,
   Divider,
-  Input,
-  Inset,
-  Row,
   Spinner,
+  StatePanel,
   Tag,
-  useCopy,
+  TerminalKeyBar,
+  type TerminalModes,
 } from "./ui/index.ts";
 
 interface GridMetrics extends TerminalGrid {
@@ -121,23 +124,48 @@ function fitsGrid(current: TerminalGrid | undefined, grid: TerminalGrid) {
 export function TerminalObserver({
   link,
   environment,
+  title,
+  place,
+  hint,
   draft,
   setDraft,
   replyUnconfirmed,
   setReplyUnconfirmed,
   onAccessRequired,
   onRetry,
+  reconnectToken = 0,
+  onInbox,
+  onSpaces,
+  tablet = false,
+  headerHidden = false,
   keyboardInput = false,
 }: {
   link: TerminalLink;
   environment: EnvironmentConnection;
+  /** 已知的终端标题；没有时页面用地址兜底。 */
+  title: string;
+  /** 真实工作目录和电脑名；没有时副标题回落地址 · core。 */
+  place?: TerminalPlace | undefined;
+  /** 从 Inbox 打开时的核对提示。 */
+  hint?: string | undefined;
   draft: string;
   setDraft: Dispatch<SetStateAction<string>>;
   replyUnconfirmed: boolean;
   setReplyUnconfirmed: (unconfirmed: boolean) => void;
   /** 环境不再接受本设备：带拒绝原因；没有原因（只有 401）时按「凭据未被接受」处理。 */
   onAccessRequired: (reason?: AccessRefusal) => void;
+  /** 用户点按「重连」；本组件保持挂载，不重置原生画面，只重新建立观察流。 */
   onRetry: () => void;
+  /** 每次用户重连加一，触发观察流重连；不换 key，旧画面留在原生视图里。 */
+  reconnectToken?: number | undefined;
+  /** 手机页头「返回 Inbox」：首页盖回终端上方，终端保持挂载。 */
+  onInbox?: (() => void) | undefined;
+  /** 手机「更多」菜单里的「回到 Spaces」；iPad 侧栏一直可见，不传。 */
+  onSpaces?: (() => void) | undefined;
+  /** iPad 右栏：页头左对齐、没有返回键。 */
+  tablet?: boolean;
+  /** 手机横屏且键盘弹出时收起页头，给终端留高度。 */
+  headerHidden?: boolean;
   /**
    * 接管后终端视图直接收键（iPad 双栏）：原生 expo-libghostty 把硬件键盘（含 ctrl / alt）和点按终端
    * 弹出的键盘编码成终端字节，经同一条接管通道发出。手机仍只用回复草稿。
@@ -165,13 +193,27 @@ export function TerminalObserver({
   const [operationError, setOperationError] = useState("");
   const [preferredGrid, setPreferredGrid] = useState<TerminalGrid>();
   const [scrollHistory, setScrollHistory] = useState(false);
+  const [keysExpanded, setKeysExpanded] = useState(false);
+  const [terminalModes, setTerminalModes] = useState<TerminalModes>(DEFAULT_TERMINAL_MODES);
+  const modeTracker = useRef(createTerminalModeTracker());
+  /** 最近一帧真实到达时间；断线时冻结成界面上的「最后画面」时间，不用示例值。 */
+  const lastFrameAtRef = useRef<number>(undefined);
+  const [lastFrameAt, setLastFrameAt] = useState<number>();
+  /** 流正常结束但访问可能已被撤销：先做一次轻量接入探测，再决定是断线还是拒绝。 */
+  const [connectionProbe, setConnectionProbe] = useState(false);
+  /** 终端失效后允许用户重查一次；第二次仍失效就不再提供无效的重试按钮。 */
+  const unavailableTries = useRef(0);
+  const [retryExhausted, setRetryExhausted] = useState(false);
   const failed = status !== "connecting" && status !== "observing";
+  const reconnecting = status === "connecting" && lastFrameAt !== undefined;
   const [screenText, setScreenText] = useState<string>();
   const accessRequired = useEffectEvent(onAccessRequired);
-  const readingText = !failed && screenText !== undefined;
+  // 断线 / 失效后仍保留最后一帧：已打开的文字面板不强制收起，菜单也还能读取（SIGO-202 A6）。
+  const readingText = screenText !== undefined;
+  const canRead = status === "observing" || lastFrameAt !== undefined;
   const controlling = status === "observing" && control?.writable;
   const colors = useThemeColors();
-  const { copy, isCopied } = useCopy();
+  const subtitle = terminalPlaceSubtitle(place, link.reference.address, link.reference.coreId);
 
   function measureGrid() {
     const frame = bounds.current;
@@ -231,32 +273,48 @@ export function TerminalObserver({
     continueReply(connection);
   }
 
-  /** 接管生效后把等待发送的草稿发出去，只发一次。 */
+  /** 有等待发送的草稿就发出去；没输入权时先隐式接管。发送期间只留一份，最新草稿覆盖旧的。 */
   function continueReply(connection: Viewer) {
     const reply = connection.resend;
-    if (reply === undefined || connection.pending || !writable(connection)) return;
+    if (reply === undefined || connection.pending || connection.signal.aborted) return;
+    if (!writable(connection)) {
+      void takeControl().then((taken) => {
+        if (taken) {
+          // 接管期间按下的键先发完，再发排队的草稿。
+          continueKeys(connection);
+          continueReply(connection);
+        } else {
+          abandonQueuedInput(connection);
+        }
+      });
+      return;
+    }
     delete connection.resend;
     setLost(undefined);
     setOtherInput(undefined);
     sendText(reply);
   }
 
-  /** 没持有输入权时发送草稿：先隐式接管，拿到回执再发；失败时草稿留在输入框里。 */
-  async function sendDraft() {
-    const connection = viewer.current;
-    if (!connection || !draft || connection.pending || connection.signal.aborted) return;
-    setLost(undefined);
-    setOtherInput(undefined);
-    if (writable(connection)) {
-      sendText(draft);
-      return;
-    }
-    connection.resend = draft;
-    if (await takeControl()) continueReply(connection);
-    else delete connection.resend;
+  /**
+   * 隐式接管失败的统一出口：没送到的按键和排队草稿一起丢掉，不留在下一次控制事件里补发
+   * （SIGO-202 A2）。让用户核对画面后重新按。
+   */
+  function abandonQueuedInput(connection: Viewer) {
+    delete connection.keys;
+    delete connection.resend;
   }
 
-  async function takeControl(): Promise<boolean> {
+  /** 发送草稿：只在正常观察时手动触发；断线 / 重连期间不发送，也不自动重放。 */
+  function sendDraft() {
+    const connection = viewer.current;
+    if (status !== "observing" || !connection || !draft || connection.signal.aborted) return;
+    setLost(undefined);
+    setOtherInput(undefined);
+    connection.resend = draft;
+    continueReply(connection);
+  }
+
+  async function takeControl(showOperation = true): Promise<boolean> {
     const connection = viewer.current;
     if (!connection || connection.signal.aborted || writable(connection) || connection.pending)
       return false;
@@ -270,7 +328,7 @@ export function TerminalObserver({
     }
 
     connection.pending = "take";
-    setOperation("take");
+    if (showOperation) setOperation("take");
     setOperationError("");
     try {
       const receipt = await takeTerminalControl(
@@ -295,18 +353,18 @@ export function TerminalObserver({
       return false;
     } finally {
       delete connection.pending;
-      if (!connection.signal.aborted) setOperation(undefined);
+      if (!connection.signal.aborted && showOperation) setOperation(undefined);
     }
   }
 
-  async function runCommand(command: TerminalCommand, submittedDraft?: string) {
+  async function runCommand(command: TerminalCommand, submittedDraft?: string, fromKeys = false) {
     const connection = viewer.current;
     if (!connection?.control || !connection.receipt || !writable(connection) || connection.pending)
       return;
 
     const receipt = connection.receipt;
     connection.pending = command.kind === "data" ? "send" : "resize";
-    setOperation(connection.pending);
+    if (!fromKeys) setOperation(connection.pending);
     if (submittedDraft !== undefined) {
       setOperationError("");
       setReplyUnconfirmed(true);
@@ -330,24 +388,35 @@ export function TerminalObserver({
       syncControl(connection);
       const rejected = error instanceof EnvironmentError && [401, 409].includes(error.status);
       if (submittedDraft !== undefined && rejected) setReplyUnconfirmed(false);
-      setOperationError(
-        command.kind === "resize"
-          ? "无法确认终端尺寸，重新输入后再试。"
-          : rejected
-            ? "回复未发送，再发送一次即重新接管。"
-            : "",
-      );
+      if (fromKeys) {
+        // 按键结果未知：丢掉还没发的队列和排队的草稿，不自动重放；让用户核对画面后重新按。
+        delete connection.keys;
+        delete connection.resend;
+        setOperationError("按键可能没有送达，请核对终端画面后再试。");
+      } else {
+        setOperationError(
+          command.kind === "resize"
+            ? "无法确认终端尺寸，重新输入后再试。"
+            : rejected
+              ? "回复未发送，再发送一次即重新接管。"
+              : "",
+        );
+      }
     } finally {
       delete connection.pending;
       if (!connection.signal.aborted) {
-        setOperation(undefined);
-        // 发送期间按下的键接着发；没有输入权时先接管。
+        if (!fromKeys) setOperation(undefined);
+        // 发送期间按下的键接着发；没有输入权时先接管。按键发完再发排队的草稿。
         continueKeys(connection);
+        continueReply(connection);
       }
     }
   }
 
   const controlChanged = useEffectEvent(receiveControl);
+  // 观察流只跟终端地址走：同一个终端重开时外壳可能传新的 link 对象，不能因此重连、
+  // 清掉接管回执和进行中的发送（SIGO-202 A3）。
+  const currentReference = useEffectEvent(() => link.reference);
 
   const resizeToFit = useEffectEvent((grid: TerminalGrid) => {
     if (!fitsGrid(viewer.current?.targetGrid, grid)) void runCommand({ kind: "resize", ...grid });
@@ -381,32 +450,56 @@ export function TerminalObserver({
   /** 原生终端视图收到的按键字节：排队按序发出；第一次按键即隐式接管，回执到了再送。 */
   function sendKeys(base64: string) {
     const connection = viewer.current;
-    if (!connection) return;
+    // 断线 / 重连期间旧画面只用来核对，不接受输入，也不缓存到恢复后重放。
+    if (status !== "observing" || !connection) return;
     const bytes = legacyControlKeys(Array.from(atob(base64), (char) => char.charCodeAt(0)));
-    connection.keys = [...(connection.keys ?? []), ...bytes];
+    enqueueKeys(connection, bytes);
+  }
+
+  /** 可展开按键栏的字节：只在本机看着终端时入队；断线、后台或失败态直接丢弃，不缓存重放。 */
+  function sendPanelKeys(bytes: readonly number[]) {
+    const connection = viewer.current;
+    if (!connection || status !== "observing" || AppState.currentState !== "active") return;
+    enqueueKeys(connection, bytes);
+  }
+
+  function enqueueKeys(connection: Viewer, bytes: readonly number[]) {
+    if (!bytes.length || connection.signal.aborted) return;
+    const queued = [...(connection.keys ?? []), ...bytes];
+    // 单次请求上限；持续按住也不会无限攒着。
+    connection.keys = queued.slice(0, MAX_TERMINAL_INPUT_BYTES);
     setLost(undefined);
     setOtherInput(undefined);
     continueKeys(connection);
   }
 
-  /** 有输入权就按序发；没有则先接管，接管成功后接着发。 */
+  /** 有输入权就按序发；没有则先接管，接管成功后接着发。失败即丢弃队列，不自动重放。 */
   function continueKeys(connection: Viewer) {
     if (!connection.keys?.length || connection.pending) return;
+    if (connection.signal.aborted) {
+      delete connection.keys;
+      return;
+    }
     if (writable(connection)) {
       flushKeys(connection);
       return;
     }
-    void takeControl().then((taken) => {
+    void takeControl(false).then((taken) => {
       if (taken) flushKeys(connection);
+      else abandonQueuedInput(connection);
     });
   }
 
   function flushKeys(connection: Viewer) {
     const keys = connection.keys;
     if (!keys?.length || connection.pending || !writable(connection)) return;
+    if (connection.signal.aborted) {
+      delete connection.keys;
+      return;
+    }
     const batch = keys.slice(0, MAX_TERMINAL_INPUT_BYTES);
     connection.keys = keys.slice(batch.length);
-    void runCommand({ kind: "data", data: btoa(String.fromCharCode(...batch)) });
+    void runCommand({ kind: "data", data: btoa(String.fromCharCode(...batch)) }, undefined, true);
   }
 
   function sendText(text: string) {
@@ -441,7 +534,12 @@ export function TerminalObserver({
     const connection: Viewer = { signal };
     viewer.current = connection;
     const appState = AppState.addEventListener("change", (state) => {
-      if (state !== "active") controller.abort();
+      if (state !== "active") {
+        // 失焦 / 后台：停止发送，丢掉还没送出的按键，不缓存到回前台再重放。
+        delete connection.keys;
+        setKeysExpanded(false);
+        controller.abort();
+      }
     });
 
     async function resize(grid: TerminalGrid) {
@@ -469,9 +567,15 @@ export function TerminalObserver({
     }
 
     async function connect() {
+      modeTracker.current.reset();
+      setTerminalModes(DEFAULT_TERMINAL_MODES);
+      // 用户重连时旧画面留在原生视图里；状态切回 connecting，控制权和发送保持禁用。
+      setStatus("connecting");
+      setControl(undefined);
+      setOperation(undefined);
       try {
         let sized = false;
-        for await (const event of observeTerminal(environment, link.reference, signal)) {
+        for await (const event of observeTerminal(environment, currentReference(), signal)) {
           if (signal.aborted) return;
           if (event.kind === "control") {
             controlChanged(connection, event);
@@ -480,6 +584,8 @@ export function TerminalObserver({
             sized = true;
           } else if (event.kind === "data") {
             if (!sized) throw new Error("环境尚未发送终端尺寸。");
+            if (modeTracker.current.consume(atob(event.data)))
+              setTerminalModes(modeTracker.current.state);
             const surface = terminal.current;
             if (!surface) return;
             // 保持字节顺序，单次跨桥写入最多 48 KiB。
@@ -487,13 +593,46 @@ export function TerminalObserver({
               if (signal.aborted) return;
               await surface.write(event.data.slice(offset, offset + 65536));
             }
+            lastFrameAtRef.current = Date.now();
+            if (unavailableTries.current > 0) {
+              unavailableTries.current = 0;
+              setRetryExhausted(false);
+            }
             setStatus("observing");
           }
         }
         if (signal.aborted) return;
+        delete connection.keys;
+        setKeysExpanded(false);
+        setControl(undefined);
+        setOperation(undefined);
+        setLastFrameAt(lastFrameAtRef.current);
         setStatus("disconnected");
+        // 撤权时 Companion 只正常关流，看不到 401；带证明再接入一次，只有真正被拒才交给拒绝页。
+        setConnectionProbe(true);
+        try {
+          await environment.join(AbortSignal.any([signal, AbortSignal.timeout(4_000)]));
+        } catch (cause) {
+          if (signal.aborted) return;
+          if (cause instanceof EnvironmentError && cause.status === 401) {
+            accessRequired();
+            return;
+          }
+          if (cause instanceof AccessRefused) {
+            accessRequired(cause.reason);
+            return;
+          }
+          // 网络类失败仍是断线，保持 disconnected 状态。
+        } finally {
+          if (!signal.aborted) setConnectionProbe(false);
+        }
       } catch (cause) {
         if (signal.aborted) return;
+        delete connection.keys;
+        setKeysExpanded(false);
+        setControl(undefined);
+        setOperation(undefined);
+        setLastFrameAt(lastFrameAtRef.current);
         if (cause instanceof EnvironmentError && cause.status === 401) {
           accessRequired();
           return;
@@ -502,8 +641,17 @@ export function TerminalObserver({
           accessRequired(cause.reason);
           return;
         }
+        // 404 是终端本身已不在；有旧画面的网络 / 中继故障按断线处理，只有首次就连不上才用「无法打开」。
+        if (cause instanceof EnvironmentError && cause.status === 404) {
+          unavailableTries.current += 1;
+          setRetryExhausted(unavailableTries.current > 1);
+        }
         setStatus(
-          cause instanceof EnvironmentError && cause.status === 404 ? "unavailable" : "failed",
+          cause instanceof EnvironmentError && cause.status === 404
+            ? "unavailable"
+            : lastFrameAtRef.current !== undefined
+              ? "disconnected"
+              : "failed",
         );
       } finally {
         controller.abort();
@@ -516,7 +664,7 @@ export function TerminalObserver({
       appState.remove();
       viewer.current = undefined;
     };
-  }, [environment, link, ready]);
+  }, [environment, link.href, ready, reconnectToken]);
 
   async function readScreen() {
     try {
@@ -527,6 +675,47 @@ export function TerminalObserver({
     }
   }
 
+  const sendDisabled = status !== "observing" || connectionProbe;
+  // 可编辑输入栏只在正常观察、重连中有草稿时才出现；终端失效时不再摆一个能编辑的输入框
+  // （SIGO-202 A7）。有草稿就把草稿留成只读，说明不会重放。
+  const unavailable = status === "unavailable";
+  const composerVisible = status === "observing" || reconnecting || draft !== "";
+  const composerReadOnly = unavailable && draft !== "";
+  const draftNotice = !connectionProbe && (failed || reconnecting) && draft !== "" && (
+    <View testID="terminal-draft-notice" className="gap-1 px-4 pb-1">
+      <Tag tone="warning">未发送</Tag>
+      <Text className="text-label text-fg-muted">
+        {status === "unavailable"
+          ? "草稿保留在这里。这个终端已失效，回 Spaces 重新打开后再核对画面；草稿不会自动重放。"
+          : "草稿已保留。重连后先看最新画面，确认后再按发送，没送达的按键不会自动重放。"}
+      </Text>
+    </View>
+  );
+  const keyBar =
+    !tablet && status === "observing" && keysExpanded ? (
+      <TerminalKeyBar
+        disabled={control === undefined || (!controlling && preferredGrid === undefined)}
+        modes={terminalModes}
+        onKeys={sendPanelKeys}
+      />
+    ) : undefined;
+
+  const toolsMenu = (
+    <TerminalToolsMenu
+      address={link.reference.address}
+      coreId={link.reference.coreId}
+      href={link.href}
+      folder={place?.folder}
+      computer={place?.computer}
+      canRead={canRead}
+      canToggleHistory={status === "observing"}
+      historyOn={scrollHistory}
+      onReadScreen={() => void readScreen()}
+      onToggleHistory={() => setScrollHistory((current) => !current)}
+      onSpaces={tablet ? undefined : onSpaces}
+    />
+  );
+
   return (
     <View style={styles.observer}>
       <View
@@ -534,57 +723,58 @@ export function TerminalObserver({
         accessibilityElementsHidden={readingText}
         importantForAccessibility={readingText ? "no-hide-descendants" : "auto"}
       >
-        <Inset className="gap-0.5 pb-1">
-          <Row
-            size="xs"
-            label="终端"
-            mono={false}
-            value={link.reference.address}
-            trailing={
-              <Button
-                size="small"
-                variant="ghost"
-                leftIcon={isCopied(link.href) ? "checkmark" : "copy-outline"}
-                accessibilityLabel={isCopied(link.href) ? "终端链接已复制" : "复制终端链接"}
-                onPress={() => copy(link.href)}
-              >
-                {isCopied(link.href) ? "已复制" : "复制链接"}
-              </Button>
+        {headerHidden ? (
+          // 横屏 + 键盘只收标题和返回，保留「更多」，读取屏幕文字 / 历史 / 复制仍可达。
+          <View style={[styles.compactHeader, { backgroundColor: colors.surfaceTerminal }]}>
+            {toolsMenu}
+          </View>
+        ) : (
+          <TerminalDetailHeader
+            layout={tablet ? "tablet" : "phone"}
+            title={title}
+            subtitle={subtitle}
+            onBack={tablet ? undefined : onInbox}
+            trailing={toolsMenu}
+            notice={
+              !failed && otherInput ? (
+                <Tag tone="neutral">{`${holderLabel(otherInput.holder)} 刚输入过`}</Tag>
+              ) : undefined
             }
           />
-          <Row size="xs" label="core" mono={false} value={link.reference.coreId} divider />
-        </Inset>
-        <Inset className="flex-row flex-wrap items-center gap-[6px]">
-          {status === "connecting" ? (
-            <View style={styles.statusRow}>
-              <Spinner tone="neutral" accessibilityLabel="正在打开终端" />
-              <Text style={{ color: colors.fgMuted }}>{statusLabels.connecting}</Text>
-            </View>
-          ) : (
-            !failed &&
-            otherInput && (
-              <Tag tone="neutral">{`${holderLabel(otherInput.holder)} 刚输入过 · 按对方尺寸`}</Tag>
-            )
-          )}
-          <Button
-            size="small"
-            variant="secondary"
-            disabled={status !== "observing"}
-            onPress={() => void readScreen()}
-          >
-            读取屏幕文字
-          </Button>
-          {status === "observing" && (
-            <Button
-              size="small"
-              variant="secondary"
-              onPress={() => setScrollHistory((current) => !current)}
-            >
-              {scrollHistory ? "平移当前画面" : "滚动终端历史"}
-            </Button>
-          )}
-        </Inset>
-        {failed && <TerminalConnectionBanner title={statusLabels[status]} onRetry={onRetry} />}
+        )}
+        {hint !== undefined && (
+          <View style={styles.hint}>
+            <Text className="text-label text-fg-muted">{hint}</Text>
+          </View>
+        )}
+        {status === "connecting" && lastFrameAt === undefined && !connectionProbe && (
+          <View style={styles.statusRow}>
+            <Spinner tone="neutral" accessibilityLabel="正在打开终端" />
+            <Text style={{ color: colors.fgMuted }}>{statusLabels.connecting}</Text>
+          </View>
+        )}
+        {connectionProbe && (
+          <View style={styles.statusRow}>
+            <Spinner tone="neutral" accessibilityLabel="正在确认访问" />
+            <Text style={{ color: colors.fgMuted }}>正在确认连接…</Text>
+          </View>
+        )}
+        {!connectionProbe && (failed || reconnecting) && (
+          <TerminalConnectionBanner
+            kind={
+              status === "failed"
+                ? "failed"
+                : status === "unavailable"
+                  ? "unavailable"
+                  : "disconnected"
+            }
+            lastFrameAt={lastFrameAt}
+            reconnecting={reconnecting}
+            retryExhausted={retryExhausted}
+            onRetry={onRetry}
+            onSpaces={tablet ? undefined : onSpaces}
+          />
+        )}
         {operationError && (
           <View style={styles.alertRow}>
             <Callout tone="destructive" alert testID="terminal-operation-error">
@@ -599,87 +789,120 @@ export function TerminalObserver({
             </Callout>
           </View>
         )}
-        {!failed && (
-          <ScrollView
-            style={{ backgroundColor: colors.surfaceTerminal }}
-            horizontal
-            nestedScrollEnabled
-            onLayout={({ nativeEvent }) => {
-              bounds.current = nativeEvent.layout;
-              measureGrid();
-            }}
-          >
-            <ScrollView nestedScrollEnabled scrollEnabled={!scrollHistory}>
-              <NativeTerminal
-                readOnly={!keyboardInput}
-                onInput={({ nativeEvent }) => sendKeys(nativeEvent.data)}
-                // 终端配色随主题：terminal-* token，dark / light 切换时原生视图就地换色。
-                theme={{
-                  background: colors.surfaceTerminal,
-                  foreground: colors.fgTerminal,
-                  cursorColor: colors.fgTerminal,
-                }}
-                style={viewport}
-                ref={terminal}
-                onResize={({ nativeEvent }) => {
-                  if (
-                    !(
-                      nativeEvent.cellWidth > 0 &&
-                      nativeEvent.cellHeight > 0 &&
-                      nativeEvent.pixel > 0
+        {/* 固定 key：横幅、错误条等条件兄弟节点出现时，原生终端不能被 React 重新挂载，否则最后一帧会丢。 */}
+        <View key="terminal-frame" style={styles.terminalFrame}>
+          <View style={[styles.terminalPane, { backgroundColor: colors.surfaceTerminal }]}>
+            <ScrollView
+              style={[styles.terminalPane, { backgroundColor: colors.surfaceTerminal }]}
+              horizontal
+              nestedScrollEnabled
+              onLayout={({ nativeEvent }) => {
+                bounds.current = nativeEvent.layout;
+                measureGrid();
+              }}
+            >
+              <ScrollView nestedScrollEnabled scrollEnabled={!scrollHistory}>
+                <NativeTerminal
+                  // 断线 / 重连时旧画面只用于核对，不接受输入；iPad 硬件键盘同样收起。
+                  readOnly={!keyboardInput || sendDisabled}
+                  onInput={({ nativeEvent }) => sendKeys(nativeEvent.data)}
+                  // 终端配色随主题：terminal-* token，dark / light 切换时原生视图就地换色。
+                  theme={{
+                    background: colors.surfaceTerminal,
+                    foreground: colors.fgTerminal,
+                    cursorColor: colors.fgTerminal,
+                  }}
+                  style={viewport}
+                  ref={terminal}
+                  onResize={({ nativeEvent }) => {
+                    if (
+                      !(
+                        nativeEvent.cellWidth > 0 &&
+                        nativeEvent.cellHeight > 0 &&
+                        nativeEvent.pixel > 0
+                      )
                     )
-                  )
-                    return;
-                  metrics.current = nativeEvent;
-                  waiting.current?.(nativeEvent);
-                  measureGrid();
-                  setReady(true);
-                }}
-                onTextSelection={({ nativeEvent }) => setScreenText(nativeEvent.text)}
-              />
+                      return;
+                    metrics.current = nativeEvent;
+                    waiting.current?.(nativeEvent);
+                    measureGrid();
+                    setReady(true);
+                  }}
+                  onTextSelection={({ nativeEvent }) => setScreenText(nativeEvent.text)}
+                />
+              </ScrollView>
             </ScrollView>
-          </ScrollView>
-        )}
-        {lost && <TerminalOtherInput holder={lost.holder} />}
-        {status === "observing" && (
-          <>
-            <Divider />
-            <Card pad="sm" className="flex-row items-center gap-2">
-              <Input
-                style={[
-                  styles.draft,
-                  {
-                    color: colors.fg,
-                    backgroundColor: colors.fillRegular,
-                    borderColor: colors.lineWell,
-                  },
-                ]}
-                accessibilityLabel="回复草稿"
-                placeholder="回复，⏎ 发送"
-                multiline
-                submitBehavior="newline"
-                disableFullscreenUI
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={operation !== "send" && operation !== "take"}
-                value={draft}
-                onChangeText={setDraft}
+            {lastFrameAt !== undefined && sendDisabled && (
+              // 原生终端是 Metal surface，别对容器加 opacity（会不绘制）；用同色半透明遮罩调暗。
+              <View
+                pointerEvents="none"
+                style={[StyleSheet.absoluteFill, styles.frameScrim]}
+                className="bg-surface-terminal"
               />
-              <Button
-                size="regular"
-                loading={operation === "send"}
-                disabled={!!operation || !draft || (!controlling && !(preferredGrid && control))}
-                onPress={() => void sendDraft()}
-                testID="terminal-send"
-              >
-                {operation === "send"
-                  ? "正在发送…"
-                  : operation === "take"
-                    ? "正在接管…"
-                    : "发送回复"}
-              </Button>
-            </Card>
-          </>
+            )}
+          </View>
+          {failed && lastFrameAt === undefined && (
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                styles.emptyFrame,
+                { backgroundColor: colors.surfaceTerminal },
+              ]}
+            >
+              <StatePanel
+                fill
+                testID="terminal-no-frame"
+                title="还没有收到终端画面"
+                message={
+                  status === "unavailable"
+                    ? "终端链接已失效，没有可保留的旧画面。回 Spaces 重新打开这个终端。"
+                    : "首次连接没有成功，没有旧画面可保留。检查电脑和网络后再重连。"
+                }
+              />
+            </View>
+          )}
+        </View>
+        {lost && <TerminalOtherInput holder={lost.holder} />}
+        {composerVisible && draftNotice}
+        {composerVisible && (
+          <View style={sendDisabled ? styles.dimmedComposer : undefined}>
+            <ChatComposer
+              testID="terminal-composer"
+              value={draft}
+              onChangeText={setDraft}
+              readOnly={composerReadOnly}
+              placeholder={
+                unavailable
+                  ? "终端已失效，草稿不会再发送"
+                  : sendDisabled
+                    ? "连接恢复后可发送"
+                    : "回复"
+              }
+              onSend={sendDraft}
+              onStop={() => undefined}
+              busy={false}
+              ready={
+                !sendDisabled &&
+                operation === undefined &&
+                (controlling || (preferredGrid !== undefined && control !== undefined))
+              }
+              sending={!sendDisabled && (operation === "send" || operation === "take")}
+              sendingLabel={operation === "take" ? "正在接管" : "正在发送"}
+              sendLabel={
+                unavailable ? "发送，终端已失效" : sendDisabled ? "发送，连接恢复前不可用" : "发送"
+              }
+              stopLabel="停止"
+              autoCapitalize="none"
+              autoCorrect={false}
+              fadeColor={colors.surfaceTerminal}
+              keysExpanded={keysExpanded}
+              {...(keyBar !== undefined && { header: keyBar })}
+              {...(!tablet &&
+                !sendDisabled && {
+                  onToggleKeys: () => setKeysExpanded((current) => !current),
+                })}
+            />
+          </View>
         )}
       </View>
       {readingText && (
@@ -708,15 +931,30 @@ export function TerminalObserver({
 
 const styles = StyleSheet.create({
   observer: { flex: 1 },
-  alertRow: { paddingHorizontal: 16, paddingVertical: 4 },
-  statusRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  draft: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
+  /** 终端画布占满页头、提示和输入栏之间的剩余高度；大尺寸终端在内部滚动，不把输入栏挤出屏幕。 */
+  terminalFrame: { flex: 1 },
+  terminalPane: { flex: 1 },
+  /** 断线保帧：最后画面调暗，但保留真实终端内容。 */
+  frameScrim: { opacity: 0.55 },
+  /** 连接已断：草稿仍可见，整体置灰并禁用发送。 */
+  dimmedComposer: { opacity: 0.6 },
+  emptyFrame: { justifyContent: "center" },
+  /** 横屏 + 键盘时只留「更多」，不给标题区占高度。 */
+  compactHeader: {
     minHeight: 44,
-    maxHeight: 96,
-    padding: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingHorizontal: 16,
+  },
+  alertRow: { paddingHorizontal: 16, paddingVertical: 4 },
+  hint: { paddingHorizontal: 16, paddingBottom: 4 },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
   },
   textPanel: { paddingTop: 8 },
   textContent: { padding: 16 },

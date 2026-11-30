@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | android | not-started | 0 |
+| — | android | partial | 2 |
 
 状态截图（`docs/design/export/AndroidInbox/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 

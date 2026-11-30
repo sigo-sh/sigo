@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
+import type { TerminalPlace } from "../terminal-link.ts";
 import {
   Callout,
   Card,
@@ -22,6 +23,7 @@ import {
   spaceCards,
   spaceCounts,
   terminalLabel,
+  terminalPlaceOf,
   unplacedTerminals,
 } from "./space-views.ts";
 import { TerminalTile } from "./terminal-tile.tsx";
@@ -57,7 +59,7 @@ export function SpaceList({
   onRetry: () => void;
   approvals?: ReactNode;
   onOpenSpace: (space: { coreId: string; spaceId: string }) => void;
-  onOpenTerminal: (reference: TerminalReference, title: string) => void;
+  onOpenTerminal: (reference: TerminalReference, title: string, place?: TerminalPlace) => void;
 }) {
   const coreIds = directory.cores.map(({ coreId }) => coreId);
   const layoutByCore = new Map(coreIds.map((coreId, index) => [coreId, layouts[index]]));
@@ -166,6 +168,7 @@ export function SpaceList({
                       address: terminal.address,
                     },
                     label,
+                    terminalPlaceOf(terminal, directory.name),
                   )
                 }
               />

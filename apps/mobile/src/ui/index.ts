@@ -133,9 +133,8 @@ export { SwipeTabs, type SwipeTabSpec } from "./patterns/swipe-tabs/SwipeTabs.ts
 export { ActionCard } from "./patterns/action-card/ActionCard.tsx";
 export { ListItem, useListItemInsets } from "./patterns/list-item/ListItem.tsx";
 export { ListSectionHeader } from "./patterns/list-section-header/ListSectionHeader.tsx";
-// 状态列表行内容与带筛选的页头：Metro 按后缀分派 iOS / Android 实现，页面只调用一次。
-export { StatusEntryContent } from "./patterns/status-entry/StatusEntryContent.tsx";
-export type { StatusEntryContentProps } from "./patterns/status-entry/statusEntryProps.ts";
+// Inbox 摘要卡（决策 0036）与带筛选的页头。
+export { SummaryCard, type SummaryCardProps } from "./patterns/summary-card/SummaryCard.tsx";
 export { FilterHeader } from "./patterns/filter-header/FilterHeader.tsx";
 export type {
   FilterHeaderOption,
@@ -206,6 +205,26 @@ export {
   type ChatComposerAttachmentAction,
   type ChatComposerProps,
 } from "./patterns/chat-composer/ChatComposer.tsx";
+export { TerminalKeyBar } from "./patterns/terminal-key-bar/TerminalKeyBar.tsx";
+export {
+  createTerminalModeTracker,
+  DEFAULT_TERMINAL_MODES,
+  type TerminalModeTracker,
+  type TerminalModes,
+} from "./patterns/terminal-key-bar/terminalModes.ts";
+export {
+  encodeTerminalArrow,
+  encodeTerminalKey,
+  nextModifiers,
+  TERMINAL_ARROW_DEFAULTS,
+  TERMINAL_ENTER_KEY,
+  TERMINAL_KEY_PAGES,
+  type TerminalArrowDirection,
+  type TerminalKeyDefinition,
+  type TerminalKeyPage,
+  type TerminalModifier,
+  type TerminalModifiers,
+} from "./patterns/terminal-key-bar/terminalKeys.ts";
 
 // infra：底座与门（原生 sheet、pager、平台退化、破坏性确认）。
 export { Sheet, type SheetProps, type SheetSize, type SheetSurface } from "./infra/sheet/Sheet.tsx";

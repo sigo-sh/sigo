@@ -11,6 +11,26 @@ export interface TerminalLink {
   href: string;
 }
 
+/**
+ * 终端页副标题的已知上下文：工作目录最后一段和电脑名。core 没有终端到 Space 的映射，
+ * `folder` 只是 cwd 的目录名，不能当 Space 名用；深链和冷启动没有它会回落到地址 · core。
+ */
+export interface TerminalPlace {
+  readonly folder?: string;
+  readonly computer?: string;
+}
+
+/** 页头副标题：有工作目录写「目录 · 电脑」，没有就写「地址 · core」。 */
+export function terminalPlaceSubtitle(
+  place: TerminalPlace | undefined,
+  address: string,
+  coreId: string,
+): string {
+  const folder = place?.folder;
+  if (!folder) return `${address} · ${coreId}`;
+  return place?.computer ? `${folder} · ${place.computer}` : folder;
+}
+
 const RELAY_LINK = "sigo://remote";
 
 export function relayTerminalHref(
@@ -57,4 +77,15 @@ export function openTerminalLink(
   const target = readTerminalLink(url.search);
   if (target.kind !== "terminal") return;
   return terminalLink(service, remote[0], target.reference);
+}
+
+/**
+ * 重开同一个终端时复用现有 link 对象：观察流按 href 认终端，新对象会让终端页重建观察流、
+ * 清掉接管回执和进行中的发送（SIGO-202 A3）。href 不同才换成新对象。
+ */
+export function reuseTerminalLink(
+  current: TerminalLink | undefined,
+  next: TerminalLink | undefined,
+): TerminalLink | undefined {
+  return current?.href === next?.href ? current : next;
 }

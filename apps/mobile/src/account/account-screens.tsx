@@ -1,6 +1,4 @@
-import type { AccountProvider } from "@sigo/accounts/contract";
-import * as AppleAuthentication from "expo-apple-authentication";
-import { Platform, StyleSheet, Text, useColorScheme, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import {
@@ -18,119 +16,13 @@ import {
 } from "../ui/index.ts";
 import { DeleteAccountGroup } from "./account-deletion.tsx";
 import { computerStatus } from "./computer-status.ts";
-import { isOfficial } from "./service-choice.ts";
-import { ServiceSwitch } from "./service-switch.tsx";
 import { useComputers, type Computer } from "./use-computers.ts";
 
-// 账号路径的页面：IOSStateEmpty（欢迎与登录）、IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine
-// （「把下载链接发到电脑」缺下载页，暂不做；右上角设置见 settings/settings-screen.tsx；短码确认入口见 device-confirm.tsx）。
-// 「扫描电脑上的二维码」进入 pair-screen.tsx（IOSPair）；「先看演示」暂不做。
-
-const PROVIDER_LABELS: Record<AccountProvider, string> = {
-  github: "GitHub",
-  google: "Google",
-  apple: "Apple",
-};
-
-/**
- * Sign in with Apple 只在 iOS 上用原生授权面板提供（设计稿与审核指南 4.8）；Android 不显示。
- * 按 IOSStateEmpty 画板放在第一位，用系统按钮保证符合 Apple 的按钮规范。
- */
-function AppleSignInButton({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
-  const scheme = useColorScheme();
-  return (
-    <View
-      pointerEvents={disabled ? "none" : "auto"}
-      style={disabled && styles.disabled}
-      accessibilityState={{ disabled }}
-    >
-      <AppleAuthentication.AppleAuthenticationButton
-        buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-        buttonStyle={
-          scheme === "dark"
-            ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
-            : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
-        }
-        cornerRadius={26}
-        style={styles.appleButton}
-        onPress={onPress}
-      />
-    </View>
-  );
-}
+// 账号路径的页面：IOSSettings 的「账号」「电脑」两组、IOSStateNoMachine（「把下载链接发到电脑」
+// 缺下载页，暂不做；右上角设置见 settings/settings-screen.tsx；短码确认入口见 device-confirm.tsx）。
+// 欢迎与登录（IOSStateEmpty）在 welcome-screen.tsx；扫码入口进入 pair-screen.tsx（IOSPair）。
 
 const PHONE_NAME = Platform.OS === "ios" ? " iPhone " : "手机";
-
-export function WelcomeScreen({
-  service,
-  providers,
-  signingIn,
-  signInFailed,
-  accountDeleted,
-  onSignIn,
-  onChangeService,
-  onScan,
-}: {
-  service: URL;
-  providers: AccountProvider[];
-  signingIn: AccountProvider | undefined;
-  signInFailed: boolean;
-  accountDeleted: boolean;
-  onSignIn: (provider: AccountProvider) => void;
-  onChangeService: (service: URL) => void;
-  /** 「扫描电脑上的二维码」：IOSPair，扫桌面「添加手机」一步登录并连接。 */
-  onScan: () => void;
-}) {
-  // 原生 Apple 登录只对官方服务开放：nonce 由 App 生成，交给别的服务的 identityToken 能被拿去
-  // 官方服务重放（docs/self-host.md）。自建服务的 Apple 登录走浏览器流程，另行支持。
-  const apple = Platform.OS === "ios" && providers.includes("apple") && isOfficial(service);
-  const browserProviders = providers.filter((provider) => provider !== "apple");
-  return (
-    <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-6 gap-10">
-      <View style={styles.hero}>
-        <Text accessibilityRole="header" className="text-display font-bold text-fg">
-          离开电脑，{"\n"}也能接着干活
-        </Text>
-        <Text className="text-body text-fg-muted">看哪个 agent 在等你，打开它的真实终端回复。</Text>
-      </View>
-      <View style={styles.actions}>
-        {accountDeleted && <Callout tone="neutral">账号已删除。</Callout>}
-        {apple && <AppleSignInButton disabled={!!signingIn} onPress={() => onSignIn("apple")} />}
-        {browserProviders.map((provider, index) => (
-          <Button
-            key={provider}
-            full
-            size="large"
-            variant={index === 0 && !apple ? "primary" : "secondary"}
-            loading={signingIn === provider}
-            disabled={!!signingIn}
-            onPress={() => onSignIn(provider)}
-          >
-            {PROVIDER_LABELS[provider]}
-          </Button>
-        ))}
-        {!apple && browserProviders.length === 0 && (
-          <Callout tone="destructive">这个服务器没有开放登录方式。</Callout>
-        )}
-        {signInFailed && (
-          <Callout tone="destructive" alert testID="sign-in-failed">
-            登录没有完成，请重试。
-          </Callout>
-        )}
-        <Button
-          full
-          variant="link"
-          leftIcon="qr-code-outline"
-          onPress={onScan}
-          testID="scan-computer-code"
-        >
-          扫描电脑上的二维码
-        </Button>
-        <ServiceSwitch service={service} onChange={onChangeService} />
-      </View>
-    </FormScrollView>
-  );
-}
 
 function NoComputer({ name, onConfirmDevice }: { name: string; onConfirmDevice: () => void }) {
   const { copy, isCopied } = useCopy();
@@ -281,10 +173,6 @@ function StatusDot({ online }: { online: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  hero: { gap: 12, paddingTop: 48 },
-  actions: { gap: 10, marginTop: 32 },
-  appleButton: { height: 52, width: "100%" },
-  disabled: { opacity: 0.5 },
   empty: { gap: 28, paddingTop: 24 },
   waiting: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   rowIcon: {

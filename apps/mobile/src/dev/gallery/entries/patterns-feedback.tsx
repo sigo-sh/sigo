@@ -21,8 +21,8 @@ import {
   SkeletonList,
   SpaceTile,
   StatePanel,
-  StatusEntryContent,
   StatusDot,
+  SummaryCard,
   Tag,
   Toggle,
   UnreadTitle,
@@ -288,39 +288,96 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
     states: [{ label: "带计数", render: () => <ListSectionHeader label="等你处理" count={2} /> }],
   },
   {
-    component: "StatusEntryContent",
+    component: "SummaryCard",
     states: [
       {
-        label: "有请求 + 标签",
+        label: "等你处理 + 卡内回复按键",
         render: () => (
-          <StatusEntryContent
+          <SummaryCard
+            leading={<SpaceTile letter="H" tone={1} />}
+            attention
             title={
               <UnreadTitle unread numberOfLines={1} className="min-w-0 flex-1 text-title">
-                {`${SPACE} · claude`}
+                {SPACE}
               </UnreadTitle>
             }
             status={<StatusDot status="attention" />}
-            time="10:24"
+            time="4 分钟"
             request={REQUEST_TEXT}
-            tag={<Tag tone="accent">worktree</Tag>}
-            meta="MacBook Pro"
+            tag={<Tag tone="warning">要权限</Tag>}
+            meta="sigo · MacBook Pro"
+            onPress={noop}
+            accessibilityLabel={`${SPACE}，等你处理`}
+            footer={
+              <View className="flex-row gap-2">
+                {["1", "2", "3", "⏎", "esc"].map((key) => (
+                  <View
+                    key={key}
+                    className="h-11 flex-1 items-center justify-center rounded-xl bg-fill-key"
+                  >
+                    <Text className="font-mono text-body text-fg">{key}</Text>
+                  </View>
+                ))}
+              </View>
+            }
           />
         ),
       },
       {
-        label: "无请求",
+        label: "进行中",
         render: () => (
-          <StatusEntryContent
+          <SummaryCard
+            leading={<SpaceTile letter="E" tone={2} />}
             title={
               <UnreadTitle unread={false} numberOfLines={1} className="min-w-0 flex-1 text-title">
-                {`${SPACE_NAMES[1]} · codex`}
+                {SPACE_NAMES[1]}
               </UnreadTitle>
             }
-            status={<StatusDot status="done" />}
-            time="昨天"
-            request={null}
-            meta="MacBook Pro"
+            status={<StatusDot status="active" />}
+            time="6 分钟"
+            request="正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。"
+            meta="edgex-web · MacBook Pro"
+            onPress={noop}
+            accessibilityLabel={`${SPACE_NAMES[1]}，进行中`}
           />
+        ),
+      },
+      {
+        label: "选中 / 离线",
+        render: () => (
+          <View>
+            <SummaryCard
+              selected
+              leading={<SpaceTile letter="S" tone={3} />}
+              title={
+                <UnreadTitle unread={false} numberOfLines={1} className="min-w-0 flex-1 text-title">
+                  {SPACE_NAMES[2]}
+                </UnreadTitle>
+              }
+              status={<StatusDot status="done" />}
+              time="昨天"
+              request={null}
+              meta="vps-tokyo"
+              onPress={noop}
+              accessibilityLabel={`${SPACE_NAMES[2]}，已完成`}
+            />
+            <SummaryCard
+              dimmed
+              disabled
+              leading={<SpaceTile letter="R" tone={4} />}
+              title={
+                <UnreadTitle unread={false} numberOfLines={1} className="min-w-0 flex-1 text-title">
+                  {SPACE_NAMES[3]}
+                </UnreadTitle>
+              }
+              status={<StatusDot status="idle" />}
+              time=""
+              request="离线前正在跑测试。"
+              meta="MacBook Pro · 离线"
+              onPress={noop}
+              accessibilityLabel={`${SPACE_NAMES[3]}，空闲，离线`}
+            />
+          </View>
         ),
       },
     ],

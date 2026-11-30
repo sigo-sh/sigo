@@ -4,13 +4,15 @@ import { StyleSheet, View } from "react-native";
 
 import { HomeTabs, type HomeTab } from "../home-tabs.tsx";
 import type { InboxVerification, InlineQuickReply } from "../inbox/inbox-screen.tsx";
+import type { TerminalPlace } from "../terminal-link.ts";
 import { Button, Callout, FormScrollView, LoadingPanel } from "../ui/index.ts";
-import { ComputersScreen, WelcomeScreen } from "./account-screens.tsx";
+import { ComputersScreen } from "./account-screens.tsx";
 import { ComputerScreen } from "./computer-screen.tsx";
 import { DeviceConfirmScreen } from "./device-confirm.tsx";
 import { serviceProblemText, ServiceSwitch } from "./service-switch.tsx";
 import { useAccount } from "./use-account.ts";
 import type { Computer } from "./use-computers.ts";
+import { WelcomeScreen } from "./welcome-screen.tsx";
 
 /** 打开着的电脑：列表里点开的，或扫码添加后直接打开的。 */
 export type OpenedComputer = Pick<Computer, "id" | "name">;
@@ -57,8 +59,16 @@ export function AccountHome({
   verification: InboxVerification | undefined;
   /** 扫码添加完成后直接打开的那台电脑。 */
   initialComputer?: OpenedComputer | undefined;
-  /** `viaInbox`：从 Inbox 打开，终端页提示先核对请求；`title`：已知的终端标题。 */
-  onOpenTerminal: (reference: TerminalReference, viaInbox: boolean, title?: string) => void;
+  /**
+   * `viaInbox`：从 Inbox 打开，终端页提示先核对请求；`title`：已知的终端标题；
+   * `place`：真实工作目录与电脑名，终端页副标题用。
+   */
+  onOpenTerminal: (
+    reference: TerminalReference,
+    viaInbox: boolean,
+    title?: string,
+    place?: TerminalPlace,
+  ) => void;
   onChangeService: (service: URL) => void;
   /** 欢迎页「扫描电脑上的二维码」。 */
   onScan: () => void;
@@ -116,7 +126,7 @@ export function AccountHome({
       tab={tab}
       onTab={onTab}
       verification={verification}
-      openTerminal={(reference, title) => onOpenTerminal(reference, true, title)}
+      openTerminal={(reference, title, place) => onOpenTerminal(reference, true, title, place)}
       showInSpaces={(opened) => {
         setConfirmingDevice(false);
         setComputer(opened);
@@ -156,7 +166,9 @@ export function AccountHome({
               computerName={computer.name}
               active={spacesActive}
               onLeave={() => setComputer(undefined)}
-              onOpenTerminal={(reference, title) => onOpenTerminal(reference, false, title)}
+              onOpenTerminal={(reference, title, place) =>
+                onOpenTerminal(reference, false, title, place)
+              }
             />
           </View>
         ) : (

@@ -19,6 +19,9 @@ export const KEY_ROWS: readonly (readonly QuickReplyKey[])[] = [
   ["enter", "esc"],
 ];
 
+/** 摘要卡的卡内回复键：画板固定 1–3、回车、esc（决策 0036），不推断 TUI 选项。 */
+export const CARD_REPLY_KEYS: readonly QuickReplyKey[] = ["1", "2", "3", "enter", "esc"];
+
 export function keyGlyph(key: QuickReplyKey): string {
   return key === "enter" ? "⏎" : key;
 }
@@ -27,6 +30,11 @@ export function keyLabel(key: QuickReplyKey): string {
   if (key === "enter") return "回车";
   if (key === "esc") return "Esc";
   return `按 ${key}`;
+}
+
+/** 卡内回复键的读屏名按画板写「发送 1」「发送回车」「发送 esc」。 */
+export function cardKeyLabel(key: QuickReplyKey): string {
+  return key === "enter" ? "发送回车" : `发送 ${keyGlyph(key)}`;
 }
 
 /** 「6 分钟前」；不足一分钟写「刚刚」。 */

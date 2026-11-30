@@ -33,35 +33,51 @@ import { relayConnectionFor } from "./environment/relay.ts";
 import type { HomeTab } from "./home-tabs.tsx";
 import { isInboxLink } from "./inbox/inbox-link.ts";
 import { useNow, type InboxVerification, type InlineQuickReply } from "./inbox/inbox-screen.tsx";
+import { terminalPlace } from "./inbox/inbox-view.ts";
 import { QuickReply } from "./inbox/quick-reply.tsx";
+import { useMobileBack } from "./mobile-back.ts";
 import { useAppFonts } from "./platform/theme/fonts.ts";
 import { ThemeProvider } from "./platform/theme/ThemeProvider.tsx";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { SplitShell } from "./split/split-shell.tsx";
 import { NoTerminalSelected, TerminalDetailHeader } from "./split/terminal-detail-header.tsx";
 import { useSplitLayout } from "./split/use-split-layout.ts";
-import { openTerminalLink, terminalLink, type TerminalLink } from "./terminal-link.ts";
-import { TerminalObserver } from "./terminal-observer.tsx";
 import {
-  Button,
-  Callout,
-  Card,
-  FormScrollView,
-  Header,
-  useConfirmDestructive,
-} from "./ui/index.ts";
+  openTerminalLink,
+  reuseTerminalLink,
+  terminalLink,
+  terminalPlaceSubtitle,
+  type TerminalLink,
+  type TerminalPlace,
+} from "./terminal-link.ts";
+import { TerminalObserver } from "./terminal-observer.tsx";
+import { Button, Callout, Card, FormScrollView, Header } from "./ui/index.ts";
 
 function TerminalScreen({
   link,
+  title,
+  place,
   active,
   resume,
   fromInbox,
+  tablet,
+  headerHidden,
+  onInbox,
+  onSpaces,
   keyboardInput,
 }: {
   link: TerminalLink;
+  title: string;
+  place: TerminalPlace | undefined;
   active: boolean;
   resume: number;
   fromInbox: boolean;
+  /** iPad 双栏：页头左对齐、没有返回键。 */
+  tablet: boolean;
+  /** 手机横屏且键盘弹出时收起页头。 */
+  headerHidden: boolean;
+  onInbox: () => void;
+  onSpaces: () => void;
   /** iPad 双栏：终端视图直接收硬件键盘，第一次按键即隐式接管。 */
   keyboardInput: boolean;
 }) {
@@ -73,37 +89,47 @@ function TerminalScreen({
 
   if (refusal)
     return (
-      <FormScrollView contentContainerClassName="p-4 gap-3">
-        <Callout tone="destructive" alert testID="terminal-refused">
-          {refusalMessages[refusal]}
-        </Callout>
-        <Button variant="ghost" onPress={() => setRefusal(undefined)}>
-          重新连接
-        </Button>
-      </FormScrollView>
+      <View style={styles.screen}>
+        <TerminalDetailHeader
+          layout={tablet ? "tablet" : "phone"}
+          title={title}
+          subtitle={terminalPlaceSubtitle(place, link.reference.address, link.reference.coreId)}
+          onBack={tablet ? undefined : onInbox}
+        />
+        <FormScrollView contentContainerClassName="p-4 gap-3">
+          <Callout tone="destructive" alert testID="terminal-refused">
+            {refusalMessages[refusal]}
+          </Callout>
+          <Button variant="ghost" onPress={() => setRefusal(undefined)}>
+            重新连接
+          </Button>
+        </FormScrollView>
+      </View>
     );
 
   return active ? (
-    <>
-      {fromInbox && (
-        <Text style={[styles.inboxHint, { color: colors.fgMuted }]}>
-          请在终端核对请求，再发送回复。
-        </Text>
-      )}
-      <TerminalObserver
-        key={`${resume}:${attempt}`}
-        link={link}
-        environment={relayConnectionFor(link.service, link.environmentId)}
-        draft={draft}
-        setDraft={setDraft}
-        replyUnconfirmed={replyUnconfirmed}
-        setReplyUnconfirmed={setReplyUnconfirmed}
-        // 电脑由账号代签接入；被拒时说明原因。
-        onAccessRequired={(reason) => setRefusal(reason ?? "grant_rejected")}
-        onRetry={() => setAttempt((current) => current + 1)}
-        keyboardInput={keyboardInput}
-      />
-    </>
+    <TerminalObserver
+      // 重连不换 key：保留原生终端里的最后一帧；attempt 只作为重新建立观察流的口令。
+      key={resume}
+      link={link}
+      environment={relayConnectionFor(link.service, link.environmentId)}
+      title={title}
+      place={place}
+      hint={fromInbox ? "请在终端核对请求，再发送回复。" : undefined}
+      draft={draft}
+      setDraft={setDraft}
+      replyUnconfirmed={replyUnconfirmed}
+      setReplyUnconfirmed={setReplyUnconfirmed}
+      onInbox={onInbox}
+      onSpaces={onSpaces}
+      tablet={tablet}
+      headerHidden={headerHidden}
+      // 电脑由账号代签接入；被拒时说明原因。
+      onAccessRequired={(reason) => setRefusal(reason ?? "grant_rejected")}
+      onRetry={() => setAttempt((current) => current + 1)}
+      reconnectToken={attempt}
+      keyboardInput={keyboardInput}
+    />
   ) : (
     <View style={styles.form}>
       <Text style={{ color: colors.fgMuted }}>返回应用后恢复终端画面。</Text>
@@ -159,8 +185,10 @@ function MobileScreen() {
     focusManager.setFocused(foreground.active);
   }, [foreground.active]);
   const [link, setLink] = useState<TerminalLink>();
-  /** 打开时已知的终端标题（iPad 右栏标题）；深链和冷启动恢复没有标题，用地址。 */
+  /** 打开时已知的终端标题；深链和冷启动恢复没有标题，用地址。 */
   const [linkTitle, setLinkTitle] = useState<string>();
+  /** 打开时已知的工作目录与电脑名；没有时页头副标题回落地址 · core。 */
+  const [linkPlace, setLinkPlace] = useState<TerminalPlace>();
   /** iPad 右栏里内联打开的快速回复。 */
   const [inlineReply, setInlineReply] = useState<InlineQuickReply>();
   const [fromInbox, setFromInbox] = useState(false);
@@ -171,7 +199,6 @@ function MobileScreen() {
   const [spacesOpen, setSpacesOpen] = useState(true);
   const [verification, setVerification] = useState<InboxVerification>();
   const push = usePushResponses(foreground.active, openPush);
-  const confirmDestructive = useConfirmDestructive();
   const selected = useRef(false);
   const savingLink = useRef(Promise.resolve());
   const serviceChoice = useServiceChoice();
@@ -195,10 +222,17 @@ function MobileScreen() {
     }));
   }
 
-  function selectLink(next: TerminalLink | undefined, viaInbox = false, title?: string) {
+  function selectLink(
+    next: TerminalLink | undefined,
+    viaInbox = false,
+    title?: string,
+    place?: TerminalPlace,
+  ) {
     selected.current = true;
-    setLink(next);
+    // 同 href 复用现有 link 对象：观察流和接管回执不因重开同一终端而重建（SIGO-202 A3）。
+    setLink((current) => reuseTerminalLink(current, next));
     setLinkTitle(title);
+    setLinkPlace(place);
     setInlineReply(undefined);
     setFromInbox(viaInbox);
     setOverlay(false);
@@ -265,6 +299,21 @@ function MobileScreen() {
     };
   }, []);
 
+  // 手机硬件返回由首页外壳处理：扫码页 → 盖层退回终端 → 终端回 Inbox → 交系统。
+  // 终端页不再注册返回，避免首页盖在它上面时被它吞掉（SIGO-202 A1）。
+  useMobileBack({
+    enabled: !layout.split,
+    pairing: pairing !== undefined,
+    hasTerminal: link !== undefined,
+    overlay,
+    onClosePairing: () => setPairing(undefined),
+    onCloseOverlay: () => setOverlay(false),
+    onOpenInbox: () => {
+      setTab("inbox");
+      setOverlay(true);
+    },
+  });
+
   if (pairing)
     return (
       <PairScreen
@@ -308,8 +357,13 @@ function MobileScreen() {
         onScan={() => setPairing({})}
         onChangeService={serviceChoice.choose}
         onSignedIn={setSignedIn}
-        onOpenTerminal={(reference, viaInbox, title) =>
-          selectLink(terminalLink(service, reference.environmentId, reference), viaInbox, title)
+        onOpenTerminal={(reference, viaInbox, title, place) =>
+          selectLink(
+            terminalLink(service, reference.environmentId, reference),
+            viaInbox,
+            title,
+            place,
+          )
         }
       />
     ) : (
@@ -355,55 +409,26 @@ function MobileScreen() {
           }
           detail={
             <>
-              {link &&
-                (layout.split ? (
-                  <TerminalDetailHeader link={link} title={linkTitle ?? link.reference.address} />
-                ) : (
-                  (width <= height || !keyboardVisible) && (
-                    <Header
-                      title={link.reference.address}
-                      right={
-                        <View style={styles.headerActions}>
-                          <Button
-                            size="small"
-                            variant="secondary"
-                            onPress={() => {
-                              setTab("inbox");
-                              setOverlay(true);
-                            }}
-                          >
-                            Inbox
-                          </Button>
-                          <Button
-                            size="small"
-                            variant="ghost"
-                            onPress={() =>
-                              confirmDestructive({
-                                title: "关闭终端？",
-                                message: "当前终端会关闭，可在 Spaces 里重新打开。",
-                                confirmLabel: "关闭",
-                                onConfirm: () => {
-                                  selectLink(undefined);
-                                  setTab("spaces");
-                                },
-                              })
-                            }
-                          >
-                            Spaces
-                          </Button>
-                        </View>
-                      }
-                    />
-                  )
-                ))}
               {link && (
                 <View style={terminalVisible ? styles.screen : styles.hidden}>
                   <TerminalScreen
                     key={link.href}
                     link={link}
+                    title={linkTitle ?? link.reference.address}
+                    place={linkPlace}
                     active={foreground.active && terminalActive && !push.pending}
                     resume={foreground.resume}
                     fromInbox={fromInbox}
+                    tablet={layout.split}
+                    headerHidden={!layout.split && width > height && keyboardVisible}
+                    onInbox={() => {
+                      setTab("inbox");
+                      setOverlay(true);
+                    }}
+                    onSpaces={() => {
+                      setTab("spaces");
+                      setOverlay(true);
+                    }}
                     keyboardInput={layout.split && terminalVisible}
                   />
                 </View>
@@ -422,6 +447,7 @@ function MobileScreen() {
                       ),
                       true,
                       inlineReply.entry.title,
+                      terminalPlace(inlineReply.entry, inlineReply.computerName),
                     )
                   }
                 />
@@ -459,7 +485,5 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   hidden: { display: "none" },
   alert: { paddingHorizontal: 16, paddingVertical: 8 },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  inboxHint: { paddingHorizontal: 16, paddingBottom: 4 },
   form: { padding: 16, gap: 12 },
 });

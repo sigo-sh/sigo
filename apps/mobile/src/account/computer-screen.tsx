@@ -7,6 +7,7 @@ import type { EnvironmentConnection } from "../environment/connection.ts";
 import { mobileDeviceLabel } from "../environment/device-label.ts";
 import type { ComputerRefusal } from "../environment/open-computer.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
+import type { TerminalPlace } from "../terminal-link.ts";
 import { Callout, FormScrollView, SkeletonList } from "../ui/index.ts";
 import { ApprovalRequests, WaitingForApproval } from "./approval-views.tsx";
 import { SpaceDetail } from "./space-detail.tsx";
@@ -40,8 +41,8 @@ export function ComputerScreen({
   computerName: string;
   /** Spaces 当前可见且 App 在前台；不可见时停止目录、布局和批准轮询。 */
   active: boolean;
-  /** `title`：列表里显示的终端名，iPad 右栏标题用它。 */
-  onOpenTerminal: (reference: TerminalReference, title: string) => void;
+  /** `title`：列表里显示的终端名；`place`：前台 cwd 与电脑名，iPad 右栏副标题用它。 */
+  onOpenTerminal: (reference: TerminalReference, title: string, place?: TerminalPlace) => void;
   /** 等待页「取消」后回到「我的电脑」。 */
   onLeave: () => void;
 }) {
@@ -135,7 +136,7 @@ function ComputerSpaces({
   approvals: ReactNode;
   active: boolean;
   reconnecting: boolean;
-  onOpenTerminal: (reference: TerminalReference, title: string) => void;
+  onOpenTerminal: (reference: TerminalReference, title: string, place?: TerminalPlace) => void;
 }) {
   const [opened, setOpened] = useState<{ coreId: string; spaceId: string }>();
   const [closedNotice, setClosedNotice] = useState(false);

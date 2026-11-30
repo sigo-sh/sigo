@@ -1017,8 +1017,20 @@
       "target": {
         "component": "apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen"
       },
-      "status": "not-started",
-      "deviations": []
+      "fixture": "manual:verify-mobile",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "摘要卡、卡内 1–3 / ⏎ / esc 与回复前核对已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截",
+          "why": "SIGO-204 完成摘要卡与卡内回复；core 没有终端到 Space 的映射，按 cwd 目录名诚实降级，不推断 agent 状态或最后摘要；模拟器截图作为本票证据，未登记为画板 PNG。",
+          "ticket": "SIGO-204"
+        },
+        {
+          "what": "卡内回复遇到 401 / 撤权时报「未发送：访问已失效」并给「回到 Spaces」，不再提示「可能已送达」",
+          "why": "SIGO-202 A4 让卡内回复区分「确定没发送」和「结果未知」：访问被拒与断线保帧的撤权分支使用同一判断，避免用户为没送出的按键去终端核对重复。",
+          "ticket": "SIGO-202"
+        }
+      ]
     },
     {
       "board": "IOSQuickReply",
@@ -1040,7 +1052,13 @@
       },
       "fixture": "manual:verify-mobile",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "manifest 的 target 指向 useLiveActivitySync，它只负责实时活动的推送 token 与登记同步；画板视觉由 apps/mobile/plugins/live-activity/SigoLiveActivityWidget.swift#SigoLiveActivityWidget 渲染",
+          "why": "保留同步 hook 作为数据入口，视觉入口单列，避免把同步 hook 当作画板实现；本票只做基准核对。",
+          "ticket": "SIGO-203"
+        }
+      ]
     },
     {
       "board": "IOSTerminal",
@@ -1052,8 +1070,34 @@
         "component": "apps/mobile/src/terminal-observer.tsx#TerminalObserver"
       },
       "fixture": "manual:verify-mobile",
-      "status": "implemented",
-      "deviations": []
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "页头已还原为手机与 iPad 共用的结构：返回 Inbox、真实终端标题、工作目录 · 电脑副标题和「更多」菜单；地址、core、复制链接、读取屏幕文字、滚动历史移入菜单，别的设备刚输入提示移到页头。仍缺窗格指示 / 标签内切换和「终端 | 对话」视图切换",
+          "why": "SIGO-205 在 sigo.tsx 与 split/terminal-detail-header.tsx 重排页头，terminal-observer.tsx 只保留终端主体与菜单；窗格指示与「终端 | 对话」切换分别在后续批次（布局投影已随 SIGO-201 合入），本期不放无功能入口。副标题只用真实 cwd 目录名，不把目录冒充 Space。",
+          "ticket": "SIGO-205"
+        },
+        {
+          "what": "输入栏已换成胶囊 ChatComposer：发送、显示 / 收起终端按键、三页按键栏（每页 6 键，含方向控制与独立回车、修饰锁、退格按住重复）已落地；方向键跟随 DECCKM、带修饰功能键跟随 kitty 键盘协议，按键栏 84 高以给分页 44pt 命中区；附件与独立听写不提供，胶囊沿用 surface-float 实色而不是画板玻璃，占位不写「⏎ 发送」（回车只换行，避免输入法候选确认误发），iPad 仍无按键栏",
+          "why": "SIGO-206 按决策 0015 和 ADR-0016 实现输入即接管；附件 / 粘贴截图需要新的上传通道，听写交给系统键盘（保留 SIGO-142 取舍）；按键只走现有 data 通道，断线、后台和失败后丢弃队列，不缓存重放。DECCKM / kitty 模式由 PTY 输出镜像到 JS，原生 surface 仍按自己的解析绘制。",
+          "ticket": "SIGO-206"
+        },
+        {
+          "what": "键面用组件库 KeyCap 的 fill-key 实色底，画板是透明键面",
+          "why": "SIGO-206 复用组件库 KeyCap 与 fill-key / fill-key-active 槽，不在终端页另写透明键面；与 TerminalKeyBar.spec.md 的偏差一致。",
+          "ticket": "SIGO-206"
+        },
+        {
+          "what": "按键栏分页行 44 高并多一个右箭头，按键栏整体 84 高；画板分页只是一排圆点",
+          "why": "SIGO-206 把分页做成整行 44pt 的真实按钮，保证触控命中区；与 TerminalKeyBar.spec.md 的偏差一致。",
+          "ticket": "SIGO-206"
+        },
+        {
+          "what": "横屏且软键盘展开时页头只保留「更多」菜单，终端标题、副标题与返回 Inbox 收起；先收起键盘即可恢复完整页头",
+          "why": "SIGO-205 修复横屏 + 键盘下工具不可达时选择只保留「更多」，让读取屏幕文字、历史和复制仍可达；画板没有横屏键盘态。SIGO-209 在 390×844 iPhone 14 模拟器横屏实测确认「更多」可见可点，PTY 尺寸随旋转变化。",
+          "ticket": "SIGO-205"
+        }
+      ]
     },
     {
       "board": "IOSChat",
@@ -1272,11 +1316,22 @@
       "state": {},
       "platform": "ios",
       "target": {
-        "component": "apps/mobile/src/account/account-screens.tsx#WelcomeScreen"
+        "component": "apps/mobile/src/account/welcome-screen.tsx#WelcomeScreen"
       },
       "fixture": "manual:verify-mobile",
-      "status": "implemented",
-      "deviations": []
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "示例摘要卡上方多一行「示例 · 登录后这里会显示你的 agent」，整张卡对读屏隐藏；画板是纯装饰卡，没有这行说明",
+          "why": "SIGO-208 明确标注示例用途，避免把演示条目当成账号真实数据；读屏只念说明、不念假条目。",
+          "ticket": "SIGO-208"
+        },
+        {
+          "what": "「先看演示」不提供入口；画板底部的「服务器 · 官方」由现有服务切换组件承担，多出切换按钮",
+          "why": "本批不做可交互演示，不放没有行为的入口；自建服务切换必须保持可用（SIGO-48）。",
+          "ticket": "SIGO-208"
+        }
+      ]
     },
     {
       "board": "IOSStateNoMachine",
@@ -1308,8 +1363,14 @@
         "component": "apps/mobile/src/terminal-connection-banner.tsx#TerminalConnectionBanner"
       },
       "fixture": "manual:verify-mobile",
-      "status": "implemented",
-      "deviations": []
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "断线保留原生终端最后一帧并调暗，横幅显示真实最后更新时刻和「重连」；草稿保留并标「未发送」、发送禁用；首次连接失败没有旧画面时显示诚实空态；终端失效和撤权用独立文案，不冒充普通重连。草稿在断线时仍可编辑（只是不能发送），横幅沿用终端页 attention-dim 卡片，没有逐像素复刻画板状态卡",
+          "why": "SIGO-207 按 IOSStateReconnect 落地保帧与可见草稿；画板状态 PNG 仍 pending，未做画板 PNG 的像素级对照，模拟器截图只作本票验收证据；草稿可编辑沿用 ChatComposer 的 ready=false 语义，避免断线时锁死用户的未发送内容。",
+          "ticket": "SIGO-207"
+        }
+      ]
     },
     {
       "board": "IOSStateLostControl",
@@ -1375,9 +1436,14 @@
           "ticket": "SIGO-201"
         },
         {
-          "what": "右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签；Space 和窗格在左栏 Spaces 详情里选，别处输入提示、回复框沿用手机终端页",
-          "why": "终端页仍按终端地址展示，本票只接续到同一终端（SIGO-201）",
-          "ticket": "SIGO-201"
+          "what": "右栏页头左对齐显示真实终端标题和「工作目录 · 电脑」，没有「Space · worktree · 电脑」和窗格标签；副标题在缺 cwd 时回落「终端地址 · core」；别处输入提示、回复框沿用手机终端页",
+          "why": "手机终端页只拿到 cwd 目录名与电脑名，Space 和窗格投影在左栏 Spaces 详情里选（SIGO-201 已合入）",
+          "ticket": "SIGO-95"
+        },
+        {
+          "what": "右栏页头右侧新增「更多」菜单，收纳地址、core、复制链接、读取屏幕文字和滚动历史；画板 iPad 页头没有这个菜单",
+          "why": "SIGO-205 把终端工具从主体收进可发现入口，iPad 路径沿用同一套菜单，不因跨端回退丢工具；以后画板补齐再对齐",
+          "ticket": "SIGO-205"
         },
         {
           "what": "没有 esc ctrl tab ↑ ↓ ⏎ 按键栏：终端视图直接收键，硬件键盘（含 ctrl / alt）和软键盘都编码成终端字节经接管通道发出；⌘ 快捷键（⌘J、⌘K 等）未做",
@@ -1398,8 +1464,20 @@
       "target": {
         "component": "apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen"
       },
-      "status": "not-started",
-      "deviations": []
+      "fixture": "manual:verify-mobile",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "摘要卡、卡内 1–3 / ⏎ / esc 与回复前核对已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截",
+          "why": "SIGO-204 完成摘要卡与卡内回复；core 没有终端到 Space 的映射，按 cwd 目录名诚实降级，不推断 agent 状态或最后摘要；模拟器截图作为本票证据，未登记为画板 PNG。",
+          "ticket": "SIGO-204"
+        },
+        {
+          "what": "卡内回复遇到 401 / 撤权时报「未发送：访问已失效」并给「回到 Spaces」，不再提示「可能已送达」",
+          "why": "SIGO-202 A4 让卡内回复区分「确定没发送」和「结果未知」：访问被拒与断线保帧的撤权分支使用同一判断，避免用户为没送出的按键去终端核对重复。",
+          "ticket": "SIGO-202"
+        }
+      ]
     },
     {
       "board": "TerminalViewport",

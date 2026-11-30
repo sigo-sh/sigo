@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+
 import {
   CoreIdentityChangedError,
   CoreSessions,
@@ -251,17 +253,69 @@ test("/api/layout/watch：先发快照，文档变化再发；取消后放掉 co
   if (!response.body) throw new Error("布局流没有响应体。");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   expect(await readLines(reader, 1)).toEqual([
-    { kind: "snapshot", snapshot: { version: 1, value: { spaces: [] } } },
+    { kind: "snapshot", snapshot: { version: 1, value: { spaces: [] } }, home: homedir() },
   ]);
   expect(opened).toBe(1);
 
   await layout.replace({ spaces: [] });
   expect(await readLines(reader, 1)).toEqual([
-    { kind: "snapshot", snapshot: { version: 2, value: { spaces: [] } } },
+    { kind: "snapshot", snapshot: { version: 2, value: { spaces: [] } }, home: homedir() },
   ]);
 
   await reader.cancel();
   await expect.poll(() => released).toBe(1);
+});
+
+test("/api/layout/watch：推送带首终端落点，不读 Git", async () => {
+  const layout = fakeDocuments();
+  await layout.replace({
+    spaces: [
+      {
+        id: "sp-a",
+        name: "",
+        folder: "/repo",
+        tabs: [
+          {
+            id: "tb-a",
+            name: "",
+            root: {
+              id: "tb-a",
+              type: "row",
+              children: [{ id: "p-a", type: "block", content: { terminal: "t1" } }],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const base = workbench(() => layout.documents);
+  const options = {
+    ...base.options,
+    repositories: {
+      cwds: () => new Map([["t1", "/repo/apps/web"]]),
+      projectorFor: () => ({
+        project: async () => undefined,
+        addWorktree: async () => ({ kind: "rejected" as const, reason: "failed" as const }),
+      }),
+    },
+  };
+  const response = await handleWorkbenchApi(
+    { method: "POST", path: "/api/layout/watch", json: async () => ({ coreId: "core-1" }) },
+    options,
+    base.access,
+  );
+  expect(response.status).toBe(200);
+  if (!response.body) throw new Error("布局流没有响应体。");
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  expect(await readLines(reader, 1)).toEqual([
+    {
+      kind: "snapshot",
+      snapshot: { version: 2, value: { spaces: [expect.objectContaining({ id: "sp-a" })] } },
+      places: { "sp-a": "/repo/apps/web" },
+      home: homedir(),
+    },
+  ]);
+  await reader.cancel();
 });
 
 test("/api/layout/watch：旧环境没有文档通知时 501，读不到 core 时 404", async () => {
