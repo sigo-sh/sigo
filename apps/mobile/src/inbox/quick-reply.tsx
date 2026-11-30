@@ -31,7 +31,8 @@ import { useQuickReply } from "./use-quick-reply.ts";
 // 过期页（IOSStateStale）。下方菜单是无害操作：标记已读、1 小时后提醒、在 Space 中显示、静音。
 // 宽窗口（iPad 双栏）里 `inline`：不弹页，直接铺在右栏，核对、过期页和发送路径不变。
 
-const THIS_DEVICE = Platform.OS === "ios" ? "这台 iPhone" : "这台手机";
+const THIS_DEVICE =
+  Platform.OS === "ios" ? (Platform.isPad ? "这台 iPad" : "这台 iPhone") : "这台手机";
 
 type MenuAction = InboxMarkAction | "space";
 
