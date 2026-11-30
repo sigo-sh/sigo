@@ -4,7 +4,6 @@ import { createRoot } from "test-renderer";
 import { describe, expect, it, vi } from "vitest";
 
 import { PlatformContext, type MobilePlatform } from "../../../platform/theme/themeState.ts";
-import type { MobilePlatform as Platform } from "../../../platform/theme/themeState.ts";
 import { SummaryCard } from "./SummaryCard.tsx";
 
 vi.mock("react-native", () => ({
@@ -21,10 +20,11 @@ vi.mock("../../../platform/theme/useThemeColors.ts", () => ({
     surfaceCard: "#1C1C1E",
     statusAttentionRing: "#F2A33A",
     accentDim: "#222",
+    fillKey: "#444",
   }),
 }));
 
-function render(node: ReactElement, platform: Platform) {
+function render(node: ReactElement, platform: MobilePlatform) {
   const renderer = createRoot({ textComponentTypes: ["Text"] });
   act(() => renderer.render(<PlatformContext value={platform}>{node}</PlatformContext>));
   return renderer;
@@ -36,7 +36,7 @@ function card(overrides: Partial<ComponentProps<typeof SummaryCard>> = {}) {
       leading={<View testID="tile" />}
       title={<View testID="title" />}
       status={<View testID="dot" />}
-      time="12m"
+      time="12 分钟"
       request="要继续吗？"
       meta="sigo · Mac"
       onPress={() => {}}
@@ -103,12 +103,12 @@ function layout(platform: MobilePlatform, node: ReactElement = card()) {
 }
 
 describe("SummaryCard 按 IOSInbox / AndroidInbox 画板", () => {
-  it("iOS：状态点在标题行，时长 body 字号，说明行在标题下", () => {
+  it("iOS：状态点在标题行，时长 label 字号，说明行在标题下", () => {
     expect(layout("ios")).toEqual([
       "tile",
       "title",
       "dot",
-      "shrink text-body text-fg-subtle:12m",
+      "shrink-0 text-label text-fg-subtle:12 分钟",
       "shrink text-label text-fg-subtle:sigo · Mac",
       "text-body text-fg-request:要继续吗？",
     ]);
@@ -118,7 +118,7 @@ describe("SummaryCard 按 IOSInbox / AndroidInbox 画板", () => {
     expect(layout("android")).toEqual([
       "tile",
       "title",
-      "shrink text-label text-fg-subtle:12m",
+      "shrink-0 text-label text-fg-subtle:12 分钟",
       "dot",
       "shrink text-label text-fg-subtle:sigo · Mac",
       "text-body text-fg-request:要继续吗？",
@@ -130,13 +130,13 @@ describe("SummaryCard 按 IOSInbox / AndroidInbox 画板", () => {
     const request = renderer.container.queryAll(
       (element) => element.type === "Text" && element.props.numberOfLines === 3,
     )[0];
-    expect(request?.props.className).toBe("text-body text-fg");
+    expect(request?.props.className).toBe("text-callout text-fg");
     const prefix = renderer.container.queryAll(
       (element) => element.type === "Text" && element.props.children === "? ",
     )[0];
     expect(prefix?.props.className).toBe("font-semibold text-status-attention");
     expect(layout("ios", card({ attention: true }))).toContain(
-      "shrink text-body font-semibold text-status-attention:12m",
+      "shrink-0 text-label font-semibold text-status-attention:12 分钟",
     );
     act(() => renderer.unmount());
   });
@@ -159,25 +159,55 @@ describe("SummaryCard 按 IOSInbox / AndroidInbox 画板", () => {
     act(() => enabled.unmount());
   });
 
-  it("回复按键在跳转区之外：点键不会走整卡 onPress", () => {
+  it("没有摘要或时长时只渲染卡片头部", () => {
+    expect(layout("ios", card({ request: null, time: "" }))).toEqual([
+      "tile",
+      "title",
+      "dot",
+      "shrink text-label text-fg-subtle:sigo · Mac",
+    ]);
+  });
+
+  it.each([
+    ["ios", 44],
+    ["android", 48],
+  ] as const)("回复键有独立读屏名和触达面（%s）", (platform, minHeight) => {
     const renderer = render(
       card({
-        footer: (
-          <View testID="reply-keys">
-            <View testID="reply-key-1" />
-          </View>
-        ),
+        replyKeys: [
+          {
+            glyph: "1",
+            label: "发送 1",
+            testID: "reply-key-1",
+            busy: true,
+            disabled: true,
+            onPress: () => {},
+          },
+          {
+            glyph: "esc",
+            label: "发送 esc",
+            testID: "reply-key-esc",
+            wide: true,
+            onPress: () => {},
+          },
+        ],
       }),
-      "ios",
+      platform,
     );
     const row = renderer.container.queryAll((element) => element.props.testID === "row")[0];
-    const footer = renderer.container.queryAll(
-      (element) => element.props.testID === "reply-keys",
+    const key = renderer.container.queryAll((element) => element.props.testID === "reply-key-1")[0];
+    const escape = renderer.container.queryAll(
+      (element) => element.props.testID === "reply-key-esc",
     )[0];
     expect(row).toBeDefined();
-    expect(footer).toBeDefined();
-    expect(hasTestId(row, "reply-keys")).toBe(false);
-    expect(hasTestId(footer, "reply-key-1")).toBe(true);
+    expect(hasTestId(row, "reply-key-1")).toBe(false);
+    expect(key?.props.accessibilityLabel).toBe("发送 1");
+    expect(key?.props.accessibilityState).toEqual({ disabled: true, busy: true });
+    expect(key?.props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ flex: 1 }), { minHeight }]),
+    );
+    expect(escape?.props.accessibilityLabel).toBe("发送 esc");
+    expect(escape?.props.style).toContainEqual({ flex: 1.2 });
     act(() => renderer.unmount());
   });
 });
