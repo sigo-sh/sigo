@@ -1,76 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { expect, test, type ElectronApplication } from "@playwright/test";
 
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
-import { captureWorkbench, classifyWorkbench, type SceneRegions } from "./space-switch-frames.ts";
-
-function space(name: string, addresses: string[]) {
-  return {
-    id: name,
-    name,
-    folder: "",
-    tabs: [
-      {
-        id: name + "-tab",
-        name: name + (name === "BBBB" ? "-wide-tab" : "-tab"),
-        root: {
-          type: "row",
-          id: name + "-root",
-          children: [0, 2].map((start) => ({
-            type: "column",
-            id: name + "-col" + start,
-            children: addresses.slice(start, start + 2).map((terminal, i) => ({
-              type: "block",
-              id: name + "-pane" + (start + i),
-              content: { terminal },
-            })),
-          })),
-        },
-      },
-    ],
-  };
-}
-
-/** 色标第二行左端避开光标、滚动条；两代采用同一几何形状。 */
-async function regionsOf(page: Page): Promise<SceneRegions> {
-  return page.evaluate(() => {
-    const regions: Record<string, { x: number; y: number; width: number; height: number }> = {};
-    const add = (
-      name: string,
-      element: Element,
-      width?: number,
-      dx = 0,
-      dy = 0,
-      height?: number,
-    ) => {
-      const r = element.getBoundingClientRect();
-      regions[name] = {
-        x: r.x + dx,
-        y: r.y + dy,
-        width: width ?? r.width,
-        height: height ?? r.height,
-      };
-    };
-    add("侧栏选中背景", document.querySelector('[data-space-id="AAAA"]')!, 15, 115, 5, 5);
-    add("目标侧栏背景", document.querySelector('[data-space-id="BBBB"]')!, 15, 115, 5, 5);
-    const selected = document.querySelector("[role=tab][aria-selected=true]")!;
-    add("标签选中背景", selected, 5, selected.getBoundingClientRect().width + 2, 5, 3);
-    add("Space 标题", document.querySelector('[title="双击重命名 Space"]')!);
-    add("标签", document.querySelector("[role=tab][aria-selected=true] .truncate")!);
-    const panels = [
-      ...document.querySelectorAll(".workspace-tree:not([hidden]) [data-slot=pane-card]"),
-    ];
-    for (const [i, p] of panels.entries()) {
-      add("窗格标题" + i, p.querySelector("[data-slot=pane-title]")!, 55);
-      const canvas = p.querySelector(".terminal-viewport canvas")!;
-      add("终端色标" + i, canvas, 96, 0, 0, 42);
-    }
-    return regions;
-  });
-}
+import { fourPaneRegions, fourPaneSpace } from "./four-pane-scene.ts";
+import { captureWorkbench, classifyWorkbench } from "./space-switch-frames.ts";
 
 for (const path of ["原始", "实验"] as const) {
   test(`首次从侧栏切到四窗格，逐帧检查整窗和隔离 PTY · ${path} @desktop`, async () => {
@@ -98,7 +34,10 @@ for (const path of ["原始", "实验"] as const) {
       await layoutRpc(socket, "doc.set", {
         version,
         value: {
-          spaces: [space("AAAA", addresses.slice(0, 4)), space("BBBB", addresses.slice(4))],
+          spaces: [
+            fourPaneSpace("AAAA", addresses.slice(0, 4)),
+            fourPaneSpace("BBBB", addresses.slice(4)),
+          ],
         },
       });
       app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
@@ -180,7 +119,7 @@ for (const path of ["原始", "实验"] as const) {
         c.fillRect(0, 0, 1, 1);
         return Array.from(c.getImageData(0, 0, 1, 1).data).slice(0, 3);
       });
-      const regions = await regionsOf(page);
+      const regions = await fourPaneRegions(page);
       const old = await page.screenshot({ scale: "css" });
       const stop = await captureWorkbench(page);
       await page.waitForTimeout(100);

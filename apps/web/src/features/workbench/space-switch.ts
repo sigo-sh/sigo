@@ -10,6 +10,7 @@ export interface SceneRequest {
 }
 
 interface SwitchState {
+  readonly tryCache?: boolean;
   readonly displayed?: string;
   readonly request?: SceneRequest;
   readonly phase: "idle" | "preparing" | "presenting" | "published" | "failed";
@@ -26,7 +27,10 @@ export class SpaceSwitch {
   readonly scope: string;
   #tabFor: (target: string) => string | undefined = () => undefined;
 
-  constructor(scope = "") {
+  readonly cacheEnabled: boolean;
+
+  constructor(scope = "", cacheEnabled = false) {
+    this.cacheEnabled = cacheEnabled;
     this.scope = scope;
   }
 
@@ -87,8 +91,14 @@ export class SpaceSwitch {
       displayedReady: request.fromReady,
       request,
       phase: "preparing",
+      tryCache: this.cacheEnabled && from !== target,
     });
     return request;
+  }
+
+  prepare(request: SceneRequest) {
+    if (this.isCurrent(request) && this.#state.phase === "preparing" && this.#state.tryCache)
+      this.#set({ ...this.#state, tryCache: false });
   }
 
   publish(request: SceneRequest) {
@@ -132,13 +142,18 @@ export class SpaceSwitch {
   }
 }
 
-export function spaceSwitchEnabled() {
+export function spaceSwitchMode() {
   try {
-    return (
-      localStorage.getItem("sigo:debug:space-switch") === "canvas" &&
+    const mode = localStorage.getItem("sigo:debug:space-switch");
+    return (mode === "canvas" || mode === "canvas-hot") &&
       typeof document.startViewTransition === "function"
-    );
+      ? mode
+      : undefined;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+export function spaceSwitchEnabled() {
+  return !!spaceSwitchMode();
 }

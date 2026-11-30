@@ -130,7 +130,12 @@ export async function prepareScene(
     const authorities = receipts.flatMap((receipt) =>
       receipt && !receipt.viewport.hasAttribute("data-scene-mirror") ? [receipt.source.viewer] : [],
     );
-    return { buffer, authorities, valid };
+    // 热切只复用已通过实时回执的终端组。退出、空态和同终端镜像仍可经通用路径发布。
+    const cacheValid = () =>
+      authorities.length > 0 &&
+      authorities.length === expected &&
+      receipts.every((receipt) => receipt?.cacheValid());
+    return { buffer, authorities, valid, cacheValid };
   } finally {
     if (!copied) releaseSceneCanvas(buffer);
   }

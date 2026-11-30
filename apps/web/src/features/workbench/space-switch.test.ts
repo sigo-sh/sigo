@@ -56,3 +56,16 @@ it("目标队列按 UTF-8 字节与 64 项限流；取消不重放，新的订�
   expect(discard).toHaveBeenCalledTimes(3);
   expect(sent).toHaveLength(64);
 });
+
+it("缓存候选失效只退回当前请求的准备区，替换后迟到的判定无效", () => {
+  const scene = new SpaceSwitch("本机", true);
+  const first = scene.request("A", "B");
+  expect(scene.snapshot().tryCache).toBe(true);
+  const last = scene.request("A", "C");
+  scene.prepare(first);
+  expect(scene.snapshot().tryCache).toBe(true);
+  scene.prepare(last);
+  expect(scene.snapshot().tryCache).toBe(false);
+  expect(scene.publish(last)).toBe(true);
+  expect(scene.publish(last)).toBe(false);
+});

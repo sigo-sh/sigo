@@ -36,6 +36,7 @@ import {
 } from "./pane-requests.ts";
 import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
 import { retainedTabLimits, useRetainedTabs } from "./retained-tabs.ts";
+import { discardCachedScene } from "./scene-cache.ts";
 import { canvasPixels, sceneBudgetMessage } from "./scene-resources.ts";
 import { sceneSizeAuthorities } from "./scene-size-authority.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
@@ -225,6 +226,7 @@ function CoreWorkspace({
     ? wanted?.tabs.find((t) => t.id === request.tabId)
     : wanted?.tabs[0];
   const preparing = handoff?.phase === "preparing";
+  const stageTarget = preparing && !handoff?.tryCache;
   const switching = preparing || handoff?.phase === "presenting" || handoff?.phase === "published";
   const windowPixels = useSceneWindowPixels(Boolean(scene));
   const { panels, resources, forget, recordCanvasBytes, pageVisible, duration, warming } =
@@ -240,7 +242,7 @@ function CoreWorkspace({
             windowPixels,
             generation: switching ? request?.generation : undefined,
             target:
-              preparing && wanted && wantedTab
+              stageTarget && wanted && wantedTab
                 ? { spaceId: wanted.id, tabId: wantedTab.id }
                 : undefined,
           }
@@ -635,12 +637,12 @@ function CoreWorkspace({
         </Alert>
       )}
       {space && !tab && <EmptySpacePanel spaceId={space.id} preparing={false} />}
-      {preparing && wanted && !wantedTab && !wanted.tabs.length && wanted.id !== space?.id && (
+      {stageTarget && wanted && !wantedTab && !wanted.tabs.length && wanted.id !== space?.id && (
         <EmptySpacePanel spaceId={wanted.id} preparing />
       )}
       {panels.map(({ space, tab, visible, retainCanvas }) => {
         const prepare =
-          preparing && request?.target === space.id && wantedTab?.id === tab.id
+          stageTarget && request?.target === space.id && wantedTab?.id === tab.id
             ? request
             : undefined;
         const owners =
@@ -658,6 +660,38 @@ function CoreWorkspace({
                 visible && (handoff?.phase === "presenting" || handoff?.phase === "published")
               }
               layoutVersion={layout.data?.version}
+              cacheAllowed={
+                !!scene?.cacheEnabled &&
+                retainCanvas &&
+                pageVisible &&
+                !coreLink.lost &&
+                !layout.isError
+              }
+              cacheKey={
+                scene?.cacheEnabled
+                  ? JSON.stringify([
+                      scene.scope,
+                      coreLink.recoveries,
+                      space.id,
+                      tab.id,
+                      layout.data?.version,
+                      resolveSpaceName(space, spaces.indexOf(space), layout.data ?? {}),
+                      space.tabs.map((item) => [
+                        item.id,
+                        item.name,
+                        tabStatus(
+                          item.root,
+                          { environmentId, coreId: core.coreId },
+                          inbox?.entries ?? [],
+                        ),
+                      ]),
+                      expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : null,
+                      focusedPane && containsPane(tab.root, focusedPane)
+                        ? focusedPane
+                        : firstPane(tab.root),
+                    ])
+                  : undefined
+              }
               measuring={!!scene}
               preparing={!!prepare}
               locked={
@@ -744,6 +778,8 @@ function WorkspaceTabPanel({
   sizing,
   layoutVersion,
   measuring,
+  cacheAllowed,
+  cacheKey,
   locked,
   visible,
   warming,
@@ -759,6 +795,8 @@ function WorkspaceTabPanel({
   sizing: boolean;
   layoutVersion: number | undefined;
   measuring: boolean;
+  cacheAllowed: boolean;
+  cacheKey: string | undefined;
   locked: boolean;
   visible: boolean;
   /** 后台还在分批预热其余标签；只写在可见标签上，供验收量启动预热时间。 */
@@ -773,6 +811,12 @@ function WorkspaceTabPanel({
   const expire = useEffectEvent(onExpire);
   const recordCost = useEffectEvent(onHiddenCost);
   const host = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const panel = host.current;
+    if (!panel) return;
+    if (!cacheAllowed) discardCachedScene(panel);
+    return () => discardCachedScene(panel);
+  }, [cacheAllowed, cacheKey]);
   useEffect(() => {
     const element = host.current;
     if (!element || (visible && !measuring)) return;
@@ -809,6 +853,7 @@ function WorkspaceTabPanel({
       data-scene-space={spaceId}
       data-scene-tab={tabId}
       data-scene-layout={layoutVersion}
+      data-scene-key={cacheAllowed ? cacheKey : undefined}
       data-preparing={preparing || undefined}
       data-scene-sizing={sizing || undefined}
       data-panes={density}

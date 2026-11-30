@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 
+import { retainShownScene, takeCachedScene } from "./scene-cache.ts";
 import { prepareScene, publishCanvas, releaseSceneCanvas as release } from "./scene-canvas.ts";
 import { bindSceneInput } from "./scene-input.ts";
 import { sceneBudgetMessage, sceneYieldEvent } from "./scene-resources.ts";
@@ -102,13 +103,70 @@ export function useScenePublication(
       buffer = undefined;
     };
     ticket.signal.addEventListener("abort", stop, { once: true });
+    const panelForTarget = () =>
+      tabId === undefined
+        ? null
+        : document.querySelector<HTMLElement>(
+            `.workspace-tree[data-scene-space="${CSS.escape(ticket.target)}"][data-scene-tab="${CSS.escape(tabId)}"]`,
+          );
+    const mark = (
+      phase: "published" | "live" | "interactive",
+      cached = false,
+      at = performance.timeOrigin + performance.now(),
+    ) => {
+      if (import.meta.env.VITE_SIGO_TEST_HOOKS === "1")
+        document.dispatchEvent(
+          new CustomEvent("sigo:test:scene-timing", {
+            detail: {
+              phase,
+              cached,
+              generation: ticket.generation,
+              target: ticket.target,
+              at,
+            },
+          }),
+        );
+    };
     async function run() {
+      if (handoff.snapshot().tryCache) {
+        // 离开 React 提交栈，仍在本轮绘制前完成目标 DOM 和已经显示过的整窗表面交接。
+        await Promise.resolve();
+        if (!current()) return;
+        const panel = panelForTarget();
+        const shell = panel?.closest(".workbench-shell");
+        const cached = panel && shell && takeCachedScene(panel, ticket);
+        if (cached && panel && shell) {
+          buffer = cached.buffer;
+          for (const viewer of cached.authorities) bindSceneInput(viewer, ticket, handoff);
+          let accepted = false;
+          flushSync(() => {
+            accepted = handoff.publish(ticket);
+          });
+          if (!accepted || !current()) return;
+          try {
+            shell.append(buffer);
+            buffer.hidden = false;
+            buffer.className = "workbench-scene-canvas";
+          } catch {
+            flushSync(() =>
+              handoff.failBeforeReveal(ticket, "无法显示目标 Space 的完整画面，请重试。"),
+            );
+            return;
+          }
+          release(surface.current);
+          surface.current = buffer;
+          buffer = undefined;
+          mark("published", true);
+          if (focused) focusScene(panel);
+          flushSync(() => handoff.allowControl(ticket));
+        } else {
+          handoff.prepare(ticket);
+        }
+      }
       while (current()) {
         await nextPaint();
         if (!current() || tabId === undefined) continue;
-        const panel = document.querySelector<HTMLElement>(
-          `.workspace-tree[data-scene-space="${CSS.escape(ticket.target)}"][data-scene-tab="${CSS.escape(tabId)}"]`,
-        );
+        const panel = panelForTarget();
         const shell = panel?.closest(".workbench-shell");
         if (!panel || !shell) continue;
         const published = handoff.snapshot().phase === "published";
@@ -167,6 +225,7 @@ export function useScenePublication(
             return;
           }
           transition.skipTransition();
+          mark("published");
           if (focused) focusScene(panel);
           await transition.finished;
           transition = undefined;
@@ -185,6 +244,7 @@ export function useScenePublication(
             continue;
           }
           show();
+          const liveAt = performance.timeOrigin + performance.now();
           await nextPaint();
           if (!current()) return;
           await nextPaint();
@@ -200,10 +260,13 @@ export function useScenePublication(
             handoff.fail(ticket, "目标终端的输入权已变化，请重试。");
             return;
           }
+          mark("live", false, liveAt);
           for (const viewer of panes) viewer.sceneInput?.commit();
           if (!current()) return;
-          release(surface.current);
+          if (!handoff.cacheEnabled || !retainShownScene(panel, prepared, ticket))
+            release(surface.current);
           surface.current = undefined;
+          mark("interactive");
           handoff.finish(ticket);
           return;
         }

@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { SpaceSwitch, spaceSwitchEnabled, type SceneRequest } from "./space-switch.ts";
+import { SpaceSwitch, spaceSwitchMode, type SceneRequest } from "./space-switch.ts";
 import { spaceLink, workbenchLink, workbenchSearchSchema } from "./workbench-links.ts";
 
 export const SpaceSwitchContext = createContext<SpaceSwitch | undefined>(undefined);
@@ -38,9 +38,13 @@ interface SwitchOptions {
 export function useWorkbenchSwitch(options: SwitchOptions) {
   const { scope, environmentId, coreId, selected, requested, invalid, spaces } = options;
   const router = useRouter();
-  const [enabled] = useState(spaceSwitchEnabled);
-  const [binding, setBinding] = useState(() => ({ scope, scene: new SpaceSwitch(scope) }));
-  if (binding.scope !== scope) setBinding({ scope, scene: new SpaceSwitch(scope) });
+  const [enabled] = useState(spaceSwitchMode);
+  const [binding, setBinding] = useState(() => ({
+    scope,
+    scene: new SpaceSwitch(scope, enabled === "canvas-hot"),
+  }));
+  if (binding.scope !== scope)
+    setBinding({ scope, scene: new SpaceSwitch(scope, enabled === "canvas-hot") });
   const scene = enabled && scope ? binding.scene : undefined;
   const state = useSyncExternalStore(scene?.subscribe ?? noSubscribe, scene?.snapshot ?? noScene);
   const fallbackNow = useEffectEvent(() => options.fallback);

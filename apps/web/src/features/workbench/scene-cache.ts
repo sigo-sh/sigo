@@ -1,0 +1,130 @@
+import { watchDevicePixelRatio } from "@sigo/terminal-renderer/client";
+
+import { releaseSceneCanvas, type prepareScene } from "./scene-canvas.ts";
+import { fitsSceneAllocation } from "./scene-resources.ts";
+import type { SceneRequest } from "./space-switch.ts";
+
+type Prepared = NonNullable<Awaited<ReturnType<typeof prepareScene>>>;
+
+interface Saved {
+  scene: Pick<Prepared, "buffer" | "authorities" | "cacheValid">;
+  identity: string;
+  from: string;
+  scope: string;
+  stop(): void;
+}
+
+// backing 挂在对应标签下，沿用其整标签预算、失效和卸载。弱表只给这张画布附上凭据。
+const saved = new WeakMap<HTMLElement, Saved>();
+
+function bounds(node: Element) {
+  const { x, y, width, height } = node.getBoundingClientRect();
+  return [x, y, width, height];
+}
+
+function identity(panel: HTMLElement) {
+  const shell = panel.closest(".workbench-shell");
+  const region = panel.parentElement;
+  if (!shell || !region || !panel.dataset.sceneKey || document.fonts.status !== "loaded") return;
+  const style = getComputedStyle(shell);
+  return JSON.stringify([
+    panel.dataset.sceneKey,
+    innerWidth,
+    innerHeight,
+    devicePixelRatio,
+    bounds(region),
+    bounds(shell),
+    document.documentElement.className,
+    document.documentElement.dataset.theme,
+    document.documentElement.dataset.density,
+    style.fontFamily,
+    style.fontSize,
+    style.color,
+    style.backgroundColor,
+    style.getPropertyValue("--fill-selected"),
+    [...shell.querySelectorAll("[data-space-id]")].map((row) => [
+      row.getAttribute("data-space-id"),
+      row.textContent,
+      bounds(row),
+    ]),
+    [...region.children].filter((child) => !child.classList.contains("workspace-tree")).map(bounds),
+    [...panel.querySelectorAll("[data-slot=pane-card]")].map((card) => [
+      card.getAttribute("data-status"),
+      card.querySelector("[data-slot=pane-title]")?.textContent,
+      card.querySelector("[data-slot=pane-subtitle]")?.textContent,
+      card.querySelector('[role="alert"]')?.textContent,
+      card.querySelector(".terminal-viewport")?.getAttribute("data-lost"),
+    ]),
+  ]);
+}
+
+export function discardCachedScene(panel: HTMLElement) {
+  const entry = saved.get(panel);
+  if (!entry) return;
+  saved.delete(panel);
+  entry.stop();
+  releaseSceneCanvas(entry.scene.buffer);
+}
+
+/** 只由最终尺寸已整组显示、接管确认完成的调用点移交；没有第二张持久的整窗拷贝。 */
+export function retainShownScene(panel: HTMLElement, scene: Prepared, request: SceneRequest) {
+  // 有已归零的 backing 时，整标签账本沿用上次开销，不能在这种标签里再挂一张未核算的表面。
+  if (
+    panel.hidden ||
+    panel.querySelector('canvas[width="0"], canvas[height="0"]') ||
+    !scene.cacheValid()
+  )
+    return false;
+  const key = identity(panel);
+  if (!key) return false;
+  discardCachedScene(panel);
+  const buffer = scene.buffer;
+  buffer.className = "";
+  buffer.hidden = true;
+  panel.append(buffer);
+  const discard = () => discardCachedScene(panel);
+  const changed = new AbortController();
+  document.fonts.addEventListener("loading", discard, { signal: changed.signal });
+  window.addEventListener("resize", discard, { signal: changed.signal });
+  const stopDpr = watchDevicePixelRatio(discard);
+  saved.set(panel, {
+    scene: { buffer, authorities: scene.authorities, cacheValid: scene.cacheValid },
+    identity: key,
+    from: request.from,
+    scope: request.scope,
+    stop: () => {
+      changed.abort();
+      stopDpr();
+    },
+  });
+  return true;
+}
+
+export function takeCachedScene(panel: HTMLElement, request: SceneRequest) {
+  const entry = saved.get(panel);
+  if (!entry) return;
+  const shell = panel.closest(".workbench-shell");
+  const width = Math.round(innerWidth * devicePixelRatio);
+  const height = Math.round(innerHeight * devicePixelRatio);
+  if (
+    !shell ||
+    !fitsSceneAllocation(shell, 0, width * height) ||
+    entry.scene.buffer.width !== width ||
+    entry.scene.buffer.height !== height ||
+    !panel.hidden ||
+    !panel.isConnected ||
+    panel.dataset.sceneSpace !== request.target ||
+    panel.dataset.sceneTab !== request.tabId ||
+    request.scope !== entry.scope ||
+    request.from !== entry.from ||
+    entry.identity !== identity(panel) ||
+    !entry.scene.cacheValid() ||
+    entry.scene.buffer.parentElement !== panel
+  ) {
+    discardCachedScene(panel);
+    return;
+  }
+  saved.delete(panel);
+  entry.stop();
+  return entry.scene;
+}

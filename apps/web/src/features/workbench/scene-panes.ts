@@ -105,5 +105,23 @@ export async function confirmScenePane(
     throw error;
   }
   if (!seq || !valid()) return;
-  return { source, seq, viewport, imageSet: view.imageSet, valid };
+  const offset = view.getScroll().offset;
+  const cacheValid = () =>
+    panes.get(viewport) === source &&
+    !viewer.signal.aborted &&
+    !viewer.reconnectOnShow &&
+    viewer.terminal === view &&
+    view.getScroll().offset === offset &&
+    !view.getSelection() &&
+    viewport.querySelector("canvas") === canvas &&
+    !!canvas.width &&
+    !!canvas.height &&
+    view.cols === appearance.cols &&
+    view.rows === appearance.rows &&
+    source.imageVersion() === imageVersion &&
+    view.imageVersion === imageVersion &&
+    viewer.look === viewport.dataset.sceneLook &&
+    appearance.fontFamily === viewport.dataset.sceneFontFamily &&
+    appearance.fontSize === Number(viewport.dataset.sceneFontSize);
+  return { source, seq, viewport, imageSet: view.imageSet, valid, cacheValid };
 }
