@@ -348,6 +348,14 @@
       "w": 720,
       "x": 4560,
       "y": 12800
+    },
+    "TerminalKeyboardAccess.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Web · 终端键盘入口与退出",
+      "w": 1440,
+      "x": 0,
+      "y": 7951
     }
   },
   "createdOnFiles": {
@@ -479,7 +487,8 @@
     "ChatThread.dc.html",
     "RequestCard.dc.html",
     "DeskSettingsNav.dc.html",
-    "TerminalViewport.dc.html"
+    "TerminalViewport.dc.html",
+    "TerminalKeyboardAccess.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"

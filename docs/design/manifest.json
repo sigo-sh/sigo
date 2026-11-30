@@ -1531,6 +1531,32 @@
       "fixture": "manual:verify-web",
       "status": "partial",
       "deviations": []
+    },
+    {
+      "board": "TerminalKeyboardAccess",
+      "state": {
+        "platform": "web",
+        "state": "uncalibrated|testing|notReceived|received|ready|input|output|menu"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-observer.tsx#TerminalObserver"
+      },
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "TerminalKeyboardAccess",
+      "state": {
+        "platform": "desktop",
+        "state": "ready|input|output|menu"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-observer.tsx#TerminalObserver"
+      },
+      "status": "not-started",
+      "deviations": []
     }
   ]
 }

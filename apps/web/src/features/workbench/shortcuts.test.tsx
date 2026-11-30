@@ -5,7 +5,7 @@ import { startShortcuts, useShortcut, useShortcutHandled } from "./shortcuts.ts"
 
 // jsdom 的 userAgent 不是 Apple：登记的组合是 Ctrl+Shift（带 ⇧ 的再加 Alt）。
 
-function NextAttention({ onNext }: { onNext: () => void }) {
+function NextAttention({ onNext }: { onNext: () => void | false }) {
   useShortcut("next-attention", onNext);
   return <textarea aria-label="终端输入" />;
 }
@@ -54,15 +54,83 @@ describe("统一键位层（Web）", () => {
     expect(onNext).not.toHaveBeenCalled();
   });
 
-  test("登记了但还没接处理器的组合也被拦下，不进终端", () => {
+  test("登记但未接处理器时，按下和松开均放行", () => {
     const { getByLabelText } = render(<NextAttention onNext={() => undefined} />);
     const terminal = getByLabelText("终端输入");
     const reached = vi.fn();
     terminal.addEventListener("keydown", reached);
+    terminal.addEventListener("keyup", reached);
+    const press = { key: "D", code: "KeyD", ctrlKey: true, shiftKey: true };
+    expect(fireEvent.keyDown(terminal, press)).toBe(true);
+    expect(fireEvent.keyUp(terminal, press)).toBe(true);
+    expect(reached).toHaveBeenCalledTimes(2);
+  });
+
+  test("按下时没有目标，后续就算有目标也放行连发和松开", () => {
+    const onNext = vi.fn<() => void | false>().mockReturnValue(false);
+    const { getByLabelText } = render(<NextAttention onNext={onNext} />);
+    const terminal = getByLabelText("终端输入");
+    const reached = vi.fn();
+    terminal.addEventListener("keydown", reached);
+    terminal.addEventListener("keyup", reached);
+    const press = { key: "J", code: "KeyJ", ctrlKey: true, shiftKey: true };
+    expect(fireEvent.keyDown(terminal, press)).toBe(true);
+    onNext.mockReturnValue(undefined);
+    expect(fireEvent.keyDown(terminal, { ...press, repeat: true })).toBe(true);
+    expect(fireEvent.keyUp(terminal, press)).toBe(true);
+    expect(reached).toHaveBeenCalledTimes(3);
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  test("动作已处理按下，卸载处理器或先松开修饰键后仍屏蔽对应连发和松开", () => {
+    const onNext = vi.fn();
+    const { getByLabelText, rerender } = render(<NextAttention onNext={onNext} />);
+    const terminal = getByLabelText("终端输入");
     expect(
-      fireEvent.keyDown(terminal, { key: "D", code: "KeyD", ctrlKey: true, shiftKey: true }),
+      fireEvent.keyDown(terminal, { key: "J", code: "KeyJ", ctrlKey: true, shiftKey: true }),
     ).toBe(false);
-    expect(reached).not.toHaveBeenCalled();
+    rerender(<textarea aria-label="终端输入" />);
+    const input = getByLabelText("终端输入");
+    expect(fireEvent.keyDown(input, { key: "j", code: "KeyJ", repeat: true })).toBe(false);
+    expect(fireEvent.keyUp(input, { key: "j", code: "KeyJ" })).toBe(false);
+    expect(fireEvent.keyDown(input, { key: "j", code: "KeyJ" })).toBe(true);
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  test("组字、额外修饰、宿主已处理的按键和不可取消事件均不执行动作", () => {
+    const onNext = vi.fn();
+    const { getByLabelText } = render(<NextAttention onNext={onNext} />);
+    const terminal = getByLabelText("终端输入");
+    const press = { key: "J", code: "KeyJ", ctrlKey: true, shiftKey: true };
+    for (const extra of [{ isComposing: true }, { keyCode: 229 }, { metaKey: true }]) {
+      expect(fireEvent.keyDown(terminal, { ...press, ...extra })).toBe(true);
+    }
+    const handled = new KeyboardEvent("keydown", { ...press, bubbles: true, cancelable: true });
+    handled.preventDefault();
+    fireEvent(terminal, handled);
+    expect(fireEvent.keyDown(terminal, { ...press, cancelable: false })).toBe(true);
+    expect(onNext).not.toHaveBeenCalled();
+  });
+
+  test("AltGr 和可疑 Ctrl+Alt 字符组合不触发拆分", () => {
+    const onSplit = vi.fn();
+    function SplitPane() {
+      useShortcut("split-down", onSplit);
+      return <textarea aria-label="终端输入" />;
+    }
+    const { getByLabelText } = render(<SplitPane />);
+    const terminal = getByLabelText("终端输入");
+    const press = { code: "KeyD", ctrlKey: true, altKey: true, shiftKey: true };
+    const altGraph = new KeyboardEvent("keydown", {
+      ...press,
+      key: "Dead",
+      bubbles: true,
+      cancelable: true,
+    });
+    vi.spyOn(altGraph, "getModifierState").mockImplementation((key) => key === "AltGraph");
+    expect(fireEvent(terminal, altGraph)).toBe(true);
+    expect(fireEvent.keyDown(terminal, { ...press, key: "Ð" })).toBe(true);
+    expect(onSplit).not.toHaveBeenCalled();
   });
 
   test("Web 的设置组合留给浏览器，不拦 ⌘/Ctrl+,", () => {

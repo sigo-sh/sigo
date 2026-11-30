@@ -445,7 +445,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
   }
 });
 
-test("直接在终端里输入：中文候选回车不进终端，登记过的快捷键不进终端，粘贴与右键不回归", async ({
+test("直接在终端里输入：中文候选回车和应用已处理的快捷键不进终端，粘贴与右键不回归", async ({
   page,
 }) => {
   const root = mkdtempSync("/tmp/hb-rr-");
@@ -540,9 +540,9 @@ test("直接在终端里输入：中文候选回车不进终端，登记过的�
     await page.keyboard.type("x");
     await page.keyboard.press("Control+c");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64717803]");
-    // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的组合被键位层拦下，不进终端。
+    // 普通 Escape 和 Ctrl+D 仍由终端处理。
     const mod = process.platform === "darwin" ? "Meta" : "Control+Shift";
-    for (const key of ["Escape", `${mod}+d`, "Control+d"]) await page.keyboard.press(key);
+    for (const key of ["Escape", "Control+d"]) await page.keyboard.press(key);
     // ⌘K 打开命令面板（SIGO-106），Esc 关掉并回到终端；两次都不进终端。
     await page.keyboard.press(`${mod}+k`);
     await expect(page.getByRole("dialog", { name: "命令面板" })).toBeVisible();

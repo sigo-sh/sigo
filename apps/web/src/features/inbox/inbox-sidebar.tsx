@@ -207,10 +207,10 @@ function useNextAttention(
   const [focusKey, setFocusKey] = useState<string>();
   const navigate = useNavigate();
   const readOnOpen = useReadOnOpen();
-  // 键位在 @sigo/keymap 登记；终端有焦点时也由键位层先拦下，不会当成按键发给程序。
+  // 只有找到下一个条目时才消费按键。
   useShortcut("next-attention", () => {
     const next = nextAttention(sections, current);
-    if (!next) return;
+    if (!next) return false;
     // 目标在「已完成 · 空闲」折叠行里（挂在那里的 helper）时一并展开。
     const visible = sections
       .slice(0, 2)

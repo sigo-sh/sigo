@@ -11,7 +11,7 @@ import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
 
 // 统一键位层的工作台一侧：快捷键只在 @sigo/keymap 登记，这里只负责收键和分发。
 // 桌面由主进程在页面之前截获并发来 id；Web 在 window 的 capture 阶段匹配，赶在终端之前拦下。
-// 登记过的组合一律拦下（处理器还没接上的也一样，键位先占住）；没登记的按键不碰，照常进终端。
+// 浏览器只在当前处理器执行动作时消费按键。
 
 export const isApple: boolean = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
@@ -28,7 +28,8 @@ export function shortcutActive(id: ShortcutId, desktop: boolean): boolean {
   return desktop || !BROWSER_RESERVED.has(id);
 }
 
-const handlers = new Map<ShortcutId, () => void>();
+const handlers = new Map<ShortcutId, () => void | false>();
+const consumedKeys = new Map<string, ShortcutId>();
 // 处理器挂上或卸下时通知订阅者：⌘K 里的同名动作只在有处理器时列出（例如单个终端页没有窗格区）。
 const listeners = new Set<() => void>();
 
@@ -41,42 +42,63 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-function dispatch(id: ShortcutId) {
-  handlers.get(id)?.();
+function consume(event: KeyboardEvent) {
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 function onKeyDown(event: KeyboardEvent) {
+  if (!event.repeat) consumedKeys.delete(event.code);
+  if (event.defaultPrevented || !event.cancelable) return;
+  const protectedInput =
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.getModifierState("AltGraph") ||
+    (event.ctrlKey && event.altKey && Array.from(event.key).length === 1);
+  if (protectedInput) return;
+
   const id = matchShortcut(event, isApple);
-  if (!id) return;
-  // Web 只有齿轮入口设置；⌘, 留给浏览器（Web 没有「通用」设置，桌面才接这个键）。
-  // ⌘W 也留给浏览器关页面（页面拦不住，拦下也会和用户预期冲突）；Web 上关窗格、关标签走菜单和中键。
-  // 只有浏览器壳才挂 keydown（桌面键位由主进程截获）。
-  if (!shortcutActive(id, false)) return;
-  event.preventDefault();
-  event.stopPropagation();
-  dispatch(id);
+  if (event.repeat) {
+    const consumed = consumedKeys.get(event.code);
+    if (!consumed) return;
+    // 保留同一次按键的归属。只有导航在原组合仍有效时可以重复执行。
+    consume(event);
+    if (id === "next-attention" && consumed === id) runShortcut(id);
+    return;
+  }
+  if (!id || !shortcutActive(id, false) || !runShortcut(id)) return;
+  consumedKeys.set(event.code, id);
+  consume(event);
 }
 
-/** 不经按键直接执行一个快捷键的动作（⌘K 面板里的同名动作）；没有接上处理器时什么也不做。 */
+function onKeyUp(event: KeyboardEvent) {
+  if (consumedKeys.delete(event.code)) consume(event);
+}
+
+/** 从按键或面板执行动作；无处理器或目标不可用时返回 false。 */
 export function runShortcut(id: ShortcutId): boolean {
   const handler = handlers.get(id);
-  handler?.();
-  return Boolean(handler);
+  return handler !== undefined && handler() !== false;
 }
 
 /** 开始收快捷键；返回停止函数（测试用）。整个页面只调一次。 */
 export function startShortcuts(desktop: DesktopWorkbench | undefined): () => void {
   if (desktop) {
     return desktop.onShortcut((id) => {
-      if (isShortcutId(id)) dispatch(id);
+      if (isShortcutId(id)) runShortcut(id);
     });
   }
   window.addEventListener("keydown", onKeyDown, true);
-  return () => window.removeEventListener("keydown", onKeyDown, true);
+  window.addEventListener("keyup", onKeyUp, true);
+  return () => {
+    window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("keyup", onKeyUp, true);
+    consumedKeys.clear();
+  };
 }
 
-/** 给登记过的快捷键接上处理器；同一个快捷键同时只有一个处理器，后挂上的生效。 */
-export function useShortcut(id: ShortcutId, handler: () => void): void {
+/** 处理器仅在动作未执行时返回 false。 */
+export function useShortcut(id: ShortcutId, handler: () => void | false): void {
   const run = useEffectEvent(handler);
   useEffect(() => {
     const current = () => run();

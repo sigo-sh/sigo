@@ -395,8 +395,9 @@ function CoreWorkspace({
   }
 
   /** 拆分焦点窗格：新窗格放一个新终端，先在弹窗里选运行什么（不再挑已有终端）。 */
-  function split(direction: "right" | "down") {
-    if (canSplit) openCreating(direction);
+  function split(direction: "right" | "down"): void | false {
+    if (!canSplit) return false;
+    openCreating(direction);
   }
 
   // ⌘K 里对已有终端按 ⌘↵：拆分焦点窗格，在右侧新窗格里打开它（split-pane intent），焦点跟过去。
