@@ -20,6 +20,17 @@ test.setTimeout(120_000);
 
 const KEY = "sigo:appearance";
 
+/** 同源设置窗口只负责改外观。打开工作台首页会创建另一个终端观察者并参与接管。 */
+async function settingsWindow(page: Page, origin: string) {
+  const settings = await page.context().newPage();
+  const href = new URL("/appearance-fixture", origin).href;
+  await settings.route(href, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>设置夹具</title>" }),
+  );
+  await settings.goto(href);
+  return settings;
+}
+
 /** 在同源的另一个窗口里改外观偏好，正在看终端的页面经 storage 事件收到。 */
 async function setAppearance(settings: Page, value: Record<string, unknown>) {
   await settings.evaluate(([key, json]) => localStorage.setItem(key, json), [
@@ -131,8 +142,7 @@ test("打开即按当前字宽接管，改字号不用先输入就按新字宽�
 
     await openProbe(local, page, "appearance-probe");
     await expect.poll(screen).toContain("KEYS[");
-    const settings = await page.context().newPage();
-    await settings.goto(local.origin);
+    const settings = await settingsWindow(page, local.origin);
 
     // 打开即接管（ADR-0016）：接管请求带着按 13px 字宽算出的尺寸，没有送出按键。
     await expect.poll(async () => (await probe.requests("/api/terminal/control")).length).toBe(1);
@@ -185,8 +195,7 @@ test("四档配色：终端底和前景等于 token 调色板", async ({ page })
     await page.emulateMedia({ colorScheme: "light" });
     await openProbe(local, page, "scheme-probe");
     await expect.poll(screen).toContain("KEYS[");
-    const settings = await page.context().newPage();
-    await settings.goto(local.origin);
+    const settings = await settingsWindow(page, local.origin);
 
     const { sigo, contrast, paper } = TERMINAL_SCHEMES;
     const viewport = page.getByRole("region", { name: "终端画面" });
