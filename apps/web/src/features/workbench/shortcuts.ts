@@ -48,6 +48,13 @@ function shortcutTarget(id: ShortcutId) {
   if (targets?.size === 1) return targets.values().next().value;
 }
 const consumedKeys = new Map<string, ShortcutId | null>();
+// 只给同一次 DOM 事件授权。连发和松开由已经收到按下的终端视图负责。
+const forwardedHostKeys = new WeakSet<KeyboardEvent>();
+
+export function isForwardedHostKey(event: KeyboardEvent): boolean {
+  return forwardedHostKeys.has(event);
+}
+
 const terminalCompositions = new WeakMap<EventTarget, () => boolean>();
 // 处理器挂上或卸下时通知订阅者：⌘K 里的同名动作只在有处理器时列出（例如单个终端页没有窗格区）。
 const listeners = new Set<() => void>();
@@ -104,7 +111,7 @@ export function consumeFocusKey(event: KeyboardEvent): boolean {
 
 function onKeyDown(
   event: KeyboardEvent,
-  desktopMatch?: (event: KeyboardEvent) => ShortcutId | undefined,
+  desktopMatch?: ReturnType<typeof startDesktopShortcuts>["match"],
 ) {
   const identity = keyIdentity(event);
   if (!identity) return;
@@ -116,7 +123,7 @@ function onKeyDown(
       consumed === "next-attention" &&
       canRunShortcut(event) &&
       (desktopMatch
-        ? desktopMatch(event)
+        ? desktopMatch(event).action
         : terminalInputScope(event) && matchWebShortcut(event, isApple)) === consumed;
     consume(event);
     if (repeatAction) runShortcut(consumed);
@@ -124,10 +131,13 @@ function onKeyDown(
   }
   consumedKeys.delete(identity);
   if (!canRunShortcut(event)) return;
-  const id = desktopMatch
-    ? desktopMatch(event)
-    : terminalInputScope(event) && matchWebShortcut(event, isApple);
-  if (!id || !runShortcut(id)) return;
+  const desktop = desktopMatch?.(event);
+  const terminal = terminalInputScope(event);
+  const id = desktop ? desktop.action : terminal && matchWebShortcut(event, isApple);
+  if (!id || !runShortcut(id)) {
+    if (desktop?.forwardSidebar && terminal) forwardedHostKeys.add(event);
+    return;
+  }
   consumedKeys.set(identity, id);
   consume(event);
 }

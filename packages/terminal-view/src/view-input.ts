@@ -8,6 +8,7 @@ import type { TerminalInput, TerminalKeyEvent } from "./view-api.ts";
 export interface InputHost {
   /** 宿主先看按键：返回 false 时视图不处理这次按键，事件照常冒泡给宿主。 */
   readonly shouldHandleKey: ((event: KeyboardEvent) => boolean) | undefined;
+  readonly allowHostKey: ((event: KeyboardEvent) => boolean) | undefined;
   /** 终端是否开了 bracketed paste。 */
   bracketedPaste(): boolean;
   /** 是否停在回看历史里（组合开始前要回到底部）。 */
@@ -29,7 +30,7 @@ export class ViewInput {
   readonly #host: InputHost;
   readonly #backend: InputBackend;
   /** 已发出 press 的按键（按物理键），松开时据此补 release。 */
-  readonly #pressed = new Map<string, TerminalKeyEvent>();
+  readonly #pressed = new Map<string, { key: TerminalKeyEvent; forwarded: boolean }>();
   /** 组合中的预编辑串；不在组合中为 null。 */
   #preedit: Preedit | null = null;
   #focused = false;
@@ -166,11 +167,16 @@ export class ViewInput {
   /** 按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），字节由终端 Host 编码。 */
   #handleKey(event: KeyboardEvent): boolean {
     if (!this.#enabled) return false;
-    const owned = this.#pressed.has(event.code);
+    const owned = this.#pressed.get(event.code);
     if (event.repeat ? !owned : this.#host.shouldHandleKey?.(event) === false) return false;
-    const key = keyEventOf(event, event.repeat ? "repeat" : "press", event.repeat);
-    if (!key) return false;
-    if (key.code !== "Unidentified") this.#pressed.set(key.code, key);
+    const forwarded = event.repeat ? !!owned?.forwarded : this.#host.allowHostKey?.(event) === true;
+    const current = keyEventOf(event, event.repeat ? "repeat" : "press", event.repeat, forwarded);
+    if (!current) return false;
+    const key: TerminalKeyEvent =
+      event.repeat && owned?.forwarded
+        ? { ...owned.key, action: "repeat", mods: current.mods }
+        : current;
+    if (key.code !== "Unidentified") this.#pressed.set(key.code, { key, forwarded });
     const typed = !event.ctrlKey && !event.altKey && !event.metaKey;
     const data = typed ? (key.text ?? "") : "";
     this.#host.emitInput({ kind: "key", data, key, at: event.timeStamp });
@@ -179,15 +185,38 @@ export class ViewInput {
 
   /** 松开已发出 press 的按键：补一次 release（Host 只在程序要求报事件类型时编码出字节）。 */
   #handleKeyUp(event: KeyboardEvent) {
-    if (!this.#pressed.delete(event.code)) return;
+    const owned = this.#pressed.get(event.code);
+    if (!owned) return;
+    this.#pressed.delete(event.code);
     const key = keyEventOf(event, "release", true);
-    if (key) this.#host.emitInput({ kind: "key", data: "", key });
+    const unshifted = owned.forwarded ? owned.key.unshifted : undefined;
+    if (key)
+      this.#host.emitInput({
+        kind: "key",
+        data: "",
+        key: {
+          ...key,
+          ...(unshifted !== undefined && { unshifted }),
+        },
+      });
   }
 
   #releasePressed = () => {
     // 失焦后物理松开可能不会再送达；结束当前视图已经发出的已知物理键。
-    for (const { code, mods } of this.#pressed.values()) {
-      this.#host.emitInput({ kind: "key", data: "", key: { action: "release", code, mods } });
+    for (const {
+      key: { code, mods, unshifted },
+      forwarded,
+    } of this.#pressed.values()) {
+      this.#host.emitInput({
+        kind: "key",
+        data: "",
+        key: {
+          action: "release",
+          code,
+          mods,
+          ...(forwarded && unshifted !== undefined && { unshifted }),
+        },
+      });
     }
     this.#pressed.clear();
   };

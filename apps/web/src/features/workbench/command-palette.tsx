@@ -316,6 +316,7 @@ export function CommandPalette({
       <Dialog open={open} onOpenChange={change}>
         <DialogContent
           key={generation}
+          data-command-palette
           anchor="top"
           size="palette"
           showCloseButton={false}

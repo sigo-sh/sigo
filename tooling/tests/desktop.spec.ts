@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
 
+import { installApiProbe } from "./api-probe.ts";
 import { layoutRpc } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
@@ -202,6 +203,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         return !!tabs && box.left - tabs.left >= 72;
       }),
     ).toBe(true);
+    const layoutProbe = await installApiProbe(page);
     await page.reload();
     await expect(page.getByRole("button", { name: "展开侧栏" })).toBeVisible();
     await expect(sidebar).toBeHidden();
@@ -440,9 +442,39 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       (await layoutRpc(coreSocket, "doc.get")).result.value.spaces[0].tabs.map(
         ({ name }: { name: string }) => name,
       );
+    const editPath = "/api/layout/edit";
+    const beforeEdit = (await layoutProbe.requests(editPath)).length;
+    await layoutProbe.holdReply(editPath, '"rename"');
     await tabs.getByRole("tab", { name: "Main" }).dblclick();
     await tabBar.getByLabel("标签名称").fill("主线");
     await tabBar.getByLabel("标签名称").press("Enter");
+    await expect.poll(layoutProbe.held).toBe(1);
+    const tabControl = tabs.getByRole("tab", { selected: true });
+    await tabControl.focus();
+    await expect
+      .poll(() =>
+        app!.evaluate(
+          ({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("close-pane")?.enabled,
+        ),
+      )
+      .toBe(false);
+    await tabControl.evaluate((element) => {
+      element.addEventListener("keydown", (event: Event) => {
+        if (event instanceof KeyboardEvent && event.key.toLowerCase() === "w")
+          element.dataset.forwarded = "true";
+      });
+    });
+    await nativeKey(app, "W", ["meta"]);
+    await expect(tabControl).toHaveAttribute("data-forwarded", "true");
+    expect(await layoutProbe.requests(editPath)).toHaveLength(beforeEdit + 1);
+    await layoutProbe.release();
+    await expect
+      .poll(() =>
+        app!.evaluate(
+          ({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("close-pane")?.enabled,
+        ),
+      )
+      .toBe(true);
     await expect(tabs.getByRole("tab", { name: "主线" })).toHaveAttribute("aria-selected", "true");
     await expect.poll(tabNames).toEqual(["主线", "Second tab"]);
     await tabs

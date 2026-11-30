@@ -87,7 +87,12 @@ export function WorkbenchSidebar({
     });
   }
   // 命令面板的按钮与桌面键位使用同一个入口。
-  useShortcut("command-palette", openPalette, { available: !paletteOpen });
+  useShortcut("command-palette", () => {
+    if (paletteOpen) {
+      setPaletteOpen(false);
+      restorePaletteFocus();
+    } else openPalette();
+  });
   return (
     <aside className="workbench-sidebar" aria-label="侧栏">
       {/* 顶行 44px：桌面的红绿灯由系统画在左侧，右侧是收起按钮；空白处可拖动窗口。 */}

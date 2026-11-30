@@ -182,8 +182,9 @@ export function keyEventOf(
   event: KeyboardEvent,
   action: TerminalKeyEvent["action"],
   owned = false,
+  forwarded = false,
 ): TerminalKeyEvent | null {
-  if (!owned && isHostKey(event)) return null;
+  if (!owned && !forwarded && isHostKey(event)) return null;
   const code = event.code || "Unidentified";
   const mods = semanticMods(event);
   if (action === "release") return KEY_BY_CODE[code] === undefined ? null : { action, code, mods };
@@ -191,7 +192,7 @@ export function keyEventOf(
   if (isPrintable(event)) text = event.key;
   else if (KEY_BY_CODE[code] === undefined) return null;
   else if (event.key.length === 1 && event.key.charCodeAt(0) < 128) text = event.key.toLowerCase();
-  const unshifted = text === undefined ? undefined : unshiftedOf(event);
+  const unshifted = text === undefined && !forwarded ? undefined : unshiftedOf(event);
   return {
     action,
     code,

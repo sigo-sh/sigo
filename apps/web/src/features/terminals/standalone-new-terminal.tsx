@@ -37,10 +37,20 @@ export function StandaloneNewTerminal({
     .find(({ coreId }) => coreId === reference.coreId)
     ?.terminals.find(({ address }) => address === reference.address)?.cwd;
 
-  useShortcut("new-terminal", () => {
-    opener.current = captureFocus();
-    setOpen(true);
-  });
+  const target = JSON.stringify([
+    reference.environmentId,
+    reference.coreId,
+    reference.address,
+    space?.spaceId,
+  ]);
+  useShortcut(
+    "new-terminal",
+    () => {
+      opener.current = captureFocus();
+      setOpen(true);
+    },
+    { target },
+  );
 
   function created({ environmentId, coreId, spaceId, paneId }: CreatedTerminal) {
     setOpen(false);

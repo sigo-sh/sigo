@@ -17,6 +17,7 @@ interface ApiProbe {
   requests: ApiRequestRecord[];
   hold(path: string, match?: string): void;
   lose(path: string, match?: string): void;
+  holdReply(path: string, match?: string): void;
   held(): number;
   release(): void;
 }
@@ -28,9 +29,9 @@ declare global {
 }
 
 function probe() {
-  type Action = "hold" | "lose" | undefined;
+  type Action = "hold" | "hold-reply" | "lose" | undefined;
   const requests: ApiRequestRecord[] = [];
-  const rules: { path: string; match: string | undefined; action: "hold" | "lose" }[] = [];
+  const rules: { path: string; match: string | undefined; action: NonNullable<Action> }[] = [];
   // 隧道请求按编码顺序排队；每条隧道只发一帧（加密后的请求），按顺序领取对应的动作。
   const pending: Action[] = [];
   const held: (() => void)[] = [];
@@ -62,7 +63,12 @@ function probe() {
   window.fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    if (url.origin !== location.origin || !url.pathname.startsWith("/api/"))
+    const here = new URL(location.href);
+    if (
+      url.protocol !== here.protocol ||
+      url.host !== here.host ||
+      !url.pathname.startsWith("/api/")
+    )
       return nativeFetch(request);
     const body = request.body ? await request.clone().text() : "";
     let parsed: unknown;
@@ -78,6 +84,7 @@ function probe() {
     const action = index < 0 ? undefined : rules.splice(index, 1)[0]?.action;
     if (action === "hold") await new Promise<void>((resolve) => held.push(resolve));
     const response = await nativeFetch(request);
+    if (action === "hold-reply") await new Promise<void>((resolve) => held.push(resolve));
     if (action !== "lose") return response;
     // 环境已处理请求：丢掉回复，页面不知道请求是否送达。
     await response.body?.cancel();
@@ -128,6 +135,7 @@ function probe() {
     requests,
     hold: (path, match) => rules.push({ path, match, action: "hold" }),
     lose: (path, match) => rules.push({ path, match, action: "lose" }),
+    holdReply: (path, match) => rules.push({ path, match, action: "hold-reply" }),
     held: () => held.length,
     release() {
       for (const send of held.splice(0)) send();
@@ -151,6 +159,12 @@ export async function installApiProbe(page: Page) {
     /** 下一条该路径（且请求体含 match）的请求送达环境后丢掉回复。 */
     lose: (path: string, match?: string) =>
       page.evaluate(([value, text]) => window.apiProbe?.lose(value, text), [path, match] as const),
+    /** 本机工作台：请求已完成，暂扣回执让编辑仍处于等待状态。 */
+    holdReply: (path: string, match?: string) =>
+      page.evaluate(([value, text]) => window.apiProbe?.holdReply(value, text), [
+        path,
+        match,
+      ] as const),
     held: () => page.evaluate(() => window.apiProbe?.held() ?? 0),
     release: () => page.evaluate(() => window.apiProbe?.release()),
   };

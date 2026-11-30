@@ -151,6 +151,8 @@ export interface TerminalViewOptions {
    * （例如工作台的 Shift+Esc 退回视口）。
    */
   shouldHandleKey?: (event: KeyboardEvent) => boolean;
+  /** 宿主明确交给终端的单次按下。连发和松开仍以视图持有的按键为准。 */
+  allowHostKey?: (event: KeyboardEvent) => boolean;
   /**
    * 屏幕镜像（终端 Host 的差分帧驱动，SIGO-179）：视图不解析 VT，终端状态只读镜像；镜像内容变了由调用方调
    * {@link TerminalView.refresh}。按键与鼠标发语义化事件，由 Host 按终端此刻的模式编码（SIGO-186）。

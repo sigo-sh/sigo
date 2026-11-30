@@ -14,6 +14,7 @@ import { LocalEcho } from "./local-echo.ts";
 import type { SceneImages } from "./scene-images.ts";
 import { registerScenePane } from "./scene-panes.ts";
 import { allowScenePaneCanvas } from "./scene-resources.ts";
+import { isForwardedHostKey } from "./shortcuts.ts";
 import { terminalClipboardWrite } from "./terminal-clipboard.ts";
 import { terminalViewHost } from "./terminal-gestures.ts";
 import type { InputFlow } from "./terminal-input-flow.ts";
@@ -194,6 +195,7 @@ export function observeHostLink(
       appearance: { fontSize: ports.fontSize(), fontFamily, theme },
       label: "终端输入",
       inputTabIndex: -1,
+      allowHostKey: isForwardedHostKey,
       // 历史与当前屏幕由宿主的统一原生滚动区域管理（SIGO-195）。
       externalScroll: true,
       ...(scenePane &&

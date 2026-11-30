@@ -331,13 +331,28 @@ test("桌面布局变更刷新世代，未知布局按键放行，当前菜单�
     expect(fireEvent.keyUp(button, press)).toBe(false);
     expect(toggle).toHaveBeenCalledTimes(1);
 
-    readLayout.mockResolvedValue(new Map([["KeyN", "и"]]));
+    // 按键先证伪：候选表在同一个焦点内可能继续报告 Latin B。
     expect(fireEvent.keyDown(button, { ...press, key: "И" })).toBe(true);
     expect(fireEvent.keyUp(button, { ...press, key: "И" })).toBe(true);
+    await waitFor(() => expect(snapshot()?.confirmed).not.toContain("toggle-sidebar"));
+    const refuted = snapshot()!;
+    expect(refuted.generation).toBeGreaterThan(initial.generation);
+    const reads = readLayout.mock.calls.length;
+    await waitFor(() => expect(readLayout.mock.calls.length).toBeGreaterThan(reads), {
+      timeout: 2500,
+    });
+    expect(snapshot()?.confirmed).not.toContain("toggle-sidebar");
+    // 回到 Latin 输入源时，只有吻合的实际按键能重新确认同一张候选表。
+    expect(fireEvent.keyDown(button, press)).toBe(false);
+    expect(fireEvent.keyUp(button, press)).toBe(false);
+    await waitFor(() => expect(snapshot()?.confirmed).toContain("toggle-sidebar"));
+    const restored = snapshot()!.generation;
+
+    readLayout.mockResolvedValue(new Map([["KeyN", "и"]]));
     // 模拟实现了 EventTarget、但在输入源切换时没有发 layoutchange 的宿主。
     await waitFor(
       () => {
-        expect(snapshot()?.generation).toBeGreaterThan(initial.generation);
+        expect(snapshot()?.generation).toBeGreaterThan(restored);
         expect(snapshot()?.confirmed).not.toContain("toggle-sidebar");
       },
       { timeout: 2500 },
@@ -352,9 +367,64 @@ test("桌面布局变更刷新世代，未知布局按键放行，当前菜单�
       { request: 1, outcome: "stale" },
       { request: 2, outcome: "executed" },
     ]);
-    expect(toggle).toHaveBeenCalledTimes(2);
+    expect(toggle).toHaveBeenCalledTimes(3);
   } finally {
     stop();
     Reflect.deleteProperty(navigator, "keyboard");
+  }
+});
+
+test("布局 API 缺失时，窗口恢复焦点仍重新发布可用动作", async () => {
+  const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const sync = vi.fn(async (_snapshot: DesktopShortcutSnapshot) => {});
+  const stop = startShortcuts({
+    shortcuts: {
+      sync,
+      result: async () => {},
+      onCommand: () => () => {},
+    },
+  });
+  function Sidebar() {
+    useShortcut("toggle-sidebar", () => {});
+    return (
+      <>
+        <button type="button">收起侧栏</button>
+        <section aria-label="终端视口">
+          <textarea aria-label="终端输入" />
+        </section>
+      </>
+    );
+  }
+  try {
+    const { getByRole } = render(<Sidebar />);
+    getByRole("button").focus();
+    const snapshot = () => sync.mock.calls.at(-1)?.[0];
+    await waitFor(() => expect(snapshot()?.available).toContain("toggle-sidebar"));
+    hasFocus.mockReturnValue(false);
+    fireEvent.blur(window);
+    await waitFor(() => expect(snapshot()?.scope).toBe("outside"));
+    const outside = snapshot()!.generation;
+    hasFocus.mockReturnValue(true);
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(snapshot()).toMatchObject({
+        generation: outside + 1,
+        scope: "workbench",
+        available: ["toggle-sidebar"],
+      }),
+    );
+    const input = getByRole("textbox", { name: "终端输入" });
+    input.focus();
+    await waitFor(() => expect(snapshot()?.scope).toBe("local"));
+    input.parentElement?.setAttribute("data-terminal-input-active", "true");
+    await waitFor(() =>
+      expect(snapshot()).toMatchObject({
+        scope: "terminal",
+        available: ["toggle-sidebar"],
+      }),
+    );
+  } finally {
+    stop();
+    hasFocus.mockRestore();
   }
 });

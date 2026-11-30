@@ -90,6 +90,7 @@ class View implements TerminalView {
     this.#input = new ViewInput(
       {
         shouldHandleKey: options.shouldHandleKey,
+        allowHostKey: options.allowHostKey,
         bracketedPaste: () => this.#terminal.hasBracketedPaste(),
         scrolledBack: () => this.#scroll.scrolledBack,
         returnToBottom: () => {

@@ -312,10 +312,16 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⇧⌘P 打开命令面�
       timeout: 20_000,
     });
 
-    // 终端有焦点时 ⇧⌘P 打开命令面板；探针字节由 desktop.spec.ts 验证。
-    await page.getByRole("region", { name: "终端画面" }).first().focus();
+    // 同一组合打开与收起，收起后把焦点交还给终端。
+    const terminalOutput = page.getByRole("region", { name: "终端画面" }).first();
+    await terminalOutput.focus();
     await nativeKey(app, "P", ["meta", "shift"]);
     let palette = paletteOf(page);
+    await expect(palette).toBeVisible();
+    await nativeKey(app, "P", ["meta", "shift"], 1);
+    await expect(palette).toBeHidden();
+    await expect(terminalOutput).toBeFocused();
+    await nativeKey(app, "P", ["meta", "shift"]);
     await expect(palette).toBeVisible();
     await expect(palette.getByRole("option", { name: /新建终端/ })).toContainText("⌘T");
     await expect(palette.getByRole("option", { name: "添加手机" })).toBeVisible();

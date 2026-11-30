@@ -65,6 +65,30 @@ describe("语义化按键", () => {
     expect(m.rawInputs).toEqual([]);
   });
 
+  test("明确放行的宿主键保留实际布局码点，同组其他宿主键仍由宿主管理", async () => {
+    mounted = await mountForTest({ allowHostKey: (event) => event.key === "и" });
+    mounted.view.focus();
+    const input = mounted.host.querySelector("textarea");
+    if (!input) throw new Error("找不到终端输入框");
+    const send = (type: string, key: string, code: string, repeat = false) => {
+      input.dispatchEvent(
+        new KeyboardEvent(type, { key, code, repeat, metaKey: true, cancelable: true }),
+      );
+    };
+    send("keydown", "и", "KeyB");
+    send("keydown", "b", "KeyB", true);
+    send("keyup", "b", "KeyB");
+    send("keydown", "c", "KeyC");
+    send("keyup", "c", "KeyC");
+    expect(
+      mounted.rawInputs.map(({ key }) => [key?.action, key?.code, key?.mods, key?.unshifted]),
+    ).toEqual([
+      ["press", "KeyB", 8, 1080],
+      ["repeat", "KeyB", 8, 1080],
+      ["release", "KeyB", 8, 1080],
+    ]);
+  });
+
   test("已发送的按下在宿主判定变化后仍保留连发、松开和事后修饰", async () => {
     let allowed = true;
     mounted = await mountForTest({ shouldHandleKey: () => allowed });

@@ -101,6 +101,7 @@ export function startDesktopShortcuts(
   let request = 0;
   let layoutRequest = 0;
   let layoutSignature = "";
+  let refutedSidebarLayout: string | undefined;
   let generation = 0;
   let disposed = false;
   let queued = false;
@@ -112,10 +113,13 @@ export function startDesktopShortcuts(
   function readState() {
     const element = document.activeElement;
     const scope = focusedScope(element);
+    const palette = element
+      ?.closest("[role=dialog], [role=menu], [role=alertdialog]")
+      ?.matches("[data-command-palette]");
     const available = DESKTOP_MENU_ACTIONS.map(({ id }) => id).filter(
       (id) =>
         scope !== "outside" &&
-        scope !== "local" &&
+        (scope !== "local" || (id === "command-palette" && palette)) &&
         actions.available(id) &&
         (id !== "settings" || platform === "macos" || scope !== "terminal"),
     );
@@ -164,18 +168,25 @@ export function startDesktopShortcuts(
   }
 
   function updateLayout(next: ReadonlyMap<string, string> | undefined) {
-    const signature = next ? JSON.stringify([...next]) : "";
+    const signature = next ? JSON.stringify([...next].sort(([a], [b]) => a.localeCompare(b))) : "";
     if (signature === layoutSignature) return;
     layoutSignature = signature;
     layout = next;
+    if (next?.size && refutedSidebarLayout !== signature) refutedSidebarLayout = undefined;
+    updateConfirmed();
+  }
+
+  function updateConfirmed() {
     const characters = new Set(
-      Array.from(next?.values() ?? [], desktopLayoutCharacter).filter(
+      Array.from(layout?.values() ?? [], desktopLayoutCharacter).filter(
         (value) => value !== undefined,
       ),
     );
     confirmed = new Set(
-      DESKTOP_MENU_ACTIONS.map(({ id }) => id).filter((id) =>
-        desktopShortcutLayoutConfirmed(id, platform, characters),
+      DESKTOP_MENU_ACTIONS.map(({ id }) => id).filter(
+        (id) =>
+          (id !== "toggle-sidebar" || refutedSidebarLayout !== layoutSignature) &&
+          desktopShortcutLayoutConfirmed(id, platform, characters),
       ),
     );
     actions.layoutChanged(confirmed);
@@ -197,6 +208,10 @@ export function startDesktopShortcuts(
   }
 
   const layoutChanged = () => refreshLayout(true);
+  const onFocus = () => {
+    publish();
+    layoutChanged();
+  };
   // Keyboard 支持监听事件也可能不发 layoutchange，仅在工作台位于前台时定期读回。
   const pollLayout = source
     ? window.setInterval(() => {
@@ -222,10 +237,21 @@ export function startDesktopShortcuts(
     void host.result({ ...command, outcome }).catch(() => undefined);
   });
 
+  // 终端视口的输入标记在 DOM 焦点事件后提交，尤其不能依赖缺失的布局事件来刷新菜单。
+  const scopeChanges = new MutationObserver((records) => {
+    const active = document.activeElement;
+    if (active && records.some(({ target }) => target.contains(active))) publish();
+  });
+  scopeChanges.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-terminal-input-active", "inert", "hidden"],
+    subtree: true,
+  });
+
   document.addEventListener("focusin", publish);
   document.addEventListener("focusout", publish);
   document.addEventListener("visibilitychange", publish);
-  window.addEventListener("focus", layoutChanged);
+  window.addEventListener("focus", onFocus);
   window.addEventListener("blur", publish);
   source?.changes?.addEventListener("layoutchange", layoutChanged);
   layoutChanged();
@@ -233,29 +259,55 @@ export function startDesktopShortcuts(
 
   return {
     match(this: void, event: KeyboardEvent) {
+      const press = {
+        code: event.code,
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+      };
       const character = semanticCharacter(layout, event);
-      return resolveDesktopShortcut(
-        {
-          code: event.code,
-          key: event.key,
-          character,
-          ctrlKey: event.ctrlKey,
-          metaKey: event.metaKey,
-          shiftKey: event.shiftKey,
-          altKey: event.altKey,
-        },
-        platform,
-        readState().available,
+      const mapped = desktopLayoutCharacter(layout?.get(event.code) ?? "");
+      const delivered = desktopLayoutCharacter(event.key);
+      const sidebarChord = resolveDesktopShortcut({ ...press, character: "b" }, platform, [
+        "toggle-sidebar",
+      ]);
+      if (sidebarChord && mapped === "b" && delivered) {
+        // 只用实际按键的证据改变确认。同一张候选表的定期读回不会改变判断。
+        const refuted = delivered === "b" ? undefined : layoutSignature;
+        if (refuted !== refutedSidebarLayout) {
+          refutedSidebarLayout = refuted;
+          updateConfirmed();
+        }
+      }
+      const current = readState();
+      const available = current.available.filter(
+        (id) => id !== "toggle-sidebar" || refutedSidebarLayout !== layoutSignature,
       );
+      return {
+        action: resolveDesktopShortcut({ ...press, character }, platform, available),
+        forwardSidebar:
+          platform === "macos" &&
+          current.scope === "terminal" &&
+          !!sidebarChord &&
+          delivered !== undefined &&
+          // 候选键位与别的 Latin 字母冲突时，把实际的宿主组合留给系统。
+          (delivered === "b" ||
+            (mapped === "b" &&
+              /^\p{Letter}$/u.test(delivered) &&
+              !/^\p{Script=Latin}$/u.test(delivered))),
+      };
     },
     stop() {
       disposed = true;
       stopActions();
       stopCommands();
+      scopeChanges.disconnect();
       document.removeEventListener("focusin", publish);
       document.removeEventListener("focusout", publish);
       document.removeEventListener("visibilitychange", publish);
-      window.removeEventListener("focus", layoutChanged);
+      window.removeEventListener("focus", onFocus);
       window.removeEventListener("blur", publish);
       source?.changes?.removeEventListener("layoutchange", layoutChanged);
       window.clearInterval(pollLayout);

@@ -188,6 +188,7 @@ function CoreWorkspace({
   const [creating, setCreating] = useState<PlacementChoice>();
   // 打开新建终端弹窗前的焦点；取消时还回去（弹窗没有 Trigger，Radix 自己还不了）。
   const creatingOpener = useRef<HTMLElement | null>(null);
+  const submitting = useRef(false);
 
   const spaces = layout.data?.value?.spaces ?? [];
   const space = spaces.find(({ id }) => id === spaceId) ?? spaces[0];
@@ -341,13 +342,17 @@ function CoreWorkspace({
   useEffect(() => subscribePaneFocusRequests(onPaneFocusRequest), []);
 
   function submit(intent: LayoutIntent, onApplied?: () => void) {
-    if (!layout.data || disabled) return;
+    if (!layout.data || disabled || submitting.current) return false;
+    submitting.current = true;
     edit.mutate(
       { version: layout.data.version, intent },
       {
         onSuccess: ({ obsolete }) => {
           if (obsolete) return;
           onApplied?.();
+        },
+        onSettled: () => {
+          submitting.current = false;
         },
       },
     );
@@ -456,14 +461,14 @@ function CoreWorkspace({
 
   /** 关闭窗格（保留运行，SIGO-197）：从布局移走并清掉共享标签，终端仍由 core 持有、其它客户端仍可接续。 */
   function close(paneId: string) {
-    if (space && tab)
-      submit({
-        kind: "close-pane",
-        spaceId: space.id,
-        tabId: tab.id,
-        paneId,
-        disposition: "keep",
-      });
+    if (!space || !tab || findPane(tab.root, paneId)?.type !== "block") return false;
+    return submit({
+      kind: "close-pane",
+      spaceId: space.id,
+      tabId: tab.id,
+      paneId,
+      disposition: "keep",
+    });
   }
 
   /** 结束终端（Herdr App 的 pane.close）：先移出布局，再让环境结束程序。 */
@@ -490,11 +495,10 @@ function CoreWorkspace({
   useShortcut(
     "close-pane",
     () => {
-      if (!focused || focusedNode?.type !== "block" || !space || !tab) return false;
-      close(focused);
+      return focused ? close(focused) : false;
     },
     {
-      available: !!space && !!tab && !!focused && focusedNode?.type === "block",
+      available: !disabled && !!space && !!tab && !!focused && focusedNode?.type === "block",
       ...(paneTarget && { target: paneTarget }),
     },
   );

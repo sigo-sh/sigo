@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { cleanUp, evidenceDir, startCore } from "./core-fixture.ts";
+import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
 
@@ -135,13 +135,38 @@ test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async ()
     await nativeKey(app, "B", mods);
     await expect(collapse).toHaveAttribute("data-delivered", "true");
     await expect(collapse).toBeVisible();
+    if (apple) {
+      // 布局未知时，同一个组合未执行应用动作，增强 PTY 收到完整生命周期。
+      await output.focus();
+      await nativeKey(app, "Enter");
+      await expect(output).toHaveAttribute("data-terminal-input-active", "true");
+      const untouched = (await core.probe()).keys;
+      await nativeKey(app, "B", mods, 1);
+      await expect
+        .poll(async () => (await core!.probe()).keys)
+        .toBe(untouched + "1b5b39383b39751b5b39383b393a32751b5b39383b393a3375");
+      await expect(collapse).toBeVisible();
+      writeFileSync(
+        join(evidence, "desktop-sidebar-fallback.json"),
+        JSON.stringify(
+          {
+            before: untouched,
+            after: (await core.probe()).keys,
+          },
+          null,
+          2,
+        ),
+      );
+    }
+
     await expect
       .poll(() =>
-        app!.evaluate(
-          ({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("toggle-sidebar")?.label,
-        ),
+        app!.evaluate(({ Menu }) => {
+          const item = Menu.getApplicationMenu()?.getMenuItemById("toggle-sidebar");
+          return { label: item?.label, enabled: item?.enabled };
+        }),
       )
-      .toBe("收起侧栏  当前布局无法确认");
+      .toEqual({ label: "收起侧栏  当前布局无法确认", enabled: true });
     await app.evaluate(({ Menu }) => {
       const item = Menu.getApplicationMenu()?.getMenuItemById("toggle-sidebar");
       if (!item?.enabled) throw new Error("布局未知时原生菜单项应可用。");
@@ -153,6 +178,87 @@ test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async ()
       join(evidence, "desktop-host.json"),
       JSON.stringify(await app.evaluate(() => process.versions), null, 2),
     );
+  } finally {
+    await cleanUp(
+      () => app?.close(),
+      () => core?.stop(),
+      () => rmSync(temp, { recursive: true, force: true }),
+    );
+  }
+});
+
+test("单终端页的 Space 变更后，旧原生新建菜单不能打开新目标 @desktop", async () => {
+  test.skip(
+    !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
+    "需要 Electron 和隔离 core。",
+  );
+  const temp = mkdtempSync("/tmp/sk-");
+  const root = join(temp, "core");
+  const socket = join(root, "herdr-core", "default.sock");
+  const space = (id: string, name: string) => ({
+    id,
+    name,
+    folder: "",
+    tabs: [
+      {
+        id: "tb",
+        name: "探针",
+        root: {
+          id: "row",
+          type: "row",
+          children: [{ id: "pane", type: "block", content: { terminal: "t7" } }],
+        },
+      },
+    ],
+  });
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
+  try {
+    core = await startCore(root, "move-target-probe", socket);
+    await layoutRpc(socket, "doc.set", {
+      version: 0,
+      value: { spaces: [space("sp-old", "原落点")] },
+    });
+    app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
+    const page = await app.firstWindow();
+    await page.getByRole("link", { name: "move-target-probe", exact: true }).click();
+    await expect(page).toHaveURL(/\/terminals\//);
+    const output = page.getByRole("region", { name: "终端画面" });
+    await output.focus();
+    const route = page.url();
+    const menuId = () =>
+      app!.evaluate(({ Menu }) => {
+        const item = Menu.getApplicationMenu()?.getMenuItemById("new-terminal");
+        return item?.enabled ? item.commandId : null;
+      });
+    await expect.poll(menuId).not.toBeNull();
+    const oldId = await menuId();
+    await app.evaluate(({ Menu }) => {
+      Reflect.set(
+        globalThis,
+        "oldNewTerminal",
+        Menu.getApplicationMenu()?.getMenuItemById("new-terminal"),
+      );
+    });
+    const move = await layoutRpc(socket, "doc.set", {
+      version: 1,
+      value: { spaces: [space("sp-new", "新落点")] },
+    });
+    expect(move.result).toEqual({ version: 2 });
+    await expect(page.getByText("新落点", { exact: true })).toBeVisible();
+    await expect(output).toBeFocused();
+    expect(page.url()).toBe(route);
+    await expect.poll(menuId).not.toBe(oldId);
+    await app.evaluate(() => {
+      const old: unknown = Reflect.get(globalThis, "oldNewTerminal");
+      if (old instanceof Object && "click" in old && typeof old.click === "function") old.click();
+    });
+    const dialog = page.getByRole("dialog", { name: "新建终端" });
+    await expect(dialog).toHaveCount(0);
+    await app.evaluate(({ Menu }) => {
+      Menu.getApplicationMenu()?.getMenuItemById("new-terminal")?.click();
+    });
+    await expect(dialog).toBeVisible();
   } finally {
     await cleanUp(
       () => app?.close(),
