@@ -179,6 +179,7 @@ export class InputFlow {
     viewer.host?.onControl(event);
     if (event.owner === "self") viewer.inputHeld = true;
     if (changed) {
+      viewer.sceneInput?.cancel();
       setNotice({ holder: event.holder, banner: hadInput });
       // 提示条已经说明了，不再叠「输入没有发出」。
       if (hadInput) setError("");
@@ -234,7 +235,13 @@ export class InputFlow {
       const receipt = await takeTerminalControl(viewer.client, control, grid, viewer.signal, {
         delegated: true,
       });
-      if (viewer.signal.aborted || !link.attached) return;
+      if (
+        viewer.signal.aborted ||
+        !link.attached ||
+        viewer.visibilityRevision !== revision ||
+        !viewer.visible
+      )
+        return;
       viewer.receipt = receipt;
       viewer.inputHeld = true;
       if (viewer.visible && viewer.visibilityRevision === revision) syncControl(viewer);

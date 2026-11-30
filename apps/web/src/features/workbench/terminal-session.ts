@@ -18,6 +18,7 @@ import {
   saveViewportPreference,
 } from "../settings/viewport-preferences.ts";
 import { noteMainProcessOutput, terminalRoute } from "./host-terminal.ts";
+import { spaceSwitchEnabled } from "./space-switch.ts";
 import { observeHostLink } from "./terminal-host-link.ts";
 import { InputFlow } from "./terminal-input-flow.ts";
 import {
@@ -45,6 +46,7 @@ export interface TerminalSessionPorts {
   viewport(): HTMLDivElement | null;
   connection: { current: ViewerConnection | null };
   visible(): boolean;
+  preparing(): boolean;
   retainCanvas(): boolean;
   fontSize(): number;
   fontFamily(): string;
@@ -78,6 +80,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     client,
     signal,
     visible: ports.visible(),
+    preparing: ports.preparing(),
     visibilityRevision: 0,
     requestedVisibility: !viewportKey,
     disconnect: endConnection,
@@ -185,7 +188,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     if (signal.aborted) return;
     // 只走 Host（桌面本机 SIGO-183、浏览器与中继 SIGO-189）：Host 不可用时报错，没有带输出的旧链路可退。
     if (route.kind === "unavailable") throw new TerminalHostUnavailable(route.reason);
-    const renderer = await hostTerminalRenderer();
+    const reportDraws = client.target.via === "local" && !!viewportKey && spaceSwitchEnabled();
+    const renderer = await hostTerminalRenderer(reportDraws);
     if (signal.aborted) {
       renderer?.dispose();
       return;
@@ -198,6 +202,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       route.takesBeforeArbitration,
       {
         viewer,
+        reportDraws,
         signal,
         flow,
         reference,
@@ -273,7 +278,10 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   function applyVisibility() {
     if (connection.current !== viewer) return;
     const visible = ports.visible();
-    if (viewer.visible === visible) return;
+    const preparing = ports.preparing();
+    if (viewer.visible === visible && !!viewer.preparing === preparing) return;
+    const drawing = viewer.visible || viewer.preparing;
+    viewer.preparing = preparing;
     if (visible && viewer.reconnectOnShow) {
       ports.setStatus("connecting");
       ports.setAttempt((current) => current + 1);
@@ -288,9 +296,12 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       // 后台保留（ADR-0015）：Host 的通道留着维持 PTY 尺寸，不再写；回到前台要重新接管。
       viewer.host?.suspend();
     }
-    if (visible) viewer.hostFeed?.resume();
-    else viewer.hostFeed?.pause();
-    viewer.terminal?.setVisible(visible);
+    if (!drawing && (visible || preparing)) viewer.hostFeed?.resume();
+    if (!visible && !preparing) {
+      viewer.hostFeed?.pause();
+      if (viewer.sceneFeed) viewer.sceneFeed.live = false;
+    }
+    viewer.terminal?.setVisible(visible || preparing);
     viewer.observeSize(visible);
     ports.reportViewers(viewer.visible ? (viewer.control?.viewers ?? []) : []);
     if (viewer.control) syncVisibility(viewer.control.streamId);

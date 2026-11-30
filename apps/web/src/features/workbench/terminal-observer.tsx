@@ -1,6 +1,7 @@
 import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
+import { useContext } from "react";
 
 import { Alert, AlertDescription, Separator } from "../../ui/index.ts";
 import { useEnvironmentRenewing } from "../environment/use-environment.ts";
@@ -14,6 +15,7 @@ import type {
   ViewerConnection,
   ViewStatus,
 } from "./terminal-session-types.ts";
+import { PreparingScene } from "./use-space-switch.ts";
 import { useTerminalAppearance } from "./use-terminal-appearance.ts";
 import { useTerminalConnection } from "./use-terminal-connection.ts";
 import { useTerminalFocus } from "./use-terminal-focus.ts";
@@ -108,7 +110,9 @@ export function TerminalObserver({
     visible,
   });
 
+  const preparing = useContext(PreparingScene);
   const session = useTerminalConnection({
+    preparing: !!preparing,
     client,
     reference,
     host,

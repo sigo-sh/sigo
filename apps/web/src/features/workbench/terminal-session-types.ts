@@ -18,6 +18,7 @@ import type { EnvironmentClient } from "../environment/environment-api.ts";
 import type { terminalLook } from "../settings/terminal-appearance.ts";
 import type { HostInput, HostInputEvent } from "./host-control.ts";
 import type { PaneConnection } from "./pane-chrome.tsx";
+import type { SceneInput } from "./scene-input.ts";
 
 /** 一段输入的结果：Host 报已写进 core，或没发出（SIGO-180 起没有别的结果）。 */
 export type CommandResult = "accepted" | "unsent";
@@ -47,6 +48,11 @@ export interface ViewerConnection {
   visible: boolean;
   visibilityRevision: number;
   requestedVisibility: boolean;
+  /** 准备中的终端只订阅和绘制。 */
+  preparing?: boolean;
+  sceneInput?: SceneInput;
+  sceneUnsent?: () => void;
+  sceneFeed?: { live: boolean };
   reconnectOnShow?: boolean;
   disconnect: () => void;
   observeSize: (visible: boolean) => void;
@@ -144,9 +150,10 @@ export function preferredGrid(viewport: HTMLElement, terminal: TerminalView): Te
 /** 窗格的画面交给 Rust 渲染器（ADR-0018）：页面共用一个渲染 Worker、一个 GPU 设备，没有 WebGPU 时回退 WebGL2；
  * 两者都没有时返回 undefined（调用方报「渲染器不可用」）。归调用方所有，窗格卸载时 dispose。
  */
-export async function hostTerminalRenderer(): Promise<TerminalRenderer | undefined> {
+export async function hostTerminalRenderer(report = false): Promise<TerminalRenderer | undefined> {
   if (!(await terminalRendererSupported())) return undefined;
   return createTerminalRenderer({
+    report,
     onEvent(event) {
       if (event.kind === "error") console.error(`终端渲染器出错：${event.message}`);
       if (event.kind === "unavailable") console.error(`终端渲染器不可用：${event.reason}`);

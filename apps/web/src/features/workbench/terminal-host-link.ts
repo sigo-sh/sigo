@@ -11,6 +11,7 @@ import { currentTerminalLook } from "../settings/terminal-appearance.ts";
 import { HostInput } from "./host-control.ts";
 import type { HostTerminalRoute } from "./host-terminal.ts";
 import { LocalEcho } from "./local-echo.ts";
+import { registerScenePane } from "./scene-panes.ts";
 import { terminalClipboardWrite } from "./terminal-clipboard.ts";
 import { terminalViewHost } from "./terminal-gestures.ts";
 import type { InputFlow } from "./terminal-input-flow.ts";
@@ -24,6 +25,7 @@ import {
 export interface HostLinkPorts {
   readonly viewer: ViewerConnection;
   readonly signal: AbortSignal;
+  readonly reportDraws: boolean;
   readonly flow: InputFlow;
   /** 视图挂载的容器与尺寸来源。 */
   readonly viewport: () => HTMLDivElement | null;
@@ -62,9 +64,13 @@ export function observeHostLink(
   ports: HostLinkPorts,
 ): () => void {
   const { viewer, signal, flow, history } = ports;
+  viewer.sceneUnsent = () => ports.setError("输入没有发出。");
   let detachViewport: (() => void) | undefined;
   signal.addEventListener("abort", () => detachViewport?.(), { once: true });
   viewer.takesBeforeArbitration = takesBeforeArbitration;
+  const viewport = ports.viewport();
+  const scenePane = ports.reportDraws && viewport && registerScenePane(viewport, viewer, renderer);
+  if (scenePane) viewer.sceneFeed = scenePane;
   const { mirror, subscription } = route.observe(
     { coreId: ports.reference.coreId, address: ports.reference.address },
     {
@@ -101,11 +107,13 @@ export function observeHostLink(
         const grid = mirror.getDimensions();
         const terminal = viewer.terminal;
         if (frame.kind === "size") {
+          if (scenePane) scenePane.live = false;
           viewer.host?.onScreenResize();
           ports.setGrid(grid);
           if (terminal) terminal.resize(grid.cols, grid.rows);
           return;
         }
+        if (scenePane) scenePane.live = true;
         const tracer = latencyTracer();
         const echoed = tracer.echo(viewer, performance.now());
         // 预测回显（SIGO-191）先按新屏幕核对，视图 refresh 时与这一帧同一任务推出图层。
@@ -149,7 +157,7 @@ export function observeHostLink(
     echo,
   );
   signal.addEventListener("abort", () => echo.dispose(), { once: true });
-  if (!viewer.visible) subscription.pause();
+  if (!viewer.visible && !viewer.preparing) subscription.pause();
   signal.addEventListener("abort", subscription, { once: true });
   return () => renderer.dispose();
 
@@ -187,11 +195,20 @@ export function observeHostLink(
     viewer.terminal = view;
     detachViewport = ports.attachViewport(view);
     view.setRetainCanvas(ports.retainCanvas());
-    view.setVisible(viewer.visible);
+    view.setVisible(viewer.visible || !!viewer.preparing);
     // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
     // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
     // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
     view.on("input", ({ kind, data, at, key, mouse }) => {
+      if (element.closest("[inert], [hidden]")) return;
+      if (viewer.sceneInput) {
+        if (kind === "key" || kind === "paste") {
+          viewer.sceneInput.hold(data, () =>
+            flow.sendRaw(viewer, data, kind === "key" ? at : undefined, key ? { key } : undefined),
+          );
+        }
+        return;
+      }
       if ((kind === "mouse" || kind === "wheel") && !writable(viewer)) return;
       const event = key ? { key } : mouse ? { mouse } : undefined;
       flow.sendRaw(viewer, data, kind === "key" ? at : undefined, event);

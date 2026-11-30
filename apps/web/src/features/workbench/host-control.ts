@@ -42,6 +42,8 @@ export class HostInput {
   attached = false;
   /** 窗格隐藏（ADR-0015）：通道留着维持 PTY 尺寸，但不再写输入，回到前台要重新接管。 */
   suspended = false;
+  /** Host 实际确认 active，供整窗交接确认目标可操作。 */
+  confirmed = false;
   /** 接管那一刻的控制代次：之前代次的控制事件已过时，不据此放开。 */
   #takenAt: string | undefined;
   readonly #inputs = new Map<number, SentInput>();
@@ -78,6 +80,7 @@ export class HostInput {
    * Host 按序写，所以不等任何回执。`generation` 是此刻控制事件的代次。
    */
   take(grid: TerminalGrid, generation: string): void {
+    this.confirmed = false;
     this.#subscription.take(grid);
     this.attached = true;
     this.suspended = false;
@@ -137,6 +140,7 @@ export class HostInput {
   release(): void {
     if (!this.attached) return;
     this.attached = false;
+    this.confirmed = false;
     this.suspended = false;
     this.#subscription.release();
   }
@@ -158,6 +162,7 @@ export class HostInput {
 
   /** Host 报接管通道的变化：被拒或断了就不再算接管中。 */
   onHostControl(state: TerminalControlState): void {
+    this.confirmed = state === "active";
     if (state !== "active") {
       this.attached = false;
       this.suspended = false;

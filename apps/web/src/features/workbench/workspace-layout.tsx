@@ -32,6 +32,8 @@ import { retainedTabLimits, useRetainedTabs } from "./retained-tabs.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
+import { useScenePublication } from "./use-scene-publication.ts";
+import { PreparingScene, useSceneState } from "./use-space-switch.ts";
 import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
@@ -203,6 +205,29 @@ function CoreWorkspace({
     tab,
     limits,
     coreLink.lost,
+  );
+
+  const { scene, state: handoff } = useSceneState();
+  const request = handoff?.request;
+  const wanted = spaces.find((s) => s.id === request?.target);
+  const wantedTab =
+    wanted?.tabs.find((t) => t.id === selection.remembered.get(wanted.id)) ?? wanted?.tabs[0];
+  const preparing = handoff?.phase === "preparing";
+  const mounted =
+    preparing &&
+    wanted &&
+    wantedTab &&
+    !panels.some((p) => p.space.id === wanted.id && p.tab.id === wantedTab.id)
+      ? [...panels, { space: wanted, tab: wantedTab, visible: false, retainCanvas: true }]
+      : panels;
+  const sceneFocus = wantedTab && firstPane(wantedTab.root);
+  useScenePublication(
+    scene,
+    request,
+    wantedTab?.id,
+    wantedTab ? paneTerminals(wantedTab.root).length : 0,
+    sceneFocus,
+    layout.data?.version,
   );
 
   function select(next: TabSelection) {
@@ -526,61 +551,95 @@ function CoreWorkspace({
       )}
       {edit.data?.obsolete && <p role="status">布局已在别的设备上改动，请重新选择窗格或标签。</p>}
       {layout.data && !space && <p className="workspace-empty">这台电脑上还没有 Space。</p>}
-      {panels.map(({ space, tab, visible, retainCanvas }) => (
-        <WorkspaceTabPanel
-          key={`${space.id}:${tab.id}`}
-          visible={visible}
-          warming={visible && warming}
-          duration={duration}
-          density={paneDensity(paneIds(tab.root).length)}
-          onExpire={() => forget(space.id, tab.id)}
-          onHiddenCost={(bytes) => recordCanvasBytes(space.id, tab.id, bytes)}
-        >
-          <LayoutTree
-            node={tab.root}
-            expanded={visible ? expanded : undefined}
-            resizeDisabled={disabled}
-            onResize={({ splitId, sizes }) =>
-              submit({ kind: "resize-split", spaceId: space.id, tabId: tab.id, splitId, sizes })
-            }
-            renderPane={(node) => {
-              const address = node.type === "block" ? node.content?.terminal : undefined;
-              const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, core.coreId, tab.id, node.id, address])}`;
-              return (
-                <WorkspacePane
-                  // 本机 core 断开后恢复：换 key 重新挂载，窗格重新连上终端流。
-                  key={`${viewportKey}:${coreLink.recoveries}`}
-                  viewportKey={viewportKey}
-                  node={node}
-                  reference={{ environmentId, coreId: core.coreId, address: address ?? "" }}
-                  entry={core.terminals.find((item) => item.address === address)}
-                  repository={layout.data?.repositories?.[space.id]}
-                  inbox={inbox?.entries ?? []}
-                  focused={visible && focused === node.id}
-                  paneId={node.id}
-                  expanded={visible && expanded === node.id}
-                  visible={visible && pageVisible}
-                  retainCanvas={retainCanvas}
-                  discardHidden={visible ? undefined : () => forget(space.id, tab.id)}
-                  onFocus={() => focusPane(node.id)}
-                  onToggleExpand={() => expand(expanded ? undefined : node.id)}
-                  closeDisabled={disabled}
-                  onClose={() => close(node.id)}
-                  onEnd={() => endTerminal(node.id)}
-                  refreshTerminals={refreshTerminals}
-                  refreshLayout={refreshLayout}
-                  onViewers={(viewers) => reportViewers(node.id, viewers)}
-                />
-              );
-            }}
-          />
-        </WorkspaceTabPanel>
-      ))}
+      {handoff?.phase === "failed" && request && (
+        <Alert>
+          <AlertDescription>
+            {handoff.reason}{" "}
+            <Button
+              type="button"
+              onClick={() => scene?.request(handoff.displayed ?? request.from, request.target)}
+            >
+              重试
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      {mounted.map(({ space, tab, visible, retainCanvas }) => {
+        const prepare =
+          preparing && request?.target === space.id && wantedTab?.id === tab.id
+            ? request
+            : undefined;
+        return (
+          <PreparingScene
+            key={JSON.stringify([space.id, tab.id])}
+            value={prepare ?? (handoff?.phase === "presenting" && visible ? request : undefined)}
+          >
+            <WorkspaceTabPanel
+              key={`${space.id}:${tab.id}`}
+              spaceId={space.id}
+              tabId={tab.id}
+              preparing={!!prepare}
+              locked={preparing && visible}
+              visible={visible}
+              warming={visible && warming}
+              duration={duration}
+              density={paneDensity(paneIds(tab.root).length)}
+              onExpire={() => forget(space.id, tab.id)}
+              onHiddenCost={(bytes) => recordCanvasBytes(space.id, tab.id, bytes)}
+            >
+              <LayoutTree
+                node={tab.root}
+                expanded={visible ? expanded : undefined}
+                resizeDisabled={disabled}
+                onResize={({ splitId, sizes }) =>
+                  submit({ kind: "resize-split", spaceId: space.id, tabId: tab.id, splitId, sizes })
+                }
+                renderPane={(node) => {
+                  const address = node.type === "block" ? node.content?.terminal : undefined;
+                  const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, core.coreId, tab.id, node.id, address])}`;
+                  return (
+                    <WorkspacePane
+                      // 本机 core 断开后恢复：换 key 重新挂载，窗格重新连上终端流。
+                      key={`${viewportKey}:${coreLink.recoveries}`}
+                      viewportKey={viewportKey}
+                      node={node}
+                      reference={{ environmentId, coreId: core.coreId, address: address ?? "" }}
+                      entry={core.terminals.find((item) => item.address === address)}
+                      repository={layout.data?.repositories?.[space.id]}
+                      inbox={inbox?.entries ?? []}
+                      focused={
+                        (visible && focused === node.id) || (!!prepare && sceneFocus === node.id)
+                      }
+                      paneId={node.id}
+                      expanded={visible && expanded === node.id}
+                      visible={visible && pageVisible && handoff?.phase !== "presenting"}
+                      retainCanvas={retainCanvas}
+                      discardHidden={visible ? undefined : () => forget(space.id, tab.id)}
+                      onFocus={() => focusPane(node.id)}
+                      onToggleExpand={() => expand(expanded ? undefined : node.id)}
+                      closeDisabled={disabled}
+                      onClose={() => close(node.id)}
+                      onEnd={() => endTerminal(node.id)}
+                      refreshTerminals={refreshTerminals}
+                      refreshLayout={refreshLayout}
+                      onViewers={(viewers) => reportViewers(node.id, viewers)}
+                    />
+                  );
+                }}
+              />
+            </WorkspaceTabPanel>
+          </PreparingScene>
+        );
+      })}
     </WorkspaceFrame>
   );
 }
 
 function WorkspaceTabPanel({
+  spaceId,
+  tabId,
+  preparing,
+  locked,
   visible,
   warming,
   duration,
@@ -589,6 +648,10 @@ function WorkspaceTabPanel({
   onHiddenCost,
   children,
 }: {
+  spaceId: string;
+  tabId: string;
+  preparing: boolean;
+  locked: boolean;
   visible: boolean;
   /** 后台还在分批预热其余标签；只写在可见标签上，供验收量启动预热时间。 */
   warming: boolean;
@@ -630,7 +693,11 @@ function WorkspaceTabPanel({
     <div
       ref={host}
       className="workspace-tree"
-      hidden={!visible}
+      hidden={!visible && !preparing}
+      inert={preparing || locked}
+      data-scene-space={spaceId}
+      data-scene-tab={tabId}
+      data-preparing={preparing || undefined}
       data-panes={density}
       data-warming={warming || undefined}
     >

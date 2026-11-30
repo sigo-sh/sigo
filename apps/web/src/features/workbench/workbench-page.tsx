@@ -44,6 +44,7 @@ import {
   resolveSpaceSelection,
   type SpaceSelection,
 } from "./space-selection.ts";
+import { useWorkbenchSwitch, SpaceSwitchContext } from "./use-space-switch.ts";
 import { viewerNames } from "./viewer-presence.ts";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
 import { useWorkbench } from "./workbench-context.ts";
@@ -136,6 +137,19 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
       ),
       directory?.cores[0]?.coreId,
     );
+  const switchScope =
+    local &&
+    !current.page &&
+    !environment.isError &&
+    selectedSpace &&
+    directory?.cores.some((core) => core.coreId === selectedSpace.coreId && !core.machine)
+      ? JSON.stringify([directory.environmentId, selectedSpace.coreId])
+      : undefined;
+  const handoff = useWorkbenchSwitch(switchScope, selectedSpace?.spaceId);
+  const displayedSpace =
+    selectedSpace && handoff.displayed
+      ? { ...selectedSpace, spaceId: handoff.displayed }
+      : selectedSpace;
   const isTrusted = data?.kind === "directory" || data?.kind === "devices";
   // 受信设备（经中继）在工作台各页都能看到「新设备已连接」；本机主人与桌面不经设备证明，不读这一项。
   const newDevices = useNewDevices(isTrusted && client.target.via === "relay");
@@ -152,7 +166,7 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
     <WorkbenchSidebar
       directory={directory}
       current={current.reference}
-      selectedSpace={selectedSpace}
+      selectedSpace={displayedSpace}
       chrome={{
         noticeCount: client.target.via === "relay" ? webNoticeCount : deviceNotices,
         addPhone: localEnvironmentId !== undefined,
@@ -164,16 +178,18 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const leading = sidebarCollapsed ? <SidebarExpandButton onExpand={toggleSidebar} /> : null;
   // 有没有侧栏都渲染同一个外层元素，主区在树里的位置不变，侧栏出现时不重新挂载。
   return (
-    <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
-      <ComputerMain
-        key={environmentKey(client.target)}
-        environment={environment}
-        sidebar={Boolean(sidebar)}
-        selectedSpace={selectedSpace}
-        newDevices={newDevices}
-        leading={leading}
-      />
-    </DeskShell>
+    <SpaceSwitchContext value={handoff.scene}>
+      <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
+        <ComputerMain
+          key={environmentKey(client.target)}
+          environment={environment}
+          sidebar={Boolean(sidebar)}
+          selectedSpace={displayedSpace}
+          newDevices={newDevices}
+          leading={leading}
+        />
+      </DeskShell>
+    </SpaceSwitchContext>
   );
 }
 

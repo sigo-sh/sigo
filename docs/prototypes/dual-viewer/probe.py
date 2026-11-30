@@ -22,6 +22,11 @@ def main():
     keys = bytearray()
     prefix, suffix = MODES.get(sys.argv[2] if len(sys.argv) > 2 else "", (b"", b""))
 
+    if len(sys.argv) > 3 and sys.argv[2] == "scene":
+        index = int(sys.argv[3])
+        rgb = (180 if index < 4 else 35, 50 + 42 * (index % 4), 60 if index < 4 else 190)
+        suffix = ("\r\n\x1b[48;2;%d;%d;%dm" % rgb).encode() + b" " * 12 + b"\x1b[0m"
+
     def paint():
         os.write(1, prefix + b"\x1b[2J\x1b[HKEYS[" + keys.hex().encode() + b"]" + suffix)
 

@@ -16,6 +16,7 @@ export interface TerminalConnectionOptions {
   viewport: RefObject<HTMLDivElement | null>;
   connection: RefObject<ViewerConnection | null>;
   visible: boolean;
+  preparing: boolean;
   retainCanvas: boolean;
   fontSize: number;
   fontFamily: string;
@@ -45,6 +46,7 @@ export function useTerminalConnection(
     viewport,
     connection,
     visible,
+    preparing,
     retainCanvas,
     fontSize,
     fontFamily,
@@ -66,6 +68,7 @@ export function useTerminalConnection(
   const { environmentId, coreId, address } = reference;
   const session = useRef<TerminalSession | null>(null);
 
+  const preparationAtMount = useEffectEvent(() => preparing);
   const visibilityAtMount = useEffectEvent(() => visible);
   const retainCanvasAtMount = useEffectEvent(() => retainCanvas);
   const fontSizeAtMount = useEffectEvent(() => fontSize);
@@ -88,6 +91,7 @@ export function useTerminalConnection(
       viewport: () => viewport.current,
       connection,
       visible: () => visibilityAtMount(),
+      preparing: () => preparationAtMount(),
       retainCanvas: () => retainCanvasAtMount(),
       fontSize: () => fontSizeAtMount(),
       fontFamily: () => fontFamilyAtMount(),
@@ -133,7 +137,7 @@ export function useTerminalConnection(
   const applyVisibility = useEffectEvent(() => session.current?.applyVisibility());
   useLayoutEffect(() => {
     applyVisibility();
-  }, [visible]);
+  }, [visible, preparing]);
 
   return session;
 }

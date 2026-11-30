@@ -506,3 +506,52 @@
     height: 44px;
   }
 }
+
+/* 整窗交接：后台目标与前台占同一矩形，仅在发布任务内露出。 */
+.workbench-panes:has(.workspace-tree[data-preparing]) {
+  position: relative;
+  isolation: isolate;
+}
+.workbench-panes:has(.workspace-tree[data-preparing])
+  > .workspace-tree:not([data-preparing]):not([hidden]) {
+  position: relative;
+  z-index: 1;
+  background: var(--surface-ground);
+}
+.workspace-tree[data-preparing] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.workbench-scene-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes workbench-hold-scene {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+  }
+}
+:root:active-view-transition-type(space-handoff) {
+  &::view-transition-group(root),
+  &::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  &::view-transition-old(root) {
+    animation: workbench-hold-scene 1s linear infinite;
+    mix-blend-mode: normal;
+  }
+  &::view-transition-new(root) {
+    opacity: 0;
+  }
+}
