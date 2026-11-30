@@ -17,6 +17,7 @@ export function watchSwitch() {
     Reflect.set(window, "holdHotReceipt", false);
     for (const run of held.splice(0)) run();
   });
+  Reflect.set(window, "heldSceneReceipts", () => held.length);
   const NativeWorker = Worker;
   window.Worker = class extends NativeWorker {
     constructor(...args: ConstructorParameters<typeof Worker>) {

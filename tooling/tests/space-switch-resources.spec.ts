@@ -116,6 +116,21 @@ test("刷屏和不同分屏下整窗交接，重复窗格只按权威网格接�
         memory,
       }),
     );
+    await session.detach();
+  });
+});
+
+test("准备完成后改变窗口和 DPR，逐阶段核对整窗缓冲预算 @desktop", async () => {
+  await withScene(async ({ page, out }) => {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setDeviceMetricsOverride", {
+      width: 1100,
+      height: 760,
+      deviceScaleFactor: 1.25,
+      mobile: false,
+    });
+    await page.locator(row("BBBB")).click();
+    await waitScene(page, "BBBB");
     // 缓冲已经完成，专门推迟交接屏障的 ready 送达。此间跳变几何，记录每张真正挂载的表面。
     await page.evaluate(() => {
       const start = document.startViewTransition.bind(document);

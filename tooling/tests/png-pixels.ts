@@ -39,6 +39,10 @@ export function decodePng(png: Buffer) {
   for (let y = 0; y < height; y++) {
     const row = y * stride;
     const input = y * (stride + 1);
+    if (raw[input] === 0) {
+      raw.copy(pixels, row, input + 1, input + 1 + stride);
+      continue;
+    }
     const predict = predictors[raw[input] ?? 0] ?? predictors[0];
     for (let x = 0; x < stride; x++) {
       const i = row + x;

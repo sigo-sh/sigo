@@ -195,6 +195,7 @@ export async function startCore(
         socketPath,
         extraAddresses,
         floodAddresses,
+        serverStatus: () => run("server", "status", "--json"),
         /** 刷屏终端 `name` 到此刻实际写进 PTY 的累计字节数（flood.py 每 0.5 秒记一次）。 */
         floodBytes: (label: string) => {
           try {
