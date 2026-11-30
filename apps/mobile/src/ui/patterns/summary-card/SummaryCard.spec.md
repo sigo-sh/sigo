@@ -1,0 +1,76 @@
+---
+component: apps/mobile/src/ui/patterns/summary-card/SummaryCard.tsx#SummaryCard
+---
+
+# SummaryCard 摘要卡
+
+Inbox 每行的摘要卡（决策 0036）：状态点、标题、问题或最后摘要、耗时、worktree / 电脑，卡内动作放在正文跳转区之外的 footer。iOS 按 [IOSInbox](../../../../../../docs/design/IOSInbox.dc.html)、Android 按 [AndroidInbox](../../../../../../docs/design/AndroidInbox.dc.html) 的摘要卡实现；它是页面内组合件，没有独立的「组件 ·」画板。
+
+## 结构
+
+- 根卡：左右外边距 16、上下 4，1px 透明描边；等你处理时描边换 `status-attention-ring`。圆角 iOS 20 / Android 16，`surface-card` 底，`overflow: hidden`。
+- 选中底：iPad 侧栏里右栏正在看的条目，铺一层 `accent-dim` 覆盖底，不改变正文颜色。
+- 正文跳转区：`Pressable`，内边距 iOS 14 / Android 16，纵向间距 8；包含头部和请求文本。
+- 头部：行首方块、正文两行。标题行是标题 + 状态点（iOS）+ 耗时；说明行是状态点（Android）+ 标签 + 说明文字。说明行单行截断，标题行由调用方的 `UnreadTitle` 自己截断。
+- 请求：等你处理时最多三行、`fg` 色并带「?」前缀；其他状态最多两行、`fg-request` 色。
+- footer：可选，正文区之外；上间距 12，左右与底部内边距跟随正文；卡内回复按键和提示条放这里，点它不触发整卡导航。
+
+## 变体
+
+- `platform=ios`：圆角 20、内边距 14、头部间距 10，状态点在标题行。
+- `platform=android`：圆角 16、内边距 16、头部间距 12，状态点在说明行。平台取 `useMobilePlatform()`，页面不自己分支。
+
+## 状态
+
+- `attention`：false / true。true 时琥珀细环、请求文字用 `fg` 并最多三行、耗时用 `status-attention`。
+- `selected`：false / true。true 时铺 `accent-dim`。
+- `dimmed`：false / true。true 时整卡 55% 透明，只用于电脑离线；核对、只读等其他不可用态不走淡化。
+- `disabled`：false / true。true 时正文不可点，`accessibilityState.disabled`，按键和读屏动作都应停用；视觉不额外变淡。
+- `footer`：无 / 有。有值时渲染卡内动作槽，回复键、提示条都在槽里。
+
+`time` 为空串时不显示时长；`request` 为 null 时不显示请求行。
+
+## Props 对应
+
+没有画板状态属性可对应；下表是代码入口与用途。
+
+| 入口                 | 代码                                                                 | 说明                                   |
+| -------------------- | -------------------------------------------------------------------- | -------------------------------------- |
+| 行首方块             | `leading`                                                            | 传 `SpaceTile`                         |
+| 标题                 | `title`                                                              | 传 `UnreadTitle`，占满标题行剩余宽度   |
+| 状态点               | `status`                                                             | 传 `StatusDot`；iOS / Android 位置不同 |
+| 耗时                 | `time`                                                               | 已格式化文案，空串不显示               |
+| 问题 / 最后摘要      | `request`                                                            | null 不显示                            |
+| 说明行标签           | `tag`                                                                | 传 `Tag`，可空                         |
+| 说明行文字           | `meta`                                                               | worktree 目录、helper、电脑等          |
+| 卡内动作             | `footer`                                                             | 回复键与提示条，在跳转区外             |
+| 整卡点击 / 长按      | `onPress` / `onLongPress`                                            | 由页面决定导航或快速回复               |
+| 读屏名 / 状态 / 动作 | `accessibilityLabel` / `accessibilityState` / `accessibilityActions` | 页面提供                               |
+
+## Token
+
+- `surface-card`：卡底
+- `status-attention-ring`：等你处理的细环
+- `accent-dim`：选中底色
+- `fg` / `fg-request` / `fg-subtle`：标题、请求、说明与时长
+- `status-attention`：等你处理的请求前缀与时长
+- `text-title` / `text-body` / `text-label`：标题、请求、说明行
+
+## 可访问语义
+
+- 整卡是一个 `button`，读屏名由页面拼好（标题、未读、静音、状态、种类、问题、说明）；`accessibilityState` 报 `disabled` / `selected`。
+- 页面可加 `accessibilityActions`（如 `reply`）和 `onAccessibilityAction`，读屏用户不必精确点 footer 按键。
+- footer 里的回复键在整卡 `Pressable` 之外，读屏顺序在正文之后；每个键自己声明 `button`、动作名和 `busy` / `disabled`。
+- 不可用（`disabled`）时正文不可点，动作键各自禁用，不靠颜色或透明度表达。
+
+## 禁止
+
+- 不写字面色值；视觉值只走 token。
+- 非焦点卡片不按焦点降不透明度（决策 0023）；`dimmed` 只表示电脑离线。
+- 不用蓝色表示「等你处理」；注意色走 `status-attention*`（决策 0008）。
+- 不把卡内动作塞进正文跳转区，避免点回复键时触发整卡导航。
+- 不推断 agent 状态或 Space 名；字段缺失时留空或降级。
+
+## 偏差
+
+无。与 IOSInbox / AndroidInbox 摘要卡的已知偏差（缺真实 Space / worktree 映射、非 blocked 不显示摘要）记在 manifest 对应条目，票号 SIGO-204。

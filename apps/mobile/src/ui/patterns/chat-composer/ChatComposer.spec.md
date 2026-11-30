@@ -12,8 +12,8 @@ component: apps/mobile/src/ui/patterns/chat-composer/ChatComposer.tsx#ChatCompos
 - 可选 `header`：胶囊上方的附加区，终端页放按键栏。
 - 可选附件 chip：36 高胶囊，文件名、大小 / 状态、移除键；错误态描红。
 - 输入行：胶囊（最小高 48、圆角 24、`surface-float` 底、左右内边距 16 / 6）内依次是可选附件键、多行输入、可选「显示终端按键」键、发送键；`busy` 时发送键让位给胶囊外的圆形停止键。
-- 发送键：36 圆，`fill-primary` 底、`fg-on-primary` 箭头；禁用时 `fill-strong` 底、`fg-disabled` 箭头；`sending` 时同尺寸转圈。
-- 「显示 / 收起终端按键」：36 圆；展开时 `fill-key-active` 底，收起时透明。
+- 发送键：36 圆，`fill-primary` 底、`fg-on-primary` 箭头；仅空草稿 / 未就绪禁用时换 `fill-strong` 底、`fg-disabled` 箭头；`sending` 时保持 `fill-primary` 底并换成同尺寸转圈，避免转圈落在 `fill-strong` 上对比不足。
+- 「显示 / 收起终端按键」：36 圆；展开时 `fill-key-active` 底，收起时透明。它和发送键都是 36 视觉尺寸，命中区经 `hitSlopFor(36)` 补到 44。
 
 ## 变体
 
@@ -26,6 +26,7 @@ component: apps/mobile/src/ui/patterns/chat-composer/ChatComposer.tsx#ChatCompos
 - 空草稿 / 有草稿：空草稿且不允许空发送时发送键禁用。
 - `ready=false`：发送键置灰，输入框仍可编辑。
 - `locked`：输入框清空且不可编辑。
+- `readOnly`：草稿原样保留、不可编辑、不可发送；终端已失效但还有草稿时用它，让用户能核对内容。
 - `attachment`：有附件时显示 chip；`invalid` 时描红。
 - `keysExpanded`：终端按键入口的读屏状态与底色。
 

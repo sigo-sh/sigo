@@ -335,6 +335,26 @@ export const patternNavigationEntries: readonly GalleryEntry[] = [
     component: "TerminalKeyBar",
     states: [
       { label: "第 1 页 + 方向 + 回车", render: () => <TerminalKeyBar onKeys={noop} /> },
+      {
+        label: "第 2 页 + Ctrl 锁定",
+        render: () => (
+          <TerminalKeyBar
+            initialPage={1}
+            initialModifiers={{ ctrl: true, alt: false }}
+            onKeys={noop}
+          />
+        ),
+      },
+      {
+        label: "第 3 页 + Alt 锁定",
+        render: () => (
+          <TerminalKeyBar
+            initialPage={2}
+            initialModifiers={{ ctrl: false, alt: true }}
+            onKeys={noop}
+          />
+        ),
+      },
       { label: "disabled", render: () => <TerminalKeyBar disabled onKeys={noop} /> },
     ],
   },

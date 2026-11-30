@@ -405,6 +405,54 @@ describe("ChatComposer", () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
+  it("发送中保持 fill-primary 底（转圈对比达标），按键入口与发送键命中区补到 44", () => {
+    const renderer = render(
+      <ChatComposer
+        testID="composer"
+        value="回复"
+        onChangeText={vi.fn()}
+        placeholder="回复"
+        onSend={vi.fn()}
+        onStop={vi.fn()}
+        busy={false}
+        ready
+        sending
+        keysExpanded
+        onToggleKeys={vi.fn()}
+        sendLabel="发送"
+        stopLabel="停止"
+      />,
+    );
+    const send = byTestID(renderer, "composer-send");
+    expect(send.props.className).toContain("bg-fill-primary");
+    expect(send.props.className).not.toContain("bg-fill-strong");
+    expect(36 + 2 * send.props.hitSlop).toBeGreaterThanOrEqual(44);
+    const keys = byTestID(renderer, "composer-keys");
+    expect(36 + 2 * keys.props.hitSlop).toBeGreaterThanOrEqual(44);
+  });
+
+  it("readOnly 保留草稿原文但不可编辑、不可发送", () => {
+    const renderer = render(
+      <ChatComposer
+        testID="composer"
+        value="未发送的草稿"
+        onChangeText={vi.fn()}
+        placeholder="终端已失效，草稿不会再发送"
+        onSend={vi.fn()}
+        onStop={vi.fn()}
+        busy={false}
+        ready={false}
+        readOnly
+        sendLabel="发送，终端已失效"
+        stopLabel="停止"
+      />,
+    );
+    const input = byTestID(renderer, "composer-input");
+    expect(input.props.value).toBe("未发送的草稿");
+    expect(input.props.editable).toBe(false);
+    expect(byTestID(renderer, "composer-send").props.disabled).toBe(true);
+  });
+
   it("busy 时发送键让位给停止键；附件 chip 可移除", () => {
     const onStop = vi.fn();
     const onRemove = vi.fn();

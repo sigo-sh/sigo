@@ -4,9 +4,16 @@ import { describe, expect, it, vi } from "vitest";
 
 import { TerminalKeyBar } from "./TerminalKeyBar.tsx";
 
+const { appStateHandlers } = vi.hoisted(() => ({
+  appStateHandlers: [] as ((state: string) => void)[],
+}));
+
 vi.mock("react-native", () => ({
   AppState: {
-    addEventListener: () => ({ remove: vi.fn() }),
+    addEventListener: (_event: string, handler: (state: string) => void) => {
+      appStateHandlers.push(handler);
+      return { remove: vi.fn() };
+    },
   },
   Pressable: "Pressable",
   StyleSheet: { absoluteFill: {} },
@@ -165,5 +172,69 @@ describe("TerminalKeyBar", () => {
     act(() => (backspace.props.onPress as () => void)());
     expect(onKeys).toHaveBeenCalledTimes(1);
     act(() => renderer.unmount());
+  });
+
+  it("按下已发送只跳过同一个键，别的键和后台恢复后的第一下照常发送", () => {
+    const onKeys = vi.fn();
+    const renderer = render(<TerminalKeyBar onKeys={onKeys} />);
+    act(() => (byTestID(renderer, "terminal-key-bar-backspace").props.onPressIn as () => void)());
+    expect(onKeys).toHaveBeenCalledTimes(1);
+    // 多指：按下退格后另一个键的 onPress 不能被吞掉。
+    press(renderer, "terminal-key-bar-tab");
+    expect(onKeys).toHaveBeenLastCalledWith([0x09]);
+    expect(onKeys).toHaveBeenCalledTimes(2);
+    act(() => renderer.unmount());
+
+    // 后台算取消这次按压；回前台后第一个键（非重复键）必须发送。
+    const background = render(<TerminalKeyBar onKeys={onKeys} />);
+    act(() => (byTestID(background, "terminal-key-bar-backspace").props.onPressIn as () => void)());
+    expect(onKeys).toHaveBeenCalledTimes(3);
+    act(() => appStateHandlers.at(-1)?.("background"));
+    press(background, "terminal-key-bar-tab");
+    expect(onKeys).toHaveBeenLastCalledWith([0x09]);
+    expect(onKeys).toHaveBeenCalledTimes(4);
+    act(() => background.unmount());
+  });
+
+  it("禁用再启用后不残留按下记录", () => {
+    const onKeys = vi.fn();
+    const renderer = render(<TerminalKeyBar onKeys={onKeys} />);
+    act(() => (byTestID(renderer, "terminal-key-bar-backspace").props.onPressIn as () => void)());
+    expect(onKeys).toHaveBeenCalledTimes(1);
+    act(() => renderer.render(<TerminalKeyBar disabled onKeys={onKeys} />));
+    act(() => renderer.render(<TerminalKeyBar onKeys={onKeys} />));
+    press(renderer, "terminal-key-bar-tab");
+    expect(onKeys).toHaveBeenLastCalledWith([0x09]);
+    act(() => renderer.unmount());
+  });
+
+  it("initialPage 直接打开第 2 / 3 页，initialModifiers 预置修饰锁", () => {
+    const second = render(<TerminalKeyBar initialPage={1} onKeys={vi.fn()} />);
+    expect(byTestID(second, "terminal-key-bar-ctrl-c")).toBeDefined();
+    expect(byTestID(second, "terminal-key-bar-page").props.accessibilityLabel).toBe(
+      "终端按键第 2 页，共 3 页，点按切换到第 3 页",
+    );
+    act(() => second.unmount());
+
+    const third = render(<TerminalKeyBar initialPage={2} onKeys={vi.fn()} />);
+    expect(byTestID(third, "terminal-key-bar-pipe")).toBeDefined();
+    expect(byTestID(third, "terminal-key-bar-page").props.accessibilityLabel).toBe(
+      "终端按键第 3 页，共 3 页，点按切换到第 1 页",
+    );
+    act(() => third.unmount());
+
+    const onKeys = vi.fn();
+    const locked = render(
+      <TerminalKeyBar initialModifiers={{ ctrl: false, alt: true }} onKeys={onKeys} />,
+    );
+    expect(byTestID(locked, "terminal-key-bar-alternate").props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    press(locked, "terminal-key-bar-tab");
+    expect(onKeys).toHaveBeenLastCalledWith([0x1b, 0x09]);
+    expect(byTestID(locked, "terminal-key-bar-alternate").props.accessibilityState).toMatchObject({
+      selected: false,
+    });
+    act(() => locked.unmount());
   });
 });

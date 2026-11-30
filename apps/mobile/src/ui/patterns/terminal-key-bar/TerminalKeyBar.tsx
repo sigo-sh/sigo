@@ -54,6 +54,12 @@ function isArrowAction(name: string): name is TerminalArrowDirection {
   return ARROW_ACTIONS.some((action) => action.name === name);
 }
 
+/** 初始页码收进 0..页数-1；负数和越界都绕回。 */
+function normalizePage(page: number): number {
+  const length = TERMINAL_KEY_PAGES.length;
+  return ((Math.trunc(page) % length) + length) % length;
+}
+
 function clearRepeat(repeat: {
   timeout: ReturnType<typeof setTimeout> | undefined;
   interval: ReturnType<typeof setInterval> | undefined;
@@ -71,6 +77,10 @@ interface TerminalKeyBarProps {
   readonly modes?: TerminalModes;
   /** 收到要送到终端的字节；调用方负责隐式接管和丢弃断线时的队列。 */
   readonly onKeys: (bytes: readonly number[]) => void;
+  /** 初始页码（0 起，默认第 1 页）。只作初始值，之后由分页按钮控制；Gallery 截第 2 / 3 页用。 */
+  readonly initialPage?: number;
+  /** 初始修饰锁，默认都不锁。只作初始值；Gallery 截修饰锁定态用。 */
+  readonly initialModifiers?: TerminalModifiers;
   readonly testID?: string;
 }
 
@@ -78,18 +88,21 @@ export function TerminalKeyBar({
   disabled = false,
   modes = DEFAULT_TERMINAL_MODES,
   onKeys,
+  initialPage = 0,
+  initialModifiers = NO_MODIFIERS,
   testID = "terminal-key-bar",
 }: TerminalKeyBarProps) {
   const colors = useThemeColors();
-  const [page, setPage] = useState(0);
-  const [modifiers, setModifiers] = useState<TerminalModifiers>(NO_MODIFIERS);
+  const [page, setPage] = useState(() => normalizePage(initialPage));
+  const [modifiers, setModifiers] = useState<TerminalModifiers>(() => initialModifiers);
   const [pressingArrow, setPressingArrow] = useState(false);
-  const modifiersRef = useRef<TerminalModifiers>(NO_MODIFIERS);
+  const modifiersRef = useRef<TerminalModifiers>(initialModifiers);
   const keyRepeat = useRef<{
     timeout: ReturnType<typeof setTimeout> | undefined;
     interval: ReturnType<typeof setInterval> | undefined;
-    sentByPressIn: boolean;
-  }>({ timeout: undefined, interval: undefined, sentByPressIn: false });
+    /** 按下（onPressIn）已经发过字节的键 id；同一次按压的 onPress 不再重复发送。 */
+    sentByPressIn: Set<string>;
+  }>({ timeout: undefined, interval: undefined, sentByPressIn: new Set() });
   const arrowRepeat = useRef<{
     timeout: ReturnType<typeof setTimeout> | undefined;
     interval: ReturnType<typeof setInterval> | undefined;
@@ -113,6 +126,7 @@ export function TerminalKeyBar({
   function stopAll() {
     stopKeyRepeat();
     stopArrowRepeat();
+    keyRepeat.current.sentByPressIn.clear();
     setPressingArrow(false);
   }
 
@@ -162,6 +176,7 @@ export function TerminalKeyBar({
     if (!disabled) return;
     // 禁用时停掉按住重复；按压态由 disabled 的视觉覆盖，不在这里回写 state。
     clearRepeat(keyRepeat.current);
+    keyRepeat.current.sentByPressIn.clear();
     clearRepeat(arrowRepeat.current);
     arrowRepeat.current.direction = undefined;
   }, [disabled]);
@@ -172,6 +187,8 @@ export function TerminalKeyBar({
     const appState = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
         clearRepeat(keyRepeat.current);
+        // 退到后台算这次按压被取消：清掉按下已发送的记录，回前台后第一下不能被吞。
+        keyRepeat.current.sentByPressIn.clear();
         clearRepeat(arrowRepeat.current);
         arrowRepeat.current.direction = undefined;
         setPressingArrow(false);
@@ -180,6 +197,7 @@ export function TerminalKeyBar({
     return () => {
       appState.remove();
       clearRepeat(keys);
+      keys.sentByPressIn.clear();
       clearRepeat(arrows);
       arrows.direction = undefined;
     };
@@ -188,7 +206,7 @@ export function TerminalKeyBar({
   function handleKeyPressIn(key: TerminalKeyDefinition) {
     if (disabled || !key.repeat) return;
     stopKeyRepeat();
-    keyRepeat.current.sentByPressIn = true;
+    keyRepeat.current.sentByPressIn.add(key.id);
     sendKey(key);
     keyRepeat.current.timeout = setTimeout(() => {
       keyRepeat.current.interval = setInterval(() => sendKey(key), REPEAT_INTERVAL);
@@ -200,10 +218,8 @@ export function TerminalKeyBar({
   }
 
   function handleKeyPress(key: TerminalKeyDefinition) {
-    if (keyRepeat.current.sentByPressIn) {
-      keyRepeat.current.sentByPressIn = false;
-      return;
-    }
+    // 只跳过同一次按下已经发过的那个键；别的键（多指、后台恢复后的第一下）照常发送。
+    if (keyRepeat.current.sentByPressIn.delete(key.id)) return;
     sendKey(key);
   }
 

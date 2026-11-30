@@ -135,16 +135,18 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 
 ### Inbox（IOSInbox、AndroidInbox）→ SIGO-204
 
-- 现状：`inbox-rows.tsx` 用 `ListItem` 渲染分组行，组名、状态点、标题、问题、耗时和 `entryMeta`（`cwd` 目录名 + 电脑名）已经存在并复用；缺的是画板的摘要卡容器、卡内 1–3 / ⏎ / esc 回复键，以及真实 Space / worktree 映射。等你处理条目现在靠长按打开快速回复。
+- 开工前现状：`inbox-rows.tsx` 用 `ListItem` 渲染分组行，组名、状态点、标题、问题、耗时和 `entryMeta`（`cwd` 目录名 + 电脑名）已经存在并复用；缺的是画板的摘要卡容器、卡内 1–3 / ⏎ / esc 回复键，以及真实 Space / worktree 映射。等你处理条目当时靠长按打开快速回复。
 - 目标：按决策 0036 每行是摘要卡；等你处理卡直接带回复键且不高亮选项；点卡片进终端，长按看终端末尾；已读、稍后提醒、静音和错误态保持可用，回复按钮不触发整卡导航。
 - 字段口径：状态、标题、问题 / 最后摘要、耗时来自现成 Inbox 投影；Space / worktree 只能用 `cwd` 目录名，core 没有 Space 映射，缺失时诚实留空，不推断。
+- 进度：已由 SIGO-204 落地摘要卡与卡内回复（含访问失效时「未发送」提示）；真实 Space / worktree 映射与画板状态 PNG 仍待后续，见 manifest 偏差。
 - manifest：IOSInbox、AndroidInbox 改 `partial`，补偏差和 `manual:verify-mobile`。
 
 ### 终端详情页壳与常驻工具（IOSTerminal）→ SIGO-205
 
-- 现状：窄屏页头是地址标题加 Inbox / Spaces 按钮；终端主体里常驻「终端地址」「core」「复制链接」「读取屏幕文字」「滚动终端历史」。
+- 开工前现状：窄屏页头是地址标题加 Inbox / Spaces 按钮；终端主体里常驻「终端地址」「core」「复制链接」「读取屏幕文字」「滚动终端历史」。
 - 目标：页头按上一节还原，地址 / core / 复制链接 / 读取屏幕文字 / 历史收纳到「更多」等可发现入口；不删无障碍能力。
 - 依赖：Space / 窗格导航所需的布局投影已随 SIGO-201 合入（`space-list.tsx` / `space-detail.tsx`）；对话视图等 ADR-0012。缺能力时不放无功能入口，在实现票里逐条登记偏差。
+- 进度：已由 SIGO-205 落地页头与工具收纳，「更多」在横屏 + 键盘时仍常驻；窗格指示、视图切换和画板状态 PNG 仍待后续，见 manifest 偏差。
 - manifest：IOSTerminal 改 `partial`，页头偏差带 SIGO-205。
 
 ### 胶囊输入栏与按键栏（IOSTerminal）→ SIGO-206
