@@ -84,7 +84,7 @@ Multica 的 stage 屏障认 `done`/`cancelled`/`in_review`，子票合入即转 
 
 ## 质量门分工
 
-日常快档 `pnpm check` 不含 Playwright、不排队；`pnpm check:full` 在所有 worktree 间排队：同一时刻只跑一份（锁在 `<git common dir>/sigo-check/run.lock`），后来者打印「排队」并等待。并行 implementer 的 check 会串行完成，不再因负载互相拖超时。最终结论以编排者在 integration branch 上跑的那一次完整 `pnpm check:full` 为准。
+日常快档 `pnpm check` 不含 Playwright；它与 `pnpm check:full` 在所有 worktree 间共用 `<git common dir>/sigo-check/run.lock`，同一时刻只跑一份。完整质量门内部的快档复用已持有的锁。单独原生构建及性能测试仍由编排者排队。最终结论以编排者在 integration branch 上跑的那一次完整 `pnpm check:full` 为准。
 
 编排者在 integration 检出跑 `close` 时用前台命令；`Monitor` 等待循环、后台 shell 的工作目录落在该检出里会被 `close` 判为残留进程。
 

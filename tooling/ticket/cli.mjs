@@ -3,6 +3,7 @@
 //
 //   check                                   跑整份质量门并按代码树记录结果（pnpm check:full 即此命令）
 //   show    <ID>                            只读一张票（自动解析 sigo 工作区），stdout 为 JSON
+//   evidence <ID> [--blocked]               只读校验证据格式，不检查质量门、不写 tracker
 //   start   <ID> [--here] [--dry-run]       核前置 → 建/复用 worktree feat/sigo-<n> → in_progress → 证据模板；stdout 只有检出路径
 //   close   <ID> [--in-review | --blocked <原因>] [--dry-run]
 //                                           核提交、check 记录、证据 → 勾验收框 → 证据评论 → 状态 → 放行流水线 → 复核
@@ -11,6 +12,7 @@
 //   cleanup <ID> [--branch <分支>]          已合入：证据归档到主检出 → 删 worktree、分支、流水线状态
 //   pipeline plan  <PARENT> [--resolved SIGO-N]...   从 tracker 规划并建立/刷新流水线状态
 //   pipeline show  <PARENT>
+//   pipeline changes <PARENT>                列出标题引用其他票的提交
 //   pipeline next  <PARENT>                 各线下一张可开工的票；全部完成时输出「全部完成」
 //   pipeline set   <PARENT> <ID> key=value...
 //   pipeline ready <PARENT> <ID>            前置已放行退出 0，否则 1（排队会话轮询用）
@@ -21,34 +23,46 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { runCheck } from "./check.mjs";
+import { git } from "./git.mjs";
 import { isTicketId, parentWarnings } from "./issue.mjs";
-import { audit, Blocked, cleanup, close, land, start } from "./lifecycle.mjs";
-import { applySet, isReleased, pickNext, renderTable } from "./pipeline/pipeline.mjs";
+import { audit, Blocked, cleanup, close, land, start, validateEvidence } from "./lifecycle.mjs";
+import {
+  applySet,
+  crossTicketCommits,
+  isReleased,
+  pickNext,
+  renderTable,
+} from "./pipeline/pipeline.mjs";
 import { loadState, refreshState, saveState, StateError, stateFile } from "./pipeline/state.mjs";
+import { designPreflight } from "./preflight.mjs";
 import { createTracker } from "./tracker.mjs";
 
 const USAGE = `用法：
   ticket check
   ticket show <ID>
+  ticket evidence <ID> [--blocked]
   ticket start <ID> [--here] [--dry-run]
   ticket close <ID> [--in-review | --blocked <原因>] [--dry-run]
   ticket audit <ID>
   ticket land|cleanup <ID> [--branch <分支>]
   ticket pipeline plan <PARENT> [--resolved SIGO-N]...
   ticket pipeline show|next <PARENT>
+  ticket pipeline changes <PARENT>
+  ticket pipeline preflight <PARENT> <画板名>...
   ticket pipeline set <PARENT> <ID> key=value...
   ticket pipeline ready <PARENT> <ID>`;
 
 const FLAGS = {
   check: { bool: [], value: [] },
   show: { bool: [], value: [] },
+  evidence: { bool: ["--blocked"], value: [] },
   start: { bool: ["--here", "--dry-run"], value: [] },
   close: { bool: ["--in-review", "--dry-run"], value: ["--blocked"] },
   audit: { bool: [], value: [] },
   land: { bool: [], value: ["--branch"] },
   cleanup: { bool: [], value: ["--branch"] },
 };
-const ARITY = { check: 0, show: 1, start: 1, close: 1, audit: 1, land: 1, cleanup: 1 };
+const ARITY = { check: 0, show: 1, evidence: 1, start: 1, close: 1, audit: 1, land: 1, cleanup: 1 };
 
 /** argv → { command, id, flags, values } 或 { error }。pipeline 子命令原样交给 runPipeline。 */
 export function parseArgs(argv) {
@@ -79,6 +93,12 @@ export function parseArgs(argv) {
 
 function runPipeline([sub, parent, ...rest], { cwd, tracker, out }) {
   if (!sub || !isTicketId(parent)) throw new UsageError();
+  if (sub === "preflight") {
+    if (!rest.length || rest.some((board) => !/^[A-Za-z][A-Za-z0-9_-]*$/.test(board)))
+      throw new UsageError();
+    out(`父票 ${parent}\n${designPreflight(cwd, rest)}`);
+    return 0;
+  }
   if (sub === "plan") {
     const resolved = [];
     for (let index = 0; index < rest.length; index += 2) {
@@ -91,6 +111,17 @@ function runPipeline([sub, parent, ...rest], { cwd, tracker, out }) {
   }
   if (sub === "show") {
     out(renderTable(loadState(cwd, parent), stateFile(cwd, parent)));
+    return 0;
+  }
+  if (sub === "changes" && rest.length === 0) {
+    const state = loadState(cwd, parent);
+    const log = git(cwd, ["log", "--no-merges", "--format=%h %s", `${state.base}..HEAD`]);
+    const outside = crossTicketCommits(log, state);
+    out(
+      outside.length
+        ? `${outside.join("\n")}\n请在统一 review 中逐项说明引入原因。\n`
+        : "没有标题引用其他票的提交；无票号提交仍需人工检查。\n",
+    );
     return 0;
   }
   if (sub === "next") {
@@ -148,6 +179,11 @@ export function main(argv, { cwd = process.cwd(), tracker, out, err } = {}) {
         return runCheck(cwd);
       case "show":
         write(`${JSON.stringify(trackerOf().get(args.id), null, 2)}\n`);
+        return 0;
+      case "evidence":
+        write(
+          `${validateEvidence(args.id, { cwd, tracker: trackerOf(), blocked: args.flags.has("--blocked") })}\n`,
+        );
         return 0;
       case "start":
         write(

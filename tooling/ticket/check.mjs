@@ -116,12 +116,16 @@ function sleep(ms) {
 }
 
 function logWaiting(holder) {
-  process.stderr.write(`… 另一份 pnpm check:full 正在跑（pid ${holder}），排队等它结束\n`);
+  process.stderr.write(`… 另一份质量门正在跑（pid ${holder}），排队等它结束\n`);
 }
 
 function defaultRun(cwd) {
   return (
-    spawnSync("pnpm", ["run", "--silent", CHECK_SCRIPT], { cwd, stdio: "inherit" }).status ?? 1
+    spawnSync("pnpm", ["run", "--silent", CHECK_SCRIPT], {
+      cwd,
+      stdio: "inherit",
+      env: { ...process.env, SIGO_CHECK_LOCK_HELD: "1" },
+    }).status ?? 1
   );
 }
 

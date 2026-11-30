@@ -10,6 +10,15 @@ const RUNNER_MODEL = /^opencode:[\w.-]+\/[\w.-]+$/;
 const RELEASED = new Set(["done", "review", "skip"]);
 const SETTABLE = new Set(["status", "line", "model", "session", "commit", "note"]);
 
+/** 列出标题引用了父票和子票之外票号的提交，供人工说明归属。 */
+export function crossTicketCommits(log, state) {
+  const own = new Set([state.parent, ...state.tickets.map((ticket) => ticket.id)]);
+  return log.split("\n").filter((line) => {
+    const ids = line.match(/\bSIGO-\d+\b/g) ?? [];
+    return ids.some((id) => !own.has(id));
+  });
+}
+
 /**
  * 用最新的 tracker 规划刷新状态：新票追加为 pending，已有票保留编排者写入的字段，
  * 只更新 stage、tracker 状态和判定。tracker 已 done / cancelled 的票直接记为 done。
