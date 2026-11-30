@@ -2,7 +2,7 @@ import type { InboxEntry, TerminalInbox } from "@sigo/terminals/contract";
 import { describe, expect, test } from "vitest";
 
 import { AccountInboxFeed, type ComputerInbox } from "./account-inbox-feed.ts";
-import { accountInboxView } from "./inbox-view.ts";
+import { accountInboxView, connectionMessage } from "./inbox-view.ts";
 
 function entry(environmentId: string, address: string, over: Partial<InboxEntry> = {}): InboxEntry {
   return {
@@ -108,6 +108,8 @@ describe("账号下多台电脑的 Inbox 订阅（SIGO-75）", () => {
     streams.push("vps", { entries: [entry("vps", "t2")], fallback: null });
     await tick();
     expect(names(feed.snapshot())).toEqual(["MacBook:on", "vps-tokyo:on"]);
+    const originalConnection = feed.connectionToken("mac");
+    expect(originalConnection).toEqual(expect.any(Symbol));
 
     streams.push("mac", new Error("tunnel closed"));
     await tick();
@@ -122,7 +124,8 @@ describe("账号下多台电脑的 Inbox 订阅（SIGO-75）", () => {
     expect(accountInboxView(feed.snapshot(), { kind: "computer", id: "vps" }).unreachable).toEqual(
       [],
     );
-    expect(feed.snapshot()[0]?.disconnectedAt).toEqual(expect.any(Number));
+    expect(feed.snapshot()[0]?.failure?.disconnectedAt).toEqual(expect.any(Number));
+    expect(feed.connectionToken("mac")).toBeUndefined();
     expect(offline.computers.get("mac")).toEqual({ name: "MacBook", offline: true });
 
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -136,7 +139,30 @@ describe("账号下多台电脑的 Inbox 订阅（SIGO-75）", () => {
     expect(back.computers.get("mac")).toEqual({ name: "MacBook", offline: false });
     expect(back.sections[1]?.rows).toHaveLength(1);
     expect(back.offline).toHaveLength(0);
+    expect(feed.connectionToken("mac")).toEqual(expect.any(Symbol));
+    expect(feed.connectionToken("mac")).not.toBe(originalConnection);
     feed.suspend();
+  });
+
+  test("首次订阅失败后退出加载态，没有可显示的快照和断连时长", async () => {
+    const streams = new FakeStreams();
+    const feed = new AccountInboxFeed(streams.follow, () => undefined);
+    feed.resume();
+    feed.sync([{ id: "mac", name: "MacBook", online: true }]);
+    streams.push("mac", new Error("连接失败"));
+    await tick();
+
+    try {
+      const view = accountInboxView(feed.snapshot(), { kind: "all" });
+      expect(view.loading).toBe(0);
+      expect(view.offline).toEqual([]);
+      const [failed] = view.unreachable;
+      expect(failed && connectionMessage(failed, Date.now())).toBe(
+        "暂无失联前的 Inbox 状态。恢复连接后，Inbox 会自动更新。",
+      );
+    } finally {
+      feed.suspend();
+    }
   });
 
   test("账号把电脑标为离线时停掉它的流但保留条目；移出账号连同条目删掉", async () => {

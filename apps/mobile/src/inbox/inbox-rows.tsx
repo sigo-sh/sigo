@@ -49,7 +49,7 @@ export interface RowContext {
   disabled: boolean;
   /** 宽窗口侧栏里高亮的终端（右栏正在看的那个），卡底用 accent 淡底（线 D Q3）。 */
   selected: TerminalReference | undefined;
-  isConnected: (reference: TerminalReference) => boolean;
+  connectionToken: (reference: TerminalReference) => symbol | undefined;
   onOpen: (entry: InboxEntry) => void;
   /** 直接打开终端，不再向 core 核对请求（核对会把已处理的请求挡在「这项请求已处理」）。 */
   onOpenTerminal: (entry: InboxEntry) => void;
@@ -229,7 +229,7 @@ function EntryRow({
   const canReply =
     entry.state === "blocked" && entry.request !== null && !offline && !context.disabled;
   const reply = useCardReply(context.service, entry, {
-    canSend: () => context.isConnected(entry.reference),
+    connectionToken: () => context.connectionToken(entry.reference),
   });
   const a11yActions = [
     ...(canReply ? [{ name: "reply", label: "快速回复" }] : []),

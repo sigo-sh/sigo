@@ -187,7 +187,7 @@ describe("多台电脑合并", () => {
         {
           ...offline,
           computer: vps,
-          disconnectedAt: NOW - 300_000,
+          failure: { disconnectedAt: NOW - 300_000 },
         },
         NOW,
       ),

@@ -25,7 +25,7 @@ export interface CardReplyOptions {
   send?: typeof replyInboxRequest;
   connection?: EnvironmentConnection;
   timeoutMs?: number;
-  canSend?: () => boolean;
+  connectionToken?: () => symbol | undefined;
 }
 
 /**
@@ -42,7 +42,7 @@ export function useCardReply(
     send = replyInboxRequest,
     connection,
     timeoutMs = REPLY_TIMEOUT_MS,
-    canSend,
+    connectionToken,
   } = options;
   const [state, setState] = useState<CardReplyState>({ kind: "idle" });
   const [sending, setSending] = useState<QuickReplyKey>();
@@ -61,7 +61,8 @@ export function useCardReply(
 
   function reply(key: QuickReplyKey) {
     const request = entry.request;
-    if (inFlight.current || !request || canSend?.() === false) return;
+    const token = connectionToken?.();
+    if (inFlight.current || !request || (connectionToken && !token)) return;
     inFlight.current = true;
     setState({ kind: "checking" });
     setSending(key);
@@ -79,7 +80,7 @@ export function useCardReply(
           signal,
           preview,
           send,
-          canSend,
+          canSend: connectionToken && (() => connectionToken() === token),
         });
       } finally {
         clearTimeout(timer);

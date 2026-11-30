@@ -19,8 +19,8 @@ export interface ComputerInbox {
   computer: AccountComputer;
   inbox: TerminalInbox | undefined;
   connected: boolean;
-  /** 本机实际观察到 Inbox 流断开的时间；主动暂停不计。 */
-  disconnectedAt?: number | null;
+  /** 订阅失败。只有本机曾连接这条流并观察到断开时，才有断连时间。 */
+  failure?: { disconnectedAt: number | null } | undefined;
   /** 电脑拒绝这台手机（不在账号里、已撤销、需批准被拒）：不再自动重连，界面显示原因。 */
   refused: string | undefined;
 }
@@ -41,6 +41,7 @@ interface Subscription {
   state: ComputerInbox;
   /** 运行中的订阅；电脑离线、被拒或已移出账号时为 undefined。 */
   controller: AbortController | undefined;
+  token: symbol | undefined;
 }
 
 export class AccountInboxFeed {
@@ -75,6 +76,7 @@ export class AccountInboxFeed {
       const subscription = this.#subscriptions.get(computer.id) ?? {
         state: { computer, inbox: undefined, connected: false, refused: undefined },
         controller: undefined,
+        token: undefined,
       };
       subscription.state = { ...subscription.state, computer };
       if (!computer.online) {
@@ -134,6 +136,12 @@ export class AccountInboxFeed {
 
   snapshot = (): readonly ComputerInbox[] => this.#snapshot;
 
+  /** 一次已连上的 Inbox 流身份。重新连上后的操作必须由用户重新触发。 */
+  connectionToken(environmentId: string): symbol | undefined {
+    const subscription = this.#subscriptions.get(environmentId);
+    return subscription?.state.connected ? subscription.token : undefined;
+  }
+
   #start(environmentId: string, subscription: Subscription) {
     const controller = new AbortController();
     subscription.controller = controller;
@@ -149,7 +157,7 @@ export class AccountInboxFeed {
           this.#update(subscription, {
             inbox,
             connected: true,
-            disconnectedAt: null,
+            failure: undefined,
             refused: undefined,
           });
         }
@@ -161,7 +169,11 @@ export class AccountInboxFeed {
       if (refused) subscription.controller = undefined;
       this.#update(subscription, {
         connected: false,
-        disconnectedAt: subscription.state.disconnectedAt ?? Date.now(),
+        failure: {
+          disconnectedAt:
+            subscription.state.failure?.disconnectedAt ??
+            (subscription.state.connected ? Date.now() : null),
+        },
         refused,
         ...(refused && { inbox: undefined }),
       });
@@ -171,6 +183,7 @@ export class AccountInboxFeed {
   }
 
   #update(subscription: Subscription, change: Partial<ComputerInbox>) {
+    if (change.connected && !subscription.state.connected) subscription.token = Symbol();
     subscription.state = { ...subscription.state, ...change };
     this.#publish();
   }

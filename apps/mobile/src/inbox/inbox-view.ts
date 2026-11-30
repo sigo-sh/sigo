@@ -54,11 +54,11 @@ export function isOffline({ computer, connected, refused }: ComputerInbox): bool
 }
 
 export function connectionMessage(
-  { computer, inbox, disconnectedAt }: ComputerInbox,
+  { computer, inbox, failure }: ComputerInbox,
   now: number,
 ): string {
   const seen = !computer.online && computer.lastSeenAt ? computer.lastSeenAt.getTime() : null;
-  const since = elapsed(seen ?? disconnectedAt ?? null, now, "long");
+  const since = elapsed(seen ?? failure?.disconnectedAt ?? null, now, "long");
   const activity = seen !== null ? "最后在线" : "连接断开";
   const time = since === "刚刚" ? `刚刚${activity}。` : since ? `${since}前${activity}。` : "";
   const snapshot = !inbox
@@ -105,8 +105,7 @@ export function accountInboxView(
     sections: arrangeInbox(entries),
     offline: disconnected.flatMap(offlineInbox),
     unreachable: disconnected.filter(
-      ({ computer, inbox, disconnectedAt }) =>
-        !computer.online || !!inbox || disconnectedAt != null,
+      ({ computer, inbox, failure }) => !computer.online || !!inbox || !!failure,
     ),
     snoozed,
     computers,
@@ -119,8 +118,7 @@ export function accountInboxView(
       refused ? [{ computer, reason: refused }] : [],
     ),
     loading: shown.filter(
-      ({ computer, inbox, refused, disconnectedAt }) =>
-        computer.online && !inbox && !refused && disconnectedAt == null,
+      ({ computer, inbox, refused, failure }) => computer.online && !inbox && !refused && !failure,
     ).length,
     attention,
     handoff: latestHandoff(shown),

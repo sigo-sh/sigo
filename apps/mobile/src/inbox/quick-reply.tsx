@@ -81,24 +81,19 @@ export function QuickReply({
   const inboxes = useSyncExternalStore(feed.subscribe, feed.snapshot);
   const computer = inboxes.find(({ computer }) => computer.id === entry.reference.environmentId);
   const online = !!computer && !isOffline(computer);
-  function isConnected() {
-    const current = feed
-      .snapshot()
-      .find(({ computer }) => computer.id === entry.reference.environmentId);
-    return !!current && !isOffline(current);
-  }
-  const reply = useQuickReply(service, entry.reference, request, onClose, online, isConnected);
+  const connectionToken = () => feed.connectionToken(entry.reference.environmentId);
+  const reply = useQuickReply(service, entry.reference, request, onClose, online, connectionToken);
   const { view } = reply;
 
   function choose(action: MenuAction) {
-    if (action !== "space" && !isConnected()) return;
+    if (action !== "space" && !connectionToken()) return;
     onClose();
     if (action === "space") onShowInSpaces();
     else onMark(action);
   }
 
   function openCheckedTerminal() {
-    if (isConnected()) onOpenTerminal();
+    if (connectionToken()) onOpenTerminal();
   }
 
   function sendText() {

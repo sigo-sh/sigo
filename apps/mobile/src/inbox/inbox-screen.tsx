@@ -31,7 +31,6 @@ import {
   effectiveFilter,
   inboxEntryForReference,
   inboxFallbackForReference,
-  isOffline,
   terminalPlace,
   type ComputerFilter,
   type DegradedComputer,
@@ -144,8 +143,7 @@ export function InboxScreen({
     : undefined;
 
   function isConnected(reference: TerminalReference): boolean {
-    const status = feed.snapshot().find(({ computer }) => computer.id === reference.environmentId);
-    return status !== undefined && !isOffline(status);
+    return !!feed.connectionToken(reference.environmentId);
   }
 
   /** 发一次标记；失败时提示，不在本地先改样式（标记以电脑为准）。 */
@@ -175,8 +173,7 @@ export function InboxScreen({
     const snapshot = feed.snapshot();
     const status = snapshot.find(({ computer }) => computer.id === reference.environmentId);
     // 首次订阅尚未就绪时，独立核对仍可打开终端；已知失联或撤权则留在 Inbox。
-    if (status && (!status.computer.online || status.refused || status.disconnectedAt != null))
-      return;
+    if (status && (!status.computer.online || status.refused || status.failure)) return;
     const entry = inboxEntryForReference(snapshot, reference);
     if (entry) return openTerminal(entry.reference, entry.title, placeOf(entry));
     const fallback = inboxFallbackForReference(snapshot, reference);
@@ -233,7 +230,7 @@ export function InboxScreen({
     now,
     disabled: verification.verifying,
     selected,
-    isConnected,
+    connectionToken: (reference) => feed.connectionToken(reference.environmentId),
     onOpen: open,
     onOpenTerminal: openDirect,
     onMark: mark,
