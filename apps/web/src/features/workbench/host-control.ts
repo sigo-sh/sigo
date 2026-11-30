@@ -121,6 +121,10 @@ export class HostInput {
    * 不产生输出的事件 Host 也报已写入。
    */
   sendEvent(event: HostInputEvent, value: string, trace?: number): void {
+    if (event.key?.action === "release") {
+      this.#subscription.key(event.key);
+      return;
+    }
     this.#tracer.mark(trace, "send", performance.now());
     const seq = event.key
       ? this.#subscription.key(event.key)

@@ -1,7 +1,7 @@
 """测试 PTY 内的程序。按键只从 stdin 接收，旁路 socket 仅用于读取观测值。
 
 第二个参数是画面模式：`fullscreen` 像 vim 一样进 alt screen 并开 SGR 鼠标上报，用来验收滚轮与点击；
-`link` 在第二行画一个 OSC 8 链接，用来验收点链接。
+`link` 在第二行画一个 OSC 8 链接，`keyboard-events` 开启 kitty 按键事件上报。
 """
 
 import base64
@@ -24,6 +24,8 @@ def main():
     tty.setraw(0)
     keys = bytearray()
     prefix, suffix = MODES.get(sys.argv[2] if len(sys.argv) > 2 else "", (b"", b""))
+    if len(sys.argv) > 2 and sys.argv[2] == "keyboard-events":
+        os.write(1, b"\x1b[>11u")
 
     once = len(sys.argv) > 3 and sys.argv[2] == "scene-once"
     continuous = once or (len(sys.argv) > 3 and sys.argv[2] == "scene-live")

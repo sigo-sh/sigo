@@ -187,6 +187,8 @@ export interface TerminalView {
   blur(): void;
   cancelComposition(): void;
   hasFocus(): boolean;
+  /** 当前输入后端正在处理组合，宿主应将这段按键留给输入法。 */
+  isComposing(): boolean;
   /** 隐藏时暂停推图层并退出输入；恢复时用最新状态刷新画面。 */
   setVisible(visible: boolean): void;
   /**

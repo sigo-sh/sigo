@@ -15,6 +15,36 @@ import {
 } from "./index.ts";
 
 describe("终端焦点键与浏览器保留键", () => {
+  test("地址栏与标签键按浏览器和精确修饰键放行", () => {
+    const chrome = { browser: "chromium", platform: "linux" } as const;
+    const firefox = { browser: "firefox", platform: "linux" } as const;
+    const key = (name: string, code: string, mods: Parameters<typeof press>[1]) => ({
+      ...press(code, mods),
+      key: name,
+    });
+    const ctrl = { ctrlKey: true };
+    const alt = { altKey: true };
+    for (const event of [
+      key("F4", "F4", ctrl),
+      key("F5", "F5", ctrl),
+      key("F6", "F6", {}),
+      key("d", "KeyD", alt),
+      key("e", "KeyE", ctrl),
+    ])
+      expect(isWebHostKey(event, false, chrome)).toBe(true);
+    expect(isWebHostKey(key("1", "Digit1", alt), false, firefox)).toBe(true);
+    expect(isWebHostKey(key("1", "Digit1", alt), false, chrome)).toBe(false);
+    expect(isWebHostKey(key("1", "Digit1", alt), false, { ...firefox, platform: "windows" })).toBe(
+      false,
+    );
+    const macNext = key("ArrowRight", "ArrowRight", { altKey: true, metaKey: true });
+    expect(isWebHostKey(macNext, true, { ...chrome, platform: "macos" })).toBe(true);
+    expect(isWebHostKey(macNext, true, { browser: "safari", platform: "macos" })).toBe(false);
+    expect(isWebHostKey(key("F4", "F4", { ...ctrl, shiftKey: true }), false, chrome)).toBe(false);
+    expect(isWebHostKey(key("E", "KeyE", { ...ctrl, shiftKey: true }), false, chrome)).toBe(false);
+    expect(isWebHostKey(key("D", "KeyD", { ...alt, shiftKey: true }), false, chrome)).toBe(false);
+    expect(isWebHostKey(key("F6", "F6", { shiftKey: true }), false, chrome)).toBe(false);
+  });
   test("精确 Enter 进入、桌面 Shift+Escape 退出，额外修饰不会命中", () => {
     const escape = press("Escape", { shiftKey: true });
     expect(matchesTerminalExit({ ...escape, key: "Escape" }, "Escape")).toBe(true);

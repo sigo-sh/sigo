@@ -113,6 +113,10 @@ export class ViewInput {
     return this.#backend.hasFocus();
   }
 
+  isComposing(): boolean {
+    return this.#backend.isComposing();
+  }
+
   cancelComposition(): void {
     this.#backend.cancelComposition?.();
   }

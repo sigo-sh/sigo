@@ -1,8 +1,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { takeControlSchema } from "@sigo/terminals/contract";
 
+import { installApiProbe } from "./api-probe.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
@@ -16,7 +18,9 @@ test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后�
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
   try {
-    core = await startCore(join(root, "core"), "keyboard-probe");
+    core = await startCore(join(root, "core"), "keyboard-probe", undefined, {
+      sceneMarkers: "one-shot",
+    });
     const probe = core.probe;
     await layoutRpc(core.socketPath, "doc.set", {
       version: 0,
@@ -129,6 +133,26 @@ test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后�
     await expect.poll(async () => (await probe()).keys).toBe("091b616263");
     const after = await probe();
     expect(after.pid).toBe(before.pid);
+    await output.press("Enter");
+    await expect(input).toBeFocused();
+    await page.getByRole("button", { name: "返回输出区" }).click();
+    await expect(output).toBeFocused();
+    if (process.env.SIGO_TEST_HC) {
+      // 回看按钮出现时，输出区的下一个停靠点仍应是窗格菜单。
+      await output.hover();
+      await page.mouse.wheel(0, -100_000);
+      await expect(page.getByRole("button", { name: "回到最新", exact: true })).toBeVisible();
+    }
+    await page.keyboard.press("Tab");
+    await test.info().attach("返回输出区后按 Tab 的焦点", {
+      body: await page.evaluate(() => document.activeElement?.outerHTML ?? ""),
+      contentType: "text/html",
+    });
+    await expect(menu).toBeFocused();
+    await menu.click();
+    await expect(page.getByRole("menu", { name: "窗格菜单" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    expect((await probe()).keys).toBe(after.keys);
     await test.info().attach("校准与菜单往返的探针读数", {
       body: JSON.stringify({ before, after }, null, 2),
       contentType: "application/json",
@@ -206,3 +230,200 @@ test("桌面精确退出键经 Electron 返回同一个真实 PTY @desktop", asy
     );
   }
 });
+
+test("切到另一个标签时，已送达的按键在旧终端收到且只收到一次松开", async ({ page }) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要真实隔离 core 检查按下和松开字节");
+  const root = mkdtempSync("/tmp/sigo-keyboard-release-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), "release-probe", undefined, {
+      mode: "keyboard-events",
+      extraTerminals: ["next-probe"],
+    });
+    const { probe, probeExtra } = core;
+    if (!probeExtra) throw new Error("缺少隔离 core 的第二个 PTY 探针");
+    const next = core.extraAddresses[0];
+    await layoutRpc(core.socketPath, "doc.set", {
+      version: 0,
+      value: {
+        spaces: [
+          {
+            id: "key-space",
+            name: "松键",
+            folder: "",
+            tabs: [
+              ["旧终端", "t7"],
+              ["新终端", next],
+            ].map(([name, terminal], index) => ({
+              id: `key-tab-${index}`,
+              name,
+              root: {
+                id: `key-pane-${index}`,
+                type: "block",
+                content: { terminal },
+              },
+            })),
+          },
+        ],
+      },
+    });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    await local.signIn(page);
+    const api = await installApiProbe(page);
+    const controlRequests = () => api.requests("/api/terminal/control");
+    await page.goto(local.href);
+    const output = page.getByRole("region", { name: "终端画面" });
+    await output.press("Enter");
+    await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await page.keyboard.down("a");
+    await expect.poll(async () => (await probe()).keys).toBe("1b5b393775");
+    await expect.poll(async () => (await controlRequests()).length).toBeGreaterThan(0);
+    const oldStream = takeControlSchema.parse((await controlRequests())[0]?.body).streamId;
+    const oldTakes = async () =>
+      (await controlRequests()).filter(
+        ({ body }) => takeControlSchema.parse(body).streamId === oldStream,
+      ).length;
+    const beforeTakes = await oldTakes();
+    // 等主键仍按住时，用标签的公开点击入口切场景，不先靠指针按下把焦点移出终端。
+    const nextTab = page.getByRole("tab", { name: "新终端" });
+    await nextTab.dispatchEvent("click");
+    await expect(nextTab).toHaveAttribute("aria-selected", "true");
+    await expect.poll(async () => (await probe()).keys).toBe("1b5b3937751b5b39373b313a3375");
+    await page.keyboard.up("a");
+    await expect(output).toBeVisible();
+    const oldKeys = (await probe()).keys;
+    const newKeys = (await probeExtra(0)).keys;
+    const afterTakes = await oldTakes();
+    expect({ oldKeys, newKeys, afterTakes }).toEqual({
+      oldKeys: "1b5b3937751b5b39373b313a3375",
+      newKeys: "",
+      afterTakes: beforeTakes,
+    });
+    await test.info().attach("切换前后的旧通道接管数和两个 PTY 的字节", {
+      body: JSON.stringify({ beforeTakes, afterTakes, oldKeys, newKeys }),
+      contentType: "application/json",
+    });
+  } finally {
+    await cleanUp(
+      () => local?.dispose(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+test.describe("以 Linux Chromium 客户端验证页面路由", () => {
+  test.use({
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
+  });
+
+  test("地址栏与标签键放行而不写 PTY，Ctrl+Shift+E 仍向下拆分", async ({ page }) => {
+    await withKeyboardPane(page, async (probe) => {
+      const input = page.getByRole("textbox", { name: "终端输入" });
+      const delivered = await input.evaluate((element) => {
+        const combos = [
+          { key: "F4", code: "F4", ctrlKey: true },
+          { key: "e", code: "KeyE", ctrlKey: true },
+          { key: "d", code: "KeyD", altKey: true },
+          { key: "F6", code: "F6" },
+          { key: "F5", code: "F5", ctrlKey: true },
+        ];
+        return combos.map((combo) =>
+          element.dispatchEvent(
+            new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...combo }),
+          ),
+        );
+      });
+      await page.keyboard.type("a");
+      await expect.poll(async () => (await probe()).keys).toMatch(/61$/);
+      expect({ delivered, keys: (await probe()).keys }).toEqual({
+        delivered: [true, true, true, true, true],
+        keys: "61",
+      });
+      await page.keyboard.press("Control+Shift+e");
+      await expect(page.getByRole("dialog", { name: "新建终端" })).toBeVisible();
+    });
+  });
+
+  test("输入后端正在组字时，缺少 DOM 组字标记的键不能拆分或退出", async ({ page }) => {
+    await withKeyboardPane(page, async (probe) => {
+      const input = page.getByRole("textbox", { name: "终端输入" });
+      const delivered = await input.evaluate((element) => {
+        element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+        return [
+          { key: "E", code: "KeyE" },
+          { key: "F12", code: "F12" },
+        ].map((combo) =>
+          element.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              ...combo,
+              ctrlKey: true,
+              shiftKey: true,
+              isComposing: false,
+              keyCode: 0,
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+        );
+      });
+      expect(delivered).toEqual([true, true]);
+      await expect(input).toBeFocused();
+      await expect(page.getByRole("dialog", { name: "新建终端" })).toHaveCount(0);
+      await input.dispatchEvent("compositionend", { data: "", bubbles: true });
+      await page.keyboard.press(calibratedExitKey);
+      const output = page.getByRole("region", { name: "终端画面" });
+      await expect(output).toBeFocused();
+      expect((await probe()).keys).toBe("");
+      await output.press("Enter");
+      await page.keyboard.press("Control+Shift+e");
+      await expect(page.getByRole("dialog", { name: "新建终端" })).toBeVisible();
+    });
+  });
+});
+
+async function withKeyboardPane(
+  page: Page,
+  verify: (probe: Awaited<ReturnType<typeof startCore>>["probe"]) => Promise<void>,
+) {
+  const root = mkdtempSync("/tmp/sigo-keyboard-browser-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), "web-host-probe");
+    const probe = core.probe;
+    await layoutRpc(core.socketPath, "doc.set", {
+      version: 0,
+      value: {
+        spaces: [
+          {
+            id: "host-space",
+            name: "宿主",
+            folder: "",
+            tabs: [
+              {
+                id: "host-tab",
+                name: "宿主",
+                root: { id: "host-pane", type: "block", content: { terminal: "t7" } },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    await local.signIn(page);
+    await page.goto(local.href);
+    await page.getByRole("region", { name: "终端画面" }).press("Enter");
+    const input = page.getByRole("textbox", { name: "终端输入" });
+    await expect(input).toBeFocused();
+    await verify(probe);
+  } finally {
+    await cleanUp(
+      () => local?.dispose(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+}

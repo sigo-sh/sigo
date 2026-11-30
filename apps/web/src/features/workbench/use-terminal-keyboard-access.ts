@@ -4,13 +4,21 @@ import {
   matchesTerminalEntry,
   matchesTerminalExit,
   terminalExitLabel,
+  webKeyboardHost,
 } from "@sigo/keymap";
 import { useId, useLayoutEffect, useState, type KeyboardEvent, type RefObject } from "react";
 
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { useTerminalKeyboardCalibration } from "../settings/terminal-keyboard-preferences.ts";
-import { canRunShortcut, consumeFocusKey, isApple } from "./shortcuts.ts";
+import {
+  canRunShortcut,
+  consumeFocusKey,
+  isApple,
+  registerTerminalComposition,
+} from "./shortcuts.ts";
 import type { ViewerConnection } from "./terminal-session-types.ts";
+
+const browserKeyboardHost = webKeyboardHost(navigator.userAgent);
 
 export function useTerminalKeyboardAccess(
   connection: RefObject<ViewerConnection | null>,
@@ -31,6 +39,14 @@ export function useTerminalKeyboardAccess(
   useLayoutEffect(() => {
     connection.current?.terminal?.setInputEnabled(enabled);
   }, [connection, enabled]);
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (element)
+      return registerTerminalComposition(
+        element,
+        () => connection.current?.terminal?.isComposing() ?? false,
+      );
+  }, [connection, viewport]);
 
   function enter() {
     if (enabled && viewing) connection.current?.terminal?.focus();
@@ -51,7 +67,7 @@ export function useTerminalKeyboardAccess(
       !event.repeat &&
       terminal.hasFocus() &&
       canRunShortcut(event.nativeEvent) &&
-      isWebHostKey(event.nativeEvent, isApple)
+      isWebHostKey(event.nativeEvent, isApple, browserKeyboardHost)
     ) {
       event.stopPropagation();
       return;

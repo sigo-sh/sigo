@@ -300,6 +300,10 @@ class View implements TerminalView {
     return !this.#disposed && this.#input.hasFocus();
   }
 
+  isComposing(): boolean {
+    return !this.#disposed && this.#input.isComposing();
+  }
+
   setVisible(visible: boolean): void {
     this.#assertOpen();
     this.#loop.setVisible(visible);

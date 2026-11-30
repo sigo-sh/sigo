@@ -9,7 +9,7 @@ import {
 } from "./terminal-viewport.ts";
 
 /** 终端实例和 DOM 交给视口管理器；React 只呈现显示模式与回到最新的操作。 */
-export function useTerminalViewport() {
+export function useTerminalViewport(hasKeyboardToolbar: boolean) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const manager = useRef<TerminalViewport | null>(null);
@@ -43,7 +43,9 @@ export function useTerminalViewport() {
   }
 
   const controls = (
-    <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-end gap-2 px-4">
+    <div
+      className={`pointer-events-none absolute inset-x-0 z-10 flex justify-end gap-2 px-4 ${hasKeyboardToolbar ? "bottom-8" : "bottom-2"}`}
+    >
       {state.reviewing && (
         <Button
           className="pointer-events-auto"

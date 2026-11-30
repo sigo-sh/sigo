@@ -224,11 +224,25 @@ export function observeHostLink(
     // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
     view.on("input", ({ kind, data, at, key, mouse }) => {
       const mode = viewer.inputMode?.();
+      if (key?.action === "release") {
+        const send = () => flow.sendRaw(viewer, "", undefined, { key });
+        if (mode !== "blocked" && viewer.sceneInput?.holdRelease(key.code, send)) return;
+        send();
+        return;
+      }
       if (mode === "blocked" || element.closest("[inert], [hidden]")) return;
       if (mode === "queue" || viewer.sceneInput) {
-        if ((kind === "key" && key?.action !== "release") || kind === "paste" || kind === "text") {
-          viewer.sceneInput?.hold(data, () =>
-            flow.sendRaw(viewer, data, kind === "key" ? at : undefined, key ? { key } : undefined),
+        if (kind === "key" || kind === "paste" || kind === "text") {
+          viewer.sceneInput?.hold(
+            data,
+            () =>
+              flow.sendRaw(
+                viewer,
+                data,
+                kind === "key" ? at : undefined,
+                key ? { key } : undefined,
+              ),
+            key?.action === "press" ? key.code : undefined,
           );
         }
         return;

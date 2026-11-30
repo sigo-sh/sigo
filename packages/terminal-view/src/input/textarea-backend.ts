@@ -190,6 +190,9 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
     hasFocus() {
       return textarea.ownerDocument.activeElement === textarea;
     },
+    isComposing() {
+      return composing;
+    },
     placeCaret(rect: CaretRect) {
       textarea.style.left = `${rect.left}px`;
       textarea.style.top = `${rect.top}px`;

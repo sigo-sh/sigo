@@ -9,6 +9,8 @@
 //! 渲染端不回写应答一致；协商结果只随 `Active` 事件报给上层。已写出但结果未知的输入不重放：连接断开时
 //! 排队中的输入报 `Unsent`，已写出的不再管。
 
+use sigo_ghostty_vt::KeyAction;
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -50,9 +52,14 @@ impl ControlEnd {
 }
 
 enum Pending {
-    Input(u32, Vec<u8>),
+    Input(u32, Vec<u8>, Option<KeyWrite>),
     Resize(u16, u16),
     Focus(bool),
+}
+
+struct KeyWrite {
+    action: KeyAction,
+    code: String,
 }
 
 enum Active {
@@ -82,6 +89,8 @@ struct State {
     next_id: u64,
     /// 最近一次的显示信息（FACTS，SIGO-193：格子像素）；接管建立时补发。
     facts: Option<Vec<u8>>,
+    /// 当前 active 通道确实写出过、还没有松开的物理键。
+    pressed: HashSet<String>,
 }
 
 type Emit = Box<dyn Fn(ControlEvent) + Send + Sync>;
@@ -127,6 +136,7 @@ impl Control {
                 // 1、2 是 hello 与 observe 的 attach。
                 next_id: 3,
                 facts: None,
+                pressed: HashSet::new(),
             }),
             emit: Box::new(emit),
         })
@@ -202,17 +212,25 @@ impl Control {
 
     /// 一段输入（按键、粘贴、草稿）。接管中直接写；attach 回复前排队；没在接管就报 `Unsent`。
     pub fn input(&self, seq: u32, bytes: &[u8]) {
+        self.submit_input(seq, bytes, None);
+    }
+
+    pub fn key_input(&self, seq: u32, bytes: &[u8], action: KeyAction, code: String) {
+        self.submit_input(seq, bytes, Some(KeyWrite { action, code }));
+    }
+
+    fn submit_input(&self, seq: u32, bytes: &[u8], key: Option<KeyWrite>) {
         let mut state = self.lock();
         match &mut state.active {
             Active::Live { channel, .. } => {
                 let channel = *channel;
-                self.send_input(&mut state, channel, seq, bytes);
+                self.send_input(&mut state, channel, seq, bytes, key);
             }
             Active::Attaching {
                 queue,
                 release: false,
                 ..
-            } => queue.push(Pending::Input(seq, bytes.to_vec())),
+            } => queue.push(Pending::Input(seq, bytes.to_vec(), key)),
             _ => {
                 drop(state);
                 (self.emit)(ControlEvent::Unsent { seq });
@@ -289,6 +307,7 @@ impl Control {
     /// 放开接管：关掉 active 通道（CLOSE），PTY 尺寸留在 core 那里，与改造前关掉 active 流一致。
     pub fn release(&self) {
         let mut state = self.lock();
+        state.pressed.clear();
         match std::mem::replace(&mut state.active, Active::None) {
             Active::Live { channel, .. } => {
                 state.closing.push(channel);
@@ -354,13 +373,15 @@ impl Control {
         }
         for command in queue {
             if !matches!(state.active, Active::Live { .. }) {
-                if let Pending::Input(seq, _) = command {
+                if let Pending::Input(seq, _, _) = command {
                     (self.emit)(ControlEvent::Unsent { seq });
                 }
                 continue;
             }
             match command {
-                Pending::Input(seq, bytes) => self.send_input(&mut state, channel, seq, &bytes),
+                Pending::Input(seq, bytes, key) => {
+                    self.send_input(&mut state, channel, seq, &bytes, key)
+                }
                 other => {
                     if write_pending(&mut state, channel, &other).is_err() {
                         self.lost(&mut state);
@@ -396,6 +417,7 @@ impl Control {
             }
             CLOSE => {
                 state.active = Active::None;
+                state.pressed.clear();
                 drop(state);
                 (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
             }
@@ -413,6 +435,7 @@ impl Control {
         }
         state.streaming = false;
         state.closing.clear();
+        state.pressed.clear();
         match std::mem::replace(&mut state.active, Active::None) {
             Active::None => {}
             Active::Live { .. } => {
@@ -429,12 +452,30 @@ impl Control {
         }
     }
 
-    fn send_input(&self, state: &mut State, channel: u32, seq: u32, bytes: &[u8]) {
-        if bytes.is_empty() {
+    fn send_input(
+        &self,
+        state: &mut State,
+        channel: u32,
+        seq: u32,
+        bytes: &[u8],
+        key: Option<KeyWrite>,
+    ) {
+        let unmatched_release = key.as_ref().is_some_and(|key| {
+            key.action == KeyAction::Release && !state.pressed.remove(&key.code)
+        });
+        if bytes.is_empty() || unmatched_release {
             return (self.emit)(ControlEvent::Written { seq, at: now_ms() });
         }
         match write_locked(state, channel, DATA, bytes) {
-            Ok(()) => (self.emit)(ControlEvent::Written { seq, at: now_ms() }),
+            Ok(()) => {
+                if let Some(key) = key
+                    && key.action == KeyAction::Press
+                    && key.code != "Unidentified"
+                {
+                    state.pressed.insert(key.code);
+                }
+                (self.emit)(ControlEvent::Written { seq, at: now_ms() });
+            }
             Err(_) => {
                 (self.emit)(ControlEvent::Unsent { seq });
                 self.lost(state);
@@ -444,12 +485,13 @@ impl Control {
 
     fn lost(&self, state: &mut State) {
         state.active = Active::None;
+        state.pressed.clear();
         (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
     }
 
     fn unsent(&self, queue: Vec<Pending>) {
         for command in queue {
-            if let Pending::Input(seq, _) = command {
+            if let Pending::Input(seq, _, _) = command {
                 (self.emit)(ControlEvent::Unsent { seq });
             }
         }
@@ -460,7 +502,7 @@ fn write_pending(state: &mut State, channel: u32, command: &Pending) -> std::io:
     match command {
         Pending::Resize(cols, rows) => write_locked(state, channel, RESIZE, &grid(*cols, *rows)),
         Pending::Focus(focused) => write_locked(state, channel, FOCUS, &[u8::from(*focused)]),
-        Pending::Input(_, bytes) => write_locked(state, channel, DATA, bytes),
+        Pending::Input(_, bytes, _) => write_locked(state, channel, DATA, bytes),
     }
 }
 
@@ -558,6 +600,39 @@ mod tests {
         );
         assert!(matches!(events[1], ControlEvent::Written { seq: 1, .. }));
         assert!(matches!(events[2], ControlEvent::Written { seq: 2, .. }));
+    }
+
+    #[test]
+    fn 接管确认前排队的按下和松开按顺序写给核心() {
+        let (control, mut core, _) = setup();
+        control.take(80, 24);
+        let (_, _, _) = read_frame(&mut core);
+        control.key_input(1, b"press", KeyAction::Press, "KeyA".into());
+        control.key_input(2, b"release", KeyAction::Release, "KeyA".into());
+        control.on_reply(&attach_reply(3, 5));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"press".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"release".to_vec()));
+    }
+
+    #[test]
+    fn 松键只跟随该写入通道真正发出的按下() {
+        let (control, mut core, _) = setup();
+        control.take(80, 24);
+        let (_, _, _) = read_frame(&mut core);
+        control.key_input(1, b"old press", KeyAction::Press, "KeyA".into());
+        control.release();
+        control.take(80, 24);
+        control.on_reply(&attach_reply(3, 5));
+        assert_eq!(read_frame(&mut core), (5, RESIZE, vec![80, 0, 24, 0]));
+
+        control.key_input(2, b"old release", KeyAction::Release, "KeyA".into());
+        control.key_input(3, b"press", KeyAction::Press, "KeyA".into());
+        control.key_input(4, b"release", KeyAction::Release, "KeyA".into());
+        control.key_input(5, b"repeat release", KeyAction::Release, "KeyA".into());
+        control.input(6, b"barrier");
+        assert_eq!(read_frame(&mut core), (5, DATA, b"press".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"release".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"barrier".to_vec()));
     }
 
     #[test]

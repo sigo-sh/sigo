@@ -89,7 +89,13 @@ export function TerminalObserver({
   const appearance = useAppearance();
   const fontSize = paneFontSize ?? appearance.terminalFontSize;
   const fontFamily = terminalFontFamily(appearance.terminalFont);
-  const { host, viewport, attach, controls: viewportControls } = useTerminalViewport();
+  const hasKeyboardToolbar = Boolean(keyboardToolbar);
+  const {
+    host,
+    viewport,
+    attach,
+    controls: viewportControls,
+  } = useTerminalViewport(hasKeyboardToolbar);
   const connection = useRef<ViewerConnection | null>(null);
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
@@ -299,6 +305,11 @@ export function TerminalObserver({
             <div ref={host} className="terminal-canvas-host" />
           </div>
         </div>
+        {keyboardToolbar && (
+          <nav aria-label="终端工具栏" className="flex h-6 shrink-0 justify-end px-2">
+            {keyboardToolbar}
+          </nav>
+        )}
         {viewportControls}
       </div>
       {!exited && (
@@ -309,7 +320,7 @@ export function TerminalObserver({
           desktop={keyboard.desktop}
           ready={viewing && keyboard.enabled}
           inputActive={keyboard.inputActive}
-          toolbar={keyboardToolbar}
+          hasToolbar={hasKeyboardToolbar}
           onEnter={keyboard.enter}
           onReturn={keyboard.focusOutput}
         />

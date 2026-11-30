@@ -75,6 +75,10 @@ export class InputFlow {
     trace?: number,
     event?: HostInputEvent,
   ) {
+    if (event?.key?.action === "release") {
+      link.sendEvent(event, value);
+      return;
+    }
     // 语义化按键 / 鼠标（SIGO-186）由 Host 编码，渲染端不知道字节数，计一次输入、0 字节。
     const bytes = event ? (link.sendEvent(event, value, trace), 0) : link.send(value, trace);
     if (!event && !bytes) return;
@@ -136,11 +140,25 @@ export class InputFlow {
   }
 
   /**
-   * 视图送来的一段输入：能直接写就写，否则排队并隐式接管。松开（kitty 报事件类型用）不算输入，只在已持有
-   * 输入权时随手送出，不接管、不排队、不动提示。指针派生的输入由调用方保证只在本机持有输入权时送来。
+   * 视图送来的一段输入：能直接写就写，否则排队并隐式接管。松开跟随原按下，不发起接管。
    */
   sendRaw(viewer: ViewerConnection, value: string, keyAt?: number, event?: HostInputEvent): void {
     const { visible, panel, setError, setUndelivered, setNotice } = this.#ports;
+    if (event?.key?.action === "release") {
+      if (viewer.signal.aborted) return;
+      const host = viewer.host;
+      // 松开的归属在 Host 当前写入通道校验；场景锁只拦截新输入。
+      if (host?.canWrite()) {
+        host.sendEvent(event, value);
+      } else if (viewer.visible && visible() && viewer.inputMode?.() !== "blocked") {
+        const code = event.key.code;
+        const last = viewer.pendingInput.findLast(
+          ({ event: pending }) => pending?.key?.code === code && pending.key.action !== "repeat",
+        );
+        if (last?.event?.key?.action === "press") viewer.pendingInput.push({ value, event });
+      }
+      return;
+    }
     if (
       viewer.inputMode?.() === "blocked" ||
       !visible() ||
@@ -148,10 +166,6 @@ export class InputFlow {
       panel()?.closest("[hidden]")
     )
       return;
-    if (event?.key?.action === "release") {
-      if (viewer.host?.canWrite()) this.send(viewer, viewer.host, value, undefined, event);
-      return;
-    }
     if (!event && new TextEncoder().encode(value).byteLength > MAX_TERMINAL_INPUT_BYTES) {
       setError("输入太长，分几次发。");
       return;

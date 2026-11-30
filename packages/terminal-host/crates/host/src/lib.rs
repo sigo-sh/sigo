@@ -259,8 +259,14 @@ impl Observation {
     /// 不产生输出的按键（如 legacy 模式下的松开）报 `written`；事件不合规或还不知道终端状态时报 `unsent`。
     #[napi]
     pub fn key(&self, seq: u32, event: input::KeyEvent) {
-        let bytes = input::key(&event).and_then(|key| core::lock(&self.session).encode_key(&key));
-        self.write_encoded(seq, bytes);
+        let Some(key) = input::key(&event) else {
+            return self.control.refuse(seq);
+        };
+        let bytes = core::lock(&self.session).encode_key(&key);
+        match bytes {
+            Some(bytes) => self.control.key_input(seq, &bytes, key.action, key.code),
+            None => self.control.refuse(seq),
+        }
     }
 
     /// 写一次鼠标上报（SIGO-186），规则同 [`Observation::key`]。

@@ -86,6 +86,27 @@ it("目标队列按 UTF-8 字节与 64 项限流；取消不重放，新的订�
   expect(sent).toHaveLength(64);
 });
 
+it("场景队列只给已入队的按下补松开，并和按下一起提交或取消", () => {
+  const scene = new SpaceSwitch();
+  const request = scene.request("A", "B");
+  const input = new SceneInput(request, new AbortController().signal, vi.fn());
+  const sent: string[] = [];
+  input.hold("a", () => sent.push("按下 A"), "KeyA");
+  input.hold("b", () => sent.push("按下 B"), "KeyB");
+  expect(input.holdRelease("KeyC", () => sent.push("孤立松开"))).toBe(false);
+  expect(input.holdRelease("KeyA", () => sent.push("松开 A"))).toBe(true);
+  expect(input.holdRelease("KeyB", () => sent.push("松开 B"))).toBe(true);
+  input.commit();
+  expect(sent).toEqual(["按下 A", "按下 B", "松开 A", "松开 B"]);
+
+  const canceled = new SceneInput(request, new AbortController().signal, vi.fn());
+  canceled.hold("c", () => sent.push("按下 C"), "KeyC");
+  expect(canceled.holdRelease("KeyC", () => sent.push("松开 C"))).toBe(true);
+  scene.request("A", "D");
+  canceled.commit();
+  expect(sent).toHaveLength(4);
+});
+
 it("缓存候选失效只退回当前请求的准备区，替换后迟到的判定无效", () => {
   const scene = new SpaceSwitch("本机", true);
   const first = scene.request("A", "B");

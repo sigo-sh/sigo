@@ -104,6 +104,10 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       const nextSizing = scene.snapshot().phase === "sizing" && scene.canClaim(spaceId, tabId);
       const lostSizing = sizing && !scene.canClaim(spaceId, tabId);
       sizing = nextSizing;
+      if (next === "blocked" && previous !== next) {
+        viewer.terminal?.cancelComposition();
+        viewer.terminal?.blur();
+      }
       if (lostSizing) {
         viewer.host?.release();
         delete viewer.receipt;
@@ -118,7 +122,6 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         viewer.inputRevision = (viewer.inputRevision ?? 0) + 1;
         if (viewer.pendingInput.length) viewer.sceneUnsent?.();
         for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
-        viewer.terminal?.cancelComposition();
       }
       previous = next;
     });
@@ -332,6 +335,10 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       return;
     }
     if (viewer.signal.aborted) return;
+    if (viewer.visible && !visible) {
+      viewer.terminal?.cancelComposition();
+      viewer.terminal?.blur();
+    }
     if (viewer.visible && !visible && viewer.canClaim?.()) viewer.sceneLost?.();
     viewer.visible = visible;
     if (!visible) {
@@ -389,6 +396,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     applyVisibility,
     applyFont,
     dispose() {
+      viewer.terminal?.cancelComposition();
+      viewer.terminal?.blur();
       controller.abort();
       ports.reportViewers([]);
       clearTimeout(resizeTimer);

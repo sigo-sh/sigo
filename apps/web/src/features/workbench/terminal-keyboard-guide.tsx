@@ -5,7 +5,7 @@ import {
   WEB_TERMINAL_EXIT_CANDIDATES,
   type WebTerminalExit,
 } from "@sigo/keymap";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   Button,
@@ -27,7 +27,7 @@ interface KeyboardGuideProps {
   desktop: boolean;
   ready: boolean;
   inputActive: boolean;
-  toolbar: ReactNode;
+  hasToolbar: boolean;
   onEnter: () => void;
   onReturn: () => void;
 }
@@ -41,18 +41,13 @@ export function TerminalKeyboardGuide({
   desktop,
   ready,
   inputActive,
-  toolbar,
+  hasToolbar,
   onEnter,
   onReturn,
 }: KeyboardGuideProps) {
   const [calibrating, setCalibrating] = useState(false);
   return (
     <>
-      {toolbar && (
-        <nav aria-label="终端工具栏" className="flex shrink-0 justify-end px-2">
-          {toolbar}
-        </nav>
-      )}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line-hair p-2 text-body-sm text-fg-muted">
         <p id={id} className="min-w-0 flex-1">
           {!exitLabel ? (
@@ -64,7 +59,7 @@ export function TerminalKeyboardGuide({
           ) : (
             <>
               按 <Kbd>{TERMINAL_ENTRY}</Kbd> 输入。输入时按 <Kbd>{exitLabel}</Kbd> 返回输出区。
-              {toolbar && (
+              {hasToolbar && (
                 <>
                   按 <Kbd>{TAB_KEY}</Kbd> 可继续访问窗格工具栏。
                 </>
@@ -88,7 +83,16 @@ export function TerminalKeyboardGuide({
           </Button>
         )}
         {inputActive && (
-          <Button type="button" variant="outline" size="small" onClick={onReturn}>
+          <Button
+            type="button"
+            variant="outline"
+            size="small"
+            onMouseDown={(event) => {
+              // 主键按下先保留输入焦点，让 click 能完成返回动作。
+              if (event.button === 0) event.preventDefault();
+            }}
+            onClick={onReturn}
+          >
             返回输出区
           </Button>
         )}

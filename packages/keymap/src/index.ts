@@ -10,7 +10,7 @@ export {
   WEB_TERMINAL_EXIT_CANDIDATES,
   type WebTerminalExit,
 } from "./terminal-focus.ts";
-export { isWebHostKey, matchWebShortcut } from "./web-shortcuts.ts";
+export { isWebHostKey, matchWebShortcut, webKeyboardHost } from "./web-shortcuts.ts";
 
 /** 快捷键所在的应用菜单。`app` 是 macOS 应用菜单（Sigo）。 */
 export type ShortcutMenu = "app" | "view" | "terminal";

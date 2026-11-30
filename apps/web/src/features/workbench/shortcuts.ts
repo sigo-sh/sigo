@@ -24,6 +24,7 @@ export function shortcutActive(id: ShortcutId, desktop: boolean): boolean {
 
 const handlers = new Map<ShortcutId, () => void | false>();
 const consumedKeys = new Map<string, ShortcutId | null>();
+const terminalCompositions = new WeakMap<EventTarget, () => boolean>();
 // 处理器挂上或卸下时通知订阅者：⌘K 里的同名动作只在有处理器时列出（例如单个终端页没有窗格区）。
 const listeners = new Set<() => void>();
 
@@ -41,12 +42,21 @@ function consume(event: KeyboardEvent) {
   event.stopPropagation();
 }
 
+/** 全局捕获层与终端焦点动作共用对应视口的真实组字态。 */
+export function registerTerminalComposition(viewport: HTMLElement, isComposing: () => boolean) {
+  terminalCompositions.set(viewport, isComposing);
+  return () => {
+    terminalCompositions.delete(viewport);
+  };
+}
+
 export function canRunShortcut(event: KeyboardEvent): boolean {
   return (
     !event.defaultPrevented &&
     event.cancelable &&
     !event.isComposing &&
     event.keyCode !== 229 &&
+    !event.composedPath().some((target) => terminalCompositions.get(target)?.()) &&
     !event.getModifierState("AltGraph") &&
     !(event.ctrlKey && event.altKey && Array.from(event.key).length === 1)
   );
