@@ -42,6 +42,7 @@ import { legacyControlKeys } from "./terminal-keys.ts";
 import { terminalPlaceSubtitle, type TerminalLink, type TerminalPlace } from "./terminal-link.ts";
 import { holderLabel, TerminalOtherInput } from "./terminal-other-input.tsx";
 import { TerminalToolsMenu } from "./terminal-tools-menu.tsx";
+import { TerminalViewportScroll } from "./terminal-viewport-scroll.tsx";
 import { viewportSize } from "./terminal-viewport.ts";
 import {
   Button,
@@ -179,6 +180,7 @@ export function TerminalObserver({
   const waiting = useRef<((metrics: GridMetrics) => void) | undefined>(undefined);
   const [ready, setReady] = useState(false);
   const [viewport, setViewport] = useState(initialViewport);
+  const [observedGrid, setObservedGrid] = useState<GridMetrics>();
   const [status, setStatus] = useState<keyof typeof statusLabels>("connecting");
   const [control, setControl] = useState<{
     owner: TerminalControlEvent["owner"];
@@ -571,6 +573,7 @@ export function TerminalObserver({
       setTerminalModes(DEFAULT_TERMINAL_MODES);
       // 用户重连时旧画面留在原生视图里；状态切回 connecting，控制权和发送保持禁用。
       setStatus("connecting");
+      setObservedGrid(undefined);
       setControl(undefined);
       setOperation(undefined);
       try {
@@ -581,6 +584,8 @@ export function TerminalObserver({
             controlChanged(connection, event);
           } else if (event.kind === "resize") {
             await resize(event);
+            if (signal.aborted) return;
+            setObservedGrid(metrics.current);
             sized = true;
           } else if (event.kind === "data") {
             if (!sized) throw new Error("环境尚未发送终端尺寸。");
@@ -792,10 +797,8 @@ export function TerminalObserver({
         {/* 固定 key：横幅、错误条等条件兄弟节点出现时，原生终端不能被 React 重新挂载，否则最后一帧会丢。 */}
         <View key="terminal-frame" style={styles.terminalFrame}>
           <View style={[styles.terminalPane, { backgroundColor: colors.surfaceTerminal }]}>
-            <ScrollView
-              style={[styles.terminalPane, { backgroundColor: colors.surfaceTerminal }]}
-              horizontal
-              nestedScrollEnabled
+            <TerminalViewportScroll
+              grid={status === "observing" && !controlling ? observedGrid : undefined}
               onLayout={({ nativeEvent }) => {
                 bounds.current = nativeEvent.layout;
                 measureGrid();
@@ -831,7 +834,7 @@ export function TerminalObserver({
                   onTextSelection={({ nativeEvent }) => setScreenText(nativeEvent.text)}
                 />
               </ScrollView>
-            </ScrollView>
+            </TerminalViewportScroll>
             {lastFrameAt !== undefined && sendDisabled && (
               // 原生终端是 Metal surface，别对容器加 opacity（会不绘制）；用同色半透明遮罩调暗。
               <View
