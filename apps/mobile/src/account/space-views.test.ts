@@ -143,7 +143,9 @@ describe("spaceTabs", () => {
       {
         id: "tab-tx",
         name: "远端标签",
-        panes: [{ address: "t1", label: "远端 shell", live: true, place: { computer: "MacBook Pro" } }],
+        panes: [
+          { address: "t1", label: "远端 shell", live: true, place: { computer: "MacBook Pro" } },
+        ],
       },
     ]);
   });

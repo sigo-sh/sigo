@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
+import type { TerminalPlace } from "../terminal-link.ts";
 import {
   Callout,
   EmptyState,
@@ -13,7 +14,6 @@ import {
   SettingsRow,
   SkeletonList,
 } from "../ui/index.ts";
-import type { TerminalPlace } from "../terminal-link.ts";
 import { spaceTabs, type SpaceTabView } from "./space-views.ts";
 import { TerminalTile } from "./terminal-tile.tsx";
 

@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
+import type { TerminalPlace } from "../terminal-link.ts";
 import {
   Callout,
   Card,
@@ -16,7 +17,6 @@ import {
   SettingsRow,
   SkeletonList,
 } from "../ui/index.ts";
-import type { TerminalPlace } from "../terminal-link.ts";
 import {
   emptyMachineCores,
   layoutSpace,

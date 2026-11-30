@@ -72,7 +72,7 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 | IOSChanges          | screen=files\|file                             | ios     | 390×844   | dark / light | 0/4               | `sha256:404aa886afaf9057` | —                                                                                                                                                                             | not-started |
 | IOSPaneMap          | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:63d5b34bce77432e` | —                                                                                                                                                                             | not-started |
 | IOSCompose          | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:c7ab5e3015fd1ef7` | —                                                                                                                                                                             | not-started |
-| IOSSpaces           | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:bfd13c5b51e89a26` | `apps/mobile/src/account/space-list.tsx#SpaceList`                                                                                                                            | partial     |
+| IOSSpaces           | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:8e214dc52e79fa69` | `apps/mobile/src/account/space-list.tsx#SpaceList`                                                                                                                            | partial     |
 | IOSSearch           | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:6b305cd642c4d069` | —                                                                                                                                                                             | not-started |
 | IOSSearch           | 默认                                           | ipad    | 390×844   | dark / light | 0/2               | `sha256:6b305cd642c4d069` | `apps/mobile/src/split/sidebar-search-results.tsx#SidebarSearchResults`                                                                                                       | partial     |
 | IOSSettings         | 默认                                           | ios     | 390×844   | dark / light | 0/2               | `sha256:a92ca7c37f5ba6a1` | `apps/mobile/src/settings/settings-screen.tsx#SettingsScreen`                                                                                                                 | implemented |
@@ -108,8 +108,8 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 
 - 返回 Inbox 已存在（窄屏页头在 `sigo.tsx`，iPad 页头在 `split/terminal-detail-header.tsx`；窄屏打开终端后 Inbox / Spaces 用按钮盖回首页）。
 - 真实终端标题已经可得：从 Inbox 打开时用 `InboxEntry.title`（`status.title` → 终端名 → 终端标题 → 地址）；深链 / 冷启动没有标题时保留地址兜底。
-- Space / worktree 副标题不能凭空造：当前只有 `cwd` 的最后一段和电脑名可用，Space 投影依赖 SIGO-201。还原时用 `cwd` 目录名 + 电脑名，或在没有 `cwd` 时写 `地址 · core`，并明确这是目录不是 Space。
-- 窗格计数、标签内窗格切换、窗格地图依赖 SIGO-201 的布局投影；本期不放空按钮，等 SIGO-201 后再接。
+- Space / worktree 副标题不能凭空造：SIGO-201 已合入共享布局投影，但打开终端的路径仍只带 `cwd` 的最后一段和电脑名（Inbox、Space 详情、未在 Space 中的终端都一样）。还原时用 `cwd` 目录名 + 电脑名，或在没有 `cwd` 时写 `地址 · core`，并明确这是目录不是 Space。
+- 窗格计数、标签内窗格切换、窗格地图所需的布局投影已随 SIGO-201 合入（`space-list.tsx` / `space-detail.tsx` 已在用）；终端页头本期不放空按钮，后续再接。
 - 对话切换依赖 ADR-0012 的 conversations context 和 SIGO-142 的展示组件；本期不提供入口，终端页保持单视图。
 - 现有「复制链接」「读取屏幕文字」「滚动终端历史」是已实现能力，应移进「更多」菜单，不删除可访问入口；「地址」「core」可作为菜单里的信息行，不再常驻终端主体。
 
@@ -138,13 +138,13 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 - 现状：`inbox-rows.tsx` 用 `ListItem` 渲染分组行，组名、状态点、标题、问题、耗时和 `entryMeta`（`cwd` 目录名 + 电脑名）已经存在并复用；缺的是画板的摘要卡容器、卡内 1–3 / ⏎ / esc 回复键，以及真实 Space / worktree 映射。等你处理条目现在靠长按打开快速回复。
 - 目标：按决策 0036 每行是摘要卡；等你处理卡直接带回复键且不高亮选项；点卡片进终端，长按看终端末尾；已读、稍后提醒、静音和错误态保持可用，回复按钮不触发整卡导航。
 - 字段口径：状态、标题、问题 / 最后摘要、耗时来自现成 Inbox 投影；Space / worktree 只能用 `cwd` 目录名，core 没有 Space 映射，缺失时诚实留空，不推断。
-- manifest：IOSInbox、AndroidInbox 改 `partial`，补偏差和 `manual:mobile`。
+- manifest：IOSInbox、AndroidInbox 改 `partial`，补偏差和 `manual:verify-mobile`。
 
 ### 终端详情页壳与常驻工具（IOSTerminal）→ SIGO-205
 
 - 现状：窄屏页头是地址标题加 Inbox / Spaces 按钮；终端主体里常驻「终端地址」「core」「复制链接」「读取屏幕文字」「滚动终端历史」。
 - 目标：页头按上一节还原，地址 / core / 复制链接 / 读取屏幕文字 / 历史收纳到「更多」等可发现入口；不删无障碍能力。
-- 依赖：Space / 窗格导航等 SIGO-201；对话视图等 ADR-0012。缺能力时不放无功能入口，在实现票里逐条登记偏差。
+- 依赖：Space / 窗格导航所需的布局投影已随 SIGO-201 合入（`space-list.tsx` / `space-detail.tsx`）；对话视图等 ADR-0012。缺能力时不放无功能入口，在实现票里逐条登记偏差。
 - manifest：IOSTerminal 改 `partial`，页头偏差带 SIGO-205。
 
 ### 胶囊输入栏与按键栏（IOSTerminal）→ SIGO-206
@@ -189,20 +189,20 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 - QuickReply、LockScreen、Pair、NoMachine、Approval、LostControl、Stale、Offline、Settings 以及 iPad 共享路径已有实现和既定偏差；本票只核对了入口和源码哈希，没有新增代码级偏差。
 - LockScreen 的 manifest 入口 `useLiveActivitySync` 只负责推送 token 与登记同步；画板视觉在 `apps/mobile/plugins/live-activity/SigoLiveActivityWidget.swift` 的 `SigoLiveActivityWidget`，对照截图时按 Swift Widget 看，不把同步 hook 当视觉入口。
 - 这些记录的 PNG 同样 pending，不能据 manifest 的 `implemented` 宣称视觉一致。
-- iPad 双栏的 7 条既定偏差保留（SIGO-95）；SIGO-209 负责验证共享组件无回退。
+- iPad 双栏保留 5 条 SIGO-95 既定偏差、2 条 SIGO-201 Spaces 偏差和 1 条 SIGO-205 页头菜单偏差（共 8 条）；SIGO-209 负责验证共享组件无回退。
 
 ## 偏差映射汇总
 
-| 子票                | 范围                                            | manifest 记录                                       |
-| ------------------- | ----------------------------------------------- | --------------------------------------------------- |
-| SIGO-204            | Inbox 摘要卡与卡内回复                          | IOSInbox、AndroidInbox                              |
-| SIGO-205            | 终端详情页壳、页头、工具收纳                    | IOSTerminal（页头偏差）                             |
-| SIGO-206            | 胶囊输入栏与可展开按键栏                        | IOSTerminal（输入偏差）                             |
-| SIGO-207            | 断线保帧、最后画面时间、置灰草稿                | IOSStateReconnect                                   |
-| SIGO-208            | 欢迎页静态示例摘要卡                            | IOSStateEmpty                                       |
-| SIGO-201            | 真实 Space、工作树、标签 / 窗格投影             | IOSSpaces，以及 IOSTerminal 页头的 Space / 窗格缺口 |
-| SIGO-209            | 截图对照、Gallery / axe、可访问性与真实输入验收 | 全部移动记录                                        |
-| SIGO-142 / ADR-0012 | 对话组件与对话数据层                            | IOSChat；本批不扩范围                               |
+| 子票                | 范围                                            | manifest 记录                           |
+| ------------------- | ----------------------------------------------- | --------------------------------------- |
+| SIGO-204            | Inbox 摘要卡与卡内回复                          | IOSInbox、AndroidInbox                  |
+| SIGO-205            | 终端详情页壳、页头、工具收纳                    | IOSTerminal（页头偏差）                 |
+| SIGO-206            | 胶囊输入栏与可展开按键栏                        | IOSTerminal（输入偏差）                 |
+| SIGO-207            | 断线保帧、最后画面时间、置灰草稿                | IOSStateReconnect                       |
+| SIGO-208            | 欢迎页静态示例摘要卡                            | IOSStateEmpty                           |
+| SIGO-201            | 真实 Space、工作树、标签 / 窗格投影             | IOSSpaces；IOSTerminal 页头仍缺窗格指示 |
+| SIGO-209            | 截图对照、Gallery / axe、可访问性与真实输入验收 | 全部移动记录                            |
+| SIGO-142 / ADR-0012 | 对话组件与对话数据层                            | IOSChat；本批不扩范围                   |
 
 ## 后续能力与已有票
 
@@ -228,37 +228,37 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 
 画板 72 张状态 PNG 仍全部 pending，因此**没有任何一行可以记为“一致”**；下表只记录实现截图是否取到、已知偏差和未验证原因。每行展开的对照图在 `.scratch/ticket/SIGO-209/compare/<Board>__<状态>.<主题>.compare.png`，右栏是脚本画的 pending 占位。
 
-| 画板                | 状态              | 平台    | 实现截图 / 对照结论                                          |
-| ------------------- | ----------------- | ------- | ------------------------------------------------------------ |
-| Foundations         | 默认              | ios     | 无页面实现截图；token 层，未对照                             |
-| Foundations         | 默认              | android | 无页面实现截图；未对照                                       |
-| RequestCard         | keys / options    | ios     | mobile Gallery 深/浅已截；未对照（画板 pending）             |
-| DeskStatePanes      | 默认              | ios     | 未取图；未验证                                               |
-| IOSInbox            | handoff=false     | ios     | 深/浅已截（摘要卡 + 卡内键）；未对照                         |
-| IOSInbox            | handoff=true      | ios     | 未触发接力；未验证                                           |
-| IOSQuickReply       | 默认              | ios     | 深/浅已截；未对照                                            |
-| IOSLockScreen       | 默认              | ios     | 无 APNs / 实时活动；未验证                                   |
-| IOSTerminal         | observe / control | ios     | 深/浅各 4 张（含按键栏）；未对照                             |
-| IOSChat             | keys / options    | ios     | mobile Gallery 深/浅已截（ChatThread）；未对照               |
-| IOSQueue            | 默认              | ios     | not-started；未验证                                          |
-| IOSChanges          | 默认              | ios     | not-started；未验证                                          |
-| IOSPaneMap          | 默认              | ios     | not-started；未验证                                          |
-| IOSCompose          | 默认              | ios     | not-started；未验证                                          |
-| IOSSpaces           | 默认              | ios     | 深/浅已截（“我的电脑”列表）；未对照，Space 缺口仍属 SIGO-201 |
-| IOSSearch           | 默认              | ios     | not-started；未验证                                          |
-| IOSSearch           | 默认              | ipad    | iPad 文本输入无法由 Maestro 驱动；未验证                     |
-| IOSSettings         | 默认              | ios     | 深/浅已截；未对照                                            |
-| IOSSettings         | 默认              | android | Android 边界；未验证                                         |
-| IOSPair             | 默认              | ios     | 未取图；未验证                                               |
-| IOSStateEmpty       | 默认              | ios     | 深/浅已截；未对照                                            |
-| IOSStateNoMachine   | 默认              | ios     | 未起“没有电脑”账号；未验证                                   |
-| IOSStateApproval    | 默认              | ios     | 未演练新设备批准；未验证                                     |
-| IOSStateReconnect   | 默认              | ios     | 深/浅已截（断线保帧 + 草稿）；未对照                         |
-| IOSStateLostControl | 默认              | ios     | 未让第二台设备拿走控制；未验证                               |
-| IOSStateStale       | 默认              | ios     | 未构造过期请求；未验证                                       |
-| IOSStateOffline     | 默认              | ios     | 深/浅已截（电脑连不上）；未对照                              |
-| IPadSplit           | 默认              | ipad    | 深/浅已截；未对照。实现 1210×834，画板 1180×820，尺寸不同    |
-| AndroidInbox        | 默认              | android | Android 边界；未验证                                         |
+| 画板                | 状态              | 平台    | 实现截图 / 对照结论                                                                          |
+| ------------------- | ----------------- | ------- | -------------------------------------------------------------------------------------------- |
+| Foundations         | 默认              | ios     | 无页面实现截图；token 层，未对照                                                             |
+| Foundations         | 默认              | android | 无页面实现截图；未对照                                                                       |
+| RequestCard         | keys / options    | ios     | mobile Gallery 深/浅已截；未对照（画板 pending）                                             |
+| DeskStatePanes      | 默认              | ios     | 未取图；未验证                                                                               |
+| IOSInbox            | handoff=false     | ios     | 深/浅已截（摘要卡 + 卡内键）；未对照                                                         |
+| IOSInbox            | handoff=true      | ios     | 未触发接力；未验证                                                                           |
+| IOSQuickReply       | 默认              | ios     | 深/浅已截；未对照                                                                            |
+| IOSLockScreen       | 默认              | ios     | 无 APNs / 实时活动；未验证                                                                   |
+| IOSTerminal         | observe / control | ios     | 深/浅各 4 张（含按键栏）；未对照                                                             |
+| IOSChat             | keys / options    | ios     | mobile Gallery 深/浅已截（ChatThread）；未对照                                               |
+| IOSQueue            | 默认              | ios     | not-started；未验证                                                                          |
+| IOSChanges          | 默认              | ios     | not-started；未验证                                                                          |
+| IOSPaneMap          | 默认              | ios     | not-started；未验证                                                                          |
+| IOSCompose          | 默认              | ios     | not-started；未验证                                                                          |
+| IOSSpaces           | 默认              | ios     | 深/浅已截（合入 SIGO-201 前的“我的电脑”列表）；未对照；合入后列表是 `space-list.tsx`，需重截 |
+| IOSSearch           | 默认              | ios     | not-started；未验证                                                                          |
+| IOSSearch           | 默认              | ipad    | iPad 文本输入无法由 Maestro 驱动；未验证                                                     |
+| IOSSettings         | 默认              | ios     | 深/浅已截；未对照                                                                            |
+| IOSSettings         | 默认              | android | Android 边界；未验证                                                                         |
+| IOSPair             | 默认              | ios     | 未取图；未验证                                                                               |
+| IOSStateEmpty       | 默认              | ios     | 深/浅已截；未对照                                                                            |
+| IOSStateNoMachine   | 默认              | ios     | 未起“没有电脑”账号；未验证                                                                   |
+| IOSStateApproval    | 默认              | ios     | 未演练新设备批准；未验证                                                                     |
+| IOSStateReconnect   | 默认              | ios     | 深/浅已截（断线保帧 + 草稿）；未对照                                                         |
+| IOSStateLostControl | 默认              | ios     | 未让第二台设备拿走控制；未验证                                                               |
+| IOSStateStale       | 默认              | ios     | 未构造过期请求；未验证                                                                       |
+| IOSStateOffline     | 默认              | ios     | 深/浅已截（电脑连不上）；未对照                                                              |
+| IPadSplit           | 默认              | ipad    | 深/浅已截；未对照。实现 1210×834，画板 1180×820，尺寸不同                                    |
+| AndroidInbox        | 默认              | android | Android 边界；未验证                                                                         |
 
 ### Gallery 与可访问性
 

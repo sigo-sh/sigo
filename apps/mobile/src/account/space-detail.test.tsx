@@ -27,7 +27,18 @@ vi.mock("./terminal-tile.tsx", () => ({ TerminalTile: () => null }));
 
 vi.mock("./space-views.ts", () => ({
   spaceTabs: () => [
-    { id: "tab", name: "标签", panes: [{ address: "t1", label: "终端", live: true }] },
+    {
+      id: "tab",
+      name: "标签",
+      panes: [
+        {
+          address: "t1",
+          label: "终端",
+          live: true,
+          place: { folder: "sigo", computer: "MacBook Pro" },
+        },
+      ],
+    },
   ],
 }));
 
@@ -84,6 +95,36 @@ describe("SpaceDetail", () => {
     });
     expect(consumed).toBe(true);
     expect(onBack).toHaveBeenCalledTimes(1);
+    act(() => renderer.unmount());
+  });
+
+  it("打开窗格时把 cwd 目录名和电脑名传给终端页", () => {
+    const onOpenTerminal = vi.fn();
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    act(() =>
+      renderer.render(
+        <SpaceDetail
+          space={space}
+          directory={directory}
+          layout={undefined}
+          loading={false}
+          failed={false}
+          active
+          onRetry={() => undefined}
+          onBack={() => undefined}
+          onOpenTerminal={onOpenTerminal}
+        />,
+      ),
+    );
+    const row = renderer.container.queryAll(
+      (element) => element.props?.testID === "space-pane-t1-0",
+    )[0];
+    act(() => row?.props.onPress?.());
+    expect(onOpenTerminal).toHaveBeenCalledWith(
+      { environmentId: "env-a", coreId: "core-a", address: "t1" },
+      "终端",
+      { folder: "sigo", computer: "MacBook Pro" },
+    );
     act(() => renderer.unmount());
   });
 
