@@ -265,7 +265,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 键面用组件库 KeyCap 的 fill-key 实色底，画板是透明键面。理由：SIGO-206 复用组件库 KeyCap 与 fill-key / fill-key-active 槽，不在终端页另写透明键面；与 TerminalKeyBar.spec.md 的偏差一致。（SIGO-206 · iOS mode=observe / control）
 - 按键栏分页行 44 高并多一个右箭头，按键栏整体 84 高；画板分页只是一排圆点。理由：SIGO-206 把分页做成整行 44pt 的真实按钮，保证触控命中区；与 TerminalKeyBar.spec.md 的偏差一致。（SIGO-206 · iOS mode=observe / control）
 - 横屏且软键盘展开时页头只保留「更多」菜单，终端标题、副标题与返回 Inbox 收起；先收起键盘即可恢复完整页头。理由：SIGO-205 修复横屏 + 键盘下工具不可达时选择只保留「更多」，让读取屏幕文字、历史和复制仍可达；画板没有横屏键盘态。SIGO-209 在 390×844 iPhone 14 模拟器横屏实测确认「更多」可见可点，PTY 尺寸随旋转变化。（SIGO-205 · iOS mode=observe / control）
-- 观察态可横向滚动，但没有画板中的当前横向位置与总列数提示。理由：SIGO-220 从真实横向偏移与终端列数得出提示，沿用现有观察与接管语义。（SIGO-220 · iOS mode=observe / control）
+- 观察宽终端时，右上角迷你视口随横向滚动和尺寸变化更新，列数直接显示在提示旁；底色沿用统一的 surface-float 实色。理由：SIGO-220 读取真实终端列数与原生滚动位置。提示使用实色底提升深浅主题里的可读性；没有横向溢出时隐藏。画板状态 PNG 仍待截。（SIGO-220 · iOS mode=observe / control）
 
 ### iOS · 对话视图（IOSChat）
 
