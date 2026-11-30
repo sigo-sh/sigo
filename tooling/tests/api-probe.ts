@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { readTerminalEvents, terminalDirectorySchema } from "@sigo/terminals/contract";
 
 // 页面发往环境的 `/api/*` 请求，两种传输同一套观察与干预：
 // - 经中继：每个请求是一条端到端加密隧道，Playwright 的 route 拦不到，也读不到明文。这里观察加密前的请求
@@ -164,21 +165,23 @@ export function pageAccessSession(page: Page) {
 }
 
 /** 第二条独立查看流取得同一终端的控制权，用于验证前台失权。 */
-export function takeControlFromOtherViewer(page: Page, address: string) {
-  return page.evaluate(async (address) => {
-    const directory = (await fetch("/api/terminals", {
+export async function takeControlFromOtherViewer(page: Page, address: string) {
+  const body: unknown = await page.evaluate(async () => {
+    const response = await fetch("/api/terminals", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
-    }).then((response) => response.json())) as {
-      environmentId: string;
-      cores: { coreId: string; terminals: { address: string }[] }[];
-    };
-    const core = directory.cores.find((candidate) =>
-      candidate.terminals.some((terminal) => terminal.address === address),
-    );
-    if (!core) throw new Error("隔离 core 中找不到目标终端");
-    const reference = { environmentId: directory.environmentId, coreId: core.coreId, address };
+    });
+    if (!response.ok) throw new Error("读取终端目录失败 " + response.status);
+    return response.json();
+  });
+  const directory = terminalDirectorySchema.parse(body);
+  const core = directory.cores.find((candidate) =>
+    candidate.terminals.some((item) => item.address === address),
+  );
+  if (!core) throw new Error("隔离 core 中找不到目标终端");
+  const reference = { environmentId: directory.environmentId, coreId: core.coreId, address };
+  const reader = await page.evaluateHandle(async (reference) => {
     const controller = new AbortController();
     Reflect.set(window, "stopCompetingViewer", () => controller.abort());
     const response = await fetch("/api/observe", {
@@ -188,28 +191,29 @@ export function takeControlFromOtherViewer(page: Page, address: string) {
       signal: controller.signal,
     });
     if (!response.ok || !response.body) throw new Error("独立查看流失败 " + response.status);
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let pending = "";
+    return response.body.pipeThrough(new TextDecoderStream()).getReader();
+  }, reference);
+  async function* chunks() {
     while (true) {
-      const { value, done } = await reader.read();
-      if (done) throw new Error("独立查看流提前结束");
-      pending += value;
-      const lines = pending.split("\n");
-      pending = lines.pop()!;
-      for (const line of lines) {
-        const event = JSON.parse(line) as { kind: string; streamId: string; generation: string };
-        if (event.kind !== "control") continue;
+      const chunk = await reader.evaluate((source) => source.read());
+      if (chunk.done) return;
+      yield chunk.value;
+    }
+  }
+  try {
+    for await (const event of readTerminalEvents(chunks())) {
+      if (event.kind !== "control") continue;
+      return await page.evaluate(async ({ streamId, generation }) => {
         const result = await fetch("/api/terminal/control", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            streamId: event.streamId,
-            generation: event.generation,
-            grid: { cols: 75, rows: 23 },
-          }),
+          body: JSON.stringify({ streamId, generation, grid: { cols: 75, rows: 23 } }),
         });
         return result.status;
-      }
+      }, event);
     }
-  }, address);
+    throw new Error("独立查看流提前结束");
+  } finally {
+    await reader.dispose();
+  }
 }

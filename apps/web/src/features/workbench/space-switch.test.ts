@@ -149,3 +149,52 @@ it("同一 Space 切标签时只让目标校尺，取消后旧标签恢复，发
   expect(scene.inputMode("工作", "乙")).toBe("open");
   expect(scene.inputMode("工作", "甲")).toBe("blocked");
 });
+
+it("同 Space 连选两个未发布的标签再点回旧标签，两个迟到回执都失效", () => {
+  const scene = new SpaceSwitch("本机", true);
+  const select = vi.fn();
+  scene.registerTabs(() => "甲", select);
+  scene.reset("工作");
+  scene.navigate("工作", "乙");
+  const b = scene.snapshot().request!;
+  scene.beginSizing(b);
+  scene.navigate("工作", "丙");
+  const c = scene.snapshot().request!;
+  expect(scene.publish(b)).toBe(false);
+  scene.beginSizing(c);
+  expect(scene.canClaim("工作", "丙")).toBe(true);
+  expect(scene.canClaim("工作", "乙")).toBe(false);
+  scene.navigate("工作", "甲");
+  expect(scene.publish(c)).toBe(false);
+  expect(select).not.toHaveBeenCalled();
+  expect(scene.inputMode("工作", "甲")).toBe("open");
+});
+
+it("同 Space 已发布的标签失权后，重试须重新确认校尺才能接收输入", () => {
+  const scene = new SpaceSwitch("本机", true);
+  let displayed = "甲";
+  scene.registerTabs(
+    () => displayed,
+    (_space, tab) => {
+      displayed = tab!;
+    },
+  );
+  scene.reset("工作");
+  scene.navigate("工作", "乙");
+  const old = scene.snapshot().request!;
+  scene.publish(old);
+  scene.allowControl(old);
+  scene.fail(old, "目标终端已失去输入权");
+  expect(scene.inputMode("工作", "乙")).toBe("blocked");
+  const retry = scene.request("工作", old.target, old.tabId);
+  expect(scene.snapshot().tryCache).toBe(false);
+  scene.beginSizing(retry);
+  expect(scene.canClaim("工作", "甲")).toBe(false);
+  expect(scene.canClaim("工作", "乙")).toBe(true);
+  scene.finish(old);
+  expect(scene.inputMode("工作", "乙")).toBe("blocked");
+  scene.publish(retry);
+  scene.finish(retry);
+  expect(scene.inputMode("工作", "乙")).toBe("open");
+  expect(scene.inputMode("工作", "甲")).toBe("blocked");
+});
