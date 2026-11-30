@@ -44,7 +44,7 @@ const tab = z.looseObject({ id, name: z.string().nullish(), root: nodeSchema });
 const space = z.looseObject({
   id,
   name: z.string().nullish(),
-  /** 终端实际启动目录（SIGO-197）：目录不可用时其它客户端按它显示自动名称、推断所在检出。 */
+  /** 终端实际启动目录（SIGO-197）：首终端目录不可用时，其它客户端按它显示自动名称、推断所在检出。 */
   folder: z.string().nullish(),
   tabs: z.array(tab),
 });
@@ -149,7 +149,7 @@ type TerminalPlacementSchema = z.ZodDiscriminatedUnion<
   "kind"
 >;
 export const terminalPlacementSchema: TerminalPlacementSchema = z.discriminatedUnion("kind", [
-  // 新 Space 的名字可以不给：不给（或以后清空）就按第一个终端的目录自动命名（SIGO-197）。
+  // 新 Space 的名字可以不给：不给（或以后清空）就按首个终端当前所在的检出/目录自动命名（SIGO-197）。
   // folder 是「＋」时目标机上焦点终端的实际 cwd；不给或不可用时环境退回主目录。
   z.object({ kind: z.literal("space"), name: name.optional(), folder: folder.optional() }),
   z.object({ kind: z.literal("tab"), spaceId: id }),
@@ -230,7 +230,7 @@ type CloseTabIntentSchema = z.ZodObject<{
   kind: z.ZodLiteral<"close-tab">;
   disposition: z.ZodOptional<z.ZodEnum<{ keep: "keep"; end: "end" }>>;
 }>;
-/** 重命名可以清空（SIGO-197）：空名表示恢复按目录自动命名。 */
+/** 重命名可以清空（SIGO-197）：空名表示恢复按首个终端位置自动命名。 */
 const renameName = z.string().trim().max(100);
 
 type RenameIntentSchema = z.ZodObject<{
@@ -388,15 +388,20 @@ export const layoutReceiptSchema: z.ZodObject<{
 
 /**
  * 布局变化流的一条事件（`/api/layout/watch`，NDJSON）：订阅和重连时先给当前快照，之后文档版本变化各给一次。
- * 只带布局本身；仓库投影随下一次读取刷新。
+ * 除布局本身外只带不读 Git 的轻量信息：各 Space 的首终端落点和用户主目录，用于和完整读取一致地起名；
+ * 仓库投影仍随下一次完整读取刷新（ADR-0017）。
  */
 type LayoutStreamEventSchema = z.ZodObject<{
   kind: z.ZodLiteral<"snapshot">;
   snapshot: typeof layoutSnapshotSchema;
+  places: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
+  home: z.ZodOptional<z.ZodString>;
 }>;
 export const layoutStreamEventSchema: LayoutStreamEventSchema = z.object({
   kind: z.literal("snapshot"),
   snapshot: layoutSnapshotSchema,
+  places: z.record(z.string(), z.string().max(4096)).optional(),
+  home: z.string().max(4096).optional(),
 });
 export type LayoutStreamEvent = z.infer<typeof layoutStreamEventSchema>;
 
@@ -424,26 +429,74 @@ export async function* readLayoutEvents(
 
 export interface TerminalSpace {
   spaceId: string;
-  /** Space 展示名；布局里没起名时按第一个终端的目录、再按它在布局里的序号补「Space N」。 */
+  /** Space 展示名；布局里没起名时按首个终端的实际位置、再按它在布局里的序号补「Space N」。 */
   name: string;
 }
 
-/**
- * 自动名称（SIGO-197）：目录的最后一段。Space 的 folder 是首个终端的实际启动目录，
- * 因此空名称显示为目录名或 Git 检出名；显式名称优先。
- */
-export function autoSpaceName(folder: string | null | undefined): string | undefined {
-  const trimmed = folder?.trim();
-  if (!trimmed) return undefined;
-  return trimmed.split(/[\\/]/).findLast(Boolean);
+/** Space 展示名的来源：Git 检出根、首个终端落点和目标机用户主目录。 */
+export interface SpaceNameSources {
+  /** Space 所在检出的根目录；有仓库投影时优先用它，worktree 的目录名才不会被子目录顶替。 */
+  checkoutPath?: string | null | undefined;
+  /** 首个有 cwd 的终端落点；没有仓库时用它，和 Herdr App 的 place 一致。 */
+  place?: string | null | undefined;
+  /** 目标机用户主目录；只用于把主目录显示成 `~`（Herdr App 的 folder_name）。 */
+  home?: string | null | undefined;
 }
 
-/** Space 的展示名：显式名称 > 目录/检出自动名 > 「Space N」（与 Herdr App 的默认命名一致）。 */
+/** 一个文件夹的展示名：最后一段；主目录显示 `~`（与 Herdr App 的 folder_name 一致）。 */
+export function folderName(
+  path: string | null | undefined,
+  home?: string | null,
+): string | undefined {
+  const full = path?.trim();
+  if (!full) return undefined;
+  const trimmed = full.replace(/[\\/]+$/, "");
+  const homePath = home?.trim().replace(/[\\/]+$/, "");
+  if (homePath && trimmed === homePath) return "~";
+  if (!trimmed) return full.slice(0, 1);
+  return trimmed.split(/[\\/]/).findLast(Boolean) ?? trimmed;
+}
+
+/**
+ * Space 的展示名：显式名称 > 检出/首终端落点目录名 > Space folder 目录名 > 「Space N」。
+ * 与 Herdr App 的 `space_name()` 一致：首终端换目录后名称跟着它，而不是停在创建时的 folder。
+ */
 export function spaceDisplayName(
   space: { name?: string | null | undefined; folder?: string | null | undefined },
   index: number,
+  sources?: SpaceNameSources,
 ): string {
-  return space.name?.trim() || autoSpaceName(space.folder) || `Space ${index + 1}`;
+  const path = sources?.checkoutPath || sources?.place || space.folder;
+  return space.name?.trim() || folderName(path, sources?.home) || `Space ${index + 1}`;
+}
+
+/**
+ * Space 的落点：布局顺序里第一个有 cwd 的终端，没有时用 Space 的 folder（首个终端的实际启动目录）。
+ * 仓库投影和展示名共用这一处，名字和分支不会来自两个不同的目录（ADR-0019）。
+ */
+export function spacePlace(
+  space: LayoutDocument["spaces"][number],
+  cwds: ReadonlyMap<string, string>,
+): string | undefined {
+  for (const terminal of paneTerminals(space)) {
+    const cwd = cwds.get(terminal);
+    if (cwd) return cwd;
+  }
+  const folder = space.folder;
+  return typeof folder === "string" && folder.trim() ? folder.trim() : undefined;
+}
+
+/** 一份布局里各 Space 的落点，按 Space id 索引；算不出落点的 Space 不出现。 */
+export function spacePlaces(
+  document: LayoutDocument | null | undefined,
+  cwds: ReadonlyMap<string, string>,
+): Record<string, string> {
+  const places: Record<string, string> = {};
+  for (const space of document?.spaces ?? []) {
+    const place = spacePlace(space, cwds);
+    if (place) places[space.id] = place;
+  }
+  return places;
 }
 
 function containsTerminal(node: LayoutNode, terminal: string): boolean {
@@ -452,6 +505,9 @@ function containsTerminal(node: LayoutNode, terminal: string): boolean {
   return node.type === "block" && node.content?.terminal === terminal;
 }
 
+/** 按 Space 和它在布局里的序号起名；调用方传入与侧栏相同的 `spaceName()`。 */
+export type SpaceNameOf = (space: LayoutDocument["spaces"][number], index: number) => string;
+
 /**
  * 终端所属的 Space：按布局文档顺序取第一个出现的位置。
  * 终端不在任何窗格里（或布局还没读到时）返回 undefined，调用方退回其它副标题。
@@ -459,12 +515,13 @@ function containsTerminal(node: LayoutNode, terminal: string): boolean {
 export function spaceOfTerminal(
   document: LayoutDocument | null | undefined,
   terminal: string,
+  nameOf: SpaceNameOf = spaceDisplayName,
 ): TerminalSpace | undefined {
   if (!terminal) return undefined;
   const spaces = document?.spaces ?? [];
   for (const [index, space] of spaces.entries()) {
     if (space.tabs.some(({ root }) => containsTerminal(root, terminal)))
-      return { spaceId: space.id, name: spaceDisplayName(space, index) };
+      return { spaceId: space.id, name: nameOf(space, index) };
   }
   return undefined;
 }

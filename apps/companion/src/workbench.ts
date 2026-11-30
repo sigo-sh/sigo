@@ -8,7 +8,8 @@ import {
   layoutEditSchema,
   layoutStreamEventSchema,
   layoutTargetSchema,
-  paneTerminals,
+  spacePlace,
+  spacePlaces,
   type LayoutDocument,
   type LayoutSnapshot,
 } from "@sigo/layout/contract";
@@ -102,9 +103,19 @@ function ndjson(event: object): Uint8Array {
   return encoder.encode(JSON.stringify(event) + "\n");
 }
 
-/** 布局流的一条快照事件；只带布局本身，仓库投影随下一次读取刷新。 */
-function layoutEvent(snapshot: LayoutSnapshot): Uint8Array {
-  return ndjson(layoutStreamEventSchema.parse({ kind: "snapshot", snapshot }));
+/** 布局流的一条快照事件；除布局本身外只带不读 Git 的落点和主目录，仓库投影随下一次读取刷新。 */
+function layoutEvent(
+  snapshot: LayoutSnapshot,
+  places: Record<string, string> | undefined,
+): Uint8Array {
+  return ndjson(
+    layoutStreamEventSchema.parse({
+      kind: "snapshot",
+      snapshot,
+      ...(places && { places }),
+      home: homedir(),
+    }),
+  );
 }
 
 /** 流的缓冲上限，和 Node 可写流的默认值一致：超过它就等消费方读走（对应原来的 drain）。 */
@@ -249,9 +260,9 @@ const RECLAIM_TIMEOUT_MS = 10_000;
 const CLOSE_TIMEOUT_MS = 10_000;
 
 /**
- * 各 Space 的仓库投影，按 Space id 索引；没有仓库的 Space 不出现。
+ * 各 Space 的仓库投影和首终端落点，按 Space id 索引；没有仓库的 Space 只出现在 places 里。
  * 每个 Space 取首个有当前目录的终端作为落点，没有时用 Space 的 folder（SIGO-198，与 Herdr App 的 place 一致）；
- * 不再让各窗格投票，关联工作树的 Space 因此能和主检出分开归组。
+ * 不再让各窗格投票，关联工作树的 Space 因此能和主检出分开归组。展示名也用同一份 places（SIGO-195）。
  * 落点都不可用的 Space 记进 `pending`：它可能只是终端退出、目录暂时不可读，不能当成「不在 Git 仓库」，
  * 客户端据此暂不把这一轮归组结果写回共享顺序（SIGO-198 review J4）。
  */
@@ -262,6 +273,7 @@ export async function projectSpaceRepositories(
   signal?: AbortSignal,
 ): Promise<{
   repositories: Record<string, RepositoryProjection>;
+  places: Record<string, string>;
   pending: string[];
 }> {
   const terminals = source.cwds(target.coreId);
@@ -284,26 +296,14 @@ export async function projectSpaceRepositories(
     }),
   );
   const bySpace: Record<string, RepositoryProjection> = {};
+  const places: Record<string, string> = {};
   const pending: string[] = [];
   for (const [spaceId, place, projection] of entries) {
+    if (place) places[spaceId] = place;
     if (projection) bySpace[spaceId] = projection;
     else if (place === undefined) pending.push(spaceId);
   }
-  return { repositories: bySpace, pending };
-}
-
-/** Space 的落点：首个读得到当前目录的终端，没有时用 Space 的 folder（首个终端的实际启动目录）。 */
-function spacePlace(
-  space: LayoutDocument["spaces"][number],
-  terminals: ReadonlyMap<string, string>,
-): string | undefined {
-  for (const terminal of paneTerminals(space)) {
-    const cwd = terminals.get(terminal);
-    if (cwd) return cwd;
-  }
-  // 共享文档的 Space 类型对未知字段是宽松的；folder 运行时是字符串，按外部输入再收窄一次。
-  const folder = space.folder;
-  return typeof folder === "string" && folder.trim() ? folder.trim() : undefined;
+  return { repositories: bySpace, places, pending };
 }
 
 /** 新建终端时工作树被拒的稳定错误码；409 留给布局版本冲突（客户端按 409 读快照重试），这里不用。 */
@@ -454,6 +454,9 @@ async function layout(
           ? {
               ...snapshot,
               repositories: projected.repositories,
+              places: projected.places,
+              // 展示名把主目录显示成 `~`，与 Herdr App 的 folder_name 一致。
+              home: homedir(),
               // 总是带上（含空数组）：客户端据此清掉上一份读取留下的待定落点。
               pendingRepositories: projected.pending,
             }
@@ -603,11 +606,19 @@ async function watchLayoutStream(
     if (failure) sink.error(failure);
     else sink.close();
   }
+  /** 落点只查终端 cwd 表，不跑 Git；仓库投影仍由完整读取刷新。 */
+  const event = (snapshot: LayoutSnapshot) =>
+    layoutEvent(
+      snapshot,
+      options.repositories
+        ? spacePlaces(snapshot.value, options.repositories.cwds(target.data.coreId))
+        : undefined,
+    );
   const stream = new ReadableStream<Uint8Array>(
     {
       start(controller: ReadableStreamDefaultController<Uint8Array>) {
         sink = controller;
-        controller.enqueue(layoutEvent(first));
+        controller.enqueue(event(first));
         signal.addEventListener("abort", () => finish(), { once: true });
       },
       async pull(controller) {
@@ -616,7 +627,7 @@ async function watchLayoutStream(
           const next = await subscription.snapshots.next();
           if (!open) return;
           if (next.done || signal.aborted || !access.active()) return finish();
-          controller.enqueue(layoutEvent(next.value));
+          controller.enqueue(event(next.value));
         } catch {
           finish();
         }

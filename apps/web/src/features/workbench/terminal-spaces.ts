@@ -1,4 +1,5 @@
-import { spaceOfTerminal, type LayoutSnapshot } from "@sigo/layout/contract";
+import { spaceName, type LayoutView } from "@sigo/layout/client";
+import { spaceOfTerminal } from "@sigo/layout/contract";
 import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
 
@@ -22,14 +23,17 @@ type CoreTerminals = { coreId: string; terminals: readonly { address: string }[]
 /** 各 core 的布局投影成「终端 → Space 展示名」；终端不在窗格里时不进映射。 */
 export function terminalSpaceNames(
   cores: readonly CoreTerminals[],
-  layouts: readonly (LayoutSnapshot | undefined)[],
+  layouts: readonly (LayoutView | undefined)[],
 ): Map<string, string> {
   const names = new Map<string, string>();
   cores.forEach(({ coreId, terminals }, index) => {
-    const document = layouts[index]?.value;
-    if (!document) return;
+    const view = layouts[index];
+    if (!view?.value) return;
+    const document = view.value;
     for (const { address } of terminals) {
-      const space = spaceOfTerminal(document, address);
+      const space = spaceOfTerminal(document, address, (item, itemIndex) =>
+        spaceName(item, itemIndex, view),
+      );
       if (space) names.set(terminalSpaceKey(coreId, address), space.name);
     }
   });

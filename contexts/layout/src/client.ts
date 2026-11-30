@@ -6,7 +6,12 @@ import {
 import type { TerminalDirectory } from "@sigo/terminals/contract";
 import { z } from "zod";
 
-import { layoutSnapshotSchema, spaceDisplayName, type LayoutSnapshot } from "./contract.ts";
+import {
+  layoutSnapshotSchema,
+  spaceDisplayName,
+  type LayoutDocument,
+  type LayoutSnapshot,
+} from "./contract.ts";
 
 // 客户端共享的布局投影：读取回复的容错校验、侧栏 Spaces 按电脑和检出归组，以及 `hc machine` 状态文案。
 // Web 与手机用同一份规则，避免各自复制后与 Herdr App 的顺序漂移（SIGO-201）。
@@ -14,26 +19,47 @@ import { layoutSnapshotSchema, spaceDisplayName, type LayoutSnapshot } from "./c
 /**
  * 布局读取的回复：布局快照，加上环境算出的各 Space 仓库投影（按 Space id 索引，ADR-0009）。
  * 没有接入仓库投影的环境（旧版 Companion）不带这一项，Space 行只显示名字。
- * `repositories` 在线上放宽成 unknown 后逐条校验：旧版 Companion 发的投影没有 commonDir/checkout
- * （SIGO-198），不能让一条旧投影把整份布局读取变成硬失败。`pendingRepositories` 是本轮算不出落点的
+ * `repositories` 和 `places` 在线上放宽成 unknown 后逐条校验：旧版 Companion 发的投影没有 commonDir/checkout
+ * （SIGO-198），也不能让一条坏路径把整份布局读取变成硬失败。`pendingRepositories` 是本轮算不出落点的
  * Space（终端已退出且 folder 不可用），侧栏据此暂不写回顺序。
  */
 const layoutViewSchema = layoutSnapshotSchema.extend({
   repositories: z.record(z.string(), z.unknown()).optional(),
+  places: z.record(z.string(), z.unknown()).optional(),
+  home: z.string().max(4096).optional(),
   pendingRepositories: z.array(z.string()).optional(),
 });
 
+function parsePlaces(raw: Record<string, unknown> | undefined): Record<string, string> {
+  const places: Record<string, string> = {};
+  for (const [spaceId, value] of Object.entries(raw ?? {})) {
+    const parsed = z.string().trim().min(1).max(4096).safeParse(value);
+    if (parsed.success) places[spaceId] = parsed.data;
+  }
+  return places;
+}
+
 export interface LayoutView extends LayoutSnapshot {
   repositories?: Record<string, RepositoryProjection>;
+  /** 各 Space 的首终端落点；和 repositories 同一轮计算，用于空名称 Space 的展示名。 */
+  places?: Record<string, string>;
+  /** Companion 用户主目录；只用于把主目录显示成 `~`。 */
+  home?: string;
   pendingRepositories?: string[];
 }
 
 /**
- * 解析布局读取的回复：布局本身必须合法；每条仓库投影单独校验，认不出的丢掉，只影响那一行的分支信息。
+ * 解析布局读取的回复：布局本身必须合法；每条仓库投影和落点单独校验，认不出的丢掉，只影响那一行。
  * 旧版 Companion 的旧形状投影（没有 commonDir/checkout）按此丢弃，不会让改名、关闭等编辑不可用。
  */
 export function parseLayoutView(reply: unknown): LayoutView {
-  const { repositories: raw, pendingRepositories, ...snapshot } = layoutViewSchema.parse(reply);
+  const {
+    repositories: raw,
+    places: rawPlaces,
+    home,
+    pendingRepositories,
+    ...snapshot
+  } = layoutViewSchema.parse(reply);
   const repositories: Record<string, RepositoryProjection> = {};
   for (const [spaceId, value] of Object.entries(raw ?? {})) {
     const parsed = repositoryProjectionSchema.safeParse(value);
@@ -42,8 +68,27 @@ export function parseLayoutView(reply: unknown): LayoutView {
   return {
     ...snapshot,
     ...(raw && { repositories }),
+    ...(rawPlaces && { places: parsePlaces(rawPlaces) }),
+    ...(home && { home }),
     ...(pendingRepositories && { pendingRepositories }),
   };
+}
+
+/**
+ * 一个 Space 在布局视图里的展示名。仓库检出路径优先于首终端落点：worktree 的目录名来自检出根，
+ * 首终端当前可能在它下面的子目录。旧版 Companion 没有 places 时退回 folder，保持向后兼容。
+ */
+export function spaceName(
+  space: LayoutDocument["spaces"][number],
+  index: number,
+  view: Pick<LayoutView, "repositories" | "places" | "home">,
+): string {
+  const repository = view.repositories?.[space.id];
+  return spaceDisplayName(space, index, {
+    checkoutPath: repository?.checkout.path,
+    place: view.places?.[space.id],
+    home: view.home,
+  });
 }
 
 /** 一个 `hc machine` 目标在侧栏里的展示：机器名、连接状态和断开时刻（SIGO-200）。 */
@@ -57,7 +102,7 @@ export interface SpaceMachine {
 export interface ComputerSpace {
   coreId: string;
   spaceId: string;
-  /** Space 名；布局里没起名时按所在 core 内的序号补「Space N」。 */
+  /** Space 名；布局里没起名时按首终端所在检出/目录自动命名，再退回「Space N」。 */
   name: string;
   /** 同名 Space 出现在别的 core 里时附上的 core 展示名，否则为空。 */
   core: string | undefined;
@@ -67,6 +112,12 @@ export interface ComputerSpace {
   repository?: SpaceRepository | undefined;
   /** Space 的启动目录；仓库投影暂时算不出时，工作树入口用它认出 Space 落在哪个检出（SIGO-199 review K4）。 */
   folder?: string | undefined;
+  /**
+   * Git 无法回答时从落点/folder 推断的父检出：worktree 目录已删除，仓库投影为空，
+   * 仍可按 `<repo>/.worktrees/<name>` 或 `<repo>.worktrees/<name>` 归到已有的主检出 Space 下。
+   * 只用于归组，不据此伪造分支（SIGO-195）。
+   */
+  worktreeParent?: string | undefined;
   /** 关联工作树 Space：显示在该仓库第一个主检出 Space 下并缩进（SIGO-198）。 */
   nested: boolean;
 }
@@ -104,30 +155,94 @@ export function spaceRepository(
 
 /** 仓库身份带上目标 core：不同 core（或不同机器）的同路径检出各有独立身份。 */
 function repositoryKey(space: ComputerSpace): string | undefined {
-  return space.repository ? `${space.coreId}\u0000${space.repository.commonDir}` : undefined;
+  return space.repository ? `${space.coreId}\u0000repo:${space.repository.commonDir}` : undefined;
+}
+
+function trimPath(path: string): string {
+  return path.trim().replace(/[\\/]+$/, "");
+}
+
+function pathKey(space: ComputerSpace, path: string): string {
+  return `${space.coreId}\u0000path:${trimPath(path)}`;
+}
+
+/**
+ * Git 回答不了时（worktree 目录已删除、prunable），从路径约定推断父检出：
+ * `repo/.worktrees/name` 和 `repo.worktrees/name` 都是 Sigo/Herdr 常见布局。
+ * 只返回父检出路径；是否真的有对应主 Space 由 groupSpaces 再核对。
+ */
+function inferWorktreeParent(...paths: (string | undefined)[]): string | undefined {
+  for (const raw of paths) {
+    const path = raw?.trim();
+    if (!path) continue;
+    const nested = /^(.*)[\\/]\.worktrees[\\/].+/.exec(path);
+    if (nested?.[1]) return trimPath(nested[1]);
+    const sibling = /^(.*[\\/])?([^\\/]+)\.worktrees[\\/].+/.exec(path);
+    if (sibling?.[2]) {
+      const parent = `${sibling[1] ?? ""}${sibling[2]}`;
+      const trimmed = trimPath(parent);
+      if (trimmed) return trimmed;
+    }
+  }
+  return undefined;
 }
 
 /**
  * 按检出归组（SIGO-198，规则取自 Herdr App 的 `ordered()`）：先按现有顺序放非关联 Space，
  * 每个仓库第一个主检出 Space 后面紧跟该仓库的关联工作树 Space；关联 Space 移出原位。
  * 没有主检出 Space 的仓库不缩进，关联 Space 留在顶层。原有的相对顺序都不变，写回时能收敛。
+ *
+ * 仓库投影为空但路径落在 `.worktrees` 下时，按父子路径归到已有主 Space 下；这是给已删 worktree
+ * 的展示兜底，不补分支数据（SIGO-195）。找不到父 Space 时仍留在顶层。
  */
 export function groupSpaces(rows: readonly ComputerSpace[]): ComputerSpace[] {
-  const entries = rows.map((row) => ({ row, repo: repositoryKey(row) }));
-  const mains = new Set(
-    entries.flatMap(({ row, repo }) => (repo && !row.repository?.linked ? [repo] : [])),
-  );
-  const nested = ({ row, repo }: { row: ComputerSpace; repo: string | undefined }): boolean =>
-    Boolean(repo && row.repository?.linked && mains.has(repo));
+  const entries = rows.map((row) => {
+    const own = row.repository?.path ?? row.folder;
+    const ownKey = own && trimPath(own) ? pathKey(row, own) : undefined;
+    return {
+      row,
+      repo: repositoryKey(row),
+      parentKey: row.worktreeParent ? pathKey(row, row.worktreeParent) : undefined,
+      ownKey,
+    };
+  });
+  // 主 Space 的路径别名：有仓库时用仓库身份，否则用自身路径分组；关联/兜底子行不能当父。
+  const aliases = new Map<string, string>();
+  for (const { row, repo, parentKey, ownKey } of entries) {
+    if (parentKey) continue;
+    if (repo) {
+      if (!row.repository?.linked && row.repository?.path)
+        aliases.set(pathKey(row, row.repository.path), repo);
+    } else if (ownKey) {
+      aliases.set(ownKey, ownKey);
+    }
+  }
+  const grouped = entries.map((entry) => {
+    const group = entry.repo ?? (entry.parentKey ? aliases.get(entry.parentKey) : entry.ownKey);
+    const child = entry.repo
+      ? Boolean(entry.row.repository?.linked)
+      : Boolean(entry.parentKey && group);
+    return {
+      row: entry.row,
+      repo: entry.repo,
+      parentKey: entry.parentKey,
+      ownKey: entry.ownKey,
+      group,
+      child,
+    };
+  });
+  const mains = new Set(grouped.flatMap(({ group, child }) => (group && !child ? [group] : [])));
+  const nested = ({ group, child }: { group: string | undefined; child: boolean }): boolean =>
+    Boolean(child && group && mains.has(group));
   const placed = new Set<string>();
   const out: ComputerSpace[] = [];
-  for (const entry of entries) {
+  for (const entry of grouped) {
     if (nested(entry)) continue;
     out.push({ ...entry.row, nested: false });
-    const { row, repo } = entry;
-    if (!repo || row.repository?.linked || placed.has(repo)) continue;
-    placed.add(repo);
-    for (const kid of entries.filter((child) => nested(child) && child.repo === repo))
+    const { group, child } = entry;
+    if (!group || child || placed.has(group)) continue;
+    placed.add(group);
+    for (const kid of grouped.filter((candidate) => nested(candidate) && candidate.group === group))
       out.push({ ...kid.row, nested: true });
   }
   return out;
@@ -148,27 +263,39 @@ export function computerSpaces(
     seen.add(core.coreId);
     return [{ core, index }];
   });
-  const rows = unique.flatMap(({ core, index: coreIndex }) =>
-    groupSpaces(
-      (layouts[coreIndex]?.value?.spaces ?? []).map((space, index) => ({
-        coreId: core.coreId,
-        spaceId: space.id,
-        name: spaceDisplayName(space, index),
-        core: undefined,
-        machine: core.machine
-          ? {
-              name: core.machine.name,
-              state: core.machine.state,
-              since: core.machine.since,
-              why: core.machine.why,
-            }
-          : undefined,
-        repository: spaceRepository(layouts[coreIndex]?.repositories?.[space.id]),
-        folder: typeof space.folder === "string" && space.folder.trim() ? space.folder : undefined,
-        nested: false,
-      })),
-    ),
-  );
+  const rows = unique.flatMap(({ core, index: coreIndex }) => {
+    const view = layouts[coreIndex];
+    return groupSpaces(
+      (view?.value?.spaces ?? []).map((space, index) => {
+        const repository = spaceRepository(view?.repositories?.[space.id]);
+        const folder =
+          typeof space.folder === "string" && space.folder.trim() ? space.folder : undefined;
+        // 只按首终端当前落点归组：folder 是创建时的目录，终端已经离开时不能拿它冒充现在的位置。
+        // 旧版 Companion 没有 places 时才退回 folder。
+        const place = view?.places?.[space.id];
+        const worktreeParent = repository ? undefined : inferWorktreeParent(place || folder);
+        const row: ComputerSpace = {
+          coreId: core.coreId,
+          spaceId: space.id,
+          name: spaceName(space, index, view ?? {}),
+          core: undefined,
+          machine: core.machine
+            ? {
+                name: core.machine.name,
+                state: core.machine.state,
+                since: core.machine.since,
+                why: core.machine.why,
+              }
+            : undefined,
+          repository,
+          folder,
+          nested: false,
+        };
+        if (worktreeParent) row.worktreeParent = worktreeParent;
+        return row;
+      }),
+    );
+  });
   const coreNames = new Map(
     unique.map(({ core, index }) => [core.coreId, core.name || `core ${index + 1}`]),
   );

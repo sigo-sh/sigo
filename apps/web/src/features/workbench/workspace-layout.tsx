@@ -1,10 +1,6 @@
 import type { RepositoryProjection } from "@sigo/environment/contract";
-import {
-  layoutIds,
-  spaceDisplayName,
-  type LayoutIntent,
-  type LayoutNode,
-} from "@sigo/layout/contract";
+import { spaceName as resolveSpaceName } from "@sigo/layout/client";
+import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
 import type { ControlHolder, InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -181,8 +177,8 @@ function CoreWorkspace({
 
   const spaces = layout.data?.value?.spaces ?? [];
   const space = spaces.find(({ id }) => id === spaceId) ?? spaces[0];
-  // 没起名时的展示名与侧栏 Spaces 一致：按目录/检出自动命名，再退回 Space N、标签 N。
-  const spaceName = space && spaceDisplayName(space, spaces.indexOf(space));
+  // 没起名时的展示名与侧栏 Spaces 一致：按检出/首终端落点自动命名，再退回 Space N、标签 N。
+  const spaceName = space && resolveSpaceName(space, spaces.indexOf(space), layout.data ?? {});
   const requestedPane = selection.paneId;
   const selectedTab =
     space &&

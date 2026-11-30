@@ -107,6 +107,150 @@ describe("computerSpaces", () => {
     ]);
     expect(rows.map(({ name }) => name)).toEqual(["herdbeat", "feat-x", "笔记", "Space 4"]);
   });
+
+  test("空名称优先用首终端落点，不用创建时的 folder（SIGO-195）", () => {
+    const rows = computerSpaces(cores.slice(0, 1), [
+      {
+        version: 1,
+        value: {
+          spaces: [
+            { id: "sp-0", name: "", folder: "/Users/leen", tabs: [] },
+            { id: "sp-1", name: "", folder: "/repos/edgex-web", tabs: [] },
+            { id: "sp-2", name: "", folder: "/repos/herdbeat", tabs: [] },
+          ],
+        },
+        places: {
+          "sp-0": "/repos/edgex-workspace",
+          "sp-1": "/repos/edgeX-core-app",
+          "sp-2": "/Users/leen/repos/github",
+        },
+        home: "/Users/leen",
+      },
+    ]);
+    expect(rows.map(({ name }) => name)).toEqual(["edgex-workspace", "edgeX-core-app", "github"]);
+  });
+
+  test("仓库检出路径优先于首终端落点的子目录；主目录显示 ~", () => {
+    const rows = computerSpaces(cores.slice(0, 1), [
+      {
+        version: 1,
+        value: {
+          spaces: [
+            { id: "sp-0", name: "", folder: "/repos/sigo/apps/web", tabs: [] },
+            { id: "sp-1", name: "", folder: "/Users/leen", tabs: [] },
+          ],
+        },
+        places: { "sp-0": "/repos/sigo/apps/web", "sp-1": "/Users/leen" },
+        repositories: {
+          "sp-0": projection({
+            checkout: {
+              path: "/repos/sigo",
+              branch: "main",
+              head: null,
+              behind: null,
+              linked: false,
+            },
+          }),
+        },
+        home: "/Users/leen",
+      },
+    ]);
+    expect(rows.map(({ name }) => name)).toEqual(["sigo", "~"]);
+  });
+
+  test("已删 worktree 没有仓库投影时按路径归到已有主检出下", () => {
+    const rows = computerSpaces(cores.slice(0, 1), [
+      {
+        version: 1,
+        value: {
+          spaces: [
+            { id: "sp-edgex", name: "", folder: "/repos/edgex-web", tabs: [] },
+            {
+              id: "sp-gone",
+              name: "安全优化",
+              folder: "/repos/edgex-web/.worktrees/gone",
+              tabs: [],
+            },
+            { id: "sp-sigo", name: "", folder: "/repos/sigo", tabs: [] },
+            { id: "sp-sigo-wt", name: "跟单", folder: "/Users/leen", tabs: [] },
+            {
+              id: "sp-moved",
+              name: "~",
+              folder: "/repos/edgex-web/.worktrees/old",
+              tabs: [],
+            },
+            { id: "sp-orphan", name: "无父", folder: "/repos/other/.worktrees/gone", tabs: [] },
+          ],
+        },
+        places: {
+          "sp-edgex": "/repos/edgex-web",
+          "sp-gone": "/repos/edgex-web/.worktrees/gone/apps/web",
+          "sp-sigo": "/repos/sigo",
+          "sp-sigo-wt": "/repos/sigo.worktrees/wt-1/apps/web",
+          // 首终端已经回到 home：不能因为旧 folder 在 worktree 里就继续缩进。
+          "sp-moved": "/Users/leen",
+          "sp-orphan": "/repos/other/.worktrees/gone",
+        },
+        repositories: {
+          "sp-edgex": projection({
+            commonDir: "/repos/edgex-web/.git",
+            checkout: {
+              path: "/repos/edgex-web",
+              branch: "main",
+              head: null,
+              behind: null,
+              linked: false,
+            },
+          }),
+          "sp-sigo": projection({
+            commonDir: "/repos/sigo/.git",
+            checkout: {
+              path: "/repos/sigo",
+              branch: "main",
+              head: null,
+              behind: null,
+              linked: false,
+            },
+          }),
+        },
+      },
+    ]);
+    expect(rows.map(({ spaceId, nested }) => [spaceId, nested])).toEqual([
+      ["sp-edgex", false],
+      ["sp-gone", true],
+      ["sp-sigo", false],
+      ["sp-sigo-wt", true],
+      ["sp-moved", false],
+      ["sp-orphan", false],
+    ]);
+  });
+
+  test("旧版 Companion 没有 places 时退回 folder，不整体失败", () => {
+    const rows = computerSpaces(cores.slice(0, 1), [
+      {
+        version: 1,
+        value: {
+          spaces: [
+            { id: "sp-0", name: "", folder: "/repos/edgex-web", tabs: [] },
+            { id: "sp-1", name: "", folder: "/repos/plain", tabs: [] },
+          ],
+        },
+        repositories: {
+          "sp-0": projection({
+            checkout: {
+              path: "/repos/edgeX-core-app",
+              branch: "main",
+              head: null,
+              behind: null,
+              linked: false,
+            },
+          }),
+        },
+      },
+    ]);
+    // 仓库投影仍能纠正有仓库的 Space；没有 places 的非 Git Space 退回 folder。
+    expect(rows.map(({ name }) => name)).toEqual(["edgeX-core-app", "plain"]);
+  });
 });
 
 describe("spaceRepository", () => {

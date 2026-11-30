@@ -135,6 +135,39 @@ test("旧版 Companion 的仓库投影解析失败只丢那一项，布局读取
   expect(parseLayoutView({ version: 1, value: { spaces: [] } }).repositories).toBeUndefined();
 });
 
+test("落点和主目录逐条校验，坏项只丢自己（SIGO-195）", () => {
+  const view = parseLayoutView({
+    version: 4,
+    value: { spaces: [] },
+    places: { "sp-a": "/repo/a", "sp-b": 42 },
+    home: "/Users/leen",
+  });
+  expect(view.places).toEqual({ "sp-a": "/repo/a" });
+  expect(view.home).toBe("/Users/leen");
+  expect(parseLayoutView({ version: 1, value: { spaces: [] } }).places).toBeUndefined();
+});
+
+test("完整读取和推送替换落点，写入回执沿用上一份", () => {
+  const current = {
+    version: 3,
+    value: { spaces: [{ id: "sp-a", name: "", tabs: [] }] },
+    places: { "sp-a": "/repo/a" },
+    home: "/Users/leen",
+  };
+  // 推送带新落点：直接替换，Space 换目录后名称跟着变。
+  const pushed = mergeLayoutView(current, {
+    version: 4,
+    value: current.value,
+    places: { "sp-a": "/repo/b" },
+    home: "/Users/leen",
+  });
+  expect(pushed.places).toEqual({ "sp-a": "/repo/b" });
+  // 写入回执没有落点：沿用上一份，避免改名后短暂退回 folder。
+  const receipt = mergeLayoutView(pushed, { version: 5, value: current.value });
+  expect(receipt.places).toEqual({ "sp-a": "/repo/b" });
+  expect(receipt.home).toBe("/Users/leen");
+});
+
 test("完整读取把待定落点归一为空，推送快照沿用上一份（SIGO-198 review J6）", () => {
   const projection = {
     commonDir: "/repo/sigo/.git",

@@ -68,6 +68,12 @@ test("落点未知记 pending；已知不在 Git 的 Space 不算 pending", asyn
   layout.spaces[3]!.folder = "/repo/feature";
   const result = await projectSpaceRepositories(repositories, { coreId: "core-1" }, layout);
   expect(Object.keys(result.repositories).sort()).toEqual(["sp-0", "sp-3"]);
+  // 落点与仓库投影同源：非 Git 目录也有落点，算不出落点的 Space 只进 pending。
+  expect(result.places).toEqual({
+    "sp-0": "/repo/main",
+    "sp-2": "/plain",
+    "sp-3": "/repo/feature",
+  });
   expect(result.pending).toEqual(["sp-1"]);
 });
 
@@ -96,6 +102,7 @@ test("同一轮里落在同一目录的 Space 只投影一次（SIGO-195 review 
     document(["t-a", "t-b"]),
   );
   expect(Object.keys(result.repositories)).toEqual(["sp-0", "sp-1"]);
+  expect(result.places).toEqual({ "sp-0": "/repo/main", "sp-1": "/repo/main" });
   expect(calls).toBe(1);
 });
 

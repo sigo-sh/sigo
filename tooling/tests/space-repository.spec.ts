@@ -125,9 +125,12 @@ test("Space 行显示所在检出的分支和 ↓N，切分支、cwd 变化后�
       ).address;
     const inRepo = run("in-repo", repo);
     const inPlain = run("in-plain", plain);
+    const autoShell = run("auto-name", plain);
     await writeSpaces(socket, [
       space("sp-sigo", "sigo", inRepo),
       space("sp-misc", "misc", inPlain),
+      // 空名称的 Space：展示名跟着首终端的实际位置走，不固定在创建时的目录。
+      space("sp-auto", "", autoShell),
     ]);
 
     local = await startLocalEnvironment({ root, coreSocket: socket, env });
@@ -143,8 +146,11 @@ test("Space 行显示所在检出的分支和 ↓N，切分支、cwd 变化后�
     });
     await expect(sigo.locator('[data-slot="space-behind"]')).toHaveText("↓2");
     await expect(sigo.locator('[data-slot="space-behind"]')).toHaveAttribute("title", "落后远端");
-    await expect(sidebar.locator('[data-slot="space-row"]')).toHaveCount(2);
+    await expect(sidebar.locator('[data-slot="space-row"]')).toHaveCount(3);
     await expect(sidebar.locator('[data-slot="worktree-row"]')).toHaveCount(0);
+    // 空名称 Space 先用首终端所在目录命名。
+    const auto = sidebar.locator('[data-slot="space-row"][data-space-id="sp-auto"]');
+    await expect(auto).toContainText("plain");
     // 非 git 目录的 Space：只有名字，不报错。
     const misc = row(sidebar, "misc");
     await expect(misc).toBeVisible();
@@ -163,6 +169,12 @@ test("Space 行显示所在检出的分支和 ↓N，切分支、cwd 变化后�
     // 终端换目录到 berth：misc 行显示 berth 的分支，只有一个工作树时不写数量。
     core("send", inPlain, `cd ${berth}`);
     await expect(misc.locator('[data-slot="space-branch"]')).toHaveText("develop", {
+      timeout: 15_000,
+    });
+    // 空名称的选择跟随首终端：从 plain 换到 Git 检出后，名称从 plain 变成 berth。
+    core("send", autoShell, `cd ${berth}`);
+    await expect(auto).toContainText("berth", { timeout: 15_000 });
+    await expect(auto.locator('[data-slot="space-branch"]')).toHaveText("develop", {
       timeout: 15_000,
     });
 

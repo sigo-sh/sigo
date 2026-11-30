@@ -227,7 +227,7 @@ function placeTerminal(
         ...document.spaces,
         {
           id: spaceId,
-          // 没有显式名称时保留自动命名：folder 供各端按目录/检出显示（SIGO-197）。
+          // 没有显式名称时保留自动命名：folder 只在首终端位置不可用时兜底（SIGO-197）。
           // 实际启动目录未知时省略，不能写空串冒充主目录（SIGO-200 review L11）。
           ...(placement.name?.trim() && { name: placement.name.trim() }),
           ...(cwd ? { folder: cwd } : {}),
