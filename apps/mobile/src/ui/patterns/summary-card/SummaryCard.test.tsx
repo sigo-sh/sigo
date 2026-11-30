@@ -159,6 +159,31 @@ describe("SummaryCard 按 IOSInbox / AndroidInbox 画板", () => {
     act(() => enabled.unmount());
   });
 
+  it("iPad 侧栏选中底按 8pt 和 14pt 排版，选中态和回复键各自可读", () => {
+    const renderer = render(
+      card({
+        variant: "sidebar",
+        selected: true,
+        replyKeys: [{ glyph: "1", label: "发送 1", testID: "reply-key-1", onPress: () => {} }],
+      }),
+      "ios",
+    );
+    const root = renderer.container.children[0];
+    expect(isNode(root) ? root.props.style : undefined).toContainEqual({
+      marginHorizontal: 8,
+      borderRadius: 14,
+      overflow: "visible",
+    });
+    const row = renderer.container.queryAll((element) => element.props.testID === "row")[0];
+    const key = renderer.container.queryAll(
+      (element) => element.props.accessibilityLabel === "发送 1",
+    )[0];
+    expect(row?.props.accessibilityState).toMatchObject({ selected: true });
+    expect(key?.props.accessibilityRole).toBe("button");
+    expect(row ? hasTestId(row, "reply-key-1") : undefined).toBe(false);
+    act(() => renderer.unmount());
+  });
+
   it("没有摘要或时长时只渲染卡片头部", () => {
     expect(layout("ios", card({ request: null, time: "" }))).toEqual([
       "tile",

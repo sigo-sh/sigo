@@ -141,7 +141,7 @@ export function AccountHome({
       onExpired={account.reload}
       spaces={
         confirmingDevice ? (
-          <View style={styles.screen}>
+          <View style={split ? styles.sidebarScreen : styles.screen}>
             <View style={styles.back}>
               <Button size="small" variant="secondary" onPress={() => setConfirmingDevice(false)}>
                 我的电脑
@@ -154,7 +154,7 @@ export function AccountHome({
             />
           </View>
         ) : computer ? (
-          <View style={styles.screen}>
+          <View style={split ? styles.sidebarScreen : styles.screen}>
             <View style={styles.back}>
               <Button size="small" variant="secondary" onPress={() => setComputer(undefined)}>
                 我的电脑
@@ -190,5 +190,6 @@ export function AccountHome({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  sidebarScreen: { flexGrow: 1, flexShrink: 1 },
   back: { flexDirection: "row", paddingHorizontal: 16, paddingBottom: 8 },
 });

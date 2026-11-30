@@ -15,6 +15,7 @@ import {
 import { useMobilePlatform } from "../../../platform/theme/themeState.ts";
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
 import { MIN_HIT_TARGET } from "../../foundation/hitTarget.ts";
+import { RAD } from "../../foundation/radius.ts";
 
 interface SummaryCardReplyKey {
   glyph: string;
@@ -48,7 +49,9 @@ export interface SummaryCardProps {
   replyKeysTestID?: string;
   /** 回复按键下的提示；在跳转区之外。 */
   footer?: ReactNode;
-  /** iPad 侧栏里右栏正在看的条目：accent 淡底。 */
+  /** 侧栏卡共用内缩与圆角，切换选中态时不移动正文。 */
+  variant?: "sidebar";
+  /** 右栏正在看的条目：accent 淡底。 */
   selected?: boolean;
   /** 不可用（如电脑离线）：整卡淡化。 */
   dimmed?: boolean;
@@ -75,6 +78,7 @@ export function SummaryCard({
   replyKeys,
   replyKeysTestID,
   footer,
+  variant,
   selected = false,
   dimmed = false,
   disabled = false,
@@ -95,7 +99,13 @@ export function SummaryCard({
       style={[
         styles.common.card,
         spec.card,
-        { backgroundColor: colors.surfaceCard },
+        variant === "sidebar" && styles.sidebar.card,
+        {
+          backgroundColor:
+            variant === "sidebar" && selected
+              ? (colors.surfaceSidebar ?? colors.surfaceCanvas)
+              : colors.surfaceCard,
+        },
         attention && { borderColor: colors.statusAttentionRing },
         dimmed && styles.common.dimmed,
       ]}
@@ -103,7 +113,11 @@ export function SummaryCard({
       {selected && (
         <View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.accentDim }]}
+          style={[
+            StyleSheet.absoluteFill,
+            variant === "sidebar" && styles.sidebar.selection,
+            { backgroundColor: colors.accentDim },
+          ]}
         />
       )}
       <Pressable
@@ -226,6 +240,10 @@ const styles = {
     },
     wideKey: { flex: 1.2 },
     dimmed: { opacity: 0.55 },
+  }),
+  sidebar: StyleSheet.create({
+    card: { marginHorizontal: 8, borderRadius: RAD.card, overflow: "visible" },
+    selection: { borderRadius: RAD.card },
   }),
   ios: StyleSheet.create({
     card: { borderRadius: 20 },

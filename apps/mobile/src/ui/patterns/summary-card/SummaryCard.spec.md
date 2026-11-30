@@ -9,7 +9,7 @@ Inbox 每行的摘要卡（决策 0036）：状态点、标题、问题或最后
 ## 结构
 
 - 根卡：左右外边距 16、上下 4，1px 透明描边；等你处理时描边换 `status-attention-ring`。圆角 iOS 20 / Android 16，`surface-card` 底，`overflow: hidden`。
-- 选中底：iPad 侧栏里右栏正在看的条目，铺一层 `accent-dim` 覆盖底，不改变正文颜色。
+- 侧栏选中底：在 `surface-sidebar` 上铺 `accent-dim`，保留琥珀细环与原正文颜色。
 - 正文跳转区：`Pressable`，内边距 iOS 14 / Android 16，纵向间距 8；包含头部和请求文本。
 - 头部：行首方块、正文两行。标题行是标题 + 状态点（iOS）+ 耗时；说明行是状态点（Android）+ 标签 + 说明文字。说明行单行截断，时长单行保留宽度，标题行由调用方的 `UnreadTitle` 截断。标题未读用 700，已读用 500。
 - 请求：等你处理时用 `text-callout`（iOS 16/21pt、Android 16/24sp），最多三行、`fg` 色并带「?」前缀；其他状态用 `text-body`，最多两行、`fg-request` 色。
@@ -19,6 +19,8 @@ Inbox 每行的摘要卡（决策 0036）：状态点、标题、问题或最后
 
 - `platform=ios`：圆角 20、内边距 14、头部间距 10，状态点在标题行。
 - `platform=android`：圆角 16、内边距 16、头部间距 12，状态点在说明行。平台取 `useMobilePlatform()`，页面不自己分支。
+
+- `variant=sidebar`：宽窗口侧栏行统一左右内缩 8pt、用 `RAD.card`（14pt）圆角；着色层独立圆角，根卡保留可见溢出。未选中卡仍用 `surface-card`。
 
 ## 状态
 
@@ -49,7 +51,8 @@ Inbox 每行的摘要卡（决策 0036）：状态点、标题、问题或最后
 
 ## Token
 
-- `surface-card`：卡底
+- `surface-card`：常规卡底
+- `surface-sidebar`：侧栏选中层底色；无该 token 的平台沿用 `surface-canvas`
 - `status-attention-ring`：等你处理的细环
 - `accent-dim`：选中底色
 - `fg` / `fg-request` / `fg-subtle`：标题、请求、说明与时长

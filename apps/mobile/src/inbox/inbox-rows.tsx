@@ -40,7 +40,8 @@ export interface RowContext {
   computers: ReadonlyMap<string, { name: string; offline: boolean }>;
   now: number;
   disabled: boolean;
-  /** 宽窗口侧栏里高亮的终端（右栏正在看的那个），卡底用 accent 淡底（线 D Q3）。 */
+  sidebar: boolean;
+  /** 宽窗口侧栏里高亮的终端（右栏正在看的那个）。 */
   selected: TerminalReference | undefined;
   onOpen: (entry: InboxEntry) => void;
   /** 直接打开终端，不再向 core 核对请求（核对会把已处理的请求挡在「这项请求已处理」）。 */
@@ -178,7 +179,11 @@ function EntryRow({
     ...actions.map(({ key, label }) => ({ name: key, label })),
   ];
   return (
-    <SwipeActions actions={actions} testID={`${entryTestId(entry)}-swipe`}>
+    <SwipeActions
+      actions={actions}
+      testID={`${entryTestId(entry)}-swipe`}
+      {...(context.sidebar && { surface: "sidebar" })}
+    >
       <SummaryCard
         attention={entry.group === "attention"}
         leading={<SpaceTile letter={tileLetter(entry)} tone={spaceTileTone(tileName(entry))} />}
@@ -196,6 +201,7 @@ function EntryRow({
         meta={meta}
         dimmed={offline}
         selected={selected}
+        {...(context.sidebar && { variant: "sidebar" })}
         disabled={context.disabled || offline}
         testID={entryTestId(entry)}
         accessibilityLabel={[

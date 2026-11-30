@@ -103,6 +103,7 @@ export function HomeTabs({
       onRetry={retry}
       initialVerification={verification}
       selected={selected}
+      sidebar={split}
       onInlineReply={onInlineReply}
       openTerminal={openTerminal}
       showInSpaces={showInSpaces}
@@ -174,28 +175,30 @@ export function HomeTabs({
             )}
             <View style={searching ? styles.hidden : styles.root}>
               <View style={styles.root}>{inbox}</View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Spaces"
-                accessibilityState={{ expanded: spacesOpen }}
-                testID="sidebar-spaces-toggle"
-                onPress={() => onSpacesOpen(!spacesOpen)}
-                style={[styles.spacesHeader, { borderTopColor: colors.line }]}
-              >
-                <Text className="flex-1 text-title-lg font-semibold text-fg">Spaces</Text>
-                <Icon
-                  accessible={false}
-                  name={spacesOpen ? "chevron-down" : "chevron-up"}
-                  size={14}
-                  color={colors.fgMuted}
-                />
-              </Pressable>
-              {/* iPad 侧栏的 Spaces 独立滚动；手机的安全区由原生标签页提供。 */}
-              <View
-                className="bg-surface-grouped"
-                style={spacesOpen ? styles.docked : styles.hidden}
-              >
-                {spaces}
+              <View testID="sidebar-spaces" style={styles.docked}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Spaces"
+                  accessibilityState={{ expanded: spacesOpen }}
+                  testID="sidebar-spaces-toggle"
+                  onPress={() => onSpacesOpen(!spacesOpen)}
+                  style={[styles.spacesHeader, { borderTopColor: colors.line }]}
+                >
+                  <Text className="flex-1 text-title-lg font-semibold text-fg">Spaces</Text>
+                  <Icon
+                    accessible={false}
+                    name={spacesOpen ? "chevron-down" : "chevron-up"}
+                    size={14}
+                    color={colors.fgMuted}
+                  />
+                </Pressable>
+                {/* iPad 侧栏的 Spaces 独立滚动；手机的安全区由原生标签页提供。 */}
+                <View
+                  className="bg-surface-grouped"
+                  style={spacesOpen ? styles.spacesContent : styles.hidden}
+                >
+                  {spaces}
+                </View>
               </View>
             </View>
           </>
@@ -219,5 +222,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   /** Spaces 停靠底部，最多占侧栏 45%（设计决策）；内容自己滚动。 */
-  docked: { height: "45%" },
+  docked: { maxHeight: "45%", flexShrink: 1 },
+  spacesContent: { flexShrink: 1 },
 });

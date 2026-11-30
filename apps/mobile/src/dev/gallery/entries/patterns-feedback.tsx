@@ -339,10 +339,11 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
         ),
       },
       {
-        label: "无摘要（选中） / 离线",
+        label: "侧栏选中 / 未选中离线",
         render: () => (
           <View>
             <SummaryCard
+              variant="sidebar"
               selected
               leading={<SpaceTile letter="S" tone={3} />}
               title={
@@ -358,6 +359,7 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
               accessibilityLabel={`${SPACE_NAMES[2]}，已完成`}
             />
             <SummaryCard
+              variant="sidebar"
               dimmed
               disabled
               leading={<SpaceTile letter="R" tone={4} />}

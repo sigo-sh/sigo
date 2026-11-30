@@ -223,10 +223,11 @@ export const infraEntries: readonly GalleryEntry[] = [
     component: "SwipeActions",
     states: [
       {
-        label: "左右滑动作",
+        label: "侧栏底色与左右滑动作",
         render: () => (
           <SwipeActions
             testID="gallery-swipe"
+            surface="sidebar"
             actions={[
               {
                 key: "archive",

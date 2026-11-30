@@ -76,6 +76,7 @@ export function InboxScreen({
   onRetry,
   initialVerification,
   selected,
+  sidebar = false,
   onInlineReply,
   openTerminal,
   showInSpaces,
@@ -87,6 +88,7 @@ export function InboxScreen({
   initialVerification?: InboxVerification | undefined;
   /** 宽窗口侧栏里高亮的条目（右栏正在看的终端）。 */
   selected?: TerminalReference | undefined;
+  sidebar?: boolean;
   /** 给出时（宽窗口）长按快速回复交给右栏内联打开，不弹页。 */
   onInlineReply?: ((reply: InlineQuickReply) => void) | undefined;
   /** `title`：点开条目时已知的终端标题；`place`：真实工作目录与电脑名，页头副标题用。 */
@@ -213,6 +215,7 @@ export function InboxScreen({
     computers: view.computers,
     now,
     disabled: verification.verifying,
+    sidebar,
     selected,
     onOpen: open,
     onOpenTerminal: openDirect,
