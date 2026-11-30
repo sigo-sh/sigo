@@ -8,6 +8,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { previewInboxRequest, replyInboxRequest } from "../environment-api.ts";
+import { InboxConnectionChanged } from "../environment/connection.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
 
 /** 回复经中继要核对、发送、重读三次往返；文本粘贴后 core 还要等约 5 秒判断这一轮是否开始。 */
@@ -43,10 +44,20 @@ export function useQuickReply(
   const send = useMutation({
     networkMode: "always",
     retry: false,
-    mutationFn: ({ input, token }: { input: QuickReplyInput; token: symbol }) =>
-      connectionToken() === token
-        ? replyInboxRequest(connection, request, input, AbortSignal.timeout(REPLY_TIMEOUT_MS))
-        : Promise.resolve(undefined),
+    mutationFn: async ({ input, token }: { input: QuickReplyInput; token: symbol }) => {
+      try {
+        return await replyInboxRequest(
+          connection,
+          request,
+          input,
+          AbortSignal.timeout(REPLY_TIMEOUT_MS),
+          () => connectionToken() === token,
+        );
+      } catch (error) {
+        if (error instanceof InboxConnectionChanged) return;
+        throw error;
+      }
+    },
     onSuccess: (result, { token }) => {
       if (!result) return;
       if (result.status !== "sent") setStale(result);

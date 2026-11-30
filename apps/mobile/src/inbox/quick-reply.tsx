@@ -158,7 +158,7 @@ export function QuickReply({
               {entry.title}
             </Text>
             <Text className="text-label text-fg-subtle">
-              {`${computerName} · 等了 ${elapsed(request.blockedAt, now, "long")}`}
+              {`${computerName} · 等了 ${elapsed(request.blockedAt, now)}`}
             </Text>
           </View>
           <Button size="small" variant="secondary" onPress={openCheckedTerminal} disabled={!online}>

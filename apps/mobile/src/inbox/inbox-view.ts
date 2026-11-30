@@ -58,7 +58,7 @@ export function connectionMessage(
   now: number,
 ): string {
   const seen = !computer.online && computer.lastSeenAt ? computer.lastSeenAt.getTime() : null;
-  const since = elapsed(seen ?? failure?.disconnectedAt ?? null, now, "long");
+  const since = elapsed(seen ?? failure?.disconnectedAt ?? null, now);
   const activity = seen !== null ? "最后在线" : "连接断开";
   const time = since === "刚刚" ? `刚刚${activity}。` : since ? `${since}前${activity}。` : "";
   const snapshot = !inbox
@@ -152,17 +152,17 @@ export function effectiveFilter(
  * 等待时长：Inbox 摘要卡在两端都按画板写「4 分钟」。
  * 没有 `status_ms`（core 未给出进入状态的时间）时不显示。
  */
-export function elapsed(since: number | null, now: number, style: "short" | "long"): string {
+export function elapsed(since: number | null, now: number): string {
   if (since === null) return "";
   const minutes = Math.floor(Math.max(0, now - since) / 60_000);
   if (minutes < 1) return "刚刚";
-  const [value, short, long] =
+  const [value, unit] =
     minutes < 60
-      ? [minutes, "m", "分钟"]
+      ? [minutes, "分钟"]
       : minutes < 24 * 60
-        ? [Math.floor(minutes / 60), "h", "小时"]
-        : [Math.floor(minutes / (24 * 60)), "d", "天"];
-  return style === "short" ? `${value}${short}` : `${value} ${long}`;
+        ? [Math.floor(minutes / 60), "小时"]
+        : [Math.floor(minutes / (24 * 60)), "天"];
+  return `${value} ${unit}`;
 }
 
 const KINDS: Record<string, string> = {

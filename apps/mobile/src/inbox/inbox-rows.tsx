@@ -169,7 +169,7 @@ function EntryRow({
   const offline = computer?.offline === true;
   const details = entryMeta(entry, helpers, computer);
   const meta = offline ? `${STATUS_LABEL[entry.group]} · ${details}` : details;
-  const time = offline ? "" : elapsed(entry.since, context.now, "long");
+  const time = offline ? "" : elapsed(entry.since, context.now);
   const selected =
     context.selected !== undefined && sameTerminalReference(context.selected, entry.reference);
   const actions = offline || context.disabled ? [] : markActions(entry, context);
@@ -281,7 +281,7 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
         {entry.title}
       </UnreadTitle>
       <Text className="shrink text-label text-fg-subtle">
-        {offline ? STATUS_LABEL[entry.group] : elapsed(entry.since, context.now, "long")}
+        {offline ? STATUS_LABEL[entry.group] : elapsed(entry.since, context.now)}
       </Text>
     </Pressable>
   );

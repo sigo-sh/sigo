@@ -35,7 +35,7 @@ export function cardKeyLabel(key: QuickReplyKey): string {
 
 /** 「6 分钟前」；不足一分钟写「刚刚」。 */
 export function ago(at: number, now: number): string {
-  const span = elapsed(at, now, "long");
+  const span = elapsed(at, now);
   return span === "刚刚" ? span : `${span}前`;
 }
 

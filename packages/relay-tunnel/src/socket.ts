@@ -60,7 +60,11 @@ export class TunnelSocket {
     return new Uint8Array(frame);
   }
 
-  async send(frame: Uint8Array<ArrayBuffer>, signal: AbortSignal): Promise<void> {
+  async send(
+    frame: Uint8Array<ArrayBuffer>,
+    signal: AbortSignal,
+    beforeSend?: () => void,
+  ): Promise<void> {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(TUNNEL_TIMEOUT_MS)]);
     while (this.socket.bufferedAmount > MAX_TUNNEL_FRAME && !this.closed) {
       timeout.throwIfAborted();
@@ -68,6 +72,7 @@ export class TunnelSocket {
     }
     timeout.throwIfAborted();
     if (this.socket.readyState !== WebSocket.OPEN) throw new Error("The relay connection closed.");
+    beforeSend?.();
     this.socket.send(frame);
   }
 

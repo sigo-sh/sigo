@@ -1,8 +1,11 @@
 import type { InboxRequest, QuickReplyKey, StaleRequest } from "@sigo/terminals/contract";
 
 import type { previewInboxRequest, replyInboxRequest } from "../environment-api.ts";
-import type { EnvironmentConnection } from "../environment/connection.ts";
-import { EnvironmentError } from "../environment/connection.ts";
+import {
+  EnvironmentError,
+  InboxConnectionChanged,
+  type EnvironmentConnection,
+} from "../environment/connection.ts";
 import { AccessRefused } from "../environment/join.ts";
 
 /**
@@ -69,9 +72,10 @@ export async function sendCardReply({
   if (signal.aborted || canSend?.() === false) return { kind: "failed" };
   if (checked.status !== "current") return { kind: "stale", stale: checked };
   try {
-    const result = await send(environment, request, { kind: "key", key }, signal);
+    const result = await send(environment, request, { kind: "key", key }, signal, canSend);
     return result.status === "sent" ? { kind: "sent" } : { kind: "stale", stale: result };
   } catch (error) {
+    if (error instanceof InboxConnectionChanged) return { kind: "failed" };
     // 访问被拒是确定没送出；超时、断线才不知道有没有送达，都不自动重发。
     return isRefused(error) ? { kind: "refused" } : { kind: "unconfirmed" };
   }

@@ -312,7 +312,7 @@ BERTH_SOURCE=/Users/leen/repos/github/berth pnpm audit:design
 | KEYBOARD_BOTTOM_OFFSET                                                                                            | stable       | 通用     | 键盘呼吸位常量                        | 已迁入                                              |
 | FlashList                                                                                                         | stable       | 通用     | @shopify/flash-list                   | 已迁入（接口）                                      |
 | SwipePager                                                                                                        | stable       | 通用     | pager-view / Reanimated               | 已迁入（接口）                                      |
-| SwipeActions                                                                                                      | stable       | 通用     | RNGH ReanimatedSwipeable              | 已迁入（接口）                                      |
+| SwipeActions                                                                                                      | stable       | 通用     | RNGH ReanimatedSwipeable              | 已接入 Inbox（侧栏前景底色与双向滑动）              |
 | PullRefreshControl                                                                                                | stable       | 通用     | 刷新控件                              | 已迁入（接口）                                      |
 | confirm-destructive（useConfirmDestructive）                                                                      | stable       | 通用     | 系统 ActionSheet / Alert              | 已迁入（打开其他链接确认）                          |
 | useCopy                                                                                                           | stable       | 通用     | expo-clipboard                        | 已迁入                                              |
@@ -346,7 +346,7 @@ HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.i
 | ------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | Button `accent` 变体                  | primitives | `accent` / `fg-on-accent`；主 CTA 默认变体                                                                                  | 已迁入                                 |
 | StatusDot / StatusLabel / statusColor | primitives | `status-*` 四槽；取值同 web（attention / active / done / idle）                                                             | 已迁入（Inbox 行、待处理请求页）       |
-| UnreadTitle / unreadLabel             | primitives | 未读 700 + `fg`（两端画板一致）；已读 400 + `fg-muted`                                                                      | 已迁入（Inbox 行）                     |
+| UnreadTitle / unreadLabel             | primitives | 未读 700 + `fg`（两端画板一致）；已读 500 + `fg-muted`                                                                      | 已迁入（Inbox 行）                     |
 | SpaceTile / spaceTileTone             | primitives | `tile-1…4`；iOS 36pt 圆角 10，Android 40dp 圆                                                                               | 已迁入（接口）；页面消费归 stage 3     |
 | KeyCap                                | primitives | `fill-key` / `fill-key-active`，等宽字体                                                                                    | 已迁入（IOSTerminal 按键栏，SIGO-206） |
 | TerminalKeyBar                        | patterns   | 3 页按键、方向控制、独立回车；玻璃胶囊 + `fill-key` 键面；按住重复与修饰锁                                                  | 已迁入（IOSTerminal 输入栏，SIGO-206） |
@@ -694,7 +694,7 @@ HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.i
 | `pnpm lint`                              | 通过：ESLint + 2 项包边界                                                                                                                                                                           |
 | `pnpm types:check` / `pnpm check`        | 通过：根 + 15 workspace；token 检查、mobile 14 文件 / 78 项、web 61 文件 / 201 项、Playwright 9 passed / 2 skipped（桌面与真实 core 加密推送按环境跳过）                                            |
 | 现有界面接线                             | 待处理事项：`Inset` + `Row`（环境地址 / 终端地址）+ `ListEmpty` + `SectionTitle` + `useCopy`；终端视口上方：`Inset` + `Row`（终端 / core）+ 复制终端链接；配对 / 只读 / 接管文案与 ghostty 画布未改 |
-| 未接入                                   | 无会话界面，聊天组合件只验证公开行为；`FlashList` / `SwipePager` / `SwipeActions` / `PullRefreshControl` / 图表暂无产品消费点，只验证公开接口                                                       |
+| 未接入                                   | 无会话界面，聊天组合件只验证公开行为；`FlashList` / `SwipePager` / `PullRefreshControl` / 图表暂无产品消费点，只验证公开接口                                                                        |
 | iOS / Android                            | iOS 原生构建通过（iPhone 17 Pro / iOS 26.5，`--port 8086`，见 `.scratch/sigo-21/ios-build.log` 与截图）；Android 通过 `expo export --platform all` JS bundle，原生上机未覆盖，归 SIGO-22            |
 
 ### SIGO-21 排除项

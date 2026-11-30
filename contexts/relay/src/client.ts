@@ -75,11 +75,13 @@ function readHeaders(bytes: Uint8Array<ArrayBuffer>): TunnelResponseHead {
 /**
  * 经中继向环境发一个 `/api/*` 请求，等到加密响应头后返回；响应体按需逐帧解密。
  * `signal` 管整个请求的生命周期（含读响应体）；握手和每帧空闲各有超时。
+ * `beforeSend` 在发送初始请求帧前同步执行，可抛错拦下已失效的操作。
  */
 export async function requestThroughRelay(
   target: RelayTunnelTarget,
   request: TunnelRequest,
   signal: AbortSignal,
+  beforeSend?: () => void,
 ): Promise<RelayTunnelResponse> {
   if (!isAccountToken(target.credential)) throw new Error("Invalid account token.");
   if (encoder.encode(request.body).byteLength > MAX_RELAY_REQUEST_BODY)
@@ -100,7 +102,7 @@ export async function requestThroughRelay(
       await tunnel.read(handshake),
       encoder.encode(JSON.stringify(request)),
     );
-    await tunnel.send(channel.encrypted, handshake);
+    await tunnel.send(channel.encrypted, handshake, beforeSend);
     const head = readHeaders(await channel.decrypt(await tunnel.read(handshake)));
     async function* body() {
       try {

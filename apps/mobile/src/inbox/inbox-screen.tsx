@@ -5,18 +5,16 @@ import type {
   TerminalReference,
 } from "@sigo/terminals/contract";
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
 import { markInboxEntry } from "../environment-api.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
-import { registerPushAll } from "../push-notifications.ts";
 import type { TerminalPlace } from "../terminal-link.ts";
 import {
   Button,
   Callout,
   EmptyState,
   Inset,
-  SectionTitle,
   SkeletonList,
   useHomeTabBottomInset,
 } from "../ui/index.ts";
@@ -24,7 +22,9 @@ import type { AccountInboxFeed, ComputerInbox } from "./account-inbox-feed.ts";
 import { ComputerUnreachable } from "./computer-unreachable.tsx";
 import { HandoffCard } from "./inbox-handoff.tsx";
 import { InboxHeader } from "./inbox-header.tsx";
-import { FoldedRow, GroupSection, InboxRows, type RowContext } from "./inbox-rows.tsx";
+import { InboxPushRegistration } from "./inbox-push-registration.tsx";
+import type { RowContext } from "./inbox-rows.tsx";
+import { InboxSections } from "./inbox-sections.tsx";
 import {
   accountInboxView,
   connectionMessage,
@@ -109,7 +109,6 @@ export function InboxScreen({
   const [pendingReply, setPendingReply] = useState(
     initialVerification?.reply ? initialVerification : undefined,
   );
-  const [foldedOpen, setFoldedOpen] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
   const now = useNow();
   const verification = useVerification(
@@ -132,31 +131,25 @@ export function InboxScreen({
   }
   const filter = effectiveFilter(chosen, inboxes);
   const view = accountInboxView(inboxes, filter);
-  const [attention, active, done, idle] = view.sections;
   const { handoff } = view;
   const entries =
     view.sections.reduce((count, { rows }) => count + rows.length, 0) + view.snoozed.length;
   const hasEntries = entries > 0 || view.offline.length > 0;
-  const later = view.snoozed.length
-    ? {
-        group: "attention" as const,
-        rows: view.snoozed.map((entry) => ({ entry, helpers: [] })),
-      }
-    : undefined;
-
   function isConnected(reference: TerminalReference): boolean {
     return !!feed.connectionToken(reference.environmentId);
   }
 
   /** 发一次标记；失败时提示，不在本地先改样式（标记以电脑为准）。 */
   function mark(entry: InboxEntry, action: InboxMarkAction, quiet = false) {
-    if (!isConnected(entry.reference)) return;
+    const token = feed.connectionToken(entry.reference.environmentId);
+    if (!token) return;
     setMarkFailed(false);
     markInboxEntry(
       relayConnectionFor(service, entry.reference.environmentId),
       entry,
       action,
       AbortSignal.timeout(15_000),
+      () => feed.connectionToken(entry.reference.environmentId) === token,
     ).catch(() => {
       if (!quiet) setMarkFailed(true);
     });
@@ -335,62 +328,8 @@ export function InboxScreen({
               />
             )}
         </Inset>
-        <View>
-          {[attention, active].map(
-            (section) =>
-              section &&
-              section.rows.length > 0 && (
-                <GroupSection key={section.group} section={section} context={context} />
-              ),
-          )}
-          {(done?.rows.length ?? 0) + (idle?.rows.length ?? 0) + view.snoozed.length > 0 && (
-            <FoldedRow
-              done={done?.rows.length ?? 0}
-              idle={idle?.rows.length ?? 0}
-              snoozed={view.snoozed.length}
-              open={foldedOpen}
-              onToggle={() => setFoldedOpen(!foldedOpen)}
-            />
-          )}
-          {foldedOpen && later && (
-            <GroupSection
-              section={later}
-              label="稍后提醒"
-              testID="inbox-group-snoozed"
-              context={context}
-            />
-          )}
-          {foldedOpen &&
-            [done, idle].map(
-              (section) =>
-                section &&
-                section.rows.length > 0 && (
-                  <GroupSection key={section.group} section={section} context={context} />
-                ),
-            )}
-        </View>
-        {view.offline.map(({ computer, rows, snoozed }) => (
-          <View key={computer.id} testID={`inbox-offline-group-${computer.id}`}>
-            <Inset className="pb-1 pt-3.5">
-              <Text accessibilityRole="header" className="text-body font-semibold text-fg-muted">
-                {`${computer.name} · 失联前的状态`}
-              </Text>
-            </Inset>
-            <InboxRows rows={rows} context={context} />
-            {snoozed.length > 0 && (
-              <GroupSection
-                section={{ group: "attention", rows: snoozed }}
-                label="失联前的稍后提醒"
-                testID={`inbox-offline-snoozed-${computer.id}`}
-                context={context}
-              />
-            )}
-            <Inset>
-              <Text className="text-label text-fg-subtle">恢复连接后可打开终端并操作。</Text>
-            </Inset>
-          </View>
-        ))}
-        <PushRegistration service={service} inboxes={inboxes} />
+        <InboxSections view={view} context={context} />
+        <InboxPushRegistration service={service} inboxes={inboxes} />
       </ScrollView>
       {/* 放在 ScrollView 之外：Modal 在 React 树里仍算 Inbox 列表的子节点，列表的 ScrollView
           会把键盘弹起时的第一次点按拿去收键盘，快速回复里的按钮就收不到。 */}
@@ -453,56 +392,6 @@ function Degraded({
         </Button>
       ))}
     </View>
-  );
-}
-
-/** 为在线的电脑登记加密提醒（每台电脑各自保存这台手机的推送登记）。 */
-function PushRegistration({
-  service,
-  inboxes,
-}: {
-  service: URL;
-  inboxes: readonly ComputerInbox[];
-}) {
-  const [registering, setRegistering] = useState<AbortController>();
-  const [notice, setNotice] = useState("");
-  const targets = inboxes.filter(({ connected }) => connected).map(({ computer }) => computer.id);
-  useEffect(() => () => registering?.abort(), [registering]);
-
-  async function register() {
-    if (registering) return;
-    const controller = new AbortController();
-    setRegistering(controller);
-    setNotice("");
-    try {
-      const enabled = await registerPushAll(service, targets, controller.signal);
-      if (!controller.signal.aborted)
-        setNotice(enabled ? `已为 ${targets.length} 台电脑登记加密提醒。` : "此设备未允许通知。");
-    } catch {
-      if (!controller.signal.aborted) setNotice("无法登记提醒，请检查设备通知设置和网络连接。");
-    } finally {
-      setRegistering(undefined);
-    }
-  }
-
-  return (
-    <Inset className="mt-6 gap-3">
-      <SectionTitle>通知</SectionTitle>
-      <Button
-        size="regular"
-        full
-        loading={!!registering}
-        disabled={!!registering || targets.length === 0}
-        onPress={() => void register()}
-      >
-        登记加密提醒
-      </Button>
-      {notice !== "" && (
-        <Callout tone="accent" testID="inbox-push-notice">
-          {notice}
-        </Callout>
-      )}
-    </Inset>
   );
 }
 
