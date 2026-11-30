@@ -2,7 +2,7 @@ import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { EnvironmentError, sendTerminalCommand } from "./environment-api.ts";
+import { EnvironmentError, sendTerminalCommand, takeTerminalControl } from "./environment-api.ts";
 import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { TerminalObserver } from "./terminal-observer.tsx";
@@ -64,8 +64,8 @@ vi.mock("./terminal-link.ts", () => ({ terminalPlaceSubtitle: () => "place" }));
 vi.mock("./ui/index.ts", async () => {
   const { createElement } = await import("react");
   return {
-    Button: "Button",
-    Callout: "Callout",
+    Button: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
+      createElement("Text", props, children),
     ChatComposer: "ChatComposer",
     createTerminalModeTracker: () => ({
       consume: () => false,
@@ -78,6 +78,8 @@ vi.mock("./ui/index.ts", async () => {
     StatePanel: "StatePanel",
     Tag: ({ children }: { children?: ReactNode }) => createElement("Text", null, children),
     TerminalKeyBar: "TerminalKeyBar",
+    Callout: ({ children, testID }: { children?: ReactNode; testID?: string }) =>
+      createElement("Text", { testID }, children),
   };
 });
 
@@ -91,8 +93,14 @@ type ObserveEvent =
 const STREAM_ID = "11111111-1111-4111-8111-111111111111";
 const GENERATION = "22222222-2222-4222-8222-222222222222";
 
-function controlEvent(): ObserveEvent {
-  return { kind: "control", streamId: STREAM_ID, generation: GENERATION, owner: "self" };
+function controlEvent(owner: "self" | "other" = "self"): ObserveEvent {
+  return {
+    kind: "control",
+    streamId: STREAM_ID,
+    generation: GENERATION,
+    owner,
+    ...(owner === "other" && { holder: { kind: "computer" as const } }),
+  };
 }
 const resizeEvent: ObserveEvent = { kind: "resize", cols: 20, rows: 8 };
 const dataEvent: ObserveEvent = { kind: "data", data: btoa("hello") };
@@ -149,6 +157,9 @@ interface HarnessProps {
   onAccessRequired: (reason?: AccessRefusal) => void;
   reconnectToken?: number;
   initialDraft?: string;
+  tablet?: boolean;
+  onInbox?: () => void;
+  onSpaces?: () => void;
 }
 
 function Harness({
@@ -156,6 +167,9 @@ function Harness({
   onAccessRequired,
   reconnectToken = 0,
   initialDraft = "kept draft",
+  tablet = false,
+  onInbox,
+  onSpaces,
 }: HarnessProps) {
   const [draft, setDraft] = useState(initialDraft);
   const [replyUnconfirmed, setReplyUnconfirmed] = useState(false);
@@ -176,6 +190,9 @@ function Harness({
       onAccessRequired={onAccessRequired}
       onRetry={() => undefined}
       reconnectToken={reconnectToken}
+      tablet={tablet}
+      {...(onInbox && { onInbox })}
+      {...(onSpaces && { onSpaces })}
     />
   );
 }
@@ -199,10 +216,35 @@ async function openTerminal(renderer: Root) {
   await flush();
 }
 
+/** 给终端画布一个可见尺寸，算出 preferredGrid；隐式接管和发送需要它。 */
+function layoutTerminal(renderer: Root) {
+  const scroll = renderer.container.queryAll(
+    (element) => element.type === "ScrollView" && typeof element.props.onLayout === "function",
+  )[0];
+  act(() =>
+    scroll?.props.onLayout?.({
+      nativeEvent: { layout: { x: 0, y: 0, width: 160, height: 128 } },
+    }),
+  );
+}
+
+function header(renderer: Root): TestInstance {
+  const matches = renderer.container.queryAll((element) => element.type === "Header");
+  expect(matches).toHaveLength(1);
+  return matches[0] as TestInstance;
+}
+
+function toolsMenu(renderer: Root): TestInstance {
+  const trailing = header(renderer).props.trailing as TestInstance | undefined;
+  expect(trailing?.type).toBe("ToolsMenu");
+  return trailing as TestInstance;
+}
+
 describe("TerminalObserver 断线保帧", () => {
   beforeEach(() => {
     mounts.count = 0;
     vi.mocked(sendTerminalCommand).mockReset();
+    vi.mocked(takeTerminalControl).mockReset();
     vi.mocked(observeTerminal).mockReset();
   });
 
@@ -303,7 +345,7 @@ describe("TerminalObserver 断线保帧", () => {
     expect(onAccessRequired.mock.calls[0]).toEqual(args);
   });
 
-  it("终端失效且草稿为空时不渲染「草稿已保留」", async () => {
+  it("终端失效且草稿为空时不渲染草稿提示，也不摆可编辑输入栏", async () => {
     vi.mocked(observeTerminal).mockImplementation(async function* () {
       yield* [];
       throw new EnvironmentError(404);
@@ -319,6 +361,9 @@ describe("TerminalObserver 断线保帧", () => {
     expect(
       renderer.container.queryAll((element) => element.props.testID === "terminal-draft-notice"),
     ).toHaveLength(0);
+    expect(
+      renderer.container.queryAll((element) => element.props.testID === "terminal-composer"),
+    ).toHaveLength(0);
   });
 
   it("终端失效时提示条用独立文案，不说「重连后」", async () => {
@@ -333,5 +378,138 @@ describe("TerminalObserver 断线保帧", () => {
     const notice = textOf(byTestID(renderer, "terminal-draft-notice"));
     expect(notice).toContain("这个终端已失效");
     expect(notice).not.toContain("重连后");
+  });
+
+  it("终端失效但有草稿：保留只读草稿，标明已失效、不会重放", async () => {
+    vi.mocked(observeTerminal).mockImplementation(async function* () {
+      yield* [];
+      throw new EnvironmentError(404);
+    });
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    act(() => renderer.render(<Harness environment={environment()} onAccessRequired={vi.fn()} />));
+    await openTerminal(renderer);
+
+    const composer = byTestID(renderer, "terminal-composer");
+    expect(composer.props.value).toBe("kept draft");
+    expect(composer.props.readOnly).toBe(true);
+    expect(composer.props.placeholder).toContain("终端已失效");
+    expect(composer.props.sendLabel).toBe("发送，终端已失效");
+    expect(textOf(byTestID(renderer, "terminal-draft-notice"))).toContain("草稿不会自动重放");
+    act(() => (composer.props.onSend as () => void)());
+    expect(sendTerminalCommand).not.toHaveBeenCalled();
+    act(() => renderer.unmount());
+  });
+
+  it("断线后仍能读取保留的最后画面，已打开的文字面板不被收起", async () => {
+    const stream = new TerminalStream();
+    vi.mocked(observeTerminal).mockImplementation(() => stream.events());
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    act(() => renderer.render(<Harness environment={environment()} onAccessRequired={vi.fn()} />));
+    await openTerminal(renderer);
+    act(() => {
+      stream.push(controlEvent());
+      stream.push(resizeEvent);
+      stream.push(dataEvent);
+    });
+    await flush();
+
+    expect(toolsMenu(renderer).props.canRead).toBe(true);
+    act(() => (toolsMenu(renderer).props.onReadScreen as () => void)());
+    await flush();
+    expect(
+      renderer.container.queryAll((element) => element.props.accessibilityViewIsModal === true),
+    ).toHaveLength(1);
+
+    act(() => stream.end());
+    await flush();
+    // 断线后菜单仍能读屏，面板仍保留，读屏用户可以核对最后画面。
+    expect(toolsMenu(renderer).props.canRead).toBe(true);
+    expect(
+      renderer.container.queryAll((element) => element.props.accessibilityViewIsModal === true),
+    ).toHaveLength(1);
+  });
+
+  it("同一终端重渲染（新的 link 对象）不重建观察流，也不清接管回执", async () => {
+    const stream = new TerminalStream();
+    vi.mocked(observeTerminal).mockImplementation(() => stream.events());
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    const env = environment();
+    act(() => renderer.render(<Harness environment={env} onAccessRequired={vi.fn()} />));
+    await openTerminal(renderer);
+    layoutTerminal(renderer);
+    act(() => {
+      stream.push(controlEvent());
+      stream.push(resizeEvent);
+      stream.push(dataEvent);
+    });
+    await flush();
+    expect(vi.mocked(observeTerminal).mock.calls).toHaveLength(1);
+
+    act(() =>
+      renderer.render(
+        <Harness environment={env} onAccessRequired={vi.fn()} initialDraft="typed" />,
+      ),
+    );
+    await flush();
+
+    expect(vi.mocked(observeTerminal).mock.calls).toHaveLength(1);
+    expect(mounts.count).toBe(1);
+    // 仍是可写状态：接管回执没被清掉，不用重新接管。
+    expect(byTestID(renderer, "terminal-composer").props.sendLabel).toBe("发送");
+  });
+
+  it("按键触发的接管失败丢掉排队草稿，后续控制事件不会补发", async () => {
+    const stream = new TerminalStream();
+    vi.mocked(observeTerminal).mockImplementation(() => stream.events());
+    vi.mocked(takeTerminalControl).mockRejectedValue(new EnvironmentError(409));
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    act(() => renderer.render(<Harness environment={environment()} onAccessRequired={vi.fn()} />));
+    await openTerminal(renderer);
+    layoutTerminal(renderer);
+    act(() => {
+      stream.push(controlEvent("other"));
+      stream.push(resizeEvent);
+      stream.push(dataEvent);
+    });
+    await flush();
+
+    const composer = byTestID(renderer, "terminal-composer");
+    act(() => (composer.props.onSend as () => void)());
+    await flush();
+    expect(takeTerminalControl).toHaveBeenCalledTimes(1);
+    expect(sendTerminalCommand).not.toHaveBeenCalled();
+
+    // 下一个控制事件不该重新接管、把草稿补发出去。
+    act(() => stream.push(controlEvent("other")));
+    await flush();
+    expect(takeTerminalControl).toHaveBeenCalledTimes(1);
+    expect(sendTerminalCommand).not.toHaveBeenCalled();
+  });
+
+  it("手机页头返回 Inbox，iPad 双栏不显示返回键", async () => {
+    vi.mocked(observeTerminal).mockImplementation(async function* () {
+      yield* [];
+    });
+    const onInbox = vi.fn();
+    const phone = createRoot({ textComponentTypes: ["Text"] });
+    act(() =>
+      phone.render(
+        <Harness environment={environment()} onAccessRequired={vi.fn()} onInbox={onInbox} />,
+      ),
+    );
+    expect(header(phone).props.layout).toBe("phone");
+    act(() => (header(phone).props.onBack as () => void)());
+    expect(onInbox).toHaveBeenCalledTimes(1);
+    act(() => phone.unmount());
+
+    const tablet = createRoot({ textComponentTypes: ["Text"] });
+    act(() =>
+      tablet.render(
+        <Harness environment={environment()} onAccessRequired={vi.fn()} tablet onInbox={onInbox} />,
+      ),
+    );
+    expect(header(tablet).props.layout).toBe("tablet");
+    expect(header(tablet).props.onBack).toBeUndefined();
+    act(() => tablet.unmount());
   });
 });

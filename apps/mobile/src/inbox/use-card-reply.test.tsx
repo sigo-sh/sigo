@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { replyInboxRequest } from "../environment-api.ts";
 import type { EnvironmentConnection } from "../environment/connection.ts";
+import { AccessRefused } from "../environment/join.ts";
 import { useCardReply, type CardReply, type CardReplyOptions } from "./use-card-reply.ts";
 
 vi.mock("../environment-api.ts", () => ({
@@ -172,6 +173,24 @@ describe("useCardReply", () => {
       await vi.advanceTimersByTimeAsync(50);
     });
     expect(latest?.state).toEqual({ kind: "unconfirmed" });
+    expect(latest?.sending).toBeUndefined();
+    act(() => renderer.unmount());
+  });
+
+  it("撤权报 refused：键解锁，留给「回到 Spaces」而不是让用户核对重复", async () => {
+    const options: CardReplyOptions = {
+      connection: ENVIRONMENT,
+      preview: async () => {
+        throw new AccessRefused("device_revoked");
+      },
+      send: async () => SENT,
+    };
+    const renderer = render(ENTRY, options);
+    await act(async () => {
+      latest?.reply("1");
+      await flush();
+    });
+    expect(latest?.state).toEqual({ kind: "refused" });
     expect(latest?.sending).toBeUndefined();
     act(() => renderer.unmount());
   });

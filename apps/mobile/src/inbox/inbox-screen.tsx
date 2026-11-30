@@ -1,16 +1,13 @@
-import type { InboxTarget } from "@sigo/notifications/contract";
 import type {
   InboxEntry,
   InboxMarkAction,
   InboxRequest,
   TerminalReference,
 } from "@sigo/terminals/contract";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import { refusalMessages } from "../account/computer-screen.tsx";
-import { EnvironmentError, markInboxEntry, openInboxItem } from "../environment-api.ts";
-import { AccessRefused } from "../environment/join.ts";
+import { markInboxEntry } from "../environment-api.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
 import { registerPushAll } from "../push-notifications.ts";
 import type { TerminalPlace } from "../terminal-link.ts";
@@ -31,37 +28,16 @@ import {
   isOffline,
 } from "./inbox-view.ts";
 import { QuickReply } from "./quick-reply.tsx";
+import { useVerification, type InboxVerification } from "./use-inbox-verification.ts";
+
+export { useVerification, type InboxVerification } from "./use-inbox-verification.ts";
 
 // 手机 Inbox 标签（IOSInbox / AndroidInbox）：账号下所有电脑的条目合并成四色分组，顶部按电脑筛选；
 // 离线电脑的条目保留并标为离线。点按推送或 blocked 条目时先向那台电脑核对请求，仍有效才进终端。
 // 已读、稍后提醒存在各自那台电脑上（Inbox 标记），所有受信设备一致；这里只发标记，结果经 Inbox 流回来。
 
-const messages = {
-  handled: "这项请求已处理。",
-  superseded: "这项请求已被新请求替代。",
-  unverifiable: "无法核对原请求的身份。请从 Inbox 打开终端确认。",
-  terminal_unavailable: "原终端已结束或失效。",
-  core_unavailable: "暂时无法连接此 core，请重试。",
-};
-
-/**
- * 要核对的请求：点按推送带来的，或点开的 blocked 条目。带 `reply` 时不进终端，而是打开这项请求的
- * 快速回复页（锁屏动作过期或结果未知、Android 12 以下进 App 确认按键）。
- */
-export interface InboxVerification {
-  environmentId: string;
-  target: InboxTarget;
-  reply?: InboxRequest;
-}
-
 function sameTerminal(a: TerminalReference, b: TerminalReference) {
   return a.environmentId === b.environmentId && a.coreId === b.coreId && a.address === b.address;
-}
-
-function verificationFailure(error: unknown) {
-  if (error instanceof AccessRefused) return refusalMessages[error.reason];
-  if (error instanceof EnvironmentError && error.status === 404) return "此提醒已失效。";
-  return "暂时无法核对这项请求，请重试。";
 }
 
 /**
@@ -84,45 +60,6 @@ export function useNow(): number {
     return () => clearInterval(timer);
   }, []);
   return now;
-}
-
-/** 核对请求：仍有效就打开终端，否则说明原因。 */
-function useVerification(
-  service: URL,
-  initial: InboxVerification | undefined,
-  openTerminal: (reference: TerminalReference) => void,
-) {
-  const [verifying, setVerifying] = useState(initial);
-  const [notice, setNotice] = useState<{ text: string; failed: boolean }>();
-  const navigate = useEffectEvent(openTerminal);
-  useEffect(() => {
-    if (!verifying) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    openInboxItem(relayConnectionFor(service, verifying.environmentId), verifying.target, signal)
-      .then(
-        (result) => {
-          if (signal.aborted) return;
-          if (result.status === "current") navigate(result.reference);
-          else setNotice({ text: messages[result.status], failed: false });
-        },
-        (error: unknown) => {
-          if (!signal.aborted) setNotice({ text: verificationFailure(error), failed: true });
-        },
-      )
-      .finally(() => {
-        if (!signal.aborted) setVerifying(undefined);
-      });
-    return () => controller.abort();
-  }, [service, verifying]);
-  return {
-    verifying: verifying !== undefined,
-    notice,
-    verify(next: InboxVerification) {
-      setNotice(undefined);
-      setVerifying(next);
-    },
-  };
 }
 
 export function InboxScreen({
@@ -225,16 +162,25 @@ export function InboxScreen({
   function open(entry: InboxEntry) {
     // 点开即已读；记不下也照常打开，下次打开再记。
     if (!entry.mark.read) mark(entry, "read", true);
-    if (entry.state !== "blocked")
+    if (entry.state !== "blocked") {
+      // 用户已经改看别的终端：取消在途核对，迟到的结果不能再切走导航（SIGO-202 A5）。
+      verification.cancel();
       return openTerminal(entry.reference, entry.title, placeOf(entry));
+    }
     verification.verify({
       environmentId: entry.reference.environmentId,
       target: entry.request ? { request: entry.request } : { terminal: entry.reference },
     });
   }
 
+  function openDirect(entry: InboxEntry) {
+    verification.cancel();
+    openTerminal(entry.reference, entry.title, placeOf(entry));
+  }
+
   function quickReply(entry: InboxEntry) {
     if (!entry.request) return;
+    verification.cancel();
     if (!onInlineReply) return setReplying({ entry, request: entry.request });
     const computer = view.computers.get(entry.reference.environmentId);
     onInlineReply({
@@ -247,6 +193,12 @@ export function InboxScreen({
     });
   }
 
+  function showEntryInSpaces(entry: InboxEntry) {
+    verification.cancel();
+    const computer = view.computers.get(entry.reference.environmentId);
+    showInSpaces({ id: entry.reference.environmentId, name: computer?.name ?? "" });
+  }
+
   const context: RowContext = {
     service,
     computers: view.computers,
@@ -254,9 +206,10 @@ export function InboxScreen({
     disabled: verification.verifying,
     selected,
     onOpen: open,
-    onOpenTerminal: (entry) => openTerminal(entry.reference, entry.title, placeOf(entry)),
+    onOpenTerminal: openDirect,
     onMark: mark,
     onQuickReply: quickReply,
+    onShowInSpaces: showEntryInSpaces,
   };
   const replyComputer = replying && view.computers.get(replying.entry.reference.environmentId);
   const waiting = entries === 0 && view.degraded.length === 0 && view.loading > 0;

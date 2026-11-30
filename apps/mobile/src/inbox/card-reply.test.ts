@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import type { previewInboxRequest, replyInboxRequest } from "../environment-api.ts";
 import type { EnvironmentConnection } from "../environment/connection.ts";
-import { sendCardReply } from "./card-reply.ts";
+import { EnvironmentError } from "../environment/connection.ts";
+import { AccessRefused } from "../environment/join.ts";
+import { replyNoticeAction, sendCardReply } from "./card-reply.ts";
 
 const REQUEST: InboxRequest = {
   reference: { environmentId: "env", coreId: "core", address: "t1" },
@@ -130,5 +132,52 @@ describe("卡内回复先核对再发送", () => {
       },
     });
     expect(outcome).toEqual({ kind: "unconfirmed" });
+  });
+
+  it.each([
+    ["AccessRefused", () => new AccessRefused("device_revoked")],
+    ["401", () => new EnvironmentError(401)],
+    ["403", () => new EnvironmentError(403)],
+  ])("发送阶段 %s：报 refused（确定没发送），不说结果未知", async (_label, failure) => {
+    const calls: unknown[] = [];
+    const outcome = await sendCardReply({
+      environment: ENVIRONMENT,
+      request: REQUEST,
+      key: "enter",
+      signal: signal(),
+      preview: previewOf(CURRENT),
+      send: async () => {
+        calls.push("sent");
+        throw failure();
+      },
+    });
+    expect(outcome).toEqual({ kind: "refused" });
+    expect(calls).toEqual(["sent"]);
+  });
+
+  it.each([
+    ["AccessRefused", () => new AccessRefused("not_in_account")],
+    ["401", () => new EnvironmentError(401)],
+  ])("核对阶段 %s：报 refused，不降级成网络失败", async (_label, failure) => {
+    const calls: unknown[] = [];
+    const outcome = await sendCardReply({
+      environment: ENVIRONMENT,
+      request: REQUEST,
+      key: "1",
+      signal: signal(),
+      preview: async () => {
+        throw failure();
+      },
+      send: sendOf({ status: "sent", agent: null }, calls),
+    });
+    expect(outcome).toEqual({ kind: "refused" });
+    expect(calls).toEqual([]);
+  });
+
+  it("核对进行中不给提示条动作，结束后恢复", () => {
+    const onPress = () => undefined;
+    const action = { label: "打开终端", onPress };
+    expect(replyNoticeAction(true, action)).toBeUndefined();
+    expect(replyNoticeAction(false, action)).toBe(action);
   });
 });

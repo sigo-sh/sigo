@@ -25,6 +25,7 @@ import {
   useListItemInsets,
   type SwipeAction,
 } from "../ui/index.ts";
+import { replyNoticeAction } from "./card-reply.ts";
 import { elapsed, entryMeta, kindLabel, tileLetter, tileName } from "./inbox-view.ts";
 import { CARD_REPLY_KEYS, cardKeyLabel, keyGlyph, staleCopy } from "./quick-reply-view.ts";
 import { useCardReply } from "./use-card-reply.ts";
@@ -54,6 +55,8 @@ export interface RowContext {
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
   /** 长按等你处理的请求：打开快速回复看终端末尾。 */
   onQuickReply: (entry: InboxEntry) => void;
+  /** 访问已失效时去 Spaces 重新打开这台电脑。 */
+  onShowInSpaces: (entry: InboxEntry) => void;
 }
 
 /** 条目可做的无害标记：没读过的可标已读，等你处理且没在稍后提醒中的可 1 小时后提醒。 */
@@ -139,25 +142,29 @@ function ReplyNotice({
   reply: ReturnType<typeof useCardReply>;
 }) {
   if (reply.state.kind === "idle" || reply.state.kind === "checking") return null;
+  const action = (label: string, onPress: () => void) =>
+    replyNoticeAction(context.disabled, { label, onPress });
   if (reply.state.kind === "sent") {
+    const next = action("打开终端", () => context.onOpenTerminal(entry));
     return (
       <Callout
         tone="accent"
         alert
         testID={`${entryTestId(entry)}-sent`}
-        action={{ label: "打开终端", onPress: () => context.onOpenTerminal(entry) }}
+        {...(next && { action: next })}
       >
         已发送，等待终端更新。
       </Callout>
     );
   }
   if (reply.state.kind === "stale") {
+    const next = action("看详情", () => context.onQuickReply(entry));
     return (
       <Callout
         tone="warning"
         alert
         testID={`${entryTestId(entry)}-stale`}
-        action={{ label: "看详情", onPress: () => context.onQuickReply(entry) }}
+        {...(next && { action: next })}
       >
         {`${staleCopy(reply.state.stale, null).title}，没有发送回复。`}
       </Callout>
@@ -170,19 +177,31 @@ function ReplyNotice({
       </Callout>
     );
   }
-  if (reply.state.kind === "unconfirmed") {
+  if (reply.state.kind === "refused") {
+    // 401 / 撤权是确定没发送：不能提示「可能已送达」，直接说明访问已失效并给回 Spaces 的出口。
+    const next = action("回到 Spaces", () => context.onShowInSpaces(entry));
     return (
       <Callout
-        tone="warning"
+        tone="destructive"
         alert
-        testID={`${entryTestId(entry)}-unconfirmed`}
-        action={{ label: "打开终端", onPress: () => context.onOpenTerminal(entry) }}
+        testID={`${entryTestId(entry)}-refused`}
+        {...(next && { action: next })}
       >
-        没能确认是否送达。请打开终端核对，再决定要不要重发。
+        未发送：访问已失效。请回到 Spaces 重新打开这台电脑。
       </Callout>
     );
   }
-  return null;
+  const next = action("打开终端", () => context.onOpenTerminal(entry));
+  return (
+    <Callout
+      tone="warning"
+      alert
+      testID={`${entryTestId(entry)}-unconfirmed`}
+      {...(next && { action: next })}
+    >
+      没能确认是否送达。请打开终端核对，再决定要不要重发。
+    </Callout>
+  );
 }
 
 function EntryRow({

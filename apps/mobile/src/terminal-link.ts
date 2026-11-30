@@ -78,3 +78,14 @@ export function openTerminalLink(
   if (target.kind !== "terminal") return;
   return terminalLink(service, remote[0], target.reference);
 }
+
+/**
+ * 重开同一个终端时复用现有 link 对象：观察流按 href 认终端，新对象会让终端页重建观察流、
+ * 清掉接管回执和进行中的发送（SIGO-202 A3）。href 不同才换成新对象。
+ */
+export function reuseTerminalLink(
+  current: TerminalLink | undefined,
+  next: TerminalLink | undefined,
+): TerminalLink | undefined {
+  return current?.href === next?.href ? current : next;
+}

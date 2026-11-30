@@ -4,7 +4,6 @@ import { getLastNotificationResponse } from "expo-notifications";
 import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
-  BackHandler,
   KeyboardAvoidingView,
   Linking,
   StyleSheet,
@@ -36,6 +35,7 @@ import { isInboxLink } from "./inbox/inbox-link.ts";
 import { useNow, type InboxVerification, type InlineQuickReply } from "./inbox/inbox-screen.tsx";
 import { terminalPlace } from "./inbox/inbox-view.ts";
 import { QuickReply } from "./inbox/quick-reply.tsx";
+import { useMobileBack } from "./mobile-back.ts";
 import { useAppFonts } from "./platform/theme/fonts.ts";
 import { ThemeProvider } from "./platform/theme/ThemeProvider.tsx";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
@@ -44,6 +44,7 @@ import { NoTerminalSelected, TerminalDetailHeader } from "./split/terminal-detai
 import { useSplitLayout } from "./split/use-split-layout.ts";
 import {
   openTerminalLink,
+  reuseTerminalLink,
   terminalLink,
   terminalPlaceSubtitle,
   type TerminalLink,
@@ -85,17 +86,6 @@ function TerminalScreen({
   const [draft, setDraft] = useState("");
   const [replyUnconfirmed, setReplyUnconfirmed] = useState(false);
   const colors = useThemeColors();
-  const backToInbox = useEffectEvent(onInbox);
-
-  // 手机终端页：系统返回先回首页（终端保持挂载）；文字面板自己后注册的返回处理优先，iPad 双栏不注册。
-  useEffect(() => {
-    if (tablet) return;
-    const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      backToInbox();
-      return true;
-    });
-    return () => back.remove();
-  }, [tablet]);
 
   if (refusal)
     return (
@@ -239,7 +229,8 @@ function MobileScreen() {
     place?: TerminalPlace,
   ) {
     selected.current = true;
-    setLink(next);
+    // 同 href 复用现有 link 对象：观察流和接管回执不因重开同一终端而重建（SIGO-202 A3）。
+    setLink((current) => reuseTerminalLink(current, next));
     setLinkTitle(title);
     setLinkPlace(place);
     setInlineReply(undefined);
@@ -307,6 +298,21 @@ function MobileScreen() {
       urls.remove();
     };
   }, []);
+
+  // 手机硬件返回由首页外壳处理：扫码页 → 盖层退回终端 → 终端回 Inbox → 交系统。
+  // 终端页不再注册返回，避免首页盖在它上面时被它吞掉（SIGO-202 A1）。
+  useMobileBack({
+    enabled: !layout.split,
+    pairing: pairing !== undefined,
+    hasTerminal: link !== undefined,
+    overlay,
+    onClosePairing: () => setPairing(undefined),
+    onCloseOverlay: () => setOverlay(false),
+    onOpenInbox: () => {
+      setTab("inbox");
+      setOverlay(true);
+    },
+  });
 
   if (pairing)
     return (

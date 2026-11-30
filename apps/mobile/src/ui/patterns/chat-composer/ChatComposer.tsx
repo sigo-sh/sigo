@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { hitSlopFor } from "../../foundation/hitTarget.ts";
 import { surfaceFade } from "../../foundation/surfaceFade.ts";
 import { Icon } from "../../primitives/icon/Icon.tsx";
 
@@ -54,6 +55,8 @@ export interface ChatComposerProps {
   readonly allowEmptySend?: boolean;
   /** 锁住：不可编辑、不可发送，`placeholder` 由调用方换成锁住原因。 */
   readonly locked?: boolean;
+  /** 只读：保留草稿原样显示，不可编辑、不可发送；用于终端已失效但仍要用户核对草稿。 */
+  readonly readOnly?: boolean;
   /** 输入框上方的附件 chip；null / 不传 = 没有附件。 */
   readonly attachment?: ChatComposerAttachment | null;
   /** 输入框内的附件键；不传 = 这个输入栏不支持附件。 */
@@ -96,6 +99,7 @@ export function ChatComposer({
   ready,
   allowEmptySend = false,
   locked = false,
+  readOnly = false,
   attachment = null,
   onPickUpload,
   field,
@@ -115,7 +119,8 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
-  const disabled = locked || !ready || sending || (value.trim() === "" && !allowEmptySend);
+  const readOnlyDraft = locked || readOnly;
+  const disabled = readOnlyDraft || !ready || sending || (value.trim() === "" && !allowEmptySend);
   return (
     <View
       testID={testID}
@@ -201,7 +206,7 @@ export function ChatComposer({
               selectionColor={colors.fillPrimary}
               value={locked ? "" : value}
               onChangeText={onChangeText}
-              editable={!locked}
+              editable={!readOnlyDraft}
               multiline
               disableFullscreenUI
               {...(autoCapitalize !== undefined && { autoCapitalize })}
@@ -214,9 +219,10 @@ export function ChatComposer({
               testID={`${testID}-keys`}
               accessibilityRole="button"
               accessibilityLabel={keysExpanded ? "收起终端按键" : "显示终端按键"}
-              accessibilityState={{ expanded: keysExpanded, disabled: locked }}
-              disabled={locked}
+              accessibilityState={{ expanded: keysExpanded, disabled: readOnlyDraft }}
+              disabled={readOnlyDraft}
               onPress={onToggleKeys}
+              hitSlop={hitSlopFor(36)}
               className={`h-[36px] w-[36px] shrink-0 items-center justify-center rounded-full ${
                 keysExpanded ? "bg-fill-key-active" : "active:bg-fill-regular"
               }`}
@@ -232,7 +238,10 @@ export function ChatComposer({
               accessibilityState={disabled ? { disabled: true } : undefined}
               disabled={disabled}
               onPress={onSend}
-              className={`h-[36px] w-[36px] items-center justify-center rounded-full ${disabled ? "bg-fill-strong" : "bg-fill-primary active:opacity-60"}`}
+              hitSlop={hitSlopFor(36)}
+              className={`h-[36px] w-[36px] shrink-0 items-center justify-center rounded-full ${
+                disabled && !sending ? "bg-fill-strong" : "bg-fill-primary active:opacity-60"
+              }`}
             >
               {sending ? (
                 <ActivityIndicator color={colors.fgOnPrimary} />

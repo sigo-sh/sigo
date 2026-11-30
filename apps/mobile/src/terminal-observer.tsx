@@ -208,7 +208,9 @@ export function TerminalObserver({
   const reconnecting = status === "connecting" && lastFrameAt !== undefined;
   const [screenText, setScreenText] = useState<string>();
   const accessRequired = useEffectEvent(onAccessRequired);
-  const readingText = !failed && screenText !== undefined;
+  // 断线 / 失效后仍保留最后一帧：已打开的文字面板不强制收起，菜单也还能读取（SIGO-202 A6）。
+  const readingText = screenText !== undefined;
+  const canRead = status === "observing" || lastFrameAt !== undefined;
   const controlling = status === "observing" && control?.writable;
   const colors = useThemeColors();
   const subtitle = terminalPlaceSubtitle(place, link.reference.address, link.reference.coreId);
@@ -278,12 +280,11 @@ export function TerminalObserver({
     if (!writable(connection)) {
       void takeControl().then((taken) => {
         if (taken) {
-          // 接管期间按下的键先发完，再发排队的草稿；失败时两样都丢掉，不留下旧键。
+          // 接管期间按下的键先发完，再发排队的草稿。
           continueKeys(connection);
           continueReply(connection);
         } else {
-          delete connection.resend;
-          delete connection.keys;
+          abandonQueuedInput(connection);
         }
       });
       return;
@@ -292,6 +293,15 @@ export function TerminalObserver({
     setLost(undefined);
     setOtherInput(undefined);
     sendText(reply);
+  }
+
+  /**
+   * 隐式接管失败的统一出口：没送到的按键和排队草稿一起丢掉，不留在下一次控制事件里补发
+   * （SIGO-202 A2）。让用户核对画面后重新按。
+   */
+  function abandonQueuedInput(connection: Viewer) {
+    delete connection.keys;
+    delete connection.resend;
   }
 
   /** 发送草稿：只在正常观察时手动触发；断线 / 重连期间不发送，也不自动重放。 */
@@ -404,6 +414,9 @@ export function TerminalObserver({
   }
 
   const controlChanged = useEffectEvent(receiveControl);
+  // 观察流只跟终端地址走：同一个终端重开时外壳可能传新的 link 对象，不能因此重连、
+  // 清掉接管回执和进行中的发送（SIGO-202 A3）。
+  const currentReference = useEffectEvent(() => link.reference);
 
   const resizeToFit = useEffectEvent((grid: TerminalGrid) => {
     if (!fitsGrid(viewer.current?.targetGrid, grid)) void runCommand({ kind: "resize", ...grid });
@@ -473,7 +486,7 @@ export function TerminalObserver({
     }
     void takeControl(false).then((taken) => {
       if (taken) flushKeys(connection);
-      else delete connection.keys;
+      else abandonQueuedInput(connection);
     });
   }
 
@@ -562,7 +575,7 @@ export function TerminalObserver({
       setOperation(undefined);
       try {
         let sized = false;
-        for await (const event of observeTerminal(environment, link.reference, signal)) {
+        for await (const event of observeTerminal(environment, currentReference(), signal)) {
           if (signal.aborted) return;
           if (event.kind === "control") {
             controlChanged(connection, event);
@@ -651,7 +664,7 @@ export function TerminalObserver({
       appState.remove();
       viewer.current = undefined;
     };
-  }, [environment, link, ready, reconnectToken]);
+  }, [environment, link.href, ready, reconnectToken]);
 
   async function readScreen() {
     try {
@@ -663,7 +676,11 @@ export function TerminalObserver({
   }
 
   const sendDisabled = status !== "observing" || connectionProbe;
-  const composerVisible = status === "observing" || failed || reconnecting || draft !== "";
+  // 可编辑输入栏只在正常观察、重连中有草稿时才出现；终端失效时不再摆一个能编辑的输入框
+  // （SIGO-202 A7）。有草稿就把草稿留成只读，说明不会重放。
+  const unavailable = status === "unavailable";
+  const composerVisible = status === "observing" || reconnecting || draft !== "";
+  const composerReadOnly = unavailable && draft !== "";
   const draftNotice = !connectionProbe && (failed || reconnecting) && draft !== "" && (
     <View testID="terminal-draft-notice" className="gap-1 px-4 pb-1">
       <Tag tone="warning">未发送</Tag>
@@ -690,7 +707,7 @@ export function TerminalObserver({
       href={link.href}
       folder={place?.folder}
       computer={place?.computer}
-      canRead={status === "observing"}
+      canRead={canRead}
       canToggleHistory={status === "observing"}
       historyOn={scrollHistory}
       onReadScreen={() => void readScreen()}
@@ -853,7 +870,14 @@ export function TerminalObserver({
               testID="terminal-composer"
               value={draft}
               onChangeText={setDraft}
-              placeholder={sendDisabled ? "连接恢复后可发送" : "回复"}
+              readOnly={composerReadOnly}
+              placeholder={
+                unavailable
+                  ? "终端已失效，草稿不会再发送"
+                  : sendDisabled
+                    ? "连接恢复后可发送"
+                    : "回复"
+              }
               onSend={sendDraft}
               onStop={() => undefined}
               busy={false}
@@ -864,7 +888,9 @@ export function TerminalObserver({
               }
               sending={!sendDisabled && (operation === "send" || operation === "take")}
               sendingLabel={operation === "take" ? "正在接管" : "正在发送"}
-              sendLabel={sendDisabled ? "发送，连接恢复前不可用" : "发送"}
+              sendLabel={
+                unavailable ? "发送，终端已失效" : sendDisabled ? "发送，连接恢复前不可用" : "发送"
+              }
               stopLabel="停止"
               autoCapitalize="none"
               autoCorrect={false}
