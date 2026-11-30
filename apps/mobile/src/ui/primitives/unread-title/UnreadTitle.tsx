@@ -1,4 +1,4 @@
-// 未读标题：未读用前景色加粗 700（IOSInbox、AndroidInbox 画板一致），已读用 400 + muted。颜色只走 token。
+// 未读标题：未读用前景色加粗 700（IOSInbox、AndroidInbox 画板一致），已读用 500 + muted。颜色只走 token。
 import type { ReactNode } from "react";
 import { Text, type StyleProp, type TextStyle } from "react-native";
 
@@ -11,7 +11,7 @@ export function unreadLabel(unread: boolean): string {
 }
 
 export function unreadTitleClassName(unread: boolean): string {
-  return unread ? "font-bold text-fg" : "font-normal text-fg-muted";
+  return unread ? "font-bold text-fg" : "font-medium text-fg-muted";
 }
 
 interface UnreadTitleProps {

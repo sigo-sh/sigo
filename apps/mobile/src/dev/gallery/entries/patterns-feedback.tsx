@@ -37,6 +37,8 @@ import {
 } from "../fixtures.ts";
 import type { GalleryEntry } from "../gallery-types.ts";
 
+const LONG_SUMMARY_TITLE = `${SPACE} · 整理终端验收记录并核对摘要卡的长标题截断`;
+
 const CALLOUT_TONES = ["destructive", "warning", "accent", "neutral"] as const;
 
 function SettingsDemo() {
@@ -291,35 +293,29 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
     component: "SummaryCard",
     states: [
       {
-        label: "等你处理 + 卡内回复按键",
+        label: "等你处理 · 长标题、多行问题与卡内回复按键",
         render: () => (
           <SummaryCard
             leading={<SpaceTile letter="H" tone={1} />}
             attention
             title={
               <UnreadTitle unread numberOfLines={1} className="min-w-0 flex-1 text-title">
-                {SPACE}
+                {LONG_SUMMARY_TITLE}
               </UnreadTitle>
             }
             status={<StatusDot status="attention" />}
             time="4 分钟"
-            request={REQUEST_TEXT}
+            request={`${REQUEST_TEXT} 这会检查格式、类型、Rust 和单测。需要现在运行，并把结果补进验收记录吗？`}
             tag={<Tag tone="warning">要权限</Tag>}
             meta="sigo · MacBook Pro"
             onPress={noop}
-            accessibilityLabel={`${SPACE}，等你处理`}
-            footer={
-              <View className="flex-row gap-2">
-                {["1", "2", "3", "⏎", "esc"].map((key) => (
-                  <View
-                    key={key}
-                    className="h-11 flex-1 items-center justify-center rounded-xl bg-fill-key"
-                  >
-                    <Text className="font-mono text-body text-fg">{key}</Text>
-                  </View>
-                ))}
-              </View>
-            }
+            accessibilityLabel={`${LONG_SUMMARY_TITLE}，未读，等你处理，4 分钟`}
+            replyKeys={["1", "2", "3", "⏎", "esc"].map((glyph) => ({
+              glyph,
+              label: `发送 ${glyph === "⏎" ? "回车" : glyph}`,
+              wide: glyph === "esc",
+              onPress: noop,
+            }))}
           />
         ),
       },
@@ -343,7 +339,7 @@ export const patternFeedbackEntries: readonly GalleryEntry[] = [
         ),
       },
       {
-        label: "选中 / 离线",
+        label: "无摘要（选中） / 离线",
         render: () => (
           <View>
             <SummaryCard
