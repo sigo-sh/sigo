@@ -1,3 +1,5 @@
+import { SceneImages } from "./scene-images.ts";
+
 /** 每个本机工作台一份。票据对象的身份贯穿准备、发布、接管和回收。 */
 export interface SceneRequest {
   readonly scope: string;
@@ -13,12 +15,13 @@ interface SwitchState {
   readonly tryCache?: boolean;
   readonly displayed?: string;
   readonly request?: SceneRequest;
-  readonly phase: "idle" | "preparing" | "presenting" | "published" | "failed";
+  readonly phase: "idle" | "sizing" | "preparing" | "presenting" | "published" | "failed";
   readonly displayedReady: boolean;
   readonly reason?: string;
 }
 
 export class SpaceSwitch {
+  readonly images = new SceneImages();
   #generation = 0;
   #state: SwitchState = { phase: "idle", displayedReady: false };
   #controller: AbortController | undefined;
@@ -47,17 +50,25 @@ export class SpaceSwitch {
 
   inputMode(space: string) {
     const { displayed, phase, displayedReady } = this.#state;
-    if (space !== displayed || phase === "preparing") return "blocked";
+    if (space !== displayed || phase === "preparing" || phase === "sizing") return "blocked";
     if (phase === "presenting" || phase === "published") return "queue";
     return displayedReady ? "open" : "blocked";
   }
 
+  canClaim(space: string) {
+    const { phase, request } = this.#state;
+    if (phase === "sizing") return space === request?.target;
+    return (
+      this.inputMode(space) === "open" || (phase === "published" && space === this.#state.displayed)
+    );
+  }
+
   navigate(target: string | undefined) {
     const { displayed, request, phase, displayedReady } = this.#state;
-    if (phase === "preparing" && request?.target === target) return;
+    if ((phase === "preparing" || phase === "sizing") && request?.target === target) return;
     if (!displayed || !target) return this.reset(target);
     if (displayed !== target) return this.request(displayed, target);
-    if (phase === "preparing") {
+    if (phase === "preparing" || phase === "sizing") {
       if (displayedReady) this.reset(displayed);
       else this.request(displayed, displayed);
     }
@@ -101,9 +112,20 @@ export class SpaceSwitch {
       this.#set({ ...this.#state, tryCache: false });
   }
 
+  beginSizing(request: SceneRequest) {
+    if (this.isCurrent(request) && this.#state.phase === "preparing")
+      this.#set({ ...this.#state, phase: "sizing" });
+  }
+
   publish(request: SceneRequest) {
-    if (!this.isCurrent(request) || this.#state.phase !== "preparing") return false;
-    this.#set({ displayed: request.target, displayedReady: false, request, phase: "presenting" });
+    const { phase } = this.#state;
+    if (!this.isCurrent(request) || (phase !== "preparing" && phase !== "sizing")) return false;
+    this.#set({
+      displayed: request.target,
+      displayedReady: false,
+      request,
+      phase: phase === "sizing" ? "published" : "presenting",
+    });
     return true;
   }
 

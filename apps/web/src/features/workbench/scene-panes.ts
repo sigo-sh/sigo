@@ -46,6 +46,7 @@ export async function confirmScenePane(
   viewport: HTMLElement,
   authority: HTMLElement | undefined,
   signal: AbortSignal,
+  controlled: boolean,
 ) {
   const source = panes.get(viewport);
   const view = source?.viewer.terminal;
@@ -64,7 +65,11 @@ export async function confirmScenePane(
   const { viewer, revision } = source;
   const owner = authority && panes.get(authority)?.viewer;
   const receipt = owner?.receipt;
-  const grid = authority && owner?.terminal && preferredGrid(authority, owner.terminal);
+  function matchesGrid() {
+    if (!authority || !owner?.terminal || !view) return false;
+    const grid = preferredGrid(authority, owner.terminal);
+    return view.cols === grid.cols && view.rows === grid.rows;
+  }
   function valid() {
     if (
       !source ||
@@ -86,15 +91,8 @@ export async function confirmScenePane(
       viewport.querySelector("canvas") !== canvas
     )
       return false;
-    if (!authority) return true;
-    return (
-      !!receipt &&
-      !!owner?.host?.confirmed &&
-      owner.receipt === receipt &&
-      !!grid &&
-      view.cols === grid.cols &&
-      view.rows === grid.rows
-    );
+    if (!controlled) return true;
+    return !!receipt && !!owner?.host?.confirmed && owner.receipt === receipt && matchesGrid();
   }
   if (!valid()) return;
   let seq: number;
@@ -123,5 +121,5 @@ export async function confirmScenePane(
     viewer.look === viewport.dataset.sceneLook &&
     appearance.fontFamily === viewport.dataset.sceneFontFamily &&
     appearance.fontSize === Number(viewport.dataset.sceneFontSize);
-  return { source, seq, viewport, imageSet: view.imageSet, valid, cacheValid };
+  return { source, seq, viewport, imageSet: view.imageSet, valid, matchesGrid, cacheValid };
 }

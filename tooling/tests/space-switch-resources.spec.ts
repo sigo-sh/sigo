@@ -391,3 +391,32 @@ test("保留视图的选区、链接和滚动仍可用，连续取消释放缓�
     );
   });
 });
+
+test("静态图只发送一次，全部视图回收后缺少图片快照时保留旧场景 @desktop", async () => {
+  await withScene(async ({ page, core, out }) => {
+    await page.locator(row("BBBB")).click();
+    await waitScene(page, "BBBB");
+    const pictures = page.locator(scope("BBBB") + " [data-terminal-images] canvas");
+    await expect(pictures).toHaveCount(0);
+    await page.keyboard.type("p");
+    await expect(pictures).toHaveCount(2);
+    const first = await core.probeExtra!(0);
+    expect(first.keys).toBe("70");
+    await page.locator(row("AAAA")).click();
+    await waitScene(page, "AAAA");
+    await expect(page.locator("[data-scene-space=BBBB]")).toHaveCount(0, { timeout: 40_000 });
+    await page.locator(row("BBBB")).click();
+    await expect(page.locator("[data-scene-space=BBBB] [data-scene-images-missing]")).toHaveCount(
+      2,
+    );
+    await expect(
+      page.getByText("终端 Host 未能恢复此前显示的图片，请让程序重绘后重试。"),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(row("AAAA"))).toHaveAttribute("aria-pressed", "true");
+    const after = await core.probeExtra!(0);
+    expect(after.pid).toBe(first.pid);
+    expect(after.keys).toBe(first.keys);
+    writeFileSync(join(out, "静态图.json"), JSON.stringify({ first, after }));
+    await page.screenshot({ path: join(out, "静态图无法恢复.png") });
+  }, "one-shot");
+});

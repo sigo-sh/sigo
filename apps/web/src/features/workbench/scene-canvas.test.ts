@@ -36,3 +36,12 @@ it("释放场景时清空 backing 和已挂载的表面", () => {
   expect(canvas.width * canvas.height).toBe(0);
   expect(scenePixelUsage(shell).surfacePixels).toBe(0);
 });
+
+it("预算失败独立于普通画布错误", async () => {
+  const marker = document.createElement("div");
+  marker.setAttribute("data-scene-over-budget", "");
+  panel.append(marker);
+  await expect(prepareScene(panel, 0, false, new AbortController().signal)).rejects.toMatchObject({
+    name: "SceneBudgetExceeded",
+  });
+});

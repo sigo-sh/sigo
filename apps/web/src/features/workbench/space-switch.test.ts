@@ -69,3 +69,18 @@ it("缓存候选失效只退回当前请求的准备区，替换后迟到的判�
   expect(scene.publish(last)).toBe(true);
   expect(scene.publish(last)).toBe(false);
 });
+
+it("前台校尺期间保留旧场景且两端输入被屏蔽，取消恢复旧场景", () => {
+  const scene = new SpaceSwitch();
+  scene.reset("A");
+  const request = scene.request("A", "B");
+  scene.beginSizing(request);
+  expect(scene.snapshot().displayed).toBe("A");
+  expect(scene.canClaim("B")).toBe(true);
+  expect(scene.canClaim("A")).toBe(false);
+  expect(scene.inputMode("A")).toBe("blocked");
+  expect(scene.inputMode("B")).toBe("blocked");
+  scene.navigate("A");
+  expect(scene.inputMode("A")).toBe("open");
+  expect(scene.publish(request)).toBe(false);
+});

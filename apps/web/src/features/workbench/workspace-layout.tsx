@@ -210,6 +210,10 @@ function CoreWorkspace({
     tab && (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root));
   const focusedNode = tab && focused ? findPane(tab.root, focused) : undefined;
   const { scene, state: handoff } = useSceneState();
+  useEffect(() => {
+    if (scene && !coreLink.lost)
+      scene.images.retain(new Set(core.terminals.map((terminal) => terminal.address)));
+  }, [scene, core.terminals, coreLink.lost]);
   const request = handoff?.request;
   const wanted = spaces.find((s) => s.id === request?.target);
   const resolveTab = useEffectEvent((target: string) => {
@@ -225,7 +229,8 @@ function CoreWorkspace({
   const wantedTab = request?.tabId
     ? wanted?.tabs.find((t) => t.id === request.tabId)
     : wanted?.tabs[0];
-  const preparing = handoff?.phase === "preparing";
+  const sizing = handoff?.phase === "sizing";
+  const preparing = handoff?.phase === "preparing" || sizing;
   const stageTarget = preparing && !handoff?.tryCache;
   const switching = preparing || handoff?.phase === "presenting" || handoff?.phase === "published";
   const windowPixels = useSceneWindowPixels(Boolean(scene));
@@ -269,7 +274,7 @@ function CoreWorkspace({
   const lastPhase = useRef(handoff?.phase);
   useLayoutEffect(() => {
     if (
-      lastPhase.current === "preparing" &&
+      (lastPhase.current === "preparing" || lastPhase.current === "sizing") &&
       handoff?.displayedReady &&
       !coreLink.lost &&
       handoff.phase !== "preparing" &&
@@ -657,7 +662,8 @@ function CoreWorkspace({
               spaceId={space.id}
               tabId={tab.id}
               sizing={
-                visible && (handoff?.phase === "presenting" || handoff?.phase === "published")
+                (!!prepare && sizing) ||
+                (visible && (handoff?.phase === "presenting" || handoff?.phase === "published"))
               }
               layoutVersion={layout.data?.version}
               cacheAllowed={
@@ -733,7 +739,10 @@ function CoreWorkspace({
                       paneId={node.id}
                       expanded={visible && expanded === node.id}
                       visible={
-                        visible && pageVisible && !coreLink.lost && handoff?.phase !== "presenting"
+                        ((visible && !prepare) || (!!prepare && sizing)) &&
+                        pageVisible &&
+                        !coreLink.lost &&
+                        handoff?.phase !== "presenting"
                       }
                       retainCanvas={retainCanvas}
                       discardHidden={visible ? undefined : () => forget(space.id, tab.id)}

@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { retainShownScene, takeCachedScene } from "./scene-cache.ts";
 import { prepareScene, publishCanvas, releaseSceneCanvas as release } from "./scene-canvas.ts";
 import { bindSceneInput } from "./scene-input.ts";
-import { sceneBudgetMessage, sceneYieldEvent } from "./scene-resources.ts";
+import { SceneBudgetExceeded, sceneBudgetMessage, sceneYieldEvent } from "./scene-resources.ts";
 import type { SceneRequest, SpaceSwitch } from "./space-switch.ts";
 
 function nextPaint() {
@@ -62,9 +62,13 @@ export function useScenePublication(
         () =>
           scene.fail(
             request,
-            preparing
-              ? "目标 Space 的画面准备超时，请重试。"
-              : "目标终端接管或尺寸确认超时，暂时无法输入，请重试。",
+            document.querySelector(
+              `.workspace-tree[data-scene-space="${CSS.escape(request.target)}"] [data-scene-images-missing]`,
+            )
+              ? "终端 Host 未能恢复此前显示的图片，请让程序重绘后重试。"
+              : preparing
+                ? "目标 Space 的画面准备超时，请重试。"
+                : "目标终端接管或尺寸确认超时，暂时无法输入，请重试。",
           ),
         10_000,
       );
@@ -169,8 +173,14 @@ export function useScenePublication(
         const panel = panelForTarget();
         const shell = panel?.closest(".workbench-shell");
         if (!panel || !shell) continue;
-        const published = handoff.snapshot().phase === "published";
-        const prepared = await prepareScene(panel, expected, published, sampling.signal);
+        const phase = handoff.snapshot().phase;
+        const published = phase === "published";
+        const prepared = await prepareScene(
+          panel,
+          expected,
+          published || phase === "sizing",
+          sampling.signal,
+        );
         if (!prepared) continue;
         buffer = prepared.buffer;
         if (!current()) {
@@ -185,7 +195,10 @@ export function useScenePublication(
         };
         if (!published) {
           // CSS 始终保留捕获的旧根，直到 skip。ready 或调度迟到期间，真实 DOM、焦点和输入仍属于旧场景。
-          transition = document.startViewTransition({ types: ["space-handoff"], update: () => {} });
+          transition ??= document.startViewTransition({
+            types: ["space-handoff"],
+            update: () => {},
+          });
           try {
             await transition.ready;
           } catch (error) {
@@ -201,16 +214,28 @@ export function useScenePublication(
           await nextPaint();
           if (!current()) return;
           await nextPaint();
-          if (!current() || handoff.snapshot().phase !== "preparing") return;
+          if (!current() || handoff.snapshot().phase !== phase) return;
           if (!prepared.valid()) {
-            transition.skipTransition();
-            await transition.finished;
-            transition = undefined;
+            if (phase !== "sizing") {
+              transition.skipTransition();
+              await transition.finished;
+              transition = undefined;
+            }
             release(buffer);
             buffer = undefined;
             continue;
           }
-          for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, handoff);
+          if (!prepared.matchesGrid()) {
+            // 整组已画好，旧根遮挡下只给目标尺寸权威前台身份。新几何重新取样后才能揭开。
+            release(buffer);
+            buffer = undefined;
+            for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, handoff);
+            flushSync(() => handoff.beginSizing(ticket));
+            continue;
+          }
+          if (phase !== "sizing") {
+            for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, handoff);
+          }
           let accepted = false;
           flushSync(() => {
             accepted = handoff.publish(ticket);
@@ -229,7 +254,7 @@ export function useScenePublication(
           if (focused) focusScene(panel);
           await transition.finished;
           transition = undefined;
-          if (!current() || handoff.snapshot().phase !== "presenting") return;
+          if (!current()) return;
           flushSync(() => handoff.allowControl(ticket));
         } else {
           // 接管会同步触发两端的尺寸、DPR、历史滚动与图层变化。确认完新尺寸后，
@@ -276,7 +301,7 @@ export function useScenePublication(
       if (current())
         handoff.fail(
           ticket,
-          error instanceof Error && error.message === sceneBudgetMessage
+          error instanceof SceneBudgetExceeded
             ? sceneBudgetMessage
             : "无法显示目标 Space 的完整画面，请重试。",
         );

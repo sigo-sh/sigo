@@ -94,12 +94,20 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   if (scene && spaceId) {
     const mode = () => scene.inputMode(spaceId);
     viewer.inputMode = mode;
-    viewer.canClaim = () =>
-      mode() === "open" || (mode() === "queue" && scene.snapshot().phase === "published");
+    viewer.canClaim = () => scene.canClaim(spaceId);
     let previous = mode();
+    let sizing = false;
     const unsubscribe = scene.subscribe(() => {
       const next = mode();
-      if (next === "blocked" && previous !== next) {
+      const nextSizing = scene.snapshot().phase === "sizing" && scene.canClaim(spaceId);
+      const lostSizing = sizing && !scene.canClaim(spaceId);
+      sizing = nextSizing;
+      if (lostSizing) {
+        viewer.host?.release();
+        delete viewer.receipt;
+        delete viewer.targetGrid;
+      }
+      if (next === "blocked" && (previous !== next || lostSizing)) {
         if (viewer.taking) {
           viewer.taking.abort();
           delete viewer.taking;
@@ -236,6 +244,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       {
         viewer,
         reportDraws,
+        images: scene?.images.subscribe(address),
         signal,
         flow,
         reference,

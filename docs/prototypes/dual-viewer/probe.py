@@ -25,9 +25,10 @@ def main():
     keys = bytearray()
     prefix, suffix = MODES.get(sys.argv[2] if len(sys.argv) > 2 else "", (b"", b""))
 
-    continuous = len(sys.argv) > 3 and sys.argv[2] == "scene-live"
+    once = len(sys.argv) > 3 and sys.argv[2] == "scene-once"
+    continuous = once or (len(sys.argv) > 3 and sys.argv[2] == "scene-live")
     tick = 0
-    if len(sys.argv) > 3 and sys.argv[2] in ("scene", "scene-live"):
+    if len(sys.argv) > 3 and sys.argv[2] in ("scene", "scene-live", "scene-once"):
         index = int(sys.argv[3])
         rgb = (180 if index < 4 else 35, 50 + 42 * (index % 4), 60 if index < 4 else 190)
         suffix = ("\r\n\x1b[48;2;%d;%d;%dm" % rgb).encode() + b" " * 12 + b"\x1b[0m"
@@ -39,7 +40,8 @@ def main():
         # 第六行是真实 kitty 图层，压住放置帧时不可把单独的文字画面发布。
         picture = base64.b64encode(bytes((80, 50 + 42 * (index % 4), 180, 255)) * 2)
         image_row = b"\x1b[6;1H\x1b_Gi=8,p=1,a=T,f=32,s=2,v=1,c=8,r=2,q=2;" + picture + b"\x1b\\"
-        suffix += image_row
+        if not once:
+            suffix += image_row
     def paint():
         os.write(1, prefix + b"\x1b[2J\x1b[HKEYS[" + keys.hex().encode() + b"]" + suffix)
 
@@ -57,7 +59,7 @@ def main():
             if continuous and time.monotonic() >= next_tick:
                 tick += 1
                 # 后加入的真实查看流也能收到完整图片，使用同一 placement id 替换原放置。
-                content = image_row if tick % 4 == 0 else b""
+                content = image_row if not once and tick % 4 == 0 else b""
                 os.write(1, content + f"\x1b[4;1HTICK-{tick:08d}".encode())
                 next_tick = time.monotonic() + 0.15
             if 0 in ready:
@@ -66,6 +68,8 @@ def main():
                     return
                 keys.extend(data)
                 paint()
+                if once and keys == b"p":
+                    os.write(1, image_row)
             if monitor in ready:
                 with monitor.accept()[0] as client:
                     state = dict(pid=os.getpid(), grid=os.get_terminal_size(0), keys=keys.hex())

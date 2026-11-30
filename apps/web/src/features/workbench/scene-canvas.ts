@@ -5,7 +5,7 @@ import {
   fitsSceneAllocation,
   forgetSceneBuffer,
   reserveSceneBuffer,
-  sceneBudgetMessage,
+  SceneBudgetExceeded,
   sceneReclaimEvent,
 } from "./scene-resources.ts";
 
@@ -25,7 +25,7 @@ export async function prepareScene(
   signal: AbortSignal,
 ) {
   if (panel.querySelector("[data-scene-over-budget], [data-scene-images-over-budget]"))
-    throw new Error(sceneBudgetMessage);
+    throw new SceneBudgetExceeded();
   const viewports = Array.from(panel.querySelectorAll<HTMLElement>(".terminal-viewport")).filter(
     (el) => !el.closest(".layout-leaf[hidden]"),
   );
@@ -41,11 +41,7 @@ export async function prepareScene(
   if (controlled && live.some((viewport) => !owners.has(viewport.dataset.sceneAddress))) return;
   const receipts = await Promise.all(
     live.map((viewport) =>
-      confirmScenePane(
-        viewport,
-        controlled ? owners.get(viewport.dataset.sceneAddress) : undefined,
-        signal,
-      ),
+      confirmScenePane(viewport, owners.get(viewport.dataset.sceneAddress), signal, controlled),
     ),
   );
   const imageSets = new Map<string | undefined, string>();
@@ -66,7 +62,7 @@ export async function prepareScene(
       panel.dispatchEvent(new Event(sceneReclaimEvent, { bubbles: true }));
       return;
     }
-    throw new Error(sceneBudgetMessage);
+    throw new SceneBudgetExceeded();
   }
   const buffer = document.createElement("canvas");
   let copied = false;
@@ -135,7 +131,13 @@ export async function prepareScene(
       authorities.length > 0 &&
       authorities.length === expected &&
       receipts.every((receipt) => receipt?.cacheValid());
-    return { buffer, authorities, valid, cacheValid };
+    return {
+      buffer,
+      authorities,
+      valid,
+      cacheValid,
+      matchesGrid: () => receipts.every((receipt) => receipt?.matchesGrid()),
+    };
   } finally {
     if (!copied) releaseSceneCanvas(buffer);
   }

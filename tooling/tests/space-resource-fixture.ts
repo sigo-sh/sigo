@@ -46,6 +46,7 @@ export async function withScene(
     core: Awaited<ReturnType<typeof startCore>>;
     out: string;
   }) => Promise<void>,
+  sceneMarkers: "continuous" | "one-shot" = "continuous",
 ) {
   const root = mkdtempSync("/tmp/sigo-scene-res-");
   const out = mkdtempSync(join(evidenceDir("SIGO-213"), "scene-"));
@@ -55,7 +56,7 @@ export async function withScene(
   let app: ElectronApplication | undefined;
   try {
     core = await startCore(join(root, "core"), "alpha", socket, {
-      sceneMarkers: "continuous",
+      sceneMarkers,
       extraTerminals: ["beta", "gamma"],
     });
     const [beta, gamma] = core.extraAddresses;

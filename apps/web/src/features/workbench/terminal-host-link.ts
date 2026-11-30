@@ -11,6 +11,7 @@ import { currentTerminalLook } from "../settings/terminal-appearance.ts";
 import { HostInput } from "./host-control.ts";
 import type { HostTerminalRoute } from "./host-terminal.ts";
 import { LocalEcho } from "./local-echo.ts";
+import type { SceneImages } from "./scene-images.ts";
 import { registerScenePane } from "./scene-panes.ts";
 import { allowScenePaneCanvas } from "./scene-resources.ts";
 import { terminalClipboardWrite } from "./terminal-clipboard.ts";
@@ -27,6 +28,7 @@ export interface HostLinkPorts {
   readonly viewer: ViewerConnection;
   readonly signal: AbortSignal;
   readonly reportDraws: boolean;
+  readonly images: ReturnType<SceneImages["subscribe"]> | undefined;
   readonly flow: InputFlow;
   /** 视图挂载的容器与尺寸来源。 */
   readonly viewport: () => HTMLDivElement | null;
@@ -75,7 +77,7 @@ export function observeHostLink(
     viewport &&
     registerScenePane(viewport, viewer, renderer, () => {
       const frame = mirror.images();
-      return frame.complete ? frame.version : undefined;
+      return frame.complete && ports.images?.complete() !== false ? frame.version : undefined;
     });
   if (scenePane) viewer.sceneFeed = scenePane;
   const { mirror, subscription } = route.observe(
@@ -93,7 +95,13 @@ export function observeHostLink(
       },
       written: (seq, at) => viewer.host?.onWritten(seq, at),
       images() {
-        if (!signal.aborted) viewer.terminal?.refresh();
+        if (signal.aborted) return;
+        const images = mirror.images();
+        if (ports.images && images.complete) {
+          ports.images.placements(images.placements.map(({ image }) => image.id));
+          viewport?.toggleAttribute("data-scene-images-missing", !ports.images.complete());
+        }
+        viewer.terminal?.refresh();
       },
       clipboard(text) {
         if (signal.aborted) return;
@@ -111,6 +119,7 @@ export function observeHostLink(
         if (signal.aborted) return;
         // 同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
         renderer.pushFrame(buffer);
+        if (frame.kind === "size" || frame.kind === "snapshot") ports.images?.snapshot();
         const grid = mirror.getDimensions();
         const terminal = viewer.terminal;
         if (frame.kind === "size") {

@@ -70,6 +70,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
   /** 画布当前的像素尺寸（WebGL2 下由 Worker 改宽高，主线程的画布元素读不到）。 */
   let pixels: { width: number; height: number } | undefined;
   let opened = false;
+  let appliedLook: TerminalRendererLook | undefined;
   let lastLook: TerminalRendererLook | undefined;
   let disposed = false;
   /** 宿主选定的后端；兑现之前不建画布（WebGPU 换画布、WebGL2 改尺寸，两种做法要先知道是哪种）。 */
@@ -208,17 +209,18 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       settle({ kind: "unavailable", reason: "没有 WebGPU，也没有 WebGL2" });
       return;
     }
-    if (lastLook) placeCanvas(lastLook);
+    if (lastLook) configure(lastLook);
   });
 
   const configure = (look: TerminalRendererLook) => {
     lastLook = look;
+    if (!container || !backend || disposed || placeCanvas(look) === false) return;
     if (look.fontFamily !== fontFamily) {
       fontFamily = look.fontFamily;
       fonts = pageFontFaces(look.fontFamily);
       void wiring.loadLocalFonts(look.fontFamily);
     }
-    if (placeCanvas(look) === false) return;
+    appliedLook = look;
     const { cols: _cols, rows: _rows, ...rest } = look;
     send({ kind: "look", pane, look: { ...rest, fonts } });
   };
@@ -237,7 +239,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
     },
     configure,
     get appearance() {
-      return lastLook;
+      return appliedLook;
     },
     whenRendered(signal) {
       return new Promise<RenderedEvent>((resolve, reject) => {
@@ -283,11 +285,13 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       canvas.remove();
       canvas = undefined;
       pixels = undefined;
+      appliedLook = undefined;
     },
     dispose() {
       if (disposed) return;
       if (opened) post({ kind: "close", pane });
       disposed = true;
+      appliedLook = undefined;
       wiring.unregister();
       stopWatchingDpr?.();
       failure = new Error("渲染器已释放");

@@ -67,7 +67,7 @@ export function discardCachedScene(panel: HTMLElement) {
 }
 
 /** 只由最终尺寸已整组显示、接管确认完成的调用点移交；没有第二张持久的整窗拷贝。 */
-export function retainShownScene(panel: HTMLElement, scene: Prepared, request: SceneRequest) {
+export function retainShownScene(panel: HTMLElement, scene: Saved["scene"], request: SceneRequest) {
   // 有已归零的 backing 时，整标签账本沿用上次开销，不能在这种标签里再挂一张未核算的表面。
   if (
     panel.hidden ||

@@ -183,3 +183,35 @@ describe("WebGL2 回退", () => {
     },
   );
 });
+
+test("画布扩容被拒绝时仍报告已采用的外观，重试成功后更新", async (context) => {
+  if (skip) return context.skip(skip);
+  const shared = host("auto");
+  const reference = await mount(shared, other);
+  const initial = reference.renderer.appearance!;
+  const expanded = { ...initial, cols: initial.cols + 1 };
+  let permit = true;
+  let retry: (() => void) | undefined;
+  const candidate = shared.createRenderer({
+    report: true,
+    allowCanvas(_width, _height, again) {
+      retry = again;
+      return permit;
+    },
+  });
+  try {
+    candidate.attach(document.createElement("div"));
+    candidate.configure(initial);
+    await candidate.status;
+    permit = false;
+    candidate.configure(expanded);
+    expect(candidate.appearance).toBe(initial);
+    permit = true;
+    retry?.();
+    expect(candidate.appearance).toBe(expanded);
+    candidate.release();
+    expect(candidate.appearance).toBeUndefined();
+  } finally {
+    candidate.dispose();
+  }
+});

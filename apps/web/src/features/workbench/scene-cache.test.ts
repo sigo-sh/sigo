@@ -38,11 +38,7 @@ afterEach(() => {
 function retain() {
   const request = handoff.request("A", "B");
   expect(
-    retainShownScene(
-      panel,
-      { buffer, authorities: [], valid: () => true, cacheValid: () => true },
-      request,
-    ),
+    retainShownScene(panel, { buffer, authorities: [], cacheValid: () => true }, request),
   ).toBe(true);
   panel.hidden = true;
   return request;

@@ -43,6 +43,10 @@ export function planSceneResources({
   };
 }
 
+export class SceneBudgetExceeded extends Error {
+  override readonly name = "SceneBudgetExceeded";
+}
+
 export const sceneBudgetMessage = "当前窗口的终端画面超过交接预算，请缩小窗口或减少窗格后重试。";
 
 export function canvasPixels(layer: HTMLCanvasElement) {
