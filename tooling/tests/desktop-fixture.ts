@@ -13,6 +13,7 @@ import { skipLocalOnboarding } from "./companion-fixture.ts";
 
 const desktop = fileURLToPath(new URL("../../apps/desktop/", import.meta.url));
 const trayProbe = fileURLToPath(new URL("./desktop-tray-probe.cjs", import.meta.url));
+const installedDesktop = process.env.SIGO_TEST_DESKTOP_EXECUTABLE;
 
 /**
  * 记下首次启动引导已走完（完成标记在环境状态目录 `root/state`，桌面与本机浏览器共用）：只验工作台的用例直接进工作台。
@@ -50,16 +51,16 @@ export async function launchDesktop(
 ) {
   if (!firstLaunch) skipOnboarding(root);
   const app = await _electron.launch({
-    executablePath: execFileSync(process.execPath, ["-p", 'require("electron")'], {
-      cwd: desktop,
-      encoding: "utf8",
-    }).trim(),
+    executablePath:
+      installedDesktop ||
+      execFileSync(process.execPath, ["-p", 'require("electron")'], {
+        cwd: desktop,
+        encoding: "utf8",
+      }).trim(),
     // 模拟钥匙串：会话加密落盘不碰系统钥匙串。
     // 托盘探针要在桌面入口之前加载，才能记下启动时创建的托盘菜单。
     args: [
-      "-r",
-      trayProbe,
-      desktop,
+      ...(installedDesktop ? [] : ["-r", trayProbe, desktop]),
       `--user-data-dir=${join(root, "desktop")}`,
       "--use-mock-keychain",
       ...args,
@@ -74,6 +75,7 @@ export async function launchDesktop(
         XDG_DATA_HOME: root,
         XDG_CACHE_HOME: root,
         SIGO_STATE_DIR: join(root, "state"),
+        ...(installedDesktop && { HC_SOCKET: join(root, "herdr-core", "default.sock") }),
         ...(service ? { SIGO_SERVICE_ORIGIN: service.origin } : offline),
         ...env,
       }).filter((entry): entry is [string, string] => entry[1] !== undefined),

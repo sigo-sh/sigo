@@ -8,6 +8,7 @@ export interface AccountComputer {
   id: string;
   name: string;
   online: boolean;
+  lastSeenAt?: Date | null;
 }
 
 /**
@@ -18,6 +19,8 @@ export interface ComputerInbox {
   computer: AccountComputer;
   inbox: TerminalInbox | undefined;
   connected: boolean;
+  /** 订阅失败。只有本机曾连接这条流并观察到断开时，才有断连时间。 */
+  failure?: { disconnectedAt: number | null } | undefined;
   /** 电脑拒绝这台手机（不在账号里、已撤销、需批准被拒）：不再自动重连，界面显示原因。 */
   refused: string | undefined;
 }
@@ -38,6 +41,7 @@ interface Subscription {
   state: ComputerInbox;
   /** 运行中的订阅；电脑离线、被拒或已移出账号时为 undefined。 */
   controller: AbortController | undefined;
+  token: symbol | undefined;
 }
 
 export class AccountInboxFeed {
@@ -72,6 +76,7 @@ export class AccountInboxFeed {
       const subscription = this.#subscriptions.get(computer.id) ?? {
         state: { computer, inbox: undefined, connected: false, refused: undefined },
         controller: undefined,
+        token: undefined,
       };
       subscription.state = { ...subscription.state, computer };
       if (!computer.online) {
@@ -94,10 +99,11 @@ export class AccountInboxFeed {
     if (
       this.#suspended ||
       !subscription ||
-      subscription.controller ||
+      subscription.state.connected ||
       !subscription.state.computer.online
     )
       return;
+    subscription.controller?.abort();
     subscription.state = { ...subscription.state, refused: undefined };
     this.#start(environmentId, subscription);
     this.#publish();
@@ -130,6 +136,12 @@ export class AccountInboxFeed {
 
   snapshot = (): readonly ComputerInbox[] => this.#snapshot;
 
+  /** 一次已连上的 Inbox 流身份。重新连上后的操作必须由用户重新触发。 */
+  connectionToken(environmentId: string): symbol | undefined {
+    const subscription = this.#subscriptions.get(environmentId);
+    return subscription?.state.connected ? subscription.token : undefined;
+  }
+
   #start(environmentId: string, subscription: Subscription) {
     const controller = new AbortController();
     subscription.controller = controller;
@@ -142,23 +154,36 @@ export class AccountInboxFeed {
       try {
         for await (const inbox of this.#follow(environmentId, signal)) {
           if (signal.aborted) return;
-          this.#update(subscription, { inbox, connected: true, refused: undefined });
+          this.#update(subscription, {
+            inbox,
+            connected: true,
+            failure: undefined,
+            refused: undefined,
+          });
         }
       } catch (error) {
         if (signal.aborted) return;
         refused = this.#refusalOf(error);
       }
       if (signal.aborted) return;
-      this.#update(subscription, { connected: false, refused });
-      if (refused) {
-        subscription.controller = undefined;
-        return;
-      }
+      if (refused) subscription.controller = undefined;
+      this.#update(subscription, {
+        connected: false,
+        failure: {
+          disconnectedAt:
+            subscription.state.failure?.disconnectedAt ??
+            (subscription.state.connected ? Date.now() : null),
+        },
+        refused,
+        ...(refused && { inbox: undefined }),
+      });
+      if (refused || signal.aborted) return;
       await pause(this.#retryMs, signal);
     }
   }
 
   #update(subscription: Subscription, change: Partial<ComputerInbox>) {
+    if (change.connected && !subscription.state.connected) subscription.token = Symbol();
     subscription.state = { ...subscription.state, ...change };
     this.#publish();
   }

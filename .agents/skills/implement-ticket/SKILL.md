@@ -55,6 +55,8 @@ multica issue comment list <ID> --output json --compact
 
 填 `.scratch/ticket/<ID>/evidence.md`。截图、日志等证据文件也放在当前 worktree 根下的 `.scratch/ticket/<ID>/`，证据里写这个相对路径，`cleanup` 只归档这里。提交、分支、质量门由 `close` 从 git 和 check 记录自动填写，你只写判断：
 
+填完先运行 `$T evidence <ID>`，独立检查格式与票面是否对齐，不写 tracker、不要求质量门；外部阻塞时加 `--blocked`。
+
 - **命令与结果**：实际跑过的命令和输出摘要，票面推断不算。
 - **验收对照**：模板已按票面原文逐条列好，原文不要改。`[x]` 已验证，`[~]` 部分验证并在结果里写（偏差 N），`[ ]` 未验证；`→` 后写结果和证据路径。
 - **偏差**：编号列出没做到或只做到一部分的项。

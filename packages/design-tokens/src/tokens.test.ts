@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -240,6 +240,10 @@ test("旧语义名在 web、mobile、画板与测试里零残留", () => {
     "git",
     [
       "ls-files",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "--deduplicate",
       "--",
       "apps/web/src",
       "apps/web/index.html",
@@ -254,7 +258,8 @@ test("旧语义名在 web、mobile、画板与测试里零残留", () => {
     { cwd: repo, encoding: "utf8" },
   )
     .split("\n")
-    .filter((path) => path && path !== "packages/design-tokens/src/tokens.test.ts");
+    .filter((path) => path && path !== "packages/design-tokens/src/tokens.test.ts")
+    .filter((path) => existsSync(join(repo, path)));
   assert.ok(files.length > 100, `只扫了 ${files.length} 个文件`);
   const hits = files.flatMap((path) =>
     retiredReferences(readFileSync(join(repo, path), "utf8"), path.startsWith("apps/mobile/")).map(

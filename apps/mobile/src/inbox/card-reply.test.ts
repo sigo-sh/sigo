@@ -104,6 +104,26 @@ describe("卡内回复先核对再发送", () => {
     expect(calls).toEqual([]);
   });
 
+  it("核对期间连接断开：恢复后也没有补发按键", async () => {
+    const calls: unknown[] = [];
+    let connected = true;
+    const outcome = await sendCardReply({
+      environment: ENVIRONMENT,
+      request: REQUEST,
+      key: "enter",
+      signal: signal(),
+      canSend: () => connected,
+      preview: async () => {
+        connected = false;
+        return CURRENT;
+      },
+      send: sendOf({ status: "sent", agent: null }, calls),
+    });
+    connected = true;
+    expect(outcome).toEqual({ kind: "failed" });
+    expect(calls).toEqual([]);
+  });
+
   it("核对失败：报 failed，不进入发送", async () => {
     const calls: unknown[] = [];
     const outcome = await sendCardReply({

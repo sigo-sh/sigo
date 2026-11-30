@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：45 张画板、82 条记录，已实现 35、部分 24、未开始 23。
+覆盖率：45 张画板、82 条记录，已实现 33、部分 26、未开始 23。
 
 ### 基础规范
 
@@ -106,10 +106,10 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 | 画板                                                | 状态                                            | 平台    | 落点                                                                                                            | 实现            |
 | --------------------------------------------------- | ----------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------- | --------------- |
-| [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false                            | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile`                     | 部分 · 偏差 2   |
+| [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false                            | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile`                     | 部分 · 偏差 3   |
 | [iOS · 快速回复](./IOSQuickReply.dc.html)           | —                                               | iOS     | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)，fixture `manual:verify-mobile`                       | 已实现          |
 | [iOS · 锁屏通知与实时活动](./IOSLockScreen.dc.html) | —                                               | iOS     | [useLiveActivitySync](../../apps/mobile/src/live-activity.ts)，fixture `manual:verify-mobile`                   | 已实现 · 偏差 1 |
-| [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control                          | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)，fixture `manual:verify-mobile`                 | 部分 · 偏差 5   |
+| [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control                          | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)，fixture `manual:verify-mobile`                 | 部分 · 偏差 6   |
 | [iOS · 对话视图](./IOSChat.dc.html)                 | requestMode=keys / options                      | iOS     | [ChatThread](../../apps/mobile/src/ui/patterns/chat-thread/ChatThread.tsx)，fixture `mobile-gallery:ChatThread` | 部分 · 偏差 2   |
 | [iOS · 逐个处理](./IOSQueue.dc.html)                | step=request / done，requestMode=keys / options | iOS     | —                                                                                                               | 未开始          |
 | [iOS · 变更视图](./IOSChanges.dc.html)              | screen=files / file                             | iOS     | —                                                                                                               | 未开始          |
@@ -127,19 +127,19 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 | 画板                                                 | 状态 | 平台 | 落点                                                                                                             | 实现          |
 | ---------------------------------------------------- | ---- | ---- | ---------------------------------------------------------------------------------------------------------------- | ------------- |
 | [状态 · 欢迎与登录](./IOSStateEmpty.dc.html)         | —    | iOS  | [WelcomeScreen](../../apps/mobile/src/account/welcome-screen.tsx)，fixture `manual:verify-mobile`                | 部分 · 偏差 2 |
-| [状态 · 还没有电脑](./IOSStateNoMachine.dc.html)     | —    | iOS  | [ComputersScreen](../../apps/mobile/src/account/account-screens.tsx)，fixture `manual:verify-mobile`             | 已实现        |
+| [状态 · 还没有电脑](./IOSStateNoMachine.dc.html)     | —    | iOS  | [ComputersScreen](../../apps/mobile/src/account/account-screens.tsx)，fixture `manual:verify-mobile`             | 部分 · 偏差 1 |
 | [状态 · 等待批准](./IOSStateApproval.dc.html)        | —    | iOS  | [WaitingForApproval](../../apps/mobile/src/account/approval-views.tsx)，fixture `manual:verify-mobile`           | 已实现        |
 | [状态 · 断线重连](./IOSStateReconnect.dc.html)       | —    | iOS  | [TerminalConnectionBanner](../../apps/mobile/src/terminal-connection-banner.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 1 |
 | [状态 · 控制权被接走](./IOSStateLostControl.dc.html) | —    | iOS  | [TerminalOtherInput](../../apps/mobile/src/terminal-other-input.tsx)，fixture `manual:verify-mobile`             | 已实现        |
 | [状态 · 过期提醒](./IOSStateStale.dc.html)           | —    | iOS  | [StaleRequestPanel](../../apps/mobile/src/inbox/stale-request.tsx)，fixture `manual:verify-mobile`               | 已实现        |
-| [状态 · 机器离线](./IOSStateOffline.dc.html)         | —    | iOS  | [ComputerUnreachable](../../apps/mobile/src/inbox/computer-unreachable.tsx)，fixture `manual:verify-mobile`      | 已实现        |
+| [状态 · 机器离线](./IOSStateOffline.dc.html)         | —    | iOS  | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile`                      | 部分 · 偏差 1 |
 
 ### iPad / Android
 
 | 画板                                      | 状态 | 平台    | 落点                                                                                        | 实现          |
 | ----------------------------------------- | ---- | ------- | ------------------------------------------------------------------------------------------- | ------------- |
 | [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)，fixture `manual:verify-mobile`   | 部分 · 偏差 8 |
-| [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 2 |
+| [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 3 |
 
 <!-- design:boards:end -->
 
@@ -247,6 +247,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 - 摘要卡、卡内 1–3 / ⏎ / esc 与回复前核对已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截。理由：SIGO-204 完成摘要卡与卡内回复；core 没有终端到 Space 的映射，按 cwd 目录名诚实降级，不推断 agent 状态或最后摘要；模拟器截图作为本票证据，未登记为画板 PNG。（SIGO-204 · iOS handoff=true / false）
 - 卡内回复遇到 401 / 撤权时报「未发送：访问已失效」并给「回到 Spaces」，不再提示「可能已送达」。理由：SIGO-202 A4 让卡内回复区分「确定没发送」和「结果未知」：访问被拒与断线保帧的撤权分支使用同一判断，避免用户为没送出的按键去终端核对重复。（SIGO-202 · iOS handoff=true / false）
+- 首页底部标签已使用系统原生材质、选中态和动效，旧画板仍画出自定义底栏。理由：已合入的原生标签栏按最新设计决策 0018 执行，旧底栏画法等画板同步。（SIGO-217 · iOS handoff=true / false）
 
 ### iOS · 锁屏通知与实时活动（IOSLockScreen）
 
@@ -259,6 +260,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 键面用组件库 KeyCap 的 fill-key 实色底，画板是透明键面。理由：SIGO-206 复用组件库 KeyCap 与 fill-key / fill-key-active 槽，不在终端页另写透明键面；与 TerminalKeyBar.spec.md 的偏差一致。（SIGO-206 · iOS mode=observe / control）
 - 按键栏分页行 44 高并多一个右箭头，按键栏整体 84 高；画板分页只是一排圆点。理由：SIGO-206 把分页做成整行 44pt 的真实按钮，保证触控命中区；与 TerminalKeyBar.spec.md 的偏差一致。（SIGO-206 · iOS mode=observe / control）
 - 横屏且软键盘展开时页头只保留「更多」菜单，终端标题、副标题与返回 Inbox 收起；先收起键盘即可恢复完整页头。理由：SIGO-205 修复横屏 + 键盘下工具不可达时选择只保留「更多」，让读取屏幕文字、历史和复制仍可达；画板没有横屏键盘态。SIGO-209 在 390×844 iPhone 14 模拟器横屏实测确认「更多」可见可点，PTY 尺寸随旋转变化。（SIGO-205 · iOS mode=observe / control）
+- 观察宽终端时，右上角迷你视口随横向滚动和尺寸变化更新，列数直接显示在提示旁；底色沿用统一的 surface-float 实色。理由：SIGO-220 读取真实终端列数与原生滚动位置。提示使用实色底提升深浅主题里的可读性；没有横向溢出时隐藏。画板状态 PNG 仍待截。（SIGO-220 · iOS mode=observe / control）
 
 ### iOS · 对话视图（IOSChat）
 
@@ -287,25 +289,34 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 示例摘要卡上方多一行「示例 · 登录后这里会显示你的 agent」，整张卡对读屏隐藏；画板是纯装饰卡，没有这行说明。理由：SIGO-208 明确标注示例用途，避免把演示条目当成账号真实数据；读屏只念说明、不念假条目。（SIGO-208 · iOS）
 - 「先看演示」不提供入口；画板底部的「服务器 · 官方」由现有服务切换组件承担，多出切换按钮。理由：本批不做可交互演示，不放没有行为的入口；自建服务切换必须保持可用（SIGO-48）。（SIGO-208 · iOS）
 
+### 状态 · 还没有电脑（IOSStateNoMachine）
+
+- 空态缺「把下载链接发到电脑」分享按钮。理由：依赖可对外使用的 Sigo 电脑下载页与分发链路；本批保留命令行登录和短码确认入口，下载分享待能力就绪。（SIGO-217 · iOS）
+
 ### 状态 · 断线重连（IOSStateReconnect）
 
 - 断线保留原生终端最后一帧并调暗，横幅显示真实最后更新时刻和「重连」；草稿保留并标「未发送」、发送禁用；首次连接失败没有旧画面时显示诚实空态；终端失效和撤权用独立文案，不冒充普通重连。草稿在断线时仍可编辑（只是不能发送），横幅沿用终端页 attention-dim 卡片，没有逐像素复刻画板状态卡。理由：SIGO-207 按 IOSStateReconnect 落地保帧与可见草稿；画板状态 PNG 仍 pending，未做画板 PNG 的像素级对照，模拟器截图只作本票验收证据；草稿可编辑沿用 ChatComposer 的 ready=false 语义，避免断线时锁死用户的未发送内容。（SIGO-207 · iOS）
 
+### 状态 · 机器离线（IOSStateOffline）
+
+- 离线条目沿用 Inbox 共用卡片与系统原生底栏；首次打开离线终端时没有可读快照。理由：已知状态按电脑归组，底栏遵循设计决策 0018。首次离线快照留待后续，本批沿用 SIGO-207 已打开终端断线保帧。（SIGO-221 · iOS）
+
 ### iPad · 双栏（IPadSplit）
 
 - 按窗口宽度切换，断点 960pt（侧栏最小 320 + 80 列 × 8pt 单元格），窄于断点退回 Inbox / Spaces 底部标签。理由：依据写在 SIGO-95 票评论（SIGO-95 · iPad）
-- 侧栏底色用 background，不用 sidebar token；选中行是整行 accent-dim 淡底，没有画板的左右 8pt 内缩和 14pt 圆角。理由：Inbox 行为左滑动作铺了不透明的 background 底（SIGO-95 · iPad）
 - 「跳转到终端或 Space」里 Space 仍只命中电脑，不索引各电脑的 Space 行；终端只搜各电脑 Inbox 里已上报的终端和降级列出的 live 终端，不逐台列全部终端。理由：手机先按电脑浏览真实 Space，搜索不在本票索引全部电脑的布局（SIGO-201）（SIGO-201 · iPad）
-- Spaces 段展开时固定占侧栏 45%（不是按内容「最多 45%」），内容是「我的电脑」页，进入电脑后才是 Space · worktree 列表；Spaces 可收起，Inbox 段不单独收起。理由：手机先按电脑接入和批准，与 iPhone 的 Spaces 路径一致（SIGO-201）（SIGO-201 · iPad）
+- Spaces 内容先列电脑，进入电脑后才显示 Space · worktree 列表；Spaces 可收起，Inbox 段不单独收起。理由：沿用 SIGO-201 的电脑及 Space 导航和账号接入路径。（SIGO-201 · iPad）
 - 右栏页头左对齐显示真实终端标题和「工作目录 · 电脑」，没有「Space · worktree · 电脑」和窗格标签；副标题在缺 cwd 时回落「终端地址 · core」；别处输入提示、回复框沿用手机终端页。理由：手机终端页只拿到 cwd 目录名与电脑名，Space 和窗格投影在左栏 Spaces 详情里选（SIGO-201 已合入）（SIGO-95 · iPad）
 - 右栏页头右侧新增「更多」菜单，收纳地址、core、复制链接、读取屏幕文字和滚动历史；画板 iPad 页头没有这个菜单。理由：SIGO-205 把终端工具从主体收进可发现入口，iPad 路径沿用同一套菜单，不因跨端回退丢工具；以后画板补齐再对齐（SIGO-205 · iPad）
 - 没有 esc ctrl tab ↑ ↓ ⏎ 按键栏：终端视图直接收键，硬件键盘（含 ctrl / alt）和软键盘都编码成终端字节经接管通道发出；⌘ 快捷键（⌘J、⌘K 等）未做。理由：按键即接管；⌘ 快捷键要自写原生模块（SIGO-95 · iPad）
 - 宽屏快速回复铺在右栏，卡片限宽 640pt 居中，底部用「关闭快速回复」按钮代替点空白处关闭。理由：宽屏的快速回复不是半屏弹层，改用显式关闭（SIGO-95 · iPad）
+- 侧栏摘要卡采用左右 8pt、圆角 14pt，画板源码仍使用左右 12pt、圆角 16pt。理由：SIGO-222 采用本批确认的 8pt / 14pt 尺寸；选中与未选中共用尺寸，保留回复动作和读屏顺序。（SIGO-222 · iPad）
 
 ### Android · Inbox（AndroidInbox）
 
 - 摘要卡、卡内 1–3 / ⏎ / esc 与回复前核对已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截。理由：SIGO-204 完成摘要卡与卡内回复；core 没有终端到 Space 的映射，按 cwd 目录名诚实降级，不推断 agent 状态或最后摘要；模拟器截图作为本票证据，未登记为画板 PNG。（SIGO-204 · Android）
 - 卡内回复遇到 401 / 撤权时报「未发送：访问已失效」并给「回到 Spaces」，不再提示「可能已送达」。理由：SIGO-202 A4 让卡内回复区分「确定没发送」和「结果未知」：访问被拒与断线保帧的撤权分支使用同一判断，避免用户为没送出的按键去终端核对重复。（SIGO-202 · Android）
+- 首页底部标签已使用系统原生材质、选中态和动效，旧画板仍画出自定义底栏。理由：已合入的原生标签栏按最新设计决策 0018 执行，旧底栏画法等画板同步。（SIGO-217 · Android）
 
 <!-- design:deviations:end -->
 

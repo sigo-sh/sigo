@@ -47,6 +47,7 @@ export function SwipeActions<K extends string>({
   actions,
   leadingActions = NO_ACTIONS,
   testID,
+  surface,
   children,
 }: {
   /** 左滑露出（右对齐、从左到右排列；最右 = 离手指最远，放破坏性动作）。 */
@@ -55,11 +56,17 @@ export function SwipeActions<K extends string>({
   readonly leadingActions?: ReadonlyArray<SwipeAction<K>>;
   /** 根落 `testID`，动作键 = `${testID}-${key}`。 */
   readonly testID: string;
+  /** 可滑动前景在侧栏上盖住未露出的动作，行间也使用侧栏底色。 */
+  readonly surface?: "sidebar";
   readonly children: ReactNode;
 }) {
+  const colors = useThemeColors();
   return (
     <ReanimatedSwipeable
       testID={testID}
+      {...(surface === "sidebar" && {
+        childrenContainerStyle: { backgroundColor: colors.surfaceSidebar ?? colors.surfaceCanvas },
+      })}
       friction={2}
       rightThreshold={ACTION_WIDTH / 2}
       leftThreshold={ACTION_WIDTH / 2}

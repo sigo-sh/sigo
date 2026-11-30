@@ -32,6 +32,7 @@ import {
 
 import {
   EnvironmentError,
+  InboxConnectionChanged,
   expectOk,
   readJson,
   type EnvironmentConnection,
@@ -45,8 +46,9 @@ async function post(
   path: string,
   body: object,
   signal: AbortSignal,
+  beforeSend?: () => void,
 ) {
-  return expectOk(await environment.post(path, body, signal));
+  return expectOk(await environment.post(path, body, signal, beforeSend));
 }
 
 /**
@@ -58,19 +60,27 @@ async function postWithDevice(
   purpose: ProofPurpose,
   body: object,
   signal: AbortSignal,
+  canSend?: () => boolean,
 ) {
+  function checkConnection() {
+    if (canSend?.() === false) throw new InboxConnectionChanged();
+  }
+  checkConnection();
   const device = await environment.device();
   if (!device) throw new EnvironmentError(401);
   async function attempt() {
     if (!device) throw new EnvironmentError(401);
+    checkConnection();
     const proof = await proveDevice(environment.post, device, purpose, signal);
-    return post(environment, path, { ...body, ...proof }, signal);
+    checkConnection();
+    return post(environment, path, { ...body, ...proof }, signal, canSend && checkConnection);
   }
   try {
     return await attempt();
   } catch (error) {
     if (!(error instanceof EnvironmentError) || error.status !== 401) throw error;
   }
+  checkConnection();
   await environment.join(signal);
   return attempt();
 }
@@ -152,6 +162,7 @@ export async function markInboxEntry(
   entry: InboxEntryIdentity,
   action: InboxMarkAction,
   signal: AbortSignal,
+  canSend?: () => boolean,
 ) {
   const reply = await postWithDevice(
     environment,
@@ -159,6 +170,7 @@ export async function markInboxEntry(
     "inbox",
     { mark: { action, entry: inboxEntryIdentity(entry) } },
     signal,
+    canSend,
   );
   await reply.discard();
 }
@@ -188,6 +200,7 @@ export async function replyInboxRequest(
   request: InboxRequest,
   input: QuickReplyInput,
   signal: AbortSignal,
+  canSend?: () => boolean,
 ) {
   const reply = await postWithDevice(
     environment,
@@ -195,6 +208,7 @@ export async function replyInboxRequest(
     "inbox",
     { request, input },
     signal,
+    canSend,
   );
   return inboxReplyResultSchema.parse(await readJson(reply));
 }

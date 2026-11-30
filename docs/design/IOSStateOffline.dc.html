@@ -25,7 +25,7 @@ a{color:var(--accent)}a:hover{opacity:.8}
     <span style="width: 10px; height: 10px; margin-top: 5px; flex: none; border-radius: 999px; border: 2px solid var(--fg-offline); box-sizing: border-box"></span>
     <span style="flex: 1; display: flex; flex-direction: column; gap: 3px">
       <span style="font-size: 15px; font-weight: 600">vps-tokyo 连不上</span>
-      <span style="font-size: 13px; line-height: 18px; color: var(--fg-muted)">3 分钟前失联。那台机器上的 agent 照常运行，恢复后这里自动更新。</span>
+      <span style="font-size: 13px; line-height: 18px; color: var(--fg-muted)">3 分钟前最后在线。恢复连接后，Inbox 会自动更新。</span>
     </span>
     <button type="button" style="height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--fill-key); color: var(--accent); font: inherit; font-size: 15px; font-weight: 600">重试</button>
   </div>
@@ -54,18 +54,17 @@ a{color:var(--accent)}a:hover{opacity:.8}
       <span style="font-size: 15px; font-weight: 600; color: var(--fg-muted)">vps-tokyo · 失联前的状态</span>
     </div>
     <sc-for list="{{offline}}" as="a" hint-placeholder-count="2">
-      <a href="#" style="display: flex; gap: 12px; padding-left: 20px; text-decoration: none; color: var(--fg-muted)">
+      <div style="display: flex; gap: 12px; padding-left: 20px; text-decoration: none; color: var(--fg-muted)">
         <span style="padding-top: 12px; opacity: .55"><span style="width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; font-weight: 600; background: var(--tile-4); color: var(--fg-on-tile-4)">S</span></span>
         <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 10px 16px 10px 0; border-bottom: 0.5px solid var(--line-hair)">
           <span style="display: flex; align-items: center; gap: 6px">
             <span style="flex: 1; font-size: 17px; line-height: 22px; font-weight: 600">{{a.title}}</span>
-            <span style="font-size: 15px; color: var(--fg-subtle)">{{a.time}}</span>
           </span>
           <span style="font-size: 13px; line-height: 18px; color: var(--fg-subtle)">{{a.meta}}</span>
         </span>
-      </a>
+      </div>
     </sc-for>
-    <p style="margin: 10px 20px 0 68px; font-size: 13px; line-height: 18px; color: var(--fg-subtle)">点开能看到失联前的最后画面，恢复连接前不能输入。</p>
+    <p style="margin: 10px 20px 0 68px; font-size: 13px; line-height: 18px; color: var(--fg-subtle)">恢复连接后可打开终端并操作。</p>
   </section>
 
   <nav aria-label="主导航" style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 16px">
@@ -87,8 +86,8 @@ class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     const offline = [
-      { title: '指标接口', meta: '进行中 · service-api · metrics', time: '26m' },
-      { title: '日志轮转脚本', meta: '空闲 · ops-scripts', time: '2h' }
+      { title: '指标接口', meta: '进行中 · service-api · metrics' },
+      { title: '日志轮转脚本', meta: '空闲 · ops-scripts' }
     ];
     return { themeClass: theme === 'light' ? 't-light' : 't-dark', offline };
   }

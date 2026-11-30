@@ -41,6 +41,25 @@ export function evidencePath(dir, id) {
   return join(dir, ".scratch", "ticket", id, "evidence.md");
 }
 
+/** 只校验证据，不检查质量门、不更改票面。 */
+export function validateEvidence(id, { cwd, tracker, blocked = false }) {
+  const dir = toplevel(cwd);
+  const file = evidencePath(dir, id);
+  if (!existsSync(file)) throw new Blocked(`没有证据文件 ${file}；先跑 start 生成模板`);
+  const issue = tracker.get(id);
+  const parent = parentOf(tracker, issue);
+  const siblings = parent ? childrenOf(tracker, parent).map((child) => child.identifier) : [];
+  const { problems } = checkEvidence(readFileSync(file, "utf8"), {
+    id,
+    criteria: criteriaOf(issue.description),
+    siblings,
+    blocked,
+  });
+  if (problems.length)
+    throw new Blocked(`证据 ${file} 要改：\n${problems.map((line) => `- ${line}`).join("\n")}`);
+  return `✓ ${id} 证据格式通过：${file}`;
+}
+
 export function branchFor(id) {
   return `feat/${id.toLowerCase()}`;
 }

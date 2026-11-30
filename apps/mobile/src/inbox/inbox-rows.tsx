@@ -7,7 +7,6 @@ import {
 } from "@sigo/terminals/contract";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { useMobilePlatform } from "../platform/theme/themeState.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import {
   Callout,
@@ -34,21 +33,17 @@ import { useCardReply } from "./use-card-reply.ts";
 // 卡片字段来自现成的 Inbox 投影：组名、状态点、标题、问题 / 最后摘要、耗时和 entryMeta（cwd 目录名 +
 // 电脑名）。等你处理的卡直接带 1–3 / ⏎ / esc 回复键，不高亮任何选项；点卡片进终端，长按看终端末尾。
 // 左滑只放无害操作：已读、1 小时后（只对等你处理）；读屏用户经同名的无障碍动作做同样的事。
-// 行骨架、组名、缩进归组件库 ListSectionHeader / SummaryCard，页面不按平台选样式，只按平台选时长的
-// 文案写法（useMobilePlatform()）。
-
-/** 时长写法是文案而非样式：Android 画板写「12 分钟」，iOS 画板写「12m」。 */
-function useTimeStyle(): "long" | "short" {
-  return useMobilePlatform() === "android" ? "long" : "short";
-}
+// 行骨架、组名、缩进归组件库 ListSectionHeader / SummaryCard，两端都显示中文时长。
 
 export interface RowContext {
   service: URL;
   computers: ReadonlyMap<string, { name: string; offline: boolean }>;
   now: number;
   disabled: boolean;
-  /** 宽窗口侧栏里高亮的终端（右栏正在看的那个），卡底用 accent 淡底（线 D Q3）。 */
+  sidebar: boolean;
+  /** 宽窗口侧栏里高亮的终端（右栏正在看的那个）。 */
   selected: TerminalReference | undefined;
+  connectionToken: (reference: TerminalReference) => symbol | undefined;
   onOpen: (entry: InboxEntry) => void;
   /** 直接打开终端，不再向 core 核对请求（核对会把已处理的请求挡在「这项请求已处理」）。 */
   onOpenTerminal: (entry: InboxEntry) => void;
@@ -83,52 +78,6 @@ function markActions(entry: InboxEntry, context: RowContext): SwipeAction<InboxM
 
 function entryTestId(entry: InboxEntry) {
   return `inbox-entry-${entry.reference.environmentId}-${entry.reference.address}`;
-}
-
-/** 卡内回复键：在正文跳转区之外，点键不会触发整卡导航；高度按平台触控目标取 44 / 48。 */
-function ReplyKeys({
-  entry,
-  context,
-  reply,
-}: {
-  entry: InboxEntry;
-  context: RowContext;
-  reply: ReturnType<typeof useCardReply>;
-}) {
-  const colors = useThemeColors();
-  const platform = useMobilePlatform();
-  const disabled = context.disabled || reply.sending !== undefined;
-  return (
-    <View
-      accessibilityRole="toolbar"
-      accessibilityLabel="回复按键"
-      style={styles.keys}
-      testID={`${entryTestId(entry)}-keys`}
-    >
-      {CARD_REPLY_KEYS.map((key) => {
-        const busy = reply.sending === key;
-        return (
-          <Pressable
-            key={key}
-            testID={`${entryTestId(entry)}-key-${key}`}
-            accessibilityRole="button"
-            accessibilityLabel={cardKeyLabel(key)}
-            accessibilityState={{ disabled, busy }}
-            disabled={disabled}
-            onPress={() => reply.reply(key)}
-            style={[
-              styles.key,
-              { backgroundColor: colors.fillKey },
-              platform === "android" ? styles.keyAndroid : styles.keyIos,
-              disabled && styles.dimmed,
-            ]}
-          >
-            <Text className="text-body text-fg font-mono-medium">{keyGlyph(key)}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
 }
 
 /** 卡内回复的提示：过期不发送、核对失败、结果未知都不自动重发，给出的下一步各有出口。 */
@@ -213,29 +162,39 @@ function EntryRow({
   helpers: number;
   context: RowContext;
 }) {
-  const timeStyle = useTimeStyle();
   const computer = context.computers.get(entry.reference.environmentId);
   const unread = !entry.mark.read;
   const kind = kindLabel(entry);
   const ask = entry.group === "attention" ? entry.message : null;
-  const meta = entryMeta(entry, helpers, computer);
-  const time = elapsed(entry.since, context.now, timeStyle);
   const offline = computer?.offline === true;
+  const details = entryMeta(entry, helpers, computer);
+  const meta = offline ? `${STATUS_LABEL[entry.group]} · ${details}` : details;
+  const time = offline ? "" : elapsed(entry.since, context.now);
   const selected =
     context.selected !== undefined && sameTerminalReference(context.selected, entry.reference);
   const actions = offline || context.disabled ? [] : markActions(entry, context);
   const canReply =
     entry.state === "blocked" && entry.request !== null && !offline && !context.disabled;
-  const reply = useCardReply(context.service, entry);
+  const reply = useCardReply(context.service, entry, {
+    connectionToken: () => context.connectionToken(entry.reference),
+  });
   const a11yActions = [
     ...(canReply ? [{ name: "reply", label: "快速回复" }] : []),
     ...actions.map(({ key, label }) => ({ name: key, label })),
   ];
   return (
-    <SwipeActions actions={actions} testID={`${entryTestId(entry)}-swipe`}>
+    <SwipeActions
+      actions={actions}
+      testID={`${entryTestId(entry)}-swipe`}
+      {...(context.sidebar && { surface: "sidebar" })}
+    >
       <SummaryCard
         attention={entry.group === "attention"}
-        leading={<SpaceTile letter={tileLetter(entry)} tone={spaceTileTone(tileName(entry))} />}
+        leading={
+          <View style={offline && styles.dimmed}>
+            <SpaceTile letter={tileLetter(entry)} tone={spaceTileTone(tileName(entry))} />
+          </View>
+        }
         title={
           <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-title">
             {entry.title}
@@ -248,16 +207,17 @@ function EntryRow({
           kind ? <Tag tone={entry.state === "error" ? "destructive" : "warning"}>{kind}</Tag> : null
         }
         meta={meta}
-        dimmed={offline}
         selected={selected}
+        {...(context.sidebar && { variant: "sidebar" })}
         disabled={context.disabled || offline}
         testID={entryTestId(entry)}
         accessibilityLabel={[
           entry.title,
           unreadLabel(unread),
           entry.mark.muted ? "已静音" : "",
-          STATUS_LABEL[entry.group],
+          offline ? "" : STATUS_LABEL[entry.group],
           kind ?? "",
+          time,
           ask ?? "",
           meta,
         ]
@@ -269,19 +229,24 @@ function EntryRow({
         }}
         accessibilityActions={a11yActions}
         onAccessibilityAction={({ nativeEvent }) =>
-          nativeEvent.actionName === "reply"
+          canReply && nativeEvent.actionName === "reply"
             ? context.onQuickReply(entry)
             : actions.find(({ key }) => key === nativeEvent.actionName)?.onPress()
         }
         onPress={() => context.onOpen(entry)}
         {...(canReply && { onLongPress: () => context.onQuickReply(entry) })}
         {...(canReply && {
-          footer: (
-            <View style={styles.reply}>
-              <ReplyKeys entry={entry} context={context} reply={reply} />
-              <ReplyNotice entry={entry} context={context} reply={reply} />
-            </View>
-          ),
+          replyKeys: CARD_REPLY_KEYS.map((key) => ({
+            glyph: keyGlyph(key),
+            label: cardKeyLabel(key),
+            testID: `${entryTestId(entry)}-key-${key}`,
+            wide: key === "esc",
+            disabled: reply.sending !== undefined,
+            busy: reply.sending === key,
+            onPress: () => reply.reply(key),
+          })),
+          replyKeysTestID: `${entryTestId(entry)}-keys`,
+          footer: <ReplyNotice entry={entry} context={context} reply={reply} />,
         })}
       />
     </SwipeActions>
@@ -291,7 +256,6 @@ function EntryRow({
 /** helper 挂在父条目下：缩进的一行，状态点 + 标题 + 时长。 */
 function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext }) {
   const colors = useThemeColors();
-  const timeStyle = useTimeStyle();
   const insets = useListItemInsets();
   const unread = !entry.mark.read;
   const offline = context.computers.get(entry.reference.environmentId)?.offline === true;
@@ -299,24 +263,25 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
     <Pressable
       testID={entryTestId(entry)}
       accessibilityRole="button"
-      accessibilityLabel={["helper " + entry.title, unreadLabel(unread), STATUS_LABEL[entry.group]]
+      accessibilityLabel={[
+        "helper " + entry.title,
+        unreadLabel(unread),
+        STATUS_LABEL[entry.group],
+        offline ? "离线" : "",
+      ]
         .filter(Boolean)
         .join("，")}
       accessibilityState={{ disabled: context.disabled || offline }}
       disabled={context.disabled || offline}
       onPress={() => context.onOpen(entry)}
-      style={[
-        styles.helper,
-        { marginLeft: insets.nested, borderLeftColor: colors.line },
-        offline && styles.dimmed,
-      ]}
+      style={[styles.helper, { marginLeft: insets.nested, borderLeftColor: colors.line }]}
     >
       <StatusDot status={entry.group} size="sm" />
       <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-body">
         {entry.title}
       </UnreadTitle>
       <Text className="shrink text-label text-fg-subtle">
-        {elapsed(entry.since, context.now, timeStyle)}
+        {offline ? STATUS_LABEL[entry.group] : elapsed(entry.since, context.now)}
       </Text>
     </Pressable>
   );
@@ -342,16 +307,22 @@ export function GroupSection({
   return (
     <View accessibilityLabel={`${label} ${section.rows.length} 项`} testID={testID}>
       <ListSectionHeader label={label} count={section.rows.length} />
-      <View>
-        {section.rows.map(({ entry, helpers }) => (
-          <View key={entryKey(entry)}>
-            <EntryRow entry={entry} helpers={helpers.length} context={context} />
-            {helpers.map((helper) => (
-              <HelperRow key={entryKey(helper)} entry={helper} context={context} />
-            ))}
-          </View>
-        ))}
-      </View>
+      <InboxRows rows={section.rows} context={context} />
+    </View>
+  );
+}
+
+export function InboxRows({ rows, context }: { rows: InboxSection["rows"]; context: RowContext }) {
+  return (
+    <View>
+      {rows.map(({ entry, helpers }) => (
+        <View key={entryKey(entry)}>
+          <EntryRow entry={entry} helpers={helpers.length} context={context} />
+          {helpers.map((helper) => (
+            <HelperRow key={entryKey(helper)} entry={helper} context={context} />
+          ))}
+        </View>
+      ))}
     </View>
   );
 }
@@ -395,7 +366,6 @@ export function FoldedRow({
 
 const styles = StyleSheet.create({
   dimmed: { opacity: 0.55 },
-  reply: { gap: 8 },
   helper: {
     minHeight: 36,
     flexDirection: "row",
@@ -405,10 +375,6 @@ const styles = StyleSheet.create({
     paddingRight: 16,
     borderLeftWidth: 1,
   },
-  keys: { flexDirection: "row", gap: 8 },
-  key: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center", borderRadius: 12 },
-  keyIos: { height: 44 },
-  keyAndroid: { height: 48 },
   folded: {
     minHeight: 44,
     marginTop: 6,

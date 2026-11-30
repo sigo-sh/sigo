@@ -14,6 +14,18 @@ import {
 
 import { useMobilePlatform } from "../../../platform/theme/themeState.ts";
 import { useThemeColors } from "../../../platform/theme/useThemeColors.ts";
+import { MIN_HIT_TARGET } from "../../foundation/hitTarget.ts";
+import { RAD } from "../../foundation/radius.ts";
+
+interface SummaryCardReplyKey {
+  glyph: string;
+  label: string;
+  onPress: () => void;
+  wide?: boolean;
+  disabled?: boolean;
+  busy?: boolean;
+  testID?: string;
+}
 
 export interface SummaryCardProps {
   /** 行首方块（SpaceTile）。 */
@@ -32,9 +44,14 @@ export interface SummaryCardProps {
   meta: string;
   /** 等你处理：琥珀细环 + 请求加「?」并放宽到三行。 */
   attention?: boolean;
-  /** 正文下方的卡内动作（回复按键、提示）；在跳转区之外。 */
+  /** 正文下方的回复按键，每键独立读屏；在跳转区之外。 */
+  replyKeys?: readonly SummaryCardReplyKey[];
+  replyKeysTestID?: string;
+  /** 回复按键下的提示；在跳转区之外。 */
   footer?: ReactNode;
-  /** iPad 侧栏里右栏正在看的条目：accent 淡底。 */
+  /** 侧栏卡共用内缩与圆角，切换选中态时不移动正文。 */
+  variant?: "sidebar";
+  /** 右栏正在看的条目：accent 淡底。 */
   selected?: boolean;
   /** 不可用（如电脑离线）：整卡淡化。 */
   dimmed?: boolean;
@@ -58,7 +75,10 @@ export function SummaryCard({
   tag,
   meta,
   attention = false,
+  replyKeys,
+  replyKeysTestID,
   footer,
+  variant,
   selected = false,
   dimmed = false,
   disabled = false,
@@ -73,12 +93,19 @@ export function SummaryCard({
   const colors = useThemeColors();
   const platform = useMobilePlatform();
   const spec = styles[platform];
+  const hasReplyKeys = replyKeys !== undefined && replyKeys.length > 0;
   return (
     <View
       style={[
         styles.common.card,
         spec.card,
-        { backgroundColor: colors.surfaceCard },
+        variant === "sidebar" && styles.sidebar.card,
+        {
+          backgroundColor:
+            variant === "sidebar" && selected
+              ? (colors.surfaceSidebar ?? colors.surfaceCanvas)
+              : colors.surfaceCard,
+        },
         attention && { borderColor: colors.statusAttentionRing },
         dimmed && styles.common.dimmed,
       ]}
@@ -86,7 +113,11 @@ export function SummaryCard({
       {selected && (
         <View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.accentDim }]}
+          style={[
+            StyleSheet.absoluteFill,
+            variant === "sidebar" && styles.sidebar.selection,
+            { backgroundColor: colors.accentDim },
+          ]}
         />
       )}
       <Pressable
@@ -107,7 +138,11 @@ export function SummaryCard({
             <View style={styles.common.line}>
               {title}
               {platform === "ios" && status}
-              {time !== "" && <Text className={timeClass(platform, attention)}>{time}</Text>}
+              {time !== "" && (
+                <Text numberOfLines={1} className={timeClass(platform, attention)}>
+                  {time}
+                </Text>
+              )}
             </View>
             <View style={styles.common.line}>
               {platform === "android" && status}
@@ -121,26 +156,65 @@ export function SummaryCard({
         {request && (
           <Text
             numberOfLines={attention ? 3 : 2}
-            className={`text-body ${attention ? "text-fg" : "text-fg-request"}`}
+            className={attention ? "text-callout text-fg" : "text-body text-fg-request"}
           >
             {attention && <Text className="font-semibold text-status-attention">{"? "}</Text>}
             {request}
           </Text>
         )}
       </Pressable>
-      {footer !== undefined && <View style={[styles.common.footer, spec.footer]}>{footer}</View>}
+      {(hasReplyKeys || footer !== undefined) && (
+        <View style={[styles.common.footer, spec.footer]}>
+          {hasReplyKeys && (
+            <View
+              accessibilityRole="toolbar"
+              accessibilityLabel="回复按键"
+              style={styles.common.keys}
+              testID={replyKeysTestID}
+            >
+              {replyKeys.map((key) => {
+                const keyDisabled = disabled || (key.disabled ?? false);
+                return (
+                  <Pressable
+                    key={key.label}
+                    testID={key.testID}
+                    accessibilityRole="button"
+                    accessibilityLabel={key.label}
+                    accessibilityState={{ disabled: keyDisabled, busy: key.busy ?? false }}
+                    disabled={keyDisabled}
+                    hitSlop={KEY_HIT_SLOP}
+                    onPress={key.onPress}
+                    style={[
+                      styles.common.key,
+                      spec.key,
+                      { backgroundColor: colors.fillKey },
+                      key.wide && styles.common.wideKey,
+                      keyDisabled && styles.common.dimmed,
+                    ]}
+                  >
+                    <Text className="text-body text-fg font-mono-medium">{key.glyph}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+          {footer}
+        </View>
+      )}
     </View>
   );
 }
 
-/** 时长字号按画板：iOS body / 600，Android label / 500；等你处理用注意色。 */
+/** 时长字号按画板：iOS label / 600，Android label / 500；等你处理用注意色。 */
 function timeClass(platform: "ios" | "android", attention: boolean): string {
-  const size = platform === "ios" ? "text-body" : "text-label";
   const weight = platform === "ios" ? "font-semibold" : "font-medium";
   return attention
-    ? `shrink ${size} ${weight} text-status-attention`
-    : `shrink ${size} text-fg-subtle`;
+    ? `shrink-0 text-label ${weight} text-status-attention`
+    : `shrink-0 text-label text-fg-subtle`;
 }
+
+// 320pt 侧栏里的普通键可略窄于 44pt，利用相邻键的 8pt 间距补足。
+const KEY_HIT_SLOP = { left: 2, right: 2 };
 
 const styles = {
   common: StyleSheet.create({
@@ -155,14 +229,28 @@ const styles = {
     header: { flexDirection: "row", alignItems: "center" },
     body: { flex: 1, minWidth: 0, gap: 1 },
     line: { flexDirection: "row", alignItems: "center", gap: 6 },
-    footer: { paddingTop: 12 },
+    footer: { paddingTop: 12, gap: 8 },
+    keys: { flexDirection: "row", gap: 8 },
+    key: {
+      flex: 1,
+      minWidth: 0,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 12,
+    },
+    wideKey: { flex: 1.2 },
     dimmed: { opacity: 0.55 },
+  }),
+  sidebar: StyleSheet.create({
+    card: { marginHorizontal: 8, borderRadius: RAD.card, overflow: "visible" },
+    selection: { borderRadius: RAD.card },
   }),
   ios: StyleSheet.create({
     card: { borderRadius: 20 },
     press: { padding: 14, gap: 8 },
     header: { gap: 10 },
     leading: {},
+    key: { minHeight: MIN_HIT_TARGET },
     footer: { paddingHorizontal: 14, paddingBottom: 14 },
   }),
   android: StyleSheet.create({
@@ -170,6 +258,7 @@ const styles = {
     press: { padding: 16, gap: 8 },
     header: { gap: 12 },
     leading: {},
+    key: { minHeight: 48 },
     footer: { paddingHorizontal: 16, paddingBottom: 16 },
   }),
 } as const;

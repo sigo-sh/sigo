@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   accountInboxView,
+  connectionMessage,
   effectiveFilter,
   elapsed,
   entryMeta,
@@ -38,12 +39,11 @@ function entry(over: Partial<InboxEntry> = {}): InboxEntry {
 
 describe("手机 Inbox 行的文字（IOSInbox / AndroidInbox 画板）", () => {
   test("等待时长：iOS 写 4m，Android 写 4 分钟；没有 status_ms 不显示", () => {
-    expect(elapsed(NOW - 4 * 60_000, NOW, "short")).toBe("4m");
-    expect(elapsed(NOW - 4 * 60_000, NOW, "long")).toBe("4 分钟");
-    expect(elapsed(NOW - 3 * 3_600_000, NOW, "short")).toBe("3h");
-    expect(elapsed(NOW - 2 * 86_400_000, NOW, "long")).toBe("2 天");
-    expect(elapsed(NOW - 10_000, NOW, "short")).toBe("刚刚");
-    expect(elapsed(null, NOW, "short")).toBe("");
+    expect(elapsed(NOW - 4 * 60_000, NOW)).toBe("4 分钟");
+    expect(elapsed(NOW - 3 * 3_600_000, NOW)).toBe("3 小时");
+    expect(elapsed(NOW - 2 * 86_400_000, NOW)).toBe("2 天");
+    expect(elapsed(NOW - 10_000, NOW)).toBe("刚刚");
+    expect(elapsed(null, NOW)).toBe("");
   });
 
   test("kind 标签：已知 kind 译成中文，未知原样，error 写出错，非等你处理不显示", () => {
@@ -160,6 +160,37 @@ describe("多台电脑合并", () => {
       { kind: "all" },
     );
     expect(view.loading).toBe(1);
+  });
+
+  test("离线时只显示可核实的最后在线或断连时间，未取到快照时如实说明", () => {
+    const offline = {
+      computer: { ...vps, online: false },
+      connected: false,
+      refused: undefined,
+      inbox: undefined,
+    };
+    expect(connectionMessage(offline, NOW)).toBe(
+      "暂无失联前的 Inbox 状态。恢复连接后，Inbox 会自动更新。",
+    );
+    expect(
+      connectionMessage(
+        {
+          ...offline,
+          computer: { ...offline.computer, lastSeenAt: new Date(NOW - 180_000) },
+        },
+        NOW,
+      ),
+    ).toContain("3 分钟前最后在线。");
+    expect(
+      connectionMessage(
+        {
+          ...offline,
+          computer: vps,
+          failure: { disconnectedAt: NOW - 300_000 },
+        },
+        NOW,
+      ),
+    ).toContain("5 分钟前连接断开。");
   });
 
   test("筛选的电脑移出账号后回到全部", () => {

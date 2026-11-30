@@ -50,6 +50,23 @@ test("阶段屏障：上一阶段仍有 blocked 时，下一阶段等待", () =>
   assert.match(plan.rows[1].notes, /更早阶段/);
 });
 
+test("review 显示部分验收和未验证数量", () => {
+  const plan = buildPlan({
+    stages: [
+      {
+        stage: 1,
+        issues: [
+          issue("SIGO-201", "in_review", {
+            description: "- [x] 已验\n- [x] 部分（部分：见偏差 1）\n- [ ] 未验",
+          }),
+        ],
+      },
+    ],
+    unstaged: [],
+  });
+  assert.match(plan.rows[0].notes, /部分 1，未验证 1/);
+});
+
 test("票面阻塞：同阶段内引用未完成的 SIGO 票时等待", () => {
   const plan = buildPlan({
     stages: [

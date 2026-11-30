@@ -4,7 +4,7 @@ import type {
   InboxRequest,
   QuickReplyKey,
 } from "@sigo/terminals/contract";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -19,18 +19,20 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
-import { Button, Callout, Icon, SkeletonList, type IconName } from "../ui/index.ts";
-import { elapsed } from "./inbox-view.ts";
+import { Button, Callout, Icon, MIN_HIT_TARGET, SkeletonList, type IconName } from "../ui/index.ts";
+import type { AccountInboxFeed } from "./account-inbox-feed.ts";
+import { elapsed, isOffline } from "./inbox-view.ts";
 import { KEY_ROWS, keyGlyph, keyLabel } from "./quick-reply-view.ts";
 import { StaleRequestPanel } from "./stale-request.tsx";
 import { useQuickReply } from "./use-quick-reply.ts";
 
-// 快速回复（IOSQuickReply）：Inbox 长按等你处理的条目打开。先看终端末尾几行，再按 1–9、⏎、Esc
+// 快速回复（IOSQuickReply）：Inbox 长按等你处理的条目打开。先看终端末尾几行，再按 1–3、⏎、Esc
 // 或发一段文本；按键不高亮任何选项。发送即由这台设备接管，电脑核对请求仍有效才送达；过期就转到
 // 过期页（IOSStateStale）。下方菜单是无害操作：标记已读、1 小时后提醒、在 Space 中显示、静音。
 // 宽窗口（iPad 双栏）里 `inline`：不弹页，直接铺在右栏，核对、过期页和发送路径不变。
 
-const THIS_DEVICE = Platform.OS === "ios" ? "这台 iPhone" : "这台手机";
+const THIS_DEVICE =
+  Platform.OS === "ios" ? (Platform.isPad ? "这台 iPad" : "这台 iPhone") : "这台手机";
 
 type MenuAction = InboxMarkAction | "space";
 
@@ -51,6 +53,7 @@ function menuItems(entry: InboxEntry) {
 
 export function QuickReply({
   service,
+  feed,
   entry,
   request,
   computerName,
@@ -62,6 +65,7 @@ export function QuickReply({
   inline = false,
 }: {
   service: URL;
+  feed: AccountInboxFeed;
   entry: InboxEntry;
   request: InboxRequest;
   computerName: string;
@@ -75,21 +79,30 @@ export function QuickReply({
 }) {
   const colors = useThemeColors();
   const [text, setText] = useState("");
-  const reply = useQuickReply(service, entry.reference, request, onClose);
+  const inboxes = useSyncExternalStore(feed.subscribe, feed.snapshot);
+  const computer = inboxes.find(({ computer }) => computer.id === entry.reference.environmentId);
+  const online = !!computer && !isOffline(computer);
+  const connectionToken = () => feed.connectionToken(entry.reference.environmentId);
+  const reply = useQuickReply(service, entry.reference, request, onClose, online, connectionToken);
   const { view } = reply;
 
   function choose(action: MenuAction) {
+    if (action !== "space" && !connectionToken()) return;
     onClose();
     if (action === "space") onShowInSpaces();
     else onMark(action);
   }
 
-  function sendText() {
-    const value = text.trim();
-    if (value) reply.reply({ kind: "text", text: value }, () => setText(""));
+  function openCheckedTerminal() {
+    if (connectionToken()) onOpenTerminal();
   }
 
-  if (view.kind === "stale") {
+  function sendText() {
+    const value = text.trim();
+    if (online && value) reply.reply({ kind: "text", text: value }, () => setText(""));
+  }
+
+  if (online && view.kind === "stale") {
     const stale = (
       <StaleRequestPanel
         stale={view.stale}
@@ -98,7 +111,7 @@ export function QuickReply({
         computerName={computerName}
         cwd={entry.cwd}
         now={now}
-        onOpenTerminal={onOpenTerminal}
+        onOpenTerminal={openCheckedTerminal}
         onBack={onClose}
       />
     );
@@ -113,7 +126,7 @@ export function QuickReply({
     );
   }
 
-  const disabled = view.kind !== "current" || reply.sending;
+  const disabled = !online || view.kind !== "current" || reply.sending;
   const key = (value: QuickReplyKey) => (
     <Pressable
       key={value}
@@ -146,14 +159,21 @@ export function QuickReply({
               {entry.title}
             </Text>
             <Text className="text-label text-fg-subtle">
-              {`${computerName} · 等了 ${elapsed(request.blockedAt, now, "long")}`}
+              {`${computerName} · 等了 ${elapsed(request.blockedAt, now)}`}
             </Text>
           </View>
-          <Button size="small" variant="secondary" onPress={onOpenTerminal}>
+          <Button size="small" variant="secondary" onPress={openCheckedTerminal} disabled={!online}>
             完整终端
           </Button>
         </View>
-        {view.kind === "loading" && (
+        {!online && (
+          <View style={styles.inset}>
+            <Callout tone="warning" alert>
+              {computer?.refused ?? "这台电脑连接已断开，恢复连接后可回复。"}
+            </Callout>
+          </View>
+        )}
+        {online && view.kind === "loading" && (
           <SkeletonList
             count={1}
             accessibilityLabel="正在核对请求"
@@ -161,7 +181,7 @@ export function QuickReply({
             className="px-3"
           />
         )}
-        {view.kind === "failed" && (
+        {online && view.kind === "failed" && (
           <View style={styles.inset}>
             <Callout
               tone="destructive"
@@ -173,7 +193,7 @@ export function QuickReply({
             </Callout>
           </View>
         )}
-        {view.kind === "current" && (
+        {online && view.kind === "current" && (
           <Text
             testID="quick-reply-tail"
             style={[
@@ -250,6 +270,8 @@ export function QuickReply({
             key={item.key}
             testID={`quick-reply-menu-${item.key}`}
             accessibilityRole="button"
+            disabled={!online && item.key !== "space"}
+            accessibilityState={{ disabled: !online && item.key !== "space" }}
             onPress={() => choose(item.key)}
             style={[
               styles.menuRow,
@@ -336,9 +358,16 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: "hidden",
   },
-  keys: { gap: 8, paddingTop: 12, paddingHorizontal: 12 },
-  keyRow: { flexDirection: "row", gap: 6 },
-  key: { flex: 1, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  keys: { paddingTop: 12, paddingHorizontal: 12 },
+  keyRow: { flexDirection: "row", gap: 8 },
+  key: {
+    flex: 1,
+    minWidth: MIN_HIT_TARGET,
+    minHeight: MIN_HIT_TARGET,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   dim: { opacity: 0.5 },
   compose: {
     flexDirection: "row",

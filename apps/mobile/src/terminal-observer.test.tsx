@@ -248,6 +248,72 @@ describe("TerminalObserver 断线保帧", () => {
     vi.mocked(observeTerminal).mockReset();
   });
 
+  it("观察宽终端时，横向滚动和布局变化更新视口提示，不发送接管或尺寸命令", async () => {
+    const stream = new TerminalStream();
+    vi.mocked(observeTerminal).mockImplementation(() => stream.events());
+    const renderer = createRoot({ textComponentTypes: ["Text"] });
+    act(() => renderer.render(<Harness environment={environment()} onAccessRequired={vi.fn()} />));
+    await openTerminal(renderer);
+    layoutTerminal(renderer);
+    const horizontal = () =>
+      renderer.container.queryAll((node) => node.type === "ScrollView" && node.props.horizontal)[0];
+    const position = () =>
+      renderer.container.queryAll((node) => node.props.testID === "terminal-viewport-position");
+    act(() => {
+      stream.push(controlEvent("other"));
+      stream.push({ kind: "resize", cols: 80, rows: 8 });
+      stream.push(dataEvent);
+    });
+    await flush();
+    act(() =>
+      byTestID(renderer, "native-terminal").props.onResize({
+        nativeEvent: { cols: 80, rows: 8, cellWidth: 8, cellHeight: 16, pixel: 1 },
+      }),
+    );
+    await flush();
+    expect(position()).toHaveLength(0);
+
+    act(() => horizontal()?.props.onContentSizeChange?.(644, 136));
+    expect(position()[0]?.props.accessibilityLabel).toBe("视口位置：左侧，共 80 列");
+
+    act(() => horizontal()?.props.onScroll?.({ nativeEvent: { contentOffset: { x: 242 } } }));
+    expect(position()[0]?.props.accessibilityLabel).toBe("视口位置：中间，共 80 列");
+    act(() => horizontal()?.props.onScroll?.({ nativeEvent: { contentOffset: { x: 484 } } }));
+    expect(position()[0]?.props.accessibilityLabel).toBe("视口位置：右侧，共 80 列");
+
+    act(() =>
+      horizontal()?.props.onLayout({
+        nativeEvent: { layout: { x: 0, y: 0, width: 642, height: 128 } },
+      }),
+    );
+    expect(position()).toHaveLength(0);
+    act(() =>
+      horizontal()?.props.onLayout({
+        nativeEvent: { layout: { x: 0, y: 0, width: 680, height: 128 } },
+      }),
+    );
+    expect(position()).toHaveLength(0);
+    layoutTerminal(renderer);
+    expect(position()[0]?.props.accessibilityLabel).toBe("视口位置：左侧，共 80 列");
+
+    act(() => stream.push({ kind: "resize", cols: 120, rows: 8 }));
+    await flush();
+    act(() => {
+      byTestID(renderer, "native-terminal").props.onResize({
+        nativeEvent: { cols: 120, rows: 8, cellWidth: 8, cellHeight: 16, pixel: 1 },
+      });
+      horizontal()?.props.onContentSizeChange?.(964, 136);
+      horizontal()?.props.onScroll?.({ nativeEvent: { contentOffset: { x: 0 } } });
+    });
+    await flush();
+    expect(position()[0]?.props.accessibilityLabel).toBe("视口位置：左侧，共 120 列");
+    expect(takeTerminalControl).not.toHaveBeenCalled();
+    expect(sendTerminalCommand).not.toHaveBeenCalled();
+    act(() => stream.end());
+    await flush();
+    expect(position()).toHaveLength(0);
+  });
+
   it("流结束后保留原生终端不重挂，草稿可见且发送禁用，不自动重放", async () => {
     const stream = new TerminalStream();
     vi.mocked(observeTerminal).mockImplementation(() => stream.events());

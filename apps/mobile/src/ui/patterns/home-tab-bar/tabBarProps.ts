@@ -1,10 +1,10 @@
-import type { IconName } from "../../foundation/iconName.ts";
+import type { NativeTabsTriggerIconProps } from "expo-router/native-tabs";
 
 /** 首页底部标签的一项。 */
 export interface TabBarItem<Key extends string> {
   readonly key: Key;
   readonly label: string;
-  readonly icon: IconName;
+  readonly icon: NativeTabsTriggerIconProps;
   /** 角标计数；0 不显示。 */
   readonly badge?: number;
   /** 角标的读屏说明，如「2 个等你处理」；缺省只读数字。 */

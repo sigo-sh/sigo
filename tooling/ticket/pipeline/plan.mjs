@@ -8,7 +8,7 @@
 // 判定：done / review / blocked / triage / waiting / ready。
 // stage 是顺序屏障；同 stage 内按票号排序。没有 stage 的票排在有 stage 的票之后。
 // `skipped` 是编排者移出本轮的票：只解除阶段屏障，票面显式「阻塞于」它的票仍等待。
-import { AGENT_LABEL, blockersOf, labelsOf, SATISFIED } from "../issue.mjs";
+import { AGENT_LABEL, blockersOf, criteriaOf, labelsOf, SATISFIED } from "../issue.mjs";
 
 function numberOf(issue) {
   return issue.number;
@@ -73,7 +73,10 @@ export function buildPlan(data, options = {}) {
         verdict = "done";
       } else if (issue.status === "in_review") {
         verdict = "review";
-        notes.push("待人工验收");
+        const criteria = criteriaOf(issue.description);
+        const partial = criteria.filter((item) => item.deviation).length;
+        const open = criteria.filter((item) => !item.checked && !item.deviation).length;
+        notes.push(`待人工验收（部分 ${partial}，未验证 ${open}）`);
       } else if (issue.status === "blocked") {
         verdict = "blocked";
         notes.push("状态 blocked，先解除阻塞");

@@ -215,6 +215,40 @@ pnpm --filter @sigo/desktop start
 
 桌面主进程不持有任何环境状态，只负责窗口、标题栏、菜单快捷键、托盘、开机自启、深链、系统通知、托管 Companion 和桌面的账号会话；终端、Inbox、设备管理、core 选择这些都由 Companion 提供，桌面窗口和本机浏览器拿到的是同一份（[ADR-0014](./docs/adr/0014-one-environment-service-per-computer.md)）。
 
+### 打包 macOS DMG
+
+**Desktop package** 只在向 GitHub 推送新的 `desktop-vX.Y.Z` tag 时运行。tag 必须指向已经进入默认分支、且包含该工作流的提交。以下命令以默认分支 `main` 和版本 `0.1.0` 为例。
+
+```sh
+git fetch origin
+git tag -a desktop-v0.1.0 origin/main -m "Sigo Desktop 0.1.0"
+git push origin desktop-v0.1.0
+```
+
+工作流从 tag 读取版本号，在 Apple Silicon 和 Intel runner 上分别编译原生终端 Host，从 DMG 启动工作台并核对 Host 握手。完成后从该次运行的 **Artifacts** 下载对应架构的 DMG 和 `SHA256SUMS`，可用 `shasum -a 256 -c SHA256SUMS` 核对下载结果。
+
+默认生成用于测试的临时签名包。需要面向用户分发时，用仓库 ruleset 将 `desktop-v*` tag 的创建、更新和删除权限限制给发布者。在 GitHub 创建 `desktop-signing` 环境，将部署规则设为仅允许 `desktop-v*` tag，配置以下环境 secrets，再将仓库 Actions 变量 `SIGO_DESKTOP_SIGNED` 设为 `true`。随后推送新的桌面 tag，工作流会公证 App 和 DMG，并核验票据及 App 的 Gatekeeper 判定。
+
+| Secret                 | 内容                                                     |
+| ---------------------- | -------------------------------------------------------- |
+| `MAC_CSC_LINK`         | 含私钥的 Developer ID Application `.p12`，以 Base64 编码 |
+| `MAC_CSC_KEY_PASSWORD` | `.p12` 密码                                              |
+| `APPLE_API_KEY_BASE64` | App Store Connect 团队 API 私钥 `.p8`，以 Base64 编码    |
+| `APPLE_API_KEY_ID`     | App Store Connect Key ID                                 |
+| `APPLE_API_ISSUER`     | App Store Connect Issuer ID                              |
+
+本机装齐 Zig 0.16、Rust 和 `wasm32-unknown-unknown` 目标后，可以构建和验收本机架构的预览包。桌面 bundle ID 为 `sh.sigo.desktop`，与登录回调 scheme 对齐。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec turbo run build --filter=@sigo/desktop...
+pnpm --filter @sigo/desktop package:mac 0.1.0
+# Apple Silicon 用 arm64，Intel 用 x64。
+bash apps/desktop/scripts/verify-dmg.sh .scratch/desktop-package/Sigo-0.1.0-mac-arm64.dmg
+```
+
+上游工作流和取舍见 [macOS DMG 打包调研](./docs/research/desktop-packaging.md)。
+
 ### 终端 Host（原生模块）
 
 桌面在另一个 utility process（`Sigo Terminal Host`）里加载终端 Host：Rust 模块经 napi-rs 链接原生 libghostty-vt，Ghostty 提交与 herdr-core 锁定一致（`packages/terminal-host/ghostty.json`）。页面每次加载时主进程把一条 MessagePort 经 preload 交给页面，之后终端数据只在这条端口上走（[ADR-0017](./docs/adr/0017-terminal-host-owns-terminal-state.md)）。握手结果打在开发者工具控制台：`终端 Host 0.1.0，Ghostty 1.3.2-dev（<提交>），libghostty-vt 0.1.0-dev ReleaseFast，协议 0`，或「终端 Host 不可用：<原因>」。

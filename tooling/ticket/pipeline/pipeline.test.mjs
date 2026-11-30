@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 
 import { test } from "vitest";
 
-import { applySet, isReleased, pickNext, reconcile } from "./pipeline.mjs";
+import { applySet, crossTicketCommits, isReleased, pickNext, reconcile } from "./pipeline.mjs";
+
+test("识别集成范围之外的有票号提交", () => {
+  const state = { parent: "SIGO-216", tickets: [{ id: "SIGO-219" }] };
+  const log = "abc fix: 回复 (SIGO-219)\ndef test: 夹具 (SIGO-211)\nghi docs: 没有票号";
+  assert.deepEqual(crossTicketCommits(log, state), ["def test: 夹具 (SIGO-211)"]);
+});
 
 function issue(identifier, status, labels = ["ready-for-agent"]) {
   return {

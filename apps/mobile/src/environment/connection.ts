@@ -1,4 +1,4 @@
-import type { DeviceSigner, EnvironmentPost } from "@sigo/access/client";
+import type { DeviceSigner, EnvironmentReply } from "@sigo/access/client";
 
 // 手机到环境的连接：经中继打开账号下的电脑（端到端加密隧道）。
 // 上层的环境 API（证明、观察、接管）只认这个接口，不关心字节走哪条路。
@@ -13,10 +13,18 @@ export {
   type EnvironmentReply,
 } from "@sigo/access/client";
 
+/** Inbox 写入在发送前失去发起操作时的连接，确定没有送达。 */
+export class InboxConnectionChanged extends Error {}
+
 export interface EnvironmentConnection {
   /** 连接身份：服务与环境 id；用于设备钥的存储键。 */
   readonly id: string;
-  post: EnvironmentPost;
+  post: (
+    path: string,
+    body: object,
+    signal: AbortSignal,
+    beforeSend?: () => void,
+  ) => Promise<EnvironmentReply>;
   /** 本设备在这台环境上的签名钥。 */
   device(): Promise<DeviceSigner | undefined>;
   /**

@@ -69,12 +69,13 @@ export function relayConnection(
 
   const connection: EnvironmentConnection = {
     id: scope,
-    async post(path, body, signal) {
+    async post(path, body, signal, beforeSend) {
       const [environmentPin, token] = await Promise.all([readPin(signal), readCredential(signal)]);
       const response = await requestThroughRelay(
         { service, environmentId, pin: environmentPin, credential: token, openSocket },
         { path, body: JSON.stringify(body), session },
         signal,
+        beforeSend,
       );
       if (response.head.session !== undefined) session = response.head.session;
       const reply: EnvironmentReply = {

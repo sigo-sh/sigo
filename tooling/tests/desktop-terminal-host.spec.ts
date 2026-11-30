@@ -38,7 +38,14 @@ test("渲染端经端口收到 Host 报告的版本，重载页面后重新握�
   test.setTimeout(60_000);
   root = mkdtempSync("/tmp/hbth-");
   app = await launchDesktop(root);
+  if (process.env.SIGO_TEST_DESKTOP_EXECUTABLE) {
+    expect(await app.evaluate(({ app: electronApp }) => electronApp.isPackaged)).toBe(true);
+  }
   const window = await app.firstWindow({ timeout: 10_000 });
+  if (process.env.SIGO_TEST_DESKTOP_EXECUTABLE) {
+    await expect(window).toHaveURL(/^sigo-local:\/\/workbench\/computers\/[0-9a-f-]{36}$/);
+    await expect(window.getByRole("complementary", { name: "侧栏" })).toBeVisible();
+  }
 
   // Host 是独立的 utility process（崩了不带走 Companion 与窗口）。
   await expect

@@ -1,3 +1,4 @@
+import { QUICK_REPLY_KEYS } from "@sigo/terminals/contract";
 import { useEffect, useState } from "react";
 import { BackHandler, StyleSheet, Text, View } from "react-native";
 
@@ -5,7 +6,6 @@ import { computerStatus } from "../account/computer-status.ts";
 import { isOfficial } from "../account/service-choice.ts";
 import type { Computer } from "../account/use-computers.ts";
 import type { ComputerInbox } from "../inbox/account-inbox-feed.ts";
-import { KEY_ROWS } from "../inbox/quick-reply-view.ts";
 import { useMobilePlatform } from "../platform/theme/themeState.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import { syncPushPreference } from "../push-notifications.ts";
@@ -134,7 +134,6 @@ export function SettingsScreen({
   }
 
   const official = isOfficial(service);
-  const keyCount = KEY_ROWS.reduce((count, row) => count + row.length, 0);
   return (
     <View style={styles.screen} className="bg-surface-grouped" testID="settings">
       <SettingsHeader onDone={onDone} />
@@ -210,7 +209,7 @@ export function SettingsScreen({
           <SettingsRow
             label="按键栏"
             leading={<RowIcon name="keypad-outline" />}
-            value={`${keyCount} 键`}
+            value={`${QUICK_REPLY_KEYS.length} 键`}
           />
         </SettingsGroup>
       </FormScrollView>

@@ -143,8 +143,9 @@ export type {
 } from "./patterns/filter-header/filterHeaderProps.ts";
 // Android 页面顶栏（M3 small top app bar）；iOS 用大标题，不引用它。
 export { TopAppBar } from "./patterns/top-app-bar/TopAppBar.android.tsx";
-// 首页底部标签栏：Metro 按后缀分派到 FloatingTabBar（iOS 悬浮玻璃胶囊）或 NavigationBar（Android M3）。
-export { HOME_TAB_BAR_CLEARANCE, HomeTabBar } from "./patterns/home-tab-bar/HomeTabBar.tsx";
+// 首页底部标签栏：iOS / Android 共用系统 NativeTabs。
+export { HomeTabBar } from "./patterns/home-tab-bar/HomeTabBar.tsx";
+export { useHomeTabBottomInset } from "./patterns/home-tab-bar/homeTabContext.ts";
 export type { TabBarItem, TabBarProps } from "./patterns/home-tab-bar/tabBarProps.ts";
 
 // 聊天组合件：只认结构类型，不 import 业务 context；卡片渲染由壳注册。

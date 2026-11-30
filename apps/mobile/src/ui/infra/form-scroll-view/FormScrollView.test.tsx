@@ -3,13 +3,14 @@ import { act, type ReactElement } from "react";
 import { createRoot, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { HomeTabBottomInsetContext } from "../../patterns/home-tab-bar/homeTabContext.ts";
 import { FormScrollView } from "./FormScrollView.tsx";
 
 const { platform } = vi.hoisted(() => ({
   platform: { OS: "ios" },
 }));
 
-vi.mock("react-native", () => ({ Platform: platform, ScrollView: "ScrollView" }));
+vi.mock("react-native", () => ({ Platform: platform, ScrollView: "ScrollView", View: "View" }));
 
 function render(node: ReactElement): TestInstance {
   const renderer = createRoot();
@@ -24,6 +25,18 @@ beforeEach(() => {
 });
 
 describe("FormScrollView", () => {
+  it("首页表单末尾按原生安全区补可滚动空间，普通页面不补标签栏留白", () => {
+    const normal = render(<FormScrollView />);
+    expect(normal.queryAll((node) => node.type === "View")).toHaveLength(0);
+    const tab = render(
+      <HomeTabBottomInsetContext value={83}>
+        <FormScrollView />
+      </HomeTabBottomInsetContext>,
+    );
+    const spacer = tab.queryAll((node) => node.type === "View")[0];
+    expect(spacer?.props.style.height).toBe(83);
+    expect(spacer?.props.accessible).toBe(false);
+  });
   it("iOS：打开 automaticallyAdjustKeyboardInsets，键盘在场时按钮一次点中、滚动即收键盘", () => {
     const scroll = render(<FormScrollView />);
     expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(true);

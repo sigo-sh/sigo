@@ -50,7 +50,7 @@ export function WaitingForApproval({
   onCancel: () => void;
 }) {
   return (
-    <View className="flex-1" testID="waiting-approval">
+    <View className="shrink grow" testID="waiting-approval">
       <FormScrollView
         className="bg-surface-grouped"
         contentContainerClassName="px-4 pt-6 pb-6 gap-5"

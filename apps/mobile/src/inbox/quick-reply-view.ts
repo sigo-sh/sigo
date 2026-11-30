@@ -1,6 +1,5 @@
 import {
   inboxGroupOf,
-  QUICK_REPLY_KEYS,
   type ControlHolder,
   type InboxAgent,
   type InboxGroup,
@@ -13,14 +12,11 @@ import { elapsed } from "./inbox-view.ts";
 
 // 快速回复页（IOSQuickReply）与过期页（IOSStateStale）的文案。按键只是字面的键，不推断 TUI 选项含义。
 
-/** 按键栏：数字一行，回车与 Esc 一行。 */
-export const KEY_ROWS: readonly (readonly QuickReplyKey[])[] = [
-  QUICK_REPLY_KEYS.filter((key) => key !== "enter" && key !== "esc"),
-  ["enter", "esc"],
-];
-
-/** 摘要卡的卡内回复键：画板固定 1–3、回车、esc（决策 0036），不推断 TUI 选项。 */
+/** 摘要卡和快速回复页都只展示 1–3、回车、esc，不推断 TUI 选项。 */
 export const CARD_REPLY_KEYS: readonly QuickReplyKey[] = ["1", "2", "3", "enter", "esc"];
+
+/** 快速回复页按画板将五键放在同一行。 */
+export const KEY_ROWS: readonly (readonly QuickReplyKey[])[] = [CARD_REPLY_KEYS];
 
 export function keyGlyph(key: QuickReplyKey): string {
   return key === "enter" ? "⏎" : key;
@@ -39,7 +35,7 @@ export function cardKeyLabel(key: QuickReplyKey): string {
 
 /** 「6 分钟前」；不足一分钟写「刚刚」。 */
 export function ago(at: number, now: number): string {
-  const span = elapsed(at, now, "long");
+  const span = elapsed(at, now);
   return span === "刚刚" ? span : `${span}前`;
 }
 

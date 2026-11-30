@@ -14,9 +14,9 @@ import {
 
 const NOW = Date.parse("2026-11-26T12:00:00Z");
 
-test("按键栏正好是 1–9、⏎、Esc，没有别的键", () => {
-  expect(KEY_ROWS.flat()).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "enter", "esc"]);
-  expect(KEY_ROWS.flat().map(keyGlyph)).toEqual([..."123456789".split(""), "⏎", "esc"]);
+test("快速回复按键栏只有一行 1–3、⏎、esc", () => {
+  expect(KEY_ROWS).toEqual([["1", "2", "3", "enter", "esc"]]);
+  expect(KEY_ROWS.flat().map(keyGlyph)).toEqual(["1", "2", "3", "⏎", "esc"]);
 });
 
 test("卡内回复键只有 1–3、⏎、Esc，读屏名按画板写「发送 …」", () => {

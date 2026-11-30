@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { test } from "vitest";
 
 import { main, parseArgs } from "./cli.mjs";
+import { evidenceTemplate } from "./evidence.mjs";
+import { criteriaOf } from "./issue.mjs";
 
 test("参数解析：子命令、开关、带值参数、票号", () => {
   const close = parseArgs(["close", "SIGO-1", "--blocked", "缺真机", "--dry-run"]);
@@ -47,6 +49,34 @@ test("show 只读一张票并输出 JSON，自动走 tracker 的 sigo 工作区�
     title: "测试票",
     status: "in_review",
   });
+});
+
+test("evidence 独立校验证据且不写票面", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "sigo-evidence-cli-")));
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    const dir = join(root, ".scratch", "ticket", "SIGO-1");
+    mkdirSync(dir, { recursive: true });
+    const issue = { identifier: "SIGO-1", description: "- [ ] 可验证" };
+    const tracker = { get: () => issue };
+    const file = join(dir, "evidence.md");
+    writeFileSync(file, evidenceTemplate("SIGO-1", criteriaOf(issue.description)));
+    const errors = [];
+    assert.equal(
+      main(["evidence", "SIGO-1"], { cwd: root, tracker, err: (s) => errors.push(s) }),
+      1,
+    );
+    assert.match(errors.join(""), /模板占位/);
+    writeFileSync(
+      file,
+      readFileSync(file, "utf8")
+        .replace("`<命令>` → <实际输出摘要>", "`pnpm check` → 通过")
+        .replace("[ ] 可验证 →", "[x] 可验证 → 已验证"),
+    );
+    assert.equal(main(["evidence", "SIGO-1"], { cwd: root, tracker, out: () => {} }), 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("用法错退出 2，不碰 tracker", () => {
