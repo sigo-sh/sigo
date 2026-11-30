@@ -1,6 +1,17 @@
 // 工作台快捷键登记表：快捷键只在这里定义。桌面主进程据此建应用菜单并在页面之前截获按键，
 // Web 据此在 capture 阶段匹配；不在表里的按键原样交给终端。
 
+export {
+  DESKTOP_TERMINAL_EXIT,
+  matchesTerminalEntry,
+  matchesTerminalExit,
+  TERMINAL_ENTRY,
+  terminalExitLabel,
+  WEB_TERMINAL_EXIT_CANDIDATES,
+  type WebTerminalExit,
+} from "./terminal-focus.ts";
+export { isWebHostKey, matchWebShortcut } from "./web-shortcuts.ts";
+
 /** 快捷键所在的应用菜单。`app` 是 macOS 应用菜单（Sigo）。 */
 export type ShortcutMenu = "app" | "view" | "terminal";
 

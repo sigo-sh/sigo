@@ -156,7 +156,8 @@ function CoreWorkspace({
 }) {
   const { environmentId } = directory;
   // 本机环境连接下「这台电脑」是另一个窗格（桌面、本机浏览器）。
-  const onThisComputer = useWorkbench().localEnvironmentId !== undefined;
+  const { host: desktop, localEnvironmentId } = useWorkbench();
+  const onThisComputer = localEnvironmentId !== undefined;
   const navigate = useNavigate();
   const client = useComputerClient(environmentId);
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
@@ -530,14 +531,14 @@ function CoreWorkspace({
       <ViewerPresence names={viewers} />
       <SplitButton
         label="向右拆分"
-        hint={shortcutHint("split-right")}
+        hint={shortcutHint("split-right", desktop)}
         icon={<SquareSplitHorizontal aria-hidden="true" />}
         disabled={!canSplit}
         onClick={() => split("right")}
       />
       <SplitButton
         label="向下拆分"
-        hint={shortcutHint("split-down")}
+        hint={shortcutHint("split-down", desktop)}
         icon={<SquareSplitVertical aria-hidden="true" />}
         disabled={!canSplit}
         onClick={() => split("down")}
@@ -1045,7 +1046,7 @@ function WorkspacePane({
           chatUnavailableReason={
             reported?.agent ? CHAT_NOT_CONNECTED_REASON : "普通终端没有对话记录"
           }
-          menu={<PaneMenuButton {...menu} />}
+          menu={!live ? <PaneMenuButton {...menu} /> : undefined}
           notice={chrome?.banner}
           footer={
             exited ? (
@@ -1077,6 +1078,7 @@ function WorkspacePane({
       title={title}
       onConnectionEnd={refreshTerminals}
       frame={frame}
+      keyboardToolbar={live && <PaneMenuButton {...menu} />}
       cardFocused={focused}
       visible={visible}
       retainCanvas={retainCanvas}

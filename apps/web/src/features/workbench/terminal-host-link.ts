@@ -192,6 +192,7 @@ export function observeHostLink(
       ...grid,
       appearance: { fontSize: ports.fontSize(), fontFamily, theme },
       label: "终端输入",
+      inputTabIndex: -1,
       // 历史与当前屏幕由宿主的统一原生滚动区域管理（SIGO-195）。
       externalScroll: true,
       ...(scenePane &&

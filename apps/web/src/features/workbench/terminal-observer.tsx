@@ -9,6 +9,7 @@ import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
 import { terminalFontFamily, terminalLook } from "../settings/terminal-appearance.ts";
 import { useCoreLink } from "./core-link.ts";
 import { PaneControl, PaneGrid, PaneLostBar, TakeoverBanner } from "./pane-chrome.tsx";
+import { TerminalKeyboardGuide } from "./terminal-keyboard-guide.tsx";
 import type {
   TakeoverNotice,
   TerminalChrome,
@@ -19,6 +20,7 @@ import { PreparingScene } from "./use-space-switch.ts";
 import { useTerminalAppearance } from "./use-terminal-appearance.ts";
 import { useTerminalConnection } from "./use-terminal-connection.ts";
 import { useTerminalFocus } from "./use-terminal-focus.ts";
+import { useTerminalKeyboardAccess } from "./use-terminal-keyboard-access.ts";
 import { useTerminalViewport } from "./use-terminal-viewport.tsx";
 import { useComputerClient } from "./workbench-context.ts";
 import { workbenchLink } from "./workbench-links.ts";
@@ -37,6 +39,7 @@ export function TerminalObserver({
   viewportKey,
   paneFontSize,
   frame,
+  keyboardToolbar,
   cardFocused,
   exited = false,
   paneId,
@@ -57,6 +60,7 @@ export function TerminalObserver({
   paneFontSize?: number | undefined;
   /** 布局窗格把尺寸和控制提示放进自己的标题栏；没有时（单个终端页）放在终端上方一行。 */
   frame?: (chrome: TerminalChrome, view: ReactNode) => ReactNode;
+  keyboardToolbar?: ReactNode;
   /**
    * 外层窗格卡片是否焦点（决策 0023）：终端默认底色跟随卡片表面，焦点切换时整卡一起变亮。
    * 单个终端页没有卡片，不传。
@@ -86,7 +90,6 @@ export function TerminalObserver({
   const fontSize = paneFontSize ?? appearance.terminalFontSize;
   const fontFamily = terminalFontFamily(appearance.terminalFont);
   const { host, viewport, attach, controls: viewportControls } = useTerminalViewport();
-  const attachViewport = useEffectEvent(attach);
   const connection = useRef<ViewerConnection | null>(null);
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
@@ -104,6 +107,11 @@ export function TerminalObserver({
 
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
   const viewing = status === "viewing";
+  const keyboard = useTerminalKeyboardAccess(connection, viewport, visible && !exited, viewing);
+  const attachViewport = useEffectEvent((view: Parameters<typeof attach>[0]) => {
+    view.setInputEnabled(keyboard.enabled);
+    return attach(view);
+  });
   const { focusHandlers, focusRequested } = useTerminalFocus({
     reference,
     viewportKey,
@@ -261,16 +269,19 @@ export function TerminalObserver({
       <div className="terminal-presentation">
         <div
           ref={viewport}
-          className="terminal-viewport"
+          className="terminal-viewport focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:ring-inset data-terminal-input-active:ring-2 data-terminal-input-active:ring-line-focus data-terminal-input-active:ring-inset"
           data-scene-address={address}
           data-scene-look={look}
           data-scene-font-size={fontSize}
           data-scene-font-family={fontFamily}
           data-scene-mirror={sizeAuthority ? undefined : true}
           data-lost={lostFrame || undefined}
+          data-terminal-input-active={keyboard.inputActive || undefined}
           role="region"
           aria-label="终端画面"
+          aria-describedby={!exited ? keyboard.guideId : undefined}
           tabIndex={0}
+          {...keyboard.viewportHandlers}
           onClick={(event) => {
             // 适配后的画布可能比视口小。鼠标点到留白时也把输入交给终端，键盘聚焦视口仍可滚动回看。
             const target = event.target;
@@ -280,28 +291,7 @@ export function TerminalObserver({
               target instanceof Element &&
               !target.closest("[data-terminal-view]")
             )
-              connection.current?.terminal?.focus();
-          }}
-          onKeyDownCapture={(event) => {
-            // 输入法占用的按键不退回视口。Safari 取消组合的 Esc 晚于 compositionend 到达，isComposing 已是 false，
-            // 视图的组合状态此时也已结束，只剩 keyCode 229 可认（与视图输入层的判断一致）。
-            const imeKey = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
-            if (
-              event.target !== event.currentTarget &&
-              event.shiftKey &&
-              event.key === "Escape" &&
-              !imeKey
-            ) {
-              event.preventDefault();
-              event.stopPropagation();
-              event.currentTarget.focus();
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.target === event.currentTarget && event.key === "Enter") {
-              event.preventDefault();
-              connection.current?.terminal?.focus();
-            }
+              keyboard.enter();
           }}
         >
           {/* 链接的 ⌘ / Ctrl + 点击交给视图打开：视图只开白名单协议、不带 opener（故事 25）。 */}
@@ -311,6 +301,19 @@ export function TerminalObserver({
         </div>
         {viewportControls}
       </div>
+      {!exited && (
+        <TerminalKeyboardGuide
+          id={keyboard.guideId}
+          exitLabel={keyboard.exitLabel}
+          preferenceError={keyboard.preferenceError}
+          desktop={keyboard.desktop}
+          ready={viewing && keyboard.enabled}
+          inputActive={keyboard.inputActive}
+          toolbar={keyboardToolbar}
+          onEnter={keyboard.enter}
+          onReturn={keyboard.focusOutput}
+        />
+      )}
       {!frame && chrome.footer}
     </section>
   );

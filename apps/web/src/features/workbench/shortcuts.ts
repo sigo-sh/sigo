@@ -1,6 +1,6 @@
 import {
   isShortcutId,
-  matchShortcut,
+  matchWebShortcut,
   shortcutById,
   shortcutLabel,
   type ShortcutId,
@@ -15,21 +15,15 @@ import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
 
 export const isApple: boolean = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
-/** Web 上不接、照常交给浏览器的快捷键。 */
-const BROWSER_RESERVED: ReadonlySet<ShortcutId> = new Set([
-  "settings",
-  "close-pane",
-  // ⌘T 是浏览器「新标签页」，页面拦不住；Web 上新建终端走标签栏 `+` 和 ⌘K。
-  "new-terminal",
-]);
-
 /** 这个快捷键在当前端是否生效（Web 上浏览器保留的键不生效，菜单里也不写键位）；`desktop` 为是否在桌面壳。 */
 export function shortcutActive(id: ShortcutId, desktop: boolean): boolean {
-  return desktop || !BROWSER_RESERVED.has(id);
+  return (
+    desktop || id === "split-right" || id === "split-down" || (isApple && id === "next-attention")
+  );
 }
 
 const handlers = new Map<ShortcutId, () => void | false>();
-const consumedKeys = new Map<string, ShortcutId>();
+const consumedKeys = new Map<string, ShortcutId | null>();
 // 处理器挂上或卸下时通知订阅者：⌘K 里的同名动作只在有处理器时列出（例如单个终端页没有窗格区）。
 const listeners = new Set<() => void>();
 
@@ -47,32 +41,74 @@ function consume(event: KeyboardEvent) {
   event.stopPropagation();
 }
 
-function onKeyDown(event: KeyboardEvent) {
-  if (!event.repeat) consumedKeys.delete(event.code);
-  if (event.defaultPrevented || !event.cancelable) return;
-  const protectedInput =
-    event.isComposing ||
-    event.keyCode === 229 ||
-    event.getModifierState("AltGraph") ||
-    (event.ctrlKey && event.altKey && Array.from(event.key).length === 1);
-  if (protectedInput) return;
+export function canRunShortcut(event: KeyboardEvent): boolean {
+  return (
+    !event.defaultPrevented &&
+    event.cancelable &&
+    !event.isComposing &&
+    event.keyCode !== 229 &&
+    !event.getModifierState("AltGraph") &&
+    !(event.ctrlKey && event.altKey && Array.from(event.key).length === 1)
+  );
+}
 
-  const id = matchShortcut(event, isApple);
+function keyIdentity(event: KeyboardEvent): string | undefined {
+  if (event.code && event.code !== "Unidentified") return event.code;
+  if (event.key === "Enter") return event.location === 3 ? "NumpadEnter" : "Enter";
+  if (/^(?:Escape|F\d{1,2})$/.test(event.key)) return event.key;
+  return undefined;
+}
+
+/** 视口焦点动作由视口匹配，按下后的归属仍随整个窗口。 */
+export function consumeFocusKey(event: KeyboardEvent): boolean {
+  const identity = keyIdentity(event);
+  if (!identity || event.repeat || !canRunShortcut(event)) return false;
+  consumedKeys.set(identity, null);
+  consume(event);
+  return true;
+}
+
+function onKeyDown(event: KeyboardEvent, web: boolean) {
+  const identity = keyIdentity(event);
+  if (!identity) return;
   if (event.repeat) {
-    const consumed = consumedKeys.get(event.code);
-    if (!consumed) return;
-    // 保留同一次按键的归属。只有导航在原组合仍有效时可以重复执行。
+    const consumed = consumedKeys.get(identity);
+    if (consumed === undefined) return;
+    // 归属在按下时决定。组字、焦点等变化只影响是否还能重复执行动作。
+    const repeatAction =
+      consumed === "next-attention" &&
+      terminalInputScope(event) &&
+      canRunShortcut(event) &&
+      matchWebShortcut(event, isApple) === consumed;
     consume(event);
-    if (id === "next-attention" && consumed === id) runShortcut(id);
+    if (repeatAction) runShortcut(consumed);
     return;
   }
-  if (!id || !shortcutActive(id, false) || !runShortcut(id)) return;
-  consumedKeys.set(event.code, id);
+  consumedKeys.delete(identity);
+  if (!web || !terminalInputScope(event) || !canRunShortcut(event)) return;
+  const id = matchWebShortcut(event, isApple);
+  if (!id || !runShortcut(id)) return;
+  consumedKeys.set(identity, id);
   consume(event);
 }
 
+function terminalInputScope(event: KeyboardEvent): boolean {
+  const target = event.target;
+  return (
+    target instanceof HTMLElement &&
+    target === document.activeElement &&
+    target.closest("[data-terminal-input-active]") !== null &&
+    target.closest("[inert], [hidden]") === null
+  );
+}
+
 function onKeyUp(event: KeyboardEvent) {
-  if (consumedKeys.delete(event.code)) consume(event);
+  const identity = keyIdentity(event);
+  if (identity && consumedKeys.delete(identity)) consume(event);
+}
+
+function resetConsumedKeys() {
+  consumedKeys.clear();
 }
 
 /** 从按键或面板执行动作；无处理器或目标不可用时返回 false。 */
@@ -83,17 +119,19 @@ export function runShortcut(id: ShortcutId): boolean {
 
 /** 开始收快捷键；返回停止函数（测试用）。整个页面只调一次。 */
 export function startShortcuts(desktop: DesktopWorkbench | undefined): () => void {
-  if (desktop) {
-    return desktop.onShortcut((id) => {
-      if (isShortcutId(id)) runShortcut(id);
-    });
-  }
-  window.addEventListener("keydown", onKeyDown, true);
+  const stopNative = desktop?.onShortcut((id) => {
+    if (isShortcutId(id)) runShortcut(id);
+  });
+  const keydown = (event: KeyboardEvent) => onKeyDown(event, !desktop);
+  window.addEventListener("keydown", keydown, true);
   window.addEventListener("keyup", onKeyUp, true);
+  window.addEventListener("blur", resetConsumedKeys);
   return () => {
-    window.removeEventListener("keydown", onKeyDown, true);
+    stopNative?.();
+    window.removeEventListener("keydown", keydown, true);
     window.removeEventListener("keyup", onKeyUp, true);
-    consumedKeys.clear();
+    window.removeEventListener("blur", resetConsumedKeys);
+    resetConsumedKeys();
   };
 }
 
@@ -119,6 +157,10 @@ export function useShortcutHandled(id: ShortcutId): boolean {
 }
 
 /** 界面提示里的键位文字（⌘J / Ctrl+Shift+J）。 */
-export function shortcutHint(id: ShortcutId): string {
+export function shortcutHint(id: ShortcutId, desktop = true): string {
+  if (!desktop && !isApple) {
+    if (id === "split-right") return "Ctrl+Shift+O";
+    if (id === "split-down") return "Ctrl+Shift+E";
+  }
   return shortcutLabel(shortcutById(id), isApple);
 }

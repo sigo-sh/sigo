@@ -20,7 +20,7 @@ export interface Preedit {
 export interface InputSink {
   /** 非组合状态下的按键。组合中的按键不进这里。 */
   key(event: KeyboardEvent): boolean;
-  /** 非组合状态下的松开（SIGO-186，语义化输入报 kitty 事件类型用）。 */
+  /** 已转发按下的松开也可能在组字中送达（kitty 事件类型用）。 */
   keyUp?(event: KeyboardEvent): void;
   /** 剪贴板文本（已取 text/plain）。 */
   paste(text: string): void;

@@ -234,12 +234,14 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     // ⌘J：从当前终端起依次走过等你处理，到末尾回到开头；焦点落在侧栏对应条目上。
     // 每次都先让终端拿到焦点：键位层在 capture 阶段先拦下，不当成按键交给终端。
     let currentIndex = order.findIndex(({ address }) => address === askA);
-    for (let press = 0; press < 3; press++) {
+    for (let press = 0; process.platform === "darwin" && press < 3; press++) {
       currentIndex = (currentIndex + 1) % order.length;
       const next = order[currentIndex]!;
       const output = page.getByRole("region", { name: "终端画面" });
       await output.focus();
       await expect(output).toBeFocused();
+      await output.press("Enter");
+      await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
       await page.keyboard.press(nextAttentionKey);
       await expect(page).toHaveURL(terminalUrl(next.address));
       await expect(page.locator(":focus")).toHaveAttribute(
@@ -248,6 +250,8 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
       );
       await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
     }
+    if (process.platform !== "darwin")
+      await sidebar.locator(`[data-inbox-entry*='"${askB}"']`).click();
     await expect.poll(() => style(titleOf(askB), "fontWeight")).toBe("400");
   } finally {
     try {

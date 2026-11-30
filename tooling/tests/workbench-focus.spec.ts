@@ -6,6 +6,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { decodePng } from "./png-pixels.ts";
 
 // SIGO-97 统一 review B 段：工作台的焦点去向和 ⌘K 动作。打本机工作台（本机主人身份，ADR-0014）跑真实隔离 core。
 // - B1 新建终端 / 新建 Space：取消后焦点还给打开前的元素（不落 body）；建成后新窗格的终端拿到 DOM 焦点。
@@ -126,16 +127,8 @@ const paneByTitle = (page: Page, title: string) =>
 
 /** 取终端画布右下角的底色像素（终端里只有左上角一个光标，右下角是空格子）。 */
 async function paneCanvasBackground(pane: Locator) {
-  return pane
-    .locator("canvas")
-    .first()
-    .evaluate((canvas) => {
-      const context = (canvas as HTMLCanvasElement).getContext("2d");
-      if (!context) throw new Error("画布取不到 2d 上下文");
-      const { width, height } = canvas as HTMLCanvasElement;
-      const { data } = context.getImageData(width - 8, height - 8, 1, 1);
-      return [data[0], data[1], data[2]];
-    });
+  const pixels = decodePng(await pane.locator("canvas").first().screenshot());
+  return pixels.at(pixels.width - 8, pixels.height - 8);
 }
 
 /** token 的十六进制值转成画布读出的 RGB 三元组。 */
@@ -166,6 +159,8 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     local = await startLocalEnvironment({ root, coreSocket: socket });
     await local.signIn(page);
     await page.setViewportSize({ width: 1400, height: 900 });
+    // 此用例验证弹窗和窗格焦点，独立于 Space 场景缓存的交接。
+    await page.addInitScript(() => localStorage.setItem("sigo:debug:space-switch", "off"));
     await page.goto(local.href);
     const leftPane = paneByTitle(page, "focus-left");
     const rightPane = paneByTitle(page, "focus-right");
@@ -214,9 +209,10 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await expect(newTerminal).toHaveCount(0);
     await expect(plus).toBeFocused();
 
-    // B1：从 ⌘K 打开（打开前的元素是面板输入框，已随面板卸下），Esc 取消后焦点交还焦点窗格（右）的终端。
+    const paletteTrigger = page.getByRole("button", { name: "跳转到终端或 Space" });
+    // B1：从命令面板打开（打开前的元素是面板输入框，已随面板卸下），Esc 取消后焦点交还焦点窗格（右）的终端。
     await rightPane.getByRole("region", { name: "终端画面" }).focus();
-    await page.keyboard.press(`${mod}+k`);
+    await paletteTrigger.press("Enter");
     await expect(palette).toBeVisible();
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("新建终端");
     await palette.getByRole("option", { name: "新建终端" }).click();
@@ -226,17 +222,16 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await expect.poll(() => focusInside(rightPane)).toBe(true);
     expect(await activeLabel(page)).toBe("终端画面");
 
-    // B2：终端有焦点时 ⌘K 打开，再按一次 ⌘K 收起，焦点回到终端（不是面板输入框、不是 body）。
-    await page.keyboard.press(`${mod}+k`);
-    await expect(palette).toBeVisible();
+    // B2：键盘从侧栏打开面板，Escape 关闭后焦点回到入口。
+    await paletteTrigger.focus();
+    await paletteTrigger.press("Enter");
     await expect(palette.getByPlaceholder("搜索终端、Space 或命令")).toBeFocused();
-    await page.keyboard.press(`${mod}+k`);
+    await page.keyboard.press("Escape");
     await expect(palette).toHaveCount(0);
-    await expect.poll(() => focusInside(rightPane)).toBe(true);
-    expect(await activeLabel(page)).toBe("终端画面");
+    await expect(paletteTrigger).toBeFocused();
 
     // B10：命中片段用强调色标出，原文大小写保留。
-    await page.keyboard.press(`${mod}+k`);
+    await paletteTrigger.press("Enter");
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("EXTRA");
     const extraRow = palette.getByRole("option", { name: /focus-extra/ });
     await expect(extraRow.locator('[data-slot="palette-hit"]')).toHaveText("extra");
@@ -293,7 +288,10 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
       timeout: 20_000,
     });
-    const newSpacePane = page.locator('[data-slot="pane-card"]:visible');
+    const newSpacePane = page.locator(
+      '.workspace-tree:not([inert]):not([data-scene-space="sp-focus"]) [data-slot="pane-card"]:visible',
+    );
+    await expect(newSpacePane).toHaveCount(1, { timeout: 20_000 });
     await expect(newSpacePane.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
@@ -309,15 +307,15 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     const [spacePane] = blocks(madeSpace!.tabs[0]!.root);
     expect(spacePane?.content?.terminal).toMatch(/^t\d+$/);
 
-    // B3：单个终端页（从 ⌘K 打开 focus-left）也能新建终端，建好后回到它所在的 Space、新标签选中并有焦点。
-    await page.keyboard.press(`${mod}+k`);
+    // B3：单个终端页（从命令面板打开 focus-left）也能新建终端，建好后回到它所在的 Space、新标签选中并有焦点。
+    await paletteTrigger.press("Enter");
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("focus-left");
     await palette.getByRole("option", { name: /focus-left/ }).click();
     await expect(page).toHaveURL(/\/terminals\/[^/]+\/[^/?]+(\?|$)/, { timeout: 20_000 });
     await expect(page.getByRole("heading", { name: "focus-left" })).toBeVisible({
       timeout: 20_000,
     });
-    await page.keyboard.press(`${mod}+k`);
+    await paletteTrigger.press("Enter");
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("新建终端");
     await palette.getByRole("option", { name: "新建终端" }).click();
     await expect(newTerminal).toBeVisible();

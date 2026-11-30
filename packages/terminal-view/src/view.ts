@@ -109,6 +109,7 @@ class View implements TerminalView {
       options.label ?? "终端输入",
       createInput,
     );
+    this.#input.element.tabIndex = options.inputTabIndex ?? 0;
 
     this.#renderer = new ViewRenderer(options.renderer, this.#screen);
     this.#look = new ViewAppearance(this.#renderer, this.#terminal, options.appearance);
@@ -274,6 +275,11 @@ class View implements TerminalView {
   paste(text: string): void {
     this.#assertOpen();
     this.#input.paste(text);
+  }
+
+  setInputEnabled(enabled: boolean): void {
+    this.#assertOpen();
+    this.#input.setEnabled(enabled);
   }
 
   focus(): void {

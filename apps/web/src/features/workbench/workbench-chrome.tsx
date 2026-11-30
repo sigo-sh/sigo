@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { cn, Kbd } from "../../ui/index.ts";
 import { AccountIcon } from "../account/account-chrome.tsx";
+import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { AddPhoneFooterButton } from "../devices/desktop-add-phone.tsx";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { shortcutHint } from "./shortcuts.ts";
@@ -74,6 +75,7 @@ export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
 
 /** 侧栏顶行下方的「跳转到终端或 Space」：点开 ⌘K 命令面板（MainCards 画板 F3）。 */
 export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
+  const desktop = useDesktopBridge();
   return (
     <div className="flex-none px-2 pb-1">
       <button
@@ -84,7 +86,7 @@ export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
       >
         <Search aria-hidden="true" className="size-3.5 flex-none" />
         <span className="min-w-0 flex-1 truncate">跳转到终端或 Space</span>
-        <Kbd>{shortcutHint("command-palette")}</Kbd>
+        {desktop && <Kbd>{shortcutHint("command-palette")}</Kbd>}
       </button>
     </div>
   );

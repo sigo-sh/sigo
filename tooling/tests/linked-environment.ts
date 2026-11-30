@@ -12,6 +12,7 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 import { signInLocalOwner } from "./local-environment.ts";
+import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 
 // 账号夹具上的环境：本地 Worker（账号 + 中继）+ `sigo login` 挂到账号的真实 Companion。
 // 浏览器和 Node 侧设备都只经中继的端到端加密隧道访问环境，与线上一致；没有本机配对入口。
@@ -139,9 +140,13 @@ export async function startLinkedEnvironment(
       },
       target,
       remoteHref: remote.href,
-      signIn: (page) => signInAs(page, site.service, owner.sessionToken),
+      async signIn(page) {
+        await seedTerminalKeyboardCalibration(page, site.webOrigin);
+        await signInAs(page, site.service, owner.sessionToken);
+      },
       async signInLocal(page) {
         const origin = await companion.origin;
+        await seedTerminalKeyboardCalibration(page, origin);
         await signInLocalOwner(page.context(), join(root, "state"), origin);
         return new URL(`/computers/${target.environmentId}`, origin).href;
       },

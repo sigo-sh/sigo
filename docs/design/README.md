@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：46 张画板、84 条记录，已实现 33、部分 26、未开始 25。
+覆盖率：46 张画板、84 条记录，已实现 33、部分 28、未开始 23。
 
 ### 基础规范
 
@@ -101,8 +101,8 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 |                                                              | platform=web                                                                                        | Web     | [PaneLostBar](../../apps/web/src/features/workbench/pane-chrome.tsx)，fixture `e2e:tooling/tests/pane-states.spec.ts#本机页面：程序以代码 1 退出后窗格写出代码，「重新运行」拉起新进程`                                                                                                                                                    | 部分 · 偏差 5   |
 |                                                              | —                                                                                                   | iOS     | [TerminalOtherInput](../../apps/mobile/src/terminal-other-input.tsx)，fixture `manual:verify-mobile`                                                                                                                                                                                                                                       | 部分 · 偏差 1   |
 | [Desktop · 连不上 core](./DeskStateCoreLost.dc.html)         | —                                                                                                   | Desktop | [DesktopCoreLost](../../apps/web/src/features/desktop/desktop-core-lost.tsx)，fixture `e2e:tooling/tests/desktop-core-lost.spec.ts#桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计时重连，恢复后横幅消失 @desktop`                                                                                                                      | 已实现 · 偏差 4 |
-| [Web · 终端键盘入口与退出](./TerminalKeyboardAccess.dc.html) | platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu | Web     | [TerminalObserver](../../apps/web/src/features/workbench/terminal-observer.tsx)                                                                                                                                                                                                                                                            | 未开始          |
-|                                                              | platform=desktop，state=ready / input / output / menu                                               | Desktop | [TerminalObserver](../../apps/web/src/features/workbench/terminal-observer.tsx)                                                                                                                                                                                                                                                            | 未开始          |
+| [Web · 终端键盘入口与退出](./TerminalKeyboardAccess.dc.html) | platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu | Web     | [TerminalObserver](../../apps/web/src/features/workbench/terminal-observer.tsx)，fixture `manual:verify-web`                                                                                                                                                                                                                               | 部分 · 偏差 2   |
+|                                                              | platform=desktop，state=ready / input / output / menu                                               | Desktop | [TerminalObserver](../../apps/web/src/features/workbench/terminal-observer.tsx)，fixture `manual:verify-desktop`                                                                                                                                                                                                                           | 部分 · 偏差 1   |
 
 ### iOS
 
@@ -319,6 +319,11 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 摘要卡、卡内 1–3 / ⏎ / esc 与回复前核对已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截。理由：SIGO-204 完成摘要卡与卡内回复；core 没有终端到 Space 的映射，按 cwd 目录名诚实降级，不推断 agent 状态或最后摘要；模拟器截图作为本票证据，未登记为画板 PNG。（SIGO-204 · Android）
 - 卡内回复遇到 401 / 撤权时报「未发送：访问已失效」并给「回到 Spaces」，不再提示「可能已送达」。理由：SIGO-202 A4 让卡内回复区分「确定没发送」和「结果未知」：访问被拒与断线保帧的撤权分支使用同一判断，避免用户为没送出的按键去终端核对重复。（SIGO-202 · Android）
 - 首页底部标签已使用系统原生材质、选中态和动效，旧画板仍画出自定义底栏。理由：已合入的原生标签栏按最新设计决策 0018 执行，旧底栏画法等画板同步。（SIGO-217 · Android）
+
+### Web · 终端键盘入口与退出（TerminalKeyboardAccess）
+
+- 工具栏位于终端输出与进入说明之间，输入时额外提供「返回输出区」按钮。输出区保留既有「终端画面」名称，输入框和读屏输出列表各自命名。单个终端页沿用既有无窗格菜单结构。。理由：沿用窗格菜单和终端读屏结构，确保输出后按 Tab 可到菜单，并支持指针退出。（SIGO-229 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu、Desktop platform=desktop，state=ready / input / output / menu）
+- 试按收到组合后可立即「试按另一个组合」，界面显示当前候选；保存失败提示站点存储错误。。理由：宿主可能在事件送达时同时触发操作，允许原位重试并清空已收到状态。（SIGO-229 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu）
 
 <!-- design:deviations:end -->
 

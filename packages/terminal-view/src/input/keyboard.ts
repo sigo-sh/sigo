@@ -181,8 +181,9 @@ function unshiftedOf(event: KeyboardEvent): number | undefined {
 export function keyEventOf(
   event: KeyboardEvent,
   action: TerminalKeyEvent["action"],
+  owned = false,
 ): TerminalKeyEvent | null {
-  if (isHostKey(event)) return null;
+  if (!owned && isHostKey(event)) return null;
   const code = event.code || "Unidentified";
   const mods = semanticMods(event);
   if (action === "release") return KEY_BY_CODE[code] === undefined ? null : { action, code, mods };

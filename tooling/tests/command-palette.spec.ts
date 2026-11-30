@@ -170,9 +170,11 @@ test("浏览器：⌘K 命令面板搜终端、Space 并执行动作", async ({ 
     await page.goBack();
     await expect(sidebar.getByRole("button", { name: "跳转到终端或 Space" })).toBeVisible();
 
-    // 终端有焦点时 ⌘K 也打开（Web 在 capture 阶段拦下）。
+    // Web 的 ⌘K 留给浏览器，命令面板仍可从工具栏进入。
     await page.getByRole("region", { name: "终端画面" }).first().focus();
     await page.keyboard.press("Meta+k");
+    await expect(paletteOf(page)).toHaveCount(0);
+    await sidebar.getByRole("button", { name: "跳转到终端或 Space" }).press("Enter");
     palette = paletteOf(page);
     await expect(palette).toBeVisible();
     // 上报过 agent 状态的终端（Inbox 条目）也能搜到。

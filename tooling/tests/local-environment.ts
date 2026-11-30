@@ -4,6 +4,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 
 import { issueLocalOwnerToken, readLocalCredential } from "../../contexts/access/src/server.ts";
 import { runCompanion, skipLocalOnboarding } from "./companion-fixture.ts";
+import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 
 // 本机工作台上的环境（ADR-0014）：`sigo start` 起的真实 Companion，不挂账号、不连中继。
 // 浏览器以本机主人身份进入：像 `sigo open` 一样读状态目录里的本机凭据签一次性 token，
@@ -25,6 +26,8 @@ export interface LocalEnvironmentOptions {
    * 只验工作台的用例直接进工作台；引导本身由 local-environment.spec 验。
    */
   firstLaunch?: boolean;
+  /** 校准流程用例从真实初始偏好开始。 */
+  uncalibratedKeyboard?: boolean;
 }
 
 export interface LocalEnvironment {
@@ -131,7 +134,10 @@ export async function startLocalEnvironment(
       origin,
       environmentId,
       href: new URL(`/computers/${environmentId}`, origin).href,
-      signIn: (page) => signInLocalOwner(page.context(), stateDirectory, origin),
+      async signIn(page) {
+        if (!options.uncalibratedKeyboard) await seedTerminalKeyboardCalibration(page, origin);
+        await signInLocalOwner(page.context(), stateDirectory, origin);
+      },
       owner: () => localOwnerFetch(stateDirectory, origin),
       dispose: () => companion.stop(),
     };

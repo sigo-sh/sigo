@@ -3,7 +3,7 @@
 import type { Preedit, CreateInputBackend, InputBackend } from "./input/backend.ts";
 import { keyEventOf } from "./input/keyboard.ts";
 import type { CellMetrics } from "./pointer/paint.ts";
-import type { TerminalInput } from "./view-api.ts";
+import type { TerminalInput, TerminalKeyEvent } from "./view-api.ts";
 
 export interface InputHost {
   /** 宿主先看按键：返回 false 时视图不处理这次按键，事件照常冒泡给宿主。 */
@@ -29,12 +29,13 @@ export class ViewInput {
   readonly #host: InputHost;
   readonly #backend: InputBackend;
   /** 已发出 press 的按键（按物理键），松开时据此补 release。 */
-  readonly #pressed = new Set<string>();
+  readonly #pressed = new Map<string, TerminalKeyEvent>();
   /** 组合中的预编辑串；不在组合中为 null。 */
   #preedit: Preedit | null = null;
   #focused = false;
   /** 上次报出的「终端得到焦点」（输入框聚焦且窗口在前台）。 */
   #reportedFocus = false;
+  #enabled = true;
 
   constructor(
     host: InputHost,
@@ -53,13 +54,16 @@ export class ViewInput {
         compositionStart: () => this.#compositionStart(),
         compositionUpdate: (preedit) => this.#compositionUpdate(preedit),
         compositionEnd: () => this.#compositionEnd(),
-        text: (data) => host.emitInput({ kind: "text", data }),
+        text: (data) => {
+          if (this.#enabled) host.emitInput({ kind: "text", data });
+        },
       },
     });
     this.#backend.element.addEventListener("focus", this.#onFocusChange);
     this.#backend.element.addEventListener("blur", this.#onFocusChange);
     this.#backend.element.addEventListener("focus", this.#onFocusReport);
     this.#backend.element.addEventListener("blur", this.#onFocusReport);
+    parent.ownerDocument.defaultView?.addEventListener("blur", this.#onWindowBlur);
   }
 
   get element(): HTMLElement {
@@ -76,6 +80,7 @@ export class ViewInput {
 
   /** 以用户粘贴的方式送出文本，按终端模式决定是否加 bracketed paste。 */
   paste(text: string): void {
+    if (!this.#enabled) return;
     // 粘贴内容里夹带的结束括号会提前结束 bracketed paste，让后续文本被当成按键执行，先剔掉。
     const data = this.#host.bracketedPaste()
       ? `\x1b[200~${text.replaceAll("\x1b[201~", "")}\x1b[201~`
@@ -84,7 +89,20 @@ export class ViewInput {
   }
 
   focus(): void {
-    this.#backend.focus();
+    if (this.#enabled) this.#backend.focus();
+  }
+
+  setEnabled(enabled: boolean): void {
+    if (this.#enabled === enabled) return;
+    this.#enabled = enabled;
+    if (!enabled) {
+      this.#releasePressed();
+      this.cancelComposition();
+      this.blur();
+    }
+    this.#backend.element.inert = !enabled;
+    if (enabled) this.#backend.element.removeAttribute("aria-hidden");
+    else this.#backend.element.setAttribute("aria-hidden", "true");
   }
 
   blur(): void {
@@ -125,6 +143,11 @@ export class ViewInput {
   }
 
   dispose(): void {
+    this.#releasePressed();
+    this.#backend.element.ownerDocument.defaultView?.removeEventListener(
+      "blur",
+      this.#onWindowBlur,
+    );
     this.#backend.element.removeEventListener("focus", this.#onFocusChange);
     this.#backend.element.removeEventListener("blur", this.#onFocusChange);
     this.#backend.element.removeEventListener("focus", this.#onFocusReport);
@@ -134,10 +157,12 @@ export class ViewInput {
 
   /** 按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），字节由终端 Host 编码。 */
   #handleKey(event: KeyboardEvent): boolean {
-    if (this.#host.shouldHandleKey && !this.#host.shouldHandleKey(event)) return false;
-    const key = keyEventOf(event, event.repeat ? "repeat" : "press");
+    if (!this.#enabled) return false;
+    const owned = this.#pressed.has(event.code);
+    if (event.repeat ? !owned : this.#host.shouldHandleKey?.(event) === false) return false;
+    const key = keyEventOf(event, event.repeat ? "repeat" : "press", event.repeat);
     if (!key) return false;
-    this.#pressed.add(key.code);
+    if (key.code !== "Unidentified") this.#pressed.set(key.code, key);
     const typed = !event.ctrlKey && !event.altKey && !event.metaKey;
     const data = typed ? (key.text ?? "") : "";
     this.#host.emitInput({ kind: "key", data, key, at: event.timeStamp });
@@ -146,12 +171,26 @@ export class ViewInput {
 
   /** 松开已发出 press 的按键：补一次 release（Host 只在程序要求报事件类型时编码出字节）。 */
   #handleKeyUp(event: KeyboardEvent) {
-    if (!this.#pressed.delete(event.code || "Unidentified")) return;
-    const key = keyEventOf(event, "release");
-    if (key) this.#host.emitInput({ kind: "key", data: "", key, at: event.timeStamp });
+    if (!this.#pressed.delete(event.code)) return;
+    const key = keyEventOf(event, "release", true);
+    if (key) this.#host.emitInput({ kind: "key", data: "", key });
   }
 
+  #releasePressed = () => {
+    // 失焦后物理松开可能不会再送达；结束当前视图已经发出的已知物理键。
+    for (const { code, mods } of this.#pressed.values()) {
+      this.#host.emitInput({ kind: "key", data: "", key: { action: "release", code, mods } });
+    }
+    this.#pressed.clear();
+  };
+
+  #onWindowBlur = () => {
+    this.#releasePressed();
+    this.cancelComposition();
+  };
+
   #compositionStart() {
+    if (!this.#enabled) return;
     // 在回看历史里开始组合：先回到底部，让候选框和预编辑串贴住真实光标，而不是视口里的旧位置。
     if (this.#host.scrolledBack()) this.#host.returnToBottom();
     this.#preedit = { text: "", selectionStart: 0, selectionEnd: 0 };
@@ -159,6 +198,7 @@ export class ViewInput {
   }
 
   #compositionUpdate(preedit: Preedit) {
+    if (!this.#enabled) return;
     this.#preedit = preedit;
     this.#host.placeCaret();
     this.#host.overlayChanged();
@@ -173,8 +213,10 @@ export class ViewInput {
     const focused = this.#backend.hasFocus();
     if (focused === this.#focused) return;
     this.#focused = focused;
-    // 失焦后收不到 keyup：按下的键不再补 release。
-    if (!focused) this.#pressed.clear();
+    if (!focused) {
+      this.#releasePressed();
+      this.#backend.cancelComposition?.();
+    }
     this.#host.focusChanged(focused);
   };
 

@@ -140,6 +140,8 @@ export interface TerminalViewOptions {
   appearance?: TerminalAppearanceUpdate;
   /** 输入框的读屏名称。 */
   label?: string;
+  /** 宿主管理输入入口时，从外层显式聚焦输入框。 */
+  inputTabIndex?: -1 | 0;
   /** 宿主提供统一的原生滚动区域时，关闭引擎滚动条和普通历史滚轮；程序鼠标上报仍保留。 */
   externalScroll?: boolean;
   /** 新图片图层一次占用的 backing 像素；预算不足时保留当前完整图层。 */
@@ -179,6 +181,8 @@ export interface TerminalView {
   resize(cols: number, rows: number): void;
   /** 以用户粘贴的方式送出文本（右键菜单等入口），按终端模式决定是否加 bracketed paste。 */
   paste(text: string): void;
+  /** 关闭时禁止聚焦和提交键盘、组字与粘贴，输出、选区和滚动仍可用。 */
+  setInputEnabled(enabled: boolean): void;
   focus(): void;
   blur(): void;
   cancelComposition(): void;

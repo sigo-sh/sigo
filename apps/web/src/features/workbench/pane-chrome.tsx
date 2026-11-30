@@ -11,7 +11,7 @@ import {
   otherInputNoticeLabel,
   waitedLabel,
 } from "./pane-status.ts";
-import { shortcutHint } from "./shortcuts.ts";
+import { shortcutActive, shortcutHint } from "./shortcuts.ts";
 import { useNow } from "./use-now.ts";
 import { useWorkbench } from "./workbench-context.ts";
 
@@ -76,6 +76,7 @@ export function PaneControl({
 /** 等你回复条：窗格底部，「等你回复 · N 分钟 / 还有 N 个在等你 / ⌘J 下一个」。 */
 export function PaneAttentionBar({ since, others }: { since: number | null; others: number }) {
   const now = useNow();
+  const desktop = useWorkbench().host;
   const waited = waitedLabel(since, now);
   return (
     <div
@@ -85,7 +86,9 @@ export function PaneAttentionBar({ since, others }: { since: number | null; othe
       <span>{waited ? `等你回复 · ${waited}` : "等你回复"}</span>
       <span className="flex-1" />
       {others > 0 && <span className="font-normal text-fg-subtle">还有 {others} 个在等你</span>}
-      <Kbd>{shortcutHint("next-attention")} 下一个</Kbd>
+      {shortcutActive("next-attention", desktop) && (
+        <Kbd>{shortcutHint("next-attention")} 下一个</Kbd>
+      )}
     </div>
   );
 }

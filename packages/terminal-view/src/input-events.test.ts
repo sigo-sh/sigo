@@ -65,6 +65,66 @@ describe("语义化按键", () => {
     expect(m.rawInputs).toEqual([]);
   });
 
+  test("已发送的按下在宿主判定变化后仍保留连发、松开和事后修饰", async () => {
+    let allowed = true;
+    mounted = await mountForTest({ shouldHandleKey: () => allowed });
+    mounted.view.focus();
+    const input = mounted.host.querySelector("textarea");
+    if (!input) throw new Error("找不到终端输入框");
+    const send = (type: string, options: KeyboardEventInit) =>
+      input.dispatchEvent(
+        new KeyboardEvent(type, { key: "a", code: "KeyA", cancelable: true, ...options }),
+      );
+    send("keydown", {});
+    allowed = false;
+    send("keydown", { repeat: true });
+    send("keyup", { metaKey: true, isComposing: true });
+    expect(mounted.rawInputs.map(({ key }) => [key?.action, key?.code, key?.mods])).toEqual([
+      ["press", "KeyA", 0],
+      ["repeat", "KeyA", 0],
+      ["release", "KeyA", 8],
+    ]);
+  });
+
+  test("失焦结束旧按键；回焦后的连发和松开不会变成新序列", async () => {
+    const m = await focused();
+    const input = m.host.querySelector("textarea");
+    if (!input) throw new Error("找不到终端输入框");
+    const send = (type: string, repeat = false) =>
+      input.dispatchEvent(
+        new KeyboardEvent(type, { key: "a", code: "KeyA", repeat, cancelable: true }),
+      );
+    send("keydown");
+    m.view.blur();
+    m.view.focus();
+    send("keydown", true);
+    send("keyup");
+    send("keydown");
+    send("keyup");
+    expect(m.rawInputs.map(({ key }) => key?.action)).toEqual([
+      "press",
+      "release",
+      "press",
+      "release",
+    ]);
+  });
+
+  test("空 code 能发送字符，但不会让不同未知键共用按下归属", async () => {
+    const m = await focused();
+    const input = m.host.querySelector("textarea");
+    if (!input) throw new Error("找不到终端输入框");
+    for (const [key, repeat] of [
+      ["a", false],
+      ["b", true],
+    ] as const) {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key, repeat, cancelable: true }));
+    }
+    input.dispatchEvent(new KeyboardEvent("keyup", { key: "b" }));
+    expect(m.rawInputs.map(({ data, key }) => [data, key?.action, key?.code])).toEqual([
+      ["a", "press", "Unidentified"],
+    ]);
+  });
+
   test("粘贴仍按文本送出", async () => {
     const m = await focused();
     m.view.paste("ls");

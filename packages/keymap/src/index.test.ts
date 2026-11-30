@@ -3,12 +3,52 @@ import { describe, expect, test } from "vitest";
 import {
   isShortcutId,
   matchShortcut,
+  matchesTerminalEntry,
+  matchesTerminalExit,
+  isWebHostKey,
+  matchWebShortcut,
   SHORTCUTS,
   shortcutAccelerator,
   shortcutById,
   shortcutLabel,
   type KeyPress,
 } from "./index.ts";
+
+describe("终端焦点键与浏览器保留键", () => {
+  test("精确 Enter 进入、桌面 Shift+Escape 退出，额外修饰不会命中", () => {
+    const escape = press("Escape", { shiftKey: true });
+    expect(matchesTerminalExit({ ...escape, key: "Escape" }, "Escape")).toBe(true);
+    for (const extra of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+      expect(matchesTerminalExit({ ...escape, ...extra, key: "Escape" }, "Escape")).toBe(false);
+      expect(matchesTerminalEntry({ ...press("Enter"), ...extra, key: "Enter" })).toBe(false);
+    }
+    expect(matchesTerminalEntry({ ...press("Enter"), key: "Enter" })).toBe(true);
+    expect(matchesTerminalExit({ ...press("Escape"), key: "Escape" }, "Escape")).toBe(false);
+  });
+
+  test("Web 保留打印、工具和地址栏，分屏只匹配已声明的焦点键", () => {
+    for (const [key, code, modifiers] of [
+      ["P", "KeyP", { ctrlKey: true, shiftKey: true }],
+      ["J", "KeyJ", { ctrlKey: true, shiftKey: true }],
+      ["t", "KeyT", { ctrlKey: true }],
+      ["l", "KeyL", { ctrlKey: true }],
+      ["Tab", "Tab", { ctrlKey: true }],
+      ["+", "Equal", { ctrlKey: true }],
+      ["F12", "F12", {}],
+    ] as const) {
+      const event = { ...press(code, modifiers), key };
+      expect(isWebHostKey(event, false)).toBe(true);
+      expect(matchWebShortcut(event, false)).toBeUndefined();
+    }
+    expect(
+      matchWebShortcut({ ...press("KeyO", { ctrlKey: true, shiftKey: true }), key: "O" }, false),
+    ).toBe("split-right");
+    expect(isWebHostKey({ ...press("KeyK", { metaKey: true }), key: "k" }, true)).toBe(true);
+    expect(
+      matchWebShortcut({ ...press("KeyK", { metaKey: true }), key: "k" }, true),
+    ).toBeUndefined();
+  });
+});
 
 function press(code: string, keys: Partial<Omit<KeyPress, "code">> = {}): KeyPress {
   return { code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...keys };

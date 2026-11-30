@@ -84,7 +84,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
   };
 
   const onKeyUp = (event: KeyboardEvent) => {
-    if (composing || event.isComposing || event.keyCode === 229) return;
+    // 视图只补已转发按下的松开；物理键可能是在开始组字之前按住的。
     sink.keyUp?.(event);
   };
 
