@@ -47,7 +47,7 @@
 
 ## 追踪票
 
-父票：[SIGO-216](https://multica.sigla.pro/sigo/issues/SIGO-216)。所有新票为 Todo、未分配，不自动开工。
+父票：[SIGO-216](https://multica.sigla.pro/sigo/issues/SIGO-216)。SIGO-217 至 SIGO-222 的改动已进入集成分支。SIGO-223 的原生与视觉验收仍有未验证项，详见[验收报告](./mobile-design-second-pass-report.md)。
 
 | 阶段 | 子票                                                       | 范围                                     |
 | ---- | ---------------------------------------------------------- | ---------------------------------------- |
