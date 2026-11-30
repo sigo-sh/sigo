@@ -19,13 +19,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
-import { Button, Callout, Icon, SkeletonList, type IconName } from "../ui/index.ts";
+import { Button, Callout, Icon, MIN_HIT_TARGET, SkeletonList, type IconName } from "../ui/index.ts";
 import { elapsed } from "./inbox-view.ts";
 import { KEY_ROWS, keyGlyph, keyLabel } from "./quick-reply-view.ts";
 import { StaleRequestPanel } from "./stale-request.tsx";
 import { useQuickReply } from "./use-quick-reply.ts";
 
-// 快速回复（IOSQuickReply）：Inbox 长按等你处理的条目打开。先看终端末尾几行，再按 1–9、⏎、Esc
+// 快速回复（IOSQuickReply）：Inbox 长按等你处理的条目打开。先看终端末尾几行，再按 1–3、⏎、Esc
 // 或发一段文本；按键不高亮任何选项。发送即由这台设备接管，电脑核对请求仍有效才送达；过期就转到
 // 过期页（IOSStateStale）。下方菜单是无害操作：标记已读、1 小时后提醒、在 Space 中显示、静音。
 // 宽窗口（iPad 双栏）里 `inline`：不弹页，直接铺在右栏，核对、过期页和发送路径不变。
@@ -336,9 +336,16 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     overflow: "hidden",
   },
-  keys: { gap: 8, paddingTop: 12, paddingHorizontal: 12 },
-  keyRow: { flexDirection: "row", gap: 6 },
-  key: { flex: 1, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  keys: { paddingTop: 12, paddingHorizontal: 12 },
+  keyRow: { flexDirection: "row", gap: 8 },
+  key: {
+    flex: 1,
+    minWidth: MIN_HIT_TARGET,
+    minHeight: MIN_HIT_TARGET,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   dim: { opacity: 0.5 },
   compose: {
     flexDirection: "row",
