@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   accountInboxView,
+  connectionMessage,
   effectiveFilter,
   elapsed,
   entryMeta,
@@ -160,6 +161,37 @@ describe("多台电脑合并", () => {
       { kind: "all" },
     );
     expect(view.loading).toBe(1);
+  });
+
+  test("离线时只显示可核实的最后在线或断连时间，未取到快照时如实说明", () => {
+    const offline = {
+      computer: { ...vps, online: false },
+      connected: false,
+      refused: undefined,
+      inbox: undefined,
+    };
+    expect(connectionMessage(offline, NOW)).toBe(
+      "暂无失联前的 Inbox 状态。恢复连接后，Inbox 会自动更新。",
+    );
+    expect(
+      connectionMessage(
+        {
+          ...offline,
+          computer: { ...offline.computer, lastSeenAt: new Date(NOW - 180_000) },
+        },
+        NOW,
+      ),
+    ).toContain("3 分钟前最后在线。");
+    expect(
+      connectionMessage(
+        {
+          ...offline,
+          computer: vps,
+          failure: { disconnectedAt: NOW - 300_000 },
+        },
+        NOW,
+      ),
+    ).toContain("5 分钟前连接断开。");
   });
 
   test("筛选的电脑移出账号后回到全部", () => {

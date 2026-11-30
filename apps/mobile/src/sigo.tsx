@@ -157,6 +157,7 @@ function InlineReplyPanel({
       key={JSON.stringify(reply.request)}
       inline
       service={service}
+      feed={reply.feed}
       entry={reply.entry}
       request={reply.request}
       computerName={reply.computerName}

@@ -5,7 +5,7 @@ import type {
   TerminalReference,
 } from "@sigo/terminals/contract";
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { markInboxEntry } from "../environment-api.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
@@ -20,28 +20,28 @@ import {
   SkeletonList,
   useHomeTabBottomInset,
 } from "../ui/index.ts";
-import type { ComputerInbox } from "./account-inbox-feed.ts";
+import type { AccountInboxFeed, ComputerInbox } from "./account-inbox-feed.ts";
 import { ComputerUnreachable } from "./computer-unreachable.tsx";
 import { HandoffCard } from "./inbox-handoff.tsx";
 import { InboxHeader } from "./inbox-header.tsx";
-import { FoldedRow, GroupSection, type RowContext } from "./inbox-rows.tsx";
+import { FoldedRow, GroupSection, InboxRows, type RowContext } from "./inbox-rows.tsx";
 import {
   accountInboxView,
+  connectionMessage,
   effectiveFilter,
   inboxEntryForReference,
   inboxFallbackForReference,
   terminalPlace,
   type ComputerFilter,
   type DegradedComputer,
-  isOffline,
 } from "./inbox-view.ts";
 import { QuickReply } from "./quick-reply.tsx";
 import { useVerification, type InboxVerification } from "./use-inbox-verification.ts";
 
 export { useVerification, type InboxVerification } from "./use-inbox-verification.ts";
 
-// 手机 Inbox 标签（IOSInbox / AndroidInbox）：账号下所有电脑的条目合并成四色分组，顶部按电脑筛选；
-// 离线电脑的条目保留并标为离线。点按推送或 blocked 条目时先向那台电脑核对请求，仍有效才进终端。
+// 手机 Inbox 标签（IOSInbox / AndroidInbox）：在线条目按 agent 状态合并，离线条目按电脑显示失联前的状态；
+// 顶部按电脑筛选。点按推送或 blocked 条目时先向那台电脑核对请求，仍有效才进终端。
 // 已读、稍后提醒存在各自那台电脑上（Inbox 标记），所有受信设备一致；这里只发标记，结果经 Inbox 流回来。
 
 function sameTerminal(a: TerminalReference, b: TerminalReference) {
@@ -53,6 +53,7 @@ function sameTerminal(a: TerminalReference, b: TerminalReference) {
  * 右栏照手机的快速回复渲染（同一套核对、过期页和接管确认），只是不弹页。
  */
 export interface InlineQuickReply {
+  feed: AccountInboxFeed;
   entry: InboxEntry;
   request: InboxRequest;
   computerName: string;
@@ -73,6 +74,7 @@ export function useNow(): number {
 export function InboxScreen({
   service,
   inboxes,
+  feed,
   onRetry,
   initialVerification,
   selected,
@@ -84,6 +86,7 @@ export function InboxScreen({
 }: {
   service: URL;
   inboxes: readonly ComputerInbox[];
+  feed: AccountInboxFeed;
   onRetry: (environmentId: string) => void;
   initialVerification?: InboxVerification | undefined;
   /** 宽窗口侧栏里高亮的条目（右栏正在看的终端）。 */
@@ -133,6 +136,7 @@ export function InboxScreen({
   const { handoff } = view;
   const entries =
     view.sections.reduce((count, { rows }) => count + rows.length, 0) + view.snoozed.length;
+  const hasEntries = entries > 0 || view.offline.length > 0;
   const later = view.snoozed.length
     ? {
         group: "attention" as const,
@@ -140,8 +144,13 @@ export function InboxScreen({
       }
     : undefined;
 
+  function isConnected(reference: TerminalReference): boolean {
+    return !!feed.connectionToken(reference.environmentId);
+  }
+
   /** 发一次标记；失败时提示，不在本地先改样式（标记以电脑为准）。 */
   function mark(entry: InboxEntry, action: InboxMarkAction, quiet = false) {
+    if (!isConnected(entry.reference)) return;
     setMarkFailed(false);
     markInboxEntry(
       relayConnectionFor(service, entry.reference.environmentId),
@@ -163,14 +172,19 @@ export function InboxScreen({
 
   /** 核对成功后只拿得到终端引用：回到 Inbox 里找回条目，恢复标题与目录；找不到才用地址兜底。 */
   function openVerified(reference: TerminalReference) {
-    const entry = inboxEntryForReference(inboxes, reference);
+    const snapshot = feed.snapshot();
+    const status = snapshot.find(({ computer }) => computer.id === reference.environmentId);
+    // 首次订阅尚未就绪时，独立核对仍可打开终端；已知失联或撤权则留在 Inbox。
+    if (status && (!status.computer.online || status.refused || status.failure)) return;
+    const entry = inboxEntryForReference(snapshot, reference);
     if (entry) return openTerminal(entry.reference, entry.title, placeOf(entry));
-    const fallback = inboxFallbackForReference(inboxes, reference);
+    const fallback = inboxFallbackForReference(snapshot, reference);
     if (fallback) return openTerminal(fallback.reference, fallback.title);
     openTerminal(reference);
   }
 
   function open(entry: InboxEntry) {
+    if (!isConnected(entry.reference)) return;
     // 点开即已读；记不下也照常打开，下次打开再记。
     if (!entry.mark.read) mark(entry, "read", true);
     if (entry.state !== "blocked") {
@@ -185,16 +199,18 @@ export function InboxScreen({
   }
 
   function openDirect(entry: InboxEntry) {
+    if (!isConnected(entry.reference)) return;
     verification.cancel();
     openTerminal(entry.reference, entry.title, placeOf(entry));
   }
 
   function quickReply(entry: InboxEntry) {
-    if (!entry.request) return;
+    if (!entry.request || !isConnected(entry.reference)) return;
     verification.cancel();
     if (!onInlineReply) return setReplying({ entry, request: entry.request });
     const computer = view.computers.get(entry.reference.environmentId);
     onInlineReply({
+      feed,
       entry,
       request: entry.request,
       computerName: computer?.name ?? "",
@@ -217,6 +233,7 @@ export function InboxScreen({
     disabled: verification.verifying,
     sidebar,
     selected,
+    connectionToken: (reference) => feed.connectionToken(reference.environmentId),
     onOpen: open,
     onOpenTerminal: openDirect,
     onMark: mark,
@@ -224,7 +241,7 @@ export function InboxScreen({
     onShowInSpaces: showEntryInSpaces,
   };
   const replyComputer = replying && view.computers.get(replying.entry.reference.environmentId);
-  const waiting = entries === 0 && view.degraded.length === 0 && view.loading > 0;
+  const waiting = !hasEntries && view.degraded.length === 0 && view.loading > 0;
   return (
     <>
       <ScrollView contentContainerStyle={{ paddingBottom: tabInset + 24 }} testID="inbox-screen">
@@ -264,22 +281,15 @@ export function InboxScreen({
               itemClassName="h-[52px] w-full rounded-card"
             />
           )}
-          {/* IOSStateOffline：离线电脑顶部一张「连不上」卡片，条目保留为失联前的状态。 */}
-          {inboxes
-            .filter(
-              (inbox) =>
-                isOffline(inbox) &&
-                !view.degraded.some(({ computer }) => computer.id === inbox.computer.id),
-            )
-            .map(({ computer }) => (
-              <ComputerUnreachable
-                key={computer.id}
-                name={computer.name}
-                reason="那台机器上的 agent 照常运行，恢复后这里自动更新。"
-                onRetry={() => onRetry(computer.id)}
-                testID={`inbox-offline-${computer.id}`}
-              />
-            ))}
+          {view.unreachable.map((status) => (
+            <ComputerUnreachable
+              key={status.computer.id}
+              name={status.computer.name}
+              reason={connectionMessage(status, now)}
+              onRetry={() => onRetry(status.computer.id)}
+              testID={`inbox-offline-${status.computer.id}`}
+            />
+          ))}
           {view.refused.map(({ computer, reason }) => (
             <ComputerUnreachable
               key={computer.id}
@@ -303,21 +313,27 @@ export function InboxScreen({
               degraded={degraded}
               single={inboxes.length === 1}
               disabled={verification.verifying}
-              openTerminal={openTerminal}
+              openTerminal={(reference, title) => {
+                if (isConnected(reference)) openTerminal(reference, title);
+              }}
             />
           ))}
-          {!waiting && entries === 0 && view.degraded.length === 0 && view.refused.length === 0 && (
-            <EmptyState
-              icon="file-tray-outline"
-              title={inboxes.length === 0 ? "还没有电脑" : "没有待处理事项"}
-              text={
-                inboxes.length === 0
-                  ? "在电脑上装 Sigo 并登录同一账号，它的 agent 会出现在这里。"
-                  : "电脑上的 agent 上报状态后会出现在这里。"
-              }
-              testID="inbox-none"
-            />
-          )}
+          {!waiting &&
+            !hasEntries &&
+            view.degraded.length === 0 &&
+            view.refused.length === 0 &&
+            view.unreachable.length === 0 && (
+              <EmptyState
+                icon="file-tray-outline"
+                title={inboxes.length === 0 ? "还没有电脑" : "没有待处理事项"}
+                text={
+                  inboxes.length === 0
+                    ? "在电脑上装 Sigo 并登录同一账号，它的 agent 会出现在这里。"
+                    : "电脑上的 agent 上报状态后会出现在这里。"
+                }
+                testID="inbox-none"
+              />
+            )}
         </Inset>
         <View>
           {[attention, active].map(
@@ -353,6 +369,27 @@ export function InboxScreen({
                 ),
             )}
         </View>
+        {view.offline.map(({ computer, rows, snoozed }) => (
+          <View key={computer.id} testID={`inbox-offline-group-${computer.id}`}>
+            <Inset className="pb-1 pt-3.5">
+              <Text accessibilityRole="header" className="text-body font-semibold text-fg-muted">
+                {`${computer.name} · 失联前的状态`}
+              </Text>
+            </Inset>
+            <InboxRows rows={rows} context={context} />
+            {snoozed.length > 0 && (
+              <GroupSection
+                section={{ group: "attention", rows: snoozed }}
+                label="失联前的稍后提醒"
+                testID={`inbox-offline-snoozed-${computer.id}`}
+                context={context}
+              />
+            )}
+            <Inset>
+              <Text className="text-label text-fg-subtle">恢复连接后可打开终端并操作。</Text>
+            </Inset>
+          </View>
+        ))}
         <PushRegistration service={service} inboxes={inboxes} />
       </ScrollView>
       {/* 放在 ScrollView 之外：Modal 在 React 树里仍算 Inbox 列表的子节点，列表的 ScrollView
@@ -361,6 +398,7 @@ export function InboxScreen({
         <QuickReply
           key={JSON.stringify(replying.request)}
           service={service}
+          feed={feed}
           entry={replying.entry}
           request={replying.request}
           computerName={replyComputer?.name ?? ""}
@@ -384,7 +422,7 @@ export function InboxScreen({
 }
 
 function Degraded({
-  degraded: { computer, offline, terminals },
+  degraded: { computer, terminals },
   single,
   disabled,
   openTerminal,
@@ -399,28 +437,21 @@ function Degraded({
       <EmptyState
         icon="file-tray-outline"
         title={`${single ? "这台电脑" : computer.name}的终端还没有上报 agent 状态`}
-        text={
-          offline
-            ? "这台电脑现在离线。"
-            : terminals.length
-              ? "可以直接打开下面的终端查看。"
-              : "现在也没有运行中的终端。"
-        }
+        text={terminals.length ? "可以直接打开下面的终端查看。" : "现在也没有运行中的终端。"}
       />
-      {!offline &&
-        terminals.map(({ reference, title }) => (
-          <Button
-            key={reference.coreId + reference.address}
-            variant="secondary"
-            size="regular"
-            full
-            accessibilityLabel={`打开终端 ${title}`}
-            disabled={disabled}
-            onPress={() => openTerminal(reference, title)}
-          >
-            {title}
-          </Button>
-        ))}
+      {terminals.map(({ reference, title }) => (
+        <Button
+          key={reference.coreId + reference.address}
+          variant="secondary"
+          size="regular"
+          full
+          accessibilityLabel={`打开终端 ${title}`}
+          disabled={disabled}
+          onPress={() => openTerminal(reference, title)}
+        >
+          {title}
+        </Button>
+      ))}
     </View>
   );
 }

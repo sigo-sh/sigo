@@ -48,6 +48,7 @@ export async function sendCardReply({
   signal,
   preview,
   send,
+  canSend,
 }: {
   environment: EnvironmentConnection;
   request: InboxRequest;
@@ -55,7 +56,9 @@ export async function sendCardReply({
   signal: AbortSignal;
   preview: typeof previewInboxRequest;
   send: typeof replyInboxRequest;
+  canSend?: (() => boolean) | undefined;
 }): Promise<CardReplyOutcome> {
+  if (canSend?.() === false) return { kind: "failed" };
   let checked: Awaited<ReturnType<typeof previewInboxRequest>>;
   try {
     checked = await preview(environment, request, signal);
@@ -63,7 +66,7 @@ export async function sendCardReply({
     // 核对没完成，什么都没发送；本就过期 / 撤权要与网络失败分开说。
     return isRefused(error) ? { kind: "refused" } : { kind: "failed" };
   }
-  if (signal.aborted) return { kind: "failed" };
+  if (signal.aborted || canSend?.() === false) return { kind: "failed" };
   if (checked.status !== "current") return { kind: "stale", stale: checked };
   try {
     const result = await send(environment, request, { kind: "key", key }, signal);

@@ -28,22 +28,31 @@ export function useQuickReply(
   reference: TerminalReference,
   request: InboxRequest,
   onAnswered: () => void,
+  online: boolean,
+  connectionToken: () => symbol | undefined,
 ) {
   const connection = relayConnectionFor(service, reference.environmentId);
   const preview = useQuery({
     queryKey: ["inbox-preview", connection.id, request],
     queryFn: ({ signal }) => previewInboxRequest(connection, request, signal),
+    enabled: online,
     retry: false,
     gcTime: 0,
   });
   const [stale, setStale] = useState<StaleRequest>();
   const send = useMutation({
-    mutationFn: (input: QuickReplyInput) =>
-      replyInboxRequest(connection, request, input, AbortSignal.timeout(REPLY_TIMEOUT_MS)),
-    onSuccess: (result) => {
+    networkMode: "always",
+    retry: false,
+    mutationFn: ({ input, token }: { input: QuickReplyInput; token: symbol }) =>
+      connectionToken() === token
+        ? replyInboxRequest(connection, request, input, AbortSignal.timeout(REPLY_TIMEOUT_MS))
+        : Promise.resolve(undefined),
+    onSuccess: (result, { token }) => {
+      if (!result) return;
       if (result.status !== "sent") setStale(result);
-      else if (result.agent?.state === "blocked") void preview.refetch();
-      else onAnswered();
+      else if (result.agent?.state === "blocked") {
+        if (connectionToken() === token) void preview.refetch();
+      } else onAnswered();
     },
   });
 
@@ -60,8 +69,16 @@ export function useQuickReply(
     reload: () => void preview.refetch(),
     /** 回复即接管：发送时由这台设备隐式取得输入权，不弹确认。 */
     reply: (input: QuickReplyInput, onSent?: () => void) => {
-      if (send.isPending) return;
-      send.mutate(input, { onSuccess: () => onSent?.() });
+      const token = connectionToken();
+      if (!token || send.isPending) return;
+      send.mutate(
+        { input, token },
+        {
+          onSuccess: (result) => {
+            if (result) onSent?.();
+          },
+        },
+      );
     },
   };
 }

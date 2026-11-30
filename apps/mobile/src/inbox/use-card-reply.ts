@@ -19,12 +19,13 @@ export interface CardReply {
   reply: (key: QuickReplyKey) => void;
 }
 
-/** 测试注入用；生产调用只传 service 和 entry。 */
+/** 卡内回复可以在环境断开时拦下未发出的按键；其他参数用来注入测试替身。 */
 export interface CardReplyOptions {
   preview?: typeof previewInboxRequest;
   send?: typeof replyInboxRequest;
   connection?: EnvironmentConnection;
   timeoutMs?: number;
+  connectionToken?: () => symbol | undefined;
 }
 
 /**
@@ -41,6 +42,7 @@ export function useCardReply(
     send = replyInboxRequest,
     connection,
     timeoutMs = REPLY_TIMEOUT_MS,
+    connectionToken,
   } = options;
   const [state, setState] = useState<CardReplyState>({ kind: "idle" });
   const [sending, setSending] = useState<QuickReplyKey>();
@@ -59,7 +61,8 @@ export function useCardReply(
 
   function reply(key: QuickReplyKey) {
     const request = entry.request;
-    if (inFlight.current || !request) return;
+    const token = connectionToken?.();
+    if (inFlight.current || !request || (connectionToken && !token)) return;
     inFlight.current = true;
     setState({ kind: "checking" });
     setSending(key);
@@ -77,6 +80,7 @@ export function useCardReply(
           signal,
           preview,
           send,
+          canSend: connectionToken && (() => connectionToken() === token),
         });
       } finally {
         clearTimeout(timer);
