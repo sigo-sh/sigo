@@ -380,7 +380,14 @@ function MobileScreen() {
     ));
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView
+      style={styles.root}
+      edges={
+        showHome && !layout.split && signedIn
+          ? ["top", "left", "right"]
+          : ["top", "bottom", "left", "right"]
+      }
+    >
       <KeyboardAvoidingView behavior="padding" style={styles.screen}>
         {push.failed && (
           <View style={styles.alert}>

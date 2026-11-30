@@ -1,6 +1,7 @@
 import type { TerminalReference } from "@sigo/terminals/contract";
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useComputers } from "./account/use-computers.ts";
 import {
@@ -17,18 +18,12 @@ import { usePushPreferenceSync } from "./settings/use-push-preference-sync.ts";
 import { SidebarSearchResults } from "./split/sidebar-search-results.tsx";
 import { searchSidebar } from "./split/sidebar-search.ts";
 import type { TerminalPlace } from "./terminal-link.ts";
-import {
-  HOME_TAB_BAR_CLEARANCE,
-  HomeTabBar,
-  Icon,
-  SearchField,
-  type TabBarItem,
-} from "./ui/index.ts";
+import { HomeTabBar, Icon, SearchField, type TabBarItem } from "./ui/index.ts";
 
 // 登录后的首页：手机屏幕放不下桌面的侧栏，用 Inbox / Spaces 底部标签，名字与桌面一致（设计决策）。
-// iOS 是悬浮玻璃胶囊（IOSInbox），Android 是 Material 3 底部导航栏（AndroidInbox），由组件库 HomeTabBar 分派。
+// 底部导航与 Sigla 一致：HomeTabBar 内的 NativeTabs 承担系统玻璃 / Material 3 和标签页容器。
 // 宽窗口（iPad 双栏，IPadSplit）是侧栏：顶部「跳转到终端或 Space」，Inbox 在上、Spaces 停靠底部（最多 45%），
-// 两段同时可见、各自滚动，Spaces 可折叠；没有底部标签。两种布局用同一棵树，跨断点切换不丢筛选和展开状态。
+// 两段同时可见、各自滚动，Spaces 可折叠；没有底部标签。外壳持有标签选择和 Spaces 展开状态。
 
 export type HomeTab = "inbox" | "spaces";
 
@@ -37,11 +32,11 @@ function tabItems(attention: number): TabBarItem<HomeTab>[] {
     {
       key: "inbox",
       label: "Inbox",
-      icon: "file-tray-outline",
+      icon: { sf: "tray.fill", md: "inbox" },
       badge: attention,
       badgeLabel: `${attention} 个等你处理`,
     },
-    { key: "spaces", label: "Spaces", icon: "browsers-outline" },
+    { key: "spaces", label: "Spaces", icon: { sf: "square.stack.fill", md: "view_agenda" } },
   ];
 }
 
@@ -100,28 +95,57 @@ export function HomeTabs({
   const [query, setQuery] = useState("");
   const colors = useThemeColors();
   const searching = split && query.trim() !== "";
+  const inbox = (
+    <InboxScreen
+      key={JSON.stringify(verification ?? null)}
+      service={service}
+      inboxes={inboxes}
+      onRetry={retry}
+      initialVerification={verification}
+      selected={selected}
+      onInlineReply={onInlineReply}
+      openTerminal={openTerminal}
+      showInSpaces={showInSpaces}
+      onSettings={() => setSettings(true)}
+    />
+  );
   return (
     <View style={styles.root}>
       {settings && (
-        <SettingsScreen
-          service={service}
-          account={account}
-          computers={computers?.environments}
-          readAt={readAt}
-          inboxes={inboxes}
-          onDone={() => setSettings(false)}
-          onOpenAccount={() => {
-            setSettings(false);
-            onOpenAccount();
-          }}
-          onOpenComputer={(computer) => {
-            setSettings(false);
-            showInSpaces(computer);
-          }}
-        />
+        <SafeAreaView
+          style={styles.root}
+          className="bg-surface-grouped"
+          edges={split ? [] : ["bottom"]}
+        >
+          <SettingsScreen
+            service={service}
+            account={account}
+            computers={computers?.environments}
+            readAt={readAt}
+            inboxes={inboxes}
+            onDone={() => setSettings(false)}
+            onOpenAccount={() => {
+              setSettings(false);
+              onOpenAccount();
+            }}
+            onOpenComputer={(computer) => {
+              setSettings(false);
+              showInSpaces(computer);
+            }}
+          />
+        </SafeAreaView>
       )}
       <View style={settings ? styles.hidden : styles.root}>
-        {split && (
+        {!split ? (
+          <HomeTabBar
+            items={tabItems(attention)}
+            selected={tab}
+            onSelect={onTab}
+            inbox={inbox}
+            spaces={spaces}
+            hidden={settings}
+          />
+        ) : (
           <View style={styles.search}>
             <SearchField
               placeholder="跳转到终端或 Space"
@@ -132,74 +156,51 @@ export function HomeTabs({
             />
           </View>
         )}
-        {searching && (
-          <SidebarSearchResults
-            result={searchSidebar(inboxes, query)}
-            onOpenTerminal={(reference, title, place) => {
-              setQuery("");
-              openTerminal(reference, title, place);
-            }}
-            onOpenComputer={(computer) => {
-              setQuery("");
-              onSpacesOpen(true);
-              showInSpaces(computer);
-            }}
-          />
-        )}
-        <View style={searching ? styles.hidden : styles.root}>
-          {/* 两个标签都保持挂载：切换时保留筛选、展开状态和核对结果，不重复核对推送带来的请求。 */}
-          <View style={split || tab === "inbox" ? styles.root : styles.hidden}>
-            <InboxScreen
-              key={JSON.stringify(verification ?? null)}
-              service={service}
-              inboxes={inboxes}
-              onRetry={retry}
-              initialVerification={verification}
-              selected={selected}
-              onInlineReply={onInlineReply}
-              openTerminal={openTerminal}
-              showInSpaces={showInSpaces}
-              onSettings={() => setSettings(true)}
-            />
-          </View>
-          {split && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Spaces"
-              accessibilityState={{ expanded: spacesOpen }}
-              testID="sidebar-spaces-toggle"
-              onPress={() => onSpacesOpen(!spacesOpen)}
-              style={[styles.spacesHeader, { borderTopColor: colors.line }]}
-            >
-              <Text className="flex-1 text-title-lg font-semibold text-fg">Spaces</Text>
-              <Icon
-                accessible={false}
-                name={spacesOpen ? "chevron-down" : "chevron-up"}
-                size={14}
-                color={colors.fgMuted}
+        {split && (
+          <>
+            {searching && (
+              <SidebarSearchResults
+                result={searchSidebar(inboxes, query)}
+                onOpenTerminal={(reference, title, place) => {
+                  setQuery("");
+                  openTerminal(reference, title, place);
+                }}
+                onOpenComputer={(computer) => {
+                  setQuery("");
+                  onSpacesOpen(true);
+                  showInSpaces(computer);
+                }}
               />
-            </Pressable>
-          )}
-          {/* Spaces 是设置式分组页：标签栏让出的底部也铺 grouped-background，不露出白底。 */}
-          <View
-            className="bg-surface-grouped"
-            style={
-              split
-                ? spacesOpen
-                  ? styles.docked
-                  : styles.hidden
-                : tab === "spaces"
-                  ? [styles.root, { paddingBottom: HOME_TAB_BAR_CLEARANCE }]
-                  : styles.hidden
-            }
-          >
-            {spaces}
-          </View>
-        </View>
+            )}
+            <View style={searching ? styles.hidden : styles.root}>
+              <View style={styles.root}>{inbox}</View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Spaces"
+                accessibilityState={{ expanded: spacesOpen }}
+                testID="sidebar-spaces-toggle"
+                onPress={() => onSpacesOpen(!spacesOpen)}
+                style={[styles.spacesHeader, { borderTopColor: colors.line }]}
+              >
+                <Text className="flex-1 text-title-lg font-semibold text-fg">Spaces</Text>
+                <Icon
+                  accessible={false}
+                  name={spacesOpen ? "chevron-down" : "chevron-up"}
+                  size={14}
+                  color={colors.fgMuted}
+                />
+              </Pressable>
+              {/* iPad 侧栏的 Spaces 独立滚动；手机的安全区由原生标签页提供。 */}
+              <View
+                className="bg-surface-grouped"
+                style={spacesOpen ? styles.docked : styles.hidden}
+              >
+                {spaces}
+              </View>
+            </View>
+          </>
+        )}
       </View>
-      {!settings && !split && (
-        <HomeTabBar items={tabItems(attention)} selected={tab} onSelect={onTab} />
-      )}
     </View>
   );
 }

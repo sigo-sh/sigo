@@ -113,26 +113,27 @@ function FilterHeaderDemo() {
   );
 }
 
-type TabKey = "inbox" | "spaces" | "settings";
+type TabKey = "inbox" | "spaces";
 
 function HomeTabBarDemo() {
   const [selected, setSelected] = useState<TabKey>("inbox");
   return (
-    <View className="h-[110px] justify-end">
+    <View className="h-[360px]">
       <HomeTabBar
         items={[
           {
             key: "inbox",
             label: "Inbox",
-            icon: "file-tray-outline",
+            icon: { sf: "tray.fill", md: "inbox" },
             badge: 3,
-            badgeLabel: "3 条未读",
+            badgeLabel: "3 个等你处理",
           },
-          { key: "spaces", label: "Spaces", icon: "layers-outline" },
-          { key: "settings", label: "设置", icon: "settings-outline" },
+          { key: "spaces", label: "Spaces", icon: { sf: "square.stack.fill", md: "view_agenda" } },
         ]}
         selected={selected}
         onSelect={setSelected}
+        inbox={<Text className="p-4 text-body text-fg">Inbox · 原生玻璃标签栏 · 3 个等你处理</Text>}
+        spaces={<Text className="p-4 text-body text-fg">Spaces · 原生标签页</Text>}
       />
     </View>
   );

@@ -11,7 +11,15 @@ import { markInboxEntry } from "../environment-api.ts";
 import { relayConnectionFor } from "../environment/relay.ts";
 import { registerPushAll } from "../push-notifications.ts";
 import type { TerminalPlace } from "../terminal-link.ts";
-import { Button, Callout, EmptyState, Inset, SectionTitle, SkeletonList } from "../ui/index.ts";
+import {
+  Button,
+  Callout,
+  EmptyState,
+  Inset,
+  SectionTitle,
+  SkeletonList,
+  useHomeTabBottomInset,
+} from "../ui/index.ts";
 import type { ComputerInbox } from "./account-inbox-feed.ts";
 import { ComputerUnreachable } from "./computer-unreachable.tsx";
 import { HandoffCard } from "./inbox-handoff.tsx";
@@ -88,6 +96,7 @@ export function InboxScreen({
   /** 顶栏右上角齿轮。 */
   onSettings: () => void;
 }) {
+  const tabInset = useHomeTabBottomInset();
   const [chosen, setFilter] = useState<ComputerFilter>({ kind: "all" });
   /** 打开的快速回复：长按等你处理条目，或从推送带来的请求（条目是同一终端现在的那条）。 */
   const [replying, setReplying] = useState<{ entry: InboxEntry; request: InboxRequest }>();
@@ -215,7 +224,7 @@ export function InboxScreen({
   const waiting = entries === 0 && view.degraded.length === 0 && view.loading > 0;
   return (
     <>
-      <ScrollView contentContainerStyle={styles.content} testID="inbox-screen">
+      <ScrollView contentContainerStyle={{ paddingBottom: tabInset + 24 }} testID="inbox-screen">
         <InboxHeader
           inboxes={inboxes}
           filter={filter}
@@ -464,6 +473,5 @@ function PushRegistration({
 }
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: 120 },
   degraded: { gap: 8 },
 });

@@ -340,6 +340,8 @@ Sigo 自有件，不来自 Berth；按 `docs/design/` 画板实现，色值只�
 
 HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.ios.tsx` / `.android.tsx` 一直没进包（iOS bundle 里没有任何 `.ios.tsx`）。SIGO-87 在 `apps/mobile/metro.config.js` 里先试同名平台文件再回落，GlassBackdrop、Icon（SF Symbols）、Menu 等 iOS 原生件从此真正生效。
 
+首页底部导航按设计决策 0018 对齐 Sigla：新增 `expo-router ~58.0.33`、`react-native-screens ~4.30.1`，`@expo/ui` 对齐路由依赖到 `~58.0.30`。原生材质和选中态由 NativeTabs 提供。`expo-modules-autolinking 58.1.0` 的补丁将完整扫描的超时从 5 秒放宽到 30 秒，解决本机两次实测构建超时，保留模块完整性校验。
+
 | 组件                                  | 层         | 依赖 / 平台差异                                                                                                             | 结果                                   |
 | ------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | Button `accent` 变体                  | primitives | `accent` / `fg-on-accent`；主 CTA 默认变体                                                                                  | 已迁入                                 |
@@ -348,9 +350,7 @@ HERD-56 把相对导入改成写真实后缀后，Metro 命中精确文件，`.i
 | SpaceTile / spaceTileTone             | primitives | `tile-1…4`；iOS 36pt 圆角 10，Android 40dp 圆                                                                               | 已迁入（接口）；页面消费归 stage 3     |
 | KeyCap                                | primitives | `fill-key` / `fill-key-active`，等宽字体                                                                                    | 已迁入（IOSTerminal 按键栏，SIGO-206） |
 | TerminalKeyBar                        | patterns   | 3 页按键、方向控制、独立回车；玻璃胶囊 + `fill-key` 键面；按住重复与修饰锁                                                  | 已迁入（IOSTerminal 输入栏，SIGO-206） |
-| FloatingTabBar（`.ios.tsx`）          | patterns   | 62pt 悬浮胶囊；iOS 26+ `glassEffect`，更早用 `surface-glass` / `line-glass`；`fill-selected` + `accent`                     | 已迁入（经 HomeTabBar）                |
-| NavigationBar（`.android.tsx`）       | patterns   | M3 80dp，`surface-card` 底，选中 pill `fill-primary-dim`；角标用 `danger`（Android 无 `fill-badge` 槽）                     | 已迁入（经 HomeTabBar）                |
-| HomeTabBar / HOME_TAB_BAR_CLEARANCE   | patterns   | 按文件后缀分派到上两件                                                                                                      | 已迁入（首页标签）                     |
+| HomeTabBar / useHomeTabBottomInset    | patterns   | NativeTabs 原生页面容器；iOS 系统玻璃与 SF Symbols，Android 系统 Material 3；`fg` 中性选中色，底部留白按系统安全区计算      | 已对齐 Sigla（设计决策 0018）          |
 | TopAppBar（`.android.tsx`）           | patterns   | M3 small top app bar 64dp（`top-app-bar-height`），标题 `title-lg` 400                                                      | 已迁入（Android Inbox）                |
 | ListItem / useListItemInsets          | patterns   | iOS 分隔线行（前导下移 12、hairline `line`）；Android M3 三行 list item 72dp（`list-item-height`）                          | 已迁入（列表骨架；Inbox 已不再消费）   |
 | ListSectionHeader                     | patterns   | iOS 组名 600 + 计数 `fg-subtle`；Android「组名 · N」500 `fill-primary`                                                      | 已迁入（Inbox 组名）                   |

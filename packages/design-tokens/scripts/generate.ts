@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,11 +40,16 @@ const targets = [
   { path: "docs/design-system/tokens.dtcg.json", content: renderDtcgJson() },
 ];
 
-/** 已跟踪的文件（相对仓库根），按 git pathspec 过滤。 */
+/** 按 git pathspec 读取工作区：包含未忽略的新文件，跳过尚未暂存删除的文件。 */
 function trackedFiles(pathspecs: readonly string[]): SourceFile[] {
-  return execFileSync("git", ["ls-files", "--", ...pathspecs], { cwd: repo, encoding: "utf8" })
+  return execFileSync(
+    "git",
+    ["ls-files", "--cached", "--others", "--exclude-standard", "--deduplicate", "--", ...pathspecs],
+    { cwd: repo, encoding: "utf8" },
+  )
     .split("\n")
     .filter(Boolean)
+    .filter((path) => existsSync(join(repo, path)))
     .map((path) => ({ path, content: readFileSync(join(repo, path), "utf8") }));
 }
 
