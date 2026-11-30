@@ -45,7 +45,14 @@ export class InputFlow {
    * 改了 PTY 尺寸时本机的租约还在、目标尺寸没变，不重发就拿不回来。
    */
   resize(viewer: ViewerConnection, element: HTMLElement, force = false): void {
-    if (!viewer.visible || !viewer.terminal || !writable(viewer) || !element.clientWidth) return;
+    if (
+      viewer.canClaim?.() === false ||
+      !viewer.visible ||
+      !viewer.terminal ||
+      !writable(viewer) ||
+      !element.clientWidth
+    )
+      return;
     const grid = preferredGrid(element, viewer.terminal);
     if (!force && grid.cols === viewer.targetGrid?.cols && grid.rows === viewer.targetGrid.rows)
       return;
@@ -87,6 +94,7 @@ export class InputFlow {
     const { viewport, panel } = this.#ports;
     const element = viewport();
     if (
+      viewer.canClaim?.() === false ||
       !element ||
       !viewer.visible ||
       panel()?.closest("[hidden]") ||
@@ -133,7 +141,13 @@ export class InputFlow {
    */
   sendRaw(viewer: ViewerConnection, value: string, keyAt?: number, event?: HostInputEvent): void {
     const { visible, panel, setError, setUndelivered, setNotice } = this.#ports;
-    if (!visible() || !viewer.visible || panel()?.closest("[hidden]")) return;
+    if (
+      viewer.inputMode?.() === "blocked" ||
+      !visible() ||
+      !viewer.visible ||
+      panel()?.closest("[hidden]")
+    )
+      return;
     if (event?.key?.action === "release") {
       if (viewer.host?.canWrite()) this.send(viewer, viewer.host, value, undefined, event);
       return;
@@ -179,6 +193,7 @@ export class InputFlow {
     viewer.host?.onControl(event);
     if (event.owner === "self") viewer.inputHeld = true;
     if (changed) {
+      viewer.sceneLost?.();
       viewer.sceneInput?.cancel();
       setNotice({ holder: event.holder, banner: hadInput });
       // 提示条已经说明了，不再叠「输入没有发出」。
@@ -212,6 +227,7 @@ export class InputFlow {
     const { setError, syncControl } = this.#ports;
     const control = viewer.control;
     if (
+      viewer.canClaim?.() === false ||
       viewer.taking ||
       !viewer.visible ||
       !control ||
@@ -221,8 +237,17 @@ export class InputFlow {
       viewer.signal.aborted
     )
       return;
-    viewer.taking = true;
+    const taking = new AbortController();
+    viewer.taking = taking;
+    const signal = AbortSignal.any([viewer.signal, taking.signal]);
     const revision = viewer.visibilityRevision;
+    const inputRevision = viewer.inputRevision;
+    const current = () =>
+      !signal.aborted &&
+      viewer.visible &&
+      viewer.visibilityRevision === revision &&
+      viewer.inputRevision === inputRevision &&
+      viewer.canClaim?.() !== false;
     const queued = viewer.pendingInput.splice(0);
     const forAttention = !queued.length;
     if (!forAttention) setError("");
@@ -232,21 +257,16 @@ export class InputFlow {
     const sentBefore = link.sent;
     for (const { value, trace, event } of queued) this.send(viewer, link, value, trace, event);
     try {
-      const receipt = await takeTerminalControl(viewer.client, control, grid, viewer.signal, {
+      const receipt = await takeTerminalControl(viewer.client, control, grid, signal, {
         delegated: true,
       });
-      if (
-        viewer.signal.aborted ||
-        !link.attached ||
-        viewer.visibilityRevision !== revision ||
-        !viewer.visible
-      )
-        return;
+      if (!current() || !link.attached) return;
       viewer.receipt = receipt;
       viewer.inputHeld = true;
       if (viewer.visible && viewer.visibilityRevision === revision) syncControl(viewer);
     } catch (error) {
-      if (viewer.signal.aborted) return;
+      if (!current()) return;
+      viewer.sceneLost?.();
       link.release();
       if (viewer.targetGrid === grid) delete viewer.targetGrid;
       // 获得注意的那次接管失败不提示，除非期间用户已经输入过。
@@ -258,8 +278,10 @@ export class InputFlow {
         ),
       );
     } finally {
-      viewer.taking = false;
-      if (viewer.visible && viewer.pendingInput.length) void this.acquire(viewer);
+      if (viewer.taking === taking) {
+        delete viewer.taking;
+        if (viewer.visible && viewer.pendingInput.length) void this.acquire(viewer);
+      }
     }
   }
 }

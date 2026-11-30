@@ -200,10 +200,11 @@ export function observeHostLink(
     // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
     // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
     view.on("input", ({ kind, data, at, key, mouse }) => {
-      if (element.closest("[inert], [hidden]")) return;
-      if (viewer.sceneInput) {
-        if (kind === "key" || kind === "paste") {
-          viewer.sceneInput.hold(data, () =>
+      const mode = viewer.inputMode?.();
+      if (mode === "blocked" || element.closest("[inert], [hidden]")) return;
+      if (mode === "queue" || viewer.sceneInput) {
+        if ((kind === "key" && key?.action !== "release") || kind === "paste" || kind === "text") {
+          viewer.sceneInput?.hold(data, () =>
             flow.sendRaw(viewer, data, kind === "key" ? at : undefined, key ? { key } : undefined),
           );
         }

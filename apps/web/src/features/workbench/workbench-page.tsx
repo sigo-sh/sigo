@@ -48,7 +48,7 @@ import { useWorkbenchSwitch, SpaceSwitchContext } from "./use-space-switch.ts";
 import { viewerNames } from "./viewer-presence.ts";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
 import { useWorkbench } from "./workbench-context.ts";
-import { workbenchLink, type WorkbenchSearch } from "./workbench-links.ts";
+import type { WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { Workspace } from "./workspace-layout.tsx";
@@ -70,8 +70,7 @@ function useSelectedSpace(
   directory: TerminalDirectory | undefined,
   computerOnline: boolean,
 ) {
-  const { client, environmentId } = useWorkbench();
-  const navigate = useNavigate();
+  const { client } = useWorkbench();
   const core = requested && directory?.cores.find((core) => core.coreId === requested.coreId);
   const coreId = core ? core.coreId : "";
   // 与侧栏 Spaces 段同一个布局查询（同一份缓存）；重读期间不下结论，新建的空间写回缓存前不会被当成无效。
@@ -85,11 +84,7 @@ function useSelectedSpace(
   );
   const settled = layout.isSuccess && !layout.isFetching;
   const spaceIds = settled ? (layout.data.value?.spaces ?? []).map(({ id }) => id) : undefined;
-  const { space, invalid } = resolveSpaceSelection(requested, directory, spaceIds);
-  useEffect(() => {
-    if (invalid) void navigate({ ...workbenchLink(environmentId), replace: true });
-  }, [invalid, navigate, environmentId]);
-  return space;
+  return resolveSpaceSelection(requested, directory, spaceIds);
 }
 
 /**
@@ -98,7 +93,7 @@ function useSelectedSpace(
  * 环境查询按环境身份缓存，外框读到的目录与主区是同一份。
  */
 function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
-  const { host, client, local, localEnvironmentId } = useWorkbench();
+  const { host, client, local, localEnvironmentId, environmentId } = useWorkbench();
   const desktop = host;
   const navigate = useNavigate();
   const settings = useSettingsLink();
@@ -117,7 +112,7 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
     !current.page && search.space && search.core
       ? { coreId: search.core, spaceId: search.space }
       : undefined;
-  const resolvedSpace = useSelectedSpace(requestedSpace, directory, !environment.isError);
+  const resolved = useSelectedSpace(requestedSpace, directory, !environment.isError);
   // 地址里没选 Space 时的默认项只算一次：侧栏高亮和主区显示同一个归组后的 Space（SIGO-195 review A7）。
   const defaultLayouts = useQueries({
     queries: (directory?.cores ?? []).map((core) =>
@@ -128,24 +123,34 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
       ),
     ),
   });
-  const selectedSpace =
-    resolvedSpace ??
-    defaultSpaceSelection(
-      computerSpaces(
-        directory?.cores ?? [],
-        defaultLayouts.map(({ data: layout }) => layout),
-      ),
-      directory?.cores[0]?.coreId,
-    );
+  const defaultSpace = defaultSpaceSelection(
+    computerSpaces(
+      directory?.cores ?? [],
+      defaultLayouts.map(({ data: layout }) => layout),
+    ),
+    directory?.cores[0]?.coreId,
+  );
+  const selectedSpace = resolved.space ?? defaultSpace;
   const switchScope =
     local &&
     !current.page &&
-    !environment.isError &&
     selectedSpace &&
     directory?.cores.some((core) => core.coreId === selectedSpace.coreId && !core.machine)
       ? JSON.stringify([directory.environmentId, selectedSpace.coreId])
       : undefined;
-  const handoff = useWorkbenchSwitch(switchScope, selectedSpace?.spaceId);
+  const coreIndex =
+    directory?.cores.findIndex((core) => core.coreId === selectedSpace?.coreId) ?? -1;
+  const currentLayout = defaultLayouts[coreIndex]?.data;
+  const handoff = useWorkbenchSwitch({
+    scope: switchScope,
+    environmentId,
+    coreId: selectedSpace?.coreId,
+    selected: selectedSpace?.spaceId,
+    fallback: defaultSpace?.spaceId,
+    requested: requestedSpace?.spaceId,
+    invalid: resolved.invalid,
+    spaces: currentLayout?.value?.spaces,
+  });
   const displayedSpace =
     selectedSpace && handoff.displayed
       ? { ...selectedSpace, spaceId: handoff.displayed }

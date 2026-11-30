@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { GitBranch, Plus } from "lucide-react";
-import { useContext, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
@@ -15,7 +15,6 @@ import { layoutReadable } from "./layout-status.ts";
 import { requestPaneFocus } from "./pane-requests.ts";
 import { useSpaceOrdering } from "./space-order.ts";
 import { spaceTargetCore } from "./space-target.ts";
-import { SpaceSwitchContext } from "./use-space-switch.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { WorktreeDialog } from "./worktree-entry.tsx";
@@ -54,7 +53,6 @@ export function ComputerSpaces({
   const cores = directory?.cores ?? [];
   const client = useComputerClient(environmentId);
   const navigate = useNavigate();
-  const switcher = useContext(SpaceSwitchContext);
   const layouts = useQueries({
     queries: cores.map((core) =>
       layoutQuery(client, core.coreId, coreLayoutReadable(status, core)),
@@ -299,10 +297,6 @@ export function ComputerSpaces({
             data-space-id={space.spaceId}
             data-nested={space.nested ? "true" : undefined}
             onClick={() => {
-              if (computer.current && switcher && selected?.coreId === space.coreId) {
-                if (selected.spaceId === space.spaceId) switcher.reset(selected.spaceId);
-                else switcher.request(selected.spaceId, space.spaceId);
-              }
               void navigate(spaceLink(environmentId, space.coreId, space.spaceId));
             }}
             className={`flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent text-left hover:bg-fill-hover aria-pressed:bg-fill-selected ${

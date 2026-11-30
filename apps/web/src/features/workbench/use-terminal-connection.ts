@@ -3,11 +3,12 @@
 import type { TerminalView } from "@sigo/terminal-view";
 import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 
 import type { EnvironmentClient } from "../environment/environment-api.ts";
 import type { TakeoverNotice, ViewerConnection, ViewStatus } from "./terminal-session-types.ts";
 import { startTerminalSession, type TerminalSession } from "./terminal-session.ts";
+import { SpaceSwitchContext } from "./use-space-switch.ts";
 
 export interface TerminalConnectionOptions {
   client: EnvironmentClient;
@@ -66,6 +67,7 @@ export function useTerminalConnection(
     discardHidden,
   } = options;
   const { environmentId, coreId, address } = reference;
+  const scene = useContext(SpaceSwitchContext);
   const session = useRef<TerminalSession | null>(null);
 
   const preparationAtMount = useEffectEvent(() => preparing);
@@ -84,6 +86,7 @@ export function useTerminalConnection(
     if (!host.current || exitedAtMount()) return;
     const current = startTerminalSession({
       client,
+      scene,
       reference: { environmentId, coreId, address },
       viewportKey,
       historyKey,
@@ -115,6 +118,7 @@ export function useTerminalConnection(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reportViewers 是 Effect Event，不参与重跑
   }, [
     client,
+    scene,
     environmentId,
     coreId,
     address,

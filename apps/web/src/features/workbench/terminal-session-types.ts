@@ -51,6 +51,10 @@ export interface ViewerConnection {
   /** 准备中的终端只订阅和绘制。 */
   preparing?: boolean;
   sceneInput?: SceneInput;
+  sceneLost?: () => void;
+  inputMode?: () => "open" | "queue" | "blocked";
+  canClaim?: () => boolean;
+  inputRevision?: number;
   sceneUnsent?: () => void;
   sceneFeed?: { live: boolean };
   reconnectOnShow?: boolean;
@@ -63,7 +67,7 @@ export interface ViewerConnection {
   /** 接管回执到达前收到的输入：按顺序排队，拿到回执后原样送出，不丢也不重。 */
   pendingInput: PendingInput[];
   /** 正在请求隐式接管；期间的输入继续排队。 */
-  taking?: boolean;
+  taking?: AbortController;
   /** 第一帧已画出。之前不接管：先按字宽算行列，也免得在画面出来前改尺寸。 */
   painted?: boolean;
   /** 本机最近一次确实拿到过输入权；别处接管时中间那条「无人操作」不清掉它，用来决定提示条是否出现。 */

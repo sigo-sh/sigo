@@ -1,6 +1,15 @@
-import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useRouter } from "@tanstack/react-router";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useEffectEvent,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { SpaceSwitch, spaceSwitchEnabled, type SceneRequest } from "./space-switch.ts";
+import { spaceLink, workbenchLink, workbenchSearchSchema } from "./workbench-links.ts";
 
 export const SpaceSwitchContext = createContext<SpaceSwitch | undefined>(undefined);
 export const PreparingScene = createContext<SceneRequest | undefined>(undefined);
@@ -15,18 +24,73 @@ const noSubscribe = () => () => {};
 const noScene = () => undefined;
 
 /** 路由表达请求；只有已发布的 Space 驱动侧栏、面包屑和前台标签。 */
-export function useWorkbenchSwitch(scope: string | undefined, selected: string | undefined) {
+interface SwitchOptions {
+  scope: string | undefined;
+  environmentId: string;
+  coreId: string | undefined;
+  selected: string | undefined;
+  fallback: string | undefined;
+  requested: string | undefined;
+  invalid: boolean;
+  spaces: readonly { id: string }[] | undefined;
+}
+
+export function useWorkbenchSwitch(options: SwitchOptions) {
+  const { scope, environmentId, coreId, selected, requested, invalid, spaces } = options;
+  const router = useRouter();
   const [enabled] = useState(spaceSwitchEnabled);
-  const [binding, setBinding] = useState(() => ({ scope, scene: new SpaceSwitch() }));
-  if (binding.scope !== scope) setBinding({ scope, scene: new SpaceSwitch() });
+  const [binding, setBinding] = useState(() => ({ scope, scene: new SpaceSwitch(scope) }));
+  if (binding.scope !== scope) setBinding({ scope, scene: new SpaceSwitch(scope) });
   const scene = enabled && scope ? binding.scene : undefined;
   const state = useSyncExternalStore(scene?.subscribe ?? noSubscribe, scene?.snapshot ?? noScene);
+  const fallbackNow = useEffectEvent(() => options.fallback);
   useLayoutEffect(() => {
-    if (!scene) return;
-    const current = scene.snapshot();
-    if (!selected || !current.displayed || selected === current.displayed) scene.reset(selected);
-    else if (current.request?.target !== selected) scene.request(current.displayed, selected);
-  }, [scene, selected]);
+    if (!scene || !coreId) return;
+    const pathname = router.buildLocation(workbenchLink(environmentId)).pathname;
+    // history 在 push/replace 的同一调用栈以及浏览器 pop 通知中分发，先于路由页面提交。
+    return router.history.subscribe(({ location, action }) => {
+      const next = router.parseLocation(location);
+      const search = workbenchSearchSchema.parse(next.search);
+      if (next.pathname !== pathname || (search.core && search.core !== coreId)) {
+        scene.reset();
+        return;
+      }
+      const current = scene.snapshot();
+      if (
+        action.type === "REPLACE" &&
+        current.phase === "failed" &&
+        search.space === current.displayed
+      )
+        return;
+      scene.navigate(search.space ?? fallbackNow());
+    });
+  }, [router, scene, environmentId, coreId]);
+
+  useLayoutEffect(() => {
+    const link = workbenchLink(environmentId);
+    const location = router.parseLocation(router.history.location);
+    if (location.pathname !== router.buildLocation(link).pathname) return;
+    const search = workbenchSearchSchema.parse(location.search);
+    if (search.space !== requested) return;
+    const current = scene?.snapshot();
+    if (scene && current?.displayed && spaces && !spaces.some((s) => s.id === current.displayed)) {
+      scene.reset(selected && spaces.some((s) => s.id === selected) ? selected : undefined);
+    }
+    if (invalid && scene && current?.request && scene.isCurrent(current.request)) {
+      scene.fail(current.request, "目标 Space 已删除，请重新选择或重试。");
+    }
+    const displayed = scene?.snapshot().displayed;
+    const failed = scene?.snapshot().phase === "failed";
+    if (invalid || (failed && displayed !== requested && current?.request?.target === requested)) {
+      const restore =
+        coreId && displayed && spaces?.some((s) => s.id === displayed)
+          ? spaceLink(environmentId, coreId, displayed)
+          : link;
+      void router.navigate({ ...restore, replace: true });
+    } else if (scene && !displayed) {
+      scene.reset(selected);
+    }
+  }, [scene, router, environmentId, coreId, selected, requested, invalid, spaces, state]);
   useLayoutEffect(() => () => scene?.reset(), [scene]);
   return { scene, displayed: state?.displayed ?? selected };
 }

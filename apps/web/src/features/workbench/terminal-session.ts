@@ -18,7 +18,7 @@ import {
   saveViewportPreference,
 } from "../settings/viewport-preferences.ts";
 import { noteMainProcessOutput, terminalRoute } from "./host-terminal.ts";
-import { spaceSwitchEnabled } from "./space-switch.ts";
+import { spaceSwitchEnabled, type SpaceSwitch } from "./space-switch.ts";
 import { observeHostLink } from "./terminal-host-link.ts";
 import { InputFlow } from "./terminal-input-flow.ts";
 import {
@@ -33,6 +33,7 @@ import { terminalFontReady } from "./terminal-surface.ts";
 
 export interface TerminalSessionPorts {
   client: EnvironmentClient;
+  scene: SpaceSwitch | undefined;
   reference: TerminalReference;
   /** 回看历史位置键；没有时恢复与保存都不做。 */
   historyKey: string | undefined;
@@ -87,6 +88,31 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     observeSize,
     pendingInput: [],
   };
+  const scene = ports.scene;
+  const spaceId = hostElement.closest<HTMLElement>("[data-scene-space]")?.dataset.sceneSpace;
+  if (scene && spaceId) {
+    const mode = () => scene.inputMode(spaceId);
+    viewer.inputMode = mode;
+    viewer.canClaim = () =>
+      mode() === "open" || (mode() === "queue" && scene.snapshot().phase === "published");
+    let previous = mode();
+    const unsubscribe = scene.subscribe(() => {
+      const next = mode();
+      if (next === "blocked" && previous !== next) {
+        if (viewer.taking) {
+          viewer.taking.abort();
+          delete viewer.taking;
+          viewer.host?.release();
+        }
+        viewer.inputRevision = (viewer.inputRevision ?? 0) + 1;
+        if (viewer.pendingInput.length) viewer.sceneUnsent?.();
+        for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
+        viewer.terminal?.cancelComposition();
+      }
+      previous = next;
+    });
+    signal.addEventListener("abort", unsubscribe, { once: true });
+  }
   connection.current = viewer;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   let restoreHistory = readViewportPreference(historyKey, 0);
@@ -288,6 +314,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       return;
     }
     if (viewer.signal.aborted) return;
+    if (viewer.visible && !visible && viewer.canClaim?.()) viewer.sceneLost?.();
     viewer.visible = visible;
     if (!visible) {
       for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);

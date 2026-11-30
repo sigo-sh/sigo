@@ -273,6 +273,10 @@ class View implements TerminalView {
     this.#input.focus();
   }
 
+  cancelComposition(): void {
+    if (!this.#disposed) this.#input.cancelComposition();
+  }
+
   blur(): void {
     this.#assertOpen();
     this.#input.blur();

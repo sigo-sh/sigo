@@ -54,6 +54,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
   const scrollGuard = new ScrollGuard(textarea);
 
   let composing = false;
+  let canceled = false;
   /** 组合开始时 textarea 里的插入点；预编辑串从这里起。 */
   let compositionOffset = 0;
   /** 刚确认的文字。浏览器在 compositionend 之后补发的同一段 input 据此吞掉，直到下一次按键或组合。 */
@@ -71,6 +72,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
       pendingKey = "ime";
       return;
     }
+    canceled = false;
     lastCommit = null;
     if (sink.key(event)) {
       pendingKey = "none";
@@ -95,6 +97,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
 
   const onCompositionStart = () => {
     composing = true;
+    canceled = false;
     lastCommit = null;
     compositionOffset = textarea.selectionStart;
     scrollGuard.lock();
@@ -116,6 +119,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
 
   let preeditText = "";
   const onCompositionUpdate = (event: CompositionEvent) => {
+    if (canceled) return;
     if (!composing) onCompositionStart();
     preeditText = event.data;
     updatePreedit(preeditText);
@@ -135,7 +139,10 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
       sink.text(committed);
     }
   };
-  const onCompositionEnd = (event: CompositionEvent) => finishComposition(event.data);
+  const onCompositionEnd = (event: CompositionEvent) => {
+    if (canceled) lastCommit = event.data;
+    else finishComposition(event.data);
+  };
 
   const onInput = (event: Event) => {
     const input = event instanceof InputEvent ? event : null;
@@ -153,6 +160,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
       if (data === lastCommit) lastCommit = null;
       return;
     }
+    if (canceled && (inputType.includes("Composition") || data === lastCommit)) return;
     const fromKey = pendingKey;
     pendingKey = "none";
     if (fromKey === "unhandled" || !inputType.startsWith("insert") || !data) return;
@@ -176,6 +184,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
       textarea.blur();
     },
     cancelComposition() {
+      if (composing) canceled = true;
       finishComposition("");
     },
     hasFocus() {

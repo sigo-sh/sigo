@@ -110,6 +110,18 @@ describe("Host 路径上的输入与接管", () => {
     expect(results).toEqual(["unsent:y", "ok:"]);
   });
 
+  it("保留视图再次接管时，活通道只调整尺寸；释放后迟到的 active 不恢复确认", () => {
+    const { input } = setup();
+    input.take({ cols: 80, rows: 24 }, OLD);
+    input.onHostControl("active");
+    input.suspend();
+    input.take({ cols: 100, rows: 32 }, NEW);
+    expect(input.confirmed).toBe(true);
+    input.release();
+    input.onHostControl("active");
+    expect(input.confirmed).toBe(false);
+  });
+
   it("过长的输入不发", () => {
     const { input, sent } = setup();
     input.take({ cols: 80, rows: 24 }, OLD);

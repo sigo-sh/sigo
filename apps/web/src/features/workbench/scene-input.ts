@@ -1,14 +1,22 @@
 import { MAX_TERMINAL_INPUT_BYTES } from "@sigo/terminals/contract";
 
-import type { SceneRequest } from "./space-switch.ts";
+import type { SceneRequest, SpaceSwitch } from "./space-switch.ts";
+import type { ViewerConnection } from "./terminal-session-types.ts";
 
 /** 目标已经发布、但网格仍在接管中。队列属于这个窗格的订阅和这一次请求。 */
 export class SceneInput {
   #queued: (() => void)[] = [];
   #bytes = 0;
   #active = true;
+  readonly #released: () => void;
   readonly #discard: () => void;
-  constructor(request: SceneRequest, subscription: AbortSignal, discard: () => void) {
+  constructor(
+    request: SceneRequest,
+    subscription: AbortSignal,
+    discard: () => void,
+    released: () => void = () => {},
+  ) {
+    this.#released = released;
     this.#discard = discard;
     const signal = AbortSignal.any([request.signal, subscription]);
     if (signal.aborted) this.cancel();
@@ -31,6 +39,7 @@ export class SceneInput {
   commit() {
     if (!this.#active) return;
     this.#active = false;
+    this.#released();
     for (const send of this.#queued.splice(0)) send();
     this.#bytes = 0;
   }
@@ -39,5 +48,33 @@ export class SceneInput {
     this.#queued = [];
     this.#bytes = 0;
     this.#active = false;
+    this.#released();
   }
+}
+
+/** 每份队列随请求及订阅撤销；清理只能移除自己的对象，不能覆盖下一次交接。 */
+export function bindSceneInput(
+  viewer: ViewerConnection,
+  request: SceneRequest,
+  scene: SpaceSwitch,
+) {
+  viewer.sceneInput?.cancel();
+  if (viewer.signal.aborted || !scene.isCurrent(request)) return;
+  const input = new SceneInput(
+    request,
+    viewer.signal,
+    () => viewer.sceneUnsent?.(),
+    () => {
+      if (viewer.sceneInput === input) {
+        delete viewer.sceneInput;
+        delete viewer.sceneLost;
+      }
+    },
+  );
+  viewer.sceneInput = input;
+  viewer.sceneLost = () => scene.fail(request, "目标终端已失去输入权，请重试。");
+  viewer.signal.addEventListener("abort", () => scene.fail(request, "目标终端连接中断，请重试。"), {
+    once: true,
+    signal: request.signal,
+  });
 }

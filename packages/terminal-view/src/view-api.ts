@@ -175,6 +175,7 @@ export interface TerminalView {
   paste(text: string): void;
   focus(): void;
   blur(): void;
+  cancelComposition(): void;
   hasFocus(): boolean;
   /** 隐藏时暂停推图层并退出输入；恢复时用最新状态刷新画面。 */
   setVisible(visible: boolean): void;

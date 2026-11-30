@@ -1,5 +1,7 @@
-import { expect, it } from "vitest";
+import { MAX_TERMINAL_INPUT_BYTES } from "@sigo/terminals/contract";
+import { expect, it, vi } from "vitest";
 
+import { SceneInput } from "./scene-input.ts";
 import { SpaceSwitch } from "./space-switch.ts";
 
 it("替换准备中的目标后，迟到的绘制回执不能改变当前 Space", () => {
@@ -10,4 +12,47 @@ it("替换准备中的目标后，迟到的绘制回执不能改变当前 Space"
   expect(handoff.snapshot().displayed).toBe("A");
   expect(handoff.publish(last)).toBe(true);
   expect(handoff.snapshot().displayed).toBe("C");
+});
+
+it("取消和失效分别恢复可用场景，过时的接管回执不能解锁", () => {
+  const scene = new SpaceSwitch("本机");
+  scene.navigate("A");
+  scene.navigate("B");
+  const first = scene.snapshot().request!;
+  expect(scene.inputMode("A")).toBe("blocked");
+  scene.navigate("A");
+  expect(first.signal.aborted).toBe(true);
+  expect(scene.inputMode("A")).toBe("open");
+  scene.navigate("B");
+  const retry = scene.snapshot().request!;
+  scene.publish(retry);
+  expect(scene.inputMode("B")).toBe("queue");
+  scene.fail(retry, "输入权已变化");
+  scene.finish(retry);
+  expect(scene.inputMode("B")).toBe("blocked");
+  expect(scene.snapshot().phase).toBe("failed");
+  scene.navigate("C");
+  scene.fail(scene.snapshot().request!, "目标已删除");
+  expect(scene.inputMode("B")).toBe("blocked");
+});
+
+it("目标队列按 UTF-8 字节与 64 项限流；取消不重放，新的订阅从空队列开始", () => {
+  const scene = new SpaceSwitch();
+  const subscription = new AbortController();
+  const discard = vi.fn();
+  const sent: number[] = [];
+  const request = scene.request("A", "B");
+  const input = new SceneInput(request, subscription.signal, discard);
+  input.hold("界".repeat(MAX_TERMINAL_INPUT_BYTES), () => sent.push(-1));
+  for (let i = 0; i < 65; i++) input.hold("x".repeat(MAX_TERMINAL_INPUT_BYTES), () => sent.push(i));
+  expect(discard).toHaveBeenCalledTimes(2);
+  expect(sent).toEqual([]);
+  input.commit();
+  expect(sent).toEqual(Array.from({ length: 64 }, (_, i) => i));
+  const canceled = new SceneInput(request, subscription.signal, discard);
+  canceled.hold("旧", () => sent.push(-1));
+  scene.request("A", "C");
+  canceled.commit();
+  expect(discard).toHaveBeenCalledTimes(3);
+  expect(sent).toHaveLength(64);
 });

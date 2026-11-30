@@ -5,7 +5,14 @@ import type { ControlHolder, InboxEntry, TerminalDirectory } from "@sigo/termina
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Alert, AlertDescription, Button, PaneCard } from "../../ui/index.ts";
 import { rerunTerminal } from "../environment/environment-api.ts";
@@ -32,7 +39,7 @@ import { retainedTabLimits, useRetainedTabs } from "./retained-tabs.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
-import { useScenePublication } from "./use-scene-publication.ts";
+import { focusScene, useScenePublication } from "./use-scene-publication.ts";
 import { PreparingScene, useSceneState } from "./use-space-switch.ts";
 import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
@@ -210,8 +217,41 @@ function CoreWorkspace({
   const { scene, state: handoff } = useSceneState();
   const request = handoff?.request;
   const wanted = spaces.find((s) => s.id === request?.target);
-  const wantedTab =
-    wanted?.tabs.find((t) => t.id === selection.remembered.get(wanted.id)) ?? wanted?.tabs[0];
+  const resolveTab = useEffectEvent((target: string) => {
+    const next = spaces.find((item) => item.id === target);
+    const pane = pendingPaneFocus();
+    return (
+      (pane && next?.tabs.find((candidate) => containsPane(candidate.root, pane))?.id) ||
+      next?.tabs.find((candidate) => candidate.id === selection.remembered.get(target))?.id ||
+      next?.tabs[0]?.id
+    );
+  });
+  useLayoutEffect(() => scene?.registerTabs((target) => resolveTab(target)), [scene]);
+  const wantedTab = request?.tabId
+    ? wanted?.tabs.find((t) => t.id === request.tabId)
+    : wanted?.tabs[0];
+  useLayoutEffect(() => {
+    if (!scene || !request || !scene.isCurrent(request)) return;
+    if (coreLink.lost || layout.isError) scene.fail(request, "工作台连接中断，请重新连接后重试。");
+    else if (layout.isSuccess && (!wanted || (request.tabId && !wantedTab)))
+      scene.fail(request, "目标 Space 或标签已删除，请重试。");
+  }, [coreLink.lost, layout.isError, layout.isSuccess, request, scene, wanted, wantedTab]);
+  const lastPhase = useRef(handoff?.phase);
+  useLayoutEffect(() => {
+    if (
+      lastPhase.current === "preparing" &&
+      handoff?.displayedReady &&
+      !coreLink.lost &&
+      handoff.phase !== "preparing" &&
+      space
+    ) {
+      const panel = document.querySelector(
+        `.workspace-tree[data-scene-space="${CSS.escape(space.id)}"]:not([hidden])`,
+      );
+      if (panel) focusScene(panel);
+    }
+    lastPhase.current = handoff?.phase;
+  }, [handoff, space, coreLink.lost]);
   const preparing = handoff?.phase === "preparing";
   const mounted =
     preparing &&
@@ -557,7 +597,10 @@ function CoreWorkspace({
             {handoff.reason}{" "}
             <Button
               type="button"
-              onClick={() => scene?.request(handoff.displayed ?? request.from, request.target)}
+              onClick={() => {
+                scene?.request(handoff.displayed ?? request.from, request.target);
+                void navigate(spaceLink(environmentId, core.coreId, request.target));
+              }}
             >
               重试
             </Button>
@@ -579,7 +622,9 @@ function CoreWorkspace({
               spaceId={space.id}
               tabId={tab.id}
               preparing={!!prepare}
-              locked={preparing && visible}
+              locked={
+                visible && (preparing || (handoff?.phase === "failed" && !handoff.displayedReady))
+              }
               visible={visible}
               warming={visible && warming}
               duration={duration}
@@ -612,7 +657,9 @@ function CoreWorkspace({
                       }
                       paneId={node.id}
                       expanded={visible && expanded === node.id}
-                      visible={visible && pageVisible && handoff?.phase !== "presenting"}
+                      visible={
+                        visible && pageVisible && !coreLink.lost && handoff?.phase !== "presenting"
+                      }
                       retainCanvas={retainCanvas}
                       discardHidden={visible ? undefined : () => forget(space.id, tab.id)}
                       onFocus={() => focusPane(node.id)}

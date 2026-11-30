@@ -80,7 +80,7 @@ export class HostInput {
    * Host 按序写，所以不等任何回执。`generation` 是此刻控制事件的代次。
    */
   take(grid: TerminalGrid, generation: string): void {
-    this.confirmed = false;
+    // 已存活的 Host 通道再次 take 只改尺寸，不会重发 active。关闭或释放通道时再清确认。
     this.#subscription.take(grid);
     this.attached = true;
     this.suspended = false;
@@ -162,7 +162,7 @@ export class HostInput {
 
   /** Host 报接管通道的变化：被拒或断了就不再算接管中。 */
   onHostControl(state: TerminalControlState): void {
-    this.confirmed = state === "active";
+    this.confirmed = this.attached && state === "active";
     if (state !== "active") {
       this.attached = false;
       this.suspended = false;
