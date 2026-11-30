@@ -144,6 +144,8 @@ export function takeCachedScene(panel: HTMLElement, request: SceneRequest) {
   const shell = panel.closest(".workbench-shell");
   const width = Math.round(innerWidth * devicePixelRatio);
   const height = Math.round(innerHeight * devicePixelRatio);
+  // 同 Space 的表面不绘制侧栏和标签选中底，来源标签变化无需重建；跨 Space 仍绑定来源。
+  const sameSpace = request.from === request.target && entry.from === request.target;
   if (
     !shell ||
     !fitsSceneAllocation(shell, 0, width * height) ||
@@ -154,8 +156,7 @@ export function takeCachedScene(panel: HTMLElement, request: SceneRequest) {
     panel.dataset.sceneSpace !== request.target ||
     panel.dataset.sceneTab !== request.tabId ||
     request.scope !== entry.scope ||
-    request.from !== entry.from ||
-    request.fromTabId !== entry.fromTabId ||
+    (!sameSpace && (request.from !== entry.from || request.fromTabId !== entry.fromTabId)) ||
     entry.identity !== identity(panel) ||
     !entry.scene.cacheValid() ||
     entry.scene.buffer.parentElement !== panel

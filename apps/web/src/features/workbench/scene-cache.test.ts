@@ -79,8 +79,30 @@ it("侧栏自动命名变化后，放弃按旧文字裁出的选中底", () => {
   expect(buffer.width).toBe(0);
 });
 
-it("同一个 Space 内从其他标签切入时，旧来源保存的整窗表面失效", () => {
+it("跨 Space 表面仍绑定来源标签，来源改变时失效", () => {
   const request = retain();
   expect(takeCachedScene(panel, { ...request, fromTabId: "其他来源" })).toBeUndefined();
+  expect(buffer.width).toBe(0);
+});
+
+it("同 Space 已显示的标签从不同来源标签返回时复用完整表面", () => {
+  const request = handoff.request("B", "B");
+  expect(
+    retainShownScene(
+      panel,
+      { buffer, authorities: [], cacheValid: () => true },
+      {
+        ...request,
+        fromTabId: "第一个来源",
+      },
+    ),
+  ).toBe(true);
+  panel.hidden = true;
+  expect(takeCachedScene(panel, { ...request, fromTabId: "另一个来源" })?.buffer).toBe(buffer);
+});
+
+it("跨 Space 保存的表面不能因本次在同 Space 切换而复用", () => {
+  const request = retain();
+  expect(takeCachedScene(panel, { ...request, from: "B" })).toBeUndefined();
   expect(buffer.width).toBe(0);
 });
