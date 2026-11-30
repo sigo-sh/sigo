@@ -340,6 +340,32 @@ describe.runIf(required)("附加内容：链接、图片、剪贴板（SIGO-193�
     expect(screen.mirror.getLine(0)?.[0]?.hyperlink_id).toBe(0);
   });
 
+  it("整屏和每次尺寸快照都由完整图片放置收尾，缺少像素时镜像仍待画", () => {
+    const screen = extrasDiffer(20, 5);
+    screen.write("\x1b_Gi=7,a=T,f=32,s=2,v=1,q=2;/wAA/wD/AP8=\x1b\\");
+    const frames = () =>
+      screen.native.frames().map((bytes) => decodeHostFrame(new Uint8Array(bytes).buffer));
+    const batch = frames();
+    const pixels = batch.find((frame) => frame.kind === "image")!;
+    const placements = batch.find((frame) => frame.kind === "placements")!;
+    expect(batch.findIndex((frame) => frame.kind === "snapshot")).toBeLessThan(
+      batch.indexOf(placements),
+    );
+    screen.mirror.apply(placements);
+    expect(screen.mirror.images().complete).toBe(false);
+    screen.mirror.apply(pixels);
+    expect(screen.mirror.images().complete).toBe(false);
+    screen.mirror.apply(placements);
+    expect(screen.mirror.images().complete).toBe(true);
+    screen.resize(21, 5);
+    const phases = frames().map((frame) => {
+      screen.mirror.apply(frame);
+      return [frame.kind, screen.mirror.images().complete];
+    });
+    expect(phases).toContainEqual(["snapshot", false]);
+    expect(phases).toContainEqual(["placements", true]);
+  });
+
   it("kitty 图片：像素与放置到镜像，删掉后放置也清空", () => {
     const screen = extrasDiffer(20, 5);
     screen.write("\r\n  \x1b_Gi=7,a=T,f=32,s=2,v=1,q=2;/wAA/wD/AP8=\x1b\\");

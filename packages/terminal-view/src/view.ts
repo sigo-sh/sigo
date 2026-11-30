@@ -84,7 +84,7 @@ class View implements TerminalView {
     this.#screen = document.createElement("div");
     this.#screen.style.display = "block";
     this.#root.append(this.#screen);
-    this.#images = new ImageLayer(this.#root);
+    this.#images = new ImageLayer(this.#root, options.allowImagePixels);
     host.append(this.#root);
 
     this.#input = new ViewInput(
@@ -217,6 +217,14 @@ class View implements TerminalView {
 
   get alternateScreen(): boolean {
     return this.#terminal.isAlternateScreen();
+  }
+
+  get imageSet(): string {
+    return this.#images.imageSet;
+  }
+
+  get imageVersion(): number | undefined {
+    return this.#images.readyVersion;
   }
 
   get cellSize(): { readonly width: number; readonly height: number } {

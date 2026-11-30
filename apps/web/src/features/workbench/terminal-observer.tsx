@@ -42,6 +42,7 @@ export function TerminalObserver({
   paneId,
   onViewers,
   visible = true,
+  sizeAuthority = true,
   retainCanvas = true,
   discardHidden,
 }: {
@@ -71,6 +72,8 @@ export function TerminalObserver({
   /** 在场投影（SIGO-115）：除了本机这一方，此刻还有谁开着这个终端；断开或卸下时报空。 */
   onViewers?: (viewers: readonly ControlHolder[]) => void;
   visible?: boolean;
+  /** 同一 PTY 的其它可见窗格跟随权威网格，仍然绘制、支持滚动和选区。 */
+  sizeAuthority?: boolean;
   /** 隐藏时是否保留画布像素；后台预算装不下时只留仿真状态和查看流。 */
   retainCanvas?: boolean;
   discardHidden?: (() => void) | undefined;
@@ -112,13 +115,13 @@ export function TerminalObserver({
 
   const preparing = useContext(PreparingScene);
   const session = useTerminalConnection({
-    preparing: !!preparing,
+    preparing: !!preparing || (visible && !sizeAuthority),
     client,
     reference,
     host,
     viewport,
     connection,
-    visible,
+    visible: visible && sizeAuthority,
     retainCanvas,
     fontSize,
     fontFamily,
@@ -158,7 +161,7 @@ export function TerminalObserver({
     session,
     connection,
     viewport,
-    visible,
+    visible: visible || !!preparing,
     fontSize,
     fontFamily,
     cardFocused,
@@ -259,6 +262,11 @@ export function TerminalObserver({
         <div
           ref={viewport}
           className="terminal-viewport"
+          data-scene-address={address}
+          data-scene-look={look}
+          data-scene-font-size={fontSize}
+          data-scene-font-family={fontFamily}
+          data-scene-mirror={sizeAuthority ? undefined : true}
           data-lost={lostFrame || undefined}
           role="region"
           aria-label="终端画面"

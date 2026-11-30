@@ -1,5 +1,20 @@
 import { inflateSync } from "node:zlib";
 
+/** 每行选一次滤波器。Paeth 距离相等时按左、上、左上顺序取值。 */
+const predictors = [
+  () => 0,
+  (left: number) => left,
+  (_left: number, up: number) => up,
+  (left: number, up: number) => (left + up) >> 1,
+  (left: number, up: number, corner: number) => {
+    const estimate = left + up - corner;
+    const a = Math.abs(estimate - left);
+    const b = Math.abs(estimate - up);
+    const c = Math.abs(estimate - corner);
+    return a <= b && a <= c ? left : b <= c ? up : corner;
+  },
+] as const;
+
 /** 最小的 PNG 解码：8 位 RGB / RGBA、不隔行（Chromium 截图就是这种）。 */
 export function decodePng(png: Buffer) {
   let offset = 8;
@@ -22,19 +37,15 @@ export function decodePng(png: Buffer) {
   const stride = width * channels;
   const pixels = Buffer.alloc(stride * height);
   for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)] ?? 0;
+    const row = y * stride;
+    const input = y * (stride + 1);
+    const predict = predictors[raw[input] ?? 0] ?? predictors[0];
     for (let x = 0; x < stride; x++) {
-      const value = raw[y * (stride + 1) + 1 + x] ?? 0;
-      const left = x >= channels ? (pixels[y * stride + x - channels] ?? 0) : 0;
-      const up = y > 0 ? (pixels[(y - 1) * stride + x] ?? 0) : 0;
-      const corner = x >= channels && y > 0 ? (pixels[(y - 1) * stride + x - channels] ?? 0) : 0;
-      const paeth = () => {
-        const estimate = left + up - corner;
-        const [a, b, c] = [left, up, corner].map((v) => Math.abs(estimate - v));
-        return a! <= b! && a! <= c! ? left : b! <= c! ? up : corner;
-      };
-      const predictor = [0, left, up, (left + up) >> 1, paeth()][filter] ?? 0;
-      pixels[y * stride + x] = (value + predictor) & 0xff;
+      const i = row + x;
+      const left = x >= channels ? (pixels[i - channels] ?? 0) : 0;
+      const up = y > 0 ? (pixels[i - stride] ?? 0) : 0;
+      const corner = x >= channels && y > 0 ? (pixels[i - stride - channels] ?? 0) : 0;
+      pixels[i] = ((raw[input + x + 1] ?? 0) + predict(left, up, corner)) & 0xff;
     }
   }
   const at = (x: number, y: number) => {

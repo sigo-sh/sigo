@@ -1,10 +1,23 @@
 import type { LayoutDocument, LayoutNode } from "@sigo/layout/contract";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+
+import {
+  PANE_STATE_BYTES,
+  planSceneResources,
+  sceneReclaimEvent,
+  sceneWindowLimit,
+} from "./scene-resources.ts";
 
 type Space = LayoutDocument["spaces"][number];
 type Tab = Space["tabs"][number];
 export type TabKey = { spaceId: string; tabId: string };
-const BUFFER_BYTES_PER_PANE = 4 * 1024 * 1024;
+export interface SceneRetention {
+  target: TabKey | undefined;
+  switching: boolean;
+  generation?: number | undefined;
+  windowPixels: number;
+  limit?: typeof sceneWindowLimit;
+}
 
 /**
  * 后台保留预算（ADR-0015）。`recent` 只保留最近看过的标签，按 `duration` 回收；
@@ -66,6 +79,7 @@ export interface RetainedPlan {
   panels: { space: Space; tab: Tab; visible: boolean; warm: boolean; retainCanvas: boolean }[];
   /** 仍在预算内的最近标签（下一轮的历史）。 */
   recent: TabKey[];
+  scene?: ReturnType<typeof planSceneResources> & { retainedPanes: number; retainedBytes: number };
 }
 
 /**
@@ -81,6 +95,7 @@ export function planRetainedTabs({
   canvasBytes,
   maxPanes,
   maxBytes,
+  scene,
 }: {
   spaces: readonly Space[];
   selected: TabKey | undefined;
@@ -91,6 +106,7 @@ export function planRetainedTabs({
   canvasBytes: (key: TabKey) => number;
   maxPanes: number;
   maxBytes: number;
+  scene?: SceneRetention | undefined;
 }): RetainedPlan {
   const panels: RetainedPlan["panels"] = [];
   const recent: TabKey[] = [];
@@ -101,9 +117,33 @@ export function planRetainedTabs({
   };
   const current = selected && owner(selected);
   if (current) panels.push({ ...current, visible: true, warm: false, retainCanvas: true });
-  let remaining = maxPanes;
-  let remainingBytes = maxBytes;
+  const targetKey = scene?.target;
+  const target = targetKey && !sameTab(selected, targetKey) ? owner(targetKey) : undefined;
+  const cost = (panel: typeof current) => {
+    if (!panel || !scene) return { panes: 0, pixels: 0 };
+    const panes = paneCount(panel.tab.root);
+    const bytes = canvasBytes({ spaceId: panel.space.id, tabId: panel.tab.id });
+    // 首次打开时按整窗像素预留；挂上后以各渲染图层实测总像素为下限。
+    const pixels = Math.max(scene.windowPixels, Math.ceil(bytes / 4));
+    return { panes, pixels };
+  };
+  const reserve =
+    scene &&
+    planSceneResources({
+      limit: scene.limit ?? sceneWindowLimit,
+      visible: cost(current),
+      preparing: cost(target),
+      windowPixels: scene.windowPixels,
+      switching: scene.switching,
+    });
+  if (target && reserve?.fits)
+    panels.push({ ...target, visible: false, warm: false, retainCanvas: true });
+  const backgroundPanes = Math.min(maxPanes, reserve?.remainingPanes ?? maxPanes);
+  const backgroundBytes = Math.min(maxBytes, reserve?.remainingBytes ?? maxBytes);
+  let remaining = backgroundPanes;
+  let remainingBytes = backgroundBytes;
   const seen: TabKey[] = selected ? [selected] : [];
+  if (targetKey) seen.push(targetKey);
   const hidden = [
     ...candidates.map((entry) => ({ entry, warm: false })),
     ...warm
@@ -120,7 +160,7 @@ export function planRetainedTabs({
       const found = owner(entry);
       if (!found) continue;
       const panes = paneCount(found.tab.root);
-      const state = panes * BUFFER_BYTES_PER_PANE;
+      const state = panes * PANE_STATE_BYTES;
       if (panes > remaining || state > remainingBytes) {
         // 最近标签按使用顺序回收：放不下的这个及更早的都不留。预热标签只是跳过，后面更小的还能放。
         if (isWarm) continue;
@@ -138,7 +178,21 @@ export function planRetainedTabs({
     if (retainCanvas) remainingBytes -= canvas;
     panels.push({ ...found, visible: false, warm: isWarm, retainCanvas });
   }
-  return { panels, recent };
+  return {
+    panels,
+    // 准备中的热标签已经单独扣账，取消后保留原顺序和仍在的查看流。
+    recent:
+      target && reserve?.fits
+        ? candidates.filter((entry) => sameTab(entry, targetKey) || recent.includes(entry))
+        : recent,
+    ...(reserve && {
+      scene: {
+        ...reserve,
+        retainedPanes: backgroundPanes - remaining,
+        retainedBytes: backgroundBytes - remainingBytes,
+      },
+    }),
+  };
 }
 
 function subscribeVisibility(change: () => void) {
@@ -165,6 +219,7 @@ export function useRetainedTabs(
   tab: Tab | undefined,
   limits: RetainedTabLimits,
   suspended: boolean,
+  scene?: SceneRetention,
 ) {
   const selected = space && tab ? { spaceId: space.id, tabId: tab.id } : undefined;
   const [retention] = useState(readRetention);
@@ -188,6 +243,16 @@ export function useRetainedTabs(
   if (changed && selected && discarded.some((entry) => sameTab(entry, selected)))
     setDiscarded(discarded.filter((entry) => !sameTab(entry, selected)));
 
+  const generation = scene && (scene.generation ?? 0);
+  const [reclaimed, setReclaimed] = useState<number>();
+  if (reclaimed !== undefined && reclaimed !== generation) setReclaimed(undefined);
+  useLayoutEffect(() => {
+    if (generation === undefined) return;
+    const reclaim = () => setReclaimed(generation);
+    document.addEventListener(sceneReclaimEvent, reclaim);
+    return () => document.removeEventListener(sceneReclaimEvent, reclaim);
+  }, [generation]);
+  const reclaiming = generation !== undefined && reclaimed === generation;
   const order = prewarm ? prewarmOrder(spaces, space?.id) : [];
   const plan = planRetainedTabs({
     spaces,
@@ -196,8 +261,9 @@ export function useRetainedTabs(
     warm: order.slice(0, warmed),
     discarded,
     canvasBytes: (key) => costs.get(costKey(key)) ?? 0,
-    maxPanes: active ? (prewarm?.panes ?? limits.panes) : 0,
+    maxPanes: active && !reclaiming ? (prewarm?.panes ?? limits.panes) : 0,
     maxBytes: prewarm?.bytes ?? limits.bytes,
+    scene,
   });
   const warming = active && warmed < order.length;
   useEffect(() => {
@@ -230,6 +296,7 @@ export function useRetainedTabs(
   }
   return {
     panels: plan.panels,
+    resources: plan.scene,
     forget,
     recordCanvasBytes,
     pageVisible,

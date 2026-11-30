@@ -22,9 +22,20 @@ export class ImageLayer {
   readonly #element: HTMLDivElement;
   #pieces: Piece[] = [];
   #version = -1;
+  #readyVersion: number | undefined;
+  #imageSet = "";
+  get imageSet(): string {
+    return this.#imageSet;
+  }
+  get readyVersion(): number | undefined {
+    return this.#readyVersion;
+  }
   #geometry: Geometry | undefined;
 
-  constructor(parent: HTMLElement) {
+  readonly #allowPixels: ((pixels: number) => boolean) | undefined;
+
+  constructor(parent: HTMLElement, allowPixels?: (pixels: number) => boolean) {
+    this.#allowPixels = allowPixels;
     this.#element = document.createElement("div");
     this.#element.dataset["terminalImages"] = "";
     Object.assign(this.#element.style, {
@@ -41,8 +52,8 @@ export class ImageLayer {
   sync(images: TerminalImages | undefined, geometry: Geometry): void {
     const version = images?.version ?? -1;
     if (version === this.#version && sameGeometry(geometry, this.#geometry)) return;
-    this.#version = version;
-    this.#geometry = geometry;
+    this.#readyVersion = undefined;
+    if (images?.complete === false) return;
     const { cellWidth, cellHeight, cols, rows, offset } = geometry;
     Object.assign(this.#element.style, {
       width: `${cols * cellWidth}px`,
@@ -52,15 +63,31 @@ export class ImageLayer {
     const scaleX = images?.cellWidth ? cellWidth / images.cellWidth : 0;
     const scaleY = images?.cellHeight ? cellHeight / images.cellHeight : 0;
     const previous = new Map(this.#pieces.map((piece) => [piece.key, piece]));
+    const planned = [...placements]
+      .sort((a, b) => a.z - b.z)
+      .flatMap((placement) => {
+        if (!scaleX || !scaleY || !placement.width || !placement.height) return [];
+        const { image } = placement;
+        const key = `${image.id}:${version}:${placement.sourceX},${placement.sourceY},${placement.sourceWidth},${placement.sourceHeight}`;
+        const reused = previous.get(key);
+        previous.delete(key);
+        const crop = sourceRect(image, placement);
+        return [{ placement, key, reused, crop }];
+      });
+    const newPixels = planned.reduce(
+      (sum, { reused, crop }) => sum + (reused ? 0 : crop.sw * crop.sh),
+      0,
+    );
+    if (this.#allowPixels && !this.#allowPixels(newPixels)) return;
+    this.#version = version;
+    this.#geometry = geometry;
     const next: Piece[] = [];
-    for (const placement of [...placements].sort((a, b) => a.z - b.z)) {
-      if (!scaleX || !scaleY || !placement.width || !placement.height) continue;
-      const { image } = placement;
-      const key = `${image.id}:${version}:${placement.sourceX},${placement.sourceY},${placement.sourceWidth},${placement.sourceHeight}`;
-      const reused = previous.get(key);
-      previous.delete(key);
-      const canvas = reused?.canvas ?? paint(image, placement);
-      if (!canvas) continue;
+    for (const { placement, key, reused, crop } of planned) {
+      const canvas = reused?.canvas ?? paint(placement.image, crop);
+      if (!canvas) {
+        this.#version = -1;
+        return;
+      }
       Object.assign(canvas.style, {
         position: "absolute",
         left: `${placement.col * cellWidth + placement.x * scaleX}px`,
@@ -70,6 +97,10 @@ export class ImageLayer {
       } satisfies Partial<CSSStyleDeclaration>);
       next.push({ key, canvas });
     }
+    this.#imageSet = planned
+      .map(({ placement: p }) => [p.image.id, p.col, p.row, p.sourceX, p.sourceY].join(","))
+      .join(";");
+    this.#readyVersion = version;
     this.#pieces = next;
     this.#element.replaceChildren(...next.map((piece) => piece.canvas));
   }
@@ -92,7 +123,7 @@ function sameGeometry(a: Geometry, b: Geometry | undefined) {
 }
 
 /** 把图片的源矩形（原图像素，按实际收到的像素换算）画进一块恰好大小的画布，CSS 再缩放到目标格子。 */
-function paint(
+function sourceRect(
   image: TerminalImage,
   source: {
     readonly sourceX: number;
@@ -100,7 +131,7 @@ function paint(
     readonly sourceWidth: number;
     readonly sourceHeight: number;
   },
-): HTMLCanvasElement | undefined {
+) {
   const kx = image.sourceWidth ? image.width / image.sourceWidth : 1;
   const ky = image.sourceHeight ? image.height / image.sourceHeight : 1;
   const sx = Math.min(image.width - 1, Math.floor(source.sourceX * kx));
@@ -113,6 +144,13 @@ function paint(
     1,
     Math.min(image.height - sy, Math.round((source.sourceHeight || image.sourceHeight) * ky)),
   );
+  return { sx, sy, sw, sh };
+}
+
+function paint(
+  image: TerminalImage,
+  { sx, sy, sw, sh }: ReturnType<typeof sourceRect>,
+): HTMLCanvasElement | undefined {
   const canvas = document.createElement("canvas");
   canvas.width = sw;
   canvas.height = sh;

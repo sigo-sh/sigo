@@ -81,6 +81,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
   let failure: Error | undefined;
   const waiters: {
     target: number;
+    detach(): void;
     resolve(event: RenderedEvent): void;
     reject(error: Error): void;
   }[] = [];
@@ -114,6 +115,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       if (failure) waiter.reject(failure);
       else if (lastRendered && lastRendered.seq >= waiter.target) waiter.resolve(lastRendered);
       else continue;
+      waiter.detach();
       waiters.splice(index, 1);
     }
   };
@@ -164,6 +166,15 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
     if (!container || !backendKnown || disposed) return;
     const width = Math.max(1, Math.round(look.cols * look.cellWidth * look.dpr));
     const height = Math.max(1, Math.round(look.rows * look.cellHeight * look.dpr));
+    const changing = !pixels || pixels.width !== width || pixels.height !== height;
+    if (
+      changing &&
+      options.allowCanvas &&
+      !options.allowCanvas(width, height, () => {
+        if (!disposed && lastLook) configure(lastLook);
+      })
+    )
+      return false;
     if (!canvas) {
       const offscreen = freshCanvas(width, height);
       if (opened) send({ kind: "canvas", pane, canvas: offscreen }, [offscreen]);
@@ -178,6 +189,11 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       }
     }
     if (canvas) {
+      // 转给 WebGL2 Worker 后，元素的 width/height 可能仍是旧值，预算读取实际 backing 尺寸。
+      if (changing && options.allowCanvas) {
+        canvas.dataset.backingWidth = String(width);
+        canvas.dataset.backingHeight = String(height);
+      }
       canvas.style.width = `${look.cols * look.cellWidth}px`;
       canvas.style.height = `${look.rows * look.cellHeight}px`;
     }
@@ -202,7 +218,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       fonts = pageFontFaces(look.fontFamily);
       void wiring.loadLocalFonts(look.fontFamily);
     }
-    placeCanvas(look);
+    if (placeCanvas(look) === false) return;
     const { cols: _cols, rows: _rows, ...rest } = look;
     send({ kind: "look", pane, look: { ...rest, fonts } });
   };
@@ -220,13 +236,29 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       if (lastLook) configure(lastLook);
     },
     configure,
-    whenRendered() {
+    get appearance() {
+      return lastLook;
+    },
+    whenRendered(signal) {
       return new Promise<RenderedEvent>((resolve, reject) => {
         if (!options.report) {
           reject(new Error("whenRendered 需要 report: true"));
           return;
         }
-        waiters.push({ target: sent, resolve, reject });
+        if (signal?.aborted) return reject(signal.reason);
+        const waiter = {
+          target: sent,
+          resolve,
+          reject,
+          detach: () => signal?.removeEventListener("abort", abort),
+        };
+        function abort() {
+          const index = waiters.indexOf(waiter);
+          if (index >= 0) waiters.splice(index, 1);
+          reject(signal?.reason);
+        }
+        signal?.addEventListener("abort", abort, { once: true });
+        waiters.push(waiter);
         settleWaiters();
       });
     },

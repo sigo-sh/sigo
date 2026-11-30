@@ -1,19 +1,13 @@
 import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 
-import { prepareScene, publishCanvas } from "./scene-canvas.ts";
+import { prepareScene, publishCanvas, releaseSceneCanvas as release } from "./scene-canvas.ts";
 import { bindSceneInput } from "./scene-input.ts";
+import { sceneBudgetMessage, sceneYieldEvent } from "./scene-resources.ts";
 import type { SceneRequest, SpaceSwitch } from "./space-switch.ts";
 
 function nextPaint() {
   return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-}
-
-function release(canvas: HTMLCanvasElement | undefined) {
-  if (!canvas) return;
-  canvas.remove();
-  canvas.width = 0;
-  canvas.height = 0;
 }
 
 export function focusScene(panel: Element) {
@@ -76,7 +70,17 @@ export function useScenePublication(
     };
     arm();
     const unsubscribe = scene.subscribe(arm);
+    const yieldToVisible = (event: Event) => {
+      if (
+        scene.snapshot().phase === "preparing" &&
+        event.target instanceof Element &&
+        event.target.closest<HTMLElement>(".workspace-tree")?.dataset.sceneSpace === request.from
+      )
+        scene.fail(request, sceneBudgetMessage);
+    };
+    document.addEventListener(sceneYieldEvent, yieldToVisible);
     return () => {
+      document.removeEventListener(sceneYieldEvent, yieldToVisible);
       unsubscribe();
       clearTimeout(timer);
     };
@@ -86,11 +90,13 @@ export function useScenePublication(
     const handoff = scene;
     const ticket = request;
     let active = true;
+    const sampling = new AbortController();
     let transition: ViewTransition | undefined;
     let buffer: HTMLCanvasElement | undefined;
     const current = () => active && handoff.isCurrent(ticket);
     const stop = () => {
       active = false;
+      sampling.abort();
       transition?.skipTransition();
       release(buffer);
       buffer = undefined;
@@ -99,14 +105,14 @@ export function useScenePublication(
     async function run() {
       while (current()) {
         await nextPaint();
-        if (!current() || !tabId) continue;
+        if (!current() || tabId === undefined) continue;
         const panel = document.querySelector<HTMLElement>(
           `.workspace-tree[data-scene-space="${CSS.escape(ticket.target)}"][data-scene-tab="${CSS.escape(tabId)}"]`,
         );
         const shell = panel?.closest(".workbench-shell");
         if (!panel || !shell) continue;
         const published = handoff.snapshot().phase === "published";
-        const prepared = await prepareScene(panel, expected, published, ticket.signal);
+        const prepared = await prepareScene(panel, expected, published, sampling.signal);
         if (!prepared) continue;
         buffer = prepared.buffer;
         if (!current()) {
@@ -122,14 +128,31 @@ export function useScenePublication(
         if (!published) {
           // CSS 始终保留捕获的旧根，直到 skip。ready 或调度迟到期间，真实 DOM、焦点和输入仍属于旧场景。
           transition = document.startViewTransition({ types: ["space-handoff"], update: () => {} });
-          await transition.ready;
+          try {
+            await transition.ready;
+          } catch (error) {
+            if (!current() || prepared.valid()) throw error;
+            transition.skipTransition();
+            await transition.finished;
+            transition = undefined;
+            release(buffer);
+            buffer = undefined;
+            continue;
+          }
           if (!current()) return;
           await nextPaint();
           if (!current()) return;
           await nextPaint();
           if (!current() || handoff.snapshot().phase !== "preparing") return;
-          for (const receipt of prepared.receipts)
-            if (receipt) bindSceneInput(receipt.source.viewer, ticket, handoff);
+          if (!prepared.valid()) {
+            transition.skipTransition();
+            await transition.finished;
+            transition = undefined;
+            release(buffer);
+            buffer = undefined;
+            continue;
+          }
+          for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, handoff);
           let accepted = false;
           flushSync(() => {
             accepted = handoff.publish(ticket);
@@ -150,14 +173,24 @@ export function useScenePublication(
           if (!current() || handoff.snapshot().phase !== "presenting") return;
           flushSync(() => handoff.allowControl(ticket));
         } else {
+          // 接管会同步触发两端的尺寸、DPR、历史滚动与图层变化。确认完新尺寸后，
+          // 先让保留的完整旧表面继续覆盖，再复核组装好的目标，避免短暂过渡图层被展示。
+          await nextPaint();
+          if (!current()) return;
+          await nextPaint();
+          if (!current()) return;
+          if (!prepared.valid()) {
+            release(buffer);
+            buffer = undefined;
+            continue;
+          }
           show();
           await nextPaint();
           if (!current()) return;
           await nextPaint();
           if (!current()) return;
-          const panes = prepared.receipts.flatMap((receipt) =>
-            receipt ? [receipt.source.viewer] : [],
-          );
+          if (!prepared.valid()) continue;
+          const panes = prepared.authorities;
           if (
             panes.some(
               (viewer) =>
@@ -176,8 +209,14 @@ export function useScenePublication(
         }
       }
     }
-    void run().catch(() => {
-      if (current()) handoff.fail(ticket, "无法显示目标 Space 的完整画面，请重试。");
+    void run().catch((error: unknown) => {
+      if (current())
+        handoff.fail(
+          ticket,
+          error instanceof Error && error.message === sceneBudgetMessage
+            ? sceneBudgetMessage
+            : "无法显示目标 Space 的完整画面，请重试。",
+        );
     });
     return () => {
       stop();

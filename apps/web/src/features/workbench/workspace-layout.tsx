@@ -36,10 +36,13 @@ import {
 } from "./pane-requests.ts";
 import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
 import { retainedTabLimits, useRetainedTabs } from "./retained-tabs.ts";
+import { canvasPixels, sceneBudgetMessage } from "./scene-resources.ts";
+import { sceneSizeAuthorities } from "./scene-size-authority.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
 import { focusScene, useScenePublication } from "./use-scene-publication.ts";
+import { useSceneWindowPixels } from "./use-scene-window.ts";
 import { PreparingScene, useSceneState } from "./use-space-switch.ts";
 import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
@@ -205,15 +208,6 @@ function CoreWorkspace({
   const focused =
     tab && (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root));
   const focusedNode = tab && focused ? findPane(tab.root, focused) : undefined;
-  const limits = retainedTabLimits[client.target.via];
-  const { panels, forget, recordCanvasBytes, pageVisible, duration, warming } = useRetainedTabs(
-    spaces,
-    space,
-    tab,
-    limits,
-    coreLink.lost,
-  );
-
   const { scene, state: handoff } = useSceneState();
   const request = handoff?.request;
   const wanted = spaces.find((s) => s.id === request?.target);
@@ -230,12 +224,46 @@ function CoreWorkspace({
   const wantedTab = request?.tabId
     ? wanted?.tabs.find((t) => t.id === request.tabId)
     : wanted?.tabs[0];
+  const preparing = handoff?.phase === "preparing";
+  const switching = preparing || handoff?.phase === "presenting" || handoff?.phase === "published";
+  const windowPixels = useSceneWindowPixels(Boolean(scene));
+  const { panels, resources, forget, recordCanvasBytes, pageVisible, duration, warming } =
+    useRetainedTabs(
+      spaces,
+      space,
+      tab,
+      retainedTabLimits[client.target.via],
+      coreLink.lost,
+      scene
+        ? {
+            switching,
+            windowPixels,
+            generation: switching ? request?.generation : undefined,
+            target:
+              preparing && wanted && wantedTab
+                ? { spaceId: wanted.id, tabId: wantedTab.id }
+                : undefined,
+          }
+        : undefined,
+    );
+  const overBudget = switching && resources?.fits === false;
   useLayoutEffect(() => {
     if (!scene || !request || !scene.isCurrent(request)) return;
-    if (coreLink.lost || layout.isError) scene.fail(request, "工作台连接中断，请重新连接后重试。");
+    if (overBudget) scene.fail(request, sceneBudgetMessage);
+    else if (coreLink.lost || layout.isError)
+      scene.fail(request, "工作台连接中断，请重新连接后重试。");
     else if (layout.isSuccess && (!wanted || (request.tabId && !wantedTab)))
       scene.fail(request, "目标 Space 或标签已删除，请重试。");
-  }, [coreLink.lost, layout.isError, layout.isSuccess, request, scene, wanted, wantedTab]);
+  }, [
+    coreLink.lost,
+    layout.isError,
+    layout.isSuccess,
+    overBudget,
+    request,
+    scene,
+    wanted,
+    wantedTab,
+  ]);
   const lastPhase = useRef(handoff?.phase);
   useLayoutEffect(() => {
     if (
@@ -252,20 +280,19 @@ function CoreWorkspace({
     }
     lastPhase.current = handoff?.phase;
   }, [handoff, space, coreLink.lost]);
-  const preparing = handoff?.phase === "preparing";
-  const mounted =
-    preparing &&
-    wanted &&
-    wantedTab &&
-    !panels.some((p) => p.space.id === wanted.id && p.tab.id === wantedTab.id)
-      ? [...panels, { space: wanted, tab: wantedTab, visible: false, retainCanvas: true }]
-      : panels;
-  const sceneFocus = wantedTab && firstPane(wantedTab.root);
+  const wantedExpanded =
+    wantedTab && expandedPane ? findPane(wantedTab.root, expandedPane) : undefined;
+  const sceneFocus =
+    wantedExpanded?.id ??
+    (wantedTab &&
+      (focusedPane && containsPane(wantedTab.root, focusedPane)
+        ? focusedPane
+        : firstPane(wantedTab.root)));
   useScenePublication(
     scene,
     request,
-    wantedTab?.id,
-    wantedTab ? paneTerminals(wantedTab.root).length : 0,
+    wantedTab?.id ?? (wanted?.tabs.length === 0 ? "" : undefined),
+    wantedTab ? paneTerminals(wantedExpanded || wantedTab.root).length : 0,
     sceneFocus,
     layout.data?.version,
   );
@@ -607,11 +634,17 @@ function CoreWorkspace({
           </AlertDescription>
         </Alert>
       )}
-      {mounted.map(({ space, tab, visible, retainCanvas }) => {
+      {space && !tab && <EmptySpacePanel spaceId={space.id} preparing={false} />}
+      {preparing && wanted && !wantedTab && !wanted.tabs.length && wanted.id !== space?.id && (
+        <EmptySpacePanel spaceId={wanted.id} preparing />
+      )}
+      {panels.map(({ space, tab, visible, retainCanvas }) => {
         const prepare =
           preparing && request?.target === space.id && wantedTab?.id === tab.id
             ? request
             : undefined;
+        const owners =
+          scene && sceneSizeAuthorities(tab.root, visible ? (expanded ?? focused) : sceneFocus);
         return (
           <PreparingScene
             key={JSON.stringify([space.id, tab.id])}
@@ -621,6 +654,11 @@ function CoreWorkspace({
               key={`${space.id}:${tab.id}`}
               spaceId={space.id}
               tabId={tab.id}
+              sizing={
+                visible && (handoff?.phase === "presenting" || handoff?.phase === "published")
+              }
+              layoutVersion={layout.data?.version}
+              measuring={!!scene}
               preparing={!!prepare}
               locked={
                 visible && (preparing || (handoff?.phase === "failed" && !handoff.displayedReady))
@@ -634,7 +672,9 @@ function CoreWorkspace({
             >
               <LayoutTree
                 node={tab.root}
-                expanded={visible ? expanded : undefined}
+                expanded={
+                  visible ? expanded : prepare && wantedExpanded ? wantedExpanded.id : undefined
+                }
                 resizeDisabled={disabled}
                 onResize={({ splitId, sizes }) =>
                   submit({ kind: "resize-split", spaceId: space.id, tabId: tab.id, splitId, sizes })
@@ -655,6 +695,7 @@ function CoreWorkspace({
                       focused={
                         (visible && focused === node.id) || (!!prepare && sceneFocus === node.id)
                       }
+                      sizeAuthority={!owners || !address || owners.get(address) === node.id}
                       paneId={node.id}
                       expanded={visible && expanded === node.id}
                       visible={
@@ -682,10 +723,27 @@ function CoreWorkspace({
   );
 }
 
+function EmptySpacePanel({ spaceId, preparing }: { spaceId: string; preparing: boolean }) {
+  return (
+    <div
+      className="workspace-tree"
+      data-scene-space={spaceId}
+      data-scene-tab=""
+      data-preparing={preparing || undefined}
+      inert={preparing}
+    >
+      <p className="workspace-empty">这个 Space 还没有标签。</p>
+    </div>
+  );
+}
+
 function WorkspaceTabPanel({
   spaceId,
   tabId,
   preparing,
+  sizing,
+  layoutVersion,
+  measuring,
   locked,
   visible,
   warming,
@@ -698,6 +756,9 @@ function WorkspaceTabPanel({
   spaceId: string;
   tabId: string;
   preparing: boolean;
+  sizing: boolean;
+  layoutVersion: number | undefined;
+  measuring: boolean;
   locked: boolean;
   visible: boolean;
   /** 后台还在分批预热其余标签；只写在可见标签上，供验收量启动预热时间。 */
@@ -714,13 +775,13 @@ function WorkspaceTabPanel({
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = host.current;
-    if (visible || !element) return;
+    if (!element || (visible && !measuring)) return;
     // 隐藏期间画布还会挂上（预热的标签）或改尺寸：按实际画布像素记开销，供后台预算使用。
     // 释放了像素的画布（宽高为 0）量不出真实开销，这时沿用上次的记录。
     const measure = () => {
       const canvases = Array.from(element.querySelectorAll("canvas"));
       if (canvases.some((canvas) => canvas.width === 0)) return;
-      recordCost(canvases.reduce((sum, canvas) => sum + canvas.width * canvas.height * 4, 0));
+      recordCost(canvases.reduce((sum, canvas) => sum + canvasPixels(canvas) * 4, 0));
     };
     measure();
     const observer = new MutationObserver(measure);
@@ -728,14 +789,17 @@ function WorkspaceTabPanel({
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["width", "height"],
+      attributeFilter: ["width", "height", "data-backing-width", "data-backing-height"],
     });
-    const timer = duration === undefined ? undefined : setTimeout(() => expire(), duration);
+    const timer =
+      visible || preparing || duration === undefined
+        ? undefined
+        : setTimeout(() => expire(), duration);
     return () => {
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [visible, duration]);
+  }, [visible, preparing, measuring, duration]);
   return (
     <div
       ref={host}
@@ -744,7 +808,9 @@ function WorkspaceTabPanel({
       inert={preparing || locked}
       data-scene-space={spaceId}
       data-scene-tab={tabId}
+      data-scene-layout={layoutVersion}
       data-preparing={preparing || undefined}
+      data-scene-sizing={sizing || undefined}
       data-panes={density}
       data-warming={warming || undefined}
     >
@@ -791,6 +857,7 @@ function WorkspacePane({
   inbox,
   focused,
   visible,
+  sizeAuthority,
   retainCanvas,
   discardHidden,
   paneId,
@@ -814,6 +881,7 @@ function WorkspacePane({
   inbox: readonly InboxEntry[];
   focused: boolean;
   visible: boolean;
+  sizeAuthority: boolean;
   /** 隐藏时是否保留画布像素（后台预算决定）。 */
   retainCanvas: boolean;
   discardHidden: (() => void) | undefined;
@@ -867,7 +935,7 @@ function WorkspacePane({
     return (
       <PaneContextMenu {...menu}>
         <PaneCard
-          className="layout-pane"
+          className={sizeAuthority ? "layout-pane" : "layout-pane @container/scene-mirror"}
           focused={focused}
           status={exited ? "exited" : (reported?.group ?? "idle")}
           title={title}
@@ -924,6 +992,7 @@ function WorkspacePane({
   return live || exited ? (
     <TerminalObserver
       viewportKey={viewportKey}
+      sizeAuthority={sizeAuthority}
       paneFontSize={fontSize}
       reference={reference}
       title={title}

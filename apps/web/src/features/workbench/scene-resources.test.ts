@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  allowScenePaneCanvas,
+  fitsSceneAllocation,
+  forgetSceneBuffer,
+  planSceneResources,
+  reserveSceneBuffer,
+  scenePixelUsage,
+  sceneReclaimEvent,
+  sceneYieldEvent,
+} from "./scene-resources.ts";
+
+const MiB = 1024 * 1024;
+
+describe("整窗交接资源预算", () => {
+  it("为两组查看流、像素和交接覆盖层先留空间，再决定可保留的后台标签", () => {
+    const plan = planSceneResources({
+      limit: { bytes: 128 * MiB, panes: 12 },
+      visible: { panes: 4, pixels: 2 * MiB },
+      preparing: { panes: 3, pixels: 2 * MiB },
+      windowPixels: 2 * MiB,
+      switching: true,
+    });
+    expect(plan).toEqual({
+      visibleBytes: 24 * MiB,
+      preparingBytes: 20 * MiB,
+      bufferBytes: 8 * MiB,
+      surfaceBytes: 8 * MiB,
+      transitionBytes: 16 * MiB,
+      remainingBytes: 52 * MiB,
+      remainingPanes: 5,
+      fits: true,
+    });
+  });
+
+  it("实验窗口中可见、准备和后台的画布分配都受同一上限约束", () => {
+    const shell = document.createElement("div");
+    shell.className = "workbench-shell";
+    const panel = document.createElement("div");
+    panel.className = "workspace-tree";
+    const viewport = document.createElement("div");
+    panel.append(viewport);
+    shell.append(panel);
+    for (const mode of ["visible", "preparing", "hidden"]) {
+      panel.toggleAttribute("data-preparing", mode === "preparing");
+      panel.hidden = mode === "hidden";
+      expect(allowScenePaneCanvas(viewport, 32_768, 32_768, () => {})).toBe(false);
+    }
+  });
+
+  it("前台新增 backing 先回收后台，再撤销仍然占额的准备；资源释放后自动重试", async () => {
+    const shell = document.createElement("div");
+    shell.className = "workbench-shell";
+    const make = (side: number) => {
+      const panel = document.createElement("div");
+      panel.className = "workspace-tree";
+      const layer = document.createElement("canvas");
+      layer.dataset.backingWidth = layer.dataset.backingHeight = String(side);
+      panel.append(layer);
+      shell.append(panel);
+      return panel;
+    };
+    const current = make(10);
+    const target = make(9000);
+    target.setAttribute("data-preparing", "");
+    const retained = make(6000);
+    retained.hidden = true;
+    document.body.append(shell);
+    const events: string[] = [];
+    shell.addEventListener(sceneReclaimEvent, () => {
+      events.push("回收");
+      retained.remove();
+    });
+    shell.addEventListener(sceneYieldEvent, () => {
+      events.push("撤销");
+      target.remove();
+    });
+    try {
+      await new Promise<void>((done) => {
+        function resize() {
+          if (allowScenePaneCanvas(current, 8000, 8000, resize)) done();
+        }
+        resize();
+      });
+      expect(events).toEqual(["回收", "撤销"]);
+      expect(current.isConnected).toBe(true);
+    } finally {
+      shell.remove();
+    }
+  });
+
+  it("在分配前扣除实际图层和待发布缓冲，释放后归零", () => {
+    const shell = document.createElement("section");
+    const canvas = document.createElement("canvas");
+    canvas.width = 4096;
+    canvas.height = 4096;
+    reserveSceneBuffer(canvas, shell);
+    try {
+      expect(scenePixelUsage(shell).bufferPixels).toBe(4096 ** 2);
+      expect(fitsSceneAllocation(shell, (512 * MiB) / 4)).toBe(false);
+    } finally {
+      forgetSceneBuffer(canvas);
+    }
+    expect(scenePixelUsage(shell).bufferPixels).toBe(0);
+    expect(fitsSceneAllocation(shell, (512 * MiB) / 4)).toBe(true);
+  });
+});

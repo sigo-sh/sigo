@@ -421,6 +421,10 @@ impl Differ {
             }));
         }
         if self.extras {
+            // 整屏快照之后总以完整放置帧结束图片组，空放置也显式确认。
+            if snapshot {
+                self.placements = None;
+            }
             self.image_frames(&mut frames);
             for write in self.terminal.take_clipboard() {
                 let target = match write.target {

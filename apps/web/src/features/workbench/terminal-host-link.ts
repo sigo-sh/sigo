@@ -12,6 +12,7 @@ import { HostInput } from "./host-control.ts";
 import type { HostTerminalRoute } from "./host-terminal.ts";
 import { LocalEcho } from "./local-echo.ts";
 import { registerScenePane } from "./scene-panes.ts";
+import { allowScenePaneCanvas } from "./scene-resources.ts";
 import { terminalClipboardWrite } from "./terminal-clipboard.ts";
 import { terminalViewHost } from "./terminal-gestures.ts";
 import type { InputFlow } from "./terminal-input-flow.ts";
@@ -69,7 +70,13 @@ export function observeHostLink(
   signal.addEventListener("abort", () => detachViewport?.(), { once: true });
   viewer.takesBeforeArbitration = takesBeforeArbitration;
   const viewport = ports.viewport();
-  const scenePane = ports.reportDraws && viewport && registerScenePane(viewport, viewer, renderer);
+  const scenePane =
+    ports.reportDraws &&
+    viewport &&
+    registerScenePane(viewport, viewer, renderer, () => {
+      const frame = mirror.images();
+      return frame.complete ? frame.version : undefined;
+    });
   if (scenePane) viewer.sceneFeed = scenePane;
   const { mirror, subscription } = route.observe(
     { coreId: ports.reference.coreId, address: ports.reference.address },
@@ -113,7 +120,8 @@ export function observeHostLink(
           if (terminal) terminal.resize(grid.cols, grid.rows);
           return;
         }
-        if (scenePane) scenePane.live = true;
+        if (scenePane && frame.kind === "snapshot" && (viewer.visible || viewer.preparing))
+          scenePane.live = true;
         const tracer = latencyTracer();
         const echoed = tracer.echo(viewer, performance.now());
         // 预测回显（SIGO-191）先按新屏幕核对，视图 refresh 时与这一帧同一任务推出图层。
@@ -177,6 +185,11 @@ export function observeHostLink(
       label: "终端输入",
       // 历史与当前屏幕由宿主的统一原生滚动区域管理（SIGO-195）。
       externalScroll: true,
+      ...(scenePane &&
+        viewport && {
+          allowImagePixels: (pixels: number) =>
+            allowScenePaneCanvas(viewport, pixels, 1, () => viewer.terminal?.refresh(), "images"),
+        }),
       // Host 路径：按键与鼠标发语义化事件，由 Host 按终端此刻的模式编码（SIGO-186）。
       ...(model && { model, inputEvents: true }),
       ...(paint && { renderer: paint }),

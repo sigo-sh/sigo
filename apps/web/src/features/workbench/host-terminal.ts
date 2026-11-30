@@ -12,6 +12,7 @@ import {
 } from "../desktop/host-port-subscription.ts";
 import { terminalHostReady, watchTerminalHost } from "../desktop/terminal-host.ts";
 import { registerDevHudSection } from "../dev-hud/dev-hud-registry.ts";
+import { scenePixelUsage } from "./scene-resources.ts";
 
 // 终端 Host 查看路径（SIGO-179 起，ADR-0017）：桌面本机工作台上的终端画面由 Rust Host 直接从 core 取，
 // 经 MessagePort 把屏幕差分送到渲染端的镜像，再交给渲染器；按键、粘贴、尺寸也经端口直达 Host（SIGO-180）。
@@ -21,9 +22,10 @@ import { registerDevHudSection } from "../dev-hud/dev-hud-registry.ts";
 // Companion 内嵌同一个 Host，端口换成远程 Host 通道（features/environment/screen-channel.ts），接管照样委托；
 // 通道打不开（旧 Companion、Host 加载不了）时报「终端 Host 不可用」（SIGO-187 起没有带输出的流这条退路）。
 
-/** 这一页 Host 路径的计数（开发面板与验收读）：只增不减，只计数不改行为。 */
+/** 这一页 Host 路径的计数（开发面板与验收读）：累计流量与当前活动订阅分开记录。 */
 interface HostTrafficCounts {
   subscriptions: number;
+  activeSubscriptions: number;
   frames: number;
   frameBytes: number;
   historyFrames: number;
@@ -40,6 +42,7 @@ interface HostTrafficCounts {
 class HostTrafficMeter {
   readonly counts: HostTrafficCounts = {
     subscriptions: 0,
+    activeSubscriptions: 0,
     frames: 0,
     frameBytes: 0,
     historyFrames: 0,
@@ -103,7 +106,7 @@ function exposeTestHooks() {
   Object.defineProperty(window, "sigoTerminalHost", {
     value: {
       traffic: hostTerminalTraffic,
-      ...(testHooks && { screenText: readTerminalRendererText }),
+      ...(testHooks && { screenText: readTerminalRendererText, scenePixelUsage }),
     },
     configurable: true,
   });
@@ -233,7 +236,12 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
   return {
     observe(terminal, handlers) {
       const traffic = hostTraffic.counts;
-      traffic.subscriptions++;
+      let ended = false;
+      function closed() {
+        if (ended) return;
+        ended = true;
+        traffic.activeSubscriptions--;
+      }
       let subscription: TerminalSubscription | undefined;
       const mirror = new ScreenMirror(1, 1, {
         requestHistory: (first, count) => subscription?.requestHistory(first, count),
@@ -263,14 +271,26 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
             mirror.apply(frame);
             handlers.images?.();
           },
-          end: (reason) => handlers.end(reason),
+          end(reason) {
+            closed();
+            handlers.end(reason);
+          },
           ...(handlers.control && { control: handlers.control }),
           ...(handlers.written && { written: handlers.written }),
           ...(handlers.unsent && { unsent: handlers.unsent }),
         },
         { schedule: (tick) => requestAnimationFrame(tick) },
       );
-      return { mirror, subscription };
+      traffic.subscriptions++;
+      traffic.activeSubscriptions++;
+      const attached = subscription;
+      return {
+        mirror,
+        subscription: Object.assign(() => {
+          closed();
+          attached();
+        }, attached),
+      };
     },
   };
 }

@@ -41,6 +41,33 @@ describe("prewarmOrder", () => {
 });
 
 describe("planRetainedTabs", () => {
+  it("交接前把整个目标签和可见标签同时扣账，回收装不下的后台；峰值超限就保留当前标签", () => {
+    const options = {
+      spaces,
+      selected: key("a", "a1"),
+      candidates: [key("b", "b1"), key("a", "a2")],
+      warm: [],
+      discarded: [],
+      ...big,
+      scene: {
+        target: key("b", "b1"),
+        switching: true,
+        windowPixels: 1024,
+        limit: { bytes: big.maxBytes, panes: 8 },
+      },
+    };
+    const plan = planRetainedTabs(options);
+    expect(plan.panels.map(({ tab }) => tab.id)).toEqual(["a1", "b1"]);
+    expect(plan.scene?.remainingPanes).toBe(0);
+    expect(plan.recent).toEqual([key("b", "b1")]);
+    const denied = planRetainedTabs({
+      ...options,
+      scene: { ...options.scene, limit: { bytes: big.maxBytes, panes: 7 } },
+    });
+    expect(denied.panels.map(({ tab }) => tab.id)).toEqual(["a1"]);
+    expect(denied.scene?.fits).toBe(false);
+  });
+
   it("选中的标签可见，最近标签先于预热标签，同一标签只挂一次", () => {
     const plan = planRetainedTabs({
       spaces,

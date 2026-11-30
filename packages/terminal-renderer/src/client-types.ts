@@ -30,6 +30,8 @@ export type TerminalRendererStatus =
 export interface TerminalRendererOptions {
   /** 每画一帧报一次耗时（`rendered` 事件）；性能门禁与测试用，默认关。 */
   readonly report?: boolean;
+  /** 调用方可在建立或扩大画布之前预留新像素。拒绝时保留上一块画布。 */
+  readonly allowCanvas?: (width: number, height: number, retry: () => void) => boolean;
   /** 这个窗格的每个事件（已校验）。 */
   readonly onEvent?: (event: TerminalRendererEvent) => void;
   /** 开在哪个渲染宿主上；默认页面共用的那个。 */
@@ -59,7 +61,9 @@ export interface TerminalRenderer {
    * 到目前为止发出的外观、画布与差分帧全都画上（GPU 做完）时兑现这一帧的耗时报告；渲染器报错时拒绝。
    * 要 `report: true`（测试、性能门禁用）。
    */
-  whenRendered(): Promise<RenderedEvent>;
+  whenRendered(signal?: AbortSignal): Promise<RenderedEvent>;
+  /** 最近一次提交的绘制外观，包含画布实际采用的 DPR 和网格。 */
+  readonly appearance?: TerminalRendererLook | undefined;
   /** 读这个窗格画上的屏幕文字（每行去尾空白、去末尾空行；有待画内容时等画完）。验收与开发埋点用。 */
   readText(): Promise<string>;
   dispose(): void;

@@ -18,6 +18,7 @@ import {
   saveViewportPreference,
 } from "../settings/viewport-preferences.ts";
 import { noteMainProcessOutput, terminalRoute } from "./host-terminal.ts";
+import { allowScenePaneCanvas } from "./scene-resources.ts";
 import { spaceSwitchEnabled, type SpaceSwitch } from "./space-switch.ts";
 import { observeHostLink } from "./terminal-host-link.ts";
 import { InputFlow } from "./terminal-input-flow.ts";
@@ -215,7 +216,13 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     // 只走 Host（桌面本机 SIGO-183、浏览器与中继 SIGO-189）：Host 不可用时报错，没有带输出的旧链路可退。
     if (route.kind === "unavailable") throw new TerminalHostUnavailable(route.reason);
     const reportDraws = client.target.via === "local" && !!viewportKey && spaceSwitchEnabled();
-    const renderer = await hostTerminalRenderer(reportDraws);
+    const viewport = ports.viewport();
+    const renderer = await hostTerminalRenderer(
+      reportDraws,
+      reportDraws && viewport
+        ? (width, height, retry) => allowScenePaneCanvas(viewport, width, height, retry)
+        : undefined,
+    );
     if (signal.aborted) {
       renderer?.dispose();
       return;
@@ -323,7 +330,10 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       // 后台保留（ADR-0015）：Host 的通道留着维持 PTY 尺寸，不再写；回到前台要重新接管。
       viewer.host?.suspend();
     }
-    if (!drawing && (visible || preparing)) viewer.hostFeed?.resume();
+    if (!drawing && (visible || preparing)) {
+      if (viewer.sceneFeed) viewer.sceneFeed.live = false;
+      viewer.hostFeed?.resume();
+    }
     if (!visible && !preparing) {
       viewer.hostFeed?.pause();
       if (viewer.sceneFeed) viewer.sceneFeed.live = false;
@@ -339,12 +349,12 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     if (connection.current !== viewer) return;
     const terminal = viewer.terminal;
     const container = ports.viewport();
-    if (!ports.visible() || !terminal || !container) return;
+    if ((!ports.visible() && !ports.preparing()) || !terminal || !container) return;
     terminal.setAppearance({ fontSize: ports.fontSize(), fontFamily: ports.fontFamily() });
     // 格子像素跟着变（SIGO-193）：kitty 图片按新格子换算。
     const ratio = window.devicePixelRatio || 1;
     viewer.hostFeed?.cell(terminal.cellSize.width * ratio, terminal.cellSize.height * ratio);
-    flow.resize(viewer, container);
+    if (viewer.visible) flow.resize(viewer, container);
   }
 
   void observe(hostElement).catch((error: unknown) => {

@@ -73,6 +73,7 @@ export interface MirrorImage {
 
 /** 当前屏幕的图片（SIGO-193）：放置的像素按 Host 的格子口径（`cellWidth`×`cellHeight`），渲染端等比换算。 */
 export interface MirrorImages {
+  readonly complete: boolean;
   readonly cellWidth: number;
   readonly cellHeight: number;
   /** 每次图片或放置变了都换一个新值（视图据此决定要不要重摆）。 */
@@ -124,6 +125,7 @@ export class ScreenMirror {
   #placements: readonly ImagePlacement[] = [];
   #imageCell = { width: 0, height: 0 };
   #imagesVersion = 0;
+  #placementsComplete = false;
   readonly #requestHistory: ((first: number, count: number) => void) | undefined;
 
   constructor(cols = 1, rows = 1, options: ScreenMirrorOptions = {}) {
@@ -141,12 +143,14 @@ export class ScreenMirror {
     if (frame.kind === "history") return this.#applyHistory(frame);
     if (frame.kind === "clipboard") return;
     if (frame.kind === "image") {
+      this.#placementsComplete = false;
       const { id, width, height, sourceWidth, sourceHeight, rgba } = frame;
       this.#images.set(id, { id, width, height, sourceWidth, sourceHeight, rgba });
       this.#imagesVersion++;
       return;
     }
     if (frame.kind === "placements") {
+      this.#placementsComplete = true;
       this.#placements = frame.placements;
       this.#imageCell = { width: frame.cellWidth, height: frame.cellHeight };
       // 不再被放置引用的图片丢掉（Host 之后重新放置时会重发）。
@@ -160,6 +164,10 @@ export class ScreenMirror {
       this.#rows = frame.rows;
       this.#lines = Array.from({ length: frame.rows }, () => blankLine(frame.cols));
       this.#full = true;
+    }
+    if (frame.kind === "size" || frame.kind === "snapshot") {
+      this.#placementsComplete = false;
+      this.#imagesVersion++;
     }
     if (frame.kind === "size") return;
     if (frame.kind === "snapshot") this.#full = true;
@@ -229,6 +237,7 @@ export class ScreenMirror {
       cellWidth: this.#imageCell.width,
       cellHeight: this.#imageCell.height,
       version: this.#imagesVersion,
+      complete: this.#placementsComplete && placements.length === this.#placements.length,
       placements,
     };
   }

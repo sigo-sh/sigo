@@ -21,6 +21,7 @@ export class TerminalViewport {
   readonly #unsubscribe: () => void;
   #mode: TerminalViewportMode;
   #scale = 1;
+  #lastLineHeight = 0;
   #history = 0;
   #offset = 0;
   #following = true;
@@ -95,13 +96,15 @@ export class TerminalViewport {
       Math.max(1, viewport.clientWidth - padding * 2) / width,
       Math.max(1, viewport.clientHeight - padding * 2) / height,
     );
-    const previousLine = this.#lineHeight();
-    const previousTop = this.#frame === undefined ? viewport.scrollTop : this.#targetTop;
+    const previousLine = this.#lastLineHeight || this.#lineHeight();
+    // display:none 的保留标签可能由浏览器把 scrollTop 临时归零；使用上次确认过的阅读位置。
+    const previousTop = this.#targetTop;
     const previousHistory = this.#history;
     const { offset, scrollbackLength } = terminal.getScroll();
     this.#scale = this.#mode === "fit" ? fit : 1;
     this.#history = terminal.alternateScreen ? 0 : scrollbackLength;
     const line = this.#lineHeight();
+    this.#lastLineHeight = line;
     const historyHeight = this.#history * line;
     const screenHeight = Math.max(viewport.clientHeight, height * this.#scale + padding * 2);
     this.#content.style.height = `${historyHeight + screenHeight}px`;
@@ -146,6 +149,8 @@ export class TerminalViewport {
 
   #updateFrame(): void {
     const viewport = this.#viewport;
+    if (!viewport.clientWidth || !viewport.clientHeight) return;
+    this.#targetTop = viewport.scrollTop;
     const line = this.#lineHeight();
     const historyHeight = this.#history * line;
     const offset = Math.max(

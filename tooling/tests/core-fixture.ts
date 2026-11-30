@@ -34,6 +34,7 @@ export interface ProbeReading {
   pid: number | undefined;
   grid: [number, number];
   keys: string;
+  tick?: number;
 }
 
 /** 夹具 t7 上报的 Agent 状态（OSC 7501 的线上事实），让 Inbox 出现一条可标记的条目；真实 core 不支持。 */
@@ -91,7 +92,7 @@ export async function startCore(
   }: {
     mode?: ProbeMode;
     /** 给每个真实 PTY 的第二行画独立色标，供整窗像素验收。 */
-    sceneMarkers?: boolean;
+    sceneMarkers?: boolean | "continuous";
     agent?: FixtureAgent;
     /** 额外终端；可给启动目录（真实 core 用 --cwd，夹具写进 terminal.get 的 cwd）。 */
     extraTerminals?: readonly (string | { name: string; cwd: string })[];
@@ -142,7 +143,11 @@ export async function startCore(
           "python3",
           probe,
           monitor,
-          ...(sceneMarkers ? ["scene", "0"] : mode ? [mode] : []),
+          ...(sceneMarkers
+            ? [sceneMarkers === "continuous" ? "scene-live" : "scene", "0"]
+            : mode
+              ? [mode]
+              : []),
         ),
       );
       expect(address).toBe("t7");
@@ -161,7 +166,9 @@ export async function startCore(
             "python3",
             probe,
             join(root, `p${index}.sock`),
-            ...(sceneMarkers ? ["scene", String(index + 1)] : []),
+            ...(sceneMarkers
+              ? [sceneMarkers === "continuous" ? "scene-live" : "scene", String(index + 1)]
+              : []),
           ),
         ) as { address: string };
         return address;
@@ -926,6 +933,7 @@ export async function readProbe(path: string) {
     pid: number;
     grid: [number, number];
     keys: string;
+    tick?: number;
   };
 }
 

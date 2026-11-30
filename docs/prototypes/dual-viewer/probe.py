@@ -4,11 +4,14 @@
 `link` 在第二行画一个 OSC 8 链接，用来验收点链接。
 """
 
+import base64
 import json
 import os
 import select
+import signal
 import socket
 import sys
+import time
 import tty
 
 MODES = {
@@ -22,20 +25,41 @@ def main():
     keys = bytearray()
     prefix, suffix = MODES.get(sys.argv[2] if len(sys.argv) > 2 else "", (b"", b""))
 
-    if len(sys.argv) > 3 and sys.argv[2] == "scene":
+    continuous = len(sys.argv) > 3 and sys.argv[2] == "scene-live"
+    tick = 0
+    if len(sys.argv) > 3 and sys.argv[2] in ("scene", "scene-live"):
         index = int(sys.argv[3])
         rgb = (180 if index < 4 else 35, 50 + 42 * (index % 4), 60 if index < 4 else 190)
         suffix = ("\r\n\x1b[48;2;%d;%d;%dm" % rgb).encode() + b" " * 12 + b"\x1b[0m"
 
+    if continuous:
+        # 独立色标用于逐帧核对，第三行链接可命中，历史行用于核对回看位置。
+        os.write(1, b"".join(f"HISTORY-{i:03d}\r\n".encode() for i in range(400)))
+        suffix += b"\r\n\x1b]8;;https://sigo.example/doc\x1b\\docs\x1b]8;;\x1b\\"
+        # 第六行是真实 kitty 图层，压住放置帧时不可把单独的文字画面发布。
+        picture = base64.b64encode(bytes((80, 50 + 42 * (index % 4), 180, 255)) * 2)
+        image_row = b"\x1b[6;1H\x1b_Gi=8,p=1,a=T,f=32,s=2,v=1,c=8,r=2,q=2;" + picture + b"\x1b\\"
+        suffix += image_row
     def paint():
         os.write(1, prefix + b"\x1b[2J\x1b[HKEYS[" + keys.hex().encode() + b"]" + suffix)
+
+    if continuous:
+        signal.signal(signal.SIGWINCH, lambda _signal, _frame: paint())
 
     with socket.socket(socket.AF_UNIX) as monitor:
         monitor.bind(sys.argv[1])
         monitor.listen()
         paint()
+        next_tick = time.monotonic()
         while True:
-            ready, _, _ = select.select([0, monitor], [], [])
+            timeout = max(0, next_tick - time.monotonic()) if continuous else None
+            ready, _, _ = select.select([0, monitor], [], [], timeout)
+            if continuous and time.monotonic() >= next_tick:
+                tick += 1
+                # 后加入的真实查看流也能收到完整图片，使用同一 placement id 替换原放置。
+                content = image_row if tick % 4 == 0 else b""
+                os.write(1, content + f"\x1b[4;1HTICK-{tick:08d}".encode())
+                next_tick = time.monotonic() + 0.15
             if 0 in ready:
                 data = os.read(0, 4096)
                 if not data:
@@ -45,6 +69,8 @@ def main():
             if monitor in ready:
                 with monitor.accept()[0] as client:
                     state = dict(pid=os.getpid(), grid=os.get_terminal_size(0), keys=keys.hex())
+                    if continuous:
+                        state["tick"] = tick
                     client.sendall(json.dumps(state).encode())
 
 

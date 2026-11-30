@@ -61,9 +61,14 @@ export function PaneControl({
       </span>
     );
   if (!otherInput) return null;
+  const label = otherInputLabel(holderName(otherInput.holder, onThisComputer));
   return (
-    <span data-slot="pane-other-input" className="text-caption text-fg-subtle">
-      {otherInputLabel(holderName(otherInput.holder, onThisComputer))}
+    <span
+      data-slot="pane-other-input"
+      title={label}
+      className="text-caption text-fg-subtle @max-xs/scene-mirror:max-w-8 @max-xs/scene-mirror:truncate"
+    >
+      {label}
     </span>
   );
 }

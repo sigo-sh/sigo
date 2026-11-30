@@ -39,6 +39,28 @@ describe("kitty 图片图层", () => {
     expect([...(right ?? [])]).toEqual([0, 255, 0, 255]);
   });
 
+  test("整组新图片超出预留时保留原图层，释放预算后重试同版本", async () => {
+    let limit = 2;
+    mounted = await mountForTest({
+      cols: 20,
+      rows: 6,
+      allowImagePixels: (pixels: number) => pixels <= limit,
+    });
+    await mounted.write(image(3, 2, 1));
+    await nextFrame();
+    const [first] = images(mounted);
+    expect(first).toBeDefined();
+    await mounted.write(image(4, 2, 1));
+    await nextFrame();
+    expect(images(mounted)).toEqual([first]);
+    expect(mounted.view.imageVersion).toBeUndefined();
+    limit = 4;
+    mounted.view.refresh();
+    await nextFrame();
+    expect(images(mounted)).toHaveLength(2);
+    expect(mounted.view.imageVersion).toEqual(expect.any(Number));
+  });
+
   test("删掉图片后图层清空；回看历史时图片随屏幕下移", async () => {
     mounted = await mountForTest({ cols: 20, rows: 4 });
     await mounted.write(`${image(3, 2, 1)}\r\n` + "x\r\n".repeat(4));

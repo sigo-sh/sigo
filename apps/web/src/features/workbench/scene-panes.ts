@@ -1,7 +1,5 @@
 import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
 
-import { SceneInput } from "./scene-input.ts";
-import type { SceneRequest } from "./space-switch.ts";
 import { preferredGrid, type ViewerConnection } from "./terminal-session-types.ts";
 
 /** 视口只登记本次订阅的渲染器；重连会生成另一份凭据。 */
@@ -9,14 +7,30 @@ interface PaneSource {
   viewer: ViewerConnection;
   renderer: TerminalRenderer;
   live: boolean;
+  imageVersion(): number | undefined;
+  revision: number;
 }
 const panes = new WeakMap<HTMLElement, PaneSource>();
 export function registerScenePane(
   viewport: HTMLElement,
   viewer: ViewerConnection,
   renderer: TerminalRenderer,
+  imageVersion: () => number | undefined,
 ) {
-  const source = { viewer, renderer, live: false };
+  let live = false;
+  const source = {
+    viewer,
+    renderer,
+    imageVersion,
+    revision: 0,
+    get live() {
+      return live;
+    },
+    set live(complete: boolean) {
+      if (!complete) this.revision++;
+      live = complete;
+    },
+  };
   panes.set(viewport, source);
   viewer.signal.addEventListener(
     "abort",
@@ -28,33 +42,68 @@ export function registerScenePane(
   return source;
 }
 
-export function waitForSceneControl(viewer: ViewerConnection, request: SceneRequest) {
-  viewer.sceneInput = new SceneInput(request, viewer.signal, () => viewer.sceneUnsent?.());
-}
-export async function confirmScenePane(viewport: HTMLElement, controlled: boolean) {
+export async function confirmScenePane(
+  viewport: HTMLElement,
+  authority: HTMLElement | undefined,
+  signal: AbortSignal,
+) {
   const source = panes.get(viewport);
   const view = source?.viewer.terminal;
   const canvas = viewport.querySelector("canvas");
-  if (!source?.live || !view || !canvas) return;
-  const { viewer } = source;
-  if (controlled) {
-    const grid = preferredGrid(viewport, view);
-    if (
-      !viewer.receipt ||
-      !viewer.host?.confirmed ||
-      view.cols !== grid.cols ||
-      view.rows !== grid.rows
-    )
-      return;
-  }
-  const { seq } = await source.renderer.whenRendered();
+  const appearance = source?.renderer.appearance;
+  const imageVersion = view?.imageVersion;
   if (
-    !seq ||
-    viewer.signal.aborted ||
-    panes.get(viewport) !== source ||
-    !source.live ||
-    canvas !== viewport.querySelector("canvas")
+    !source?.live ||
+    !view ||
+    !canvas ||
+    !appearance ||
+    imageVersion === undefined ||
+    appearance.dpr !== window.devicePixelRatio
   )
     return;
-  return { source, seq, canvas, viewport };
+  const { viewer, revision } = source;
+  const owner = authority && panes.get(authority)?.viewer;
+  const receipt = owner?.receipt;
+  const grid = authority && owner?.terminal && preferredGrid(authority, owner.terminal);
+  function valid() {
+    if (
+      !source ||
+      !view ||
+      !appearance ||
+      imageVersion !== view.imageVersion ||
+      imageVersion !== source.imageVersion() ||
+      appearance.cols !== view.cols ||
+      appearance.rows !== view.rows ||
+      signal.aborted ||
+      viewer.signal.aborted ||
+      !source.live ||
+      source.revision !== revision ||
+      panes.get(viewport) !== source ||
+      source.renderer.appearance !== appearance ||
+      viewer.look !== viewport.dataset.sceneLook ||
+      appearance.fontFamily !== viewport.dataset.sceneFontFamily ||
+      appearance.fontSize !== Number(viewport.dataset.sceneFontSize) ||
+      viewport.querySelector("canvas") !== canvas
+    )
+      return false;
+    if (!authority) return true;
+    return (
+      !!receipt &&
+      !!owner?.host?.confirmed &&
+      owner.receipt === receipt &&
+      !!grid &&
+      view.cols === grid.cols &&
+      view.rows === grid.rows
+    );
+  }
+  if (!valid()) return;
+  let seq: number;
+  try {
+    ({ seq } = await source.renderer.whenRendered(signal));
+  } catch (error) {
+    if (!valid()) return;
+    throw error;
+  }
+  if (!seq || !valid()) return;
+  return { source, seq, viewport, imageSet: view.imageSet, valid };
 }

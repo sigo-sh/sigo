@@ -60,6 +60,8 @@ export interface TerminalImage {
  * （`cellWidth`×`cellHeight`），视图按自己的格子等比换算。`version` 变了才需要重摆。
  */
 export interface TerminalImages {
+  /** 这一代完整放置和所有被引用的像素均已到达。 */
+  readonly complete?: boolean;
   readonly cellWidth: number;
   readonly cellHeight: number;
   readonly version: number;
