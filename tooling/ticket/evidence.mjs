@@ -177,9 +177,9 @@ function stripComments(content) {
 /**
  * 票面评论：标题 + 机器事实 + 执行者正文（去掉标题与注释）。
  * @param {{id: string, branch: string, commits: {sha: string, subject: string}[],
- *   check: {tree: string, durationMs: number, finishedAt: string} | null}} facts
+ *   check: {tree: string, durationMs: number, finishedAt: string} | null, quickCheck?: boolean}} facts
  */
-export function renderEvidence(content, { id, branch, commits, check }) {
+export function renderEvidence(content, { id, branch, commits, check, quickCheck = false }) {
   const body = stripComments(content)
     .split("\n")
     .filter((line) => line.trim() !== headingOf(id) && !PLACEHOLDER.test(line))
@@ -187,7 +187,9 @@ export function renderEvidence(content, { id, branch, commits, check }) {
     .trim();
   const gate = check
     ? `\`pnpm check:full\` 通过（tree \`${check.tree.slice(0, 10)}\`，${Math.round(check.durationMs / 1000)}s，${check.finishedAt}）`
-    : "未跑（票被外部条件卡住）";
+    : quickCheck
+      ? "`pnpm check` 通过；全量回归延后至父票或集成分支统一收尾"
+      : "未跑（票被外部条件卡住）";
   return [
     headingOf(id),
     "",

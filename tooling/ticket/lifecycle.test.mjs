@@ -226,6 +226,63 @@ test("close --blocked：动手前就卡住，模板原样也能收，复核不�
   assert.doesNotMatch(comment, /<命令>/);
 });
 
+test("close --in-review：快档通过可中间放行，明确延后全量；done 仍要求全量记录", () => {
+  const tracker = fakeTracker([issue(1)]);
+  const dir = startTicket(tracker, "SIGO-1");
+  writeFileSync(join(dir, "feature.txt"), "feature\n");
+  run(dir, ["add", "feature.txt"]);
+  run(dir, ["commit", "-q", "-m", "feat: feature (SIGO-1)"]);
+  fillEvidence(dir, "SIGO-1");
+  let checks = 0;
+  const result = close("SIGO-1", {
+    cwd: dir,
+    tracker,
+    processes: noProcesses,
+    inReview: true,
+    fastCheck: (cwd) => {
+      assert.equal(cwd, dir);
+      checks++;
+      return true;
+    },
+  });
+  assert.equal(result.exitCode, 0, result.text);
+  assert.equal(checks, 1);
+  assert.equal(tracker.issues.get("SIGO-1").status, "in_review");
+  const comment = tracker.comments("SIGO-1")[0].content;
+  assert.match(comment, /`pnpm check` 通过/);
+  assert.match(comment, /全量.*统一/);
+  assert.doesNotMatch(comment, /`pnpm check:full` 通过/);
+  assert.equal(checkProof(dir).ok, false);
+  assert.throws(
+    () => close("SIGO-1", { cwd: dir, tracker, processes: noProcesses }),
+    /没跑过 pnpm check:full/,
+  );
+});
+
+test("close --in-review：快档失败或检查期间代码变化，都不能写票", () => {
+  const tracker = fakeTracker([issue(1)]);
+  const dir = startTicket(tracker, "SIGO-1");
+  writeFileSync(join(dir, "feature.txt"), "feature\n");
+  run(dir, ["add", "feature.txt"]);
+  run(dir, ["commit", "-q", "-m", "feat: feature (SIGO-1)"]);
+  fillEvidence(dir, "SIGO-1");
+  const options = { cwd: dir, tracker, processes: noProcesses, inReview: true };
+  assert.throws(() => close("SIGO-1", { ...options, fastCheck: () => false }), /pnpm check 未通过/);
+  assert.throws(
+    () =>
+      close("SIGO-1", {
+        ...options,
+        fastCheck: () => {
+          writeFileSync(join(dir, "README.md"), "changed\n");
+          return true;
+        },
+      }),
+    /pnpm check 期间代码变化/,
+  );
+  assert.deepEqual(tracker.writes, [["status", "SIGO-1", "in_progress"]]);
+  assert.equal(checkProof(dir).ok, false);
+});
+
 test("父票的提交只带子票号也算本票提交，复核通过", () => {
   const tracker = fakeTracker([
     issue(10, { status: "in_progress" }),

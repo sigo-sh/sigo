@@ -1,4 +1,4 @@
-// 单票生命周期：start → （实现、提交、pnpm check:full、写证据）→ close → land → cleanup。
+// 单票生命周期：start → 实现、提交、写证据 → close --in-review → 统一全量验收 → close → land → cleanup。
 // 每步先读现状、已完成的跳过，可安全重跑；前置不满足抛 Blocked，stderr 写下一步。
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -157,16 +157,19 @@ export function close(
     inReview = false,
     blocked = /** @type {string | null} */ (null),
     processes = processTable,
+    fastCheck = runFastCheck,
   },
 ) {
   const dir = toplevel(cwd);
   const branch = currentBranch(dir);
   if (branch === MAIN_BRANCH) throw new Blocked(`在票分支上收尾，不在 ${MAIN_BRANCH} 上`);
 
-  // 外部卡住时可能还没有改动；其余情况必须有提交和绿的 check 记录。
+  // 最终完成要求全量凭据；中间待验允许快档，外部阻塞允许尚未动手。
   const proof = checkProof(dir);
-  if (!proof.ok && !blocked)
+  if (!proof.ok && !blocked && !inReview)
     throw new Blocked(`${proof.reason}；先提交本票改动，再跑 pnpm check:full`);
+  const quickReview = !proof.ok && !blocked && inReview;
+  if (quickReview && dirtyPaths(dir).length > 0) throw new Blocked(proof.reason);
 
   const issue = tracker.get(id);
   const parent = parentOf(tracker, issue);
@@ -204,6 +207,14 @@ export function close(
     );
   }
 
+  // 中间放行只跑快档；不生成全量通过记录，最终 done 仍检查原有全量凭据。
+  if (quickReview) {
+    const before = headSha(dir);
+    if (!fastCheck(dir)) throw new Blocked("pnpm check 未通过，不能中间放行");
+    if (headSha(dir) !== before || dirtyPaths(dir).length > 0)
+      throw new Blocked("pnpm check 期间代码变化；提交后重新收尾");
+  }
+
   const current = issue.description ?? "";
   const description = applyVerdicts(current, verdicts);
   if (description !== current) tracker.setDescription(id, description);
@@ -213,6 +224,7 @@ export function close(
     branch,
     commits,
     check: proof.ok ? proof.record : null,
+    quickCheck: quickReview,
   });
   if (blocked) comment = comment.replace(headingOf(id), `${headingOf(id)}\n\n- 阻塞：${blocked}`);
   const posted = tracker

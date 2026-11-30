@@ -5,7 +5,8 @@
 //   show    <ID>                            只读一张票（自动解析 sigo 工作区），stdout 为 JSON
 //   start   <ID> [--here] [--dry-run]       核前置 → 建/复用 worktree feat/sigo-<n> → in_progress → 证据模板；stdout 只有检出路径
 //   close   <ID> [--in-review | --blocked <原因>] [--dry-run]
-//                                           核提交、check 记录、证据 → 勾验收框 → 证据评论 → 状态 → 放行流水线 → 复核
+//                                           核提交、检查、证据 → 勾验收框 → 证据评论 → 状态 → 放行流水线 → 复核
+//                                           in-review 可用快档中间放行；最终 done 仍需完整 check 记录
 //   audit   <ID>                            只读复核，✗ 附补发
 //   land    <ID> [--branch <分支>]          主检出上把票分支 ff 合入 main（要求该代码树 check 全绿）
 //   cleanup <ID> [--branch <分支>]          已合入：证据归档到主检出 → 删 worktree、分支、流水线状态
@@ -159,7 +160,7 @@ export function main(argv, { cwd = process.cwd(), tracker, out, err } = {}) {
           })}\n`,
         );
         warn(
-          "下一步：在该检出里实现（日常用 pnpm check）、提交、pnpm check:full，填 .scratch/ticket/<ID>/evidence.md，然后 close\n",
+          "下一步：实现、pnpm check 与定向验收、提交并填 .scratch/ticket/<ID>/evidence.md；中间放行用 close --in-review，全部完成后统一 pnpm check:full 再 close\n",
         );
         return 0;
       case "close": {
