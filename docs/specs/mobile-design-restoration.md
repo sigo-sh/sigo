@@ -220,8 +220,76 @@ SIGO-135 评论记录当时 169 张待截；当前 manifest 已扩到全仓 221 
 - 不新增无功能的对话 / 变更 / 队列 / 窗格地图 / 演示入口，不恢复显式接管按钮或只读模式。
 - 七张子票全部达到 `done` 或 `in_review`，各自证据与偏差齐全。
 
+## SIGO-209 收口结果（2026-11-30）
+
+环境：`hc 0.1.22`；隔离 core `/tmp/sigo-accept.er1Zct`；iPhone 14 模拟器（390×844，iOS 26.5，自建 `SIGO-209-390x844`）；iPhone 17e（iOS 26.5，欢迎页）；iPad Pro 11-inch M5（1210×834，iOS 26.5）；无真机；Android 按既定边界不进入终端页。证据目录：`.scratch/ticket/SIGO-209/`。iPhone 截图 1170×2532（390×844 @3x），iPad 截图 2420×1668（1210×834 @2x）；画板 PNG 缺失，无法断言像素尺寸一致。
+
+### 画板/实现对照
+
+画板 72 张状态 PNG 仍全部 pending，因此**没有任何一行可以记为“一致”**；下表只记录实现截图是否取到、已知偏差和未验证原因。每行展开的对照图在 `.scratch/ticket/SIGO-209/compare/<Board>__<状态>.<主题>.compare.png`，右栏是脚本画的 pending 占位。
+
+| 画板                | 状态              | 平台    | 实现截图 / 对照结论                                          |
+| ------------------- | ----------------- | ------- | ------------------------------------------------------------ |
+| Foundations         | 默认              | ios     | 无页面实现截图；token 层，未对照                             |
+| Foundations         | 默认              | android | 无页面实现截图；未对照                                       |
+| RequestCard         | keys / options    | ios     | mobile Gallery 深/浅已截；未对照（画板 pending）             |
+| DeskStatePanes      | 默认              | ios     | 未取图；未验证                                               |
+| IOSInbox            | handoff=false     | ios     | 深/浅已截（摘要卡 + 卡内键）；未对照                         |
+| IOSInbox            | handoff=true      | ios     | 未触发接力；未验证                                           |
+| IOSQuickReply       | 默认              | ios     | 深/浅已截；未对照                                            |
+| IOSLockScreen       | 默认              | ios     | 无 APNs / 实时活动；未验证                                   |
+| IOSTerminal         | observe / control | ios     | 深/浅各 4 张（含按键栏）；未对照                             |
+| IOSChat             | keys / options    | ios     | mobile Gallery 深/浅已截（ChatThread）；未对照               |
+| IOSQueue            | 默认              | ios     | not-started；未验证                                          |
+| IOSChanges          | 默认              | ios     | not-started；未验证                                          |
+| IOSPaneMap          | 默认              | ios     | not-started；未验证                                          |
+| IOSCompose          | 默认              | ios     | not-started；未验证                                          |
+| IOSSpaces           | 默认              | ios     | 深/浅已截（“我的电脑”列表）；未对照，Space 缺口仍属 SIGO-201 |
+| IOSSearch           | 默认              | ios     | not-started；未验证                                          |
+| IOSSearch           | 默认              | ipad    | iPad 文本输入无法由 Maestro 驱动；未验证                     |
+| IOSSettings         | 默认              | ios     | 深/浅已截；未对照                                            |
+| IOSSettings         | 默认              | android | Android 边界；未验证                                         |
+| IOSPair             | 默认              | ios     | 未取图；未验证                                               |
+| IOSStateEmpty       | 默认              | ios     | 深/浅已截；未对照                                            |
+| IOSStateNoMachine   | 默认              | ios     | 未起“没有电脑”账号；未验证                                   |
+| IOSStateApproval    | 默认              | ios     | 未演练新设备批准；未验证                                     |
+| IOSStateReconnect   | 默认              | ios     | 深/浅已截（断线保帧 + 草稿）；未对照                         |
+| IOSStateLostControl | 默认              | ios     | 未让第二台设备拿走控制；未验证                               |
+| IOSStateStale       | 默认              | ios     | 未构造过期请求；未验证                                       |
+| IOSStateOffline     | 默认              | ios     | 深/浅已截（电脑连不上）；未对照                              |
+| IPadSplit           | 默认              | ipad    | 深/浅已截；未对照。实现 1210×834，画板 1180×820，尺寸不同    |
+| AndroidInbox        | 默认              | android | Android 边界；未验证                                         |
+
+### Gallery 与可访问性
+
+- mobile Gallery（`sigo://dev/gallery`）在 iPhone 14 上跑了“组合·反馈”“聊天”分组，深/浅各截，覆盖 `SummaryCard`、`RequestCard`、`ChatThread`、`ChatComposer` + `TerminalKeyBar`。读屏树里控件名与顺序可用：`RequestCard` 的“发送按键 1/2/3”“发送回车”“发送 esc”，`ChatComposer` 的“回复”“显示终端收起终端按键”“发送”，`TerminalKeyBar` 的“发送 esc / Ctrl 修饰键 / Alt 修饰键 / 发送 Tab / 发送 Shift Tab / 发送退格 / 方向键 / 回车”。
+- 触达尺寸：`KeyCap` 与方向控制视觉 36pt，经 `hitSlopFor(36)` 补到 44pt；`RequestCard` 键与选项行实测 44pt 高；`ChatComposer` 发送 / 按键键视觉 36pt。命中区策略与单测见 `apps/mobile/src/ui/foundation/hitTarget.ts`、`hitTarget.test.ts`。
+- 字体放大：`content_size=accessibility-extra-extra-extra-large` 时终端页头副标题截断、输入栏变高但发送键仍可达；mobile Gallery 自身的标题和分组条会横向溢出，属开发工具限制，不进入产品界面。
+- 焦点：用 Maestro 无障碍树核对标签和顺序；VoiceOver 实机焦点遍历、TalkBack 未验证（无真机）。
+- 本次没有改共享 Web 组件，未新增 web Gallery/axe 基线；`pnpm check:full` 会跑现有 web Gallery 截图与 axe。
+
+### 设备实测
+
+| 场景                               | 结果                                                                                                                                                         | 证据                                                          |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| iOS 账号打开                       | 通过：GitHub 替身登录 → Inbox → 终端                                                                                                                         | `shots/ios/inbox-*.png`、`terminal-observe-*.png`             |
+| iOS Inbox 回复                     | 通过：点卡内“1”，`hc read claude` 收到 `1`，卡显示“已发送，等待终端更新。”                                                                                   | `shots/ios/inbox-reply-sent.png`                              |
+| iOS 完整终端输入                   | 通过：输入 `printf hello` 后发送，探针追加 `7072696e74662068656c6c6f0d`；按键栏 esc + 回车追加 `1b0d`                                                        | `env/probe-after-send.txt`、`env/probe-keybar.txt`            |
+| iOS 中文输入                       | 通过：模拟器加简体拼音键盘，真实输入 `zhongwen` 选“中文”、换行、`dierhang` 选“第二行”；候选阶段探针无新增字节；发送追加 `e4b8ade696870de7acace4ba8ce8a18c0d` | `shots/ios/chinese-draft.png`、`env/probe-chinese.txt`        |
+| iOS 断线恢复                       | 通过：断 Companion 后保留最后画面与“未发送”草稿，发送禁用；恢复后手动发送一次，探针只追加一次 `echo draft\r`，无自动重放                                     | `shots/ios/reconnect-banner-*.png`、`env/probe-*.txt`         |
+| iOS 旋转                           | 通过：接管后竖屏 `grid=[48,17]`，横屏键盘 `grid=[93,2]`，转回 `[48,17]`；横屏键盘页头只剩“更多”且可点                                                        | `shots/ios/terminal-landscape-keyboard.png`、`env/grid-*.txt` |
+| iPad 共享路径                      | 通过：双栏 Inbox / Spaces + 终端页头与工具菜单正常；iPad 模拟器上 Maestro `inputText` 连系统搜索框都不生效，文本输入未验证                                   | `shots/ipad/ipad-split-*.png`                                 |
+| Android 账号 / Inbox / 终端 / 返回 | 未验证：按既定边界不代点 Chrome 首次运行条款，不进入 Android 终端页                                                                                          | —                                                             |
+
+### 偏差与遗留
+
+- 新增偏差：横屏 + 软键盘时页头只保留“更多”，标题、副标题和返回 Inbox 收起；已登记到 manifest 的 `IOSTerminal`（SIGO-205）。
+- 画板状态 PNG 全部 pending，本文件不把任何一行写成视觉通过；需要画布账号按 `docs/design/export/README.md` 截图。
+- Android 终端页与真机项未验证；与 SIGO-96 不重复：SIGO-96 仍负责 Android“电脑”标签与首次真机验收，本票只核对移动设计还原。
+
 ## 未验证
 
-- 移动端 72 张状态 PNG 全部缺失（pending）。本票没有画布账号和内置浏览器，不能截图；不用源码推断视觉通过。
-- 本票是静态审计，没有运行 iOS / Android 模拟器或真机，没有同尺寸视觉对照、键盘遮挡、旋转、读屏和触达尺寸证据。
-- `design:check` 另有全仓 45 条 pending 提示，其中包含样式表未重新上传；这些属于 SIGO-135 的前置条件，不在本票修复。
+- 移动端 72 张状态 PNG 仍全部缺失（pending）。本票没有画布账号和内置浏览器，不能截图；不用源码推断视觉通过。
+- 真机（iPhone / Android）未连接；iOS 只在模拟器验收，Android 按边界不进入终端页。真机旋转、锁屏/解锁、TalkBack / VoiceOver 焦点遍历和推送投递未验证。
+- iPad 侧栏搜索文本输入、LostControl、Stale、Approval、Pair、NoMachine、LockScreen 未演练，原因见上表“未验证”。
+- `design:check` 另有全仓 45 条 pending 提示，其中包含样式表未重新上传；这些属于 SIGO-135 的前置条件，不在本文件修复。

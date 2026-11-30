@@ -22,7 +22,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| mode=observe / control | ios | partial | 2 |
+| mode=observe / control | ios | partial | 3 |
 
 状态截图（`docs/design/export/IOSTerminal/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 
