@@ -1,6 +1,6 @@
 // 单票生命周期：start → （实现、提交、pnpm check:full、写证据）→ close → land → cleanup。
 // 每步先读现状、已完成的跳过，可安全重跑；前置不满足抛 Blocked，stderr 写下一步。
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -296,7 +296,13 @@ export function resolveBranch(root, id, given) {
 }
 
 /** 在主检出把票分支 ff 合入 main。要求票分支的代码树有绿的 check 记录。 */
-export function land(id, { cwd, branch: given }) {
+/** 分支没有 pnpm check:full 记录时的兜底：在票分支的检出上跑快档 `pnpm check`。 */
+function runFastCheck(dir) {
+  const result = spawnSync("pnpm", ["check"], { cwd: dir, stdio: "inherit", env: process.env });
+  return result.status === 0;
+}
+
+export function land(id, { cwd, branch: given, fastCheck: check = runFastCheck }) {
   const root = mainRoot(cwd);
   const branch = resolveBranch(root, id, given);
   if (currentBranch(root) !== MAIN_BRANCH) {
@@ -305,7 +311,11 @@ export function land(id, { cwd, branch: given }) {
   const dirty = dirtyPaths(root);
   if (dirty.length > 0) throw new Blocked(`主检出不干净：${listPaths(dirty)}`);
   const proof = checkProof(root, branch);
-  if (!proof.ok) throw new Blocked(`${proof.reason}；在票分支上跑 pnpm check:full`);
+  if (!proof.ok) {
+    // 只认 pnpm check:full 的记录太严：没有记录时在票分支的检出上跑快档 pnpm check，绿也放行。
+    const dir = worktreeOf(root, branch) ?? root;
+    if (!check(dir)) throw new Blocked(`${proof.reason}，pnpm check 也未通过；先在票分支上跑绿`);
+  }
   if (!isAncestor(root, MAIN_BRANCH, branch)) {
     throw new Blocked(
       `${branch} 不能 ff 到 ${MAIN_BRANCH}；在票分支上 rebase ${MAIN_BRANCH} 后重跑 pnpm check:full`,

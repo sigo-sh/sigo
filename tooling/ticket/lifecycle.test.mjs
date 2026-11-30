@@ -294,7 +294,7 @@ test("父票先 land 再 close：按流水线状态的 base 取提交，不因 m
   start("SIGO-10", { cwd: dir, processes: noProcesses, tracker, here: true });
   commitAndCheck(dir, "SIGO-11");
   fillEvidence(dir, "SIGO-10");
-  assert.match(land("SIGO-10", { cwd: dir }), /已 ff 合入 main/);
+  assert.match(land("SIGO-10", { cwd: dir, fastCheck: () => true }), /已 ff 合入 main/);
 
   const report = close("SIGO-10", { cwd: dir, processes: noProcesses, tracker });
   assert.equal(report.exitCode, 0, report.text);
@@ -307,12 +307,12 @@ test("land 只合 check 全绿且能 ff 的分支；cleanup 归档证据并删 w
   writeFileSync(join(dir, "SIGO-1.txt"), "x");
   run(dir, ["add", "-A"]);
   run(dir, ["commit", "-q", "-m", "feat: x (SIGO-1)"]);
-  assert.throws(() => land("SIGO-1", { cwd: dir }), /没跑过 pnpm check:full/);
+  assert.throws(() => land("SIGO-1", { cwd: dir, fastCheck: () => false }), /pnpm check 也未通过/);
   assert.throws(() => cleanup("SIGO-1", { cwd: dir }), /还没合入 main/);
 
   runCheck(dir, { run: () => 0 });
   assert.ok(checkProof(root, "feat/sigo-1").ok);
-  assert.match(land("SIGO-1", { cwd: dir }), /feat\/sigo-1 已 ff 合入 main/);
+  assert.match(land("SIGO-1", { cwd: dir, fastCheck: () => true }), /feat\/sigo-1 已 ff 合入 main/);
   assert.equal(run(root, ["rev-parse", "main"]), run(dir, ["rev-parse", "HEAD"]));
 
   const removed = [];
@@ -346,7 +346,7 @@ test("land 拒绝不能 ff 的分支", () => {
   commitAndCheck(dir, "SIGO-1");
   writeFileSync(join(root, "README.md"), "y\n");
   run(root, ["commit", "-q", "-am", "main moved"]);
-  assert.throws(() => land("SIGO-1", { cwd: root }), /不能 ff 到 main/);
+  assert.throws(() => land("SIGO-1", { cwd: root, fastCheck: () => true }), /不能 ff 到 main/);
 });
 
 test("分支解析：唯一匹配 feat/sigo-<n> 或 feat/sigo-<n>-*", () => {
