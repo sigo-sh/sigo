@@ -105,7 +105,7 @@ export function effectiveFilter(
 }
 
 /**
- * 等待时长：iOS 按 IOSInbox 画板写「4m」，Android 按 AndroidInbox 画板写「4 分钟」。
+ * 等待时长：Inbox 摘要卡在两端都按画板写「4 分钟」。
  * 没有 `status_ms`（core 未给出进入状态的时间）时不显示。
  */
 export function elapsed(since: number | null, now: number, style: "short" | "long"): string {

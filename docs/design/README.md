@@ -106,7 +106,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 | 画板                                                | 状态                                            | 平台    | 落点                                                                                                            | 实现            |
 | --------------------------------------------------- | ----------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------- | --------------- |
-| [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false                            | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile`                     | 部分 · 偏差 4   |
+| [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false                            | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile`                     | 部分 · 偏差 3   |
 | [iOS · 快速回复](./IOSQuickReply.dc.html)           | —                                               | iOS     | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)，fixture `manual:verify-mobile`                       | 部分 · 偏差 1   |
 | [iOS · 锁屏通知与实时活动](./IOSLockScreen.dc.html) | —                                               | iOS     | [useLiveActivitySync](../../apps/mobile/src/live-activity.ts)，fixture `manual:verify-mobile`                   | 已实现 · 偏差 1 |
 | [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control                          | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)，fixture `manual:verify-mobile`                 | 部分 · 偏差 6   |
@@ -139,7 +139,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 | 画板                                      | 状态 | 平台    | 落点                                                                                        | 实现          |
 | ----------------------------------------- | ---- | ------- | ------------------------------------------------------------------------------------------- | ------------- |
 | [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)，fixture `manual:verify-mobile`   | 部分 · 偏差 8 |
-| [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 4 |
+| [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 3 |
 
 <!-- design:boards:end -->
 
@@ -247,7 +247,6 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 - 摘要卡、卡内 1–3 / ⏎ / esc 与回复前核对已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截。理由：SIGO-204 完成摘要卡与卡内回复；core 没有终端到 Space 的映射，按 cwd 目录名诚实降级，不推断 agent 状态或最后摘要；模拟器截图作为本票证据，未登记为画板 PNG。（SIGO-204 · iOS handoff=true / false）
 - 卡内回复遇到 401 / 撤权时报「未发送：访问已失效」并给「回到 Spaces」，不再提示「可能已送达」。理由：SIGO-202 A4 让卡内回复区分「确定没发送」和「结果未知」：访问被拒与断线保帧的撤权分支使用同一判断，避免用户为没送出的按键去终端核对重复。（SIGO-202 · iOS handoff=true / false）
-- 摘要卡的时长、字阶、字重、问题行和 esc 键宽比仍需与画板对齐。理由：本批校准共用摘要卡排版，沿用现有请求核对和真实数据降级。（SIGO-218 · iOS handoff=true / false）
 - 首页底部标签已使用系统原生材质、选中态和动效，旧画板仍画出自定义底栏。理由：已合入的原生标签栏按最新设计决策 0018 执行，旧底栏画法等画板同步。（SIGO-217 · iOS handoff=true / false）
 
 ### iOS · 快速回复（IOSQuickReply）
@@ -321,7 +320,6 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 - 摘要卡、卡内 1–3 / ⏎ / esc 与回复前核对已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截。理由：SIGO-204 完成摘要卡与卡内回复；core 没有终端到 Space 的映射，按 cwd 目录名诚实降级，不推断 agent 状态或最后摘要；模拟器截图作为本票证据，未登记为画板 PNG。（SIGO-204 · Android）
 - 卡内回复遇到 401 / 撤权时报「未发送：访问已失效」并给「回到 Spaces」，不再提示「可能已送达」。理由：SIGO-202 A4 让卡内回复区分「确定没发送」和「结果未知」：访问被拒与断线保帧的撤权分支使用同一判断，避免用户为没送出的按键去终端核对重复。（SIGO-202 · Android）
-- 摘要卡的时长、字阶、字重、问题行和 esc 键宽比仍需与画板对齐。理由：本批校准共用摘要卡排版，沿用现有请求核对和真实数据降级。（SIGO-218 · Android）
 - 首页底部标签已使用系统原生材质、选中态和动效，旧画板仍画出自定义底栏。理由：已合入的原生标签栏按最新设计决策 0018 执行，旧底栏画法等画板同步。（SIGO-217 · Android）
 
 <!-- design:deviations:end -->
