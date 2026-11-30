@@ -1,39 +1,61 @@
 import {
-  matchShortcut,
-  SHORTCUTS,
-  shortcutAccelerator,
-  type ShortcutId,
-  type ShortcutMenu,
+  DESKTOP_MENU_ACTIONS,
+  desktopShortcutHint,
+  sidebarActionLabel,
+  type DesktopMenuAction,
+  type DesktopPlatform,
 } from "@sigo/keymap";
-import { Menu, type MenuItemConstructorOptions, type WebContents } from "electron";
+import {
+  desktopShortcutResultSchema,
+  desktopShortcutSnapshotSchema,
+  type DesktopShortcutSnapshot,
+} from "@sigo/keymap/desktop-contract";
+import { Menu, type BrowserWindow, type MenuItemConstructorOptions } from "electron";
 
-// 统一键位层的桌面一侧：登记表转成应用菜单，并在页面收到按键之前截获登记过的组合（终端有焦点时也一样）。
-// 没登记的按键不碰，照常交给页面和终端。
+export const shortcutChannels = {
+  command: "workbench-shortcut-command",
+  snapshot: "workbench-shortcut-snapshot",
+  result: "workbench-shortcut-result",
+};
 
-export const shortcutChannel = "workbench-shortcut";
+const platform: DesktopPlatform =
+  process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux";
 
-const apple = process.platform === "darwin";
-
-function menuItems(menu: ShortcutMenu, dispatch: (id: ShortcutId) => void) {
-  return SHORTCUTS.filter((shortcut) => shortcut.menu === menu).map(
-    (shortcut): MenuItemConstructorOptions => ({
-      id: shortcut.id,
-      label: shortcut.label,
-      accelerator: shortcutAccelerator(shortcut, apple),
-      click: () => dispatch(shortcut.id),
-    }),
+function menuItems(
+  menu: "app" | "view" | "terminal",
+  snapshot: DesktopShortcutSnapshot | undefined,
+  dispatch: (id: DesktopMenuAction) => void,
+) {
+  return DESKTOP_MENU_ACTIONS.filter((action) => action.menu === menu).map(
+    ({ id, label }): MenuItemConstructorOptions => {
+      const name =
+        id === "toggle-sidebar" ? sidebarActionLabel(!!snapshot?.sidebarCollapsed) : label;
+      const hint = snapshot
+        ? desktopShortcutHint(id, platform, snapshot.confirmed.includes(id))
+        : "";
+      // 键位是菜单文字。Electron 的原生 accelerator 会绕过页面实时焦点和组字判断。
+      return {
+        id,
+        label: hint ? `${name}  ${hint}` : name,
+        enabled: snapshot?.available.includes(id) ?? false,
+        click: () => dispatch(id),
+      };
+    },
   );
 }
 
 /** 应用菜单：登记的快捷键分在 Sigo / 视图 / 终端三栏，编辑和窗口沿用系统角色。 */
-export function installAppMenu(dispatch: (id: ShortcutId) => void): void {
+function installAppMenu(
+  snapshot: DesktopShortcutSnapshot | undefined,
+  dispatch: (id: DesktopMenuAction) => void,
+): void {
   const template: MenuItemConstructorOptions[] = [
     {
       label: "Sigo",
       submenu: [
         { role: "about", label: "关于 Sigo" },
         { type: "separator" },
-        ...menuItems("app", dispatch),
+        ...menuItems("app", snapshot, dispatch),
         { type: "separator" },
         { role: "services", label: "服务" },
         { type: "separator" },
@@ -48,7 +70,7 @@ export function installAppMenu(dispatch: (id: ShortcutId) => void): void {
     {
       label: "视图",
       submenu: [
-        ...menuItems("view", dispatch),
+        ...menuItems("view", snapshot, dispatch),
         { type: "separator" },
         { role: "resetZoom", label: "实际大小" },
         { role: "zoomIn", label: "放大" },
@@ -58,34 +80,68 @@ export function installAppMenu(dispatch: (id: ShortcutId) => void): void {
         { role: "toggleDevTools", label: "开发者工具" },
       ],
     },
-    { label: "终端", submenu: menuItems("terminal", dispatch) },
+    { label: "终端", submenu: menuItems("terminal", snapshot, dispatch) },
     { role: "windowMenu", label: "窗口" },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-/**
- * 在页面之前截获登记过的组合：拦下后页面和终端都收不到这次按键，也不再触发菜单的同名加速键，
- * 只经 `dispatch` 交一次给工作台。
- */
-export function interceptShortcuts(
-  contents: WebContents,
-  dispatch: (id: ShortcutId) => void,
-): void {
-  contents.on("before-input-event", (event, input) => {
-    if (input.type !== "keyDown") return;
-    const id = matchShortcut(
-      {
-        code: input.code,
-        metaKey: input.meta,
-        ctrlKey: input.control,
-        altKey: input.alt,
-        shiftKey: input.shift,
-      },
-      apple,
-    );
-    if (!id) return;
-    event.preventDefault();
-    dispatch(id);
-  });
+/** 原生按键正常送入页面；这里仅派发菜单的显式选择。 */
+export function createDesktopShortcutMenu() {
+  let target: BrowserWindow | undefined;
+  let active: DesktopShortcutSnapshot | undefined;
+  let request = 0;
+
+  function render(snapshot?: DesktopShortcutSnapshot) {
+    active = snapshot;
+    installAppMenu(snapshot, (action) => {
+      if (active !== snapshot || !snapshot?.available.includes(action) || !target?.isFocused())
+        return;
+      target.webContents.send(shortcutChannels.command, {
+        document: snapshot.document,
+        generation: snapshot.generation,
+        request: ++request,
+        action,
+      });
+    });
+  }
+
+  render();
+  return {
+    attach(view: BrowserWindow) {
+      target = view;
+      render();
+      const clear = () => {
+        if (target === view) render();
+      };
+      // 主框架提交新文档时清旧菜单。应用内路由仅更新作用域代次。
+      view.webContents.on("did-navigate", clear);
+      view.webContents.on("render-process-gone", clear);
+      view.once("closed", () => {
+        if (target !== view) return;
+        target = undefined;
+        render();
+      });
+    },
+    sync(raw: unknown) {
+      const parsed = desktopShortcutSnapshotSchema.safeParse(raw);
+      if (!parsed.success) return;
+      const next = parsed.data;
+      if (active && (active.document !== next.document || active.generation >= next.generation))
+        return;
+      render(next);
+    },
+    result(raw: unknown) {
+      const parsed = desktopShortcutResultSchema.safeParse(raw);
+      if (!parsed.success) return;
+      const result = parsed.data;
+      if (
+        result.outcome === "stale" &&
+        result.request === request &&
+        active?.document === result.document &&
+        active.generation === result.generation
+      )
+        render();
+    },
+  };
 }

@@ -1,4 +1,5 @@
 import { accountProviderSchema } from "@sigo/accounts/contract";
+import type { DesktopShortcutResult, DesktopShortcutSnapshot } from "@sigo/keymap/desktop-contract";
 import { accountEnvironmentsSchema, type DeviceKey } from "@sigo/relay/contract";
 import { z } from "zod";
 
@@ -20,8 +21,11 @@ export interface DesktopWorkbench {
    * window（contextBridge 传不了 MessagePort）。见 `terminal-host.ts`。
    */
   terminalHost: { connect(): void };
-  /** 主进程截获的快捷键 id（未校验）；返回取消订阅。 */
-  onShortcut(listener: (id: unknown) => void): () => void;
+  shortcuts: {
+    sync(snapshot: DesktopShortcutSnapshot): Promise<void>;
+    result(result: DesktopShortcutResult): Promise<void>;
+    onCommand(listener: (command: unknown) => void): () => void;
+  };
   account(): Promise<unknown>;
   signIn(provider: string): Promise<void>;
   cancelSignIn(): Promise<void>;

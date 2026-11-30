@@ -713,6 +713,10 @@ importers:
         version: link:../../tooling/typescript-config
 
   packages/keymap:
+    dependencies:
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@sigo/typescript-config':
         specifier: workspace:*

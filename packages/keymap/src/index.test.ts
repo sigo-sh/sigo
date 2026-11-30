@@ -2,15 +2,12 @@ import { describe, expect, test } from "vitest";
 
 import {
   isShortcutId,
-  matchShortcut,
+  resolveDesktopShortcut,
   matchesTerminalEntry,
   matchesTerminalExit,
   isWebHostKey,
   matchWebShortcut,
-  SHORTCUTS,
-  shortcutAccelerator,
-  shortcutById,
-  shortcutLabel,
+  desktopShortcutLabel,
   type KeyPress,
 } from "./index.ts";
 
@@ -84,85 +81,66 @@ function press(code: string, keys: Partial<Omit<KeyPress, "code">> = {}): KeyPre
   return { code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...keys };
 }
 
-describe("登记表", () => {
-  test("每个 id、每个平台的键位都只出现一次", () => {
-    expect(new Set(SHORTCUTS.map(({ id }) => id)).size).toBe(SHORTCUTS.length);
-    for (const apple of [true, false]) {
-      const accelerators = SHORTCUTS.map((shortcut) => shortcutAccelerator(shortcut, apple));
-      expect(new Set(accelerators).size).toBe(SHORTCUTS.length);
-    }
-  });
-
-  test("键位表按路线文档：⌘K ⌘J ⌘T ⌘D ⇧⌘D ⌘W ⌘\\ ⌘,", () => {
-    expect(SHORTCUTS.map((shortcut) => [shortcut.id, shortcutLabel(shortcut, true)])).toEqual([
-      ["settings", "⌘,"],
-      ["command-palette", "⌘K"],
-      ["toggle-sidebar", "⌘\\"],
-      ["next-attention", "⌘J"],
-      ["new-terminal", "⌘T"],
-      ["split-right", "⌘D"],
-      ["split-down", "⇧⌘D"],
-      ["close-pane", "⌘W"],
-    ]);
-  });
-
-  test("id 校验只认登记过的", () => {
+describe("桌面默认解析", () => {
+  test("动作身份包括有键和无默认键的动作", () => {
     expect(isShortcutId("next-attention")).toBe(true);
+    expect(isShortcutId("keyboard-settings")).toBe(true);
     expect(isShortcutId("next")).toBe(false);
     expect(isShortcutId(undefined)).toBe(false);
   });
-});
 
-describe("matchShortcut", () => {
-  test("Apple：⌘ 加物理键位，⇧ 区分拆分方向", () => {
-    expect(matchShortcut(press("KeyJ", { metaKey: true }), true)).toBe("next-attention");
-    expect(matchShortcut(press("KeyD", { metaKey: true }), true)).toBe("split-right");
-    expect(matchShortcut(press("KeyD", { metaKey: true, shiftKey: true }), true)).toBe(
-      "split-down",
-    );
-    expect(matchShortcut(press("Backslash", { metaKey: true }), true)).toBe("toggle-sidebar");
-  });
-
-  test("终端控制键和没登记的组合不匹配", () => {
-    for (const apple of [true, false]) {
-      expect(matchShortcut(press("KeyC", { ctrlKey: true }), apple)).toBeUndefined();
-      expect(matchShortcut(press("KeyJ", { ctrlKey: true }), apple)).toBeUndefined();
-      expect(matchShortcut(press("KeyD", { ctrlKey: true }), apple)).toBeUndefined();
-      expect(matchShortcut(press("Escape"), apple)).toBeUndefined();
-      expect(matchShortcut(press("KeyJ", { altKey: true }), apple)).toBeUndefined();
-      expect(matchShortcut(press("KeyJ"), apple)).toBeUndefined();
-    }
-    expect(matchShortcut(press("KeyJ", { metaKey: true, altKey: true }), true)).toBeUndefined();
-    expect(matchShortcut(press("KeyC", { metaKey: true }), true)).toBeUndefined();
-  });
-
-  test("其他平台用 Ctrl+Shift，带 ⇧ 的再加 Alt", () => {
-    expect(matchShortcut(press("KeyJ", { ctrlKey: true, shiftKey: true }), false)).toBe(
-      "next-attention",
-    );
+  test("侧栏跟随布局字符并区分 Shift 与 CapsLock", () => {
+    const mac = { metaKey: true };
+    const pc = { ctrlKey: true, shiftKey: true };
+    const resolve = (
+      key: string,
+      code: string,
+      character: string | undefined,
+      mods: typeof mac | typeof pc,
+      platform: "macos" | "windows" = "macos",
+    ) =>
+      resolveDesktopShortcut({ ...press(code, mods), key, character }, platform, [
+        "toggle-sidebar",
+      ]);
+    expect(resolve("b", "KeyN", "b", mac)).toBe("toggle-sidebar");
+    expect(resolve("B", "KeyN", "b", mac)).toBe("toggle-sidebar");
     expect(
-      matchShortcut(press("KeyD", { ctrlKey: true, shiftKey: true, altKey: true }), false),
-    ).toBe("split-down");
-    expect(matchShortcut(press("KeyJ", { metaKey: true }), false)).toBeUndefined();
+      resolveDesktopShortcut(
+        { ...press("KeyN", { ...mac, shiftKey: true }), key: "B", character: "b" },
+        "macos",
+        ["toggle-sidebar"],
+      ),
+    ).toBeUndefined();
+    expect(resolve("и", "KeyB", "и", mac)).toBeUndefined();
+    expect(resolve("b", "KeyB", undefined, mac)).toBeUndefined();
+    expect(resolve("\\", "Backslash", "\\", mac)).toBeUndefined();
+    expect(resolve("B", "KeyN", "b", pc, "windows")).toBe("toggle-sidebar");
   });
 
-  test("输入法组字中不匹配", () => {
-    expect(matchShortcut(press("KeyJ", { metaKey: true, isComposing: true }), true)).toBe(
-      undefined,
-    );
+  test("匹配具名键无需布局；保护组字与 AltGr，且无可用动作时放行", () => {
+    const sidebar = {
+      ...press("KeyB", { ctrlKey: true, shiftKey: true }),
+      key: "B",
+      character: "b",
+    };
+    expect(resolveDesktopShortcut(sidebar, "linux", [])).toBeUndefined();
+    expect(
+      resolveDesktopShortcut({ ...sidebar, isComposing: true }, "linux", ["toggle-sidebar"]),
+    ).toBeUndefined();
+    expect(
+      resolveDesktopShortcut({ ...sidebar, altGraph: true }, "linux", ["toggle-sidebar"]),
+    ).toBeUndefined();
+    const tab = { ...press("Unidentified", { ctrlKey: true }), key: "PageDown" };
+    expect(resolveDesktopShortcut(tab, "linux", ["next-tab"])).toBe("next-tab");
+    expect(resolveDesktopShortcut(tab, "windows", ["next-tab"])).toBeUndefined();
   });
-});
 
-describe("加速键与提示文字", () => {
-  test("Electron accelerator", () => {
-    expect(shortcutAccelerator(shortcutById("next-attention"), true)).toBe("Command+J");
-    expect(shortcutAccelerator(shortcutById("split-down"), true)).toBe("Command+Shift+D");
-    expect(shortcutAccelerator(shortcutById("toggle-sidebar"), true)).toBe("Command+\\");
-    expect(shortcutAccelerator(shortcutById("split-down"), false)).toBe("Control+Alt+Shift+D");
-  });
-
-  test("其他平台的提示文字", () => {
-    expect(shortcutLabel(shortcutById("next-attention"), false)).toBe("Ctrl+Shift+J");
-    expect(shortcutLabel(shortcutById("close-pane"), false)).toBe("Ctrl+Shift+W");
+  test("标签与真实平台默认一致", () => {
+    expect(desktopShortcutLabel("toggle-sidebar", "macos")).toBe("⌘B");
+    expect(desktopShortcutLabel("toggle-sidebar", "windows")).toBe("Ctrl+Shift+B");
+    expect(desktopShortcutLabel("toggle-sidebar", "linux")).toBe("Ctrl+Shift+B");
+    expect(desktopShortcutLabel("command-palette", "macos")).toBe("⇧⌘P");
+    expect(desktopShortcutLabel("settings", "linux")).toBe("");
+    expect(desktopShortcutLabel("next-attention", "windows")).toBe("");
   });
 });

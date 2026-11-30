@@ -1,0 +1,40 @@
+import { z } from "zod";
+
+import { DESKTOP_MENU_ACTIONS, type DesktopMenuAction } from "./index.ts";
+
+type Revision = { document: string; generation: number };
+export type DesktopShortcutSnapshot = Revision & {
+  scope: "outside" | "workbench" | "terminal" | "local";
+  available: DesktopMenuAction[];
+  sidebarCollapsed: boolean;
+  confirmed: DesktopMenuAction[];
+};
+export type DesktopShortcutCommand = Revision & { request: number; action: DesktopMenuAction };
+export type DesktopShortcutResult = DesktopShortcutCommand & {
+  outcome: "executed" | "stale" | "unavailable" | "failed";
+};
+
+const action = z.enum(DESKTOP_MENU_ACTIONS.map(({ id }) => id));
+const revision = {
+  document: z.uuid(),
+  generation: z.int().nonnegative(),
+};
+
+export const desktopShortcutSnapshotSchema: z.ZodType<DesktopShortcutSnapshot> = z.strictObject({
+  ...revision,
+  scope: z.enum(["outside", "workbench", "terminal", "local"]),
+  available: z.array(action).max(DESKTOP_MENU_ACTIONS.length),
+  sidebarCollapsed: z.boolean(),
+  confirmed: z.array(action).max(DESKTOP_MENU_ACTIONS.length),
+});
+
+const command = z.strictObject({
+  ...revision,
+  request: z.int().positive(),
+  action,
+});
+
+export const desktopShortcutCommandSchema: z.ZodType<DesktopShortcutCommand> = command;
+export const desktopShortcutResultSchema: z.ZodType<DesktopShortcutResult> = command.extend({
+  outcome: z.enum(["executed", "stale", "unavailable", "failed"]),
+});

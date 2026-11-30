@@ -1,0 +1,99 @@
+export type DesktopPlatform = "macos" | "windows" | "linux";
+export type ShortcutScope =
+  | "workbench"
+  | "space"
+  | "tab"
+  | "pane"
+  | "terminal"
+  | "search"
+  | "pane-entry";
+
+type PlatformDefaults = readonly [
+  scope: ShortcutScope,
+  macos: string,
+  windows: string,
+  linux: string,
+];
+
+// 每列独立声明。逗号分隔同一动作的组合，空列表示没有默认键。
+export const DESKTOP_DEFAULTS = {
+  "new-space": ["workbench", "Meta+n", "Ctrl+Shift+n", "Ctrl+Shift+n"],
+  "new-terminal": ["space", "Meta+t", "Ctrl+Shift+t", "Ctrl+Shift+t"],
+  "split-right": ["tab", "Meta+d", "Ctrl+Shift+o", "Ctrl+Shift+o"],
+  "split-down": ["tab", "Meta+Shift+d", "Ctrl+Shift+e", "Ctrl+Shift+e"],
+  "close-pane": ["pane", "Meta+w", "Ctrl+Shift+w", "Ctrl+Shift+w"],
+  "close-tab": ["tab", "", "", ""],
+  "end-terminal": ["pane", "", "", ""],
+  "previous-tab": [
+    "space",
+    "Meta+Shift+[,Ctrl+Shift+Tab",
+    "Ctrl+Shift+Tab",
+    "Ctrl+PageUp,Ctrl+Shift+Tab",
+  ],
+  "next-tab": ["space", "Meta+Shift+],Ctrl+Tab", "Ctrl+Tab", "Ctrl+PageDown,Ctrl+Tab"],
+  "select-tab-1": ["space", "Meta+1", "Ctrl+Shift+1", "Alt+1"],
+  "select-tab-2": ["space", "Meta+2", "Ctrl+Shift+2", "Alt+2"],
+  "select-tab-3": ["space", "Meta+3", "Ctrl+Shift+3", "Alt+3"],
+  "select-tab-4": ["space", "Meta+4", "Ctrl+Shift+4", "Alt+4"],
+  "select-tab-5": ["space", "Meta+5", "Ctrl+Shift+5", "Alt+5"],
+  "select-tab-6": ["space", "Meta+6", "Ctrl+Shift+6", "Alt+6"],
+  "select-tab-7": ["space", "Meta+7", "Ctrl+Shift+7", "Alt+7"],
+  "select-tab-8": ["space", "Meta+8", "Ctrl+Shift+8", "Alt+8"],
+  "select-last-tab": ["space", "Meta+9", "Ctrl+Shift+9", "Alt+9"],
+  "previous-pane": ["tab", "Meta+[", "", ""],
+  "next-pane": ["tab", "Meta+]", "", ""],
+  "focus-pane-left": ["tab", "Meta+Alt+ArrowLeft", "Alt+ArrowLeft", "Ctrl+Shift+ArrowLeft"],
+  "focus-pane-right": ["tab", "Meta+Alt+ArrowRight", "Alt+ArrowRight", "Ctrl+Shift+ArrowRight"],
+  "focus-pane-up": ["tab", "Meta+Alt+ArrowUp", "Alt+ArrowUp", "Ctrl+Shift+ArrowUp"],
+  "focus-pane-down": ["tab", "Meta+Alt+ArrowDown", "Alt+ArrowDown", "Ctrl+Shift+ArrowDown"],
+  "toggle-pane-zoom": ["pane", "Meta+Shift+Enter", "Ctrl+Shift+Enter", "Ctrl+Shift+Enter"],
+  "move-tab": ["tab", "", "", ""],
+  "resize-split": ["pane", "", "", ""],
+  "rename-tab": ["tab", "", "", ""],
+  "terminal-search": ["terminal", "Meta+f", "Ctrl+Shift+f", "Ctrl+Shift+f"],
+  "search-next": ["search", "Enter,Meta+g", "Enter", "Enter"],
+  "search-previous": ["search", "Shift+Enter,Meta+Shift+g", "Shift+Enter", "Shift+Enter"],
+  "command-palette": ["workbench", "Meta+Shift+p", "Ctrl+Shift+p", "Ctrl+Shift+p"],
+  settings: ["workbench", "Meta+Comma", "Ctrl+Comma", ""],
+  "keyboard-settings": ["workbench", "", "", ""],
+  "toggle-sidebar": ["workbench", "Meta+b", "Ctrl+Shift+b", "Ctrl+Shift+b"],
+  "next-attention": ["workbench", "Meta+j", "", ""],
+  copy: ["terminal", "Meta+c", "Ctrl+Shift+c", "Ctrl+Shift+c"],
+  paste: ["terminal", "Meta+v", "Ctrl+Shift+v", "Ctrl+Shift+v"],
+  "font-increase": [
+    "terminal",
+    "Meta+Plus,Meta+Shift+Plus,Meta+NumpadAdd,Meta+Equal",
+    "Ctrl+Shift+Plus,Ctrl+Shift+NumpadAdd,Ctrl+Shift+Equal",
+    "Ctrl+Shift+Plus,Ctrl+Shift+NumpadAdd,Ctrl+Shift+Equal",
+  ],
+  "font-decrease": [
+    "terminal",
+    "Meta+Minus,Meta+NumpadSubtract",
+    "Ctrl+Shift+Minus,Ctrl+Shift+NumpadSubtract",
+    "Ctrl+Shift+Minus,Ctrl+Shift+NumpadSubtract",
+  ],
+  "font-reset": [
+    "terminal",
+    "Meta+0,Meta+Numpad0",
+    "Ctrl+Shift+0,Ctrl+Shift+Numpad0",
+    "Ctrl+Shift+0,Ctrl+Shift+Numpad0",
+  ],
+  "scroll-page-up": ["terminal", "Meta+PageUp", "Ctrl+Shift+PageUp", "Shift+PageUp"],
+  "scroll-page-down": ["terminal", "Meta+PageDown", "Ctrl+Shift+PageDown", "Shift+PageDown"],
+  "scroll-top": ["terminal", "Meta+Home", "Ctrl+Shift+Home", "Shift+Home"],
+  "scroll-bottom": ["terminal", "Meta+End", "Ctrl+Shift+End", "Shift+End"],
+  "leave-terminal-input": ["terminal", "Shift+Escape", "Shift+Escape", "Shift+Escape"],
+  "enter-terminal-input": ["pane-entry", "Enter", "Enter", "Enter"],
+} as const;
+
+export type ShortcutId = keyof typeof DESKTOP_DEFAULTS;
+
+export function isShortcutId(value: unknown): value is ShortcutId {
+  return typeof value === "string" && Object.hasOwn(DESKTOP_DEFAULTS, value);
+}
+
+export function desktopDefaultChords(id: ShortcutId, platform: DesktopPlatform): readonly string[] {
+  const [, macos, windows, linux]: PlatformDefaults = DESKTOP_DEFAULTS[id];
+  const keys = { macos, windows, linux }[platform];
+  return keys ? keys.split(",") : [];
+}

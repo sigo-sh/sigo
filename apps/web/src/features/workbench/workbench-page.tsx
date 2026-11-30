@@ -100,10 +100,14 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const environment = useEnvironmentQuery("terminals");
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
   // 侧栏收起和设置由统一键位层分发；⌘, 只有桌面接（Web 留给浏览器）。
-  useShortcut("toggle-sidebar", toggleSidebar);
-  useShortcut("settings", () => {
-    if (desktop) void navigate(settings);
-  });
+  useShortcut("toggle-sidebar", toggleSidebar, { sidebarCollapsed });
+  useShortcut(
+    "settings",
+    () => {
+      void navigate(settings);
+    },
+    { available: desktop },
+  );
   const current = useCurrentTerminal();
   // 读不到电脑时环境查询保留上次的数据（失联、本机 core 断开），所以「读到过目录」与主区显示的目录一致。
   const data = environment.data;

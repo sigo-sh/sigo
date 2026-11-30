@@ -210,20 +210,24 @@ function useNextAttention(
   const [focusKey, setFocusKey] = useState<string>();
   const navigate = useNavigate();
   const readOnOpen = useReadOnOpen();
+  const next = nextAttention(sections, current);
   // 只有找到下一个条目时才消费按键。
-  useShortcut("next-attention", () => {
-    const next = nextAttention(sections, current);
-    if (!next) return false;
-    // 目标在「已完成 · 空闲」折叠行里（挂在那里的 helper）时一并展开。
-    const visible = sections
-      .slice(0, 2)
-      .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
-    reveal(!visible);
-    setFocusKey(entryKey(next));
-    holdSidebarFocus();
-    readOnOpen(next);
-    void navigate(terminalLink(next.reference));
-  });
+  useShortcut(
+    "next-attention",
+    () => {
+      if (!next) return false;
+      // 目标在「已完成 · 空闲」折叠行里（挂在那里的 helper）时一并展开。
+      const visible = sections
+        .slice(0, 2)
+        .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
+      reveal(!visible);
+      setFocusKey(entryKey(next));
+      holdSidebarFocus();
+      readOnOpen(next);
+      void navigate(terminalLink(next.reference));
+    },
+    { available: !!next, ...(next && { target: entryKey(next) }) },
+  );
   useEffect(() => {
     if (!focusKey) return;
     const target = document.querySelector<HTMLElement>(

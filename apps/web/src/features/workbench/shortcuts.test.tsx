@@ -1,4 +1,5 @@
-import { fireEvent, render } from "@testing-library/react";
+import type { DesktopShortcutSnapshot } from "@sigo/keymap/desktop-contract";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { consumeFocusKey, startShortcuts, useShortcut, useShortcutHandled } from "./shortcuts.ts";
@@ -264,4 +265,96 @@ describe("统一键位层（Web）", () => {
     );
     expect(getByText("不能新建")).toBeTruthy();
   });
+});
+
+test("Web 保留侧栏的可点击入口，工作台组合不切换侧栏", () => {
+  const stop = startShortcuts(undefined);
+  const toggle = vi.fn();
+  function Sidebar() {
+    useShortcut("toggle-sidebar", toggle);
+    return (
+      <button type="button" onClick={toggle}>
+        收起侧栏
+      </button>
+    );
+  }
+  try {
+    const { getByRole } = render(<Sidebar />);
+    const button = getByRole("button", { name: "收起侧栏" });
+    button.focus();
+    const press = { key: "B", code: "KeyB", ctrlKey: true, shiftKey: true };
+    expect(fireEvent.keyDown(button, press)).toBe(true);
+    expect(toggle).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(toggle).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+  }
+});
+
+test("桌面布局变更刷新世代，未知布局按键放行，当前菜单命令仍可达且只执行一次", async () => {
+  const source = new EventTarget();
+  const readLayout = vi.fn(async () => new Map([["KeyN", "b"]]));
+  Object.defineProperty(source, "getLayoutMap", { value: readLayout });
+  Object.defineProperty(navigator, "keyboard", { value: source, configurable: true });
+  const sync = vi.fn(async (_snapshot: DesktopShortcutSnapshot) => {});
+  const result = vi.fn(async (_result: unknown) => {});
+  const subscriber = vi.fn((_command: unknown) => {});
+  const onCommand = (handler: (command: unknown) => void) => {
+    subscriber.mockImplementation(handler);
+    return () => {
+      subscriber.mockReset();
+    };
+  };
+  const stop = startShortcuts({ shortcuts: { sync, result, onCommand } });
+  const toggle = vi.fn();
+  function Sidebar() {
+    useShortcut("toggle-sidebar", toggle);
+    return <button type="button">收起侧栏</button>;
+  }
+  try {
+    const { getByRole } = render(<Sidebar />);
+    const button = getByRole("button", { name: "收起侧栏" });
+    button.focus();
+    const snapshot = () => sync.mock.calls.at(-1)?.[0];
+    await waitFor(() =>
+      expect(snapshot()).toMatchObject({
+        scope: "workbench",
+        available: ["toggle-sidebar"],
+        confirmed: expect.arrayContaining(["toggle-sidebar"]),
+      }),
+    );
+    const initial = snapshot()!;
+    const press = { key: "B", code: "KeyN", ctrlKey: true, shiftKey: true };
+    expect(fireEvent.keyDown(button, { ...press, isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(button, press)).toBe(false);
+    expect(fireEvent.keyUp(button, press)).toBe(false);
+    expect(toggle).toHaveBeenCalledTimes(1);
+
+    readLayout.mockResolvedValue(new Map([["KeyN", "и"]]));
+    expect(fireEvent.keyDown(button, { ...press, key: "И" })).toBe(true);
+    expect(fireEvent.keyUp(button, { ...press, key: "И" })).toBe(true);
+    // 模拟实现了 EventTarget、但在输入源切换时没有发 layoutchange 的宿主。
+    await waitFor(
+      () => {
+        expect(snapshot()?.generation).toBeGreaterThan(initial.generation);
+        expect(snapshot()?.confirmed).not.toContain("toggle-sidebar");
+      },
+      { timeout: 2500 },
+    );
+    expect(fireEvent.keyDown(button, press)).toBe(true);
+    expect(fireEvent.keyUp(button, press)).toBe(true);
+    const { document, generation } = snapshot()!;
+    subscriber({ document, generation: initial.generation, request: 1, action: "toggle-sidebar" });
+    subscriber({ document, generation, request: 2, action: "toggle-sidebar" });
+    subscriber({ document, generation, request: 2, action: "toggle-sidebar" });
+    expect(result.mock.calls.map(([receipt]) => receipt)).toMatchObject([
+      { request: 1, outcome: "stale" },
+      { request: 2, outcome: "executed" },
+    ]);
+    expect(toggle).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+    Reflect.deleteProperty(navigator, "keyboard");
+  }
 });

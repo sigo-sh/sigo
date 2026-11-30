@@ -1,5 +1,4 @@
-// 工作台快捷键登记表：快捷键只在这里定义。桌面主进程据此建应用菜单并在页面之前截获按键，
-// Web 据此在 capture 阶段匹配；不在表里的按键原样交给终端。
+import { desktopDefaultChords, type DesktopPlatform, type ShortcutId } from "./desktop-defaults.ts";
 
 export {
   DESKTOP_TERMINAL_EXIT,
@@ -11,125 +10,134 @@ export {
   type WebTerminalExit,
 } from "./terminal-focus.ts";
 export { isWebHostKey, matchWebShortcut, webKeyboardHost } from "./web-shortcuts.ts";
+export {
+  DESKTOP_DEFAULTS,
+  desktopDefaultChords,
+  isShortcutId,
+  type DesktopPlatform,
+  type ShortcutId,
+  type ShortcutScope,
+} from "./desktop-defaults.ts";
 
-/** 快捷键所在的应用菜单。`app` 是 macOS 应用菜单（Sigo）。 */
-export type ShortcutMenu = "app" | "view" | "terminal";
+/** 装配到桌面菜单的现有动作。完整默认目录不代表动作已接通。 */
+export const DESKTOP_MENU_ACTIONS = [
+  { id: "settings", label: "设置…", menu: "app" },
+  { id: "command-palette", label: "命令面板", menu: "view" },
+  { id: "toggle-sidebar", label: "收起侧栏", menu: "view" },
+  { id: "next-attention", label: "下一个等你处理", menu: "terminal" },
+  { id: "new-terminal", label: "新建标签终端", menu: "terminal" },
+  { id: "split-right", label: "向右拆分", menu: "terminal" },
+  { id: "split-down", label: "向下拆分", menu: "terminal" },
+  { id: "close-pane", label: "关闭窗格", menu: "terminal" },
+] as const;
 
-export type ShortcutId =
-  | "settings"
-  | "command-palette"
-  | "toggle-sidebar"
-  | "next-attention"
-  | "new-terminal"
-  | "split-right"
-  | "split-down"
-  | "close-pane";
+export type DesktopMenuAction = (typeof DESKTOP_MENU_ACTIONS)[number]["id"];
 
-export interface Shortcut {
-  readonly id: ShortcutId;
-  /** 菜单项与提示里的名字。 */
-  readonly label: string;
-  /** 物理键位（`KeyboardEvent.code`），不随键盘布局和 Shift 变化。 */
-  readonly code: string;
-  /** 加速键里的键名（Electron accelerator 语法）。 */
-  readonly key: string;
-  /** Apple 平台上是否另加 ⇧。 */
-  readonly shift: boolean;
-  readonly menu: ShortcutMenu;
-}
-
-/**
- * 键位表（docs/specs/desktop-workbench-roadmap.md「F0 工作台骨架」）。
- * Apple 平台用 ⌘；其他平台用 Ctrl+Shift，Apple 上带 ⇧ 的再加 Alt——单独的 Ctrl+字母是终端控制字符（Ctrl+J 换行、
- * Ctrl+D EOF、Ctrl+W 删词），不能拿来当快捷键。
- */
-export const SHORTCUTS: readonly Shortcut[] = [
-  { id: "settings", label: "设置…", code: "Comma", key: ",", shift: false, menu: "app" },
-  { id: "command-palette", label: "命令面板", code: "KeyK", key: "K", shift: false, menu: "view" },
-  {
-    id: "toggle-sidebar",
-    label: "收起侧栏",
-    code: "Backslash",
-    key: "\\",
-    shift: false,
-    menu: "view",
-  },
-  {
-    id: "next-attention",
-    label: "下一个等你处理",
-    code: "KeyJ",
-    key: "J",
-    shift: false,
-    menu: "terminal",
-  },
-  { id: "new-terminal", label: "新建终端", code: "KeyT", key: "T", shift: false, menu: "terminal" },
-  { id: "split-right", label: "向右拆分", code: "KeyD", key: "D", shift: false, menu: "terminal" },
-  { id: "split-down", label: "向下拆分", code: "KeyD", key: "D", shift: true, menu: "terminal" },
-  { id: "close-pane", label: "关闭窗格", code: "KeyW", key: "W", shift: false, menu: "terminal" },
-];
-
-/** 按键事件里匹配要用的字段：DOM `KeyboardEvent` 直接可传，Electron 的 `Input` 先换成这个形状。 */
 export interface KeyPress {
   readonly code: string;
   readonly metaKey: boolean;
   readonly ctrlKey: boolean;
   readonly altKey: boolean;
   readonly shiftKey: boolean;
-  /** 输入法组字中的按键不当快捷键。 */
+}
+
+interface DesktopPress extends KeyPress {
+  readonly key: string;
+  /** 宿主校验的无修饰字符。缺失时仅匹配具名键。 */
+  readonly character?: string | undefined;
   readonly isComposing?: boolean;
+  readonly altGraph?: boolean;
 }
 
-export function isShortcutId(value: unknown): value is ShortcutId {
-  return SHORTCUTS.some(({ id }) => id === value);
+const characterNames: Readonly<Record<string, string>> = {
+  Comma: ",",
+  Plus: "+",
+  Minus: "-",
+  Equal: "=",
+};
+
+export function desktopLayoutCharacter(key: string): string | undefined {
+  // 只折叠默认目录使用的 Latin 字母；调用者提供布局字符，Shift 另行匹配。
+  if (/^[A-Z]$/.test(key)) return key.toLowerCase();
+  return Array.from(key).length === 1 ? key : undefined;
 }
 
-export function shortcutById(id: ShortcutId): Shortcut {
-  const shortcut = SHORTCUTS.find((entry) => entry.id === id);
-  if (!shortcut) throw new Error(`Unknown shortcut ${id}.`);
-  return shortcut;
+function characterForBinding(name: string) {
+  return characterNames[name] ?? desktopLayoutCharacter(name);
 }
 
-function modifiers(shortcut: Shortcut, apple: boolean) {
-  return apple
-    ? { meta: true, ctrl: false, alt: false, shift: shortcut.shift }
-    : { meta: false, ctrl: true, alt: shortcut.shift, shift: true };
-}
-
-/** 按下的键对应的登记快捷键；没有登记时为 undefined，调用方应把按键原样交给终端。 */
-export function matchShortcut(press: KeyPress, apple: boolean): ShortcutId | undefined {
-  if (press.isComposing) return undefined;
-  const match = SHORTCUTS.find((shortcut) => {
-    if (shortcut.code !== press.code) return false;
-    const want = modifiers(shortcut, apple);
+function matchesChord(chord: string, press: DesktopPress) {
+  const parts = chord.split("+");
+  const name = parts.pop();
+  if (
+    !name ||
+    press.metaKey !== parts.includes("Meta") ||
+    press.ctrlKey !== parts.includes("Ctrl") ||
+    press.altKey !== parts.includes("Alt") ||
+    press.shiftKey !== parts.includes("Shift")
+  )
+    return false;
+  if (name.startsWith("Numpad"))
     return (
-      press.metaKey === want.meta &&
-      press.ctrlKey === want.ctrl &&
-      press.altKey === want.alt &&
-      press.shiftKey === want.shift
+      (press.code === name && press.key === name.slice(6)) ||
+      (name === "NumpadAdd" && press.code === name && press.key === "+") ||
+      (name === "NumpadSubtract" && press.code === name && press.key === "-")
     );
-  });
-  return match?.id;
+  const character = characterForBinding(name);
+  return character === undefined ? press.key === name : press.character === character;
 }
 
-/** Electron 菜单项的 accelerator。 */
-export function shortcutAccelerator(shortcut: Shortcut, apple: boolean): string {
-  const want = modifiers(shortcut, apple);
+export function resolveDesktopShortcut(
+  press: DesktopPress,
+  platform: DesktopPlatform,
+  available: readonly ShortcutId[],
+): ShortcutId | undefined {
+  if (press.isComposing || press.altGraph || press.key === "Dead" || press.key === "Process")
+    return;
+  const matches = available.filter((id) =>
+    desktopDefaultChords(id, platform).some((chord) => matchesChord(chord, press)),
+  );
+  if (matches.length === 1) return matches[0];
+}
+
+export function desktopShortcutLayoutConfirmed(
+  id: ShortcutId,
+  platform: DesktopPlatform,
+  characters: ReadonlySet<string>,
+): boolean {
+  const chord = desktopDefaultChords(id, platform)[0];
+  const name = chord?.split("+").at(-1);
+  const character = name ? characterForBinding(name) : undefined;
+  return character === undefined || characters.has(character);
+}
+
+export function desktopShortcutLabel(id: ShortcutId, platform: DesktopPlatform): string {
+  const chord = desktopDefaultChords(id, platform)[0];
+  if (!chord) return "";
+  const parts = chord.split("+");
+  const name = parts.pop() ?? "";
+  const key = characterNames[name] ?? (/^[a-z]$/.test(name) ? name.toUpperCase() : name);
+  if (platform !== "macos") return [...parts, key].join("+");
   return [
-    want.meta && "Command",
-    want.ctrl && "Control",
-    want.alt && "Alt",
-    want.shift && "Shift",
-    shortcut.key,
-  ]
-    .filter(Boolean)
-    .join("+");
+    parts.includes("Ctrl") ? "⌃" : "",
+    parts.includes("Alt") ? "⌥" : "",
+    parts.includes("Shift") ? "⇧" : "",
+    parts.includes("Meta") ? "⌘" : "",
+    key,
+  ].join("");
 }
 
-/** 界面提示里的键位文字：Apple 按系统顺序写符号（⇧⌘D），其他平台写 Ctrl+Shift+D。 */
-export function shortcutLabel(shortcut: Shortcut, apple: boolean): string {
-  const want = modifiers(shortcut, apple);
-  if (apple) return `${want.shift ? "⇧" : ""}⌘${shortcut.key}`;
-  return [want.ctrl && "Ctrl", want.alt && "Alt", want.shift && "Shift", shortcut.key]
-    .filter(Boolean)
-    .join("+");
+export function sidebarActionLabel(collapsed: boolean): string {
+  return collapsed ? "展开侧栏" : "收起侧栏";
+}
+
+export const keyboardLayoutUnconfirmed = "当前布局无法确认";
+
+export function desktopShortcutHint(
+  id: ShortcutId,
+  platform: DesktopPlatform,
+  confirmed: boolean,
+): string {
+  const label = desktopShortcutLabel(id, platform);
+  return label && !confirmed ? keyboardLayoutUnconfirmed : label;
 }

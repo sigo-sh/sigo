@@ -23,11 +23,17 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   deviceName: readArgument("--sigo-device-name=") ?? null,
   // macOS 窗口没有系统标题栏（hiddenInset），工作台自己留出红绿灯和拖动区。
   titleBar: process.platform === "darwin" ? "inset" : "native",
-  // 统一键位层：主进程截获登记过的快捷键（含菜单点选）后发来 id，渲染进程按登记表校验再分发。
-  onShortcut: (listener: (id: unknown) => void): (() => void) => {
-    const notify = (_event: unknown, id: unknown) => listener(id);
-    electron.ipcRenderer.on("workbench-shortcut", notify);
-    return () => electron.ipcRenderer.off("workbench-shortcut", notify);
+  // 应用按键由页面处理，原生菜单经 Host 桥同步有效状态并请求动作。
+  shortcuts: {
+    sync: (snapshot: unknown): Promise<void> =>
+      electron.ipcRenderer.invoke("workbench-shortcut-snapshot", snapshot),
+    result: (result: unknown): Promise<void> =>
+      electron.ipcRenderer.invoke("workbench-shortcut-result", result),
+    onCommand: (listener: (command: unknown) => void): (() => void) => {
+      const notify = (_event: unknown, command: unknown) => listener(command);
+      electron.ipcRenderer.on("workbench-shortcut-command", notify);
+      return () => electron.ipcRenderer.off("workbench-shortcut-command", notify);
+    },
   },
   // 终端 Host：向主进程要一条端口，端口随后以 `{sigo: "terminal-host-port"}` 消息投到 window（见上）。
   terminalHost: {

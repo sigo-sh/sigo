@@ -1,3 +1,4 @@
+import { sidebarActionLabel } from "@sigo/keymap";
 import { Link } from "@tanstack/react-router";
 import { PanelLeft, Search, Settings } from "lucide-react";
 import { useState } from "react";
@@ -7,9 +8,9 @@ import { AccountIcon } from "../account/account-chrome.tsx";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { AddPhoneFooterButton } from "../devices/desktop-add-phone.tsx";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
-import { shortcutHint } from "./shortcuts.ts";
+import { shortcutHint, useDesktopShortcutHint } from "./shortcuts.ts";
 
-// 侧栏框架（MainCards 画板 F1）：顶行的收起按钮、底栏三个入口，以及 ⌘\ 收起状态的按设备保存。
+// 侧栏框架（MainCards 画板 F1）：顶行的收起按钮、底栏三个入口，以及收起状态的按设备保存。
 // 桌面和 Web 共用；红绿灯由系统画在侧栏顶行，Web 没有，「添加手机」也只由桌面壳传进来。
 
 const SIDEBAR_COLLAPSED_KEY = "sigo:sidebar-collapsed";
@@ -45,11 +46,14 @@ export function useSidebarCollapsed() {
 
 /** 侧栏顶行右侧的收起按钮；桌面红绿灯由系统画在同一行的左侧。 */
 export function SidebarCollapseButton({ onCollapse }: { onCollapse: () => void }) {
+  const desktop = useDesktopBridge();
+  const hint = useDesktopShortcutHint("toggle-sidebar");
+  const label = sidebarActionLabel(false);
   return (
     <button
       type="button"
-      aria-label="收起侧栏"
-      title="收起侧栏 ⌘\\"
+      aria-label={label}
+      title={desktop && hint ? `${label} ${hint}` : label}
       onClick={onCollapse}
       className="grid size-7 place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
     >
@@ -60,11 +64,14 @@ export function SidebarCollapseButton({ onCollapse }: { onCollapse: () => void }
 
 /** 侧栏收起后出现在标签栏最左侧的展开按钮。 */
 export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
+  const desktop = useDesktopBridge();
+  const hint = useDesktopShortcutHint("toggle-sidebar");
+  const label = sidebarActionLabel(true);
   return (
     <button
       type="button"
-      aria-label="展开侧栏"
-      title="展开侧栏 ⌘\\"
+      aria-label={label}
+      title={desktop && hint ? `${label} ${hint}` : label}
       onClick={onExpand}
       className="grid size-7 flex-none place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
     >
@@ -73,7 +80,7 @@ export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
   );
 }
 
-/** 侧栏顶行下方的「跳转到终端或 Space」：点开 ⌘K 命令面板（MainCards 画板 F3）。 */
+/** 侧栏顶行下方的「跳转到终端或 Space」：点开命令面板（MainCards 画板 F3）。 */
 export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
   const desktop = useDesktopBridge();
   return (

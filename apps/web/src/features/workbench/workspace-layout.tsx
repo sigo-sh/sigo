@@ -478,12 +478,26 @@ function CoreWorkspace({
       });
   }
 
-  useShortcut("new-terminal", () => openCreating("tab"));
-  useShortcut("split-right", () => split("right"));
-  useShortcut("split-down", () => split("down"));
-  useShortcut("close-pane", () => {
-    if (focused && focusedNode?.type === "block") close(focused);
+  const spaceTarget = space && JSON.stringify([environmentId, core.coreId, space.id]);
+  const paneTarget = tab && JSON.stringify([spaceTarget, tab.id, focused]);
+  useShortcut("new-terminal", () => openCreating("tab"), {
+    available: !!spaceTarget,
+    ...(spaceTarget && { target: spaceTarget }),
   });
+  const splitTarget = { available: canSplit, ...(paneTarget && { target: paneTarget }) };
+  useShortcut("split-right", () => split("right"), splitTarget);
+  useShortcut("split-down", () => split("down"), splitTarget);
+  useShortcut(
+    "close-pane",
+    () => {
+      if (!focused || focusedNode?.type !== "block" || !space || !tab) return false;
+      close(focused);
+    },
+    {
+      available: !!space && !!tab && !!focused && focusedNode?.type === "block",
+      ...(paneTarget && { target: paneTarget }),
+    },
+  );
 
   function selectTab(tabId: string) {
     if (!space) return;

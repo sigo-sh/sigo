@@ -92,7 +92,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "service",
         "deviceName",
         "titleBar",
-        "onShortcut",
+        "shortcuts",
         // 终端 Host 端口交接（ADR-0017，SIGO-178）：只要一条 MessagePort，数据不经主进程。
         "terminalHost",
         "account",
@@ -139,25 +139,20 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         ),
       ).toEqual({ x: 16, y: 16 });
 
-      // 应用菜单列出登记表里的全部快捷键。
-      expect(
-        await app.evaluate(({ Menu }) =>
-          (Menu.getApplicationMenu()?.items ?? []).flatMap((top) =>
-            (top.submenu?.items ?? [])
-              .filter((item) => item.accelerator && !item.role)
-              .map((item) => [top.label, item.label, item.accelerator]),
+      // 应用菜单展示当前组合，由页面决定是否消费按键。
+      await expect
+        .poll(() =>
+          app!.evaluate(({ Menu }) =>
+            ["command-palette", "toggle-sidebar"].map((id) => {
+              const item = Menu.getApplicationMenu()?.getMenuItemById(id);
+              return [item?.label, item?.accelerator ?? null];
+            }),
           ),
-        ),
-      ).toEqual([
-        ["Sigo", "设置…", "Command+,"],
-        ["视图", "命令面板", "Command+K"],
-        ["视图", "收起侧栏", "Command+\\"],
-        ["终端", "下一个等你处理", "Command+J"],
-        ["终端", "新建终端", "Command+T"],
-        ["终端", "向右拆分", "Command+D"],
-        ["终端", "向下拆分", "Command+Shift+D"],
-        ["终端", "关闭窗格", "Command+W"],
-      ]);
+        )
+        .toEqual([
+          ["命令面板  ⇧⌘P", null],
+          ["收起侧栏  ⌘B", null],
+        ]);
     }
 
     // 没有配置账号服务：只在本机使用，不显示登录入口。
@@ -190,7 +185,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await page.getByRole("button", { name: "关闭设置" }).click();
     await expect(terminal()).toBeVisible();
 
-    // ⌘\ 收起侧栏；收起后标签栏左侧出现展开按钮，刷新（重启后）保持。
+    // 收起后标签栏左侧出现展开按钮，刷新（重启后）保持。
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
     await sidebar.getByRole("button", { name: "收起侧栏" }).click();
     await expect(sidebar).toBeHidden();
@@ -212,14 +207,14 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(sidebar).toBeHidden();
     await page.getByRole("button", { name: "展开侧栏" }).click();
     await expect(sidebar).toBeVisible();
-    // 终端有焦点时 ⌘\ 也生效（主进程截获）。
+    // 终端有焦点时 ⌘B 也生效。
     await page.getByRole("link", { name: "desktop-probe", exact: true }).click();
     await page.getByRole("region", { name: "终端画面" }).first().focus();
-    await nativeKey(app, "\\", ["meta"]);
+    await nativeKey(app, "B", ["meta"]);
     await expect(sidebar).toBeHidden();
-    await nativeKey(app, "\\", ["meta"]);
+    await nativeKey(app, "B", ["meta"]);
     await expect(sidebar).toBeVisible();
-    // ⌘, 在终端有焦点时也打开设置（主进程菜单拦截）。
+    // ⌘, 在终端有焦点时也打开设置。
     await page.getByRole("region", { name: "终端画面" }).first().focus();
     await nativeKey(app, ",", ["meta"]);
     await expect(page.getByRole("region", { name: "本机 core" })).toContainText(
@@ -495,16 +490,16 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     // 方向键：探针没开应用光标模式，发 CSI A（Host 路径上由 Host 按终端模式编码，SIGO-186）。
     await page.keyboard.press("ArrowUp");
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d031b5b41");
-    // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的 ⌘K 被主进程拦下，不进终端。
+    // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的 ⇧⌘P 被应用消费，不进终端。
     for (const [key, modifiers] of [
       ["Escape", []],
       ["D", ["control"]],
-      // ⌘K 放最后：面板打开后会接走焦点，之后的按键不再进终端。
+      // ⇧⌘P 放最后：面板打开后会接走焦点，之后的按键不再进终端。
       ["J", ["control"]],
-      ["K", ["meta"]],
+      ["P", ["meta", "shift"]],
     ] as const)
       await nativeKey(app, key, [...modifiers]);
-    // 登记的 ⌘K 打开命令面板（终端有焦点时也生效），不会再作为 ^K 进终端。
+    // 登记的 ⇧⌘P 打开命令面板，探针不收到该按键。
     const paletteDialog = page.getByRole("dialog", { name: "命令面板" });
     await expect(paletteDialog).toBeVisible();
     await expect(page.getByRole("option", { name: /新建终端/ })).toContainText("⌘T");

@@ -7,7 +7,6 @@ import {
   DESKTOP_WORKBENCH_HOST,
   DESKTOP_WORKBENCH_SCHEME,
 } from "@sigo/accounts/contract";
-import type { ShortcutId } from "@sigo/keymap";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import type { HandoffPresence } from "@sigo/terminals/contract";
 import {
@@ -31,7 +30,7 @@ import { externalLinkTarget } from "./external-links.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { QuitGuard } from "./quit-guard.ts";
 import { forgetLegacyDeviceKeys, issueRelayGrant, readRelayCredential } from "./relay-account.ts";
-import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts.ts";
+import { createDesktopShortcutMenu, shortcutChannels } from "./shortcuts.ts";
 import { TerminalHostProcess, terminalHostChannels } from "./terminal-host.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
 import { WorkbenchAssets } from "./workbench-assets.ts";
@@ -367,12 +366,15 @@ async function start() {
     return loginItem.set(openAtLogin);
   });
 
-  // 统一键位层：菜单点选和截获的按键都只发给当前工作台窗口；没开窗口时先把它打开。
-  function dispatchShortcut(id: ShortcutId) {
-    if (window) window.view.webContents.send(shortcutChannel, id);
-    else showWindow();
-  }
-  installAppMenu(dispatchShortcut);
+  const shortcutMenu = createDesktopShortcutMenu();
+  ipcMain.handle(shortcutChannels.snapshot, (event, raw: unknown) => {
+    assertWorkbench(event);
+    shortcutMenu.sync(raw);
+  });
+  ipcMain.handle(shortcutChannels.result, (event, raw: unknown) => {
+    assertWorkbench(event);
+    shortcutMenu.result(raw);
+  });
 
   function openWindow() {
     const view = new BrowserWindow({
@@ -407,7 +409,7 @@ async function start() {
       if (target) void shell.openExternal(target).catch(() => undefined);
       return { action: "deny" };
     });
-    interceptShortcuts(view.webContents, dispatchShortcut);
+    shortcutMenu.attach(view);
     view.webContents.on("will-navigate", (event, url) => {
       if (!isWorkbench(url)) event.preventDefault();
     });

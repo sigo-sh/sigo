@@ -12,7 +12,7 @@ import { startLocalEnvironment, type LocalEnvironment } from "./local-environmen
 // F3（SIGO-106）：侧栏搜索框和 ⌘K 打开命令面板；能搜普通 live 终端、上报过 agent 状态的终端和 Space，
 // 动作（新建终端、新建 Space、设置、添加手机）能执行；Web 上 ⌘T 留给浏览器，新建终端走 ⌘K 动作。
 // 期望值来自独立来源：终端名和地址由 hc 启动时给出，Space 直接写 core 的 herdr-app 布局文档。
-// 浏览器打本机工作台（本机主人身份，ADR-0014）跑一遍；桌面只验原生壳能力：终端有焦点时 ⌘K 经 nativeKey
+// 浏览器打本机工作台（本机主人身份，ADR-0014）跑一遍；桌面只验原生壳能力：终端有焦点时 ⇧⌘P 经 nativeKey
 // （主进程 before-input-event）截获，以及桌面独有的 ⌘T 提示。本机页面与桌面一样有「添加手机」（有本机环境连接即有，SIGO-166）。
 
 const hc = process.env.SIGO_TEST_HC;
@@ -285,7 +285,7 @@ test("浏览器：⌘K 命令面板搜终端、Space 并执行动作", async ({ 
   }
 });
 
-test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板 @desktop", async () => {
+test("桌面：侧栏搜索框和终端有焦点时的 ⇧⌘P 打开命令面板 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !hc,
     "需要可运行 Electron 的图形会话及隔离测试用的 hc。",
@@ -312,10 +312,9 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板 @
       timeout: 20_000,
     });
 
-    // 终端有焦点时 ⌘K：主进程先截获，命令面板打开。按键不进终端由 desktop.spec.ts 的探针字节断言守
-    // （⌘K 之后探针 keys 里没有 ^K）；这里没有探针，只验面板。
+    // 终端有焦点时 ⇧⌘P 打开命令面板；探针字节由 desktop.spec.ts 验证。
     await page.getByRole("region", { name: "终端画面" }).first().focus();
-    await nativeKey(app, "K", ["meta"]);
+    await nativeKey(app, "P", ["meta", "shift"]);
     let palette = paletteOf(page);
     await expect(palette).toBeVisible();
     await expect(palette.getByRole("option", { name: /新建终端/ })).toContainText("⌘T");
