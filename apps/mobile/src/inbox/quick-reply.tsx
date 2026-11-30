@@ -4,7 +4,7 @@ import type {
   InboxRequest,
   QuickReplyKey,
 } from "@sigo/terminals/contract";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -20,7 +20,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import { Button, Callout, Icon, MIN_HIT_TARGET, SkeletonList, type IconName } from "../ui/index.ts";
-import { elapsed } from "./inbox-view.ts";
+import type { AccountInboxFeed } from "./account-inbox-feed.ts";
+import { elapsed, isOffline } from "./inbox-view.ts";
 import { KEY_ROWS, keyGlyph, keyLabel } from "./quick-reply-view.ts";
 import { StaleRequestPanel } from "./stale-request.tsx";
 import { useQuickReply } from "./use-quick-reply.ts";
@@ -51,6 +52,7 @@ function menuItems(entry: InboxEntry) {
 
 export function QuickReply({
   service,
+  feed,
   entry,
   request,
   computerName,
@@ -62,6 +64,7 @@ export function QuickReply({
   inline = false,
 }: {
   service: URL;
+  feed: AccountInboxFeed;
   entry: InboxEntry;
   request: InboxRequest;
   computerName: string;
@@ -75,21 +78,35 @@ export function QuickReply({
 }) {
   const colors = useThemeColors();
   const [text, setText] = useState("");
-  const reply = useQuickReply(service, entry.reference, request, onClose);
+  const inboxes = useSyncExternalStore(feed.subscribe, feed.snapshot);
+  const computer = inboxes.find(({ computer }) => computer.id === entry.reference.environmentId);
+  const online = !!computer && !isOffline(computer);
+  function isConnected() {
+    const current = feed
+      .snapshot()
+      .find(({ computer }) => computer.id === entry.reference.environmentId);
+    return !!current && !isOffline(current);
+  }
+  const reply = useQuickReply(service, entry.reference, request, onClose, online, isConnected);
   const { view } = reply;
 
   function choose(action: MenuAction) {
+    if (action !== "space" && !isConnected()) return;
     onClose();
     if (action === "space") onShowInSpaces();
     else onMark(action);
   }
 
-  function sendText() {
-    const value = text.trim();
-    if (value) reply.reply({ kind: "text", text: value }, () => setText(""));
+  function openCheckedTerminal() {
+    if (isConnected()) onOpenTerminal();
   }
 
-  if (view.kind === "stale") {
+  function sendText() {
+    const value = text.trim();
+    if (online && value) reply.reply({ kind: "text", text: value }, () => setText(""));
+  }
+
+  if (online && view.kind === "stale") {
     const stale = (
       <StaleRequestPanel
         stale={view.stale}
@@ -98,7 +115,7 @@ export function QuickReply({
         computerName={computerName}
         cwd={entry.cwd}
         now={now}
-        onOpenTerminal={onOpenTerminal}
+        onOpenTerminal={openCheckedTerminal}
         onBack={onClose}
       />
     );
@@ -113,7 +130,7 @@ export function QuickReply({
     );
   }
 
-  const disabled = view.kind !== "current" || reply.sending;
+  const disabled = !online || view.kind !== "current" || reply.sending;
   const key = (value: QuickReplyKey) => (
     <Pressable
       key={value}
@@ -149,11 +166,18 @@ export function QuickReply({
               {`${computerName} · 等了 ${elapsed(request.blockedAt, now, "long")}`}
             </Text>
           </View>
-          <Button size="small" variant="secondary" onPress={onOpenTerminal}>
+          <Button size="small" variant="secondary" onPress={openCheckedTerminal} disabled={!online}>
             完整终端
           </Button>
         </View>
-        {view.kind === "loading" && (
+        {!online && (
+          <View style={styles.inset}>
+            <Callout tone="warning" alert>
+              {computer?.refused ?? "这台电脑连接已断开，恢复连接后可回复。"}
+            </Callout>
+          </View>
+        )}
+        {online && view.kind === "loading" && (
           <SkeletonList
             count={1}
             accessibilityLabel="正在核对请求"
@@ -161,7 +185,7 @@ export function QuickReply({
             className="px-3"
           />
         )}
-        {view.kind === "failed" && (
+        {online && view.kind === "failed" && (
           <View style={styles.inset}>
             <Callout
               tone="destructive"
@@ -173,7 +197,7 @@ export function QuickReply({
             </Callout>
           </View>
         )}
-        {view.kind === "current" && (
+        {online && view.kind === "current" && (
           <Text
             testID="quick-reply-tail"
             style={[
@@ -250,6 +274,8 @@ export function QuickReply({
             key={item.key}
             testID={`quick-reply-menu-${item.key}`}
             accessibilityRole="button"
+            disabled={!online && item.key !== "space"}
+            accessibilityState={{ disabled: !online && item.key !== "space" }}
             onPress={() => choose(item.key)}
             style={[
               styles.menuRow,

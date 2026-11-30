@@ -49,6 +49,7 @@ export interface RowContext {
   disabled: boolean;
   /** 宽窗口侧栏里高亮的终端（右栏正在看的那个），卡底用 accent 淡底（线 D Q3）。 */
   selected: TerminalReference | undefined;
+  isConnected: (reference: TerminalReference) => boolean;
   onOpen: (entry: InboxEntry) => void;
   /** 直接打开终端，不再向 core 核对请求（核对会把已处理的请求挡在「这项请求已处理」）。 */
   onOpenTerminal: (entry: InboxEntry) => void;
@@ -218,15 +219,18 @@ function EntryRow({
   const unread = !entry.mark.read;
   const kind = kindLabel(entry);
   const ask = entry.group === "attention" ? entry.message : null;
-  const meta = entryMeta(entry, helpers, computer);
-  const time = elapsed(entry.since, context.now, timeStyle);
   const offline = computer?.offline === true;
+  const details = entryMeta(entry, helpers, computer);
+  const meta = offline ? `${STATUS_LABEL[entry.group]} · ${details}` : details;
+  const time = offline ? "" : elapsed(entry.since, context.now, timeStyle);
   const selected =
     context.selected !== undefined && sameTerminalReference(context.selected, entry.reference);
   const actions = offline || context.disabled ? [] : markActions(entry, context);
   const canReply =
     entry.state === "blocked" && entry.request !== null && !offline && !context.disabled;
-  const reply = useCardReply(context.service, entry);
+  const reply = useCardReply(context.service, entry, {
+    canSend: () => context.isConnected(entry.reference),
+  });
   const a11yActions = [
     ...(canReply ? [{ name: "reply", label: "快速回复" }] : []),
     ...actions.map(({ key, label }) => ({ name: key, label })),
@@ -235,7 +239,11 @@ function EntryRow({
     <SwipeActions actions={actions} testID={`${entryTestId(entry)}-swipe`}>
       <SummaryCard
         attention={entry.group === "attention"}
-        leading={<SpaceTile letter={tileLetter(entry)} tone={spaceTileTone(tileName(entry))} />}
+        leading={
+          <View style={offline && styles.dimmed}>
+            <SpaceTile letter={tileLetter(entry)} tone={spaceTileTone(tileName(entry))} />
+          </View>
+        }
         title={
           <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-title">
             {entry.title}
@@ -248,7 +256,6 @@ function EntryRow({
           kind ? <Tag tone={entry.state === "error" ? "destructive" : "warning"}>{kind}</Tag> : null
         }
         meta={meta}
-        dimmed={offline}
         selected={selected}
         disabled={context.disabled || offline}
         testID={entryTestId(entry)}
@@ -256,7 +263,7 @@ function EntryRow({
           entry.title,
           unreadLabel(unread),
           entry.mark.muted ? "已静音" : "",
-          STATUS_LABEL[entry.group],
+          offline ? "" : STATUS_LABEL[entry.group],
           kind ?? "",
           ask ?? "",
           meta,
@@ -269,7 +276,7 @@ function EntryRow({
         }}
         accessibilityActions={a11yActions}
         onAccessibilityAction={({ nativeEvent }) =>
-          nativeEvent.actionName === "reply"
+          canReply && nativeEvent.actionName === "reply"
             ? context.onQuickReply(entry)
             : actions.find(({ key }) => key === nativeEvent.actionName)?.onPress()
         }
@@ -299,24 +306,25 @@ function HelperRow({ entry, context }: { entry: InboxEntry; context: RowContext 
     <Pressable
       testID={entryTestId(entry)}
       accessibilityRole="button"
-      accessibilityLabel={["helper " + entry.title, unreadLabel(unread), STATUS_LABEL[entry.group]]
+      accessibilityLabel={[
+        "helper " + entry.title,
+        unreadLabel(unread),
+        STATUS_LABEL[entry.group],
+        offline ? "离线" : "",
+      ]
         .filter(Boolean)
         .join("，")}
       accessibilityState={{ disabled: context.disabled || offline }}
       disabled={context.disabled || offline}
       onPress={() => context.onOpen(entry)}
-      style={[
-        styles.helper,
-        { marginLeft: insets.nested, borderLeftColor: colors.line },
-        offline && styles.dimmed,
-      ]}
+      style={[styles.helper, { marginLeft: insets.nested, borderLeftColor: colors.line }]}
     >
       <StatusDot status={entry.group} size="sm" />
       <UnreadTitle unread={unread} numberOfLines={1} className="min-w-0 flex-1 text-body">
         {entry.title}
       </UnreadTitle>
       <Text className="shrink text-label text-fg-subtle">
-        {elapsed(entry.since, context.now, timeStyle)}
+        {offline ? STATUS_LABEL[entry.group] : elapsed(entry.since, context.now, timeStyle)}
       </Text>
     </Pressable>
   );
@@ -342,16 +350,22 @@ export function GroupSection({
   return (
     <View accessibilityLabel={`${label} ${section.rows.length} 项`} testID={testID}>
       <ListSectionHeader label={label} count={section.rows.length} />
-      <View>
-        {section.rows.map(({ entry, helpers }) => (
-          <View key={entryKey(entry)}>
-            <EntryRow entry={entry} helpers={helpers.length} context={context} />
-            {helpers.map((helper) => (
-              <HelperRow key={entryKey(helper)} entry={helper} context={context} />
-            ))}
-          </View>
-        ))}
-      </View>
+      <InboxRows rows={section.rows} context={context} />
+    </View>
+  );
+}
+
+export function InboxRows({ rows, context }: { rows: InboxSection["rows"]; context: RowContext }) {
+  return (
+    <View>
+      {rows.map(({ entry, helpers }) => (
+        <View key={entryKey(entry)}>
+          <EntryRow entry={entry} helpers={helpers.length} context={context} />
+          {helpers.map((helper) => (
+            <HelperRow key={entryKey(helper)} entry={helper} context={context} />
+          ))}
+        </View>
+      ))}
     </View>
   );
 }

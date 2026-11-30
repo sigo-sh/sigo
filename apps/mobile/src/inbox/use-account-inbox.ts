@@ -65,5 +65,5 @@ export function useAccountInbox(
     if (reconcileKey === undefined) return;
     void clearStalePresented(service, feed.snapshot()).catch(() => undefined);
   }, [service, feed, reconcileKey]);
-  return { inboxes, retry: (environmentId: string) => feed.retry(environmentId) };
+  return { feed, inboxes, retry: (environmentId: string) => feed.retry(environmentId) };
 }

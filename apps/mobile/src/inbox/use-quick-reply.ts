@@ -28,22 +28,31 @@ export function useQuickReply(
   reference: TerminalReference,
   request: InboxRequest,
   onAnswered: () => void,
+  online: boolean,
+  isConnected: () => boolean,
 ) {
   const connection = relayConnectionFor(service, reference.environmentId);
   const preview = useQuery({
     queryKey: ["inbox-preview", connection.id, request],
     queryFn: ({ signal }) => previewInboxRequest(connection, request, signal),
+    enabled: online,
     retry: false,
     gcTime: 0,
   });
   const [stale, setStale] = useState<StaleRequest>();
   const send = useMutation({
+    networkMode: "always",
+    retry: false,
     mutationFn: (input: QuickReplyInput) =>
-      replyInboxRequest(connection, request, input, AbortSignal.timeout(REPLY_TIMEOUT_MS)),
+      isConnected()
+        ? replyInboxRequest(connection, request, input, AbortSignal.timeout(REPLY_TIMEOUT_MS))
+        : Promise.resolve(undefined),
     onSuccess: (result) => {
+      if (!result) return;
       if (result.status !== "sent") setStale(result);
-      else if (result.agent?.state === "blocked") void preview.refetch();
-      else onAnswered();
+      else if (result.agent?.state === "blocked") {
+        if (isConnected()) void preview.refetch();
+      } else onAnswered();
     },
   });
 
@@ -60,8 +69,12 @@ export function useQuickReply(
     reload: () => void preview.refetch(),
     /** 回复即接管：发送时由这台设备隐式取得输入权，不弹确认。 */
     reply: (input: QuickReplyInput, onSent?: () => void) => {
-      if (send.isPending) return;
-      send.mutate(input, { onSuccess: () => onSent?.() });
+      if (!isConnected() || send.isPending) return;
+      send.mutate(input, {
+        onSuccess: (result) => {
+          if (result) onSent?.();
+        },
+      });
     },
   };
 }

@@ -3,7 +3,7 @@
 # 状态 · 机器离线（IOSStateOffline）
 
 - 源码：[IOSStateOffline.dc.html](../IOSStateOffline.dc.html)
-- 源码哈希：`sha256:7c00080a0896bf46`
+- 源码哈希：`sha256:8e2f8d6c65ea8cc7`
 - 页面标题：Sigo iOS 机器离线
 - 分组：iOS 状态
 - 预览尺寸：390 × 844
@@ -47,7 +47,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - h1 “Inbox”
 - div role=“status”
   - “vps-tokyo 连不上”
-  - “3 分钟前失联。那台机器上的 agent 照常运行，恢复后这里自动更新。”
+  - “3 分钟前最后在线。恢复连接后，Inbox 会自动更新。”
   - button type=“button” “重试”
 - section
   - “等你处理”
@@ -61,12 +61,10 @@ manifest 记录（`docs/design/manifest.json`）：
 - section
   - “vps-tokyo · 失联前的状态”
   - 逐项 `{{offline}}` 为 `a`
-    - a
-      - “S”
-      - “{{a.title}}”
-      - “{{a.time}}”
-      - “{{a.meta}}”
-  - p “点开能看到失联前的最后画面，恢复连接前不能输入。”
+    - “S”
+    - “{{a.title}}”
+    - “{{a.meta}}”
+  - p “恢复连接后可打开终端并操作。”
 - nav aria-label=“主导航”
   - a aria-current=“page”
     - svg
@@ -81,7 +79,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 - “Inbox”
 - “vps-tokyo 连不上”
-- “3 分钟前失联。那台机器上的 agent 照常运行，恢复后这里自动更新。”
+- “3 分钟前最后在线。恢复连接后，Inbox 会自动更新。”
 - “重试”
 - “等你处理”
 - “1”
@@ -92,7 +90,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “sigo · sigo-13 · MacBook Pro”
 - “vps-tokyo · 失联前的状态”
 - “S”
-- “点开能看到失联前的最后画面，恢复连接前不能输入。”
+- “恢复连接后可打开终端并操作。”
 - “主导航”
 - “Spaces”
 

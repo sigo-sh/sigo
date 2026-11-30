@@ -85,9 +85,9 @@ export function HomeTabs({
   onOpenAccount: () => void;
   onExpired: () => void;
 }) {
-  const { computers, readAt } = useComputers(service, onExpired);
+  const { computers, readAt, retry: refreshComputers } = useComputers(service, onExpired);
   useLiveActivitySync(service);
-  const { inboxes, retry } = useAccountInbox(service, computers?.environments, active);
+  const { feed, inboxes, retry } = useAccountInbox(service, computers?.environments, active);
   usePushPreferenceSync(service, inboxes);
   const attention = accountInboxView(inboxes, { kind: "all" }).attention;
   /** 设置页盖在两个标签上；标签保持挂载，关掉后筛选和展开状态还在。 */
@@ -100,7 +100,11 @@ export function HomeTabs({
       key={JSON.stringify(verification ?? null)}
       service={service}
       inboxes={inboxes}
-      onRetry={retry}
+      feed={feed}
+      onRetry={(id) => {
+        refreshComputers();
+        retry(id);
+      }}
       initialVerification={verification}
       selected={selected}
       onInlineReply={onInlineReply}

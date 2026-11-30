@@ -21,12 +21,13 @@ export type ComputerFilter = { kind: "all" } | { kind: "computer"; id: string };
 /** 一台电脑的降级说明：没有任何已上报终端，列出 live 终端供直接打开。 */
 export interface DegradedComputer {
   computer: AccountComputer;
-  offline: boolean;
   terminals: InboxTerminal[];
 }
 
 export interface AccountInboxView {
   sections: InboxSection[];
+  offline: OfflineInbox[];
+  unreachable: ComputerInbox[];
   /** 稍后提醒中的条目：不进分组，收在折叠行里；到点后环境把它放回未读。 */
   snoozed: InboxEntry[];
   /** 条目所属电脑：名字与是否离线（离线时条目保留、标为离线）。 */
@@ -42,8 +43,42 @@ export interface AccountInboxView {
   handoff: { handoff: Handoff; computer: AccountComputer } | undefined;
 }
 
-export function isOffline({ computer, connected }: ComputerInbox): boolean {
-  return !computer.online || !connected;
+interface OfflineInbox {
+  computer: AccountComputer;
+  rows: InboxSection["rows"];
+  snoozed: InboxSection["rows"];
+}
+
+export function isOffline({ computer, connected, refused }: ComputerInbox): boolean {
+  return !computer.online || !connected || !!refused;
+}
+
+export function connectionMessage(
+  { computer, inbox, disconnectedAt }: ComputerInbox,
+  now: number,
+): string {
+  const seen = !computer.online && computer.lastSeenAt ? computer.lastSeenAt.getTime() : null;
+  const since = elapsed(seen ?? disconnectedAt ?? null, now, "long");
+  const activity = seen !== null ? "最后在线" : "连接断开";
+  const time = since === "刚刚" ? `刚刚${activity}。` : since ? `${since}前${activity}。` : "";
+  const snapshot = !inbox
+    ? "暂无失联前的 Inbox 状态。"
+    : inbox.entries.length === 0
+      ? "这台电脑失联前没有上报的 agent 状态。"
+      : "";
+  return `${time}${snapshot}恢复连接后，Inbox 会自动更新。`;
+}
+
+function offlineInbox({ computer, inbox }: ComputerInbox): OfflineInbox[] {
+  const { entries, snoozed } = partitionSnoozed(inbox?.entries ?? []);
+  if (!entries.length && !snoozed.length) return [];
+  return [
+    {
+      computer,
+      rows: arrangeInbox(entries).flatMap(({ rows }) => rows),
+      snoozed: snoozed.map((entry) => ({ entry, helpers: [] })),
+    },
+  ];
 }
 
 export function accountInboxView(
@@ -53,7 +88,8 @@ export function accountInboxView(
   const computers = new Map<string, { name: string; offline: boolean }>();
   for (const inbox of inboxes)
     computers.set(inbox.computer.id, { name: inbox.computer.name, offline: isOffline(inbox) });
-  const attention = inboxes
+  const connected = inboxes.filter((inbox) => !isOffline(inbox));
+  const attention = connected
     .flatMap(({ inbox }) => inbox?.entries ?? [])
     .filter(
       ({ group, mark }) => group === "attention" && !mark.muted && mark.snoozedUntil === null,
@@ -61,21 +97,31 @@ export function accountInboxView(
   const shown = inboxes.filter(
     ({ computer }) => filter.kind === "all" || computer.id === filter.id,
   );
-  const { entries, snoozed } = partitionSnoozed(shown.flatMap(({ inbox }) => inbox?.entries ?? []));
+  const { entries, snoozed } = partitionSnoozed(
+    shown.flatMap((inbox) => (isOffline(inbox) ? [] : (inbox.inbox?.entries ?? []))),
+  );
+  const disconnected = shown.filter((inbox) => !inbox.refused && isOffline(inbox));
   return {
     sections: arrangeInbox(entries),
+    offline: disconnected.flatMap(offlineInbox),
+    unreachable: disconnected.filter(
+      ({ computer, inbox, disconnectedAt }) =>
+        !computer.online || !!inbox || disconnectedAt != null,
+    ),
     snoozed,
     computers,
     degraded: shown.flatMap((inbox) =>
-      inbox.inbox?.fallback
-        ? [{ computer: inbox.computer, offline: isOffline(inbox), terminals: inbox.inbox.fallback }]
+      !isOffline(inbox) && inbox.inbox?.fallback
+        ? [{ computer: inbox.computer, terminals: inbox.inbox.fallback }]
         : [],
     ),
     refused: shown.flatMap(({ computer, refused }) =>
       refused ? [{ computer, reason: refused }] : [],
     ),
-    loading: shown.filter(({ computer, inbox, refused }) => computer.online && !inbox && !refused)
-      .length,
+    loading: shown.filter(
+      ({ computer, inbox, refused, disconnectedAt }) =>
+        computer.online && !inbox && !refused && disconnectedAt == null,
+    ).length,
     attention,
     handoff: latestHandoff(shown),
   };

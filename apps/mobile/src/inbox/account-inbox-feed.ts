@@ -8,6 +8,7 @@ export interface AccountComputer {
   id: string;
   name: string;
   online: boolean;
+  lastSeenAt?: Date | null;
 }
 
 /**
@@ -18,6 +19,8 @@ export interface ComputerInbox {
   computer: AccountComputer;
   inbox: TerminalInbox | undefined;
   connected: boolean;
+  /** 本机实际观察到 Inbox 流断开的时间；主动暂停不计。 */
+  disconnectedAt?: number | null;
   /** 电脑拒绝这台手机（不在账号里、已撤销、需批准被拒）：不再自动重连，界面显示原因。 */
   refused: string | undefined;
 }
@@ -94,10 +97,11 @@ export class AccountInboxFeed {
     if (
       this.#suspended ||
       !subscription ||
-      subscription.controller ||
+      subscription.state.connected ||
       !subscription.state.computer.online
     )
       return;
+    subscription.controller?.abort();
     subscription.state = { ...subscription.state, refused: undefined };
     this.#start(environmentId, subscription);
     this.#publish();
@@ -142,18 +146,26 @@ export class AccountInboxFeed {
       try {
         for await (const inbox of this.#follow(environmentId, signal)) {
           if (signal.aborted) return;
-          this.#update(subscription, { inbox, connected: true, refused: undefined });
+          this.#update(subscription, {
+            inbox,
+            connected: true,
+            disconnectedAt: null,
+            refused: undefined,
+          });
         }
       } catch (error) {
         if (signal.aborted) return;
         refused = this.#refusalOf(error);
       }
       if (signal.aborted) return;
-      this.#update(subscription, { connected: false, refused });
-      if (refused) {
-        subscription.controller = undefined;
-        return;
-      }
+      if (refused) subscription.controller = undefined;
+      this.#update(subscription, {
+        connected: false,
+        disconnectedAt: subscription.state.disconnectedAt ?? Date.now(),
+        refused,
+        ...(refused && { inbox: undefined }),
+      });
+      if (refused || signal.aborted) return;
       await pause(this.#retryMs, signal);
     }
   }
