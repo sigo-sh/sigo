@@ -9,12 +9,13 @@ import {
 import {
   queryOptions,
   replaceEqualDeep,
+  skipToken,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { HTTPError } from "ky";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import { workbenchProof, type EnvironmentClient } from "../environment/environment-api.ts";
 
@@ -134,6 +135,16 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
 const LIVE_RETRY_MIN_MS = 500;
 const LIVE_RETRY_MAX_MS = 10_000;
 
+function layoutLiveKey(client: EnvironmentClient | undefined, coreId: string) {
+  return ["layout-live", client?.target.environmentId ?? "", coreId] as const;
+}
+
+export function useLayoutPushAvailable(client: EnvironmentClient | undefined, coreId: string) {
+  return (
+    useQuery<boolean>({ queryKey: layoutLiveKey(client, coreId), queryFn: skipToken }).data === true
+  );
+}
+
 /**
  * 订阅这台电脑上一个 core 的布局变化（SIGO-196）：先收到当前快照，之后外部客户端或另一端写入时
  * 即时写进布局缓存，不用等轮询。断线后自动重连并补读最新文档；旧版 Companion 没有这条路由回 404，
@@ -147,10 +158,12 @@ export function useLayoutLive(
 ) {
   const queryClient = useQueryClient();
   /** 收到过至少一条推送快照：页面用它判断推送真的接上了（测试和折叠状态排查可见）。 */
-  const [live, setLive] = useState(false);
+  const live = useLayoutPushAvailable(client, coreId);
   useEffect(() => {
     if (!client || !coreId || !enabled) return;
     const queryKey = ["layout", client.target.environmentId, coreId] as const;
+    const setLive = (value: boolean) =>
+      queryClient.setQueryData(layoutLiveKey(client, coreId), value);
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
@@ -211,6 +224,7 @@ export function useLayoutLive(
     void connect();
     return () => {
       controller.abort();
+      setLive(false);
       if (timer) clearTimeout(timer);
     };
   }, [client, coreId, enabled, queryClient]);

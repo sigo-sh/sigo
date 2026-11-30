@@ -271,6 +271,17 @@ export function TerminalObserver({
           role="region"
           aria-label="终端画面"
           tabIndex={0}
+          onClick={(event) => {
+            // 适配后的画布可能比视口小。鼠标点到留白时也把输入交给终端，键盘聚焦视口仍可滚动回看。
+            const target = event.target;
+            if (
+              event.detail > 0 &&
+              document.activeElement === event.currentTarget &&
+              target instanceof Element &&
+              !target.closest("[data-terminal-view]")
+            )
+              connection.current?.terminal?.focus();
+          }}
           onKeyDownCapture={(event) => {
             // 输入法占用的按键不退回视口。Safari 取消组合的 Esc 晚于 compositionend 到达，isComposing 已是 false，
             // 视图的组合状态此时也已结束，只剩 keyCode 229 可认（与视图输入层的判断一致）。

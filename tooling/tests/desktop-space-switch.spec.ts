@@ -201,6 +201,14 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
         );
       }
       if (sameSpace && api) {
+        // 初始 A 也可能已保存逆向表面；改变真实窗宽使其失效，才能覆盖冷准备中的取消。
+        const beforeResize = await page.evaluate(() => innerWidth);
+        await app.evaluate(({ BrowserWindow }) => {
+          const win = BrowserWindow.getAllWindows()[0]!;
+          const [width, height] = win.getContentSize();
+          win.setContentSize(width! - 12, height!);
+        });
+        await expect.poll(() => page.evaluate(() => innerWidth)).not.toBe(beforeResize);
         const a = page.getByRole("tab", { name: "AAAA-tab", exact: true });
         await page.evaluate(() => Reflect.set(window, "holdHotReceipt", true));
         await a.press("Enter");

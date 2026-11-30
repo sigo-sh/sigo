@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { flushSync } from "react-dom";
 
-import { retainShownScene, takeCachedScene } from "./scene-cache.ts";
+import { rememberOutgoingScene, retainShownScene, takeCachedScene } from "./scene-cache.ts";
 import { prepareScene, publishCanvas, releaseSceneCanvas as release } from "./scene-canvas.ts";
 import { bindSceneInput } from "./scene-input.ts";
 import { SceneBudgetExceeded, sceneBudgetMessage, sceneYieldEvent } from "./scene-resources.ts";
@@ -30,9 +30,11 @@ export function useScenePublication(
   request: SceneRequest | undefined,
   tabId: string | undefined,
   expected: number,
+  displayedExpected: number,
   focused: string | undefined,
   layoutVersion: unknown,
 ) {
+  const sourceCount = useEffectEvent(() => displayedExpected);
   const surface = useRef<HTMLCanvasElement | undefined>(undefined);
   useEffect(() => {
     const clear = () => {
@@ -168,6 +170,8 @@ export function useScenePublication(
           if (focused) focusScene(panel);
           flushSync(() => handoff.allowControl(ticket));
         } else {
+          // 保存旧标签与准备目标并行，旧标签的 Worker 或内存不足都不能阻塞这次导航。
+          void rememberOutgoingScene(ticket, sourceCount(), sampling.signal);
           handoff.prepare(ticket);
         }
       }

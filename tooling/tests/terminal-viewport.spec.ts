@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
+import { takeControlSchema } from "@sigo/terminals/contract";
 
 import { installApiProbe } from "./api-probe.ts";
 import { captureScreen, readProbe, startCore } from "./core-fixture.ts";
@@ -109,22 +110,34 @@ test("查看大画面默认完整适配，原字号只改变本地显示，不�
     await expect(page.getByRole("button", { name: "原字号", exact: true })).toBeVisible();
     const output = page.getByRole("region", { name: "终端画面" });
     const read = () => (core?.monitor ? readProbe(core.monitor) : core!.probe());
+    const latest = (await otherProbe.requests("/api/terminal/control")).at(-1);
+    const { grid } = takeControlSchema.parse(latest?.body);
+    await expect.poll(async () => (await read()).grid).toEqual([grid.cols, grid.rows]);
+    await expect(page.locator("[data-slot=pane-grid]")).toHaveText(`${grid.cols}×${grid.rows}`);
     const before = await read();
     const mutations = async () =>
       (await probe.requests()).filter(
         ({ path }) => path === "/api/terminal/control" || path === "/api/terminal/input",
       );
     const requests = await mutations();
+    // 新网格的 Host 帧与浏览器排版分别提交；同一次布局读取必须同时满足两轴完整适配。
     await expect
-      .poll(() => output.evaluate((element) => element.scrollWidth - element.clientWidth))
-      .toBe(0);
-    const [viewportBox, canvasBox] = await Promise.all([
-      output.boundingBox(),
-      output.locator("canvas").boundingBox(),
-    ]);
-    if (!viewportBox || !canvasBox) throw new Error("终端画面没有布局。");
-    expect(canvasBox.height).toBeLessThanOrEqual(viewportBox.height);
-    expect(canvasBox.width).toBeLessThanOrEqual(viewportBox.width);
+      .poll(() =>
+        output.evaluate((viewport) => {
+          const canvas = viewport.querySelector("canvas");
+          const picture = canvas?.getBoundingClientRect();
+          const bounds = viewport.getBoundingClientRect();
+          return (
+            !!picture &&
+            picture.height > 0 &&
+            picture.width > 0 &&
+            picture.height <= bounds.height &&
+            picture.width <= bounds.width &&
+            viewport.scrollWidth === viewport.clientWidth
+          );
+        }),
+      )
+      .toBe(true);
     await page.getByRole("button", { name: "原字号", exact: true }).click();
     await expect
       .poll(() => output.evaluate((element) => element.scrollWidth - element.clientWidth))

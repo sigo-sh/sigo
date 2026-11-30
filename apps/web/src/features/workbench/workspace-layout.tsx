@@ -21,7 +21,7 @@ import { useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
 import { captureFocus, returnFocus } from "./focus-return.ts";
 import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
-import { useLayout } from "./layout-api.ts";
+import { useLayout, useLayoutPushAvailable } from "./layout-api.ts";
 import { layoutReadable, showsLayoutError } from "./layout-status.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
 import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
@@ -202,7 +202,11 @@ function CoreWorkspace({
       ? space?.tabs.find(({ root }) => containsPane(root, requestedPane))
       : undefined) ??
     space?.tabs[0];
-  const disabled = !layout.data || layout.isError || edit.isPending;
+  const pushAvailable = useLayoutPushAvailable(client, core.coreId);
+  // 查询传输失败时，已收到快照的活动推送仍有权更新布局；权限、协议错误继续阻止交接。
+  const layoutUnavailable =
+    layout.isError && !(layout.data && pushAvailable && layout.error instanceof TypeError);
+  const disabled = !layout.data || layoutUnavailable || edit.isPending;
   const expanded =
     tab && expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : undefined;
   // 没点过任何窗格时，焦点落在第一个窗格。
@@ -269,14 +273,14 @@ function CoreWorkspace({
   useLayoutEffect(() => {
     if (!scene || !request || !scene.isCurrent(request)) return;
     if (overBudget) scene.fail(request, sceneBudgetMessage);
-    else if (coreLink.lost || layout.isError)
+    else if (coreLink.lost || layoutUnavailable)
       scene.fail(request, "工作台连接中断，请重新连接后重试。");
-    else if (layout.isSuccess && (!wanted || (request.tabId && !wantedTab)))
+    else if (layout.data && (!wanted || (request.tabId && !wantedTab)))
       scene.fail(request, "目标 Space 或标签已删除，请重试。");
   }, [
     coreLink.lost,
-    layout.isError,
-    layout.isSuccess,
+    layoutUnavailable,
+    layout.data,
     overBudget,
     request,
     scene,
@@ -312,6 +316,7 @@ function CoreWorkspace({
     request,
     wantedTab?.id ?? (wanted?.tabs.length === 0 ? "" : undefined),
     wantedTab ? paneTerminals(wantedExpanded || wantedTab.root).length : 0,
+    tab ? paneTerminals((expanded && findPane(tab.root, expanded)) || tab.root).length : 0,
     sceneFocus,
     layout.data?.version,
   );
@@ -617,7 +622,7 @@ function CoreWorkspace({
         </p>
       )}
       {showsLayoutError({
-        isError: layout.isError,
+        isError: layoutUnavailable,
         coreLost: coreLink.lost,
         machine: core.machine,
       }) && (
@@ -690,7 +695,7 @@ function CoreWorkspace({
                 retainCanvas &&
                 pageVisible &&
                 !coreLink.lost &&
-                !layout.isError
+                !layoutUnavailable
               }
               cacheKey={
                 scene?.cacheEnabled

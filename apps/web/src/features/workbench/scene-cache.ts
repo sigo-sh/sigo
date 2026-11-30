@@ -1,7 +1,7 @@
 import { watchDevicePixelRatio } from "@sigo/terminal-renderer/client";
 
-import { releaseSceneCanvas, type prepareScene } from "./scene-canvas.ts";
-import { fitsSceneAllocation } from "./scene-resources.ts";
+import { releaseSceneCanvas, prepareScene } from "./scene-canvas.ts";
+import { fitsSceneAllocation, forgetSceneBuffer } from "./scene-resources.ts";
 import type { SceneRequest } from "./space-switch.ts";
 
 type Prepared = NonNullable<Awaited<ReturnType<typeof prepareScene>>>;
@@ -68,7 +68,11 @@ export function discardCachedScene(panel: HTMLElement) {
 }
 
 /** 只由最终尺寸已整组显示、接管确认完成的调用点移交；没有第二张持久的整窗拷贝。 */
-export function retainShownScene(panel: HTMLElement, scene: Saved["scene"], request: SceneRequest) {
+export function retainShownScene(
+  panel: HTMLElement,
+  scene: Saved["scene"],
+  request: Pick<SceneRequest, "scope" | "from" | "fromTabId">,
+) {
   // 有已归零的 backing 时，整标签账本沿用上次开销，不能在这种标签里再挂一张未核算的表面。
   if (
     panel.hidden ||
@@ -83,6 +87,7 @@ export function retainShownScene(panel: HTMLElement, scene: Saved["scene"], requ
   buffer.className = "";
   buffer.hidden = true;
   panel.append(buffer);
+  forgetSceneBuffer(buffer);
   const discard = () => discardCachedScene(panel);
   const changed = new AbortController();
   document.fonts.addEventListener("loading", discard, { signal: changed.signal });
@@ -100,6 +105,37 @@ export function retainShownScene(panel: HTMLElement, scene: Saved["scene"], requ
     },
   });
   return true;
+}
+
+/** 首次离开同 Space 的标签时，利用仍可见的真实控制回执，为反向切换保留原尺寸表面。 */
+export async function rememberOutgoingScene(
+  request: SceneRequest,
+  expected: number,
+  signal: AbortSignal,
+) {
+  if (request.from !== request.target || !request.fromTabId || !expected) return;
+  const panel = document.querySelector<HTMLElement>(
+    `.workspace-tree[data-scene-space="${CSS.escape(request.from)}"][data-scene-tab="${CSS.escape(request.fromTabId)}"]:not([hidden])`,
+  );
+  if (!panel?.dataset.sceneKey || saved.has(panel)) return;
+  let prepared: Prepared | undefined;
+  try {
+    prepared = await prepareScene(panel, expected, true, signal);
+    if (!prepared || signal.aborted || panel.hidden || !prepared.valid() || !prepared.matchesGrid())
+      return;
+    if (
+      retainShownScene(panel, prepared, {
+        scope: request.scope,
+        from: request.target,
+        fromTabId: request.tabId,
+      })
+    )
+      prepared = undefined;
+  } catch {
+    // 来源表面仅用于下次返回；本次目标仍须独立完成校尺和逐帧确认。
+  } finally {
+    releaseSceneCanvas(prepared?.buffer);
+  }
 }
 
 export function takeCachedScene(panel: HTMLElement, request: SceneRequest) {

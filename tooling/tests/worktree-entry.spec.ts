@@ -269,7 +269,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
         "herdr.tab": created!.tabs[0]!.id,
       });
     }
-    expect(await row(page, created!.id).getAttribute("aria-pressed")).toBe("true");
+    await expect(row(page, created!.id)).toHaveAttribute("aria-pressed", "true");
     // 侧栏按既定规则归组：新建的关联工作树 Space 缩进在第一个主检出 Space 下。
     await expect(row(page, created!.id)).toHaveAttribute("data-nested", "true", {
       timeout: 20_000,

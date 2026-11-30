@@ -62,7 +62,11 @@ async function measureSwitch(page: Page, { name, probePrefix }: (typeof tabsUnde
           }
           async function tick() {
             frames += 1;
-            const cards = [...document.querySelectorAll('[data-slot="pane-card"]')].filter((card) =>
+            const cards = [
+              ...document.querySelectorAll(
+                '.workspace-tree:not([hidden]):not([data-preparing]) [data-slot="pane-card"]',
+              ),
+            ].filter((card) =>
               card.querySelector('[data-slot="pane-title"]')?.textContent?.startsWith(`${target}-`),
             );
             const ready =
@@ -78,7 +82,31 @@ async function measureSwitch(page: Page, { name, probePrefix }: (typeof tabsUnde
       (element as HTMLElement).click();
     });
   }, probePrefix);
-  return ready;
+  const published = await ready;
+  // 两次独立热返之间等前一次真实接管完成；耗时和帧数只计本次点击到目标可见。
+  await expect(page.locator(".workbench-scene-canvas"))
+    .toHaveCount(0)
+    .catch(async (error: unknown) => {
+      // finally 会关闭环境，届时 Playwright 的错误快照已无法区分真实失权与测试退出。
+      console.info(
+        "交接未完成",
+        name,
+        await page.evaluate(() => ({
+          visible: document.visibilityState,
+          focused: document.hasFocus(),
+          selected: document.querySelector("[role=tab][aria-selected=true]")?.textContent,
+          alerts: [...document.querySelectorAll(".workbench-panes [role=alert]")].map(
+            (el) => el.textContent,
+          ),
+          grids: [
+            ...document.querySelectorAll(".workspace-tree:not([hidden]) [data-slot=pane-grid]"),
+          ].map((el) => el.textContent),
+          phases: Reflect.get(window, "switchPhases"),
+        })),
+      );
+      throw error;
+    });
+  return published;
 }
 
 test("本机工作台切回四窗格标签时复用查看流，各窗格仍能输入 @terminal-tab-switch", async ({
@@ -105,6 +133,13 @@ test("本机工作台切回四窗格标签时复用查看流，各窗格仍能�
     expect(layout.result).toEqual({ version: version + 1 });
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await local.signIn(page);
+    await page.addInitScript(() => {
+      const phases: unknown[] = [];
+      Reflect.set(window, "switchPhases", phases);
+      document.addEventListener("sigo:test:scene-timing", (event) => {
+        if (event instanceof CustomEvent) phases.push(event.detail);
+      });
+    });
     const screen = await captureScreen(page);
     let opens = 0;
     page.on("request", (request) => {
@@ -233,6 +268,10 @@ test("经中继连续查看 30 个标签时后台有界，最近标签可复用 
     await page.getByRole("region", { name: "终端画面" }).click();
     await page.keyboard.type("R");
     await expect.poll(async () => (await core.probe()).keys).toBe("52");
+    // 回切时画布外的边距也属于终端；点击后立即键入，不等接管回执。
+    await page.getByRole("region", { name: "终端画面" }).click({ position: { x: 3, y: 3 } });
+    await page.keyboard.type("S");
+    await expect.poll(async () => (await core.probe()).keys).toBe("5253");
   } finally {
     await cleanUp(
       () => linked?.dispose(),
