@@ -19,12 +19,12 @@ export class InboxConnectionChanged extends Error {}
 export interface EnvironmentConnection {
   /** 连接身份：服务与环境 id；用于设备钥的存储键。 */
   readonly id: string;
-  post(
+  post: (
     path: string,
     body: object,
     signal: AbortSignal,
     beforeSend?: () => void,
-  ): Promise<EnvironmentReply>;
+  ) => Promise<EnvironmentReply>;
   /** 本设备在这台环境上的签名钥。 */
   device(): Promise<DeviceSigner | undefined>;
   /**

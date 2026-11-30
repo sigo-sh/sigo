@@ -78,9 +78,14 @@ describe("Inbox 写入只在发起时的连接上发送", () => {
           if (during === "401 后重新接入") reconnect();
         },
       };
-      const result = run(environment, () => connection === started);
-      if (during === "同一连接上的 401 重试") await result;
-      else await expect(result).rejects.toBeInstanceOf(InboxConnectionChanged);
+      const completed = await run(environment, () => connection === started).then(
+        () => true,
+        (error: unknown) => {
+          if (error instanceof InboxConnectionChanged) return false;
+          throw error;
+        },
+      );
+      expect(completed).toBe(during === "同一连接上的 401 重试");
       expect(dispatched).toEqual(expected);
     });
   }
