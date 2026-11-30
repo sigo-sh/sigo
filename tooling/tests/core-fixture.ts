@@ -723,11 +723,15 @@ export async function startCore(
           const machineTerminal = attached?.machine
             ? attached.machine.terminals.find(({ address }) => address === attached.local)
             : undefined;
-          expect(
+          // 终端不存在时按 core 的方式回 not_found（客户端会跳过；真实 core 不会回一条看起来成功的 attach）。
+          if (
             attached?.machine
-              ? machineTerminal !== undefined
-              : terminals.some(({ address }) => address === params.terminal),
-          ).toBe(true);
+              ? machineTerminal === undefined
+              : !terminals.some(({ address }) => address === params.terminal)
+          ) {
+            fail("not_found");
+            continue;
+          }
           // 经机器转发时远端 core 不理解 resize 通知：回 false、不主动发 RESIZE，观察方自己跟踪尺寸。
           const remote = Boolean(attached?.machine);
           const notifications = remote ? false : params.observe;

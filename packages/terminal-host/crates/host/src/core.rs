@@ -18,6 +18,58 @@ use crate::session::Session;
 const ATTACH_TIMEOUT: Duration = Duration::from_secs(10);
 /// attach 时请 core 在首画前带上的历史行数（只对主屏有效），与 Host 本地保留的行数一致。
 const ATTACH_HISTORY: usize = SCROLLBACK_LINES;
+/// 机器目标不推 RESIZE：轮询 terminal.get 的间隔。
+const POLL_INTERVAL: Duration = Duration::from_millis(500);
+/// 轮询请求的 JSON-RPC id 起点（避开 attach 的 2 与接管通道的 id）。
+const POLL_ID: u64 = 9000;
+
+/// `terminal.attach` 的结果：通道、机器目标在回复里给出的网格（本机为 None，等首个 RESIZE）。
+struct Attached {
+    channel: u32,
+    grid: Option<(u16, u16)>,
+    address: String,
+}
+
+/// 机器目标的网格轮询：下一次请求的时间、请求 id 与在途 id。
+struct Poll {
+    address: String,
+    next: Instant,
+    id: u64,
+    waiting: Option<u64>,
+}
+
+/// 消息的 JSON-RPC id（不是一条回复时为 None）。
+fn jsonrpc_id(message: &[u8]) -> Option<u64> {
+    let value: serde_json::Value = serde_json::from_slice(message).ok()?;
+    if value["jsonrpc"] != "2.0" {
+        return None;
+    }
+    value["id"].as_u64()
+}
+
+/// 机器目标的 terminal.get 回复：行列变了就按新网格重算（随后由 Session 推出尺寸帧）。
+fn apply_poll_reply(session: &Mutex<Session>, message: &[u8]) {
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(message) else {
+        return;
+    };
+    // 真实 core 把终端放在 result.terminal；夹具与部分版本直接放 result。
+    let result = &value["result"];
+    let terminal = if result.get("terminal").is_some() {
+        &result["terminal"]
+    } else {
+        result
+    };
+    let (Some(cols), Some(rows)) = (terminal["cols"].as_u64(), terminal["rows"].as_u64()) else {
+        return;
+    };
+    let (Ok(cols), Ok(rows)) = (u16::try_from(cols), u16::try_from(rows)) else {
+        return;
+    };
+    if cols == 0 || rows == 0 {
+        return;
+    }
+    lock(session).resize(cols, rows, Instant::now());
+}
 
 /// 锁住订阅的 Session；持锁的一方 panic 过也照样用（Session 的状态在每次调用结束时都是完整的）。
 pub fn lock(session: &Mutex<Session>) -> MutexGuard<'_, Session> {
@@ -175,18 +227,31 @@ impl Connection {
         if self.stream.set_read_timeout(Some(ATTACH_TIMEOUT)).is_err() {
             return Outcome::End(End::Lost);
         }
-        match self.hello() {
-            Ok(id) if id == target.core_id => {}
-            Ok(_) => return Outcome::WrongCore,
+        let hello = match self.hello() {
+            Ok(id) => id,
             Err(_) => return Outcome::WrongCore,
+        };
+        // 机器目标：coreId 是远端 core 的永久身份，本机 core 的 hello 不会对上；在本机目录里按
+        // `machines[].id` 找到它，attach 时用 `<机器名>/<地址>` 前缀。
+        let mut address = target.address.clone();
+        if hello != target.core_id {
+            match self.machine_name(&target.core_id) {
+                Ok(Some(name)) => address = format!("{name}/{address}"),
+                _ => return Outcome::WrongCore,
+            }
         }
-        let channel = match self.attach(&target.address) {
-            Ok(Some(channel)) => channel,
+        let attached = match self.attach(&address) {
+            Ok(Some(attached)) => attached,
             Ok(None) => return Outcome::End(End::Unavailable),
             Err(_) => return Outcome::End(End::Lost),
         };
-        control.streaming(&target.address);
-        Outcome::End(self.stream_frames(channel, cancel, session, control))
+        // 机器目标不理解 resize_notifications：attach 回复里带实际行列，直接建差分器；
+        // 之后靠轮询 terminal.get 跟上远端改尺寸。
+        if let Some((cols, rows)) = attached.grid {
+            lock(session).attach(Differ::new(cols, rows), Instant::now());
+        }
+        control.streaming(&address);
+        Outcome::End(self.stream_frames(attached, cancel, session, control))
     }
 
     fn write_frame(&mut self, channel: u32, kind: u8, payload: &[u8]) -> std::io::Result<()> {
@@ -281,9 +346,36 @@ impl Connection {
         }
     }
 
-    /// `terminal.attach`（observe）；返回通道号。终端不在（不存在、已结束、不可用）时返回 None。
-    /// 网格以首个 RESIZE 为准（observe 确认 resize_notifications 后 core 在首画前先发一帧 RESIZE）。
-    fn attach(&mut self, address: &str) -> std::io::Result<Option<u32>> {
+    /// 本机 core 目录里的机器目标名：`terminal.list` 的 `machines[]` 里按永久 id 找。
+    fn machine_name(&mut self, id: &str) -> std::io::Result<Option<String>> {
+        let request = serde_json::json!({
+            "jsonrpc": "2.0", "id": 3, "method": "terminal.list", "params": {},
+        });
+        self.write_frame(0, DATA, request.to_string().as_bytes())?;
+        let (channel, kind, payload) = self.read_frame()?;
+        if channel != 0 || kind != DATA {
+            return Ok(None);
+        }
+        let result = match reply(&payload, 3) {
+            Ok(result) => result,
+            Err(_) => return Ok(None),
+        };
+        let Some(machines) = result["machines"].as_array() else {
+            return Ok(None);
+        };
+        // 同一台机器可能经多个入口发现（旧入口先出现且断线）：只认已连接的那条。
+        Ok(machines
+            .iter()
+            .filter(|machine| machine["id"].as_str() == Some(id))
+            .find(|machine| machine["state"].as_str() == Some("connected"))
+            .and_then(|machine| machine["name"].as_str())
+            .map(str::to_owned))
+    }
+
+    /// `terminal.attach`（observe）；终端不在（不存在、已结束、不可用）时返回 None。
+    /// 本机 core 会按 resize_notifications 在首画前先发一帧 RESIZE；机器目标回 false，
+    /// 此时用回复里的实际行列，之后轮询 terminal.get 更新。
+    fn attach(&mut self, address: &str) -> std::io::Result<Option<Attached>> {
         let request = serde_json::json!({
             "jsonrpc": "2.0", "id": 2, "method": "terminal.attach",
             "params": {
@@ -310,23 +402,44 @@ impl Connection {
             .and_then(|channel| u32::try_from(channel).ok())
             .filter(|channel| *channel >= 1)
             .ok_or_else(invalid)?;
-        if result["resize_notifications"] != true {
-            return Err(invalid());
-        }
         if result["terminal"]["address"].as_str() != Some(address) {
             return Ok(None);
         }
-        Ok(Some(channel))
+        let notifications = result["resize_notifications"] == true;
+        let grid = if notifications {
+            None
+        } else {
+            let cols = result["terminal"]["cols"].as_u64().unwrap_or(80);
+            let rows = result["terminal"]["rows"].as_u64().unwrap_or(24);
+            let cols = u16::try_from(cols).map_err(|_| invalid())?;
+            let rows = u16::try_from(rows).map_err(|_| invalid())?;
+            if cols == 0 || rows == 0 {
+                return Err(invalid());
+            }
+            Some((cols, rows))
+        };
+        Ok(Some(Attached {
+            channel,
+            grid,
+            address: address.to_owned(),
+        }))
     }
 
     fn stream_frames(
         &mut self,
-        channel: u32,
+        attached: Attached,
         cancel: &Cancel,
         session: &Mutex<Session>,
         control: &Control,
     ) -> End {
-        let mut grid = false;
+        let channel = attached.channel;
+        let mut grid = attached.grid.is_some();
+        let mut poll = attached.grid.map(|_| Poll {
+            address: attached.address,
+            next: Instant::now() + POLL_INTERVAL,
+            id: POLL_ID,
+            waiting: None,
+        });
         let started = Instant::now();
         loop {
             if cancel.cancelled() {
@@ -340,8 +453,15 @@ impl Connection {
                 };
                 let (from, kind, payload) = frame;
                 if from != channel {
-                    // channel 0 上是接管 attach 的回复；其他通道是接管通道（SIGO-180，见 control.rs）。
+                    // channel 0 上是 attach / terminal.get 的回复；其他通道是接管通道（SIGO-180，见 control.rs）。
                     if from == 0 && kind == DATA {
+                        if let Some(current) = poll.as_mut()
+                            && current.waiting == jsonrpc_id(&payload)
+                        {
+                            current.waiting = None;
+                            apply_poll_reply(session, &payload);
+                            continue;
+                        }
                         control.on_reply(&payload);
                         continue;
                     }
@@ -391,6 +511,24 @@ impl Connection {
                 }
             }
             let now = Instant::now();
+            // 机器目标不推 RESIZE：定时读 terminal.get，行列变了就按新网格重算并推一帧尺寸。
+            if let Some(current) = poll.as_mut()
+                && current.waiting.is_none()
+                && now >= current.next
+            {
+                let request = serde_json::json!({
+                    "jsonrpc": "2.0", "id": current.id, "method": "terminal.get",
+                    "params": { "terminal": current.address },
+                });
+                if control
+                    .write(0, DATA, request.to_string().as_bytes())
+                    .is_ok()
+                {
+                    current.waiting = Some(current.id);
+                    current.id += 1;
+                }
+                current.next = now + POLL_INTERVAL;
+            }
             let timeout = if grid {
                 let mut session = lock(session);
                 session.tick(now);
@@ -400,6 +538,14 @@ impl Connection {
                     Some(left) => Some(left),
                     None => return End::Lost,
                 }
+            };
+            // 轮询到期也要叫醒读线程：否则没有新帧时会一直阻塞在 read 上。
+            let timeout = match (timeout, poll.as_ref()) {
+                (Some(left), Some(current)) => {
+                    Some(left.min(current.next.saturating_duration_since(now)))
+                }
+                (None, Some(current)) => Some(current.next.saturating_duration_since(now)),
+                (left, None) => left,
             };
             // 读超时为 0 会被拒绝：至少 1ms。
             let timeout = timeout.map(|left| left.max(Duration::from_millis(1)));
