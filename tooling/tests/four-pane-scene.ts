@@ -30,8 +30,11 @@ export function fourPaneSpace(name: string, addresses: string[]) {
 }
 
 /** 色标第二行左端避开光标、滚动条；两代采用同一几何形状。 */
-export async function fourPaneRegions(page: Page): Promise<SceneRegions> {
-  return page.evaluate(() => {
+export async function fourPaneRegions(
+  page: Page,
+  entry: "space" | "tab" = "space",
+): Promise<SceneRegions> {
+  return page.evaluate((navigation) => {
     const regions: Record<string, { x: number; y: number; width: number; height: number }> = {};
     const add = (
       name: string,
@@ -49,12 +52,18 @@ export async function fourPaneRegions(page: Page): Promise<SceneRegions> {
         height: height ?? r.height,
       };
     };
-    add("侧栏选中背景", document.querySelector('[data-space-id="AAAA"]')!, 15, 115, 5, 5);
-    add("目标侧栏背景", document.querySelector('[data-space-id="BBBB"]')!, 15, 115, 5, 5);
-    const selected = document.querySelector("[role=tab][aria-selected=true]")!;
-    add("标签选中背景", selected, 5, selected.getBoundingClientRect().width + 2, 5, 3);
-    add("Space 标题", document.querySelector('[title="双击重命名 Space"]')!);
-    add("标签", document.querySelector("[role=tab][aria-selected=true] .truncate")!);
+    if (navigation === "tab") {
+      document
+        .querySelectorAll("[role=tab]")
+        .forEach((element, index) => add("标签" + index, element));
+    } else {
+      add("侧栏选中背景", document.querySelector('[data-space-id="AAAA"]')!, 15, 115, 5, 5);
+      add("目标侧栏背景", document.querySelector('[data-space-id="BBBB"]')!, 15, 115, 5, 5);
+      const selected = document.querySelector("[role=tab][aria-selected=true]")!;
+      add("标签选中背景", selected, 5, selected.getBoundingClientRect().width + 2, 5, 3);
+      add("Space 标题", document.querySelector('[title="双击重命名 Space"]')!);
+      add("标签", document.querySelector("[role=tab][aria-selected=true] .truncate")!);
+    }
     const panels = [
       ...document.querySelectorAll(".workspace-tree:not([hidden]) [data-slot=pane-card]"),
     ];
@@ -64,5 +73,5 @@ export async function fourPaneRegions(page: Page): Promise<SceneRegions> {
       add("终端色标" + i, canvas, 96, 0, 0, 42);
     }
     return regions;
-  });
+  }, entry);
 }

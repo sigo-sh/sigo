@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 
-import { installApiProbe } from "./api-probe.ts";
+import { installApiProbe, takeControlFromOtherViewer } from "./api-probe.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
@@ -335,45 +335,7 @@ test("真实终端：冷、热目标的取消、历史、失败重试与组合�
       el.dispatchEvent(new CompositionEvent("compositionend", { data: value, bubbles: true }));
     }, "丢弃");
     await page.keyboard.type("x");
-    const claim = await page.evaluate(async (address) => {
-      const reference = {
-        environmentId: decodeURIComponent(location.pathname.split("/")[2]!),
-        coreId: new URLSearchParams(location.search).get("core"),
-        address,
-      };
-      const controller = new AbortController();
-      Reflect.set(window, "stopCompetingViewer", () => controller.abort());
-      const response = await fetch("/api/observe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reference, output: false }),
-        signal: controller.signal,
-      });
-      if (!response.ok || !response.body) throw new Error("独立查看流失败 " + response.status);
-      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-      let pending = "";
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) throw new Error("独立查看流提前结束");
-        pending += value;
-        const lines = pending.split("\n");
-        pending = lines.pop()!;
-        for (const line of lines) {
-          const event = JSON.parse(line) as { kind: string; streamId: string; generation: string };
-          if (event.kind !== "control") continue;
-          const result = await fetch("/api/terminal/control", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              streamId: event.streamId,
-              generation: event.generation,
-              grid: { cols: 75, rows: 23 },
-            }),
-          });
-          return result.status;
-        }
-      }
-    }, addresses[1]!);
+    const claim = await takeControlFromOtherViewer(page, addresses[1]!);
     expect(claim).toBe(200);
     await api.release();
     await expect(page.getByText(/目标终端已失去输入权/)).toBeVisible();

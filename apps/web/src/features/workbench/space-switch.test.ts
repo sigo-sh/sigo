@@ -113,3 +113,39 @@ it("前台校尺期间保留旧场景且两端输入被屏蔽，取消恢复旧�
   expect(scene.inputMode("A")).toBe("open");
   expect(scene.publish(request)).toBe(false);
 });
+
+it("同一 Space 切标签时只让目标校尺，取消后旧标签恢复，发布后只让目标输入", () => {
+  const scene = new SpaceSwitch("本机", true);
+  let visible = "甲";
+  scene.registerTabs(
+    () => visible,
+    (_space, tab) => {
+      visible = tab!;
+    },
+  );
+  scene.reset("工作");
+  scene.navigate("工作", "乙");
+  const first = scene.snapshot().request!;
+  expect(first.fromTabId).toBe("甲");
+  expect(scene.snapshot().tryCache).toBe(true);
+  scene.prepare(first);
+  scene.beginSizing(first);
+  expect(visible).toBe("甲");
+  expect(scene.canClaim("工作", "乙")).toBe(true);
+  expect(scene.canClaim("工作", "甲")).toBe(false);
+  expect(scene.inputMode("工作", "乙")).toBe("blocked");
+  scene.navigate("工作", "甲");
+  expect(first.signal.aborted).toBe(true);
+  expect(scene.inputMode("工作", "甲")).toBe("open");
+  scene.navigate("工作", "乙");
+  const second = scene.snapshot().request!;
+  expect(scene.publish(first)).toBe(false);
+  scene.publish(second);
+  expect(visible).toBe("乙");
+  expect(scene.inputMode("工作", "甲")).toBe("blocked");
+  expect(scene.inputMode("工作", "乙")).toBe("queue");
+  scene.allowControl(second);
+  scene.finish(second);
+  expect(scene.inputMode("工作", "乙")).toBe("open");
+  expect(scene.inputMode("工作", "甲")).toBe("blocked");
+});

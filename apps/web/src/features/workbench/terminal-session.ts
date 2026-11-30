@@ -90,17 +90,19 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     pendingInput: [],
   };
   const scene = ports.scene;
-  const spaceId = hostElement.closest<HTMLElement>("[data-scene-space]")?.dataset.sceneSpace;
+  const panel = hostElement.closest<HTMLElement>("[data-scene-space]");
+  const spaceId = panel?.dataset.sceneSpace;
+  const tabId = panel?.dataset.sceneTab;
   if (scene && spaceId) {
-    const mode = () => scene.inputMode(spaceId);
+    const mode = () => scene.inputMode(spaceId, tabId);
     viewer.inputMode = mode;
-    viewer.canClaim = () => scene.canClaim(spaceId);
+    viewer.canClaim = () => scene.canClaim(spaceId, tabId);
     let previous = mode();
     let sizing = false;
     const unsubscribe = scene.subscribe(() => {
       const next = mode();
-      const nextSizing = scene.snapshot().phase === "sizing" && scene.canClaim(spaceId);
-      const lostSizing = sizing && !scene.canClaim(spaceId);
+      const nextSizing = scene.snapshot().phase === "sizing" && scene.canClaim(spaceId, tabId);
+      const lostSizing = sizing && !scene.canClaim(spaceId, tabId);
       sizing = nextSizing;
       if (lostSizing) {
         viewer.host?.release();

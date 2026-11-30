@@ -1,6 +1,8 @@
 /** 保留背景边线、SVG 状态图标和文字各自的 DOM 命中区；交接帧的选中底与文本从现有排版取值。 */
 export function drawSceneChrome(context: CanvasRenderingContext2D, shell: Element, from: string) {
   const selected = shell.querySelector<HTMLElement>('[data-slot="space-row"][aria-pressed=true]');
+  // 同一 Space 的标签栏随目标 DOM 一次提交，透明区域直接显示新选中态。
+  if (selected?.dataset.spaceId === from) return;
   const tab = shell.querySelector<HTMLElement>(".workbench-tabs [role=tab][aria-selected=true]");
   const group = selected?.closest('[data-slot="computer-spaces"]');
   const old = group?.querySelector<HTMLElement>(

@@ -78,3 +78,9 @@ it("侧栏自动命名变化后，放弃按旧文字裁出的选中底", () => {
   expect(takeCachedScene(panel, request)).toBeUndefined();
   expect(buffer.width).toBe(0);
 });
+
+it("同一个 Space 内从其他标签切入时，旧来源保存的整窗表面失效", () => {
+  const request = retain();
+  expect(takeCachedScene(panel, { ...request, fromTabId: "其他来源" })).toBeUndefined();
+  expect(buffer.width).toBe(0);
+});

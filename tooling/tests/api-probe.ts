@@ -162,3 +162,54 @@ export function pageAccessSession(page: Page) {
       Object.entries(sessionStorage).find(([key]) => key.startsWith("sigo-relay-session:"))?.[1],
   );
 }
+
+/** 第二条独立查看流取得同一终端的控制权，用于验证前台失权。 */
+export function takeControlFromOtherViewer(page: Page, address: string) {
+  return page.evaluate(async (address) => {
+    const directory = (await fetch("/api/terminals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }).then((response) => response.json())) as {
+      environmentId: string;
+      cores: { coreId: string; terminals: { address: string }[] }[];
+    };
+    const core = directory.cores.find((candidate) =>
+      candidate.terminals.some((terminal) => terminal.address === address),
+    );
+    if (!core) throw new Error("隔离 core 中找不到目标终端");
+    const reference = { environmentId: directory.environmentId, coreId: core.coreId, address };
+    const controller = new AbortController();
+    Reflect.set(window, "stopCompetingViewer", () => controller.abort());
+    const response = await fetch("/api/observe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reference, output: false }),
+      signal: controller.signal,
+    });
+    if (!response.ok || !response.body) throw new Error("独立查看流失败 " + response.status);
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error("独立查看流提前结束");
+      pending += value;
+      const lines = pending.split("\n");
+      pending = lines.pop()!;
+      for (const line of lines) {
+        const event = JSON.parse(line) as { kind: string; streamId: string; generation: string };
+        if (event.kind !== "control") continue;
+        const result = await fetch("/api/terminal/control", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            streamId: event.streamId,
+            generation: event.generation,
+            grid: { cols: 75, rows: 23 },
+          }),
+        });
+        return result.status;
+      }
+    }
+  }, address);
+}

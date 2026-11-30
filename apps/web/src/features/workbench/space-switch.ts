@@ -6,6 +6,7 @@ export interface SceneRequest {
   readonly tabId: string | undefined;
   readonly generation: number;
   readonly from: string;
+  readonly fromTabId: string | undefined;
   readonly fromReady: boolean;
   readonly target: string;
   readonly signal: AbortSignal;
@@ -30,6 +31,8 @@ export class SpaceSwitch {
   readonly scope: string;
   #tabFor: (target: string) => string | undefined = () => undefined;
 
+  #showTab: ((space: string, tabId: string | undefined) => void) | undefined;
+
   readonly cacheEnabled: boolean;
 
   constructor(scope = "", cacheEnabled = false) {
@@ -37,10 +40,17 @@ export class SpaceSwitch {
     this.scope = scope;
   }
 
-  registerTabs(resolve: (target: string) => string | undefined) {
+  registerTabs(
+    resolve: (target: string) => string | undefined,
+    show?: (space: string, tabId: string | undefined) => void,
+  ) {
     this.#tabFor = resolve;
+    this.#showTab = show;
     return () => {
-      if (this.#tabFor === resolve) this.#tabFor = () => undefined;
+      if (this.#tabFor === resolve) {
+        this.#tabFor = () => undefined;
+        this.#showTab = undefined;
+      }
     };
   }
 
@@ -48,26 +58,34 @@ export class SpaceSwitch {
     return this.#state.request === request && !request.signal.aborted;
   }
 
-  inputMode(space: string) {
-    const { displayed, phase, displayedReady } = this.#state;
+  inputMode(space: string, tabId?: string) {
+    const { displayed, phase, displayedReady, request } = this.#state;
     if (space !== displayed || phase === "preparing" || phase === "sizing") return "blocked";
-    if (phase === "presenting" || phase === "published") return "queue";
+    if (phase === "presenting" || phase === "published")
+      return tabId === undefined || tabId === request?.tabId ? "queue" : "blocked";
+    if (tabId !== undefined && tabId !== this.#tabFor(space)) return "blocked";
     return displayedReady ? "open" : "blocked";
   }
 
-  canClaim(space: string) {
+  canClaim(space: string, tabId?: string) {
     const { phase, request } = this.#state;
-    if (phase === "sizing") return space === request?.target;
-    return (
-      this.inputMode(space) === "open" || (phase === "published" && space === this.#state.displayed)
-    );
+    if (phase === "sizing")
+      return space === request?.target && (tabId === undefined || tabId === request.tabId);
+    const mode = this.inputMode(space, tabId);
+    return mode === "open" || (phase === "published" && mode === "queue");
   }
 
-  navigate(target: string | undefined) {
+  navigate(target: string | undefined, tabId?: string) {
     const { displayed, request, phase, displayedReady } = this.#state;
-    if ((phase === "preparing" || phase === "sizing") && request?.target === target) return;
+    if (
+      (phase === "preparing" || phase === "sizing") &&
+      request?.target === target &&
+      (tabId === undefined || request?.tabId === tabId)
+    )
+      return;
     if (!displayed || !target) return this.reset(target);
-    if (displayed !== target) return this.request(displayed, target);
+    if (displayed !== target || (tabId !== undefined && tabId !== this.#tabFor(displayed)))
+      return this.request(displayed, target, tabId);
     if (phase === "preparing" || phase === "sizing") {
       if (displayedReady) this.reset(displayed);
       else this.request(displayed, displayed);
@@ -85,12 +103,13 @@ export class SpaceSwitch {
     for (const listener of this.#listeners) listener();
   }
 
-  request(from: string, target: string): SceneRequest {
+  request(from: string, target: string, tabId = this.#tabFor(target)): SceneRequest {
     this.#controller?.abort();
     this.#controller = new AbortController();
     const request = {
       scope: this.scope,
-      tabId: this.#tabFor(target),
+      tabId,
+      fromTabId: this.#tabFor(from),
       from,
       fromReady: this.#state.displayed ? this.#state.displayedReady : true,
       target,
@@ -102,7 +121,7 @@ export class SpaceSwitch {
       displayedReady: request.fromReady,
       request,
       phase: "preparing",
-      tryCache: this.cacheEnabled && from !== target,
+      tryCache: this.cacheEnabled && (from !== target || request.fromTabId !== tabId),
     });
     return request;
   }
@@ -120,6 +139,7 @@ export class SpaceSwitch {
   publish(request: SceneRequest) {
     const { phase } = this.#state;
     if (!this.isCurrent(request) || (phase !== "preparing" && phase !== "sizing")) return false;
+    this.#showTab?.(request.target, request.tabId);
     this.#set({
       displayed: request.target,
       displayedReady: false,
@@ -148,6 +168,7 @@ export class SpaceSwitch {
   /** 已暂存目标 DOM、旧根仍遮挡时贴图失败，恢复实际显示的一方。 */
   failBeforeReveal(request: SceneRequest, reason: string) {
     if (!this.isCurrent(request)) return;
+    this.#showTab?.(request.from, request.fromTabId);
     this.#set({
       displayed: request.from,
       displayedReady: request.fromReady,

@@ -3,18 +3,22 @@ import { join } from "node:path";
 
 import { expect, test, type ElectronApplication } from "@playwright/test";
 
+import { installApiProbe, takeControlFromOtherViewer } from "./api-probe.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { fourPaneRegions, fourPaneSpace } from "./four-pane-scene.ts";
 import { captureWorkbench, classifyWorkbench } from "./space-switch-frames.ts";
+import { referenceFrame, watchSwitch, type Stamp } from "./space-switch-timing.ts";
 
-for (const path of ["原始", "实验"] as const) {
-  test(`首次从侧栏切到四窗格，逐帧检查整窗和隔离 PTY · ${path} @desktop`, async () => {
+for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
+  test(`首次切到未访问的四窗格，逐帧检查整窗和隔离 PTY · ${path} @desktop`, async () => {
     test.skip(
       !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
       "需要桌面和真实隔离 core",
     );
     test.setTimeout(120_000);
+    const sameSpace = path === "同 Space 标签";
+    const handoff = path !== "显式关闭";
     const root = mkdtempSync("/tmp/sigo-scene-");
     const out = mkdtempSync(join(evidenceDir("SIGO-211"), path + "-"));
     mkdirSync(join(root, "herdr-core"));
@@ -31,14 +35,12 @@ for (const path of ["原始", "实验"] as const) {
       });
       const addresses = ["t7", ...core.extraAddresses];
       const { version } = (await layoutRpc(socket, "doc.get")).result as { version: number };
+      const first = fourPaneSpace("AAAA", addresses.slice(0, 4));
+      const second = fourPaneSpace("BBBB", addresses.slice(4));
+      if (sameSpace) first.tabs.push(...second.tabs);
       await layoutRpc(socket, "doc.set", {
         version,
-        value: {
-          spaces: [
-            fourPaneSpace("AAAA", addresses.slice(0, 4)),
-            fourPaneSpace("BBBB", addresses.slice(4)),
-          ],
-        },
+        value: { spaces: sameSpace ? [first] : [first, second] },
       });
       app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
       const page = await app.firstWindow();
@@ -46,49 +48,30 @@ for (const path of ["原始", "实验"] as const) {
         if (message.text().includes("整窗绘制失败")) console.info(message.text());
       });
       page.on("pageerror", (error) => console.info("工作台异常", error.message));
-      await page.evaluate((experiment) => {
-        if (experiment) localStorage.setItem("sigo:debug:space-switch", "canvas");
-      }, path === "实验");
-      if (path === "实验")
-        await page.addInitScript(() => {
-          const pending: (() => void)[] = [];
-          const OriginalWorker = Worker;
-          window.Worker = class extends OriginalWorker {
-            constructor(...args: ConstructorParameters<typeof Worker>) {
-              super(...args);
-              this.addEventListener(
-                "message",
-                (event) => {
-                  if (
-                    !event.isTrusted ||
-                    !Reflect.get(window, "holdSceneDraw") ||
-                    event.data?.kind !== "rendered"
-                  )
-                    return;
-                  event.stopImmediatePropagation();
-                  pending.push(() =>
-                    this.dispatchEvent(new MessageEvent("message", { data: event.data })),
-                  );
-                },
-                { capture: true },
-              );
-            }
-          };
-          Reflect.set(window, "releaseSceneDraw", () => {
-            Reflect.set(window, "holdSceneDraw", false);
-            for (const run of pending.splice(0)) run();
-          });
-        });
+      if (!sameSpace)
+        await page.evaluate(
+          (mode) => localStorage.setItem("sigo:debug:space-switch", mode),
+          handoff ? "canvas" : "off",
+        );
+      else
+        expect(
+          await page.evaluate(() => localStorage.getItem("sigo:debug:space-switch")),
+        ).toBeNull();
+      if (handoff) await page.addInitScript(watchSwitch);
+      const api = sameSpace ? await installApiProbe(page) : undefined;
       await page.reload();
       const browser = await page.evaluate(() => navigator.userAgent);
       const shown = page.locator(".workspace-tree:not([hidden]):not([inert])");
       const waitScene = async (name: string) => {
-        await expect(page.locator(".workbench-tabs [data-slot=space-breadcrumb]")).toContainText(
-          name,
-          {
-            timeout: 20_000,
-          },
-        );
+        await expect(
+          page.locator(
+            sameSpace
+              ? "[role=tab][aria-selected=true]"
+              : ".workbench-tabs [data-slot=space-breadcrumb]",
+          ),
+        ).toContainText(name, {
+          timeout: 20_000,
+        });
         await expect(shown.locator(".terminal-viewport canvas")).toHaveCount(4, {
           timeout: 20_000,
         });
@@ -104,14 +87,18 @@ for (const path of ["原始", "实验"] as const) {
           .toEqual(Array.from({ length: 4 }, () => expect.stringContaining("KEYS[")));
       };
       await waitScene("AAAA");
-      const targetButton = page.locator('[data-slot="space-row"][data-space-id="BBBB"]');
+      if (sameSpace)
+        await expect(page.locator('.workspace-tree[data-scene-tab="BBBB-tab"]')).toHaveCount(0);
+      const targetButton = sameSpace
+        ? page.getByRole("tab", { name: "BBBB-wide-tab", exact: true })
+        : page.locator('[data-slot="space-row"][data-space-id="BBBB"]');
       await targetButton.hover();
       await page.waitForTimeout(100);
       const probeAll = async () =>
         Promise.all([core!.probe(), ...core!.extraAddresses.map((_, i) => core!.probeExtra!(i))]);
       const before = await probeAll();
       const hover = await page.evaluate(() => {
-        const row = document.querySelector('[data-space-id="BBBB"]')!;
+        const row = document.querySelector('[data-space-id="AAAA"]')!;
         const c = document.createElement("canvas").getContext("2d")!;
         c.fillStyle = getComputedStyle(document.querySelector(".workbench-shell")!).backgroundColor;
         c.fillRect(0, 0, 1, 1);
@@ -119,11 +106,12 @@ for (const path of ["原始", "实验"] as const) {
         c.fillRect(0, 0, 1, 1);
         return Array.from(c.getImageData(0, 0, 1, 1).data).slice(0, 3);
       });
-      const regions = await fourPaneRegions(page);
-      const old = await page.screenshot({ scale: "css" });
+      const regions = await fourPaneRegions(page, sameSpace ? "tab" : "space");
+      // 与逐帧检查共用 Chromium 的合成器输出，避免截图改变 DPR 或使用不同的字形采样。
+      const old = await referenceFrame(page);
       const stop = await captureWorkbench(page);
       await page.waitForTimeout(100);
-      if (path === "实验") await page.evaluate(() => Reflect.set(window, "holdSceneDraw", true));
+      if (handoff) await page.evaluate(() => Reflect.set(window, "holdHotReceipt", true));
       await page.evaluate(() =>
         document.addEventListener(
           "click",
@@ -136,14 +124,13 @@ for (const path of ["原始", "实验"] as const) {
           { capture: true, once: true },
         ),
       );
-      await page
-        .getByRole("button", { name: "BBBB", exact: false })
-        .filter({ has: page.locator("[data-slot=space-tile]") })
-        .click();
-      if (path === "实验") {
+      await targetButton.click();
+      if (handoff) {
         const staged = page.locator(".workspace-tree[data-preparing]");
         await expect(staged.locator("canvas")).toHaveCount(4);
-        await page.keyboard.type("x");
+        // 首次标签点击的像素证据只包含鼠标操作；键盘会合法改变标签的 focus-visible 描边。
+        // 下面单独覆盖键盘取消，当前旧输入框仍须丢弃 paste。
+        if (!sameSpace) await page.keyboard.type("x");
         await page
           .locator('.workspace-tree[data-scene-space="AAAA"] textarea')
           .first()
@@ -158,7 +145,7 @@ for (const path of ["原始", "实验"] as const) {
         expect(during.slice(4).map((p) => p.grid)).toEqual(before.slice(4).map((p) => p.grid));
         expect(during.map((p) => p.keys)).toEqual(before.map((p) => p.keys));
         writeFileSync(join(out, "prepare.json"), JSON.stringify({ before, during }, null, 2));
-        await page.evaluate(() => (Reflect.get(window, "releaseSceneDraw") as () => void)());
+        await page.evaluate(() => (Reflect.get(window, "releaseHotReceipt") as () => void)());
       }
       await waitScene("BBBB").catch(async (e) => {
         console.info("失败时的工作台", await page.locator(".workbench-panes").innerText());
@@ -169,7 +156,7 @@ for (const path of ["原始", "实验"] as const) {
         .not.toEqual(before.slice(4).map((p) => p.grid));
       await page.waitForTimeout(180);
       const allFrames = await stop();
-      const target = await page.screenshot({ scale: "css" });
+      const target = await referenceFrame(page);
       const start = await page.evaluate(() => Reflect.get(window, "sceneRequestAt") as number);
       const baseline = allFrames.findLast((f) => f.time < start);
       const frames = [...(baseline ? [baseline] : []), ...allFrames.filter((f) => f.time >= start)];
@@ -186,7 +173,7 @@ for (const path of ["原始", "实验"] as const) {
       const scenes = samples.map((s) => [...new Set(Object.values(s.regions))].join("+"));
       expect(scenes).toContain("旧");
       expect(scenes).toContain("目标");
-      if (path === "原始") expect(scenes.some((s) => s !== "旧" && s !== "目标")).toBe(true);
+      if (!handoff) expect(scenes.some((s) => s !== "旧" && s !== "目标")).toBe(true);
       else {
         expect(scenes.filter((s) => s !== "旧" && s !== "目标")).toEqual([]);
         expect(scenes.slice(scenes.indexOf("目标")).every((s) => s === "目标")).toBe(true);
@@ -212,6 +199,68 @@ for (const path of ["原始", "实验"] as const) {
             2,
           ),
         );
+      }
+      if (sameSpace && api) {
+        const a = page.getByRole("tab", { name: "AAAA-tab", exact: true });
+        await page.evaluate(() => Reflect.set(window, "holdHotReceipt", true));
+        await a.press("Enter");
+        await expect(
+          page.locator('.workspace-tree[data-scene-tab="AAAA-tab"][data-preparing]'),
+        ).toHaveCount(1);
+        await page.keyboard.type("x");
+        await targetButton.click();
+        await page.evaluate(() => (Reflect.get(window, "releaseHotReceipt") as () => void)());
+        await expect(page.locator(".workspace-tree[data-preparing]")).toHaveCount(0);
+        await expect(targetButton).toHaveAttribute("aria-selected", "true");
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () =>
+                document.activeElement?.closest<HTMLElement>(".workspace-tree")?.dataset.sceneTab,
+            ),
+          )
+          .toBe("BBBB-tab");
+        await page.keyboard.type("y");
+        await expect
+          .poll(async () => (await probeAll()).map((p) => p.keys))
+          .toEqual(["", "", "", "", "7a79", "", "", ""]);
+        const settled = async (tabId: string) => {
+          await expect
+            .poll(() =>
+              page.evaluate(
+                (id) =>
+                  (Reflect.get(window, "switchStamps") as Stamp[]).some(
+                    (stamp) => stamp.phase === "interactive" && stamp.tabId === id,
+                  ),
+                tabId,
+              ),
+            )
+            .toBe(true);
+          await page.evaluate(() => {
+            (Reflect.get(window, "switchStamps") as Stamp[]).length = 0;
+          });
+        };
+        await settled("BBBB-tab");
+        await a.press("Enter");
+        await settled("AAAA-tab");
+        await targetButton.press("Enter");
+        await settled("BBBB-tab");
+        // A 已按最终尺寸展示过。阻住这次接管，独立查看流先取得 A 的第一窗格。
+        for (let i = 0; i < 4; i++) await api.hold("/api/terminal/control");
+        await a.press("Enter");
+        await expect.poll(() => api.held()).toBe(4);
+        const stamps = await page.evaluate(() => Reflect.get(window, "switchStamps") as Stamp[]);
+        expect(stamps.filter((stamp) => stamp.phase === "published")).toEqual([
+          expect.objectContaining({ tabId: "AAAA-tab", cached: true }),
+        ]);
+        await page.keyboard.type("q");
+        expect(await takeControlFromOtherViewer(page, addresses[0]!)).toBe(200);
+        await api.release();
+        await expect(page.getByText(/目标终端已失去输入权/)).toBeVisible();
+        const keys = (await probeAll()).map((p) => p.keys);
+        expect(keys).toEqual(["", "", "", "", "7a79", "", "", ""]);
+        writeFileSync(join(out, "标签热切失权.json"), JSON.stringify({ stamps, keys }, null, 2));
+        await page.evaluate(() => (Reflect.get(window, "stopCompetingViewer") as () => void)());
       }
       console.info("整窗采样", out, samples.length);
     } finally {

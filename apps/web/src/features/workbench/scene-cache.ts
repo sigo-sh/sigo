@@ -10,6 +10,7 @@ interface Saved {
   scene: Pick<Prepared, "buffer" | "authorities" | "cacheValid">;
   identity: string;
   from: string;
+  fromTabId: string | undefined;
   scope: string;
   stop(): void;
 }
@@ -91,6 +92,7 @@ export function retainShownScene(panel: HTMLElement, scene: Saved["scene"], requ
     scene: { buffer, authorities: scene.authorities, cacheValid: scene.cacheValid },
     identity: key,
     from: request.from,
+    fromTabId: request.fromTabId,
     scope: request.scope,
     stop: () => {
       changed.abort();
@@ -117,6 +119,7 @@ export function takeCachedScene(panel: HTMLElement, request: SceneRequest) {
     panel.dataset.sceneTab !== request.tabId ||
     request.scope !== entry.scope ||
     request.from !== entry.from ||
+    request.fromTabId !== entry.fromTabId ||
     entry.identity !== identity(panel) ||
     !entry.scene.cacheValid() ||
     entry.scene.buffer.parentElement !== panel

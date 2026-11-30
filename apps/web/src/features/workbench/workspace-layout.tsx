@@ -217,6 +217,7 @@ function CoreWorkspace({
   const request = handoff?.request;
   const wanted = spaces.find((s) => s.id === request?.target);
   const resolveTab = useEffectEvent((target: string) => {
+    if (space?.id === target) return tab?.id;
     const next = spaces.find((item) => item.id === target);
     const pane = pendingPaneFocus();
     return (
@@ -225,7 +226,18 @@ function CoreWorkspace({
       next?.tabs[0]?.id
     );
   });
-  useLayoutEffect(() => scene?.registerTabs((target) => resolveTab(target)), [scene]);
+  const showTab = useEffectEvent((spaceId: string, tabId: string | undefined) => {
+    if (tabId) select({ spaceId, tabId });
+    if (space?.id === spaceId && tabId !== tab?.id) expand(undefined);
+  });
+  useLayoutEffect(
+    () =>
+      scene?.registerTabs(
+        (target) => resolveTab(target),
+        (spaceId, tabId) => showTab(spaceId, tabId),
+      ),
+    [scene],
+  );
   const wantedTab = request?.tabId
     ? wanted?.tabs.find((t) => t.id === request.tabId)
     : wanted?.tabs[0];
@@ -281,7 +293,7 @@ function CoreWorkspace({
       space
     ) {
       const panel = document.querySelector(
-        `.workspace-tree[data-scene-space="${CSS.escape(space.id)}"]:not([hidden])`,
+        `.workspace-tree[data-scene-space="${CSS.escape(space.id)}"]:not([hidden]):not([data-preparing])`,
       );
       if (panel) focusScene(panel);
     }
@@ -317,7 +329,7 @@ function CoreWorkspace({
     if (!space) return;
     const targetTab = space.tabs.find(({ root }) => containsPane(root, paneId));
     if (!targetTab) return;
-    select({ spaceId: space.id, tabId: targetTab.id, paneId });
+    selectTab(targetTab.id);
     focusPane(paneId);
   });
   useEffect(() => subscribePaneFocusRequests(onPaneFocusRequest), []);
@@ -354,11 +366,10 @@ function CoreWorkspace({
     : [];
 
   // 布局里出现目录还没有的终端（别的设备刚新建的终端）时重读一次目录，窗格才能连上它。
-  const unknownTerminals = tab
-    ? paneTerminals(tab.root)
-        .filter((address) => !core.terminals.some((terminal) => terminal.address === address))
-        .join(" ")
-    : "";
+  const unknownTerminals = [tab, wantedTab]
+    .flatMap((candidate) => (candidate ? paneTerminals(candidate.root) : []))
+    .filter((address) => !core.terminals.some((terminal) => terminal.address === address))
+    .join(" ");
   const refreshDirectory = useEffectEvent(refreshTerminals);
   useEffect(() => {
     if (unknownTerminals) refreshDirectory();
@@ -427,7 +438,8 @@ function CoreWorkspace({
     }
     refreshTerminals();
     if (coreId === core.coreId) {
-      select({ spaceId: target, ...(tabId && { tabId }), paneId });
+      if (scene && tabId && target === space?.id) selectTab(tabId);
+      else select({ spaceId: target, ...(tabId && { tabId }), paneId });
       focusPane(paneId);
       expand(undefined);
     }
@@ -468,8 +480,13 @@ function CoreWorkspace({
 
   function selectTab(tabId: string) {
     if (!space) return;
-    select({ spaceId: space.id, tabId });
-    expand(undefined);
+    if (scene) {
+      const previous = scene.snapshot().request;
+      scene.navigate(space.id, tabId);
+      if (previous && previous.target !== space.id)
+        void navigate({ ...spaceLink(environmentId, core.coreId, space.id), replace: true });
+    } else select({ spaceId: space.id, tabId });
+    if (!scene || tabId === tab?.id) expand(undefined);
   }
 
   /** 关掉选中的标签后选它右边的（没有就左边的），和浏览器标签一致。 */
@@ -491,6 +508,7 @@ function CoreWorkspace({
         status: tabStatus(root, { environmentId, coreId: core.coreId }, inbox?.entries ?? []),
       }))}
       selectedTabId={tab?.id}
+      preparingTabId={preparing && request?.target === space.id ? request.tabId : undefined}
       disabled={disabled}
       onSelect={selectTab}
       onRename={({ tabId }, name) =>
@@ -632,8 +650,9 @@ function CoreWorkspace({
             <Button
               type="button"
               onClick={() => {
-                scene?.request(handoff.displayed ?? request.from, request.target);
-                void navigate(spaceLink(environmentId, core.coreId, request.target));
+                scene?.request(handoff.displayed ?? request.from, request.target, request.tabId);
+                if (request.target !== space?.id)
+                  void navigate(spaceLink(environmentId, core.coreId, request.target));
               }}
             >
               重试

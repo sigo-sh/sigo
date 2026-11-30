@@ -63,7 +63,7 @@ export function useScenePublication(
           scene.fail(
             request,
             document.querySelector(
-              `.workspace-tree[data-scene-space="${CSS.escape(request.target)}"] [data-scene-images-missing]`,
+              `.workspace-tree[data-scene-space="${CSS.escape(request.target)}"][data-scene-tab="${CSS.escape(request.tabId ?? "")}"] [data-scene-images-missing]`,
             )
               ? "终端 Host 未能恢复此前显示的图片，请让程序重绘后重试。"
               : preparing
@@ -76,10 +76,13 @@ export function useScenePublication(
     arm();
     const unsubscribe = scene.subscribe(arm);
     const yieldToVisible = (event: Event) => {
+      const panel =
+        event.target instanceof Element && event.target.closest<HTMLElement>(".workspace-tree");
       if (
         scene.snapshot().phase === "preparing" &&
-        event.target instanceof Element &&
-        event.target.closest<HTMLElement>(".workspace-tree")?.dataset.sceneSpace === request.from
+        panel &&
+        panel.dataset.sceneSpace === request.from &&
+        panel.dataset.sceneTab === request.fromTabId
       )
         scene.fail(request, sceneBudgetMessage);
     };
@@ -126,6 +129,7 @@ export function useScenePublication(
               cached,
               generation: ticket.generation,
               target: ticket.target,
+              tabId: ticket.tabId,
               at,
             },
           }),

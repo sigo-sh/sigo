@@ -34,6 +34,7 @@ export function WorkspaceTabBar({
   space,
   tabs,
   selectedTabId,
+  preparingTabId,
   disabled,
   onSelect,
   onRename,
@@ -44,6 +45,7 @@ export function WorkspaceTabBar({
   space: { name: string };
   tabs: readonly WorkspaceTab[];
   selectedTabId: string | undefined;
+  preparingTabId: string | undefined;
   /** 布局还没读到或有改动在途时，不接受新的改动。 */
   disabled: boolean;
   onSelect: (tabId: string) => void;
@@ -58,6 +60,7 @@ export function WorkspaceTabBar({
   const newTerminalHint = shortcutActive("new-terminal", Boolean(desktop))
     ? shortcutHint("new-terminal")
     : undefined;
+  const [clickedHover, setClickedHover] = useState<string>();
   const [editing, setEditing] = useState<Editing>();
   const [dropTarget, setDropTarget] = useState<string>();
 
@@ -143,11 +146,20 @@ export function WorkspaceTabBar({
                 role="tab"
                 aria-selected={tab.id === selectedTabId}
                 data-status={tab.status}
+                data-scene-hover={
+                  (tab.id === preparingTabId && tab.id === clickedHover) || undefined
+                }
                 data-drop-target={dropTarget === tab.id || undefined}
                 title={`${tab.name} · ${statusLabel(tab.status)}`}
                 draggable={!disabled}
-                className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-control border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover aria-selected:border-line-hair aria-selected:bg-surface-card aria-selected:text-fg data-drop-target:border-line-hair"
-                onClick={() => onSelect(tab.id)}
+                className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-control border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover aria-selected:border-line-hair aria-selected:bg-surface-card aria-selected:text-fg data-drop-target:border-line-hair data-scene-hover:bg-fill-hover"
+                onClick={(event) => {
+                  // 原生过渡捕获旧根时会撤销 :hover；鼠标发起的请求保留当时的底色直至发布。
+                  setClickedHover(
+                    event.detail && event.currentTarget.matches(":hover") ? tab.id : undefined,
+                  );
+                  onSelect(tab.id);
+                }}
                 onDoubleClick={() => !disabled && setEditing({ kind: "tab", id: tab.id })}
                 // 中键按下时浏览器会进入自动滚动，先拦下；松开（auxclick）时关闭标签。
                 onMouseDown={(event) => event.button === 1 && event.preventDefault()}

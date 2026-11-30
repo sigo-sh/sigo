@@ -411,6 +411,11 @@
   padding: 0 10px 0 8px;
   font-size: 13px;
 }
+/* 选中的标签与窗格在同次发布切换；子元素的继承色也必须在该帧生效。 */
+.workbench-tabs [role="tab"],
+.workbench-tabs [role="tab"] * {
+  transition-property: none;
+}
 .workbench-tabs-fill {
   flex: 1;
   align-self: stretch;

@@ -6,6 +6,7 @@ export type Stamp = {
   phase: string;
   at: number;
   target: string;
+  tabId?: string;
   trusted?: boolean;
   cached?: boolean;
   generation?: number;
