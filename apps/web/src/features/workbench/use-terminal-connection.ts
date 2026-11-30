@@ -1,5 +1,6 @@
 // 终端观察窗格的连接副作用（SIGO-179 / SIGO-181）：一个 effect 建会话，另两个跟随可见性与画布保留策略。
 // 组件只拿会话引用，业务在 terminal-session.ts。
+import type { TerminalView } from "@sigo/terminal-view";
 import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
@@ -20,7 +21,6 @@ export interface TerminalConnectionOptions {
   fontFamily: string;
   exited: boolean;
   attempt: number;
-  scrollKey: string | undefined;
   historyKey: string | undefined;
   viewportKey: string | undefined;
   setAttempt: Dispatch<SetStateAction<number>>;
@@ -30,6 +30,7 @@ export interface TerminalConnectionOptions {
   setUndelivered: Dispatch<SetStateAction<string | undefined>>;
   setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
   reportViewers: (viewers: readonly ControlHolder[]) => void;
+  attachViewport: (view: TerminalView) => (() => void) | undefined;
   onConnectionEnd: () => void;
   discardHidden: (() => void) | undefined;
 }
@@ -49,7 +50,6 @@ export function useTerminalConnection(
     fontFamily,
     exited,
     attempt,
-    scrollKey,
     historyKey,
     viewportKey,
     setAttempt,
@@ -59,6 +59,7 @@ export function useTerminalConnection(
     setUndelivered,
     setNotice,
     reportViewers,
+    attachViewport,
     onConnectionEnd,
     discardHidden,
   } = options;
@@ -82,7 +83,6 @@ export function useTerminalConnection(
       client,
       reference: { environmentId, coreId, address },
       viewportKey,
-      scrollKey,
       historyKey,
       host: () => host.current,
       viewport: () => viewport.current,
@@ -98,6 +98,7 @@ export function useTerminalConnection(
       setUndelivered,
       setNotice,
       reportViewers,
+      attachViewport,
       onConnectionEnd,
       ...(discardHiddenNow() && { discardHidden: () => discardHiddenNow() }),
     });
@@ -115,7 +116,6 @@ export function useTerminalConnection(
     address,
     attempt,
     onConnectionEnd,
-    scrollKey,
     historyKey,
     viewportKey,
     host,

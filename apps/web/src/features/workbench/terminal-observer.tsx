@@ -6,7 +6,6 @@ import { Alert, AlertDescription, Separator } from "../../ui/index.ts";
 import { useEnvironmentRenewing } from "../environment/use-environment.ts";
 import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
 import { terminalFontFamily, terminalLook } from "../settings/terminal-appearance.ts";
-import { saveViewportPreference } from "../settings/viewport-preferences.ts";
 import { useCoreLink } from "./core-link.ts";
 import { PaneControl, PaneGrid, PaneLostBar, TakeoverBanner } from "./pane-chrome.tsx";
 import type {
@@ -18,6 +17,7 @@ import type {
 import { useTerminalAppearance } from "./use-terminal-appearance.ts";
 import { useTerminalConnection } from "./use-terminal-connection.ts";
 import { useTerminalFocus } from "./use-terminal-focus.ts";
+import { useTerminalViewport } from "./use-terminal-viewport.tsx";
 import { useComputerClient } from "./workbench-context.ts";
 import { workbenchLink } from "./workbench-links.ts";
 
@@ -76,13 +76,12 @@ export function TerminalObserver({
   const { environmentId, address } = reference;
   const client = useComputerClient(environmentId);
   const headingId = useId();
-  const scrollKey = viewportKey && `${viewportKey}:scroll`;
   const historyKey = viewportKey && `${viewportKey}:history`;
   const appearance = useAppearance();
   const fontSize = paneFontSize ?? appearance.terminalFontSize;
   const fontFamily = terminalFontFamily(appearance.terminalFont);
-  const host = useRef<HTMLDivElement>(null);
-  const viewport = useRef<HTMLDivElement>(null);
+  const { host, viewport, attach, controls: viewportControls } = useTerminalViewport();
+  const attachViewport = useEffectEvent(attach);
   const connection = useRef<ViewerConnection | null>(null);
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
@@ -100,7 +99,7 @@ export function TerminalObserver({
 
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
   const viewing = status === "viewing";
-  const focusHandlers = useTerminalFocus({
+  const { focusHandlers, focusRequested } = useTerminalFocus({
     reference,
     viewportKey,
     viewport,
@@ -121,7 +120,6 @@ export function TerminalObserver({
     fontFamily,
     exited,
     attempt,
-    scrollKey,
     historyKey,
     viewportKey,
     setAttempt,
@@ -131,6 +129,7 @@ export function TerminalObserver({
     setUndelivered,
     setNotice,
     reportViewers,
+    attachViewport,
     onConnectionEnd,
     discardHidden,
   });
@@ -197,6 +196,7 @@ export function TerminalObserver({
   const view = (
     <section
       className="terminal-view"
+      data-focus-requested={focusRequested ? "true" : undefined}
       {...(viewportKey ? { "aria-label": title } : { "aria-labelledby": headingId })}
       {...focusHandlers}
     >
@@ -251,51 +251,42 @@ export function TerminalObserver({
           <AlertDescription>{operationError}</AlertDescription>
         </Alert>
       )}
-      <div
-        ref={viewport}
-        className="terminal-viewport"
-        data-lost={lostFrame || undefined}
-        role="region"
-        aria-label="终端画面"
-        tabIndex={0}
-        onScroll={(event) => {
-          if (!scrollKey || !event.currentTarget.clientWidth) return;
-          saveViewportPreference(`${scrollKey}:x`, event.currentTarget.scrollLeft);
-          saveViewportPreference(`${scrollKey}:y`, event.currentTarget.scrollTop);
-        }}
-        onKeyDownCapture={(event) => {
-          // 输入法占用的按键不退回视口。Safari 取消组合的 Esc 晚于 compositionend 到达，isComposing 已是 false，
-          // 视图的组合状态此时也已结束，只剩 keyCode 229 可认（与视图输入层的判断一致）。
-          const imeKey = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
-          if (
-            event.target !== event.currentTarget &&
-            event.shiftKey &&
-            event.key === "Escape" &&
-            !imeKey
-          ) {
-            event.preventDefault();
-            event.stopPropagation();
-            event.currentTarget.focus();
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.target === event.currentTarget && event.key === "Enter") {
-            event.preventDefault();
-            connection.current?.terminal?.focus();
-          }
-        }}
-        onWheelCapture={(event) => {
-          const element = event.currentTarget;
-          const verticalRoom =
-            event.deltaY < 0
-              ? element.scrollTop > 0
-              : element.scrollTop < element.scrollHeight - element.clientHeight;
-          if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || verticalRoom)
-            event.stopPropagation();
-        }}
-      >
-        {/* 链接的 ⌘ / Ctrl + 点击交给视图打开：视图只开白名单协议、不带 opener（故事 25）。 */}
-        <div ref={host} className="w-max p-2" />
+      <div className="terminal-presentation">
+        <div
+          ref={viewport}
+          className="terminal-viewport"
+          data-lost={lostFrame || undefined}
+          role="region"
+          aria-label="终端画面"
+          tabIndex={0}
+          onKeyDownCapture={(event) => {
+            // 输入法占用的按键不退回视口。Safari 取消组合的 Esc 晚于 compositionend 到达，isComposing 已是 false，
+            // 视图的组合状态此时也已结束，只剩 keyCode 229 可认（与视图输入层的判断一致）。
+            const imeKey = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
+            if (
+              event.target !== event.currentTarget &&
+              event.shiftKey &&
+              event.key === "Escape" &&
+              !imeKey
+            ) {
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.focus();
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.target === event.currentTarget && event.key === "Enter") {
+              event.preventDefault();
+              connection.current?.terminal?.focus();
+            }
+          }}
+        >
+          {/* 链接的 ⌘ / Ctrl + 点击交给视图打开：视图只开白名单协议、不带 opener（故事 25）。 */}
+          <div className="terminal-scroll-content">
+            <div ref={host} className="terminal-canvas-host" />
+          </div>
+        </div>
+        {viewportControls}
       </div>
       {!frame && chrome.footer}
     </section>

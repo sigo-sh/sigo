@@ -10,6 +10,8 @@ export interface MemoryDocuments {
   documents: CoreDocuments;
   /** 下一次写入前抢先落下的改动（并发写），按顺序各用一次。 */
   beforeWrite: ((value: LayoutDocument) => LayoutDocument)[];
+  /** 写入成功后才落下的改动（模拟别的客户端在收尾前把终端 split 回来），按顺序各用一次。 */
+  afterWrite: ((value: LayoutDocument) => LayoutDocument)[];
   /** 别的设备直接写一版（不经 server），返回新版本号。 */
   replace(value: LayoutDocument): number;
   current(): { version: number; value: LayoutDocument };
@@ -18,6 +20,7 @@ export interface MemoryDocuments {
 export function memoryDocuments(initial: object): MemoryDocuments {
   let current = { version: 1, value: structuredClone(initial) as LayoutDocument };
   const beforeWrite: ((value: LayoutDocument) => LayoutDocument)[] = [];
+  const afterWrite: ((value: LayoutDocument) => LayoutDocument)[] = [];
   const documents: CoreDocuments = {
     read: async (name) => {
       if (name !== "herdr-app") throw new Error(`unexpected document ${name}`);
@@ -29,6 +32,8 @@ export function memoryDocuments(initial: object): MemoryDocuments {
       if (concurrent) current = { version: current.version + 1, value: concurrent(current.value) };
       if (version !== current.version) return { kind: "conflict" };
       current = { version: version + 1, value: structuredClone(value) };
+      const after = afterWrite.shift();
+      if (after) current = { version: current.version + 1, value: after(current.value) };
       return { kind: "result", value: { version: current.version } };
     },
   };
@@ -36,5 +41,5 @@ export function memoryDocuments(initial: object): MemoryDocuments {
     current = { version: current.version + 1, value: structuredClone(value) };
     return current.version;
   };
-  return { documents, beforeWrite, replace, current: () => structuredClone(current) };
+  return { documents, beforeWrite, afterWrite, replace, current: () => structuredClone(current) };
 }

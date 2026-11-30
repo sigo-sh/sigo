@@ -69,7 +69,7 @@ Agent 状态到界面分组的映射只有一处（`terminals` 的 Inbox 投影�
 | 处理者                     | core 不记录谁输入、谁答复；只有「最后 active 的 viewer 定尺寸」                                                                                                                  | 「已答复 · 某设备」只能来自 Sigo 自己的接管记录 |
 | Parent/children            | `parent` 启动固定；`notify`/`die_with_parent`/`rm`/`news`/`seen`/`noted` 全在 core                                                                                               | 父子是 core 关系                                |
 | Viewer                     | observe/active；最后 active 定尺寸；credit 256 KiB；落后 4 MiB 重绘；能力协商                                                                                                    | 瞬态协议会话                                    |
-| Machine                    | core 对另一个 core 的链接，地址 `box/t7`                                                                                                                                         | 不是我们的 Environment                          |
+| Machine                    | core 对另一个 core 的链接，地址 `box/t7`；授权继承宿主环境，目标机不单独审批 Sigo 设备（[ADR-0024](./adr/0024-machine-target-inherits-host-authorization.md)）                   | 不是我们的 Environment；是同一工作台的独立目标  |
 | Document                   | 任意 JSON ≤1 MiB，version CAS；`herdr-app` 存布局                                                                                                                                | 布局是客户端共享文档                            |
 | Template                   | command / ready / submit / stop / paste_gap_ms                                                                                                                                   | 启动策略                                        |
 
@@ -103,10 +103,10 @@ Agent 状态到界面分组的映射只有一处（`terminals` 的 Inbox 投影�
 
 ### 环境侧 · `apps/companion`（一个 Node 进程，两个 context）
 
-| Context         | 聚合                                                                                          | 不变量                                                                                                                                                                 | 依赖                                 |
-| --------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| **access**      | `TrustedDevice`、`AccessSession`、`AccessPolicy`、`PendingApproval`、`AddDeviceTicket`        | grant 与 ticket 都只兑换一次；grant 的账号必须是环境所链接的账号；批准按公钥指纹；撤销 key 连带撤销全部会话；scope 只能收窄；`AccessPolicy` 只能在本机或受信设备上修改 | relay（/contract 收 BootstrapGrant） |
-| **environment** | `Environment`（id、name、version、capabilities、routes[]）；只读目录 `CoreSession`、`Machine` | id 跨重启不变；路由变更需确认；版本不兼容即停止，不静默降级；只读目录不得驱动本地决策                                                                                  | access（鉴权）、hc-transport         |
+| Context         | 聚合                                                                                                                                               | 不变量                                                                                                                                                                                                                            | 依赖                                 |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| **access**      | `TrustedDevice`、`AccessSession`、`AccessPolicy`、`PendingApproval`、`AddDeviceTicket`                                                             | grant 与 ticket 都只兑换一次；grant 的账号必须是环境所链接的账号；批准按公钥指纹；撤销 key 连带撤销全部会话；scope 只能收窄；`AccessPolicy` 只能在本机或受信设备上修改                                                            | relay（/contract 收 BootstrapGrant） |
+| **environment** | `Environment`（id、name、version、capabilities、routes[]）；只读目录 `CoreSession`、`Machine`；仓库投影（各 Space 所在检出的分支、落后数、工作树） | id 跨重启不变；路由变更需确认；版本不兼容即停止，不静默降级；只读目录不得驱动本地决策；`Machine` 的布局和终端操作沿用宿主环境的设备授权，目标机不单独审批（[ADR-0024](./adr/0024-machine-target-inherits-host-authorization.md)） | access（鉴权）、hc-transport         |
 
 > 部署：Companion 是一台电脑唯一的环境服务（[ADR-0014](./adr/0014-one-environment-service-per-computer.md)），上表两个 context 和 terminals、layout、Inbox 标记的服务端都只在它里面跑。同一实现有两个宿主：桌面 App 用 utility process 托管（`CompanionHost`），服务器上用 `sigo start` 由 systemd 或 launchd 托管；同一个状态目录同一时刻只允许一个 Companion 运行，命令行的先在运行时桌面直接连它，不再托管第二个（[ADR-0006](./adr/0006-desktop-hosted-companion.md)）。
 >
@@ -114,10 +114,10 @@ Agent 状态到界面分组的映射只有一处（`terminals` 的 Inbox 投影�
 
 ### 两侧共享 · headless（客户端与 companion 共用）
 
-| Context       | 模型                                                                           | 不变量                                                                                                          | 依赖                                |
-| ------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| **terminals** | **投影** `Terminal`、`InboxEntry`、`Capabilities`；应用服务 `TerminalCommands` | 状态/turn/父子只来自 core；命令只转发不预测；`live && !foreground` = `awaiting-shell`；`finished` 后不可 attach | environment（连接端口）             |
-| **layout**    | `LayoutDocument`（version、spaces[]）；`Space`/`Tab`/`Pane` 树                 | 写入必带 version，冲突即失败；pane 引用失效保留占位；只写标准字段，不塞私有字段                                 | terminals（TerminalAddress 值对象） |
+| Context       | 模型                                                                               | 不变量                                                                                                                                                                                                                                                                                                                                                                                            | 依赖                                |
+| ------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| **terminals** | **投影** `Terminal`、`InboxEntry`、`Capabilities`；应用服务 `TerminalCommands`     | 状态/turn/父子只来自 core；命令只转发不预测；`live && !foreground` = `awaiting-shell`；`finished` 后不可 attach                                                                                                                                                                                                                                                                                   | environment（连接端口）             |
+| **layout**    | `LayoutDocument`（version、spaces[]）；`Space`（`name`、`folder`）/`Tab`/`Pane` 树 | 写入必带 version，冲突即失败；pane 引用失效保留占位；只写标准字段，不塞私有字段；终端用共享的 `herdr.space` / `herdr.tab` 标签标记归属；Space 顺序按检出归组后写回，与 Herdr App 收敛；工作树入口按目标机仓库投影打开已有 Space 或在该检出目录新建，不另存 Space 与工作树的绑定；`hc machine` 的远端 core 作为同一工作台的独立目标，布局与终端按目标读写，重复入口按远端 core id 归并（SIGO-200） | terminals（TerminalAddress 值对象） |
 
 ### 依赖图
 
@@ -164,6 +164,7 @@ Agent 状态到界面分组的映射只有一处（`terminals` 的 Inbox 投影�
 | 批准待定设备                | access 内：消费 PendingApproval + 建 TrustedDevice + 建 AccessSession 同一事务              |
 | 撤销设备 = 撤销其全部会话   | access 内同事务                                                                             |
 | 布局写入                    | 客户端：doc.set 的 version CAS                                                              |
+| Space 顺序                  | 各客户端按同一归组规则推导；一次写入完整顺序，ID 集合不符即过期（SIGO-198）                 |
 | 投递去重                    | notifications：Delivery 唯一键                                                              |
 
 必须最终一致：

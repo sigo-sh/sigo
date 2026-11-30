@@ -2,7 +2,7 @@ import type { InboxEntry } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Plus, Settings as SettingsIcon, Smartphone, SquareTerminal } from "lucide-react";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import {
   Command,
@@ -19,6 +19,7 @@ import {
   DialogTitle,
   SpaceTile,
   StatusDot,
+  toast,
 } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { useStopAddPhone } from "../devices/add-phone.ts";
@@ -40,9 +41,11 @@ import {
 } from "./command-palette.ts";
 import { computerSpaces } from "./computer-spaces.ts";
 import type { Computer } from "./computers.ts";
-import { CreateSpaceDialog } from "./create-space.tsx";
+import { useCreateSpace, creationIdFor } from "./create-space.ts";
+import { focusedTerminalCwd, useFocusedTerminal } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
-import { requestTerminalFocus, useSplitBeside } from "./pane-requests.ts";
+import { layoutReadable } from "./layout-status.ts";
+import { requestPaneFocus, requestTerminalFocus, useSplitBeside } from "./pane-requests.ts";
 import {
   isApple,
   runShortcut,
@@ -109,6 +112,7 @@ export function CommandPalette({
   filtered,
   entries,
   spaceNames = EMPTY_SPACE_NAMES,
+  selectedSpace,
   addPhone,
   onDismiss,
 }: {
@@ -124,6 +128,8 @@ export function CommandPalette({
   entries: readonly InboxEntry[];
   /** 终端 → Space 名（F4）；与侧栏 Inbox 共用同一份映射。 */
   spaceNames?: ReadonlyMap<string, string>;
+  /** 侧栏选中的 Space：⌘K 新建 Space 与组头 `+` 共用落点规则（SIGO-195 review A2）。 */
+  selectedSpace?: { environmentId: string; coreId: string } | undefined;
   /** 桌面才有「添加手机」。 */
   addPhone: boolean;
   /**
@@ -146,27 +152,36 @@ export function CommandPalette({
     if (open) setGeneration(generation + 1);
     else setQuery("");
   }
-  const [creatingSpace, setCreatingSpace] = useState(false);
   const [addingPhone, setAddingPhone] = useState(false);
+  const createSpace = useCreateSpace();
+  // 连点两下只发一次：mutation 的 isPending 要等下一次渲染。
+  const creating = useRef(false);
+  // 同一次手势的 id 保留到成功：响应丢失后用户再点「＋」复用同一个 id，不会建第二个 Space/终端。
+  const pendingId = useRef<string | undefined>(undefined);
   const workbench = useWorkbench();
   const navigate = useNavigate();
   const settings = useSettingsLink();
   const stopAddPhone = useStopAddPhone();
-  const shown = computers.flatMap(({ directory, name }) =>
-    directory ? [{ directory, name }] : [],
+  const shown = computers.flatMap(({ directory, name, status }) =>
+    directory ? [{ directory, name, status }] : [],
   );
-  // 与侧栏 Spaces 段共用同一组布局查询，结果进 React Query 缓存，不额外请求。
-  const cores = shown.flatMap(({ directory }) =>
-    directory.cores.map(({ coreId }) => ({ environmentId: directory.environmentId, coreId })),
+  // 与侧栏 Spaces 段共用同一组布局查询，结果进 React Query 缓存，不额外请求；
+  // 离线电脑和断线机器不挂轮询（SIGO-195 review A5）。
+  const cores = shown.flatMap(({ directory, status }) =>
+    directory.cores.map((core) => ({
+      environmentId: directory.environmentId,
+      core,
+      enabled: layoutReadable(status, core.machine),
+    })),
   );
   const layouts = useQueries({
-    queries: cores.map(({ environmentId, coreId }) =>
-      layoutQuery(computerClient(workbench, environmentId), coreId),
+    queries: cores.map(({ environmentId, core, enabled }) =>
+      layoutQuery(computerClient(workbench, environmentId), core.coreId, enabled),
     ),
   });
   const layoutOf = new Map(
-    cores.map(({ environmentId, coreId }, index) => [
-      `${environmentId}\n${coreId}`,
+    cores.map(({ environmentId, core }, index) => [
+      `${environmentId}\n${core.coreId}`,
       layouts[index]?.data,
     ]),
   );
@@ -188,14 +203,9 @@ export function CommandPalette({
       spaceNames,
     }),
   );
-  // 新建 Space 落在筛选出的那台电脑，「全部电脑」时落本机；默认名只数那台电脑上的 Space。
-  const spaceHome = newSpaceTarget(
-    computers,
-    filtered,
-    perComputer.flatMap(({ directory, spaces: rows }) =>
-      rows.map(() => ({ environmentId: directory.environmentId })),
-    ),
-  );
+  // 新建 Space 落在筛选出的那台电脑，「全部电脑」时落本机；组内优先焦点终端所在的 core。
+  const focus = useFocusedTerminal();
+  const spaceHome = newSpaceTarget(computers, filtered, focus, selectedSpace);
   const splitBeside = useSplitBeside();
   const canCreateTerminal = useShortcutHandled("new-terminal");
   // Web 上 ⌘, 留给浏览器，动作行也不写这个键位。
@@ -255,6 +265,35 @@ export function CommandPalette({
     void navigate(spaceLink(row.environmentId, row.coreId, row.spaceId));
   }
 
+  /** 一步新建（SIGO-197）：直接建 Space、首个标签和 shell；目标机上焦点终端的 cwd 作为启动目录。 */
+  function createSpaceNow() {
+    if (!spaceHome || creating.current) return;
+    creating.current = true;
+    pendingId.current = creationIdFor(pendingId.current);
+    const { directory, coreId } = spaceHome;
+    const environmentId = directory.environmentId;
+    createSpace.mutate(
+      {
+        client: computerClient(workbench, environmentId),
+        environmentId,
+        coreId,
+        id: pendingId.current,
+        cwd: focusedTerminalCwd(environmentId, coreId),
+      },
+      {
+        onSuccess: (created) => {
+          pendingId.current = undefined;
+          if (created.paneId) requestPaneFocus(created.paneId);
+          void navigate(spaceLink(environmentId, created.coreId, created.spaceId));
+        },
+        onError: () => toast.error("没有建成 Space，请重试。"),
+        onSettled: () => {
+          creating.current = false;
+        },
+      },
+    );
+  }
+
   function chooseAction(row: PaletteAction) {
     close();
     if (row.id === "settings") {
@@ -262,7 +301,7 @@ export function CommandPalette({
       return;
     }
     if (row.id === "new-space") {
-      setCreatingSpace(true);
+      createSpaceNow();
       return;
     }
     if (row.id === "new-terminal") {
@@ -387,16 +426,6 @@ export function CommandPalette({
           </Command>
         </DialogContent>
       </Dialog>
-      {creatingSpace && spaceHome && (
-        <CreateSpaceDialog
-          environmentId={spaceHome.directory.environmentId}
-          cores={spaceHome.directory.cores}
-          initialCore={spaceHome.directory.cores[0]?.coreId}
-          suggestedName={spaceHome.suggestedName}
-          onClose={() => setCreatingSpace(false)}
-          onReturnFocus={onDismiss}
-        />
-      )}
       <AddPhoneDialog
         open={addingPhone}
         onOpenChange={(next) => {

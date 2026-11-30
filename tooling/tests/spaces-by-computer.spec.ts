@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
@@ -76,7 +76,7 @@ function exposedText(page: Page) {
 
 const spaceRows = (group: ReturnType<Page["locator"]>) => group.locator('[data-slot="space-row"]');
 
-test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ 新建写进对应 core", async ({
+test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ 一步新建写进组内 core", async ({
   page: window,
   browser,
 }) => {
@@ -169,37 +169,49 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   await expect(group.locator('[data-slot="space-core"]')).toHaveCount(2);
   for (const coreId of coreIds) expect(await exposedText(window)).not.toContain(coreId);
 
-  // 组头 `+`：选 core-b 新建，侧栏出现并选中它，布局写进 core-b，core-a 的布局不变。
+  // 组头 `+`（SIGO-197 一步新建）：不问名字，落在组内第一个 core（core-a），侧栏出现并选中它。
+  // 名称按主目录自动命名，启动目录写进 folder，首个终端带共享的 herdr.space / herdr.tab 标签。
+  // 主区焦点终端是 core-a 的探针（cwd 是 core-a 的根目录）：按它的实际 cwd 建，名称自动取目录名。
+  const focusCwd = realpathSync(join(root, "a"));
+  const autoName = basename(focusCwd);
   await group.getByRole("button", { name: "在这台机器新建 Space" }).click();
-  const dialog = window.getByRole("dialog", { name: "新建 Space" });
-  await dialog.getByLabel("名称").fill("本机新建");
-  await dialog.getByLabel("core").selectOption({ label: "core-b" });
-  for (const coreId of coreIds) expect(await exposedText(window)).not.toContain(coreId);
-  await dialog.getByRole("button", { name: "新建" }).click();
-  await expect(dialog).toHaveCount(0);
-  const created = spaceRows(group).filter({ hasText: "本机新建" });
+  await expect(spaceRows(group)).toHaveCount(24);
+  const created = group.getByRole("button", { name: autoName, exact: true });
   await expect(created).toHaveAttribute("aria-pressed", "true");
   await expect(created.locator('[data-slot="space-core"]')).toHaveCount(0);
-  const layoutB = await readLayout(coreB.socketPath);
-  const desktopSpace = layoutB.value.spaces.find(({ name }) => name === "本机新建");
+  const layoutA = await readLayout(coreA.socketPath);
+  const desktopSpace = layoutA.value.spaces.at(-1) as
+    | { id: string; name?: string; folder?: string; tabs: { id: string }[] }
+    | undefined;
   expect(desktopSpace).toBeDefined();
-  // 新 Space 的第一个窗格放同时开的新终端（ADR-0008）：主目录里的登录 shell，labels 写新 Space。
+  expect(desktopSpace?.name).toBeUndefined();
+  expect(desktopSpace?.folder).toBe(focusCwd);
+  // 新 Space 的第一个窗格放同时开的新终端（ADR-0008）：主目录里的登录 shell，labels 写共享 Space / 标签 id。
   const firstPane = JSON.stringify(desktopSpace).match(/"terminal":"(t\d+)"/)?.[1];
   expect(firstPane).toMatch(/^t(?!7$)\d+$/);
-  // 这条用例只跑真实 core：直接问 core 这个终端是否在跑、labels 是否写了新 Space。
-  if (!coreB.get || !firstPane) throw new Error("需要真实 core 和新终端地址。");
-  expect(coreB.get(firstPane)).toMatchObject({
+  // 这条用例只跑真实 core：直接问 core 这个终端是否在跑、labels 是否写了共享 id。
+  if (!coreA.get || !firstPane) throw new Error("需要真实 core 和新终端地址。");
+  expect(coreA.get(firstPane)).toMatchObject({
     state: "live",
-    labels: { "sigo.space": desktopSpace?.id },
+    labels: { "herdr.space": desktopSpace?.id, "herdr.tab": desktopSpace?.tabs[0]?.id },
   });
-  expect((await readLayout(coreA.socketPath)).value.spaces.map(({ name }) => name)).not.toContain(
-    "本机新建",
-  );
+  expect((await readLayout(coreB.socketPath)).value.spaces).toHaveLength(1);
   // 主区换到新 Space：只有一个未命名标签（新 Space 不带标签名），不再是 sigo 的「Main」。
   const tabBar = window.getByRole("region", { name: "标签栏" });
   await expect(tabBar.getByRole("tab", { name: "标签 1", selected: true })).toBeVisible();
   await expect(tabBar.getByRole("tab", { name: "Main" })).toHaveCount(0);
-  console.log("本机新建写入 core-b", { version: layoutB.version, space: desktopSpace?.id });
+  // 稍后重命名：双击面包屑改成本机新建，侧栏跟着变。
+  await window.locator('[data-slot="space-breadcrumb"]').dblclick();
+  await window.getByLabel("Space 名称").fill("本机新建");
+  await window.getByLabel("Space 名称").press("Enter");
+  await expect(spaceRows(group).filter({ hasText: "本机新建" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(
+    (await readLayout(coreA.socketPath)).value.spaces.find(({ id }) => id === desktopSpace?.id),
+  ).toMatchObject({ name: "本机新建", folder: focusCwd });
+  console.log("本机新建写入 core-a", { version: layoutA.version, space: desktopSpace?.id });
 
   // 第二个本机页面（另一个 BrowserContext、另一个本机主人会话）：同一组件再验一遍分组、同名附 core 名和 `+`。
   second = await browser.newContext();
@@ -217,20 +229,24 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
   for (const coreId of coreIds) expect(await exposedText(page)).not.toContain(coreId);
 
   await webGroup.getByRole("button", { name: "在这台机器新建 Space" }).click();
-  const webDialog = page.getByRole("dialog", { name: "新建 Space" });
-  await webDialog.getByLabel("名称").fill("网页新建");
-  await webDialog.getByLabel("core").selectOption({ label: "core-a" });
-  await webDialog.getByRole("button", { name: "新建" }).click();
+  await expect(spaceRows(webGroup)).toHaveCount(25, { timeout: 20_000 });
+  await expect(webGroup.getByRole("button", { name: autoName, exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.locator('[data-slot="space-breadcrumb"]').dblclick();
+  await page.getByLabel("Space 名称").fill("网页新建");
+  await page.getByLabel("Space 名称").press("Enter");
   await expect(spaceRows(webGroup).filter({ hasText: "网页新建" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  const layoutA = await readLayout(coreA.socketPath);
-  expect(layoutA.value.spaces.map(({ name }) => name)).toContain("网页新建");
+  const layoutA2 = await readLayout(coreA.socketPath);
+  expect(layoutA2.value.spaces.map(({ name }) => name)).toContain("网页新建");
   expect((await readLayout(coreB.socketPath)).value.spaces.map(({ name }) => name)).not.toContain(
     "网页新建",
   );
-  console.log("第二个页面新建写入 core-a", { version: layoutA.version });
+  console.log("第二个页面新建写入 core-a", { version: layoutA2.version });
   // 第一个页面的侧栏也看到第二个页面新建的 Space（同一份布局）。
   await expect(spaceRows(group).filter({ hasText: "网页新建" })).toHaveCount(1);
 });

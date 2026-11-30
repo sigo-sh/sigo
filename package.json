@@ -40,6 +40,7 @@
     "@sigo/relay": "workspace:*",
     "@sigo/terminals": "workspace:*",
     "@types/node": "^24.0.0",
+    "agent-device": "0.21.37",
     "axe-core": "4.14.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "jsqr": "^1.4.0",

@@ -34,6 +34,9 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2
+      agent-device:
+        specifier: 0.21.37
+        version: 0.21.37
       axe-core:
         specifier: 4.14.0
         version: 4.14.0
@@ -104,6 +107,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@sigo/hc-rpc':
+        specifier: workspace:*
+        version: link:../../packages/hc-rpc
       '@sigo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -189,6 +195,9 @@ importers:
       '@sigo/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
+      '@sigo/layout':
+        specifier: workspace:*
+        version: link:../../contexts/layout
       '@sigo/notifications':
         specifier: workspace:*
         version: link:../../contexts/notifications
@@ -618,6 +627,12 @@ importers:
 
   contexts/layout:
     dependencies:
+      '@sigo/environment':
+        specifier: workspace:*
+        version: link:../environment
+      '@sigo/terminals':
+        specifier: workspace:*
+        version: link:../terminals
       zod:
         specifier: ^4.3.6
         version: 4.6.7
@@ -4759,6 +4774,16 @@ packages:
     resolution: {integrity: sha512-d8OWDVdZMgjhLUT9ZPgSv/BdFFF9pVuscC0JdUSz3bjwE15gcp6u/o0/JooM2yyAWC49KThFhXlgTXRa9B7yng==}
     engines: {node: '>=18.18'}
     hasBin: true
+
+  agent-device@0.21.37:
+    resolution: {integrity: sha512-IepPH4OtF3rrf51bxAACGCCaHX4Uj7xt5vlbG3sQyNAVzYnSJpOXpn3INQ1gZhZV/tiCIxI3Z+KAIGeiULKc1A==}
+    engines: {node: '>=22.12'}
+    hasBin: true
+    peerDependencies:
+      ai: ^6.0.0 || ^7.0.0
+    peerDependenciesMeta:
+      ai:
+        optional: true
 
   ajv@6.15.0:
     resolution: {integrity: sha512-fgFx7Hfoq60ytK2c7DhnF8jIvzYgOMxfugjLOSMHjLIPgenqa7S7oaagATUq99mV6IYvN2tRmC0wnTYX6iPbMw==}
@@ -12441,6 +12466,8 @@ snapshots:
   agent-base@7.1.4: {}
 
   agent-cli-detector@0.1.7: {}
+
+  agent-device@0.21.37: {}
 
   ajv@6.15.0:
     dependencies:

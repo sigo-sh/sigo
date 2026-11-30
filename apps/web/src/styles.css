@@ -126,14 +126,38 @@
   overflow-wrap: anywhere;
 }
 
+.terminal-presentation {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
 .terminal-viewport {
   position: relative;
   max-height: min(70vh, 760px);
   overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fg-subtle) transparent;
+  overflow-anchor: none;
   overscroll-behavior: contain;
   background: var(--surface-terminal);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
+}
+.terminal-scroll-content {
+  position: relative;
+  overflow: clip;
+  padding: 8px;
+}
+.terminal-canvas-host {
+  position: absolute;
+  left: 8px;
+  width: max-content;
+  transform-origin: top left;
 }
 .terminal-viewport:not(:has(canvas)) {
   display: none;
@@ -180,11 +204,16 @@
   border-radius: var(--radius-container);
   box-shadow: var(--elevation-lift);
 }
-.workbench > .terminal-view .terminal-viewport {
+.workbench > .terminal-view .terminal-presentation {
   flex: 1 1 0;
   min-height: 0;
   max-height: none;
   margin: 0 -14px;
+}
+.workbench > .terminal-view .terminal-viewport {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
   border: 0;
   border-radius: 0;
 }

@@ -11,7 +11,7 @@ import { expect, test } from "@playwright/test";
 import { coreTerminalLauncher } from "../../apps/companion/src/workbench.ts";
 import { CoreSessions } from "../../contexts/environment/src/server.ts";
 import type { LayoutEdit, LayoutIntent } from "../../contexts/layout/src/contract.ts";
-import { layoutEditSchema } from "../../contexts/layout/src/contract.ts";
+import { layoutEditSchema, layoutIds } from "../../contexts/layout/src/contract.ts";
 import { createTerminal, type CoreDocuments } from "../../contexts/layout/src/server.ts";
 import { layoutRpc, startCore } from "./core-fixture.ts";
 
@@ -109,7 +109,11 @@ test("真实 core：新终端的 cwd、进程和 labels 落在 core 里，命令
       state: "live",
       cwd: home,
       argv: [shell, "-l", "-c", `printf %s "$PATH" > ${out}; sleep 30`],
-      labels: { "sigo.space": "sp-a", "sigo.name": "SIGO-23 实现" },
+      labels: {
+        "herdr.space": "sp-a",
+        "herdr.tab": layoutIds(edit.intent).tabId,
+        "sigo.name": "SIGO-23 实现",
+      },
     });
     expect(facts.pid).toBeGreaterThan(0);
     // 进程真实存在，且是登录 shell（或它 exec 成的命令）。
@@ -141,9 +145,12 @@ test("真实 core：新终端的 cwd、进程和 labels 落在 core 里，命令
     const recording: typeof launcher = {
       ...launcher,
       run: async (request) => {
-        const address = await launcher.run(request);
-        opened.push({ address, state: JSON.parse(run("get", address, "--json")).state });
-        return address;
+        const started = await launcher.run(request);
+        opened.push({
+          address: started.address,
+          state: JSON.parse(run("get", started.address, "--json")).state,
+        });
+        return started;
       },
     };
     const documents = session.documents(AbortSignal.timeout(10_000));

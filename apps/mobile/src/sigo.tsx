@@ -1,5 +1,5 @@
 import { readAddDeviceLink, type AddDeviceCode } from "@sigo/access/contract";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getLastNotificationResponse } from "expo-notifications";
 import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -20,6 +20,7 @@ import { refusalMessages } from "./account/computer-screen.tsx";
 import { PairScreen } from "./account/pair-screen.tsx";
 import { loadServiceChoice } from "./account/service-choice.ts";
 import { ServiceForm } from "./account/service-switch.tsx";
+import { spacesPollingActive } from "./account/spaces-activity.ts";
 import { useServiceChoice } from "./account/use-service-choice.ts";
 import {
   useForeground,
@@ -153,6 +154,10 @@ function MobileScreen() {
   const layout = signedIn ? windowLayout : ({ split: false } as const);
   const keyboardVisible = useKeyboardVisible();
   const foreground = useForeground();
+  // RN 没有浏览器的 visibilitychange；把前后台信号交给 React Query，后台不跑 focus 触发的重读（reviewer N7）。
+  useEffect(() => {
+    focusManager.setFocused(foreground.active);
+  }, [foreground.active]);
   const [link, setLink] = useState<TerminalLink>();
   /** 打开时已知的终端标题（iPad 右栏标题）；深链和冷启动恢复没有标题，用地址。 */
   const [linkTitle, setLinkTitle] = useState<string>();
@@ -162,6 +167,8 @@ function MobileScreen() {
   /** 打开着终端时，首页（Inbox / Spaces）盖在终端上；终端保持挂载，草稿不丢。 */
   const [overlay, setOverlay] = useState(false);
   const [tab, setTab] = useState<HomeTab>("inbox");
+  /** 宽窗口（iPad）Spaces 段的展开状态；收起后停止布局轮询（SIGO-195 review A9）。 */
+  const [spacesOpen, setSpacesOpen] = useState(true);
   const [verification, setVerification] = useState<InboxVerification>();
   const push = usePushResponses(foreground.active, openPush);
   const confirmDestructive = useConfirmDestructive();
@@ -272,6 +279,14 @@ function MobileScreen() {
   const terminalVisible = layout.split ? !inlineReply : !overlay;
   // 双栏里内联回复只盖住终端视图，终端流和输入状态保持；窄窗口被首页盖住时才停流。
   const terminalActive = layout.split || terminalVisible;
+  // Spaces 停靠时展开才可见；窄窗口只在 Spaces 标签盖住终端时轮询（reviewer N7、SIGO-195 review A9）。
+  const spacesActive = spacesPollingActive({
+    foreground: foreground.active,
+    split: layout.split,
+    spacesOpen,
+    tab,
+    showHome,
+  });
 
   const home =
     serviceChoice.ready &&
@@ -283,6 +298,9 @@ function MobileScreen() {
         selected={layout.split ? link?.reference : undefined}
         onInlineReply={layout.split ? setInlineReply : undefined}
         active={foreground.active}
+        spacesActive={spacesActive}
+        spacesOpen={spacesOpen}
+        onSpacesOpen={setSpacesOpen}
         tab={tab}
         onTab={setTab}
         verification={verification}

@@ -103,7 +103,7 @@ pnpm dev:core stop          # 停止共享开发 core
 - 改 `apps/web` 热更新；改 Companion、contexts、packages 的源码后 Companion 自动重启，页面自动重连回原终端。开发入口直接跑源码，不需要先 `pnpm build`。
 - 连同一个 core 的实例共用它的版本；测新版 core 用 `--isolated` 或 `--core`。
 - 实例 A 里输入抢走输入权时，实例 B 只看到尺寸变化、写不出是谁；与直连 core 的 CLI 输入是同一条已记录的产品边界。
-- 正式验收仍按 `web` / `desktop` skill 用每次独立的隔离 core，不用共享开发 core 出证据。
+- 正式验收仍按 `verify-web` / `verify-desktop` skill 用每次独立的隔离 core，不用共享开发 core 出证据。
 
 ## 删除
 

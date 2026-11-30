@@ -74,25 +74,32 @@ function untrustedFilterOverrides(listing: string): string[] | undefined {
 /**
  * 在 base 所属仓库新建 worktree。base 是投影里的某个工作树路径，projection 是该仓库当前的投影。
  * 同名目录已经是这个仓库的工作树且分支一致时视为已建好（同一次新建终端的重试）。
+ * `files` 让远端目标把真实路径和存在性检查也放到目标机上（SIGO-200）；省略时用本机文件系统。
  */
 export async function addWorktree(
   git: GitRunner,
   projection: RepositoryProjection,
   base: string,
   { name, branch }: NewWorktreeRequest,
+  files: {
+    exists?: (path: string) => Promise<boolean>;
+    same?: (a: string, b: string) => Promise<boolean>;
+  } = {},
 ): Promise<WorktreeAddOutcome> {
+  const exists = files.exists ?? (async (path: string) => existsSync(path));
+  const same = files.same ?? samePath;
   const target = worktreeTarget(projection, name);
   if (!target) return { kind: "rejected", reason: "name" };
 
   for (const worktree of projection.worktrees)
-    if (await samePath(worktree.path, target))
+    if (await same(worktree.path, target))
       return worktree.branch === branch
         ? { kind: "added", target }
         : { kind: "rejected", reason: "exists" };
 
   const checked = await git.run(["check-ref-format", "--branch", branch], base);
   if (checked?.trim() !== branch) return { kind: "rejected", reason: "branch" };
-  if (existsSync(target)) return { kind: "rejected", reason: "exists" };
+  if (await exists(target)) return { kind: "rejected", reason: "exists" };
   const taken = await git.run(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], base);
   if (taken !== undefined) return { kind: "rejected", reason: "exists" };
 

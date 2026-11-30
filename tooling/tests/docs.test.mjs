@@ -8,13 +8,23 @@ import { test } from "vitest";
 
 const root = cwd();
 
-// 只检查已跟踪的 Markdown，避免把别的会话尚未提交的草稿算进来。
-const markdownFiles = execFileSync("git", ["ls-files", "-z", "*.md"], {
+// 只检查仍在工作区的已跟踪 Markdown。删除尚未暂存时旧路径仍在索引里，按 `git diff --diff-filter=D`
+// 精确排除这一种；其它读不到的文件让测试报错，免得改名失配被静默跳过。也不纳入其他会话的未跟踪草稿。
+const trackedMarkdown = execFileSync("git", ["ls-files", "-z", "--", "*.md"], {
   cwd: root,
   encoding: "utf8",
 })
   .split("\0")
   .filter(Boolean);
+const deletedMarkdown = new Set(
+  execFileSync("git", ["diff", "--name-only", "--diff-filter=D", "-z", "--", "*.md"], {
+    cwd: root,
+    encoding: "utf8",
+  })
+    .split("\0")
+    .filter(Boolean),
+);
+const markdownFiles = trackedMarkdown.filter((file) => !deletedMarkdown.has(file));
 
 const external = /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i;
 

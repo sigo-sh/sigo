@@ -14,6 +14,8 @@ export interface GestureHost {
   rows(): number;
   focusInput(): void;
   emitInput(input: TerminalInput): void;
+  /** 宿主提供统一原生滚动区域（SIGO-195）：历史滚轮与滚动条交给宿主，这里只保留程序鼠标上报与全屏方向键。 */
+  externalScroll: boolean;
 }
 
 export class ViewGestures {
@@ -40,9 +42,16 @@ export class ViewGestures {
   };
 
   #onWheel = (event: WheelEvent) => {
-    event.preventDefault();
     const { pointer, terminal, scroll } = this.#host;
-    if (!pointer.reportsWheel(event) && !terminal.isAlternateScreen()) {
+    const external = this.#host.externalScroll;
+    if (!external) event.preventDefault();
+    // Shift / Ctrl / 横向手势明确交给本地视口（平移、缩放），不变成历史回滚或程序方向键。
+    if (
+      external &&
+      (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY))
+    )
+      return;
+    if (!pointer.reportsWheel(event) && !terminal.isAlternateScreen() && !external) {
       // 回看历史（SIGO-192）：按像素平滑滚动。像素增量（触控板、多数浏览器的滚轮）直接跟手，惯性由系统给
       // （macOS 的动量事件）；按行 / 按页的滚轮（Firefox 等）缓动过去。
       const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL;
@@ -57,12 +66,18 @@ export class ViewGestures {
     }
     const lines = this.#wheel.lines(event, this.#host.cellHeight(), this.#host.rows());
     if (lines === 0) return;
-    if (pointer.wheel(event, lines)) return;
+    if (pointer.wheel(event, lines)) {
+      event.preventDefault();
+      return;
+    }
     if (terminal.isAlternateScreen()) {
+      event.preventDefault();
       // 全屏程序没有回看历史，又没开鼠标上报：滚轮换成方向键送给程序。
       this.#host.emitInput({ kind: "wheel", data: wheelArrows(lines, terminal.getMode(1)) });
       return;
     }
+    if (external) return;
+    event.preventDefault();
     scroll.setOffset(scroll.offset - lines);
   };
 }

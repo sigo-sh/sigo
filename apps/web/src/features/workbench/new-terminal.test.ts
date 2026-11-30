@@ -19,23 +19,26 @@ const spaces: ComputerSpace[] = [
     spaceId: "sp-sigo",
     name: "sigo",
     core: undefined,
+    nested: false,
     repository: {
+      commonDir: "/r/sigo/.git",
+      path: "/r/sigo",
       branch: "main",
-      label: "main · 2 个 worktree",
       behind: undefined,
+      linked: false,
       worktrees: [
         { path: "/r/sigo", branch: "main", head: "1234567" },
         { path: "/r/sigo.worktrees/sigo-13", branch: null, head: "abcdef0" },
       ],
     },
   },
-  { coreId: "core", spaceId: "sp-misc", name: "misc", core: undefined },
+  { coreId: "core", spaceId: "sp-misc", name: "misc", core: undefined, nested: false },
 ];
 
 const home = { environmentId: "env-home", name: "MacBook Pro" };
 const tokyo = { environmentId: "env-tokyo", name: "vps-tokyo" };
 const tokyoSpaces: ComputerSpace[] = [
-  { coreId: "core", spaceId: "sp-sigo", name: "sigo", core: undefined },
+  { coreId: "core", spaceId: "sp-sigo", name: "sigo", core: undefined, nested: false },
 ];
 
 describe("新建终端的落点", () => {

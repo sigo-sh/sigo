@@ -18,7 +18,7 @@ pnpm types:check
 pnpm check        # 日常快档，不含 Playwright；改到界面或接入路径时补跑相关 playwright spec
 ```
 
-`pnpm lint` 是 oxlint（`.oxlintrc.json`：`correctness`、`suspicious`、`perf` 三类按 error，type-aware 与 deny-warnings 全开；原生 `typescript`、`react`、`import`、`unicorn`、`oxc`、`node`、`vitest` 插件，web 加 `jsx-a11y`；JS 插件 `sigo/boundaries`、`sigo/disable-reason`、`sigo/shell-visual-literal`（web/mobile 壳代码不写字面色值和写死的字号，web 另不写 px 值）、设计决策规则 `sigo/blue-in-progress-only`、`sigo/no-unread-dot`、`sigo/no-dim-unfocused-pane`、`sigo/no-emoji-icon`（见下文「设计稿优先」）和 `react-hooks-js` 的 React Compiler 规则）。规则逻辑的单测在 `tooling/tests/boundaries.test.mjs` 与 `tooling/tests/design-decision-rules.test.mjs`，随 `vitest run` 执行。禁用注释写成 `// oxlint-disable-next-line <规则> -- <原因>`，缺原因或已失效的禁用注释都会失败；在配置里关规则也要在上一行写 `// 关闭原因：…`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑 Playwright 协议夹具。
+`pnpm lint` 是 oxlint（`.oxlintrc.json`：`correctness`、`suspicious`、`perf` 三类按 error，type-aware 与 deny-warnings 全开；原生 `typescript`、`react`、`import`、`unicorn`、`oxc`、`node`、`vitest` 插件，web 加 `jsx-a11y`；JS 插件 `sigo/boundaries`、`sigo/disable-reason`、`sigo/shell-visual-literal`（web/mobile 壳代码不写字面色值和写死的字号，web 另不写 px 值）、设计决策规则 `sigo/blue-in-progress-only`、`sigo/no-unread-dot`、`sigo/no-dim-unfocused-pane`、`sigo/no-emoji-icon`（见下文「设计稿优先」）和 `react-hooks-js` 的 React Compiler 规则）。规则逻辑的单测在 `tooling/tests/boundaries.test.mjs` 与 `tooling/tests/design-decision-rules.test.mjs`，随 `vitest run` 执行。禁用注释写成 `// oxlint-disable-next-line <规则> -- <原因>`，缺原因或已失效的禁用注释都会失败；在配置里关规则也要在上一行写 `// 关闭原因：…`。`pnpm types:check` 是根 `tsc --noEmit` 加全部 workspace。`pnpm check` 还会构建并跑单测，不含 Playwright；`pnpm check:full` 才包含全量 Playwright。
 
 涉及用户操作或终端协议时补跑相关 spec；要真实 core 时按 [验收约定](../../../docs/agents/acceptance.md) 使用隔离环境：
 

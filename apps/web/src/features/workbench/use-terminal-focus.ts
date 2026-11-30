@@ -46,5 +46,5 @@ export function useTerminalFocus(options: TerminalFocusOptions) {
     settlePaneFocus(paneId);
   }, [focusRequested, paneId, viewing, visible, viewport]);
 
-  return focusHandlers;
+  return { focusHandlers, focusRequested };
 }

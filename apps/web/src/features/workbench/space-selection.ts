@@ -6,6 +6,19 @@ export interface SpaceSelection {
 }
 
 /**
+ * 地址里没选 Space 时的默认项：第一个 core 在归组后顺序里的第一个 Space。
+ * 侧栏高亮和主区都用这一份，不再一边用归组顺序、一边用文档原始顺序（SIGO-195 review A7）。
+ */
+export function defaultSpaceSelection(
+  rows: readonly SpaceSelection[],
+  coreId: string | undefined,
+): SpaceSelection | undefined {
+  if (!coreId) return undefined;
+  const row = rows.find((row) => row.coreId === coreId);
+  return row ? { coreId: row.coreId, spaceId: row.spaceId } : undefined;
+}
+
+/**
  * 地址里选的空间按这台电脑的目录和那个 core 的布局解析：
  * - 没选，或目录、布局还没读到：原样返回（读到前侧栏和主区都还没有可选的空间）；
  * - core 不在目录里，或空间不在那个 core 的布局里：`invalid`，按没选处理（主区与侧栏一起回到第一个空间），

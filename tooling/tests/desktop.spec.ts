@@ -334,7 +334,11 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     expect(facts).toMatchObject({
       state: "live",
       cwd: root,
-      labels: { "sigo.space": "sp-eng", "sigo.name": "右侧 shell" },
+      labels: {
+        "herdr.space": "sp-eng",
+        "herdr.tab": secondTab.id,
+        "sigo.name": "右侧 shell",
+      },
     });
     expect(facts.argv.slice(1)).toEqual(["-l"]);
     expect(facts.pid).toBeGreaterThan(0);
@@ -566,7 +570,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const tabTerminal = newTab?.root.children[0].content.terminal as string | undefined;
     if (!tabTerminal) throw new Error("布局里没有新标签。");
     expect(JSON.parse(run("get", tabTerminal, "--json")).labels).toEqual({
-      "sigo.space": "sp-eng",
+      "herdr.space": "sp-eng",
+      "herdr.tab": newTab.id,
       "sigo.name": "新标签任务",
     });
     await expect.poll(() => run("read", tabTerminal)).toContain(`NEW-TAB-${root}`);

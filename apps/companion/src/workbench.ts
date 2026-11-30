@@ -1,15 +1,29 @@
+import { stat } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 
 import type { RepositoryProjection } from "@sigo/environment/contract";
-import type { CoreSession, CoreSessions, RepositoryProjector } from "@sigo/environment/server";
+import type { CoreMachineTarget, CoreSession, CoreSessions } from "@sigo/environment/server";
 import {
   isUnsupportedIntent,
   layoutEditSchema,
+  layoutStreamEventSchema,
   layoutTargetSchema,
   paneTerminals,
   type LayoutDocument,
+  type LayoutSnapshot,
 } from "@sigo/layout/contract";
-import { createTerminal, editLayout, readLayout, type TerminalLauncher } from "@sigo/layout/server";
+import {
+  closingTerminals,
+  createTerminal,
+  editLayout,
+  HERDR_SPACE_LABEL,
+  HERDR_TAB_LABEL,
+  layoutShowsTerminal,
+  readLayout,
+  TERMINAL_NAME_LABEL,
+  type TerminalLauncher,
+  type WorktreeRejection,
+} from "@sigo/layout/server";
 import type { InboxMarks, InboxSource } from "@sigo/notifications/server";
 import {
   diffInbox,
@@ -31,6 +45,7 @@ import {
   TerminalUnavailable,
 } from "@sigo/terminals/server";
 
+import type { LayoutSubscription, LayoutWatchHub } from "./layout-watch.ts";
 import type { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import type { TerminalReruns } from "./terminal-rerun.ts";
 import type { TerminalScreenChannels } from "./terminal-screen-channel.ts";
@@ -90,6 +105,11 @@ function ndjson(event: object): Uint8Array {
   return encoder.encode(JSON.stringify(event) + "\n");
 }
 
+/** 布局流的一条快照事件；只带布局本身，仓库投影随下一次读取刷新。 */
+function layoutEvent(snapshot: LayoutSnapshot): Uint8Array {
+  return ndjson(layoutStreamEventSchema.parse({ kind: "snapshot", snapshot }));
+}
+
 /** 流的缓冲上限，和 Node 可写流的默认值一致：超过它就等消费方读走（对应原来的 drain）。 */
 const STREAM_HIGH_WATER_BYTES = 16 * 1024;
 
@@ -98,10 +118,29 @@ function backlog(sink: ReadableStreamDefaultController<Uint8Array>): number {
   return STREAM_HIGH_WATER_BYTES - (sink.desiredSize ?? 0);
 }
 
-/** 仓库投影的来源：投影组件，加上某个 core 上终端的前台 cwd（地址 → cwd）。 */
+/** 一个目标上的仓库投影：本机用 `RepositoryProjector`，`hc machine` 用远端执行（SIGO-200）。 */
+export interface RepositoryProjectionService {
+  project(
+    places: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<RepositoryProjection | undefined>;
+  addWorktree(
+    base: string,
+    request: { name: string; branch: string },
+    signal?: AbortSignal,
+  ): Promise<{ kind: "added"; path: string } | { kind: "rejected"; reason: WorktreeRejection }>;
+}
+
+/** 一个工作台目标：本机 core 或 `hc machine` 远端；仓库投影按它选执行位置。 */
+export interface WorkbenchTarget {
+  coreId: string;
+  machine?: CoreMachineTarget | undefined;
+}
+
+/** 仓库投影的来源：按目标选投影组件，加上该 core 上终端的前台 cwd（地址 → cwd）。 */
 export interface WorkbenchRepositories {
-  projector: Pick<RepositoryProjector, "project" | "addWorktree">;
   cwds: (coreId: string) => ReadonlyMap<string, string>;
+  projectorFor: (target: WorkbenchTarget) => RepositoryProjectionService;
 }
 
 export interface WorkbenchOptions {
@@ -115,6 +154,8 @@ export interface WorkbenchOptions {
   screens?: TerminalScreenChannels;
   /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；桌面主进程和 Companion 都接入。 */
   repositories?: WorkbenchRepositories;
+  /** 每个 core 一条布局推送的共享 hub；没有接入时 `/api/layout/watch` 回 501。 */
+  layoutWatches?: LayoutWatchHub;
   /** 每次读终端目录的成败（Companion 据此记连接日志）：成功时给出运行中的终端数。 */
   onDirectoryRead?: (result: { live: number } | { error: unknown }) => void;
 }
@@ -131,32 +172,76 @@ function loginShell(): string {
 }
 
 /**
- * 新建终端在某个 core 上的落点（ADR-0008）：工作树标识只认这个 Space 所在仓库投影里的工作树，
- * 由环境解析成路径；Space 没有所在仓库（或环境没接仓库投影）时只接受 null，用主目录。
+ * 新建终端在某个 core 上的落点（ADR-0008）：工作树标识通常只认这个 Space 所在仓库投影里的工作树；
+ * 工作树入口打开一个还没有 Space 的检出时，`space` 为空、`worktree` 是目标机给出的检出目录，
+ * 必须核对它现在仍是本机目录，不存在就拒绝，不能退回主目录（SIGO-199 review K2）。
  */
 export function coreTerminalLauncher(
-  core: Pick<CoreSession, "run" | "kill">,
+  core: Pick<CoreSession, "run" | "kill" | "terminal" | "machine">,
   repositories: WorkbenchRepositories | undefined,
   coreId: string,
   signal: AbortSignal,
   home: string = homedir(),
 ): TerminalLauncher {
+  const machine = core.machine;
+  /** 目标机上的目录检查：本机直接 stat，`hc machine` 经 core 在远端跑 `test -d`。 */
+  async function directory(path: string): Promise<boolean> {
+    if (!machine) {
+      try {
+        return (await stat(path)).isDirectory();
+      } catch {
+        return false;
+      }
+    }
+    try {
+      const result = await machine.exec(
+        { argv: ["test", "-d", path], timeoutSeconds: 5 },
+        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+      );
+      return result.code === 0;
+    } catch {
+      return false;
+    }
+  }
+  const target = { coreId, ...(machine && { machine }) };
+  const projector = repositories ? repositories.projectorFor(target) : undefined;
+  /** 没有可用目录时的默认落点：本机 core 用登录用户主目录，机器目标交给远端 core（它自己知道主目录）。 */
+  const fallback = machine ? null : home;
   return {
     async cwd(space, worktree) {
-      const projection =
-        space && repositories
-          ? (await projectSpaceRepositories(repositories, coreId, { spaces: [space] }))[space.id]
-          : undefined;
-      if (!projection) return worktree === null ? home : undefined;
+      if (!space) {
+        if (worktree === null) return fallback;
+        return (await directory(worktree)) ? worktree : undefined;
+      }
+      const projection = projector
+        ? (await projectSpaceRepositories(repositories!, target, { spaces: [space] }, signal))
+            .repositories[space.id]
+        : undefined;
+      if (!projection) return worktree === null ? fallback : undefined;
       return projection.worktrees.find(({ path }) => path === worktree)?.path;
     },
+    // 「＋」带上目标机上焦点终端的实际 cwd：仍然核对它是这台机器上的目录，不可用就退回主目录。
+    async folder(path) {
+      return (await directory(path)) ? path : undefined;
+    },
     async addWorktree(base, request) {
-      if (!repositories) return { rejected: "failed" };
-      const added = await repositories.projector.addWorktree(base, request);
+      if (!projector) return { rejected: "failed" };
+      const added = await projector.addWorktree(base, request, signal);
       return added.kind === "added" ? { cwd: added.path } : { rejected: added.reason };
     },
-    run: ({ argv, cwd, labels }) =>
-      core.run({ argv, cwd, name: null, labels, keep: false }, signal),
+    async run({ argv, cwd, labels }) {
+      const address = await core.run({ argv, cwd, name: null, labels, keep: false }, signal);
+      // 实际启动目录（terminal.get 的 cwd）写进 Space 的 folder；读不到事实时退回请求的目录。
+      const facts = await core.terminal(address, signal).catch(() => undefined);
+      const actual =
+        typeof facts === "object" &&
+        facts !== null &&
+        "cwd" in facts &&
+        typeof facts.cwd === "string"
+          ? facts.cwd
+          : cwd;
+      return { address, cwd: actual };
+    },
     // 收回发生在请求已中止（设备断开、会话失效）之后也要做完，不能沿用请求的 signal。
     kill: (address) => core.kill(address, AbortSignal.timeout(RECLAIM_TIMEOUT_MS)),
   };
@@ -165,28 +250,65 @@ export function coreTerminalLauncher(
 /** 收回没放进布局的终端时等 core 的上限；与请求生命周期无关。 */
 const RECLAIM_TIMEOUT_MS = 10_000;
 
+/** 关窗格/标签后处理终端的时限：结束或清标签都不该拖住布局回执。 */
+const CLOSE_TIMEOUT_MS = 10_000;
+
 /**
  * 各 Space 的仓库投影，按 Space id 索引；没有仓库的 Space 不出现。
- * 每个窗格按它的终端 cwd 投一票，由投影组件选出 Space 所在仓库。
+ * 每个 Space 取首个有当前目录的终端作为落点，没有时用 Space 的 folder（SIGO-198，与 Herdr App 的 place 一致）；
+ * 不再让各窗格投票，关联工作树的 Space 因此能和主检出分开归组。
+ * 落点都不可用的 Space 记进 `pending`：它可能只是终端退出、目录暂时不可读，不能当成「不在 Git 仓库」，
+ * 客户端据此暂不把这一轮归组结果写回共享顺序（SIGO-198 review J4）。
  */
 export async function projectSpaceRepositories(
-  { projector, cwds }: WorkbenchRepositories,
-  coreId: string,
+  source: WorkbenchRepositories,
+  target: WorkbenchTarget,
   document: LayoutDocument | null,
-): Promise<Record<string, RepositoryProjection>> {
-  const terminals = cwds(coreId);
+  signal?: AbortSignal,
+): Promise<{
+  repositories: Record<string, RepositoryProjection>;
+  pending: string[];
+}> {
+  const terminals = source.cwds(target.coreId);
+  const projector = source.projectorFor(target);
+  // 同一轮里多个 Space 落在同一目录时只算一次：远端目标每个落点都要走 ssh，重复请求没有意义
+  // （SIGO-195 review C7）。
+  const byPlace = new Map<string, ReturnType<typeof projector.project>>();
+  const project = (place: string) => {
+    let projection = byPlace.get(place);
+    if (!projection) {
+      projection = projector.project([place], signal);
+      byPlace.set(place, projection);
+    }
+    return projection;
+  };
   const entries = await Promise.all(
     (document?.spaces ?? []).map(async (space) => {
-      const paneCwds = paneTerminals(space).flatMap((terminal) => {
-        const cwd = terminals.get(terminal);
-        return cwd ? [cwd] : [];
-      });
-      return [space.id, await projector.project(paneCwds)] as const;
+      const place = spacePlace(space, terminals);
+      return [space.id, place, place ? await project(place) : undefined] as const;
     }),
   );
-  const repositories: Record<string, RepositoryProjection> = {};
-  for (const [spaceId, projection] of entries) if (projection) repositories[spaceId] = projection;
-  return repositories;
+  const bySpace: Record<string, RepositoryProjection> = {};
+  const pending: string[] = [];
+  for (const [spaceId, place, projection] of entries) {
+    if (projection) bySpace[spaceId] = projection;
+    else if (place === undefined) pending.push(spaceId);
+  }
+  return { repositories: bySpace, pending };
+}
+
+/** Space 的落点：首个读得到当前目录的终端，没有时用 Space 的 folder（首个终端的实际启动目录）。 */
+function spacePlace(
+  space: LayoutDocument["spaces"][number],
+  terminals: ReadonlyMap<string, string>,
+): string | undefined {
+  for (const terminal of paneTerminals(space)) {
+    const cwd = terminals.get(terminal);
+    if (cwd) return cwd;
+  }
+  // 共享文档的 Space 类型对未知字段是宽松的；folder 运行时是字符串，按外部输入再收窄一次。
+  const folder = space.folder;
+  return typeof folder === "string" && folder.trim() ? folder.trim() : undefined;
 }
 
 /** 新建终端时工作树被拒的稳定错误码；409 留给布局版本冲突（客户端按 409 读快照重试），这里不用。 */
@@ -228,6 +350,8 @@ export async function handleWorkbenchApi(
     case "/api/layout":
     case "/api/layout/edit":
       return layout(request, options, access);
+    case "/api/layout/watch":
+      return watchLayoutStream(request, options, access);
     case "/api/observe": {
       if (!access.active()) return reject(401, "session_required");
       const body = await request.json();
@@ -326,15 +450,42 @@ async function layout(
     const documents = core.documents(controller.signal);
     if (!edit?.success) {
       const snapshot = await readLayout(documents);
-      const repositories =
+      const projected =
         options.repositories &&
-        (await projectSpaceRepositories(options.repositories, target.data.coreId, snapshot.value));
+        (await projectSpaceRepositories(
+          options.repositories,
+          core,
+          snapshot.value,
+          controller.signal,
+        ));
       if (!access.active()) return reject(401, "session_required");
-      return send(200, repositories ? { ...snapshot, repositories } : snapshot);
+      return send(
+        200,
+        projected
+          ? {
+              ...snapshot,
+              repositories: projected.repositories,
+              // 总是带上（含空数组）：客户端据此清掉上一份读取留下的待定落点。
+              pendingRepositories: projected.pending,
+            }
+          : snapshot,
+      );
     }
     const { intent } = edit.data;
-    if (intent.kind === "create-terminal" && !access.mayControl())
+    // 关窗格/标签：end 结束里面的终端，keep（默认）保留运行并清掉共享标签，免得另一端按遗留标签挂回来。
+    const closing =
+      intent.kind === "close-pane" || intent.kind === "close-tab"
+        ? (intent.disposition ?? "keep")
+        : undefined;
+    // 会结束程序的 intent 和新建终端一样要求接管权限（ADR-0008：权限等同接管）。
+    if ((intent.kind === "create-terminal" || closing === "end") && !access.mayControl())
       return reject(403, "control_denied");
+    let closedTerminals: string[] = [];
+    if (closing) {
+      const before = await readLayout(documents);
+      if (before.version !== edit.data.version) return send(409, before);
+      closedTerminals = closingTerminals(before.value, intent);
+    }
     const result =
       intent.kind === "create-terminal"
         ? await createTerminal(
@@ -344,12 +495,26 @@ async function layout(
             { ...edit.data, intent },
           )
         : await editLayout(documents, edit.data);
-    if (!access.active()) return reject(401, "session_required");
     if (result.kind === "rejected") {
+      if (!access.active()) return reject(401, "session_required");
       const [status, code] = WORKTREE_REJECTIONS[result.reason];
       return reject(status, code);
     }
-    if (result.kind === "conflict") return send(409, result.snapshot);
+    if (result.kind === "conflict") {
+      if (!access.active()) return reject(401, "session_required");
+      return send(409, result.snapshot);
+    }
+    if (closing && closedTerminals.length) {
+      // 写成功后无条件收尾：即使请求方此刻断开（access 失效），布局已经变了，遗留标签会让另一端把终端挂回。
+      // 释放前再读一次最新文档：本次写入后别的客户端可能把同一个终端 split 回来，那时不能清掉它的共享标签
+      // （SIGO-195 review C4）。读不到最新文档时退回本次写入的回执。
+      const latest = await readLayout(documents).catch(() => result.snapshot);
+      const released = closedTerminals.filter(
+        (address) => !layoutShowsTerminal(latest.value ?? result.snapshot.value, address),
+      );
+      await releaseClosedTerminals(core, released, closing);
+    }
+    if (!access.active()) return reject(401, "session_required");
     return send(200, { snapshot: result.snapshot, obsolete: result.obsolete });
   } catch {
     if (!access.active()) return reject(401, "session_required");
@@ -357,6 +522,126 @@ async function layout(
   } finally {
     unwatch();
   }
+}
+
+/**
+ * 关掉的窗格/标签里的终端：keep 清掉共享标签（终端继续运行，另一端不按 herdr.* 挂回），end 结束程序。
+ * 布局已经写成功，这里的失败不该把成功改判成失败；尽力而为，下一次读目录会显示真实状态。
+ */
+async function releaseClosedTerminals(
+  core: Pick<CoreSession, "kill" | "label">,
+  terminals: readonly string[],
+  disposition: "keep" | "end",
+): Promise<void> {
+  await Promise.allSettled(
+    terminals.map((address) =>
+      disposition === "end"
+        ? core.kill(address, AbortSignal.timeout(CLOSE_TIMEOUT_MS))
+        : core.label(
+            address,
+            { [HERDR_SPACE_LABEL]: "", [HERDR_TAB_LABEL]: "", [TERMINAL_NAME_LABEL]: "" },
+            AbortSignal.timeout(CLOSE_TIMEOUT_MS),
+          ),
+    ),
+  );
+}
+
+/**
+ * 布局流（NDJSON，SIGO-196）：先发当前快照，之后 core 的文档通知一到就重读并再发一份。
+ * 外部客户端（Herdr App、rodeo）的写入、本环境自己的写入和多端并发都以同一份文档版本为准；
+ * 会话失效、窗口关闭或请求方断开时结束，客户端重新订阅后从新快照恢复。慢消费方由流自己的背压
+ * 挡住，hub 只保留最新快照，不会为每个客户端堆历史事件。
+ */
+async function watchLayoutStream(
+  request: WorkbenchRequest,
+  options: WorkbenchOptions,
+  access: WorkbenchAccess,
+): Promise<Response> {
+  if (!access.active()) return reject(401, "session_required");
+  const body = await request.json();
+  if (access.authorize("layout-read", body)) return reject(403, "invalid_proof");
+  const target = layoutTargetSchema.safeParse(body);
+  if (!target.success) return reject(400, "invalid_request");
+
+  const controller = new AbortController();
+  const { signal } = controller;
+  const abort = () => controller.abort();
+  if (request.signal?.aborted) abort();
+  else request.signal?.addEventListener("abort", abort, { once: true });
+  const unwatch = access.watch(controller);
+  let released = false;
+  function release() {
+    if (released) return;
+    released = true;
+    controller.abort();
+    unwatch();
+    request.signal?.removeEventListener("abort", abort);
+  }
+
+  let subscription: LayoutSubscription | undefined;
+  let first: LayoutSnapshot | undefined;
+  try {
+    const core = await options.coreSessions.find(target.data.coreId, signal);
+    if (!core) {
+      release();
+      return reject(404, "core_unavailable");
+    }
+    if (!core.documents(signal).watch || !options.layoutWatches) {
+      release();
+      return reject(501, "watch_unavailable");
+    }
+    subscription = await options.layoutWatches.subscribe(core, signal);
+    first = (await subscription.snapshots.next()).value;
+  } catch {
+    subscription?.close();
+    release();
+    if (!access.active()) return reject(401, "session_required");
+    return reject(503, "layout_unavailable");
+  }
+  if (!first || signal.aborted || !access.active()) {
+    subscription.close();
+    release();
+    return reject(503, "layout_unavailable");
+  }
+
+  let open = true;
+  let sink!: ReadableStreamDefaultController<Uint8Array>;
+  function finish(failure?: Error) {
+    if (!open) return;
+    open = false;
+    subscription?.close();
+    release();
+    if (failure) sink.error(failure);
+    else sink.close();
+  }
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      start(controller: ReadableStreamDefaultController<Uint8Array>) {
+        sink = controller;
+        controller.enqueue(layoutEvent(first));
+        signal.addEventListener("abort", () => finish(), { once: true });
+      },
+      async pull(controller) {
+        try {
+          // 每个消费方只取最新快照；慢消费方由流自己的背压挡住，不会在 hub 里堆历史事件。
+          const next = await subscription.snapshots.next();
+          if (!open) return;
+          if (next.done || signal.aborted || !access.active()) return finish();
+          controller.enqueue(layoutEvent(next.value));
+        } catch {
+          finish();
+        }
+      },
+      cancel() {
+        if (!open) return;
+        open = false;
+        subscription?.close();
+        release();
+      },
+    },
+    new ByteLengthQueuingStrategy({ highWaterMark: STREAM_HIGH_WATER_BYTES }),
+  );
+  return new Response(stream, { status: 200, headers: STREAM_HEADERS });
 }
 
 /** 重新运行已退出的程序：起新终端并让布局里显示旧终端的窗格改显示它，属于布局改动，用 layout-edit 证明。 */

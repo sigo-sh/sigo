@@ -41,7 +41,7 @@ status: accepted
 ## 后果
 
 - 约 1050 处相对 import 要改后缀，所有导出函数要补显式返回类型；两处参数属性改成显式字段。
-- 下面这些文档引用了旧工具，迁移时必须同步：`docs/agents/react-diagnostics.md`（探针证据要用 oxlint 重跑）、`coding-standards`、`e2e`、`desktop`、`package-desktop` 这几个 skill，以及 `docs/design-system/inventory.md`。
+- 下面这些文档引用了旧工具，迁移时必须同步：`docs/agents/react-diagnostics.md`（探针证据要用 oxlint 重跑）、`coding-standards`、`e2e`、`verify-desktop`、`package-desktop` 这几个 skill，以及 `docs/design-system/inventory.md`。
 - 落地顺序：
   1. oxfmt 全仓库格式化
   2. TS 7、tsconfig 约定和 import 后缀

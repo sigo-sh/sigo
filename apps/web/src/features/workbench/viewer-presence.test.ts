@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { focusedBranchLabel, onlineLabel, viewerNames, viewersLabel } from "./viewer-presence.ts";
 
 const PROJECTION = {
+  commonDir: "/work/sigo/.git",
   branch: "main",
   head: "1a2b3c4",
   behind: null,
@@ -11,6 +12,13 @@ const PROJECTION = {
     { path: "/work/sigo/.worktrees/sigo-13", branch: "feat/sigo-13", head: "5d6e7f8" },
     { path: "/work/sigo-detached", branch: null, head: "9a8b7c6" },
   ],
+  checkout: {
+    path: "/work/sigo",
+    branch: "main",
+    head: null,
+    behind: null,
+    linked: false,
+  },
 };
 
 test("各窗格的查看者合并去重，桌面和 Web 对「这台电脑」的叫法不同", () => {

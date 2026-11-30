@@ -33,14 +33,14 @@ import { terminalFontReady } from "./terminal-surface.ts";
 export interface TerminalSessionPorts {
   client: EnvironmentClient;
   reference: TerminalReference;
-  /** 布局窗格的滚动位置键；单个终端页没有。 */
-  scrollKey: string | undefined;
   /** 回看历史位置键；没有时恢复与保存都不做。 */
   historyKey: string | undefined;
   /** 单个终端页没有布局窗格键：可见性上报与事件流按它区分。 */
   viewportKey: string | undefined;
   /** 内层画面容器（`[hidden]` 判断与视图挂载用）。 */
   host(): HTMLDivElement | null;
+  /** 视图挂上后交给原生滚动视口（SIGO-195）。 */
+  attachViewport(view: TerminalView): (() => void) | undefined;
   /** 外层视口（尺寸与滚动位置）。 */
   viewport(): HTMLDivElement | null;
   connection: { current: ViewerConnection | null };
@@ -70,7 +70,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   const hostElement = ports.host();
   if (!hostElement || !ports.viewport())
     return { applyVisibility() {}, applyFont() {}, dispose() {} };
-  const { client, reference, viewportKey, scrollKey, historyKey, connection } = ports;
+  const { client, reference, viewportKey, historyKey, connection } = ports;
   const { environmentId, coreId, address } = reference;
   const controller = new AbortController();
   const { signal } = controller;
@@ -86,9 +86,6 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   };
   connection.current = viewer;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
-  let restoreViewport = !!scrollKey;
-  const scrollLeft = readViewportPreference(scrollKey && `${scrollKey}:x`, 0);
-  const scrollTop = readViewportPreference(scrollKey && `${scrollKey}:y`, 0);
   let restoreHistory = readViewportPreference(historyKey, 0);
   let restoringHistory = false;
   let releaseRenderer: (() => void) | undefined;
@@ -105,17 +102,9 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     },
   });
 
-  function restoreScroll() {
-    const container = ports.viewport();
-    if (!restoreViewport || !viewer.terminal || !container?.clientWidth) return;
-    restoreViewport = false;
-    container.scrollTo(scrollLeft, scrollTop);
-  }
-
   function scheduleResize() {
     const container = ports.viewport();
     if (!viewer.visible) return;
-    restoreScroll();
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       if (!container) return;
@@ -174,7 +163,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
 
   /** 用户滚动了回看历史：记住位置；恢复过程中由程序滚动时不算。 */
   function onHistoryScroll(offset: number) {
-    if (restoringHistory) return;
+    if (restoringHistory || restoreHistory) return;
     restoreHistory = 0;
     if (viewer.visible && historyKey) saveViewportPreference(historyKey, offset);
   }
@@ -184,7 +173,6 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     if (viewer.painted) return;
     viewer.painted = true;
     ports.setStatus("viewing");
-    restoreScroll();
     flow.claim(viewer);
   }
 
@@ -218,6 +206,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         history: { key: historyKey, restore: restoreHistoryOffset, onScroll: onHistoryScroll },
         retainCanvas: () => ports.retainCanvas(),
         fontSize: () => ports.fontSize(),
+        attachViewport: (view) => ports.attachViewport(view),
         setGrid: (grid) => ports.setGrid(grid),
         setStatus: (status) => ports.setStatus(status),
         setError: (update) => ports.setError(update),

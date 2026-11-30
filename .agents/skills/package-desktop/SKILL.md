@@ -41,7 +41,7 @@ pnpm --filter @sigo/desktop start
 
 - `pnpm build` 成功，`apps/desktop/dist/main.js` 和 `dist/preload.cjs` 存在。
 - Electron 版本与 `apps/desktop/package.json` 的 `electron` 一致（当前 45.4.1）。
-- `start` 打开 Sigo 窗口并发现本机 core；发现、接管和布局的隔离验收走 `desktop` skill，不在本 skill 重复。
+- `start` 打开 Sigo 窗口并发现本机 core；发现、接管和布局的隔离验收走 `verify-desktop` skill，不在本 skill 重复。
 
 注意：
 

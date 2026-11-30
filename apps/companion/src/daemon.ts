@@ -16,6 +16,7 @@ import {
   loadAccountLink,
   loadEnvironmentId,
   loadRelayIdentity,
+  RemoteRepositoryProjector,
   reportCores,
   RepositoryProjector,
   resolveCoreSource,
@@ -39,6 +40,7 @@ import { AccountLinker } from "./account-link.ts";
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi, handleLocalSession, type ApiCaller, type LocalRuntime } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
+import { LayoutWatchHub } from "./layout-watch.ts";
 import {
   API_HEADERS,
   isTunnelRequest,
@@ -52,6 +54,7 @@ import { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
 import { TerminalScreenChannels } from "./terminal-screen-channel.ts";
 import { markLocalEnvironment, WebAssets } from "./web-assets.ts";
+import type { WorkbenchTarget } from "./workbench.ts";
 
 export interface CompanionOptions {
   /** 宿主类型，记入单实例锁供 `sigo status` 和后到的一方显示；Companion 不按它改变行为。 */
@@ -208,9 +211,22 @@ async function runCompanion(
   // 仓库投影（ADR-0009）：与桌面主进程同一组件，用只读 git 按终端 cwd 算各 Space 的分支、worktree 和落后数，
   // 随布局读取经中继发给受信设备（布局读取要受信设备的持钥证明）。cwd 取自同一份 Agent 投影。
   const repositoryProjector = new RepositoryProjector();
+  /** 每台机器只保留当前身份下的一个投影器：key 变了就地替换，旧缓存随之丢掉（review M5）。 */
+  const remoteProjectors = new Map<string, { key: string; projector: RemoteRepositoryProjector }>();
   const repositories = {
-    projector: repositoryProjector,
     cwds: (coreId: string) => agents.cwds(coreId),
+    // 本机 core 用本机 git；`hc machine` 目标经 core 在目标机上跑只读 git（SIGO-200）。
+    projectorFor: (target: WorkbenchTarget) => {
+      if (!target.machine) return repositoryProjector;
+      // 键带本机 core、远端 id 和本机对它的称呼：core 重启换 id 或 `hc machine rename` 后
+      // 旧投影器的 exec 闭包会一直打到旧名字/旧 core，必须换一个新的（SIGO-200 review L2）。
+      const key = `${target.machine.sourceCoreId}:${target.machine.id}:${target.machine.name}`;
+      const existing = remoteProjectors.get(target.machine.id);
+      if (existing?.key === key) return existing.projector;
+      const projector = new RemoteRepositoryProjector(target.machine);
+      remoteProjectors.set(target.machine.id, { key, projector });
+      return projector;
+    },
   };
   // 接力：离开时查一次终端名（Agent 用 Inbox 里的标题，与手机 Inbox 行一致），终端已不在就不产生。
   const handoff = new HandoffTracker(environmentId, async (target, signal) => {
@@ -236,6 +252,7 @@ async function runCompanion(
     },
   });
   const reruns = new TerminalReruns(coreSessions, environmentId);
+  const layoutWatches = new LayoutWatchHub();
   const observationChannels = new TerminalObservationChannels();
   // 远程 Host 通道（SIGO-189）：第一次有设备或本机浏览器要屏幕差分时加载内嵌的终端 Host（与桌面同一个原生模块），
   // 之后复用；加载不了时通道回 503，远端窗格报「终端 Host 不可用」（SIGO-187 起没有带输出的终端流可退）。
@@ -413,6 +430,7 @@ async function runCompanion(
           observationChannels,
           screens,
           reruns,
+          layoutWatches,
           environmentId,
           repositories,
           origin,

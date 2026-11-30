@@ -948,7 +948,10 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
   }
 });
 
-test("布局冲突重放有效修改，手机经窗格菜单独立展开并记住字号和滚动", async ({ page, browser }) => {
+test("布局冲突重放有效修改，手机经窗格菜单独立展开并记住字号，刷新默认完整画面", async ({
+  page,
+  browser,
+}) => {
   const root = mkdtempSync("/tmp/hb-layout-");
   const phone = await browser.newPage({
     viewport: { width: 360, height: 800 },
@@ -1106,15 +1109,18 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       );
       core.writeOutput("\x1b[2J\x1b[H" + lines.join("\r\n"));
       await expect.poll(readPhone).toContain("HISTORY-59");
-      await phoneOutput.locator("canvas").dispatchEvent("wheel", { deltaY: -2000 });
+      await phoneOutput.hover();
+      await phone.mouse.wheel(0, -2000);
       await expect.poll(readPhone).toContain("HISTORY-00");
       core.writeOutput("\r\nNEW-OUTPUT");
       await expect.poll(readDesktop).toContain("NEW-OUTPUT");
       expect(await readPhone()).toContain("HISTORY-00");
     }
     await setPaneFont(panes(phone).first(), "18 px");
-    await phoneOutput.evaluate((element) => element.scrollTo(120, 80));
-    await expect.poll(() => phoneOutput.evaluate((output) => output.scrollLeft)).toBe(120);
+    // 查看端调字号后仍默认完整展示，不再恢复旧的画布平移坐标。
+    await expect
+      .poll(() => phoneOutput.evaluate((output) => output.scrollWidth - output.clientWidth))
+      .toBe(0);
     await paneMenu(panes(phone).first(), "还原窗格");
     await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3);
     // 没调过字号的窗格跟随外观。
@@ -1137,14 +1143,14 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
           .first()
           .evaluate((output) => output.scrollLeft),
       )
-      .toBe(120);
+      .toBe(0);
 
     // 调过字号的窗格切回「跟随外观」：外观字号改了，窗格画面随之变大，刷新后仍跟随。
     await setPaneFont(panes(phone).first(), "跟随外观（13 px）");
     expect(await paneFont(panes(phone).first())).toMatch(/^跟随外观/);
     const phoneCanvas = phone.getByRole("region", { name: "终端画面" }).first().locator("canvas");
     const canvasWidth = () =>
-      phoneCanvas.evaluate((element) => element.getBoundingClientRect().width);
+      phoneCanvas.evaluate((element) => Number.parseFloat(element.style.width));
     await expect.poll(canvasWidth).toBeGreaterThan(0);
     const following = await canvasWidth();
     // phone 是 browser.newPage() 的独立上下文，开不了同源第二页：写存储后派发另一个窗口会收到的 storage 事件。
@@ -1218,7 +1224,9 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     expect(afterTabs.value.futureLayout).toEqual(value.futureLayout);
     // Web 上关窗格的 ⌘W 留给浏览器：窗格菜单里不写这个键位。
     await panes(page).first().getByRole("button", { name: "窗格菜单" }).click();
-    await expect(page.getByRole("menuitem", { name: "关闭窗格" })).toHaveText("关闭窗格");
+    await expect(page.getByRole("menuitem", { name: "关闭窗格" })).toHaveText(
+      "关闭窗格（保留运行）",
+    );
     await page.keyboard.press("Escape");
     if (core.monitor) expect(await readProbe(core.monitor)).toEqual(before);
   } finally {

@@ -34,7 +34,7 @@ status: accepted
 
 ## 落地顺序
 
-1. **单实例锁与 core 选择**：在 `startCompanion` 里加锁并返回 `already_running`；`CompanionHost` 处理这个结果；实现持久化的 core 选择和两个画板上的切换入口。验收按 desktop skill 的隔离块：先起 `sigo` 再起桌面、再反过来起一遍，两次都只有一个 Companion 进程和一条中继连接；切换 socket 后，工作台和 Companion 都切到新的 core，用探针 `pid` 核对。
+1. **单实例锁与 core 选择**：在 `startCompanion` 里加锁并返回 `already_running`；`CompanionHost` 处理这个结果；实现持久化的 core 选择和两个画板上的切换入口。验收按 verify-desktop skill 的隔离块：先起 `sigo` 再起桌面、再反过来起一遍，两次都只有一个 Companion 进程和一条中继连接；切换 socket 后，工作台和 Companion 都切到新的 core，用探针 `pid` 核对。
 2. **后台常驻体验**：托盘状态、退出提示，以及开机自启开关和它的默认值。`desktop-companion.spec.ts` 覆盖托盘状态和退出后转为离线；开机自启在打包落地前只断言设置已写入，实际自启记为未验证。
 3. **服务器用的命令行**：`bin: sigo`、`sigo start`、`sigo status` 显示锁持有者，补充 systemd 和 launchd 的模板与文档。`self-host.spec.ts` 改用 `sigo` bin 再跑一遍。
 4. **随打包落地**：asar 里 utility process 入口的解析、`appId`、系统的自启授权，跟 SIGO-33 和 package-desktop skill 一起验。

@@ -35,6 +35,8 @@ export interface PointerHost {
   readonly canvas: HTMLElement;
   /** 输入层的唯一焦点元素。 */
   readonly input: HTMLElement;
+  /** 宿主提供统一原生滚动区域时隐藏引擎滚动条（SIGO-195）。 */
+  readonly externalScroll?: boolean;
   /** 画面：格子度量与选区、悬停链接的去处（CanvasRenderer 或外部渲染器的适配）。 */
   readonly paint: PointerPaint;
   terminal(): TerminalModel;
@@ -176,6 +178,7 @@ export class PointerController {
     const terminal = this.#host.terminal();
     const shown =
       terminal.getScrollbackLength() > 0 &&
+      !this.#host.externalScroll &&
       !terminal.isAlternateScreen() &&
       (this.#pointerInside || this.#host.offset() > 0 || this.#drag?.kind === "scrollbar");
     const repaint = this.#scrollbarShown && !shown;
@@ -228,10 +231,10 @@ export class PointerController {
   /** 指针在视口里按格算的位置（带格内小数；未夹取）。 */
   #position(event: MouseEvent): { x: number; y: number } {
     const rect = this.#host.canvas.getBoundingClientRect();
-    const { width, height } = this.#host.paint.getMetrics();
+    // 用实际显示矩形反算格子：查看端等比缩放（SIGO-195）后，选区、链接与鼠标上报仍指向同一格。
     return {
-      x: (event.clientX - rect.left) / width,
-      y: (event.clientY - rect.top) / height - this.#host.fraction(),
+      x: ((event.clientX - rect.left) / rect.width) * this.#host.cols(),
+      y: ((event.clientY - rect.top) / rect.height) * this.#host.rows() - this.#host.fraction(),
     };
   }
 

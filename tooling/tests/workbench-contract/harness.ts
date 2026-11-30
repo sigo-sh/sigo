@@ -52,6 +52,8 @@ export interface WorkbenchClient {
   stream(path: string, body?: object): Promise<ContractStream>;
   /** 原样发一段请求体文本（不带设备证明），用来验请求体上限这类边界。 */
   requestText(path: string, text: string): Promise<ContractReply>;
+  /** 不带设备证明发一次，只取状态码并丢掉响应体（歧义流由调用方关掉）；受信设备应为 403。 */
+  probe(path: string, body?: object): Promise<number>;
 }
 
 /** 一次运行里的环境：同一个 core 上，按需开出互相独立的客户端。 */
@@ -83,6 +85,7 @@ export type ContractCaseId =
   | "inbox-stream-mark"
   | "inbox-snapshot"
   | "layout-conflict"
+  | "layout-watch"
   | "create-terminal"
   | "rerun"
   | "unknown-endpoint"
@@ -99,6 +102,8 @@ export interface WorkbenchTransport {
   name: string;
   /** 身份名，如「本机主人」「受信设备」。 */
   identity: string;
+  /** 这个身份要不要为工作台接口提交设备证明（本机主人由传输层证明，受信设备要签）。 */
+  proofRequired: boolean;
   /**
    * 能同时保持两个独立客户端吗；不能时写原因，多客户端用例跳过并带上原因。
    */
@@ -227,6 +232,12 @@ export function localOwnerClient(wire: WorkbenchWire, holder: ControlHolder): Wo
         body: await readJson(reply.response),
       };
     },
+    async probe(path, body = {}) {
+      const { reply, abort } = await send(wire, path, JSON.stringify(body), null);
+      await reply.response.body?.cancel().catch(() => undefined);
+      abort();
+      return reply.response.status;
+    },
   };
 }
 
@@ -235,6 +246,7 @@ const PROOF_PURPOSES: Readonly<Record<string, string>> = {
   "/api/terminals": "directory",
   "/api/observe": "observe",
   "/api/layout": "layout-read",
+  "/api/layout/watch": "layout-read",
   "/api/layout/edit": "layout-edit",
   "/api/terminal/rerun": "layout-edit",
   "/api/inbox": "inbox",
@@ -291,6 +303,12 @@ export function trustedDeviceClient(
         headers: reply.response.headers,
         body: await readJson(reply.response),
       };
+    },
+    async probe(path, body = {}) {
+      const { reply, abort } = await send(wire, path, JSON.stringify(body), session);
+      await reply.response.body?.cancel().catch(() => undefined);
+      abort();
+      return reply.response.status;
     },
   };
 }

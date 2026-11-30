@@ -5,7 +5,7 @@ description: 交付界面改动前使用：改了 web / mobile 界面、组件�
 
 # 设计对照：交付界面前的证据
 
-设计 harness 的最后一道门。`pnpm check` 已经拦组件截图变化和 axe 回退；本 skill 补上 `pnpm check` 拦不了的一项：**实现像不像画板**。对照不做像素 diff，由 agent 和大佬看图判断，证据进票。
+设计 harness 的最后一道门。`pnpm check:full` 中的 Gallery Playwright 用例拦组件截图变化和 axe 回退；本 skill 补上自动检查拦不了的一项：**实现像不像画板**。对照不做像素 diff，由 agent 和大佬看图判断，证据进票。
 
 ## 1. 圈定对照范围
 
@@ -32,7 +32,7 @@ pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/te
 
 - 全绿才继续。红了先看仓库根 `test-results/` 里的 `*-diff.png`：变化是这次改动的预期结果，按 `design-system`「Gallery 与截图基线」更新基线（macOS 的本机基线，和 CI 用的 linux 基线各一套）；不是预期的，就是回归，回去修。
 - axe 失败不登记了事。只有确属 token 或组件存量、本次不修的，才按 `design-system` 写进已知违规并说明原因。
-- 改了 mobile 组件：按 `mobile` skill 在 iOS 模拟器开 `sigo://dev/gallery`，相关分组深浅各截一张。
+- 改了 mobile 组件：按 `verify-mobile` skill 在 iOS 模拟器开 `sigo://dev/gallery`，相关分组深浅各截一张。
 
 完成标准：命令的通过行数、基线变更文件列表（若有）、mobile Gallery 截图路径（若有）都记下来。
 
@@ -42,7 +42,7 @@ pnpm exec playwright test --config tooling/tests/playwright.config.ts tooling/te
 
 - 组件级（共享组件、组件库）：截 Gallery 页 `gallery.html?entry=<id>&theme=<主题>`（开发服务器见 `design-system`），用 `--selector` 只截那一个组件，比如 `'section[data-slot=pane-card]:has([role=alert])'`；Gallery 页面带标题和多组状态，按画板尺寸截整页对不上。
 - 页面级、无需登录的本地页面：直接给 URL，由下一步的脚本截。
-- 需要账号、真实 core 或真机的画面：按 `web` / `desktop` / `mobile` skill 起环境、把界面摆到对应状态，存 PNG 到证据目录。
+- 需要账号、真实 core 或真机的画面：按 `verify-web` / `verify-desktop` / `verify-mobile` skill 起环境、把界面摆到对应状态，存 PNG 到证据目录。
 
 ## 4. 并排对照图
 

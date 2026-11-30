@@ -41,6 +41,11 @@ class View implements TerminalView {
   readonly #screen: HTMLDivElement;
   readonly #input: ViewInput;
   readonly #pointer: PointerController;
+  /** 宿主提供统一的原生滚动区域（SIGO-195）：关掉引擎自己的历史滚轮与滚动条。 */
+  readonly #externalScroll: boolean;
+  /** 上一次看到的回看长度与主屏/全屏状态：限流地通知宿主滚动范围变化。 */
+  #lastScrollback = 0;
+  #lastAlternate = false;
   /** 屏幕镜像（终端 Host 的差分帧驱动）。 */
   readonly #terminal: ExternalTerminalModel;
   readonly #renderer: ViewRenderer;
@@ -63,8 +68,11 @@ class View implements TerminalView {
     assertTerminalGrid(options.cols, options.rows);
     this.#cols = options.cols;
     this.#rows = options.rows;
+    this.#externalScroll = options.externalScroll ?? false;
     this.#terminal = options.model;
     this.#host = options.host;
+    this.#lastScrollback = this.#terminal.getScrollbackLength();
+    this.#lastAlternate = this.#terminal.isAlternateScreen();
 
     this.#root = document.createElement("div");
     this.#root.dataset["terminalView"] = "";
@@ -140,6 +148,7 @@ class View implements TerminalView {
       emitSelection: (text) => this.#events.emit("selection", text),
       emitMouse: (mouse) => this.#events.emit("input", { kind: "mouse", data: "", mouse }),
       gestures: () => this.#host,
+      externalScroll: this.#externalScroll,
     });
 
     this.#layers = new ViewLayers(options.renderer, this.#images);
@@ -180,6 +189,7 @@ class View implements TerminalView {
       rows: () => this.#rows,
       focusInput: () => this.#input.focus(),
       emitInput: (input) => this.#events.emit("input", input),
+      externalScroll: this.#externalScroll,
     });
     this.#loop = new ViewLoop({
       disposed: () => this.#disposed,
@@ -205,6 +215,10 @@ class View implements TerminalView {
     return this.#rows;
   }
 
+  get alternateScreen(): boolean {
+    return this.#terminal.isAlternateScreen();
+  }
+
   get cellSize(): { readonly width: number; readonly height: number } {
     const { width, height } = this.#look.cell;
     return { width, height };
@@ -214,6 +228,16 @@ class View implements TerminalView {
     this.#assertOpen();
     // 镜像的历史也会增长（SIGO-181）：回看中按新增的历史行数下移视口，保持看着同一段内容。
     this.#scroll.followScrollback(this.#terminal.getScrollbackLength());
+    // 宿主提供原生滚动区域时（SIGO-195），跟随底部也要在历史增长或进出全屏时更新滚动范围；
+    // 只在这些状态变化时通知，避免每帧触发一次布局。
+    const scrollback = this.#scrollbackLength();
+    const alternate = this.alternateScreen;
+    if (scrollback !== this.#lastScrollback || alternate !== this.#lastAlternate) {
+      const following = this.#scroll.offset === 0;
+      this.#lastScrollback = scrollback;
+      this.#lastAlternate = alternate;
+      if (following) this.#events.emit("scroll", this.getScroll());
+    }
     if (this.#search.active) this.#search.scheduleRefresh();
     this.#reader.invalidate();
     if (this.#loop.visible) {

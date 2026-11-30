@@ -1,5 +1,10 @@
 import type { RepositoryProjection } from "@sigo/environment/contract";
-import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
+import {
+  layoutIds,
+  spaceDisplayName,
+  type LayoutIntent,
+  type LayoutNode,
+} from "@sigo/layout/contract";
 import type { ControlHolder, InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -12,13 +17,20 @@ import { useComputerInbox } from "../inbox/inbox-api.ts";
 import { useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
 import { captureFocus, returnFocus } from "./focus-return.ts";
+import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
 import { useLayout } from "./layout-api.ts";
+import { layoutReadable, showsLayoutError } from "./layout-status.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
 import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
-import { pendingPaneFocus, requestPaneFocus, useProvideSplitBeside } from "./pane-requests.ts";
+import {
+  pendingPaneFocus,
+  requestPaneFocus,
+  subscribePaneFocusRequests,
+  useProvideSplitBeside,
+} from "./pane-requests.ts";
 import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
 import { retainedTabLimits, useRetainedTabs } from "./retained-tabs.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
@@ -138,12 +150,17 @@ function CoreWorkspace({
   const onThisComputer = useWorkbench().localEnvironmentId !== undefined;
   const navigate = useNavigate();
   const client = useComputerClient(environmentId);
-  const { layout, edit, refresh: refreshLayout } = useLayout(client, core.coreId);
+  // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
+  const coreLink = useCoreLink();
+  // 电脑或机器不可达时不轮询布局，恢复后由 coreLink 和 machine.state 重新启用（SIGO-195 review A5）。
+  const {
+    layout,
+    edit,
+    refresh: refreshLayout,
+  } = useLayout(client, core.coreId, !coreLink.lost && layoutReadable("online", core.machine));
   // 新建终端可以落在账号下其他在线电脑上（F6b）；建好后经 router 换到那台电脑的工作台。
   const { computers } = useComputers(directory);
   const { inbox } = useComputerInbox(environmentId);
-  // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
-  const coreLink = useCoreLink();
   // Space 由侧栏经地址栏选；这里只记每个 Space 里选的标签。从终端页或别的 core 新建终端后换到这里时，
   // 选中等着拿焦点的新窗格所在的标签（布局读到前还不知道是哪个标签，按窗格 id 记）。
   const [selection, setSelection] = useState<
@@ -164,8 +181,8 @@ function CoreWorkspace({
 
   const spaces = layout.data?.value?.spaces ?? [];
   const space = spaces.find(({ id }) => id === spaceId) ?? spaces[0];
-  // 没起名时的展示名与侧栏 Spaces 一致：Space N、标签 N。
-  const spaceName = space && (space.name?.trim() || `Space ${spaces.indexOf(space) + 1}`);
+  // 没起名时的展示名与侧栏 Spaces 一致：按目录/检出自动命名，再退回 Space N、标签 N。
+  const spaceName = space && spaceDisplayName(space, spaces.indexOf(space));
   const requestedPane = selection.paneId;
   const selectedTab =
     space &&
@@ -198,6 +215,17 @@ function CoreWorkspace({
       remembered: next.tabId ? new Map(remembered).set(next.spaceId, next.tabId) : remembered,
     }));
   }
+
+  // 挂载之后到达的窗格聚焦请求（工作树入口进入已有 Space）：先切到目标窗格所在的标签，
+  // 否则主区可能停在另一个标签、目标窗格没挂载，焦点掉到 body 而请求一直残留（SIGO-199 review K3）。
+  const onPaneFocusRequest = useEffectEvent((paneId: string) => {
+    if (!space) return;
+    const targetTab = space.tabs.find(({ root }) => containsPane(root, paneId));
+    if (!targetTab) return;
+    select({ spaceId: space.id, tabId: targetTab.id, paneId });
+    focusPane(paneId);
+  });
+  useEffect(() => subscribePaneFocusRequests(onPaneFocusRequest), []);
 
   function submit(intent: LayoutIntent, onApplied?: () => void) {
     if (!layout.data || disabled) return;
@@ -312,8 +340,28 @@ function CoreWorkspace({
       void navigate(spaceLink(environmentId, coreId, target));
   }
 
+  /** 关闭窗格（保留运行，SIGO-197）：从布局移走并清掉共享标签，终端仍由 core 持有、其它客户端仍可接续。 */
   function close(paneId: string) {
-    if (space && tab) submit({ kind: "close-pane", spaceId: space.id, tabId: tab.id, paneId });
+    if (space && tab)
+      submit({
+        kind: "close-pane",
+        spaceId: space.id,
+        tabId: tab.id,
+        paneId,
+        disposition: "keep",
+      });
+  }
+
+  /** 结束终端（Herdr App 的 pane.close）：先移出布局，再让环境结束程序。 */
+  function endTerminal(paneId: string) {
+    if (space && tab)
+      submit({
+        kind: "close-pane",
+        spaceId: space.id,
+        tabId: tab.id,
+        paneId,
+        disposition: "end",
+      });
   }
 
   useShortcut("new-terminal", () => openCreating("tab"));
@@ -334,7 +382,7 @@ function CoreWorkspace({
     if (!space) return;
     const index = space.tabs.findIndex(({ id }) => id === tabId);
     const neighbour = space.tabs[index + 1] ?? space.tabs[index - 1];
-    submit({ kind: "close-tab", spaceId: space.id, tabId }, () => {
+    submit({ kind: "close-tab", spaceId: space.id, tabId, disposition: "keep" }, () => {
       if (tabId === tab?.id && neighbour) selectTab(neighbour.id);
     });
   }
@@ -394,6 +442,25 @@ function CoreWorkspace({
     ? focusedBranchLabel(layout.data?.repositories?.[space.id], focusedReported?.cwd ?? focusedCwd)
     : undefined;
 
+  // 登记焦点终端给侧栏和 ⌘K：`＋` 用它的实际 cwd 建 Space（SIGO-197）。换 Space、标签或窗格都会更新。
+  const focusAddress = focusedNode?.type === "block" ? focusedNode.content?.terminal : undefined;
+  const focusCwd = focusedReported?.cwd ?? focusedCwd ?? null;
+  useEffect(() => {
+    if (!focusAddress) return;
+    publishFocusedTerminal({
+      environmentId,
+      coreId: core.coreId,
+      address: focusAddress,
+      cwd: focusCwd,
+    });
+    return () =>
+      clearFocusedTerminal({
+        environmentId,
+        coreId: core.coreId,
+        address: focusAddress,
+      });
+  }, [environmentId, core.coreId, focusAddress, focusCwd]);
+
   return (
     <WorkspaceFrame
       tabs={tabBar}
@@ -424,12 +491,23 @@ function CoreWorkspace({
           onClose={cancelCreating}
         />
       )}
+      {core.machine && core.machine.state !== "connected" && (
+        <Alert variant="destructive" data-slot="machine-disconnected">
+          <AlertDescription>
+            {core.machine.name} 连接中断，正在重连；恢复后自动补读最新布局。
+          </AlertDescription>
+        </Alert>
+      )}
       {layout.isPending && (
         <p role="status" className="workspace-empty">
           正在读取布局…
         </p>
       )}
-      {layout.isError && !coreLink.lost && (
+      {showsLayoutError({
+        isError: layout.isError,
+        coreLost: coreLink.lost,
+        machine: core.machine,
+      }) && (
         <Alert variant="destructive">
           <AlertDescription>读不到布局，正在重试…</AlertDescription>
         </Alert>
@@ -492,6 +570,7 @@ function CoreWorkspace({
                   onToggleExpand={() => expand(expanded ? undefined : node.id)}
                   closeDisabled={disabled}
                   onClose={() => close(node.id)}
+                  onEnd={() => endTerminal(node.id)}
                   refreshTerminals={refreshTerminals}
                   refreshLayout={refreshLayout}
                   onViewers={(viewers) => reportViewers(node.id, viewers)}
@@ -610,6 +689,7 @@ function WorkspacePane({
   onToggleExpand,
   closeDisabled,
   onClose,
+  onEnd,
   refreshTerminals,
   refreshLayout,
   onViewers,
@@ -634,6 +714,8 @@ function WorkspacePane({
   onToggleExpand: () => void;
   closeDisabled: boolean;
   onClose: () => void;
+  /** 结束终端（不只是关窗格）。 */
+  onEnd: () => void;
   refreshTerminals: () => void;
   /** 重新运行后环境已把窗格改放新终端，立刻重读布局。 */
   refreshLayout: () => void;
@@ -664,7 +746,10 @@ function WorkspacePane({
     expanded,
     onToggleExpand,
     ...(live && { font: { size: fontSize, onChange: setFontSize } }),
-    ...(node.type === "block" && { close: { disabled: closeDisabled, onClose } }),
+    ...(node.type === "block" && {
+      close: { disabled: closeDisabled, onClose },
+      end: { disabled: closeDisabled, onEnd },
+    }),
   };
   // 头部依次是状态图标、标题、副标题、列×行、控制胶囊、`终端 | 对话` 切换（PaneCard 画板），最右是窗格菜单。
   function frame(chrome: TerminalChrome | undefined, content: ReactNode) {

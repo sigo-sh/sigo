@@ -2,6 +2,7 @@ import type { InboxEntry, TerminalDirectory, TerminalReference } from "@sigo/ter
 
 import type { ComputerSpace } from "./computer-spaces.ts";
 import { agentLabel } from "./pane-status.ts";
+import { spaceTargetCore, type SpaceTargetFocus } from "./space-target.ts";
 import { terminalSpaceKey } from "./terminal-spaces.ts";
 
 // ⌘K 命令面板的数据（MainCards 画板 F3，DeskPalette）：把当前可见电脑上的终端、Space 和动作摊成可搜索的行。
@@ -84,6 +85,11 @@ export function terminalPaletteRows({
 }): PaletteTerminal[] {
   const rows: PaletteTerminal[] = [];
   const seen = new Set<string>();
+  // 同一台机器经多条入口发现时，行副标题要带上机器名，同名 Space 才分得清（SIGO-195 review A1）。
+  const machines = new Map(
+    cores.flatMap((core) => (core.machine ? [[core.coreId, core.machine.name] as const] : [])),
+  );
+  const machineOf = (coreId: string) => machines.get(coreId);
   const reported = entries
     .filter(({ reference }) => reference.environmentId === environmentId)
     .sort((left, right) => {
@@ -95,7 +101,8 @@ export function terminalPaletteRows({
     const key = terminalSpaceKey(reference.coreId, reference.address);
     seen.add(key);
     const space = spaceNames.get(key);
-    const meta = joinMeta([computer, space ?? folderName(entry.cwd)]);
+    const machine = machineOf(reference.coreId);
+    const meta = joinMeta([computer, machine, space ?? folderName(entry.cwd)]);
     rows.push({
       kind: "terminal",
       id: `terminal:${reference.coreId}:${reference.address}`,
@@ -107,6 +114,7 @@ export function terminalPaletteRows({
       searchText: searchText([
         entry.title,
         meta,
+        machine,
         entry.message ?? undefined,
         agentLabel(entry.agent) ?? undefined,
         entry.agent ?? undefined,
@@ -121,7 +129,8 @@ export function terminalPaletteRows({
       seen.add(key);
       const title = terminal.name || terminal.title || terminal.address;
       const space = spaceNames.get(key);
-      const meta = joinMeta([computer, space]);
+      const machine = machineOf(coreId);
+      const meta = joinMeta([computer, machine, space]);
       rows.push({
         kind: "terminal",
         id: `terminal:${coreId}:${terminal.address}`,
@@ -130,7 +139,7 @@ export function terminalPaletteRows({
         meta,
         status: null,
         tile: space ?? title,
-        searchText: searchText([title, meta, terminal.address]),
+        searchText: searchText([title, meta, machine, terminal.address]),
       });
     }
   }
@@ -150,8 +159,8 @@ export function spacePaletteRows(
     coreId: space.coreId,
     spaceId: space.spaceId,
     name: space.name,
-    meta: joinMeta([computer, space.core]),
-    searchText: searchText([space.name, computer, space.core]),
+    meta: joinMeta([computer, space.machine?.name, space.core]),
+    searchText: searchText([space.name, computer, space.machine?.name, space.core]),
   }));
 }
 
@@ -219,18 +228,20 @@ export function filterPaletteRows<T extends { searchText: string }>(
 
 /**
  * ⌘K「新建 Space」落在哪台电脑：侧栏筛选到一台时就是那台，「全部电脑」时是本机（Web 上就是打开的这台）。
- * 那台电脑还没读到目录或没有 core 时不能新建。默认名「Space N」只数那台电脑上已有的 Space。
+ * 那台电脑还没读到目录或没有 core 时不能新建。组内和侧栏组头共用 `resolveSpaceCore`：
+ * 焦点终端 core → 选中 Space core → 第一个 core（SIGO-195 review A2、SIGO-197 review）。
  */
 export function newSpaceTarget(
   visible: readonly { local: boolean; directory: Directory | undefined }[],
   filtered: boolean,
-  spaces: readonly { environmentId: string }[],
-): { directory: Directory; suggestedName: string } | undefined {
+  focus?: SpaceTargetFocus,
+  selected?: SpaceTargetFocus,
+): { directory: Directory; coreId: string } | undefined {
   const computer = filtered ? visible[0] : visible.find(({ local }) => local);
   const directory = computer?.directory;
-  if (!directory?.cores.length) return undefined;
-  const count = spaces.filter(({ environmentId }) => environmentId === directory.environmentId);
-  return { directory, suggestedName: `Space ${count.length + 1}` };
+  const coreId = spaceTargetCore({ directory, focus, selected });
+  if (!directory || !coreId) return undefined;
+  return { directory, coreId };
 }
 
 /**

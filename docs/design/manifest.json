@@ -30,7 +30,7 @@
       "target": {
         "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -41,7 +41,7 @@
       "target": {
         "component": "packages/design-tokens/src/index.ts#COLOR_TOKENS"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -90,6 +90,21 @@
           "what": "DeskShell 只承载整窗网格、侧栏收起和 dimMain；focus、panes、viewer、offlineMachine/offlineFor、grid 由数据和 context 给出，platform 取自 WorkbenchContext，workNotice 走 Workspace 的 notices 插槽",
           "why": "数据驱动，不做展示 props",
           "ticket": "SIGO-141"
+        },
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0022）",
+          "ticket": "SIGO-198"
+        },
+        {
+          "what": "侧栏电脑组头增加工作树入口：弹窗列出当前 Space 实际仓库的检出，已有 Space 的直接进入不动终端，没有 Space 的以该检出目录新建 Space；也可以从当前检出新建工作树后直接进入",
+          "why": "侧栏不再画磁盘工作树子行（ADR-0022）；入口沿用现有按钮、弹窗、Badge 和 Alert 组件，画板未预先画出该入口（ADR-0023、设计决策 0041）",
+          "ticket": "SIGO-199"
+        },
+        {
+          "what": "侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条",
+          "why": "hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）",
+          "ticket": "SIGO-200"
         }
       ]
     },
@@ -123,6 +138,21 @@
           "what": "DeskShell 只承载整窗网格、侧栏收起和 dimMain；focus、panes、viewer、offlineMachine/offlineFor、grid 由数据和 context 给出，platform 取自 WorkbenchContext，workNotice 走 Workspace 的 notices 插槽",
           "why": "数据驱动，不做展示 props",
           "ticket": "SIGO-141"
+        },
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0022）",
+          "ticket": "SIGO-198"
+        },
+        {
+          "what": "侧栏电脑组头增加工作树入口：弹窗列出当前 Space 实际仓库的检出，已有 Space 的直接进入不动终端，没有 Space 的以该检出目录新建 Space；也可以从当前检出新建工作树后直接进入",
+          "why": "侧栏不再画磁盘工作树子行（ADR-0022）；入口沿用现有按钮、弹窗、Badge 和 Alert 组件，画板未预先画出该入口（ADR-0023、设计决策 0041）",
+          "ticket": "SIGO-199"
+        },
+        {
+          "what": "侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条",
+          "why": "hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）",
+          "ticket": "SIGO-200"
         }
       ]
     },
@@ -378,7 +408,23 @@
       },
       "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#本机页面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0022）",
+          "ticket": "SIGO-198"
+        },
+        {
+          "what": "侧栏电脑组头增加工作树入口：弹窗列出当前 Space 实际仓库的检出，已有 Space 的直接进入不动终端，没有 Space 的以该检出目录新建 Space；也可以从当前检出新建工作树后直接进入",
+          "why": "侧栏不再画磁盘工作树子行（ADR-0022）；入口沿用现有按钮、弹窗、Badge 和 Alert 组件，画板未预先画出该入口（ADR-0023、设计决策 0041）",
+          "ticket": "SIGO-199"
+        },
+        {
+          "what": "侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条",
+          "why": "hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）",
+          "ticket": "SIGO-200"
+        }
+      ]
     },
     {
       "board": "MainCards",
@@ -393,7 +439,23 @@
       },
       "fixture": "e2e:tooling/tests/pane-chrome.spec.ts#本机页面：窗格标题栏显示状态、agent 名、core 行列，输入即接管，等你回复条与 Inbox 一致",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0022）",
+          "ticket": "SIGO-198"
+        },
+        {
+          "what": "侧栏电脑组头增加工作树入口：弹窗列出当前 Space 实际仓库的检出，已有 Space 的直接进入不动终端，没有 Space 的以该检出目录新建 Space；也可以从当前检出新建工作树后直接进入",
+          "why": "侧栏不再画磁盘工作树子行（ADR-0022）；入口沿用现有按钮、弹窗、Badge 和 Alert 组件，画板未预先画出该入口（ADR-0023、设计决策 0041）",
+          "ticket": "SIGO-199"
+        },
+        {
+          "what": "侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条",
+          "why": "hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）",
+          "ticket": "SIGO-200"
+        }
+      ]
     },
     {
       "board": "MainCards",
@@ -424,7 +486,23 @@
       },
       "fixture": "e2e:tooling/tests/desktop-appearance.spec.ts#外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0022）",
+          "ticket": "SIGO-198"
+        },
+        {
+          "what": "侧栏电脑组头增加工作树入口：弹窗列出当前 Space 实际仓库的检出，已有 Space 的直接进入不动终端，没有 Space 的以该检出目录新建 Space；也可以从当前检出新建工作树后直接进入",
+          "why": "侧栏不再画磁盘工作树子行（ADR-0022）；入口沿用现有按钮、弹窗、Badge 和 Alert 组件，画板未预先画出该入口（ADR-0023、设计决策 0041）",
+          "ticket": "SIGO-199"
+        },
+        {
+          "what": "侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条",
+          "why": "hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）",
+          "ticket": "SIGO-200"
+        }
+      ]
     },
     {
       "board": "MainCardsLight",
@@ -435,7 +513,23 @@
       },
       "fixture": "e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "侧栏 Space 行不再显示「N 个 worktree」，当前 Space 也不再展开磁盘上的 worktree 子行；改为按检出归组，关联工作树的 Space 缩进在该仓库第一个主检出 Space 下",
+          "why": "侧栏只列真实、可打开的 Space；工作树由工作树入口打开或新建（ADR-0022）",
+          "ticket": "SIGO-198"
+        },
+        {
+          "what": "侧栏电脑组头增加工作树入口：弹窗列出当前 Space 实际仓库的检出，已有 Space 的直接进入不动终端，没有 Space 的以该检出目录新建 Space；也可以从当前检出新建工作树后直接进入",
+          "why": "侧栏不再画磁盘工作树子行（ADR-0022）；入口沿用现有按钮、弹窗、Badge 和 Alert 组件，画板未预先画出该入口（ADR-0023、设计决策 0041）",
+          "ticket": "SIGO-199"
+        },
+        {
+          "what": "侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条",
+          "why": "hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）",
+          "ticket": "SIGO-200"
+        }
+      ]
     },
     {
       "board": "MainChat",
@@ -679,7 +773,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
-      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行；同名分支被拒",
+      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒",
       "status": "implemented",
       "deviations": []
     },
@@ -690,7 +784,7 @@
       "target": {
         "component": "apps/web/src/features/workbench/new-terminal.tsx#NewTerminalDialog"
       },
-      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏随即出现子行，钩子不执行；同名分支被拒",
+      "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒",
       "status": "implemented",
       "deviations": []
     },
@@ -872,7 +966,7 @@
       "target": {
         "component": "apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "partial",
       "deviations": [
         {
@@ -933,7 +1027,7 @@
       "target": {
         "component": "apps/mobile/src/inbox/quick-reply.tsx#QuickReply"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -944,7 +1038,7 @@
       "target": {
         "component": "apps/mobile/src/live-activity.ts#useLiveActivitySync"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -957,7 +1051,7 @@
       "target": {
         "component": "apps/mobile/src/terminal-observer.tsx#TerminalObserver"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1027,11 +1121,37 @@
       "state": {},
       "platform": "ios",
       "target": {
-        "component": "apps/mobile/src/account/computer-screen.tsx#ComputerScreen"
+        "component": "apps/mobile/src/account/space-list.tsx#SpaceList"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "手机 Spaces 先列已授权电脑，进入一台电脑后再列该电脑各 core 与 hc machine 目标上的真实 Space；不是画板的单页多电脑列表",
+          "why": "手机仍按「我的电脑」分组接入，批准与离线状态归属单台电脑（SIGO-201）",
+          "ticket": "SIGO-201"
+        },
+        {
+          "what": "行内窗格小地图只画中性格子，不按 agent 状态着色；点开 Space 后在详情页列出标签和窗格终端",
+          "why": "手机这次只做浏览和接续，列表不订阅每台电脑的 Inbox 状态（SIGO-201）",
+          "ticket": "SIGO-201"
+        },
+        {
+          "what": "Spaces 列表多了 `hc machine` 目标的连接状态行：目标断线、需要重新登录或布局暂时读不到时，在 Space 列表上方写机器名和状态",
+          "why": "机器目标经本机 core 接续，断线要和 Space 被关闭分开显示，恢复后自动补读（SIGO-200/SIGO-201，画板未画出机器状态）",
+          "ticket": "SIGO-200"
+        },
+        {
+          "what": "在线但还没有 Space 的机器目标多一行「在线 · 还没有 Space」；布局读取失败的目标不显示这一行，避免和状态行重复",
+          "why": "机器目标需要有可见入口，且不能让同一台机器同时显示「布局暂时读不到」和「还没有 Space」（SIGO-200 review）",
+          "ticket": "SIGO-200"
+        },
+        {
+          "what": "Spaces 列表末尾多出「未在 Space 中的终端」分组，列出目录里仍在运行但没有被任何 Space 窗格引用的终端",
+          "why": "手机要能接续 `hc run` 起的临时终端；画板只画了 Space 列表（SIGO-201 review）",
+          "ticket": "SIGO-201"
+        }
+      ]
     },
     {
       "board": "IOSSearch",
@@ -1048,7 +1168,7 @@
       "target": {
         "component": "apps/mobile/src/split/sidebar-search-results.tsx#SidebarSearchResults"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "partial",
       "deviations": []
     },
@@ -1059,7 +1179,7 @@
       "target": {
         "component": "apps/mobile/src/settings/settings-screen.tsx#SettingsScreen"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": [
         {
@@ -1101,7 +1221,7 @@
       "target": {
         "component": "apps/mobile/src/settings/settings-screen.tsx#SettingsScreen"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": [
         {
@@ -1143,7 +1263,7 @@
       "target": {
         "component": "apps/mobile/src/account/pair-screen.tsx#PairScreen"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1154,7 +1274,7 @@
       "target": {
         "component": "apps/mobile/src/account/account-screens.tsx#WelcomeScreen"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1165,7 +1285,7 @@
       "target": {
         "component": "apps/mobile/src/account/account-screens.tsx#ComputersScreen"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1176,7 +1296,7 @@
       "target": {
         "component": "apps/mobile/src/account/approval-views.tsx#WaitingForApproval"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1187,7 +1307,7 @@
       "target": {
         "component": "apps/mobile/src/terminal-connection-banner.tsx#TerminalConnectionBanner"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1198,7 +1318,7 @@
       "target": {
         "component": "apps/mobile/src/terminal-other-input.tsx#TerminalOtherInput"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1209,7 +1329,7 @@
       "target": {
         "component": "apps/mobile/src/inbox/stale-request.tsx#StaleRequestPanel"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1220,7 +1340,7 @@
       "target": {
         "component": "apps/mobile/src/inbox/computer-unreachable.tsx#ComputerUnreachable"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "implemented",
       "deviations": []
     },
@@ -1231,7 +1351,7 @@
       "target": {
         "component": "apps/mobile/src/split/split-shell.tsx#SplitShell"
       },
-      "fixture": "manual:mobile",
+      "fixture": "manual:verify-mobile",
       "status": "partial",
       "deviations": [
         {
@@ -1245,19 +1365,19 @@
           "ticket": "SIGO-95"
         },
         {
-          "what": "「跳转到终端或 Space」里 Space 命中的是电脑；终端只搜各电脑 Inbox 里已上报的终端和降级列出的 live 终端，不逐台列全部终端",
-          "why": "手机的 Spaces 就是「我的电脑」",
-          "ticket": "SIGO-95"
+          "what": "「跳转到终端或 Space」里 Space 仍只命中电脑，不索引各电脑的 Space 行；终端只搜各电脑 Inbox 里已上报的终端和降级列出的 live 终端，不逐台列全部终端",
+          "why": "手机先按电脑浏览真实 Space，搜索不在本票索引全部电脑的布局（SIGO-201）",
+          "ticket": "SIGO-201"
         },
         {
-          "what": "Spaces 段展开时固定占侧栏 45%（不是按内容「最多 45%」），内容是「我的电脑」页，不是画板的 Space · worktree 列表；Spaces 可收起，Inbox 段不单独收起",
-          "why": "手机没有 Space 投影",
-          "ticket": "SIGO-95"
+          "what": "Spaces 段展开时固定占侧栏 45%（不是按内容「最多 45%」），内容是「我的电脑」页，进入电脑后才是 Space · worktree 列表；Spaces 可收起，Inbox 段不单独收起",
+          "why": "手机先按电脑接入和批准，与 iPhone 的 Spaces 路径一致（SIGO-201）",
+          "ticket": "SIGO-201"
         },
         {
-          "what": "右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签；别处输入提示、回复框沿用手机终端页",
-          "why": "手机拿不到 Space 和窗格投影",
-          "ticket": "SIGO-95"
+          "what": "右栏标题下写「终端地址 · core」，没有「Space · worktree · 电脑」，也没有窗格标签；Space 和窗格在左栏 Spaces 详情里选，别处输入提示、回复框沿用手机终端页",
+          "why": "终端页仍按终端地址展示，本票只接续到同一终端（SIGO-201）",
+          "ticket": "SIGO-201"
         },
         {
           "what": "没有 esc ctrl tab ↑ ↓ ⏎ 按键栏：终端视图直接收键，硬件键盘（含 ctrl / alt）和软键盘都编码成终端字节经接管通道发出；⌘ 快捷键（⌘J、⌘K 等）未做",
@@ -1279,6 +1399,32 @@
         "component": "apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen"
       },
       "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "TerminalViewport",
+      "state": {
+        "state": "latest|history|fit|original|fullscreen"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-observer.tsx#TerminalObserver"
+      },
+      "fixture": "manual:verify-web",
+      "status": "partial",
+      "deviations": []
+    },
+    {
+      "board": "TerminalViewport",
+      "state": {
+        "state": "latest|history|fit|original|fullscreen"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-observer.tsx#TerminalObserver"
+      },
+      "fixture": "manual:verify-web",
+      "status": "partial",
       "deviations": []
     }
   ]

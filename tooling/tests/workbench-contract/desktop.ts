@@ -15,6 +15,7 @@ import { localOwnerClient, type WorkbenchTransport } from "./harness.ts";
 export const desktopProtocol: WorkbenchTransport = {
   name: "桌面协议",
   identity: "本机主人",
+  proofRequired: false,
   multiClient: true,
   deviations: {},
   terminalBytes: "桌面的终端画面与输入只走 Rust Host 的端口，主进程不转发终端字节（SIGO-183）",

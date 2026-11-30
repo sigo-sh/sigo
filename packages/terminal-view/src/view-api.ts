@@ -140,6 +140,8 @@ export interface TerminalViewOptions {
   appearance?: TerminalAppearanceUpdate;
   /** 输入框的读屏名称。 */
   label?: string;
+  /** 宿主提供统一的原生滚动区域时，关闭引擎滚动条和普通历史滚轮；程序鼠标上报仍保留。 */
+  externalScroll?: boolean;
   /**
    * 宿主先看按键：返回 false 时视图不处理这次按键，事件照常冒泡给宿主
    * （例如工作台的 Shift+Esc 退回视口）。
@@ -162,6 +164,8 @@ export interface TerminalViewOptions {
 export interface TerminalView {
   readonly cols: number;
   readonly rows: number;
+  /** 全屏程序使用独立屏幕，没有可回看的主屏历史。 */
+  readonly alternateScreen: boolean;
   /** 当前格子尺寸（CSS 像素），随字体与字号变化。 */
   readonly cellSize: { readonly width: number; readonly height: number };
   /** 屏幕镜像内容变了：输入框与交互图层跟上，排一次重画（下一帧）。 */

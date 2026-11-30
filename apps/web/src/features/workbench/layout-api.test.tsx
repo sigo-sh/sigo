@@ -1,10 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { EnvironmentClient } from "../environment/environment-api.ts";
-import { useLayout } from "./layout-api.ts";
+import {
+  layoutQuery,
+  mergeLayoutView,
+  parseLayoutView,
+  useLayout,
+  useLayoutLive,
+} from "./layout-api.ts";
 
 // 布局查询（SIGO-97 B6）：新建终端弹窗没有落点时 coreId 为空，不能拿空 coreId 去请求环境。
 
@@ -49,4 +55,183 @@ test("没有 core 或电脑时不请求", async () => {
   expect(requests).toEqual([{ coreId: "core-2" }]);
   expect(empty.result.current.layout.fetchStatus).toBe("idle");
   expect(noComputer.result.current.layout.fetchStatus).toBe("idle");
+});
+
+test("电脑离线或机器断线时布局查询不轮询，恢复后重新读（SIGO-195 review A5）", async () => {
+  const query = renderHook(
+    ({ enabled }: { enabled: boolean }) => useLayout(computer, "core-1", enabled),
+    {
+      wrapper,
+      initialProps: { enabled: false },
+    },
+  );
+  await new Promise((done) => setTimeout(done, 50));
+  expect(requests).toHaveLength(0);
+  expect(query.result.current.layout.fetchStatus).toBe("idle");
+  // 恢复在线（enabled 变 true）后同一个查询立刻开始读。
+  query.rerender({ enabled: true });
+  await waitFor(() => expect(query.result.current.layout.data?.version).toBe(1));
+  expect(requests).toEqual([{ coreId: "core-1" }]);
+});
+
+test("推送路由 404/501 时直接退回轮询，不再反复重连（SIGO-195 review C5）", async () => {
+  vi.useFakeTimers();
+  try {
+    const calls: number[] = [];
+    const unavailable = {
+      target: { via: "local", environmentId: "env-old" },
+      api: {
+        post: async () => {
+          calls.push(Date.now());
+          return new Response(null, { status: 501 });
+        },
+      },
+    } as unknown as EnvironmentClient;
+    const { unmount } = renderHook(() => useLayoutLive(unavailable, "core-1"), { wrapper });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(calls).toHaveLength(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(calls).toHaveLength(1);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("旧版 Companion 的仓库投影解析失败只丢那一项，布局读取不整体失败（SIGO-198 review J1）", () => {
+  const oldProjection = {
+    branch: "main",
+    head: null,
+    behind: 2,
+    worktrees: [{ path: "/repo/sigo", branch: "main", head: "1111111" }],
+  };
+  const projection = {
+    commonDir: "/repo/sigo/.git",
+    ...oldProjection,
+    checkout: { path: "/repo/sigo", branch: "main", head: null, behind: 2, linked: false },
+  };
+  const view = parseLayoutView({
+    version: 4,
+    value: {
+      spaces: [
+        { id: "sp-old", name: "旧环境", tabs: [] },
+        { id: "sp-new", name: "新环境", tabs: [] },
+      ],
+    },
+    repositories: { "sp-old": oldProjection, "sp-new": projection },
+    pendingRepositories: ["sp-old"],
+  });
+  // 布局本身照常可用（侧栏、改名、关窗格都依赖它），旧形状的投影只让那一行没有分支。
+  expect(view.value?.spaces.map(({ name }) => name)).toEqual(["旧环境", "新环境"]);
+  expect(view.version).toBe(4);
+  expect(view.repositories?.["sp-old"]).toBeUndefined();
+  expect(view.repositories?.["sp-new"]).toMatchObject({ commonDir: "/repo/sigo/.git" });
+  expect(view.pendingRepositories).toEqual(["sp-old"]);
+  // 缺 repositories 的老环境也能解析。
+  expect(parseLayoutView({ version: 1, value: { spaces: [] } }).repositories).toBeUndefined();
+});
+
+test("完整读取把待定落点归一为空，推送快照沿用上一份（SIGO-198 review J6）", () => {
+  const projection = {
+    commonDir: "/repo/sigo/.git",
+    branch: "main",
+    head: null,
+    behind: 0,
+    worktrees: [{ path: "/repo/sigo", branch: "main", head: "1111111" }],
+    checkout: { path: "/repo/sigo", branch: "main", head: null, behind: 0, linked: false },
+  };
+  const current = {
+    version: 3,
+    value: { spaces: [{ id: "sp-a", name: "a", tabs: [] }] },
+    repositories: { "sp-a": projection },
+    pendingRepositories: ["sp-a"],
+  };
+  // 推送只带布局：待定落点和仓库投影都沿用上一份读取。
+  const pushed = mergeLayoutView(current, { version: 4, value: current.value });
+  expect(pushed.pendingRepositories).toEqual(["sp-a"]);
+  expect(pushed.repositories?.["sp-a"]?.commonDir).toBe("/repo/sigo/.git");
+
+  // 落点恢复后的完整读取：服务端会给空的 pendingRepositories；即使旧服务省略，也归一为空。
+  const recovered = mergeLayoutView(current, {
+    version: 4,
+    value: current.value,
+    repositories: { "sp-a": projection },
+  });
+  expect(recovered.pendingRepositories).toEqual([]);
+  const explicit = mergeLayoutView(current, {
+    version: 4,
+    value: current.value,
+    repositories: { "sp-a": projection },
+    pendingRepositories: [],
+  });
+  expect(explicit.pendingRepositories).toEqual([]);
+});
+
+test("旧查询结果不覆盖推送已经落地的新版本", () => {
+  const current = { version: 3, value: { spaces: [] } };
+  const stale = { version: 2, value: { spaces: [] } };
+  expect(mergeLayoutView(current, stale)).toBe(current);
+  // layoutQuery 的 structuralSharing 用同一个合并：React Query 拿到旧响应也保留新快照。
+  const sharing = layoutQuery(computer, "core-1").structuralSharing;
+  expect(typeof sharing).toBe("function");
+  if (typeof sharing !== "function") throw new Error("layoutQuery 没有合并函数。");
+  expect(sharing(current, stale)).toBe(current);
+  expect(sharing(stale, current)).toEqual(current);
+  // 同版本、内容相同：保留旧对象引用，空闲轮询和重复回执不触发重渲。
+  const same = { version: 3, value: { spaces: [] } };
+  expect(mergeLayoutView(current, same)).toBe(current);
+  expect(sharing(current, same)).toBe(current);
+});
+
+test("推送连上后立刻断开时逐步退避，不按最短间隔反复重连", async () => {
+  vi.useFakeTimers();
+  try {
+    const calls: number[] = [];
+    const live = {
+      target: { via: "local", environmentId: "env-live" },
+      api: {
+        post: async () => {
+          calls.push(Date.now());
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.close();
+              },
+            }),
+            { status: 200 },
+          );
+        },
+      },
+    } as unknown as EnvironmentClient;
+    const { unmount } = renderHook(() => useLayoutLive(live, "core-1"), { wrapper });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(calls).toHaveLength(1);
+    // 第一次重连要等 500ms；如果收到 200 就复位，会在这里立刻再连一次。
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(499);
+    });
+    expect(calls).toHaveLength(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(calls).toHaveLength(2);
+    // 第二次是 1 秒。
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(999);
+    });
+    expect(calls).toHaveLength(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(calls).toHaveLength(3);
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
 });

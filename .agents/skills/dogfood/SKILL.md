@@ -1,11 +1,11 @@
 ---
 name: dogfood
-description: 在限定功能面探索式巡检 Sigo Web 或移动端，复现未知问题，按「已知未完成 / 真实问题 / 未验证」交付带证据的报告。触发：「dogfood」「巡检 Sigo」「探索式测试」「bug hunt」「漫游找未知问题」「这轮修完再扫一遍相邻路径」。已知检查点走 web / mobile / desktop skill，可重跑回归走 e2e；不要用本 skill 代替它们。
+description: 在限定功能面探索式巡检 Sigo Web 或移动端，复现未知问题，按「已知未完成 / 真实问题 / 未验证」交付带证据的报告。触发：「dogfood」「巡检 Sigo」「探索式测试」「bug hunt」「漫游找未知问题」「这轮修完再扫一遍相邻路径」。已知检查点走 verify-web / verify-mobile / verify-desktop skill，可重跑回归走 e2e；不要用本 skill 代替它们。
 ---
 
 # Sigo 探索式巡检
 
-隔离边界、证据字段和浏览器信任边界以 [`docs/agents/acceptance.md`](../../../docs/agents/acceptance.md) 为准。Web 的启动事实与判据在 `web` skill，移动端在 `mobile` skill，浏览器操作在 `ego-browser` skill。本 skill 只写巡检循环、报告契约和投放时机。
+隔离边界、证据字段和浏览器信任边界以 [`docs/agents/acceptance.md`](../../../docs/agents/acceptance.md) 为准。Web 的启动事实与判据在 `verify-web` skill，移动端在 `verify-mobile` skill，浏览器操作在 `ego-browser` skill。本 skill 只写巡检循环、报告契约和投放时机。
 
 ## 1. 适用与边界
 
@@ -17,7 +17,7 @@ description: 在限定功能面探索式巡检 Sigo Web 或移动端，复现未
 
 不用于：
 
-- 已知检查点：账号接入、只读、接管、输入、尺寸、旋转等按 `web`、`mobile`、`desktop` skill 做定向验收。
+- 已知检查点：账号接入、只读、接管、输入、尺寸、旋转等按 `verify-web`、`verify-mobile`、`verify-desktop` skill 做定向验收。
 - 可重跑回归：走 `e2e`，写进 `tooling/tests/`。
 - 发布前固定清单：按票据验收标准逐条核，不做自由漫游。
 - 缺外部条件的路径：跨网 relay、推送投递、真机签名等先标未验证，不在本地找替身冒充。
@@ -47,9 +47,9 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-然后按 `web` skill 第 1、2 节启动 core、探针、本地账号服务与 Companion，并用 GitHub 替身登录；范围只在本机工作台（不登录看本机）时，按第 2 节「本机工作台」用 `sigo open --print` 打开同一个 Companion 的本机页面。未构建的 `apps/web/dist` 会让页面 404，先构建再判断页面问题。
+然后按 `verify-web` skill 第 1、2 节启动 core、探针、本地账号服务与 Companion，并用 GitHub 替身登录；范围只在本机工作台（不登录看本机）时，按第 2 节「本机工作台」用 `sigo open --print` 打开同一个 Companion 的本机页面。未构建的 `apps/web/dist` 会让页面 404，先构建再判断页面问题。
 
-移动端：按 `mobile` skill 的「前置条件」和第 1、2 节启动。没有 Xcode runtime、Android SDK、签名或 HTTPS 入口时，只巡检具备条件的那一端，其余逐条列为未验证；不要把模拟器结果写成真机通过。
+移动端：按 `verify-mobile` skill 的「前置条件与平台选择」和第 1、2 节启动。没有 Xcode runtime、Android SDK、签名或 HTTPS 入口时，只巡检具备条件的那一端，其余逐条列为未验证；不要把模拟器结果写成真机通过。
 
 开工时记录（写进报告 `## 环境`）：
 
@@ -85,7 +85,7 @@ hc --version
 
 ### 移动端
 
-- 构建、启动、登录、接管、中文输入、旋转、系统返回按 `mobile` skill 第 2–4 节执行。
+- 构建、启动、登录、接管、中文输入、旋转、系统返回按 `verify-mobile` skill 第 1–3 节及对应平台参考文件执行。
 - 截图用 `xcrun simctl io <UDID> screenshot` 或 `adb exec-out screencap -p`；日志用 `adb logcat -d`、Metro/Companion 日志。
 - 真机、模拟器、输入法、签名能力分开记录；未安装中文输入法时只能验证 ASCII，不能写成中文输入法通过。
 - 探针 `keys`/`grid` 与 PID 仍是输入和尺寸的唯一判据。
@@ -177,7 +177,7 @@ kill "$COMPANION_PID" 2>/dev/null || true
 bash tooling/accept/isolated-core.sh down "$ROOT"   # 只停本次 core，删目录
 ```
 
-移动端另按 `mobile` skill 第 6 节移除本次 `adb reverse`、恢复旋转设置，并只在模拟器由本次启动时关闭它。
+移动端另按 `verify-mobile` skill 第 5 节和对应平台参考文件移除本次 `adb reverse`、恢复原设备设置，并只在模拟器由本次启动时关闭它。
 
 完成判据：origin 不再响应、本次 core 已停止、临时目录已删除、没有改动日常 `~/.sigo`。不要 `pkill hc`、不要按端口批量杀进程、不要清理其他 worktree 的 Companion 或 core。证据留在 `.scratch`，报告写清理结果。
 

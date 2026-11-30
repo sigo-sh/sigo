@@ -26,6 +26,7 @@ function loopbackWire(origin: string, cookie: string): WorkbenchWire {
 export const loopbackOwner: WorkbenchTransport = {
   name: "loopback",
   identity: "本机主人",
+  proofRequired: false,
   multiClient: true,
   deviations: {},
   async start({ root, core }) {

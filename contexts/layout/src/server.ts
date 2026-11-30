@@ -1,3 +1,5 @@
+import { CoreIdentityChangedError } from "@sigo/environment/server";
+
 import {
   layoutIds,
   layoutSnapshotSchema,
@@ -19,6 +21,11 @@ export interface CoreDocuments {
     version: number,
     value: LayoutDocument,
   ): Promise<{ kind: "result"; value: unknown } | { kind: "conflict" }>;
+  /**
+   * 文档变化通知：订阅和 core 补发快照时先给一次，之后每次写入再给一次；不带内容。
+   * 没有这一项的环境（旧版 Companion）不支持推送，调用方退回轮询。
+   */
+  watch?(name: string, signal: AbortSignal): AsyncGenerator<void>;
 }
 
 export type EditResult =
@@ -27,6 +34,57 @@ export type EditResult =
 
 export async function readLayout(documents: CoreDocuments): Promise<LayoutSnapshot> {
   return layoutSnapshotSchema.parse(await documents.read(DOCUMENT));
+}
+
+/** 断线后重连的间隔：先快后慢，最多 5 秒一次。 */
+const WATCH_RETRY_MIN_MS = 250;
+const WATCH_RETRY_MAX_MS = 5000;
+
+function waitFor(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+/**
+ * 布局推送：先读当前快照，之后 core 的文档通知一到就重读并给出新快照。
+ * 版本没变（重复通知、自己写入后的回执）不重复给；断线或重连时按最新文档补读，
+ * 重连前发生过变化也能补上。环境不支持文档通知时什么都不给，调用方退回轮询。
+ */
+export async function* watchLayout(
+  documents: CoreDocuments,
+  signal: AbortSignal,
+): AsyncGenerator<LayoutSnapshot> {
+  if (!documents.watch) return;
+  let last = -1;
+  let delay = WATCH_RETRY_MIN_MS;
+  while (!signal.aborted) {
+    try {
+      // 每次订阅（包括重连）core 都会先给一次通知，正好用来补读断开期间的变化。
+      for await (const _ of documents.watch(DOCUMENT, signal)) {
+        const snapshot = await readLayout(documents);
+        delay = WATCH_RETRY_MIN_MS;
+        if (snapshot.version === last) continue;
+        last = snapshot.version;
+        yield snapshot;
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      // 连上的 core 换了身份：重连到旧 socket 也不会再给出这个 core 的文档，结束生成器让 hub 标 done、
+      // 客户端退回查询轮询并按目录换到新 core（SIGO-195 review C5）。
+      if (error instanceof CoreIdentityChangedError) return;
+    }
+    if (signal.aborted) return;
+    await waitFor(delay, signal);
+    delay = Math.min(delay * 2, WATCH_RETRY_MAX_MS);
+  }
 }
 
 export async function editLayout(
@@ -158,6 +216,7 @@ function placeTerminal(
   document: LayoutDocument,
   intent: CreateTerminal,
   address: string,
+  cwd: string | null,
 ): LayoutDocument | undefined {
   const { placement, name } = intent;
   const { spaceId, tabId, paneId } = layoutIds(intent);
@@ -168,8 +227,10 @@ function placeTerminal(
         ...document.spaces,
         {
           id: spaceId,
-          name: placement.name,
-          folder: "",
+          // 没有显式名称时保留自动命名：folder 供各端按目录/检出显示（SIGO-197）。
+          // 实际启动目录未知时省略，不能写空串冒充主目录（SIGO-200 review L11）。
+          ...(placement.name?.trim() && { name: placement.name.trim() }),
+          ...(cwd ? { folder: cwd } : {}),
           tabs: [newTab(tabId, paneId, address, undefined, name)],
         },
       ],
@@ -207,7 +268,29 @@ type AppliedIntent =
   | Exclude<LayoutIntent, { kind: "create-terminal" }>
   | (Extract<LayoutIntent, { kind: "split-pane" }> & { title?: string });
 
+/**
+ * 按给定顺序重排 Space（SIGO-198）。只重排、不增删：顺序里必须恰好是文档现有的全部 id，
+ * 少一个、多一个或重复都按过期处理（返回 undefined，不写）；顺序已经一致时不写。
+ */
+function reorderSpaces(
+  document: LayoutDocument,
+  order: readonly string[],
+): LayoutDocument | undefined {
+  const current = document.spaces.map(({ id }) => id);
+  if (order.length !== current.length) return undefined;
+  const byId = new Map(document.spaces.map((space) => [space.id, space]));
+  if (new Set(order).size !== current.length) return undefined;
+  const spaces = order.flatMap((id) => {
+    const space = byId.get(id);
+    return space ? [space] : [];
+  });
+  if (spaces.length !== current.length) return undefined;
+  if (spaces.every((space, index) => space.id === current[index])) return document;
+  return { ...document, spaces };
+}
+
 function applyIntent(document: LayoutDocument, intent: AppliedIntent): LayoutDocument | undefined {
+  if (intent.kind === "reorder-spaces") return reorderSpaces(document, intent.order);
   const space = document.spaces.find(({ id }) => id === intent.spaceId);
   if (!space) return undefined;
   if (intent.kind === "rename" && intent.tabId === undefined) {
@@ -256,17 +339,22 @@ function applyIntent(document: LayoutDocument, intent: AppliedIntent): LayoutDoc
   return withSpace(document, space, tabs.length ? { ...space, tabs } : undefined);
 }
 
-/** 新终端写进 core 的 labels：所属 Space 和任务名（ADR-0008）。 */
-export const TERMINAL_SPACE_LABEL = "sigo.space";
+/** 新终端写进 core 的共享标签：所属 Space 和标签（与 Herdr App、rodeo 相同的 `herdr.*` 语义）。 */
+export const HERDR_SPACE_LABEL = "herdr.space";
+export const HERDR_TAB_LABEL = "herdr.tab";
+/** Sigo 自己的任务名标签，不参与其他客户端的布局挂载。 */
 export const TERMINAL_NAME_LABEL = "sigo.name";
 
 /** 环境一侧开终端的能力：解析工作树、经 core run 开终端、收回终端。 */
 export interface TerminalLauncher {
   /**
-   * 工作树标识对应的 cwd。`space` 为 undefined 表示新 Space（还没有仓库）。
+   * 工作树标识对应的 cwd。`space` 为 undefined 表示新 Space（还没有仓库）：
+   * 工作树入口打开一个已有检出但还没有 Space 时，标识是那个检出目录，环境必须核对它仍然存在；
    * 标识不属于该 Space 所在仓库（或 Space 没有仓库却给了标识）时返回 undefined。
    */
-  cwd(space: Space | undefined, worktree: string | null): Promise<string | undefined>;
+  cwd(space: Space | undefined, worktree: string | null): Promise<string | null | undefined>;
+  /** 客户端给的新 Space 启动目录（通常是焦点终端的实际 cwd）；不可用时返回 undefined，退回主目录。 */
+  folder?(folder: string): Promise<string | undefined>;
   /**
    * 在 base（已经由 `cwd` 认过的工作树）所属仓库新建 worktree，返回新工作树的 cwd。
    * 名字、分支不合法，同名目录或分支已存在，或 git 失败时给出原因。
@@ -275,7 +363,15 @@ export interface TerminalLauncher {
     base: string,
     request: NewWorktree,
   ): Promise<{ cwd: string } | { rejected: WorktreeRejection }>;
-  run(request: { argv: string[]; cwd: string; labels: Record<string, string> }): Promise<string>;
+  /**
+   * 起终端，返回地址和实际启动目录（写进 Space 的 folder）。`cwd` 为 null 时由目标 core 决定
+   * （`hc machine` 目标用它落到那台机器自己的主目录，SIGO-200）。
+   */
+  run(request: {
+    argv: string[];
+    cwd: string | null;
+    labels: Record<string, string>;
+  }): Promise<{ address: string; cwd: string | null }>;
   kill(address: string): Promise<void>;
 }
 
@@ -323,33 +419,47 @@ export async function createTerminal(
   if (alreadyPlaced(document, intent)) return { kind: "settled", snapshot, obsolete: false };
   const target = placementTarget(document, intent);
   if (!target) return { kind: "settled", snapshot, obsolete: true };
-  let cwd = await launcher.cwd(target.space, intent.worktree);
+  // 新 Space 可以带客户端给的启动目录（目标机上焦点终端的实际 cwd）；环境核对不可用时退回主目录。
+  const requested =
+    intent.placement.kind === "space" && intent.placement.folder && launcher.folder
+      ? await launcher.folder(intent.placement.folder)
+      : undefined;
+  let cwd = requested ?? (await launcher.cwd(target.space, intent.worktree));
   if (cwd === undefined) return { kind: "rejected", reason: "worktree" };
   if (intent.newWorktree) {
     // 新 worktree 只能建在 Space 所在仓库上：没有仓库（worktree 为 null，cwd 是主目录）时拒绝。
-    if (intent.worktree === null) return { kind: "rejected", reason: "worktree" };
+    if (intent.worktree === null || cwd === null) return { kind: "rejected", reason: "worktree" };
     const added = await launcher.addWorktree(cwd, intent.newWorktree);
     if ("rejected" in added) return { kind: "rejected", reason: `worktree-${added.rejected}` };
     cwd = added.cwd;
   }
 
-  const address = await launcher.run({
+  const { spaceId, tabId } = layoutIds(intent);
+  const targetSpaceId = intent.placement.kind === "space" ? spaceId : intent.placement.spaceId;
+  const targetTabId =
+    intent.placement.kind === "space"
+      ? tabId
+      : intent.placement.kind === "split"
+        ? intent.placement.tabId
+        : tabId;
+  const started = await launcher.run({
     argv: terminalArgv(shell, intent.run),
     cwd,
     labels: {
-      [TERMINAL_SPACE_LABEL]:
-        intent.placement.kind === "space" ? layoutIds(intent).spaceId : intent.placement.spaceId,
+      // Herdr App / rodeo 认得这两个共享标签：按 herdr.tab 放进对应标签，缺省时在该 Space 新建标签。
+      [HERDR_SPACE_LABEL]: targetSpaceId,
+      [HERDR_TAB_LABEL]: targetTabId,
       ...(intent.name && { [TERMINAL_NAME_LABEL]: intent.name }),
     },
   });
   let placed: { result: EditResult; placed: boolean };
   try {
-    placed = await placeWithRetry(documents, intent, address, snapshot);
+    placed = await placeWithRetry(documents, intent, started.address, started.cwd, snapshot);
   } catch (error) {
-    await reclaim(launcher, address);
+    await reclaim(launcher, started.address);
     throw error;
   }
-  if (!placed.placed) await reclaim(launcher, address);
+  if (!placed.placed) await reclaim(launcher, started.address);
   return placed.result;
 }
 
@@ -358,11 +468,12 @@ async function placeWithRetry(
   documents: CoreDocuments,
   intent: CreateTerminal,
   address: string,
+  cwd: string | null,
   initial: LayoutSnapshot,
 ): Promise<{ result: EditResult; placed: boolean }> {
   let current = initial;
   for (let attempt = 1; ; attempt++) {
-    const value = placeTerminal(current.value ?? { spaces: [] }, intent, address);
+    const value = placeTerminal(current.value ?? { spaces: [] }, intent, address, cwd);
     // 放置目标在冲突期间被删掉了：和一开始就不在一样，按过期处理。
     if (!value)
       return { result: { kind: "settled", snapshot: current, obsolete: true }, placed: false };
@@ -377,6 +488,10 @@ async function placeWithRetry(
         placed: true,
       };
     const latest = await readLayout(documents);
+    // 外部客户端（Herdr App、rodeo）按 herdr.* 标签先把同一个终端挂进了共享布局：
+    // 它已经在布局里，不能再收回，也不要再追加一份（SIGO-197）。
+    if (layoutShowsTerminal(latest.value, address))
+      return { result: { kind: "settled", snapshot: latest, obsolete: false }, placed: true };
     // 同一个 id 已被并发的同一次请求放好：回复和那次一致，这次开的终端多余。
     if (alreadyPlaced(latest.value ?? { spaces: [] }, intent))
       return { result: { kind: "settled", snapshot: latest, obsolete: false }, placed: false };
@@ -427,6 +542,37 @@ const REPLACE_ATTEMPTS = 3;
 /** 文档里有没有窗格放着这个终端。 */
 export function layoutShowsTerminal(document: LayoutDocument | null, address: string): boolean {
   return !!document && replaceInDocument(document, address, "") !== document;
+}
+
+/** 关窗格/标签时要处理的终端：按当前布局取目标里的终端地址（同一个终端放两处只算一次）。 */
+export function closingTerminals(document: LayoutDocument | null, intent: LayoutIntent): string[] {
+  if (intent.kind !== "close-pane" && intent.kind !== "close-tab") return [];
+  const space = document?.spaces.find(({ id }) => id === intent.spaceId);
+  if (!space) return [];
+  const tab = space.tabs.find(({ id }) => id === intent.tabId);
+  if (!tab) return [];
+  // close-tab 只涉及这个标签里的终端；别把同一 Space 其它标签的终端一起清标签或结束（SIGO-197 review）。
+  if (intent.kind === "close-tab") return [...new Set(collectTerminalAddresses(tab.root, []))];
+  const node = findLayoutNode(tab.root, intent.paneId);
+  if (node?.type !== "block") return [];
+  return [...new Set(collectTerminalAddresses(node, []))];
+}
+
+function findLayoutNode(node: LayoutNode, id: string): LayoutNode | undefined {
+  if (node.id === id) return node;
+  if (node.type !== "row" && node.type !== "column") return undefined;
+  for (const child of node.children ?? []) {
+    const found = findLayoutNode(child, id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function collectTerminalAddresses(node: LayoutNode, into: string[]): string[] {
+  if (node.type === "row" || node.type === "column")
+    for (const child of node.children ?? []) collectTerminalAddresses(child, into);
+  else if (node.type === "block" && node.content?.terminal) into.push(node.content.terminal);
+  return into;
 }
 
 /**

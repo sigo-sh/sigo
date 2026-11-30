@@ -1,9 +1,14 @@
 export { environmentName, loadEnvironmentId } from "./infrastructure/environment-identity.ts";
-export { CoreInputUnavailable, CoreSessions } from "./infrastructure/core-sessions.ts";
+export {
+  CoreIdentityChangedError,
+  CoreInputUnavailable,
+  CoreSessions,
+} from "./infrastructure/core-sessions.ts";
 export type {
   CoreDocuments,
   CoreFeed,
   CoreGrid,
+  CoreMachineTarget,
   CoreRunRequest,
   CoreSession,
   CoreSubscriptionMessage,
@@ -43,6 +48,7 @@ export {
   RepositoryProjector,
   type RepositoryProjectorOptions,
 } from "./infrastructure/repository-projection.ts";
+export { RemoteRepositoryProjector } from "./infrastructure/remote-repository-projection.ts";
 export {
   worktreeTarget,
   type NewWorktreeRequest,

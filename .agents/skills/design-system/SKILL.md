@@ -30,7 +30,7 @@ token 和组件是 L1、L2 两层的唯一来源：值只在 `packages/design-to
 4. 进 Gallery：
    - web：组件的全部状态 × 固定 fixture 写进 `apps/web/src/gallery/entries/*.tsx` 某页，组件加进该页 `covers`；新页在 `catalog.ts` 加 `{ id, title }`（浮层要截图前打开就加 `open`），再在 `registry.tsx` 挂上。`apps/web/src/gallery/gallery.test.ts` 拦漏登记的导出。
    - mobile：写进 `apps/mobile/src/dev/gallery/entries/` 对应分组，`gallery-coverage.test.ts` 拦漏登记。
-5. 跑检查：`pnpm lint && pnpm types:check && pnpm design:check`，web 再跑 Gallery 回归，mobile 再跑 `pnpm vitest run --project mobile`；涉及交互时按 `e2e` skill 补 Playwright 验收，改原生依赖时按 `mobile` skill 构建。
+5. 跑检查：`pnpm lint && pnpm types:check && pnpm design:check`，web 再跑 Gallery 回归，mobile 再跑 `pnpm vitest run --project mobile`；涉及交互时按 `e2e` skill 补 Playwright 验收，改原生依赖时按 `verify-mobile` skill 构建。
 
 完成标准：组件、规格、Gallery 条目在同一提交；覆盖测试绿；新页有深浅两张基线，旧页的基线变化都能用这次改动解释。
 
@@ -53,7 +53,7 @@ Gallery 只渲染固定 fixture，不连 core、不连网；截图回归只截 G
   - Playwright 升级：改 `@playwright/test` 并 `pnpm install` 后，把 `.github/workflows/ci.yml` 的 `gallery-linux.container.image` tag 同步成同一版本（CI job 会校验二者相等），再 `pnpm gallery:linux --update-snapshots` 重生 linux 基线；本机 Chromium 版本变化也可能改变 darwin 栅格化，本机回归变红时同样重生 darwin 基线。
 - axe 存量在 `tooling/tests/gallery-known-violations.ts`，每条限定页、规则、主题、节点上限。修好一条就删掉或调低上限；新增条目只用于确属 token 或组件存量、且本次不修的问题，并写原因。
 - 本地看某页：`pnpm --filter @sigo/web exec vite --config vite.gallery.config.ts` 起开发服务器，打开 `/gallery.html?entry=<id>&theme=light|dark`。
-- mobile Gallery 不进 `pnpm check`：按 `mobile` skill 起 iOS 模拟器开发构建，`xcrun simctl openurl <UDID> sigo://dev/gallery` 打开，深浅各截一轮作证据。
+- mobile Gallery 不进 `pnpm check`：按 `verify-mobile` skill 起 iOS 模拟器开发构建，`xcrun simctl openurl <UDID> sigo://dev/gallery` 打开，深浅各截一轮作证据。
 
 ## 约束
 

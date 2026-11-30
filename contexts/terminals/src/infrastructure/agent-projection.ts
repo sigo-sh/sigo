@@ -1,4 +1,4 @@
-import type { CoreFeed, CoreSessions } from "@sigo/environment/server";
+import type { CoreFeed, CoreSession, CoreSessions } from "@sigo/environment/server";
 import { z } from "zod";
 
 import {
@@ -39,6 +39,21 @@ interface FollowedCore {
 }
 
 /**
+ * 订阅身份：本机 core 只看 coreId；`hc machine` 远端还要带上本机对它的称呼、状态和提供它的本机 core。
+ * 机器改名后旧 follower 的 `machine/` 前缀匹配不到新地址（SIGO-200 review L3）；
+ * 同一机器从 core A 换到 core B 提供时路由也变了，必须重建，否则订阅停在旧快照、Inbox 整批消失
+ * （SIGO-195 review C1）。
+ */
+function targetKey(session: Pick<CoreSession, "coreId" | "machine">): string {
+  return [
+    session.coreId,
+    session.machine?.sourceCoreId ?? "",
+    session.machine?.name ?? "",
+    session.machine?.state ?? "",
+  ].join("\u0000");
+}
+
+/**
  * Agent 投影：对每个 core 订阅 `events.subscribe`，用快照加增量维护终端事实，
  * 收到 `missed` 或重连时整体换成新快照，不残留旧条目。事件里缺的字段（如 `status_ms`）
  * 按地址补读 `terminal.get`，因此条目与 `hc get` 逐字段一致。
@@ -61,13 +76,20 @@ export class AgentProjection {
     return this.#projected;
   }
 
-  /** 这个 core 上 live 终端的前台 cwd（地址 → cwd）；仓库投影按它推出 Space 所在仓库。 */
+  /**
+   * 这个 core 上各终端的 cwd（地址 → cwd），仓库投影按它推出 Space 所在仓库。
+   * live 优先用前台 cwd；没有前台进程和已结束的终端退回目录/事实里的 `cwd`（SIGO-195 review C3）：
+   * Herdr/rodeo 建的 Space 没有 folder，终端退出后仍要能算出落点，否则整个 core 的排序写回一直停摆。
+   */
   cwds(coreId: string): ReadonlyMap<string, string> {
     const cwds = new Map<string, string>();
     for (const core of this.#cores.values()) {
       if (core.coreId !== coreId) continue;
-      for (const { address, state, foreground } of core.terminals.values())
-        if (state === "live" && foreground?.cwd) cwds.set(address, foreground.cwd);
+      for (const terminal of core.terminals.values()) {
+        const cwd =
+          terminal.state === "live" ? (terminal.foreground?.cwd ?? terminal.cwd) : terminal.cwd;
+        if (cwd) cwds.set(terminal.address, cwd);
+      }
     }
     return cwds;
   }
@@ -90,24 +112,26 @@ export class AgentProjection {
     try {
       while (!signal.aborted) {
         const wake = (this.#rescan = new AbortController()).signal;
-        let paths: string[] | undefined;
+        let sessions: CoreSession[] | undefined;
         try {
-          paths = await this.#coreSessions.sockets();
+          sessions = await this.#coreSessions.list(signal);
         } catch {
           // 来源暂时解析不了（例如 HC_SOCKET 非法）时保留现有订阅，下轮再试。
         }
-        if (paths) {
-          for (const [path, follower] of followers) {
-            if (paths.includes(path)) continue;
+        if (sessions) {
+          const keys = new Set(sessions.map(targetKey));
+          for (const [key, follower] of followers) {
+            if (keys.has(key)) continue;
             follower.abort();
-            followers.delete(path);
-            this.#drop(path);
+            followers.delete(key);
+            this.#drop(key);
           }
-          for (const path of paths) {
-            if (followers.has(path)) continue;
+          for (const session of sessions) {
+            const key = targetKey(session);
+            if (followers.has(key)) continue;
             const follower = new AbortController();
-            followers.set(path, follower);
-            void this.#follow(path, AbortSignal.any([signal, follower.signal]));
+            followers.set(key, follower);
+            void this.#follow(session, AbortSignal.any([signal, follower.signal]));
           }
         }
         await wait(SOCKET_RESCAN_MS, signal, wake);
@@ -117,28 +141,29 @@ export class AgentProjection {
     }
   }
 
-  async #follow(path: string, signal: AbortSignal): Promise<void> {
+  async #follow(session: CoreSession, signal: AbortSignal): Promise<void> {
+    const key = targetKey(session);
     let delay = RETRY_MIN_MS;
     while (!signal.aborted) {
       const subscription = new AbortController();
       const local = AbortSignal.any([signal, subscription.signal]);
       try {
-        const feed = await this.#coreSessions.follow(path, local);
+        const feed = await session.follow(local);
         delay = RETRY_MIN_MS;
-        await this.#consume(path, feed, subscription, local);
+        await this.#consume(key, feed, subscription, local);
       } catch {
-        // 订阅被打断或 core 重启：丢掉这个 core 的事实，重连后从新快照恢复。
+        // 订阅被打断或 core 重启：丢掉这个目标的事实，重连后从新快照恢复。
       } finally {
         subscription.abort();
       }
-      this.#drop(path);
+      this.#drop(key);
       await wait(delay, signal);
       delay = Math.min(delay * 2, RETRY_MAX_MS);
     }
   }
 
   async #consume(
-    path: string,
+    key: string,
     feed: CoreFeed,
     subscription: AbortController,
     signal: AbortSignal,
@@ -182,7 +207,7 @@ export class AgentProjection {
             snapshotSchema.parse(message.terminals).map((terminal) => [terminal.address, terminal]),
           ),
         };
-        this.#cores.set(path, core);
+        this.#cores.set(key, core);
         this.#publish();
         continue;
       }
@@ -205,8 +230,8 @@ export class AgentProjection {
     throw new Error("Core subscription ended.");
   }
 
-  #drop(path: string) {
-    if (this.#cores.delete(path)) this.#publish();
+  #drop(key: string) {
+    if (this.#cores.delete(key)) this.#publish();
   }
 
   #publish() {

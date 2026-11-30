@@ -3,6 +3,7 @@ import {
   trustedDevicesSchema,
   type ProofPurpose,
 } from "@sigo/access/contract";
+import { parseLayoutView, type LayoutView } from "@sigo/layout/client";
 import {
   inboxOpenResponseSchema,
   type InboxTarget,
@@ -78,6 +79,16 @@ async function postWithDevice(
 export async function listTerminals(environment: EnvironmentConnection, signal: AbortSignal) {
   const reply = await postWithDevice(environment, "/api/terminals", "directory", {}, signal);
   return terminalDirectorySchema.parse(await readJson(reply));
+}
+
+/** 一个 core 的共享布局和仓库投影；旧版 Companion 的旧投影逐条丢弃（SIGO-201）。 */
+export async function listLayout(
+  environment: EnvironmentConnection,
+  coreId: string,
+  signal: AbortSignal,
+): Promise<LayoutView> {
+  const reply = await postWithDevice(environment, "/api/layout", "layout-read", { coreId }, signal);
+  return parseLayoutView(await readJson(reply));
 }
 
 /** 等待批准的设备凭 `/api/grant` 下发的 token 查询状态（这个 token 还不是 AccessSession，不带证明）。 */

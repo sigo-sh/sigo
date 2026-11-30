@@ -52,6 +52,8 @@ export interface CoreTerminal {
   name: string | null;
   title: string;
   state: "live" | "finished";
+  /** 目录/事实里的当前目录；live 优先用 foreground.cwd，已结束终端退回它（SIGO-195 review C3）。 */
+  cwd?: string | undefined;
   reported: boolean;
   status: {
     state: string;

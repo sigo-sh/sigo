@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import type { TerminalScroll } from "./index.ts";
 import { mountForTest, nextFrame } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
+import { canvasOf } from "./testing/pointer.ts";
 
 let mounted: Mounted | undefined;
 afterEach(() => {
@@ -36,6 +37,36 @@ function topHistory(mounted: Mounted) {
 }
 
 describe("滚动历史", () => {
+  test("外部滚动区域接管历史滚轮，新增历史仍通知宿主更新滚动范围", async () => {
+    mounted = await mountForTest({ externalScroll: true });
+    const scrolls: TerminalScroll[] = [];
+    mounted.view.on("scroll", (scroll) => scrolls.push(scroll));
+    await fillHistory(mounted);
+    expect(scrolls.at(-1)).toEqual({ offset: 0, scrollbackLength: 25 });
+    const event = wheel(mounted, -3);
+    expect(event.defaultPrevented).toBe(false);
+    expect(mounted.view.getScroll().offset).toBe(0);
+    mounted.view.scrollTo(3);
+    expect(mounted.view.getScroll().offset).toBe(3);
+  });
+
+  test("外部滚动不吞全屏程序滚轮，Shift 明确留给本地平移", async () => {
+    mounted = await mountForTest({ externalScroll: true });
+    await mounted.write("\x1b[?1049h");
+    expect(mounted.view.alternateScreen).toBe(true);
+    expect(wheel(mounted, -2).defaultPrevented).toBe(true);
+    const canvas = canvasOf(mounted);
+    const local = new WheelEvent("wheel", {
+      deltaY: -100,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    canvas.dispatchEvent(local);
+    expect(local.defaultPrevented).toBe(false);
+    expect(mounted.inputs).toEqual([{ kind: "wheel", data: "\x1b[A\x1b[A" }]);
+  });
+
   test("滚轮向上回看：视口离底部的行数增加，画面换成更早的行，并发出滚动事件", async () => {
     mounted = await mountForTest();
     await fillHistory(mounted);

@@ -48,6 +48,25 @@ function reports(m: Mounted) {
 }
 
 describe("鼠标上报", () => {
+  test("画面缩小一半后，点击仍上报原终端的第三列第二行", async () => {
+    mounted = await mountForTest({ externalScroll: true });
+    mounted.host.style.transformOrigin = "top left";
+    mounted.host.style.transform = "scale(0.5)";
+    await mounted.write("\x1b[?1000h\x1b[?1006h");
+    const canvas = canvasOf(mounted);
+    const rect = canvas.getBoundingClientRect();
+    const point = {
+      x: rect.left + mounted.view.cellSize.width * 2.5 * 0.5,
+      y: rect.top + mounted.view.cellSize.height * 1.5 * 0.5,
+    };
+    mouseAt(canvas, "mousedown", point, { button: 0 });
+    mouseAt(canvas, "mouseup", point, { button: 0 });
+    expect(reports(mounted)).toEqual([
+      ["", "press", "left", 2, 1, 0],
+      ["", "release", "left", 2, 1, 0],
+    ]);
+  });
+
   test("点击发按下与松开，位置落在点的格子，不建本地选区", async () => {
     mounted = await mountForTest();
     await mounted.write("\x1b[?1000h\x1b[?1006h");

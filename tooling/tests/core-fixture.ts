@@ -4,7 +4,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
-import { basename, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, type Page } from "@playwright/test";
@@ -44,6 +44,33 @@ export interface FixtureAgent {
   turn: number;
 }
 
+/** 夹具里的一个 `hc machine` 目标：永久 id、本机 core 对它的称呼、连接状态和默认终端。 */
+export interface FixtureMachineOption {
+  name: string;
+  id?: string;
+  state?: string;
+  since?: number | null;
+  why?: string | null;
+  terminals?: readonly {
+    address: string;
+    name?: string;
+    cwd?: string;
+    title?: string;
+    cols?: number;
+    rows?: number;
+  }[];
+  /** 目标机上已有的共享布局文档。 */
+  document?: { version: number; value: unknown };
+  /** `machine.exec` 的结果；远端仓库投影的用例可以把路径映射到本机临时目录。 */
+  exec?: (request: { argv: readonly string[]; cwd?: string | null; on?: string }) =>
+    | { code: number; stdout?: string; stderr?: string }
+    | Promise<{
+        code: number;
+        stdout?: string;
+        stderr?: string;
+      }>;
+}
+
 /**
  * `socketPath` 默认是 `<root>/core.sock`；要让桌面本机扫描发现时放到 `<XDG_RUNTIME_DIR>/herdr-core/` 下。
  * `mode` 是探针画面：`fullscreen` 像 vim 一样进 alt screen 并开 SGR 鼠标上报；`link` 在第二行画 OSC 8 链接。
@@ -58,12 +85,19 @@ export async function startCore(
     agent,
     extraTerminals = [],
     floods = [],
+    failRuns = 0,
+    machines = [],
   }: {
     mode?: ProbeMode;
     agent?: FixtureAgent;
-    extraTerminals?: readonly string[];
+    /** 额外终端；可给启动目录（真实 core 用 --cwd，夹具写进 terminal.get 的 cwd）。 */
+    extraTerminals?: readonly (string | { name: string; cwd: string })[];
     /** 只对真实 core 生效：按名字起刷屏终端（flood.py），`history` 行长历史后每秒 `rate` 字节。 */
     floods?: readonly { name: string; history: number; rate: number }[];
+    /** 头几次 `terminal.run` 以失败回复（模拟 shell 启动失败）；只对夹具生效。 */
+    failRuns?: number;
+    /** 已连接的 `hc machine` 目标（SIGO-200）；只对夹具生效。`state` 可在用例里改动。 */
+    machines?: readonly FixtureMachineOption[];
   } = {},
 ) {
   const [prefix, suffix] = mode ? PROBE_MODES[mode] : ["", ""];
@@ -109,13 +143,16 @@ export async function startCore(
         ),
       );
       expect(address).toBe("t7");
-      const extraAddresses = extraTerminals.map((label, index) => {
+      const extraAddresses = extraTerminals.map((extra, index) => {
+        const label = typeof extra === "string" ? extra : extra.name;
+        const cwd = typeof extra === "string" ? undefined : extra.cwd;
         const { address } = JSON.parse(
           run(
             "run",
             "--bg",
             "--no-parent",
             "--no-notify",
+            ...(cwd ? ["--cwd", cwd] : []),
             "--name",
             label,
             "python3",
@@ -176,6 +213,14 @@ export async function startCore(
             cwd: root,
             stdio: ["pipe", "pipe", "inherit"],
           }),
+        /** 模拟 core 断开订阅（重启 core）：文档保留，订阅连接断开，客户端重连后补读。 */
+        disconnect: () => run("server", "restart"),
+        /** 真实 core 看不到订阅连接数；只有协议夹具能给出。 */
+        documentSubscribers: () => undefined,
+        setMachineState: undefined,
+        machineAddresses: undefined,
+        writeMachineDocument: undefined,
+        resizeTerminal: undefined,
         stop: async () => {
           run("server", "stop");
         },
@@ -188,6 +233,12 @@ export async function startCore(
 
   let keys = "";
   let document = { version: 0, value: null as unknown };
+  // 订阅了共享文档的连接（SIGO-196）：doc.set 之后给它们发 `event`（只带名字和版本，和 core 一致）。
+  const docSubscribers = new Map<Socket, readonly string[]>();
+  let seq = 0;
+  function docMatches(name: string, pattern: string) {
+    return pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern;
+  }
   // 新建终端（terminal.run）开出的终端：地址从 t8 起，画面和 t7 共用同一份夹具输出。
   type FixtureTerminal = {
     address: string;
@@ -196,16 +247,76 @@ export async function startCore(
     argv?: string[];
     cwd?: string | null;
     labels?: Record<string, string>;
+    title?: string;
+    cols?: number;
+    rows?: number;
   };
-  const extra = extraTerminals.map((name, index): FixtureTerminal => ({
+  const extra = extraTerminals.map((terminal, index): FixtureTerminal => ({
     address: `t${index + 8}`,
-    name,
+    name: typeof terminal === "string" ? terminal : terminal.name,
     state: "live",
+    ...(typeof terminal !== "string" && { cwd: terminal.cwd }),
   }));
   const terminals: FixtureTerminal[] = [{ address: "t7", name, state: "live" }, ...extra];
   const runs: FixtureTerminal[] = [];
   // 地址单调递增：rm 之后不复用旧地址，免得新终端顶替刚回收的那个，掩盖回收断言。
   let nextAddress = 8 + extra.length;
+  type FixtureMachine = {
+    name: string;
+    id: string;
+    state: string;
+    since: number | null;
+    why: string | null;
+    terminals: FixtureTerminal[];
+    exec: FixtureMachineOption["exec"];
+    document?: { version: number; value: unknown } | undefined;
+  };
+  function machineTerminal(terminal: {
+    address: string;
+    name?: string;
+    cwd?: string;
+    title?: string;
+    cols?: number;
+    rows?: number;
+  }): FixtureTerminal {
+    const value: FixtureTerminal = {
+      address: terminal.address,
+      name: terminal.name ?? null,
+      state: "live",
+      labels: {},
+      cols: terminal.cols ?? 200,
+      rows: terminal.rows ?? 120,
+    };
+    if (terminal.cwd !== undefined) value.cwd = terminal.cwd;
+    if (terminal.title) value.title = terminal.title;
+    return value;
+  }
+  const machineState: FixtureMachine[] = machines.map((machine, index) => ({
+    name: machine.name,
+    id: machine.id ?? `machine-core-${index + 1}`,
+    state: machine.state ?? "connected",
+    since: machine.since ?? null,
+    why: machine.why ?? null,
+    terminals: (machine.terminals ?? [{ address: "t1", name: `${machine.name}-shell` }]).map(
+      machineTerminal,
+    ),
+    exec: machine.exec,
+    document: machine.document,
+  }));
+  let nextMachineAddress = 2;
+  /** 拆开 `machine/t7`：没有前缀是本机终端。 */
+  function locate(address: unknown) {
+    if (typeof address !== "string") return undefined;
+    const slash = address.indexOf("/");
+    if (slash < 0) {
+      return { machine: undefined, local: address, address };
+    }
+    const machine = machineState.find(({ name: label }) => label === address.slice(0, slash));
+    if (!machine) return undefined;
+    return { machine, local: address.slice(slash + 1), address };
+  }
+  // 注入的启动失败：用掉一次就恢复，便于验证重试。
+  let failures = failRuns;
   let size = { cols: 80, rows: 24 };
   // 每条连接上收画面的那个通道：observe 通道；只开了接管通道的连接（Companion 的 active 流）收在接管通道上。
   // 终端 Host 在同一条连接上先开 observe 通道、接管时再开 active 通道（SIGO-180），通道号按连接递增。
@@ -221,6 +332,8 @@ export async function startCore(
     }
   }
   const sockets = new Set<Socket>();
+  // 经机器前缀 attach 的连接：目标机断线时要一起断开，客户端的窗格才会显示「终端连接已断开」并停止收输入。
+  const machineViewers = new Map<Socket, string>();
   function paint(socket: Socket) {
     socket.write(
       fixtureFrame(
@@ -239,13 +352,15 @@ export async function startCore(
     socket.once("close", () => {
       sockets.delete(socket);
       viewers.delete(socket);
+      docSubscribers.delete(socket);
+      machineViewers.delete(socket);
     });
     let framed = false;
     let nextChannel = 1;
     const observeChannels = new Set<number>();
     const activeChannels = new Set<number>();
     let pending = Buffer.alloc(0);
-    socket.on("data", (chunk) => {
+    socket.on("data", async (chunk) => {
       pending = Buffer.concat([pending, chunk]);
       while (pending.length) {
         const newline = framed ? -1 : pending.indexOf(10);
@@ -282,6 +397,15 @@ export async function startCore(
           const json = JSON.stringify({ jsonrpc: "2.0", id, result });
           socket.write(framed ? fixtureFrame(0, 0, Buffer.from(json)) : json + "\n");
         };
+        // 机器目标不可达时按 core 的方式回 `unavailable`：attach/get/label 都不能继续，客户端据此显示断线。
+        const fail = (kind: string) => {
+          const json = JSON.stringify({
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32000, data: { kind } },
+          });
+          socket.write(framed ? fixtureFrame(0, 0, Buffer.from(json)) : json + "\n");
+        };
         if (method === "hello") {
           reply({
             core: { id: name },
@@ -290,26 +414,92 @@ export async function startCore(
           });
           framed = params.framed === true;
         } else if (method === "terminal.list") {
+          const listed = (terminal: FixtureTerminal, remote: FixtureMachine | undefined) => ({
+            address: remote ? `${remote.name}/${terminal.address}` : terminal.address,
+            name: terminal.name,
+            state: terminal.state,
+            ...(terminal.cwd ? { cwd: terminal.cwd } : {}),
+            ...(terminal.title ? { title: terminal.title } : {}),
+          });
           reply({
-            terminals: terminals
-              .filter(({ state }) => params.all === true || state === "live")
-              .map(({ address, name, state }) => ({ address, name, state })),
+            terminals: [
+              ...terminals
+                .filter(({ state }) => params.all === true || state === "live")
+                .map((terminal) => listed(terminal, undefined)),
+              ...machineState.flatMap((machine) =>
+                machine.state === "connected"
+                  ? machine.terminals
+                      .filter(({ state }) => params.all === true || state === "live")
+                      .map((terminal) => listed(terminal, machine))
+                  : [],
+              ),
+            ],
+            machines: machineState.map((machine) => ({
+              name: machine.name,
+              id: machine.id,
+              state: machine.state,
+              since_ms: machine.since,
+              why: machine.why,
+              host: "fixture-machine",
+              // 夹具不代表任何真实 hc 版本：不要写死当前版本，免得升级 hc 后这条事实跟着漂移。
+              version: "0.0.0-fixture",
+              target: "fixture",
+              session: null,
+              temporary: false,
+              via: false,
+              keeps_running_after_logout: null,
+              logout_linger_user: null,
+            })),
           });
         } else if (method === "terminal.run") {
+          if (failures > 0) {
+            failures -= 1;
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "failed" } },
+              }) + "\n",
+            );
+            continue;
+          }
+          const targetMachine =
+            typeof params.on === "string"
+              ? machineState.find(({ name: label }) => label === params.on)
+              : undefined;
+          if (
+            typeof params.on === "string" &&
+            (!targetMachine || targetMachine.state !== "connected")
+          ) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "unavailable" } },
+              }) + "\n",
+            );
+            continue;
+          }
           const terminal: FixtureTerminal = {
-            address: `t${nextAddress++}`,
+            address: targetMachine ? `t${nextMachineAddress++}` : `t${nextAddress++}`,
             name: params.name ?? null,
             state: "live",
             argv: params.argv,
             cwd: params.cwd,
             labels: params.labels,
           };
-          terminals.push(terminal);
-          runs.push(terminal);
-          reply({ address: terminal.address });
+          (targetMachine?.terminals ?? terminals).push(terminal);
+          if (!targetMachine) runs.push(terminal);
+          reply({
+            address: targetMachine ? `${targetMachine.name}/${terminal.address}` : terminal.address,
+          });
         } else if (method === "terminal.kill" || method === "terminal.rm") {
-          const index = terminals.findIndex(({ address }) => address === params.terminal);
-          const terminal = terminals[index];
+          const located = locate(params.terminal);
+          const pool = located?.machine ? located.machine.terminals : terminals;
+          const index = pool.findIndex(
+            ({ address }) => address === (located?.local ?? params.terminal),
+          );
+          const terminal = pool[index];
           if (!terminal) {
             socket.write(
               JSON.stringify({
@@ -321,33 +511,85 @@ export async function startCore(
             continue;
           }
           if (method === "terminal.kill") terminal.state = "finished";
-          else terminals.splice(index, 1);
+          else pool.splice(index, 1);
           reply(method === "terminal.kill" ? terminal : { removed: terminal.address });
+        } else if (method === "terminal.label") {
+          // 停放窗格清共享标签（SIGO-197）：`key=` 移除，其余设置。
+          const located = locate(params.terminal);
+          if (located?.machine && located.machine.state !== "connected") {
+            fail("unavailable");
+            continue;
+          }
+          const terminal = (located?.machine ? located.machine.terminals : terminals).find(
+            ({ address }) => address === (located?.local ?? params.terminal),
+          );
+          if (!terminal) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "not_found" } },
+              }) + "\n",
+            );
+            continue;
+          }
+          const labels = { ...terminal.labels };
+          for (const [key, value] of Object.entries(params.labels as Record<string, string>)) {
+            if (value) labels[key] = value;
+            else delete labels[key];
+          }
+          terminal.labels = labels;
+          reply({ address: terminal.address, state: terminal.state, labels });
         } else if (method === "events.subscribe") {
           // Companion 的 Agent 投影订阅：给快照后保持连接，不再发事件。没给 `agent` 时夹具终端不上报状态，
           // 带前台进程的 live 终端进 Inbox 降级列表（侧栏里打开终端的入口）；给了就作为一条 Agent 条目进 Inbox。
+          // 只订共享文档的订阅（SIGO-196）按 core 的规则给空终端快照，之后每次 doc.set 再发一条 doc 事件。
+          const docs = Array.isArray(params.docs) ? (params.docs as string[]) : [];
+          const documentOnly = docs.length > 0;
+          if (documentOnly) docSubscribers.set(socket, docs);
           reply({
             channel: null,
-            seq: 0,
-            terminals: [
-              {
-                address: "t7",
-                name,
-                state: "live",
-                foreground: { cwd: "/" },
-                ...(agent && {
-                  reported: true,
-                  status: { state: agent.state, app: "fixture", title: name },
-                  created_ms: agent.createdMs,
-                  status_ms: agent.statusMs,
-                  turn: agent.turn,
-                }),
-              },
-            ],
+            seq,
+            terminals: documentOnly
+              ? []
+              : [
+                  {
+                    address: "t7",
+                    name,
+                    state: "live",
+                    foreground: { cwd: "/" },
+                    ...(agent && {
+                      reported: true,
+                      status: { state: agent.state, app: "fixture", title: name },
+                      created_ms: agent.createdMs,
+                      status_ms: agent.statusMs,
+                      turn: agent.turn,
+                    }),
+                  },
+                  // `hc machine` 的终端也经本机 core 的订阅下发，地址带机器前缀（SIGO-200）；
+                  // 远端 core 断开时不列。
+                  ...machineState.flatMap((machine) =>
+                    machine.state === "connected"
+                      ? machine.terminals.map((terminal) => ({
+                          address: `${machine.name}/${terminal.address}`,
+                          name: terminal.name,
+                          state: terminal.state,
+                          ...(terminal.cwd && { foreground: { cwd: terminal.cwd } }),
+                        }))
+                      : [],
+                  ),
+                ],
           });
         } else if (method === "terminal.get") {
           // 单个终端的事实（重新运行沿用已结束终端的 argv、cwd、名字和 labels）。
-          const terminal = terminals.find(({ address }) => address === params.terminal);
+          const located = locate(params.terminal);
+          if (located?.machine && located.machine.state !== "connected") {
+            fail("unavailable");
+            continue;
+          }
+          const terminal = (located?.machine ? located.machine.terminals : terminals).find(
+            ({ address }) => address === (located?.local ?? params.terminal),
+          );
           if (!terminal) {
             socket.write(
               JSON.stringify({
@@ -359,19 +601,92 @@ export async function startCore(
             continue;
           }
           reply({
-            address: terminal.address,
+            address: located?.machine
+              ? `${located.machine.name}/${terminal.address}`
+              : terminal.address,
             name: terminal.name,
             state: terminal.state,
             argv: terminal.argv ?? ["/bin/sh"],
             cwd: terminal.cwd ?? null,
+            cols: terminal.cols ?? size.cols,
+            rows: terminal.rows ?? size.rows,
             labels: terminal.labels ?? {},
             keep: false,
           });
+        } else if (method === "machine.exec") {
+          const machine =
+            typeof params.on === "string"
+              ? machineState.find(({ name: label }) => label === params.on)
+              : undefined;
+          if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "machine_unknown" } },
+              }) + "\n",
+            );
+            continue;
+          }
+          const result = machine?.exec
+            ? await machine.exec(params)
+            : { code: 1, stdout: "", stderr: "" };
+          reply({
+            code: result.code,
+            stdout: Buffer.from(result.stdout ?? "").toString("base64"),
+            stderr: Buffer.from(result.stderr ?? "").toString("base64"),
+            timed_out: false,
+            truncated: false,
+          });
         } else if (method === "doc.get") {
           expect(params.name).toBe("herdr-app");
-          reply(document);
+          const machine =
+            typeof params.on === "string"
+              ? machineState.find(({ name: label }) => label === params.on)
+              : undefined;
+          if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "unavailable" } },
+              }) + "\n",
+            );
+            continue;
+          }
+          reply(machine ? (machine.document ?? { version: 0, value: null }) : document);
         } else if (method === "doc.set") {
           expect(params.name).toBe("herdr-app");
+          const machine =
+            typeof params.on === "string"
+              ? machineState.find(({ name: label }) => label === params.on)
+              : undefined;
+          if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
+            socket.write(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id,
+                error: { code: -32000, data: { kind: "unavailable" } },
+              }) + "\n",
+            );
+            continue;
+          }
+          if (machine) {
+            const current = machine.document ?? { version: 0, value: null };
+            if (params.version !== current.version) {
+              socket.write(
+                JSON.stringify({
+                  jsonrpc: "2.0",
+                  id,
+                  error: { code: -32000, data: { kind: "conflict" } },
+                }) + "\n",
+              );
+              continue;
+            }
+            machine.document = { version: current.version + 1, value: params.value };
+            reply({ version: machine.document.version });
+            continue;
+          }
           if (params.version !== document.version) {
             socket.write(
               JSON.stringify({
@@ -383,17 +698,50 @@ export async function startCore(
           } else {
             document = { version: document.version + 1, value: params.value };
             reply({ version: document.version });
+            seq += 1;
+            const event = JSON.stringify({
+              jsonrpc: "2.0",
+              method: "event",
+              params: {
+                seq,
+                type: "doc",
+                terminal: "",
+                data: { name: "herdr-app", version: document.version },
+              },
+            });
+            for (const [subscriber, patterns] of docSubscribers)
+              if (patterns.some((pattern) => docMatches("herdr-app", pattern)))
+                subscriber.write(event + "\n");
           }
         } else {
           expect(method).toBe("terminal.attach");
+          const attached = locate(params.terminal);
+          if (attached?.machine && attached.machine.state !== "connected") {
+            fail("unavailable");
+            continue;
+          }
+          const machineTerminal = attached?.machine
+            ? attached.machine.terminals.find(({ address }) => address === attached.local)
+            : undefined;
+          expect(
+            attached?.machine
+              ? machineTerminal !== undefined
+              : terminals.some(({ address }) => address === params.terminal),
+          ).toBe(true);
+          // 经机器转发时远端 core 不理解 resize 通知：回 false、不主动发 RESIZE，观察方自己跟踪尺寸。
+          const remote = Boolean(attached?.machine);
+          const notifications = remote ? false : params.observe;
           // 只有 observe 通道协商尺寸通知；终端 Host 的接管通道（SIGO-180）不带这个字段，等同 false。
-          expect(params.resize_notifications ?? false).toBe(params.observe);
-          expect(terminals.map(({ address }) => address)).toContain(params.terminal);
+          expect(remote || (params.resize_notifications ?? false) === notifications).toBe(true);
           const channel = nextChannel++;
           reply({
             channel,
-            resize_notifications: params.observe,
-            terminal: { address: params.terminal },
+            resize_notifications: notifications,
+            terminal: {
+              address: params.terminal,
+              cols: machineTerminal?.cols ?? size.cols,
+              rows: machineTerminal?.rows ?? size.rows,
+            },
           });
           const grid = Buffer.alloc(4);
           if (params.observe) observeChannels.add(channel);
@@ -403,7 +751,8 @@ export async function startCore(
           if (!params.observe) resizeViewers({ cols: params.cols, rows: params.rows });
           grid.writeUInt16LE(size.cols);
           grid.writeUInt16LE(size.rows, 2);
-          if (params.observe) socket.write(fixtureFrame(channel, 3, grid));
+          if (params.observe && !remote) socket.write(fixtureFrame(channel, 3, grid));
+          if (attached?.machine) machineViewers.set(socket, attached.machine.name);
           paint(socket);
         }
       }
@@ -422,6 +771,13 @@ export async function startCore(
     get: undefined,
     /** 夹具收到的 terminal.run（新建终端）；真实 core 用 `hc ls` 核对。 */
     runs,
+    /** 模拟 core 断开文档订阅：现有订阅连接关闭，重连后照常收到新快照。 */
+    disconnect() {
+      for (const subscriber of docSubscribers.keys()) subscriber.destroy();
+      docSubscribers.clear();
+    },
+    /** 当前到 core 的文档订阅连接数（断言 HTTP 流关闭后 core 订阅不残留）。 */
+    documentSubscribers: () => docSubscribers.size,
     writeOutput(value: string) {
       for (const [viewer, channel] of viewers)
         viewer.write(fixtureFrame(channel, 0, Buffer.from(value)));
@@ -429,6 +785,50 @@ export async function startCore(
     update(value: string) {
       keys += value;
       for (const viewer of viewers.keys()) paint(viewer);
+    },
+    /** 改 `hc machine` 目标的连接状态（SIGO-200）：断线、重连和身份冲突的用例用它。 */
+    setMachineState(name: string, state: string, since: number | null = null) {
+      const machine = machineState.find((candidate) => candidate.name === name);
+      if (!machine) throw new Error(`Unknown fixture machine: ${name}`);
+      machine.state = state;
+      machine.since = since;
+      for (const subscriber of docSubscribers.keys()) subscriber.destroy();
+      docSubscribers.clear();
+      // 真实 core 的机器断线会结束转发连接；夹具同样断开该机器的 attach，窗格才会显示断线并停止收输入。
+      if (state !== "connected") {
+        for (const [viewer, target] of machineViewers) {
+          if (target !== name) continue;
+          machineViewers.delete(viewer);
+          viewer.destroy();
+        }
+      }
+    },
+    /** 改一个终端的行列：本机终端照 core 的 RESIZE 通知，机器终端只改事实（观察方要自己轮询）。 */
+    resizeTerminal(address: string, cols: number, rows: number) {
+      const located = locate(address);
+      const terminal = (located?.machine ? located.machine.terminals : terminals).find(
+        ({ address: candidate }) => candidate === (located?.local ?? address),
+      );
+      if (!terminal) throw new Error(`Unknown fixture terminal: ${address}`);
+      terminal.cols = cols;
+      terminal.rows = rows;
+      if (!located?.machine) resizeViewers({ cols, rows });
+    },
+    /** 夹具机器上的终端地址（不带机器前缀）。 */
+    machineAddresses(name: string): string[] {
+      return (
+        machineState
+          .find((candidate) => candidate.name === name)
+          ?.terminals.map(({ address }) => address) ?? []
+      );
+    },
+    /** 目标机上直接改共享布局（不经过本机 core），用来模拟断线期间远端被别的客户端写入。 */
+    writeMachineDocument(name: string, value: unknown): number {
+      const machine = machineState.find((candidate) => candidate.name === name);
+      if (!machine) throw new Error(`Unknown fixture machine: ${name}`);
+      const version = (machine.document?.version ?? 0) + 1;
+      machine.document = { version, value };
+      return version;
     },
     /** 夹具记下的 PTY 尺寸与按键，形状同真实探针（没有探针进程，`pid` 为 undefined）。 */
     probe: async (): Promise<ProbeReading> => ({
@@ -459,6 +859,55 @@ export async function cleanUp(...steps: (() => unknown)[]) {
     }
   }
   if (errors.length) throw errors[0];
+}
+
+/**
+ * 验收截图的默认去处：主检出的 `.scratch/ticket/<票号>/`（gitignore），不写会被 `finally` 删掉的临时根。
+ * `SIGO_EVIDENCE_DIR` 覆盖时原样使用。在 worktree 里运行时经 `git rev-parse --git-common-dir` 回到主检出，
+ * 免得 worktree 删除后证据一起消失。
+ */
+export function evidenceDir(ticket: string): string {
+  if (process.env.SIGO_EVIDENCE_DIR) {
+    mkdirSync(process.env.SIGO_EVIDENCE_DIR, { recursive: true });
+    return process.env.SIGO_EVIDENCE_DIR;
+  }
+  let root = process.cwd();
+  try {
+    const common = execFileSync("git", ["rev-parse", "--git-common-dir"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (common) root = dirname(resolve(root, common));
+  } catch {
+    // 不在 Git 检出里（例如解压后的评测环境）：退回当前目录。
+  }
+  const directory = join(root, ".scratch", "ticket", ticket);
+  mkdirSync(directory, { recursive: true });
+  return directory;
+}
+
+/**
+ * 断言文档版本在至少一个轮询周期（默认 6 秒，覆盖 5 秒布局轮询）内保持为 `expected`。
+ * 版本在窗口内改变时立即失败并报出改动值，不用固定 sleep 再单次比较。
+ */
+export async function expectStableVersion(
+  readVersion: () => Promise<number>,
+  expected: number,
+  { windowMs = 6_000, timeoutMs = 20_000 } = {},
+) {
+  const started = Date.now();
+  await expect
+    .poll(
+      async () => {
+        const version = await readVersion();
+        if (version !== expected)
+          throw new Error(`文档版本在 ${windowMs}ms 内从 ${expected} 变成 ${version}。`);
+        return Date.now() - started >= windowMs;
+      },
+      { timeout: timeoutMs, intervals: [500] },
+    )
+    .toBe(true);
 }
 
 export async function readProbe(path: string) {

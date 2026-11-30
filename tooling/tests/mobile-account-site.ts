@@ -1,4 +1,4 @@
-// 账号路径的本地验收环境（mobile、web skill 用）：本地 Worker（账号服务 + 中继）、独立端口上的 Web 静态站、
+// 账号路径的本地验收环境（verify-mobile、verify-web skill 用）：本地 Worker（账号服务 + 中继）、独立端口上的 Web 静态站、
 // GitHub 替身、真实 Companion（`sigo login` 挂到同一个账号）。不走真实 OAuth。
 //
 //   node tooling/tests/mobile-account-site.ts

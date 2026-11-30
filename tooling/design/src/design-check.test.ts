@@ -136,7 +136,7 @@ function repo(edit: (manifest: Manifest) => void = () => {}) {
     "apps/mobile/src/dev/gallery/entries/chat.tsx",
     'export const chat = [{ component: "RequestCard" }];\n',
   );
-  write(root, ".agents/skills/mobile/SKILL.md", "# mobile\n");
+  write(root, ".agents/skills/verify-mobile/SKILL.md", "# verify-mobile\n");
   const manifest = validManifest();
   edit(manifest);
   write(root, "docs/design/manifest.json", JSON.stringify(manifest, null, 2));
@@ -254,7 +254,7 @@ describe("design:check", () => {
   test("fixture 四种前缀都指向真实落点时通过", () => {
     const root = repo((manifest) => {
       manifest.entries[0]!.fixture = "mobile-gallery:RequestCard";
-      manifest.entries[1]!.fixture = "manual:mobile";
+      manifest.entries[1]!.fixture = "manual:verify-mobile";
     });
     expect(fixtureMessages(root)).toEqual([]);
   });

@@ -451,10 +451,7 @@ test.describe("Web 经 Companion 的仓库投影", () => {
     root = undefined;
   });
 
-  test("Web：Space 行显示分支、worktree 数和 ↓N，新建终端可以选 worktree", async ({
-    page,
-    browser,
-  }) => {
+  test("Web：Space 行显示分支和 ↓N，新建终端可以选 worktree", async ({ page, browser }) => {
     test.skip(!hc, "需要隔离测试用的 hc。");
     test.setTimeout(150_000);
     root = realpathSync(mkdtempSync("/tmp/sigo-cross-web-"));
@@ -481,18 +478,16 @@ test.describe("Web 经 Companion 的仓库投影", () => {
     await linked.confirmDevices(page);
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
 
-    // 当前 Space 写分支并展开 worktree 子行；另一个 Space 写「main · 2 个 worktree」和 ↓1。
+    // 两个 Space 都落在主检出：各写分支和 ↓N；磁盘上有工作树但没有 Space，不再画子行（SIGO-198）。
     const spaces = page.locator('[data-slot="sidebar-spaces"]');
     const current = spaceRow(spaces, "beta").first();
     await expect(current.locator('[data-slot="space-branch"]')).toHaveText("main", {
       timeout: 30_000,
     });
     await expect(current.locator('[data-slot="space-behind"]')).toHaveText("↓1");
-    // 子行列主工作树以外的工作树（F5b）。
-    await expect(spaces.locator('[data-slot="worktree-row"]')).toHaveCount(1);
-    await expect(spaces.locator('[data-slot="worktree-name"]')).toHaveText("beta-feat");
+    await expect(spaces.locator('[data-slot="worktree-row"]')).toHaveCount(0);
     const two = spaceRow(spaces, "beta-two");
-    await expect(two.locator('[data-slot="space-branch"]')).toHaveText("main · 2 个 worktree");
+    await expect(two.locator('[data-slot="space-branch"]')).toHaveText("main");
     await expect(two.locator('[data-slot="space-behind"]')).toHaveText("↓1");
     // Web 一页只开一台电脑：没有「全部电脑」筛选。
     await expect(page.getByRole("button", { name: "按电脑筛选" })).toHaveCount(0);
@@ -663,7 +658,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(window.getByRole("button", { name: "按电脑筛选" })).toHaveCount(0);
     await window.screenshot({ path: join(evidence, "cross-computer-signed-out.png") });
 
-    // 登录同一账号：侧栏两组，本机在前；远端组头是账号里的名字和在线点，Space 带分支和 worktree 数。
+    // 登录同一账号：侧栏两组，本机在前；远端组头是账号里的名字和在线点，Space 带分支和落后数。
     await signInDesktop(app, window, service, github);
     await expect(window.getByRole("region", { name: "账号" })).toContainText("Ada Lovelace");
     await window.goto(new URL("/", window.url()).href);
@@ -681,10 +676,9 @@ test.describe("桌面汇总账号下的电脑", () => {
       "在线",
       { timeout: 30_000 },
     );
-    await expect(spaceRow(tokyo, "beta").locator('[data-slot="space-branch"]')).toHaveText(
-      "main · 2 个 worktree",
-      { timeout: 30_000 },
-    );
+    await expect(spaceRow(tokyo, "beta").locator('[data-slot="space-branch"]')).toHaveText("main", {
+      timeout: 30_000,
+    });
     await expect(spaceRow(tokyo, "alpha")).toHaveCount(0);
     // Inbox 汇总两台电脑的 agent：副标题是各自的 Space 名。
     const inbox = window.locator('[data-slot="sidebar-inbox"]');
@@ -979,13 +973,16 @@ test.describe("桌面汇总账号下的电脑", () => {
     );
     await expect(create(tokyo)).toBeVisible({ timeout: 30_000 });
 
-    // 组头 `+`：在 vps-tokyo 上新建 Space「gamma」。主区换到那台电脑的 gamma，那台 core 的布局里有它和它的新终端。
+    // 组头 `+`（SIGO-197 一步新建）：在那台电脑的 core 上直接建 Space、首个标签和 shell，主区换到它；
+    // 名称按那台电脑上的主目录自动生成，随后双击面包屑改名为 gamma。
     await create(tokyo).click();
-    const spaceDialog = window.getByRole("dialog", { name: "新建 Space" });
-    await spaceDialog.getByLabel("名称").fill("gamma");
-    await spaceDialog.getByRole("button", { name: "新建" }).click();
-    await expect(spaceDialog).toHaveCount(0, { timeout: 30_000 });
     await expect(window).toHaveURL((url) => isOtherComputer(url, localPath), { timeout: 20_000 });
+    await expect(window.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
+      timeout: 30_000,
+    });
+    await window.locator('[data-slot="space-breadcrumb"]').dblclick();
+    await window.getByLabel("Space 名称").fill("gamma");
+    await window.getByLabel("Space 名称").press("Enter");
     await expect(spaceRow(group(spaces, 1), "gamma")).toHaveAttribute("aria-pressed", "true", {
       timeout: 30_000,
     });

@@ -1,5 +1,13 @@
 import { createConnection, type Socket } from "node:net";
 
+/** 连上的 core 与预期身份不一致：调用方应结束当前订阅，等目录给出新 core 后重新开始（SIGO-195 review C5）。 */
+export class CoreIdentityChangedError extends Error {
+  override name = "CoreIdentityChangedError";
+  constructor() {
+    super("Core identity changed.");
+  }
+}
+
 const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
 const RPC_TIMEOUT_MS = 3000;
 const HEADER_BYTES = 9;
@@ -156,6 +164,79 @@ export async function readCoreDirectory(
   }
 }
 
+/** `machine.exec` 的一次运行结果：退出码、stdout 与 stderr 的原始字节（线上是 base64）。 */
+export interface CoreMachineExecResult {
+  code: number | null;
+  timedOut: boolean;
+  truncated: boolean;
+  stdout: Buffer;
+  stderr: Buffer;
+}
+
+export interface CoreMachineExecRequest {
+  argv: readonly string[];
+  cwd?: string | null;
+  env?: Readonly<Record<string, string>>;
+  /** 在另一台已连接机器上运行（`machine.name`）；省略时在本 core 上运行。 */
+  on?: string;
+  /** 秒；core 的默认 60，最多 600。 */
+  timeoutSeconds?: number;
+}
+
+const EXEC_TIMEOUT_MS = 70_000;
+const MAX_EXEC_STDOUT_BYTES = 8 * 1024 * 1024;
+
+function decodeBase64(value: unknown): Buffer {
+  if (typeof value !== "string") throw new Error("Invalid machine.exec reply.");
+  const buffer = Buffer.from(value, "base64");
+  if (buffer.length > MAX_EXEC_STDOUT_BYTES) throw new Error("machine.exec output exceeds limit.");
+  return buffer;
+}
+
+/**
+ * 在 core 本机或另一台已连接机器上跑一个程序（`machine.exec`）：不经终端、返回退出码和原始输出。
+ * 远端仓库投影用它跑只读 git 和目录检查（SIGO-200）。核对过 core 身份才发送。
+ */
+export async function execCoreProgram(
+  path: string,
+  coreId: string,
+  exec: CoreMachineExecRequest,
+  signal: AbortSignal,
+): Promise<CoreMachineExecResult> {
+  const socket = createConnection({
+    path,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(EXEC_TIMEOUT_MS)]),
+  });
+  const reader = new CoreReader(socket);
+  try {
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
+    socket.write(
+      request(2, "machine.exec", {
+        argv: [...exec.argv],
+        ...(exec.cwd !== undefined && { cwd: exec.cwd }),
+        ...(exec.env && { env: exec.env }),
+        ...(exec.on && { on: exec.on }),
+        ...(exec.timeoutSeconds !== undefined && { timeout: exec.timeoutSeconds }),
+      }) + "\n",
+    );
+    const result: unknown = readReply(await reader.line(), 2);
+    if (typeof result !== "object" || result === null || !("code" in result)) {
+      throw new Error("Invalid machine.exec reply.");
+    }
+    const { code, stdout, stderr, timed_out, truncated } = result as Record<string, unknown>;
+    if (code !== null && typeof code !== "number") throw new Error("Invalid machine.exec reply.");
+    return {
+      code: code ?? null,
+      timedOut: timed_out === true,
+      truncated: truncated === true,
+      stdout: decodeBase64(stdout ?? ""),
+      stderr: decodeBase64(stderr ?? ""),
+    };
+  } finally {
+    socket.destroy();
+  }
+}
+
 /** 单个终端的事实（`terminal.get`）；不存在时返回 undefined。 */
 export async function readCoreTerminal(
   path: string,
@@ -169,7 +250,7 @@ export async function readCoreTerminal(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(request(2, "terminal.get", { terminal: address }) + "\n");
     try {
       return readReply(await reader.line(), 2);
@@ -189,6 +270,11 @@ export interface CoreRunRequest {
   name: string | null;
   labels: Readonly<Record<string, string>>;
   keep: boolean;
+  /**
+   * 在另一台已连接机器上起终端（SIGO-200）：给出 `machine.name`，core 返回
+   * `machine/t7` 形式的地址。省略时在本 core 上起。
+   */
+  on?: string;
 }
 
 /**
@@ -207,7 +293,7 @@ export async function runCoreTerminal(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     const params = {
       argv: run.argv,
       cwd: run.cwd,
@@ -215,6 +301,7 @@ export async function runCoreTerminal(
       keep: run.keep,
       no_parent: true,
       no_notify: true,
+      ...(run.on && { on: run.on }),
     };
     let result: unknown;
     try {
@@ -255,7 +342,7 @@ export async function killCoreTerminal(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     for (const [id, method] of [
       [2, "terminal.kill"],
       [3, "terminal.rm"],
@@ -268,6 +355,31 @@ export async function killCoreTerminal(
         throw error;
       }
     }
+  } finally {
+    socket.destroy();
+  }
+}
+
+/**
+ * 设置或清除终端的标签（`terminal.label`；`key=` 清除一个）。核对过 core 身份才发送。
+ * 停放窗格时用它清掉 `herdr.space` / `herdr.tab`，免得 Herdr App、rodeo 按遗留标签把终端挂回来（SIGO-197）。
+ */
+export async function labelCoreTerminal(
+  path: string,
+  coreId: string,
+  address: string,
+  labels: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+): Promise<void> {
+  const socket = createConnection({
+    path,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
+  });
+  const reader = new CoreReader(socket);
+  try {
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
+    socket.write(request(2, "terminal.label", { terminal: address, labels }) + "\n");
+    readReply(await reader.line(), 2);
   } finally {
     socket.destroy();
   }
@@ -286,7 +398,7 @@ export async function readCoreScreen(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(request(2, "terminal.read", { terminal: address, lines: 0 }) + "\n");
     let result: unknown;
     try {
@@ -330,7 +442,7 @@ export async function sendCoreInput(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(
       ("keys" in input
         ? request(2, "terminal.keys", { terminal: address, keys: input.keys })
@@ -367,17 +479,31 @@ const SUBSCRIPTION_IDLE_MS = 45_000;
 /**
  * 订阅 core 的事实变化（plain 模式）。先返回 core 身份；`messages` 首帧是快照，`missed` 也作为新快照交出，
  * 调用方按 seq 丢弃快照之前的事件。连接断开或超时时生成器抛错。
+ * `docs` 只订阅这些共享文档（可带 `*` 前缀），只关心文档时终端快照是空的。
  */
 export async function subscribeCore(
   path: string,
   signal: AbortSignal,
-): Promise<{ coreId: string; messages: AsyncGenerator<CoreSubscriptionMessage> }> {
+  { docs }: { docs?: readonly string[] } = {},
+): Promise<{
+  coreId: string;
+  messages: AsyncGenerator<CoreSubscriptionMessage>;
+  /** 主动关闭订阅：清掉心跳定时器并销毁连接；可以重复调用。 */
+  close(): void;
+}> {
   const socket = createConnection({ path, signal });
   const reader = new CoreReader(socket);
   let idle = setTimeout(
     () => socket.destroy(new Error("Core subscription timed out.")),
     RPC_TIMEOUT_MS,
   );
+  let closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearTimeout(idle);
+    socket.destroy();
+  }
   function touch() {
     clearTimeout(idle);
     idle = setTimeout(
@@ -389,12 +515,11 @@ export async function subscribeCore(
   let first: CoreSubscriptionMessage;
   try {
     coreId = await hello(socket, reader, false);
-    socket.write(request(2, "events.subscribe", {}) + "\n");
+    socket.write(request(2, "events.subscribe", docs?.length ? { docs: [...docs] } : {}) + "\n");
     first = readSnapshot(readReply(await reader.line(), 2));
     touch();
   } catch (error) {
-    clearTimeout(idle);
-    socket.destroy();
+    close();
     throw error;
   }
   async function* messages(): AsyncGenerator<CoreSubscriptionMessage> {
@@ -413,11 +538,10 @@ export async function subscribeCore(
         else if (message.method !== "heartbeat") throw new Error("Unknown core notification.");
       }
     } finally {
-      clearTimeout(idle);
-      socket.destroy();
+      close();
     }
   }
-  return { coreId, messages: messages() };
+  return { coreId, messages: messages(), close };
 }
 
 function readSeq(value: unknown): number {
@@ -463,7 +587,9 @@ export async function callCoreDocument(
   path: string,
   coreId: string,
   method: "doc.get" | "doc.set",
-  params: { name: string } | { name: string; version: number; value: object },
+  params:
+    | { name: string; on?: string }
+    | { name: string; version: number; value: object; on?: string },
   signal: AbortSignal,
 ): Promise<
   | {
@@ -481,7 +607,7 @@ export async function callCoreDocument(
   });
   const reader = new CoreReader(socket);
   try {
-    if ((await hello(socket, reader, false)) !== coreId) throw new Error("Core identity changed.");
+    if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(request(2, method, params) + "\n");
     try {
       return {
@@ -495,6 +621,32 @@ export async function callCoreDocument(
     }
   } finally {
     socket.destroy();
+  }
+}
+
+/**
+ * 订阅一个共享文档的变化：首次订阅和 core 补发快照（`missed`）时先给一次通知，让调用方补读；
+ * 之后每收到这个文档的 `doc` 事件再通知一次。事件只带版本，不带文档内容，调用方自己 `doc.get`。
+ * 连接断开或超时时生成器抛错，由调用方重连。
+ */
+export async function* watchCoreDocument(
+  path: string,
+  coreId: string,
+  name: string,
+  signal: AbortSignal,
+): AsyncGenerator<void> {
+  const subscription = await subscribeCore(path, signal, { docs: [name] });
+  if (subscription.coreId !== coreId) {
+    subscription.close();
+    throw new CoreIdentityChangedError();
+  }
+  try {
+    for await (const message of subscription.messages) {
+      if (message.kind === "snapshot" || message.type === "doc") yield;
+    }
+  } finally {
+    // 调用方提前放弃（stream 被取消、window 关闭）时也放掉 socket；生成器 finally 之外再兜一次。
+    subscription.close();
   }
 }
 
@@ -546,6 +698,53 @@ export async function openActiveCore(
     }
   })().catch(() => undefined);
   return { send, closed };
+}
+
+/**
+ * 远端 / 旧 core 的观察流靠轮询终端事实跟踪尺寸；未变化时退到 3 秒一次。
+ * 每次 `terminal.get` 新建一条到本机 core 的连接，机器目标还要多一层 ssh 往返；没有在已 framed 的
+ * attach 连接上复用 RPC，避免把普通 JSON 回复混进画面帧流。上限是每个观察终端每 3 秒一次、
+ * 单次最多 3 秒 RPC 超时，画面流一结束就 abort。
+ */
+const GRID_POLL_MS = 1000;
+const GRID_POLL_MAX_MS = 3000;
+
+function waitFor(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+/** 合并两条观察事件流：谁先来就先交出去；结束时收掉另一条。 */
+async function* mergeObserve(
+  frames: AsyncGenerator<CoreObserveEvent>,
+  grids: AsyncGenerator<CoreObserveEvent>,
+): AsyncGenerator<CoreObserveEvent> {
+  let nextFrame = frames.next();
+  let nextGrid = grids.next();
+  const tagged = <Side extends "frames" | "grids">(
+    side: Side,
+    value: Promise<IteratorResult<CoreObserveEvent>>,
+  ) => value.then((result) => ({ side, result }));
+  try {
+    while (true) {
+      const ready = await Promise.race([tagged("frames", nextFrame), tagged("grids", nextGrid)]);
+      if (ready.result.done) return;
+      yield ready.result.value;
+      if (ready.side === "frames") nextFrame = frames.next();
+      else nextGrid = grids.next();
+    }
+  } finally {
+    await frames.return?.(undefined).catch(() => undefined);
+    await grids.return?.(undefined).catch(() => undefined);
+  }
 }
 
 async function* readViewer(
@@ -601,7 +800,6 @@ async function* readViewer(
       !Number.isInteger(result.channel) ||
       result.channel < 1 ||
       result.channel > 0xffffffff ||
-      (!active && (!("resize_notifications" in result) || result.resize_notifications !== true)) ||
       !("terminal" in result) ||
       typeof result.terminal !== "object" ||
       result.terminal === null ||
@@ -612,11 +810,34 @@ async function* readViewer(
 
     if (result.terminal.address !== address) return;
     const channel = result.channel;
+    const reported = (grid: Grid | undefined): grid is Grid =>
+      grid !== undefined && grid.cols > 0 && grid.rows > 0;
+    const attachedGrid =
+      "cols" in result.terminal &&
+      "rows" in result.terminal &&
+      typeof result.terminal.cols === "number" &&
+      typeof result.terminal.rows === "number"
+        ? { cols: result.terminal.cols, rows: result.terminal.rows }
+        : undefined;
+    // 旧 core 和经 `hc machine` 转发的远端核心不理解 resize 通知（`resize_notifications: false`）；
+    // core 文档要求观察方自己跟踪尺寸，这里按周期读终端事实，变化时补一条 resize（SIGO-200）。
+    const tracksGrid =
+      !active && (!("resize_notifications" in result) || result.resize_notifications !== true);
+    let hasGrid = false;
+    let lastGrid: Grid | undefined;
+    if (tracksGrid && reported(attachedGrid)) {
+      clearTimeout(timeout);
+      hasGrid = true;
+      lastGrid = attachedGrid;
+      yield { kind: "resize", cols: attachedGrid.cols, rows: attachedGrid.rows };
+    }
     active?.onReady((command) => {
       if (signal.aborted || !socket.writable || socket.writableLength > 65536) return false;
       if (command.kind === "data") {
         socket.write(frame(channel, DATA, Buffer.from(command.data)));
       } else {
+        // 接管后本端行列已经应用，回给 core 的同时记下来，避免下一次轮询再报一遍旧尺寸。
+        lastGrid = { cols: command.cols, rows: command.rows };
         const size = Buffer.allocUnsafe(4);
         size.writeUInt16LE(command.cols);
         size.writeUInt16LE(command.rows, 2);
@@ -624,30 +845,94 @@ async function* readViewer(
       }
       return true;
     });
-    let hasGrid = false;
-    for (let message = await reader.frame(); message; message = await reader.frame()) {
-      if (message.channel !== channel) throw new Error("Unexpected core channel.");
-      if (message.kind === CLOSE) return;
-      if (message.kind === RESIZE && message.data.length === 4) {
-        const cols = message.data.readUInt16LE(0);
-        const rows = message.data.readUInt16LE(2);
-        if (!cols || !rows) throw new Error("Invalid core grid.");
-        clearTimeout(timeout);
-        hasGrid = true;
-        yield { kind: "resize", cols, rows };
-      } else if (message.kind === DATA && (active || hasGrid)) {
-        clearTimeout(timeout);
-        yield { kind: "data", data: message.data };
-        // 下游接收这一帧后才归还 credit，限制慢连接的缓存。
-        if (message.data.length && !socket.destroyed) {
-          const credit = Buffer.allocUnsafe(4);
-          credit.writeUInt32LE(message.data.length);
-          socket.write(frame(channel, CREDIT, credit));
-        }
-      } else {
-        throw new Error("Unsupported core viewer frame.");
+
+    const pollAbort = new AbortController();
+    const pollSignal = AbortSignal.any([signal, pollAbort.signal]);
+    async function* frames(): AsyncGenerator<CoreObserveEvent> {
+      try {
+        yield* frameEvents();
+      } finally {
+        // 画面流先结束（终端关闭、连接断开）时不用等下一次轮询或 terminal.get 超时。
+        pollAbort.abort();
       }
     }
+
+    async function* frameEvents(): AsyncGenerator<CoreObserveEvent> {
+      for (let message = await reader.frame(); message; message = await reader.frame()) {
+        if (message.channel !== channel) throw new Error("Unexpected core channel.");
+        if (message.kind === CLOSE) return;
+        if (message.kind === RESIZE && message.data.length === 4) {
+          const cols = message.data.readUInt16LE(0);
+          const rows = message.data.readUInt16LE(2);
+          if (!cols || !rows) throw new Error("Invalid core grid.");
+          clearTimeout(timeout);
+          hasGrid = true;
+          lastGrid = { cols, rows };
+          yield { kind: "resize", cols, rows };
+        } else if (message.kind === DATA && (active || hasGrid)) {
+          clearTimeout(timeout);
+          yield { kind: "data", data: message.data };
+          // 下游接收这一帧后才归还 credit，限制慢连接的缓存。
+          if (message.data.length && !socket.destroyed) {
+            const credit = Buffer.allocUnsafe(4);
+            credit.writeUInt32LE(message.data.length);
+            socket.write(frame(channel, CREDIT, credit));
+          }
+        } else {
+          throw new Error("Unsupported core viewer frame.");
+        }
+      }
+    }
+
+    async function* pollGrids(): AsyncGenerator<CoreObserveEvent> {
+      let delay = GRID_POLL_MS;
+      try {
+        while (!pollSignal.aborted) {
+          await waitFor(delay, pollSignal);
+          if (pollSignal.aborted) return;
+          let facts: unknown;
+          try {
+            facts = await readCoreTerminal(path, coreId, address, pollSignal);
+          } catch {
+            if (pollSignal.aborted) return;
+            delay = Math.min(delay * 2, GRID_POLL_MAX_MS);
+            continue;
+          }
+          if (
+            typeof facts !== "object" ||
+            facts === null ||
+            !("cols" in facts) ||
+            !("rows" in facts)
+          ) {
+            delay = Math.min(delay * 2, GRID_POLL_MAX_MS);
+            continue;
+          }
+          const cols = facts.cols;
+          const rows = facts.rows;
+          if (typeof cols !== "number" || typeof rows !== "number" || cols < 1 || rows < 1) {
+            delay = Math.min(delay * 2, GRID_POLL_MAX_MS);
+            continue;
+          }
+          if (lastGrid?.cols === cols && lastGrid.rows === rows) {
+            // 没变就退到 3 秒一次，少给机器目标加 ssh 往返。
+            delay = Math.min(delay * 2, GRID_POLL_MAX_MS);
+            continue;
+          }
+          delay = GRID_POLL_MS;
+          lastGrid = { cols, rows };
+          hasGrid = true;
+          yield { kind: "resize", cols, rows };
+        }
+      } finally {
+        pollAbort.abort();
+      }
+    }
+
+    if (!tracksGrid) {
+      yield* frames();
+      return;
+    }
+    yield* mergeObserve(frames(), pollGrids());
   } finally {
     clearTimeout(timeout);
     socket.destroy();

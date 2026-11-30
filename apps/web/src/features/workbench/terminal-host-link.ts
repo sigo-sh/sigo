@@ -38,6 +38,8 @@ export interface HostLinkPorts {
   };
   readonly retainCanvas: () => boolean;
   readonly fontSize: () => number;
+  /** 视图挂上后交给原生滚动视口（SIGO-195）；返回卸下时的清理。 */
+  readonly attachViewport: (view: TerminalView) => (() => void) | undefined;
   readonly setGrid: (grid: TerminalGrid | undefined) => void;
   readonly setStatus: (status: ViewStatus) => void;
   readonly setError: Dispatch<SetStateAction<string>>;
@@ -60,6 +62,8 @@ export function observeHostLink(
   ports: HostLinkPorts,
 ): () => void {
   const { viewer, signal, flow, history } = ports;
+  let detachViewport: (() => void) | undefined;
+  signal.addEventListener("abort", () => detachViewport?.(), { once: true });
   viewer.takesBeforeArbitration = takesBeforeArbitration;
   const { mirror, subscription } = route.observe(
     { coreId: ports.reference.coreId, address: ports.reference.address },
@@ -163,6 +167,8 @@ export function observeHostLink(
       ...grid,
       appearance: { fontSize: ports.fontSize(), fontFamily, theme },
       label: "终端输入",
+      // 历史与当前屏幕由宿主的统一原生滚动区域管理（SIGO-195）。
+      externalScroll: true,
       // Host 路径：按键与鼠标发语义化事件，由 Host 按终端此刻的模式编码（SIGO-186）。
       ...(model && { model, inputEvents: true }),
       ...(paint && { renderer: paint }),
@@ -179,6 +185,7 @@ export function observeHostLink(
       container?.style.setProperty("--surface-terminal", surface);
     }
     viewer.terminal = view;
+    detachViewport = ports.attachViewport(view);
     view.setRetainCanvas(ports.retainCanvas());
     view.setVisible(viewer.visible);
     // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
