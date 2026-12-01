@@ -7,6 +7,7 @@ import {
   WEB_TERMINAL_EXIT_CANDIDATES,
   type DesktopTerminalExit,
   type KeyboardPreferences,
+  type ShortcutOverride,
 } from "@sigo/keymap";
 import { useEffect, useRef, useState } from "react";
 
@@ -209,7 +210,7 @@ export function TerminalExitCalibration({
 
 function findConflicts(
   configuration: ReturnType<typeof readShortcutConfiguration>,
-  bindings: KeyboardPreferences["bindings"],
+  bindings: readonly ShortcutOverride[],
   key: DesktopTerminalExit,
 ): string[] {
   return Array.from(configuration.resolveImport(bindings, key).issues).flatMap(([id, issue]) =>

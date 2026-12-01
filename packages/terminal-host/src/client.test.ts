@@ -325,10 +325,7 @@ describe("订阅的节拍、暂停与回看历史（SIGO-181）", () => {
     expect(history[0]).toMatchObject({ kind: "history", oldest: 0, end: 1, first: 0 });
   });
 
-  it.each([
-    { label: "保留搜索", textChanged: false },
-    { label: "作废旧搜索", textChanged: true },
-  ])("增量应用后的搜索代次：$label", async ({ textChanged }) => {
+  async function searchAcrossDelta(textChanged: boolean) {
     const { port1, port2 } = channel();
     const requests: { id: string; seq: number }[] = [];
     port2.on("message", (data: (typeof requests)[number]) => requests.push(data));
@@ -439,13 +436,20 @@ describe("订阅的节拍、暂停与回看历史（SIGO-181）", () => {
       snapshot,
       display: 1,
     });
-    const page = await next;
-    if (textChanged) expect(page).toMatchObject({ status: "stale", matches: [] });
-    else {
-      expect(page).toMatchObject({ total: 2, range: { start: 1, end: 2 }, snapshot });
-      expect(page?.isCurrent?.()).toBe(true);
-    }
-    expect(confirmed?.isCurrent?.()).toBe(!textChanged);
+    return { page: await next, confirmed, snapshot };
+  }
+
+  it("增量只移动光标时保留搜索代次", async () => {
+    const { page, confirmed, snapshot } = await searchAcrossDelta(false);
+    expect(page).toMatchObject({ total: 2, range: { start: 1, end: 2 }, snapshot });
+    expect(page?.isCurrent?.()).toBe(true);
+    expect(confirmed?.isCurrent?.()).toBe(true);
+  });
+
+  it("增量修改文字时作废旧搜索", async () => {
+    const { page, confirmed } = await searchAcrossDelta(true);
+    expect(page).toMatchObject({ status: "stale", matches: [] });
+    expect(confirmed?.isCurrent?.()).toBe(false);
   });
 
   it("同网格的搜索回执等到历史和屏幕都应用，再交给渲染端", async () => {

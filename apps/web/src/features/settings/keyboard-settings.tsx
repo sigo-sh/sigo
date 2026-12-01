@@ -69,9 +69,10 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
                   key={action.id}
                   action={action}
                   expanded={editing === action.id}
-                  calibration={
+                  calibrationButton={calibrationButton}
+                  onCalibrate={
                     desktop && action.id === "leave-terminal-input"
-                      ? { button: calibrationButton, open: () => setCalibrating(true) }
+                      ? () => setCalibrating(true)
                       : undefined
                   }
                   onEdit={(id) => {
@@ -122,13 +123,15 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
 function KeyboardActionRow({
   action,
   expanded,
-  calibration,
+  calibrationButton,
+  onCalibrate,
   onEdit,
   onDone,
 }: {
   action: PresentedAction;
   expanded: boolean;
-  calibration: { button: RefObject<HTMLButtonElement | null>; open: () => void } | undefined;
+  calibrationButton: RefObject<HTMLButtonElement | null>;
+  onCalibrate: (() => void) | undefined;
   onEdit: (id: ShortcutId) => void;
   onDone: (message?: string) => void;
 }) {
@@ -150,7 +153,7 @@ function KeyboardActionRow({
         </p>
         {action.id === "leave-terminal-input" && (
           <p className="m-0 text-body-sm text-fg-muted">
-            {calibration
+            {onCalibrate
               ? "试按并保存新组合后，才会替换当前退出键。"
               : "替换退出键前，先在终端工具栏试按并保存新组合。"}
           </p>
@@ -181,14 +184,14 @@ function KeyboardActionRow({
             编辑
           </Button>
         )}
-        {calibration && (
+        {onCalibrate && (
           <Button
-            ref={calibration.button}
+            ref={calibrationButton}
             type="button"
             size="small"
             variant="outline"
             aria-haspopup="dialog"
-            onClick={calibration.open}
+            onClick={onCalibrate}
           >
             重新校准退出键
           </Button>

@@ -91,7 +91,7 @@ describe("下载本平台的终端 Host 预编译包", () => {
     });
     expect(result.error).toBeUndefined();
     expect(existsSync(join(root, "prebuilds", target, "terminal-host.node"))).toBe(false);
-    expect(result.status, result.stderr).toBe(0);
+    expect(result.status).toBe(0);
     expect(result.stderr).toContain("终端 Host 不可用，桌面照常运行");
   });
 

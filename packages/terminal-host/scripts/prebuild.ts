@@ -71,7 +71,7 @@ export interface FetchPrebuildOptions {
   pinnedCommit: string;
   pinnedSearchExtension: string;
   /** 加载模块并校验锁定身份；拒绝时返回原因。 */
-  verifyArtifact(path: string): string | undefined;
+  verifyArtifact: (path: string) => string | undefined;
   /** 发布处：http(s) 地址，或本地目录（镜像、离线拷贝、验收用）。 */
   base?: string;
 }

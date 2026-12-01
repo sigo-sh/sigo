@@ -1,4 +1,4 @@
-import { isAppleKeyboard, TERMINAL_ENTRY, webKeyboardHost } from "@sigo/keymap";
+import { isAppleKeyboard, shortcutChordLabel, TERMINAL_ENTRY, webKeyboardHost } from "@sigo/keymap";
 import { useState } from "react";
 
 import { Button, Kbd } from "../../ui/index.ts";
@@ -19,6 +19,8 @@ interface KeyboardGuideProps {
 const TAB_KEY = "Tab";
 const { browser } = webKeyboardHost(navigator.userAgent);
 const appleKeyboard = isAppleKeyboard(navigator.userAgent);
+const paneMenuKey = shortcutChordLabel("Shift+Enter", appleKeyboard ? "macos" : "linux");
+const safariAlternateTabKey = shortcutChordLabel("Alt+Tab", "macos");
 
 export function TerminalKeyboardGuide({
   id,
@@ -51,7 +53,7 @@ export function TerminalKeyboardGuide({
             <>
               {!desktop && (
                 <>
-                  在输出区按 <Kbd>Shift + Enter</Kbd> 可聚焦窗格菜单。
+                  在输出区按 <Kbd>{paneMenuKey}</Kbd> 可聚焦窗格菜单。
                 </>
               )}
               {!desktop && browser === "safari" ? (
@@ -60,7 +62,7 @@ export function TerminalKeyboardGuide({
                   {appleKeyboard && (
                     <>
                       {" 与 "}
-                      <Kbd>Option + Tab</Kbd>
+                      <Kbd>{safariAlternateTabKey}</Kbd>
                     </>
                   )}
                   的导航范围取决于浏览器设置。
