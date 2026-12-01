@@ -1,17 +1,18 @@
+import type { WindowWorkspaceTarget } from "./window-scene.ts";
+
 /** 侧栏滚动层可能晚一帧合成。首帧临时补上两行选中底，文字和图标仍由 DOM 绘制。 */
 export function drawSpaceSelection(
   context: CanvasRenderingContext2D,
   shell: Element,
-  from: string,
+  target: WindowWorkspaceTarget,
 ) {
-  const selected = shell.querySelector<HTMLElement>('[data-slot="space-row"][aria-pressed=true]');
-  if (!selected || selected.dataset.spaceId === from) return;
-  const scrollport = selected.closest('[data-slot="split-sidebar-scroll"]');
-  const group = selected.closest('[data-slot="computer-spaces"]');
-  if (!scrollport || !group) return;
-  const old = group.querySelector<HTMLElement>(
-    `[data-slot="space-row"][data-space-id="${CSS.escape(from)}"]`,
+  const old = shell.querySelector<HTMLElement>('[data-slot="space-row"][aria-pressed=true]');
+  if (!old) return;
+  const scrollport = old.closest('[data-slot="split-sidebar-scroll"]');
+  const selected = scrollport?.querySelector<HTMLElement>(
+    `[data-slot="space-row"][data-environment-id="${CSS.escape(target.environmentId)}"][data-core-id="${CSS.escape(target.coreId)}"][data-space-id="${CSS.escape(target.spaceId)}"]`,
   );
+  if (!scrollport || !selected || old === selected) return;
   const clip = scrollport.getBoundingClientRect();
   const background = getComputedStyle(shell).backgroundColor;
   context.save();
@@ -19,7 +20,6 @@ export function drawSpaceSelection(
   context.rect(clip.x, clip.y, clip.width, clip.height);
   context.clip();
   for (const element of [old, selected]) {
-    if (!element) continue;
     const rect = element.getBoundingClientRect(),
       style = getComputedStyle(element);
     context.save();

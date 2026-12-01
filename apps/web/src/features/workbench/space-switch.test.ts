@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { SceneInput } from "./scene-input.ts";
 import { SpaceSwitch, spaceSwitchMode } from "./space-switch.ts";
+import { WindowSceneHandoff } from "./window-scene.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -33,44 +34,83 @@ it("存储不可读时仍使用默认交接；浏览器缺少能力时关闭", (
   expect(spaceSwitchMode()).toBeUndefined();
 });
 
-it("替换准备中的目标后，迟到的绘制回执不能改变当前 Space", () => {
-  const handoff = new SpaceSwitch();
-  const first = handoff.request("A", "B");
-  const last = handoff.request("A", "C");
-  expect(handoff.publish(first)).toBe(false);
-  expect(handoff.snapshot().displayed).toBe("A");
-  expect(handoff.publish(last)).toBe(true);
-  expect(handoff.snapshot().displayed).toBe("C");
+function setup(scope = "本机", from = "A") {
+  const window = new WindowSceneHandoff();
+  const scene = new SpaceSwitch(scope, true);
+  scene.reset(from);
+  const show = (spaceId: string, tabId?: string) => {
+    const target = {
+      kind: "workspace",
+      environmentId: "本机",
+      coreId: "core",
+      spaceId,
+      ...(tabId && { tabId }),
+    } as const;
+    void window.open({ resolve: () => target, navigate: async () => {} });
+    scene.openWindow(window, window.snapshot().request!, target);
+    return scene.snapshot().request!;
+  };
+  return { window, scene, show };
+}
+
+it("新意图撤销旧缓存候选，旧回执不能发布或解锁", () => {
+  const { scene, show } = setup();
+  const first = show("B");
+  const last = show("C");
+  scene.prepare(first);
+  expect(scene.snapshot().tryCache).toBe(true);
+  scene.prepare(last);
+  expect(scene.snapshot().tryCache).toBe(false);
+  const present = vi.fn();
+  expect(scene.publish(first, false, present)).toBe(false);
+  expect(scene.snapshot().displayed).toBe("A");
+  expect(scene.publish(last, false, present)).toBe(true);
+  expect(scene.publish(last, false, present)).toBe(false);
+  expect(present).toHaveBeenCalledTimes(1);
+  expect(scene.snapshot().displayed).toBe("C");
 });
 
-it("取消和失效分别恢复可用场景，过时的接管回执不能解锁", () => {
-  const scene = new SpaceSwitch("本机");
-  scene.navigate("A");
-  scene.navigate("B");
-  const first = scene.snapshot().request!;
-  expect(scene.inputMode("A")).toBe("blocked");
-  scene.navigate("A");
-  expect(first.signal.aborted).toBe(true);
-  expect(scene.inputMode("A")).toBe("open");
-  scene.navigate("B");
-  const retry = scene.snapshot().request!;
-  scene.publish(retry);
-  expect(scene.inputMode("B")).toBe("queue");
-  scene.fail(retry, "输入权已变化");
+it("同标签交接只在发布后授权目标校尺；取消恢复来源，失权重试须重新确认", () => {
+  const { window, scene, show } = setup("本机", "工作");
+  let visible = "甲";
+  scene.registerTabs(
+    () => visible,
+    (_space, tab) => {
+      visible = tab!;
+    },
+  );
+  const canceled = show("工作", "乙");
+  expect(scene.inputMode("工作", "甲")).toBe("blocked");
+  expect(scene.canClaim("工作", "乙")).toBe(false);
+  window.cancel();
+  expect(canceled.signal.aborted).toBe(true);
+  expect(scene.inputMode("工作", "甲")).toBe("open");
+  const selected = show("工作", "乙");
+  scene.publish(selected, false, () => {});
+  expect(visible).toBe("乙");
+  expect(scene.inputMode("工作", "乙")).toBe("queue");
+  expect(scene.canClaim("工作", "乙")).toBe(false);
+  scene.allowControl(selected);
+  expect(scene.canClaim("工作", "乙")).toBe(true);
+  expect(scene.canClaim("工作", "甲")).toBe(false);
+  scene.fail(selected, "目标终端已失去输入权");
+  scene.finish(selected);
+  expect(scene.inputMode("工作", "乙")).toBe("blocked");
+  const retry = show("工作", "乙");
+  expect(scene.snapshot().tryCache).toBe(false);
+  scene.publish(retry, false, () => {});
+  scene.allowControl(retry);
   scene.finish(retry);
-  expect(scene.inputMode("B")).toBe("blocked");
-  expect(scene.snapshot().phase).toBe("failed");
-  scene.navigate("C");
-  scene.fail(scene.snapshot().request!, "目标已删除");
-  expect(scene.inputMode("B")).toBe("blocked");
+  expect(scene.inputMode("工作", "乙")).toBe("open");
+  expect(scene.inputMode("工作", "甲")).toBe("blocked");
 });
 
 it("目标队列按 UTF-8 字节与 64 项限流；取消不重放，新的订阅从空队列开始", () => {
-  const scene = new SpaceSwitch();
+  const { show } = setup();
   const subscription = new AbortController();
   const discard = vi.fn();
   const sent: number[] = [];
-  const request = scene.request("A", "B");
+  const request = show("B");
   const input = new SceneInput(request, subscription.signal, discard);
   input.hold("界".repeat(MAX_TERMINAL_INPUT_BYTES), () => sent.push(-1));
   for (let i = 0; i < 65; i++) input.hold("x".repeat(MAX_TERMINAL_INPUT_BYTES), () => sent.push(i));
@@ -80,121 +120,91 @@ it("目标队列按 UTF-8 字节与 64 项限流；取消不重放，新的订�
   expect(sent).toEqual(Array.from({ length: 64 }, (_, i) => i));
   const canceled = new SceneInput(request, subscription.signal, discard);
   canceled.hold("旧", () => sent.push(-1));
-  scene.request("A", "C");
+  show("C");
   canceled.commit();
   expect(discard).toHaveBeenCalledTimes(3);
   expect(sent).toHaveLength(64);
 });
 
-it("缓存候选失效只退回当前请求的准备区，替换后迟到的判定无效", () => {
-  const scene = new SpaceSwitch("本机", true);
-  const first = scene.request("A", "B");
-  expect(scene.snapshot().tryCache).toBe(true);
-  const last = scene.request("A", "C");
-  scene.prepare(first);
-  expect(scene.snapshot().tryCache).toBe(true);
-  scene.prepare(last);
-  expect(scene.snapshot().tryCache).toBe(false);
-  expect(scene.publish(last)).toBe(true);
-  expect(scene.publish(last)).toBe(false);
-});
-
-it("前台校尺期间保留旧场景且两端输入被屏蔽，取消恢复旧场景", () => {
-  const scene = new SpaceSwitch();
+it("整组表面贴图失败时窗口仍显示来源，打开结果为失败", async () => {
+  const window = new WindowSceneHandoff();
+  const scene = new SpaceSwitch("本机");
+  const source = {
+    kind: "workspace",
+    environmentId: "本机",
+    coreId: "core",
+    spaceId: "A",
+  } as const;
+  const target = { ...source, spaceId: "B" };
+  window.remember(source);
   scene.reset("A");
-  const request = scene.request("A", "B");
-  scene.beginSizing(request);
+  const opened = window.open({ resolve: () => target, navigate: async () => {} });
+  scene.openWindow(window, window.snapshot().request!, target);
+  const request = scene.snapshot().request!;
+  expect(() =>
+    scene.publish(request, false, () => {
+      throw new Error("画布不可用");
+    }),
+  ).toThrow("画布不可用");
+  scene.fail(request, "无法显示目标");
+  expect(await opened).toBe(false);
+  expect(window.snapshot().displayed).toBe(source);
   expect(scene.snapshot().displayed).toBe("A");
-  expect(scene.canClaim("B")).toBe(true);
-  expect(scene.canClaim("A")).toBe(false);
-  expect(scene.inputMode("A")).toBe("blocked");
-  expect(scene.inputMode("B")).toBe("blocked");
-  scene.navigate("A");
   expect(scene.inputMode("A")).toBe("open");
-  expect(scene.publish(request)).toBe(false);
 });
 
-it("同一 Space 切标签时只让目标校尺，取消后旧标签恢复，发布后只让目标输入", () => {
-  const scene = new SpaceSwitch("本机", true);
-  let visible = "甲";
-  scene.registerTabs(
-    () => visible,
-    (_space, tab) => {
-      visible = tab!;
+it("发布前重新解析到另一个窗格或已撤权时，不消费上一份表面", () => {
+  vi.stubGlobal("requestAnimationFrame", vi.fn());
+  const { window, scene } = setup();
+  const target = {
+    kind: "workspace",
+    environmentId: "本机",
+    coreId: "core",
+    spaceId: "B",
+    paneId: "甲",
+  } as const;
+  let paneId = "甲";
+  void window.open({
+    resolve: () => target,
+    revalidate() {
+      if (!paneId) throw new Error("已撤权");
+      return { ...target, paneId };
     },
-  );
-  scene.reset("工作");
-  scene.navigate("工作", "乙");
-  const first = scene.snapshot().request!;
-  expect(first.fromTabId).toBe("甲");
-  expect(scene.snapshot().tryCache).toBe(true);
-  scene.prepare(first);
-  scene.beginSizing(first);
-  expect(visible).toBe("甲");
-  expect(scene.canClaim("工作", "乙")).toBe(true);
-  expect(scene.canClaim("工作", "甲")).toBe(false);
-  expect(scene.inputMode("工作", "乙")).toBe("blocked");
-  scene.navigate("工作", "甲");
-  expect(first.signal.aborted).toBe(true);
-  expect(scene.inputMode("工作", "甲")).toBe("open");
-  scene.navigate("工作", "乙");
-  const second = scene.snapshot().request!;
-  expect(scene.publish(first)).toBe(false);
-  scene.publish(second);
-  expect(visible).toBe("乙");
-  expect(scene.inputMode("工作", "甲")).toBe("blocked");
-  expect(scene.inputMode("工作", "乙")).toBe("queue");
-  scene.allowControl(second);
-  scene.finish(second);
-  expect(scene.inputMode("工作", "乙")).toBe("open");
-  expect(scene.inputMode("工作", "甲")).toBe("blocked");
+    navigate: async () => {},
+  });
+  scene.openWindow(window, window.snapshot().request!, target);
+  const show = vi.fn();
+  paneId = "乙";
+  expect(scene.publish(scene.snapshot().request!, true, show)).toBe(false);
+  expect(window.snapshot().request?.target).toEqual({ ...target, paneId: "乙" });
+  scene.openWindow(window, window.snapshot().request!, { ...target, paneId });
+  paneId = "";
+  expect(scene.publish(scene.snapshot().request!, true, show)).toBe(false);
+  expect(window.snapshot().phase).toBe("failed");
+  expect(scene.snapshot().displayed).toBe("A");
+  expect(show).not.toHaveBeenCalled();
 });
 
-it("同 Space 连选两个未发布的标签再点回旧标签，两个迟到回执都失效", () => {
-  const scene = new SpaceSwitch("本机", true);
-  const select = vi.fn();
-  scene.registerTabs(() => "甲", select);
-  scene.reset("工作");
-  scene.navigate("工作", "乙");
-  const b = scene.snapshot().request!;
-  scene.beginSizing(b);
-  scene.navigate("工作", "丙");
-  const c = scene.snapshot().request!;
-  expect(scene.publish(b)).toBe(false);
-  scene.beginSizing(c);
-  expect(scene.canClaim("工作", "丙")).toBe(true);
-  expect(scene.canClaim("工作", "乙")).toBe(false);
-  scene.navigate("工作", "甲");
-  expect(scene.publish(c)).toBe(false);
-  expect(select).not.toHaveBeenCalled();
-  expect(scene.inputMode("工作", "甲")).toBe("open");
-});
-
-it("同 Space 已发布的标签失权后，重试须重新确认校尺才能接收输入", () => {
-  const scene = new SpaceSwitch("本机", true);
-  let displayed = "甲";
-  scene.registerTabs(
-    () => displayed,
-    (_space, tab) => {
-      displayed = tab!;
-    },
-  );
-  scene.reset("工作");
-  scene.navigate("工作", "乙");
-  const old = scene.snapshot().request!;
-  scene.publish(old);
-  scene.allowControl(old);
-  scene.fail(old, "目标终端已失去输入权");
-  expect(scene.inputMode("工作", "乙")).toBe("blocked");
-  const retry = scene.request("工作", old.target, old.tabId);
-  expect(scene.snapshot().tryCache).toBe(false);
-  scene.beginSizing(retry);
-  expect(scene.canClaim("工作", "甲")).toBe(false);
-  expect(scene.canClaim("工作", "乙")).toBe(true);
-  scene.finish(old);
-  expect(scene.inputMode("工作", "乙")).toBe("blocked");
-  scene.publish(retry);
-  scene.finish(retry);
-  expect(scene.inputMode("工作", "乙")).toBe("open");
-  expect(scene.inputMode("工作", "甲")).toBe("blocked");
+it("发布通知当场打开下一目标时，两次导航各自结算", async () => {
+  const window = new WindowSceneHandoff();
+  const target = {
+    kind: "workspace",
+    environmentId: "本机",
+    coreId: "core",
+    spaceId: "B",
+  } as const;
+  const first = window.open({ resolve: () => target, navigate: async () => {} });
+  let second: Promise<boolean> | undefined;
+  const stop = window.subscribe(() => {
+    if (window.snapshot().phase !== "published") return;
+    stop();
+    second = window.open({
+      resolve: () => ({ ...target, spaceId: "C" }),
+      navigate: async () => {},
+    });
+  });
+  window.publish(window.snapshot().request!);
+  window.cancel();
+  expect(await first).toBe(true);
+  expect(await second).toBe(false);
 });

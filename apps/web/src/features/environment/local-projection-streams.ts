@@ -36,15 +36,33 @@ export function registerLocalWindow() {
   if (!navigator.locks || typeof BroadcastChannel === "undefined") return;
   const channel = new BroadcastChannel(channelName);
   let revision = 0;
+  const watched = new Set<string>();
   let current: { lock: string; lifetime: AbortController } | undefined;
   async function refresh(leaving?: string) {
     const check = ++revision;
     const { held } = await navigator.locks.query();
-    if (current && check === revision)
-      publish(
-        (held ?? []).filter(({ name }) => name?.startsWith(lockPrefix) && name !== leaving)
-          .length <= 1,
-      );
+    if (!current || check !== revision) return;
+    const peers = (held ?? []).flatMap(({ name, mode }) =>
+      mode === "exclusive" &&
+      name?.startsWith(lockPrefix) &&
+      name !== current?.lock &&
+      name !== leaving
+        ? [name]
+        : [],
+    );
+    publish(peers.length === 0);
+    // 浏览器直接关闭标签页时，离开广播可能还没送达。共享锁在对方的存活锁释放后才取得。
+    for (const peer of peers) {
+      if (watched.has(peer)) continue;
+      watched.add(peer);
+      void navigator.locks
+        .request(peer, { mode: "shared", signal: current.lifetime.signal }, () => {})
+        .then(
+          () => refresh(),
+          () => {},
+        )
+        .finally(() => watched.delete(peer));
+    }
   }
   const check = () => void refresh();
   function start() {

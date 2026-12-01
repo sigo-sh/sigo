@@ -18,7 +18,7 @@ import {
 } from "./window-scene.ts";
 import { workbenchForRoute } from "./workbench-context.ts";
 import { searchId, workbenchSearchSchema } from "./workbench-links.ts";
-import { useDisplayedPosition, workspacePosition } from "./workspace-position.ts";
+import { subscribeWorkspacePosition, workspacePosition } from "./workspace-position.ts";
 
 type Location = RouterHistory["location"];
 
@@ -89,7 +89,6 @@ function sameAddress(left: Location, right: Location) {
 /** history 先于路由组件收到浏览器事件；在这一调用栈冻结旧场景，后一次 POP 可以立即取消前一次。 */
 export function useWindowHistory(scene: WindowSceneHandoff) {
   const router = useRouter();
-  const position = useDisplayedPosition();
   const [initial] = useState(() => readAddress(router, router.history.location)?.target);
   useLayoutEffect(() => {
     let committed = router.history.location;
@@ -145,8 +144,8 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
               spaceId: position.spaceId,
               tabId: position.tabId,
             }
-          : previous.target);
-      // 初次授权、无 Space 和失效链接仍有各自可返回的路由页。
+          : undefined);
+      // 初次授权、无 Space 和失效链接没有已发布场景。失效地址不能充当需要保留的来源。
       if (!source) {
         scene.reset();
         committed = location;
@@ -180,20 +179,25 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
     };
   }, [router, scene]);
   useLayoutEffect(() => {
-    if (!position || scene.snapshot().phase !== "idle") return;
-    const location = router.history.location;
-    const address = readAddress(router, location);
-    if (
-      location.state.tabId ||
-      address?.environmentId !== position.environmentId ||
-      (address.target &&
-        (address.target.kind !== "workspace" ||
-          address.target.spaceId !== position.spaceId ||
-          address.target.coreId !== position.coreId))
-    )
-      return;
-    // 首次打开共享链接时记住实际展示的标签，之后返回这条记录仍能恢复同一个标签。
-    router.history.replace(location.href, { ...location.state, tabId: position.tabId });
-  }, [position, router, scene]);
+    function rememberTab() {
+      const position = workspacePosition();
+      if (!position || scene.snapshot().phase !== "idle") return;
+      const location = router.history.location;
+      const address = readAddress(router, location);
+      if (
+        location.state.tabId ||
+        address?.environmentId !== position.environmentId ||
+        (address.target &&
+          (address.target.kind !== "workspace" ||
+            address.target.spaceId !== position.spaceId ||
+            address.target.coreId !== position.coreId))
+      )
+        return;
+      // 首次打开共享链接时记住实际展示的标签，之后返回这条记录仍能恢复同一个标签。
+      router.history.replace(location.href, { ...location.state, tabId: position.tabId });
+    }
+    rememberTab();
+    return subscribeWorkspacePosition(rememberTab);
+  }, [router, scene]);
   return initial;
 }

@@ -33,7 +33,7 @@ async function* inboxEvents(client: EnvironmentClient, signal: AbortSignal) {
     signal,
   });
   if (!response.body) throw new Error("Missing inbox stream.");
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  const reader = response.body.pipeThrough(new TextDecoderStream(), { signal: signal }).getReader();
   async function* chunks() {
     try {
       while (true) {

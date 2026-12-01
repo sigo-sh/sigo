@@ -144,7 +144,10 @@ export async function retainDisplayedScene(
   }
 }
 
-export function takeCachedScene(panel: HTMLElement, request: SceneRequest) {
+export function takeCachedScene(
+  panel: HTMLElement,
+  request: Pick<SceneRequest, "target" | "tabId" | "scope">,
+) {
   return consume(panel, request.target, request.tabId, request.scope, !!panel.hidden);
 }
 

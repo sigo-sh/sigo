@@ -179,6 +179,8 @@ export class WindowSceneHandoff {
 
   publish(request: WindowSceneRequest, publication: WindowSceneState["publication"] = "retained") {
     if (request.signal.aborted || !request.target || this.#state.request !== request) return false;
+    this.#accepted?.(true);
+    this.#accepted = undefined;
     this.#set({
       phase: "published",
       request,
@@ -186,8 +188,6 @@ export class WindowSceneHandoff {
       publication,
       slot: this.#state.slot + Number(publication === "candidate"),
     });
-    this.#accepted?.(true);
-    this.#accepted = undefined;
     return true;
   }
 

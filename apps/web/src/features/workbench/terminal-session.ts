@@ -104,20 +104,9 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   viewer.canClaim = () =>
     !windowBlocked() && (!scene || !spaceId || scene.canClaim(spaceId, tabId));
   let previous = mode();
-  let sizing = false;
   const syncInput = () => {
     const next = mode();
-    const nextSizing = Boolean(
-      scene && spaceId && scene.snapshot().phase === "sizing" && scene.canClaim(spaceId, tabId),
-    );
-    const lostSizing = sizing && !viewer.canClaim?.();
-    sizing = nextSizing;
-    if (lostSizing) {
-      viewer.host?.release();
-      delete viewer.receipt;
-      delete viewer.targetGrid;
-    }
-    if (next === "blocked" && (previous !== next || lostSizing)) discardInput();
+    if (next === "blocked" && previous !== next) discardInput();
     previous = next;
   };
   function discardInput() {

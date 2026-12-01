@@ -9,6 +9,7 @@ import {
   sceneReclaimEvent,
 } from "./scene-resources.ts";
 import { sceneTiming } from "./scene-timing.ts";
+import type { WindowSceneTarget } from "./window-scene.ts";
 
 export function releaseSceneCanvas(canvas: HTMLCanvasElement | undefined) {
   if (!canvas) return;
@@ -179,10 +180,13 @@ export async function prepareScene(
 }
 
 /** 原缓冲直接成为冻结展示层，尺寸交接时最多同时持有旧表面和新缓冲各一张。 */
-export function publishCanvas(buffer: HTMLCanvasElement, shell: Element, previousSpace?: string) {
+export function publishCanvas(
+  buffer: HTMLCanvasElement,
+  shell: Element,
+  target?: WindowSceneTarget,
+) {
   try {
-    if (previousSpace !== undefined)
-      drawSpaceSelection(buffer.getContext("2d")!, shell, previousSpace);
+    if (target?.kind === "workspace") drawSpaceSelection(buffer.getContext("2d")!, shell, target);
     buffer.hidden = false;
     buffer.className = "workbench-scene-canvas";
     buffer.setAttribute("aria-hidden", "true");

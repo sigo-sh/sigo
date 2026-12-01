@@ -128,7 +128,6 @@ export function TerminalObserver({
     pane,
     viewing,
     visible: visible && !preparing,
-    focusInput: () => connection.current?.terminal?.focus(),
   });
 
   const session = useTerminalConnection({

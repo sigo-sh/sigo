@@ -2,10 +2,8 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { discardCachedScene, retainScene, takeCachedScene } from "./scene-cache.ts";
 import { scenePixelUsage } from "./scene-resources.ts";
-import { SpaceSwitch } from "./space-switch.ts";
 
-const handoff = new SpaceSwitch("本机 core");
-handoff.registerTabs(() => "标签");
+const request = { scope: "本机 core", target: "B", tabId: "标签" };
 let panel: HTMLDivElement;
 let shell: HTMLDivElement;
 let buffer: HTMLCanvasElement;
@@ -36,7 +34,6 @@ afterEach(() => {
   Reflect.deleteProperty(document, "fonts");
 });
 function retain() {
-  const request = handoff.request("A", "B");
   expect(retainScene(panel, scene(), request.scope)).toBe(true);
   panel.hidden = true;
   return request;
@@ -47,7 +44,6 @@ function scene(matchesGrid = true) {
 }
 
 it("预热保留完整观察网格，在前台校尺前可直接发布", () => {
-  const request = handoff.request("A", "B");
   panel.hidden = true;
   panel.dataset.scenePrewarm = "true";
   expect(retainScene(panel, scene(false), request.scope)).toBe(true);
@@ -87,23 +83,4 @@ it("侧栏名称变化后仍可复用目标窗格画面", () => {
   const request = retain();
   button.textContent = "新名称";
   expect(takeCachedScene(panel, request)?.buffer).toBe(buffer);
-});
-
-it("跨 Space 画面从不同 Space 和标签返回时复用", () => {
-  const request = retain();
-  expect(takeCachedScene(panel, { ...request, from: "C", fromTabId: "其他来源" })?.buffer).toBe(
-    buffer,
-  );
-});
-
-it("同 Space 已显示的标签从不同来源标签返回时复用完整表面", () => {
-  const request = handoff.request("B", "B");
-  expect(retainScene(panel, scene(), request.scope)).toBe(true);
-  panel.hidden = true;
-  expect(takeCachedScene(panel, { ...request, fromTabId: "另一个来源" })?.buffer).toBe(buffer);
-});
-
-it("跨 Space 保存的画面可以从同 Space 的其他标签复用", () => {
-  const request = retain();
-  expect(takeCachedScene(panel, { ...request, from: "B" })?.buffer).toBe(buffer);
 });

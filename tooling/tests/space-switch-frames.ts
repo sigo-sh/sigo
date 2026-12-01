@@ -115,3 +115,15 @@ export function classifyWorkbench(
 function distance(a: readonly number[], b: readonly number[]) {
   return Math.max(...a.map((v, i) => Math.abs(v - b[i]!)));
 }
+
+export function spaceRowHover(page: Page) {
+  return page.evaluate(() => {
+    const row = document.querySelector('[data-slot="space-row"]')!;
+    const c = document.createElement("canvas").getContext("2d")!;
+    c.fillStyle = getComputedStyle(document.querySelector(".workbench-shell")!).backgroundColor;
+    c.fillRect(0, 0, 1, 1);
+    c.fillStyle = getComputedStyle(row).getPropertyValue("--fill-hover");
+    c.fillRect(0, 0, 1, 1);
+    return Array.from(c.getImageData(0, 0, 1, 1).data).slice(0, 3);
+  });
+}

@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { SpaceSwitch, spaceSwitchMode } from "./space-switch.ts";
-import { spaceLink, workbenchLink, workbenchSearchSchema } from "./workbench-links.ts";
+import { workbenchLink, workbenchSearchSchema } from "./workbench-links.ts";
 
 export const SpaceSwitchContext = createContext<SpaceSwitch | undefined>(undefined);
 export const PreparingScene = createContext(false);
@@ -20,7 +20,6 @@ const noScene = () => undefined;
 interface SwitchOptions {
   scene: SpaceSwitch | undefined;
   environmentId: string;
-  coreId: string | undefined;
   selected: string | undefined;
   requested: string | undefined;
   invalid: boolean;
@@ -41,9 +40,8 @@ export function useScopedSwitch(scope: string | undefined, selected: string | un
 }
 
 export function useWorkbenchSwitch(options: SwitchOptions) {
-  const { scene, environmentId, coreId, selected, requested, invalid, spaces } = options;
+  const { scene, environmentId, selected, requested, invalid, spaces } = options;
   const router = useRouter();
-  const state = useSyncExternalStore(scene?.subscribe ?? noSubscribe, scene?.snapshot ?? noScene);
   useLayoutEffect(() => {
     const link = workbenchLink(environmentId);
     const location = router.parseLocation(router.history.location);
@@ -56,21 +54,12 @@ export function useWorkbenchSwitch(options: SwitchOptions) {
     if (scene && current?.displayed && spaces && !spaces.some((s) => s.id === current.displayed)) {
       scene.reset(available);
     }
-    if (invalid && scene && current?.request && scene.isCurrent(current.request)) {
-      scene.fail(current.request, "目标 Space 已删除，请重新选择或重试。");
-    }
     const displayed = scene?.snapshot().displayed;
-    const failed = scene?.snapshot().phase === "failed";
-    if (invalid || (failed && displayed !== requested && current?.request?.target === requested)) {
-      const restore =
-        !invalid && coreId && displayed && spaces?.some((s) => s.id === displayed)
-          ? spaceLink(environmentId, coreId, displayed)
-          : link;
-      void router.navigate({ ...restore, replace: true });
+    if (invalid && (!current || current.phase === "idle")) {
+      void router.navigate({ ...link, replace: true });
     } else if (scene && !displayed && available) {
       scene.reset(available);
     }
-  }, [scene, router, environmentId, coreId, selected, requested, invalid, spaces, state]);
+  }, [scene, router, environmentId, selected, requested, invalid, spaces]);
   useLayoutEffect(() => () => scene?.reset(), [scene]);
-  return { scene, displayed: state?.displayed ?? selected };
 }

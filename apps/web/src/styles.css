@@ -395,6 +395,7 @@
   background: var(--surface-ground);
 }
 .window-scene-slot[data-scene-role="target"] {
+  clip-path: inset(100%);
   z-index: 0;
   pointer-events: none;
 }

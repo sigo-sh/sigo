@@ -15,19 +15,24 @@ export function planSceneResources({
   preparing,
   windowPixels,
   switching,
+  bufferPixels = 0,
+  surfacePixels = 0,
 }: {
   limit: { bytes: number; panes: number };
   visible: PanelResources;
   preparing: PanelResources;
   windowPixels: number;
   switching: boolean;
+  bufferPixels?: number;
+  surfacePixels?: number;
 }) {
   const visibleBytes = visible.panes * PANE_STATE_BYTES + visible.pixels * 4;
   const preparingBytes = preparing.panes * PANE_STATE_BYTES + preparing.pixels * 4;
-  const surfaceBytes = switching ? windowPixels * 4 : 0;
-  // 已发布的冻结层和新尺寸层最多各一张；VT 捕获的旧根和新根各按一张预留。
-  const bufferBytes = surfaceBytes;
-  const transitionBytes = surfaceBytes * 2;
+  const rootPixels = switching ? windowPixels : 0;
+  // 当前冻结层和待发布缓冲各至少容纳整窗；VT 另捕获旧、新根。
+  const surfaceBytes = Math.max(surfacePixels, rootPixels) * 4;
+  const bufferBytes = Math.max(bufferPixels, rootPixels) * 4;
+  const transitionBytes = rootPixels * 8;
   const remainingBytes =
     limit.bytes - visibleBytes - preparingBytes - bufferBytes - surfaceBytes - transitionBytes;
   const remainingPanes = limit.panes - visible.panes - preparing.panes;
@@ -121,19 +126,18 @@ export function fitsSceneAllocation(
   extraPanes = 0,
 ) {
   const usage = scenePixelUsage(shell);
-  const pixels =
-    usage.visiblePixels +
-    usage.preparingPixels +
-    usage.retainedPixels +
-    extraPixels +
-    Math.max(usage.bufferPixels, windowPixels) +
-    Math.max(usage.surfacePixels, windowPixels) +
-    2 * windowPixels;
-  const streams = shell.querySelectorAll(".terminal-viewport").length + extraPanes;
-  return (
-    streams <= sceneWindowLimit.panes &&
-    pixels * 4 + streams * PANE_STATE_BYTES <= sceneWindowLimit.bytes
-  );
+  return planSceneResources({
+    limit: sceneWindowLimit,
+    visible: {
+      panes: shell.querySelectorAll(".terminal-viewport").length,
+      pixels: usage.visiblePixels + usage.retainedPixels + usage.preparingPixels,
+    },
+    preparing: { panes: extraPanes, pixels: extraPixels },
+    switching: windowPixels > 0,
+    windowPixels,
+    bufferPixels: usage.bufferPixels,
+    surfacePixels: usage.surfacePixels,
+  }).fits;
 }
 
 export const scenePrewarmSpent = "sigo:scene-prewarm-spent";

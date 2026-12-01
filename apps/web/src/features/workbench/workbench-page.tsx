@@ -4,6 +4,7 @@ import { Link, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import {
   use,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -73,7 +74,7 @@ import type { WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { Workspace } from "./workspace-layout.tsx";
-import { useDisplayedPosition } from "./workspace-position.ts";
+import { useDisplayedPosition, workspacePosition } from "./workspace-position.ts";
 
 const REFUSALS: Record<RemoteRefusal, string> = {
   not_in_account: "账号里没有这台电脑，或它已从账号解除。回到「我的电脑」看看。",
@@ -106,7 +107,10 @@ function useSelectedSpace(
   );
   const settled = layout.isSuccess && !layout.isFetching;
   const spaceIds = settled ? (layout.data.value?.spaces ?? []).map(({ id }) => id) : undefined;
-  return resolveSpaceSelection(requested, directory, spaceIds);
+  return {
+    ...resolveSpaceSelection(requested, directory, spaceIds),
+    layoutKnown: settled || layout.isError,
+  };
 }
 
 /**
@@ -168,19 +172,26 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const entered = useRef(false);
   const initialCore =
     initial && directory?.cores.find((core) => core.coreId === sceneLocation(initial).coreId);
+  const initialWorkspace =
+    initial?.kind === "workspace" &&
+    requestedSpace?.spaceId === initial.spaceId &&
+    requestedSpace.coreId === initial.coreId;
   const initialLive =
     initial?.kind === "terminal"
       ? initialCore?.terminals.some(
           (terminal) =>
             terminal.address === initial.reference.address && terminal.state !== "finished",
         )
-      : initial?.kind === "workspace" && initialCore && !resolved.invalid;
+      : initialWorkspace && initialCore && resolved.layoutKnown && !resolved.invalid;
   const initialPending = Boolean(
     initial &&
     !displayed &&
     (state.phase === "opening" ||
       state.phase === "failed" ||
-      (state.phase === "idle" && (environment.isPending || initialLive))),
+      (state.phase === "idle" &&
+        (environment.isPending ||
+          initialLive ||
+          (initialWorkspace && initialCore && !resolved.layoutKnown && !resolved.invalid)))),
   );
   useLayoutEffect(() => {
     if (!initial || !initialLive || entered.current || state.phase !== "idle" || displayed) return;
@@ -229,7 +240,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   );
   const activeScene = activeSlot === 0 ? first : second;
   const nextScene = activeSlot === 0 ? second : first;
-  const position = useDisplayedPosition();
+  const position = useDisplayedPosition(opening?.kind === "workspace" && !!opening.paneId);
   const sameCore =
     !initialPending &&
     opening?.kind === "workspace" &&
@@ -247,23 +258,43 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const pending = sameWorkspace || currentPanel ? undefined : candidateTarget;
   const coreIndex =
     directory?.cores.findIndex((core) => core.coreId === selectedSpace?.coreId) ?? -1;
-  const handoff = useWorkbenchSwitch({
+  useWorkbenchSwitch({
     scene: activeScene,
     environmentId,
-    coreId: selectedSpace?.coreId,
     selected: selectedSpace?.spaceId,
     requested: requestedSpace?.spaceId,
-    invalid: resolved.invalid,
+    invalid: resolved.invalid && state.phase === "idle",
     spaces: defaultLayouts[coreIndex]?.data?.value?.spaces,
   });
+  // 已挂载的工作区在收到窗口意图的同一任务内开始准备，省去一次仅用来转交请求的 React 提交。
+  const openInWorkspace = useEffectEvent(() => {
+    const state = windowScene.snapshot();
+    const ticket = state.request;
+    const target = ticket?.target;
+    const local = activeScene?.snapshot();
+    if (local?.phase === "preparing" && local.request?.window.ticket !== ticket)
+      activeScene?.reset(local.displayed);
+    if (
+      !activeScene ||
+      initialPending ||
+      current.page ||
+      state.phase !== "opening" ||
+      !ticket ||
+      target?.kind !== "workspace" ||
+      target.environmentId !== environmentId ||
+      target.coreId !== selectedSpace?.coreId ||
+      activeScene.snapshot().request?.window.ticket === ticket
+    )
+      return;
+    const position = workspacePosition();
+    if (target.paneId && position?.spaceId === target.spaceId && position.tabId === target.tabId)
+      return;
+    activeScene.openWindow(windowScene, ticket, target);
+  });
   useLayoutEffect(() => {
-    if (!sameWorkspace || !activeScene || !request || opening?.kind !== "workspace") return;
-    return activeScene.openWindow(windowScene, request, opening);
-  }, [activeScene, sameWorkspace, request, opening, windowScene]);
-  const displayedSpace =
-    selectedSpace && handoff.displayed
-      ? { ...selectedSpace, spaceId: handoff.displayed }
-      : selectedSpace;
+    openInWorkspace();
+    return windowScene.subscribe(() => openInWorkspace());
+  }, [activeScene, windowScene]);
   const isTrusted = data?.kind === "directory" || data?.kind === "devices";
   // 受信设备（经中继）在工作台各页都能看到「新设备已连接」；本机主人与桌面不经设备证明，不读这一项。
   const newDevices = useNewDevices(isTrusted && client.target.via === "relay");
@@ -280,7 +311,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     <WorkbenchSidebar
       directory={directory}
       current={current.reference}
-      selectedSpace={displayedSpace}
+      selectedSpace={selectedSpace}
       chrome={{
         noticeCount: client.target.via === "relay" ? webNoticeCount : deviceNotices,
         addPhone: localEnvironmentId !== undefined,
@@ -337,7 +368,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
                           spaceId: target.spaceId,
                         }
                       : undefined
-                    : displayedSpace
+                    : selectedSpace
                 }
                 leading={leading}
               />
@@ -378,7 +409,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   return (
     <SceneHintsContext value={hints}>
       <ScenePriority value={opening?.kind === "workspace" ? opening : priority}>
-        <SpaceSwitchContext value={local ? handoff.scene : undefined}>{shell}</SpaceSwitchContext>
+        <SpaceSwitchContext value={local ? activeScene : undefined}>{shell}</SpaceSwitchContext>
       </ScenePriority>
     </SceneHintsContext>
   );

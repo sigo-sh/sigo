@@ -14,8 +14,9 @@ interface InboxScene {
   href: string;
 }
 
-const test = base.extend<{ inbox: InboxScene }>({
-  inbox: async ({ page }, use) => {
+const test = base.extend<{ inbox: InboxScene; cold: boolean }>({
+  cold: [false, { option: true }],
+  inbox: async ({ page, cold }, use) => {
     test.skip(!process.env.SIGO_TEST_HC, "需要隔离的真实 hc");
     const root = mkdtempSync("/tmp/sigo-inbox-handoff-");
     const socket = join(root, "hc.sock");
@@ -27,6 +28,9 @@ const test = base.extend<{ inbox: InboxScene }>({
       core.report(ask, "b");
       local = await startLocalEnvironment({ root, coreSocket: socket });
       await local.signIn(page);
+      // 移动和移除用例在首个观察请求处设屏障，确保点击前目标未由空闲预热取得首屏。
+      if (cold)
+        await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
       await page.goto(local.href);
       const entry = page.locator(`[data-slot="inbox-row"][data-inbox-entry*='"${ask}"']`);
       await expect(entry).toBeVisible();
@@ -171,53 +175,56 @@ for (const first of ["首读", "推送"] as const) {
   });
 }
 
-for (const change of ["移动", "移除"] as const) {
-  test(`Inbox 等待目标窗格时${change}终端，迟到的轮询不覆盖新布局`, async ({ page, inbox }) => {
-    const { ask, shell, socket, entry, href } = inbox;
-    const layout = await holdLayout(page);
-    const observation = gate();
-    const observing = gate();
-    await page.route("**/api/observe/channel/update", async (route) => {
-      const body = route.request().postDataJSON();
-      if (body.kind === "open" && body.reference.address === ask) {
-        observing.resolve();
-        await observation.promise;
+test.describe("冷目标在画面到达前改变", () => {
+  test.use({ cold: true });
+  for (const change of ["移动", "移除"] as const) {
+    test(`Inbox 等待目标窗格时${change}终端，迟到的轮询不覆盖新布局`, async ({ page, inbox }) => {
+      const { ask, shell, socket, entry, href } = inbox;
+      const layout = await holdLayout(page);
+      const observation = gate();
+      const observing = gate();
+      await page.route("**/api/observe/channel/update", async (route) => {
+        const body = route.request().postDataJSON();
+        if (body.kind === "open" && body.reference.address === ask) {
+          observing.resolve();
+          await observation.promise;
+        }
+        await route.continue();
+      });
+      try {
+        await layout.intercepted;
+        await entry.click();
+        await observing.promise;
+        // 窗格已经开始观察，地址仍指向前台。外部客户端在画面完成前更新 core 的布局。
+        await expect(page).toHaveURL(href);
+        const source = space("source", "Source", shell);
+        const spaces = change === "移动" ? [source, space("moved", "Moved", ask)] : [source];
+        await writeSpaces(socket, spaces);
+        await expect(page.locator('[data-space-id="target"]')).toHaveCount(0);
+        const stale = page.waitForResponse(
+          (reply) => new URL(reply.url()).pathname === "/api/layout",
+        );
+        layout.release();
+        await stale;
+        observation.resolve();
+        if (change === "移动") {
+          await expect(page).toHaveURL(/space=moved/);
+          await expect(
+            page.getByRole("region", { name: "route-ask 终端" }).locator("textarea"),
+          ).toBeFocused();
+        } else {
+          await expect(page).toHaveURL(new RegExp(`/terminals/[^/]+/${ask}$`));
+          await expect(page.getByRole("heading", { name: "route-ask", exact: true })).toBeVisible();
+          await expect(
+            page.getByRole("region", { name: "终端画面" }).locator("textarea"),
+          ).toBeFocused();
+        }
+        await expect(page.locator('[data-space-id="target"]')).toHaveCount(0);
+      } finally {
+        layout.release();
+        observation.resolve();
+        await page.unrouteAll({ behavior: "wait" });
       }
-      await route.continue();
     });
-    try {
-      await layout.intercepted;
-      await entry.click();
-      await observing.promise;
-      // 窗格已经开始观察，地址仍指向前台。外部客户端在画面完成前更新 core 的布局。
-      await expect(page).toHaveURL(href);
-      const source = space("source", "Source", shell);
-      const spaces = change === "移动" ? [source, space("moved", "Moved", ask)] : [source];
-      await writeSpaces(socket, spaces);
-      await expect(page.locator('[data-space-id="target"]')).toHaveCount(0);
-      const stale = page.waitForResponse(
-        (reply) => new URL(reply.url()).pathname === "/api/layout",
-      );
-      layout.release();
-      await stale;
-      observation.resolve();
-      if (change === "移动") {
-        await expect(page).toHaveURL(/space=moved/);
-        await expect(
-          page.getByRole("region", { name: "route-ask 终端" }).locator("textarea"),
-        ).toBeFocused();
-      } else {
-        await expect(page).toHaveURL(new RegExp(`/terminals/[^/]+/${ask}$`));
-        await expect(page.getByRole("heading", { name: "route-ask", exact: true })).toBeVisible();
-        await expect(
-          page.getByRole("region", { name: "终端画面" }).locator("textarea"),
-        ).toBeFocused();
-      }
-      await expect(page.locator('[data-space-id="target"]')).toHaveCount(0);
-    } finally {
-      layout.release();
-      observation.resolve();
-      await page.unrouteAll({ behavior: "wait" });
-    }
-  });
-}
+  }
+});

@@ -25,15 +25,17 @@ function setPosition(next: WorkspacePosition | undefined) {
   position = next;
   for (const listener of listeners) listener();
 }
-function subscribe(listener: () => void) {
+export function subscribeWorkspacePosition(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 
-export function useDisplayedPosition() {
-  return useSyncExternalStore(subscribe, workspacePosition);
+const noPosition = () => undefined;
+
+export function useDisplayedPosition(needed: boolean) {
+  return useSyncExternalStore(subscribeWorkspacePosition, needed ? workspacePosition : noPosition);
 }
 
 /** 返回用户点击当时已显示的标签和焦点窗格。 */

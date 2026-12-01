@@ -303,6 +303,8 @@ export function ComputerSpaces({
             role="button"
             aria-pressed={current}
             data-slot="space-row"
+            data-environment-id={environmentId}
+            data-core-id={space.coreId}
             data-space-id={space.spaceId}
             {...hints?.entry({
               kind: "workspace",

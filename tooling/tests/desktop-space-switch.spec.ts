@@ -7,7 +7,7 @@ import { installApiProbe, takeControlFromOtherViewer } from "./api-probe.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { fourPaneRegions, fourPaneSpace } from "./four-pane-scene.ts";
-import { captureWorkbench, classifyWorkbench } from "./space-switch-frames.ts";
+import { captureWorkbench, classifyWorkbench, spaceRowHover } from "./space-switch-frames.ts";
 import { referenceFrame, watchSwitch, type Stamp } from "./space-switch-timing.ts";
 
 for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
@@ -58,17 +58,18 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
         expect(
           await page.evaluate(() => localStorage.getItem("sigo:debug:space-switch")),
         ).toBeNull();
-        // 这里刻意覆盖首帧尚未准备好的冷路径，默认预热由 scene-prewarm.spec.ts 单独验收。
-        await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
       }
+      // 首次访问必须真实准备目标；默认预热由 scene-prewarm.spec.ts 单独验收。
+      await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
       if (handoff) await page.addInitScript(watchSwitch);
       const api = sameSpace ? await installApiProbe(page) : undefined;
       await page.reload();
       const browser = await page.evaluate(() => navigator.userAgent);
-      const shown = page.locator(".workspace-tree:not([hidden]):not([inert])");
+      const front = page.locator('[data-scene-role="active"]');
+      const shown = front.locator(".workspace-tree:not([hidden]):not([inert])");
       const waitScene = async (name: string) => {
         await expect(
-          page.locator(
+          front.locator(
             sameSpace
               ? "[role=tab][aria-selected=true]"
               : ".workbench-tabs [data-slot=space-breadcrumb]",
@@ -101,15 +102,7 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
       const probeAll = async () =>
         Promise.all([core!.probe(), ...core!.extraAddresses.map((_, i) => core!.probeExtra!(i))]);
       const before = await probeAll();
-      const hover = await page.evaluate(() => {
-        const row = document.querySelector('[data-space-id="AAAA"]')!;
-        const c = document.createElement("canvas").getContext("2d")!;
-        c.fillStyle = getComputedStyle(document.querySelector(".workbench-shell")!).backgroundColor;
-        c.fillRect(0, 0, 1, 1);
-        c.fillStyle = getComputedStyle(row).getPropertyValue("--fill-hover");
-        c.fillRect(0, 0, 1, 1);
-        return Array.from(c.getImageData(0, 0, 1, 1).data).slice(0, 3);
-      });
+      const hover = await spaceRowHover(page);
       const regions = await fourPaneRegions(page, sameSpace ? "tab" : "space");
       // 与逐帧检查共用 Chromium 的合成器输出，避免截图改变 DPR 或使用不同的字形采样。
       const old = await referenceFrame(page);
@@ -152,7 +145,7 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
         await page.evaluate(() => (Reflect.get(window, "releaseHotReceipt") as () => void)());
       }
       await waitScene("BBBB").catch(async (e) => {
-        console.info("失败时的工作台", await page.locator(".workbench-panes").innerText());
+        console.info("失败时的工作台", await page.locator(".workbench-panes").allInnerTexts());
         throw e;
       });
       await expect
@@ -177,33 +170,30 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
       const scenes = samples.map((s) => [...new Set(Object.values(s.regions))].join("+"));
       expect(scenes).toContain("旧");
       expect(scenes).toContain("目标");
-      if (!handoff) expect(scenes.some((s) => s !== "旧" && s !== "目标")).toBe(true);
-      else {
-        expect(scenes.filter((s) => s !== "旧" && s !== "目标")).toEqual([]);
-        expect(scenes.slice(scenes.indexOf("目标")).every((s) => s === "目标")).toBe(true);
-        await expect
-          .poll(() => page.evaluate(() => !!document.activeElement?.closest(".terminal-viewport")))
-          .toBe(true);
-        await page.keyboard.type("z");
-        await expect
-          .poll(async () => (await probeAll()).map((p) => p.keys))
-          .toEqual(["", "", "", "", "7a", "", "", ""]);
-        writeFileSync(
-          join(out, "input.json"),
-          JSON.stringify(
-            {
-              after: await probeAll(),
-              focused: await page.evaluate(() =>
-                document.activeElement
-                  ?.closest('[data-slot="pane-card"]')
-                  ?.getAttribute("aria-label"),
-              ),
-            },
-            null,
-            2,
-          ),
-        );
-      }
+      expect(scenes.filter((s) => s !== "旧" && s !== "目标")).toEqual([]);
+      expect(scenes.slice(scenes.indexOf("目标")).every((s) => s === "目标")).toBe(true);
+      await expect
+        .poll(() => page.evaluate(() => !!document.activeElement?.closest(".terminal-viewport")))
+        .toBe(true);
+      await page.keyboard.type("z");
+      await expect
+        .poll(async () => (await probeAll()).map((p) => p.keys))
+        .toEqual(["", "", "", "", "7a", "", "", ""]);
+      writeFileSync(
+        join(out, "input.json"),
+        JSON.stringify(
+          {
+            after: await probeAll(),
+            focused: await page.evaluate(() =>
+              document.activeElement
+                ?.closest('[data-slot="pane-card"]')
+                ?.getAttribute("aria-label"),
+            ),
+          },
+          null,
+          2,
+        ),
+      );
       if (sameSpace && api) {
         // 初始 A 也可能已保存逆向表面；改变真实窗宽使其失效，才能覆盖冷准备中的取消。
         const beforeResize = await page.evaluate(() => innerWidth);

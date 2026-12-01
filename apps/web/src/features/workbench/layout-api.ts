@@ -192,7 +192,9 @@ export function useLayoutLive(
           return;
         }
         if (!response.ok || !response.body) throw new Error("Layout watch unavailable.");
-        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        const reader = response.body
+          .pipeThrough(new TextDecoderStream(), { signal: controller.signal })
+          .getReader();
         async function* chunks() {
           try {
             while (true) {

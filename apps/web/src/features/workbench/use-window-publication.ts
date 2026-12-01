@@ -126,7 +126,7 @@ export function useWindowPublication(
         const cached = !published && takeSlotScene(panel);
         if (cached) {
           for (const viewer of cached.authorities) bindSceneInput(viewer, ticket, scene);
-          surface = publishCanvas(cached.buffer, shell);
+          surface = publishCanvas(cached.buffer, shell, target);
           flushSync(() => scene.publish(ticket, publication));
           if (signal.aborted) return;
           sceneTiming(panel, "prewarm-hit");
@@ -153,7 +153,7 @@ export function useWindowPublication(
           return;
         }
         for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, scene);
-        surface = publishCanvas(prepared.buffer, shell);
+        surface = publishCanvas(prepared.buffer, shell, target);
         flushSync(() => scene.publish(ticket, publication));
         if (signal.aborted) return;
         published = true;

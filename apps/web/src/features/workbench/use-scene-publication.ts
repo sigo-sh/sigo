@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { rememberOutgoingScene, retainScene, takeCachedScene } from "./scene-cache.ts";
@@ -25,6 +25,35 @@ export function focusScene(panel: Element) {
   input?.focus({ preventScroll: true });
 }
 
+function navigatePublished(scene: SpaceSwitch, request: SceneRequest) {
+  const { ticket } = request.window;
+  if (ticket.target)
+    void ticket.intent
+      .navigate(ticket.target)
+      .catch(() => scene.fail(request, "没能记录工作台地址，请重试。"));
+}
+
+function mark(
+  request: SceneRequest,
+  phase: "published" | "live" | "interactive" | "scene-stage-requested",
+  cached = false,
+  at = performance.timeOrigin + performance.now(),
+) {
+  if (import.meta.env.VITE_SIGO_TEST_HOOKS === "1")
+    document.dispatchEvent(
+      new CustomEvent("sigo:test:scene-timing", {
+        detail: {
+          phase,
+          cached,
+          generation: request.generation,
+          target: request.target,
+          tabId: request.tabId,
+          at,
+        },
+      }),
+    );
+}
+
 /** 画完一组才放行。失败时保留最后发布的完整目标，直到下一次完整发布或工作台卸载。 */
 export function useScenePublication(
   panes: RefObject<HTMLElement | null>,
@@ -35,10 +64,76 @@ export function useScenePublication(
   displayedExpected: number,
   focused: string | undefined,
   layoutVersion: unknown,
+  canUseDisplayedLayout: () => boolean,
 ) {
   const trigger = useRef<Element | null>(null);
   const sourceCount = useEffectEvent(() => displayedExpected);
   const surface = useRef<HTMLCanvasElement | undefined>(undefined);
+  const staged = useRef<
+    { request: SceneRequest; panel: HTMLElement; prewarmed: boolean } | undefined
+  >(undefined);
+  const presentCached = useEffectEvent(
+    (scene: SpaceSwitch, request: SceneRequest, panel: HTMLElement) => {
+      const shell = panel.closest(".workbench-shell");
+      const cached = shell && takeCachedScene(panel, request);
+      if (!cached || !shell) return false;
+      for (const viewer of cached.authorities) bindSceneInput(viewer, request, scene);
+      const shown = scene.publish(request, cached.prewarmed, () => {
+        publishCanvas(cached.buffer, shell, request.window.ticket.target);
+        release(surface.current);
+        surface.current = cached.buffer;
+        staged.current = { request, panel, prewarmed: cached.prewarmed };
+        trigger.current = document.activeElement;
+      });
+      if (!shown) release(cached.buffer);
+      return shown;
+    },
+  );
+  // 同一输入任务内可能连续打开多个目标；等最终意图确定才消费表面，避免中间标签留下地址和画面。
+  const showReady = useEffectEvent(() => {
+    if (!scene) return;
+    const { request, tryCache } = scene.snapshot();
+    const target = request?.window.ticket.target;
+    if (
+      !tryCache ||
+      !request ||
+      target?.kind !== "workspace" ||
+      target.paneId ||
+      !request.tabId ||
+      !canUseDisplayedLayout()
+    )
+      return;
+    const panel = panes.current?.querySelector<HTMLElement>(
+      `.workspace-tree[hidden][data-scene-ready][data-scene-space="${CSS.escape(request.target)}"][data-scene-tab="${CSS.escape(request.tabId)}"]`,
+    );
+    if (!panel) return;
+    try {
+      presentCached(scene, request, panel);
+    } catch {
+      scene.fail(request, "无法显示目标 Space 的完整画面，请重试。");
+    }
+  });
+  useLayoutEffect(
+    () =>
+      scene?.subscribe(() => {
+        const { request, tryCache } = scene.snapshot();
+        if (request && tryCache)
+          queueMicrotask(() => {
+            if (scene.isCurrent(request) && request.window.scene.revalidate(request.window.ticket))
+              showReady();
+          });
+      }),
+    [scene],
+  );
+  useLayoutEffect(() => {
+    const shown = staged.current;
+    if (!shown || shown.request !== request || !scene || !scene.isCurrent(shown.request)) return;
+    staged.current = undefined;
+    navigatePublished(scene, shown.request);
+    if (focused) focusScene(shown.panel);
+    mark(shown.request, "published", true);
+    if (!shown.prewarmed) scene.allowControl(shown.request);
+  });
   useEffect(() => {
     const clear = () => {
       release(surface.current);
@@ -121,72 +216,22 @@ export function useScenePublication(
         : panes.current?.querySelector<HTMLElement>(
             `.workspace-tree[data-scene-space="${CSS.escape(ticket.target)}"][data-scene-tab="${CSS.escape(tabId)}"]`,
           );
-    const mark = (
-      phase: "published" | "live" | "interactive" | "scene-stage-requested",
-      cached = false,
-      at = performance.timeOrigin + performance.now(),
-    ) => {
-      if (import.meta.env.VITE_SIGO_TEST_HOOKS === "1")
-        document.dispatchEvent(
-          new CustomEvent("sigo:test:scene-timing", {
-            detail: {
-              phase,
-              cached,
-              generation: ticket.generation,
-              target: ticket.target,
-              tabId: ticket.tabId,
-              at,
-            },
-          }),
-        );
-    };
-    const navigate = () => {
-      const window = ticket.window;
-      if (window?.ticket.target)
-        void window.ticket.intent
-          .navigate(window.ticket.target)
-          .catch(() => handoff.fail(ticket, "没能记录工作台地址，请重试。"));
-    };
-    let sizingStarted: number | undefined;
     async function run() {
       if (handoff.snapshot().tryCache) {
         // 离开 React 提交栈，仍在本轮绘制前完成目标 DOM 和已准备的整窗表面交接。
         await Promise.resolve();
         if (!current()) return;
         const panel = panelForTarget();
-        const shell = panel?.closest(".workbench-shell");
-        const cached = panel && shell && takeCachedScene(panel, ticket);
-        if (cached && panel && shell) {
-          buffer = cached.buffer;
-          for (const viewer of cached.authorities) bindSceneInput(viewer, ticket, handoff);
-          let accepted = false;
-          const commitStarted = performance.now();
+        let shown = false;
+        if (panel)
           flushSync(() => {
-            accepted = handoff.publish(ticket, cached.prewarmed);
+            shown = presentCached(handoff, ticket, panel);
           });
-          sceneTiming(panel, "scene-react-commit", commitStarted);
-          if (!accepted || !current()) return;
-          try {
-            publishCanvas(buffer, shell, ticket.from);
-          } catch {
-            flushSync(() =>
-              handoff.failBeforeReveal(ticket, "无法显示目标 Space 的完整画面，请重试。"),
-            );
-            return;
-          }
-          release(surface.current);
-          surface.current = buffer;
-          buffer = undefined;
-          trigger.current = document.activeElement;
-          navigate();
-          mark("published", true);
-          if (focused) focusScene(panel);
-          if (!cached.prewarmed) flushSync(() => handoff.allowControl(ticket));
-        } else {
+        if (!shown && current()) {
           // 保存旧标签与准备目标并行，旧标签的 Worker 或内存不足都不能阻塞这次导航。
           if (panes.current)
             void rememberOutgoingScene(panes.current, ticket, sourceCount(), sampling.signal);
-          mark("scene-stage-requested");
+          mark(ticket, "scene-stage-requested");
           handoff.prepare(ticket);
         }
       }
@@ -220,9 +265,9 @@ export function useScenePublication(
         const prepared = await prepareScene(
           panel,
           expected,
-          published || phase === "sizing",
+          published,
           sampling.signal,
-          !!ticket.window,
+          !published,
         );
         if (!prepared) continue;
         buffer = prepared.buffer;
@@ -232,74 +277,41 @@ export function useScenePublication(
         }
         const show = () => {
           // 只有揭开首帧时补侧栏选中底，实时画面的缓冲供后续缓存。
-          const next = publishCanvas(prepared.buffer, shell, published ? undefined : ticket.from);
+          const next = publishCanvas(
+            prepared.buffer,
+            shell,
+            published ? undefined : ticket.window.ticket.target,
+          );
           release(surface.current);
           surface.current = next;
           buffer = undefined;
         };
         if (!published) {
           // CSS 始终保留捕获的旧根，直到 skip。ready 或调度迟到期间，真实 DOM、焦点和输入仍属于旧场景。
-          transition ??= document.startViewTransition({
-            types: ["space-handoff"],
-            update: () => {},
-          });
-          try {
+          if (!transition) {
+            transition = document.startViewTransition({
+              types: ["space-handoff"],
+              update: () => {},
+            });
             await transition.ready;
-          } catch (error) {
-            if (!current() || prepared.valid()) throw error;
-            transition.skipTransition();
-            await transition.finished;
-            transition = undefined;
-            release(buffer);
-            buffer = undefined;
-            continue;
+            if (!current()) return;
           }
-          if (!current()) return;
-          await nextPaint();
-          if (!current()) return;
-          await nextPaint();
-          if (!current() || handoff.snapshot().phase !== phase) return;
           if (!prepared.valid()) {
-            if (phase !== "sizing") {
-              transition.skipTransition();
-              await transition.finished;
-              transition = undefined;
-            }
             release(buffer);
             buffer = undefined;
             continue;
           }
-          if (!ticket.window && !prepared.matchesGrid()) {
-            // 整组已画好，旧根遮挡下只给目标尺寸权威前台身份。新几何重新取样后才能揭开。
-            release(buffer);
-            buffer = undefined;
-            for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, handoff);
-            sizingStarted = performance.now();
-            flushSync(() => handoff.beginSizing(ticket));
-            continue;
-          }
-          if (phase !== "sizing") {
-            for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, handoff);
-          }
+          for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, handoff);
           let accepted = false;
           const commitStarted = performance.now();
           flushSync(() => {
-            accepted = handoff.publish(ticket);
+            accepted = handoff.publish(ticket, false, show);
           });
           sceneTiming(panel, "scene-react-commit", commitStarted);
           if (!accepted || !current()) return;
-          try {
-            show();
-          } catch {
-            flushSync(() =>
-              handoff.failBeforeReveal(ticket, "无法显示目标 Space 的完整画面，请重试。"),
-            );
-            return;
-          }
           transition.skipTransition();
-          if (sizingStarted !== undefined) sceneTiming(panel, "scene-sizing", sizingStarted);
-          navigate();
-          mark("published");
+          navigatePublished(handoff, ticket);
+          mark(ticket, "published");
           if (focused) focusScene(panel);
           await transition.finished;
           transition = undefined;
@@ -334,13 +346,13 @@ export function useScenePublication(
             handoff.fail(ticket, "目标终端的输入权已变化，请重试。");
             return;
           }
-          mark("live", false, liveAt);
+          mark(ticket, "live", false, liveAt);
           for (const viewer of panes) viewer.sceneInput?.commit();
           if (!current()) return;
           if (!handoff.cacheEnabled || !retainScene(panel, prepared, ticket.scope))
             release(surface.current);
           surface.current = undefined;
-          mark("interactive");
+          mark(ticket, "interactive");
           handoff.finish(ticket);
           return;
         }

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { installApiProbe } from "./api-probe.ts";
 import { cleanUp, evidenceDir, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
-import { captureWorkbench, classifyWorkbench } from "./space-switch-frames.ts";
+import { captureWorkbench, classifyWorkbench, spaceRowHover } from "./space-switch-frames.ts";
 import { writeProbeSpaces } from "./space-switch-probe-layout.ts";
 import { referenceFrame, watchSwitch, type Stamp } from "./space-switch-timing.ts";
 
@@ -88,10 +88,15 @@ for (const phase of ["准备中", "待接管"]) {
           ["AAAA", "BBBB"].map(async (id) => {
             const box = await row(id).boundingBox();
             if (!box) throw Error("侧栏不可见");
-            return [id + "选中背景", { x: box.x + 115, y: box.y + 5, width: 10, height: 4 }];
+            return [
+              id === "BBBB" ? "目标侧栏背景" : "侧栏选中背景",
+              { x: box.x + 115, y: box.y + 5, width: 10, height: 4 },
+            ];
           }),
         ),
       );
+      const hover = await spaceRowHover(page);
+      const originalAddress = page.url();
       const old = await referenceFrame(page);
       const before = await probes();
       const keys = async () => (await probes()).map((p) => p.keys);
@@ -139,7 +144,8 @@ for (const phase of ["准备中", "待接管"]) {
       await expect(row(selected)).toHaveAttribute("aria-pressed", "true");
       // 给旧请求跨过恢复轮询和多个绘制周期，观察所有中间发布和真实 PTY。
       await page.waitForTimeout(800);
-      expect(new URL(page.url()).searchParams.get("space")).toBe(selected);
+      if (phase === "准备中") expect(page.url()).toBe(originalAddress);
+      else expect(new URL(page.url()).searchParams.get("space")).toBe(selected);
       const stages = await read();
       const frames = await stop();
       for (const [i, f] of frames.entries()) writeFileSync(join(out, `帧-${i}.png`), f.png);
@@ -169,7 +175,7 @@ for (const phase of ["准备中", "待接管"]) {
       await page.keyboard.type("R");
       await expect.poll(keys).toEqual([initial[0], initial[1] + "52", initial[2]]);
       const current = await referenceFrame(page);
-      const classify = classifyWorkbench(old, current, rowRegions, []);
+      const classify = classifyWorkbench(old, current, rowRegions, hover);
       const labels = frames.map((f) => ({ time: f.time, labels: classify(f.png) }));
       writeFileSync(join(out, "侧栏像素.json"), JSON.stringify(labels, null, 2));
       if (phase === "准备中")

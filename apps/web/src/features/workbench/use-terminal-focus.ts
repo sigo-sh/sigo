@@ -14,7 +14,6 @@ export interface TerminalFocusOptions {
   pane: PanePosition | undefined;
   viewing: boolean;
   visible: boolean;
-  focusInput: () => void;
 }
 
 export function useTerminalFocus(options: TerminalFocusOptions) {
@@ -22,7 +21,6 @@ export function useTerminalFocus(options: TerminalFocusOptions) {
   const focusHandlers = useDesktopFocus(reference, !viewportKey);
   const request = usePaneFocusRequest(reference, pane);
   const focusRequested = request !== undefined;
-  const focusInput = useEffectEvent(options.focusInput);
 
   // 直达和重连时，焦点仍在页面根上才交给视口；导航或快捷键已经指定的焦点继续保留。
   const focusStandalone = useEffectEvent(() => {
@@ -47,8 +45,7 @@ export function useTerminalFocus(options: TerminalFocusOptions) {
   // 主区请这个窗格拿焦点（新建出来的窗格、弹窗取消后交还）：聚焦终端视口，撤掉请求。
   useEffect(() => {
     if (!request || !viewing || !visible) return;
-    if (request.target) focusInput();
-    else viewport.current?.focus({ preventScroll: true });
+    viewport.current?.focus({ preventScroll: true });
     if (viewport.current?.contains(document.activeElement)) settlePaneFocus(request);
   }, [request, viewing, visible, viewport]);
 

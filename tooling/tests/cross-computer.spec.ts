@@ -1081,7 +1081,13 @@ test.describe("桌面汇总账号下的电脑", () => {
     const prepared = page.locator(
       '[data-scene-speculative] [data-scene-ready][data-scene-space="sp-beta"]',
     );
-    await expect(prepared).toHaveCount(1, { timeout: 20000 });
+    // 同一 Tab 另一个 Inbox 窗格也能在空闲期备好；只有所点窗格已是这份画面的焦点才算热命中。
+    const preparedTarget = prepared.filter({
+      has: page
+        .locator('[data-slot="pane-card"][data-focused="true"]')
+        .filter({ hasText: "beta-agent" }),
+    });
+    await expect(preparedTarget).toHaveCount(1, { timeout: 20000 });
     await expect(target).toHaveAttribute("data-unread", "true");
     const title = page
       .getByRole("region", { name: "标签栏" })
@@ -1109,7 +1115,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await page.locator('[data-slot="inbox-row"]').filter({ hasText: "alpha-agent" }).click();
     await expect(title).toContainText("alpha");
     await target.hover();
-    await expect(prepared).toHaveCount(1, { timeout: 20000 });
+    await expect(preparedTarget).toHaveCount(1, { timeout: 20000 });
     const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
     if (!id) throw new Error("隔离目标没有登记测试浏览器");
     expect(runDevices(remote.env, "revoke", id).code).toBe(0);
@@ -1513,11 +1519,29 @@ test.describe("桌面汇总账号下的电脑", () => {
 
     // 组头 `+`（SIGO-197 一步新建）：在那台电脑的 core 上直接建 Space、首个标签和 shell，主区换到它；
     // 名称按那台电脑上的主目录自动生成，随后双击面包屑改名为 gamma。
+    const previous = new Set(
+      (await readCoreLayout(remote.core.socket)).value.spaces.map(({ id }) => id),
+    );
     await create(tokyo).click();
-    await expect(window).toHaveURL((url) => isOtherComputer(url, localPath), { timeout: 20_000 });
-    await expect(window.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect
+      .poll(async () => (await readCoreLayout(remote.core.socket)).value.spaces.length)
+      .toBe(previous.size + 1);
+    const created = (await readCoreLayout(remote.core.socket)).value.spaces.find(
+      ({ id }) => !previous.has(id),
+    )!;
+    await expect(window).toHaveURL(
+      (url) => isOtherComputer(url, localPath) && url.searchParams.get("space") === created.id,
+      { timeout: 20_000 },
+    );
+    await expect(tokyo.locator(`[data-space-id="${created.id}"]`)).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(
+      window.locator(
+        `.window-scene-slot[data-scene-role="active"] .workspace-tree[data-scene-space="${created.id}"]:not([hidden])`,
+      ),
+    ).toBeVisible();
     await window.locator('[data-slot="space-breadcrumb"]').dblclick();
     await window.getByLabel("Space 名称").fill("gamma");
     await window.getByLabel("Space 名称").press("Enter");
@@ -1527,6 +1551,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     const remoteLayout = await readCoreLayout(remote.core.socket);
     const gamma = remoteLayout.value.spaces.find(({ name }) => name === "gamma");
     const gammaTerminal = gamma?.tabs[0]?.root.children[0]?.content?.terminal;
+    expect(gamma?.id).toBe(created.id);
     expect(gammaTerminal).toMatch(/^t\d+$/);
     expect(remote.core.terminals()).toContain(gammaTerminal);
     // 本机 core 没有 gamma。
