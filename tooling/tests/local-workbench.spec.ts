@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import { runCompanion, runSigo, skipLocalOnboarding } from "./companion-fixture.ts";
-import { captureScreen, cleanUp, startCore, type FixtureAgent } from "./core-fixture.ts";
+import { captureScreen, cleanUp, layoutRpc, startCore, type FixtureAgent } from "./core-fixture.ts";
+import { space } from "./workbench-route-fixture.ts";
 
 // SIGO-160：`sigo start` 在 127.0.0.1 上提供本机工作台（ADR-0014）。浏览器打开它打印的带一次性 token 的地址，
 // 不需要账号就以本机主人身份看到这台电脑的终端、Spaces 与 Inbox，首次输入即接管。
@@ -86,6 +87,16 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
 }) => {
   const root = mkdtempSync("/tmp/hb-local-");
   const core = await startCore(join(root, "core"), PROBE, undefined, hc ? {} : { agent: AGENT });
+  if (!hc)
+    await layoutRpc(core.socketPath, "doc.set", {
+      version: 0,
+      value: {
+        spaces: [
+          { id: "initial-space", name: "工作台", tabs: [] },
+          space("agent-space", "探针", "t7"),
+        ],
+      },
+    });
   const companion = runCompanion(companionEnv(root, "state", core.socketPath));
   try {
     const url = await printedUrl(companion);

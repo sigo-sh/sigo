@@ -15,7 +15,7 @@ async function open(local: LocalEnvironment, page: Page) {
   await local.signIn(page);
   await page.goto(local.href);
   await page.getByRole("link", { name: "viewport-probe" }).click();
-  await expect(page.locator("canvas")).toBeVisible();
+  await expect(page.getByRole("region", { name: "终端画面" }).locator("canvas")).toBeVisible();
 }
 
 test("单一滚动区域连续回看历史，新输出保留阅读位置，回到最新后恢复跟随", async ({ page }) => {

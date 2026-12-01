@@ -320,10 +320,10 @@ test("目标断开时显示连接状态；恢复后补读断线期间在目标�
   await local.signIn(page);
   await page.goto(local.href);
   await rowNamed(page, "远端").click();
-  await expect(rowNamed(page, "远端")).toBeVisible();
+  await expect(rowNamed(page, "远端")).toHaveAttribute("aria-pressed", "true");
   // 断线前先证明输入路径是通的：在窗格里键入的字节进到夹具终端。
-  const terminal = page.locator('[data-slot="pane-card"] [role="region"][aria-label="终端画面"]');
-  await expect(terminal).toBeVisible();
+  const terminal = page.getByRole("region", { name: "终端画面" });
+  await expect(terminal.locator("canvas")).toBeVisible();
   await terminal.press("Enter");
   await page.keyboard.type("x");
   await expect.poll(async () => (await core.probe()).keys, { timeout: 10_000 }).toContain("78");

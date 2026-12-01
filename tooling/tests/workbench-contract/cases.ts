@@ -18,6 +18,7 @@ import {
 import {
   applyInboxEvent,
   controlReceiptSchema,
+  HERDR_SEEN_LABEL,
   inboxEntryIdentity,
   inboxEventSchema,
   terminalDirectorySchema,
@@ -374,6 +375,12 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
         status: 200,
         body: { marked: true },
       });
+      const coreTerminal = await coreRpc(context.core.socketPath, "terminal.get", {
+        terminal: "t7",
+      });
+      expect(coreTerminal.result).toMatchObject({
+        labels: { [HERDR_SEEN_LABEL]: String(entry.turn) },
+      });
       await inboxUntil(stream, listed, (inbox) => inbox.entries.find(isProbe)?.mark.read === true);
       await stream.close();
     },
@@ -418,10 +425,13 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
   },
   {
     id: "layout-watch",
-    title: "布局推送：首帧快照、外部写入后新快照，断开后 core 订阅释放",
+    title: "布局推送：首帧快照、外部写入同步到两条流，复用 Inbox 的 core 布局订阅",
     async run({ setupClient: client, core, coreId, proofRequired }) {
       // 受信设备不带证明会被拒；本机主人由传输层证明身份，不带证明也照常进入。
       if (proofRequired) expect(await client.probe("/api/layout/watch", { coreId })).toBe(403);
+
+      // Inbox 持续用这条 core 布局订阅投影终端是否还在 Space 里。
+      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       // 同一个 core 开两条并发流：共享 hub 只应该有一条 core 订阅。
       const [firstStream, secondStream] = await Promise.all([
@@ -462,11 +472,11 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       expect(nextSecond.snapshot).toEqual(nextFirst.snapshot);
       expect(nextFirst.snapshot.value).toMatchObject({ futureLayout: { keep: true } });
 
-      // 关一条仍共用上游；两条都关才放开 core 订阅。
+      // 两条客户端流依次关闭，Inbox 的布局订阅继续工作。
       await firstStream.close();
       if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
       await secondStream.close();
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(0);
+      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       const missing = await client.request("/api/layout/watch", { coreId: "missing-core" });
       expect(missing.status).toBe(404);

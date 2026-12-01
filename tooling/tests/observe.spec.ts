@@ -121,7 +121,9 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
         })
         .toEqual({ pid: before.pid, keys: "72" });
     }
-    await expect(retained.locator("canvas")).toBeVisible();
+    await expect(
+      retained.getByRole("region", { name: "终端画面" }).locator("canvas"),
+    ).toBeVisible();
     await expect(retained.getByRole("alert")).toHaveCount(0);
     // AccessSession 按标签页保存：退出这一页不影响同一浏览器另一页的查看。
     await page.getByRole("link", { name: /账号与设备/ }).click();
@@ -193,7 +195,7 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
     expect(addressB).toBe("t7");
 
     await linkA.click();
-    await expect(page.locator("canvas")).toBeVisible();
+    await expect(page.getByRole("region", { name: "终端画面" }).locator("canvas")).toBeVisible();
     await expect.poll(screen).toContain("KEYS[61]");
     await page.goto(pathB.href);
     await expect.poll(screen).toContain("KEYS[62]");
@@ -308,7 +310,9 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
       await device.getByRole("link", { name: "control-probe" }).click();
     }
     for (const device of [page, other]) {
-      await expect(device.locator("canvas")).toBeVisible();
+      await expect(
+        device.getByRole("region", { name: "终端画面" }).locator("canvas"),
+      ).toBeVisible();
       await expect(device.locator('[data-slot="pane-grid"]')).toBeVisible();
     }
     const controlPath = "/api/terminal/control";

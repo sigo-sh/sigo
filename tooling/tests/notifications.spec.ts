@@ -88,6 +88,7 @@ test("请求缺少身份时提示核对，并提供仍有效的真实终端", as
         since: null,
         turn: 0,
         parent: null,
+        detached: true,
         cwd: null,
         request: null,
         createdAt: null,
