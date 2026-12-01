@@ -1,12 +1,14 @@
+import { mkdtempSync, rmSync } from "node:fs";
 // 真实 `hc machine` 目标上的 Space 经 Sigo 工作台接续（SIGO-200）。
 // 只在显式设置 SIGO_TEST_MACHINE_SOCKET（已配置机器目标的隔离 core socket）和 SIGO_TEST_MACHINE（hc machine 名）
 // 时运行；缺任一个变量就显式 skip 并写明原因。用隔离 core，不碰日常 core。
 // 远端目录默认是 /home/ubuntu（目标机是 Linux），需要别的落点时改这两个用例里的路径。
-import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { cleanUp, coreRpc, evidenceDir, layoutRpc } from "./core-fixture.ts";
+import { cleanUp, coreRpc, evidenceDir, layoutRpc, readProbe } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 const socket = process.env.SIGO_TEST_MACHINE_SOCKET;
@@ -365,5 +367,107 @@ test("真实 hc machine：远端仓库的检出查询和新建工作树都落在
     }
     await remoteExec(socketPath, machine, ["rm", "-rf", worktrees]);
     await remoteExec(socketPath, machine, ["rm", "-rf", repo]);
+  }
+});
+
+test("同机隔离的真实 hc machine 在同名布局之间交接选中项和首键", async ({ page }, info) => {
+  const { socketPath, machine } = requireEnvironment();
+  const machineRoot = process.env.SIGO_TEST_MACHINE_CWD;
+  test.skip(!machineRoot, "需要同机隔离 machine 的临时目录");
+  root = mkdtempSync("/tmp/sigo-machine-scene-");
+  const probe = fileURLToPath(
+    new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url),
+  );
+  const sockets = [join(root, "source.sock"), join(machineRoot!, "target.sock")];
+  for (const [index, monitor] of sockets.entries()) {
+    const on = index ? { on: machine } : {};
+    const cwd = index ? machineRoot! : root;
+    const terminal = (
+      await coreRpc(socketPath, "terminal.run", {
+        ...on,
+        cwd,
+        argv: ["python3", "-u", probe, monitor, "scene", String(index)],
+        no_notify: true,
+        no_parent: true,
+      })
+    ).result as { address: string };
+    const document = (await layoutRpc(socketPath, "doc.get", on)).result as { version: number };
+    const name = index ? "目标机器" : "来源机器";
+    expect(
+      (
+        await layoutRpc(socketPath, "doc.set", {
+          ...on,
+          version: document.version,
+          value: {
+            spaces: [
+              {
+                id: "same",
+                name,
+                folder: cwd,
+                tabs: [
+                  {
+                    id: "same-tab",
+                    name,
+                    root: {
+                      id: "same-pane",
+                      type: "block",
+                      content: { terminal: terminal.address.split("/").at(-1) },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        })
+      ).result,
+    ).toBeTruthy();
+  }
+  local = await startLocalEnvironment({ root, coreSocket: socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+  const source = rowNamed(page, "来源机器"),
+    target = rowNamed(page, "目标机器");
+  await expect(source).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("textbox", { name: "终端输入" })).toBeVisible();
+  const before = await readProbe(sockets[1]!);
+  const gate = Promise.withResolvers<void>();
+  const observing = Promise.withResolvers<void>();
+  await page.route("**/api/observe/channel/update", async (route) => {
+    if (route.request().postDataJSON().kind === "open") {
+      observing.resolve();
+      await gate.promise;
+    }
+    await route.continue();
+  });
+  try {
+    await target.click();
+    await observing.promise;
+    await expect(source).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("tab", { name: "来源机器" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page.getByText("正在打开…")).toBeVisible();
+    await page.keyboard.press("x");
+    expect((await readProbe(sockets[1]!)).grid).toEqual(before.grid);
+    gate.resolve();
+    await expect(target).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("tab", { name: "目标机器" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await page.keyboard.press("y");
+    await expect.poll(async () => (await readProbe(sockets[1]!)).keys).toBe("79");
+    const after = await readProbe(sockets[1]!);
+    expect(after.grid).not.toEqual(before.grid);
+    expect((await readProbe(sockets[0]!)).keys).toBe("");
+    await info.attach("机器 PTY", {
+      body: JSON.stringify({ before, after }),
+      contentType: "application/json",
+    });
+  } finally {
+    gate.resolve();
+    await page.unrouteAll({ behavior: "wait" });
   }
 });

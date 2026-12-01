@@ -36,10 +36,15 @@ interface SwitchOptions {
 }
 
 /** 两个固定槽交替晋级。相同授权路径和 core 的候选晋级时保留标签、Host 和缓存。 */
-export function useScopedSwitch(scope: string | undefined, selected: string | undefined) {
+export function useScopedSwitch(
+  scope: string | undefined,
+  selected: string | undefined,
+  local: boolean,
+) {
   const [mode] = useState(spaceSwitchMode);
   const create = () => {
-    const scene = mode && scope ? new SpaceSwitch(scope, mode === "canvas-hot") : undefined;
+    const scene =
+      mode && scope ? new SpaceSwitch(scope, local && mode === "canvas-hot", local) : undefined;
     scene?.reset(selected);
     return { scope, scene };
   };

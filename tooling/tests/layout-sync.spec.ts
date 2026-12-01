@@ -404,6 +404,12 @@ test("同机两个 core 里的同名 Space 各自打开自己的布局，一端�
   await expect(tabBar(page).getByRole("tab", { name: "B 标签" })).toBeVisible();
   await expect(tabBar(page).getByRole("tab", { name: "A 标签" })).toHaveCount(0);
 
+  const input = page.getByRole("textbox", { name: "终端输入" });
+  await expect(input).toBeFocused();
+  await page.keyboard.press("b");
+  await expect.poll(async () => (await coreB.probe()).keys).toBe("62");
+  expect((await coreA.probe()).keys).toBe("");
+
   // 另一个 core 的改名即时出现在自己的行上，当前停留的 core 和标签不变。
   const beforeB = await readDocument(coreB.socketPath);
   await writeDocument(
