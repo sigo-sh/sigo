@@ -34,14 +34,24 @@ export function useTerminalFocus(options: TerminalFocusOptions) {
   const terminalFocusRequested = useTerminalFocusRequest(reference) && !viewportKey;
   const focusStandalone = useEffectEvent(() => {
     const active = document.activeElement;
-    if (!terminalFocusRequested && active && active !== document.body) return;
-    viewport.current?.focus({ preventScroll: true });
+    const element = viewport.current;
+    if (!element || !element.clientWidth || !element.clientHeight) return false;
+    if (!terminalFocusRequested && active && active !== document.body) return true;
+    element.focus({ preventScroll: true });
+    if (!element.contains(document.activeElement)) return false;
     settleTerminalFocus(reference);
+    return true;
   });
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
   useEffect(() => {
-    if (!viewportKey && viewing && visible) focusStandalone();
-  }, [viewportKey, terminalFocusRequested, viewing, visible]);
+    const element = viewport.current;
+    if (viewportKey || !viewing || !visible || !element || focusStandalone()) return;
+    const observer = new ResizeObserver(() => {
+      if (focusStandalone()) observer.disconnect();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [viewport, viewportKey, terminalFocusRequested, viewing, visible]);
 
   // 主区请这个窗格拿焦点（新建出来的窗格、弹窗取消后交还）：聚焦终端视口，撤掉请求。
   useEffect(() => {
