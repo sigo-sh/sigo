@@ -7,7 +7,7 @@ import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
 import { computerSpaces, machineStatusText, spaceOrder } from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
-import { creationIdFor, useCreateSpace } from "./create-space.ts";
+import { creationIdFor, spaceCreationFailure, useCreateSpace } from "./create-space.ts";
 import { useFocusReturn } from "./focus-return.ts";
 import { useFocusedTerminal, useFocusedTerminalCwd } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
@@ -67,6 +67,7 @@ export function ComputerSpaces({
   const creating = useRef(false);
   // 同一次手势的 id 保留到成功：响应丢失后用户再点「＋」复用同一个 id，不会建第二个 Space/终端。
   const pendingId = useRef<string | undefined>(undefined);
+  const pendingUnknown = useRef(false);
   // 被拒后组头不再自己轮询；用户在这里重试时忘掉等待中的批准（被拒绝的那次），重新读这台电脑的目录、重新接入。
   async function retry() {
     if (client.target.via === "relay") clearWaitingApproval(client.target);
@@ -181,12 +182,19 @@ export function ComputerSpaces({
       {
         onSuccess: (created) => {
           pendingId.current = undefined;
+          pendingUnknown.current = false;
+          creating.current = false;
           if (created.paneId) requestPaneFocus(created.paneId);
           void navigate(spaceLink(environmentId, created.coreId, created.spaceId));
         },
-        onError: () => toast.error("没有建成 Space，请重试。"),
-        onSettled: () => {
-          creating.current = false;
+        onError: async (error) => {
+          try {
+            const failure = await spaceCreationFailure(error, pendingUnknown.current);
+            pendingUnknown.current = failure.uncertain;
+            toast.error(failure.message);
+          } finally {
+            creating.current = false;
+          }
         },
       },
     );

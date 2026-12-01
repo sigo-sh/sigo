@@ -38,7 +38,7 @@ import {
 } from "./command-palette.ts";
 import { computerSpaces } from "./computer-spaces.ts";
 import type { Computer } from "./computers.ts";
-import { useCreateSpace, creationIdFor } from "./create-space.ts";
+import { useCreateSpace, creationIdFor, spaceCreationFailure } from "./create-space.ts";
 import { focusedTerminalCwd, useFocusedTerminal } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
@@ -166,6 +166,7 @@ export function CommandPalette({
   const creating = useRef(false);
   // 同一次手势的 id 保留到成功：响应丢失后用户再点「＋」复用同一个 id，不会建第二个 Space/终端。
   const pendingId = useRef<string | undefined>(undefined);
+  const pendingUnknown = useRef(false);
   const workbench = useWorkbench();
   const navigate = useNavigate();
   const { forgetFocus, ownsFocus, restoreFocus } = useWorkbenchOverlays();
@@ -293,12 +294,19 @@ export function CommandPalette({
       {
         onSuccess: (created) => {
           pendingId.current = undefined;
+          pendingUnknown.current = false;
+          creating.current = false;
           if (created.paneId) requestPaneFocus(created.paneId);
           void navigate(spaceLink(environmentId, created.coreId, created.spaceId));
         },
-        onError: () => toast.error("没有建成 Space，请重试。"),
-        onSettled: () => {
-          creating.current = false;
+        onError: async (error) => {
+          try {
+            const failure = await spaceCreationFailure(error, pendingUnknown.current);
+            pendingUnknown.current = failure.uncertain;
+            toast.error(failure.message);
+          } finally {
+            creating.current = false;
+          }
         },
       },
     );

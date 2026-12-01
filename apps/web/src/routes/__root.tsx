@@ -16,6 +16,7 @@ import { devInstance, devLocalEnvironment } from "../features/environment/dev-in
 import { settingsParamSchema } from "../features/settings/settings-links.ts";
 import type { RouterContext } from "../router.tsx";
 import { MotionProvider } from "../ui/motion/index.ts";
+import { Toaster } from "../ui/sonner.tsx";
 
 import stylesUrl from "../styles.css?url";
 
@@ -84,6 +85,7 @@ function RootLayout() {
         <ClientOnly>
           <Outlet />
           <DevHud />
+          <Toaster containerAriaLabel="通知" />
         </ClientOnly>
       </MotionProvider>
     </QueryClientProvider>

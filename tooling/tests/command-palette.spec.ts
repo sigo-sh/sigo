@@ -682,3 +682,215 @@ test("桌面：用平台组合键打开命令面板并将焦点还给终端 @des
     }
   }
 });
+
+test("真实 core：新建 Space 的同源回复丢失后显示错误且不自动重发", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  test.setTimeout(90_000);
+  const root = mkdtempSync("/tmp/sigo-space-lost-reply-");
+  const socket = join(root, "hc.sock");
+  const { core, start, stop } = isolatedCore(root, socket);
+  let local: LocalEnvironment | undefined;
+  let started = false;
+  const output = process.env.SIGO_EVIDENCE_DIR ?? root;
+  mkdirSync(output, { recursive: true });
+  const records: {
+    path: string;
+    body: unknown;
+    status?: number;
+    receipt?: unknown;
+    injected: boolean;
+  }[] = [];
+  const list = () =>
+    (JSON.parse(core("ls", "--all", "--json")) as { terminals: { address: string }[] }).terminals
+      .map(({ address }) => address)
+      .sort();
+  const get = (address: string) =>
+    JSON.parse(core("get", address, "--json")) as { pid: number; state: string };
+  try {
+    const { shell } = start();
+    started = true;
+    await writeSpaces(socket, [space("sp-lost-reply", "原 Space", shell)]);
+    const before = {
+      addresses: list(),
+      shell: get(shell),
+      document: (await layoutRpc(socket, "doc.get")).result,
+    };
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
+    await page.goto(local.href);
+    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    const create = sidebar.getByRole("button", { name: "在这台机器新建 Space" });
+    await expect(create).toBeVisible();
+    let injected = false;
+    await page.route("**/api/layout/edit", async (route) => {
+      const raw = route.request().postData() ?? "";
+      const parsed = JSON.parse(raw) as { coreId?: unknown; version?: unknown; intent?: unknown };
+      const intent = parsed.intent;
+      const match =
+        !!intent &&
+        typeof intent === "object" &&
+        "kind" in intent &&
+        intent.kind === "create-terminal";
+      if (!match) return route.continue();
+      const record: (typeof records)[number] = {
+        path: "/api/layout/edit",
+        body: { coreId: parsed.coreId, version: parsed.version, intent },
+        injected: false,
+      };
+      records.push(record);
+      writeFileSync(join(output, "web-route-events.json"), JSON.stringify(records, null, 2));
+      if (injected) return route.fulfill({ status: 403, json: { error: "control_denied" } });
+      injected = true;
+      const response = await route.fetch();
+      record.status = response.status();
+      record.receipt = await response.json();
+      record.injected = true;
+      writeFileSync(join(output, "web-route-events.json"), JSON.stringify(records, null, 2));
+      // 服务端真实完成后，仅丢弃这条交付给页面的回复。
+      await route.abort("failed");
+    });
+    await create.click();
+    await expect.poll(() => records.filter((record) => record.injected).length).toBe(1);
+    // 在原产品断言前写证据，即使提示缺失也保留请求、服务端回执和真实 core 样本。
+    const afterAddresses = list();
+    const added = afterAddresses.filter((address) => !before.addresses.includes(address));
+    const after = {
+      addresses: afterAddresses,
+      added: added.map((address) => ({ address, ...get(address) })),
+      shell: get(shell),
+      document: (await layoutRpc(socket, "doc.get")).result,
+    };
+    writeFileSync(
+      join(output, "web-lost-reply-snapshot.json"),
+      JSON.stringify({ before, after, records }, null, 2),
+    );
+    expect(records[0]).toMatchObject({ status: 200, injected: true });
+    expect(added).toHaveLength(1);
+    expect(after.shell.pid).toBe(before.shell.pid);
+    await expect(page.getByText("无法确认是否已创建 Space，请先检查侧栏。")).toBeVisible();
+    await page.waitForTimeout(2_000);
+    expect(records).toHaveLength(1);
+    expect(list()).toEqual(afterAddresses);
+    if (!added[0]) throw new Error("新终端地址缺失");
+    expect(get(added[0]).pid).toBe(after.added[0]?.pid);
+    await page.locator("[data-sonner-toast]").getByRole("button", { name: "Close toast" }).click();
+    await create.click();
+    await expect.poll(() => records.length).toBe(2);
+    await expect(page.getByText("无法确认是否已创建 Space，请先检查侧栏。")).toBeVisible();
+    await expect(page.getByText("没有创建 Space：这台电脑没有允许创建终端。")).toHaveCount(0);
+    const firstIntent = (records[0]?.body as { intent: { id: string } }).intent;
+    const secondIntent = (records[1]?.body as { intent: { id: string } }).intent;
+    expect(secondIntent.id).toBe(firstIntent.id);
+    expect(list()).toEqual(afterAddresses);
+    expect(get(added[0]).pid).toBe(after.added[0]?.pid);
+    console.log("真实 core 丢回复样本", JSON.stringify({ before, after, records }));
+  } finally {
+    try {
+      await local?.dispose();
+    } finally {
+      try {
+        if (started) stop();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});
+
+test("本机页面：明确拒绝新建 Space 时提示未创建且不启动终端", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  const root = mkdtempSync("/tmp/sigo-space-denied-");
+  const socket = join(root, "hc.sock");
+  const { core, start, stop } = isolatedCore(root, socket);
+  let local: LocalEnvironment | undefined;
+  let started = false;
+  let release: (() => void) | undefined;
+  try {
+    const { shell } = start();
+    started = true;
+    await writeSpaces(socket, [space("sp-denied", "原 Space", shell)]);
+    const list = () =>
+      (JSON.parse(core("ls", "--all", "--json")) as { terminals: { address: string }[] }).terminals
+        .map(({ address }) => address)
+        .sort();
+    const before = list();
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
+    await page.goto(local.href);
+    let requests = 0;
+    await page.route("**/api/layout/edit", async (route) => {
+      const body = route.request().postData() ?? "";
+      if (!body.includes('"create-terminal"')) return route.continue();
+      requests += 1;
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await route.fulfill({ status: 403, json: { error: "control_denied" } });
+    });
+    await page
+      .getByRole("complementary", { name: "侧栏" })
+      .getByRole("button", { name: "在这台机器新建 Space" })
+      .click();
+    await expect.poll(() => requests).toBe(1);
+    await page.evaluate(() => {
+      const original = Response.prototype.clone;
+      Response.prototype.clone = function () {
+        const copy = original.call(this);
+        if (this.status === 403) {
+          const read = copy.json.bind(copy);
+          copy.json = async () => {
+            Reflect.set(window, "spaceFailureWaiting", true);
+            await new Promise<void>((resolve) =>
+              Reflect.set(window, "releaseSpaceFailure", resolve),
+            );
+            return read();
+          };
+        }
+        return copy;
+      };
+    });
+    release?.();
+    await expect
+      .poll(() => page.evaluate(() => Reflect.get(window, "spaceFailureWaiting")))
+      .toBe(true);
+    await page
+      .getByRole("complementary", { name: "侧栏" })
+      .getByRole("button", { name: "在这台机器新建 Space" })
+      .evaluate((button) => {
+        if (button instanceof HTMLButtonElement) button.click();
+      });
+    expect(requests).toBe(1);
+    await page
+      .getByRole("region", { name: "标签栏" })
+      .getByRole("button", { name: "新建终端" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "新建终端" });
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => {
+      const done: unknown = Reflect.get(window, "releaseSpaceFailure");
+      if (typeof done === "function") done();
+    });
+    await expect(page.getByText("没有创建 Space：这台电脑没有允许创建终端。")).toBeVisible();
+    await page.locator("[data-sonner-toast]").getByRole("button", { name: "Close toast" }).click();
+    await expect(dialog).toBeVisible();
+    expect(requests).toBe(1);
+    expect(list()).toEqual(before);
+  } finally {
+    release?.();
+    await page
+      .evaluate(() => {
+        const done: unknown = Reflect.get(window, "releaseSpaceFailure");
+        if (typeof done === "function") done();
+      })
+      .catch(() => undefined);
+    try {
+      await local?.dispose();
+    } finally {
+      try {
+        if (started) stop();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});

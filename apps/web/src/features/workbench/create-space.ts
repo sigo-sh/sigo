@@ -9,9 +9,29 @@ import {
 } from "@sigo/layout/contract";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
+import { z } from "zod";
 
 import { workbenchProof, type EnvironmentClient } from "../environment/environment-api.ts";
 import { layoutQuery, mergeLayoutView, type LayoutView } from "./layout-api.ts";
+
+const deniedCreation = z.object({ error: z.literal("control_denied") });
+
+/** 只有环境在启动前明确拒绝时，才断言 Space 没有创建。 */
+export async function spaceCreationFailure(
+  error: unknown,
+  previouslyUnknown = false,
+): Promise<{ message: string; uncertain: boolean }> {
+  if (!previouslyUnknown && error instanceof HTTPError && error.response.status === 403) {
+    try {
+      const body: unknown = await error.response.clone().json();
+      if (deniedCreation.safeParse(body).success)
+        return { message: "没有创建 Space：这台电脑没有允许创建终端。", uncertain: false };
+    } catch {
+      // 响应不可读取时无法确认是否是启动前的拒绝。
+    }
+  }
+  return { message: "无法确认是否已创建 Space，请先检查侧栏。", uncertain: true };
+}
 
 // 一步新建 Space（SIGO-197，MainCards 画板 F2/F3）：侧栏组头 `+` 和 ⌘K「新建 Space」不再先问名字，
 // 直接在这台电脑上建 Space、首个标签和一个登录 shell，建好后进入新 Space、焦点交给首个终端。
