@@ -1,20 +1,16 @@
 import type { LayoutDocument, LayoutNode } from "@sigo/layout/contract";
 import type { TerminalReference } from "@sigo/terminals/contract";
-import { useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, type MouseEvent } from "react";
+import type { MouseEvent } from "react";
 
-import { toast } from "../../ui/index.ts";
 import { computerClient } from "../environment/environment-api.ts";
 import { retryScreenPort } from "../environment/screen-channel.ts";
 import { environmentQuery } from "../environment/use-environment.ts";
-import { terminalLink } from "../terminals/terminal-links.ts";
 import { layoutQuery } from "../workbench/layout-api.ts";
 import { findPane } from "../workbench/layout-tree.tsx";
-import { requestPaneFocus, requestTerminalFocus } from "../workbench/pane-requests.ts";
-import { useWindowScene } from "../workbench/window-scene.ts";
+import { sceneLink, useWindowScene, type WindowSceneTarget } from "../workbench/window-scene.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
-import { spaceLink, workbenchSearchSchema } from "../workbench/workbench-links.ts";
 import { workspacePosition, type PanePosition } from "../workbench/workspace-position.ts";
 
 function matchesTerminal(node: LayoutNode | undefined, address: string) {
@@ -59,7 +55,7 @@ function locateTerminal(
 }
 
 /** 修饰键和中键保留链接的浏览器行为。 */
-export function opensHere(event: MouseEvent) {
+function opensHere(event: MouseEvent) {
   return !(
     event.defaultPrevented ||
     event.metaKey ||
@@ -70,97 +66,87 @@ export function opensHere(event: MouseEvent) {
   );
 }
 
-/** 普通点击沿共享布局打开；链接仍可用浏览器的新标签页或复制地址操作。 */
-export function useInboxNavigation() {
+/** 还没有快照时，请求与推送谁先给出布局就用谁；此意图取消不影响其他布局订阅。 */
+function firstLayout(
+  cache: QueryClient,
+  query: ReturnType<typeof layoutQuery>,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const key = hashKey(query.queryKey);
+  return new Promise<void>((resolve, reject) => {
+    const stop = () => fail(signal.reason);
+    const unsubscribe = cache.getQueryCache().subscribe(({ query: updated }) => {
+      if (updated.queryHash === key && cache.getQueryData(query.queryKey)) ready();
+    });
+    function cleanup() {
+      unsubscribe();
+      signal.removeEventListener("abort", stop);
+    }
+    function ready() {
+      cleanup();
+      resolve();
+    }
+    function fail(reason: unknown) {
+      cleanup();
+      reject(reason);
+    }
+    signal.addEventListener("abort", stop, { once: true });
+    void cache.fetchQuery(query).then(ready, fail);
+  });
+}
+
+/** 普通点击由窗口交接到目标场景；修饰键继续使用终端的独立链接。 */
+export function useInboxNavigation(destination: "layout" | "terminal" = "layout") {
   const router = useRouter();
   const workbench = useWorkbench();
   const cache = useQueryClient();
   const scene = useWindowScene();
-  const latest = useRef(0);
-  const paneFocus = useRef<
-    { pathname: string; coreId: string; spaceId: string; cancel: () => void } | undefined
-  >(undefined);
-  useEffect(() => {
-    const unsubscribe = router.history.subscribe(({ location }) => {
-      const focus = paneFocus.current;
-      if (!focus) return;
-      const search = workbenchSearchSchema.parse(router.parseLocation(location).search);
-      if (
-        location.pathname !== focus.pathname ||
-        search.core !== focus.coreId ||
-        search.space !== focus.spaceId
-      ) {
-        focus.cancel();
-        paneFocus.current = undefined;
-      }
-    });
-    return () => {
-      unsubscribe();
-      paneFocus.current?.cancel();
-      paneFocus.current = undefined;
-      latest.current += 1;
-    };
-  }, [router]);
 
-  return async (event: MouseEvent, reference: TerminalReference, onOpen: () => void) => {
+  return (event: MouseEvent, reference: TerminalReference, onOpen?: () => void) => {
     if (!opensHere(event)) return false;
     event.preventDefault();
-    paneFocus.current?.cancel();
-    paneFocus.current = undefined;
-    const sequence = ++latest.current;
-    const origin = router.history.location;
     const { environmentId, coreId, address } = reference;
     const visible = workspacePosition();
     const current =
       visible?.environmentId === environmentId && visible.coreId === coreId ? visible : undefined;
     const client = computerClient(workbench, environmentId);
     const query = layoutQuery(client, coreId);
-    const resolve = async (signal?: AbortSignal, retry = false) => {
-      if (retry) {
-        retryScreenPort(client);
-        const access = await cache.fetchQuery(
-          environmentQuery(client, workbench.host, "terminals"),
-        );
-        signal?.throwIfAborted();
-        if (access.kind !== "directory") throw new Error("目标电脑无法访问。");
-      }
-      if (!cache.getQueryData(query.queryKey)) await cache.fetchQuery(query);
-      signal?.throwIfAborted();
-      const layout = cache.getQueryData(query.queryKey);
-      if (!layout) throw new Error("没能读取终端所在的 Space。");
-      const pane = locateTerminal(layout.value, address, current);
-      return { reference, ...(pane && { pane }) };
-    };
-    const navigate = async ({ pane }: { pane?: PanePosition }) => {
-      if (pane) {
-        const link = spaceLink(environmentId, coreId, pane.spaceId);
-        const cancel = requestPaneFocus(pane.paneId, { environmentId, coreId, ...pane });
-        paneFocus.current = {
-          pathname: router.buildLocation(link).pathname,
-          coreId,
-          spaceId: pane.spaceId,
-          cancel,
-        };
-        await router.navigate(link);
-      } else {
-        requestTerminalFocus(reference);
-        await router.navigate(terminalLink(reference));
-      }
-      onOpen();
-    };
-    if (environmentId !== workbench.environmentId) {
-      return scene.open({ resolve, navigate });
+    let previous: { document: LayoutDocument | null; target: WindowSceneTarget } | undefined;
+    function latestTarget(): WindowSceneTarget {
+      const snapshot = cache.getQueryData(query.queryKey);
+      if (!snapshot) throw new Error("没能读取终端所在的 Space。");
+      // 投影未变时复用上次定位，准备期间不在每一帧遍历所有 Space。
+      if (previous?.document === snapshot.value) return previous.target;
+      const pane = locateTerminal(snapshot.value, address, current);
+      const target: WindowSceneTarget = pane
+        ? { kind: "workspace", environmentId, coreId, ...pane }
+        : { kind: "terminal", reference };
+      previous = { document: snapshot.value, target };
+      return target;
     }
-    scene.cancel();
-    try {
-      const target = await resolve();
-      if (latest.current !== sequence || router.history.location !== origin) return false;
-      await navigate(target);
-    } catch {
-      if (latest.current === sequence && router.history.location === origin)
-        toast.error("没能读取终端所在的 Space，请重试。");
-      return false;
+    const resolveTarget = (signal: AbortSignal) => {
+      if (destination === "terminal") return { kind: "terminal", reference } as const;
+      if (cache.getQueryData(query.queryKey)) return latestTarget();
+      return firstLayout(cache, query, signal).then(() => {
+        signal.throwIfAborted();
+        return latestTarget();
+      });
+    };
+    async function retryTarget(signal: AbortSignal) {
+      retryScreenPort(client);
+      const access = await cache.fetchQuery(environmentQuery(client, workbench.host, "terminals"));
+      signal.throwIfAborted();
+      if (access.kind !== "directory") throw new Error("目标电脑无法访问。");
+      return resolveTarget(signal);
     }
-    return true;
+    return scene.open({
+      resolve: (signal, retry) => (retry ? retryTarget(signal) : resolveTarget(signal)),
+      ...(destination === "layout" && { revalidate: latestTarget }),
+      async navigate(target) {
+        await router.navigate(sceneLink(target));
+        onOpen?.();
+      },
+    });
   };
 }

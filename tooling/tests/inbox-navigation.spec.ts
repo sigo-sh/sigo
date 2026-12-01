@@ -1,0 +1,182 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
+
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { isolatedCore, space, writeSpaces } from "./workbench-route-fixture.ts";
+
+interface InboxScene {
+  socket: string;
+  ask: string;
+  shell: string;
+  entry: Locator;
+  href: string;
+}
+
+const test = base.extend<{ inbox: InboxScene }>({
+  inbox: async ({ page }, use) => {
+    test.skip(!process.env.SIGO_TEST_HC, "需要隔离的真实 hc");
+    const root = mkdtempSync("/tmp/sigo-inbox-handoff-");
+    const socket = join(root, "hc.sock");
+    const core = isolatedCore(root, socket);
+    let local: LocalEnvironment | undefined;
+    try {
+      const { ask, shell } = core.start();
+      await writeSpaces(socket, [space("source", "Source", shell), space("target", "Target", ask)]);
+      core.report(ask, "b");
+      local = await startLocalEnvironment({ root, coreSocket: socket });
+      await local.signIn(page);
+      await page.goto(local.href);
+      const entry = page.locator(`[data-slot="inbox-row"][data-inbox-entry*='"${ask}"']`);
+      await expect(entry).toBeVisible();
+      await expect(page.locator('[data-slot="layout-live"]')).toHaveAttribute("data-live", "true");
+      await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
+      await use({ socket, ask, shell, entry, href: local.href });
+    } finally {
+      try {
+        await local?.dispose();
+      } finally {
+        try {
+          core.stop();
+        } finally {
+          rmSync(root, { recursive: true, force: true });
+        }
+      }
+    }
+  },
+});
+
+function gate() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** 让真实的读取到达 Companion，取到响应后才扣住浏览器的交付。 */
+async function holdLayout(page: Page) {
+  const intercepted = gate();
+  const release = gate();
+  await page.route("**/api/layout", async (route) => {
+    const response = await route.fetch();
+    intercepted.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  return { intercepted: intercepted.promise, release: release.resolve };
+}
+
+test("Inbox 已有快照时在轮询挂起期间完成交接，修饰键仍可打开独立页", async ({ page, inbox }) => {
+  const { ask, entry, href } = inbox;
+  const popup = page.context().waitForEvent("page");
+  await entry.click({ modifiers: ["ControlOrMeta"] });
+  const other = await popup;
+  try {
+    await expect(other).toHaveURL(new RegExp(`/terminals/[^/]+/${ask}$`));
+    await expect(other.getByRole("heading", { name: "route-ask", exact: true })).toBeVisible();
+    await expect(page).toHaveURL(href);
+  } finally {
+    await other.close();
+  }
+  const reading = await holdLayout(page);
+  try {
+    await reading.intercepted;
+    await entry.click();
+    await expect(page).toHaveURL(/space=target/);
+    await expect(
+      page.getByRole("region", { name: "route-ask 终端" }).locator("textarea"),
+    ).toBeFocused();
+  } finally {
+    reading.release();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+});
+
+for (const first of ["首读", "推送"] as const) {
+  test(`Inbox 首次布局尚未返回时立即反馈，${first}先到就交接`, async ({ page, inbox }) => {
+    const { ask, shell, entry } = inbox;
+    const url = await entry.getAttribute("href");
+    if (!url) throw new Error("缺少 Inbox 的终端链接");
+    const source = url.replace(new RegExp(`/${ask}$`), `/${shell}`);
+    const reading = await holdLayout(page);
+    const watch = gate();
+    await page.route("**/api/layout/watch", async (route) => {
+      await watch.promise;
+      await route.continue();
+    });
+    try {
+      await page.goto(new URL(source, page.url()).href);
+      await expect(page.getByRole("heading", { name: "route-shell", exact: true })).toBeVisible();
+      await reading.intercepted;
+      const opening = page.getByRole("status").filter({ hasText: "正在打开" });
+      await expect(opening).toHaveCount(0);
+      await entry.click();
+      await expect(opening).toBeVisible();
+      await expect(page.getByRole("heading", { name: "route-shell", exact: true })).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe(source);
+      if (first === "首读") reading.release();
+      else watch.resolve();
+      await expect(page).toHaveURL(/space=target/);
+      await expect(
+        page.getByRole("region", { name: "route-ask 终端" }).locator("textarea"),
+      ).toBeFocused();
+    } finally {
+      reading.release();
+      watch.resolve();
+      await page.unrouteAll({ behavior: "wait" });
+    }
+  });
+}
+
+for (const change of ["移动", "移除"] as const) {
+  test(`Inbox 等待目标窗格时${change}终端，迟到的轮询不覆盖新布局`, async ({ page, inbox }) => {
+    const { ask, shell, socket, entry, href } = inbox;
+    const layout = await holdLayout(page);
+    const observation = gate();
+    const observing = gate();
+    await page.route("**/api/observe/channel/update", async (route) => {
+      const body = route.request().postDataJSON();
+      if (body.kind === "open" && body.reference.address === ask) {
+        observing.resolve();
+        await observation.promise;
+      }
+      await route.continue();
+    });
+    try {
+      await layout.intercepted;
+      await entry.click();
+      await observing.promise;
+      // 窗格已经开始观察，地址仍指向前台。外部客户端在画面完成前更新 core 的布局。
+      await expect(page).toHaveURL(href);
+      const source = space("source", "Source", shell);
+      const spaces = change === "移动" ? [source, space("moved", "Moved", ask)] : [source];
+      await writeSpaces(socket, spaces);
+      await expect(page.locator('[data-space-id="target"]')).toHaveCount(0);
+      const stale = page.waitForResponse(
+        (reply) => new URL(reply.url()).pathname === "/api/layout",
+      );
+      layout.release();
+      await stale;
+      observation.resolve();
+      if (change === "移动") {
+        await expect(page).toHaveURL(/space=moved/);
+        await expect(
+          page.getByRole("region", { name: "route-ask 终端" }).locator("textarea"),
+        ).toBeFocused();
+      } else {
+        await expect(page).toHaveURL(new RegExp(`/terminals/[^/]+/${ask}$`));
+        await expect(page.getByRole("heading", { name: "route-ask", exact: true })).toBeVisible();
+        await expect(
+          page.getByRole("region", { name: "终端画面" }).locator("textarea"),
+        ).toBeFocused();
+      }
+      await expect(page.locator('[data-space-id="target"]')).toHaveCount(0);
+    } finally {
+      layout.release();
+      observation.resolve();
+      await page.unrouteAll({ behavior: "wait" });
+    }
+  });
+}
