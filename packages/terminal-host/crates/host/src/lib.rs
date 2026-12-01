@@ -39,6 +39,7 @@ pub struct HostInfo {
     pub version: String,
     /// 原生回调和请求实现的端口契约，须和加载器一致。
     pub protocol: u32,
+    pub legacy_editing: bool,
     pub ghostty: GhosttyInfo,
     /// 只读搜索扩展的锁定身份。
     pub search_extension_sha256: String,
@@ -51,6 +52,7 @@ pub fn host_info() -> HostInfo {
     HostInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         protocol: 2,
+        legacy_editing: true,
         search_extension_sha256: vt::SEARCH_EXTENSION_SHA256.to_owned(),
         ghostty: GhosttyInfo {
             version: vt::GHOSTTY_VERSION.to_owned(),
@@ -128,7 +130,16 @@ impl ScreenDiffer {
     #[napi]
     pub fn encode_key(&mut self, event: input::KeyEvent) -> Buffer {
         input::key(&event)
-            .map(|key| self.inner.encode_key(&key))
+            .map(|key| match input::LegacyEdit::parse(&event) {
+                Some(edit) if self.inner.legacy_editing_available() => {
+                    if key.action == vt::KeyAction::Release {
+                        Vec::new()
+                    } else {
+                        edit.bytes().to_vec()
+                    }
+                }
+                _ => self.inner.encode_key(&key),
+            })
             .unwrap_or_default()
             .into()
     }
@@ -285,11 +296,9 @@ impl Observation {
         let Some(key) = input::key(&event) else {
             return self.control.refuse(seq);
         };
-        let bytes = core::lock(&self.session).encode_key(&key);
-        match bytes {
-            Some(bytes) => self.control.key_input(seq, &bytes, key.action, key.code),
-            None => self.control.refuse(seq),
-        }
+        let mut session = core::lock(&self.session);
+        self.control
+            .key_input(seq, key, input::LegacyEdit::parse(&event), &mut session);
     }
 
     /// 写一次鼠标上报（SIGO-186），规则同 [`Observation::key`]。

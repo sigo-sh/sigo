@@ -18,6 +18,7 @@ export const TERMINAL_HOST_PROTOCOL = 2 as const;
 /** Host 自报的版本：Host 自己与链接进来的 Ghostty。 */
 export interface TerminalHostInfo {
   readonly version: string;
+  readonly legacyEditing?: boolean | undefined;
   readonly searchExtensionSha256?: string | undefined;
   readonly ghostty: {
     readonly version: string;
@@ -29,6 +30,7 @@ export interface TerminalHostInfo {
 
 export const terminalHostInfoSchema: z.ZodType<TerminalHostInfo> = z.object({
   version: z.string().min(1),
+  legacyEditing: z.boolean().optional(),
   searchExtensionSha256: z
     .string()
     .regex(/^[0-9a-f]{64}$/)
@@ -127,7 +129,19 @@ export interface TerminalKeyEvent {
   readonly mods: number;
   readonly text?: string | undefined;
   readonly unshifted?: number | undefined;
+  readonly legacyEdit?: TerminalLegacyEdit | undefined;
 }
+
+const terminalLegacyEdits = [
+  "word-left",
+  "word-right",
+  "delete-word",
+  "line-start",
+  "line-end",
+  "delete-line",
+] as const;
+export type TerminalLegacyEdit = (typeof terminalLegacyEdits)[number];
+const terminalLegacyEditSchema: z.ZodType<TerminalLegacyEdit> = z.enum(terminalLegacyEdits);
 
 /**
  * 一次鼠标事件（语义化，SIGO-186）：位置是相对网格左上角的 CSS 像素，连同渲染端当时的格子尺寸
@@ -237,6 +251,7 @@ export const terminalKeyEventSchema: z.ZodType<TerminalKeyEvent> = z.object({
     .max(MAX_KEY_TEXT * 2)
     .optional(),
   unshifted: z.number().int().min(1).max(0x10ffff).optional(),
+  legacyEdit: terminalLegacyEditSchema.optional(),
 });
 
 export const terminalMouseEventSchema: z.ZodType<TerminalMouseEvent> = z.object({
@@ -434,6 +449,7 @@ export const terminalEndReasonSchema: z.ZodEnum<{
  */
 export type TerminalHostMessage =
   | { readonly kind: "guarded-paste-ready"; readonly id: string }
+  | { readonly kind: "legacy-edit-ready"; readonly id: string }
   | {
       readonly kind: "search-ready";
       readonly id: string;
@@ -483,6 +499,7 @@ export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discr
   "kind",
   [
     z.object({ kind: z.literal("guarded-paste-ready"), id: subscriptionId }),
+    z.object({ kind: z.literal("legacy-edit-ready"), id: subscriptionId }),
     z.object({
       kind: z.literal("search-ready"),
       id: subscriptionId,

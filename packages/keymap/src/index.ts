@@ -2,6 +2,7 @@ import { desktopDefaultChords, type DesktopPlatform, type ShortcutId } from "./d
 import { desktopLayoutCharacter } from "./key-character.ts";
 
 export { desktopLayoutCharacter } from "./key-character.ts";
+export { isTerminalEditShortcut, TERMINAL_EDIT_SHORTCUTS } from "./desktop-defaults.ts";
 
 export { SHORTCUT_ACTIONS, shortcutScopeLabel } from "./action-presentation.ts";
 export {
@@ -20,6 +21,8 @@ export {
   shortcutOverrideSchema,
   shortcutOverridesSchema,
   shortcutTriggerSchema,
+  terminalOptionModeSchema,
+  type TerminalOptionMode,
   type BindingScope,
   type KeyboardPlatform,
   type KeyboardPreferences,

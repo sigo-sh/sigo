@@ -1759,6 +1759,32 @@
       "status": "implemented",
       "fixture": "manual:verify-web",
       "deviations": []
+    },
+    {
+      "board": "TerminalOptionSettings",
+      "state": {
+        "state": "native|leftAlt|rightAlt|bothAlt|limited|limitedWithSavedSide"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/settings/option-settings.tsx#OptionSettings"
+      },
+      "status": "partial",
+      "fixture": "manual:verify-desktop",
+      "deviations": []
+    },
+    {
+      "board": "TerminalOptionSettings",
+      "state": {
+        "state": "native|leftAlt|rightAlt|bothAlt|limited|limitedWithSavedSide"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/settings/option-settings.tsx#OptionSettings"
+      },
+      "status": "partial",
+      "fixture": "manual:verify-web",
+      "deviations": []
     }
   ]
 }

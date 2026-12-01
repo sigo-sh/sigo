@@ -145,7 +145,8 @@ export class HostInput {
       ? this.#subscription.key(event.key)
       : this.#subscription.mouse(event.mouse);
     this.#inputs.set(seq, { value, trace });
-    if (event.key) this.#echo?.key(event.key, seq);
+    if (event.key?.legacyEdit) this.#echo?.interrupt(seq);
+    else if (event.key) this.#echo?.key(event.key, seq);
     else if (event.mouse.action === "press") this.#echo?.interrupt(seq);
     this.sent++;
   }

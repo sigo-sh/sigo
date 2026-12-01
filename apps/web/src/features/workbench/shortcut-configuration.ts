@@ -3,8 +3,10 @@ import {
   desktopShortcutBindings,
   isAppleKeyboard,
   isShortcutId,
+  isTerminalEditShortcut,
   resolveShortcutBindings,
   SHORTCUT_ACTIONS,
+  TERMINAL_EDIT_SHORTCUTS,
   shortcutChordLabel,
   shortcutTriggerLabel,
   webKeyboardHost,
@@ -49,8 +51,12 @@ export function createShortcutConfiguration(
     layout,
   } satisfies ShortcutBindingEnvironment;
   const supported = new Set<ShortcutId>(desktop ? nativeDefaults : webDefaults);
+  if (environment.platform === "macos") {
+    for (const id of TERMINAL_EDIT_SHORTCUTS) supported.add(id);
+  }
   for (const id of actions) supported.add(id);
-  const hasDefault = (id: ShortcutId) => !desktop || nativeDefaults.has(id);
+  const hasDefault = (id: ShortcutId) =>
+    !desktop || nativeDefaults.has(id) || isTerminalEditShortcut(id);
   const resolve = (entries: readonly ShortcutOverride[]) =>
     resolveShortcutBindings(environment, supported, entries, hasDefault);
   const effective = resolve(overrides);
@@ -62,6 +68,8 @@ export function createShortcutConfiguration(
       .filter(({ origin }) => origin === "user")
       .map(({ trigger }) => shortcutTriggerLabel(trigger, apple));
     if (!active.some(({ origin }) => origin === "default")) return custom;
+    if (isTerminalEditShortcut(id))
+      return [...desktopShortcutBindings(id, "macos", true), ...custom];
     if (desktop && platform !== "other") {
       if (!confirmed.has(id) && custom.length > 0) return custom;
       return [...desktopShortcutBindings(id, platform, confirmed.has(id)), ...custom];

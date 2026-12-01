@@ -4,6 +4,7 @@ import {
   keyboardPreferencesSchema,
   matchEffectiveShortcut,
   resolveShortcutBindings,
+  TERMINAL_EDIT_SHORTCUTS,
   type ShortcutBindingEnvironment,
   type ShortcutOverride,
   type ShortcutPress,
@@ -34,6 +35,27 @@ const key: ShortcutPress = {
   metaKey: true,
   shiftKey: false,
 };
+
+test.each(["desktop", "web"] as const)("%s 的编辑动作仅在终端匹配并可解除", (host) => {
+  const environment = { ...desktop, host };
+  const effective = resolveShortcutBindings(environment, TERMINAL_EDIT_SHORTCUTS, []);
+  const optionLeft = { ...key, key: "ArrowLeft", code: "ArrowLeft", altKey: true, metaKey: false };
+  expect(matchEffectiveShortcut(effective, environment, "terminal", optionLeft, () => true)).toBe(
+    "word-left",
+  );
+  expect(
+    matchEffectiveShortcut(effective, environment, "workbench", optionLeft, () => true),
+  ).toBeUndefined();
+  expect(
+    matchEffectiveShortcut(effective, environment, "terminal", optionLeft, () => false),
+  ).toBeUndefined();
+  const unbound = resolveShortcutBindings(environment, TERMINAL_EDIT_SHORTCUTS, [
+    { action: "word-left", scope: "terminal", kind: "unbound" },
+  ]);
+  expect(
+    matchEffectiveShortcut(unbound, environment, "terminal", optionLeft, () => true),
+  ).toBeUndefined();
+});
 
 test("字符和位置只在有共同作用域且布局重叠时停用，布局改变后保留原配置", () => {
   const before = { ...desktop, layout: new Map([["KeyY", "y"]]) };

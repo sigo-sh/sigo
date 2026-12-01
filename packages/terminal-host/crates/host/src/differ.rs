@@ -321,6 +321,10 @@ impl Differ {
         self.keys.encode(&self.terminal, input)
     }
 
+    pub fn legacy_editing_available(&self) -> bool {
+        self.terminal.kitty_keyboard_flags() == Some(0)
+    }
+
     /// 按终端此刻的鼠标上报模式与格式编码一次鼠标事件；程序没开上报时为空（SIGO-186）。
     pub fn encode_mouse(&mut self, input: &MouseInput) -> Vec<u8> {
         self.mouse.encode(&self.terminal, input)

@@ -20,6 +20,23 @@ export interface TerminalKeyEvent {
   readonly mods: number;
   readonly text?: string;
   readonly unshifted?: number;
+  /** 仅在 Host 最终写入时仍处于传统模式才应用。 */
+  readonly legacyEdit?: TerminalLegacyEdit;
+}
+
+export type TerminalLegacyEdit =
+  | "word-left"
+  | "word-right"
+  | "delete-word"
+  | "line-start"
+  | "line-end"
+  | "delete-line";
+
+export type TerminalOptionMode = "native" | "leftAlt" | "rightAlt" | "bothAlt";
+
+export interface TerminalOptionKey {
+  readonly text: string;
+  readonly unshifted: number;
 }
 
 /**
@@ -186,6 +203,13 @@ export interface TerminalViewOptions {
   shouldHandleKey?: (event: KeyboardEvent) => boolean;
   /** 宿主明确交给终端的单次按下。连发和松开仍以视图持有的按键为准。 */
   allowHostKey?: (event: KeyboardEvent) => boolean;
+  /** 已由应用绑定解析确认的终端编辑动作。视图按当前镜像模式决定是否附给原始键。 */
+  legacyEdit?: (event: KeyboardEvent) => TerminalLegacyEdit | undefined;
+  optionMode?: () => TerminalOptionMode;
+  /** 宿主能够确认的当前布局字符；未知时保留浏览器产字。 */
+  optionKey?: (event: KeyboardEvent) => TerminalOptionKey | undefined;
+  /** 来自同一输入焦点内的真实修饰键按下、松开。 */
+  optionSideObserved?: (side: "left" | "right") => void;
   /**
    * 屏幕镜像（终端 Host 的差分帧驱动，SIGO-179）：视图不解析 VT，终端状态只读镜像；镜像内容变了由调用方调
    * {@link TerminalView.refresh}。按键与鼠标发语义化事件，由 Host 按终端此刻的模式编码（SIGO-186）。

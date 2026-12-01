@@ -36,7 +36,17 @@ type PreferencesFields = {
   platform: KeyboardPlatform;
   autoCopy: boolean;
   bindings: ShortcutOverride[];
+  optionMode?: TerminalOptionMode | undefined;
 };
+const terminalOptionModes = {
+  native: "native",
+  leftAlt: "leftAlt",
+  rightAlt: "rightAlt",
+  bothAlt: "bothAlt",
+} as const;
+export const terminalOptionModeSchema: z.ZodEnum<typeof terminalOptionModes> =
+  z.enum(terminalOptionModes);
+export type TerminalOptionMode = z.infer<typeof terminalOptionModeSchema>;
 export type KeyboardPreferences = PreferencesFields &
   (
     | { host: "web"; terminalExit?: (typeof WEB_TERMINAL_EXIT_CANDIDATES)[number] | undefined }
@@ -101,6 +111,7 @@ const preferencesFields = {
   platform: keyboardPlatformSchema,
   autoCopy: z.boolean(),
   bindings: shortcutOverridesSchema,
+  optionMode: terminalOptionModeSchema.optional(),
 };
 
 export const keyboardPreferencesSchema: z.ZodType<KeyboardPreferences> = z.discriminatedUnion(

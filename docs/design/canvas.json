@@ -372,6 +372,13 @@
       "w": 720,
       "x": 1440,
       "y": 7951
+    },
+    "TerminalOptionSettings.dc.html": {
+      "h": 306,
+      "title": "Desktop · 终端 Option 设置",
+      "w": 720,
+      "x": 6080,
+      "y": 12800
     }
   },
   "createdOnFiles": {
@@ -506,7 +513,8 @@
     "TerminalViewport.dc.html",
     "TerminalKeyboardAccess.dc.html",
     "TerminalSearch.dc.html",
-    "DeskKeyboardSettings.dc.html"
+    "DeskKeyboardSettings.dc.html",
+    "TerminalOptionSettings.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"

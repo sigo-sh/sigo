@@ -13,7 +13,12 @@ import {
   triggerFromDefault,
   type ShortcutPress,
 } from "./binding-trigger.ts";
-import { DESKTOP_DEFAULTS, desktopDefaultChords, type ShortcutId } from "./desktop-defaults.ts";
+import {
+  DESKTOP_DEFAULTS,
+  desktopDefaultChords,
+  isTerminalEditShortcut,
+  type ShortcutId,
+} from "./desktop-defaults.ts";
 import {
   DESKTOP_TERMINAL_EXIT,
   matchesTerminalExit,
@@ -75,6 +80,7 @@ export function shortcutBindingScopes(
   environment: ShortcutBindingEnvironment,
 ): readonly BindingScope[] {
   if (isFixedShortcut(action, environment)) return [];
+  if (isTerminalEditShortcut(action) && environment.platform !== "macos") return [];
   const scope = DESKTOP_DEFAULTS[action][0];
   if (scope === "search" || scope === "pane-entry") return [];
   if (scope === "terminal" || environment.host === "web") return ["terminal"];
@@ -99,7 +105,7 @@ function defaultBindings(action: ShortcutId, environment: ShortcutBindingEnviron
   )
     return [];
   const chords =
-    host === "desktop" && platform !== "other"
+    (host === "desktop" || isTerminalEditShortcut(action)) && platform !== "other"
       ? desktopDefaultChords(action, platform)
       : [webShortcutChord(action, apple)];
   const scope = defaultScope(action, environment);
@@ -301,7 +307,11 @@ function matchesBinding(
   environment: ShortcutBindingEnvironment,
   press: ShortcutPress,
 ) {
-  if (environment.host === "web" && binding.origin === "default")
+  if (
+    environment.host === "web" &&
+    binding.origin === "default" &&
+    !isTerminalEditShortcut(binding.action)
+  )
     return (
       matchWebShortcut(
         press,

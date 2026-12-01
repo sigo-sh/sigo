@@ -83,6 +83,31 @@ describe("附加内容（SIGO-193）", () => {
 });
 
 describe("在端口上订阅终端", () => {
+  it("旧订阅只收原始键，通告传统编辑能力后同一订阅才收到映射意图", async () => {
+    const { port1, port2 } = channel();
+    const requests: { kind: string; id: string; event?: unknown }[] = [];
+    port2.on("message", (data: (typeof requests)[number]) => requests.push(data));
+    const subscription = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      {
+        frame: () => undefined,
+        end: () => undefined,
+      },
+    );
+    await until(() => requests.length === 1);
+    const raw = { action: "press", code: "ArrowLeft", mods: 4 } as const;
+    const edit = { ...raw, legacyEdit: "word-left" } as const;
+    subscription.key(edit);
+    await until(() => requests.length === 2);
+    expect(requests[1]?.event).toEqual(raw);
+    port2.postMessage({ kind: "legacy-edit-ready", id: requests[0]?.id });
+    await until(() => subscription.legacyEditingSupported?.() === true);
+    subscription.key(edit);
+    await until(() => requests.length === 3);
+    expect(requests[2]?.event).toEqual(edit);
+  });
+
   // 一份手写的 v1 尺寸帧：版本 1、类型 3、3×2。
   const sizeFrame = new Uint8Array([1, 3, 3, 0, 2, 0, 0, 0]).buffer;
 

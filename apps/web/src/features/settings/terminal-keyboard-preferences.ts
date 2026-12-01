@@ -5,6 +5,7 @@ import {
   WEB_TERMINAL_EXIT_CANDIDATES,
   type KeyboardPreferences,
   type ShortcutOverride,
+  type TerminalOptionMode,
   type WebTerminalExit,
 } from "@sigo/keymap";
 import { useSyncExternalStore } from "react";
@@ -122,7 +123,9 @@ function write(preferences: KeyboardPreferences, stored: StoredPreferences): boo
     const checked = keyboardPreferencesSchema.parse(preferences);
     const { bindings, version: _version, ...fields } = checked;
     const next = JSON.stringify(
-      bindings.length > 0 || (stored.status === "ready" && stored.value.version === 3)
+      bindings.length > 0 ||
+        checked.optionMode !== undefined ||
+        (stored.status === "ready" && stored.value.version === 3)
         ? checked
         : previousPreferencesSchema.parse({ ...fields, version: 2 }),
     );
@@ -147,6 +150,7 @@ export function saveTerminalKeyboardCalibration(exit: WebTerminalExit): boolean 
       terminalExit: exit,
       autoCopy: autoCopyEnabled(stored),
       bindings: [...overrides(stored)],
+      ...optionFields(stored),
     },
     stored,
   );
@@ -158,6 +162,28 @@ export function readTerminalAutoCopy(host: Host): boolean {
 
 export function useTerminalAutoCopy(host: Host): boolean {
   return useSyncExternalStore(subscribeKeyboardPreferences, () => readTerminalAutoCopy(host));
+}
+
+function optionFields(stored: StoredPreferences): Pick<KeyboardPreferences, "optionMode"> {
+  if (
+    stored.status !== "ready" ||
+    stored.value.version !== 3 ||
+    stored.value.optionMode === undefined
+  )
+    return {};
+  return { optionMode: stored.value.optionMode };
+}
+
+export function readTerminalOptionMode(host: Host): TerminalOptionMode {
+  return optionFields(read(host)).optionMode ?? "native";
+}
+
+export function useTerminalOptionMode(host: Host): TerminalOptionMode {
+  return useSyncExternalStore(subscribeKeyboardPreferences, () => readTerminalOptionMode(host));
+}
+
+export function saveTerminalOptionMode(host: Host, optionMode: TerminalOptionMode) {
+  return updatePreferences(host, (current) => ({ ...current, optionMode }));
 }
 
 function overrides(stored: StoredPreferences): readonly ShortcutOverride[] {
@@ -190,6 +216,7 @@ function updatePreferences(
     platform,
     autoCopy: autoCopyEnabled(stored),
     bindings: [...overrides(stored)],
+    ...optionFields(stored),
   };
   const current =
     host === "web"

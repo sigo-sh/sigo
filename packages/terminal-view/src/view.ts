@@ -93,6 +93,12 @@ class View implements TerminalView {
       {
         shouldHandleKey: options.shouldHandleKey,
         allowHostKey: options.allowHostKey,
+        legacyEdit: options.legacyEdit,
+        legacyEditingAvailable: () =>
+          !this.#terminal.screenModesPending && this.#terminal.kittyKeyboardFlags === 0,
+        optionMode: options.optionMode,
+        optionKey: options.optionKey,
+        optionSideObserved: options.optionSideObserved,
         bracketedPaste: () =>
           this.#terminal.screenModesPending ? undefined : this.#terminal.hasBracketedPaste(),
         reportsAllKeys: () => ((this.#terminal.kittyKeyboardFlags ?? 0) & 8) !== 0,

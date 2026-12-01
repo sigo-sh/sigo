@@ -1,4 +1,4 @@
-import type { TerminalKeyEvent } from "../view-api.ts";
+import type { TerminalKeyEvent, TerminalOptionKey } from "../view-api.ts";
 
 // 非组合按键 → 语义化按键，交给终端 Host 编码（SIGO-186，ADR-0013）。
 
@@ -123,7 +123,7 @@ const KEY_BY_CODE: Readonly<Record<string, number>> = {
 
 const MODS = { shift: 1, ctrl: 2, alt: 4, super: 8 } as const;
 
-function modsOf(event: KeyboardEvent): number {
+export function shortcutMods(event: KeyboardEvent): number {
   let mods = 0;
   if (event.shiftKey) mods |= MODS.shift;
   if (event.ctrlKey) mods |= MODS.ctrl;
@@ -153,8 +153,8 @@ function isHostKey(event: KeyboardEvent): boolean {
 const SEMANTIC_MODS = { capsLock: 16, numLock: 32 } as const;
 
 export function terminalKeyMods(event: KeyboardEvent, textChord: boolean): number {
-  let mods = modsOf(event);
-  // Shift 也可能参与 AltGr 产字。保留产字用的修饰会令部分 kitty 模式只发组合键。
+  let mods = shortcutMods(event);
+  // Shift 也可能参与 AltGr 或原生 Option 产字。清掉产字用的修饰，让 Host 继续编码文字。
   if (textChord) mods &= ~(MODS.shift | MODS.ctrl | MODS.alt);
   if (event.getModifierState("CapsLock")) mods |= SEMANTIC_MODS.capsLock;
   if (event.getModifierState("NumLock")) mods |= SEMANTIC_MODS.numLock;
@@ -165,11 +165,26 @@ export function isStandaloneModifier(code: string): boolean {
   return /^(?:Shift|Control|Alt)(?:Left|Right)$/.test(code);
 }
 
-/** 浏览器可能把 AltGr 暴露成 Ctrl+Alt；有实际文字时保留字形，不把合成修饰当作程序组合键。 */
+/** AltGr 或可疑 Ctrl+Alt 产生的可打印字符总是保留为文本。 */
 export function isTerminalTextChord(event: KeyboardEvent): boolean {
-  if (event.metaKey || !(event.getModifierState("AltGraph") || (event.ctrlKey && event.altKey)))
-    return false;
-  const codepoint = singleCodepoint(event.key);
+  if (event.metaKey) return false;
+  if (!(event.getModifierState("AltGraph") || (event.ctrlKey && event.altKey))) return false;
+  return isPrintableCharacter(event.key);
+}
+
+export function isNativeOptionText(event: KeyboardEvent): boolean {
+  return (
+    navigator.platform.startsWith("Mac") &&
+    event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.getModifierState("AltGraph") &&
+    isPrintableCharacter(event.key)
+  );
+}
+
+function isPrintableCharacter(key: string): boolean {
+  const codepoint = singleCodepoint(key);
   return codepoint !== undefined && codepoint >= 32 && (codepoint < 127 || codepoint > 159);
 }
 
@@ -202,13 +217,16 @@ export function keyEventOf(
   action: "press" | "repeat",
   allowHostKey: boolean,
   textChord: boolean,
+  optionKey?: TerminalOptionKey,
 ): TerminalKeyEvent | null {
+  if (event.key === "Dead" || event.key === "Process") return null;
   if (!allowHostKey && isHostKey(event)) return null;
   const code = event.code || "Unidentified";
   const mods = terminalKeyMods(event, textChord);
   if (event.getModifierState("AltGraph") && !textChord) return null;
+  if (optionKey) return { action, code, mods, ...optionKey };
   let text: string | undefined;
-  if (textChord || isPrintable(event)) text = event.key;
+  if (textChord || isPrintable(event) || isNativeOptionText(event)) text = event.key;
   else if (KEY_BY_CODE[code] === undefined) return null;
   else if (event.key.length === 1 && event.key.charCodeAt(0) < 128) text = event.key;
   const unshifted = textChord

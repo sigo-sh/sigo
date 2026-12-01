@@ -47,7 +47,8 @@ function fakeHost(guardedPaste = false) {
           guardedPaste: (seq: number, bytes: Uint8Array, takeId: number, bracketed: boolean) =>
             calls.push(["guarded-paste", seq, new TextDecoder().decode(bytes), takeId, bracketed]),
         }),
-        key: (seq, event) => calls.push(["key", seq, event.code]),
+        key: (seq, event) =>
+          calls.push(event.legacyEdit ? ["key-edit", seq, event] : ["key", seq, event.code]),
         mouse: (seq) => calls.push(["mouse", seq]),
         resize: () => calls.push("resize"),
         focus: () => calls.push("focus"),
@@ -102,6 +103,42 @@ async function until(check: () => boolean) {
 }
 
 describe("远程 Host 通道（SIGO-189）", () => {
+  it("远程 Host 转发编辑能力通知，原始键及编辑意图经过租约队列后一起送达", async () => {
+    const { host, subscriptions } = fakeHost();
+    let held = false;
+    const remote = serveRemoteTerminalHost(
+      { ...host, info: { ...info, legacyEditing: true } },
+      { authorizeInput: () => held },
+    );
+    const down = downstream(remote.body);
+    try {
+      remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1" }]);
+      await until(() => down.messages.length === 2);
+      expect(down.messages[1]).toEqual({ kind: "legacy-edit-ready", id });
+      const event = {
+        action: "press",
+        code: "ArrowLeft",
+        mods: 4,
+        legacyEdit: "word-left",
+      } as const;
+      remote.deliver([
+        { kind: "take", id, cols: 90, rows: 20, takeId: 41 },
+        { kind: "key", id, seq: 1, event },
+      ]);
+      expect(subscriptions[0]?.calls).toEqual([]);
+      held = true;
+      remote.deliver([{ kind: "input", id, seq: 2, data: "Yg==" }]);
+      await until(() => subscriptions[0]?.calls.length === 3);
+      expect(subscriptions[0]?.calls).toEqual([
+        ["take", 90, 20, 41],
+        ["key-edit", 1, event],
+        ["input", 2, "b"],
+      ]);
+    } finally {
+      remote.close();
+    }
+  });
+
   it("只在原生 Host 支持时通告粘贴，并按租约队列顺序拼接粘贴与后续按键", async () => {
     const { host, subscriptions } = fakeHost(true);
     let held = false;

@@ -16,6 +16,42 @@ pub struct KeyEvent {
     pub text: Option<String>,
     /// 不按 Shift 时这个键的码点；省略时 Host 按美式布局补。
     pub unshifted: Option<u32>,
+    pub legacy_edit: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum LegacyEdit {
+    WordLeft,
+    WordRight,
+    DeleteWord,
+    LineStart,
+    LineEnd,
+    DeleteLine,
+}
+
+impl LegacyEdit {
+    pub fn parse(event: &KeyEvent) -> Option<Self> {
+        Some(match event.legacy_edit.as_deref()? {
+            "word-left" => Self::WordLeft,
+            "word-right" => Self::WordRight,
+            "delete-word" => Self::DeleteWord,
+            "line-start" => Self::LineStart,
+            "line-end" => Self::LineEnd,
+            "delete-line" => Self::DeleteLine,
+            _ => return None,
+        })
+    }
+
+    pub fn bytes(self) -> &'static [u8] {
+        match self {
+            Self::WordLeft => b"\x1bb",
+            Self::WordRight => b"\x1bf",
+            Self::DeleteWord => b"\x17",
+            Self::LineStart => b"\x01",
+            Self::LineEnd => b"\x05",
+            Self::DeleteLine => b"\x15",
+        }
+    }
 }
 
 /// 一次鼠标事件：`action` = press | release | motion；`button` = left | middle | right | wheelUp | wheelDown，

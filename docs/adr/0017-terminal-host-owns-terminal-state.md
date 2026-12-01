@@ -92,7 +92,7 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 
 **请求**（SIGO-186 追加到端口 v1，v2 沿用）：`{kind:"key", id, seq, event}` 与 `{kind:"mouse", id, seq, event}`，与 `input` 共用 `seq` 与 `written` / `unsent` 结果。按键事件 `{action:"press"|"repeat"|"release", code, mods, text?, unshifted?}`：`code` 是 W3C `KeyboardEvent.code`，`mods` 按位或（shift 1、ctrl 2、alt 4、super 8、capsLock 16、numLock 32，同 libghostty-vt `GhosttyMods`），`text` 是这次按键产生的文字，`unshifted` 是不按 Shift 的码点（省略时 Host 按美式布局补）。鼠标事件 `{action:"press"|"release"|"motion", button?, mods, x, y, cellWidth, cellHeight}`：位置是相对网格左上角的 CSS 像素，`button` 为 `left|middle|right|wheelUp|wheelDown`，不按键的移动省略。
 
-- **按 Host 那份 VT 此刻的模式编码**：每次编码前 `ghostty_key_encoder_setopt_from_terminal` / `ghostty_mouse_encoder_setopt_from_terminal`，应用光标、小键盘、kitty 键盘协议、modifyOtherKeys、鼠标上报模式与格式都跟随程序；编码在订阅的 Session 锁里做，写 core 在 Control 锁里做，两把锁不嵌套。Host 的 VT 吃的是同一条 observe 流，与 core 自己的 VT 模式一致（core 只应答查询，不编码按键）。
+- **按 Host 那份 VT 此刻的模式编码**：每次编码前 `ghostty_key_encoder_setopt_from_terminal` / `ghostty_mouse_encoder_setopt_from_terminal`。按键排队时保留语义事件和接管代次，处理 Live 写入或 attach 回复时先锁 Session，再锁 Control，并用当前 VT 编码后写入。可选 `legacyEdit` 是六种传统编辑动作之一。原生 Host 声明 `legacyEditing` 时，此订阅通过 `legacy-edit-ready` 通告，客户端收到后才发送该可选字段。只有活动模式已确认且 kitty 标志为零才发送对应编辑输入，其他模式编码原始按键。已按编辑输入发送的 press 在增强模式中不产生 repeat 或孤立 release。Host 的 VT 读取同一条 observe 流，core 自己应答查询。
 - **macOS Option 当 Alt**：编码器 `MACOS_OPTION_AS_ALT = true`，渲染端不把 Option 改出的字（≈ 等）放进 `text`，Alt 组合一律 ESC 前缀，与改造前 ghostty-web（wasm 非 Darwin 分支）一致。
 - **不产生输出也报 `written`**：legacy 模式下的松开、没开上报时的鼠标事件编码为空，Host 不写 socket、直接报 `written`；事件不合规或订阅还没拿到网格时报 `unsent`。
 - **鼠标像素**：libghostty-vt 的格子是整数像素，Host 把格宽高取整（至少 1），位置按「第几格 + 格内比例」换到取整后的格子上，格子坐标与渲染端一致；SGR-Pixels（1016）报的像素是取整后的近似值。

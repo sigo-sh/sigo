@@ -4,9 +4,11 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import {
   readShortcutOverrides,
+  readTerminalOptionMode,
   saveShortcutOverrides,
   saveTerminalAutoCopy,
   saveTerminalKeyboardCalibration,
+  saveTerminalOptionMode,
   useTerminalAutoCopy,
   useTerminalKeyboardCalibration,
 } from "./terminal-keyboard-preferences.ts";
@@ -102,4 +104,22 @@ test("iPad 使用独立 Web 偏好键，避免读取或覆盖 macOS 配置", () 
     autoCopy: true,
   });
   expect(localStorage.getItem(desktopKey)).toBe(raw);
+});
+
+test("Option 偏好按宿主与平台隔离，后续重绑和校准仍保留它", () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh)");
+  expect(readTerminalOptionMode("web")).toBe("native");
+  expect(saveTerminalOptionMode("web", "rightAlt")).toBe("saved");
+  expect(saveTerminalOptionMode("desktop", "bothAlt")).toBe("saved");
+  expect(saveTerminalKeyboardCalibration("F9")).toBe(true);
+  expect(
+    saveShortcutOverrides("web", readShortcutOverrides("web"), [
+      { action: "word-left", scope: "terminal", kind: "unbound" },
+    ]),
+  ).toBe("saved");
+  expect(readTerminalOptionMode("web")).toBe("rightAlt");
+  expect(readTerminalOptionMode("desktop")).toBe("bothAlt");
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+  expect(readTerminalOptionMode("web")).toBe("native");
+  expect(readTerminalOptionMode("desktop")).toBe("native");
 });

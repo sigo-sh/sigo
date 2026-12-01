@@ -136,6 +136,16 @@ impl Session {
         self.differ.as_mut().map(|differ| differ.encode_key(input))
     }
 
+    pub fn legacy_editing_available(&self) -> bool {
+        self.observed_output
+            && !self.paused
+            && self.awaiting_repaint.is_none()
+            && self
+                .differ
+                .as_ref()
+                .is_some_and(Differ::legacy_editing_available)
+    }
+
     /// 按 Host 镜像此刻的上报模式编码一次鼠标事件（SIGO-186）；还没 attach 时为 None。
     pub fn encode_mouse(&mut self, input: &MouseInput) -> Option<Vec<u8>> {
         self.differ

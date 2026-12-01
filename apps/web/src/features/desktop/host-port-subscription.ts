@@ -182,6 +182,7 @@ export function subscribeAcrossHostPorts(
     },
     key: (event: Parameters<TerminalSubscription["key"]>[0]) =>
       sequenced((subscription) => subscription.key(event)),
+    legacyEditingSupported: () => open && (current?.legacyEditingSupported?.() ?? false),
     mouse: (event: Parameters<TerminalSubscription["mouse"]>[0]) =>
       sequenced((subscription) => subscription.mouse(event)),
     resize(grid: { readonly cols: number; readonly rows: number }) {

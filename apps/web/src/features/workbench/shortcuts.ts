@@ -2,8 +2,11 @@ import {
   explicitlyPassesShortcut,
   isAppleKeyboard,
   isHardProtectedShortcut,
+  isTerminalEditShortcut,
   matchEffectiveShortcut,
   matchesTerminalEntry,
+  resolveDesktopShortcut,
+  TERMINAL_EDIT_SHORTCUTS,
   type ShortcutId,
 } from "@sigo/keymap";
 import { useLayoutEffect, useEffectEvent, useSyncExternalStore } from "react";
@@ -17,6 +20,13 @@ import {
 import { startDesktopShortcuts } from "./desktop-shortcuts.ts";
 import { getKeyboardLayout, subscribeKeyboardLayout } from "./keyboard-layout.ts";
 import { createShortcutConfiguration } from "./shortcut-configuration.ts";
+import {
+  confirmOptionLayoutKey,
+  confirmedOptionKey,
+  observeOptionSide,
+  optionModeForInput,
+  resetOptionLayout,
+} from "./terminal-option-keys.ts";
 
 export const isApple = isAppleKeyboard(navigator.userAgent);
 
@@ -54,10 +64,19 @@ function shortcutTarget(id: ShortcutId) {
 const consumedKeys = new Map<string, ShortcutId | null>();
 // 只给同一次 DOM 事件授权。连发和松开由已经收到按下的终端视图负责。
 const forwardedHostKeys = new WeakSet<KeyboardEvent>();
+const editingKeys = new WeakMap<KeyboardEvent, (typeof TERMINAL_EDIT_SHORTCUTS)[number]>();
 
 export function isForwardedHostKey(event: KeyboardEvent): boolean {
   return forwardedHostKeys.has(event);
 }
+
+export const terminalKeyPolicy = {
+  legacyEdit: (event: KeyboardEvent) => editingKeys.get(event),
+  optionMode: () => optionModeForInput(desktopBindings ? "desktop" : "web"),
+  optionKey: confirmedOptionKey,
+  optionSideObserved: (side: "left" | "right") =>
+    observeOptionSide(desktopBindings ? "desktop" : "web", side),
+};
 
 const terminalCompositions = new WeakMap<EventTarget, () => boolean>();
 // 处理器挂上或卸下时通知订阅者：⌘K 里的同名动作只在有处理器时列出（例如单个终端页没有窗格区）。
@@ -164,11 +183,19 @@ function onKeyDown(
   if (event.target && terminalCompositions.has(event.target) && matchesTerminalEntry(event)) return;
   const desktop = desktopMatch?.(event);
   const terminal = terminalInputScope(event);
+  if (terminal) confirmOptionLayoutKey(event, layout);
   const id = desktop ? desktop.action : terminal && matchWebAction(event);
+  if (terminal && id && isTerminalEditShortcut(id)) {
+    editingKeys.set(event, id);
+    forwardedHostKeys.add(event);
+    return;
+  }
   if (!id || !runShortcut(id)) {
     if (
       terminal &&
       (desktop?.forwardSidebar ||
+        (configuration.environment.platform === "macos" &&
+          resolveDesktopShortcut(shortcutPress(event), "macos", TERMINAL_EDIT_SHORTCUTS)) ||
         (!desktop &&
           explicitlyPassesShortcut(
             configuration.effective,
@@ -200,7 +227,7 @@ function matchWebAction(event: KeyboardEvent) {
     configuration.environment,
     "terminal",
     shortcutPress(event),
-    (id) => shortcutTarget(id)?.available ?? false,
+    (id) => isTerminalEditShortcut(id) || (shortcutTarget(id)?.available ?? false),
   );
 }
 
@@ -278,6 +305,7 @@ export function startShortcuts(
         )
           return;
         layout = next;
+        resetOptionLayout();
         refreshBindings();
       });
   const native =
@@ -291,7 +319,10 @@ export function startShortcuts(
           scope,
           press,
           (id) =>
-            (!palette || id === "command-palette") && (shortcutTarget(id)?.available ?? false),
+            (!palette || id === "command-palette") &&
+            (isTerminalEditShortcut(id)
+              ? scope === "terminal"
+              : (shortcutTarget(id)?.available ?? false)),
         ),
       passes: (press) =>
         explicitlyPassesShortcut(configuration.effective, configuration.environment, press),
@@ -304,6 +335,7 @@ export function startShortcuts(
       },
       sidebarCollapsed: () => shortcutTarget("toggle-sidebar")?.sidebarCollapsed ?? false,
       layoutChanged: (confirmed, next) => {
+        if (layout !== next) resetOptionLayout();
         layoutConfirmed = confirmed;
         layout = next;
         refreshBindings();
@@ -319,6 +351,7 @@ export function startShortcuts(
     stopPreferences();
     layoutConfirmed = new Set();
     layout = undefined;
+    resetOptionLayout();
     desktopBindings = false;
     refreshBindings();
     window.removeEventListener("keydown", keydown, true);

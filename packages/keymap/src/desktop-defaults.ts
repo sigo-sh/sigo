@@ -82,11 +82,34 @@ export const DESKTOP_DEFAULTS = {
   "scroll-page-down": ["terminal", "Meta+PageDown", "Ctrl+Shift+PageDown", "Shift+PageDown"],
   "scroll-top": ["terminal", "Meta+Home", "Ctrl+Shift+Home", "Shift+Home"],
   "scroll-bottom": ["terminal", "Meta+End", "Ctrl+Shift+End", "Shift+End"],
+  "word-left": ["terminal", "Alt+ArrowLeft", "", ""],
+  "word-right": ["terminal", "Alt+ArrowRight", "", ""],
+  "delete-word": ["terminal", "Alt+Backspace", "", ""],
+  "line-start": ["terminal", "Meta+ArrowLeft", "", ""],
+  "line-end": ["terminal", "Meta+ArrowRight", "", ""],
+  "delete-line": ["terminal", "Meta+Backspace", "", ""],
   "leave-terminal-input": ["terminal", "Shift+Escape", "Shift+Escape", "Shift+Escape"],
   "enter-terminal-input": ["pane-entry", "Enter", "Enter", "Enter"],
 } as const;
 
 export type ShortcutId = keyof typeof DESKTOP_DEFAULTS;
+
+export const TERMINAL_EDIT_SHORTCUTS = [
+  "word-left",
+  "word-right",
+  "delete-word",
+  "line-start",
+  "line-end",
+  "delete-line",
+] as const;
+
+const terminalEditShortcuts = new Set<ShortcutId>(TERMINAL_EDIT_SHORTCUTS);
+
+export function isTerminalEditShortcut(
+  id: ShortcutId,
+): id is (typeof TERMINAL_EDIT_SHORTCUTS)[number] {
+  return terminalEditShortcuts.has(id);
+}
 
 export function isShortcutId(value: unknown): value is ShortcutId {
   return typeof value === "string" && Object.hasOwn(DESKTOP_DEFAULTS, value);

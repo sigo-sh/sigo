@@ -10,6 +10,7 @@ import {
 } from "../workbench/use-action-presentation.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { ClipboardSettings } from "./clipboard-settings.tsx";
+import { OptionSettings } from "./option-settings.tsx";
 import { ShortcutBindingEditor } from "./shortcut-binding-editor.tsx";
 import { useShortcutPreferenceStatus } from "./terminal-keyboard-preferences.ts";
 
@@ -18,6 +19,7 @@ export function KeyboardSettings() {
   return (
     <div className="flex flex-col gap-4">
       <ClipboardSettings desktop={host} />
+      <OptionSettings host={host ? "desktop" : "web"} />
       <KeyboardActionList desktop={host} />
     </div>
   );

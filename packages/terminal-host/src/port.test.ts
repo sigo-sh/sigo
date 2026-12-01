@@ -301,6 +301,32 @@ describe("终端 Host 端口", () => {
     ]);
   });
 
+  it.each([false, true])("只在原生 Host 支持时发送编辑能力通知（%s）", async (supported) => {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    const { native, subscriptions } = fakeNative();
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "build",
+      path: "/x",
+      info: supported ? { ...info, legacyEditing: true } : info,
+      native,
+    });
+    const raw = { action: "press", code: "ArrowLeft", mods: 4 };
+    const event = supported ? { ...raw, legacyEdit: "word-left" } : raw;
+    port2.postMessage({ kind: "subscribe", id: "s", coreId: "core", address: "t1" });
+    await until(() => subscriptions.length === 1);
+    port2.postMessage({ kind: "key", id: "s", seq: 1, event });
+    await until(() => subscriptions[0]?.calls.length === 1);
+    subscriptions[0]?.emit({ kind: "written", seq: 1, at: 25 });
+    await until(() => messages.length === (supported ? 3 : 2));
+    expect(messages.slice(1)).toEqual([
+      ...(supported ? [{ kind: "legacy-edit-ready", id: "s" }] : []),
+      { kind: "written", id: "s", seq: 1, at: 25 },
+    ]);
+    expect(subscriptions[0]?.calls).toEqual([["key", 1, event]]);
+  });
+
   it("端口通告搜索能力，保留大小写选项与结果范围，并报告不可用的订阅", async () => {
     const { port1, port2 } = channel();
     const messages = inbox(port2);

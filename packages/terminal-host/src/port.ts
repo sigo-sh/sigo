@@ -129,6 +129,7 @@ export function serveTerminalHostPort(
     if (paused) observation.pause();
     observations.set(id, observation);
     if (typeof observation.guardedPaste === "function") send({ kind: "guarded-paste-ready", id });
+    if (host.info.legacyEditing) send({ kind: "legacy-edit-ready", id });
     const extensionSha256 = host.info.searchExtensionSha256;
     if (extensionSha256 && typeof observation.search === "function")
       send({ kind: "search-ready", id, version: TERMINAL_HOST_SEARCH_PROTOCOL, extensionSha256 });

@@ -150,6 +150,7 @@ export type TerminalSubscription = (() => void) & {
   input(data: Uint8Array): number;
   /** 只有当前订阅明确支持且已发接管时才投递粘贴，返回输入序号。 */
   guardedPaste?(data: Uint8Array, bracketed: boolean): number | undefined;
+  legacyEditingSupported?(): boolean;
   /**
    * 写一次语义化按键（SIGO-186），由 Host 按终端此刻的模式编码；与 `input` 共用序号，结果同样按序号报回
    * （不产生输出的按键也报 `written`）。
@@ -217,6 +218,7 @@ export function subscribeTerminal(
   let nextTakeId = 0;
   let takeId: number | undefined;
   let guardedPasteReady = false;
+  let legacyEditReady = false;
   let searchReady = false;
   /** 选区与搜索的请求序号与等结果的回调（SIGO-192）；订阅结束时全部以 null 兑现。 */
   let query = 0;
@@ -253,6 +255,9 @@ export function subscribeTerminal(
     switch (data.kind) {
       case "guarded-paste-ready":
         guardedPasteReady = true;
+        return;
+      case "legacy-edit-ready":
+        legacyEditReady = true;
         return;
       case "search-ready":
         searchReady = true;
@@ -376,8 +381,14 @@ export function subscribeTerminal(
         data: copyInput(bytes),
       }));
     },
-    key: (event: TerminalKeyEvent) =>
-      sequenced((current) => ({ kind: "key", id, seq: current, event })),
+    legacyEditingSupported: () => open && legacyEditReady,
+    key(event: TerminalKeyEvent) {
+      if (!legacyEditReady && event.legacyEdit !== undefined) {
+        const { legacyEdit: _legacyEdit, ...raw } = event;
+        return sequenced((seq) => ({ kind: "key", id, seq, event: raw }));
+      }
+      return sequenced((seq) => ({ kind: "key", id, seq, event }));
+    },
     mouse: (event: TerminalMouseEvent) =>
       sequenced((current) => ({ kind: "mouse", id, seq: current, event })),
     resize: ({ cols, rows }: { readonly cols: number; readonly rows: number }) =>

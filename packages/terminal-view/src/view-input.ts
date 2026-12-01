@@ -2,26 +2,52 @@
 // 隐藏输入框收发；视图只说按了什么（语义化事件），字节由终端 Host 编码。
 import type { Preedit, CreateInputBackend, InputBackend } from "./input/backend.ts";
 import {
+  isNativeOptionText,
   isStandaloneModifier,
   isTerminalTextChord,
   keyEventOf,
+  shortcutMods,
   terminalKeyMods,
 } from "./input/keyboard.ts";
 import type { CellMetrics } from "./pointer/paint.ts";
 import type {
   TerminalInput,
   TerminalKeyEvent,
+  TerminalOptionKey,
   TerminalPasteBlock,
   TerminalPasteFailure,
   TerminalPasteMode,
+  TerminalViewOptions,
 } from "./view-api.ts";
 
 const PASTE_END = "\x1b[201~";
+
+function optionSide(event: KeyboardEvent): "left" | "right" | undefined {
+  if (event.key !== "Alt") return;
+  if (event.code === "AltLeft") return "left";
+  if (event.code === "AltRight") return "right";
+}
+
+function canEditLine(event: KeyboardEvent, side: ReturnType<typeof optionSide>): boolean {
+  return (
+    event.cancelable &&
+    !side &&
+    !event.isComposing &&
+    event.keyCode !== 229 &&
+    !event.getModifierState("AltGraph") &&
+    !isTerminalTextChord(event)
+  );
+}
 
 export interface InputHost {
   /** 宿主先看按键：返回 false 时视图不处理这次按键，事件照常冒泡给宿主。 */
   readonly shouldHandleKey: ((event: KeyboardEvent) => boolean) | undefined;
   readonly allowHostKey: ((event: KeyboardEvent) => boolean) | undefined;
+  readonly legacyEdit: TerminalViewOptions["legacyEdit"];
+  readonly optionMode: TerminalViewOptions["optionMode"];
+  readonly optionKey: TerminalViewOptions["optionKey"];
+  readonly optionSideObserved: TerminalViewOptions["optionSideObserved"];
+  legacyEditingAvailable(): boolean;
   /** 终端是否开了 bracketed paste。 */
   bracketedPaste(): boolean | undefined;
   reportsAllKeys(): boolean;
@@ -57,11 +83,21 @@ function repeatOf(
   };
 }
 
+interface PressedKey {
+  readonly key: TerminalKeyEvent;
+  readonly textChord: boolean;
+  readonly optionKey: TerminalOptionKey | undefined;
+  readonly chordMods: number;
+  latestMods: number;
+}
+
 export class ViewInput {
   readonly #host: InputHost;
   readonly #backend: InputBackend;
   /** 已发出 press 的按键（按物理键），松开时据此补 release。 */
-  readonly #pressed = new Map<string, { key: TerminalKeyEvent; textChord: boolean }>();
+  readonly #pressed = new Map<string, PressedKey>();
+  readonly #optionPressed = new Map<"left" | "right", boolean>();
+  #optionBaselineKnown = false;
   /** 组合中的预编辑串；不在组合中为 null。 */
   #preedit: Preedit | null = null;
   #focused = false;
@@ -197,6 +233,8 @@ export class ViewInput {
 
   resetKeyOwnership(): void {
     this.#pressed.clear();
+    this.#optionPressed.clear();
+    this.#optionBaselineKnown = false;
   }
 
   cancelComposition(): void {
@@ -256,27 +294,101 @@ export class ViewInput {
   /** 按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），字节由终端 Host 编码。 */
   #handleKey(event: KeyboardEvent): boolean {
     if (!this.#active) return false;
+    const side = optionSide(event);
+    this.#observeOptionBaseline(event);
+    if (!event.repeat && side && event.altKey) this.#optionPressed.set(side, event.isTrusted);
     const owned = this.#pressed.get(event.code);
     if (event.repeat ? !owned : this.#host.shouldHandleKey?.(event) === false) return false;
     if (!event.repeat && isStandaloneModifier(event.code) && !this.#host.reportsAllKeys())
       return false;
-    const textChord = event.repeat ? owned?.textChord === true : isTerminalTextChord(event);
+    const traditional = this.#host.legacyEditingAvailable();
+    const optionKey = event.repeat ? owned?.optionKey : this.#resolveOptionKey(event);
+    const textChord = event.repeat
+      ? owned?.textChord === true
+      : isTerminalTextChord(event) || (traditional && !optionKey && isNativeOptionText(event));
     const allowHostKey = event.repeat || this.#host.allowHostKey?.(event) === true;
-    const current = keyEventOf(event, event.repeat ? "repeat" : "press", allowHostKey, textChord);
+    const current = keyEventOf(
+      event,
+      event.repeat ? "repeat" : "press",
+      allowHostKey,
+      textChord,
+      optionKey,
+    );
     const key =
       event.repeat && owned
         ? repeatOf(owned.key, current, terminalKeyMods(event, textChord))
         : current;
     if (!key) return false;
-    if (key.code !== "Unidentified") this.#pressed.set(key.code, { key, textChord });
-    const typed = textChord || (!event.ctrlKey && !event.altKey && !event.metaKey);
+    const legacyEdit =
+      traditional && canEditLine(event, side)
+        ? event.repeat
+          ? owned?.chordMods === shortcutMods(event)
+            ? owned.key.legacyEdit
+            : undefined
+          : this.#host.legacyEdit?.(event)
+        : undefined;
+    this.#emitPress(event, legacyEdit ? { ...key, legacyEdit } : key, textChord, optionKey, owned);
+    return true;
+  }
+
+  #observeOptionBaseline(event: KeyboardEvent) {
+    if (event.altKey || event.getModifierState("AltGraph")) return;
+    // 回焦时可能还有旧视图收到的 Option。等见到聚合 Alt 已松开，才确认两侧的起点。
+    this.#optionPressed.clear();
+    this.#optionBaselineKnown = true;
+  }
+
+  #resolveOptionKey(event: KeyboardEvent) {
+    if (
+      !event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.getModifierState("AltGraph") ||
+      !navigator.platform.startsWith("Mac")
+    )
+      return;
+    const mode = this.#host.optionMode?.();
+    if (
+      mode === "bothAlt" ||
+      (this.#optionBaselineKnown &&
+        this.#optionPressed.size === 1 &&
+        ((mode === "leftAlt" && this.#optionPressed.has("left")) ||
+          (mode === "rightAlt" && this.#optionPressed.has("right"))))
+    )
+      return this.#host.optionKey?.(event);
+  }
+
+  #emitPress(
+    event: KeyboardEvent,
+    key: TerminalKeyEvent,
+    textChord: boolean,
+    optionKey: TerminalOptionKey | undefined,
+    owned: PressedKey | undefined,
+  ) {
+    if (key.action === "repeat" && owned) owned.latestMods = key.mods;
+    else if (key.code !== "Unidentified") {
+      this.#pressed.set(key.code, {
+        key,
+        textChord,
+        optionKey,
+        chordMods: shortcutMods(event),
+        latestMods: key.mods,
+      });
+    }
+    const legacyEdit = key.action === "repeat" ? owned?.key.legacyEdit : key.legacyEdit;
+    const typed = !legacyEdit && (textChord || (!event.ctrlKey && !event.altKey && !event.metaKey));
     const data = typed ? (key.text ?? "") : "";
     this.#host.emitInput({ kind: "key", data, key, at: event.timeStamp });
-    return true;
   }
 
   /** 松开已发出 press 的按键：补一次 release（Host 只在程序要求报事件类型时编码出字节）。 */
   #handleKeyUp(event: KeyboardEvent) {
+    const side = optionSide(event);
+    if (side) {
+      if (this.#optionPressed.get(side) && event.isTrusted) this.#host.optionSideObserved?.(side);
+      this.#optionPressed.delete(side);
+    }
+    this.#observeOptionBaseline(event);
     const owned = this.#pressed.get(event.code);
     if (!owned) return;
     this.#pressed.delete(event.code);
@@ -285,15 +397,23 @@ export class ViewInput {
 
   #releasePressed = () => {
     // 失焦后物理松开可能不会再送达；结束当前视图已经发出的已知物理键。
-    for (const { key } of this.#pressed.values()) this.#emitRelease(key, key.mods);
+    for (const { key, latestMods } of this.#pressed.values()) this.#emitRelease(key, latestMods);
     this.#pressed.clear();
+    this.#optionPressed.clear();
+    this.#optionBaselineKnown = false;
   };
 
-  #emitRelease({ code, unshifted }: TerminalKeyEvent, mods: number): void {
+  #emitRelease({ code, unshifted, legacyEdit }: TerminalKeyEvent, mods: number): void {
     this.#host.emitInput({
       kind: "key",
       data: "",
-      key: { action: "release", code, mods, ...(unshifted !== undefined && { unshifted }) },
+      key: {
+        action: "release",
+        code,
+        mods,
+        ...(unshifted !== undefined && { unshifted }),
+        ...(legacyEdit !== undefined && { legacyEdit }),
+      },
     });
   }
 

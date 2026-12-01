@@ -91,6 +91,29 @@ describe.runIf(required)("Host 按键编码（与 terminal-view 原期望一致�
 });
 
 describe.runIf(required)("Host 按键编码：kitty 键盘协议", () => {
+  it.each([
+    ["ArrowLeft", ALT, "word-left", "\x1bb"],
+    ["ArrowRight", ALT, "word-right", "\x1bf"],
+    ["Backspace", ALT, "delete-word", "\x17"],
+    ["ArrowLeft", TERMINAL_KEY_MODS.super, "line-start", "\x01"],
+    ["ArrowRight", TERMINAL_KEY_MODS.super, "line-end", "\x05"],
+    ["Backspace", TERMINAL_KEY_MODS.super, "delete-line", "\x15"],
+  ] as const)("传统编辑 %s 发送声明的输入，松开不发送", (code, mods, legacyEdit, bytes) => {
+    const d = differ();
+    const edit = { code, mods, legacyEdit };
+    expect(d.key({ ...edit, action: "press" })).toBe(bytes);
+    expect(d.key({ ...edit, action: "release" })).toBe("");
+  });
+
+  it("同一编辑请求到达 Host 时用活动屏模式决定替换还是保留原键", () => {
+    const d = differ();
+    const event: TerminalKeyEvent = { ...press("ArrowLeft", ALT), legacyEdit: "word-left" };
+    expect(d.key(event)).toBe("\x1bb");
+    d.write("\x1b[>11u");
+    expect(d.key(event)).toBe(d.key(press("ArrowLeft", ALT)));
+    expect(d.key(event)).not.toBe("\x1bb");
+  });
+
   it("全部键、事件类型和关联文字按同一个活动屏栈编码", () => {
     const d = differ();
     d.write("\x1b[>1u\x1b[>31u");

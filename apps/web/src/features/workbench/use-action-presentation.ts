@@ -1,6 +1,7 @@
 import {
   DESKTOP_MENU_ACTIONS,
   DESKTOP_TERMINAL_EXIT,
+  isTerminalEditShortcut,
   SHORTCUT_ACTIONS,
   TERMINAL_ENTRY,
   shortcutScopeLabel,
@@ -76,82 +77,90 @@ export function useActionPresentation(): PresentedAction[] {
       ? calibration
       : undefined;
 
-  const rows = ACTION_IDS.map((id) => {
-    const [name, defaultTarget, condition] = SHORTCUT_ACTIONS[id];
-    const action = targets.get(id);
-    const local = id === "enter-terminal-input" || id === "leave-terminal-input";
-    const hostClipboard = (id === "copy" || id === "paste") && (!host || apple);
-    const nativeKeys = DESKTOP_MENU_ACTIONS.some((item) => item.id === id);
-    const override = configuration.overrides.find((item) => item.action === id);
-    const issue = configuration.effective.issues.get(id);
-    const clipboardChord = hostClipboard ? webClipboardChord(id, apple) : undefined;
-    const bindings = hostClipboard
-      ? clipboardChord
-        ? [shortcutChordLabel(clipboardChord, labelPlatform)]
-        : []
-      : local
-        ? exit
-          ? [id === "enter-terminal-input" ? TERMINAL_ENTRY : terminalExitLabel(exit)]
+  const rows = ACTION_IDS.filter((id) => platform === "macos" || !isTerminalEditShortcut(id)).map(
+    (id) => {
+      const [name, defaultTarget, condition] = SHORTCUT_ACTIONS[id];
+      const action = targets.get(id);
+      const local = id === "enter-terminal-input" || id === "leave-terminal-input";
+      const edit = isTerminalEditShortcut(id);
+      const hostClipboard = (id === "copy" || id === "paste") && (!host || apple);
+      const nativeKeys = DESKTOP_MENU_ACTIONS.some((item) => item.id === id);
+      const override = configuration.overrides.find((item) => item.action === id);
+      const issue = configuration.effective.issues.get(id);
+      const clipboardChord = hostClipboard ? webClipboardChord(id, apple) : undefined;
+      const bindings = hostClipboard
+        ? clipboardChord
+          ? [shortcutChordLabel(clipboardChord, labelPlatform)]
           : []
-        : configuration.labels(id);
-    const trigger = configuration.effective.bindings.find(({ action }) => action === id)?.trigger;
-    const bindingStatus = issue
-      ? issue.conflicts.length
-        ? `与${issue.conflicts.map((other) => `「${SHORTCUT_ACTIONS[other][0]}」`).join("、")}的键位重叠，已停用。`
-        : bindingIssueLabel[issue.reason]
-      : override?.kind === "disabled"
-        ? "已禁用 · 无键"
-        : override?.kind === "terminal"
-          ? "交给终端 · 无应用键"
-          : override?.kind === "unbound"
-            ? "无键"
-            : undefined;
-    const unavailable =
-      id === "command-palette"
-        ? paletteUnavailable
         : local
-          ? !exit
-            ? "需先校准退出键"
-            : !terminal
-              ? "没有当前终端"
-              : undefined
-          : action?.available
-            ? undefined
-            : (action?.unavailableReason ??
-              (id === "new-terminal" && !action
-                ? "没有当前 Space"
-                : action || nativeKeys
-                  ? condition
-                  : "尚未接入此入口"));
-    return presentation({
-      id,
-      label: id === "toggle-sidebar" ? sidebarActionLabel(action?.sidebarCollapsed ?? false) : name,
-      scope:
-        override?.scope === "terminal" || (!host && bindings.length > 0 && !local)
-          ? "终端输入"
-          : override?.scope === "workbench"
-            ? "工作台"
-            : shortcutScopeLabel(id),
-      target: action?.targetLabel ?? defaultTarget,
-      condition,
-      unavailable,
-      bindings,
-      mode: bindings.length
-        ? hostClipboard
-          ? "宿主事件"
-          : local || trigger?.kind === "named"
-            ? "具名键"
-            : trigger?.kind === "physical"
-              ? "物理位置"
-              : "字符"
-        : undefined,
-      local,
-      editableScopes: configuration.supported.has(id)
-        ? shortcutBindingScopes(id, configuration.environment)
-        : undefined,
-      bindingStatus,
-    });
-  });
+          ? exit
+            ? [id === "enter-terminal-input" ? TERMINAL_ENTRY : terminalExitLabel(exit)]
+            : []
+          : configuration.labels(id);
+      const trigger = configuration.effective.bindings.find(({ action }) => action === id)?.trigger;
+      const bindingStatus = issue
+        ? issue.conflicts.length
+          ? `与${issue.conflicts.map((other) => `「${SHORTCUT_ACTIONS[other][0]}」`).join("、")}的键位重叠，已停用。`
+          : bindingIssueLabel[issue.reason]
+        : override?.kind === "disabled"
+          ? "已禁用 · 无键"
+          : override?.kind === "terminal"
+            ? "交给终端 · 无应用键"
+            : override?.kind === "unbound"
+              ? "无键"
+              : undefined;
+      const unavailable =
+        id === "command-palette"
+          ? paletteUnavailable
+          : local
+            ? !exit
+              ? "需先校准退出键"
+              : !terminal
+                ? "没有当前终端"
+                : undefined
+            : edit
+              ? terminal
+                ? undefined
+                : "没有当前终端"
+              : action?.available
+                ? undefined
+                : (action?.unavailableReason ??
+                  (id === "new-terminal" && !action
+                    ? "没有当前 Space"
+                    : action || nativeKeys
+                      ? condition
+                      : "尚未接入此入口"));
+      return presentation({
+        id,
+        label:
+          id === "toggle-sidebar" ? sidebarActionLabel(action?.sidebarCollapsed ?? false) : name,
+        scope:
+          override?.scope === "terminal" || (!host && bindings.length > 0 && !local)
+            ? "终端输入"
+            : override?.scope === "workbench"
+              ? "工作台"
+              : shortcutScopeLabel(id),
+        target: action?.targetLabel ?? defaultTarget,
+        condition,
+        unavailable,
+        bindings,
+        mode: bindings.length
+          ? hostClipboard
+            ? "宿主事件"
+            : local || trigger?.kind === "named"
+              ? "具名键"
+              : trigger?.kind === "physical"
+                ? "物理位置"
+                : "字符"
+          : undefined,
+        local: local || edit,
+        editableScopes: configuration.supported.has(id)
+          ? shortcutBindingScopes(id, configuration.environment)
+          : undefined,
+        bindingStatus,
+      });
+    },
+  );
   if (localEnvironmentId !== undefined) {
     rows.push(
       presentation({

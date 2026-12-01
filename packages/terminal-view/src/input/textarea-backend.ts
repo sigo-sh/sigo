@@ -69,7 +69,7 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
     if (textarea.inert) return;
     // 组合中的按键（含 Esc、退格、回车）只作用于组合；keyCode 229 是输入法占用的按键，
     // Safari 选字回车的 keydown 晚于 compositionend 到达，isComposing 已是 false，也靠 229 认出。
-    if (composing || event.isComposing || event.keyCode === 229) {
+    if (composing || event.isComposing || event.keyCode === 229 || event.key === "Dead") {
       pendingKey = "ime";
       return;
     }
