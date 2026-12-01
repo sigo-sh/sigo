@@ -7,6 +7,7 @@ import { getKeyboardLayout } from "./keyboard-layout.ts";
 import {
   consumeFocusKey,
   registerTerminalComposition,
+  retainFocusKey,
   runShortcut,
   startShortcuts,
   useShortcut,
@@ -129,6 +130,56 @@ describe("统一键位层（Web）", () => {
     expect(onSplitRight).not.toHaveBeenCalled();
   });
 
+  test("窗格放大只消费可执行的完整按键，保护组字、AltGr 和无目标事件", () => {
+    const zoom = vi.fn<() => void | false>();
+    function Target() {
+      useShortcut("toggle-pane-zoom", zoom);
+      return (
+        <>
+          <textarea data-terminal-input-active aria-label="终端输入" />
+          <input aria-label="标签名称" />
+        </>
+      );
+    }
+    const { getByLabelText } = render(<Target />);
+    const terminal = getByLabelText("终端输入");
+    const form = getByLabelText("标签名称");
+    const chord = { key: "Enter", code: "Enter", ctrlKey: true, shiftKey: true };
+    function release(target: HTMLElement) {
+      return fireEvent.keyUp(target, { key: "Enter", code: "Enter" });
+    }
+
+    form.focus();
+    expect(fireEvent.keyDown(form, chord)).toBe(true);
+    expect(release(form)).toBe(true);
+    terminal.focus();
+    const composing = vi.fn(() => true);
+    const stopComposition = registerTerminalComposition(terminal, composing);
+    try {
+      expect(fireEvent.keyDown(terminal, chord)).toBe(true);
+      expect(release(terminal)).toBe(true);
+      composing.mockReturnValue(false);
+      const altGraph = new KeyboardEvent("keydown", { ...chord, cancelable: true, bubbles: true });
+      Object.defineProperty(altGraph, "getModifierState", {
+        value: (key: string) => key === "AltGraph",
+      });
+      expect(terminal.dispatchEvent(altGraph)).toBe(true);
+      expect(release(terminal)).toBe(true);
+      expect(zoom).not.toHaveBeenCalled();
+      zoom.mockReturnValueOnce(false);
+      expect(fireEvent.keyDown(terminal, chord)).toBe(true);
+      expect(fireEvent.keyDown(terminal, { ...chord, repeat: true })).toBe(true);
+      expect(release(terminal)).toBe(true);
+      expect(fireEvent.keyDown(terminal, chord)).toBe(false);
+      form.focus();
+      expect(fireEvent.keyDown(form, { ...chord, repeat: true })).toBe(false);
+      expect(release(form)).toBe(false);
+      expect(zoom).toHaveBeenCalledTimes(2);
+    } finally {
+      stopComposition();
+    }
+  });
+
   test("登记但未接处理器时，按下和松开均放行", () => {
     const { getByLabelText } = render(<SplitRight onSplitRight={() => undefined} />);
     const terminal = getByLabelText("终端输入");
@@ -214,6 +265,26 @@ describe("统一键位层（Web）", () => {
     expect(fireEvent.keyUp(output, { key: "Escape" })).toBe(false);
     expect(reached).not.toHaveBeenCalled();
     expect(fireEvent.keyDown(output, { key: "x" })).toBe(true);
+  });
+
+  test("按钮的 Enter 首次按下保留原生激活，关闭后连发和松开不进终端", () => {
+    const { getByRole, getByLabelText } = render(
+      <>
+        <button type="button" onKeyDown={(event) => retainFocusKey(event.nativeEvent)}>
+          取消
+        </button>
+        <textarea data-terminal-input-active aria-label="终端输入" />
+      </>,
+    );
+    const button = getByRole("button", { name: "取消" });
+    const terminal = getByLabelText("终端输入");
+    const enter = { key: "Enter", code: "Enter" };
+    button.focus();
+    expect(fireEvent.keyDown(button, enter)).toBe(true);
+    terminal.focus();
+    expect(fireEvent.keyDown(terminal, { ...enter, repeat: true })).toBe(false);
+    expect(fireEvent.keyUp(terminal, enter)).toBe(false);
+    expect(fireEvent.keyDown(terminal, enter)).toBe(true);
   });
 
   test("焦点在普通表单时，不执行 Web 终端快捷键", () => {

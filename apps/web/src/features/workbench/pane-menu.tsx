@@ -1,5 +1,5 @@
 import { SHORTCUT_ACTIONS } from "@sigo/keymap";
-import { Ellipsis, Maximize2, Minimize2, Type, X } from "lucide-react";
+import { Ellipsis, Maximize2, Minimize2, Move, Type, X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -43,7 +43,9 @@ const FOLLOW_APPEARANCE = "";
 
 export interface PaneMenuProps {
   expanded: boolean;
+  zoomDisabled: boolean;
   onToggleExpand: () => void;
+  resize?: { disabled: boolean; onStart: () => void };
   /** 窗格里有终端时才能调字号。 */
   font?: PaneFontSize;
   /** 能关闭的窗格（终端块）才有「关闭窗格」：移出布局，终端保留运行（SIGO-197）。 */
@@ -77,23 +79,33 @@ const CONTEXT = {
 function PaneMenuItems({
   parts,
   expanded,
+  zoomDisabled,
   onToggleExpand,
+  resize,
   font,
   close,
   end,
 }: PaneMenuProps & { parts: typeof DROPDOWN | typeof CONTEXT }) {
   const { labels } = useShortcutConfiguration();
   const closeHint = labels("close-pane")[0];
+  const zoomHint = labels("toggle-pane-zoom")[0];
   const increaseHint = labels("font-increase").join(" / ");
   const decreaseHint = labels("font-decrease").join(" / ");
   const resetHint = labels("font-reset").join(" / ");
   const { Item, Sub, SubTrigger, SubContent, RadioGroup, RadioItem, Separator, Shortcut } = parts;
   return (
     <>
-      <Item onSelect={onToggleExpand}>
+      <Item disabled={zoomDisabled} onSelect={onToggleExpand}>
         {expanded ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
-        {expanded ? "还原窗格" : "展开窗格"}
+        {expanded ? "恢复拆分" : "放大窗格"}
+        {zoomHint && <Shortcut aria-hidden="true">{zoomHint}</Shortcut>}
       </Item>
+      {resize && (
+        <Item disabled={resize.disabled} onSelect={resize.onStart}>
+          <Move aria-hidden="true" />
+          调整窗格大小
+        </Item>
+      )}
       {font && (
         <Sub>
           <SubTrigger>

@@ -1193,7 +1193,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       "aria-selected",
       "true",
     );
-    await paneMenu(panes(phone).first(), "展开窗格");
+    await paneMenu(panes(phone).first(), "放大窗格");
     const phoneOutput = phone.getByRole("region", { name: "终端画面" });
     await expect(phoneOutput).toHaveCount(1);
     if (core.writeOutput) {
@@ -1217,7 +1217,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     await expect
       .poll(() => phoneOutput.evaluate((output) => output.scrollWidth - output.clientWidth))
       .toBe(0);
-    await paneMenu(panes(phone).first(), "还原窗格");
+    await paneMenu(panes(phone).first(), "恢复拆分");
     await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3);
     // 没调过字号的窗格跟随外观。
     expect(await paneFont(panes(phone).nth(1))).toMatch(/^跟随外观/);

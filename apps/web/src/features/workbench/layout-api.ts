@@ -29,6 +29,14 @@ export class EndTargetChanged extends Error {
   }
 }
 
+/** 预览的版本已过期，旧草稿不能套在新布局上。 */
+export class LayoutPreviewChanged extends Error {
+  constructor() {
+    super("布局已变化，请重新开始调整。");
+    this.name = "LayoutPreviewChanged";
+  }
+}
+
 /**
  * 两份布局视图合并：较旧的版本不覆盖较新的。轮询请求可能先发出、推送先落地，旧响应回来时
  * 不能把已经更新的侧栏/标签栏退回去（ADR-0020「不闪回」）。推送快照不带仓库投影和待定落点时，
@@ -104,7 +112,15 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
   }
 
   const edit = useMutation({
-    mutationFn: async ({ intent, version }: { intent: LayoutIntent; version: number }) => {
+    mutationFn: async ({
+      intent,
+      version,
+      preview,
+    }: {
+      intent: LayoutIntent;
+      version: number;
+      preview?: true;
+    }) => {
       let expected = version;
       for (let attempt = 0; attempt < 5; attempt++) {
         if (!computer) throw new Error("Missing computer.");
@@ -119,6 +135,11 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
         } catch (error) {
           if (!(error instanceof HTTPError) || error.response.status !== 409) throw error;
           const snapshot = layoutSnapshotSchema.parse(await error.response.json());
+          if (preview) {
+            await client.cancelQueries({ queryKey });
+            publish(snapshot);
+            throw new LayoutPreviewChanged();
+          }
           if (
             (intent.kind === "close-pane" || intent.kind === "close-tab") &&
             intent.disposition === "end"

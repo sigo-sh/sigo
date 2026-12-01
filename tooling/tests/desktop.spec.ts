@@ -372,9 +372,9 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       await pane.getByRole("button", { name: "窗格菜单" }).click();
       await page.getByRole("menuitem", { name: item }).click();
     };
-    await menu(paneFrames.first(), "展开窗格");
+    await menu(paneFrames.first(), "放大窗格");
     await expect(outputs).toHaveCount(1);
-    await menu(paneFrames.first(), "还原窗格");
+    await menu(paneFrames.first(), "恢复拆分");
     await expect(outputs).toHaveCount(2);
     // 字号看字格宽度（画布宽 ÷ core 的列数）：这一格打开时已按获得注意接管（ADR-0016），换字号后行列按视口
     // 重算，画布宽度始终贴着视口，只比画布宽会量不出字号变化。

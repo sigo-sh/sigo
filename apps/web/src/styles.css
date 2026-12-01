@@ -282,15 +282,22 @@
 .layout-column > .layout-divider::before {
   inset: -4px 0;
 }
-.layout-divider::after {
-  content: "";
+.layout-divider::after,
+.layout-divider-preview {
   position: absolute;
   inset: 0 calc(50% - 1px);
   background: var(--line-focus);
+}
+.layout-divider-preview {
+  pointer-events: none;
+}
+.layout-divider::after {
+  content: "";
   opacity: 0;
   transition: opacity 120ms;
 }
-.layout-column > .layout-divider::after {
+.layout-column > .layout-divider::after,
+.layout-column > .layout-divider > .layout-divider-preview {
   inset: calc(50% - 1px) 0;
 }
 .layout-divider:hover::after,
@@ -347,7 +354,8 @@
   .layout-row > .layout-divider::before {
     inset: -4px 0;
   }
-  .layout-row > .layout-divider::after {
+  .layout-row > .layout-divider::after,
+  .layout-row > .layout-divider > .layout-divider-preview {
     inset: calc(50% - 1px) 0;
   }
 }

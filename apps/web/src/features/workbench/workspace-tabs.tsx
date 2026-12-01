@@ -1,6 +1,15 @@
 import type { InboxGroup } from "@sigo/terminals/contract";
-import { ArrowLeft, ArrowRight, Pencil, Plus, X } from "lucide-react";
-import { useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { MoveHorizontal, Pencil, Plus, X } from "lucide-react";
+import {
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { toast } from "sonner";
 
 import {
   ContextMenu,
@@ -13,10 +22,11 @@ import {
   statusLabel,
 } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
-import { isComposingKey, useShortcut, useShortcutHint } from "./shortcuts.ts";
+import { returnFocus } from "./focus-return.ts";
+import { consumeFocusKey, useShortcut, useShortcutHint } from "./shortcuts.ts";
 
 // MainCards 画板标签栏左半（路线文档线 G · G2）：Space 面包屑（首字母方块和名字），后面是带状态点的标签和 `+`。
-// 双击名字就地重命名；标签中键或右键菜单关闭，可拖动或经菜单左右移动排序。写回布局由调用方发 intent。
+// 双击名字就地重命名；标签可关闭、拖动排序或经菜单进入键盘调整。写回布局由调用方发 intent。
 
 export interface WorkspaceTab {
   id: string;
@@ -25,7 +35,11 @@ export interface WorkspaceTab {
 }
 
 /** 正在重命名的对象：Space 本身，或其中一个标签。 */
-type Editing = { kind: "space" } | { kind: "tab"; id: string };
+type Editing = { kind: "space" } | { kind: "tab"; id: string; version: number | undefined };
+
+function tabButton(tabId: string) {
+  return document.querySelector<HTMLElement>(`[data-workspace-tab="${CSS.escape(tabId)}"]`);
+}
 
 /** 拖动标签时 dataTransfer 里的类型，只认本页拖出的标签。 */
 const TAB_DRAG_TYPE = "application/x-sigo-tab";
@@ -36,10 +50,14 @@ export function WorkspaceTabBar({
   selectedTabId,
   preparingTabId,
   disabled,
+  layoutVersion,
+  movePreview,
+  moveDisabled,
   onSelect,
   onRename,
   onClose,
   onMove,
+  onStartMove,
   onNewTerminal,
 }: {
   space: { name: string; target: string };
@@ -48,29 +66,52 @@ export function WorkspaceTabBar({
   preparingTabId: string | undefined;
   /** 布局还没读到或有改动在途时，不接受新的改动。 */
   disabled: boolean;
+  layoutVersion: number | undefined;
+  movePreview: { from: number; index: number } | undefined;
+  moveDisabled: boolean;
   onSelect: (tabId: string) => void;
   /** 不带 tabId 时重命名 Space。 */
   onRename: (target: { tabId?: string }, name: string) => void;
   onClose: (tabId: string) => void;
   onMove: (tabId: string, index: number) => void;
+  onStartMove: (tabId: string) => void;
   onNewTerminal: () => void;
 }) {
   // Web 上 ⌘T 留给浏览器（新开标签页），提示里不写键位。
   const desktop = useDesktopBridge();
   const newTerminalHint = useShortcutHint("new-terminal", Boolean(desktop)) || undefined;
   const [clickedHover, setClickedHover] = useState<string>();
-  const [editing, setEditing] = useState<Editing>();
+  const [editing, setEditing] = useState<Editing | "invalidated">();
   const [dropTarget, setDropTarget] = useState<string>();
+  const activeEditing = typeof editing === "object" ? editing : undefined;
+  if (
+    activeEditing?.kind === "tab" &&
+    (activeEditing.version !== layoutVersion || !tabs.some(({ id }) => id === activeEditing.id))
+  )
+    setEditing("invalidated");
+  const reportInvalidated = useEffectEvent(() => {
+    toast.error("布局已变化，请重新打开标签名称。");
+    if (document.activeElement === document.body && selectedTabId)
+      returnFocus(tabButton(selectedTabId));
+  });
+  useLayoutEffect(() => {
+    if (editing === "invalidated") reportInvalidated();
+  }, [editing]);
+
+  function startRename(id: string) {
+    if (disabled || activeEditing || !tabs.some((tab) => tab.id === id)) return false;
+    setEditing({ kind: "tab", id, version: layoutVersion });
+  }
 
   useShortcut(
     "rename-tab",
     () => {
       if (!selectedTabId) return false;
-      setEditing({ kind: "tab", id: selectedTabId });
+      return startRename(selectedTabId);
     },
     {
-      available: !disabled && !!selectedTabId,
-      target: JSON.stringify([space.target, selectedTabId]),
+      available: !disabled && !activeEditing && !!selectedTabId,
+      target: JSON.stringify([space.target, selectedTabId, layoutVersion]),
     },
   );
   useShortcut(
@@ -82,11 +123,26 @@ export function WorkspaceTabBar({
     { available: !disabled && !!selectedTabId },
   );
 
-  function rename(target: { tabId?: string }, current: string, name: string) {
+  function finishEditing(tabId: string | undefined, restore: boolean) {
     setEditing(undefined);
+    if (restore && tabId)
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body)
+          tabButton(tabId)?.focus({ preventScroll: true });
+      });
+  }
+
+  function rename(target: { tabId?: string }, current: string, name: string, restore: boolean) {
+    finishEditing(target.tabId, restore);
     const next = name.trim();
     // 清空名称表示恢复自动命名（SIGO-197）：仍然写回空名，而不是当作没改。
     if (next !== current) onRename(target, next);
+  }
+
+  const displayTabs = [...tabs];
+  if (movePreview) {
+    const [item] = displayTabs.splice(movePreview.from, 1);
+    if (item) displayTabs.splice(movePreview.index, 0, item);
   }
 
   function drop(event: DragEvent, index: number) {
@@ -107,11 +163,11 @@ export function WorkspaceTabBar({
             className="flex flex-none items-center gap-2 pr-2 pl-1 font-medium text-fg"
           >
             <SpaceTile name={space.name} />
-            {editing?.kind === "space" ? (
+            {activeEditing?.kind === "space" ? (
               <RenameField
                 label="Space 名称"
                 value={space.name}
-                onDone={(name) => rename({}, space.name, name)}
+                onDone={(name, restore) => rename({}, space.name, name, restore)}
                 onCancel={() => setEditing(undefined)}
               />
             ) : (
@@ -139,29 +195,28 @@ export function WorkspaceTabBar({
         aria-label="标签"
         className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
       >
-        {tabs.map((tab, index) =>
-          editing?.kind === "tab" && editing.id === tab.id ? (
+        {displayTabs.map((tab, index) =>
+          activeEditing?.kind === "tab" && activeEditing.id === tab.id ? (
             <RenameField
               key={tab.id}
               label="标签名称"
               value={tab.name}
-              onDone={(name) => rename({ tabId: tab.id }, tab.name, name)}
-              onCancel={() => setEditing(undefined)}
+              onDone={(name, restore) => rename({ tabId: tab.id }, tab.name, name, restore)}
+              onCancel={(restore) => finishEditing(tab.id, restore)}
             />
           ) : (
             <TabMenu
               key={tab.id}
               disabled={disabled}
-              first={index === 0}
-              last={index === tabs.length - 1}
-              onRename={() => setEditing({ kind: "tab", id: tab.id })}
-              onMoveLeft={() => onMove(tab.id, index - 1)}
-              onMoveRight={() => onMove(tab.id, index + 1)}
+              moveDisabled={moveDisabled}
+              onRename={() => startRename(tab.id)}
+              onStartMove={() => onStartMove(tab.id)}
               onClose={() => onClose(tab.id)}
             >
               <button
                 type="button"
                 role="tab"
+                data-workspace-tab={tab.id}
                 aria-selected={tab.id === selectedTabId}
                 data-status={tab.status}
                 data-scene-hover={
@@ -178,7 +233,7 @@ export function WorkspaceTabBar({
                   );
                   onSelect(tab.id);
                 }}
-                onDoubleClick={() => !disabled && setEditing({ kind: "tab", id: tab.id })}
+                onDoubleClick={() => startRename(tab.id)}
                 // 中键按下时浏览器会进入自动滚动，先拦下；松开（auxclick）时关闭标签。
                 onMouseDown={(event) => event.button === 1 && event.preventDefault()}
                 onAuxClick={(event) => {
@@ -224,20 +279,16 @@ export function WorkspaceTabBar({
 
 function TabMenu({
   disabled,
-  first,
-  last,
+  moveDisabled,
   onRename,
-  onMoveLeft,
-  onMoveRight,
+  onStartMove,
   onClose,
   children,
 }: {
   disabled: boolean;
-  first: boolean;
-  last: boolean;
+  moveDisabled: boolean;
   onRename: () => void;
-  onMoveLeft: () => void;
-  onMoveRight: () => void;
+  onStartMove: () => void;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -249,13 +300,9 @@ function TabMenu({
           <Pencil aria-hidden="true" />
           重命名标签
         </ContextMenuItem>
-        <ContextMenuItem disabled={disabled || first} onSelect={onMoveLeft}>
-          <ArrowLeft aria-hidden="true" />
-          向左移动
-        </ContextMenuItem>
-        <ContextMenuItem disabled={disabled || last} onSelect={onMoveRight}>
-          <ArrowRight aria-hidden="true" />
-          向右移动
+        <ContextMenuItem disabled={moveDisabled} onSelect={onStartMove}>
+          <MoveHorizontal aria-hidden="true" />
+          移动标签
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" disabled={disabled} onSelect={onClose}>
@@ -276,26 +323,24 @@ function RenameField({
 }: {
   label: string;
   value: string;
-  onDone: (name: string) => void;
-  onCancel: () => void;
+  onDone: (name: string, restore: boolean) => void;
+  onCancel: (restore: boolean) => void;
 }) {
   // 回车提交后输入框随即卸下，浏览器还会补发一次 blur；只认第一次结束。
   const settled = useRef(false);
-  function finish(apply: boolean, name: string) {
+  const composing = useRef(false);
+  function finish(apply: boolean, name: string, restore: boolean) {
     if (settled.current) return;
     settled.current = true;
-    if (apply) onDone(name);
-    else onCancel();
+    if (apply) onDone(name, restore);
+    else onCancel(restore);
   }
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (isComposingKey(event.nativeEvent)) return;
-    if (event.key === "Enter") {
-      event.preventDefault();
-      finish(true, event.currentTarget.value);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      finish(false, "");
-    }
+    if (composing.current || (event.key !== "Enter" && event.key !== "Escape")) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!consumeFocusKey(event.nativeEvent)) return;
+    event.stopPropagation();
+    finish(event.key === "Enter", event.currentTarget.value, true);
   }
   return (
     <input
@@ -305,7 +350,13 @@ function RenameField({
       autoFocus
       onFocus={(event) => event.currentTarget.select()}
       onKeyDown={onKeyDown}
-      onBlur={(event) => finish(true, event.currentTarget.value)}
+      onCompositionStart={() => {
+        composing.current = true;
+      }}
+      onCompositionEnd={() => {
+        composing.current = false;
+      }}
+      onBlur={(event) => finish(!composing.current, event.currentTarget.value, false)}
       className="h-7 w-40 flex-none rounded-control border border-line-well-focus bg-fill-regular px-2 font-medium text-fg outline-none"
     />
   );

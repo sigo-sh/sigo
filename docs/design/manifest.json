@@ -125,6 +125,11 @@
           "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
           "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
           "ticket": "SIGO-237"
+        },
+        {
+          "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
+          "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
+          "ticket": "SIGO-238"
         }
       ]
     },
@@ -193,6 +198,11 @@
           "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
           "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
           "ticket": "SIGO-237"
+        },
+        {
+          "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
+          "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
+          "ticket": "SIGO-238"
         }
       ]
     },
@@ -843,6 +853,11 @@
           "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
           "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
           "ticket": "SIGO-237"
+        },
+        {
+          "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
+          "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
+          "ticket": "SIGO-238"
         }
       ]
     },
@@ -870,6 +885,11 @@
           "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
           "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
           "ticket": "SIGO-237"
+        },
+        {
+          "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
+          "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
+          "ticket": "SIGO-238"
         }
       ]
     },
@@ -1651,6 +1671,11 @@
           "what": "终端反馈区显示显式复制或粘贴失败、模式待同步和粘贴结果未知。",
           "why": "画板未包含剪贴板反馈状态。失败后保留用户的输入位置并给出可行操作。",
           "ticket": "SIGO-233"
+        },
+        {
+          "what": "放大窗格和恢复拆分的状态见 docs/design/SIGO-238-layout-states.md",
+          "why": "现有全屏状态未覆盖保留工作台外壳的本地放大，参考 PNG 缺失",
+          "ticket": "SIGO-238"
         }
       ]
     },
@@ -1680,6 +1705,11 @@
           "what": "终端反馈区显示显式复制或粘贴失败、模式待同步和粘贴结果未知。",
           "why": "画板未包含剪贴板反馈状态。失败后保留用户的输入位置并给出可行操作。",
           "ticket": "SIGO-233"
+        },
+        {
+          "what": "放大窗格和恢复拆分的状态见 docs/design/SIGO-238-layout-states.md",
+          "why": "现有全屏状态未覆盖保留工作台外壳的本地放大，参考 PNG 缺失",
+          "ticket": "SIGO-238"
         }
       ]
     },

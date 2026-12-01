@@ -160,15 +160,21 @@ export function canRunShortcut(event: KeyboardEvent): boolean {
 function keyIdentity(event: KeyboardEvent): string | undefined {
   if (event.code && event.code !== "Unidentified") return event.code;
   if (event.key === "Enter") return event.location === 3 ? "NumpadEnter" : "Enter";
-  if (/^(?:Escape|F\d{1,2})$/.test(event.key)) return event.key;
+  if (/^(?:Escape|Arrow(?:Up|Down|Left|Right)|F\d{1,2})$/.test(event.key)) return event.key;
   return undefined;
+}
+
+/** 保留首次按下的原生行为，例如 Enter 激活按钮，后续连发和松开仍由当前控件拥有。 */
+export function retainFocusKey(event: KeyboardEvent): boolean {
+  const identity = keyIdentity(event);
+  if (!identity || event.repeat || !canRunShortcut(event)) return false;
+  consumedKeys.set(identity, null);
+  return true;
 }
 
 /** 视口焦点动作由视口匹配，按下后的归属仍随整个窗口。 */
 export function consumeFocusKey(event: KeyboardEvent): boolean {
-  const identity = keyIdentity(event);
-  if (!identity || event.repeat || !canRunShortcut(event)) return false;
-  consumedKeys.set(identity, null);
+  if (!retainFocusKey(event)) return false;
   consume(event);
   return true;
 }

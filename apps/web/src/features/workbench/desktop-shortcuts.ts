@@ -53,7 +53,9 @@ function activatesFocusedControl(event: KeyboardEvent): boolean {
     !event.shiftKey &&
     (event.key === "Enter" || event.key === " ") &&
     event.target instanceof Element &&
-    event.target.closest("button, a[href], [role=button], [role=link], [role=tab]") !== null
+    event.target.closest(
+      "button, a[href], [role=button], [role=link], [role=tab], [role=separator]",
+    ) !== null
   );
 }
 

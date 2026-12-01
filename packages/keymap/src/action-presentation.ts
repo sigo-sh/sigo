@@ -38,7 +38,7 @@ export const SHORTCUT_ACTIONS: Readonly<
   "focus-pane-right": ["切换到右侧窗格", "当前标签", "需要右侧有窗格"],
   "focus-pane-up": ["切换到上方窗格", "当前标签", "需要上方有窗格"],
   "focus-pane-down": ["切换到下方窗格", "当前标签", "需要下方有窗格"],
-  "toggle-pane-zoom": ["展开或还原窗格", "当前窗格", "需要有窗格"],
+  "toggle-pane-zoom": ["放大窗格或恢复拆分", "当前窗格", "需要有可拆分的窗格"],
   "move-tab": ["移动标签", "当前标签", "需要可移动的标签"],
   "resize-split": ["调整窗格大小", "当前窗格", "需要可调整的分屏"],
   "rename-tab": ["重命名标签", "当前标签", "需要可编辑的标签"],

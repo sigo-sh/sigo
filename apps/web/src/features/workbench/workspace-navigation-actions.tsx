@@ -14,7 +14,7 @@ import {
 
 type Tab = { id: string; name: string };
 
-function visiblePanel(spaceId: string, tabId: string) {
+export function visiblePanel(spaceId: string, tabId: string) {
   return document.querySelector(
     `.workspace-tree[data-scene-space="${CSS.escape(spaceId)}"][data-scene-tab="${CSS.escape(tabId)}"]:not([hidden]):not([inert])`,
   );

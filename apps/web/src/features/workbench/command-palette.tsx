@@ -324,7 +324,12 @@ export function CommandPalette({
   }
 
   function chooseShortcut(id: ShortcutId) {
-    if (id === "rename-tab" || isNavigationShortcut(id)) {
+    if (
+      id === "rename-tab" ||
+      id === "move-tab" ||
+      id === "resize-split" ||
+      isNavigationShortcut(id)
+    ) {
       // 动作要把焦点交给面板外的目标，先撤掉焦点陷阱。
       const run = captureTargetedShortcut(id);
       if (!run) return;

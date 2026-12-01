@@ -15,7 +15,7 @@ interface WorkbenchOverlays {
   captureFocus(this: void): number;
   ownsFocus(this: void, generation: number): boolean;
   forgetFocus(this: void, generation: number): void;
-  restoreFocus(this: void, generation: number): void;
+  restoreFocus(this: void, generation: number, fallback?: () => void): void;
 }
 
 interface PaletteState {
@@ -61,7 +61,7 @@ export function WorkbenchOverlaysProvider({ children }: { children: ReactNode })
     if (ownsFocus(generation)) returnFocus.current = undefined;
   }
 
-  function restoreFocus(generation: number) {
+  function restoreFocus(generation: number, fallback?: () => void) {
     const focus = returnFocus.current;
     if (focus?.generation !== generation) return;
     const { target } = focus;
@@ -76,8 +76,14 @@ export function WorkbenchOverlaysProvider({ children }: { children: ReactNode })
       )
     )
       return;
-    if (target?.isConnected && target.getClientRects().length > 0) {
+    if (
+      target?.isConnected &&
+      target.getClientRects().length > 0 &&
+      !target.closest('[role="menu"], [inert], [hidden]')
+    ) {
       target.focus({ preventScroll: true });
+    } else if (fallback) {
+      fallback();
     } else {
       Array.from(document.querySelectorAll<HTMLElement>("[data-palette-trigger]"))
         .find((element) => element.getClientRects().length > 0)

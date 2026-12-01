@@ -4,6 +4,7 @@ import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/cont
 import type { ControlHolder, InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { HTTPError } from "ky";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import {
   useEffect,
@@ -13,6 +14,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { toast } from "sonner";
 
 import {
   Alert,
@@ -32,15 +34,21 @@ import { useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
 import { captureFocus, returnFocus } from "./focus-return.ts";
 import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
-import { EndTargetChanged, useLayout, useLayoutPushAvailable } from "./layout-api.ts";
+import {
+  EndTargetChanged,
+  LayoutPreviewChanged,
+  useLayout,
+  useLayoutPushAvailable,
+} from "./layout-api.ts";
 import { layoutReadable, showsLayoutError } from "./layout-status.ts";
-import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
+import { containsPane, findPane, focusedDivider, LayoutTree } from "./layout-tree.tsx";
 import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton } from "./pane-menu.tsx";
 import {
   cancelPaneNavigation,
+  pausePaneInput,
   pendingPaneFocus,
   requestPaneFocus,
   subscribePaneFocusRequests,
@@ -62,7 +70,8 @@ import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
-import { WorkspaceNavigation } from "./workspace-navigation-actions.tsx";
+import { useWorkspaceAdjustment } from "./workspace-adjustment.tsx";
+import { visiblePanel, WorkspaceNavigation } from "./workspace-navigation-actions.tsx";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 import { worktreeNameAt } from "./worktree-rows.ts";
 
@@ -194,7 +203,9 @@ function CoreWorkspace({
     paneId: pendingPaneFocus(),
     remembered: new Map(),
   }));
-  const [expandedPane, expand] = useState<string>();
+  const [zoom, setZoom] = useState<{ spaceId: string; tabId: string; paneId: string }>();
+  const lastZoom = useRef(zoom);
+  const zoomOwnsFocus = useRef(false);
   const [focusedPane, focusPane] = useState(pendingPaneFocus);
   // 在场投影（SIGO-115）：各窗格收到的「还有谁在看」，按窗格 id 记；标签栏合并选中标签里的。
   const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
@@ -234,11 +245,21 @@ function CoreWorkspace({
       ? "当前布局不可编辑"
       : undefined;
   const disabled = layoutEditBlocked !== undefined;
+  const zoomable = !!tab && paneIds(tab.root).length > 1;
   const expanded =
-    tab && expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : undefined;
+    zoom &&
+    space?.id === zoom.spaceId &&
+    tab?.id === zoom.tabId &&
+    zoomable &&
+    containsPane(tab.root, zoom.paneId)
+      ? zoom.paneId
+      : undefined;
+  if (zoom && !expanded) setZoom(undefined);
   // 没点过任何窗格时，焦点落在第一个窗格。
   const focused =
-    tab && (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root));
+    tab &&
+    (expanded ??
+      (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root)));
   const focusedNode = tab && focused ? findPane(tab.root, focused) : undefined;
   const { scene, state: handoff } = useSceneState();
   useEffect(() => {
@@ -259,7 +280,7 @@ function CoreWorkspace({
   });
   const showTab = useEffectEvent((spaceId: string, tabId: string | undefined) => {
     if (tabId) select({ spaceId, tabId });
-    if (space?.id === spaceId && tabId !== tab?.id) expand(undefined);
+    if (space?.id === spaceId && tabId !== tab?.id) setZoom(undefined);
   });
   useLayoutEffect(
     () =>
@@ -276,6 +297,53 @@ function CoreWorkspace({
   const preparing = handoff?.phase === "preparing" || sizing;
   const stageTarget = preparing && !handoff?.tryCache;
   const switching = preparing || handoff?.phase === "presenting" || handoff?.phase === "published";
+  const zoomBlocked =
+    switching || coreLink.lost || layoutUnavailable || (handoff && !handoff.displayedReady);
+  const restoreLayoutFocus = useEffectEvent((previous: NonNullable<typeof zoom>) => {
+    if (
+      previous.spaceId !== space?.id ||
+      !tab ||
+      !focused ||
+      (previous.tabId !== tab.id && space.tabs.some(({ id }) => id === previous.tabId)) ||
+      document.activeElement !== document.body
+    )
+      return;
+    const anchor = visiblePanel(space.id, tab.id)?.querySelector<HTMLElement>(
+      `[data-layout-pane="${CSS.escape(focused)}"]`,
+    );
+    if (!anchor) return;
+    anchor.focus({ preventScroll: true });
+    if (document.activeElement === anchor && anchor.querySelector(".terminal-viewport"))
+      requestPaneFocus(focused, false, { target: anchor });
+  });
+  useLayoutEffect(() => {
+    const previous = lastZoom.current;
+    lastZoom.current = zoom;
+    if (!zoom) {
+      if (previous && zoomOwnsFocus.current) restoreLayoutFocus(previous);
+      zoomOwnsFocus.current = false;
+      return;
+    }
+    function owns(element: Element | null) {
+      const pane = element?.closest("[data-layout-pane]");
+      const panel = pane?.closest("[data-scene-space][data-scene-tab]");
+      return (
+        pane?.getAttribute("data-layout-pane") === zoom?.paneId &&
+        panel?.getAttribute("data-scene-space") === zoom?.spaceId &&
+        panel?.getAttribute("data-scene-tab") === zoom?.tabId
+      );
+    }
+    zoomOwnsFocus.current = owns(document.activeElement);
+    function changeFocus(event: Event) {
+      zoomOwnsFocus.current = event.target instanceof Element && owns(event.target);
+    }
+    document.addEventListener("focusin", changeFocus, true);
+    document.addEventListener("pointerdown", changeFocus, true);
+    return () => {
+      document.removeEventListener("focusin", changeFocus, true);
+      document.removeEventListener("pointerdown", changeFocus, true);
+    };
+  }, [zoom]);
   const windowPixels = useSceneWindowPixels(Boolean(scene));
   const { panels, resources, forget, recordCanvasBytes, pageVisible, duration, warming } =
     useRetainedTabs(
@@ -331,7 +399,9 @@ function CoreWorkspace({
     lastPhase.current = handoff?.phase;
   }, [handoff, space, coreLink.lost]);
   const wantedExpanded =
-    wantedTab && expandedPane ? findPane(wantedTab.root, expandedPane) : undefined;
+    wanted?.id === space?.id && wantedTab?.id === tab?.id && wantedTab && expanded
+      ? findPane(wantedTab.root, expanded)
+      : undefined;
   const sceneFocus =
     wantedExpanded?.id ??
     (wantedTab &&
@@ -373,15 +443,35 @@ function CoreWorkspace({
   }, []);
   useLayoutEffect(() => cancelPaneNavigation(focused), [focused]);
 
-  function submit(intent: LayoutIntent, onApplied?: () => void) {
-    if (!layout.data || disabled || submitting.current) return false;
+  function submit(intent: LayoutIntent, onApplied?: () => void, previewVersion?: number) {
+    if (
+      !layout.data ||
+      disabled ||
+      submitting.current ||
+      (previewVersion !== undefined && previewVersion !== layout.data.version)
+    )
+      return false;
     submitting.current = true;
     edit.mutate(
-      { version: layout.data.version, intent },
+      {
+        version: layout.data.version,
+        intent,
+        ...(previewVersion !== undefined && { preview: true }),
+      },
       {
         onSuccess: ({ obsolete }) => {
-          if (obsolete) return;
+          if (obsolete) {
+            if (previewVersion !== undefined) toast.error("布局目标已离开，请重新开始调整。");
+            return;
+          }
           onApplied?.();
+        },
+        onError: (error) => {
+          if (previewVersion === undefined) return;
+          if (error instanceof LayoutPreviewChanged) toast.error(error.message);
+          else if (error instanceof HTTPError && error.response.status === 400)
+            toast.error("布局改动无效，未保存。");
+          else toast.error("无法确认布局是否已保存，请检查当前布局。");
         },
         onSettled: () => {
           submitting.current = false;
@@ -457,7 +547,7 @@ function CoreWorkspace({
         },
         () => {
           focusPane(paneId);
-          expand(undefined);
+          setZoom(undefined);
           requestPaneFocus(paneId);
         },
       );
@@ -485,7 +575,7 @@ function CoreWorkspace({
       if (scene && tabId && target === space?.id) selectTab(tabId);
       else select({ spaceId: target, ...(tabId && { tabId }), paneId });
       focusPane(paneId);
-      expand(undefined);
+      setZoom(undefined);
     }
     if (coreId !== core.coreId || target !== space?.id)
       void navigate(spaceLink(environmentId, coreId, target));
@@ -549,14 +639,29 @@ function CoreWorkspace({
     ...(createBlocked && { unavailableReason: createBlocked }),
   });
   const splitTarget = { available: canSplit, ...(paneTarget && { target: paneTarget }) };
-  useShortcut(
-    "toggle-pane-zoom",
-    () => {
-      if (!focused) return false;
-      expand(expanded === focused ? undefined : focused);
-    },
-    { available: !!focusedNode, ...(paneTarget && { target: paneTarget }) },
-  );
+  const canZoom = !zoomBlocked && zoomable;
+  function toggleZoom(paneId: string) {
+    if (!canZoom || !space || !tab || !containsPane(tab.root, paneId)) return false;
+    if (expanded) {
+      setZoom(undefined);
+      return;
+    }
+    const active = document.activeElement;
+    const source = active?.closest(".terminal-viewport");
+    if (
+      source &&
+      source.closest("[data-layout-pane]")?.getAttribute("data-layout-pane") !== paneId
+    ) {
+      const resume = pausePaneInput(source);
+      requestAnimationFrame(resume);
+    }
+    focusPane(paneId);
+    setZoom({ spaceId: space.id, tabId: tab.id, paneId });
+  }
+  useShortcut("toggle-pane-zoom", () => (focused ? toggleZoom(focused) : false), {
+    available: canZoom && !!focusedNode,
+    ...(paneTarget && { target: paneTarget }),
+  });
   useShortcut("split-right", () => split("right"), splitTarget);
   useShortcut("split-down", () => split("down"), splitTarget);
   useShortcut(
@@ -586,7 +691,7 @@ function CoreWorkspace({
       if (previous && previous.target !== space.id)
         void navigate({ ...spaceLink(environmentId, core.coreId, space.id), replace: true });
     } else select({ spaceId: space.id, tabId });
-    if (!scene || tabId === tab?.id) expand(undefined);
+    if (!scene || tabId === tab?.id) setZoom(undefined);
   }
 
   function navigateTab(tabId: string) {
@@ -613,19 +718,62 @@ function CoreWorkspace({
     name: name?.trim() || `标签 ${index + 1}`,
     status: tabStatus(root, { environmentId, coreId: core.coreId }, inbox?.entries ?? []),
   }));
+  const adjustmentBlocked = disabled || !!zoomBlocked || !!creating || !!ending;
+  const adjustment = useWorkspaceAdjustment({
+    spaceId: space?.id,
+    tab,
+    focused,
+    version: layout.data?.version,
+    blocked: adjustmentBlocked,
+    submit: (intent, version) =>
+      (intent.kind === "move-tab"
+        ? moveTab(intent.tabId, intent.index, version)
+        : submit(intent, undefined, version)) !== false,
+  });
+  function moveTab(tabId: string, index: number, previewVersion?: number) {
+    if (!space || !tab) return false;
+    if (
+      submit({ kind: "move-tab", spaceId: space.id, tabId, index }, undefined, previewVersion) ===
+      false
+    )
+      return false;
+    // 首次打开时可能只是隐式选中首标签；重排前固定原来的选择。
+    select({ spaceId: space.id, tabId: tab.id });
+  }
+  const moveBlocked = adjustmentBlocked || !tab || namedTabs.length < 2;
+  const divider = tab && focused && !expanded ? focusedDivider(tab.root, focused) : undefined;
+  useShortcut("move-tab", () => (tab && adjustment.move(tab.id, namedTabs) ? undefined : false), {
+    available: !moveBlocked,
+    target: JSON.stringify([spaceTarget, tab?.id, layout.data?.version]),
+    ...(moveBlocked && { unavailableReason: "当前布局没有可移动的标签" }),
+  });
+  useShortcut("resize-split", () => (divider && adjustment.resize(divider) ? undefined : false), {
+    available: !adjustmentBlocked && !!divider,
+    target: JSON.stringify([paneTarget, divider, layout.data?.version]),
+    ...((adjustmentBlocked || !divider) && { unavailableReason: "当前窗格没有可调整的分隔线" }),
+  });
   const tabBar = space && spaceName && spaceTarget && (
     <WorkspaceTabBar
+      key={spaceTarget}
       space={{ name: spaceName, target: spaceTarget }}
       tabs={namedTabs}
       selectedTabId={tab?.id}
       preparingTabId={preparing && request?.target === space.id ? request.tabId : undefined}
       disabled={disabled}
+      movePreview={adjustment.movePreview}
+      moveDisabled={adjustmentBlocked || namedTabs.length < 2}
       onSelect={selectTab}
       onRename={({ tabId }, name) =>
-        submit({ kind: "rename", spaceId: space.id, ...(tabId && { tabId }), name })
+        submit(
+          { kind: "rename", spaceId: space.id, ...(tabId && { tabId }), name },
+          undefined,
+          tabId ? layout.data?.version : undefined,
+        )
       }
+      layoutVersion={layout.data?.version}
       onClose={closeTab}
-      onMove={(tabId, index) => submit({ kind: "move-tab", spaceId: space.id, tabId, index })}
+      onMove={moveTab}
+      onStartMove={(tabId) => adjustment.move(tabId, namedTabs)}
       onNewTerminal={openNewTab}
     />
   );
@@ -692,6 +840,7 @@ function CoreWorkspace({
       notices={notices}
       status={<WorkbenchStatusBar directory={directory} branch={branch} />}
     >
+      {adjustment.dialog}
       {space && tab && spaceTarget && focused && (
         <WorkspaceNavigation
           spaceId={space.id}
@@ -892,7 +1041,7 @@ function CoreWorkspace({
                           inbox?.entries ?? [],
                         ),
                       ]),
-                      expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : null,
+                      visible ? (expanded ?? null) : null,
                       focusedPane && containsPane(tab.root, focusedPane)
                         ? focusedPane
                         : firstPane(tab.root),
@@ -917,6 +1066,10 @@ function CoreWorkspace({
                   visible ? expanded : prepare && wantedExpanded ? wantedExpanded.id : undefined
                 }
                 resizeDisabled={disabled}
+                preview={visible ? adjustment.splitPreview : undefined}
+                onAdjust={(target, element) =>
+                  visible && !adjustmentBlocked && adjustment.resize(target, element)
+                }
                 onResize={({ splitId, sizes }) =>
                   submit({ kind: "resize-split", spaceId: space.id, tabId: tab.id, splitId, sizes })
                 }
@@ -939,8 +1092,23 @@ function CoreWorkspace({
                       sizeAuthority={!owners || !address || owners.get(address) === node.id}
                       paneId={node.id}
                       expanded={visible && expanded === node.id}
+                      zoomDisabled={!visible || !canZoom}
+                      resize={
+                        visible && !expanded
+                          ? {
+                              disabled: adjustmentBlocked || !focusedDivider(tab.root, node.id),
+                              onStart: () => {
+                                const divider = focusedDivider(tab.root, node.id);
+                                if (divider) adjustment.resize(divider);
+                              },
+                            }
+                          : undefined
+                      }
                       visible={
-                        ((visible && !prepare) || (!!prepare && sizing)) &&
+                        ((visible && !prepare && (!expanded || expanded === node.id)) ||
+                          (!!prepare &&
+                            sizing &&
+                            (!wantedExpanded || wantedExpanded.id === node.id))) &&
                         pageVisible &&
                         !coreLink.lost &&
                         handoff?.phase !== "presenting"
@@ -951,7 +1119,7 @@ function CoreWorkspace({
                         cancelPaneNavigation(node.id);
                         focusPane(node.id);
                       }}
-                      onToggleExpand={() => expand(expanded ? undefined : node.id)}
+                      onToggleExpand={() => toggleZoom(node.id)}
                       closeDisabled={disabled}
                       onClose={() => close(node.id)}
                       onEnd={() => endTerminal(node.id)}
@@ -1120,6 +1288,8 @@ function WorkspacePane({
   discardHidden,
   paneId,
   expanded,
+  zoomDisabled,
+  resize,
   onFocus,
   onToggleExpand,
   closeDisabled,
@@ -1146,6 +1316,8 @@ function WorkspacePane({
   /** 布局里的窗格 id：新建终端后由 requestPaneFocus 把焦点交给它。 */
   paneId: string;
   expanded: boolean;
+  zoomDisabled: boolean;
+  resize: { disabled: boolean; onStart: () => void } | undefined;
   onFocus: () => void;
   onToggleExpand: () => void;
   closeDisabled: boolean;
@@ -1180,7 +1352,9 @@ function WorkspacePane({
   const title = node.title || reported?.title || entry?.name || entry?.title || address || "窗格";
   const menu = {
     expanded,
+    zoomDisabled,
     onToggleExpand,
+    ...(resize && { resize }),
     ...(live && { font }),
     ...(node.type === "block" && {
       close: { disabled: closeDisabled, onClose },

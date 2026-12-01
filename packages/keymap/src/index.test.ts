@@ -13,6 +13,16 @@ import {
 } from "./index.ts";
 
 describe("终端焦点键与浏览器保留键", () => {
+  test("Web 窗格放大匹配带平台修饰的 Shift+Enter", () => {
+    const mac = { ...press("Enter", { metaKey: true, shiftKey: true }), key: "Enter" };
+    const pc = { ...press("Enter", { ctrlKey: true, shiftKey: true }), key: "Enter" };
+    expect(matchWebShortcut(mac, true)).toBe("toggle-pane-zoom");
+    expect(matchWebShortcut(pc, false)).toBe("toggle-pane-zoom");
+    expect(matchWebShortcut(pc, true)).toBeUndefined();
+    expect(matchWebShortcut({ ...mac, shiftKey: false }, true)).toBeUndefined();
+    expect(matchWebShortcut({ ...pc, altKey: true }, false)).toBeUndefined();
+  });
+
   test("地址栏与标签键按浏览器和精确修饰键放行", () => {
     const chrome = { browser: "chromium", platform: "linux" } as const;
     const firefox = { browser: "firefox", platform: "linux" } as const;

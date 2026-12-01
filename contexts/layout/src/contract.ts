@@ -4,6 +4,8 @@ const id = z.string().min(1).max(256);
 const name = z.string().trim().min(1).max(100);
 const version = z.number().int().nonnegative();
 
+export const MAX_SPLIT_WEIGHT = 1_000_000;
+
 const nodeBase = z.object({ id, type: z.string() });
 const nodeAppearance: z.ZodObject<{
   id: z.ZodString;
@@ -307,7 +309,7 @@ export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind
     ...tabTarget,
     splitId: id,
     sizes: z
-      .array(z.object({ id, weight: z.number().positive().max(1_000_000) }))
+      .array(z.object({ id, weight: z.number().positive().max(MAX_SPLIT_WEIGHT) }))
       .min(2)
       .max(64),
   }),
