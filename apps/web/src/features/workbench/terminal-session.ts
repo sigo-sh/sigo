@@ -1,5 +1,3 @@
-// 终端观察窗格的连接生命周期（SIGO-179 / SIGO-181）：建连接对象、挂视图、订阅 Host 差分帧与控制事件，
-// 处理可见性、尺寸、滚动位置与配色变更；输入与接管经 terminal-input-flow.ts，共享类型在 terminal-session-types.ts。
 import type { TerminalView } from "@sigo/terminal-view";
 import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
 import { HTTPError } from "ky";
@@ -19,6 +17,9 @@ import {
 } from "../settings/viewport-preferences.ts";
 import { noteMainProcessOutput, terminalRoute } from "./host-terminal.ts";
 import { allowScenePaneCanvas } from "./scene-resources.ts";
+// 终端观察窗格的连接生命周期（SIGO-179 / SIGO-181）：建连接对象、挂视图、订阅 Host 差分帧与控制事件，
+// 处理可见性、尺寸、滚动位置与配色变更；输入与接管经 terminal-input-flow.ts，共享类型在 terminal-session-types.ts。
+import { sceneTiming } from "./scene-timing.ts";
 import { spaceSwitchEnabled, type SpaceSwitch } from "./space-switch.ts";
 import { observeHostLink } from "./terminal-host-link.ts";
 import { InputFlow } from "./terminal-input-flow.ts";
@@ -217,7 +218,9 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   }
 
   async function observe(element: HTMLDivElement) {
+    const fontStarted = performance.now();
     await terminalFontReady();
+    sceneTiming(element, "font-ready", fontStarted);
     if (signal.aborted) return;
     const route = await terminalRoute(client.target.via === "local", () =>
       remoteScreenPort(client),
@@ -227,6 +230,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     if (route.kind === "unavailable") throw new TerminalHostUnavailable(route.reason);
     const reportDraws = client.target.via === "local" && !!viewportKey && spaceSwitchEnabled();
     const viewport = ports.viewport();
+    const rendererStarted = performance.now();
     const renderer = await hostTerminalRenderer(
       reportDraws,
       reportDraws && viewport
@@ -238,6 +242,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       return;
     }
     if (!renderer) throw new TerminalRendererUnavailable();
+    sceneTiming(element, "renderer-created", rendererStarted);
     releaseRenderer = observeHostLink(
       element,
       route.route,

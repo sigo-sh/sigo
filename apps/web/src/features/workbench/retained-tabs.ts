@@ -1,6 +1,15 @@
 import type { LayoutDocument, LayoutNode } from "@sigo/layout/contract";
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 
+import { foregroundSceneReady } from "./scene-panes.ts";
 import {
   PANE_STATE_BYTES,
   planSceneResources,
@@ -16,36 +25,32 @@ export interface SceneRetention {
   switching: boolean;
   generation?: number | undefined;
   windowPixels: number;
+  layoutVersion?: number | undefined;
   limit?: typeof sceneWindowLimit;
+  prewarm?: {
+    root: RefObject<HTMLDivElement | null>;
+    ready: boolean;
+  };
 }
 
-/**
- * 后台保留预算（ADR-0015）。`recent` 只保留最近看过的标签，按 `duration` 回收；
- * `prewarm` 是 SIGO-174 的原型：进入 core 后把其余标签分批挂到后台，不按时间回收，只按预算和后台输出量回收。
- */
+/** 最近访问标签与当前 Space 的后台首帧共用预算。 */
 export const retainedTabLimits = {
   local: {
     panes: 12,
     bytes: 128 * 1024 * 1024,
     duration: 30_000,
-    prewarm: { panes: 48, bytes: 256 * 1024 * 1024 },
+    prewarm: { panes: 24, bytes: 256 * 1024 * 1024 },
   },
   relay: { panes: 8, bytes: 96 * 1024 * 1024, duration: 10_000, prewarm: undefined },
 } as const;
 
 export type RetainedTabLimits = (typeof retainedTabLimits)[keyof typeof retainedTabLimits];
 
-/**
- * 预热原型的开关（SIGO-174）：本浏览器 localStorage 里写 `prewarm` 才启用，默认仍是只复用最近标签的热切换。
- * 原型在 hc 默认 200×120 的终端上首次切入 p95 未达到 50 ms 门槛（瓶颈记在票的证据里），达标前不替换默认策略。
- */
-const RETENTION_KEY = "sigo:debug:tab-retention";
-
-function readRetention(): "recent" | "prewarm" {
+function readRetention() {
   try {
-    return localStorage.getItem(RETENTION_KEY) === "prewarm" ? "prewarm" : "recent";
+    return localStorage.getItem("sigo:debug:tab-retention");
   } catch {
-    return "recent";
+    return null;
   }
 }
 
@@ -220,16 +225,28 @@ export function useRetainedTabs(
   limits: RetainedTabLimits,
   suspended: boolean,
   scene?: SceneRetention,
+  cacheEnabled = false,
 ) {
   const selected = space && tab ? { spaceId: space.id, tabId: tab.id } : undefined;
   const [retention] = useState(readRetention);
-  const prewarm = retention === "prewarm" ? limits.prewarm : undefined;
+  // 保留 SIGO-174 的实验组给现有性能对照用例。
+  const prototype = retention === "prewarm" && !!limits.prewarm;
+  const prewarm = retention !== "recent" && cacheEnabled ? limits.prewarm : undefined;
+  const backgroundLimits = prototype ? { panes: 48, bytes: 256 * 1024 * 1024 } : prewarm;
   const [history, setHistory] = useState<{ current: TabKey | undefined; recent: TabKey[] }>({
     current: selected,
     recent: [],
   });
   // 预热按标签逐个推进：首帧只挂选中的标签，空闲时每次多挂一个，避免进入 core 时一次建满所有查看流。
-  const [warmed, setWarmed] = useState(0);
+  const scope = prototype
+    ? ""
+    : JSON.stringify([space?.id, scene?.layoutVersion, scene?.windowPixels]);
+  const [progress, setProgress] = useState<{
+    scope: string;
+    admitted: TabKey[];
+    pending?: TabKey;
+  }>({ scope, admitted: [] });
+  const { admitted, pending } = progress;
   const [discarded, setDiscarded] = useState<TabKey[]>([]);
   const [costs, setCosts] = useState<ReadonlyMap<string, number>>(() => new Map());
   const changed = !sameTab(history.current, selected);
@@ -239,7 +256,10 @@ export function useRetainedTabs(
   const pageVisible = useSyncExternalStore(subscribeVisibility, readVisibility, serverVisibility);
   const active = pageVisible && !suspended;
   // 页面进入后台或 core 断开时后台全部卸掉；回来后重新分批预热。
-  if (!active && warmed > 0) setWarmed(0);
+  if (scope !== progress.scope || (!active && admitted.length)) {
+    setProgress({ scope, admitted: [] });
+    if (discarded.length) setDiscarded([]);
+  }
   if (changed && selected && discarded.some((entry) => sameTab(entry, selected)))
     setDiscarded(discarded.filter((entry) => !sameTab(entry, selected)));
 
@@ -253,23 +273,122 @@ export function useRetainedTabs(
     return () => document.removeEventListener(sceneReclaimEvent, reclaim);
   }, [generation]);
   const reclaiming = generation !== undefined && reclaimed === generation;
-  const order = prewarm ? prewarmOrder(spaces, space?.id) : [];
+  const order = prototype
+    ? prewarmOrder(spaces, space?.id)
+    : prewarm && space
+      ? prewarmOrder([space], space.id)
+      : [];
+  const next = order.find(
+    (key) =>
+      !sameTab(key, selected) &&
+      ![...admitted, ...discarded, ...candidates].some((seen) => sameTab(key, seen)),
+  );
   const plan = planRetainedTabs({
     spaces,
     selected,
     candidates,
-    warm: order.slice(0, warmed),
+    warm: admitted,
     discarded,
     canvasBytes: (key) => costs.get(costKey(key)) ?? 0,
-    maxPanes: active && !reclaiming ? (prewarm?.panes ?? limits.panes) : 0,
-    maxBytes: prewarm?.bytes ?? limits.bytes,
+    maxPanes: active && !reclaiming ? (backgroundLimits?.panes ?? limits.panes) : 0,
+    maxBytes: backgroundLimits?.bytes ?? limits.bytes,
     scene,
   });
-  const warming = active && warmed < order.length;
+  const root = scene?.prewarm?.root;
+  const foregroundInputAt = useRef(Number.NEGATIVE_INFINITY);
   useEffect(() => {
-    if (!warming) return;
-    return whenIdle(() => setWarmed((count) => count + 1));
-  }, [warming, warmed]);
+    const element = root?.current;
+    if (!element || !limits.prewarm || retention === "recent" || prototype) return;
+    const deferPrewarm = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest(".terminal-viewport"))
+        foregroundInputAt.current = performance.now();
+    };
+    element.addEventListener("keydown", deferPrewarm, { capture: true });
+    element.addEventListener("pointerdown", deferPrewarm, { capture: true });
+    return () => {
+      element.removeEventListener("keydown", deferPrewarm, { capture: true });
+      element.removeEventListener("pointerdown", deferPrewarm, { capture: true });
+    };
+  }, [root, limits, retention, prototype]);
+  const canWarm = active && (prototype || !!scene?.prewarm?.ready) && !reclaiming;
+  const warmPanel =
+    canWarm &&
+    !prototype &&
+    pending &&
+    plan.panels.find(
+      (panel) =>
+        panel.warm &&
+        panel.retainCanvas &&
+        pending?.spaceId === panel.space.id &&
+        pending.tabId === panel.tab.id,
+    );
+  const isWarmingPanel = Boolean(warmPanel);
+  const hasNext = Boolean(next);
+  const firstAdmission = admitted.length === 0;
+  const warming = canWarm && (isWarmingPanel || hasNext);
+  const admitNext = useEffectEvent(() => {
+    if (next)
+      setProgress((previous) => ({
+        ...previous,
+        admitted: [...previous.admitted, next],
+        pending: next,
+      }));
+  });
+  useEffect(() => {
+    if (!canWarm || isWarmingPanel || !hasNext) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let cancelIdle: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    const admitWhenQuiet = () => {
+      const wait = foregroundInputAt.current + 200 - performance.now();
+      if (signal.aborted) return;
+      if (wait > 0) timer = setTimeout(admitWhenQuiet, wait);
+      else admitNext();
+    };
+    const schedule = () => {
+      cancelIdle = whenIdle(() => {
+        if (prototype) {
+          admitNext();
+          return;
+        }
+        if (!firstAdmission) {
+          admitWhenQuiet();
+          return;
+        }
+        const foreground = root?.current?.querySelector<HTMLElement>(
+          ".workspace-tree:not([hidden]):not([data-preparing])",
+        );
+        void (foreground ? foregroundSceneReady(foreground, signal) : Promise.resolve(false))
+          .catch(() => false)
+          .then((ready) => {
+            if (signal.aborted) return;
+            // 首屏回执之后留出一段可输入的时间，避免第一批后台观察与连续按键争用主线程。
+            timer = ready ? setTimeout(admitWhenQuiet, 250) : setTimeout(schedule, 100);
+          });
+      });
+    };
+    schedule();
+    return () => {
+      controller.abort();
+      cancelIdle?.();
+      clearTimeout(timer);
+    };
+  }, [
+    canWarm,
+    isWarmingPanel,
+    hasNext,
+    firstAdmission,
+    next?.tabId,
+    next?.spaceId,
+    root,
+    prototype,
+  ]);
+
+  function settleWarmTab(ready: boolean) {
+    if (!ready && pending) forget(pending.spaceId, pending.tabId);
+    setProgress((previous) => ({ scope: previous.scope, admitted: previous.admitted }));
+  }
 
   function forget(spaceId: string, tabId: string) {
     const key = { spaceId, tabId };
@@ -277,7 +396,7 @@ export function useRetainedTabs(
       ...previous,
       recent: previous.recent.filter((entry) => !sameTab(entry, key)),
     }));
-    if (prewarm)
+    if (prewarm || prototype)
       setDiscarded((previous) =>
         previous.some((entry) => sameTab(entry, key)) ? previous : [...previous, key],
       );
@@ -301,7 +420,10 @@ export function useRetainedTabs(
     recordCanvasBytes,
     pageVisible,
     /** 预热模式下后台标签不按时间回收。 */
-    duration: prewarm ? undefined : limits.duration,
-    warming: prewarm ? warming : false,
+    duration: prototype ? undefined : limits.duration,
+    releaseWarmPanes: !prototype,
+    warming,
+    warmTab: warmPanel ? pending : undefined,
+    settleWarmTab,
   };
 }

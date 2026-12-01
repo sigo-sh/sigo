@@ -1,5 +1,3 @@
-// 终端 Host 的观察链路（SIGO-179 / SIGO-181 / SIGO-191 / SIGO-193）：首个尺寸帧到达时挂上视图，把镜像的
-// 差分帧原样转给渲染器；历史、图片、控制、写回与剪贴板事件都接到视图与 HostInput 上。
 import type { ScreenMirror } from "@sigo/terminal-host/client";
 import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
 import { mountTerminalView, type TerminalView, type TerminalViewHost } from "@sigo/terminal-view";
@@ -14,6 +12,9 @@ import { LocalEcho } from "./local-echo.ts";
 import type { SceneImages } from "./scene-images.ts";
 import { registerScenePane } from "./scene-panes.ts";
 import { allowScenePaneCanvas } from "./scene-resources.ts";
+// 终端 Host 的观察链路（SIGO-179 / SIGO-181 / SIGO-191 / SIGO-193）：首个尺寸帧到达时挂上视图，把镜像的
+// 差分帧原样转给渲染器；历史、图片、控制、写回与剪贴板事件都接到视图与 HostInput 上。
+import { sceneTiming } from "./scene-timing.ts";
 import { terminalClipboardWrite } from "./terminal-clipboard.ts";
 import { terminalViewHost } from "./terminal-gestures.ts";
 import type { InputFlow } from "./terminal-input-flow.ts";
@@ -80,6 +81,7 @@ export function observeHostLink(
       return frame.complete && ports.images?.complete() !== false ? frame.version : undefined;
     });
   if (scenePane) viewer.sceneFeed = scenePane;
+  const subscribedAt = performance.now();
   const { mirror, subscription } = route.observe(
     { coreId: ports.reference.coreId, address: ports.reference.address },
     {
@@ -140,7 +142,10 @@ export function observeHostLink(
           history.restore(terminal);
         } else {
           ports.setGrid(grid);
+          sceneTiming(element, "host-snapshot", subscribedAt);
+          const mountStarted = performance.now();
           mount(element, grid, mirror, renderer, terminalViewHost(subscription, mirror));
+          sceneTiming(element, "view-mounted", mountStarted);
         }
         if (echoed.length) requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
         ports.painted();

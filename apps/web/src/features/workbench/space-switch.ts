@@ -14,6 +14,7 @@ export interface SceneRequest {
 
 interface SwitchState {
   readonly tryCache?: boolean;
+  readonly presentingPrewarm?: boolean;
   readonly displayed?: string;
   readonly request?: SceneRequest;
   readonly phase: "idle" | "sizing" | "preparing" | "presenting" | "published" | "failed";
@@ -136,7 +137,7 @@ export class SpaceSwitch {
       this.#set({ ...this.#state, phase: "sizing" });
   }
 
-  publish(request: SceneRequest) {
+  publish(request: SceneRequest, presentingPrewarm = false) {
     const { phase } = this.#state;
     if (!this.isCurrent(request) || (phase !== "preparing" && phase !== "sizing")) return false;
     this.#showTab?.(request.target, request.tabId);
@@ -145,6 +146,7 @@ export class SpaceSwitch {
       displayedReady: false,
       request,
       phase: phase === "sizing" ? "published" : "presenting",
+      ...(presentingPrewarm && { presentingPrewarm }),
     });
     return true;
   }

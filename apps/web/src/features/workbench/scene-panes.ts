@@ -42,6 +42,27 @@ export function registerScenePane(
   return source;
 }
 
+export function sceneViewports(panel: HTMLElement) {
+  return [...panel.querySelectorAll<HTMLElement>(".terminal-viewport")].filter(
+    (viewport) => !viewport.closest(".layout-leaf[hidden]"),
+  );
+}
+
+export function liveSceneViewports(viewports: readonly HTMLElement[]) {
+  return viewports.filter(
+    (viewport) => !viewport.closest("[data-slot=pane-card][data-status=exited]"),
+  );
+}
+
+/** 先等前台渲染回执，再开放后台的 Host / GPU 工作。 */
+export async function foregroundSceneReady(panel: HTMLElement, signal: AbortSignal) {
+  const viewports = liveSceneViewports(sceneViewports(panel));
+  const frames = await Promise.all(
+    viewports.map(async (viewport) => panes.get(viewport)?.renderer.whenRendered(signal)),
+  );
+  return frames.every((frame) => !!frame?.seq);
+}
+
 export async function confirmScenePane(
   viewport: HTMLElement,
   authority: HTMLElement | undefined,
@@ -104,6 +125,7 @@ export async function confirmScenePane(
   }
   if (!seq || !valid()) return;
   const offset = view.getScroll().offset;
+  const prewarmed = viewport.closest(".workspace-tree[data-scene-prewarm]") !== null;
   const cacheValid = () =>
     panes.get(viewport) === source &&
     !viewer.signal.aborted &&
@@ -111,9 +133,8 @@ export async function confirmScenePane(
     viewer.terminal === view &&
     view.getScroll().offset === offset &&
     !view.getSelection() &&
-    viewport.querySelector("canvas") === canvas &&
-    !!canvas.width &&
-    !!canvas.height &&
+    ((prewarmed && !source.renderer.appearance && !viewport.contains(canvas)) ||
+      (viewport.querySelector("canvas") === canvas && !!canvas.width && !!canvas.height)) &&
     view.cols === appearance.cols &&
     view.rows === appearance.rows &&
     source.imageVersion() === imageVersion &&

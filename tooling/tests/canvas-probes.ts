@@ -7,9 +7,12 @@ import type { Locator, Page } from "@playwright/test";
  * 按画布记「画过探针画面的字」和绘制次数，并累计隐藏树里画布的绘制次数。`KEYS[` 逐格 fillText 画出，
  * 见到 `K` 即认为探针画面已画上。同时把标签保留策略写进本页 localStorage。
  */
-export async function markDraws(page: Page, retention: "prewarm" | "recent" = "prewarm") {
+export async function markDraws(
+  page: Page,
+  retention: "prewarm" | "recent" | "default" = "prewarm",
+) {
   await page.addInitScript((retention) => {
-    localStorage.setItem("sigo:debug:tab-retention", retention);
+    if (retention !== "default") localStorage.setItem("sigo:debug:tab-retention", retention);
     const prototype = CanvasRenderingContext2D.prototype;
     const { fillText } = prototype;
     const state = new WeakMap<HTMLCanvasElement, { keys: boolean; draws: number }>();

@@ -513,11 +513,11 @@
 }
 
 /* 整窗交接：后台目标与前台占同一矩形，仅在发布任务内露出。 */
-.workbench-panes:has(.workspace-tree[data-preparing]) {
+.workbench-panes:has(.workspace-tree:is([data-preparing], [data-scene-prewarm])) {
   position: relative;
   isolation: isolate;
 }
-.workbench-panes:has(.workspace-tree[data-preparing])
+.workbench-panes:has(.workspace-tree:is([data-preparing], [data-scene-prewarm]))
   > .workspace-tree:not([data-preparing]):not([hidden]) {
   position: relative;
   z-index: 1;
@@ -527,6 +527,19 @@
   position: absolute;
   inset: 0;
   z-index: -1;
+  pointer-events: none;
+}
+/* Tailwind Preflight 用 !important 隐藏 [hidden]，预热时只恢复这棵树的布局。 */
+@layer base {
+  .workspace-tree[hidden][data-scene-prewarm] {
+    display: flex !important;
+  }
+}
+.workspace-tree[hidden][data-scene-prewarm] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: inset(100%);
   pointer-events: none;
 }
 .workbench-scene-canvas {

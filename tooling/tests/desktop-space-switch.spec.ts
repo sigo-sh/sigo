@@ -53,10 +53,13 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
           (mode) => localStorage.setItem("sigo:debug:space-switch", mode),
           handoff ? "canvas" : "off",
         );
-      else
+      else {
         expect(
           await page.evaluate(() => localStorage.getItem("sigo:debug:space-switch")),
         ).toBeNull();
+        // 这里刻意覆盖首帧尚未准备好的冷路径，默认预热由 scene-prewarm.spec.ts 单独验收。
+        await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
+      }
       if (handoff) await page.addInitScript(watchSwitch);
       const api = sameSpace ? await installApiProbe(page) : undefined;
       await page.reload();

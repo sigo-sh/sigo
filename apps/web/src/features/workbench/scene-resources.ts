@@ -132,7 +132,7 @@ export function allowScenePaneCanvas(
     previous.retries.set(layer, retry);
     return false;
   }
-  if (!allowed) {
+  if (!allowed && !panel.hasAttribute("data-scene-prewarm")) {
     let event: string | undefined;
     if (previous?.event !== sceneReclaimEvent && shell.querySelector(".workspace-tree[hidden]"))
       event = sceneReclaimEvent;

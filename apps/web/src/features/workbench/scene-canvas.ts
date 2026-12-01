@@ -1,6 +1,6 @@
 import { drawSceneChrome } from "./scene-chrome.ts";
 import { sceneGeometry } from "./scene-geometry.ts";
-import { confirmScenePane } from "./scene-panes.ts";
+import { confirmScenePane, liveSceneViewports, sceneViewports } from "./scene-panes.ts";
 import {
   fitsSceneAllocation,
   forgetSceneBuffer,
@@ -8,6 +8,7 @@ import {
   SceneBudgetExceeded,
   sceneReclaimEvent,
 } from "./scene-resources.ts";
+import { sceneTiming } from "./scene-timing.ts";
 
 export function releaseSceneCanvas(canvas: HTMLCanvasElement | undefined) {
   if (!canvas) return;
@@ -26,12 +27,12 @@ export async function prepareScene(
 ) {
   if (panel.querySelector("[data-scene-over-budget], [data-scene-images-over-budget]"))
     throw new SceneBudgetExceeded();
-  const viewports = Array.from(panel.querySelectorAll<HTMLElement>(".terminal-viewport")).filter(
-    (el) => !el.closest(".layout-leaf[hidden]"),
-  );
+  const viewports = sceneViewports(panel);
   if (viewports.length !== expected || signal.aborted) return;
+  const started = performance.now();
   const geometry = sceneGeometry(panel);
-  const live = viewports.filter((el) => !el.closest("[data-slot=pane-card][data-status=exited]"));
+  const layoutDone = performance.now();
+  const live = liveSceneViewports(viewports);
   if (live.some((el) => !el.offsetWidth)) return;
   const owners = new Map(
     live
@@ -44,6 +45,7 @@ export async function prepareScene(
       confirmScenePane(viewport, owners.get(viewport.dataset.sceneAddress), signal, controlled),
     ),
   );
+  const observed = performance.now();
   const imageSets = new Map<string | undefined, string>();
   for (const receipt of receipts) {
     if (!receipt) return;
@@ -58,6 +60,7 @@ export async function prepareScene(
   if (!shell) return;
   // 新缓冲和 VT 的旧/新根；仍显示的旧表面已在 DOM 图层账里。
   if (!fitsSceneAllocation(shell, 0, geometry.width * geometry.height)) {
+    if (panel.hasAttribute("data-scene-prewarm")) throw new SceneBudgetExceeded();
     if (shell.querySelector(".workspace-tree[hidden]")) {
       panel.dispatchEvent(new Event(sceneReclaimEvent, { bubbles: true }));
       return;
@@ -113,7 +116,10 @@ export async function prepareScene(
                 }),
               );
             }
-            if (!alpha) return;
+            if (!alpha) {
+              sceneTiming(panel, "scene-copy-empty");
+              return;
+            }
           }
         }
       }
@@ -122,6 +128,11 @@ export async function prepareScene(
       context.fillRect(clip.x, clip.y, clip.width, clip.height);
       context.restore();
     }
+
+    sceneTiming(panel, "scene-layout", started, layoutDone);
+    sceneTiming(panel, "scene-renderer-ready", layoutDone, observed);
+    sceneTiming(panel, "scene-prepared", started);
+    sceneTiming(panel, "scene-copy", observed);
     copied = true;
     const authorities = receipts.flatMap((receipt) =>
       receipt && !receipt.viewport.hasAttribute("data-scene-mirror") ? [receipt.source.viewer] : [],

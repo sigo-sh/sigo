@@ -8,11 +8,11 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import { SpaceSwitch, spaceSwitchMode, type SceneRequest } from "./space-switch.ts";
+import { SpaceSwitch, spaceSwitchMode } from "./space-switch.ts";
 import { spaceLink, workbenchLink, workbenchSearchSchema } from "./workbench-links.ts";
 
 export const SpaceSwitchContext = createContext<SpaceSwitch | undefined>(undefined);
-export const PreparingScene = createContext<SceneRequest | undefined>(undefined);
+export const PreparingScene = createContext(false);
 
 export function useSceneState() {
   const scene = useContext(SpaceSwitchContext);

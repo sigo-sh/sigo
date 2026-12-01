@@ -571,41 +571,75 @@ test.describe("本机工作台预热 @terminal-prewarm", () => {
       });
       linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
       const reports: Record<string, unknown> = {};
-      for (const retention of ["prewarm", "recent"] as const) {
+      for (const retention of ["default", "recent"] as const) {
         const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
         const page = await context.newPage();
         try {
           await markDraws(page, retention);
           await markRowZero(page);
+          await page.addInitScript(() => {
+            const stamps: unknown[] = [];
+            Reflect.set(window, "prewarmFloodStamps", stamps);
+            document.addEventListener("sigo:test:scene-timing", (event) => {
+              if (event instanceof CustomEvent) stamps.push(event.detail);
+            });
+          });
           const counter = await countOpens(page);
           await page.goto(await linked.signInLocal(page));
           const front = page.getByRole("region", { name: "终端画面" }).first();
-          await expect
-            .poll(() => rowZero(front.locator("canvas")), { timeout: 30_000 })
-            .toContain("KEYS[");
-          // 热切换版本只保留看过的标签：先依次看一遍刷屏标签再回前台，两边后台都挂着同样的 12 个窗格。
-          if (retention === "recent")
-            for (const tab of floodTabs) {
-              await tabButton(page, tab.name).click();
-              await expect(page.locator(".workspace-tree:not([hidden]) canvas")).toHaveCount(4);
-            }
-          await tabButton(page, "前台").click();
-          if (retention === "prewarm") await waitPrewarmed(page, 12);
-          else await expect(page.locator(".workspace-tree[hidden] canvas")).toHaveCount(12);
-          const memory = [];
-          for (let round = 0; round < 3; round += 1) {
-            for (const tab of floodTabs) {
-              await tabButton(page, tab.name).click();
-              await expect(page.locator(".workspace-tree:not([hidden]) canvas")).toHaveCount(4);
-            }
-            await tabButton(page, "前台").click();
-            memory.push(await sampleMemory(page, browser, browserName));
-          }
+          const startup = await page.waitForFunction(
+            () => {
+              const canvas = document.querySelector(
+                ".workspace-tree:not([hidden]) .terminal-viewport canvas",
+              );
+              const read: unknown = Reflect.get(window, "__rowZero");
+              return canvas instanceof HTMLCanvasElement &&
+                typeof read === "function" &&
+                String(Reflect.apply(read, undefined, [canvas])).includes("KEYS[")
+                ? performance.now()
+                : false;
+            },
+            undefined,
+            { timeout: 30_000 },
+          );
+          const startupMs = await startup.jsonValue();
           await front.click();
+          const startupEcho = await measureEcho(page, front, core, 12);
+          try {
+            if (retention === "default") {
+              await expect(
+                page.locator(".workspace-tree[hidden][data-scene-ready]").first(),
+              ).toBeAttached({
+                timeout: 20_000,
+              });
+              // 连续刷屏的标签允许超时回到冷路径。确认后台这一轮已经停手，再比较稳定态回显。
+              await expect(page.locator("[data-warming]")).toHaveCount(0, { timeout: 20_000 });
+              await expect(
+                page.locator(".workspace-tree[hidden] .terminal-viewport canvas"),
+              ).toHaveCount(0);
+            }
+          } catch (error) {
+            console.info(
+              "刷屏预热诊断",
+              await page.evaluate(() => ({
+                stamps: Reflect.get(window, "prewarmFloodStamps"),
+                panels: [...document.querySelectorAll(".workspace-tree")].map((panel) => [
+                  panel.getAttribute("data-scene-tab"),
+                  panel.hasAttribute("data-warming"),
+                  panel.hasAttribute("data-scene-prewarm"),
+                  panel.querySelectorAll("canvas").length,
+                ]),
+              })),
+            );
+            throw error;
+          }
+          const memory = await sampleMemory(page, browser, browserName);
           const drawsBefore = await hiddenDraws(page);
           const echo = await measureEcho(page, front, core, 40);
           const drawsDuringEcho = (await hiddenDraws(page)) - drawsBefore;
           reports[retention] = {
+            startupMs,
+            startupEcho,
             ...echo,
             hiddenDrawsDuringEcho: drawsDuringEcho,
             hiddenCanvases: await page.locator(".workspace-tree[hidden] canvas").count(),
@@ -621,7 +655,7 @@ test.describe("本机工作台预热 @terminal-prewarm", () => {
         ...reports,
       };
       evidence(root, `prewarm-load-${browserName}.json`, report);
-      const prewarm = reports.prewarm as { hiddenDrawsDuringEcho: number };
+      const prewarm = reports.default as { hiddenDrawsDuringEcho: number };
       expect.soft(prewarm.hiddenDrawsDuringEcho).toBe(0);
     } finally {
       await cleanUp(

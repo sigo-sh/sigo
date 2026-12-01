@@ -115,7 +115,7 @@ export function TerminalObserver({
 
   const preparing = useContext(PreparingScene);
   const session = useTerminalConnection({
-    preparing: !!preparing || (visible && !sizeAuthority),
+    preparing: preparing || (visible && !sizeAuthority),
     client,
     reference,
     host,
@@ -161,7 +161,7 @@ export function TerminalObserver({
     session,
     connection,
     viewport,
-    visible: visible || !!preparing,
+    visible: visible || preparing,
     fontSize,
     fontFamily,
     cardFocused,

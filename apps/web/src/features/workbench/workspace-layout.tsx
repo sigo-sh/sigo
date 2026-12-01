@@ -11,6 +11,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type RefObject,
   type ReactNode,
 } from "react";
 
@@ -39,9 +40,11 @@ import { retainedTabLimits, useRetainedTabs } from "./retained-tabs.ts";
 import { discardCachedScene } from "./scene-cache.ts";
 import { canvasPixels, sceneBudgetMessage } from "./scene-resources.ts";
 import { sceneSizeAuthorities } from "./scene-size-authority.ts";
+import { sceneTiming } from "./scene-timing.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
+import { useScenePrewarm } from "./use-scene-prewarm.ts";
 import { focusScene, useScenePublication } from "./use-scene-publication.ts";
 import { useSceneWindowPixels } from "./use-scene-window.ts";
 import { PreparingScene, useSceneState } from "./use-space-switch.ts";
@@ -106,6 +109,7 @@ export function Workspace({
 
 /** 标签栏 + 窗格区 + 状态栏三块，落在工作台壳的 grid 区域里。 */
 function WorkspaceFrame({
+  panes,
   tabs,
   tools,
   leading,
@@ -113,6 +117,7 @@ function WorkspaceFrame({
   status,
   children,
 }: {
+  panes?: RefObject<HTMLDivElement | null>;
   tabs: ReactNode;
   /** 标签栏右侧作用于焦点窗格的按钮（拆分）。 */
   tools: ReactNode;
@@ -130,7 +135,7 @@ function WorkspaceFrame({
         <div className="workbench-tabs-fill" />
         {tools}
       </section>
-      <div className="workbench-panes">
+      <div className="workbench-panes" ref={panes}>
         {notices}
         {children}
       </div>
@@ -250,25 +255,39 @@ function CoreWorkspace({
   const stageTarget = preparing && !handoff?.tryCache;
   const switching = preparing || handoff?.phase === "presenting" || handoff?.phase === "published";
   const windowPixels = useSceneWindowPixels(Boolean(scene));
-  const { panels, resources, forget, recordCanvasBytes, pageVisible, duration, warming } =
-    useRetainedTabs(
-      spaces,
-      space,
-      tab,
-      retainedTabLimits[client.target.via],
-      coreLink.lost,
-      scene
-        ? {
-            switching,
-            windowPixels,
-            generation: switching ? request?.generation : undefined,
-            target:
-              stageTarget && wanted && wantedTab
-                ? { spaceId: wanted.id, tabId: wantedTab.id }
-                : undefined,
-          }
-        : undefined,
-    );
+  const panes = useRef<HTMLDivElement>(null);
+  const {
+    panels,
+    resources,
+    forget,
+    recordCanvasBytes,
+    pageVisible,
+    duration,
+    warming,
+    warmTab,
+    settleWarmTab,
+    releaseWarmPanes,
+  } = useRetainedTabs(
+    spaces,
+    space,
+    tab,
+    retainedTabLimits[client.target.via],
+    coreLink.lost,
+    scene
+      ? {
+          switching,
+          prewarm: { root: panes, ready: handoff?.phase === "idle" && handoff.displayedReady },
+          windowPixels,
+          layoutVersion: layout.data?.version,
+          generation: switching ? request?.generation : undefined,
+          target:
+            stageTarget && wanted && wantedTab
+              ? { spaceId: wanted.id, tabId: wantedTab.id }
+              : undefined,
+        }
+      : undefined,
+    scene?.cacheEnabled && !layoutUnavailable,
+  );
   const overBudget = switching && resources?.fits === false;
   useLayoutEffect(() => {
     if (!scene || !request || !scene.isCurrent(request)) return;
@@ -581,6 +600,7 @@ function CoreWorkspace({
 
   return (
     <WorkspaceFrame
+      panes={panes}
       tabs={tabBar}
       tools={tools}
       leading={leading}
@@ -669,17 +689,26 @@ function CoreWorkspace({
       {stageTarget && wanted && !wantedTab && !wanted.tabs.length && wanted.id !== space?.id && (
         <EmptySpacePanel spaceId={wanted.id} preparing />
       )}
-      {panels.map(({ space, tab, visible, retainCanvas }) => {
+      {panels.map(({ space, tab, visible, retainCanvas, warm: background }) => {
         const prepare =
           stageTarget && request?.target === space.id && wantedTab?.id === tab.id
             ? request
             : undefined;
-        const owners =
-          scene && sceneSizeAuthorities(tab.root, visible ? (expanded ?? focused) : sceneFocus);
+        const warm = !prepare && warmTab?.spaceId === space.id && warmTab.tabId === tab.id;
+        const panelExpanded =
+          expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : undefined;
+        const panelFocus =
+          focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root);
+        const frozen = releaseWarmPanes && background;
+        const owners = scene && sceneSizeAuthorities(tab.root, panelExpanded ?? panelFocus);
         return (
           <PreparingScene
             key={JSON.stringify([space.id, tab.id])}
-            value={prepare ?? (handoff?.phase === "presenting" && visible ? request : undefined)}
+            value={
+              warm ||
+              !!prepare ||
+              (handoff?.phase === "presenting" && !handoff.presentingPrewarm && visible)
+            }
           >
             <WorkspaceTabPanel
               key={`${space.id}:${tab.id}`}
@@ -706,19 +735,9 @@ function CoreWorkspace({
                       tab.id,
                       layout.data?.version,
                       resolveSpaceName(space, spaces.indexOf(space), layout.data ?? {}),
-                      space.tabs.map((item) => [
-                        item.id,
-                        item.name,
-                        tabStatus(
-                          item.root,
-                          { environmentId, coreId: core.coreId },
-                          inbox?.entries ?? [],
-                        ),
-                      ]),
-                      expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : null,
-                      focusedPane && containsPane(tab.root, focusedPane)
-                        ? focusedPane
-                        : firstPane(tab.root),
+                      space.tabs.map(({ id, name }) => [id, name]),
+                      panelExpanded ?? null,
+                      panelFocus,
                     ])
                   : undefined
               }
@@ -729,16 +748,26 @@ function CoreWorkspace({
               }
               visible={visible}
               warming={visible && warming}
-              duration={duration}
+              prewarm={
+                warm && scene
+                  ? {
+                      scope: scene.scope,
+                      expected: paneTerminals(
+                        (panelExpanded && findPane(tab.root, panelExpanded)) || tab.root,
+                      ).length,
+                      settle: settleWarmTab,
+                    }
+                  : undefined
+              }
+              duration={background ? undefined : duration}
+              frozen={frozen}
               density={paneDensity(paneIds(tab.root).length)}
               onExpire={() => forget(space.id, tab.id)}
               onHiddenCost={(bytes) => recordCanvasBytes(space.id, tab.id, bytes)}
             >
               <LayoutTree
                 node={tab.root}
-                expanded={
-                  visible ? expanded : prepare && wantedExpanded ? wantedExpanded.id : undefined
-                }
+                expanded={visible ? expanded : prepare || warm ? panelExpanded : undefined}
                 resizeDisabled={disabled}
                 onResize={({ splitId, sizes }) =>
                   submit({ kind: "resize-split", spaceId: space.id, tabId: tab.id, splitId, sizes })
@@ -757,7 +786,8 @@ function CoreWorkspace({
                       repository={layout.data?.repositories?.[space.id]}
                       inbox={inbox?.entries ?? []}
                       focused={
-                        (visible && focused === node.id) || (!!prepare && sceneFocus === node.id)
+                        (visible && focused === node.id) ||
+                        (prepare ? sceneFocus : warm ? panelFocus : undefined) === node.id
                       }
                       sizeAuthority={!owners || !address || owners.get(address) === node.id}
                       paneId={node.id}
@@ -768,7 +798,7 @@ function CoreWorkspace({
                         !coreLink.lost &&
                         handoff?.phase !== "presenting"
                       }
-                      retainCanvas={retainCanvas}
+                      retainCanvas={retainCanvas && (!frozen || warm)}
                       discardHidden={visible ? undefined : () => forget(space.id, tab.id)}
                       onFocus={() => focusPane(node.id)}
                       onToggleExpand={() => expand(expanded ? undefined : node.id)}
@@ -816,7 +846,9 @@ function WorkspaceTabPanel({
   locked,
   visible,
   warming,
+  prewarm,
   duration,
+  frozen,
   density,
   onExpire,
   onHiddenCost,
@@ -834,8 +866,10 @@ function WorkspaceTabPanel({
   visible: boolean;
   /** 后台还在分批预热其余标签；只写在可见标签上，供验收量启动预热时间。 */
   warming: boolean;
+  prewarm: { scope: string; expected: number; settle(ready: boolean): void } | undefined;
   /** 隐藏多久后回收；预热模式下不按时间回收。 */
   duration: number | undefined;
+  frozen: boolean;
   density: ReturnType<typeof paneDensity>;
   onExpire: () => void;
   onHiddenCost: (bytes: number) => void;
@@ -844,6 +878,10 @@ function WorkspaceTabPanel({
   const expire = useEffectEvent(onExpire);
   const recordCost = useEffectEvent(onHiddenCost);
   const host = useRef<HTMLDivElement>(null);
+  useScenePrewarm(host, cacheAllowed ? cacheKey : undefined, prewarm);
+  useLayoutEffect(() => {
+    if (preparing) sceneTiming(host.current, "scene-stage-committed");
+  }, [preparing]);
   useLayoutEffect(() => {
     const panel = host.current;
     if (!panel) return;
@@ -856,7 +894,12 @@ function WorkspaceTabPanel({
     // 隐藏期间画布还会挂上（预热的标签）或改尺寸：按实际画布像素记开销，供后台预算使用。
     // 释放了像素的画布（宽高为 0）量不出真实开销，这时沿用上次的记录。
     const measure = () => {
-      const canvases = Array.from(element.querySelectorAll("canvas"));
+      // 逐标签准备过程中的临时图层由窗口总账约束。后台账记冻结面和仍驻留的图片图层。
+      const canvases = Array.from(
+        element.querySelectorAll<HTMLCanvasElement>(
+          frozen ? ":scope > canvas, [data-terminal-images] canvas" : "canvas",
+        ),
+      );
       if (canvases.some((canvas) => canvas.width === 0)) return;
       recordCost(canvases.reduce((sum, canvas) => sum + canvasPixels(canvas) * 4, 0));
     };
@@ -876,18 +919,19 @@ function WorkspaceTabPanel({
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [visible, preparing, measuring, duration]);
+  }, [visible, preparing, measuring, duration, frozen]);
   return (
     <div
       ref={host}
       className="workspace-tree"
       hidden={!visible && !preparing}
-      inert={preparing || locked}
+      inert={!visible || locked}
       data-scene-space={spaceId}
       data-scene-tab={tabId}
       data-scene-layout={layoutVersion}
       data-scene-key={cacheAllowed ? cacheKey : undefined}
       data-preparing={preparing || undefined}
+      data-scene-prewarm={!!prewarm || undefined}
       data-scene-sizing={sizing || undefined}
       data-panes={density}
       data-warming={warming || undefined}

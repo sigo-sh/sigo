@@ -101,6 +101,7 @@ class View implements TerminalView {
         emitInput: (input) => this.#events.emit("input", input),
         emitFocus: (focused) => this.#events.emit("focus", focused),
         focusChanged: () => {
+          if (!this.#loop.visible) return;
           this.#syncRenderer();
           this.#loop.request();
         },

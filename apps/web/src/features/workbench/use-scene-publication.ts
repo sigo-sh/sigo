@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { flushSync } from "react-dom";
 
-import { rememberOutgoingScene, retainShownScene, takeCachedScene } from "./scene-cache.ts";
+import { rememberOutgoingScene, retainScene, takeCachedScene } from "./scene-cache.ts";
 import { prepareScene, publishCanvas, releaseSceneCanvas as release } from "./scene-canvas.ts";
 import { bindSceneInput } from "./scene-input.ts";
 import { SceneBudgetExceeded, sceneBudgetMessage, sceneYieldEvent } from "./scene-resources.ts";
+import { sceneTiming } from "./scene-timing.ts";
 import type { SceneRequest, SpaceSwitch } from "./space-switch.ts";
 
 function nextPaint() {
@@ -119,7 +120,7 @@ export function useScenePublication(
             `.workspace-tree[data-scene-space="${CSS.escape(ticket.target)}"][data-scene-tab="${CSS.escape(tabId)}"]`,
           );
     const mark = (
-      phase: "published" | "live" | "interactive",
+      phase: "published" | "live" | "interactive" | "scene-stage-requested",
       cached = false,
       at = performance.timeOrigin + performance.now(),
     ) => {
@@ -137,9 +138,10 @@ export function useScenePublication(
           }),
         );
     };
+    let sizingStarted: number | undefined;
     async function run() {
       if (handoff.snapshot().tryCache) {
-        // 离开 React 提交栈，仍在本轮绘制前完成目标 DOM 和已经显示过的整窗表面交接。
+        // 离开 React 提交栈，仍在本轮绘制前完成目标 DOM 和已准备的整窗表面交接。
         await Promise.resolve();
         if (!current()) return;
         const panel = panelForTarget();
@@ -149,9 +151,11 @@ export function useScenePublication(
           buffer = cached.buffer;
           for (const viewer of cached.authorities) bindSceneInput(viewer, ticket, handoff);
           let accepted = false;
+          const commitStarted = performance.now();
           flushSync(() => {
-            accepted = handoff.publish(ticket);
+            accepted = handoff.publish(ticket, cached.prewarmed);
           });
+          sceneTiming(panel, "scene-react-commit", commitStarted);
           if (!accepted || !current()) return;
           try {
             shell.append(buffer);
@@ -168,14 +172,32 @@ export function useScenePublication(
           buffer = undefined;
           mark("published", true);
           if (focused) focusScene(panel);
-          flushSync(() => handoff.allowControl(ticket));
+          if (!cached.prewarmed) flushSync(() => handoff.allowControl(ticket));
         } else {
           // 保存旧标签与准备目标并行，旧标签的 Worker 或内存不足都不能阻塞这次导航。
           void rememberOutgoingScene(ticket, sourceCount(), sampling.signal);
+          mark("scene-stage-requested");
           handoff.prepare(ticket);
         }
       }
       while (current()) {
+        const state = handoff.snapshot();
+        if (state.phase === "presenting" && state.presentingPrewarm) {
+          // 冻结面先交给合成器。若布局提交使 effect 重建，新一轮仍会接续恢复订阅。
+          await nextPaint();
+          await nextPaint();
+          if (!current()) return;
+          flushSync(() => handoff.allowControl(ticket));
+          const panel = panelForTarget();
+          const active = document.activeElement;
+          if (
+            panel &&
+            focused &&
+            (active === document.body || active?.matches('[role="tab"][aria-selected="true"]'))
+          )
+            focusScene(panel);
+          continue;
+        }
         await nextPaint();
         if (!current() || tabId === undefined) continue;
         const panel = panelForTarget();
@@ -238,6 +260,7 @@ export function useScenePublication(
             release(buffer);
             buffer = undefined;
             for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, handoff);
+            sizingStarted = performance.now();
             flushSync(() => handoff.beginSizing(ticket));
             continue;
           }
@@ -245,9 +268,11 @@ export function useScenePublication(
             for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, handoff);
           }
           let accepted = false;
+          const commitStarted = performance.now();
           flushSync(() => {
             accepted = handoff.publish(ticket);
           });
+          sceneTiming(panel, "scene-react-commit", commitStarted);
           if (!accepted || !current()) return;
           try {
             show();
@@ -258,6 +283,7 @@ export function useScenePublication(
             return;
           }
           transition.skipTransition();
+          if (sizingStarted !== undefined) sceneTiming(panel, "scene-sizing", sizingStarted);
           mark("published");
           if (focused) focusScene(panel);
           await transition.finished;
@@ -296,7 +322,7 @@ export function useScenePublication(
           mark("live", false, liveAt);
           for (const viewer of panes) viewer.sceneInput?.commit();
           if (!current()) return;
-          if (!handoff.cacheEnabled || !retainShownScene(panel, prepared, ticket))
+          if (!handoff.cacheEnabled || !retainScene(panel, prepared, ticket))
             release(surface.current);
           surface.current = undefined;
           mark("interactive");

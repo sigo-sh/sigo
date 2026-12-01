@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-import { discardCachedScene, retainShownScene, takeCachedScene } from "./scene-cache.ts";
+import { discardCachedScene, retainScene, takeCachedScene } from "./scene-cache.ts";
 import { scenePixelUsage } from "./scene-resources.ts";
 import { SpaceSwitch } from "./space-switch.ts";
 
@@ -37,9 +37,9 @@ afterEach(() => {
 });
 function retain() {
   const request = handoff.request("A", "B");
-  expect(
-    retainShownScene(panel, { buffer, authorities: [], cacheValid: () => true }, request),
-  ).toBe(true);
+  expect(retainScene(panel, { buffer, authorities: [], cacheValid: () => true }, request)).toBe(
+    true,
+  );
   panel.hidden = true;
   return request;
 }
@@ -88,7 +88,7 @@ it("跨 Space 表面仍绑定来源标签，来源改变时失效", () => {
 it("同 Space 已显示的标签从不同来源标签返回时复用完整表面", () => {
   const request = handoff.request("B", "B");
   expect(
-    retainShownScene(
+    retainScene(
       panel,
       { buffer, authorities: [], cacheValid: () => true },
       {
