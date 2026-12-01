@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 // 真实 `hc machine` 目标上的 Space 经 Sigo 工作台接续（SIGO-200）。
 // 只在显式设置 SIGO_TEST_MACHINE_SOCKET（已配置机器目标的隔离 core socket）和 SIGO_TEST_MACHINE（hc machine 名）
 // 时运行；缺任一个变量就显式 skip 并写明原因。用隔离 core，不碰日常 core。
@@ -381,6 +381,12 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
     new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url),
   );
   const sockets = [join(root, "source.sock"), join(root, "target.sock")];
+  const directory = (await coreRpc(socketPath, "terminal.list")).result as {
+    machines: { id: string; name: string }[];
+  };
+  const targetCoreId = directory.machines.find(({ name }) => name === machine)?.id;
+  if (!targetCoreId) throw new Error("隔离 core 目录缺少目标机器");
+  let targetAddress = "";
   for (const [index, monitor] of sockets.entries()) {
     const on = index ? { on: machine } : {};
     const cwd = index ? machineRoot! : root;
@@ -393,6 +399,7 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
         no_parent: true,
       })
     ).result as { address: string };
+    if (index) targetAddress = terminal.address.split("/").at(-1)!;
     restoreScenes.push(() => coreRpc(socketPath, "terminal.rm", { terminal: terminal.address }));
     restoreScenes.push(() => coreRpc(socketPath, "terminal.kill", { terminal: terminal.address }));
     const document = (await layoutRpc(socketPath, "doc.get", on)).result as {
@@ -444,49 +451,59 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
   await expect(source).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("textbox", { name: "终端输入" })).toBeVisible();
   const before = await readProbe(sockets[1]!);
-  let release!: () => void, observed!: () => void;
-  const gate = new Promise<void>((done) => {
-    release = done;
-  });
-  const observing = new Promise<void>((done) => {
-    observed = done;
-  });
-  await page.route("**/api/observe/channel/update", async (route) => {
-    if (route.request().postDataJSON().kind === "open") {
-      observed();
-      await gate;
-    }
-    await route.continue();
-  });
-  try {
-    await target.click();
-    await observing;
-    await expect(source).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("tab", { name: "来源机器" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await expect(page.getByText("正在打开…")).toBeVisible();
-    await page.keyboard.press("x");
-    expect((await readProbe(sockets[1]!)).grid).toEqual(before.grid);
-    release();
-    await expect(target).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("tab", { name: "目标机器" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
-    await page.keyboard.press("y");
-    await expect.poll(async () => (await readProbe(sockets[1]!)).keys).toBe("79");
-    const after = await readProbe(sockets[1]!);
-    expect(after.grid).not.toEqual(before.grid);
-    expect((await readProbe(sockets[0]!)).keys).toBe("");
-    await info.attach("机器 PTY", {
-      body: JSON.stringify({ before, after }),
-      contentType: "application/json",
-    });
-  } finally {
-    release();
-    await page.unrouteAll({ behavior: "wait" });
-  }
+  await page.getByRole("region", { name: "终端画面" }).click();
+  await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+  await expect.poll(async () => (await readProbe(sockets[0]!)).grid).not.toEqual(before.grid);
+  // 两台机器同属一个 Companion，目标在已有 Worker 通道上开自己的终端订阅。
+  await page.evaluate(
+    ({ coreId, address }) => {
+      const original = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (
+        data,
+        options?: Transferable[] | StructuredSerializeOptions,
+      ) {
+        if (data?.kind === "subscribe" && data.coreId === coreId && data.address === address) {
+          Worker.prototype.postMessage = original;
+          Reflect.set(window, "resumeMachineScreen", () =>
+            Reflect.apply(original, this, [data, options]),
+          );
+          return;
+        }
+        Reflect.apply(original, this, [data, options]);
+      };
+    },
+    { coreId: targetCoreId, address: targetAddress },
+  );
+  await target.click();
+  await expect
+    .poll(() => page.evaluate(() => typeof Reflect.get(window, "resumeMachineScreen")))
+    .toBe("function");
+  await expect(source).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("tab", { name: "来源机器" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("status").filter({ hasText: "正在打开…" }).first()).toBeVisible();
+  await page.keyboard.press("x");
+  expect((await readProbe(sockets[1]!)).grid).toEqual(before.grid);
+  await page.evaluate(() => Reflect.get(window, "resumeMachineScreen")());
+  await expect(target).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("tab", { name: "目标机器" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+  await page.keyboard.press("y");
+  await expect.poll(async () => (await readProbe(sockets[1]!)).keys).toBe("79");
+  const after = await readProbe(sockets[1]!);
+  expect(after.grid).not.toEqual(before.grid);
+  expect((await readProbe(sockets[0]!)).keys).toBe("");
+  const report = {
+    targetCoreId,
+    targetAddress,
+    before,
+    after,
+    source: await readProbe(sockets[0]!),
+  };
+  writeFileSync(info.outputPath("machine-pty.json"), JSON.stringify(report, null, 2));
 });

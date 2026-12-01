@@ -874,24 +874,26 @@ test.describe("桌面汇总账号下的电脑", () => {
     });
   }
 
-  test("跨电脑目标的晚到首帧不能覆盖后选的 Inbox；断线可重试，撤权撤下已发布窗格", async ({
-    page,
-  }) => {
-    test.skip(!hc, "需要隔离 core");
-    test.setTimeout(120_000);
-    const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
-    await openBrowser(page, localRoot, local.socket, service.origin);
-    const row = (title: string) =>
-      page.locator('[data-slot="inbox-row"]').filter({ hasText: title });
-    const breadcrumb = page
-      .getByRole("region", { name: "标签栏" })
-      .locator('[data-slot="space-breadcrumb"]');
-    await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
-    const input = page.getByRole("textbox", { name: "终端输入" }).first();
-    for (const remoteEntry of [
-      row("beta-agent"),
-      spaceRow(page.locator('[data-slot="sidebar-spaces"]'), "beta"),
-    ]) {
+  for (const entry of ["Inbox", "Spaces"]) {
+    test(`跨电脑目标的晚到首帧不能覆盖后选的 Inbox（从 ${entry} 发起）；断线可重试，撤权撤下已发布窗格`, async ({
+      page,
+    }) => {
+      test.skip(!hc, "需要隔离 core");
+      test.setTimeout(120_000);
+      const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
+      await openBrowser(page, localRoot, local.socket, service.origin);
+      const row = (title: string) =>
+        page.locator('[data-slot="inbox-row"]').filter({ hasText: title });
+      const breadcrumb = page
+        .getByRole("region", { name: "标签栏" })
+        .locator('[data-slot="space-breadcrumb"]');
+      await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
+      const input = page.getByRole("textbox", { name: "终端输入" }).first();
+      await expect(breadcrumb).toContainText("alpha");
+      const remoteEntry =
+        entry === "Inbox"
+          ? row("beta-agent")
+          : spaceRow(page.locator('[data-slot="sidebar-spaces"]'), "beta");
       const gate = await holdRemoteScreen(page);
       await remoteEntry.click();
       await gate.wait();
@@ -899,35 +901,37 @@ test.describe("桌面汇总账号下的电脑", () => {
       await gate.release();
       await expect(breadcrumb).toContainText("alpha");
       await expect(input).toBeFocused();
-    }
-    await input.press("a");
-    await expect.poll(async () => (await readProbe(join(localRoot, "scene.sock"))).keys).toBe("61");
-    expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
-    await companion?.stop();
-    await row("beta-agent").click();
-    const failure = page.getByRole("alert").filter({ hasText: "重试" });
-    await expect(failure).toBeVisible({ timeout: 20_000 });
-    await expect(breadcrumb).toContainText("alpha");
-    await expect(input).toBeFocused();
-    const remoteDot = page
-      .locator('[data-slot="computer-spaces"]')
-      .filter({ hasText: "beta" })
-      .locator('[data-slot="status-dot"]')
-      .first();
-    await expect(remoteDot).toHaveAttribute("title", "离线", { timeout: 45_000 });
-    companion = runCompanion(remote.env);
-    await companion.origin;
-    await expect(remoteDot).toHaveAttribute("title", "在线", { timeout: 45_000 });
-    await failure.getByRole("button", { name: "重试" }).click();
-    await expect(breadcrumb).toContainText("beta", { timeout: 20_000 });
-    const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
-    if (!id) throw new Error("隔离目标没有登记测试浏览器");
-    expect(runDevices(remote.env, "revoke", id).code).toBe(0);
-    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(0, {
-      timeout: 20_000,
+      await input.press("a");
+      await expect
+        .poll(async () => (await readProbe(join(localRoot, "scene.sock"))).keys)
+        .toBe("61");
+      expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
+      await companion?.stop();
+      await row("beta-agent").click();
+      const failure = page.getByRole("alert").filter({ hasText: "重试" });
+      await expect(failure).toBeVisible({ timeout: 20_000 });
+      await expect(breadcrumb).toContainText("alpha");
+      await expect(input).toBeFocused();
+      const remoteDot = page
+        .locator('[data-slot="computer-spaces"]')
+        .filter({ hasText: "beta" })
+        .locator('[data-slot="status-dot"]')
+        .first();
+      await expect(remoteDot).toHaveAttribute("title", "离线", { timeout: 45_000 });
+      companion = runCompanion(remote.env);
+      await companion.origin;
+      await expect(remoteDot).toHaveAttribute("title", "在线", { timeout: 45_000 });
+      await failure.getByRole("button", { name: "重试" }).click();
+      await expect(breadcrumb).toContainText("beta", { timeout: 20_000 });
+      const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
+      if (!id) throw new Error("隔离目标没有登记测试浏览器");
+      expect(runDevices(remote.env, "revoke", id).code).toBe(0);
+      await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(0, {
+        timeout: 20_000,
+      });
+      await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
     });
-    await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
-  });
+  }
 
   test("准备中的远程终端撤权时撤回候选，迟到首帧不再发布", async ({ page }) => {
     test.skip(!hc, "需要隔离 core");
