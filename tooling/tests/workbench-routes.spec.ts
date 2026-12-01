@@ -11,7 +11,7 @@ import { startLocalEnvironment, type LocalEnvironment } from "./local-environmen
 // SIGO-123：每台电脑的工作台有自己的地址 `/computers/<环境 id>`，选中的空间放在 search 里。
 // - 刷新环境工作台地址，回到同一台电脑、同一个空间；
 // - 前进、后退在空间之间切换不整页重载：环境连接（Inbox 流）和侧栏折叠状态都保留；
-// - 从 Inbox、命令面板跳转后的地址，与手动打开同一页面时一致。
+// - Inbox 将已布局的终端打开在所属空间；命令面板仍可直接打开终端页和空间。
 // SIGO-125：单个终端的地址是嵌套路由 `/computers/<环境 id>/terminals/<core id>/<终端地址>`：
 // - 刷新、在另一个浏览器里打开都回到同一个终端；从终端页进设置，返回回到这个终端；
 // - 指向已不存在的终端或 core 时显示可返回工作台的错误态，不白屏、不连终端流。
@@ -27,6 +27,7 @@ def report(fields): print('\x1b]7501;' + fields + '\x1b\\', end='', flush=True)
 for line in sys.stdin:
     command = line.strip()
     if command == 'b': report('state=blocked:kind=question')
+    elif command == 'w': report('state=working')
     elif command == 'q': sys.exit(0)
 `;
 
@@ -74,23 +75,24 @@ function isolatedCore(root: string, socket: string) {
   };
 }
 
-function space(id: string, name: string, terminal: string) {
+function tab(id: string, name: string, ...terminals: string[]) {
   return {
-    id,
+    id: `tb-${id}`,
     name,
-    folder: "",
-    tabs: [
-      {
-        id: `tb-${id}`,
-        name: "Main",
-        root: {
-          type: "row",
-          id: `tb-${id}`,
-          children: [{ id: `p-${id}`, type: "block", content: { terminal } }],
-        },
-      },
-    ],
+    root: {
+      type: "row",
+      id: `tb-${id}`,
+      children: terminals.map((terminal, index) => ({
+        id: `p-${id}-${index}`,
+        type: "block",
+        content: { terminal },
+      })),
+    },
   };
+}
+
+function space(id: string, name: string, terminal: string) {
+  return { id, name, folder: "", tabs: [tab(id, "Main", terminal)] };
 }
 
 async function writeSpaces(socketPath: string, spaces: object[]) {
@@ -176,7 +178,7 @@ async function choose(palette: Locator, query: string, option: RegExp) {
   await expect(palette).toHaveCount(0);
 }
 
-test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠；Inbox 和 ⌘K 跳转与手动打开地址一致；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回", async ({
+test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠； Inbox 定位窗格，⌘K 打开独立终端页；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回", async ({
   page,
   browser,
 }) => {
@@ -257,26 +259,25 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     await page.getByRole("button", { name: "展开侧栏" }).click();
     await expect(shellFrame).toHaveAttribute("data-sidebar", "expanded");
 
-    // Inbox 打开终端：地址与手动打开同一个终端时一致。
+    // Inbox 使用目标 Space 的地址。
+    await spaceRow(page, "beta").click();
     report(ask, "b");
     const entry = sidebarOf(page).locator(`[data-inbox-entry*='"${ask}"'][data-slot="inbox-row"]`);
     await expect(entry).toBeVisible({ timeout: 20_000 });
     await entry.click();
-    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 20_000 });
-    const fromInbox = place(page.url());
-    const terminalPath = new RegExp(`^${computer.pathname}/terminals/([^/]+)/${ask}$`);
-    const coreId = terminalPath.exec(fromInbox.pathname)?.[1];
-    expect(coreId).toBeTruthy();
-    expect(fromInbox.search).toEqual({});
-    await expectTerminal(page, "route-ask", ask);
-    await expectTerminalFocused(page);
+    await expect.poll(() => place(page.url())).toEqual(alpha);
+    await expectSpace(page, "alpha");
 
-    // ⌘K 打开同一个终端、同一个空间：地址与 Inbox / 侧栏打开时一致。
+    // ⌘K 仍打开独立终端页，地址可手动打开。
     await spaceRow(page, "beta").click();
     await expectSpace(page, "beta");
     await choose(await openPalette(page), "route-ask", /route-ask/);
-    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 20_000 });
-    expect(place(page.url())).toEqual(fromInbox);
+    await expectTerminal(page, "route-ask", ask);
+    const fromPalette = place(page.url());
+    const terminalPath = new RegExp(`^${computer.pathname}/terminals/([^/]+)/${ask}$`);
+    const coreId = terminalPath.exec(fromPalette.pathname)?.[1];
+    expect(coreId).toBeTruthy();
+    expect(fromPalette.search).toEqual({});
     await expectTerminalFocused(page);
     await choose(await openPalette(page), "beta", /^beta /);
     await expectSpace(page, "beta");
@@ -284,17 +285,17 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
 
     // 手动打开这两个地址：落在同一个页面，地址不被改写。
     await page.goto(
-      new URL(`${fromInbox.pathname}?${new URLSearchParams(fromInbox.search)}`, computer).href,
+      new URL(`${fromPalette.pathname}?${new URLSearchParams(fromPalette.search)}`, computer).href,
     );
     await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 20_000 });
-    expect(place(page.url())).toEqual(fromInbox);
+    expect(place(page.url())).toEqual(fromPalette);
     await page.goto(new URL(`${beta.pathname}?${new URLSearchParams(beta.search)}`, computer).href);
     await expectSpace(page, "beta");
     expect(place(page.url())).toEqual(beta);
 
     // 终端地址：刷新回到同一个终端；从终端页进设置，返回回到这个终端；另一个浏览器（独立的本机会话）打开落在同一个终端。
     const terminalHref = new URL(
-      `${fromInbox.pathname}?${new URLSearchParams(fromInbox.search)}`,
+      `${fromPalette.pathname}?${new URLSearchParams(fromPalette.search)}`,
       computer,
     ).href;
     await page.goto(terminalHref);
@@ -302,7 +303,7 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     await page.reload();
     await expectTerminal(page, "route-ask", ask);
     await expectTerminalFocused(page);
-    expect(place(page.url())).toEqual(fromInbox);
+    expect(place(page.url())).toEqual(fromPalette);
     await page.getByLabel("底栏").getByRole("link", { name: "设置" }).click();
     await expect(page.getByRole("heading", { name: "外观" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "设置" })).toBeVisible();
@@ -310,13 +311,13 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     await page.getByRole("button", { name: "关闭设置" }).click();
     await expect(page.getByRole("dialog", { name: "设置" })).toHaveCount(0);
     await expectTerminal(page, "route-ask", ask);
-    expect(place(page.url())).toEqual(fromInbox);
+    expect(place(page.url())).toEqual(fromPalette);
     const other = await browser.newPage();
     try {
       await local.signIn(other);
       await other.goto(terminalHref);
       await expectTerminal(other, "route-ask", ask);
-      expect(place(other.url())).toEqual(fromInbox);
+      expect(place(other.url())).toEqual(fromPalette);
       await other.screenshot({
         path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "local-terminal-route-other-browser.png"),
       });
@@ -340,7 +341,7 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     const done = exited("route-done");
     await page.goto(
       new URL(
-        `${computer.pathname}/terminals/${coreId}/${done}?${new URLSearchParams(fromInbox.search)}`,
+        `${computer.pathname}/terminals/${coreId}/${done}?${new URLSearchParams(fromPalette.search)}`,
         computer,
       ).href,
     );
@@ -383,7 +384,94 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "local-workbench-routes.png"),
     });
-    console.log("本机工作台与终端地址", { beta, alpha, fromInbox });
+    console.log("本机工作台与终端地址", { beta, alpha, fromPalette });
+  } finally {
+    try {
+      await local?.dispose();
+    } finally {
+      try {
+        if (started) stop();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});
+
+test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大并聚焦匹配的终端", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  test.setTimeout(90_000);
+  const root = mkdtempSync("/tmp/sigo-inbox-focus-");
+  const socket = join(root, "hc.sock");
+  const { start, late, report, stop } = isolatedCore(root, socket);
+  let local: LocalEnvironment | undefined;
+  let started = false;
+  try {
+    const { ask, shell } = start();
+    started = true;
+    const alphaSpace = space("sp-alpha", "alpha", shell);
+    alphaSpace.tabs.push(tab("sp-target", "Target", ask, shell));
+    const gammaSpace = space("sp-gamma", "gamma", ask);
+    gammaSpace.tabs.push(tab("sp-duplicate", "Duplicate", shell, ask));
+    await writeSpaces(socket, [alphaSpace, space("sp-beta", "beta", shell), gammaSpace]);
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(local.href);
+    // alpha 记着 Main。跨 Space 从 Inbox 打开时，要选中 Target，并保留同一标签的另一个窗格。
+    await expectSpace(page, "alpha");
+    await spaceRow(page, "beta").click();
+    await expectSpace(page, "beta");
+    report(ask, "b");
+    const entry = sidebarOf(page).locator(`[data-inbox-entry*='"${ask}"'][data-slot="inbox-row"]`);
+    await expect(entry).toHaveAttribute("data-group", "attention", { timeout: 20_000 });
+    const coreId = new URL(page.url()).searchParams.get("core");
+    expect(coreId).toBeTruthy();
+    await entry.click();
+    await expect
+      .poll(() => place(page.url()))
+      .toEqual({
+        pathname: new URL(local.href).pathname,
+        search: { core: coreId, space: "sp-alpha" },
+      });
+    await expectSpace(page, "alpha");
+    await expect(page.getByRole("tab", { name: "Target" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(2);
+    await expect(page.locator('[data-focused="true"] .terminal-viewport textarea')).toBeFocused();
+    await page.keyboard.type("w");
+    await page.keyboard.press("Enter");
+    await expect(entry).toHaveAttribute("data-group", "active");
+
+    // 当前标签中的副本优先于本 Space 的 Main 和另一 Space；点 Inbox 也会还原分屏。
+    await spaceRow(page, "gamma").click();
+    await expectSpace(page, "gamma");
+    const duplicateTab = page.getByRole("tab", { name: "Duplicate" });
+    await duplicateTab.click();
+    await expect(duplicateTab).toHaveAttribute("aria-selected", "true");
+    const panes = page.getByRole("region", { name: "终端画面" });
+    await expect(panes).toHaveCount(2);
+    await page.getByRole("button", { name: "窗格菜单" }).last().click();
+    await page.getByRole("menuitem", { name: "展开窗格" }).click();
+    await expect(panes).toHaveCount(1);
+    await entry.click();
+    await expectSpace(page, "gamma");
+    await expect(duplicateTab).toHaveAttribute("aria-selected", "true");
+    await expect(panes).toHaveCount(2);
+    await expect(panes.last().locator("textarea")).toBeFocused();
+    if (process.env.SIGO_EVIDENCE_DIR)
+      await page.screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR, "inbox-split-focus.png") });
+
+    // 新上报的终端还没有窗格，Inbox 仍能打开独立终端页。
+    const unplaced = late("route-unplaced");
+    report(unplaced, "b");
+    await sidebarOf(page)
+      .getByRole("link", { name: /route-unplaced/ })
+      .click();
+    await expectTerminal(page, "route-unplaced", unplaced);
+    await expectTerminalFocused(page);
   } finally {
     try {
       await local?.dispose();

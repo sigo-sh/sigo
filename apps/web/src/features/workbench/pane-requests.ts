@@ -1,7 +1,9 @@
 import type { TerminalReference } from "@sigo/terminals/contract";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
-// 主区窗格之外（新建终端弹窗、⌘K）对窗格提的请求。侧栏和主区是兄弟组件，新窗格还可能在换 Space 或换 core
+import type { PanePosition, SpaceTabTarget } from "./workspace-position.ts";
+
+// 主区窗格之外（Inbox、新建终端弹窗、⌘K）对窗格提的请求。侧栏和主区是兄弟组件，新窗格还可能在换 Space 或换 core
 // 之后才挂上，所以请求放在模块里，由窗格区订阅：
 // - 聚焦请求：新建终端或 Space 后，把 DOM 焦点交给新窗格的终端；取消弹窗、打开前的元素已不在时交还焦点窗格。
 // - 在右侧打开：⌘K 里对已有终端按 ⌘↵，由主区拆分焦点窗格（split-pane intent）。
@@ -9,7 +11,8 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 const listeners = new Set<() => void>();
 /** 挂载中的主区订阅新到的聚焦请求：请求时先切到目标窗格所在的标签（SIGO-199 review K3）。 */
-const focusRequests = new Set<(paneId: string) => void>();
+type PaneFocusListener = (paneId: string, target: SpaceTabTarget | undefined) => void;
+const focusRequests = new Set<PaneFocusListener>();
 
 function notify() {
   for (const listener of listeners) listener();
@@ -20,36 +23,68 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-let focusRequest: string | undefined;
+interface PaneFocusRequest {
+  paneId: string;
+  target: SpaceTabTarget | undefined;
+}
+
+let focusRequest: PaneFocusRequest | undefined;
 
 /** 请某个窗格（按布局里的窗格 id）在挂上或已挂着时拿到焦点。后一次请求覆盖前一次。 */
-export function requestPaneFocus(paneId: string): void {
-  focusRequest = paneId;
+export function requestPaneFocus(paneId: string, target?: SpaceTabTarget): () => void {
+  const request = { paneId, target };
+  focusRequest = request;
   notify();
-  for (const listener of focusRequests) listener(paneId);
+  for (const listener of focusRequests) listener(paneId, target);
+  return () => {
+    if (focusRequest === request) clearPaneFocus();
+  };
 }
 
 /** 主区订阅挂载之后到达的聚焦请求；卸载时取消订阅。 */
-export function subscribePaneFocusRequests(listener: (paneId: string) => void): () => void {
+export function subscribePaneFocusRequests(listener: PaneFocusListener): () => void {
   focusRequests.add(listener);
   return () => focusRequests.delete(listener);
 }
 
-/** 当前等着拿焦点的窗格 id（不订阅；窗格区挂上时据此选中新窗格所在的标签）。 */
-export function pendingPaneFocus(): string | undefined {
+/** 挂载主区和准备切换时，读取等待聚焦的窗格及目标标签。 */
+export function pendingPaneFocus(
+  environmentId: string,
+  coreId: string,
+  spaceId: string | undefined,
+): PaneFocusRequest | undefined {
+  const target = focusRequest?.target;
+  if (target?.spaceId !== undefined && target.spaceId !== spaceId) return undefined;
+  return matchingPaneFocus(environmentId, coreId);
+}
+
+function matchingPaneFocus(environmentId: string, coreId: string) {
+  const target = focusRequest?.target;
+  if (target && (target.environmentId !== environmentId || target.coreId !== coreId))
+    return undefined;
   return focusRequest;
 }
 
-/** 当前等着拿焦点的窗格 id。 */
-export function usePaneFocusRequest(): string | undefined {
-  return useSyncExternalStore(subscribe, () => focusRequest);
+/** 当前等着拿焦点的窗格。 */
+export function usePaneFocusRequest(reference: TerminalReference, pane: PanePosition | undefined) {
+  return useSyncExternalStore(subscribe, () => {
+    const request = matchingPaneFocus(reference.environmentId, reference.coreId);
+    if (!pane || !request || pane.paneId !== request.paneId) return undefined;
+    const target = request.target;
+    if (target && (pane.spaceId !== target.spaceId || pane.tabId !== target.tabId))
+      return undefined;
+    return request;
+  });
+}
+
+function clearPaneFocus() {
+  focusRequest = undefined;
+  notify();
 }
 
 /** 窗格拿到焦点后撤掉请求，之后重新挂载不再抢焦点。 */
-export function settlePaneFocus(paneId: string): void {
-  if (focusRequest !== paneId) return;
-  focusRequest = undefined;
-  notify();
+export function settlePaneFocus(request: PaneFocusRequest): void {
+  if (focusRequest === request) clearPaneFocus();
 }
 
 let terminalFocusRequest: string | undefined;

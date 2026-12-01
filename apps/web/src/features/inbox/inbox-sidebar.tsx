@@ -22,6 +22,7 @@ import { useNow } from "../workbench/use-now.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
+import { opensHere, useInboxNavigation } from "./use-inbox-navigation.ts";
 
 // MainCards 画板的侧栏 Inbox：四色分组（状态色只经 StatusDot / statusTone 取 status-* 槽），
 // 「已完成 N · 空闲 N」默认收成一行，helper 挂在父条目下，未读标题加粗（UnreadTitle）。
@@ -43,11 +44,6 @@ function useReadOnOpen() {
   };
 }
 
-/** 修饰键或中键点开新标签页时不算在这里打开，不记已读。 */
-function opensHere(event: MouseEvent) {
-  return !(event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0);
-}
-
 function elapsed(since: number | null, now: number) {
   if (since === null) return "";
   const minutes = Math.floor(Math.max(0, now - since) / 60_000);
@@ -61,17 +57,19 @@ function folderName(cwd: string | null) {
   return cwd?.split("/").findLast(Boolean) ?? "";
 }
 
+type OpenEntry = (event: MouseEvent, entry: InboxEntry) => void;
+
 interface RowProps {
   entry: InboxEntry;
   current: TerminalReference | undefined;
   now: number;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
+  onOpen: OpenEntry;
   /** 终端所在 Space 的名字（F4）；不在任何窗格里时为 undefined，副标题退回目录名。 */
   spaceNames: ReadonlyMap<string, string>;
 }
 
-function EntryRow({ entry, current, now, onMark, spaceNames }: RowProps) {
-  const readOnOpen = useReadOnOpen();
+function EntryRow({ entry, current, now, onMark, onOpen, spaceNames }: RowProps) {
   const spaceName = spaceNames.get(
     terminalSpaceKey(entry.reference.coreId, entry.reference.address),
   );
@@ -88,11 +86,7 @@ function EntryRow({ entry, current, now, onMark, spaceNames }: RowProps) {
         aria-current={
           current && sameTerminalReference(current, entry.reference) ? "page" : undefined
         }
-        onClick={(event) => {
-          if (!opensHere(event)) return;
-          readOnOpen(entry);
-          requestTerminalFocus(entry.reference);
-        }}
+        onClick={(event) => onOpen(event, entry)}
         className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-body text-fg no-underline hover:bg-fill-hover aria-[current=page]:bg-fill-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
       >
         <StatusDot status={entry.group} />
@@ -121,12 +115,13 @@ function HelperRow({
   entry,
   current,
   now,
+  onOpen,
 }: {
   entry: InboxEntry;
   current: TerminalReference | undefined;
   now: number;
+  onOpen: OpenEntry;
 }) {
-  const readOnOpen = useReadOnOpen();
   const unread = !entry.mark.read;
   return (
     <Link
@@ -136,11 +131,7 @@ function HelperRow({
       data-group={entry.group}
       data-unread={unread}
       aria-current={current && sameTerminalReference(current, entry.reference) ? "page" : undefined}
-      onClick={(event) => {
-        if (!opensHere(event)) return;
-        readOnOpen(entry);
-        requestTerminalFocus(entry.reference);
-      }}
+      onClick={(event) => onOpen(event, entry)}
       className="ml-2 flex h-6 items-center gap-2 border-l border-line-hair pr-2 pl-3.75 text-body-sm text-fg-muted no-underline hover:bg-fill-hover aria-[current=page]:bg-fill-selected"
     >
       <StatusDot status={entry.group} variant="dot" />
@@ -158,6 +149,7 @@ function GroupList({
   current,
   now,
   onMark,
+  onOpen,
   spaceNames,
 }: {
   section: InboxSection;
@@ -166,6 +158,7 @@ function GroupList({
   current: TerminalReference | undefined;
   now: number;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
+  onOpen: OpenEntry;
   spaceNames: ReadonlyMap<string, string>;
 }) {
   return (
@@ -183,12 +176,19 @@ function GroupList({
             current={current}
             now={now}
             onMark={onMark}
+            onOpen={onOpen}
             spaceNames={spaceNames}
           />
           {helpers.length > 0 && (
             <div role="group" aria-label={`${entry.title} 的 helper`} className="flex flex-col">
               {helpers.map((helper) => (
-                <HelperRow key={entryKey(helper)} entry={helper} current={current} now={now} />
+                <HelperRow
+                  key={entryKey(helper)}
+                  entry={helper}
+                  current={current}
+                  now={now}
+                  onOpen={onOpen}
+                />
               ))}
             </div>
           )}
@@ -261,6 +261,13 @@ export function InboxPanel({
 }) {
   const client = useWorkbench();
   const { inbox, disconnected } = state;
+  const openInbox = useInboxNavigation();
+  const readOnOpen = useReadOnOpen();
+  function onOpen(event: MouseEvent, entry: InboxEntry) {
+    void openInbox(event, entry.reference).then((opened) => {
+      if (opened) readOnOpen(entry);
+    });
+  }
   const now = useNow();
   // 「已完成 · 空闲」默认按外观设置折叠或展开；用户点过折叠行之后以点的为准。
   const { doneFolded } = useAppearance();
@@ -312,6 +319,7 @@ export function InboxPanel({
               current={current}
               now={now}
               onMark={onMark}
+              onOpen={onOpen}
               spaceNames={spaceNames}
             />
           ),
@@ -334,6 +342,7 @@ export function InboxPanel({
           current={current}
           now={now}
           onMark={onMark}
+          onOpen={onOpen}
           spaceNames={spaceNames}
         />
       )}
@@ -347,6 +356,7 @@ export function InboxPanel({
                 current={current}
                 now={now}
                 onMark={onMark}
+                onOpen={onOpen}
                 spaceNames={spaceNames}
               />
             ),
