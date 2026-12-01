@@ -1,4 +1,4 @@
-import { desktopLayoutCharacter, type DesktopPlatform } from "@sigo/keymap";
+import { desktopLayoutCharacter, macosShiftBracket, type DesktopPlatform } from "@sigo/keymap";
 
 function keyboardLayoutSource() {
   const keyboard: unknown = Reflect.get(navigator, "keyboard");
@@ -117,14 +117,7 @@ export function semanticCharacter(
   if (base === undefined || delivered === undefined) return undefined;
   if (/^\p{Letter}$/u.test(base) || /^\p{Letter}$/u.test(delivered))
     return base === delivered ? base : undefined;
-  if (event.shiftKey && !event.altKey) {
-    if (
-      platform === "macos" &&
-      event.metaKey &&
-      !event.ctrlKey &&
-      ((base === "[" && delivered === "{") || (base === "]" && delivered === "}"))
-    )
-      return base;
-  }
+  const bracket = platform === "macos" ? macosShiftBracket(base, event) : undefined;
+  if (bracket) return bracket;
   return event.shiftKey ? delivered : base === delivered ? base : undefined;
 }

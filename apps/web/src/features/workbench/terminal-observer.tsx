@@ -95,6 +95,7 @@ export function TerminalObserver({
   const fontSize = paneFontSize ?? appearance.terminalFontSize;
   const fontFamily = terminalFontFamily(appearance.terminalFont);
   const hasKeyboardToolbar = Boolean(keyboardToolbar);
+  const toolbar = useRef<HTMLElement | null>(null);
   const connection = useRef<ViewerConnection | null>(null);
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
@@ -120,7 +121,13 @@ export function TerminalObserver({
     attach,
     controls: viewportControls,
   } = useTerminalViewport(hasKeyboardToolbar, activeTerminal, actionTarget);
-  const keyboard = useTerminalKeyboardAccess(connection, viewport, visible && !exited, viewing);
+  const keyboard = useTerminalKeyboardAccess(
+    connection,
+    viewport,
+    toolbar,
+    visible && !exited,
+    viewing,
+  );
   const search = useTerminalSearch({
     target: actionTarget,
     active: activeTerminal,
@@ -333,7 +340,7 @@ export function TerminalObserver({
           </div>
         </div>
         {keyboardToolbar && (
-          <nav aria-label="终端工具栏" className="flex h-6 shrink-0 justify-end px-2">
+          <nav ref={toolbar} aria-label="终端工具栏" className="flex h-6 shrink-0 justify-end px-2">
             {keyboardToolbar}
           </nav>
         )}

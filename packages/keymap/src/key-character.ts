@@ -1,7 +1,19 @@
+import type { TerminalFocusKey } from "./terminal-focus.ts";
+
 /** 只折叠 Latin 大写；具名键和其他字符不伪装成快捷键字母。 */
 export function desktopLayoutCharacter(key: string): string | undefined {
   if (/^[A-Z]$/.test(key)) return key.toLowerCase();
   return Array.from(key).length === 1 ? key : undefined;
+}
+
+/** macOS 默认标签键的 Shift 字符需由底键和实际交付字符共同确认。 */
+export function macosShiftBracket(
+  mapped: string | undefined,
+  { shiftKey, metaKey, altKey, ctrlKey, key }: TerminalFocusKey,
+): "[" | "]" | undefined {
+  if (!shiftKey || !metaKey || altKey || ctrlKey) return;
+  if (mapped === "[" && key === "{") return "[";
+  if (mapped === "]" && key === "}") return "]";
 }
 
 // getLayoutMap 只报告底键。此处只接受 US、UK 数字键的已知 Shift 字符。

@@ -21,7 +21,7 @@ import {
   isTerminalFontShortcut,
   type ShortcutId,
 } from "./desktop-defaults.ts";
-import { desktopFontCharacter, windowsTabCharacter } from "./key-character.ts";
+import { desktopFontCharacter, macosShiftBracket, windowsTabCharacter } from "./key-character.ts";
 import {
   DESKTOP_TERMINAL_EXIT,
   matchesTerminalExit,
@@ -325,6 +325,20 @@ function fontUsesLayout(binding: Binding, environment: ShortcutBindingEnvironmen
   );
 }
 
+function macosTabBracket(
+  binding: Binding,
+  environment: ShortcutBindingEnvironment,
+  press: ShortcutPress,
+) {
+  if (
+    environment.host === "desktop" &&
+    environment.platform === "macos" &&
+    binding.origin === "default" &&
+    (binding.action === "previous-tab" || binding.action === "next-tab")
+  )
+    return macosShiftBracket(environment.layout?.get(press.code), press);
+}
+
 function inferredDefault(
   binding: Binding,
   environment: ShortcutBindingEnvironment,
@@ -333,7 +347,9 @@ function inferredDefault(
   return (
     binding.trigger.kind === "character" &&
     press.key !== binding.trigger.key &&
-    (Boolean(windowsTabDigit(binding, environment)) || fontUsesLayout(binding, environment))
+    (Boolean(windowsTabDigit(binding, environment)) ||
+      fontUsesLayout(binding, environment) ||
+      macosTabBracket(binding, environment, press) === binding.trigger.key)
   );
 }
 
@@ -536,7 +552,7 @@ function matchesBinding(
     ? windowsTabCharacter(press.key, mapped)
     : fontUsesLayout(binding, environment)
       ? desktopFontCharacter(press.key, mapped, press.shiftKey)
-      : press.character;
+      : (macosTabBracket(binding, environment, press) ?? press.character);
   return matchesShortcutTrigger(trigger, press, desktopDefault ? (character ?? "") : press.key);
 }
 

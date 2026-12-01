@@ -9,7 +9,7 @@ import {
 } from "./desktop-defaults.ts";
 import { desktopLayoutCharacter } from "./key-character.ts";
 
-export { desktopLayoutCharacter } from "./key-character.ts";
+export { desktopLayoutCharacter, macosShiftBracket } from "./key-character.ts";
 export { isTerminalEditShortcut, TERMINAL_EDIT_SHORTCUTS } from "./desktop-defaults.ts";
 
 export { SHORTCUT_ACTIONS, shortcutScopeLabel } from "./action-presentation.ts";

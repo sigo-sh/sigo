@@ -136,3 +136,46 @@ test("Chromium 拆分不可用时不推断终端输入已交给浏览器", () =>
     userAgent.mockRestore();
   }
 });
+
+test("Web 输出诊断不把终端输入专用的放行规则报成程序处理", () => {
+  const userAgent = vi
+    .spyOn(navigator, "userAgent", "get")
+    .mockReturnValue("Mozilla/5.0 Macintosh Chrome/130.0");
+  const key = "sigo:keyboard:web:macos";
+  const previous = localStorage.getItem(key);
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      version: 3,
+      host: "web",
+      platform: "macos",
+      autoCopy: false,
+      bindings: [
+        {
+          action: "terminal-search",
+          scope: "terminal",
+          kind: "terminal",
+          triggers: [{ kind: "named", key: "F8", modifiers: ["Control", "Shift"] }],
+        },
+      ],
+    }),
+  );
+  const stop = startShortcuts(undefined);
+  try {
+    render(<ShortcutDiagnostic />);
+    fireEvent.click(screen.getByRole("button", { name: "试按快捷键" }));
+    const area = screen.getByRole("button", { name: "试按区域" });
+    const chord = { key: "F8", code: "F8", ctrlKey: true, shiftKey: true };
+    fireEvent.keyDown(area, chord);
+    expect(screen.getByRole("status")).toHaveTextContent("终端输入 · 交给终端");
+    fireEvent.change(screen.getByLabelText("预览上下文"), { target: { value: "output" } });
+    act(() => area.focus());
+    fireEvent.keyDown(area, chord);
+    expect(screen.getByRole("status")).toHaveTextContent("终端输出 · 未匹配，归属未确认");
+  } finally {
+    stop();
+    if (previous === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, previous);
+    userAgent.mockRestore();
+  }
+});

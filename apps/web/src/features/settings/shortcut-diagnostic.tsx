@@ -131,7 +131,7 @@ export function ShortcutDiagnostic() {
       (environment.apple ? press.metaKey && !press.ctrlKey : press.ctrlKey && !press.metaKey) &&
       (press.key.toLowerCase() === "v" || (environment.apple && press.key.toLowerCase() === "c"));
     const passedToTerminal =
-      scope === "terminal" && explicitlyPassesShortcut(effective, environment, press);
+      context === "terminal" && explicitlyPassesShortcut(effective, environment, press);
     const browserFallback = context !== "terminal" && browserAction;
     const owner = terminalExit
       ? "终端：返回输出区"

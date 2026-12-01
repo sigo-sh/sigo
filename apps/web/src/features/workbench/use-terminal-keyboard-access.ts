@@ -2,6 +2,7 @@ import {
   isWebHostKey,
   matchesTerminalEntry,
   matchesTerminalExit,
+  TERMINAL_ENTRY,
   terminalExitLabel,
   webKeyboardHost,
 } from "@sigo/keymap";
@@ -26,6 +27,7 @@ const browserKeyboardHost = webKeyboardHost(navigator.userAgent);
 export function useTerminalKeyboardAccess(
   connection: RefObject<ViewerConnection | null>,
   viewport: RefObject<HTMLDivElement | null>,
+  toolbar: RefObject<HTMLElement | null>,
   visible: boolean,
   viewing: boolean,
 ) {
@@ -58,6 +60,31 @@ export function useTerminalKeyboardAccess(
   }
 
   function onKeyDownCapture(event: KeyboardEvent<HTMLDivElement>) {
+    if (
+      !desktop &&
+      visible &&
+      event.target === event.currentTarget &&
+      document.activeElement === event.currentTarget &&
+      event.key === TERMINAL_ENTRY &&
+      event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      const trigger = toolbar.current?.querySelector<HTMLButtonElement>(
+        "button[data-pane-menu]:not(:disabled):not([aria-disabled=true])",
+      );
+      if (
+        trigger &&
+        trigger.getClientRects().length > 0 &&
+        !trigger.closest("[hidden], [inert], [aria-hidden=true]") &&
+        consumeFocusKey(event.nativeEvent)
+      ) {
+        event.stopPropagation();
+        trigger.focus({ preventScroll: true });
+        return;
+      }
+    }
     const terminal = connection.current?.terminal;
     if (!terminal || !enabled || !viewing || !exit) return;
     const enterInput = event.target === event.currentTarget && matchesTerminalEntry(event);

@@ -1,4 +1,4 @@
-import { TERMINAL_ENTRY } from "@sigo/keymap";
+import { isAppleKeyboard, TERMINAL_ENTRY, webKeyboardHost } from "@sigo/keymap";
 import { useState } from "react";
 
 import { Button, Kbd } from "../../ui/index.ts";
@@ -17,6 +17,8 @@ interface KeyboardGuideProps {
 }
 
 const TAB_KEY = "Tab";
+const { browser } = webKeyboardHost(navigator.userAgent);
+const appleKeyboard = isAppleKeyboard(navigator.userAgent);
 
 export function TerminalKeyboardGuide({
   id,
@@ -43,7 +45,27 @@ export function TerminalKeyboardGuide({
           ) : (
             <>
               按 <Kbd>{TERMINAL_ENTRY}</Kbd> 输入。输入时按 <Kbd>{exitLabel}</Kbd> 返回输出区。
-              {hasToolbar && (
+            </>
+          )}
+          {!inputActive && hasToolbar && (
+            <>
+              {!desktop && (
+                <>
+                  在输出区按 <Kbd>Shift + Enter</Kbd> 可聚焦窗格菜单。
+                </>
+              )}
+              {!desktop && browser === "safari" ? (
+                <>
+                  <Kbd>{TAB_KEY}</Kbd>
+                  {appleKeyboard && (
+                    <>
+                      {" 与 "}
+                      <Kbd>Option + Tab</Kbd>
+                    </>
+                  )}
+                  的导航范围取决于浏览器设置。
+                </>
+              ) : (
                 <>
                   按 <Kbd>{TAB_KEY}</Kbd> 可继续访问窗格工具栏。
                 </>

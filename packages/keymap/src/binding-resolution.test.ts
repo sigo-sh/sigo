@@ -513,3 +513,43 @@ test("桌面只为当前退出组合保留终端作用域，普通编辑和导�
     matchEffectiveShortcut(workbench, environment, "workbench", controlShiftF12, () => true),
   ).toBe("toggle-sidebar");
 });
+
+test("macOS 录制花括号时核对默认上一标签，已有显式字符仍优先", () => {
+  const layout = new Map([["BracketLeft", "["]]);
+  const environment = { ...desktop, layout };
+  const delivered = { ...key, key: "{", code: "BracketLeft", shiftKey: true };
+  const binding = {
+    action: "toggle-sidebar",
+    scope: "terminal",
+    kind: "bind",
+    trigger: { kind: "character", key: "{", modifiers: ["Meta", "Shift"] },
+  } satisfies ShortcutOverride;
+  const supported = ["previous-tab", "toggle-sidebar"] as const;
+  const defaults = resolveShortcutBindings(environment, supported, []);
+  const runtimePress = { ...delivered, character: "[" };
+  expect(matchEffectiveShortcut(defaults, environment, "terminal", runtimePress, () => true)).toBe(
+    "previous-tab",
+  );
+  const recorded = resolveShortcutBindings(environment, supported, [binding], undefined, {
+    action: binding.action,
+    press: delivered,
+    layout,
+  });
+  expect(recorded.issues.get(binding.action)).toEqual({
+    reason: "conflict",
+    conflicts: ["previous-tab"],
+  });
+  const stored = resolveShortcutBindings(environment, supported, [binding]);
+  expect(matchEffectiveShortcut(stored, environment, "terminal", runtimePress, () => true)).toBe(
+    "toggle-sidebar",
+  );
+  const unknown = resolveShortcutBindings(desktop, supported, [binding], undefined, {
+    action: binding.action,
+    press: delivered,
+    layout: undefined,
+  });
+  expect(unknown.issues.size).toBe(0);
+  expect(matchEffectiveShortcut(unknown, desktop, "terminal", delivered, () => true)).toBe(
+    "toggle-sidebar",
+  );
+});

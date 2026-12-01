@@ -16,7 +16,10 @@ import {
   withPreferenceLock,
 } from "./terminal-keyboard-fixture.ts";
 
-test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后保留校准", async ({ page }) => {
+test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后保留校准", async ({
+  page,
+  browserName,
+}) => {
   test.setTimeout(90_000);
   const root = mkdtempSync("/tmp/sigo-keyboard-access-");
   const evidence = evidenceDir("SIGO-229");
@@ -109,14 +112,17 @@ test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后�
     await page.keyboard.press(alternateExit);
     await expect(output).toBeFocused();
     await page.screenshot({ path: join(evidence, "access-web-output.png") });
-    await page.keyboard.press("Tab");
+    const toolbarKey = browserName === "webkit" ? "Shift+Enter" : "Tab";
+    await page.keyboard.press(toolbarKey);
     await expect(menu).toBeFocused();
+    if (browserName === "webkit")
+      await expect(output).toHaveAccessibleDescription(/导航范围取决于浏览器设置/);
     await menu.press("Enter");
     await expect(page.getByRole("menu", { name: "窗格菜单" })).toBeVisible();
     await page.screenshot({ path: join(evidence, "access-web-menu.png") });
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
     await expect(output).toBeFocused();
     await output.press("Enter");
     await page.keyboard.type("b");
@@ -148,8 +154,8 @@ test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后�
       await page.mouse.wheel(0, -100_000);
       await expect(page.getByRole("button", { name: "回到最新", exact: true })).toBeVisible();
     }
-    await page.keyboard.press("Tab");
-    await test.info().attach("返回输出区后按 Tab 的焦点", {
+    await page.keyboard.press(toolbarKey);
+    await test.info().attach("从输出区访问工具栏后的焦点", {
       body: await page.evaluate(() => document.activeElement?.outerHTML ?? ""),
       contentType: "text/html",
     });
