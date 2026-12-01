@@ -38,7 +38,7 @@ import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
 import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
-import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
+import { PaneContextMenu, PaneMenuButton } from "./pane-menu.tsx";
 import {
   cancelPaneNavigation,
   pendingPaneFocus,
@@ -54,6 +54,7 @@ import { sceneSizeAuthorities } from "./scene-size-authority.ts";
 import { useShortcut, useShortcutHint } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
+import { usePaneFontSize } from "./use-pane-font-size.ts";
 import { focusScene, useScenePublication } from "./use-scene-publication.ts";
 import { useSceneWindowPixels } from "./use-scene-window.ts";
 import { PreparingScene, useSceneState } from "./use-space-switch.ts";
@@ -1156,9 +1157,9 @@ function WorkspacePane({
   refreshLayout: () => void;
   onViewers: (viewers: readonly ControlHolder[]) => void;
 }) {
-  const [fontSize, setFontSize] = usePaneFontSize(`${viewportKey}:font`);
   const { address } = reference;
   const live = entry?.state === "live" && !!address;
+  const font = usePaneFontSize(`${viewportKey}:font`, live && visible && focused && sizeAuthority);
   // 进程已退出（DeskStatePanes）：保留画面，底部给退出码、「重新运行」和「关闭窗格」。
   const exited = entry?.state === "finished" && !!address;
   const coreLink = useCoreLink();
@@ -1180,7 +1181,7 @@ function WorkspacePane({
   const menu = {
     expanded,
     onToggleExpand,
-    ...(live && { font: { size: fontSize, onChange: setFontSize } }),
+    ...(live && { font }),
     ...(node.type === "block" && {
       close: { disabled: closeDisabled, onClose },
       end: { disabled: closeDisabled || !address, onEnd },
@@ -1250,7 +1251,7 @@ function WorkspacePane({
     <TerminalObserver
       viewportKey={viewportKey}
       sizeAuthority={sizeAuthority}
-      paneFontSize={fontSize}
+      paneFontSize={font.size}
       reference={reference}
       title={title}
       onConnectionEnd={refreshTerminals}

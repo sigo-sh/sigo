@@ -32,6 +32,7 @@ import {
   type ViewStatus,
 } from "./terminal-session-types.ts";
 import { terminalFontReady } from "./terminal-surface.ts";
+import type { AttachTerminalViewport } from "./terminal-viewport.ts";
 
 export interface TerminalSessionPorts {
   client: EnvironmentClient;
@@ -44,7 +45,7 @@ export interface TerminalSessionPorts {
   /** 内层画面容器（`[hidden]` 判断与视图挂载用）。 */
   host(): HTMLDivElement | null;
   /** 视图挂上后交给原生滚动视口（SIGO-195）。 */
-  attachViewport(view: TerminalView): (() => void) | undefined;
+  attachViewport: AttachTerminalViewport;
   /** 外层视口（尺寸与滚动位置）。 */
   viewport(): HTMLDivElement | null;
   connection: { current: ViewerConnection | null };
@@ -281,7 +282,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         },
         retainCanvas: () => ports.retainCanvas(),
         fontSize: () => ports.fontSize(),
-        attachViewport: (view) => ports.attachViewport(view),
+        attachViewport: ports.attachViewport,
         setGrid: (grid) => ports.setGrid(grid),
         setStatus: (status) => ports.setStatus(status),
         setError: (update) => ports.setError(update),

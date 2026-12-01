@@ -2,6 +2,10 @@ import { z } from "zod";
 
 import { DESKTOP_MENU_ACTIONS, type DesktopMenuAction } from "./index.ts";
 
+const pageZoomActions = { in: "in", out: "out", reset: "reset" } as const;
+export const desktopPageZoomSchema: z.ZodEnum<typeof pageZoomActions> = z.enum(pageZoomActions);
+export type DesktopPageZoom = z.infer<typeof desktopPageZoomSchema>;
+
 type Revision = { document: string; generation: number };
 export type DesktopShortcutSnapshot = Revision & {
   scope: "outside" | "workbench" | "terminal" | "local";

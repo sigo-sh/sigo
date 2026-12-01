@@ -1,11 +1,25 @@
+import type { ScreenMirror } from "@sigo/terminal-host/client";
 import type { TerminalHistoryScrollBlock, TerminalView } from "@sigo/terminal-view";
 
 export type TerminalViewportMode = "fit" | "original";
+export type HistoryScrollAction =
+  | "scroll-page-up"
+  | "scroll-page-down"
+  | "scroll-top"
+  | "scroll-bottom";
+type HistoryRows = Pick<ScreenMirror, "sequenceOfRow" | "rowOfSequence">;
+export type AttachTerminalViewport = (
+  view: TerminalView,
+  historyRows: HistoryRows,
+) => (() => void) | undefined;
+
 export interface TerminalViewportState {
   original: boolean;
   scaled: boolean;
   reviewing: boolean;
   historyScrollBlocked: TerminalHistoryScrollBlock | undefined;
+  canScrollUp: boolean;
+  canScrollDown: boolean;
 }
 
 /**
@@ -17,6 +31,7 @@ export class TerminalViewport {
   readonly #host: HTMLElement;
   readonly #content: HTMLElement;
   readonly #terminal: TerminalView;
+  readonly #historyRows: HistoryRows;
   readonly #onChange: (state: TerminalViewportState) => void;
   readonly #observer: ResizeObserver;
   readonly #unsubscribe: () => void;
@@ -31,6 +46,8 @@ export class TerminalViewport {
   #state = "";
   #frame: number | undefined;
   #targetTop = 0;
+  #pendingHistoryPosition = false;
+  #pendingHistoryAnchor: { sequence: number; fraction: number } | undefined;
 
   constructor(
     viewport: HTMLElement,
@@ -38,6 +55,7 @@ export class TerminalViewport {
     terminal: TerminalView,
     mode: TerminalViewportMode,
     onChange: (state: TerminalViewportState) => void,
+    historyRows: HistoryRows,
   ) {
     const content = host.parentElement;
     if (!content) throw new Error("终端画面缺少滚动内容容器。");
@@ -45,6 +63,7 @@ export class TerminalViewport {
     this.#host = host;
     this.#content = content;
     this.#terminal = terminal;
+    this.#historyRows = historyRows;
     this.#mode = mode;
     this.#onChange = onChange;
     this.#unsubscribe = terminal.on("scroll", () => {
@@ -64,10 +83,67 @@ export class TerminalViewport {
   }
 
   latest(): void {
+    this.#pendingHistoryPosition = false;
+    this.#pendingHistoryAnchor = undefined;
     this.#following = true;
     this.#terminal.scrollTo(0);
     this.#layout();
     this.#viewport.focus({ preventScroll: true });
+  }
+
+  canScrollHistory(action: HistoryScrollAction): boolean {
+    return this.#historyScrollTarget(action) !== undefined;
+  }
+
+  scrollHistory(action: HistoryScrollAction): false | void {
+    const next = this.#historyScrollTarget(action);
+    if (next === undefined) return false;
+    // 模式帧已经更新了历史，即使浏览器还没提交位置，下一帧也用刚算出的阅读点。
+    if (this.#frame !== undefined) {
+      this.#targetTop = next;
+      this.#following = this.#viewport.scrollHeight - this.#viewport.clientHeight - next < 1;
+      this.#pendingHistoryPosition = true;
+      const position = next / this.#lineHeight();
+      const row = Math.floor(position);
+      this.#pendingHistoryAnchor = this.#following
+        ? undefined
+        : { sequence: this.#historyRows.sequenceOfRow(row), fraction: position - row };
+      return;
+    }
+    const top = this.#viewport.scrollTop;
+    this.#viewport.scrollTop = next;
+    if (this.#viewport.scrollTop === top) return false;
+    this.#updateFrame();
+  }
+
+  #historyScrollTarget(action: HistoryScrollAction): number | undefined {
+    const terminal = this.#terminal;
+    if (terminal.historyScrollBlocked || terminal.getScroll().scrollbackLength === 0) return;
+    const viewport = this.#viewport;
+    if (!viewport.clientWidth || !viewport.clientHeight) return;
+    const bottom = viewport.scrollHeight - viewport.clientHeight;
+    const top =
+      this.#frame === undefined ? viewport.scrollTop : Math.min(this.#pendingTop(), bottom);
+    const line = this.#lineHeight();
+    const visibleRows = Math.min(
+      terminal.rows,
+      Math.floor((viewport.clientHeight - this.#padding() * 2 + 0.01) / line),
+    );
+    const page = Math.max(1, visibleRows - 1) * line;
+    const next = {
+      "scroll-page-up": Math.max(0, top - page),
+      "scroll-page-down": Math.min(bottom, top + page),
+      "scroll-top": 0,
+      "scroll-bottom": bottom,
+    }[action];
+    if (Math.abs(next - top) >= 1) return next;
+  }
+
+  #pendingTop(): number {
+    const anchor = this.#pendingHistoryAnchor;
+    if (!anchor) return this.#targetTop;
+    const row = this.#historyRows.rowOfSequence(anchor.sequence);
+    return row < 0 ? 0 : (row + anchor.fraction) * this.#lineHeight();
   }
 
   dispose(): void {
@@ -107,7 +183,11 @@ export class TerminalViewport {
     this.#scale = this.#mode === "fit" ? fit : 1;
     this.#history = scrollbackLength;
     if (this.#historyScrollBlocked !== historyScrollBlocked) {
-      if (historyScrollBlocked) this.#following = true;
+      if (historyScrollBlocked) {
+        this.#following = true;
+        this.#pendingHistoryPosition = false;
+        this.#pendingHistoryAnchor = undefined;
+      }
       this.#historyScrollBlocked = historyScrollBlocked;
     }
     const line = this.#lineHeight();
@@ -118,9 +198,12 @@ export class TerminalViewport {
     this.#content.style.width = `${Math.max(viewport.clientWidth, width * this.#scale + padding * 2)}px`;
     this.#host.style.transform = `scale(${this.#scale})`;
 
-    if (this.#following && offset === 0) {
+    if (this.#following && (offset === 0 || this.#pendingHistoryPosition)) {
       this.#targetTop = historyHeight + screenHeight - viewport.clientHeight;
-    } else if (previousHistory !== this.#history && !this.#following) {
+    } else if (
+      this.#pendingHistoryPosition ||
+      (previousHistory !== this.#history && !this.#following)
+    ) {
       // 新输出已由引擎保留阅读锚点；当前屏幕只露一部分时也保持同一位置，不自动追光标。
       this.#targetTop = (previousTop / previousLine) * line;
     } else if (offset !== this.#offset || previousLine !== line) {
@@ -148,7 +231,7 @@ export class TerminalViewport {
         return;
       }
       this.#frame = undefined;
-      viewport.scrollTop = this.#targetTop;
+      viewport.scrollTop = this.#pendingTop();
       this.#updateFrame();
     };
     this.#frame = requestAnimationFrame(commit);
@@ -157,6 +240,8 @@ export class TerminalViewport {
   #updateFrame(): void {
     const viewport = this.#viewport;
     if (!viewport.clientWidth || !viewport.clientHeight) return;
+    this.#pendingHistoryPosition = false;
+    this.#pendingHistoryAnchor = undefined;
     this.#targetTop = viewport.scrollTop;
     const line = this.#lineHeight();
     const historyHeight = this.#history * line;
@@ -180,6 +265,8 @@ export class TerminalViewport {
       scaled: this.#scale < 0.999,
       reviewing: !this.#following,
       historyScrollBlocked: this.#historyScrollBlocked,
+      canScrollUp: !this.#historyScrollBlocked && this.#history > 0 && viewport.scrollTop >= 1,
+      canScrollDown: !this.#historyScrollBlocked && this.#history > 0 && !this.#following,
     };
     const key = JSON.stringify(state);
     if (key === this.#state) return;

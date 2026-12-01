@@ -1,5 +1,9 @@
 import { accountProviderSchema } from "@sigo/accounts/contract";
-import type { DesktopShortcutResult, DesktopShortcutSnapshot } from "@sigo/keymap/desktop-contract";
+import type {
+  DesktopPageZoom,
+  DesktopShortcutResult,
+  DesktopShortcutSnapshot,
+} from "@sigo/keymap/desktop-contract";
 import { accountEnvironmentsSchema, type DeviceKey } from "@sigo/relay/contract";
 import { z } from "zod";
 
@@ -24,6 +28,7 @@ export interface DesktopWorkbench {
   shortcuts: {
     sync(snapshot: DesktopShortcutSnapshot): Promise<void>;
     result(result: DesktopShortcutResult): Promise<void>;
+    zoom?: (action: DesktopPageZoom) => Promise<void>;
     onCommand(listener: (command: unknown) => void): () => void;
   };
   clipboard: {

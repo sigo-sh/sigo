@@ -27,7 +27,7 @@ export function desktopPlatform(userAgent: string): DesktopPlatform {
 
 type Scope = DesktopShortcutSnapshot["scope"];
 
-function focusedScope(element: Element | null): Scope {
+function focusedScope(element: Element | null, isTerminalInput: boolean): Scope {
   if (!document.hasFocus() || document.hidden) return "outside";
   if (
     element?.closest(
@@ -35,7 +35,7 @@ function focusedScope(element: Element | null): Scope {
     )
   )
     return "local";
-  if (element?.closest("[data-terminal-input-active]")) return "terminal";
+  if (isTerminalInput) return "terminal";
   if (
     element?.closest(
       "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]",
@@ -72,10 +72,13 @@ function paletteUsesKey(event: KeyboardEvent): boolean {
 
 interface ShortcutActions {
   available(id: ShortcutId): boolean;
+  isTerminalInput(element: Element | null): boolean;
+  isTerminalOutput(element: Element): boolean;
   match(
     press: ShortcutPress,
     scope: "terminal" | "workbench",
     palette: boolean,
+    viewportOnly?: boolean,
   ): ShortcutId | undefined;
   passes(press: ShortcutPress): boolean;
   labels(id: DesktopMenuAction): readonly string[];
@@ -110,7 +113,7 @@ export function startDesktopShortcuts(
 
   function readState() {
     const element = document.activeElement;
-    const scope = focusedScope(element);
+    const scope = focusedScope(element, actions.isTerminalInput(element));
     const palette = element
       ?.closest("[role=dialog], [role=menu], [role=alertdialog]")
       ?.matches("[data-command-palette]");
@@ -262,12 +265,18 @@ export function startDesktopShortcuts(
       const palette = current.scope === "local" && current.available.includes("command-palette");
       const scope = palette ? "workbench" : current.scope;
       const bindingPress = { ...press, character };
+      const output =
+        scope === "workbench" &&
+        !palette &&
+        event.target instanceof Element &&
+        actions.isTerminalOutput(event.target);
       return {
         action:
           (scope === "terminal" || scope === "workbench") &&
           !activatesFocusedControl(event) &&
           !(palette && paletteUsesKey(event))
-            ? actions.match(bindingPress, scope, palette)
+            ? (actions.match(bindingPress, scope, palette) ??
+              (output ? actions.match(bindingPress, "terminal", false, true) : undefined))
             : undefined,
         forwardSidebar:
           actions.passes(bindingPress) ||

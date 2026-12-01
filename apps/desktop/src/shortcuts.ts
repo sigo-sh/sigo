@@ -7,8 +7,10 @@ import {
   type DesktopPlatform,
 } from "@sigo/keymap";
 import {
+  desktopPageZoomSchema,
   desktopShortcutResultSchema,
   desktopShortcutSnapshotSchema,
+  type DesktopPageZoom,
   type DesktopShortcutSnapshot,
 } from "@sigo/keymap/desktop-contract";
 import { Menu, type BrowserWindow, type MenuItemConstructorOptions } from "electron";
@@ -17,10 +19,17 @@ export const shortcutChannels = {
   command: "workbench-shortcut-command",
   snapshot: "workbench-shortcut-snapshot",
   result: "workbench-shortcut-result",
+  zoom: "workbench-page-zoom",
 };
 
 const platform: DesktopPlatform =
   process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux";
+
+function pageZoom(target: BrowserWindow | undefined, action: DesktopPageZoom): void {
+  if (!target?.isFocused()) return;
+  const contents = target.webContents;
+  contents.zoomLevel = action === "reset" ? 0 : contents.zoomLevel + (action === "in" ? 0.5 : -0.5);
+}
 
 function menuItems(
   menu: (typeof DESKTOP_MENU_ACTIONS)[number]["menu"],
@@ -54,6 +63,7 @@ function menuItems(
 function installAppMenu(
   snapshot: DesktopShortcutSnapshot | undefined,
   dispatch: (id: DesktopMenuAction) => void,
+  zoom: (action: DesktopPageZoom) => void,
 ): void {
   const template: MenuItemConstructorOptions[] = [
     {
@@ -78,9 +88,10 @@ function installAppMenu(
       submenu: [
         ...menuItems("view", snapshot, dispatch),
         { type: "separator" },
-        { role: "resetZoom", label: "实际大小" },
-        { role: "zoomIn", label: "放大" },
-        { role: "zoomOut", label: "缩小" },
+        // 菜单点击仍改整页。键盘从渲染进程按当次 DOM 焦点分流，三个菜单项不注册 accelerator。
+        { id: "page-zoom-reset", label: "实际大小", click: () => zoom("reset") },
+        { id: "page-zoom-in", label: "放大", click: () => zoom("in") },
+        { id: "page-zoom-out", label: "缩小", click: () => zoom("out") },
         { type: "separator" },
         { role: "togglefullscreen", label: "进入全屏幕" },
         { role: "toggleDevTools", label: "开发者工具" },
@@ -106,16 +117,20 @@ export function createDesktopShortcutMenu() {
 
   function render(snapshot?: DesktopShortcutSnapshot) {
     active = snapshot;
-    installAppMenu(snapshot, (action) => {
-      if (active !== snapshot || !snapshot?.available.includes(action) || !target?.isFocused())
-        return;
-      target.webContents.send(shortcutChannels.command, {
-        document: snapshot.document,
-        generation: snapshot.generation,
-        request: ++request,
-        action,
-      });
-    });
+    installAppMenu(
+      snapshot,
+      (action) => {
+        if (active !== snapshot || !snapshot?.available.includes(action) || !target?.isFocused())
+          return;
+        target.webContents.send(shortcutChannels.command, {
+          document: snapshot.document,
+          generation: snapshot.generation,
+          request: ++request,
+          action,
+        });
+      },
+      (action) => pageZoom(target, action),
+    );
   }
 
   render();
@@ -142,6 +157,10 @@ export function createDesktopShortcutMenu() {
       if (active && (active.document !== next.document || active.generation >= next.generation))
         return;
       render(next);
+    },
+    zoom(raw: unknown) {
+      const action = desktopPageZoomSchema.safeParse(raw);
+      if (action.success) pageZoom(target, action.data);
     },
     result(raw: unknown) {
       const parsed = desktopShortcutResultSchema.safeParse(raw);

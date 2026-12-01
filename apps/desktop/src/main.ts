@@ -387,6 +387,10 @@ async function start() {
     assertWorkbench(event);
     shortcutMenu.result(raw);
   });
+  ipcMain.handle(shortcutChannels.zoom, (event, raw: unknown) => {
+    assertWorkbench(event);
+    shortcutMenu.zoom(raw);
+  });
 
   function openWindow() {
     const view = new BrowserWindow({

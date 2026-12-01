@@ -127,7 +127,15 @@ export function isWebHostKey(event: WebKey, apple: boolean, host?: WebKeyboardHo
     );
   }
   if (altKey) return false;
-  if (!shiftKey && (/^Digit[0-9]$/.test(code) || code === "KeyK" || code === "KeyL")) return true;
+  if (
+    !shiftKey &&
+    (/^Digit[0-9]$/.test(code) ||
+      key === "0" ||
+      key === "Numpad0" ||
+      code === "KeyK" ||
+      code === "KeyL")
+  )
+    return true;
   if (browser === "safari" && apple && (shiftKey ? code === "Backslash" : code === "Backquote"))
     return true;
   if (!apple && shiftKey && ["KeyI", "KeyJ", "KeyK", "KeyC"].includes(code)) return true;

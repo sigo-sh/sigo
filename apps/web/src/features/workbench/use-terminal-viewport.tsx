@@ -1,15 +1,21 @@
-import type { TerminalView } from "@sigo/terminal-view";
 import { useRef, useState } from "react";
 
 import { Button } from "../../ui/index.ts";
+import { useShortcut } from "./shortcuts.ts";
 import {
   TerminalViewport,
+  type AttachTerminalViewport,
+  type HistoryScrollAction,
   type TerminalViewportMode,
   type TerminalViewportState,
 } from "./terminal-viewport.ts";
 
 /** 终端实例和 DOM 交给视口管理器；React 只呈现显示模式与回到最新的操作。 */
-export function useTerminalViewport(hasKeyboardToolbar: boolean) {
+export function useTerminalViewport(
+  hasKeyboardToolbar: boolean,
+  registered: boolean,
+  target: string,
+) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const manager = useRef<TerminalViewport | null>(null);
@@ -19,9 +25,38 @@ export function useTerminalViewport(hasKeyboardToolbar: boolean) {
     scaled: false,
     reviewing: false,
     historyScrollBlocked: undefined,
+    canScrollUp: false,
+    canScrollDown: false,
   });
 
-  function attach(terminal: TerminalView) {
+  function scroll(action: HistoryScrollAction) {
+    const current = manager.current;
+    return current ? current.scrollHistory(action) : false;
+  }
+  function availableNow(action: HistoryScrollAction) {
+    return manager.current?.canScrollHistory(action) ?? false;
+  }
+
+  const up = { registered, target, available: state.canScrollUp };
+  const down = { registered, target, available: state.canScrollDown };
+  useShortcut("scroll-page-up", () => scroll("scroll-page-up"), {
+    ...up,
+    availableNow: () => availableNow("scroll-page-up"),
+  });
+  useShortcut("scroll-page-down", () => scroll("scroll-page-down"), {
+    ...down,
+    availableNow: () => availableNow("scroll-page-down"),
+  });
+  useShortcut("scroll-top", () => scroll("scroll-top"), {
+    ...up,
+    availableNow: () => availableNow("scroll-top"),
+  });
+  useShortcut("scroll-bottom", () => scroll("scroll-bottom"), {
+    ...down,
+    availableNow: () => availableNow("scroll-bottom"),
+  });
+
+  const attach: AttachTerminalViewport = (terminal, historyRows) => {
     manager.current?.dispose();
     if (!viewport.current || !host.current) return;
     const current = new TerminalViewport(
@@ -30,13 +65,14 @@ export function useTerminalViewport(hasKeyboardToolbar: boolean) {
       terminal,
       mode.current,
       setState,
+      historyRows,
     );
     manager.current = current;
     return () => {
       current.dispose();
       if (manager.current === current) manager.current = null;
     };
-  }
+  };
 
   function toggle() {
     mode.current = mode.current === "fit" ? "original" : "fit";

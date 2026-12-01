@@ -31,3 +31,20 @@ export function windowsTabCharacter(
   )
     return mapped;
 }
+
+/** 字号默认键只适配经当前事件确认的符号与已知 Shift 底键。 */
+export function desktopFontCharacter(
+  delivered: string,
+  mapped: string | undefined,
+  shift: boolean,
+): string | undefined {
+  const symbol = ["+", "=", "-", "0"].includes(delivered);
+  if (symbol && (mapped === undefined || mapped === delivered)) return delivered;
+  if (!shift || mapped === undefined) return;
+
+  if (delivered === "+" && !/^\p{Letter}$/u.test(mapped)) return delivered;
+  // 美式 Shift+0 与法式 AZERTY Shift+à 都对应字号复原。
+  if ((mapped === "0" && delivered === ")") || (mapped === "à" && delivered === "0")) return "0";
+  // 美式减号键产下划线。AZERTY 实际交付的数字 6 继续用于标签导航。
+  if (mapped === "-" && delivered === "_") return "-";
+}

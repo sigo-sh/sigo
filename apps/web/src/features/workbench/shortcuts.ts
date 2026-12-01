@@ -1,15 +1,18 @@
 import {
+  desktopPageZoomAction,
   explicitlyPassesShortcut,
   isAppleKeyboard,
   isHardProtectedShortcut,
   isNavigationShortcut,
   isTerminalEditShortcut,
+  isTerminalViewShortcut,
   matchEffectiveShortcut,
   matchesTerminalEntry,
   resolveDesktopShortcut,
   TERMINAL_EDIT_SHORTCUTS,
   type ShortcutId,
 } from "@sigo/keymap";
+import type { DesktopPageZoom } from "@sigo/keymap/desktop-contract";
 import { useLayoutEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import { toast } from "../../ui/index.ts";
@@ -34,6 +37,7 @@ export const isApple = isAppleKeyboard(navigator.userAgent);
 interface RegisteredShortcut {
   run(): void | false;
   available: boolean;
+  availableNow: (() => boolean) | undefined;
   sidebarCollapsed: boolean;
   target: string | undefined;
   targetLabel?: string | undefined;
@@ -62,7 +66,8 @@ function shortcutTarget(id: ShortcutId) {
   const targets = handlers.get(id);
   if (targets?.size === 1) return targets.values().next().value;
 }
-const consumedKeys = new Map<string, ShortcutId | null>();
+const pageZoomKey = Symbol();
+const consumedKeys = new Map<string, ShortcutId | typeof pageZoomKey | null>();
 // 只给同一次 DOM 事件授权。连发和松开由已经收到按下的终端视图负责。
 const forwardedHostKeys = new WeakSet<KeyboardEvent>();
 const editingKeys = new WeakMap<KeyboardEvent, (typeof TERMINAL_EDIT_SHORTCUTS)[number]>();
@@ -79,7 +84,12 @@ export const terminalKeyPolicy = {
     observeOptionSide(desktopBindings ? "desktop" : "web", side),
 };
 
-const terminalCompositions = new WeakMap<EventTarget, () => boolean>();
+interface TerminalKeyboardState {
+  isComposing(): boolean;
+  hasFocus?: () => boolean;
+}
+
+const terminalCompositions = new WeakMap<EventTarget, TerminalKeyboardState>();
 // 处理器挂上或卸下时通知订阅者：⌘K 里的同名动作只在有处理器时列出（例如单个终端页没有窗格区）。
 const listeners = new Set<() => void>();
 
@@ -119,8 +129,12 @@ function consume(event: KeyboardEvent) {
 }
 
 /** 全局捕获层与终端焦点动作共用对应视口的真实组字态。 */
-export function registerTerminalComposition(viewport: HTMLElement, isComposing: () => boolean) {
-  terminalCompositions.set(viewport, isComposing);
+export function registerTerminalComposition(
+  viewport: HTMLElement,
+  isComposing: () => boolean,
+  hasFocus?: () => boolean,
+) {
+  terminalCompositions.set(viewport, { isComposing, ...(hasFocus && { hasFocus }) });
   return () => {
     terminalCompositions.delete(viewport);
   };
@@ -135,7 +149,7 @@ export function canRunShortcut(event: KeyboardEvent): boolean {
     !event.defaultPrevented &&
     event.cancelable &&
     !isComposingKey(event) &&
-    !event.composedPath().some((target) => terminalCompositions.get(target)?.()) &&
+    !event.composedPath().some((target) => terminalCompositions.get(target)?.isComposing()) &&
     !isHardProtectedShortcut({
       ...shortcutPress(event),
       altGraph: event.getModifierState("AltGraph"),
@@ -161,30 +175,41 @@ export function consumeFocusKey(event: KeyboardEvent): boolean {
 
 function onKeyDown(
   event: KeyboardEvent,
-  desktopMatch?: ReturnType<typeof startDesktopShortcuts>["match"],
+  desktopMatch: ReturnType<typeof startDesktopShortcuts>["match"] | undefined,
+  zoom: DesktopWorkbench["shortcuts"]["zoom"],
 ) {
   const identity = keyIdentity(event);
   if (!identity) return;
+  const terminal = terminalInputScope(event);
+  const terminalViewport =
+    terminal || (event.target instanceof Element && isTerminalOutput(event.target));
   if (event.repeat) {
     const consumed = consumedKeys.get(identity);
     if (consumed === undefined) return;
+    if (consumed === pageZoomKey) {
+      if (!terminalViewport && zoom && canRunShortcut(event)) dispatchPageZoom(event, zoom);
+      consume(event);
+      return;
+    }
     // 归属在按下时决定。组字、焦点等变化只影响是否还能重复执行动作。
     const repeatAction =
       consumed !== null &&
-      isNavigationShortcut(consumed) &&
+      (isNavigationShortcut(consumed) || isTerminalViewShortcut(consumed)) &&
       canRunShortcut(event) &&
-      (desktopMatch
-        ? desktopMatch(event).action
-        : terminalInputScope(event) && matchWebAction(event)) === consumed;
+      (desktopMatch ? desktopMatch(event).action : terminal && matchWebAction(event)) === consumed;
     consume(event);
     if (repeatAction) runShortcut(consumed);
     return;
   }
   consumedKeys.delete(identity);
   if (!canRunShortcut(event)) return;
+  if (!terminalViewport && zoom && dispatchPageZoom(event, zoom)) {
+    consumedKeys.set(identity, pageZoomKey);
+    consume(event);
+    return;
+  }
   if (event.target && terminalCompositions.has(event.target) && matchesTerminalEntry(event)) return;
   const desktop = desktopMatch?.(event);
-  const terminal = terminalInputScope(event);
   if (terminal) confirmOptionLayoutKey(event, layout);
   const id = desktop ? desktop.action : terminal && matchWebAction(event);
   if (terminal && id && isTerminalEditShortcut(id)) {
@@ -229,18 +254,48 @@ function matchWebAction(event: KeyboardEvent) {
     configuration.environment,
     "terminal",
     shortcutPress(event),
-    (id) => isTerminalEditShortcut(id) || (shortcutTarget(id)?.available ?? false),
+    (id) => isTerminalEditShortcut(id) || shortcutAvailableNow(id),
   );
 }
 
 function terminalInputScope(event: KeyboardEvent): boolean {
   const target = event.target;
   return (
-    target instanceof HTMLElement &&
-    target === document.activeElement &&
-    target.closest("[data-terminal-input-active]") !== null &&
-    target.closest("[inert], [hidden]") === null
+    target instanceof HTMLElement && target === document.activeElement && isTerminalInput(target)
   );
+}
+
+function terminalKeyboardState(element: Element | null): TerminalKeyboardState | undefined {
+  for (let parent = element; parent; parent = parent.parentElement) {
+    const state = terminalCompositions.get(parent);
+    if (state) return state;
+  }
+}
+
+function isTerminalInput(element: Element | null): boolean {
+  if (!element || element.closest("[inert], [hidden]")) return false;
+  return (
+    terminalKeyboardState(element)?.hasFocus?.() ??
+    element.closest("[data-terminal-input-active]") !== null
+  );
+}
+
+function isTerminalOutput(element: Element): boolean {
+  return (
+    element === document.activeElement &&
+    terminalCompositions.get(element)?.hasFocus !== undefined &&
+    element.closest("[inert], [hidden]") === null
+  );
+}
+
+function dispatchPageZoom(
+  event: KeyboardEvent,
+  zoom: (action: DesktopPageZoom) => Promise<void>,
+): boolean {
+  const action = desktopPageZoomAction(event, isApple);
+  if (!action) return false;
+  void zoom(action).catch(() => toast.error("无法调整整页缩放。"));
+  return true;
 }
 
 function onKeyUp(event: KeyboardEvent) {
@@ -254,13 +309,19 @@ function resetConsumedKeys() {
 
 function executeShortcut(id: ShortcutId): "executed" | "unavailable" | "failed" {
   const target = shortcutTarget(id);
-  if (!target?.available) return "unavailable";
+  if (!target) return "unavailable";
   try {
+    if (!(target.availableNow?.() ?? target.available)) return "unavailable";
     return target.run() === false ? "unavailable" : "executed";
   } catch {
     toast.error("无法确认快捷键操作结果。");
     return "failed";
   }
+}
+
+function shortcutAvailableNow(id: ShortcutId): boolean {
+  const target = shortcutTarget(id);
+  return target ? (target.availableNow?.() ?? target.available) : false;
 }
 
 /** 已进入动作即保留本次消费，失败时不再把原始按键送进终端。 */
@@ -281,8 +342,7 @@ export function isShortcutTarget(id: ShortcutId, target: string): boolean {
 }
 
 function terminalIsComposing() {
-  const active = document.activeElement?.closest("[data-terminal-input-active]");
-  return active !== null && active !== undefined && (terminalCompositions.get(active)?.() ?? false);
+  return terminalKeyboardState(document.activeElement)?.isComposing() ?? false;
 }
 
 /** 开始收快捷键；返回停止函数（测试用）。整个页面只调一次。 */
@@ -314,20 +374,31 @@ export function startShortcuts(
     desktop &&
     startDesktopShortcuts(desktop.shortcuts, {
       available: (id) => shortcutTarget(id)?.available ?? false,
-      match: (press, scope, palette) =>
+      isTerminalInput,
+      isTerminalOutput,
+      match: (press, scope, palette, viewportOnly) =>
         matchEffectiveShortcut(
           configuration.effective,
           configuration.environment,
           scope,
           press,
           (id) =>
+            (!viewportOnly || isTerminalViewShortcut(id)) &&
             (!palette || id === "command-palette") &&
-            (isTerminalEditShortcut(id)
-              ? scope === "terminal"
-              : (shortcutTarget(id)?.available ?? false)),
+            (isTerminalEditShortcut(id) ? scope === "terminal" : shortcutAvailableNow(id)),
         ),
       passes: (press) =>
-        explicitlyPassesShortcut(configuration.effective, configuration.environment, press),
+        explicitlyPassesShortcut(configuration.effective, configuration.environment, press) ||
+        // Meta 默认不交给 PTY。已识别的字号和回看组合无可执行动作时仍保留原键。
+        (configuration.environment.platform === "macos" &&
+          press.metaKey &&
+          matchEffectiveShortcut(
+            configuration.effective,
+            configuration.environment,
+            "terminal",
+            press,
+            isTerminalViewShortcut,
+          ) !== undefined),
       labels: (id) => configuration.labels(id),
       run: executeShortcut,
       isComposing: terminalIsComposing,
@@ -343,7 +414,8 @@ export function startShortcuts(
         refreshBindings();
       },
     });
-  const keydown = (event: KeyboardEvent) => onKeyDown(event, native?.match);
+  const keydown = (event: KeyboardEvent) =>
+    onKeyDown(event, native?.match, desktop?.shortcuts.zoom);
   window.addEventListener("keydown", keydown, true);
   window.addEventListener("keyup", onKeyUp, true);
   window.addEventListener("blur", resetConsumedKeys);
@@ -369,6 +441,7 @@ export function useShortcut(
   handler: () => void | false,
   {
     available = true,
+    availableNow,
     registered = true,
     sidebarCollapsed = false,
     target,
@@ -376,6 +449,7 @@ export function useShortcut(
     unavailableReason,
   }: {
     available?: boolean;
+    availableNow?: () => boolean;
     registered?: boolean;
     sidebarCollapsed?: boolean;
     target?: string;
@@ -384,19 +458,31 @@ export function useShortcut(
   } = {},
 ): void {
   const run = useEffectEvent(handler);
+  const checkAvailability = useEffectEvent(() => availableNow?.() ?? available);
+  const checksAvailability = availableNow !== undefined;
   useLayoutEffect(
     () =>
       registered
         ? register(id, {
             run: () => run(),
             available,
+            availableNow: checksAvailability ? () => checkAvailability() : undefined,
             sidebarCollapsed,
             target,
             targetLabel,
             unavailableReason,
           })
         : undefined,
-    [id, available, registered, sidebarCollapsed, target, targetLabel, unavailableReason],
+    [
+      id,
+      available,
+      checksAvailability,
+      registered,
+      sidebarCollapsed,
+      target,
+      targetLabel,
+      unavailableReason,
+    ],
   );
 }
 

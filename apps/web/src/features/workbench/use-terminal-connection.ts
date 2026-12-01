@@ -1,6 +1,5 @@
 // 终端观察窗格的连接副作用（SIGO-179 / SIGO-181）：一个 effect 建会话，另两个跟随可见性与画布保留策略。
 // 组件只拿会话引用，业务在 terminal-session.ts。
-import type { TerminalView } from "@sigo/terminal-view";
 import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
@@ -8,6 +7,7 @@ import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef } from "
 import type { EnvironmentClient } from "../environment/environment-api.ts";
 import type { TakeoverNotice, ViewerConnection, ViewStatus } from "./terminal-session-types.ts";
 import { startTerminalSession, type TerminalSession } from "./terminal-session.ts";
+import type { AttachTerminalViewport } from "./terminal-viewport.ts";
 import { SpaceSwitchContext } from "./use-space-switch.ts";
 
 export interface TerminalConnectionOptions {
@@ -32,7 +32,7 @@ export interface TerminalConnectionOptions {
   setUndelivered: Dispatch<SetStateAction<string | undefined>>;
   setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
   reportViewers: (viewers: readonly ControlHolder[]) => void;
-  attachViewport: (view: TerminalView) => (() => void) | undefined;
+  attachViewport: AttachTerminalViewport;
   onConnectionEnd: () => void;
   discardHidden: (() => void) | undefined;
 }

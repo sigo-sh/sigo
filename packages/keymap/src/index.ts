@@ -1,7 +1,9 @@
 import {
   PANE_NAVIGATION_ACTIONS,
   TAB_NAVIGATION_ACTIONS,
+  TERMINAL_VIEW_SHORTCUTS,
   desktopDefaultChords,
+  isTerminalFontShortcut,
   type DesktopPlatform,
   type ShortcutId,
 } from "./desktop-defaults.ts";
@@ -64,8 +66,10 @@ export {
   PANE_NAVIGATION_ACTIONS,
   TAB_NAVIGATION_ACTIONS,
   desktopDefaultChords,
+  desktopPageZoomAction,
   isNavigationShortcut,
   isShortcutId,
+  isTerminalViewShortcut,
   type DesktopPlatform,
   type ShortcutId,
   type ShortcutScope,
@@ -97,11 +101,13 @@ const navigationMenuIds: readonly NavigationMenuId[] = [
 ];
 type DesktopMenuItem =
   | (typeof desktopMenuBase)[number]
+  | { readonly id: (typeof TERMINAL_VIEW_SHORTCUTS)[number]; readonly menu: "terminal" }
   | { readonly id: NavigationMenuId; readonly menu: "navigation" };
 
 /** 装配到桌面菜单的现有动作。完整默认目录不代表动作已接通。 */
 export const DESKTOP_MENU_ACTIONS: readonly DesktopMenuItem[] = [
   ...desktopMenuBase,
+  ...TERMINAL_VIEW_SHORTCUTS.map((id) => ({ id, menu: "terminal" as const })),
   ...navigationMenuIds.map((id) => ({ id, menu: "navigation" as const })),
 ];
 
@@ -173,6 +179,8 @@ export function desktopShortcutLayoutConfirmed(
   platform: DesktopPlatform,
   characters: ReadonlySet<string>,
 ): boolean {
+  // 字号符号可由事件本身确认，产字所需的 Shift 不会出现在布局底键表中。
+  if (isTerminalFontShortcut(id)) return true;
   const chord = desktopDefaultChords(id, platform)[0];
   const name = chord?.split("+").at(-1);
   const character = name ? characterForBinding(name) : undefined;

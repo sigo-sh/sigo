@@ -22,13 +22,14 @@ function fixtureFrame(channel: number, kind: number, data: Buffer) {
   return Buffer.concat([header, data]);
 }
 
-type ProbeMode = "fullscreen" | "link" | "keyboard-events" | "bracketed-paste";
+type ProbeMode = "fullscreen" | "link" | "keyboard-events" | "bracketed-paste" | "history-keys";
 // 与 probe.py 的 MODES 一致：夹具模式按同样的字节画面。
 const PROBE_MODES: Record<ProbeMode, readonly [string, string]> = {
   fullscreen: ["\x1b[?1049h\x1b[?1000h\x1b[?1006h", ""],
   link: ["", "\r\n\x1b]8;;https://sigo.example/doc\x1b\\docs\x1b]8;;\x1b\\"],
   "keyboard-events": ["\x1b[>11u", ""],
   "bracketed-paste": ["\x1b[?2004h", ""],
+  "history-keys": ["", ""],
 };
 
 /** 探针读数：真实 core 下来自 probe.py（`pid` 是探针进程）；夹具下 `pid` 为 undefined。`keys` 是收到字节的 hex。 */
@@ -1121,4 +1122,28 @@ export async function layoutRpc(
   } finally {
     socket.destroy();
   }
+}
+
+/** 把 startCore 的主探针放入共享布局，使用完整窗格入口验收。 */
+export async function seedSinglePaneSpace(socketPath: string) {
+  const reply = await layoutRpc(socketPath, "doc.set", {
+    version: 0,
+    value: {
+      spaces: [
+        {
+          id: "probe-space",
+          name: "探针 Space",
+          folder: "",
+          tabs: [
+            {
+              id: "probe-tab",
+              name: "探针标签",
+              root: { id: "probe-pane", type: "block", content: { terminal: "t7" } },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(reply.result).toEqual({ version: 1 });
 }

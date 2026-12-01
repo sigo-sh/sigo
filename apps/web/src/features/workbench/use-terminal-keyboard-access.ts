@@ -46,6 +46,7 @@ export function useTerminalKeyboardAccess(
       return registerTerminalComposition(
         element,
         () => connection.current?.terminal?.isComposing() ?? false,
+        () => connection.current?.terminal?.hasFocus() ?? false,
       );
   }, [connection, viewport]);
 

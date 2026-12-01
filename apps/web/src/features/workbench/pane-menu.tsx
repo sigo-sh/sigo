@@ -1,5 +1,6 @@
+import { SHORTCUT_ACTIONS } from "@sigo/keymap";
 import { Ellipsis, Maximize2, Minimize2, Type, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import {
   ContextMenu,
@@ -25,14 +26,9 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../../ui/index.ts";
-import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
-import { TERMINAL_FONT_SIZE, useAppearance } from "../settings/appearance.ts";
-import {
-  readViewportPreference,
-  removeViewportPreference,
-  saveViewportPreference,
-} from "../settings/viewport-preferences.ts";
-import { useShortcutHint } from "./shortcuts.ts";
+import { TERMINAL_FONT_SIZE } from "../settings/appearance.ts";
+import { useShortcutConfiguration } from "./shortcuts.ts";
+import type { PaneFontSize } from "./use-pane-font-size.ts";
 
 // 窗格菜单（路线文档「清场」：展开、字号、关闭从窗格文字按钮移进菜单）。同一组菜单项既是标题栏
 // `⋯` 的下拉菜单，也是窗格的右键菜单。
@@ -45,32 +41,11 @@ const PANE_FONT_SIZES = Array.from(
 /** 字号单选里「跟随外观」的值：不存窗格字号，用外观偏好。 */
 const FOLLOW_APPEARANCE = "";
 
-function clampFontSize(size: number) {
-  return Math.min(TERMINAL_FONT_SIZE.max, Math.max(TERMINAL_FONT_SIZE.min, size));
-}
-
-/**
- * 窗格自己的字号（每格可单独调，存在本机）；`undefined` 表示跟随外观偏好里的终端字号。
- * 旧版存下的值（含默认存下的 14、被夹到 20 的更大值）当作显式选择，可在菜单里切回跟随。
- */
-export function usePaneFontSize(fontKey: string) {
-  const [size, setSize] = useState(() => {
-    const stored = readViewportPreference(fontKey, -1);
-    return stored < 0 ? undefined : clampFontSize(stored);
-  });
-  function change(next: number | undefined) {
-    setSize(next);
-    if (next === undefined) removeViewportPreference(fontKey);
-    else saveViewportPreference(fontKey, next);
-  }
-  return [size, change] as const;
-}
-
 export interface PaneMenuProps {
   expanded: boolean;
   onToggleExpand: () => void;
   /** 窗格里有终端时才能调字号。 */
-  font?: { size: number | undefined; onChange: (size: number | undefined) => void };
+  font?: PaneFontSize;
   /** 能关闭的窗格（终端块）才有「关闭窗格」：移出布局，终端保留运行（SIGO-197）。 */
   close?: { disabled: boolean; onClose: () => void };
   /** 「结束终端」：移出布局并结束程序（Herdr App 的 pane.close 语义）。 */
@@ -107,9 +82,11 @@ function PaneMenuItems({
   close,
   end,
 }: PaneMenuProps & { parts: typeof DROPDOWN | typeof CONTEXT }) {
-  const appearance = useAppearance();
-  const desktop = useDesktopBridge();
-  const closeHint = useShortcutHint("close-pane", Boolean(desktop));
+  const { labels } = useShortcutConfiguration();
+  const closeHint = labels("close-pane")[0];
+  const increaseHint = labels("font-increase").join(" / ");
+  const decreaseHint = labels("font-decrease").join(" / ");
+  const resetHint = labels("font-reset").join(" / ");
   const { Item, Sub, SubTrigger, SubContent, RadioGroup, RadioItem, Separator, Shortcut } = parts;
   return (
     <>
@@ -127,11 +104,12 @@ function PaneMenuItems({
             <RadioGroup
               value={font.size === undefined ? FOLLOW_APPEARANCE : String(font.size)}
               onValueChange={(value) =>
-                font.onChange(value === FOLLOW_APPEARANCE ? undefined : Number(value))
+                font.change(value === FOLLOW_APPEARANCE ? undefined : Number(value))
               }
             >
               <RadioItem value={FOLLOW_APPEARANCE}>
-                跟随外观（{appearance.terminalFontSize} px）
+                跟随外观（{font.defaultSize} px）
+                {resetHint && <Shortcut aria-hidden="true">{resetHint}</Shortcut>}
               </RadioItem>
               {PANE_FONT_SIZES.map((size) => (
                 <RadioItem key={size} value={String(size)}>
@@ -139,6 +117,15 @@ function PaneMenuItems({
                 </RadioItem>
               ))}
             </RadioGroup>
+            <Separator />
+            <Item disabled={!font.canIncrease} onSelect={font.increase}>
+              {SHORTCUT_ACTIONS["font-increase"][0]}
+              {increaseHint && <Shortcut aria-hidden="true">{increaseHint}</Shortcut>}
+            </Item>
+            <Item disabled={!font.canDecrease} onSelect={font.decrease}>
+              {SHORTCUT_ACTIONS["font-decrease"][0]}
+              {decreaseHint && <Shortcut aria-hidden="true">{decreaseHint}</Shortcut>}
+            </Item>
           </SubContent>
         </Sub>
       )}

@@ -29,6 +29,8 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
       electron.ipcRenderer.invoke("workbench-shortcut-snapshot", snapshot),
     result: (result: unknown): Promise<void> =>
       electron.ipcRenderer.invoke("workbench-shortcut-result", result),
+    zoom: (action: unknown): Promise<void> =>
+      electron.ipcRenderer.invoke("workbench-page-zoom", action),
     onCommand: (listener: (command: unknown) => void): (() => void) => {
       const notify = (_event: unknown, command: unknown) => listener(command);
       electron.ipcRenderer.on("workbench-shortcut-command", notify);

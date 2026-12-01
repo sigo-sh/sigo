@@ -95,12 +95,6 @@ export function TerminalObserver({
   const fontSize = paneFontSize ?? appearance.terminalFontSize;
   const fontFamily = terminalFontFamily(appearance.terminalFont);
   const hasKeyboardToolbar = Boolean(keyboardToolbar);
-  const {
-    host,
-    viewport,
-    attach,
-    controls: viewportControls,
-  } = useTerminalViewport(hasKeyboardToolbar);
   const connection = useRef<ViewerConnection | null>(null);
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
@@ -118,9 +112,15 @@ export function TerminalObserver({
 
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
   const viewing = status === "viewing";
-  const keyboard = useTerminalKeyboardAccess(connection, viewport, visible && !exited, viewing);
   const actionTarget = JSON.stringify([environmentId, reference.coreId, address, viewportKey]);
   const activeTerminal = viewing && visible && sizeAuthority && !exited && (cardFocused ?? true);
+  const {
+    host,
+    viewport,
+    attach,
+    controls: viewportControls,
+  } = useTerminalViewport(hasKeyboardToolbar, activeTerminal, actionTarget);
+  const keyboard = useTerminalKeyboardAccess(connection, viewport, visible && !exited, viewing);
   const search = useTerminalSearch({
     target: actionTarget,
     active: activeTerminal,
@@ -133,9 +133,9 @@ export function TerminalObserver({
     inputEnabled: keyboard.enabled,
     report: setOperationError,
   });
-  const attachViewport = useEffectEvent((view: Parameters<typeof attach>[0]) => {
+  const attachViewport = useEffectEvent<typeof attach>((view, historyRows) => {
     view.setInputEnabled(keyboard.enabled);
-    const detachViewport = attach(view);
+    const detachViewport = attach(view, historyRows);
     const detachClipboard = attachClipboard(view);
     const detachSearch = search.attach(view);
     return () => {

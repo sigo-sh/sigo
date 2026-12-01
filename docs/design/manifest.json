@@ -245,6 +245,11 @@
       "status": "partial",
       "deviations": [
         {
+          "what": "终端窗格菜单的「字号」子菜单支持增大、减小和跟随外观，显示当前有效键位及别名；字号为 10 或 20 时禁用对应边界动作，单选区标出当前覆盖或外观默认。",
+          "why": "SIGO-240 沿用窗格卡片菜单与 10–20 字号范围。画板只展示菜单入口，未绘出子菜单与字号边界状态。",
+          "ticket": "SIGO-240"
+        },
+        {
           "what": "PaneCard 的 status、focused、title、meta 与画板同名；ptySize、note 放在 actions 插槽，notice 是节点（TakeoverBanner），footer 是节点（等你回复条 / 退出条 / 失联条三选一，exit 不单列），offline 是布尔值；status 多一个 done。对应关系见 apps/web/src/ui/pane-card.spec.md",
           "why": "这几块带计时、重试、重新运行等行为，归 workbench 功能层；组件库只管卡片外观",
           "ticket": "SIGO-140"
@@ -291,6 +296,11 @@
       "fixture": "gallery:pane-card",
       "status": "partial",
       "deviations": [
+        {
+          "what": "终端窗格菜单的「字号」子菜单支持增大、减小和跟随外观，显示当前有效键位及别名；字号为 10 或 20 时禁用对应边界动作，单选区标出当前覆盖或外观默认。",
+          "why": "SIGO-240 沿用窗格卡片菜单与 10–20 字号范围。画板只展示菜单入口，未绘出子菜单与字号边界状态。",
+          "ticket": "SIGO-240"
+        },
         {
           "what": "PaneCard 的 status、focused、title、meta 与画板同名；ptySize、note 放在 actions 插槽，notice 是节点（TakeoverBanner），footer 是节点（等你回复条 / 退出条 / 失联条三选一，exit 不单列），offline 是布尔值；status 多一个 done。对应关系见 apps/web/src/ui/pane-card.spec.md",
           "why": "这几块带计时、重试、重新运行等行为，归 workbench 功能层；组件库只管卡片外观",
@@ -1628,6 +1638,11 @@
       "status": "partial",
       "deviations": [
         {
+          "what": "普通屏可通过翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示；到边界、备用屏、增强键盘或模式未同步时，让功能键继续走原有输入路径。",
+          "why": "SIGO-240 沿用统一滚动区域、历史身份及 Host 模式。画板未呈现键盘触发和边界放行，各状态参考 PNG 缺失。",
+          "ticket": "SIGO-240"
+        },
+        {
           "what": "终端模式尚未同步或程序启用增强键盘时，视口暂停本地历史回看，并在显示操作旁说明原因。",
           "why": "回看取决于 Host 报告的活动屏模式；画板尚未包含这两个状态。",
           "ticket": "SIGO-232"
@@ -1651,6 +1666,11 @@
       "fixture": "manual:verify-web",
       "status": "partial",
       "deviations": [
+        {
+          "what": "普通屏可通过翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示；到边界、备用屏、增强键盘或模式未同步时，让功能键继续走原有输入路径。",
+          "why": "SIGO-240 沿用统一滚动区域、历史身份及 Host 模式。画板未呈现键盘触发和边界放行，各状态参考 PNG 缺失。",
+          "ticket": "SIGO-240"
+        },
         {
           "what": "终端模式尚未同步或程序启用增强键盘时，视口暂停本地历史回看，并在显示操作旁说明原因。",
           "why": "回看取决于 Host 报告的活动屏模式；画板尚未包含这两个状态。",

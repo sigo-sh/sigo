@@ -2,6 +2,7 @@
 
 第二个参数是画面模式：`fullscreen` 像 vim 一样进 alt screen 并开 SGR 鼠标上报，用来验收滚轮与点击；
 `link` 在第二行画一个 OSC 8 链接，`keyboard-events` 开启 kitty 按键事件上报。
+`history-keys` 先填历史。stdin 的 e/z 开关增强、v/b 开关备用屏；增强 PageUp 的松开也会退出增强模式。
 """
 
 import base64
@@ -27,6 +28,10 @@ def main():
     prefix, suffix = MODES.get(sys.argv[2] if len(sys.argv) > 2 else "", (b"", b""))
     if len(sys.argv) > 2 and sys.argv[2] == "keyboard-events":
         os.write(1, b"\x1b[>11u")
+
+    history_keys = len(sys.argv) > 2 and sys.argv[2] == "history-keys"
+    if history_keys:
+        os.write(1, b"".join(f"HISTORY-{i:03d}\r\n".encode() for i in range(400)))
 
     once = len(sys.argv) > 3 and sys.argv[2] == "scene-once"
     continuous = once or (len(sys.argv) > 3 and sys.argv[2] == "scene-live")
@@ -70,6 +75,19 @@ def main():
                 if not data:
                     return
                 keys.extend(data)
+                if history_keys:
+                    if data == b"e":
+                        os.write(1, b"\x1b[>11u")
+                    elif data == b"z":
+                        os.write(1, b"\x1b[<u")
+                    elif data == b"n":
+                        os.write(1, b"\x1b[999;1H" + b"\r\nNEW-OUTPUT" * 8)
+                    elif data == b"v":
+                        os.write(1, b"\x1b[?1049h")
+                    elif data == b"b":
+                        os.write(1, b"\x1b[?1049l")
+                    elif keys.endswith(b"\x1b[5;9:3~"):
+                        os.write(1, b"\x1b[<u")
                 paint()
                 if once and keys == b"p":
                     os.write(1, image_row)

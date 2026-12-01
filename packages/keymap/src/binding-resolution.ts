@@ -16,10 +16,12 @@ import {
 import {
   DESKTOP_DEFAULTS,
   desktopDefaultChords,
+  desktopPageZoomAction,
   isTerminalEditShortcut,
+  isTerminalFontShortcut,
   type ShortcutId,
 } from "./desktop-defaults.ts";
-import { windowsTabCharacter } from "./key-character.ts";
+import { desktopFontCharacter, windowsTabCharacter } from "./key-character.ts";
 import {
   DESKTOP_TERMINAL_EXIT,
   matchesTerminalExit,
@@ -180,8 +182,20 @@ function unsafeOverride(
   press: ShortcutPress,
   binding: Binding,
   environment: ShortcutBindingEnvironment,
+  observed?: ShortcutPress,
 ): BindingIssue | undefined {
   if (reservedByHost(press, environment)) return "host-reserved";
+  const appleDesktop = environment.platform === "macos";
+  if (
+    environment.host === "desktop" &&
+    binding.scope === "workbench" &&
+    (desktopPageZoomAction(press, appleDesktop) ||
+      (observed &&
+        !isHardProtectedShortcut(observed) &&
+        matchesShortcutTrigger(binding.trigger, observed) &&
+        desktopPageZoomAction(observed, appleDesktop)))
+  )
+    return "host-reserved";
   if (
     isHardProtectedShortcut(press) ||
     (!press.metaKey && !press.ctrlKey && !press.altKey && ["Tab", "Escape"].includes(press.key)) ||
@@ -222,16 +236,28 @@ function windowsTabDigit(binding: Binding, environment: ShortcutBindingEnvironme
     return binding.trigger.key;
 }
 
-function inferredWindowsTab(
+function fontUsesLayout(binding: Binding, environment: ShortcutBindingEnvironment): boolean {
+  return (
+    environment.host === "desktop" &&
+    binding.origin === "default" &&
+    binding.trigger.kind === "character" &&
+    isTerminalFontShortcut(binding.action)
+  );
+}
+
+function inferredDefault(
   binding: Binding,
   environment: ShortcutBindingEnvironment,
   press: ShortcutPress,
 ) {
-  const digit = windowsTabDigit(binding, environment);
-  return !!digit && press.key !== digit;
+  return (
+    binding.trigger.kind === "character" &&
+    press.key !== binding.trigger.key &&
+    (Boolean(windowsTabDigit(binding, environment)) || fontUsesLayout(binding, environment))
+  );
 }
 
-function observedWindowsTabOverlap(
+function observedDefaultOverlap(
   first: Binding,
   second: Binding,
   environment: ShortcutBindingEnvironment,
@@ -246,7 +272,7 @@ function observedWindowsTabOverlap(
   const { press } = observation;
   return (
     !isHardProtectedShortcut(press) &&
-    inferredWindowsTab(first, environment, press) &&
+    inferredDefault(first, environment, press) &&
     matchesShortcutTrigger(second.trigger, press) &&
     matchesBinding(first, environment, press)
   );
@@ -273,6 +299,10 @@ export function resolveShortcutBindings(
     const defaults = hasDefault(id) ? defaultBindings(id, environment) : [];
     if (!override) return defaults;
     const custom = userBindings(override);
+    const observed =
+      observation?.action === id && observation.layout === environment.layout
+        ? observation.press
+        : undefined;
     const reason = isFixedShortcut(id, environment)
       ? "fixed"
       : !shortcutBindingScopes(id, environment).includes(override.scope)
@@ -283,6 +313,7 @@ export function resolveShortcutBindings(
                 projectedShortcutPress(binding.trigger, environment.layout),
                 binding,
                 environment,
+                observed,
               ),
             )
             .find((issue) => issue !== undefined);
@@ -316,8 +347,8 @@ export function resolveShortcutBindings(
         (binding.origin === "user" || other.origin === "user") &&
         scopesOverlap(binding.scope, other.scope) &&
         (shortcutTriggersOverlap(binding.trigger, other.trigger, environment.layout) ||
-          observedWindowsTabOverlap(binding, other, environment, observation) ||
-          observedWindowsTabOverlap(other, binding, environment, observation))
+          observedDefaultOverlap(binding, other, environment, observation) ||
+          observedDefaultOverlap(other, binding, environment, observation))
       ) {
         conflict(binding.action, other.action);
         conflict(other.action, binding.action);
@@ -328,7 +359,7 @@ export function resolveShortcutBindings(
         pass.origin === "terminal" &&
         scopesOverlap(binding.scope, pass.scope) &&
         (shortcutTriggersOverlap(binding.trigger, pass.trigger, environment.layout) ||
-          observedWindowsTabOverlap(binding, pass, environment, observation))
+          observedDefaultOverlap(binding, pass, environment, observation))
       )
         conflict(binding.action, pass.action);
     }
@@ -379,9 +410,12 @@ function matchesBinding(
     const key = name === "Add" ? "+" : name === "Subtract" ? "-" : name;
     if (press.key !== key) return false;
   }
+  const mapped = environment.layout?.get(press.code);
   const character = windowsTabDigit(binding, environment)
-    ? windowsTabCharacter(press.key, environment.layout?.get(press.code))
-    : press.character;
+    ? windowsTabCharacter(press.key, mapped)
+    : fontUsesLayout(binding, environment)
+      ? desktopFontCharacter(press.key, mapped, press.shiftKey)
+      : press.character;
   return matchesShortcutTrigger(trigger, press, desktopDefault ? (character ?? "") : press.key);
 }
 
@@ -406,10 +440,10 @@ export function matchEffectiveShortcut(
     if (binding.origin === "user" && unsafeOverride(press, binding, environment)) return false;
     return matchesBinding(binding, environment, press);
   });
-  // 已有显式绑定按交付字符匹配，优先于 Windows 数字标签的推断。其余双命中仍放行。
+  // 已有显式绑定按交付字符匹配，优先于根据底键推断的默认。其余双命中仍放行。
   const explicit = matches.some(({ origin }) => origin === "user");
   const eligible = explicit
-    ? matches.filter((binding) => !inferredWindowsTab(binding, environment, press))
+    ? matches.filter((binding) => !inferredDefault(binding, environment, press))
     : matches;
   const ids = Array.from(new Set(eligible.map(({ action }) => action)));
   if (ids.length === 1 && ids[0] !== undefined && canExecute(ids[0])) return ids[0];

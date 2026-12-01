@@ -8,6 +8,19 @@ export type ShortcutScope =
   | "search"
   | "pane-entry";
 
+/** 终端视口焦点外，由桌面宿主处理的整页缩放组合。 */
+export function desktopPageZoomAction(
+  key: TerminalFocusKey,
+  apple: boolean,
+): DesktopPageZoom | undefined {
+  if (key.altKey || key.metaKey !== apple || key.ctrlKey === apple) return;
+  if (key.key === "+") return "in";
+  if (key.shiftKey) return;
+  if (key.key === "=") return "in";
+  if (key.key === "-") return "out";
+  if (key.key === "0") return "reset";
+}
+
 type PlatformDefaults = readonly [
   scope: ShortcutScope,
   macos: string,
@@ -144,6 +157,26 @@ export function isNavigationShortcut(id: ShortcutId): boolean {
   return navigationActions.has(id);
 }
 
+export const TERMINAL_VIEW_SHORTCUTS = [
+  "font-increase",
+  "font-decrease",
+  "font-reset",
+  "scroll-page-up",
+  "scroll-page-down",
+  "scroll-top",
+  "scroll-bottom",
+] as const;
+
+const terminalViewActions = new Set<ShortcutId>(TERMINAL_VIEW_SHORTCUTS);
+
+export function isTerminalFontShortcut(id: ShortcutId): boolean {
+  return terminalViewActions.has(id) && id.startsWith("font-");
+}
+
+export function isTerminalViewShortcut(id: ShortcutId): boolean {
+  return terminalViewActions.has(id);
+}
+
 export function isShortcutId(value: unknown): value is ShortcutId {
   return typeof value === "string" && Object.hasOwn(DESKTOP_DEFAULTS, value);
 }
@@ -153,3 +186,5 @@ export function desktopDefaultChords(id: ShortcutId, platform: DesktopPlatform):
   const keys = { macos, windows, linux }[platform];
   return keys ? keys.split(",") : [];
 }
+import type { DesktopPageZoom } from "./desktop-contract.ts";
+import type { TerminalFocusKey } from "./terminal-focus.ts";
