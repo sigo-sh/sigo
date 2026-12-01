@@ -343,6 +343,26 @@
 }
 
 @media (max-width: 680px) {
+  /* 竖排拆分空间不足时，由窗格区滚动，让标题、工具栏和换行的键盘指南保有实际高度。 */
+  .workbench-panes[data-web] .workspace-tree:has(.layout-divider) {
+    &,
+    &
+      :is(
+        .layout-branch,
+        .layout-leaf,
+        .layout-pane,
+        [data-slot="pane-card-content"],
+        .terminal-view,
+        .terminal-presentation
+      ) {
+      min-height: min-content;
+    }
+    /* 终端画面保留最小可用高度，滚动历史不计入窗格的最小高度。 */
+    & .layout-pane .terminal-viewport {
+      contain: size;
+      min-height: var(--spacing-row);
+    }
+  }
   .layout-row {
     flex-direction: column;
   }

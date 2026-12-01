@@ -145,6 +145,7 @@ function WorkspaceFrame({
   status: ReactNode;
   children: ReactNode;
 }) {
+  const { host } = useWorkbench();
   return (
     <>
       <section className="workbench-tabs" aria-label="标签栏">
@@ -153,7 +154,7 @@ function WorkspaceFrame({
         <div className="workbench-tabs-fill" />
         {tools}
       </section>
-      <div className="workbench-panes">
+      <div className="workbench-panes" data-web={!host || undefined}>
         {notices}
         {children}
       </div>
