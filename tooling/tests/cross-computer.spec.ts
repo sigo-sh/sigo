@@ -975,15 +975,16 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(title).toContainText("alpha");
     await expect(input).toBeFocused();
     expect(await page.evaluate(() => history.length)).toBe(count);
+    const remoteStatus = page
+      .locator('[data-slot="computer-spaces"]')
+      .filter({ hasText: "beta" })
+      .locator('[data-slot="status-dot"]')
+      .first();
+    // 等账号确认此次掉线，避免把重连前的旧「在线」当成新中继会话已经建立。
+    await expect(remoteStatus).toHaveAttribute("title", "离线", { timeout: 45_000 });
     companion = runCompanion(remote.env);
     await companion.origin;
-    await expect(
-      page
-        .locator('[data-slot="computer-spaces"]')
-        .filter({ hasText: "beta" })
-        .locator('[data-slot="status-dot"]')
-        .first(),
-    ).toHaveAttribute("title", "在线", { timeout: 45_000 });
+    await expect(remoteStatus).toHaveAttribute("title", "在线", { timeout: 45_000 });
     await failure.getByRole("button", { name: "重试" }).click();
     await expect(page).toHaveURL(remoteHref, { timeout: 20_000 });
     await expect(input).toBeFocused();
