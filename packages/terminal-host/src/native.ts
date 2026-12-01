@@ -106,7 +106,7 @@ export interface NativeObservation {
   /** 暂停出帧，Host 照常维护状态（SIGO-181）。 */
   pause(): void;
   /** 恢复出帧：下一批是整屏快照加历史重来（SIGO-181）。 */
-  resume(): void;
+  resume(resumeId?: number): void;
   /** 拉取序号 `first` 起的 `count` 行历史，随下一批以页帧回（SIGO-181）。 */
   requestHistory(first: number, count: number): void;
   stats(): NativeObservationStats;

@@ -74,10 +74,17 @@ export function serveTerminalHostPort(
     // 解析 socket 期间先占住 id：重复订阅不重复连，期间取消、暂停也作数（节拍与拉历史这时没有意义，丢掉）。
     let cancelled = false;
     let paused = false;
+    let resumeId: number | undefined;
     const placeholder: Controls = {
       close: () => (cancelled = true),
       pause: () => (paused = true),
-      resume: () => (paused = false),
+      resume: (next) => {
+        if (next !== undefined) {
+          if (resumeId !== undefined && next <= resumeId) return;
+          resumeId = next;
+        }
+        paused = false;
+      },
       ready: () => undefined,
       requestHistory: () => undefined,
     };
@@ -117,6 +124,7 @@ export function serveTerminalHostPort(
       },
       { paced, ...(extras && { extras }) },
     );
+    if (resumeId !== undefined) observation.resume(resumeId);
     if (paused) observation.pause();
     observations.set(id, observation);
   }
@@ -145,7 +153,7 @@ export function serveTerminalHostPort(
       case "pause":
         return observation?.pause();
       case "resume":
-        return observation?.resume();
+        return observation?.resume(message.resumeId);
       case "history":
         return observation?.requestHistory(message.first, message.count);
       // SIGO-192：选区手势与回看搜索只读 Host 那份 VT，不经接管；还没建好订阅（或旧原生模块）时回空结果。

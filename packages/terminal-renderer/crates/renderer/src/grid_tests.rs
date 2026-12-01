@@ -5,7 +5,7 @@ use crate::test_frames::{Bytes, DEFAULT};
 #[test]
 fn snapshot_fills_every_row_with_text_colors_and_cursor() {
     let mut grid = Grid::new(1, 1);
-    let bytes = Bytes::header(1, 3, 2)
+    let mut bytes = Bytes::header(1, 3, 2)
         .screen((1, 1, 0b011), 1 << 11, Some("标题"), 2)
         .line(
             0,
@@ -13,6 +13,8 @@ fn snapshot_fills_every_row_with_text_colors_and_cursor() {
         )
         .line(1, &[(0, DEFAULT, DEFAULT, &[(2, "中"), (0, ""), (1, "é")])])
         .0;
+    // Host v2 的恢复世代填在旧渲染器已跳过的帧头保留位。
+    bytes[6..8].copy_from_slice(&65535u16.to_le_bytes());
     assert_eq!(grid.apply(&bytes), Ok(Applied::Snapshot));
     assert_eq!((grid.cols(), grid.rows()), (3, 2));
     assert_eq!(grid.title(), "标题");

@@ -2,7 +2,7 @@ import { MessageChannel } from "node:worker_threads";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { receiveTerminalHostGreeting, subscribeTerminal } from "./client.ts";
+import { receiveTerminalHostGreeting, ScreenMirror, subscribeTerminal } from "./client.ts";
 
 const hello = {
   kind: "hello",
@@ -85,6 +85,80 @@ describe("附加内容（SIGO-193）", () => {
 describe("在端口上订阅终端", () => {
   // 一份手写的 v1 尺寸帧：版本 1、类型 3、3×2。
   const sizeFrame = new Uint8Array([1, 3, 3, 0, 2, 0, 0, 0]).buffer;
+
+  it("恢复只用本订阅匹配世代的快照，旧 Host 仍可显示并处理语义输入", async () => {
+    const { port1, port2 } = channel();
+    const requests: { kind: string; id: string; resumeId?: number }[] = [];
+    port2.on("message", (data: { kind: string; id: string }) => requests.push(data));
+    const mirror = new ScreenMirror();
+    let received = 0;
+    const subscription = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      {
+        frame(frame) {
+          mirror.apply(frame);
+          received++;
+        },
+        modeSnapshotExpected: (resumeId) => mirror.invalidateScreenModes(resumeId),
+        end: () => undefined,
+      },
+    );
+    await until(() => requests.length === 1);
+    const id = requests[0]?.id;
+    function sendFrame(stamp: number, flags: number, kind = 1) {
+      const bytes = new Uint8Array([
+        1,
+        kind,
+        3,
+        0,
+        2,
+        0,
+        stamp,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        flags,
+        64,
+        0,
+        0,
+        0,
+      ]);
+      port2.postMessage({ kind: "frame", id, frame: bytes.buffer });
+    }
+    sendFrame(0, 0);
+    await until(() => received === 1);
+    expect(mirror.kittyKeyboardFlags).toBe(0);
+    subscription.pause();
+    subscription.resume();
+    await until(() => requests.length === 3);
+    expect(requests[2]).toEqual({ kind: "resume", id, resumeId: 1 });
+    // 旧 Host 的无标记快照仍交给画面，但无法恢复模式。一般键盘输入继续走语义端口。
+    sendFrame(0, 0);
+    sendFrame(1, 192, 2);
+    subscription.key({ action: "press", code: "KeyA", mods: 0, text: "a" });
+    await until(() => received === 3 && requests.length === 4);
+    expect(mirror.kittyKeyboardFlags).toBeUndefined();
+    expect(requests[3]).toMatchObject({ kind: "key", id });
+    sendFrame(1, 192);
+    await until(() => received === 4);
+    expect(mirror.kittyKeyboardFlags).toBe(3);
+    subscription.pause();
+    subscription.resume();
+    await until(() => requests.length === 6);
+    expect(requests[5]).toEqual({ kind: "resume", id, resumeId: 2 });
+    sendFrame(1, 192);
+    await until(() => received === 5);
+    expect(mirror.kittyKeyboardFlags).toBeUndefined();
+    sendFrame(2, 0);
+    await until(() => received === 6);
+    expect(mirror.kittyKeyboardFlags).toBe(0);
+  });
 
   it("发出订阅请求，按自己的 id 收帧并解码，结束后不再回调；退订发出 unsubscribe", async () => {
     const { port1, port2 } = channel();
@@ -218,7 +292,7 @@ describe("订阅的节拍、暂停与回看历史（SIGO-181）", () => {
     await until(() => requests.length === 4);
     expect(requests.slice(1)).toEqual([
       { kind: "pause", id },
-      { kind: "resume", id },
+      { kind: "resume", id, resumeId: 1 },
       { kind: "history", id, first: 256, count: 256 },
     ]);
     port2.postMessage({ kind: "frame", id, frame: historyFrame.slice(0) });

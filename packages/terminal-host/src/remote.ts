@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   MAX_TERMINAL_SEARCH_QUERY,
   TERMINAL_HISTORY_PAGE_MAX,
+  terminalHostResumeSchema,
   terminalHostTakeSchema,
   terminalKeyEventSchema,
   terminalMouseEventSchema,
@@ -144,7 +145,7 @@ export type RemoteHostRequest =
   | { readonly kind: "unsubscribe"; readonly id: string }
   | { readonly kind: "ready"; readonly id: string; readonly received?: number | undefined }
   | { readonly kind: "pause"; readonly id: string }
-  | { readonly kind: "resume"; readonly id: string }
+  | Readonly<z.infer<typeof terminalHostResumeSchema>>
   | {
       readonly kind: "history";
       readonly id: string;
@@ -201,7 +202,7 @@ export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discrimin
     received: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
   }),
   z.object({ kind: z.literal("pause"), id: subscriptionId }),
-  z.object({ kind: z.literal("resume"), id: subscriptionId }),
+  terminalHostResumeSchema,
   z.object({
     kind: z.literal("history"),
     id: subscriptionId,

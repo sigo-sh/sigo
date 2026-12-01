@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
 
 import {
   vtClose,
+  vtEncodeKeys,
   vtFrames,
   vtFramesBatch,
   vtResize,
@@ -22,7 +23,7 @@ export default defineConfig({
       headless: true,
       provider: playwright(),
       screenshotFailures: false,
-      commands: { vtFrames, vtFramesBatch, vtResize, vtClose, vtSelect, vtSearch },
+      commands: { vtFrames, vtFramesBatch, vtResize, vtClose, vtSelect, vtSearch, vtEncodeKeys },
       instances: [{ browser: "chromium" }, { browser: "webkit" }],
     },
   },

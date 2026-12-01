@@ -21,9 +21,6 @@ export class WheelLines {
   }
 }
 
-/** 整行滚动换成的方向键；应用光标模式（DECCKM）下用 SS3 形式。 */
-export function wheelArrows(lines: number, applicationCursor: boolean): string {
-  const up = lines < 0;
-  const arrow = applicationCursor ? (up ? "\x1bOA" : "\x1bOB") : up ? "\x1b[A" : "\x1b[B";
-  return arrow.repeat(Math.min(Math.abs(lines), MAX_WHEEL_ARROWS));
+export function wheelArrowCount(lines: number): number {
+  return Math.min(Math.abs(lines), MAX_WHEEL_ARROWS);
 }

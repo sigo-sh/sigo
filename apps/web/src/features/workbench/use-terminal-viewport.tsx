@@ -18,6 +18,7 @@ export function useTerminalViewport(hasKeyboardToolbar: boolean) {
     original: false,
     scaled: false,
     reviewing: false,
+    historyScrollBlocked: undefined,
   });
 
   function attach(terminal: TerminalView) {
@@ -42,10 +43,27 @@ export function useTerminalViewport(hasKeyboardToolbar: boolean) {
     manager.current?.setMode(mode.current);
   }
 
+  const reason = state.historyScrollBlocked;
+  const historyNotice =
+    reason === "mode-sync"
+      ? "正在同步终端模式，暂不能回看历史或粘贴。"
+      : reason === "unknown-keyboard"
+        ? "等待终端同步键盘模式，暂不能回看历史。"
+        : reason === "enhanced-keyboard"
+          ? "程序正在处理滚动，暂不能回看历史。"
+          : undefined;
   const controls = (
     <div
       className={`pointer-events-none absolute inset-x-0 z-10 flex justify-end gap-2 px-4 ${hasKeyboardToolbar ? "bottom-8" : "bottom-2"}`}
     >
+      {historyNotice && (
+        <p
+          role="status"
+          className="self-center rounded-control bg-surface-card px-2 text-body-sm text-fg-muted"
+        >
+          {historyNotice}
+        </p>
+      )}
       {state.reviewing && (
         <Button
           className="pointer-events-auto"

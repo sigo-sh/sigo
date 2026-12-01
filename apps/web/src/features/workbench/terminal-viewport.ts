@@ -1,10 +1,11 @@
-import type { TerminalView } from "@sigo/terminal-view";
+import type { TerminalHistoryScrollBlock, TerminalView } from "@sigo/terminal-view";
 
 export type TerminalViewportMode = "fit" | "original";
 export interface TerminalViewportState {
   original: boolean;
   scaled: boolean;
   reviewing: boolean;
+  historyScrollBlocked: TerminalHistoryScrollBlock | undefined;
 }
 
 /**
@@ -25,6 +26,7 @@ export class TerminalViewport {
   #history = 0;
   #offset = 0;
   #following = true;
+  #historyScrollBlocked: TerminalHistoryScrollBlock | undefined;
   #syncing = false;
   #state = "";
   #frame: number | undefined;
@@ -101,8 +103,13 @@ export class TerminalViewport {
     const previousTop = this.#targetTop;
     const previousHistory = this.#history;
     const { offset, scrollbackLength } = terminal.getScroll();
+    const historyScrollBlocked = terminal.historyScrollBlocked;
     this.#scale = this.#mode === "fit" ? fit : 1;
-    this.#history = terminal.alternateScreen ? 0 : scrollbackLength;
+    this.#history = scrollbackLength;
+    if (this.#historyScrollBlocked !== historyScrollBlocked) {
+      if (historyScrollBlocked) this.#following = true;
+      this.#historyScrollBlocked = historyScrollBlocked;
+    }
     const line = this.#lineHeight();
     this.#lastLineHeight = line;
     const historyHeight = this.#history * line;
@@ -172,6 +179,7 @@ export class TerminalViewport {
       original: this.#mode === "original",
       scaled: this.#scale < 0.999,
       reviewing: !this.#following,
+      historyScrollBlocked: this.#historyScrollBlocked,
     };
     const key = JSON.stringify(state);
     if (key === this.#state) return;
@@ -196,9 +204,11 @@ export class TerminalViewport {
           : 1;
     if (event.shiftKey) {
       event.preventDefault();
-      if (this.#terminal.alternateScreen && viewport.scrollHeight > viewport.clientHeight)
+      if (this.#historyScrollBlocked && viewport.scrollHeight > viewport.clientHeight)
         viewport.scrollTop += event.deltaY * factor;
       else viewport.scrollLeft += (event.deltaX || event.deltaY) * factor;
+    } else if (this.#historyScrollBlocked && Math.abs(event.deltaY) >= Math.abs(event.deltaX)) {
+      event.preventDefault();
     }
   };
 }

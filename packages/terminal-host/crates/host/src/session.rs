@@ -10,6 +10,7 @@
 use std::time::{Duration, Instant};
 
 use crate::differ::Differ;
+use crate::frame::set_resume_id;
 use sigo_ghostty_vt::{KeyInput, MouseInput};
 
 /// 两次出帧的最小间隔（约 120Hz），没开节拍时用；开了节拍时只用作同一批字节的合并窗口。
@@ -40,6 +41,7 @@ pub struct Session {
     /// 节拍模式下：渲染端已准备好收下一批。
     ready: bool,
     paused: bool,
+    resume_id: u16,
     /// 有没送出的变化（字节、尺寸、快照或历史请求）。
     pending: bool,
     /// 等 RESIZE 之后的重画，从这一刻起。
@@ -70,6 +72,7 @@ impl Session {
             paced,
             ready: true,
             paused: false,
+            resume_id: 0,
             pending: false,
             awaiting_repaint: None,
             last_emit: None,
@@ -180,8 +183,13 @@ impl Session {
     }
 
     /// 恢复：下一批是整屏快照加历史重来。
-    pub fn resume(&mut self, now: Instant) {
-        if !self.paused {
+    pub fn resume(&mut self, now: Instant, resume_id: Option<u16>) {
+        if let Some(id) = resume_id {
+            if id <= self.resume_id {
+                return;
+            }
+            self.resume_id = id;
+        } else if !self.paused {
             return;
         }
         self.paused = false;
@@ -283,7 +291,10 @@ impl Session {
         self.stats.frames += frames.len() as u64;
         self.stats.bytes_out += batch;
         self.stats.max_batch = self.stats.max_batch.max(batch);
-        for frame in frames {
+        for mut frame in frames {
+            if self.resume_id != 0 {
+                set_resume_id(&mut frame, self.resume_id);
+            }
             self.stats.max_frame = self.stats.max_frame.max(frame.len() as u64);
             (self.emit)(frame);
         }

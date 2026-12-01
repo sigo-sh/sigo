@@ -64,6 +64,37 @@ function numbered(from: number, to: number): string {
 }
 
 describe.runIf(required)("原生差分器 → 镜像", () => {
+  it("首次整屏快照公开程序已启用的 kitty 键盘标志", () => {
+    const screen = differ(12, 4);
+    screen.write("\x1b[>3u");
+    expect(screen.flush().map((frame) => frame.kind)).toEqual(["size", "snapshot"]);
+    expect(screen.mirror).toHaveProperty("kittyKeyboardFlags", 3);
+  });
+
+  it("主屏与备用屏各自推栈、弹栈，模式变化单独出帧", () => {
+    const screen = differ(12, 4);
+    const mode = () => [screen.mirror.isAlternateScreen(), screen.mirror.kittyKeyboardFlags];
+    const nextMode = (output: string) => {
+      screen.write(output);
+      screen.flush();
+      return mode();
+    };
+    expect(mode()).toEqual([false, undefined]);
+    screen.flush();
+    expect(mode()).toEqual([false, 0]);
+    screen.write("\x1b[>1u");
+    expect(screen.flush()).toMatchObject([{ kind: "delta", kittyKeyboardFlags: 1 }]);
+    expect(nextMode("\x1b[>3u")).toEqual([false, 3]);
+    expect(nextMode("\x1b[?1049h")).toEqual([true, 0]);
+    expect(nextMode("\x1b[>11u\x1b[>31u")).toEqual([true, 31]);
+    expect(nextMode("\x1b[<u")).toEqual([true, 11]);
+    screen.native.requestSnapshot();
+    expect(screen.flush()).toMatchObject([{ kind: "snapshot", kittyKeyboardFlags: 11 }]);
+    expect(nextMode("\x1b[?1049l")).toEqual([false, 3]);
+    expect(nextMode("\x1b[<u")).toEqual([false, 1]);
+    expect(nextMode("\x1b[<u")).toEqual([false, 0]);
+  });
+
   it("订阅开始先发尺寸帧和整屏快照，镜像屏幕与写入的内容一致", () => {
     const screen = differ(12, 4);
     screen.write("hello\r\n\x1b[1mworld\x1b[0m");

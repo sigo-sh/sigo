@@ -79,6 +79,13 @@ fn header(out: &mut Vec<u8>, kind: u8, cols: u16, rows: u16) {
     out.extend_from_slice(&0u16.to_le_bytes());
 }
 
+/// 给原生订阅生成的屏幕帧标记恢复世代；旧渲染器仍跳过帧头的这两个字节。
+pub fn set_resume_id(frame: &mut [u8], resume_id: u16) {
+    if matches!(frame[1], KIND_SNAPSHOT | KIND_DELTA) {
+        frame[6..8].copy_from_slice(&resume_id.to_le_bytes());
+    }
+}
+
 pub fn encode_size(cols: u16, rows: u16) -> Vec<u8> {
     let mut out = Vec::with_capacity(8);
     header(&mut out, KIND_SIZE, cols, rows);

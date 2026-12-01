@@ -19,6 +19,7 @@ export type {
   TerminalPrediction,
 } from "./model.ts";
 export type {
+  TerminalHistoryScrollBlock,
   TerminalInput,
   TerminalKeyEvent,
   TerminalMouseEvent,

@@ -205,6 +205,10 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     restoreHistory = 0;
   }
 
+  function rememberHistoryOffset(view: TerminalView) {
+    if (!restoreHistory) restoreHistory = view.getScroll().offset;
+  }
+
   /** 用户滚动了回看历史：记住位置；恢复过程中由程序滚动时不算。 */
   function onHistoryScroll(offset: number) {
     if (restoringHistory || restoreHistory) return;
@@ -256,7 +260,12 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         reference,
         viewport: () => ports.viewport(),
         host: () => ports.host(),
-        history: { key: historyKey, restore: restoreHistoryOffset, onScroll: onHistoryScroll },
+        history: {
+          key: historyKey,
+          remember: rememberHistoryOffset,
+          restore: restoreHistoryOffset,
+          onScroll: onHistoryScroll,
+        },
         retainCanvas: () => ports.retainCanvas(),
         fontSize: () => ports.fontSize(),
         attachViewport: (view) => ports.attachViewport(view),
@@ -354,6 +363,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       viewer.hostFeed?.resume();
     }
     if (!visible && !preparing) {
+      if (viewer.terminal) rememberHistoryOffset(viewer.terminal);
       viewer.hostFeed?.pause();
       if (viewer.sceneFeed) viewer.sceneFeed.live = false;
     }

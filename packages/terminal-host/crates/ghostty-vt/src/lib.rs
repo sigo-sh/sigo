@@ -222,6 +222,20 @@ impl Terminal {
         screen == 1
     }
 
+    /// 活动屏的 kitty 键盘标志。读取失败时，调用方不能当成传统模式。
+    pub fn kitty_keyboard_flags(&self) -> Option<u8> {
+        let mut flags: u8 = 0;
+        // SAFETY: `raw` 有效；锁定头文件的 GhosttyKittyKeyFlags 为 uint8_t。
+        let rc = unsafe {
+            ffi::ghostty_terminal_get(
+                self.raw,
+                ffi::TERMINAL_DATA_KITTY_KEYBOARD_FLAGS,
+                (&raw mut flags).cast(),
+            )
+        };
+        (rc == ffi::SUCCESS).then_some(flags)
+    }
+
     /// 喂一段 VT 字节（可以在任意位置截断，解析状态跨调用保留）。
     pub fn write(&mut self, bytes: &[u8]) {
         // SAFETY: `raw` 在 Drop 之前一直有效；切片指针与长度一致。
@@ -290,6 +304,7 @@ mod ffi {
     pub const TERMINAL_DATA_COLS: i32 = 1;
     pub const TERMINAL_DATA_ROWS: i32 = 2;
     pub const TERMINAL_DATA_ACTIVE_SCREEN: i32 = 6;
+    pub const TERMINAL_DATA_KITTY_KEYBOARD_FLAGS: i32 = 8;
     pub const TERMINAL_DATA_TITLE: i32 = 12;
     pub const TERMINAL_DATA_MODE: i32 = 37;
 

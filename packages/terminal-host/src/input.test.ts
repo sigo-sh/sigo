@@ -91,6 +91,21 @@ describe.runIf(required)("Host 按键编码（与 terminal-view 原期望一致�
 });
 
 describe.runIf(required)("Host 按键编码：kitty 键盘协议", () => {
+  it("全部键、事件类型和关联文字按同一个活动屏栈编码", () => {
+    const d = differ();
+    d.write("\x1b[>1u\x1b[>31u");
+    const shifted = { code: "KeyA", mods: SHIFT, unshifted: 97 };
+    expect([
+      d.key({ ...shifted, action: "press", text: "A" }),
+      d.key({ ...shifted, action: "repeat", text: "A" }),
+      d.key({ ...shifted, action: "release" }),
+    ]).toEqual(["\x1b[97:65;2;65u", "\x1b[97:65;2:2;65u", "\x1b[97;2:3u"]);
+    d.write("\x1b[?1049h");
+    expect(d.key(press("KeyC", CTRL, "c"))).toBe("\x03");
+    d.write("\x1b[?1049l\x1b[<u");
+    expect(d.key(press("KeyC", CTRL, "c"))).toBe("\x1b[99;5u");
+  });
+
   it("程序推入 disambiguate 后 Esc 与 Ctrl 组合改发 CSI u，弹出后回到原样", () => {
     const d = differ();
     d.write("\x1b[>1u");

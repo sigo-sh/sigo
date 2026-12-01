@@ -47,6 +47,19 @@ describe("语义化按键", () => {
     ]);
   });
 
+  test("未消费的 Ctrl+Shift 字母保留 Shift 后的键值和松开码点", async () => {
+    const m = await focused();
+    const input = document.activeElement;
+    if (!input) throw new Error("找不到终端输入框");
+    const ctrlC = { code: "KeyC", ctrlKey: true, cancelable: true };
+    input.dispatchEvent(new KeyboardEvent("keydown", { ...ctrlC, shiftKey: true, key: "C" }));
+    input.dispatchEvent(new KeyboardEvent("keyup", { ...ctrlC, key: "c" }));
+    expect(m.rawInputs.map(({ key }) => key)).toEqual([
+      { action: "press", code: "KeyC", mods: 3, text: "C", unshifted: 99 },
+      { action: "release", code: "KeyC", mods: 2, unshifted: 99 },
+    ]);
+  });
+
   test("松开已送出的按键时发 release（kitty 协议报事件类型用），宿主没收的键不发", async () => {
     mounted = await mountForTest({
       shouldHandleKey: (event) => event.key !== "x",
@@ -54,7 +67,7 @@ describe("语义化按键", () => {
     mounted.view.focus();
     await userEvent.keyboard("{Shift>}{/Shift}ax");
     expect(keys(mounted, "release")).toEqual([
-      { data: "", key: { action: "release", code: "KeyA", mods: 0 } },
+      { data: "", key: { action: "release", code: "KeyA", mods: 0, unshifted: 97 } },
     ]);
     expect(keys(mounted).map(({ key }) => key?.code)).toEqual(["KeyA"]);
   });
@@ -108,6 +121,92 @@ describe("语义化按键", () => {
       ["repeat", "KeyA", 0],
       ["release", "KeyA", 8],
     ]);
+  });
+
+  test("AltGr 和可疑 Ctrl+Alt 的可打印字作为文本键，松开保留按下的码点", async () => {
+    const m = await focused();
+    const input = document.activeElement;
+    if (!input) throw new Error("找不到终端输入框");
+    const dispatch = (type: string, options: KeyboardEventInit) =>
+      input.dispatchEvent(new KeyboardEvent(type, { code: "KeyE", cancelable: true, ...options }));
+    dispatch("keydown", { key: "€", ctrlKey: true, altKey: true, modifierAltGraph: true });
+    dispatch("keydown", { key: "€", ctrlKey: true, altKey: true, repeat: true });
+    dispatch("keyup", { key: "e" });
+    dispatch("keydown", { key: "€", ctrlKey: true, altKey: true });
+    dispatch("keyup", { key: "e" });
+    expect(
+      m.rawInputs.map(({ data, key }) => [data, key?.action, key?.mods, key?.unshifted]),
+    ).toEqual([
+      ["€", "press", 0, 8364],
+      ["€", "repeat", 0, 8364],
+      ["", "release", 0, 8364],
+      ["€", "press", 0, 8364],
+      ["", "release", 0, 8364],
+    ]);
+  });
+
+  test("Shift+AltGr 的产字在 kitty 0、1、31 下都到达原生编码", async () => {
+    const m = await focused();
+    const input = document.activeElement;
+    if (!input) throw new Error("找不到终端输入框");
+    for (const [flags, bytes] of [
+      [0, "€"],
+      [1, "€"],
+      [31, "\x1b[8364::101;;8364u"],
+    ] as const) {
+      await m.write(`\x1b[=${flags};1u`);
+      m.rawInputs.length = 0;
+      const key = {
+        key: "€",
+        code: "KeyE",
+        ctrlKey: true,
+        altKey: true,
+        modifierAltGraph: true,
+        shiftKey: true,
+      };
+      input.dispatchEvent(new KeyboardEvent("keydown", { ...key, cancelable: true }));
+      input.dispatchEvent(new KeyboardEvent("keyup", key));
+      expect((await m.encodeKeys())[0], `kitty flags ${flags}`).toBe(bytes);
+    }
+  });
+
+  test("report all 下 Shift、Ctrl 和 Alt 单按单放各经 Host 编码一次", async () => {
+    const m = await focused();
+    const input = document.activeElement;
+    if (!input) throw new Error("找不到终端输入框");
+    const tap = (key: string, code: string, modifiers: KeyboardEventInit) => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { code, key, ...modifiers, cancelable: true }),
+      );
+      input.dispatchEvent(new KeyboardEvent("keyup", { code, key }));
+    };
+    tap("Shift", "ShiftLeft", { shiftKey: true });
+    expect(m.rawInputs).toEqual([]);
+    await m.write("\x1b[>11u");
+    tap("Shift", "ShiftLeft", { shiftKey: true });
+    tap("Control", "ControlLeft", { ctrlKey: true });
+    tap("Alt", "AltLeft", { altKey: true });
+    expect(await m.encodeKeys()).toEqual([
+      "\x1b[57441;2u",
+      "\x1b[57441;1:3u",
+      "\x1b[57442;5u",
+      "\x1b[57442;1:3u",
+      "\x1b[57443;3u",
+      "\x1b[57443;1:3u",
+    ]);
+  });
+
+  test("恢复快照未到时粘贴不裸发，到达后继续按 DEC 2004 包装", async () => {
+    const m = await focused();
+    await m.write("\x1b[?2004h");
+    m.view.setVisible(false);
+    m.expectModeSnapshot();
+    m.view.setVisible(true);
+    m.view.paste("one\ntwo");
+    expect(m.rawInputs).toEqual([]);
+    await m.resize(21, 5);
+    m.view.paste("one\ntwo");
+    expect(m.inputs).toEqual([{ kind: "paste", data: "\x1b[200~one\ntwo\x1b[201~" }]);
   });
 
   test("失焦结束旧按键；回焦后的连发和松开不会变成新序列", async () => {

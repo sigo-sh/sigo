@@ -41,6 +41,12 @@ const KEY_BY_CODE: Readonly<Record<string, number>> = {
   Digit9: 15,
   Digit0: 6,
   Enter: 58,
+  AltLeft: 51,
+  AltRight: 52,
+  ControlLeft: 56,
+  ControlRight: 57,
+  ShiftLeft: 61,
+  ShiftRight: 62,
   Escape: 120,
   Backspace: 53,
   Tab: 64,
@@ -146,11 +152,25 @@ function isHostKey(event: KeyboardEvent): boolean {
 /** 语义化按键的修饰键位（与 libghostty-vt `GhosttyMods` 同值）。 */
 const SEMANTIC_MODS = { capsLock: 16, numLock: 32 } as const;
 
-function semanticMods(event: KeyboardEvent): number {
+export function terminalKeyMods(event: KeyboardEvent, textChord: boolean): number {
   let mods = modsOf(event);
+  // Shift 也可能参与 AltGr 产字。保留产字用的修饰会令部分 kitty 模式只发组合键。
+  if (textChord) mods &= ~(MODS.shift | MODS.ctrl | MODS.alt);
   if (event.getModifierState("CapsLock")) mods |= SEMANTIC_MODS.capsLock;
   if (event.getModifierState("NumLock")) mods |= SEMANTIC_MODS.numLock;
   return mods;
+}
+
+export function isStandaloneModifier(code: string): boolean {
+  return /^(?:Shift|Control|Alt)(?:Left|Right)$/.test(code);
+}
+
+/** 浏览器可能把 AltGr 暴露成 Ctrl+Alt；有实际文字时保留字形，不把合成修饰当作程序组合键。 */
+export function isTerminalTextChord(event: KeyboardEvent): boolean {
+  if (event.metaKey || !(event.getModifierState("AltGraph") || (event.ctrlKey && event.altKey)))
+    return false;
+  const codepoint = singleCodepoint(event.key);
+  return codepoint !== undefined && codepoint >= 32 && (codepoint < 127 || codepoint > 159);
 }
 
 /** 单个码点的 key（BMP 长 1，补充平面长 2）。 */
@@ -174,25 +194,28 @@ function unshiftedOf(event: KeyboardEvent): number | undefined {
 }
 
 /**
- * 把一次 keydown（或 keyup）换成语义化按键（SIGO-186，由终端 Host 编码）；视图不处理时返回 null。
- * ⌘ 组合与 Ctrl+V 留给宿主；可打印字符（无 Ctrl/Alt/⌘）带上文字；
- * 其余只认对照表里的物理键（单按修饰键不算），文字与改造前编码器的取法相同（ASCII 取小写）。
+ * 把一次 keydown 换成语义化按键（SIGO-186，由终端 Host 编码）；视图不处理时返回 null。
+ * ⌘ 组合与 Ctrl+V 留给宿主；可打印字符和产生文字的组合键保留实际字形。
  */
 export function keyEventOf(
   event: KeyboardEvent,
-  action: TerminalKeyEvent["action"],
-  owned = false,
-  forwarded = false,
+  action: "press" | "repeat",
+  allowHostKey: boolean,
+  textChord: boolean,
 ): TerminalKeyEvent | null {
-  if (!owned && !forwarded && isHostKey(event)) return null;
+  if (!allowHostKey && isHostKey(event)) return null;
   const code = event.code || "Unidentified";
-  const mods = semanticMods(event);
-  if (action === "release") return KEY_BY_CODE[code] === undefined ? null : { action, code, mods };
+  const mods = terminalKeyMods(event, textChord);
+  if (event.getModifierState("AltGraph") && !textChord) return null;
   let text: string | undefined;
-  if (isPrintable(event)) text = event.key;
+  if (textChord || isPrintable(event)) text = event.key;
   else if (KEY_BY_CODE[code] === undefined) return null;
-  else if (event.key.length === 1 && event.key.charCodeAt(0) < 128) text = event.key.toLowerCase();
-  const unshifted = text === undefined && !forwarded ? undefined : unshiftedOf(event);
+  else if (event.key.length === 1 && event.key.charCodeAt(0) < 128) text = event.key;
+  const unshifted = textChord
+    ? singleCodepoint(event.key)
+    : text === undefined && !allowHostKey
+      ? undefined
+      : unshiftedOf(event);
   return {
     action,
     code,

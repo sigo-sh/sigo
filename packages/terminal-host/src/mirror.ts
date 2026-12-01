@@ -105,6 +105,9 @@ export class ScreenMirror {
   #lines: ScreenCell[][];
   #cursor: ScreenCursor = { x: 0, y: 0, visible: true, style: "block" };
   #modes = 0;
+  #kittyKeyboardFlags: number | undefined;
+  #awaitingModeSnapshot = false;
+  #expectedResumeId: number | null | undefined;
   #title = "";
   readonly #dirty = new Set<number>();
   #full = true;
@@ -176,7 +179,14 @@ export class ScreenMirror {
       this.#dirty.add(line.y);
     }
     this.#cursor = frame.cursor;
-    this.#modes = frame.modes;
+    const expected = this.#expectedResumeId;
+    if (expected === undefined || frame.resumeId === expected) {
+      if (frame.kind === "snapshot") this.#awaitingModeSnapshot = false;
+      if (!this.#awaitingModeSnapshot) {
+        this.#modes = frame.modes;
+        this.#kittyKeyboardFlags = frame.kittyKeyboardFlags;
+      }
+    }
     if (frame.title !== undefined) this.#title = frame.title;
   }
 
@@ -409,6 +419,23 @@ export class ScreenMirror {
 
   isAlternateScreen(): boolean {
     return (this.#modes & ALTERNATE_SCREEN_BIT) !== 0;
+  }
+
+  /** 活动屏尚未同步或 Host 未报告时为 undefined。 */
+  get kittyKeyboardFlags(): number | undefined {
+    return this.#kittyKeyboardFlags;
+  }
+
+  /** 订阅暂停或换端口后，迟到的增量不能恢复旧活动屏模式。 */
+  invalidateScreenModes(resumeId?: number | null): void {
+    this.#awaitingModeSnapshot = true;
+    this.#expectedResumeId = resumeId;
+    this.#modes = 0;
+    this.#kittyKeyboardFlags = undefined;
+  }
+
+  get screenModesPending(): boolean {
+    return this.#awaitingModeSnapshot;
   }
 
   hasBracketedPaste(): boolean {

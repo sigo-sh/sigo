@@ -2,7 +2,7 @@
 // 写的 VT 文本录出（testing/commands.ts）；画面交给记录用的渲染器替身，断言读它收到的外观与交互图层。
 import { ScreenMirror } from "@sigo/terminal-host/client";
 import { decodeHostFrame } from "@sigo/terminal-host/contract";
-import type { TerminalSelectEvent } from "@sigo/terminal-host/contract";
+import type { TerminalKeyEvent, TerminalSelectEvent } from "@sigo/terminal-host/contract";
 import { commands } from "vitest/browser";
 
 import { mountTerminalView } from "../index.ts";
@@ -20,6 +20,7 @@ import type { VtFrames } from "./commands.ts";
 
 declare module "vitest/browser" {
   interface BrowserCommands {
+    vtEncodeKeys(session: string, events: readonly TerminalKeyEvent[]): Promise<string[]>;
     vtFrames(session: string, text: string, cols: number, rows: number): Promise<VtFrames>;
     vtFramesBatch(
       session: string,
@@ -97,6 +98,10 @@ export interface Mounted {
   inputs: TerminalInput[];
   /** 原样记录的输入事件（含 `at`、`key`、`mouse`）。 */
   rawInputs: TerminalInput[];
+  /** 把记录下来的语义键交给同一份原生 VT 按当前协商模式编码。 */
+  encodeKeys(): Promise<string[]>;
+  /** 测试先撤下旧模式，直到调用方交付新快照。 */
+  expectModeSnapshot(): void;
   /**
    * 写一段 VT 输出：经原生差分器录成帧，喂给镜像并 refresh（与工作台收到 Host 帧一样）。
    * 用自带替身镜像（`model` 选项）时不可用。
@@ -209,6 +214,16 @@ export async function mountForTest(
     renderer,
     inputs,
     rawInputs,
+    encodeKeys: () =>
+      commands.vtEncodeKeys(
+        session,
+        rawInputs.flatMap(({ key }) => (key ? [key] : [])),
+      ),
+    expectModeSnapshot() {
+      if (!mirror) throw new Error("自带镜像替身时不能等待快照");
+      mirror.invalidateScreenModes();
+      mounted.refresh();
+    },
     async write(text) {
       if (!mirror) throw new Error("自带镜像替身时不能写 VT");
       apply(await commands.vtFrames(session, text, cols, rows));

@@ -245,8 +245,8 @@ impl Observation {
 
     /// 恢复出帧：下一批是整屏快照加历史重来（SIGO-181）。
     #[napi]
-    pub fn resume(&self) {
-        core::lock(&self.session).resume(Instant::now());
+    pub fn resume(&self, resume_id: Option<u16>) {
+        core::lock(&self.session).resume(Instant::now(), resume_id);
     }
 
     /// 拉取序号 `first` 起的 `count` 行历史，随下一批以页帧回（SIGO-181）。

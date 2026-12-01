@@ -40,6 +40,7 @@ export interface PointerHost {
   /** 画面：格子度量与选区、悬停链接的去处（CanvasRenderer 或外部渲染器的适配）。 */
   readonly paint: PointerPaint;
   terminal(): TerminalModel;
+  historyScrollbackLength(): number;
   offset(): number;
   /** 亚行滚动（SIGO-192）：在 `offset` 之上再往上滚的行数（0 ≤ fraction < 1），画面整体下移这么多。 */
   fraction(): number;
@@ -175,11 +176,9 @@ export class PointerController {
    * 从显示变成隐藏时，竖条盖住的格子要整帧重画（`repaint`）。
    */
   scrollbarFrame(): { opacity: number; repaint: boolean } {
-    const terminal = this.#host.terminal();
     const shown =
-      terminal.getScrollbackLength() > 0 &&
+      this.#host.historyScrollbackLength() > 0 &&
       !this.#host.externalScroll &&
-      !terminal.isAlternateScreen() &&
       (this.#pointerInside || this.#host.offset() > 0 || this.#drag?.kind === "scrollbar");
     const repaint = this.#scrollbarShown && !shown;
     this.#scrollbarShown = shown;
@@ -286,7 +285,7 @@ export class PointerController {
       rect.width,
       rect.height,
       this.#host.rows(),
-      this.#host.terminal().getScrollbackLength(),
+      this.#host.historyScrollbackLength(),
       this.#host.offset(),
     );
     return event.clientX - rect.left >= geometry.hitLeft ? geometry : null;

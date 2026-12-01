@@ -1554,7 +1554,13 @@
       },
       "fixture": "manual:verify-web",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "终端模式尚未同步或程序启用增强键盘时，视口暂停本地历史回看，并在显示操作旁说明原因。",
+          "why": "回看取决于 Host 报告的活动屏模式；画板尚未包含这两个状态。",
+          "ticket": "SIGO-232"
+        }
+      ]
     },
     {
       "board": "TerminalViewport",
@@ -1567,7 +1573,13 @@
       },
       "fixture": "manual:verify-web",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "终端模式尚未同步或程序启用增强键盘时，视口暂停本地历史回看，并在显示操作旁说明原因。",
+          "why": "回看取决于 Host 报告的活动屏模式；画板尚未包含这两个状态。",
+          "ticket": "SIGO-232"
+        }
+      ]
     },
     {
       "board": "TerminalKeyboardAccess",

@@ -35,11 +35,13 @@ export interface ScreenCursor {
   readonly style: ScreenCursorStyle;
 }
 
-/** 模式位：按 Host `TRACKED_MODES` 的顺序是这些 DEC 私有模式，最后一位是「在备用屏」。 */
+/** 模式位的低位按 Host `TRACKED_MODES` 排列，随后一位是「在备用屏」。 */
 export const SCREEN_MODES = [
   1, 66, 2004, 9, 1000, 1002, 1003, 1005, 1006, 1015, 1004, 25, 1016,
 ] as const;
 export const ALTERNATE_SCREEN_BIT: number = 1 << SCREEN_MODES.length;
+const KITTY_KEYBOARD_SHIFT = 14;
+const KITTY_KEYBOARD_KNOWN = 1 << 22;
 
 export type ScreenFrame =
   /** 尺寸帧：网格变了，后面紧跟一份整屏快照。 */
@@ -51,6 +53,10 @@ export type ScreenFrame =
       readonly rows: number;
       readonly cursor: ScreenCursor;
       readonly modes: number;
+      /** 同一订阅内的恢复世代；未绑定（帧头为 0）时省略。 */
+      readonly resumeId?: number;
+      /** 活动屏的 kitty 标志。0 表示未启用；旧帧或读取失败时省略。 */
+      readonly kittyKeyboardFlags?: number;
       readonly title?: string;
       readonly lines: readonly ScreenLine[];
     };
@@ -395,7 +401,7 @@ export function decodeHostFrame(buffer: ArrayBuffer): HostFrame {
   if (!kind) throw new ScreenFrameError(`未知帧类型 ${code}`);
   const cols = reader.u16();
   const rows = reader.u16();
-  reader.u16();
+  const resumeId = reader.u16();
   if (!cols || !rows) throw new ScreenFrameError("网格为空");
   if (kind === "history") return readHistory(reader, cols, rows);
   if (kind === "placements") return readPlacements(reader, cols, rows);
@@ -411,6 +417,8 @@ export function decodeHostFrame(buffer: ArrayBuffer): HostFrame {
   const cursorByte = reader.u8();
   const style = CURSOR_STYLES[(cursorByte >> 1) & 3] ?? "block";
   const modes = reader.u32();
+  const kittyKeyboardFlags =
+    (modes & KITTY_KEYBOARD_KNOWN) !== 0 ? (modes >>> KITTY_KEYBOARD_SHIFT) & 0xff : undefined;
   const title = flags & 1 ? reader.text(reader.u32()) : undefined;
   let lines: ScreenLine[] = [];
   for (let count = reader.u16(); count > 0; count--) lines.push(readLine(reader, cols, rows));
@@ -432,6 +440,8 @@ export function decodeHostFrame(buffer: ArrayBuffer): HostFrame {
     rows,
     cursor: { x, y, visible: (cursorByte & 1) === 1, style },
     modes,
+    ...(resumeId !== 0 && { resumeId }),
+    ...(kittyKeyboardFlags !== undefined && { kittyKeyboardFlags }),
     ...(title !== undefined && { title }),
     lines,
   };

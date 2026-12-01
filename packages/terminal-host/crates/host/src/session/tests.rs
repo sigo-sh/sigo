@@ -111,8 +111,32 @@ fn paused_sessions_keep_state_and_resume_with_a_snapshot() {
     h.session.tick(now);
     assert_eq!(h.take(), Vec::<u8>::new());
     let now = h.later(1);
-    h.session.resume(now);
+    h.session.resume(now, None);
     assert_eq!(h.take(), [HISTORY, SNAPSHOT]);
+}
+
+#[test]
+fn resume_id_is_bound_before_queueing_and_never_reused() {
+    let mut h = Harness::new(false);
+    let now = h.later(10);
+    h.session.tick(now);
+    h.session.pause();
+    h.session.resume(now, Some(u16::MAX));
+    h.session.pause();
+    h.session.write(b"while hidden");
+    h.session.resume(now, Some(1));
+    h.session.resume(now, Some(u16::MAX));
+    {
+        let frames = h.sent.lock().unwrap();
+        let snapshots: Vec<_> = frames
+            .iter()
+            .filter(|frame| frame[1] == SNAPSHOT)
+            .map(|frame| [frame[6], frame[7]])
+            .collect();
+        assert_eq!(snapshots, [[0, 0], [255, 255]]);
+    }
+    h.session.resume(now, None);
+    assert_eq!(h.take().last(), Some(&SNAPSHOT));
 }
 
 /// RESIZE 之后等 core 的重画再出帧（最多 100ms），尺寸帧与快照一起出。

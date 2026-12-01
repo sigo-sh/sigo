@@ -26,7 +26,7 @@ export function subscribeAcrossHostPorts(
   source: HostPortSource,
   terminal: { readonly coreId: string; readonly address: string },
   handlers: TerminalSubscriptionHandlers,
-  { schedule }: TerminalSubscriptionOptions = {},
+  { schedule, portReplaced }: TerminalSubscriptionOptions & { portReplaced?: () => void } = {},
 ): TerminalSubscription {
   let open = true;
   /** 每次换端口加一：旧端口上迟到的消息按代次丢掉。 */
@@ -61,6 +61,7 @@ export function subscribeAcrossHostPorts(
     for (const callerSeq of portRequests.keys()) handlers.unsent?.(callerSeq);
     portRequests = new Map();
     handlers.control?.("lost");
+    portReplaced?.();
     attach(port);
   }
 
@@ -74,6 +75,9 @@ export function subscribeAcrossHostPorts(
       {
         frame(frame, bytes, buffer) {
           if (gen === generation && open) handlers.frame(frame, bytes, buffer);
+        },
+        modeSnapshotExpected(resumeId) {
+          if (gen === generation && open) handlers.modeSnapshotExpected?.(resumeId);
         },
         ...(handlers.history && {
           history: (frame, bytes) => {

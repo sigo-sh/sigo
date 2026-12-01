@@ -242,7 +242,7 @@ export type TerminalHostRequest =
   | { readonly kind: "unsubscribe"; readonly id: string }
   | { readonly kind: "ready"; readonly id: string }
   | { readonly kind: "pause"; readonly id: string }
-  | { readonly kind: "resume"; readonly id: string }
+  | Readonly<z.infer<typeof terminalHostResumeSchema>>
   | {
       readonly kind: "history";
       readonly id: string;
@@ -283,6 +283,16 @@ export type TerminalHostRequest =
 
 /** 一次拉取最多的历史行数（与 Host 单页上限一致）。 */
 export const TERMINAL_HISTORY_PAGE_MAX = 256;
+export const TERMINAL_RESUME_ID_MAX = 65_535;
+export const terminalHostResumeSchema: z.ZodObject<{
+  kind: z.ZodLiteral<"resume">;
+  id: z.ZodString;
+  resumeId: z.ZodOptional<z.ZodNumber>;
+}> = z.object({
+  kind: z.literal("resume"),
+  id: subscriptionId,
+  resumeId: z.number().int().min(1).max(TERMINAL_RESUME_ID_MAX).optional(),
+});
 
 export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discriminatedUnion(
   "kind",
@@ -299,7 +309,7 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
     z.object({ kind: z.literal("unsubscribe"), id: subscriptionId }),
     z.object({ kind: z.literal("ready"), id: subscriptionId }),
     z.object({ kind: z.literal("pause"), id: subscriptionId }),
-    z.object({ kind: z.literal("resume"), id: subscriptionId }),
+    terminalHostResumeSchema,
     z.object({
       kind: z.literal("history"),
       id: subscriptionId,

@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { takeControlSchema } from "@sigo/terminals/contract";
 
 import { installApiProbe } from "./api-probe.ts";
-import { captureScreen, readProbe, startCore } from "./core-fixture.ts";
+import { captureScreen, evidenceDir, readProbe, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 test.setTimeout(90_000);
@@ -76,6 +76,19 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     expect(await mutations()).toEqual(before);
     mkdirSync(".scratch/terminal-viewport", { recursive: true });
     await page.screenshot({ path: ".scratch/terminal-viewport/history-latest.png" });
+
+    core.writeOutput("\x1b[>11u");
+    const enhanced = page.getByText("程序正在处理滚动，暂不能回看历史。", { exact: true });
+    await expect(enhanced).toBeVisible();
+    await expect
+      .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBe(0);
+    await page.screenshot({ path: join(evidenceDir("SIGO-232"), "web-enhanced-history.png") });
+    core.writeOutput("\x1b[<u");
+    await expect(enhanced).toHaveCount(0);
+    await expect
+      .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBeGreaterThan(0);
   } finally {
     await local?.dispose();
     try {

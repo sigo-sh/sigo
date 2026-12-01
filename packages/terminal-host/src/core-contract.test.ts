@@ -245,6 +245,7 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
     const shows = (line: string) => until(() => mirror.text().split("\n").includes(line));
     try {
       expect(await shows("ready")).toBe(true);
+      expect(mirror.kittyKeyboardFlags).toBe(0);
       observation.take(80, 24, 41);
       key("ArrowUp");
       expect(await shows("keys 1b5b41")).toBe(true);
@@ -256,12 +257,33 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
       expect(await shows("keys 1b4f41")).toBe(true);
       key("KeyK", 0, "k");
       expect(await shows("mode kitty")).toBe(true);
+      expect(mirror.kittyKeyboardFlags).toBe(1);
       key("Escape");
       expect(await shows("keys 1b5b323775")).toBe(true);
+      key("KeyC", 2, "c");
+      expect(await shows("keys 1b5b39393b3575")).toBe(true);
       // legacy 下没有输出的松开同样按序号报 written（kitty 只开了 disambiguate，不报松开）。
       observation.key(seq++, { action: "release", code: "KeyA", mods: 0 });
       expect(await until(() => results.length === seq)).toBe(true);
       expect(results.every((result) => (result as { kind: string }).kind === "written")).toBe(true);
+
+      // 用新订阅重连同一个 PTY：首画直接带当前模式，此时还未向 PTY 写入新输入。
+      const restored = new ScreenMirror();
+      const reconnected = host.native.observeTerminal(
+        [env.HC_SOCKET ?? ""],
+        coreId,
+        probe.address,
+        (event) => {
+          if (event.kind === "frame")
+            restored.apply(decodeHostFrame(new Uint8Array(event.frame).buffer));
+        },
+      );
+      try {
+        expect(await until(() => restored.text().includes("mode kitty"))).toBe(true);
+        expect(restored.kittyKeyboardFlags).toBe(1);
+      } finally {
+        reconnected.close();
+      }
     } finally {
       observation.close();
     }

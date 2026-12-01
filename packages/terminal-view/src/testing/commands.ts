@@ -1,7 +1,7 @@
 // 视图测试的服务端命令（Node 里跑，vitest.config.ts 登记）：每个测试会话一个终端 Host 原生差分器（真实
 // libghostty-vt + 差分编码，与桌面 Host 同一个 .node），浏览器把 VT 文本交过来，拿回差分帧喂给屏幕镜像。
 // SIGO-187 起视图不再本地解析 VT，测试里「写一段输出」就是走这条路。
-import type { TerminalSelectEvent } from "@sigo/terminal-host/contract";
+import type { TerminalKeyEvent, TerminalSelectEvent } from "@sigo/terminal-host/contract";
 import {
   loadTerminalHost,
   readSearchResult,
@@ -16,6 +16,16 @@ type Differ = ReturnType<
 >;
 
 const sessions = new Map<string, Differ>();
+
+export const vtEncodeKeys: BrowserCommand<
+  [session: string, events: readonly TerminalKeyEvent[]],
+  string[]
+> = (_context, session, events) => {
+  const differ = sessions.get(session);
+  if (!differ) throw new Error("会话不存在");
+  const decoder = new TextDecoder();
+  return events.map((event) => decoder.decode(differ.encodeKey(event)));
+};
 
 /** 一次写入的结果：差分帧（base64），或拿不到原生模块的原因。 */
 export type VtFrames =

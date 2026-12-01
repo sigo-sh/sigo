@@ -1,4 +1,5 @@
 import {
+  TERMINAL_RESUME_ID_MAX,
   terminalHostGreetingSchema,
   terminalHostMessageSchema,
   type TerminalHostGreeting,
@@ -93,6 +94,8 @@ export interface TerminalSubscriptionHandlers {
    * `buffer` 是原始帧字节（回调之后不再使用，接收方可以转移它，例如交给渲染 Worker，SIGO-182）。
    */
   frame(frame: ScreenFrame, bytes: number, buffer: ArrayBuffer): void;
+  /** 恢复后只用匹配世代的快照确认活动屏模式；null 表示本订阅已耗尽世代号。 */
+  modeSnapshotExpected?(resumeId: number | null): void;
   /**
    * 一份历史帧（SIGO-181）。给了这个回调才向 Host 要历史帧；与屏幕帧按 Host 发出的顺序交错到达。
    */
@@ -187,6 +190,8 @@ export function subscribeTerminal(
 ): TerminalSubscription {
   const id = crypto.randomUUID();
   let open = true;
+  let paused = false;
+  let resumeId = 0;
   let ticking = false;
   let seq = 0;
   let nextTakeId = 0;
@@ -308,8 +313,18 @@ export function subscribeTerminal(
     return current;
   };
   return Object.assign(stop, {
-    pause: () => control({ kind: "pause", id }),
-    resume: () => control({ kind: "resume", id }),
+    pause() {
+      if (!open || paused) return;
+      paused = true;
+      control({ kind: "pause", id });
+    },
+    resume() {
+      if (!open || !paused) return;
+      paused = false;
+      const next = resumeId === TERMINAL_RESUME_ID_MAX ? null : ++resumeId;
+      handlers.modeSnapshotExpected?.(next);
+      control({ kind: "resume", id, ...(next !== null && { resumeId: next }) });
+    },
     requestHistory: (first: number, count: number) =>
       control({ kind: "history", id, first, count }),
     take: ({ cols, rows }: { readonly cols: number; readonly rows: number }) => {

@@ -39,6 +39,7 @@ export interface HostLinkPorts {
   /** 回看历史位置：键、恢复入口与用户滚动时的保存。 */
   readonly history: {
     readonly key: string | undefined;
+    remember(view: TerminalView): void;
     restore(view: TerminalView): void;
     onScroll(offset: number): void;
   };
@@ -88,6 +89,12 @@ export function observeHostLink(
         if (signal.aborted || !viewer.terminal) return;
         viewer.terminal.refresh();
         history.restore(viewer.terminal);
+      },
+      modesPending() {
+        const terminal = viewer.terminal;
+        if (signal.aborted || !terminal) return;
+        history.remember(terminal);
+        terminal.refresh();
       },
       control(state) {
         if (signal.aborted) return;

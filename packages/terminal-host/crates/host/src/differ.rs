@@ -22,6 +22,8 @@ use crate::frame::{
 
 /// 模式位里「在备用屏」那一位（其余位按 [`TRACKED_MODES`] 的顺序）。
 pub const ALTERNATE_SCREEN_BIT: u32 = 1 << TRACKED_MODES.len();
+const KITTY_KEYBOARD_SHIFT: u32 = 14;
+const KITTY_KEYBOARD_KNOWN: u32 = 1 << 22;
 /// 一份追加帧最多带的历史行数；一帧里滚过更多行时只带最新的这些，其余由渲染端按需拉取。
 pub const HISTORY_TAIL_MAX: usize = 256;
 /// 一份页帧最多带的历史行数。
@@ -372,6 +374,9 @@ impl Differ {
         }
         if self.terminal.alternate_screen() {
             modes |= ALTERNATE_SCREEN_BIT;
+        }
+        if let Some(flags) = self.terminal.kitty_keyboard_flags() {
+            modes |= KITTY_KEYBOARD_KNOWN | (u32::from(flags) << KITTY_KEYBOARD_SHIFT);
         }
         modes
     }

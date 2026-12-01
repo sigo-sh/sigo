@@ -139,6 +139,8 @@ export interface HostTerminalHandlers {
   frame: TerminalSubscriptionHandlers["frame"];
   /** 历史帧（追加、补页、重来）已应用到镜像：回看中的画面可能要重画。 */
   history(): void;
+  /** 旧端口作废，活动屏模式要等新端口的快照。 */
+  modesPending?(): void;
   end: TerminalSubscriptionHandlers["end"];
   /** 接管通道的变化与每段输入的结果（SIGO-180）。 */
   control?: TerminalSubscriptionHandlers["control"];
@@ -246,10 +248,15 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
       const mirror = new ScreenMirror(1, 1, {
         requestHistory: (first, count) => subscription?.requestHistory(first, count),
       });
+      const modesPending = (resumeId?: number | null) => {
+        mirror.invalidateScreenModes(resumeId);
+        handlers.modesPending?.();
+      };
       subscription = subscribeAcrossHostPorts(
         source,
         terminal,
         {
+          modeSnapshotExpected: modesPending,
           frame(frame, bytes, buffer) {
             traffic.frames++;
             traffic.frameBytes += bytes;
@@ -279,7 +286,10 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
           ...(handlers.written && { written: handlers.written }),
           ...(handlers.unsent && { unsent: handlers.unsent }),
         },
-        { schedule: (tick) => requestAnimationFrame(tick) },
+        {
+          schedule: (tick) => requestAnimationFrame(tick),
+          portReplaced: () => modesPending(),
+        },
       );
       traffic.subscriptions++;
       traffic.activeSubscriptions++;

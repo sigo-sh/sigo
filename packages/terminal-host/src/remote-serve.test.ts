@@ -36,7 +36,8 @@ function fakeHost() {
         },
         ready: () => calls.push("ready"),
         pause: () => calls.push("pause"),
-        resume: () => calls.push("resume"),
+        resume: (resumeId?: number) =>
+          calls.push(resumeId === undefined ? "resume" : ["resume", resumeId]),
         requestHistory: (first, count) => calls.push(`history ${first} ${count}`),
         cell: (width, height) => calls.push(`cell ${width} ${height}`),
         stats: () => ({ bytesIn: 0, batches: 0, frames: 0, bytesOut: 0, maxFrame: 0, maxBatch: 0 }),
@@ -115,6 +116,31 @@ describe("远程 Host 通道（SIGO-189）", () => {
     expect(message.id).toBe(id);
     expect([...new Uint8Array(message.frame)]).toEqual([1, 2, 3, 4, 5]);
     remote.close();
+  });
+
+  it("远程 Host 转发恢复世代且保持下行帧的原始标记", async () => {
+    const { host, subscriptions } = fakeHost();
+    const remote = serveRemoteTerminalHost(host);
+    const down = downstream(remote.body);
+    try {
+      remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1" }]);
+      await until(() => subscriptions.length === 1);
+      remote.deliver([
+        { kind: "pause", id },
+        { kind: "resume", id, resumeId: 65535 },
+      ]);
+      const sub = subscriptions[0];
+      await until(() => (sub?.calls.length ?? 0) >= 2);
+      expect(sub?.calls).toContainEqual(["resume", 65535]);
+      const frame = Uint8Array.from([
+        1, 1, 3, 0, 2, 0, 255, 255, 0, 0, 0, 0, 0, 1, 0, 0, 64, 0, 0, 0,
+      ]);
+      sub?.emit({ kind: "frame", frame });
+      await until(() => down.messages.length === 2);
+      expect(down.messages[1]).toEqual({ kind: "frame", id, frame: frame.buffer });
+    } finally {
+      remote.close();
+    }
   });
 
   it("远端的 ready 当确认用：在途字节确认后才给 Host 下一个 ready", async () => {

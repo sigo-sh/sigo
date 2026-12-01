@@ -11,7 +11,7 @@ import type {
  * 一次按键（语义化，SIGO-186）：只说按了什么，不编码。与终端 Host 端口上的 `TerminalKeyEvent` 同形。
  * - `code`：W3C `KeyboardEvent.code`（物理键）。
  * - `mods`：按位或，shift 1、ctrl 2、alt 4、super 8、capsLock 16、numLock 32。
- * - `text`：这次按键产生的文字（可打印字符；Ctrl 组合给不按 Shift 的小写 ASCII）；功能键与松开省略。
+ * - `text`：这次按键产生的文字，保留 Shift 后的字形；功能键与松开省略。
  * - `unshifted`：不按 Shift 时这个键的码点；视图看不出时省略（Host 按美式布局补）。
  */
 export interface TerminalKeyEvent {
@@ -43,18 +43,18 @@ export interface TerminalMouseEvent {
  * - `text`：确认的文字：输入法选字确认（每段只发一次），或表情面板、听写等不经按键到达的文本。
  *   组合中的预编辑串不发出，组合本身不算输入。
  * - `mouse`：程序开启鼠标上报后的点击、拖动与滚轮（语义化，见 `mouse`；SIGO-152）。
- * - `wheel`：全屏程序（alt screen）里没有鼠标上报时，滚轮换成的方向键。
+ * - `wheel`：程序处理滚动但没有鼠标上报时，滚轮换成的语义化方向键。
  *
  * `mouse` 与 `wheel` 来自指针，不是用户有意的键盘输入；工作台据此决定只在已持有输入权时送出、不隐式接管。
  */
 export interface TerminalInput {
   readonly kind: "key" | "paste" | "text" | "mouse" | "wheel";
   /**
-   * 粘贴、文字与滚轮方向键是要写给程序的字节；`key` 的 `data` 只是这次按键打出的字（功能键、Ctrl 组合与
-   * 松开为空串，供提示用），`mouse` 为空串，真正的字节由终端 Host 按 `key` / `mouse` 编码（SIGO-186）。
+   * 粘贴与文字是要写给程序的字节；`key` 的 `data` 只是这次按键打出的字（功能键、Ctrl 组合与松开为空串，
+   * 供提示用），指针输入为空串。按键和指针输入由 Host 按 `key` / `mouse` 编码。
    */
   readonly data: string;
-  /** 语义化按键（`kind` 为 `key` 时带）。 */
+  /** 语义化按键（`kind` 为 `key` 或 `wheel` 时带）。 */
   readonly key?: TerminalKeyEvent;
   /** 语义化鼠标事件（`kind` 为 `mouse` 时带）。 */
   readonly mouse?: TerminalMouseEvent;
@@ -67,6 +67,13 @@ export interface TerminalScroll {
   readonly offset: number;
   readonly scrollbackLength: number;
 }
+
+/** 视口当前不能回看本地历史的原因。 */
+export type TerminalHistoryScrollBlock =
+  | "mode-sync"
+  | "unknown-keyboard"
+  | "enhanced-keyboard"
+  | "alternate-screen";
 
 export interface TerminalViewEvents {
   input: TerminalInput;
@@ -172,6 +179,7 @@ export interface TerminalView {
   readonly rows: number;
   /** 全屏程序使用独立屏幕，没有可回看的主屏历史。 */
   readonly alternateScreen: boolean;
+  readonly historyScrollBlocked: TerminalHistoryScrollBlock | undefined;
   /** 全组图片已应用的放置版本；未收完整、待分配或绘制失败时为空。 */
   readonly imageVersion: number | undefined;
   /** 可见屏幕内这一组图片及逻辑放置的标识，和本地缩放、回看位置无关。 */
