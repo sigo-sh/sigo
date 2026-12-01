@@ -8,6 +8,7 @@ import { installApiProbe } from "./api-probe.ts";
 import { captureScreen, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { decodePng } from "./png-pixels.ts";
+import { openTerminalScene, terminalCanvas } from "./scene-fixture.ts";
 
 // 终端外观（SIGO-94，DeskAppearance「终端」分节）：字号、配色由外观偏好 `sigo:appearance` 决定，
 // 另一个同源窗口（桌面设置页）改了偏好，经 storage 事件同步到正在看的终端。
@@ -46,9 +47,7 @@ async function setAppearance(settings: Page, value: Record<string, unknown>) {
  */
 async function canvasPixels(page: Page) {
   // 换配色会重连、换一块新画布：截到一半画布被换掉时按「还没画好」处理，交给外面的 poll 重试。
-  const png = await page
-    .getByRole("region", { name: "终端画面" })
-    .locator("canvas")
+  const png = await terminalCanvas(page)
     .screenshot({ timeout: 2000 })
     .catch(() => undefined);
   return png ? decodePng(png) : undefined;
@@ -80,7 +79,7 @@ async function hasColor(page: Page, color: string) {
 async function openProbe(local: LocalEnvironment, page: Page, name: string) {
   await local.signIn(page);
   await page.goto(local.href);
-  await page.getByRole("link", { name }).click();
+  await openTerminalScene(page, page.getByRole("link", { name }));
   await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
 }
 

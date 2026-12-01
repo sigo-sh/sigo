@@ -11,6 +11,7 @@ import { captureScreen, layoutRpc, readProbe, startCore } from "./core-fixture.t
 import { environmentRequest } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { openTerminalScene, terminalCanvas, waitForScene } from "./scene-fixture.ts";
 
 // 浏览器工作台的观察、接管与布局。以浏览器为主的场景打本机工作台（`sigo start` 的本机页面 + 隔离 core，
 // 本机主人身份，ADR-0014）；撤销、经中继打开、断线恢复这些账号与中继路径用 `sigo login` 挂到账号的真实
@@ -70,13 +71,17 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     const revokedScreen = await captureScreen(revoked);
     for (const device of [page, revoked]) await openComputer(linked, device);
     const link = revoked.getByRole("link", { name: "revocation-probe" });
-    await link.click();
-    await expect.poll(revokedScreen).toContain("KEYS[]");
-    const terminalUrl = revoked.url();
+    const terminalUrl = await openTerminalScene(revoked, link);
+    await expect.poll(() => revokedScreen(terminalCanvas(revoked))).toContain("KEYS[]");
     const retained = await page.context().newPage();
     const retainedScreen = await captureScreen(retained);
     await openComputer(linked, retained, terminalUrl);
-    await expect.poll(retainedScreen).toContain("KEYS[]");
+    await waitForScene(retained, {
+      until: "painted",
+      target: retained.locator("body"),
+      read: retainedScreen,
+      text: "KEYS[]",
+    });
     await linked.confirmDevices(page, revoked, retained);
     const revokedSession = (await pageAccessSession(revoked)) ?? null;
     const before = core.monitor && (await readProbe(core.monitor));
@@ -305,10 +310,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     ]);
     for (const device of [page, other]) {
       await openLocal(local, device);
-      await device.getByRole("link", { name: "control-probe" }).click();
-    }
-    for (const device of [page, other]) {
-      await expect(device.locator("canvas")).toBeVisible();
+      await openTerminalScene(device, device.getByRole("link", { name: "control-probe" }));
       await expect(device.locator('[data-slot="pane-grid"]')).toBeVisible();
     }
     const controlPath = "/api/terminal/control";
@@ -317,7 +319,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     referee = await browser.newPage({ viewport: { width: 900, height: 500 } });
     const refereeInput = await captureInput(referee);
     await openLocal(local, referee);
-    await referee.getByRole("link", { name: "control-probe" }).click();
+    await openTerminalScene(referee, referee.getByRole("link", { name: "control-probe" }));
     await expect.poll(async () => (await refereeInput.probe.requests(controlPath)).length).toBe(1);
     for (const device of [page, other]) {
       await expect(device.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");

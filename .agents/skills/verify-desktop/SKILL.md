@@ -1,6 +1,6 @@
 ---
 name: verify-desktop
-description: 用隔离 core 启动 Sigo 桌面工作台（Electron），验收本机 core 发现、终端查看、接管、布局和关窗找回，并留下实测证据。改 apps/desktop、桌面入口或本机 core 发现逻辑后，需要跑桌面真实 core 验收、给票附桌面证据，或排查桌面起不来/看不到终端时使用。移动端和纯浏览器验收不用本 skill；没有图形会话时按「未验证范围」如实记录。
+description: 用隔离 core 启动 Sigo 桌面工作台（Electron），验收本机 core 发现、终端查看、接管、布局和关窗找回，并留下实测证据。预览指定分支，或改 apps/desktop、桌面入口或本机 core 发现逻辑后，需要跑桌面真实 core 验收、给票附桌面证据，或排查桌面起不来/看不到终端时使用。移动端和纯浏览器验收不用本 skill；没有图形会话时按「未验证范围」如实记录。
 ---
 
 # 桌面启动与定向验收
@@ -53,17 +53,43 @@ pnpm --filter @sigo/desktop start
 
 ### 给大佬预览分支
 
-大佬要「启动看看效果」时，用这条，不用第 3 节：隔离 core 里没有 Space 和真实终端，看不出界面效果。预览连大佬日常的 core，用独立的 Electron 用户数据目录，和正在用的 Sigo 同时开、不抢单实例。在要预览的检出根目录 `pnpm build` 之后：
+大佬要「启动看看效果」时，从待预览的检出构建，连接大佬日常的 core，并将 Electron 用户数据放入该检出的独立目录。预览窗口里由大佬操作，需要验收证据时用第 3 节的隔离 core。
+
+macOS 使用 LaunchServices，让窗口在命令退出后继续运行。
 
 ```sh
-DATA="$PWD/.scratch/preview-electron"; mkdir -p "$DATA"
-(cd apps/desktop && env -u HC_SOCKET ./node_modules/.bin/electron . --user-data-dir="$DATA" \
-  > "$DATA/desktop.log" 2>&1 & echo $! > "$DATA/pid")
+pnpm build
+SIGO_PREVIEW_DIR="$PWD/.scratch/preview-electron"
+mkdir -p "$SIGO_PREVIEW_DIR"
+SIGO_ELECTRON=$(node -p "require('./apps/desktop/node_modules/electron')")
+env -u HC_SOCKET -u SIGO_DEV_WEB_ORIGIN -u SIGO_DEV_USER_DATA \
+  open -n -a "${SIGO_ELECTRON%/Contents/MacOS/Electron}" \
+  --stdout "$SIGO_PREVIEW_DIR/desktop.log" --stderr "$SIGO_PREVIEW_DIR/desktop-error.log" \
+  --args "$PWD/apps/desktop" --user-data-dir="$SIGO_PREVIEW_DIR"
 ```
 
-- 缺 Electron 运行时（报 `Downloading Electron binary`）先在 `apps/desktop` 跑 `node -p "require('electron')"`。
-- 预览只给大佬看界面：agent 不在里面输入、不改布局；要附证据的验收仍走隔离 core。
-- 结束：大佬 ⌘Q，或 `kill "$(cat "$DATA/pid")"`。
+等本次进程拥有可见窗口再报启动成功。若刚启动时找不到 PID 或窗口，稍后再查一次。仍找不到时读 `desktop-error.log`。
+
+```sh
+SIGO_PREVIEW_PID=$(ps ax -o pid=,command= | awk -v path="$SIGO_PREVIEW_DIR" \
+  'index($0,"/Contents/MacOS/Electron") && index($0,"--user-data-dir=" path) && !index($0,"awk -v") { print $1; exit }')
+test -n "$SIGO_PREVIEW_PID" && swift -e '
+import CoreGraphics
+import Foundation
+guard let pid = Int32(CommandLine.arguments[1]) else { exit(1) }
+let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+  as? [[String: Any]] ?? []
+let visible = windows.contains {
+  ($0[kCGWindowOwnerPID as String] as? Int32) == pid &&
+  ($0[kCGWindowLayer as String] as? Int) == 0
+}
+exit(visible ? 0 : 1)
+' "$SIGO_PREVIEW_PID"
+```
+
+- Electron 运行时缺失时，先执行 `pnpm --filter @sigo/desktop exec install-electron`。
+- Linux 可在持久终端前台运行本地 `electron`，用检出中的 `apps/desktop` 绝对路径和同样的独立 `--user-data-dir`。
+- 结束时用 ⌘Q 退出预览窗口。
 
 ## 3. 隔离 core 与本机发现
 

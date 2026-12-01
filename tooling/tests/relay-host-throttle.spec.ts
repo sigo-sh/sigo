@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { markRowZero, rowZero } from "./canvas-probes.ts";
+import { markRowZero, requireScreenText, rowZero } from "./canvas-probes.ts";
 import { layoutRpc, startCore } from "./core-fixture.ts";
 import { startLinkedEnvironment } from "./linked-environment.ts";
 import { startLink } from "./throttled-link.ts";
@@ -100,6 +100,7 @@ test(`往返 ${ONE_WAY_MS * 2}ms、限速 ${RATE / 1024} KiB/s：刷屏终端的
     await markRowZero(page);
     await linked.signIn(page);
     await page.goto(linked.remoteHref);
+    await requireScreenText(page);
     // 只有一个 Space：打开电脑即落在它上面。
     await linked.confirmDevices(page);
     const front = page.getByRole("region", { name: "终端画面" }).first();

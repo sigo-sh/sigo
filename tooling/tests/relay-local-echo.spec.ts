@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { requireScreenText } from "./canvas-probes.ts";
 import { layoutRpc, startCore } from "./core-fixture.ts";
 import { startLinkedEnvironment } from "./linked-environment.ts";
 import { startLink } from "./throttled-link.ts";
@@ -68,6 +69,7 @@ const SCREEN = '[role="region"][aria-label="终端画面"] canvas';
 
 /** 页面里：读画布上画了什么（含预测字），以及「按下 → 画面出现期望文字」的计时器。 */
 async function installProbes(page: Page) {
+  await requireScreenText(page);
   await page.evaluate((selector) => {
     type Read = (canvas: Element) => Promise<string | undefined>;
     const read = () => {

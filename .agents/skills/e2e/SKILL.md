@@ -110,10 +110,11 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 - 账号夹具：`tooling/tests/account-fixture.ts` 的 `startAccountSite({ persistRoot? })`（Web 静态站 + 本地 Worker，`service.restart(whileDown)` 模拟中继重启）、`signInAs`；`apps/relay/test/accounts.ts` 的 `createTestAccount`、`seedSigningKey`（须在服务签第一个 JWT 前调用）、`signWithTestKey`（伪造服务签的 JWT）。跨网用例一律经账号夹具，不再有共享发现密钥。
 - `tooling/tests/observe.spec.ts` 的 `startCore(root, name)`：有 `SIGO_TEST_HC` 时启动真实 core 并创建 6 个占位终端加 `t7` 探针；否则启动内联协议夹具。真实 core 分支返回 `monitor` 和 `direct`，夹具分支返回 `monitor: undefined`。
 - 页面地址用 path 路由（`/computers/<环境 id>/terminals/<core id>/<终端地址>`，`?service=` 保留），不要拼旧的查询串；接管是隐式的，用例靠键入触发，不找接管按钮。
-- 同文件的 `readProbe`、`captureScreen`、`captureInput`、`layoutRpc` 直接复用。`captureScreen` / `captureInput` / `installApiProbe` 必须在 `page.goto` 前安装。
+- `core-fixture.ts` 的 `readProbe`、`captureScreen`、`captureInput`、`layoutRpc` 直接复用。`captureScreen` / `captureInput` / `installApiProbe` 必须在 `page.goto` 前安装。
 - `tooling/tests/direct-viewer.py` 用独立 PTY 起真实 `hc attach`，发送 `C` 并等待探针画面出现 `43`，打印 `ready`；结束时发送 `0x1c`。
-- 新 spec 需要 `startCore` 时，先把它提升为 `tooling/tests/core-fixture.ts` 再共用；不要复制第三份。
-- 新文件必须放在 `tooling/tests/` 且以 `.spec.ts` 结尾，才能被 `playwright.config.ts` 的 `testMatch` 收集；本地相对导入写 `.js` 后缀。
+- 场景交接见 `tooling/tests/scene-fixture.ts`。看画面用 `waitForScene` 的 `painted` 和目标窗格探针，分享地址等 `address`，紧接着输入或切换设置等 `interactive`。从终端链接开始可用 `openTerminalScene`。覆盖交接中途的用例继续显式扣住回执、断言旧画面或输入状态。
+- 直接读 Rust 画布文字的用例在首个画面断言前调用 `canvas-probes.ts` 的 `requireScreenText(page)`。Web CI 和本地测试统一使用 `pnpm build:test`，生产像素验收使用 `pnpm build` 和原生采样。
+- 新 spec 放在 `tooling/tests/`，以 `.spec.ts` 结尾，相对导入写实际的 `.ts` 后缀。
 
 每个用例自建 `mkdtempSync` 根目录，`finally` 里按顺序停 Companion、停 core、关夹具、删目录。端口用 `SIGO_PORT=0`。不要读写 `~/.sigo`。
 

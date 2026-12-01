@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { expect, type ElectronApplication, type Page } from "@playwright/test";
 
+import { requireScreenText } from "./canvas-probes.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { decodePng } from "./png-pixels.ts";
@@ -162,6 +163,7 @@ export async function withScene(
       });
     });
     await page.reload();
+    await requireScreenText(page);
     writeFileSync(
       join(out, "environment.json"),
       JSON.stringify({

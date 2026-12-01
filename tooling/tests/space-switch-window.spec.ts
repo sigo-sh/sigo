@@ -4,7 +4,8 @@ import { join } from "node:path";
 
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 
-import { startWindowCapture } from "../bench/space-switch/window-capture.ts";
+import { incompleteCapture, startWindowCapture } from "../bench/space-switch/window-capture.ts";
+import { requireScreenText } from "./canvas-probes.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { fourPaneRegions, fourPaneSpace } from "./four-pane-scene.ts";
@@ -38,6 +39,10 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
     !binary || !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
     "需要只采本窗口的 macOS helper 和真实隔离 core",
   );
+  const mode = process.env.SIGO_TEST_WINDOW_MODE ?? "test";
+  if (mode !== "production" && mode !== "test") throw new Error("未知的窗口采样构建模式。");
+  const production = mode === "production";
+  const roundSize = production ? 10 : 20;
   test.setTimeout(240_000);
   const out = mkdtempSync(join(evidenceDir("SIGO-215"), "window-"));
   const root = mkdtempSync("/tmp/sigo-sc-window-");
@@ -68,11 +73,34 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
     const page = await app.firstWindow();
     await page.addInitScript(watchSwitch);
-    await page.evaluate(() => {
-      localStorage.setItem("sigo:debug:space-switch", "canvas-hot");
-      // 首次冷切与后续热切分开采样，后台准备由 space-prewarm.spec.ts 验证。
-      localStorage.setItem("sigo:debug:tab-retention", "recent");
-    });
+    if (production) {
+      await app.evaluate(({ BrowserWindow, screen }, requested) => {
+        const display = screen
+          .getAllDisplays()
+          .find(
+            ({ id, displayFrequency, workArea }) =>
+              (!requested || String(id) === requested) &&
+              displayFrequency > 59 &&
+              displayFrequency < 61 &&
+              workArea.width >= 1200 &&
+              workArea.height >= 800,
+          );
+        if (!display) throw new Error("没有符合窗口尺寸的 60 Hz 显示器。请先运行预检。");
+        const { x, y, width, height } = display.workArea;
+        BrowserWindow.getAllWindows()[0]?.setBounds({
+          x: x + Math.floor((width - 1200) / 2),
+          y: y + Math.floor((height - 800) / 2),
+          width: 1200,
+          height: 800,
+        });
+      }, process.env.SIGO_TEST_WINDOW_DISPLAY_ID ?? "");
+    } else {
+      await page.evaluate(() => {
+        localStorage.setItem("sigo:debug:space-switch", "canvas-hot");
+        // 诊断模式只测首次冷切和最近场景，后台准备由 space-prewarm.spec.ts 验证。
+        localStorage.setItem("sigo:debug:tab-retention", "recent");
+      });
+    }
     await page.reload();
     const geometry = () =>
       app!.evaluate(({ BrowserWindow, screen }) => {
@@ -113,26 +141,42 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
       visual.content.height,
       visual.zoom,
     ]).toEqual([visual.bounds.x, visual.bounds.y, env.width, env.height, 1]);
-    await page.waitForFunction(async () => {
-      const host = Reflect.get(window, "sigoTerminalHost") as {
-        screenText(el: Element): Promise<string>;
-      };
-      const canvases = [
-        ...document.querySelectorAll(
-          '.workspace-tree[data-scene-space="AAAA"]:not([hidden]) .terminal-viewport canvas',
-        ),
-      ];
-      return (
-        canvases.length === 4 &&
-        (await Promise.all(canvases.map((c) => host.screenText(c)))).every((s) =>
-          s.includes("KEYS["),
-        )
-      );
-    });
+    if (production) {
+      await expect(page.getByRole("listitem").filter({ hasText: "KEYS[" })).toHaveCount(4);
+      expect(
+        await page.evaluate(() => {
+          const host: unknown = Reflect.get(window, "sigoTerminalHost");
+          return (
+            !!host &&
+            typeof host === "object" &&
+            typeof Reflect.get(host, "screenText") === "function"
+          );
+        }),
+      ).toBe(false);
+    } else {
+      await requireScreenText(page);
+      await page.waitForFunction(async () => {
+        const host = Reflect.get(window, "sigoTerminalHost") as {
+          screenText(el: Element): Promise<string>;
+        };
+        const canvases = [
+          ...document.querySelectorAll(
+            '.workspace-tree[data-scene-space="AAAA"]:not([hidden]) .terminal-viewport canvas',
+          ),
+        ];
+        return (
+          canvases.length === 4 &&
+          (await Promise.all(canvases.map((c) => host.screenText(c)))).every((s) =>
+            s.includes("KEYS["),
+          )
+        );
+      });
+    }
 
     const cdp = await page.context().newCDPSession(page);
     const targetID = (await cdp.send("Target.getTargetInfo")).targetInfo.targetId;
     save("environment.json", {
+      mode,
       socket,
       visual,
       env,
@@ -147,15 +191,16 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
     const startRenderer = await rendererClock(page);
     const actions = [];
     // 首次去 B 和返回 A 单列；余下为同一隔离窗口的连续两轮。
-    for (let index = 0; index < 42; index++) {
+    for (let index = 0; index < 2 + 2 * roundSize; index++) {
       const target = index % 2 ? "AAAA" : "BBBB";
       expect(await geometry()).toEqual(visual);
       const row = page.locator(`[data-slot=space-row][data-space-id="${target}"]`);
       await row.focus();
       await page.waitForTimeout(150);
-      await page.evaluate(() => {
+      const readyBeforeInput = await page.evaluate((id) => {
         (Reflect.get(window, "switchStamps") as Stamp[]).length = 0;
-      });
+        return !!document.querySelector(`[data-scene-space="${CSS.escape(id)}"][data-scene-ready]`);
+      }, target);
       const key = {
         key: "Enter",
         code: "Enter",
@@ -171,38 +216,48 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
       });
       const downAck = process.hrtime.bigint();
       await cdp.send("Input.dispatchKeyEvent", { ...key, type: "keyUp" });
-      await page
-        .waitForFunction(
-          (id) =>
-            (Reflect.get(window, "switchStamps") as Stamp[]).some(
-              (s) => s.target === id && s.phase === "interactive",
-            ),
-          target,
-          { timeout: 15000 },
-        )
-        .catch(async (error: unknown) => {
-          save("未交接.json", {
-            index,
+      if (production) {
+        await expect(row).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+        const panel = page.locator(`[data-scene-space="${target}"]:not([hidden])`);
+        await expect(panel.getByRole("region", { name: "终端画面" })).toHaveCount(4);
+      } else {
+        await page
+          .waitForFunction(
+            (id) =>
+              (Reflect.get(window, "switchStamps") as Stamp[]).some(
+                (s) => s.target === id && s.phase === "interactive",
+              ),
             target,
-            stages: await page.evaluate(() => Reflect.get(window, "switchStamps")),
-            body: await page.locator("body").innerText(),
+            { timeout: 15000 },
+          )
+          .catch(async (error: unknown) => {
+            save("未交接.json", {
+              index,
+              target,
+              stages: await page.evaluate(() => Reflect.get(window, "switchStamps")),
+              body: await page.locator("body").innerText(),
+            });
+            throw error;
           });
-          throw error;
-        });
+      }
       await page.waitForTimeout(180);
       const stages = await page.evaluate(() => Reflect.get(window, "switchStamps") as Stamp[]);
       expect(stages.filter((s) => s.phase === "click").map((s) => s.trusted)).toEqual([true]);
-      const published = stages.filter((s) => s.phase === "published");
-      expect(published.map((s) => s.target)).toEqual([target]);
-      if (index !== 1) expect(published[0]!.cached).toBe(index >= 2);
-      expect(
-        await page.evaluate(
-          () => document.activeElement?.closest<HTMLElement>(".workspace-tree")?.dataset.sceneSpace,
-        ),
-      ).toBe(target);
+      if (!production) {
+        const published = stages.filter((s) => s.phase === "published");
+        expect(published.map((s) => s.target)).toEqual([target]);
+        if (index !== 1) expect(published[0]!.cached).toBe(index >= 2);
+        expect(
+          await page.evaluate(
+            () =>
+              document.activeElement?.closest<HTMLElement>(".workspace-tree")?.dataset.sceneSpace,
+          ),
+        ).toBe(target);
+      }
       actions.push({
         index,
         target,
+        readyBeforeInput,
         send: String(send),
         downAck: String(downAck),
         end: String(process.hrtime.bigint()),
@@ -265,11 +320,10 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
       const baseline = preceding ? [...new Set(Object.values(preceding.labels))].join("+") : null;
       const found = states.find((s) => s.scene === wanted);
       const bad = frames.filter(
-        (f) =>
-          inWindow(f.displayNs ?? f.callbackNs, begin, end) &&
-          (f.discarded ||
-            ["blank", "suspended", "unknown"].includes(f.status) ||
-            (!f.file && f.status === "complete")),
+        (f) => inWindow(f.displayNs ?? f.callbackNs, begin, end) && incompleteCapture(f),
+      );
+      const feedback = labeled.find(
+        (f) => inWindow(f.at, begin, end) && f.labels["目标侧栏背景"] === wanted,
       );
       const click = action.stages.find((s) => s.phase === "click")!;
       const point = (phase: string) => action.stages.find((s) => s.phase === phase)!.at - click.at;
@@ -279,45 +333,78 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
         return { low: Number(ns - rendererHi) / 1e6, high: Number(ns - rendererLo) / 1e6 };
       };
       const old = states.findLast((s) => s.scene === (wanted === "旧" ? "目标" : "旧"));
-      return {
-        index: action.index,
-        target: action.target,
-        states,
-        baseline,
-        bad,
-        regressed:
-          found !== undefined &&
-          states.slice(states.indexOf(found)).some((s) => s.scene !== wanted),
-        latency: found
-          ? {
-              low: Number(BigInt(found.at) - time(action.send, hi)) / 1e6,
-              high: Number(BigInt(found.at) - begin) / 1e6,
-            }
-          : null,
-        lastOldAfterSend: old ? Number(BigInt(old.at) - begin) / 1e6 : null,
-        interactiveFromSend: fromSend("interactive"),
-        liveFromSend: fromSend("live"),
-        interactiveAfterClick: point("interactive"),
-        liveAfterClick: point("live"),
-      };
+      return Object.assign(
+        {
+          index: action.index,
+          target: action.target,
+          readyBeforeInput: action.readyBeforeInput,
+          feedbackFromSend: feedback ? Number(BigInt(feedback.at) - begin) / 1e6 : null,
+          states,
+          baseline,
+          bad,
+          regressed:
+            found !== undefined &&
+            states.slice(states.indexOf(found)).some((s) => s.scene !== wanted),
+          latency: found
+            ? {
+                low: Number(BigInt(found.at) - time(action.send, hi)) / 1e6,
+                high: Number(BigInt(found.at) - begin) / 1e6,
+              }
+            : null,
+          lastOldAfterSend: old ? Number(BigInt(old.at) - begin) / 1e6 : null,
+        },
+        production
+          ? {}
+          : {
+              interactiveFromSend: fromSend("interactive"),
+              liveFromSend: fromSend("live"),
+              interactiveAfterClick: point("interactive"),
+              liveAfterClick: point("live"),
+            },
+      );
     });
     save("samples.json", samples);
-    const rounds = [samples.slice(2, 22), samples.slice(22)].map((group) => ({
-      count: group.length,
-      missing: group.filter((s) => !s.latency).length,
-      invalid: group.filter((s) => s.bad.length > 0).length,
-      mixed: group.filter((s) => s.states.some((f) => f.scene !== "旧" && f.scene !== "目标"))
-        .length,
-      regressed: group.filter((s) => s.regressed).length,
-      presented: summarize(group.flatMap((s) => (s.bad.length ? [] : (s.latency?.high ?? [])))),
-      interactive: summarize(group.map((s) => s.interactiveAfterClick)),
-      live: summarize(group.map((s) => s.liveAfterClick)),
-      interactiveFromSend: summarize(group.map((s) => s.interactiveFromSend.high)),
-      liveFromSend: summarize(group.map((s) => s.liveFromSend.high)),
-    }));
+    const rounds = [samples.slice(2, 2 + roundSize), samples.slice(2 + roundSize)].map((group) =>
+      Object.assign(
+        {
+          count: group.length,
+          missing: group.filter((s) => !s.latency).length,
+          invalid: group.filter((s) => s.bad.length > 0).length,
+          mixed: group.filter((s) => s.states.some((f) => f.scene !== "旧" && f.scene !== "目标"))
+            .length,
+          regressed: group.filter((s) => s.regressed).length,
+          presented: summarize(group.flatMap((s) => (s.bad.length ? [] : (s.latency?.high ?? [])))),
+          prepared: group.filter((s) => s.readyBeforeInput).length,
+          feedback: summarize(
+            group.flatMap((s) => (s.bad.length ? [] : (s.feedbackFromSend ?? []))),
+          ),
+          withinOneRefresh: group.filter(
+            (s) =>
+              s.bad.length === 0 && s.latency && s.latency.high <= 1000 / visual.display.refresh,
+          ).length,
+          feedbackWithinOneRefresh: group.filter(
+            (s) =>
+              s.bad.length === 0 &&
+              s.feedbackFromSend !== null &&
+              s.feedbackFromSend <= 1000 / visual.display.refresh,
+          ).length,
+        },
+        production
+          ? {}
+          : {
+              interactive: summarize(group.flatMap((s) => s.interactiveAfterClick ?? [])),
+              live: summarize(group.flatMap((s) => s.liveAfterClick ?? [])),
+              interactiveFromSend: summarize(
+                group.flatMap((s) => s.interactiveFromSend?.high ?? []),
+              ),
+              liveFromSend: summarize(group.flatMap((s) => s.liveFromSend?.high ?? [])),
+            },
+      ),
+    );
     save("summary.json", {
       rounds,
-      cold: samples[0],
+      cold: samples[0]?.readyBeforeInput ? null : samples[0],
+      firstSwitch: samples[0],
       completeGapMs: summarize(gaps),
       systemDropped: null,
       clockUncertaintyMs: (hi - lo) / 1e6,
@@ -340,12 +427,17 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
         .toEqual([]);
     }
     for (const round of rounds) {
-      expect.soft(round.count).toBe(20);
+      expect.soft(round.count).toBe(roundSize);
       expect.soft(round.missing).toBe(0);
       expect.soft(round.regressed).toBe(0);
       expect.soft(round.mixed).toBe(0);
       expect.soft(round.invalid).toBe(0);
-      expect.soft(round.presented.p95).toBeLessThanOrEqual(50);
+      if (production) {
+        expect.soft(round.prepared).toBe(roundSize);
+        expect.soft(round.feedback.count).toBe(roundSize);
+        expect.soft(round.feedback.p95).toBeLessThanOrEqual(2000 / 60);
+      }
+      expect.soft(round.presented.p95).toBeLessThanOrEqual(production ? 2000 / 60 : 50);
     }
   } finally {
     await cleanUp(
