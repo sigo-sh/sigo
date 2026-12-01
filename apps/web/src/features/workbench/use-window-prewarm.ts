@@ -93,7 +93,7 @@ export function useWindowPrewarm(activeCore: string | undefined) {
             Math.round(innerWidth * devicePixelRatio) * Math.round(innerHeight * devicePixelRatio);
           const panes = paneTerminals(tab.root).length;
           // 空闲槽最多占一个小分屏，其余目标交给请求时的正常预算。
-          if (!shell || panes > 4 || !fitsSceneAllocation(shell, pixels, pixels, panes)) continue;
+          if (!shell || panes > 4 || !fitsSceneAllocation(shell, pixels, panes)) continue;
         }
         selected = {
           explicit: hints.isExplicit(entry),

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { z } from "zod";
 
+import { installApiProbe } from "./api-probe.ts";
 import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
@@ -29,7 +30,7 @@ function markClick() {
   );
 }
 
-async function measureTarget(page: Page, published?: () => Promise<void>) {
+async function measureTarget(page: Page, afterClick?: () => Promise<void>) {
   const button = page.getByRole("tab", { name: "目标" });
   const viewport = page.locator(".workspace-tree:not([hidden]) .terminal-viewport").first();
   const box = await viewport.boundingBox();
@@ -50,9 +51,11 @@ async function measureTarget(page: Page, published?: () => Promise<void>) {
   };
   const stop = await captureWorkbench(page);
   await button.click();
+  await afterClick?.();
   await expect(button).toHaveAttribute("aria-selected", "true");
-  await published?.();
-  await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+  await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
+  // CDP 送来真实合成帧的时点可能晚于 DOM 提交和输入交接。
+  await page.waitForTimeout(180);
   const frames = await stop();
   const clickAt = Number(await page.locator("html").getAttribute("data-tab-click"));
   expect(clickAt).toBeGreaterThan(0);
@@ -149,29 +152,32 @@ for (const [platform, deviceScaleFactor] of [
         }
         await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
         await page.addInitScript(markClick);
+        await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
+        const api = desktop ? undefined : await installApiProbe(page);
         if (local) await page.goto(local.href);
         else await page.reload();
-        await expect(page.locator(".workspace-tree[hidden][data-scene-tab=tab-1]")).toHaveCount(1);
-        await expect(page.locator("[data-warming], [data-scene-prewarm]")).toHaveCount(0);
+        await expect(
+          page.locator(".workspace-tree:not([hidden]) .terminal-viewport canvas"),
+        ).toHaveCount(1);
         expect((await probe()).grid).toEqual([200, 120]);
         const historyBefore = await page.evaluate(() => history.length);
-        // 扣住真实接管请求，目标必须先以上游现有网格发布，放行后才允许改变 PTY。
-        let release!: () => void;
-        const gate = new Promise<void>((done) => {
-          release = done;
-        });
-        if (!desktop)
-          await page.route("**/api/terminal/control", async (route) => {
-            await gate;
-            await route.continue();
-          });
+        // 扣住接管回执，目标必须在旧场景之后按最终网格一次发布。
+        await api?.hold("/api/terminal/control");
         const first = await measureTarget(page, async () => {
-          if (!desktop) expect((await probe()).grid).toEqual([200, 120]);
-          release();
-        }).finally(async () => {
-          release();
-          if (!desktop) await page.unrouteAll({ behavior: "wait" });
-        });
+          if (api) {
+            await expect.poll(api.held).toBe(1);
+            await expect(page.getByRole("tab", { name: "源" })).toHaveAttribute(
+              "aria-selected",
+              "true",
+            );
+            await expect(page.getByRole("tab", { name: "目标" })).toHaveAttribute(
+              "aria-selected",
+              "false",
+            );
+            expect(await page.evaluate(() => history.length)).toBe(historyBefore);
+          }
+          await api?.release();
+        }).finally(() => api?.release());
         expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
           historyBefore + 1,
           "tab-1",
@@ -183,7 +189,7 @@ for (const [platform, deviceScaleFactor] of [
           "aria-selected",
           "true",
         );
-        await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+        await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
         expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
           historyBefore + 2,
           "tab-0",

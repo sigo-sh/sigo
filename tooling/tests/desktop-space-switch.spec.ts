@@ -11,16 +11,14 @@ import { fourPaneRegions, fourPaneSpace } from "./four-pane-scene.ts";
 import { captureWorkbench, classifyWorkbench, spaceRowHover } from "./space-switch-frames.ts";
 import { referenceFrame, watchSwitch, type Stamp } from "./space-switch-timing.ts";
 
-for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
-  const control = path === "显式关闭" ? " @switch-control" : "";
-  test(`首次切到未访问的四窗格，逐帧检查整窗和隔离 PTY · ${path} @desktop${control}`, async () => {
+for (const path of ["跨 Space", "同 Space 标签", "Inbox"] as const) {
+  test(`首次切到未访问的四窗格，逐帧检查整窗和隔离 PTY · ${path} @desktop`, async () => {
     test.skip(
       !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
       "需要桌面和真实隔离 core",
     );
     test.setTimeout(120_000);
     const sameSpace = path === "同 Space 标签";
-    const handoff = path !== "显式关闭";
     const root = mkdtempSync("/tmp/sigo-scene-");
     const out = mkdtempSync(join(evidenceDir("SIGO-211"), path + "-"));
     mkdirSync(join(root, "herdr-core"));
@@ -33,7 +31,7 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
       );
       core = await startCore(join(root, "core"), names[0]!, socket, {
         extraTerminals: names.slice(1),
-        sceneMarkers: true,
+        sceneMarkers: "resize-redraw",
       });
       const addresses = ["t7", ...core.extraAddresses];
       const { version } = (await layoutRpc(socket, "doc.get")).result as { version: number };
@@ -53,7 +51,7 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
       if (!sameSpace)
         await page.evaluate(
           (mode) => localStorage.setItem("sigo:debug:space-switch", mode),
-          handoff ? "canvas" : "off",
+          "canvas",
         );
       else {
         expect(
@@ -62,7 +60,7 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
       }
       // 首次访问必须真实准备目标；默认预热由 scene-prewarm.spec.ts 单独验收。
       await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
-      if (handoff) await page.addInitScript(watchSwitch);
+      await page.addInitScript(watchSwitch);
       const api = sameSpace ? await installApiProbe(page) : undefined;
       await page.reload();
       const browser = await page.evaluate(() => navigator.userAgent);
@@ -96,9 +94,12 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
       await requireScreenText(page);
       if (sameSpace)
         await expect(page.locator('.workspace-tree[data-scene-tab="BBBB-tab"]')).toHaveCount(0);
-      const targetButton = sameSpace
-        ? page.getByRole("tab", { name: "BBBB-wide-tab", exact: true })
-        : page.locator('[data-slot="space-row"][data-space-id="BBBB"]');
+      const targetButton =
+        path === "Inbox"
+          ? page.getByRole("region", { name: "进行中" }).getByRole("link", { name: /bbbb-1/ })
+          : sameSpace
+            ? page.getByRole("tab", { name: "BBBB-wide-tab", exact: true })
+            : page.locator('[data-slot="space-row"][data-space-id="BBBB"]');
       await targetButton.hover();
       await page.waitForTimeout(100);
       const probeAll = async () =>
@@ -110,7 +111,7 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
       const old = await referenceFrame(page);
       const stop = await captureWorkbench(page);
       await page.waitForTimeout(100);
-      if (handoff) await page.evaluate(() => Reflect.set(window, "holdHotReceipt", true));
+      await page.evaluate(() => Reflect.set(window, "holdHotReceipt", true));
       await page.evaluate(() =>
         document.addEventListener(
           "click",
@@ -123,8 +124,24 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
           { capture: true, once: true },
         ),
       );
+      await page.evaluate(() => {
+        const timeline: object[] = [];
+        Reflect.set(window, "sidebarPublication", timeline);
+        document.addEventListener("sigo:test:scene-timing", (event) => {
+          if (event instanceof CustomEvent && event.detail?.phase === "published") {
+            const rows = [...document.querySelectorAll("[data-space-id][aria-pressed]")];
+            timeline.push({
+              at: event.detail.at,
+              selected: rows
+                .filter((row) => row.getAttribute("aria-pressed") === "true")
+                .map((row) => row.getAttribute("data-space-id")),
+              colors: rows.map((row) => getComputedStyle(row).backgroundColor),
+            });
+          }
+        });
+      });
       await targetButton.click();
-      if (handoff) {
+      {
         const staged = page.locator(".workspace-tree[data-preparing]");
         await expect(staged.locator("canvas")).toHaveCount(4);
         // 首次标签点击的像素证据只包含鼠标操作；键盘会合法改变标签的 focus-visible 描边。
@@ -153,6 +170,11 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
       await expect
         .poll(async () => (await probeAll()).slice(4).map((p) => p.grid))
         .not.toEqual(before.slice(4).map((p) => p.grid));
+      {
+        await expect
+          .poll(async () => (await core!.probeExtra!(3)).resizeRedraws ?? 0)
+          .toBeGreaterThan(before[4]?.resizeRedraws ?? 0);
+      }
       await page.waitForTimeout(180);
       const allFrames = await stop();
       const target = await referenceFrame(page);
@@ -167,9 +189,26 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
       const samples = frames.map(({ png, time }) => ({ time, regions: classify(png) }));
       writeFileSync(
         join(out, "samples.json"),
-        JSON.stringify({ browser, socket, start, regions, samples, before }, null, 2),
+        JSON.stringify(
+          {
+            browser,
+            socket,
+            start,
+            regions,
+            samples,
+            before,
+            sidebar: await page.evaluate(() => Reflect.get(window, "sidebarPublication")),
+          },
+          null,
+          2,
+        ),
       );
-      const scenes = samples.map((s) => [...new Set(Object.values(s.regions))].join("+"));
+      const scenes = samples.map(({ regions }) => {
+        // 鼠标按下时目标行的 hover 可能变色；来源仍显示时，这块颜色不代表场景已切换。
+        const { 目标侧栏背景: hovered, ...rest } = regions;
+        if (hovered === "缺失" && Object.values(rest).every((value) => value === "旧")) return "旧";
+        return [...new Set(Object.values(regions))].join("+");
+      });
       expect(scenes).toContain("旧");
       expect(scenes).toContain("目标");
       expect(scenes.filter((s) => s !== "旧" && s !== "目标")).toEqual([]);
@@ -255,7 +294,7 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
         await expect.poll(() => api.held()).toBe(4);
         const stamps = await page.evaluate(() => Reflect.get(window, "switchStamps") as Stamp[]);
         expect(stamps.filter((stamp) => stamp.phase === "published")).toEqual([
-          expect.objectContaining({ tabId: "AAAA-tab", cached: true }),
+          expect.objectContaining({ tabId: "AAAA-tab" }),
         ]);
         await page.keyboard.type("q");
         expect(await takeControlFromOtherViewer(page, addresses[0]!)).toBe(200);

@@ -141,7 +141,9 @@ test(`30 个中继标签往返：往返 ${ONE_WAY_MS * 2}ms、限速 ${RATE / 10
     const held = core.probeExtra && (await core.probeExtra(cycling.length - 1));
     const last = cycling.at(-1)!;
     await page.getByRole("tab", { name: last.name, exact: true }).hover();
-    await expect(page.locator(`[data-scene-tab="${last.id}"][data-scene-ready]`)).toHaveCount(1, {
+    await expect(
+      page.locator(`[data-scene-tab="${last.id}"][hidden]:not([data-scene-prewarm])`),
+    ).toHaveCount(1, {
       timeout: 20000,
     });
     const hovered = core.probeExtra && (await core.probeExtra(cycling.length - 1));
@@ -151,7 +153,9 @@ test(`30 个中继标签往返：往返 ${ONE_WAY_MS * 2}ms、限速 ${RATE / 10
     await page.getByRole("tab", { name: last.name, exact: true }).focus();
     await page.keyboard.press("Shift+Tab");
     await expect(page.getByRole("tab", { name: prior.name, exact: true })).toBeFocused();
-    await expect(page.locator(`[data-scene-tab="${prior.id}"][data-scene-ready]`)).toHaveCount(1, {
+    await expect(
+      page.locator(`[data-scene-tab="${prior.id}"][hidden]:not([data-scene-prewarm])`),
+    ).toHaveCount(1, {
       timeout: 20000,
     });
     await front.press("Enter");
@@ -314,7 +318,7 @@ test(`30 个中继标签往返：往返 ${ONE_WAY_MS * 2}ms、限速 ${RATE / 10
           host: Object.keys(Reflect.get(window, "sigoTerminalHost") ?? {}),
           panels: [...document.querySelectorAll(".workspace-tree")].map((panel) => [
             panel.getAttribute("data-scene-tab"),
-            panel.getAttribute("data-scene-ready"),
+            panel.getAttribute("data-scene-prewarm"),
             panel.querySelectorAll("canvas").length,
           ]),
           text: document.querySelector(".workbench-panes")?.textContent?.slice(0, 300),

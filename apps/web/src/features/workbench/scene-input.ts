@@ -4,6 +4,7 @@ import type { ViewerConnection } from "./terminal-session-types.ts";
 
 /** 目标已经发布、但网格仍在接管中。队列属于这个窗格的订阅和这一次请求。 */
 export class SceneInput {
+  readonly requestSignal: AbortSignal;
   #queued: (() => void)[] = [];
   #bytes = 0;
   #active = true;
@@ -15,6 +16,7 @@ export class SceneInput {
     discard: () => void,
     released: () => void = () => {},
   ) {
+    this.requestSignal = request.signal;
     this.#released = released;
     this.#discard = discard;
     const signal = AbortSignal.any([request.signal, subscription]);
@@ -60,6 +62,7 @@ export function bindSceneInput<Request extends { signal: AbortSignal }>(
     fail(request: Request, reason: string): unknown;
   },
 ) {
+  if (viewer.sceneInput?.requestSignal === request.signal) return;
   viewer.sceneInput?.cancel();
   if (viewer.signal.aborted || !scene.isCurrent(request)) return;
   const input = new SceneInput(

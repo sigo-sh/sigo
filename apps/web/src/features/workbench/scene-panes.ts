@@ -8,7 +8,6 @@ interface PaneSource {
   renderer: TerminalRenderer;
   live: boolean;
   imageVersion(): number | undefined;
-  contentFits(cols: number, rows: number): boolean;
   revision: number;
 }
 const panes = new WeakMap<HTMLElement, PaneSource>();
@@ -17,14 +16,12 @@ export function registerScenePane(
   viewer: ViewerConnection,
   renderer: TerminalRenderer,
   imageVersion: () => number | undefined,
-  contentFits: PaneSource["contentFits"],
 ) {
   let live = false;
   const source = {
     viewer,
     renderer,
     imageVersion,
-    contentFits,
     revision: 0,
     get live() {
       return live;
@@ -127,37 +124,6 @@ export async function confirmScenePane(
     throw error;
   }
   if (!seq || !valid()) return;
-  const offset = view.getScroll().offset;
-  const cacheValid = () =>
-    panes.get(viewport) === source &&
-    !viewer.signal.aborted &&
-    !viewer.reconnectOnShow &&
-    viewer.terminal === view &&
-    view.getScroll().offset === offset &&
-    !view.getSelection() &&
-    ((viewport.closest(".workspace-tree[hidden]") &&
-      !source.renderer.appearance &&
-      !viewport.contains(canvas)) ||
-      (viewport.querySelector("canvas") === canvas && !!canvas.width && !!canvas.height)) &&
-    view.cols === appearance.cols &&
-    view.rows === appearance.rows &&
-    source.imageVersion() === imageVersion &&
-    view.imageVersion === imageVersion &&
-    viewer.look === viewport.dataset.sceneLook &&
-    appearance.fontFamily === viewport.dataset.sceneFontFamily &&
-    appearance.fontSize === Number(viewport.dataset.sceneFontSize);
-  function fitsAtCellSize() {
-    if (
-      !view ||
-      !source ||
-      viewport !== authority ||
-      view.getScroll().offset ||
-      view.getSelection()
-    )
-      return false;
-    const grid = preferredGrid(viewport, view);
-    return source.contentFits(grid.cols, grid.rows);
-  }
   return {
     source,
     seq,
@@ -165,7 +131,5 @@ export async function confirmScenePane(
     imageSet: view.imageSet,
     valid,
     matchesGrid,
-    cacheValid,
-    fitsAtCellSize,
   };
 }

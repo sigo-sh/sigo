@@ -36,6 +36,7 @@ export interface ProbeReading {
   grid: [number, number];
   keys: string;
   tick?: number;
+  resizeRedraws?: number;
 }
 
 /** 夹具 t7 上报的 Agent 状态（OSC 7501 的线上事实），让 Inbox 出现一条可标记的条目；真实 core 不支持。 */
@@ -93,7 +94,7 @@ export async function startCore(
   }: {
     mode?: ProbeMode;
     /** 给每个真实 PTY 的第二行画独立色标，供整窗像素验收。 */
-    sceneMarkers?: boolean | "continuous" | "one-shot";
+    sceneMarkers?: boolean | "continuous" | "one-shot" | "resize-redraw";
     agent?: FixtureAgent;
     /** 额外终端；可给启动目录（真实 core 用 --cwd，夹具写进 terminal.get 的 cwd）。 */
     extraTerminals?: readonly (string | { name: string; cwd: string })[];
@@ -105,12 +106,12 @@ export async function startCore(
     machines?: readonly FixtureMachineOption[];
   } = {},
 ) {
-  const sceneMode =
-    sceneMarkers === "continuous"
-      ? "scene-live"
-      : sceneMarkers === "one-shot"
-        ? "scene-once"
-        : "scene";
+  const sceneModes = {
+    continuous: "scene-live",
+    "one-shot": "scene-once",
+    "resize-redraw": "scene-resize",
+  };
+  const sceneMode = typeof sceneMarkers === "string" ? sceneModes[sceneMarkers] : "scene";
   const [prefix, suffix] = mode ? PROBE_MODES[mode] : ["", ""];
   mkdirSync(root, { mode: 0o700 });
   const monitor = join(root, "probe.sock");
@@ -955,6 +956,7 @@ export async function readProbe(path: string) {
     keys: string;
     tick?: number;
     firstKeyAt?: number;
+    resizeRedraws?: number;
   };
 }
 

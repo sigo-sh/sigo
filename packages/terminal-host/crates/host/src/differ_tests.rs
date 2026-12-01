@@ -8,7 +8,7 @@ fn filled() -> Differ {
     for line in 0..20 {
         differ.write(format!("line {line:02}\r\n").as_bytes());
     }
-    differ.frames();
+    differ.frames(false);
     differ
 }
 

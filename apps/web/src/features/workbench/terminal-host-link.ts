@@ -77,16 +77,10 @@ export function observeHostLink(
   const scenePane =
     ports.reportDraws &&
     viewport &&
-    registerScenePane(
-      viewport,
-      viewer,
-      renderer,
-      () => {
-        const frame = mirror.images();
-        return frame.complete && ports.images?.complete() !== false ? frame.version : undefined;
-      },
-      (cols, rows) => mirror.contentFits(cols, rows),
-    );
+    registerScenePane(viewport, viewer, renderer, () => {
+      const frame = mirror.images();
+      return frame.complete && ports.images?.complete() !== false ? frame.version : undefined;
+    });
   if (scenePane) viewer.sceneFeed = scenePane;
   const subscribedAt = performance.now();
   const { mirror, subscription } = route.observe(

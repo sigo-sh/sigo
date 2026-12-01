@@ -31,7 +31,9 @@ def main():
     once = len(sys.argv) > 3 and sys.argv[2] == "scene-once"
     continuous = once or (len(sys.argv) > 3 and sys.argv[2] == "scene-live")
     tick = 0
-    if len(sys.argv) > 3 and sys.argv[2] in ("scene", "scene-live", "scene-once"):
+    redraw = len(sys.argv) > 3 and sys.argv[2] == "scene-resize" and sys.argv[3] == "4"
+    resize_redraws = 0
+    if len(sys.argv) > 3 and sys.argv[2] in ("scene", "scene-live", "scene-once", "scene-resize"):
         index = int(sys.argv[3])
         rgb = (180 if index < 4 else 35, 50 + 42 * (index % 4), 60 if index < 4 else 190)
         suffix = ("\r\n\x1b[48;2;%d;%d;%dm" % rgb).encode() + b" " * 12 + b"\x1b[0m"
@@ -50,6 +52,17 @@ def main():
 
     if continuous:
         signal.signal(signal.SIGWINCH, lambda _signal, _frame: paint())
+    if redraw:
+        def redraw_after_resize(_signal, _frame):
+            nonlocal resize_redraws
+            # 模拟先清屏、再分批输出的终端程序。
+            os.write(1, b"\x1b[2J\x1b[H")
+            time.sleep(0.15)
+            paint()
+            resize_redraws += 1
+
+        signal.signal(signal.SIGWINCH, redraw_after_resize)
+        os.write(1, b"\x1b]7501;state=working\x1b\\")
 
     with socket.socket(socket.AF_UNIX) as monitor:
         monitor.bind(sys.argv[1])
@@ -82,6 +95,8 @@ def main():
                         state["firstKeyAt"] = first_key_at
                     if continuous:
                         state["tick"] = tick
+                    if redraw:
+                        state["resizeRedraws"] = resize_redraws
                     client.sendall(json.dumps(state).encode())
 
 

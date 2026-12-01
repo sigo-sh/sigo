@@ -1,6 +1,6 @@
 export const PANE_STATE_BYTES = 4 * 1024 * 1024;
 
-/** 本机实验的窗口总预算。四窗格切换仍须给现有视图、目标视图和整窗覆盖层同时留位。 */
+/** 本机实验的窗口总预算。为仍在前台的视图和正在准备的目标同时留位。 */
 export const sceneWindowLimit = { bytes: 512 * 1024 * 1024, panes: 48 };
 
 interface PanelResources {
@@ -13,35 +13,18 @@ export function planSceneResources({
   limit,
   visible,
   preparing,
-  windowPixels,
-  switching,
-  bufferPixels = 0,
-  surfacePixels = 0,
 }: {
   limit: { bytes: number; panes: number };
   visible: PanelResources;
   preparing: PanelResources;
-  windowPixels: number;
-  switching: boolean;
-  bufferPixels?: number;
-  surfacePixels?: number;
 }) {
   const visibleBytes = visible.panes * PANE_STATE_BYTES + visible.pixels * 4;
   const preparingBytes = preparing.panes * PANE_STATE_BYTES + preparing.pixels * 4;
-  const rootPixels = switching ? windowPixels : 0;
-  // 当前冻结层和待发布缓冲各至少容纳整窗；VT 另捕获旧、新根。
-  const surfaceBytes = Math.max(surfacePixels, rootPixels) * 4;
-  const bufferBytes = Math.max(bufferPixels, rootPixels) * 4;
-  const transitionBytes = rootPixels * 8;
-  const remainingBytes =
-    limit.bytes - visibleBytes - preparingBytes - bufferBytes - surfaceBytes - transitionBytes;
+  const remainingBytes = limit.bytes - visibleBytes - preparingBytes;
   const remainingPanes = limit.panes - visible.panes - preparing.panes;
   return {
     visibleBytes,
     preparingBytes,
-    bufferBytes,
-    surfaceBytes,
-    transitionBytes,
     remainingBytes: Math.max(0, remainingBytes),
     remainingPanes: Math.max(0, remainingPanes),
     fits: remainingBytes >= 0 && remainingPanes >= 0,
@@ -61,34 +44,19 @@ export function canvasPixels(layer: HTMLCanvasElement) {
   );
 }
 
-const pendingBuffers = new Map<HTMLCanvasElement, Element>();
-
-export function reserveSceneBuffer(canvas: HTMLCanvasElement, shell: Element) {
-  pendingBuffers.set(canvas, shell);
-}
-
-export function forgetSceneBuffer(canvas: HTMLCanvasElement) {
-  pendingBuffers.delete(canvas);
-}
-
-/** 窗格图层实测像素，另列尚未挂载的冻结缓冲。进程级内存由桌面测试独立读取。 */
+/** 按窗格实际驻留的 backing 核算像素。进程级内存由桌面测试独立读取。 */
 export function scenePixelUsage(shell: Element) {
   let visiblePixels = 0,
     preparingPixels = 0,
-    retainedPixels = 0,
-    surfacePixels = 0,
-    bufferPixels = 0;
+    retainedPixels = 0;
   for (const layer of shell.querySelectorAll("canvas")) {
     const count = canvasPixels(layer);
-    if (layer.matches(".workbench-scene-canvas")) surfacePixels += count;
-    else if (layer.closest('.workspace-tree[data-preparing], [data-scene-role="target"]'))
+    if (layer.closest('.workspace-tree[data-preparing], [data-scene-role="target"]'))
       preparingPixels += count;
     else if (layer.closest(".workspace-tree[hidden]")) retainedPixels += count;
     else visiblePixels += count;
   }
-  for (const [canvas, owner] of pendingBuffers)
-    if (owner === shell) bufferPixels += canvasPixels(canvas);
-  return { visiblePixels, preparingPixels, retainedPixels, surfacePixels, bufferPixels };
+  return { visiblePixels, preparingPixels, retainedPixels };
 }
 
 /** 预热按实际到达页面的解压字节限额。传输压缩和心跳开销另由中继链路的实测计数给出。 */
@@ -119,12 +87,7 @@ export function windowSceneResources(shell: Element) {
   };
 }
 
-export function fitsSceneAllocation(
-  shell: Element,
-  extraPixels: number,
-  windowPixels = 0,
-  extraPanes = 0,
-) {
+export function fitsSceneAllocation(shell: Element, extraPixels: number, extraPanes = 0) {
   const usage = scenePixelUsage(shell);
   return planSceneResources({
     limit: sceneWindowLimit,
@@ -133,10 +96,6 @@ export function fitsSceneAllocation(
       pixels: usage.visiblePixels + usage.retainedPixels + usage.preparingPixels,
     },
     preparing: { panes: extraPanes, pixels: extraPixels },
-    switching: windowPixels > 0,
-    windowPixels,
-    bufferPixels: usage.bufferPixels,
-    surfacePixels: usage.surfacePixels,
   }).fits;
 }
 
@@ -161,13 +120,8 @@ export function allowScenePaneCanvas(
   if (!panel) return true;
   const shell = panel.closest(".workbench-shell");
   if (!shell) return false;
-  // 现有图层留在账上直到替换完成，提前为新图层、当前/待发布表面和 VT 预留。
-  const rootPixels =
-    Math.round(innerWidth * devicePixelRatio) * Math.round(innerHeight * devicePixelRatio);
-  const switching = shell.querySelector(
-    '.workspace-tree[data-preparing], .workspace-tree[data-scene-sizing], [data-scene-role="target"], .workbench-scene-canvas',
-  );
-  const allowed = !width || fitsSceneAllocation(shell, width * height, switching ? rootPixels : 0);
+  // 旧 backing 尚在时也须计入实际使用量。
+  const allowed = !width || fitsSceneAllocation(shell, width * height);
   const previous = pressure.get(viewport);
   if (!allowed && previous?.waiting) {
     previous.retries.set(layer, retry);

@@ -10,6 +10,7 @@ import {
   sceneLink,
   sceneLocation,
   useWindowScene,
+  type WindowSceneHandoff,
   type WindowSceneTarget,
 } from "./window-scene.ts";
 import { useWorkbench } from "./workbench-context.ts";
@@ -42,28 +43,32 @@ export function useSceneNavigation() {
   };
 }
 
+/** 重选前台目标时沿用实时画面；若另一次切换正在准备，取消它。 */
+export function keepDisplayedScene(scene: WindowSceneHandoff, target: WindowSceneTarget) {
+  const { displayed, phase, request } = scene.snapshot();
+  const current = workspacePosition();
+  const alreadyShown =
+    target.kind === "workspace"
+      ? current?.environmentId === target.environmentId &&
+        current.coreId === target.coreId &&
+        current.spaceId === target.spaceId &&
+        (!target.tabId || current.tabId === target.tabId) &&
+        (!target.paneId || (!current.expanded && current.paneId === target.paneId))
+      : !!displayed && sameTarget(displayed, target);
+  if (alreadyShown && (phase === "opening" || phase === "failed")) {
+    scene.cancel();
+    request?.intent.restoreAddress?.();
+  }
+  return alreadyShown;
+}
+
 export function useOpenScene() {
   const scene = useWindowScene();
   const navigate = useSceneNavigation();
   const workbench = useWorkbench();
   const cache = useQueryClient();
   return (target: WindowSceneTarget, onOpen?: () => void) => {
-    const shown = scene.snapshot().displayed;
-    const current = workspacePosition();
-    const alreadyShown =
-      target.kind === "workspace"
-        ? current?.environmentId === target.environmentId &&
-          current.coreId === target.coreId &&
-          current.spaceId === target.spaceId &&
-          (!target.tabId || current.tabId === target.tabId) &&
-          (!target.paneId || (!current.expanded && current.paneId === target.paneId))
-        : shown && sameTarget(shown, target);
-    if (alreadyShown) {
-      const { phase, request } = scene.snapshot();
-      if (phase === "opening" || phase === "failed") {
-        scene.cancel();
-        request?.intent.restoreAddress?.();
-      }
+    if (keepDisplayedScene(scene, target)) {
       onOpen?.();
       return;
     }

@@ -15,6 +15,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
+import { useFocusedTerminal } from "../workbench/focused-terminal.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
 import { useInboxSceneHint } from "../workbench/scene-hints.ts";
 import { shortcutHint, useShortcut } from "../workbench/shortcuts.ts";
@@ -274,7 +275,7 @@ export function InboxPanel({
   onReveal,
 }: {
   state: InboxState;
-  /** 当前打开的终端（终端页），用于高亮和 ⌘J 的起点。 */
+  /** 当前打开的独立终端页，同时作为 ⌘J 的起点。 */
   current: TerminalReference | undefined;
   /** 终端 → Space 名（F4），Inbox 行副标题优先显示 Space 名。 */
   spaceNames: ReadonlyMap<string, string>;
@@ -282,6 +283,8 @@ export function InboxPanel({
   onReveal: () => void;
 }) {
   const client = useWorkbench();
+  const focused = useFocusedTerminal();
+  const selected = current ?? focused;
   const { inbox, disconnected } = state;
   const openInbox = useInboxNavigation();
   const readOnOpen = useReadOnOpen();
@@ -336,7 +339,7 @@ export function InboxPanel({
           正在读取 Inbox…
         </p>
       )}
-      {inbox?.fallback && <Fallback terminals={inbox.fallback} current={current} />}
+      {inbox?.fallback && <Fallback terminals={inbox.fallback} current={selected} />}
       {inbox && !inbox.fallback && sections.every(({ rows }) => rows.length === 0) && !later && (
         <p role="status" className="m-0 px-2 text-body-sm text-fg-subtle">
           没有显示在 Space 里的 Agent。
@@ -350,7 +353,7 @@ export function InboxPanel({
               section={section}
               open={!closed.has(section.group)}
               onToggle={() => toggle(section.group)}
-              current={current}
+              current={selected}
               now={now}
               onMark={onMark}
               onOpen={onOpen}
@@ -364,7 +367,7 @@ export function InboxPanel({
           label="稍后提醒"
           open={!closed.has("snoozed")}
           onToggle={() => toggle("snoozed")}
-          current={current}
+          current={selected}
           now={now}
           onMark={onMark}
           onOpen={onOpen}

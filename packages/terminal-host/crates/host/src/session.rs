@@ -4,7 +4,8 @@
 //! - 节拍（`paced`）：渲染端每画完一个显示帧发一次 `ready`，Host 每个 `ready` 最多出一批帧；渲染端帧率就是上限。
 //!   没开节拍的旧订阅照旧按 [`FRAME_INTERVAL`] 合并。
 //! - 暂停：Host 照常吃字节、维护状态，但不出帧；恢复时下一批是整屏快照加历史重来。
-//! - 改尺寸后先等 core 的权威重画（RESIZE 之后的 DATA），最多 [`REPAINT_WAIT`]，免得先发一张没重画的屏。
+//! - 改尺寸后合并 core 重放与随后的程序重绘，最多 [`REPAINT_WAIT`]。
+//! - 尺寸变化后若画面突然全空，保留上一帧，等程序补画或到达同一期限。
 //! - 以 CAN 开头的 DATA 是 core 的重画（首画、落后 4MiB 后、RESIZE 后）：请求快照，镜像整体替换。
 
 use std::time::{Duration, Instant};
@@ -14,10 +15,26 @@ use sigo_ghostty_vt::{KeyInput, MouseInput};
 
 /// 两次出帧的最小间隔（约 120Hz），没开节拍时用；开了节拍时只用作同一批字节的合并窗口。
 pub const FRAME_INTERVAL: Duration = Duration::from_millis(8);
-/// RESIZE 之后最多等这么久的重画，再按现状出帧。
-pub const REPAINT_WAIT: Duration = Duration::from_millis(100);
+/// 无尺寸响应的程序到期后按 core 当前画面出帧。
+pub const REPAINT_WAIT: Duration = Duration::from_millis(200);
+/// 尺寸响应的多个 DATA 包合并到下一帧，避免先发布部分重绘。
+const REPAINT_QUIET: Duration = Duration::from_millis(16);
 /// core 重画的第一个字节（CAN，取消未完成的转义序列）。
 const CAN: u8 = 0x18;
+
+struct ResizeRepaint {
+    deadline: Instant,
+    last_output: Option<Instant>,
+}
+
+impl ResizeRepaint {
+    fn remaining(&self, now: Instant) -> Duration {
+        let remaining = self.deadline.saturating_duration_since(now);
+        self.last_output.map_or(remaining, |last| {
+            remaining.min(REPAINT_QUIET.saturating_sub(now.saturating_duration_since(last)))
+        })
+    }
+}
 
 /// 订阅的出帧统计（测试与开发面板用）。
 #[derive(Debug, Default, Clone, Copy)]
@@ -42,8 +59,8 @@ pub struct Session {
     paused: bool,
     /// 有没送出的变化（字节、尺寸、快照或历史请求）。
     pending: bool,
-    /// 等 RESIZE 之后的重画，从这一刻起。
-    awaiting_repaint: Option<Instant>,
+    awaiting_repaint: Option<ResizeRepaint>,
+    resize_blank_deadline: Option<Instant>,
     last_emit: Option<Instant>,
     ended: bool,
     /// 附加内容（SIGO-193）：attach 时打开。
@@ -72,6 +89,7 @@ impl Session {
             paused: false,
             pending: false,
             awaiting_repaint: None,
+            resize_blank_deadline: None,
             last_emit: None,
             ended: false,
             extras: false,
@@ -96,15 +114,23 @@ impl Session {
 
     /// core 的 RESIZE：先改尺寸，等随后的重画。
     pub fn resize(&mut self, cols: u16, rows: u16, now: Instant) {
-        if let Some(differ) = self.differ.as_mut() {
-            differ.resize(cols, rows);
+        if let Some(differ) = self.differ.as_mut()
+            && differ.resize(cols, rows)
+        {
             self.pending = true;
-            self.awaiting_repaint = Some(now);
+            if !differ.holding_empty_resize() {
+                let deadline = now + REPAINT_WAIT;
+                self.awaiting_repaint = Some(ResizeRepaint {
+                    deadline,
+                    last_output: None,
+                });
+                self.resize_blank_deadline = Some(deadline);
+            }
         }
     }
 
     /// core 的 DATA。以 CAN 开头的是重画：镜像整体替换。
-    pub fn write(&mut self, bytes: &[u8]) {
+    pub fn write(&mut self, bytes: &[u8], now: Instant) {
         let Some(differ) = self.differ.as_mut() else {
             return;
         };
@@ -113,6 +139,8 @@ impl Session {
         }
         if bytes[0] == CAN {
             differ.request_snapshot();
+        } else if let Some(repaint) = self.awaiting_repaint.as_mut() {
+            repaint.last_output = Some(now);
         }
         differ.write(bytes);
         // 窗格隐藏（暂停）时程序写的剪贴板不执行（SIGO-193）。
@@ -121,7 +149,6 @@ impl Session {
         }
         self.stats.bytes_in += bytes.len() as u64;
         self.pending = true;
-        self.awaiting_repaint = None;
     }
 
     /// 按 Host 镜像此刻的模式编码一次按键（SIGO-186）；还没 attach（不知道终端状态）时为 None。
@@ -209,7 +236,7 @@ impl Session {
     /// 流结束（core 关流）：不论节拍与暂停，补出最后一批，之后不再出帧。
     pub fn finish(&mut self) {
         if !self.ended && self.pending && !self.paused {
-            self.emit_batch(Instant::now());
+            self.emit_batch(Instant::now(), false);
         }
         self.ended = true;
     }
@@ -233,8 +260,16 @@ impl Session {
             // 节拍模式下没收到 ready 不出帧；同步输出期间也要定时看超时，ready 到了会由 JS 线程直接出帧。
             return None;
         }
-        if let Some(since) = self.awaiting_repaint {
-            return Some(REPAINT_WAIT.saturating_sub(now.duration_since(since)));
+        if let Some(repaint) = &self.awaiting_repaint {
+            return Some(repaint.remaining(now));
+        }
+        if self
+            .differ
+            .as_ref()
+            .is_some_and(Differ::holding_empty_resize)
+            && let Some(deadline) = self.resize_blank_deadline
+        {
+            return Some(deadline.saturating_duration_since(now));
         }
         let since = self
             .last_emit
@@ -253,8 +288,8 @@ impl Session {
         if self.paced && !self.ready {
             return;
         }
-        if let Some(since) = self.awaiting_repaint {
-            if now.duration_since(since) < REPAINT_WAIT {
+        if let Some(repaint) = &self.awaiting_repaint {
+            if !repaint.remaining(now).is_zero() {
                 return;
             }
             self.awaiting_repaint = None;
@@ -264,17 +299,18 @@ impl Session {
             .last_emit
             .is_none_or(|last| now.duration_since(last) >= FRAME_INTERVAL);
         if from_renderer || due {
-            self.emit_batch(now);
+            let preserve_during_resize = self.resize_blank_deadline.is_some_and(|end| now < end);
+            self.emit_batch(now, preserve_during_resize);
         }
     }
 
-    fn emit_batch(&mut self, now: Instant) {
+    fn emit_batch(&mut self, now: Instant, preserve_during_resize: bool) {
         let Some(differ) = self.differ.as_mut() else {
             return;
         };
-        let frames = differ.frames();
+        let frames = differ.frames(preserve_during_resize);
         // 同步输出期间什么都不出：保留 pending，稍后再试（暂停太久时 Differ 自己放开）。
-        self.pending = differ.held() || differ.has_requests();
+        self.pending = differ.held() || differ.has_requests() || differ.holding_empty_resize();
         if frames.is_empty() {
             return;
         }

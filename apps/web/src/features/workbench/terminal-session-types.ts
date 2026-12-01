@@ -55,6 +55,7 @@ export interface ViewerConnection {
   sceneLost?: (message?: string) => void;
   inputMode?: () => "open" | "queue" | "blocked";
   canClaim?: () => boolean;
+  sizeForScene?: (request: AbortSignal) => void;
   inputRevision?: number;
   sceneUnsent?: () => void;
   sceneFeed?: { live: boolean };

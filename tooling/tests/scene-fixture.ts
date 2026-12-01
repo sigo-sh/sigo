@@ -20,7 +20,7 @@ export async function waitForScene(page: Page, stage: SceneStage) {
   if (stage.until === "interactive") {
     await expect(terminalCanvas(stage.target)).toBeVisible();
     await expect(
-      page.locator(".workbench-scene-canvas, .workspace-tree[data-scene-sizing]"),
+      page.locator("[data-scene-handoff], .workspace-tree[data-scene-sizing]"),
     ).toHaveCount(0);
     await expect(stage.target.getByRole("textbox", { name: "终端输入" })).toBeEnabled();
   }

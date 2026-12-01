@@ -203,7 +203,7 @@ export async function withScene(
 
 export async function waitScene(page: Page, id: string) {
   await expect(page.locator(row(id))).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
-  await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+  await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
   await expect(page.locator(".workspace-tree[data-preparing]")).toHaveCount(0);
   if (id !== "Empty" && id !== "Ended")
     await expect.poll(() => tick(page, id), { timeout: 15_000 }).toBeGreaterThan(0);

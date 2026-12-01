@@ -493,7 +493,7 @@ impl Connection {
                     DATA if grid => {
                         let replies = {
                             let mut session = lock(session);
-                            session.write(&payload);
+                            session.write(&payload, Instant::now());
                             session.take_replies()
                         };
                         // kitty 图片应答（SIGO-193）：放锁后经接管通道交给 core（锁不嵌套）。

@@ -199,7 +199,9 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
       await page.waitForTimeout(150);
       const readyBeforeInput = await page.evaluate((id) => {
         (Reflect.get(window, "switchStamps") as Stamp[]).length = 0;
-        return !!document.querySelector(`[data-scene-space="${CSS.escape(id)}"][data-scene-ready]`);
+        return !!document.querySelector(
+          `[data-scene-space="${CSS.escape(id)}"][hidden] .terminal-viewport canvas`,
+        );
       }, target);
       const key = {
         key: "Enter",
@@ -246,7 +248,6 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
       if (!production) {
         const published = stages.filter((s) => s.phase === "published");
         expect(published.map((s) => s.target)).toEqual([target]);
-        if (index !== 1) expect(published[0]!.cached).toBe(index >= 2);
         expect(
           await page.evaluate(
             () =>

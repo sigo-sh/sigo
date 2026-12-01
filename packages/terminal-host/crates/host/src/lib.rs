@@ -85,7 +85,11 @@ impl ScreenDiffer {
     /// 取出自上次以来的差分帧（可能为空）。
     #[napi]
     pub fn frames(&mut self) -> Vec<Buffer> {
-        self.inner.frames().into_iter().map(Buffer::from).collect()
+        self.inner
+            .frames(false)
+            .into_iter()
+            .map(Buffer::from)
+            .collect()
     }
 
     /// 下一批发整屏快照与历史重来（SIGO-181）。

@@ -172,7 +172,12 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     ),
     directory?.cores[0]?.coreId,
   );
-  const selectedSpace = resolved.space ?? defaultSpace;
+  // 地址晚于场景提交时，槽身份仍沿用已经显示的目标。
+  const committed = state.phase === "idle" ? undefined : displayed;
+  const shownEnvironmentId = committed ? sceneLocation(committed).environmentId : environmentId;
+  const shownClient = computerClient(workbench, shownEnvironmentId);
+  const selectedSpace =
+    committed?.kind === "workspace" ? committed : (resolved.space ?? defaultSpace);
   // 新窗口没有可保留的画面。直达目标通过同一观察槽准备；失效地址及授权页交给各自的路由状态。
   const entered = useRef(false);
   const cache = useQueryClient();
@@ -225,7 +230,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const activeSlot = state.slot % 2;
   const activeScope =
     !current.page && selectedSpace
-      ? JSON.stringify([environmentKey(client.target), selectedSpace.coreId])
+      ? JSON.stringify([environmentKey(shownClient.target), selectedSpace.coreId])
       : undefined;
   const {
     hints,
@@ -239,7 +244,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     state.phase === "idle" &&
     priority &&
     (current.page ||
-      priority.environmentId !== environmentId ||
+      priority.environmentId !== shownEnvironmentId ||
       priority.coreId !== selectedSpace?.coreId)
       ? priority
       : undefined;
@@ -308,7 +313,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
       state.phase !== "opening" ||
       !ticket ||
       target?.kind !== "workspace" ||
-      target.environmentId !== environmentId ||
+      target.environmentId !== shownEnvironmentId ||
       target.coreId !== selectedSpace?.coreId ||
       activeScene.snapshot().request?.window.ticket === ticket
     )
@@ -338,7 +343,11 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     <WorkbenchSidebar
       directory={directory}
       current={current.reference}
-      selectedSpace={selectedSpace}
+      selectedSpace={
+        !current.page && selectedSpace
+          ? { ...selectedSpace, environmentId: shownEnvironmentId }
+          : undefined
+      }
       chrome={{
         noticeCount: client.target.via === "relay" ? webNoticeCount : deviceNotices,
         addPhone: localEnvironmentId !== undefined,
@@ -352,7 +361,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const shell = (
     <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
       {[...(initialPending ? [] : [undefined]), ...(pending ? [pending] : [])].map((target) => {
-        const id = target ? sceneLocation(target).environmentId : environmentId;
+        const id = target ? sceneLocation(target).environmentId : shownEnvironmentId;
         const client = computerClient(workbench, id);
         return (
           <WorkbenchContext
@@ -519,6 +528,7 @@ function ComputerSlot({
           ref={root}
           className="window-scene-slot"
           data-scene-role={role}
+          data-scene-handoff={!!request || undefined}
           data-scene-speculative={speculative || undefined}
           inert={role === "target"}
           aria-hidden={role === "target" || undefined}
@@ -608,7 +618,7 @@ function ComputerMain({
   const pageAddress = current?.address;
   const pageCwd = pageTerminal?.cwd ?? null;
   const role = use(WindowSceneRole);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (role === "target" || !terminalPage || !pageEnvironment || !pageCore || !pageAddress) return;
     publishFocusedTerminal({
       environmentId: pageEnvironment,

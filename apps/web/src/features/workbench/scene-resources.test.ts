@@ -5,9 +5,7 @@ import {
   windowSceneResources,
   allowScenePaneCanvas,
   fitsSceneAllocation,
-  forgetSceneBuffer,
   planSceneResources,
-  reserveSceneBuffer,
   scenePixelUsage,
   sceneReclaimEvent,
   sceneYieldEvent,
@@ -25,21 +23,16 @@ describe("整窗交接资源预算", () => {
     expect(windowSceneResources(shell).prewarmDecodedBytes).toBe(3 * MiB + MiB / 4 + 1);
   });
 
-  it("为两组查看流、像素和交接覆盖层先留空间，再决定可保留的后台标签", () => {
+  it("为两组查看流和实际像素先留空间，再决定可保留的后台标签", () => {
     const plan = planSceneResources({
       limit: { bytes: 128 * MiB, panes: 12 },
       visible: { panes: 4, pixels: 2 * MiB },
       preparing: { panes: 3, pixels: 2 * MiB },
-      windowPixels: 2 * MiB,
-      switching: true,
     });
     expect(plan).toEqual({
       visibleBytes: 24 * MiB,
       preparingBytes: 20 * MiB,
-      bufferBytes: 8 * MiB,
-      surfaceBytes: 8 * MiB,
-      transitionBytes: 16 * MiB,
-      remainingBytes: 52 * MiB,
+      remainingBytes: 84 * MiB,
       remainingPanes: 5,
       fits: true,
     });
@@ -113,19 +106,19 @@ describe("整窗交接资源预算", () => {
     }
   });
 
-  it("在分配前扣除实际图层和待发布缓冲，释放后归零", () => {
+  it("在分配前扣除实际图层，释放后归零", () => {
     const shell = document.createElement("section");
     const canvas = document.createElement("canvas");
     canvas.width = 4096;
     canvas.height = 4096;
-    reserveSceneBuffer(canvas, shell);
+    shell.append(canvas);
     try {
-      expect(scenePixelUsage(shell).bufferPixels).toBe(4096 ** 2);
+      expect(scenePixelUsage(shell).visiblePixels).toBe(4096 ** 2);
       expect(fitsSceneAllocation(shell, (512 * MiB) / 4)).toBe(false);
     } finally {
-      forgetSceneBuffer(canvas);
+      canvas.remove();
     }
-    expect(scenePixelUsage(shell).bufferPixels).toBe(0);
+    expect(scenePixelUsage(shell).visiblePixels).toBe(0);
     expect(fitsSceneAllocation(shell, (512 * MiB) / 4)).toBe(true);
   });
 });

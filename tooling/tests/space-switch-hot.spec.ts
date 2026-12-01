@@ -179,8 +179,8 @@ test("同一隔离桌面四窗格热切的单次发布、整窗呈现和输入 @
           expect(stages.filter((s) => s.phase === "selected").map((s) => s.target)).toEqual([
             target,
           ]);
-          expect(pubs.map((p) => [p.target, p.cached])).toEqual([[target, mode === "canvas-hot"]]);
-          expect(stages.some((s) => s.phase === "prepare")).toBe(mode === "canvas");
+          expect(pubs.map((p) => p.target)).toEqual([target]);
+          expect(stages.some((s) => s.phase === "prepare")).toBe(true);
           expect(
             await page.evaluate(
               () =>
@@ -223,7 +223,7 @@ test("同一隔离桌面四窗格热切的单次发布、整窗呈现和输入 @
         }
       }
       if (mode === "canvas-hot") {
-        // A 隐藏后通过独立 hc 客户端令真实 PTY 改写首行。刻意压住实时绘制回执，把两次展示分开采样。
+        // A 隐藏后通过独立 hc 客户端令真实 PTY 改写首行。刻意压住实时绘制回执，确认公开画面从第一帧就使用重新观察后的内容。
         const oldA = await referenceFrame(page);
         await switchTo(page, "BBBB");
         const oldKeys = (await core.probe()).keys;
@@ -253,13 +253,10 @@ test("同一隔离桌面四窗格热切的单次发布、整窗呈现和输入 @
           };
         });
         writeFileSync(join(out, "追新.json"), JSON.stringify({ stages, observed }));
-        expect(stages.filter((s) => s.phase === "published" && s.cached)).toHaveLength(1);
+        expect(stages.filter((s) => s.phase === "published")).toHaveLength(1);
         const actual = observed.filter((o) => o.scene === "旧");
-        expect(actual.map((o) => o.text)).toContain("旧");
         expect(actual.map((o) => o.text)).toContain("目标");
-        expect(
-          actual.slice(actual.findIndex((o) => o.text === "目标")).every((o) => o.text === "目标"),
-        ).toBe(true);
+        expect(actual.every((o) => o.text === "目标")).toBe(true);
         // 已保存的 B 回到不同的窗口尺寸，必须重进准备区。
         await app.evaluate(({ BrowserWindow }) => {
           const win = BrowserWindow.getAllWindows()[0]!;
@@ -267,9 +264,7 @@ test("同一隔离桌面四窗格热切的单次发布、整窗呈现和输入 @
           win.setSize(width - 32, height);
         });
         const fallback = await switchTo(page, "BBBB");
-        expect(fallback.filter((s) => s.phase === "published").map((s) => s.cached)).toEqual([
-          false,
-        ]);
+        expect(fallback.filter((s) => s.phase === "published")).toHaveLength(1);
         expect(fallback.some((s) => s.phase === "prepare")).toBe(true);
         await app.evaluate(({ BrowserWindow }) => {
           const win = BrowserWindow.getAllWindows()[0]!;
@@ -286,23 +281,21 @@ test("同一隔离桌面四窗格热切的单次发布、整窗呈现和输入 @
         await page.evaluate(() => Reflect.set(window, "holdHotReceipt", true));
         const pending = switchTo(page, "BBBB");
         try {
-          await page.waitForFunction(() =>
-            (Reflect.get(window, "switchStamps") as Stamp[]).some(
-              (s) => s.target === "BBBB" && s.phase === "published" && s.cached,
-            ),
+          await page.waitForFunction(() => Reflect.get(window, "heldSceneReceipts")() > 0);
+          await expect(page.locator('[data-space-id="AAAA"]')).toHaveAttribute(
+            "aria-pressed",
+            "true",
           );
           await page.keyboard.type("z");
           const queued = await probes();
           expect(queued.map((p) => p.keys)).toEqual(before.map((p) => p.keys));
-          writeFileSync(join(out, "候选待接管输入.json"), JSON.stringify(queued));
+          writeFileSync(join(out, "候选尚未发布.json"), JSON.stringify(queued));
         } finally {
           await page.evaluate(() => (Reflect.get(window, "releaseHotReceipt") as () => void)());
           await pending;
         }
-      } else {
-        await switchTo(page, "BBBB");
-        await page.keyboard.type("z");
-      }
+      } else await switchTo(page, "BBBB");
+      await page.keyboard.type("z");
       await expect
         .poll(async () => (await probes()).map((p) => p.keys))
         .toEqual(before.map((p, i) => p.keys + (i === 4 ? "7a" : "")));

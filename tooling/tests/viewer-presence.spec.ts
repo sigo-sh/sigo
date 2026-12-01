@@ -382,10 +382,9 @@ test("Inbox 在空闲时准备未读目标，后台网格、控制权与在场�
       .locator("[data-slot=inbox-row][data-group=attention]")
       .filter({ hasText: "attention-probe" });
     await expect(entry).toHaveAttribute("data-unread", "true");
-    await expect(page.locator('[data-scene-tab="tab-11"][hidden][data-scene-ready]')).toHaveCount(
-      1,
-      { timeout: 25000 },
-    );
+    await expect(
+      page.locator('[data-scene-tab="tab-11"][hidden]:not([data-scene-prewarm])'),
+    ).toHaveCount(1, { timeout: 25000 });
     const prepared = await core.probe();
     expect(prepared.grid).toEqual(initial.grid);
     expect(prepared.keys).toBe(initial.keys);
@@ -393,11 +392,16 @@ test("Inbox 在空闲时准备未读目标，后台网格、控制权与在场�
     await expect(entry).toHaveAttribute("data-unread", "true");
     const published = page.evaluate(
       () =>
-        new Promise<boolean>((resolve) => {
+        new Promise<string>((resolve) => {
           const listener = (event: Event) => {
-            if (!(event instanceof CustomEvent) || event.detail?.phase !== "published") return;
+            if (
+              !(event instanceof CustomEvent) ||
+              event.detail?.phase !== "published" ||
+              event.detail.tabId !== "tab-11"
+            )
+              return;
             document.removeEventListener("sigo:test:scene-timing", listener);
-            resolve(event.detail.cached === true);
+            resolve(event.detail.tabId);
           };
           document.addEventListener("sigo:test:scene-timing", listener);
         }),
@@ -407,7 +411,7 @@ test("Inbox 在空闲时准备未读目标，后台网格、控制权与在场�
       "aria-selected",
       "true",
     );
-    expect(await published).toBe(true);
+    expect(await published).toBe("tab-11");
     await expect(entry).toHaveAttribute("data-unread", "false");
     await expect.poll(() => witness?.state.control?.viewers?.length).toBe(1);
     await expect.poll(() => witness?.state.control?.holder).toBeDefined();

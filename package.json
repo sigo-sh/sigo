@@ -20,7 +20,7 @@
     "test": "pnpm test:unit && pnpm test:e2e",
     "test:unit": "pnpm tokens:check && pnpm design:check && pnpm build:test && pnpm db:check && pnpm --filter @sigo/mobile bundle:check && vitest run",
     "test:e2e": "playwright test --config tooling/tests/playwright.config.ts",
-    "test:desktop:switch": "pnpm test:e2e --project=desktop desktop-space-switch.spec.ts scene-prewarm.spec.ts space-prewarm.spec.ts space-switch-hot.spec.ts terminal-scene-continuity.spec.ts",
+    "test:desktop:switch": "pnpm test:e2e --project=desktop desktop-space-switch.spec.ts desktop-tui-continuity.spec.ts scene-prewarm.spec.ts space-prewarm.spec.ts space-switch-hot.spec.ts terminal-scene-continuity.spec.ts",
     "gallery:linux": "node tooling/tests/gallery-linux.mjs",
     "check": "node tooling/ticket/quick-check.mjs",
     "check:run": "pnpm format:check && pnpm lint && pnpm types:check && pnpm rust:check && pnpm test:unit",

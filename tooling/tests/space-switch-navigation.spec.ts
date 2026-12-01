@@ -39,7 +39,7 @@ async function scene(page: Page, id: string) {
   );
   const panel = page.locator(`[data-scene-space="${id}"]:not([inert]):not([hidden])`);
   await expect(panel.locator("canvas").first()).toBeVisible();
-  await expect(page.locator(".workbench-scene-canvas"))
+  await expect(page.locator("[data-scene-handoff], [data-scene-sizing]"))
     .toHaveCount(0, { timeout: 15_000 })
     .catch(async (error: unknown) => {
       console.info("交接失败时的工作台", await page.locator(".workbench-panes").innerText());
@@ -87,27 +87,6 @@ function drawBarrier() {
     );
   }
   Reflect.set(window, "navigationKeys", events);
-  const start = document.startViewTransition.bind(document);
-  document.startViewTransition = (options) => {
-    const transition = start(options);
-    if (!Reflect.get(window, "delayTransition")) return transition;
-    Reflect.set(window, "delayTransition", false);
-    const ready = transition.ready.then(
-      () =>
-        new Promise<void>((resolve, reject) => {
-          Reflect.set(window, "settleTransition", (ok: boolean) =>
-            ok ? resolve() : reject(new Error("测试中止过渡")),
-          );
-        }),
-    );
-    return new Proxy(transition, {
-      get(target, key) {
-        if (key === "ready") return ready;
-        const value: unknown = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
-  };
   let held = false;
   const callbacks: (() => void)[] = [];
   const Original = Worker;
@@ -210,8 +189,7 @@ test("真实终端：冷、热目标的取消、历史、失败重试与组合�
       const old = await template(page);
       writeFileSync(join(out, round + "-A.png"), old);
       const stop = await captureWorkbench(page);
-      if (round === "首次") await holdDraw(page, true);
-      else await page.evaluate(() => Reflect.set(window, "delayTransition", true));
+      await holdDraw(page, true);
       await a.evaluate((el) => {
         el.dispatchEvent(new CompositionEvent("compositionstart", { data: "" }));
         el.dispatchEvent(new CompositionEvent("compositionupdate", { data: "旧" }));
@@ -226,21 +204,11 @@ test("真实终端：冷、热目标的取消、历史、失败重试与组合�
         input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "旧" }));
       });
       await expect(page.locator('[data-preparing][data-scene-space="BBBB"]')).toBeAttached();
-      if (round === "已访问") {
-        await page.waitForFunction(
-          () => typeof Reflect.get(window, "settleTransition") === "function",
-        );
-        await expect(row("AAAA")).toHaveAttribute("aria-pressed", "true");
-        await expect(page.locator('[data-scene-space="BBBB"] textarea')).not.toBeFocused();
-      }
+      await expect(row("AAAA")).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator('[data-scene-space="BBBB"] textarea')).not.toBeFocused();
       await row("CCCC").dispatchEvent("click");
       await expect(page.locator('[data-preparing][data-scene-space="CCCC"]')).toBeAttached();
       await holdDraw(page, false);
-      if (round === "已访问")
-        await page.evaluate(() => {
-          (Reflect.get(window, "settleTransition") as (ok: boolean) => void)(true);
-          Reflect.deleteProperty(window, "settleTransition");
-        });
       await scene(page, "CCCC");
       await page.waitForTimeout(150);
       const frames = await stop();
@@ -347,19 +315,19 @@ test("真实终端：冷、热目标的取消、历史、失败重试与组合�
     await scene(page, "BBBB");
     await page.keyboard.type("r");
     await expect.poll(keys).toEqual(["", Buffer.from("确认vr").toString("hex"), ""]);
-    // 原生过渡已捕获旧根，ready 被拒绝时不应短暂发布 A，也不能补发原组合文字。
+    // 目标画布未就绪时始终保留已显示的 B，旧组合文字随请求丢弃。
     await b.evaluate((el) => {
       el.dispatchEvent(new CompositionEvent("compositionstart", { data: "" }));
       el.dispatchEvent(new CompositionEvent("compositionupdate", { data: "晚" }));
     });
-    await page.evaluate(() => Reflect.set(window, "delayTransition", true));
+    await holdDraw(page, true);
     await row("AAAA").click();
-    await page.waitForFunction(() => typeof Reflect.get(window, "settleTransition") === "function");
+    await expect(page.locator('[data-preparing][data-scene-space="AAAA"]')).toBeAttached();
     await expect(row("BBBB")).toHaveAttribute("aria-pressed", "true");
-    await page.evaluate(() =>
-      (Reflect.get(window, "settleTransition") as (ok: boolean) => void)(false),
-    );
-    await expect(page.getByText("无法显示目标 Space 的完整画面，请重试。")).toBeVisible();
+    await expect(page.getByText("目标 Space 的画面准备超时，请重试。")).toBeVisible({
+      timeout: 15_000,
+    });
+    await holdDraw(page, false);
     await expect.poll(() => new URL(page.url()).searchParams.get("space")).toBe("BBBB");
     await expect(b).toBeFocused();
     await b.evaluate((el) => {
@@ -368,23 +336,15 @@ test("真实终端：冷、热目标的取消、历史、失败重试与组合�
         new InputEvent("input", { data: "晚", inputType: "insertFromComposition", bubbles: true }),
       );
     });
-    // 准备超时保留 B；接管超时保留已发布的 A 并锁住输入。两次重试都使用新请求。
-    await holdDraw(page, true);
-    await page.getByRole("button", { name: "重试", exact: true }).click();
-    await expect(page.getByText("目标 Space 的画面准备超时，请重试。")).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect(row("BBBB")).toHaveAttribute("aria-pressed", "true");
-    await holdDraw(page, false);
+    // 目标校尺时扣住接管回执，保留 B，重试必须创建新请求。
     await api.hold(control);
     await page.getByRole("button", { name: "重试", exact: true }).click();
     await expect.poll(() => api.held()).toBe(1);
     await page.keyboard.type("u");
-    await expect(page.getByText("目标终端接管或尺寸确认超时，暂时无法输入，请重试。")).toBeVisible({
+    await expect(page.getByText("目标 Space 的画面准备超时，请重试。")).toBeVisible({
       timeout: 15_000,
     });
-    await expect(row("AAAA")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator('[data-scene-space="AAAA"]')).toHaveAttribute("inert", "");
+    await expect(row("BBBB")).toHaveAttribute("aria-pressed", "true");
     await api.release();
     await page.getByRole("button", { name: "重试", exact: true }).click();
     await scene(page, "AAAA");

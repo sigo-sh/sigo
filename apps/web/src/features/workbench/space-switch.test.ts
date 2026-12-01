@@ -2,36 +2,22 @@ import { MAX_TERMINAL_INPUT_BYTES } from "@sigo/terminals/contract";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { SceneInput } from "./scene-input.ts";
-import { SpaceSwitch, spaceSwitchMode } from "./space-switch.ts";
+import { SpaceSwitch, spacePrewarmEnabled } from "./space-switch.ts";
 import { WindowSceneHandoff } from "./window-scene.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("支持整窗交接时首次启动默认启用热切，显式关闭后仍可回退", () => {
-  vi.stubGlobal("document", { startViewTransition: vi.fn() });
+it("默认预热；调试选项只关闭预热，交接无需 View Transition", () => {
+  vi.stubGlobal("document", {});
   const getItem = vi.fn((): string | null => null);
   vi.stubGlobal("localStorage", { getItem });
-  expect(spaceSwitchMode()).toBe("canvas-hot");
-  getItem.mockReturnValue("off");
-  expect(spaceSwitchMode()).toBeUndefined();
+  expect(spacePrewarmEnabled()).toBe(true);
   getItem.mockReturnValue("canvas");
-  expect(spaceSwitchMode()).toBe("canvas");
-  getItem.mockReturnValue("canvas-hot");
-  expect(spaceSwitchMode()).toBe("canvas-hot");
-  getItem.mockReturnValue("unknown");
-  expect(spaceSwitchMode()).toBeUndefined();
-});
-
-it("存储不可读时仍使用默认交接；浏览器缺少能力时关闭", () => {
-  vi.stubGlobal("document", { startViewTransition: vi.fn() });
-  vi.stubGlobal("localStorage", {
-    getItem: () => {
-      throw new Error("存储不可用");
-    },
+  expect(spacePrewarmEnabled()).toBe(false);
+  getItem.mockImplementation(() => {
+    throw new Error("存储不可用");
   });
-  expect(spaceSwitchMode()).toBe("canvas-hot");
-  vi.stubGlobal("document", {});
-  expect(spaceSwitchMode()).toBeUndefined();
+  expect(spacePrewarmEnabled()).toBe(true);
 });
 
 function setup(scope = "本机", from = "A") {
@@ -53,24 +39,18 @@ function setup(scope = "本机", from = "A") {
   return { window, scene, show };
 }
 
-it("新意图撤销旧缓存候选，旧回执不能发布或解锁", () => {
+it("新意图撤销上一组准备中的窗格，旧回执不能发布或解锁", () => {
   const { scene, show } = setup();
   const first = show("B");
   const last = show("C");
-  scene.prepare(first);
-  expect(scene.snapshot().tryCache).toBe(true);
-  scene.prepare(last);
-  expect(scene.snapshot().tryCache).toBe(false);
-  const present = vi.fn();
-  expect(scene.publish(first, false, present)).toBe(false);
+  expect(scene.publish(first)).toBe(false);
   expect(scene.snapshot().displayed).toBe("A");
-  expect(scene.publish(last, false, present)).toBe(true);
-  expect(scene.publish(last, false, present)).toBe(false);
-  expect(present).toHaveBeenCalledTimes(1);
+  expect(scene.publish(last)).toBe(true);
+  expect(scene.publish(last)).toBe(false);
   expect(scene.snapshot().displayed).toBe("C");
 });
 
-it("同标签交接只在发布后授权目标校尺；取消恢复来源，失权重试须重新确认", () => {
+it("同标签交接发布后允许目标输入排队；取消恢复来源，失权重试须重新确认", () => {
   const { window, scene, show } = setup("本机", "工作");
   let visible = "甲";
   scene.registerTabs(
@@ -86,20 +66,16 @@ it("同标签交接只在发布后授权目标校尺；取消恢复来源，失�
   expect(canceled.signal.aborted).toBe(true);
   expect(scene.inputMode("工作", "甲")).toBe("open");
   const selected = show("工作", "乙");
-  scene.publish(selected, false, () => {});
+  scene.publish(selected);
   expect(visible).toBe("乙");
   expect(scene.inputMode("工作", "乙")).toBe("queue");
-  expect(scene.canClaim("工作", "乙")).toBe(false);
-  scene.allowControl(selected);
   expect(scene.canClaim("工作", "乙")).toBe(true);
   expect(scene.canClaim("工作", "甲")).toBe(false);
   scene.fail(selected, "目标终端已失去输入权");
   scene.finish(selected);
   expect(scene.inputMode("工作", "乙")).toBe("blocked");
   const retry = show("工作", "乙");
-  expect(scene.snapshot().tryCache).toBe(false);
-  scene.publish(retry, false, () => {});
-  scene.allowControl(retry);
+  scene.publish(retry);
   scene.finish(retry);
   expect(scene.inputMode("工作", "乙")).toBe("open");
   expect(scene.inputMode("工作", "甲")).toBe("blocked");
@@ -126,7 +102,7 @@ it("目标队列按 UTF-8 字节与 64 项限流；取消不重放，新的订�
   expect(sent).toHaveLength(64);
 });
 
-it("整组表面贴图失败时窗口仍显示来源，打开结果为失败", async () => {
+it("目标画面准备失败时窗口仍显示来源，打开结果为失败", async () => {
   const window = new WindowSceneHandoff();
   const scene = new SpaceSwitch("本机");
   const source = {
@@ -141,11 +117,6 @@ it("整组表面贴图失败时窗口仍显示来源，打开结果为失败", a
   const opened = window.open({ resolve: () => target, navigate: async () => {} });
   scene.openWindow(window, window.snapshot().request!, target);
   const request = scene.snapshot().request!;
-  expect(() =>
-    scene.publish(request, false, () => {
-      throw new Error("画布不可用");
-    }),
-  ).toThrow("画布不可用");
   scene.fail(request, "无法显示目标");
   expect(await opened).toBe(false);
   expect(window.snapshot().displayed).toBe(source);
@@ -153,7 +124,7 @@ it("整组表面贴图失败时窗口仍显示来源，打开结果为失败", a
   expect(scene.inputMode("A")).toBe("open");
 });
 
-it("发布前重新解析到另一个窗格或已撤权时，不消费上一份表面", () => {
+it("发布前重新解析到另一个窗格或已撤权时，拒绝提交旧目标", () => {
   vi.stubGlobal("requestAnimationFrame", vi.fn());
   const { window, scene } = setup();
   const target = {
@@ -173,16 +144,14 @@ it("发布前重新解析到另一个窗格或已撤权时，不消费上一份�
     navigate: async () => {},
   });
   scene.openWindow(window, window.snapshot().request!, target);
-  const show = vi.fn();
   paneId = "乙";
-  expect(scene.publish(scene.snapshot().request!, true, show)).toBe(false);
+  expect(scene.publish(scene.snapshot().request!)).toBe(false);
   expect(window.snapshot().request?.target).toEqual({ ...target, paneId: "乙" });
   scene.openWindow(window, window.snapshot().request!, { ...target, paneId });
   paneId = "";
-  expect(scene.publish(scene.snapshot().request!, true, show)).toBe(false);
+  expect(scene.publish(scene.snapshot().request!)).toBe(false);
   expect(window.snapshot().phase).toBe("failed");
   expect(scene.snapshot().displayed).toBe("A");
-  expect(show).not.toHaveBeenCalled();
 });
 
 it("发布通知当场打开下一目标时，两次导航各自结算", async () => {

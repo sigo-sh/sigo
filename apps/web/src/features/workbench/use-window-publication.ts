@@ -1,17 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
-import { retainScene, takeSlotScene } from "./scene-cache.ts";
-import { prepareScene, publishCanvas, releaseSceneCanvas } from "./scene-canvas.ts";
 import { bindSceneInput } from "./scene-input.ts";
+import { nextPaint, prepareScene } from "./scene-readiness.ts";
 import { scenePrewarmSpent } from "./scene-resources.ts";
 import { sceneTiming } from "./scene-timing.ts";
 import { focusScene } from "./use-scene-publication.ts";
 import type { WindowSceneHandoff, WindowSceneRequest, WindowSceneTarget } from "./window-scene.ts";
 
-const paint = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-
-/** 同一组真实窗格从后台观察转为前台接管，接管的布局和尺寸回执全部到达才揭开冻结面。 */
+/** 在独立槽里准备目标，提交时直接显示它的实时画布。 */
 export function useWindowPublication(
   root: RefObject<HTMLDivElement | null>,
   scene: WindowSceneHandoff,
@@ -20,14 +17,6 @@ export function useWindowPublication(
   speculative?: WindowSceneTarget,
   quiet = true,
 ) {
-  const surface = useRef<HTMLCanvasElement | undefined>(undefined);
-  // 请求只拥有采样和输入。已展示的完整画面属于槽，直到下一次完整发布或该槽失去授权。
-  useLayoutEffect(() => {
-    return () => {
-      releaseSceneCanvas(surface.current);
-      surface.current = undefined;
-    };
-  }, [participant]);
   const key = speculative && JSON.stringify(speculative);
   const [settled, setSettled] = useState<string>();
   const [previous, setPrevious] = useState(key);
@@ -48,26 +37,16 @@ export function useWindowPublication(
     const timer = setTimeout(stop, 2500);
     async function prepare(slot: HTMLElement) {
       while (!signal.aborted) {
-        await paint();
+        await nextPaint();
         if (signal.aborted) return;
         const panel = slot.querySelector<HTMLElement>(
-          ".workspace-tree:not([hidden])[data-scene-key]",
+          ".workspace-tree:not([hidden])[data-scene-space]",
         );
-        const scope = panel?.dataset.sceneKey;
-        if (!panel || !scope) continue;
-        const frame = await prepareScene(
-          panel,
-          Number(panel.dataset.sceneExpected),
-          false,
-          signal,
-          true,
-        );
-        if (!frame) continue;
-        if (!signal.aborted && frame.valid() && retainScene(panel, frame, scope)) {
-          sceneTiming(panel, "prewarm-ready");
-          break;
-        }
-        releaseSceneCanvas(frame.buffer);
+        if (!panel) continue;
+        const ready = await prepareScene(panel, Number(panel.dataset.sceneExpected), false, signal);
+        if (!ready?.valid()) continue;
+        sceneTiming(panel, ready.kind === "ready" ? "prewarm-ready" : "prewarm-needs-resize");
+        break;
       }
     }
     void prepare(slot)
@@ -86,16 +65,11 @@ export function useWindowPublication(
     const ticket = request;
     const target = request.target;
     const slot = root.current;
-    const shell = slot?.closest(".workbench-shell");
-    if (!slot || !shell) return;
+    if (!slot) return;
     const recovering = scene.snapshot().phase === "published";
     const publication = slot.dataset.sceneRole === "target" ? "candidate" : "current";
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, request.signal]);
-    const clear = () => {
-      releaseSceneCanvas(surface.current);
-      surface.current = undefined;
-    };
     let timer: ReturnType<typeof setTimeout>;
     const arm = (message: string) => {
       clearTimeout(timer);
@@ -105,19 +79,20 @@ export function useWindowPublication(
     async function focusPublished(panel: HTMLElement) {
       const opener = document.activeElement;
       focusScene(panel);
-      await paint();
+      await nextPaint();
       if (
         !signal.aborted &&
         (document.activeElement === document.body || document.activeElement === opener)
       )
         focusScene(panel);
     }
-    async function run(slot: HTMLElement, shell: Element) {
-      let published = false;
+    async function run(slot: HTMLElement) {
+      let published = recovering;
+      let sizing = false;
       let first = true;
       while (!signal.aborted) {
         if (first) await Promise.resolve();
-        else await paint();
+        else await nextPaint();
         first = false;
         if (signal.aborted) return;
         if (!scene.revalidate(ticket)) return;
@@ -129,50 +104,53 @@ export function useWindowPublication(
           : slot.querySelector<HTMLElement>(".workbench-panes");
         if (!panel) continue;
         const expected = pane ? Number(panel.dataset.sceneExpected ?? 0) : 1;
-        const cached = !published && takeSlotScene(panel);
-        if (cached) {
-          for (const viewer of cached.authorities) bindSceneInput(viewer, ticket, scene);
-          surface.current = publishCanvas(cached.buffer, shell, target);
-          if (!recovering)
-            flushSync(() => scene.publish(ticket, publication, panel.dataset.sceneTab));
-          if (signal.aborted) return;
-          sceneTiming(panel, "prewarm-hit");
-          published = true;
-          arm("目标接管或尺寸确认超时，请重试。");
-          await focusPublished(panel);
+        const ready = await prepareScene(
+          panel,
+          expected,
+          (published && !recovering) || sizing,
+          signal,
+        );
+        if (!ready?.valid() || !scene.revalidate(ticket)) continue;
+        if (ready.kind === "resize") {
+          for (const viewer of ready.authorities) {
+            bindSceneInput(viewer, ticket, scene);
+            viewer.sizeForScene?.(ticket.signal);
+          }
+          sizing = true;
           continue;
         }
-        const prepared = await prepareScene(panel, expected, published, signal, !published);
-        if (!prepared) continue;
-        if (!scene.revalidate(ticket) || !prepared.valid()) {
-          releaseSceneCanvas(prepared.buffer);
+        if (recovering && !sizing) {
+          for (const viewer of ready.authorities) {
+            bindSceneInput(viewer, ticket, scene);
+            viewer.sizeForScene?.(ticket.signal);
+          }
+          sizing = true;
           continue;
         }
         if (published) {
-          // 新 backing 已画完且仍符合本端网格；跨过一帧让浏览器提交 Worker 图层再揭开。
-          await paint();
-          await paint();
-          releaseSceneCanvas(prepared.buffer);
-          if (signal.aborted || !prepared.valid()) continue;
           const displayed = scene.snapshot().displayed;
           if (displayed) await ticket.intent.navigate(displayed);
           if (signal.aborted) return;
-          clear();
-          for (const viewer of prepared.authorities) viewer.sceneInput?.commit();
+          for (const viewer of ready.authorities) viewer.sceneInput?.commit();
+          sceneTiming(panel, "interactive");
           scene.finish();
           return;
         }
-        for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, scene);
-        surface.current = publishCanvas(prepared.buffer, shell, target);
-        if (!recovering)
-          flushSync(() => scene.publish(ticket, publication, panel.dataset.sceneTab));
-        if (signal.aborted) return;
+        if (!(await ready.backingReady(sizing)) || !scene.revalidate(ticket)) continue;
+        if (!sizing) for (const viewer of ready.authorities) bindSceneInput(viewer, ticket, scene);
+        let accepted = false;
+        flushSync(() => {
+          accepted = scene.publish(ticket, publication, panel.dataset.sceneTab);
+        });
+        if (!accepted || signal.aborted) return;
+        sceneTiming(panel, "published");
+        sceneTiming(panel, "live");
         published = true;
         arm("目标接管或尺寸确认超时，请重试。");
         await focusPublished(panel);
       }
     }
-    void run(slot, shell).catch(() => {
+    void run(slot).catch(() => {
       if (!signal.aborted) scene.fail(request, "无法显示目标的完整画面，请重试。");
     });
     return () => {

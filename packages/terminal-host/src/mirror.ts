@@ -280,33 +280,6 @@ export class ScreenMirror {
     return lines.join("\n");
   }
 
-  /** 校尺前能否按原字号呈现完整内容。只允许超出目标窗格的是默认底色的空格。 */
-  contentFits(cols: number, rows: number): boolean {
-    if (this.#cursor.visible && (this.#cursor.x >= cols || this.#cursor.y >= rows)) return false;
-    if (
-      this.#placements.some(
-        (p) =>
-          p.col + (p.x + p.width) / this.#imageCell.width > cols ||
-          p.row + (p.y + p.height) / this.#imageCell.height > rows,
-      )
-    )
-      return false;
-    return this.#lines.every((line, y) => {
-      for (let x = y >= rows ? 0 : Math.max(0, cols - 1); x < line.length; x++) {
-        const cell = line[x]!;
-        if (y < rows && x + cell.width <= cols) continue;
-        if (
-          (cell.text !== "" && cell.text !== " ") ||
-          cell.attrs ||
-          cell.bg !== DEFAULT_COLOR ||
-          cell.link
-        )
-          return false;
-      }
-      return true;
-    });
-  }
-
   #rgb(color: number, fallback: number): number {
     if (color === DEFAULT_COLOR) return fallback;
     if (color >= RGB_COLOR) return color & 0xffffff;

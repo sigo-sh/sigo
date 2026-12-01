@@ -120,88 +120,55 @@ test("刷屏和不同分屏下整窗交接，重复窗格只按权威网格接�
   });
 });
 
-test("准备完成后改变窗口和 DPR，逐阶段核对整窗缓冲预算 @desktop", async () => {
+test("准备中改变窗口和 DPR，按新几何一次提交实时画布 @desktop", async () => {
   await withScene(async ({ page, out }) => {
     const session = await page.context().newCDPSession(page);
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 1100,
-      height: 760,
-      deviceScaleFactor: 1.25,
-      mobile: false,
-    });
-    await page.locator(row("BBBB")).click();
-    await waitScene(page, "BBBB");
-    // 缓冲已经完成，专门推迟交接屏障的 ready 送达。此间跳变几何，记录每张真正挂载的表面。
-    await page.evaluate(() => {
-      const start = document.startViewTransition.bind(document);
-      const published: number[][] = [];
-      const usage: ReturnType<ResourceProbe["scenePixelUsage"]>[] = [];
-      const host = Reflect.get(window, "sigoTerminalHost") as ResourceProbe;
-      const shell = document.querySelector(".workbench-shell")!;
-      const observer = new MutationObserver((records) => {
-        for (const record of records)
-          for (const node of record.addedNodes)
-            if (
-              node instanceof HTMLCanvasElement &&
-              node.classList.contains("workbench-scene-canvas")
-            ) {
-              usage.push(host.scenePixelUsage(shell));
-              published.push([
-                node.width,
-                node.height,
-                Math.round(innerWidth * devicePixelRatio),
-                Math.round(innerHeight * devicePixelRatio),
-              ]);
-            }
+    try {
+      await session.send("Emulation.setDeviceMetricsOverride", {
+        width: 1100,
+        height: 760,
+        deviceScaleFactor: 1.25,
+        mobile: false,
       });
-      observer.observe(document.body, { childList: true, subtree: true });
-      Reflect.set(window, "sizedSurfaces", published);
-      Reflect.set(window, "surfaceUsage", usage);
-      document.startViewTransition = (options) => {
-        document.startViewTransition = start;
-        const transition = start(options);
-        const ready = transition.ready.then(
-          () => new Promise<void>((resolve) => Reflect.set(window, "releaseResizeReady", resolve)),
+      await page.locator(row("BBBB")).click();
+      await waitScene(page, "BBBB");
+      await page.evaluate(() => Reflect.set(window, "holdResourceDraw", true));
+      await page.locator(row("AAAA")).click();
+      const staged = page.locator('[data-scene-space="AAAA"][data-preparing]');
+      await expect(staged).toHaveCount(1);
+      await expect
+        .poll(async () => (await sampleResources(page)).preparingPixels)
+        .toBeGreaterThan(0);
+      const preparing = await sampleResources(page);
+      await session.send("Emulation.setDeviceMetricsOverride", {
+        width: 1120,
+        height: 780,
+        deviceScaleFactor: 1.5,
+        mobile: false,
+      });
+      await expect(page.locator(row("BBBB"))).toHaveAttribute("aria-pressed", "true");
+      await page.evaluate(() => (Reflect.get(window, "releaseResourceDraw") as () => void)());
+      await waitScene(page, "AAAA");
+      const backings = await page
+        .locator(scope("AAAA") + " .terminal-viewport")
+        .evaluateAll((nodes) =>
+          nodes.flatMap((node) => {
+            const canvas = node.querySelector("canvas");
+            if (!canvas) return [];
+            const width = Number(canvas.dataset.backingWidth ?? canvas.width);
+            return [
+              { width, wanted: Math.round(parseFloat(canvas.style.width) * devicePixelRatio) },
+            ];
+          }),
         );
-        return new Proxy(transition, {
-          get(target, key) {
-            if (key === "ready") return ready;
-            const value = Reflect.get(target, key, target);
-            return typeof value === "function" ? value.bind(target) : value;
-          },
-        });
-      };
-    });
-    await page.locator(row("AAAA")).click();
-    await expect
-      .poll(() => page.evaluate(() => typeof Reflect.get(window, "releaseResizeReady")))
-      .toBe("function");
-    const preparedUsage = await sampleResources(page);
-    expect(preparedUsage.bufferPixels).toBeGreaterThan(0);
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 1120,
-      height: 780,
-      deviceScaleFactor: 1.5,
-      mobile: false,
-    });
-    await page.evaluate(() => (Reflect.get(window, "releaseResizeReady") as () => void)());
-    await waitScene(page, "AAAA");
-    const surfaces = await page.evaluate(() => Reflect.get(window, "sizedSurfaces") as number[][]);
-    expect(surfaces.length).toBeGreaterThan(0);
-    for (const [width, height, expectedWidth, expectedHeight] of surfaces)
-      expect([width, height]).toEqual([expectedWidth, expectedHeight]);
-    writeFileSync(join(out, "dpr-during-ready.json"), JSON.stringify(surfaces));
-    const releasedUsage = await sampleResources(page);
-    expect(releasedUsage.bufferPixels + releasedUsage.surfacePixels).toBe(0);
-    writeFileSync(
-      join(out, "phase-usage.json"),
-      JSON.stringify({
-        prepared: preparedUsage,
-        surfaces: await page.evaluate(() => Reflect.get(window, "surfaceUsage")),
-        released: releasedUsage,
-      }),
-    );
-    await session.detach();
+      expect(backings.length).toBeGreaterThan(0);
+      for (const { width, wanted } of backings) expect(width).toBe(wanted);
+      const released = await sampleResources(page);
+      expect(released.preparingPixels).toBe(0);
+      writeFileSync(join(out, "新几何.json"), JSON.stringify({ preparing, backings, released }));
+    } finally {
+      await session.detach();
+    }
   });
 });
 
@@ -231,8 +198,6 @@ interface ResourceProbe {
     visiblePixels: number;
     preparingPixels: number;
     retainedPixels: number;
-    surfacePixels: number;
-    bufferPixels: number;
   };
 }
 
@@ -368,9 +333,8 @@ test("保留视图的选区、链接和滚动仍可用，连续取消释放缓�
         await snapshots;
       });
     await waitScene(page, "AAAA");
-    await expect.poll(async () => (await sampleResources(page)).bufferPixels).toBe(0);
+    await expect.poll(async () => (await sampleResources(page)).preparingPixels).toBe(0);
     const after = await sampleResources(page);
-    expect(after.surfacePixels).toBe(0);
     expect(after.preparingPixels).toBe(0);
     expect(after.activeSubscriptions).toBe(idle.activeSubscriptions);
     expect(after.subscriptions).toBe(idle.subscriptions);

@@ -86,7 +86,7 @@ async function measureSwitch(page: Page, { name, probePrefix }: (typeof tabsUnde
   }, probePrefix);
   const published = await ready;
   // 两次独立热返之间等前一次真实接管完成；耗时和帧数只计本次点击到目标可见。
-  await expect(page.locator(".workbench-scene-canvas"))
+  await expect(page.locator("[data-scene-handoff], [data-scene-sizing]"))
     .toHaveCount(0)
     .catch(async (error: unknown) => {
       // finally 会关闭环境，届时 Playwright 的错误快照已无法区分真实失权与测试退出。

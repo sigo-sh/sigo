@@ -9,7 +9,7 @@ import { launchDesktop } from "./desktop-fixture.ts";
 import { fourPaneSpace } from "./four-pane-scene.ts";
 import { watchSwitch, type Stamp } from "./space-switch-timing.ts";
 
-test("已准备的 Space 首次切入完成校尺，从不同来源返回时复用画面 @desktop", async () => {
+test("已准备的 Space 首次切入完成校尺，往返时复用观察状态 @desktop", async () => {
   test.skip(
     !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
     "需要真实隔离 core 和 Electron",
@@ -51,18 +51,13 @@ test("已准备的 Space 首次切入完成校尺，从不同来源返回时复�
     await expect(page.locator("[data-warming], [data-scene-prewarm]")).toHaveCount(0, {
       timeout: 20_000,
     });
-    await expect(page.locator(".workspace-tree[hidden][data-scene-ready]")).toHaveCount(2);
+    await expect(page.locator(".workspace-tree[hidden] .terminal-viewport canvas")).toHaveCount(0);
     expect((await probes()).slice(4).map(({ grid, keys }) => [grid, keys])).toEqual(
       before.slice(4).map(({ grid, keys }) => [grid, keys]),
     );
 
     const traces = [];
-    for (const [id, cached] of [
-      ["BBBB", true],
-      ["AAAA", true],
-      ["CCCC", true],
-      ["BBBB", true],
-    ] as const) {
+    for (const id of ["BBBB", "AAAA", "CCCC", "BBBB"]) {
       await page.evaluate(() => {
         (Reflect.get(window, "switchStamps") as Stamp[]).length = 0;
       });
@@ -82,10 +77,7 @@ test("已准备的 Space 首次切入完成校尺，从不同来源返回时复�
       const published = stamps.find((stamp) => stamp.phase === "published");
       const interactive = stamps.find((stamp) => stamp.phase === "interactive");
       if (!click?.trusted || !published || !interactive) throw new Error("缺少真实点击或交接时间");
-      expect(published).toMatchObject({ target: id, cached });
-      if (cached && (!process.env.CI || process.env.SIGO_TEST_PERF === "1")) {
-        expect(published.at - click.at).toBeLessThanOrEqual(50);
-      }
+      expect(published).toMatchObject({ target: id });
       await expect(
         page.locator(".workspace-tree:not([hidden]) .terminal-viewport canvas"),
       ).toHaveCount(4);

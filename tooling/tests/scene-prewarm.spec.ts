@@ -14,7 +14,6 @@ const stampSchema = z.object({
   phase: z.string(),
   at: z.number(),
   tabId: z.string().optional(),
-  cached: z.boolean().optional(),
   duration: z.number().optional(),
 });
 const fixtures = [
@@ -45,7 +44,7 @@ function watchTabs() {
 const stampsOf = async (page: Page) =>
   z.array(stampSchema).parse(await page.evaluate(() => Reflect.get(window, "prewarmStamps")));
 
-async function clickTab(page: Page, name: string, cached: boolean, pointer = false) {
+async function clickTab(page: Page, name: string, pointer = false) {
   const before = (await stampsOf(page)).length;
   const tab = page.getByRole("tab", {
     name: name === "BBBB" ? "BBBB-wide-tab" : name + "-tab",
@@ -53,9 +52,22 @@ async function clickTab(page: Page, name: string, cached: boolean, pointer = fal
   });
   if (pointer) await tab.click({ timeout: 5_000 });
   else await tab.press("Enter");
-  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(tab)
+    .toHaveAttribute("aria-selected", "true", { timeout: 15_000 })
+    .catch(async (error: unknown) => {
+      console.info(
+        name,
+        (await stampsOf(page)).slice(before),
+        await page.getByRole("alert").allTextContents(),
+      );
+      throw error;
+    });
   await expect
-    .poll(async () => (await stampsOf(page)).slice(before).some((s) => s.phase === "interactive"))
+    .poll(async () =>
+      (await stampsOf(page))
+        .slice(before)
+        .some((s) => s.phase === "interactive" && s.tabId === name + "-tab"),
+    )
     .toBe(true);
   const trace = (await stampsOf(page)).slice(before);
   const phase = (id: string) => {
@@ -67,7 +79,6 @@ async function clickTab(page: Page, name: string, cached: boolean, pointer = fal
   };
   const click = phase("click").at;
   expect(trace.filter((s) => s.phase === "published")).toHaveLength(1);
-  expect(phase("published").cached, JSON.stringify({ name, trace })).toBe(cached);
   return {
     name,
     click,
@@ -135,7 +146,8 @@ test("本机预热保留混合布局标签，校尺后首次发布完整画面 @
     try {
       await expect
         .poll(
-          async () => (await stampsOf(page)).filter((s) => s.phase === "prewarm-ready").length,
+          async () =>
+            (await stampsOf(page)).filter((s) => s.phase === "prewarm-needs-resize").length,
           {
             timeout: 20_000,
           },
@@ -149,16 +161,11 @@ test("本机预热保留混合布局标签，校尺后首次发布完整画面 @
           errored: [...panel.querySelectorAll("[role=alert]")].map((e) => e.textContent),
         })),
       );
-      console.info(
-        "预热状态",
-        debug,
-        (await stampsOf(page)).filter((s) => s.phase !== "scene-copy-empty"),
-      );
+      console.info("预热状态", debug, await stampsOf(page));
       throw error;
     }
     await expect(page.locator(".workspace-tree[data-scene-prewarm]")).toHaveCount(0);
     await expect(page.locator(".workspace-tree[hidden]")).toHaveCount(5);
-    await expect(page.locator(".workspace-tree[hidden][data-scene-ready]")).toHaveCount(5);
     await expect(page.locator(".workspace-tree[hidden] .terminal-viewport canvas")).toHaveCount(0);
     const warmed = await stampsOf(page);
     await page.getByRole("tab").evaluateAll((tabs) => {
@@ -207,7 +214,7 @@ test("本机预热保留混合布局标签，校尺后首次发布完整画面 @
     let firstFrames: { png: Buffer; time: number }[] = [];
     let firstTargetFrame: Buffer | undefined;
     for (const [name, count] of fixtures.slice(1)) {
-      first.push(await clickTab(page, name, true, name === "BBBB"));
+      first.push(await clickTab(page, name, name === "BBBB"));
       if (name === "BBBB") {
         await expect(
           page.locator('.workspace-tree:not([hidden]) [data-slot="pane-card"]').nth(1),
@@ -260,8 +267,7 @@ test("本机预热保留混合布局标签，校尺后首次发布完整画面 @
       window.setContentSize(width! - 24, height!);
     });
     await expect.poll(() => page.evaluate(() => innerWidth)).not.toBe(width);
-    await expect(page.locator('[data-scene-tab="BBBB-tab"][data-scene-ready]')).toHaveCount(0);
-    const recovered = await clickTab(page, "BBBB", false);
+    const recovered = await clickTab(page, "BBBB");
 
     // 真正超出后台窗格上限：复用同一批探针的地址，仅扩展后台布局。
     const extra = Array.from({ length: 25 }, (_, index) => {
@@ -285,15 +291,18 @@ test("本机预热保留混合布局标签，校尺后首次发布完整画面 @
     await expect(page.locator("[data-warming]")).toHaveCount(0, { timeout: 20_000 });
     await expect(page.locator('.workspace-tree[data-scene-tab="余0-tab"][hidden]')).toHaveCount(1);
     await expect(page.locator('.workspace-tree[data-scene-tab="余24-tab"]')).toHaveCount(0);
-    const budgetRecovery = await clickTab(page, "余24", false);
+    const budgetRecovery = await clickTab(page, "余24");
 
     // 保留默认开关，冻结空闲任务以复现启动后尚未来得及准备的点击。
     await page.addInitScript(() => {
       window.requestIdleCallback = () => 0;
     });
     await page.reload();
-    await expect(page.locator(".workspace-tree[hidden][data-scene-ready]")).toHaveCount(0);
-    const startupRecovery = await clickTab(page, "BBBB", false);
+    await expect(
+      page.locator('.workspace-tree[data-scene-tab="余24-tab"]:not([hidden])'),
+    ).toHaveCount(1);
+    await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
+    const startupRecovery = await clickTab(page, "BBBB");
     const published = summarize(first.map((sample) => sample.published));
     writeFileSync(
       testInfo.outputPath("首次发布与冷恢复.json"),

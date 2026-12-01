@@ -9,8 +9,7 @@ import {
   type RefObject,
 } from "react";
 
-import { retainDisplayedScene } from "./scene-cache.ts";
-import { foregroundSceneReady, sceneViewports } from "./scene-panes.ts";
+import { foregroundSceneReady } from "./scene-panes.ts";
 import {
   PANE_STATE_BYTES,
   planSceneResources,
@@ -166,8 +165,6 @@ export function planRetainedTabs({
       limit: scene.limit ?? sceneWindowLimit,
       visible: cost(current),
       preparing: cost(target),
-      windowPixels: scene.windowPixels,
-      switching: scene.switching,
     });
   if (target && reserve?.fits)
     panels.push({ ...target, visible: false, warm: false, retainCanvas: true });
@@ -257,13 +254,13 @@ export function useRetainedTabs(
   limits: RetainedTabLimits,
   suspended: boolean,
   scene?: SceneRetention,
-  cacheEnabled = false,
+  prewarmEnabled = false,
 ) {
   const selected = space && tab ? { spaceId: space.id, tabId: tab.id } : undefined;
   const [retention] = useState(readRetention);
   // 保留 SIGO-174 的实验组给现有性能对照用例。
   const prototype = retention === "prewarm" && limits === retainedTabLimits.local;
-  const prewarm = retention !== "recent" && cacheEnabled ? limits.prewarm : undefined;
+  const prewarm = retention !== "recent" && prewarmEnabled ? limits.prewarm : undefined;
   const backgroundLimits = prototype ? { panes: 48, bytes: 256 * 1024 * 1024 } : prewarm;
   const [history, setHistory] = useState<{ current: TabKey | undefined; recent: TabKey[] }>({
     current: selected,
@@ -276,7 +273,7 @@ export function useRetainedTabs(
         scene?.prewarm?.scope,
         scene?.layoutVersion,
         scene?.windowPixels,
-        cacheEnabled,
+        prewarmEnabled,
       ]);
   const [progress, setProgress] = useState<{
     scope: string;
@@ -382,10 +379,7 @@ export function useRetainedTabs(
     (!next || !sameTab(next, priority)) &&
     plan.panels.find(
       (panel) =>
-        panel.warm &&
-        panel.retainCanvas &&
-        pending?.spaceId === panel.space.id &&
-        pending.tabId === panel.tab.id,
+        panel.warm && pending?.spaceId === panel.space.id && pending.tabId === panel.tab.id,
     );
   const isWarmingPanel = Boolean(warmPanel);
   const hasNext = Boolean(next);
@@ -433,17 +427,7 @@ export function useRetainedTabs(
               timer = setTimeout(schedule, 100);
               return;
             }
-            timer = setTimeout(() => {
-              whenQuiet(() => {
-                const sampling = AbortSignal.any([signal, AbortSignal.timeout(150)]);
-                void retainDisplayedScene(
-                  foreground,
-                  sceneViewports(foreground).length,
-                  sceneScope,
-                  sampling,
-                ).then(() => whenQuiet(admitNext));
-              });
-            }, 250);
+            timer = setTimeout(() => whenQuiet(admitNext), 250);
           });
       });
     };
@@ -501,7 +485,6 @@ export function useRetainedTabs(
     pageVisible,
     /** 预热模式下后台标签不按时间回收。 */
     duration: prototype ? undefined : limits.duration,
-    releaseWarmPanes: !prototype,
     warming,
     warmTab: warmPanel ? pending : undefined,
     settleWarmTab,

@@ -8,7 +8,6 @@ import type {
 /** 每个本机工作台一份。票据对象的身份贯穿准备、发布、接管和回收。 */
 export interface SceneRequest {
   readonly window: { scene: WindowSceneHandoff; ticket: WindowSceneRequest };
-  readonly scope: string;
   readonly tabId: string | undefined;
   readonly generation: number;
   readonly from: string;
@@ -18,11 +17,9 @@ export interface SceneRequest {
 }
 
 interface SwitchState {
-  readonly tryCache?: boolean;
-  readonly presentingPrewarm?: boolean;
   readonly displayed?: string;
   readonly request?: SceneRequest;
-  readonly phase: "idle" | "preparing" | "presenting" | "published" | "failed";
+  readonly phase: "idle" | "preparing" | "published" | "failed";
   readonly displayedReady: boolean;
 }
 
@@ -38,10 +35,10 @@ export class SpaceSwitch {
 
   #showTab: ((space: string, tabId: string | undefined) => void) | undefined;
 
-  readonly cacheEnabled: boolean;
+  readonly prewarmEnabled: boolean;
 
-  constructor(scope = "", cacheEnabled = false) {
-    this.cacheEnabled = cacheEnabled;
+  constructor(scope = "", prewarmEnabled = false) {
+    this.prewarmEnabled = prewarmEnabled;
     this.scope = scope;
   }
 
@@ -66,7 +63,7 @@ export class SpaceSwitch {
   inputMode(space: string, tabId?: string) {
     const { displayed, phase, displayedReady, request } = this.#state;
     if (space !== displayed || phase === "preparing") return "blocked";
-    if (phase === "presenting" || phase === "published")
+    if (phase === "published")
       return tabId === undefined || tabId === request?.tabId ? "queue" : "blocked";
     if (tabId !== undefined && tabId !== this.#tabFor(space)) return "blocked";
     return displayedReady ? "open" : "blocked";
@@ -86,7 +83,6 @@ export class SpaceSwitch {
     this.#controller = new AbortController();
     const request: SceneRequest = {
       window: { scene, ticket },
-      scope: this.scope,
       tabId,
       fromTabId: this.#tabFor(from),
       from,
@@ -106,7 +102,6 @@ export class SpaceSwitch {
       displayedReady: this.#state.displayedReady,
       request,
       phase: "preparing",
-      tryCache: this.cacheEnabled && (from !== request.target || request.fromTabId !== tabId),
     });
   }
 
@@ -123,32 +118,21 @@ export class SpaceSwitch {
     for (const listener of this.#listeners) listener();
   }
 
-  prepare(request: SceneRequest) {
-    if (this.isCurrent(request) && this.#state.phase === "preparing" && this.#state.tryCache)
-      this.#set({ ...this.#state, tryCache: false });
-  }
-
-  publish(request: SceneRequest, presentingPrewarm: boolean, show: () => void) {
+  publish(request: SceneRequest) {
     if (!this.isCurrent(request) || this.#state.phase !== "preparing") return false;
     const { scene, ticket } = request.window;
     if (!scene.revalidate(ticket)) return false;
-    show();
     if (!scene.publish(ticket, "retained", request.tabId) || !this.isCurrent(request)) return false;
     this.#showTab?.(request.target, request.tabId);
     this.#set({
       displayed: request.target,
       displayedReady: false,
       request,
-      phase: "presenting",
-      ...(presentingPrewarm && { presentingPrewarm }),
+      phase: "published",
     });
     return true;
   }
 
-  allowControl(request: SceneRequest) {
-    if (this.isCurrent(request) && this.#state.phase === "presenting")
-      this.#set({ ...this.#state, phase: "published" });
-  }
   finish(request: SceneRequest) {
     if (!this.isCurrent(request) || this.#state.phase !== "published") return;
     this.#controller?.abort();
@@ -169,17 +153,10 @@ export class SpaceSwitch {
   }
 }
 
-export function spaceSwitchMode() {
-  if (typeof document.startViewTransition !== "function") return undefined;
+export function spacePrewarmEnabled() {
   try {
-    const mode = localStorage.getItem("sigo:debug:space-switch");
-    if (mode === null) return "canvas-hot";
-    return mode === "canvas" || mode === "canvas-hot" ? mode : undefined;
+    return localStorage.getItem("sigo:debug:space-switch") !== "canvas";
   } catch {
-    return "canvas-hot";
+    return true;
   }
-}
-
-export function spaceSwitchEnabled() {
-  return !!spaceSwitchMode();
 }

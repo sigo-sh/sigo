@@ -10,9 +10,9 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use sigo_ghostty_vt::{
-    ClipboardTarget, Cursor, Geometry, GestureAction, GestureInput, KeyEncoder, KeyInput,
-    MouseEncoder, MouseInput, Placement, ScreenPoint, Search, Selected, SelectionGesture,
-    TRACKED_MODES, Terminal,
+    Capture, ClipboardTarget, Color, Cursor, Geometry, GestureAction, GestureInput, KeyEncoder,
+    KeyInput, MouseEncoder, MouseInput, Placement, ScreenPoint, Search, Selected, SelectionGesture,
+    TRACKED_MODES, Terminal, attr,
 };
 
 use crate::frame::{
@@ -51,6 +51,10 @@ pub struct Differ {
     snapshot: bool,
     /// 下一次出帧先发尺寸帧。
     size_changed: bool,
+    /// 每行若只有平坦底色则记录该颜色，否则为 None。
+    row_backgrounds: Vec<Option<Color>>,
+    published_content: bool,
+    holding_empty_resize: bool,
     cursor: Option<Cursor>,
     modes: u32,
     title: String,
@@ -135,6 +139,9 @@ impl Differ {
             rows,
             snapshot: true,
             size_changed: true,
+            row_backgrounds: vec![Some(Color::Default); usize::from(rows)],
+            published_content: false,
+            holding_empty_resize: false,
             cursor: None,
             modes: 0,
             title: String::new(),
@@ -325,10 +332,10 @@ impl Differ {
     }
 
     /// core 的网格变了：先改尺寸，之后的重画按新尺寸解析；下一帧发尺寸帧加整屏快照，历史重来（重排过）。
-    pub fn resize(&mut self, cols: u16, rows: u16) {
+    pub fn resize(&mut self, cols: u16, rows: u16) -> bool {
         let (cols, rows) = (cols.max(1), rows.max(1));
         if (cols, rows) == (self.cols, self.rows) {
-            return;
+            return false;
         }
         self.terminal.resize(cols, rows);
         self.cols = cols;
@@ -336,6 +343,7 @@ impl Differ {
         self.snapshot = true;
         self.size_changed = true;
         self.scrollback.reset = true;
+        true
     }
 
     /// 下一批发整屏快照与历史重来（恢复订阅、core 重画、渲染端要求重同步）。
@@ -363,6 +371,30 @@ impl Differ {
         self.terminal.held()
     }
 
+    pub fn holding_empty_resize(&self) -> bool {
+        self.holding_empty_resize
+    }
+
+    fn has_content(&mut self, capture: &Capture, placements: &[Placement]) -> bool {
+        self.row_backgrounds
+            .resize(usize::from(capture.rows), Some(Color::Default));
+        for (row, cells) in &capture.lines {
+            let background = cells.first().map_or(Color::Default, |cell| cell.bg);
+            self.row_backgrounds[usize::from(*row)] = cells
+                .iter()
+                .all(|cell| {
+                    cell.bg == background
+                        && cell.text.trim().is_empty()
+                        && cell.attrs & (attr::INVERSE | attr::UNDERLINE | attr::STRIKETHROUGH) == 0
+                })
+                .then_some(background);
+        }
+        !placements.is_empty()
+            || self.row_backgrounds.first().is_some_and(|background| {
+                background.is_none() || self.row_backgrounds.iter().any(|row| row != background)
+            })
+    }
+
     fn modes(&self) -> u32 {
         let mut modes = 0;
         for (bit, mode) in TRACKED_MODES.iter().enumerate() {
@@ -378,7 +410,7 @@ impl Differ {
 
     /// 取出自上次以来的帧，快照同步先交付尺寸、完整屏幕及图片，再送历史；平时的历史追加仍先于对应屏幕增量。
     /// 都可能没有。同步输出期间返回空（暂停太久时先强制放开）。
-    pub fn frames(&mut self) -> Vec<Vec<u8>> {
+    pub fn frames(&mut self, preserve_during_resize: bool) -> Vec<Vec<u8>> {
         if let Some(started) = self.terminal.hold_started()
             && started.elapsed() >= MAX_HOLD
         {
@@ -387,15 +419,28 @@ impl Differ {
         if self.terminal.held() {
             return Vec::new();
         }
+        let snapshot = self.snapshot;
+        // 保留过空白帧时，VT 已清掉脏标记；重新读整屏才能补齐渲染端尚未看到的行。
+        let capture = self.terminal.capture(snapshot || self.holding_empty_resize);
+        let placements = if self.extras {
+            self.terminal.images().placements
+        } else {
+            Vec::new()
+        };
+        let has_content = self.has_content(&capture, &placements);
+        self.holding_empty_resize =
+            preserve_during_resize && self.published_content && !has_content;
+        if self.holding_empty_resize {
+            return Vec::new();
+        }
+        self.published_content = has_content;
         let mut frames = Vec::new();
         if self.size_changed {
             frames.push(encode_size(self.cols, self.rows));
             self.size_changed = false;
         }
-        let snapshot = self.snapshot;
         self.snapshot = false;
-        // 先读屏幕：主 render_state 吸收脏标记之后才能读历史（见 ghostty-vt history.rs）。
-        let capture = self.terminal.capture(snapshot);
+        // 主 render_state 吸收脏标记之后才能读历史（见 ghostty-vt history.rs）。
         let primary = !self.terminal.alternate_screen();
         if primary
             && !snapshot
@@ -428,7 +473,7 @@ impl Differ {
             if snapshot {
                 self.placements = None;
             }
-            self.image_frames(&mut frames);
+            self.image_frames(placements, &mut frames);
             for write in self.terminal.take_clipboard() {
                 let target = match write.target {
                     ClipboardTarget::Standard => 0,
@@ -522,9 +567,8 @@ impl Differ {
     }
 
     /// 放置变了（传图、删图、滚动、换格子像素）时：先发渲染端还没有的图片，再发整份放置。
-    fn image_frames(&mut self, frames: &mut Vec<Vec<u8>>) {
-        let images = self.terminal.images();
-        let current = (self.cell, images.placements);
+    fn image_frames(&mut self, placements: Vec<Placement>, frames: &mut Vec<Vec<u8>>) {
+        let current = (self.cell, placements);
         if self.placements.as_ref() == Some(&current) {
             return;
         }

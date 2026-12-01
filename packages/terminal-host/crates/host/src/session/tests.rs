@@ -34,6 +34,10 @@ impl Harness {
         self.now
     }
 
+    fn write(&mut self, bytes: &[u8]) {
+        self.session.write(bytes, self.now);
+    }
+
     /// 取出这段时间送出的帧类型。
     fn take(&mut self) -> Vec<u8> {
         self.sent
@@ -49,7 +53,7 @@ impl Harness {
 #[test]
 fn paced_sessions_emit_at_most_one_batch_per_ready() {
     let mut h = Harness::new(true);
-    h.session.write(b"hello");
+    h.write(b"hello");
     let now = h.later(1);
     h.session.tick(now);
     assert_eq!(h.take(), Vec::<u8>::new(), "首批前要等一个合并间隔");
@@ -58,7 +62,7 @@ fn paced_sessions_emit_at_most_one_batch_per_ready() {
     assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
 
     for n in 0..100 {
-        h.session.write(format!("{n}\r\n").as_bytes());
+        h.write(format!("{n}\r\n").as_bytes());
         let now = h.later(10);
         h.session.tick(now);
     }
@@ -83,11 +87,11 @@ fn paced_sessions_emit_at_most_one_batch_per_ready() {
 #[test]
 fn unpaced_sessions_emit_on_the_frame_interval() {
     let mut h = Harness::new(false);
-    h.session.write(b"a");
+    h.write(b"a");
     let now = h.later(10);
     h.session.tick(now);
     assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
-    h.session.write(b"b");
+    h.write(b"b");
     let now = h.later(2);
     h.session.tick(now);
     assert_eq!(h.take(), Vec::<u8>::new());
@@ -104,7 +108,7 @@ fn paused_sessions_keep_state_and_resume_with_a_snapshot() {
     h.session.tick(now);
     h.take();
     h.session.pause();
-    h.session.write(b"while hidden\r\n");
+    h.write(b"while hidden\r\n");
     let now = h.later(1);
     h.session.ready(now);
     let now = h.later(20);
@@ -115,7 +119,7 @@ fn paused_sessions_keep_state_and_resume_with_a_snapshot() {
     assert_eq!(h.take(), [SNAPSHOT, HISTORY]);
 }
 
-/// RESIZE 之后等 core 的重画再出帧（最多 100ms），尺寸帧与快照一起出。
+/// core 重放旧屏后仍等程序重绘。多个 DATA 包在第一张新网格快照里合并。
 #[test]
 fn resize_waits_for_the_repaint() {
     let mut h = Harness::new(false);
@@ -127,16 +131,89 @@ fn resize_waits_for_the_repaint() {
     let now = h.later(20);
     h.session.tick(now);
     assert_eq!(h.take(), Vec::<u8>::new(), "重画没到不出帧");
-    h.session.write(b"\x18\x1b[H\x1b[2Jrepainted");
+    h.write(b"\x18\x1b[H\x1b[2Jold");
+    let now = h.later(140);
+    h.session.tick(now);
+    assert!(h.take().is_empty(), "core 重放仍是旧布局");
+    h.write(b"\x1b[H\x1b[2Jredraw");
     let now = h.later(10);
+    h.session.tick(now);
+    assert!(h.take().is_empty(), "继续合并分批重绘");
+    h.write(b" complete");
+    let now = h.later(16);
     h.session.tick(now);
     assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
 
     let now = h.later(1);
     h.session.resize(30, 5, now);
-    let now = h.later(150);
+    h.write(b"\x18\x1b[H\x1b[2Jold");
+    let now = h.later(200);
     h.session.tick(now);
     assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY], "超时后按现状出帧");
+}
+
+#[test]
+fn keeps_the_previous_screen_during_a_split_resize_redraw() {
+    let mut h = Harness::new(true);
+    h.write(b"before");
+    let now = h.later(10);
+    h.session.tick(now);
+    assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
+
+    let resized = h.later(10);
+    h.session.resize(20, 5, resized);
+    h.write(b"\x18\x1b[H\x1b[48;2;12;34;56m\x1b[2J");
+    let now = h.later(10);
+    h.session.ready(now);
+    assert!(h.take().is_empty(), "清屏和重绘之间保留旧画面");
+
+    h.write(b"after");
+    let now = h.later(140);
+    h.session.tick(now);
+    assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
+}
+
+#[test]
+fn an_empty_resize_screen_is_published_by_the_deadline() {
+    let mut h = Harness::new(true);
+    h.write(b"before");
+    let now = h.later(10);
+    h.session.tick(now);
+    h.take();
+
+    let resized = h.later(10);
+    h.session.resize(20, 5, resized);
+    h.write(b"\x18\x1b[H\x1b[2J");
+    h.write(b"reflowed");
+    let now = h.later(16);
+    h.session.ready(now);
+    assert_eq!(
+        h.take(),
+        [SIZE, SNAPSHOT, HISTORY],
+        "程序完成一批重绘后发布尺寸帧"
+    );
+
+    h.write(b"\x1b[H\x1b[2J");
+    let now = h.later(10);
+    h.session.ready(now);
+    assert!(h.take().is_empty(), "core 的重排先于程序清屏也能保留画面");
+    assert_eq!(
+        h.session.next_deadline(now),
+        Some(Duration::from_millis(174))
+    );
+
+    let now = h.later(174);
+    h.session.tick(now);
+    assert_eq!(h.take(), [DELTA], "没有后续重绘时显示真实空屏");
+
+    h.write(b"normal");
+    let now = h.later(10);
+    h.session.ready(now);
+    assert_eq!(h.take(), [DELTA]);
+    h.write(b"\x1b[H\x1b[2J");
+    let now = h.later(10);
+    h.session.ready(now);
+    assert_eq!(h.take(), [DELTA], "日常清屏照常出帧");
 }
 
 /// 以 CAN 开头的 DATA 是 core 的重画：下一批是整屏快照（镜像整体替换）。
@@ -146,7 +223,7 @@ fn a_repaint_replaces_the_mirror_with_a_snapshot() {
     let now = h.later(10);
     h.session.tick(now);
     h.take();
-    h.session.write(b"\x18\x1b[H\x1b[2Jfresh");
+    h.write(b"\x18\x1b[H\x1b[2Jfresh");
     let now = h.later(10);
     h.session.tick(now);
     assert_eq!(h.take(), [SNAPSHOT, HISTORY]);
@@ -159,10 +236,10 @@ fn finishing_flushes_the_last_batch_once() {
     let now = h.later(10);
     h.session.tick(now);
     h.take();
-    h.session.write(b"bye");
+    h.write(b"bye");
     h.session.finish();
     assert_eq!(h.take(), [DELTA]);
-    h.session.write(b"more");
+    h.write(b"more");
     let now = h.later(10);
     h.session.ready(now);
     assert_eq!(h.take(), Vec::<u8>::new());
@@ -177,7 +254,7 @@ fn a_flood_produces_bounded_batches() {
     h.take();
     let line = "x".repeat(10);
     let flood: String = (0..5_000).map(|_| format!("{line}\r\n")).collect();
-    h.session.write(flood.as_bytes());
+    h.write(flood.as_bytes());
     let now = h.later(1);
     h.session.ready(now);
     assert_eq!(h.take(), [HISTORY, DELTA]);
@@ -207,7 +284,7 @@ fn keys_are_encoded_with_the_current_terminal_modes() {
         harness.session.encode_key(&up).as_deref(),
         Some(&b"\x1b[A"[..])
     );
-    harness.session.write(b"\x1b[?1h");
+    harness.write(b"\x1b[?1h");
     assert_eq!(
         harness.session.encode_key(&up).as_deref(),
         Some(&b"\x1bOA"[..])
@@ -232,7 +309,7 @@ fn mouse_is_encoded_with_the_current_tracking_mode() {
         harness.session.encode_mouse(&click).as_deref(),
         Some(&b""[..])
     );
-    harness.session.write(b"\x1b[?1000h\x1b[?1006h");
+    harness.write(b"\x1b[?1000h\x1b[?1006h");
     assert_eq!(
         harness.session.encode_mouse(&click).as_deref(),
         Some(&b"\x1b[<0;3;2M"[..])

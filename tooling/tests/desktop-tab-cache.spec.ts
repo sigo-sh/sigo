@@ -11,11 +11,10 @@ import { fourPaneSpace } from "./four-pane-scene.ts";
 const stampSchema = z.object({
   phase: z.string(),
   at: z.number(),
-  cached: z.boolean().optional(),
   tabId: z.string().optional(),
 });
 
-test("已预热的三个标签改变切换顺序仍直接复用完整表面 @desktop", async () => {
+test("三个已访问的标签改变切换顺序仍复用各自的实时画布 @desktop", async () => {
   const testInfo = test.info();
   test.skip(
     !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
@@ -68,8 +67,7 @@ test("已预热的三个标签改变切换顺序仍直接复用完整表面 @des
     await expect(page.locator(".workspace-tree:not([hidden]) canvas")).toHaveCount(4);
     await page.evaluate(() => document.fonts.ready);
     expect(await page.evaluate(() => localStorage.getItem("sigo:debug:space-switch"))).toBeNull();
-    const records: { target: string; cached: boolean; published: number; interactive: number }[] =
-      [];
+    const records: { target: string; published: number; interactive: number }[] = [];
     const traces: unknown[] = [];
     // 只清空同一数组，保留已预热的工作台与真实订阅。
     for (const [index, name] of [
@@ -91,7 +89,17 @@ test("已预热的三个标签改变切换顺序仍直接复用完整表面 @des
       const tab = page.getByRole("tab", { name: label, exact: true });
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");
-      await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+      await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
+      const canvases = page.locator(
+        `.workspace-tree[data-scene-tab="${name}-tab"] .terminal-canvas-host canvas`,
+      );
+      await expect(canvases).toHaveCount(4);
+      if (index < 3)
+        await canvases.evaluateAll((nodes) => {
+          for (const node of nodes) node.setAttribute("data-test-retained-live-canvas", "");
+        });
+      else
+        await expect(canvases.and(page.locator("[data-test-retained-live-canvas]"))).toHaveCount(4);
       const raw: unknown = await page.evaluate(() => Reflect.get(window, "responseStamps"));
       const stamps = z.array(stampSchema).parse(raw);
       traces.push({ name, stamps });
@@ -102,14 +110,13 @@ test("已预热的三个标签改变切换顺序仍直接复用完整表面 @des
       if (index >= 3)
         records.push({
           target: name,
-          cached: published.cached === true,
           published: published.at - click.at,
           interactive: interactive.at - click.at,
         });
     }
     writeFileSync(output, JSON.stringify({ records, traces }, null, 2));
-    console.info("改变切换顺序后的热缓存与响应", records);
-    expect(records.map((record) => record.cached)).toEqual(Array(6).fill(true));
+    console.info("改变切换顺序后的实时画布切换耗时", records);
+    expect(records).toHaveLength(6);
   } finally {
     await cleanUp(
       () => app?.close(),

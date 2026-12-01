@@ -53,7 +53,7 @@ export function WorkbenchSidebar({
   /** 当前打开的终端（终端页）。 */
   current: TerminalReference | undefined;
   /** 工作台主区正在显示的 Space；终端页为 undefined。 */
-  selectedSpace: { coreId: string; spaceId: string } | undefined;
+  selectedSpace: { environmentId: string; coreId: string; spaceId: string } | undefined;
   /** 底栏入口与角标；由壳层按平台给出。 */
   chrome: {
     noticeCount: number;
@@ -141,7 +141,11 @@ export function WorkbenchSidebar({
               <ComputerSpaces
                 key={computer.environmentId}
                 computer={computer}
-                selected={computer.current ? selectedSpace : undefined}
+                selected={
+                  computer.environmentId === selectedSpace?.environmentId
+                    ? selectedSpace
+                    : undefined
+                }
               />
             ))
           ) : (

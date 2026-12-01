@@ -8,7 +8,8 @@ import { retryScreenPort } from "../environment/screen-channel.ts";
 import { environmentQuery } from "../environment/use-environment.ts";
 import { layoutQuery } from "../workbench/layout-api.ts";
 import { findPane } from "../workbench/layout-tree.tsx";
-import { opensHere, useSceneNavigation } from "../workbench/use-open-scene.ts";
+import { keepDisplayedScene, opensHere, useSceneNavigation } from "../workbench/use-open-scene.ts";
+import { focusScene } from "../workbench/use-scene-publication.ts";
 import { useWindowScene, type WindowSceneTarget } from "../workbench/window-scene.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { workspacePosition, type PanePosition } from "../workbench/workspace-position.ts";
@@ -113,13 +114,18 @@ export function useInboxNavigation(destination: "layout" | "terminal" = "layout"
       previous = { document: snapshot.value, target };
       return target;
     }
-    const resolveTarget = (signal: AbortSignal) => {
+    function cachedTarget(): WindowSceneTarget | undefined {
       if (destination === "terminal") return { kind: "terminal", reference } as const;
       if (cache.getQueryData(query.queryKey)) return latestTarget();
-      return firstLayout(cache, query, signal).then(() => {
-        signal.throwIfAborted();
-        return latestTarget();
-      });
+    }
+    const resolveTarget = (signal: AbortSignal) => {
+      return (
+        cachedTarget() ??
+        firstLayout(cache, query, signal).then(() => {
+          signal.throwIfAborted();
+          return latestTarget();
+        })
+      );
     };
     async function retryTarget(signal: AbortSignal) {
       await retryScreenPort(client);
@@ -127,6 +133,13 @@ export function useInboxNavigation(destination: "layout" | "terminal" = "layout"
       signal.throwIfAborted();
       if (access.kind !== "directory") throw new Error("目标电脑无法访问。");
       return resolveTarget(signal);
+    }
+    const target = cachedTarget();
+    if (target && keepDisplayedScene(scene, target)) {
+      const shown = document.querySelector(".window-scene-slot:not([inert])");
+      if (shown) focusScene(shown);
+      onOpen?.();
+      return Promise.resolve(true);
     }
     return scene.open({
       resolve: (signal, retry) => (retry ? retryTarget(signal) : resolveTarget(signal)),

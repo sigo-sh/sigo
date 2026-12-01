@@ -23,7 +23,7 @@ import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environ
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { installScreenTakeGate } from "./screen-take-gate.ts";
 import { captureWorkbench, classifyWorkbench } from "./space-switch-frames.ts";
-import { referenceFrame, watchSwitch } from "./space-switch-timing.ts";
+import { referenceFrame } from "./space-switch-timing.ts";
 
 // F6b（SIGO-114）：对另一台电脑新建 Space 和终端。布局 intent 经中继的端到端加密隧道发给那台电脑，
 // 由它的 Access 校验本设备受信后执行；未受信、待批准、已撤销的设备一律被拒，core 上不多出终端。
@@ -928,7 +928,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     const rows = page.locator('[data-slot="sidebar-spaces"]');
     const settled = async (tab: string) => {
       await expect(active.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
-      await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+      await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
     };
     await active.getByRole("tab", { name: "第二标签" }).click();
     await settled("第二标签");
@@ -1016,7 +1016,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(input).toBeFocused();
 
     // 完成这次返回，冷模式会卸下已经校尺过的原槽。前进时远端必须重新取得整屏。
-    await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+    await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
     await expect(page.locator('[data-scene-role="target"]')).toHaveCount(0);
     const late = await holdRemoteScreen(page, new URL(remoteHref).pathname.split("/").at(-2));
     await page.goForward();
@@ -1094,13 +1094,16 @@ test.describe("桌面汇总账号下的电脑", () => {
       await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
       const input = page.getByRole("textbox", { name: "终端输入" }).first();
       await expect(breadcrumb).toContainText("alpha");
-      const remoteEntry =
-        entry === "Inbox"
-          ? row("beta-agent")
-          : spaceRow(page.locator('[data-slot="sidebar-spaces"]'), "beta");
+      const spaces = page.locator('[data-slot="sidebar-spaces"]');
+      await expect(row("alpha-agent")).toHaveAttribute("aria-current", "page");
+      const remoteEntry = entry === "Inbox" ? row("beta-agent") : spaceRow(spaces, "beta");
       const gate = await holdRemoteScreen(page);
       await remoteEntry.click();
       await gate.wait();
+      await expect(page.getByRole("status").filter({ hasText: /^正在打开…$/ })).toBeVisible();
+      await expect(spaceRow(spaces, "alpha")).toHaveAttribute("aria-pressed", "true");
+      await expect(row("alpha-agent")).toHaveAttribute("aria-current", "page");
+      await expect(row("beta-agent")).not.toHaveAttribute("aria-current", "page");
       await row("alpha-agent").click();
       await gate.release();
       await expect(breadcrumb).toContainText("alpha");
@@ -1115,6 +1118,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       const failure = page.getByRole("alert").filter({ hasText: "重试" });
       await expect(failure).toBeVisible({ timeout: 20_000 });
       await expect(breadcrumb).toContainText("alpha");
+      await expect(row("alpha-agent")).toHaveAttribute("aria-current", "page");
       await expect(input).toBeFocused();
       const remoteDot = page
         .locator('[data-slot="computer-spaces"]')
@@ -1127,27 +1131,40 @@ test.describe("桌面汇总账号下的电脑", () => {
       await expect(remoteDot).toHaveAttribute("title", "在线", { timeout: 45_000 });
       await failure.getByRole("button", { name: "重试" }).click();
       await expect(breadcrumb).toContainText("beta", { timeout: 20_000 });
+      await expect(spaceRow(spaces, "beta")).toHaveAttribute("aria-pressed", "true");
+      await expect(row("beta-agent")).toHaveAttribute("aria-current", "page");
+      await expect(row("alpha-agent")).not.toHaveAttribute("aria-current", "page");
       const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
       if (!id) throw new Error("隔离目标没有登记测试浏览器");
       expect(runDevices(remote.env, "revoke", id).code).toBe(0);
       await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(0, {
         timeout: 20_000,
       });
-      await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+      await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
     });
   }
 
-  test("另一个环境的完整候选首帧在撤权后释放，点击同一入口不能再发布它", async ({ page }) => {
+  test("另一个环境预热的实时窗格在撤权后释放，点击同一入口不能再发布它", async ({ page }) => {
     test.skip(!hc, "需要隔离 core");
     test.setTimeout(90_000);
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
     await openBrowser(page, localRoot, local.socket, service.origin);
     const target = page.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
+    const source = page.locator('[data-slot="inbox-row"]').filter({ hasText: "alpha-agent" });
+    const title = page
+      .getByRole("region", { name: "标签栏" })
+      .locator('[data-slot="space-breadcrumb"]');
     await expect(target).toBeVisible({ timeout: 30000 });
+    await expect(target).toHaveAttribute("data-unread", "true");
+    // 真实打开一次来确定目标网格。后台观察始终不能改变 PTY 尺寸。
+    await target.click();
+    await expect(title).toContainText("beta");
+    await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
+    await source.click();
+    await expect(title).toContainText("alpha");
+    await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
     await target.hover();
-    const prepared = page.locator(
-      '[data-scene-speculative] [data-scene-ready][data-scene-space="sp-beta"]',
-    );
+    const prepared = page.locator('[data-scene-speculative] [data-scene-space="sp-beta"]');
     // 同一 Tab 另一个 Inbox 窗格也能在空闲期备好；只有所点窗格已是这份画面的焦点才算热命中。
     const preparedTarget = prepared.filter({
       has: page
@@ -1155,31 +1172,11 @@ test.describe("桌面汇总账号下的电脑", () => {
         .filter({ hasText: "beta-agent" }),
     });
     await expect(preparedTarget).toHaveCount(1, { timeout: 20000 });
-    await expect(target).toHaveAttribute("data-unread", "true");
-    const title = page
-      .getByRole("region", { name: "标签栏" })
-      .locator('[data-slot="space-breadcrumb"]');
-    const preparedSubscriptions = await page.evaluate(
-      () => Reflect.get(window, "sigoTerminalHost").traffic().subscriptions,
-    );
-    await page.evaluate(() =>
-      document.addEventListener("sigo:test:scene-timing", (event) => {
-        if (event instanceof CustomEvent && event.detail?.phase === "prewarm-hit") {
-          document.documentElement.dataset.hotTarget = event.detail.target;
-          document.documentElement.dataset.hotSubscriptions = String(
-            Reflect.get(window, "sigoTerminalHost").traffic().subscriptions,
-          );
-        }
-      }),
-    );
+    await expect(preparedTarget.locator("canvas").first()).toBeAttached();
     await target.click();
     await expect(title).toContainText("beta");
-    await expect(page.locator("html")).toHaveAttribute("data-hot-target", "sp-beta");
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-hot-subscriptions",
-      String(preparedSubscriptions),
-    );
-    await page.locator('[data-slot="inbox-row"]').filter({ hasText: "alpha-agent" }).click();
+    await expect(page.locator("[data-scene-handoff]")).toHaveCount(0);
+    await source.click();
     await expect(title).toContainText("alpha");
     await target.hover();
     await expect(preparedTarget).toHaveCount(1, { timeout: 20000 });
@@ -1189,7 +1186,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(prepared).toHaveCount(0, { timeout: 20000 });
     if (await target.isVisible()) await target.click();
     await expect(page.getByRole("region", { name: "标签栏" })).toContainText("alpha");
-    await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+    await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
     expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
   });
 
@@ -1212,7 +1209,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       timeout: 20_000,
     });
     await expect(page.locator('[data-scene-role="target"]')).toHaveCount(0);
-    await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+    await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
     await expect(page.getByRole("region", { name: "标签栏" })).toContainText("alpha");
     await expect(page.getByRole("textbox", { name: "终端输入" }).first()).toBeFocused();
     expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
@@ -1221,14 +1218,13 @@ test.describe("桌面汇总账号下的电脑", () => {
   for (const cancel of [false, true]) {
     test(
       cancel
-        ? "已发布目标校尺时又打开冷窗格再取消，目标恢复实时画面和真实输入"
+        ? "取消仍在校尺的远端候选后，来源实时窗格恢复真实输入"
         : "接管回执晚于下一次 Inbox 选择时丢弃前一终端的首键",
       async ({ page }) => {
         test.skip(!hc, "需要隔离 core");
         test.setTimeout(90_000);
         const take = await installScreenTakeGate(page);
         const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
-        await page.addInitScript(watchSwitch);
         await coldScene(page);
         await openBrowser(page, localRoot, local.socket, service.origin);
         const row = (name: string) =>
@@ -1237,45 +1233,30 @@ test.describe("桌面汇总账号下的电脑", () => {
           .getByRole("region", { name: "标签栏" })
           .locator('[data-slot="space-breadcrumb"]');
         await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
+        const front = page.locator('[data-scene-role="active"] .terminal-viewport canvas').first();
+        const source = await front.elementHandle();
+        const remoteKeys = async () => (await readProbe(join(remote.root, "scene.sock"))).keys;
         await take.hold();
         await row("beta-agent").click();
-        await expect(title).toContainText("beta");
         await expect.poll(take.held).toBeGreaterThan(0);
-        await page.keyboard.press("q");
-        const targetKeys = async () => (await readProbe(join(remote.root, "scene.sock"))).keys;
-        expect(await targetKeys()).toBe("");
-        const frozen = page.locator(".workbench-scene-canvas");
-        const published = await frozen.elementHandle();
-        if (!published) throw new Error("目标校尺期间缺少冻结层");
-        await page.evaluate(() => Reflect.set(window, "holdHotReceipt", true));
-        await row("alpha-side").click();
-        await page.waitForFunction(() => Reflect.get(window, "heldSceneReceipts")() > 0);
-        await expect(title).toContainText("beta");
+        await expect(title).toContainText("alpha");
         expect(
-          await published.evaluate((canvas) => canvas.isConnected && canvas.clientWidth > 0),
+          await source.evaluate((canvas) => canvas.isConnected && canvas.clientWidth > 0),
         ).toBe(true);
-        if (cancel) {
-          await spaceRow(page.locator('[data-slot="sidebar-spaces"]'), "beta").click();
-          await page.evaluate(() => Reflect.get(window, "releaseHotReceipt")());
-          await take.release();
-          await expect(title).toContainText("beta");
-          await expect(frozen).toHaveCount(0, { timeout: 15_000 });
-          await expect(page).toHaveURL(/space=sp-beta/);
-          await expect(page.getByRole("textbox", { name: "终端输入" }).first()).toBeFocused();
-          await page.keyboard.press("b");
-          await expect.poll(targetKeys).toBe("62");
-          expect((await readProbe(join(localRoot, "scene-side.sock"))).keys).toBe("");
-          return;
-        }
-        await page.evaluate(() => Reflect.get(window, "releaseHotReceipt")());
+        await page.keyboard.press("q");
+        expect(await remoteKeys()).toBe("");
+        expect((await readProbe(join(localRoot, "scene.sock"))).keys).toBe("");
+
+        await row(cancel ? "alpha-agent" : "alpha-side").click();
         await take.release();
         await expect(title).toContainText("alpha");
-        await expect(page.getByRole("textbox", { name: "终端输入" }).last()).toBeFocused();
+        await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
+        const inputs = page.getByRole("textbox", { name: "终端输入" });
+        await expect(cancel ? inputs.first() : inputs.last()).toBeFocused();
         await page.keyboard.press("a");
-        await expect
-          .poll(async () => (await readProbe(join(localRoot, "scene-side.sock"))).keys)
-          .toBe("61");
-        expect(await targetKeys()).toBe("");
+        const targetProbe = join(localRoot, cancel ? "scene.sock" : "scene-side.sock");
+        await expect.poll(async () => (await readProbe(targetProbe)).keys).toBe("61");
+        expect(await remoteKeys()).toBe("");
       },
     );
   }
@@ -1446,6 +1427,8 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(pane).toContainText("beta-agent", { timeout: 30_000 });
     await expect(pane.locator(".terminal-viewport textarea")).toBeFocused();
     await expect(spaceRow(group(spaces, 1), "beta")).toHaveAttribute("aria-pressed", "true");
+    await expect(agentRow("beta-agent")).toHaveAttribute("aria-current", "page");
+    await expect(agentRow("alpha-agent")).not.toHaveAttribute("aria-current", "page");
     // 状态栏的分支跟着焦点终端换到那台电脑的 beta 主工作树。
     await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta · main", {
       timeout: 30_000,

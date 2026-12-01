@@ -20,7 +20,7 @@ import { allowScenePaneCanvas } from "./scene-resources.ts";
 // 终端观察窗格的连接生命周期（SIGO-179 / SIGO-181）：建连接对象、挂视图、订阅 Host 差分帧与控制事件，
 // 处理可见性、尺寸、滚动位置与配色变更；输入与接管经 terminal-input-flow.ts，共享类型在 terminal-session-types.ts。
 import { sceneTiming } from "./scene-timing.ts";
-import { spaceSwitchEnabled, type SpaceSwitch } from "./space-switch.ts";
+import type { SpaceSwitch } from "./space-switch.ts";
 import { observeHostLink } from "./terminal-host-link.ts";
 import { InputFlow } from "./terminal-input-flow.ts";
 import {
@@ -98,10 +98,12 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   const tabId = panel?.dataset.sceneTab;
   const windowScene = ports.windowScene;
   const windowBlocked = () => windowScene?.blocksInput();
+  let sizingRequest: AbortSignal | undefined;
   const mode = () =>
     windowBlocked() ? "blocked" : scene && spaceId ? scene.inputMode(spaceId, tabId) : "open";
   viewer.inputMode = mode;
-  const canClaim = () => !windowBlocked() && (!scene || !spaceId || scene.canClaim(spaceId, tabId));
+  const canClaim = () =>
+    !!sizingRequest || (!windowBlocked() && (!scene || !spaceId || scene.canClaim(spaceId, tabId)));
   viewer.canClaim = canClaim;
   let previous = mode();
   let sizing = false;
@@ -132,6 +134,24 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   }
   const stopSpace = scene?.subscribe(syncInput);
   const stopWindow = windowScene?.subscribe(syncInput);
+  viewer.sizeForScene = (request) => {
+    if (sizingRequest === request || request.aborted || signal.aborted) return;
+    // 只给用户已选中的目标临时开放尺寸接管。输入仍按窗口交接阶段拦截。
+    sizingRequest = request;
+    syncInput();
+    applyVisibility();
+    flow.claim(viewer);
+    request.addEventListener(
+      "abort",
+      () => {
+        if (sizingRequest !== request) return;
+        sizingRequest = undefined;
+        syncInput();
+        applyVisibility();
+      },
+      { once: true, signal },
+    );
+  };
   signal.addEventListener(
     "abort",
     () => {
@@ -253,8 +273,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     // 只走 Host（桌面本机 SIGO-183、浏览器与中继 SIGO-189）：Host 不可用时报错，没有带输出的旧链路可退。
     if (route.kind === "unavailable") throw new TerminalHostUnavailable(route.reason);
     const reportDraws =
-      ports.preparing() ||
-      (!!viewportKey && (!!scene || (client.target.via === "local" && spaceSwitchEnabled())));
+      ports.preparing() || (!!viewportKey && (!!scene || client.target.via === "local"));
     const viewport = ports.viewport();
     const rendererStarted = performance.now();
     const renderer = await hostTerminalRenderer(
@@ -369,7 +388,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
 
   function applyVisibility() {
     if (connection.current !== viewer) return;
-    const visible = ports.visible();
+    const visible = ports.visible() || !!sizingRequest;
     const preparing = ports.preparing();
     if (viewer.visible === visible && !!viewer.preparing === preparing) return;
     const drawing = viewer.visible || viewer.preparing;

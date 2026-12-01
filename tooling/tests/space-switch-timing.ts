@@ -8,7 +8,6 @@ export type Stamp = {
   target: string;
   tabId?: string;
   trusted?: boolean;
-  cached?: boolean;
   generation?: number;
 };
 
