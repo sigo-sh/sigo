@@ -180,6 +180,12 @@ export type TerminalSearchResult = Omit<
   "kind" | "id" | "seq"
 >;
 
+function copyInput(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
 /**
  * 在 Host 端口上订阅一个终端（observe）。同一条端口可以同时有多个订阅，各自以随机 id 区分。
  * 返回取消函数（带暂停、恢复与拉历史）：取消后不再回调。帧按外部输入校验，不合规时退订并以 `invalid` 结束。
@@ -317,11 +323,6 @@ export function subscribeTerminal(
     if (open) request(build(current));
     else queueMicrotask(() => handlers.unsent?.(current));
     return current;
-  };
-  const copyInput = (bytes: Uint8Array): ArrayBuffer => {
-    const buffer = new ArrayBuffer(bytes.byteLength);
-    new Uint8Array(buffer).set(bytes);
-    return buffer;
   };
   return Object.assign(stop, {
     pause() {
