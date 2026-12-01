@@ -197,8 +197,9 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     await expectSpace(page, "beta");
     await choose(await openPalette(page), "route-ask", /route-ask/);
     await expectTerminal(page, "route-ask", ask);
-    const fromPalette = place(page.url());
     const terminalPath = new RegExp(`^${computer.pathname}/terminals/([^/]+)/${ask}$`);
+    await expect(page).toHaveURL(({ pathname }) => terminalPath.test(pathname));
+    const fromPalette = place(page.url());
     const coreId = terminalPath.exec(fromPalette.pathname)?.[1];
     expect(coreId).toBeTruthy();
     expect(fromPalette.search).toEqual({});
@@ -353,7 +354,7 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
     report(ask, "b");
     const entry = sidebarOf(page).locator(`[data-inbox-entry*='"${ask}"'][data-slot="inbox-row"]`);
     await expect(entry).toHaveAttribute("data-group", "attention", { timeout: 20_000 });
-    await expect(entry).not.toHaveAttribute("aria-current", "page");
+    await expect(entry).not.toHaveAttribute("aria-current");
     const coreId = new URL(page.url()).searchParams.get("core");
     expect(coreId).toBeTruthy();
     await entry.click();
@@ -370,11 +371,11 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
     );
     await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(2);
     await expect(page.locator('[data-focused="true"] .terminal-viewport textarea')).toBeFocused();
-    await expect(entry).toHaveAttribute("aria-current", "page");
+    await expect(entry).toHaveAttribute("aria-current", "true");
     await page.keyboard.type("w");
     await page.keyboard.press("Enter");
     await expect(entry).toHaveAttribute("data-group", "active");
-    await expect(entry).toHaveAttribute("aria-current", "page");
+    await expect(entry).toHaveAttribute("aria-current", "true");
 
     // 当前标签中的副本优先于本 Space 的 Main 和另一 Space；点 Inbox 也会还原分屏。
     await spaceRow(page, "gamma").click();
@@ -398,16 +399,21 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
     await expect(duplicateTab).toHaveAttribute("aria-selected", "true");
     await expect(panes).toHaveCount(2);
     await expect(panes.last().locator("textarea")).toBeFocused();
-    await expect(entry).toHaveAttribute("aria-current", "page");
+    await expect(entry).toHaveAttribute("aria-current", "true");
     if (process.env.SIGO_EVIDENCE_DIR)
       await page.screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR, "inbox-split-focus.png") });
     await panes.first().click();
     await expect(panes.first().locator("textarea")).toBeFocused();
-    await expect(entry).not.toHaveAttribute("aria-current", "page");
+    await expect(entry).not.toHaveAttribute("aria-current");
     await expectSpace(page, "gamma");
     await panes.last().click();
     await expect(panes.last().locator("textarea")).toBeFocused();
-    await expect(entry).toHaveAttribute("aria-current", "page");
+    await expect(entry).toHaveAttribute("aria-current", "true");
+    const spaceBackground = await spaceRow(page, "gamma").evaluate(
+      (row) => getComputedStyle(row).backgroundColor,
+    );
+    expect(spaceBackground).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(entry).toHaveCSS("background-color", spaceBackground);
   } finally {
     try {
       await local?.dispose();

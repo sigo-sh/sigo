@@ -63,9 +63,20 @@ function folderName(cwd: string | null) {
 
 type OpenEntry = (event: MouseEvent, entry: InboxEntry) => void;
 
+interface CurrentInboxItem {
+  reference: TerminalReference;
+  marker: "page" | "true";
+}
+
+function currentMarker(current: CurrentInboxItem | undefined, reference: TerminalReference) {
+  return current && sameTerminalReference(current.reference, reference)
+    ? current.marker
+    : undefined;
+}
+
 interface RowProps {
   entry: InboxEntry;
-  current: TerminalReference | undefined;
+  current: CurrentInboxItem | undefined;
   now: number;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
   onOpen: OpenEntry;
@@ -92,11 +103,9 @@ function EntryRow({ entry, current, now, onMark, onOpen, spaceNames }: RowProps)
         data-inbox-entry={entryKey(entry)}
         data-group={entry.group}
         data-unread={unread}
-        aria-current={
-          current && sameTerminalReference(current, entry.reference) ? "page" : undefined
-        }
+        aria-current={currentMarker(current, entry.reference)}
         onClick={(event) => onOpen(event, entry)}
-        className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-body text-fg no-underline hover:bg-fill-hover aria-[current=page]:bg-fill-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
+        className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-body text-fg no-underline hover:bg-fill-hover aria-[current]:bg-fill-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
       >
         <StatusDot status={entry.group} />
         <span className="flex min-w-0 flex-1 flex-col">
@@ -127,7 +136,7 @@ function HelperRow({
   onOpen,
 }: {
   entry: InboxEntry;
-  current: TerminalReference | undefined;
+  current: CurrentInboxItem | undefined;
   now: number;
   onOpen: OpenEntry;
 }) {
@@ -144,9 +153,9 @@ function HelperRow({
       data-inbox-entry={entryKey(entry)}
       data-group={entry.group}
       data-unread={unread}
-      aria-current={current && sameTerminalReference(current, entry.reference) ? "page" : undefined}
+      aria-current={currentMarker(current, entry.reference)}
       onClick={(event) => onOpen(event, entry)}
-      className="ml-2 flex h-6 items-center gap-2 border-l border-line-hair pr-2 pl-3.75 text-body-sm text-fg-muted no-underline hover:bg-fill-hover aria-[current=page]:bg-fill-selected"
+      className="ml-2 flex h-6 items-center gap-2 border-l border-line-hair pr-2 pl-3.75 text-body-sm text-fg-muted no-underline hover:bg-fill-hover aria-[current]:bg-fill-selected"
     >
       <StatusDot status={entry.group} variant="dot" />
       <UnreadTitle data-slot="inbox-title" unread={unread} className="min-w-0 flex-1">
@@ -173,7 +182,7 @@ function GroupList({
   label?: string;
   open: boolean;
   onToggle: () => void;
-  current: TerminalReference | undefined;
+  current: CurrentInboxItem | undefined;
   now: number;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
   onOpen: OpenEntry;
@@ -284,7 +293,9 @@ export function InboxPanel({
 }) {
   const client = useWorkbench();
   const focused = useFocusedTerminal();
-  const selected = current ?? focused;
+  const selected: CurrentInboxItem | undefined = current
+    ? { reference: current, marker: "page" }
+    : focused && { reference: focused, marker: "true" };
   const { inbox, disconnected } = state;
   const openInbox = useInboxNavigation();
   const readOnOpen = useReadOnOpen();
@@ -383,7 +394,7 @@ function Fallback({
   current,
 }: {
   terminals: { reference: TerminalReference; title: string }[];
-  current: TerminalReference | undefined;
+  current: CurrentInboxItem | undefined;
 }) {
   const openTerminal = useInboxNavigation("terminal");
   return (
@@ -396,8 +407,8 @@ function Fallback({
           key={entryKey({ reference })}
           {...terminalLink(reference)}
           onClick={(event) => void openTerminal(event, reference)}
-          aria-current={current && sameTerminalReference(current, reference) ? "page" : undefined}
-          className="truncate rounded-control px-2 py-1 text-body text-fg no-underline hover:bg-fill-hover aria-[current=page]:bg-fill-selected"
+          aria-current={currentMarker(current, reference)}
+          className="truncate rounded-control px-2 py-1 text-body text-fg no-underline hover:bg-fill-hover aria-[current]:bg-fill-selected"
         >
           {title}
         </Link>

@@ -1095,15 +1095,15 @@ test.describe("桌面汇总账号下的电脑", () => {
       const input = page.getByRole("textbox", { name: "终端输入" }).first();
       await expect(breadcrumb).toContainText("alpha");
       const spaces = page.locator('[data-slot="sidebar-spaces"]');
-      await expect(row("alpha-agent")).toHaveAttribute("aria-current", "page");
+      await expect(row("alpha-agent")).toHaveAttribute("aria-current", "true");
       const remoteEntry = entry === "Inbox" ? row("beta-agent") : spaceRow(spaces, "beta");
       const gate = await holdRemoteScreen(page);
       await remoteEntry.click();
       await gate.wait();
       await expect(page.getByRole("status").filter({ hasText: /^正在打开…$/ })).toBeVisible();
       await expect(spaceRow(spaces, "alpha")).toHaveAttribute("aria-pressed", "true");
-      await expect(row("alpha-agent")).toHaveAttribute("aria-current", "page");
-      await expect(row("beta-agent")).not.toHaveAttribute("aria-current", "page");
+      await expect(row("alpha-agent")).toHaveAttribute("aria-current", "true");
+      await expect(row("beta-agent")).not.toHaveAttribute("aria-current");
       await row("alpha-agent").click();
       await gate.release();
       await expect(breadcrumb).toContainText("alpha");
@@ -1118,7 +1118,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       const failure = page.getByRole("alert").filter({ hasText: "重试" });
       await expect(failure).toBeVisible({ timeout: 20_000 });
       await expect(breadcrumb).toContainText("alpha");
-      await expect(row("alpha-agent")).toHaveAttribute("aria-current", "page");
+      await expect(row("alpha-agent")).toHaveAttribute("aria-current", "true");
       await expect(input).toBeFocused();
       const remoteDot = page
         .locator('[data-slot="computer-spaces"]')
@@ -1129,11 +1129,34 @@ test.describe("桌面汇总账号下的电脑", () => {
       companion = runCompanion(remote.env);
       await companion.origin;
       await expect(remoteDot).toHaveAttribute("title", "在线", { timeout: 45_000 });
+      const selectionFrames = await page.evaluateHandle(() => {
+        const frames = new Set<string>();
+        let frame: number;
+        function sample() {
+          const space = document.querySelector('[data-slot="space-row"][aria-pressed="true"]');
+          const agent = document.querySelector(
+            '[data-slot="inbox-row"][aria-current] [data-slot="inbox-title"]',
+          );
+          frames.add(`${space?.getAttribute("data-space-id")}/${agent?.textContent}`);
+          frame = requestAnimationFrame(sample);
+        }
+        sample();
+        return () => {
+          cancelAnimationFrame(frame);
+          return [...frames];
+        };
+      });
       await failure.getByRole("button", { name: "重试" }).click();
       await expect(breadcrumb).toContainText("beta", { timeout: 20_000 });
       await expect(spaceRow(spaces, "beta")).toHaveAttribute("aria-pressed", "true");
-      await expect(row("beta-agent")).toHaveAttribute("aria-current", "page");
-      await expect(row("alpha-agent")).not.toHaveAttribute("aria-current", "page");
+      await expect(row("beta-agent")).toHaveAttribute("aria-current", "true");
+      await expect(row("alpha-agent")).not.toHaveAttribute("aria-current");
+      await page.evaluate(() => new Promise<number>(requestAnimationFrame));
+      expect(await selectionFrames.evaluate((finish) => finish())).toEqual([
+        "sp-alpha/alpha-agent",
+        "sp-beta/beta-agent",
+      ]);
+      await selectionFrames.dispose();
       const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
       if (!id) throw new Error("隔离目标没有登记测试浏览器");
       expect(runDevices(remote.env, "revoke", id).code).toBe(0);
@@ -1427,8 +1450,8 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(pane).toContainText("beta-agent", { timeout: 30_000 });
     await expect(pane.locator(".terminal-viewport textarea")).toBeFocused();
     await expect(spaceRow(group(spaces, 1), "beta")).toHaveAttribute("aria-pressed", "true");
-    await expect(agentRow("beta-agent")).toHaveAttribute("aria-current", "page");
-    await expect(agentRow("alpha-agent")).not.toHaveAttribute("aria-current", "page");
+    await expect(agentRow("beta-agent")).toHaveAttribute("aria-current", "true");
+    await expect(agentRow("alpha-agent")).not.toHaveAttribute("aria-current");
     // 状态栏的分支跟着焦点终端换到那台电脑的 beta 主工作树。
     await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta · main", {
       timeout: 30_000,

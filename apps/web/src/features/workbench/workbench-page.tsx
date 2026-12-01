@@ -3,7 +3,6 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import {
   use,
-  useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
