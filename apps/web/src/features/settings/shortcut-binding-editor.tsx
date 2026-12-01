@@ -32,6 +32,7 @@ import {
   replaceOverrides,
 } from "./shortcut-edit-plan.ts";
 import { saveShortcutOverrides } from "./terminal-keyboard-preferences.ts";
+import { isDesktopMacBrowser, webShortcutImpacts } from "./web-shortcut-impact.ts";
 
 type Draft = {
   use: "primary" | "alias";
@@ -291,6 +292,20 @@ export function ShortcutBindingEditor({
           aria-busy={saving}
           className="flex flex-col gap-3"
         >
+          {configuration.environment.host === "web" && (
+            <p className="m-0 text-body-sm text-fg-muted">
+              终端输入作用域中，可执行的绑定可能覆盖浏览器允许取消的操作：
+              {webShortcutImpacts(
+                configuration.environment,
+                isDesktopMacBrowser(
+                  configuration.environment,
+                  navigator.platform,
+                  navigator.maxTouchPoints,
+                ),
+              ).map(({ chord, browserAction }) => `${chord} 可能覆盖${browserAction}；`)}
+              焦点离开终端后恢复浏览器行为。标签页、窗口、地址栏、缩放、开发工具、打印及系统保留组合仍由宿主管理。
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {canAddAlias && (
               <div className="flex flex-col gap-1">

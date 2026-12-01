@@ -523,6 +523,41 @@ test("Web 的 ⌘J 仅在可执行的终端输入焦点内消费", () => {
   }
 });
 
+test("主动诊断区真实聚焦时不执行桌面整页缩放，离开后恢复", () => {
+  const zoom = vi.fn(async () => {});
+  const stop = startShortcuts({
+    shortcuts: {
+      sync: async () => {},
+      result: async () => {},
+      onCommand: () => () => {},
+      zoom,
+    },
+  });
+  try {
+    const { getByRole } = render(
+      <>
+        <button type="button" data-shortcut-diagnostic-active>
+          试按区域
+        </button>
+        <button type="button">其他区域</button>
+      </>,
+    );
+    const diagnostic = getByRole("button", { name: "试按区域" });
+    const outside = getByRole("button", { name: "其他区域" });
+    const chord = { key: "=", code: "Equal", ctrlKey: true };
+    diagnostic.focus();
+    fireEvent.keyDown(diagnostic, chord);
+    fireEvent.keyUp(diagnostic, chord);
+    expect(zoom).not.toHaveBeenCalled();
+    outside.focus();
+    fireEvent.keyDown(outside, chord);
+    fireEvent.keyUp(outside, chord);
+    expect(zoom).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+  }
+});
+
 test("新建 Space 目标 core 变化使旧原生命令过期，离线时不可用", async () => {
   const sync = vi.fn(async (_snapshot: DesktopShortcutSnapshot) => {});
   const result = vi.fn(async (_result: unknown) => {});

@@ -13,6 +13,7 @@ import { ClipboardSettings } from "./clipboard-settings.tsx";
 import { KeyboardBackupSettings } from "./keyboard-backup-settings.tsx";
 import { OptionSettings } from "./option-settings.tsx";
 import { ShortcutBindingEditor } from "./shortcut-binding-editor.tsx";
+import { ShortcutDiagnostic } from "./shortcut-diagnostic.tsx";
 
 export function KeyboardSettings() {
   const { host } = useWorkbench();
@@ -22,6 +23,7 @@ export function KeyboardSettings() {
       <ClipboardSettings desktop={host} />
       <OptionSettings host={keyboardHost} />
       <KeyboardBackupSettings host={keyboardHost} />
+      <ShortcutDiagnostic />
       <KeyboardActionList desktop={host} />
     </div>
   );

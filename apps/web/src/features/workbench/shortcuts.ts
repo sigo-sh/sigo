@@ -184,6 +184,17 @@ function onKeyDown(
   desktopMatch: ReturnType<typeof startDesktopShortcuts>["match"] | undefined,
   zoom: DesktopWorkbench["shortcuts"]["zoom"],
 ) {
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    target === document.activeElement &&
+    target.isConnected &&
+    target.hasAttribute("data-shortcut-diagnostic-active") &&
+    target.closest("[hidden], [inert]") === null &&
+    document.hasFocus() &&
+    !document.hidden
+  )
+    return;
   const identity = keyIdentity(event);
   if (!identity) return;
   const terminal = terminalInputScope(event);
@@ -325,7 +336,7 @@ function executeShortcut(id: ShortcutId): "executed" | "unavailable" | "failed" 
   }
 }
 
-function shortcutAvailableNow(id: ShortcutId): boolean {
+export function shortcutAvailableNow(id: ShortcutId): boolean {
   const target = shortcutTarget(id);
   return target ? (target.availableNow?.() ?? target.available) : false;
 }
