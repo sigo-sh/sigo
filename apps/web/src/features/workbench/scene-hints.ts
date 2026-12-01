@@ -15,7 +15,7 @@ export class SceneHints {
   };
   #update() {
     const targets = [...this.#explicit.values()]
-      .reverse()
+      .toReversed()
       .filter(({ node }) => node.isConnected)
       .map(({ target }) => target);
     targets.push(...this.#visible.values());

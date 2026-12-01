@@ -912,6 +912,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     test.skip(!hc, "需要隔离 core");
     test.setTimeout(150_000);
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
+    await coldScene(page);
     await openBrowser(page, localRoot, local.socket, service.origin);
     const title = page.getByRole("region", { name: "标签栏" });
     const input = page.getByRole("textbox", { name: "终端输入" }).first();
@@ -1085,15 +1086,26 @@ test.describe("桌面汇总账号下的电脑", () => {
     const title = page
       .getByRole("region", { name: "标签栏" })
       .locator('[data-slot="space-breadcrumb"]');
+    const preparedSubscriptions = await page.evaluate(
+      () => Reflect.get(window, "sigoTerminalHost").traffic().subscriptions,
+    );
     await page.evaluate(() =>
       document.addEventListener("sigo:test:scene-timing", (event) => {
-        if (event instanceof CustomEvent && event.detail?.phase === "prewarm-hit")
+        if (event instanceof CustomEvent && event.detail?.phase === "prewarm-hit") {
           document.documentElement.dataset.hotTarget = event.detail.target;
+          document.documentElement.dataset.hotSubscriptions = String(
+            Reflect.get(window, "sigoTerminalHost").traffic().subscriptions,
+          );
+        }
       }),
     );
     await target.click();
     await expect(title).toContainText("beta");
     await expect(page.locator("html")).toHaveAttribute("data-hot-target", "sp-beta");
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-hot-subscriptions",
+      String(preparedSubscriptions),
+    );
     await page.locator('[data-slot="inbox-row"]').filter({ hasText: "alpha-agent" }).click();
     await expect(title).toContainText("alpha");
     await target.hover();

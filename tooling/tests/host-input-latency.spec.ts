@@ -204,7 +204,8 @@ test("终端 Host：持续按键 send→core p99 ≤ 2ms，第一次按键与之
     expect(report.paths).toEqual(["local"]);
     // Host 路径：每次按键都到了 core（探针收到的字节数 = 按键数），都经端口。
     expect(report.hostKeysDelivered).toBe(KEYS + FIRST_KEYS);
-    expect(traffic.portInputs).toBe(KEYS + FIRST_KEYS);
+    // 每次单键经 Host 端口按顺序送 press 和 release；探针在普通终端模式下只收到一个字节。
+    expect(traffic.portInputs).toBe(2 * (KEYS + FIRST_KEYS));
     // 本机按键到 core 写入 p99 ≤ 2ms。
     expect(report.host.steady.uplink.p99).toBeLessThanOrEqual(2);
     // 第一次按键不多等 Companion 的接管往返：send → core 中位数在 2ms 内（只多 core 回 attach 的那一下）。

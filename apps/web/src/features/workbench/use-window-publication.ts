@@ -95,6 +95,17 @@ export function useWindowPublication(
       timer = setTimeout(() => scene.fail(request, message), 10_000);
     };
     arm("目标画面准备超时，请重试。");
+    async function focusPublished(panel: HTMLElement) {
+      const opener = document.activeElement;
+      focusScene(panel);
+      await ticket.intent.navigate(target);
+      await paint();
+      if (
+        !signal.aborted &&
+        (document.activeElement === document.body || document.activeElement === opener)
+      )
+        focusScene(panel);
+    }
     async function run(slot: HTMLElement, shell: Element) {
       let published = false;
       let first = true;
@@ -118,11 +129,10 @@ export function useWindowPublication(
           surface = publishCanvas(cached.buffer, shell);
           flushSync(() => scene.publish(ticket, publication));
           if (signal.aborted) return;
-          focusScene(panel);
+          sceneTiming(panel, "prewarm-hit");
           published = true;
           arm("目标接管或尺寸确认超时，请重试。");
-          sceneTiming(panel, "prewarm-hit");
-          await ticket.intent.navigate(target);
+          await focusPublished(panel);
           continue;
         }
         const prepared = await prepareScene(panel, expected, published, signal, !published);
@@ -146,17 +156,9 @@ export function useWindowPublication(
         surface = publishCanvas(prepared.buffer, shell);
         flushSync(() => scene.publish(ticket, publication));
         if (signal.aborted) return;
-        const opener = document.activeElement;
-        focusScene(panel);
         published = true;
         arm("目标接管或尺寸确认超时，请重试。");
-        await ticket.intent.navigate(target);
-        await paint();
-        if (
-          !signal.aborted &&
-          (document.activeElement === document.body || document.activeElement === opener)
-        )
-          focusScene(panel);
+        await focusPublished(panel);
       }
     }
     void run(slot, shell).catch(() => {

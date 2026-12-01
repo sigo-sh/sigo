@@ -340,6 +340,20 @@ describe.runIf(required)("附加内容：链接、图片、剪贴板（SIGO-193�
     expect(screen.mirror.getLine(0)?.[0]?.hyperlink_id).toBe(0);
   });
 
+  it("空图片层已经确认后，仅改变单元格像素不使整屏缓存失效", () => {
+    const screen = extrasDiffer(20, 5);
+    screen.flush();
+    const previous = screen.mirror.images();
+    expect(previous.complete).toBe(true);
+    screen.native.setCell(12, 24);
+    screen.flush();
+    expect(screen.mirror.images()).toEqual({
+      ...previous,
+      cellWidth: 12,
+      cellHeight: 24,
+    });
+  });
+
   it("整屏和每次尺寸快照都由完整图片放置收尾，缺少像素时镜像仍待画", () => {
     const screen = extrasDiffer(20, 5);
     screen.write("\x1b_Gi=7,a=T,f=32,s=2,v=1,q=2;/wAA/wD/AP8=\x1b\\");

@@ -36,6 +36,7 @@ export function useScenePublication(
   focused: string | undefined,
   layoutVersion: unknown,
 ) {
+  const trigger = useRef<Element | null>(null);
   const sourceCount = useEffectEvent(() => displayedExpected);
   const surface = useRef<HTMLCanvasElement | undefined>(undefined);
   useEffect(() => {
@@ -176,6 +177,7 @@ export function useScenePublication(
           release(surface.current);
           surface.current = buffer;
           buffer = undefined;
+          trigger.current = document.activeElement;
           navigate();
           mark("published", true);
           if (focused) focusScene(panel);
@@ -201,7 +203,9 @@ export function useScenePublication(
           if (
             panel &&
             focused &&
-            (active === document.body || active?.matches('[role="tab"][aria-selected="true"]'))
+            (active === document.body ||
+              active === trigger.current ||
+              active?.matches('[role="tab"][aria-selected="true"]'))
           )
             focusScene(panel);
           continue;

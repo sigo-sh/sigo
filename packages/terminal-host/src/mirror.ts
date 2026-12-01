@@ -150,13 +150,15 @@ export class ScreenMirror {
       return;
     }
     if (frame.kind === "placements") {
+      // Host 会在收到视图的字格像素后重发放置。前后均已确认无图时，图片层的像素没有变化。
+      if (!this.#placementsComplete || this.#placements.length || frame.placements.length)
+        this.#imagesVersion++;
       this.#placementsComplete = true;
       this.#placements = frame.placements;
       this.#imageCell = { width: frame.cellWidth, height: frame.cellHeight };
       // 不再被放置引用的图片丢掉（Host 之后重新放置时会重发）。
       for (const id of this.#images.keys())
         if (!frame.placements.some((placement) => placement.image === id)) this.#images.delete(id);
-      this.#imagesVersion++;
       return;
     }
     if (frame.cols !== this.#cols || frame.rows !== this.#rows) {
