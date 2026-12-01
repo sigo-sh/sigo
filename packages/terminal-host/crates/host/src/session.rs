@@ -327,15 +327,20 @@ impl Session {
 
     /// 读线程下次最晚何时醒来检查出帧（None = 等字节就行）。
     pub fn next_deadline(&self, now: Instant) -> Option<Duration> {
-        if self.ended || !self.pending || self.paused || self.differ.is_none() {
+        if self.ended || !self.pending || self.differ.is_none() {
             return None;
         }
-        if self.paced && !self.ready {
-            // 节拍模式下没收到 ready 不出帧；同步输出期间也要定时看超时，ready 到了会由 JS 线程直接出帧。
-            return None;
-        }
+        let blocked = self.paused || (self.paced && !self.ready);
         if let Some(repaint) = &self.awaiting_repaint {
-            return Some(repaint.remaining(now));
+            let remaining = repaint.remaining(now);
+            // 恢复或 ready 可能先于重绘截止；即使暂不能出帧，也要保留这次唤醒。
+            if !blocked || !remaining.is_zero() {
+                return Some(remaining);
+            }
+        }
+        if blocked {
+            // 到期仍不能出帧时，等恢复或 ready 直接推进，不继续定时轮询。
+            return None;
         }
         if self
             .differ

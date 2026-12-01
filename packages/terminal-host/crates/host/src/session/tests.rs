@@ -281,6 +281,86 @@ fn resize_waits_for_the_repaint() {
     assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY], "超时后按现状出帧");
 }
 
+/// 恢复先于重绘截止且没有新 core 字节时，读线程的期限仍能推进这一批。
+#[test]
+fn paused_resize_wakes_to_publish_one_batch_after_resume() {
+    let mut h = Harness::new(true);
+    h.write(b"before");
+    let first = h.later(10);
+    h.session.tick(first);
+    assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
+    h.session.ready(first);
+    h.session.pause();
+
+    let resized = h.later(10);
+    h.session.resize(20, 5, resized);
+    h.write(b"\x18\x1b[H\x1b[2Jreplay");
+    assert_eq!(h.session.next_deadline(resized), Some(REPAINT_WAIT));
+
+    let resumed = h.later(50);
+    h.session.resume(resumed, Some(7));
+    assert!(h.take().is_empty(), "恢复时还在重绘等待窗口");
+    let deadline = h.later(150);
+    h.session.tick(deadline);
+    assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
+    assert_eq!(h.session.stats().batches, 2);
+    assert_eq!(h.session.next_deadline(deadline), None);
+}
+
+#[test]
+fn unready_resize_wakes_after_ready_and_the_quiet_window() {
+    let mut h = Harness::new(true);
+    h.write(b"before");
+    let first = h.later(10);
+    h.session.tick(first);
+    assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
+
+    let resized = h.later(10);
+    h.session.resize(20, 5, resized);
+    h.write(b"redraw");
+    assert_eq!(h.session.next_deadline(resized), Some(REPAINT_QUIET));
+
+    let ready = h.later(8);
+    h.session.ready(ready);
+    assert!(h.take().is_empty(), "ready 不能提前发布半张重绘");
+    let deadline = h.later(8);
+    h.session.tick(deadline);
+    assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
+    assert_eq!(h.session.stats().batches, 2);
+    assert_eq!(h.session.next_deadline(deadline), None);
+}
+
+#[test]
+fn resize_stops_waking_after_deadline_when_publication_is_still_blocked() {
+    for paused in [false, true] {
+        let mut h = Harness::new(true);
+        h.write(b"before");
+        let first = h.later(10);
+        h.session.tick(first);
+        assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
+        if paused {
+            h.session.ready(first);
+            h.session.pause();
+        }
+
+        let resized = h.later(10);
+        h.session.resize(20, 5, resized);
+        assert_eq!(h.session.next_deadline(resized), Some(REPAINT_WAIT));
+        let deadline = h.later(200);
+        h.session.tick(deadline);
+        assert!(h.take().is_empty());
+        assert_eq!(h.session.next_deadline(deadline), None);
+
+        if paused {
+            h.session.resume(deadline, Some(7));
+        } else {
+            h.session.ready(deadline);
+        }
+        assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
+        assert_eq!(h.session.stats().batches, 2);
+    }
+}
+
 #[test]
 fn keeps_the_previous_screen_during_a_split_resize_redraw() {
     let mut h = Harness::new(true);
