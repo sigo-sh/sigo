@@ -70,9 +70,13 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     const revokedScreen = await captureScreen(revoked);
     for (const device of [page, revoked]) await openComputer(linked, device);
     const link = revoked.getByRole("link", { name: "revocation-probe" });
+    const href = await link.getAttribute("href");
+    if (!href) throw new Error("终端入口缺少地址。");
+    const terminalUrl = new URL(href, revoked.url()).href;
     await link.click();
+    await expect(revoked).toHaveURL(terminalUrl);
+    await expect(revoked.locator(".workbench-scene-canvas")).toHaveCount(0);
     await expect.poll(revokedScreen).toContain("KEYS[]");
-    const terminalUrl = revoked.url();
     const retained = await page.context().newPage();
     const retainedScreen = await captureScreen(retained);
     await openComputer(linked, retained, terminalUrl);
