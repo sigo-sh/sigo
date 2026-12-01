@@ -1,4 +1,4 @@
-import type { BindingIssue, ShortcutId, ShortcutOverride } from "@sigo/keymap";
+import type { BindingIssue, ShortcutId, ShortcutObservation, ShortcutOverride } from "@sigo/keymap";
 
 import type { ShortcutConfiguration } from "../workbench/shortcut-configuration.ts";
 
@@ -14,12 +14,13 @@ export function inspectShortcutEdit(
   configuration: ShortcutConfiguration,
   action: ShortcutId,
   next: readonly ShortcutOverride[],
+  observation?: ShortcutObservation,
 ) {
   const updated = replaceOverrides(configuration.overrides, next);
   const conflicts = new Set<ShortcutId>();
   let duplicate = false;
   let issue: BindingIssue | undefined;
-  for (const [id, candidate] of configuration.resolve(updated).issues) {
+  for (const [id, candidate] of configuration.resolve(updated, observation).issues) {
     const existing = configuration.effective.issues.get(id);
     if (
       id !== action &&

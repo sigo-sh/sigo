@@ -5,6 +5,7 @@ import {
   SHORTCUT_ACTIONS,
   type BindingScope,
   type ShortcutId,
+  type ShortcutObservation,
   type ShortcutOverride,
   type ShortcutTrigger,
 } from "@sigo/keymap";
@@ -32,6 +33,7 @@ type Draft = {
   scope: BindingScope;
   recording: boolean;
   trigger: ShortcutTrigger | undefined;
+  observation?: ShortcutObservation | undefined;
   confirmProgram: boolean;
   confirmConflict?:
     | {
@@ -117,13 +119,23 @@ export function ShortcutBindingEditor({
   const proposal = terminal ?? binding;
   const unconfirmed =
     binding && !draft.terminal
-      ? inspectShortcutEdit(configuration, action, [{ ...binding, allowProgramInput: false }])
+      ? inspectShortcutEdit(
+          configuration,
+          action,
+          [{ ...binding, allowProgramInput: false }],
+          draft.observation,
+        )
       : undefined;
   const programConfirmation = unconfirmed?.issue === "confirm-program-input";
   const preview = terminal
-    ? inspectShortcutEdit(configuration, action, [terminal])
+    ? inspectShortcutEdit(configuration, action, [terminal], draft.observation)
     : binding && programConfirmation
-      ? inspectShortcutEdit(configuration, action, [{ ...binding, allowProgramInput: true }])
+      ? inspectShortcutEdit(
+          configuration,
+          action,
+          [{ ...binding, allowProgramInput: true }],
+          draft.observation,
+        )
       : unconfirmed;
   const message = programConfirmation
     ? bindingIssueLabel["confirm-program-input"]
@@ -150,6 +162,7 @@ export function ShortcutBindingEditor({
       confirmConflict: undefined,
       terminal: undefined,
       message: undefined,
+      ...(Object.hasOwn(change, "trigger") && { observation: undefined }),
       ...change,
     }));
   }
@@ -174,11 +187,20 @@ export function ShortcutBindingEditor({
     if (!trigger) return;
     event.preventDefault();
     event.stopPropagation();
-    resetDraft({ trigger, recording: false });
+    const { key, code, metaKey, ctrlKey, altKey, shiftKey } = event;
+    resetDraft({
+      trigger,
+      recording: false,
+      observation: {
+        action,
+        layout: configuration.environment.layout,
+        press: { key, code, metaKey, ctrlKey, altKey, shiftKey },
+      },
+    });
   }
 
   function save(next: ShortcutOverride[], message: string) {
-    const checked = inspectShortcutEdit(configuration, action, next);
+    const checked = inspectShortcutEdit(configuration, action, next, draft.observation);
     const issue =
       checked.issue ?? (checked.duplicate || checked.conflicts.length ? "conflict" : undefined);
     if (issue) {

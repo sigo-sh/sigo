@@ -19,6 +19,7 @@ import {
   isTerminalEditShortcut,
   type ShortcutId,
 } from "./desktop-defaults.ts";
+import { windowsTabCharacter } from "./key-character.ts";
 import {
   DESKTOP_TERMINAL_EXIT,
   matchesTerminalExit,
@@ -62,6 +63,13 @@ export interface EffectiveShortcutBindings {
     ShortcutId,
     { reason: BindingIssue; conflicts: readonly ShortcutId[] }
   >;
+}
+
+/** 仅用于当前编辑预览的录制事件和布局。配置保存时仍只存 ShortcutOverride。 */
+export interface ShortcutObservation {
+  readonly action: ShortcutId;
+  readonly press: ShortcutPress;
+  readonly layout: ShortcutBindingEnvironment["layout"];
 }
 
 export function isFixedShortcut(
@@ -203,11 +211,53 @@ function scopesOverlap(first: Binding["scope"], second: Binding["scope"]): boole
   return first === second || first === "application" || second === "application";
 }
 
+function windowsTabDigit(binding: Binding, environment: ShortcutBindingEnvironment) {
+  if (
+    environment.host === "desktop" &&
+    environment.platform === "windows" &&
+    binding.origin === "default" &&
+    binding.trigger.kind === "character" &&
+    (binding.action === "select-last-tab" || /^select-tab-[1-8]$/.test(binding.action))
+  )
+    return binding.trigger.key;
+}
+
+function inferredWindowsTab(
+  binding: Binding,
+  environment: ShortcutBindingEnvironment,
+  press: ShortcutPress,
+) {
+  const digit = windowsTabDigit(binding, environment);
+  return !!digit && press.key !== digit;
+}
+
+function observedWindowsTabOverlap(
+  first: Binding,
+  second: Binding,
+  environment: ShortcutBindingEnvironment,
+  observation: ShortcutObservation | undefined,
+) {
+  if (
+    !observation ||
+    observation.action !== second.action ||
+    observation.layout !== environment.layout
+  )
+    return false;
+  const { press } = observation;
+  return (
+    !isHardProtectedShortcut(press) &&
+    inferredWindowsTab(first, environment, press) &&
+    matchesShortcutTrigger(second.trigger, press) &&
+    matchesBinding(first, environment, press)
+  );
+}
+
 export function resolveShortcutBindings(
   environment: ShortcutBindingEnvironment,
   supported: Iterable<ShortcutId>,
   overrides: readonly ShortcutOverride[],
   hasDefault: (action: ShortcutId) => boolean = () => true,
+  observation?: ShortcutObservation,
 ): EffectiveShortcutBindings {
   const issues = new Map<ShortcutId, { reason: BindingIssue; conflicts: ShortcutId[] }>();
   const terminalPasses: Binding[] = [];
@@ -265,7 +315,9 @@ export function resolveShortcutBindings(
       if (
         (binding.origin === "user" || other.origin === "user") &&
         scopesOverlap(binding.scope, other.scope) &&
-        shortcutTriggersOverlap(binding.trigger, other.trigger, environment.layout)
+        (shortcutTriggersOverlap(binding.trigger, other.trigger, environment.layout) ||
+          observedWindowsTabOverlap(binding, other, environment, observation) ||
+          observedWindowsTabOverlap(other, binding, environment, observation))
       ) {
         conflict(binding.action, other.action);
         conflict(other.action, binding.action);
@@ -275,7 +327,8 @@ export function resolveShortcutBindings(
       if (
         pass.origin === "terminal" &&
         scopesOverlap(binding.scope, pass.scope) &&
-        shortcutTriggersOverlap(binding.trigger, pass.trigger, environment.layout)
+        (shortcutTriggersOverlap(binding.trigger, pass.trigger, environment.layout) ||
+          observedWindowsTabOverlap(binding, pass, environment, observation))
       )
         conflict(binding.action, pass.action);
     }
@@ -326,11 +379,10 @@ function matchesBinding(
     const key = name === "Add" ? "+" : name === "Subtract" ? "-" : name;
     if (press.key !== key) return false;
   }
-  return matchesShortcutTrigger(
-    trigger,
-    press,
-    desktopDefault ? (press.character ?? "") : press.key,
-  );
+  const character = windowsTabDigit(binding, environment)
+    ? windowsTabCharacter(press.key, environment.layout?.get(press.code))
+    : press.character;
+  return matchesShortcutTrigger(trigger, press, desktopDefault ? (character ?? "") : press.key);
 }
 
 export function matchEffectiveShortcut(
@@ -354,6 +406,11 @@ export function matchEffectiveShortcut(
     if (binding.origin === "user" && unsafeOverride(press, binding, environment)) return false;
     return matchesBinding(binding, environment, press);
   });
-  const ids = Array.from(new Set(matches.map(({ action }) => action)));
+  // 已有显式绑定按交付字符匹配，优先于 Windows 数字标签的推断。其余双命中仍放行。
+  const explicit = matches.some(({ origin }) => origin === "user");
+  const eligible = explicit
+    ? matches.filter((binding) => !inferredWindowsTab(binding, environment, press))
+    : matches;
+  const ids = Array.from(new Set(eligible.map(({ action }) => action)));
   if (ids.length === 1 && ids[0] !== undefined && canExecute(ids[0])) return ids[0];
 }

@@ -417,6 +417,41 @@ test("Web 宿主保留的关闭键优先于分屏字符，单独 AltGraph 标志
   }
 });
 
+test("Web 的 ⌘J 仅在可执行的终端输入焦点内消费", () => {
+  const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
+  const stop = startShortcuts(undefined);
+  const open = vi.fn();
+  function Workbench({ available }: { available: boolean }) {
+    useShortcut("next-attention", open, { available });
+    return (
+      <>
+        <button type="button">工作台</button>
+        <textarea data-terminal-input-active aria-label="终端输入" />
+      </>
+    );
+  }
+  const press = { key: "j", code: "KeyJ", metaKey: true };
+  try {
+    const { getByRole, rerender } = render(<Workbench available />);
+    const outside = getByRole("button");
+    outside.focus();
+    expect(fireEvent.keyDown(outside, press)).toBe(true);
+    expect(fireEvent.keyUp(outside, press)).toBe(true);
+    const input = getByRole("textbox");
+    input.focus();
+    expect(fireEvent.keyDown(input, { ...press, isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(input, press)).toBe(false);
+    expect(fireEvent.keyUp(input, press)).toBe(false);
+    rerender(<Workbench available={false} />);
+    expect(fireEvent.keyDown(input, press)).toBe(true);
+    expect(fireEvent.keyUp(input, press)).toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    userAgent.mockRestore();
+  }
+});
+
 test("新建 Space 目标 core 变化使旧原生命令过期，离线时不可用", async () => {
   const sync = vi.fn(async (_snapshot: DesktopShortcutSnapshot) => {});
   const result = vi.fn(async (_result: unknown) => {});
@@ -651,6 +686,64 @@ test("Windows 设置组合只在工作台可用，终端、表单及组字交还
       expect(fireEvent.keyUp(field, press)).toBe(true);
     }
     expect(openSettings).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    platform.mockRestore();
+    Reflect.deleteProperty(navigator, "keyboard");
+  }
+});
+
+test("Windows 标签直达接受 Shift 交付的数字，仅信任对应底键的 Shift 符号", async () => {
+  const platform = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows");
+  const source = new EventTarget();
+  Object.defineProperty(source, "getLayoutMap", {
+    value: async () =>
+      new Map([
+        ["Digit1", "1"],
+        ["Digit2", "2"],
+        ["Digit7", "é"],
+      ]),
+  });
+  Object.defineProperty(navigator, "keyboard", { value: source, configurable: true });
+  const stop = startShortcuts({
+    shortcuts: { sync: async () => {}, result: async () => {}, onCommand: () => () => {} },
+  });
+  const select = vi.fn();
+  function Workbench() {
+    useShortcut("select-tab-2", select);
+    return <textarea data-terminal-input-active aria-label="终端输入" />;
+  }
+  try {
+    const { getByRole } = render(<Workbench />);
+    const input = getByRole("textbox");
+    input.focus();
+    await waitFor(() => expect(getKeyboardLayout()?.get("Digit7")).toBe("é"));
+    const mods = { ctrlKey: true, shiftKey: true };
+    for (const press of [
+      { code: "Digit7", key: "2" },
+      { code: "Digit2", key: "@" },
+      { code: "Digit2", key: '"' },
+    ]) {
+      expect(fireEvent.keyDown(input, { ...mods, ...press })).toBe(false);
+      expect(fireEvent.keyUp(input, { ...mods, ...press })).toBe(false);
+    }
+    for (const press of [
+      { code: "Digit1", key: "2" },
+      { code: "Digit2", key: "£" },
+    ]) {
+      expect(fireEvent.keyDown(input, { ...mods, ...press })).toBe(true);
+      expect(fireEvent.keyUp(input, { ...mods, ...press })).toBe(true);
+    }
+    const altGraph = new KeyboardEvent("keydown", {
+      ...mods,
+      key: "2",
+      code: "Digit7",
+      bubbles: true,
+      cancelable: true,
+    });
+    vi.spyOn(altGraph, "getModifierState").mockImplementation((key) => key === "AltGraph");
+    expect(fireEvent(input, altGraph)).toBe(true);
+    expect(select).toHaveBeenCalledTimes(3);
   } finally {
     stop();
     platform.mockRestore();

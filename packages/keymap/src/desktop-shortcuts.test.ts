@@ -91,4 +91,9 @@ test("有效键名区分平台、别名、无绑定和布局无法确认", () =>
   expect(desktopShortcutBindings("settings", "windows", true)).toEqual(["Ctrl+,"]);
   expect(desktopShortcutBindings("settings", "linux", false)).toEqual([]);
   expect(desktopShortcutBindings("command-palette", "macos", false)).toEqual(["当前布局无法确认"]);
+  expect(desktopShortcutBindings("previous-tab", "macos", false)).toEqual([
+    "当前布局无法确认",
+    "⌃⇧Tab",
+  ]);
+  expect(desktopShortcutBindings("next-tab", "macos", false)).toEqual(["当前布局无法确认", "⌃Tab"]);
 });

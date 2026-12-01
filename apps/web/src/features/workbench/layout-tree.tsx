@@ -26,7 +26,13 @@ export function LayoutTree(props: TreeProps) {
   if (node.type === "row" || node.type === "column")
     return <LayoutBranch {...props} hidden={hidden} />;
   return (
-    <div className="layout-leaf" hidden={hidden} style={grow(node.size?.weight)}>
+    <div
+      className="layout-leaf"
+      data-layout-pane={node.id}
+      tabIndex={-1}
+      hidden={hidden}
+      style={grow(node.size?.weight)}
+    >
       {renderPane(node)}
     </div>
   );

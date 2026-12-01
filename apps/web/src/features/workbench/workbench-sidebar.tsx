@@ -47,6 +47,7 @@ export function WorkbenchSidebar({
   directory,
   directoryError,
   current,
+  sidebarCollapsed,
   selectedSpace,
   chrome,
   onCollapse,
@@ -56,6 +57,7 @@ export function WorkbenchSidebar({
   directoryError: boolean;
   /** 当前打开的终端（终端页）。 */
   current: TerminalReference | undefined;
+  sidebarCollapsed: boolean;
   /** 工作台主区正在显示的 Space；终端页为 undefined。 */
   selectedSpace: { coreId: string; spaceId: string } | undefined;
   /** 底栏入口与角标；由壳层按平台给出。 */
@@ -111,6 +113,7 @@ export function WorkbenchSidebar({
             <InboxPanel
               state={inbox}
               current={current}
+              sidebarCollapsed={sidebarCollapsed}
               spaceNames={spaceNames}
               onReveal={() => setInboxOpen(true)}
             />

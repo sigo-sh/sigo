@@ -14,6 +14,7 @@ import {
   type BindingIssue,
   type ShortcutBindingEnvironment,
   type ShortcutId,
+  type ShortcutObservation,
   type ShortcutOverride,
 } from "@sigo/keymap";
 
@@ -57,8 +58,8 @@ export function createShortcutConfiguration(
   for (const id of actions) supported.add(id);
   const hasDefault = (id: ShortcutId) =>
     !desktop || nativeDefaults.has(id) || isTerminalEditShortcut(id);
-  const resolve = (entries: readonly ShortcutOverride[]) =>
-    resolveShortcutBindings(environment, supported, entries, hasDefault);
+  const resolve = (entries: readonly ShortcutOverride[], observation?: ShortcutObservation) =>
+    resolveShortcutBindings(environment, supported, entries, hasDefault, observation);
   const effective = resolve(overrides);
   const { platform } = environment;
 
@@ -71,8 +72,9 @@ export function createShortcutConfiguration(
     if (isTerminalEditShortcut(id))
       return [...desktopShortcutBindings(id, "macos", true), ...custom];
     if (desktop && platform !== "other") {
-      if (!confirmed.has(id) && custom.length > 0) return custom;
-      return [...desktopShortcutBindings(id, platform, confirmed.has(id)), ...custom];
+      const known = confirmed.has(id);
+      const defaults = desktopShortcutBindings(id, platform, known);
+      return [...(!known && custom.length > 0 ? defaults.slice(1) : defaults), ...custom];
     }
     const defaultChord = webShortcutChord(id, apple);
     return defaultChord

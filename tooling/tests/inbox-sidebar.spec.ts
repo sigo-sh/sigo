@@ -440,6 +440,13 @@ test("桌面工作台的侧栏 Inbox 经本机 Companion 读 core，⌘J 打开�
     await expect(output).toBeFocused();
     await nativeKey(app, "J", ["meta"]);
     await expect(page).toHaveURL(terminalUrl(busy));
+    await page.getByRole("button", { name: "收起侧栏", exact: true }).click();
+    await expect(sidebar).toBeHidden();
+    await output.focus();
+    await nativeKey(app, "J", ["meta"]);
+    await expect(page).toHaveURL(terminalUrl(ask));
+    await expect(output).toBeFocused();
+    await expect(sidebar).toBeHidden();
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-inbox.png"),
     });

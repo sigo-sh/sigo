@@ -1,4 +1,10 @@
-import { desktopDefaultChords, type DesktopPlatform, type ShortcutId } from "./desktop-defaults.ts";
+import {
+  PANE_NAVIGATION_ACTIONS,
+  TAB_NAVIGATION_ACTIONS,
+  desktopDefaultChords,
+  type DesktopPlatform,
+  type ShortcutId,
+} from "./desktop-defaults.ts";
 import { desktopLayoutCharacter } from "./key-character.ts";
 
 export { desktopLayoutCharacter } from "./key-character.ts";
@@ -14,6 +20,7 @@ export {
   type BindingIssue,
   type EffectiveShortcutBindings,
   type ShortcutBindingEnvironment,
+  type ShortcutObservation,
 } from "./binding-resolution.ts";
 export {
   keyboardPlatformSchema,
@@ -54,20 +61,21 @@ export {
 } from "./web-shortcuts.ts";
 export {
   DESKTOP_DEFAULTS,
+  PANE_NAVIGATION_ACTIONS,
+  TAB_NAVIGATION_ACTIONS,
   desktopDefaultChords,
+  isNavigationShortcut,
   isShortcutId,
   type DesktopPlatform,
   type ShortcutId,
   type ShortcutScope,
 } from "./desktop-defaults.ts";
 
-/** 装配到桌面菜单的现有动作。完整默认目录不代表动作已接通。 */
-export const DESKTOP_MENU_ACTIONS = [
+const desktopMenuBase = [
   { id: "settings", menu: "app" },
   { id: "keyboard-settings", menu: "app" },
   { id: "command-palette", menu: "view" },
   { id: "toggle-sidebar", menu: "view" },
-  { id: "next-attention", menu: "terminal" },
   { id: "new-space", menu: "terminal" },
   { id: "new-terminal", menu: "terminal" },
   { id: "split-right", menu: "terminal" },
@@ -78,7 +86,26 @@ export const DESKTOP_MENU_ACTIONS = [
   { id: "paste", menu: "terminal" },
 ] as const;
 
-export type DesktopMenuAction = (typeof DESKTOP_MENU_ACTIONS)[number]["id"];
+type NavigationMenuId =
+  | (typeof TAB_NAVIGATION_ACTIONS)[number]
+  | (typeof PANE_NAVIGATION_ACTIONS)[number]
+  | "next-attention";
+const navigationMenuIds: readonly NavigationMenuId[] = [
+  ...TAB_NAVIGATION_ACTIONS,
+  ...PANE_NAVIGATION_ACTIONS,
+  "next-attention",
+];
+type DesktopMenuItem =
+  | (typeof desktopMenuBase)[number]
+  | { readonly id: NavigationMenuId; readonly menu: "navigation" };
+
+/** 装配到桌面菜单的现有动作。完整默认目录不代表动作已接通。 */
+export const DESKTOP_MENU_ACTIONS: readonly DesktopMenuItem[] = [
+  ...desktopMenuBase,
+  ...navigationMenuIds.map((id) => ({ id, menu: "navigation" as const })),
+];
+
+export type DesktopMenuAction = DesktopMenuItem["id"];
 
 export interface KeyPress {
   readonly code: string;
@@ -192,7 +219,16 @@ export function desktopShortcutBindings(
   confirmed: boolean,
 ): readonly string[] {
   const chords = desktopDefaultChords(id, platform);
-  if (chords.length > 0 && !confirmed) return [keyboardLayoutUnconfirmed];
+  if (chords.length > 0 && !confirmed) {
+    const namedAliases = chords.slice(1).filter((chord) => {
+      const name = chord.split("+").at(-1);
+      return name && characterForBinding(name) === undefined;
+    });
+    return [
+      keyboardLayoutUnconfirmed,
+      ...namedAliases.map((chord) => shortcutChordLabel(chord, platform)),
+    ];
+  }
   return chords.map((chord) => shortcutChordLabel(chord, platform));
 }
 

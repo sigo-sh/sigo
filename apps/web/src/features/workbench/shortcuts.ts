@@ -2,6 +2,7 @@ import {
   explicitlyPassesShortcut,
   isAppleKeyboard,
   isHardProtectedShortcut,
+  isNavigationShortcut,
   isTerminalEditShortcut,
   matchEffectiveShortcut,
   matchesTerminalEntry,
@@ -169,7 +170,8 @@ function onKeyDown(
     if (consumed === undefined) return;
     // 归属在按下时决定。组字、焦点等变化只影响是否还能重复执行动作。
     const repeatAction =
-      consumed === "next-attention" &&
+      consumed !== null &&
+      isNavigationShortcut(consumed) &&
       canRunShortcut(event) &&
       (desktopMatch
         ? desktopMatch(event).action

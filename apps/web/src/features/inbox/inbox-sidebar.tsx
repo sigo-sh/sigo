@@ -14,6 +14,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
 import { useAppearance } from "../settings/appearance.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
+import { useFocusedTerminal } from "../workbench/focused-terminal.ts";
 import { holdSidebarFocus, requestTerminalFocus } from "../workbench/pane-requests.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
 import { useShortcutHint, useShortcut } from "../workbench/shortcuts.ts";
@@ -200,16 +201,18 @@ function GroupList({
   );
 }
 
-/** ⌘J 跳到下一个等你处理：打开终端并把焦点放到侧栏对应条目上。 */
+/** ⌘J 打开下一个待处理终端，焦点落在可见的 Inbox 条目或目标输出区。 */
 function useNextAttention(
   sections: InboxSection[],
   current: TerminalReference | undefined,
+  sidebarCollapsed: boolean,
   reveal: (folded: boolean) => void,
 ) {
   const [focusKey, setFocusKey] = useState<string>();
   const navigate = useNavigate();
   const readOnOpen = useReadOnOpen();
-  const next = nextAttention(sections, current);
+  const focused = useFocusedTerminal();
+  const next = nextAttention(sections, current ?? focused);
   // 只有找到下一个条目时才消费按键。
   useShortcut(
     "next-attention",
@@ -219,13 +222,23 @@ function useNextAttention(
       const visible = sections
         .slice(0, 2)
         .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
-      reveal(!visible);
-      setFocusKey(entryKey(next));
-      holdSidebarFocus();
+      if (sidebarCollapsed) {
+        setFocusKey(undefined);
+        requestTerminalFocus(next.reference);
+      } else {
+        reveal(!visible);
+        setFocusKey(entryKey(next));
+        holdSidebarFocus();
+      }
       readOnOpen(next);
       void navigate(terminalLink(next.reference));
     },
-    { available: !!next, ...(next && { target: entryKey(next), targetLabel: next.title }) },
+    {
+      available: !!next,
+      ...(next
+        ? { target: entryKey(next), targetLabel: next.title }
+        : { unavailableReason: "没有其他等你处理的终端" }),
+    },
   );
   useEffect(() => {
     if (!focusKey) return;
@@ -254,12 +267,14 @@ export function InboxBadge({ state }: { state: InboxState }) {
 export function InboxPanel({
   state,
   current,
+  sidebarCollapsed,
   spaceNames,
   onReveal,
 }: {
   state: InboxState;
   /** 当前打开的终端（终端页），用于高亮和 ⌘J 的起点。 */
   current: TerminalReference | undefined;
+  sidebarCollapsed: boolean;
   /** 终端 → Space 名（F4），Inbox 行副标题优先显示 Space 名。 */
   spaceNames: ReadonlyMap<string, string>;
   /** ⌘J 跳到的条目需要露出来：展开 Inbox 段。 */
@@ -279,7 +294,7 @@ export function InboxPanel({
   }
   const { entries, snoozed } = partitionSnoozed(inbox?.entries ?? []);
   const sections = arrangeInbox(entries);
-  useNextAttention(sections, current, (folded) => {
+  useNextAttention(sections, current, sidebarCollapsed, (folded) => {
     onReveal();
     if (folded) setFoldedOpen(true);
   });

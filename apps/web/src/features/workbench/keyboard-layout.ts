@@ -1,4 +1,4 @@
-import { desktopLayoutCharacter } from "@sigo/keymap";
+import { desktopLayoutCharacter, type DesktopPlatform } from "@sigo/keymap";
 
 function keyboardLayoutSource() {
   const keyboard: unknown = Reflect.get(navigator, "keyboard");
@@ -92,13 +92,26 @@ export function subscribeKeyboardLayout(listener: () => void): () => void {
   };
 }
 
-/** 只在映射和本次交付字符一致时确认桌面字符。 */
-export function semanticCharacter(layout: Layout, event: KeyboardEvent) {
+/** 用实际交付字符与当前布局确认桌面默认字符键。 */
+export function semanticCharacter(
+  layout: Layout,
+  event: KeyboardEvent,
+  platform?: DesktopPlatform,
+) {
   const mapped = layout?.get(event.code);
   const base = mapped === undefined ? undefined : desktopLayoutCharacter(mapped);
   const delivered = desktopLayoutCharacter(event.key);
   if (base === undefined || delivered === undefined) return undefined;
   if (/^\p{Letter}$/u.test(base) || /^\p{Letter}$/u.test(delivered))
     return base === delivered ? base : undefined;
+  if (event.shiftKey && !event.altKey) {
+    if (
+      platform === "macos" &&
+      event.metaKey &&
+      !event.ctrlKey &&
+      ((base === "[" && delivered === "{") || (base === "]" && delivered === "}"))
+    )
+      return base;
+  }
   return event.shiftKey ? delivered : base === delivered ? base : undefined;
 }

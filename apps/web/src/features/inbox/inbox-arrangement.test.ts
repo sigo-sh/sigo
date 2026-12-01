@@ -95,6 +95,13 @@ describe("arrangeInbox", () => {
     expect(nextAttention(arrangeInbox([entry("t1", "working", 1)]), undefined)).toBeUndefined();
   });
 
+  test("当前终端是唯一待处理项时 ⌘J 放行", () => {
+    const only = entry("t1", "blocked", 1);
+    const inbox = arrangeInbox([only, entry("t2", "working", 2)]);
+    expect(nextAttention(inbox, only.reference)).toBeUndefined();
+    expect(nextAttention(inbox, undefined)).toEqual(only);
+  });
+
   test("父子成环时不死循环", () => {
     const cycle = arrangeInbox([entry("a", "working", 1, "b"), entry("b", "working", 2, "a")]);
     const rows = cycle[1]!.rows;

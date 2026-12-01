@@ -40,6 +40,7 @@ import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton, usePaneFontSize } from "./pane-menu.tsx";
 import {
+  cancelPaneNavigation,
   pendingPaneFocus,
   requestPaneFocus,
   subscribePaneFocusRequests,
@@ -60,6 +61,7 @@ import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
+import { WorkspaceNavigation } from "./workspace-navigation-actions.tsx";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 import { worktreeNameAt } from "./worktree-rows.ts";
 
@@ -361,7 +363,14 @@ function CoreWorkspace({
     selectTab(targetTab.id);
     focusPane(paneId);
   });
-  useEffect(() => subscribePaneFocusRequests(onPaneFocusRequest), []);
+  useEffect(() => {
+    const unsubscribe = subscribePaneFocusRequests(onPaneFocusRequest);
+    return () => {
+      unsubscribe();
+      cancelPaneNavigation();
+    };
+  }, []);
+  useLayoutEffect(() => cancelPaneNavigation(focused), [focused]);
 
   function submit(intent: LayoutIntent, onApplied?: () => void) {
     if (!layout.data || disabled || submitting.current) return false;
@@ -569,6 +578,7 @@ function CoreWorkspace({
 
   function selectTab(tabId: string) {
     if (!space) return;
+    if (tabId !== tab?.id) cancelPaneNavigation();
     if (scene) {
       const previous = scene.snapshot().request;
       scene.navigate(space.id, tabId);
@@ -576,6 +586,15 @@ function CoreWorkspace({
         void navigate({ ...spaceLink(environmentId, core.coreId, space.id), replace: true });
     } else select({ spaceId: space.id, tabId });
     if (!scene || tabId === tab?.id) expand(undefined);
+  }
+
+  function navigateTab(tabId: string) {
+    if (scene && space && scene.inputMode(space.id, tab?.id) !== "open") return false;
+    const target = space?.tabs.find(({ id }) => id === tabId);
+    if (!target || tabId === tab?.id) return false;
+    const [paneId] = paneIds(target.root);
+    if (!scene && paneId) requestPaneFocus(paneId);
+    else selectTab(tabId);
   }
 
   /** 关掉选中的标签后选它右边的（没有就左边的），和浏览器标签一致。 */
@@ -588,14 +607,15 @@ function CoreWorkspace({
     });
   }
 
+  const namedTabs = (space?.tabs ?? []).map(({ id, name, root }, index) => ({
+    id,
+    name: name?.trim() || `标签 ${index + 1}`,
+    status: tabStatus(root, { environmentId, coreId: core.coreId }, inbox?.entries ?? []),
+  }));
   const tabBar = space && spaceName && spaceTarget && (
     <WorkspaceTabBar
       space={{ name: spaceName, target: spaceTarget }}
-      tabs={space.tabs.map(({ id, name, root }, index) => ({
-        id,
-        name: name?.trim() || `标签 ${index + 1}`,
-        status: tabStatus(root, { environmentId, coreId: core.coreId }, inbox?.entries ?? []),
-      }))}
+      tabs={namedTabs}
       selectedTabId={tab?.id}
       preparingTabId={preparing && request?.target === space.id ? request.tabId : undefined}
       disabled={disabled}
@@ -671,6 +691,31 @@ function CoreWorkspace({
       notices={notices}
       status={<WorkbenchStatusBar directory={directory} branch={branch} />}
     >
+      {space && tab && spaceTarget && focused && (
+        <WorkspaceNavigation
+          spaceId={space.id}
+          tabId={tab.id}
+          tabs={namedTabs}
+          root={tab.root}
+          expanded={expanded}
+          focused={focused}
+          target={spaceTarget}
+          blocked={
+            switching
+              ? "正在切换工作区"
+              : coreLink.lost || layoutUnavailable || (handoff && !handoff.displayedReady)
+                ? "当前工作区不可用"
+                : undefined
+          }
+          selectTab={navigateTab}
+          focusPane={({ paneId, element, input, resumeSource }) => {
+            focusPane(paneId);
+            if (element.querySelector(".terminal-viewport"))
+              requestPaneFocus(paneId, input, { target: element, resumeSource });
+            else resumeSource?.();
+          }}
+        />
+      )}
       <Dialog
         open={!!ending}
         onOpenChange={(open) => {
@@ -901,7 +946,10 @@ function CoreWorkspace({
                       }
                       retainCanvas={retainCanvas}
                       discardHidden={visible ? undefined : () => forget(space.id, tab.id)}
-                      onFocus={() => focusPane(node.id)}
+                      onFocus={() => {
+                        cancelPaneNavigation(node.id);
+                        focusPane(node.id);
+                      }}
                       onToggleExpand={() => expand(expanded ? undefined : node.id)}
                       closeDisabled={disabled}
                       onClose={() => close(node.id)}

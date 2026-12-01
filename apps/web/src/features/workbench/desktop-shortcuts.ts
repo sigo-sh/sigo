@@ -244,7 +244,7 @@ export function startDesktopShortcuts(
         shiftKey: event.shiftKey,
         altKey: event.altKey,
       };
-      const character = semanticCharacter(layout, event);
+      const character = semanticCharacter(layout, event, platform);
       const mapped = desktopLayoutCharacter(layout?.get(event.code) ?? "");
       const delivered = desktopLayoutCharacter(event.key);
       const sidebarChord = resolveDesktopShortcut({ ...press, character: "b" }, platform, [

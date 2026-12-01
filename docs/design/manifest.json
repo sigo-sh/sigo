@@ -120,6 +120,11 @@
           "what": "关闭窗格和标签保留运行、结束确认、无目标及失败反馈状态见 docs/design/SIGO-236-close-states.md",
           "why": "现有画板未覆盖关闭与结束流程，参考状态 PNG 缺失",
           "ticket": "SIGO-236"
+        },
+        {
+          "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
+          "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
+          "ticket": "SIGO-237"
         }
       ]
     },
@@ -183,6 +188,11 @@
           "what": "关闭窗格和标签保留运行、结束确认、无目标及失败反馈状态见 docs/design/SIGO-236-close-states.md",
           "why": "现有画板未覆盖关闭与结束流程，参考状态 PNG 缺失",
           "ticket": "SIGO-236"
+        },
+        {
+          "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
+          "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
+          "ticket": "SIGO-237"
         }
       ]
     },
@@ -818,6 +828,11 @@
           "what": "关闭窗格和标签保留运行、结束确认、无目标及失败反馈状态见 docs/design/SIGO-236-close-states.md",
           "why": "现有画板未覆盖关闭与结束流程，参考状态 PNG 缺失",
           "ticket": "SIGO-236"
+        },
+        {
+          "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
+          "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
+          "ticket": "SIGO-237"
         }
       ]
     },
@@ -840,6 +855,11 @@
           "what": "关闭窗格和标签保留运行、结束确认、无目标及失败反馈状态见 docs/design/SIGO-236-close-states.md",
           "why": "现有画板未覆盖关闭与结束流程，参考状态 PNG 缺失",
           "ticket": "SIGO-236"
+        },
+        {
+          "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
+          "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
+          "ticket": "SIGO-237"
         }
       ]
     },

@@ -18,6 +18,7 @@ import {
   saveViewportPreference,
 } from "../settings/viewport-preferences.ts";
 import { noteMainProcessOutput, terminalRoute } from "./host-terminal.ts";
+import { paneInputPaused, registerPaneInputSuspension } from "./pane-requests.ts";
 import { allowScenePaneCanvas } from "./scene-resources.ts";
 import { spaceSwitchEnabled, type SpaceSwitch } from "./space-switch.ts";
 import { observeHostLink } from "./terminal-host-link.ts";
@@ -72,8 +73,8 @@ export interface TerminalSession {
 
 export function startTerminalSession(ports: TerminalSessionPorts): TerminalSession {
   const hostElement = ports.host();
-  if (!hostElement || !ports.viewport())
-    return { applyVisibility() {}, applyFont() {}, dispose() {} };
+  const inputViewport = ports.viewport();
+  if (!hostElement || !inputViewport) return { applyVisibility() {}, applyFont() {}, dispose() {} };
   const { client, reference, viewportKey, historyKey, connection } = ports;
   const { environmentId, coreId, address } = reference;
   const controller = new AbortController();
@@ -93,14 +94,35 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   const panel = hostElement.closest<HTMLElement>("[data-scene-space]");
   const spaceId = panel?.dataset.sceneSpace;
   const tabId = panel?.dataset.sceneTab;
+  const paused = () => paneInputPaused(inputViewport);
+  const sceneMode = () => (scene && spaceId ? scene.inputMode(spaceId, tabId) : "open");
+  viewer.inputMode = () => (paused() ? "blocked" : sceneMode());
+  viewer.canClaim = () => !paused() && (!scene || !spaceId || scene.canClaim(spaceId, tabId));
+
+  function invalidatePendingInput(reportUnsent: boolean) {
+    if (viewer.taking) {
+      viewer.taking.abort();
+      delete viewer.taking;
+      viewer.host?.release();
+    }
+    viewer.inputRevision = (viewer.inputRevision ?? 0) + 1;
+    if (reportUnsent && viewer.pendingInput.length) viewer.sceneUnsent?.();
+    for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
+  }
+
+  const stopInputSuspension = registerPaneInputSuspension(inputViewport, () => {
+    viewer.terminal?.cancelComposition();
+    // 失焦先完成已写按下的松键，再暂停当前 Host 通道。
+    viewer.terminal?.blur();
+    invalidatePendingInput(false);
+    viewer.host?.suspend();
+  });
+  signal.addEventListener("abort", stopInputSuspension, { once: true });
   if (scene && spaceId) {
-    const mode = () => scene.inputMode(spaceId, tabId);
-    viewer.inputMode = mode;
-    viewer.canClaim = () => scene.canClaim(spaceId, tabId);
-    let previous = mode();
+    let previous = sceneMode();
     let sizing = false;
     const unsubscribe = scene.subscribe(() => {
-      const next = mode();
+      const next = sceneMode();
       const nextSizing = scene.snapshot().phase === "sizing" && scene.canClaim(spaceId, tabId);
       const lostSizing = sizing && !scene.canClaim(spaceId, tabId);
       sizing = nextSizing;
@@ -114,16 +136,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         delete viewer.receipt;
         delete viewer.targetGrid;
       }
-      if (next === "blocked" && (previous !== next || lostSizing)) {
-        if (viewer.taking) {
-          viewer.taking.abort();
-          delete viewer.taking;
-          viewer.host?.release();
-        }
-        viewer.inputRevision = (viewer.inputRevision ?? 0) + 1;
-        if (viewer.pendingInput.length) viewer.sceneUnsent?.();
-        for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
-      }
+      if (next === "blocked" && (previous !== next || lostSizing)) invalidatePendingInput(true);
       previous = next;
     });
     signal.addEventListener("abort", unsubscribe, { once: true });

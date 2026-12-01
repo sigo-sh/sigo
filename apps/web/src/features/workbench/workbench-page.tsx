@@ -170,6 +170,7 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
       directory={directory}
       directoryError={environment.isError}
       current={current.reference}
+      sidebarCollapsed={sidebarCollapsed}
       selectedSpace={displayedSpace}
       chrome={{
         noticeCount: client.target.via === "relay" ? webNoticeCount : deviceNotices,

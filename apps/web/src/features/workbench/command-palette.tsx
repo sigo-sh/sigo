@@ -1,4 +1,4 @@
-import type { ShortcutId } from "@sigo/keymap";
+import { isNavigationShortcut, type ShortcutId } from "@sigo/keymap";
 import type { InboxEntry } from "@sigo/terminals/contract";
 import { useQueries } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -324,8 +324,8 @@ export function CommandPalette({
   }
 
   function chooseShortcut(id: ShortcutId) {
-    if (id === "rename-tab") {
-      // 行内输入框在面板之外，先撤掉焦点陷阱再挂载。
+    if (id === "rename-tab" || isNavigationShortcut(id)) {
+      // 动作要把焦点交给面板外的目标，先撤掉焦点陷阱。
       const run = captureTargetedShortcut(id);
       if (!run) return;
       closeAction.current = { generation, run };

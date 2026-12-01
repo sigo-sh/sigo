@@ -111,6 +111,39 @@ export function isTerminalEditShortcut(
   return terminalEditShortcuts.has(id);
 }
 
+export const TAB_NAVIGATION_ACTIONS = [
+  "previous-tab",
+  "next-tab",
+  "select-tab-1",
+  "select-tab-2",
+  "select-tab-3",
+  "select-tab-4",
+  "select-tab-5",
+  "select-tab-6",
+  "select-tab-7",
+  "select-tab-8",
+  "select-last-tab",
+] as const;
+
+export const PANE_NAVIGATION_ACTIONS = [
+  "previous-pane",
+  "next-pane",
+  "focus-pane-left",
+  "focus-pane-right",
+  "focus-pane-up",
+  "focus-pane-down",
+] as const;
+
+const navigationActions = new Set<ShortcutId>([
+  ...TAB_NAVIGATION_ACTIONS,
+  ...PANE_NAVIGATION_ACTIONS,
+  "next-attention",
+]);
+
+export function isNavigationShortcut(id: ShortcutId): boolean {
+  return navigationActions.has(id);
+}
+
 export function isShortcutId(value: unknown): value is ShortcutId {
   return typeof value === "string" && Object.hasOwn(DESKTOP_DEFAULTS, value);
 }

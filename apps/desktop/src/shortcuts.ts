@@ -23,7 +23,7 @@ const platform: DesktopPlatform =
   process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux";
 
 function menuItems(
-  menu: "app" | "view" | "terminal",
+  menu: (typeof DESKTOP_MENU_ACTIONS)[number]["menu"],
   snapshot: DesktopShortcutSnapshot | undefined,
   dispatch: (id: DesktopMenuAction) => void,
 ) {
@@ -86,7 +86,13 @@ function installAppMenu(
         { role: "toggleDevTools", label: "开发者工具" },
       ],
     },
-    { label: "终端", submenu: menuItems("terminal", snapshot, dispatch) },
+    {
+      label: "终端",
+      submenu: [
+        ...menuItems("terminal", snapshot, dispatch),
+        { label: "导航", submenu: menuItems("navigation", snapshot, dispatch) },
+      ],
+    },
     { role: "windowMenu", label: "窗口（由系统管理）" },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));

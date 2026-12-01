@@ -11,6 +11,7 @@ interface WorkbenchOverlays {
   paletteUnavailable: string | undefined;
   openPalette(this: void, fromSettings?: boolean): void | false;
   closePalette(this: void): void;
+  paletteOpenedFromInput(this: void): boolean;
   captureFocus(this: void): number;
   ownsFocus(this: void, generation: number): boolean;
   forgetFocus(this: void, generation: number): void;
@@ -40,14 +41,15 @@ export function WorkbenchOverlaysProvider({ children }: { children: ReactNode })
     ? undefined
     : "这台电脑的终端目录尚不可用";
   const sequence = useRef(0);
-  const returnFocus = useRef<{ generation: number; target: HTMLElement | null } | undefined>(
-    undefined,
-  );
+  const returnFocus = useRef<
+    { generation: number; target: HTMLElement | null; input: boolean } | undefined
+  >(undefined);
 
   function captureFocus(): number {
     const generation = ++sequence.current;
     const target = returnFocus.current ? returnFocus.current.target : activeFocus();
-    returnFocus.current = { generation, target };
+    const input = returnFocus.current?.input ?? !!target?.closest("[data-terminal-input-active]");
+    returnFocus.current = { generation, target, input };
     return generation;
   }
 
@@ -96,6 +98,7 @@ export function WorkbenchOverlaysProvider({ children }: { children: ReactNode })
         },
         closePalette: () =>
           setPalette((current) => (current?.open ? { ...current, open: false } : current)),
+        paletteOpenedFromInput: () => returnFocus.current?.input === true,
         captureFocus,
         ownsFocus,
         forgetFocus,

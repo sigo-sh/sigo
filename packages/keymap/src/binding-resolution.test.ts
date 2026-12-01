@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  explicitlyPassesShortcut,
   keyboardPreferencesSchema,
   matchEffectiveShortcut,
   resolveShortcutBindings,
@@ -8,6 +9,7 @@ import {
   type ShortcutBindingEnvironment,
   type ShortcutOverride,
   type ShortcutPress,
+  type ShortcutTrigger,
 } from "./index.ts";
 
 const desktop = {
@@ -99,6 +101,128 @@ test("字符和位置只在有共同作用域且布局重叠时停用，布局�
   expect(
     matchEffectiveShortcut(separated, after, "terminal", { ...key, key: "j" }, () => true),
   ).toBe("toggle-sidebar");
+});
+
+test.each([
+  { layoutName: "US", quote: '"', digit: "@" },
+  { layoutName: "UK", quote: "@", digit: '"' },
+])("Windows $layoutName 的 Quote 保持独立，按实际录制判断数字键冲突", ({ quote, digit }) => {
+  const layout = new Map([
+    ["Digit2", "2"],
+    ["Quote", "'"],
+  ]);
+  const environment = {
+    host: "desktop",
+    platform: "windows",
+    layout,
+  } satisfies ShortcutBindingEnvironment;
+  const supported = ["select-tab-2", "toggle-sidebar"] as const;
+  const trigger = (symbol: string): ShortcutTrigger => ({
+    kind: "character",
+    key: symbol,
+    modifiers: ["Control", "Shift"],
+  });
+  const custom = (symbol: string): ShortcutOverride => ({
+    action: "toggle-sidebar",
+    scope: "terminal",
+    kind: "bind",
+    trigger: trigger(symbol),
+    allowProgramInput: true,
+  });
+  const pass = (symbol: string): ShortcutOverride => ({
+    action: "toggle-sidebar",
+    scope: "terminal",
+    kind: "terminal",
+    triggers: [trigger(symbol)],
+  });
+  const press = { ...key, ctrlKey: true, shiftKey: true, metaKey: false };
+  const quotePress = { ...press, key: quote, code: "Quote" };
+  const digitPress = { ...press, key: digit, code: "Digit2" };
+  const observe = (observed: ShortcutPress) => ({
+    action: "toggle-sidebar" as const,
+    press: observed,
+    layout,
+  });
+
+  const separate = resolveShortcutBindings(environment, supported, [custom(quote)]);
+  expect(separate.issues.size).toBe(0);
+  expect(
+    resolveShortcutBindings(environment, supported, [custom(quote)], undefined, observe(quotePress))
+      .issues.size,
+  ).toBe(0);
+  expect(matchEffectiveShortcut(separate, environment, "terminal", quotePress, () => true)).toBe(
+    "toggle-sidebar",
+  );
+  expect(matchEffectiveShortcut(separate, environment, "terminal", digitPress, () => true)).toBe(
+    "select-tab-2",
+  );
+
+  const overlap = resolveShortcutBindings(environment, supported, [custom(digit)]);
+  expect(overlap.issues.size).toBe(0);
+  expect(matchEffectiveShortcut(overlap, environment, "terminal", digitPress, () => true)).toBe(
+    "toggle-sidebar",
+  );
+  expect(
+    matchEffectiveShortcut(
+      overlap,
+      environment,
+      "terminal",
+      digitPress,
+      (id) => id === "select-tab-2",
+    ),
+  ).toBeUndefined();
+  expect(
+    resolveShortcutBindings(
+      environment,
+      supported,
+      [custom(digit)],
+      undefined,
+      observe(digitPress),
+    ).issues.get("toggle-sidebar"),
+  ).toEqual({
+    reason: "conflict",
+    conflicts: ["select-tab-2"],
+  });
+  expect(
+    resolveShortcutBindings(environment, supported, [custom(digit)], undefined, {
+      ...observe(digitPress),
+      layout: new Map(layout),
+    }).issues.size,
+  ).toBe(0);
+
+  const quotePass = resolveShortcutBindings(environment, supported, [pass(quote)]);
+  expect(quotePass.issues.size).toBe(0);
+  expect(explicitlyPassesShortcut(quotePass, environment, quotePress)).toBe(true);
+  expect(explicitlyPassesShortcut(quotePass, environment, digitPress)).toBe(false);
+  expect(matchEffectiveShortcut(quotePass, environment, "terminal", digitPress, () => true)).toBe(
+    "select-tab-2",
+  );
+
+  const digitPass = resolveShortcutBindings(environment, supported, [pass(digit)]);
+  expect(
+    matchEffectiveShortcut(digitPass, environment, "terminal", digitPress, () => true),
+  ).toBeUndefined();
+  expect(
+    matchEffectiveShortcut(
+      digitPass,
+      environment,
+      "terminal",
+      { ...digitPress, key: "2" },
+      () => true,
+    ),
+  ).toBe("select-tab-2");
+  expect(
+    resolveShortcutBindings(
+      environment,
+      supported,
+      [pass(digit)],
+      undefined,
+      observe(digitPress),
+    ).issues.get("select-tab-2"),
+  ).toEqual({
+    reason: "conflict",
+    conflicts: ["toggle-sidebar"],
+  });
 });
 
 test("终端 Ctrl 字母需主动确认，而组字和 AltGr 始终优先", () => {

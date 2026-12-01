@@ -145,6 +145,7 @@ export function TerminalObserver({
     };
   });
   const { focusHandlers, focusRequested } = useTerminalFocus({
+    enterInput: keyboard.enter,
     reference,
     viewportKey,
     viewport,

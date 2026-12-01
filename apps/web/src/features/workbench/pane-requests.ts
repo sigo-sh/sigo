@@ -20,11 +20,48 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-let focusRequest: string | undefined;
+interface PaneFocusRequest {
+  paneId: string;
+  input: boolean;
+  navigation?: {
+    target: HTMLElement;
+    resumeSource?: (() => void) | undefined;
+  };
+}
+
+let focusRequest: PaneFocusRequest | undefined;
+const pausedInputs = new WeakMap<Element, object>();
+const paneInputSuspensions = new WeakMap<Element, () => void>();
+
+/** 每个终端会话按实际视口提供同步撤权，重连前后共用同一视口上的暂停状态。 */
+export function registerPaneInputSuspension(viewport: Element, suspend: () => void) {
+  paneInputSuspensions.set(viewport, suspend);
+  return () => {
+    if (paneInputSuspensions.get(viewport) === suspend) paneInputSuspensions.delete(viewport);
+  };
+}
+
+export function paneInputPaused(viewport: Element) {
+  return pausedInputs.has(viewport);
+}
+
+export function pausePaneInput(viewport: Element) {
+  const token = {};
+  pausedInputs.set(viewport, token);
+  paneInputSuspensions.get(viewport)?.();
+  return () => {
+    if (pausedInputs.get(viewport) === token) pausedInputs.delete(viewport);
+  };
+}
 
 /** 请某个窗格（按布局里的窗格 id）在挂上或已挂着时拿到焦点。后一次请求覆盖前一次。 */
-export function requestPaneFocus(paneId: string): void {
-  focusRequest = paneId;
+export function requestPaneFocus(
+  paneId: string,
+  input = false,
+  navigation?: PaneFocusRequest["navigation"],
+): void {
+  focusRequest?.navigation?.resumeSource?.();
+  focusRequest = { paneId, input, ...(navigation && { navigation }) };
   notify();
   for (const listener of focusRequests) listener(paneId);
 }
@@ -37,19 +74,28 @@ export function subscribePaneFocusRequests(listener: (paneId: string) => void): 
 
 /** 当前等着拿焦点的窗格 id（不订阅；窗格区挂上时据此选中新窗格所在的标签）。 */
 export function pendingPaneFocus(): string | undefined {
-  return focusRequest;
+  return focusRequest?.paneId;
 }
 
-/** 当前等着拿焦点的窗格 id。 */
-export function usePaneFocusRequest(): string | undefined {
-  return useSyncExternalStore(subscribe, () => focusRequest);
+/** 目标视口订阅尚未兑现的焦点请求。 */
+export function usePaneFocusRequest(paneId: string | undefined) {
+  return useSyncExternalStore(subscribe, () =>
+    focusRequest?.paneId === paneId ? focusRequest : undefined,
+  );
 }
 
 /** 窗格拿到焦点后撤掉请求，之后重新挂载不再抢焦点。 */
-export function settlePaneFocus(paneId: string): void {
-  if (focusRequest !== paneId) return;
+export function settlePaneFocus(request: PaneFocusRequest): void {
+  if (focusRequest !== request) return;
   focusRequest = undefined;
+  request.navigation?.resumeSource?.();
   notify();
+}
+
+/** 用户已去往其他窗格或标签时，作废仍在等待的导航焦点请求。 */
+export function cancelPaneNavigation(focused?: string) {
+  const request = focusRequest;
+  if (request?.navigation && request.paneId !== focused) settlePaneFocus(request);
 }
 
 let terminalFocusRequest: string | undefined;
@@ -61,7 +107,7 @@ function terminalFocusKey(reference: TerminalReference): string {
 
 /**
  * 请这个终端的单个终端页在挂上（或已挂着）时拿到焦点：Inbox 点开、⌘K 选中终端后，焦点不留在链接或 body 上，
- * 接着按的键直接进终端。⌘J 不提这个请求，焦点按约定留在侧栏条目上。后一次请求覆盖前一次。
+ * 接着按的键直接进终端。⌘J 在侧栏收起时也走这里。后一次请求覆盖前一次。
  */
 export function requestTerminalFocus(reference: TerminalReference): void {
   terminalFocusRequest = terminalFocusKey(reference);
