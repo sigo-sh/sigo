@@ -37,6 +37,7 @@ test("attach 后马上 CLOSE：观察流在 100ms 内结束，不再开轮询连
     let framed = false;
     let pending = Buffer.alloc(0);
     socket.on("data", (chunk) => {
+      if (typeof chunk === "string") throw new TypeError("观察流夹具只接收字节流。");
       pending = Buffer.concat([pending, chunk]);
       while (true) {
         if (!framed) {

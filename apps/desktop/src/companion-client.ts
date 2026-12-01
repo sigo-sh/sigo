@@ -39,12 +39,13 @@ const loopbackAgent = new Agent({ keepAlive: true });
 export function loopbackFetch(
   url: URL,
   init: { method: string; headers: Record<string, string>; body?: Uint8Array; signal: AbortSignal },
+  agent: Agent | false = loopbackAgent,
 ): Promise<Response> {
   return new Promise((resolve, reject) => {
     const headers = { ...init.headers, "Content-Length": String(init.body?.byteLength ?? 0) };
     const outgoing = httpRequest(
       url,
-      { method: init.method, headers, agent: loopbackAgent, signal: init.signal },
+      { method: init.method, headers, agent, signal: init.signal },
       (incoming) => {
         const replyHeaders = new Headers();
         for (const [name, value] of Object.entries(incoming.headers)) {
@@ -176,8 +177,8 @@ export class OwnerSession {
 
   /**
    * 把一条工作台请求转给 Companion，回复（含流体）原样交回；`signal` 中止或调用方取消回复流体都会断开
-   * loopback 连接，Companion 随之释放终端流。Companion 重启后的第一次请求会遇到旧 cookie（403
-   * `local_owner_required`）或旧端口（连接被拒），这两种情况请求都没有被处理，换新凭据重试一次。
+   * loopback 连接，Companion 随之释放终端流。Companion 重启后，遇到旧 cookie 或确认请求未送达时，
+   * 重读凭据并用新连接重试一次，避免再取到连接池里尚未清理的旧连接。
    */
   async fetch(request: CompanionRequest): Promise<Response> {
     let fresh = false;
@@ -185,7 +186,7 @@ export class OwnerSession {
       const credential = await this.#client.credential(request.signal, fresh);
       let response: Response;
       try {
-        response = await this.#send(credential, request);
+        response = await this.#send(credential, request, fresh ? false : loopbackAgent);
       } catch (error: unknown) {
         if (request.signal.aborted) throw error;
         if (attempt === 0 && undelivered(error)) {
@@ -208,29 +209,45 @@ export class OwnerSession {
     }
   }
 
-  async #send(credential: LocalCredential, request: CompanionRequest): Promise<Response> {
-    const cookie = await this.#redeem(credential, request.signal);
+  async #send(
+    credential: LocalCredential,
+    request: CompanionRequest,
+    agent: Agent | false,
+  ): Promise<Response> {
+    const cookie = await this.#redeem(credential, request.signal, agent);
     const origin = credential.origin.origin;
     const headers: Record<string, string> = { Origin: origin, Cookie: cookie };
     if (request.contentType) headers["Content-Type"] = request.contentType;
-    return loopbackFetch(new URL(request.path, origin), {
-      method: request.method,
-      headers,
-      ...(request.body && { body: request.body }),
-      signal: request.signal,
-    });
+    return loopbackFetch(
+      new URL(request.path, origin),
+      {
+        method: request.method,
+        headers,
+        ...(request.body && { body: request.body }),
+        signal: request.signal,
+      },
+      agent,
+    );
   }
 
   /** 本会话在这份凭据下的 cookie；还没有就用一次性 token 兑换。 */
-  async #redeem(credential: LocalCredential, signal: AbortSignal): Promise<string> {
+  async #redeem(
+    credential: LocalCredential,
+    signal: AbortSignal,
+    agent: Agent | false,
+  ): Promise<string> {
     if (this.#cookie?.credential === credential) return this.#cookie.value;
     const origin = credential.origin.origin;
-    const reply = await loopbackFetch(new URL("/api/local/session", origin), {
-      method: "POST",
-      headers: { Origin: origin, "Content-Type": "application/json" },
-      body: new TextEncoder().encode(JSON.stringify({ token: issueLocalOwnerToken(credential) })),
-      signal,
-    });
+    const reply = await loopbackFetch(
+      new URL("/api/local/session", origin),
+      {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: new TextEncoder().encode(JSON.stringify({ token: issueLocalOwnerToken(credential) })),
+        signal,
+      },
+      agent,
+    );
     await reply.body?.cancel();
     const value = reply.status === 200 ? reply.headers.getSetCookie()[0]?.split(";")[0] : undefined;
     // 兑换失败：凭据文件是上一轮 Companion 留下的，或 Companion 正在退出。

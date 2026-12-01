@@ -43,7 +43,7 @@
     "@sigo/accounts": "workspace:*",
     "@sigo/relay": "workspace:*",
     "@sigo/terminals": "workspace:*",
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.0.0",
     "agent-device": "0.21.37",
     "axe-core": "4.14.0",
     "eslint-plugin-react-hooks": "7.1.1",
@@ -59,7 +59,7 @@
     "zod": "^4.6.7"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "packageManager": "pnpm@10.34.3"
 }

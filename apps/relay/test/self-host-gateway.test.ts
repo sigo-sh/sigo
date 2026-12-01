@@ -233,7 +233,7 @@ async function fixture() {
     bindings: {
       APNS_KEY_ID: "TESTKEY123",
       APNS_TEAM_ID: "TEAM123456",
-      APNS_PRIVATE_KEY: apnsKey.privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+      APNS_PRIVATE_KEY: apnsKey.privateKey.export({ format: "pem", type: "pkcs8" }),
     },
   });
   cleanup.push(() => officialService.dispose());

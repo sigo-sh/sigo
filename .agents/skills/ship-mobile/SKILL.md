@@ -37,7 +37,7 @@ description: 为 Sigo 出 Android APK 并装真机、在 iPhone 上跑原生开�
 在仓库根目录逐项确认。缺失的条件写进未验证范围，不要跳过。
 
 ```sh
-node --version                                  # >= 24
+node --version                                  # 主版本须与 .nvmrc 一致
 pnpm --version                                  # 10.34.3
 java -version                                   # 必须是 17
 echo "${ANDROID_HOME:-<unset>}"                 # 指向 Android SDK 根

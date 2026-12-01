@@ -16,7 +16,7 @@ export const APPLE_KEY_ID = "KEY1234567";
 
 const developerKey = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const developerPublicKey = importSPKI(
-  developerKey.publicKey.export({ type: "spki", format: "pem" }).toString(),
+  developerKey.publicKey.export({ type: "spki", format: "pem" }),
   "ES256",
 );
 
@@ -26,7 +26,7 @@ export const APPLE_BINDINGS: Record<string, string> = {
   APPLE_APP_BUNDLE_IDENTIFIER: APPLE_BUNDLE_ID,
   APPLE_TEAM_ID,
   APPLE_KEY_ID,
-  APPLE_PRIVATE_KEY: developerKey.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+  APPLE_PRIVATE_KEY: developerKey.privateKey.export({ type: "pkcs8", format: "pem" }),
 };
 
 export interface FakeAppleUser {

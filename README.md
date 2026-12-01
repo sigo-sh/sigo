@@ -4,7 +4,7 @@
 
 ## 安装
 
-需要 Node.js 24、package.json 指定的 pnpm 和一个可连接的 herdr-core。浏览器验收支持 Chromium。
+需要 Node.js 26、package.json 指定的 pnpm 和一个可连接的 herdr-core。使用 nvm 时，在仓库根目录运行 `nvm use` 切换到 `.nvmrc` 指定的版本。浏览器验收支持 Chromium。
 
 ```sh
 pnpm install --frozen-lockfile

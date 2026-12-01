@@ -1,4 +1,4 @@
-// SIGO-156 中继基准。从仓库根目录运行，需 Node 24+、hc、Python 3 及 pnpm build。
+// SIGO-156 中继基准。从仓库根目录运行，需 .nvmrc 指定的 Node.js、hc、Python 3 及 pnpm build。
 //
 // 本机直连与本地 Worker（同一台机器）：
 //   node tooling/bench/relay-latency.ts local \

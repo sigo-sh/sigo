@@ -373,6 +373,10 @@ export async function startCore(
     const activeChannels = new Set<number>();
     let pending = Buffer.alloc(0);
     socket.on("data", async (chunk) => {
+      if (typeof chunk === "string") {
+        socket.destroy(new TypeError("core 协议夹具只接收字节流。"));
+        return;
+      }
       pending = Buffer.concat([pending, chunk]);
       while (pending.length) {
         const newline = framed ? -1 : pending.indexOf(10);

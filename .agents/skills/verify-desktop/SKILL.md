@@ -14,7 +14,7 @@ description: 用隔离 core 启动 Sigo 桌面工作台（Electron），验收�
 在仓库根目录逐项确认，缺哪项就缩小验收范围，不要把推断写成实测。
 
 ```sh
-node --version                       # 需要 >= 24
+node --version                       # 主版本须与 .nvmrc 一致
 pnpm --version                       # packageManager 指定 10.34.3
 command -v hc && hc --version        # 真实 core CLI
 pnpm --filter @sigo/desktop exec electron --version

@@ -14,7 +14,7 @@ SIGO-177。同一台 Mac、同一套方法，测 Ghostty、VS Code 终端、herd
 
 ## 前置
 
-1. macOS，已装 Xcode 命令行工具（`swiftc`），Node 24+。
+1. macOS，已装 Xcode 命令行工具（`swiftc`）与仓库 `.nvmrc` 指定的 Node.js。
 2. 给运行命令的终端（或宿主进程）授予「屏幕与系统音频录制」和「辅助功能」权限：系统设置 → 隐私与安全性。授权后重启该终端。先检查：
 
    ```sh

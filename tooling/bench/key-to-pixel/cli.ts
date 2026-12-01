@@ -1,4 +1,4 @@
-// SIGO-177 按键到像素同机对比。从仓库根目录运行，需 macOS、Xcode 命令行工具（swiftc）、Node 24+。
+// SIGO-177 按键到像素同机对比。从仓库根目录运行，需 macOS、Xcode 命令行工具（swiftc）与 .nvmrc 指定的 Node.js。
 // 运行说明见同目录 README.md。
 //
 //   node tooling/bench/key-to-pixel/cli.ts preflight

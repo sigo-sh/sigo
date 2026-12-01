@@ -43,10 +43,14 @@ set -euo pipefail
 mkdir -p /work
 tar -C /src --exclude=node_modules --exclude='*/node_modules' --exclude=.git \
   --exclude=.turbo --exclude='*/.turbo' --exclude=test-results --exclude=.worktrees \
-  --exclude=.scratch -cf - . \
+  --exclude=.scratch --exclude='./apps/mobile/android' --exclude='./apps/mobile/ios' \
+  --exclude='./packages/terminal-host/target' \
+  --exclude='./packages/terminal-renderer/target' -cf - . \
   | tar -C /work -xf -
 cd /work
-npm install --global pnpm@${pnpmVersion} --no-fund --no-audit
+npm install --prefix /opt/sigo-gallery-tools --no-fund --no-audit \
+  "node@$(cat .nvmrc)" "pnpm@${pnpmVersion}"
+export PATH="/opt/sigo-gallery-tools/node_modules/.bin:$PATH"
 pnpm install --frozen-lockfile --ignore-scripts
 set +e
 pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web \

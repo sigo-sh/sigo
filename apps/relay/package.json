@@ -25,7 +25,7 @@
     "@sigo/relay-tunnel": "workspace:*",
     "@sigo/terminals": "workspace:*",
     "@sigo/typescript-config": "workspace:*",
-    "@types/node": "^24.19.2",
+    "@types/node": "^26.0.0",
     "better-auth": "1.7.27",
     "drizzle-kit": "0.31.11",
     "jose": "6.2.18",

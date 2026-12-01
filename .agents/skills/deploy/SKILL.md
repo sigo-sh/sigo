@@ -34,7 +34,7 @@ description: 把 Sigo Web 静态工作台和 Relay Worker 发布到自有 HTTPS 
 ## 前置核对（本地，先跑）
 
 ```sh
-node --version                  # .nvmrc 要求 24；本机 26 已能构建与跑测试
+node --version                  # 主版本须与 .nvmrc 一致
 pnpm install --frozen-lockfile
 pnpm build                      # 必须整仓构建，不能只建单个包
 git status --porcelain          # 空 = 发布的是已提交内容
