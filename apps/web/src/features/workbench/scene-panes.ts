@@ -128,7 +128,6 @@ export async function confirmScenePane(
   }
   if (!seq || !valid()) return;
   const offset = view.getScroll().offset;
-  const prewarmed = viewport.closest(".workspace-tree[data-scene-prewarm]") !== null;
   const cacheValid = () =>
     panes.get(viewport) === source &&
     !viewer.signal.aborted &&
@@ -136,7 +135,9 @@ export async function confirmScenePane(
     viewer.terminal === view &&
     view.getScroll().offset === offset &&
     !view.getSelection() &&
-    ((prewarmed && !source.renderer.appearance && !viewport.contains(canvas)) ||
+    ((viewport.closest(".workspace-tree[hidden]") &&
+      !source.renderer.appearance &&
+      !viewport.contains(canvas)) ||
       (viewport.querySelector("canvas") === canvas && !!canvas.width && !!canvas.height)) &&
     view.cols === appearance.cols &&
     view.rows === appearance.rows &&

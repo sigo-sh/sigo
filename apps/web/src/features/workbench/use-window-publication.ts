@@ -1,10 +1,13 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
+import { retainScene, takeSlotScene } from "./scene-cache.ts";
 import { prepareScene, publishCanvas, releaseSceneCanvas } from "./scene-canvas.ts";
 import { bindSceneInput } from "./scene-input.ts";
+import { scenePrewarmSpent } from "./scene-resources.ts";
+import { sceneTiming } from "./scene-timing.ts";
 import { focusScene } from "./use-scene-publication.ts";
-import type { WindowSceneHandoff, WindowSceneRequest } from "./window-scene.ts";
+import type { WindowSceneHandoff, WindowSceneRequest, WindowSceneTarget } from "./window-scene.ts";
 
 const paint = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -14,7 +17,62 @@ export function useWindowPublication(
   scene: WindowSceneHandoff,
   request: WindowSceneRequest | undefined,
   participant: boolean,
+  speculative?: WindowSceneTarget,
+  quiet = true,
 ) {
+  const key = speculative && JSON.stringify(speculative);
+  const [settled, setSettled] = useState<string>();
+  const [previous, setPrevious] = useState(key);
+  if (previous !== key) {
+    setPrevious(key);
+    setSettled(undefined);
+  }
+  useEffect(() => {
+    const slot = root.current;
+    if (!key || !slot || !participant || !quiet || key === settled) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const stop = () => {
+      controller.abort();
+      setSettled(key);
+    };
+    slot.addEventListener(scenePrewarmSpent, stop, { signal });
+    const timer = setTimeout(stop, 2500);
+    async function prepare(slot: HTMLElement) {
+      while (!signal.aborted) {
+        await paint();
+        if (signal.aborted) return;
+        const panel = slot.querySelector<HTMLElement>(
+          ".workspace-tree:not([hidden])[data-scene-key]",
+        );
+        const scope = panel?.dataset.sceneKey;
+        if (!panel || !scope) continue;
+        const frame = await prepareScene(
+          panel,
+          Number(panel.dataset.sceneExpected),
+          false,
+          signal,
+          true,
+        );
+        if (!frame) continue;
+        if (!signal.aborted && frame.valid() && retainScene(panel, frame, scope)) {
+          sceneTiming(panel, "prewarm-ready");
+          break;
+        }
+        releaseSceneCanvas(frame.buffer);
+      }
+    }
+    void prepare(slot)
+      .catch(() => {})
+      .finally(() => {
+        clearTimeout(timer);
+        if (!signal.aborted) setSettled(key);
+      });
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [root, key, participant, quiet, settled]);
   useEffect(() => {
     if (!participant || !request?.target || request.signal.aborted) return;
     const ticket = request;
@@ -39,8 +97,11 @@ export function useWindowPublication(
     arm("目标画面准备超时，请重试。");
     async function run(slot: HTMLElement, shell: Element) {
       let published = false;
+      let first = true;
       while (!signal.aborted) {
-        await paint();
+        if (first) await Promise.resolve();
+        else await paint();
+        first = false;
         if (signal.aborted) return;
         if (!scene.revalidate(ticket)) return;
         const pane = target.kind === "workspace" ? target : undefined;
@@ -51,7 +112,20 @@ export function useWindowPublication(
           : slot.querySelector<HTMLElement>(".workbench-panes");
         if (!panel) continue;
         const expected = pane ? Number(panel.dataset.sceneExpected ?? 0) : 1;
-        const prepared = await prepareScene(panel, expected, published, signal);
+        const cached = !published && takeSlotScene(panel);
+        if (cached) {
+          for (const viewer of cached.authorities) bindSceneInput(viewer, ticket, scene);
+          surface = publishCanvas(cached.buffer, shell);
+          flushSync(() => scene.publish(ticket, publication));
+          if (signal.aborted) return;
+          focusScene(panel);
+          published = true;
+          arm("目标接管或尺寸确认超时，请重试。");
+          sceneTiming(panel, "prewarm-hit");
+          await ticket.intent.navigate(target);
+          continue;
+        }
+        const prepared = await prepareScene(panel, expected, published, signal, !published);
         if (!prepared) continue;
         if (!scene.revalidate(ticket) || !prepared.valid()) {
           releaseSceneCanvas(prepared.buffer);
@@ -93,4 +167,5 @@ export function useWindowPublication(
       controller.abort();
     };
   }, [root, scene, request, participant]);
+  return !!key && settled === key;
 }

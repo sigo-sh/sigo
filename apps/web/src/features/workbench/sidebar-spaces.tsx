@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { GitBranch, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { use, useRef, useState } from "react";
 
 import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
@@ -13,6 +13,7 @@ import { useFocusedTerminal, useFocusedTerminalCwd } from "./focused-terminal.ts
 import { layoutQuery } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
 import { requestPaneFocus } from "./pane-requests.ts";
+import { SceneHintsContext } from "./scene-hints.ts";
 import { useSpaceOrdering } from "./space-order.ts";
 import { spaceTargetCore } from "./space-target.ts";
 import { useOpenWorkspace } from "./use-open-workspace.ts";
@@ -54,6 +55,7 @@ export function ComputerSpaces({
   const cores = directory?.cores ?? [];
   const client = useComputerClient(environmentId);
   const navigate = useNavigate();
+  const hints = use(SceneHintsContext);
   const openWorkspace = useOpenWorkspace();
   const layouts = useQueries({
     queries: cores.map((core) =>
@@ -297,6 +299,12 @@ export function ComputerSpaces({
             aria-pressed={current}
             data-slot="space-row"
             data-space-id={space.spaceId}
+            {...hints?.entry({
+              kind: "workspace",
+              environmentId,
+              coreId: space.coreId,
+              spaceId: space.spaceId,
+            })}
             data-nested={space.nested ? "true" : undefined}
             onClick={() => {
               openWorkspace({

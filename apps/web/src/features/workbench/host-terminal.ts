@@ -12,7 +12,7 @@ import {
 } from "../desktop/host-port-subscription.ts";
 import { terminalHostReady, watchTerminalHost } from "../desktop/terminal-host.ts";
 import { registerDevHudSection } from "../dev-hud/dev-hud-registry.ts";
-import { scenePixelUsage } from "./scene-resources.ts";
+import { scenePixelUsage, windowSceneResources } from "./scene-resources.ts";
 
 // 终端 Host 查看路径（SIGO-179 起，ADR-0017）：桌面本机工作台上的终端画面由 Rust Host 直接从 core 取，
 // 经 MessagePort 把屏幕差分送到渲染端的镜像，再交给渲染器；按键、粘贴、尺寸也经端口直达 Host（SIGO-180）。
@@ -106,7 +106,11 @@ function exposeTestHooks() {
   Object.defineProperty(window, "sigoTerminalHost", {
     value: {
       traffic: hostTerminalTraffic,
-      ...(testHooks && { screenText: readTerminalRendererText, scenePixelUsage }),
+      ...(testHooks && {
+        screenText: readTerminalRendererText,
+        scenePixelUsage,
+        windowSceneResources,
+      }),
     },
     configurable: true,
   });
@@ -137,6 +141,7 @@ export interface HostTerminalObservation {
 export interface HostTerminalHandlers {
   /** 屏幕帧（尺寸、快照、增量）已应用到镜像。 */
   frame: TerminalSubscriptionHandlers["frame"];
+  accountBytes?(bytes: number): void;
   /** 历史帧（追加、补页、重来）已应用到镜像：回看中的画面可能要重画。 */
   history(): void;
   end: TerminalSubscriptionHandlers["end"];
@@ -253,17 +258,20 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
           frame(frame, bytes, buffer) {
             traffic.frames++;
             traffic.frameBytes += bytes;
+            handlers.accountBytes?.(bytes);
             mirror.apply(frame);
             handlers.frame(frame, bytes, buffer);
           },
           history(frame, bytes) {
             traffic.historyFrames++;
             traffic.historyBytes += bytes;
+            handlers.accountBytes?.(bytes);
             mirror.apply(frame);
             handlers.history();
           },
           // 附加内容（SIGO-193）：屏幕帧随之带 OSC 8 链接区段；图片进镜像，剪贴板交给调用方。
-          extra(frame) {
+          extra(frame, bytes) {
+            handlers.accountBytes?.(bytes);
             if (frame.kind === "clipboard") {
               if (frame.target === "standard") handlers.clipboard?.(frame.text);
               return;

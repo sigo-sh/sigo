@@ -51,16 +51,16 @@ test("已准备的 Space 首次切入完成校尺，从不同来源返回时复�
     await expect(page.locator("[data-warming], [data-scene-prewarm]")).toHaveCount(0, {
       timeout: 20_000,
     });
-    await expect(page.locator(".workspace-tree[hidden][data-scene-ready]")).toHaveCount(0);
+    await expect(page.locator(".workspace-tree[hidden][data-scene-ready]")).toHaveCount(2);
     expect((await probes()).slice(4).map(({ grid, keys }) => [grid, keys])).toEqual(
       before.slice(4).map(({ grid, keys }) => [grid, keys]),
     );
 
     const traces = [];
     for (const [id, cached] of [
-      ["BBBB", false],
+      ["BBBB", true],
       ["AAAA", true],
-      ["CCCC", false],
+      ["CCCC", true],
       ["BBBB", true],
     ] as const) {
       await page.evaluate(() => {

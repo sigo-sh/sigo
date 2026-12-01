@@ -22,6 +22,8 @@ MODES = {
 
 def main():
     tty.setraw(0)
+    if len(sys.argv) > 2 and sys.argv[2] == "blocked":
+        os.write(1, b"\x1b]7501;state=blocked:kind=question\x1b\\")
     keys = bytearray()
     first_key_at = None
     prefix, suffix = MODES.get(sys.argv[2] if len(sys.argv) > 2 else "", (b"", b""))

@@ -29,6 +29,14 @@ const key = (spaceId: string, tabId: string) => ({ spaceId, tabId });
 const big = { maxPanes: 100, maxBytes: 1024 * 1024 * 1024, canvasBytes: () => 0 };
 
 describe("prewarmOrder", () => {
+  it("所选标签的相邻标签先于更远的标签", () => {
+    expect(prewarmOrder(spaces, "a", new Map(), "a3").slice(0, 3)).toEqual([
+      key("a", "a3"),
+      key("a", "a2"),
+      key("a", "a1"),
+    ]);
+  });
+
   it("当前 Space 的标签排在前面，其余按布局顺序", () => {
     expect(prewarmOrder(spaces, "b")).toEqual([
       key("b", "b1"),
@@ -50,6 +58,30 @@ describe("prewarmOrder", () => {
 });
 
 describe("planRetainedTabs", () => {
+  it("明确指向的目标先于最近保留，正在打开的目标始终独占其预算", () => {
+    const options = {
+      spaces,
+      selected: key("a", "a1"),
+      candidates: [key("b", "b2")],
+      priority: key("a", "a3"),
+      warm: [key("a", "a3")],
+      discarded: [],
+      ...big,
+      maxPanes: 4,
+    };
+    expect(planRetainedTabs(options).panels.map(({ tab }) => tab.id)).toEqual(["a1", "a3"]);
+    const plan = planRetainedTabs({
+      ...options,
+      scene: {
+        target: key("b", "b1"),
+        switching: true,
+        windowPixels: 1,
+        limit: { panes: 8, bytes: big.maxBytes },
+      },
+    });
+    expect(plan.panels.map(({ tab }) => tab.id)).toEqual(["a1", "b1"]);
+  });
+
   it("交接前把整个目标签和可见标签同时扣账，回收装不下的后台；峰值超限就保留当前标签", () => {
     const options = {
       spaces,

@@ -158,7 +158,7 @@ test("本机预热保留混合布局标签，校尺后首次发布完整画面 @
     }
     await expect(page.locator(".workspace-tree[data-scene-prewarm]")).toHaveCount(0);
     await expect(page.locator(".workspace-tree[hidden]")).toHaveCount(5);
-    await expect(page.locator(".workspace-tree[hidden][data-scene-ready]")).toHaveCount(0);
+    await expect(page.locator(".workspace-tree[hidden][data-scene-ready]")).toHaveCount(5);
     await expect(page.locator(".workspace-tree[hidden] .terminal-viewport canvas")).toHaveCount(0);
     const warmed = await stampsOf(page);
     await page.getByRole("tab").evaluateAll((tabs) => {
@@ -207,7 +207,7 @@ test("本机预热保留混合布局标签，校尺后首次发布完整画面 @
     let firstFrames: { png: Buffer; time: number }[] = [];
     let firstTargetFrame: Buffer | undefined;
     for (const [name, count] of fixtures.slice(1)) {
-      first.push(await clickTab(page, name, false, name === "BBBB"));
+      first.push(await clickTab(page, name, true, name === "BBBB"));
       if (name === "BBBB") {
         await expect(
           page.locator('.workspace-tree:not([hidden]) [data-slot="pane-card"]').nth(1),

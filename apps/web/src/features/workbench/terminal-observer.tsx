@@ -15,6 +15,7 @@ import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
 import { terminalFontFamily, terminalLook } from "../settings/terminal-appearance.ts";
 import { useCoreLink } from "./core-link.ts";
 import { PaneControl, PaneGrid, PaneLostBar, TakeoverBanner } from "./pane-chrome.tsx";
+import { PausedSceneObservation } from "./scene-hints.ts";
 import type {
   TakeoverNotice,
   TerminalChrome,
@@ -115,7 +116,9 @@ export function TerminalObserver({
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
   const windowRole = useContext(WindowSceneRole);
   const visible = paneVisible && windowRole === "active";
-  const preparing = useContext(PreparingScene) || (paneVisible && windowRole !== "active");
+  const paused = useContext(PausedSceneObservation);
+  const preparing =
+    (useContext(PreparingScene) || (paneVisible && windowRole !== "active")) && !paused;
   const viewing = status === "viewing";
   useSeenAgent(inboxEntry, viewing && visible && !preparing && !coreLink.computer);
   const { focusHandlers, focusRequested } = useTerminalFocus({

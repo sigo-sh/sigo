@@ -81,8 +81,8 @@ export function subscribeAcrossHostPorts(
           },
         }),
         ...(handlers.extra && {
-          extra: (frame) => {
-            if (gen === generation && open) handlers.extra?.(frame);
+          extra: (frame, bytes) => {
+            if (gen === generation && open) handlers.extra?.(frame, bytes);
           },
         }),
         end(reason) {

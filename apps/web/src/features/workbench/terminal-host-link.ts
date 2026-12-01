@@ -11,7 +11,7 @@ import type { HostTerminalRoute } from "./host-terminal.ts";
 import { LocalEcho } from "./local-echo.ts";
 import type { SceneImages } from "./scene-images.ts";
 import { registerScenePane } from "./scene-panes.ts";
-import { allowScenePaneCanvas } from "./scene-resources.ts";
+import { admitPrewarmBytes, allowScenePaneCanvas, scenePrewarmSpent } from "./scene-resources.ts";
 // 终端 Host 的观察链路（SIGO-179 / SIGO-181 / SIGO-191 / SIGO-193）：首个尺寸帧到达时挂上视图，把镜像的
 // 差分帧原样转给渲染器；历史、图片、控制、写回与剪贴板事件都接到视图与 HostInput 上。
 import { sceneTiming } from "./scene-timing.ts";
@@ -29,6 +29,7 @@ export interface HostLinkPorts {
   readonly viewer: ViewerConnection;
   readonly signal: AbortSignal;
   readonly reportDraws: boolean;
+  readonly relay: boolean;
   readonly images: ReturnType<SceneImages["subscribe"]> | undefined;
   readonly flow: InputFlow;
   /** 视图挂载的容器与尺寸来源。 */
@@ -91,6 +92,17 @@ export function observeHostLink(
   const { mirror, subscription } = route.observe(
     { coreId: ports.reference.coreId, address: ports.reference.address },
     {
+      ...(ports.relay && {
+        accountBytes(bytes: number) {
+          if (viewer.visible || !viewer.preparing) return;
+          const panel = viewport?.closest("[data-scene-prewarm], [data-scene-speculative]");
+          const shell = panel?.closest(".workbench-shell");
+          if (shell && !admitPrewarmBytes(shell, bytes)) {
+            // 已接收的这一帧保持完整。把后续帧留到点击时恢复，输入及正式交接不受空闲预算约束。
+            panel?.dispatchEvent(new Event(scenePrewarmSpent, { bubbles: true }));
+          }
+        },
+      }),
       history() {
         if (signal.aborted || !viewer.terminal) return;
         viewer.terminal.refresh();

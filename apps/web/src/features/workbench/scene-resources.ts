@@ -76,7 +76,8 @@ export function scenePixelUsage(shell: Element) {
   for (const layer of shell.querySelectorAll("canvas")) {
     const count = canvasPixels(layer);
     if (layer.matches(".workbench-scene-canvas")) surfacePixels += count;
-    else if (layer.closest(".workspace-tree[data-preparing]")) preparingPixels += count;
+    else if (layer.closest('.workspace-tree[data-preparing], [data-scene-role="target"]'))
+      preparingPixels += count;
     else if (layer.closest(".workspace-tree[hidden]")) retainedPixels += count;
     else visiblePixels += count;
   }
@@ -85,7 +86,40 @@ export function scenePixelUsage(shell: Element) {
   return { visiblePixels, preparingPixels, retainedPixels, surfacePixels, bufferPixels };
 }
 
-export function fitsSceneAllocation(shell: Element, extraPixels: number, windowPixels = 0) {
+/** 预热按实际到达页面的解压字节限额。传输压缩和心跳开销另由中继链路的实测计数给出。 */
+const relayWork = new WeakMap<Element, { at: number; credit: number; bytes: number }>();
+const relayBurst = 2 * 1024 * 1024;
+const relayRate = 256 * 1024;
+
+export function admitPrewarmBytes(shell: Element, bytes: number, now = performance.now()) {
+  const work = relayWork.get(shell) ?? { at: now, credit: relayBurst, bytes: 0 };
+  work.credit = Math.min(relayBurst, work.credit + (Math.max(0, now - work.at) * relayRate) / 1000);
+  work.at = now;
+  work.bytes += bytes;
+  const fits = work.credit >= bytes;
+  work.credit = Math.max(0, work.credit - bytes);
+  relayWork.set(shell, work);
+  return fits;
+}
+
+export function windowSceneResources(shell: Element) {
+  const pixels = scenePixelUsage(shell);
+  const panes = shell.querySelectorAll(".terminal-viewport").length;
+  const backingBytes = 4 * Object.values(pixels).reduce((total, count) => total + count, 0);
+  return {
+    panes,
+    backingBytes,
+    reservedPaneBytes: panes * PANE_STATE_BYTES,
+    prewarmDecodedBytes: relayWork.get(shell)?.bytes ?? 0,
+  };
+}
+
+export function fitsSceneAllocation(
+  shell: Element,
+  extraPixels: number,
+  windowPixels = 0,
+  extraPanes = 0,
+) {
   const usage = scenePixelUsage(shell);
   const pixels =
     usage.visiblePixels +
@@ -95,13 +129,14 @@ export function fitsSceneAllocation(shell: Element, extraPixels: number, windowP
     Math.max(usage.bufferPixels, windowPixels) +
     Math.max(usage.surfacePixels, windowPixels) +
     2 * windowPixels;
-  const streams = shell.querySelectorAll(".terminal-viewport").length;
+  const streams = shell.querySelectorAll(".terminal-viewport").length + extraPanes;
   return (
     streams <= sceneWindowLimit.panes &&
     pixels * 4 + streams * PANE_STATE_BYTES <= sceneWindowLimit.bytes
   );
 }
 
+export const scenePrewarmSpent = "sigo:scene-prewarm-spent";
 export const sceneReclaimEvent = "sigo:scene-reclaim";
 export const sceneYieldEvent = "sigo:scene-yield";
 const pressure = new WeakMap<
@@ -132,7 +167,11 @@ export function allowScenePaneCanvas(
     previous.retries.set(layer, retry);
     return false;
   }
-  if (!allowed && !panel.hasAttribute("data-scene-prewarm")) {
+  if (
+    !allowed &&
+    !panel.hasAttribute("data-scene-prewarm") &&
+    !panel.closest("[data-scene-speculative]")
+  ) {
     let event: string | undefined;
     if (previous?.event !== sceneReclaimEvent && shell.querySelector(".workspace-tree[hidden]"))
       event = sceneReclaimEvent;

@@ -61,7 +61,8 @@ export async function prepareScene(
   if (!shell) return;
   // 新缓冲和 VT 的旧/新根；仍显示的旧表面已在 DOM 图层账里。
   if (!fitsSceneAllocation(shell, 0, geometry.width * geometry.height)) {
-    if (panel.hasAttribute("data-scene-prewarm")) throw new SceneBudgetExceeded();
+    if (panel.hasAttribute("data-scene-prewarm") || panel.closest("[data-scene-speculative]"))
+      throw new SceneBudgetExceeded();
     if (shell.querySelector(".workspace-tree[hidden]")) {
       panel.dispatchEvent(new Event(sceneReclaimEvent, { bubbles: true }));
       return;
@@ -160,10 +161,10 @@ export async function prepareScene(
     const authorities = receipts.flatMap((receipt) =>
       receipt && !receipt.viewport.hasAttribute("data-scene-mirror") ? [receipt.source.viewer] : [],
     );
-    // 热切只复用已通过实时回执的终端组。退出、空态和同终端镜像仍可经通用路径发布。
+    // 热切只复用已通过实时回执的终端组。同终端的不同窗格各有绘制回执，只有尺寸权威需要接管。
     const cacheValid = () =>
       authorities.length > 0 &&
-      authorities.length === expected &&
+      receipts.length === expected &&
       receipts.every((receipt) => receipt?.cacheValid());
     return {
       buffer,

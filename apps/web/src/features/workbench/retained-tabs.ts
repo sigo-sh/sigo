@@ -26,6 +26,7 @@ export interface SceneRetention {
   switching: boolean;
   generation?: number | undefined;
   windowPixels: number;
+  priority?: TabKey | undefined;
   layoutVersion?: number | undefined;
   limit?: typeof sceneWindowLimit;
   prewarm?: {
@@ -44,7 +45,12 @@ export const retainedTabLimits = {
     duration: 30_000,
     prewarm: { panes: 24, bytes: 256 * 1024 * 1024 },
   },
-  relay: { panes: 8, bytes: 96 * 1024 * 1024, duration: 10_000, prewarm: undefined },
+  relay: {
+    panes: 8,
+    bytes: 96 * 1024 * 1024,
+    duration: 10_000,
+    prewarm: { panes: 8, bytes: 96 * 1024 * 1024 },
+  },
 } as const;
 
 export type RetainedTabLimits = (typeof retainedTabLimits)[keyof typeof retainedTabLimits];
@@ -80,9 +86,15 @@ export function prewarmOrder(
   spaces: readonly Space[],
   spaceId: string | undefined,
   remembered?: ReadonlyMap<string, string>,
+  tabId?: string,
 ): TabKey[] {
   const current = spaces.find(({ id }) => id === spaceId);
   const currentTabs = current?.tabs.map((tab) => ({ spaceId: current.id, tabId: tab.id })) ?? [];
+  const index = currentTabs.findIndex((tab) => tab.tabId === tabId);
+  if (index >= 0 && current) {
+    const distance = new Map(current.tabs.map((tab, i) => [tab.id, Math.abs(i - index)]));
+    currentTabs.sort((a, b) => distance.get(a.tabId)! - distance.get(b.tabId)!);
+  }
   const otherTabs = spaces
     .filter(({ id }) => id !== spaceId)
     .flatMap((space) => {
@@ -109,6 +121,7 @@ export function planRetainedTabs({
   spaces,
   selected,
   candidates,
+  priority,
   warm,
   discarded,
   canvasBytes,
@@ -119,6 +132,7 @@ export function planRetainedTabs({
   spaces: readonly Space[];
   selected: TabKey | undefined;
   candidates: readonly TabKey[];
+  priority?: TabKey | undefined;
   warm: readonly TabKey[];
   discarded: readonly TabKey[];
   /** 各标签实测的画布字节（还没量到的按 0）。 */
@@ -163,7 +177,11 @@ export function planRetainedTabs({
   let remainingBytes = backgroundBytes;
   const seen: TabKey[] = selected ? [selected] : [];
   if (targetKey) seen.push(targetKey);
+  const pointed = priority && [...warm, ...candidates].some((entry) => sameTab(entry, priority));
   const hidden = [
+    ...(priority && pointed
+      ? [{ entry: priority, warm: !candidates.some((entry) => sameTab(entry, priority)) }]
+      : []),
     ...candidates.map((entry) => ({ entry, warm: false })),
     ...warm
       .filter((entry) => !discarded.some((gone) => sameTab(gone, entry)))
@@ -244,7 +262,7 @@ export function useRetainedTabs(
   const selected = space && tab ? { spaceId: space.id, tabId: tab.id } : undefined;
   const [retention] = useState(readRetention);
   // 保留 SIGO-174 的实验组给现有性能对照用例。
-  const prototype = retention === "prewarm" && !!limits.prewarm;
+  const prototype = retention === "prewarm" && limits === retainedTabLimits.local;
   const prewarm = retention !== "recent" && cacheEnabled ? limits.prewarm : undefined;
   const backgroundLimits = prototype ? { panes: 48, bytes: 256 * 1024 * 1024 } : prewarm;
   const [history, setHistory] = useState<{ current: TabKey | undefined; recent: TabKey[] }>({
@@ -252,7 +270,14 @@ export function useRetainedTabs(
     recent: [],
   });
   // 预热按标签逐个推进：首帧只挂选中的标签，空闲时每次多挂一个，避免进入 core 时一次建满所有查看流。
-  const scope = prototype ? "" : JSON.stringify([scene?.layoutVersion, scene?.windowPixels]);
+  const scope = prototype
+    ? ""
+    : JSON.stringify([
+        scene?.prewarm?.scope,
+        scene?.layoutVersion,
+        scene?.windowPixels,
+        cacheEnabled,
+      ]);
   const [progress, setProgress] = useState<{
     scope: string;
     admitted: TabKey[];
@@ -268,7 +293,7 @@ export function useRetainedTabs(
   const pageVisible = useSyncExternalStore(subscribeVisibility, readVisibility, serverVisibility);
   const active = pageVisible && !suspended;
   // 页面进入后台或 core 断开时后台全部卸掉；回来后重新分批预热。
-  if (scope !== progress.scope || (!active && admitted.length)) {
+  if (scope !== progress.scope || (!active && (admitted.length || pending))) {
     setProgress({ scope, admitted: [] });
     if (discarded.length) setDiscarded([]);
   }
@@ -288,49 +313,73 @@ export function useRetainedTabs(
   const order = prototype
     ? prewarmOrder(spaces, space?.id)
     : prewarm && space && scene?.prewarm
-      ? prewarmOrder(spaces, space.id, scene.prewarm.remembered)
+      ? prewarmOrder(spaces, space.id, scene.prewarm.remembered, tab?.id)
       : [];
-  const next = order.find(
-    (key) =>
-      !sameTab(key, selected) &&
-      ![...admitted, ...discarded, ...candidates].some((seen) => sameTab(key, seen)),
-  );
-  const plan = planRetainedTabs({
+  const priority = scene?.priority;
+  // 中继只在空闲时探看两个邻近入口；明确指向的入口和近期标签沿用整组预算。
+  const idle =
+    limits === retainedTabLimits.relay
+      ? order.filter((key) => !sameTab(key, selected)).slice(0, 2)
+      : order;
+  const ranked = priority ? [priority, ...idle.filter((key) => !sameTab(key, priority))] : idle;
+  const options = {
     spaces,
     selected,
     candidates,
-    warm: [
-      ...order.filter((key) => admitted.some((item) => sameTab(key, item))),
-      ...admitted.filter((key) => !order.some((item) => sameTab(key, item))),
-    ],
+    priority,
     discarded,
-    canvasBytes: (key) => costs.get(costKey(key)) ?? 0,
+    canvasBytes: (key: TabKey) => costs.get(costKey(key)) ?? 0,
     maxPanes: active && !reclaiming ? (backgroundLimits?.panes ?? limits.panes) : 0,
     maxBytes: backgroundLimits?.bytes ?? limits.bytes,
     scene,
-  });
+  };
+  // 只把预算能容纳的标签排入队列。新焦点会替换末尾后台项，回收后再次命中时重新取景。
+  const eligible = planRetainedTabs({ ...options, warm: ranked })
+    .panels.filter((panel) => panel.warm)
+    .map(({ space, tab }) => ({ spaceId: space.id, tabId: tab.id }));
+  const kept = admitted.filter((key) => eligible.some((item) => sameTab(key, item)));
+  if (kept.length !== admitted.length && progress.scope === scope && active)
+    setProgress({
+      scope,
+      admitted: kept,
+      ...(pending && kept.some((key) => sameTab(key, pending)) && { pending }),
+    });
+  const next = eligible.find((key) => !kept.some((item) => sameTab(item, key)));
+  const plan = planRetainedTabs({ ...options, warm: kept });
   const root = scene?.prewarm?.root;
   const sceneScope = scene?.prewarm?.scope;
+  const [inputBusy, setInputBusy] = useState(false);
   const foregroundInputAt = useRef(Number.NEGATIVE_INFINITY);
   useEffect(() => {
     const element = root?.current;
     if (!element || !limits.prewarm || retention === "recent" || prototype) return;
+    let quiet: ReturnType<typeof setTimeout>;
     const deferPrewarm = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest(".terminal-viewport"))
-        foregroundInputAt.current = performance.now();
+      if (!(event.target instanceof Element && event.target.closest(".terminal-viewport"))) return;
+      foregroundInputAt.current = performance.now();
+      setInputBusy(true);
+      clearTimeout(quiet);
+      quiet = setTimeout(() => setInputBusy(false), 220);
     };
     element.addEventListener("keydown", deferPrewarm, { capture: true });
     element.addEventListener("pointerdown", deferPrewarm, { capture: true });
     return () => {
+      clearTimeout(quiet);
       element.removeEventListener("keydown", deferPrewarm, { capture: true });
       element.removeEventListener("pointerdown", deferPrewarm, { capture: true });
     };
   }, [root, limits, retention, prototype]);
-  const canWarm = active && (prototype || !!scene?.prewarm?.ready) && !reclaiming;
+  const canWarm =
+    active &&
+    !inputBusy &&
+    !scene?.switching &&
+    (prototype || !!scene?.prewarm?.ready) &&
+    !reclaiming;
   const warmPanel =
     canWarm &&
     !prototype &&
     pending &&
+    (!next || !sameTab(next, priority)) &&
     plan.panels.find(
       (panel) =>
         panel.warm &&

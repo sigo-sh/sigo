@@ -376,7 +376,7 @@ impl Differ {
         modes
     }
 
-    /// 取出自上次以来的帧，顺序是：尺寸帧、历史帧（追加或重来）、屏幕快照或增量、一份历史页帧。
+    /// 取出自上次以来的帧，快照同步先交付尺寸、完整屏幕及图片，再送历史；平时的历史追加仍先于对应屏幕增量。
     /// 都可能没有。同步输出期间返回空（暂停太久时先强制放开）。
     pub fn frames(&mut self) -> Vec<Vec<u8>> {
         if let Some(started) = self.terminal.hold_started()
@@ -397,7 +397,10 @@ impl Differ {
         // 先读屏幕：主 render_state 吸收脏标记之后才能读历史（见 ghostty-vt history.rs）。
         let capture = self.terminal.capture(snapshot);
         let primary = !self.terminal.alternate_screen();
-        if primary && let Some(frame) = self.history_frame() {
+        if primary
+            && !snapshot
+            && let Some(frame) = self.history_frame()
+        {
             frames.push(frame);
         }
         let modes = self.modes();
@@ -438,6 +441,12 @@ impl Differ {
         self.cursor = Some(capture.cursor);
         self.modes = modes;
         self.title = title;
+        if primary
+            && snapshot
+            && let Some(frame) = self.history_frame()
+        {
+            frames.push(frame);
+        }
         if primary && let Some(frame) = self.page_frame() {
             frames.push(frame);
         }

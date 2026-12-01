@@ -67,19 +67,23 @@ async function observe(
   const proof = await proveDevice(target, device, "observe", session);
   const stream = await environmentStream(target, "/api/observe", { reference, ...proof }, session);
   expect(stream.status).toBe(200);
+  const events: TerminalControlEvent[] = [];
   const state: { control?: TerminalControlEvent } = {};
   void (async () => {
     try {
       for await (const line of stream.lines) {
         const event = terminalObserveEventSchema.parse(line);
-        if (event.kind === "control") state.control = event;
+        if (event.kind === "control") {
+          state.control = event;
+          events.push(event);
+        }
       }
     } catch {
       // 流被关闭或断开。
     }
   })();
   await expect.poll(() => state.control).toBeDefined();
-  return { state, close: () => stream.close() };
+  return { state, events, close: () => stream.close() };
 }
 
 test("受信设备在控制事件里看到别的受信设备在看，关掉后消失；未受信设备打不开查看流", async ({
@@ -322,5 +326,95 @@ test("桌面：渲染进程离开终端页后协议释放查看流，手机看�
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  }
+});
+
+test("Inbox 在空闲时准备未读目标，后台网格、控制权与在场保持不变，真实点击后才已读", async ({
+  page,
+  browser,
+}) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要真实隔离 core。");
+  const root = mkdtempSync("/tmp/sigo-inbox-warm-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let linked: LinkedEnvironment | undefined;
+  let witness: Awaited<ReturnType<typeof observe>> | undefined;
+  try {
+    core = await startCore(join(root, "core"), "attention-probe", undefined, {
+      mode: "blocked",
+      extraTerminals: ["foreground-probe"],
+    });
+    const probe = core.probe;
+    await expect(async () => expect((await probe()).grid).toHaveLength(2)).toPass();
+    const initial = await probe();
+    const front = core.extraAddresses[0]!;
+    const tabs = Array.from({ length: 12 }, (_, i) => ({
+      id: "tab-" + i,
+      name: "标签" + i,
+      root: { type: "block", id: "pane-" + i, content: { terminal: i === 11 ? "t7" : front } },
+    }));
+    const { version } = (await layoutRpc(core.socketPath, "doc.get")).result as { version: number };
+    await layoutRpc(core.socketPath, "doc.set", {
+      version,
+      value: { spaces: [{ id: "work", name: "工作", folder: "", tabs }] },
+    });
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    const phone = await createDevice();
+    const session = await linked.trust(phone, { name: "观察者", kind: "phone" });
+    witness = await observe(
+      linked.target,
+      phone,
+      session,
+      await probeCore(linked.target, phone, session),
+    );
+    await page.addInitScript(() =>
+      document.addEventListener("sigo:test:scene-timing", (event) => {
+        if (event instanceof CustomEvent && event.detail?.phase?.startsWith("prewarm"))
+          console.info("预热探针", JSON.stringify(event.detail));
+      }),
+    );
+    page.on("console", (message) => {
+      if (message.text().startsWith("预热探针")) console.info(message.text());
+    });
+    await linked.signIn(page);
+    await page.goto(linked.remoteHref);
+    await linked.confirmDevices(page);
+    const entry = page
+      .locator("[data-slot=inbox-row][data-group=attention]")
+      .filter({ hasText: "attention-probe" });
+    await expect(entry).toHaveAttribute("data-unread", "true");
+    await expect(page.locator('[data-scene-tab="tab-11"][hidden][data-scene-ready]')).toHaveCount(
+      1,
+      { timeout: 25000 },
+    );
+    const prepared = await core.probe();
+    expect(prepared.grid).toEqual(initial.grid);
+    expect(prepared.keys).toBe(initial.keys);
+    expect(witness.events.every((event) => !event.holder && !event.viewers?.length)).toBe(true);
+    await expect(entry).toHaveAttribute("data-unread", "true");
+    const published = page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const listener = (event: Event) => {
+            if (!(event instanceof CustomEvent) || event.detail?.phase !== "published") return;
+            document.removeEventListener("sigo:test:scene-timing", listener);
+            resolve(event.detail.cached === true);
+          };
+          document.addEventListener("sigo:test:scene-timing", listener);
+        }),
+    );
+    await entry.click();
+    await expect(page.getByRole("tab", { name: "标签11", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await published).toBe(true);
+    await expect(entry).toHaveAttribute("data-unread", "false");
+    await expect.poll(() => witness?.state.control?.viewers?.length).toBe(1);
+    await expect.poll(() => witness?.state.control?.holder).toBeDefined();
+  } finally {
+    witness?.close();
+    await linked?.dispose();
+    await core?.stop();
+    rmSync(root, { recursive: true, force: true });
   }
 });

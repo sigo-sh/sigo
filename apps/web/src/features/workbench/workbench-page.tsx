@@ -46,6 +46,7 @@ import { DeskShell } from "./desk-shell.tsx";
 import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
+import { PausedSceneObservation, ScenePriority, SceneHintsContext } from "./scene-hints.ts";
 import { useShortcut } from "./shortcuts.ts";
 import {
   defaultSpaceSelection,
@@ -54,6 +55,7 @@ import {
 } from "./space-selection.ts";
 import { focusScene } from "./use-scene-publication.ts";
 import { useWorkbenchSwitch, useScopedSwitch, SpaceSwitchContext } from "./use-space-switch.ts";
+import { useWindowPrewarm } from "./use-window-prewarm.ts";
 import { useWindowPublication } from "./use-window-publication.ts";
 import { viewerNames } from "./viewer-presence.ts";
 import {
@@ -162,23 +164,32 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
     !current.page && selectedSpace
       ? JSON.stringify([environmentKey(client.target), selectedSpace.coreId])
       : undefined;
-  const candidateLocation = opening && sceneLocation(opening);
+  const { hints, candidate: priority, quiet } = useWindowPrewarm(selectedSpace?.coreId);
+  const idleTarget =
+    state.phase === "idle" &&
+    priority &&
+    (current.page ||
+      priority.environmentId !== environmentId ||
+      priority.coreId !== selectedSpace?.coreId)
+      ? priority
+      : undefined;
+  const candidateTarget = opening ?? idleTarget;
+  const candidateLocation = candidateTarget && sceneLocation(candidateTarget);
   const candidateClient =
     candidateLocation && computerClient(workbench, candidateLocation.environmentId);
   const candidateScope =
-    opening?.kind === "workspace" && candidateClient
-      ? JSON.stringify([environmentKey(candidateClient.target), opening.coreId])
+    candidateTarget?.kind === "workspace" && candidateClient
+      ? JSON.stringify([environmentKey(candidateClient.target), candidateTarget.coreId])
       : undefined;
-  const candidateSpace = opening?.kind === "workspace" ? opening.spaceId : undefined;
+  const candidateSpace =
+    candidateTarget?.kind === "workspace" ? candidateTarget.spaceId : undefined;
   const first = useScopedSwitch(
     activeSlot === 0 ? activeScope : candidateScope,
     activeSlot === 0 ? selectedSpace?.spaceId : candidateSpace,
-    activeSlot === 0 ? local : candidateClient?.target.via === "local",
   );
   const second = useScopedSwitch(
     activeSlot === 1 ? activeScope : candidateScope,
     activeSlot === 1 ? selectedSpace?.spaceId : candidateSpace,
-    activeSlot === 1 ? local : candidateClient?.target.via === "local",
   );
   const activeScene = activeSlot === 0 ? first : second;
   const nextScene = activeSlot === 0 ? second : first;
@@ -193,7 +204,7 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   // 已展开单个窗格时，原面板必须继续显示。另一个槽在完整分屏几何下观察目标。
   const currentPanel = currentTab && !position?.expanded;
   const sameWorkspace = sameCore && !currentTab;
-  const pending = sameWorkspace || currentPanel ? undefined : opening;
+  const pending = sameWorkspace || currentPanel ? undefined : candidateTarget;
   const coreIndex =
     directory?.cores.findIndex((core) => core.coreId === selectedSpace?.coreId) ?? -1;
   const handoff = useWorkbenchSwitch({
@@ -241,84 +252,87 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   // 侧栏收起后，展开按钮放在标签栏最左侧。
   const leading = sidebarCollapsed ? <SidebarExpandButton onExpand={toggleSidebar} /> : null;
   // 有没有侧栏都渲染同一个外层元素，主区在树里的位置不变，侧栏出现时不重新挂载。
-  return (
-    <SpaceSwitchContext value={local ? handoff.scene : undefined}>
-      <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
-        {[undefined, ...(pending ? [pending] : [])].map((target) => {
-          const id = target ? sceneLocation(target).environmentId : environmentId;
-          const client = computerClient(workbench, id);
-          return (
-            <WorkbenchContext
-              key={JSON.stringify([
-                environmentKey(client.target),
-                target ? 1 - activeSlot : activeSlot,
-              ])}
-              value={{
-                ...workbench,
-                environmentId: id,
-                local: client.target.via === "local",
-                client,
-              }}
-            >
-              <SpaceSwitchContext value={target ? nextScene : activeScene}>
-                <ComputerSlot
-                  target={target ?? displayed}
-                  request={
-                    target ||
-                    currentPanel ||
-                    (state.phase === "published" && state.publication !== "retained")
-                      ? request
+  const shell = (
+    <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
+      {[undefined, ...(pending ? [pending] : [])].map((target) => {
+        const id = target ? sceneLocation(target).environmentId : environmentId;
+        const client = computerClient(workbench, id);
+        return (
+          <WorkbenchContext
+            key={JSON.stringify([
+              environmentKey(client.target),
+              target ? 1 - activeSlot : activeSlot,
+            ])}
+            value={{
+              ...workbench,
+              environmentId: id,
+              local: client.target.via === "local",
+              client,
+            }}
+          >
+            <SpaceSwitchContext value={target ? nextScene : activeScene}>
+              <ComputerSlot
+                target={target ?? displayed}
+                speculative={!!target && target === idleTarget}
+                quiet={quiet}
+                request={
+                  target ||
+                  currentPanel ||
+                  (state.phase === "published" && state.publication !== "retained")
+                    ? request
+                    : undefined
+                }
+                role={
+                  target
+                    ? "target"
+                    : windowScene.blocksInput() && !sameWorkspace
+                      ? "source"
+                      : "active"
+                }
+                sidebar={Boolean(sidebar)}
+                selectedSpace={
+                  target
+                    ? target.kind === "workspace"
+                      ? {
+                          coreId: target.coreId,
+                          spaceId: target.spaceId,
+                        }
                       : undefined
-                  }
-                  role={
-                    target
-                      ? "target"
-                      : windowScene.blocksInput() && !sameWorkspace
-                        ? "source"
-                        : "active"
-                  }
-                  sidebar={Boolean(sidebar)}
-                  selectedSpace={
-                    target
-                      ? target.kind === "workspace"
-                        ? {
-                            coreId: target.coreId,
-                            spaceId: target.spaceId,
-                          }
-                        : undefined
-                      : displayedSpace
-                  }
-                  leading={leading}
-                />
-              </SpaceSwitchContext>
-            </WorkbenchContext>
-          );
-        })}
-        {state.phase === "opening" && (
-          <div
-            className="fixed right-3 bottom-1 z-10 bg-surface-ground px-2 text-label text-fg"
-            role="status"
-          >
-            正在打开…
-          </div>
-        )}
-        {state.phase === "failed" && request && (
-          <div
-            className="fixed right-3 bottom-1 z-10 bg-surface-ground px-2 text-label text-fg"
-            role="alert"
-          >
-            {state.error}{" "}
-            <Button
-              type="button"
-              size="small"
-              onClick={() => void windowScene.open(request.intent)}
-            >
-              重试
-            </Button>
-          </div>
-        )}
-      </DeskShell>
-    </SpaceSwitchContext>
+                    : displayedSpace
+                }
+                leading={leading}
+              />
+            </SpaceSwitchContext>
+          </WorkbenchContext>
+        );
+      })}
+      {state.phase === "opening" && (
+        <div
+          className="fixed right-3 bottom-1 z-10 bg-surface-ground px-2 text-label text-fg"
+          role="status"
+        >
+          正在打开…
+        </div>
+      )}
+      {state.phase === "failed" && request && (
+        <div
+          className="fixed right-3 bottom-1 z-10 bg-surface-ground px-2 text-label text-fg"
+          role="alert"
+        >
+          {state.error}{" "}
+          <Button type="button" size="small" onClick={() => void windowScene.open(request.intent)}>
+            重试
+          </Button>
+        </div>
+      )}
+    </DeskShell>
+  );
+  return (
+    <SceneHintsContext value={hints}>
+      <ScenePriority value={opening?.kind === "workspace" ? opening : priority}>
+        <SpaceSwitchContext value={local ? handoff.scene : undefined}>{shell}</SpaceSwitchContext>
+      </ScenePriority>
+    </SceneHintsContext>
   );
 }
 
@@ -338,6 +352,8 @@ function useCurrentTerminal(target?: WindowSceneTarget) {
 
 /** 两个环境的主区占用同一组网格轨道。仅目标整组绘制完成才交接可见性。 */
 function ComputerSlot({
+  speculative,
+  quiet,
   target,
   request,
   role,
@@ -346,6 +362,8 @@ function ComputerSlot({
   leading,
 }: {
   target: WindowSceneTarget | undefined;
+  speculative: boolean;
+  quiet: boolean;
   request: WindowSceneRequest | undefined;
   role: "source" | "target" | "active";
   sidebar: boolean;
@@ -371,7 +389,14 @@ function ComputerSlot({
     else if (missingCore && !environment.isFetching)
       scene.fail(request, "目标 core 已离线，请重试。");
   }, [request, refused, missingCore, environment.isError, environment.isFetching, scene]);
-  useWindowPublication(root, scene, request, !!directory && !refused && !missingCore);
+  const paused = useWindowPublication(
+    root,
+    scene,
+    request,
+    !!directory && !refused && !missingCore,
+    speculative ? target : undefined,
+    quiet,
+  );
   const lastRole = useRef(role);
   useLayoutEffect(() => {
     if (lastRole.current === "source" && role === "active" && root.current)
@@ -379,28 +404,31 @@ function ComputerSlot({
     lastRole.current = role;
   }, [role]);
   return (
-    <WindowSceneRole value={role}>
-      <div
-        ref={root}
-        className="window-scene-slot"
-        data-scene-role={role}
-        inert={role === "target"}
-        aria-hidden={role === "target" || undefined}
-      >
-        <WindowCandidate value={request}>
-          <WindowPane value={target?.kind === "workspace" ? target : undefined}>
-            <ComputerMain
-              environment={environment}
-              sidebar={sidebar}
-              selectedSpace={selectedSpace}
-              newDevices={newDevices}
-              leading={leading}
-              target={target}
-            />
-          </WindowPane>
-        </WindowCandidate>
-      </div>
-    </WindowSceneRole>
+    <PausedSceneObservation value={speculative && (paused || !quiet)}>
+      <WindowSceneRole value={role}>
+        <div
+          ref={root}
+          className="window-scene-slot"
+          data-scene-role={role}
+          data-scene-speculative={speculative || undefined}
+          inert={role === "target"}
+          aria-hidden={role === "target" || undefined}
+        >
+          <WindowCandidate value={request}>
+            <WindowPane value={target?.kind === "workspace" ? target : undefined}>
+              <ComputerMain
+                environment={environment}
+                sidebar={sidebar}
+                selectedSpace={selectedSpace}
+                newDevices={newDevices}
+                leading={leading}
+                target={target}
+              />
+            </WindowPane>
+          </WindowCandidate>
+        </div>
+      </WindowSceneRole>
+    </PausedSceneObservation>
   );
 }
 

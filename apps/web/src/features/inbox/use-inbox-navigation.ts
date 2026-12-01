@@ -28,7 +28,7 @@ function firstTerminalPane(node: LayoutNode, address: string): string | undefine
   return undefined;
 }
 
-function locateTerminal(
+export function locateTerminal(
   document: LayoutDocument | null,
   address: string,
   current: ReturnType<typeof workspacePosition>,

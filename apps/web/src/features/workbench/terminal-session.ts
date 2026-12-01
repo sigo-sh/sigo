@@ -270,6 +270,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       {
         viewer,
         reportDraws,
+        relay: client.target.via === "relay",
         images: scene?.images.subscribe(address),
         signal,
         flow,

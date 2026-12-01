@@ -39,6 +39,7 @@ import {
 import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
 import { retainedTabLimits, spaceEntryTab, useRetainedTabs } from "./retained-tabs.ts";
 import { discardCachedScene } from "./scene-cache.ts";
+import { ScenePriority } from "./scene-hints.ts";
 import { canvasPixels, sceneBudgetMessage } from "./scene-resources.ts";
 import { sceneSizeAuthorities } from "./scene-size-authority.ts";
 import { sceneTiming } from "./scene-timing.ts";
@@ -168,6 +169,7 @@ function CoreWorkspace({
   notices: ReactNode;
 }) {
   const { environmentId } = directory;
+  const priority = use(ScenePriority);
   const stagedPane = use(WindowPane);
   const windowRole = use(WindowSceneRole);
   // 本机环境连接下「这台电脑」是另一个窗格（桌面、本机浏览器）。
@@ -317,6 +319,10 @@ function CoreWorkspace({
   const preparing = handoff?.phase === "preparing" || sizing;
   const stageTarget = preparing && !handoff?.tryCache;
   const switching = preparing || handoff?.phase === "presenting" || handoff?.phase === "published";
+  function resolveEntry(id: string) {
+    const target = spaces.find((item) => item.id === id);
+    return (target && spaceEntryTab(target, selection.remembered)?.id) ?? "";
+  }
   const windowPixels = useSceneWindowPixels(Boolean(scene));
   const panes = useRef<HTMLDivElement>(null);
   const {
@@ -335,10 +341,20 @@ function CoreWorkspace({
     space,
     tab,
     retainedTabLimits[client.target.via],
-    coreLink.lost,
+    coreLink.lost ||
+      layoutUnavailable ||
+      windowRole !== "active" ||
+      (!!priority && (priority.environmentId !== environmentId || priority.coreId !== core.coreId)),
     scene
       ? {
           switching,
+          priority:
+            priority?.environmentId === environmentId && priority.coreId === core.coreId
+              ? {
+                  spaceId: priority.spaceId,
+                  tabId: priority.tabId ?? resolveEntry(priority.spaceId),
+                }
+              : undefined,
           prewarm: {
             root: panes,
             ready: handoff?.phase === "idle" && handoff.displayedReady,
@@ -611,7 +627,7 @@ function CoreWorkspace({
 
   const tabBar = space && spaceName && (
     <WorkspaceTabBar
-      space={{ name: spaceName }}
+      space={{ name: spaceName, target: { environmentId, coreId: core.coreId, spaceId: space.id } }}
       tabs={space.tabs.map(({ id, name, root }, index) => ({
         id,
         name: name?.trim() || `标签 ${index + 1}`,
@@ -781,14 +797,26 @@ function CoreWorkspace({
             ? request
             : undefined;
         const warm = !prepare && warmTab?.spaceId === space.id && warmTab.tabId === tab.id;
+        const pointedPane =
+          priority?.environmentId === environmentId &&
+          priority.coreId === core.coreId &&
+          priority.spaceId === space.id &&
+          priority.tabId === tab.id
+            ? priority.paneId
+            : undefined;
+        const requestedFocus =
+          request?.target === space.id && request.tabId === tab.id ? targetPane : undefined;
+        const previewFocus = requestedFocus ?? pointedPane;
         const panelExpanded =
-          !(prepare && targetPane) && expandedPane && containsPane(tab.root, expandedPane)
+          !previewFocus && expandedPane && containsPane(tab.root, expandedPane)
             ? expandedPane
             : undefined;
         const panelFocus =
-          (prepare && targetPane) ||
+          previewFocus ||
           (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root));
-        const frozen = releaseWarmPanes && background;
+        const frozen =
+          releaseWarmPanes &&
+          (background || (client.target.via === "relay" && !visible && !prepare));
         const owners =
           (scene || stagedPane) && sceneSizeAuthorities(tab.root, panelExpanded ?? panelFocus);
         return (
@@ -823,7 +851,7 @@ function CoreWorkspace({
                       coreLink.recoveries,
                       space.id,
                       tab.id,
-                      layout.data?.version,
+                      tab.root,
                       panelExpanded ?? null,
                       panelFocus,
                     ])

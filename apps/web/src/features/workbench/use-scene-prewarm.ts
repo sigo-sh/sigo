@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, type RefObject } from "react";
 
 import { retainScene } from "./scene-cache.ts";
 import { prepareScene, releaseSceneCanvas } from "./scene-canvas.ts";
+import { scenePrewarmSpent } from "./scene-resources.ts";
 import { sceneTiming } from "./scene-timing.ts";
 
 interface Prewarm {
@@ -28,6 +29,14 @@ export function useScenePrewarm(
     }
     const controller = new AbortController();
     const { signal } = controller;
+    panel.addEventListener(
+      scenePrewarmSpent,
+      () => {
+        controller.abort();
+        settle(false);
+      },
+      { signal },
+    );
     let frame: number;
     const timer = setTimeout(() => {
       sceneTiming(panel, "prewarm-timeout");
@@ -37,7 +46,7 @@ export function useScenePrewarm(
     }, 4_000);
     const sample = () => {
       frame = requestAnimationFrame(() => {
-        void prepareScene(panel, expected, false, signal)
+        void prepareScene(panel, expected, false, signal, true)
           .then((scene) => {
             if (!scene) {
               if (!signal.aborted) sample();
@@ -53,10 +62,9 @@ export function useScenePrewarm(
                 panel.dataset.sceneKey === cacheKey &&
                 scene.valid()
               ) {
-                // 网格不同的标签仍可保留终端状态，点击后在旧场景遮挡下完成接管校尺。
-                const fits = scene.matchesGrid();
-                retained = fits && retainScene(panel, scene, scope);
-                ready = !fits || retained;
+                // 先留完整观察画面，前台接管后的新网格经实时回执再揭开。
+                retained = retainScene(panel, scene, scope);
+                ready = retained;
               }
               if (!signal.aborted) sceneTiming(panel, ready ? "prewarm-ready" : "prewarm-rejected");
             } finally {

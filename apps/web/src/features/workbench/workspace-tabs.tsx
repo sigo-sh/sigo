@@ -1,6 +1,6 @@
 import type { InboxGroup } from "@sigo/terminals/contract";
 import { ArrowLeft, ArrowRight, Pencil, Plus, X } from "lucide-react";
-import { useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { use, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import {
   ContextMenu,
@@ -13,6 +13,7 @@ import {
   statusLabel,
 } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
+import { SceneHintsContext } from "./scene-hints.ts";
 import { shortcutActive, shortcutHint } from "./shortcuts.ts";
 
 // MainCards 画板标签栏左半（路线文档线 G · G2）：Space 面包屑（首字母方块和名字），后面是带状态点的标签和 `+`。
@@ -42,7 +43,7 @@ export function WorkspaceTabBar({
   onMove,
   onNewTerminal,
 }: {
-  space: { name: string };
+  space: { name: string; target?: { environmentId: string; coreId: string; spaceId: string } };
   tabs: readonly WorkspaceTab[];
   selectedTabId: string | undefined;
   preparingTabId: string | undefined;
@@ -56,6 +57,7 @@ export function WorkspaceTabBar({
   onNewTerminal: () => void;
 }) {
   // Web 上 ⌘T 留给浏览器（新开标签页），提示里不写键位。
+  const hints = use(SceneHintsContext);
   const desktop = useDesktopBridge();
   const newTerminalHint = shortcutActive("new-terminal", Boolean(desktop))
     ? shortcutHint("new-terminal")
@@ -144,6 +146,8 @@ export function WorkspaceTabBar({
               <button
                 type="button"
                 role="tab"
+                {...(space.target &&
+                  hints?.entry({ kind: "workspace", ...space.target, tabId: tab.id }))}
                 aria-selected={tab.id === selectedTabId}
                 data-status={tab.status}
                 data-scene-hover={

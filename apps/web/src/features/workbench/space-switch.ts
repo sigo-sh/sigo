@@ -155,10 +155,7 @@ export class SpaceSwitch {
       displayedReady: request.fromReady,
       request,
       phase: "preparing",
-      tryCache:
-        !(window?.ticket.target?.kind === "workspace" && window.ticket.target.paneId) &&
-        this.cacheEnabled &&
-        (from !== target || request.fromTabId !== tabId),
+      tryCache: this.cacheEnabled && (from !== target || request.fromTabId !== tabId),
     });
     return request;
   }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  admitPrewarmBytes,
+  windowSceneResources,
   allowScenePaneCanvas,
   fitsSceneAllocation,
   forgetSceneBuffer,
@@ -14,6 +16,15 @@ import {
 const MiB = 1024 * 1024;
 
 describe("整窗交接资源预算", () => {
+  it("同窗预热共享中继解压字节的突发配额，空闲时只按速率补充", () => {
+    const shell = document.createElement("section");
+    expect(admitPrewarmBytes(shell, 2 * MiB, 0)).toBe(true);
+    expect(admitPrewarmBytes(shell, 1, 0)).toBe(false);
+    expect(admitPrewarmBytes(shell, MiB / 4, 1000)).toBe(true);
+    expect(admitPrewarmBytes(shell, MiB, 1000)).toBe(false);
+    expect(windowSceneResources(shell).prewarmDecodedBytes).toBe(3 * MiB + MiB / 4 + 1);
+  });
+
   it("为两组查看流、像素和交接覆盖层先留空间，再决定可保留的后台标签", () => {
     const plan = planSceneResources({
       limit: { bytes: 128 * MiB, panes: 12 },

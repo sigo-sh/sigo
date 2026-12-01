@@ -312,8 +312,12 @@ describe.runIf(hc && host.kind === "loaded")("Host 差分补全接真实 core（
       observation.resume();
       expect(await until(() => mirror.text().includes("burst-done 40"))).toBe(true);
       const resumed = frames.slice(paused);
-      expect(resumed.find((frame) => frame.kind !== "history")?.kind).toBe("snapshot");
-      expect(resumed[0]?.kind === "history" && resumed[0].reset).toBe(true);
+      expect(resumed[0]?.kind).toBe("snapshot");
+      expect(
+        await until(() =>
+          frames.slice(paused + 1).some((frame) => frame.kind === "history" && frame.reset),
+        ),
+      ).toBe(true);
       await expectSameScreen(mirror, address);
       await expectSameHistory(mirror, address);
     } finally {

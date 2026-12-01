@@ -68,11 +68,12 @@ export function retainScene(
   scope: string,
 ) {
   // 有已归零的 backing 时，整标签账本沿用上次开销，不能在这种标签里再挂一张未核算的表面。
+  const candidate = !!panel.closest('[data-scene-role="target"]');
   if (
     (panel.hidden && !panel.hasAttribute("data-scene-prewarm")) ||
     panel.querySelector('canvas[width="0"], canvas[height="0"]') ||
     !scene.cacheValid() ||
-    !scene.matchesGrid()
+    (!candidate && !panel.hasAttribute("data-scene-prewarm") && !scene.matchesGrid())
   )
     return false;
   const key = identity(panel);
@@ -87,6 +88,13 @@ export function retainScene(
   const changed = new AbortController();
   document.fonts.addEventListener("loading", discard, { signal: changed.signal });
   window.addEventListener("resize", discard, { signal: changed.signal });
+  for (const viewer of scene.authorities)
+    viewer.signal.addEventListener("abort", discard, { once: true, signal: changed.signal });
+  const display = new MutationObserver(discard);
+  display.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class", "data-density", "data-theme"],
+  });
   const stopDpr = watchDevicePixelRatio(discard);
   saved.set(panel, {
     scene: { buffer, authorities: scene.authorities, cacheValid: scene.cacheValid },
@@ -96,6 +104,7 @@ export function retainScene(
     stop: () => {
       changed.abort();
       stopDpr();
+      display.disconnect();
     },
   });
   panel.dataset.sceneReady = "true";
@@ -136,6 +145,27 @@ export async function retainDisplayedScene(
 }
 
 export function takeCachedScene(panel: HTMLElement, request: SceneRequest) {
+  return consume(panel, request.target, request.tabId, request.scope, !!panel.hidden);
+}
+
+/** 候选槽在自己的网格里可见，整槽由外层隐藏。只有晋级之前能取出其首帧。 */
+export function takeSlotScene(panel: HTMLElement) {
+  return consume(
+    panel,
+    panel.dataset.sceneSpace,
+    panel.dataset.sceneTab,
+    panel.dataset.sceneKey,
+    !!panel.closest('[data-scene-role="target"]'),
+  );
+}
+
+function consume(
+  panel: HTMLElement,
+  space: string | undefined,
+  tab: string | undefined,
+  scope: string | undefined,
+  staged: boolean,
+) {
   const entry = saved.get(panel);
   if (!entry) return;
   const shell = panel.closest(".workbench-shell");
@@ -146,11 +176,11 @@ export function takeCachedScene(panel: HTMLElement, request: SceneRequest) {
     !fitsSceneAllocation(shell, 0, width * height) ||
     entry.scene.buffer.width !== width ||
     entry.scene.buffer.height !== height ||
-    !panel.hidden ||
+    !staged ||
     !panel.isConnected ||
-    panel.dataset.sceneSpace !== request.target ||
-    panel.dataset.sceneTab !== request.tabId ||
-    request.scope !== entry.scope ||
+    panel.dataset.sceneSpace !== space ||
+    panel.dataset.sceneTab !== tab ||
+    scope !== entry.scope ||
     entry.identity !== identity(panel) ||
     !entry.scene.cacheValid() ||
     entry.scene.buffer.parentElement !== panel

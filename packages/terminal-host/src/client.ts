@@ -101,7 +101,7 @@ export interface TerminalSubscriptionHandlers {
    * 附加内容帧（SIGO-193）：kitty 图片的放置与像素、OSC 52 剪贴板写入。给了这个回调才向 Host 要附加内容
    * （屏幕帧与历史帧随之带链接区段）。
    */
-  extra?(frame: ExtraFrame): void;
+  extra?(frame: ExtraFrame, bytes: number): void;
   /** 订阅结束，之后不再有帧。 */
   end(reason: TerminalSubscriptionEnd): void;
   /** 接管通道建立了、被 core 拒绝或断了（SIGO-180）。 */
@@ -258,7 +258,7 @@ export function subscribeTerminal(
     const bytes = data.frame.byteLength;
     if (frame.kind === "history") handlers.history?.(frame, bytes);
     else if (frame.kind === "placements" || frame.kind === "image" || frame.kind === "clipboard")
-      handlers.extra?.(frame);
+      handlers.extra?.(frame, bytes);
     else handlers.frame(frame, bytes, data.frame);
   };
   port.addEventListener("message", listener);

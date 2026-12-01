@@ -696,6 +696,11 @@ test.describe("桌面汇总账号下的电脑", () => {
     await page.goto(url.href);
   }
 
+  /** 本组明确测首次建通道的冷切，先用现有保留模式关闭空闲预热。 */
+  async function coldScene(page: Page) {
+    await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
+  }
+
   /** 暂缓远程终端 Worker 建立通道。放开后，画面仍经真实中继从隔离 PTY 到达。 */
   async function holdRemoteScreen(page: Page) {
     await page.evaluate(() => {
@@ -741,9 +746,11 @@ test.describe("桌面汇总账号下的电脑", () => {
       if (desktop) {
         app = await launchDesktop(localRoot, service.origin);
         window = await app.firstWindow();
+        await coldScene(window);
         await signInDesktop(app, window, service, github);
         await window.goto(new URL("/", window.url()).href);
       } else {
+        await coldScene(page);
         await openBrowser(page, localRoot, local.socket, service.origin);
       }
       const target =
@@ -881,6 +888,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       test.skip(!hc, "需要隔离 core");
       test.setTimeout(120_000);
       const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
+      await coldScene(page);
       await openBrowser(page, localRoot, local.socket, service.origin);
       const row = (title: string) =>
         page.locator('[data-slot="inbox-row"]').filter({ hasText: title });
@@ -933,10 +941,50 @@ test.describe("桌面汇总账号下的电脑", () => {
     });
   }
 
+  test("另一个环境的完整候选首帧在撤权后释放，点击同一入口不能再发布它", async ({ page }) => {
+    test.skip(!hc, "需要隔离 core");
+    test.setTimeout(90_000);
+    const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
+    await openBrowser(page, localRoot, local.socket, service.origin);
+    const target = page.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
+    await expect(target).toBeVisible({ timeout: 30000 });
+    await target.hover();
+    const prepared = page.locator(
+      '[data-scene-speculative] [data-scene-ready][data-scene-space="sp-beta"]',
+    );
+    await expect(prepared).toHaveCount(1, { timeout: 20000 });
+    await expect(target).toHaveAttribute("data-unread", "true");
+    const title = page
+      .getByRole("region", { name: "标签栏" })
+      .locator('[data-slot="space-breadcrumb"]');
+    await page.evaluate(() =>
+      document.addEventListener("sigo:test:scene-timing", (event) => {
+        if (event instanceof CustomEvent && event.detail?.phase === "prewarm-hit")
+          document.documentElement.dataset.hotTarget = event.detail.target;
+      }),
+    );
+    await target.click();
+    await expect(title).toContainText("beta");
+    await expect(page.locator("html")).toHaveAttribute("data-hot-target", "sp-beta");
+    await page.locator('[data-slot="inbox-row"]').filter({ hasText: "alpha-agent" }).click();
+    await expect(title).toContainText("alpha");
+    await target.hover();
+    await expect(prepared).toHaveCount(1, { timeout: 20000 });
+    const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
+    if (!id) throw new Error("隔离目标没有登记测试浏览器");
+    expect(runDevices(remote.env, "revoke", id).code).toBe(0);
+    await expect(prepared).toHaveCount(0, { timeout: 20000 });
+    if (await target.isVisible()) await target.click();
+    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("alpha");
+    await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+    expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
+  });
+
   test("准备中的远程终端撤权时撤回候选，迟到首帧不再发布", async ({ page }) => {
     test.skip(!hc, "需要隔离 core");
     test.setTimeout(60_000);
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
+    await coldScene(page);
     await openBrowser(page, localRoot, local.socket, service.origin);
     const target = page.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
     await expect(target).toBeVisible({ timeout: 30_000 });

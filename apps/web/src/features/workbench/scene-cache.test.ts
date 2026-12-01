@@ -46,12 +46,12 @@ function scene(matchesGrid = true) {
   return { buffer, authorities: [], cacheValid: () => true, matchesGrid: () => matchesGrid };
 }
 
-it("预热网格与目标窗格不匹配时不缓存画面", () => {
+it("预热保留完整观察网格，在前台校尺前可直接发布", () => {
   const request = handoff.request("A", "B");
   panel.hidden = true;
   panel.dataset.scenePrewarm = "true";
-  expect(retainScene(panel, scene(false), request.scope)).toBe(false);
-  expect(takeCachedScene(panel, request)).toBeUndefined();
+  expect(retainScene(panel, scene(false), request.scope)).toBe(true);
+  expect(takeCachedScene(panel, request)?.buffer).toBe(buffer);
   expect(panel.dataset.sceneReady).toBeUndefined();
 });
 
