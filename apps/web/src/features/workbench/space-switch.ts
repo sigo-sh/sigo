@@ -41,8 +41,10 @@ export class SpaceSwitch {
   #showTab: ((space: string, tabId: string | undefined) => void) | undefined;
 
   readonly cacheEnabled: boolean;
+  readonly fitBeforePublish: boolean;
 
-  constructor(scope = "", cacheEnabled = false) {
+  constructor(scope = "", cacheEnabled = false, fitBeforePublish = true) {
+    this.fitBeforePublish = fitBeforePublish;
     this.cacheEnabled = cacheEnabled;
     this.scope = scope;
   }
@@ -94,6 +96,13 @@ export class SpaceSwitch {
       },
       { once: true, signal: request.signal },
     );
+    return () => {
+      if (
+        this.isCurrent(request) &&
+        (this.#state.phase === "preparing" || this.#state.phase === "sizing")
+      )
+        this.reset(this.#state.displayed);
+    };
   }
 
   navigate(target: string | undefined, tabId?: string) {

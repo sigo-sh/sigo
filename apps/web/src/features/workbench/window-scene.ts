@@ -170,7 +170,8 @@ export class WindowSceneHandoff {
   }
 
   fail(request: Pick<WindowSceneRequest, "signal">, error: string) {
-    if (request.signal.aborted) return;
+    if (!this.isCurrent(request) || ("target" in request && request !== this.#state.request))
+      return;
     this.#controller?.abort();
     this.#accepted?.(false);
     this.#accepted = undefined;

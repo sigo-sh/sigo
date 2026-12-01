@@ -2,6 +2,7 @@ import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract"
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import {
+  use,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -69,7 +70,7 @@ import type { WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { Workspace } from "./workspace-layout.tsx";
-import { workspacePosition } from "./workspace-position.ts";
+import { useDisplayedPosition } from "./workspace-position.ts";
 
 const REFUSALS: Record<RemoteRefusal, string> = {
   not_in_account: "账号里没有这台电脑，或它已从账号解除。回到「我的电脑」看看。",
@@ -171,14 +172,16 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const first = useScopedSwitch(
     activeSlot === 0 ? activeScope : candidateScope,
     activeSlot === 0 ? selectedSpace?.spaceId : candidateSpace,
+    activeSlot === 0 ? local : candidateClient?.target.via === "local",
   );
   const second = useScopedSwitch(
     activeSlot === 1 ? activeScope : candidateScope,
     activeSlot === 1 ? selectedSpace?.spaceId : candidateSpace,
+    activeSlot === 1 ? local : candidateClient?.target.via === "local",
   );
   const activeScene = activeSlot === 0 ? first : second;
   const nextScene = activeSlot === 0 ? second : first;
-  const position = workspacePosition();
+  const position = useDisplayedPosition();
   const sameCore = opening?.kind === "workspace" && activeScene && activeScope === candidateScope;
   const currentTab =
     sameCore &&
@@ -204,7 +207,7 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   });
   useLayoutEffect(() => {
     if (!sameWorkspace || !activeScene || !request || opening?.kind !== "workspace") return;
-    activeScene.openWindow(windowScene, request, opening);
+    return activeScene.openWindow(windowScene, request, opening);
   }, [activeScene, sameWorkspace, request, opening, windowScene]);
   const displayedSpace =
     selectedSpace && handoff.displayed
@@ -456,8 +459,9 @@ function ComputerMain({
   const pageCore = current?.coreId;
   const pageAddress = current?.address;
   const pageCwd = pageTerminal?.cwd ?? null;
+  const role = use(WindowSceneRole);
   useEffect(() => {
-    if (!terminalPage || !pageEnvironment || !pageCore || !pageAddress) return;
+    if (role === "target" || !terminalPage || !pageEnvironment || !pageCore || !pageAddress) return;
     publishFocusedTerminal({
       environmentId: pageEnvironment,
       coreId: pageCore,
@@ -470,7 +474,7 @@ function ComputerMain({
         coreId: pageCore,
         address: pageAddress,
       });
-  }, [terminalPage, pageEnvironment, pageCore, pageAddress, pageCwd]);
+  }, [role, terminalPage, pageEnvironment, pageCore, pageAddress, pageCwd]);
   let errorText = "";
   if (authorize.isError) errorText = refusal ? REFUSALS[refusal] : "连接失败，确认电脑在线后重试。";
   if (logout.isError) errorText = "退出没有成功，请重试。";

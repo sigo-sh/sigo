@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 
 export interface SpaceTabTarget {
   environmentId: string;
@@ -20,6 +20,22 @@ interface WorkspacePosition extends SpaceTabTarget {
 
 let position: WorkspacePosition | undefined;
 
+const listeners = new Set<() => void>();
+function setPosition(next: WorkspacePosition | undefined) {
+  position = next;
+  for (const listener of listeners) listener();
+}
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useDisplayedPosition() {
+  return useSyncExternalStore(subscribe, workspacePosition);
+}
+
 /** 返回用户点击当时已显示的标签和焦点窗格。 */
 export function workspacePosition(): WorkspacePosition | undefined {
   return position;
@@ -36,9 +52,9 @@ export function useWorkspacePosition(
   useLayoutEffect(() => {
     if (!spaceId || !tabId) return;
     const current = { environmentId, coreId, spaceId, tabId, paneId, expanded };
-    position = current;
+    setPosition(current);
     return () => {
-      if (position === current) position = undefined;
+      if (position === current) setPosition(undefined);
     };
   }, [environmentId, coreId, spaceId, tabId, paneId, expanded]);
 }

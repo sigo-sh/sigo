@@ -248,7 +248,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     // 只走 Host（桌面本机 SIGO-183、浏览器与中继 SIGO-189）：Host 不可用时报错，没有带输出的旧链路可退。
     if (route.kind === "unavailable") throw new TerminalHostUnavailable(route.reason);
     const reportDraws =
-      ports.preparing() || (client.target.via === "local" && !!viewportKey && spaceSwitchEnabled());
+      ports.preparing() ||
+      (!!viewportKey && (!!scene || (client.target.via === "local" && spaceSwitchEnabled())));
     const viewport = ports.viewport();
     const rendererStarted = performance.now();
     const renderer = await hostTerminalRenderer(
@@ -361,8 +362,9 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     }
     if (viewer.signal.aborted) return;
     if (viewer.visible && !visible && viewer.canClaim?.()) viewer.sceneLost?.();
+    const leaving = viewer.visible && !visible;
     viewer.visible = visible;
-    if (!visible) {
+    if (leaving) {
       discardInput();
       delete viewer.receipt;
       delete viewer.targetGrid;

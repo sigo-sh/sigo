@@ -153,7 +153,12 @@ for (const [platform, deviceScaleFactor] of [
         await expect(page.locator(".workspace-tree[hidden][data-scene-tab=tab-1]")).toHaveCount(1);
         await expect(page.locator("[data-warming], [data-scene-prewarm]")).toHaveCount(0);
         expect((await probe()).grid).toEqual([200, 120]);
+        const historyBefore = await page.evaluate(() => history.length);
         const first = await measureTarget(page);
+        expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
+          historyBefore + 1,
+          "tab-1",
+        ]);
         const settledGrid = (await probe()).grid;
         expect(settledGrid).not.toEqual([200, 120]);
         await page.getByRole("tab", { name: "源" }).click();
@@ -162,10 +167,19 @@ for (const [platform, deviceScaleFactor] of [
           "true",
         );
         await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+        expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
+          historyBefore + 2,
+          "tab-0",
+        ]);
         const returned = await measureTarget(page);
         expect((await probe()).grid).toEqual(settledGrid);
         await page.keyboard.type("z");
         await expect.poll(async () => (await probe()).keys).toBe("7a");
+        await page.getByRole("tab", { name: "目标" }).click();
+        expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
+          historyBefore + 3,
+          "tab-1",
+        ]);
         for (const [name, sample] of [
           ["首次", first],
           ["回切", returned],

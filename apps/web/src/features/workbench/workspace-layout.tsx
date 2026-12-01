@@ -333,6 +333,7 @@ function CoreWorkspace({
   const overBudget = switching && resources?.fits === false;
   useLayoutEffect(() => {
     if (!scene || !request || !scene.isCurrent(request)) return;
+    if (request.window && !request.window.scene.revalidate(request.window.ticket)) return;
     if (overBudget) scene.fail(request, sceneBudgetMessage);
     else if (coreLink.lost || layoutUnavailable)
       scene.fail(request, "工作台连接中断，请重新连接后重试。");
