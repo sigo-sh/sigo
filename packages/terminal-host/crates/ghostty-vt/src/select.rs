@@ -315,11 +315,40 @@ fn screen_point(point: ScreenPoint) -> ffi::Point {
 }
 
 impl Terminal {
+    /// 活动区每一行的软换行标记。用当前 terminal 的行，render_state 允许非视觉元数据滞后。
+    pub fn search_row_wraps(&self, rows: u16) -> Option<Vec<bool>> {
+        (0..rows)
+            .map(|y| {
+                let grid = self.grid_ref_at(ffi::Point {
+                    tag: ffi::POINT_ACTIVE,
+                    value: ffi::PointValue {
+                        x: 0,
+                        y: u32::from(y),
+                        padding: 0,
+                    },
+                })?;
+                let mut row = 0u64;
+                let mut wrap = false;
+                // SAFETY: 引用刚从同一终端获取；行值与 bool 出参按 grid_ref.h 和 screen.h 布局。
+                unsafe {
+                    (ffi::ghostty_grid_ref_row(&raw const grid, &raw mut row) == base::SUCCESS
+                        && ffi::ghostty_row_get(row, ffi::ROW_WRAP, (&raw mut wrap).cast())
+                            == base::SUCCESS)
+                        .then_some(wrap)
+                }
+            })
+            .collect()
+    }
+
     /// 整屏坐标处的格子引用；坐标越界时为 None。
     fn grid_ref(&self, point: ScreenPoint) -> Option<ffi::GridRef> {
+        self.grid_ref_at(screen_point(point))
+    }
+
+    fn grid_ref_at(&self, point: ffi::Point) -> Option<ffi::GridRef> {
         let mut out = ffi::GridRef::blank();
         // SAFETY: 终端有效；出参按头文件布局并带 size。
-        let rc = unsafe { ffi::ghostty_terminal_grid_ref(self.raw, screen_point(point), &mut out) };
+        let rc = unsafe { ffi::ghostty_terminal_grid_ref(self.raw, point, &mut out) };
         (rc == base::SUCCESS).then_some(out)
     }
 
@@ -486,7 +515,9 @@ mod ffi {
     pub type Event = *mut c_void;
     pub type Search = *mut c_void;
 
+    pub const POINT_ACTIVE: i32 = 0;
     pub const POINT_SCREEN: i32 = 2;
+    pub const ROW_WRAP: i32 = 1;
     pub const EVENT_PRESS: i32 = 0;
     pub const EVENT_RELEASE: i32 = 1;
     pub const EVENT_DRAG: i32 = 2;
@@ -610,6 +641,8 @@ mod ffi {
 
     unsafe extern "C" {
         pub fn ghostty_terminal_grid_ref(t: Terminal, point: Point, out: *mut GridRef) -> i32;
+        pub fn ghostty_grid_ref_row(grid_ref: *const GridRef, out: *mut u64) -> i32;
+        pub fn ghostty_row_get(row: u64, data: i32, out: *mut c_void) -> i32;
         pub fn ghostty_terminal_point_from_grid_ref(
             t: Terminal,
             grid_ref: *const GridRef,

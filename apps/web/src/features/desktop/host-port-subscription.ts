@@ -73,8 +73,8 @@ export function subscribeAcrossHostPorts(
       port,
       terminal,
       {
-        frame(frame, bytes, buffer) {
-          if (gen === generation && open) handlers.frame(frame, bytes, buffer);
+        frame(frame, bytes, buffer, searchChanged) {
+          if (gen === generation && open) handlers.frame(frame, bytes, buffer, searchChanged);
         },
         modeSnapshotExpected(resumeId) {
           if (gen === generation && open) handlers.modeSnapshotExpected?.(resumeId);

@@ -93,6 +93,9 @@ def main():
                 keys.extend(data)
                 if search_history and data == b"k":
                     continue
+                if search_history and data == b"q":
+                    os.write(1, b"\x1b[2;2H\x1b]2;Sigo search metadata\x07")
+                    continue
                 if search_history and data == b"s":
                     os.write(1, b"\x1b[?2026h\x1b[999;1HSYNC-ONLY")
                     continue

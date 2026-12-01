@@ -10,7 +10,7 @@
 use std::time::{Duration, Instant};
 
 use crate::differ::Differ;
-use crate::frame::{affects_search_display, set_resume_id};
+use crate::frame::set_resume_id;
 use sigo_ghostty_vt::{KeyInput, MouseInput};
 
 /// 两次出帧的最小间隔（约 120Hz），没开节拍时用；开了节拍时只用作同一批字节的合并窗口。
@@ -346,11 +346,11 @@ impl Session {
         let Some(differ) = self.differ.as_mut() else {
             return;
         };
-        let frames = differ.frames();
+        let (frames, search_changed) =
+            differ.frames_with_search_change(self.publish_search_display.is_some());
         // 同步输出期间什么都不出：保留 pending，稍后再试（暂停太久时 Differ 自己放开）。
         self.pending = differ.held() || differ.has_requests();
         let revision = (!differ.held()).then(|| differ.search_revision());
-        let display_changed = frames.iter().any(|frame| affects_search_display(frame));
         if !frames.is_empty() {
             let batch: u64 = frames.iter().map(|frame| frame.len() as u64).sum();
             self.stats.batches += 1;
@@ -373,7 +373,7 @@ impl Session {
             && let Some(publish) = self.publish_search_display.as_mut()
         {
             self.search_source = Some(revision);
-            if display_changed {
+            if search_changed {
                 let display = self
                     .search_display
                     .map_or(0, |display| display.wrapping_add(1));

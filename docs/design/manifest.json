@@ -1790,7 +1790,7 @@
     {
       "board": "TerminalSearch",
       "state": {
-        "state": "empty|loading|matches|caseSensitive|noMatch|error|unavailable|truncated|returned"
+        "state": "matches"
       },
       "platform": "desktop",
       "target": {
@@ -1809,6 +1809,25 @@
     {
       "board": "TerminalSearch",
       "state": {
+        "state": "empty|loading|caseSensitive|noMatch|error|unavailable|truncated|returned"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "manual:verify-desktop",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "桌面对应状态的实现截图与画板参考 PNG 待补",
+          "why": "现有桌面截图只验证匹配状态，快捷键旅程另验证取消后焦点返回。",
+          "ticket": "SIGO-228"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
         "state": "largeResults|pageLoading|pageError"
       },
       "platform": "web",
@@ -1819,16 +1838,16 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "新增分页与画面刷新状态的画板 PNG 待导出。",
-          "why": "先用工作台实际截图和行为测试留证，画布截图尚不可用。",
-          "ticket": "SIGO-242"
+          "what": "分页状态的画板参考 PNG 待导出",
+          "why": "已有 Web 大结果截图，以及协议夹具里的跨页加载和错误截图。",
+          "ticket": "SIGO-228"
         }
       ]
     },
     {
       "board": "TerminalSearch",
       "state": {
-        "state": "waitingForScreen|refreshed|refreshError"
+        "state": "waitingForScreen|refreshed"
       },
       "platform": "web",
       "target": {
@@ -1838,16 +1857,35 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "新增分页与画面刷新状态的画板 PNG 待导出。",
-          "why": "先用工作台实际截图和行为测试留证，画布截图尚不可用。",
-          "ticket": "SIGO-242"
+          "what": "同步状态的画板参考 PNG 待导出",
+          "why": "已在真实隔离 Web 分别核对等待画面、重新定位的文案与终端状态，并保存截图。",
+          "ticket": "SIGO-228"
         }
       ]
     },
     {
       "board": "TerminalSearch",
       "state": {
-        "state": "largeResults|pageLoading|pageError|waitingForScreen|refreshed|refreshError"
+        "state": "refreshError"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "manual:verify-web",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "刷新失败的 Web 实现截图与画板参考 PNG 待补",
+          "why": "视图测试覆盖刷新失败及重试，待在工作台确认错误状态并取图。",
+          "ticket": "SIGO-228"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "largeResults"
       },
       "platform": "desktop",
       "target": {
@@ -1857,9 +1895,28 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "新增分页与画面刷新状态的画板 PNG 待导出。",
-          "why": "先用工作台实际截图和行为测试留证，画布截图尚不可用。",
-          "ticket": "SIGO-242"
+          "what": "大结果的桌面画板参考 PNG 待导出",
+          "why": "真实 Electron 断言共 1004 项及首段 1000 项后另存大结果截图。",
+          "ticket": "SIGO-228"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "pageLoading|pageError|waitingForScreen|refreshed|refreshError"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "manual:verify-desktop",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "分页和同步状态的桌面实现截图与画板参考 PNG 待补",
+          "why": "待分别在桌面触发对应状态并核对文案与按钮。",
+          "ticket": "SIGO-228"
         }
       ]
     },

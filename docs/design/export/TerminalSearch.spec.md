@@ -23,10 +23,13 @@ manifest 记录（`docs/design/manifest.json`）：
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
 | state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | web | partial | 1 |
-| state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | desktop | partial | 1 |
+| state=matches | desktop | partial | 1 |
+| state=empty / loading / caseSensitive / noMatch / error / unavailable / truncated / returned | desktop | partial | 1 |
 | state=largeResults / pageLoading / pageError | web | partial | 1 |
-| state=waitingForScreen / refreshed / refreshError | web | partial | 1 |
-| state=largeResults / pageLoading / pageError / waitingForScreen / refreshed / refreshError | desktop | partial | 1 |
+| state=waitingForScreen / refreshed | web | partial | 1 |
+| state=refreshError | web | partial | 1 |
+| state=largeResults | desktop | partial | 1 |
+| state=pageLoading / pageError / waitingForScreen / refreshed / refreshError | desktop | partial | 1 |
 
 状态截图（`docs/design/export/TerminalSearch/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 

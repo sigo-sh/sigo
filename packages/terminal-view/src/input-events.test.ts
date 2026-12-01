@@ -145,6 +145,77 @@ describe("语义化按键", () => {
     ]);
   });
 
+  test.each([
+    { released: "Alt", keepCtrl: true },
+    { released: "Ctrl", keepCtrl: false },
+  ])("Ctrl+Alt 产字后先松 $released，连发保留当前语义和原按键身份", async ({ keepCtrl }) => {
+    const m = await focused();
+    const input = document.activeElement;
+    if (!input) throw new Error("找不到终端输入框");
+    const dispatch = (type: string, options: KeyboardEventInit) =>
+      input.dispatchEvent(new KeyboardEvent(type, { cancelable: true, ...options }));
+    dispatch("keydown", { code: "ControlLeft", key: "Control", ctrlKey: true });
+    dispatch("keydown", { code: "AltLeft", key: "Alt", ctrlKey: true, altKey: true });
+    dispatch("keydown", { code: "KeyE", key: "€", ctrlKey: true, altKey: true });
+    const ctrl = { code: "ControlLeft", key: "Control" };
+    const alt = { code: "AltLeft", key: "Alt" };
+    const mods = { ctrlKey: keepCtrl, altKey: !keepCtrl };
+    dispatch("keyup", { ...(keepCtrl ? alt : ctrl), ...mods });
+    dispatch("keydown", { code: "KeyE", key: "e", ...mods, repeat: true });
+    dispatch("keyup", keepCtrl ? ctrl : alt);
+    dispatch("keyup", { code: "KeyE", key: "e" });
+    const optionText = !keepCtrl && navigator.platform.startsWith("Mac");
+    expect(m.rawInputs.map(({ data, key }) => [data, key])).toEqual([
+      ["€", { action: "press", code: "KeyE", mods: 0, text: "€", unshifted: 8364 }],
+      [
+        optionText ? "e" : "",
+        {
+          action: "repeat",
+          code: "KeyE",
+          mods: keepCtrl ? 2 : optionText ? 0 : 4,
+          text: "e",
+          unshifted: 8364,
+        },
+      ],
+      ["", { action: "release", code: "KeyE", mods: 0, unshifted: 8364 }],
+    ]);
+    expect(await m.encodeKeys()).toEqual(["€", keepCtrl ? "\x05" : optionText ? "e" : "\x1be", ""]);
+  });
+
+  test.each([
+    { released: "E", ctrlAtRelease: true },
+    { released: "Ctrl", ctrlAtRelease: false },
+  ])(
+    "kitty flags 11：Alt 松开后再先松 $released，E 只有一个原码点 release",
+    async ({ ctrlAtRelease }) => {
+      const m = await focused();
+      await m.write("\x1b[=11;1u");
+      const input = document.activeElement;
+      if (!input) throw new Error("找不到终端输入框");
+      const dispatch = (type: string, options: KeyboardEventInit) =>
+        input.dispatchEvent(new KeyboardEvent(type, { cancelable: true, ...options }));
+      const ctrl = { code: "ControlLeft", key: "Control" };
+      const alt = { code: "AltLeft", key: "Alt" };
+      const e = { code: "KeyE", key: "e" };
+      dispatch("keydown", { ...ctrl, ctrlKey: true });
+      dispatch("keydown", { ...alt, ctrlKey: true, altKey: true });
+      dispatch("keydown", { ...e, key: "€", ctrlKey: true, altKey: true });
+      dispatch("keyup", { ...alt, ctrlKey: true });
+      dispatch("keydown", { ...e, ctrlKey: true, repeat: true });
+      if (!ctrlAtRelease) dispatch("keyup", ctrl);
+      dispatch("keyup", { ...e, ctrlKey: ctrlAtRelease });
+      if (ctrlAtRelease) dispatch("keyup", ctrl);
+
+      const keyEvents = m.rawInputs.flatMap(({ key }) => (key ? [key] : []));
+      const encoded = await m.encodeKeys();
+      expect(encoded.filter((_bytes, index) => keyEvents[index]?.code === "KeyE")).toEqual([
+        "\x1b[8364u",
+        "\x1b[8364;5:2u",
+        ctrlAtRelease ? "\x1b[8364;5:3u" : "\x1b[8364;1:3u",
+      ]);
+    },
+  );
+
   test("Shift+AltGr 的产字在 kitty 0、1、31 下都到达原生编码", async () => {
     const m = await focused();
     const input = document.activeElement;

@@ -260,11 +260,11 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
         terminal,
         {
           modeSnapshotExpected: modesPending,
-          frame(frame, bytes, buffer) {
+          frame(frame, bytes, buffer, searchChanged) {
             traffic.frames++;
             traffic.frameBytes += bytes;
             mirror.apply(frame);
-            handlers.frame(frame, bytes, buffer);
+            handlers.frame(frame, bytes, buffer, searchChanged);
           },
           history(frame, bytes) {
             traffic.historyFrames++;

@@ -12,11 +12,13 @@ import {
   type TerminalSearchOptions,
 } from "./contract.ts";
 import {
+  ALTERNATE_SCREEN_BIT,
   decodeHostFrame,
   ScreenFrameError,
   type ExtraFrame,
   type HistoryFrame,
   type HostFrame,
+  type ScreenCell,
   type ScreenFrame,
 } from "./frame.ts";
 
@@ -97,8 +99,9 @@ export interface TerminalSubscriptionHandlers {
   /**
    * 一份已解码的差分帧（尺寸帧、整屏快照或增量），按 Host 发出的顺序；`bytes` 是帧的线上字节数，
    * `buffer` 是原始帧字节（回调之后不再使用，接收方可以转移它，例如交给渲染 Worker，SIGO-182）。
+   * `searchChanged` 表示本帧改变可搜索内容或坐标。
    */
-  frame(frame: ScreenFrame, bytes: number, buffer: ArrayBuffer): void;
+  frame(frame: ScreenFrame, bytes: number, buffer: ArrayBuffer, searchChanged: boolean): void;
   /** 恢复后只用匹配世代的快照确认活动屏模式；null 表示本订阅已耗尽世代号。 */
   modeSnapshotExpected?(resumeId: number | null): void;
   /**
@@ -229,10 +232,39 @@ export function subscribeTerminal(
   let searchReady = false;
   let searchPaging = false;
   let appliedFrames = 0;
+  let alternateScreen = false;
+  let screenCols = 0;
+  let screenHeight = 0;
+  const screenRows: (readonly ScreenCell[])[] = [];
   let displayRevision: number | undefined;
   let displayChanged = false;
   let displayWaiting: SearchDisplay | undefined;
   let displayResumeId: number | null = 0;
+  const updateSearchScreen = (frame: ScreenFrame) => {
+    const nextAlternate =
+      frame.kind === "size" ? alternateScreen : (frame.modes & ALTERNATE_SCREEN_BIT) !== 0;
+    let changed =
+      frame.kind !== "delta" ||
+      frame.cols !== screenCols ||
+      frame.rows !== screenHeight ||
+      alternateScreen !== nextAlternate;
+    if (changed) screenRows.length = 0;
+    screenCols = frame.cols;
+    screenHeight = frame.rows;
+    alternateScreen = nextAlternate;
+    if (frame.kind === "size") return true;
+    for (const line of frame.lines) {
+      const previous = screenRows[line.y];
+      changed ||=
+        !previous ||
+        line.cells.some((cell, col) => {
+          const old = previous[col];
+          return !old || old.width !== cell.width || old.text !== cell.text;
+        });
+      screenRows[line.y] = line.cells;
+    }
+    return changed;
+  };
   /** 选区与搜索的请求序号与等结果的回调（SIGO-192）；订阅结束时全部以 null 兑现。 */
   let query = 0;
   // 两类只读查询分开收结果：回调按消息类型收窄，不用把联合类型断言成调用方要的那一种。
@@ -353,8 +385,9 @@ export function subscribeTerminal(
     } else if (frame.kind === "placements" || frame.kind === "image" || frame.kind === "clipboard")
       handlers.extra?.(frame);
     else {
-      displayChanged = true;
-      handlers.frame(frame, bytes, data.frame);
+      const searchChanged = updateSearchScreen(frame);
+      displayChanged ||= searchChanged;
+      handlers.frame(frame, bytes, data.frame, searchChanged);
     }
     appliedFrames++;
     applyDisplay();

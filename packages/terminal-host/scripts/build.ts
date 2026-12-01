@@ -7,13 +7,12 @@
 // CI 里缺工具链直接失败，保证门禁真的编过一遍。
 //
 // `--asset <目录>`：另存一份发布物 `<目录>/terminal-host-<平台>.node` 并打印 sha256（预编译包工作流用）。
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { loadTerminalHost } from "../src/native.ts";
 import { fetchPrebuild, readManifest } from "./prebuild.ts";
 import {
   findZig,
@@ -43,9 +42,9 @@ if (!zig || !cargo) {
     manifest: readManifest(packageRoot),
     pinnedCommit: pin.commit,
     pinnedSearchExtension: pin.searchExtensionSha256,
+    verifyArtifact,
     ...(base && { base }),
   });
-  if (result.kind !== "missing") verifyArtifact(result.path);
   console.error(
     result.kind === "missing"
       ? `${missing}，且拿不到 ${target} 预编译包（${result.reason}）：终端 Host 不可用，桌面照常运行。`
@@ -70,7 +69,6 @@ const library =
 const built = join(packageRoot, "target", "release", library);
 const output = join(packageRoot, "dist", "native", target, "terminal-host.node");
 publishAddon(built, output);
-verifyArtifact(output);
 console.error(`终端 Host → ${output}`);
 
 const assetFlag = process.argv.indexOf("--asset");
@@ -84,16 +82,13 @@ if (assetFlag !== -1) {
 }
 
 function verifyArtifact(path: string) {
-  const host = loadTerminalHost({
-    env: { SIGO_TERMINAL_HOST_NATIVE: path },
-    require: createRequire(import.meta.url),
-  });
-  if (
-    host.kind !== "loaded" ||
-    host.info.ghostty.commit !== pin.commit ||
-    host.info.searchExtensionSha256 !== pin.searchExtensionSha256
-  )
-    throw new Error(`终端 Host 产物身份校验失败：${host.kind === "loaded" ? path : host.reason}`);
+  const checker = fileURLToPath(new URL("./verify-addon.ts", import.meta.url));
+  // 校验进程退出后才重命名，避免 Windows 上仍被加载的 DLL 挡住原子发布。
+  const result = spawnSync(process.execPath, [checker, path], { encoding: "utf8" });
+  if (result.error) throw result.error;
+  if (result.status === 0) return;
+  const reason = result.stderr?.trim() || result.signal || result.status;
+  return `终端 Host 产物身份校验失败：${reason}`;
 }
 
 function publishAddon(source: string, destination: string) {
@@ -104,6 +99,8 @@ function publishAddon(source: string, destination: string) {
   try {
     const file = join(staging, "terminal-host.node");
     copyFileSync(source, file);
+    const invalid = verifyArtifact(file);
+    if (invalid) throw new Error(invalid);
     renameSync(file, destination);
   } finally {
     rmSync(staging, { recursive: true, force: true });

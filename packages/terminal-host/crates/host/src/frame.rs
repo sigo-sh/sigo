@@ -45,15 +45,6 @@ pub const HISTORY_RESET: u8 = 1;
 /// 历史帧标志：应拉取请求回的一页旧行（不改末尾）。
 pub const HISTORY_PAGE: u8 = 2;
 
-/// 搜索坐标取决于屏幕网格、当前画面和历史范围，不受附加内容和按需补页影响。
-pub fn affects_search_display(frame: &[u8]) -> bool {
-    match frame[1] {
-        KIND_SNAPSHOT | KIND_DELTA | KIND_SIZE => true,
-        KIND_HISTORY => frame[8] & HISTORY_PAGE == 0,
-        _ => false,
-    }
-}
-
 /// 一份历史帧的内容（见模块说明）。
 pub struct History<'a> {
     pub cols: u16,

@@ -1,8 +1,16 @@
 // 终端 Host 预编译包：本机没有 Zig 时从发布处下载本平台的 `.node`，按 prebuilds.json 里的 sha256 校验后
 // 放进 prebuilds/<平台>-<架构>/（不入库，见 ADR-0017）。只在构建脚本里用，不进运行时。
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 
 /**
  * prebuilds.json：一次发布（GitHub Release tag）里各平台预编译包的 sha256，以及它们编译时锁定的 Ghostty 提交。
@@ -62,6 +70,8 @@ export interface FetchPrebuildOptions {
   /** ghostty.json 锁定的提交；发布物不是用它编的就不用。 */
   pinnedCommit: string;
   pinnedSearchExtension: string;
+  /** 加载模块并校验锁定身份；拒绝时返回原因。 */
+  verifyArtifact(path: string): string | undefined;
   /** 发布处：http(s) 地址，或本地目录（镜像、离线拷贝、验收用）。 */
   base?: string;
 }
@@ -78,8 +88,8 @@ async function download(base: string, file: string): Promise<Uint8Array> {
 }
 
 /**
- * 确保 prebuilds/<平台>/terminal-host.node 是 prebuilds.json 登记的那一份：已有且校验和对得上就不动，
- * 否则下载、校验后原子落盘。任何失败都折成 `missing` 与原因，不抛错（桌面照常运行，Host 报不可用）。
+ * 复用摘要相符且可加载的缓存，下载的候选先验证运行时身份再原子发布。
+ * 找不到可用产物时返回 `missing`；缓存的文件系统错误仍直接报告。
  */
 export async function fetchPrebuild({
   root,
@@ -87,6 +97,7 @@ export async function fetchPrebuild({
   manifest,
   pinnedCommit,
   pinnedSearchExtension,
+  verifyArtifact,
   base = DEFAULT_PREBUILD_BASE,
 }: FetchPrebuildOptions): Promise<PrebuildResult> {
   if (manifest.ghosttyCommit !== pinnedCommit)
@@ -104,7 +115,10 @@ export async function fetchPrebuild({
     return { kind: "missing", reason: `${manifest.release} 没有 ${target} 的预编译包` };
 
   const path = join(root, "prebuilds", target, "terminal-host.node");
-  if (existsSync(path) && sha256(readFileSync(path)) === expected) return { kind: "cached", path };
+  if (existsSync(path) && sha256(readFileSync(path)) === expected) {
+    const reason = verifyArtifact(path);
+    return reason ? { kind: "missing", reason } : { kind: "cached", path };
+  }
 
   const file = `${manifest.release}/terminal-host-${target}.node`;
   let bytes: Uint8Array;
@@ -117,8 +131,17 @@ export async function fetchPrebuild({
   const actual = sha256(bytes);
   if (actual !== expected)
     return { kind: "missing", reason: `${file} 校验和不符：期望 ${expected}，实际 ${actual}` };
-  mkdirSync(join(path, ".."), { recursive: true });
-  writeFileSync(`${path}.partial`, bytes);
-  renameSync(`${path}.partial`, path);
-  return { kind: "downloaded", path };
+  const parent = dirname(path);
+  mkdirSync(parent, { recursive: true });
+  const staging = mkdtempSync(join(parent, ".host-"));
+  try {
+    const staged = join(staging, "terminal-host.node");
+    writeFileSync(staged, bytes);
+    const reason = verifyArtifact(staged);
+    if (reason) return { kind: "missing", reason };
+    renameSync(staged, path);
+    return { kind: "downloaded", path };
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
 }

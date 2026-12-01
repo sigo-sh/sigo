@@ -129,7 +129,7 @@ export function observeHostLink(
           void navigator.clipboard?.writeText(allowed).catch(() => undefined);
       },
       unsent: (seq) => viewer.host?.onUnsent(seq),
-      frame(frame, _bytes, buffer) {
+      frame(frame, _bytes, buffer, searchChanged) {
         if (signal.aborted) return;
         // 同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
         renderer.pushFrame(buffer);
@@ -150,7 +150,7 @@ export function observeHostLink(
         // 预测回显（SIGO-191）先按新屏幕核对，视图 refresh 时与这一帧同一任务推出图层。
         viewer.host?.onScreenFrame();
         if (terminal) {
-          terminal.refresh();
+          terminal.refresh({ search: searchChanged });
           history.restore(terminal);
         } else {
           ports.setGrid(grid);

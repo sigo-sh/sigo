@@ -10,9 +10,9 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use sigo_ghostty_vt::{
-    ClipboardTarget, Cursor, Geometry, GestureAction, GestureInput, KeyEncoder, KeyInput,
+    Cell, ClipboardTarget, Cursor, Geometry, GestureAction, GestureInput, KeyEncoder, KeyInput,
     MouseEncoder, MouseInput, Placement, ScreenPoint, Search, SearchResult, Selected,
-    SelectionGesture, TRACKED_MODES, Terminal,
+    SelectionGesture, TRACKED_MODES, Terminal, Width,
 };
 
 use crate::frame::{
@@ -82,6 +82,9 @@ pub struct Differ {
     search: Option<TerminalSearch>,
     /// 输出和重排会使旧搜索页的序号失效。
     search_revision: u32,
+    /// 上次出帧的活动区搜索内容。光标移动也可能让 Ghostty 重发完全相同的行。
+    search_rows: Vec<Vec<(Width, String)>>,
+    search_wraps: Option<Vec<bool>>,
     /// 附加内容（SIGO-193）：链接区段、图片、剪贴板帧，以及 kitty 应答。旧渲染端的订阅不开。
     extras: bool,
     /// 渲染端的格子像素（kitty 图片按它换算占几格）。
@@ -166,6 +169,8 @@ impl Differ {
             selection: None,
             search: None,
             search_revision: 0,
+            search_rows: Vec::new(),
+            search_wraps: None,
             extras: false,
             cell: (0, 0),
             sent_images: HashMap::new(),
@@ -454,28 +459,48 @@ impl Differ {
     /// 取出自上次以来的帧，顺序是：尺寸帧、历史帧（追加或重来）、屏幕快照或增量、一份历史页帧。
     /// 都可能没有。同步输出期间返回空（暂停太久时先强制放开）。
     pub fn frames(&mut self) -> Vec<Vec<u8>> {
+        self.frames_with_search_change(false).0
+    }
+
+    /// 同时报告本批是否改变可搜索内容或坐标。纯标题、光标与输入模式仍照常出帧。
+    pub(crate) fn frames_with_search_change(&mut self, track_search: bool) -> (Vec<Vec<u8>>, bool) {
         if let Some(started) = self.terminal.hold_started()
             && started.elapsed() >= MAX_HOLD
         {
             self.terminal.release_hold();
         }
         if self.terminal.held() {
-            return Vec::new();
+            return (Vec::new(), false);
         }
         let mut frames = Vec::new();
+        let mut search_changed = self.size_changed || self.snapshot;
         if self.size_changed {
             frames.push(encode_size(self.cols, self.rows));
             self.size_changed = false;
         }
-        let snapshot = self.snapshot;
+        let mut snapshot = self.snapshot;
         self.snapshot = false;
         // 先读屏幕：主 render_state 吸收脏标记之后才能读历史（见 ghostty-vt history.rs）。
-        let capture = self.terminal.capture(snapshot);
+        let mut capture = self.terminal.capture(snapshot);
+        let modes = self.modes();
+        let alternate_changed = (modes ^ self.modes) & ALTERNATE_SCREEN_BIT != 0;
+        if track_search {
+            let cells_changed = self.update_search_rows(capture.rows, &capture.lines);
+            let wraps = self.terminal.search_row_wraps(capture.rows);
+            let wraps_changed = wraps.is_none() || self.search_wraps != wraps;
+            self.search_wraps = wraps;
+            if wraps_changed && !cells_changed && !snapshot && !alternate_changed {
+                // 软换行变了但格子没变。用快照通知旧坐标失效，沿既有帧和 marker 次序生效。
+                snapshot = true;
+                capture = self.terminal.capture(true);
+            }
+            search_changed |= cells_changed || wraps_changed || alternate_changed;
+        }
         let primary = !self.terminal.alternate_screen();
         if primary && let Some(frame) = self.history_frame() {
             frames.push(frame);
+            search_changed = true;
         }
-        let modes = self.modes();
         let title = self.terminal.title();
         let title_changed = title != self.title;
         let changed = snapshot
@@ -516,7 +541,27 @@ impl Differ {
         if primary && let Some(frame) = self.page_frame() {
             frames.push(frame);
         }
-        frames
+        (frames, search_changed)
+    }
+
+    fn update_search_rows(&mut self, rows: u16, lines: &[(u16, Vec<Cell>)]) -> bool {
+        self.search_rows.resize_with(usize::from(rows), Vec::new);
+        let mut changed = false;
+        for (y, cells) in lines {
+            let previous = &mut self.search_rows[usize::from(*y)];
+            if cells.len() == previous.len()
+                && cells
+                    .iter()
+                    .zip(previous.iter())
+                    .all(|(cell, (width, text))| cell.width == *width && cell.text == *text)
+            {
+                continue;
+            }
+            changed = true;
+            previous.clear();
+            previous.extend(cells.iter().map(|cell| (cell.width, cell.text.clone())));
+        }
+        changed
     }
 
     /// 自上次出帧以来进历史的行（追加帧），或历史重来；没变化时为 None。只在主屏、读过屏幕之后调用。

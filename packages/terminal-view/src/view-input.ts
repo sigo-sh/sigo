@@ -303,9 +303,10 @@ export class ViewInput {
       return false;
     const traditional = this.#host.legacyEditingAvailable();
     const optionKey = event.repeat ? owned?.optionKey : this.#resolveOptionKey(event);
-    const textChord = event.repeat
-      ? owned?.textChord === true
-      : isTerminalTextChord(event) || (traditional && !optionKey && isNativeOptionText(event));
+    const nativeOptionText =
+      (event.repeat ? owned?.textChord === true : traditional && !optionKey) &&
+      isNativeOptionText(event);
+    const textChord = isTerminalTextChord(event) || nativeOptionText;
     const allowHostKey = event.repeat || this.#host.allowHostKey?.(event) === true;
     const current = keyEventOf(
       event,
@@ -392,7 +393,8 @@ export class ViewInput {
     const owned = this.#pressed.get(event.code);
     if (!owned) return;
     this.#pressed.delete(event.code);
-    this.#emitRelease(owned.key, terminalKeyMods(event, owned.textChord));
+    const textChord = owned.textChord && (isTerminalTextChord(event) || isNativeOptionText(event));
+    this.#emitRelease(owned.key, terminalKeyMods(event, textChord));
   }
 
   #releasePressed = () => {

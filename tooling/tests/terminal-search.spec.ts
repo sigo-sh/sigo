@@ -180,15 +180,21 @@ test("桌面原生搜索快捷键只打开一次且恢复终端焦点 @desktop",
     await nativeKey(app, "F", process.platform === "darwin" ? ["meta"] : ["control", "shift"], 2);
     await expect(search).toHaveCount(1);
     await expect(query).toBeFocused();
+    const status = search.getByRole("status");
+    await query.fill("0000 needle-page");
+    await expect(status).toHaveText("第 1 项，共 1 项");
+    await expect(query).toHaveValue("0000 needle-page");
+    await page.screenshot({ path: screenshot("search-desktop-matches.png") });
     await query.fill("needle-page");
-    await expect(search.getByRole("status")).toHaveText(/^第 1 项，共 1004 项/);
+    await expect(status).toHaveText("第 1 项，共 1004 项，当前页已加载 1000 项。");
+    await expect(search.getByRole("button", { name: "下一个匹配" })).toBeEnabled();
+    await page.screenshot({ path: join(evidenceDir("SIGO-242"), "search-desktop-large.png") });
     if (process.platform === "darwin") {
       await nativeKey(app, "G", ["meta", "shift"]);
-      await expect(search.getByRole("status")).toHaveText(/^第 1004 项，共 1004 项/);
+      await expect(status).toHaveText(/^第 1004 项，共 1004 项/);
       await nativeKey(app, "G", ["meta"]);
-      await expect(search.getByRole("status")).toHaveText(/^第 1 项，共 1004 项/);
+      await expect(status).toHaveText(/^第 1 项，共 1004 项/);
     }
-    await page.screenshot({ path: screenshot("search-desktop-matches.png") });
     await nativeKey(app, "Escape");
     await expect(search).toHaveCount(0);
     await expect(input).toBeFocused();
@@ -399,11 +405,33 @@ test("真实终端的同步改写与持续输出不会把旧页用到新画面",
     await expect(query).toBeEditable();
     const status = search.getByRole("status");
 
+    await query.fill("needle-page");
+    await expect(status).toHaveText(/^第 1 项，共 1004 项/);
+    await query.press("Enter");
+    await expect(status).toHaveText(/^第 2 项，共 1004 项/);
+    const appliedFrames = () =>
+      page.evaluate(() => {
+        const host = Reflect.get(window, "sigoTerminalHost") as {
+          traffic: () => { frames: number };
+        };
+        return host.traffic().frames;
+      });
+    const beforeMetadata = await appliedFrames();
+    core.update("q");
+    await expect.poll(probe).toMatchObject({ keys: `${before.keys}71` });
+    await expect.poll(appliedFrames).toBeGreaterThan(beforeMetadata);
+    const afterMetadata = await appliedFrames();
+    await expect(status).toHaveText(/^第 2 项，共 1004 项/);
+    await query.press("Enter");
+    await expect(status).toHaveText(/^第 3 项，共 1004 项/);
+
     core.update("s");
-    await expect.poll(probe).toMatchObject({ keys: `${before.keys}73` });
+    await expect.poll(probe).toMatchObject({ keys: `${before.keys}7173` });
     await query.fill("SYNC-ONLY");
     await expect(status).toHaveText("正在等待终端画面更新…");
     expect(await screen()).not.toContain("SYNC-ONLY");
+    await page.screenshot({ path: join(evidenceDir("SIGO-242"), "search-web-waiting.png") });
+    expect(await status.textContent()).toBe("正在等待终端画面更新…");
     core.update("e");
     await expect(status).toHaveText(/第 1 项，共 1 项/);
     await expect.poll(screen).toContain("SYNC-ONLY");
@@ -424,13 +452,19 @@ test("真实终端的同步改写与持续输出不会把旧页用到新画面",
     await expect(search).toHaveCount(0);
     const after = await probe();
     expect(after).toMatchObject({
-      keys: `${before.keys}736572`,
+      keys: `${before.keys}71736572`,
       grid: before.grid,
       pid: before.pid,
     });
     expect(await api.requests("/api/terminal/control")).toEqual(takes);
     await test.info().attach("同步输出和回收前后的 PTY 探针", {
-      body: JSON.stringify({ before, after, takeRequests: takes.length }),
+      body: JSON.stringify({
+        before,
+        after,
+        beforeMetadata,
+        afterMetadata,
+        takeRequests: takes.length,
+      }),
       contentType: "application/json",
     });
   } finally {

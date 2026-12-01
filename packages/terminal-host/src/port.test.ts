@@ -3,6 +3,7 @@ import { MessageChannel, type MessagePort } from "node:worker_threads";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { subscribeTerminal } from "./client.ts";
 import { terminalHostGreetingSchema, terminalHostMessageSchema } from "./contract.ts";
 import type {
   LoadedTerminalHost,
@@ -376,6 +377,81 @@ describe("终端 Host 端口", () => {
     ]);
     for (const message of messages.slice(1))
       expect(terminalHostMessageSchema.safeParse(message).success).toBe(true);
+  });
+
+  it("Host 已生成的旧跨页回执晚于新内容和 marker 到达时作废", async () => {
+    const { port1, port2 } = channel();
+    let revision = 7;
+    const match = { start: { row: 0, col: 0 }, end: { row: 0, col: 1 }, rectangle: false };
+    const { native, subscriptions } = fakeNative((_query, _exact, start) => ({
+      total: revision === 7 ? 1001 : 0,
+      revision,
+      matches: Array.from({ length: revision === 7 ? (start === 0 ? 1000 : 1) : 0 }, () => match),
+    }));
+    const port = mainPort(port1);
+    let held: unknown;
+    serveTerminalHostPort(
+      {
+        ...port,
+        postMessage(message) {
+          const result = terminalHostMessageSchema.safeParse(message);
+          if (result.success && result.data.kind === "matches" && result.data.range?.start === 1000)
+            held = message;
+          else port.postMessage(message);
+        },
+      },
+      {
+        kind: "loaded",
+        source: "build",
+        path: "/x",
+        info: { ...info, searchExtensionSha256: "a".repeat(64), searchPaging: true },
+        native,
+      },
+    );
+    const visible: string[] = [];
+    const subscription = subscribeTerminal(
+      port2,
+      { coreId: "core", address: "t1" },
+      {
+        frame(frame) {
+          if (frame.kind === "delta") visible.push(frame.lines[0]?.cells[0]?.text ?? "");
+        },
+        history: () => undefined,
+        end: () => undefined,
+      },
+    );
+    await until(() => subscription.searchAvailable?.() === true);
+    const observation = subscriptions[0];
+    if (!observation) throw new Error("缺少原生观察夹具");
+    observation.emit({ kind: "frame", frame: Uint8Array.of(1, 3, 1, 0, 1, 0, 0, 0) });
+    observation.emit({ kind: "search-display", revision, frames: 1, resumeId: 0 });
+    const first = await subscription.search("x");
+    if (!first?.snapshot) throw new Error("缺少首页快照");
+    expect(first.isCurrent?.()).toBe(true);
+
+    const next = subscription.search("x", { page: { index: 1000, snapshot: first.snapshot } });
+    await until(() => held !== undefined);
+    expect(held).toMatchObject({
+      kind: "matches",
+      display: 7,
+      snapshot: first.snapshot,
+      range: { start: 1000, end: 1001 },
+      matches: [match],
+    });
+
+    revision = 8;
+    // 协议 v1 增量：1×1，第一行唯一一格改成 y。
+    const content = new Uint8Array([
+      1, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1,
+      121,
+    ]);
+    observation.emit({ kind: "frame", frame: content });
+    observation.emit({ kind: "search-display", revision, frames: 2, resumeId: 0 });
+    port.postMessage(held);
+    await expect(next).resolves.toMatchObject({ status: "stale", matches: [] });
+    expect(visible).toEqual(["y"]);
+    expect(first.isCurrent?.()).toBe(false);
+    await expect(subscription.search("x")).resolves.toMatchObject({ total: 0, display: 8 });
   });
 
   it("分页快照限定订阅、关键词和输出代次，旧客户端仍收到基础结果", async () => {

@@ -325,6 +325,129 @@ describe("订阅的节拍、暂停与回看历史（SIGO-181）", () => {
     expect(history[0]).toMatchObject({ kind: "history", oldest: 0, end: 1, first: 0 });
   });
 
+  it.each([
+    { label: "保留搜索", textChanged: false },
+    { label: "作废旧搜索", textChanged: true },
+  ])("增量应用后的搜索代次：$label", async ({ textChanged }) => {
+    const { port1, port2 } = channel();
+    const requests: { id: string; seq: number }[] = [];
+    port2.on("message", (data: (typeof requests)[number]) => requests.push(data));
+    const screen: { cursor: number; text: string | undefined; searchChanged: boolean }[] = [];
+    const subscription = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      {
+        frame: (frame, _bytes, _buffer, searchChanged) => {
+          if (frame.kind === "delta")
+            screen.push({
+              cursor: frame.cursor.x,
+              text: frame.lines[0]?.cells[0]?.text,
+              searchChanged,
+            });
+        },
+        history: () => undefined,
+        end: () => undefined,
+      },
+    );
+    await until(() => requests.length === 1);
+    const id = requests[0]?.id;
+    port2.postMessage({
+      kind: "search-ready",
+      id,
+      version: 1,
+      paging: true,
+      extensionSha256: "a".repeat(64),
+    });
+    port2.postMessage({ kind: "frame", id, frame: sizeFrame.slice(0) });
+    // 协议 v1 增量：3×2、第一行三个相同字符。先应用原有行，再模拟光标移动重发这行。
+    const delta = (cursor: number, text: number) =>
+      new Uint8Array([
+        1,
+        2,
+        3,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        cursor,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        3,
+        0,
+        1,
+        1,
+        text,
+        1,
+        1,
+        text,
+        1,
+        1,
+        text,
+      ]).buffer;
+    port2.postMessage({ kind: "frame", id, frame: delta(0, 97) });
+    port2.postMessage({ kind: "search-display", id, revision: 1, frames: 2, resumeId: 0 });
+    await until(() => subscription.searchAvailable?.() === true);
+    const snapshot = crypto.randomUUID();
+    const match = { start: { row: 0, col: 0 }, end: { row: 0, col: 2 }, rectangle: false };
+    const first = subscription.search("hit");
+    await until(() => requests.length === 2);
+    port2.postMessage({
+      kind: "matches",
+      id,
+      seq: requests[1]?.seq,
+      total: 2,
+      matches: [match],
+      range: { start: 0, end: 1 },
+      snapshot,
+      display: 1,
+    });
+    const confirmed = await first;
+    expect(confirmed?.isCurrent?.()).toBe(true);
+    screen.length = 0;
+
+    const next = subscription.search("hit", { page: { index: 1, snapshot } });
+    await until(() => requests.length === 3);
+    port2.postMessage({ kind: "frame", id, frame: delta(1, textChanged ? 98 : 97) });
+    await until(() => screen.length === 1);
+    expect(screen).toEqual([
+      { cursor: 1, text: textChanged ? "b" : "a", searchChanged: textChanged },
+    ]);
+    port2.postMessage({
+      kind: "matches",
+      id,
+      seq: requests[2]?.seq,
+      total: 2,
+      matches: [match],
+      range: { start: 1, end: 2 },
+      snapshot,
+      display: 1,
+    });
+    const page = await next;
+    if (textChanged) expect(page).toMatchObject({ status: "stale", matches: [] });
+    else {
+      expect(page).toMatchObject({ total: 2, range: { start: 1, end: 2 }, snapshot });
+      expect(page?.isCurrent?.()).toBe(true);
+    }
+    expect(confirmed?.isCurrent?.()).toBe(!textChanged);
+  });
+
   it("同网格的搜索回执等到历史和屏幕都应用，再交给渲染端", async () => {
     const { port1, port2 } = channel();
     const requests: { id: string; seq: number }[] = [];
