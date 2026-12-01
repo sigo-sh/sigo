@@ -134,13 +134,17 @@ describe("一个设备画多个窗格", () => {
     },
   );
 
-  test("读回窗格画上的屏幕文字，与主线程镜像（TS 实现）逐行一致", async (context) => {
+  test("读回已绘制的屏幕文字，不要求 Worker 额外绘制一帧", async (context) => {
     if (skip) return context.skip(skip);
     const shared = host("auto");
     const pane = await mount(shared, other);
-    const text = await pane.renderer?.readText();
+    const drawn = await pane.settle();
+    const text = await pane.renderer.readText();
     expect(text).toBe(pane.mirror.text());
     expect(text).toContain("pane B");
+    await expect(pane.renderer.whenRendered(AbortSignal.timeout(1_000))).resolves.toMatchObject({
+      seq: drawn.seq,
+    });
   });
 
   test("隐藏且不保留画布时释放，显示后整屏画回来", async (context) => {

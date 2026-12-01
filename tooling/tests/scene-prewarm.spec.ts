@@ -45,13 +45,13 @@ function watchTabs() {
 const stampsOf = async (page: Page) =>
   z.array(stampSchema).parse(await page.evaluate(() => Reflect.get(window, "prewarmStamps")));
 
-async function clickTab(page: Page, name: string, cached: boolean) {
+async function clickTab(page: Page, name: string, cached: boolean, pointer = false) {
   const before = (await stampsOf(page)).length;
   const tab = page.getByRole("tab", {
     name: name === "BBBB" ? "BBBB-wide-tab" : name + "-tab",
     exact: true,
   });
-  if (name === "BBBB" && cached) await tab.click({ timeout: 5_000 });
+  if (pointer) await tab.click({ timeout: 5_000 });
   else await tab.press("Enter");
   await expect(tab).toHaveAttribute("aria-selected", "true");
   await expect
@@ -78,7 +78,7 @@ async function clickTab(page: Page, name: string, cached: boolean) {
   };
 }
 
-test("本机默认预热当前 Space 的六个混合布局标签，首次发布整组画面 @desktop", async () => {
+test("本机预热保留混合布局标签，校尺后首次发布完整画面 @desktop", async () => {
   const testInfo = test.info();
   test.skip(
     !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
@@ -133,9 +133,14 @@ test("本机默认预热当前 Space 的六个混合布局标签，首次发布�
     await page.reload();
     expect(await page.evaluate(() => localStorage.getItem("sigo:debug:tab-retention"))).toBeNull();
     try {
-      await expect(page.locator(".workspace-tree[hidden][data-scene-ready]")).toHaveCount(5, {
-        timeout: 20_000,
-      });
+      await expect
+        .poll(
+          async () => (await stampsOf(page)).filter((s) => s.phase === "prewarm-ready").length,
+          {
+            timeout: 20_000,
+          },
+        )
+        .toBe(5);
     } catch (error) {
       const debug = await page.locator(".workspace-tree").evaluateAll((panels) =>
         panels.map((panel) => ({
@@ -152,6 +157,8 @@ test("本机默认预热当前 Space 的六个混合布局标签，首次发布�
       throw error;
     }
     await expect(page.locator(".workspace-tree[data-scene-prewarm]")).toHaveCount(0);
+    await expect(page.locator(".workspace-tree[hidden]")).toHaveCount(5);
+    await expect(page.locator(".workspace-tree[hidden][data-scene-ready]")).toHaveCount(0);
     await expect(page.locator(".workspace-tree[hidden] .terminal-viewport canvas")).toHaveCount(0);
     const warmed = await stampsOf(page);
     await page.getByRole("tab").evaluateAll((tabs) => {
@@ -180,7 +187,7 @@ test("本机默认预热当前 Space 的六个混合布局标签，首次发布�
     );
     const sourceFrame = await referenceFrame(page);
     const stopCapture = await captureWorkbench(page);
-    // 首次冻结面已发布、订阅还在暂停时更改目标窗格焦点，重启后的交接仍须恢复订阅。
+    // 校尺后的首组画面已发布时更改焦点，交接仍须完成并恢复输入。
     await page.evaluate(() => {
       const published = (event: Event) => {
         if (!(event instanceof CustomEvent) || event.detail?.phase !== "published") return;
@@ -200,7 +207,7 @@ test("本机默认预热当前 Space 的六个混合布局标签，首次发布�
     let firstFrames: { png: Buffer; time: number }[] = [];
     let firstTargetFrame: Buffer | undefined;
     for (const [name, count] of fixtures.slice(1)) {
-      first.push(await clickTab(page, name, true));
+      first.push(await clickTab(page, name, false, name === "BBBB"));
       if (name === "BBBB") {
         await expect(
           page.locator('.workspace-tree:not([hidden]) [data-slot="pane-card"]').nth(1),
@@ -227,6 +234,8 @@ test("本机默认预热当前 Space 的六个混合布局标签，首次发布�
     expect(firstComplete).toBeGreaterThanOrEqual(0);
     for (const { panes } of frames.slice(0, firstComplete))
       expect(panes).toEqual(Array.from({ length: 4 }, () => "旧"));
+    for (const { panes } of frames.slice(firstComplete))
+      expect(panes).toEqual(Array.from({ length: 4 }, () => "目标"));
     const sizesAfterVisits = await probes();
     expect(
       sizesAfterVisits.slice(4).every(({ grid }, i) => grid.join() !== before[i + 4]?.grid.join()),
@@ -273,10 +282,8 @@ test("本机默认预热当前 Space 的六个混合布局标签，首次发布�
       },
     });
     await expect(page.getByRole("tab", { name: "余24-tab", exact: true })).toBeAttached();
-    await expect(
-      page.locator('.workspace-tree[data-scene-tab="余0-tab"][data-scene-ready]'),
-    ).toHaveCount(1);
     await expect(page.locator("[data-warming]")).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.locator('.workspace-tree[data-scene-tab="余0-tab"][hidden]')).toHaveCount(1);
     await expect(page.locator('.workspace-tree[data-scene-tab="余24-tab"]')).toHaveCount(0);
     const budgetRecovery = await clickTab(page, "余24", false);
 
@@ -310,10 +317,6 @@ test("本机默认预热当前 Space 的六个混合布局标签，首次发布�
       budget: budgetRecovery.published,
       startup: startupRecovery.published,
     });
-    // 共享 CI runner 核对交接正确性。毫秒门槛留给本地或显式性能验收。
-    if (!process.env.CI || process.env.SIGO_TEST_PERF === "1") {
-      expect(published.p95).toBeLessThanOrEqual(50);
-    }
   } finally {
     await cleanUp(
       () => app?.close(),

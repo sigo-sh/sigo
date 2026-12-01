@@ -37,12 +37,23 @@ afterEach(() => {
 });
 function retain() {
   const request = handoff.request("A", "B");
-  expect(
-    retainScene(panel, { buffer, authorities: [], cacheValid: () => true }, request.scope),
-  ).toBe(true);
+  expect(retainScene(panel, scene(), request.scope)).toBe(true);
   panel.hidden = true;
   return request;
 }
+
+function scene(matchesGrid = true) {
+  return { buffer, authorities: [], cacheValid: () => true, matchesGrid: () => matchesGrid };
+}
+
+it("预热网格与目标窗格不匹配时不缓存画面", () => {
+  const request = handoff.request("A", "B");
+  panel.hidden = true;
+  panel.dataset.scenePrewarm = "true";
+  expect(retainScene(panel, scene(false), request.scope)).toBe(false);
+  expect(takeCachedScene(panel, request)).toBeUndefined();
+  expect(panel.dataset.sceneReady).toBeUndefined();
+});
 
 it("保留整标签接过原 backing，取出后清理旧所有者不破坏仍待发布的表面", () => {
   const request = retain();
@@ -87,9 +98,7 @@ it("跨 Space 画面从不同 Space 和标签返回时复用", () => {
 
 it("同 Space 已显示的标签从不同来源标签返回时复用完整表面", () => {
   const request = handoff.request("B", "B");
-  expect(
-    retainScene(panel, { buffer, authorities: [], cacheValid: () => true }, request.scope),
-  ).toBe(true);
+  expect(retainScene(panel, scene(), request.scope)).toBe(true);
   panel.hidden = true;
   expect(takeCachedScene(panel, { ...request, fromTabId: "另一个来源" })?.buffer).toBe(buffer);
 });

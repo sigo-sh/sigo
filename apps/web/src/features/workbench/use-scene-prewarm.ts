@@ -10,7 +10,7 @@ interface Prewarm {
   settle(ready: boolean): void;
 }
 
-/** 一次只准备一个隐藏标签。整组像素入账后停止准备，终端会话随即暂停订阅。 */
+/** 一次只准备一个隐藏标签。确认整组画面后暂停订阅，只保留能直接展示的像素。 */
 export function useScenePrewarm(
   ref: RefObject<HTMLDivElement | null>,
   cacheKey: string | undefined,
@@ -44,22 +44,27 @@ export function useScenePrewarm(
               return;
             }
             let retained = false;
+            let ready = false;
             try {
-              retained =
+              if (
                 !signal.aborted &&
                 panel.hidden &&
                 matchesForeground(panel) &&
                 panel.dataset.sceneKey === cacheKey &&
-                scene.valid() &&
-                retainScene(panel, scene, scope);
-              if (!signal.aborted)
-                sceneTiming(panel, retained ? "prewarm-ready" : "prewarm-rejected");
+                scene.valid()
+              ) {
+                // 网格不同的标签仍可保留终端状态，点击后在旧场景遮挡下完成接管校尺。
+                const fits = scene.matchesGrid();
+                retained = fits && retainScene(panel, scene, scope);
+                ready = !fits || retained;
+              }
+              if (!signal.aborted) sceneTiming(panel, ready ? "prewarm-ready" : "prewarm-rejected");
             } finally {
               if (!retained) releaseSceneCanvas(scene.buffer);
             }
             if (!signal.aborted) {
               clearTimeout(timer);
-              settle(retained);
+              settle(ready);
             }
           })
           .catch(() => {

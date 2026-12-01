@@ -62,12 +62,17 @@ export function discardCachedScene(panel: HTMLElement) {
 }
 
 /** 只保留通过整组画面回执的缓冲。每个标签只持有一份。 */
-export function retainScene(panel: HTMLElement, scene: Saved["scene"], scope: string) {
+export function retainScene(
+  panel: HTMLElement,
+  scene: Saved["scene"] & Pick<Prepared, "matchesGrid">,
+  scope: string,
+) {
   // 有已归零的 backing 时，整标签账本沿用上次开销，不能在这种标签里再挂一张未核算的表面。
   if (
     (panel.hidden && !panel.hasAttribute("data-scene-prewarm")) ||
     panel.querySelector('canvas[width="0"], canvas[height="0"]') ||
-    !scene.cacheValid()
+    !scene.cacheValid() ||
+    !scene.matchesGrid()
   )
     return false;
   const key = identity(panel);
@@ -120,8 +125,7 @@ export async function retainDisplayedScene(
   let prepared: Prepared | undefined;
   try {
     prepared = await prepareScene(panel, expected, true, signal);
-    if (!prepared || signal.aborted || panel.hidden || !prepared.valid() || !prepared.matchesGrid())
-      return;
+    if (!prepared || signal.aborted || panel.hidden || !prepared.valid()) return;
     if (retainScene(panel, prepared, scope)) prepared = undefined;
   } catch {
     // 来源表面仅用于下次返回；本次目标仍须独立完成校尺和逐帧确认。

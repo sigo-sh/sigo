@@ -76,7 +76,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
   /** 宿主选定的后端；兑现之前不建画布（WebGPU 换画布、WebGL2 改尺寸，两种做法要先知道是哪种）。 */
   let backend: RendererBackend | undefined;
   let backendKnown = false;
-  /** 发给 Worker 的这个窗格的消息数，与 rendered 事件的 seq 对照。 */
+  /** 交给 Worker 的画面更新序号，与 rendered 事件的 seq 对照。 */
   let sent = 0;
   let lastRendered: RenderedEvent | undefined;
   let failure: Error | undefined;
@@ -99,7 +99,8 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
   });
 
   const post = (request: RendererRequest, transfer: Transferable[] = []) => {
-    sent += 1;
+    // 回读只等已有画面，不产生新的绘制回执。
+    if (request.kind !== "read") sent += 1;
     wiring.post(request, transfer);
   };
 

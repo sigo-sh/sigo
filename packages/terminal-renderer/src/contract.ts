@@ -323,7 +323,7 @@ export const rendererEventSchema: z.ZodDiscriminatedUnion<
   z.strictObject({
     kind: z.literal("rendered"),
     pane: paneId,
-    /** 画这一帧时 Worker 已收到这个窗格的消息数：主线程据此判断自己发出的外观、帧是否都已画上（见 client 的 whenRendered）。 */
+    /** 绘制这帧时 Worker 已收到的窗格更新数，含 open，跳过文字回读。主线程用它确认外观和帧已画上。 */
     seq: z.number().int().min(0),
     /** 这一帧消化了几份差分帧。 */
     frames: z.number().int().min(0),

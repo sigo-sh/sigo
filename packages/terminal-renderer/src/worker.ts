@@ -147,6 +147,11 @@ function handle(request: RendererRequest) {
   }
   const pane = panes.get(request.pane);
   if (!pane) return;
+  if (request.kind === "read") {
+    pane.reads.push(request.id);
+    if (!pane.dirty) answerReads(pane);
+    return;
+  }
   pane.received += 1;
   switch (request.kind) {
     case "canvas":
@@ -200,10 +205,6 @@ function handle(request: RendererRequest) {
       return;
     case "close":
       close(pane);
-      return;
-    case "read":
-      pane.reads.push(request.id);
-      if (!pane.dirty) answerReads(pane);
       return;
   }
 }

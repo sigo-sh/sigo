@@ -24,7 +24,7 @@ export interface Pane {
   look: RendererLook | undefined;
   /** 待应用的差分帧与交互图层，按收到的顺序（图层要配合同一时刻的网格尺寸）。 */
   readonly pending: (ArrayBuffer | RendererOverlay)[];
-  /** 收到的这个窗格的消息数（含 open）；画一帧时记下，随 rendered 报回。 */
+  /** 收到的窗格更新数，含 open，跳过文字回读；随 rendered 报回。 */
   received: number;
   applied: number;
   applyMs: number;

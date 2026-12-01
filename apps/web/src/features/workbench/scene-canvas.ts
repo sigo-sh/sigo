@@ -88,7 +88,8 @@ export async function prepareScene(
       for (const layer of layers) {
         const rect = layer.getBoundingClientRect();
         if (!layer.width || !layer.height || !rect.width || !rect.height) continue;
-        context.drawImage(layer, rect.x, rect.y, rect.width, rect.height);
+        // 实时画布先在布局坐标上对齐，再由浏览器按 DPR 合成。冻结面沿用相同顺序。
+        context.drawImage(layer, Math.round(rect.x), Math.round(rect.y), rect.width, rect.height);
         if (layer === layers[0] && live.includes(viewport)) {
           // Worker 在 GPU 完成时发回执，跨线程 canvas 的新 backing 仍可能尚未送到此窗口。
           // 渲染器即使画空终端也用不透明底色；从本次实际复制的可见交集取样，透明则整组重做。

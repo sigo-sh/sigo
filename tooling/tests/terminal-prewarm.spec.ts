@@ -607,9 +607,7 @@ test.describe("本机工作台预热 @terminal-prewarm", () => {
           const startupEcho = await measureEcho(page, front, core, 12);
           try {
             if (retention === "default") {
-              await expect(
-                page.locator(".workspace-tree[hidden][data-scene-ready]").first(),
-              ).toBeAttached({
+              await expect(page.locator(".workspace-tree[hidden]").first()).toBeAttached({
                 timeout: 20_000,
               });
               // 连续刷屏的标签允许超时回到冷路径。确认后台这一轮已经停手，再比较稳定态回显。
