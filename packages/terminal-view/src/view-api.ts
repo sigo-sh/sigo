@@ -174,8 +174,8 @@ export interface TerminalView {
   readonly imageSet: string;
   /** 当前格子尺寸（CSS 像素），随字体与字号变化。 */
   readonly cellSize: { readonly width: number; readonly height: number };
-  /** 屏幕镜像内容变了：输入框与交互图层跟上，排一次重画（下一帧）。 */
-  refresh(): void;
+  /** 镜像变化后同步交互图层。前台完整快照可用于建立读屏基线，随后增量仍按帧合并播报。 */
+  refresh(frame?: "snapshot"): void;
   resize(cols: number, rows: number): void;
   /** 以用户粘贴的方式送出文本（右键菜单等入口），按终端模式决定是否加 bracketed paste。 */
   paste(text: string): void;

@@ -233,7 +233,7 @@ class View implements TerminalView {
     return { width, height };
   }
 
-  refresh(): void {
+  refresh(frame?: "snapshot"): void {
     this.#assertOpen();
     // 镜像的历史也会增长（SIGO-181）：回看中按新增的历史行数下移视口，保持看着同一段内容。
     this.#scroll.followScrollback(this.#terminal.getScrollbackLength());
@@ -248,7 +248,7 @@ class View implements TerminalView {
       if (following) this.#events.emit("scroll", this.getScroll());
     }
     if (this.#search.active) this.#search.scheduleRefresh();
-    this.#reader.invalidate();
+    this.#reader.invalidate(frame);
     if (this.#loop.visible) {
       // 渲染器收到同一份差分帧后自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
       const frame = this.#layerFrame();

@@ -156,13 +156,20 @@ export function observeHostLink(
         // 预测回显（SIGO-191）先按新屏幕核对，视图 refresh 时与这一帧同一任务推出图层。
         viewer.host?.onScreenFrame();
         if (terminal) {
-          terminal.refresh();
+          terminal.refresh(viewer.visible && frame.kind === "snapshot" ? "snapshot" : undefined);
           history.restore(terminal);
         } else {
           ports.setGrid(grid);
           sceneTiming(element, "host-snapshot", subscribedAt);
           const mountStarted = performance.now();
-          mount(element, grid, mirror, renderer, terminalViewHost(subscription, mirror));
+          const view = mount(
+            element,
+            grid,
+            mirror,
+            renderer,
+            terminalViewHost(subscription, mirror),
+          );
+          if (viewer.visible && frame.kind === "snapshot") view.refresh("snapshot");
           sceneTiming(element, "view-mounted", mountStarted);
         }
         if (echoed.length) requestAnimationFrame(() => tracer.painted(echoed, performance.now()));

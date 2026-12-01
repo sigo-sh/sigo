@@ -368,6 +368,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       if (viewer.sceneFeed) viewer.sceneFeed.live = false;
     }
     viewer.terminal?.setVisible(visible || preparing);
+    // 后台候选晋级时沿用已收全的画面；暂停过的订阅等恢复后的完整 Host 快照。
+    if (visible && viewer.sceneFeed?.live) viewer.terminal?.refresh("snapshot");
     viewer.observeSize(visible);
     ports.reportViewers(viewer.visible ? (viewer.control?.viewers ?? []) : []);
     if (viewer.control) syncVisibility(viewer.control.streamId);

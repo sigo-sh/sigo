@@ -307,9 +307,13 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     ]);
     for (const device of [page, other]) {
       await openLocal(local, device);
-      await device.getByRole("link", { name: "control-probe" }).click();
-    }
-    for (const device of [page, other]) {
+      const link = device.getByRole("link", { name: "control-probe" });
+      const href = await link.getAttribute("href");
+      if (!href) throw new Error("终端没有独立页地址");
+      await link.click();
+      // 每台先完成初次接管再打开下一台，下面并发的是两个明确发起的输入请求。
+      await expect(device).toHaveURL(new URL(href, local.href).href);
+      await expect(device.locator(".workbench-scene-canvas")).toHaveCount(0);
       await expect(
         device.getByRole("region", { name: "终端画面" }).locator("canvas"),
       ).toBeVisible();

@@ -145,12 +145,14 @@ export async function mountForTest(
   const apply = (result: VtFrames) => {
     if (result.kind === "unavailable") throw new Error(`没有终端 Host 原生模块：${result.reason}`);
     if (!mirror || !view) return;
+    let snapshot: "snapshot" | undefined;
     for (const base64 of result.frames) {
       const frame = decodeHostFrame(decodeBase64(base64));
       mirror.apply(frame);
       if (frame.kind === "size") view.resize(frame.cols, frame.rows);
+      if (frame.kind === "snapshot") snapshot = "snapshot";
     }
-    view.refresh();
+    view.refresh(snapshot);
   };
 
   // 先建差分器拿首帧（尺寸 + 整屏快照），镜像有了网格再挂视图。

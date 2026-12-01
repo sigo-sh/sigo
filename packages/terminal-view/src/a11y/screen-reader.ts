@@ -67,6 +67,7 @@ export class ScreenReaderLayer {
   #rowTexts: string[] = [];
   /** 上次同步时的屏幕文字与历史长度；null = 下次同步只建基线、不播报。 */
   #baseline: { lines: string[]; scrollback: number } | null = null;
+  #needsSnapshot = false;
   #visible = true;
   #syncTimer: ReturnType<typeof setTimeout> | undefined;
   #announceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -94,8 +95,14 @@ export class ScreenReaderLayer {
   }
 
   /** 内容、滚动位置或尺寸变了：节流后同步一次。 */
-  invalidate(): void {
-    if (!this.#visible || this.#syncTimer !== undefined) return;
+  invalidate(frame?: "snapshot"): void {
+    if (!this.#visible) return;
+    // Host 的尺寸帧会先清空网格。完整快照到达时即记住重排后的文字，下一个差分仍须播报。
+    if (frame === "snapshot" && (!this.#baseline || this.#needsSnapshot)) {
+      this.#baseline = this.#screen();
+      this.#needsSnapshot = false;
+    }
+    if (this.#syncTimer !== undefined) return;
     this.#syncTimer = setTimeout(() => {
       this.#syncTimer = undefined;
       this.#sync();
@@ -105,6 +112,7 @@ export class ScreenReaderLayer {
   /** 屏幕整体换了（改尺寸、重建终端状态）：下次同步静默建基线。 */
   reset(): void {
     this.#baseline = null;
+    this.#needsSnapshot = true;
     this.invalidate();
   }
 
@@ -143,15 +151,22 @@ export class ScreenReaderLayer {
     this.#announceTimer = undefined;
   }
 
+  #screen() {
+    const terminal = this.#source.terminal();
+    return {
+      lines: screenLines(terminal, this.#source.cols(), this.#source.rows()),
+      scrollback: terminal.getScrollbackLength(),
+    };
+  }
+
   #sync() {
     const terminal = this.#source.terminal();
     const cols = this.#source.cols();
     const rows = this.#source.rows();
     this.#syncRows(viewportLines(terminal, cols, rows, this.#source.offset()));
-    const lines = screenLines(terminal, cols, rows);
-    const scrollback = terminal.getScrollbackLength();
     const previous = this.#baseline;
-    this.#baseline = { lines, scrollback };
+    this.#baseline = this.#screen();
+    const { lines, scrollback } = this.#baseline;
     if (!previous || previous.lines.length !== lines.length) return;
     const output = newOutput(previous.lines, lines, Math.max(0, scrollback - previous.scrollback));
     if (!output.lines) return;

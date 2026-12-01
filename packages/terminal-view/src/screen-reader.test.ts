@@ -177,6 +177,35 @@ describe("新输出播报", () => {
     expect(said).toEqual([]);
   });
 
+  test("校尺后的完整快照与首键输出落在同一轮节流时，静默重排并播报首键结果", async () => {
+    const mirror = new FakeMirror();
+    mounted = await mountForTest({ model: mirror });
+    await expect.poll(() => rowsOf(mounted!.host)[0]).toBe("R");
+    const said = recordAnnouncements(mounted.host);
+    mounted.view.resize(18, 4);
+    mirror.text = ["重排后已有的行", "KEYS[]", "", ""];
+    mounted.view.refresh("snapshot");
+    mirror.text[1] = "KEYS[61]";
+    mounted.view.refresh();
+    await expect.poll(() => rowsOf(mounted!.host)[1]).toBe("KEYS[61]");
+    await expect.poll(() => said).toEqual(["KEYS[61]"]);
+  });
+
+  test("恢复暂停的观察订阅，快照中的后台文字不播报，接下来的输出仍播报", async () => {
+    const mirror = new FakeMirror();
+    mounted = await mountForTest({ model: mirror });
+    const said = recordAnnouncements(mounted.host);
+    mounted.view.setVisible(false);
+    mirror.text[0] = "后台输出";
+    mounted.view.refresh("snapshot");
+    mounted.view.setVisible(true);
+    mirror.text[0] = "恢复时已有的行";
+    mounted.view.refresh("snapshot");
+    mirror.text[1] = "新的输出";
+    mounted.view.refresh();
+    await expect.poll(() => said).toEqual(["新的输出"]);
+  });
+
   test("改尺寸后整屏重排不当作新输出", async () => {
     const m = await mountWithPrompt();
     await m.write("\r\nabc");
