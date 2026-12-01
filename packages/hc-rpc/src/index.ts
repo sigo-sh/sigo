@@ -118,7 +118,7 @@ function readReply(message: Buffer, id: number): unknown {
   return reply.result;
 }
 
-async function hello(socket: Socket, reader: CoreReader, framed: boolean) {
+async function helloIdentity(socket: Socket, reader: CoreReader, framed: boolean) {
   socket.write(request(1, "hello", { generation: 1, ...(framed && { framed }) }) + "\n");
   const result = readReply(await reader.line(), 1);
   if (
@@ -136,7 +136,13 @@ async function hello(socket: Socket, reader: CoreReader, framed: boolean) {
   ) {
     throw new Error("Unsupported core handshake.");
   }
-  return result.core.id;
+  const name =
+    "name" in result.core && typeof result.core.name === "string" ? result.core.name : null;
+  return { id: result.core.id, name };
+}
+
+async function hello(socket: Socket, reader: CoreReader, framed: boolean): Promise<string> {
+  return (await helloIdentity(socket, reader, framed)).id;
 }
 
 /**
@@ -147,7 +153,7 @@ export async function readCoreDirectory(
   path: string,
   signal?: AbortSignal,
   { finished = false }: { finished?: boolean } = {},
-): Promise<{ coreId: string; directory: unknown }> {
+): Promise<{ coreId: string; coreName: string | null; directory: unknown }> {
   const socket = createConnection({
     path,
     signal: signal
@@ -156,9 +162,9 @@ export async function readCoreDirectory(
   });
   const reader = new CoreReader(socket);
   try {
-    const coreId = await hello(socket, reader, false);
+    const { id: coreId, name: coreName } = await helloIdentity(socket, reader, false);
     socket.write(request(2, "terminal.list", finished ? { all: true } : {}) + "\n");
-    return { coreId, directory: readReply(await reader.line(), 2) };
+    return { coreId, coreName, directory: readReply(await reader.line(), 2) };
   } finally {
     socket.destroy();
   }

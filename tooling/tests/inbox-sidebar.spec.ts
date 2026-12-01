@@ -7,6 +7,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { writeProbeSpaces } from "./space-switch-probe-layout.ts";
 
 // SIGO-74：MainCards 画板的侧栏 Inbox。真实隔离 core 里的探针按 stdin 指令上报 OSC 7501，
 // 页面侧栏按四色分组、「已完成 · 空闲」折叠计数、未读加粗、helper 挂父条目，⌘J 依次打开等你处理。
@@ -94,6 +95,7 @@ function isolatedCore(root: string, socket: string) {
       status_ms: number | null;
       turn: number;
       parent: string | null;
+      labels: Record<string, string>;
     };
   writeFileSync(join(root, "probe.py"), PROBE);
   const probe = (name: string) => run(name, "python3", "-u", join(root, "probe.py"), hc!);
@@ -104,7 +106,7 @@ function isolatedCore(root: string, socket: string) {
   return { core, run, get, probe, report };
 }
 
-test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套，⌘J 依次打开等你处理", async ({
+test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套，⌘J 依次打开等你处理", async ({
   page,
 }) => {
   test.skip(!hc, "需要隔离的真实 hc");
@@ -123,6 +125,12 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     const build = probe("build");
     const shipped = probe("shipped");
     const resting = probe("resting");
+    await writeProbeSpaces(
+      socket,
+      ["plain", "ask-a", "ask-b", "build", "shipped", "resting"],
+      [plain, askA, askB, build, shipped, resting],
+    );
+    core("label", shipped, "herdr.seen=0");
     local = await startLocalEnvironment({ root, coreSocket: socket });
     await local.signIn(page);
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -146,6 +154,7 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     await report(askA, "b", "blocked");
     await report(askB, "b", "blocked");
     await report(build, "w", "working");
+    await report(shipped, "w", "working");
     await report(shipped, "d", "done");
     await report(resting, "i", "idle");
     core("keys", build, "c", "enter");
@@ -187,16 +196,24 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     const helpers = active.getByRole("group", { name: /的 helper$/ });
     await expect(helpers.getByRole("link")).toHaveCount(1);
     await expect(helpers.locator("[data-slot=inbox-title]")).toHaveText("helper");
-    // 已完成与空闲默认收成一行计数，展开后才出现。
-    const folded = sidebar.getByRole("button", { name: "已完成 1 · 空闲 1" });
-    await expect(folded).toHaveAttribute("aria-expanded", "false");
-    await expect(sidebar.getByRole("region", { name: "已完成" })).toHaveCount(0);
-    await folded.click();
-    await expect(folded).toHaveAttribute("aria-expanded", "true");
+    // 两组各自折叠，完成排在进行中前面。
     const done = sidebar.getByRole("region", { name: "已完成" });
     const idle = sidebar.getByRole("region", { name: "空闲" });
-    await expect(done.locator("[data-slot=inbox-title]")).toHaveText(["shipped"]);
+    const doneToggle = done.getByRole("button", { name: "已完成 1" });
+    await expect(doneToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(
+      sidebar
+        .locator("section[aria-label]")
+        .filter({ has: page.locator("[data-slot=inbox-row]") })
+        .evaluateAll((groups) => groups.map((group) => group.getAttribute("aria-label"))),
+    ).resolves.toEqual(["等你处理", "已完成", "进行中", "空闲"]);
+    await doneToggle.click();
+    await expect(done.locator("[data-slot=inbox-title]")).toHaveCount(0);
     await expect(idle.locator("[data-slot=inbox-title]")).toHaveText(["resting"]);
+    await doneToggle.click();
+    await expect(done.locator("[data-slot=inbox-title]")).toHaveText(["shipped"]);
+    if (process.env.SIGO_EVIDENCE_DIR)
+      await page.screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR, "web-inbox-groups.png") });
     // 未上报的终端不进 Inbox。
     await expect(sidebar.locator(`[data-inbox-entry*='"${plain}"']`)).toHaveCount(0);
 
@@ -218,28 +235,31 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
     // 未读标题加粗；打开后变成已读，用次要色。
     const titleOf = (address: string) =>
       sidebar.locator(`[data-inbox-entry*='"${address}"'] [data-slot=inbox-title]`);
-    for (const address of [askA, askB, build, helper!, shipped, resting])
+    for (const address of [askA, askB, build, helper!, shipped])
       expect(await style(titleOf(address), "fontWeight"), address).toBe("600");
+    expect(await style(titleOf(resting), "fontWeight")).toBe("400");
     await sidebar.locator(`[data-inbox-entry*='"${askA}"']`).click();
-    await expect(page).toHaveURL(terminalUrl(askA));
-    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
-    await expect(sidebar.locator(`[data-inbox-entry*='"${askA}"']`)).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    await expect(page).toHaveURL(/space=ask-a/);
     await expect.poll(() => style(titleOf(askA), "fontWeight")).toBe("400");
     expect(await style(titleOf(askA), "color")).toBe(await tokenColor(page, "fg-muted"));
     expect(await style(titleOf(askB), "fontWeight")).toBe("600");
 
-    // ⌘J：从当前终端起依次走过等你处理，到末尾回到开头；焦点落在侧栏对应条目上。
-    // 每次都先让终端拿到焦点：键位层在 capture 阶段先拦下，不当成按键交给终端。
+    // 独立终端页的 ⌘J 从当前终端起走一圈，焦点留在匹配的侧栏条目上。
+    const addressLink = await sidebar
+      .locator(`[data-inbox-entry*='"${askA}"']`)
+      .getAttribute("href");
+    expect(addressLink).toBeTruthy();
+    await page.goto(new URL(addressLink!, local.href).href);
     let currentIndex = order.findIndex(({ address }) => address === askA);
     for (let press = 0; press < 3; press++) {
+      const shown = order[currentIndex]!.address;
+      const input = page
+        .locator(`[data-scene-address="${shown}"]`)
+        .getByRole("textbox", { name: "终端输入" });
+      await input.focus();
+      await expect(input).toBeFocused();
       currentIndex = (currentIndex + 1) % order.length;
       const next = order[currentIndex]!;
-      const output = page.getByRole("region", { name: "终端画面" });
-      await output.focus();
-      await expect(output).toBeFocused();
       await page.keyboard.press(nextAttentionKey);
       await expect(page).toHaveURL(terminalUrl(next.address));
       await expect(page.locator(":focus")).toHaveAttribute(
@@ -249,6 +269,69 @@ test("侧栏 Inbox 按四色分组、折叠计数、未读加粗、helper 嵌套
       await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
     }
     await expect.poll(() => style(titleOf(askB), "fontWeight")).toBe("400");
+  } finally {
+    try {
+      await local?.dispose();
+    } finally {
+      try {
+        if (started) core("server", "stop");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  }
+});
+
+test("外部客户端与 Sigo 通过 core 标签共享已完成轮次", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  test.setTimeout(90_000);
+  const root = mkdtempSync("/tmp/sigo-inbox-seen-");
+  const socket = join(root, "hc.sock");
+  const { core, get, probe, report } = isolatedCore(root, socket);
+  let local: LocalEnvironment | undefined;
+  let started = false;
+  try {
+    core("server", "start");
+    started = true;
+    const other = probe("other");
+    const shipped = probe("shipped");
+    await writeProbeSpaces(socket, ["other", "shipped"], [other, shipped]);
+    core("label", shipped, "herdr.seen=0");
+    local = await startLocalEnvironment({ root, coreSocket: socket });
+    await local.signIn(page);
+    await page.goto(local.href);
+    const sidebar = page.getByRole("complementary", { name: "侧栏" });
+    await expect(sidebar.getByText("这台电脑的终端还没有上报 agent 状态。")).toBeVisible();
+    await report(shipped, "w", "working");
+    await report(shipped, "d", "done");
+
+    const done = sidebar.getByRole("region", { name: "已完成" });
+    const idle = sidebar.getByRole("region", { name: "空闲" });
+    const shown = (region: Locator) => region.locator(`[data-inbox-entry*='"${shipped}"']`);
+    await expect(shown(done)).toBeVisible();
+    const firstTurn = get(shipped).turn;
+    expect(firstTurn).toBeGreaterThan(0);
+    core("label", shipped, `herdr.seen=${firstTurn}`);
+    await expect(shown(idle)).toBeVisible();
+    await expect(done).toHaveCount(0);
+
+    // core 也会以 idle 结束一轮：仍按共享的轮次判断是否完成。
+    await report(shipped, "w", "working");
+    await report(shipped, "i", "idle");
+    await expect(shown(done)).toBeVisible();
+    await page.bringToFront();
+    await shown(done).click();
+    await expect(page).toHaveURL(/space=shipped/);
+    await expect.poll(() => get(shipped).labels["herdr.seen"]).toBe(String(firstTurn + 1));
+    await expect(shown(idle)).toBeVisible();
+
+    // 前台终端持续可见时，新的一轮结束也自动确认。
+    await report(shipped, "w", "working");
+    await report(shipped, "d", "done");
+    await expect.poll(() => get(shipped).labels["herdr.seen"]).toBe(String(firstTurn + 2));
+    await expect(shown(idle)).toBeVisible();
+    if (process.env.SIGO_EVIDENCE_DIR)
+      await page.screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR, "web-inbox-seen.png") });
   } finally {
     try {
       await local?.dispose();
@@ -280,6 +363,7 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
     const ask = probe("ask");
     const later = probe("later");
     const quiet = probe("quiet");
+    await writeProbeSpaces(socket, ["ask", "later", "quiet"], [ask, later, quiet]);
     // 稍后提醒缩短到 8 秒，观察到点后环境把条目放回未读。
     local = await startLocalEnvironment({
       root,
@@ -328,9 +412,7 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
     await menu(later, "later", "1 小时后提醒");
     const attentionB = sidebarB.getByRole("region", { name: "等你处理" });
     await expect(row(attentionB, later)).toHaveCount(0, { timeout: 5000 });
-    await expect(
-      sidebarB.getByRole("button", { name: "已完成 0 · 空闲 0 · 稍后提醒 1" }),
-    ).toBeVisible();
+    await expect(sidebarB.getByRole("button", { name: "稍后提醒 1" })).toBeVisible();
     await expect(sidebarB.getByLabel("2 项等你处理")).toHaveText("2");
     await expect(row(attentionB, later)).toHaveCount(1, { timeout: 20_000 });
     expect(await weight(sidebarB, later)).toBe("600");
@@ -343,6 +425,7 @@ test("Inbox 标记归环境：两个浏览器（各自的本机会话）看到�
     core("keys", quiet, "q", "enter");
     await expect(row(sidebarB, quiet)).toHaveCount(0, { timeout: 15_000 });
     const again = probe("quiet");
+    await writeProbeSpaces(socket, ["ask", "later", "quiet"], [ask, later, again]);
     await report(again, "b", "blocked");
     await expect(row(sidebarB, again)).toHaveCount(1, { timeout: 15_000 });
     await expect(row(sidebarB, again).getByText("已静音")).toHaveCount(0);
@@ -393,6 +476,7 @@ test("桌面工作台的侧栏 Inbox 经本机 Companion 读 core，⌘J 打开�
     started = true;
     const ask = probe("desk-ask");
     const busy = probe("desk-busy");
+    await writeProbeSpaces(socket, ["ask", "busy"], [ask, busy]);
     app = await launchDesktop(root);
     const page = await app.firstWindow({ timeout: 10_000 });
     const sidebar = page.getByRole("complementary", { name: "侧栏" });

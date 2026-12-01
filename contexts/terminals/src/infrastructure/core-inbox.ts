@@ -1,13 +1,15 @@
-import type { CoreSessions } from "@sigo/environment/server";
+import type { CoreMachineTarget, CoreSessions } from "@sigo/environment/server";
 import { z } from "zod";
 
 import {
   compareInboxEntries,
+  HERDR_SEEN_LABEL,
   inboxGroupOf,
   isAgentState,
   NO_INBOX_MARK,
   terminalSchema,
   type InboxEntry,
+  type InboxEntryIdentity,
   type InboxRequest,
   type InboxResolution,
   type InboxTerminal,
@@ -18,6 +20,7 @@ import {
 /** core 线上的终端事实（`terminal.list`、`terminal.get`、事件快照共用同一形状）。 */
 export const coreTerminalSchema: z.ZodType<CoreTerminal> = terminalSchema.extend({
   reported: z.boolean().default(false),
+  labels: z.record(z.string(), z.string()).optional(),
   status: z
     .object({
       state: z.string(),
@@ -55,6 +58,7 @@ export interface CoreTerminal {
   /** 目录/事实里的当前目录；live 优先用 foreground.cwd，已结束终端退回它（SIGO-195 review C3）。 */
   cwd?: string | undefined;
   reported: boolean;
+  labels?: Record<string, string> | undefined;
   status: {
     state: string;
     app?: string | undefined;
@@ -73,7 +77,11 @@ export interface CoreTerminal {
 /** 一个 core 当前的终端事实。 */
 export interface CoreTerminals {
   coreId: string;
+  coreName?: string | undefined;
   terminals: Iterable<CoreTerminal>;
+  /** 这一份共享布局中占有窗格的终端。 */
+  placed?: ReadonlySet<string>;
+  machine?: Pick<CoreMachineTarget, "name" | "host" | "sourceCoreId">;
 }
 
 export interface ProjectedInbox {
@@ -89,10 +97,82 @@ interface Answerable {
   waiting: boolean;
 }
 
-function entryOf(reference: TerminalReference, terminal: CoreTerminal): InboxEntry {
+function seenTurnOf(terminal: CoreTerminal): number | null {
+  const label = terminal.labels?.[HERDR_SEEN_LABEL];
+  if (!label || !/^\d+$/.test(label)) return null;
+  const seen = Number(label);
+  return Number.isSafeInteger(seen) ? seen : null;
+}
+
+const seenWrites = new WeakMap<CoreSessions, Map<string, Promise<void>>>();
+
+/** 同一终端串行核对并写入，避免 Sigo 并发请求用旧轮次覆盖新轮次。 */
+export async function markAgentSeen(
+  sessions: CoreSessions,
+  environmentId: string,
+  entry: InboxEntryIdentity,
+  active: () => boolean,
+  signal: AbortSignal,
+): Promise<void> {
+  let writes = seenWrites.get(sessions);
+  if (!writes) {
+    writes = new Map();
+    seenWrites.set(sessions, writes);
+  }
+  const key = JSON.stringify([entry.reference.coreId, entry.reference.address]);
+  function mark() {
+    signal.throwIfAborted();
+    return writeSeen(sessions, environmentId, entry, active, signal);
+  }
+  const pending = (writes.get(key) ?? Promise.resolve()).then(mark, mark);
+  writes.set(key, pending);
+  try {
+    await pending;
+  } finally {
+    if (writes.get(key) === pending) writes.delete(key);
+  }
+}
+
+/** 只确认客户端确实看见的完成轮次。请求和出错的已读另由通知处理。 */
+async function writeSeen(
+  sessions: CoreSessions,
+  environmentId: string,
+  entry: InboxEntryIdentity,
+  active: () => boolean,
+  signal: AbortSignal,
+): Promise<void> {
+  const { reference, createdAt, turn } = entry;
+  if (reference.environmentId !== environmentId) return;
+  const core = await sessions.find(reference.coreId, signal);
+  const raw = await core?.terminal(reference.address, signal);
+  if (!core || raw === undefined || !active()) return;
+  const terminal = coreTerminalSchema.parse(raw);
+  if (
+    terminal.state !== "live" ||
+    (terminal.created_ms ?? null) !== createdAt ||
+    terminal.turn !== turn ||
+    !terminal.status ||
+    inboxGroupOf(
+      isAgentState(terminal.status.state) ? terminal.status.state : null,
+      turn,
+      seenTurnOf(terminal),
+    ) !== "done"
+  )
+    return;
+  await core.label(reference.address, { [HERDR_SEEN_LABEL]: String(turn) }, signal);
+}
+
+function entryOf(
+  reference: TerminalReference,
+  terminal: CoreTerminal,
+  parent: TerminalReference | null,
+  detached: boolean,
+): InboxEntry {
   const { status } = terminal;
   const state = status && isAgentState(status.state) ? status.state : null;
   const { created_ms: createdAt, status_ms: since, turn } = terminal;
+  const seen = seenTurnOf(terminal);
+  const group = inboxGroupOf(state, turn, seen);
   const request =
     state === "blocked" && createdAt !== undefined && since !== null
       ? { reference, createdAt, turn, blockedAt: since }
@@ -100,7 +180,7 @@ function entryOf(reference: TerminalReference, terminal: CoreTerminal): InboxEnt
   return {
     reference,
     createdAt: createdAt ?? null,
-    group: inboxGroupOf(state),
+    group,
     state,
     title: status?.title || terminal.name || terminal.title || terminal.address,
     agent: status?.app?.trim() || null,
@@ -109,16 +189,17 @@ function entryOf(reference: TerminalReference, terminal: CoreTerminal): InboxEnt
     progress: status?.progress ?? null,
     since,
     turn,
-    parent: terminal.parent ? { ...reference, address: terminal.parent } : null,
+    parent,
+    ...(detached && { detached: true }),
     cwd: terminal.foreground?.cwd ?? null,
     request,
-    mark: NO_INBOX_MARK,
+    mark: group === "idle" ? { ...NO_INBOX_MARK, read: true } : NO_INBOX_MARK,
   };
 }
 
 /**
- * 由 core 事实投影出 Inbox：上报过 OSC 7501 的 live 终端各一条，没上报的不进；
- * 一条都没有时降级为 live 终端列表。`resolve` 在同一份事实上核对请求是否仍有效；
+ * 由 core 事实投影活着的 Agent 和它们的子终端。客户端用窗格归属排出可见列表；
+ * 没有任何条目时降级为 live 终端列表。`resolve` 在同一份事实上核对请求是否仍有效；
  * 等待替代 shell 的 Kept 终端核对终端时仍算在（标记不因此丢失），核对请求时不可用。
  */
 export function projectInbox(
@@ -128,7 +209,8 @@ export function projectInbox(
   const entries: InboxEntry[] = [];
   const live: InboxTerminal[] = [];
   const answerable = new Map<string, Map<string, Answerable>>();
-  for (const { coreId, terminals } of cores) {
+  const targets = [...cores];
+  for (const { coreId, terminals, placed, machine } of targets) {
     if (answerable.has(coreId)) continue;
     const byAddress = new Map<string, Answerable>();
     answerable.set(coreId, byAddress);
@@ -146,7 +228,17 @@ export function projectInbox(
       }
       const reference = { environmentId, coreId, address: terminal.address };
       live.push({ reference, title: terminal.name || terminal.title || terminal.address });
-      const entry = terminal.reported ? entryOf(reference, terminal) : undefined;
+      const parent = parentReference(
+        reference,
+        terminal.parent,
+        targets,
+        machine?.sourceCoreId ?? coreId,
+      );
+      const detached = placed !== undefined && !placed.has(terminal.address);
+      const entry =
+        terminal.reported || parent
+          ? entryOf(reference, terminal, parent, detached || !terminal.status)
+          : undefined;
       byAddress.set(terminal.address, {
         blocked: entry?.state === "blocked",
         createdAt: terminal.created_ms,
@@ -182,6 +274,34 @@ export function projectInbox(
         : { status: "superseded" };
     },
   };
+}
+
+function parentReference(
+  reference: TerminalReference,
+  parent: string | null,
+  targets: readonly CoreTerminals[],
+  sourceCoreId: string,
+): TerminalReference | null {
+  if (!parent) return null;
+  const slash = parent.indexOf("/");
+  if (slash < 0) return { ...reference, address: parent };
+  const prefix = parent.slice(0, slash);
+  const local = targets.find(({ coreId }) => coreId === sourceCoreId);
+  const direct =
+    prefix === local?.coreName
+      ? local
+      : targets.find(
+          (target) =>
+            target.coreId === prefix ||
+            (target.machine?.sourceCoreId === sourceCoreId && target.machine.name === prefix),
+        );
+  const byHost = direct
+    ? []
+    : targets.filter(
+        (target) => target.machine?.sourceCoreId === sourceCoreId && target.machine.host === prefix,
+      );
+  const coreId = direct?.coreId ?? (byHost.length === 1 ? byHost[0]?.coreId : undefined);
+  return coreId ? { ...reference, coreId, address: parent.slice(slash + 1) } : null;
 }
 
 const coreListSchema = z.object({ terminals: z.array(coreTerminalSchema) });

@@ -50,16 +50,15 @@ body{margin:0}
       <sc-if value="{{inboxSec.open}}" hint-placeholder-val="{{ true }}">
       <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
         <section style="display: flex; flex-direction: column; gap: 1px">
-          <sc-if value="{{g.showHead}}" hint-placeholder-val="{{ true }}">
-          <div style="height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; font-weight: 500; color: var(--fg-subtle)">
+          <button type="button" aria-expanded="{{g.expanded}}" onClick="{{g.toggle}}" style="height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 0; background: transparent; font: inherit; font-size: 11px; font-weight: 500; color: var(--fg-subtle)">
             <span>{{g.label}}</span>
             <span>{{g.count}}</span>
             <span style="flex: 1"></span>
             <sc-if value="{{g.hasHint}}" hint-placeholder-val="{{ false }}">
               <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg-subtle); padding: 0 4px; border: 1px solid var(--line-hair); border-radius: 4px">{{g.hint}}</kbd>
             </sc-if>
-          </div>
-          </sc-if>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="{{g.chevron}}"><path d="m4 6 4 4 4-4"></path></svg>
+          </button>
           <sc-for list="{{g.items}}" as="a" hint-placeholder-count="2">
             <a href="#" style="{{a.rowStyle}}">
               <span style="width: 16px; height: 18px; display: grid; place-items: center; flex: none">
@@ -71,6 +70,9 @@ body{margin:0}
                 </sc-if>
                 <sc-if value="{{a.isDone}}" hint-placeholder-val="{{ false }}">
                   <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="var(--status-done)"></circle><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--surface-ground)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                </sc-if>
+                <sc-if value="{{a.isIdle}}" hint-placeholder-val="{{ false }}">
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="none" stroke="var(--status-idle)" stroke-width="1.6"></circle></svg>
                 </sc-if>
               </span>
               <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
@@ -97,9 +99,6 @@ body{margin:0}
               </a>
             </sc-for>
           </sc-for>
-          <sc-if value="{{g.hasMore}}" hint-placeholder-val="{{ false }}">
-            <button type="button" style="height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 32px; border: 0; background: transparent; color: var(--fg-subtle); font: inherit; font-size: 12px; text-align: left">{{g.more}}</button>
-          </sc-if>
         </section>
       </sc-for>
       </sc-if>
@@ -248,17 +247,20 @@ class Component extends DCLogic {
       o = o || {};
       return {
         title, space, time, ask: o.ask || '', hasAsk: !!o.ask, unread: !!o.unread,
-        isNeeds: kind === 'needs', isWork: kind === 'work', isDone: kind === 'done',
+        isNeeds: kind === 'needs', isWork: kind === 'work', isDone: kind === 'done', isIdle: kind === 'idle',
         helpers: o.helpers || [], rowStyle: row(o.sel, !!o.ask),
         titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;' + (o.unread ? ' font-weight: 600; color: var(--fg);' : ' font-weight: 400; color: var(--fg-muted);')
       };
     };
     const groups = [
-      { label: '等你处理', count: 2, showHead: true, hasHint: true, hint: '⌘J', hasMore: false, more: '', items: [
+      { label: '等你处理', count: 2, hasHint: true, hint: '⌘J', items: [
         agent('needs', 'SIGO-13 收尾', 'sigo', '4m', { unread: true, sel: focus === 'claude', ask: '把 Android 只读 / 接管 / 输入记为未验证项并推进 done？' }),
         agent('needs', '电脑卡顿排查', 'sigo', '12m', { unread: true, ask: '读取 powermetrics 需要 sudo，要继续吗？' })
       ]},
-      { label: '进行中', count: 3, showHead: true, hasHint: false, hint: '', hasMore: false, more: '', items: [
+      { label: '已完成', count: 1, hasHint: false, hint: '', items: [
+        agent('done', '盘点终端快捷键', 'sigo', '1h', { unread: true })
+      ]},
+      { label: '进行中', count: 3, hasHint: false, hint: '', items: [
         agent('work', '审查 MR 769', 'edgex-web', '6m', { helpers: [
           { title: '跑 e2e 回归', time: '2m', dotStyle: dot('var(--status-active)') },
           { title: '比对接口文档', time: '5m', dotStyle: dot('var(--status-done)') }
@@ -266,8 +268,17 @@ class Component extends DCLogic {
         agent('work', 'pnpm dev:web', 'sigo', '1h', { sel: focus === 'dev' }),
         agent('work', '指标接口', 'service-api', '23m')
       ]},
-      { label: '已完成', count: 4, showHead: false, hasHint: false, hint: '', hasMore: true, more: '已完成 4 · 空闲 24', items: [] }
-    ];
+      { label: '空闲', count: 1, hasHint: false, hint: '', items: [
+        agent('idle', '检查 GitHub Runner', 'sigla', '1h')
+      ]}
+    ].map((group) => {
+      const closed = this.state.closedInboxGroups ?? {};
+      const expanded = !closed[group.label];
+      return { ...group, expanded: String(expanded), items: expanded ? group.items : [],
+        chevron: expanded ? '' : 'transform: rotate(-90deg)',
+        chevron: expanded ? '' : 'transform: rotate(-90deg)',
+        toggle: () => this.setState({ closedInboxGroups: { ...closed, [group.label]: expanded } }) };
+    });
     const tile = (k) => 'width: 18px; height: 18px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 11px; line-height: 1; font-weight: 600; background: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '); color: var(--fg-on-tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + ');';
     const spaceRow = (sel) => 'height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: var(--fg);' + (sel ? ' background: var(--fill-selected);' : '');
     const wtRow = 'height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 34px; border-radius: 6px; text-decoration: none; color: var(--fg-muted); font-size: 12px;';

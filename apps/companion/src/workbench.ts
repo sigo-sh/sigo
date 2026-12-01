@@ -25,10 +25,9 @@ import {
   type TerminalLauncher,
   type WorktreeRejection,
 } from "@sigo/layout/server";
-import type { InboxMarks, InboxSource } from "@sigo/notifications/server";
+import type { InboxSource } from "@sigo/notifications/server";
 import {
   diffInbox,
-  inboxMarkRequestSchema,
   takeControlSchema,
   TERMINAL_INPUT_CORE_AT_HEADER,
   terminalActivitySchema,
@@ -866,20 +865,6 @@ async function streamTerminal(
     new ByteLengthQueuingStrategy({ highWaterMark: STREAM_HIGH_WATER_BYTES }),
   );
   return new Response(stream, { status: 200, headers: STREAM_HEADERS });
-}
-
-/**
- * 记一次 Inbox 标记（已读、稍后提醒、静音、取消静音）。Companion 先核对设备证明再调用；
- * 桌面工作台直连时由主进程调用，写同一份 `notifications.sqlite`。
- */
-export function applyInboxMark(marks: InboxMarks, body: unknown): Response {
-  const parsed =
-    typeof body === "object" && body && "mark" in body
-      ? inboxMarkRequestSchema.safeParse(body.mark)
-      : undefined;
-  if (!parsed?.success) return reject(400, "invalid_request");
-  marks.mark(parsed.data.action, parsed.data.entry);
-  return send(200, { marked: true });
 }
 
 /** 单条 Inbox 流积压超过这个字节数就断开，客户端重连后从新快照开始。 */

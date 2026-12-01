@@ -101,6 +101,7 @@ describe("create-terminal 接布局文档", () => {
         labels: {
           "herdr.space": "sp-a",
           "herdr.tab": layoutIds(edit.intent).tabId,
+          "herdr.seen": "0",
           "sigo.name": "SIGO-23 实现",
         },
       },
@@ -186,7 +187,11 @@ describe("create-terminal 接布局文档", () => {
       {
         argv: ["/bin/zsh", "-l"],
         cwd: "/home",
-        labels: { "herdr.space": spaceId, "herdr.tab": layoutIds(edit.intent).tabId },
+        labels: {
+          "herdr.space": spaceId,
+          "herdr.tab": layoutIds(edit.intent).tabId,
+          "herdr.seen": "0",
+        },
       },
     ]);
     const { value } = document();

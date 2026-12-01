@@ -6,6 +6,7 @@ import {
   type TerminalDirectory,
   type TerminalReference,
 } from "../contract.ts";
+import { HERDR_SEEN_LABEL } from "../inbox.ts";
 
 export class TerminalUnavailable extends Error {}
 
@@ -115,7 +116,13 @@ export async function rerunTerminal(
   if (!(await admit(core))) throw new TerminalUnavailable();
   const { argv, cwd, name, labels, keep } = facts.data;
   const address = await core.run(
-    { argv, cwd: cwd ?? null, name: name ?? null, labels: labels ?? {}, keep: keep ?? false },
+    {
+      argv,
+      cwd: cwd ?? null,
+      name: name ?? null,
+      labels: { ...labels, [HERDR_SEEN_LABEL]: "0" },
+      keep: keep ?? false,
+    },
     signal,
   );
   return { core, address };

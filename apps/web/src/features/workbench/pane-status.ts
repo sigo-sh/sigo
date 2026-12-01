@@ -1,5 +1,6 @@
 import {
   arrangeInbox,
+  attentionOrder,
   partitionSnoozed,
   sameTerminalReference,
   type ControlHolder,
@@ -12,12 +13,13 @@ import { waitedLabel } from "../../ui/index.ts";
 export { waitedLabel };
 
 // 窗格标题栏和等你回复条（MainCards 画板，G3）的纯计算：窗格对应的 Inbox 条目、还有几个在等你、等了多久、
-// 谁在操作。数字口径与侧栏 Inbox 段的角标一致：顶层「等你处理」行，静音和稍后提醒中的不算。
+// 谁在操作。数字口径与侧栏 Inbox 段的角标一致：「等你处理」的 Agent（含可见的子 Agent），静音和稍后提醒中的不算。
 
-/** 侧栏角标的数字：等你处理的顶层条目，静音和稍后提醒中的不计。 */
+/** 侧栏角标的数字：等你处理的条目，静音和稍后提醒中的不计。 */
 export function waitingEntries(entries: readonly InboxEntry[]): InboxEntry[] {
-  const [attention] = arrangeInbox(partitionSnoozed(entries).entries);
-  return (attention?.rows ?? []).flatMap(({ entry }) => (entry.mark.muted ? [] : [entry]));
+  return attentionOrder(arrangeInbox(partitionSnoozed(entries).entries)).filter(
+    ({ mark }) => !mark.muted,
+  );
 }
 
 const AGENT_LABELS: ReadonlyMap<string, string> = new Map([["claude-code", "claude"]]);

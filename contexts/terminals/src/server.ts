@@ -17,7 +17,7 @@ export {
   type ResolveHandoffTitle,
 } from "./application/handoff-tracker.ts";
 export { AgentProjection } from "./infrastructure/agent-projection.ts";
-export { readInbox, type ProjectedInbox } from "./infrastructure/core-inbox.ts";
+export { markAgentSeen, readInbox, type ProjectedInbox } from "./infrastructure/core-inbox.ts";
 export {
   previewRequest,
   QUICK_REPLY_TAIL_LINES,

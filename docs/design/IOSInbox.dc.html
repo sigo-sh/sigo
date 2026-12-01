@@ -52,10 +52,12 @@ a{color:var(--accent)}a:hover{opacity:.8}
 
     <sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
       <section aria-label="{{g.label}}" style="display: flex; flex-direction: column; gap: 10px">
-        <h2 style="margin: 6px 4px -2px; display: flex; align-items: baseline; gap: 6px; font-size: 15px; line-height: 20px">
+        <button type="button" aria-expanded="{{g.expanded}}" onClick="{{g.toggle}}" style="display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: transparent; padding: 12px 4px 4px; color: var(--fg); font: inherit; font-size: 14px; text-align: left">
           <span style="font-weight: 600">{{g.label}}</span>
           <span style="font-weight: 400; color: var(--fg-subtle)">{{g.count}}</span>
-        </h2>
+          <span style="flex: 1"></span>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.5" aria-hidden="true" style="{{g.chevron}}"><path d="m4 6 4 4 4-4"></path></svg>
+        </button>
         <sc-for list="{{g.items}}" as="a" hint-placeholder-count="2">
           <div style="position: relative">
             <sc-if value="{{a.swiped}}" hint-placeholder-val="{{ false }}">
@@ -90,9 +92,7 @@ a{color:var(--accent)}a:hover{opacity:.8}
       </section>
     </sc-for>
 
-    <button type="button" style="height: 44px; margin: 0 4px; padding: 0; border: 0; background: transparent; color: var(--fg-muted); font: inherit; font-size: 15px; text-align: left; display: flex; align-items: center; gap: 6px">已完成 4 · 空闲 24
-      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg>
-    </button>
+
   </div>
 
   <nav aria-label="主导航" style="position: absolute; left: 0; right: 0; bottom: 30px; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 0 16px">
@@ -125,7 +125,7 @@ class Component extends DCLogic {
       return {
         letter: o.letter, title: o.title, meta: o.meta, elapsed: o.elapsed, text: o.text,
         isNeeds: needs, unread: !!o.unread, swiped: !!o.swiped,
-        label: o.title + (needs ? '，等你处理' : '，进行中'),
+        label: o.title + '，' + ({ needs: '等你处理', done: '已完成', idle: '空闲', work: '进行中' })[o.kind],
         tileStyle: tile(o.tile),
         titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 17px; line-height: 22px;' + (o.unread ? ' font-weight: 700;' : ' font-weight: 500; color: var(--fg-muted);'),
         elapsedStyle: 'flex: none; align-self: flex-start; font-size: 13px; line-height: 22px; white-space: nowrap; ' + (needs ? 'color: var(--status-attention); font-weight: 600;' : 'color: var(--fg-subtle);'),
@@ -141,13 +141,25 @@ class Component extends DCLogic {
         card({ kind: 'needs', tile: 'h', letter: 'H', title: '电脑卡顿排查', meta: 'claude · sigo · MacBook Pro', elapsed: '12 分钟', unread: true,
           text: '读取 powermetrics 需要 sudo，要继续吗？' })
       ]},
+      { label: '已完成', count: 1, items: [
+        card({ kind: 'done', tile: 'h', letter: 'S', title: '盘点终端快捷键', meta: 'sigo · MacBook Pro', elapsed: '1 小时', unread: true, text: '已整理常用快捷键。' })
+      ]},
       { label: '进行中', count: 3, items: [
         card({ kind: 'work', tile: 'e', letter: 'E', title: '审查 MR 769', meta: 'codex · edgex-web · MacBook Pro', elapsed: '6 分钟', swiped: true,
           text: '正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。' }),
         card({ kind: 'work', tile: 's', letter: 'S', title: '指标接口', meta: 'claude · service-api · vps-tokyo', elapsed: '23 分钟',
           text: 'go test ./metrics/... 通过，正在给 /v1/metrics 补分页参数。' })
+      ]},
+      { label: '空闲', count: 1, items: [
+        card({ kind: 'idle', tile: 's', letter: 'S', title: '检查 GitHub Runner', meta: 'sigla · MacBook Pro', elapsed: '1 小时', text: '等待下一项任务。' })
       ]}
-    ];
+    ].map((group) => {
+      const closed = this.state.closedInboxGroups ?? {};
+      const expanded = !closed[group.label];
+      return { ...group, expanded: String(expanded), items: expanded ? group.items : [],
+        chevron: expanded ? '' : 'transform: rotate(-90deg)',
+        toggle: () => this.setState({ closedInboxGroups: { ...closed, [group.label]: expanded } }) };
+    });
     const mono = "'JetBrains Mono', monospace";
     const key = (t, label, wide) => ({ t, label,
       style: (wide ? 'flex: 1.2;' : 'flex: 1;') + ' min-width: 0; height: 44px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font-family: ' + mono + '; font-size: 15px; font-weight: 500;' });

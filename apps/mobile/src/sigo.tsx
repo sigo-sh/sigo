@@ -1,4 +1,5 @@
 import { readAddDeviceLink, type AddDeviceCode } from "@sigo/access/contract";
+import { sameTerminalReference, type TerminalReference } from "@sigo/terminals/contract";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getLastNotificationResponse } from "expo-notifications";
 import { deleteItemAsync, getItemAsync, setItemAsync } from "expo-secure-store";
@@ -64,6 +65,7 @@ function TerminalScreen({
   headerHidden,
   onInbox,
   onSpaces,
+  onViewing,
   keyboardInput,
 }: {
   link: TerminalLink;
@@ -78,6 +80,7 @@ function TerminalScreen({
   headerHidden: boolean;
   onInbox: () => void;
   onSpaces: () => void;
+  onViewing: (viewing: boolean) => void;
   /** iPad 双栏：终端视图直接收硬件键盘，第一次按键即隐式接管。 */
   keyboardInput: boolean;
 }) {
@@ -122,6 +125,7 @@ function TerminalScreen({
       setReplyUnconfirmed={setReplyUnconfirmed}
       onInbox={onInbox}
       onSpaces={onSpaces}
+      onViewing={onViewing}
       tablet={tablet}
       headerHidden={headerHidden}
       // 电脑由账号代签接入；被拒时说明原因。
@@ -193,6 +197,7 @@ function MobileScreen() {
   /** iPad 右栏里内联打开的快速回复。 */
   const [inlineReply, setInlineReply] = useState<InlineQuickReply>();
   const [fromInbox, setFromInbox] = useState(false);
+  const [viewed, setViewed] = useState<TerminalReference>();
   /** 打开着终端时，首页（Inbox / Spaces）盖在终端上；终端保持挂载，草稿不丢。 */
   const [overlay, setOverlay] = useState(false);
   const [tab, setTab] = useState<HomeTab>("inbox");
@@ -346,6 +351,11 @@ function MobileScreen() {
         service={service}
         split={layout.split}
         selected={layout.split ? link?.reference : undefined}
+        viewed={
+          terminalVisible && link && viewed && sameTerminalReference(link.reference, viewed)
+            ? viewed
+            : undefined
+        }
         onInlineReply={layout.split ? setInlineReply : undefined}
         active={foreground.active}
         spacesActive={spacesActive}
@@ -427,6 +437,15 @@ function MobileScreen() {
                     active={foreground.active && terminalActive && !push.pending}
                     resume={foreground.resume}
                     fromInbox={fromInbox}
+                    onViewing={(viewing) =>
+                      setViewed((previous) =>
+                        viewing
+                          ? link.reference
+                          : previous && sameTerminalReference(link.reference, previous)
+                            ? undefined
+                            : previous,
+                      )
+                    }
                     tablet={layout.split}
                     headerHidden={!layout.split && width > height && keyboardVisible}
                     onInbox={() => {

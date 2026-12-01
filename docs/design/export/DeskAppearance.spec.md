@@ -3,7 +3,7 @@
 # Desktop · 外观设置（DeskAppearance）
 
 - 源码：[DeskAppearance.dc.html](../DeskAppearance.dc.html)
-- 源码哈希：`sha256:de1a5501aadbe8a9`
+- 源码哈希：`sha256:753c4d3273ed325b`
 - 页面标题：Sigo 外观设置
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -93,11 +93,6 @@ manifest 记录（`docs/design/manifest.json`）：
       - div role=“radiogroup” aria-label=“密度”
         - button role=“radio” aria-checked=“true” type=“button” “舒适”
         - button role=“radio” aria-checked=“false” type=“button” “紧凑”
-      - “侧栏里已完成的任务”
-      - “折叠时只留一行计数，点开再看”
-      - div role=“radiogroup” aria-label=“已完成的任务”
-        - button role=“radio” aria-checked=“true” type=“button” “折叠”
-        - button role=“radio” aria-checked=“false” type=“button” “展开”
 
 ## 文案
 
@@ -130,11 +125,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “紧凑会缩小侧栏和标签的行高”
 - “舒适”
 - “紧凑”
-- “侧栏里已完成的任务”
-- “折叠时只留一行计数，点开再看”
-- “已完成的任务”
-- “折叠”
-- “展开”
 
 ### 脚本（默认数据与按状态切换的文案）
 

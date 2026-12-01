@@ -7,7 +7,7 @@ import {
 } from "@sigo/terminals/contract";
 import { describe, expect, test } from "vitest";
 
-// 侧栏排列：分组顺序、helper 挂父条目、⌘J 顺序。期望值按 MainCards 画板和领域模型第 0 节手写。
+// 侧栏排列：分组顺序、helper 挂父条目、⌘J 顺序。期望值按 Herdr 优先级规则手写。
 
 const GROUP_OF: Record<string, InboxGroup> = {
   blocked: "attention",
@@ -57,24 +57,25 @@ describe("arrangeInbox", () => {
     entry("t8", "blocked", 600, "t1"),
     entry("t9", "working", 700, "t3"),
     entry("t10", "working", 800, "gone"),
+    { ...entry("orphan", "working", 900, "gone"), detached: true as const },
   ];
   const sections = arrangeInbox(entries);
 
-  test("四组按等你处理、进行中、已完成、空闲排列，组内新的在前", () => {
-    expect(sections.map(({ group }) => group)).toEqual(["attention", "active", "done", "idle"]);
+  test("四组按等你处理、已完成、进行中、空闲排列，组内新的在前", () => {
+    expect(sections.map(({ group }) => group)).toEqual(["attention", "done", "active", "idle"]);
     expect(sections.map(({ rows }) => addresses(rows.map((row) => row.entry)))).toEqual([
-      ["t7", "t2"],
-      ["t10", "t1"],
+      ["t7", "t2", "t1"],
       ["t5"],
+      ["t10"],
       ["t6"],
     ]);
   });
 
-  test("helper 挂在最上层父条目下，不单独占行；父终端不在 Inbox 时自己成为顶层", () => {
-    const parent = sections[1]!.rows.find((row) => row.entry.reference.address === "t1")!;
-    // t9 的父是 t3，t3 的父是 t1：都归到 t1 下，按分组与时间排。
-    expect(addresses(parent.helpers)).toEqual(["t8", "t9", "t3", "t4"]);
-    expect(sections[1]!.rows.find((row) => row.entry.reference.address === "t10")).toBeDefined();
+  test("子 Agent 按树排列；没有可见祖先时只有占窗格的 Agent 能单独成行", () => {
+    const parent = sections[0]!.rows.find((row) => row.entry.reference.address === "t1")!;
+    // t9 的父是 t3，按树的深度优先顺序展示。
+    expect(addresses(parent.helpers)).toEqual(["t8", "t4", "t3", "t9"]);
+    expect(sections[2]!.rows.find((row) => row.entry.reference.address === "t10")).toBeDefined();
   });
 
   test("⌘J 依次走过等你处理（含 helper），到末尾回到开头", () => {
@@ -97,7 +98,7 @@ describe("arrangeInbox", () => {
 
   test("父子成环时不死循环", () => {
     const cycle = arrangeInbox([entry("a", "working", 1, "b"), entry("b", "working", 2, "a")]);
-    const rows = cycle[1]!.rows;
+    const rows = cycle.find(({ group }) => group === "active")!.rows;
     expect(rows.length + rows.reduce((sum, row) => sum + row.helpers.length, 0)).toBe(2);
   });
 });

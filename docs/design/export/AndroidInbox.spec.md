@@ -3,7 +3,7 @@
 # Android · Inbox（AndroidInbox）
 
 - 源码：[AndroidInbox.dc.html](../AndroidInbox.dc.html)
-- 源码哈希：`sha256:e92406f17ac712fa`
+- 源码哈希：`sha256:325fc96a753db1e0`
 - 页面标题：Sigo Android Inbox
 - 分组：iPad / Android
 - 预览尺寸：412 × 915
@@ -59,7 +59,9 @@ manifest 记录（`docs/design/manifest.json`）：
   - “打开”
 - 逐项 `{{groups}}` 为 `g`
   - section aria-label=“{{g.label}}”
-    - h2 “{{g.label}}”
+    - button aria-expanded=“{{g.expanded}}” type=“button”
+      - “{{g.label}}”
+      - svg
     - 逐项 `{{g.items}}` 为 `a`
       - article aria-label=“{{a.label}}”
         - a
@@ -110,8 +112,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 脚本（默认数据与按状态切换的文案）
 
-- “，等你处理”
-- “，进行中”
+- “等你处理”
+- “已完成”
+- “空闲”
+- “进行中”
 - “等你处理 · 2”
 - “H”
 - “SIGO-13 收尾”
@@ -122,17 +126,26 @@ manifest 记录（`docs/design/manifest.json`）：
 - “claude · sigo · MacBook Pro”
 - “12 分钟”
 - “读取 powermetrics 需要 sudo，要继续吗？”
+- “已完成 · 1”
+- “S”
+- “盘点终端快捷键”
+- “sigo · MacBook Pro”
+- “1 小时”
+- “已整理常用快捷键。”
 - “进行中 · 3”
 - “E”
 - “审查 MR 769”
 - “codex · edgex-web · MacBook Pro”
 - “6 分钟”
 - “正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。”
-- “S”
 - “指标接口”
 - “claude · service-api · vps-tokyo”
 - “23 分钟”
 - “go test ./metrics/... 通过，正在给 /v1/metrics 补分页参数。”
+- “空闲 · 1”
+- “检查 GitHub Runner”
+- “sigla · MacBook Pro”
+- “等待下一项任务。”
 - “发送 1”
 - “发送 2”
 - “发送 3”

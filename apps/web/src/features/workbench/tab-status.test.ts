@@ -49,9 +49,9 @@ test("没有已上报终端时为空闲", () => {
   expect(tabStatus(root, core, [])).toBe("idle");
 });
 
-test("取最严重的分组：等你处理 > 进行中 > 已完成 > 空闲", () => {
+test("取最严重的分组：等你处理 > 已完成 > 进行中 > 空闲", () => {
   expect(tabStatus(root, core, [entry("t1", "done"), entry("t3", "idle")])).toBe("done");
-  expect(tabStatus(root, core, [entry("t1", "done"), entry("t2", "active")])).toBe("active");
+  expect(tabStatus(root, core, [entry("t1", "done"), entry("t2", "active")])).toBe("done");
   expect(
     tabStatus(root, core, [entry("t1", "done"), entry("t3", "attention"), entry("t2", "active")]),
   ).toBe("attention");

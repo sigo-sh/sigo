@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 
 import { CoreSessions } from "@sigo/environment/server";
 import { InboxMarks } from "@sigo/notifications/server";
-import type { TerminalInbox } from "@sigo/terminals/contract";
+import { arrangeInbox, type TerminalInbox } from "@sigo/terminals/contract";
 import { AgentProjection } from "@sigo/terminals/server";
 import { afterEach, expect, test } from "vitest";
 
@@ -65,7 +65,7 @@ class FakeCore {
         const { id, method, params } = JSON.parse(line);
         const reply = (result: unknown) =>
           socket.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
-        if (method === "hello") reply({ core: { id: this.id }, generation: 1 });
+        if (method === "hello") reply({ core: { id: this.id, name: "host-local" }, generation: 1 });
         else if (method === "terminal.list")
           reply({
             terminals: [...this.terminals.values(), ...this.remoteTerminals()],
@@ -295,6 +295,32 @@ test("Kept 终端等待替代 shell（没有前台）时终端仍算在：静音
   } finally {
     marks.close();
   }
+});
+
+test("远端子 Agent 按父 core 的主机名归入本机 Agent 的树", async () => {
+  const { core, inbox, projection } = await start();
+  core.terminals.set("t1", terminal("t1", { reported: true, status: { state: "working" } }));
+  core.machine = { id: "machine-1", name: "tx", state: "connected" };
+  core.machineTerminals.set(
+    "t2",
+    terminal("t2", {
+      parent: "host-local/t1",
+      reported: true,
+      status: { state: "blocked" },
+    }),
+  );
+  projection.refresh();
+  await expect
+    .poll(async () => {
+      const entries = (await inbox())?.entries ?? [];
+      return arrangeInbox(entries).find(({ group }) => group === "attention")?.rows;
+    })
+    .toMatchObject([
+      {
+        entry: { reference: { coreId: "fake-core", address: "t1" } },
+        helpers: [{ reference: { coreId: "machine-1", address: "t2" } }],
+      },
+    ]);
 });
 
 test("机器改名后按新机器名重建订阅，拿到改名后的终端事实", async () => {

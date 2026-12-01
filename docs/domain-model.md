@@ -37,21 +37,13 @@
 
 `Agent` 不是实体，是 `Terminal` 的角色：前台程序通过 OSC 7501 上报过状态。判断依据是 core 的 `reported` 字段，不是客户端推断。
 
-Agent 状态到界面分组的映射只有一处（`terminals` 的 Inbox 投影），各端不得自行映射：
+Agent 的状态词和当前轮次来自 core。Inbox 优先级依次是等你处理（`blocked`、`error`）、已完成、进行中（`working`）、空闲。静止的 Agent 当前 `turn` 大于 core 标签 `herdr.seen` 时归已完成，否则归空闲。外部工具创建的终端尚无标签时，以 `done` 上报作为未看过的完成。Sigo 创建终端时将标签初始化为 `0`。各端在前台显示完成轮次时确认当时所见的轮次，Companion 核对终端和轮次后写入 core。标签事件会重新投影。请求和出错仍可在各设备标记已读。
 
-| core `status.state`  | Inbox 分组 | 颜色 | 说明                                                      |
-| -------------------- | ---------- | ---- | --------------------------------------------------------- |
-| `blocked`            | 等你处理   | 琥珀 | 一次请求；`kind` 为 permission / question / auth          |
-| `error`              | 等你处理   | 琥珀 | 需要人看原因；不是请求，不发可答复的提醒                  |
-| `working`            | 进行中     | 蓝   | 蓝色只用于此                                              |
-| `done`               | 已完成     | 绿   | 默认折叠成计数                                            |
-| `idle`               | 空闲       | 灰   | 与已完成合在折叠行里计数                                  |
-| `null` 且 `reported` | 空闲       | 灰   | 程序退出或回到 shell 后 core 清空状态，仍是 Agent         |
-| 未 `reported`        | 不进 Inbox | —    | 普通终端；只在 Spaces 出现。整个环境都没有 Agent 时见降级 |
+有共享布局窗格的 Agent 构成根条目，活着的子 Agent 沿父链展示。子 Agent 等你处理时父行进入「等你处理」，进行中的子 Agent 可把空闲父行提到「进行中」。完成消息只归到对应条目。分组计顶层行，每组独立折叠，组内按状态时间由新到旧排。窗格归属和排序由各端共用的 Inbox 排列规则处理。
 
 **请求的身份**是 `(coreId, address, created_ms, turn, status_ms)`。core 只在状态词变化时更新 `status_ms`，同一段 blocked 内换问题（`msg` 变）不改 `status_ms` 也不改 `turn`，此时 Sigo 无法区分新旧请求，按同一请求处理；要可靠区分需 core 给请求编号（见 [ADR-0007](./adr/0007-agent-status-inbox.md)）。
 
-**降级**：环境里没有任何 `reported` 终端时，Inbox 不伪造状态，显示「这台电脑的终端还没有上报 agent 状态」并列出 live 终端供直接打开。
+**降级**：环境里没有任何可投影的 Agent 时，Inbox 不伪造状态，显示「这台电脑的终端还没有上报 agent 状态」并列出 live 终端供直接打开。
 
 ---
 
@@ -144,7 +136,7 @@ Agent 状态到界面分组的映射只有一处（`terminals` 的 Inbox 投影�
 | Environment 身份与路由                                                           | 环境           | 拥有         |
 | CoreSession / Machine 目录                                                       | herdr-core     | 只读目录     |
 | Terminal / Status / Turn / Parent                                                | herdr-core     | 只投影       |
-| Inbox 分组、请求是否过期                                                         | herdr-core     | 只投影       |
+| Agent 状态、轮次及查看进度，请求是否过期                                         | herdr-core     | 事实与标签   |
 | InboxMark（已读、稍后提醒、静音）                                                | 环境           | 拥有         |
 | 接管记录（哪台受信设备何时经 Sigo 接管、输入）                                   | 环境           | 拥有（有界） |
 | 桌面焦点（接力用：最后查看的终端、是否离开）                                     | 环境           | 拥有（瞬态） |

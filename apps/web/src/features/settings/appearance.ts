@@ -2,10 +2,10 @@ import { TERMINAL_SCHEME_NAMES } from "@sigo/design-tokens";
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 
-// 外观偏好（DeskAppearance 画板）：主题、密度、侧栏已完成折叠，以及终端字体、字号、配色。
+// 外观偏好（DeskAppearance 画板）：主题、密度，以及终端字体、字号、配色。
 // 存在本机 localStorage，
 // 写到根元素上：主题解析成 `.dark` class（token 的 dark mode 作用域），密度写 `data-density`
-// （token 的 `[data-density="compact"]` 作用域）。默认跟随系统、舒适、折叠；终端默认
+// （token 的 `[data-density="compact"]` 作用域）。默认跟随系统、舒适；终端默认
 // JetBrains Mono、13px、配色跟随主题。终端三项只由终端视图读取，不写根元素。
 // `public/appearance-boot.js` 在 bundle 之前按同一规则预置根元素，改这里的键名或规则时同步改它。
 
@@ -27,7 +27,6 @@ export const terminalFontSizeSchema = z
 const appearanceSchema = z.object({
   theme: themePreferenceSchema.catch("system"),
   density: densitySchema.catch("comfortable"),
-  doneFolded: z.boolean().catch(true),
   terminalFont: terminalFontSchema.catch("jetbrains-mono"),
   terminalFontSize: terminalFontSizeSchema.catch(TERMINAL_FONT_SIZE.default),
   terminalScheme: terminalSchemeSchema.catch("theme"),
@@ -44,7 +43,6 @@ export type ResolvedTheme = "dark" | "light";
 const DEFAULT_APPEARANCE: Appearance = {
   theme: "system",
   density: "comfortable",
-  doneFolded: true,
   terminalFont: "jetbrains-mono",
   terminalFontSize: TERMINAL_FONT_SIZE.default,
   terminalScheme: "theme",

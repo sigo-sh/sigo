@@ -25,6 +25,7 @@ export function AccountHome({
   service,
   split,
   selected,
+  viewed,
   onInlineReply,
   active,
   spacesActive,
@@ -44,6 +45,7 @@ export function AccountHome({
   split: boolean;
   /** 侧栏高亮的终端。 */
   selected: TerminalReference | undefined;
+  viewed: TerminalReference | undefined;
   /** 宽窗口下在右栏内联打开快速回复。 */
   onInlineReply: ((reply: InlineQuickReply) => void) | undefined;
   /** App 在前台。 */
@@ -119,6 +121,7 @@ export function AccountHome({
       service={service}
       split={split}
       selected={selected}
+      viewed={viewed}
       onInlineReply={onInlineReply}
       active={active}
       spacesOpen={spacesOpen}

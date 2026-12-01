@@ -44,11 +44,10 @@ describe("DesktopAppearance", () => {
     stop = startAppearance();
   });
 
-  test("默认跟随系统、舒适、折叠", () => {
+  test("默认跟随系统、舒适", () => {
     render(<DesktopAppearance />);
     expect(screen.getByRole("radio", { name: "跟随系统" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "舒适" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "折叠" })).toBeChecked();
     expect(root.dataset.density).toBeUndefined();
   });
 
@@ -78,19 +77,11 @@ describe("DesktopAppearance", () => {
     expect(screen.getByRole("radio", { name: "浅色" })).toBeChecked();
   });
 
-  test("已完成改成展开后存下来", async () => {
-    const user = userEvent.setup();
-    render(<DesktopAppearance />);
-    await user.click(screen.getByRole("radio", { name: "展开" }));
-    expect(readAppearance().doneFolded).toBe(false);
-  });
-
   test("存储里是坏值时按默认外观显示", () => {
     localStorage.setItem("sigo:appearance", '{"theme":"neon","density":3}');
     expect(readAppearance()).toEqual({
       theme: "system",
       density: "comfortable",
-      doneFolded: true,
       terminalFont: "jetbrains-mono",
       terminalFontSize: 13,
       terminalScheme: "theme",
@@ -195,7 +186,7 @@ describe("startAppearance", () => {
     render(<DesktopAppearance />);
     expect(screen.getByRole("radio", { name: "跟随系统" })).toBeChecked();
 
-    const value = JSON.stringify({ theme: "light", density: "compact", doneFolded: true });
+    const value = JSON.stringify({ theme: "light", density: "compact" });
     localStorage.setItem("sigo:appearance", value);
     act(() => {
       window.dispatchEvent(

@@ -1,10 +1,16 @@
-import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
+import type {
+  ControlHolder,
+  InboxEntry,
+  TerminalGrid,
+  TerminalReference,
+} from "@sigo/terminals/contract";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { useContext } from "react";
 
 import { Alert, AlertDescription, Separator } from "../../ui/index.ts";
 import { useEnvironmentRenewing } from "../environment/use-environment.ts";
+import { useSeenAgent } from "../inbox/use-seen-agent.ts";
 import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
 import { terminalFontFamily, terminalLook } from "../settings/terminal-appearance.ts";
 import { useCoreLink } from "./core-link.ts";
@@ -33,6 +39,7 @@ export type { TerminalChrome } from "./terminal-session-types.ts";
 export function TerminalObserver({
   reference,
   title,
+  inboxEntry,
   coreName,
   onConnectionEnd,
   viewportKey,
@@ -49,6 +56,7 @@ export function TerminalObserver({
 }: {
   reference: TerminalReference;
   title: string;
+  inboxEntry?: InboxEntry | undefined;
   /** 终端页标题下的 core 展示名；一台电脑上只有一个 core 时不给。界面不显示 coreId。 */
   coreName?: string | undefined;
   onConnectionEnd: () => void;
@@ -106,6 +114,7 @@ export function TerminalObserver({
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
   const preparing = useContext(PreparingScene);
   const viewing = status === "viewing";
+  useSeenAgent(inboxEntry, viewing && visible && !preparing && !coreLink.computer);
   const { focusHandlers, focusRequested } = useTerminalFocus({
     reference,
     viewportKey,

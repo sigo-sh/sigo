@@ -137,7 +137,7 @@ describe("账号下多台电脑的 Inbox 订阅（SIGO-75）", () => {
     await tick();
     const back = accountInboxView(feed.snapshot(), { kind: "all" });
     expect(back.computers.get("mac")).toEqual({ name: "MacBook", offline: false });
-    expect(back.sections[1]?.rows).toHaveLength(1);
+    expect(back.sections.find(({ group }) => group === "active")?.rows).toHaveLength(1);
     expect(back.offline).toHaveLength(0);
     expect(feed.connectionToken("mac")).toEqual(expect.any(Symbol));
     expect(feed.connectionToken("mac")).not.toBe(originalConnection);

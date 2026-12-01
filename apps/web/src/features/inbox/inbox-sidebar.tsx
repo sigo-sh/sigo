@@ -5,14 +5,15 @@ import {
   sameTerminalReference,
   type InboxEntry,
   type InboxMarkAction,
+  type InboxGroup,
   type InboxSection,
   type TerminalReference,
 } from "@sigo/terminals/contract";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
-import { useAppearance } from "../settings/appearance.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { holdSidebarFocus, requestTerminalFocus } from "../workbench/pane-requests.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
@@ -25,7 +26,7 @@ import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
 import { opensHere, useInboxNavigation } from "./use-inbox-navigation.ts";
 
 // MainCards 画板的侧栏 Inbox：四色分组（状态色只经 StatusDot / statusTone 取 status-* 槽），
-// 「已完成 N · 空闲 N」默认收成一行，helper 挂在父条目下，未读标题加粗（UnreadTitle）。
+// 每个分组独立折叠，子 Agent 挂在父条目下，未读标题加粗（UnreadTitle）。
 // 已读、稍后提醒、静音来自环境侧的 Inbox 标记（条目的 `mark`），所有受信设备一致；
 // 稍后提醒中的条目收进折叠行，到点后由环境放回未读。
 
@@ -40,7 +41,8 @@ function entryKey({ reference }: { reference: TerminalReference }) {
 function useReadOnOpen() {
   const client = useWorkbench();
   return (entry: InboxEntry | undefined) => {
-    if (entry && !entry.mark.read) applyMark(client, entry, "read", () => undefined);
+    if (entry && !entry.mark.read && entry.group !== "done")
+      applyMark(client, entry, "read", () => undefined);
   };
 }
 
@@ -146,6 +148,8 @@ function HelperRow({
 function GroupList({
   section,
   label = statusLabel(section.group),
+  open,
+  onToggle,
   current,
   now,
   onMark,
@@ -155,6 +159,8 @@ function GroupList({
   section: InboxSection;
   /** 组名；稍后提醒那一组不按状态分组，单独命名。 */
   label?: string;
+  open: boolean;
+  onToggle: () => void;
   current: TerminalReference | undefined;
   now: number;
   onMark: (entry: InboxEntry, action: InboxMarkAction) => void;
@@ -163,37 +169,46 @@ function GroupList({
 }) {
   return (
     <section aria-label={label} data-group={section.group} className="flex flex-col gap-px">
-      <div className="flex h-5.5 items-center gap-1.5 px-2 text-caption font-medium text-fg-subtle">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex h-5.5 items-center gap-1.5 border-0 bg-transparent px-2 text-caption font-medium text-fg-subtle hover:bg-fill-hover"
+      >
         <span>{label}</span>
         <span className="opacity-75">{section.rows.length}</span>
         <span className="flex-1" />
-        {section.group === "attention" && <Kbd>{shortcutHint("next-attention")}</Kbd>}
-      </div>
-      {section.rows.map(({ entry, helpers }) => (
-        <div key={entryKey(entry)} className="flex flex-col gap-px">
-          <EntryRow
-            entry={entry}
-            current={current}
-            now={now}
-            onMark={onMark}
-            onOpen={onOpen}
-            spaceNames={spaceNames}
-          />
-          {helpers.length > 0 && (
-            <div role="group" aria-label={`${entry.title} 的 helper`} className="flex flex-col">
-              {helpers.map((helper) => (
-                <HelperRow
-                  key={entryKey(helper)}
-                  entry={helper}
-                  current={current}
-                  now={now}
-                  onOpen={onOpen}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      ))}
+        {section.group === "attention" && label === statusLabel(section.group) && (
+          <Kbd>{shortcutHint("next-attention")}</Kbd>
+        )}
+        <ChevronDown className={open ? "size-3" : "size-3 -rotate-90"} aria-hidden="true" />
+      </button>
+      {open &&
+        section.rows.map(({ entry, helpers }) => (
+          <div key={entryKey(entry)} className="flex flex-col gap-px">
+            <EntryRow
+              entry={entry}
+              current={current}
+              now={now}
+              onMark={onMark}
+              onOpen={onOpen}
+              spaceNames={spaceNames}
+            />
+            {helpers.length > 0 && (
+              <div role="group" aria-label={`${entry.title} 的 helper`} className="flex flex-col">
+                {helpers.map((helper) => (
+                  <HelperRow
+                    key={entryKey(helper)}
+                    entry={helper}
+                    current={current}
+                    now={now}
+                    onOpen={onOpen}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
     </section>
   );
 }
@@ -202,7 +217,7 @@ function GroupList({
 function useNextAttention(
   sections: InboxSection[],
   current: TerminalReference | undefined,
-  reveal: (folded: boolean) => void,
+  reveal: () => void,
 ) {
   const [focusKey, setFocusKey] = useState<string>();
   const navigate = useNavigate();
@@ -211,11 +226,7 @@ function useNextAttention(
   useShortcut("next-attention", () => {
     const next = nextAttention(sections, current);
     if (!next) return;
-    // 目标在「已完成 · 空闲」折叠行里（挂在那里的 helper）时一并展开。
-    const visible = sections
-      .slice(0, 2)
-      .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
-    reveal(!visible);
+    reveal();
     setFocusKey(entryKey(next));
     holdSidebarFocus();
     readOnOpen(next);
@@ -269,10 +280,17 @@ export function InboxPanel({
     });
   }
   const now = useNow();
-  // 「已完成 · 空闲」默认按外观设置折叠或展开；用户点过折叠行之后以点的为准。
-  const { doneFolded } = useAppearance();
-  const [foldedToggle, setFoldedOpen] = useState<boolean>();
-  const foldedOpen = foldedToggle ?? !doneFolded;
+  const [closed, setClosed] = useState<ReadonlySet<InboxGroup | "snoozed">>(
+    () => new Set(["snoozed"]),
+  );
+  function toggle(group: InboxGroup | "snoozed") {
+    setClosed((previous) => {
+      const next = new Set(previous);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
+  }
   const [markFailed, setMarkFailed] = useState(false);
   function onMark(entry: InboxEntry, action: InboxMarkAction) {
     setMarkFailed(false);
@@ -280,13 +298,14 @@ export function InboxPanel({
   }
   const { entries, snoozed } = partitionSnoozed(inbox?.entries ?? []);
   const sections = arrangeInbox(entries);
-  useNextAttention(sections, current, (folded) => {
+  useNextAttention(sections, current, () => {
     onReveal();
-    if (folded) setFoldedOpen(true);
+    setClosed((previous) => {
+      const next = new Set(previous);
+      next.delete("attention");
+      return next;
+    });
   });
-  const [attention, active, done, idle] = sections;
-  const folded = [done, idle].filter((section) => section && section.rows.length > 0);
-  // 稍后提醒中的条目各自成行（helper 不随父条目收起），放在折叠行最前。
   const later: InboxSection | undefined = snoozed.length
     ? { group: "attention", rows: snoozed.map((entry) => ({ entry, helpers: [] })) }
     : undefined;
@@ -309,13 +328,19 @@ export function InboxPanel({
         </p>
       )}
       {inbox?.fallback && <Fallback terminals={inbox.fallback} current={current} />}
-      {[attention, active].map(
+      {inbox && !inbox.fallback && sections.every(({ rows }) => rows.length === 0) && !later && (
+        <p role="status" className="m-0 px-2 text-body-sm text-fg-subtle">
+          没有显示在 Space 里的 Agent。
+        </p>
+      )}
+      {sections.map(
         (section) =>
-          section &&
           section.rows.length > 0 && (
             <GroupList
               key={section.group}
               section={section}
+              open={!closed.has(section.group)}
+              onToggle={() => toggle(section.group)}
               current={current}
               now={now}
               onMark={onMark}
@@ -324,21 +349,12 @@ export function InboxPanel({
             />
           ),
       )}
-      {(folded.length > 0 || later) && (
-        <button
-          type="button"
-          aria-expanded={foldedOpen}
-          onClick={() => setFoldedOpen(!foldedOpen)}
-          className="flex h-6 items-center gap-1.5 border-0 bg-transparent pr-2 pl-8 text-left text-body-sm text-fg-subtle"
-        >
-          {`已完成 ${done?.rows.length ?? 0} · 空闲 ${idle?.rows.length ?? 0}`}
-          {later && ` · 稍后提醒 ${later.rows.length}`}
-        </button>
-      )}
-      {foldedOpen && later && (
+      {later && (
         <GroupList
           section={later}
           label="稍后提醒"
+          open={!closed.has("snoozed")}
+          onToggle={() => toggle("snoozed")}
           current={current}
           now={now}
           onMark={onMark}
@@ -346,21 +362,6 @@ export function InboxPanel({
           spaceNames={spaceNames}
         />
       )}
-      {foldedOpen &&
-        folded.map(
-          (section) =>
-            section && (
-              <GroupList
-                key={section.group}
-                section={section}
-                current={current}
-                now={now}
-                onMark={onMark}
-                onOpen={onOpen}
-                spaceNames={spaceNames}
-              />
-            ),
-        )}
     </>
   );
 }

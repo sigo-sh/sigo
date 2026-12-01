@@ -179,7 +179,7 @@ export function InboxScreen({
   function open(entry: InboxEntry) {
     if (!isConnected(entry.reference)) return;
     // 点开即已读；记不下也照常打开，下次打开再记。
-    if (!entry.mark.read) mark(entry, "read", true);
+    if (!entry.mark.read && entry.group !== "done") mark(entry, "read", true);
     if (entry.state !== "blocked") {
       // 用户已经改看别的终端：取消在途核对，迟到的结果不能再切走导航（SIGO-202 A5）。
       verification.cancel();

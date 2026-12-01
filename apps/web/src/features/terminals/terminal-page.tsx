@@ -13,6 +13,8 @@ import {
   cn,
   Skeleton,
 } from "../../ui/index.ts";
+import { useComputerInbox } from "../inbox/inbox-api.ts";
+import { paneEntry } from "../workbench/pane-status.ts";
 import { TerminalObserver } from "../workbench/terminal-observer.tsx";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
@@ -95,6 +97,7 @@ function TerminalView({ reference }: { reference: TerminalReference }) {
   const core = sameComputer ? directory.cores.find((entry) => entry.coreId === coreId) : undefined;
   const terminal = core?.terminals.find((entry) => entry.address === address);
   const missing = sameComputer && !terminal;
+  const { inbox, disconnected } = useComputerInbox(environmentId);
   // 打开这个地址之后发起并读完的那次目录重读；没读完之前不下「已不存在」的结论。
   const [rechecked, setRechecked] = useState(false);
   const recheck = useEffectEvent(() => {
@@ -127,6 +130,7 @@ function TerminalView({ reference }: { reference: TerminalReference }) {
       // 断开后恢复：换 key 重新挂载，重新连上终端流。
       key={recoveries}
       reference={reference}
+      inboxEntry={disconnected ? undefined : paneEntry(inbox?.entries ?? [], reference)}
       title={terminal?.name || terminal?.title || address}
       coreName={directory.cores.length > 1 ? core?.name || undefined : undefined}
       exited={terminal?.state === "finished"}

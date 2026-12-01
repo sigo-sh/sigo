@@ -5,6 +5,7 @@ import {
   type InboxSection,
   type TerminalReference,
 } from "@sigo/terminals/contract";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
@@ -297,17 +298,35 @@ export function GroupSection({
   label = STATUS_LABEL[section.group],
   testID = `inbox-group-${section.group}`,
   context,
+  initiallyOpen = true,
 }: {
   section: InboxSection;
   /** 组名；稍后提醒那一组不按状态分组，单独命名。 */
   label?: string;
   testID?: string;
   context: RowContext;
+  initiallyOpen?: boolean;
 }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const colors = useThemeColors();
   return (
-    <View accessibilityLabel={`${label} ${section.rows.length} 项`} testID={testID}>
-      <ListSectionHeader label={label} count={section.rows.length} />
-      <InboxRows rows={section.rows} context={context} />
+    <View testID={testID}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label} ${section.rows.length} 项`}
+        accessibilityState={{ expanded: open }}
+        className="flex-row items-center justify-between pr-5"
+        onPress={() => setOpen(!open)}
+      >
+        <ListSectionHeader label={label} count={section.rows.length} />
+        <Icon
+          accessible={false}
+          name={open ? "chevron-down" : "chevron-forward"}
+          size={12}
+          color={colors.fgMuted}
+        />
+      </Pressable>
+      {open && <InboxRows rows={section.rows} context={context} />}
     </View>
   );
 }
@@ -327,43 +346,6 @@ export function InboxRows({ rows, context }: { rows: InboxSection["rows"]; conte
   );
 }
 
-/** 「已完成 N · 空闲 N」默认收成一行，点开展开两组；有稍后提醒中的条目时一并收在这里。 */
-export function FoldedRow({
-  done,
-  idle,
-  snoozed,
-  open,
-  onToggle,
-}: {
-  done: number;
-  idle: number;
-  snoozed: number;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  const colors = useThemeColors();
-  const insets = useListItemInsets();
-  return (
-    <Pressable
-      testID="inbox-folded"
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      onPress={onToggle}
-      style={[styles.folded, { marginLeft: insets.footer }]}
-    >
-      <Text className="text-body text-fg-muted">
-        {`已完成 ${done} · 空闲 ${idle}${snoozed ? ` · 稍后提醒 ${snoozed}` : ""}`}
-      </Text>
-      <Icon
-        accessible={false}
-        name={open ? "chevron-up" : "chevron-down"}
-        size={12}
-        color={colors.fgMuted}
-      />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   dimmed: { opacity: 0.55 },
   helper: {
@@ -374,12 +356,5 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 16,
     borderLeftWidth: 1,
-  },
-  folded: {
-    minHeight: 44,
-    marginTop: 6,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
   },
 });

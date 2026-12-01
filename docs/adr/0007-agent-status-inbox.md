@@ -9,11 +9,11 @@ status: accepted
 ## 决定
 
 - **一份投影，事件驱动**：Companion 对每个 core 调 `events.subscribe`，用快照加 `status`/`turn`/`title`/`finished`/`removed` 事件维护 Agent 投影；收到 `missed` 就换成新快照。Inbox API、推送、桌面和 Web 都读这份投影，去掉 5 秒轮询。桌面工作台直连本机 core，复用 `terminals` 里同一段投影代码，不另写映射。
-- **状态到分组的映射只在 `terminals/contract`**：`blocked`、`error` 归「等你处理」，`working` 归「进行中」，`done` 归「已完成」，`idle` 和已上报但状态被清空的归「空闲」；没上报过的终端不进 Inbox。各端只按分组渲染颜色 token，不自行判断。`error` 在「等你处理」里标「出错」，但不是请求：只发「出错了，打开查看」的普通提醒，不带快速回复。
+- **Agent 状态与完成轮次由 core 共享**：Inbox 使用 [Herdr 的共享标签规范](https://github.com/herdrdev/herdr-app/blob/v0.1.18/docs/labels.md) 中的 `herdr.seen`。已完成随 core 标签与轮次变化重新投影。请求已读、稍后提醒和静音仍由 Companion 保管。分组与窗格归属规则见[领域模型](../domain-model.md#agent)。`error` 发普通提醒，不带快速回复。
 - **手机 Inbox 汇总账号下所有电脑**：手机经中继分别订阅每台电脑的 Inbox 流，在客户端合并，顶部可按电脑筛选。离线电脑的条目保留并标为离线。Inbox 标记仍按电脑存，不在账号层合并。
 - **Inbox 条目扩字段**：每个已上报终端一条，带分组、agent 类型（`status.app`，如 claude / codex / opencode；随每条上报，没带时为空）、`kind`、问题文本（`status.msg`）、`progress`、进入当前状态的时间、`turn`、父终端（helper 归到父条目下）、当前目录和 Inbox 标记。标题取 `status.title`，没有再用终端名、终端标题、地址。只有 `blocked` 条目带可核对的请求身份。问题文本和终端内容只走端到端加密的中继通道或密封推送，不明文出环境。
 - **订阅而不是刷新**：新增经中继的 Inbox 流（NDJSON，形状同终端查看流），客户端订阅后实时更新；手机去掉「刷新待处理事项」按钮。
-- **Inbox 标记归环境**：已读、稍后提醒、静音存在 Companion 的 `notifications.sqlite`。已读按请求身份记，同一终端进入新 `turn` 自动变回未读；静音按终端记，终端结束后删除。所有受信设备看到同一份标记。
+- **Inbox 标记归环境**：已读、稍后提醒、静音存在 Companion 的 `notifications.sqlite`。通知的已读按条目身份记，同一终端进入新 `turn` 后会产生新的条目；静音按终端记，终端结束后删除。所有受信设备看到同一份标记。
 - **快速回复走两个端点**：`inbox/preview` 用 `terminal.read`（只读可见屏）返回末尾若干行；`inbox/reply` 先按请求身份核对仍为 `current`，再以这台设备的身份接管并发送。可发的按键固定为 `1`–`9`、`enter`、`esc`，文本按粘贴加回车发送。核对和发送之间有竞态窗口，core 提供条件发送之前，接受这个窗口并在回执里返回发送后的最新状态。
 - **处理者只记 Sigo 自己看得到的**：`TerminalControl` 记录哪台受信设备在何时经 Sigo 接管和输入（每个终端保留最近一次，随终端结束删除）。桌面工作台接管时经宿主通道告诉同机 Companion。过期页能对上记录时显示「已答复 · 设备名 · 时间」，对不上时只写「已在别处处理」。`hc attach` 等 Sigo 之外的输入无法归属。
 - **控制权被接走**：控制事件 `owner: "other"` 增加接手设备的显示名（同机桌面显示为电脑名）。接管是隐式的（ADR-0004），客户端只在窗格标题栏提示「<设备名> 刚输入过」，不给「继续只读 / 接回来」按钮；草稿留在输入框，再次发送即取回输入权。

@@ -1142,6 +1142,7 @@ function WorkspacePane({
       paneFontSize={fontSize}
       reference={reference}
       title={title}
+      inboxEntry={reported}
       onConnectionEnd={refreshTerminals}
       frame={frame}
       cardFocused={focused}

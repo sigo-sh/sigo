@@ -1,15 +1,17 @@
-import type { TerminalReference } from "@sigo/terminals/contract";
-import { useState, type ReactNode } from "react";
+import { viewedTurnKey, type TerminalReference } from "@sigo/terminals/contract";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useComputers } from "./account/use-computers.ts";
+import { markInboxEntry } from "./environment-api.ts";
+import { relayConnectionFor } from "./environment/relay.ts";
 import {
   InboxScreen,
   type InboxVerification,
   type InlineQuickReply,
 } from "./inbox/inbox-screen.tsx";
-import { accountInboxView } from "./inbox/inbox-view.ts";
+import { accountInboxView, inboxEntryForReference } from "./inbox/inbox-view.ts";
 import { useAccountInbox } from "./inbox/use-account-inbox.ts";
 import { useLiveActivitySync } from "./live-activity.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
@@ -44,6 +46,7 @@ export function HomeTabs({
   service,
   split,
   selected,
+  viewed,
   onInlineReply,
   active,
   spacesOpen,
@@ -63,6 +66,7 @@ export function HomeTabs({
   split: boolean;
   /** 侧栏里高亮的终端：右栏正在看的那个。 */
   selected: TerminalReference | undefined;
+  viewed: TerminalReference | undefined;
   /** 宽窗口下快速回复在右栏内联打开，不弹页。 */
   onInlineReply: ((reply: InlineQuickReply) => void) | undefined;
   /** App 在前台：后台时停掉所有 Inbox 流。 */
@@ -93,6 +97,34 @@ export function HomeTabs({
   /** 设置页盖在两个标签上；标签保持挂载，关掉后筛选和展开状态还在。 */
   const [settings, setSettings] = useState(false);
   const [query, setQuery] = useState("");
+  const seen = useRef<string>(undefined);
+  const entry = viewed && inboxEntryForReference(inboxes, viewed);
+  const completion = entry?.group === "done" ? viewedTurnKey(entry) : undefined;
+  const token = viewed && feed.connectionToken(viewed.environmentId);
+  const confirmSeen = useEffectEvent(() => {
+    if (!active || !viewed || !token || (settings && !split)) {
+      seen.current = undefined;
+      return;
+    }
+    if (!entry || completion === undefined || seen.current === completion) return;
+    seen.current = completion;
+    void markInboxEntry(
+      relayConnectionFor(service, viewed.environmentId),
+      entry,
+      "read",
+      AbortSignal.timeout(15_000),
+      () => feed.connectionToken(viewed.environmentId) === token,
+    ).catch(() => {
+      if (seen.current === completion) seen.current = undefined;
+    });
+  });
+  const terminal = viewed && JSON.stringify(viewed);
+  useEffect(() => {
+    seen.current = undefined;
+  }, [terminal]);
+  useEffect(() => {
+    confirmSeen();
+  }, [active, completion, settings, split, terminal, token]);
   const colors = useThemeColors();
   const searching = split && query.trim() !== "";
   const inbox = (

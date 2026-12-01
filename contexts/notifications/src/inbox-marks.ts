@@ -278,7 +278,7 @@ function markOf(entry: InboxEntry, rows: readonly MarkRow[]): InboxMark {
   const mute = find("mute");
   const snoozed = snooze && sameIdentity(snooze, entry) ? snooze : undefined;
   return {
-    read: !!read && sameIdentity(read, entry),
+    read: entry.mark.read || (entry.group !== "done" && !!read && sameIdentity(read, entry)),
     snoozedUntil: snoozed && !snoozed.fired ? snoozed.until : null,
     remindedAt: snoozed?.fired ? snoozed.until : null,
     muted: !!mute && mute.createdAt === entry.createdAt,

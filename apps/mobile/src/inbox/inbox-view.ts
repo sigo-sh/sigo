@@ -1,5 +1,6 @@
 import {
   arrangeInbox,
+  attentionOrder,
   partitionSnoozed,
   sameTerminalReference,
   type Handoff,
@@ -89,11 +90,9 @@ export function accountInboxView(
   for (const inbox of inboxes)
     computers.set(inbox.computer.id, { name: inbox.computer.name, offline: isOffline(inbox) });
   const connected = inboxes.filter((inbox) => !isOffline(inbox));
-  const attention = connected
-    .flatMap(({ inbox }) => inbox?.entries ?? [])
-    .filter(
-      ({ group, mark }) => group === "attention" && !mark.muted && mark.snoozedUntil === null,
-    ).length;
+  const attention = attentionOrder(
+    arrangeInbox(partitionSnoozed(connected.flatMap(({ inbox }) => inbox?.entries ?? [])).entries),
+  ).filter(({ mark }) => !mark.muted).length;
   const shown = inboxes.filter(
     ({ computer }) => filter.kind === "all" || computer.id === filter.id,
   );

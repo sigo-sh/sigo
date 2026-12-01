@@ -5,6 +5,7 @@ import {
   coreTerminalSchema,
   projectInbox,
   type CoreTerminal,
+  type CoreTerminals,
   type ProjectedInbox,
 } from "./core-inbox.ts";
 
@@ -14,7 +15,7 @@ const RETRY_MIN_MS = 250;
 const RETRY_MAX_MS = 5000;
 
 /** 这些事件不影响 Inbox 字段，不必补读。 */
-const IGNORED_EVENTS = new Set(["doc", "size", "labels"]);
+const IGNORED_EVENTS = new Set(["doc", "size"]);
 
 const snapshotSchema = z.array(coreTerminalSchema);
 
@@ -33,8 +34,7 @@ function wait(ms: number, signal: AbortSignal, wake?: AbortSignal): Promise<void
   });
 }
 
-interface FollowedCore {
-  coreId: string;
+interface FollowedCore extends Omit<CoreTerminals, "terminals"> {
   terminals: Map<string, CoreTerminal>;
 }
 
@@ -44,6 +44,11 @@ interface FollowedCore {
  * 同一机器从 core A 换到 core B 提供时路由也变了，必须重建，否则订阅停在旧快照、Inbox 整批消失
  * （SIGO-195 review C1）。
  */
+type WatchPlacements = (
+  session: CoreSession,
+  signal: AbortSignal,
+) => AsyncIterable<ReadonlySet<string>>;
+
 function targetKey(session: Pick<CoreSession, "coreId" | "machine">): string {
   return [
     session.coreId,
@@ -65,10 +70,16 @@ export class AgentProjection {
   readonly #listeners = new Set<() => void>();
   #projected: ProjectedInbox | undefined;
   #rescan = new AbortController();
+  readonly #watchPlacements: WatchPlacements | undefined;
 
-  constructor(coreSessions: CoreSessions, environmentId: string) {
+  constructor(
+    coreSessions: CoreSessions,
+    environmentId: string,
+    watchPlacements?: WatchPlacements,
+  ) {
     this.#coreSessions = coreSessions;
     this.#environmentId = environmentId;
+    this.#watchPlacements = watchPlacements;
   }
 
   /** 当前投影；还没有任何 core 连上时为 undefined。 */
@@ -150,7 +161,7 @@ export class AgentProjection {
       try {
         const feed = await session.follow(local);
         delay = RETRY_MIN_MS;
-        await this.#consume(key, feed, subscription, local);
+        await this.#consume(key, session, feed, subscription, local);
       } catch {
         // 订阅被打断或 core 重启：丢掉这个目标的事实，重连后从新快照恢复。
       } finally {
@@ -164,6 +175,7 @@ export class AgentProjection {
 
   async #consume(
     key: string,
+    session: CoreSession,
     feed: CoreFeed,
     subscription: AbortController,
     signal: AbortSignal,
@@ -171,6 +183,22 @@ export class AgentProjection {
     let seq = 0;
     let generation = 0;
     let core: FollowedCore | undefined;
+    let placed: ReadonlySet<string> | undefined = this.#watchPlacements && new Set();
+    const watch = this.#watchPlacements?.(session, signal);
+    if (watch) {
+      void (async () => {
+        for await (const next of watch) {
+          if (signal.aborted) return;
+          placed = next;
+          if (core) {
+            core.placed = next;
+            this.#publish();
+          }
+        }
+      })().catch(() => {
+        if (!signal.aborted) subscription.abort();
+      });
+    }
     const dirty = new Set<string>();
     let refreshing = false;
 
@@ -203,6 +231,9 @@ export class AgentProjection {
         dirty.clear();
         core = {
           coreId: feed.coreId,
+          coreName: session.coreName,
+          ...(placed && { placed }),
+          ...(session.machine && { machine: session.machine }),
           terminals: new Map(
             snapshotSchema.parse(message.terminals).map((terminal) => [terminal.address, terminal]),
           ),
@@ -235,10 +266,16 @@ export class AgentProjection {
   }
 
   #publish() {
-    const cores = [...this.#cores.values()].map(({ coreId, terminals }) => ({
-      coreId,
-      terminals: terminals.values(),
-    }));
+    const cores: CoreTerminals[] = [];
+    for (const { coreId, coreName, machine, placed, terminals } of this.#cores.values()) {
+      cores.push({
+        coreId,
+        coreName,
+        terminals: terminals.values(),
+        ...(machine && { machine }),
+        ...(placed && { placed }),
+      });
+    }
     this.#projected = cores.length ? projectInbox(this.#environmentId, cores) : undefined;
     for (const listener of this.#listeners) listener();
   }

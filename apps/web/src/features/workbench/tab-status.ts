@@ -1,7 +1,7 @@
 import type { LayoutNode } from "@sigo/layout/contract";
 import { INBOX_GROUPS, type InboxEntry, type InboxGroup } from "@sigo/terminals/contract";
 
-// 标签的状态点：取标签里所有窗格终端在 Inbox 里最严重的分组（等你处理 > 进行中 > 已完成 > 空闲）。
+// 标签的状态点：取标签里所有窗格终端在 Inbox 里最严重的分组（等你处理 > 已完成 > 进行中 > 空闲）。
 // 分组由 Inbox 投影给出（inboxGroupOf），这里只比较，不自行映射 agent 状态。
 
 /** 布局树里各窗格显示的终端地址（深度优先，可能重复）。 */

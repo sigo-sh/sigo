@@ -149,10 +149,15 @@ async function expectTerminalFocused(page: Page) {
     .poll(() =>
       output.evaluate((element) => {
         const active = document.activeElement;
-        return { inside: !!active && element.contains(active), active: active?.tagName ?? "" };
+        if (active && element.contains(active)) return "终端画面";
+        return active
+          ? [active.tagName, active.getAttribute("aria-label"), active.getAttribute("data-slot")]
+              .filter(Boolean)
+              .join(" ")
+          : "无焦点";
       }),
     )
-    .toMatchObject({ inside: true });
+    .toBe("终端画面");
 }
 
 /** 指向已不存在的终端或 core：错误态给「返回工作台」，不连终端流；点了回到这台电脑的工作台。 */
@@ -325,17 +330,14 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
       await other.close();
     }
 
-    // 页面读过目录之后才起的终端（终端目录不轮询）：经 Inbox 打开时先重读目录再连，不显示「已不存在」。
+    // 新起的终端还没有窗格：Inbox 没有独立条目，直接链接仍可打开。
     const lateAsk = late("route-late");
     report(lateAsk, "b");
-    const lateEntry = sidebarOf(page).locator(
-      `[data-inbox-entry*='"${lateAsk}"'][data-slot="inbox-row"]`,
-    );
-    await expect(lateEntry).toBeVisible({ timeout: 20_000 });
-    await lateEntry.click();
+    const lateHref = new URL(terminalHref);
+    lateHref.pathname = lateHref.pathname.replace(/[^/]+$/, lateAsk);
+    await page.goto(lateHref.href);
     await expectTerminal(page, "route-late", lateAsk);
-    await expectTerminalFocused(page);
-    await expect(page.locator('[data-slot="terminal-unavailable"]')).toHaveCount(0);
+    await expect(sidebarOf(page).locator(`[data-inbox-entry*='"${lateAsk}"']`)).toHaveCount(0);
 
     // 目录里已结束的终端：不开终端流、不显示控制条，只写「进程在打开前已退出」。
     const done = exited("route-done");
@@ -403,7 +405,7 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
   test.setTimeout(90_000);
   const root = mkdtempSync("/tmp/sigo-inbox-focus-");
   const socket = join(root, "hc.sock");
-  const { start, late, report, stop } = isolatedCore(root, socket);
+  const { start, report, stop } = isolatedCore(root, socket);
   let local: LocalEnvironment | undefined;
   let started = false;
   try {
@@ -463,15 +465,6 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
     await expect(panes.last().locator("textarea")).toBeFocused();
     if (process.env.SIGO_EVIDENCE_DIR)
       await page.screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR, "inbox-split-focus.png") });
-
-    // 新上报的终端还没有窗格，Inbox 仍能打开独立终端页。
-    const unplaced = late("route-unplaced");
-    report(unplaced, "b");
-    await sidebarOf(page)
-      .getByRole("link", { name: /route-unplaced/ })
-      .click();
-    await expectTerminal(page, "route-unplaced", unplaced);
-    await expectTerminalFocused(page);
   } finally {
     try {
       await local?.dispose();

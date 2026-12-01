@@ -62,7 +62,7 @@ test("只有等你处理的窗格有回复条", () => {
   expect(paneAttention(entries, at("t9"))).toBeUndefined();
 });
 
-test("还有 N 个在等你：侧栏角标的数减去自己，静音、稍后提醒中和 helper 不算", () => {
+test("还有 N 个在等你：侧栏角标的数减去自己，计入需要处理的子 Agent，静音、稍后提醒中的不算", () => {
   const entries = [
     entry("t1", "attention", { since: 5 }),
     entry("t2", "attention"),
@@ -72,15 +72,16 @@ test("还有 N 个在等你：侧栏角标的数减去自己，静音、稍后�
     entry("t6", "active"),
     entry("t7", "attention", { coreId: "other" }),
   ];
-  // 角标：t1、t2、t7（t5 挂在进行中的 t6 下，不占「等你处理」行）。
+  // t5 的请求使父行进入需要处理，计的是 t5 这项请求。
   expect(waitingEntries(entries).map(({ reference }) => reference.address)).toEqual([
     "t1",
     "t2",
+    "t5",
     "t7",
   ]);
-  expect(paneAttention(entries, at("t1"))).toEqual({ since: 5, others: 2 });
+  expect(paneAttention(entries, at("t1"))).toEqual({ since: 5, others: 3 });
   // 自己是静音的：仍显示回复条，角标里本来就没有它。
-  expect(paneAttention(entries, at("t3"))).toEqual({ since: 0, others: 3 });
+  expect(paneAttention(entries, at("t3"))).toEqual({ since: 0, others: 4 });
   expect(paneAttention([entry("t1", "attention")], at("t1"))).toEqual({ since: 0, others: 0 });
 });
 

@@ -3,7 +3,7 @@
 # iOS · Inbox（IOSInbox）
 
 - 源码：[IOSInbox.dc.html](../IOSInbox.dc.html)
-- 源码哈希：`sha256:0ab3c3ac4849876c`
+- 源码哈希：`sha256:0d207b5a1e360285`
 - 页面标题：Sigo iOS Inbox
 - 分组：iOS
 - 预览尺寸：390 × 844
@@ -61,9 +61,10 @@ manifest 记录（`docs/design/manifest.json`）：
     - “打开”
 - 逐项 `{{groups}}` 为 `g`
   - section aria-label=“{{g.label}}”
-    - h2
+    - button aria-expanded=“{{g.expanded}}” type=“button”
       - “{{g.label}}”
       - “{{g.count}}”
+      - svg
     - 逐项 `{{g.items}}` 为 `a`
       - 若 `{{a.swiped}}`
         - button type=“button” “已读”
@@ -81,9 +82,6 @@ manifest 记录（`docs/design/manifest.json`）：
           - div role=“group” aria-label=“回复按键”
             - 逐项 `{{keys}}` 为 `k`
               - button aria-label=“{{k.label}}” type=“button” “{{k.t}}”
-- button type=“button”
-  - “已完成 4 · 空闲 24”
-  - svg
 - nav aria-label=“主导航”
   - a aria-current=“page”
     - svg
@@ -111,7 +109,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “未读”
 - “?”
 - “回复按键”
-- “已完成 4 · 空闲 24”
 - “主导航”
 - “2 个等你处理”
 - “2”
@@ -120,9 +117,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 脚本（默认数据与按状态切换的文案）
 
-- “，等你处理”
-- “，进行中”
 - “等你处理”
+- “已完成”
+- “空闲”
+- “进行中”
 - “H”
 - “SIGO-13 收尾”
 - “claude · sigo-13 · MacBook Pro”
@@ -132,17 +130,23 @@ manifest 记录（`docs/design/manifest.json`）：
 - “claude · sigo · MacBook Pro”
 - “12 分钟”
 - “读取 powermetrics 需要 sudo，要继续吗？”
-- “进行中”
+- “S”
+- “盘点终端快捷键”
+- “sigo · MacBook Pro”
+- “1 小时”
+- “已整理常用快捷键。”
 - “E”
 - “审查 MR 769”
 - “codex · edgex-web · MacBook Pro”
 - “6 分钟”
 - “正在看 src/auth/session.ts 的过期判断，已经发现 2 处可疑写法。”
-- “S”
 - “指标接口”
 - “claude · service-api · vps-tokyo”
 - “23 分钟”
 - “go test ./metrics/... 通过，正在给 /v1/metrics 补分页参数。”
+- “检查 GitHub Runner”
+- “sigla · MacBook Pro”
+- “等待下一项任务。”
 - “发送 1”
 - “发送 2”
 - “发送 3”

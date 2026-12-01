@@ -7,25 +7,31 @@ import { terminalReferenceSchema, type TerminalReference } from "./reference.ts"
 export const AGENT_STATES = ["idle", "working", "done", "blocked", "error"] as const;
 export type AgentState = (typeof AGENT_STATES)[number];
 
-/** Inbox 分组：等你处理、进行中、已完成、空闲，按此顺序展示。 */
-export const INBOX_GROUPS = ["attention", "active", "done", "idle"] as const;
+export const HERDR_SEEN_LABEL = "herdr.seen";
+
+/** Inbox 分组：等你处理、已完成、进行中、空闲，按此顺序展示。 */
+export const INBOX_GROUPS = ["attention", "done", "active", "idle"] as const;
 export type InboxGroup = (typeof INBOX_GROUPS)[number];
 
 /**
  * 状态到分组的唯一映射（领域模型第 0 节）：blocked、error 归等你处理，working 归进行中，
- * done 归已完成，idle 与已上报但状态被清空（null）的归空闲。各端只按分组渲染，不自行映射。
+ * 静止的 Agent 按当前轮次有无被看过区分已完成与空闲。没有共享标记时用本轮的上报状态。
  */
-export function inboxGroupOf(state: AgentState | null): InboxGroup {
+export function inboxGroupOf(
+  state: AgentState | null,
+  turn = 0,
+  seen: number | null = null,
+): InboxGroup {
   switch (state) {
     case "blocked":
     case "error":
       return "attention";
     case "working":
       return "active";
-    case "done":
-      return "done";
-    default:
+    case null:
       return "idle";
+    default:
+      return (seen === null ? state === "done" : turn > seen) ? "done" : "idle";
   }
 }
 
@@ -95,6 +101,8 @@ export interface InboxEntry {
   turn: number;
   /** 启动它的父终端（helper 归到父条目下）。 */
   parent: TerminalReference | null;
+  /** 没有占用共享布局中的窗格；只能作为另一个 Agent 的子条目展示。 */
+  detached?: true | undefined;
   /** 前台程序的当前目录。 */
   cwd: string | null;
   /** 只有 blocked 条目带可核对的请求身份；身份不全时为 null。 */
@@ -141,6 +149,7 @@ export const inboxEntrySchema: z.ZodType<InboxEntry> = z.object({
   since: z.number().int().nonnegative().nullable(),
   turn: z.number().int().nonnegative(),
   parent: terminalReferenceSchema.nullable(),
+  detached: z.literal(true).optional(),
   cwd: text.nullable(),
   request: inboxRequestSchema.nullable(),
   mark: inboxMarkSchema,
@@ -174,6 +183,11 @@ export function inboxEntryIdentity({
   since,
 }: InboxEntryIdentity): InboxEntryIdentity {
   return { reference, createdAt, turn, state, since };
+}
+
+/** 终端保持在前台时，同一轮只确认一次。 */
+export function viewedTurnKey({ reference, createdAt, turn }: InboxEntryIdentity): string {
+  return JSON.stringify([referenceKey(reference), createdAt, turn]);
 }
 
 /** 一次请求对应的条目身份（点开提醒核对为 current 时记已读用）。 */
@@ -252,6 +266,7 @@ export function compareInboxEntries(a: InboxEntry, b: InboxEntry): number {
   return (
     INBOX_GROUPS.indexOf(a.group) - INBOX_GROUPS.indexOf(b.group) ||
     (b.since ?? 0) - (a.since ?? 0) ||
+    (b.createdAt ?? 0) - (a.createdAt ?? 0) ||
     referenceKey(a.reference).localeCompare(referenceKey(b.reference))
   );
 }

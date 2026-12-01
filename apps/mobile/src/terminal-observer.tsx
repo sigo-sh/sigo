@@ -133,6 +133,7 @@ export function TerminalObserver({
   replyUnconfirmed,
   setReplyUnconfirmed,
   onAccessRequired,
+  onViewing,
   onRetry,
   reconnectToken = 0,
   onInbox,
@@ -155,6 +156,7 @@ export function TerminalObserver({
   setReplyUnconfirmed: (unconfirmed: boolean) => void;
   /** 环境不再接受本设备：带拒绝原因；没有原因（只有 401）时按「凭据未被接受」处理。 */
   onAccessRequired: (reason?: AccessRefusal) => void;
+  onViewing?: ((viewing: boolean) => void) | undefined;
   /** 用户点按「重连」；本组件保持挂载，不重置原生画面，只重新建立观察流。 */
   onRetry: () => void;
   /** 每次用户重连加一，触发观察流重连；不换 key，旧画面留在原生视图里。 */
@@ -212,6 +214,12 @@ export function TerminalObserver({
   const accessRequired = useEffectEvent(onAccessRequired);
   // 断线 / 失效后仍保留最后一帧：已打开的文字面板不强制收起，菜单也还能读取（SIGO-202 A6）。
   const readingText = screenText !== undefined;
+  const viewing = status === "observing" && !readingText;
+  const reportViewing = useEffectEvent((value: boolean) => onViewing?.(value));
+  useEffect(() => {
+    reportViewing(viewing);
+    return () => reportViewing(false);
+  }, [viewing]);
   const canRead = status === "observing" || lastFrameAt !== undefined;
   const controlling = status === "observing" && control?.writable;
   const colors = useThemeColors();

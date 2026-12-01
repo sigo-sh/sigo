@@ -3,7 +3,7 @@
 # 组件 · DeskShell 桌面外壳（DeskShell）
 
 - 源码：[DeskShell.dc.html](../DeskShell.dc.html)
-- 源码哈希：`sha256:84c9e1cb16929c6a`
+- 源码哈希：`sha256:e117dc84166cd958`
 - 页面标题：组件 · 桌面外壳
 - 分组：共享组件
 - 预览尺寸：1440 × 900
@@ -83,7 +83,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--danger`、`--elevation-lift`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-segment`、`--fill-selected`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`、`--tile-`、`--tile-1`
+`--accent`、`--danger`、`--elevation-lift`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-segment`、`--fill-selected`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-card-dim`、`--surface-ground`、`--tile-`、`--tile-1`
 
 ## 结构
 
@@ -105,11 +105,12 @@ manifest 记录（`docs/design/manifest.json`）：
     - 若 `{{inboxSec.open}}`
       - 逐项 `{{groups}}` 为 `g`
         - section
-          - 若 `{{g.showHead}}`
+          - button aria-expanded=“{{g.expanded}}” type=“button”
             - “{{g.label}}”
             - “{{g.count}}”
             - 若 `{{g.hasHint}}`
               - kbd “{{g.hint}}”
+            - svg
           - 逐项 `{{g.items}}` 为 `a`
             - a
               - 若 `{{a.isNeeds}}`
@@ -117,6 +118,8 @@ manifest 记录（`docs/design/manifest.json`）：
               - 若 `{{a.isWork}}`
                 - svg
               - 若 `{{a.isDone}}`
+                - svg
+              - 若 `{{a.isIdle}}`
                 - svg
               - “{{a.title}}”
               - “{{a.space}}”
@@ -127,8 +130,6 @@ manifest 记录（`docs/design/manifest.json`）：
               - a
                 - “{{h.title}}”
                 - “{{h.time}}”
-          - 若 `{{g.hasMore}}`
-            - button type=“button” “{{g.more}}”
     - button aria-expanded=“{{spacesSec.expanded}}” type=“button”
       - svg
       - “Spaces”
@@ -229,14 +230,16 @@ manifest 记录（`docs/design/manifest.json`）：
 - “把 Android 只读 / 接管 / 输入记为未验证项并推进 done？”
 - “电脑卡顿排查”
 - “读取 powermetrics 需要 sudo，要继续吗？”
+- “已完成”
+- “盘点终端快捷键”
 - “进行中”
 - “审查 MR 769”
 - “跑 e2e 回归”
 - “比对接口文档”
 - “pnpm dev:web”
 - “指标接口”
-- “已完成”
-- “已完成 4 · 空闲 24”
+- “空闲”
+- “检查 GitHub Runner”
 - “MacBook Pro”
 - “H”
 - “E”

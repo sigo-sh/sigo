@@ -8,13 +8,14 @@ import {
 } from "@sigo/notifications/contract";
 import { resolveAlert } from "@sigo/notifications/server";
 import {
+  inboxMarkRequestSchema,
   inboxPreviewRequestSchema,
   inboxReplyRequestSchema,
   requestIdentity,
   type ControlHolder,
   type InboxRequest,
 } from "@sigo/terminals/contract";
-import { previewRequest, readInbox, replyToRequest } from "@sigo/terminals/server";
+import { markAgentSeen, previewRequest, readInbox, replyToRequest } from "@sigo/terminals/server";
 
 import type {
   ApiOptions,
@@ -24,7 +25,7 @@ import type {
   OwnerHandler,
 } from "./api-context.ts";
 import { readJson, reject, send, writeResponse } from "./http-io.ts";
-import { applyInboxMark, streamInbox } from "./workbench.ts";
+import { streamInbox } from "./workbench.ts";
 
 // Inbox 与推送登记（ADR-0007、ADR-0014）。本机主人不带证明、以「这台电脑」答复；受信设备每次带设备证明，
 // 以设备身份答复，并记下提醒的投递与已读。推送登记只属于受信设备。
@@ -74,6 +75,41 @@ async function quickReply(
   } finally {
     unwatch();
   }
+}
+
+async function applyInboxMark(
+  response: ServerResponse,
+  { marks, coreSessions, environmentId, watchCore }: ApiOptions,
+  body: unknown,
+  active: () => boolean,
+): Promise<void> {
+  const parsed =
+    typeof body === "object" && body && "mark" in body
+      ? inboxMarkRequestSchema.safeParse(body.mark)
+      : undefined;
+  if (!parsed?.success || parsed.data.entry.reference.environmentId !== environmentId)
+    return reject(response, 400, "invalid_request");
+  const { action, entry } = parsed.data;
+  if (action === "read" && (entry.state === "done" || entry.state === "idle")) {
+    const controller = new AbortController();
+    const unwatch = watchCore(controller);
+    try {
+      await markAgentSeen(
+        coreSessions,
+        environmentId,
+        entry,
+        active,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(QUICK_REPLY_TIMEOUT_MS)]),
+      );
+    } catch {
+      return reject(response, 503, "core_unavailable");
+    } finally {
+      unwatch();
+    }
+  } else {
+    marks.mark(action, entry);
+  }
+  return send(response, 200, { marked: true });
 }
 
 // ---- 本机主人 ----
@@ -145,8 +181,8 @@ const deviceInboxList = deviceInbox("inbox", async ({ response, options }) => {
   return send(response, 200, projected.inbox);
 });
 
-const deviceMark = deviceInbox("inbox", async ({ response, options }, _device, body) =>
-  writeResponse(response, applyInboxMark(options.marks, body)),
+const deviceMark = deviceInbox("inbox", async ({ response, options, session }, _device, body) =>
+  applyInboxMark(response, options, body, () => options.access.hasSession(session)),
 );
 
 const deviceQuickReply = deviceInbox(
@@ -215,8 +251,8 @@ export const INBOX_ROUTES: Readonly<Record<string, ApiRoute>> = {
     device: deviceStream,
   },
   [INBOX_PATHS.mark]: {
-    owner: async ({ request, response, options }) =>
-      writeResponse(response, applyInboxMark(options.marks, await readJson(request))),
+    owner: async ({ request, response, options, caller }) =>
+      applyInboxMark(response, options, await readJson(request), caller.active),
     device: deviceMark,
   },
   [INBOX_PATHS.preview]: { owner: ownerQuickReply, device: deviceQuickReply },

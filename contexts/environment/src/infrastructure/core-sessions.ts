@@ -63,6 +63,8 @@ export type CoreMachineTarget = z.infer<typeof coreMachineSchema> & {
 /** 一个可达 core 的会话入口：目录快照、文档、只读观察和接管。 */
 export interface CoreSession {
   readonly coreId: string;
+  /** 本机 core 在握手里提供的名称，用于解析远端子 Agent 的父终端引用。 */
+  readonly coreName?: string | undefined;
   /** 展示名（本机 core 用 socket 文件名，`hc machine` 用目标名）。 */
   readonly name: string;
   /** 是本机 core 时为 undefined；是 `hc machine` 目标时带身份、连接状态和远程执行。 */
@@ -219,8 +221,8 @@ export class CoreSessions {
   async list(signal?: AbortSignal, options?: { finished?: boolean }): Promise<CoreSession[]> {
     const locals = await Promise.allSettled(
       [...new Set(await this.#paths())].map(async (path) => {
-        const { coreId, directory } = await readCoreDirectory(path, signal, options);
-        return { path, coreId, directory };
+        const { coreId, coreName, directory } = await readCoreDirectory(path, signal, options);
+        return { path, coreId, coreName, directory };
       }),
     );
     signal?.throwIfAborted();
@@ -230,7 +232,7 @@ export class CoreSessions {
     if (!reachable.length) throw new Error("No core is available.");
     const sessions: CoreSession[] = [];
     const seen = new Set<string>();
-    for (const { path, coreId, directory } of reachable) {
+    for (const { path, coreId, coreName, directory } of reachable) {
       if (seen.has(coreId)) continue;
       seen.add(coreId);
       const { terminals } = readCoreTargets(directory);
@@ -238,7 +240,7 @@ export class CoreSessions {
         ...(typeof directory === "object" && directory !== null ? directory : {}),
         terminals: terminals.filter(({ address }) => !address.includes("/")),
       };
-      sessions.push(localSession(path, coreId, localDirectory));
+      sessions.push(localSession(path, coreId, coreName, localDirectory));
     }
     type MachineCandidate = {
       order: number;
@@ -297,9 +299,15 @@ export class CoreSessions {
   }
 }
 
-function localSession(path: string, coreId: string, directory: unknown): CoreSession {
+function localSession(
+  path: string,
+  coreId: string,
+  coreName: string | null,
+  directory: unknown,
+): CoreSession {
   return {
     coreId,
+    ...(coreName && { coreName }),
     name: coreDisplayName(path),
     directory,
     documents: (signal: AbortSignal) => ({

@@ -1,4 +1,5 @@
 import { CoreIdentityChangedError } from "@sigo/environment/server";
+import { HERDR_SEEN_LABEL } from "@sigo/terminals/contract";
 
 import {
   layoutIds,
@@ -449,6 +450,7 @@ export async function createTerminal(
       // Herdr App / rodeo 认得这两个共享标签：按 herdr.tab 放进对应标签，缺省时在该 Space 新建标签。
       [HERDR_SPACE_LABEL]: targetSpaceId,
       [HERDR_TAB_LABEL]: targetTabId,
+      [HERDR_SEEN_LABEL]: "0",
       ...(intent.name && { [TERMINAL_NAME_LABEL]: intent.name }),
     },
   });

@@ -112,20 +112,6 @@ export function DesktopAppearance() {
               ))}
             </SegmentedToggleGroup>
           </SettingsRow>
-          <SettingsRow label="侧栏里已完成的任务" description="折叠时只留一行计数，点开再看">
-            <SegmentedToggleGroup
-              type="single"
-              segmentSize="sm"
-              aria-label="已完成的任务"
-              value={appearance.doneFolded ? "folded" : "expanded"}
-              onValueChange={(value) => {
-                if (value) saveAppearance({ doneFolded: value === "folded" });
-              }}
-            >
-              <SegmentedToggleGroupItem value="folded">折叠</SegmentedToggleGroupItem>
-              <SegmentedToggleGroupItem value="expanded">展开</SegmentedToggleGroupItem>
-            </SegmentedToggleGroup>
-          </SettingsRow>
         </SettingsGroup>
       </Section>
     </>
