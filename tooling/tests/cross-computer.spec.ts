@@ -7,7 +7,6 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
-import { installApiProbe } from "./api-probe.ts";
 import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
 import { cleanUp, layoutRpc, readProbe } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
@@ -22,6 +21,7 @@ import {
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { installScreenTakeGate } from "./screen-take-gate.ts";
 import { captureWorkbench, classifyWorkbench } from "./space-switch-frames.ts";
 import { referenceFrame, watchSwitch } from "./space-switch-timing.ts";
 
@@ -1226,7 +1226,7 @@ test.describe("桌面汇总账号下的电脑", () => {
       async ({ page }) => {
         test.skip(!hc, "需要隔离 core");
         test.setTimeout(90_000);
-        const api = await installApiProbe(page, { relayResponses: true });
+        const take = await installScreenTakeGate(page);
         const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
         await page.addInitScript(watchSwitch);
         await coldScene(page);
@@ -1237,11 +1237,10 @@ test.describe("桌面汇总账号下的电脑", () => {
           .getByRole("region", { name: "标签栏" })
           .locator('[data-slot="space-breadcrumb"]');
         await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
-        await api.holdRelayResponse({ path: "/api/terminal/control" });
-        await api.holdRelayResponse({ path: "/api/terminal/control" });
+        await take.hold();
         await row("beta-agent").click();
         await expect(title).toContainText("beta");
-        await expect.poll(api.heldRelayResponses).toBe(2);
+        await expect.poll(take.held).toBeGreaterThan(0);
         await page.keyboard.press("q");
         const targetKeys = async () => (await readProbe(join(remote.root, "scene.sock"))).keys;
         expect(await targetKeys()).toBe("");
@@ -1258,7 +1257,7 @@ test.describe("桌面汇总账号下的电脑", () => {
         if (cancel) {
           await spaceRow(page.locator('[data-slot="sidebar-spaces"]'), "beta").click();
           await page.evaluate(() => Reflect.get(window, "releaseHotReceipt")());
-          await api.releaseRelayResponses();
+          await take.release();
           await expect(title).toContainText("beta");
           await expect(frozen).toHaveCount(0, { timeout: 15_000 });
           await expect(page).toHaveURL(/space=sp-beta/);
@@ -1269,7 +1268,7 @@ test.describe("桌面汇总账号下的电脑", () => {
           return;
         }
         await page.evaluate(() => Reflect.get(window, "releaseHotReceipt")());
-        await api.releaseRelayResponses();
+        await take.release();
         await expect(title).toContainText("alpha");
         await expect(page.getByRole("textbox", { name: "终端输入" }).last()).toBeFocused();
         await page.keyboard.press("a");
@@ -1284,7 +1283,7 @@ test.describe("桌面汇总账号下的电脑", () => {
   test("跨槽目标首发后中继断线，原场景恢复焦点并丢弃目标排队的首键", async ({ page }) => {
     test.skip(!hc, "需要隔离 core");
     test.setTimeout(90_000);
-    const api = await installApiProbe(page, { relayResponses: true });
+    const take = await installScreenTakeGate(page);
     const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
     await coldScene(page);
     await openBrowser(page, localRoot, local.socket, service.origin);
@@ -1296,17 +1295,16 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect.poll(() => keys(localRoot)).toBe("73");
     const url = page.url();
     const length = await page.evaluate(() => history.length);
-    await api.holdRelayResponse({ path: "/api/terminal/control" });
-    await api.holdRelayResponse({ path: "/api/terminal/control" });
+    await take.hold();
     await target.click();
-    await expect.poll(api.heldRelayResponses).toBe(2);
+    await expect.poll(take.held).toBeGreaterThan(0);
     await page.keyboard.press("q");
     expect(await keys(remote.root)).toBe("");
     await companion?.stop();
     await expect(page.getByRole("alert").filter({ hasText: "重试" })).toBeVisible({
       timeout: 20_000,
     });
-    await api.releaseRelayResponses();
+    await take.release();
     await expect(page.getByRole("region", { name: "标签栏" })).toContainText("alpha");
     await expect(source).toBeFocused();
     await expect(page).toHaveURL(url);

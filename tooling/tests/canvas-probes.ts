@@ -1,5 +1,24 @@
 import type { Locator, Page } from "@playwright/test";
 
+/** 区分工作台尚未挂载和已挂载的生产构建缺少画面埋点。 */
+export async function requireScreenText(page: Page) {
+  const host = await page.waitForFunction(
+    () => {
+      const value: unknown = Reflect.get(window, "sigoTerminalHost");
+      if (!value || typeof value !== "object") return null;
+      return { screenText: typeof Reflect.get(value, "screenText") === "function" };
+    },
+    undefined,
+    { timeout: 10_000 },
+  );
+  try {
+    if (!(await host.jsonValue())?.screenText)
+      throw new Error("此验收需要 screenText 画面埋点，请先运行 pnpm build:test。");
+  } finally {
+    await host.dispose();
+  }
+}
+
 // 性能用例的轻量画布钩子：每次调用 O(1) 或 O(列数)，不像 captureScreen 逐格维护整屏，
 // 免得钩子本身把切换和回显耗时放大。
 

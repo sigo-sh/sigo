@@ -46,7 +46,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm build
+      - run: pnpm build:test
       - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web
   desktop:
     # 桌面 spec 默认跳过（需要 SIGO_TEST_DESKTOP=1 和图形会话），这里用 xvfb 补上，防止桌面断言在 main 上过期。

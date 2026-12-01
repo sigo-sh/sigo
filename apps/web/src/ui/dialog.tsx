@@ -161,7 +161,10 @@ const DialogContent = React.forwardRef<
   const scope = portalScopeId(portalContainer ?? defaultPortalContainer);
   const stackKey = `${scope}|${instanceId}`;
   const stack = useModalStack().filter((id) => id.startsWith(`${scope}|`));
+  const [contentNode, setContentNode] = React.useState<HTMLDivElement | null>(null);
+
   function setContentRef(node: HTMLDivElement | null) {
+    setContentNode(node);
     if (typeof ref === "function") {
       ref(node);
     } else if (ref) {
@@ -169,9 +172,10 @@ const DialogContent = React.forwardRef<
     }
   }
 
-  // Content 只在 Presence 渲染期间挂载；用挂载生命周期登记弹窗栈，避免额外的
-  // `mounted` state 与 ref 回调耦合。
-  React.useEffect(() => modalStackStore.register(stackKey), [stackKey]);
+  // 外层封装在弹窗关闭时也可能挂载。跟随 Radix 内容节点入栈，等退场卸载后再出栈。
+  React.useLayoutEffect(() => {
+    if (contentNode) return modalStackStore.register(stackKey);
+  }, [contentNode, stackKey]);
 
   const isTopmost = stack[stack.length - 1] === stackKey;
   // 栈顶弹窗坐 `--z-modal`，被压住的下一层退 10；遮罩再退 1。值是 CSS 变量，故用 calc。

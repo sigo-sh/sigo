@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import {
   MAX_TERMINAL_SEARCH_QUERY,
+  screenControlVersionSchema,
+  type ScreenControlVersion,
   TERMINAL_HISTORY_PAGE_MAX,
   terminalKeyEventSchema,
   terminalMouseEventSchema,
@@ -35,8 +37,19 @@ export class RemoteRecordError extends Error {
 }
 
 /** 编一条记录。 */
+export const SCREEN_PROTOCOL_VERSION = 2;
+/** 一个屏幕订阅中尚未收到结果的输入上限，覆盖快速输入的按下和松开。 */
+export const MAX_SCREEN_PENDING_INPUT = 256;
+export const screenGreetingSchema: z.ZodObject<{
+  kind: z.ZodLiteral<"screen-hello">;
+  version: z.ZodLiteral<2>;
+}> = z.object({
+  kind: z.literal("screen-hello"),
+  version: z.literal(SCREEN_PROTOCOL_VERSION),
+});
+
 export function encodeRemoteRecord(
-  message: TerminalHostGreeting | TerminalHostMessage,
+  message: TerminalHostGreeting | TerminalHostMessage | z.infer<typeof screenGreetingSchema>,
 ): Uint8Array<ArrayBuffer> {
   if (message.kind === "frame") {
     const id = encoder.encode(message.id);
@@ -130,7 +143,8 @@ export const MAX_REMOTE_INPUT_CHUNK = 2048;
  * 输入权时才交给 Host（Companion 核对），否则输入报 unsent、接管报 unavailable。`input.data` 是 base64，
  * 长输入拆段：同一 `seq` 的前几段带 `more: true`，最后一段到了才写。
  */
-export type RemoteHostRequest =
+export type RemoteHostRequest = RemoteHostCommand & { readonly requestId?: number | undefined };
+type RemoteHostCommand =
   | {
       readonly kind: "subscribe";
       readonly id: string;
@@ -150,13 +164,20 @@ export type RemoteHostRequest =
       readonly first: number;
       readonly count: number;
     }
-  | { readonly kind: "take"; readonly id: string; readonly cols: number; readonly rows: number }
+  | {
+      readonly kind: "take";
+      readonly id: string;
+      readonly cols: number;
+      readonly rows: number;
+      readonly screen?: ScreenControlVersion | undefined;
+    }
   | {
       readonly kind: "input";
       readonly id: string;
       readonly seq: number;
       readonly data: string;
       readonly more?: boolean | undefined;
+      readonly part?: number | undefined;
     }
   | { readonly kind: "resize"; readonly id: string; readonly cols: number; readonly rows: number }
   | { readonly kind: "focus"; readonly id: string; readonly focused: boolean }
@@ -183,72 +204,82 @@ export type RemoteHostRequest =
   | { readonly kind: "search"; readonly id: string; readonly seq: number; readonly query: string }
   | { readonly kind: "cell"; readonly id: string; readonly width: number; readonly height: number };
 
-export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("subscribe"),
-    id: subscriptionId,
-    coreId: referencePart,
-    address: referencePart,
-    paced: z.boolean().optional(),
-    history: z.boolean().optional(),
-    extras: z.boolean().optional(),
-  }),
-  z.object({ kind: z.literal("unsubscribe"), id: subscriptionId }),
-  z.object({
-    kind: z.literal("ready"),
-    id: subscriptionId,
-    received: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
-  }),
-  z.object({ kind: z.literal("pause"), id: subscriptionId }),
-  z.object({ kind: z.literal("resume"), id: subscriptionId }),
-  z.object({
-    kind: z.literal("history"),
-    id: subscriptionId,
-    first: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-    count: z.number().int().positive().max(TERMINAL_HISTORY_PAGE_MAX),
-  }),
-  z.object({ kind: z.literal("take"), id: subscriptionId, cols: gridPart, rows: gridPart }),
-  z.object({
-    kind: z.literal("input"),
-    id: subscriptionId,
-    seq: inputSeq,
-    data: z.base64().max(Math.ceil(MAX_REMOTE_INPUT_CHUNK / 3) * 4),
-    more: z.boolean().optional(),
-  }),
-  z.object({ kind: z.literal("resize"), id: subscriptionId, cols: gridPart, rows: gridPart }),
-  z.object({ kind: z.literal("focus"), id: subscriptionId, focused: z.boolean() }),
-  z.object({ kind: z.literal("release"), id: subscriptionId }),
-  z.object({
-    kind: z.literal("key"),
-    id: subscriptionId,
-    seq: inputSeq,
-    event: terminalKeyEventSchema,
-  }),
-  z.object({
-    kind: z.literal("mouse"),
-    id: subscriptionId,
-    seq: inputSeq,
-    event: terminalMouseEventSchema,
-  }),
-  z.object({
-    kind: z.literal("select"),
-    id: subscriptionId,
-    seq: inputSeq,
-    event: terminalSelectEventSchema,
-  }),
-  z.object({
-    kind: z.literal("search"),
-    id: subscriptionId,
-    seq: inputSeq,
-    query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
-  }),
-  z.object({
-    kind: z.literal("cell"),
-    id: subscriptionId,
-    width: z.number().int().min(1).max(1024),
-    height: z.number().int().min(1).max(1024),
-  }),
-]);
+export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.intersection(
+  z.object({ requestId: z.int().positive().optional() }),
+  z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("subscribe"),
+      id: subscriptionId,
+      coreId: referencePart,
+      address: referencePart,
+      paced: z.boolean().optional(),
+      history: z.boolean().optional(),
+      extras: z.boolean().optional(),
+    }),
+    z.object({ kind: z.literal("unsubscribe"), id: subscriptionId }),
+    z.object({
+      kind: z.literal("ready"),
+      id: subscriptionId,
+      received: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+    }),
+    z.object({ kind: z.literal("pause"), id: subscriptionId }),
+    z.object({ kind: z.literal("resume"), id: subscriptionId }),
+    z.object({
+      kind: z.literal("history"),
+      id: subscriptionId,
+      first: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+      count: z.number().int().positive().max(TERMINAL_HISTORY_PAGE_MAX),
+    }),
+    z.object({
+      kind: z.literal("take"),
+      id: subscriptionId,
+      cols: gridPart,
+      rows: gridPart,
+      screen: screenControlVersionSchema.optional(),
+    }),
+    z.object({
+      kind: z.literal("input"),
+      id: subscriptionId,
+      seq: inputSeq,
+      data: z.base64().max(Math.ceil(MAX_REMOTE_INPUT_CHUNK / 3) * 4),
+      more: z.boolean().optional(),
+      part: z.int().nonnegative().optional(),
+    }),
+    z.object({ kind: z.literal("resize"), id: subscriptionId, cols: gridPart, rows: gridPart }),
+    z.object({ kind: z.literal("focus"), id: subscriptionId, focused: z.boolean() }),
+    z.object({ kind: z.literal("release"), id: subscriptionId }),
+    z.object({
+      kind: z.literal("key"),
+      id: subscriptionId,
+      seq: inputSeq,
+      event: terminalKeyEventSchema,
+    }),
+    z.object({
+      kind: z.literal("mouse"),
+      id: subscriptionId,
+      seq: inputSeq,
+      event: terminalMouseEventSchema,
+    }),
+    z.object({
+      kind: z.literal("select"),
+      id: subscriptionId,
+      seq: inputSeq,
+      event: terminalSelectEventSchema,
+    }),
+    z.object({
+      kind: z.literal("search"),
+      id: subscriptionId,
+      seq: inputSeq,
+      query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
+    }),
+    z.object({
+      kind: z.literal("cell"),
+      id: subscriptionId,
+      width: z.number().int().min(1).max(1024),
+      height: z.number().int().min(1).max(1024),
+    }),
+  ]),
+);
 
 /** 一次上行最多的请求数：请求体受工作台 4 KiB 上限约束。 */
 export const MAX_REMOTE_REQUESTS = 16;
@@ -265,6 +296,10 @@ export const remoteScreenUpdateSchema: z.ZodType<RemoteScreenUpdate> = z.object(
 });
 
 /** `/api/terminal/screen` 的请求体（另带受信设备的持钥证明）：通道 id 由远端生成。 */
-export const remoteScreenOpenSchema: z.ZodType<{ readonly channel: string }> = z.object({
+export const remoteScreenOpenSchema: z.ZodType<{
+  readonly channel: string;
+  readonly version?: number | undefined;
+}> = z.object({
   channel: z.uuid(),
+  version: z.int().optional(),
 });

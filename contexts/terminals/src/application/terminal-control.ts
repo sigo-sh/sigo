@@ -30,6 +30,7 @@ interface Observer {
 }
 
 interface ControlLease {
+  onHide?: () => void;
   streamId: string;
   holder: ControlHolder;
   receipt: string;
@@ -195,6 +196,7 @@ export class TerminalControl {
       if (lease.active) {
         // 保留 core 的活跃连接以维持 PTY 尺寸，隐藏窗格的旧输入回执立即失效。
         lease.suspended = true;
+        lease.onHide?.();
         group.generation = randomUUID();
         this.#publish(group);
       } else this.#release(group, lease);
@@ -231,26 +233,13 @@ export class TerminalControl {
       this.#publish(group);
       return { generation: group.generation, receipt: previous.receipt };
     }
+    if (delegated) return this.#delegate(group, reference.streamId, holder);
     const lease: ControlLease = {
       streamId: reference.streamId,
       holder,
       receipt: randomUUID(),
       controller: new AbortController(),
     };
-    if (delegated) {
-      // 委托接管不跨异步边界：执行端（终端 Host）此刻已经在写，代次推进与「本机持有」一次发布，
-      // 中间不出现「无人操作」（委托方会把它当作被收回而放开）。
-      const active = delegatedViewer(lease.controller.signal);
-      lease.active = active;
-      group.generation = randomUUID();
-      group.lease = lease;
-      previous?.controller.abort();
-      this.#replied.delete(group.key);
-      void active.closed.then(() => this.#release(group, lease));
-      this.#record(group.key, { holder, at: Date.now(), input: null });
-      this.#publish(group);
-      return { generation: group.generation, receipt: lease.receipt };
-    }
     // 先推进代次，再跨异步边界建立 active 流。旧流此刻起无法写入。
     group.generation = randomUUID();
     group.lease = lease;
@@ -275,6 +264,65 @@ export class TerminalControl {
       this.#release(group, lease);
       return "unavailable";
     }
+  }
+
+  /** 屏幕隧道的观察流、终端及可见代次都必须匹配。 */
+  takeOnScreen(
+    session: string,
+    target: TerminalTarget,
+    version: ControlVersion & { visibilityRevision: number },
+    holder: ControlHolder,
+    onClose: () => void,
+    onHide: () => void,
+  ): ControlReceipt | "conflict" {
+    const observer = this.#authorizedObserver(session, version);
+    if (
+      !observer ||
+      observer.visibilityRevision !== version.visibilityRevision ||
+      observer.group.key !== targetKey(target) ||
+      (observer.group.lease && !observer.group.lease.active)
+    )
+      return "conflict";
+    return this.#delegate(observer.group, version.streamId, holder, { onClose, onHide });
+  }
+
+  screenLease(session: string, version: ControlVersion & ControlReceipt): boolean {
+    return this.#heldLease(session, version) !== undefined;
+  }
+
+  releaseScreenLease(session: string, streamId: string, receipt: string): void {
+    const observer = this.#observers.get(streamId);
+    const lease = observer?.group.lease;
+    if (observer?.session === session && lease?.streamId === streamId && lease.receipt === receipt)
+      this.#release(observer.group, lease);
+  }
+
+  #delegate(
+    group: TerminalObservers,
+    streamId: string,
+    holder: ControlHolder,
+    screen?: { onClose: () => void; onHide: () => void },
+  ): ControlReceipt {
+    const previous = group.lease;
+    const controller = new AbortController();
+    const active = delegatedViewer(controller.signal);
+    const lease: ControlLease = {
+      streamId,
+      holder,
+      receipt: randomUUID(),
+      controller,
+      active,
+      ...(screen && { onHide: screen.onHide }),
+    };
+    if (screen) controller.signal.addEventListener("abort", screen.onClose, { once: true });
+    group.generation = randomUUID();
+    group.lease = lease;
+    previous?.controller.abort();
+    this.#replied.delete(group.key);
+    void active.closed.then(() => this.#release(group, lease));
+    this.#record(group.key, { holder, at: Date.now(), input: null });
+    this.#publish(group);
+    return { generation: group.generation, receipt: lease.receipt };
   }
 
   write(

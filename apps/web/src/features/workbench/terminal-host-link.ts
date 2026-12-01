@@ -113,7 +113,7 @@ export function observeHostLink(
         viewer.host?.onHostControl(state);
         if (state === "unavailable") ports.setError("没能取得输入权，请重试。");
       },
-      written: (seq, at) => viewer.host?.onWritten(seq, at),
+      written: (seq, at, requestId) => viewer.host?.onWritten(seq, at, requestId),
       images() {
         if (signal.aborted) return;
         const images = mirror.images();
@@ -134,7 +134,9 @@ export function observeHostLink(
         if (allowed !== undefined)
           void navigator.clipboard?.writeText(allowed).catch(() => undefined);
       },
-      unsent: (seq) => viewer.host?.onUnsent(seq),
+      unsent: (seq, requestId) => viewer.host?.onUnsent(seq, requestId),
+      unknown: (seq, requestId) => viewer.host?.onUnknown(seq, requestId),
+      screenTake: (requestId, result) => viewer.host?.onScreenTake(requestId, result),
       frame(frame, _bytes, buffer) {
         if (signal.aborted) return;
         // 同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
@@ -177,6 +179,7 @@ export function observeHostLink(
       },
       end(reason) {
         if (signal.aborted) return;
+        if (viewer.client.target.via === "relay") viewer.host?.onDisconnect();
         if (!viewer.visible) ports.expireHidden();
         if (reason === "unavailable") return ports.setStatus("unavailable");
         ports.setStatus(reason === "closed" ? "closed" : "error");
@@ -200,10 +203,18 @@ export function observeHostLink(
     {
       accepted: (value) => flow.report(viewer, "accepted", value),
       unsent: (value) => flow.report(viewer, "unsent", value),
+      unknown: (value) => flow.report(viewer, "unknown", value),
     },
     echo,
   );
-  signal.addEventListener("abort", () => echo.dispose(), { once: true });
+  signal.addEventListener(
+    "abort",
+    () => {
+      if (viewer.client.target.via === "relay") viewer.host?.onDisconnect();
+      echo.dispose();
+    },
+    { once: true },
+  );
   if (!viewer.visible && !viewer.preparing) subscription.pause();
   signal.addEventListener("abort", subscription, { once: true });
   return () => renderer.dispose();

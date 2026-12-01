@@ -5,13 +5,21 @@ import {
   terminalHostGreetingSchema,
   terminalHostMessageSchema,
   type TerminalHostGreeting,
+  type ScreenControlVersion,
+  type ScreenTakeResult,
   type TerminalHostMessage,
   type TerminalHostRequest,
 } from "./contract.ts";
 import type { LoadedTerminalHost } from "./native.ts";
 import { serveTerminalHostPort, type ServeOptions, type TerminalHostPort } from "./port.ts";
 import { RemotePacer, type RemotePacerStats } from "./remote-pacer.ts";
-import { encodeRemoteRecord, remoteHostRequestSchema, type RemoteHostRequest } from "./remote.ts";
+import {
+  encodeRemoteRecord,
+  MAX_SCREEN_PENDING_INPUT,
+  remoteHostRequestSchema,
+  SCREEN_PROTOCOL_VERSION,
+  type RemoteHostRequest,
+} from "./remote.ts";
 
 // Companion 内嵌的 Host 对远端（经中继的设备、本机浏览器）提供的通道（SIGO-189）：同一套端口协议
 // （serveTerminalHostPort），只是端口换成「压缩下行流 + 成批上行请求」，并由 RemotePacer 替远端决定
@@ -36,6 +44,30 @@ export interface RemoteServeOptions extends ServeOptions {
   authorizeInput?: (terminal: { readonly coreId: string; readonly address: string }) => boolean;
   /** 接管等租约的上限（毫秒），默认 10 秒（与隧道握手超时相同）。 */
   leaseWaitMs?: number;
+  screenControl?: (
+    target: { coreId: string; address: string },
+    version: ScreenControlVersion,
+    onClose: () => void,
+    onHide: () => void,
+  ) => ScreenArbitration;
+}
+
+type ScreenArbitration =
+  | { result: Extract<ScreenTakeResult, { status: 200 }>; valid(): boolean; release(): void }
+  | { result: Exclude<ScreenTakeResult, { status: 200 }> };
+
+interface ScreenAttempt {
+  requestId: number;
+  active: boolean;
+  lease?: { valid(): boolean; release(): void };
+}
+
+interface ScreenSubscription {
+  attempt?: ScreenAttempt;
+  seq: number;
+  part: number;
+  paused: boolean;
+  pending: Map<number, number>;
 }
 
 function decodeBase64(value: string): Uint8Array {
@@ -54,9 +86,12 @@ export function serveRemoteTerminalHost(
   {
     authorizeInput = () => false,
     leaseWaitMs = LEASE_WAIT_MS,
+    screenControl,
     ...options
   }: RemoteServeOptions = {},
 ): RemoteTerminalHost {
+  const screens = new Map<string, ScreenSubscription>();
+  const seenScreenIds = new Set<string>();
   const targets = new Map<string, { coreId: string; address: string }>();
   /** 拆段输入：每个订阅最多一段在拼（新序号到了丢掉旧的）。 */
   const partial = new Map<string, { seq: number; chunks: Uint8Array[]; bytes: number }>();
@@ -116,9 +151,30 @@ export function serveRemoteTerminalHost(
             return greeting.success ? greeting.data : undefined;
           })();
       if (!outgoing) return;
+      if (outgoing.kind === "control") {
+        const attempt = screens.get(outgoing.id)?.attempt;
+        if (attempt) {
+          attempt.active = outgoing.state === "active";
+          if (!attempt.active) attempt.lease?.release();
+        }
+      }
+      if (
+        outgoing.kind === "written" ||
+        outgoing.kind === "unsent" ||
+        outgoing.kind === "unknown"
+      ) {
+        const pending = screens.get(outgoing.id)?.pending;
+        if (pending) {
+          const requestId = pending.get(outgoing.seq);
+          if (requestId === undefined) return;
+          pending.delete(outgoing.seq);
+          return write(encodeRemoteRecord({ ...outgoing, requestId }));
+        }
+      }
       if (outgoing.kind === "frame") emitted.add(outgoing.id);
       else if (outgoing.kind === "end") {
         pacer.close(outgoing.id);
+        clearScreen(outgoing.id);
         targets.delete(outgoing.id);
         partial.delete(outgoing.id);
         unpark(outgoing.id);
@@ -135,6 +191,7 @@ export function serveRemoteTerminalHost(
   function close() {
     if (closed) return;
     // 删除当前键不影响 Map 的迭代。
+    for (const id of screens.keys()) clearScreen(id);
     for (const id of parked.keys()) unpark(id);
     for (const listener of listeners.close) listener();
     closed = true;
@@ -155,6 +212,8 @@ export function serveRemoteTerminalHost(
     },
     new ByteLengthQueuingStrategy({ highWaterMark: BODY_HIGH_WATER_BYTES }),
   );
+  if (screenControl)
+    write(encodeRemoteRecord({ kind: "screen-hello", version: SCREEN_PROTOCOL_VERSION }));
   serveTerminalHostPort(port, host, options);
 
   const mayWrite = (id: string) => {
@@ -173,7 +232,12 @@ export function serveRemoteTerminalHost(
     current.bytes += piece.length;
     if (current.bytes > MAX_TERMINAL_HOST_INPUT_BYTES) {
       partial.delete(message.id);
-      refuse({ kind: "unsent", id: message.id, seq: message.seq });
+      refuse({
+        kind: "unsent",
+        id: message.id,
+        seq: message.seq,
+        ...(message.requestId !== undefined && { requestId: message.requestId }),
+      });
       return undefined;
     }
     if (message.more) {
@@ -289,6 +353,121 @@ export function serveRemoteTerminalHost(
     if (refusal) refuse(refusal);
   }
 
+  function clearPartial(id: string, state: ScreenSubscription) {
+    const piece = partial.get(id);
+    if (piece) {
+      partial.delete(id);
+      const requestId = state.pending.get(piece.seq);
+      state.pending.delete(piece.seq);
+      refuse({ kind: "unsent", id, seq: piece.seq, ...(requestId !== undefined && { requestId }) });
+    }
+  }
+
+  function clearScreen(id: string) {
+    const state = screens.get(id);
+    if (!state) return;
+    clearPartial(id, state);
+    state.attempt?.lease?.release();
+    screens.delete(id);
+  }
+
+  function screenWrite(
+    message: Extract<
+      RemoteHostRequest,
+      { kind: "take" | "release" | "resize" | "focus" | "input" | "key" | "mouse" }
+    >,
+  ) {
+    const { id, requestId } = message;
+    const state = screens.get(id);
+    const target = targets.get(id);
+    if (!screenControl || !state || !target || requestId === undefined) return;
+    if (message.kind === "take") {
+      if (!message.screen || requestId <= (state.attempt?.requestId ?? 0)) return;
+      const previous = state.attempt;
+      const attempt: ScreenAttempt = { requestId, active: previous?.active ?? false };
+      const closeActive = () => {
+        if (state.attempt !== attempt) return;
+        clearPartial(id, state);
+        delete attempt.lease;
+        attempt.active = false;
+        toHost({ kind: "release", id });
+      };
+      const hide = () => {
+        if (state.attempt !== attempt) return;
+        clearPartial(id, state);
+        if (!attempt.active) toHost({ kind: "release", id });
+      };
+      clearPartial(id, state);
+      // 同订阅续租沿用已有 active 通道。旧租约的关闭回调只属于旧请求。
+      state.attempt = attempt;
+      const answer = state.paused
+        ? ({ result: { status: 409, error: "control_changed" } } as const)
+        : screenControl(target, message.screen, closeActive, hide);
+      if (!("valid" in answer) && previous?.lease) {
+        previous.lease.release();
+        attempt.active = false;
+        toHost({ kind: "release", id });
+      }
+      refuse({ kind: "screen-take", id, requestId, result: answer.result });
+      if ("valid" in answer) {
+        attempt.lease = answer;
+        writeToHost({ kind: "take", id, cols: message.cols, rows: message.rows });
+      }
+      return;
+    }
+    const attempt = state.attempt;
+    const lease = attempt?.requestId === requestId ? attempt.lease : undefined;
+    if (message.kind === "release") {
+      lease?.release();
+      return;
+    }
+    if (message.kind === "resize" || message.kind === "focus") {
+      if (!state.paused && lease?.valid()) writeToHost(message);
+      return;
+    }
+    const { seq } = message;
+    const part = message.kind === "input" ? message.part : 0;
+    if (part === undefined || seq < state.seq) return;
+    if (
+      seq === state.seq &&
+      (!partial.has(id) || part < state.part || state.pending.get(seq) !== requestId)
+    )
+      return;
+    if (seq > state.seq) {
+      clearPartial(id, state);
+      state.seq = seq;
+      state.part = 0;
+    }
+    if (
+      state.paused ||
+      !lease?.valid() ||
+      part !== state.part ||
+      (!state.pending.has(seq) && state.pending.size >= MAX_SCREEN_PENDING_INPUT)
+    ) {
+      if (partial.has(id)) clearPartial(id, state);
+      else refuse({ kind: "unsent", id, seq, requestId });
+      return;
+    }
+    state.pending.set(seq, requestId);
+    if (message.kind === "input") {
+      if (message.more && !message.data) {
+        if (partial.has(id)) clearPartial(id, state);
+        else {
+          state.pending.delete(seq);
+          refuse({ kind: "unsent", id, seq, requestId });
+        }
+        return;
+      }
+      const data = assemble(message);
+      if (!data) {
+        if (partial.has(id)) state.part++;
+        else state.pending.delete(seq);
+        return;
+      }
+      writeToHost({ kind: "input", id, seq, data });
+    } else writeToHost(message);
+  }
+
   return {
     body,
     deliver(messages) {
@@ -299,6 +478,21 @@ export function serveRemoteTerminalHost(
         const message = parsed.data;
         switch (message.kind) {
           case "subscribe":
+            if (targets.has(message.id)) break;
+            if (screenControl) {
+              if (seenScreenIds.has(message.id)) break;
+              if (screens.size >= 64 || seenScreenIds.size >= 4096) {
+                refuse({ kind: "end", id: message.id, reason: "unavailable" });
+                break;
+              }
+              seenScreenIds.add(message.id);
+              screens.set(message.id, {
+                seq: -1,
+                part: 0,
+                paused: false,
+                pending: new Map(),
+              });
+            }
             pacer.open(message.id);
             targets.set(message.id, { coreId: message.coreId, address: message.address });
             toHost({ ...message, paced: true });
@@ -308,11 +502,21 @@ export function serveRemoteTerminalHost(
             if (message.received !== undefined) pacer.ack(message.received);
             break;
           case "unsubscribe":
+            clearScreen(message.id);
+            targets.delete(message.id);
             pacer.close(message.id);
             toHost(message);
             break;
           case "pause":
-          case "resume":
+          case "resume": {
+            const state = screens.get(message.id);
+            if (state) {
+              state.paused = message.kind === "pause";
+              if (state.paused) clearPartial(message.id, state);
+            }
+            toHost(message);
+            break;
+          }
           case "history":
           // SIGO-192：选区与搜索只读 Host 那份 VT，不核对输入权。
           case "select":
@@ -322,7 +526,8 @@ export function serveRemoteTerminalHost(
             toHost(message);
             break;
           default:
-            writeRequest(message);
+            if (screenControl) screenWrite(message);
+            else writeRequest(message);
         }
       }
     },

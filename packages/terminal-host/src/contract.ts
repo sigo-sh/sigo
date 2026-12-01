@@ -215,6 +215,28 @@ export const terminalMouseEventSchema: z.ZodType<TerminalMouseEvent> = z.object(
  * SIGO-193 追加：`subscribe.extras` 要附加内容（帧尾链接区段、kitty 图片的放置 / 图片帧、OSC 52 剪贴板帧，Host 并把
  * kitty 图片应答经接管通道交给 core）；`cell` 报本窗格格子的设备像素（kitty 图片按它换算，接管时经 FACTS 告诉 core）。
  */
+export const screenControlVersionSchema: z.ZodObject<{
+  streamId: z.ZodUUID;
+  generation: z.ZodUUID;
+  visibilityRevision: z.ZodNumber;
+}> = z.object({
+  streamId: z.uuid(),
+  generation: z.uuid(),
+  visibilityRevision: z.int().nonnegative(),
+});
+export type ScreenControlVersion = z.infer<typeof screenControlVersionSchema>;
+
+export type ScreenTakeResult =
+  | { status: 200; generation: string; receipt: string }
+  | { status: 409; error: "control_changed" }
+  | { status: 403; error: "control_denied" };
+
+const screenTakeResultSchema: z.ZodType<ScreenTakeResult> = z.discriminatedUnion("status", [
+  z.object({ status: z.literal(200), generation: z.uuid(), receipt: z.uuid() }),
+  z.object({ status: z.literal(409), error: z.literal("control_changed") }),
+  z.object({ status: z.literal(403), error: z.literal("control_denied") }),
+]);
+
 export type TerminalHostRequest =
   | {
       readonly kind: "subscribe";
@@ -235,7 +257,13 @@ export type TerminalHostRequest =
       readonly first: number;
       readonly count: number;
     }
-  | { readonly kind: "take"; readonly id: string; readonly cols: number; readonly rows: number }
+  | {
+      readonly kind: "take";
+      readonly id: string;
+      readonly cols: number;
+      readonly rows: number;
+      readonly screen?: ScreenControlVersion | undefined;
+    }
   | {
       readonly kind: "input";
       readonly id: string;
@@ -366,9 +394,26 @@ export type TerminalHostMessage =
       readonly automaticInput?: boolean | undefined;
     }
   /** 这段输入已写进 core 的 socket；`at` 是写完时的墙钟毫秒（按键延迟追踪的 `core` 点位）。 */
-  | { readonly kind: "written"; readonly id: string; readonly seq: number; readonly at: number }
+  | {
+      readonly kind: "written";
+      readonly id: string;
+      readonly seq: number;
+      readonly at: number;
+      readonly requestId?: number | undefined;
+    }
   /** 这段输入没有发出（没在接管、接管失败或连接断开）。已写出但结果未知的输入不会出现在这里，也不重放。 */
-  | { readonly kind: "unsent"; readonly id: string; readonly seq: number }
+  | {
+      readonly kind: "unsent" | "unknown";
+      readonly id: string;
+      readonly seq: number;
+      readonly requestId?: number | undefined;
+    }
+  | {
+      readonly kind: "screen-take";
+      readonly id: string;
+      readonly requestId: number;
+      readonly result: ScreenTakeResult;
+    }
   /** 选区手势的结果（SIGO-192）：此刻的选区（没有为 null）、连击数；松开时带复制文字（Ghostty 的写法）。 */
   | {
       readonly kind: "selection";
@@ -403,8 +448,26 @@ export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discr
       id: subscriptionId,
       seq: inputSeq,
       at: z.number().finite(),
+      requestId: z.int().positive().optional(),
     }),
-    z.object({ kind: z.literal("unsent"), id: subscriptionId, seq: inputSeq }),
+    z.object({
+      kind: z.literal("unsent"),
+      id: subscriptionId,
+      seq: inputSeq,
+      requestId: z.int().positive().optional(),
+    }),
+    z.object({
+      kind: z.literal("unknown"),
+      id: subscriptionId,
+      seq: inputSeq,
+      requestId: z.int().positive().optional(),
+    }),
+    z.object({
+      kind: z.literal("screen-take"),
+      id: subscriptionId,
+      requestId: z.int().positive(),
+      result: screenTakeResultSchema,
+    }),
     z.object({
       kind: z.literal("selection"),
       id: subscriptionId,

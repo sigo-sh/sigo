@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { expect, test, type ElectronApplication } from "@playwright/test";
 
+import { requireScreenText } from "./canvas-probes.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { fourPaneRegions, fourPaneSpace } from "./four-pane-scene.ts";
@@ -75,6 +76,7 @@ test("同一隔离桌面四窗格热切的单次发布、整窗呈现和输入 @
         await page.goBack();
       }
       await expect(page.locator('[data-space-id="AAAA"]')).toHaveAttribute("aria-pressed", "true");
+      await requireScreenText(page);
       await page.waitForFunction(async () => {
         const host = Reflect.get(window, "sigoTerminalHost") as {
           screenText(el: Element): Promise<string>;

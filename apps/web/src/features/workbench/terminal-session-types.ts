@@ -22,7 +22,7 @@ import type { PaneConnection } from "./pane-chrome.tsx";
 import type { SceneInput } from "./scene-input.ts";
 
 /** 一段输入的结果：Host 报已写进 core，或没发出（SIGO-180 起没有别的结果）。 */
-export type CommandResult = "accepted" | "unsent";
+export type CommandResult = "accepted" | "unsent" | "unknown";
 
 export type ViewStatus = PaneConnection;
 

@@ -8,6 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { captureScreen, cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { waitForScene } from "./scene-fixture.ts";
 
 let root: string | undefined;
 let local: LocalEnvironment | undefined;
@@ -132,10 +133,8 @@ test("同一台 hc machine 经多条入口发现只留可用的那条；打开�
   const tabBar = page.getByRole("region", { name: "标签栏" });
   await expect(tabBar.getByRole("tab", { name: "远端标签" })).toBeVisible();
   const pane = page.getByRole("region", { name: "远端 shell 终端" });
-  await expect(pane).toBeVisible();
   // 目标终端字节真的进了画布，不只断言标题。
-  const canvas = pane.getByRole("region", { name: "终端画面" }).locator("canvas");
-  await expect.poll(() => screen(canvas)).toContain("KEYS[");
+  await waitForScene(page, { until: "painted", target: pane, read: screen, text: "KEYS[" });
   // 机器观察流 `resize_notifications:false`：接管方改尺寸后，观察端靠轮询事实更新行列。
   await expect(pane).toContainText("200×120");
   core.resizeTerminal?.("tx-ok/t1", 120, 40);

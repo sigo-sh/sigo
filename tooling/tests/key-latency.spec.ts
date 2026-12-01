@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { markRowZero, rowZero } from "./canvas-probes.ts";
+import { markRowZero, requireScreenText, rowZero } from "./canvas-probes.ts";
 import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
@@ -105,6 +105,7 @@ async function typeAndTrace(
   /** 面板截图的文件名后缀。 */
   shot: string,
 ) {
+  await requireScreenText(page);
   const front = page.getByRole("region", { name: "终端画面" }).first();
   const canvas = front.locator("canvas");
   await expect.poll(() => rowZero(canvas), { timeout: 30_000 }).toContain("KEYS[");

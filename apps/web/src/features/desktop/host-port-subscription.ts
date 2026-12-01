@@ -95,19 +95,31 @@ export function subscribeAcrossHostPorts(
         control(state) {
           if (gen === generation && open) handlers.control?.(state);
         },
-        written(seq, at) {
+        written(seq, at, requestId) {
           if (gen !== generation || !open) return;
           const callerSeq = requests.get(seq);
           if (callerSeq === undefined) return;
           requests.delete(seq);
-          handlers.written?.(callerSeq, at);
+          if (requestId === undefined) handlers.written?.(callerSeq, at);
+          else handlers.written?.(callerSeq, at, requestId);
         },
-        unsent(seq) {
+        screenTake(requestId, result) {
+          if (gen === generation && open) handlers.screenTake?.(requestId, result);
+        },
+        unknown(seq, requestId) {
           if (gen !== generation || !open) return;
           const callerSeq = requests.get(seq);
           if (callerSeq === undefined) return;
           requests.delete(seq);
-          handlers.unsent?.(callerSeq);
+          handlers.unknown?.(callerSeq, requestId);
+        },
+        unsent(seq, requestId) {
+          if (gen !== generation || !open) return;
+          const callerSeq = requests.get(seq);
+          if (callerSeq === undefined) return;
+          requests.delete(seq);
+          if (requestId === undefined) handlers.unsent?.(callerSeq);
+          else handlers.unsent?.(callerSeq, requestId);
         },
       },
       { ...(schedule && { schedule }) },
@@ -161,8 +173,8 @@ export function subscribeAcrossHostPorts(
     requestHistory(first: number, count: number) {
       forward((subscription) => subscription.requestHistory(first, count));
     },
-    take(grid: { readonly cols: number; readonly rows: number }) {
-      forward((subscription) => subscription.take(grid));
+    take(...args: Parameters<TerminalSubscription["take"]>) {
+      return open ? current?.take(...args) : undefined;
     },
     input: (bytes: Uint8Array) => sequenced((subscription) => subscription.input(bytes)),
     key: (event: Parameters<TerminalSubscription["key"]>[0]) =>

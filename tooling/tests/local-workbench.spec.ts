@@ -87,18 +87,22 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
 }) => {
   const root = mkdtempSync("/tmp/hb-local-");
   const core = await startCore(join(root, "core"), PROBE, undefined, hc ? {} : { agent: AGENT });
-  if (!hc)
-    await layoutRpc(core.socketPath, "doc.set", {
-      version: 0,
-      value: {
-        spaces: [
-          { id: "initial-space", name: "工作台", tabs: [] },
-          space("agent-space", "探针", "t7"),
-        ],
-      },
-    });
-  const companion = runCompanion(companionEnv(root, "state", core.socketPath));
+  let companion: ReturnType<typeof runCompanion> | undefined;
   try {
+    // 已完成分组只展示在共享布局中有窗格的根 Agent。
+    if (!hc) {
+      const seeded = await layoutRpc(core.socketPath, "doc.set", {
+        version: 0,
+        value: {
+          spaces: [
+            { id: "initial-space", name: "工作台", tabs: [] },
+            space("agent-space", "探针", "t7"),
+          ],
+        },
+      });
+      expect(seeded.result).toEqual({ version: 1 });
+    }
+    companion = runCompanion(companionEnv(root, "state", core.socketPath));
     const url = await printedUrl(companion);
     const screen = await captureScreen(page);
     const controls: { cols: number; rows: number }[] = [];
@@ -161,7 +165,7 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
     await expect(page.getByRole("heading", { name: "需要重新打开本机工作台" })).toHaveCount(0);
   } finally {
     await cleanUp(
-      () => companion.stop(),
+      () => companion?.stop(),
       () => core.stop(),
       () => rmSync(root, { recursive: true, force: true }),
     );

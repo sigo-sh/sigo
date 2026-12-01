@@ -321,6 +321,8 @@ const WORKTREE_REJECTIONS = {
 
 export interface WorkbenchAccess {
   controlScopeId: string;
+  relay?: boolean;
+  screenTunnel?: string;
   /**
    * 能否接管这台环境上的终端。新建终端和接管共用这一个判定（ADR-0008：权限等同接管）。
    */
@@ -695,9 +697,9 @@ async function control(
     const parsed = takeControlSchema.safeParse(body);
     if (!parsed.success) return reject(400, "invalid_request");
     const holder = access.holder();
-    // 委托接管：执行端是这台电脑上的终端 Host——本机主人是桌面的 Host（SIGO-180），受信设备与本机浏览器是
-    // Companion 内嵌的 Host，经远程 Host 通道写（SIGO-189，只在装了通道时）。
+    // 本机主人经这里委托桌面 Host 或 Companion 内嵌 Host 接管。中继 Web 按 ADR-0026 走屏幕隧道。
     const delegated = parsed.data.delegated === true;
+    if (delegated && access.relay) return reject(426, "screen_protocol_mismatch");
     if (delegated && holder.kind !== "computer" && !screens) return reject(400, "invalid_request");
     const result = await terminalControl.take(
       controlScopeId,

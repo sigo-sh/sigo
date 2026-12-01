@@ -11,6 +11,7 @@ import { captureScreen, layoutRpc, readProbe, startCore } from "./core-fixture.t
 import { environmentRequest } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { openTerminalScene, terminalCanvas, waitForScene } from "./scene-fixture.ts";
 
 // 浏览器工作台的观察、接管与布局。以浏览器为主的场景打本机工作台（`sigo start` 的本机页面 + 隔离 core，
 // 本机主人身份，ADR-0014）；撤销、经中继打开、断线恢复这些账号与中继路径用 `sigo login` 挂到账号的真实
@@ -70,17 +71,17 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     const revokedScreen = await captureScreen(revoked);
     for (const device of [page, revoked]) await openComputer(linked, device);
     const link = revoked.getByRole("link", { name: "revocation-probe" });
-    const href = await link.getAttribute("href");
-    if (!href) throw new Error("终端入口缺少地址。");
-    const terminalUrl = new URL(href, revoked.url()).href;
-    await link.click();
-    await expect(revoked).toHaveURL(terminalUrl);
-    await expect(revoked.locator(".workbench-scene-canvas")).toHaveCount(0);
-    await expect.poll(revokedScreen).toContain("KEYS[]");
+    const terminalUrl = await openTerminalScene(revoked, link);
+    await expect.poll(() => revokedScreen(terminalCanvas(revoked))).toContain("KEYS[]");
     const retained = await page.context().newPage();
     const retainedScreen = await captureScreen(retained);
     await openComputer(linked, retained, terminalUrl);
-    await expect.poll(retainedScreen).toContain("KEYS[]");
+    await waitForScene(retained, {
+      until: "painted",
+      target: retained.locator("body"),
+      read: retainedScreen,
+      text: "KEYS[]",
+    });
     await linked.confirmDevices(page, revoked, retained);
     const revokedSession = (await pageAccessSession(revoked)) ?? null;
     const before = core.monitor && (await readProbe(core.monitor));
@@ -311,16 +312,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     ]);
     for (const device of [page, other]) {
       await openLocal(local, device);
-      const link = device.getByRole("link", { name: "control-probe" });
-      const href = await link.getAttribute("href");
-      if (!href) throw new Error("终端没有独立页地址");
-      await link.click();
-      // 每台先完成初次接管再打开下一台，下面并发的是两个明确发起的输入请求。
-      await expect(device).toHaveURL(new URL(href, local.href).href);
-      await expect(device.locator(".workbench-scene-canvas")).toHaveCount(0);
-      await expect(
-        device.getByRole("region", { name: "终端画面" }).locator("canvas"),
-      ).toBeVisible();
+      await openTerminalScene(device, device.getByRole("link", { name: "control-probe" }));
       await expect(device.locator('[data-slot="pane-grid"]')).toBeVisible();
     }
     const controlPath = "/api/terminal/control";
@@ -329,7 +321,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
     referee = await browser.newPage({ viewport: { width: 900, height: 500 } });
     const refereeInput = await captureInput(referee);
     await openLocal(local, referee);
-    await referee.getByRole("link", { name: "control-probe" }).click();
+    await openTerminalScene(referee, referee.getByRole("link", { name: "control-probe" }));
     await expect.poll(async () => (await refereeInput.probe.requests(controlPath)).length).toBe(1);
     for (const device of [page, other]) {
       await expect(device.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");
@@ -1158,7 +1150,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       .toBe(0);
 
     // 调过字号的窗格切回「跟随外观」：外观字号改了，窗格画面随之变大，刷新后仍跟随。
-    await setPaneFont(panes(phone).first(), "跟随外观（13 px）");
+    await setPaneFont(panes(phone).first(), "跟随外观（14 px）");
     expect(await paneFont(panes(phone).first())).toMatch(/^跟随外观/);
     const phoneCanvas = phone.getByRole("region", { name: "终端画面" }).first().locator("canvas");
     const canvasWidth = () =>

@@ -45,6 +45,7 @@ declare global {
 interface ApiProbeOptions {
   initialHold?: RequestMatch;
   relayResponses?: boolean;
+  relayEmptyResponse?: RequestMatch & { status: number };
 }
 
 function probe({
@@ -54,7 +55,7 @@ function probe({
   options: ApiProbeOptions;
   frames: typeof responseFrame;
 }) {
-  type RelayRequest = { request: ApiRequestRecord; body: string };
+  type RelayRequest = { request: ApiRequestRecord; body: string; emptyStatus?: number };
   const requests: ApiRequestRecord[] = [];
   const rules: { path: string; match?: string | undefined; action: "hold" | "lose" }[] =
     config.initialHold ? [{ ...config.initialHold, action: "hold" }] : [];
@@ -110,8 +111,10 @@ function probe({
     }
   }
 
-  if (config.relayResponses) {
+  if (config.relayResponses || config.relayEmptyResponse) {
     const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+    const encoder = new TextEncoder();
+    let emptyResponse = config.relayEmptyResponse;
     // 在页面正常解密后读取响应状态或暂缓一个帧，保留密文传输与服务端处理。
     crypto.subtle.decrypt = async (algorithm, key, data) => {
       const plain = await decrypt(algorithm, key, data);
@@ -121,9 +124,32 @@ function probe({
       const bytes = new Uint8Array(plain);
       if (bytes[0] === frames.headers) {
         const head: unknown = JSON.parse(decoder.decode(bytes.subarray(1)));
-        if (head && typeof head === "object" && "status" in head && typeof head.status === "number")
-          entry.request.status = head.status;
+        if (
+          head &&
+          typeof head === "object" &&
+          "status" in head &&
+          typeof head.status === "number"
+        ) {
+          if (
+            emptyResponse?.path === entry.request.path &&
+            (!emptyResponse.match || entry.body.includes(emptyResponse.match))
+          ) {
+            entry.emptyStatus = emptyResponse.status;
+            emptyResponse = undefined;
+          }
+          entry.request.status = entry.emptyStatus ?? head.status;
+          if (entry.emptyStatus !== undefined) {
+            const replacement = encoder.encode(
+              JSON.stringify({ ...head, status: entry.emptyStatus }),
+            );
+            const frame = new Uint8Array(replacement.length + 1);
+            frame[0] = frames.headers;
+            frame.set(replacement, 1);
+            return frame.buffer;
+          }
+        }
       }
+      if (entry.emptyStatus !== undefined) return Uint8Array.of(frames.end).buffer;
       const index = responseGates.findIndex(
         (gate) =>
           gate.path === entry.request.path &&
@@ -193,7 +219,7 @@ function probe({
       if (type !== "message") return super.addEventListener(type, listener, options);
       const wrapped = (event: Event) => {
         if (
-          config.relayResponses &&
+          (config.relayResponses || config.relayEmptyResponse) &&
           this.#entry &&
           event instanceof MessageEvent &&
           event.data instanceof ArrayBuffer

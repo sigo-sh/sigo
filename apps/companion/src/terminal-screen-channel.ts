@@ -2,9 +2,11 @@ import {
   remoteScreenOpenSchema,
   remoteScreenUpdateSchema,
   serveRemoteTerminalHost,
+  SCREEN_PROTOCOL_VERSION,
   type LoadedTerminalHost,
   type RemoteTerminalHost,
 } from "@sigo/terminal-host/node";
+import type { TerminalControl } from "@sigo/terminals/server";
 
 import type { WorkbenchAccess, WorkbenchRequest } from "./workbench.ts";
 
@@ -13,7 +15,7 @@ import type { WorkbenchAccess, WorkbenchRequest } from "./workbench.ts";
 // `/api/terminal/screen/update` 送上行请求（订阅、确认、暂停恢复、拉历史）；中继上的上行是同一条隧道里的
 // 后续请求，不再握手。通道按访问会话（controlScopeId）归属，别的会话拿不到；会话失效、换 core、
 // 读取方断开时结束并放掉全部订阅。接管与输入（SIGO-186 起含语义按键与鼠标）也经这条通道由 Host 编码执行，但只在
-// TerminalControl 认定这个会话持有输入权（远端以 `delegated` 接管）时才放行。
+// TerminalControl 核对本次接管的租约时才放行（本机浏览器沿用本机主人委托接管）。
 
 const MAX_CHANNELS_PER_SESSION = 4;
 const SESSION_CHECK_MS = 1000;
@@ -21,6 +23,7 @@ const SESSION_CHECK_MS = 1000;
 export interface TerminalScreenOptions {
   /** 内嵌的 Host（按需加载一次）。 */
   host: () => LoadedTerminalHost;
+  terminalControl: TerminalControl;
   /** 这一刻可连的 core socket（与 Companion 自己连 core 同一套来源）。 */
   sockets: () => Promise<readonly string[]>;
   /** 这个访问会话此刻能否写这个终端（TerminalControl 的租约，`holdsInput`）。 */
@@ -42,7 +45,10 @@ function reject(status: number, error: string): Response {
 
 export class TerminalScreenChannels {
   readonly #options: TerminalScreenOptions;
-  readonly #sessions = new Map<string, Map<string, RemoteTerminalHost>>();
+  readonly #sessions = new Map<
+    string,
+    Map<string, { remote: RemoteTerminalHost; tunnel?: string }>
+  >();
 
   constructor(options: TerminalScreenOptions) {
     this.#options = options;
@@ -69,9 +75,13 @@ export class TerminalScreenChannels {
     if (error) return reject(error === "invalid_request" ? 400 : 403, error);
     const parsed = remoteScreenOpenSchema.safeParse(body);
     if (!parsed.success) return reject(400, "invalid_request");
-    const { channel: channelId } = parsed.data;
+    const { channel: channelId, version } = parsed.data;
+    if (access.relay && (version !== SCREEN_PROTOCOL_VERSION || !access.screenTunnel))
+      return reject(426, "screen_protocol_mismatch");
     const scope = access.controlScopeId;
-    const channels = this.#sessions.get(scope) ?? new Map<string, RemoteTerminalHost>();
+    const channels =
+      this.#sessions.get(scope) ??
+      new Map<string, { remote: RemoteTerminalHost; tunnel?: string }>();
     if (channels.has(channelId)) return reject(409, "channel_exists");
     if (channels.size >= MAX_CHANNELS_PER_SESSION) return reject(429, "channel_limit");
     const host = this.#options.host();
@@ -79,9 +89,34 @@ export class TerminalScreenChannels {
 
     const remote = serveRemoteTerminalHost(host, {
       sockets: this.#options.sockets,
+      ...(access.relay && {
+        screenControl: (target, version, onClose, onHide) => {
+          const control = this.#options.terminalControl;
+          if (!access.active() || !access.mayControl())
+            return { result: { status: 403, error: "control_denied" } };
+          const receipt = control.takeOnScreen(
+            scope,
+            target,
+            version,
+            access.holder(),
+            onClose,
+            onHide,
+          );
+          if (receipt === "conflict") return { result: { status: 409, error: "control_changed" } };
+          return {
+            result: { status: 200, ...receipt },
+            valid: () =>
+              access.active() &&
+              access.mayControl() &&
+              control.screenLease(scope, { streamId: version.streamId, ...receipt }),
+            release: () => control.releaseScreenLease(scope, version.streamId, receipt.receipt),
+          };
+        },
+      }),
       authorizeInput: (terminal) => access.active() && this.#options.mayWrite(scope, terminal),
     });
-    channels.set(channelId, remote);
+    const entry = { remote, ...(access.screenTunnel && { tunnel: access.screenTunnel }) };
+    channels.set(channelId, entry);
     this.#sessions.set(scope, channels);
     const lifetime = new AbortController();
     const unwatch = access.watch(lifetime);
@@ -96,7 +131,7 @@ export class TerminalScreenChannels {
         clearInterval(check);
         unwatch();
         request.signal?.removeEventListener("abort", end);
-        if (channels.get(channelId) === remote) channels.delete(channelId);
+        if (channels.get(channelId) === entry) channels.delete(channelId);
         if (!channels.size && this.#sessions.get(scope) === channels) this.#sessions.delete(scope);
         remote.close();
       },
@@ -123,9 +158,10 @@ export class TerminalScreenChannels {
   #update(body: unknown, access: WorkbenchAccess): Response {
     const parsed = remoteScreenUpdateSchema.safeParse(body);
     if (!parsed.success) return reject(400, "invalid_request");
-    const remote = this.#sessions.get(access.controlScopeId)?.get(parsed.data.channel);
-    if (!remote) return reject(404, "channel_unavailable");
-    remote.deliver(parsed.data.messages);
+    const entry = this.#sessions.get(access.controlScopeId)?.get(parsed.data.channel);
+    if (!entry || entry.tunnel !== access.screenTunnel || (access.relay && !entry.tunnel))
+      return reject(404, "channel_unavailable");
+    entry.remote.deliver(parsed.data.messages);
     return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
   }
 }

@@ -3,6 +3,7 @@ import {
   MAX_REMOTE_REQUESTS,
   RemoteRecordReader,
   remoteHostRequestSchema,
+  screenGreetingSchema,
   type RemoteHostRequest,
 } from "@sigo/terminal-host/client";
 
@@ -32,6 +33,7 @@ export type ScreenLinkEvent =
 export interface ScreenLinkOptions {
   /** 发给页面：通道事件或端口消息；`transfer` 是要转移的帧缓冲。 */
   post(message: unknown, transfer?: Transferable[]): void;
+  versioned?: boolean;
   /** 解压：默认浏览器的 `DecompressionStream("deflate-raw")`。 */
   decompress?: () => TransformStream<Uint8Array, Uint8Array>;
 }
@@ -52,8 +54,10 @@ export class ScreenLink {
   #received = 0;
   #queue: RemoteHostRequest[] = [];
   #flushing = false;
-  #sending: Promise<void> = Promise.resolve();
+  #sending = false;
   #closed = false;
+  #opened = false;
+  readonly #attempts = new Map<string, number>();
 
   constructor(channel: string, options: ScreenLinkOptions) {
     this.#channel = channel;
@@ -78,11 +82,7 @@ export class ScreenLink {
       return;
     }
     this.#connection = connection;
-    this.#options.post({
-      sigo: "screen-opened",
-      ...(connection.session !== undefined && { session: connection.session }),
-    } satisfies ScreenLinkEvent);
-    this.#flush();
+    if (!this.#options.versioned) this.#open(connection);
     try {
       await this.#pump(connection);
       this.close("下行流结束");
@@ -92,9 +92,20 @@ export class ScreenLink {
     }
   }
 
+  #open(connection: ScreenConnection) {
+    this.#opened = true;
+    this.#options.post({
+      sigo: "screen-opened",
+      ...(connection.session !== undefined && { session: connection.session }),
+    } satisfies ScreenLinkEvent);
+    this.#flush();
+  }
+
   /** 页面的一条端口请求。 */
   request(message: unknown): void {
     if (this.#closed || typeof message !== "object" || !message || !("kind" in message)) return;
+    const id = "id" in message && typeof message.id === "string" ? message.id : "";
+    const requestId = this.#attempts.get(id);
     if (
       message.kind === "input" &&
       "id" in message &&
@@ -104,6 +115,10 @@ export class ScreenLink {
       "data" in message &&
       message.data instanceof ArrayBuffer
     ) {
+      if (this.#options.versioned && requestId === undefined) {
+        this.#options.post({ kind: "unsent", id, seq: message.seq });
+        return;
+      }
       // 输入经 JSON 上行：base64，按段拆开，同一序号的前几段标 more（Companion 拼齐再写）。
       const bytes = new Uint8Array(message.data);
       for (
@@ -117,6 +132,7 @@ export class ScreenLink {
           id: message.id,
           seq: message.seq,
           data: toBase64(bytes.subarray(offset, end)),
+          ...(requestId !== undefined && { requestId, part: offset / MAX_REMOTE_INPUT_CHUNK }),
           ...(end < bytes.length && { more: true }),
         });
         if (end >= bytes.length) break;
@@ -128,7 +144,38 @@ export class ScreenLink {
     // （Companion 那头照样再校验一次）。`input` 在上面另行换成 base64 分段。
     const parsed = remoteHostRequestSchema.safeParse(message);
     if (!parsed.success) return;
-    const request = parsed.data;
+    let request = parsed.data;
+    if (this.#options.versioned) {
+      switch (request.kind) {
+        case "take":
+          if (!request.screen || request.requestId === undefined) return;
+          if (requestId !== undefined) this.#discardAttempt(id, requestId);
+          this.#attempts.set(id, request.requestId);
+          break;
+        case "key":
+        case "mouse":
+        case "focus":
+        case "resize":
+        case "release":
+          if (requestId === undefined) {
+            this.#discard(request);
+            return;
+          }
+          request = { ...request, requestId };
+          if (request.kind === "release") {
+            this.#discardAttempt(id, requestId);
+            this.#attempts.delete(id);
+          }
+          break;
+        case "pause":
+          if (requestId !== undefined) this.#discardAttempt(id, requestId);
+          break;
+        case "unsubscribe":
+          if (requestId !== undefined) this.#discardAttempt(id, requestId);
+          this.#attempts.delete(id);
+          break;
+      }
+    }
     this.#queue.push(
       request.kind === "ready"
         ? { kind: "ready", id: request.id, received: this.#received }
@@ -140,6 +187,11 @@ export class ScreenLink {
   close(reason?: string): void {
     if (this.#closed) return;
     this.#closed = true;
+    if (this.#options.versioned) {
+      for (const request of this.#queue) this.#discard(request);
+    }
+    this.#queue = [];
+    this.#attempts.clear();
     this.#connection?.close();
     this.#options.post({
       sigo: "screen-closed",
@@ -170,6 +222,17 @@ export class ScreenLink {
       const { value, done } = await reader.read();
       if (done || this.#closed) break;
       for (const message of records.push(value)) {
+        if (!this.#opened) {
+          if (!screenGreetingSchema.safeParse(message).success) {
+            this.#options.post({ sigo: "screen-failed", status: 426 } satisfies ScreenLinkEvent);
+            this.close();
+            // 解压流可能还在等待对端结束，关闭通道后不阻塞 Worker。
+            void reader.cancel().catch(() => undefined);
+            return;
+          }
+          this.#open(connection);
+          continue;
+        }
         const frame =
           typeof message === "object" && message && "frame" in message ? message.frame : undefined;
         this.#options.post(message, frame instanceof ArrayBuffer ? [frame] : undefined);
@@ -178,36 +241,54 @@ export class ScreenLink {
     await feeding;
   }
 
-  /** 同一轮的请求合成一次上行；上行按序串行（中继隧道的计数器要求按序）。 */
+  #discard(request: RemoteHostRequest) {
+    if (request.kind !== "input" && request.kind !== "key" && request.kind !== "mouse") return;
+    if (request.kind === "input" && request.part !== 0) return;
+    this.#options.post({
+      kind: "unsent",
+      id: request.id,
+      seq: request.seq,
+      ...(request.requestId !== undefined && { requestId: request.requestId }),
+    });
+  }
+
+  #discardAttempt(id: string, requestId: number) {
+    this.#queue = this.#queue.filter((request) => {
+      if (request.id !== id || request.requestId !== requestId) return true;
+      this.#discard(request);
+      return false;
+    });
+  }
+
+  /** 同一轮的请求合成一次上行；发送失败时，仍留在队列里的首段可以确定未提交。 */
   #flush() {
-    if (this.#flushing || !this.#connection) return;
+    if (this.#flushing || this.#sending || !this.#connection || !this.#opened) return;
     this.#flushing = true;
     queueMicrotask(() => {
       this.#flushing = false;
       const connection = this.#connection;
-      if (!connection || this.#closed) return;
-      while (this.#queue.length) {
-        // 一次上行受 4 KiB 请求体与条数上限约束：按字节攒批（单条至多一段 2 KiB 输入，总能放下）。
-        const messages: RemoteHostRequest[] = [];
-        let body = "";
-        while (this.#queue.length && messages.length < MAX_REMOTE_REQUESTS) {
-          const next = this.#queue[0];
-          if (!next) break;
-          const candidate = JSON.stringify({
-            channel: this.#channel,
-            messages: [...messages, next],
-          });
-          if (messages.length && new TextEncoder().encode(candidate).length > MAX_UPDATE_BYTES)
-            break;
-          messages.push(next);
-          body = candidate;
-          this.#queue.shift();
-        }
-        this.#sending = this.#sending.then(() => connection.send(body));
-        this.#sending.catch((error: unknown) =>
-          this.close(`上行失败：${error instanceof Error ? error.message : String(error)}`),
-        );
+      if (!connection || this.#closed || !this.#queue.length) return;
+      const messages: RemoteHostRequest[] = [];
+      let body = "";
+      while (this.#queue.length && messages.length < MAX_REMOTE_REQUESTS) {
+        const next = this.#queue[0];
+        if (!next) break;
+        const candidate = JSON.stringify({ channel: this.#channel, messages: [...messages, next] });
+        if (messages.length && new TextEncoder().encode(candidate).length > MAX_UPDATE_BYTES) break;
+        messages.push(next);
+        body = candidate;
+        this.#queue.shift();
       }
+      this.#sending = true;
+      void connection.send(body).then(
+        () => {
+          this.#sending = false;
+          this.#flush();
+        },
+        (error: unknown) => {
+          this.close(`上行失败：${error instanceof Error ? error.message : String(error)}`);
+        },
+      );
     });
   }
 }

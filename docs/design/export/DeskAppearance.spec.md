@@ -3,7 +3,7 @@
 # Desktop · 外观设置（DeskAppearance）
 
 - 源码：[DeskAppearance.dc.html](../DeskAppearance.dc.html)
-- 源码哈希：`sha256:753c4d3273ed325b`
+- 源码哈希：`sha256:a7a1d1e62126e711`
 - 页面标题：Sigo 外观设置
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -75,7 +75,7 @@ manifest 记录（`docs/design/manifest.json`）：
       - “没在这台设备输入时只缩放本机画面，不改变电脑上的 PTY 尺寸”
       - label “终端字号”
       - input type=“range”
-      - “13px”
+      - “14px”
       - “配色”
       - div role=“radiogroup” aria-label=“终端配色”
         - 逐项 `{{schemes}}` 为 `c`
@@ -112,7 +112,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “字号”
 - “没在这台设备输入时只缩放本机画面，不改变电脑上的 PTY 尺寸”
 - “终端字号”
-- “13px”
+- “14px”
 - “配色”
 - “终端配色”
 - “●”

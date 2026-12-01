@@ -132,9 +132,13 @@ export class InputFlow {
       setUndelivered(undefined);
       return;
     }
+    if (result === "unknown") {
+      setError("输入结果未知，请先核对终端。");
+      return;
+    }
     const key = value === undefined ? undefined : undeliveredKey(value);
     if (key) setUndelivered(key);
-    if (viewer.control?.owner === "other") return;
+    if (viewer.client.target.via !== "relay" && viewer.control?.owner === "other") return;
     if (!viewer.signal.aborted) setError((current) => current || "输入没有发出。");
   }
 
@@ -256,14 +260,27 @@ export class InputFlow {
     const forAttention = !queued.length;
     if (!forAttention) setError("");
     const grid = preferredGrid(element, viewer.terminal);
-    link.take(grid, control.generation);
+    const relay = viewer.client.target.via === "relay";
+    const screen = relay
+      ? link.takeScreen(
+          grid,
+          {
+            streamId: control.streamId,
+            generation: control.generation,
+            visibilityRevision: control.visibilityRevision ?? 0,
+          },
+          signal,
+        )
+      : undefined;
+    if (!relay) link.take(grid, control.generation);
     viewer.targetGrid = grid;
     const sentBefore = link.sent;
     for (const { value, trace, event } of queued) this.send(viewer, link, value, trace, event);
     try {
-      const receipt = await takeTerminalControl(viewer.client, control, grid, signal, {
-        delegated: true,
-      });
+      const receipt = screen
+        ? await screen.then((result) => (result?.status === 200 ? result : undefined))
+        : await takeTerminalControl(viewer.client, control, grid, signal, { delegated: true });
+      if (!receipt) return;
       if (!current() || !link.attached) return;
       viewer.receipt = receipt;
       viewer.inputHeld = true;

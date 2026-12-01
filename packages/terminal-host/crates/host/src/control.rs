@@ -32,6 +32,8 @@ pub enum ControlEvent {
     Written { seq: u32, at: f64 },
     /// 这段输入没有发出（没在接管、接管失败或连接已断）。
     Unsent { seq: u32 },
+    /// 已尝试写入 socket，无法确认写入了多少。
+    Unknown { seq: u32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,7 +74,7 @@ enum Active {
 
 struct State {
     #[cfg(unix)]
-    writer: Option<std::os::unix::net::UnixStream>,
+    writer: Option<Box<dyn std::io::Write + Send>>,
     /// observe 通道已建立：之后才接受接管。
     streaming: bool,
     address: String,
@@ -142,7 +144,7 @@ impl Control {
     #[cfg(unix)]
     pub fn connect(&self, writer: std::os::unix::net::UnixStream) {
         let mut state = self.lock();
-        state.writer = Some(writer);
+        state.writer = Some(Box::new(writer));
         state.streaming = false;
     }
 
@@ -436,7 +438,7 @@ impl Control {
         match write_locked(state, channel, DATA, bytes) {
             Ok(()) => (self.emit)(ControlEvent::Written { seq, at: now_ms() }),
             Err(_) => {
-                (self.emit)(ControlEvent::Unsent { seq });
+                (self.emit)(ControlEvent::Unknown { seq });
                 self.lost(state);
             }
         }
@@ -466,7 +468,6 @@ fn write_pending(state: &mut State, channel: u32, command: &Pending) -> std::io:
 
 #[cfg(unix)]
 fn write_locked(state: &mut State, channel: u32, kind: u8, payload: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
     match state.writer.as_mut() {
         Some(writer) => writer.write_all(&frame(channel, kind, payload)),
         None => Err(std::io::ErrorKind::NotConnected.into()),
@@ -524,6 +525,48 @@ mod tests {
         })
         .to_string()
         .into_bytes()
+    }
+
+    #[test]
+    fn 部分写入后报结果未知并停止后续写入() {
+        use std::io::{Error, ErrorKind, Result, Write};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct PartialWriter(Arc<AtomicUsize>);
+        impl Write for PartialWriter {
+            fn write(&mut self, data: &[u8]) -> Result<usize> {
+                if self.0.fetch_add(1, Ordering::Relaxed) == 0 {
+                    Ok(data.len() - 1)
+                } else {
+                    Err(Error::from(ErrorKind::BrokenPipe))
+                }
+            }
+            fn flush(&mut self) -> Result<()> {
+                Ok(())
+            }
+        }
+
+        let (control, mut core, events) = setup();
+        control.take(80, 24);
+        let (_, _, payload) = read_frame(&mut core);
+        let request: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+        control.input(1, b"x");
+        control.input(2, b"y");
+        let calls = Arc::new(AtomicUsize::new(0));
+        control.lock().writer = Some(Box::new(PartialWriter(calls.clone())));
+        assert!(control.on_reply(&attach_reply(request["id"].as_u64().unwrap(), 5)));
+        assert_eq!(calls.load(Ordering::Relaxed), 2);
+        assert_eq!(
+            drain(&events),
+            vec![
+                ControlEvent::Active {
+                    automatic_input: true
+                },
+                ControlEvent::Unknown { seq: 1 },
+                ControlEvent::Ended(ControlEnd::Lost),
+                ControlEvent::Unsent { seq: 2 },
+            ],
+        );
     }
 
     #[test]

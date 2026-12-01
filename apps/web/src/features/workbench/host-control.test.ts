@@ -1,8 +1,8 @@
 import type { TerminalKeyEvent, TerminalMouseEvent } from "@sigo/terminal-host/client";
-import type { TerminalSubscription } from "@sigo/terminal-host/client";
+import type { ScreenControlVersion, TerminalSubscription } from "@sigo/terminal-host/client";
 import type { TerminalPrediction } from "@sigo/terminal-view";
 import type { TerminalControlEvent } from "@sigo/terminals/contract";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createLatencyTracer } from "../dev-hud/latency-trace.ts";
 import { HostInput } from "./host-control.ts";
@@ -16,11 +16,15 @@ const STREAM = "00000000-0000-4000-8000-0000000000aa";
 function fakeSubscription() {
   const sent: unknown[][] = [];
   let seq = 0;
+  let requestId = 0;
   const subscription: TerminalSubscription = Object.assign(() => sent.push(["stop"]), {
     pause: () => sent.push(["pause"]),
     resume: () => sent.push(["resume"]),
     requestHistory: () => undefined,
-    take: ({ cols, rows }: { cols: number; rows: number }) => sent.push(["take", cols, rows]),
+    take: ({ cols, rows }: { cols: number; rows: number }, screen?: ScreenControlVersion) => {
+      sent.push(["take", cols, rows]);
+      return screen ? ++requestId : undefined;
+    },
     input: (bytes: Uint8Array) => {
       sent.push(["input", new TextDecoder().decode(bytes)]);
       return seq++;
@@ -50,6 +54,7 @@ function setup() {
   const input = new HostInput(subscription, tracer, {
     accepted: (value) => results.push(`ok:${value}`),
     unsent: (value) => results.push(`unsent:${value}`),
+    unknown: (value) => results.push(`unknown:${value}`),
   });
   return { input, sent, tracer, results };
 }
@@ -78,6 +83,55 @@ describe("Host 路径上的输入与接管", () => {
     // 同一序号的重复结果不再报。
     input.onWritten(0, performance.timeOrigin + 2);
     expect(results).toEqual(["unsent:你好\r", "ok:y"]);
+  });
+
+  it("旧请求的超时只结算旧输入，写入回执必须匹配当前输入的请求 ID", async () => {
+    vi.useFakeTimers();
+    try {
+      const { input, sent, results } = setup();
+      const grid = { cols: 80, rows: 24 };
+      const version = { streamId: STREAM, generation: OLD, visibilityRevision: 1 };
+      const signal = new AbortController().signal;
+      const first = input.takeScreen(grid, version, signal);
+      input.onScreenTake(1, { status: 200, generation: NEW, receipt: OLD });
+      await first;
+      input.send("x");
+      input.release();
+      vi.advanceTimersByTime(500);
+      const next = input.takeScreen(grid, { ...version, generation: NEW }, signal);
+      input.onScreenTake(2, { status: 200, generation: NEW, receipt: OLD });
+      await next;
+      input.send("y");
+      input.onWritten(1, performance.timeOrigin, 1);
+      vi.advanceTimersByTime(9_500);
+      expect(results).toEqual(["unknown:x"]);
+      expect(input.canWrite()).toBe(true);
+      expect(sent.filter(([kind]) => kind === "release")).toHaveLength(1);
+      input.onWritten(1, performance.timeOrigin, 2);
+      expect(results).toEqual(["unknown:x", "ok:y"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("一次往返内连续按下和松开 40 个键后，仍可提交回车", async () => {
+    const { input, sent, results } = setup();
+    const take = input.takeScreen(
+      { cols: 80, rows: 24 },
+      { streamId: STREAM, generation: OLD, visibilityRevision: 1 },
+      new AbortController().signal,
+    );
+    input.onScreenTake(1, { status: 200, generation: NEW, receipt: OLD });
+    await take;
+    for (let index = 0; index < 40; index++) {
+      input.sendEvent({ key: { action: "press", code: "KeyX", mods: 0, text: "x" } }, "x");
+      input.sendEvent({ key: { action: "release", code: "KeyX", mods: 0 } }, "");
+    }
+    input.sendEvent({ key: { action: "press", code: "Enter", mods: 0 } }, "\r");
+    expect(sent.at(-1)).toEqual(["key", "Enter", "press"]);
+    expect(sent).toHaveLength(82);
+    expect(results).toEqual([]);
+    for (let seq = 0; seq <= 80; seq++) input.onWritten(seq, performance.timeOrigin, 1);
   });
 
   it("语义化按键与鼠标（SIGO-186）交给 Host 编码，与文本共用序号；结果按序号对上提示用的原文", () => {

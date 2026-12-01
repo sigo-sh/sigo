@@ -9,7 +9,7 @@ import {
   terminalEvents,
   type EnvironmentClient,
 } from "../environment/environment-api.ts";
-import { remoteScreenPort } from "../environment/screen-channel.ts";
+import { remoteScreenPort, ScreenProtocolMismatch } from "../environment/screen-channel.ts";
 import { TerminalObservationError } from "../environment/terminal-observation-channel.ts";
 import {
   readViewportPreference,
@@ -101,23 +101,32 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   const mode = () =>
     windowBlocked() ? "blocked" : scene && spaceId ? scene.inputMode(spaceId, tabId) : "open";
   viewer.inputMode = mode;
-  viewer.canClaim = () =>
-    !windowBlocked() && (!scene || !spaceId || scene.canClaim(spaceId, tabId));
+  const canClaim = () => !windowBlocked() && (!scene || !spaceId || scene.canClaim(spaceId, tabId));
+  viewer.canClaim = canClaim;
   let previous = mode();
+  let sizing = false;
   const syncInput = () => {
     const next = mode();
-    if (next === "blocked" && previous !== next) discardInput();
+    const claimable = canClaim();
+    const lostSizing = sizing && !claimable;
+    sizing = claimable && (scene?.snapshot().phase === "published" || !!viewer.sceneInput);
+    if (lostSizing) {
+      delete viewer.receipt;
+      delete viewer.targetGrid;
+    }
+    if (lostSizing || (next === "blocked" && previous !== next)) discardInput(lostSizing);
     previous = next;
   };
-  function discardInput() {
-    if (viewer.taking) {
-      viewer.taking.abort();
+  function discardInput(release = false) {
+    if (viewer.taking || release) {
+      viewer.taking?.abort();
       delete viewer.taking;
       viewer.host?.release();
     }
     viewer.inputRevision = (viewer.inputRevision ?? 0) + 1;
     if (viewer.pendingInput.length) viewer.sceneUnsent?.();
-    for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
+    if (client.target.via === "relay") discardPending();
+    else for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
     viewer.sceneInput?.cancel();
     viewer.terminal?.cancelComposition();
   }
@@ -148,6 +157,15 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       ports.reportViewers(viewer.visible ? (viewer.control?.viewers ?? []) : []);
     },
   });
+
+  function discardPending() {
+    for (const { trace, value } of viewer.pendingInput.splice(0)) {
+      latencyTracer().abandon(trace);
+      if (value) flow.report(viewer, "unsent", value);
+    }
+  }
+  if (client.target.via === "relay")
+    signal.addEventListener("abort", discardPending, { once: true });
 
   function scheduleResize() {
     const container = ports.viewport();
@@ -223,7 +241,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     flow.claim(viewer);
   }
 
-  async function observe(element: HTMLDivElement) {
+  async function mountScreen(element: HTMLDivElement) {
     const fontStarted = performance.now();
     await terminalFontReady();
     sceneTiming(element, "font-ready", fontStarted);
@@ -277,6 +295,9 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         expireHidden,
       },
     );
+  }
+
+  async function observeControl() {
     // Companion 的流只带控制事件（接管、在场），不带终端输出（`output: false`，桌面主进程也只转发这种流）。
     for await (const event of terminalEvents(
       client,
@@ -304,6 +325,16 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       ports.setStatus("closed");
       endConnection();
     }
+  }
+
+  async function observe(element: HTMLDivElement) {
+    if (client.target.via === "relay") {
+      // 画面与控制流分别握手。接管仍等首帧和当前可见版本都就绪。
+      await Promise.all([mountScreen(element), observeControl()]);
+      return;
+    }
+    await mountScreen(element);
+    if (!signal.aborted) await observeControl();
   }
 
   function syncVisibility(streamId: string) {
@@ -391,7 +422,11 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   void observe(hostElement).catch((error: unknown) => {
     if (signal.aborted) return;
     // 终端 Host 或渲染器不可用（没有原生模块、浏览器没有 WebGPU/WebGL2 等）：说清原因，不让人以为是电脑离线。
-    if (error instanceof TerminalHostUnavailable || error instanceof TerminalRendererUnavailable)
+    if (
+      error instanceof TerminalHostUnavailable ||
+      error instanceof TerminalRendererUnavailable ||
+      error instanceof ScreenProtocolMismatch
+    )
       ports.setError(error.message);
     if (!viewer.visible) expireHidden();
     if (
@@ -399,6 +434,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       (error instanceof TerminalObservationError && error.status === 404)
     ) {
       ports.setStatus("unavailable");
+      // 经中继时画面可能仍在启动，同时结束本窗格的画面订阅。
+      if (client.target.via === "relay") controller.abort();
     } else {
       ports.setStatus("error");
       endConnection();

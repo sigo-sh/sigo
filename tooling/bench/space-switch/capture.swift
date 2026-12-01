@@ -2,6 +2,8 @@
 import CoreGraphics
 import AppKit
 import Accelerate
+import ApplicationServices
+import Carbon
 import zlib
 import CoreMedia
 import Foundation
@@ -124,11 +126,51 @@ final class Sink: NSObject, SCStreamOutput, SCStreamDelegate {
 
 @available(macOS 14.0, *)
 @main struct Capture {
+  static func preflight(screenCapture: Bool) {
+    _ = NSApplication.shared
+    let screenNumber = NSDeviceDescriptionKey("NSScreenNumber")
+    let displays: [[String: Any]] = NSScreen.screens.compactMap { screen in
+      guard let id = (screen.deviceDescription[screenNumber] as? NSNumber)?.uint32Value else {
+        return nil
+      }
+      let refresh = CGDisplayCopyDisplayMode(id)?.refreshRate ?? 0
+      return [
+        "id": id, "name": screen.localizedName,
+        "width": Int(screen.frame.width), "height": Int(screen.frame.height),
+        "scale": screen.backingScaleFactor,
+        "refreshHz": refresh > 0 ? refresh as Any : NSNull(),
+        "maximumFramesPerSecond": screen.maximumFramesPerSecond,
+      ]
+    }
+    let sources = TISCreateInputSourceList(nil, false).takeRetainedValue() as NSArray
+    let chineseInputSources = sources.compactMap { item -> String? in
+      // TISCreateInputSourceList 的元素均是 TISInputSource。
+      let source = item as! TISInputSource
+      guard let category = TISGetInputSourceProperty(source, kTISPropertyInputSourceType),
+        let languages = TISGetInputSourceProperty(source, kTISPropertyInputSourceLanguages),
+        let identifier = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return nil }
+      let type = Unmanaged<CFString>.fromOpaque(category).takeUnretainedValue() as String
+      let codes = Unmanaged<CFArray>.fromOpaque(languages).takeUnretainedValue() as? [String] ?? []
+      guard type == kTISTypeKeyboardInputMode as String ||
+        type == kTISTypeKeyboardInputMethodWithoutModes as String,
+        codes.contains(where: { $0 == "zh" || $0.hasPrefix("zh-") }) else { return nil }
+      return Unmanaged<CFString>.fromOpaque(identifier).takeUnretainedValue() as String
+    }
+    emit([
+      "type": "preflight", "screenCapture": screenCapture, "requestedPermission": false,
+      "accessibility": AXIsProcessTrusted(), "postEvents": CGPreflightPostEventAccess(),
+      "displays": displays, "chineseInputSources": chineseInputSources,
+    ])
+  }
+
   static func main() async throws {
     let args = Array(CommandLine.arguments.dropFirst())
     let allowed = CGPreflightScreenCaptureAccess()
+    if args == ["--preflight"] {
+      preflight(screenCapture: allowed)
+      return
+    }
     emit(["type": "preflight", "screenCapture": allowed, "requestedPermission": false])
-    if args == ["--preflight"] { return }
     guard allowed, args.count == 4, args[0] == "--capture", let pid = Int32(args[1]), pid > 0,
       let id = UInt32(args[2]), id > 0 else { exit(2) }
     // 命令行进程显式建立 AppKit 的 WindowServer 连接。

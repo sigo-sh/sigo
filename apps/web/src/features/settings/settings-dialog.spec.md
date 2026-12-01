@@ -20,7 +20,7 @@ component: apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav
 ## 结构
 
 - 导航：`nav aria-label="设置"`，每项一行（高 30），圆角 `radius-control`，选中项 `fill-selected` 底、`fg` 字、500；其余 `fg-muted`，悬停 `fill-hover`。
-- 切分区替换当前历史记录：后退直接关掉弹窗，不在分区之间来回。
+- 切分区时保留弹窗和蒙层，只更新分区内容。切换替换当前历史记录，后退直接关掉弹窗。
 
 ## 变体
 

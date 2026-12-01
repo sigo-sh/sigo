@@ -83,7 +83,7 @@ describe("DesktopAppearance", () => {
       theme: "system",
       density: "comfortable",
       terminalFont: "jetbrains-mono",
-      terminalFontSize: 13,
+      terminalFontSize: 14,
       terminalScheme: "theme",
     });
     localStorage.setItem("sigo:appearance", "not json");
@@ -96,11 +96,11 @@ describe("DesktopAppearance 终端分节", () => {
     stop = startAppearance();
   });
 
-  test("默认 JetBrains Mono、13px、配色跟随主题", () => {
+  test("默认 JetBrains Mono、14px、配色跟随主题", () => {
     render(<DesktopAppearance />);
     expect(screen.getByRole("combobox", { name: "终端字体" })).toHaveValue("jetbrains-mono");
-    expect(screen.getByRole("slider", { name: "终端字号" })).toHaveAttribute("aria-valuenow", "13");
-    expect(screen.getByText("13px")).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "终端字号" })).toHaveAttribute("aria-valuenow", "14");
+    expect(screen.getByText("14px")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "跟随主题" })).toBeChecked();
   });
 
@@ -118,8 +118,8 @@ describe("DesktopAppearance 终端分节", () => {
     const slider = screen.getByRole("slider", { name: "终端字号" });
     act(() => slider.focus());
     await user.keyboard("{ArrowRight}{ArrowRight}");
-    expect(readAppearance().terminalFontSize).toBe(15);
-    expect(screen.getByText("15px")).toBeInTheDocument();
+    expect(readAppearance().terminalFontSize).toBe(16);
+    expect(screen.getByText("16px")).toBeInTheDocument();
     await user.keyboard("{End}");
     expect(readAppearance().terminalFontSize).toBe(20);
 
@@ -144,12 +144,12 @@ describe("DesktopAppearance 终端分节", () => {
     expect(readAppearance()).toMatchObject({
       theme: "dark",
       terminalFont: "jetbrains-mono",
-      terminalFontSize: 13,
+      terminalFontSize: 14,
       terminalScheme: "theme",
     });
     for (const size of [9, 21, 13.5, "13"]) {
       localStorage.setItem("sigo:appearance", JSON.stringify({ terminalFontSize: size }));
-      expect(readAppearance().terminalFontSize).toBe(13);
+      expect(readAppearance().terminalFontSize).toBe(14);
     }
     localStorage.setItem("sigo:appearance", JSON.stringify({ terminalFontSize: 18 }));
     expect(readAppearance().terminalFontSize).toBe(18);

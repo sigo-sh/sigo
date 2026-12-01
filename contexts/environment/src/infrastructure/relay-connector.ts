@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { request, type IncomingMessage } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -81,6 +82,7 @@ function requestLocalApi(
   { path, body }: Pick<TunnelRequest, "path" | "body">,
   cookie: string | undefined,
   signal: AbortSignal,
+  screenTunnel?: string,
 ) {
   return new Promise<IncomingMessage>((resolve, reject) => {
     const call = request(
@@ -94,6 +96,7 @@ function requestLocalApi(
           Host: local.origin.host,
           Origin: local.origin.origin,
           "X-Sigo-Tunnel": local.tunnelKey,
+          ...(screenTunnel && { "X-Sigo-Screen-Tunnel": screenTunnel }),
           "Content-Type": "application/json",
           "Content-Length": Buffer.byteLength(body),
           ...(cookie && { Cookie: cookie }),
@@ -192,11 +195,13 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
         await send(responseFrame.end);
         return;
       }
+      const screenTunnel = apiRequest.path === "/api/terminal/screen" ? randomUUID() : undefined;
       const reply = await requestLocalApi(
         local,
         apiRequest,
         accessCookie.forRequest(apiRequest.session),
         connected,
+        screenTunnel,
       );
       if (!reply.statusCode) throw new Error("Missing local response status.");
       const session = accessCookie.update(reply.headers["set-cookie"]?.[0]);
@@ -215,7 +220,14 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
       void (async () => {
         while (!connected.aborted) {
           const followUp = readFollowUp(await openFollowUp(await tunnel.read(connected)));
-          const answer = await requestLocalApi(local, followUp, followUpCookie, connected);
+          if (!screenTunnel) throw new Error("Screen tunnel required.");
+          const answer = await requestLocalApi(
+            local,
+            followUp,
+            followUpCookie,
+            connected,
+            screenTunnel,
+          );
           answer.resume();
           if (!answer.statusCode || answer.statusCode >= 400)
             throw new Error("Tunnel follow-up refused.");

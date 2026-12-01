@@ -147,5 +147,5 @@ test("后台进程：本 worktree 还有残留进程时打 ✗，补发要求停
   const { text, exitCode } = formatAudit(result);
   assert.equal(exitCode, 1);
   assert.match(text, /20/);
-  assert.match(text, /hc wait/);
+  assert.match(text, /核对进程归属（20），只停止本会话启动的残留进程/);
 });

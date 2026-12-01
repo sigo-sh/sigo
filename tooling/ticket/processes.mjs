@@ -8,6 +8,8 @@ const AGENT_CLI = /^(?:\S*\/)?(?:claude|codex|opencode|pi)(?:\s|$)/;
 const ORCHESTRATOR_WAIT = /\bhc wait\b/;
 /** 会话附带的系统进程：防睡眠的 caffeinate、通知 hook 放的提示音 afplay，随会话或自行结束，不是残留。 */
 const SESSION_EXTRAS = /^(?:\S*\/)?(?:caffeinate|afplay)(?:\s|$)/;
+/** 纯交互 shell 可以是用户另开的停靠终端。带命令、脚本或子进程的 shell 仍参与审计。 */
+const INTERACTIVE_SHELL = /^-?(?:\S*\/)?(?:zsh|bash|fish|sh|dash|ksh)(?:\s+(?:-[il]+|--login))*$/;
 
 /**
  * 从进程表里挑出属于这个 worktree 的残留进程。
@@ -21,15 +23,28 @@ export function leftoversOf(rows, { dir, self }) {
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const ancestors = new Set();
   const groups = new Set();
+  const parentsWithChildren = new Set(rows.map((row) => row.ppid));
   let belowAgent = true;
+  let agent;
   for (let pid = self; pid > 1 && !ancestors.has(pid); pid = byPid.get(pid)?.ppid ?? 0) {
     ancestors.add(pid);
     const row = byPid.get(pid);
-    if (row && AGENT_CLI.test(row.command)) belowAgent = false;
+    if (row && AGENT_CLI.test(row.command)) {
+      agent ??= pid;
+      belowAgent = false;
+    }
     if (belowAgent && row?.pgid) groups.add(row.pgid);
   }
   const inside = (path) => path === dir || path.startsWith(`${dir}/`);
   const mentions = (command) => command.includes(`${dir}/`) || command.endsWith(dir);
+  function belongsToAgent(row) {
+    const seen = new Set();
+    for (let pid = row.ppid; pid > 1 && !seen.has(pid); pid = byPid.get(pid)?.ppid ?? 0) {
+      if (pid === agent) return true;
+      seen.add(pid);
+    }
+    return false;
+  }
   return rows.filter(
     (row) =>
       !ancestors.has(row.pid) &&
@@ -37,7 +52,10 @@ export function leftoversOf(rows, { dir, self }) {
       !ORCHESTRATOR_WAIT.test(row.command) &&
       !SESSION_EXTRAS.test(row.command) &&
       !(row.pgid && groups.has(row.pgid)) &&
-      (inside(row.cwd) || mentions(row.command)),
+      (inside(row.cwd) || mentions(row.command)) &&
+      (!INTERACTIVE_SHELL.test(row.command) ||
+        parentsWithChildren.has(row.pid) ||
+        belongsToAgent(row)),
   );
 }
 

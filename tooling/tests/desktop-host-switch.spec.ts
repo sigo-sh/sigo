@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 
+import { requireScreenText } from "./canvas-probes.ts";
 import { markDraws } from "./canvas-probes.ts";
 import { cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
@@ -196,6 +197,7 @@ test.describe("桌面终端 Host 性能 @desktop", () => {
       const { page } = opened;
       await markDraws(page, "recent");
       await page.reload();
+      await requireScreenText(page);
       const [hotA, hotB, ...coldTabs] = tabs;
       await expect(page.getByRole("tab", { name: hotA!.name, exact: true })).toBeVisible({
         timeout: 30_000,
@@ -304,6 +306,7 @@ test.describe("桌面终端 Host 性能 @desktop", () => {
       const { page } = opened;
       await page.addInitScript(() => localStorage.setItem("sigo:dev-hud", "1"));
       await page.reload();
+      await requireScreenText(page);
       const front = page.getByRole("region", { name: "终端画面" }).first();
       const canvas = front.locator("canvas");
       // 读 Rust 渲染器画上的视口文字（常驻开发埋点，画完这一帧才回）。

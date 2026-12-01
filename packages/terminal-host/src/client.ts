@@ -4,6 +4,8 @@ import {
   type TerminalHostGreeting,
   type TerminalHostMessage,
   type TerminalHostRequest,
+  type ScreenControlVersion,
+  type ScreenTakeResult,
   type TerminalKeyEvent,
   type TerminalMouseEvent,
   type TerminalSelectEvent,
@@ -107,9 +109,11 @@ export interface TerminalSubscriptionHandlers {
   /** 接管通道建立了、被 core 拒绝或断了（SIGO-180）。 */
   control?(state: TerminalControlState): void;
   /** `seq` 那段输入已写进 core；`at` 是写完时的墙钟毫秒（SIGO-180）。 */
-  written?(seq: number, at: number): void;
+  written?(seq: number, at: number, requestId?: number): void;
   /** `seq` 那段输入没有发出（SIGO-180）。 */
-  unsent?(seq: number): void;
+  unsent?(seq: number, requestId?: number): void;
+  unknown?(seq: number, requestId?: number): void;
+  screenTake?(requestId: number, result: ScreenTakeResult): void;
 }
 
 /** 接管通道的状态（见 `terminalControlStateSchema`）。 */
@@ -136,7 +140,10 @@ export type TerminalSubscription = (() => void) & {
   /** 拉取序号 `first` 起的 `count` 行历史（Host 以页帧回，交给 `history` 回调）。 */
   requestHistory(first: number, count: number): void;
   /** 以这个网格接管（core 调整 PTY 尺寸）；已接管时只改尺寸。 */
-  take(grid: { readonly cols: number; readonly rows: number }): void;
+  take(
+    grid: { readonly cols: number; readonly rows: number },
+    screen?: ScreenControlVersion,
+  ): number | undefined;
   /** 写一段输入，返回它的序号（结果经 `written` / `unsent` 按序号异步报回）。粘贴、输入法提交走这里。 */
   input(data: Uint8Array): number;
   /**
@@ -189,6 +196,7 @@ export function subscribeTerminal(
   let open = true;
   let ticking = false;
   let seq = 0;
+  let requestId = 0;
   /** 选区与搜索的请求序号与等结果的回调（SIGO-192）；订阅结束时全部以 null 兑现。 */
   let query = 0;
   // 两类只读查询分开收结果：回调按消息类型收窄，不用把联合类型断言成调用方要的那一种。
@@ -227,9 +235,17 @@ export function subscribeTerminal(
       case "control":
         return handlers.control?.(data.state);
       case "written":
-        return handlers.written?.(data.seq, data.at);
+        return data.requestId === undefined
+          ? handlers.written?.(data.seq, data.at)
+          : handlers.written?.(data.seq, data.at, data.requestId);
       case "unsent":
-        return handlers.unsent?.(data.seq);
+        return data.requestId === undefined
+          ? handlers.unsent?.(data.seq)
+          : handlers.unsent?.(data.seq, data.requestId);
+      case "unknown":
+        return handlers.unknown?.(data.seq, data.requestId);
+      case "screen-take":
+        return handlers.screenTake?.(data.requestId, data.result);
       case "selection": {
         const { kind: _kind, id: _id, seq: answered, ...result } = data;
         const resolve = selections.get(answered);
@@ -307,8 +323,15 @@ export function subscribeTerminal(
     resume: () => control({ kind: "resume", id }),
     requestHistory: (first: number, count: number) =>
       control({ kind: "history", id, first, count }),
-    take: ({ cols, rows }: { readonly cols: number; readonly rows: number }) =>
-      control({ kind: "take", id, cols, rows }),
+    take: (
+      { cols, rows }: { readonly cols: number; readonly rows: number },
+      screen?: ScreenControlVersion,
+    ) => {
+      if (!open) return undefined;
+      if (screen) requestId++;
+      port.postMessage({ kind: "take", id, cols, rows, ...(screen && { screen, requestId }) });
+      return screen ? requestId : undefined;
+    },
     input: (bytes: Uint8Array) =>
       sequenced((current) => {
         // 拷成恰好大小的 ArrayBuffer：调用方的视图可能是更大缓冲的一段。
@@ -348,9 +371,13 @@ export {
   MAX_REMOTE_INPUT_CHUNK,
   MAX_REMOTE_RECORD,
   MAX_REMOTE_REQUESTS,
+  MAX_SCREEN_PENDING_INPUT,
   RemoteRecordError,
   RemoteRecordReader,
   remoteHostRequestSchema,
   type RemoteHostRequest,
   type RemoteScreenUpdate,
+  SCREEN_PROTOCOL_VERSION,
+  screenGreetingSchema,
 } from "./remote.ts";
+export type { ScreenControlVersion, ScreenTakeResult } from "./contract.ts";

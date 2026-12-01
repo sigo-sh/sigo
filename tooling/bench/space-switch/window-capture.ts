@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 const decimal = z.string().regex(/^\d+$/);
-const frame = z.object({
+export const windowFrameSchema = z.object({
   type: z.literal("frame"),
   sequence: z.number().int(),
   status: z.string(),
@@ -21,8 +21,18 @@ const frame = z.object({
   width: z.number().optional(),
   height: z.number().optional(),
 });
+type WindowFrame = z.infer<typeof windowFrameSchema>;
+
+/** 静止帧可以没有 PNG，完整帧缺图或编码主动丢弃则必须记录。 */
+export function incompleteCapture(frame: WindowFrame) {
+  return (
+    frame.discarded === true ||
+    ["blank", "suspended", "unknown"].includes(frame.status) ||
+    (frame.status === "complete" && !frame.file)
+  );
+}
 const protocol = z.discriminatedUnion("type", [
-  frame,
+  windowFrameSchema,
   z.object({ type: z.literal("clock"), id: z.string(), machNs: decimal }),
   z.object({ type: z.literal("error"), message: z.string() }),
   z.object({
@@ -46,7 +56,7 @@ export function startWindowCapture(
   const child = spawn(binary, ["--capture", String(pid), String(windowID), directory], {
     stdio: ["pipe", "pipe", "inherit"],
   });
-  const frames: z.infer<typeof frame>[] = [];
+  const frames: WindowFrame[] = [];
   const replies = new Map<string, { receive: bigint; mach: bigint }>();
   let failure: Error | undefined;
   let closed = false;

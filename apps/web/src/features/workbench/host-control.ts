@@ -1,9 +1,11 @@
 import type {
+  ScreenControlVersion,
+  ScreenTakeResult,
   TerminalControlState,
   TerminalKeyEvent,
   TerminalMouseEvent,
 } from "@sigo/terminal-host/client";
-import type { TerminalSubscription } from "@sigo/terminal-host/client";
+import { MAX_SCREEN_PENDING_INPUT, type TerminalSubscription } from "@sigo/terminal-host/client";
 import {
   MAX_TERMINAL_INPUT_BYTES,
   type TerminalControlEvent,
@@ -22,20 +24,25 @@ export type HostInputEvent =
   | { readonly key: TerminalKeyEvent; readonly mouse?: undefined }
   | { readonly mouse: TerminalMouseEvent; readonly key?: undefined };
 
-/** 一段输入的结果：已写进 core、没发出。已写出但结果未知的不重放（Host 不会报）。 */
+/** 一段输入的结果：已写进 core、没发出，或结果未知（不重放）。 */
 export interface HostInputReport {
   accepted(value: string): void;
   unsent(value: string): void;
+  unknown?(value: string): void;
 }
 
 /** 写进 core 前的一段输入：原文（没送达时写进提示）与按键延迟追踪 ID。 */
 interface SentInput {
   value: string;
   trace: number | undefined;
+  timer?: ReturnType<typeof setTimeout>;
+  requestId?: number;
+  reportFailure: boolean;
 }
 
 /** 两次「经 Sigo 输入」记录之间至少隔这么久（Inbox 的「谁处理了」只要大致时间）。 */
 const ACTIVITY_INTERVAL_MS = 1000;
+const SCREEN_RECEIPT_TIMEOUT_MS = 10_000;
 
 export class HostInput {
   /** 已发 `take`、未放开：Host 的 active 通道开着或正在建立，可以直接写。 */
@@ -46,6 +53,8 @@ export class HostInput {
   confirmed = false;
   /** 接管那一刻的控制代次：之前代次的控制事件已过时，不据此放开。 */
   #takenAt: string | undefined;
+  #screenRequest: number | undefined;
+  #screenTake: ((result?: ScreenTakeResult) => void) | undefined;
   readonly #inputs = new Map<number, SentInput>();
   #activityAt = Number.NEGATIVE_INFINITY;
   /** 终端此刻有没有焦点（SIGO-193 焦点上报）：接管时据此补报一次。 */
@@ -79,14 +88,74 @@ export class HostInput {
    * 接管：Host 以 `grid` attach active 通道（已开着时只改尺寸）。紧跟着的 `send` 在同一条端口上排在它后面，
    * Host 按序写，所以不等任何回执。`generation` 是此刻控制事件的代次。
    */
-  take(grid: TerminalGrid, generation: string): void {
+  take(grid: TerminalGrid, generation: string, screen?: ScreenControlVersion): void {
     // 已存活的 Host 通道再次 take 只改尺寸，不会重发 active。关闭或释放通道时再清确认。
-    this.#subscription.take(grid);
+    const requestId = this.#subscription.take(grid, screen);
+    this.#screenRequest = screen ? requestId : undefined;
     this.attached = true;
     this.suspended = false;
     this.#takenAt = generation;
     // 焦点上报（SIGO-193）：程序只在焦点变化时收到 CSI I / O；接管时窗格已有焦点就紧跟着报一次。
     if (this.#focused) this.#subscription.focus(true);
+  }
+
+  takeScreen(grid: TerminalGrid, version: ScreenControlVersion, signal: AbortSignal) {
+    this.take(grid, version.generation, version);
+    if (this.#screenRequest === undefined) {
+      this.release();
+      return Promise.resolve(undefined);
+    }
+    const requestId = this.#screenRequest;
+    return new Promise<ScreenTakeResult | undefined>((resolve) => {
+      const abort = () => settle();
+      const timer = setTimeout(() => this.#expireAttempt(requestId), SCREEN_RECEIPT_TIMEOUT_MS);
+      const settle = (result?: ScreenTakeResult) => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", abort);
+        this.#screenTake = undefined;
+        resolve(result);
+      };
+      this.#screenTake = settle;
+      signal.addEventListener("abort", abort, { once: true });
+    });
+  }
+
+  onScreenTake(requestId: number, result: ScreenTakeResult): void {
+    if (this.#screenRequest !== requestId) return;
+    this.#screenTake?.(result);
+    if (result.status !== 200) this.release();
+  }
+
+  #track(seq: number, value: string, trace: number | undefined, reportFailure = true) {
+    const requestId = this.#screenRequest;
+    const input: SentInput = {
+      value,
+      trace,
+      reportFailure,
+      ...(requestId !== undefined && { requestId }),
+    };
+    if (requestId !== undefined)
+      input.timer = setTimeout(() => this.#expireAttempt(requestId), SCREEN_RECEIPT_TIMEOUT_MS);
+    this.#inputs.set(seq, input);
+  }
+
+  #expireAttempt(requestId: number) {
+    if (this.#screenRequest === requestId) this.release();
+    for (const [seq, input] of this.#inputs)
+      if (input.requestId === requestId) this.onUnknown(seq, requestId);
+  }
+
+  onDisconnect(): void {
+    this.#screenTake?.();
+    for (const seq of this.#inputs.keys()) this.onUnknown(seq);
+  }
+
+  onUnknown(seq: number, requestId?: number): void {
+    const input = this.#take(seq, requestId);
+    if (!input) return;
+    this.#echo?.unsent(seq);
+    this.#tracer.abandon(input.trace);
+    if (input.reportFailure) this.#report.unknown?.(input.value);
   }
 
   /**
@@ -103,6 +172,11 @@ export class HostInput {
 
   /** 送一段输入，返回投进端口的字节数；超出单次上限时不发并返回 0。`trace` 是按键延迟追踪 ID。 */
   send(value: string, trace?: number): number {
+    if (this.#screenRequest !== undefined && this.#inputs.size >= MAX_SCREEN_PENDING_INPUT) {
+      this.#tracer.abandon(trace);
+      this.#report.unsent(value);
+      return 0;
+    }
     const bytes = this.#encoder.encode(value);
     if (!bytes.length || bytes.length > MAX_TERMINAL_INPUT_BYTES) {
       this.#tracer.abandon(trace);
@@ -110,7 +184,7 @@ export class HostInput {
     }
     this.#tracer.mark(trace, "send", performance.now());
     const seq = this.#subscription.input(bytes);
-    this.#inputs.set(seq, { value, trace });
+    this.#track(seq, value, trace);
     this.#echo?.interrupt(seq);
     this.sent++;
     return bytes.length;
@@ -121,11 +195,16 @@ export class HostInput {
    * 不产生输出的事件 Host 也报已写入。
    */
   sendEvent(event: HostInputEvent, value: string, trace?: number): void {
+    if (this.#screenRequest !== undefined && this.#inputs.size >= MAX_SCREEN_PENDING_INPUT) {
+      this.#tracer.abandon(trace);
+      if (value) this.#report.unsent(value);
+      return;
+    }
     this.#tracer.mark(trace, "send", performance.now());
     const seq = event.key
       ? this.#subscription.key(event.key)
       : this.#subscription.mouse(event.mouse);
-    this.#inputs.set(seq, { value, trace });
+    this.#track(seq, value, trace, event.key?.action !== "release");
     if (event.key) this.#echo?.key(event.key, seq);
     else if (event.mouse.action === "press") this.#echo?.interrupt(seq);
     this.sent++;
@@ -143,6 +222,8 @@ export class HostInput {
     this.confirmed = false;
     this.suspended = false;
     this.#subscription.release();
+    this.#screenTake?.();
+    this.#screenRequest = undefined;
   }
 
   /** 窗格隐藏：保留通道（PTY 尺寸不变），停写输入。 */
@@ -170,21 +251,21 @@ export class HostInput {
   }
 
   /** `seq` 已写进 core；`at` 是 Host 的墙钟毫秒，换到本页时基作为 `core` 点位。 */
-  onWritten(seq: number, at: number): void {
-    this.#echo?.written(seq);
-    const input = this.#take(seq);
+  onWritten(seq: number, at: number, requestId?: number): void {
+    const input = this.#take(seq, requestId, true);
     if (!input) return;
+    this.#echo?.written(seq);
     this.#tracer.settleCore(input.trace, at - performance.timeOrigin);
     this.#report.accepted(input.value);
   }
 
   /** `seq` 没有发出。 */
-  onUnsent(seq: number): void {
-    this.#echo?.unsent(seq);
-    const input = this.#take(seq);
+  onUnsent(seq: number, requestId?: number): void {
+    const input = this.#take(seq, requestId);
     if (!input) return;
+    this.#echo?.unsent(seq);
     this.#tracer.abandon(input.trace);
-    this.#report.unsent(input.value);
+    if (input.reportFailure) this.#report.unsent(input.value);
   }
 
   /** 镜像应用了一份屏幕帧（在视图重画之前调）：预测回显据此确认或撤回。 */
@@ -204,8 +285,11 @@ export class HostInput {
     return true;
   }
 
-  #take(seq: number) {
+  #take(seq: number, requestId?: number, requireMatch = false) {
     const input = this.#inputs.get(seq);
+    if ((requireMatch || requestId !== undefined) && requestId !== input?.requestId)
+      return undefined;
+    clearTimeout(input?.timer);
     this.#inputs.delete(seq);
     return input;
   }

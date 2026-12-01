@@ -6,7 +6,7 @@ import { z } from "zod";
 // 存在本机 localStorage，
 // 写到根元素上：主题解析成 `.dark` class（token 的 dark mode 作用域），密度写 `data-density`
 // （token 的 `[data-density="compact"]` 作用域）。默认跟随系统、舒适；终端默认
-// JetBrains Mono、13px、配色跟随主题。终端三项只由终端视图读取，不写根元素。
+// JetBrains Mono、14px、配色跟随主题。终端三项只由终端视图读取，不写根元素。
 // `public/appearance-boot.js` 在 bundle 之前按同一规则预置根元素，改这里的键名或规则时同步改它。
 
 const STORAGE_KEY = "sigo:appearance";
@@ -17,7 +17,7 @@ export const densitySchema = z.enum(["comfortable", "compact"]);
 export const terminalFontSchema = z.enum(["jetbrains-mono", "sf-mono", "berkeley-mono"]);
 export const terminalSchemeSchema = z.enum(TERMINAL_SCHEME_NAMES);
 /** 终端字号范围（px）。 */
-export const TERMINAL_FONT_SIZE = { min: 10, max: 20, default: 13 } as const;
+export const TERMINAL_FONT_SIZE = { min: 10, max: 20, default: 14 } as const;
 export const terminalFontSizeSchema = z
   .number()
   .int()

@@ -44,7 +44,7 @@ export function auditTicket({ id, issue, comments, commits, dirty, siblings, lef
     fail(
       "后台进程",
       listed,
-      `停掉本会话启动的后台进程（${leftovers.map((row) => row.pid).join(", ")}），再停下汇报：它们让会话一直显示 working，编排者的 hc wait 收不到停下信号。`,
+      `核对进程归属（${leftovers.map((row) => row.pid).join(", ")}），只停止本会话启动的残留进程，然后重跑 audit。`,
     );
   }
 

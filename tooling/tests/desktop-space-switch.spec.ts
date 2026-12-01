@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, test, type ElectronApplication } from "@playwright/test";
 
 import { installApiProbe, takeControlFromOtherViewer } from "./api-probe.ts";
+import { requireScreenText } from "./canvas-probes.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { fourPaneRegions, fourPaneSpace } from "./four-pane-scene.ts";
@@ -92,6 +93,7 @@ for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
           .toEqual(Array.from({ length: 4 }, () => expect.stringContaining("KEYS[")));
       };
       await waitScene("AAAA");
+      await requireScreenText(page);
       if (sameSpace)
         await expect(page.locator('.workspace-tree[data-scene-tab="BBBB-tab"]')).toHaveCount(0);
       const targetButton = sameSpace

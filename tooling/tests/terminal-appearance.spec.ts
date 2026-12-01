@@ -8,6 +8,7 @@ import { installApiProbe } from "./api-probe.ts";
 import { captureScreen, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { decodePng } from "./png-pixels.ts";
+import { openTerminalScene, terminalCanvas } from "./scene-fixture.ts";
 
 // 终端外观（SIGO-94，DeskAppearance「终端」分节）：字号、配色由外观偏好 `sigo:appearance` 决定，
 // 另一个同源窗口（桌面设置页）改了偏好，经 storage 事件同步到正在看的终端。
@@ -46,9 +47,7 @@ async function setAppearance(settings: Page, value: Record<string, unknown>) {
  */
 async function canvasPixels(page: Page) {
   // 换配色会重连、换一块新画布：截到一半画布被换掉时按「还没画好」处理，交给外面的 poll 重试。
-  const png = await page
-    .getByRole("region", { name: "终端画面" })
-    .locator("canvas")
+  const png = await terminalCanvas(page)
     .screenshot({ timeout: 2000 })
     .catch(() => undefined);
   return png ? decodePng(png) : undefined;
@@ -80,13 +79,7 @@ async function hasColor(page: Page, color: string) {
 async function openProbe(local: LocalEnvironment, page: Page, name: string) {
   await local.signIn(page);
   await page.goto(local.href);
-  const terminal = page.getByRole("link", { name });
-  const href = await terminal.getAttribute("href");
-  if (!href) throw new Error("终端入口缺少地址。");
-  await terminal.click();
-  // 先让正在查看的终端完成交接，再从另一个窗口变更外观。
-  await expect(page).toHaveURL(new URL(href, local.origin).href);
-  await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+  await openTerminalScene(page, page.getByRole("link", { name }));
   await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
 }
 
@@ -106,7 +99,7 @@ test("打开即按当前字宽接管，改字号不用先输入就按新字宽�
     await expect.poll(screen).toContain("KEYS[");
     const settings = await settingsWindow(page, local.origin);
 
-    // 打开即接管（ADR-0016）：接管请求带着按 13px 字宽算出的尺寸，没有送出按键。
+    // 打开即接管（ADR-0016）：接管请求带着按 14px 字宽算出的尺寸，没有送出按键。
     await expect.poll(async () => (await probe.requests("/api/terminal/control")).length).toBe(1);
     const taken = (await probe.requests("/api/terminal/control")).at(-1)?.body as
       | { grid: { cols: number; rows: number } }
@@ -116,22 +109,22 @@ test("打开即按当前字宽接管，改字号不用先输入就按新字宽�
     await expect.poll(grid).toEqual([opened.cols, opened.rows]);
     expect((await terminal.probe()).keys).toBe("");
 
-    // 13 → 18：字变宽，列数变少，PTY 跟着改。
+    // 14 → 18：字变宽，列数变少，PTY 跟着改。
     await setAppearance(settings, { terminalFontSize: 18 });
     await expect.poll(async () => (await grid())[0] < opened.cols).toBe(true);
     const [largeCols, largeRows] = await grid();
     const large = { cols: largeCols, rows: largeRows };
 
-    // 18 → 13：列数变多。
-    await setAppearance(settings, { terminalFontSize: 13 });
+    // 18 → 14：列数变多。
+    await setAppearance(settings, { terminalFontSize: 14 });
     await expect.poll(async () => (await grid())[0] > large.cols).toBe(true);
     if (core.monitor) {
       console.log(
-        "真实探针 PTY 尺寸：打开 13px",
+        "真实探针 PTY 尺寸：打开 14px",
         opened,
         "改 18px",
         large,
-        "改 13px",
+        "改 14px",
         await grid(),
       );
     }

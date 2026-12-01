@@ -176,6 +176,7 @@ test("close：check 记录、提交、证据齐了才写；回写验收框、发
   const report = close("SIGO-1", { cwd: dir, processes: noProcesses, tracker });
   assert.equal(report.exitCode, 0, report.text);
   assert.match(report.text, /SIGO-1 → done/);
+  assert.match(report.text, /Multica 收票写入已完成。\n\n收尾复核通过/);
   assert.match(tracker.issues.get("SIGO-1").description, /- \[x\] 能跑\n- \[x\] 真机/);
   assert.deepEqual(tracker.writes.slice(1), [
     ["description", "SIGO-1"],
@@ -183,7 +184,13 @@ test("close：check 记录、提交、证据齐了才写；回写验收框、发
     ["status", "SIGO-1", "done"],
   ]);
 
-  close("SIGO-1", { cwd: dir, processes: noProcesses, tracker });
+  const residual = close("SIGO-1", {
+    cwd: dir,
+    processes: () => [{ pid: 22, ppid: 1, cwd: dir, command: "node companion start" }],
+    tracker,
+  });
+  assert.equal(residual.exitCode, 1);
+  assert.match(residual.text, /Multica 收票写入已完成。\n\n收尾复核有待处理项/);
   assert.equal(tracker.writes.length, 4);
 });
 

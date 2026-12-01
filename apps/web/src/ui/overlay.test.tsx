@@ -29,6 +29,50 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./tooltip.tsx";
 
 describe("Dialog", () => {
+  test("关闭的内层弹窗保留外层遮罩，打开和关闭内层时切换遮罩", async () => {
+    const user = userEvent.setup();
+    const overlay = () => document.querySelector('[data-slot="dialog-overlay"]');
+    const { rerender } = render(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>设置</DialogTitle>
+          <DialogDescription>工作台设置</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+    const outerOverlay = overlay();
+    expect(outerOverlay).toBeInTheDocument();
+
+    rerender(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>设置</DialogTitle>
+          <DialogDescription>工作台设置</DialogDescription>
+          <Dialog>
+            <DialogTrigger>更改</DialogTrigger>
+            <DialogContent>
+              <DialogTitle>选择 core</DialogTitle>
+              <DialogDescription>更改本机 core</DialogDescription>
+            </DialogContent>
+          </Dialog>
+        </DialogContent>
+      </Dialog>,
+    );
+    expect(overlay()).toBe(outerOverlay);
+
+    await user.click(screen.getByRole("button", { name: "更改" }));
+    expect(screen.getByRole("dialog", { name: "选择 core" })).toBeInTheDocument();
+    expect(outerOverlay).not.toBeInTheDocument();
+    expect(overlay()).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.getByRole("dialog", { name: "设置" })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "选择 core" })).not.toBeInTheDocument();
+      expect(overlay()).toBeInTheDocument();
+    });
+  });
+
   test("触发器打开弹窗，Escape 关闭并把焦点还给触发器", async () => {
     const user = userEvent.setup();
     render(
