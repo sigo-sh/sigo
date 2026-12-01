@@ -531,15 +531,32 @@ async function installRelaySearchGate(page: Page) {
         this.addEventListener(
           "message",
           (event: MessageEvent) => {
-            const data = event.data;
-            if (!event.isTrusted || !subscription || data?.id !== subscription) return;
+            const data: unknown = event.data;
+            if (
+              !event.isTrusted ||
+              !subscription ||
+              !data ||
+              typeof data !== "object" ||
+              !("id" in data) ||
+              data.id !== subscription ||
+              !("kind" in data)
+            )
+              return;
             const deliver = () => this.dispatchEvent(new MessageEvent("message", { data }));
             if (
               !state.oldPage &&
               data.kind === "matches" &&
-              data.range?.start === 1000 &&
+              "range" in data &&
+              data.range &&
+              typeof data.range === "object" &&
+              "start" in data.range &&
+              data.range.start === 1000 &&
+              "display" in data &&
               typeof data.display === "number" &&
-              typeof data.snapshot === "string"
+              "snapshot" in data &&
+              typeof data.snapshot === "string" &&
+              "total" in data &&
+              typeof data.total === "number"
             ) {
               state.oldPage = {
                 display: data.display,
@@ -553,7 +570,7 @@ async function installRelaySearchGate(page: Page) {
             }
             if (data.kind === "frame") received++;
             if (!holdDisplay || !state.resume) return;
-            if (data.kind === "frame" && data.frame instanceof ArrayBuffer) {
+            if (data.kind === "frame" && "frame" in data && data.frame instanceof ArrayBuffer) {
               const header = new DataView(data.frame);
               const code = header.getUint8(1);
               state.frames.push({
@@ -561,7 +578,15 @@ async function installRelaySearchGate(page: Page) {
                 resume: header.getUint16(6, true),
                 reset: code === 4 && (header.getUint8(8) & 1) === 1,
               });
-            } else if (data.kind === "search-display") {
+            } else if (
+              data.kind === "search-display" &&
+              "resumeId" in data &&
+              typeof data.resumeId === "number" &&
+              "frames" in data &&
+              typeof data.frames === "number" &&
+              "revision" in data &&
+              typeof data.revision === "number"
+            ) {
               state.marker = {
                 resumeId: data.resumeId,
                 frames: data.frames,
@@ -612,6 +637,7 @@ async function installRelaySearchGate(page: Page) {
     window.searchRelayDelivery = {
       inspect: () => state,
       holdDisplay: () => {
+        delete state.resume;
         holdDisplay = true;
       },
       releaseDisplay() {
@@ -680,6 +706,7 @@ test("真实中继的搜索恢复批晚于浏览器消费闸口，旧分页回�
     const front = page.getByRole("tab", { name: "搜索终端", exact: true });
     const backup = page.getByRole("tab", { name: "备用终端", exact: true });
     const { output, query, search } = terminal(page);
+    const paintedScreen = () => screen(output.locator("canvas:visible"));
     const open = page.getByRole("button", { name: "搜索当前终端" });
     const status = search.getByRole("status");
     await expect(front).toHaveAttribute("aria-selected", "true");
@@ -718,19 +745,26 @@ test("真实中继的搜索恢复批晚于浏览器消费闸口，旧分页回�
     expect(snapshot).toBeGreaterThanOrEqual(0);
     expect(held.frames[snapshot]?.resume).toBe(resume.id);
     expect(reset).toBeGreaterThan(snapshot);
-    expect(await screen()).not.toContain("REFRESHED NEEDLE-PAGE");
+    expect(await paintedScreen()).not.toContain("REFRESHED NEEDLE-PAGE");
 
     await worker.releaseDisplay();
+    await expect.poll(async () => (await worker.inspect()).ready).toBeGreaterThan(resume.ready);
     await expect(front).toHaveAttribute("aria-selected", "true");
-    await expect.poll(screen).toContain("REFRESHED NEEDLE-PAGE");
+    await expect.poll(paintedScreen).toContain("REFRESHED NEEDLE-PAGE");
     if (!(await query.isVisible())) await open.press("Enter");
     await expect(query).toBeEditable();
     await query.fill("needle-page");
     await expect(status).toHaveText(/第 1 项，共 1 项$/);
     await worker.releaseOld();
     await expect.poll(worker.inspect).toMatchObject({ releasedOld: true });
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
     await expect(status).toHaveText(/第 1 项，共 1 项$/);
-    const painted = await screen();
+    const painted = await paintedScreen();
     expect(painted).toContain("REFRESHED NEEDLE-PAGE");
     expect(painted).not.toContain("0000 needle-page");
     const after = await fixture.probe();

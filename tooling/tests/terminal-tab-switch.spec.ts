@@ -9,6 +9,7 @@ import { installApiProbe } from "./api-probe.ts";
 import { captureScreen, cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { waitForScene } from "./scene-fixture.ts";
 
 // 在浏览器动画帧内观察四块终端画布；输入和行列用隔离 core 内的探针读数核对。
 const tabsUnderTest = [
@@ -242,11 +243,14 @@ test("经中继连续查看 30 个标签时后台有界，最近标签可复用 
       .poll(() => painted(page.locator("canvas:visible")), { timeout: 15_000 })
       .toContain("KEYS[]");
     await linked.confirmDevices(page);
+    const stage = { until: "interactive", target: page.locator("body") } as const;
+    await waitForScene(page, stage);
     for (const name of names.slice(1)) {
       const tab = page.getByRole("tab", { name, exact: true });
       await tab.evaluate((element) => (element as HTMLElement).click());
       await expect(tab).toHaveAttribute("aria-selected", "true");
       await expect.poll(() => painted(page.locator("canvas:visible"))).toContain("KEYS[]");
+      await waitForScene(page, stage);
       expect(await page.locator(".workspace-tree[hidden] canvas").count()).toBeLessThanOrEqual(8);
     }
     // 最后一个标签画出来时它的控制流可能还没发出（Rust 渲染器有真 GPU 时画得比请求快，SIGO-192）：
@@ -347,12 +351,14 @@ test("经中继快速切回标签后首键接管成功且旧键不补发 @termin
     await api.releaseRelayResponses();
 
     await front.click();
-    await expect(front).toHaveAttribute("aria-selected", "true");
-    await region.click();
-    await expect(input).toBeFocused();
-    await page.keyboard.press("y");
+    // 目标在最终尺寸和接管确认后才发布。先确认已开始准备，再让旧隐藏请求到达；
+    // 同一版本的观察事件仍扣留，避免它在首键前覆盖新接管的状态。
+    await expect(
+      page.locator('.workspace-tree[data-scene-tab="return-tab-0"][data-preparing]'),
+    ).toBeAttached();
+    await expect(front).toHaveAttribute("aria-selected", "false");
+    expect(await api.held()).toBe(1);
     expect((await terminal.probe()).keys).toBe("");
-    // 隐藏回执照常返回，观察流里同一版本的事件扣到接管结束后。
     await api.holdRelayResponse({
       path: "/api/observe",
       match: '"address":"t7"',
@@ -360,7 +366,12 @@ test("经中继快速切回标签后首键接管成功且旧键不补发 @termin
     });
     await api.release();
     await expect.poll(() => api.heldRelayResponses()).toBe(1);
-    // 接管回执现在跟随屏幕隧道。先确认新键已到探针，再放开过期的查看事件。
+    await expect(front).toHaveAttribute("aria-selected", "true");
+    await region.click();
+    await expect(input).toBeFocused();
+    expect((await terminal.probe()).keys).toBe("");
+    await page.keyboard.press("y");
+    // 接管回执跟随屏幕隧道。先确认新键已到探针，再放开过期的查看事件。
     await expect.poll(async () => (await terminal.probe()).keys).toBe("79");
     await api.releaseRelayResponses();
     const after = await terminal.probe();
