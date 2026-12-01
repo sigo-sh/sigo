@@ -40,7 +40,7 @@ test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async ()
       .poll(async () => (await core!.probe()).keys)
       .toBe("1b5b313230751b5b3132303b313a3375");
     await nativeKey(app, "C", ["control"], 1);
-    const expected = Buffer.from("\x1b[120u\x1b[120;1:3u\x1b[99;5u\x1b[99;5:2u\x1b[99;5:3u]");
+    const expected = Buffer.from("\x1b[120u\x1b[120;1:3u\x1b[99;5u\x1b[99;5:2u\x1b[99;5:3u");
     await expect.poll(async () => (await core!.probe()).keys).toBe(expected.toString("hex"));
     const before = await core.probe();
     expect(before.pid).toBeDefined();
