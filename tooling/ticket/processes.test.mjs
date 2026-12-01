@@ -64,3 +64,17 @@ test("残留进程：调用命令同组的管道进程、caffeinate 和提示音
   const found = leftoversOf(piped, { dir, self: 51 }).map((row) => row.pid);
   assert.deepEqual(found, [61, 62]);
 });
+
+test("残留进程：按会话归属区分停靠的登录 shell 和执行器启动的 shell", () => {
+  const found = leftoversOf(
+    [
+      ...rows,
+      { pid: 70, ppid: 1, cwd: dir, command: "/bin/zsh -l" },
+      { pid: 71, ppid: 10, cwd: dir, command: "/bin/zsh -l" },
+      { pid: 72, ppid: 1, cwd: dir, command: "/bin/zsh -l" },
+      { pid: 73, ppid: 72, cwd: dir, command: "node apps/companion/dist/main.js start" },
+    ],
+    { dir, self: 12 },
+  ).map((row) => row.pid);
+  assert.deepEqual(found, [20, 21, 22, 71, 72, 73]);
+});

@@ -267,8 +267,17 @@ export function close(
   if (tracker.dryRun)
     return { text: `${lines.join("\n")}\n（dry-run：未写 tracker，跳过复核）\n`, exitCode: 0 };
 
-  const report = audit(id, { cwd: dir, tracker, processes });
-  return { text: `${lines.join("\n")}\n\n${report.text}`, exitCode: report.exitCode };
+  const receipt = `${lines.join("\n")}\nMultica 收票写入已完成。\n\n`;
+  try {
+    const report = audit(id, { cwd: dir, tracker, processes });
+    return {
+      text: `${receipt}收尾复核${report.exitCode === 0 ? "通过" : "有待处理项"}\n${report.text}`,
+      exitCode: report.exitCode,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { text: `${receipt}收尾复核未能执行，请重跑 audit。\n${message}\n`, exitCode: 1 };
+  }
 }
 
 /** 只在执行会话所在的 worktree 里查残留进程；主检出上跑着大佬自己的进程，不查。 */
