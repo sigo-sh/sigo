@@ -52,6 +52,11 @@ import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
+import {
+  useWorkspacePosition,
+  type PanePosition,
+  type SpaceTabTarget,
+} from "./workspace-position.ts";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 import { worktreeNameAt } from "./worktree-rows.ts";
 
@@ -179,13 +184,19 @@ function CoreWorkspace({
   // 选中等着拿焦点的新窗格所在的标签（布局读到前还不知道是哪个标签，按窗格 id 记）。
   const [selection, setSelection] = useState<
     TabSelection & { remembered: ReadonlyMap<string, string> }
-  >(() => ({
-    spaceId: "",
-    paneId: pendingPaneFocus(),
-    remembered: new Map(),
-  }));
+  >(() => {
+    const request = pendingPaneFocus(environmentId, core.coreId, spaceId);
+    return {
+      spaceId: request?.target?.spaceId ?? "",
+      ...(request?.target && { tabId: request.target.tabId }),
+      paneId: request?.paneId,
+      remembered: new Map(),
+    };
+  });
   const [expandedPane, expand] = useState<string>();
-  const [focusedPane, focusPane] = useState(pendingPaneFocus);
+  const [focusedPane, focusPane] = useState(
+    () => pendingPaneFocus(environmentId, core.coreId, spaceId)?.paneId,
+  );
   // 在场投影（SIGO-115）：各窗格收到的「还有谁在看」，按窗格 id 记；标签栏合并选中标签里的。
   const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
   // 新建终端弹窗（ADR-0008）：`+`、⌘T、⌘K 打开时放新标签，拆分按钮和 ⌘D / ⌘⇧D 打开时预选拆分方向。
@@ -218,6 +229,7 @@ function CoreWorkspace({
   const focused =
     tab && (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root));
   const focusedNode = tab && focused ? findPane(tab.root, focused) : undefined;
+  useWorkspacePosition(environmentId, core.coreId, space?.id, tab?.id, focused);
   const { scene, state: handoff } = useSceneState();
   useEffect(() => {
     if (scene && !coreLink.lost)
@@ -228,9 +240,10 @@ function CoreWorkspace({
   const resolveTab = useEffectEvent((target: string) => {
     if (space?.id === target) return tab?.id;
     const next = spaces.find((item) => item.id === target);
-    const pane = pendingPaneFocus();
+    const focus = pendingPaneFocus(environmentId, core.coreId, target);
     return (
-      (pane && next?.tabs.find((candidate) => containsPane(candidate.root, pane))?.id) ||
+      focus?.target?.tabId ??
+      (focus && next?.tabs.find((candidate) => containsPane(candidate.root, focus.paneId))?.id) ??
       (next && spaceEntryTab(next, selection.remembered)?.id)
     );
   });
@@ -353,13 +366,23 @@ function CoreWorkspace({
 
   // 挂载之后到达的窗格聚焦请求（工作树入口进入已有 Space）：先切到目标窗格所在的标签，
   // 否则主区可能停在另一个标签、目标窗格没挂载，焦点掉到 body 而请求一直残留（SIGO-199 review K3）。
-  const onPaneFocusRequest = useEffectEvent((paneId: string) => {
-    if (!space) return;
-    const targetTab = space.tabs.find(({ root }) => containsPane(root, paneId));
-    if (!targetTab) return;
-    selectTab(targetTab.id);
-    focusPane(paneId);
-  });
+  const onPaneFocusRequest = useEffectEvent(
+    (paneId: string, target: SpaceTabTarget | undefined) => {
+      if (target) {
+        if (target.environmentId !== environmentId || target.coreId !== core.coreId) return;
+        expand(undefined);
+        if (scene) scene.navigate(target.spaceId, target.tabId);
+        else select({ spaceId: target.spaceId, tabId: target.tabId });
+        focusPane(paneId);
+        return;
+      }
+      if (!space) return;
+      const targetTab = space.tabs.find(({ root }) => containsPane(root, paneId));
+      if (!targetTab) return;
+      selectTab(targetTab.id);
+      focusPane(paneId);
+    },
+  );
   useEffect(() => subscribePaneFocusRequests(onPaneFocusRequest), []);
 
   function submit(intent: LayoutIntent, onApplied?: () => void) {
@@ -792,7 +815,7 @@ function CoreWorkspace({
                         (prepare ? sceneFocus : warm ? panelFocus : undefined) === node.id
                       }
                       sizeAuthority={!owners || !address || owners.get(address) === node.id}
-                      paneId={node.id}
+                      pane={{ spaceId: space.id, tabId: tab.id, paneId: node.id }}
                       expanded={visible && expanded === node.id}
                       visible={
                         ((visible && !prepare) || (!!prepare && sizing)) &&
@@ -984,7 +1007,7 @@ function WorkspacePane({
   sizeAuthority,
   retainCanvas,
   discardHidden,
-  paneId,
+  pane,
   expanded,
   onFocus,
   onToggleExpand,
@@ -1009,8 +1032,7 @@ function WorkspacePane({
   /** 隐藏时是否保留画布像素（后台预算决定）。 */
   retainCanvas: boolean;
   discardHidden: (() => void) | undefined;
-  /** 布局里的窗格 id：新建终端后由 requestPaneFocus 把焦点交给它。 */
-  paneId: string;
+  pane: PanePosition;
   expanded: boolean;
   onFocus: () => void;
   onToggleExpand: () => void;
@@ -1127,7 +1149,7 @@ function WorkspacePane({
       retainCanvas={retainCanvas}
       discardHidden={discardHidden}
       exited={exited}
-      paneId={paneId}
+      pane={pane}
       onViewers={onViewers}
     />
   ) : (

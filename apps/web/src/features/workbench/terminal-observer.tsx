@@ -22,6 +22,7 @@ import { useTerminalFocus } from "./use-terminal-focus.ts";
 import { useTerminalViewport } from "./use-terminal-viewport.tsx";
 import { useComputerClient } from "./workbench-context.ts";
 import { workbenchLink } from "./workbench-links.ts";
+import type { PanePosition } from "./workspace-position.ts";
 
 export type { TerminalChrome } from "./terminal-session-types.ts";
 
@@ -39,7 +40,7 @@ export function TerminalObserver({
   frame,
   cardFocused,
   exited = false,
-  paneId,
+  pane,
   onViewers,
   visible = true,
   sizeAuthority = true,
@@ -67,8 +68,8 @@ export function TerminalObserver({
    * 退出条由窗格给出。
    */
   exited?: boolean;
-  /** 布局窗格的 id：新建终端后或弹窗取消时，主区经 requestPaneFocus 把 DOM 焦点交给这个窗格的终端。 */
-  paneId?: string;
+  /** 焦点请求按共享布局中的窗格位置交给终端。 */
+  pane?: PanePosition;
   /** 在场投影（SIGO-115）：除了本机这一方，此刻还有谁开着这个终端；断开或卸下时报空。 */
   onViewers?: (viewers: readonly ControlHolder[]) => void;
   visible?: boolean;
@@ -103,17 +104,18 @@ export function TerminalObserver({
   const reportViewers = useEffectEvent((viewers: readonly ControlHolder[]) => onViewers?.(viewers));
 
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
+  const preparing = useContext(PreparingScene);
   const viewing = status === "viewing";
   const { focusHandlers, focusRequested } = useTerminalFocus({
     reference,
     viewportKey,
     viewport,
-    paneId,
+    pane,
     viewing,
-    visible,
+    visible: visible && !preparing,
+    focusInput: () => connection.current?.terminal?.focus(),
   });
 
-  const preparing = useContext(PreparingScene);
   const session = useTerminalConnection({
     preparing: preparing || (visible && !sizeAuthority),
     client,

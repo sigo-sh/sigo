@@ -35,4 +35,4 @@ date: 2026-11
 
 ## 对应检查规则
 
-待接检查：暂无自动检查，靠设计评审。
+侧栏分区靠设计评审。Inbox 导航由 [工作台路由验收](../../../tooling/tests/workbench-routes.spec.ts) 检查。

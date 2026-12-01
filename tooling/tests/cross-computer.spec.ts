@@ -757,11 +757,15 @@ test.describe("桌面汇总账号下的电脑", () => {
       timeout: 30_000,
     });
 
-    // 打开远端的 Space：主区换到那台电脑（经主进程和中继查看），窗格里是 beta-agent 的终端。
-    await spaceRow(group(spaces, 1), "beta").click();
-    await expect(window).toHaveURL((url) => isOtherComputer(url, localPath), { timeout: 20_000 });
+    // 从 Inbox 打开远端终端，主区进入那台电脑的 beta Space，并把输入焦点交给目标窗格。
+    await agentRow("beta-agent").click();
+    await expect(window).toHaveURL(
+      (url) => isOtherComputer(url, localPath) && url.searchParams.has("space"),
+      { timeout: 20_000 },
+    );
     const pane = window.locator('[data-slot="pane-card"]').first();
     await expect(pane).toContainText("beta-agent", { timeout: 30_000 });
+    await expect(pane.locator(".terminal-viewport textarea")).toBeFocused();
     await expect(spaceRow(group(spaces, 1), "beta")).toHaveAttribute("aria-pressed", "true");
     // 状态栏的分支跟着焦点终端换到那台电脑的 beta 主工作树。
     await expect(status.locator('[data-slot="status-branch"]')).toHaveText("beta · main", {
