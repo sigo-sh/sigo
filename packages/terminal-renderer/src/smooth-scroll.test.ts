@@ -6,14 +6,37 @@ import { page } from "vitest/browser";
 
 import { cellPixels, distance, ground, hexToRgb, settle } from "./testing/interaction.ts";
 import type { Rgb } from "./testing/interaction.ts";
-import { PROBE_THEME, mountPane, prerequisites, record, shoot } from "./testing/panes.ts";
+import {
+  PROBE_THEME,
+  mountPane,
+  nextFrames,
+  prerequisites,
+  record,
+  shoot,
+} from "./testing/panes.ts";
 import type { Pane, Pixels } from "./testing/panes.ts";
 
 const GRID = { cols: 30, rows: 6 } as const;
+const MARKER_COLUMN = 16;
+const HISTORY_MARKER: Rgb = [0xcb, 0x49, 0x91];
+const SCREEN_MARKER: Rgb = [0x23, 0xbd, 0x87];
+
+/** 标记放在逐像素比较区域外，用它确认哪一行已经显示在截图顶部。 */
+function marker(color: Rgb) {
+  return `\x1b[${MARKER_COLUMN + 1}G\x1b[48;2;${color.join(";")}m  \x1b[0m`;
+}
+
 /** 30 行历史（H00–H29）后接 6 行屏幕内容（S0–S5，光标停在最后一行末尾）。 */
 const SCREEN = [
-  ...Array.from({ length: 30 }, (_, index) => `H${String(index).padStart(2, "0")} history`),
-  ...Array.from({ length: 6 }, (_, index) => `S${index} screen`),
+  ...Array.from(
+    { length: 30 },
+    (_, index) =>
+      `H${String(index).padStart(2, "0")} history${index === 29 ? marker(HISTORY_MARKER) : ""}`,
+  ),
+  ...Array.from(
+    { length: 6 },
+    (_, index) => `S${index} screen${index === 0 ? marker(SCREEN_MARKER) : ""}`,
+  ),
 ].join("\r\n");
 
 let skip: string | undefined;
@@ -41,7 +64,7 @@ async function mount(): Promise<Pane> {
   panes.push(pane);
   for (const frame of frames) pane.push(frame);
   await settle(pane);
-  await snap(pane);
+  await snapAt(pane, SCREEN_MARKER, 0.5);
   return pane;
 }
 
@@ -52,6 +75,17 @@ function canvasOf(pane: Pane): HTMLCanvasElement {
 }
 
 const snap = (pane: Pane) => shoot(canvasOf(pane));
+
+async function snapAt(pane: Pane, color: Rgb, row: number) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await nextFrames(2);
+    const image = await snap(pane);
+    const x = Math.floor(((MARKER_COLUMN + 0.5) * image.width) / GRID.cols);
+    const y = Math.floor((row * image.height) / GRID.rows);
+    if (distance(pixel(image, x, y), color) <= 8) return image;
+  }
+  throw new Error("滚动样本的底色标记未在预期位置上屏。");
+}
 
 function wheel(pane: Pane, deltaY: number) {
   canvasOf(pane).dispatchEvent(
@@ -95,7 +129,7 @@ describe("平滑滚动", () => {
     const height = pane.view.cellSize.height;
     wheel(pane, -height * 0.5);
     await settle(pane);
-    const after = await snap(pane);
+    const after = await snapAt(pane, HISTORY_MARKER, 0.25);
     const scale = after.height / (GRID.rows * height);
     const shift = Math.round(height * 0.5 * scale);
     // 只比左边 12 格（避开右边的滚动条）。
@@ -115,11 +149,11 @@ describe("平滑滚动", () => {
     await settle(pane);
     wheel(pane, -height * 0.5);
     await settle(pane);
-    const whole = await snap(pane);
+    const whole = await snapAt(pane, HISTORY_MARKER, 0.5);
     pane.view.scrollTo(0);
     pane.view.scrollTo(1);
     await settle(pane);
-    const direct = await snap(pane);
+    const direct = await snapAt(pane, HISTORY_MARKER, 0.5);
     expect(
       shiftedMismatch(
         direct,

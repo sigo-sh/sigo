@@ -21,6 +21,11 @@ type Rgb = readonly [number, number, number];
 const BACKGROUND: Rgb = [0x10, 0x14, 0x18];
 /** 离底色这么远才算「有墨」。 */
 const INK = 96;
+const PRESENTATION_MARKER = {
+  col: SAMPLE_COLS - 4,
+  row: SAMPLE_ROWS - 1,
+  color: [0xcb, 0x49, 0x91],
+} as const;
 
 let skip: string | undefined;
 let frames: ArrayBuffer[] = [];
@@ -30,7 +35,9 @@ beforeAll(async () => {
   await page.viewport(1200, 800);
   skip = await prerequisites();
   if (skip) return;
-  const recorded = await record([fontSampleScreen()], SAMPLE_COLS, SAMPLE_ROWS);
+  const { col, row, color } = PRESENTATION_MARKER;
+  const marker = `\x1b[${row + 1};${col + 1}H\x1b[48;2;${color.join(";")}m  \x1b[0m`;
+  const recorded = await record([fontSampleScreen() + marker], SAMPLE_COLS, SAMPLE_ROWS);
   if (typeof recorded === "string") throw new Error(recorded);
   frames = recorded.flat();
 });
@@ -52,27 +59,19 @@ function inked(image: Pixels, x: number, y: number): boolean {
   return distance(pixel(image, x, y), BACKGROUND) >= INK;
 }
 
-/** 整张图是不是同一个颜色（还没合成上屏的画布截出来是一片白）。 */
-function blank(image: Pixels): boolean {
-  for (let index = 4; index < image.data.length; index += 4) {
-    for (let channel = 0; channel < 3; channel += 1) {
-      if (image.data[index + channel] !== image.data[channel]) return false;
-    }
-  }
-  return true;
-}
-
 /**
- * 截新渲染器的画布：WebKit 在 GPU 做完之后还要过一两次页面更新才把 Worker 的 WebGPU 画布合成上屏，
- * 截到一片空白就隔两帧再截（最多十次）。
+ * WebKit 在 GPU 回执后可能还没上屏。等同一份样本里独立的底色标记，避免把旧画面或未完整合成的像素当作样本。
  */
 async function shootPresented(canvas: HTMLCanvasElement): Promise<Pixels> {
-  let image = await shoot(canvas);
-  for (let attempt = 0; attempt < 10 && blank(image); attempt += 1) {
+  const { col, row, color } = PRESENTATION_MARKER;
+  for (let attempt = 0; attempt < 10; attempt += 1) {
     await nextFrames(2);
-    image = await shoot(canvas);
+    const image = await shoot(canvas);
+    const { x0, x1, y0, y1 } = cellBox(image, col, row);
+    const center = pixel(image, (x0 + x1) / 2, (y0 + y1) / 2);
+    if (distance(center, color) <= 8) return image;
   }
-  return image;
+  throw new Error("字体样本的底色标记未上屏。");
 }
 
 /** 按 DPR 挂一个新渲染器窗格、喂样本、截图。 */
