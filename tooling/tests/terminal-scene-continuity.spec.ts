@@ -29,7 +29,7 @@ function markClick() {
   );
 }
 
-async function measureTarget(page: Page) {
+async function measureTarget(page: Page, published?: () => Promise<void>) {
   const button = page.getByRole("tab", { name: "目标" });
   const viewport = page.locator(".workspace-tree:not([hidden]) .terminal-viewport").first();
   const box = await viewport.boundingBox();
@@ -51,6 +51,7 @@ async function measureTarget(page: Page) {
   const stop = await captureWorkbench(page);
   await button.click();
   await expect(button).toHaveAttribute("aria-selected", "true");
+  await published?.();
   await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
   const frames = await stop();
   const clickAt = Number(await page.locator("html").getAttribute("data-tab-click"));
@@ -154,7 +155,23 @@ for (const [platform, deviceScaleFactor] of [
         await expect(page.locator("[data-warming], [data-scene-prewarm]")).toHaveCount(0);
         expect((await probe()).grid).toEqual([200, 120]);
         const historyBefore = await page.evaluate(() => history.length);
-        const first = await measureTarget(page);
+        // 扣住真实接管请求，目标必须先以上游现有网格发布，放行后才允许改变 PTY。
+        let release!: () => void;
+        const gate = new Promise<void>((done) => {
+          release = done;
+        });
+        if (!desktop)
+          await page.route("**/api/terminal/control", async (route) => {
+            await gate;
+            await route.continue();
+          });
+        const first = await measureTarget(page, async () => {
+          if (!desktop) expect((await probe()).grid).toEqual([200, 120]);
+          release();
+        }).finally(async () => {
+          release();
+          if (!desktop) await page.unrouteAll({ behavior: "wait" });
+        });
         expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
           historyBefore + 1,
           "tab-1",

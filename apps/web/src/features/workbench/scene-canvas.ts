@@ -24,6 +24,7 @@ export async function prepareScene(
   expected: number,
   controlled: boolean,
   signal: AbortSignal,
+  preview = false,
 ) {
   if (panel.querySelector("[data-scene-over-budget], [data-scene-images-over-budget]"))
     throw new SceneBudgetExceeded();
@@ -79,14 +80,36 @@ export async function prepareScene(
     for (const viewport of viewports) {
       const clip = viewport.getBoundingClientRect();
       const layers = viewport.querySelectorAll("canvas");
-      if (!layers.length) continue;
+      const first = layers[0];
+      if (!first) continue;
+      const receipt = receipts.find((entry) => entry?.viewport === viewport);
+      const origin = first.getBoundingClientRect();
+      // 原网格只有空白部分溢出时，按真实像素显示文字与图片，保留新网格的行高。
+      // 内容占满旧网格时继续完整适配，直到前台接管后的整屏回执。
+      const scale =
+        preview &&
+        !controlled &&
+        origin.width &&
+        !receipt?.matchesGrid() &&
+        receipt?.fitsAtCellSize()
+          ? parseFloat(getComputedStyle(first).width) / origin.width
+          : 1;
       context.save();
       context.beginPath();
       context.rect(clip.x, clip.y, clip.width, clip.height);
       context.clip();
       context.clearRect(clip.x, clip.y, clip.width, clip.height);
       for (const layer of layers) {
-        const rect = layer.getBoundingClientRect();
+        const actual = layer.getBoundingClientRect();
+        const rect =
+          scale === 1
+            ? actual
+            : new DOMRect(
+                origin.x + (actual.x - origin.x) * scale,
+                origin.y + (actual.y - origin.y) * scale,
+                actual.width * scale,
+                actual.height * scale,
+              );
         if (!layer.width || !layer.height || !rect.width || !rect.height) continue;
         // 实时画布先在布局坐标上对齐，再由浏览器按 DPR 合成。冻结面沿用相同顺序。
         context.drawImage(layer, Math.round(rect.x), Math.round(rect.y), rect.width, rect.height);
@@ -102,7 +125,6 @@ export async function prepareScene(
             const y = Math.floor(((top + bottom) * geometry.dpr) / 2);
             const alpha = context.getImageData(x, y, 1, 1).data[3] ?? 0;
             if (import.meta.env.VITE_SIGO_TEST_HOOKS === "1") {
-              const receipt = receipts.find((entry) => entry?.viewport === viewport);
               viewport.dispatchEvent(
                 new CustomEvent("sigo:test:scene-copy", {
                   bubbles: true,

@@ -41,10 +41,8 @@ export class SpaceSwitch {
   #showTab: ((space: string, tabId: string | undefined) => void) | undefined;
 
   readonly cacheEnabled: boolean;
-  readonly fitBeforePublish: boolean;
 
-  constructor(scope = "", cacheEnabled = false, fitBeforePublish = true) {
-    this.fitBeforePublish = fitBeforePublish;
+  constructor(scope = "", cacheEnabled = false) {
     this.cacheEnabled = cacheEnabled;
     this.scope = scope;
   }

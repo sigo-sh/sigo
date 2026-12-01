@@ -699,6 +699,7 @@ test.describe("桌面汇总账号下的电脑", () => {
   /** 暂缓远程终端 Worker 建立通道。放开后，画面仍经真实中继从隔离 PTY 到达。 */
   async function holdRemoteScreen(page: Page) {
     await page.evaluate(() => {
+      Reflect.deleteProperty(window, "resumeTargetScreen");
       const original = Worker.prototype.postMessage;
       Worker.prototype.postMessage = function (
         data,
@@ -886,14 +887,19 @@ test.describe("桌面汇总账号下的电脑", () => {
       .getByRole("region", { name: "标签栏" })
       .locator('[data-slot="space-breadcrumb"]');
     await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
-    const gate = await holdRemoteScreen(page);
-    await row("beta-agent").click();
-    await gate.wait();
-    await row("alpha-agent").click();
-    await gate.release();
-    await expect(breadcrumb).toContainText("alpha");
     const input = page.getByRole("textbox", { name: "终端输入" }).first();
-    await expect(input).toBeFocused();
+    for (const remoteEntry of [
+      row("beta-agent"),
+      spaceRow(page.locator('[data-slot="sidebar-spaces"]'), "beta"),
+    ]) {
+      const gate = await holdRemoteScreen(page);
+      await remoteEntry.click();
+      await gate.wait();
+      await row("alpha-agent").click();
+      await gate.release();
+      await expect(breadcrumb).toContainText("alpha");
+      await expect(input).toBeFocused();
+    }
     await input.press("a");
     await expect.poll(async () => (await readProbe(join(localRoot, "scene.sock"))).keys).toBe("61");
     expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");

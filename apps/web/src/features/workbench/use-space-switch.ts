@@ -44,7 +44,7 @@ export function useScopedSwitch(
   const [mode] = useState(spaceSwitchMode);
   const create = () => {
     const scene =
-      mode && scope ? new SpaceSwitch(scope, local && mode === "canvas-hot", local) : undefined;
+      mode && scope ? new SpaceSwitch(scope, local && mode === "canvas-hot") : undefined;
     scene?.reset(selected);
     return { scope, scene };
   };
@@ -87,8 +87,10 @@ export function useWorkbenchSwitch(options: SwitchOptions) {
     const search = workbenchSearchSchema.parse(location.search);
     if (search.space !== requested) return;
     const current = scene?.snapshot();
+    const available =
+      selected && (!spaces || spaces.some((s) => s.id === selected)) ? selected : undefined;
     if (scene && current?.displayed && spaces && !spaces.some((s) => s.id === current.displayed)) {
-      scene.reset(selected && spaces.some((s) => s.id === selected) ? selected : undefined);
+      scene.reset(available);
     }
     if (invalid && scene && current?.request && scene.isCurrent(current.request)) {
       scene.fail(current.request, "目标 Space 已删除，请重新选择或重试。");
@@ -97,12 +99,12 @@ export function useWorkbenchSwitch(options: SwitchOptions) {
     const failed = scene?.snapshot().phase === "failed";
     if (invalid || (failed && displayed !== requested && current?.request?.target === requested)) {
       const restore =
-        coreId && displayed && spaces?.some((s) => s.id === displayed)
+        !invalid && coreId && displayed && spaces?.some((s) => s.id === displayed)
           ? spaceLink(environmentId, coreId, displayed)
           : link;
       void router.navigate({ ...restore, replace: true });
-    } else if (scene && !displayed) {
-      scene.reset(selected);
+    } else if (scene && !displayed && available) {
+      scene.reset(available);
     }
   }, [scene, router, environmentId, coreId, selected, requested, invalid, spaces, state]);
   useLayoutEffect(() => () => scene?.reset(), [scene]);

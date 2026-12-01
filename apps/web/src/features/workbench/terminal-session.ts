@@ -102,9 +102,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     windowBlocked() ? "blocked" : scene && spaceId ? scene.inputMode(spaceId, tabId) : "open";
   viewer.inputMode = mode;
   viewer.canClaim = () =>
-    (!windowBlocked() ||
-      (scene?.snapshot().phase === "sizing" && !!scene.snapshot().request?.window)) &&
-    (!scene || !spaceId || scene.canClaim(spaceId, tabId));
+    !windowBlocked() && (!scene || !spaceId || scene.canClaim(spaceId, tabId));
   let previous = mode();
   let sizing = false;
   const syncInput = () => {

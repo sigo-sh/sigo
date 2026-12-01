@@ -218,6 +218,7 @@ export function useScenePublication(
           expected,
           published || phase === "sizing",
           sampling.signal,
+          !!ticket.window,
         );
         if (!prepared) continue;
         buffer = prepared.buffer;
@@ -264,7 +265,7 @@ export function useScenePublication(
             buffer = undefined;
             continue;
           }
-          if (handoff.fitBeforePublish && !prepared.matchesGrid()) {
+          if (!ticket.window && !prepared.matchesGrid()) {
             // 整组已画好，旧根遮挡下只给目标尺寸权威前台身份。新几何重新取样后才能揭开。
             release(buffer);
             buffer = undefined;

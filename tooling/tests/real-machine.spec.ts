@@ -16,10 +16,12 @@ const machineName = process.env.SIGO_TEST_MACHINE;
 
 let root: string | undefined;
 let local: LocalEnvironment | undefined;
+const restoreScenes: (() => Promise<unknown>)[] = [];
 
 test.afterEach(async () => {
   await cleanUp(
     () => local?.dispose(),
+    ...restoreScenes.splice(0).toReversed(),
     () => root && rmSync(root, { recursive: true, force: true }),
   );
   local = undefined;
@@ -378,7 +380,7 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
   const probe = fileURLToPath(
     new URL("../../docs/prototypes/dual-viewer/probe.py", import.meta.url),
   );
-  const sockets = [join(root, "source.sock"), join(machineRoot!, "target.sock")];
+  const sockets = [join(root, "source.sock"), join(root, "target.sock")];
   for (const [index, monitor] of sockets.entries()) {
     const on = index ? { on: machine } : {};
     const cwd = index ? machineRoot! : root;
@@ -391,7 +393,12 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
         no_parent: true,
       })
     ).result as { address: string };
-    const document = (await layoutRpc(socketPath, "doc.get", on)).result as { version: number };
+    restoreScenes.push(() => coreRpc(socketPath, "terminal.rm", { terminal: terminal.address }));
+    restoreScenes.push(() => coreRpc(socketPath, "terminal.kill", { terminal: terminal.address }));
+    const document = (await layoutRpc(socketPath, "doc.get", on)).result as {
+      version: number;
+      value: unknown;
+    };
     const name = index ? "目标机器" : "来源机器";
     expect(
       (
@@ -421,6 +428,13 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
         })
       ).result,
     ).toBeTruthy();
+    restoreScenes.push(() =>
+      layoutRpc(socketPath, "doc.set", {
+        ...on,
+        version: document.version + 1,
+        value: document.value ?? { spaces: [] },
+      }),
+    );
   }
   local = await startLocalEnvironment({ root, coreSocket: socketPath });
   await local.signIn(page);
@@ -430,18 +444,23 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
   await expect(source).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("textbox", { name: "终端输入" })).toBeVisible();
   const before = await readProbe(sockets[1]!);
-  const gate = Promise.withResolvers<void>();
-  const observing = Promise.withResolvers<void>();
+  let release!: () => void, observed!: () => void;
+  const gate = new Promise<void>((done) => {
+    release = done;
+  });
+  const observing = new Promise<void>((done) => {
+    observed = done;
+  });
   await page.route("**/api/observe/channel/update", async (route) => {
     if (route.request().postDataJSON().kind === "open") {
-      observing.resolve();
-      await gate.promise;
+      observed();
+      await gate;
     }
     await route.continue();
   });
   try {
     await target.click();
-    await observing.promise;
+    await observing;
     await expect(source).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("tab", { name: "来源机器" })).toHaveAttribute(
       "aria-selected",
@@ -450,7 +469,7 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
     await expect(page.getByText("正在打开…")).toBeVisible();
     await page.keyboard.press("x");
     expect((await readProbe(sockets[1]!)).grid).toEqual(before.grid);
-    gate.resolve();
+    release();
     await expect(target).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("tab", { name: "目标机器" })).toHaveAttribute(
       "aria-selected",
@@ -467,7 +486,7 @@ test("同机隔离的真实 hc machine 在同名布局之间交接选中项和�
       contentType: "application/json",
     });
   } finally {
-    gate.resolve();
+    release();
     await page.unrouteAll({ behavior: "wait" });
   }
 });

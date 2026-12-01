@@ -103,30 +103,34 @@ export class WindowSceneHandoff {
     const accepted = new Promise<boolean>((resolve) => {
       this.#accepted = resolve;
     });
-    this.#set({ ...this.#state, phase: "opening", request });
-    void Promise.resolve()
-      .then(() => intent.resolve(request.signal, retry))
-      .then(
-        (target) => {
-          if (request.signal.aborted) return;
-          this.#set({ ...this.#state, phase: "opening", request: { ...request, target } });
-          if (intent.revalidate) {
-            const check = () => {
-              const current = this.#state.request;
-              if (
-                current?.signal !== request.signal ||
-                request.signal.aborted ||
-                this.#state.phase !== "opening"
-              )
-                return;
-              this.revalidate(current);
-              requestAnimationFrame(check);
-            };
-            requestAnimationFrame(check);
-          }
-        },
-        () => this.fail(request, "没能读取目标布局，请重试。"),
-      );
+    const pending = () => this.#set({ ...this.#state, phase: "opening", request });
+    const ready = (target: WindowSceneTarget) => {
+      if (request.signal.aborted) return;
+      this.#set({ ...this.#state, phase: "opening", request: { ...request, target } });
+      if (!intent.revalidate) return;
+      const check = () => {
+        const current = this.#state.request;
+        if (
+          current?.signal !== request.signal ||
+          request.signal.aborted ||
+          this.#state.phase !== "opening"
+        )
+          return;
+        this.revalidate(current);
+        requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    };
+    try {
+      const target = intent.resolve(request.signal, retry);
+      if (target instanceof Promise) {
+        pending();
+        void target.then(ready, () => this.fail(request, "没能读取目标布局，请重试。"));
+      } else ready(target);
+    } catch {
+      pending();
+      this.fail(request, "没能读取目标布局，请重试。");
+    }
     return accepted;
   }
 
@@ -181,6 +185,7 @@ export class WindowSceneHandoff {
 
 export const WindowSceneContext = createContext<WindowSceneHandoff | undefined>(undefined);
 export const WindowPane = createContext<WindowWorkspaceTarget | undefined>(undefined);
+export const WindowCandidate = createContext<WindowSceneRequest | undefined>(undefined);
 export const WindowSceneRole = createContext<"active" | "source" | "target">("active");
 export function useWindowScene() {
   const scene = use(WindowSceneContext);

@@ -59,6 +59,7 @@ import { viewerNames } from "./viewer-presence.ts";
 import {
   useWindowScene,
   sceneLocation,
+  WindowCandidate,
   WindowPane,
   WindowSceneRole,
   type WindowSceneRequest,
@@ -358,11 +359,19 @@ function ComputerSlot({
   const trusted = environment.data?.kind === "directory" || environment.data?.kind === "devices";
   const newDevices = useNewDevices(trusted && client.target.via === "relay");
   const refused = Boolean(environment.data && !trusted);
+  const directory = environment.data?.kind === "directory" ? environment.data.directory : undefined;
+  const missingCore =
+    !!request?.target &&
+    !!directory &&
+    !directory.cores.some((core) => core.coreId === sceneLocation(request.target!).coreId);
   useLayoutEffect(() => {
-    if (target && request && (refused || (environment.isError && !environment.isFetching)))
+    if (!request || !scene.revalidate(request)) return;
+    if (refused || (environment.isError && !environment.isFetching))
       scene.fail(request, refused ? "已失去目标电脑的访问权限。" : "连不上目标电脑，请重试。");
-  }, [target, request, refused, environment.isError, environment.isFetching, scene]);
-  useWindowPublication(root, scene, request, !refused);
+    else if (missingCore && !environment.isFetching)
+      scene.fail(request, "目标 core 已离线，请重试。");
+  }, [request, refused, missingCore, environment.isError, environment.isFetching, scene]);
+  useWindowPublication(root, scene, request, !!directory && !refused && !missingCore);
   const lastRole = useRef(role);
   useLayoutEffect(() => {
     if (lastRole.current === "source" && role === "active" && root.current)
@@ -378,16 +387,18 @@ function ComputerSlot({
         inert={role === "target"}
         aria-hidden={role === "target" || undefined}
       >
-        <WindowPane value={target?.kind === "workspace" ? target : undefined}>
-          <ComputerMain
-            environment={environment}
-            sidebar={sidebar}
-            selectedSpace={selectedSpace}
-            newDevices={newDevices}
-            leading={leading}
-            target={target}
-          />
-        </WindowPane>
+        <WindowCandidate value={request}>
+          <WindowPane value={target?.kind === "workspace" ? target : undefined}>
+            <ComputerMain
+              environment={environment}
+              sidebar={sidebar}
+              selectedSpace={selectedSpace}
+              newDevices={newDevices}
+              leading={leading}
+              target={target}
+            />
+          </WindowPane>
+        </WindowCandidate>
       </div>
     </WindowSceneRole>
   );

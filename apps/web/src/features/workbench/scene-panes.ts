@@ -8,6 +8,7 @@ interface PaneSource {
   renderer: TerminalRenderer;
   live: boolean;
   imageVersion(): number | undefined;
+  contentFits(cols: number, rows: number): boolean;
   revision: number;
 }
 const panes = new WeakMap<HTMLElement, PaneSource>();
@@ -16,12 +17,14 @@ export function registerScenePane(
   viewer: ViewerConnection,
   renderer: TerminalRenderer,
   imageVersion: () => number | undefined,
+  contentFits: PaneSource["contentFits"],
 ) {
   let live = false;
   const source = {
     viewer,
     renderer,
     imageVersion,
+    contentFits,
     revision: 0,
     get live() {
       return live;
@@ -142,5 +145,26 @@ export async function confirmScenePane(
     viewer.look === viewport.dataset.sceneLook &&
     appearance.fontFamily === viewport.dataset.sceneFontFamily &&
     appearance.fontSize === Number(viewport.dataset.sceneFontSize);
-  return { source, seq, viewport, imageSet: view.imageSet, valid, matchesGrid, cacheValid };
+  function fitsAtCellSize() {
+    if (
+      !view ||
+      !source ||
+      viewport !== authority ||
+      view.getScroll().offset ||
+      view.getSelection()
+    )
+      return false;
+    const grid = preferredGrid(viewport, view);
+    return source.contentFits(grid.cols, grid.rows);
+  }
+  return {
+    source,
+    seq,
+    viewport,
+    imageSet: view.imageSet,
+    valid,
+    matchesGrid,
+    cacheValid,
+    fitsAtCellSize,
+  };
 }

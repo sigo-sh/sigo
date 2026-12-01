@@ -51,7 +51,7 @@ import { focusScene, useScenePublication } from "./use-scene-publication.ts";
 import { useSceneWindowPixels } from "./use-scene-window.ts";
 import { PreparingScene, useSceneState } from "./use-space-switch.ts";
 import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
-import { WindowSceneRole, WindowPane } from "./window-scene.ts";
+import { WindowSceneRole, WindowPane, WindowCandidate, useWindowScene } from "./window-scene.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
@@ -240,6 +240,32 @@ function CoreWorkspace({
   // 查询传输失败时，已收到快照的活动推送仍有权更新布局；权限、协议错误继续阻止交接。
   const layoutUnavailable =
     layout.isError && !(layout.data && pushAvailable && layout.error instanceof TypeError);
+  const windowScene = useWindowScene();
+  const candidate = use(WindowCandidate);
+  useLayoutEffect(() => {
+    if (!candidate || !windowScene.revalidate(candidate)) return;
+    if (layoutUnavailable || coreLink.lost || (core.machine && core.machine.state !== "connected"))
+      windowScene.fail(candidate, "工作台连接中断，请重新连接后重试。");
+    else if (layout.data && candidate.target?.kind === "workspace" && !layout.isFetching) {
+      const target = candidate.target;
+      const targetSpace = layout.data.value?.spaces.find((space) => space.id === target.spaceId);
+      const targetTab = targetSpace?.tabs.find((tab) => tab.id === target.tabId);
+      if (
+        !targetSpace ||
+        (target.tabId && !targetTab) ||
+        (target.paneId && targetTab && !containsPane(targetTab.root, target.paneId))
+      )
+        windowScene.fail(candidate, "目标 Space、标签或窗格已删除，请重试。");
+    }
+  }, [
+    candidate,
+    windowScene,
+    layout.data,
+    layout.isFetching,
+    layoutUnavailable,
+    coreLink.lost,
+    core.machine,
+  ]);
   const disabled = !layout.data || layoutUnavailable || edit.isPending;
   const expanded =
     tab && expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : undefined;
