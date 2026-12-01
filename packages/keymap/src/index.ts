@@ -41,6 +41,7 @@ export const DESKTOP_MENU_ACTIONS = [
   { id: "split-right", menu: "terminal" },
   { id: "split-down", menu: "terminal" },
   { id: "close-pane", menu: "terminal" },
+  { id: "terminal-search", menu: "terminal" },
   { id: "copy", menu: "terminal" },
   { id: "paste", menu: "terminal" },
 ] as const;

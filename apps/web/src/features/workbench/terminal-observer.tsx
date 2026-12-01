@@ -1,15 +1,18 @@
 import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
 import { Link } from "@tanstack/react-router";
+import { Search } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { useContext } from "react";
 
-import { Alert, AlertDescription, Separator } from "../../ui/index.ts";
+import { Alert, AlertDescription, Button, Separator } from "../../ui/index.ts";
 import { useEnvironmentRenewing } from "../environment/use-environment.ts";
 import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
 import { terminalFontFamily, terminalLook } from "../settings/terminal-appearance.ts";
 import { useCoreLink } from "./core-link.ts";
 import { PaneControl, PaneGrid, PaneLostBar, TakeoverBanner } from "./pane-chrome.tsx";
+import { useShortcutHint } from "./shortcuts.ts";
 import { TerminalKeyboardGuide } from "./terminal-keyboard-guide.tsx";
+import { TerminalSearchBar } from "./terminal-search-bar.tsx";
 import type {
   TakeoverNotice,
   TerminalChrome,
@@ -22,6 +25,7 @@ import { useTerminalClipboard } from "./use-terminal-clipboard.ts";
 import { useTerminalConnection } from "./use-terminal-connection.ts";
 import { useTerminalFocus } from "./use-terminal-focus.ts";
 import { useTerminalKeyboardAccess } from "./use-terminal-keyboard-access.ts";
+import { useTerminalSearch } from "./use-terminal-search.ts";
 import { useTerminalViewport } from "./use-terminal-viewport.tsx";
 import { useComputerClient } from "./workbench-context.ts";
 import { workbenchLink } from "./workbench-links.ts";
@@ -115,9 +119,17 @@ export function TerminalObserver({
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
   const viewing = status === "viewing";
   const keyboard = useTerminalKeyboardAccess(connection, viewport, visible && !exited, viewing);
+  const actionTarget = JSON.stringify([environmentId, reference.coreId, address, viewportKey]);
+  const activeTerminal = viewing && visible && sizeAuthority && !exited && (cardFocused ?? true);
+  const search = useTerminalSearch({
+    target: actionTarget,
+    active: activeTerminal,
+    focusOutput: keyboard.focusOutput,
+  });
+  const searchHint = useShortcutHint("terminal-search", keyboard.desktop);
   const attachClipboard = useTerminalClipboard(connection, viewport, {
-    target: JSON.stringify([environmentId, reference.coreId, address, viewportKey]),
-    active: viewing && visible && sizeAuthority && !exited && (cardFocused ?? true),
+    target: actionTarget,
+    active: activeTerminal,
     inputEnabled: keyboard.enabled,
     report: setOperationError,
   });
@@ -125,7 +137,9 @@ export function TerminalObserver({
     view.setInputEnabled(keyboard.enabled);
     const detachViewport = attach(view);
     const detachClipboard = attachClipboard(view);
+    const detachSearch = search.attach(view);
     return () => {
+      detachSearch();
       detachClipboard();
       detachViewport?.();
     };
@@ -321,6 +335,33 @@ export function TerminalObserver({
           <nav aria-label="终端工具栏" className="flex h-6 shrink-0 justify-end px-2">
             {keyboardToolbar}
           </nav>
+        )}
+        {activeTerminal && !search.opened && (
+          <Button
+            type="button"
+            size="small"
+            iconOnly
+            className="absolute top-2 right-2 z-10"
+            aria-label="搜索当前终端"
+            title={searchHint ? `搜索当前终端（${searchHint}）` : "搜索当前终端"}
+            onClick={search.open}
+          >
+            <Search aria-hidden="true" />
+          </Button>
+        )}
+        {search.opened && (
+          <TerminalSearchBar
+            available={search.available}
+            query={search.query}
+            caseSensitive={search.caseSensitive}
+            canStep={search.canStep}
+            result={search.result}
+            close={search.close}
+            changeCase={search.changeCase}
+            search={search.search}
+            setQuery={search.setQuery}
+            step={search.step}
+          />
         )}
         {viewportControls}
       </div>

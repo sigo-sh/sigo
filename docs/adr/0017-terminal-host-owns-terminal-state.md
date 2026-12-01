@@ -8,11 +8,11 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 
 ## 决定
 
-- **构建**：`packages/terminal-host` 是 Cargo 工作区。`crates/ghostty-vt` 用 Zig 0.16 从 `ghostty.json` 锁定的提交编出 libghostty-vt 静态库（`-Demit-lib-vt -Doptimize=ReleaseFast -Dcpu=baseline`，参数照搬 herdr-core，不打补丁）；源码包按 sha256 校验，`build.rs` 核对提交标记，拿错版本就失败。`crates/host` 经 napi-rs 编成 `.node`。升级 Ghostty 只改 `ghostty.json`，跟随 herdr-core 的 `vendor/ghostty` 子模块。
+- **构建**：`packages/terminal-host` 是 Cargo 工作区。`crates/ghostty-vt` 用 Zig 0.16 从 `ghostty.json` 锁定的提交编出 libghostty-vt 静态库（`-Demit-lib-vt -Doptimize=ReleaseFast -Dcpu=baseline`，参数沿用 herdr-core）。SIGO-239 允许一处只读搜索扩展。上游搜索返回格子选区，字素内命中和尾空格的精确字节范围会在生成选区时丢失，因此在 Ghostty 搜索窗口生成候选前执行大小写比较。源码包和扩展各自校验 SHA-256，扩展只在本检出的构建目录应用。静态链接使用带版本的扩展符号，原生模块、预编译清单和 Host 握手记录扩展身份。`crates/host` 经 napi-rs 编成 `.node`。升级 Ghostty 跟随 herdr-core 的 `vendor/ghostty` 子模块重新校验扩展。搜索扩展限于查找和结果读取，Host v2 写入、粘贴和 PTY 保持原有契约。
 - **桌面进程**：Host 在独立的 Electron utility process（`Sigo Terminal Host`）里运行，不与托管 Companion 合并：原生模块崩溃不带走 Companion，开发模式（不托管 Companion）也照常有 Host。
 - **端口交接**：页面每次加载经 preload 向主进程要一条端口，主进程新建一对 `MessagePortMain`，一头随 `connect` 消息交给 Host 进程，一头经 `webContents.postMessage` 交给 preload，preload 用 `window.postMessage` 转进页面（contextBridge 传不了 MessagePort）。主进程之后不经手任何终端数据。端口上的首条消息是握手：Host 版本与链接进来的 Ghostty（版本、提交、库自报版本与优化档），或原生模块不可用的原因。
 - **线上结构**：控制消息是结构化克隆的普通对象，由 `@sigo/terminal-host/contract` 的 schema 校验；终端数据是二进制 ArrayBuffer，不经 JSON 或 base64。Electron 的 `MessagePortMain` 只能转移端口，帧按结构化克隆拷贝过去（一次 memcpy）。端口协议版本从 0（只有握手）起，SIGO-179 升到 1（订阅与差分帧 v1，见下节），本机与中继共用同一帧格式。SIGO-229 将端口协议升至 2，接管请求和状态携带同一 `takeId`。屏幕差分与 core 协议保持原版本。 Web 开通道时声明端口版本，Companion 对旧缓存页面的缺省版本或版本不符返回 426。Web 验证下行首条 Host 握手后才开放端口。发布时应成套更新工作台、Companion 和原生 Host。加载器校验 `hostInfo.protocol`，旧预编译包或 `SIGO_TERMINAL_HOST_NATIVE` 指向旧模块时显示 Host 不可用。
-- **预编译包不入库**：二进制按平台（mac arm64/x64、Linux x64、Windows x64）由 `terminal-host-prebuilds` 工作流编出、发布到 GitHub Release；仓库只提交 `prebuilds.json`（发布 tag、对应的 Ghostty 提交、各平台 sha256）。本机没有 Zig 时 `pnpm build` 按它下载并校验，放进被忽略的 `prebuilds/`；拿不到时 Host 在握手里报不可用，桌面其余功能照常，终端窗格报不可用（SIGO-183 起没有旧链路可退）。
+- **预编译包不入库**：二进制按平台（mac arm64/x64、Linux x64、Windows x64）由 `terminal-host-prebuilds` 工作流编出、发布到 GitHub Release。仓库提交的 `prebuilds.json` 记录发布 tag、Ghostty 提交、搜索扩展身份与各平台 SHA-256。本机没有 Zig 时 `pnpm build` 按清单下载并校验，放进被忽略的 `prebuilds/`。拿不到时 Host 在握手里报告不可用原因。
 
 ## 端口协议 v1 与差分帧格式（SIGO-179）
 
@@ -127,7 +127,9 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 
 - 端口上追加只读请求 `select{id, seq, event}` 与 `search{id, seq, query}`（远程通道同名，不核对输入权），Host 分别回 `selection{id, seq, selection, clicks, text?}` 与 `matches{id, seq, total, matches}`；协议版本不变（旧 Host 不认这两种请求，渲染端拿不到结果时退回本地选区）。
 - 选区用 libghostty-vt 的 selection gesture 状态机算：连击数（500ms、一格距离内）、单击按格 / 双击按词 / 三击按行（按 Ctrl/⌘ 三击选命令输出）、拖动的半格规则、矩形（macOS 按 Option，其余 Ctrl/⌘+Alt），与 Ghostty 一致；松开时带复制文字（`selection_format`：软换行接回、去行尾空白）。双击落在 URL / 路径上时选整段是 Ghostty Surface 层的规则，由终端视图按 Ghostty 的链接正则补上。
-- 搜索用 libghostty-vt 的 search，覆盖主屏历史与活动区，ASCII 不分大小写，一次最多回最新的 1000 个匹配（总数照实报）。
+- 搜索用 libghostty-vt 的 search，覆盖当前活动屏及 Host 已加载的历史。默认按 ASCII 不区分大小写，`caseSensitive: true` 时精确匹配 UTF-8 字节。原生匹配完成后取总数，再返回最新的最多 1000 项。
+- Host v2 握手在 `host.searchExtensionSha256` 报出扩展身份。指定、本地和预编译 addon 若声明该字段，加载时都须与此版本打包的 Ghostty 锁定值一致。缺少该字段的本地或指定 v2 addon 保留普通终端能力，预编译旧产物拒绝复用。具备扩展的订阅发送 `search-ready` 和独立能力版本 `1`，客户端只在收到认可版本时启用搜索，端口更换时重新协商。
+- `search` 请求带 `query`、可选的 `caseSensitive` 和只读请求序号。`matches` 结果为一次快照的 `total`、`matches` 及半开区间 `range`。区间从最新的匹配零起编号，本票返回 `[0, matches.length)`。后续分页可沿实际区间步进。远端按序发送，通过实际序列化字节数拒绝超限查询，同一订阅只保留最后一条未发送查询或清空请求。
 - 坐标一律是历史序号：主屏整屏第 y 行 = 最旧序号 + y（含还没出帧的新历史），备用屏第 r 行 = 主屏历史末尾 + r。渲染端按镜像换回自己的行号（`ScreenMirror.sequenceOfRow` / `rowOfSequence`）；结果在途时新出的历史会让行号短暂差几行，下一个结果即纠正。
 
 ## 附加内容：OSC 8 链接、kitty 图片、OSC 52 剪贴板、焦点上报（SIGO-193）

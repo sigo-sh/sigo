@@ -92,11 +92,11 @@ export const vtSelect: BrowserCommand<
 };
 
 /** 回看搜索（SIGO-192）：在会话差分器那份 VT 里搜。 */
-export const vtSearch: BrowserCommand<[session: string, query: string], HostSearchResult | null> = (
-  _context,
-  session,
-  query,
-) => {
+export const vtSearch: BrowserCommand<
+  [session: string, query: string, caseSensitive?: boolean],
+  HostSearchResult | null
+> = (_context, session, query, caseSensitive) => {
   const differ = sessions.get(session);
-  return differ?.search ? readSearchResult(differ.search(query)) : null;
+  const result = differ?.search?.(query, caseSensitive);
+  return result == null ? null : readSearchResult(result);
 };

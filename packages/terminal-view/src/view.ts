@@ -14,6 +14,7 @@ import {
   type TerminalSearchState,
   type TerminalView,
   type TerminalViewEvents,
+  type TerminalViewSearchOptions,
   type TerminalViewHost,
   type TerminalViewOptions,
 } from "./view-api.ts";
@@ -170,9 +171,18 @@ class View implements TerminalView {
       scrollbackLength: () => this.#terminal.getScrollbackLength(),
       jump: (offset) => {
         this.#scroll.stop();
+        if (this.#canRevealSearchHistory()) this.#scroll.followScrollback(this.#scrollbackLength());
         this.#scroll.setOffset(offset);
       },
       changed: (state) => {
+        if (this.historyScrollBlocked === "enhanced-keyboard") {
+          const length = this.#scrollbackLength();
+          if (length !== this.#lastScrollback) {
+            this.#lastScrollback = length;
+            this.#scroll.followScrollback(length);
+            this.#events.emit("scroll", this.getScroll());
+          }
+        }
         if (this.#loop.visible) this.#layers.publish(this.#layerFrame());
         this.#loop.request();
         this.#events.emit("search", state);
@@ -250,10 +260,12 @@ class View implements TerminalView {
     const modePending = this.pasteModePending;
     if (modePending !== (this.#lastHistoryScrollBlock === "mode-sync"))
       this.#events.emit("pasteModePending", modePending);
-    const scrollback = this.#scrollbackLength();
     const block = this.historyScrollBlocked;
+    if ((block === "alternate-screen") !== (this.#lastHistoryScrollBlock === "alternate-screen"))
+      this.#search.resetForScreen();
+    const scrollback = this.#scrollbackLength();
     const previousOffset = this.#scroll.offset;
-    if (block) {
+    if (block && !this.#canRevealSearchHistory()) {
       this.#scroll.stop();
       this.#scroll.setOffset(0);
     }
@@ -339,6 +351,7 @@ class View implements TerminalView {
 
   setVisible(visible: boolean): void {
     this.#assertOpen();
+    if (!visible) this.#search.clear();
     this.#input.setVisible(visible);
     this.#loop.setVisible(visible);
   }
@@ -382,9 +395,19 @@ class View implements TerminalView {
     this.#scroll.setOffset(Math.round(offset));
   }
 
-  async search(query: string): Promise<TerminalSearchState> {
+  async search(query: string, options?: TerminalViewSearchOptions): Promise<TerminalSearchState> {
     this.#assertOpen();
-    return this.#search.search(query);
+    return this.#search.search(query, options);
+  }
+
+  searchAvailable(): boolean {
+    return this.#search.available;
+  }
+
+  updateSearchAvailability(): void {
+    if (this.#disposed) return;
+    this.#search.updateAvailability();
+    this.#events.emit("searchAvailability", this.#search.available);
   }
 
   searchStep(direction: 1 | -1): TerminalSearchState {
@@ -432,7 +455,13 @@ class View implements TerminalView {
   }
 
   #scrollbackLength() {
-    return this.#disposed || this.historyScrollBlocked ? 0 : this.#terminal.getScrollbackLength();
+    return this.#disposed || (this.historyScrollBlocked && !this.#canRevealSearchHistory())
+      ? 0
+      : this.#terminal.getScrollbackLength();
+  }
+
+  #canRevealSearchHistory(): boolean {
+    return this.historyScrollBlocked === "enhanced-keyboard" && (this.#search?.hasMatch ?? false);
   }
 
   /** 把外观推给渲染器，并按格子度量铺好容器的 CSS 尺寸。`resuming`：显示时重建被释放的画布。 */

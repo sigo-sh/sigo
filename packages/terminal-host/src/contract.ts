@@ -18,6 +18,7 @@ export const TERMINAL_HOST_PROTOCOL = 2 as const;
 /** Host 自报的版本：Host 自己与链接进来的 Ghostty。 */
 export interface TerminalHostInfo {
   readonly version: string;
+  readonly searchExtensionSha256?: string | undefined;
   readonly ghostty: {
     readonly version: string;
     readonly commit: string;
@@ -28,6 +29,10 @@ export interface TerminalHostInfo {
 
 export const terminalHostInfoSchema: z.ZodType<TerminalHostInfo> = z.object({
   version: z.string().min(1),
+  searchExtensionSha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
   ghostty: z.object({
     /** Ghostty 版本（锁定提交的 build.zig.zon，如 `1.3.2-dev`）。 */
     version: z.string().min(1),
@@ -167,6 +172,27 @@ export interface TerminalHostSelection {
 export const MAX_TERMINAL_SEARCH_MATCHES = 1000;
 /** 搜索关键词的上限（UTF-16 码元）。 */
 export const MAX_TERMINAL_SEARCH_QUERY = 1024;
+/** 只读搜索能力独立协商，Host v2 的写入契约保持原版本。 */
+export const TERMINAL_HOST_SEARCH_PROTOCOL = 1 as const;
+
+export interface TerminalSearchOptions {
+  /** 省略时 ASCII 不区分大小写，其余字节原样匹配。 */
+  readonly caseSensitive?: boolean | undefined;
+}
+
+/** 在该次匹配快照中的半开范围，按最新到最旧、从零编号。 */
+export interface TerminalSearchRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+export const terminalSearchFields: {
+  query: z.ZodString;
+  caseSensitive: z.ZodOptional<z.ZodBoolean>;
+} = {
+  query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
+  caseSensitive: z.boolean().optional(),
+};
 
 const sequenceRow: z.ZodNumber = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const gridCol: z.ZodNumber = z.number().int().min(0).max(65535);
@@ -297,7 +323,12 @@ export type TerminalHostRequest =
       readonly seq: number;
       readonly event: TerminalSelectEvent;
     }
-  | { readonly kind: "search"; readonly id: string; readonly seq: number; readonly query: string }
+  | (TerminalSearchOptions & {
+      readonly kind: "search";
+      readonly id: string;
+      readonly seq: number;
+      readonly query: string;
+    })
   | { readonly kind: "cell"; readonly id: string; readonly width: number; readonly height: number };
 
 /** 一次拉取最多的历史行数（与 Host 单页上限一致）。 */
@@ -376,7 +407,7 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
       kind: z.literal("search"),
       id: subscriptionId,
       seq: inputSeq,
-      query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
+      ...terminalSearchFields,
     }),
     z.object({ kind: z.literal("cell"), id: subscriptionId, width: cellPart, height: cellPart }),
   ],
@@ -403,6 +434,12 @@ export const terminalEndReasonSchema: z.ZodEnum<{
  */
 export type TerminalHostMessage =
   | { readonly kind: "guarded-paste-ready"; readonly id: string }
+  | {
+      readonly kind: "search-ready";
+      readonly id: string;
+      readonly version: typeof TERMINAL_HOST_SEARCH_PROTOCOL;
+      readonly extensionSha256: string;
+    }
   | { readonly kind: "frame"; readonly id: string; readonly frame: ArrayBuffer }
   | {
       readonly kind: "end";
@@ -437,12 +474,21 @@ export type TerminalHostMessage =
       readonly seq: number;
       readonly total: number;
       readonly matches: readonly TerminalHostSelection[];
+      /** 旧 v2 Host 省略此字段，隐含从零开始返回。 */
+      readonly range?: TerminalSearchRange | undefined;
+      readonly status?: "unavailable" | "error" | undefined;
     };
 
 export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discriminatedUnion(
   "kind",
   [
     z.object({ kind: z.literal("guarded-paste-ready"), id: subscriptionId }),
+    z.object({
+      kind: z.literal("search-ready"),
+      id: subscriptionId,
+      version: z.literal(TERMINAL_HOST_SEARCH_PROTOCOL),
+      extensionSha256: z.string().regex(/^[0-9a-f]{64}$/),
+    }),
     z.object({ kind: z.literal("frame"), id: subscriptionId, frame: z.instanceof(ArrayBuffer) }),
     z.object({ kind: z.literal("end"), id: subscriptionId, reason: terminalEndReasonSchema }),
     z.object({
@@ -467,13 +513,23 @@ export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discr
       clicks: z.number().int().min(0).max(255),
       text: z.string().optional(),
     }),
-    z.object({
-      kind: z.literal("matches"),
-      id: subscriptionId,
-      seq: inputSeq,
-      total: z.number().int().nonnegative(),
-      matches: z.array(terminalHostSelectionSchema).max(MAX_TERMINAL_SEARCH_MATCHES),
-    }),
+    z
+      .object({
+        kind: z.literal("matches"),
+        id: subscriptionId,
+        seq: inputSeq,
+        total: z.number().int().nonnegative(),
+        matches: z.array(terminalHostSelectionSchema).max(MAX_TERMINAL_SEARCH_MATCHES),
+        range: z.object({ start: z.int().nonnegative(), end: z.int().nonnegative() }).optional(),
+        status: z.enum(["unavailable", "error"]).optional(),
+      })
+      .refine(({ range, total, matches, status }) =>
+        status
+          ? total === 0 && matches.length === 0 && !range
+          : range
+            ? range.start + matches.length === range.end && range.end <= total
+            : matches.length <= total,
+      ),
   ],
 );
 

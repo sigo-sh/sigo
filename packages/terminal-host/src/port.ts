@@ -1,5 +1,6 @@
 import {
   TERMINAL_HOST_PROTOCOL,
+  TERMINAL_HOST_SEARCH_PROTOCOL,
   terminalHostRequestSchema,
   type TerminalHostGreeting,
   type TerminalHostMessage,
@@ -128,6 +129,9 @@ export function serveTerminalHostPort(
     if (paused) observation.pause();
     observations.set(id, observation);
     if (typeof observation.guardedPaste === "function") send({ kind: "guarded-paste-ready", id });
+    const extensionSha256 = host.info.searchExtensionSha256;
+    if (extensionSha256 && typeof observation.search === "function")
+      send({ kind: "search-ready", id, version: TERMINAL_HOST_SEARCH_PROTOCOL, extensionSha256 });
   }
 
   port.on("message", ({ data }) => {
@@ -169,14 +173,23 @@ export function serveTerminalHostPort(
         });
       }
       case "search": {
-        const raw =
-          observation && "search" in observation ? observation.search?.(message.query) : null;
-        return send({
-          kind: "matches",
-          id: message.id,
-          seq: message.seq,
-          ...readSearchResult(raw),
-        });
+        const { id, seq, query, caseSensitive } = message;
+        const response = { kind: "matches", id, seq } as const;
+        const extension = host.kind === "loaded" && host.info.searchExtensionSha256;
+        if (!observation || !("search" in observation) || !observation.search || !extension)
+          return send({ ...response, status: "unavailable", total: 0, matches: [] });
+        try {
+          const raw = observation.search(query, caseSensitive);
+          if (raw == null) return send({ ...response, status: "error", total: 0, matches: [] });
+          const result = readSearchResult(raw);
+          return send({
+            ...response,
+            ...result,
+            range: { start: 0, end: result.matches.length },
+          });
+        } catch {
+          return send({ ...response, status: "error", total: 0, matches: [] });
+        }
       }
     }
     // 输入与接管（SIGO-180）：按到达顺序原样交给原生订阅，写在它那条 core 连接上。

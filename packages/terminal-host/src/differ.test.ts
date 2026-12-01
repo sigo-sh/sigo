@@ -130,6 +130,51 @@ describe.runIf(required)("原生差分器 → 镜像", () => {
     ]);
   });
 
+  it("原生搜索切换大小写选项或仅改变关键词大小写时刷新结果", () => {
+    const screen = differ(20, 4);
+    screen.write("e\u0301 E\u0301 中e\u0301");
+    screen.flush();
+    const search = screen.native.search?.bind(screen.native);
+    if (!search) throw new Error("缺少原生搜索");
+
+    const columns = (query: string, caseSensitive: boolean) =>
+      readSearchResult(search(query, caseSensitive)).matches.map((match) => match.start.col);
+    expect(columns("E", false)).toEqual([6, 2, 0]);
+    expect(columns("E", true)).toEqual([2]);
+    expect(columns("e", true)).toEqual([6, 0]);
+    expect(columns("e", false)).toEqual([6, 2, 0]);
+  });
+
+  it("搜索在原生端按大小写匹配，再裁剪公开结果", () => {
+    const screen = differ(12, 4);
+    screen.write("needle\r\n" + "NEEDLE\r\n".repeat(1003));
+    screen.flush();
+    const broad = readSearchResult(screen.native.search?.("needle"));
+    expect(broad.total).toBe(1004);
+    expect(broad.matches).toHaveLength(1000);
+    const exact = readSearchResult(screen.native.search?.("needle", true));
+    expect(exact.total).toBe(1);
+    expect(exact.matches.map(({ start }) => screen.mirror.rowOfSequence(start.row))).toEqual([0]);
+  });
+
+  it("精确搜索保留尾空格、宽字符及跨软换行的匹配", () => {
+    const spaced = differ(6, 4);
+    spaced.write("Ab  X\r\naB   Z");
+    spaced.flush();
+    expect(readSearchResult(spaced.native.search?.("Ab ", true)).total).toBe(1);
+
+    const wrapped = differ(4, 4);
+    wrapped.write("中ABcd");
+    wrapped.flush();
+    const exact = readSearchResult(wrapped.native.search?.("中ABcd", true));
+    expect(exact.total).toBe(1);
+    expect(exact.matches[0]).toMatchObject({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+    expect(readSearchResult(wrapped.native.search?.("中abCD", true)).total).toBe(0);
+  });
+
   it("之后只发增量：只带变了的行，屏幕没变时不发帧", () => {
     const screen = differ(10, 5);
     screen.write("a\r\nb\r\nc");

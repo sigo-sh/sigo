@@ -92,6 +92,8 @@ export interface TerminalViewEvents {
   selection: string;
   /** 回看搜索的状态变了（SIGO-192）：结果到了、换了当前项、结束。 */
   search: TerminalSearchState;
+  /** 订阅更换或 Host 重新通告搜索能力。 */
+  searchAvailability: boolean;
   /**
    * 终端得到 / 失去焦点（SIGO-193）：输入框聚焦且窗口在前台算得到。宿主据此给程序报焦点（DEC 1004）。
    */
@@ -133,6 +135,12 @@ export interface TerminalSelectOutcome {
 export interface TerminalSearchOutcome {
   readonly total: number;
   readonly matches: readonly TerminalRange[];
+  readonly range?: { readonly start: number; readonly end: number } | undefined;
+  readonly status?: "unavailable" | "error" | undefined;
+}
+
+export interface TerminalViewSearchOptions {
+  readonly caseSensitive?: boolean | undefined;
 }
 
 /**
@@ -141,7 +149,12 @@ export interface TerminalSearchOutcome {
  */
 export interface TerminalViewHost {
   select(gesture: TerminalSelectGesture): Promise<TerminalSelectOutcome | null>;
-  search(query: string): Promise<TerminalSearchOutcome | null>;
+  search(
+    query: string,
+    options?: TerminalViewSearchOptions,
+    signal?: AbortSignal,
+  ): Promise<TerminalSearchOutcome | null>;
+  searchAvailable?(): boolean;
 }
 
 /** 回看搜索的状态：关键词、总数（Host 搜到的全部）、当前项（最新为 0，往旧数；没有为 null）。 */
@@ -149,6 +162,9 @@ export interface TerminalSearchState {
   readonly query: string;
   readonly total: number;
   readonly index: number | null;
+  readonly status: "idle" | "loading" | "ready" | "unavailable" | "error";
+  /** 当前快照内可遍历的半开范围。总数来自 Host，范围可能只覆盖其中一部分。 */
+  readonly range: { readonly start: number; readonly end: number };
 }
 
 export interface TerminalViewOptions {
@@ -241,9 +257,11 @@ export interface TerminalView {
   clearSelection(): void;
   /**
    * 回看搜索（SIGO-192）：在 Host 里搜历史与屏幕（ASCII 不分大小写），高亮视口里的匹配，当前项是最新的那个并滚到可见。
-   * 输出继续时结果跟着刷新。空串等同 {@link clearSearch}。没有 `host` 时总数恒 0。
+   * 输出继续时结果跟着刷新。空串等同 {@link clearSearch}。
    */
-  search(query: string): Promise<TerminalSearchState>;
+  search(query: string, options?: TerminalViewSearchOptions): Promise<TerminalSearchState>;
+  searchAvailable(): boolean;
+  updateSearchAvailability(): void;
   /** 换到下一个（`1`，更旧）或上一个（`-1`，更新）匹配并滚到可见，首尾循环。 */
   searchStep(direction: 1 | -1): TerminalSearchState;
   /** 结束搜索：撤掉高亮。 */

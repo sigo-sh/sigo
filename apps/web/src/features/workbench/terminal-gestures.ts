@@ -14,7 +14,7 @@ function toView(mirror: ScreenMirror, range: TerminalHostSelection): TerminalRan
 }
 
 export function terminalViewHost(
-  subscription: Pick<TerminalSubscription, "select" | "search">,
+  subscription: Pick<TerminalSubscription, "select" | "search" | "searchAvailable">,
   mirror: ScreenMirror,
 ): TerminalViewHost {
   return {
@@ -30,11 +30,12 @@ export function terminalViewHost(
         ...(outcome.text !== undefined && { text: outcome.text }),
       };
     },
-    async search(query) {
-      const outcome = await subscription.search(query);
+    searchAvailable: () => subscription.searchAvailable?.() ?? false,
+    async search(query, options, signal) {
+      const outcome = await subscription.search(query, options, signal);
       if (!outcome) return null;
       return {
-        total: outcome.total,
+        ...outcome,
         matches: outcome.matches.map((match) => toView(mirror, match)),
       };
     },

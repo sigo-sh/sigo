@@ -148,6 +148,7 @@ export interface HostTerminalHandlers {
   control?: TerminalSubscriptionHandlers["control"];
   written?: TerminalSubscriptionHandlers["written"];
   unsent?: TerminalSubscriptionHandlers["unsent"];
+  searchReady?: TerminalSubscriptionHandlers["searchReady"];
   /** kitty 图片的像素或放置已应用到镜像（SIGO-193）：视图要重摆图片图层。 */
   images?(): void;
   /** 程序经 OSC 52 要写系统剪贴板（SIGO-193）；写不写由调用方按焦点决定。选区 / 主选区的写入不交出来。 */
@@ -287,6 +288,7 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
           ...(handlers.control && { control: handlers.control }),
           ...(handlers.written && { written: handlers.written }),
           ...(handlers.unsent && { unsent: handlers.unsent }),
+          ...(handlers.searchReady && { searchReady: handlers.searchReady }),
         },
         {
           schedule: (tick) => requestAnimationFrame(tick),

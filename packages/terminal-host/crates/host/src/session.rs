@@ -159,10 +159,15 @@ impl Session {
     }
 
     /// 回看搜索（SIGO-192）；还没 attach 时为 None。
-    pub fn search(&mut self, needle: &str, limit: usize) -> Option<crate::differ::SeqSearch> {
+    pub fn search(
+        &mut self,
+        needle: &str,
+        case_sensitive: bool,
+        limit: usize,
+    ) -> Option<crate::differ::SeqSearch> {
         self.differ
             .as_mut()
-            .map(|differ| differ.search(needle, limit))
+            .and_then(|differ| differ.search(needle, case_sensitive, limit))
     }
 
     /// 取走要交给 core 的终端应答（kitty 图片应答，SIGO-193）。

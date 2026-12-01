@@ -9,20 +9,23 @@
 // `--asset <目录>`：另存一份发布物 `<目录>/terminal-host-<平台>.node` 并打印 sha256（预编译包工作流用）。
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, resolve } from "node:path";
 
+import { loadTerminalHost } from "../src/native.ts";
 import { fetchPrebuild, readManifest } from "./prebuild.ts";
 import {
-  ensureGhosttySource,
   findZig,
   hasCargo,
   packageRoot,
+  prepareGhosttySource,
   readPin,
   targetName,
 } from "./toolchain.ts";
 
 const target = targetName();
+const pin = readPin();
 const preferPrebuilt = process.env.SIGO_TERMINAL_HOST_PREBUILT === "1";
 const zig = preferPrebuilt ? undefined : findZig();
 const cargo = !preferPrebuilt && hasCargo();
@@ -38,9 +41,11 @@ if (!zig || !cargo) {
     root: packageRoot,
     target,
     manifest: readManifest(packageRoot),
-    pinnedCommit: readPin().commit,
+    pinnedCommit: pin.commit,
+    pinnedSearchExtension: pin.searchExtensionSha256,
     ...(base && { base }),
   });
+  if (result.kind !== "missing") verifyArtifact(result.path);
   console.error(
     result.kind === "missing"
       ? `${missing}，且拿不到 ${target} 预编译包（${result.reason}）：终端 Host 不可用，桌面照常运行。`
@@ -49,7 +54,7 @@ if (!zig || !cargo) {
   process.exit(0);
 }
 
-const env = { ...process.env, GHOSTTY_SRC: await ensureGhosttySource(), ZIG: zig };
+const env = { ...process.env, GHOSTTY_SRC: await prepareGhosttySource(), ZIG: zig };
 execFileSync("cargo", ["build", "--release", "--locked", "-p", "sigo-terminal-host"], {
   cwd: packageRoot,
   env,
@@ -64,16 +69,43 @@ const library =
       : "libsigo_terminal_host.so";
 const built = join(packageRoot, "target", "release", library);
 const output = join(packageRoot, "dist", "native", target, "terminal-host.node");
-mkdirSync(join(output, ".."), { recursive: true });
-copyFileSync(built, output);
+publishAddon(built, output);
+verifyArtifact(output);
 console.error(`终端 Host → ${output}`);
 
 const assetFlag = process.argv.indexOf("--asset");
 if (assetFlag !== -1) {
   const dir = resolve(process.argv[assetFlag + 1] ?? "prebuild-assets");
-  mkdirSync(dir, { recursive: true });
   const asset = join(dir, `terminal-host-${target}.node`);
-  copyFileSync(built, asset);
+  publishAddon(built, asset);
   const sha = createHash("sha256").update(readFileSync(asset)).digest("hex");
   console.log(`${sha}  terminal-host-${target}.node`);
+  console.log(`Ghostty 搜索扩展 SHA-256 ${pin.searchExtensionSha256}`);
+}
+
+function verifyArtifact(path: string) {
+  const host = loadTerminalHost({
+    env: { SIGO_TERMINAL_HOST_NATIVE: path },
+    require: createRequire(import.meta.url),
+  });
+  if (
+    host.kind !== "loaded" ||
+    host.info.ghostty.commit !== pin.commit ||
+    host.info.searchExtensionSha256 !== pin.searchExtensionSha256
+  )
+    throw new Error(`终端 Host 产物身份校验失败：${host.kind === "loaded" ? path : host.reason}`);
+}
+
+function publishAddon(source: string, destination: string) {
+  const parent = dirname(destination);
+  mkdirSync(parent, { recursive: true });
+  // macOS 会缓存已映射文件的代码签名，替换 inode 才能直接加载刚编出的 addon。
+  const staging = mkdtempSync(join(parent, ".host-"));
+  try {
+    const file = join(staging, "terminal-host.node");
+    copyFileSync(source, file);
+    renameSync(file, destination);
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
 }

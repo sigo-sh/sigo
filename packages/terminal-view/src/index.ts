@@ -36,4 +36,5 @@ export type {
   TerminalViewEvents,
   TerminalViewHost,
   TerminalViewOptions,
+  TerminalViewSearchOptions,
 } from "./view-api.ts";

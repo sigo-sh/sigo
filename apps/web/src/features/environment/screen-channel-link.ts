@@ -49,6 +49,7 @@ function toBase64(bytes: Uint8Array) {
 
 /** 上行请求体上限（与 Companion 工作台、中继后续请求的 4 KiB 一致，留出余量）。 */
 const MAX_UPDATE_BYTES = 4000;
+const updateEncoder = new TextEncoder();
 
 export class ScreenLink {
   readonly #options: ScreenLinkOptions;
@@ -57,7 +58,6 @@ export class ScreenLink {
   #received = 0;
   #queue: RemoteHostRequest[] = [];
   #flushing = false;
-  #sending: Promise<void> = Promise.resolve();
   #closed = false;
   #opened = false;
 
@@ -127,6 +127,20 @@ export class ScreenLink {
     const parsed = remoteHostRequestSchema.safeParse(message);
     if (!parsed.success) return;
     const request = parsed.data;
+    if (
+      request.kind === "search" &&
+      updateEncoder.encode(this.#encodeUpdate([request])).length > MAX_UPDATE_BYTES
+    ) {
+      this.#rejectSearch(request);
+      return;
+    }
+    if (request.kind === "search" || request.kind === "unsubscribe") {
+      this.#queue = this.#queue.filter((pending) => {
+        if (pending.kind !== "search" || pending.id !== request.id) return true;
+        if (request.kind === "search") this.#rejectSearch(pending);
+        return false;
+      });
+    }
     this.#queue.push(
       request.kind === "ready"
         ? { kind: "ready", id: request.id, received: this.#received }
@@ -138,6 +152,7 @@ export class ScreenLink {
   close(reason?: string): void {
     if (this.#closed) return;
     this.#closed = true;
+    this.#queue = [];
     this.#connection?.close();
     this.#options.post({
       sigo: "screen-closed",
@@ -215,36 +230,46 @@ export class ScreenLink {
     await feeding;
   }
 
-  /** 同一轮的请求合成一次上行；上行按序串行（中继隧道的计数器要求按序）。 */
+  #rejectSearch({ id, seq }: Extract<RemoteHostRequest, { kind: "search" }>): void {
+    this.#options.post({ kind: "matches", id, seq, status: "error", total: 0, matches: [] });
+  }
+
+  #encodeUpdate(messages: readonly RemoteHostRequest[]): string {
+    return JSON.stringify({ channel: this.#channel, messages });
+  }
+
+  /** 按序串行上行。上一批仍在传输时，后续请求留在可合并的队列。 */
   #flush() {
-    if (this.#flushing || !this.#connection) return;
+    const connection = this.#connection;
+    if (this.#flushing || !connection) return;
     this.#flushing = true;
-    queueMicrotask(() => {
-      this.#flushing = false;
-      const connection = this.#connection;
-      if (!connection || this.#closed) return;
-      while (this.#queue.length) {
-        // 一次上行受 4 KiB 请求体与条数上限约束：按字节攒批（单条至多一段 2 KiB 输入，总能放下）。
-        const messages: RemoteHostRequest[] = [];
-        let body = "";
-        while (this.#queue.length && messages.length < MAX_REMOTE_REQUESTS) {
-          const next = this.#queue[0];
-          if (!next) break;
-          const candidate = JSON.stringify({
-            channel: this.#channel,
-            messages: [...messages, next],
-          });
-          if (messages.length && new TextEncoder().encode(candidate).length > MAX_UPDATE_BYTES)
-            break;
-          messages.push(next);
-          body = candidate;
-          this.#queue.shift();
-        }
-        this.#sending = this.#sending.then(() => connection.send(body));
-        this.#sending.catch((error: unknown) =>
-          this.close(`上行失败：${error instanceof Error ? error.message : String(error)}`),
-        );
+    queueMicrotask(() => void this.#sendQueued(connection));
+  }
+
+  async #sendQueued(connection: ScreenConnection) {
+    try {
+      while (!this.#closed && this.#queue.length) {
+        await connection.send(this.#nextUpdate());
       }
-    });
+    } catch (error) {
+      this.close(`上行失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      this.#flushing = false;
+    }
+  }
+
+  #nextUpdate(): string {
+    const messages: RemoteHostRequest[] = [];
+    let body = "";
+    while (messages.length < MAX_REMOTE_REQUESTS) {
+      const next = this.#queue[0];
+      if (!next) break;
+      const candidate = this.#encodeUpdate([...messages, next]);
+      if (messages.length && updateEncoder.encode(candidate).length > MAX_UPDATE_BYTES) break;
+      messages.push(next);
+      body = candidate;
+      this.#queue.shift();
+    }
+    return body;
   }
 }

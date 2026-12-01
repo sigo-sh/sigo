@@ -105,8 +105,7 @@ fn outcome(value: Option<SelectOutcome>) -> SelectResult {
     }
 }
 
-fn matches(value: Option<SeqSearch>) -> SearchMatches {
-    let value = value.unwrap_or_default();
+fn matches(value: SeqSearch) -> SearchMatches {
     SearchMatches {
         total: u32::try_from(value.total).unwrap_or(u32::MAX),
         matches: value.matches.into_iter().map(selection).collect(),
@@ -123,8 +122,14 @@ impl ScreenDiffer {
 
     /// 回看搜索（SIGO-192）：空串结束搜索。
     #[napi]
-    pub fn search(&mut self, needle: String) -> SearchMatches {
-        matches(Some(self.inner.search(&needle, MAX_SEARCH_MATCHES)))
+    pub fn search(
+        &mut self,
+        needle: String,
+        case_sensitive: Option<bool>,
+    ) -> Option<SearchMatches> {
+        self.inner
+            .search(&needle, case_sensitive.unwrap_or(false), MAX_SEARCH_MATCHES)
+            .map(matches)
     }
 }
 
@@ -138,7 +143,9 @@ impl Observation {
 
     /// 回看搜索（SIGO-192）：空串结束搜索。
     #[napi]
-    pub fn search(&self, needle: String) -> SearchMatches {
-        matches(core::lock(&self.session).search(&needle, MAX_SEARCH_MATCHES))
+    pub fn search(&self, needle: String, case_sensitive: Option<bool>) -> Option<SearchMatches> {
+        core::lock(&self.session)
+            .search(&needle, case_sensitive.unwrap_or(false), MAX_SEARCH_MATCHES)
+            .map(matches)
     }
 }

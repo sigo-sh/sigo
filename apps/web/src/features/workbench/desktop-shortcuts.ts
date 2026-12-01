@@ -28,7 +28,11 @@ type Scope = DesktopShortcutSnapshot["scope"];
 
 function focusedScope(element: Element | null): Scope {
   if (!document.hasFocus() || document.hidden) return "outside";
-  if (element?.closest("[role=dialog], [role=menu], [role=alertdialog], [inert], [hidden]"))
+  if (
+    element?.closest(
+      "[role=dialog], [role=menu], [role=alertdialog], [data-terminal-search], [inert], [hidden]",
+    )
+  )
     return "local";
   if (element?.closest("[data-terminal-input-active]")) return "terminal";
   if (
@@ -218,6 +222,7 @@ export function startDesktopShortcuts(
       const available = current.available.filter(
         (id) =>
           (id !== "toggle-sidebar" || refutedSidebarLayout !== layoutSignature) &&
+          (id !== "terminal-search" || current.scope === "terminal") &&
           // macOS 编辑菜单由系统交付 copy/paste；其他平台的终端组合只在输入区触发。
           ((id !== "copy" && id !== "paste") ||
             (platform !== "macos" && current.scope === "terminal")),

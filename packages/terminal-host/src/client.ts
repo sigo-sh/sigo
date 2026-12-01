@@ -1,4 +1,5 @@
 import {
+  MAX_TERMINAL_SEARCH_QUERY,
   TERMINAL_RESUME_ID_MAX,
   terminalHostGreetingSchema,
   terminalHostMessageSchema,
@@ -8,6 +9,7 @@ import {
   type TerminalKeyEvent,
   type TerminalMouseEvent,
   type TerminalSelectEvent,
+  type TerminalSearchOptions,
 } from "./contract.ts";
 import {
   decodeHostFrame,
@@ -24,6 +26,8 @@ export {
   type TerminalKeyEvent,
   type TerminalMouseEvent,
   type TerminalSelectEvent,
+  type TerminalSearchOptions,
+  type TerminalSearchRange,
 } from "./contract.ts";
 export type { ExtraFrame, ImagePlacement } from "./frame.ts";
 export {
@@ -113,6 +117,8 @@ export interface TerminalSubscriptionHandlers {
   written?(seq: number, at: number): void;
   /** `seq` 那段输入没有发出（SIGO-180）。 */
   unsent?(seq: number): void;
+  /** 当前订阅开始提供只读搜索扩展。 */
+  searchReady?(): void;
 }
 
 /** 接管通道的状态（见 `terminalControlStateSchema`）。 */
@@ -163,7 +169,13 @@ export type TerminalSubscription = (() => void) & {
    */
   select(event: TerminalSelectEvent): Promise<TerminalSelectResult | null>;
   /** 回看搜索（SIGO-192）：空串结束搜索。订阅已结束时兑现为 null。 */
-  search(query: string): Promise<TerminalSearchResult | null>;
+  search(
+    query: string,
+    options?: TerminalSearchOptions,
+    signal?: AbortSignal,
+  ): Promise<TerminalSearchResult | null>;
+  /** 仅在当前订阅通告搜索扩展后开启搜索界面。 */
+  searchAvailable?(): boolean;
   /** 本窗格格子的设备像素（SIGO-193）：kitty 图片按它换算，接管时 Host 经 FACTS 告诉 core。 */
   cell(width: number, height: number): void;
 };
@@ -205,6 +217,7 @@ export function subscribeTerminal(
   let nextTakeId = 0;
   let takeId: number | undefined;
   let guardedPasteReady = false;
+  let searchReady = false;
   /** 选区与搜索的请求序号与等结果的回调（SIGO-192）；订阅结束时全部以 null 兑现。 */
   let query = 0;
   // 两类只读查询分开收结果：回调按消息类型收窄，不用把联合类型断言成调用方要的那一种。
@@ -241,6 +254,9 @@ export function subscribeTerminal(
       case "guarded-paste-ready":
         guardedPasteReady = true;
         return;
+      case "search-ready":
+        searchReady = true;
+        return handlers.searchReady?.();
       case "end":
         return finish(data.reason);
       case "control":
@@ -376,11 +392,38 @@ export function subscribeTerminal(
         (current) => ({ kind: "select", id, seq: current, event }),
         (current, resolve) => selections.set(current, resolve),
       ),
-    search: (text: string) =>
-      ask<TerminalSearchResult>(
-        (current) => ({ kind: "search", id, seq: current, query: text }),
-        (current, resolve) => matches.set(current, resolve),
-      ),
+    searchAvailable: () => open && searchReady,
+    search(text: string, options?: TerminalSearchOptions, signal?: AbortSignal) {
+      if (!open || signal?.aborted || text.length > MAX_TERMINAL_SEARCH_QUERY)
+        return Promise.resolve(null);
+      if (!searchReady)
+        return Promise.resolve({ status: "unavailable" as const, total: 0, matches: [] });
+      const current = query;
+      query = (query + 1) >>> 0;
+      return new Promise<TerminalSearchResult | null>((resolve) => {
+        const abort = () => finishSearch(null);
+        const timer = setTimeout(abort, 5_000);
+        const finishSearch = (result: TerminalSearchResult | null) => {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", abort);
+          matches.delete(current);
+          resolve(result);
+        };
+        signal?.addEventListener("abort", abort, { once: true });
+        matches.set(current, finishSearch);
+        try {
+          request({
+            kind: "search",
+            id,
+            seq: current,
+            query: text,
+            ...(options?.caseSensitive !== undefined && { caseSensitive: options.caseSensitive }),
+          });
+        } catch {
+          finishSearch(null);
+        }
+      });
+    },
     cell: (width: number, height: number) => {
       const [w, h] = [Math.round(width), Math.round(height)];
       if (w >= 1 && h >= 1 && w <= 1024 && h <= 1024)

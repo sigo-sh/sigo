@@ -39,10 +39,16 @@ const webChords = {
   "split-right": ["Meta+KeyD", "Ctrl+Shift+KeyO"],
   "split-down": ["Meta+Shift+KeyD", "Ctrl+Shift+KeyE"],
   "next-attention": ["Meta+KeyJ", ""],
+  "terminal-search": ["Meta+KeyF", "Ctrl+Shift+KeyF"],
 } as const satisfies Partial<Record<ShortcutId, readonly [string, string]>>;
 
 export function webShortcutChord(id: ShortcutId, apple: boolean): string | undefined {
-  if (id === "split-right" || id === "split-down" || id === "next-attention")
+  if (
+    id === "split-right" ||
+    id === "split-down" ||
+    id === "next-attention" ||
+    id === "terminal-search"
+  )
     return webChords[id][apple ? 0 : 1] || undefined;
 }
 
@@ -60,7 +66,7 @@ export function matchWebShortcut(
     ...(event.shiftKey ? ["Shift"] : []),
     `Key${character.toUpperCase()}`,
   ].join("+");
-  return (["split-right", "split-down", "next-attention"] as const).find(
+  return (["split-right", "split-down", "next-attention", "terminal-search"] as const).find(
     (id) => webShortcutChord(id, apple) === chord,
   );
 }

@@ -113,6 +113,9 @@ export function subscribeAcrossHostPorts(
           requests.delete(seq);
           handlers.unsent?.(callerSeq);
         },
+        searchReady() {
+          if (gen === generation && open) handlers.searchReady?.();
+        },
       },
       { ...(schedule && { schedule }) },
     );
@@ -193,8 +196,11 @@ export function subscribeAcrossHostPorts(
     select(event: Parameters<TerminalSubscription["select"]>[0]) {
       return current && open ? current.select(event) : Promise.resolve(null);
     },
-    search(query: string) {
-      return current && open ? current.search(query) : Promise.resolve(null);
+    searchAvailable() {
+      return open && (current?.searchAvailable?.() ?? false);
+    },
+    search(...args: Parameters<TerminalSubscription["search"]>) {
+      return current && open ? current.search(...args) : Promise.resolve(null);
     },
     cell(width: number, height: number) {
       const rounded = { width: Math.round(width), height: Math.round(height) };

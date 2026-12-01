@@ -26,6 +26,7 @@ pub use select::{
 
 /// 锁定的 Ghostty 提交（`ghostty.json`，与 herdr-core 一致）。
 pub const COMMIT: &str = env!("GHOSTTY_COMMIT");
+pub const SEARCH_EXTENSION_SHA256: &str = env!("GHOSTTY_SEARCH_EXTENSION_SHA256");
 
 /// 锁定提交的 Ghostty 版本（取自它的 `build.zig.zon`，与 herdr-core 报的 Ghostty 版本同源）。
 pub const GHOSTTY_VERSION: &str = env!("GHOSTTY_VERSION");

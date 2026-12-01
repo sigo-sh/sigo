@@ -11,6 +11,7 @@ import { join } from "node:path";
 export interface PrebuildManifest {
   readonly release: string;
   readonly ghosttyCommit: string;
+  readonly searchExtensionSha256: string;
   readonly targets: Readonly<Record<string, string>>;
 }
 
@@ -24,16 +25,28 @@ export function readManifest(root: string): PrebuildManifest {
     raw === null ||
     !("release" in raw && typeof raw.release === "string") ||
     !("ghosttyCommit" in raw && typeof raw.ghosttyCommit === "string") ||
+    !(
+      "searchExtensionSha256" in raw &&
+      typeof raw.searchExtensionSha256 === "string" &&
+      /^[0-9a-f]{64}$/.test(raw.searchExtensionSha256)
+    ) ||
     !("targets" in raw && typeof raw.targets === "object" && raw.targets !== null)
   )
-    throw new Error("prebuilds.json 需要 release、ghosttyCommit 与 targets。");
+    throw new Error(
+      "prebuilds.json 需要 release、ghosttyCommit、searchExtensionSha256 与 targets。",
+    );
   const targets = Object.fromEntries(
     Object.entries(raw.targets).filter(
       (entry): entry is [string, string] =>
         typeof entry[1] === "string" && /^[0-9a-f]{64}$/.test(entry[1]),
     ),
   );
-  return { release: raw.release, ghosttyCommit: raw.ghosttyCommit, targets };
+  return {
+    release: raw.release,
+    ghosttyCommit: raw.ghosttyCommit,
+    searchExtensionSha256: raw.searchExtensionSha256,
+    targets,
+  };
 }
 
 export type PrebuildResult =
@@ -48,6 +61,7 @@ export interface FetchPrebuildOptions {
   manifest: PrebuildManifest;
   /** ghostty.json 锁定的提交；发布物不是用它编的就不用。 */
   pinnedCommit: string;
+  pinnedSearchExtension: string;
   /** 发布处：http(s) 地址，或本地目录（镜像、离线拷贝、验收用）。 */
   base?: string;
 }
@@ -72,12 +86,18 @@ export async function fetchPrebuild({
   target,
   manifest,
   pinnedCommit,
+  pinnedSearchExtension,
   base = DEFAULT_PREBUILD_BASE,
 }: FetchPrebuildOptions): Promise<PrebuildResult> {
   if (manifest.ghosttyCommit !== pinnedCommit)
     return {
       kind: "missing",
       reason: `预编译包 ${manifest.release} 用的 Ghostty ${manifest.ghosttyCommit.slice(0, 8)} 与 ghostty.json 锁定的 ${pinnedCommit.slice(0, 8)} 不一致`,
+    };
+  if (manifest.searchExtensionSha256 !== pinnedSearchExtension)
+    return {
+      kind: "missing",
+      reason: `预编译包 ${manifest.release} 的 Ghostty 搜索扩展与锁定值不一致`,
     };
   const expected = manifest.targets[target];
   if (!expected)

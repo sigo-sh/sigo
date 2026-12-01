@@ -1662,6 +1662,44 @@
         }
       ],
       "fixture": "manual:verify-desktop"
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "empty|loading|matches|caseSensitive|noMatch|error|unavailable|truncated|returned"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#浏览器在当前终端搜索、循环并恢复输入焦点",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "搜索栏浮在当前终端右上，导航与关闭用具名图标按钮。",
+          "why": "浮层固定终端网格测量区域，打开搜索时保持 PTY 尺寸。图标按钮保留可访问名称。",
+          "ticket": "SIGO-239"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "empty|loading|matches|caseSensitive|noMatch|error|unavailable|truncated|returned"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#桌面原生搜索快捷键只打开一次且恢复终端焦点 @desktop",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "搜索栏浮在当前终端右上，导航与关闭用具名图标按钮。",
+          "why": "浮层固定终端网格测量区域，打开搜索时保持 PTY 尺寸。图标按钮保留可访问名称。",
+          "ticket": "SIGO-239"
+        }
+      ]
     }
   ]
 }

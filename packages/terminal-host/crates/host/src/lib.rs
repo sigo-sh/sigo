@@ -40,6 +40,8 @@ pub struct HostInfo {
     /// 原生回调和请求实现的端口契约，须和加载器一致。
     pub protocol: u32,
     pub ghostty: GhosttyInfo,
+    /// 只读搜索扩展的锁定身份。
+    pub search_extension_sha256: String,
 }
 
 /// 读 Host 与链接进来的 Ghostty 的版本；Ghostty 的库版本与优化档在运行时从库里读。
@@ -49,6 +51,7 @@ pub fn host_info() -> HostInfo {
     HostInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         protocol: 2,
+        search_extension_sha256: vt::SEARCH_EXTENSION_SHA256.to_owned(),
         ghostty: GhosttyInfo {
             version: vt::GHOSTTY_VERSION.to_owned(),
             commit: vt::COMMIT.to_owned(),

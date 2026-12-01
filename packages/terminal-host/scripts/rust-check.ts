@@ -4,7 +4,7 @@
 // 也能跑 `pnpm check`）；CI 里缺工具链直接失败。
 import { execFileSync } from "node:child_process";
 
-import { ensureGhosttySource, findZig, hasCargo, packageRoot } from "./toolchain.ts";
+import { findZig, hasCargo, packageRoot, prepareGhosttySource } from "./toolchain.ts";
 
 function cargo(args: readonly string[], env: NodeJS.ProcessEnv = process.env) {
   console.error(`$ cargo ${args.join(" ")}`);
@@ -27,6 +27,6 @@ if (!zig) {
   process.exit(0);
 }
 
-const env = { ...process.env, GHOSTTY_SRC: await ensureGhosttySource(), ZIG: zig };
+const env = { ...process.env, GHOSTTY_SRC: await prepareGhosttySource(), ZIG: zig };
 cargo(["clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"], env);
 cargo(["test", "--locked", "--workspace"], env);

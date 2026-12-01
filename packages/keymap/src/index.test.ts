@@ -7,6 +7,7 @@ import {
   matchesTerminalExit,
   isWebHostKey,
   matchWebShortcut,
+  webShortcutChord,
   desktopShortcutLabel,
   type KeyPress,
 } from "./index.ts";
@@ -95,6 +96,20 @@ describe("终端焦点键与浏览器保留键", () => {
       matchWebShortcut({ ...press("KeyO", { ...pc, altKey: true }), key: "O" }, false),
     ).toBeUndefined();
     expect(matchWebShortcut({ ...press("KeyO", pc), key: "O" }, false, "a")).toBeUndefined();
+  });
+
+  test("Web 搜索沿用语义键匹配并保留各平台的修饰键", () => {
+    const mac = { ...press("KeyU", { metaKey: true }), key: "f" };
+    const pc = { ...press("KeyF", { ctrlKey: true, shiftKey: true }), key: "F" };
+    expect(webShortcutChord("terminal-search", true)).toBe("Meta+KeyF");
+    expect(webShortcutChord("terminal-search", false)).toBe("Ctrl+Shift+KeyF");
+    expect(matchWebShortcut(mac, true, "f")).toBe("terminal-search");
+    expect(matchWebShortcut(mac, true, "u")).toBeUndefined();
+    expect(matchWebShortcut(pc, false)).toBe("terminal-search");
+    expect(isWebHostKey(mac, true)).toBe(false);
+    expect(isWebHostKey(pc, false)).toBe(false);
+    expect(matchWebShortcut({ ...pc, key: "f", shiftKey: false }, false)).toBeUndefined();
+    expect(matchWebShortcut({ ...pc, altKey: true }, false)).toBeUndefined();
   });
 });
 

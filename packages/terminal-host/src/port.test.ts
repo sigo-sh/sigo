@@ -85,8 +85,8 @@ function fakeNative() {
             text: null,
           };
         },
-        search: (query) => {
-          calls.push(["search", query]);
+        search: (query, caseSensitive) => {
+          calls.push(["search", query, caseSensitive]);
           return {
             total: 3,
             matches: [{ start: { row: 9, col: 1 }, end: { row: 9, col: 2 }, rectangle: false }],
@@ -301,7 +301,7 @@ describe("终端 Host 端口", () => {
     ]);
   });
 
-  it("选区手势与回看搜索（SIGO-192）交给订阅算，结果按请求序号报回；没有订阅时回空结果", async () => {
+  it("端口通告搜索能力，保留大小写选项与结果范围，并报告不可用的订阅", async () => {
     const { port1, port2 } = channel();
     const messages = inbox(port2);
     const { native, subscriptions } = fakeNative();
@@ -309,21 +309,22 @@ describe("终端 Host 端口", () => {
       kind: "loaded",
       source: "build",
       path: "/x",
-      info,
+      info: { ...info, searchExtensionSha256: "a".repeat(64) },
       native,
     });
     port2.postMessage({ kind: "subscribe", id: "s", coreId: "core", address: "t1" });
     await until(() => subscriptions.length === 1);
     const event = { action: "press", row: 7, col: 2, x: 2.3, y: 0.5, rows: 24, time: 12 };
     port2.postMessage({ kind: "select", id: "s", seq: 4, event });
-    port2.postMessage({ kind: "search", id: "s", seq: 5, query: "err" });
+    port2.postMessage({ kind: "search", id: "s", seq: 5, query: "Err ", caseSensitive: true });
     port2.postMessage({ kind: "search", id: "nope", seq: 6, query: "err" });
-    await until(() => messages.length === 4);
+    await until(() => messages.length === 5);
     expect(subscriptions[0]?.calls).toEqual([
       ["select", event],
-      ["search", "err"],
+      ["search", "Err ", true],
     ]);
     expect(messages.slice(1)).toEqual([
+      { kind: "search-ready", id: "s", version: 1, extensionSha256: "a".repeat(64) },
       {
         kind: "selection",
         id: "s",
@@ -336,9 +337,10 @@ describe("终端 Host 端口", () => {
         id: "s",
         seq: 5,
         total: 3,
+        range: { start: 0, end: 1 },
         matches: [{ start: { row: 9, col: 1 }, end: { row: 9, col: 2 }, rectangle: false }],
       },
-      { kind: "matches", id: "nope", seq: 6, total: 0, matches: [] },
+      { kind: "matches", id: "nope", seq: 6, status: "unavailable", total: 0, matches: [] },
     ]);
     for (const message of messages.slice(1))
       expect(terminalHostMessageSchema.safeParse(message).success).toBe(true);

@@ -356,6 +356,14 @@
       "w": 1440,
       "x": 0,
       "y": 7951
+    },
+    "TerminalSearch.dc.html": {
+      "expand": "fill",
+      "h": 360,
+      "title": "Web · 终端搜索",
+      "w": 720,
+      "x": 5320,
+      "y": 12800
     }
   },
   "createdOnFiles": {
@@ -488,7 +496,8 @@
     "RequestCard.dc.html",
     "DeskSettingsNav.dc.html",
     "TerminalViewport.dc.html",
-    "TerminalKeyboardAccess.dc.html"
+    "TerminalKeyboardAccess.dc.html",
+    "TerminalSearch.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"

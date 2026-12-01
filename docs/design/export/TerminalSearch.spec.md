@@ -1,0 +1,118 @@
+<!-- 生成产物，勿手改：改画板或 manifest 后运行 pnpm design:generate -->
+
+# Web · 终端搜索（TerminalSearch）
+
+- 源码：[TerminalSearch.dc.html](../TerminalSearch.dc.html)
+- 源码哈希：`sha256:154a2054ce74c88e`
+- 页面标题：Web · 终端搜索
+- 分组：Desktop / Web
+- 预览尺寸：720 × 360
+- 主题：dark / light
+
+## 状态表
+
+画板属性（画布属性编辑器里的 `data-props`）：
+
+| 属性 | 类型 | 取值 | 默认 |
+| --- | --- | --- | --- |
+| `theme` | 枚举 | dark / light | "dark" |
+| `state` | 枚举 | empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | "matches" |
+
+manifest 记录（`docs/design/manifest.json`）：
+
+| 状态 | 平台 | 实现 | 偏差 |
+| --- | --- | --- | --- |
+| state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | web | partial | 1 |
+| state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | desktop | partial | 1 |
+
+状态截图（`docs/design/export/TerminalSearch/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+
+| 状态 | 主题 | 文件 |
+| --- | --- | --- |
+| state=empty | dark | `TerminalSearch/state-empty.dark.png` |
+| state=empty | light | `TerminalSearch/state-empty.light.png` |
+| state=loading | dark | `TerminalSearch/state-loading.dark.png` |
+| state=loading | light | `TerminalSearch/state-loading.light.png` |
+| state=matches | dark | `TerminalSearch/state-matches.dark.png` |
+| state=matches | light | `TerminalSearch/state-matches.light.png` |
+| state=caseSensitive | dark | `TerminalSearch/state-caseSensitive.dark.png` |
+| state=caseSensitive | light | `TerminalSearch/state-caseSensitive.light.png` |
+| state=noMatch | dark | `TerminalSearch/state-noMatch.dark.png` |
+| state=noMatch | light | `TerminalSearch/state-noMatch.light.png` |
+| state=error | dark | `TerminalSearch/state-error.dark.png` |
+| state=error | light | `TerminalSearch/state-error.light.png` |
+| state=unavailable | dark | `TerminalSearch/state-unavailable.dark.png` |
+| state=unavailable | light | `TerminalSearch/state-unavailable.light.png` |
+| state=truncated | dark | `TerminalSearch/state-truncated.dark.png` |
+| state=truncated | light | `TerminalSearch/state-truncated.light.png` |
+| state=returned | dark | `TerminalSearch/state-returned.dark.png` |
+| state=returned | light | `TerminalSearch/state-returned.light.png` |
+
+## 共享组件
+
+不引用共享组件。
+
+## Token
+
+`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fg-terminal`、`--fill-regular`、`--line`、`--surface-card`
+
+## 结构
+
+只保留语义元素、控制流（若 / 逐项）和组件引用；纯布局的 div、span 展开省略，图标只记 svg。
+
+- section aria-label=“终端视口”
+  - 若 `{{open}}`
+    - section role=“search” aria-label=“搜索当前终端”
+      - input aria-label=“查找终端内容” type=“search” placeholder=“查找终端内容”
+      - button aria-pressed=“{{caseSensitive}}” type=“button” “区分大小写”
+      - button type=“button” “上一个匹配”
+      - button type=“button” “下一个匹配”
+      - button type=“button” “关闭搜索”
+      - p role=“status” “{{status}}”
+  - div role=“region” aria-label=“终端画面”
+    - 若 `{{highlighted}}`
+      - 若 `{{showAllCases}}`
+        - p
+          - mark “error”
+          - “loading settings”
+      - 若 `{{caseSensitive}}`
+        - p “error loading settings”
+      - p
+        - mark aria-current=“true” “ERROR”
+        - “unable to open cache”
+    - 若 `{{plain}}`
+      - p “error loading settings”
+      - p “ERROR unable to open cache”
+    - p “$”
+
+## 文案
+
+### 模板
+
+- “终端视口”
+- “搜索当前终端”
+- “查找终端内容”
+- “区分大小写”
+- “上一个匹配”
+- “下一个匹配”
+- “关闭搜索”
+- “终端画面”
+- “error”
+- “loading settings”
+- “error loading settings”
+- “ERROR”
+- “unable to open cache”
+- “ERROR unable to open cache”
+- “$”
+
+### 脚本（默认数据与按状态切换的文案）
+
+- “搜索当前终端的屏幕与已加载历史”
+- “正在搜索…”
+- “第 1 项，共 2 项”
+- “第 1 项，共 1 项”
+- “没有匹配”
+- “搜索失败，请重试。”
+- “当前终端暂不支持搜索。”
+- “第 1 项，可遍历 1000 项，共 1004 项，结果已截断。”
+- “ERROR”

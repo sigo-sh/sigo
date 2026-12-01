@@ -2,7 +2,7 @@
 //!
 //! - 手势：按下 / 拖动 / 松开交给 `GhosttySelectionGesture` 这台状态机，它按时间与距离数连击（单击按格、双击按词、
 //!   三击按行，Ctrl/⌘ 三击选命令输出），拖动按 Ghostty 的半格规则扩选，`rectangle` 时出矩形选区。
-//! - 搜索：`GhosttySearch` 覆盖主屏历史与活动区，ASCII 不分大小写；结果是选区快照。
+//! - 搜索：`GhosttySearch` 覆盖活动屏及其历史，默认 ASCII 不分大小写；结果是选区快照。
 //!
 //! 对外一律用整屏坐标（[`ScreenPoint`]：历史在上、活动区接在后面）。库给的格子引用只在下一次改动终端前有效，
 //! 这里拿到就立刻换成坐标，不对外暴露。
@@ -170,6 +170,17 @@ impl Search {
 
     /// 按 `needle` 搜到与终端同步，最多返回最新的 `limit` 个匹配；空串清掉搜索。
     pub fn run(&mut self, terminal: &mut Terminal, needle: &str, limit: usize) -> SearchResult {
+        self.run_with_case(terminal, needle, false, limit)
+            .unwrap_or_default()
+    }
+
+    pub fn run_with_case(
+        &mut self,
+        terminal: &mut Terminal,
+        needle: &str,
+        case_sensitive: bool,
+        limit: usize,
+    ) -> Option<SearchResult> {
         let value = base::GhosttyString {
             ptr: needle.as_ptr(),
             len: needle.len(),
@@ -178,11 +189,15 @@ impl Search {
         unsafe {
             if needle.is_empty() {
                 ffi::ghostty_search_set(self.raw, ffi::SEARCH_OPT_NEEDLE, ptr::null());
-                return SearchResult::default();
+                return Some(SearchResult::default());
             }
-            ffi::ghostty_search_set(self.raw, ffi::SEARCH_OPT_NEEDLE, (&raw const value).cast());
-            if ffi::ghostty_search_run(self.raw) != base::SUCCESS {
-                return SearchResult::default();
+            let set = if case_sensitive {
+                ffi::sigo_ghostty_search_set_case_sensitive_needle_v1(self.raw, &raw const value)
+            } else {
+                ffi::ghostty_search_set(self.raw, ffi::SEARCH_OPT_NEEDLE, (&raw const value).cast())
+            };
+            if set != base::SUCCESS || ffi::ghostty_search_run(self.raw) != base::SUCCESS {
+                return None;
             }
         }
         let mut total: usize = 0;
@@ -211,10 +226,7 @@ impl Search {
             if ffi::ghostty_search_get(self.raw, ffi::SEARCH_DATA_MATCHES, (&raw mut buffer).cast())
                 != base::SUCCESS
             {
-                return SearchResult {
-                    total,
-                    matches: Vec::new(),
-                };
+                return None;
             }
             storage.truncate(buffer.len);
             storage
@@ -224,7 +236,7 @@ impl Search {
             .take(limit)
             .filter_map(|selection| terminal.selected(selection))
             .collect();
-        SearchResult { total, matches }
+        Some(SearchResult { total, matches })
     }
 }
 
@@ -591,6 +603,10 @@ mod ffi {
         pub fn ghostty_search_free(search: Search);
         pub fn ghostty_search_run(search: Search) -> i32;
         pub fn ghostty_search_set(search: Search, option: i32, value: *const c_void) -> i32;
+        pub fn sigo_ghostty_search_set_case_sensitive_needle_v1(
+            search: Search,
+            value: *const crate::ffi::GhosttyString,
+        ) -> i32;
         pub fn ghostty_search_get(search: Search, data: i32, out: *mut c_void) -> i32;
     }
 }

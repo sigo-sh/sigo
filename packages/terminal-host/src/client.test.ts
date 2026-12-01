@@ -446,6 +446,15 @@ describe("Host 订阅上的接管与输入", () => {
       { coreId: "core", address: "t1" },
       { frame: () => undefined, end: () => undefined },
     );
+    await until(() => requests.length === 1);
+    const id = requests[0]?.id ?? "";
+    const readiness = { kind: "search-ready", id, extensionSha256: "a".repeat(64) };
+    await expect(subscription.search("旧 Host")).resolves.toMatchObject({ status: "unavailable" });
+    port2.postMessage({ ...readiness, version: 2 });
+    await new Promise((resolve) => port1.once("message", resolve));
+    await expect(subscription.search("未知版本")).resolves.toMatchObject({ status: "unavailable" });
+    port2.postMessage({ ...readiness, version: 1 });
+    await until(() => subscription.searchAvailable?.() === true);
     const event = { action: "press", row: 3, col: 1, x: 1.5, y: 0.5, rows: 24 } as const;
     const selected = subscription.select(event);
     const found = subscription.search("err");
@@ -453,7 +462,6 @@ describe("Host 订阅上的接管与输入", () => {
     const [, select, search] = requests;
     expect(select).toMatchObject({ kind: "select", seq: 0, event });
     expect(search).toMatchObject({ kind: "search", seq: 1, query: "err" });
-    const id = select?.id ?? "";
     // 结果可以乱序回：按序号认领。
     port2.postMessage({ kind: "matches", id, seq: 1, total: 0, matches: [] });
     port2.postMessage({ kind: "selection", id, seq: 0, selection: null, clicks: 1, text: "x" });

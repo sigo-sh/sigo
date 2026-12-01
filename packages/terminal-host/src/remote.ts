@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import {
-  MAX_TERMINAL_SEARCH_QUERY,
   TERMINAL_HISTORY_PAGE_MAX,
   terminalHostResumeSchema,
   terminalHostPasteFields,
@@ -9,11 +8,13 @@ import {
   terminalKeyEventSchema,
   terminalMouseEventSchema,
   terminalSelectEventSchema,
+  terminalSearchFields,
   type TerminalHostGreeting,
   type TerminalHostMessage,
   type TerminalKeyEvent,
   type TerminalMouseEvent,
   type TerminalSelectEvent,
+  type TerminalSearchOptions,
 } from "./contract.ts";
 
 // 远程 Host 通道的线上结构（SIGO-189，ADR-0017「远程走 Host」）：Companion 内嵌的 Host 经中继隧道或本机回环
@@ -192,7 +193,12 @@ export type RemoteHostRequest =
       readonly seq: number;
       readonly event: TerminalSelectEvent;
     }
-  | { readonly kind: "search"; readonly id: string; readonly seq: number; readonly query: string }
+  | (TerminalSearchOptions & {
+      readonly kind: "search";
+      readonly id: string;
+      readonly seq: number;
+      readonly query: string;
+    })
   | { readonly kind: "cell"; readonly id: string; readonly width: number; readonly height: number };
 
 export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discriminatedUnion("kind", [
@@ -258,7 +264,7 @@ export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discrimin
     kind: z.literal("search"),
     id: subscriptionId,
     seq: inputSeq,
-    query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
+    ...terminalSearchFields,
   }),
   z.object({
     kind: z.literal("cell"),

@@ -52,8 +52,8 @@ function fakeHost(guardedPaste = false) {
         resize: () => calls.push("resize"),
         focus: () => calls.push("focus"),
         release: () => calls.push("release"),
-        search: (query) => {
-          calls.push(["search", query]);
+        search: (query, caseSensitive) => {
+          calls.push(["search", query, caseSensitive]);
           return { total: 1, matches: [] };
         },
       };
@@ -272,14 +272,30 @@ describe("远程 Host 通道（SIGO-189）", () => {
 
   it("回看搜索（SIGO-192）不要输入权：没接管也交给 Host，结果经下行流回来", async () => {
     const { host, subscriptions } = fakeHost();
-    const remote = serveRemoteTerminalHost(host, { authorizeInput: () => false });
+    const remote = serveRemoteTerminalHost(
+      { ...host, info: { ...info, searchExtensionSha256: "a".repeat(64) } },
+      { authorizeInput: () => false },
+    );
     const down = downstream(remote.body);
     remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1" }]);
     await until(() => subscriptions.length === 1);
-    remote.deliver([{ kind: "search", id, seq: 3, query: "err" }]);
-    await until(() => down.messages.length >= 2);
-    expect(subscriptions[0]?.calls).toEqual([["search", "err"]]);
-    expect(down.messages[1]).toEqual({ kind: "matches", id, seq: 3, total: 1, matches: [] });
+    remote.deliver([{ kind: "search", id, seq: 3, query: "Err", caseSensitive: true }]);
+    await until(() => down.messages.length >= 3);
+    expect(subscriptions[0]?.calls).toEqual([["search", "Err", true]]);
+    expect(down.messages[1]).toEqual({
+      kind: "search-ready",
+      id,
+      version: 1,
+      extensionSha256: "a".repeat(64),
+    });
+    expect(down.messages[2]).toEqual({
+      kind: "matches",
+      id,
+      seq: 3,
+      total: 1,
+      matches: [],
+      range: { start: 0, end: 0 },
+    });
     remote.close();
   });
 

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,7 +78,7 @@ export interface NativeScreenDiffer {
   /** 选区手势（SIGO-192），结果未校验，经 `./gesture.ts` 的 `readSelectResult` 读。旧模块没有。 */
   select?(event: TerminalSelectEvent): unknown;
   /** 回看搜索（SIGO-192），结果经 `readSearchResult` 读。旧模块没有。 */
-  search?(query: string): unknown;
+  search?(query: string, caseSensitive?: boolean): unknown;
   /** 打开附加内容（SIGO-193）：链接区段、kitty 图片的放置 / 图片帧、剪贴板帧与 kitty 应答。 */
   enableExtras(): void;
   /** 渲染端的格子像素（SIGO-193，kitty 图片按它换算）。 */
@@ -132,7 +132,7 @@ export interface NativeObservation {
   /** 选区手势（SIGO-192），结果未校验，经 `./gesture.ts` 的 `readSelectResult` 读。旧模块没有。 */
   select?(event: TerminalSelectEvent): unknown;
   /** 回看搜索（SIGO-192），结果经 `readSearchResult` 读。旧模块没有。 */
-  search?(query: string): unknown;
+  search?(query: string, caseSensitive?: boolean): unknown;
   /**
    * 渲染端的格子像素（设备像素，SIGO-193）：Host 的 VT 按它换算 kitty 图片，并经 FACTS 告诉 core
    * （core 据此回答程序的像素尺寸查询）。
@@ -301,7 +301,25 @@ export function loadTerminalHost({
       reason: `${target} 没有终端 Host 预编译包，也没有本地构建（装 Zig 0.16 后运行 pnpm build，或按 README 拿预编译包）`,
     };
   try {
-    return { kind: "loaded", ...found, ...readNative(require(found.path)) };
+    const loaded = readNative(require(found.path));
+    const extension = loaded.info.searchExtensionSha256;
+    if (extension) {
+      const bundledPin = new URL("./ghostty.json", import.meta.url);
+      const pinFile = existsSync(bundledPin)
+        ? bundledPin
+        : new URL("../ghostty.json", import.meta.url);
+      const pin: unknown = JSON.parse(readFileSync(pinFile, "utf8"));
+      if (
+        typeof pin !== "object" ||
+        pin === null ||
+        !("searchExtensionSha256" in pin) ||
+        pin.searchExtensionSha256 !== extension ||
+        !("commit" in pin) ||
+        pin.commit !== loaded.info.ghostty.commit
+      )
+        throw new Error("Host 的 Ghostty 提交或搜索扩展身份与锁定值不符");
+    } else if (found.source === "prebuilt") throw new Error("预编译 Host 缺少搜索扩展身份");
+    return { kind: "loaded", ...found, ...loaded };
   } catch (error) {
     return {
       kind: "unavailable",

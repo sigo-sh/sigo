@@ -41,6 +41,7 @@ declare module "vitest/browser" {
     vtSearch(
       session: string,
       query: string,
+      caseSensitive?: boolean,
     ): Promise<{ total: number; matches: TerminalRange[] } | null>;
   }
 }
@@ -186,8 +187,8 @@ export async function mountForTest(
               }
             );
           },
-          async search(query) {
-            const outcome = await commands.vtSearch(session, query);
+          async search(query, options) {
+            const outcome = await commands.vtSearch(session, query, options?.caseSensitive);
             return outcome && { total: outcome.total, matches: outcome.matches.map(toView) };
           },
         }

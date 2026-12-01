@@ -248,18 +248,23 @@ impl Differ {
         })
     }
 
-    /// 在历史与屏幕里搜 `needle`（ASCII 不分大小写），最多给最新的 `limit` 个匹配（SIGO-192）；空串结束搜索。
-    pub fn search(&mut self, needle: &str, limit: usize) -> SeqSearch {
+    /// 在活动屏及历史里搜 `needle`，最多给最新的 `limit` 个匹配。空串结束搜索。
+    pub fn search(
+        &mut self,
+        needle: &str,
+        case_sensitive: bool,
+        limit: usize,
+    ) -> Option<SeqSearch> {
         if needle.is_empty() {
             self.search = None;
-            return SeqSearch::default();
+            return Some(SeqSearch::default());
         }
         let base = self.seq_base();
         let search = self
             .search
             .get_or_insert_with(|| Search::new(&self.terminal));
-        let result = search.run(&mut self.terminal, needle, limit);
-        SeqSearch {
+        let result = search.run_with_case(&mut self.terminal, needle, case_sensitive, limit)?;
+        Some(SeqSearch {
             total: result.total,
             matches: result
                 .matches
@@ -276,7 +281,7 @@ impl Differ {
                     }
                 })
                 .collect(),
-        }
+        })
     }
 
     /// 打开附加内容（SIGO-193）：屏幕与历史帧带链接区段，收 kitty 图片并出放置 / 图片帧，OSC 52 出剪贴板帧，

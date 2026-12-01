@@ -12,7 +12,9 @@ on:
       - "packages/terminal-host/crates/**"
       - "packages/terminal-host/Cargo.*"
       - "packages/terminal-host/ghostty.json"
+      - "packages/terminal-host/prebuilds.json"
       - "packages/terminal-host/scripts/**"
+      - "patches/ghostty-search-case-sensitive.patch"
       - ".github/workflows/terminal-host-prebuilds.yml"
 permissions:
   contents: read
@@ -46,9 +48,9 @@ jobs:
         run: |
           pnpm exec tsdown
           node scripts/build.ts --asset "$GITHUB_WORKSPACE/prebuild-assets" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: 加载编出的模块，核对报出的 Ghostty 提交
+      - name: 核对原生模块的 Ghostty 提交、搜索扩展身份及精确匹配
         working-directory: packages/terminal-host
-        run: pnpm exec vitest run src/native.test.ts
+        run: pnpm exec vitest run src/native.test.ts src/differ.test.ts
         env:
           CI: "true"
       - uses: actions/upload-artifact@v4

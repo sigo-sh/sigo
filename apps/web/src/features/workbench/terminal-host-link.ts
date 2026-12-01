@@ -96,7 +96,11 @@ export function observeHostLink(
         history.remember(terminal);
         terminal.refresh();
       },
-      portReplaced: () => viewer.host?.settleUnconfirmedPastes(),
+      portReplaced() {
+        viewer.host?.settleUnconfirmedPastes();
+        viewer.terminal?.updateSearchAvailability();
+      },
+      searchReady: () => viewer.terminal?.updateSearchAvailability(),
       control(state) {
         if (signal.aborted) return;
         viewer.host?.onHostControl(state);
