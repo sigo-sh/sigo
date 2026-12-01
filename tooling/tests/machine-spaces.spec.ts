@@ -131,10 +131,11 @@ test("同一台 hc machine 经多条入口发现只留可用的那条；打开�
   await rowNamed(page, "远端").click();
   const tabBar = page.getByRole("region", { name: "标签栏" });
   await expect(tabBar.getByRole("tab", { name: "远端标签" })).toBeVisible();
-  const pane = page.locator('[data-slot="pane-card"]');
-  await expect(pane).toContainText("远端 shell");
+  const pane = page.getByRole("region", { name: "远端 shell 终端" });
+  await expect(pane).toBeVisible();
   // 目标终端字节真的进了画布，不只断言标题。
-  await expect.poll(() => screen()).toContain("KEYS[");
+  const canvas = pane.getByRole("region", { name: "终端画面" }).locator("canvas");
+  await expect.poll(() => screen(canvas)).toContain("KEYS[");
   // 机器观察流 `resize_notifications:false`：接管方改尺寸后，观察端靠轮询事实更新行列。
   await expect(pane).toContainText("200×120");
   core.resizeTerminal?.("tx-ok/t1", 120, 40);
@@ -278,6 +279,7 @@ test("在目标机新建 Space：终端与 folder 落在目标机，本机布局
   await local.signIn(page);
   await page.goto(local.href);
   await rowNamed(page, "远端").click();
+  await expect(rowNamed(page, "远端")).toHaveAttribute("aria-pressed", "true");
 
   await page.getByRole("button", { name: "在这台机器新建 Space" }).click();
 
