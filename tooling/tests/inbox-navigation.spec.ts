@@ -8,7 +8,6 @@ import { isolatedCore, space, writeSpaces } from "./workbench-route-fixture.ts";
 
 interface InboxScene {
   socket: string;
-  report: (address: string, command: string) => void;
   ask: string;
   shell: string;
   entry: Locator;
@@ -33,7 +32,7 @@ const test = base.extend<{ inbox: InboxScene }>({
       await expect(entry).toBeVisible();
       await expect(page.locator('[data-slot="layout-live"]')).toHaveAttribute("data-live", "true");
       await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
-      await use({ socket, ask, shell, entry, href: local.href, report: core.report });
+      await use({ socket, ask, shell, entry, href: local.href });
     } finally {
       try {
         await local?.dispose();
@@ -79,13 +78,14 @@ test("Inbox 已有快照时在轮询挂起期间完成交接，修饰键仍可�
     await expect(other).toHaveURL(new RegExp(`/terminals/[^/]+/${ask}$`));
     await expect(other.getByRole("heading", { name: "route-ask", exact: true })).toBeVisible();
     await expect(other.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await other.keyboard.press("w");
+    await other.keyboard.press("Enter");
     await page.bringToFront();
     await expect(page.locator('[data-slot="layout-live"]')).toHaveAttribute("data-live", "false");
     await writeSpaces(inbox.socket, [
       space("source", "更新后的 Source", inbox.shell),
       space("target", "Target", ask),
     ]);
-    inbox.report(ask, "w");
     await expect(page.getByRole("button", { name: "更新后的 Source" })).toBeVisible({
       timeout: 10000,
     });
@@ -105,6 +105,9 @@ test("Inbox 已有快照时在轮询挂起期间完成交接，修饰键仍可�
     await expect(
       page.getByRole("region", { name: "route-ask 终端" }).locator("textarea"),
     ).toBeFocused();
+    await page.keyboard.press("b");
+    await page.keyboard.press("Enter");
+    await expect(entry).toHaveAttribute("data-group", "attention");
   } finally {
     reading.release();
     await page.unrouteAll({ behavior: "wait" });
