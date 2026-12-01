@@ -865,6 +865,108 @@ async function splitWithNewTerminal(device: Page, direction: "向右拆分" | "�
   return dialog;
 }
 
+test("Web 分屏键只在终端输入焦点生效并创建右侧窗格", async ({ page }) => {
+  const root = mkdtempSync("/tmp/hb-split-key-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), "split-key-probe");
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    await openLocal(local, page);
+    const link = page.getByRole("link", { name: "split-key-probe" });
+    await expect(link).toBeVisible();
+    const href = await link.getAttribute("href");
+    const terminal = new URL(href ?? "", local.href).pathname.split("/").at(-1);
+    if (!terminal) throw new Error("侧栏链接缺少终端地址。");
+    const value = {
+      spaces: [
+        {
+          id: "sp-key",
+          name: "Split Key",
+          folder: "",
+          tabs: [
+            {
+              id: "tb-key",
+              name: "Main",
+              root: {
+                type: "row",
+                id: "tb-key",
+                children: [{ id: "p-key", type: "block", content: { terminal } }],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    expect((await layoutRpc(core.socketPath, "doc.set", { version: 0, value })).result).toEqual({
+      version: 1,
+    });
+    const output = page.getByRole("region", { name: "终端画面" });
+    await expect(output).toBeVisible();
+    const press = async () =>
+      page.evaluate(() => {
+        const apple = /Mac|iPhone|iPad/.test(navigator.userAgent);
+        const event = new KeyboardEvent("keydown", {
+          key: apple ? "d" : "O",
+          code: apple ? "KeyD" : "KeyO",
+          metaKey: apple,
+          ctrlKey: !apple,
+          shiftKey: !apple,
+          bubbles: true,
+          cancelable: true,
+        });
+        return document.activeElement?.dispatchEvent(event);
+      });
+    await page.getByRole("button", { name: "新建终端", exact: true }).focus();
+    expect(await press()).toBe(true);
+    await expect(page.getByRole("dialog", { name: "新建终端" })).toHaveCount(0);
+    await output.press("Enter");
+    await expect(page.locator("[data-terminal-input-active]")).toHaveCount(1);
+    expect(await press()).toBe(false);
+    const dialog = page.getByRole("dialog", { name: "新建终端" });
+    await expect(dialog.getByRole("radio", { name: "右侧拆分" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await dialog.getByRole("radio", { name: /shell/ }).click();
+    await dialog.getByRole("button", { name: /创建/ }).click();
+    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(2);
+    const snapshot = await layoutRpc(core.socketPath, "doc.get");
+    expect(snapshot.result).toMatchObject({
+      value: {
+        spaces: [
+          {
+            id: "sp-key",
+            tabs: [
+              {
+                id: "tb-key",
+                root: {
+                  children: [
+                    {
+                      type: "row",
+                      children: [
+                        { id: "p-key", content: { terminal } },
+                        { type: "block", content: { terminal: expect.any(String) } },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    });
+  } finally {
+    await local?.dispose();
+    try {
+      await core?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关掉后可从侧栏找回同一程序", async ({
   page,
   browser,

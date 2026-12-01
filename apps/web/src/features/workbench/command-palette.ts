@@ -1,6 +1,8 @@
 import type { InboxEntry, TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 
 import type { ComputerSpace } from "./computer-spaces.ts";
+import type { Computer } from "./computers.ts";
+import { layoutReadable } from "./layout-status.ts";
 import { agentLabel } from "./pane-status.ts";
 import { spaceTargetCore, type SpaceTargetFocus } from "./space-target.ts";
 import { terminalSpaceKey } from "./terminal-spaces.ts";
@@ -167,7 +169,7 @@ export function filterPaletteRows<T extends { searchText: string }>(
  * 焦点终端 core → 选中 Space core → 第一个 core（SIGO-195 review A2、SIGO-197 review）。
  */
 export function newSpaceTarget(
-  visible: readonly { local: boolean; directory: Directory | undefined }[],
+  visible: readonly Pick<Computer, "local" | "directory" | "status">[],
   filtered: boolean,
   focus?: SpaceTargetFocus,
   selected?: SpaceTargetFocus,
@@ -175,7 +177,16 @@ export function newSpaceTarget(
   const computer = filtered ? visible[0] : visible.find(({ local }) => local);
   const directory = computer?.directory;
   const coreId = spaceTargetCore({ directory, focus, selected });
-  if (!directory || !coreId) return undefined;
+  if (
+    !directory ||
+    !coreId ||
+    !computer ||
+    !layoutReadable(
+      computer.status,
+      directory.cores.find((core) => core.coreId === coreId)?.machine,
+    )
+  )
+    return undefined;
   return { directory, coreId };
 }
 

@@ -168,6 +168,7 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const sidebar = (directory || desktop) && (
     <WorkbenchSidebar
       directory={directory}
+      directoryError={environment.isError}
       current={current.reference}
       selectedSpace={displayedSpace}
       chrome={{

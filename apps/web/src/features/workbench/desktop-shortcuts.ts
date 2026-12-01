@@ -13,44 +13,15 @@ import {
 } from "@sigo/keymap/desktop-contract";
 
 import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
+import {
+  getKeyboardLayout,
+  semanticCharacter,
+  subscribeKeyboardLayout,
+} from "./keyboard-layout.ts";
 
 export function desktopPlatform(userAgent: string): DesktopPlatform {
   if (/Macintosh/.test(userAgent)) return "macos";
   return /Windows/.test(userAgent) ? "windows" : "linux";
-}
-
-function keyboardLayoutSource() {
-  const keyboard: unknown = Reflect.get(navigator, "keyboard");
-  if (
-    !keyboard ||
-    typeof keyboard !== "object" ||
-    !("getLayoutMap" in keyboard) ||
-    typeof keyboard.getLayoutMap !== "function"
-  )
-    return undefined;
-  const read = keyboard.getLayoutMap;
-  return {
-    changes: keyboard instanceof EventTarget ? keyboard : undefined,
-    async read(): Promise<ReadonlyMap<string, string> | undefined> {
-      const map: unknown = await Reflect.apply(read, keyboard, []);
-      if (
-        !map ||
-        typeof map !== "object" ||
-        !("entries" in map) ||
-        typeof map.entries !== "function"
-      )
-        return;
-      const entries: unknown = Array.from(Reflect.apply(map.entries, map, []));
-      if (!Array.isArray(entries) || entries.length > 256) return;
-      const layout = new Map<string, string>();
-      for (const entry of entries) {
-        if (!Array.isArray(entry) || typeof entry[0] !== "string" || typeof entry[1] !== "string")
-          return;
-        layout.set(entry[0], entry[1]);
-      }
-      return layout;
-    },
-  };
 }
 
 type Scope = DesktopShortcutSnapshot["scope"];
@@ -69,17 +40,6 @@ function focusedScope(element: Element | null): Scope {
   return "workbench";
 }
 
-function semanticCharacter(layout: ReadonlyMap<string, string> | undefined, event: KeyboardEvent) {
-  const mapped = layout?.get(event.code);
-  const base = mapped === undefined ? undefined : desktopLayoutCharacter(mapped);
-  const delivered = desktopLayoutCharacter(event.key);
-  // Chromium 的候选映射可能来自另一个 Latin 输入源，字母必须同时得到本次事件确认。
-  if (base === undefined || delivered === undefined) return undefined;
-  if (/^\p{Letter}$/u.test(base) || /^\p{Letter}$/u.test(delivered))
-    return base === delivered ? base : undefined;
-  return event.shiftKey ? delivered : base === delivered ? base : undefined;
-}
-
 interface ShortcutActions {
   available(id: DesktopMenuAction): boolean;
   run(id: ShortcutId): "executed" | "unavailable" | "failed";
@@ -94,12 +54,10 @@ export function startDesktopShortcuts(
   actions: ShortcutActions,
 ) {
   const platform = desktopPlatform(navigator.userAgent);
-  const source = keyboardLayoutSource();
   const documentId = crypto.randomUUID();
   let layout: ReadonlyMap<string, string> | undefined;
   let confirmed: ReadonlySet<ShortcutId> = new Set();
   let request = 0;
-  let layoutRequest = 0;
   let layoutSignature = "";
   let refutedSidebarLayout: string | undefined;
   let generation = 0;
@@ -193,31 +151,8 @@ export function startDesktopShortcuts(
     targetsChanged();
   }
 
-  function refreshLayout(invalidate: boolean) {
-    const reading = ++layoutRequest;
-    if (invalidate) updateLayout(undefined);
-    void source?.read().then(
-      (next) => {
-        if (!disposed && reading === layoutRequest) updateLayout(next);
-      },
-      () => {
-        // API 拒绝时，字符键放行，按钮与菜单继续可用。
-        if (!disposed && reading === layoutRequest) updateLayout(undefined);
-      },
-    );
-  }
-
-  const layoutChanged = () => refreshLayout(true);
-  const onFocus = () => {
-    publish();
-    layoutChanged();
-  };
-  // Keyboard 支持监听事件也可能不发 layoutchange，仅在工作台位于前台时定期读回。
-  const pollLayout = source
-    ? window.setInterval(() => {
-        if (document.hasFocus() && !document.hidden) refreshLayout(false);
-      }, 1000)
-    : undefined;
+  const stopLayout = subscribeKeyboardLayout(() => updateLayout(getKeyboardLayout()));
+  const onFocus = () => publish();
 
   const stopActions = actions.subscribe(targetsChanged);
   const stopCommands = host.onCommand((raw) => {
@@ -253,8 +188,6 @@ export function startDesktopShortcuts(
   document.addEventListener("visibilitychange", publish);
   window.addEventListener("focus", onFocus);
   window.addEventListener("blur", publish);
-  source?.changes?.addEventListener("layoutchange", layoutChanged);
-  layoutChanged();
   publish();
 
   return {
@@ -313,8 +246,7 @@ export function startDesktopShortcuts(
       document.removeEventListener("visibilitychange", publish);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("blur", publish);
-      source?.changes?.removeEventListener("layoutchange", layoutChanged);
-      window.clearInterval(pollLayout);
+      stopLayout();
     },
   };
 }

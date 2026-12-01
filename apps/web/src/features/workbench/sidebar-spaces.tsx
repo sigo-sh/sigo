@@ -132,7 +132,8 @@ export function ComputerSpaces({
     selected: selected && { environmentId, coreId: selected.coreId },
   });
   const targetMachine = cores.find(({ coreId }) => coreId === targetCoreId)?.machine;
-  const targetReachable = !targetMachine || targetMachine.state === "connected";
+  const targetReachable =
+    status === "online" && (!targetMachine || targetMachine.state === "connected");
   const targetCwd = useFocusedTerminalCwd(environmentId, targetCoreId ?? "");
   // 工作树入口（SIGO-199）同样按目标 core 上的 Space 列检出；焦点在机器终端时不会误用本机仓库。
   const entrySpace = spaces.find(({ coreId }) => coreId === targetCoreId) ?? shown ?? spaces[0];
@@ -273,7 +274,7 @@ export function ComputerSpaces({
             <button
               type="button"
               aria-label={`在 ${core.machine?.name ?? "这台机器"} 新建 Space`}
-              disabled={createSpace.isPending}
+              disabled={createSpace.isPending || !coreLayoutReadable(status, core)}
               onClick={() => addSpace(core.coreId, undefined)}
               className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
             >

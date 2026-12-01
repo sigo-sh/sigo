@@ -75,6 +75,27 @@ describe("终端焦点键与浏览器保留键", () => {
       matchWebShortcut({ ...press("KeyK", { metaKey: true }), key: "k" }, true),
     ).toBeUndefined();
   });
+
+  test("Web 分屏跟随可靠的语义字符，物理位置冲突和未知字符放行", () => {
+    const pc = { ctrlKey: true, shiftKey: true };
+    expect(matchWebShortcut({ ...press("KeyW", pc), key: "O" }, false)).toBe("split-right");
+    expect(matchWebShortcut({ ...press("KeyY", pc), key: "E" }, false)).toBe("split-down");
+    expect(matchWebShortcut({ ...press("KeyO", pc), key: "A" }, false)).toBeUndefined();
+    expect(matchWebShortcut({ ...press("KeyE", pc), key: "Dead" }, false)).toBeUndefined();
+    expect(matchWebShortcut({ ...press("KeyQ", { metaKey: true }), key: "d" }, true)).toBe(
+      "split-right",
+    );
+    expect(
+      matchWebShortcut({ ...press("KeyD", { metaKey: true }), key: "q" }, true),
+    ).toBeUndefined();
+    expect(
+      matchWebShortcut({ ...press("KeyO", { ctrlKey: true }), key: "O" }, false),
+    ).toBeUndefined();
+    expect(
+      matchWebShortcut({ ...press("KeyO", { ...pc, altKey: true }), key: "O" }, false),
+    ).toBeUndefined();
+    expect(matchWebShortcut({ ...press("KeyO", pc), key: "O" }, false, "a")).toBeUndefined();
+  });
 });
 
 function press(code: string, keys: Partial<Omit<KeyPress, "code">> = {}): KeyPress {

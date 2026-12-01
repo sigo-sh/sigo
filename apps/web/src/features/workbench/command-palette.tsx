@@ -223,6 +223,9 @@ export function CommandPalette({
   const splitBeside = useSplitBeside();
   useShortcut("new-space", createSpaceNow, {
     available: !!spaceHome && !createSpace.isPending,
+    ...(spaceHome && {
+      target: JSON.stringify([spaceHome.directory.environmentId, spaceHome.coreId]),
+    }),
     ...(spaceHome
       ? { targetLabel: spaceHome.directory.name || "这台电脑" }
       : { unavailableReason: "没有可用的 core" }),

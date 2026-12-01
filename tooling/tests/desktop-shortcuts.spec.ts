@@ -1,11 +1,253 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
+import { z } from "zod";
 
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
+
+test("桌面新建 Space 按键连发只创建一个 Space @desktop", async () => {
+  test.skip(
+    !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
+    "需要 Electron 图形会话和隔离 hc。",
+  );
+  const temp = mkdtempSync("/tmp/sk-space-");
+  const root = join(temp, "core");
+  const socket = join(root, "herdr-core", "default.sock");
+  const mods: Modifier[] = process.platform === "darwin" ? ["meta"] : ["control", "shift"];
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
+  try {
+    core = await startCore(root, "space-key-probe", socket);
+    app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
+    const page = await app.firstWindow();
+    await page.getByRole("link", { name: "space-key-probe", exact: true }).click();
+    const output = page.getByRole("region", { name: "终端画面" });
+    await expect(output).toBeVisible();
+    await output.focus();
+    await nativeKey(app, "Enter");
+    await expect(output).toHaveAttribute("data-terminal-input-active", "true");
+    await expect
+      .poll(() =>
+        app!.evaluate(
+          ({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("new-space")?.enabled,
+        ),
+      )
+      .toBe(true);
+    await app.evaluate(({ Menu }) =>
+      Reflect.set(
+        globalThis,
+        "oldNewSpaceItem",
+        Menu.getApplicationMenu()?.getMenuItemById("new-space"),
+      ),
+    );
+    const before = await core.probe();
+    const list = () =>
+      z.object({ terminals: z.array(z.object({ address: z.string() })) }).parse(
+        JSON.parse(
+          execFileSync(process.env.SIGO_TEST_HC!, ["ls", "--json"], {
+            cwd: root,
+            encoding: "utf8",
+            env: {
+              PATH: process.env.PATH,
+              HOME: root,
+              HC_SOCKET: socket,
+              XDG_RUNTIME_DIR: root,
+              XDG_CONFIG_HOME: root,
+              XDG_STATE_HOME: root,
+              XDG_DATA_HOME: root,
+              XDG_CACHE_HOME: root,
+            },
+          }),
+        ),
+      );
+    const oldTerminals = list().terminals.map(({ address }) => address);
+    await nativeKey(app, "N", mods, 2);
+    const snapshotSchema = z.object({
+      value: z
+        .object({
+          spaces: z.array(
+            z.object({
+              tabs: z.array(
+                z.object({
+                  root: z.object({
+                    children: z.array(z.object({ content: z.object({ terminal: z.string() }) })),
+                  }),
+                }),
+              ),
+            }),
+          ),
+        })
+        .nullable(),
+    });
+    const snapshot = async () => snapshotSchema.parse((await layoutRpc(socket, "doc.get")).result);
+    await expect.poll(async () => (await snapshot()).value?.spaces.length).toBe(1);
+    const spaces = (await snapshot()).value?.spaces ?? [];
+    expect(spaces[0]?.tabs).toHaveLength(1);
+    const address = spaces[0]?.tabs[0]?.root.children[0]?.content.terminal;
+    expect(address).toBeTruthy();
+    expect(oldTerminals).not.toContain(address);
+    await expect.poll(() => list().terminals.length).toBe(oldTerminals.length + 1);
+    expect(list().terminals.map((terminal) => terminal.address)).toContain(address);
+    await expect(page.getByRole("dialog", { name: "新建终端" })).toHaveCount(0);
+    expect((await core.probe()).pid).toBe(before.pid);
+    await expect
+      .poll(() =>
+        app!.evaluate(
+          ({ Menu }) =>
+            Menu.getApplicationMenu()?.getMenuItemById("new-space") !==
+            Reflect.get(globalThis, "oldNewSpaceItem"),
+        ),
+      )
+      .toBe(true);
+    await app.evaluate(() => {
+      const item: unknown = Reflect.get(globalThis, "oldNewSpaceItem");
+      if (item instanceof Object && "click" in item && typeof item.click === "function")
+        item.click();
+    });
+    expect((await snapshot()).value?.spaces).toHaveLength(1);
+    await expect
+      .poll(() =>
+        app!.evaluate(
+          ({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("new-space")?.enabled,
+        ),
+      )
+      .toBe(true);
+    await app.evaluate(({ Menu }) => {
+      const item = Menu.getApplicationMenu()?.getMenuItemById("new-space");
+      if (!item?.enabled) throw new Error("新建 Space 菜单不可用。");
+      item.click();
+    });
+    await expect.poll(async () => (await snapshot()).value?.spaces.length).toBe(2);
+  } finally {
+    await cleanUp(
+      () => app?.close(),
+      () => core?.stop(),
+      () => rmSync(temp, { recursive: true, force: true }),
+    );
+  }
+});
+
+test("桌面新标签与双向分屏走工作台创建流程 @desktop", async () => {
+  test.skip(
+    !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
+    "需要 Electron 图形会话和隔离 hc。",
+  );
+  const temp = mkdtempSync("/tmp/sk-layout-");
+  const root = join(temp, "core");
+  const socket = join(root, "herdr-core", "default.sock");
+  const apple = process.platform === "darwin";
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
+  try {
+    core = await startCore(root, "layout-key-probe", socket);
+    expect(
+      (
+        await layoutRpc(socket, "doc.set", {
+          version: 0,
+          value: {
+            spaces: [
+              {
+                id: "sp-key",
+                name: "Layout Key",
+                folder: "",
+                tabs: [
+                  {
+                    id: "tb-key",
+                    name: "Main",
+                    root: {
+                      id: "tb-key",
+                      type: "row",
+                      children: [{ id: "p-key", type: "block", content: { terminal: "t7" } }],
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        })
+      ).result,
+    ).toEqual({ version: 1 });
+    app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
+    const page = await app.firstWindow();
+    const outputs = page.getByRole("region", { name: "终端画面" });
+    await expect(outputs).toHaveCount(1);
+    await outputs.first().focus();
+    const dialog = page.getByRole("dialog", { name: "新建终端" });
+    const countTerminals = () =>
+      z.object({ terminals: z.array(z.unknown()) }).parse(
+        JSON.parse(
+          execFileSync(process.env.SIGO_TEST_HC!, ["ls", "--json"], {
+            cwd: root,
+            encoding: "utf8",
+            env: {
+              PATH: process.env.PATH,
+              HOME: root,
+              HC_SOCKET: socket,
+              XDG_RUNTIME_DIR: root,
+              XDG_CONFIG_HOME: root,
+              XDG_STATE_HOME: root,
+              XDG_DATA_HOME: root,
+              XDG_CACHE_HOME: root,
+            },
+          }),
+        ),
+      ).terminals.length;
+    const beforeTab = countTerminals();
+    await nativeKey(app, "T", apple ? ["meta"] : ["control", "shift"]);
+    await expect(dialog.getByRole("radio", { name: "新标签" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(countTerminals()).toBe(beforeTab);
+    await dialog.getByRole("radio", { name: /shell/ }).click();
+    await dialog.getByRole("button", { name: /创建/ }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("tablist", { name: "标签" }).getByRole("tab")).toHaveCount(2);
+    await expect.poll(countTerminals).toBe(beforeTab + 1);
+    await page.getByRole("tab", { name: "Main", exact: true }).click();
+    for (const direction of ["右侧拆分", "下方拆分"] as const) {
+      await nativeKey(
+        app,
+        apple ? "D" : direction === "右侧拆分" ? "O" : "E",
+        apple ? (direction === "右侧拆分" ? ["meta"] : ["meta", "shift"]) : ["control", "shift"],
+      );
+      await expect(dialog.getByRole("radio", { name: direction })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await dialog.getByRole("radio", { name: /shell/ }).click();
+      await dialog.getByRole("button", { name: /创建/ }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(outputs).toHaveCount(direction === "右侧拆分" ? 2 : 3);
+    }
+    const snapshot = (await layoutRpc(socket, "doc.get")).result;
+    expect(snapshot.value.spaces[0].tabs).toHaveLength(2);
+    expect(snapshot.value.spaces[0].tabs[0]).toMatchObject({
+      id: "tb-key",
+      root: {
+        children: [
+          {
+            type: "row",
+            children: [
+              { id: "p-key" },
+              { type: "column", children: [{ type: "block" }, { type: "block" }] },
+            ],
+          },
+        ],
+      },
+    });
+  } finally {
+    await cleanUp(
+      () => app?.close(),
+      () => core?.stop(),
+      () => rmSync(temp, { recursive: true, force: true }),
+    );
+  }
+});
 
 test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async () => {
   const hc = process.env.SIGO_TEST_HC;

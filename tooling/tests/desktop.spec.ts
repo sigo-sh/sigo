@@ -80,7 +80,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     expect(
       await page.evaluate(() => ({
         require: typeof Reflect.get(window, "require"),
-        bridge: Object.keys(Reflect.get(window, "desktopWorkbench")),
+        bridge: Object.keys(Reflect.get(window, "desktopWorkbench")).sort(),
         local: document.querySelector<HTMLMetaElement>('meta[name="sigo-local-environment"]')
           ?.content,
       })),
@@ -109,7 +109,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "loginItem",
         "onLoginItemChange",
         "onAccountChange",
-      ],
+      ].sort(),
     });
     // MainCards 画板四块：侧栏全高 ｜ 标签栏 44px / 窗格区 / 状态栏 28px。
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));

@@ -110,6 +110,11 @@
           "what": "桌面展开与收起侧栏按钮提示当前侧栏组合（macOS ⌘B、Windows/Linux Ctrl+Shift+B），布局无法确认时显示原因。原生视图菜单按当前显隐状态命名，Web 侧栏按钮只显示动作名",
           "why": "父票平台默认和布局语义，沿用 DeskShell 的侧栏按钮、位置与 token",
           "ticket": "SIGO-230"
+        },
+        {
+          "what": "桌面终端菜单提供一步新建 Space 及其当前有效平台键；新建失败时显示提示",
+          "why": "画板未覆盖原生菜单和一步创建失败状态，沿用现有动作及提示组件",
+          "ticket": "SIGO-235"
         }
       ]
     },
@@ -822,7 +827,13 @@
       },
       "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "新建标签或分屏时可从平台快捷键进入，创建失败时在弹窗显示原因并保留输入",
+          "why": "画板只描述默认状态，未画出快捷键入口和失败状态",
+          "ticket": "SIGO-235"
+        }
+      ]
     },
     {
       "board": "DeskNewTerminal",
@@ -833,7 +844,13 @@
       },
       "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "终端输入聚焦时可用右、下分屏快捷键进入，创建失败时在弹窗显示原因并保留输入",
+          "why": "画板只描述默认状态，未画出快捷键入口和失败状态",
+          "ticket": "SIGO-235"
+        }
+      ]
     },
     {
       "board": "DeskAppearance",

@@ -3,6 +3,8 @@ import {
   shortcutChordLabel,
   webClipboardChord,
   webShortcutChord,
+  isWebHostKey,
+  webKeyboardHost,
   matchWebShortcut,
   type ShortcutId,
 } from "@sigo/keymap";
@@ -11,6 +13,7 @@ import { useLayoutEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { toast } from "../../ui/index.ts";
 import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
 import { desktopPlatform, startDesktopShortcuts } from "./desktop-shortcuts.ts";
+import { getKeyboardLayout, subscribeKeyboardLayout } from "./keyboard-layout.ts";
 
 export const isApple: boolean = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
@@ -131,16 +134,20 @@ function onKeyDown(
       canRunShortcut(event) &&
       (desktopMatch
         ? desktopMatch(event).action
-        : terminalInputScope(event) && matchWebShortcut(event, isApple)) === consumed;
+        : terminalInputScope(event) &&
+          matchWebShortcut(event, isApple, getKeyboardLayout()?.get(event.code))) === consumed;
     consume(event);
     if (repeatAction) runShortcut(consumed);
     return;
   }
   consumedKeys.delete(identity);
   if (!canRunShortcut(event)) return;
+  if (!desktopMatch && isWebHostKey(event, isApple, webKeyboardHost(navigator.userAgent))) return;
   const desktop = desktopMatch?.(event);
   const terminal = terminalInputScope(event);
-  const id = desktop ? desktop.action : terminal && matchWebShortcut(event, isApple);
+  const id = desktop
+    ? desktop.action
+    : terminal && matchWebShortcut(event, isApple, getKeyboardLayout()?.get(event.code));
   if (!id || !runShortcut(id)) {
     if (desktop?.forwardSidebar && terminal) forwardedHostKeys.add(event);
     return;
@@ -205,6 +212,7 @@ function terminalIsComposing() {
 export function startShortcuts(
   desktop: Pick<DesktopWorkbench, "shortcuts"> | undefined,
 ): () => void {
+  const stopWebLayout = desktop ? undefined : subscribeKeyboardLayout(() => {});
   const native =
     desktop &&
     startDesktopShortcuts(desktop.shortcuts, {
@@ -226,6 +234,7 @@ export function startShortcuts(
   window.addEventListener("keyup", onKeyUp, true);
   window.addEventListener("blur", resetConsumedKeys);
   return () => {
+    stopWebLayout?.();
     native?.stop();
     layoutConfirmed = new Set();
     for (const listener of layoutListeners) listener();

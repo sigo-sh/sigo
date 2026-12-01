@@ -45,6 +45,7 @@ function LayoutLive({
 
 export function WorkbenchSidebar({
   directory,
+  directoryError,
   current,
   selectedSpace,
   chrome,
@@ -52,6 +53,7 @@ export function WorkbenchSidebar({
 }: {
   /** 主区那台电脑的目录；桌面在本机 core 连不上时也保留侧栏，让底栏入口仍可用。 */
   directory: TerminalDirectory | undefined;
+  directoryError: boolean;
   /** 当前打开的终端（终端页）。 */
   current: TerminalReference | undefined;
   /** 工作台主区正在显示的 Space；终端页为 undefined。 */
@@ -63,7 +65,7 @@ export function WorkbenchSidebar({
   };
   onCollapse: () => void;
 }) {
-  const { computers, signedIn } = useComputers(directory);
+  const { computers, signedIn } = useComputers(directory, directoryError);
   const { filter, setFilter } = useComputerFilter();
   const visible = visibleComputers(computers, signedIn ? filter : "all");
   const inboxes = useInboxes(visible.map(({ environmentId }) => environmentId));

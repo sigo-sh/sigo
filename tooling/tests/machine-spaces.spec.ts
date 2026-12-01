@@ -192,7 +192,18 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
   root = mkdtempSync("/tmp/hbds-machine-empty-");
   const core = await startCore(join(root, "core-a"), "probe-a", join(root, "core-a.sock"), {
     extraTerminals: [{ name: "local-focus", cwd: "/local-cwd" }],
-    machines: [{ name: "empty", id: "machine-empty", document: { version: 0, value: null } }],
+    machines: [
+      { name: "empty", id: "machine-empty", document: { version: 0, value: null } },
+      {
+        name: "selected",
+        id: "machine-selected",
+        document: {
+          version: 1,
+          value: { spaces: [space("sp-selected", "机器焦点", "t1", "/remote")] },
+        },
+        terminals: [{ address: "t1", name: "selected-shell" }],
+      },
+    ],
   });
   cores.push(core);
   // 本机先有一个带焦点终端的 Space：空机器入口不能把这个 core 的 cwd 带到目标机（review M1）。
@@ -209,7 +220,20 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
   // 空机器没有 space-row，但仍要有组内可见入口。
   const entry = page.locator('[data-slot="space-machine-empty"][data-target="empty"]');
   await expect(entry).toBeVisible();
-  await entry.getByRole("button", { name: "在 empty 新建 Space" }).click();
+  const create = entry.getByRole("button", { name: "在 empty 新建 Space" });
+  await expect(create).toBeEnabled();
+  await rowNamed(page, "机器焦点").click();
+  await expect(page.locator('[data-slot="pane-card"]')).toContainText("selected-shell");
+  core.setMachineState?.("selected", "unreachable", Date.now());
+  await expect(
+    page.locator('[data-slot="space-machine-status"][data-target="selected"]'),
+  ).toBeVisible();
+  await expect(create).toBeEnabled();
+  await page.route("**/api/terminals", (route) => route.fulfill({ status: 503 }));
+  await expect(create).toBeDisabled({ timeout: 20_000 });
+  await page.unroute("**/api/terminals");
+  await expect(create).toBeEnabled({ timeout: 30_000 });
+  await create.click();
   await expect
     .poll(async () => (await readMachineDocument(core.socketPath, "empty")).value?.spaces.length, {
       timeout: 10_000,

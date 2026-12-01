@@ -175,9 +175,9 @@ describe("查询", () => {
 
 describe("新建 Space 落点（SIGO-97 B7/B8）", () => {
   const directoryOf = (environmentId: string) => ({ environmentId, name: environmentId, cores });
-  const local = { local: true, directory: directoryOf("env-local") };
-  const remote = { local: false, directory: directoryOf("env-vps") };
-  const offline = { local: false, directory: undefined };
+  const local = { local: true, status: "online" as const, directory: directoryOf("env-local") };
+  const remote = { local: false, status: "online" as const, directory: directoryOf("env-vps") };
+  const offline = { local: false, status: "offline" as const, directory: undefined };
 
   test("全部电脑时落本机，用它的第一个 core", () => {
     expect(newSpaceTarget([remote, local], false)).toMatchObject({
@@ -196,6 +196,7 @@ describe("新建 Space 落点（SIGO-97 B7/B8）", () => {
   test("焦点终端在第二个 core：⌘K 落那个 core（SIGO-197 review H2）", () => {
     const twoCores = {
       local: false,
+      status: "online" as const,
       directory: {
         environmentId: "env-vps",
         name: "vps",
@@ -214,6 +215,7 @@ describe("新建 Space 落点（SIGO-97 B7/B8）", () => {
   test("没有焦点终端时用选中 Space 的 core，再退回第一个 core（SIGO-195 review A2）", () => {
     const twoCores = {
       local: false,
+      status: "online" as const,
       directory: {
         environmentId: "env-vps",
         name: "vps",
@@ -240,8 +242,39 @@ describe("新建 Space 落点（SIGO-97 B7/B8）", () => {
   test("落点没有目录或没有 core 时不能新建", () => {
     expect(newSpaceTarget([offline], true)).toBeUndefined();
     expect(newSpaceTarget([remote], false)).toBeUndefined();
-    const empty = { local: true, directory: { ...directoryOf("x"), cores: [] } };
+    const empty = {
+      local: true,
+      status: "online" as const,
+      directory: { ...directoryOf("x"), cores: [] },
+    };
     expect(newSpaceTarget([empty], false)).toBeUndefined();
+  });
+
+  test("目录缓存仍在时，离线电脑和断线机器不能新建 Space", () => {
+    const offlineComputer = { ...remote, status: "offline" as const };
+    const disconnectedMachine = {
+      ...remote,
+      status: "online" as const,
+      directory: {
+        ...remote.directory,
+        cores: [
+          {
+            ...cores[0]!,
+            machine: {
+              id: "box",
+              name: "box",
+              state: "disconnected",
+              since: null,
+              why: null,
+              host: null,
+              version: null,
+            },
+          },
+        ],
+      },
+    };
+    expect(newSpaceTarget([offlineComputer], true)).toBeUndefined();
+    expect(newSpaceTarget([disconnectedMachine], true)).toBeUndefined();
   });
 });
 

@@ -2,6 +2,7 @@ import type { DesktopShortcutSnapshot } from "@sigo/keymap/desktop-contract";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { getKeyboardLayout } from "./keyboard-layout.ts";
 import { consumeFocusKey, startShortcuts, useShortcut, useShortcutTargets } from "./shortcuts.ts";
 
 // jsdom 使用非 Apple 分支，向右拆分为 Ctrl+Shift+O。
@@ -287,6 +288,117 @@ test("Web 保留侧栏的可点击入口，工作台组合不切换侧栏", () =
     expect(toggle).not.toHaveBeenCalled();
     fireEvent.click(button);
     expect(toggle).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+  }
+});
+
+test("Web 分屏交付字符与布局映射矛盾时放行，布局变更后按字符执行", async () => {
+  const source = new EventTarget();
+  const read = vi.fn(async () => new Map([["KeyY", "a"]]));
+  Object.defineProperty(source, "getLayoutMap", { value: read });
+  Object.defineProperty(navigator, "keyboard", { value: source, configurable: true });
+  const stop = startShortcuts(undefined);
+  const split = vi.fn();
+  try {
+    const { getByLabelText } = render(<SplitRight onSplitRight={split} />);
+    const terminal = getByLabelText("终端输入");
+    terminal.focus();
+    await waitFor(() => expect(getKeyboardLayout()?.get("KeyY")).toBe("a"));
+    const press = { key: "O", code: "KeyY", ctrlKey: true, shiftKey: true };
+    expect(fireEvent.keyDown(terminal, press)).toBe(true);
+    expect(split).not.toHaveBeenCalled();
+    read.mockResolvedValue(new Map([["KeyY", "o"]]));
+    source.dispatchEvent(new Event("layoutchange"));
+    await waitFor(() => expect(getKeyboardLayout()?.get("KeyY")).toBe("o"));
+    expect(fireEvent.keyDown(terminal, press)).toBe(false);
+    expect(split).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    Reflect.deleteProperty(navigator, "keyboard");
+  }
+});
+
+test("Web 宿主保留的关闭键优先于分屏字符，单独 AltGraph 标志也放行", () => {
+  const stop = startShortcuts(undefined);
+  const split = vi.fn();
+  try {
+    const { getByLabelText } = render(<SplitRight onSplitRight={split} />);
+    const terminal = getByLabelText("终端输入");
+    terminal.focus();
+    expect(
+      fireEvent.keyDown(terminal, { key: "O", code: "KeyW", ctrlKey: true, shiftKey: true }),
+    ).toBe(true);
+    const altGraph = new KeyboardEvent("keydown", {
+      key: "O",
+      code: "KeyO",
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    vi.spyOn(altGraph, "getModifierState").mockImplementation((key) => key === "AltGraph");
+    expect(fireEvent(terminal, altGraph)).toBe(true);
+    expect(split).not.toHaveBeenCalled();
+  } finally {
+    stop();
+  }
+});
+
+test("新建 Space 目标 core 变化使旧原生命令过期，离线时不可用", async () => {
+  const sync = vi.fn(async (_snapshot: DesktopShortcutSnapshot) => {});
+  const result = vi.fn(async (_result: unknown) => {});
+  let deliver: (command: unknown) => void = () => {};
+  const stop = startShortcuts({
+    shortcuts: {
+      sync,
+      result,
+      onCommand: (handler) => {
+        deliver = handler;
+        return () => {};
+      },
+    },
+  });
+  const create = vi.fn();
+  function Target({ core, available }: { core: string; available: boolean }) {
+    useShortcut("new-space", create, { target: JSON.stringify(["env", core]), available });
+    return <button type="button">工作台</button>;
+  }
+  try {
+    const { getByRole, rerender } = render(<Target core="one" available />);
+    getByRole("button").focus();
+    const snapshot = () => sync.mock.calls.at(-1)?.[0];
+    await waitFor(() => expect(snapshot()?.available).toContain("new-space"));
+    const previous = snapshot()!;
+    rerender(<Target core="two" available />);
+    await waitFor(() => expect(snapshot()!.generation).toBeGreaterThan(previous.generation));
+    deliver({
+      document: previous.document,
+      generation: previous.generation,
+      request: 1,
+      action: "new-space",
+    });
+    await waitFor(() =>
+      expect(result).toHaveBeenCalledWith(
+        expect.objectContaining({ request: 1, outcome: "stale" }),
+      ),
+    );
+    expect(create).not.toHaveBeenCalled();
+    rerender(<Target core="two" available={false} />);
+    await waitFor(() => expect(snapshot()?.available).not.toContain("new-space"));
+    const current = snapshot()!;
+    deliver({
+      document: current.document,
+      generation: current.generation,
+      request: 2,
+      action: "new-space",
+    });
+    await waitFor(() =>
+      expect(result).toHaveBeenCalledWith(
+        expect.objectContaining({ request: 2, outcome: "unavailable" }),
+      ),
+    );
+    expect(create).not.toHaveBeenCalled();
   } finally {
     stop();
   }

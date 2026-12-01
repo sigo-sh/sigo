@@ -1,4 +1,7 @@
 import { desktopDefaultChords, type DesktopPlatform, type ShortcutId } from "./desktop-defaults.ts";
+import { desktopLayoutCharacter } from "./key-character.ts";
+
+export { desktopLayoutCharacter } from "./key-character.ts";
 
 export { SHORTCUT_ACTIONS, shortcutScopeLabel } from "./action-presentation.ts";
 export {
@@ -33,6 +36,7 @@ export const DESKTOP_MENU_ACTIONS = [
   { id: "command-palette", menu: "view" },
   { id: "toggle-sidebar", menu: "view" },
   { id: "next-attention", menu: "terminal" },
+  { id: "new-space", menu: "terminal" },
   { id: "new-terminal", menu: "terminal" },
   { id: "split-right", menu: "terminal" },
   { id: "split-down", menu: "terminal" },
@@ -65,12 +69,6 @@ const characterNames: Readonly<Record<string, string>> = {
   Minus: "-",
   Equal: "=",
 };
-
-export function desktopLayoutCharacter(key: string): string | undefined {
-  // 只折叠默认目录使用的 Latin 字母；调用者提供布局字符，Shift 另行匹配。
-  if (/^[A-Z]$/.test(key)) return key.toLowerCase();
-  return Array.from(key).length === 1 ? key : undefined;
-}
 
 function characterForBinding(name: string) {
   return characterNames[name] ?? desktopLayoutCharacter(name);

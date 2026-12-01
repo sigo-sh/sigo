@@ -1,4 +1,5 @@
 import type { ShortcutId } from "./index.ts";
+import { desktopLayoutCharacter } from "./key-character.ts";
 import type { TerminalFocusKey } from "./terminal-focus.ts";
 
 type WebKey = TerminalFocusKey & { readonly code: string };
@@ -45,11 +46,20 @@ export function webShortcutChord(id: ShortcutId, apple: boolean): string | undef
     return webChords[id][apple ? 0 : 1] || undefined;
 }
 
-export function matchWebShortcut(event: WebKey, apple: boolean): ShortcutId | undefined {
+export function matchWebShortcut(
+  event: WebKey,
+  apple: boolean,
+  mapped?: string,
+): ShortcutId | undefined {
   if (event.altKey || event.metaKey !== apple || event.ctrlKey === apple) return undefined;
-  const chord = [apple ? "Meta" : "Ctrl", ...(event.shiftKey ? ["Shift"] : []), event.code].join(
-    "+",
-  );
+  const character = desktopLayoutCharacter(event.key);
+  if (!character || !/^[a-z]$/.test(character)) return undefined;
+  if (mapped !== undefined && desktopLayoutCharacter(mapped) !== character) return undefined;
+  const chord = [
+    apple ? "Meta" : "Ctrl",
+    ...(event.shiftKey ? ["Shift"] : []),
+    `Key${character.toUpperCase()}`,
+  ].join("+");
   return (["split-right", "split-down", "next-attention"] as const).find(
     (id) => webShortcutChord(id, apple) === chord,
   );
