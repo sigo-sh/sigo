@@ -22,6 +22,7 @@ export function useWindowPublication(
     const slot = root.current;
     const shell = slot?.closest(".workbench-shell");
     if (!slot || !shell) return;
+    const publication = slot.dataset.sceneRole === "target" ? "candidate" : "current";
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, request.signal]);
     let surface: HTMLCanvasElement | undefined;
@@ -41,17 +42,18 @@ export function useWindowPublication(
       while (!signal.aborted) {
         await paint();
         if (signal.aborted) return;
-        const pane = target.pane;
+        if (!scene.revalidate(ticket)) return;
+        const pane = target.kind === "workspace" ? target : undefined;
         const panel = pane
           ? slot.querySelector<HTMLElement>(
-              `.workspace-tree:not([hidden])[data-scene-space="${CSS.escape(pane.spaceId)}"][data-scene-tab="${CSS.escape(pane.tabId)}"]`,
+              `.workspace-tree:not([hidden])[data-scene-space="${CSS.escape(pane.spaceId)}"]${pane.tabId ? `[data-scene-tab="${CSS.escape(pane.tabId)}"]` : ""}`,
             )
           : slot.querySelector<HTMLElement>(".workbench-panes");
         if (!panel) continue;
-        const expected = pane ? Number(panel.dataset.sceneExpected) : 1;
+        const expected = pane ? Number(panel.dataset.sceneExpected ?? 0) : 1;
         const prepared = await prepareScene(panel, expected, published, signal);
         if (!prepared) continue;
-        if (!prepared.valid()) {
+        if (!scene.revalidate(ticket) || !prepared.valid()) {
           releaseSceneCanvas(prepared.buffer);
           continue;
         }
@@ -60,7 +62,7 @@ export function useWindowPublication(
           await paint();
           await paint();
           releaseSceneCanvas(prepared.buffer);
-          if (!prepared.valid()) continue;
+          if (signal.aborted || !prepared.valid()) continue;
           clear();
           for (const viewer of prepared.authorities) viewer.sceneInput?.commit();
           scene.cancel();
@@ -68,7 +70,7 @@ export function useWindowPublication(
         }
         for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, scene);
         surface = publishCanvas(prepared.buffer, shell);
-        flushSync(() => scene.publish(ticket));
+        flushSync(() => scene.publish(ticket, publication));
         if (signal.aborted) return;
         const opener = document.activeElement;
         focusScene(panel);

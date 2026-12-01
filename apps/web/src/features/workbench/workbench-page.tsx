@@ -52,11 +52,12 @@ import {
   type SpaceSelection,
 } from "./space-selection.ts";
 import { focusScene } from "./use-scene-publication.ts";
-import { useWorkbenchSwitch, SpaceSwitchContext } from "./use-space-switch.ts";
+import { useWorkbenchSwitch, useScopedSwitch, SpaceSwitchContext } from "./use-space-switch.ts";
 import { useWindowPublication } from "./use-window-publication.ts";
 import { viewerNames } from "./viewer-presence.ts";
 import {
   useWindowScene,
+  sceneLocation,
   WindowPane,
   WindowSceneRole,
   type WindowSceneRequest,
@@ -68,6 +69,7 @@ import type { WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { Workspace } from "./workspace-layout.tsx";
+import { workspacePosition } from "./workspace-position.ts";
 
 const REFUSALS: Record<RemoteRefusal, string> = {
   not_in_account: "账号里没有这台电脑，或它已从账号解除。回到「我的电脑」看看。",
@@ -127,9 +129,6 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const current = useCurrentTerminal(displayed);
   const workbench = useWorkbench();
   const opening = state.phase === "opening" ? request?.target : undefined;
-  // 已发布后接管失败，重试复用眼前的窗格和订阅。
-  const retryingDisplayed = opening && opening.reference.environmentId === environmentId;
-  const pending = retryingDisplayed ? undefined : opening;
   // 读不到电脑时环境查询保留上次的数据（失联、本机 core 断开），所以「读到过目录」与主区显示的目录一致。
   const data = environment.data;
   const directory = data?.kind === "directory" ? data.directory : undefined;
@@ -156,31 +155,59 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
     directory?.cores[0]?.coreId,
   );
   const selectedSpace = resolved.space ?? defaultSpace;
-  const localCandidate =
-    pending?.reference.environmentId === localEnvironmentId && pending?.pane ? pending : undefined;
-  const switchScope = localCandidate
-    ? JSON.stringify([localEnvironmentId, localCandidate.reference.coreId])
-    : local &&
-        !current.page &&
-        selectedSpace &&
-        directory?.cores.some((core) => core.coreId === selectedSpace.coreId && !core.machine)
-      ? JSON.stringify([directory.environmentId, selectedSpace.coreId])
+  const activeSlot = state.slot % 2;
+  const activeScope =
+    !current.page && selectedSpace
+      ? JSON.stringify([environmentKey(client.target), selectedSpace.coreId])
       : undefined;
+  const candidateLocation = opening && sceneLocation(opening);
+  const candidateClient =
+    candidateLocation && computerClient(workbench, candidateLocation.environmentId);
+  const candidateScope =
+    opening?.kind === "workspace" && candidateClient
+      ? JSON.stringify([environmentKey(candidateClient.target), opening.coreId])
+      : undefined;
+  const candidateSpace = opening?.kind === "workspace" ? opening.spaceId : undefined;
+  const first = useScopedSwitch(
+    activeSlot === 0 ? activeScope : candidateScope,
+    activeSlot === 0 ? selectedSpace?.spaceId : candidateSpace,
+  );
+  const second = useScopedSwitch(
+    activeSlot === 1 ? activeScope : candidateScope,
+    activeSlot === 1 ? selectedSpace?.spaceId : candidateSpace,
+  );
+  const activeScene = activeSlot === 0 ? first : second;
+  const nextScene = activeSlot === 0 ? second : first;
+  const position = workspacePosition();
+  const sameCore = opening?.kind === "workspace" && activeScene && activeScope === candidateScope;
+  const currentTab =
+    sameCore &&
+    opening?.kind === "workspace" &&
+    opening.paneId &&
+    position?.spaceId === opening.spaceId &&
+    position.tabId === opening.tabId;
+  // 已展开单个窗格时，原面板必须继续显示。另一个槽在完整分屏几何下观察目标。
+  const currentPanel = currentTab && !position?.expanded;
+  const sameWorkspace = sameCore && !currentTab;
+  const pending = sameWorkspace || currentPanel ? undefined : opening;
   const coreIndex =
     directory?.cores.findIndex((core) => core.coreId === selectedSpace?.coreId) ?? -1;
-  const currentLayout = defaultLayouts[coreIndex]?.data;
   const handoff = useWorkbenchSwitch({
-    scope: switchScope,
-    environmentId: localCandidate?.reference.environmentId ?? environmentId,
-    coreId: localCandidate?.reference.coreId ?? selectedSpace?.coreId,
-    selected: localCandidate?.pane?.spaceId ?? selectedSpace?.spaceId,
-    fallback: localCandidate?.pane?.spaceId ?? defaultSpace?.spaceId,
-    requested: localCandidate?.pane?.spaceId ?? requestedSpace?.spaceId,
-    invalid: !localCandidate && resolved.invalid,
-    spaces: localCandidate ? undefined : currentLayout?.value?.spaces,
+    scene: activeScene,
+    environmentId,
+    coreId: selectedSpace?.coreId,
+    selected: selectedSpace?.spaceId,
+    fallback: defaultSpace?.spaceId,
+    requested: requestedSpace?.spaceId,
+    invalid: resolved.invalid,
+    spaces: defaultLayouts[coreIndex]?.data?.value?.spaces,
   });
+  useLayoutEffect(() => {
+    if (!sameWorkspace || !activeScene || !request || opening?.kind !== "workspace") return;
+    activeScene.openWindow(windowScene, request, opening);
+  }, [activeScene, sameWorkspace, request, opening, windowScene]);
   const displayedSpace =
-    local && selectedSpace && handoff.displayed
+    selectedSpace && handoff.displayed
       ? { ...selectedSpace, spaceId: handoff.displayed }
       : selectedSpace;
   const isTrusted = data?.kind === "directory" || data?.kind === "devices";
@@ -214,11 +241,14 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
     <SpaceSwitchContext value={local ? handoff.scene : undefined}>
       <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
         {[undefined, ...(pending ? [pending] : [])].map((target) => {
-          const id = target?.reference.environmentId ?? environmentId;
+          const id = target ? sceneLocation(target).environmentId : environmentId;
           const client = computerClient(workbench, id);
           return (
             <WorkbenchContext
-              key={environmentKey(client.target)}
+              key={JSON.stringify([
+                environmentKey(client.target),
+                target ? 1 - activeSlot : activeSlot,
+              ])}
               value={{
                 ...workbench,
                 environmentId: id,
@@ -226,20 +256,32 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
                 client,
               }}
             >
-              <SpaceSwitchContext value={client.target.via === "local" ? handoff.scene : undefined}>
+              <SpaceSwitchContext value={target ? nextScene : activeScene}>
                 <ComputerSlot
                   target={target ?? displayed}
                   request={
-                    target || retryingDisplayed || state.phase === "published" ? request : undefined
+                    target ||
+                    currentPanel ||
+                    (state.phase === "published" && state.publication !== "retained")
+                      ? request
+                      : undefined
                   }
-                  role={target ? "target" : windowScene.blocksInput() ? "source" : "active"}
+                  role={
+                    target
+                      ? "target"
+                      : windowScene.blocksInput() && !sameWorkspace
+                        ? "source"
+                        : "active"
+                  }
                   sidebar={Boolean(sidebar)}
                   selectedSpace={
                     target
-                      ? target.pane && {
-                          coreId: target.reference.coreId,
-                          spaceId: target.pane.spaceId,
-                        }
+                      ? target.kind === "workspace"
+                        ? {
+                            coreId: target.coreId,
+                            spaceId: target.spaceId,
+                          }
+                        : undefined
                       : displayedSpace
                   }
                   leading={leading}
@@ -279,7 +321,11 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
 /** 当前打开的终端（嵌套的终端路由）；不在终端页时 page 为 false。 */
 function useCurrentTerminal(target?: WindowSceneTarget) {
   const terminalMatch = useMatch({ from: TERMINAL_ROUTE, shouldThrow: false });
-  if (target) return { page: !target.pane, reference: target.pane ? undefined : target.reference };
+  if (target)
+    return {
+      page: target.kind === "terminal",
+      reference: target.kind === "terminal" ? target.reference : undefined,
+    };
   return {
     page: terminalMatch !== undefined,
     reference: terminalMatch ? terminalFromParams(terminalMatch.params) : undefined,
@@ -313,7 +359,7 @@ function ComputerSlot({
     if (target && request && (refused || (environment.isError && !environment.isFetching)))
       scene.fail(request, refused ? "已失去目标电脑的访问权限。" : "连不上目标电脑，请重试。");
   }, [target, request, refused, environment.isError, environment.isFetching, scene]);
-  useWindowPublication(root, scene, request, Boolean(target) && !refused);
+  useWindowPublication(root, scene, request, !refused);
   const lastRole = useRef(role);
   useLayoutEffect(() => {
     if (lastRole.current === "source" && role === "active" && root.current)
@@ -329,7 +375,7 @@ function ComputerSlot({
         inert={role === "target"}
         aria-hidden={role === "target" || undefined}
       >
-        <WindowPane value={target?.pane}>
+        <WindowPane value={target?.kind === "workspace" ? target : undefined}>
           <ComputerMain
             environment={environment}
             sidebar={sidebar}

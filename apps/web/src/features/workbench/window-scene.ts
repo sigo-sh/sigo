@@ -1,15 +1,53 @@
 import type { TerminalReference } from "@sigo/terminals/contract";
 import { createContext, use } from "react";
 
-import type { PanePosition } from "./workspace-position.ts";
+import { terminalLink } from "../terminals/terminal-links.ts";
+import { spaceLink } from "./workbench-links.ts";
 
-export interface WindowSceneTarget {
-  reference: TerminalReference;
-  pane?: PanePosition;
+export interface WindowWorkspaceTarget {
+  kind: "workspace";
+  environmentId: string;
+  coreId: string;
+  spaceId: string;
+  tabId?: string;
+  paneId?: string;
+}
+export type WindowSceneTarget =
+  | WindowWorkspaceTarget
+  | { kind: "terminal"; reference: TerminalReference };
+
+export function sceneLocation(target: WindowSceneTarget) {
+  return target.kind === "workspace" ? target : target.reference;
+}
+
+export function sceneLink(target: WindowSceneTarget) {
+  return target.kind === "workspace"
+    ? spaceLink(target.environmentId, target.coreId, target.spaceId)
+    : terminalLink(target.reference);
+}
+
+function sameTarget(a: WindowSceneTarget, b: WindowSceneTarget) {
+  if (a.kind === "terminal" && b.kind === "terminal") {
+    return (
+      a.reference.environmentId === b.reference.environmentId &&
+      a.reference.coreId === b.reference.coreId &&
+      a.reference.address === b.reference.address
+    );
+  }
+  return (
+    a.kind === "workspace" &&
+    b.kind === "workspace" &&
+    a.environmentId === b.environmentId &&
+    a.coreId === b.coreId &&
+    a.spaceId === b.spaceId &&
+    a.tabId === b.tabId &&
+    a.paneId === b.paneId
+  );
 }
 
 export interface WindowSceneIntent {
   resolve(signal: AbortSignal, retry: boolean): Promise<WindowSceneTarget> | WindowSceneTarget;
+  revalidate?(target: WindowSceneTarget, signal: AbortSignal): WindowSceneTarget;
   navigate(target: WindowSceneTarget): Promise<void>;
 }
 
@@ -22,6 +60,8 @@ export interface WindowSceneRequest {
 interface WindowSceneState {
   displayed?: WindowSceneTarget;
   request?: WindowSceneRequest;
+  slot: number;
+  publication?: "retained" | "current" | "candidate";
   phase: "idle" | "opening" | "published" | "failed";
   error?: string;
 }
@@ -31,7 +71,7 @@ export class WindowSceneHandoff {
   #controller: AbortController | undefined;
   #accepted: ((opened: boolean) => void) | undefined;
   #listeners = new Set<() => void>();
-  #state: WindowSceneState = { phase: "idle" };
+  #state: WindowSceneState = { phase: "idle", slot: 0 };
 
   snapshot = () => this.#state;
   subscribe = (listener: () => void) => {
@@ -51,7 +91,7 @@ export class WindowSceneHandoff {
     this.#accepted = undefined;
     this.#controller?.abort();
     this.#controller = undefined;
-    if (this.#state.phase !== "idle") this.#set({ phase: "idle" });
+    if (this.#state.phase !== "idle") this.#set({ phase: "idle", slot: this.#state.slot });
   };
 
   open(intent: WindowSceneIntent) {
@@ -68,8 +108,22 @@ export class WindowSceneHandoff {
       .then(() => intent.resolve(request.signal, retry))
       .then(
         (target) => {
-          if (!request.signal.aborted)
-            this.#set({ ...this.#state, phase: "opening", request: { ...request, target } });
+          if (request.signal.aborted) return;
+          this.#set({ ...this.#state, phase: "opening", request: { ...request, target } });
+          if (intent.revalidate) {
+            const check = () => {
+              const current = this.#state.request;
+              if (
+                current?.signal !== request.signal ||
+                request.signal.aborted ||
+                this.#state.phase !== "opening"
+              )
+                return;
+              this.revalidate(current);
+              requestAnimationFrame(check);
+            };
+            requestAnimationFrame(check);
+          }
         },
         () => this.fail(request, "没能读取目标布局，请重试。"),
       );
@@ -87,9 +141,29 @@ export class WindowSceneHandoff {
     return this.#state.request?.signal === request.signal && !request.signal.aborted;
   }
 
-  publish(request: WindowSceneRequest) {
+  revalidate(request: WindowSceneRequest) {
+    if (!request.target || !this.isCurrent(request) || this.#state.request !== request)
+      return false;
+    if (this.#state.phase !== "opening" || !request.intent.revalidate) return true;
+    try {
+      const target = request.intent.revalidate(request.target, request.signal);
+      if (sameTarget(request.target, target)) return true;
+      this.#set({ ...this.#state, request: { ...request, target } });
+    } catch {
+      this.fail(request, "没能核对目标布局，请重试。");
+    }
+    return false;
+  }
+
+  publish(request: WindowSceneRequest, publication: WindowSceneState["publication"] = "retained") {
     if (request.signal.aborted || !request.target || this.#state.request !== request) return false;
-    this.#set({ phase: "published", request, displayed: request.target });
+    this.#set({
+      phase: "published",
+      request,
+      displayed: request.target,
+      publication,
+      slot: this.#state.slot + Number(publication === "candidate"),
+    });
     this.#accepted?.(true);
     this.#accepted = undefined;
     return true;
@@ -105,7 +179,7 @@ export class WindowSceneHandoff {
 }
 
 export const WindowSceneContext = createContext<WindowSceneHandoff | undefined>(undefined);
-export const WindowPane = createContext<PanePosition | undefined>(undefined);
+export const WindowPane = createContext<WindowWorkspaceTarget | undefined>(undefined);
 export const WindowSceneRole = createContext<"active" | "source" | "target">("active");
 export function useWindowScene() {
   const scene = use(WindowSceneContext);

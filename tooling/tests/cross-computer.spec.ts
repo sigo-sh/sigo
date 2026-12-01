@@ -723,8 +723,9 @@ test.describe("桌面汇总账号下的电脑", () => {
     };
   }
 
-  for (const desktop of [false, true]) {
-    test(`Inbox 冷切跨电脑时完整保留旧场景，观察目标后同帧发布并交付首键${desktop ? " @desktop" : ""}`, async ({
+  for (const entry of ["Web Inbox", "桌面 Inbox", "Web Spaces"]) {
+    const desktop = entry === "桌面 Inbox";
+    test(`${entry} 冷切跨电脑时完整保留旧场景，观察目标后同帧发布并交付首键${desktop ? " @desktop" : ""}`, async ({
       page,
     }, info) => {
       test.skip(
@@ -744,7 +745,10 @@ test.describe("桌面汇总账号下的电脑", () => {
       } else {
         await openBrowser(page, localRoot, local.socket, service.origin);
       }
-      const target = window.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
+      const target =
+        entry === "Web Spaces"
+          ? spaceRow(window.locator('[data-slot="sidebar-spaces"]'), "beta")
+          : window.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
       await expect(target).toBeVisible({ timeout: 30_000 });
       const title = window
         .getByRole("region", { name: "标签栏" })

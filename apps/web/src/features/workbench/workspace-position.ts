@@ -15,6 +15,7 @@ export interface PanePosition {
 
 interface WorkspacePosition extends SpaceTabTarget {
   paneId: string | undefined;
+  expanded: string | undefined;
 }
 
 let position: WorkspacePosition | undefined;
@@ -30,13 +31,14 @@ export function useWorkspacePosition(
   spaceId: string | undefined,
   tabId: string | undefined,
   paneId: string | undefined,
+  expanded: string | undefined,
 ) {
   useLayoutEffect(() => {
     if (!spaceId || !tabId) return;
-    const current = { environmentId, coreId, spaceId, tabId, paneId };
+    const current = { environmentId, coreId, spaceId, tabId, paneId, expanded };
     position = current;
     return () => {
       if (position === current) position = undefined;
     };
-  }, [environmentId, coreId, spaceId, tabId, paneId]);
+  }, [environmentId, coreId, spaceId, tabId, paneId, expanded]);
 }

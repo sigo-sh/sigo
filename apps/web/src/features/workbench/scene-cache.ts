@@ -104,12 +104,13 @@ export function retainScene(
 
 /** 离开尚未保留画面的标签时，利用仍可见的真实控制回执，为反向切换保留原尺寸表面。 */
 export async function rememberOutgoingScene(
+  root: HTMLElement,
   request: SceneRequest,
   expected: number,
   signal: AbortSignal,
 ) {
   if (!request.fromTabId || !expected) return;
-  const panel = document.querySelector<HTMLElement>(
+  const panel = root.querySelector<HTMLElement>(
     `.workspace-tree[data-scene-space="${CSS.escape(request.from)}"][data-scene-tab="${CSS.escape(request.fromTabId)}"]:not([hidden])`,
   );
   if (panel) await retainDisplayedScene(panel, expected, request.scope, signal);

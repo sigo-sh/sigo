@@ -25,7 +25,7 @@ const noScene = () => undefined;
 
 /** 路由表达请求；只有已发布的 Space 驱动侧栏、面包屑和前台标签。 */
 interface SwitchOptions {
-  scope: string | undefined;
+  scene: SpaceSwitch | undefined;
   environmentId: string;
   coreId: string | undefined;
   selected: string | undefined;
@@ -35,17 +35,22 @@ interface SwitchOptions {
   spaces: readonly { id: string }[] | undefined;
 }
 
+/** 两个固定槽交替晋级。相同授权路径和 core 的候选晋级时保留标签、Host 和缓存。 */
+export function useScopedSwitch(scope: string | undefined, selected: string | undefined) {
+  const [mode] = useState(spaceSwitchMode);
+  const create = () => {
+    const scene = mode && scope ? new SpaceSwitch(scope, mode === "canvas-hot") : undefined;
+    scene?.reset(selected);
+    return { scope, scene };
+  };
+  const [binding, setBinding] = useState(create);
+  if (binding.scope !== scope) setBinding(create());
+  return binding.scene;
+}
+
 export function useWorkbenchSwitch(options: SwitchOptions) {
-  const { scope, environmentId, coreId, selected, requested, invalid, spaces } = options;
+  const { scene, environmentId, coreId, selected, requested, invalid, spaces } = options;
   const router = useRouter();
-  const [enabled] = useState(spaceSwitchMode);
-  const [binding, setBinding] = useState(() => ({
-    scope,
-    scene: new SpaceSwitch(scope, enabled === "canvas-hot"),
-  }));
-  if (binding.scope !== scope)
-    setBinding({ scope, scene: new SpaceSwitch(scope, enabled === "canvas-hot") });
-  const scene = enabled && scope ? binding.scene : undefined;
   const state = useSyncExternalStore(scene?.subscribe ?? noSubscribe, scene?.snapshot ?? noScene);
   const fallbackNow = useEffectEvent(() => options.fallback);
   useLayoutEffect(() => {
