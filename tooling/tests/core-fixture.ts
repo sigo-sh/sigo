@@ -269,7 +269,18 @@ export async function startCore(
     state: "live",
     ...(typeof terminal !== "string" && { cwd: terminal.cwd }),
   }));
-  const terminals: FixtureTerminal[] = [{ address: "t7", name, state: "live" }, ...extra];
+  const probeTerminal: FixtureTerminal = { address: "t7", name, state: "live" };
+  const terminals: FixtureTerminal[] = [probeTerminal, ...extra];
+  const probeFacts = {
+    foreground: { cwd: "/" },
+    ...(agent && {
+      reported: true,
+      status: { state: agent.state, app: "fixture", title: name },
+      created_ms: agent.createdMs,
+      status_ms: agent.statusMs,
+      turn: agent.turn,
+    }),
+  };
   const runs: FixtureTerminal[] = [];
   // 地址单调递增：rm 之后不复用旧地址，免得新终端顶替刚回收的那个，掩盖回收断言。
   let nextAddress = 8 + extra.length;
@@ -344,6 +355,7 @@ export async function startCore(
     }
   }
   const sockets = new Set<Socket>();
+  const terminalSubscribers = new Set<Socket>();
   // 经机器前缀 attach 的连接：目标机断线时要一起断开，客户端的窗格才会显示「终端连接已断开」并停止收输入。
   const machineViewers = new Map<Socket, string>();
   function paint(socket: Socket) {
@@ -365,6 +377,7 @@ export async function startCore(
       sockets.delete(socket);
       viewers.delete(socket);
       docSubscribers.delete(socket);
+      terminalSubscribers.delete(socket);
       machineViewers.delete(socket);
     });
     let framed = false;
@@ -556,32 +569,32 @@ export async function startCore(
           }
           terminal.labels = labels;
           reply({ address: terminal.address, state: terminal.state, labels });
+          const event = JSON.stringify({
+            jsonrpc: "2.0",
+            method: "event",
+            params: {
+              seq: ++seq,
+              type: "labels",
+              terminal: located?.address ?? terminal.address,
+              data: { labels },
+            },
+          });
+          for (const subscriber of terminalSubscribers) subscriber.write(event + "\n");
         } else if (method === "events.subscribe") {
-          // Companion 的 Agent 投影订阅：给快照后保持连接，不再发事件。没给 `agent` 时夹具终端不上报状态，
+          // Companion 的 Agent 投影订阅：先给快照，之后转发标签变化。没给 `agent` 时夹具终端不上报状态，
           // 带前台进程的 live 终端进 Inbox 降级列表（侧栏里打开终端的入口）；给了就作为一条 Agent 条目进 Inbox。
           // 只订共享文档的订阅（SIGO-196）按 core 的规则给空终端快照，之后每次 doc.set 再发一条 doc 事件。
           const docs = Array.isArray(params.docs) ? (params.docs as string[]) : [];
           const documentOnly = docs.length > 0;
           if (documentOnly) docSubscribers.set(socket, docs);
+          else terminalSubscribers.add(socket);
           reply({
             channel: null,
             seq,
             terminals: documentOnly
               ? []
               : [
-                  {
-                    address: "t7",
-                    name,
-                    state: "live",
-                    foreground: { cwd: "/" },
-                    ...(agent && {
-                      reported: true,
-                      status: { state: agent.state, app: "fixture", title: name },
-                      created_ms: agent.createdMs,
-                      status_ms: agent.statusMs,
-                      turn: agent.turn,
-                    }),
-                  },
+                  { ...probeTerminal, ...probeFacts },
                   // `hc machine` 的终端也经本机 core 的订阅下发，地址带机器前缀（SIGO-200）；
                   // 远端 core 断开时不列。
                   ...machineState.flatMap((machine) =>
@@ -623,11 +636,12 @@ export async function startCore(
             name: terminal.name,
             state: terminal.state,
             argv: terminal.argv ?? ["/bin/sh"],
-            cwd: terminal.cwd ?? null,
+            ...(terminal.cwd != null && { cwd: terminal.cwd }),
             cols: terminal.cols ?? size.cols,
             rows: terminal.rows ?? size.rows,
             labels: terminal.labels ?? {},
             keep: false,
+            ...(terminal === probeTerminal && probeFacts),
           });
         } else if (method === "machine.exec") {
           const machine =

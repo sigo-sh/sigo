@@ -350,7 +350,7 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
   },
   {
     id: "inbox-stream-mark",
-    title: "Inbox 流与标记：先给快照，标记已读后流里这一条变成已读",
+    title: "Inbox 流与标记：先给快照，确认已完成轮次后流里这一条归入空闲",
     fixtureOnly: "真实 core 的探针不上报 Agent 状态，Inbox 里没有可标记的条目",
     async run(context) {
       const client = await context.env.client("contract-inbox");
@@ -365,7 +365,7 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       );
       const entry = listed.entries.find(isProbe);
       if (!entry) throw new Error("Inbox 里没有探针终端。");
-      expect(entry).toMatchObject({ state: "done", mark: { read: false } });
+      expect(entry).toMatchObject({ state: "done", group: "done", mark: { read: false } });
 
       const marked = await client.request("/api/inbox/mark", {
         mark: { action: "read", entry: inboxEntryIdentity(entry) },
@@ -374,7 +374,12 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
         status: 200,
         body: { marked: true },
       });
-      await inboxUntil(stream, listed, (inbox) => inbox.entries.find(isProbe)?.mark.read === true);
+      const updated = await inboxUntil(stream, listed, (inbox) =>
+        inbox.entries.some((item) => isProbe(item) && item.group === "idle" && item.mark.read),
+      );
+      expect(updated.entries.find(isProbe)?.state).toBe("done");
+      const facts = await coreRpc(context.core.socketPath, "terminal.get", { terminal: "t7" });
+      expect(facts.result).toMatchObject({ labels: { "herdr.seen": String(entry.turn) } });
       await stream.close();
     },
   },
@@ -418,12 +423,15 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
   },
   {
     id: "layout-watch",
-    title: "布局推送：首帧快照、外部写入后新快照，断开后 core 订阅释放",
+    title: "布局推送：多条流与 Inbox 共用 core 订阅，外部写入后收到新快照",
     async run({ setupClient: client, core, coreId, proofRequired }) {
       // 受信设备不带证明会被拒；本机主人由传输层证明身份，不带证明也照常进入。
       if (proofRequired) expect(await client.probe("/api/layout/watch", { coreId })).toBe(403);
 
-      // 同一个 core 开两条并发流：共享 hub 只应该有一条 core 订阅。
+      // Companion 的 Inbox 持有一条布局订阅，供 Agent 投影判断窗格归属。
+      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+
+      // 同一个 core 开两条并发流，继续共用 Inbox 已建立的 core 订阅。
       const [firstStream, secondStream] = await Promise.all([
         client.stream("/api/layout/watch", { coreId }),
         client.stream("/api/layout/watch", { coreId }),
@@ -462,11 +470,11 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       expect(nextSecond.snapshot).toEqual(nextFirst.snapshot);
       expect(nextFirst.snapshot.value).toMatchObject({ futureLayout: { keep: true } });
 
-      // 关一条仍共用上游；两条都关才放开 core 订阅。
+      // HTTP 流都关闭后 Inbox 仍需要这条共享订阅，最后一位订阅者释放由 hub 单测覆盖。
       await firstStream.close();
       if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
       await secondStream.close();
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(0);
+      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       const missing = await client.request("/api/layout/watch", { coreId: "missing-core" });
       expect(missing.status).toBe(404);
