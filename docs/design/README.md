@@ -219,7 +219,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 ### Desktop · 外观设置（DeskAppearance）
 
-- 字号范围 10–20px（画板上限 18），默认 13px；本机未持有输入时只缩放本地画面，不改电脑上的 PTY 尺寸。理由：本机持有输入时才按新字宽重算行列并发尺寸，避免旁观的设备改动别人的排版（SIGO-94 · Desktop platform=desktop、Web platform=web）
+- 字号范围 10–20px（画板上限 18），默认 14px；本机未持有输入时只缩放本地画面，不改电脑上的 PTY 尺寸。理由：本机持有输入时才按新字宽重算行列并发尺寸，避免旁观的设备改动别人的排版（SIGO-94 · Desktop platform=desktop、Web platform=web）
 - 字体是否安装靠量字宽判断（该字体加三种通用回退分别量，和纯回退比），没装的选项置灰并写「未安装」。理由：document.fonts.check 对没有 @font-face 的本机字体名总是返回 true（SIGO-94 · Desktop platform=desktop、Web platform=web）
 - 纸张配色的底用终端浅色底 #FCFCFD（画板卡片 #FBFBFC），配色卡预览字号用 caption 字阶（画板 10px）。理由：沿用三端已有的终端浅色底，让「跟随主题」和 terminal-* token 同值；Web 壳不写 px 值（SIGO-94 · Desktop platform=desktop、Web platform=web）
 - 默认配色是「跟随主题」（画板示例选中的是 Sigo）。理由：保持此前终端随主题变化的行为（SIGO-94 · Desktop platform=desktop、Web platform=web）

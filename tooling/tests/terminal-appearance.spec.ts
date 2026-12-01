@@ -100,7 +100,7 @@ test("打开即按当前字宽接管，改字号不用先输入就按新字宽�
     await expect.poll(screen).toContain("KEYS[");
     const settings = await settingsWindow(page, local.origin);
 
-    // 打开即接管（ADR-0016）：接管请求带着按 13px 字宽算出的尺寸，没有送出按键。
+    // 打开即接管（ADR-0016）：接管请求带着按 14px 字宽算出的尺寸，没有送出按键。
     await expect.poll(async () => (await probe.requests("/api/terminal/control")).length).toBe(1);
     const taken = (await probe.requests("/api/terminal/control")).at(-1)?.body as
       | { grid: { cols: number; rows: number } }
@@ -110,22 +110,22 @@ test("打开即按当前字宽接管，改字号不用先输入就按新字宽�
     await expect.poll(grid).toEqual([opened.cols, opened.rows]);
     expect((await terminal.probe()).keys).toBe("");
 
-    // 13 → 18：字变宽，列数变少，PTY 跟着改。
+    // 14 → 18：字变宽，列数变少，PTY 跟着改。
     await setAppearance(settings, { terminalFontSize: 18 });
     await expect.poll(async () => (await grid())[0] < opened.cols).toBe(true);
     const [largeCols, largeRows] = await grid();
     const large = { cols: largeCols, rows: largeRows };
 
-    // 18 → 13：列数变多。
-    await setAppearance(settings, { terminalFontSize: 13 });
+    // 18 → 14：列数变多。
+    await setAppearance(settings, { terminalFontSize: 14 });
     await expect.poll(async () => (await grid())[0] > large.cols).toBe(true);
     if (core.monitor) {
       console.log(
-        "真实探针 PTY 尺寸：打开 13px",
+        "真实探针 PTY 尺寸：打开 14px",
         opened,
         "改 18px",
         large,
-        "改 13px",
+        "改 14px",
         await grid(),
       );
     }

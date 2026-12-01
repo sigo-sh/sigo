@@ -1146,7 +1146,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       .toBe(0);
 
     // 调过字号的窗格切回「跟随外观」：外观字号改了，窗格画面随之变大，刷新后仍跟随。
-    await setPaneFont(panes(phone).first(), "跟随外观（13 px）");
+    await setPaneFont(panes(phone).first(), "跟随外观（14 px）");
     expect(await paneFont(panes(phone).first())).toMatch(/^跟随外观/);
     const phoneCanvas = phone.getByRole("region", { name: "终端画面" }).first().locator("canvas");
     const canvasWidth = () =>
