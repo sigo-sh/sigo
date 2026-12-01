@@ -2,7 +2,7 @@ import type { DesktopShortcutSnapshot } from "@sigo/keymap/desktop-contract";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { consumeFocusKey, startShortcuts, useShortcut, useShortcutHandled } from "./shortcuts.ts";
+import { consumeFocusKey, startShortcuts, useShortcut, useShortcutTargets } from "./shortcuts.ts";
 
 // jsdom 使用非 Apple 分支，向右拆分为 Ctrl+Shift+O。
 
@@ -243,7 +243,7 @@ describe("统一键位层（Web）", () => {
       return null;
     }
     function Palette() {
-      return <p>{useShortcutHandled("new-terminal") ? "能新建" : "不能新建"}</p>;
+      return <p>{useShortcutTargets().get("new-terminal")?.available ? "能新建" : "不能新建"}</p>;
     }
     const { getByText, rerender } = render(
       <>
@@ -426,5 +426,50 @@ test("布局 API 缺失时，窗口恢复焦点仍重新发布可用动作", asy
   } finally {
     stop();
     hasFocus.mockRestore();
+  }
+});
+
+test("Windows 设置组合只在工作台可用，终端、表单及组字交还原键", async () => {
+  const platform = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows");
+  const source = new EventTarget();
+  Object.defineProperty(source, "getLayoutMap", {
+    value: async () => new Map([["Comma", ","]]),
+  });
+  Object.defineProperty(navigator, "keyboard", { value: source, configurable: true });
+  const sync = vi.fn(async (_snapshot: DesktopShortcutSnapshot) => {});
+  const stop = startShortcuts({
+    shortcuts: { sync, result: async () => {}, onCommand: () => () => {} },
+  });
+  const openSettings = vi.fn();
+  function Workbench() {
+    useShortcut("settings", openSettings);
+    return (
+      <>
+        <button type="button">工具栏</button>
+        <input aria-label="名称" />
+        <textarea data-terminal-input-active aria-label="终端输入" />
+      </>
+    );
+  }
+  try {
+    const { getByRole, getByLabelText } = render(<Workbench />);
+    const button = getByRole("button", { name: "工具栏" });
+    button.focus();
+    await waitFor(() => expect(sync.mock.calls.at(-1)?.[0].confirmed).toContain("settings"));
+    const press = { key: ",", code: "Comma", ctrlKey: true };
+    expect(fireEvent.keyDown(button, { ...press, isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(button, press)).toBe(false);
+    expect(fireEvent.keyUp(button, press)).toBe(false);
+    for (const label of ["终端输入", "名称"]) {
+      const field = getByLabelText(label);
+      field.focus();
+      expect(fireEvent.keyDown(field, press)).toBe(true);
+      expect(fireEvent.keyUp(field, press)).toBe(true);
+    }
+    expect(openSettings).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    platform.mockRestore();
+    Reflect.deleteProperty(navigator, "keyboard");
   }
 });

@@ -28,16 +28,25 @@ export function webKeyboardHost(userAgent: string): WebKeyboardHost {
   return { browser, platform };
 }
 
+const webChords = {
+  "split-right": ["Meta+KeyD", "Ctrl+Shift+KeyO"],
+  "split-down": ["Meta+Shift+KeyD", "Ctrl+Shift+KeyE"],
+  "next-attention": ["Meta+KeyJ", ""],
+} as const satisfies Partial<Record<ShortcutId, readonly [string, string]>>;
+
+export function webShortcutChord(id: ShortcutId, apple: boolean): string | undefined {
+  if (id === "split-right" || id === "split-down" || id === "next-attention")
+    return webChords[id][apple ? 0 : 1] || undefined;
+}
+
 export function matchWebShortcut(event: WebKey, apple: boolean): ShortcutId | undefined {
   if (event.altKey || event.metaKey !== apple || event.ctrlKey === apple) return undefined;
-  if (apple) {
-    if (event.code === "KeyD") return event.shiftKey ? "split-down" : "split-right";
-    if (event.code === "KeyJ" && !event.shiftKey) return "next-attention";
-  } else if (event.shiftKey) {
-    if (event.code === "KeyO") return "split-right";
-    if (event.code === "KeyE") return "split-down";
-  }
-  return undefined;
+  const chord = [apple ? "Meta" : "Ctrl", ...(event.shiftKey ? ["Shift"] : []), event.code].join(
+    "+",
+  );
+  return (["split-right", "split-down", "next-attention"] as const).find(
+    (id) => webShortcutChord(id, apple) === chord,
+  );
 }
 
 /** 浏览器收到这些组合时，页面不拦截，也不把它们交给 PTY。 */

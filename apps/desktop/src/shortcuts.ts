@@ -1,6 +1,7 @@
 import {
   DESKTOP_MENU_ACTIONS,
-  desktopShortcutHint,
+  SHORTCUT_ACTIONS,
+  desktopShortcutBindings,
   sidebarActionLabel,
   type DesktopMenuAction,
   type DesktopPlatform,
@@ -27,11 +28,13 @@ function menuItems(
   dispatch: (id: DesktopMenuAction) => void,
 ) {
   return DESKTOP_MENU_ACTIONS.filter((action) => action.menu === menu).map(
-    ({ id, label }): MenuItemConstructorOptions => {
+    ({ id }): MenuItemConstructorOptions => {
       const name =
-        id === "toggle-sidebar" ? sidebarActionLabel(!!snapshot?.sidebarCollapsed) : label;
+        id === "toggle-sidebar"
+          ? sidebarActionLabel(!!snapshot?.sidebarCollapsed)
+          : SHORTCUT_ACTIONS[id][0];
       const hint = snapshot
-        ? desktopShortcutHint(id, platform, snapshot.confirmed.includes(id))
+        ? desktopShortcutBindings(id, platform, snapshot.confirmed.includes(id)).join(" / ")
         : "";
       // 键位是菜单文字。Electron 的原生 accelerator 会绕过页面实时焦点和组字判断。
       return {
@@ -66,7 +69,7 @@ function installAppMenu(
         { role: "quit", label: "退出 Sigo" },
       ],
     },
-    { role: "editMenu", label: "编辑" },
+    { role: "editMenu", label: "编辑（由系统管理）" },
     {
       label: "视图",
       submenu: [
@@ -81,7 +84,7 @@ function installAppMenu(
       ],
     },
     { label: "终端", submenu: menuItems("terminal", snapshot, dispatch) },
-    { role: "windowMenu", label: "窗口" },
+    { role: "windowMenu", label: "窗口（由系统管理）" },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }

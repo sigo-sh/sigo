@@ -1,5 +1,6 @@
 import { desktopDefaultChords, type DesktopPlatform, type ShortcutId } from "./desktop-defaults.ts";
 
+export { SHORTCUT_ACTIONS, shortcutScopeLabel } from "./action-presentation.ts";
 export {
   DESKTOP_TERMINAL_EXIT,
   matchesTerminalEntry,
@@ -9,7 +10,12 @@ export {
   WEB_TERMINAL_EXIT_CANDIDATES,
   type WebTerminalExit,
 } from "./terminal-focus.ts";
-export { isWebHostKey, matchWebShortcut, webKeyboardHost } from "./web-shortcuts.ts";
+export {
+  isWebHostKey,
+  matchWebShortcut,
+  webKeyboardHost,
+  webShortcutChord,
+} from "./web-shortcuts.ts";
 export {
   DESKTOP_DEFAULTS,
   desktopDefaultChords,
@@ -21,14 +27,15 @@ export {
 
 /** 装配到桌面菜单的现有动作。完整默认目录不代表动作已接通。 */
 export const DESKTOP_MENU_ACTIONS = [
-  { id: "settings", label: "设置…", menu: "app" },
-  { id: "command-palette", label: "命令面板", menu: "view" },
-  { id: "toggle-sidebar", label: "收起侧栏", menu: "view" },
-  { id: "next-attention", label: "下一个等你处理", menu: "terminal" },
-  { id: "new-terminal", label: "新建标签终端", menu: "terminal" },
-  { id: "split-right", label: "向右拆分", menu: "terminal" },
-  { id: "split-down", label: "向下拆分", menu: "terminal" },
-  { id: "close-pane", label: "关闭窗格", menu: "terminal" },
+  { id: "settings", menu: "app" },
+  { id: "keyboard-settings", menu: "app" },
+  { id: "command-palette", menu: "view" },
+  { id: "toggle-sidebar", menu: "view" },
+  { id: "next-attention", menu: "terminal" },
+  { id: "new-terminal", menu: "terminal" },
+  { id: "split-right", menu: "terminal" },
+  { id: "split-down", menu: "terminal" },
+  { id: "close-pane", menu: "terminal" },
 ] as const;
 
 export type DesktopMenuAction = (typeof DESKTOP_MENU_ACTIONS)[number]["id"];
@@ -113,10 +120,21 @@ export function desktopShortcutLayoutConfirmed(
 
 export function desktopShortcutLabel(id: ShortcutId, platform: DesktopPlatform): string {
   const chord = desktopDefaultChords(id, platform)[0];
-  if (!chord) return "";
+  return chord ? shortcutChordLabel(chord, platform) : "";
+}
+
+export function shortcutChordLabel(chord: string, platform: DesktopPlatform): string {
   const parts = chord.split("+");
   const name = parts.pop() ?? "";
-  const key = characterNames[name] ?? (/^[a-z]$/.test(name) ? name.toUpperCase() : name);
+  const key =
+    characterNames[name] ??
+    (/^Key[A-Z]$/.test(name)
+      ? name.slice(3)
+      : name.startsWith("Numpad")
+        ? `数字键盘 ${{ Add: "+", Subtract: "-" }[name.slice(6)] ?? name.slice(6)}`
+        : /^[a-z]$/.test(name)
+          ? name.toUpperCase()
+          : name);
   if (platform !== "macos") return [...parts, key].join("+");
   return [
     parts.includes("Ctrl") ? "⌃" : "",
@@ -133,11 +151,21 @@ export function sidebarActionLabel(collapsed: boolean): string {
 
 export const keyboardLayoutUnconfirmed = "当前布局无法确认";
 
+/** 当前布局的有效键名。第一个是主绑定，后续同序为可见别名。 */
+export function desktopShortcutBindings(
+  id: ShortcutId,
+  platform: DesktopPlatform,
+  confirmed: boolean,
+): readonly string[] {
+  const chords = desktopDefaultChords(id, platform);
+  if (chords.length > 0 && !confirmed) return [keyboardLayoutUnconfirmed];
+  return chords.map((chord) => shortcutChordLabel(chord, platform));
+}
+
 export function desktopShortcutHint(
   id: ShortcutId,
   platform: DesktopPlatform,
   confirmed: boolean,
 ): string {
-  const label = desktopShortcutLabel(id, platform);
-  return label && !confirmed ? keyboardLayoutUnconfirmed : label;
+  return desktopShortcutBindings(id, platform, confirmed)[0] ?? "";
 }

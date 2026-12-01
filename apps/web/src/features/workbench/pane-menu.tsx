@@ -32,7 +32,7 @@ import {
   removeViewportPreference,
   saveViewportPreference,
 } from "../settings/viewport-preferences.ts";
-import { shortcutActive, shortcutHint } from "./shortcuts.ts";
+import { useShortcutHint } from "./shortcuts.ts";
 
 // 窗格菜单（路线文档「清场」：展开、字号、关闭从窗格文字按钮移进菜单）。同一组菜单项既是标题栏
 // `⋯` 的下拉菜单，也是窗格的右键菜单。
@@ -109,6 +109,7 @@ function PaneMenuItems({
 }: PaneMenuProps & { parts: typeof DROPDOWN | typeof CONTEXT }) {
   const appearance = useAppearance();
   const desktop = useDesktopBridge();
+  const closeHint = useShortcutHint("close-pane", Boolean(desktop));
   const { Item, Sub, SubTrigger, SubContent, RadioGroup, RadioItem, Separator, Shortcut } = parts;
   return (
     <>
@@ -148,9 +149,7 @@ function PaneMenuItems({
             <X aria-hidden="true" />
             关闭窗格
             <span className="text-fg-subtle">（保留运行）</span>
-            {shortcutActive("close-pane", Boolean(desktop)) && (
-              <Shortcut>{shortcutHint("close-pane")}</Shortcut>
-            )}
+            {closeHint && <Shortcut>{closeHint}</Shortcut>}
           </Item>
           {end && (
             <Item variant="destructive" disabled={end.disabled} onSelect={end.onEnd}>

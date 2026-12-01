@@ -23,8 +23,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| page=general / appearance / account，platform=desktop | desktop | implemented | 1 |
-| page=appearance / account，platform=web | web | implemented | 1 |
+| page=general / appearance / account，platform=desktop | desktop | implemented | 2 |
+| page=appearance / account，platform=web | web | implemented | 2 |
 
 状态截图（`docs/design/export/DeskSettingsNav/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 

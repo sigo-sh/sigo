@@ -1,5 +1,6 @@
 import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
-import { useRef, useState } from "react";
+import { useSearch } from "@tanstack/react-router";
+import { useState } from "react";
 
 import { SplitSidebar } from "../../ui/index.ts";
 import { useInboxes } from "../inbox/inbox-api.ts";
@@ -18,6 +19,7 @@ import {
   WorkbenchFooter,
 } from "./workbench-chrome.tsx";
 import { useComputerClient } from "./workbench-context.ts";
+import { useWorkbenchOverlays } from "./workbench-overlays.tsx";
 
 /** 挂在侧栏常驻层，不随 Spaces 段折叠卸载（SIGO-196）：折叠后外部编辑仍然即时进入当前视图。 */
 function LayoutLive({
@@ -70,28 +72,11 @@ export function WorkbenchSidebar({
   const spaceNames = useTerminalSpaceNames(visible);
   const scope = visible.length === computers.length ? "全部电脑" : (visible[0]?.name ?? "全部电脑");
   const [inboxOpen, setInboxOpen] = useState(true);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  // 打开命令面板前的焦点（多半是终端）；Esc 或点外面关掉时还回去，接着就能输入。
-  const paletteReturnFocus = useRef<HTMLElement | null>(null);
-  function openPalette() {
-    const active = document.activeElement;
-    paletteReturnFocus.current = active instanceof HTMLElement ? active : null;
-    setPaletteOpen(true);
-  }
-  function restorePaletteFocus() {
-    const target = paletteReturnFocus.current;
-    paletteReturnFocus.current = null;
-    // Radix 收起后再还焦点；目标可能已随导航卸载，先确认还连着。
-    requestAnimationFrame(() => {
-      if (target?.isConnected) target.focus({ preventScroll: true });
-    });
-  }
-  // 命令面板的按钮与桌面键位使用同一个入口。
+  const { paletteOpen, paletteGeneration, openPalette, closePalette } = useWorkbenchOverlays();
+  const settingsOpen = useSearch({ strict: false, select: (search) => !!search.settings });
   useShortcut("command-palette", () => {
-    if (paletteOpen) {
-      setPaletteOpen(false);
-      restorePaletteFocus();
-    } else openPalette();
+    if (paletteOpen) closePalette();
+    else return openPalette();
   });
   return (
     <aside className="workbench-sidebar" aria-label="侧栏">
@@ -99,7 +84,7 @@ export function WorkbenchSidebar({
       <div className="workbench-titlebar">
         <SidebarCollapseButton onCollapse={onCollapse} />
       </div>
-      <SidebarSearchButton onOpen={openPalette} />
+      <SidebarSearchButton onOpen={() => openPalette()} />
       {visible.flatMap(({ environmentId, directory: shown, status }) =>
         (shown?.cores ?? []).map((core) => (
           <LayoutLive
@@ -151,8 +136,9 @@ export function WorkbenchSidebar({
       />
       <WorkbenchFooter {...chrome} />
       <CommandPalette
-        open={paletteOpen}
-        onOpenChange={setPaletteOpen}
+        open={paletteOpen && !settingsOpen}
+        generation={paletteGeneration}
+        onOpenChange={closePalette}
         computers={visible}
         scope={scope}
         filtered={visible.length !== computers.length}
@@ -163,8 +149,6 @@ export function WorkbenchSidebar({
             ? { environmentId: directory.environmentId, coreId: selectedSpace.coreId }
             : undefined
         }
-        addPhone={chrome.addPhone}
-        onDismiss={restorePaletteFocus}
       />
     </aside>
   );

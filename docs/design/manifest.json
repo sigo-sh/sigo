@@ -379,9 +379,14 @@
       "status": "implemented",
       "deviations": [
         {
-          "what": "画板导航有「快捷键」「通知」两项占位，代码没有这两页",
-          "why": "两页还没有设计和实现，占位只在画板里",
+          "what": "画板导航有「通知」占位，代码没有该页",
+          "why": "该页还没有设计和实现，占位只在画板里",
           "ticket": "SIGO-143"
+        },
+        {
+          "what": "快捷键是实际可深链分区，含搜索、绑定及别名、作用域和禁用状态。导航提供回到命令面板的按钮",
+          "why": "既有导航状态只提供占位，浅深主题实测参考 SIGO-231 证据",
+          "ticket": "SIGO-231"
         }
       ]
     },
@@ -399,9 +404,14 @@
       "status": "implemented",
       "deviations": [
         {
-          "what": "画板导航有「快捷键」「通知」两项占位，代码没有这两页",
-          "why": "两页还没有设计和实现，占位只在画板里",
+          "what": "画板导航有「通知」占位，代码没有该页",
+          "why": "该页还没有设计和实现，占位只在画板里",
           "ticket": "SIGO-143"
+        },
+        {
+          "what": "快捷键是实际可深链分区，含搜索、绑定及别名、作用域和禁用状态。导航提供回到命令面板的按钮",
+          "why": "既有导航状态只提供占位，浅深主题实测参考 SIGO-231 证据",
+          "ticket": "SIGO-231"
         }
       ]
     },
@@ -761,13 +771,18 @@
       "target": {
         "component": "apps/web/src/features/workbench/command-palette.tsx#CommandPalette"
       },
-      "fixture": "e2e:tooling/tests/command-palette.spec.ts#桌面：侧栏搜索框和终端有焦点时的 ⇧⌘P 打开命令面板 @desktop",
+      "fixture": "e2e:tooling/tests/command-palette.spec.ts#桌面：用平台组合键打开命令面板并将焦点还给终端 @desktop",
       "status": "implemented",
       "deviations": [
         {
           "what": "桌面命令面板提示 ⇧⌘P 或 Ctrl+Shift+P，移除旧 ⌘K",
           "why": "父票平台默认表调整了命令面板组合",
           "ticket": "SIGO-230"
+        },
+        {
+          "what": "加入快捷键分区入口、动作条件与不可用原因、有效绑定及别名。侧栏收起时标签栏保留面板入口",
+          "why": "现有画板没有对应内容状态，浅深主题实测参考 SIGO-231 证据",
+          "ticket": "SIGO-231"
         }
       ]
     },
@@ -778,9 +793,15 @@
       "target": {
         "component": "apps/web/src/features/workbench/command-palette.tsx#CommandPalette"
       },
-      "fixture": "e2e:tooling/tests/command-palette.spec.ts#浏览器：⌘K 命令面板搜终端、Space 并执行动作",
+      "fixture": "e2e:tooling/tests/command-palette.spec.ts#浏览器：从工具栏打开命令面板，搜索终端、Space 并执行动作",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "加入快捷键分区入口、动作条件与不可用原因、有效绑定及别名。侧栏收起时标签栏保留面板入口",
+          "why": "现有画板没有对应内容状态，浅深主题实测参考 SIGO-231 证据",
+          "ticket": "SIGO-231"
+        }
+      ]
     },
     {
       "board": "DeskNewTerminal",

@@ -13,7 +13,7 @@ import {
   statusLabel,
 } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
-import { shortcutActive, shortcutHint } from "./shortcuts.ts";
+import { isComposingKey, useShortcut, useShortcutHint } from "./shortcuts.ts";
 
 // MainCards 画板标签栏左半（路线文档线 G · G2）：Space 面包屑（首字母方块和名字），后面是带状态点的标签和 `+`。
 // 双击名字就地重命名；标签中键或右键菜单关闭，可拖动或经菜单左右移动排序。写回布局由调用方发 intent。
@@ -42,7 +42,7 @@ export function WorkspaceTabBar({
   onMove,
   onNewTerminal,
 }: {
-  space: { name: string };
+  space: { name: string; target: string };
   tabs: readonly WorkspaceTab[];
   selectedTabId: string | undefined;
   preparingTabId: string | undefined;
@@ -57,12 +57,30 @@ export function WorkspaceTabBar({
 }) {
   // Web 上 ⌘T 留给浏览器（新开标签页），提示里不写键位。
   const desktop = useDesktopBridge();
-  const newTerminalHint = shortcutActive("new-terminal", Boolean(desktop))
-    ? shortcutHint("new-terminal")
-    : undefined;
+  const newTerminalHint = useShortcutHint("new-terminal", Boolean(desktop)) || undefined;
   const [clickedHover, setClickedHover] = useState<string>();
   const [editing, setEditing] = useState<Editing>();
   const [dropTarget, setDropTarget] = useState<string>();
+
+  useShortcut(
+    "rename-tab",
+    () => {
+      if (!selectedTabId) return false;
+      setEditing({ kind: "tab", id: selectedTabId });
+    },
+    {
+      available: !disabled && !!selectedTabId,
+      target: JSON.stringify([space.target, selectedTabId]),
+    },
+  );
+  useShortcut(
+    "close-tab",
+    () => {
+      if (!selectedTabId) return false;
+      onClose(selectedTabId);
+    },
+    { available: !disabled && !!selectedTabId },
+  );
 
   function rename(target: { tabId?: string }, current: string, name: string) {
     setEditing(undefined);
@@ -270,7 +288,7 @@ function RenameField({
     else onCancel();
   }
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing) return;
+    if (isComposingKey(event.nativeEvent)) return;
     if (event.key === "Enter") {
       event.preventDefault();
       finish(true, event.currentTarget.value);

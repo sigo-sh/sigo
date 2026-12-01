@@ -16,7 +16,7 @@ import { useAppearance } from "../settings/appearance.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { holdSidebarFocus, requestTerminalFocus } from "../workbench/pane-requests.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
-import { shortcutActive, shortcutHint, useShortcut } from "../workbench/shortcuts.ts";
+import { useShortcutHint, useShortcut } from "../workbench/shortcuts.ts";
 import { terminalSpaceKey } from "../workbench/terminal-spaces.ts";
 import { useNow } from "../workbench/use-now.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
@@ -169,15 +169,14 @@ function GroupList({
   spaceNames: ReadonlyMap<string, string>;
 }) {
   const desktop = useWorkbench().host;
+  const nextHint = useShortcutHint("next-attention", desktop);
   return (
     <section aria-label={label} data-group={section.group} className="flex flex-col gap-px">
       <div className="flex h-5.5 items-center gap-1.5 px-2 text-caption font-medium text-fg-subtle">
         <span>{label}</span>
         <span className="opacity-75">{section.rows.length}</span>
         <span className="flex-1" />
-        {section.group === "attention" && shortcutActive("next-attention", desktop) && (
-          <Kbd>{shortcutHint("next-attention")}</Kbd>
-        )}
+        {section.group === "attention" && nextHint && <Kbd>{nextHint}</Kbd>}
       </div>
       {section.rows.map(({ entry, helpers }) => (
         <div key={entryKey(entry)} className="flex flex-col gap-px">
@@ -226,7 +225,7 @@ function useNextAttention(
       readOnOpen(next);
       void navigate(terminalLink(next.reference));
     },
-    { available: !!next, ...(next && { target: entryKey(next) }) },
+    { available: !!next, ...(next && { target: entryKey(next), targetLabel: next.title }) },
   );
   useEffect(() => {
     if (!focusKey) return;

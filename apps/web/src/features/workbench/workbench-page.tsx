@@ -1,6 +1,6 @@
 import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Link, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useMatch } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
@@ -28,7 +28,6 @@ import { environmentKey } from "../environment/environment-api.ts";
 import { remoteRefusal, type RemoteRefusal } from "../environment/remote-access.ts";
 import { useEnvironmentActions, useEnvironmentQuery } from "../environment/use-environment.ts";
 import { useOnboarding } from "../environment/use-local-environment.ts";
-import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx";
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
 import { TerminalPageHostContext } from "../terminals/terminal-page.tsx";
@@ -46,7 +45,11 @@ import {
 } from "./space-selection.ts";
 import { useWorkbenchSwitch, SpaceSwitchContext } from "./use-space-switch.ts";
 import { viewerNames } from "./viewer-presence.ts";
-import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
+import {
+  SidebarExpandButton,
+  ToolbarPaletteButton,
+  useSidebarCollapsed,
+} from "./workbench-chrome.tsx";
 import { useWorkbench } from "./workbench-context.ts";
 import type { WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
@@ -95,19 +98,10 @@ function useSelectedSpace(
 function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const { host, client, local, localEnvironmentId, environmentId } = useWorkbench();
   const desktop = host;
-  const navigate = useNavigate();
-  const settings = useSettingsLink();
   const environment = useEnvironmentQuery("terminals");
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
-  // 侧栏收起和设置由统一键位层分发；⌘, 只有桌面接（Web 留给浏览器）。
+  // 侧栏收起按钮和命令共用布局状态。
   useShortcut("toggle-sidebar", toggleSidebar, { sidebarCollapsed });
-  useShortcut(
-    "settings",
-    () => {
-      void navigate(settings);
-    },
-    { available: desktop },
-  );
   const current = useCurrentTerminal();
   // 读不到电脑时环境查询保留上次的数据（失联、本机 core 断开），所以「读到过目录」与主区显示的目录一致。
   const data = environment.data;
@@ -184,7 +178,12 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
     />
   );
   // 侧栏收起后，展开按钮放在标签栏最左侧。
-  const leading = sidebarCollapsed ? <SidebarExpandButton onExpand={toggleSidebar} /> : null;
+  const leading = sidebarCollapsed ? (
+    <>
+      <SidebarExpandButton onExpand={toggleSidebar} />
+      <ToolbarPaletteButton />
+    </>
+  ) : null;
   // 有没有侧栏都渲染同一个外层元素，主区在树里的位置不变，侧栏出现时不重新挂载。
   return (
     <SpaceSwitchContext value={handoff.scene}>

@@ -39,7 +39,7 @@ import { retainedTabLimits, useRetainedTabs } from "./retained-tabs.ts";
 import { discardCachedScene } from "./scene-cache.ts";
 import { canvasPixels, sceneBudgetMessage } from "./scene-resources.ts";
 import { sceneSizeAuthorities } from "./scene-size-authority.ts";
-import { shortcutHint, useShortcut } from "./shortcuts.ts";
+import { useShortcut, useShortcutHint } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
 import { focusScene, useScenePublication } from "./use-scene-publication.ts";
@@ -208,7 +208,12 @@ function CoreWorkspace({
   // 查询传输失败时，已收到快照的活动推送仍有权更新布局；权限、协议错误继续阻止交接。
   const layoutUnavailable =
     layout.isError && !(layout.data && pushAvailable && layout.error instanceof TypeError);
-  const disabled = !layout.data || layoutUnavailable || edit.isPending;
+  const layoutEditBlocked = edit.isPending
+    ? "正在保存布局改动"
+    : !layout.data || layoutUnavailable
+      ? "当前布局不可编辑"
+      : undefined;
+  const disabled = layoutEditBlocked !== undefined;
   const expanded =
     tab && expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : undefined;
   // 没点过任何窗格时，焦点落在第一个窗格。
@@ -483,13 +488,30 @@ function CoreWorkspace({
       });
   }
 
+  const splitRightHint = useShortcutHint("split-right", desktop);
+  const splitDownHint = useShortcutHint("split-down", desktop);
   const spaceTarget = space && JSON.stringify([environmentId, core.coreId, space.id]);
   const paneTarget = tab && JSON.stringify([spaceTarget, tab.id, focused]);
-  useShortcut("new-terminal", () => openCreating("tab"), {
-    available: !!spaceTarget,
+  const createBlocked = space ? layoutEditBlocked : "没有当前 Space";
+  function openNewTab() {
+    if (createBlocked || submitting.current) return false;
+    openCreating("tab");
+  }
+  useShortcut("new-terminal", openNewTab, {
+    available: !createBlocked,
     ...(spaceTarget && { target: spaceTarget }),
+    ...(spaceName && { targetLabel: spaceName }),
+    ...(createBlocked && { unavailableReason: createBlocked }),
   });
   const splitTarget = { available: canSplit, ...(paneTarget && { target: paneTarget }) };
+  useShortcut(
+    "toggle-pane-zoom",
+    () => {
+      if (!focused) return false;
+      expand(expanded === focused ? undefined : focused);
+    },
+    { available: !!focusedNode, ...(paneTarget && { target: paneTarget }) },
+  );
   useShortcut("split-right", () => split("right"), splitTarget);
   useShortcut("split-down", () => split("down"), splitTarget);
   useShortcut(
@@ -524,9 +546,9 @@ function CoreWorkspace({
     });
   }
 
-  const tabBar = space && spaceName && (
+  const tabBar = space && spaceName && spaceTarget && (
     <WorkspaceTabBar
-      space={{ name: spaceName }}
+      space={{ name: spaceName, target: spaceTarget }}
       tabs={space.tabs.map(({ id, name, root }, index) => ({
         id,
         name: name?.trim() || `标签 ${index + 1}`,
@@ -541,7 +563,7 @@ function CoreWorkspace({
       }
       onClose={closeTab}
       onMove={(tabId, index) => submit({ kind: "move-tab", spaceId: space.id, tabId, index })}
-      onNewTerminal={() => openCreating("tab")}
+      onNewTerminal={openNewTab}
     />
   );
   const tools = space && (
@@ -549,14 +571,14 @@ function CoreWorkspace({
       <ViewerPresence names={viewers} />
       <SplitButton
         label="向右拆分"
-        hint={shortcutHint("split-right", desktop)}
+        hint={splitRightHint}
         icon={<SquareSplitHorizontal aria-hidden="true" />}
         disabled={!canSplit}
         onClick={() => split("right")}
       />
       <SplitButton
         label="向下拆分"
-        hint={shortcutHint("split-down", desktop)}
+        hint={splitDownHint}
         icon={<SquareSplitVertical aria-hidden="true" />}
         disabled={!canSplit}
         onClick={() => split("down")}

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { DESKTOP_DEFAULTS } from "./index.ts";
+import { DESKTOP_DEFAULTS, desktopShortcutBindings } from "./index.ts";
 
 test("桌面三平台逐项声明父规格的默认组合、别名与作用域", () => {
   expect(DESKTOP_DEFAULTS).toEqual({
@@ -72,4 +72,17 @@ test("桌面三平台逐项声明父规格的默认组合、别名与作用域",
     "leave-terminal-input": ["terminal", "Shift+Escape", "Shift+Escape", "Shift+Escape"],
     "enter-terminal-input": ["pane-entry", "Enter", "Enter", "Enter"],
   });
+});
+
+test("有效键名区分平台、别名、无绑定和布局无法确认", () => {
+  expect(desktopShortcutBindings("previous-tab", "linux", true)).toEqual([
+    "Ctrl+PageUp",
+    "Ctrl+Shift+Tab",
+  ]);
+  expect(desktopShortcutBindings("command-palette", "windows", true)).toEqual(["Ctrl+Shift+P"]);
+  expect(desktopShortcutBindings("command-palette", "linux", true)).toEqual(["Ctrl+Shift+P"]);
+  expect(desktopShortcutBindings("settings", "macos", true)).toEqual(["⌘,"]);
+  expect(desktopShortcutBindings("settings", "windows", true)).toEqual(["Ctrl+,"]);
+  expect(desktopShortcutBindings("settings", "linux", false)).toEqual([]);
+  expect(desktopShortcutBindings("command-palette", "macos", false)).toEqual(["当前布局无法确认"]);
 });

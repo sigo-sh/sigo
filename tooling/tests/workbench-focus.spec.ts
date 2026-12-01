@@ -215,7 +215,7 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await paletteTrigger.press("Enter");
     await expect(palette).toBeVisible();
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("新建终端");
-    await palette.getByRole("option", { name: "新建终端" }).click();
+    await palette.getByRole("option", { name: /^新建终端/ }).click();
     await expect(newTerminal).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(newTerminal).toHaveCount(0);
@@ -233,7 +233,7 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     // B10：命中片段用强调色标出，原文大小写保留。
     await paletteTrigger.press("Enter");
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("EXTRA");
-    const extraRow = palette.getByRole("option", { name: /focus-extra/ });
+    const extraRow = palette.getByRole("option", { name: /^focus-extra/ });
     await expect(extraRow.locator('[data-slot="palette-hit"]')).toHaveText("extra");
     await expect(extraRow.locator('[data-slot="palette-hit"]')).toHaveCSS(
       "color",
@@ -310,14 +310,14 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     // B3：单个终端页（从命令面板打开 focus-left）也能新建终端，建好后回到它所在的 Space、新标签选中并有焦点。
     await paletteTrigger.press("Enter");
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("focus-left");
-    await palette.getByRole("option", { name: /focus-left/ }).click();
+    await palette.getByRole("option", { name: /^focus-left/ }).click();
     await expect(page).toHaveURL(/\/terminals\/[^/]+\/[^/?]+(\?|$)/, { timeout: 20_000 });
     await expect(page.getByRole("heading", { name: "focus-left" })).toBeVisible({
       timeout: 20_000,
     });
     await paletteTrigger.press("Enter");
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("新建终端");
-    await palette.getByRole("option", { name: "新建终端" }).click();
+    await palette.getByRole("option", { name: /^新建终端/ }).click();
     await expect(newTerminal).toBeVisible();
     await expect(newTerminal.getByRole("button", { name: "在哪里" })).toContainText("Focus Space");
     await newTerminal.getByRole("radio", { name: /shell/ }).click();

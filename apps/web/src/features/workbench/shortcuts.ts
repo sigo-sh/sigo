@@ -1,7 +1,7 @@
 import {
-  desktopDefaultChords,
-  desktopShortcutHint,
-  desktopShortcutLabel,
+  desktopShortcutBindings,
+  shortcutChordLabel,
+  webShortcutChord,
   matchWebShortcut,
   type ShortcutId,
 } from "@sigo/keymap";
@@ -13,18 +13,13 @@ import { desktopPlatform, startDesktopShortcuts } from "./desktop-shortcuts.ts";
 
 export const isApple: boolean = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
-/** 这个快捷键在当前端是否生效（Web 上浏览器保留的键不生效，菜单里也不写键位）；`desktop` 为是否在桌面壳。 */
-export function shortcutActive(id: ShortcutId, desktop: boolean): boolean {
-  return desktop
-    ? desktopDefaultChords(id, desktopPlatform(navigator.userAgent)).length > 0
-    : id === "split-right" || id === "split-down" || (isApple && id === "next-attention");
-}
-
 interface RegisteredShortcut {
   run(): void | false;
   available: boolean;
   sidebarCollapsed: boolean;
   target: string | undefined;
+  targetLabel?: string | undefined;
+  unavailableReason?: string | undefined;
 }
 
 const handlers = new Map<ShortcutId, Set<RegisteredShortcut>>();
@@ -59,7 +54,15 @@ const terminalCompositions = new WeakMap<EventTarget, () => boolean>();
 // 处理器挂上或卸下时通知订阅者：⌘K 里的同名动作只在有处理器时列出（例如单个终端页没有窗格区）。
 const listeners = new Set<() => void>();
 
+let actionTargets: ReadonlyMap<ShortcutId, RegisteredShortcut> = new Map();
+
 function changed() {
+  actionTargets = new Map(
+    Array.from(handlers.keys()).flatMap((id) => {
+      const target = shortcutTarget(id);
+      return target ? [[id, target]] : [];
+    }),
+  );
   for (const listener of listeners) listener();
 }
 
@@ -81,12 +84,15 @@ export function registerTerminalComposition(viewport: HTMLElement, isComposing: 
   };
 }
 
+export function isComposingKey(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 export function canRunShortcut(event: KeyboardEvent): boolean {
   return (
     !event.defaultPrevented &&
     event.cancelable &&
-    !event.isComposing &&
-    event.keyCode !== 229 &&
+    !isComposingKey(event) &&
     !event.composedPath().some((target) => terminalCompositions.get(target)?.()) &&
     !event.getModifierState("AltGraph") &&
     !(event.ctrlKey && event.altKey && Array.from(event.key).length === 1)
@@ -177,6 +183,14 @@ export function runShortcut(id: ShortcutId): boolean {
   return executeShortcut(id) !== "unavailable";
 }
 
+/** 面板退场后执行的动作必须仍指向选择时的业务目标。 */
+export function captureTargetedShortcut(id: ShortcutId): (() => boolean) | undefined {
+  const registration = shortcutTarget(id);
+  if (!registration?.available || registration.target === undefined) return;
+  const target = registration.target;
+  return () => shortcutTarget(id)?.target === target && runShortcut(id);
+}
+
 function terminalIsComposing() {
   const active = document.activeElement?.closest("[data-terminal-input-active]");
   return active !== null && active !== undefined && (terminalCompositions.get(active)?.() ?? false);
@@ -208,6 +222,8 @@ export function startShortcuts(
   window.addEventListener("blur", resetConsumedKeys);
   return () => {
     native?.stop();
+    layoutConfirmed = new Set();
+    for (const listener of layoutListeners) listener();
     window.removeEventListener("keydown", keydown, true);
     window.removeEventListener("keyup", onKeyUp, true);
     window.removeEventListener("blur", resetConsumedKeys);
@@ -223,22 +239,33 @@ export function useShortcut(
     available = true,
     sidebarCollapsed = false,
     target,
+    targetLabel,
+    unavailableReason,
   }: {
     available?: boolean;
     sidebarCollapsed?: boolean;
     target?: string;
+    targetLabel?: string;
+    unavailableReason?: string;
   } = {},
 ): void {
   const run = useEffectEvent(handler);
   useLayoutEffect(
-    () => register(id, { run: () => run(), available, sidebarCollapsed, target }),
-    [id, available, sidebarCollapsed, target],
+    () =>
+      register(id, {
+        run: () => run(),
+        available,
+        sidebarCollapsed,
+        target,
+        targetLabel,
+        unavailableReason,
+      }),
+    [id, available, sidebarCollapsed, target, targetLabel, unavailableReason],
   );
 }
 
-/** 这个快捷键此刻有没有可用目标。 */
-export function useShortcutHandled(id: ShortcutId): boolean {
-  return useSyncExternalStore(subscribe, () => shortcutTarget(id)?.available ?? false);
+export function useShortcutTargets() {
+  return useSyncExternalStore(subscribe, () => actionTargets);
 }
 
 function subscribeLayout(listener: () => void) {
@@ -248,13 +275,30 @@ function subscribeLayout(listener: () => void) {
   };
 }
 
-export function useDesktopShortcutHint(id: ShortcutId): string {
-  const confirmed = useSyncExternalStore(subscribeLayout, () => layoutConfirmed.has(id));
-  return desktopShortcutHint(id, desktopPlatform(navigator.userAgent), confirmed);
+export function useShortcutLayout() {
+  return useSyncExternalStore(subscribeLayout, () => layoutConfirmed);
 }
 
-/** 界面提示里的平台默认。侧栏使用实时布局提示。 */
-export function shortcutHint(id: ShortcutId, desktop = true): string {
-  if (!desktop && !shortcutActive(id, false)) return "";
-  return desktopShortcutLabel(id, desktopPlatform(navigator.userAgent));
+export function platformShortcutBindings(
+  id: ShortcutId,
+  desktop: boolean,
+  platform: ReturnType<typeof desktopPlatform>,
+  confirmed: boolean,
+): readonly string[] {
+  if (desktop) return desktopShortcutBindings(id, platform, confirmed);
+  const chord = webShortcutChord(id, platform === "macos");
+  return chord ? [shortcutChordLabel(chord, platform)] : [];
+}
+
+/** 菜单与工具栏用同一有效主绑定；一览同时展示别名。 */
+export function useShortcutHint(id: ShortcutId, desktop: boolean): string {
+  const confirmed = useShortcutLayout();
+  return (
+    platformShortcutBindings(
+      id,
+      desktop,
+      desktopPlatform(navigator.userAgent),
+      confirmed.has(id),
+    )[0] ?? ""
+  );
 }

@@ -274,7 +274,7 @@ test("本机工作台地址是 /computers/<本机环境 id>，刷新回到同一
     // ⌘K 打开同一个终端、同一个空间：地址与 Inbox / 侧栏打开时一致。
     await spaceRow(page, "beta").click();
     await expectSpace(page, "beta");
-    await choose(await openPalette(page), "route-ask", /route-ask/);
+    await choose(await openPalette(page), "route-ask", /^route-ask/);
     await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({ timeout: 20_000 });
     expect(place(page.url())).toEqual(fromInbox);
     await expectTerminalFocused(page);

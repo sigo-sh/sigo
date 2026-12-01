@@ -4,6 +4,7 @@ import { DesktopMissingService, MissingService } from "../account/account-states
 import { selectedService } from "../account/service-choice.ts";
 import { SettingsDialog } from "../settings/settings-dialog.tsx";
 import { WorkbenchContext, workbenchForRoute } from "./workbench-context.ts";
+import { WorkbenchOverlaysProvider } from "./workbench-overlays.tsx";
 import { WorkbenchPage } from "./workbench-page.tsx";
 
 const route = getRouteApi("/computers/$environmentId");
@@ -22,8 +23,10 @@ export function ComputerWorkbench() {
   if (!workbench) return context.host ? <DesktopMissingService /> : <MissingService />;
   return (
     <WorkbenchContext value={workbench}>
-      <WorkbenchPage search={search} />
-      <SettingsDialog />
+      <WorkbenchOverlaysProvider>
+        <WorkbenchPage search={search} />
+        <SettingsDialog />
+      </WorkbenchOverlaysProvider>
     </WorkbenchContext>
   );
 }
