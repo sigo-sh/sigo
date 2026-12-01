@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use sigo_ghostty_vt::{
     ClipboardTarget, Cursor, Geometry, GestureAction, GestureInput, KeyEncoder, KeyInput,
-    MouseEncoder, MouseInput, Placement, ScreenPoint, Search, Selected, SelectionGesture,
-    TRACKED_MODES, Terminal,
+    MouseEncoder, MouseInput, Placement, ScreenPoint, Search, SearchResult, Selected,
+    SelectionGesture, TRACKED_MODES, Terminal,
 };
 
 use crate::frame::{
@@ -45,6 +45,18 @@ struct Scrollback {
     reset: bool,
 }
 
+struct TerminalSearch {
+    native: Search,
+    /// 每次 VT 源代次推进时清空；同一代次的分页共享已排序的整屏坐标。
+    snapshot: Option<SearchSnapshot>,
+}
+
+struct SearchSnapshot {
+    needle: String,
+    case_sensitive: bool,
+    result: SearchResult,
+}
+
 pub struct Differ {
     terminal: Terminal,
     cols: u16,
@@ -67,7 +79,9 @@ pub struct Differ {
     /// 手势最近一次给出的选区（序号坐标）：松开时据此取复制文字。
     selection: Option<SeqSelection>,
     /// 回看搜索（SIGO-192），第一次搜索时建。
-    search: Option<Search>,
+    search: Option<TerminalSearch>,
+    /// 输出和重排会使旧搜索页的序号失效。
+    search_revision: u32,
     /// 附加内容（SIGO-193）：链接区段、图片、剪贴板帧，以及 kitty 应答。旧渲染端的订阅不开。
     extras: bool,
     /// 渲染端的格子像素（kitty 图片按它换算占几格）。
@@ -151,6 +165,7 @@ impl Differ {
             gesture: SelectionGesture::new(),
             selection: None,
             search: None,
+            search_revision: 0,
             extras: false,
             cell: (0, 0),
             sent_images: HashMap::new(),
@@ -255,20 +270,50 @@ impl Differ {
         case_sensitive: bool,
         limit: usize,
     ) -> Option<SeqSearch> {
+        self.search_page(needle, case_sensitive, 0, limit)
+    }
+
+    pub fn search_revision(&self) -> u32 {
+        self.search_revision
+    }
+
+    pub fn search_page(
+        &mut self,
+        needle: &str,
+        case_sensitive: bool,
+        start: usize,
+        limit: usize,
+    ) -> Option<SeqSearch> {
         if needle.is_empty() {
             self.search = None;
             return Some(SeqSearch::default());
         }
         let base = self.seq_base();
-        let search = self
-            .search
-            .get_or_insert_with(|| Search::new(&self.terminal));
-        let result = search.run_with_case(&mut self.terminal, needle, case_sensitive, limit)?;
+        let search = self.search.get_or_insert_with(|| TerminalSearch {
+            native: Search::new(&self.terminal),
+            snapshot: None,
+        });
+        if !search.snapshot.as_ref().is_some_and(|snapshot| {
+            snapshot.needle == needle && snapshot.case_sensitive == case_sensitive
+        }) {
+            search.snapshot = None;
+            let result = search
+                .native
+                .run_sorted(&mut self.terminal, needle, case_sensitive)?;
+            search.snapshot = Some(SearchSnapshot {
+                needle: needle.to_owned(),
+                case_sensitive,
+                result,
+            });
+        }
+        let result = &search.snapshot.as_ref()?.result;
         Some(SeqSearch {
             total: result.total,
             matches: result
                 .matches
-                .into_iter()
+                .iter()
+                .skip(start)
+                .take(limit)
                 .map(|selected| {
                     let point = |at: ScreenPoint| SeqPoint {
                         row: base + u64::from(at.y),
@@ -333,6 +378,16 @@ impl Differ {
     /// 喂 core 发来的 VT 字节（首画、程序输出、重画）。
     pub fn write(&mut self, bytes: &[u8]) {
         self.terminal.write(bytes);
+        if !bytes.is_empty() {
+            self.invalidate_search_snapshot();
+        }
+    }
+
+    fn invalidate_search_snapshot(&mut self) {
+        self.search_revision = self.search_revision.wrapping_add(1);
+        if let Some(search) = &mut self.search {
+            search.snapshot = None;
+        }
     }
 
     pub fn bracketed_paste(&self) -> bool {
@@ -346,6 +401,7 @@ impl Differ {
             return;
         }
         self.terminal.resize(cols, rows);
+        self.invalidate_search_snapshot();
         self.cols = cols;
         self.rows = rows;
         self.snapshot = true;
@@ -355,6 +411,7 @@ impl Differ {
 
     /// 下一批发整屏快照与历史重来（恢复订阅、core 重画、渲染端要求重同步）。
     pub fn request_snapshot(&mut self) {
+        self.invalidate_search_snapshot();
         self.snapshot = true;
         self.scrollback.reset = true;
         self.sent_images.clear();

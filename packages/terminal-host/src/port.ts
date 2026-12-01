@@ -1,11 +1,13 @@
 import {
+  MAX_TERMINAL_SEARCH_MATCHES,
   TERMINAL_HOST_PROTOCOL,
   TERMINAL_HOST_SEARCH_PROTOCOL,
   terminalHostRequestSchema,
   type TerminalHostGreeting,
   type TerminalHostMessage,
+  type TerminalSearchPage,
 } from "./contract.ts";
-import { readSearchResult, readSelectResult } from "./gesture.ts";
+import { readSearchPage, readSearchResult, readSelectResult } from "./gesture.ts";
 import type { LoadedTerminalHost, NativeObservation } from "./native.ts";
 
 /**
@@ -33,6 +35,63 @@ const HISTORY_FRAME = 4;
 /** 一条订阅在 Host 侧的控制面：原生订阅建好之前先记下暂停状态，建好后补上。 */
 type Controls = Pick<NativeObservation, "close" | "ready" | "pause" | "resume" | "requestHistory">;
 
+interface SearchSnapshot {
+  readonly token: string;
+  readonly query: string;
+  readonly caseSensitive: boolean;
+  readonly revision: number;
+}
+
+interface PagedSearch {
+  snapshot: SearchSnapshot | undefined;
+}
+
+type SearchReply = Omit<Extract<TerminalHostMessage, { kind: "matches" }>, "kind" | "id" | "seq">;
+const NO_MATCHES = { total: 0, matches: [] } as const;
+
+function searchObservation(
+  observation: NativeObservation,
+  query: string,
+  caseSensitive: boolean | undefined,
+  page: TerminalSearchPage | undefined,
+  paging: PagedSearch | undefined,
+): SearchReply {
+  if (paging && (!query || !page?.snapshot)) paging.snapshot = undefined;
+  if (!page || !query) {
+    const raw = observation.search?.(query, caseSensitive);
+    if (raw == null) return { ...NO_MATCHES, status: "error" };
+    const result = readSearchResult(raw);
+    if (result.status) return result;
+    return { ...result, range: { start: 0, end: result.matches.length } };
+  }
+  if (!paging || !observation.searchPage) return { ...NO_MATCHES, status: "unavailable" };
+  const exact = caseSensitive ?? false;
+  const previous = paging.snapshot;
+  if (
+    page.snapshot &&
+    (previous?.token !== page.snapshot ||
+      previous.query !== query ||
+      previous.caseSensitive !== exact)
+  )
+    return { ...NO_MATCHES, status: "stale" };
+
+  const start = page.index - (page.index % MAX_TERMINAL_SEARCH_MATCHES);
+  const result = readSearchPage(observation.searchPage(query, exact, start));
+  if (!result) return { ...NO_MATCHES, status: "error" };
+  if (result === "pending") return { ...NO_MATCHES, status: "pending" };
+  const { revision, total, matches } = result;
+  if (previous && previous.revision !== revision) {
+    paging.snapshot = undefined;
+    return { ...NO_MATCHES, status: "stale" };
+  }
+  const end = Math.min(total, start + MAX_TERMINAL_SEARCH_MATCHES);
+  if ((total > 0 && page.index >= total) || matches.length !== end - start)
+    return { ...NO_MATCHES, status: "error" };
+  const token = previous?.token ?? crypto.randomUUID();
+  paging.snapshot = { token, query, caseSensitive: exact, revision };
+  return { total, matches, range: { start, end }, snapshot: token, display: revision };
+}
+
 /** 原生帧可能是池化 Buffer 的一段：拷成恰好大小的 ArrayBuffer 再发（MessagePortMain 只能转移端口，帧按值克隆）。 */
 function ownBuffer(frame: Uint8Array): ArrayBuffer {
   const copy = new ArrayBuffer(frame.byteLength);
@@ -56,6 +115,7 @@ export function serveTerminalHostPort(
       : { kind: "unavailable", reason: host.reason };
   // 解析 socket 期间是占位（只有暂停与取消算数）：这时来的接管请求不执行，输入报 unsent。
   const observations = new Map<string, Controls | NativeObservation>();
+  const pagedSearches = new Map<string, PagedSearch>();
   let closed = false;
   const send = (message: TerminalHostMessage) => {
     if (!closed) port.postMessage(message);
@@ -69,7 +129,8 @@ export function serveTerminalHostPort(
       paced = false,
       history = false,
       extras = false,
-    }: { paced?: boolean; history?: boolean; extras?: boolean },
+      searchPaging = false,
+    }: { paced?: boolean; history?: boolean; extras?: boolean; searchPaging?: boolean },
   ) {
     if (host.kind !== "loaded") return send({ kind: "end", id, reason: "unavailable" });
     // 解析 socket 期间先占住 id：重复订阅不重复连，期间取消、暂停也作数（节拍与拉历史这时没有意义，丢掉）。
@@ -96,6 +157,9 @@ export function serveTerminalHostPort(
       if (observations.get(id) === placeholder) observations.delete(id);
       return send({ kind: "end", id, reason: "cancelled" });
     }
+    const extensionSha256 = host.info.searchExtensionSha256;
+    const searchDisplay =
+      history && searchPaging && host.info.searchPaging === true && !!extensionSha256;
     const observation = host.native.observeTerminal(
       paths,
       coreId,
@@ -106,6 +170,10 @@ export function serveTerminalHostPort(
             // 没要历史的订阅（旧渲染端）不收历史帧。
             if (!history && event.frame[1] === HISTORY_FRAME) return;
             return send({ kind: "frame", id, frame: ownBuffer(event.frame) });
+          case "search-display":
+            if (pagedSearches.has(id) && observations.get(id) === observation)
+              send({ ...event, id });
+            return;
           case "control":
             return send({
               kind: "control",
@@ -119,20 +187,30 @@ export function serveTerminalHostPort(
           case "unsent":
             return send({ kind: "unsent", id, seq: event.seq });
           case "end":
-            if (observations.get(id) === observation) observations.delete(id);
+            if (observations.get(id) === observation) {
+              observations.delete(id);
+              pagedSearches.delete(id);
+            }
             return send({ kind: "end", id, reason: event.reason });
         }
       },
-      { paced, ...(extras && { extras }) },
+      { paced, ...(extras && { extras }), ...(searchDisplay && { searchDisplay }) },
     );
     if (resumeId !== undefined) observation.resume(resumeId);
     if (paused) observation.pause();
     observations.set(id, observation);
     if (typeof observation.guardedPaste === "function") send({ kind: "guarded-paste-ready", id });
     if (host.info.legacyEditing) send({ kind: "legacy-edit-ready", id });
-    const extensionSha256 = host.info.searchExtensionSha256;
+    const paging = searchDisplay && typeof observation.searchPage === "function";
+    if (paging) pagedSearches.set(id, { snapshot: undefined });
     if (extensionSha256 && typeof observation.search === "function")
-      send({ kind: "search-ready", id, version: TERMINAL_HOST_SEARCH_PROTOCOL, extensionSha256 });
+      send({
+        kind: "search-ready",
+        id,
+        version: TERMINAL_HOST_SEARCH_PROTOCOL,
+        extensionSha256,
+        ...(paging && { paging: true }),
+      });
   }
 
   port.on("message", ({ data }) => {
@@ -141,18 +219,20 @@ export function serveTerminalHostPort(
     if (!request.success) return;
     const { data: message } = request;
     if (message.kind === "subscribe") {
-      const { id, coreId, address, paced, history, extras } = message;
+      const { id, coreId, address, paced, history, extras, searchPaging } = message;
       if (!observations.has(id))
         void subscribe(id, coreId, address, {
           ...(paced !== undefined && { paced }),
           ...(history !== undefined && { history }),
           ...(extras !== undefined && { extras }),
+          ...(searchPaging !== undefined && { searchPaging }),
         });
       return;
     }
     const observation = observations.get(message.id);
     switch (message.kind) {
       case "unsubscribe":
+        pagedSearches.delete(message.id);
         return observation?.close();
       case "ready":
         return observation?.ready();
@@ -174,19 +254,15 @@ export function serveTerminalHostPort(
         });
       }
       case "search": {
-        const { id, seq, query, caseSensitive } = message;
+        const { id, seq, query, caseSensitive, page } = message;
         const response = { kind: "matches", id, seq } as const;
         const extension = host.kind === "loaded" && host.info.searchExtensionSha256;
         if (!observation || !("search" in observation) || !observation.search || !extension)
           return send({ ...response, status: "unavailable", total: 0, matches: [] });
         try {
-          const raw = observation.search(query, caseSensitive);
-          if (raw == null) return send({ ...response, status: "error", total: 0, matches: [] });
-          const result = readSearchResult(raw);
           return send({
             ...response,
-            ...result,
-            range: { start: 0, end: result.matches.length },
+            ...searchObservation(observation, query, caseSensitive, page, pagedSearches.get(id)),
           });
         } catch {
           return send({ ...response, status: "error", total: 0, matches: [] });
@@ -238,6 +314,7 @@ export function serveTerminalHostPort(
     closed = true;
     for (const observation of observations.values()) observation.close();
     observations.clear();
+    pagedSearches.clear();
   });
   port.start();
   port.postMessage(greeting);

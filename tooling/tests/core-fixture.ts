@@ -22,7 +22,13 @@ function fixtureFrame(channel: number, kind: number, data: Buffer) {
   return Buffer.concat([header, data]);
 }
 
-type ProbeMode = "fullscreen" | "link" | "keyboard-events" | "bracketed-paste" | "history-keys";
+type ProbeMode =
+  | "fullscreen"
+  | "link"
+  | "keyboard-events"
+  | "bracketed-paste"
+  | "history-keys"
+  | "search-history";
 // 与 probe.py 的 MODES 一致：夹具模式按同样的字节画面。
 const PROBE_MODES: Record<ProbeMode, readonly [string, string]> = {
   fullscreen: ["\x1b[?1049h\x1b[?1000h\x1b[?1006h", ""],
@@ -30,6 +36,7 @@ const PROBE_MODES: Record<ProbeMode, readonly [string, string]> = {
   "keyboard-events": ["\x1b[>11u", ""],
   "bracketed-paste": ["\x1b[?2004h", ""],
   "history-keys": ["", ""],
+  "search-history": ["", ""],
 };
 
 /** 探针读数：真实 core 下来自 probe.py（`pid` 是探针进程）；夹具下 `pid` 为 undefined。`keys` 是收到字节的 hex。 */

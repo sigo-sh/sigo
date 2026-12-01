@@ -7,6 +7,8 @@
 //! 对外一律用整屏坐标（[`ScreenPoint`]：历史在上、活动区接在后面）。库给的格子引用只在下一次改动终端前有效，
 //! 这里拿到就立刻换成坐标，不对外暴露。
 
+use std::cmp::Reverse;
+use std::collections::{HashMap, hash_map::Entry};
 use std::ffi::c_void;
 use std::ptr;
 
@@ -181,6 +183,18 @@ impl Search {
         case_sensitive: bool,
         limit: usize,
     ) -> Option<SearchResult> {
+        let mut result = self.run_sorted(terminal, needle, case_sensitive)?;
+        result.matches.truncate(limit);
+        Some(result)
+    }
+
+    /// 把 Ghostty 各分块的匹配合并为按实际位置从新到旧排列的快照。
+    pub fn run_sorted(
+        &mut self,
+        terminal: &mut Terminal,
+        needle: &str,
+        case_sensitive: bool,
+    ) -> Option<SearchResult> {
         let value = base::GhosttyString {
             ptr: needle.as_ptr(),
             len: needle.len(),
@@ -209,13 +223,19 @@ impl Search {
                 (&raw mut total).cast(),
             );
         }
+        let mut matches = search_selections(terminal, &self.read_matches()?)?;
+        sort_search_matches(&mut matches);
+        Some(SearchResult { total, matches })
+    }
+
+    fn read_matches(&self) -> Option<Vec<ffi::Selection>> {
         let mut buffer = ffi::SelectionBuffer {
             ptr: ptr::null_mut(),
             cap: 0,
             len: 0,
         };
-        // SAFETY: 先用空缓冲问容量，再按容量取（匹配是快照，读完立刻换成坐标，期间不改终端）。
-        let raw_matches = unsafe {
+        // SAFETY: 先用空缓冲问容量，再按容量取。返回的匹配只在终端未变异时有效。
+        unsafe {
             ffi::ghostty_search_get(self.raw, ffi::SEARCH_DATA_MATCHES, (&raw mut buffer).cast());
             let mut storage = vec![ffi::Selection::blank(); buffer.len];
             buffer = ffi::SelectionBuffer {
@@ -229,15 +249,51 @@ impl Search {
                 return None;
             }
             storage.truncate(buffer.len);
-            storage
-        };
-        let matches = raw_matches
-            .iter()
-            .take(limit)
-            .filter_map(|selection| terminal.selected(selection))
-            .collect();
-        Some(SearchResult { total, matches })
+            Some(storage)
+        }
     }
+}
+
+fn search_selections(terminal: &Terminal, matches: &[ffi::Selection]) -> Option<Vec<Selected>> {
+    // 固定 Ghostty 的 pointFromPin 对同一页使用相同的整屏行基准。
+    // GridRef 的 node 仅作为这次读取的等值键，转换期间终端不变异。
+    let mut page_rows = HashMap::new();
+    let mut point_of = |at: &ffi::GridRef| {
+        let base = match page_rows.entry(at.node) {
+            Entry::Occupied(entry) => *entry.get(),
+            Entry::Vacant(entry) => {
+                let absolute = terminal.point_of(at)?;
+                *entry.insert(i64::from(absolute.y).checked_sub(i64::from(at.y))?)
+            }
+        };
+        Some(ScreenPoint {
+            x: at.x,
+            y: u32::try_from(base.checked_add(i64::from(at.y))?).ok()?,
+        })
+    };
+    matches
+        .iter()
+        .map(|selection| {
+            if selection.rectangle {
+                return None;
+            }
+            let mut start = point_of(&selection.start)?;
+            let mut end = point_of(&selection.end)?;
+            if (start.y, start.x) > (end.y, end.x) {
+                std::mem::swap(&mut start, &mut end);
+            }
+            Some(Selected {
+                start,
+                end,
+                rectangle: false,
+            })
+        })
+        .collect()
+}
+
+fn sort_search_matches(matches: &mut [Selected]) {
+    // 同一起点的重叠字素保留 Ghostty 的相对顺序，每个匹配都占一项。
+    matches.sort_by_key(|selected| Reverse((selected.start.y, selected.start.x)));
 }
 
 impl Drop for Search {

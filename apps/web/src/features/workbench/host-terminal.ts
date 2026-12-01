@@ -138,7 +138,7 @@ export interface HostTerminalHandlers {
   /** 屏幕帧（尺寸、快照、增量）已应用到镜像。 */
   frame: TerminalSubscriptionHandlers["frame"];
   /** 历史帧（追加、补页、重来）已应用到镜像：回看中的画面可能要重画。 */
-  history(): void;
+  history(page: boolean): void;
   /** 旧端口作废，活动屏模式要等新端口的快照。 */
   modesPending?(): void;
   /** 旧端口退出时，分开处理端口上未收到写入回执的粘贴。 */
@@ -270,7 +270,7 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
             traffic.historyFrames++;
             traffic.historyBytes += bytes;
             mirror.apply(frame);
-            handlers.history();
+            handlers.history(frame.page);
           },
           // 附加内容（SIGO-193）：屏幕帧随之带 OSC 8 链接区段；图片进镜像，剪贴板交给调用方。
           extra(frame) {

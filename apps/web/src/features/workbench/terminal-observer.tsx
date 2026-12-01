@@ -362,6 +362,7 @@ export function TerminalObserver({
             search={search.search}
             setQuery={search.setQuery}
             step={search.step}
+            retryPage={search.retryPage}
           />
         )}
         {viewportControls}

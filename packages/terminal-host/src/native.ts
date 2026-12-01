@@ -52,6 +52,12 @@ export type TerminalControlState = Extract<TerminalHostMessage, { kind: "control
  */
 export type NativeTerminalEvent =
   | { readonly kind: "frame"; readonly frame: Uint8Array }
+  | {
+      readonly kind: "search-display";
+      readonly revision: number;
+      readonly frames: number;
+      readonly resumeId: number;
+    }
   | { readonly kind: "end"; readonly reason: TerminalEndReason }
   | {
       readonly kind: "control";
@@ -79,6 +85,7 @@ export interface NativeScreenDiffer {
   select?(event: TerminalSelectEvent): unknown;
   /** 回看搜索（SIGO-192），结果经 `readSearchResult` 读。旧模块没有。 */
   search?(query: string, caseSensitive?: boolean): unknown;
+  searchPage?(query: string, caseSensitive: boolean, start: number): unknown;
   /** 打开附加内容（SIGO-193）：链接区段、kitty 图片的放置 / 图片帧、剪贴板帧与 kitty 应答。 */
   enableExtras(): void;
   /** 渲染端的格子像素（SIGO-193，kitty 图片按它换算）。 */
@@ -133,6 +140,7 @@ export interface NativeObservation {
   select?(event: TerminalSelectEvent): unknown;
   /** 回看搜索（SIGO-192），结果经 `readSearchResult` 读。旧模块没有。 */
   search?(query: string, caseSensitive?: boolean): unknown;
+  searchPage?(query: string, caseSensitive: boolean, start: number): unknown;
   /**
    * 渲染端的格子像素（设备像素，SIGO-193）：Host 的 VT 按它换算 kitty 图片，并经 FACTS 告诉 core
    * （core 据此回答程序的像素尺寸查询）。
@@ -146,6 +154,8 @@ export interface NativeObserveOptions {
   readonly paced?: boolean;
   /** 附加内容（SIGO-193）：链接、kitty 图片、剪贴板帧，并把 kitty 应答交给 core。 */
   readonly extras?: boolean;
+  /** 同一原生回调额外通告已出帧的搜索画面代次。 */
+  readonly searchDisplay?: boolean;
 }
 
 /** Host 原生模块的能力：订阅终端（core 客户端 + 原生 VT + 差分）与离线差分器。 */
@@ -169,7 +179,7 @@ interface NativeExports {
     coreId: string,
     address: string,
     onEvent: (event: unknown) => void,
-    options?: { paced?: boolean; extras?: boolean },
+    options?: NativeObserveOptions,
   ): NativeObservation;
   ScreenDiffer: new (cols: number, rows: number) => NativeScreenDiffer;
 }
@@ -205,6 +215,13 @@ function readEvent(event: unknown): NativeTerminalEvent {
   if (typeof event === "object" && event !== null) {
     if ("frame" in event && event.frame instanceof Uint8Array)
       return { kind: "frame", frame: event.frame };
+    if ("searchRevision" in event && event.searchRevision != null) {
+      const revision = readSeq(event.searchRevision);
+      const frames = "searchFrames" in event ? readSeq(event.searchFrames) : undefined;
+      const resumeId = "searchResumeId" in event ? readSeq(event.searchResumeId) : undefined;
+      if (revision !== undefined && frames !== undefined && resumeId !== undefined)
+        return { kind: "search-display", revision, frames, resumeId };
+    }
     if ("written" in event && event.written != null) {
       const seq = readSeq(event.written);
       const at = "at" in event ? event.at : undefined;
@@ -269,6 +286,7 @@ function readNative(exports: unknown): { info: TerminalHostInfo; native: Termina
           options && {
             ...(options.paced !== undefined && { paced: options.paced }),
             ...(options.extras !== undefined && { extras: options.extras }),
+            ...(options.searchDisplay !== undefined && { searchDisplay: options.searchDisplay }),
           },
         ),
       createScreenDiffer: (cols, rows) => new ScreenDiffer(cols, rows),

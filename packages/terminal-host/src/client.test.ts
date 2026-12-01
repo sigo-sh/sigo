@@ -324,6 +324,92 @@ describe("订阅的节拍、暂停与回看历史（SIGO-181）", () => {
     await until(() => history.length === 1);
     expect(history[0]).toMatchObject({ kind: "history", oldest: 0, end: 1, first: 0 });
   });
+
+  it("同网格的搜索回执等到历史和屏幕都应用，再交给渲染端", async () => {
+    const { port1, port2 } = channel();
+    const requests: { id: string; seq: number }[] = [];
+    port2.on("message", (data: (typeof requests)[number]) => requests.push(data));
+    const projections: string[] = [];
+    const subscription = subscribeTerminal(
+      port1,
+      { coreId: "core", address: "t1" },
+      {
+        frame: () => projections.push("screen"),
+        history: () => projections.push("history"),
+        end: () => undefined,
+      },
+    );
+    await until(() => requests.length === 1);
+    const id = requests[0]?.id;
+    port2.postMessage({
+      kind: "search-ready",
+      id,
+      version: 1,
+      paging: true,
+      extensionSha256: "a".repeat(64),
+    });
+    await until(() => subscription.searchAvailable?.() === true);
+    let applied: string[] | undefined;
+    const found = subscription.search("new").then((result) => {
+      applied = [...projections];
+      return result;
+    });
+    await until(() => requests.length === 2);
+    const match = { start: { row: 0, col: 0 }, end: { row: 0, col: 2 }, rectangle: false };
+    port2.postMessage({
+      kind: "matches",
+      id,
+      seq: requests[1]?.seq,
+      total: 1,
+      matches: [match],
+      range: { start: 0, end: 1 },
+      snapshot: crypto.randomUUID(),
+      display: 2,
+    });
+    port2.postMessage({ kind: "search-display", id, revision: 2, frames: 2, resumeId: 0 });
+    port2.postMessage({ kind: "frame", id, frame: historyFrame.slice(0) });
+    await until(() => projections.length === 1);
+    expect(applied).toBeUndefined();
+    port2.postMessage({ kind: "frame", id, frame: sizeFrame.slice(0) });
+    const confirmed = await found;
+    expect(confirmed).toMatchObject({ total: 1, matches: [match] });
+    expect(confirmed?.isCurrent?.()).toBe(true);
+    expect(applied).toEqual(["history", "screen"]);
+
+    const controller = new AbortController();
+    const cancelled = subscription.search("late", undefined, controller.signal);
+    await until(() => requests.length === 3);
+    port2.postMessage({
+      kind: "matches",
+      id,
+      seq: requests[2]?.seq,
+      total: 1,
+      matches: [match],
+      range: { start: 0, end: 1 },
+      snapshot: crypto.randomUUID(),
+      display: 3,
+    });
+    await new Promise((resolve) => port1.once("message", resolve));
+    controller.abort();
+    await expect(cancelled).resolves.toBeNull();
+    port2.postMessage({ kind: "search-display", id, revision: 3, frames: 2, resumeId: 0 });
+    await new Promise((resolve) => port1.once("message", resolve));
+    expect(confirmed?.isCurrent?.()).toBe(false);
+
+    const old = subscription.search("old");
+    await until(() => requests.length === 4);
+    port2.postMessage({
+      kind: "matches",
+      id,
+      seq: requests[3]?.seq,
+      total: 1,
+      matches: [match],
+      range: { start: 0, end: 1 },
+      snapshot: crypto.randomUUID(),
+      display: 2,
+    });
+    await expect(old).resolves.toMatchObject({ status: "stale", matches: [] });
+  });
 });
 
 describe("Host 订阅上的接管与输入", () => {

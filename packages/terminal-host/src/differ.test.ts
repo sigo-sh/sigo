@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { decodeHostFrame, type HistoryFrame, type ScreenFrame } from "./frame.ts";
-import { readSearchResult, readSelectResult } from "./gesture.ts";
+import { readSearchPage, readSearchResult, readSelectResult } from "./gesture.ts";
 import { ScreenMirror } from "./mirror.ts";
 import { loadTerminalHost } from "./native.ts";
 
@@ -152,9 +152,72 @@ describe.runIf(required)("原生差分器 → 镜像", () => {
     const broad = readSearchResult(screen.native.search?.("needle"));
     expect(broad.total).toBe(1004);
     expect(broad.matches).toHaveLength(1000);
+    const older = readSearchPage(screen.native.searchPage?.("needle", false, 1000));
+    if (!older || older === "pending") throw new Error("缺少原生搜索页");
+    expect(older.total).toBe(1004);
+    expect(older.matches.map(({ start }) => screen.mirror.rowOfSequence(start.row))).toEqual([
+      3, 2, 1, 0,
+    ]);
     const exact = readSearchResult(screen.native.search?.("needle", true));
     expect(exact.total).toBe(1);
     expect(exact.matches.map(({ start }) => screen.mirror.rowOfSequence(start.row))).toEqual([0]);
+
+    readSearchResult(screen.native.search?.("needle"));
+    screen.write("\x1b[3J");
+    screen.flush();
+    const retained = readSearchPage(screen.native.searchPage?.("needle", false, 0));
+    if (!retained || retained === "pending") throw new Error("缺少原生搜索页");
+    expect(retained.revision).not.toBe(older.revision);
+    expect(retained.total).toBe(3);
+  });
+
+  it("跨原生历史分块按实际位置从新到旧分页", () => {
+    const screen = differ(143, 39);
+    screen.write("\x1b[2J\x1b[HKEYS[]");
+    screen.flush();
+    screen.write(
+      Array.from(
+        { length: 1004 },
+        (_, index) => `${String(index).padStart(4, "0")} NEEDLE-PAGE\r\n`,
+      ).join(""),
+    );
+    screen.flush();
+
+    const first = readSearchPage(screen.native.searchPage?.("needle-page", false, 0));
+    const older = readSearchPage(screen.native.searchPage?.("needle-page", false, 1000));
+    if (!first || first === "pending" || !older || older === "pending")
+      throw new Error("缺少原生搜索页");
+
+    expect(first.total).toBe(1004);
+    expect(first.matches).toHaveLength(1000);
+    expect(older.total).toBe(1004);
+    expect(older.matches).toHaveLength(4);
+    expect(older.revision).toBe(first.revision);
+    expect(
+      [...first.matches, ...older.matches].map(({ start }) =>
+        screen.mirror.rowOfSequence(start.row),
+      ),
+    ).toEqual(Array.from({ length: 1004 }, (_, index) => 1003 - index));
+  });
+
+  it("原生搜索的同格重叠字素各占一个匹配位置", () => {
+    const screen = differ(20, 4);
+    screen.write("e\u0301\u0301 e\u0301\u0301");
+    screen.flush();
+
+    const first = readSearchPage(screen.native.searchPage?.("\u0301", true, 0));
+    const remaining = readSearchPage(screen.native.searchPage?.("\u0301", true, 1));
+    if (!first || first === "pending" || !remaining || remaining === "pending")
+      throw new Error("缺少原生搜索页");
+
+    expect(first.total).toBe(4);
+    expect(first.matches.map(({ start, end }) => [start.col, end.col])).toEqual([
+      [2, 2],
+      [2, 2],
+      [0, 0],
+      [0, 0],
+    ]);
+    expect(remaining.matches).toEqual(first.matches.slice(1));
   });
 
   it("精确搜索保留尾空格、宽字符及跨软换行的匹配", () => {

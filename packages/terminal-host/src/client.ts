@@ -27,6 +27,7 @@ export {
   type TerminalMouseEvent,
   type TerminalSelectEvent,
   type TerminalSearchOptions,
+  type TerminalSearchPage,
   type TerminalSearchRange,
 } from "./contract.ts";
 export type { ExtraFrame, ImagePlacement } from "./frame.ts";
@@ -191,7 +192,13 @@ export type TerminalSelectResult = Omit<
 export type TerminalSearchResult = Omit<
   Extract<TerminalHostMessage, { kind: "matches" }>,
   "kind" | "id" | "seq"
->;
+> & {
+  /** 分页回执必须在这条订阅的同一画面仍有效时才使用。 */
+  readonly isCurrent?: () => boolean;
+};
+
+type SearchDisplay = Extract<TerminalHostMessage, { kind: "search-display" }>;
+const STALE_SEARCH: TerminalSearchResult = { status: "stale", total: 0, matches: [] };
 
 function copyInput(bytes: Uint8Array): ArrayBuffer {
   const buffer = new ArrayBuffer(bytes.byteLength);
@@ -220,16 +227,52 @@ export function subscribeTerminal(
   let guardedPasteReady = false;
   let legacyEditReady = false;
   let searchReady = false;
+  let searchPaging = false;
+  let appliedFrames = 0;
+  let displayRevision: number | undefined;
+  let displayChanged = false;
+  let displayWaiting: SearchDisplay | undefined;
+  let displayResumeId: number | null = 0;
   /** 选区与搜索的请求序号与等结果的回调（SIGO-192）；订阅结束时全部以 null 兑现。 */
   let query = 0;
   // 两类只读查询分开收结果：回调按消息类型收窄，不用把联合类型断言成调用方要的那一种。
   const selections = new Map<number, (result: TerminalSelectResult | null) => void>();
   const matches = new Map<number, (result: TerminalSearchResult | null) => void>();
+  const waitingForDisplay = new Map<number, TerminalSearchResult>();
   const settleQueries = () => {
     for (const resolve of selections.values()) resolve(null);
     for (const resolve of matches.values()) resolve(null);
     selections.clear();
     matches.clear();
+    waitingForDisplay.clear();
+  };
+  const deliverSearch = (seq: number, result: TerminalSearchResult) => {
+    const finish = matches.get(seq);
+    if (!finish) return;
+    const revision = result.display;
+    if (revision === undefined) return finish(result);
+    if (
+      paused ||
+      (displayRevision !== undefined &&
+        (revision < displayRevision || (revision === displayRevision && displayChanged)))
+    )
+      return finish(STALE_SEARCH);
+    if (revision === displayRevision) {
+      const isCurrent = () =>
+        open && searchPaging && !paused && !displayChanged && revision === displayRevision;
+      return finish({ ...result, isCurrent });
+    }
+    waitingForDisplay.set(seq, result);
+  };
+  const applyDisplay = () => {
+    const marker = displayWaiting;
+    if (!marker || marker.frames > appliedFrames) return;
+    displayWaiting = undefined;
+    if (marker.frames !== appliedFrames || marker.resumeId !== displayResumeId || paused) return;
+    if (displayRevision !== undefined && marker.revision <= displayRevision) return;
+    displayRevision = marker.revision;
+    displayChanged = false;
+    for (const [seq, result] of waitingForDisplay) deliverSearch(seq, result);
   };
   const request = (message: TerminalHostRequest) => port.postMessage(message);
   const finish = (reason: TerminalSubscriptionEnd) => {
@@ -261,7 +304,14 @@ export function subscribeTerminal(
         return;
       case "search-ready":
         searchReady = true;
+        searchPaging = data.paging === true && !!handlers.history;
         return handlers.searchReady?.();
+      case "search-display":
+        if (searchPaging && data.resumeId === displayResumeId && !paused) {
+          displayWaiting = data;
+          applyDisplay();
+        }
+        return;
       case "end":
         return finish(data.reason);
       case "control":
@@ -281,9 +331,7 @@ export function subscribeTerminal(
       }
       case "matches": {
         const { kind: _kind, id: _id, seq: answered, ...result } = data;
-        const resolve = matches.get(answered);
-        matches.delete(answered);
-        return resolve?.(result);
+        return deliverSearch(answered, result);
       }
       case "frame":
         break;
@@ -299,10 +347,17 @@ export function subscribeTerminal(
     }
     scheduleReady();
     const bytes = data.frame.byteLength;
-    if (frame.kind === "history") handlers.history?.(frame, bytes);
-    else if (frame.kind === "placements" || frame.kind === "image" || frame.kind === "clipboard")
+    if (frame.kind === "history") {
+      if (!frame.page) displayChanged = true;
+      handlers.history?.(frame, bytes);
+    } else if (frame.kind === "placements" || frame.kind === "image" || frame.kind === "clipboard")
       handlers.extra?.(frame);
-    else handlers.frame(frame, bytes, data.frame);
+    else {
+      displayChanged = true;
+      handlers.frame(frame, bytes, data.frame);
+    }
+    appliedFrames++;
+    applyDisplay();
   };
   port.addEventListener("message", listener);
   port.start();
@@ -311,7 +366,7 @@ export function subscribeTerminal(
     id,
     ...terminal,
     ...(schedule && { paced: true }),
-    ...(handlers.history && { history: true }),
+    ...(handlers.history && { history: true, searchPaging: true }),
     ...(handlers.extra && { extras: true }),
   });
   const stop = () => {
@@ -349,12 +404,16 @@ export function subscribeTerminal(
     pause() {
       if (!open || paused) return;
       paused = true;
+      for (const [seq, result] of waitingForDisplay) deliverSearch(seq, result);
       control({ kind: "pause", id });
     },
     resume() {
       if (!open || !paused) return;
       paused = false;
       const next = resumeId === TERMINAL_RESUME_ID_MAX ? null : ++resumeId;
+      displayResumeId = next;
+      displayWaiting = undefined;
+      displayChanged = true;
       handlers.modeSnapshotExpected?.(next);
       control({ kind: "resume", id, ...(next !== null && { resumeId: next }) });
     },
@@ -409,6 +468,9 @@ export function subscribeTerminal(
         return Promise.resolve(null);
       if (!searchReady)
         return Promise.resolve({ status: "unavailable" as const, total: 0, matches: [] });
+      const page = searchPaging && text ? (options?.page ?? { index: 0 }) : undefined;
+      if (options?.page && !page)
+        return Promise.resolve({ status: "unavailable" as const, total: 0, matches: [] });
       const current = query;
       query = (query + 1) >>> 0;
       return new Promise<TerminalSearchResult | null>((resolve) => {
@@ -418,6 +480,22 @@ export function subscribeTerminal(
           clearTimeout(timer);
           signal?.removeEventListener("abort", abort);
           matches.delete(current);
+          waitingForDisplay.delete(current);
+          const continuation = page?.snapshot !== undefined;
+          if (
+            result &&
+            !result.status &&
+            ((continuation && result.snapshot !== page.snapshot) ||
+              (result.snapshot !== undefined &&
+                (!page ||
+                  !result.range ||
+                  result.range.start > page.index ||
+                  (result.total > 0 && page.index >= result.range.end))) ||
+              (!result.snapshot && (result.range?.start ?? 0) !== 0))
+          ) {
+            resolve(null);
+            return;
+          }
           resolve(result);
         };
         signal?.addEventListener("abort", abort, { once: true });
@@ -429,6 +507,7 @@ export function subscribeTerminal(
             seq: current,
             query: text,
             ...(options?.caseSensitive !== undefined && { caseSensitive: options.caseSensitive }),
+            ...(page && { page }),
           });
         } catch {
           finishSearch(null);

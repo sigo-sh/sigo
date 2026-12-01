@@ -3,7 +3,7 @@
 # Web · 终端搜索（TerminalSearch）
 
 - 源码：[TerminalSearch.dc.html](../TerminalSearch.dc.html)
-- 源码哈希：`sha256:154a2054ce74c88e`
+- 源码哈希：`sha256:8400a6776c821d79`
 - 页面标题：Web · 终端搜索
 - 分组：Desktop / Web
 - 预览尺寸：720 × 360
@@ -16,7 +16,7 @@
 | 属性 | 类型 | 取值 | 默认 |
 | --- | --- | --- | --- |
 | `theme` | 枚举 | dark / light | "dark" |
-| `state` | 枚举 | empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | "matches" |
+| `state` | 枚举 | empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / largeResults / pageLoading / pageError / waitingForScreen / refreshed / refreshError / returned | "matches" |
 
 manifest 记录（`docs/design/manifest.json`）：
 
@@ -24,6 +24,9 @@ manifest 记录（`docs/design/manifest.json`）：
 | --- | --- | --- | --- |
 | state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | web | partial | 1 |
 | state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | desktop | partial | 1 |
+| state=largeResults / pageLoading / pageError | web | partial | 1 |
+| state=waitingForScreen / refreshed / refreshError | web | partial | 1 |
+| state=largeResults / pageLoading / pageError / waitingForScreen / refreshed / refreshError | desktop | partial | 1 |
 
 状态截图（`docs/design/export/TerminalSearch/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 
@@ -47,6 +50,18 @@ manifest 记录（`docs/design/manifest.json`）：
 | state=truncated | light | `TerminalSearch/state-truncated.light.png` |
 | state=returned | dark | `TerminalSearch/state-returned.dark.png` |
 | state=returned | light | `TerminalSearch/state-returned.light.png` |
+| state=largeResults | dark | `TerminalSearch/state-largeResults.dark.png` |
+| state=largeResults | light | `TerminalSearch/state-largeResults.light.png` |
+| state=pageLoading | dark | `TerminalSearch/state-pageLoading.dark.png` |
+| state=pageLoading | light | `TerminalSearch/state-pageLoading.light.png` |
+| state=pageError | dark | `TerminalSearch/state-pageError.dark.png` |
+| state=pageError | light | `TerminalSearch/state-pageError.light.png` |
+| state=waitingForScreen | dark | `TerminalSearch/state-waitingForScreen.dark.png` |
+| state=waitingForScreen | light | `TerminalSearch/state-waitingForScreen.light.png` |
+| state=refreshed | dark | `TerminalSearch/state-refreshed.dark.png` |
+| state=refreshed | light | `TerminalSearch/state-refreshed.light.png` |
+| state=refreshError | dark | `TerminalSearch/state-refreshError.dark.png` |
+| state=refreshError | light | `TerminalSearch/state-refreshError.light.png` |
 
 ## 共享组件
 
@@ -69,6 +84,8 @@ manifest 记录（`docs/design/manifest.json`）：
       - button type=“button” “下一个匹配”
       - button type=“button” “关闭搜索”
       - p role=“status” “{{status}}”
+      - 若 `{{retry}}`
+        - button type=“button” “{{retryLabel}}”
   - div role=“region” aria-label=“终端画面”
     - 若 `{{highlighted}}`
       - 若 `{{showAllCases}}`
@@ -115,4 +132,12 @@ manifest 记录（`docs/design/manifest.json`）：
 - “搜索失败，请重试。”
 - “当前终端暂不支持搜索。”
 - “第 1 项，可遍历 1000 项，共 1004 项，结果已截断。”
+- “第 1 项，共 1004 项，当前页已加载 1000 项。”
+- “正在加载第 1001 项…当前第 1000 项，共 1004 项。”
+- “第 1001 项加载失败。当前第 1000 项，共 1004 项。”
+- “正在等待终端画面更新…”
+- “终端输出已变化，已从第 1 项重新开始。第 1 项，共 2 项”
+- “终端画面仍在变化，请重试搜索。”
 - “ERROR”
+- “重试加载匹配”
+- “重试搜索”

@@ -261,7 +261,7 @@ class View implements TerminalView {
     return { width, height };
   }
 
-  refresh(): void {
+  refresh({ search = true }: { readonly search?: boolean } = {}): void {
     this.#assertOpen();
     const modePending = this.pasteModePending;
     if (modePending !== (this.#lastHistoryScrollBlock === "mode-sync"))
@@ -282,7 +282,7 @@ class View implements TerminalView {
       this.#lastHistoryScrollBlock = block;
       if (previousOffset === this.#scroll.offset) this.#events.emit("scroll", this.getScroll());
     }
-    if (this.#search.active) this.#search.scheduleRefresh();
+    if (search && this.#search.active) this.#search.scheduleRefresh();
     this.#reader.invalidate();
     if (this.#loop.visible) {
       // 渲染器收到同一份差分帧后自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
@@ -304,6 +304,7 @@ class View implements TerminalView {
     this.#scroll.setOffset(this.#scroll.offset);
     this.#syncRenderer();
     this.#reader.reset();
+    this.#search.scheduleRefresh();
     this.#loop.request();
   }
 
@@ -419,6 +420,11 @@ class View implements TerminalView {
   searchStep(direction: 1 | -1): TerminalSearchState {
     this.#assertOpen();
     return this.#search.step(direction);
+  }
+
+  retrySearchPage(): void {
+    this.#assertOpen();
+    this.#search.retryPage();
   }
 
   clearSearch(): void {

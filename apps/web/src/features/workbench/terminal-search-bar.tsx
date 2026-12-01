@@ -17,17 +17,30 @@ interface SearchBarProps {
   readonly search: (query: string) => void;
   readonly setQuery: (query: string) => void;
   readonly step: (direction: 1 | -1) => void;
+  readonly retryPage: () => void;
 }
 
 function statusText(available: boolean, result?: TerminalSearchState): string {
   if (!available || result?.status === "unavailable") return "当前终端暂不支持搜索。";
   if (!result || result.status === "idle") return "搜索当前终端的屏幕与已加载历史";
+  if (result.waitingForScreen) return "正在等待终端画面更新…";
   if (result.status === "loading") return "正在搜索…";
   if (result.status === "error") return "搜索失败，请重试。";
-  if (result.total === 0) return "没有匹配";
+  if (result.status === "refresh-error") return "终端画面仍在变化，请重试搜索。";
+  if (result.total === 0) return result.refreshed ? "终端输出已变化。没有匹配" : "没有匹配";
   const { range, index, total } = result;
-  const current = index === null ? "" : `第 ${index + 1} 项，`;
+  const reset = result.refreshed ? "终端输出已变化，已从第 1 项重新开始。" : "";
+  const current = index === null ? reset : `${reset}第 ${index + 1} 项，`;
   const returned = range.end - range.start;
+  if (result.targetIndex !== undefined && index !== null) {
+    const position = `当前第 ${index + 1} 项，共 ${total} 项。`;
+    if (result.status === "page-loading")
+      return `正在加载第 ${result.targetIndex + 1} 项…${position}`;
+    if (result.status === "page-error")
+      return `第 ${result.targetIndex + 1} 项加载失败。${position}`;
+  }
+  if (result.paged && returned < total)
+    return `${current}共 ${total} 项，当前页已加载 ${returned} 项。`;
   return returned < total
     ? `${current}可遍历 ${returned} 项，共 ${total} 项，结果已截断。`
     : `${current}共 ${total} 项`;
@@ -44,11 +57,14 @@ export function TerminalSearchBar({
   search,
   setQuery,
   step,
+  retryPage,
 }: SearchBarProps) {
   const input = useRef<HTMLInputElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const composing = useRef(false);
   const statusId = useId();
+  const pageFailed = result?.status === "page-error";
+  const searchFailed = result?.status === "error" || result?.status === "refresh-error";
   useLayoutEffect(() => {
     const target = input.current?.readOnly ? closeButton.current : input.current;
     target?.focus({ preventScroll: true });
@@ -64,7 +80,11 @@ export function TerminalSearchBar({
     const enter = fromQuery && !event.metaKey && event.key === "Enter";
     const macFind = isApple && event.metaKey && event.key.toLowerCase() === "g";
     if (!enter && !macFind) return;
-    if (enter && !canStep && result?.status === "error" && consumeFocusKey(event.nativeEvent)) {
+    if (enter && !event.shiftKey && available && pageFailed) {
+      if (consumeFocusKey(event.nativeEvent)) retryPage();
+      return;
+    }
+    if (enter && available && searchFailed && consumeFocusKey(event.nativeEvent)) {
       search(query);
       return;
     }
@@ -159,6 +179,21 @@ export function TerminalSearchBar({
       <p id={statusId} role="status" aria-live="polite" className="text-label text-fg-muted">
         {statusText(available, result)}
       </p>
+      {available && (pageFailed || searchFailed) && (
+        <div>
+          <Button
+            type="button"
+            size="small"
+            onClick={() => {
+              input.current?.focus({ preventScroll: true });
+              if (pageFailed) retryPage();
+              else search(query);
+            }}
+          >
+            {pageFailed ? "重试加载匹配" : "重试搜索"}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

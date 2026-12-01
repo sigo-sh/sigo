@@ -36,6 +36,9 @@ body{margin:0}
         <button type="button" data-focused="{{unavailable}}">关闭搜索</button>
       </div>
       <p id="search-status" role="status" aria-live="polite" class="search-status">{{status}}</p>
+      <sc-if value="{{retry}}" hint-placeholder-val="{{ true }}">
+        <div class="search-controls"><button type="button">{{retryLabel}}</button></div>
+      </sc-if>
     </section>
   </sc-if>
   <div role="region" aria-label="终端画面" tabindex="0" data-focused="{{returned}}" class="search-terminal">
@@ -56,7 +59,7 @@ body{margin:0}
   </div>
 </section>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["empty","loading","matches","caseSensitive","noMatch","error","unavailable","truncated","returned"],"default":"matches"},"$preview":{"width":720,"height":360}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["empty","loading","matches","caseSensitive","noMatch","error","unavailable","truncated","largeResults","pageLoading","pageError","waitingForScreen","refreshed","refreshError","returned"],"default":"matches"},"$preview":{"width":720,"height":360}}'>
 class Component extends DCLogic {
   render() {
     const state = this.props.state || 'matches';
@@ -68,9 +71,15 @@ class Component extends DCLogic {
       noMatch: '没有匹配',
       error: '搜索失败，请重试。',
       unavailable: '当前终端暂不支持搜索。',
-      truncated: '第 1 项，可遍历 1000 项，共 1004 项，结果已截断。'
+      truncated: '第 1 项，可遍历 1000 项，共 1004 项，结果已截断。',
+      largeResults: '第 1 项，共 1004 项，当前页已加载 1000 项。',
+      pageLoading: '正在加载第 1001 项…当前第 1000 项，共 1004 项。',
+      pageError: '第 1001 项加载失败。当前第 1000 项，共 1004 项。',
+      waitingForScreen: '正在等待终端画面更新…',
+      refreshed: '终端输出已变化，已从第 1 项重新开始。第 1 项，共 2 项',
+      refreshError: '终端画面仍在变化，请重试搜索。'
     };
-    const highlighted = ['matches', 'caseSensitive', 'truncated'].includes(state);
+    const highlighted = ['matches', 'caseSensitive', 'truncated', 'largeResults', 'pageLoading', 'pageError', 'refreshed'].includes(state);
     return {
       themeClass: this.props.theme === 'light' ? 'sd-light' : 'sd-dark',
       open: state !== 'returned',
@@ -80,7 +89,9 @@ class Component extends DCLogic {
       unavailable: state === 'unavailable',
       inputFocused: state !== 'unavailable',
       query: state === 'noMatch' ? 'missing' : state === 'empty' ? '' : 'ERROR',
-      navigationDisabled: !highlighted,
+      navigationDisabled: !highlighted || state === 'pageLoading',
+      retry: ['pageError', 'error', 'refreshError'].includes(state),
+      retryLabel: state === 'pageError' ? '重试加载匹配' : '重试搜索',
       highlighted,
       plain: !highlighted,
       status: statuses[state] || ''

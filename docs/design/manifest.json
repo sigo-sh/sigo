@@ -1797,6 +1797,63 @@
       ]
     },
     {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "largeResults|pageLoading|pageError"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#浏览器在 1004 个匹配中跨页并首尾循环",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "新增分页与画面刷新状态的画板 PNG 待导出。",
+          "why": "先用工作台实际截图和行为测试留证，画布截图尚不可用。",
+          "ticket": "SIGO-242"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "waitingForScreen|refreshed|refreshError"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#真实终端的同步改写与持续输出不会把旧页用到新画面",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "新增分页与画面刷新状态的画板 PNG 待导出。",
+          "why": "先用工作台实际截图和行为测试留证，画布截图尚不可用。",
+          "ticket": "SIGO-242"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "largeResults|pageLoading|pageError|waitingForScreen|refreshed|refreshError"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#桌面原生搜索快捷键只打开一次且恢复终端焦点 @desktop",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "新增分页与画面刷新状态的画板 PNG 待导出。",
+          "why": "先用工作台实际截图和行为测试留证，画布截图尚不可用。",
+          "ticket": "SIGO-242"
+        }
+      ]
+    },
+    {
       "board": "DeskKeyboardSettings",
       "state": {
         "platform": "desktop",

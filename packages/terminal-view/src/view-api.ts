@@ -148,12 +148,20 @@ export interface TerminalSelectOutcome {
   readonly text?: string | undefined;
 }
 
-/** 回看搜索的结果：总数与最新的若干个匹配（最新在前）。 */
+/** 回看搜索的结果：总数与当前页（最新在前）。 */
 export interface TerminalSearchOutcome {
   readonly total: number;
   readonly matches: readonly TerminalRange[];
   readonly range?: { readonly start: number; readonly end: number } | undefined;
-  readonly status?: "unavailable" | "error" | undefined;
+  readonly snapshot?: string | undefined;
+  readonly status?: "unavailable" | "error" | "stale" | "pending" | undefined;
+  /** 同一订阅和画面已确认；应用结果前再次核对。旧 Host 不提供。 */
+  readonly isCurrent?: () => boolean;
+}
+
+export interface TerminalViewSearchPage {
+  readonly index: number;
+  readonly snapshot: string;
 }
 
 export interface TerminalViewSearchOptions {
@@ -170,6 +178,7 @@ export interface TerminalViewHost {
     query: string,
     options?: TerminalViewSearchOptions,
     signal?: AbortSignal,
+    page?: TerminalViewSearchPage,
   ): Promise<TerminalSearchOutcome | null>;
   searchAvailable?(): boolean;
 }
@@ -179,9 +188,21 @@ export interface TerminalSearchState {
   readonly query: string;
   readonly total: number;
   readonly index: number | null;
-  readonly status: "idle" | "loading" | "ready" | "unavailable" | "error";
-  /** 当前快照内可遍历的半开范围。总数来自 Host，范围可能只覆盖其中一部分。 */
+  readonly status:
+    | "idle"
+    | "loading"
+    | "ready"
+    | "unavailable"
+    | "error"
+    | "page-loading"
+    | "page-error"
+    | "refresh-error";
+  /** 当前页的半开范围。旧 Host 只返回一页。 */
   readonly range: { readonly start: number; readonly end: number };
+  readonly paged?: true;
+  readonly targetIndex?: number | undefined;
+  readonly waitingForScreen?: true | undefined;
+  readonly refreshed?: true | undefined;
 }
 
 export interface TerminalViewOptions {
@@ -237,7 +258,7 @@ export interface TerminalView {
   /** 当前格子尺寸（CSS 像素），随字体与字号变化。 */
   readonly cellSize: { readonly width: number; readonly height: number };
   /** 屏幕镜像内容变了：输入框与交互图层跟上，排一次重画（下一帧）。 */
-  refresh(): void;
+  refresh(options?: { readonly search?: boolean }): void;
   resize(cols: number, rows: number): void;
   readonly pasteBlocked: TerminalPasteBlock | undefined;
   readonly pasteModePending: boolean;
@@ -288,6 +309,7 @@ export interface TerminalView {
   updateSearchAvailability(): void;
   /** 换到下一个（`1`，更旧）或上一个（`-1`，更新）匹配并滚到可见，首尾循环。 */
   searchStep(direction: 1 | -1): TerminalSearchState;
+  retrySearchPage(): void;
   /** 结束搜索：撤掉高亮。 */
   clearSearch(): void;
   on<K extends keyof TerminalViewEvents>(

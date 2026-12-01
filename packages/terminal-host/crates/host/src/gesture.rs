@@ -45,14 +45,16 @@ pub struct SelectResult {
     pub text: Option<String>,
 }
 
-/// 搜索结果：总数与最新的若干个匹配（最新在前）。
+/// 搜索结果：总数与一页匹配（最新在前）。
 #[napi(object)]
 pub struct SearchMatches {
     pub total: u32,
     pub matches: Vec<HostSelection>,
+    pub revision: Option<u32>,
+    pub pending: Option<bool>,
 }
 
-/// 一次搜索最多回的匹配数（端口上一条消息的大小有界；更早的匹配在总数里体现）。
+/// 每页最多返回的匹配数，让端口上一条消息的大小有界。
 pub const MAX_SEARCH_MATCHES: usize = 1000;
 
 fn input(event: &SelectEvent) -> Option<SelectInput> {
@@ -105,10 +107,12 @@ fn outcome(value: Option<SelectOutcome>) -> SelectResult {
     }
 }
 
-fn matches(value: SeqSearch) -> SearchMatches {
+fn matches(value: SeqSearch, revision: Option<u32>) -> SearchMatches {
     SearchMatches {
         total: u32::try_from(value.total).unwrap_or(u32::MAX),
         matches: value.matches.into_iter().map(selection).collect(),
+        revision,
+        pending: None,
     }
 }
 
@@ -129,7 +133,20 @@ impl ScreenDiffer {
     ) -> Option<SearchMatches> {
         self.inner
             .search(&needle, case_sensitive.unwrap_or(false), MAX_SEARCH_MATCHES)
-            .map(matches)
+            .map(|value| matches(value, None))
+    }
+
+    #[napi]
+    pub fn search_page(
+        &mut self,
+        needle: String,
+        case_sensitive: bool,
+        start: u32,
+    ) -> Option<SearchMatches> {
+        let revision = self.inner.search_revision();
+        self.inner
+            .search_page(&needle, case_sensitive, start as usize, MAX_SEARCH_MATCHES)
+            .map(|value| matches(value, Some(revision)))
     }
 }
 
@@ -146,6 +163,28 @@ impl Observation {
     pub fn search(&self, needle: String, case_sensitive: Option<bool>) -> Option<SearchMatches> {
         core::lock(&self.session)
             .search(&needle, case_sensitive.unwrap_or(false), MAX_SEARCH_MATCHES)
-            .map(matches)
+            .map(|value| matches(value, None))
+    }
+
+    #[napi]
+    pub fn search_page(
+        &self,
+        needle: String,
+        case_sensitive: bool,
+        start: u32,
+    ) -> Option<SearchMatches> {
+        core::lock(&self.session)
+            .search_page(&needle, case_sensitive, start as usize, MAX_SEARCH_MATCHES)
+            .map(|page| match page {
+                crate::session::SearchPage::Ready(revision, value) => {
+                    matches(value, Some(revision))
+                }
+                crate::session::SearchPage::Pending => SearchMatches {
+                    total: 0,
+                    matches: Vec::new(),
+                    revision: None,
+                    pending: Some(true),
+                },
+            })
     }
 }

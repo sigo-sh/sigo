@@ -31,12 +31,21 @@ export function terminalViewHost(
       };
     },
     searchAvailable: () => subscription.searchAvailable?.() ?? false,
-    async search(query, options, signal) {
-      const outcome = await subscription.search(query, options, signal);
+    async search(query, options, signal, page) {
+      const outcome = await subscription.search(
+        query,
+        page ? { ...options, page } : options,
+        signal,
+      );
       if (!outcome) return null;
+      if (outcome.isCurrent?.() === false) return { status: "stale", total: 0, matches: [] };
+      const matches = outcome.matches.map((match) => toView(mirror, match));
+      const rows = mirror.getScrollbackLength() + mirror.getDimensions().rows;
+      if (outcome.snapshot && matches.some(({ start, end }) => start.row < 0 || end.row >= rows))
+        return { status: "stale", total: 0, matches: [] };
       return {
         ...outcome,
-        matches: outcome.matches.map((match) => toView(mirror, match)),
+        matches,
       };
     },
   };

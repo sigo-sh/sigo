@@ -20,6 +20,7 @@ export interface TerminalHostInfo {
   readonly version: string;
   readonly legacyEditing?: boolean | undefined;
   readonly searchExtensionSha256?: string | undefined;
+  readonly searchPaging?: true | undefined;
   readonly ghostty: {
     readonly version: string;
     readonly commit: string;
@@ -31,6 +32,7 @@ export interface TerminalHostInfo {
 export const terminalHostInfoSchema: z.ZodType<TerminalHostInfo> = z.object({
   version: z.string().min(1),
   legacyEditing: z.boolean().optional(),
+  searchPaging: z.literal(true).optional(),
   searchExtensionSha256: z
     .string()
     .regex(/^[0-9a-f]{64}$/)
@@ -182,7 +184,7 @@ export interface TerminalHostSelection {
   readonly rectangle: boolean;
 }
 
-/** 回看搜索一次最多回的匹配数（与 Host 一致；更早的匹配只体现在总数里）。 */
+/** 回看搜索每页最多回的匹配数（与 Host 一致）。 */
 export const MAX_TERMINAL_SEARCH_MATCHES = 1000;
 /** 搜索关键词的上限（UTF-16 码元）。 */
 export const MAX_TERMINAL_SEARCH_QUERY = 1024;
@@ -192,6 +194,13 @@ export const TERMINAL_HOST_SEARCH_PROTOCOL = 1 as const;
 export interface TerminalSearchOptions {
   /** 省略时 ASCII 不区分大小写，其余字节原样匹配。 */
   readonly caseSensitive?: boolean | undefined;
+  readonly page?: TerminalSearchPage | undefined;
+}
+
+/** 当前订阅的匹配编号；后续页必须携带首次查询回执里的快照。 */
+export interface TerminalSearchPage {
+  readonly index: number;
+  readonly snapshot?: string | undefined;
 }
 
 /** 在该次匹配快照中的半开范围，按最新到最旧、从零编号。 */
@@ -203,9 +212,17 @@ export interface TerminalSearchRange {
 export const terminalSearchFields: {
   query: z.ZodString;
   caseSensitive: z.ZodOptional<z.ZodBoolean>;
+  page: z.ZodOptional<z.ZodType<TerminalSearchPage>>;
 } = {
   query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
   caseSensitive: z.boolean().optional(),
+  page: z
+    .object({
+      index: z.int().min(0).max(0xffff_ffff),
+      snapshot: z.uuid().optional(),
+    })
+    .refine(({ index, snapshot }) => index === 0 || snapshot !== undefined)
+    .optional(),
 };
 
 const sequenceRow: z.ZodNumber = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -231,6 +248,13 @@ export const terminalHostSelectionSchema: z.ZodType<TerminalHostSelection> = z.o
   end: hostPoint,
   rectangle: z.boolean(),
 });
+
+export const terminalSearchMatchSchema: z.ZodType<TerminalHostSelection> =
+  terminalHostSelectionSchema.refine(
+    ({ start, end }) => start.row < end.row || (start.row === end.row && start.col <= end.col),
+  );
+
+const searchRevision: z.ZodNumber = z.int().min(0).max(0xffff_ffff);
 
 /** 一次按键最多带的文字（字符，按 UTF-16 计两倍）：按键只产生一两个字素，长文本走 `input`。 */
 const MAX_KEY_TEXT = 32;
@@ -290,6 +314,7 @@ export type TerminalHostRequest =
       readonly paced?: boolean | undefined;
       readonly history?: boolean | undefined;
       readonly extras?: boolean | undefined;
+      readonly searchPaging?: boolean | undefined;
     }
   | { readonly kind: "unsubscribe"; readonly id: string }
   | { readonly kind: "ready"; readonly id: string }
@@ -370,6 +395,7 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
       paced: z.boolean().optional(),
       history: z.boolean().optional(),
       extras: z.boolean().optional(),
+      searchPaging: z.boolean().optional(),
     }),
     z.object({ kind: z.literal("unsubscribe"), id: subscriptionId }),
     z.object({ kind: z.literal("ready"), id: subscriptionId }),
@@ -455,6 +481,15 @@ export type TerminalHostMessage =
       readonly id: string;
       readonly version: typeof TERMINAL_HOST_SEARCH_PROTOCOL;
       readonly extensionSha256: string;
+      /** 旧端口忽略这个字段，仍能使用基础只读搜索。 */
+      readonly paging?: true | undefined;
+    }
+  | {
+      readonly kind: "search-display";
+      readonly id: string;
+      readonly revision: number;
+      readonly frames: number;
+      readonly resumeId: number;
     }
   | { readonly kind: "frame"; readonly id: string; readonly frame: ArrayBuffer }
   | {
@@ -483,7 +518,7 @@ export type TerminalHostMessage =
       readonly clicks: number;
       readonly text?: string | undefined;
     }
-  /** 回看搜索的结果（SIGO-192）：总数与最新的若干个匹配（最新在前）。 */
+  /** 回看搜索的结果：总数与当前页（最新在前）。 */
   | {
       readonly kind: "matches";
       readonly id: string;
@@ -492,7 +527,9 @@ export type TerminalHostMessage =
       readonly matches: readonly TerminalHostSelection[];
       /** 旧 v2 Host 省略此字段，隐含从零开始返回。 */
       readonly range?: TerminalSearchRange | undefined;
-      readonly status?: "unavailable" | "error" | undefined;
+      readonly snapshot?: string | undefined;
+      readonly display?: number | undefined;
+      readonly status?: "unavailable" | "error" | "stale" | "pending" | undefined;
     };
 
 export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discriminatedUnion(
@@ -505,6 +542,14 @@ export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discr
       id: subscriptionId,
       version: z.literal(TERMINAL_HOST_SEARCH_PROTOCOL),
       extensionSha256: z.string().regex(/^[0-9a-f]{64}$/),
+      paging: z.literal(true).optional(),
+    }),
+    z.object({
+      kind: z.literal("search-display"),
+      id: subscriptionId,
+      revision: searchRevision,
+      frames: z.int().nonnegative(),
+      resumeId: z.int().min(0).max(TERMINAL_RESUME_ID_MAX),
     }),
     z.object({ kind: z.literal("frame"), id: subscriptionId, frame: z.instanceof(ArrayBuffer) }),
     z.object({ kind: z.literal("end"), id: subscriptionId, reason: terminalEndReasonSchema }),
@@ -536,17 +581,19 @@ export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discr
         id: subscriptionId,
         seq: inputSeq,
         total: z.number().int().nonnegative(),
-        matches: z.array(terminalHostSelectionSchema).max(MAX_TERMINAL_SEARCH_MATCHES),
+        matches: z.array(terminalSearchMatchSchema).max(MAX_TERMINAL_SEARCH_MATCHES),
         range: z.object({ start: z.int().nonnegative(), end: z.int().nonnegative() }).optional(),
-        status: z.enum(["unavailable", "error"]).optional(),
+        snapshot: z.uuid().optional(),
+        display: searchRevision.optional(),
+        status: z.enum(["unavailable", "error", "stale", "pending"]).optional(),
       })
-      .refine(({ range, total, matches, status }) =>
-        status
-          ? total === 0 && matches.length === 0 && !range
-          : range
-            ? range.start + matches.length === range.end && range.end <= total
-            : matches.length <= total,
-      ),
+      .refine(({ range, total, matches, snapshot, display, status }) => {
+        if ((snapshot === undefined) !== (display === undefined)) return false;
+        if (status) return total === 0 && matches.length === 0 && !range && !snapshot;
+        return range
+          ? range.start + matches.length === range.end && range.end <= total
+          : !snapshot && matches.length <= total;
+      }),
   ],
 );
 

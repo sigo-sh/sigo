@@ -45,6 +45,64 @@ impl Harness {
     }
 }
 
+#[test]
+fn search_display_follows_blank_snapshot_sync_output_and_resume() {
+    let mut h = Harness::new(true);
+    let markers = Arc::new(Mutex::new(Vec::new()));
+    let sent = Arc::clone(&h.sent);
+    let observed = Arc::clone(&markers);
+    h.session
+        .publish_search_displays(Box::new(move |revision, frames, resume_id| {
+            assert_eq!(frames as usize, sent.lock().unwrap().len());
+            observed.lock().unwrap().push((revision, frames, resume_id));
+        }));
+    assert_eq!(
+        h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Pending)
+    );
+    let now = h.later(10);
+    h.session.tick(now);
+    let empty = h.session.search_page("new", false, 0, 10);
+    assert!(matches!(empty, Some(SearchPage::Ready(0, result)) if result.total == 0));
+    assert_eq!(*markers.lock().unwrap(), [(0, 3, 0)]);
+
+    h.session.write(b"\x1b[?2026h\x1b[1;1Hnew");
+    let now = h.later(10);
+    h.session.tick(now);
+    assert_eq!(
+        h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Pending)
+    );
+    h.session.ready(now);
+    assert_eq!(*markers.lock().unwrap(), [(0, 3, 0)]);
+    assert_eq!(
+        h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Pending)
+    );
+    h.session.write(b"\x1b[?2026l");
+    h.session.ready(now);
+    let updated = h.session.search_page("new", false, 0, 10);
+    assert!(matches!(updated, Some(SearchPage::Ready(1, result)) if result.total == 1));
+    assert_eq!(markers.lock().unwrap().last(), Some(&(1, 4, 0)));
+
+    h.session.write(b"\x07");
+    h.session.ready(now);
+    assert_eq!(markers.lock().unwrap().last(), Some(&(1, 4, 0)));
+    assert!(matches!(h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Ready(1, result)) if result.total == 1));
+
+    h.session.pause();
+    assert_eq!(
+        h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Pending)
+    );
+    // BEL 没有出帧，之前的 ready 仍可用于恢复快照。
+    h.session.resume(now, Some(1));
+    assert_eq!(markers.lock().unwrap().last(), Some(&(2, 6, 1)));
+    assert!(matches!(h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Ready(2, result)) if result.total == 1));
+}
+
 /// 节拍模式：没收到 ready 前读线程怎么 tick 都不出帧；每个 ready 最多一批。
 #[test]
 fn paced_sessions_emit_at_most_one_batch_per_ready() {

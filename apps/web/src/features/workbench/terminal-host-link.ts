@@ -86,9 +86,9 @@ export function observeHostLink(
   const { mirror, subscription } = route.observe(
     { coreId: ports.reference.coreId, address: ports.reference.address },
     {
-      history() {
+      history(page) {
         if (signal.aborted || !viewer.terminal) return;
-        viewer.terminal.refresh();
+        viewer.terminal.refresh({ search: !page });
         history.restore(viewer.terminal);
       },
       modesPending() {
@@ -115,7 +115,7 @@ export function observeHostLink(
           ports.images.placements(images.placements.map(({ image }) => image.id));
           viewport?.toggleAttribute("data-scene-images-missing", !ports.images.complete());
         }
-        viewer.terminal?.refresh();
+        viewer.terminal?.refresh({ search: false });
       },
       clipboard(text) {
         if (signal.aborted) return;
@@ -227,7 +227,13 @@ export function observeHostLink(
       ...(scenePane &&
         viewport && {
           allowImagePixels: (pixels: number) =>
-            allowScenePaneCanvas(viewport, pixels, 1, () => viewer.terminal?.refresh(), "images"),
+            allowScenePaneCanvas(
+              viewport,
+              pixels,
+              1,
+              () => viewer.terminal?.refresh({ search: false }),
+              "images",
+            ),
         }),
       // Host 路径：按键与鼠标发语义化事件，由 Host 按终端此刻的模式编码（SIGO-186）。
       ...(model && { model, inputEvents: true }),

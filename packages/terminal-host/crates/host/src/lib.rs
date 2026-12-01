@@ -43,6 +43,8 @@ pub struct HostInfo {
     pub ghostty: GhosttyInfo,
     /// 只读搜索扩展的锁定身份。
     pub search_extension_sha256: String,
+    /// 分页搜索支持每批帧后的画面代次标记。
+    pub search_paging: bool,
 }
 
 /// 读 Host 与链接进来的 Ghostty 的版本；Ghostty 的库版本与优化档在运行时从库里读。
@@ -54,6 +56,7 @@ pub fn host_info() -> HostInfo {
         protocol: 2,
         legacy_editing: true,
         search_extension_sha256: vt::SEARCH_EXTENSION_SHA256.to_owned(),
+        search_paging: true,
         ghostty: GhosttyInfo {
             version: vt::GHOSTTY_VERSION.to_owned(),
             commit: vt::COMMIT.to_owned(),
@@ -176,6 +179,9 @@ pub struct TerminalHostEvent {
     pub written: Option<u32>,
     pub at: Option<f64>,
     pub unsent: Option<u32>,
+    pub search_revision: Option<u32>,
+    pub search_frames: Option<f64>,
+    pub search_resume_id: Option<u32>,
 }
 
 impl TerminalHostEvent {
@@ -189,6 +195,9 @@ impl TerminalHostEvent {
             written: None,
             at: None,
             unsent: None,
+            search_revision: None,
+            search_frames: None,
+            search_resume_id: None,
         }
     }
 
@@ -370,6 +379,7 @@ pub struct ObserveOptions {
     pub paced: Option<bool>,
     /// 附加内容（SIGO-193）：链接区段、kitty 图片、剪贴板帧，并把 kitty 应答交给 core。省略时不开（旧渲染端）。
     pub extras: Option<bool>,
+    pub search_display: Option<bool>,
 }
 
 /// 订阅一个终端（observe）：依次连 `sockets`，取 core id 为 `core_id` 的那个，attach `address`。
@@ -406,6 +416,22 @@ pub fn observe_terminal(
     )));
     if extras {
         core::lock(&session).enable_extras();
+    }
+    if options.as_ref().and_then(|options| options.search_display) == Some(true) {
+        let displays = Arc::clone(&on_event);
+        core::lock(&session).publish_search_displays(Box::new(
+            move |revision, frames, resume_id| {
+                displays.call(
+                    TerminalHostEvent {
+                        search_revision: Some(revision),
+                        search_frames: Some(frames as f64),
+                        search_resume_id: Some(u32::from(resume_id)),
+                        ..TerminalHostEvent::empty()
+                    },
+                    ThreadsafeFunctionCallMode::NonBlocking,
+                );
+            },
+        ));
     }
     // 接管与输入的结果（SIGO-180）：写在 JS 线程或读线程上，事件经同一个回调按发生顺序交回。
     let on_control = Arc::clone(&on_event);

@@ -143,4 +143,41 @@ describe("跨 Host 端口的订阅", () => {
     expect(callbacks.end).toHaveBeenCalledWith("closed");
     expect(otherPorts.listeners.size).toBe(0);
   });
+
+  it("换到只支持基础搜索的端口时，旧端口在途页不重发", async () => {
+    const first = new FakePort();
+    const ports = source(first);
+    const callbacks = { ...handlers(), history: vi.fn(), searchReady: vi.fn() };
+    const subscription = subscribeAcrossHostPorts(ports.value, terminal, callbacks);
+    const capability = { kind: "search-ready", version: 1, extensionSha256: "a".repeat(64) };
+    const oldId = first.subscriptionId;
+    first.emit({ ...capability, id: oldId, paging: true });
+    const snapshot = crypto.randomUUID();
+    const pending = subscription.search("needle", { page: { index: 1003, snapshot } });
+    expect(first.sent.at(-1)).toMatchObject({ kind: "search", page: { index: 1003, snapshot } });
+
+    const second = new FakePort();
+    ports.replace(second);
+    await expect(pending).resolves.toBeNull();
+    first.emit({ kind: "search-display", id: oldId, revision: 4, frames: 0, resumeId: 0 });
+    expect(subscription.searchAvailable?.()).toBe(false);
+    second.emit({ ...capability, id: second.subscriptionId });
+    expect(second.sent.map(({ kind }) => kind)).toEqual(["subscribe"]);
+    const fresh = subscription.search("needle");
+    const request = second.sent.at(-1);
+    expect(request).toMatchObject({ kind: "search", query: "needle" });
+    expect(request).not.toHaveProperty("page");
+    const match = { start: { row: 0, col: 0 }, end: { row: 0, col: 5 }, rectangle: false };
+    second.emit({
+      kind: "matches",
+      id: second.subscriptionId,
+      seq: request?.seq,
+      total: 1004,
+      matches: Array.from({ length: 1000 }, () => match),
+      range: { start: 0, end: 1000 },
+    });
+    await expect(fresh).resolves.toMatchObject({ total: 1004, range: { start: 0, end: 1000 } });
+    expect(callbacks.unsent).not.toHaveBeenCalled();
+    subscription();
+  });
 });

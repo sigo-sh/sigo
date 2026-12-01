@@ -143,6 +143,7 @@ export type RemoteHostRequest =
       readonly paced?: boolean | undefined;
       readonly history?: boolean | undefined;
       readonly extras?: boolean | undefined;
+      readonly searchPaging?: boolean | undefined;
     }
   | { readonly kind: "unsubscribe"; readonly id: string }
   | { readonly kind: "ready"; readonly id: string; readonly received?: number | undefined }
@@ -210,6 +211,7 @@ export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discrimin
     paced: z.boolean().optional(),
     history: z.boolean().optional(),
     extras: z.boolean().optional(),
+    searchPaging: z.boolean().optional(),
   }),
   z.object({ kind: z.literal("unsubscribe"), id: subscriptionId }),
   z.object({

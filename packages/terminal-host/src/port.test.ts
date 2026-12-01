@@ -4,7 +4,12 @@ import { MessageChannel, type MessagePort } from "node:worker_threads";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { terminalHostGreetingSchema, terminalHostMessageSchema } from "./contract.ts";
-import type { LoadedTerminalHost, NativeTerminalEvent, TerminalHostNative } from "./native.ts";
+import type {
+  LoadedTerminalHost,
+  NativeObservation,
+  NativeTerminalEvent,
+  TerminalHostNative,
+} from "./native.ts";
 import {
   serveTerminalHostConnections,
   serveTerminalHostPort,
@@ -34,7 +39,7 @@ function mainPort(port: MessagePort): TerminalHostPort {
 }
 
 /** 替身原生模块：记下每次订阅，测试按需推事件。 */
-function fakeNative() {
+function fakeNative(searchPage?: NativeObservation["searchPage"]) {
   const subscriptions: {
     sockets: readonly string[];
     coreId: string;
@@ -92,6 +97,7 @@ function fakeNative() {
             matches: [{ start: { row: 9, col: 1 }, end: { row: 9, col: 2 }, rectangle: false }],
           };
         },
+        ...(searchPage && { searchPage }),
       };
     },
     createScreenDiffer: () => {
@@ -370,6 +376,96 @@ describe("终端 Host 端口", () => {
     ]);
     for (const message of messages.slice(1))
       expect(terminalHostMessageSchema.safeParse(message).success).toBe(true);
+  });
+
+  it("分页快照限定订阅、关键词和输出代次，旧客户端仍收到基础结果", async () => {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    let revision = 7;
+    const match = { start: { row: 9, col: 1 }, end: { row: 9, col: 2 }, rectangle: false };
+    const reversed = { ...match, start: match.end, end: match.start };
+    const { native, subscriptions } = fakeNative((query, _exact, start) => ({
+      total: 1004,
+      revision,
+      matches: Array.from({ length: start === 0 ? 1000 : 4 }, () =>
+        query === "bad" ? reversed : match,
+      ),
+    }));
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "build",
+      path: "/x",
+      info: { ...info, searchExtensionSha256: "a".repeat(64), searchPaging: true },
+      native,
+    });
+    port2.postMessage({
+      kind: "subscribe",
+      id: "s",
+      coreId: "core",
+      address: "t1",
+      history: true,
+      searchPaging: true,
+    });
+    port2.postMessage({
+      kind: "subscribe",
+      id: "t",
+      coreId: "core",
+      address: "t2",
+      history: true,
+      searchPaging: true,
+    });
+    port2.postMessage({
+      kind: "subscribe",
+      id: "legacy",
+      coreId: "core",
+      address: "t3",
+      history: true,
+    });
+    await until(() => messages.length === 4);
+    expect(messages[1]).toMatchObject({ kind: "search-ready", version: 1, paging: true });
+    expect(messages[3]).toEqual({
+      kind: "search-ready",
+      id: "legacy",
+      version: 1,
+      extensionSha256: "a".repeat(64),
+    });
+    async function ask(message: object) {
+      const count = messages.length;
+      port2.postMessage({ kind: "search", id: "s", seq: count, query: "Err", ...message });
+      await until(() => messages.length === count + 1);
+      const result = terminalHostMessageSchema.parse(messages[count]);
+      if (result.kind !== "matches") throw new Error("缺少搜索回执");
+      return result;
+    }
+
+    const first = await ask({ page: { index: 0 } });
+    expect(first).toMatchObject({ total: 1004, range: { start: 0, end: 1000 }, display: 7 });
+    const page = { index: 1000, snapshot: first.snapshot };
+    const older = await ask({ page });
+    expect(older).toMatchObject({ snapshot: first.snapshot, range: { start: 1000, end: 1004 } });
+    expect(older.matches).toEqual([match, match, match, match]);
+    await expect(ask({ id: "t", page })).resolves.toMatchObject({ status: "stale" });
+    await expect(ask({ query: "err", page })).resolves.toMatchObject({ status: "stale" });
+    await expect(ask({ caseSensitive: true, page })).resolves.toMatchObject({ status: "stale" });
+    revision++;
+    await expect(ask({ page })).resolves.toMatchObject({ status: "stale", matches: [] });
+    await expect(ask({ query: "bad", page: { index: 0 } })).resolves.toMatchObject({
+      status: "error",
+      matches: [],
+    });
+    expect(
+      terminalHostMessageSchema.safeParse({
+        kind: "selection",
+        id: "s",
+        seq: 0,
+        clicks: 1,
+        selection: reversed,
+      }).success,
+    ).toBe(true);
+    const legacy = await ask({});
+    expect(legacy.snapshot).toBeUndefined();
+    expect(legacy.range).toEqual({ start: 0, end: 1 });
+    expect(subscriptions[0]?.calls).toEqual([["search", "Err", undefined]]);
   });
 
   it("没有这条订阅时的按键同样报 unsent", async () => {

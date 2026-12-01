@@ -3,6 +3,7 @@
 第二个参数是画面模式：`fullscreen` 像 vim 一样进 alt screen 并开 SGR 鼠标上报，用来验收滚轮与点击；
 `link` 在第二行画一个 OSC 8 链接，`keyboard-events` 开启 kitty 按键事件上报。
 `history-keys` 先填历史。stdin 的 e/z 开关增强、v/b 开关备用屏；增强 PageUp 的松开也会退出增强模式。
+`search-history` 写入 1004 条带编号的匹配，其中最早一条区分大小写。
 """
 
 import base64
@@ -34,6 +35,9 @@ def main():
         os.write(1, b"".join(f"HISTORY-{i:03d}\r\n".encode() for i in range(400)))
 
     once = len(sys.argv) > 3 and sys.argv[2] == "scene-once"
+    search_history = len(sys.argv) > 2 and sys.argv[2] == "search-history"
+    search_ticks = 0
+    next_search_tick = 0.0
     continuous = once or (len(sys.argv) > 3 and sys.argv[2] == "scene-live")
     tick = 0
     if len(sys.argv) > 3 and sys.argv[2] in ("scene", "scene-live", "scene-once"):
@@ -60,9 +64,17 @@ def main():
         monitor.bind(sys.argv[1])
         monitor.listen()
         paint()
+        if search_history:
+            os.write(1, b"\x1b[999;1H\r\n")
+            os.write(1, b"".join(
+                f"{index:04d} {'NEEDLE-PAGE' if index else 'needle-page'}\r\n".encode()
+                for index in range(1004)
+            ))
         next_tick = time.monotonic()
         while True:
             timeout = max(0, next_tick - time.monotonic()) if continuous else None
+            if search_ticks > 0 and search_ticks < 16:
+                timeout = max(0, next_search_tick - time.monotonic())
             ready, _, _ = select.select([0, monitor], [], [], timeout)
             if continuous and time.monotonic() >= next_tick:
                 tick += 1
@@ -70,11 +82,28 @@ def main():
                 content = image_row if not once and tick % 4 == 0 else b""
                 os.write(1, content + f"\x1b[4;1HTICK-{tick:08d}".encode())
                 next_tick = time.monotonic() + 0.15
+            if 0 < search_ticks < 16 and time.monotonic() >= next_search_tick:
+                search_ticks += 1
+                os.write(1, f"\x1b[3;1H常规输出 {search_ticks:02d}".encode())
+                next_search_tick = time.monotonic() + 0.03
             if 0 in ready:
                 data = os.read(0, 4096)
                 if not data:
                     return
                 keys.extend(data)
+                if search_history and data == b"k":
+                    continue
+                if search_history and data == b"s":
+                    os.write(1, b"\x1b[?2026h\x1b[999;1HSYNC-ONLY")
+                    continue
+                if search_history and data == b"e":
+                    os.write(1, b"\x1b[?2026l")
+                    continue
+                if search_history and data == b"r":
+                    os.write(1, b"\x1b[3J\x1b[2J\x1b[HREFRESHED NEEDLE-PAGE")
+                    search_ticks = 1
+                    next_search_tick = time.monotonic()
+                    continue
                 if history_keys:
                     if data == b"e":
                         os.write(1, b"\x1b[>11u")
@@ -96,6 +125,8 @@ def main():
                     state = dict(pid=os.getpid(), grid=os.get_terminal_size(0), keys=keys.hex())
                     if continuous:
                         state["tick"] = tick
+                    elif search_history:
+                        state["tick"] = search_ticks
                     client.sendall(json.dumps(state).encode())
 
 

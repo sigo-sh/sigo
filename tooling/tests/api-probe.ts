@@ -180,6 +180,15 @@ export function pageAccessSession(page: Page) {
 
 /** 第二条独立查看流取得同一终端的控制权，用于验证前台失权。 */
 export async function takeControlFromOtherViewer(page: Page, address: string) {
+  return (await claimOtherViewerControl(page, address, false)).status;
+}
+
+/** 在原同源 fetch 中消费控制回执，给会话范围验收使用。 */
+export function takeControlReceiptFromOtherViewer(page: Page, address: string) {
+  return claimOtherViewerControl(page, address, true);
+}
+
+async function claimOtherViewerControl(page: Page, address: string, readReceipt: boolean) {
   const body: unknown = await page.evaluate(async () => {
     const response = await fetch("/api/terminals", {
       method: "POST",
@@ -217,14 +226,18 @@ export async function takeControlFromOtherViewer(page: Page, address: string) {
   try {
     for await (const event of readTerminalEvents(chunks())) {
       if (event.kind !== "control") continue;
-      return await page.evaluate(async ({ streamId, generation }) => {
-        const result = await fetch("/api/terminal/control", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ streamId, generation, grid: { cols: 75, rows: 23 } }),
-        });
-        return result.status;
-      }, event);
+      return await page.evaluate(
+        async ({ streamId, generation, readReceipt }) => {
+          const result = await fetch("/api/terminal/control", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ streamId, generation, grid: { cols: 75, rows: 23 } }),
+          });
+          const receipt: unknown = readReceipt && result.ok ? await result.json() : undefined;
+          return { streamId, status: result.status, receipt };
+        },
+        { streamId: event.streamId, generation: event.generation, readReceipt },
+      );
     }
     throw new Error("独立查看流提前结束");
   } finally {

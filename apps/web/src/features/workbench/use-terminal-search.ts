@@ -67,11 +67,12 @@ export function useTerminalSearch({ target, active, focusOutput }: SearchTarget)
 
   function step(direction: 1 | -1) {
     const view = terminal.current;
-    if (!opened || !available || !view || result?.index == null) return false;
+    if (!canStep || !view) return false;
     view.searchStep(direction);
   }
 
-  const canStep = active && opened && available && result?.index != null;
+  const canStep =
+    active && opened && available && result?.index != null && result.status !== "page-loading";
   useShortcut("terminal-search", () => open(false), {
     registered: active,
     available,
@@ -118,5 +119,6 @@ export function useTerminalSearch({ target, active, focusOutput }: SearchTarget)
     setQuery,
     search: (value: string) => search(value, caseSensitive),
     step,
+    retryPage: () => terminal.current?.retrySearchPage(),
   };
 }
