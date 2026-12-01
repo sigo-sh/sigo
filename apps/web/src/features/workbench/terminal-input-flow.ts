@@ -35,6 +35,9 @@ export interface InputFlowPorts {
 
 export class InputFlow {
   readonly #ports: InputFlowPorts;
+  #retryScene:
+    | { generation: string; input: NonNullable<ViewerConnection["sceneInput"]> }
+    | undefined;
 
   constructor(ports: InputFlowPorts) {
     this.#ports = ports;
@@ -209,6 +212,7 @@ export class InputFlow {
       delete viewer.targetGrid;
     }
     syncControl(viewer);
+    this.#retryVacantControl(viewer);
     if (viewer.visible && (event.visibilityRevision ?? 0) > (previous?.visibilityRevision ?? 0)) {
       // 切回这个标签、服务端确认了新的可见序号：有排队输入就接管送出，没有也算获得注意（ADR-0016）。
       if (viewer.pendingInput.length) void this.acquire(viewer);
@@ -266,9 +270,20 @@ export class InputFlow {
       if (viewer.visible && viewer.visibilityRevision === revision) syncControl(viewer);
     } catch (error) {
       if (!current()) return;
-      viewer.sceneLost?.();
       link.release();
       if (viewer.targetGrid === grid) delete viewer.targetGrid;
+      // 同一终端从旧槽换到新槽时，旧槽释放也会推进代次。等到新的无人持有回执，再为同一张票接管。
+      if (
+        forAttention &&
+        viewer.sceneInput &&
+        viewer.control?.owner === "none" &&
+        error instanceof HTTPError &&
+        error.response.status === 409
+      ) {
+        this.#retryScene = { generation: control.generation, input: viewer.sceneInput };
+        return;
+      }
+      viewer.sceneLost?.();
       // 获得注意的那次接管失败不提示，除非期间用户已经输入过。
       if (forAttention && link.sent === sentBefore) return;
       setError(
@@ -280,8 +295,17 @@ export class InputFlow {
     } finally {
       if (viewer.taking === taking) {
         delete viewer.taking;
+        this.#retryVacantControl(viewer);
         if (viewer.visible && viewer.pendingInput.length) void this.acquire(viewer);
       }
     }
+  }
+
+  #retryVacantControl(viewer: ViewerConnection) {
+    const retry = this.#retryScene;
+    const current = viewer.control;
+    if (!retry || !current || viewer.taking || current.generation === retry.generation) return;
+    this.#retryScene = undefined;
+    if (viewer.sceneInput === retry.input && current.owner === "none") this.claim(viewer);
   }
 }
