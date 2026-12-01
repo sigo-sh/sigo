@@ -22,11 +22,14 @@ export function sceneLocation(target: WindowSceneTarget) {
 
 export function sceneLink(target: WindowSceneTarget) {
   return target.kind === "workspace"
-    ? spaceLink(target.environmentId, target.coreId, target.spaceId)
+    ? {
+        ...spaceLink(target.environmentId, target.coreId, target.spaceId),
+        ...(target.tabId && { state: { tabId: target.tabId } }),
+      }
     : terminalLink(target.reference);
 }
 
-function sameTarget(a: WindowSceneTarget, b: WindowSceneTarget) {
+export function sameTarget(a: WindowSceneTarget, b: WindowSceneTarget) {
   if (a.kind === "terminal" && b.kind === "terminal") {
     return (
       a.reference.environmentId === b.reference.environmentId &&
@@ -48,6 +51,7 @@ function sameTarget(a: WindowSceneTarget, b: WindowSceneTarget) {
 export interface WindowSceneIntent {
   resolve(signal: AbortSignal, retry: boolean): Promise<WindowSceneTarget> | WindowSceneTarget;
   revalidate?(target: WindowSceneTarget, signal: AbortSignal): WindowSceneTarget;
+  restoreAddress?(): void;
   navigate(target: WindowSceneTarget): Promise<void>;
 }
 
@@ -86,12 +90,26 @@ export class WindowSceneHandoff {
     for (const listener of this.#listeners) listener();
   }
 
+  remember(displayed: WindowSceneTarget) {
+    if (!this.#state.displayed) this.#set({ ...this.#state, displayed });
+  }
+
+  reset() {
+    this.cancel();
+    if (this.#state.displayed) this.#set({ phase: "idle", slot: this.#state.slot });
+  }
+
   cancel = () => {
     this.#accepted?.(false);
     this.#accepted = undefined;
     this.#controller?.abort();
     this.#controller = undefined;
-    if (this.#state.phase !== "idle") this.#set({ phase: "idle", slot: this.#state.slot });
+    if (this.#state.phase !== "idle")
+      this.#set({
+        phase: "idle",
+        slot: this.#state.slot,
+        ...(this.#state.displayed && { displayed: this.#state.displayed }),
+      });
   };
 
   open(intent: WindowSceneIntent) {
@@ -180,6 +198,7 @@ export class WindowSceneHandoff {
     this.#accepted?.(false);
     this.#accepted = undefined;
     this.#set({ ...this.#state, phase: "failed", error });
+    this.#state.request?.intent.restoreAddress?.();
   }
 }
 

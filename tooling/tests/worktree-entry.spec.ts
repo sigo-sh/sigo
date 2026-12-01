@@ -217,7 +217,7 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     );
     const mainPane = page.locator('[data-slot="pane-card"]').filter({ hasText: "main-shell" });
     // 终端视口拿到焦点；聚焦请求在兑现后撤掉，不会等以后切标签再抢焦点。
-    await expect(mainPane.getByRole("region", { name: "终端画面" })).toBeFocused({
+    await expect(mainPane.getByRole("textbox", { name: "终端输入" })).toBeFocused({
       timeout: 20_000,
     });
     await expect(mainPane.locator('[data-focus-requested="true"]')).toHaveCount(0);

@@ -45,7 +45,7 @@ import { sceneTiming } from "./scene-timing.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
-import { useOpenWorkspace } from "./use-open-workspace.ts";
+import { useOpenScene } from "./use-open-scene.ts";
 import { useScenePrewarm } from "./use-scene-prewarm.ts";
 import { focusScene, useScenePublication } from "./use-scene-publication.ts";
 import { useSceneWindowPixels } from "./use-scene-window.ts";
@@ -173,7 +173,7 @@ function CoreWorkspace({
   // 本机环境连接下「这台电脑」是另一个窗格（桌面、本机浏览器）。
   const onThisComputer = useWorkbench().localEnvironmentId !== undefined;
   const navigate = useNavigate();
-  const openWorkspace = useOpenWorkspace();
+  const openWorkspace = useOpenScene();
   const client = useComputerClient(environmentId);
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
   const coreLink = useCoreLink();
@@ -539,21 +539,15 @@ function CoreWorkspace({
   }: CreatedTerminal) {
     setCreating(undefined);
     creatingOpener.current = null;
-    // 新窗格的终端挂上后拿到 DOM 焦点（换了 Space、core 或电脑也一样）。
-    requestPaneFocus(paneId);
-    if (computer !== environmentId) {
-      void navigate(spaceLink(computer, coreId, target));
-      return;
-    }
-    refreshTerminals();
-    if (coreId === core.coreId) {
-      if (scene && tabId && target === space?.id) selectTab(tabId);
-      else select({ spaceId: target, ...(tabId && { tabId }), paneId });
-      focusPane(paneId);
-      expand(undefined);
-    }
-    if (coreId !== core.coreId || target !== space?.id)
-      void navigate(spaceLink(environmentId, coreId, target));
+    if (computer === environmentId) refreshTerminals();
+    openWorkspace({
+      kind: "workspace",
+      environmentId: computer,
+      coreId,
+      spaceId: target,
+      ...(tabId && { tabId }),
+      paneId,
+    });
   }
 
   /** 关闭窗格（保留运行，SIGO-197）：从布局移走并清掉共享标签，终端仍由 core 持有、其它客户端仍可接续。 */

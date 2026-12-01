@@ -112,7 +112,12 @@ function useSelectedSpace(
  * 侧栏的段落折叠、Inbox 焦点和各电脑的 Inbox 流都保留；只有主区按电脑换 key（各电脑的连接状态互不串）。
  * 环境查询按环境身份缓存，外框读到的目录与主区是同一份。
  */
-function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
+interface WorkbenchPageProps {
+  search: WorkbenchSearch;
+  initial: WindowSceneTarget | undefined;
+}
+
+function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const { host, client, local, localEnvironmentId, environmentId } = useWorkbench();
   const desktop = host;
   const navigate = useNavigate();
@@ -157,6 +162,36 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
     directory?.cores[0]?.coreId,
   );
   const selectedSpace = resolved.space ?? defaultSpace;
+  // 新窗口没有可保留的画面。直达目标通过同一观察槽准备；失效地址及授权页交给各自的路由状态。
+  const entered = useRef(false);
+  const initialCore =
+    initial && directory?.cores.find((core) => core.coreId === sceneLocation(initial).coreId);
+  const initialLive =
+    initial?.kind === "terminal"
+      ? initialCore?.terminals.some(
+          (terminal) =>
+            terminal.address === initial.reference.address && terminal.state !== "finished",
+        )
+      : initial?.kind === "workspace" && initialCore && !resolved.invalid;
+  const initialPending = Boolean(
+    initial &&
+    !displayed &&
+    (state.phase === "opening" ||
+      state.phase === "failed" ||
+      (state.phase === "idle" && (environment.isPending || initialLive))),
+  );
+  useLayoutEffect(() => {
+    if (!initial || !initialLive || entered.current || state.phase !== "idle" || displayed) return;
+    // 修饰键打开的新标签可能留在后台。等合成器可以给出首帧时才开始计算准备期限。
+    function start() {
+      if (!initial || document.hidden || entered.current) return;
+      entered.current = true;
+      void windowScene.open({ resolve: () => initial, navigate: async () => {} });
+    }
+    start();
+    document.addEventListener("visibilitychange", start);
+    return () => document.removeEventListener("visibilitychange", start);
+  }, [initial, initialLive, displayed, state.phase, windowScene]);
   const activeSlot = state.slot % 2;
   const activeScope =
     !current.page && selectedSpace
@@ -183,7 +218,11 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const activeScene = activeSlot === 0 ? first : second;
   const nextScene = activeSlot === 0 ? second : first;
   const position = useDisplayedPosition();
-  const sameCore = opening?.kind === "workspace" && activeScene && activeScope === candidateScope;
+  const sameCore =
+    !initialPending &&
+    opening?.kind === "workspace" &&
+    activeScene &&
+    activeScope === candidateScope;
   const currentTab =
     sameCore &&
     opening?.kind === "workspace" &&
@@ -201,7 +240,6 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
     environmentId,
     coreId: selectedSpace?.coreId,
     selected: selectedSpace?.spaceId,
-    fallback: defaultSpace?.spaceId,
     requested: requestedSpace?.spaceId,
     invalid: resolved.invalid,
     spaces: defaultLayouts[coreIndex]?.data?.value?.spaces,
@@ -244,7 +282,7 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   return (
     <SpaceSwitchContext value={local ? handoff.scene : undefined}>
       <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
-        {[undefined, ...(pending ? [pending] : [])].map((target) => {
+        {[...(initialPending ? [] : [undefined]), ...(pending ? [pending] : [])].map((target) => {
           const id = target ? sceneLocation(target).environmentId : environmentId;
           const client = computerClient(workbench, id);
           return (
@@ -294,7 +332,16 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
             </WorkbenchContext>
           );
         })}
-        {state.phase === "opening" && (
+        {initialPending && state.phase !== "failed" && (
+          <div
+            role="status"
+            className="relative z-2 grid place-items-center bg-surface-ground text-body text-fg-muted"
+            style={{ gridArea: "tabs-start / panes-start / status-end / panes-end" }}
+          >
+            正在打开…
+          </div>
+        )}
+        {!initialPending && state.phase === "opening" && (
           <div
             className="fixed right-3 bottom-1 z-10 bg-surface-ground px-2 text-label text-fg"
             role="status"
@@ -708,19 +755,19 @@ function ComputerMain({
  * 本机入口（桌面、本机浏览器）：首次启动先走引导（DeskCoreMissing），走完后直接进工作台。
  * 完成标记在本机环境里，两边共用；读不到引导状态时不拦着。
  */
-function LocalEntry({ search }: { search: WorkbenchSearch }) {
+function LocalEntry(props: WorkbenchPageProps) {
   const onboarding = useOnboarding();
-  if (onboarding.isPending) return null;
+  if (onboarding.isPending) return <div role="status">正在打开…</div>;
   if (onboarding.data?.pending) return <DesktopWelcome />;
-  return <WorkbenchFrame search={search} />;
+  return <WorkbenchFrame {...props} />;
 }
 
 /**
  * `/computers/$environmentId` 的页面：本机工作台（桌面、本机浏览器，先过首次引导）或经中继打开的电脑。
  * 工作台身份由外层的 WorkbenchContext 给出；设置是叠在工作台上的弹窗（地址里的 `settings`）。
  */
-export function WorkbenchPage({ search }: { search: WorkbenchSearch }) {
+export function WorkbenchPage(props: WorkbenchPageProps) {
   const { localEnvironmentId } = useWorkbench();
-  if (localEnvironmentId !== undefined) return <LocalEntry search={search} />;
-  return <WorkbenchFrame search={search} />;
+  if (localEnvironmentId !== undefined) return <LocalEntry {...props} />;
+  return <WorkbenchFrame {...props} />;
 }

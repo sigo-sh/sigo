@@ -9,17 +9,17 @@ import {
   type InboxSection,
   type TerminalReference,
 } from "@sigo/terminals/contract";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
-import { holdSidebarFocus } from "../workbench/pane-requests.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
 import { shortcutHint, useShortcut } from "../workbench/shortcuts.ts";
 import { terminalSpaceKey } from "../workbench/terminal-spaces.ts";
 import { useNow } from "../workbench/use-now.ts";
+import { useOpenScene } from "../workbench/use-open-scene.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
@@ -220,17 +220,17 @@ function useNextAttention(
   reveal: () => void,
 ) {
   const [focusKey, setFocusKey] = useState<string>();
-  const navigate = useNavigate();
+  const openScene = useOpenScene();
   const readOnOpen = useReadOnOpen();
   // 键位在 @sigo/keymap 登记；终端有焦点时也由键位层先拦下，不会当成按键发给程序。
   useShortcut("next-attention", () => {
     const next = nextAttention(sections, current);
     if (!next) return;
     reveal();
-    setFocusKey(entryKey(next));
-    holdSidebarFocus();
-    readOnOpen(next);
-    void navigate(terminalLink(next.reference));
+    openScene({ kind: "terminal", reference: next.reference }, () => {
+      readOnOpen(next);
+      setFocusKey(entryKey(next));
+    });
   });
   useEffect(() => {
     if (!focusKey) return;

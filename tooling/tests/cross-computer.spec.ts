@@ -697,24 +697,29 @@ test.describe("桌面汇总账号下的电脑", () => {
   }
 
   /** 暂缓远程终端 Worker 建立通道。放开后，画面仍经真实中继从隔离 PTY 到达。 */
-  async function holdRemoteScreen(page: Page) {
-    await page.evaluate(() => {
-      Reflect.deleteProperty(window, "resumeTargetScreen");
-      const original = Worker.prototype.postMessage;
-      Worker.prototype.postMessage = function (
-        data,
-        options?: Transferable[] | StructuredSerializeOptions,
+  function pauseRemoteScreen(coreId?: string) {
+    Reflect.deleteProperty(window, "resumeTargetScreen");
+    const original = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (
+      data,
+      options?: Transferable[] | StructuredSerializeOptions,
+    ) {
+      if (
+        coreId
+          ? data?.kind === "subscribe" && data.coreId === coreId
+          : data?.sigo === "screen-open" && data.transport?.via === "relay"
       ) {
-        if (data?.sigo === "screen-open" && data.transport?.via === "relay") {
-          Worker.prototype.postMessage = original;
-          Reflect.set(window, "resumeTargetScreen", () =>
-            Reflect.apply(original, this, [data, options]),
-          );
-          return;
-        }
-        Reflect.apply(original, this, [data, options]);
-      };
-    });
+        Worker.prototype.postMessage = original;
+        Reflect.set(window, "resumeTargetScreen", () =>
+          Reflect.apply(original, this, [data, options]),
+        );
+        return;
+      }
+      Reflect.apply(original, this, [data, options]);
+    };
+  }
+  async function holdRemoteScreen(page: Page, coreId?: string) {
+    await page.evaluate(pauseRemoteScreen, coreId);
     return {
       wait: () =>
         expect
@@ -724,7 +729,7 @@ test.describe("桌面汇总账号下的电脑", () => {
     };
   }
 
-  for (const entry of ["Web Inbox", "桌面 Inbox", "Web Spaces"]) {
+  for (const entry of ["Web Inbox", "桌面 Inbox", "Web Spaces", "Web 命令面板"]) {
     const desktop = entry === "桌面 Inbox";
     test(`${entry} 冷切跨电脑时完整保留旧场景，观察目标后同帧发布并交付首键${desktop ? " @desktop" : ""}`, async ({
       page,
@@ -768,9 +773,26 @@ test.describe("桌面汇总账号下的电脑", () => {
       const initial = await readProbe(targetSocket);
       const before = await referenceFrame(window);
       const gate = await holdRemoteScreen(window);
-      await window.evaluate(() => {
+      const paletteEntry = entry === "Web 命令面板";
+      if (paletteEntry) {
+        await window.getByRole("textbox", { name: "终端输入" }).first().focus();
+        await window.keyboard.press(
+          (await window.evaluate(() => /Mac/.test(navigator.userAgent)))
+            ? "Meta+k"
+            : "Control+Shift+k",
+        );
+        const palette = window.getByRole("dialog", { name: "命令面板" });
+        await palette.getByRole("combobox").fill("beta");
+        await window.keyboard.press("End");
+        await expect(palette.locator('[aria-selected="true"]')).toHaveAttribute(
+          "data-value",
+          /space:.*sp-beta/,
+        );
+      }
+      const triggerEvent = paletteEntry ? "keydown" : "click";
+      await window.evaluate((triggerEvent) => {
         document.addEventListener(
-          "click",
+          triggerEvent,
           () => {
             document.documentElement.dataset.inboxClick = String(
               performance.timeOrigin + performance.now(),
@@ -785,27 +807,32 @@ test.describe("桌面汇总账号下的电脑", () => {
           },
           { capture: true, once: true },
         );
-      });
+      }, triggerEvent);
       const oldInput = window.getByRole("textbox", { name: "终端输入" }).first();
-      await oldInput.evaluate((el) => {
-        el.dispatchEvent(new CompositionEvent("compositionstart", { data: "" }));
-        el.dispatchEvent(new CompositionEvent("compositionupdate", { data: "旧" }));
-        document.addEventListener(
-          "click",
-          () => {
-            const data = new DataTransfer();
-            data.setData("text/plain", "old");
-            el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, clipboardData: data }));
-            el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "旧" }));
-          },
-          { once: true },
-        );
-      });
-      const stop = await captureWorkbench(window);
-      await target.click();
+      if (!paletteEntry)
+        await oldInput.evaluate((el) => {
+          el.dispatchEvent(new CompositionEvent("compositionstart", { data: "" }));
+          el.dispatchEvent(new CompositionEvent("compositionupdate", { data: "旧" }));
+          document.addEventListener(
+            "click",
+            () => {
+              const data = new DataTransfer();
+              data.setData("text/plain", "old");
+              el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, clipboardData: data }));
+              el.dispatchEvent(
+                new CompositionEvent("compositionend", { bubbles: true, data: "旧" }),
+              );
+            },
+            { once: true },
+          );
+        });
+      const beforeAction = paletteEntry ? undefined : await captureWorkbench(window);
+      if (paletteEntry) await window.keyboard.press("Enter");
+      else await target.click();
       await expect(window.getByText(/正在打开/).first()).toBeVisible();
       await expect(title).toContainText("alpha");
       await gate.wait();
+      const stop = beforeAction ?? (await captureWorkbench(window));
       expect((await readProbe(targetSocket)).grid).toEqual(initial.grid);
       await window.keyboard.press("x");
       expect((await readProbe(localSocket)).keys).toBe("");
@@ -873,6 +900,106 @@ test.describe("桌面汇总账号下的电脑", () => {
       await expect.poll(async () => (await readProbe(localSocket)).keys).toBe("7a");
     });
   }
+
+  test("终端快捷键与远端直达、跨电脑历史取消和失败重试共用窗口交接", async ({ page }) => {
+    test.skip(!hc, "需要隔离 core");
+    test.setTimeout(150_000);
+    const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
+    await openBrowser(page, localRoot, local.socket, service.origin);
+    const title = page.getByRole("region", { name: "标签栏" });
+    const input = page.getByRole("textbox", { name: "终端输入" }).first();
+    const row = page.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    const localHref = page.url();
+    const initialLength = await page.evaluate(() => history.length);
+    await page.getByRole("button", { name: "按电脑筛选" }).click();
+    await page.getByRole("menuitemradio", { name: "vps-tokyo" }).click();
+    const first = page.locator('[data-slot="inbox-row"]').first();
+    const href = await first.getAttribute("href");
+    if (!href) throw new Error("Inbox 行没有可分享的终端地址");
+    const remoteHref = new URL(href, localHref).href;
+    const socket = join(
+      remote.root,
+      (await first.innerText()).includes("beta-side") ? "scene-side.sock" : "scene.sock",
+    );
+    const localSocket = join(localRoot, "scene.sock");
+    const gate = await holdRemoteScreen(page);
+    await input.focus();
+    await page.keyboard.press(
+      (await page.evaluate(() => /Mac/.test(navigator.userAgent))) ? "Meta+j" : "Control+Shift+j",
+    );
+    await gate.wait();
+    await expect(title).toContainText("alpha");
+    await expect(page.getByText("正在打开…").first()).toBeVisible();
+    expect(page.url()).toBe(localHref);
+    await page.keyboard.press("x");
+    expect((await readProbe(localSocket)).keys).toBe("");
+    expect((await readProbe(socket)).keys).toBe("");
+    await gate.release();
+    await expect(page).toHaveURL(remoteHref);
+    await expect(first).toBeFocused();
+    await input.focus();
+    await page.keyboard.press("r");
+    await expect.poll(async () => (await readProbe(socket)).keys).toBe("72");
+    const count = initialLength + 1;
+    expect(await page.evaluate(() => history.length)).toBe(count);
+    await page.goBack();
+    await expect(title).toContainText("alpha");
+    await expect(input).toBeFocused();
+
+    const late = await holdRemoteScreen(page, new URL(remoteHref).pathname.split("/").at(-2));
+    await page.goForward();
+    await late.wait();
+    await expect(title).toContainText("alpha");
+    await page.goBack();
+    await late.release();
+    await expect(page).toHaveURL(localHref);
+    await expect(page.getByText("正在打开…")).toHaveCount(0);
+    await expect(input).toBeFocused();
+    await input.press("a");
+    await expect.poll(async () => (await readProbe(localSocket)).keys).toBe("61");
+    expect((await readProbe(socket)).keys).toBe("72");
+
+    await companion?.stop();
+    await page.goForward();
+    const failure = page.getByRole("alert").filter({ hasText: "重试" });
+    await expect(failure).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(localHref);
+    await expect(title).toContainText("alpha");
+    await expect(input).toBeFocused();
+    expect(await page.evaluate(() => history.length)).toBe(count);
+    companion = runCompanion(remote.env);
+    await companion.origin;
+    await expect(
+      page
+        .locator('[data-slot="computer-spaces"]')
+        .filter({ hasText: "beta" })
+        .locator('[data-slot="status-dot"]')
+        .first(),
+    ).toHaveAttribute("title", "在线", { timeout: 45_000 });
+    await failure.getByRole("button", { name: "重试" }).click();
+    await expect(page).toHaveURL(remoteHref, { timeout: 20_000 });
+    await expect(input).toBeFocused();
+    expect(await page.evaluate(() => history.length)).toBe(count);
+    const direct = await page.context().newPage();
+    try {
+      await direct.addInitScript(pauseRemoteScreen);
+      await direct.goto(remoteHref);
+      await expect(direct.getByText("正在打开…").first()).toBeVisible({ timeout: 20_000 });
+      await expect
+        .poll(() => direct.evaluate(() => typeof Reflect.get(window, "resumeTargetScreen")))
+        .toBe("function");
+      await expect(direct.getByRole("textbox", { name: "终端输入" })).toHaveCount(0);
+      await direct.evaluate(() => Reflect.get(window, "resumeTargetScreen")());
+      const ready = direct.getByRole("textbox", { name: "终端输入" });
+      await expect(ready).toBeFocused({ timeout: 20_000 });
+      await ready.press("d");
+      await expect.poll(async () => (await readProbe(socket)).keys).toBe("7264");
+      expect((await readProbe(localSocket)).keys).toBe("61");
+    } finally {
+      await direct.close();
+    }
+  });
 
   for (const entry of ["Inbox", "Spaces"]) {
     test(`跨电脑目标的晚到首帧不能覆盖后选的 Inbox（从 ${entry} 发起）；断线可重试，撤权撤下已发布窗格`, async ({

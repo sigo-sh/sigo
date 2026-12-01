@@ -1,7 +1,6 @@
 import type { LayoutDocument, LayoutNode } from "@sigo/layout/contract";
 import type { TerminalReference } from "@sigo/terminals/contract";
 import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
 
 import { computerClient } from "../environment/environment-api.ts";
@@ -9,7 +8,8 @@ import { retryScreenPort } from "../environment/screen-channel.ts";
 import { environmentQuery } from "../environment/use-environment.ts";
 import { layoutQuery } from "../workbench/layout-api.ts";
 import { findPane } from "../workbench/layout-tree.tsx";
-import { sceneLink, useWindowScene, type WindowSceneTarget } from "../workbench/window-scene.ts";
+import { opensHere, useSceneNavigation } from "../workbench/use-open-scene.ts";
+import { useWindowScene, type WindowSceneTarget } from "../workbench/window-scene.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { workspacePosition, type PanePosition } from "../workbench/workspace-position.ts";
 
@@ -54,18 +54,6 @@ function locateTerminal(
   return spaceMatch ?? firstMatch;
 }
 
-/** 修饰键和中键保留链接的浏览器行为。 */
-function opensHere(event: MouseEvent) {
-  return !(
-    event.defaultPrevented ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey ||
-    event.button !== 0
-  );
-}
-
 /** 还没有快照时，请求与推送谁先给出布局就用谁；此意图取消不影响其他布局订阅。 */
 function firstLayout(
   cache: QueryClient,
@@ -98,7 +86,7 @@ function firstLayout(
 
 /** 普通点击由窗口交接到目标场景；修饰键继续使用终端的独立链接。 */
 export function useInboxNavigation(destination: "layout" | "terminal" = "layout") {
-  const router = useRouter();
+  const navigate = useSceneNavigation();
   const workbench = useWorkbench();
   const cache = useQueryClient();
   const scene = useWindowScene();
@@ -144,7 +132,7 @@ export function useInboxNavigation(destination: "layout" | "terminal" = "layout"
       resolve: (signal, retry) => (retry ? retryTarget(signal) : resolveTarget(signal)),
       ...(destination === "layout" && { revalidate: latestTarget }),
       async navigate(target) {
-        await router.navigate(sceneLink(target));
+        await navigate(target);
         onOpen?.();
       },
     });

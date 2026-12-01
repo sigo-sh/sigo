@@ -1,12 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import {
-  createContext,
-  useContext,
-  useLayoutEffect,
-  useEffectEvent,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { SpaceSwitch, spaceSwitchMode } from "./space-switch.ts";
 import { spaceLink, workbenchLink, workbenchSearchSchema } from "./workbench-links.ts";
@@ -29,7 +22,6 @@ interface SwitchOptions {
   environmentId: string;
   coreId: string | undefined;
   selected: string | undefined;
-  fallback: string | undefined;
   requested: string | undefined;
   invalid: boolean;
   spaces: readonly { id: string }[] | undefined;
@@ -57,29 +49,6 @@ export function useWorkbenchSwitch(options: SwitchOptions) {
   const { scene, environmentId, coreId, selected, requested, invalid, spaces } = options;
   const router = useRouter();
   const state = useSyncExternalStore(scene?.subscribe ?? noSubscribe, scene?.snapshot ?? noScene);
-  const fallbackNow = useEffectEvent(() => options.fallback);
-  useLayoutEffect(() => {
-    if (!scene || !coreId) return;
-    const pathname = router.buildLocation(workbenchLink(environmentId)).pathname;
-    // history 在 push/replace 的同一调用栈以及浏览器 pop 通知中分发，先于路由页面提交。
-    return router.history.subscribe(({ location, action }) => {
-      const next = router.parseLocation(location);
-      const search = workbenchSearchSchema.parse(next.search);
-      if (next.pathname !== pathname || (search.core && search.core !== coreId)) {
-        scene.reset();
-        return;
-      }
-      const current = scene.snapshot();
-      if (
-        action.type === "REPLACE" &&
-        current.phase === "failed" &&
-        search.space === current.displayed
-      )
-        return;
-      scene.navigate(search.space ?? fallbackNow());
-    });
-  }, [router, scene, environmentId, coreId]);
-
   useLayoutEffect(() => {
     const link = workbenchLink(environmentId);
     const location = router.parseLocation(router.history.location);

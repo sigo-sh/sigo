@@ -6,6 +6,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { decodePng } from "./png-pixels.ts";
 
 // SIGO-97 统一 review B 段：工作台的焦点去向和 ⌘K 动作。打本机工作台（本机主人身份，ADR-0014）跑真实隔离 core。
 // - B1 新建终端 / 新建 Space：取消后焦点还给打开前的元素（不落 body）；建成后新窗格的终端拿到 DOM 焦点。
@@ -126,16 +127,8 @@ const paneByTitle = (page: Page, title: string) =>
 
 /** 取终端画布右下角的底色像素（终端里只有左上角一个光标，右下角是空格子）。 */
 async function paneCanvasBackground(pane: Locator) {
-  return pane
-    .locator("canvas")
-    .first()
-    .evaluate((canvas) => {
-      const context = (canvas as HTMLCanvasElement).getContext("2d");
-      if (!context) throw new Error("画布取不到 2d 上下文");
-      const { width, height } = canvas as HTMLCanvasElement;
-      const { data } = context.getImageData(width - 8, height - 8, 1, 1);
-      return [data[0], data[1], data[2]];
-    });
+  const image = decodePng(await pane.locator("canvas").first().screenshot());
+  return image.at(image.width - 8, image.height - 8);
 }
 
 /** token 的十六进制值转成画布读出的 RGB 三元组。 */
@@ -293,7 +286,10 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await expect(page.locator('[data-slot="space-breadcrumb"]')).toBeVisible({
       timeout: 20_000,
     });
-    const newSpacePane = page.locator('[data-slot="pane-card"]:visible');
+    await expect(page).toHaveURL(/space=sp[a-f0-9]{32}/);
+    const newSpacePane = page.locator(
+      '[data-scene-role="active"] .workspace-tree:not([hidden]) [data-slot="pane-card"]',
+    );
     await expect(newSpacePane.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });

@@ -137,7 +137,10 @@ test("浏览器：⌘K 命令面板搜终端、Space 并执行动作", async ({ 
     const { agent, shell } = start();
     started = true;
     report(agent, "b");
-    await writeSpaces(socket, [space("sp-palette", "Palette Space", shell)]);
+    await writeSpaces(socket, [
+      space("sp-palette", "Palette Space", shell),
+      space("sp-probe", "Probe Space", agent),
+    ]);
     local = await startLocalEnvironment({ root, coreSocket: socket });
     await local.signIn(page);
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -163,12 +166,13 @@ test("浏览器：⌘K 命令面板搜终端、Space 并执行动作", async ({ 
     await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
-    expect(new URL(page.url()).pathname).toMatch(/\/terminals\/[^/]+\/[^/]+$/);
+    await expect(page).toHaveURL(/\/terminals\/[^/]+\/[^/]+$/);
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-palette-terminal.png"),
     });
+    await expect(page).toHaveURL(/\/terminals\//);
     await page.goBack();
-    await expect(sidebar.getByRole("button", { name: "跳转到终端或 Space" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("Palette Space");
 
     // 终端有焦点时 ⌘K 也打开（Web 在 capture 阶段拦下）。
     await page.getByRole("region", { name: "终端画面" }).first().focus();
@@ -181,8 +185,9 @@ test("浏览器：⌘K 命令面板搜终端、Space 并执行动作", async ({ 
     await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
+    await expect(page).toHaveURL(/\/terminals\//);
     await page.goBack();
-    await expect(sidebar.getByRole("button", { name: "跳转到终端或 Space" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("Palette Space");
 
     // Space：选中后主区切到该 Space。
     palette = await searchPalette(page, "Palette Space");
@@ -299,7 +304,10 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板 @
     const { agent, shell } = start();
     started = true;
     report(agent, "b");
-    await writeSpaces(socket, [space("sp-palette", "Palette Space", shell)]);
+    await writeSpaces(socket, [
+      space("sp-palette", "Palette Space", shell),
+      space("sp-probe", "Probe Space", agent),
+    ]);
     app = await launchDesktop(root);
     const page = await app.firstWindow({ timeout: 10_000 });
     const sidebar = page.getByRole("complementary", { name: "侧栏" });
@@ -326,8 +334,9 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板 @
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-palette-terminal.png"),
     });
+    await expect(page).toHaveURL(/\/terminals\//);
     await page.goBack();
-    await expect(sidebar.getByRole("button", { name: "跳转到终端或 Space" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("Palette Space");
 
     // 点搜索框打开；普通 terminal 和 Space 都能搜到。
     palette = await searchPalette(page, "palette-shell");
@@ -335,8 +344,9 @@ test("桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板 @
     await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
       timeout: 20_000,
     });
+    await expect(page).toHaveURL(/\/terminals\//);
     await page.goBack();
-    await expect(sidebar.getByRole("button", { name: "跳转到终端或 Space" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("Palette Space");
 
     palette = await searchPalette(page, "Palette Space");
     await palette.getByRole("option", { name: /^Palette Space / }).click();

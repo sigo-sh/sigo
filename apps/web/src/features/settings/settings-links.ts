@@ -39,6 +39,7 @@ export function resolveSection(requested: SettingsSection, shell: ShellTraits): 
 export function settingsLink(section: SettingsSection, replace = false) {
   return {
     to: ".",
+    state: true,
     search: (previous: Record<string, unknown>) => ({ ...previous, settings: section }),
     ...(replace && { replace: true }),
   } as const;
@@ -48,6 +49,7 @@ export function settingsLink(section: SettingsSection, replace = false) {
 export function closeSettingsLink() {
   return {
     to: ".",
+    state: true,
     search: ({ settings: _closed, ...rest }: Record<string, unknown>) => rest,
   } as const;
 }
