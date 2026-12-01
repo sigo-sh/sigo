@@ -228,3 +228,40 @@ it("跨槽目标首发后接管失败，回到原槽并恢复来源输入", () =
   expect(window.snapshot()).toMatchObject({ phase: "failed", slot: 0, displayed: source });
   expect(window.blocksInput()).toBe(false);
 });
+
+it("新目标准备失败后重新校尺已显示目标，保留失败目标的重试入口", () => {
+  const scene = new WindowSceneHandoff();
+  const a = { kind: "workspace", environmentId: "甲", coreId: "a", spaceId: "A" } as const;
+  const b = { ...a, environmentId: "乙", spaceId: "B" };
+  const c = { ...a, environmentId: "丙", spaceId: "C" };
+  scene.remember(a);
+  void scene.open({ resolve: () => b, navigate: async () => {} });
+  const before = scene.snapshot().request!;
+  scene.publish(before, "candidate", "b2");
+  const input = new SceneInput(before, new AbortController().signal, () => {});
+  const send = vi.fn();
+  input.hold("旧", send);
+  const intent = { resolve: vi.fn(() => c), navigate: async () => {} };
+  void scene.open(intent);
+  const failed = scene.snapshot().request!;
+  scene.fail(failed, "目标连接中断");
+  const recovery = scene.snapshot().request!;
+  expect(scene.snapshot()).toMatchObject({
+    phase: "published",
+    slot: 1,
+    displayed: { ...b, tabId: "b2" },
+  });
+  expect(recovery.signal).not.toBe(before.signal);
+  expect(recovery.signal.aborted).toBe(false);
+  input.commit();
+  expect(send).not.toHaveBeenCalled();
+  scene.finish();
+  expect(scene.snapshot()).toMatchObject({
+    phase: "failed",
+    request: failed,
+    error: "目标连接中断",
+  });
+  expect(scene.blocksInput()).toBe(false);
+  void scene.open(intent);
+  expect(intent.resolve).toHaveBeenLastCalledWith(expect.any(AbortSignal), true);
+});

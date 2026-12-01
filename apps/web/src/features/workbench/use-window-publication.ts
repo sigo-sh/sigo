@@ -88,6 +88,7 @@ export function useWindowPublication(
     const slot = root.current;
     const shell = slot?.closest(".workbench-shell");
     if (!slot || !shell) return;
+    const recovering = scene.snapshot().phase === "published";
     const publication = slot.dataset.sceneRole === "target" ? "candidate" : "current";
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, request.signal]);
@@ -132,7 +133,8 @@ export function useWindowPublication(
         if (cached) {
           for (const viewer of cached.authorities) bindSceneInput(viewer, ticket, scene);
           surface.current = publishCanvas(cached.buffer, shell, target);
-          flushSync(() => scene.publish(ticket, publication, panel.dataset.sceneTab));
+          if (!recovering)
+            flushSync(() => scene.publish(ticket, publication, panel.dataset.sceneTab));
           if (signal.aborted) return;
           sceneTiming(panel, "prewarm-hit");
           published = true;
@@ -157,12 +159,13 @@ export function useWindowPublication(
           if (signal.aborted) return;
           clear();
           for (const viewer of prepared.authorities) viewer.sceneInput?.commit();
-          scene.cancel();
+          scene.finish();
           return;
         }
         for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, scene);
         surface.current = publishCanvas(prepared.buffer, shell, target);
-        flushSync(() => scene.publish(ticket, publication, panel.dataset.sceneTab));
+        if (!recovering)
+          flushSync(() => scene.publish(ticket, publication, panel.dataset.sceneTab));
         if (signal.aborted) return;
         published = true;
         arm("目标接管或尺寸确认超时，请重试。");

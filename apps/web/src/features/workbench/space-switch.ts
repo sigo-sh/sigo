@@ -153,7 +153,7 @@ export class SpaceSwitch {
     if (!this.isCurrent(request) || this.#state.phase !== "published") return;
     this.#controller?.abort();
     this.#set({ displayed: request.target, displayedReady: true, phase: "idle" });
-    if (request.window.scene.isCurrent(request.window.ticket)) request.window.scene.cancel();
+    if (request.window.scene.isCurrent(request.window.ticket)) request.window.scene.finish();
   }
 
   fail(request: SceneRequest, reason: string) {

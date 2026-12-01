@@ -76,6 +76,10 @@ interface WindowSceneState {
 /** 窗口持有意图。信号同时约束布局读取、画面采样及首键队列。 */
 export class WindowSceneHandoff {
   #controller: AbortController | undefined;
+  #interrupted:
+    | { target: WindowSceneTarget; intent: WindowSceneIntent; publication: "current" | "candidate" }
+    | undefined;
+  #retryAfterRecovery: Pick<WindowSceneState, "request" | "error"> | undefined;
   #accepted: ((opened: boolean) => void) | undefined;
   #listeners = new Set<() => void>();
   #state: WindowSceneState = { phase: "idle", slot: 0 };
@@ -98,12 +102,50 @@ export class WindowSceneHandoff {
   }
 
   reset() {
+    this.#interrupted = undefined;
+    this.#retryAfterRecovery = undefined;
     this.cancel();
     if (this.#state.displayed || this.#state.recent)
       this.#set({ phase: "idle", slot: this.#state.slot });
   }
 
+  // 新选择准备期间仍展示上一个完整首画。如果这次选择取消或失败，给已显示目标新票，
+  // 重新核对它当前的画面和输入权；之前票上的按键随旧信号销毁。
+  #recoverDisplayed() {
+    const interrupted = this.#interrupted;
+    const state = this.#state;
+    if (!interrupted || state.displayed !== interrupted.target) return false;
+    this.#interrupted = undefined;
+    this.#retryAfterRecovery =
+      state.phase === "failed" ? { request: state.request!, error: state.error! } : undefined;
+    this.#accepted?.(false);
+    this.#accepted = undefined;
+    this.#controller?.abort();
+    this.#controller = new AbortController();
+    this.#set({
+      ...state,
+      phase: "published",
+      publication: interrupted.publication,
+      request: {
+        intent: interrupted.intent,
+        target: interrupted.target,
+        signal: this.#controller.signal,
+      },
+    });
+    return true;
+  }
+
+  finish() {
+    this.#interrupted = undefined;
+    const failure = this.#retryAfterRecovery;
+    this.#retryAfterRecovery = undefined;
+    this.cancel();
+    if (failure && this.#state.phase === "idle")
+      this.#set({ ...this.#state, ...failure, phase: "failed" });
+  }
+
   cancel = () => {
+    if (this.#state.phase === "opening" && this.#recoverDisplayed()) return;
     this.#accepted?.(false);
     this.#accepted = undefined;
     this.#controller?.abort();
@@ -118,6 +160,15 @@ export class WindowSceneHandoff {
   };
 
   open(intent: WindowSceneIntent) {
+    const { phase, displayed, publication, request: previous } = this.#state;
+    if (
+      phase === "published" &&
+      displayed &&
+      previous &&
+      (publication === "current" || publication === "candidate")
+    )
+      this.#interrupted = { target: displayed, intent: previous.intent, publication };
+    this.#retryAfterRecovery = undefined;
     const position = workspacePosition();
     if (!this.#state.displayed && position)
       this.remember({
@@ -234,6 +285,7 @@ export class WindowSceneHandoff {
       error,
     });
     this.#state.request?.intent.restoreAddress?.();
+    if (this.#state.phase === "failed") this.#recoverDisplayed();
   }
 }
 

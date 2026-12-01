@@ -1218,47 +1218,68 @@ test.describe("桌面汇总账号下的电脑", () => {
     expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
   });
 
-  test("接管回执晚于下一次 Inbox 选择时丢弃前一终端的首键", async ({ page }) => {
-    test.skip(!hc, "需要隔离 core");
-    test.setTimeout(90_000);
-    const api = await installApiProbe(page, { relayResponses: true });
-    const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
-    await page.addInitScript(watchSwitch);
-    await coldScene(page);
-    await openBrowser(page, localRoot, local.socket, service.origin);
-    const row = (name: string) => page.locator('[data-slot="inbox-row"]').filter({ hasText: name });
-    const title = page
-      .getByRole("region", { name: "标签栏" })
-      .locator('[data-slot="space-breadcrumb"]');
-    await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
-    await api.holdRelayResponse({ path: "/api/terminal/control" });
-    await api.holdRelayResponse({ path: "/api/terminal/control" });
-    await row("beta-agent").click();
-    await expect(title).toContainText("beta");
-    await expect.poll(api.heldRelayResponses).toBe(2);
-    await page.keyboard.press("q");
-    const targetKeys = async () => (await readProbe(join(remote.root, "scene.sock"))).keys;
-    expect(await targetKeys()).toBe("");
-    const frozen = page.locator(".workbench-scene-canvas");
-    const published = await frozen.elementHandle();
-    if (!published) throw new Error("目标校尺期间缺少冻结层");
-    await page.evaluate(() => Reflect.set(window, "holdHotReceipt", true));
-    await row("alpha-side").click();
-    await page.waitForFunction(() => Reflect.get(window, "heldSceneReceipts")() > 0);
-    await expect(title).toContainText("beta");
-    expect(await published.evaluate((canvas) => canvas.isConnected && canvas.clientWidth > 0)).toBe(
-      true,
+  for (const cancel of [false, true]) {
+    test(
+      cancel
+        ? "已发布目标校尺时又打开冷窗格再取消，目标恢复实时画面和真实输入"
+        : "接管回执晚于下一次 Inbox 选择时丢弃前一终端的首键",
+      async ({ page }) => {
+        test.skip(!hc, "需要隔离 core");
+        test.setTimeout(90_000);
+        const api = await installApiProbe(page, { relayResponses: true });
+        const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
+        await page.addInitScript(watchSwitch);
+        await coldScene(page);
+        await openBrowser(page, localRoot, local.socket, service.origin);
+        const row = (name: string) =>
+          page.locator('[data-slot="inbox-row"]').filter({ hasText: name });
+        const title = page
+          .getByRole("region", { name: "标签栏" })
+          .locator('[data-slot="space-breadcrumb"]');
+        await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
+        await api.holdRelayResponse({ path: "/api/terminal/control" });
+        await api.holdRelayResponse({ path: "/api/terminal/control" });
+        await row("beta-agent").click();
+        await expect(title).toContainText("beta");
+        await expect.poll(api.heldRelayResponses).toBe(2);
+        await page.keyboard.press("q");
+        const targetKeys = async () => (await readProbe(join(remote.root, "scene.sock"))).keys;
+        expect(await targetKeys()).toBe("");
+        const frozen = page.locator(".workbench-scene-canvas");
+        const published = await frozen.elementHandle();
+        if (!published) throw new Error("目标校尺期间缺少冻结层");
+        await page.evaluate(() => Reflect.set(window, "holdHotReceipt", true));
+        await row("alpha-side").click();
+        await page.waitForFunction(() => Reflect.get(window, "heldSceneReceipts")() > 0);
+        await expect(title).toContainText("beta");
+        expect(
+          await published.evaluate((canvas) => canvas.isConnected && canvas.clientWidth > 0),
+        ).toBe(true);
+        if (cancel) {
+          await spaceRow(page.locator('[data-slot="sidebar-spaces"]'), "beta").click();
+          await page.evaluate(() => Reflect.get(window, "releaseHotReceipt")());
+          await api.releaseRelayResponses();
+          await expect(title).toContainText("beta");
+          await expect(frozen).toHaveCount(0, { timeout: 15_000 });
+          await expect(page).toHaveURL(/space=sp-beta/);
+          await expect(page.getByRole("textbox", { name: "终端输入" }).first()).toBeFocused();
+          await page.keyboard.press("b");
+          await expect.poll(targetKeys).toBe("62");
+          expect((await readProbe(join(localRoot, "scene-side.sock"))).keys).toBe("");
+          return;
+        }
+        await page.evaluate(() => Reflect.get(window, "releaseHotReceipt")());
+        await api.releaseRelayResponses();
+        await expect(title).toContainText("alpha");
+        await expect(page.getByRole("textbox", { name: "终端输入" }).last()).toBeFocused();
+        await page.keyboard.press("a");
+        await expect
+          .poll(async () => (await readProbe(join(localRoot, "scene-side.sock"))).keys)
+          .toBe("61");
+        expect(await targetKeys()).toBe("");
+      },
     );
-    await page.evaluate(() => Reflect.get(window, "releaseHotReceipt")());
-    await api.releaseRelayResponses();
-    await expect(title).toContainText("alpha");
-    await expect(page.getByRole("textbox", { name: "终端输入" }).last()).toBeFocused();
-    await page.keyboard.press("a");
-    await expect
-      .poll(async () => (await readProbe(join(localRoot, "scene-side.sock"))).keys)
-      .toBe("61");
-    expect(await targetKeys()).toBe("");
-  });
+  }
 
   test("跨槽目标首发后中继断线，原场景恢复焦点并丢弃目标排队的首键", async ({ page }) => {
     test.skip(!hc, "需要隔离 core");
@@ -1293,6 +1314,10 @@ test.describe("桌面汇总账号下的电脑", () => {
     await page.keyboard.press("a");
     await expect.poll(() => keys(localRoot)).toBe("7361");
     expect(await keys(remote.root)).toBe("");
+    await page.getByRole("link", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: "关闭设置" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "重试" })).toBeVisible();
+    await expect(page).toHaveURL(url);
   });
 
   test("两台电脑挂同一账号：侧栏两组各自的 Space、分支和 Inbox，筛选只看一台，远端掉线显示离线点 @desktop", async ({
