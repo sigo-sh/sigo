@@ -74,7 +74,7 @@ export function bindSceneInput<Request extends { signal: AbortSignal }>(
     },
   );
   viewer.sceneInput = input;
-  viewer.sceneLost = () => scene.fail(request, "目标终端已失去输入权，请重试。");
+  viewer.sceneLost = (message = "目标终端已失去输入权，请重试。") => scene.fail(request, message);
   viewer.signal.addEventListener("abort", () => scene.fail(request, "目标终端连接中断，请重试。"), {
     once: true,
     signal: request.signal,

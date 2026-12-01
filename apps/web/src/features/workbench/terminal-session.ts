@@ -435,7 +435,10 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     ) {
       ports.setStatus("unavailable");
       // 经中继时画面可能仍在启动，同时结束本窗格的画面订阅。
-      if (client.target.via === "relay") controller.abort();
+      if (client.target.via === "relay") {
+        viewer.sceneLost?.("终端链接已失效。");
+        controller.abort();
+      }
     } else {
       ports.setStatus("error");
       endConnection();

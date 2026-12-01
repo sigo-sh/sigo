@@ -52,7 +52,7 @@ export interface ViewerConnection {
   /** 准备中的终端只订阅和绘制。 */
   preparing?: boolean;
   sceneInput?: SceneInput;
-  sceneLost?: () => void;
+  sceneLost?: (message?: string) => void;
   inputMode?: () => "open" | "queue" | "blocked";
   canClaim?: () => boolean;
   inputRevision?: number;
