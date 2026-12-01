@@ -21,6 +21,7 @@ type Rgb = readonly [number, number, number];
 const BACKGROUND: Rgb = [0x10, 0x14, 0x18];
 /** 离底色这么远才算「有墨」。 */
 const INK = 96;
+const SAMPLE_MARKER: Rgb = [19, 231, 132];
 
 let skip: string | undefined;
 let frames: ArrayBuffer[] = [];
@@ -30,7 +31,8 @@ beforeAll(async () => {
   await page.viewport(1200, 800);
   skip = await prerequisites();
   if (skip) return;
-  const recorded = await record([fontSampleScreen()], SAMPLE_COLS, SAMPLE_ROWS);
+  const marker = `\x1b[${SAMPLE_ROWS};${SAMPLE_COLS}H\x1b[48;2;${SAMPLE_MARKER.join(";")}m \x1b[0m\x1b[?25l`;
+  const recorded = await record([fontSampleScreen() + marker], SAMPLE_COLS, SAMPLE_ROWS);
   if (typeof recorded === "string") throw new Error(recorded);
   frames = recorded.flat();
 });
@@ -52,27 +54,16 @@ function inked(image: Pixels, x: number, y: number): boolean {
   return distance(pixel(image, x, y), BACKGROUND) >= INK;
 }
 
-/** 整张图是不是同一个颜色（还没合成上屏的画布截出来是一片白）。 */
-function blank(image: Pixels): boolean {
-  for (let index = 4; index < image.data.length; index += 4) {
-    for (let channel = 0; channel < 3; channel += 1) {
-      if (image.data[index + channel] !== image.data[channel]) return false;
-    }
-  }
-  return true;
-}
-
-/**
- * 截新渲染器的画布：WebKit 在 GPU 做完之后还要过一两次页面更新才把 Worker 的 WebGPU 画布合成上屏，
- * 截到一片空白就隔两帧再截（最多十次）。
- */
+/** 样本最后一格随整屏帧绘制，等它出现在浏览器合成截图。 */
 async function shootPresented(canvas: HTMLCanvasElement): Promise<Pixels> {
-  let image = await shoot(canvas);
-  for (let attempt = 0; attempt < 10 && blank(image); attempt += 1) {
-    await nextFrames(2);
-    image = await shoot(canvas);
+  for (let attempt = 0; attempt <= 10; attempt += 1) {
+    if (attempt > 0) await nextFrames(2);
+    const image = await shoot(canvas);
+    const markerX = (image.width * (SAMPLE_COLS - 0.5)) / SAMPLE_COLS;
+    const markerY = (image.height * (SAMPLE_ROWS - 0.5)) / SAMPLE_ROWS;
+    if (distance(pixel(image, markerX, markerY), SAMPLE_MARKER) <= 8) return image;
   }
-  return image;
+  throw new Error("字体样本未合成上屏");
 }
 
 /** 按 DPR 挂一个新渲染器窗格、喂样本、截图。 */
