@@ -2,6 +2,7 @@ import {
   applyInboxEvent,
   inboxEntryIdentity,
   readInboxEvents,
+  terminalInboxSchema,
   type InboxEntry,
   type InboxMarkAction,
   type TerminalInbox,
@@ -15,6 +16,10 @@ import {
   workbenchProof,
   type EnvironmentClient,
 } from "../environment/environment-api.ts";
+import {
+  localProjectionStreams,
+  subscribeProjectionStreams,
+} from "../environment/local-projection-streams.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 
 /** 流断开后重新订阅的间隔。 */
@@ -65,16 +70,33 @@ async function followInbox(
 ) {
   while (!signal.aborted) {
     let inbox: TerminalInbox | undefined;
+    // 多个工作台共用本机 HTTP 连接池时，每轮只读最新快照，再把连接让给 Host。
+    const snapshotOnly = client.target.via === "local" && !localProjectionStreams();
+    const cycle = new AbortController();
+    const reading = AbortSignal.any([signal, cycle.signal]);
+    const stop =
+      client.target.via === "local" ? subscribeProjectionStreams(() => cycle.abort()) : undefined;
     try {
-      for await (const event of inboxEvents(client, signal)) {
-        inbox = applyInboxEvent(inbox, event);
+      if (snapshotOnly) {
+        const proof = await workbenchProof(client, "inbox", reading);
+        inbox = terminalInboxSchema.parse(
+          await client.api.post("/api/inbox", { json: proof, signal: reading }).json(),
+        );
         update(inbox);
+      } else {
+        for await (const event of inboxEvents(client, reading)) {
+          inbox = applyInboxEvent(inbox, event);
+          update(inbox);
+        }
       }
     } catch {
-      // 断开原因（503 core 不可用、401 会话失效、网络）对侧栏都一样：标出断开并重连。
+      // 连接条件变化时下一轮直接按新方式订阅。
+    } finally {
+      stop?.();
     }
     if (signal.aborted) return;
-    fail();
+    if (cycle.signal.aborted) continue;
+    if (!snapshotOnly || !inbox) fail();
     await pause(RESUBSCRIBE_MS, signal);
   }
 }

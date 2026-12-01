@@ -4,12 +4,7 @@ import type { RefObject } from "react";
 import { useEffect, useEffectEvent } from "react";
 
 import { useDesktopFocus } from "../desktop/desktop-focus.ts";
-import {
-  settlePaneFocus,
-  settleTerminalFocus,
-  usePaneFocusRequest,
-  useTerminalFocusRequest,
-} from "./pane-requests.ts";
+import { settlePaneFocus, usePaneFocusRequest } from "./pane-requests.ts";
 import type { PanePosition } from "./workspace-position.ts";
 
 export interface TerminalFocusOptions {
@@ -29,18 +24,14 @@ export function useTerminalFocus(options: TerminalFocusOptions) {
   const focusRequested = request !== undefined;
   const focusInput = useEffectEvent(options.focusInput);
 
-  // 单个终端页没有窗格 id：Inbox 点开、⌘K 选中（经 requestTerminalFocus）或直接打开、刷新（焦点在 body 上）时，
-  // 挂上后把焦点交给终端视口一次，接着按的键不丢。焦点已在别处（⌘J 落在侧栏条目上）时不抢。
-  const terminalFocusRequested = useTerminalFocusRequest(reference) && !viewportKey;
+  // 直达和重连时，焦点仍在页面根上才交给视口；导航或快捷键已经指定的焦点继续保留。
   const focusStandalone = useEffectEvent(() => {
     const active = document.activeElement;
     const element = viewport.current;
     if (!element || !element.clientWidth || !element.clientHeight) return false;
-    if (!terminalFocusRequested && active && active !== document.body) return true;
+    if (active && active !== document.body) return true;
     element.focus({ preventScroll: true });
-    if (!element.contains(document.activeElement)) return false;
-    settleTerminalFocus(reference);
-    return true;
+    return element.contains(document.activeElement);
   });
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
   useEffect(() => {
@@ -51,7 +42,7 @@ export function useTerminalFocus(options: TerminalFocusOptions) {
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [viewport, viewportKey, terminalFocusRequested, viewing, visible]);
+  }, [viewport, viewportKey, viewing, visible]);
 
   // 主区请这个窗格拿焦点（新建出来的窗格、弹窗取消后交还）：聚焦终端视口，撤掉请求。
   useEffect(() => {

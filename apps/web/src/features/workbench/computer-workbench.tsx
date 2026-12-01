@@ -1,15 +1,12 @@
-import { getRouteApi, useRouter } from "@tanstack/react-router";
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { getRouteApi } from "@tanstack/react-router";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { DesktopMissingService, MissingService } from "../account/account-states.tsx";
 import { selectedService } from "../account/service-choice.ts";
+import { registerLocalWindow } from "../environment/local-projection-streams.ts";
 import { SettingsDialog } from "../settings/settings-dialog.tsx";
-import {
-  sceneLink,
-  sceneLocation,
-  WindowSceneContext,
-  WindowSceneHandoff,
-} from "./window-scene.ts";
+import { useWindowHistory } from "./use-window-history.ts";
+import { sceneLocation, WindowSceneContext, WindowSceneHandoff } from "./window-scene.ts";
 import { WorkbenchContext, workbenchForRoute } from "./workbench-context.ts";
 import { WorkbenchPage } from "./workbench-page.tsx";
 
@@ -20,24 +17,11 @@ export function ComputerWorkbench() {
   const context = route.useRouteContext();
   const { environmentId } = route.useParams();
   const search = route.useSearch();
-  const router = useRouter();
+  const localBrowser = !!context.local && !context.host;
+  useEffect(() => (localBrowser ? registerLocalWindow() : undefined), [localBrowser]);
   const [scene] = useState(() => new WindowSceneHandoff());
   const state = useSyncExternalStore(scene.subscribe, scene.snapshot);
-  useLayoutEffect(() => {
-    const stop = router.history.subscribe(({ location, action }) => {
-      const state = scene.snapshot();
-      const target = state.displayed;
-      if (action.type === "PUSH" && target) {
-        const link = sceneLink(target);
-        if (router.buildLocation(link).href === location.href) return;
-      }
-      scene.cancel();
-    });
-    return () => {
-      stop();
-      scene.cancel();
-    };
-  }, [router, scene]);
+  const initial = useWindowHistory(scene);
   const displayed = state.displayed;
   const workbench = workbenchForRoute(
     context,
@@ -49,6 +33,7 @@ export function ComputerWorkbench() {
     <WindowSceneContext value={scene}>
       <WorkbenchContext value={workbench}>
         <WorkbenchPage
+          initial={initial}
           search={
             displayed
               ? {

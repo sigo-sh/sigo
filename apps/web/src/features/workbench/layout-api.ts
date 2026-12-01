@@ -18,6 +18,7 @@ import { HTTPError } from "ky";
 import { useEffect } from "react";
 
 import { workbenchProof, type EnvironmentClient } from "../environment/environment-api.ts";
+import { useLocalProjectionStreams } from "../environment/local-projection-streams.ts";
 
 export { parseLayoutView, type LayoutView };
 
@@ -156,11 +157,13 @@ export function useLayoutLive(
   /** 电脑离线或机器断线时为 false：不挂推送，恢复后重新挂上（SIGO-195 review A5）。 */
   enabled = true,
 ) {
+  const single = useLocalProjectionStreams();
+  const streaming = enabled && (client?.target.via !== "local" || single);
   const queryClient = useQueryClient();
   /** 收到过至少一条推送快照：页面用它判断推送真的接上了（测试和折叠状态排查可见）。 */
   const live = useLayoutPushAvailable(client, coreId);
   useEffect(() => {
-    if (!client || !coreId || !enabled) return;
+    if (!client || !coreId || !streaming) return;
     const queryKey = ["layout", client.target.environmentId, coreId] as const;
     const setLive = (value: boolean) =>
       queryClient.setQueryData(layoutLiveKey(client, coreId), value);
@@ -227,7 +230,7 @@ export function useLayoutLive(
       setLive(false);
       if (timer) clearTimeout(timer);
     };
-  }, [client, coreId, enabled, queryClient]);
+  }, [client, coreId, streaming, queryClient]);
   // 停用的 core 不报告「推送已接上」；重新启用时等第一条快照再翻真。
-  return enabled && live;
+  return streaming && live;
 }

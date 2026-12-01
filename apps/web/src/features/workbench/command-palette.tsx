@@ -26,7 +26,6 @@ import { useStopAddPhone } from "../devices/add-phone.ts";
 import { AddPhoneDialog } from "../devices/desktop-add-phone.tsx";
 import { computerClient } from "../environment/environment-api.ts";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
-import { terminalLink } from "../terminals/terminal-links.ts";
 import {
   actionPaletteRows,
   filterPaletteRows,
@@ -45,7 +44,7 @@ import { useCreateSpace, creationIdFor } from "./create-space.ts";
 import { focusedTerminalCwd, useFocusedTerminal } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
-import { requestPaneFocus, requestTerminalFocus, useSplitBeside } from "./pane-requests.ts";
+import { useSplitBeside } from "./pane-requests.ts";
 import {
   isApple,
   runShortcut,
@@ -53,8 +52,8 @@ import {
   shortcutHint,
   useShortcutHandled,
 } from "./shortcuts.ts";
+import { useOpenScene } from "./use-open-scene.ts";
 import { useWorkbench } from "./workbench-context.ts";
-import { spaceLink } from "./workbench-links.ts";
 
 // ⌘K 命令面板（MainCards 画板 F3 / DeskPalette）：侧栏搜索框和 ⌘K 共用。
 // 搜当前可见电脑上的终端（Inbox 条目加普通 live 终端）、Space，以及新建终端、新建 Space、设置、添加手机这些动作。
@@ -160,6 +159,7 @@ export function CommandPalette({
   const pendingId = useRef<string | undefined>(undefined);
   const workbench = useWorkbench();
   const navigate = useNavigate();
+  const openScene = useOpenScene();
   const settings = useSettingsLink();
   const stopAddPhone = useStopAddPhone();
   const shown = computers.flatMap(({ directory, name, status }) =>
@@ -256,13 +256,17 @@ export function CommandPalette({
 
   function chooseTerminal(row: PaletteTerminal) {
     close();
-    requestTerminalFocus(row.reference);
-    void navigate(terminalLink(row.reference));
+    openScene({ kind: "terminal", reference: row.reference });
   }
 
   function chooseSpace(row: PaletteSpace) {
     close();
-    void navigate(spaceLink(row.environmentId, row.coreId, row.spaceId));
+    openScene({
+      kind: "workspace",
+      environmentId: row.environmentId,
+      coreId: row.coreId,
+      spaceId: row.spaceId,
+    });
   }
 
   /** 一步新建（SIGO-197）：直接建 Space、首个标签和 shell；目标机上焦点终端的 cwd 作为启动目录。 */
@@ -283,8 +287,14 @@ export function CommandPalette({
       {
         onSuccess: (created) => {
           pendingId.current = undefined;
-          if (created.paneId) requestPaneFocus(created.paneId);
-          void navigate(spaceLink(environmentId, created.coreId, created.spaceId));
+          openScene({
+            kind: "workspace",
+            environmentId,
+            coreId: created.coreId,
+            spaceId: created.spaceId,
+            ...(created.tabId && { tabId: created.tabId }),
+            ...(created.paneId && { paneId: created.paneId }),
+          });
         },
         onError: () => toast.error("没有建成 Space，请重试。"),
         onSettled: () => {

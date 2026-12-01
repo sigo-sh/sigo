@@ -197,6 +197,17 @@ for (const [platform, deviceScaleFactor] of [
           historyBefore + 3,
           "tab-1",
         ]);
+        await page.goBack();
+        await expect(page.getByRole("tab", { name: "源" })).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
+        await page.goForward();
+        await expect(page.getByRole("tab", { name: "目标" })).toHaveAttribute(
+          "aria-selected",
+          "true",
+        );
+        expect(await page.evaluate(() => history.length)).toBe(historyBefore + 3);
         for (const [name, sample] of [
           ["首次", first],
           ["回切", returned],

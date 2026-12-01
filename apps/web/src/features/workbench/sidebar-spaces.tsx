@@ -1,5 +1,5 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { GitBranch, Plus } from "lucide-react";
 import { use, useRef, useState } from "react";
 
@@ -12,11 +12,10 @@ import { useFocusReturn } from "./focus-return.ts";
 import { useFocusedTerminal, useFocusedTerminalCwd } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
-import { requestPaneFocus } from "./pane-requests.ts";
 import { SceneHintsContext } from "./scene-hints.ts";
 import { useSpaceOrdering } from "./space-order.ts";
 import { spaceTargetCore } from "./space-target.ts";
-import { useOpenWorkspace } from "./use-open-workspace.ts";
+import { opensHere, useOpenScene } from "./use-open-scene.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { WorktreeDialog } from "./worktree-entry.tsx";
@@ -54,9 +53,8 @@ export function ComputerSpaces({
   const { environmentId, directory, status } = computer;
   const cores = directory?.cores ?? [];
   const client = useComputerClient(environmentId);
-  const navigate = useNavigate();
   const hints = use(SceneHintsContext);
-  const openWorkspace = useOpenWorkspace();
+  const openWorkspace = useOpenScene();
   const layouts = useQueries({
     queries: cores.map((core) =>
       layoutQuery(client, core.coreId, coreLayoutReadable(status, core)),
@@ -184,8 +182,14 @@ export function ComputerSpaces({
       {
         onSuccess: (created) => {
           pendingId.current = undefined;
-          if (created.paneId) requestPaneFocus(created.paneId);
-          void navigate(spaceLink(environmentId, created.coreId, created.spaceId));
+          openWorkspace({
+            kind: "workspace",
+            environmentId,
+            coreId: created.coreId,
+            spaceId: created.spaceId,
+            ...(created.tabId && { tabId: created.tabId }),
+            ...(created.paneId && { paneId: created.paneId }),
+          });
         },
         onError: () => toast.error("没有建成 Space，请重试。"),
         onSettled: () => {
@@ -293,9 +297,10 @@ export function ComputerSpaces({
         const current = space === shown;
         const branch = space.repository?.branch;
         return (
-          <button
+          <Link
             key={`${space.coreId}/${space.spaceId}`}
-            type="button"
+            {...spaceLink(environmentId, space.coreId, space.spaceId)}
+            role="button"
             aria-pressed={current}
             data-slot="space-row"
             data-space-id={space.spaceId}
@@ -306,7 +311,15 @@ export function ComputerSpaces({
               spaceId: space.spaceId,
             })}
             data-nested={space.nested ? "true" : undefined}
-            onClick={() => {
+            onKeyDown={(event) => {
+              if (event.key === " " && !event.repeat) {
+                event.preventDefault();
+                event.currentTarget.click();
+              }
+            }}
+            onClick={(event) => {
+              if (!opensHere(event)) return;
+              event.preventDefault();
               openWorkspace({
                 kind: "workspace",
                 environmentId,
@@ -314,8 +327,8 @@ export function ComputerSpaces({
                 spaceId: space.spaceId,
               });
             }}
-            className={`flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent text-left hover:bg-fill-hover aria-pressed:bg-fill-selected ${
-              space.nested ? "pr-2 pl-8.5 text-body-sm text-fg-muted" : "px-2 text-body text-fg"
+            className={`flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent text-left no-underline hover:bg-fill-hover aria-pressed:bg-fill-selected ${
+              space.nested ? "pr-2 pl-8.5 text-body-sm text-fg-muted!" : "px-2 text-body text-fg!"
             }`}
           >
             {space.nested ? (
@@ -360,7 +373,7 @@ export function ComputerSpaces({
                 ↓{space.repository.behind}
               </span>
             )}
-          </button>
+          </Link>
         );
       })}
       {worktreeOpen && entrySpace && (

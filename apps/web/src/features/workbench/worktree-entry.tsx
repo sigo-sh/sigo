@@ -1,5 +1,4 @@
 import type { NewWorktree } from "@sigo/layout/contract";
-import { useNavigate } from "@tanstack/react-router";
 import { HTTPError } from "ky";
 import { GitBranch } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
@@ -21,8 +20,7 @@ import { keepCloseFocus } from "./focus-return.ts";
 import type { LayoutView } from "./layout-api.ts";
 import { createFailure, parseWorktreeDraft, type WorktreeDraft } from "./new-terminal.ts";
 import { NewWorktreeFields } from "./new-worktree-fields.tsx";
-import { requestPaneFocus } from "./pane-requests.ts";
-import { spaceLink } from "./workbench-links.ts";
+import { useOpenScene } from "./use-open-scene.ts";
 import {
   gestureCreation,
   worktreeBase,
@@ -60,7 +58,7 @@ export function WorktreeDialog({
   /** 进入了已有或新建的 Space：焦点跟随新页面，不再还给打开方。 */
   onEntered: () => void;
 }) {
-  const navigate = useNavigate();
+  const openScene = useOpenScene();
   const environmentId = client.target.environmentId;
   const { coreId } = space;
   const repository = space.repository;
@@ -75,10 +73,21 @@ export function WorktreeDialog({
   const creating = useRef(false);
   const ids = { repository: useId() };
 
-  function enter(created: { coreId: string; spaceId: string; paneId: string | undefined }) {
+  function enter(created: {
+    coreId: string;
+    spaceId: string;
+    tabId: string | undefined;
+    paneId: string | undefined;
+  }) {
     onEntered();
-    if (created.paneId) requestPaneFocus(created.paneId);
-    void navigate(spaceLink(environmentId, created.coreId, created.spaceId));
+    openScene({
+      kind: "workspace",
+      environmentId,
+      coreId: created.coreId,
+      spaceId: created.spaceId,
+      ...(created.tabId && { tabId: created.tabId }),
+      ...(created.paneId && { paneId: created.paneId }),
+    });
   }
 
   function chooseExisting(choice: (typeof choices)[number]) {
@@ -86,7 +95,7 @@ export function WorktreeDialog({
     if (choice.space) {
       // 已有 Space：进入布局里原有的标签和终端，不再开 shell。
       const target = firstPaneOfSpace(layout ?? { version: 0, value: null }, choice.space.spaceId);
-      enter({ coreId: choice.space.coreId, spaceId: choice.space.spaceId, paneId: target.paneId });
+      enter({ coreId: choice.space.coreId, spaceId: choice.space.spaceId, ...target });
       return;
     }
     // 不带 folder：环境按 worktree 核对这个检出仍在，已删目录会拒绝而不是退回主目录（review K2）。
