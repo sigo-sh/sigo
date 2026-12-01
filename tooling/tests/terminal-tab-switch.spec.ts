@@ -360,20 +360,12 @@ test("经中继快速切回标签后首键接管成功且旧键不补发 @termin
     });
     await api.release();
     await expect.poll(() => api.heldRelayResponses()).toBe(1);
-    const controlRequest = z.object({ streamId: z.uuid() });
-    const controlStatuses = async () =>
-      (await api.requests("/api/terminal/control"))
-        .filter(({ body }) => controlRequest.safeParse(body).data?.streamId === first.streamId)
-        .map(({ status }) => status);
-    await expect.poll(async () => (await controlStatuses())[0]).toBeDefined();
-    const statuses = await controlStatuses();
-    console.info("切回接管", { statuses, probe: await terminal.probe() });
-    expect(statuses).toEqual([200]);
+    // 接管回执现在跟随屏幕隧道。先确认新键已到探针，再放开过期的查看事件。
     await expect.poll(async () => (await terminal.probe()).keys).toBe("79");
     await api.releaseRelayResponses();
     const after = await terminal.probe();
     expect(after).toMatchObject({ pid: before.pid, keys: "79" });
-    expect(await controlStatuses()).toEqual([200]);
+    expect(await api.requests("/api/terminal/control")).toEqual([]);
     console.info("切回探针", {
       before,
       after,
