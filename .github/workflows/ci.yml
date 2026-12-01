@@ -33,7 +33,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm check
   e2e:
-    # 全量 Web 验收只跑协议夹具和隔离环境，不要求在 CI 里连真实 core；真实 core 用例由本地按需开启 SIGO_TEST_HC。
+    # 全量 Web 验收使用协议夹具；Web 真实 core 用例在本地按需开启 SIGO_TEST_HC。
     # 桌面 project 继续由下面的 desktop job 串行跑。CI 是默认质量门，本地 daily 只跑 pnpm check + 相关 spec。
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -77,10 +77,43 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       # Ubuntu 24.04 的 AppArmor 默认禁止非特权 user namespace，Electron 沙箱起不来。
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: pnpm build
-      - run: xvfb-run -a pnpm exec playwright test --config tooling/tests/playwright.config.ts desktop
+      # 先安装运行时，避免首次读取 Electron 路径时夹带下载日志。
+      - run: pnpm --filter @sigo/desktop exec install-electron
+      - run: pnpm build:test
+      - run: xvfb-run -a pnpm test:e2e --project=desktop desktop
         env:
           SIGO_TEST_DESKTOP: "1"
+      - name: 安装桌面切换回归使用的隔离 core
+        env:
+          HC_VERSION: "0.1.22"
+          HC_SHA256: 3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df
+        run: |
+          core_dir="$RUNNER_TEMP/sigo-test-core"
+          mkdir -p "$core_dir"
+          archive="$core_dir/herdr-core.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://releases.herdr.dev/core/$HC_VERSION/herdr-core-linux-x86_64.tar.gz" -o "$archive"
+          printf '%s  %s\n' "$HC_SHA256" "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$core_dir" herdr-core
+          test "$("$core_dir/herdr-core" --version)" = "hc $HC_VERSION"
+          printf 'SIGO_TEST_HC=%s/herdr-core\n' "$core_dir" >> "$GITHUB_ENV"
+      - name: 验收整窗切换与真实 PTY
+        env:
+          SIGO_TEST_DESKTOP: "1"
+          SIGO_EVIDENCE_DIR: test-results/desktop-switch-evidence
+        run: |
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/sigo-desktop-switch.json"
+          xvfb-run -a pnpm test:desktop:switch --grep-invert @switch-control --forbid-only --reporter=line,json
+          jq -e '.stats | if .skipped == 0 and .expected > 0 then . else error("桌面切换用例未执行或有跳过项") end' \
+            "$PLAYWRIGHT_JSON_OUTPUT_FILE"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: desktop-switch-results
+          path: |
+            test-results/
+            ${{ runner.temp }}/sigo-desktop-switch.json
+          if-no-files-found: ignore
   gallery-linux:
     # 组件 Gallery 的 linux 截图基线（SIGO-144）。固定 Playwright 官方镜像，不用 ubuntu-latest
     # 裸跑：runner 镜像的字体包会漂移，截图基线就对不上。镜像 tag 必须等于 @playwright/test 的解析版本。

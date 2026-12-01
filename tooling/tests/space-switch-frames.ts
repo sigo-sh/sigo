@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 import { decodePng } from "./png-pixels.ts";
 
@@ -11,12 +11,21 @@ export async function captureWorkbench(page: Page) {
     void session.send("Page.screencastFrameAck", { sessionId }).catch(() => undefined);
   });
   const viewport = await page.evaluate(() => ({ maxWidth: innerWidth, maxHeight: innerHeight }));
-  await session.send("Page.startScreencast", { ...viewport, format: "png", everyNthFrame: 1 });
-  return async () => {
+  const stop = async () => {
     await session.send("Page.stopScreencast");
     await session.detach();
     return frames;
   };
+  await session.send("Page.startScreencast", { ...viewport, format: "png", everyNthFrame: 1 });
+  try {
+    await expect
+      .poll(() => frames.length, { message: "等待 Chromium 合成首帧" })
+      .toBeGreaterThan(0);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return stop;
 }
 
 type Box = { x: number; y: number; width: number; height: number };

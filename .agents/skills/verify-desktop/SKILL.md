@@ -22,7 +22,7 @@ echo "${DISPLAY-}${WAYLAND_DISPLAY-}"   # Linux 必须有值；macOS 忽略
 ```
 
 - **图形会话**：Electron 需要已登录的桌面会话。macOS 使用当前登录会话；Linux 需要可用的 `DISPLAY` 或 `WAYLAND_DISPLAY`。纯 SSH、CI 无头环境不能跑原生桌面验收；可执行质量门和具备条件的浏览器夹具，原生行为标未验证。
-- **Electron 运行时**：`apps/desktop/node_modules/electron/dist` 必须存在。首次准备会下载运行时，在 `apps/desktop` 执行 `node -p "require('electron')"` 可提前触发；无网络时这一步会失败，桌面无法启动。
+- **Electron 运行时**：首次在新检出跑 Playwright 前，先执行 `pnpm --filter @sigo/desktop exec install-electron`。这一步提前下载运行时，让测试夹具读取的 stdout 只包含可执行文件路径。
 - **hc 版本**：README 记录已验证 0.1.21；本机实测 0.1.22 可用。协议不兼容时以 hc 自身报错为准，不要修改日常 core。
 - **Python 3**：探针 `docs/prototypes/dual-viewer/probe.py` 和直连 CLI 验收 `tooling/tests/direct-viewer.py` 需要，读探针状态也用它。
 
@@ -145,6 +145,14 @@ SIGO_TEST_DESKTOP=1 SIGO_TEST_HC="$(command -v hc)" \
 只设 `SIGO_TEST_HC` 不设 `SIGO_TEST_DESKTOP=1` 时，该用例打印 `需要可运行 Electron 的图形会话及隔离测试用的 hc。` 并跳过；跳过等于未验证，不是通过。
 
 ## 6. 证据
+
+**Tab / Space 切换**：改动预热、画面缓存或整窗交接时，在图形会话中从仓库根目录运行以下定向套件。用例自行启动隔离 core，并在退出时清理。
+
+```sh
+pnpm build:test && SIGO_TEST_DESKTOP=1 SIGO_TEST_HC="$(command -v hc)" pnpm test:desktop:switch
+```
+
+核对同一 Space 的 Tab 首次切入、侧栏跨 Space 首次切入与从第三个 Space 返回，以及启动未预热、缩放或超预算后的冷恢复。分别记录点击到 `published`、窗口首次出现完整目标画面和 `interactive` 的耗时，附零混帧及真实 PTY 探针结果。共享 CI runner 执行正确性断言，显式关闭交接的逐帧对照留给本地诊断。需要在 CI 环境显式启用耗时门槛时设置 `SIGO_TEST_PERF=1`。
 
 一次性证据放 `.scratch/<任务名>/`（已 gitignore），报告写绝对路径。至少包含：
 

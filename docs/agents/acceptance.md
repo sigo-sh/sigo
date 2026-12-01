@@ -81,6 +81,8 @@ test -n "$WEB"
 
 质量门、真实 core 与原生设备实测分别报告；单测／夹具通过不能替代原生界面、系统输入法或真实协议验收。移动端设备操作使用 agent-device 不代表这些操作已加入 CI。
 
+`pnpm check` 的 Vitest 浏览器用例若报 `VITEST_BROWSER_CONNECTION_CLOSED`，先按失败日志单跑对应文件，例如 `pnpm exec vitest run --project terminal-view packages/terminal-view/src/screen-reader.test.ts`。单跑通过后，用 `VITEST_MAX_WORKERS=4 pnpm check` 降低并发并重跑质量门。保留首次错误和复跑结果。
+
 ## 清理
 
 ```sh

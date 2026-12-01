@@ -76,7 +76,9 @@ test("已准备的 Space 首次切入和从不同来源返回都直接发布 @de
       const interactive = stamps.find((stamp) => stamp.phase === "interactive");
       if (!click?.trusted || !published || !interactive) throw new Error("缺少真实点击或交接时间");
       expect(published).toMatchObject({ target: id, cached: true });
-      expect(published.at - click.at).toBeLessThanOrEqual(50);
+      if (!process.env.CI || process.env.SIGO_TEST_PERF === "1") {
+        expect(published.at - click.at).toBeLessThanOrEqual(50);
+      }
       await expect(
         page.locator(".workspace-tree:not([hidden]) .terminal-viewport canvas"),
       ).toHaveCount(4);

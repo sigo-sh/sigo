@@ -11,7 +11,8 @@ import { captureWorkbench, classifyWorkbench } from "./space-switch-frames.ts";
 import { referenceFrame, watchSwitch, type Stamp } from "./space-switch-timing.ts";
 
 for (const path of ["显式关闭", "跨 Space", "同 Space 标签"] as const) {
-  test(`首次切到未访问的四窗格，逐帧检查整窗和隔离 PTY · ${path} @desktop`, async () => {
+  const control = path === "显式关闭" ? " @switch-control" : "";
+  test(`首次切到未访问的四窗格，逐帧检查整窗和隔离 PTY · ${path} @desktop${control}`, async () => {
     test.skip(
       !process.env.SIGO_TEST_HC || process.env.SIGO_TEST_DESKTOP !== "1",
       "需要桌面和真实隔离 core",
