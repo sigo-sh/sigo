@@ -112,7 +112,28 @@ for (const first of ["首读", "推送"] as const) {
       await reading.intercepted;
       const opening = page.getByRole("status").filter({ hasText: "正在打开" });
       await expect(opening).toHaveCount(0);
+      const firstFrame = entry.evaluate(
+        (element) =>
+          new Promise<boolean>((read) => {
+            element.addEventListener(
+              "click",
+              () =>
+                requestAnimationFrame(() => {
+                  const statuses = document.querySelectorAll<HTMLElement>('[role="status"]');
+                  read(
+                    [...statuses].some(
+                      (status) =>
+                        status.innerText.includes("正在打开") &&
+                        status.getBoundingClientRect().width > 0,
+                    ),
+                  );
+                }),
+              { once: true },
+            );
+          }),
+      );
       await entry.click();
+      expect(await firstFrame).toBe(true);
       await expect(opening).toBeVisible();
       await expect(page.getByRole("heading", { name: "route-shell", exact: true })).toBeVisible();
       expect(new URL(page.url()).pathname).toBe(source);
