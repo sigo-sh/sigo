@@ -80,7 +80,13 @@ async function hasColor(page: Page, color: string) {
 async function openProbe(local: LocalEnvironment, page: Page, name: string) {
   await local.signIn(page);
   await page.goto(local.href);
-  await page.getByRole("link", { name }).click();
+  const terminal = page.getByRole("link", { name });
+  const href = await terminal.getAttribute("href");
+  if (!href) throw new Error("终端入口缺少地址。");
+  await terminal.click();
+  // 先让正在查看的终端完成交接，再从另一个窗口变更外观。
+  await expect(page).toHaveURL(new URL(href, local.origin).href);
+  await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
   await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
 }
 
