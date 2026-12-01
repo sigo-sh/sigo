@@ -22,10 +22,12 @@ export {
 } from "./remote-serve.ts";
 export {
   RemoteRecordReader,
+  SCREEN_PROTOCOL_VERSION,
   remoteScreenOpenSchema,
   remoteScreenUpdateSchema,
   type RemoteHostRequest,
 } from "./remote.ts";
+export type { ScreenControlVersion, ScreenTakeResult } from "./contract.ts";
 // 选区手势与回看搜索（SIGO-192）：原生返回值的读法（契约测试、视图测试夹具直接调原生差分器时用）。
 export {
   readSearchResult,

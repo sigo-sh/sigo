@@ -100,6 +100,7 @@ scope.addEventListener("message", ({ data }) => {
   const open = openSchema.safeParse(data);
   if (!open.success) return;
   link = new ScreenLink(open.data.channel, {
+    versioned: open.data.transport.via === "relay",
     post: (message, transfer) => scope.postMessage(message, transfer ?? []),
   });
   void link.start(() => connect(open.data, lifetime.signal)).finally(() => lifetime.abort());

@@ -1,8 +1,9 @@
 import { inflateRawSync } from "node:zlib";
 
 import { CoreSessions, type CoreSession } from "@sigo/environment/server";
-import { RemoteRecordReader } from "@sigo/terminal-host/node";
+import { RemoteRecordReader, SCREEN_PROTOCOL_VERSION } from "@sigo/terminal-host/node";
 import type { LoadedTerminalHost } from "@sigo/terminal-host/node";
+import { terminalControlEventSchema } from "@sigo/terminals/contract";
 import { TerminalControl } from "@sigo/terminals/server";
 import { expect, test } from "vitest";
 
@@ -83,13 +84,15 @@ function session(scope: string, proof: "ok" | "bad" = "ok") {
 
 function setup(host: LoadedTerminalHost) {
   const coreSessions = new CoreSessions([]);
+  const terminalControl = new TerminalControl(coreSessions, "env-1");
   return {
     coreSessions,
     environmentId: "env-1",
-    terminalControl: new TerminalControl(coreSessions, "env-1"),
+    terminalControl,
     reruns: new TerminalReruns(coreSessions, "env-1"),
     screens: new TerminalScreenChannels({
       host: () => host,
+      terminalControl,
       sockets: async () => ["/tmp/core.sock"],
       mayWrite: () => false,
     }),
@@ -199,7 +202,7 @@ test("受信设备没有持钥证明打不开；Host 加载不了时回 503，�
   expect(without.status).toBe(404);
 });
 
-test("受信设备以 delegated 接管后，远程通道上的接管与输入才交给 Host；被别处接管后又拒绝", async () => {
+test("屏幕接管按订阅隔离租约，拒绝过期请求并对重复输入只写一次", async () => {
   const calls: unknown[] = [];
   const { host } = fakeHost();
   const native = host.kind === "loaded" ? host.native : undefined;
@@ -237,69 +240,118 @@ test("受信设备以 delegated 接管后，远程通道上的接管与输入才
     screens: new TerminalScreenChannels({
       host: () => host,
       sockets: async () => [],
+      terminalControl,
       mayWrite: (scope, terminal) => terminalControl.holdsInput(scope, terminal),
     }),
   };
   const reference = { environmentId: "env-1", coreId: "core-1", address: "t1" };
   const device = session("scope-1");
-  // 控制事件流（不带输出）：拿到 streamId 与代次。
-  const stream = await call(options, device.access, "/api/observe", { reference, output: false });
-  if (!stream.body) throw new Error("missing stream");
-  const lines = stream.body.pipeThrough(new TextDecoderStream()).getReader();
-  let text = "";
-  while (!text.includes('"control"')) text += (await lines.read()).value ?? "";
-  const control = JSON.parse(
-    text.split("\n").find((line) => line.includes('"control"')) ?? "{}",
-  ) as { streamId: string; generation: string };
+  const access = { ...device.access, relay: true, screenTunnel: "tunnel-1" };
+  const observeControl = async () => {
+    const stream = await call(options, access, "/api/observe", { reference, output: false });
+    if (!stream.body) throw new Error("查看流没有响应体");
+    const lines = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+    let text = "";
+    return {
+      async next(after?: string) {
+        for (;;) {
+          const newline = text.indexOf("\n");
+          if (newline >= 0) {
+            const event = terminalControlEventSchema.safeParse(JSON.parse(text.slice(0, newline)));
+            text = text.slice(newline + 1);
+            if (event.success && event.data.generation !== after)
+              return { ...event.data, visibilityRevision: event.data.visibilityRevision ?? 0 };
+          } else {
+            const next = await lines.read();
+            if (next.done) throw new Error("查看流提前结束");
+            text += next.value;
+          }
+        }
+      },
+    };
+  };
 
-  const opened = await call(options, device.access, "/api/terminal/screen", { channel });
-  if (!opened.body) throw new Error("missing body");
-  records(opened.body);
-  const send = (messages: object[]) =>
-    call(options, device.access, "/api/terminal/screen/update", { channel, messages });
-  await send([{ kind: "subscribe", id, coreId: "core-1", address: "t1" }]);
-  await send([{ kind: "input", id, seq: 0, data: "bm8=" }]);
-  expect(calls).toEqual([]);
+  try {
+    const legacy = await call(options, access, "/api/terminal/screen", { channel });
+    expect(legacy.status).toBe(426);
+    const opened = await call(options, access, "/api/terminal/screen", {
+      channel,
+      version: SCREEN_PROTOCOL_VERSION,
+    });
+    if (!opened.body) throw new Error("屏幕流没有响应体");
+    const down = records(opened.body);
+    await expect
+      .poll(() => down.messages[0])
+      .toEqual({
+        kind: "screen-hello",
+        version: SCREEN_PROTOCOL_VERSION,
+      });
+    const send = async (messages: object[]) => {
+      const update = await call(options, access, "/api/terminal/screen/update", {
+        channel,
+        messages,
+      });
+      expect(update.status).toBe(204);
+    };
+    const otherId = channel;
+    const first = await observeControl();
+    const initial = await first.next();
+    const second = await observeControl();
+    const other = await second.next();
+    await send(
+      [id, otherId].map((id) => ({ kind: "subscribe", id, coreId: "core-1", address: "t1" })),
+    );
+    const take = (id: string, requestId: number, screen: typeof initial) => ({
+      kind: "take",
+      id,
+      requestId,
+      screen,
+      cols: 100,
+      rows: 30,
+    });
+    const input = (requestId: number, seq: number, part: number, data: string, more?: boolean) => ({
+      kind: "input",
+      id,
+      requestId,
+      seq,
+      part,
+      data,
+      ...(more && { more }),
+    });
 
-  const taken = await call(options, device.access, "/api/terminal/control", {
-    streamId: control.streamId,
-    generation: control.generation,
-    grid: { cols: 100, rows: 30 },
-    delegated: true,
-  });
-  expect(taken.status).toBe(200);
-  await send([
-    { kind: "take", id, cols: 100, rows: 30 },
-    { kind: "input", id, seq: 1, data: "eWVz" },
-  ]);
-  await expect
-    .poll(() => calls)
-    .toEqual([
+    await send([take(otherId, 1, other)]);
+    const current = await first.next(initial.generation);
+    await send([take(id, 1, initial), input(1, 1, 0, "bm8=")]);
+    await expect
+      .poll(() => down.messages)
+      .toEqual(
+        expect.arrayContaining([
+          {
+            kind: "screen-take",
+            id,
+            requestId: 1,
+            result: { status: 409, error: "control_changed" },
+          },
+          { kind: "unsent", id, requestId: 1, seq: 1 },
+        ]),
+      );
+    expect(calls).toEqual([["take", 100, 30]]);
+
+    const head = input(2, 2, 0, "eWU=", true);
+    const tail = input(2, 2, 1, "cw==");
+    const request = take(id, 2, current);
+    await send([request, head, head]);
+    expect(calls).toEqual([
       ["take", 100, 30],
-      ["input", 1, "yes"],
+      ["take", 100, 30],
     ]);
-
-  // 别的会话接管：这个会话的输入不再交给 Host。
-  const other = session("scope-2");
-  const otherStream = await call(options, other.access, "/api/observe", {
-    reference,
-    output: false,
-  });
-  if (!otherStream.body) throw new Error("missing stream");
-  const otherLines = otherStream.body.pipeThrough(new TextDecoderStream()).getReader();
-  let otherText = "";
-  while (!otherText.includes('"control"')) otherText += (await otherLines.read()).value ?? "";
-  const otherControl = JSON.parse(
-    otherText.split("\n").find((line) => line.includes('"control"')) ?? "{}",
-  ) as { streamId: string; generation: string };
-  const stolen = await call(options, other.access, "/api/terminal/control", {
-    streamId: otherControl.streamId,
-    generation: otherControl.generation,
-    grid: { cols: 90, rows: 20 },
-    delegated: true,
-  });
-  expect(stolen.status).toBe(200);
-  await send([{ kind: "input", id, seq: 2, data: "bm8=" }]);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(calls).toHaveLength(2);
+    await send([request, tail, tail]);
+    expect(calls).toEqual([
+      ["take", 100, 30],
+      ["take", 100, 30],
+      ["input", 2, "yes"],
+    ]);
+  } finally {
+    device.end();
+  }
 });

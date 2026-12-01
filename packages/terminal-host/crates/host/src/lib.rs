@@ -158,6 +158,7 @@ pub struct TerminalHostEvent {
     pub written: Option<u32>,
     pub at: Option<f64>,
     pub unsent: Option<u32>,
+    pub unknown: Option<u32>,
 }
 
 impl TerminalHostEvent {
@@ -170,6 +171,7 @@ impl TerminalHostEvent {
             written: None,
             at: None,
             unsent: None,
+            unknown: None,
         }
     }
 
@@ -187,6 +189,7 @@ impl TerminalHostEvent {
                 message.at = Some(at);
             }
             ControlEvent::Unsent { seq } => message.unsent = Some(seq),
+            ControlEvent::Unknown { seq } => message.unknown = Some(seq),
         }
         message
     }

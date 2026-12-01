@@ -1,4 +1,4 @@
-import type { TerminalHostClientPort } from "@sigo/terminal-host/client";
+import { SCREEN_PROTOCOL_VERSION, type TerminalHostClientPort } from "@sigo/terminal-host/client";
 
 import { workbenchProof, type EnvironmentClient } from "./environment-api.ts";
 import { relaySessionKey } from "./remote-connection.ts";
@@ -18,6 +18,12 @@ interface ChannelEntry {
   failedAt?: number;
   /** 已打开过：通道断了就从缓存里摘掉，下次重开。 */
   live?: boolean;
+}
+
+export class ScreenProtocolMismatch extends Error {
+  constructor() {
+    super("终端协议版本不匹配，请刷新网页并更新这台电脑的 Companion。");
+  }
 }
 
 const channels = new WeakMap<EnvironmentClient, ChannelEntry>();
@@ -41,7 +47,11 @@ export function remoteScreenPort(
       else entry.failedAt = Date.now();
       return port;
     },
-    () => {
+    (error: unknown) => {
+      if (error instanceof ScreenProtocolMismatch) {
+        channels.delete(client);
+        throw error;
+      }
       entry.failedAt = Date.now();
       return undefined;
     },
@@ -108,7 +118,7 @@ async function open(
     },
   };
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let opened = false;
     const timer = setTimeout(() => {
       if (opened) return;
@@ -137,7 +147,11 @@ async function open(
           if (data.sigo === "screen-closed" && "reason" in data)
             console.warn(`远程终端通道断开：${String(data.reason)}`);
           end();
-          if (!opened) resolve(undefined);
+          if (!opened) {
+            if (data.sigo === "screen-failed" && "status" in data && data.status === 426)
+              reject(new ScreenProtocolMismatch());
+            else resolve(undefined);
+          }
         }
         return;
       }
@@ -153,7 +167,16 @@ async function open(
       for (const listener of listeners) listener(event);
     });
     worker.postMessage(
-      { sigo: "screen-open", channel, body: JSON.stringify({ ...proof, channel }), transport },
+      {
+        sigo: "screen-open",
+        channel,
+        body: JSON.stringify({
+          ...proof,
+          channel,
+          ...(transport.via === "relay" && { version: SCREEN_PROTOCOL_VERSION }),
+        }),
+        transport,
+      },
       [],
     );
   });

@@ -47,9 +47,10 @@ function connection(status = 200) {
   };
 }
 
-function link() {
+function link(versioned = false) {
   const posted: { message: unknown; transfer: Transferable[] | undefined }[] = [];
   const subject = new ScreenLink(channel, {
+    versioned,
     post: (message, transfer) => posted.push({ message, transfer }),
     decompress: () => new TransformStream<Uint8Array, Uint8Array>(),
   });
@@ -59,6 +60,33 @@ function link() {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("远程 Host 通道的 Worker 一侧（SIGO-189）", () => {
+  it("版本握手失败时关闭隧道，未提交的输入报未写入", async () => {
+    const { posted, subject } = link(true);
+    const link$ = connection();
+    const starting = subject.start(async () => link$.value);
+    subject.request({
+      kind: "take",
+      id,
+      cols: 80,
+      rows: 24,
+      requestId: 1,
+      screen: { streamId: id, generation: channel, visibilityRevision: 1 },
+    });
+    subject.request({ kind: "input", id, seq: 1, data: Uint8Array.of(65).buffer });
+    await settle();
+    expect(link$.sent).toEqual([]);
+    link$.push(encodeRemoteRecord({ kind: "unavailable", reason: "旧版握手" }));
+    await starting;
+    expect(link$.closed()).toBe(true);
+    expect(link$.sent).toEqual([]);
+    expect(posted.map(({ message }) => message)).toEqual([
+      { sigo: "screen-failed", status: 426 },
+      { kind: "unsent", id, seq: 1, requestId: 1 },
+      { sigo: "screen-closed" },
+    ]);
+    link$.push(undefined);
+  });
+
   it("连上后报会话；下行记录还原成端口消息，帧以转移方式交出；ready 带上累计收到的字节", async () => {
     const { posted, subject } = link();
     const link$ = connection();

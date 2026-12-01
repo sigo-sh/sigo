@@ -108,7 +108,8 @@ export function serveTerminalHostPort(
           case "written":
             return send({ kind: "written", id, seq: event.seq, at: event.at });
           case "unsent":
-            return send({ kind: "unsent", id, seq: event.seq });
+          case "unknown":
+            return send({ kind: event.kind, id, seq: event.seq });
           case "end":
             if (observations.get(id) === observation) observations.delete(id);
             return send({ kind: "end", id, reason: event.reason });

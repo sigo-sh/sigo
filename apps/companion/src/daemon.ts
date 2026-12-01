@@ -260,6 +260,7 @@ async function runCompanion(
   // 之后复用；加载不了时通道回 503，远端窗格报「终端 Host 不可用」（SIGO-187 起没有带输出的终端流可退）。
   let terminalHost: LoadedTerminalHost | undefined;
   const screens = new TerminalScreenChannels({
+    terminalControl,
     host() {
       if (!terminalHost) {
         terminalHost = loadTerminalHost();

@@ -58,7 +58,7 @@ export type NativeTerminalEvent =
       readonly automaticInput?: boolean;
     }
   | { readonly kind: "written"; readonly seq: number; readonly at: number }
-  | { readonly kind: "unsent"; readonly seq: number };
+  | { readonly kind: "unsent" | "unknown"; readonly seq: number };
 
 /** 不接 core 的差分器：喂 VT 字节、取差分帧（契约测试与录制差分序列用）。 */
 export interface NativeScreenDiffer {
@@ -206,6 +206,10 @@ function readEvent(event: unknown): NativeTerminalEvent {
       const at = "at" in event ? event.at : undefined;
       if (seq !== undefined && typeof at === "number" && Number.isFinite(at))
         return { kind: "written", seq, at };
+    }
+    if ("unknown" in event) {
+      const seq = readSeq(event.unknown);
+      if (seq !== undefined) return { kind: "unknown", seq };
     }
     if ("unsent" in event && event.unsent != null) {
       const seq = readSeq(event.unsent);
