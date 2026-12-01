@@ -6,6 +6,7 @@ import {
   type DesktopMenuAction,
   type DesktopPlatform,
   type ShortcutId,
+  type ShortcutPress,
 } from "@sigo/keymap";
 import {
   desktopShortcutCommandSchema,
@@ -44,13 +45,48 @@ function focusedScope(element: Element | null): Scope {
   return "workbench";
 }
 
+function activatesFocusedControl(event: KeyboardEvent): boolean {
+  return (
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    !event.shiftKey &&
+    (event.key === "Enter" || event.key === " ") &&
+    event.target instanceof Element &&
+    event.target.closest("button, a[href], [role=button], [role=link], [role=tab]") !== null
+  );
+}
+
+function paletteUsesKey(event: KeyboardEvent): boolean {
+  if (
+    /^(?:Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|Enter|Escape|Tab|Backspace|Delete)$/.test(
+      event.key,
+    )
+  )
+    return true;
+  // cmdk 默认用这些 Ctrl 组合移动搜索结果。
+  if (event.ctrlKey && /^[njpk]$/.test(event.key)) return true;
+  if (!(event.ctrlKey || event.metaKey)) return /^\P{C}$/u.test(event.key);
+  return !event.altKey && /^[acvxyz]$/i.test(event.key);
+}
+
 interface ShortcutActions {
-  available(id: DesktopMenuAction): boolean;
+  available(id: ShortcutId): boolean;
+  match(
+    press: ShortcutPress,
+    scope: "terminal" | "workbench",
+    palette: boolean,
+  ): ShortcutId | undefined;
+  passes(press: ShortcutPress): boolean;
+  labels(id: DesktopMenuAction): readonly string[];
   run(id: ShortcutId): "executed" | "unavailable" | "failed";
   isComposing(): boolean;
   subscribe(listener: () => void): () => void;
   sidebarCollapsed(): boolean;
-  layoutChanged(confirmed: ReadonlySet<ShortcutId>): void;
+  layoutChanged(
+    confirmed: ReadonlySet<ShortcutId>,
+    layout: ReadonlyMap<string, string> | undefined,
+  ): void;
 }
 
 export function startDesktopShortcuts(
@@ -98,13 +134,17 @@ export function startDesktopShortcuts(
       return state;
     focus = element;
     page = path;
-    const next = {
+    const next: DesktopShortcutSnapshot = {
       document: documentId,
       generation: ++generation,
       scope,
       available,
       sidebarCollapsed,
       confirmed: DESKTOP_MENU_ACTIONS.map(({ id }) => id).filter((id) => confirmed.has(id)),
+      bindings: DESKTOP_MENU_ACTIONS.map(({ id }) => ({
+        action: id,
+        labels: [...actions.labels(id)],
+      })),
     };
     state = next;
     return next;
@@ -151,7 +191,7 @@ export function startDesktopShortcuts(
           desktopShortcutLayoutConfirmed(id, platform, characters),
       ),
     );
-    actions.layoutChanged(confirmed);
+    actions.layoutChanged(confirmed, layout);
     targetsChanged();
   }
 
@@ -219,26 +259,27 @@ export function startDesktopShortcuts(
         }
       }
       const current = readState();
-      const available = current.available.filter(
-        (id) =>
-          (id !== "toggle-sidebar" || refutedSidebarLayout !== layoutSignature) &&
-          (id !== "terminal-search" || current.scope === "terminal") &&
-          // macOS 编辑菜单由系统交付 copy/paste；其他平台的终端组合只在输入区触发。
-          ((id !== "copy" && id !== "paste") ||
-            (platform !== "macos" && current.scope === "terminal")),
-      );
+      const palette = current.scope === "local" && current.available.includes("command-palette");
+      const scope = palette ? "workbench" : current.scope;
+      const bindingPress = { ...press, character };
       return {
-        action: resolveDesktopShortcut({ ...press, character }, platform, available),
+        action:
+          (scope === "terminal" || scope === "workbench") &&
+          !activatesFocusedControl(event) &&
+          !(palette && paletteUsesKey(event))
+            ? actions.match(bindingPress, scope, palette)
+            : undefined,
         forwardSidebar:
-          platform === "macos" &&
-          current.scope === "terminal" &&
-          !!sidebarChord &&
-          delivered !== undefined &&
-          // 候选键位与别的 Latin 字母冲突时，把实际的宿主组合留给系统。
-          (delivered === "b" ||
-            (mapped === "b" &&
-              /^\p{Letter}$/u.test(delivered) &&
-              !/^\p{Script=Latin}$/u.test(delivered))),
+          actions.passes(bindingPress) ||
+          (platform === "macos" &&
+            current.scope === "terminal" &&
+            !!sidebarChord &&
+            delivered !== undefined &&
+            // 候选键位与别的 Latin 字母冲突时，把实际的宿主组合留给系统。
+            (delivered === "b" ||
+              (mapped === "b" &&
+                /^\p{Letter}$/u.test(delivered) &&
+                !/^\p{Script=Latin}$/u.test(delivered)))),
       };
     },
     stop() {

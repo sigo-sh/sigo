@@ -5,7 +5,6 @@ import { useState } from "react";
 
 import { cn, Kbd } from "../../ui/index.ts";
 import { AccountIcon } from "../account/account-chrome.tsx";
-import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { AddPhoneFooterButton } from "../devices/desktop-add-phone.tsx";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { useShortcutHint } from "./shortcuts.ts";
@@ -47,14 +46,13 @@ export function useSidebarCollapsed() {
 
 /** 侧栏顶行右侧的收起按钮；桌面红绿灯由系统画在同一行的左侧。 */
 export function SidebarCollapseButton({ onCollapse }: { onCollapse: () => void }) {
-  const desktop = useDesktopBridge();
-  const hint = useShortcutHint("toggle-sidebar", Boolean(desktop));
+  const hint = useShortcutHint("toggle-sidebar");
   const label = sidebarActionLabel(false);
   return (
     <button
       type="button"
       aria-label={label}
-      title={desktop && hint ? `${label} ${hint}` : label}
+      title={hint ? `${label} ${hint}` : label}
       onClick={onCollapse}
       className="grid size-7 place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
     >
@@ -65,14 +63,13 @@ export function SidebarCollapseButton({ onCollapse }: { onCollapse: () => void }
 
 /** 侧栏收起后出现在标签栏最左侧的展开按钮。 */
 export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
-  const desktop = useDesktopBridge();
-  const hint = useShortcutHint("toggle-sidebar", Boolean(desktop));
+  const hint = useShortcutHint("toggle-sidebar");
   const label = sidebarActionLabel(true);
   return (
     <button
       type="button"
       aria-label={label}
-      title={desktop && hint ? `${label} ${hint}` : label}
+      title={hint ? `${label} ${hint}` : label}
       onClick={onExpand}
       className="grid size-7 flex-none place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
     >
@@ -83,8 +80,7 @@ export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
 
 /** 侧栏顶行下方的「跳转到终端或 Space」：点开命令面板（MainCards 画板 F3）。 */
 export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
-  const desktop = useDesktopBridge();
-  const hint = useShortcutHint("command-palette", Boolean(desktop));
+  const hint = useShortcutHint("command-palette");
   return (
     <div role="toolbar" aria-label="工作台命令" className="flex-none px-2 pb-1">
       <button
@@ -98,7 +94,7 @@ export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
       >
         <Search aria-hidden="true" className="size-3.5 flex-none" />
         <span className="min-w-0 flex-1 truncate">跳转到终端或 Space</span>
-        {desktop && hint && <Kbd>{hint}</Kbd>}
+        {hint && <Kbd>{hint}</Kbd>}
       </button>
     </div>
   );

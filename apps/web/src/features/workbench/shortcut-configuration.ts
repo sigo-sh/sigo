@@ -1,0 +1,78 @@
+import {
+  DESKTOP_MENU_ACTIONS,
+  desktopShortcutBindings,
+  isAppleKeyboard,
+  isShortcutId,
+  resolveShortcutBindings,
+  SHORTCUT_ACTIONS,
+  shortcutChordLabel,
+  shortcutTriggerLabel,
+  webKeyboardHost,
+  webShortcutChord,
+  type BindingIssue,
+  type ShortcutBindingEnvironment,
+  type ShortcutId,
+  type ShortcutOverride,
+} from "@sigo/keymap";
+
+export const bindingIssueLabel: Readonly<Record<BindingIssue, string>> = {
+  fixed: "此快捷键由宿主或终端焦点规则管理。",
+  "unsupported-scope": "此动作在当前宿主不支持此作用域。",
+  "host-reserved": "此组合由系统或浏览器保留。请选择其他组合。",
+  "protected-input": "此组合用于输入法或键盘导航，不能绑定。",
+  "confirm-program-input": "保存后，可执行的应用动作会拦截原本交给终端程序的输入。",
+  conflict: "绑定在重叠的作用域中有冲突，已停用。",
+};
+
+const nativeDefaults = new Set<ShortcutId>(DESKTOP_MENU_ACTIONS.map(({ id }) => id));
+const webDefaults = Object.keys(SHORTCUT_ACTIONS).filter(
+  (id): id is ShortcutId =>
+    isShortcutId(id) && Boolean(webShortcutChord(id, true) || webShortcutChord(id, false)),
+);
+
+export function createShortcutConfiguration(
+  desktop: boolean,
+  actions: Iterable<ShortcutId>,
+  overrides: readonly ShortcutOverride[],
+  layout?: ReadonlyMap<string, string>,
+  confirmed: ReadonlySet<ShortcutId> = new Set(),
+) {
+  const { userAgent } = navigator;
+  const browser = webKeyboardHost(userAgent);
+  const apple = desktop ? browser.platform === "macos" : isAppleKeyboard(userAgent);
+  const environment = {
+    ...browser,
+    // 沿用桌面快捷键的平台识别；非桌面用户代理出现在测试和移动 Web。
+    platform: desktop && browser.platform === "other" ? "linux" : browser.platform,
+    host: desktop ? "desktop" : "web",
+    apple,
+    layout,
+  } satisfies ShortcutBindingEnvironment;
+  const supported = new Set<ShortcutId>(desktop ? nativeDefaults : webDefaults);
+  for (const id of actions) supported.add(id);
+  const hasDefault = (id: ShortcutId) => !desktop || nativeDefaults.has(id);
+  const resolve = (entries: readonly ShortcutOverride[]) =>
+    resolveShortcutBindings(environment, supported, entries, hasDefault);
+  const effective = resolve(overrides);
+  const { platform } = environment;
+
+  function labels(id: ShortcutId): readonly string[] {
+    const active = effective.bindings.filter(({ action }) => action === id);
+    const custom = active
+      .filter(({ origin }) => origin === "user")
+      .map(({ trigger }) => shortcutTriggerLabel(trigger, apple));
+    if (!active.some(({ origin }) => origin === "default")) return custom;
+    if (desktop && platform !== "other") {
+      if (!confirmed.has(id) && custom.length > 0) return custom;
+      return [...desktopShortcutBindings(id, platform, confirmed.has(id)), ...custom];
+    }
+    const defaultChord = webShortcutChord(id, apple);
+    return defaultChord
+      ? [shortcutChordLabel(defaultChord, apple ? "macos" : "linux"), ...custom]
+      : custom;
+  }
+
+  return { environment, overrides, effective, supported, resolve, labels };
+}
+
+export type ShortcutConfiguration = ReturnType<typeof createShortcutConfiguration>;

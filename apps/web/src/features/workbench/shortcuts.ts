@@ -1,21 +1,24 @@
 import {
-  desktopShortcutBindings,
-  shortcutChordLabel,
-  webClipboardChord,
-  webShortcutChord,
-  isWebHostKey,
-  webKeyboardHost,
-  matchWebShortcut,
+  explicitlyPassesShortcut,
+  isAppleKeyboard,
+  isHardProtectedShortcut,
+  matchEffectiveShortcut,
+  matchesTerminalEntry,
   type ShortcutId,
 } from "@sigo/keymap";
 import { useLayoutEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import { toast } from "../../ui/index.ts";
 import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
-import { desktopPlatform, startDesktopShortcuts } from "./desktop-shortcuts.ts";
+import {
+  readShortcutOverrides,
+  subscribeKeyboardPreferences,
+} from "../settings/terminal-keyboard-preferences.ts";
+import { startDesktopShortcuts } from "./desktop-shortcuts.ts";
 import { getKeyboardLayout, subscribeKeyboardLayout } from "./keyboard-layout.ts";
+import { createShortcutConfiguration } from "./shortcut-configuration.ts";
 
-export const isApple: boolean = /Mac|iPhone|iPad/.test(navigator.userAgent);
+export const isApple = isAppleKeyboard(navigator.userAgent);
 
 interface RegisteredShortcut {
   run(): void | false;
@@ -28,7 +31,9 @@ interface RegisteredShortcut {
 
 const handlers = new Map<ShortcutId, Set<RegisteredShortcut>>();
 let layoutConfirmed: ReadonlySet<ShortcutId> = new Set();
-const layoutListeners = new Set<() => void>();
+let layout: ReadonlyMap<string, string> | undefined;
+let desktopBindings = false;
+const bindingListeners = new Set<() => void>();
 
 function register(id: ShortcutId, handler: RegisteredShortcut) {
   const targets = handlers.get(id) ?? new Set<RegisteredShortcut>();
@@ -59,6 +64,18 @@ const terminalCompositions = new WeakMap<EventTarget, () => boolean>();
 const listeners = new Set<() => void>();
 
 let actionTargets: ReadonlyMap<ShortcutId, RegisteredShortcut> = new Map();
+let configuration = createShortcutConfiguration(false, [], []);
+
+function refreshBindings() {
+  configuration = createShortcutConfiguration(
+    desktopBindings,
+    actionTargets.keys(),
+    readShortcutOverrides(desktopBindings ? "desktop" : "web"),
+    layout,
+    layoutConfirmed,
+  );
+  for (const listener of bindingListeners) listener();
+}
 
 function changed() {
   actionTargets = new Map(
@@ -67,6 +84,7 @@ function changed() {
       return target ? [[id, target]] : [];
     }),
   );
+  refreshBindings();
   for (const listener of listeners) listener();
 }
 
@@ -98,8 +116,10 @@ export function canRunShortcut(event: KeyboardEvent): boolean {
     event.cancelable &&
     !isComposingKey(event) &&
     !event.composedPath().some((target) => terminalCompositions.get(target)?.()) &&
-    !event.getModifierState("AltGraph") &&
-    !(event.ctrlKey && event.altKey && Array.from(event.key).length === 1)
+    !isHardProtectedShortcut({
+      ...shortcutPress(event),
+      altGraph: event.getModifierState("AltGraph"),
+    })
   );
 }
 
@@ -134,26 +154,54 @@ function onKeyDown(
       canRunShortcut(event) &&
       (desktopMatch
         ? desktopMatch(event).action
-        : terminalInputScope(event) &&
-          matchWebShortcut(event, isApple, getKeyboardLayout()?.get(event.code))) === consumed;
+        : terminalInputScope(event) && matchWebAction(event)) === consumed;
     consume(event);
     if (repeatAction) runShortcut(consumed);
     return;
   }
   consumedKeys.delete(identity);
   if (!canRunShortcut(event)) return;
-  if (!desktopMatch && isWebHostKey(event, isApple, webKeyboardHost(navigator.userAgent))) return;
+  if (event.target && terminalCompositions.has(event.target) && matchesTerminalEntry(event)) return;
   const desktop = desktopMatch?.(event);
   const terminal = terminalInputScope(event);
-  const id = desktop
-    ? desktop.action
-    : terminal && matchWebShortcut(event, isApple, getKeyboardLayout()?.get(event.code));
+  const id = desktop ? desktop.action : terminal && matchWebAction(event);
   if (!id || !runShortcut(id)) {
-    if (desktop?.forwardSidebar && terminal) forwardedHostKeys.add(event);
+    if (
+      terminal &&
+      (desktop?.forwardSidebar ||
+        (!desktop &&
+          explicitlyPassesShortcut(
+            configuration.effective,
+            configuration.environment,
+            shortcutPress(event),
+          )))
+    )
+      forwardedHostKeys.add(event);
     return;
   }
   consumedKeys.set(identity, id);
   consume(event);
+}
+
+function shortcutPress(event: KeyboardEvent) {
+  return {
+    key: event.key,
+    code: event.code,
+    ctrlKey: event.ctrlKey,
+    altKey: event.altKey,
+    metaKey: event.metaKey,
+    shiftKey: event.shiftKey,
+  };
+}
+
+function matchWebAction(event: KeyboardEvent) {
+  return matchEffectiveShortcut(
+    configuration.effective,
+    configuration.environment,
+    "terminal",
+    shortcutPress(event),
+    (id) => shortcutTarget(id)?.available ?? false,
+  );
 }
 
 function terminalInputScope(event: KeyboardEvent): boolean {
@@ -212,11 +260,42 @@ function terminalIsComposing() {
 export function startShortcuts(
   desktop: Pick<DesktopWorkbench, "shortcuts"> | undefined,
 ): () => void {
-  const stopWebLayout = desktop ? undefined : subscribeKeyboardLayout(() => {});
+  desktopBindings = desktop !== undefined;
+  refreshBindings();
+  const stopPreferences = subscribeKeyboardPreferences(() => {
+    refreshBindings();
+    for (const listener of listeners) listener();
+  });
+  const stopWebLayout = desktop
+    ? undefined
+    : subscribeKeyboardLayout(() => {
+        const next = getKeyboardLayout();
+        if (
+          next === layout ||
+          (next &&
+            layout?.size === next.size &&
+            Array.from(next).every(([code, key]) => layout?.get(code) === key))
+        )
+          return;
+        layout = next;
+        refreshBindings();
+      });
   const native =
     desktop &&
     startDesktopShortcuts(desktop.shortcuts, {
       available: (id) => shortcutTarget(id)?.available ?? false,
+      match: (press, scope, palette) =>
+        matchEffectiveShortcut(
+          configuration.effective,
+          configuration.environment,
+          scope,
+          press,
+          (id) =>
+            (!palette || id === "command-palette") && (shortcutTarget(id)?.available ?? false),
+        ),
+      passes: (press) =>
+        explicitlyPassesShortcut(configuration.effective, configuration.environment, press),
+      labels: (id) => configuration.labels(id),
       run: executeShortcut,
       isComposing: terminalIsComposing,
       subscribe: (listener) => {
@@ -224,9 +303,10 @@ export function startShortcuts(
         return () => void listeners.delete(listener);
       },
       sidebarCollapsed: () => shortcutTarget("toggle-sidebar")?.sidebarCollapsed ?? false,
-      layoutChanged: (confirmed) => {
+      layoutChanged: (confirmed, next) => {
         layoutConfirmed = confirmed;
-        for (const listener of layoutListeners) listener();
+        layout = next;
+        refreshBindings();
       },
     });
   const keydown = (event: KeyboardEvent) => onKeyDown(event, native?.match);
@@ -236,8 +316,11 @@ export function startShortcuts(
   return () => {
     stopWebLayout?.();
     native?.stop();
+    stopPreferences();
     layoutConfirmed = new Set();
-    for (const listener of layoutListeners) listener();
+    layout = undefined;
+    desktopBindings = false;
+    refreshBindings();
     window.removeEventListener("keydown", keydown, true);
     window.removeEventListener("keyup", onKeyUp, true);
     window.removeEventListener("blur", resetConsumedKeys);
@@ -286,38 +369,18 @@ export function useShortcutTargets() {
   return useSyncExternalStore(subscribe, () => actionTargets);
 }
 
-function subscribeLayout(listener: () => void) {
-  layoutListeners.add(listener);
+function subscribeBindings(listener: () => void) {
+  bindingListeners.add(listener);
   return () => {
-    layoutListeners.delete(listener);
+    bindingListeners.delete(listener);
   };
 }
 
-export function useShortcutLayout() {
-  return useSyncExternalStore(subscribeLayout, () => layoutConfirmed);
-}
-
-export function platformShortcutBindings(
-  id: ShortcutId,
-  desktop: boolean,
-  platform: ReturnType<typeof desktopPlatform>,
-  confirmed: boolean,
-): readonly string[] {
-  if (desktop) return desktopShortcutBindings(id, platform, confirmed);
-  const apple = platform === "macos";
-  const chord = webShortcutChord(id, apple) ?? webClipboardChord(id, apple);
-  return chord ? [shortcutChordLabel(chord, platform)] : [];
+export function useShortcutConfiguration() {
+  return useSyncExternalStore(subscribeBindings, () => configuration);
 }
 
 /** 菜单与工具栏用同一有效主绑定；一览同时展示别名。 */
-export function useShortcutHint(id: ShortcutId, desktop: boolean): string {
-  const confirmed = useShortcutLayout();
-  return (
-    platformShortcutBindings(
-      id,
-      desktop,
-      desktopPlatform(navigator.userAgent),
-      confirmed.has(id),
-    )[0] ?? ""
-  );
+export function useShortcutHint(id: ShortcutId, _desktop?: boolean): string {
+  return useShortcutConfiguration().labels(id)[0] ?? "";
 }

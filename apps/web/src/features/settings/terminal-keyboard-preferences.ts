@@ -1,23 +1,30 @@
-import { WEB_TERMINAL_EXIT_CANDIDATES, type WebTerminalExit } from "@sigo/keymap";
+import {
+  keyboardPlatformSchema,
+  keyboardPreferencesSchema,
+  webKeyboardHost,
+  WEB_TERMINAL_EXIT_CANDIDATES,
+  type KeyboardPreferences,
+  type ShortcutOverride,
+  type WebTerminalExit,
+} from "@sigo/keymap";
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 
-const operatingSystemSchema = z.enum(["macos", "windows", "linux", "other"]);
 const terminalExitSchema = z.enum(WEB_TERMINAL_EXIT_CANDIDATES);
 const legacyPreferencesSchema = z.strictObject({
   version: z.literal(1),
-  platform: operatingSystemSchema,
+  platform: keyboardPlatformSchema,
   host: z.literal("web"),
   terminalExit: terminalExitSchema,
 });
 
 const autoCopyFields = {
   version: z.literal(2),
-  platform: operatingSystemSchema,
+  platform: keyboardPlatformSchema,
   autoCopy: z.boolean(),
 };
 
-const currentPreferencesSchema = z.discriminatedUnion("host", [
+const previousPreferencesSchema = z.discriminatedUnion("host", [
   z.strictObject({
     ...autoCopyFields,
     host: z.literal("web"),
@@ -28,45 +35,47 @@ const currentPreferencesSchema = z.discriminatedUnion("host", [
 
 export const terminalKeyboardPreferencesSchema = z.union([
   legacyPreferencesSchema,
-  currentPreferencesSchema,
+  previousPreferencesSchema,
+  keyboardPreferencesSchema,
 ]);
 
-type Preferences = z.infer<typeof currentPreferencesSchema>;
-type Host = Preferences["host"];
-type Platform = Preferences["platform"];
+type Host = KeyboardPreferences["host"];
 type Calibration = WebTerminalExit | "missing" | "invalid" | "unavailable";
 type StoredPreferences =
   | { status: "ready"; value: z.infer<typeof terminalKeyboardPreferencesSchema> }
   | { status: "missing" | "invalid" | "unavailable" };
 
-function operatingSystem(): Platform {
-  const { userAgent } = navigator;
-  if (/Android|iPad|iPhone/.test(userAgent)) return "other";
-  if (/Windows/.test(userAgent)) return "windows";
-  if (/Macintosh/.test(userAgent)) return "macos";
-  if (/Linux/.test(userAgent)) return "linux";
-  return "other";
-}
+const maximumPreferencesLength = 32_768;
+const preferencesCache = new Map<string, { raw: string; stored: StoredPreferences }>();
 
-function storageKey(host: Host, platform = operatingSystem()) {
+function storageKey(host: Host, platform = webKeyboardHost(navigator.userAgent).platform) {
   return `sigo:keyboard:${host}:${platform}`;
 }
 
-function read(host: Host, platform = operatingSystem()): StoredPreferences {
+function read(
+  host: Host,
+  platform = webKeyboardHost(navigator.userAgent).platform,
+): StoredPreferences {
+  const key = storageKey(host, platform);
   let raw: string | null;
   try {
-    raw = localStorage.getItem(storageKey(host, platform));
+    raw = localStorage.getItem(key);
   } catch {
     return { status: "unavailable" };
   }
   if (raw === null) return { status: "missing" };
-  if (raw.length > 2048) return { status: "invalid" };
+  if (raw.length > maximumPreferencesLength) return { status: "invalid" };
+  const cached = preferencesCache.get(key);
+  if (cached?.raw === raw) return cached.stored;
   try {
     const value: unknown = JSON.parse(raw);
     const parsed = terminalKeyboardPreferencesSchema.safeParse(value);
-    return parsed.success && parsed.data.platform === platform && parsed.data.host === host
-      ? { status: "ready", value: parsed.data }
-      : { status: "invalid" };
+    const stored: StoredPreferences =
+      parsed.success && parsed.data.platform === platform && parsed.data.host === host
+        ? { status: "ready", value: parsed.data }
+        : { status: "invalid" };
+    preferencesCache.set(key, { raw, stored });
+    return stored;
   } catch {
     return { status: "invalid" };
   }
@@ -79,12 +88,13 @@ function readCalibration(): Calibration {
 }
 
 function autoCopyEnabled(stored: StoredPreferences): boolean {
-  return stored.status === "ready" && stored.value.version === 2 && stored.value.autoCopy;
+  return stored.status === "ready" && stored.value.version !== 1 && stored.value.autoCopy;
 }
 
 const listeners = new Set<() => void>();
+const emptyOverrides: readonly ShortcutOverride[] = [];
 
-function subscribe(listener: () => void) {
+export function subscribeKeyboardPreferences(listener: () => void) {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
     if (
@@ -102,14 +112,21 @@ function subscribe(listener: () => void) {
 }
 
 export function useTerminalKeyboardCalibration(): Calibration {
-  return useSyncExternalStore(subscribe, readCalibration);
+  return useSyncExternalStore(subscribeKeyboardPreferences, readCalibration);
 }
 
-function write(preferences: Preferences): boolean {
+function write(preferences: KeyboardPreferences, stored: StoredPreferences): boolean {
   let saved: boolean;
   const key = storageKey(preferences.host, preferences.platform);
   try {
-    const next = JSON.stringify(currentPreferencesSchema.parse(preferences));
+    const checked = keyboardPreferencesSchema.parse(preferences);
+    const { bindings, version: _version, ...fields } = checked;
+    const next = JSON.stringify(
+      bindings.length > 0 || (stored.status === "ready" && stored.value.version === 3)
+        ? checked
+        : previousPreferencesSchema.parse({ ...fields, version: 2 }),
+    );
+    if (next.length > maximumPreferencesLength) return false;
     localStorage.setItem(key, next);
     saved = localStorage.getItem(key) === next;
   } catch {
@@ -120,14 +137,19 @@ function write(preferences: Preferences): boolean {
 }
 
 export function saveTerminalKeyboardCalibration(exit: WebTerminalExit): boolean {
-  const platform = operatingSystem();
-  return write({
-    version: 2,
-    platform,
-    host: "web",
-    terminalExit: exit,
-    autoCopy: autoCopyEnabled(read("web", platform)),
-  });
+  const { platform } = webKeyboardHost(navigator.userAgent);
+  const stored = read("web", platform);
+  return write(
+    {
+      version: 3,
+      platform,
+      host: "web",
+      terminalExit: exit,
+      autoCopy: autoCopyEnabled(stored),
+      bindings: [...overrides(stored)],
+    },
+    stored,
+  );
 }
 
 export function readTerminalAutoCopy(host: Host): boolean {
@@ -135,24 +157,56 @@ export function readTerminalAutoCopy(host: Host): boolean {
 }
 
 export function useTerminalAutoCopy(host: Host): boolean {
-  return useSyncExternalStore(subscribe, () => readTerminalAutoCopy(host));
+  return useSyncExternalStore(subscribeKeyboardPreferences, () => readTerminalAutoCopy(host));
 }
 
-export function saveTerminalAutoCopy(
+function overrides(stored: StoredPreferences): readonly ShortcutOverride[] {
+  return stored.status === "ready" && stored.value.version === 3
+    ? stored.value.bindings
+    : emptyOverrides;
+}
+
+export function readShortcutOverrides(host: Host): readonly ShortcutOverride[] {
+  return overrides(read(host));
+}
+
+export function useShortcutPreferenceStatus(host: Host): StoredPreferences["status"] {
+  return useSyncExternalStore(subscribeKeyboardPreferences, () => read(host).status);
+}
+
+function updatePreferences(
   host: Host,
-  autoCopy: boolean,
+  update: (current: KeyboardPreferences) => KeyboardPreferences,
 ): "saved" | "invalid" | "unavailable" {
-  const platform = operatingSystem();
+  const { platform } = webKeyboardHost(navigator.userAgent);
   const stored = read(host, platform);
   if (stored.status === "invalid" || stored.status === "unavailable") return stored.status;
   const terminalExit =
     stored.status === "ready" && stored.value.host === "web"
       ? stored.value.terminalExit
       : undefined;
-  const fields = { version: 2, platform, autoCopy } as const;
-  const next =
+  const fields = {
+    version: 3 as const,
+    platform,
+    autoCopy: autoCopyEnabled(stored),
+    bindings: [...overrides(stored)],
+  };
+  const current =
     host === "web"
       ? { ...fields, host, ...(terminalExit !== undefined && { terminalExit }) }
       : { ...fields, host };
-  return write(next) ? "saved" : "unavailable";
+  return write(update(current), stored) ? "saved" : "unavailable";
+}
+
+export function saveTerminalAutoCopy(host: Host, autoCopy: boolean) {
+  return updatePreferences(host, (current) => ({ ...current, autoCopy }));
+}
+
+export function saveShortcutOverrides(
+  host: Host,
+  expected: readonly ShortcutOverride[],
+  bindings: ShortcutOverride[],
+) {
+  if (readShortcutOverrides(host) !== expected) return "changed";
+  return updatePreferences(host, (current) => ({ ...current, bindings }));
 }

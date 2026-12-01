@@ -151,7 +151,11 @@ function OpenSettingsDialog({ section, local }: { section: SettingsSection; loca
           if (generation.current !== undefined) restoreFocus(generation.current);
         }}
         onEscapeKeyDown={(event) => {
-          if (isComposingKey(event)) event.preventDefault();
+          if (
+            isComposingKey(event) ||
+            (event.target instanceof Element && event.target.closest("[data-shortcut-recorder]"))
+          )
+            event.preventDefault();
         }}
         aria-describedby={undefined}
         className={cn(

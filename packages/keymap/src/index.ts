@@ -5,6 +5,34 @@ export { desktopLayoutCharacter } from "./key-character.ts";
 
 export { SHORTCUT_ACTIONS, shortcutScopeLabel } from "./action-presentation.ts";
 export {
+  explicitlyPassesShortcut,
+  isFixedShortcut,
+  matchEffectiveShortcut,
+  resolveShortcutBindings,
+  shortcutBindingScopes,
+  type BindingIssue,
+  type EffectiveShortcutBindings,
+  type ShortcutBindingEnvironment,
+} from "./binding-resolution.ts";
+export {
+  keyboardPlatformSchema,
+  keyboardPreferencesSchema,
+  shortcutOverrideSchema,
+  shortcutOverridesSchema,
+  shortcutTriggerSchema,
+  type BindingScope,
+  type KeyboardPlatform,
+  type KeyboardPreferences,
+  type ShortcutOverride,
+  type ShortcutTrigger,
+} from "./binding-schema.ts";
+export {
+  captureShortcutTrigger,
+  isHardProtectedShortcut,
+  shortcutTriggerLabel,
+  type ShortcutPress,
+} from "./binding-trigger.ts";
+export {
   DESKTOP_TERMINAL_EXIT,
   matchesTerminalEntry,
   matchesTerminalExit,
@@ -14,6 +42,7 @@ export {
   type WebTerminalExit,
 } from "./terminal-focus.ts";
 export {
+  isAppleKeyboard,
   isWebHostKey,
   matchWebShortcut,
   webClipboardChord,

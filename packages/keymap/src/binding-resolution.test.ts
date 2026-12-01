@@ -1,0 +1,321 @@
+import { expect, test } from "vitest";
+
+import {
+  keyboardPreferencesSchema,
+  matchEffectiveShortcut,
+  resolveShortcutBindings,
+  type ShortcutBindingEnvironment,
+  type ShortcutOverride,
+  type ShortcutPress,
+} from "./index.ts";
+
+const desktop = {
+  host: "desktop",
+  platform: "macos",
+} as const satisfies ShortcutBindingEnvironment;
+const physical: ShortcutOverride = {
+  action: "toggle-sidebar",
+  scope: "terminal",
+  kind: "bind",
+  trigger: { kind: "physical", code: "KeyY", modifiers: ["Meta"] },
+};
+const character: ShortcutOverride = {
+  action: "command-palette",
+  scope: "terminal",
+  kind: "bind",
+  trigger: { kind: "character", key: "j", modifiers: ["Meta"] },
+};
+const actions = ["toggle-sidebar", "command-palette"] as const;
+const key: ShortcutPress = {
+  key: "y",
+  code: "KeyY",
+  ctrlKey: false,
+  altKey: false,
+  metaKey: true,
+  shiftKey: false,
+};
+
+test("字符和位置只在有共同作用域且布局重叠时停用，布局改变后保留原配置", () => {
+  const before = { ...desktop, layout: new Map([["KeyY", "y"]]) };
+  const after = { ...desktop, layout: new Map([["KeyY", "j"]]) };
+  const overrides = [physical, character];
+  const effective = resolveShortcutBindings(before, actions, overrides);
+  expect(matchEffectiveShortcut(effective, before, "terminal", key, () => true)).toBe(
+    "toggle-sidebar",
+  );
+  expect(
+    matchEffectiveShortcut(
+      effective,
+      before,
+      "terminal",
+      { ...key, code: "KeyJ", key: "J" },
+      () => true,
+    ),
+  ).toBe("command-palette");
+
+  const conflicted = resolveShortcutBindings(after, actions, overrides);
+  expect(conflicted.issues.get("toggle-sidebar")).toEqual({
+    reason: "conflict",
+    conflicts: ["command-palette"],
+  });
+  expect(conflicted.issues.get("command-palette")).toEqual({
+    reason: "conflict",
+    conflicts: ["toggle-sidebar"],
+  });
+  expect(
+    matchEffectiveShortcut(conflicted, after, "terminal", { ...key, key: "j" }, () => true),
+  ).toBeUndefined();
+
+  const separated = resolveShortcutBindings(after, actions, [
+    physical,
+    { ...character, scope: "workbench" },
+  ]);
+  expect(separated.issues.size).toBe(0);
+  expect(
+    matchEffectiveShortcut(separated, after, "workbench", { ...key, key: "j" }, () => true),
+  ).toBe("command-palette");
+  expect(
+    matchEffectiveShortcut(separated, after, "terminal", { ...key, key: "j" }, () => true),
+  ).toBe("toggle-sidebar");
+});
+
+test("终端 Ctrl 字母需主动确认，而组字和 AltGr 始终优先", () => {
+  const environment = { host: "desktop", platform: "linux" } as const;
+  const binding: ShortcutOverride = {
+    action: "toggle-sidebar",
+    kind: "bind",
+    scope: "terminal",
+    trigger: { kind: "character", key: "b", modifiers: ["Control"] },
+  };
+  expect(
+    resolveShortcutBindings(environment, ["toggle-sidebar"], [binding]).issues.get("toggle-sidebar")
+      ?.reason,
+  ).toBe("confirm-program-input");
+  const confirmed = resolveShortcutBindings(
+    environment,
+    ["toggle-sidebar"],
+    [{ ...binding, allowProgramInput: true }],
+  );
+  const press = { ...key, key: "b", code: "KeyB", ctrlKey: true, metaKey: false };
+  expect(matchEffectiveShortcut(confirmed, environment, "terminal", press, () => true)).toBe(
+    "toggle-sidebar",
+  );
+  expect(
+    matchEffectiveShortcut(
+      confirmed,
+      environment,
+      "terminal",
+      { ...press, isComposing: true },
+      () => true,
+    ),
+  ).toBeUndefined();
+  expect(
+    matchEffectiveShortcut(
+      confirmed,
+      environment,
+      "terminal",
+      { ...press, altGraph: true },
+      () => true,
+    ),
+  ).toBeUndefined();
+  expect(
+    matchEffectiveShortcut(confirmed, environment, "terminal", press, () => false),
+  ).toBeUndefined();
+});
+
+test("宿主优先组合和校准候选不会成为可用的 Web 绑定", () => {
+  const environment = { host: "web", platform: "linux", browser: "chromium" } as const;
+  const modifiers = ["Control", "Shift"] as const;
+  const binding = (key: string, kind: "named" | "character"): ShortcutOverride => ({
+    action: "toggle-sidebar",
+    scope: "terminal",
+    kind: "bind",
+    trigger: { key, kind, modifiers: [...modifiers] },
+    allowProgramInput: true,
+  });
+  for (const entry of [
+    binding("F9", "named"),
+    binding("F12", "named"),
+    binding("p", "character"),
+    binding("v", "character"),
+  ])
+    expect(
+      resolveShortcutBindings(environment, ["toggle-sidebar"], [entry]).issues.get(entry.action)
+        ?.reason,
+    ).toBe("host-reserved");
+});
+
+test("AZERTY 和 QWERTZ 配置保留字符与位置，Shift 明确，未知布局保守停用", () => {
+  const environment = { host: "web", platform: "linux" } as const;
+  const configured = (
+    kind: "character" | "physical",
+    value: string,
+    action: (typeof actions)[number],
+  ): ShortcutOverride => ({
+    action,
+    scope: "terminal",
+    kind: "bind",
+    trigger:
+      kind === "character"
+        ? { kind, key: value, modifiers: ["Control", "Shift"] }
+        : { kind, code: value, modifiers: ["Control", "Shift"] },
+  });
+  for (const [characterKey, physicalCode, characterCode] of [
+    ["a", "KeyA", "KeyQ"],
+    ["z", "KeyZ", "KeyY"],
+  ] as const) {
+    const overrides = [
+      configured("character", characterKey, "command-palette"),
+      configured("physical", physicalCode, "toggle-sidebar"),
+    ];
+    const known = {
+      ...environment,
+      layout: new Map([
+        [physicalCode, characterKey === "a" ? "q" : "y"],
+        [characterCode, characterKey],
+      ]),
+    };
+    const effective = resolveShortcutBindings(known, actions, overrides);
+    const press = {
+      ...key,
+      key: characterKey.toUpperCase(),
+      code: characterCode,
+      metaKey: false,
+      ctrlKey: true,
+      shiftKey: true,
+    };
+    expect(matchEffectiveShortcut(effective, known, "terminal", press, () => true)).toBe(
+      "command-palette",
+    );
+    expect(
+      matchEffectiveShortcut(
+        effective,
+        known,
+        "terminal",
+        { ...press, code: physicalCode, key: characterKey === "a" ? "Q" : "Y" },
+        () => true,
+      ),
+    ).toBe("toggle-sidebar");
+    for (const different of [
+      { ...press, key: "Unidentified" },
+      { ...press, shiftKey: false },
+      { ...press, altGraph: true },
+    ])
+      expect(
+        matchEffectiveShortcut(effective, known, "terminal", different, () => true),
+      ).toBeUndefined();
+    const unknown = resolveShortcutBindings(environment, actions, overrides);
+    expect(
+      matchEffectiveShortcut(unknown, environment, "terminal", press, () => true),
+    ).toBeUndefined();
+  }
+});
+
+test("无修饰布局映射无法排除 Option 产字和位置组合重叠", () => {
+  const environment = { ...desktop, layout: new Map([["KeyD", "d"]]) };
+  const overrides: ShortcutOverride[] = [
+    {
+      ...physical,
+      trigger: { kind: "physical", code: "KeyD", modifiers: ["Alt"] },
+      allowProgramInput: true,
+    },
+    {
+      ...character,
+      trigger: { kind: "character", key: "∂", modifiers: ["Alt"] },
+      allowProgramInput: true,
+    },
+  ];
+  const effective = resolveShortcutBindings(environment, actions, overrides);
+  expect(effective.issues.get("toggle-sidebar")).toEqual({
+    reason: "conflict",
+    conflicts: ["command-palette"],
+  });
+  const option = { ...key, code: "KeyD", key: "∂", metaKey: false, altKey: true };
+  expect(
+    matchEffectiveShortcut(effective, environment, "terminal", option, () => true),
+  ).toBeUndefined();
+});
+
+test.each([
+  ["Numpad0", "Insert"],
+  ["Numpad1", "End"],
+  ["Numpad2", "ArrowDown"],
+  ["Numpad3", "PageDown"],
+  ["Numpad4", "ArrowLeft"],
+  ["Numpad5", "Clear"],
+  ["Numpad6", "ArrowRight"],
+  ["Numpad7", "Home"],
+  ["Numpad8", "ArrowUp"],
+  ["Numpad9", "PageUp"],
+  ["NumpadDecimal", "Delete"],
+  ["NumpadEnter", "Enter"],
+])("数字锁关闭时 %s 与具名键 %s 在同一作用域冲突", (code, name) => {
+  const effective = resolveShortcutBindings(desktop, actions, [
+    { ...physical, trigger: { kind: "physical", code, modifiers: ["Control"] } },
+    { ...character, trigger: { kind: "named", key: name, modifiers: ["Control"] } },
+  ]);
+  expect(effective.issues.get("toggle-sidebar")).toEqual({
+    reason: "conflict",
+    conflicts: ["command-palette"],
+  });
+  expect(
+    matchEffectiveShortcut(
+      effective,
+      desktop,
+      "terminal",
+      { ...key, code, key: name, ctrlKey: true, metaKey: false },
+      () => true,
+    ),
+  ).toBeUndefined();
+});
+
+test("布局映射尚未更新时，实际送达的双命中继续放行", () => {
+  const environment = { ...desktop, layout: new Map([["KeyY", "y"]]) };
+  const effective = resolveShortcutBindings(environment, actions, [physical, character]);
+  expect(effective.issues.size).toBe(0);
+  expect(
+    matchEffectiveShortcut(effective, environment, "terminal", { ...key, key: "j" }, () => true),
+  ).toBeUndefined();
+});
+
+test("显式添加别名保留主绑定，替换主绑定时旧组合停止", () => {
+  const binding: ShortcutOverride = {
+    action: "toggle-sidebar",
+    kind: "bind",
+    scope: "terminal",
+    trigger: { kind: "named", key: "F8", modifiers: ["Control", "Shift"] },
+    keepDefault: true,
+  };
+  const alias = { ...key, key: "F8", code: "F8", metaKey: false, ctrlKey: true, shiftKey: true };
+  const primary = { ...key, key: "b", code: "KeyB", character: "b" };
+  const withAlias = resolveShortcutBindings(desktop, ["toggle-sidebar"], [binding]);
+  expect(matchEffectiveShortcut(withAlias, desktop, "terminal", alias, () => true)).toBe(
+    "toggle-sidebar",
+  );
+  expect(matchEffectiveShortcut(withAlias, desktop, "workbench", primary, () => true)).toBe(
+    "toggle-sidebar",
+  );
+  const replaced = resolveShortcutBindings(
+    desktop,
+    ["toggle-sidebar"],
+    [{ ...binding, keepDefault: false }],
+  );
+  expect(
+    matchEffectiveShortcut(replaced, desktop, "workbench", primary, () => true),
+  ).toBeUndefined();
+});
+
+test("设备 schema 对整批绑定拒绝重复动作、无效版本与未声明动作", () => {
+  const data = {
+    version: 3,
+    host: "web",
+    platform: "linux",
+    autoCopy: true,
+    terminalExit: "F9",
+    bindings: [physical],
+  };
+  expect(keyboardPreferencesSchema.safeParse(data).success).toBe(true);
+  for (const bindings of [[physical, physical], [{ ...physical, action: "unknown" }]])
+    expect(keyboardPreferencesSchema.safeParse({ ...data, bindings }).success).toBe(false);
+  expect(keyboardPreferencesSchema.safeParse({ ...data, version: 4 }).success).toBe(false);
+});

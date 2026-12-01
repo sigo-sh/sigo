@@ -34,7 +34,10 @@ function menuItems(
           ? sidebarActionLabel(!!snapshot?.sidebarCollapsed)
           : SHORTCUT_ACTIONS[id][0];
       const hint = snapshot
-        ? desktopShortcutBindings(id, platform, snapshot.confirmed.includes(id)).join(" / ")
+        ? (
+            snapshot.bindings?.find(({ action }) => action === id)?.labels ??
+            desktopShortcutBindings(id, platform, snapshot.confirmed.includes(id))
+          ).join(" / ")
         : "";
       // 键位是菜单文字。Electron 的原生 accelerator 会绕过页面实时焦点和组字判断。
       return {

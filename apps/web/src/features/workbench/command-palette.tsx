@@ -455,6 +455,9 @@ export function CommandPalette({
                 type="button"
                 size="small"
                 variant="ghost"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.stopPropagation();
+                }}
                 onClick={() => chooseShortcut("keyboard-settings")}
               >
                 快捷键设置

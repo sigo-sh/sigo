@@ -1,7 +1,10 @@
+import type { ShortcutOverride } from "@sigo/keymap";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import {
+  readShortcutOverrides,
+  saveShortcutOverrides,
   saveTerminalAutoCopy,
   saveTerminalKeyboardCalibration,
   useTerminalAutoCopy,
@@ -53,4 +56,50 @@ test("遇到未知版本时关闭自动复制并保留原始配置", () => {
   expect(result.current).toBe(false);
   expect(saveTerminalAutoCopy("web", true)).toBe("invalid");
   expect(localStorage.getItem(key)).toBe(raw);
+});
+test("从 v2 增加绑定，校准与自动复制仍可分别修改，旧编辑快照不能覆盖新绑定", () => {
+  const key = "sigo:keyboard:web:linux";
+  localStorage.setItem(
+    key,
+    '{"version":2,"host":"web","platform":"linux","terminalExit":"F12","autoCopy":true}',
+  );
+  const before = readShortcutOverrides("web");
+  const entry: ShortcutOverride = {
+    action: "toggle-sidebar",
+    scope: "terminal",
+    kind: "bind",
+    trigger: { kind: "physical", code: "KeyY", modifiers: ["Control", "Shift"] },
+  };
+  expect(saveShortcutOverrides("web", before, [entry])).toBe("saved");
+  expect(saveShortcutOverrides("web", before, [])).toBe("changed");
+  expect(saveTerminalKeyboardCalibration("F9")).toBe(true);
+  expect(saveTerminalAutoCopy("web", false)).toBe("saved");
+  expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual({
+    version: 3,
+    host: "web",
+    platform: "linux",
+    terminalExit: "F9",
+    autoCopy: false,
+    bindings: [entry],
+  });
+  expect(readShortcutOverrides("desktop")).toEqual([]);
+});
+
+test("iPad 使用独立 Web 偏好键，避免读取或覆盖 macOS 配置", () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPad; CPU OS 18_0)");
+  const desktopKey = "sigo:keyboard:web:macos";
+  const raw = '{"version":2,"host":"web","platform":"macos","autoCopy":true}';
+  localStorage.setItem(desktopKey, raw);
+  const { result } = renderHook(() => useTerminalAutoCopy("web"));
+  expect(result.current).toBe(false);
+  act(() => {
+    expect(saveTerminalAutoCopy("web", true)).toBe("saved");
+  });
+  expect(result.current).toBe(true);
+  expect(JSON.parse(localStorage.getItem("sigo:keyboard:web:other") ?? "null")).toMatchObject({
+    host: "web",
+    platform: "other",
+    autoCopy: true,
+  });
+  expect(localStorage.getItem(desktopKey)).toBe(raw);
 });

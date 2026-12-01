@@ -1700,6 +1700,40 @@
           "ticket": "SIGO-239"
         }
       ]
+    },
+    {
+      "board": "DeskKeyboardSettings",
+      "state": {
+        "platform": "desktop",
+        "state": "list|recording|position|conflict|terminalConflict|protected|unavailable|disabled|terminal|layoutConflict"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/settings/keyboard-settings.tsx#KeyboardSettings"
+      },
+      "status": "partial",
+      "fixture": "manual:verify-desktop",
+      "deviations": [
+        {
+          "what": "别名示例使用字号动作，实际一览随当前客户端接入的动作目录显示。",
+          "why": "字号动作由后续子票接入，编辑器已读取来自目录的有效别名。",
+          "ticket": "SIGO-241"
+        }
+      ]
+    },
+    {
+      "board": "DeskKeyboardSettings",
+      "state": {
+        "platform": "web",
+        "state": "list|recording|position|conflict|protected|unavailable|disabled|terminal|layoutConflict"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/settings/keyboard-settings.tsx#KeyboardSettings"
+      },
+      "status": "implemented",
+      "fixture": "manual:verify-web",
+      "deviations": []
     }
   ]
 }

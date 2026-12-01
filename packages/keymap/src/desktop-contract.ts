@@ -8,6 +8,7 @@ export type DesktopShortcutSnapshot = Revision & {
   available: DesktopMenuAction[];
   sidebarCollapsed: boolean;
   confirmed: DesktopMenuAction[];
+  bindings?: { action: DesktopMenuAction; labels: string[] }[] | undefined;
 };
 export type DesktopShortcutCommand = Revision & { request: number; action: DesktopMenuAction };
 export type DesktopShortcutResult = DesktopShortcutCommand & {
@@ -26,6 +27,10 @@ export const desktopShortcutSnapshotSchema: z.ZodType<DesktopShortcutSnapshot> =
   available: z.array(action).max(DESKTOP_MENU_ACTIONS.length),
   sidebarCollapsed: z.boolean(),
   confirmed: z.array(action).max(DESKTOP_MENU_ACTIONS.length),
+  bindings: z
+    .array(z.strictObject({ action, labels: z.array(z.string().min(1).max(80)).max(10) }))
+    .max(DESKTOP_MENU_ACTIONS.length)
+    .optional(),
 });
 
 const command = z.strictObject({

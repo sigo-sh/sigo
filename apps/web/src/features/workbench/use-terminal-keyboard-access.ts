@@ -14,6 +14,7 @@ import {
   canRunShortcut,
   consumeFocusKey,
   isApple,
+  isForwardedHostKey,
   registerTerminalComposition,
 } from "./shortcuts.ts";
 import type { ViewerConnection } from "./terminal-session-types.ts";
@@ -70,6 +71,7 @@ export function useTerminalKeyboardAccess(
         isWebHostKey(event.nativeEvent, isApple, browserKeyboardHost)) ||
         (desktop &&
           !isApple &&
+          !isForwardedHostKey(event.nativeEvent) &&
           event.ctrlKey &&
           event.shiftKey &&
           !event.altKey &&

@@ -15,6 +15,11 @@ export interface WebKeyboardHost {
   readonly platform: "macos" | "linux" | "windows" | "other";
 }
 
+/** iPad 和 iPhone 使用 Apple 键位，设备偏好仍归自己的平台分区。 */
+export function isAppleKeyboard(userAgent: string): boolean {
+  return /Mac|iPhone|iPad/.test(userAgent);
+}
+
 export function webKeyboardHost(userAgent: string): WebKeyboardHost {
   const platform = /Android|iPad|iPhone/.test(userAgent)
     ? "other"

@@ -364,6 +364,14 @@
       "w": 720,
       "x": 5320,
       "y": 12800
+    },
+    "DeskKeyboardSettings.dc.html": {
+      "expand": "fill",
+      "h": 680,
+      "title": "Desktop · 快捷键编辑器",
+      "w": 720,
+      "x": 1440,
+      "y": 7951
     }
   },
   "createdOnFiles": {
@@ -497,7 +505,8 @@
     "DeskSettingsNav.dc.html",
     "TerminalViewport.dc.html",
     "TerminalKeyboardAccess.dc.html",
-    "TerminalSearch.dc.html"
+    "TerminalSearch.dc.html",
+    "DeskKeyboardSettings.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"

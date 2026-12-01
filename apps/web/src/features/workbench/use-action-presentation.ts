@@ -5,20 +5,18 @@ import {
   TERMINAL_ENTRY,
   shortcutScopeLabel,
   sidebarActionLabel,
+  shortcutChordLabel,
   terminalExitLabel,
-  webShortcutChord,
+  webClipboardChord,
+  shortcutBindingScopes,
+  type BindingScope,
   type ShortcutId,
 } from "@sigo/keymap";
 
 import { useTerminalKeyboardCalibration } from "../settings/terminal-keyboard-preferences.ts";
-import { desktopPlatform } from "./desktop-shortcuts.ts";
 import { useFocusedTerminal } from "./focused-terminal.ts";
-import {
-  isApple,
-  platformShortcutBindings,
-  useShortcutLayout,
-  useShortcutTargets,
-} from "./shortcuts.ts";
+import { bindingIssueLabel } from "./shortcut-configuration.ts";
+import { useShortcutConfiguration, useShortcutTargets } from "./shortcuts.ts";
 import { useWorkbench } from "./workbench-context.ts";
 import { useWorkbenchOverlays } from "./workbench-overlays.tsx";
 
@@ -39,6 +37,8 @@ export interface PresentedAction {
   mode: "字符" | "物理位置" | "具名键" | "宿主事件" | undefined;
   /** 焦点动作由终端区直接处理。 */
   local: boolean;
+  editableScopes?: readonly BindingScope[] | undefined;
+  bindingStatus?: string | undefined;
   searchText: string;
 }
 
@@ -53,6 +53,7 @@ function presentation(action: Omit<PresentedAction, "searchText">): PresentedAct
       action.condition,
       action.unavailable,
       action.mode,
+      action.bindingStatus,
       ...action.bindings,
     ]
       .join(" ")
@@ -64,8 +65,9 @@ export function useActionPresentation(): PresentedAction[] {
   const { host, localEnvironmentId } = useWorkbench();
   const targets = useShortcutTargets();
   const { paletteUnavailable } = useWorkbenchOverlays();
-  const layout = useShortcutLayout();
-  const platform = desktopPlatform(navigator.userAgent);
+  const configuration = useShortcutConfiguration();
+  const { apple, platform } = configuration.environment;
+  const labelPlatform = apple ? "macos" : platform === "other" ? "linux" : platform;
   const calibration = useTerminalKeyboardCalibration();
   const terminal = useFocusedTerminal();
   const exit = host
@@ -78,17 +80,32 @@ export function useActionPresentation(): PresentedAction[] {
     const [name, defaultTarget, condition] = SHORTCUT_ACTIONS[id];
     const action = targets.get(id);
     const local = id === "enter-terminal-input" || id === "leave-terminal-input";
-    const hostClipboard = (id === "copy" || id === "paste") && (!host || isApple);
+    const hostClipboard = (id === "copy" || id === "paste") && (!host || apple);
     const nativeKeys = DESKTOP_MENU_ACTIONS.some((item) => item.id === id);
+    const override = configuration.overrides.find((item) => item.action === id);
+    const issue = configuration.effective.issues.get(id);
+    const clipboardChord = hostClipboard ? webClipboardChord(id, apple) : undefined;
     const bindings = hostClipboard
-      ? platformShortcutBindings(id, false, platform, false)
+      ? clipboardChord
+        ? [shortcutChordLabel(clipboardChord, labelPlatform)]
+        : []
       : local
         ? exit
           ? [id === "enter-terminal-input" ? TERMINAL_ENTRY : terminalExitLabel(exit)]
           : []
-        : host && !nativeKeys
-          ? []
-          : platformShortcutBindings(id, host, platform, layout.has(id));
+        : configuration.labels(id);
+    const trigger = configuration.effective.bindings.find(({ action }) => action === id)?.trigger;
+    const bindingStatus = issue
+      ? issue.conflicts.length
+        ? `与${issue.conflicts.map((other) => `「${SHORTCUT_ACTIONS[other][0]}」`).join("、")}的键位重叠，已停用。`
+        : bindingIssueLabel[issue.reason]
+      : override?.kind === "disabled"
+        ? "已禁用 · 无键"
+        : override?.kind === "terminal"
+          ? "交给终端 · 无应用键"
+          : override?.kind === "unbound"
+            ? "无键"
+            : undefined;
     const unavailable =
       id === "command-palette"
         ? paletteUnavailable
@@ -109,7 +126,12 @@ export function useActionPresentation(): PresentedAction[] {
     return presentation({
       id,
       label: id === "toggle-sidebar" ? sidebarActionLabel(action?.sidebarCollapsed ?? false) : name,
-      scope: !host && webShortcutChord(id, isApple) ? "终端输入" : shortcutScopeLabel(id),
+      scope:
+        override?.scope === "terminal" || (!host && bindings.length > 0 && !local)
+          ? "终端输入"
+          : override?.scope === "workbench"
+            ? "工作台"
+            : shortcutScopeLabel(id),
       target: action?.targetLabel ?? defaultTarget,
       condition,
       unavailable,
@@ -117,13 +139,17 @@ export function useActionPresentation(): PresentedAction[] {
       mode: bindings.length
         ? hostClipboard
           ? "宿主事件"
-          : local
+          : local || trigger?.kind === "named"
             ? "具名键"
-            : host
-              ? "字符"
-              : "物理位置"
+            : trigger?.kind === "physical"
+              ? "物理位置"
+              : "字符"
         : undefined,
       local,
+      editableScopes: configuration.supported.has(id)
+        ? shortcutBindingScopes(id, configuration.environment)
+        : undefined,
+      bindingStatus,
     });
   });
   if (localEnvironmentId !== undefined) {

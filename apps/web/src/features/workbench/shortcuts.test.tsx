@@ -1,9 +1,17 @@
+import type { ShortcutOverride } from "@sigo/keymap";
 import type { DesktopShortcutSnapshot } from "@sigo/keymap/desktop-contract";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { getKeyboardLayout } from "./keyboard-layout.ts";
-import { consumeFocusKey, startShortcuts, useShortcut, useShortcutTargets } from "./shortcuts.ts";
+import {
+  consumeFocusKey,
+  registerTerminalComposition,
+  startShortcuts,
+  useShortcut,
+  useShortcutHint,
+  useShortcutTargets,
+} from "./shortcuts.ts";
 
 // jsdom 使用非 Apple 分支，向右拆分为 Ctrl+Shift+O。
 
@@ -36,6 +44,58 @@ describe("统一键位层（Web）", () => {
     expect(delivered).toBe(false);
     expect(onSplitRight).toHaveBeenCalledTimes(1);
     expect(reached).not.toHaveBeenCalled();
+  });
+
+  test("读回终端内的物理重绑后，新组合执行拆分，旧默认完整放行", async () => {
+    const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Linux");
+    const key = "sigo:keyboard:web:linux";
+    const previous = localStorage.getItem(key);
+    stop();
+    const source = new EventTarget();
+    Object.defineProperty(source, "getLayoutMap", {
+      value: async () => new Map([["KeyM", "n"]]),
+    });
+    Object.defineProperty(navigator, "keyboard", { value: source, configurable: true });
+    try {
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          version: 3,
+          host: "web",
+          platform: "linux",
+          autoCopy: false,
+          terminalExit: "F9",
+          bindings: [
+            {
+              action: "split-right",
+              scope: "terminal",
+              kind: "bind",
+              trigger: { kind: "physical", code: "KeyM", modifiers: ["Control", "Shift"] },
+            },
+          ],
+        }),
+      );
+      stop = startShortcuts(undefined);
+      const onSplitRight = vi.fn();
+      const { getByLabelText } = render(<SplitRight onSplitRight={onSplitRight} />);
+      const terminal = getByLabelText("终端输入");
+      terminal.focus();
+      await waitFor(() => expect(getKeyboardLayout()?.get("KeyM")).toBe("n"));
+      const current = { key: "N", code: "KeyM", ctrlKey: true, shiftKey: true };
+      expect(fireEvent.keyDown(terminal, current)).toBe(false);
+      expect(fireEvent.keyUp(terminal, current)).toBe(false);
+
+      const old = { key: "O", code: "KeyO", ctrlKey: true, shiftKey: true };
+      expect(fireEvent.keyDown(terminal, old)).toBe(true);
+      expect(fireEvent.keyUp(terminal, old)).toBe(true);
+      expect(onSplitRight).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      Reflect.deleteProperty(navigator, "keyboard");
+      userAgent.mockRestore();
+      if (previous === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous);
+    }
   });
 
   test("没登记的按键原样到达终端", () => {
@@ -583,5 +643,125 @@ test("Windows 设置组合只在工作台可用，终端、表单及组字交还
     stop();
     platform.mockRestore();
     Reflect.deleteProperty(navigator, "keyboard");
+  }
+});
+
+function startConfiguredDesktop(binding: ShortcutOverride) {
+  const key = "sigo:keyboard:desktop:linux";
+  const saved = localStorage.getItem(key);
+  const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Linux");
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      version: 3,
+      host: "desktop",
+      platform: "linux",
+      autoCopy: false,
+      bindings: [binding],
+    }),
+  );
+  const stop = startShortcuts({
+    shortcuts: { sync: async () => {}, result: async () => {}, onCommand: () => () => {} },
+  });
+  return () => {
+    stop();
+    if (saved === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, saved);
+    userAgent.mockRestore();
+  };
+}
+
+test("输出区的精确 Enter 交给终端焦点规则，即使工作台重绑了 Enter", () => {
+  const stop = startConfiguredDesktop({
+    action: "toggle-sidebar",
+    scope: "workbench",
+    kind: "bind",
+    trigger: { kind: "named", key: "Enter", modifiers: [] },
+  });
+  const toggle = vi.fn();
+  function Workbench() {
+    useShortcut("toggle-sidebar", toggle);
+    return <div role="region" aria-label="终端画面" tabIndex={0} />;
+  }
+  const { getByRole } = render(<Workbench />);
+  const output = getByRole("region", { name: "终端画面" });
+  const detach = registerTerminalComposition(output, () => false);
+  try {
+    output.focus();
+    const reachesTerminal = vi.fn();
+    output.addEventListener("keydown", reachesTerminal);
+    fireEvent.keyDown(output, { key: "Enter", code: "Enter" });
+    expect(reachesTerminal).toHaveBeenCalledTimes(1);
+    expect(toggle).not.toHaveBeenCalled();
+  } finally {
+    detach();
+    stop();
+  }
+});
+
+test("工作台绑定了裸字母 A 时，已有面板的搜索框仍可输入 a", () => {
+  const stop = startConfiguredDesktop({
+    action: "command-palette",
+    scope: "workbench",
+    kind: "bind",
+    trigger: { kind: "character", key: "a", modifiers: [] },
+  });
+  const toggle = vi.fn();
+  function Workbench() {
+    useShortcut("command-palette", toggle);
+    return (
+      <section role="dialog" aria-label="命令面板" data-command-palette>
+        <input aria-label="搜索命令" />
+      </section>
+    );
+  }
+  try {
+    const { getByRole } = render(<Workbench />);
+    const field = getByRole("textbox", { name: "搜索命令" });
+    field.focus();
+    const reachesSearch = vi.fn();
+    field.addEventListener("keydown", reachesSearch);
+    fireEvent.keyDown(field, { key: "a", code: "KeyA" });
+    expect(reachesSearch).toHaveBeenCalledTimes(1);
+    expect(toggle).not.toHaveBeenCalled();
+  } finally {
+    stop();
+  }
+});
+
+test.each(["iPad", "iPhone"])("%s Web 保留 Apple 分屏默认键及提示", (device) => {
+  const userAgent = vi
+    .spyOn(navigator, "userAgent", "get")
+    .mockReturnValue(`Mozilla/5.0 (${device}; CPU OS 18_0) AppleWebKit/605.1.15 Safari/604.1`);
+  const stop = startShortcuts(undefined);
+  const right = vi.fn();
+  const down = vi.fn();
+  function Workbench() {
+    useShortcut("split-right", right);
+    useShortcut("split-down", down);
+    return (
+      <>
+        <div>{useShortcutHint("split-right")}</div>
+        <div>{useShortcutHint("split-down")}</div>
+        <textarea data-terminal-input-active aria-label="终端输入" />
+      </>
+    );
+  }
+  try {
+    const { getByLabelText, getByText } = render(<Workbench />);
+    const field = getByLabelText("终端输入");
+    field.focus();
+    const base = { code: "KeyD", metaKey: true };
+    expect(fireEvent.keyDown(field, { ...base, key: "d" })).toBe(false);
+    expect(fireEvent.keyUp(field, { ...base, key: "d" })).toBe(false);
+    expect(fireEvent.keyDown(field, { ...base, key: "D", shiftKey: true })).toBe(false);
+    expect(fireEvent.keyUp(field, { ...base, key: "D", shiftKey: true })).toBe(false);
+    expect(right).toHaveBeenCalledTimes(1);
+    expect(down).toHaveBeenCalledTimes(1);
+    expect(getByText("⌘D")).toBeVisible();
+    expect(getByText("⇧⌘D")).toBeVisible();
+  } finally {
+    stop();
+    userAgent.mockRestore();
   }
 });
