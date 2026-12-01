@@ -27,7 +27,8 @@ const spaceRow = (page: Page, name: string) =>
 /** 选中的空间：侧栏行按下，主区面包屑是这个空间。 */
 async function expectSpace(page: Page, name: string) {
   await expect(spaceRow(page, name)).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
-  await expect(page.locator('[data-slot="space-breadcrumb"]')).toContainText(name, {
+  const tabs = page.getByRole("region", { name: "标签栏" });
+  await expect(tabs.locator('[data-slot="space-breadcrumb"]')).toContainText(name, {
     timeout: 20_000,
   });
 }
