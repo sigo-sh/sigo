@@ -8,7 +8,15 @@ import {
   terminalKeyMods,
 } from "./input/keyboard.ts";
 import type { CellMetrics } from "./pointer/paint.ts";
-import type { TerminalInput, TerminalKeyEvent } from "./view-api.ts";
+import type {
+  TerminalInput,
+  TerminalKeyEvent,
+  TerminalPasteBlock,
+  TerminalPasteFailure,
+  TerminalPasteMode,
+} from "./view-api.ts";
+
+const PASTE_END = "\x1b[201~";
 
 export interface InputHost {
   /** 宿主先看按键：返回 false 时视图不处理这次按键，事件照常冒泡给宿主。 */
@@ -26,6 +34,7 @@ export interface InputHost {
   /** 交互图层要重推（预编辑串出现、变化、撤下）。 */
   overlayChanged(): void;
   emitInput(input: TerminalInput): void;
+  rejectPaste(reason: TerminalPasteFailure): void;
   /** 终端得到 / 失去焦点（DEC 1004 上报用）。 */
   emitFocus(focused: boolean): void;
   /** 输入框焦点变了（光标画实心还是空心）。 */
@@ -78,7 +87,9 @@ export class ViewInput {
       sink: {
         key: (event) => this.#handleKey(event),
         keyUp: (event) => this.#handleKeyUp(event),
-        paste: (text) => this.paste(text),
+        paste: (text) => {
+          this.paste(text);
+        },
         compositionStart: () => this.#compositionStart(),
         compositionUpdate: (preedit) => this.#compositionUpdate(preedit),
         compositionEnd: () => this.#compositionEnd(),
@@ -106,14 +117,42 @@ export class ViewInput {
     return this.#preedit;
   }
 
-  /** 以用户粘贴的方式送出文本，按终端模式决定是否加 bracketed paste。 */
-  paste(text: string): void {
-    if (!this.#active) return;
+  get pasteBlocked(): TerminalPasteBlock | undefined {
+    return this.#pasteBlock(this.pasteMode);
+  }
+
+  #pasteBlock(mode: TerminalPasteMode | undefined): TerminalPasteBlock | undefined {
+    if (!this.#active) return "inactive";
+    if (this.isComposing()) return "composing";
+    if (mode === undefined) return "mode-sync";
+  }
+
+  get pasteMode(): TerminalPasteMode | undefined {
     const bracketed = this.#host.bracketedPaste();
-    if (bracketed === undefined) return;
-    // 粘贴内容里夹带的结束括号会提前结束 bracketed paste，让后续文本被当成按键执行，先剔掉。
-    const data = bracketed ? `\x1b[200~${text.replaceAll("\x1b[201~", "")}\x1b[201~` : text;
-    this.#host.emitInput({ kind: "paste", data });
+    return bracketed === undefined ? undefined : bracketed ? "bracketed" : "plain";
+  }
+
+  /** 以用户粘贴的方式送出文本，按终端模式决定是否加 bracketed paste。 */
+  paste(text: string): "submitted" | TerminalPasteFailure {
+    const mode = this.pasteMode;
+    const blocked = this.#pasteBlock(mode);
+    if (blocked || mode === undefined || !text) {
+      const reason = blocked ?? (mode === undefined ? "mode-sync" : "empty");
+      this.#host.rejectPaste(reason);
+      return reason;
+    }
+    let data = text;
+    if (mode === "bracketed") {
+      // 删除结束标记后，切口两侧还可能拼出一个。清理两轮后仍有完整标记就拒绝，避免反复扫描。
+      const cleaned = text.replaceAll(PASTE_END, "").replaceAll(PASTE_END, "");
+      if (cleaned.includes(PASTE_END)) {
+        this.#host.rejectPaste("unsafe-paste");
+        return "unsafe-paste";
+      }
+      data = `\x1b[200~${cleaned}${PASTE_END}`;
+    }
+    this.#host.emitInput({ kind: "paste", data, pasteMode: mode });
+    return "submitted";
   }
 
   focus(): void {

@@ -18,6 +18,7 @@ import type {
 } from "./terminal-session-types.ts";
 import { PreparingScene } from "./use-space-switch.ts";
 import { useTerminalAppearance } from "./use-terminal-appearance.ts";
+import { useTerminalClipboard } from "./use-terminal-clipboard.ts";
 import { useTerminalConnection } from "./use-terminal-connection.ts";
 import { useTerminalFocus } from "./use-terminal-focus.ts";
 import { useTerminalKeyboardAccess } from "./use-terminal-keyboard-access.ts";
@@ -114,9 +115,20 @@ export function TerminalObserver({
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
   const viewing = status === "viewing";
   const keyboard = useTerminalKeyboardAccess(connection, viewport, visible && !exited, viewing);
+  const attachClipboard = useTerminalClipboard(connection, viewport, {
+    target: JSON.stringify([environmentId, reference.coreId, address, viewportKey]),
+    active: viewing && visible && sizeAuthority && !exited && (cardFocused ?? true),
+    inputEnabled: keyboard.enabled,
+    report: setOperationError,
+  });
   const attachViewport = useEffectEvent((view: Parameters<typeof attach>[0]) => {
     view.setInputEnabled(keyboard.enabled);
-    return attach(view);
+    const detachViewport = attach(view);
+    const detachClipboard = attachClipboard(view);
+    return () => {
+      detachClipboard();
+      detachViewport?.();
+    };
   });
   const { focusHandlers, focusRequested } = useTerminalFocus({
     reference,

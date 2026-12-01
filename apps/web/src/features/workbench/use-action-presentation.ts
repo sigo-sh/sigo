@@ -36,7 +36,7 @@ export interface PresentedAction {
   condition: string;
   unavailable: string | undefined;
   bindings: readonly string[];
-  mode: "字符" | "物理位置" | "具名键" | undefined;
+  mode: "字符" | "物理位置" | "具名键" | "宿主事件" | undefined;
   /** 焦点动作由终端区直接处理。 */
   local: boolean;
   searchText: string;
@@ -78,14 +78,17 @@ export function useActionPresentation(): PresentedAction[] {
     const [name, defaultTarget, condition] = SHORTCUT_ACTIONS[id];
     const action = targets.get(id);
     const local = id === "enter-terminal-input" || id === "leave-terminal-input";
+    const hostClipboard = (id === "copy" || id === "paste") && (!host || isApple);
     const nativeKeys = DESKTOP_MENU_ACTIONS.some((item) => item.id === id);
-    const bindings = local
-      ? exit
-        ? [id === "enter-terminal-input" ? TERMINAL_ENTRY : terminalExitLabel(exit)]
-        : []
-      : host && !nativeKeys
-        ? []
-        : platformShortcutBindings(id, host, platform, layout.has(id));
+    const bindings = hostClipboard
+      ? platformShortcutBindings(id, false, platform, false)
+      : local
+        ? exit
+          ? [id === "enter-terminal-input" ? TERMINAL_ENTRY : terminalExitLabel(exit)]
+          : []
+        : host && !nativeKeys
+          ? []
+          : platformShortcutBindings(id, host, platform, layout.has(id));
     const unavailable =
       id === "command-palette"
         ? paletteUnavailable
@@ -111,7 +114,15 @@ export function useActionPresentation(): PresentedAction[] {
       condition,
       unavailable,
       bindings,
-      mode: bindings.length ? (local ? "具名键" : host ? "字符" : "物理位置") : undefined,
+      mode: bindings.length
+        ? hostClipboard
+          ? "宿主事件"
+          : local
+            ? "具名键"
+            : host
+              ? "字符"
+              : "物理位置"
+        : undefined,
       local,
     });
   });

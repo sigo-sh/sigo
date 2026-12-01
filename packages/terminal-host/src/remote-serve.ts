@@ -59,7 +59,10 @@ export function serveRemoteTerminalHost(
 ): RemoteTerminalHost {
   const targets = new Map<string, { coreId: string; address: string }>();
   /** 拆段输入：每个订阅最多一段在拼（新序号到了丢掉旧的）。 */
-  const partial = new Map<string, { seq: number; chunks: Uint8Array[]; bytes: number }>();
+  const partial = new Map<
+    string,
+    { seq: number; format: string; chunks: Uint8Array[]; bytes: number }
+  >();
   const listeners = {
     message: [] as ((event: { data: unknown }) => void)[],
     close: [] as (() => void)[],
@@ -164,14 +167,18 @@ export function serveRemoteTerminalHost(
   const refuse = (message: TerminalHostMessage) => write(encodeRemoteRecord(message));
 
   /** 拼拆段输入；整段到齐返回字节，未完或超限返回 undefined（超限即报 unsent）。 */
-  function assemble(message: Extract<RemoteHostRequest, { kind: "input" }>) {
+  function assemble(message: Extract<RemoteHostRequest, { kind: "input" | "guarded-paste" }>) {
     const piece = decodeBase64(message.data);
+    const format =
+      message.kind === "guarded-paste"
+        ? `${message.kind}:${message.takeId}:${message.bracketed}`
+        : message.kind;
     let current = partial.get(message.id);
     if (!current || current.seq !== message.seq)
-      current = { seq: message.seq, chunks: [], bytes: 0 };
+      current = { seq: message.seq, format, chunks: [], bytes: 0 };
     current.chunks.push(piece);
     current.bytes += piece.length;
-    if (current.bytes > MAX_TERMINAL_HOST_INPUT_BYTES) {
+    if (current.format !== format || current.bytes > MAX_TERMINAL_HOST_INPUT_BYTES) {
       partial.delete(message.id);
       refuse({ kind: "unsent", id: message.id, seq: message.seq });
       return undefined;
@@ -193,7 +200,7 @@ export function serveRemoteTerminalHost(
 
   type Write = Extract<
     TerminalHostRequest,
-    { kind: "take" | "input" | "resize" | "focus" | "key" | "mouse" }
+    { kind: "take" | "input" | "guarded-paste" | "resize" | "focus" | "key" | "mouse" }
   >;
   /**
    * 接管先于 Companion 记下租约到达（远端「接管 + 这次按键」不等回执，租约走另一个请求）：这条订阅的接管与之后的
@@ -207,12 +214,22 @@ export function serveRemoteTerminalHost(
   /** 写类请求交给 Host；输入类顺带催 pacer 放行一次，回显不等节流间隔（SIGO-191）。 */
   function writeToHost(write: Write) {
     toHost(write);
-    if (write.kind === "input" || write.kind === "key" || write.kind === "mouse")
+    if (
+      write.kind === "input" ||
+      write.kind === "guarded-paste" ||
+      write.kind === "key" ||
+      write.kind === "mouse"
+    )
       pacer.nudge(write.id);
   }
 
   function refusalOf(write: Write): TerminalHostMessage | undefined {
-    if (write.kind === "input" || write.kind === "key" || write.kind === "mouse")
+    if (
+      write.kind === "input" ||
+      write.kind === "guarded-paste" ||
+      write.kind === "key" ||
+      write.kind === "mouse"
+    )
       return { kind: "unsent", id: write.id, seq: write.seq };
     if (write.kind === "take")
       return { kind: "control", id: write.id, state: "unavailable", takeId: write.takeId };
@@ -271,10 +288,11 @@ export function serveRemoteTerminalHost(
       return toHost(message);
     }
     let write: Write;
-    if (message.kind === "input") {
+    if (message.kind === "input" || message.kind === "guarded-paste") {
       const data = assemble(message);
       if (!data) return;
-      write = { kind: "input", id: message.id, seq: message.seq, data };
+      const { more: _more, ...request } = message;
+      write = { ...request, data };
     } else write = message;
     const entry = parked.get(write.id);
     if (entry) {

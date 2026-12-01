@@ -3,6 +3,12 @@ import type { TerminalFocusKey } from "./terminal-focus.ts";
 
 type WebKey = TerminalFocusKey & { readonly code: string };
 
+export function webClipboardChord(id: ShortcutId, apple: boolean): string | undefined {
+  if (id !== "copy" && id !== "paste") return;
+  const code = id === "copy" ? "KeyC" : "KeyV";
+  return `${apple ? "Meta" : "Ctrl+Shift"}+${code}`;
+}
+
 export interface WebKeyboardHost {
   readonly browser: "chromium" | "firefox" | "safari" | "other";
   readonly platform: "macos" | "linux" | "windows" | "other";

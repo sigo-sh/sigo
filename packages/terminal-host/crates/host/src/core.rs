@@ -462,7 +462,8 @@ impl Connection {
                             apply_poll_reply(session, &payload);
                             continue;
                         }
-                        control.on_reply(&payload);
+                        let session = lock(session);
+                        control.on_reply_with_paste_mode(&payload, session.bracketed_paste());
                         continue;
                     }
                     if control.on_frame(from, kind, &payload) {

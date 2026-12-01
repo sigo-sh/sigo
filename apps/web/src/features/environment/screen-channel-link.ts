@@ -5,7 +5,11 @@ import {
   remoteHostRequestSchema,
   type RemoteHostRequest,
 } from "@sigo/terminal-host/client";
-import { TERMINAL_HOST_PROTOCOL, terminalHostGreetingSchema } from "@sigo/terminal-host/contract";
+import {
+  TERMINAL_HOST_PROTOCOL,
+  terminalHostGreetingSchema,
+  terminalHostRequestSchema,
+} from "@sigo/terminal-host/contract";
 
 // 远程 Host 通道在 Worker 里的那一半（SIGO-189）：连上 Companion 的 `/api/terminal/screen`（中继隧道或本机回环），
 // 解压下行流、按记录还原端口消息交给页面；页面的端口请求攒成批经上行送回（中继上是同一条隧道里的后续请求）。
@@ -95,17 +99,13 @@ export class ScreenLink {
       !("kind" in message)
     )
       return;
-    if (
-      message.kind === "input" &&
-      "id" in message &&
-      typeof message.id === "string" &&
-      "seq" in message &&
-      typeof message.seq === "number" &&
-      "data" in message &&
-      message.data instanceof ArrayBuffer
-    ) {
+    if (message.kind === "input" || message.kind === "guarded-paste") {
+      const parsed = terminalHostRequestSchema.safeParse(message);
+      if (!parsed.success || (parsed.data.kind !== "input" && parsed.data.kind !== "guarded-paste"))
+        return;
+      const { data, ...request } = parsed.data;
       // 输入经 JSON 上行：base64，按段拆开，同一序号的前几段标 more（Companion 拼齐再写）。
-      const bytes = new Uint8Array(message.data);
+      const bytes = new Uint8Array(data);
       for (
         let offset = 0;
         offset < bytes.length || offset === 0;
@@ -113,9 +113,7 @@ export class ScreenLink {
       ) {
         const end = offset + MAX_REMOTE_INPUT_CHUNK;
         this.#queue.push({
-          kind: "input",
-          id: message.id,
-          seq: message.seq,
+          ...request,
           data: toBase64(bytes.subarray(offset, end)),
           ...(end < bytes.length && { more: true }),
         });

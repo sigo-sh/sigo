@@ -326,6 +326,10 @@ impl Differ {
         self.terminal.write(bytes);
     }
 
+    pub fn bracketed_paste(&self) -> bool {
+        self.terminal.dec_mode(2004)
+    }
+
     /// core 的网格变了：先改尺寸，之后的重画按新尺寸解析；下一帧发尺寸帧加整屏快照，历史重来（重排过）。
     pub fn resize(&mut self, cols: u16, rows: u16) {
         let (cols, rows) = (cols.max(1), rows.max(1));

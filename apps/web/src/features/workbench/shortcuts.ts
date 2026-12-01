@@ -1,6 +1,7 @@
 import {
   desktopShortcutBindings,
   shortcutChordLabel,
+  webClipboardChord,
   webShortcutChord,
   matchWebShortcut,
   type ShortcutId,
@@ -191,6 +192,10 @@ export function captureTargetedShortcut(id: ShortcutId): (() => boolean) | undef
   return () => shortcutTarget(id)?.target === target && runShortcut(id);
 }
 
+export function isShortcutTarget(id: ShortcutId, target: string): boolean {
+  return shortcutTarget(id)?.target === target;
+}
+
 function terminalIsComposing() {
   const active = document.activeElement?.closest("[data-terminal-input-active]");
   return active !== null && active !== undefined && (terminalCompositions.get(active)?.() ?? false);
@@ -237,12 +242,14 @@ export function useShortcut(
   handler: () => void | false,
   {
     available = true,
+    registered = true,
     sidebarCollapsed = false,
     target,
     targetLabel,
     unavailableReason,
   }: {
     available?: boolean;
+    registered?: boolean;
     sidebarCollapsed?: boolean;
     target?: string;
     targetLabel?: string;
@@ -252,15 +259,17 @@ export function useShortcut(
   const run = useEffectEvent(handler);
   useLayoutEffect(
     () =>
-      register(id, {
-        run: () => run(),
-        available,
-        sidebarCollapsed,
-        target,
-        targetLabel,
-        unavailableReason,
-      }),
-    [id, available, sidebarCollapsed, target, targetLabel, unavailableReason],
+      registered
+        ? register(id, {
+            run: () => run(),
+            available,
+            sidebarCollapsed,
+            target,
+            targetLabel,
+            unavailableReason,
+          })
+        : undefined,
+    [id, available, registered, sidebarCollapsed, target, targetLabel, unavailableReason],
   );
 }
 
@@ -286,7 +295,8 @@ export function platformShortcutBindings(
   confirmed: boolean,
 ): readonly string[] {
   if (desktop) return desktopShortcutBindings(id, platform, confirmed);
-  const chord = webShortcutChord(id, platform === "macos");
+  const apple = platform === "macos";
+  const chord = webShortcutChord(id, apple) ?? webClipboardChord(id, apple);
   return chord ? [shortcutChordLabel(chord, platform)] : [];
 }
 

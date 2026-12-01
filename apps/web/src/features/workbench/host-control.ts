@@ -4,6 +4,7 @@ import type {
   TerminalMouseEvent,
 } from "@sigo/terminal-host/client";
 import type { TerminalSubscription } from "@sigo/terminal-host/client";
+import type { TerminalPasteMode } from "@sigo/terminal-view";
 import {
   MAX_TERMINAL_INPUT_BYTES,
   type TerminalControlEvent,
@@ -26,6 +27,7 @@ export type HostInputEvent =
 export interface HostInputReport {
   accepted(value: string): void;
   unsent(value: string): void;
+  pasteFailed?(result: "unsent" | "unknown" | "unsupported"): void;
   controlLost(): void;
 }
 
@@ -33,10 +35,12 @@ export interface HostInputReport {
 interface SentInput {
   value: string;
   trace: number | undefined;
+  pasteReceipt?: ReturnType<typeof setTimeout>;
 }
 
 /** 两次「经 Sigo 输入」记录之间至少隔这么久（Inbox 的「谁处理了」只要大致时间）。 */
 const ACTIVITY_INTERVAL_MS = 1000;
+const PASTE_RECEIPT_TIMEOUT_MS = 10_000;
 
 export class HostInput {
   /** 已发 `take`、未放开：Host 的 active 通道开着或正在建立，可以直接写。 */
@@ -103,15 +107,25 @@ export class HostInput {
   sent = 0;
 
   /** 送一段输入，返回投进端口的字节数；超出单次上限时不发并返回 0。`trace` 是按键延迟追踪 ID。 */
-  send(value: string, trace?: number): number {
+  send(value: string, trace?: number, paste?: TerminalPasteMode): number {
     const bytes = this.#encoder.encode(value);
     if (!bytes.length || bytes.length > MAX_TERMINAL_INPUT_BYTES) {
       this.#tracer.abandon(trace);
       return 0;
     }
     this.#tracer.mark(trace, "send", performance.now());
-    const seq = this.#subscription.input(bytes);
-    this.#inputs.set(seq, { value, trace });
+    const seq = paste
+      ? this.#subscription.guardedPaste?.(bytes, paste === "bracketed")
+      : this.#subscription.input(bytes);
+    if (seq === undefined) {
+      this.#tracer.abandon(trace);
+      this.#report.pasteFailed?.("unsupported");
+      return 0;
+    }
+    const input: SentInput = { value: paste ? "" : value, trace };
+    if (paste)
+      input.pasteReceipt = setTimeout(() => this.#unknownPaste(seq), PASTE_RECEIPT_TIMEOUT_MS);
+    this.#inputs.set(seq, input);
     this.#echo?.interrupt(seq);
     this.sent++;
     return bytes.length;
@@ -198,7 +212,22 @@ export class HostInput {
     const input = this.#take(seq);
     if (!input) return;
     this.#tracer.abandon(input.trace);
-    this.#report.unsent(input.value);
+    if (input.pasteReceipt !== undefined) this.#report.pasteFailed?.("unsent");
+    else this.#report.unsent(input.value);
+  }
+
+  /** 订阅结束时，已投进端口且没有回执的粘贴结果未知。 */
+  settleUnconfirmedPastes(): void {
+    for (const [seq, input] of this.#inputs) {
+      if (input.pasteReceipt !== undefined) this.#unknownPaste(seq);
+    }
+  }
+
+  #unknownPaste(seq: number): void {
+    const input = this.#take(seq);
+    if (!input) return;
+    this.#tracer.abandon(input.trace);
+    this.#report.pasteFailed?.("unknown");
   }
 
   /** 镜像应用了一份屏幕帧（在视图重画之前调）：预测回显据此确认或撤回。 */
@@ -221,6 +250,7 @@ export class HostInput {
   #take(seq: number) {
     const input = this.#inputs.get(seq);
     this.#inputs.delete(seq);
+    if (input?.pasteReceipt !== undefined) clearTimeout(input.pasteReceipt);
     return input;
   }
 }

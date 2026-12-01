@@ -26,6 +26,10 @@ export interface DesktopWorkbench {
     result(result: DesktopShortcutResult): Promise<void>;
     onCommand(listener: (command: unknown) => void): () => void;
   };
+  clipboard: {
+    readText(): Promise<unknown>;
+    writeText(text: string): Promise<void>;
+  };
   account(): Promise<unknown>;
   signIn(provider: string): Promise<void>;
   cancelSignIn(): Promise<void>;

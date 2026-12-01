@@ -17,7 +17,7 @@ const info = {
 } as const;
 const id = "0b6d7c1e-2f3a-4b5c-8d9e-0a1b2c3d4e5f";
 
-function fakeHost() {
+function fakeHost(guardedPaste = false) {
   const subscriptions: {
     coreId: string;
     address: string;
@@ -43,6 +43,10 @@ function fakeHost() {
         stats: () => ({ bytesIn: 0, batches: 0, frames: 0, bytesOut: 0, maxFrame: 0, maxBatch: 0 }),
         take: (cols, rows, takeId) => calls.push(["take", cols, rows, takeId]),
         input: (seq, bytes) => calls.push(["input", seq, new TextDecoder().decode(bytes)]),
+        ...(guardedPaste && {
+          guardedPaste: (seq: number, bytes: Uint8Array, takeId: number, bracketed: boolean) =>
+            calls.push(["guarded-paste", seq, new TextDecoder().decode(bytes), takeId, bracketed]),
+        }),
         key: (seq, event) => calls.push(["key", seq, event.code]),
         mouse: (seq) => calls.push(["mouse", seq]),
         resize: () => calls.push("resize"),
@@ -98,6 +102,64 @@ async function until(check: () => boolean) {
 }
 
 describe("远程 Host 通道（SIGO-189）", () => {
+  it("只在原生 Host 支持时通告粘贴，并按租约队列顺序拼接粘贴与后续按键", async () => {
+    const { host, subscriptions } = fakeHost(true);
+    let held = false;
+    const remote = serveRemoteTerminalHost(host, { authorizeInput: () => held });
+    const down = downstream(remote.body);
+    try {
+      remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1" }]);
+      await until(() => down.messages.length === 2);
+      expect(down.messages[1]).toEqual({ kind: "guarded-paste-ready", id });
+      const paste = { kind: "guarded-paste" as const, id, seq: 7, takeId: 41, bracketed: true };
+      remote.deliver([
+        { kind: "take", id, cols: 80, rows: 24, takeId: 41 },
+        { ...paste, data: Buffer.from("\x1b[200~一").toString("base64"), more: true },
+        { ...paste, data: Buffer.from("次\x1b[201~").toString("base64") },
+        { kind: "key", id, seq: 8, event: { code: "KeyX", action: "press", mods: 0 } },
+      ]);
+      expect(subscriptions[0]?.calls).toEqual([]);
+      held = true;
+      await until(() => subscriptions[0]?.calls.length === 3);
+      expect(subscriptions[0]?.calls).toEqual([
+        ["take", 80, 24, 41],
+        ["guarded-paste", 7, "\x1b[200~一次\x1b[201~", 41, true],
+        ["key", 8, "KeyX"],
+      ]);
+    } finally {
+      remote.close();
+    }
+  });
+
+  it("旧原生 Host 不通告粘贴能力，收到受保护粘贴也不会降级成普通字节", async () => {
+    const { host, subscriptions } = fakeHost();
+    const remote = serveRemoteTerminalHost(host, { authorizeInput: () => true });
+    const down = downstream(remote.body);
+    try {
+      remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1" }]);
+      await until(() => subscriptions.length === 1);
+      remote.deliver([
+        { kind: "take", id, cols: 80, rows: 24, takeId: 41 },
+        {
+          kind: "guarded-paste",
+          id,
+          seq: 7,
+          takeId: 41,
+          bracketed: false,
+          data: Buffer.from("discard").toString("base64"),
+        },
+        { kind: "input", id, seq: 8, data: Buffer.from("legacy").toString("base64") },
+      ]);
+      await until(() => down.messages.length === 2);
+      expect(down.messages[1]).toEqual({ kind: "unsent", id, seq: 7 });
+      expect(subscriptions[0]?.calls).toEqual([
+        ["take", 80, 24, 41],
+        ["input", 8, "legacy"],
+      ]);
+    } finally {
+      remote.close();
+    }
+  });
   it("先推握手；订阅一律按节拍推帧，帧经压缩流原样送到远端", async () => {
     const { host, subscriptions } = fakeHost();
     const remote = serveRemoteTerminalHost(host);

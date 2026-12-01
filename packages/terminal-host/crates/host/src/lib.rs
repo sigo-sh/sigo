@@ -267,6 +267,14 @@ impl Observation {
         self.control.input(seq, bytes);
     }
 
+    /// 写入前核对 Host 终端模式。普通输入继续沿旧协议处理。
+    #[napi]
+    pub fn guarded_paste(&self, seq: u32, bytes: &[u8], take_id: u32, bracketed: bool) {
+        let session = core::lock(&self.session);
+        self.control
+            .guarded_paste(seq, bytes, take_id, bracketed, session.bracketed_paste());
+    }
+
     /// 写一次按键（SIGO-186）：按 Host 镜像此刻的模式编码后与 `input` 同样写给 core，结果按 `seq` 报回。
     /// 不产生输出的按键（如 legacy 模式下的松开）报 `written`；事件不合规或还不知道终端状态时报 `unsent`。
     #[napi]

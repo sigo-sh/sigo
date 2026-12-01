@@ -140,8 +140,10 @@ export type TerminalSubscription = (() => void) & {
   requestHistory(first: number, count: number): void;
   /** 以这个网格接管（core 调整 PTY 尺寸）；已接管时只改尺寸。 */
   take(grid: { readonly cols: number; readonly rows: number }): void;
-  /** 写一段输入，返回它的序号（结果经 `written` / `unsent` 按序号异步报回）。粘贴、输入法提交走这里。 */
+  /** 写一段普通输入，结果经 `written` / `unsent` 按序号异步报回。 */
   input(data: Uint8Array): number;
+  /** 只有当前订阅明确支持且已发接管时才投递粘贴，返回输入序号。 */
+  guardedPaste?(data: Uint8Array, bracketed: boolean): number | undefined;
   /**
    * 写一次语义化按键（SIGO-186），由 Host 按终端此刻的模式编码；与 `input` 共用序号，结果同样按序号报回
    * （不产生输出的按键也报 `written`）。
@@ -196,6 +198,7 @@ export function subscribeTerminal(
   let seq = 0;
   let nextTakeId = 0;
   let takeId: number | undefined;
+  let guardedPasteReady = false;
   /** 选区与搜索的请求序号与等结果的回调（SIGO-192）；订阅结束时全部以 null 兑现。 */
   let query = 0;
   // 两类只读查询分开收结果：回调按消息类型收窄，不用把联合类型断言成调用方要的那一种。
@@ -229,6 +232,9 @@ export function subscribeTerminal(
     if (!open || !message.success || message.data.id !== id) return;
     const { data } = message;
     switch (data.kind) {
+      case "guarded-paste-ready":
+        guardedPasteReady = true;
+        return;
       case "end":
         return finish(data.reason);
       case "control":
@@ -312,6 +318,11 @@ export function subscribeTerminal(
     else queueMicrotask(() => handlers.unsent?.(current));
     return current;
   };
+  const copyInput = (bytes: Uint8Array): ArrayBuffer => {
+    const buffer = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(buffer).set(bytes);
+    return buffer;
+  };
   return Object.assign(stop, {
     pause() {
       if (!open || paused) return;
@@ -335,12 +346,19 @@ export function subscribeTerminal(
       control({ kind: "take", id, cols, rows, takeId });
     },
     input: (bytes: Uint8Array) =>
-      sequenced((current) => {
-        // 拷成恰好大小的 ArrayBuffer：调用方的视图可能是更大缓冲的一段。
-        const buffer = new ArrayBuffer(bytes.byteLength);
-        new Uint8Array(buffer).set(bytes);
-        return { kind: "input", id, seq: current, data: buffer };
-      }),
+      sequenced((current) => ({ kind: "input", id, seq: current, data: copyInput(bytes) })),
+    guardedPaste(bytes: Uint8Array, bracketed: boolean) {
+      const currentTakeId = takeId;
+      if (!open || !guardedPasteReady || currentTakeId === undefined) return;
+      return sequenced((seq) => ({
+        kind: "guarded-paste",
+        id,
+        seq,
+        takeId: currentTakeId,
+        bracketed,
+        data: copyInput(bytes),
+      }));
+    },
     key: (event: TerminalKeyEvent) =>
       sequenced((current) => ({ kind: "key", id, seq: current, event })),
     mouse: (event: TerminalMouseEvent) =>

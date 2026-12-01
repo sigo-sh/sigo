@@ -57,11 +57,11 @@ export function subscribeAcrossHostPorts(
   function replace(port: TerminalHostClientPort) {
     generation++;
     unsubscribeCurrent();
+    portReplaced?.();
     // 旧端口上的输入没有结果：如实报没发出，界面别再等。
-    for (const callerSeq of portRequests.keys()) handlers.unsent?.(callerSeq);
+    for (const callerSeq of portRequests.values()) handlers.unsent?.(callerSeq);
     portRequests = new Map();
     handlers.control?.("lost");
-    portReplaced?.();
     attach(port);
   }
 
@@ -148,7 +148,7 @@ export function subscribeAcrossHostPorts(
     open = false;
     generation++;
     detach();
-    for (const callerSeq of portRequests.keys()) handlers.unsent?.(callerSeq);
+    for (const callerSeq of portRequests.values()) handlers.unsent?.(callerSeq);
     portRequests = new Map();
     unsubscribeCurrent();
   };
@@ -169,6 +169,14 @@ export function subscribeAcrossHostPorts(
       forward((subscription) => subscription.take(grid));
     },
     input: (bytes: Uint8Array) => sequenced((subscription) => subscription.input(bytes)),
+    guardedPaste(bytes: Uint8Array, bracketed: boolean) {
+      const portSeq = current?.guardedPaste?.(bytes, bracketed);
+      if (portSeq === undefined) return;
+      const callerSeq = nextSeq;
+      nextSeq = (nextSeq + 1) >>> 0;
+      portRequests.set(portSeq, callerSeq);
+      return callerSeq;
+    },
     key: (event: Parameters<TerminalSubscription["key"]>[0]) =>
       sequenced((subscription) => subscription.key(event)),
     mouse: (event: Parameters<TerminalSubscription["mouse"]>[0]) =>

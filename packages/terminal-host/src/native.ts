@@ -114,6 +114,8 @@ export interface NativeObservation {
   take(cols: number, rows: number, takeId: number): void;
   /** 写一段输入（SIGO-180），结果以 `written` / `unsent` 事件按 `seq` 报回。 */
   input(seq: number, bytes: Uint8Array): void;
+  /** 旧原生模块没有这个能力。只有存在时端口才通告。 */
+  guardedPaste?(seq: number, bytes: Uint8Array, takeId: number, bracketed: boolean): void;
   /**
    * 写一次按键（SIGO-186）：按 Host 那份 VT 此刻的模式编码后同 `input` 一样写给 core，结果按 `seq` 报回；
    * 不产生输出的按键报 `written`，事件不合规或还不知道终端状态时报 `unsent`。

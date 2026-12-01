@@ -35,6 +35,11 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
       return () => electron.ipcRenderer.off("workbench-shortcut-command", notify);
     },
   },
+  clipboard: {
+    readText: (): Promise<unknown> => electron.ipcRenderer.invoke("workbench-clipboard-read-text"),
+    writeText: (text: string): Promise<void> =>
+      electron.ipcRenderer.invoke("workbench-clipboard-write-text", text),
+  },
   // 终端 Host：向主进程要一条端口，端口随后以 `{sigo: "terminal-host-port"}` 消息投到 window（见上）。
   terminalHost: {
     connect: (): void => electron.ipcRenderer.send("terminal-host-connect"),

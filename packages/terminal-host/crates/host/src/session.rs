@@ -46,6 +46,7 @@ pub struct Session {
     pending: bool,
     /// 等 RESIZE 之后的重画，从这一刻起。
     awaiting_repaint: Option<Instant>,
+    observed_output: bool,
     last_emit: Option<Instant>,
     ended: bool,
     /// 附加内容（SIGO-193）：attach 时打开。
@@ -75,6 +76,7 @@ impl Session {
             resume_id: 0,
             pending: false,
             awaiting_repaint: None,
+            observed_output: false,
             last_emit: None,
             ended: false,
             extras: false,
@@ -93,6 +95,7 @@ impl Session {
             differ.set_cell(width, height);
         }
         self.differ = Some(differ);
+        self.observed_output = false;
         self.pending = true;
         self.last_emit = Some(now);
     }
@@ -118,6 +121,7 @@ impl Session {
             differ.request_snapshot();
         }
         differ.write(bytes);
+        self.observed_output = true;
         // 窗格隐藏（暂停）时程序写的剪贴板不执行（SIGO-193）。
         if self.paused {
             differ.drop_clipboard();
@@ -137,6 +141,13 @@ impl Session {
         self.differ
             .as_mut()
             .map(|differ| differ.encode_mouse(input))
+    }
+
+    pub fn bracketed_paste(&self) -> Option<bool> {
+        if !self.observed_output {
+            return None;
+        }
+        self.differ.as_ref().map(Differ::bracketed_paste)
     }
 
     /// 应用一次选区手势（SIGO-192）；还没 attach 时为 None。

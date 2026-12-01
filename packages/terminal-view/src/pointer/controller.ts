@@ -35,6 +35,7 @@ export interface PointerHost {
   readonly canvas: HTMLElement;
   /** 输入层的唯一焦点元素。 */
   readonly input: HTMLElement;
+  inputComposing(): boolean;
   /** 宿主提供统一原生滚动区域时隐藏引擎滚动条（SIGO-195）。 */
   readonly externalScroll?: boolean;
   /** 画面：格子度量与选区、悬停链接的去处（CanvasRenderer 或外部渲染器的适配）。 */
@@ -540,7 +541,6 @@ export class PointerController {
           return;
         }
         this.#host.emitSelection(text);
-        if (text) navigator.clipboard?.writeText(text).catch(() => undefined);
       });
       return;
     }
@@ -553,8 +553,6 @@ export class PointerController {
     }
     const text = this.#selection.text();
     this.#host.emitSelection(text);
-    // 沿用整包 Terminal 的行为：选完即复制。剪贴板权限被拒时静默放弃，⌘C / 右键菜单仍可复制。
-    if (text) navigator.clipboard?.writeText(text).catch(() => undefined);
   };
 
   #onContextMenu = (event: MouseEvent) => {
@@ -568,6 +566,7 @@ export class PointerController {
   };
 
   #onCopy = (event: ClipboardEvent) => {
+    if (this.#host.inputComposing()) return;
     const text = this.#selection.text();
     if (!text || !event.clipboardData) return;
     event.clipboardData.setData("text/plain", text);

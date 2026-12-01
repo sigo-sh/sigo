@@ -283,7 +283,11 @@ export function startDesktopShortcuts(
       }
       const current = readState();
       const available = current.available.filter(
-        (id) => id !== "toggle-sidebar" || refutedSidebarLayout !== layoutSignature,
+        (id) =>
+          (id !== "toggle-sidebar" || refutedSidebarLayout !== layoutSignature) &&
+          // macOS 编辑菜单由系统交付 copy/paste；其他平台的终端组合只在输入区触发。
+          ((id !== "copy" && id !== "paste") ||
+            (platform !== "macos" && current.scope === "terminal")),
       );
       return {
         action: resolveDesktopShortcut({ ...press, character }, platform, available),

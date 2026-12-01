@@ -16,6 +16,7 @@ import {
   sameHolder,
   writable,
   type CommandResult,
+  type QueuedPaste,
   type TakeoverNotice,
   type ViewerConnection,
 } from "./terminal-session-types.ts";
@@ -81,13 +82,20 @@ export class InputFlow {
     value: string,
     trace?: number,
     event?: HostInputEvent,
+    paste?: QueuedPaste,
   ) {
     if (event?.key?.action === "release") {
       link.sendEvent(event, value);
       return;
     }
     // 语义化按键 / 鼠标（SIGO-186）由 Host 编码，渲染端不知道字节数，计一次输入、0 字节。
-    const bytes = event ? (link.sendEvent(event, value, trace), 0) : link.send(value, trace);
+    if (paste && paste.currentMode() !== paste.mode) {
+      this.#ports.setError("未能粘贴。终端粘贴模式已变化，请重试。");
+      return;
+    }
+    const bytes = event
+      ? (link.sendEvent(event, value, trace), 0)
+      : link.send(value, trace, paste?.mode);
     if (!event && !bytes) return;
     notePortInput(bytes);
     const { control, receipt } = viewer;
@@ -149,7 +157,13 @@ export class InputFlow {
   /**
    * 视图送来的一段输入：能直接写就写，否则排队并隐式接管。松开跟随原按下，不发起接管。
    */
-  sendRaw(viewer: ViewerConnection, value: string, keyAt?: number, event?: HostInputEvent): void {
+  sendRaw(
+    viewer: ViewerConnection,
+    value: string,
+    keyAt?: number,
+    event?: HostInputEvent,
+    paste?: QueuedPaste,
+  ): void {
     const { visible, panel, setError, setUndelivered, setNotice } = this.#ports;
     const key = event?.key;
     if (event?.key?.action === "release") {
@@ -188,17 +202,19 @@ export class InputFlow {
     const trace = keyAt === undefined ? undefined : latencyTracer().begin(viewer, keyAt);
     // Host 路径：接管中直接投进端口；否则排队，接管时与「接管」连着发出（不等回执）。
     if (writer) {
-      this.send(viewer, writer, value, trace, event);
+      this.send(viewer, writer, value, trace, event, paste);
       return;
     }
     if (viewer.pendingInput.length >= 64) {
       latencyTracer().abandon(trace);
+      if (paste) setError("未能粘贴。输入队列已满，请稍后重试。");
       return;
     }
     viewer.pendingInput.push({
       value,
       ...(trace !== undefined && { trace }),
       ...(event && { event }),
+      ...(paste && { paste }),
     });
     if (!repeat) void this.acquire(viewer);
   }
@@ -282,7 +298,8 @@ export class InputFlow {
     link.take(grid, control.generation);
     viewer.targetGrid = grid;
     const sentBefore = link.sent;
-    for (const { value, trace, event } of queued) this.send(viewer, link, value, trace, event);
+    for (const { value, trace, event, paste } of queued)
+      this.send(viewer, link, value, trace, event, paste);
     try {
       const receipt = await takeTerminalControl(viewer.client, control, grid, signal, {
         delegated: true,

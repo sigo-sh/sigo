@@ -141,6 +141,8 @@ export interface HostTerminalHandlers {
   history(): void;
   /** 旧端口作废，活动屏模式要等新端口的快照。 */
   modesPending?(): void;
+  /** 旧端口退出时，分开处理端口上未收到写入回执的粘贴。 */
+  portReplaced?(): void;
   end: TerminalSubscriptionHandlers["end"];
   /** 接管通道的变化与每段输入的结果（SIGO-180）。 */
   control?: TerminalSubscriptionHandlers["control"];
@@ -288,7 +290,10 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
         },
         {
           schedule: (tick) => requestAnimationFrame(tick),
-          portReplaced: () => modesPending(),
+          portReplaced: () => {
+            handlers.portReplaced?.();
+            modesPending();
+          },
         },
       );
       traffic.subscriptions++;

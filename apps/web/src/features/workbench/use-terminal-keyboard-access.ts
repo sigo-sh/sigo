@@ -63,11 +63,18 @@ export function useTerminalKeyboardAccess(
     const enterInput = event.target === event.currentTarget && matchesTerminalEntry(event);
     const exitInput = terminal.hasFocus() && matchesTerminalExit(event, exit);
     if (
-      !desktop &&
-      !event.repeat &&
       terminal.hasFocus() &&
       canRunShortcut(event.nativeEvent) &&
-      isWebHostKey(event.nativeEvent, isApple, browserKeyboardHost)
+      ((!desktop &&
+        (!event.repeat || ["KeyC", "KeyV"].includes(event.code)) &&
+        isWebHostKey(event.nativeEvent, isApple, browserKeyboardHost)) ||
+        (desktop &&
+          !isApple &&
+          event.ctrlKey &&
+          event.shiftKey &&
+          !event.altKey &&
+          !event.metaKey &&
+          ["c", "v"].includes(event.key.toLowerCase())))
     ) {
       event.stopPropagation();
       return;

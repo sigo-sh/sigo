@@ -69,6 +69,17 @@ const referencePart: z.ZodString = z.string().min(1).max(256);
 
 /** 端口上一段输入的上限（字节）。渲染端另按 `MAX_TERMINAL_INPUT_BYTES` 拦过长输入，这里只防坏消息。 */
 export const MAX_TERMINAL_HOST_INPUT_BYTES: number = 64 * 1024;
+export const terminalHostPasteFields: {
+  id: z.ZodString;
+  seq: z.ZodNumber;
+  takeId: z.ZodNumber;
+  bracketed: z.ZodBoolean;
+} = {
+  id: subscriptionId,
+  seq: z.number().int().min(0).max(0xffffffff),
+  takeId: z.number().int().min(0).max(0xffffffff),
+  bracketed: z.boolean(),
+};
 
 const gridPart: z.ZodNumber = z.number().int().min(1).max(65535);
 const inputSeq: z.ZodNumber = z.number().int().min(0).max(0xffffffff);
@@ -256,6 +267,14 @@ export type TerminalHostRequest =
       readonly seq: number;
       readonly data: ArrayBuffer;
     }
+  | {
+      readonly kind: "guarded-paste";
+      readonly id: string;
+      readonly seq: number;
+      readonly takeId: number;
+      readonly bracketed: boolean;
+      readonly data: ArrayBuffer;
+    }
   | { readonly kind: "resize"; readonly id: string; readonly cols: number; readonly rows: number }
   | { readonly kind: "focus"; readonly id: string; readonly focused: boolean }
   | { readonly kind: "release"; readonly id: string }
@@ -325,6 +344,13 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
         .instanceof(ArrayBuffer)
         .refine((data) => data.byteLength <= MAX_TERMINAL_HOST_INPUT_BYTES),
     }),
+    z.object({
+      kind: z.literal("guarded-paste"),
+      ...terminalHostPasteFields,
+      data: z
+        .instanceof(ArrayBuffer)
+        .refine((data) => data.byteLength <= MAX_TERMINAL_HOST_INPUT_BYTES),
+    }),
     z.object({ kind: z.literal("resize"), id: subscriptionId, cols: gridPart, rows: gridPart }),
     z.object({ kind: z.literal("focus"), id: subscriptionId, focused: z.boolean() }),
     z.object({ kind: z.literal("release"), id: subscriptionId }),
@@ -376,6 +402,7 @@ export const terminalEndReasonSchema: z.ZodEnum<{
  * MessagePortMain 只能转移端口，帧按结构化克隆拷贝过去，不经 JSON 或 base64。
  */
 export type TerminalHostMessage =
+  | { readonly kind: "guarded-paste-ready"; readonly id: string }
   | { readonly kind: "frame"; readonly id: string; readonly frame: ArrayBuffer }
   | {
       readonly kind: "end";
@@ -415,6 +442,7 @@ export type TerminalHostMessage =
 export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discriminatedUnion(
   "kind",
   [
+    z.object({ kind: z.literal("guarded-paste-ready"), id: subscriptionId }),
     z.object({ kind: z.literal("frame"), id: subscriptionId, frame: z.instanceof(ArrayBuffer) }),
     z.object({ kind: z.literal("end"), id: subscriptionId, reason: terminalEndReasonSchema }),
     z.object({

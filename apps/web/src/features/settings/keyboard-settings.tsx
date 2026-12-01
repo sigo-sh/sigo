@@ -4,9 +4,19 @@ import { Card, CardContent, Input, Kbd } from "../../ui/index.ts";
 import { filterPaletteRows } from "../workbench/command-palette.ts";
 import { useActionPresentation } from "../workbench/use-action-presentation.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
+import { ClipboardSettings } from "./clipboard-settings.tsx";
 
 export function KeyboardSettings() {
   const { host } = useWorkbench();
+  return (
+    <div className="flex flex-col gap-4">
+      <ClipboardSettings desktop={host} />
+      <KeyboardActionList desktop={host} />
+    </div>
+  );
+}
+
+function KeyboardActionList({ desktop }: { desktop: boolean }) {
   const [query, setQuery] = useState("");
   const actions = useActionPresentation();
   const rows = filterPaletteRows(actions, query);
@@ -70,7 +80,7 @@ export function KeyboardSettings() {
           <CardContent className="pt-3 text-body-sm">
             <h3 className="m-0 font-medium">由系统管理</h3>
             <p className="mb-0 text-fg-muted">
-              {host
+              {desktop
                 ? "应用隐藏、退出、编辑与窗口菜单的系统角色由桌面宿主管理。"
                 : "标签页、窗口、地址栏、打印及浏览器缩放由浏览器管理。"}
             </p>

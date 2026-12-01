@@ -6,7 +6,7 @@ import {
   type TerminalRenderer,
   type TerminalRendererOptions,
 } from "@sigo/terminal-renderer/client";
-import type { TerminalView } from "@sigo/terminal-view";
+import type { TerminalPasteMode, TerminalView } from "@sigo/terminal-view";
 import type {
   ControlHolder,
   ControlReceipt,
@@ -36,8 +36,14 @@ export interface TakeoverNotice {
 export interface PendingInput {
   value: string;
   trace?: number;
+  paste?: QueuedPaste;
   /** Host 路径的语义化按键或鼠标事件（SIGO-186）：有它时送事件，`value` 只用于提示。 */
   event?: HostInputEvent;
+}
+
+export interface QueuedPaste {
+  readonly mode: TerminalPasteMode;
+  currentMode(): TerminalPasteMode | undefined;
 }
 
 export interface ViewerConnection {

@@ -96,6 +96,7 @@ export function observeHostLink(
         history.remember(terminal);
         terminal.refresh();
       },
+      portReplaced: () => viewer.host?.settleUnconfirmedPastes(),
       control(state) {
         if (signal.aborted) return;
         viewer.host?.onHostControl(state);
@@ -155,6 +156,7 @@ export function observeHostLink(
       },
       end(reason) {
         if (signal.aborted) return;
+        viewer.host?.settleUnconfirmedPastes();
         if (!viewer.visible) ports.expireHidden();
         if (reason === "unavailable") return ports.setStatus("unavailable");
         ports.setStatus(reason === "closed" ? "closed" : "error");
@@ -178,11 +180,20 @@ export function observeHostLink(
     {
       accepted: (value) => flow.report(viewer, "accepted", value),
       unsent: (value) => flow.report(viewer, "unsent", value),
+      pasteFailed: (result) =>
+        ports.setError(
+          {
+            unknown: "无法确认粘贴是否送达。请先检查终端。",
+            unsent: "粘贴没有送达。请确认终端模式和输入状态后重试。",
+            unsupported: "当前终端 Host 不支持安全粘贴。请更新连接的 Sigo。",
+          }[result],
+        ),
       controlLost: () => viewer.terminal?.resetKeyOwnership(),
     },
     echo,
   );
   signal.addEventListener("abort", () => echo.dispose(), { once: true });
+  signal.addEventListener("abort", () => viewer.host?.settleUnconfirmedPastes(), { once: true });
   if (!viewer.visible && !viewer.preparing) subscription.pause();
   signal.addEventListener("abort", subscription, { once: true });
   return () => renderer.dispose();
@@ -232,7 +243,7 @@ export function observeHostLink(
     // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
     // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
     // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
-    view.on("input", ({ kind, data, at, key, mouse }) => {
+    view.on("input", ({ kind, data, at, key, mouse, pasteMode }) => {
       const mode = viewer.inputMode?.();
       if (key?.action === "release") {
         const send = () => flow.sendRaw(viewer, "", undefined, { key });
@@ -240,7 +251,22 @@ export function observeHostLink(
         send();
         return;
       }
-      if (mode === "blocked" || element.closest("[inert], [hidden]")) return;
+      if (mode === "blocked" || element.closest("[inert], [hidden]")) {
+        if (kind === "paste") ports.setError("未能粘贴。当前终端输入已暂停。");
+        return;
+      }
+      if (kind === "paste" && pasteMode === undefined) {
+        ports.setError("未能粘贴。终端模式正在同步，请稍后再试。");
+        return;
+      }
+      // 场景交接和隐式接管都可能先收下字节。最终写入时仍须属于该视图及其当前 DEC 2004 模式。
+      const paste = pasteMode && {
+        mode: pasteMode,
+        currentMode: () =>
+          viewer.terminal === view && !signal.aborted && !view.pasteBlocked
+            ? view.pasteMode
+            : undefined,
+      };
       if (mode === "queue" || viewer.sceneInput) {
         if (kind === "key" || kind === "paste" || kind === "text") {
           viewer.sceneInput?.hold(
@@ -251,6 +277,7 @@ export function observeHostLink(
                 data,
                 kind === "key" ? at : undefined,
                 key ? { key } : undefined,
+                paste,
               ),
             key?.action === "press" ? key.code : undefined,
           );
@@ -259,7 +286,7 @@ export function observeHostLink(
       }
       if ((kind === "mouse" || kind === "wheel") && !writable(viewer)) return;
       const event = key ? { key } : mouse ? { mouse } : undefined;
-      flow.sendRaw(viewer, data, kind === "key" ? at : undefined, event);
+      flow.sendRaw(viewer, data, kind === "key" ? at : undefined, event, paste);
     });
     // 焦点上报（SIGO-193）：输入框得到 / 失去焦点交给 Host，程序开了 DEC 1004 时收到 CSI I / O。
     view.on("focus", (focused) => viewer.host?.setFocus(focused));

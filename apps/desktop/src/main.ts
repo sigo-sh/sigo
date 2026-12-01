@@ -12,6 +12,7 @@ import type { HandoffPresence } from "@sigo/terminals/contract";
 import {
   app,
   BrowserWindow,
+  clipboard,
   ipcMain,
   protocol,
   session,
@@ -19,6 +20,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
+import { z } from "zod";
 
 import { DesktopAccount } from "./account.ts";
 import { CompanionClient, findServingCompanion, type OwnerSession } from "./companion-client.ts";
@@ -292,6 +294,16 @@ async function start() {
     )
       throw new Error("Invalid local workbench sender.");
   }
+  ipcMain.handle("workbench-clipboard-read-text", (event) => {
+    assertWorkbench(event);
+    if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");
+    return clipboard.readText();
+  });
+  ipcMain.handle("workbench-clipboard-write-text", (event, value: unknown) => {
+    assertWorkbench(event);
+    if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");
+    return clipboard.writeText(z.string().parse(value));
+  });
   // 页面加载或重载时要一条终端 Host 端口：新建一对，一头给 Host，一头经 preload 交给页面，主进程之后不经手数据。
   ipcMain.on(terminalHostChannels.connect, (event) => {
     try {

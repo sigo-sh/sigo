@@ -89,10 +89,10 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
   };
 
   const onPaste = (event: ClipboardEvent) => {
+    if (textarea.inert) return;
     event.preventDefault();
     event.stopPropagation();
-    const text = event.clipboardData?.getData("text/plain");
-    if (text) sink.paste(text);
+    sink.paste(event.clipboardData?.getData("text/plain") ?? "");
   };
 
   const onCompositionStart = () => {

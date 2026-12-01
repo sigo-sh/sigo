@@ -103,6 +103,7 @@ class View implements TerminalView {
         placeCaret: () => this.#placeCaret(),
         overlayChanged: () => this.#layers.publish(this.#layerFrame()),
         emitInput: (input) => this.#events.emit("input", input),
+        rejectPaste: (reason) => this.#events.emit("pasteRejected", reason),
         emitFocus: (focused) => this.#events.emit("focus", focused),
         focusChanged: () => {
           this.#syncRenderer();
@@ -140,6 +141,7 @@ class View implements TerminalView {
       root: this.#root,
       canvas: this.#screen,
       input: this.#input.element,
+      inputComposing: () => this.#input.isComposing(),
       paint: metricsOnlyPaint(() => this.#look.cell),
       terminal: () => this.#terminal,
       historyScrollbackLength: () => this.#scrollbackLength(),
@@ -245,6 +247,9 @@ class View implements TerminalView {
 
   refresh(): void {
     this.#assertOpen();
+    const modePending = this.pasteModePending;
+    if (modePending !== (this.#lastHistoryScrollBlock === "mode-sync"))
+      this.#events.emit("pasteModePending", modePending);
     const scrollback = this.#scrollbackLength();
     const block = this.historyScrollBlocked;
     const previousOffset = this.#scroll.offset;
@@ -284,9 +289,21 @@ class View implements TerminalView {
     this.#loop.request();
   }
 
-  paste(text: string): void {
+  get pasteBlocked() {
+    return this.#input.pasteBlocked;
+  }
+
+  get pasteModePending(): boolean {
+    return this.#terminal.screenModesPending === true;
+  }
+
+  get pasteMode() {
+    return this.#input.pasteMode;
+  }
+
+  paste(text: string) {
     this.#assertOpen();
-    this.#input.paste(text);
+    return this.#input.paste(text);
   }
 
   setInputEnabled(enabled: boolean): void {

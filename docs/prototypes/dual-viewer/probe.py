@@ -17,6 +17,7 @@ import tty
 MODES = {
     "fullscreen": (b"\x1b[?1049h\x1b[?1000h\x1b[?1006h", b""),
     "link": (b"", b"\r\n\x1b]8;;https://sigo.example/doc\x1b\\docs\x1b]8;;\x1b\\"),
+    "bracketed-paste": (b"\x1b[?2004h", b""),
 }
 
 

@@ -53,8 +53,26 @@ impl ControlEnd {
 
 enum Pending {
     Input(u32, Vec<u8>, Option<KeyWrite>),
+    GuardedPaste(PasteWrite),
     Resize(u16, u16),
     Focus(bool),
+}
+
+struct PasteWrite {
+    seq: u32,
+    bytes: Vec<u8>,
+    take_id: u32,
+    bracketed: bool,
+}
+
+impl Pending {
+    fn input_seq(&self) -> Option<u32> {
+        match self {
+            Self::Input(seq, _, _) => Some(*seq),
+            Self::GuardedPaste(paste) => Some(paste.seq),
+            _ => None,
+        }
+    }
 }
 
 struct KeyWrite {
@@ -233,6 +251,50 @@ impl Control {
         self.submit_input(seq, bytes, None);
     }
 
+    /// 带接管代次及 DEC 2004 守卫的粘贴。排队时保留守卫，到写入点再验证。
+    pub fn guarded_paste(
+        &self,
+        seq: u32,
+        bytes: &[u8],
+        take_id: u32,
+        bracketed: bool,
+        current_mode: Option<bool>,
+    ) {
+        const END: &[u8] = b"\x1b[201~";
+        if bytes.is_empty()
+            || bytes.len() > 64 * 1024
+            || (bracketed
+                && bytes
+                    .strip_prefix(b"\x1b[200~")
+                    .and_then(|inner| inner.strip_suffix(END))
+                    .is_none_or(|inner| inner.windows(END.len()).any(|part| part == END)))
+        {
+            return self.refuse(seq);
+        }
+        let mut state = self.lock();
+        if state.take_id != take_id {
+            return self.refuse(seq);
+        }
+        let paste = PasteWrite {
+            seq,
+            bytes: bytes.to_vec(),
+            take_id,
+            bracketed,
+        };
+        match &mut state.active {
+            Active::Live { channel, .. } => {
+                let channel = *channel;
+                self.send_guarded_paste(&mut state, channel, paste, current_mode);
+            }
+            Active::Attaching {
+                queue,
+                release: false,
+                ..
+            } => queue.push(Pending::GuardedPaste(paste)),
+            _ => self.refuse(seq),
+        }
+    }
+
     pub fn key_input(&self, seq: u32, bytes: &[u8], action: KeyAction, code: String) {
         self.submit_input(seq, bytes, Some(KeyWrite { action, code }));
     }
@@ -345,7 +407,12 @@ impl Control {
     }
 
     /// 读线程：channel 0 上的一条 JSON-RPC 回复。是接管 attach 的回复就处理并返回 true。
-    pub fn on_reply(&self, payload: &[u8]) -> bool {
+    #[cfg(test)]
+    fn on_reply(&self, payload: &[u8]) -> bool {
+        self.on_reply_with_paste_mode(payload, None)
+    }
+
+    pub fn on_reply_with_paste_mode(&self, payload: &[u8], current_mode: Option<bool>) -> bool {
         let Ok(value) = serde_json::from_slice::<serde_json::Value>(payload) else {
             return false;
         };
@@ -398,7 +465,7 @@ impl Control {
         }
         for command in queue {
             if !matches!(state.active, Active::Live { .. }) {
-                if let Pending::Input(seq, _, _) = command {
+                if let Some(seq) = command.input_seq() {
                     (self.emit)(ControlEvent::Unsent { seq });
                 }
                 continue;
@@ -406,6 +473,9 @@ impl Control {
             match command {
                 Pending::Input(seq, bytes, key) => {
                     self.send_input(&mut state, channel, seq, &bytes, key)
+                }
+                Pending::GuardedPaste(paste) => {
+                    self.send_guarded_paste(&mut state, channel, paste, current_mode)
                 }
                 other => {
                     if write_pending(&mut state, channel, &other).is_err() {
@@ -521,6 +591,19 @@ impl Control {
         }
     }
 
+    fn send_guarded_paste(
+        &self,
+        state: &mut State,
+        channel: u32,
+        paste: PasteWrite,
+        current_mode: Option<bool>,
+    ) {
+        if paste.take_id != state.take_id || current_mode != Some(paste.bracketed) {
+            return self.refuse(paste.seq);
+        }
+        self.send_input(state, channel, paste.seq, &paste.bytes, None);
+    }
+
     fn lost(&self, state: &mut State) {
         state.active = Active::None;
         state.pressed.clear();
@@ -532,7 +615,7 @@ impl Control {
 
     fn unsent(&self, queue: Vec<Pending>) {
         for command in queue {
-            if let Pending::Input(seq, _, _) = command {
+            if let Some(seq) = command.input_seq() {
                 (self.emit)(ControlEvent::Unsent { seq });
             }
         }
@@ -544,6 +627,7 @@ fn write_pending(state: &mut State, channel: u32, command: &Pending) -> std::io:
         Pending::Resize(cols, rows) => write_locked(state, channel, RESIZE, &grid(*cols, *rows)),
         Pending::Focus(focused) => write_locked(state, channel, FOCUS, &[u8::from(*focused)]),
         Pending::Input(_, bytes, _) => write_locked(state, channel, DATA, bytes),
+        Pending::GuardedPaste(_) => unreachable!("粘贴必须校验当前模式后再写"),
     }
 }
 
@@ -654,6 +738,64 @@ mod tests {
         control.on_reply(&attach_reply(3, 5));
         assert_eq!(read_frame(&mut core), (5, DATA, b"press".to_vec()));
         assert_eq!(read_frame(&mut core), (5, DATA, b"release".to_vec()));
+    }
+
+    #[test]
+    fn 接管期间程序切换粘贴模式_旧包装不写入核心() {
+        let (control, mut core, events) = setup();
+        let mut session = crate::session::Session::new(false, Box::new(|_| {}));
+        session.attach(
+            crate::differ::Differ::new(80, 24),
+            std::time::Instant::now(),
+        );
+        session.write(b"\x1b[?2004h");
+        assert_eq!(session.bracketed_paste(), Some(true));
+        control.take(80, 24, 41);
+        let (_, _, _) = read_frame(&mut core);
+        control.guarded_paste(
+            1,
+            b"\x1b[200~paste\x1b[201~",
+            41,
+            true,
+            session.bracketed_paste(),
+        );
+        control.input(2, b"x");
+        session.write(b"\x1b[?2004l");
+        assert_eq!(session.bracketed_paste(), Some(false));
+        control.guarded_paste(3, b"safe", 41, false, session.bracketed_paste());
+        control.input(4, b"z");
+
+        assert!(control.on_reply_with_paste_mode(&attach_reply(3, 5), session.bracketed_paste()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"x".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"safe".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"z".to_vec()));
+        let events = drain(&events);
+        assert_eq!(events[1], ControlEvent::Unsent { seq: 1 });
+        assert!(matches!(events[2], ControlEvent::Written { seq: 2, .. }));
+        assert!(matches!(events[3], ControlEvent::Written { seq: 3, .. }));
+        assert!(matches!(events[4], ControlEvent::Written { seq: 4, .. }));
+        assert_eq!(events.len(), 5);
+    }
+
+    #[test]
+    fn 新接管代次拒绝旧粘贴_不影响新代次的合法输入() {
+        let (control, mut core, events) = setup();
+        control.take(80, 24, 41);
+        let (_, _, _) = read_frame(&mut core);
+        control.guarded_paste(1, b"stale", 41, false, Some(false));
+        control.take(90, 30, 42);
+        control.guarded_paste(2, b"current", 42, false, Some(false));
+        assert!(control.on_reply_with_paste_mode(&attach_reply(3, 5), Some(false)));
+        assert_eq!(read_frame(&mut core), (5, RESIZE, vec![90, 0, 30, 0]));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"current".to_vec()));
+        let events = drain(&events);
+        assert!(matches!(
+            events[0],
+            ControlEvent::Active { take_id: 42, .. }
+        ));
+        assert_eq!(events[1], ControlEvent::Unsent { seq: 1 });
+        assert!(matches!(events[2], ControlEvent::Written { seq: 2, .. }));
+        assert_eq!(events.len(), 3);
     }
 
     #[test]

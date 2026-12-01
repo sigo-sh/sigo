@@ -4,6 +4,7 @@ import {
   MAX_TERMINAL_SEARCH_QUERY,
   TERMINAL_HISTORY_PAGE_MAX,
   terminalHostResumeSchema,
+  terminalHostPasteFields,
   terminalHostTakeSchema,
   terminalKeyEventSchema,
   terminalMouseEventSchema,
@@ -160,6 +161,15 @@ export type RemoteHostRequest =
       readonly data: string;
       readonly more?: boolean | undefined;
     }
+  | {
+      readonly kind: "guarded-paste";
+      readonly id: string;
+      readonly seq: number;
+      readonly takeId: number;
+      readonly bracketed: boolean;
+      readonly data: string;
+      readonly more?: boolean | undefined;
+    }
   | { readonly kind: "resize"; readonly id: string; readonly cols: number; readonly rows: number }
   | { readonly kind: "focus"; readonly id: string; readonly focused: boolean }
   | { readonly kind: "release"; readonly id: string }
@@ -214,6 +224,12 @@ export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.discrimin
     kind: z.literal("input"),
     id: subscriptionId,
     seq: inputSeq,
+    data: z.base64().max(Math.ceil(MAX_REMOTE_INPUT_CHUNK / 3) * 4),
+    more: z.boolean().optional(),
+  }),
+  z.object({
+    kind: z.literal("guarded-paste"),
+    ...terminalHostPasteFields,
     data: z.base64().max(Math.ceil(MAX_REMOTE_INPUT_CHUNK / 3) * 4),
     more: z.boolean().optional(),
   }),

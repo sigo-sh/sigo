@@ -127,6 +127,7 @@ export function serveTerminalHostPort(
     if (resumeId !== undefined) observation.resume(resumeId);
     if (paused) observation.pause();
     observations.set(id, observation);
+    if (typeof observation.guardedPaste === "function") send({ kind: "guarded-paste-ready", id });
   }
 
   port.on("message", ({ data }) => {
@@ -180,7 +181,12 @@ export function serveTerminalHostPort(
     }
     // 输入与接管（SIGO-180）：按到达顺序原样交给原生订阅，写在它那条 core 连接上。
     if (!observation || !("take" in observation)) {
-      if (message.kind === "input" || message.kind === "key" || message.kind === "mouse")
+      if (
+        message.kind === "input" ||
+        message.kind === "guarded-paste" ||
+        message.kind === "key" ||
+        message.kind === "mouse"
+      )
         send({ kind: "unsent", id: message.id, seq: message.seq });
       return;
     }
@@ -189,6 +195,15 @@ export function serveTerminalHostPort(
         return observation.take(message.cols, message.rows, message.takeId);
       case "input":
         return observation.input(message.seq, new Uint8Array(message.data));
+      case "guarded-paste":
+        if (!observation.guardedPaste)
+          return send({ kind: "unsent", id: message.id, seq: message.seq });
+        return observation.guardedPaste(
+          message.seq,
+          new Uint8Array(message.data),
+          message.takeId,
+          message.bracketed,
+        );
       // SIGO-186：语义化按键与鼠标事件，由原生订阅按它那份 VT 此刻的模式编码后写出。
       case "key":
         return observation.key(message.seq, message.event);

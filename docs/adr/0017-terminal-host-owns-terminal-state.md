@@ -96,7 +96,8 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - **macOS Option 当 Alt**：编码器 `MACOS_OPTION_AS_ALT = true`，渲染端不把 Option 改出的字（≈ 等）放进 `text`，Alt 组合一律 ESC 前缀，与改造前 ghostty-web（wasm 非 Darwin 分支）一致。
 - **不产生输出也报 `written`**：legacy 模式下的松开、没开上报时的鼠标事件编码为空，Host 不写 socket、直接报 `written`；事件不合规或订阅还没拿到网格时报 `unsent`。
 - **鼠标像素**：libghostty-vt 的格子是整数像素，Host 把格宽高取整（至少 1），位置按「第几格 + 格内比例」换到取整后的格子上，格子坐标与渲染端一致；SGR-Pixels（1016）报的像素是取整后的近似值。
-- **仍按文本发的**：粘贴（bracketed paste 由渲染端按镜像模式加括号）、输入法提交、表情面板/听写文字、全屏程序里滚轮换成的方向键（按镜像的 DECCKM），都走 `input`。
+- **仍走普通输入的**：输入法提交、表情面板和听写文字走 `input`。旧客户端仍可沿其现有协议发送字节。
+- **用户粘贴（SIGO-233）**：原生订阅支持时才发 `{kind:"guarded-paste-ready", id}`。新客户端只向已通告能力的订阅发 `{kind:"guarded-paste", id, seq, takeId, bracketed, data: ArrayBuffer}`，沿既有输入顺序和回执。渲染端按镜像的 DEC 2004 包装并清除多余结束标记。Host 在实际写入口、含接管队列排空时，核对活动接管代次和已解析的 DEC 2004，模式未知或不匹配则报 `unsent`。新客户端发现能力缺失时提示升级。已投递的输入按原序号等结果，缺回执时不重发。
 - **渲染端**：`@sigo/terminal-view` 的 `inputEvents` 选项打开时不建 ghostty-web 按键编码器，输入事件带 `key` / `mouse`，松开已送出的按键补一次 `release`；桌面 Host 路径打开它；SIGO-189 起浏览器与经中继的电脑走远程 Host 通道，同样打开；SIGO-187 起视图只发语义化事件（`inputEvents` 选项与本地编码一并删除）。
 
 ## 远程走 Host（SIGO-189）
@@ -105,7 +106,7 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 
 - **通道**：`POST /api/terminal/screen {channel, protocol, ...持钥证明}` 开一条下行流（`application/octet-stream`），一页一台电脑一条，多个终端订阅共用；`POST /api/terminal/screen/update {channel, messages}` 送上行请求（≤16 条、请求体 ≤4 KiB）。通道按访问会话（controlScopeId）归属，别的会话 404；会话失效、读取方断开时结束并取消全部订阅。Host 加载失败时回 503 `terminal_host_unavailable`。缺少协议版本或版本不符时回 426 `terminal_host_protocol_mismatch`。Web 等下行的 Host 握手通过才开放端口。通道打开失败时显示 Host 不可用或版本不匹配。桌面主进程的工作台协议不装这个接口。
 - **下行**：整条通道一个 deflate-raw 流，同一轮写进的记录合成一次 `Z_SYNC_FLUSH`。记录 = `u32 LE 长度` + `u8 类型` + 内容；类型 0 是 JSON（握手，或端口协议里不带帧的 end / control / written / unsent），类型 1 是帧（`u8 id 字节数` + id + ADR 帧字节原样），单条 ≤4 MiB。
-- **上行**：端口协议请求经 JSON 搬运。`input.data` 是 base64，单段 ≤2 KiB 原始字节，长输入同一 `seq` 拆段、前几段带 `more: true`；`ready` 带 `received`（远端累计收到的压缩字节）。订阅一律按节拍推帧。
+- **上行**：端口协议请求经 JSON 搬运。`input.data` 和 `guarded-paste.data` 是 base64，单段 ≤2 KiB 原始字节，长输入同一 `seq` 拆段、前几段带 `more: true`。粘贴各段保留同一代次和模式。`ready` 带 `received`（远端累计收到的压缩字节）。订阅一律按节拍推帧。
 - **在途字节有上界**（`RemotePacer`）：远端的 `ready` 只当确认；给 Host 的 ready 由 Companion 放行——在途字节（已发未确认）低于预算才放，同一订阅两次放行至少隔 16ms，多订阅按等待先后轮流。预算按确认往返自适应（LEDBAT 式）：往返不超过基线 + 25ms + 基线/4 就加 max(4 KiB, 预算/8)，否则每个往返最多乘 0.7；预算 4 KiB–1 MiB，起始 32 KiB，往返基线 10 秒窗口。链路慢、远端不画（标签页隐藏时 rAF 停）都表现为确认变慢，Host 合并成更大的批、帧率随之下降；隐藏窗格暂停订阅，流量为 0。
 - **接管与输入**：远端也用委托接管（`/api/terminal/control` 的 `delegated` SIGO-189 起对受信设备开放，前提是装了远程通道），take / input / key / mouse / resize / focus 经通道交给 Companion 内嵌的 Host 编码执行；Companion 只在 `TerminalControl.holdsInput(会话, 终端)` 为真时放行，否则输入报 `unsent`、接管报 `control: unavailable`。远端「接管 + 这次按键」不等回执，接管常先于租约请求到达：这条订阅的接管与之后的写入按序暂存，租约一到原样交给 Host，10 秒（隧道握手超时）等不到就逐条报没发出；远端自己 `release`（被 409 拒）时暂存的接管悄悄作废、输入报 `unsent`。与桌面不同，被拒的那一键不会写进 core。
 - **中继隧道的后续请求**：中继本来就双向转发；HPKE exporter 另派生一把 `Sigo relay v1 follow-up` 密钥（独立计数器），浏览器在响应头之后用它加密 `{path, body}` 继续发请求，Companion 按序转给本机接口、沿用这条隧道的会话、不回响应（失败即关隧道）。只允许 `/api/terminal/screen/update`（`TUNNEL_FOLLOW_UP_PATHS`）。确认和按键因此不用每次重新握手。
