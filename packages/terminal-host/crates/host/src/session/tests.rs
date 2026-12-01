@@ -55,7 +55,7 @@ fn paced_sessions_emit_at_most_one_batch_per_ready() {
     assert_eq!(h.take(), Vec::<u8>::new(), "首批前要等一个合并间隔");
     let now = h.later(10);
     h.session.tick(now);
-    assert_eq!(h.take(), [SIZE, HISTORY, SNAPSHOT]);
+    assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
 
     for n in 0..100 {
         h.session.write(format!("{n}\r\n").as_bytes());
@@ -86,7 +86,7 @@ fn unpaced_sessions_emit_on_the_frame_interval() {
     h.session.write(b"a");
     let now = h.later(10);
     h.session.tick(now);
-    assert_eq!(h.take(), [SIZE, HISTORY, SNAPSHOT]);
+    assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
     h.session.write(b"b");
     let now = h.later(2);
     h.session.tick(now);
@@ -112,7 +112,7 @@ fn paused_sessions_keep_state_and_resume_with_a_snapshot() {
     assert_eq!(h.take(), Vec::<u8>::new());
     let now = h.later(1);
     h.session.resume(now);
-    assert_eq!(h.take(), [HISTORY, SNAPSHOT]);
+    assert_eq!(h.take(), [SNAPSHOT, HISTORY]);
 }
 
 /// RESIZE 之后等 core 的重画再出帧（最多 100ms），尺寸帧与快照一起出。
@@ -130,13 +130,13 @@ fn resize_waits_for_the_repaint() {
     h.session.write(b"\x18\x1b[H\x1b[2Jrepainted");
     let now = h.later(10);
     h.session.tick(now);
-    assert_eq!(h.take(), [SIZE, HISTORY, SNAPSHOT]);
+    assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY]);
 
     let now = h.later(1);
     h.session.resize(30, 5, now);
     let now = h.later(150);
     h.session.tick(now);
-    assert_eq!(h.take(), [SIZE, HISTORY, SNAPSHOT], "超时后按现状出帧");
+    assert_eq!(h.take(), [SIZE, SNAPSHOT, HISTORY], "超时后按现状出帧");
 }
 
 /// 以 CAN 开头的 DATA 是 core 的重画：下一批是整屏快照（镜像整体替换）。
@@ -149,7 +149,7 @@ fn a_repaint_replaces_the_mirror_with_a_snapshot() {
     h.session.write(b"\x18\x1b[H\x1b[2Jfresh");
     let now = h.later(10);
     h.session.tick(now);
-    assert_eq!(h.take(), [HISTORY, SNAPSHOT]);
+    assert_eq!(h.take(), [SNAPSHOT, HISTORY]);
 }
 
 /// 流结束时不论节拍补出最后一批；之后再 ready 也不出帧。

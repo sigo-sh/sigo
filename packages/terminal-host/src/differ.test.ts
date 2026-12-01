@@ -362,9 +362,13 @@ describe.runIf(required)("附加内容：链接、图片、剪贴板（SIGO-193�
     const batch = frames();
     const pixels = batch.find((frame) => frame.kind === "image")!;
     const placements = batch.find((frame) => frame.kind === "placements")!;
-    expect(batch.findIndex((frame) => frame.kind === "snapshot")).toBeLessThan(
-      batch.indexOf(placements),
-    );
+    expect(batch.map((frame) => frame.kind)).toEqual([
+      "size",
+      "snapshot",
+      "image",
+      "placements",
+      "history",
+    ]);
     screen.mirror.apply(placements);
     expect(screen.mirror.images().complete).toBe(false);
     screen.mirror.apply(pixels);
