@@ -71,9 +71,8 @@ export function useOpenScene() {
       resolve(_signal, retry) {
         if (!retry) return target;
         const client = computerClient(workbench, sceneLocation(target).environmentId);
-        retryScreenPort(client);
-        return cache
-          .fetchQuery(environmentQuery(client, workbench.host, "terminals"))
+        return retryScreenPort(client)
+          .then(() => cache.fetchQuery(environmentQuery(client, workbench.host, "terminals")))
           .then(() => target);
       },
       async navigate(target) {

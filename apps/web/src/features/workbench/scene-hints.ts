@@ -23,6 +23,9 @@ export class SceneHints {
     this.#snapshot = targets;
     for (const listener of this.#listeners) listener();
   }
+  isExplicit(target: WindowSceneTarget) {
+    return [...this.#explicit.values()].some((entry) => entry.target === target);
+  }
   entry(target: WindowSceneTarget) {
     const change = (kind: "focus" | "hover", node?: Element) => {
       this.#explicit.delete(kind);

@@ -3,6 +3,7 @@ import { createContext, use } from "react";
 
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { spaceLink } from "./workbench-links.ts";
+import { workspacePosition } from "./workspace-position.ts";
 
 export interface WindowWorkspaceTarget {
   kind: "workspace";
@@ -64,10 +65,12 @@ export interface WindowSceneRequest {
 interface WindowSceneState {
   displayed?: WindowSceneTarget;
   request?: WindowSceneRequest;
+  recent?: WindowSceneTarget | undefined;
   slot: number;
   publication?: "retained" | "current" | "candidate";
   phase: "idle" | "opening" | "published" | "failed";
   error?: string;
+  inputBlocked?: boolean;
 }
 
 /** 窗口持有意图。信号同时约束布局读取、画面采样及首键队列。 */
@@ -96,7 +99,8 @@ export class WindowSceneHandoff {
 
   reset() {
     this.cancel();
-    if (this.#state.displayed) this.#set({ phase: "idle", slot: this.#state.slot });
+    if (this.#state.displayed || this.#state.recent)
+      this.#set({ phase: "idle", slot: this.#state.slot });
   }
 
   cancel = () => {
@@ -108,11 +112,21 @@ export class WindowSceneHandoff {
       this.#set({
         phase: "idle",
         slot: this.#state.slot,
+        ...(this.#state.recent && { recent: this.#state.recent }),
         ...(this.#state.displayed && { displayed: this.#state.displayed }),
       });
   };
 
   open(intent: WindowSceneIntent) {
+    const position = workspacePosition();
+    if (!this.#state.displayed && position)
+      this.remember({
+        kind: "workspace",
+        environmentId: position.environmentId,
+        coreId: position.coreId,
+        spaceId: position.spaceId,
+        tabId: position.tabId,
+      });
     const retry = this.#state.phase === "failed" && this.#state.request?.intent === intent;
     this.#accepted?.(false);
     this.#controller?.abort();
@@ -153,9 +167,9 @@ export class WindowSceneHandoff {
   }
 
   blocksInput() {
-    const { phase, displayed, request } = this.#state;
     return (
-      phase === "opening" || (phase === "failed" && !!displayed && displayed === request?.target)
+      this.#state.phase === "opening" ||
+      (this.#state.phase === "failed" && !!this.#state.inputBlocked)
     );
   }
 
@@ -177,14 +191,22 @@ export class WindowSceneHandoff {
     return false;
   }
 
-  publish(request: WindowSceneRequest, publication: WindowSceneState["publication"] = "retained") {
+  publish(
+    request: WindowSceneRequest,
+    publication: WindowSceneState["publication"] = "retained",
+    tabId?: string,
+  ) {
     if (request.signal.aborted || !request.target || this.#state.request !== request) return false;
     this.#accepted?.(true);
     this.#accepted = undefined;
     this.#set({
       phase: "published",
       request,
-      displayed: request.target,
+      displayed:
+        request.target.kind === "workspace" && tabId && tabId !== request.target.tabId
+          ? { ...request.target, tabId }
+          : request.target,
+      recent: publication === "candidate" ? this.#state.displayed : this.#state.recent,
       publication,
       slot: this.#state.slot + Number(publication === "candidate"),
     });
@@ -197,7 +219,20 @@ export class WindowSceneHandoff {
     this.#controller?.abort();
     this.#accepted?.(false);
     this.#accepted = undefined;
-    this.#set({ ...this.#state, phase: "failed", error });
+    const published = this.#state.phase === "published";
+    const rollback = published && this.#state.publication === "candidate";
+    this.#set({
+      ...(rollback
+        ? {
+            slot: this.#state.slot - 1,
+            request: this.#state.request!,
+            ...(this.#state.recent && { displayed: this.#state.recent }),
+          }
+        : this.#state),
+      inputBlocked: published && !rollback,
+      phase: "failed",
+      error,
+    });
     this.#state.request?.intent.restoreAddress?.();
   }
 }

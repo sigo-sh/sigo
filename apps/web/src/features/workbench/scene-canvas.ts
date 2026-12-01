@@ -190,7 +190,9 @@ export function publishCanvas(
     buffer.hidden = false;
     buffer.className = "workbench-scene-canvas";
     buffer.setAttribute("aria-hidden", "true");
+    const previous = shell.querySelector<HTMLCanvasElement>(":scope > .workbench-scene-canvas");
     shell.append(buffer);
+    if (previous && previous !== buffer) releaseSceneCanvas(previous);
     forgetSceneBuffer(buffer);
     return buffer;
   } catch (error) {

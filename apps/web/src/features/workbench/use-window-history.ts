@@ -45,7 +45,7 @@ function readAddress(router: ReturnType<typeof createAppRouter>, location: Locat
       };
   } else return;
   const service = selectedService(parsed.search);
-  return { environmentId, service, target, tabId };
+  return { environmentId, service, target, tabId, settings: parsed.search.settings };
 }
 
 /** 空间链接可能只指明电脑。按侧栏相同的投影顺序定位默认 Space。 */
@@ -61,7 +61,7 @@ async function resolveAddress(
   const cache = context.queryClient;
   const query = environmentQuery(workbench.client, workbench.host, "terminals");
   if (retry) {
-    retryScreenPort(workbench.client);
+    await retryScreenPort(workbench.client);
     await cache.fetchQuery(query);
   }
   signal.throwIfAborted();
@@ -119,8 +119,14 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
         (previous.target && target
           ? sameTarget(previous.target, target)
           : previous.target === target);
-      if (samePlace) {
-        if (phase === "opening" || phase === "failed") scene.cancel();
+      if (
+        samePlace &&
+        (phase !== "published" ||
+          previous.settings !== next.settings ||
+          (displayed && target && sameTarget(displayed, target)))
+      ) {
+        if (previous.settings === next.settings && (phase === "opening" || phase === "failed"))
+          scene.cancel();
         committed = location;
         return;
       }
@@ -161,15 +167,21 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
           restoring = false;
         }
       };
+      const sourceAddress = committed;
       void scene.open({
         resolve: (signal, retry) =>
           retry || !target ? resolveAddress(router.options.context, next, signal, retry) : target,
-        async navigate() {
-          restore(location);
+        async navigate(published) {
+          restore(
+            published.kind === "workspace" && published.tabId
+              ? { ...location, state: { ...location.state, tabId: published.tabId } }
+              : location,
+          );
           committed = router.history.location;
         },
         restoreAddress() {
-          restore(committed);
+          restore(sourceAddress);
+          committed = router.history.location;
         },
       });
     });

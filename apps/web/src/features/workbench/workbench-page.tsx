@@ -1,5 +1,5 @@
 import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
 import {
   use,
@@ -35,7 +35,12 @@ import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
 import { browserDeviceLabel } from "../environment/device-label.ts";
 import { computerClient, environmentKey } from "../environment/environment-api.ts";
 import { remoteRefusal, type RemoteRefusal } from "../environment/remote-access.ts";
-import { useEnvironmentActions, useEnvironmentQuery } from "../environment/use-environment.ts";
+import { retryScreenPort } from "../environment/screen-channel.ts";
+import {
+  environmentQuery,
+  useEnvironmentActions,
+  useEnvironmentQuery,
+} from "../environment/use-environment.ts";
 import { useOnboarding } from "../environment/use-local-environment.ts";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx";
@@ -170,6 +175,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const selectedSpace = resolved.space ?? defaultSpace;
   // 新窗口没有可保留的画面。直达目标通过同一观察槽准备；失效地址及授权页交给各自的路由状态。
   const entered = useRef(false);
+  const cache = useQueryClient();
   const initialCore =
     initial && directory?.cores.find((core) => core.coreId === sceneLocation(initial).coreId);
   const initialWorkspace =
@@ -199,18 +205,35 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     function start() {
       if (!initial || document.hidden || entered.current) return;
       entered.current = true;
-      void windowScene.open({ resolve: () => initial, navigate: async () => {} });
+      const target = initial;
+      void windowScene.open({
+        resolve(signal, retry) {
+          if (!retry) return target;
+          return retryScreenPort(client).then(async () => {
+            await cache.fetchQuery(environmentQuery(client, host, "terminals"));
+            signal.throwIfAborted();
+            return target;
+          });
+        },
+        navigate: async () => {},
+      });
     }
     start();
     document.addEventListener("visibilitychange", start);
     return () => document.removeEventListener("visibilitychange", start);
-  }, [initial, initialLive, displayed, state.phase, windowScene]);
+  }, [initial, initialLive, displayed, state.phase, windowScene, client, cache, host]);
   const activeSlot = state.slot % 2;
   const activeScope =
     !current.page && selectedSpace
       ? JSON.stringify([environmentKey(client.target), selectedSpace.coreId])
       : undefined;
-  const { hints, candidate: priority, quiet } = useWindowPrewarm(selectedSpace?.coreId);
+  const {
+    hints,
+    candidate: priority,
+    explicit,
+    quiet,
+    enabled,
+  } = useWindowPrewarm(selectedSpace?.coreId);
   const idleTarget =
     !initialPending &&
     state.phase === "idle" &&
@@ -220,7 +243,11 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
       priority.coreId !== selectedSpace?.coreId)
       ? priority
       : undefined;
-  const candidateTarget = opening ?? idleTarget;
+  // 源槽在目标校尺期间继续保留；空闲时也能作为最近一次返回的准备槽。
+  const retained =
+    state.phase === "published" || (state.phase === "idle" && enabled) ? state.recent : undefined;
+  const candidateTarget =
+    opening ?? (explicit && idleTarget ? idleTarget : (retained ?? idleTarget));
   const candidateLocation = candidateTarget && sceneLocation(candidateTarget);
   const candidateClient =
     candidateLocation && computerClient(workbench, candidateLocation.environmentId);
@@ -343,12 +370,15 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
             <SpaceSwitchContext value={target ? nextScene : activeScene}>
               <ComputerSlot
                 target={target ?? displayed}
-                speculative={!!target && target === idleTarget}
+                speculative={!!target && !opening && state.phase === "idle"}
                 quiet={quiet}
                 request={
-                  target ||
-                  currentPanel ||
-                  (state.phase === "published" && state.publication !== "retained")
+                  (
+                    target
+                      ? target === opening
+                      : currentPanel ||
+                        (state.phase === "published" && state.publication !== "retained")
+                  )
                     ? request
                     : undefined
                 }
@@ -478,7 +508,7 @@ function ComputerSlot({
   );
   const lastRole = useRef(role);
   useLayoutEffect(() => {
-    if (lastRole.current === "source" && role === "active" && root.current)
+    if (lastRole.current !== "active" && role === "active" && root.current)
       focusScene(root.current);
     lastRole.current = role;
   }, [role]);

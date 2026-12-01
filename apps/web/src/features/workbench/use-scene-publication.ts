@@ -27,9 +27,10 @@ export function focusScene(panel: Element) {
 
 function navigatePublished(scene: SpaceSwitch, request: SceneRequest) {
   const { ticket } = request.window;
-  if (ticket.target)
+  const target = request.window.scene.snapshot().displayed;
+  if (target)
     void ticket.intent
-      .navigate(ticket.target)
+      .navigate(target)
       .catch(() => scene.fail(request, "没能记录工作台地址，请重试。"));
 }
 

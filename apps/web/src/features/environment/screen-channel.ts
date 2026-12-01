@@ -23,8 +23,12 @@ interface ChannelEntry {
 const channels = new WeakMap<EnvironmentClient, ChannelEntry>();
 
 /** 用户重试时可以重新打开此前失败的通道。其他窗格仍在使用的连接继续共享。 */
-export function retryScreenPort(client: EnvironmentClient) {
-  if (channels.get(client)?.failedAt !== undefined) channels.delete(client);
+export async function retryScreenPort(client: EnvironmentClient) {
+  const entry = channels.get(client);
+  if (!entry || entry.live) return;
+  // 窗口与端口的超时可能紧邻。重试必须等到上一轮成功或失败，才决定复用或重建。
+  await entry.port;
+  if (entry.failedAt !== undefined && channels.get(client) === entry) channels.delete(client);
 }
 
 /** 这台电脑的远程 Host 端口；已有活的通道就复用。 */

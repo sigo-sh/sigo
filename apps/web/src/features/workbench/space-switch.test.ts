@@ -208,3 +208,23 @@ it("发布通知当场打开下一目标时，两次导航各自结算", async (
   expect(await first).toBe(true);
   expect(await second).toBe(false);
 });
+
+it("跨槽目标首发后接管失败，回到原槽并恢复来源输入", () => {
+  const window = new WindowSceneHandoff();
+  const source = {
+    kind: "workspace",
+    environmentId: "甲",
+    coreId: "a",
+    spaceId: "A",
+    tabId: "a2",
+  } as const;
+  const target = { ...source, environmentId: "乙", spaceId: "B" };
+  window.remember(source);
+  void window.open({ resolve: () => target, navigate: async () => {} });
+  const request = window.snapshot().request!;
+  window.publish(request, "candidate");
+  expect(window.snapshot().slot).toBe(1);
+  window.fail(request, "接管连接中断");
+  expect(window.snapshot()).toMatchObject({ phase: "failed", slot: 0, displayed: source });
+  expect(window.blocksInput()).toBe(false);
+});

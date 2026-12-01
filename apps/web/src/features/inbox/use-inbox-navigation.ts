@@ -122,7 +122,7 @@ export function useInboxNavigation(destination: "layout" | "terminal" = "layout"
       });
     };
     async function retryTarget(signal: AbortSignal) {
-      retryScreenPort(client);
+      await retryScreenPort(client);
       const access = await cache.fetchQuery(environmentQuery(client, workbench.host, "terminals"));
       signal.throwIfAborted();
       if (access.kind !== "directory") throw new Error("目标电脑无法访问。");

@@ -36,7 +36,9 @@ export function useScopedSwitch(scope: string | undefined, selected: string | un
   };
   const [binding, setBinding] = useState(create);
   if (binding.scope !== scope) setBinding(create());
-  return binding.scene;
+  const scene = binding.scene;
+  useLayoutEffect(() => () => scene?.reset(), [scene]);
+  return scene;
 }
 
 export function useWorkbenchSwitch(options: SwitchOptions) {
@@ -61,5 +63,4 @@ export function useWorkbenchSwitch(options: SwitchOptions) {
       scene.reset(available);
     }
   }, [scene, router, environmentId, selected, requested, invalid, spaces]);
-  useLayoutEffect(() => () => scene?.reset(), [scene]);
 }

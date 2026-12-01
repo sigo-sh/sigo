@@ -133,7 +133,7 @@ export class SpaceSwitch {
     const { scene, ticket } = request.window;
     if (!scene.revalidate(ticket)) return false;
     show();
-    if (!scene.publish(ticket) || !this.isCurrent(request)) return false;
+    if (!scene.publish(ticket, "retained", request.tabId) || !this.isCurrent(request)) return false;
     this.#showTab?.(request.target, request.tabId);
     this.#set({
       displayed: request.target,

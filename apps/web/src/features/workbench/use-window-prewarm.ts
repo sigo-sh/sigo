@@ -46,7 +46,10 @@ export function useWindowPrewarm(activeCore: string | undefined) {
       document.removeEventListener("visibilitychange", quietAfterInput);
     };
   }, []);
-  const [candidate, setCandidate] = useState<WindowWorkspaceTarget>();
+  const [candidate, setCandidate] = useState<{
+    target: WindowWorkspaceTarget;
+    explicit: boolean;
+  }>();
   useEffect(() => {
     // 掠过一串标签只准备最后一个。实际点击直接进入交接，不等这个定时器。
     if (!enabled) return;
@@ -58,7 +61,7 @@ export function useWindowPrewarm(activeCore: string | undefined) {
       }),
     );
     function pick() {
-      let selected: WindowWorkspaceTarget | undefined;
+      let selected: typeof candidate;
       const position = workspacePosition();
       for (const entry of entries) {
         const { environmentId, coreId } = sceneLocation(entry);
@@ -93,12 +96,15 @@ export function useWindowPrewarm(activeCore: string | undefined) {
           if (!shell || panes > 4 || !fitsSceneAllocation(shell, pixels, pixels, panes)) continue;
         }
         selected = {
-          kind: "workspace",
-          environmentId,
-          coreId,
-          spaceId: pane.spaceId,
-          ...(pane.tabId && { tabId: pane.tabId }),
-          ...(pane.paneId && { paneId: pane.paneId }),
+          explicit: hints.isExplicit(entry),
+          target: {
+            kind: "workspace",
+            environmentId,
+            coreId,
+            spaceId: pane.spaceId,
+            ...(pane.tabId && { tabId: pane.tabId }),
+            ...(pane.paneId && { paneId: pane.paneId }),
+          },
         };
         break;
       }
@@ -118,6 +124,6 @@ export function useWindowPrewarm(activeCore: string | undefined) {
       clearTimeout(timer);
       stop();
     };
-  }, [activeCore, enabled, entries, cache, workbench]);
-  return { hints, candidate, quiet };
+  }, [activeCore, enabled, entries, cache, workbench, hints]);
+  return { hints, candidate: candidate?.target, explicit: candidate?.explicit, quiet, enabled };
 }

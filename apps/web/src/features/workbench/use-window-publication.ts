@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { retainScene, takeSlotScene } from "./scene-cache.ts";
@@ -20,6 +20,14 @@ export function useWindowPublication(
   speculative?: WindowSceneTarget,
   quiet = true,
 ) {
+  const surface = useRef<HTMLCanvasElement | undefined>(undefined);
+  // 请求只拥有采样和输入。已展示的完整画面属于槽，直到下一次完整发布或该槽失去授权。
+  useLayoutEffect(() => {
+    return () => {
+      releaseSceneCanvas(surface.current);
+      surface.current = undefined;
+    };
+  }, [participant]);
   const key = speculative && JSON.stringify(speculative);
   const [settled, setSettled] = useState<string>();
   const [previous, setPrevious] = useState(key);
@@ -83,12 +91,10 @@ export function useWindowPublication(
     const publication = slot.dataset.sceneRole === "target" ? "candidate" : "current";
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, request.signal]);
-    let surface: HTMLCanvasElement | undefined;
     const clear = () => {
-      releaseSceneCanvas(surface);
-      surface = undefined;
+      releaseSceneCanvas(surface.current);
+      surface.current = undefined;
     };
-    signal.addEventListener("abort", clear, { once: true });
     let timer: ReturnType<typeof setTimeout>;
     const arm = (message: string) => {
       clearTimeout(timer);
@@ -98,7 +104,6 @@ export function useWindowPublication(
     async function focusPublished(panel: HTMLElement) {
       const opener = document.activeElement;
       focusScene(panel);
-      await ticket.intent.navigate(target);
       await paint();
       if (
         !signal.aborted &&
@@ -126,8 +131,8 @@ export function useWindowPublication(
         const cached = !published && takeSlotScene(panel);
         if (cached) {
           for (const viewer of cached.authorities) bindSceneInput(viewer, ticket, scene);
-          surface = publishCanvas(cached.buffer, shell, target);
-          flushSync(() => scene.publish(ticket, publication));
+          surface.current = publishCanvas(cached.buffer, shell, target);
+          flushSync(() => scene.publish(ticket, publication, panel.dataset.sceneTab));
           if (signal.aborted) return;
           sceneTiming(panel, "prewarm-hit");
           published = true;
@@ -147,14 +152,17 @@ export function useWindowPublication(
           await paint();
           releaseSceneCanvas(prepared.buffer);
           if (signal.aborted || !prepared.valid()) continue;
+          const displayed = scene.snapshot().displayed;
+          if (displayed) await ticket.intent.navigate(displayed);
+          if (signal.aborted) return;
           clear();
           for (const viewer of prepared.authorities) viewer.sceneInput?.commit();
           scene.cancel();
           return;
         }
         for (const viewer of prepared.authorities) bindSceneInput(viewer, ticket, scene);
-        surface = publishCanvas(prepared.buffer, shell, target);
-        flushSync(() => scene.publish(ticket, publication));
+        surface.current = publishCanvas(prepared.buffer, shell, target);
+        flushSync(() => scene.publish(ticket, publication, panel.dataset.sceneTab));
         if (signal.aborted) return;
         published = true;
         arm("目标接管或尺寸确认超时，请重试。");

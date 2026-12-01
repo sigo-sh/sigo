@@ -60,6 +60,18 @@ describe("整窗交接资源预算", () => {
     }
   });
 
+  it("独立终端的候选槽在创建 backing 前同样扣整窗预算", () => {
+    const shell = document.createElement("div");
+    shell.className = "workbench-shell";
+    const slot = document.createElement("div");
+    slot.dataset.sceneRole = "target";
+    const viewport = document.createElement("div");
+    slot.append(viewport);
+    shell.append(slot);
+    expect(allowScenePaneCanvas(viewport, 32768, 32768, () => {})).toBe(false);
+    expect(viewport.hasAttribute("data-scene-over-budget")).toBe(true);
+  });
+
   it("前台新增 backing 先回收后台，再撤销仍然占额的准备；资源释放后自动重试", async () => {
     const shell = document.createElement("div");
     shell.className = "workbench-shell";

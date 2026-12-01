@@ -155,7 +155,9 @@ export function allowScenePaneCanvas(
   retry: () => void,
   layer: "terminal" | "images" = "terminal",
 ) {
-  const panel = viewport.closest<HTMLElement>(".workspace-tree");
+  const panel = viewport.closest<HTMLElement>(
+    ".workspace-tree, .window-scene-slot, [data-scene-role]",
+  );
   if (!panel) return true;
   const shell = panel.closest(".workbench-shell");
   if (!shell) return false;
@@ -163,7 +165,7 @@ export function allowScenePaneCanvas(
   const rootPixels =
     Math.round(innerWidth * devicePixelRatio) * Math.round(innerHeight * devicePixelRatio);
   const switching = shell.querySelector(
-    ".workspace-tree[data-preparing], .workspace-tree[data-scene-sizing], .workbench-scene-canvas",
+    '.workspace-tree[data-preparing], .workspace-tree[data-scene-sizing], [data-scene-role="target"], .workbench-scene-canvas',
   );
   const allowed = !width || fitsSceneAllocation(shell, width * height, switching ? rootPixels : 0);
   const previous = pressure.get(viewport);
