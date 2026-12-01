@@ -1,7 +1,13 @@
 import { SceneImages } from "./scene-images.ts";
+import type {
+  WindowSceneHandoff,
+  WindowSceneRequest,
+  WindowWorkspaceTarget,
+} from "./window-scene.ts";
 
 /** 每个本机工作台一份。票据对象的身份贯穿准备、发布、接管和回收。 */
 export interface SceneRequest {
+  readonly window?: { scene: WindowSceneHandoff; ticket: WindowSceneRequest };
   readonly scope: string;
   readonly tabId: string | undefined;
   readonly generation: number;
@@ -76,6 +82,20 @@ export class SpaceSwitch {
     return mode === "open" || (phase === "published" && mode === "queue");
   }
 
+  openWindow(scene: WindowSceneHandoff, ticket: WindowSceneRequest, target: WindowWorkspaceTarget) {
+    if (!scene.revalidate(ticket)) return;
+    const from = this.#state.displayed ?? target.spaceId;
+    const tab = target.tabId ?? this.#tabFor(target.spaceId);
+    const request = this.request(from, target.spaceId, tab, { scene, ticket });
+    ticket.signal.addEventListener(
+      "abort",
+      () => {
+        if (this.isCurrent(request)) this.reset(this.#state.displayed);
+      },
+      { once: true, signal: request.signal },
+    );
+  }
+
   navigate(target: string | undefined, tabId?: string) {
     const { displayed, request, phase, displayedReady } = this.#state;
     if (
@@ -104,10 +124,16 @@ export class SpaceSwitch {
     for (const listener of this.#listeners) listener();
   }
 
-  request(from: string, target: string, tabId = this.#tabFor(target)): SceneRequest {
+  request(
+    from: string,
+    target: string,
+    tabId = this.#tabFor(target),
+    window?: SceneRequest["window"],
+  ): SceneRequest {
     this.#controller?.abort();
     this.#controller = new AbortController();
     const request = {
+      ...(window && { window }),
       scope: this.scope,
       tabId,
       fromTabId: this.#tabFor(from),
@@ -122,7 +148,10 @@ export class SpaceSwitch {
       displayedReady: request.fromReady,
       request,
       phase: "preparing",
-      tryCache: this.cacheEnabled && (from !== target || request.fromTabId !== tabId),
+      tryCache:
+        !(window?.ticket.target?.kind === "workspace" && window.ticket.target.paneId) &&
+        this.cacheEnabled &&
+        (from !== target || request.fromTabId !== tabId),
     });
     return request;
   }
@@ -140,6 +169,8 @@ export class SpaceSwitch {
   publish(request: SceneRequest, presentingPrewarm = false) {
     const { phase } = this.#state;
     if (!this.isCurrent(request) || (phase !== "preparing" && phase !== "sizing")) return false;
+    if (request.window && !request.window.scene.revalidate(request.window.ticket)) return false;
+    if (request.window) request.window.scene.publish(request.window.ticket);
     this.#showTab?.(request.target, request.tabId);
     this.#set({
       displayed: request.target,
@@ -159,12 +190,14 @@ export class SpaceSwitch {
     if (!this.isCurrent(request) || this.#state.phase !== "published") return;
     this.#controller?.abort();
     this.#set({ displayed: request.target, displayedReady: true, phase: "idle" });
+    if (request.window?.scene.isCurrent(request.window.ticket)) request.window.scene.cancel();
   }
 
   fail(request: SceneRequest, reason: string) {
     if (!this.isCurrent(request)) return;
     this.#controller?.abort();
     this.#set({ ...this.#state, phase: "failed", reason });
+    request.window?.scene.fail(request.window.ticket, reason);
   }
 
   /** 已暂存目标 DOM、旧根仍遮挡时贴图失败，恢复实际显示的一方。 */
@@ -179,6 +212,7 @@ export class SpaceSwitch {
       reason,
     });
     this.#controller?.abort();
+    request.window?.scene.fail(request.window.ticket, reason);
   }
 
   reset(displayed?: string) {

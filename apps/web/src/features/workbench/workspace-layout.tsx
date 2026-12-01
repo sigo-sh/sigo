@@ -45,6 +45,7 @@ import { sceneTiming } from "./scene-timing.ts";
 import { shortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
+import { useOpenWorkspace } from "./use-open-workspace.ts";
 import { useScenePrewarm } from "./use-scene-prewarm.ts";
 import { focusScene, useScenePublication } from "./use-scene-publication.ts";
 import { useSceneWindowPixels } from "./use-scene-window.ts";
@@ -172,6 +173,7 @@ function CoreWorkspace({
   // 本机环境连接下「这台电脑」是另一个窗格（桌面、本机浏览器）。
   const onThisComputer = useWorkbench().localEnvironmentId !== undefined;
   const navigate = useNavigate();
+  const openWorkspace = useOpenWorkspace();
   const client = useComputerClient(environmentId);
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
   const coreLink = useCoreLink();
@@ -193,7 +195,7 @@ function CoreWorkspace({
     return {
       spaceId: stagedPane?.spaceId ?? request?.target?.spaceId ?? "",
       ...(request?.target && { tabId: request.target.tabId }),
-      ...(stagedPane && { tabId: stagedPane.tabId }),
+      ...(stagedPane?.tabId && { tabId: stagedPane.tabId }),
       paneId: stagedPane?.paneId ?? request?.paneId,
       remembered: new Map(),
     };
@@ -202,6 +204,17 @@ function CoreWorkspace({
   const [focusedPane, focusPane] = useState(
     () => stagedPane?.paneId ?? pendingPaneFocus(environmentId, core.coreId, spaceId)?.paneId,
   );
+  const [previousTarget, setPreviousTarget] = useState(stagedPane);
+  if (stagedPane !== previousTarget) {
+    setPreviousTarget(stagedPane);
+    if (stagedPane?.tabId) {
+      select({ spaceId: stagedPane.spaceId, tabId: stagedPane.tabId });
+      if (stagedPane.paneId) {
+        expand(undefined);
+        focusPane(stagedPane.paneId);
+      }
+    }
+  }
   // 在场投影（SIGO-115）：各窗格收到的「还有谁在看」，按窗格 id 记；标签栏合并选中标签里的。
   const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
   // 新建终端弹窗（ADR-0008）：`+`、⌘T、⌘K 打开时放新标签，拆分按钮和 ⌘D / ⌘⇧D 打开时预选拆分方向。
@@ -240,6 +253,7 @@ function CoreWorkspace({
     windowRole === "target" ? undefined : space?.id,
     tab?.id,
     focused,
+    expanded,
   );
   const { scene, state: handoff } = useSceneState();
   useEffect(() => {
@@ -343,22 +357,26 @@ function CoreWorkspace({
       handoff.phase !== "preparing" &&
       space
     ) {
-      const panel = document.querySelector(
+      const panel = panes.current?.querySelector(
         `.workspace-tree[data-scene-space="${CSS.escape(space.id)}"]:not([hidden]):not([data-preparing])`,
       );
       if (panel) focusScene(panel);
     }
     lastPhase.current = handoff?.phase;
   }, [handoff, space, coreLink.lost]);
+  const windowTarget = request?.window?.ticket.target;
+  const targetPane = windowTarget?.kind === "workspace" ? windowTarget.paneId : undefined;
   const wantedExpanded =
-    wantedTab && expandedPane ? findPane(wantedTab.root, expandedPane) : undefined;
+    !targetPane && wantedTab && expandedPane ? findPane(wantedTab.root, expandedPane) : undefined;
   const sceneFocus =
+    targetPane ??
     wantedExpanded?.id ??
     (wantedTab &&
       (focusedPane && containsPane(wantedTab.root, focusedPane)
         ? focusedPane
         : firstPane(wantedTab.root)));
   useScenePublication(
+    panes,
     scene,
     request,
     wantedTab?.id ?? (wanted?.tabs.length === 0 ? "" : undefined),
@@ -544,13 +562,14 @@ function CoreWorkspace({
 
   function selectTab(tabId: string) {
     if (!space) return;
-    if (scene) {
-      const previous = scene.snapshot().request;
-      scene.navigate(space.id, tabId);
-      if (previous && previous.target !== space.id)
-        void navigate({ ...spaceLink(environmentId, core.coreId, space.id), replace: true });
-    } else select({ spaceId: space.id, tabId });
-    if (!scene || tabId === tab?.id) expand(undefined);
+    openWorkspace({
+      kind: "workspace",
+      environmentId,
+      coreId: core.coreId,
+      spaceId: space.id,
+      tabId,
+    });
+    if (tabId === tab?.id) expand(undefined);
   }
 
   /** 关掉选中的标签后选它右边的（没有就左边的），和浏览器标签一致。 */
@@ -708,7 +727,7 @@ function CoreWorkspace({
       )}
       {edit.data?.obsolete && <p role="status">布局已在别的设备上改动，请重新选择窗格或标签。</p>}
       {layout.data && !space && <p className="workspace-empty">这台电脑上还没有 Space。</p>}
-      {handoff?.phase === "failed" && request && (
+      {handoff?.phase === "failed" && request && !request.window && (
         <Alert>
           <AlertDescription>
             {handoff.reason}{" "}
@@ -736,9 +755,12 @@ function CoreWorkspace({
             : undefined;
         const warm = !prepare && warmTab?.spaceId === space.id && warmTab.tabId === tab.id;
         const panelExpanded =
-          expandedPane && containsPane(tab.root, expandedPane) ? expandedPane : undefined;
+          !(prepare && targetPane) && expandedPane && containsPane(tab.root, expandedPane)
+            ? expandedPane
+            : undefined;
         const panelFocus =
-          focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root);
+          (prepare && targetPane) ||
+          (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root));
         const frozen = releaseWarmPanes && background;
         const owners =
           (scene || stagedPane) && sceneSizeAuthorities(tab.root, panelExpanded ?? panelFocus);

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { rememberOutgoingScene, retainScene, takeCachedScene } from "./scene-cache.ts";
@@ -27,6 +27,7 @@ export function focusScene(panel: Element) {
 
 /** 画完一组才放行。失败时保留最后发布的完整目标，直到下一次完整发布或工作台卸载。 */
 export function useScenePublication(
+  panes: RefObject<HTMLElement | null>,
   scene: SpaceSwitch | undefined,
   request: SceneRequest | undefined,
   tabId: string | undefined,
@@ -65,7 +66,7 @@ export function useScenePublication(
         () =>
           scene.fail(
             request,
-            document.querySelector(
+            panes.current?.querySelector(
               `.workspace-tree[data-scene-space="${CSS.escape(request.target)}"][data-scene-tab="${CSS.escape(request.tabId ?? "")}"] [data-scene-images-missing]`,
             )
               ? "终端 Host 未能恢复此前显示的图片，请让程序重绘后重试。"
@@ -95,7 +96,7 @@ export function useScenePublication(
       unsubscribe();
       clearTimeout(timer);
     };
-  }, [scene, request]);
+  }, [panes, scene, request]);
   useEffect(() => {
     if (!request || !scene || !scene.isCurrent(request)) return;
     const handoff = scene;
@@ -116,7 +117,7 @@ export function useScenePublication(
     const panelForTarget = () =>
       tabId === undefined
         ? null
-        : document.querySelector<HTMLElement>(
+        : panes.current?.querySelector<HTMLElement>(
             `.workspace-tree[data-scene-space="${CSS.escape(ticket.target)}"][data-scene-tab="${CSS.escape(tabId)}"]`,
           );
     const mark = (
@@ -137,6 +138,13 @@ export function useScenePublication(
             },
           }),
         );
+    };
+    const navigate = () => {
+      const window = ticket.window;
+      if (window?.ticket.target)
+        void window.ticket.intent
+          .navigate(window.ticket.target)
+          .catch(() => handoff.fail(ticket, "没能记录工作台地址，请重试。"));
     };
     let sizingStarted: number | undefined;
     async function run() {
@@ -168,12 +176,14 @@ export function useScenePublication(
           release(surface.current);
           surface.current = buffer;
           buffer = undefined;
+          navigate();
           mark("published", true);
           if (focused) focusScene(panel);
           if (!cached.prewarmed) flushSync(() => handoff.allowControl(ticket));
         } else {
           // 保存旧标签与准备目标并行，旧标签的 Worker 或内存不足都不能阻塞这次导航。
-          void rememberOutgoingScene(ticket, sourceCount(), sampling.signal);
+          if (panes.current)
+            void rememberOutgoingScene(panes.current, ticket, sourceCount(), sampling.signal);
           mark("scene-stage-requested");
           handoff.prepare(ticket);
         }
@@ -283,6 +293,7 @@ export function useScenePublication(
           }
           transition.skipTransition();
           if (sizingStarted !== undefined) sceneTiming(panel, "scene-sizing", sizingStarted);
+          navigate();
           mark("published");
           if (focused) focusScene(panel);
           await transition.finished;
@@ -343,5 +354,5 @@ export function useScenePublication(
       stop();
       ticket.signal.removeEventListener("abort", stop);
     };
-  }, [scene, request, tabId, expected, focused, layoutVersion]);
+  }, [panes, scene, request, tabId, expected, focused, layoutVersion]);
 }
