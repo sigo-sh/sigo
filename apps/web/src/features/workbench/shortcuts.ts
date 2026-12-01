@@ -503,8 +503,12 @@ function subscribeBindings(listener: () => void) {
   };
 }
 
+export function readShortcutConfiguration() {
+  return configuration;
+}
+
 export function useShortcutConfiguration() {
-  return useSyncExternalStore(subscribeBindings, () => configuration);
+  return useSyncExternalStore(subscribeBindings, readShortcutConfiguration);
 }
 
 /** 菜单与工具栏用同一有效主绑定；一览同时展示别名。 */

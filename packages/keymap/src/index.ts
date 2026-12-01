@@ -27,6 +27,8 @@ export {
 export {
   keyboardPlatformSchema,
   keyboardPreferencesSchema,
+  MAXIMUM_KEYBOARD_BACKUP_BYTES,
+  parseKeyboardPreferencesBackup,
   shortcutOverrideSchema,
   shortcutOverridesSchema,
   shortcutTriggerSchema,
@@ -35,6 +37,7 @@ export {
   type BindingScope,
   type KeyboardPlatform,
   type KeyboardPreferences,
+  type KeyboardPreferencesBackup,
   type ShortcutOverride,
   type ShortcutTrigger,
 } from "./binding-schema.ts";

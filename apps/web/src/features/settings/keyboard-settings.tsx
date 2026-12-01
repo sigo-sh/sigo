@@ -1,7 +1,7 @@
 import { isShortcutId, type ShortcutId } from "@sigo/keymap";
 import { useId, useRef, useState } from "react";
 
-import { Alert, AlertDescription, Button, Card, CardContent, Input, Kbd } from "../../ui/index.ts";
+import { Button, Card, CardContent, Input, Kbd } from "../../ui/index.ts";
 import { filterPaletteRows } from "../workbench/command-palette.ts";
 import { useShortcutConfiguration } from "../workbench/shortcuts.ts";
 import {
@@ -10,16 +10,18 @@ import {
 } from "../workbench/use-action-presentation.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { ClipboardSettings } from "./clipboard-settings.tsx";
+import { KeyboardBackupSettings } from "./keyboard-backup-settings.tsx";
 import { OptionSettings } from "./option-settings.tsx";
 import { ShortcutBindingEditor } from "./shortcut-binding-editor.tsx";
-import { useShortcutPreferenceStatus } from "./terminal-keyboard-preferences.ts";
 
 export function KeyboardSettings() {
   const { host } = useWorkbench();
+  const keyboardHost = host ? "desktop" : "web";
   return (
     <div className="flex flex-col gap-4">
       <ClipboardSettings desktop={host} />
-      <OptionSettings host={host ? "desktop" : "web"} />
+      <OptionSettings host={keyboardHost} />
+      <KeyboardBackupSettings host={keyboardHost} />
       <KeyboardActionList desktop={host} />
     </div>
   );
@@ -30,7 +32,6 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
   const [editing, setEditing] = useState<ShortcutId>();
   const [feedback, setFeedback] = useState<string>();
   const actions = useActionPresentation();
-  const status = useShortcutPreferenceStatus(desktop ? "desktop" : "web");
   const rows = filterPaletteRows(actions, query);
 
   return (
@@ -47,18 +48,6 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
           setEditing(undefined);
         }}
       />
-      {status === "invalid" && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            已保存的键盘设置已损坏或版本不受支持，当前使用默认绑定。
-          </AlertDescription>
-        </Alert>
-      )}
-      {status === "unavailable" && (
-        <Alert variant="destructive">
-          <AlertDescription>无法读取本机键盘设置，当前使用默认绑定。</AlertDescription>
-        </Alert>
-      )}
       {feedback && (
         <p role="status" className="m-0 text-body-sm text-fg-muted">
           {feedback}
@@ -175,8 +164,8 @@ function KeyboardActionRow({
             label={action.label}
             scopes={scopes}
             configuration={configuration}
-            onDone={(message) => {
-              button.current?.focus();
+            onDone={(message, restoreFocus = true) => {
+              if (restoreFocus) button.current?.focus();
               onDone(message);
             }}
           />

@@ -39,11 +39,15 @@ function MacOptionSettings({ host }: { host: "desktop" | "web" }) {
   );
   const active = effectiveOptionMode(mode, capable);
   const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
 
-  function change(value: string) {
+  async function change(value: string) {
+    if (saving) return;
     const parsed = terminalOptionModeSchema.safeParse(value);
     if (!parsed.success || effectiveOptionMode(parsed.data, capable) !== parsed.data) return;
-    const result = saveTerminalOptionMode(host, parsed.data);
+    setSaving(true);
+    const result = await saveTerminalOptionMode(host, parsed.data);
+    setSaving(false);
     setError(
       result === "saved"
         ? undefined
@@ -70,7 +74,8 @@ function MacOptionSettings({ host }: { host: "desktop" | "web" }) {
               .filter(Boolean)
               .join(" ")}
             value={active}
-            onValueChange={change}
+            aria-busy={saving}
+            onValueChange={(value) => void change(value)}
             className="gap-0.5"
           >
             {terminalOptionModeSchema.options.map((value) => (
@@ -78,7 +83,9 @@ function MacOptionSettings({ host }: { host: "desktop" | "web" }) {
                 key={value}
                 value={value}
                 disabled={effectiveOptionMode(value, capable) !== value}
-                onClick={value === "native" && active !== mode ? () => change("native") : undefined}
+                onClick={
+                  value === "native" && active !== mode ? () => void change("native") : undefined
+                }
               >
                 {options[value]}
               </RadioGroupRow>

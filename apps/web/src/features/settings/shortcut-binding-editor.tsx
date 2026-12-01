@@ -9,7 +9,7 @@ import {
   type ShortcutOverride,
   type ShortcutTrigger,
 } from "@sigo/keymap";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 
 import {
   Button,
@@ -19,12 +19,18 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "../../ui/index.ts";
+import { isKeyboardLayoutPending } from "../workbench/keyboard-layout.ts";
 import {
   bindingIssueLabel,
+  sameShortcutEnvironment,
   type ShortcutConfiguration,
 } from "../workbench/shortcut-configuration.ts";
-import { isComposingKey } from "../workbench/shortcuts.ts";
-import { inspectShortcutEdit } from "./shortcut-edit-plan.ts";
+import { isComposingKey, readShortcutConfiguration } from "../workbench/shortcuts.ts";
+import {
+  inspectShortcutEdit,
+  inspectShortcutOverrides,
+  replaceOverrides,
+} from "./shortcut-edit-plan.ts";
 import { saveShortcutOverrides } from "./terminal-keyboard-preferences.ts";
 
 type Draft = {
@@ -48,7 +54,9 @@ type Draft = {
 const saveError = {
   changed: "键盘设置已在另一处修改。请核对当前绑定后重试。",
   invalid: "已保存的键盘设置已损坏或版本不受支持，无法保存。",
+  "preview-changed": "编辑状态已改变。请重新打开后再核对组合。",
   unavailable: "无法写入本机设置。请确认存储可用后重试。",
+  uncoordinated: "当前宿主无法协调多个窗口的保存。当前设置已保留。",
 };
 
 export function ShortcutBindingEditor({
@@ -62,7 +70,7 @@ export function ShortcutBindingEditor({
   label: string;
   scopes: readonly BindingScope[];
   configuration: ShortcutConfiguration;
-  onDone: (message?: string) => void;
+  onDone: (message?: string, restoreFocus?: boolean) => void;
 }) {
   const existing = configuration.overrides.find((entry) => entry.action === action);
   const [draft, setDraft] = useState<Draft>({
@@ -74,6 +82,8 @@ export function ShortcutBindingEditor({
     trigger: undefined,
     confirmProgram: false,
   });
+  const [saving, setSaving] = useState(false);
+  const editorRoot = useRef<HTMLElement>(null);
   const helpId = useId();
   const scopeId = useId();
   const useIdForRecording = useId();
@@ -199,16 +209,35 @@ export function ShortcutBindingEditor({
     });
   }
 
-  function save(next: ShortcutOverride[], message: string) {
-    const checked = inspectShortcutEdit(configuration, action, next, draft.observation);
+  async function save(
+    next: ShortcutOverride[],
+    message: string,
+    observation?: ShortcutObservation,
+  ) {
+    if (saving) return;
+    const checked = inspectShortcutOverrides(configuration, action, next, observation);
     const issue =
       checked.issue ?? (checked.duplicate || checked.conflicts.length ? "conflict" : undefined);
     if (issue) {
-      setDraft((current) => ({ ...current, message: bindingIssueLabel[issue] }));
+      const feedback = checked.conflicts.length
+        ? `与${checked.conflicts.map((id) => `「${SHORTCUT_ACTIONS[id][0]}」`).join("、")}的绑定冲突。当前设置已保留。`
+        : bindingIssueLabel[issue];
+      setDraft((current) => ({ ...current, message: feedback }));
       return;
     }
-    const result = saveShortcutOverrides(configuration.environment.host, entries, checked.updated);
-    if (result === "saved") onDone(message);
+    setSaving(true);
+    const result = await saveShortcutOverrides(
+      configuration.environment.host,
+      entries,
+      checked.updated,
+      () =>
+        editorRoot.current?.isConnected === true &&
+        !isKeyboardLayoutPending() &&
+        sameShortcutEnvironment(configuration.environment, readShortcutConfiguration().environment),
+    );
+    if (!editorRoot.current?.isConnected) return;
+    setSaving(false);
+    if (result === "saved") onDone(message, editorRoot.current.contains(document.activeElement));
     else setDraft((current) => ({ ...current, message: saveError[result] }));
   }
 
@@ -222,13 +251,15 @@ export function ShortcutBindingEditor({
         shortcutBindingScopes(id, configuration.environment)[0] ??
         draft.scope,
     }));
-    save(
-      [proposal, ...displaced],
+    void save(
+      replaceOverrides(entries, [proposal, ...displaced]),
       proposal.kind === "terminal" ? "该组合已交给终端。" : "已保存绑定。",
+      draft.observation,
     );
   }
 
   function clear(kind: "unbound" | "disabled" | "terminal") {
+    if (saving) return;
     const fields = { action, scope: draft.scope };
     if (kind === "terminal") {
       const terminalBinding = terminalOverride();
@@ -236,17 +267,30 @@ export function ShortcutBindingEditor({
       if (plan.conflicts.length > 0) {
         resetDraft({ terminal: true, trigger: undefined, recording: false });
       } else {
-        save([terminalBinding], "该组合已交给终端。");
+        void save(
+          replaceOverrides(entries, [terminalBinding]),
+          "该组合已交给终端。",
+          draft.observation,
+        );
       }
       return;
     }
-    save([{ ...fields, kind }], kind === "unbound" ? "已移除绑定。" : "已禁用快捷键。");
+    void save(
+      replaceOverrides(entries, [{ ...fields, kind }]),
+      kind === "unbound" ? "已移除绑定。" : "已禁用快捷键。",
+      draft.observation,
+    );
   }
 
   return (
     <Card className="py-0">
       <CardContent className="p-3">
-        <section aria-label={`编辑${label}的快捷键`} className="flex flex-col gap-3">
+        <section
+          ref={editorRoot}
+          aria-label={`编辑${label}的快捷键`}
+          aria-busy={saving}
+          className="flex flex-col gap-3"
+        >
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {canAddAlias && (
               <div className="flex flex-col gap-1">
@@ -338,15 +382,17 @@ export function ShortcutBindingEditor({
             录制组合
           </Button>
           <p role="status" className="m-0 text-body-sm text-fg-muted">
-            {draft.message ??
-              (draft.recording
-                ? "等待在录制区按一个组合。"
-                : draft.trigger && (
-                    <>
-                      已录制{draft.mode === "character" ? "字符" : "物理位置"}{" "}
-                      <Kbd>{shortcutTriggerLabel(draft.trigger, apple)}</Kbd>。
-                    </>
-                  ))}
+            {saving
+              ? "正在保存键盘设置。"
+              : (draft.message ??
+                (draft.recording
+                  ? "等待在录制区按一个组合。"
+                  : draft.trigger && (
+                      <>
+                        已录制{draft.mode === "character" ? "字符" : "物理位置"}{" "}
+                        <Kbd>{shortcutTriggerLabel(draft.trigger, apple)}</Kbd>。
+                      </>
+                    )))}
           </p>
           {message && (
             <p className="m-0 text-body-sm" role="status">
@@ -392,19 +438,54 @@ export function ShortcutBindingEditor({
             </div>
           )}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => clear("unbound")}>
+            {existing && (
+              <Button
+                type="button"
+                variant="ghost"
+                aria-disabled={saving}
+                onClick={() =>
+                  void save(
+                    entries.filter((entry) => entry.action !== action),
+                    "已恢复此动作默认绑定。",
+                  )
+                }
+              >
+                恢复此动作默认
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              aria-disabled={saving}
+              onClick={() => clear("unbound")}
+            >
               移除绑定
             </Button>
-            <Button type="button" variant="ghost" onClick={() => clear("disabled")}>
+            <Button
+              type="button"
+              variant="ghost"
+              aria-disabled={saving}
+              onClick={() => clear("disabled")}
+            >
               禁用快捷键
             </Button>
-            <Button type="button" variant="ghost" onClick={() => clear("terminal")}>
+            <Button
+              type="button"
+              variant="ghost"
+              aria-disabled={saving}
+              onClick={() => clear("terminal")}
+            >
               交给终端
             </Button>
-            <Button type="button" variant="outline" onClick={() => onDone()}>
+            <Button type="button" variant="outline" disabled={saving} onClick={() => onDone()}>
               取消
             </Button>
-            <Button type="button" disabled={!canSave} onClick={saveBinding}>
+            <Button
+              type="button"
+              disabled={!canSave && !saving}
+              aria-disabled={saving}
+              onClick={saveBinding}
+            >
               {draft.terminal ? "确认交给终端" : "保存绑定"}
             </Button>
           </div>

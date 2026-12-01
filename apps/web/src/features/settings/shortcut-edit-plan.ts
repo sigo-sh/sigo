@@ -16,7 +16,20 @@ export function inspectShortcutEdit(
   next: readonly ShortcutOverride[],
   observation?: ShortcutObservation,
 ) {
-  const updated = replaceOverrides(configuration.overrides, next);
+  return inspectShortcutOverrides(
+    configuration,
+    action,
+    replaceOverrides(configuration.overrides, next),
+    observation,
+  );
+}
+
+export function inspectShortcutOverrides(
+  configuration: ShortcutConfiguration,
+  action: ShortcutId,
+  updated: ShortcutOverride[],
+  observation?: ShortcutObservation,
+) {
   const conflicts = new Set<ShortcutId>();
   let duplicate = false;
   let issue: BindingIssue | undefined;

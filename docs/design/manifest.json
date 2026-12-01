@@ -1813,6 +1813,11 @@
           "what": "别名示例使用字号动作，实际一览随当前客户端接入的动作目录显示。",
           "why": "字号动作由后续子票接入，编辑器已读取来自目录的有效别名。",
           "ticket": "SIGO-241"
+        },
+        {
+          "what": "快捷键设置加入备份与恢复卡、导入预览、冲突与停用项、恢复确认和损坏反馈，编辑器加入单动作恢复",
+          "why": "沿用同一设置路由和编辑器。画板缺少文件读写、逐项排除冲突和设备范围确认的状态，使用现有卡片和对话框呈现。",
+          "ticket": "SIGO-243"
         }
       ]
     },
@@ -1826,9 +1831,15 @@
       "target": {
         "component": "apps/web/src/features/settings/keyboard-settings.tsx#KeyboardSettings"
       },
-      "status": "implemented",
+      "status": "partial",
       "fixture": "manual:verify-web",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "快捷键设置加入备份与恢复卡、导入预览、冲突与停用项、恢复确认和损坏反馈，编辑器加入单动作恢复",
+          "why": "沿用同一设置路由和编辑器，明确保留本机试按过的退出键。画板缺少文件读写、逐项排除冲突和设备范围确认的状态。",
+          "ticket": "SIGO-243"
+        }
+      ]
     },
     {
       "board": "TerminalOptionSettings",

@@ -15,9 +15,13 @@ export function ClipboardSettings({ desktop }: { desktop: boolean }) {
   const switchId = useId();
   const autoCopy = useTerminalAutoCopy(host);
   const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
 
-  function toggle(checked: boolean) {
-    const result = saveTerminalAutoCopy(host, checked);
+  async function toggle(checked: boolean) {
+    if (saving) return;
+    setSaving(true);
+    const result = await saveTerminalAutoCopy(host, checked);
+    setSaving(false);
     if (result === "saved") {
       setError(undefined);
     } else if (result === "invalid") {
@@ -35,7 +39,12 @@ export function ClipboardSettings({ desktop }: { desktop: boolean }) {
           description="开启后，选中终端文本会写入系统剪贴板。此设置仅用于当前浏览器或桌面应用。"
           htmlFor={switchId}
         >
-          <Switch id={switchId} checked={autoCopy} onCheckedChange={toggle} />
+          <Switch
+            id={switchId}
+            checked={autoCopy}
+            aria-disabled={saving}
+            onCheckedChange={(checked) => void toggle(checked)}
+          />
         </SettingsRow>
       </SettingsGroup>
       {error && (

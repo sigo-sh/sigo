@@ -105,7 +105,7 @@ export function TerminalKeyboardGuide({
 function ExitCalibration({ onClose, onReturn }: { onClose: () => void; onReturn: () => void }) {
   const [attempt, setAttempt] = useState<{
     key: WebTerminalExit;
-    phase: "waiting" | "missing" | "received" | "storage-error";
+    phase: "waiting" | "missing" | "received" | "saving" | "storage-error";
   }>({
     key: WEB_TERMINAL_EXIT_CANDIDATES[0],
     phase: "waiting",
@@ -127,13 +127,22 @@ function ExitCalibration({ onClose, onReturn }: { onClose: () => void; onReturn:
     waiting: "等待在此区域试按。",
     missing: "未收到组合。可能已由系统、浏览器或辅助技术处理。试按另一个组合，或返回输出区。",
     received: "已收到组合。确认浏览器、系统和辅助技术未执行其他操作后再保存。",
+    saving: "正在保存退出快捷键。",
     "storage-error": "无法保存退出快捷键。检查浏览器站点存储权限后重试。",
   }[phase];
+
+  async function save() {
+    if (phase === "saving") return;
+    setAttempt({ key, phase: "saving" });
+    if (await saveTerminalKeyboardCalibration(key)) onClose();
+    else setAttempt({ key, phase: "storage-error" });
+  }
+
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open && phase !== "saving") onClose();
       }}
     >
       <DialogContent
@@ -163,6 +172,7 @@ function ExitCalibration({ onClose, onReturn }: { onClose: () => void; onReturn:
           className="grid min-h-13 place-items-center rounded-control border border-line bg-surface-card-dim focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
           onKeyDown={(event) => {
             if (
+              phase === "saving" ||
               !event.nativeEvent.isTrusted ||
               !matchesTerminalExit(event, key) ||
               !consumeFocusKey(event.nativeEvent)
@@ -178,13 +188,14 @@ function ExitCalibration({ onClose, onReturn }: { onClose: () => void; onReturn:
           {status}
         </p>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" disabled={phase === "saving"} onClick={onClose}>
             取消，继续查看
           </Button>
           {phase !== "waiting" && (
             <Button
               type="button"
               variant="outline"
+              disabled={phase === "saving"}
               onClick={() => {
                 setAttempt({
                   key:
@@ -199,14 +210,12 @@ function ExitCalibration({ onClose, onReturn }: { onClose: () => void; onReturn:
               试按另一个组合
             </Button>
           )}
-          {(phase === "received" || phase === "storage-error") && (
+          {(phase === "received" || phase === "saving" || phase === "storage-error") && (
             <Button
               type="button"
               variant="accent"
-              onClick={() => {
-                if (saveTerminalKeyboardCalibration(key)) onClose();
-                else setAttempt({ key, phase: "storage-error" });
-              }}
+              loading={phase === "saving"}
+              onClick={() => void save()}
             >
               保存退出快捷键
             </Button>

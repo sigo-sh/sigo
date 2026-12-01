@@ -16,14 +16,18 @@ import {
   type ShortcutId,
   type ShortcutObservation,
   type ShortcutOverride,
+  type WebTerminalExit,
 } from "@sigo/keymap";
 
 export const bindingIssueLabel: Readonly<Record<BindingIssue, string>> = {
   fixed: "此快捷键由宿主或终端焦点规则管理。",
   "unsupported-scope": "此动作在当前宿主不支持此作用域。",
   "host-reserved": "此组合由系统或浏览器保留。请选择其他组合。",
+  "host-reservation-unknown": "当前布局无法确认此物理键是否用于整页缩放，已停用。可在编辑器试按。",
+  "terminal-exit-reserved": "此组合是本机退出终端输入的路径，已停用。",
   "protected-input": "此组合用于输入法或键盘导航，不能绑定。",
   "confirm-program-input": "保存后，可执行的应用动作会拦截原本交给终端程序的输入。",
+  "possible-conflict": "当前布局无法确认 Shift 后的字符，可能与默认快捷键重叠。",
   conflict: "绑定在重叠的作用域中有冲突，已停用。",
 };
 
@@ -60,6 +64,13 @@ export function createShortcutConfiguration(
     !desktop || nativeDefaults.has(id) || isTerminalEditShortcut(id);
   const resolve = (entries: readonly ShortcutOverride[], observation?: ShortcutObservation) =>
     resolveShortcutBindings(environment, supported, entries, hasDefault, observation);
+  const resolveImport = (
+    entries: readonly ShortcutOverride[],
+    terminalExit: WebTerminalExit | undefined,
+  ) =>
+    resolveShortcutBindings(environment, supported, entries, hasDefault, undefined, {
+      terminalExit,
+    });
   const effective = resolve(overrides);
   const { platform } = environment;
 
@@ -82,7 +93,29 @@ export function createShortcutConfiguration(
       : custom;
   }
 
-  return { environment, overrides, effective, supported, resolve, labels };
+  return { environment, overrides, effective, supported, resolve, resolveImport, labels };
 }
 
 export type ShortcutConfiguration = ReturnType<typeof createShortcutConfiguration>;
+
+export function sameShortcutEnvironment(
+  expected: ShortcutBindingEnvironment,
+  current: ShortcutBindingEnvironment,
+): boolean {
+  if (
+    expected.host !== current.host ||
+    expected.platform !== current.platform ||
+    expected.browser !== current.browser ||
+    expected.apple !== current.apple
+  )
+    return false;
+  const first = expected.layout;
+  const second = current.layout;
+  return (
+    first === second ||
+    (first !== undefined &&
+      second !== undefined &&
+      first.size === second.size &&
+      Array.from(first).every(([code, character]) => second.get(code) === character))
+  );
+}

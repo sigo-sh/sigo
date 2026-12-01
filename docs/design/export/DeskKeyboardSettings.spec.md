@@ -23,8 +23,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| platform=desktop，state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict | desktop | partial | 1 |
-| platform=web，state=list / recording / position / conflict / protected / unavailable / disabled / terminal / layoutConflict | web | implemented | 0 |
+| platform=desktop，state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict | desktop | partial | 2 |
+| platform=web，state=list / recording / position / conflict / protected / unavailable / disabled / terminal / layoutConflict | web | partial | 1 |
 
 状态截图（`docs/design/export/DeskKeyboardSettings/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 

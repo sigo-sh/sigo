@@ -16,26 +16,25 @@ export type ShortcutTrigger =
   | { kind: "named"; key: string; modifiers: ShortcutModifier[] }
   | { kind: "physical"; code: string; modifiers: ShortcutModifier[] };
 
-type OverrideScope = { action: ShortcutId; scope: BindingScope };
-export type ShortcutOverride = OverrideScope &
-  (
-    | {
-        kind: "bind";
-        trigger: ShortcutTrigger;
-        aliases?: ShortcutTrigger[] | undefined;
-        allowProgramInput?: boolean | undefined;
-        keepDefault?: boolean | undefined;
-      }
-    | { kind: "unbound" }
-    | { kind: "disabled" }
-    | { kind: "terminal"; scope: "terminal"; triggers: ShortcutTrigger[] }
-  );
+type OverrideFor<Action extends string> = { action: Action; scope: BindingScope } & (
+  | {
+      kind: "bind";
+      trigger: ShortcutTrigger;
+      aliases?: ShortcutTrigger[] | undefined;
+      allowProgramInput?: boolean | undefined;
+      keepDefault?: boolean | undefined;
+    }
+  | { kind: "unbound" }
+  | { kind: "disabled" }
+  | { kind: "terminal"; scope: "terminal"; triggers: ShortcutTrigger[] }
+);
+export type ShortcutOverride = OverrideFor<ShortcutId>;
 
-type PreferencesFields = {
+type PreferencesFields<Action extends string = ShortcutId> = {
   version: 3;
   platform: KeyboardPlatform;
   autoCopy: boolean;
-  bindings: ShortcutOverride[];
+  bindings: OverrideFor<Action>[];
   optionMode?: TerminalOptionMode | undefined;
 };
 const terminalOptionModes = {
@@ -77,34 +76,40 @@ export const shortcutTriggerSchema: z.ZodType<ShortcutTrigger> = z.discriminated
   z.strictObject({ kind: z.literal("named"), key: namedKey, modifiers }),
 ]);
 
-const overrideFields = {
-  action: z.custom<ShortcutId>(isShortcutId),
-  scope: z.enum(scopeNames),
-};
+function overrideSchema<Action extends string>(action: z.ZodType<Action>) {
+  const fields = { action, scope: z.enum(scopeNames) };
+  return z.discriminatedUnion("kind", [
+    z.strictObject({
+      ...fields,
+      kind: z.literal("bind"),
+      trigger: shortcutTriggerSchema,
+      aliases: z.array(shortcutTriggerSchema).max(4).optional(),
+      allowProgramInput: z.boolean().optional(),
+      keepDefault: z.boolean().optional(),
+    }),
+    z.strictObject({ ...fields, kind: z.literal("unbound") }),
+    z.strictObject({ ...fields, kind: z.literal("disabled") }),
+    z.strictObject({
+      ...fields,
+      kind: z.literal("terminal"),
+      scope: z.literal("terminal"),
+      triggers: z.array(shortcutTriggerSchema).max(5),
+    }),
+  ]);
+}
 
-export const shortcutOverrideSchema: z.ZodType<ShortcutOverride> = z.discriminatedUnion("kind", [
-  z.strictObject({
-    ...overrideFields,
-    kind: z.literal("bind"),
-    trigger: shortcutTriggerSchema,
-    aliases: z.array(shortcutTriggerSchema).max(4).optional(),
-    allowProgramInput: z.boolean().optional(),
-    keepDefault: z.boolean().optional(),
-  }),
-  z.strictObject({ ...overrideFields, kind: z.literal("unbound") }),
-  z.strictObject({ ...overrideFields, kind: z.literal("disabled") }),
-  z.strictObject({
-    ...overrideFields,
-    kind: z.literal("terminal"),
-    scope: z.literal("terminal"),
-    triggers: z.array(shortcutTriggerSchema).max(5),
-  }),
-]);
+const maximumBindings = 64;
+function uniqueActions(entries: readonly { action: string }[]): boolean {
+  return new Set(entries.map(({ action }) => action)).size === entries.length;
+}
 
+export const shortcutOverrideSchema: z.ZodType<ShortcutOverride> = overrideSchema(
+  z.custom<ShortcutId>(isShortcutId),
+);
 export const shortcutOverridesSchema: z.ZodType<ShortcutOverride[]> = z
   .array(shortcutOverrideSchema)
-  .max(64)
-  .refine((entries) => new Set(entries.map(({ action }) => action)).size === entries.length);
+  .max(maximumBindings)
+  .refine(uniqueActions);
 
 const preferencesFields = {
   version: z.literal(3),
@@ -125,3 +130,55 @@ export const keyboardPreferencesSchema: z.ZodType<KeyboardPreferences> = z.discr
     z.strictObject({ ...preferencesFields, host: z.literal("desktop") }),
   ],
 );
+
+export const MAXIMUM_KEYBOARD_BACKUP_BYTES = 32_768;
+const backupVersionSchema = z.object({ version: z.number().int() });
+const unknownAction = z
+  .string()
+  .max(64)
+  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
+export type KeyboardPreferencesBackup = PreferencesFields<string> &
+  Pick<KeyboardPreferences, "host">;
+
+const backupSchema: z.ZodType<KeyboardPreferencesBackup> = z.strictObject({
+  ...preferencesFields,
+  host: z.enum(["web", "desktop"]),
+  bindings: z.array(overrideSchema(unknownAction)).max(maximumBindings).refine(uniqueActions),
+});
+
+export type KeyboardBackupRead =
+  | { status: "ready"; value: KeyboardPreferencesBackup }
+  | { status: "size" | "version" | "entries" | "invalid" };
+
+function exceedsBackupSize(raw: string): boolean {
+  if (raw.length > MAXIMUM_KEYBOARD_BACKUP_BYTES) return true;
+  let bytes = 0;
+  for (const character of raw) {
+    const code = character.charCodeAt(0);
+    bytes += character.length === 2 ? 4 : code < 0x80 ? 1 : code < 0x800 ? 2 : 3;
+    if (bytes > MAXIMUM_KEYBOARD_BACKUP_BYTES) return true;
+  }
+  return false;
+}
+
+export function parseKeyboardPreferencesBackup(raw: string): KeyboardBackupRead {
+  if (exceedsBackupSize(raw)) return { status: "size" };
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return { status: "invalid" };
+  }
+  const version = backupVersionSchema.safeParse(value);
+  if (version.success && version.data.version !== 3) return { status: "version" };
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "bindings" in value &&
+    Array.isArray(value.bindings) &&
+    value.bindings.length > maximumBindings
+  )
+    return { status: "entries" };
+  const parsed = backupSchema.safeParse(value);
+  return parsed.success ? { status: "ready", value: parsed.data } : { status: "invalid" };
+}

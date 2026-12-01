@@ -26,6 +26,7 @@ import {
   DESKTOP_TERMINAL_EXIT,
   matchesTerminalExit,
   WEB_TERMINAL_EXIT_CANDIDATES,
+  type WebTerminalExit,
 } from "./terminal-focus.ts";
 import {
   isWebHostKey,
@@ -46,8 +47,11 @@ export type BindingIssue =
   | "fixed"
   | "unsupported-scope"
   | "host-reserved"
+  | "host-reservation-unknown"
+  | "terminal-exit-reserved"
   | "protected-input"
   | "confirm-program-input"
+  | "possible-conflict"
   | "conflict";
 
 export interface ShortcutBindingEnvironment {
@@ -72,6 +76,10 @@ export interface ShortcutObservation {
   readonly action: ShortcutId;
   readonly press: ShortcutPress;
   readonly layout: ShortcutBindingEnvironment["layout"];
+}
+
+interface ShortcutImportContext {
+  readonly terminalExit: WebTerminalExit | undefined;
 }
 
 export function isFixedShortcut(
@@ -183,8 +191,11 @@ function unsafeOverride(
   binding: Binding,
   environment: ShortcutBindingEnvironment,
   observed?: ShortcutPress,
+  importing = false,
 ): BindingIssue | undefined {
   if (reservedByHost(press, environment)) return "host-reserved";
+  if (importing && possiblePhysicalPageZoom(binding, press, environment))
+    return "host-reservation-unknown";
   const appleDesktop = environment.platform === "macos";
   if (
     environment.host === "desktop" &&
@@ -208,6 +219,46 @@ function unsafeOverride(
     protectedProgramInput(press, environment.apple ?? environment.platform === "macos")
   )
     return "confirm-program-input";
+}
+
+function possiblePhysicalPageZoom(
+  binding: Binding,
+  press: ShortcutPress,
+  environment: ShortcutBindingEnvironment,
+) {
+  if (
+    environment.host !== "desktop" ||
+    binding.scope !== "workbench" ||
+    binding.trigger.kind !== "physical" ||
+    !desktopPageZoomAction({ ...press, key: "+" }, environment.platform === "macos")
+  )
+    return false;
+  const { code } = binding.trigger;
+  const mapped = environment.layout?.get(code);
+  // 底键表没有 Shift 字符；相同的符号位置可能在当前布局交付加号。
+  const symbolPosition =
+    /^(?:Backquote|Backslash|Bracket(?:Left|Right)|Comma|Digit[0-9]|Equal|Minus|Period|Quote|Semicolon|Slash|Intl(?:Backslash|Ro|Yen)|NumpadAdd)$/.test(
+      code,
+    );
+  return (
+    (press.shiftKey && (symbolPosition || mapped === "=" || mapped === "+")) ||
+    (mapped === undefined && /^(?:Equal|Minus|Digit0|Numpad(?:Add|Subtract|Equal|0))$/.test(code))
+  );
+}
+
+function reservedTerminalPass(
+  entry: ShortcutOverride,
+  environment: ShortcutBindingEnvironment,
+  source: ShortcutImportContext,
+): BindingIssue | undefined {
+  if (entry.kind !== "terminal") return;
+  const exit = environment.host === "desktop" ? DESKTOP_TERMINAL_EXIT : source.terminalExit;
+  const presses = entry.triggers.map((trigger) =>
+    projectedShortcutPress(trigger, environment.layout),
+  );
+  if (exit && presses.some((press) => matchesTerminalExit(press, exit)))
+    return "terminal-exit-reserved";
+  if (presses.some((press) => reservedByHost(press, environment))) return "host-reserved";
 }
 
 function userBindings(override: ShortcutOverride): Binding[] {
@@ -278,12 +329,39 @@ function observedDefaultOverlap(
   );
 }
 
+function possibleImportedDefaultOverlap(
+  first: Binding,
+  second: Binding,
+  environment: ShortcutBindingEnvironment,
+) {
+  const { trigger } = second;
+  if (
+    trigger.kind !== "character" ||
+    first.trigger.modifiers.length !== trigger.modifiers.length ||
+    !first.trigger.modifiers.every((modifier) => trigger.modifiers.includes(modifier))
+  )
+    return false;
+  if (fontUsesLayout(first, environment) && first.trigger.kind === "character") {
+    const key = first.trigger.key;
+    const bases = environment.layout?.size ? environment.layout.values() : [key];
+    return Array.from(bases).some(
+      (base) =>
+        desktopFontCharacter(trigger.key, base, trigger.modifiers.includes("Shift")) === key,
+    );
+  }
+  const digit = windowsTabDigit(first, environment);
+  if (!digit) return false;
+  const mapped = environment.layout?.get(`Digit${digit}`) ?? digit;
+  return windowsTabCharacter(trigger.key, mapped) === digit;
+}
+
 export function resolveShortcutBindings(
   environment: ShortcutBindingEnvironment,
   supported: Iterable<ShortcutId>,
   overrides: readonly ShortcutOverride[],
   hasDefault: (action: ShortcutId) => boolean = () => true,
   observation?: ShortcutObservation,
+  imported?: ShortcutImportContext,
 ): EffectiveShortcutBindings {
   const issues = new Map<ShortcutId, { reason: BindingIssue; conflicts: ShortcutId[] }>();
   const terminalPasses: Binding[] = [];
@@ -307,16 +385,13 @@ export function resolveShortcutBindings(
       ? "fixed"
       : !shortcutBindingScopes(id, environment).includes(override.scope)
         ? "unsupported-scope"
-        : custom
-            .map((binding) =>
-              unsafeOverride(
-                projectedShortcutPress(binding.trigger, environment.layout),
-                binding,
-                environment,
-                observed,
-              ),
-            )
-            .find((issue) => issue !== undefined);
+        : ((imported && reservedTerminalPass(override, environment, imported)) ??
+          custom
+            .map((binding): BindingIssue | undefined => {
+              const press = projectedShortcutPress(binding.trigger, environment.layout);
+              return unsafeOverride(press, binding, environment, observed, imported !== undefined);
+            })
+            .find((issue) => issue !== undefined));
     if (!reason) {
       if (override.kind === "bind" && override.keepDefault) return defaults.concat(custom);
       terminalPasses.push(...defaults.filter(({ scope }) => scope !== "workbench"));
@@ -335,33 +410,44 @@ export function resolveShortcutBindings(
     return [];
   });
 
-  function conflict(id: ShortcutId, other: ShortcutId) {
+  function conflict(id: ShortcutId, other: ShortcutId, reason: "conflict" | "possible-conflict") {
     const current = issues.get(id);
-    if (current?.conflicts.includes(other)) return;
-    issues.set(id, { reason: "conflict", conflicts: [...(current?.conflicts ?? []), other] });
+    issues.set(id, {
+      reason: current?.reason === "conflict" ? "conflict" : reason,
+      conflicts: [...new Set([...(current?.conflicts ?? []), other])],
+    });
+  }
+
+  function overlap(first: Binding, second: Binding) {
+    if (!scopesOverlap(first.scope, second.scope)) return;
+    if (
+      shortcutTriggersOverlap(first.trigger, second.trigger, environment.layout) ||
+      observedDefaultOverlap(first, second, environment, observation) ||
+      observedDefaultOverlap(second, first, environment, observation)
+    )
+      return "conflict";
+    if (
+      imported &&
+      (possibleImportedDefaultOverlap(first, second, environment) ||
+        possibleImportedDefaultOverlap(second, first, environment))
+    )
+      return "possible-conflict";
   }
 
   for (const [index, binding] of candidates.entries()) {
     for (const other of candidates.slice(index + 1)) {
-      if (
-        (binding.origin === "user" || other.origin === "user") &&
-        scopesOverlap(binding.scope, other.scope) &&
-        (shortcutTriggersOverlap(binding.trigger, other.trigger, environment.layout) ||
-          observedDefaultOverlap(binding, other, environment, observation) ||
-          observedDefaultOverlap(other, binding, environment, observation))
-      ) {
-        conflict(binding.action, other.action);
-        conflict(other.action, binding.action);
+      if (binding.origin === "user" || other.origin === "user") {
+        const reason = overlap(binding, other);
+        if (reason) {
+          conflict(binding.action, other.action, reason);
+          conflict(other.action, binding.action, reason);
+        }
       }
     }
     for (const pass of terminalPasses) {
-      if (
-        pass.origin === "terminal" &&
-        scopesOverlap(binding.scope, pass.scope) &&
-        (shortcutTriggersOverlap(binding.trigger, pass.trigger, environment.layout) ||
-          observedDefaultOverlap(binding, pass, environment, observation))
-      )
-        conflict(binding.action, pass.action);
+      if (pass.origin !== "terminal") continue;
+      const reason = overlap(binding, pass);
+      if (reason) conflict(binding.action, pass.action, reason);
     }
   }
   // 可重绑动作没有可执行目标或遇到冲突时，已声明的终端组合交回程序。

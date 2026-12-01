@@ -10,7 +10,11 @@
  * Firefox/Safari 里尚未开始的下载，且失败是静默的。
  */
 export function downloadCsv(content: string, fileName: string): void {
-  const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
+  downloadFile(content, fileName, "text/csv;charset=utf-8");
+}
+
+export function downloadFile(content: string, fileName: string, type: string): void {
+  const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

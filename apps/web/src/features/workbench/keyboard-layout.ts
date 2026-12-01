@@ -36,11 +36,16 @@ function keyboardLayoutSource() {
 
 type Layout = ReadonlyMap<string, string> | undefined;
 let current: Layout;
+let pending = false;
 let stopWatching: (() => void) | undefined;
 const listeners = new Set<() => void>();
 
 export function getKeyboardLayout(): Layout {
   return current;
+}
+
+export function isKeyboardLayoutPending(): boolean {
+  return pending;
 }
 
 /** 页面只保有一份布局监听；最后一个订阅者离开时清理。 */
@@ -56,13 +61,20 @@ export function subscribeKeyboardLayout(listener: () => void): () => void {
     };
     const refresh = (invalidate: boolean) => {
       const generation = ++request;
+      pending = source !== undefined;
       if (invalidate) publish(undefined);
       void source?.read().then(
         (next) => {
-          if (!disposed && request === generation) publish(next);
+          if (!disposed && request === generation) {
+            pending = false;
+            publish(next);
+          }
         },
         () => {
-          if (!disposed && request === generation) publish(undefined);
+          if (!disposed && request === generation) {
+            pending = false;
+            publish(undefined);
+          }
         },
       );
     };
@@ -81,6 +93,7 @@ export function subscribeKeyboardLayout(listener: () => void): () => void {
       source?.changes?.removeEventListener("layoutchange", changed);
       window.removeEventListener("focus", changed);
       current = undefined;
+      pending = false;
     };
   }
   return () => {
