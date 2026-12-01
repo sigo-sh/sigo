@@ -47,6 +47,19 @@ describe("语义化按键", () => {
     ]);
   });
 
+  test("未消费的 Ctrl+Shift 字母保留 Shift 后的键值和松开码点", async () => {
+    const m = await focused();
+    const input = document.activeElement;
+    if (!input) throw new Error("找不到终端输入框");
+    const ctrlC = { code: "KeyC", ctrlKey: true, cancelable: true };
+    input.dispatchEvent(new KeyboardEvent("keydown", { ...ctrlC, shiftKey: true, key: "C" }));
+    input.dispatchEvent(new KeyboardEvent("keyup", { ...ctrlC, key: "c" }));
+    expect(m.rawInputs.map(({ key }) => key)).toEqual([
+      { action: "press", code: "KeyC", mods: 3, text: "C", unshifted: 99 },
+      { action: "release", code: "KeyC", mods: 2, unshifted: 99 },
+    ]);
+  });
+
   test("松开已送出的按键时发 release（kitty 协议报事件类型用），宿主没收的键不发", async () => {
     mounted = await mountForTest({
       shouldHandleKey: (event) => event.key !== "x",
@@ -54,7 +67,7 @@ describe("语义化按键", () => {
     mounted.view.focus();
     await userEvent.keyboard("{Shift>}{/Shift}ax");
     expect(keys(mounted, "release")).toEqual([
-      { data: "", key: { action: "release", code: "KeyA", mods: 0 } },
+      { data: "", key: { action: "release", code: "KeyA", mods: 0, unshifted: 97 } },
     ]);
     expect(keys(mounted).map(({ key }) => key?.code)).toEqual(["KeyA"]);
   });
@@ -63,6 +76,247 @@ describe("语义化按键", () => {
     const m = await focused();
     await userEvent.keyboard("{Meta>}k{/Meta}");
     expect(m.rawInputs).toEqual([]);
+  });
+
+  test("明确放行的宿主键保留实际布局码点，同组其他宿主键仍由宿主管理", async () => {
+    mounted = await mountForTest({ allowHostKey: (event) => event.key === "и" });
+    mounted.view.focus();
+    const input = mounted.host.querySelector("textarea");
+    if (!input) throw new Error("找不到终端输入框");
+    const send = (type: string, key: string, code: string, repeat = false) => {
+      input.dispatchEvent(
+        new KeyboardEvent(type, { key, code, repeat, metaKey: true, cancelable: true }),
+      );
+    };
+    send("keydown", "и", "KeyB");
+    send("keydown", "b", "KeyB", true);
+    send("keyup", "b", "KeyB");
+    send("keydown", "c", "KeyC");
+    send("keyup", "c", "KeyC");
+    expect(
+      mounted.rawInputs.map(({ key }) => [key?.action, key?.code, key?.mods, key?.unshifted]),
+    ).toEqual([
+      ["press", "KeyB", 8, 1080],
+      ["repeat", "KeyB", 8, 1080],
+      ["release", "KeyB", 8, 1080],
+    ]);
+  });
+
+  test("已发送的按下在宿主判定变化后仍保留连发、松开和事后修饰", async () => {
+    let allowed = true;
+    mounted = await mountForTest({ shouldHandleKey: () => allowed });
+    mounted.view.focus();
+    const input = mounted.host.querySelector("textarea");
+    if (!input) throw new Error("找不到终端输入框");
+    const send = (type: string, options: KeyboardEventInit) =>
+      input.dispatchEvent(
+        new KeyboardEvent(type, { key: "a", code: "KeyA", cancelable: true, ...options }),
+      );
+    send("keydown", {});
+    allowed = false;
+    send("keydown", { repeat: true });
+    send("keyup", { metaKey: true, isComposing: true });
+    expect(mounted.rawInputs.map(({ key }) => [key?.action, key?.code, key?.mods])).toEqual([
+      ["press", "KeyA", 0],
+      ["repeat", "KeyA", 0],
+      ["release", "KeyA", 8],
+    ]);
+  });
+
+  test("AltGr 和可疑 Ctrl+Alt 的可打印字作为文本键，松开保留按下的码点", async () => {
+    const m = await focused();
+    const input = document.activeElement;
+    if (!input) throw new Error("找不到终端输入框");
+    const dispatch = (type: string, options: KeyboardEventInit) =>
+      input.dispatchEvent(new KeyboardEvent(type, { code: "KeyE", cancelable: true, ...options }));
+    dispatch("keydown", { key: "€", ctrlKey: true, altKey: true, modifierAltGraph: true });
+    dispatch("keydown", { key: "€", ctrlKey: true, altKey: true, repeat: true });
+    dispatch("keyup", { key: "e" });
+    dispatch("keydown", { key: "€", ctrlKey: true, altKey: true });
+    dispatch("keyup", { key: "e" });
+    expect(
+      m.rawInputs.map(({ data, key }) => [data, key?.action, key?.mods, key?.unshifted]),
+    ).toEqual([
+      ["€", "press", 0, 8364],
+      ["€", "repeat", 0, 8364],
+      ["", "release", 0, 8364],
+      ["€", "press", 0, 8364],
+      ["", "release", 0, 8364],
+    ]);
+  });
+
+  test.each([
+    { released: "Alt", keepCtrl: true },
+    { released: "Ctrl", keepCtrl: false },
+  ])("Ctrl+Alt 产字后先松 $released，连发保留当前语义和原按键身份", async ({ keepCtrl }) => {
+    const m = await focused();
+    const input = document.activeElement;
+    if (!input) throw new Error("找不到终端输入框");
+    const dispatch = (type: string, options: KeyboardEventInit) =>
+      input.dispatchEvent(new KeyboardEvent(type, { cancelable: true, ...options }));
+    dispatch("keydown", { code: "ControlLeft", key: "Control", ctrlKey: true });
+    dispatch("keydown", { code: "AltLeft", key: "Alt", ctrlKey: true, altKey: true });
+    dispatch("keydown", { code: "KeyE", key: "€", ctrlKey: true, altKey: true });
+    const ctrl = { code: "ControlLeft", key: "Control" };
+    const alt = { code: "AltLeft", key: "Alt" };
+    const mods = { ctrlKey: keepCtrl, altKey: !keepCtrl };
+    dispatch("keyup", { ...(keepCtrl ? alt : ctrl), ...mods });
+    dispatch("keydown", { code: "KeyE", key: "e", ...mods, repeat: true });
+    dispatch("keyup", keepCtrl ? ctrl : alt);
+    dispatch("keyup", { code: "KeyE", key: "e" });
+    const optionText = !keepCtrl && navigator.platform.startsWith("Mac");
+    expect(m.rawInputs.map(({ data, key }) => [data, key])).toEqual([
+      ["€", { action: "press", code: "KeyE", mods: 0, text: "€", unshifted: 8364 }],
+      [
+        optionText ? "e" : "",
+        {
+          action: "repeat",
+          code: "KeyE",
+          mods: keepCtrl ? 2 : optionText ? 0 : 4,
+          text: "e",
+          unshifted: 8364,
+        },
+      ],
+      ["", { action: "release", code: "KeyE", mods: 0, unshifted: 8364 }],
+    ]);
+    expect(await m.encodeKeys()).toEqual(["€", keepCtrl ? "\x05" : optionText ? "e" : "\x1be", ""]);
+  });
+
+  test.each([
+    { released: "E", ctrlAtRelease: true },
+    { released: "Ctrl", ctrlAtRelease: false },
+  ])(
+    "kitty flags 11：Alt 松开后再先松 $released，E 只有一个原码点 release",
+    async ({ ctrlAtRelease }) => {
+      const m = await focused();
+      await m.write("\x1b[=11;1u");
+      const input = document.activeElement;
+      if (!input) throw new Error("找不到终端输入框");
+      const dispatch = (type: string, options: KeyboardEventInit) =>
+        input.dispatchEvent(new KeyboardEvent(type, { cancelable: true, ...options }));
+      const ctrl = { code: "ControlLeft", key: "Control" };
+      const alt = { code: "AltLeft", key: "Alt" };
+      const e = { code: "KeyE", key: "e" };
+      dispatch("keydown", { ...ctrl, ctrlKey: true });
+      dispatch("keydown", { ...alt, ctrlKey: true, altKey: true });
+      dispatch("keydown", { ...e, key: "€", ctrlKey: true, altKey: true });
+      dispatch("keyup", { ...alt, ctrlKey: true });
+      dispatch("keydown", { ...e, ctrlKey: true, repeat: true });
+      if (!ctrlAtRelease) dispatch("keyup", ctrl);
+      dispatch("keyup", { ...e, ctrlKey: ctrlAtRelease });
+      if (ctrlAtRelease) dispatch("keyup", ctrl);
+
+      const keyEvents = m.rawInputs.flatMap(({ key }) => (key ? [key] : []));
+      const encoded = await m.encodeKeys();
+      expect(encoded.filter((_bytes, index) => keyEvents[index]?.code === "KeyE")).toEqual([
+        "\x1b[8364u",
+        "\x1b[8364;5:2u",
+        ctrlAtRelease ? "\x1b[8364;5:3u" : "\x1b[8364;1:3u",
+      ]);
+    },
+  );
+
+  test("Shift+AltGr 的产字在 kitty 0、1、31 下都到达原生编码", async () => {
+    const m = await focused();
+    const input = document.activeElement;
+    if (!input) throw new Error("找不到终端输入框");
+    for (const [flags, bytes] of [
+      [0, "€"],
+      [1, "€"],
+      [31, "\x1b[8364::101;;8364u"],
+    ] as const) {
+      await m.write(`\x1b[=${flags};1u`);
+      m.rawInputs.length = 0;
+      const key = {
+        key: "€",
+        code: "KeyE",
+        ctrlKey: true,
+        altKey: true,
+        modifierAltGraph: true,
+        shiftKey: true,
+      };
+      input.dispatchEvent(new KeyboardEvent("keydown", { ...key, cancelable: true }));
+      input.dispatchEvent(new KeyboardEvent("keyup", key));
+      expect((await m.encodeKeys())[0], `kitty flags ${flags}`).toBe(bytes);
+    }
+  });
+
+  test("report all 下 Shift、Ctrl 和 Alt 单按单放各经 Host 编码一次", async () => {
+    const m = await focused();
+    const input = document.activeElement;
+    if (!input) throw new Error("找不到终端输入框");
+    const tap = (key: string, code: string, modifiers: KeyboardEventInit) => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { code, key, ...modifiers, cancelable: true }),
+      );
+      input.dispatchEvent(new KeyboardEvent("keyup", { code, key }));
+    };
+    tap("Shift", "ShiftLeft", { shiftKey: true });
+    expect(m.rawInputs).toEqual([]);
+    await m.write("\x1b[>11u");
+    tap("Shift", "ShiftLeft", { shiftKey: true });
+    tap("Control", "ControlLeft", { ctrlKey: true });
+    tap("Alt", "AltLeft", { altKey: true });
+    expect(await m.encodeKeys()).toEqual([
+      "\x1b[57441;2u",
+      "\x1b[57441;1:3u",
+      "\x1b[57442;5u",
+      "\x1b[57442;1:3u",
+      "\x1b[57443;3u",
+      "\x1b[57443;1:3u",
+    ]);
+  });
+
+  test("恢复快照未到时粘贴不裸发，到达后继续按 DEC 2004 包装", async () => {
+    const m = await focused();
+    await m.write("\x1b[?2004h");
+    m.view.setVisible(false);
+    m.expectModeSnapshot();
+    m.view.setVisible(true);
+    m.view.paste("one\ntwo");
+    expect(m.rawInputs).toEqual([]);
+    await m.resize(21, 5);
+    m.view.paste("one\ntwo");
+    expect(m.inputs).toEqual([{ kind: "paste", data: "\x1b[200~one\ntwo\x1b[201~" }]);
+  });
+
+  test("失焦结束旧按键；回焦后的连发和松开不会变成新序列", async () => {
+    const m = await focused();
+    const input = m.host.querySelector("textarea");
+    if (!input) throw new Error("找不到终端输入框");
+    const send = (type: string, repeat = false) =>
+      input.dispatchEvent(
+        new KeyboardEvent(type, { key: "a", code: "KeyA", repeat, cancelable: true }),
+      );
+    send("keydown");
+    m.view.blur();
+    m.view.focus();
+    send("keydown", true);
+    send("keyup");
+    send("keydown");
+    send("keyup");
+    expect(m.rawInputs.map(({ key }) => key?.action)).toEqual([
+      "press",
+      "release",
+      "press",
+      "release",
+    ]);
+  });
+
+  test("空 code 能发送字符，但不会让不同未知键共用按下归属", async () => {
+    const m = await focused();
+    const input = m.host.querySelector("textarea");
+    if (!input) throw new Error("找不到终端输入框");
+    for (const [key, repeat] of [
+      ["a", false],
+      ["b", true],
+    ] as const) {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key, repeat, cancelable: true }));
+    }
+    input.dispatchEvent(new KeyboardEvent("keyup", { key: "b" }));
+    expect(m.rawInputs.map(({ data, key }) => [data, key?.action, key?.code])).toEqual([
+      ["a", "press", "Unidentified"],
+    ]);
   });
 
   test("粘贴仍按文本送出", async () => {

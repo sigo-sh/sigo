@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>终端 Option 设置</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/b62d488796ae7f31cfba42cd366d0d6a">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.option-preview{box-sizing:border-box;min-height:100vh;padding:16px;background:var(--surface-ground);color:var(--fg);font:13px/18px Inter,system-ui,sans-serif}
+.option-card{display:grid;gap:8px;padding:16px;border:1px solid var(--line-hair);border-radius:12px;background:var(--surface-card)}
+.option-card h2,.option-card p{margin:0}
+.option-card h2{font:600 14px/20px Inter,system-ui,sans-serif}
+.option-card p{color:var(--fg-muted)}
+.option-choices{display:grid;gap:2px}
+.option-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;padding:4px 8px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left}
+.option-choice:hover{background:var(--fill-faint)}
+.option-choice[aria-disabled=true]{color:var(--fg-disabled)}
+.option-choice:focus-visible,.option-focused{outline:2px solid color-mix(in oklch,var(--line-focus) 50%,transparent);outline-offset:2px}
+.option-choice svg{width:14px;height:14px;color:var(--fill-primary)}
+</style>
+</helmet>
+<div class="option-preview {{themeClass}}">
+  <section class="option-card" aria-labelledby="option-title">
+    <h2 id="option-title">Option 键</h2>
+    <p id="option-help">原生模式使用键盘布局输入字符和重音。设为 Alt 后，该侧 Option 用于发送终端 Alt 组合。布局字符无法确认时保留原生输入。</p>
+    <div class="option-choices" role="radiogroup" aria-labelledby="option-title" aria-describedby="{{description}}">
+      <sc-for list="{{choices}}" as="choice" hint-placeholder-count="4">
+        <button type="button" role="radio" class="option-choice {{choice.focusClass}}" tabindex="{{choice.tabIndex}}" aria-checked="{{choice.checked}}" aria-disabled="{{choice.disabled}}">
+          <span>{{choice.label}}</span>
+          <sc-if value="{{choice.selected}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m20 6-11 11-5-5"/></svg></sc-if>
+        </button>
+      </sc-for>
+    </div>
+    <sc-if value="{{limited}}">
+      <p id="option-capability">当前宿主还未确认左右 Option。可在终端输入区分别按下并松开左右 Option。确认前只能选择两侧均原生或两侧均作为 Alt。</p>
+    </sc-if>
+    <sc-if value="{{storedSide}}">
+      <p id="option-stored">已保存「仅右侧作为 Alt」。当前按两侧原生处理，重新支持侧别后恢复该选择。</p>
+    </sc-if>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["native","leftAlt","rightAlt","bothAlt","limited","limitedWithSavedSide"],"default":"native"},"$preview":{"width":720,"height":306}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const state = this.props.state ?? 'native';
+    const storedSide = state === 'limitedWithSavedSide';
+    const limited = state === 'limited' || storedSide;
+    const selected = limited ? 'native' : state;
+    const choices = [
+      ['native', '两侧均原生'],
+      ['leftAlt', '仅左侧作为 Alt'],
+      ['rightAlt', '仅右侧作为 Alt'],
+      ['bothAlt', '两侧均作为 Alt'],
+    ].map(([id, label]) => ({
+      label,
+      selected: id === selected,
+      checked: String(id === selected),
+      disabled: String(limited && (id === 'leftAlt' || id === 'rightAlt')),
+      tabIndex: id === selected ? 0 : -1,
+      focusClass: state === 'leftAlt' && id === selected ? 'option-focused' : '',
+    }));
+    return {
+      themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
+      choices,
+      limited,
+      storedSide,
+      description: ['option-help', limited && 'option-capability', storedSide && 'option-stored'].filter(Boolean).join(' '),
+    };
+  }
+}
+</script>
+</body>
+</html>

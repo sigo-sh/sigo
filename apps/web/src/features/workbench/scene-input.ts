@@ -6,6 +6,7 @@ import type { ViewerConnection } from "./terminal-session-types.ts";
 export class SceneInput {
   readonly requestSignal: AbortSignal;
   #queued: (() => void)[] = [];
+  readonly #presses = new Set<string>();
   #bytes = 0;
   #active = true;
   readonly #released: () => void;
@@ -23,7 +24,7 @@ export class SceneInput {
     if (signal.aborted) this.cancel();
     else signal.addEventListener("abort", () => this.cancel(), { once: true });
   }
-  hold(value: string, send: () => void) {
+  hold(value: string, send: () => void, pressedCode?: string) {
     const bytes = new TextEncoder().encode(value).byteLength;
     if (
       !this.#active ||
@@ -36,6 +37,13 @@ export class SceneInput {
     }
     this.#bytes += bytes;
     this.#queued.push(send);
+    if (pressedCode) this.#presses.add(pressedCode);
+  }
+  /** 已收下的按下预留对应的松开，即使普通输入队列已满。 */
+  holdRelease(code: string, send: () => void): boolean {
+    if (!this.#presses.delete(code)) return false;
+    this.#queued.push(send);
+    return true;
   }
   commit() {
     if (!this.#active) return;
@@ -43,10 +51,12 @@ export class SceneInput {
     this.#released();
     for (const send of this.#queued.splice(0)) send();
     this.#bytes = 0;
+    this.#presses.clear();
   }
   cancel() {
     if (this.#queued.length) this.#discard();
     this.#queued = [];
+    this.#presses.clear();
     this.#bytes = 0;
     this.#active = false;
     this.#released();

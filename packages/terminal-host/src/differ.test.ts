@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { decodeHostFrame, type HistoryFrame, type ScreenFrame } from "./frame.ts";
-import { readSearchResult, readSelectResult } from "./gesture.ts";
+import { readSearchPage, readSearchResult, readSelectResult } from "./gesture.ts";
 import { ScreenMirror } from "./mirror.ts";
 import { loadTerminalHost } from "./native.ts";
 
@@ -64,6 +64,37 @@ function numbered(from: number, to: number): string {
 }
 
 describe.runIf(required)("原生差分器 → 镜像", () => {
+  it("首次整屏快照公开程序已启用的 kitty 键盘标志", () => {
+    const screen = differ(12, 4);
+    screen.write("\x1b[>3u");
+    expect(screen.flush().map((frame) => frame.kind)).toEqual(["size", "snapshot"]);
+    expect(screen.mirror).toHaveProperty("kittyKeyboardFlags", 3);
+  });
+
+  it("主屏与备用屏各自推栈、弹栈，模式变化单独出帧", () => {
+    const screen = differ(12, 4);
+    const mode = () => [screen.mirror.isAlternateScreen(), screen.mirror.kittyKeyboardFlags];
+    const nextMode = (output: string) => {
+      screen.write(output);
+      screen.flush();
+      return mode();
+    };
+    expect(mode()).toEqual([false, undefined]);
+    screen.flush();
+    expect(mode()).toEqual([false, 0]);
+    screen.write("\x1b[>1u");
+    expect(screen.flush()).toMatchObject([{ kind: "delta", kittyKeyboardFlags: 1 }]);
+    expect(nextMode("\x1b[>3u")).toEqual([false, 3]);
+    expect(nextMode("\x1b[?1049h")).toEqual([true, 0]);
+    expect(nextMode("\x1b[>11u\x1b[>31u")).toEqual([true, 31]);
+    expect(nextMode("\x1b[<u")).toEqual([true, 11]);
+    screen.native.requestSnapshot();
+    expect(screen.flush()).toMatchObject([{ kind: "snapshot", kittyKeyboardFlags: 11 }]);
+    expect(nextMode("\x1b[?1049l")).toEqual([false, 3]);
+    expect(nextMode("\x1b[<u")).toEqual([false, 1]);
+    expect(nextMode("\x1b[<u")).toEqual([false, 0]);
+  });
+
   it("订阅开始先发尺寸帧和整屏快照，镜像屏幕与写入的内容一致", () => {
     const screen = differ(12, 4);
     screen.write("hello\r\n\x1b[1mworld\x1b[0m");
@@ -97,6 +128,114 @@ describe.runIf(required)("原生差分器 → 镜像", () => {
     expect(found.matches.map((match) => mirror.rowOfSequence(match.start.row))).toEqual([
       29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 2,
     ]);
+  });
+
+  it("原生搜索切换大小写选项或仅改变关键词大小写时刷新结果", () => {
+    const screen = differ(20, 4);
+    screen.write("e\u0301 E\u0301 中e\u0301");
+    screen.flush();
+    const search = screen.native.search?.bind(screen.native);
+    if (!search) throw new Error("缺少原生搜索");
+
+    const columns = (query: string, caseSensitive: boolean) =>
+      readSearchResult(search(query, caseSensitive)).matches.map((match) => match.start.col);
+    expect(columns("E", false)).toEqual([6, 2, 0]);
+    expect(columns("E", true)).toEqual([2]);
+    expect(columns("e", true)).toEqual([6, 0]);
+    expect(columns("e", false)).toEqual([6, 2, 0]);
+  });
+
+  it("搜索在原生端按大小写匹配，再裁剪公开结果", () => {
+    const screen = differ(12, 4);
+    screen.write("needle\r\n" + "NEEDLE\r\n".repeat(1003));
+    screen.flush();
+    const broad = readSearchResult(screen.native.search?.("needle"));
+    expect(broad.total).toBe(1004);
+    expect(broad.matches).toHaveLength(1000);
+    const older = readSearchPage(screen.native.searchPage?.("needle", false, 1000));
+    if (!older || older === "pending") throw new Error("缺少原生搜索页");
+    expect(older.total).toBe(1004);
+    expect(older.matches.map(({ start }) => screen.mirror.rowOfSequence(start.row))).toEqual([
+      3, 2, 1, 0,
+    ]);
+    const exact = readSearchResult(screen.native.search?.("needle", true));
+    expect(exact.total).toBe(1);
+    expect(exact.matches.map(({ start }) => screen.mirror.rowOfSequence(start.row))).toEqual([0]);
+
+    readSearchResult(screen.native.search?.("needle"));
+    screen.write("\x1b[3J");
+    screen.flush();
+    const retained = readSearchPage(screen.native.searchPage?.("needle", false, 0));
+    if (!retained || retained === "pending") throw new Error("缺少原生搜索页");
+    expect(retained.revision).not.toBe(older.revision);
+    expect(retained.total).toBe(3);
+  });
+
+  it("跨原生历史分块按实际位置从新到旧分页", () => {
+    const screen = differ(143, 39);
+    screen.write("\x1b[2J\x1b[HKEYS[]");
+    screen.flush();
+    screen.write(
+      Array.from(
+        { length: 1004 },
+        (_, index) => `${String(index).padStart(4, "0")} NEEDLE-PAGE\r\n`,
+      ).join(""),
+    );
+    screen.flush();
+
+    const first = readSearchPage(screen.native.searchPage?.("needle-page", false, 0));
+    const older = readSearchPage(screen.native.searchPage?.("needle-page", false, 1000));
+    if (!first || first === "pending" || !older || older === "pending")
+      throw new Error("缺少原生搜索页");
+
+    expect(first.total).toBe(1004);
+    expect(first.matches).toHaveLength(1000);
+    expect(older.total).toBe(1004);
+    expect(older.matches).toHaveLength(4);
+    expect(older.revision).toBe(first.revision);
+    expect(
+      [...first.matches, ...older.matches].map(({ start }) =>
+        screen.mirror.rowOfSequence(start.row),
+      ),
+    ).toEqual(Array.from({ length: 1004 }, (_, index) => 1003 - index));
+  });
+
+  it("原生搜索的同格重叠字素各占一个匹配位置", () => {
+    const screen = differ(20, 4);
+    screen.write("e\u0301\u0301 e\u0301\u0301");
+    screen.flush();
+
+    const first = readSearchPage(screen.native.searchPage?.("\u0301", true, 0));
+    const remaining = readSearchPage(screen.native.searchPage?.("\u0301", true, 1));
+    if (!first || first === "pending" || !remaining || remaining === "pending")
+      throw new Error("缺少原生搜索页");
+
+    expect(first.total).toBe(4);
+    expect(first.matches.map(({ start, end }) => [start.col, end.col])).toEqual([
+      [2, 2],
+      [2, 2],
+      [0, 0],
+      [0, 0],
+    ]);
+    expect(remaining.matches).toEqual(first.matches.slice(1));
+  });
+
+  it("精确搜索保留尾空格、宽字符及跨软换行的匹配", () => {
+    const spaced = differ(6, 4);
+    spaced.write("Ab  X\r\naB   Z");
+    spaced.flush();
+    expect(readSearchResult(spaced.native.search?.("Ab ", true)).total).toBe(1);
+
+    const wrapped = differ(4, 4);
+    wrapped.write("中ABcd");
+    wrapped.flush();
+    const exact = readSearchResult(wrapped.native.search?.("中ABcd", true));
+    expect(exact.total).toBe(1);
+    expect(exact.matches[0]).toMatchObject({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+    expect(readSearchResult(wrapped.native.search?.("中abCD", true)).total).toBe(0);
   });
 
   it("之后只发增量：只带变了的行，屏幕没变时不发帧", () => {

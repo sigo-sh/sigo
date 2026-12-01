@@ -78,13 +78,13 @@ export function useWindowPublication(
     arm("目标画面准备超时，请重试。");
     async function focusPublished(panel: HTMLElement) {
       const opener = document.activeElement;
-      focusScene(panel);
+      focusScene(panel, ticket.intent.focus);
       await nextPaint();
       if (
         !signal.aborted &&
         (document.activeElement === document.body || document.activeElement === opener)
       )
-        focusScene(panel);
+        focusScene(panel, ticket.intent.focus);
     }
     async function run(slot: HTMLElement) {
       let published = recovering;

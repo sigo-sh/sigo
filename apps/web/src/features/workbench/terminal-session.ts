@@ -16,6 +16,7 @@ import {
   saveViewportPreference,
 } from "../settings/viewport-preferences.ts";
 import { noteMainProcessOutput, terminalRoute } from "./host-terminal.ts";
+import { paneInputPaused, registerPaneInputSuspension } from "./pane-requests.ts";
 import { allowScenePaneCanvas } from "./scene-resources.ts";
 // 终端观察窗格的连接生命周期（SIGO-179 / SIGO-181）：建连接对象、挂视图、订阅 Host 差分帧与控制事件，
 // 处理可见性、尺寸、滚动位置与配色变更；输入与接管经 terminal-input-flow.ts，共享类型在 terminal-session-types.ts。
@@ -32,6 +33,7 @@ import {
   type ViewStatus,
 } from "./terminal-session-types.ts";
 import { terminalFontReady } from "./terminal-surface.ts";
+import type { AttachTerminalViewport } from "./terminal-viewport.ts";
 import type { WindowSceneHandoff } from "./window-scene.ts";
 
 export interface TerminalSessionPorts {
@@ -46,7 +48,7 @@ export interface TerminalSessionPorts {
   /** 内层画面容器（`[hidden]` 判断与视图挂载用）。 */
   host(): HTMLDivElement | null;
   /** 视图挂上后交给原生滚动视口（SIGO-195）。 */
-  attachViewport(view: TerminalView): (() => void) | undefined;
+  attachViewport: AttachTerminalViewport;
   /** 外层视口（尺寸与滚动位置）。 */
   viewport(): HTMLDivElement | null;
   connection: { current: ViewerConnection | null };
@@ -75,8 +77,8 @@ export interface TerminalSession {
 
 export function startTerminalSession(ports: TerminalSessionPorts): TerminalSession {
   const hostElement = ports.host();
-  if (!hostElement || !ports.viewport())
-    return { applyVisibility() {}, applyFont() {}, dispose() {} };
+  const inputViewport = ports.viewport();
+  if (!hostElement || !inputViewport) return { applyVisibility() {}, applyFont() {}, dispose() {} };
   const { client, reference, viewportKey, historyKey, connection } = ports;
   const { environmentId, coreId, address } = reference;
   const controller = new AbortController();
@@ -98,12 +100,19 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   const tabId = panel?.dataset.sceneTab;
   const windowScene = ports.windowScene;
   const windowBlocked = () => windowScene?.blocksInput();
+  const paused = () => paneInputPaused(inputViewport);
   let sizingRequest: AbortSignal | undefined;
   const mode = () =>
-    windowBlocked() ? "blocked" : scene && spaceId ? scene.inputMode(spaceId, tabId) : "open";
+    paused() || windowBlocked()
+      ? "blocked"
+      : scene && spaceId
+        ? scene.inputMode(spaceId, tabId)
+        : "open";
   viewer.inputMode = mode;
   const canClaim = () =>
-    !!sizingRequest || (!windowBlocked() && (!scene || !spaceId || scene.canClaim(spaceId, tabId)));
+    !paused() &&
+    (!!sizingRequest ||
+      (!windowBlocked() && (!scene || !spaceId || scene.canClaim(spaceId, tabId))));
   viewer.canClaim = canClaim;
   let previous = mode();
   let sizing = false;
@@ -116,22 +125,35 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       delete viewer.receipt;
       delete viewer.targetGrid;
     }
+    if (next === "blocked" && previous !== next) {
+      // 仍持有通道时先送出原按键的松开，再废弃未提交的输入。
+      viewer.terminal?.cancelComposition();
+      viewer.terminal?.blur();
+      viewer.host?.releaseUnconfirmed();
+    }
     if (lostSizing || (next === "blocked" && previous !== next)) discardInput(lostSizing);
     previous = next;
   };
-  function discardInput(release = false) {
+  function discardInput(release = false, reportUnsent = true) {
     if (viewer.taking || release) {
       viewer.taking?.abort();
       delete viewer.taking;
       viewer.host?.release();
     }
     viewer.inputRevision = (viewer.inputRevision ?? 0) + 1;
-    if (viewer.pendingInput.length) viewer.sceneUnsent?.();
-    if (client.target.via === "relay") discardPending();
+    if (reportUnsent && viewer.pendingInput.length) viewer.sceneUnsent?.();
+    if (reportUnsent && client.target.via === "relay") discardPending();
     else for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
     viewer.sceneInput?.cancel();
     viewer.terminal?.cancelComposition();
   }
+  const stopInputSuspension = registerPaneInputSuspension(inputViewport, () => {
+    viewer.terminal?.cancelComposition();
+    viewer.terminal?.blur();
+    discardInput(false, false);
+    viewer.host?.suspend();
+  });
+  signal.addEventListener("abort", stopInputSuspension, { once: true });
   const stopSpace = scene?.subscribe(syncInput);
   const stopWindow = windowScene?.subscribe(syncInput);
   viewer.sizeForScene = (request) => {
@@ -179,9 +201,9 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   });
 
   function discardPending() {
-    for (const { trace, value } of viewer.pendingInput.splice(0)) {
+    for (const { trace, value, paste } of viewer.pendingInput.splice(0)) {
       latencyTracer().abandon(trace);
-      if (value) flow.report(viewer, "unsent", value);
+      if (value && !paste) flow.report(viewer, "unsent", value);
     }
   }
   if (client.target.via === "relay")
@@ -246,6 +268,10 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     restoreHistory = 0;
   }
 
+  function rememberHistoryOffset(view: TerminalView) {
+    if (!restoreHistory) restoreHistory = view.getScroll().offset;
+  }
+
   /** 用户滚动了回看历史：记住位置；恢复过程中由程序滚动时不算。 */
   function onHistoryScroll(offset: number) {
     if (restoringHistory || restoreHistory) return;
@@ -303,10 +329,15 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         reference,
         viewport: () => ports.viewport(),
         host: () => ports.host(),
-        history: { key: historyKey, restore: restoreHistoryOffset, onScroll: onHistoryScroll },
+        history: {
+          key: historyKey,
+          remember: rememberHistoryOffset,
+          restore: restoreHistoryOffset,
+          onScroll: onHistoryScroll,
+        },
         retainCanvas: () => ports.retainCanvas(),
         fontSize: () => ports.fontSize(),
-        attachViewport: (view) => ports.attachViewport(view),
+        attachViewport: ports.attachViewport,
         setGrid: (grid) => ports.setGrid(grid),
         setStatus: (status) => ports.setStatus(status),
         setError: (update) => ports.setError(update),
@@ -399,6 +430,10 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       return;
     }
     if (viewer.signal.aborted) return;
+    if (viewer.visible && !visible) {
+      viewer.terminal?.cancelComposition();
+      viewer.terminal?.blur();
+    }
     if (viewer.visible && !visible && viewer.canClaim?.()) viewer.sceneLost?.();
     const leaving = viewer.visible && !visible;
     viewer.visible = visible;
@@ -414,6 +449,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       viewer.hostFeed?.resume();
     }
     if (!visible && !preparing) {
+      if (viewer.terminal) rememberHistoryOffset(viewer.terminal);
       viewer.hostFeed?.pause();
       if (viewer.sceneFeed) viewer.sceneFeed.live = false;
     }
@@ -468,6 +504,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     applyVisibility,
     applyFont,
     dispose() {
+      viewer.terminal?.cancelComposition();
+      viewer.terminal?.blur();
       controller.abort();
       ports.reportViewers([]);
       clearTimeout(resizeTimer);

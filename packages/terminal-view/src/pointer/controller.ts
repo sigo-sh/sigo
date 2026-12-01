@@ -35,11 +35,13 @@ export interface PointerHost {
   readonly canvas: HTMLElement;
   /** 输入层的唯一焦点元素。 */
   readonly input: HTMLElement;
+  inputComposing(): boolean;
   /** 宿主提供统一原生滚动区域时隐藏引擎滚动条（SIGO-195）。 */
   readonly externalScroll?: boolean;
   /** 画面：格子度量与选区、悬停链接的去处（CanvasRenderer 或外部渲染器的适配）。 */
   readonly paint: PointerPaint;
   terminal(): TerminalModel;
+  historyScrollbackLength(): number;
   offset(): number;
   /** 亚行滚动（SIGO-192）：在 `offset` 之上再往上滚的行数（0 ≤ fraction < 1），画面整体下移这么多。 */
   fraction(): number;
@@ -175,11 +177,9 @@ export class PointerController {
    * 从显示变成隐藏时，竖条盖住的格子要整帧重画（`repaint`）。
    */
   scrollbarFrame(): { opacity: number; repaint: boolean } {
-    const terminal = this.#host.terminal();
     const shown =
-      terminal.getScrollbackLength() > 0 &&
+      this.#host.historyScrollbackLength() > 0 &&
       !this.#host.externalScroll &&
-      !terminal.isAlternateScreen() &&
       (this.#pointerInside || this.#host.offset() > 0 || this.#drag?.kind === "scrollbar");
     const repaint = this.#scrollbarShown && !shown;
     this.#scrollbarShown = shown;
@@ -286,7 +286,7 @@ export class PointerController {
       rect.width,
       rect.height,
       this.#host.rows(),
-      this.#host.terminal().getScrollbackLength(),
+      this.#host.historyScrollbackLength(),
       this.#host.offset(),
     );
     return event.clientX - rect.left >= geometry.hitLeft ? geometry : null;
@@ -541,7 +541,6 @@ export class PointerController {
           return;
         }
         this.#host.emitSelection(text);
-        if (text) navigator.clipboard?.writeText(text).catch(() => undefined);
       });
       return;
     }
@@ -554,8 +553,6 @@ export class PointerController {
     }
     const text = this.#selection.text();
     this.#host.emitSelection(text);
-    // 沿用整包 Terminal 的行为：选完即复制。剪贴板权限被拒时静默放弃，⌘C / 右键菜单仍可复制。
-    if (text) navigator.clipboard?.writeText(text).catch(() => undefined);
   };
 
   #onContextMenu = (event: MouseEvent) => {
@@ -569,6 +566,7 @@ export class PointerController {
   };
 
   #onCopy = (event: ClipboardEvent) => {
+    if (this.#host.inputComposing()) return;
     const text = this.#selection.text();
     if (!text || !event.clipboardData) return;
     event.clipboardData.setData("text/plain", text);

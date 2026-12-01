@@ -49,6 +49,135 @@ impl Harness {
     }
 }
 
+#[test]
+fn search_display_follows_blank_snapshot_sync_output_and_resume() {
+    let mut h = Harness::new(true);
+    let markers = Arc::new(Mutex::new(Vec::new()));
+    let sent = Arc::clone(&h.sent);
+    let observed = Arc::clone(&markers);
+    h.session
+        .publish_search_displays(Box::new(move |revision, frames, resume_id| {
+            assert_eq!(frames as usize, sent.lock().unwrap().len());
+            observed.lock().unwrap().push((revision, frames, resume_id));
+        }));
+    assert_eq!(
+        h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Pending)
+    );
+    let now = h.later(10);
+    h.session.tick(now);
+    let empty = h.session.search_page("new", false, 0, 10);
+    assert!(matches!(empty, Some(SearchPage::Ready(0, result)) if result.total == 0));
+    assert_eq!(*markers.lock().unwrap(), [(0, 3, 0)]);
+
+    h.write(b"\x1b[?2026h\x1b[1;1Hnew");
+    let now = h.later(10);
+    h.session.tick(now);
+    assert_eq!(
+        h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Pending)
+    );
+    h.session.ready(now);
+    assert_eq!(*markers.lock().unwrap(), [(0, 3, 0)]);
+    assert_eq!(
+        h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Pending)
+    );
+    h.write(b"\x1b[?2026l");
+    h.session.ready(now);
+    let updated = h.session.search_page("new", false, 0, 10);
+    assert!(matches!(updated, Some(SearchPage::Ready(1, result)) if result.total == 1));
+    assert_eq!(markers.lock().unwrap().last(), Some(&(1, 4, 0)));
+
+    h.write(b"\x07");
+    h.session.ready(now);
+    assert_eq!(markers.lock().unwrap().last(), Some(&(1, 4, 0)));
+    assert!(matches!(h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Ready(1, result)) if result.total == 1));
+
+    h.session.pause();
+    assert_eq!(
+        h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Pending)
+    );
+    // BEL 没有出帧，之前的 ready 仍可用于恢复快照。
+    h.session.resume(now, Some(1));
+    assert_eq!(markers.lock().unwrap().last(), Some(&(2, 6, 1)));
+    assert!(matches!(h.session.search_page("new", false, 0, 10),
+        Some(SearchPage::Ready(2, result)) if result.total == 1));
+}
+
+fn assert_search_display_ignores_non_text_delta(bytes: &[u8]) {
+    let mut h = Harness::new(true);
+    let markers = Arc::new(Mutex::new(Vec::new()));
+    let observed = Arc::clone(&markers);
+    let sent = Arc::clone(&h.sent);
+    h.session
+        .publish_search_displays(Box::new(move |revision, frames, resume_id| {
+            assert_eq!(frames as usize, sent.lock().unwrap().len());
+            observed.lock().unwrap().push((revision, frames, resume_id));
+        }));
+    h.write(b"hit hit");
+    h.session.ready(h.now);
+    let Some(SearchPage::Ready(display, first)) = h.session.search_page("hit", false, 0, 1) else {
+        panic!("首屏搜索须可用");
+    };
+    let Some(SearchPage::Ready(_, second)) = h.session.search_page("hit", false, 1, 1) else {
+        panic!("第二项须可用");
+    };
+    assert_eq!(first.total, 2);
+    assert_eq!(second.matches.len(), 1);
+    let frames_before = h.sent.lock().unwrap().len();
+
+    h.write(bytes);
+    h.session.ready(h.now);
+    let frames = h.sent.lock().unwrap();
+    assert_eq!(frames.len(), frames_before + 1, "无文本变化仍须出帧");
+    assert_eq!(frames.last().unwrap()[1], DELTA);
+    drop(frames);
+    let Some(SearchPage::Ready(after, page)) = h.session.search_page("hit", false, 1, 1) else {
+        panic!("无文本变化后第二项须可用");
+    };
+    assert_eq!(page, second);
+    let markers_before_text = markers.lock().unwrap().len();
+
+    h.write(b"\x1b[1;1Hcut");
+    h.session.ready(h.now);
+    assert!(matches!(h.session.search_page("hit", false, 0, 1),
+        Some(SearchPage::Ready(revision, result)) if revision == after + 1 && result.total == 1));
+    assert_eq!(markers.lock().unwrap().len(), markers_before_text + 1);
+    assert_eq!(after, display, "无文本变化须保留搜索代次");
+    assert_eq!(markers_before_text, 1);
+}
+
+#[test]
+fn cursor_and_title_keep_the_search_display_revision_cursor() {
+    assert_search_display_ignores_non_text_delta(b"\x1b[2;2H");
+}
+
+#[test]
+fn cursor_and_title_keep_the_search_display_revision_title() {
+    assert_search_display_ignores_non_text_delta(b"\x1b]2;new title\x07");
+}
+
+#[test]
+fn search_display_updates_when_only_soft_wrap_changes() {
+    let mut h = Harness::new(true);
+    h.session.publish_search_displays(Box::new(|_, _, _| {}));
+    h.write(b"\x1b[1;10HjX");
+    h.session.ready(h.now);
+    assert!(matches!(h.session.search_page("jX", false, 0, 1),
+        Some(SearchPage::Ready(0, result)) if result.total == 1));
+    h.take();
+
+    // ECH 清掉本来就空白的一格，同时断开第一行到第二行的软换行。
+    h.write(b"\x1b[1;1H\x1b[X");
+    h.session.ready(h.now);
+    assert_eq!(h.take(), [SNAPSHOT]);
+    assert!(matches!(h.session.search_page("jX", false, 0, 1),
+        Some(SearchPage::Ready(1, result)) if result.total == 0));
+}
+
 /// 节拍模式：没收到 ready 前读线程怎么 tick 都不出帧；每个 ready 最多一批。
 #[test]
 fn paced_sessions_emit_at_most_one_batch_per_ready() {
@@ -115,7 +244,7 @@ fn paused_sessions_keep_state_and_resume_with_a_snapshot() {
     h.session.tick(now);
     assert_eq!(h.take(), Vec::<u8>::new());
     let now = h.later(1);
-    h.session.resume(now);
+    h.session.resume(now, None);
     assert_eq!(h.take(), [SNAPSHOT, HISTORY]);
 }
 

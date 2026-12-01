@@ -18,12 +18,46 @@ function subscribe(listener: () => void) {
 interface PaneFocusRequest extends PanePosition {
   environmentId: string;
   coreId: string;
+  input: boolean;
+  navigation?: {
+    target: HTMLElement;
+    resumeSource?: (() => void) | undefined;
+  };
 }
 
 let focusRequest: PaneFocusRequest | undefined;
+const pausedInputs = new WeakMap<Element, object>();
+const paneInputSuspensions = new WeakMap<Element, () => void>();
 
-export function requestPaneFocus(request: PaneFocusRequest) {
-  focusRequest = request;
+/** 每个终端会话按实际视口提供同步撤权，重连前后共用同一视口上的暂停状态。 */
+export function registerPaneInputSuspension(viewport: Element, suspend: () => void) {
+  paneInputSuspensions.set(viewport, suspend);
+  return () => {
+    if (paneInputSuspensions.get(viewport) === suspend) paneInputSuspensions.delete(viewport);
+  };
+}
+
+export function paneInputPaused(viewport: Element) {
+  return pausedInputs.has(viewport);
+}
+
+export function pausePaneInput(viewport: Element) {
+  const token = {};
+  pausedInputs.set(viewport, token);
+  paneInputSuspensions.get(viewport)?.();
+  return () => {
+    if (pausedInputs.get(viewport) === token) pausedInputs.delete(viewport);
+  };
+}
+
+/** 请某个窗格（按布局里的窗格 id）在挂上或已挂着时拿到焦点。后一次请求覆盖前一次。 */
+export function requestPaneFocus(
+  pane: Omit<PaneFocusRequest, "input" | "navigation">,
+  input = false,
+  navigation?: PaneFocusRequest["navigation"],
+): void {
+  focusRequest?.navigation?.resumeSource?.();
+  focusRequest = { ...pane, input, ...(navigation && { navigation }) };
   notify();
 }
 
@@ -42,14 +76,18 @@ export function usePaneFocusRequest(reference: TerminalReference, pane: PanePosi
   });
 }
 
-function clearPaneFocus() {
+/** 窗格拿到焦点后撤掉请求，之后重新挂载不再抢焦点。 */
+export function settlePaneFocus(request: PaneFocusRequest): void {
+  if (focusRequest !== request) return;
   focusRequest = undefined;
+  request.navigation?.resumeSource?.();
   notify();
 }
 
-/** 窗格拿到焦点后撤掉请求，之后重新挂载不再抢焦点。 */
-export function settlePaneFocus(request: PaneFocusRequest): void {
-  if (focusRequest === request) clearPaneFocus();
+/** 用户已去往其他窗格或标签时，作废仍在等待的导航焦点请求。 */
+export function cancelPaneNavigation(focused?: string) {
+  const request = focusRequest;
+  if (request?.navigation && request.paneId !== focused) settlePaneFocus(request);
 }
 
 /** 能在右侧打开已有终端的地方：主区那个 core 的焦点窗格。 */

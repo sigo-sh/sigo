@@ -6,6 +6,11 @@ import {
   screenGreetingSchema,
   type RemoteHostRequest,
 } from "@sigo/terminal-host/client";
+import {
+  TERMINAL_HOST_PROTOCOL,
+  terminalHostGreetingSchema,
+  terminalHostRequestSchema,
+} from "@sigo/terminal-host/contract";
 
 // 远程 Host 通道在 Worker 里的那一半（SIGO-189）：连上 Companion 的 `/api/terminal/screen`（中继隧道或本机回环），
 // 解压下行流、按记录还原端口消息交给页面；页面的端口请求攒成批经上行送回（中继上是同一条隧道里的后续请求）。
@@ -46,6 +51,7 @@ function toBase64(bytes: Uint8Array) {
 
 /** 上行请求体上限（与 Companion 工作台、中继后续请求的 4 KiB 一致，留出余量）。 */
 const MAX_UPDATE_BYTES = 4000;
+const updateEncoder = new TextEncoder();
 
 export class ScreenLink {
   readonly #options: ScreenLinkOptions;
@@ -54,10 +60,10 @@ export class ScreenLink {
   #received = 0;
   #queue: RemoteHostRequest[] = [];
   #flushing = false;
-  #sending = false;
   #closed = false;
   #opened = false;
   readonly #attempts = new Map<string, number>();
+  #screenGreetingAccepted = false;
 
   constructor(channel: string, options: ScreenLinkOptions) {
     this.#channel = channel;
@@ -70,19 +76,14 @@ export class ScreenLink {
     try {
       connection = await connect();
     } catch {
-      this.#options.post({ sigo: "screen-failed", status: 0 } satisfies ScreenLinkEvent);
-      return;
-    }
-    if (connection.status !== 200) {
-      connection.close();
-      this.#options.post({
-        sigo: "screen-failed",
-        status: connection.status,
-      } satisfies ScreenLinkEvent);
+      this.#fail(0);
       return;
     }
     this.#connection = connection;
-    if (!this.#options.versioned) this.#open(connection);
+    if (connection.status !== 200) {
+      this.#fail(connection.status);
+      return;
+    }
     try {
       await this.#pump(connection);
       this.close("下行流结束");
@@ -92,35 +93,22 @@ export class ScreenLink {
     }
   }
 
-  #open(connection: ScreenConnection) {
-    this.#opened = true;
-    this.#options.post({
-      sigo: "screen-opened",
-      ...(connection.session !== undefined && { session: connection.session }),
-    } satisfies ScreenLinkEvent);
-    this.#flush();
-  }
-
   /** 页面的一条端口请求。 */
   request(message: unknown): void {
     if (this.#closed || typeof message !== "object" || !message || !("kind" in message)) return;
     const id = "id" in message && typeof message.id === "string" ? message.id : "";
     const requestId = this.#attempts.get(id);
-    if (
-      message.kind === "input" &&
-      "id" in message &&
-      typeof message.id === "string" &&
-      "seq" in message &&
-      typeof message.seq === "number" &&
-      "data" in message &&
-      message.data instanceof ArrayBuffer
-    ) {
+    if (message.kind === "input" || message.kind === "guarded-paste") {
+      const parsed = terminalHostRequestSchema.safeParse(message);
+      if (!parsed.success || (parsed.data.kind !== "input" && parsed.data.kind !== "guarded-paste"))
+        return;
+      const { data, ...request } = parsed.data;
       if (this.#options.versioned && requestId === undefined) {
-        this.#options.post({ kind: "unsent", id, seq: message.seq });
+        this.#options.post({ kind: "unsent", id: request.id, seq: request.seq });
         return;
       }
       // 输入经 JSON 上行：base64，按段拆开，同一序号的前几段标 more（Companion 拼齐再写）。
-      const bytes = new Uint8Array(message.data);
+      const bytes = new Uint8Array(data);
       for (
         let offset = 0;
         offset < bytes.length || offset === 0;
@@ -128,9 +116,7 @@ export class ScreenLink {
       ) {
         const end = offset + MAX_REMOTE_INPUT_CHUNK;
         this.#queue.push({
-          kind: "input",
-          id: message.id,
-          seq: message.seq,
+          ...request,
           data: toBase64(bytes.subarray(offset, end)),
           ...(requestId !== undefined && { requestId, part: offset / MAX_REMOTE_INPUT_CHUNK }),
           ...(end < bytes.length && { more: true }),
@@ -176,6 +162,20 @@ export class ScreenLink {
           break;
       }
     }
+    if (
+      request.kind === "search" &&
+      updateEncoder.encode(this.#encodeUpdate([request])).length > MAX_UPDATE_BYTES
+    ) {
+      this.#rejectSearch(request);
+      return;
+    }
+    if (request.kind === "search" || request.kind === "unsubscribe") {
+      this.#queue = this.#queue.filter((pending) => {
+        if (pending.kind !== "search" || pending.id !== request.id) return true;
+        if (request.kind === "search") this.#rejectSearch(pending);
+        return false;
+      });
+    }
     this.#queue.push(
       request.kind === "ready"
         ? { kind: "ready", id: request.id, received: this.#received }
@@ -197,6 +197,44 @@ export class ScreenLink {
       sigo: "screen-closed",
       ...(reason !== undefined && { reason }),
     } satisfies ScreenLinkEvent);
+  }
+
+  #fail(status: number): void {
+    if (this.#closed) return;
+    this.#closed = true;
+    if (this.#options.versioned) {
+      for (const request of this.#queue) this.#discard(request);
+    }
+    this.#queue = [];
+    this.#attempts.clear();
+    this.#connection?.close();
+    this.#options.post({ sigo: "screen-failed", status } satisfies ScreenLinkEvent);
+  }
+
+  #acceptGreeting(message: unknown, session: ScreenConnection["session"]): boolean {
+    const greeting = terminalHostGreetingSchema.safeParse(message);
+    if (!greeting.success) {
+      const incompatible =
+        typeof message === "object" &&
+        message !== null &&
+        "kind" in message &&
+        message.kind === "hello" &&
+        "protocol" in message &&
+        message.protocol !== TERMINAL_HOST_PROTOCOL;
+      this.#fail(incompatible ? 426 : 502);
+      return false;
+    }
+    if (greeting.data.kind === "unavailable") {
+      this.#fail(503);
+      return false;
+    }
+    this.#opened = true;
+    this.#options.post({
+      sigo: "screen-opened",
+      ...(session !== undefined && { session }),
+    } satisfies ScreenLinkEvent);
+    this.#flush();
+    return true;
   }
 
   async #pump(connection: ScreenConnection) {
@@ -223,14 +261,19 @@ export class ScreenLink {
       if (done || this.#closed) break;
       for (const message of records.push(value)) {
         if (!this.#opened) {
-          if (!screenGreetingSchema.safeParse(message).success) {
-            this.#options.post({ sigo: "screen-failed", status: 426 } satisfies ScreenLinkEvent);
-            this.close();
-            // 解压流可能还在等待对端结束，关闭通道后不阻塞 Worker。
+          if (this.#options.versioned && !this.#screenGreetingAccepted) {
+            if (!screenGreetingSchema.safeParse(message).success) {
+              this.#fail(426);
+              void reader.cancel().catch(() => undefined);
+              return;
+            }
+            this.#screenGreetingAccepted = true;
+            continue;
+          }
+          if (!this.#acceptGreeting(message, connection.session)) {
             void reader.cancel().catch(() => undefined);
             return;
           }
-          this.#open(connection);
           continue;
         }
         const frame =
@@ -242,8 +285,15 @@ export class ScreenLink {
   }
 
   #discard(request: RemoteHostRequest) {
-    if (request.kind !== "input" && request.kind !== "key" && request.kind !== "mouse") return;
-    if (request.kind === "input" && request.part !== 0) return;
+    if (
+      request.kind !== "input" &&
+      request.kind !== "guarded-paste" &&
+      request.kind !== "key" &&
+      request.kind !== "mouse"
+    )
+      return;
+    if ((request.kind === "input" || request.kind === "guarded-paste") && request.part !== 0)
+      return;
     this.#options.post({
       kind: "unsent",
       id: request.id,
@@ -255,40 +305,53 @@ export class ScreenLink {
   #discardAttempt(id: string, requestId: number) {
     this.#queue = this.#queue.filter((request) => {
       if (request.id !== id || request.requestId !== requestId) return true;
+      // 按下可能已发送。让原租约收到松键，再处理后续暂停、放开或切代次。
+      if (request.kind === "key" && request.event.action === "release") return true;
       this.#discard(request);
       return false;
     });
   }
 
-  /** 同一轮的请求合成一次上行；发送失败时，仍留在队列里的首段可以确定未提交。 */
+  #rejectSearch({ id, seq }: Extract<RemoteHostRequest, { kind: "search" }>): void {
+    this.#options.post({ kind: "matches", id, seq, status: "error", total: 0, matches: [] });
+  }
+
+  #encodeUpdate(messages: readonly RemoteHostRequest[]): string {
+    return JSON.stringify({ channel: this.#channel, messages });
+  }
+
+  /** 按序串行上行。上一批仍在传输时，后续请求留在可合并的队列。 */
   #flush() {
-    if (this.#flushing || this.#sending || !this.#connection || !this.#opened) return;
+    const connection = this.#connection;
+    if (this.#flushing || !connection || !this.#opened || this.#closed) return;
     this.#flushing = true;
-    queueMicrotask(() => {
-      this.#flushing = false;
-      const connection = this.#connection;
-      if (!connection || this.#closed || !this.#queue.length) return;
-      const messages: RemoteHostRequest[] = [];
-      let body = "";
-      while (this.#queue.length && messages.length < MAX_REMOTE_REQUESTS) {
-        const next = this.#queue[0];
-        if (!next) break;
-        const candidate = JSON.stringify({ channel: this.#channel, messages: [...messages, next] });
-        if (messages.length && new TextEncoder().encode(candidate).length > MAX_UPDATE_BYTES) break;
-        messages.push(next);
-        body = candidate;
-        this.#queue.shift();
+    queueMicrotask(() => void this.#sendQueued(connection));
+  }
+
+  async #sendQueued(connection: ScreenConnection) {
+    try {
+      while (!this.#closed && this.#queue.length) {
+        await connection.send(this.#nextUpdate());
       }
-      this.#sending = true;
-      void connection.send(body).then(
-        () => {
-          this.#sending = false;
-          this.#flush();
-        },
-        (error: unknown) => {
-          this.close(`上行失败：${error instanceof Error ? error.message : String(error)}`);
-        },
-      );
-    });
+    } catch (error) {
+      this.close(`上行失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      this.#flushing = false;
+    }
+  }
+
+  #nextUpdate(): string {
+    const messages: RemoteHostRequest[] = [];
+    let body = "";
+    while (messages.length < MAX_REMOTE_REQUESTS) {
+      const next = this.#queue[0];
+      if (!next) break;
+      const candidate = this.#encodeUpdate([...messages, next]);
+      if (messages.length && updateEncoder.encode(candidate).length > MAX_UPDATE_BYTES) break;
+      messages.push(next);
+      body = candidate;
+      this.#queue.shift();
+    }
+    return body;
   }
 }

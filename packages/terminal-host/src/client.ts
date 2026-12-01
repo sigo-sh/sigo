@@ -1,4 +1,6 @@
 import {
+  MAX_TERMINAL_SEARCH_QUERY,
+  TERMINAL_RESUME_ID_MAX,
   terminalHostGreetingSchema,
   terminalHostMessageSchema,
   type TerminalHostGreeting,
@@ -9,13 +11,16 @@ import {
   type TerminalKeyEvent,
   type TerminalMouseEvent,
   type TerminalSelectEvent,
+  type TerminalSearchOptions,
 } from "./contract.ts";
 import {
+  ALTERNATE_SCREEN_BIT,
   decodeHostFrame,
   ScreenFrameError,
   type ExtraFrame,
   type HistoryFrame,
   type HostFrame,
+  type ScreenCell,
   type ScreenFrame,
 } from "./frame.ts";
 
@@ -25,6 +30,9 @@ export {
   type TerminalKeyEvent,
   type TerminalMouseEvent,
   type TerminalSelectEvent,
+  type TerminalSearchOptions,
+  type TerminalSearchPage,
+  type TerminalSearchRange,
 } from "./contract.ts";
 export type { ExtraFrame, ImagePlacement } from "./frame.ts";
 export {
@@ -93,8 +101,11 @@ export interface TerminalSubscriptionHandlers {
   /**
    * 一份已解码的差分帧（尺寸帧、整屏快照或增量），按 Host 发出的顺序；`bytes` 是帧的线上字节数，
    * `buffer` 是原始帧字节（回调之后不再使用，接收方可以转移它，例如交给渲染 Worker，SIGO-182）。
+   * `searchChanged` 表示本帧改变可搜索内容或坐标。
    */
-  frame(frame: ScreenFrame, bytes: number, buffer: ArrayBuffer): void;
+  frame(frame: ScreenFrame, bytes: number, buffer: ArrayBuffer, searchChanged: boolean): void;
+  /** 恢复后只用匹配世代的快照确认活动屏模式；null 表示本订阅已耗尽世代号。 */
+  modeSnapshotExpected?(resumeId: number | null): void;
   /**
    * 一份历史帧（SIGO-181）。给了这个回调才向 Host 要历史帧；与屏幕帧按 Host 发出的顺序交错到达。
    */
@@ -114,6 +125,8 @@ export interface TerminalSubscriptionHandlers {
   unsent?(seq: number, requestId?: number): void;
   unknown?(seq: number, requestId?: number): void;
   screenTake?(requestId: number, result: ScreenTakeResult): void;
+  /** 当前订阅开始提供只读搜索扩展。 */
+  searchReady?(): void;
 }
 
 /** 接管通道的状态（见 `terminalControlStateSchema`）。 */
@@ -144,8 +157,11 @@ export type TerminalSubscription = (() => void) & {
     grid: { readonly cols: number; readonly rows: number },
     screen?: ScreenControlVersion,
   ): number | undefined;
-  /** 写一段输入，返回它的序号（结果经 `written` / `unsent` 按序号异步报回）。粘贴、输入法提交走这里。 */
+  /** 写一段普通输入，结果经 `written` / `unsent` 按序号异步报回。 */
   input(data: Uint8Array): number;
+  /** 只有当前订阅明确支持且已发接管时才投递粘贴，返回输入序号。 */
+  guardedPaste?(data: Uint8Array, bracketed: boolean): number | undefined;
+  legacyEditingSupported?(): boolean;
   /**
    * 写一次语义化按键（SIGO-186），由 Host 按终端此刻的模式编码；与 `input` 共用序号，结果同样按序号报回
    * （不产生输出的按键也报 `written`）。
@@ -165,7 +181,13 @@ export type TerminalSubscription = (() => void) & {
    */
   select(event: TerminalSelectEvent): Promise<TerminalSelectResult | null>;
   /** 回看搜索（SIGO-192）：空串结束搜索。订阅已结束时兑现为 null。 */
-  search(query: string): Promise<TerminalSearchResult | null>;
+  search(
+    query: string,
+    options?: TerminalSearchOptions,
+    signal?: AbortSignal,
+  ): Promise<TerminalSearchResult | null>;
+  /** 仅在当前订阅通告搜索扩展后开启搜索界面。 */
+  searchAvailable?(): boolean;
   /** 本窗格格子的设备像素（SIGO-193）：kitty 图片按它换算，接管时 Host 经 FACTS 告诉 core。 */
   cell(width: number, height: number): void;
 };
@@ -180,7 +202,19 @@ export type TerminalSelectResult = Omit<
 export type TerminalSearchResult = Omit<
   Extract<TerminalHostMessage, { kind: "matches" }>,
   "kind" | "id" | "seq"
->;
+> & {
+  /** 分页回执必须在这条订阅的同一画面仍有效时才使用。 */
+  readonly isCurrent?: () => boolean;
+};
+
+type SearchDisplay = Extract<TerminalHostMessage, { kind: "search-display" }>;
+const STALE_SEARCH: TerminalSearchResult = { status: "stale", total: 0, matches: [] };
+
+function copyInput(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
 
 /**
  * 在 Host 端口上订阅一个终端（observe）。同一条端口可以同时有多个订阅，各自以随机 id 区分。
@@ -194,19 +228,91 @@ export function subscribeTerminal(
 ): TerminalSubscription {
   const id = crypto.randomUUID();
   let open = true;
+  let paused = false;
+  let resumeId = 0;
   let ticking = false;
   let seq = 0;
   let requestId = 0;
+  let nextTakeId = 0;
+  let takeId: number | undefined;
+  let guardedPasteReady = false;
+  let legacyEditReady = false;
+  let searchReady = false;
+  let searchPaging = false;
+  let appliedFrames = 0;
+  let alternateScreen = false;
+  let screenCols = 0;
+  let screenHeight = 0;
+  const screenRows: (readonly ScreenCell[])[] = [];
+  let displayRevision: number | undefined;
+  let displayChanged = false;
+  let displayWaiting: SearchDisplay | undefined;
+  let displayResumeId: number | null = 0;
+  const updateSearchScreen = (frame: ScreenFrame) => {
+    const nextAlternate =
+      frame.kind === "size" ? alternateScreen : (frame.modes & ALTERNATE_SCREEN_BIT) !== 0;
+    let changed =
+      frame.kind !== "delta" ||
+      frame.cols !== screenCols ||
+      frame.rows !== screenHeight ||
+      alternateScreen !== nextAlternate;
+    if (changed) screenRows.length = 0;
+    screenCols = frame.cols;
+    screenHeight = frame.rows;
+    alternateScreen = nextAlternate;
+    if (frame.kind === "size") return true;
+    for (const line of frame.lines) {
+      const previous = screenRows[line.y];
+      changed ||=
+        !previous ||
+        line.cells.some((cell, col) => {
+          const old = previous[col];
+          return !old || old.width !== cell.width || old.text !== cell.text;
+        });
+      screenRows[line.y] = line.cells;
+    }
+    return changed;
+  };
   /** 选区与搜索的请求序号与等结果的回调（SIGO-192）；订阅结束时全部以 null 兑现。 */
   let query = 0;
   // 两类只读查询分开收结果：回调按消息类型收窄，不用把联合类型断言成调用方要的那一种。
   const selections = new Map<number, (result: TerminalSelectResult | null) => void>();
   const matches = new Map<number, (result: TerminalSearchResult | null) => void>();
+  const waitingForDisplay = new Map<number, TerminalSearchResult>();
   const settleQueries = () => {
     for (const resolve of selections.values()) resolve(null);
     for (const resolve of matches.values()) resolve(null);
     selections.clear();
     matches.clear();
+    waitingForDisplay.clear();
+  };
+  const deliverSearch = (seq: number, result: TerminalSearchResult) => {
+    const finish = matches.get(seq);
+    if (!finish) return;
+    const revision = result.display;
+    if (revision === undefined) return finish(result);
+    if (
+      paused ||
+      (displayRevision !== undefined &&
+        (revision < displayRevision || (revision === displayRevision && displayChanged)))
+    )
+      return finish(STALE_SEARCH);
+    if (revision === displayRevision) {
+      const isCurrent = () =>
+        open && searchPaging && !paused && !displayChanged && revision === displayRevision;
+      return finish({ ...result, isCurrent });
+    }
+    waitingForDisplay.set(seq, result);
+  };
+  const applyDisplay = () => {
+    const marker = displayWaiting;
+    if (!marker || marker.frames > appliedFrames) return;
+    displayWaiting = undefined;
+    if (marker.frames !== appliedFrames || marker.resumeId !== displayResumeId || paused) return;
+    if (displayRevision !== undefined && marker.revision <= displayRevision) return;
+    displayRevision = marker.revision;
+    displayChanged = false;
+    for (const [seq, result] of waitingForDisplay) deliverSearch(seq, result);
   };
   const request = (message: TerminalHostRequest) => port.postMessage(message);
   const finish = (reason: TerminalSubscriptionEnd) => {
@@ -230,9 +336,28 @@ export function subscribeTerminal(
     if (!open || !message.success || message.data.id !== id) return;
     const { data } = message;
     switch (data.kind) {
+      case "guarded-paste-ready":
+        guardedPasteReady = true;
+        return;
+      case "legacy-edit-ready":
+        legacyEditReady = true;
+        return;
+      case "search-ready":
+        searchReady = true;
+        searchPaging = data.paging === true && !!handlers.history;
+        return handlers.searchReady?.();
+      case "search-display":
+        if (searchPaging && data.resumeId === displayResumeId && !paused) {
+          displayWaiting = data;
+          applyDisplay();
+        }
+        return;
       case "end":
         return finish(data.reason);
       case "control":
+        // 收、发是独立队列。先前通道的回执可能晚于下一次 take 被本端送出。
+        if (data.takeId !== takeId) return;
+        if (data.state !== "active") takeId = undefined;
         return handlers.control?.(data.state);
       case "written":
         return data.requestId === undefined
@@ -254,9 +379,7 @@ export function subscribeTerminal(
       }
       case "matches": {
         const { kind: _kind, id: _id, seq: answered, ...result } = data;
-        const resolve = matches.get(answered);
-        matches.delete(answered);
-        return resolve?.(result);
+        return deliverSearch(answered, result);
       }
       case "frame":
         break;
@@ -272,10 +395,18 @@ export function subscribeTerminal(
     }
     scheduleReady();
     const bytes = data.frame.byteLength;
-    if (frame.kind === "history") handlers.history?.(frame, bytes);
-    else if (frame.kind === "placements" || frame.kind === "image" || frame.kind === "clipboard")
+    if (frame.kind === "history") {
+      if (!frame.page) displayChanged = true;
+      handlers.history?.(frame, bytes);
+    } else if (frame.kind === "placements" || frame.kind === "image" || frame.kind === "clipboard")
       handlers.extra?.(frame, bytes);
-    else handlers.frame(frame, bytes, data.frame);
+    else {
+      const searchChanged = updateSearchScreen(frame);
+      displayChanged ||= searchChanged;
+      handlers.frame(frame, bytes, data.frame, searchChanged);
+    }
+    appliedFrames++;
+    applyDisplay();
   };
   port.addEventListener("message", listener);
   port.start();
@@ -284,7 +415,7 @@ export function subscribeTerminal(
     id,
     ...terminal,
     ...(schedule && { paced: true }),
-    ...(handlers.history && { history: true }),
+    ...(handlers.history && { history: true, searchPaging: true }),
     ...(handlers.extra && { extras: true }),
   });
   const stop = () => {
@@ -319,8 +450,22 @@ export function subscribeTerminal(
     return current;
   };
   return Object.assign(stop, {
-    pause: () => control({ kind: "pause", id }),
-    resume: () => control({ kind: "resume", id }),
+    pause() {
+      if (!open || paused) return;
+      paused = true;
+      for (const [seq, result] of waitingForDisplay) deliverSearch(seq, result);
+      control({ kind: "pause", id });
+    },
+    resume() {
+      if (!open || !paused) return;
+      paused = false;
+      const next = resumeId === TERMINAL_RESUME_ID_MAX ? null : ++resumeId;
+      displayResumeId = next;
+      displayWaiting = undefined;
+      displayChanged = true;
+      handlers.modeSnapshotExpected?.(next);
+      control({ kind: "resume", id, ...(next !== null && { resumeId: next }) });
+    },
     requestHistory: (first: number, count: number) =>
       control({ kind: "history", id, first, count }),
     take: (
@@ -328,35 +473,103 @@ export function subscribeTerminal(
       screen?: ScreenControlVersion,
     ) => {
       if (!open) return undefined;
+      if (takeId === undefined) {
+        takeId = nextTakeId;
+        nextTakeId = (nextTakeId + 1) >>> 0;
+      }
       if (screen) requestId++;
-      port.postMessage({ kind: "take", id, cols, rows, ...(screen && { screen, requestId }) });
+      const request = { kind: "take", id, cols, rows, takeId } as const;
+      port.postMessage(screen ? { ...request, screen, requestId } : request);
       return screen ? requestId : undefined;
     },
     input: (bytes: Uint8Array) =>
-      sequenced((current) => {
-        // 拷成恰好大小的 ArrayBuffer：调用方的视图可能是更大缓冲的一段。
-        const buffer = new ArrayBuffer(bytes.byteLength);
-        new Uint8Array(buffer).set(bytes);
-        return { kind: "input", id, seq: current, data: buffer };
-      }),
-    key: (event: TerminalKeyEvent) =>
-      sequenced((current) => ({ kind: "key", id, seq: current, event })),
+      sequenced((current) => ({ kind: "input", id, seq: current, data: copyInput(bytes) })),
+    guardedPaste(bytes: Uint8Array, bracketed: boolean) {
+      const currentTakeId = takeId;
+      if (!open || !guardedPasteReady || currentTakeId === undefined) return;
+      return sequenced((seq) => ({
+        kind: "guarded-paste",
+        id,
+        seq,
+        takeId: currentTakeId,
+        bracketed,
+        data: copyInput(bytes),
+      }));
+    },
+    legacyEditingSupported: () => open && legacyEditReady,
+    key(event: TerminalKeyEvent) {
+      if (!legacyEditReady && event.legacyEdit !== undefined) {
+        const { legacyEdit: _legacyEdit, ...raw } = event;
+        return sequenced((seq) => ({ kind: "key", id, seq, event: raw }));
+      }
+      return sequenced((seq) => ({ kind: "key", id, seq, event }));
+    },
     mouse: (event: TerminalMouseEvent) =>
       sequenced((current) => ({ kind: "mouse", id, seq: current, event })),
     resize: ({ cols, rows }: { readonly cols: number; readonly rows: number }) =>
       control({ kind: "resize", id, cols, rows }),
     focus: (focused: boolean) => control({ kind: "focus", id, focused }),
-    release: () => control({ kind: "release", id }),
+    release: () => {
+      takeId = undefined;
+      control({ kind: "release", id });
+    },
     select: (event: TerminalSelectEvent) =>
       ask<TerminalSelectResult>(
         (current) => ({ kind: "select", id, seq: current, event }),
         (current, resolve) => selections.set(current, resolve),
       ),
-    search: (text: string) =>
-      ask<TerminalSearchResult>(
-        (current) => ({ kind: "search", id, seq: current, query: text }),
-        (current, resolve) => matches.set(current, resolve),
-      ),
+    searchAvailable: () => open && searchReady,
+    search(text: string, options?: TerminalSearchOptions, signal?: AbortSignal) {
+      if (!open || signal?.aborted || text.length > MAX_TERMINAL_SEARCH_QUERY)
+        return Promise.resolve(null);
+      if (!searchReady)
+        return Promise.resolve({ status: "unavailable" as const, total: 0, matches: [] });
+      const page = searchPaging && text ? (options?.page ?? { index: 0 }) : undefined;
+      if (options?.page && !page)
+        return Promise.resolve({ status: "unavailable" as const, total: 0, matches: [] });
+      const current = query;
+      query = (query + 1) >>> 0;
+      return new Promise<TerminalSearchResult | null>((resolve) => {
+        const abort = () => finishSearch(null);
+        const timer = setTimeout(abort, 5_000);
+        const finishSearch = (result: TerminalSearchResult | null) => {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", abort);
+          matches.delete(current);
+          waitingForDisplay.delete(current);
+          const continuation = page?.snapshot !== undefined;
+          if (
+            result &&
+            !result.status &&
+            ((continuation && result.snapshot !== page.snapshot) ||
+              (result.snapshot !== undefined &&
+                (!page ||
+                  !result.range ||
+                  result.range.start > page.index ||
+                  (result.total > 0 && page.index >= result.range.end))) ||
+              (!result.snapshot && (result.range?.start ?? 0) !== 0))
+          ) {
+            resolve(null);
+            return;
+          }
+          resolve(result);
+        };
+        signal?.addEventListener("abort", abort, { once: true });
+        matches.set(current, finishSearch);
+        try {
+          request({
+            kind: "search",
+            id,
+            seq: current,
+            query: text,
+            ...(options?.caseSensitive !== undefined && { caseSensitive: options.caseSensitive }),
+            ...(page && { page }),
+          });
+        } catch {
+          finishSearch(null);
+        }
+      });
+    },
     cell: (width: number, height: number) => {
       const [w, h] = [Math.round(width), Math.round(height)];
       if (w >= 1 && h >= 1 && w <= 1024 && h <= 1024)

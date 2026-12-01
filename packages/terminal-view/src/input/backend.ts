@@ -20,7 +20,7 @@ export interface Preedit {
 export interface InputSink {
   /** 非组合状态下的按键。组合中的按键不进这里。 */
   key(event: KeyboardEvent): boolean;
-  /** 非组合状态下的松开（SIGO-186，语义化输入报 kitty 事件类型用）。 */
+  /** 已转发按下的松开也可能在组字中送达（kitty 事件类型用）。 */
   keyUp?(event: KeyboardEvent): void;
   /** 剪贴板文本（已取 text/plain）。 */
   paste(text: string): void;
@@ -41,6 +41,8 @@ export interface InputBackend {
   blur(): void;
   cancelComposition?(): void;
   hasFocus(): boolean;
+  /** 由组合事件维护的输入法状态，不依赖键盘事件上可缺失的标志。 */
+  isComposing(): boolean;
   /** 光标格移动、写入、滚动、改尺寸或字号后调用，后端据此摆放自己（候选框锚点）。 */
   placeCaret(rect: CaretRect): void;
   /** 终端字体变化时调用；输入框字号与终端一致，系统候选框按同样的行高排布。 */

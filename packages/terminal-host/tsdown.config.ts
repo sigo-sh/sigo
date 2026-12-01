@@ -12,6 +12,8 @@ const config: UserConfig = {
   deps: { neverBundle: true },
   fixedExtension: false,
   clean: true,
+  // 桌面打包只保留 workspace 产物，运行时须能校验实际加载的 addon。
+  copy: ["ghostty.json"],
 };
 
 export default config;

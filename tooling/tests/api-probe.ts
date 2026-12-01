@@ -29,6 +29,7 @@ interface ApiProbe {
   requests: ApiRequestRecord[];
   hold(path: string, match?: string): void;
   lose(path: string, match?: string): void;
+  holdReply(path: string, match?: string): void;
   held(): number;
   release(): void;
   holdRelayResponse(gate: RelayResponseGate): void;
@@ -57,8 +58,11 @@ function probe({
 }) {
   type RelayRequest = { request: ApiRequestRecord; body: string; emptyStatus?: number };
   const requests: ApiRequestRecord[] = [];
-  const rules: { path: string; match?: string | undefined; action: "hold" | "lose" }[] =
-    config.initialHold ? [{ ...config.initialHold, action: "hold" }] : [];
+  const rules: {
+    path: string;
+    match?: string | undefined;
+    action: "hold" | "hold-reply" | "lose";
+  }[] = config.initialHold ? [{ ...config.initialHold, action: "hold" }] : [];
   const pending = new Map<string, RelayRequest>();
   const held: (() => void)[] = [];
   const responseGates: RelayResponseGate[] = [];
@@ -170,13 +174,19 @@ function probe({
   window.fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    if (url.origin !== location.origin || !url.pathname.startsWith("/api/"))
+    const here = new URL(location.href);
+    if (
+      url.protocol !== here.protocol ||
+      url.host !== here.host ||
+      !url.pathname.startsWith("/api/")
+    )
       return nativeFetch(request);
     const body = request.body ? await request.clone().text() : "";
     requests.push({ path: url.pathname, body: parseRequestBody(body) });
     const action = takeAction(url.pathname, body);
     if (action === "hold") await new Promise<void>((resolve) => held.push(resolve));
     const response = await nativeFetch(request);
+    if (action === "hold-reply") await new Promise<void>((resolve) => held.push(resolve));
     if (action !== "lose") return response;
     // 环境已处理请求：丢掉回复，页面不知道请求是否送达。
     await response.body?.cancel();
@@ -242,6 +252,7 @@ function probe({
     requests,
     hold: (path, match) => rules.push({ path, match, action: "hold" }),
     lose: (path, match) => rules.push({ path, match, action: "lose" }),
+    holdReply: (path, match) => rules.push({ path, match, action: "hold-reply" }),
     held: () => held.length,
     release() {
       for (const send of held.splice(0)) send();
@@ -270,6 +281,12 @@ export async function installApiProbe(page: Page, options: ApiProbeOptions = {})
     /** 下一条该路径（且请求体含 match）的请求送达环境后丢掉回复。 */
     lose: (path: string, match?: string) =>
       page.evaluate(([value, text]) => window.apiProbe?.lose(value, text), [path, match] as const),
+    /** 本机工作台：请求已完成，暂扣回执让编辑仍处于等待状态。 */
+    holdReply: (path: string, match?: string) =>
+      page.evaluate(([value, text]) => window.apiProbe?.holdReply(value, text), [
+        path,
+        match,
+      ] as const),
     held: () => page.evaluate(() => window.apiProbe?.held() ?? 0),
     release: () => page.evaluate(() => window.apiProbe?.release()),
     /** 暂缓一个匹配的中继响应帧。提供 data 时匹配数据帧，否则匹配响应头。 */
@@ -290,6 +307,15 @@ export function pageAccessSession(page: Page) {
 
 /** 第二条独立查看流取得同一终端的控制权，用于验证前台失权。 */
 export async function takeControlFromOtherViewer(page: Page, address: string) {
+  return (await claimOtherViewerControl(page, address, false)).status;
+}
+
+/** 在原同源 fetch 中消费控制回执，给会话范围验收使用。 */
+export function takeControlReceiptFromOtherViewer(page: Page, address: string) {
+  return claimOtherViewerControl(page, address, true);
+}
+
+async function claimOtherViewerControl(page: Page, address: string, readReceipt: boolean) {
   const body: unknown = await page.evaluate(async () => {
     const response = await fetch("/api/terminals", {
       method: "POST",
@@ -327,14 +353,18 @@ export async function takeControlFromOtherViewer(page: Page, address: string) {
   try {
     for await (const event of readTerminalEvents(chunks())) {
       if (event.kind !== "control") continue;
-      return await page.evaluate(async ({ streamId, generation }) => {
-        const result = await fetch("/api/terminal/control", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ streamId, generation, grid: { cols: 75, rows: 23 } }),
-        });
-        return result.status;
-      }, event);
+      return await page.evaluate(
+        async ({ streamId, generation, readReceipt }) => {
+          const result = await fetch("/api/terminal/control", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ streamId, generation, grid: { cols: 75, rows: 23 } }),
+          });
+          const receipt: unknown = readReceipt && result.ok ? await result.json() : undefined;
+          return { streamId, status: result.status, receipt };
+        },
+        { streamId: event.streamId, generation: event.generation, readReceipt },
+      );
     }
     throw new Error("独立查看流提前结束");
   } finally {

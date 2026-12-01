@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { captureScreen, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { calibratedExitKey } from "./terminal-keyboard-fixture.ts";
 
 // 终端读屏（SIGO-188）：画面在 canvas 里，读屏靠视图里视觉隐藏的「终端输出」列表与 aria-live 播报区。
 // 打本机工作台（隔离 core + 探针），验：可见行进可访问树、新输出进播报区、键盘导航（Enter 进输入、
@@ -69,12 +70,25 @@ test("终端读屏：可见行进可访问树，新输出进播报区，键盘�
     await expect.poll(screen).toContain("KEYS[61]");
     await expect(lines.getByRole("listitem").filter({ hasText: "KEYS[61]" })).toHaveCount(1);
     await expect(output.locator('[aria-live="polite"]')).toContainText("KEYS[61]");
+    const probe = core.probe;
+    const beforeExit = await probe();
 
-    // Shift+Esc 回到输出导航；读屏层不加 Tab 停靠点。
-    await page.keyboard.press("Shift+Escape");
+    // 使用当地校准过的组合回到输出导航；读屏层不加 Tab 停靠点。
+    await page.keyboard.press(calibratedExitKey);
     await expect(output).toBeFocused();
     await expect(lines.locator("[tabindex]")).toHaveCount(0);
     expect(await terminalViolations(page)).toEqual([]);
+
+    // 返回同一终端再输入，探针必须只多收到一个普通字符。
+    await output.press("Enter");
+    await page.keyboard.type("b");
+    await expect.poll(async () => (await probe()).keys).toBe("6162");
+    const afterReturn = await probe();
+    expect(afterReturn.pid).toBe(beforeExit.pid);
+    await test.info().attach("退出前与返回后的探针读数", {
+      body: JSON.stringify({ beforeExit, afterReturn }, null, 2),
+      contentType: "application/json",
+    });
   } finally {
     await local?.dispose();
     try {

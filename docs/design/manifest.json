@@ -105,6 +105,31 @@
           "what": "侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条",
           "why": "hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）",
           "ticket": "SIGO-200"
+        },
+        {
+          "what": "桌面展开与收起侧栏按钮提示当前侧栏组合（macOS ⌘B、Windows/Linux Ctrl+Shift+B），布局无法确认时显示原因。原生视图菜单按当前显隐状态命名，Web 侧栏按钮只显示动作名",
+          "why": "父票平台默认和布局语义，沿用 DeskShell 的侧栏按钮、位置与 token",
+          "ticket": "SIGO-230"
+        },
+        {
+          "what": "桌面终端菜单提供一步新建 Space 及其当前有效平台键；明确拒绝和结果未知时分别显示提示",
+          "why": "画板未覆盖原生菜单和一步创建失败状态，沿用现有动作及提示组件",
+          "ticket": "SIGO-235"
+        },
+        {
+          "what": "关闭窗格和标签保留运行、结束确认、无目标及失败反馈状态见 docs/design/SIGO-236-close-states.md",
+          "why": "现有画板未覆盖关闭与结束流程，参考状态 PNG 缺失",
+          "ticket": "SIGO-236"
+        },
+        {
+          "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
+          "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
+          "ticket": "SIGO-237"
+        },
+        {
+          "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
+          "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
+          "ticket": "SIGO-238"
         }
       ]
     },
@@ -153,6 +178,31 @@
           "what": "侧栏 Space 行标出所属 hc machine 目标名；目标断线时在电脑组下列出机器和连接状态，在线但还没有 Space 的机器有组内入口和新建按钮；主区显示连接中断条",
           "why": "hc machine 是经本机 core 接续的另一台机器，需要让用户分清目标断线和 Space 被删除、并在恢复后补读最新布局（SIGO-200）",
           "ticket": "SIGO-200"
+        },
+        {
+          "what": "桌面展开与收起侧栏按钮提示当前侧栏组合（macOS ⌘B、Windows/Linux Ctrl+Shift+B），布局无法确认时显示原因。原生视图菜单按当前显隐状态命名，Web 侧栏按钮只显示动作名",
+          "why": "父票平台默认和布局语义，沿用 DeskShell 的侧栏按钮、位置与 token",
+          "ticket": "SIGO-230"
+        },
+        {
+          "what": "一步新建 Space 遇到明确拒绝或结果未知时分别显示提示，结果未知时提示先检查侧栏",
+          "why": "画板未覆盖一步创建的失败与结果未知状态，沿用现有提示组件",
+          "ticket": "SIGO-235"
+        },
+        {
+          "what": "关闭窗格和标签保留运行、结束确认、无目标及失败反馈状态见 docs/design/SIGO-236-close-states.md",
+          "why": "现有画板未覆盖关闭与结束流程，参考状态 PNG 缺失",
+          "ticket": "SIGO-236"
+        },
+        {
+          "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
+          "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
+          "ticket": "SIGO-237"
+        },
+        {
+          "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
+          "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
+          "ticket": "SIGO-238"
         }
       ]
     },
@@ -205,6 +255,11 @@
       "status": "partial",
       "deviations": [
         {
+          "what": "终端窗格菜单的「字号」子菜单支持增大、减小和跟随外观，显示当前有效键位及别名；字号为 10 或 20 时禁用对应边界动作，单选区标出当前覆盖或外观默认。",
+          "why": "SIGO-240 沿用窗格卡片菜单与 10–20 字号范围。画板只展示菜单入口，未绘出子菜单与字号边界状态。",
+          "ticket": "SIGO-240"
+        },
+        {
           "what": "PaneCard 的 status、focused、title、meta 与画板同名；ptySize、note 放在 actions 插槽，notice 是节点（TakeoverBanner），footer 是节点（等你回复条 / 退出条 / 失联条三选一，exit 不单列），offline 是布尔值；status 多一个 done。对应关系见 apps/web/src/ui/pane-card.spec.md",
           "why": "这几块带计时、重试、重新运行等行为，归 workbench 功能层；组件库只管卡片外观",
           "ticket": "SIGO-140"
@@ -251,6 +306,11 @@
       "fixture": "gallery:pane-card",
       "status": "partial",
       "deviations": [
+        {
+          "what": "终端窗格菜单的「字号」子菜单支持增大、减小和跟随外观，显示当前有效键位及别名；字号为 10 或 20 时禁用对应边界动作，单选区标出当前覆盖或外观默认。",
+          "why": "SIGO-240 沿用窗格卡片菜单与 10–20 字号范围。画板只展示菜单入口，未绘出子菜单与字号边界状态。",
+          "ticket": "SIGO-240"
+        },
         {
           "what": "PaneCard 的 status、focused、title、meta 与画板同名；ptySize、note 放在 actions 插槽，notice 是节点（TakeoverBanner），footer 是节点（等你回复条 / 退出条 / 失联条三选一，exit 不单列），offline 是布尔值；status 多一个 done。对应关系见 apps/web/src/ui/pane-card.spec.md",
           "why": "这几块带计时、重试、重新运行等行为，归 workbench 功能层；组件库只管卡片外观",
@@ -369,9 +429,19 @@
       "status": "implemented",
       "deviations": [
         {
-          "what": "画板导航有「快捷键」「通知」两项占位，代码没有这两页",
-          "why": "两页还没有设计和实现，占位只在画板里",
+          "what": "画板导航有「通知」占位，代码没有该页",
+          "why": "该页还没有设计和实现，占位只在画板里",
           "ticket": "SIGO-143"
+        },
+        {
+          "what": "快捷键是实际可深链分区，含搜索、绑定及别名、作用域和禁用状态。导航提供回到命令面板的按钮",
+          "why": "既有导航状态只提供占位，浅深主题实测参考 SIGO-231 证据",
+          "ticket": "SIGO-231"
+        },
+        {
+          "what": "快捷键页在动作列表上方有「选中即复制」开关和本机设置保存失败提示。",
+          "why": "沿用 DeskAppearance 设置分组样式。既有导航画板未包含剪贴板设置状态。",
+          "ticket": "SIGO-233"
         }
       ]
     },
@@ -389,9 +459,19 @@
       "status": "implemented",
       "deviations": [
         {
-          "what": "画板导航有「快捷键」「通知」两项占位，代码没有这两页",
-          "why": "两页还没有设计和实现，占位只在画板里",
+          "what": "画板导航有「通知」占位，代码没有该页",
+          "why": "该页还没有设计和实现，占位只在画板里",
           "ticket": "SIGO-143"
+        },
+        {
+          "what": "快捷键是实际可深链分区，含搜索、绑定及别名、作用域和禁用状态。导航提供回到命令面板的按钮",
+          "why": "既有导航状态只提供占位，浅深主题实测参考 SIGO-231 证据",
+          "ticket": "SIGO-231"
+        },
+        {
+          "what": "快捷键页在动作列表上方有「选中即复制」开关和本机设置保存失败提示。",
+          "why": "沿用 DeskAppearance 设置分组样式。既有导航画板未包含剪贴板设置状态。",
+          "ticket": "SIGO-233"
         }
       ]
     },
@@ -761,9 +841,35 @@
       "target": {
         "component": "apps/web/src/features/workbench/command-palette.tsx#CommandPalette"
       },
-      "fixture": "e2e:tooling/tests/command-palette.spec.ts#桌面：侧栏搜索框和终端有焦点时的 ⌘K 打开命令面板 @desktop",
+      "fixture": "e2e:tooling/tests/command-palette.spec.ts#桌面：用平台组合键打开命令面板并将焦点还给终端 @desktop",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "桌面命令面板提示 ⇧⌘P 或 Ctrl+Shift+P，移除旧 ⌘K",
+          "why": "父票平台默认表调整了命令面板组合",
+          "ticket": "SIGO-230"
+        },
+        {
+          "what": "加入快捷键分区入口、动作条件与不可用原因、有效绑定及别名。侧栏收起时标签栏保留面板入口",
+          "why": "现有画板没有对应内容状态，浅深主题实测参考 SIGO-231 证据",
+          "ticket": "SIGO-231"
+        },
+        {
+          "what": "关闭窗格和标签保留运行、结束确认、无目标及失败反馈状态见 docs/design/SIGO-236-close-states.md",
+          "why": "现有画板未覆盖关闭与结束流程，参考状态 PNG 缺失",
+          "ticket": "SIGO-236"
+        },
+        {
+          "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
+          "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
+          "ticket": "SIGO-237"
+        },
+        {
+          "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
+          "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
+          "ticket": "SIGO-238"
+        }
+      ]
     },
     {
       "board": "DeskPalette",
@@ -772,9 +878,30 @@
       "target": {
         "component": "apps/web/src/features/workbench/command-palette.tsx#CommandPalette"
       },
-      "fixture": "e2e:tooling/tests/command-palette.spec.ts#浏览器：⌘K 命令面板搜终端、Space 并执行动作",
+      "fixture": "e2e:tooling/tests/command-palette.spec.ts#浏览器：从工具栏打开命令面板，搜索终端、Space 并执行动作",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "加入快捷键分区入口、动作条件与不可用原因、有效绑定及别名。侧栏收起时标签栏保留面板入口",
+          "why": "现有画板没有对应内容状态，浅深主题实测参考 SIGO-231 证据",
+          "ticket": "SIGO-231"
+        },
+        {
+          "what": "关闭窗格和标签保留运行、结束确认、无目标及失败反馈状态见 docs/design/SIGO-236-close-states.md",
+          "why": "现有画板未覆盖关闭与结束流程，参考状态 PNG 缺失",
+          "ticket": "SIGO-236"
+        },
+        {
+          "what": "标签、窗格、Inbox 导航提示及无目标状态见 docs/design/SIGO-237-navigation-states.md",
+          "why": "现有画板缺少导航动作、目标可用状态与对应参考 PNG",
+          "ticket": "SIGO-237"
+        },
+        {
+          "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
+          "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
+          "ticket": "SIGO-238"
+        }
+      ]
     },
     {
       "board": "DeskNewTerminal",
@@ -785,7 +912,13 @@
       },
       "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "新建标签或分屏时可从平台快捷键进入，创建失败时在弹窗显示原因并保留输入",
+          "why": "画板只描述默认状态，未画出快捷键入口和失败状态",
+          "ticket": "SIGO-235"
+        }
+      ]
     },
     {
       "board": "DeskNewTerminal",
@@ -796,7 +929,13 @@
       },
       "fixture": "e2e:tooling/tests/new-worktree.spec.ts#本机页面：新建终端时新建 worktree，终端开在新工作树里，侧栏不新增磁盘工作树行，钩子不执行；同名分支被拒",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "终端输入聚焦时可用右、下分屏快捷键进入，创建失败时在弹窗显示原因并保留输入",
+          "why": "画板只描述默认状态，未画出快捷键入口和失败状态",
+          "ticket": "SIGO-235"
+        }
+      ]
     },
     {
       "board": "DeskAppearance",
@@ -1527,7 +1666,28 @@
       },
       "fixture": "manual:verify-web",
       "status": "partial",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "普通屏可通过翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示；到边界、备用屏、增强键盘或模式未同步时，让功能键继续走原有输入路径。",
+          "why": "SIGO-240 沿用统一滚动区域、历史身份及 Host 模式。画板未呈现键盘触发和边界放行，各状态参考 PNG 缺失。",
+          "ticket": "SIGO-240"
+        },
+        {
+          "what": "终端模式尚未同步或程序启用增强键盘时，视口暂停本地历史回看，并在显示操作旁说明原因。",
+          "why": "回看取决于 Host 报告的活动屏模式；画板尚未包含这两个状态。",
+          "ticket": "SIGO-232"
+        },
+        {
+          "what": "终端反馈区显示显式复制或粘贴失败、模式待同步和粘贴结果未知。",
+          "why": "画板未包含剪贴板反馈状态。失败后保留用户的输入位置并给出可行操作。",
+          "ticket": "SIGO-233"
+        },
+        {
+          "what": "放大窗格和恢复拆分的状态见 docs/design/SIGO-238-layout-states.md",
+          "why": "现有全屏状态未覆盖保留工作台外壳的本地放大，参考 PNG 缺失",
+          "ticket": "SIGO-238"
+        }
+      ]
     },
     {
       "board": "TerminalViewport",
@@ -1540,6 +1700,320 @@
       },
       "fixture": "manual:verify-web",
       "status": "partial",
+      "deviations": [
+        {
+          "what": "普通屏可通过翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示；到边界、备用屏、增强键盘或模式未同步时，让功能键继续走原有输入路径。",
+          "why": "SIGO-240 沿用统一滚动区域、历史身份及 Host 模式。画板未呈现键盘触发和边界放行，各状态参考 PNG 缺失。",
+          "ticket": "SIGO-240"
+        },
+        {
+          "what": "终端模式尚未同步或程序启用增强键盘时，视口暂停本地历史回看，并在显示操作旁说明原因。",
+          "why": "回看取决于 Host 报告的活动屏模式；画板尚未包含这两个状态。",
+          "ticket": "SIGO-232"
+        },
+        {
+          "what": "终端反馈区显示显式复制或粘贴失败、模式待同步和粘贴结果未知。",
+          "why": "画板未包含剪贴板反馈状态。失败后保留用户的输入位置并给出可行操作。",
+          "ticket": "SIGO-233"
+        },
+        {
+          "what": "放大窗格和恢复拆分的状态见 docs/design/SIGO-238-layout-states.md",
+          "why": "现有全屏状态未覆盖保留工作台外壳的本地放大，参考 PNG 缺失",
+          "ticket": "SIGO-238"
+        }
+      ]
+    },
+    {
+      "board": "TerminalKeyboardAccess",
+      "state": {
+        "platform": "web",
+        "state": "uncalibrated|testing|notReceived|received|ready|input|output|menu"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-observer.tsx#TerminalObserver"
+      },
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "工具栏位于终端输出与进入说明之间，输入时额外提供「返回输出区」按钮。输出区保留既有「终端画面」名称，输入框和读屏输出列表各自命名。单个终端页沿用既有无窗格菜单结构。",
+          "why": "沿用窗格菜单和终端读屏结构，确保输出后按 Tab 可到菜单，并支持指针退出。",
+          "ticket": "SIGO-229"
+        },
+        {
+          "what": "试按收到组合后可立即「试按另一个组合」，界面显示当前候选；保存失败提示站点存储错误。",
+          "why": "宿主可能在事件送达时同时触发操作，允许原位重试并清空已收到状态。",
+          "ticket": "SIGO-229"
+        },
+        {
+          "what": "Web 输出区可用 Shift+Enter 聚焦窗格菜单。Safari 提示 Tab 导航范围取决于浏览器设置。",
+          "why": "画板按默认 Tab 次序描述工具栏。WebKit 默认导航可能跳过按钮，输出区提供显式入口并保留浏览器的自然 Tab 次序。",
+          "ticket": "SIGO-228"
+        }
+      ],
+      "fixture": "manual:verify-web"
+    },
+    {
+      "board": "TerminalKeyboardAccess",
+      "state": {
+        "platform": "desktop",
+        "state": "ready|input|output|menu"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-observer.tsx#TerminalObserver"
+      },
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "工具栏位于终端输出与进入说明之间，输入时额外提供「返回输出区」按钮。输出区保留既有「终端画面」名称，输入框和读屏输出列表各自命名。单个终端页沿用既有无窗格菜单结构。",
+          "why": "沿用窗格菜单和终端读屏结构，确保输出后按 Tab 可到菜单，并支持指针退出。",
+          "ticket": "SIGO-229"
+        },
+        {
+          "what": "桌面提示展示当前有效退出组合，校准后可以显示 Ctrl+Shift+F12 或 Ctrl+Shift+F9。",
+          "why": "画板展示默认 Shift+Escape，界面在设置确认保存后用同一提示位置展示本机组合。",
+          "ticket": "SIGO-228"
+        }
+      ],
+      "fixture": "manual:verify-desktop"
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "empty|loading|matches|caseSensitive|noMatch|error|unavailable|truncated|returned"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#浏览器在当前终端搜索、循环并恢复输入焦点",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "搜索栏浮在当前终端右上，导航与关闭用具名图标按钮。",
+          "why": "浮层固定终端网格测量区域，打开搜索时保持 PTY 尺寸。图标按钮保留可访问名称。",
+          "ticket": "SIGO-239"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "matches"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#桌面原生搜索快捷键只打开一次且恢复终端焦点 @desktop",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "搜索栏浮在当前终端右上，导航与关闭用具名图标按钮。",
+          "why": "浮层固定终端网格测量区域，打开搜索时保持 PTY 尺寸。图标按钮保留可访问名称。",
+          "ticket": "SIGO-239"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "empty|loading|caseSensitive|noMatch|error|unavailable|truncated|returned"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "manual:verify-desktop",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "桌面对应状态的实现截图与画板参考 PNG 待补",
+          "why": "现有桌面截图只验证匹配状态，快捷键旅程另验证取消后焦点返回。",
+          "ticket": "SIGO-228"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "largeResults|pageLoading|pageError"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#浏览器在 1004 个匹配中跨页并首尾循环",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "分页状态的画板参考 PNG 待导出",
+          "why": "已有 Web 大结果截图，以及协议夹具里的跨页加载和错误截图。",
+          "ticket": "SIGO-228"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "waitingForScreen|refreshed"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#真实终端的同步改写与持续输出不会把旧页用到新画面",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "同步状态的画板参考 PNG 待导出",
+          "why": "已在真实隔离 Web 分别核对等待画面、重新定位的文案与终端状态，并保存截图。",
+          "ticket": "SIGO-228"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "refreshError"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "manual:verify-web",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "刷新失败的 Web 实现截图与画板参考 PNG 待补",
+          "why": "视图测试覆盖刷新失败及重试，待在工作台确认错误状态并取图。",
+          "ticket": "SIGO-228"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "largeResults"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "e2e:tooling/tests/terminal-search.spec.ts#桌面原生搜索快捷键只打开一次且恢复终端焦点 @desktop",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "大结果的桌面画板参考 PNG 待导出",
+          "why": "真实 Electron 断言共 1004 项及首段 1000 项后另存大结果截图。",
+          "ticket": "SIGO-228"
+        }
+      ]
+    },
+    {
+      "board": "TerminalSearch",
+      "state": {
+        "state": "pageLoading|pageError|waitingForScreen|refreshed|refreshError"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/workbench/terminal-search-bar.tsx#TerminalSearchBar"
+      },
+      "fixture": "manual:verify-desktop",
+      "status": "partial",
+      "deviations": [
+        {
+          "what": "分页和同步状态的桌面实现截图与画板参考 PNG 待补",
+          "why": "待分别在桌面触发对应状态并核对文案与按钮。",
+          "ticket": "SIGO-228"
+        }
+      ]
+    },
+    {
+      "board": "DeskKeyboardSettings",
+      "state": {
+        "platform": "desktop",
+        "state": "list|recording|position|conflict|terminalConflict|protected|unavailable|disabled|terminal|layoutConflict"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/settings/keyboard-settings.tsx#KeyboardSettings"
+      },
+      "status": "partial",
+      "fixture": "manual:verify-desktop",
+      "deviations": [
+        {
+          "what": "别名示例使用字号动作，实际一览随当前客户端接入的动作目录显示。",
+          "why": "字号动作由后续子票接入，编辑器已读取来自目录的有效别名。",
+          "ticket": "SIGO-241"
+        },
+        {
+          "what": "快捷键设置加入备份与恢复卡、导入预览、冲突与停用项、恢复确认和损坏反馈，编辑器加入单动作恢复",
+          "why": "沿用同一设置路由和编辑器。画板缺少文件读写、逐项排除冲突和设备范围确认的状态，使用现有卡片和对话框呈现。",
+          "ticket": "SIGO-243"
+        },
+        {
+          "what": "快捷键设置增加主动试按区域，展示当前组合、上下文和归属，失焦或退出清空。",
+          "why": "画板没有诊断状态；沿用设置卡片与现有组件，状态见 docs/design/SIGO-244-shortcut-diagnostic.md。",
+          "ticket": "SIGO-244"
+        },
+        {
+          "what": "「返回输出区」动作提供重新校准入口，复用终端键盘画板的试按、未收到及已收到状态，并提示当前组合与冲突。",
+          "why": "桌面画板未包含退出键校准；须在试按区收到新组合并确认保存，已有退出键才会被替换。",
+          "ticket": "SIGO-228"
+        }
+      ]
+    },
+    {
+      "board": "DeskKeyboardSettings",
+      "state": {
+        "platform": "web",
+        "state": "list|recording|position|conflict|protected|unavailable|disabled|terminal|layoutConflict"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/settings/keyboard-settings.tsx#KeyboardSettings"
+      },
+      "status": "partial",
+      "fixture": "manual:verify-web",
+      "deviations": [
+        {
+          "what": "快捷键设置加入备份与恢复卡、导入预览、冲突与停用项、恢复确认和损坏反馈，编辑器加入单动作恢复",
+          "why": "沿用同一设置路由和编辑器，明确保留本机试按过的退出键。画板缺少文件读写、逐项排除冲突和设备范围确认的状态。",
+          "ticket": "SIGO-243"
+        },
+        {
+          "what": "快捷键设置增加主动试按区域，展示当前组合、上下文和归属，失焦或退出清空。",
+          "why": "画板没有诊断状态；沿用设置卡片与现有组件，状态见 docs/design/SIGO-244-shortcut-diagnostic.md。",
+          "ticket": "SIGO-244"
+        }
+      ]
+    },
+    {
+      "board": "TerminalOptionSettings",
+      "state": {
+        "state": "native|leftAlt|rightAlt|bothAlt|limited|limitedWithSavedSide"
+      },
+      "platform": "desktop",
+      "target": {
+        "component": "apps/web/src/features/settings/option-settings.tsx#OptionSettings"
+      },
+      "status": "partial",
+      "fixture": "manual:verify-desktop",
+      "deviations": []
+    },
+    {
+      "board": "TerminalOptionSettings",
+      "state": {
+        "state": "native|leftAlt|rightAlt|bothAlt|limited|limitedWithSavedSide"
+      },
+      "platform": "web",
+      "target": {
+        "component": "apps/web/src/features/settings/option-settings.tsx#OptionSettings"
+      },
+      "status": "partial",
+      "fixture": "manual:verify-web",
       "deviations": []
     }
   ]

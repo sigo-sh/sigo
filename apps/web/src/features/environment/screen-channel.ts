@@ -1,4 +1,5 @@
 import { SCREEN_PROTOCOL_VERSION, type TerminalHostClientPort } from "@sigo/terminal-host/client";
+import { TERMINAL_HOST_PROTOCOL } from "@sigo/terminal-host/contract";
 
 import { workbenchProof, type EnvironmentClient } from "./environment-api.ts";
 import { relaySessionKey } from "./remote-connection.ts";
@@ -6,9 +7,9 @@ import { relaySessionKey } from "./remote-connection.ts";
 // 远程 Host 通道的页面一侧（SIGO-189）：经中继打开的电脑、本机浏览器打开的回环工作台，终端画面同样来自 Rust Host
 // （Companion 内嵌）。每台电脑一条通道（Worker 里一条隧道或一条回环流），这一页的终端订阅都挂在它上面；
 // 对页面它就是一条终端 Host 端口，`subscribeTerminal` 与镜像照用。打不开（旧 Companion、Host 加载不了）时
-// 给 undefined，窗格退回 Companion 的终端流。
+// 窗格显示 Host 不可用。
 
-/** 打不开后多久内不再重试（同一页的其他窗格直接走 Companion 的终端流）。 */
+/** 打不开后多久内不再重试（同一页的其他窗格共用失败结果）。 */
 const RETRY_AFTER_MS = 30_000;
 const OPEN_TIMEOUT_MS = 10_000;
 
@@ -22,7 +23,7 @@ interface ChannelEntry {
 
 export class ScreenProtocolMismatch extends Error {
   constructor() {
-    super("终端协议版本不匹配，请刷新网页并更新这台电脑的 Companion。");
+    super("终端 Host 协议版本不匹配。请刷新工作台或更新 Companion。");
   }
 }
 
@@ -182,6 +183,7 @@ async function open(
         body: JSON.stringify({
           ...proof,
           channel,
+          protocol: TERMINAL_HOST_PROTOCOL,
           ...(transport.via === "relay" && { version: SCREEN_PROTOCOL_VERSION }),
         }),
         transport,

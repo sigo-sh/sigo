@@ -1,7 +1,9 @@
 """测试 PTY 内的程序。按键只从 stdin 接收，旁路 socket 仅用于读取观测值。
 
 第二个参数是画面模式：`fullscreen` 像 vim 一样进 alt screen 并开 SGR 鼠标上报，用来验收滚轮与点击；
-`link` 在第二行画一个 OSC 8 链接，用来验收点链接。
+`link` 在第二行画一个 OSC 8 链接，`keyboard-events` 开启 kitty 按键事件上报。
+`history-keys` 先填历史。stdin 的 e/z 开关增强、v/b 开关备用屏；增强 PageUp 的松开也会退出增强模式。
+`search-history` 写入 1004 条带编号的匹配，其中最早一条区分大小写。
 """
 
 import base64
@@ -17,6 +19,7 @@ import tty
 MODES = {
     "fullscreen": (b"\x1b[?1049h\x1b[?1000h\x1b[?1006h", b""),
     "link": (b"", b"\r\n\x1b]8;;https://sigo.example/doc\x1b\\docs\x1b]8;;\x1b\\"),
+    "bracketed-paste": (b"\x1b[?2004h", b""),
 }
 
 
@@ -27,8 +30,17 @@ def main():
     keys = bytearray()
     first_key_at = None
     prefix, suffix = MODES.get(sys.argv[2] if len(sys.argv) > 2 else "", (b"", b""))
+    if len(sys.argv) > 2 and sys.argv[2] == "keyboard-events":
+        os.write(1, b"\x1b[>11u")
+
+    history_keys = len(sys.argv) > 2 and sys.argv[2] == "history-keys"
+    if history_keys:
+        os.write(1, b"".join(f"HISTORY-{i:03d}\r\n".encode() for i in range(400)))
 
     once = len(sys.argv) > 3 and sys.argv[2] == "scene-once"
+    search_history = len(sys.argv) > 2 and sys.argv[2] == "search-history"
+    search_ticks = 0
+    next_search_tick = 0.0
     continuous = once or (len(sys.argv) > 3 and sys.argv[2] == "scene-live")
     tick = 0
     redraw = len(sys.argv) > 3 and sys.argv[2] == "scene-resize" and sys.argv[3] == "4"
@@ -68,9 +80,17 @@ def main():
         monitor.bind(sys.argv[1])
         monitor.listen()
         paint()
+        if search_history:
+            os.write(1, b"\x1b[999;1H\r\n")
+            os.write(1, b"".join(
+                f"{index:04d} {'NEEDLE-PAGE' if index else 'needle-page'}\r\n".encode()
+                for index in range(1004)
+            ))
         next_tick = time.monotonic()
         while True:
             timeout = max(0, next_tick - time.monotonic()) if continuous else None
+            if search_ticks > 0 and search_ticks < 16:
+                timeout = max(0, next_search_tick - time.monotonic())
             ready, _, _ = select.select([0, monitor], [], [], timeout)
             if continuous and time.monotonic() >= next_tick:
                 tick += 1
@@ -78,6 +98,10 @@ def main():
                 content = image_row if not once and tick % 4 == 0 else b""
                 os.write(1, content + f"\x1b[4;1HTICK-{tick:08d}".encode())
                 next_tick = time.monotonic() + 0.15
+            if 0 < search_ticks < 16 and time.monotonic() >= next_search_tick:
+                search_ticks += 1
+                os.write(1, f"\x1b[3;1H常规输出 {search_ticks:02d}".encode())
+                next_search_tick = time.monotonic() + 0.03
             if 0 in ready:
                 data = os.read(0, 4096)
                 if not data:
@@ -85,6 +109,35 @@ def main():
                 if first_key_at is None:
                     first_key_at = time.time_ns() / 1_000_000
                 keys.extend(data)
+                if search_history and data == b"k":
+                    continue
+                if search_history and data == b"q":
+                    os.write(1, b"\x1b[2;2H\x1b]2;Sigo search metadata\x07")
+                    continue
+                if search_history and data == b"s":
+                    os.write(1, b"\x1b[?2026h\x1b[999;1HSYNC-ONLY")
+                    continue
+                if search_history and data == b"e":
+                    os.write(1, b"\x1b[?2026l")
+                    continue
+                if search_history and data == b"r":
+                    os.write(1, b"\x1b[3J\x1b[2J\x1b[HREFRESHED NEEDLE-PAGE")
+                    search_ticks = 1
+                    next_search_tick = time.monotonic()
+                    continue
+                if history_keys:
+                    if data == b"e":
+                        os.write(1, b"\x1b[>11u")
+                    elif data == b"z":
+                        os.write(1, b"\x1b[<u")
+                    elif data == b"n":
+                        os.write(1, b"\x1b[999;1H" + b"\r\nNEW-OUTPUT" * 8)
+                    elif data == b"v":
+                        os.write(1, b"\x1b[?1049h")
+                    elif data == b"b":
+                        os.write(1, b"\x1b[?1049l")
+                    elif keys.endswith(b"\x1b[5;9:3~"):
+                        os.write(1, b"\x1b[<u")
                 paint()
                 if once and keys == b"p":
                     os.write(1, image_row)
@@ -95,6 +148,8 @@ def main():
                         state["firstKeyAt"] = first_key_at
                     if continuous:
                         state["tick"] = tick
+                    elif search_history:
+                        state["tick"] = search_ticks
                     if redraw:
                         state["resizeRedraws"] = resize_redraws
                     client.sendall(json.dumps(state).encode())

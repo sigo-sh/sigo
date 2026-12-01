@@ -1,19 +1,18 @@
 // 视图根元素上的本地手势（SIGO-152 / SIGO-192）：点按一律落到唯一输入元素；滚轮在程序没接管鼠标且
 // 不在全屏程序时滚回看历史（按像素跟手、按行 / 按页缓动），全屏程序里换成方向键送给程序。
-import type { ExternalTerminalModel } from "./model.ts";
 import type { PointerController } from "./pointer/controller.ts";
-import type { TerminalInput } from "./view-api.ts";
+import type { TerminalHistoryScrollBlock } from "./view-api.ts";
 import type { ScrollPosition } from "./view-scroll.ts";
-import { WheelLines, wheelArrows } from "./wheel.ts";
+import { WheelLines, wheelArrowCount } from "./wheel.ts";
 
 export interface GestureHost {
   readonly pointer: PointerController;
-  readonly terminal: ExternalTerminalModel;
   readonly scroll: ScrollPosition;
   cellHeight(): number;
   rows(): number;
   focusInput(): void;
-  emitInput(input: TerminalInput): void;
+  historyScrollBlocked(): TerminalHistoryScrollBlock | undefined;
+  wheelArrow(code: "ArrowUp" | "ArrowDown"): void;
   /** 宿主提供统一原生滚动区域（SIGO-195）：历史滚轮与滚动条交给宿主，这里只保留程序鼠标上报与全屏方向键。 */
   externalScroll: boolean;
 }
@@ -42,7 +41,7 @@ export class ViewGestures {
   };
 
   #onWheel = (event: WheelEvent) => {
-    const { pointer, terminal, scroll } = this.#host;
+    const { pointer, scroll } = this.#host;
     const external = this.#host.externalScroll;
     if (!external) event.preventDefault();
     // Shift / Ctrl / 横向手势明确交给本地视口（平移、缩放），不变成历史回滚或程序方向键。
@@ -51,7 +50,9 @@ export class ViewGestures {
       (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY))
     )
       return;
-    if (!pointer.reportsWheel(event) && !terminal.isAlternateScreen() && !external) {
+    const block = this.#host.historyScrollBlocked();
+    if (block) event.preventDefault();
+    if (!pointer.reportsWheel(event) && !block && !external) {
       // 回看历史（SIGO-192）：按像素平滑滚动。像素增量（触控板、多数浏览器的滚轮）直接跟手，惯性由系统给
       // （macOS 的动量事件）；按行 / 按页的滚轮（Firefox 等）缓动过去。
       const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL;
@@ -70,10 +71,11 @@ export class ViewGestures {
       event.preventDefault();
       return;
     }
-    if (terminal.isAlternateScreen()) {
-      event.preventDefault();
-      // 全屏程序没有回看历史，又没开鼠标上报：滚轮换成方向键送给程序。
-      this.#host.emitInput({ kind: "wheel", data: wheelArrows(lines, terminal.getMode(1)) });
+    if (block) {
+      if (block === "unknown-keyboard" || block === "mode-sync") return;
+      const code = lines < 0 ? "ArrowUp" : "ArrowDown";
+      const count = wheelArrowCount(lines);
+      for (let index = 0; index < count; index++) this.#host.wheelArrow(code);
       return;
     }
     if (external) return;

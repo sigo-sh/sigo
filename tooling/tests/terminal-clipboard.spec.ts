@@ -1,0 +1,337 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { cleanUp, evidenceDir, startCore } from "./core-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
+import { nativeKey } from "./desktop-keyboard.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { calibratedExitKey } from "./terminal-keyboard-fixture.ts";
+
+const hc = process.env.SIGO_TEST_HC;
+
+async function withClipboardProbe(
+  page: Page,
+  verify: (
+    local: LocalEnvironment,
+    probe: Awaited<ReturnType<typeof startCore>>["probe"],
+  ) => Promise<void>,
+) {
+  const root = mkdtempSync("/tmp/sigo-clipboard-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), "clipboard-probe", undefined, {
+      mode: "bracketed-paste",
+    });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    await local.signIn(page);
+    await verify(local, core.probe);
+  } finally {
+    await cleanUp(
+      () => local?.dispose(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+}
+
+async function enterClipboardProbe(page: Page, local: LocalEnvironment) {
+  await page.goto(local.href);
+  await page.getByRole("link", { name: "clipboard-probe", exact: true }).click();
+  const output = page.getByRole("region", { name: "终端画面" }).first();
+  await expect(output).toBeVisible();
+  await output.press("Enter");
+  const input = page.getByRole("textbox", { name: "终端输入" });
+  await expect(input).toBeFocused();
+  return { output, input };
+}
+
+test("合成粘贴经真实 PTY 只发一份纯文本，剔除伪造的结束标记", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  await withClipboardProbe(page, async (local, probe) => {
+    const { input, output } = await enterClipboardProbe(page, local);
+    const before = await probe();
+    await input.evaluate((element) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", "一\x1b[20\x1b[201~1~次");
+      clipboardData.setData("text/html", "<b>另一份内容</b>");
+      element.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+      );
+    });
+    // 跨同一 Host 通道再发一键，证明它之前的粘贴没有多发 V 或重复提交。
+    await input.press("x");
+    const expected = Buffer.from("\x1b[200~一次\x1b[201~x").toString("hex");
+    await expect.poll(probe).toMatchObject({ pid: before.pid, keys: before.keys + expected });
+    await input.press(calibratedExitKey);
+    await expect(output).toBeFocused();
+  });
+});
+
+test("真实工作台拖选只在打开自动复制时写一次正确的选区", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  await page.addInitScript(() => {
+    const writes: string[] = [];
+    Reflect.set(window, "sigo233TestClipboardWrites", writes);
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: (value: string) => {
+          writes.push(value);
+          return Promise.resolve();
+        },
+      },
+    });
+  });
+  await withClipboardProbe(page, async (local, probe) => {
+    const { output, input } = await enterClipboardProbe(page, local);
+    const writes = () => page.evaluate(() => Reflect.get(window, "sigo233TestClipboardWrites"));
+    const selection = () =>
+      input.evaluate((element) => {
+        const clipboardData = new DataTransfer();
+        element.dispatchEvent(new ClipboardEvent("copy", { clipboardData, cancelable: true }));
+        return clipboardData.getData("text/plain");
+      });
+    async function selectProbeText(from: number) {
+      const { grid } = await probe();
+      const canvas = output.locator("canvas").first();
+      const box = await canvas.boundingBox();
+      if (!box) throw new Error("终端画布尚未完成布局。");
+      const col = box.width / grid[0];
+      const y = box.y + (0.5 * box.height) / grid[1];
+      await page.mouse.click(box.x + 11.5 * col, y);
+      await expect.poll(selection).toBe("");
+      await page.mouse.move(box.x + (from + 0.2) * col, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 3.8 * col, y, { steps: 4 });
+      await page.mouse.up();
+    }
+    async function toggleAutoCopy(expected: boolean) {
+      await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
+      await page
+        .getByRole("dialog", { name: "命令面板" })
+        .getByRole("button", { name: "快捷键设置" })
+        .click();
+      const settings = page.getByRole("dialog", { name: "设置" });
+      const toggle = settings.getByRole("switch", { name: "选中即复制" });
+      await toggle.click();
+      await expect(toggle).toBeChecked({ checked: expected });
+      await settings.getByRole("button", { name: "关闭设置" }).click();
+      await expect(settings).toBeHidden();
+    }
+
+    await selectProbeText(0);
+    await expect.poll(selection).toBe("KEYS");
+    expect(await writes()).toEqual([]);
+
+    await toggleAutoCopy(true);
+    await selectProbeText(1);
+    await expect.poll(selection).toBe("EYS");
+    await expect.poll(writes).toEqual(["EYS"]);
+
+    await toggleAutoCopy(false);
+    await selectProbeText(2);
+    await expect.poll(selection).toBe("YS");
+    expect(await writes()).toEqual(["EYS"]);
+    expect((await probe()).keys).toBe("");
+  });
+});
+
+test("浏览器拒绝读取剪贴板时提示可行入口，设置开关可访问且刷新保留", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  test.skip(
+    test.info().project.use.browserName !== "chromium",
+    "此用例在 Chromium 用 Permissions Policy 拒绝读写。",
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
+  await withClipboardProbe(page, async (local, probe) => {
+    await page.route(
+      (url) => url.origin === local.origin,
+      async (route) => {
+        if (route.request().resourceType() !== "document") return route.continue();
+        const response = await route.fetch();
+        await route.fulfill({
+          response,
+          headers: {
+            ...response.headers(),
+            "permissions-policy": "clipboard-read=(), clipboard-write=()",
+          },
+        });
+      },
+    );
+    const { input } = await enterClipboardProbe(page, local);
+    const before = await probe();
+    await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
+    const palette = page.getByRole("dialog", { name: "命令面板" });
+    await palette.getByRole("option", { name: /粘贴纯文本/ }).click();
+    const message = page.getByRole("alert").filter({ hasText: "未能粘贴" });
+    await expect(message).toContainText("试试终端右键菜单中的「粘贴」");
+    expect((await probe()).keys).toBe(before.keys);
+
+    const root = evidenceDir("SIGO-233");
+    await page.screenshot({ path: join(root, "clipboard-read-denied.png") });
+    const url = new URL(page.url());
+    url.searchParams.set("settings", "keyboard");
+    await page.goto(url.href);
+    const dialog = page.getByRole("dialog", { name: "设置" });
+    const toggle = dialog.getByRole("switch", { name: "选中即复制" });
+    await expect(toggle).not.toBeChecked();
+    await toggle.press("Space");
+    await expect(toggle).toBeChecked();
+    await page.reload();
+    await expect(toggle).toBeChecked();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect
+        .poll(() => page.locator("html").evaluate((element) => element.classList.contains("dark")))
+        .toBe(colorScheme === "dark");
+      await dialog.evaluate(async (element) => {
+        const { axe } = window as typeof window & {
+          axe: { run(context: Element, options: unknown): Promise<{ violations: unknown[] }> };
+        };
+        const { violations } = await axe.run(element, {
+          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+        });
+        if (violations.length) throw new Error(JSON.stringify(violations));
+      });
+      await page.screenshot({ path: join(root, `clipboard-settings-${colorScheme}.png`) });
+    }
+    await toggle.press("Escape");
+    await expect(input).toBeAttached();
+  });
+});
+
+async function withNativeClipboardProbe(
+  verify: (
+    app: Awaited<ReturnType<typeof launchDesktop>>,
+    page: Page,
+    probe: Awaited<ReturnType<typeof startCore>>["probe"],
+  ) => Promise<void>,
+) {
+  const root = mkdtempSync("/tmp/sigo-native-clipboard-");
+  const coreRoot = join(root, "core");
+  const socket = join(coreRoot, "herdr-core", "default.sock");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
+  try {
+    core = await startCore(coreRoot, "native-clipboard-probe", socket, { mode: "bracketed-paste" });
+    app = await launchDesktop(coreRoot, undefined, { env: { HC_SOCKET: socket } });
+    const page = await app.firstWindow();
+    await page.getByRole("link", { name: "native-clipboard-probe", exact: true }).click();
+    const output = page.getByRole("region", { name: "终端画面" }).first();
+    await output.focus();
+    await nativeKey(app, "Enter");
+    await expect(output).toHaveAttribute("data-terminal-input-active", "true");
+    await expect
+      .poll(() =>
+        app?.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("paste")?.enabled),
+      )
+      .toBe(true);
+    await verify(app, page, core.probe);
+  } finally {
+    await cleanUp(
+      () => app?.close(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+}
+
+async function chooseNativePaste(app: Awaited<ReturnType<typeof launchDesktop>>) {
+  await app.evaluate(({ Menu }) => {
+    const item = Menu.getApplicationMenu()?.getMenuItemById("paste");
+    if (!item?.enabled) throw new Error("终端粘贴菜单不可用。");
+    item.click();
+  });
+}
+
+test("桌面终端菜单从系统剪贴板粘贴一次 @desktop", async () => {
+  test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 图形会话和隔离 hc");
+  test.skip(
+    process.env.SIGO_TEST_SYSTEM_CLIPBOARD !== "1",
+    "仅在隔离的系统剪贴板或能全程控制测试设备时显式开启。",
+  );
+  await withNativeClipboardProbe(async (app, _page, probe) => {
+    const text = `sigo-clipboard-${crypto.randomUUID()}`;
+    const wroteSample = await app.evaluate(async ({ clipboard }, sample) => {
+      if ((await clipboard.read()).some((item) => item.types.length)) return false;
+      await clipboard.writeText(sample);
+      const formats = (await clipboard.read()).flatMap((item) => item.types).sort();
+      Reflect.set(globalThis, "sigo233TestClipboardFormats", JSON.stringify(formats));
+      return true;
+    }, text);
+    test.skip(!wroteSample, "系统剪贴板已有内容，此用例只使用空剪贴板。");
+
+    try {
+      const before = await probe();
+      await chooseNativePaste(app);
+      const expected = Buffer.from(`\x1b[200~${text}\x1b[201~`).toString("hex");
+      await expect.poll(probe).toMatchObject({ pid: before.pid, keys: before.keys + expected });
+      await nativeKey(app, "X");
+      await expect
+        .poll(probe)
+        .toMatchObject({ pid: before.pid, keys: before.keys + expected + "78" });
+    } finally {
+      await app.evaluate(async ({ clipboard }, sample) => {
+        const writtenFormats: unknown = Reflect.get(globalThis, "sigo233TestClipboardFormats");
+        const currentFormats = (await clipboard.read()).flatMap((item) => item.types).sort();
+        if (
+          JSON.stringify(currentFormats) === writtenFormats &&
+          (await clipboard.readText()) === sample
+        )
+          clipboard.clear();
+      }, text);
+    }
+  });
+});
+
+test("桌面剪贴板替身经原生菜单只投递一次，拒绝经 IPC 返回 @desktop", async () => {
+  test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 图形会话和隔离 hc");
+  await withNativeClipboardProbe(async (app, page, probe) => {
+    // 只替换此 Electron 主进程的原生剪贴板边界，系统剪贴板不参与。
+    await app.evaluate(({ clipboard }) => {
+      let reads = 0;
+      Object.defineProperty(clipboard, "readText", {
+        value: async () => {
+          if (++reads === 1) return "桌面测试";
+          throw new Error("剪贴板读取拒绝测试");
+        },
+      });
+      Object.defineProperty(clipboard, "writeText", {
+        value: () => Promise.reject(new Error("剪贴板写入拒绝测试")),
+      });
+    });
+
+    const before = await probe();
+    await chooseNativePaste(app);
+    const pasted = before.keys + Buffer.from("\x1b[200~桌面测试\x1b[201~").toString("hex");
+    await expect.poll(probe).toMatchObject({ pid: before.pid, keys: pasted });
+    await nativeKey(app, "X");
+    const expected = pasted + "78";
+    await expect.poll(probe).toMatchObject({ pid: before.pid, keys: expected });
+
+    await chooseNativePaste(app);
+    await expect(page.getByRole("alert").filter({ hasText: "未能粘贴" })).toContainText(
+      "试试系统编辑菜单中的「粘贴」",
+    );
+    expect((await probe()).keys).toBe(expected);
+
+    const rejected = await page.evaluate(async () => {
+      const workbench: unknown = Reflect.get(window, "desktopWorkbench");
+      if (!workbench || typeof workbench !== "object" || !("clipboard" in workbench)) return false;
+      const bridge = workbench.clipboard;
+      if (!bridge || typeof bridge !== "object" || !("writeText" in bridge)) return false;
+      if (typeof bridge.writeText !== "function") return false;
+      try {
+        await bridge.writeText("写入拒绝测试");
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    expect(rejected).toBe(true);
+  });
+});

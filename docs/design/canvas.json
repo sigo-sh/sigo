@@ -348,6 +348,37 @@
       "w": 720,
       "x": 4560,
       "y": 12800
+    },
+    "TerminalKeyboardAccess.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "title": "Web · 终端键盘入口与退出",
+      "w": 1440,
+      "x": 0,
+      "y": 7951
+    },
+    "TerminalSearch.dc.html": {
+      "expand": "fill",
+      "h": 360,
+      "title": "Web · 终端搜索",
+      "w": 720,
+      "x": 5320,
+      "y": 12800
+    },
+    "DeskKeyboardSettings.dc.html": {
+      "expand": "fill",
+      "h": 680,
+      "title": "Desktop · 快捷键编辑器",
+      "w": 720,
+      "x": 1440,
+      "y": 7951
+    },
+    "TerminalOptionSettings.dc.html": {
+      "h": 306,
+      "title": "Desktop · 终端 Option 设置",
+      "w": 720,
+      "x": 6080,
+      "y": 12800
     }
   },
   "createdOnFiles": {
@@ -479,7 +510,11 @@
     "ChatThread.dc.html",
     "RequestCard.dc.html",
     "DeskSettingsNav.dc.html",
-    "TerminalViewport.dc.html"
+    "TerminalViewport.dc.html",
+    "TerminalKeyboardAccess.dc.html",
+    "TerminalSearch.dc.html",
+    "DeskKeyboardSettings.dc.html",
+    "TerminalOptionSettings.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"

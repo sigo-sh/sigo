@@ -6,6 +6,7 @@ import type {
   TerminalMouseEvent,
 } from "@sigo/terminal-host/client";
 import { MAX_SCREEN_PENDING_INPUT, type TerminalSubscription } from "@sigo/terminal-host/client";
+import type { TerminalPasteMode } from "@sigo/terminal-view";
 import {
   MAX_TERMINAL_INPUT_BYTES,
   type TerminalControlEvent,
@@ -29,6 +30,8 @@ export interface HostInputReport {
   accepted(value: string): void;
   unsent(value: string): void;
   unknown?(value: string): void;
+  pasteFailed?(result: "unsent" | "unknown" | "unsupported"): void;
+  controlLost(): void;
 }
 
 /** 写进 core 前的一段输入：原文（没送达时写进提示）与按键延迟追踪 ID。 */
@@ -37,12 +40,12 @@ interface SentInput {
   trace: number | undefined;
   timer?: ReturnType<typeof setTimeout>;
   requestId?: number;
-  reportFailure: boolean;
+  paste: boolean;
 }
 
 /** 两次「经 Sigo 输入」记录之间至少隔这么久（Inbox 的「谁处理了」只要大致时间）。 */
 const ACTIVITY_INTERVAL_MS = 1000;
-const SCREEN_RECEIPT_TIMEOUT_MS = 10_000;
+const INPUT_RECEIPT_TIMEOUT_MS = 10_000;
 
 export class HostInput {
   /** 已发 `take`、未放开：Host 的 active 通道开着或正在建立，可以直接写。 */
@@ -108,7 +111,7 @@ export class HostInput {
     const requestId = this.#screenRequest;
     return new Promise<ScreenTakeResult | undefined>((resolve) => {
       const abort = () => settle();
-      const timer = setTimeout(() => this.#expireAttempt(requestId), SCREEN_RECEIPT_TIMEOUT_MS);
+      const timer = setTimeout(() => this.#expireAttempt(requestId), INPUT_RECEIPT_TIMEOUT_MS);
       const settle = (result?: ScreenTakeResult) => {
         clearTimeout(timer);
         signal.removeEventListener("abort", abort);
@@ -126,16 +129,17 @@ export class HostInput {
     if (result.status !== 200) this.release();
   }
 
-  #track(seq: number, value: string, trace: number | undefined, reportFailure = true) {
+  #track(seq: number, value: string, trace: number | undefined, paste = false) {
     const requestId = this.#screenRequest;
     const input: SentInput = {
-      value,
+      value: paste ? "" : value,
       trace,
-      reportFailure,
+      paste,
       ...(requestId !== undefined && { requestId }),
     };
     if (requestId !== undefined)
-      input.timer = setTimeout(() => this.#expireAttempt(requestId), SCREEN_RECEIPT_TIMEOUT_MS);
+      input.timer = setTimeout(() => this.#expireAttempt(requestId), INPUT_RECEIPT_TIMEOUT_MS);
+    else if (paste) input.timer = setTimeout(() => this.onUnknown(seq), INPUT_RECEIPT_TIMEOUT_MS);
     this.#inputs.set(seq, input);
   }
 
@@ -155,7 +159,8 @@ export class HostInput {
     if (!input) return;
     this.#echo?.unsent(seq);
     this.#tracer.abandon(input.trace);
-    if (input.reportFailure) this.#report.unknown?.(input.value);
+    if (input.paste) this.#report.pasteFailed?.("unknown");
+    else this.#report.unknown?.(input.value);
   }
 
   /**
@@ -171,10 +176,10 @@ export class HostInput {
   sent = 0;
 
   /** 送一段输入，返回投进端口的字节数；超出单次上限时不发并返回 0。`trace` 是按键延迟追踪 ID。 */
-  send(value: string, trace?: number): number {
+  send(value: string, trace?: number, paste?: TerminalPasteMode): number {
     if (this.#screenRequest !== undefined && this.#inputs.size >= MAX_SCREEN_PENDING_INPUT) {
       this.#tracer.abandon(trace);
-      this.#report.unsent(value);
+      this.#reportUnsent(value, paste !== undefined);
       return 0;
     }
     const bytes = this.#encoder.encode(value);
@@ -183,8 +188,15 @@ export class HostInput {
       return 0;
     }
     this.#tracer.mark(trace, "send", performance.now());
-    const seq = this.#subscription.input(bytes);
-    this.#track(seq, value, trace);
+    const seq = paste
+      ? this.#subscription.guardedPaste?.(bytes, paste === "bracketed")
+      : this.#subscription.input(bytes);
+    if (seq === undefined) {
+      this.#tracer.abandon(trace);
+      this.#report.pasteFailed?.("unsupported");
+      return 0;
+    }
+    this.#track(seq, value, trace, paste !== undefined);
     this.#echo?.interrupt(seq);
     this.sent++;
     return bytes.length;
@@ -195,6 +207,10 @@ export class HostInput {
    * 不产生输出的事件 Host 也报已写入。
    */
   sendEvent(event: HostInputEvent, value: string, trace?: number): void {
+    if (event.key?.action === "release") {
+      this.#subscription.key(event.key);
+      return;
+    }
     if (this.#screenRequest !== undefined && this.#inputs.size >= MAX_SCREEN_PENDING_INPUT) {
       this.#tracer.abandon(trace);
       if (value) this.#report.unsent(value);
@@ -204,8 +220,9 @@ export class HostInput {
     const seq = event.key
       ? this.#subscription.key(event.key)
       : this.#subscription.mouse(event.mouse);
-    this.#track(seq, value, trace, event.key?.action !== "release");
-    if (event.key) this.#echo?.key(event.key, seq);
+    this.#track(seq, value, trace);
+    if (event.key?.legacyEdit) this.#echo?.interrupt(seq);
+    else if (event.key) this.#echo?.key(event.key, seq);
     else if (event.mouse.action === "press") this.#echo?.interrupt(seq);
     this.sent++;
   }
@@ -218,16 +235,20 @@ export class HostInput {
   /** 放开：关掉 Host 的 active 通道（别处接管、接管被拒）。 */
   release(): void {
     if (!this.attached) return;
-    this.attached = false;
-    this.confirmed = false;
-    this.suspended = false;
+    this.#forgetControl();
     this.#subscription.release();
     this.#screenTake?.();
     this.#screenRequest = undefined;
   }
 
-  /** 窗格隐藏：保留通道（PTY 尺寸不变），停写输入。 */
+  /** 离开场景时取消尚未确认的 attach，避免它迟到后写旧队列。 */
+  releaseUnconfirmed(): void {
+    if (!this.confirmed) this.release();
+  }
+
+  /** 窗格隐藏：仅保留已确认的通道，暂停写入。关闭未确认通道也不会重置 PTY 尺寸。 */
   suspend(): void {
+    this.releaseUnconfirmed();
     if (this.attached) this.suspended = true;
   }
 
@@ -243,11 +264,16 @@ export class HostInput {
 
   /** Host 报接管通道的变化：被拒或断了就不再算接管中。 */
   onHostControl(state: TerminalControlState): void {
-    this.confirmed = this.attached && state === "active";
-    if (state !== "active") {
-      this.attached = false;
-      this.suspended = false;
-    }
+    if (state === "active") this.confirmed = this.attached;
+    else this.#forgetControl();
+  }
+
+  #forgetControl(): void {
+    const wasAttached = this.attached;
+    this.attached = false;
+    this.confirmed = false;
+    this.suspended = false;
+    if (wasAttached) this.#report.controlLost();
   }
 
   /** `seq` 已写进 core；`at` 是 Host 的墙钟毫秒，换到本页时基作为 `core` 点位。 */
@@ -265,7 +291,19 @@ export class HostInput {
     if (!input) return;
     this.#echo?.unsent(seq);
     this.#tracer.abandon(input.trace);
-    if (input.reportFailure) this.#report.unsent(input.value);
+    this.#reportUnsent(input.value, input.paste);
+  }
+
+  #reportUnsent(value: string, paste: boolean): void {
+    if (paste) this.#report.pasteFailed?.("unsent");
+    else this.#report.unsent(value);
+  }
+
+  /** 订阅结束时，已投进端口且没有回执的粘贴结果未知。 */
+  settleUnconfirmedPastes(): void {
+    for (const [seq, input] of this.#inputs) {
+      if (input.paste) this.onUnknown(seq);
+    }
   }
 
   /** 镜像应用了一份屏幕帧（在视图重画之前调）：预测回显据此确认或撤回。 */

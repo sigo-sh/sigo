@@ -125,7 +125,10 @@ function useBrowserAccountComputers(service: URL | undefined) {
  * 侧栏的电脑列表：本机（或 Web 当前那台）在前，其余按账号「我的电脑」的顺序。
  * `current` 是主区正在显示的那台电脑的目录。
  */
-export function useComputers(current: TerminalDirectory | undefined): {
+export function useComputers(
+  current: TerminalDirectory | undefined,
+  currentError = false,
+): {
   computers: Computer[];
   /** 已登录账号：显示「全部电脑」筛选。 */
   signedIn: boolean;
@@ -181,7 +184,7 @@ export function useComputers(current: TerminalDirectory | undefined): {
               name: current.name || "这台电脑",
               local: true,
               current: true,
-              status: "online",
+              status: currentError ? "offline" : "online",
               approvalCode: undefined,
               directory: current,
             },
@@ -197,7 +200,7 @@ export function useComputers(current: TerminalDirectory | undefined): {
       name: localDirectory?.name || "这台电脑",
       local: true,
       current: !remoteInMain,
-      status: "online",
+      status: (remoteInMain ? local.isError : currentError) ? "offline" : "online",
       approvalCode: undefined,
       directory: localDirectory,
     });
@@ -212,9 +215,11 @@ export function useComputers(current: TerminalDirectory | undefined): {
       local: false,
       current: inMain,
       status:
-        inMain && !host && current
-          ? "online"
-          : computerStatus(query?.error, online, Boolean(query?.data)),
+        inMain && currentError
+          ? "offline"
+          : inMain && !host && current
+            ? "online"
+            : computerStatus(query?.error, online, Boolean(query?.data)),
       approvalCode: query?.error instanceof ComputerUnavailable ? query.error.code : undefined,
       directory,
     });

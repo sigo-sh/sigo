@@ -66,13 +66,13 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (textarea.inert) return;
     // 组合中的按键（含 Esc、退格、回车）只作用于组合；keyCode 229 是输入法占用的按键，
     // Safari 选字回车的 keydown 晚于 compositionend 到达，isComposing 已是 false，也靠 229 认出。
-    if (composing || event.isComposing || event.keyCode === 229) {
+    if (composing || event.isComposing || event.keyCode === 229 || event.key === "Dead") {
       pendingKey = "ime";
       return;
     }
-    canceled = false;
     lastCommit = null;
     if (sink.key(event)) {
       pendingKey = "none";
@@ -84,15 +84,15 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
   };
 
   const onKeyUp = (event: KeyboardEvent) => {
-    if (composing || event.isComposing || event.keyCode === 229) return;
+    // 视图只补已转发按下的松开；物理键可能是在开始组字之前按住的。
     sink.keyUp?.(event);
   };
 
   const onPaste = (event: ClipboardEvent) => {
+    if (textarea.inert) return;
     event.preventDefault();
     event.stopPropagation();
-    const text = event.clipboardData?.getData("text/plain");
-    if (text) sink.paste(text);
+    sink.paste(event.clipboardData?.getData("text/plain") ?? "");
   };
 
   const onCompositionStart = () => {
@@ -160,7 +160,9 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
       if (data === lastCommit) lastCommit = null;
       return;
     }
-    if (canceled && (inputType.includes("Composition") || data === lastCommit)) return;
+    // 丢弃取消的组字事件；如果宿主在 compositionend 后用普通 insertText 补发同一串，
+    // 上面的 lastCommit 负责消重。听写等独立插入不需要先发生 keydown。
+    if (canceled && inputType.includes("Composition")) return;
     const fromKey = pendingKey;
     pendingKey = "none";
     if (fromKey === "unhandled" || !inputType.startsWith("insert") || !data) return;
@@ -189,6 +191,9 @@ export const createTextareaBackend: CreateInputBackend = ({ parent, label, sink 
     },
     hasFocus() {
       return textarea.ownerDocument.activeElement === textarea;
+    },
+    isComposing() {
+      return composing;
     },
     placeCaret(rect: CaretRect) {
       textarea.style.left = `${rect.left}px`;

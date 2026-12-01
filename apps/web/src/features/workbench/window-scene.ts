@@ -50,6 +50,7 @@ export function sameTarget(a: WindowSceneTarget, b: WindowSceneTarget) {
 }
 
 export interface WindowSceneIntent {
+  focus?: "output";
   resolve(signal: AbortSignal, retry: boolean): Promise<WindowSceneTarget> | WindowSceneTarget;
   revalidate?(target: WindowSceneTarget, signal: AbortSignal): WindowSceneTarget;
   restoreAddress?(): void;

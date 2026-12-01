@@ -37,7 +37,14 @@ pub struct GhosttyInfo {
 pub struct HostInfo {
     /// Host 的版本（Cargo 工作区版本）。
     pub version: String,
+    /// 原生回调和请求实现的端口契约，须和加载器一致。
+    pub protocol: u32,
+    pub legacy_editing: bool,
     pub ghostty: GhosttyInfo,
+    /// 只读搜索扩展的锁定身份。
+    pub search_extension_sha256: String,
+    /// 分页搜索支持每批帧后的画面代次标记。
+    pub search_paging: bool,
 }
 
 /// 读 Host 与链接进来的 Ghostty 的版本；Ghostty 的库版本与优化档在运行时从库里读。
@@ -46,6 +53,10 @@ pub fn host_info() -> HostInfo {
     let build = vt::build_info();
     HostInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
+        protocol: 2,
+        legacy_editing: true,
+        search_extension_sha256: vt::SEARCH_EXTENSION_SHA256.to_owned(),
+        search_paging: true,
         ghostty: GhosttyInfo {
             version: vt::GHOSTTY_VERSION.to_owned(),
             commit: vt::COMMIT.to_owned(),
@@ -126,7 +137,16 @@ impl ScreenDiffer {
     #[napi]
     pub fn encode_key(&mut self, event: input::KeyEvent) -> Buffer {
         input::key(&event)
-            .map(|key| self.inner.encode_key(&key))
+            .map(|key| match input::LegacyEdit::parse(&event) {
+                Some(edit) if self.inner.legacy_editing_available() => {
+                    if key.action == vt::KeyAction::Release {
+                        Vec::new()
+                    } else {
+                        edit.bytes().to_vec()
+                    }
+                }
+                _ => self.inner.encode_key(&key),
+            })
             .unwrap_or_default()
             .into()
     }
@@ -158,11 +178,15 @@ pub struct TerminalHostEvent {
     pub frame: Option<Buffer>,
     pub end: Option<String>,
     pub control: Option<String>,
+    pub take_id: Option<u32>,
     pub automatic_input: Option<bool>,
     pub written: Option<u32>,
     pub at: Option<f64>,
     pub unsent: Option<u32>,
     pub unknown: Option<u32>,
+    pub search_revision: Option<u32>,
+    pub search_frames: Option<f64>,
+    pub search_resume_id: Option<u32>,
 }
 
 impl TerminalHostEvent {
@@ -171,11 +195,15 @@ impl TerminalHostEvent {
             frame: None,
             end: None,
             control: None,
+            take_id: None,
             automatic_input: None,
             written: None,
             at: None,
             unsent: None,
             unknown: None,
+            search_revision: None,
+            search_frames: None,
+            search_resume_id: None,
         }
     }
 
@@ -183,11 +211,18 @@ impl TerminalHostEvent {
         use control::ControlEvent;
         let mut message = TerminalHostEvent::empty();
         match event {
-            ControlEvent::Active { automatic_input } => {
+            ControlEvent::Active {
+                automatic_input,
+                take_id,
+            } => {
                 message.control = Some("active".to_owned());
                 message.automatic_input = Some(automatic_input);
+                message.take_id = Some(take_id);
             }
-            ControlEvent::Ended(end) => message.control = Some(end.as_str().to_owned()),
+            ControlEvent::Ended { end, take_id } => {
+                message.control = Some(end.as_str().to_owned());
+                message.take_id = Some(take_id);
+            }
             ControlEvent::Written { seq, at } => {
                 message.written = Some(seq);
                 message.at = Some(at);
@@ -240,8 +275,8 @@ impl Observation {
 
     /// 恢复出帧：下一批是整屏快照加历史重来（SIGO-181）。
     #[napi]
-    pub fn resume(&self) {
-        core::lock(&self.session).resume(Instant::now());
+    pub fn resume(&self, resume_id: Option<u16>) {
+        core::lock(&self.session).resume(Instant::now(), resume_id);
     }
 
     /// 拉取序号 `first` 起的 `count` 行历史，随下一批以页帧回（SIGO-181）。
@@ -252,8 +287,8 @@ impl Observation {
 
     /// 接管（SIGO-180）：在同一条 core 连接上以本窗格网格 attach active 通道（已接管时只改尺寸）。
     #[napi]
-    pub fn take(&self, cols: u16, rows: u16) {
-        self.control.take(cols, rows);
+    pub fn take(&self, cols: u16, rows: u16, take_id: u32) {
+        self.control.take(cols, rows, take_id);
     }
 
     /// 写一段输入（SIGO-180）；结果以 `written` / `unsent` 事件按 `seq` 报回。
@@ -262,12 +297,24 @@ impl Observation {
         self.control.input(seq, bytes);
     }
 
+    /// 写入前核对 Host 终端模式。普通输入继续沿旧协议处理。
+    #[napi]
+    pub fn guarded_paste(&self, seq: u32, bytes: &[u8], take_id: u32, bracketed: bool) {
+        let session = core::lock(&self.session);
+        self.control
+            .guarded_paste(seq, bytes, take_id, bracketed, session.bracketed_paste());
+    }
+
     /// 写一次按键（SIGO-186）：按 Host 镜像此刻的模式编码后与 `input` 同样写给 core，结果按 `seq` 报回。
     /// 不产生输出的按键（如 legacy 模式下的松开）报 `written`；事件不合规或还不知道终端状态时报 `unsent`。
     #[napi]
     pub fn key(&self, seq: u32, event: input::KeyEvent) {
-        let bytes = input::key(&event).and_then(|key| core::lock(&self.session).encode_key(&key));
-        self.write_encoded(seq, bytes);
+        let Some(key) = input::key(&event) else {
+            return self.control.refuse(seq);
+        };
+        let mut session = core::lock(&self.session);
+        self.control
+            .key_input(seq, key, input::LegacyEdit::parse(&event), &mut session);
     }
 
     /// 写一次鼠标上报（SIGO-186），规则同 [`Observation::key`]。
@@ -339,6 +386,7 @@ pub struct ObserveOptions {
     pub paced: Option<bool>,
     /// 附加内容（SIGO-193）：链接区段、kitty 图片、剪贴板帧，并把 kitty 应答交给 core。省略时不开（旧渲染端）。
     pub extras: Option<bool>,
+    pub search_display: Option<bool>,
 }
 
 /// 订阅一个终端（observe）：依次连 `sockets`，取 core id 为 `core_id` 的那个，attach `address`。
@@ -375,6 +423,22 @@ pub fn observe_terminal(
     )));
     if extras {
         core::lock(&session).enable_extras();
+    }
+    if options.as_ref().and_then(|options| options.search_display) == Some(true) {
+        let displays = Arc::clone(&on_event);
+        core::lock(&session).publish_search_displays(Box::new(
+            move |revision, frames, resume_id| {
+                displays.call(
+                    TerminalHostEvent {
+                        search_revision: Some(revision),
+                        search_frames: Some(frames as f64),
+                        search_resume_id: Some(u32::from(resume_id)),
+                        ..TerminalHostEvent::empty()
+                    },
+                    ThreadsafeFunctionCallMode::NonBlocking,
+                );
+            },
+        ));
     }
     // 接管与输入的结果（SIGO-180）：写在 JS 线程或读线程上，事件经同一个回调按发生顺序交回。
     let on_control = Arc::clone(&on_event);

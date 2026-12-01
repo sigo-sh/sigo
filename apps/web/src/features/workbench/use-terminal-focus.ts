@@ -14,13 +14,14 @@ export interface TerminalFocusOptions {
   pane: PanePosition | undefined;
   viewing: boolean;
   visible: boolean;
+  enterInput: () => void;
 }
 
 export function useTerminalFocus(options: TerminalFocusOptions) {
-  const { reference, viewportKey, viewport, pane, viewing, visible } = options;
+  const { reference, viewportKey, viewport, pane, viewing, visible, enterInput } = options;
   const focusHandlers = useDesktopFocus(reference, !viewportKey);
-  const request = usePaneFocusRequest(reference, pane);
-  const focusRequested = request !== undefined;
+  const paneFocus = usePaneFocusRequest(reference, pane);
+  const focusRequested = paneFocus !== undefined;
 
   // 直达和重连时，焦点仍在页面根上才交给视口；导航或快捷键已经指定的焦点继续保留。
   const focusStandalone = useEffectEvent(() => {
@@ -43,11 +44,22 @@ export function useTerminalFocus(options: TerminalFocusOptions) {
   }, [viewport, viewportKey, viewing, visible]);
 
   // 主区请这个窗格拿焦点（新建出来的窗格、弹窗取消后交还）：聚焦终端视口，撤掉请求。
+  const focusPane = useEffectEvent(() => {
+    if (!paneFocus) return;
+    const output = viewport.current;
+    const anchor = paneFocus.navigation?.target;
+    const stillOwnsFocus =
+      !anchor || (anchor === document.activeElement && anchor.contains(output));
+    if (stillOwnsFocus) {
+      output?.focus({ preventScroll: true });
+      if (!output?.contains(document.activeElement)) return;
+      if (paneFocus.input) enterInput();
+    }
+    settlePaneFocus(paneFocus);
+  });
   useEffect(() => {
-    if (!request || !viewing || !visible) return;
-    viewport.current?.focus({ preventScroll: true });
-    if (viewport.current?.contains(document.activeElement)) settlePaneFocus(request);
-  }, [request, viewing, visible, viewport]);
+    if (paneFocus && viewing && visible) focusPane();
+  }, [paneFocus, viewing, visible]);
 
   return { focusHandlers, focusRequested };
 }

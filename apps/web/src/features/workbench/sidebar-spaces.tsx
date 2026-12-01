@@ -7,7 +7,7 @@ import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
 import { computerSpaces, machineStatusText, spaceOrder } from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
-import { creationIdFor, useCreateSpace } from "./create-space.ts";
+import { creationIdFor, spaceCreationFailure, useCreateSpace } from "./create-space.ts";
 import { useFocusReturn } from "./focus-return.ts";
 import { useFocusedTerminal, useFocusedTerminalCwd } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
@@ -69,6 +69,7 @@ export function ComputerSpaces({
   const creating = useRef(false);
   // 同一次手势的 id 保留到成功：响应丢失后用户再点「＋」复用同一个 id，不会建第二个 Space/终端。
   const pendingId = useRef<string | undefined>(undefined);
+  const pendingUnknown = useRef(false);
   // 被拒后组头不再自己轮询；用户在这里重试时忘掉等待中的批准（被拒绝的那次），重新读这台电脑的目录、重新接入。
   async function retry() {
     if (client.target.via === "relay") clearWaitingApproval(client.target);
@@ -134,7 +135,8 @@ export function ComputerSpaces({
     selected: selected && { environmentId, coreId: selected.coreId },
   });
   const targetMachine = cores.find(({ coreId }) => coreId === targetCoreId)?.machine;
-  const targetReachable = !targetMachine || targetMachine.state === "connected";
+  const targetReachable =
+    status === "online" && (!targetMachine || targetMachine.state === "connected");
   const targetCwd = useFocusedTerminalCwd(environmentId, targetCoreId ?? "");
   // 工作树入口（SIGO-199）同样按目标 core 上的 Space 列检出；焦点在机器终端时不会误用本机仓库。
   const entrySpace = spaces.find(({ coreId }) => coreId === targetCoreId) ?? shown ?? spaces[0];
@@ -182,6 +184,8 @@ export function ComputerSpaces({
       {
         onSuccess: (created) => {
           pendingId.current = undefined;
+          pendingUnknown.current = false;
+          creating.current = false;
           openWorkspace({
             kind: "workspace",
             environmentId,
@@ -191,9 +195,14 @@ export function ComputerSpaces({
             ...(created.paneId && { paneId: created.paneId }),
           });
         },
-        onError: () => toast.error("没有建成 Space，请重试。"),
-        onSettled: () => {
-          creating.current = false;
+        onError: async (error) => {
+          try {
+            const failure = await spaceCreationFailure(error, pendingUnknown.current);
+            pendingUnknown.current = failure.uncertain;
+            toast.error(failure.message);
+          } finally {
+            creating.current = false;
+          }
         },
       },
     );
@@ -281,7 +290,7 @@ export function ComputerSpaces({
             <button
               type="button"
               aria-label={`在 ${core.machine?.name ?? "这台机器"} 新建 Space`}
-              disabled={createSpace.isPending}
+              disabled={createSpace.isPending || !coreLayoutReadable(status, core)}
               onClick={() => addSpace(core.coreId, undefined)}
               className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
             >

@@ -1,4 +1,4 @@
-import type { TerminalKeyEvent } from "../view-api.ts";
+import type { TerminalKeyEvent, TerminalOptionKey } from "../view-api.ts";
 
 // 非组合按键 → 语义化按键，交给终端 Host 编码（SIGO-186，ADR-0013）。
 
@@ -41,6 +41,12 @@ const KEY_BY_CODE: Readonly<Record<string, number>> = {
   Digit9: 15,
   Digit0: 6,
   Enter: 58,
+  AltLeft: 51,
+  AltRight: 52,
+  ControlLeft: 56,
+  ControlRight: 57,
+  ShiftLeft: 61,
+  ShiftRight: 62,
   Escape: 120,
   Backspace: 53,
   Tab: 64,
@@ -117,7 +123,7 @@ const KEY_BY_CODE: Readonly<Record<string, number>> = {
 
 const MODS = { shift: 1, ctrl: 2, alt: 4, super: 8 } as const;
 
-function modsOf(event: KeyboardEvent): number {
+export function shortcutMods(event: KeyboardEvent): number {
   let mods = 0;
   if (event.shiftKey) mods |= MODS.shift;
   if (event.ctrlKey) mods |= MODS.ctrl;
@@ -146,11 +152,40 @@ function isHostKey(event: KeyboardEvent): boolean {
 /** 语义化按键的修饰键位（与 libghostty-vt `GhosttyMods` 同值）。 */
 const SEMANTIC_MODS = { capsLock: 16, numLock: 32 } as const;
 
-function semanticMods(event: KeyboardEvent): number {
-  let mods = modsOf(event);
+export function terminalKeyMods(event: KeyboardEvent, textChord: boolean): number {
+  let mods = shortcutMods(event);
+  // Shift 也可能参与 AltGr 或原生 Option 产字。清掉产字用的修饰，让 Host 继续编码文字。
+  if (textChord) mods &= ~(MODS.shift | MODS.ctrl | MODS.alt);
   if (event.getModifierState("CapsLock")) mods |= SEMANTIC_MODS.capsLock;
   if (event.getModifierState("NumLock")) mods |= SEMANTIC_MODS.numLock;
   return mods;
+}
+
+export function isStandaloneModifier(code: string): boolean {
+  return /^(?:Shift|Control|Alt)(?:Left|Right)$/.test(code);
+}
+
+/** AltGr 或可疑 Ctrl+Alt 产生的可打印字符总是保留为文本。 */
+export function isTerminalTextChord(event: KeyboardEvent): boolean {
+  if (event.metaKey) return false;
+  if (!(event.getModifierState("AltGraph") || (event.ctrlKey && event.altKey))) return false;
+  return isPrintableCharacter(event.key);
+}
+
+export function isNativeOptionText(event: KeyboardEvent): boolean {
+  return (
+    navigator.platform.startsWith("Mac") &&
+    event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.getModifierState("AltGraph") &&
+    isPrintableCharacter(event.key)
+  );
+}
+
+function isPrintableCharacter(key: string): boolean {
+  const codepoint = singleCodepoint(key);
+  return codepoint !== undefined && codepoint >= 32 && (codepoint < 127 || codepoint > 159);
 }
 
 /** 单个码点的 key（BMP 长 1，补充平面长 2）。 */
@@ -174,23 +209,31 @@ function unshiftedOf(event: KeyboardEvent): number | undefined {
 }
 
 /**
- * 把一次 keydown（或 keyup）换成语义化按键（SIGO-186，由终端 Host 编码）；视图不处理时返回 null。
- * ⌘ 组合与 Ctrl+V 留给宿主；可打印字符（无 Ctrl/Alt/⌘）带上文字；
- * 其余只认对照表里的物理键（单按修饰键不算），文字与改造前编码器的取法相同（ASCII 取小写）。
+ * 把一次 keydown 换成语义化按键（SIGO-186，由终端 Host 编码）；视图不处理时返回 null。
+ * ⌘ 组合与 Ctrl+V 留给宿主；可打印字符和产生文字的组合键保留实际字形。
  */
 export function keyEventOf(
   event: KeyboardEvent,
-  action: TerminalKeyEvent["action"],
+  action: "press" | "repeat",
+  allowHostKey: boolean,
+  textChord: boolean,
+  optionKey?: TerminalOptionKey,
 ): TerminalKeyEvent | null {
-  if (isHostKey(event)) return null;
+  if (event.key === "Dead" || event.key === "Process") return null;
+  if (!allowHostKey && isHostKey(event)) return null;
   const code = event.code || "Unidentified";
-  const mods = semanticMods(event);
-  if (action === "release") return KEY_BY_CODE[code] === undefined ? null : { action, code, mods };
+  const mods = terminalKeyMods(event, textChord);
+  if (event.getModifierState("AltGraph") && !textChord) return null;
+  if (optionKey) return { action, code, mods, ...optionKey };
   let text: string | undefined;
-  if (isPrintable(event)) text = event.key;
+  if (textChord || isPrintable(event) || isNativeOptionText(event)) text = event.key;
   else if (KEY_BY_CODE[code] === undefined) return null;
-  else if (event.key.length === 1 && event.key.charCodeAt(0) < 128) text = event.key.toLowerCase();
-  const unshifted = text === undefined ? undefined : unshiftedOf(event);
+  else if (event.key.length === 1 && event.key.charCodeAt(0) < 128) text = event.key;
+  const unshifted = textChord
+    ? singleCodepoint(event.key)
+    : text === undefined && !allowHostKey
+      ? undefined
+      : unshiftedOf(event);
   return {
     action,
     code,

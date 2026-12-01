@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { installApiProbe } from "./api-probe.ts";
-import { cleanUp, startCore } from "./core-fixture.ts";
+import { captureScreen, cleanUp, startCore } from "./core-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
 // 固定两路启动的先后顺序，并证明观察请求失败后已启动的屏幕订阅会被释放。
@@ -22,6 +22,7 @@ for (const scenario of ["控制流先就绪", "画面先就绪", "控制流返�
       core = terminal;
       linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
       await linked.signIn(page);
+      const readScreen = await captureScreen(page);
 
       const api = await installApiProbe(page, {
         relayResponses: true,
@@ -70,15 +71,22 @@ for (const scenario of ["控制流先就绪", "画面先就绪", "控制流返�
       await page.getByRole("link", { name: "startup-probe", exact: true }).click();
       const view = page.getByRole("region", { name: "终端画面" });
       const canvas = view.locator("canvas");
+      const candidate = page.locator('[data-scene-role="target"]');
+      const candidateCanvas = candidate.locator('[data-scene-address="t7"] canvas');
       const rootElement = page.locator("html");
       try {
         if (scenario === "控制流先就绪") {
           await expect.poll(async () => (await api.requests(observePath))[0]?.status).toBe(200);
+          await expect(candidateCanvas).toHaveCount(0);
           await expect(canvas).toHaveCount(0);
           await expect(rootElement).not.toHaveAttribute("data-terminal-take");
         } else {
           await expect.poll(() => api.held()).toBe(1);
-          await expect(canvas).toBeVisible();
+          // 屏幕数据已经画到候选画布，控制尚未就绪时窗口不能将它发布。
+          await expect.poll(() => readScreen(candidateCanvas)).toContain("KEYS[]");
+          await expect(candidate).toHaveAttribute("aria-hidden", "true");
+          await expect(candidate).toHaveAttribute("inert", "");
+          await expect(view).toHaveCount(0);
           await expect(rootElement).not.toHaveAttribute("data-terminal-take");
           if (scenario === "控制流返回 404") {
             const subscription = await rootElement.getAttribute("data-terminal-subscribe");
@@ -98,6 +106,7 @@ for (const scenario of ["控制流先就绪", "画面先就绪", "控制流返�
       }
 
       await expect(rootElement).toHaveAttribute("data-terminal-take-status", "200");
+      await expect(canvas).toBeVisible();
       const before = await terminal.probe();
       await view.click();
       await expect(view.getByRole("textbox", { name: "终端输入" })).toBeFocused();

@@ -3,6 +3,27 @@ import { describe, expect, it } from "vitest";
 import { dragWeights, MIN_PANE_PIXELS, pairPercent } from "./split-weights.ts";
 
 describe("dragWeights", () => {
+  it("等比例归一整组极限权重，仍可将相邻两格从一半调整到 55%", () => {
+    const weights = dragWeights(
+      { index: 0, weights: [1_000_000, 1_000_000, 500_000], before: 300, after: 300 },
+      30,
+    );
+    expect(weights).toEqual([
+      1_000_000,
+      expect.closeTo(818_181.8182, 4),
+      expect.closeTo(454_545.4545, 3),
+    ]);
+    expect(weights.every((weight) => weight > 0 && weight <= 1_000_000)).toBe(true);
+  });
+
+  it.each([1_000_000, 2_000_000])("相邻权重为 %d 时保留合法的最小正权重", (weight) => {
+    const weights = dragWeights(
+      { index: 0, weights: [weight, weight, 5e-324], before: 300, after: 300 },
+      30,
+    );
+    expect(weights).toEqual([1_000_000, expect.closeTo(818_181.8182, 4), 5e-324]);
+  });
+
   it("只改分隔线两侧那一对，两者权重之和不变", () => {
     // 三格 1:1:2，第一条分隔线两侧各 300px，向右拖 150px：前两格变成 450:150。
     const weights = dragWeights({ index: 0, weights: [1, 1, 2], before: 300, after: 300 }, 150);

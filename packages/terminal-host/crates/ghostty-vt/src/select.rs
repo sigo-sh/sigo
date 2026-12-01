@@ -2,11 +2,13 @@
 //!
 //! - 手势：按下 / 拖动 / 松开交给 `GhosttySelectionGesture` 这台状态机，它按时间与距离数连击（单击按格、双击按词、
 //!   三击按行，Ctrl/⌘ 三击选命令输出），拖动按 Ghostty 的半格规则扩选，`rectangle` 时出矩形选区。
-//! - 搜索：`GhosttySearch` 覆盖主屏历史与活动区，ASCII 不分大小写；结果是选区快照。
+//! - 搜索：`GhosttySearch` 覆盖活动屏及其历史，默认 ASCII 不分大小写；结果是选区快照。
 //!
 //! 对外一律用整屏坐标（[`ScreenPoint`]：历史在上、活动区接在后面）。库给的格子引用只在下一次改动终端前有效，
 //! 这里拿到就立刻换成坐标，不对外暴露。
 
+use std::cmp::Reverse;
+use std::collections::{HashMap, hash_map::Entry};
 use std::ffi::c_void;
 use std::ptr;
 
@@ -170,6 +172,29 @@ impl Search {
 
     /// 按 `needle` 搜到与终端同步，最多返回最新的 `limit` 个匹配；空串清掉搜索。
     pub fn run(&mut self, terminal: &mut Terminal, needle: &str, limit: usize) -> SearchResult {
+        self.run_with_case(terminal, needle, false, limit)
+            .unwrap_or_default()
+    }
+
+    pub fn run_with_case(
+        &mut self,
+        terminal: &mut Terminal,
+        needle: &str,
+        case_sensitive: bool,
+        limit: usize,
+    ) -> Option<SearchResult> {
+        let mut result = self.run_sorted(terminal, needle, case_sensitive)?;
+        result.matches.truncate(limit);
+        Some(result)
+    }
+
+    /// 把 Ghostty 各分块的匹配合并为按实际位置从新到旧排列的快照。
+    pub fn run_sorted(
+        &mut self,
+        terminal: &mut Terminal,
+        needle: &str,
+        case_sensitive: bool,
+    ) -> Option<SearchResult> {
         let value = base::GhosttyString {
             ptr: needle.as_ptr(),
             len: needle.len(),
@@ -178,11 +203,15 @@ impl Search {
         unsafe {
             if needle.is_empty() {
                 ffi::ghostty_search_set(self.raw, ffi::SEARCH_OPT_NEEDLE, ptr::null());
-                return SearchResult::default();
+                return Some(SearchResult::default());
             }
-            ffi::ghostty_search_set(self.raw, ffi::SEARCH_OPT_NEEDLE, (&raw const value).cast());
-            if ffi::ghostty_search_run(self.raw) != base::SUCCESS {
-                return SearchResult::default();
+            let set = if case_sensitive {
+                ffi::sigo_ghostty_search_set_case_sensitive_needle_v1(self.raw, &raw const value)
+            } else {
+                ffi::ghostty_search_set(self.raw, ffi::SEARCH_OPT_NEEDLE, (&raw const value).cast())
+            };
+            if set != base::SUCCESS || ffi::ghostty_search_run(self.raw) != base::SUCCESS {
+                return None;
             }
         }
         let mut total: usize = 0;
@@ -194,13 +223,19 @@ impl Search {
                 (&raw mut total).cast(),
             );
         }
+        let mut matches = search_selections(terminal, &self.read_matches()?)?;
+        sort_search_matches(&mut matches);
+        Some(SearchResult { total, matches })
+    }
+
+    fn read_matches(&self) -> Option<Vec<ffi::Selection>> {
         let mut buffer = ffi::SelectionBuffer {
             ptr: ptr::null_mut(),
             cap: 0,
             len: 0,
         };
-        // SAFETY: 先用空缓冲问容量，再按容量取（匹配是快照，读完立刻换成坐标，期间不改终端）。
-        let raw_matches = unsafe {
+        // SAFETY: 先用空缓冲问容量，再按容量取。返回的匹配只在终端未变异时有效。
+        unsafe {
             ffi::ghostty_search_get(self.raw, ffi::SEARCH_DATA_MATCHES, (&raw mut buffer).cast());
             let mut storage = vec![ffi::Selection::blank(); buffer.len];
             buffer = ffi::SelectionBuffer {
@@ -211,21 +246,54 @@ impl Search {
             if ffi::ghostty_search_get(self.raw, ffi::SEARCH_DATA_MATCHES, (&raw mut buffer).cast())
                 != base::SUCCESS
             {
-                return SearchResult {
-                    total,
-                    matches: Vec::new(),
-                };
+                return None;
             }
             storage.truncate(buffer.len);
-            storage
-        };
-        let matches = raw_matches
-            .iter()
-            .take(limit)
-            .filter_map(|selection| terminal.selected(selection))
-            .collect();
-        SearchResult { total, matches }
+            Some(storage)
+        }
     }
+}
+
+fn search_selections(terminal: &Terminal, matches: &[ffi::Selection]) -> Option<Vec<Selected>> {
+    // 固定 Ghostty 的 pointFromPin 对同一页使用相同的整屏行基准。
+    // GridRef 的 node 仅作为这次读取的等值键，转换期间终端不变异。
+    let mut page_rows = HashMap::new();
+    let mut point_of = |at: &ffi::GridRef| {
+        let base = match page_rows.entry(at.node) {
+            Entry::Occupied(entry) => *entry.get(),
+            Entry::Vacant(entry) => {
+                let absolute = terminal.point_of(at)?;
+                *entry.insert(i64::from(absolute.y).checked_sub(i64::from(at.y))?)
+            }
+        };
+        Some(ScreenPoint {
+            x: at.x,
+            y: u32::try_from(base.checked_add(i64::from(at.y))?).ok()?,
+        })
+    };
+    matches
+        .iter()
+        .map(|selection| {
+            if selection.rectangle {
+                return None;
+            }
+            let mut start = point_of(&selection.start)?;
+            let mut end = point_of(&selection.end)?;
+            if (start.y, start.x) > (end.y, end.x) {
+                std::mem::swap(&mut start, &mut end);
+            }
+            Some(Selected {
+                start,
+                end,
+                rectangle: false,
+            })
+        })
+        .collect()
+}
+
+fn sort_search_matches(matches: &mut [Selected]) {
+    // 同一起点的重叠字素保留 Ghostty 的相对顺序，每个匹配都占一项。
+    matches.sort_by_key(|selected| Reverse((selected.start.y, selected.start.x)));
 }
 
 impl Drop for Search {
@@ -247,11 +315,40 @@ fn screen_point(point: ScreenPoint) -> ffi::Point {
 }
 
 impl Terminal {
+    /// 活动区每一行的软换行标记。用当前 terminal 的行，render_state 允许非视觉元数据滞后。
+    pub fn search_row_wraps(&self, rows: u16) -> Option<Vec<bool>> {
+        (0..rows)
+            .map(|y| {
+                let grid = self.grid_ref_at(ffi::Point {
+                    tag: ffi::POINT_ACTIVE,
+                    value: ffi::PointValue {
+                        x: 0,
+                        y: u32::from(y),
+                        padding: 0,
+                    },
+                })?;
+                let mut row = 0u64;
+                let mut wrap = false;
+                // SAFETY: 引用刚从同一终端获取；行值与 bool 出参按 grid_ref.h 和 screen.h 布局。
+                unsafe {
+                    (ffi::ghostty_grid_ref_row(&raw const grid, &raw mut row) == base::SUCCESS
+                        && ffi::ghostty_row_get(row, ffi::ROW_WRAP, (&raw mut wrap).cast())
+                            == base::SUCCESS)
+                        .then_some(wrap)
+                }
+            })
+            .collect()
+    }
+
     /// 整屏坐标处的格子引用；坐标越界时为 None。
     fn grid_ref(&self, point: ScreenPoint) -> Option<ffi::GridRef> {
+        self.grid_ref_at(screen_point(point))
+    }
+
+    fn grid_ref_at(&self, point: ffi::Point) -> Option<ffi::GridRef> {
         let mut out = ffi::GridRef::blank();
         // SAFETY: 终端有效；出参按头文件布局并带 size。
-        let rc = unsafe { ffi::ghostty_terminal_grid_ref(self.raw, screen_point(point), &mut out) };
+        let rc = unsafe { ffi::ghostty_terminal_grid_ref(self.raw, point, &mut out) };
         (rc == base::SUCCESS).then_some(out)
     }
 
@@ -418,7 +515,9 @@ mod ffi {
     pub type Event = *mut c_void;
     pub type Search = *mut c_void;
 
+    pub const POINT_ACTIVE: i32 = 0;
     pub const POINT_SCREEN: i32 = 2;
+    pub const ROW_WRAP: i32 = 1;
     pub const EVENT_PRESS: i32 = 0;
     pub const EVENT_RELEASE: i32 = 1;
     pub const EVENT_DRAG: i32 = 2;
@@ -542,6 +641,8 @@ mod ffi {
 
     unsafe extern "C" {
         pub fn ghostty_terminal_grid_ref(t: Terminal, point: Point, out: *mut GridRef) -> i32;
+        pub fn ghostty_grid_ref_row(grid_ref: *const GridRef, out: *mut u64) -> i32;
+        pub fn ghostty_row_get(row: u64, data: i32, out: *mut c_void) -> i32;
         pub fn ghostty_terminal_point_from_grid_ref(
             t: Terminal,
             grid_ref: *const GridRef,
@@ -591,6 +692,10 @@ mod ffi {
         pub fn ghostty_search_free(search: Search);
         pub fn ghostty_search_run(search: Search) -> i32;
         pub fn ghostty_search_set(search: Search, option: i32, value: *const c_void) -> i32;
+        pub fn sigo_ghostty_search_set_case_sensitive_needle_v1(
+            search: Search,
+            value: *const crate::ffi::GhosttyString,
+        ) -> i32;
         pub fn ghostty_search_get(search: Search, data: i32, out: *mut c_void) -> i32;
     }
 }

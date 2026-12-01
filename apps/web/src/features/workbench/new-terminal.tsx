@@ -40,6 +40,7 @@ import {
   createFailure,
 } from "./new-terminal.ts";
 import { NewWorktreeFields } from "./new-worktree-fields.tsx";
+import { canRunShortcut, isComposingKey } from "./shortcuts.ts";
 import { isApple } from "./shortcuts.ts";
 import { TargetPicker } from "./terminal-target-picker.tsx";
 import { useWorkbench } from "./workbench-context.ts";
@@ -72,7 +73,11 @@ function saveLastRun(id: RunPresetId | undefined) {
 
 /** ⌘↵（Windows / Linux 上 Ctrl+↵）创建；输入法组字时的回车不算。 */
 function submitOnModEnter(event: KeyboardEvent<HTMLFormElement>) {
-  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing)
+  if (
+    event.key !== "Enter" ||
+    !(event.metaKey || event.ctrlKey) ||
+    !canRunShortcut(event.nativeEvent)
+  )
     return;
   event.preventDefault();
   event.currentTarget.requestSubmit();
@@ -213,6 +218,9 @@ export function NewTerminalDialog({
         className="gap-0 overflow-hidden p-0"
         // 焦点由打开方处理：取消时还给打开前的元素，建成后交给新窗格的终端。
         onCloseAutoFocus={keepCloseFocus}
+        onEscapeKeyDown={(event) => {
+          if (isComposingKey(event)) event.preventDefault();
+        }}
       >
         <div className="flex items-center justify-between px-5 pt-4 pb-1">
           <DialogTitle className="text-title font-semibold">新建终端</DialogTitle>

@@ -1,6 +1,6 @@
 import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useMatch } from "@tanstack/react-router";
 import {
   use,
   useEffectEvent,
@@ -41,7 +41,6 @@ import {
   useEnvironmentQuery,
 } from "../environment/use-environment.ts";
 import { useOnboarding } from "../environment/use-local-environment.ts";
-import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx";
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
 import { TerminalView, TerminalPageHostContext } from "../terminals/terminal-page.tsx";
@@ -72,7 +71,11 @@ import {
   type WindowSceneRequest,
   type WindowSceneTarget,
 } from "./window-scene.ts";
-import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
+import {
+  SidebarExpandButton,
+  ToolbarPaletteButton,
+  useSidebarCollapsed,
+} from "./workbench-chrome.tsx";
 import { WorkbenchContext, useWorkbench } from "./workbench-context.ts";
 import type { WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
@@ -130,15 +133,9 @@ interface WorkbenchPageProps {
 function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const { host, client, local, localEnvironmentId, environmentId } = useWorkbench();
   const desktop = host;
-  const navigate = useNavigate();
-  const settings = useSettingsLink();
   const environment = useEnvironmentQuery("terminals");
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
-  // 侧栏收起和设置由统一键位层分发；⌘, 只有桌面接（Web 留给浏览器）。
-  useShortcut("toggle-sidebar", toggleSidebar);
-  useShortcut("settings", () => {
-    if (desktop) void navigate(settings);
-  });
+  useShortcut("toggle-sidebar", toggleSidebar, { sidebarCollapsed });
   const windowScene = useWindowScene();
   const state = useSyncExternalStore(windowScene.subscribe, windowScene.snapshot);
   const request = state.request;
@@ -341,7 +338,9 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const sidebar = (directory || desktop) && (
     <WorkbenchSidebar
       directory={directory}
+      directoryError={environment.isError}
       current={current.reference}
+      sidebarCollapsed={sidebarCollapsed}
       selectedSpace={
         !current.page && selectedSpace
           ? { ...selectedSpace, environmentId: shownEnvironmentId }
@@ -355,7 +354,12 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
     />
   );
   // 侧栏收起后，展开按钮放在标签栏最左侧。
-  const leading = sidebarCollapsed ? <SidebarExpandButton onExpand={toggleSidebar} /> : null;
+  const leading = sidebarCollapsed ? (
+    <>
+      <SidebarExpandButton onExpand={toggleSidebar} />
+      <ToolbarPaletteButton />
+    </>
+  ) : null;
   // 有没有侧栏都渲染同一个外层元素，主区在树里的位置不变，侧栏出现时不重新挂载。
   const shell = (
     <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
@@ -517,9 +521,9 @@ function ComputerSlot({
   const lastRole = useRef(role);
   useLayoutEffect(() => {
     if (lastRole.current !== "active" && role === "active" && root.current)
-      focusScene(root.current);
+      focusScene(root.current, request?.intent.focus);
     lastRole.current = role;
-  }, [role]);
+  }, [request?.intent.focus, role]);
   return (
     <PausedSceneObservation value={speculative && (paused || !quiet)}>
       <WindowSceneRole value={role}>

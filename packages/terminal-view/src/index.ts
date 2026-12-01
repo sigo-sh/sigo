@@ -19,9 +19,16 @@ export type {
   TerminalPrediction,
 } from "./model.ts";
 export type {
+  TerminalHistoryScrollBlock,
   TerminalInput,
   TerminalKeyEvent,
+  TerminalLegacyEdit,
+  TerminalOptionKey,
+  TerminalOptionMode,
   TerminalMouseEvent,
+  TerminalPasteBlock,
+  TerminalPasteFailure,
+  TerminalPasteMode,
   TerminalRange,
   TerminalScroll,
   TerminalSearchOutcome,
@@ -32,4 +39,5 @@ export type {
   TerminalViewEvents,
   TerminalViewHost,
   TerminalViewOptions,
+  TerminalViewSearchOptions,
 } from "./view-api.ts";

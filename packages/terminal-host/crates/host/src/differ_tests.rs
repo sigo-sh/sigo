@@ -86,10 +86,10 @@ fn numbering_includes_history_not_yet_framed() {
 #[test]
 fn search_reports_sequence_rows_newest_first() {
     let mut differ = filled();
-    let result = differ.search("line 1", 3);
+    let result = differ.search("line 1", false, 3).unwrap();
     assert_eq!(result.total, 10);
     let rows: Vec<u64> = result.matches.iter().map(|m| m.start.row).collect();
     assert_eq!(rows, vec![19, 18, 17]);
     assert_eq!(result.matches[0].end, SeqPoint { row: 19, col: 5 });
-    assert_eq!(differ.search("", 3), SeqSearch::default());
+    assert_eq!(differ.search("", false, 3), Some(SeqSearch::default()));
 }

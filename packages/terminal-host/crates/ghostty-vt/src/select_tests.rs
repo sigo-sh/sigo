@@ -163,6 +163,78 @@ fn search_caps_the_returned_matches() {
     assert_eq!(result.matches.len(), 5);
 }
 
+#[test]
+fn search_sort_preserves_input_order_at_equal_starts() {
+    let short = Selected {
+        start: ScreenPoint { x: 3, y: 2 },
+        end: ScreenPoint { x: 3, y: 2 },
+        rectangle: false,
+    };
+    let overlapping = Selected {
+        end: ScreenPoint { x: 4, y: 2 },
+        ..short
+    };
+    let newer = Selected {
+        start: ScreenPoint { x: 0, y: 3 },
+        end: ScreenPoint { x: 0, y: 3 },
+        ..short
+    };
+    let mut matches = [overlapping, short, newer, overlapping];
+    sort_search_matches(&mut matches);
+    assert_eq!(matches, [newer, overlapping, short, overlapping]);
+}
+
+#[test]
+fn search_page_coordinates_agree_with_ghostty_after_pruning() {
+    let mut terminal = Terminal::new(143, 39);
+    terminal.set_scrollback_lines(600);
+    let line = format!("{}中Ab-needle\r\n", "x".repeat(141));
+    terminal.write(line.repeat(240).as_bytes());
+    let mut search = Search::new(&terminal);
+
+    let check = |terminal: &mut Terminal, search: &mut Search| {
+        let result = search.run_sorted(terminal, "中Ab-needle", true).unwrap();
+        let refs = search.read_matches().unwrap();
+        assert!(refs.len() > 100);
+        let mut expected: Vec<_> = refs
+            .iter()
+            .map(|selection| terminal.selected(selection).unwrap())
+            .collect();
+        sort_search_matches(&mut expected);
+        assert_eq!(result.matches, expected);
+        assert_eq!(result.total, expected.len());
+        assert!(result.matches.iter().all(|item| {
+            item.start.x == 141 && item.end.x == 8 && item.end.y == item.start.y + 1
+        }));
+
+        let first_node = refs[0].start.node;
+        let other_node = refs
+            .iter()
+            .find(|selection| selection.end.node != first_node)
+            .expect("应保留多页历史");
+        let cross_page = ffi::Selection {
+            start: other_node.end,
+            end: refs[0].start,
+            ..refs[0]
+        };
+        let reversed = ffi::Selection {
+            start: cross_page.end,
+            end: cross_page.start,
+            ..cross_page
+        };
+        let expected = terminal.selected(&cross_page).unwrap();
+        assert_eq!(
+            search_selections(terminal, &[cross_page, reversed]).unwrap(),
+            [expected, expected],
+        );
+    };
+    check(&mut terminal, &mut search);
+
+    terminal.write(line.repeat(1200).as_bytes());
+    assert!(terminal.scrollback_rows() + 39 < 2 * (240 + 1200));
+    check(&mut terminal, &mut search);
+}
+
 /// 空串清掉搜索。
 #[test]
 fn empty_needle_clears_the_search() {

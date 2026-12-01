@@ -6,6 +6,7 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 
 import { captureScreen, layoutRpc } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
+import { nativeKey } from "./desktop-keyboard.ts";
 
 // G6b（SIGO-108）：本机 core 断开时，横幅压在调暗的最后一帧上（DeskStateCoreLost），按指数退避自动重连，
 // 「查看连接日志」打开日志；core 恢复后横幅消失、窗格重新连上终端流。首次启动显示引导（DeskCoreMissing），
@@ -160,6 +161,21 @@ test("桌面本机 core 断开：横幅盖在调暗的最后一帧上，倒计�
   await expect(lost.getByRole("alert")).toContainText(`${core.socket} 没有响应`, {
     timeout: 10_000,
   });
+  await expect
+    .poll(() =>
+      app!.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("new-space")?.enabled),
+    )
+    .toBe(false);
+  const sidebarButton = page.getByRole("button", { name: "跳转到终端或 Space" });
+  await sidebarButton.focus();
+  await sidebarButton.evaluate((element) =>
+    element.addEventListener("keydown", (event) => {
+      if (event instanceof KeyboardEvent && event.key.toLowerCase() === "n")
+        element.setAttribute("data-new-space-delivered", "true");
+    }),
+  );
+  await nativeKey(app, "N", process.platform === "darwin" ? ["meta"] : ["control", "shift"]);
+  await expect(sidebarButton).toHaveAttribute("data-new-space-delivered", "true");
   await expect(lost).toContainText("下面是断开前的画面，不能输入。");
   await expect(lost).toContainText(/已重试 \d+ 次，下次 \d+ 秒后/, { timeout: 15_000 });
   await expect(pane).toHaveCount(1);

@@ -207,7 +207,7 @@ pnpm --filter @sigo/desktop start
 
 首次准备 Electron 时需要下载运行时。启动后，桌面从系统运行目录和 herdr-core 的本机状态目录发现 core，即使云端离线也能使用。本机有多个 core 时，在「已连上本机 herdr-core」旁点 **更改** 选一个；连不上 core 时点 **换一个 socket** 改选。选择保存在状态目录里，工作台、桌面托管的 Companion 和命令行 Companion 都按它取 core，重启后仍然保留。保存的 core 不在时显示「连不上本机 core」，不会悄悄换到别的 core。用绝对路径设置 `HC_SOCKET` 时它优先于保存的选择，此时桌面不提供改选。新启动的 core 可用 **Refresh terminals** 或 **立即重连** 重新发现。
 
-桌面和浏览器使用同一份 core 布局。选择终端后可新建标签、向右或向下分屏，使用 Tab 和 Enter 操作工作台。直接在终端里输入即接管，PTY 按当前窗口尺寸重排；按 Enter 可从终端输出进入键盘输入，按 Shift+Escape 返回输出。使用拼音输入时，可在 **Reply draft** 用回车确认候选，再按一次回车提交草稿。桌面窗口和本机浏览器、手机一样是本机 Companion 的客户端，接管由它统一裁决；直连 core 的 CLI 仍可发送输入或调整 PTY 尺寸。
+桌面和浏览器使用同一份 core 布局。选择终端后可新建标签、向右或向下分屏，使用 Tab 和 Enter 操作工作台。直接在终端里输入即接管，PTY 按当前窗口尺寸重排。桌面在终端输出区按 Enter 进入输入，按 Shift+Escape 返回输出。Web 需要先点「校准退出键」，在对话框试按并确认系统、浏览器和辅助技术没有触发其他动作，再保存。未校准时仍可访问输出和窗格菜单。校准保存在当前浏览器站点和操作系统的偏好中，刷新和退出账号后仍保留。若组合有冲突，可在对话框里试按另一个组合。桌面窗口、本机浏览器和手机都是 Companion 客户端，接管由它统一裁决。直连 core 的 CLI 仍可发送输入或调整 PTY 尺寸。
 
 关闭窗格、关闭窗口和退出 Sigo 都会断开相应的查看连接。程序继续由 core 运行，重新打开 Sigo 后可从终端列表找回。在 core 中使用 `hc kill <终端地址>` 可结束程序。
 
@@ -251,15 +251,15 @@ bash apps/desktop/scripts/verify-dmg.sh .scratch/desktop-package/Sigo-0.1.0-mac-
 
 ### 终端 Host（原生模块）
 
-桌面在另一个 utility process（`Sigo Terminal Host`）里加载终端 Host：Rust 模块经 napi-rs 链接原生 libghostty-vt，Ghostty 提交与 herdr-core 锁定一致（`packages/terminal-host/ghostty.json`）。页面每次加载时主进程把一条 MessagePort 经 preload 交给页面，之后终端数据只在这条端口上走（[ADR-0017](./docs/adr/0017-terminal-host-owns-terminal-state.md)）。握手结果打在开发者工具控制台：`终端 Host 0.1.0，Ghostty 1.3.2-dev（<提交>），libghostty-vt 0.1.0-dev ReleaseFast，协议 0`，或「终端 Host 不可用：<原因>」。
+桌面在独立的 utility process（`Sigo Terminal Host`）里加载终端 Host。Rust 模块经 napi-rs 链接原生 libghostty-vt。`packages/terminal-host/ghostty.json` 锁定和 herdr-core 相同的 Ghostty 提交及 Sigo 的只读搜索扩展。页面每次加载时经 preload 取得一条 MessagePort，随后从端口收到 Host v2 握手与搜索能力，再用同一端口传输终端数据。构建和握手约定见 [ADR-0017](./docs/adr/0017-terminal-host-owns-terminal-state.md)。
 
 `pnpm build` 按本机工具链选一条路：
 
-- **装了 Zig 0.16 和 Rust（cargo）**：下载并校验锁定的 Ghostty 源码（缓存在 `~/.cache/sigo/ghostty/`，`XDG_CACHE_HOME` 优先），本地编出 `packages/terminal-host/dist/native/<平台>-<架构>/terminal-host.node`。macOS 用 `brew install zig@0.16`（keg-only，构建脚本会在 Homebrew 目录里找到它）或设 `ZIG=<zig 路径>`；Rust 用 rustup 装 stable，带 rustfmt 与 clippy。
+- **装了 Zig 0.16 和 Rust（cargo）**：下载并校验锁定的 Ghostty 源码（缓存在 `~/.cache/sigo/ghostty/`，`XDG_CACHE_HOME` 优先）。构建会先核对搜索扩展的 SHA-256，再把它应用到本检出的源码副本，最后编出 `packages/terminal-host/dist/native/<平台>-<架构>/terminal-host.node`。macOS 用 `brew install zig@0.16`（keg-only，构建脚本会在 Homebrew 目录里找到它）或设 `ZIG=<zig 路径>`。Rust 用 rustup 装 stable，带 rustfmt 与 clippy。
 - **没装 Zig（干净环境）**：照常执行上面的 `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm --filter @sigo/desktop start` 即可启动桌面。构建会按 `packages/terminal-host/prebuilds.json` 从 GitHub Release 下载本平台预编译包（mac arm64/x64、Linux x64、Windows x64），校验 sha256 后放进被忽略的 `packages/terminal-host/prebuilds/`。本平台还没有发布或离线时，构建提示「终端 Host 不可用，桌面照常运行」，桌面能正常启动，控制台报不可用的原因，终端走现有链路。装了 Zig 也想用预编译包时设 `SIGO_TERMINAL_HOST_PREBUILT=1`；预编译包放在镜像或本地目录时用 `SIGO_TERMINAL_HOST_PREBUILD_BASE=<地址或目录>`（目录结构 `<release>/terminal-host-<平台>-<架构>.node`）。
 - 运行时也可用 `SIGO_TERMINAL_HOST_NATIVE=<.node 路径>` 指定模块，优先于以上两者。
 
-`pnpm check` 包含终端 Host 的 Rust 质量门（`pnpm rust:check`：`cargo fmt --check`、clippy 拒绝警告、`cargo test`）；没装 Zig 时只跑 fmt 并说明跳过了哪些，CI 要求装齐。发布预编译包：手动运行 `Terminal Host prebuilds` 工作流并填 release（如 `terminal-host-v0.1.0`），再把它打印的各平台 sha256 写进 `prebuilds.json`。
+`pnpm check` 包含终端 Host 的 Rust 质量门（`pnpm rust:check`、`cargo fmt --check`、Clippy 拒绝警告和 `cargo test`）。缺少 Zig 时只跑 fmt，CI 要求工具链齐全。发布预编译包时，在 `Terminal Host prebuilds` 工作流填 release，再把它打印的搜索扩展身份和各平台 SHA-256 写进 `prebuilds.json`。构建校验 Ghostty 提交、扩展身份和产物摘要。所有 addon 来源在加载时按本版本的锁定值校验已声明的搜索扩展。缺少扩展的旧本地或指定 v2 模块继续提供普通终端功能，搜索栏会标明暂不支持。
 
 在有图形会话的环境中，可用真实 core 跑桌面端到端验收。测试会创建并停止隔离的 core。
 

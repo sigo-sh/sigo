@@ -10,9 +10,9 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use sigo_ghostty_vt::{
-    Capture, ClipboardTarget, Color, Cursor, Geometry, GestureAction, GestureInput, KeyEncoder,
-    KeyInput, MouseEncoder, MouseInput, Placement, ScreenPoint, Search, Selected, SelectionGesture,
-    TRACKED_MODES, Terminal, attr,
+    Capture, Cell, ClipboardTarget, Color, Cursor, Geometry, GestureAction, GestureInput,
+    KeyEncoder, KeyInput, MouseEncoder, MouseInput, Placement, ScreenPoint, Search, SearchResult,
+    Selected, SelectionGesture, TRACKED_MODES, Terminal, Width, attr,
 };
 
 use crate::frame::{
@@ -22,6 +22,8 @@ use crate::frame::{
 
 /// 模式位里「在备用屏」那一位（其余位按 [`TRACKED_MODES`] 的顺序）。
 pub const ALTERNATE_SCREEN_BIT: u32 = 1 << TRACKED_MODES.len();
+const KITTY_KEYBOARD_SHIFT: u32 = 14;
+const KITTY_KEYBOARD_KNOWN: u32 = 1 << 22;
 /// 一份追加帧最多带的历史行数；一帧里滚过更多行时只带最新的这些，其余由渲染端按需拉取。
 pub const HISTORY_TAIL_MAX: usize = 256;
 /// 一份页帧最多带的历史行数。
@@ -41,6 +43,18 @@ struct Scrollback {
     end: u64,
     /// 下一批发「重来」：渲染端丢掉缓存，按新编号重收。
     reset: bool,
+}
+
+struct TerminalSearch {
+    native: Search,
+    /// 每次 VT 源代次推进时清空；同一代次的分页共享已排序的整屏坐标。
+    snapshot: Option<SearchSnapshot>,
+}
+
+struct SearchSnapshot {
+    needle: String,
+    case_sensitive: bool,
+    result: SearchResult,
 }
 
 pub struct Differ {
@@ -69,7 +83,12 @@ pub struct Differ {
     /// 手势最近一次给出的选区（序号坐标）：松开时据此取复制文字。
     selection: Option<SeqSelection>,
     /// 回看搜索（SIGO-192），第一次搜索时建。
-    search: Option<Search>,
+    search: Option<TerminalSearch>,
+    /// 输出和重排会使旧搜索页的序号失效。
+    search_revision: u32,
+    /// 上次出帧的活动区搜索内容。光标移动也可能让 Ghostty 重发完全相同的行。
+    search_rows: Vec<Vec<(Width, String)>>,
+    search_wraps: Option<Vec<bool>>,
     /// 附加内容（SIGO-193）：链接区段、图片、剪贴板帧，以及 kitty 应答。旧渲染端的订阅不开。
     extras: bool,
     /// 渲染端的格子像素（kitty 图片按它换算占几格）。
@@ -156,6 +175,9 @@ impl Differ {
             gesture: SelectionGesture::new(),
             selection: None,
             search: None,
+            search_revision: 0,
+            search_rows: Vec::new(),
+            search_wraps: None,
             extras: false,
             cell: (0, 0),
             sent_images: HashMap::new(),
@@ -253,22 +275,57 @@ impl Differ {
         })
     }
 
-    /// 在历史与屏幕里搜 `needle`（ASCII 不分大小写），最多给最新的 `limit` 个匹配（SIGO-192）；空串结束搜索。
-    pub fn search(&mut self, needle: &str, limit: usize) -> SeqSearch {
+    /// 在活动屏及历史里搜 `needle`，最多给最新的 `limit` 个匹配。空串结束搜索。
+    pub fn search(
+        &mut self,
+        needle: &str,
+        case_sensitive: bool,
+        limit: usize,
+    ) -> Option<SeqSearch> {
+        self.search_page(needle, case_sensitive, 0, limit)
+    }
+
+    pub fn search_revision(&self) -> u32 {
+        self.search_revision
+    }
+
+    pub fn search_page(
+        &mut self,
+        needle: &str,
+        case_sensitive: bool,
+        start: usize,
+        limit: usize,
+    ) -> Option<SeqSearch> {
         if needle.is_empty() {
             self.search = None;
-            return SeqSearch::default();
+            return Some(SeqSearch::default());
         }
         let base = self.seq_base();
-        let search = self
-            .search
-            .get_or_insert_with(|| Search::new(&self.terminal));
-        let result = search.run(&mut self.terminal, needle, limit);
-        SeqSearch {
+        let search = self.search.get_or_insert_with(|| TerminalSearch {
+            native: Search::new(&self.terminal),
+            snapshot: None,
+        });
+        if !search.snapshot.as_ref().is_some_and(|snapshot| {
+            snapshot.needle == needle && snapshot.case_sensitive == case_sensitive
+        }) {
+            search.snapshot = None;
+            let result = search
+                .native
+                .run_sorted(&mut self.terminal, needle, case_sensitive)?;
+            search.snapshot = Some(SearchSnapshot {
+                needle: needle.to_owned(),
+                case_sensitive,
+                result,
+            });
+        }
+        let result = &search.snapshot.as_ref()?.result;
+        Some(SeqSearch {
             total: result.total,
             matches: result
                 .matches
-                .into_iter()
+                .iter()
+                .skip(start)
+                .take(limit)
                 .map(|selected| {
                     let point = |at: ScreenPoint| SeqPoint {
                         row: base + u64::from(at.y),
@@ -281,7 +338,7 @@ impl Differ {
                     }
                 })
                 .collect(),
-        }
+        })
     }
 
     /// 打开附加内容（SIGO-193）：屏幕与历史帧带链接区段，收 kitty 图片并出放置 / 图片帧，OSC 52 出剪贴板帧，
@@ -321,6 +378,10 @@ impl Differ {
         self.keys.encode(&self.terminal, input)
     }
 
+    pub fn legacy_editing_available(&self) -> bool {
+        self.terminal.kitty_keyboard_flags() == Some(0)
+    }
+
     /// 按终端此刻的鼠标上报模式与格式编码一次鼠标事件；程序没开上报时为空（SIGO-186）。
     pub fn encode_mouse(&mut self, input: &MouseInput) -> Vec<u8> {
         self.mouse.encode(&self.terminal, input)
@@ -329,6 +390,20 @@ impl Differ {
     /// 喂 core 发来的 VT 字节（首画、程序输出、重画）。
     pub fn write(&mut self, bytes: &[u8]) {
         self.terminal.write(bytes);
+        if !bytes.is_empty() {
+            self.invalidate_search_snapshot();
+        }
+    }
+
+    fn invalidate_search_snapshot(&mut self) {
+        self.search_revision = self.search_revision.wrapping_add(1);
+        if let Some(search) = &mut self.search {
+            search.snapshot = None;
+        }
+    }
+
+    pub fn bracketed_paste(&self) -> bool {
+        self.terminal.dec_mode(2004)
     }
 
     /// core 的网格变了：先改尺寸，之后的重画按新尺寸解析；下一帧发尺寸帧加整屏快照，历史重来（重排过）。
@@ -338,6 +413,7 @@ impl Differ {
             return false;
         }
         self.terminal.resize(cols, rows);
+        self.invalidate_search_snapshot();
         self.cols = cols;
         self.rows = rows;
         self.snapshot = true;
@@ -348,6 +424,7 @@ impl Differ {
 
     /// 下一批发整屏快照与历史重来（恢复订阅、core 重画、渲染端要求重同步）。
     pub fn request_snapshot(&mut self) {
+        self.invalidate_search_snapshot();
         self.snapshot = true;
         self.scrollback.reset = true;
         self.sent_images.clear();
@@ -405,23 +482,36 @@ impl Differ {
         if self.terminal.alternate_screen() {
             modes |= ALTERNATE_SCREEN_BIT;
         }
+        if let Some(flags) = self.terminal.kitty_keyboard_flags() {
+            modes |= KITTY_KEYBOARD_KNOWN | (u32::from(flags) << KITTY_KEYBOARD_SHIFT);
+        }
         modes
     }
 
     /// 取出自上次以来的帧，快照同步先交付尺寸、完整屏幕及图片，再送历史；平时的历史追加仍先于对应屏幕增量。
     /// 都可能没有。同步输出期间返回空（暂停太久时先强制放开）。
     pub fn frames(&mut self, preserve_during_resize: bool) -> Vec<Vec<u8>> {
+        self.frames_with_search_change(preserve_during_resize, false)
+            .0
+    }
+
+    /// 同时报告本批是否改变可搜索内容或坐标。纯标题、光标与输入模式仍照常出帧。
+    pub(crate) fn frames_with_search_change(
+        &mut self,
+        preserve_during_resize: bool,
+        track_search: bool,
+    ) -> (Vec<Vec<u8>>, bool) {
         if let Some(started) = self.terminal.hold_started()
             && started.elapsed() >= MAX_HOLD
         {
             self.terminal.release_hold();
         }
         if self.terminal.held() {
-            return Vec::new();
+            return (Vec::new(), false);
         }
-        let snapshot = self.snapshot;
+        let mut snapshot = self.snapshot;
         // 保留过空白帧时，VT 已清掉脏标记；重新读整屏才能补齐渲染端尚未看到的行。
-        let capture = self.terminal.capture(snapshot || self.holding_empty_resize);
+        let mut capture = self.terminal.capture(snapshot || self.holding_empty_resize);
         let placements = if self.extras {
             self.terminal.images().placements
         } else {
@@ -431,24 +521,38 @@ impl Differ {
         self.holding_empty_resize =
             preserve_during_resize && self.published_content && !has_content;
         if self.holding_empty_resize {
-            return Vec::new();
+            return (Vec::new(), false);
         }
         self.published_content = has_content;
         let mut frames = Vec::new();
+        let mut search_changed = self.size_changed || self.snapshot;
         if self.size_changed {
             frames.push(encode_size(self.cols, self.rows));
             self.size_changed = false;
         }
         self.snapshot = false;
-        // 主 render_state 吸收脏标记之后才能读历史（见 ghostty-vt history.rs）。
+        let modes = self.modes();
+        let alternate_changed = (modes ^ self.modes) & ALTERNATE_SCREEN_BIT != 0;
+        if track_search {
+            let cells_changed = self.update_search_rows(capture.rows, &capture.lines);
+            let wraps = self.terminal.search_row_wraps(capture.rows);
+            let wraps_changed = wraps.is_none() || self.search_wraps != wraps;
+            self.search_wraps = wraps;
+            if wraps_changed && !cells_changed && !snapshot && !alternate_changed {
+                // 软换行变了但格子没变。用快照通知旧坐标失效，沿既有帧和 marker 次序生效。
+                snapshot = true;
+                capture = self.terminal.capture(true);
+            }
+            search_changed |= cells_changed || wraps_changed || alternate_changed;
+        }
         let primary = !self.terminal.alternate_screen();
         if primary
             && !snapshot
             && let Some(frame) = self.history_frame()
         {
             frames.push(frame);
+            search_changed = true;
         }
-        let modes = self.modes();
         let title = self.terminal.title();
         let title_changed = title != self.title;
         let changed = snapshot
@@ -495,7 +599,27 @@ impl Differ {
         if primary && let Some(frame) = self.page_frame() {
             frames.push(frame);
         }
-        frames
+        (frames, search_changed)
+    }
+
+    fn update_search_rows(&mut self, rows: u16, lines: &[(u16, Vec<Cell>)]) -> bool {
+        self.search_rows.resize_with(usize::from(rows), Vec::new);
+        let mut changed = false;
+        for (y, cells) in lines {
+            let previous = &mut self.search_rows[usize::from(*y)];
+            if cells.len() == previous.len()
+                && cells
+                    .iter()
+                    .zip(previous.iter())
+                    .all(|(cell, (width, text))| cell.width == *width && cell.text == *text)
+            {
+                continue;
+            }
+            changed = true;
+            previous.clear();
+            previous.extend(cells.iter().map(|cell| (cell.width, cell.text.clone())));
+        }
+        changed
     }
 
     /// 自上次出帧以来进历史的行（追加帧），或历史重来；没变化时为 None。只在主屏、读过屏幕之后调用。

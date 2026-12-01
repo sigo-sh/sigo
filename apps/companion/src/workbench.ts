@@ -11,6 +11,7 @@ import {
   spacePlace,
   spacePlaces,
   type LayoutDocument,
+  type LayoutReleaseFailure,
   type LayoutSnapshot,
 } from "@sigo/layout/contract";
 import {
@@ -508,18 +509,26 @@ async function layout(
       if (!access.active()) return reject(401, "session_required");
       return send(409, result.snapshot);
     }
-    if (closing && closedTerminals.length) {
-      // 写成功后无条件收尾：即使请求方此刻断开（access 失效），布局已经变了，遗留标签会让另一端把终端挂回。
-      // 释放前再读一次最新文档：本次写入后别的客户端可能把同一个终端 split 回来，那时不能清掉它的共享标签
-      // （SIGO-195 review C4）。读不到最新文档时退回本次写入的回执。
-      const latest = await readLayout(documents).catch(() => result.snapshot);
-      const released = closedTerminals.filter(
-        (address) => !layoutShowsTerminal(latest.value ?? result.snapshot.value, address),
-      );
-      await releaseClosedTerminals(core, released, closing);
-    }
+    // 请求方断开也要收尾，但只有写入确实推进了版本才开始。
+    const releaseFailures =
+      closing &&
+      closedTerminals.length &&
+      !result.obsolete &&
+      result.snapshot.version > edit.data.version
+        ? await releaseClosedTerminals(
+            core,
+            closedTerminals,
+            closing,
+            () => readLayout(documents),
+            result.snapshot,
+          )
+        : [];
     if (!access.active()) return reject(401, "session_required");
-    return send(200, { snapshot: result.snapshot, obsolete: result.obsolete });
+    return send(200, {
+      snapshot: result.snapshot,
+      obsolete: result.obsolete,
+      ...(releaseFailures.length && { releaseFailures }),
+    });
   } catch {
     if (!access.active()) return reject(401, "session_required");
     return reject(503, "layout_unavailable");
@@ -530,24 +539,40 @@ async function layout(
 
 /**
  * 关掉的窗格/标签里的终端：keep 清掉共享标签（终端继续运行，另一端不按 herdr.* 挂回），end 结束程序。
- * 布局已经写成功，这里的失败不该把成功改判成失败；尽力而为，下一次读目录会显示真实状态。
+ * 布局已经写成功；逐项返回收尾失败，不把它误报为布局回滚。
  */
 async function releaseClosedTerminals(
   core: Pick<CoreSession, "kill" | "label">,
   terminals: readonly string[],
   disposition: "keep" | "end",
-): Promise<void> {
-  await Promise.allSettled(
-    terminals.map((address) =>
-      disposition === "end"
-        ? core.kill(address, AbortSignal.timeout(CLOSE_TIMEOUT_MS))
-        : core.label(
+  readLatest: () => Promise<LayoutSnapshot>,
+  committed: LayoutSnapshot,
+): Promise<LayoutReleaseFailure[]> {
+  // 收尾前再读共享文档，保护刚被另一端放回布局的终端。结束只有在重新读取成功时才能发出。
+  const latest = await readLatest().catch(() => undefined);
+  const operation = disposition === "end" ? "end" : "label";
+  const results = await Promise.all(
+    terminals.map(async (address): Promise<LayoutReleaseFailure | undefined> => {
+      if (!latest && operation === "end") return { address, operation, reason: "unconfirmed" };
+      if (layoutShowsTerminal((latest ?? committed).value, address))
+        return operation === "end" ? { address, operation, reason: "still_in_layout" } : undefined;
+
+      try {
+        const signal = AbortSignal.timeout(CLOSE_TIMEOUT_MS);
+        if (operation === "end") await core.kill(address, signal);
+        else
+          await core.label(
             address,
             { [HERDR_SPACE_LABEL]: "", [HERDR_TAB_LABEL]: "", [TERMINAL_NAME_LABEL]: "" },
-            AbortSignal.timeout(CLOSE_TIMEOUT_MS),
-          ),
-    ),
+            signal,
+          );
+        return undefined;
+      } catch {
+        return { address, operation, reason: "unconfirmed" };
+      }
+    }),
   );
+  return results.filter((failure) => failure !== undefined);
 }
 
 /**

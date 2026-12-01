@@ -143,7 +143,11 @@ export interface HostTerminalHandlers {
   frame: TerminalSubscriptionHandlers["frame"];
   accountBytes?(bytes: number): void;
   /** 历史帧（追加、补页、重来）已应用到镜像：回看中的画面可能要重画。 */
-  history(): void;
+  history(page: boolean): void;
+  /** 旧端口作废，活动屏模式要等新端口的快照。 */
+  modesPending?(): void;
+  /** 旧端口退出时，分开处理端口上未收到写入回执的粘贴。 */
+  portReplaced?(): void;
   end: TerminalSubscriptionHandlers["end"];
   /** 接管通道的变化与每段输入的结果（SIGO-180）。 */
   control?: TerminalSubscriptionHandlers["control"];
@@ -151,6 +155,7 @@ export interface HostTerminalHandlers {
   unsent?: TerminalSubscriptionHandlers["unsent"];
   unknown?: TerminalSubscriptionHandlers["unknown"];
   screenTake?: TerminalSubscriptionHandlers["screenTake"];
+  searchReady?: TerminalSubscriptionHandlers["searchReady"];
   /** kitty 图片的像素或放置已应用到镜像（SIGO-193）：视图要重摆图片图层。 */
   images?(): void;
   /** 程序经 OSC 52 要写系统剪贴板（SIGO-193）；写不写由调用方按焦点决定。选区 / 主选区的写入不交出来。 */
@@ -253,23 +258,28 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
       const mirror = new ScreenMirror(1, 1, {
         requestHistory: (first, count) => subscription?.requestHistory(first, count),
       });
+      const modesPending = (resumeId?: number | null) => {
+        mirror.invalidateScreenModes(resumeId);
+        handlers.modesPending?.();
+      };
       subscription = subscribeAcrossHostPorts(
         source,
         terminal,
         {
-          frame(frame, bytes, buffer) {
+          modeSnapshotExpected: modesPending,
+          frame(frame, bytes, buffer, searchChanged) {
             traffic.frames++;
             traffic.frameBytes += bytes;
             handlers.accountBytes?.(bytes);
             mirror.apply(frame);
-            handlers.frame(frame, bytes, buffer);
+            handlers.frame(frame, bytes, buffer, searchChanged);
           },
           history(frame, bytes) {
             traffic.historyFrames++;
             traffic.historyBytes += bytes;
             handlers.accountBytes?.(bytes);
             mirror.apply(frame);
-            handlers.history();
+            handlers.history(frame.page);
           },
           // 附加内容（SIGO-193）：屏幕帧随之带 OSC 8 链接区段；图片进镜像，剪贴板交给调用方。
           extra(frame, bytes) {
@@ -290,8 +300,15 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
           ...(handlers.unsent && { unsent: handlers.unsent }),
           ...(handlers.unknown && { unknown: handlers.unknown }),
           ...(handlers.screenTake && { screenTake: handlers.screenTake }),
+          ...(handlers.searchReady && { searchReady: handlers.searchReady }),
         },
-        { schedule: (tick) => requestAnimationFrame(tick) },
+        {
+          schedule: (tick) => requestAnimationFrame(tick),
+          portReplaced: () => {
+            handlers.portReplaced?.();
+            modesPending();
+          },
+        },
       );
       traffic.subscriptions++;
       traffic.activeSubscriptions++;

@@ -11,12 +11,16 @@ import { z } from "zod";
  * 端口协议版本。0 = 只有握手（SIGO-178）；1 = 订阅终端、屏幕差分帧 v1（SIGO-179，帧格式见 ADR-0017 与 `./frame.ts`）。
  * SIGO-181 在 1 上只追加：订阅选项 `paced` / `history`、请求 `ready` / `pause` / `resume` / `history`、历史帧（类型 4，
  * 只发给要了历史的订阅）。旧渲染端不发这些也收不到新帧，所以版本号不变。
+ * SIGO-229 升到 2：take 与接管状态带同一 takeId；帧格式保持 v1。
  */
-export const TERMINAL_HOST_PROTOCOL = 1 as const;
+export const TERMINAL_HOST_PROTOCOL = 2 as const;
 
 /** Host 自报的版本：Host 自己与链接进来的 Ghostty。 */
 export interface TerminalHostInfo {
   readonly version: string;
+  readonly legacyEditing?: boolean | undefined;
+  readonly searchExtensionSha256?: string | undefined;
+  readonly searchPaging?: true | undefined;
   readonly ghostty: {
     readonly version: string;
     readonly commit: string;
@@ -27,6 +31,12 @@ export interface TerminalHostInfo {
 
 export const terminalHostInfoSchema: z.ZodType<TerminalHostInfo> = z.object({
   version: z.string().min(1),
+  legacyEditing: z.boolean().optional(),
+  searchPaging: z.literal(true).optional(),
+  searchExtensionSha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
   ghostty: z.object({
     /** Ghostty 版本（锁定提交的 build.zig.zon，如 `1.3.2-dev`）。 */
     version: z.string().min(1),
@@ -68,6 +78,17 @@ const referencePart: z.ZodString = z.string().min(1).max(256);
 
 /** 端口上一段输入的上限（字节）。渲染端另按 `MAX_TERMINAL_INPUT_BYTES` 拦过长输入，这里只防坏消息。 */
 export const MAX_TERMINAL_HOST_INPUT_BYTES: number = 64 * 1024;
+export const terminalHostPasteFields: {
+  id: z.ZodString;
+  seq: z.ZodNumber;
+  takeId: z.ZodNumber;
+  bracketed: z.ZodBoolean;
+} = {
+  id: subscriptionId,
+  seq: z.number().int().min(0).max(0xffffffff),
+  takeId: z.number().int().min(0).max(0xffffffff),
+  bracketed: z.boolean(),
+};
 
 const gridPart: z.ZodNumber = z.number().int().min(1).max(65535);
 const inputSeq: z.ZodNumber = z.number().int().min(0).max(0xffffffff);
@@ -97,7 +118,19 @@ export interface TerminalKeyEvent {
   readonly mods: number;
   readonly text?: string | undefined;
   readonly unshifted?: number | undefined;
+  readonly legacyEdit?: TerminalLegacyEdit | undefined;
 }
+
+const terminalLegacyEdits = [
+  "word-left",
+  "word-right",
+  "delete-word",
+  "line-start",
+  "line-end",
+  "delete-line",
+] as const;
+export type TerminalLegacyEdit = (typeof terminalLegacyEdits)[number];
+const terminalLegacyEditSchema: z.ZodType<TerminalLegacyEdit> = z.enum(terminalLegacyEdits);
 
 /**
  * 一次鼠标事件（语义化，SIGO-186）：位置是相对网格左上角的 CSS 像素，连同渲染端当时的格子尺寸
@@ -138,10 +171,46 @@ export interface TerminalHostSelection {
   readonly rectangle: boolean;
 }
 
-/** 回看搜索一次最多回的匹配数（与 Host 一致；更早的匹配只体现在总数里）。 */
+/** 回看搜索每页最多回的匹配数（与 Host 一致）。 */
 export const MAX_TERMINAL_SEARCH_MATCHES = 1000;
 /** 搜索关键词的上限（UTF-16 码元）。 */
 export const MAX_TERMINAL_SEARCH_QUERY = 1024;
+/** 只读搜索能力独立协商，Host v2 的写入契约保持原版本。 */
+export const TERMINAL_HOST_SEARCH_PROTOCOL = 1 as const;
+
+export interface TerminalSearchOptions {
+  /** 省略时 ASCII 不区分大小写，其余字节原样匹配。 */
+  readonly caseSensitive?: boolean | undefined;
+  readonly page?: TerminalSearchPage | undefined;
+}
+
+/** 当前订阅的匹配编号；后续页必须携带首次查询回执里的快照。 */
+export interface TerminalSearchPage {
+  readonly index: number;
+  readonly snapshot?: string | undefined;
+}
+
+/** 在该次匹配快照中的半开范围，按最新到最旧、从零编号。 */
+export interface TerminalSearchRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+export const terminalSearchFields: {
+  query: z.ZodString;
+  caseSensitive: z.ZodOptional<z.ZodBoolean>;
+  page: z.ZodOptional<z.ZodType<TerminalSearchPage>>;
+} = {
+  query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
+  caseSensitive: z.boolean().optional(),
+  page: z
+    .object({
+      index: z.int().min(0).max(0xffff_ffff),
+      snapshot: z.uuid().optional(),
+    })
+    .refine(({ index, snapshot }) => index === 0 || snapshot !== undefined)
+    .optional(),
+};
 
 const sequenceRow: z.ZodNumber = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const gridCol: z.ZodNumber = z.number().int().min(0).max(65535);
@@ -167,6 +236,13 @@ export const terminalHostSelectionSchema: z.ZodType<TerminalHostSelection> = z.o
   rectangle: z.boolean(),
 });
 
+export const terminalSearchMatchSchema: z.ZodType<TerminalHostSelection> =
+  terminalHostSelectionSchema.refine(
+    ({ start, end }) => start.row < end.row || (start.row === end.row && start.col <= end.col),
+  );
+
+const searchRevision: z.ZodNumber = z.int().min(0).max(0xffff_ffff);
+
 /** 一次按键最多带的文字（字符，按 UTF-16 计两倍）：按键只产生一两个字素，长文本走 `input`。 */
 const MAX_KEY_TEXT = 32;
 const modsPart: z.ZodNumber = z.number().int().min(0).max(63);
@@ -186,6 +262,7 @@ export const terminalKeyEventSchema: z.ZodType<TerminalKeyEvent> = z.object({
     .max(MAX_KEY_TEXT * 2)
     .optional(),
   unshifted: z.number().int().min(1).max(0x10ffff).optional(),
+  legacyEdit: terminalLegacyEditSchema.optional(),
 });
 
 export const terminalMouseEventSchema: z.ZodType<TerminalMouseEvent> = z.object({
@@ -226,6 +303,22 @@ export const screenControlVersionSchema: z.ZodObject<{
 });
 export type ScreenControlVersion = z.infer<typeof screenControlVersionSchema>;
 
+export const terminalHostTakeSchema: z.ZodObject<{
+  kind: z.ZodLiteral<"take">;
+  id: z.ZodString;
+  cols: z.ZodNumber;
+  rows: z.ZodNumber;
+  takeId: z.ZodNumber;
+  screen: z.ZodOptional<typeof screenControlVersionSchema>;
+}> = z.object({
+  kind: z.literal("take"),
+  id: subscriptionId,
+  cols: gridPart,
+  rows: gridPart,
+  takeId: inputSeq,
+  screen: screenControlVersionSchema.optional(),
+});
+
 export type ScreenTakeResult =
   | { status: 200; generation: string; receipt: string }
   | { status: 409; error: "control_changed" }
@@ -246,28 +339,31 @@ export type TerminalHostRequest =
       readonly paced?: boolean | undefined;
       readonly history?: boolean | undefined;
       readonly extras?: boolean | undefined;
+      readonly searchPaging?: boolean | undefined;
     }
   | { readonly kind: "unsubscribe"; readonly id: string }
   | { readonly kind: "ready"; readonly id: string }
   | { readonly kind: "pause"; readonly id: string }
-  | { readonly kind: "resume"; readonly id: string }
+  | Readonly<z.infer<typeof terminalHostResumeSchema>>
   | {
       readonly kind: "history";
       readonly id: string;
       readonly first: number;
       readonly count: number;
     }
-  | {
-      readonly kind: "take";
-      readonly id: string;
-      readonly cols: number;
-      readonly rows: number;
-      readonly screen?: ScreenControlVersion | undefined;
-    }
+  | Readonly<z.infer<typeof terminalHostTakeSchema>>
   | {
       readonly kind: "input";
       readonly id: string;
       readonly seq: number;
+      readonly data: ArrayBuffer;
+    }
+  | {
+      readonly kind: "guarded-paste";
+      readonly id: string;
+      readonly seq: number;
+      readonly takeId: number;
+      readonly bracketed: boolean;
       readonly data: ArrayBuffer;
     }
   | { readonly kind: "resize"; readonly id: string; readonly cols: number; readonly rows: number }
@@ -292,11 +388,26 @@ export type TerminalHostRequest =
       readonly seq: number;
       readonly event: TerminalSelectEvent;
     }
-  | { readonly kind: "search"; readonly id: string; readonly seq: number; readonly query: string }
+  | (TerminalSearchOptions & {
+      readonly kind: "search";
+      readonly id: string;
+      readonly seq: number;
+      readonly query: string;
+    })
   | { readonly kind: "cell"; readonly id: string; readonly width: number; readonly height: number };
 
 /** 一次拉取最多的历史行数（与 Host 单页上限一致）。 */
 export const TERMINAL_HISTORY_PAGE_MAX = 256;
+export const TERMINAL_RESUME_ID_MAX = 65_535;
+export const terminalHostResumeSchema: z.ZodObject<{
+  kind: z.ZodLiteral<"resume">;
+  id: z.ZodString;
+  resumeId: z.ZodOptional<z.ZodNumber>;
+}> = z.object({
+  kind: z.literal("resume"),
+  id: subscriptionId,
+  resumeId: z.number().int().min(1).max(TERMINAL_RESUME_ID_MAX).optional(),
+});
 
 export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discriminatedUnion(
   "kind",
@@ -309,22 +420,30 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
       paced: z.boolean().optional(),
       history: z.boolean().optional(),
       extras: z.boolean().optional(),
+      searchPaging: z.boolean().optional(),
     }),
     z.object({ kind: z.literal("unsubscribe"), id: subscriptionId }),
     z.object({ kind: z.literal("ready"), id: subscriptionId }),
     z.object({ kind: z.literal("pause"), id: subscriptionId }),
-    z.object({ kind: z.literal("resume"), id: subscriptionId }),
+    terminalHostResumeSchema,
     z.object({
       kind: z.literal("history"),
       id: subscriptionId,
       first: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
       count: z.number().int().positive().max(TERMINAL_HISTORY_PAGE_MAX),
     }),
-    z.object({ kind: z.literal("take"), id: subscriptionId, cols: gridPart, rows: gridPart }),
+    terminalHostTakeSchema,
     z.object({
       kind: z.literal("input"),
       id: subscriptionId,
       seq: inputSeq,
+      data: z
+        .instanceof(ArrayBuffer)
+        .refine((data) => data.byteLength <= MAX_TERMINAL_HOST_INPUT_BYTES),
+    }),
+    z.object({
+      kind: z.literal("guarded-paste"),
+      ...terminalHostPasteFields,
       data: z
         .instanceof(ArrayBuffer)
         .refine((data) => data.byteLength <= MAX_TERMINAL_HOST_INPUT_BYTES),
@@ -354,7 +473,7 @@ export const terminalHostRequestSchema: z.ZodType<TerminalHostRequest> = z.discr
       kind: z.literal("search"),
       id: subscriptionId,
       seq: inputSeq,
-      query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
+      ...terminalSearchFields,
     }),
     z.object({ kind: z.literal("cell"), id: subscriptionId, width: cellPart, height: cellPart }),
   ],
@@ -380,6 +499,23 @@ export const terminalEndReasonSchema: z.ZodEnum<{
  * MessagePortMain 只能转移端口，帧按结构化克隆拷贝过去，不经 JSON 或 base64。
  */
 export type TerminalHostMessage =
+  | { readonly kind: "guarded-paste-ready"; readonly id: string }
+  | { readonly kind: "legacy-edit-ready"; readonly id: string }
+  | {
+      readonly kind: "search-ready";
+      readonly id: string;
+      readonly version: typeof TERMINAL_HOST_SEARCH_PROTOCOL;
+      readonly extensionSha256: string;
+      /** 旧端口忽略这个字段，仍能使用基础只读搜索。 */
+      readonly paging?: true | undefined;
+    }
+  | {
+      readonly kind: "search-display";
+      readonly id: string;
+      readonly revision: number;
+      readonly frames: number;
+      readonly resumeId: number;
+    }
   | { readonly kind: "frame"; readonly id: string; readonly frame: ArrayBuffer }
   | {
       readonly kind: "end";
@@ -391,6 +527,7 @@ export type TerminalHostMessage =
       readonly kind: "control";
       readonly id: string;
       readonly state: z.infer<typeof terminalControlStateSchema>;
+      readonly takeId: number;
       readonly automaticInput?: boolean | undefined;
     }
   /** 这段输入已写进 core 的 socket；`at` 是写完时的墙钟毫秒（按键延迟追踪的 `core` 点位）。 */
@@ -423,24 +560,46 @@ export type TerminalHostMessage =
       readonly clicks: number;
       readonly text?: string | undefined;
     }
-  /** 回看搜索的结果（SIGO-192）：总数与最新的若干个匹配（最新在前）。 */
+  /** 回看搜索的结果：总数与当前页（最新在前）。 */
   | {
       readonly kind: "matches";
       readonly id: string;
       readonly seq: number;
       readonly total: number;
       readonly matches: readonly TerminalHostSelection[];
+      /** 旧 v2 Host 省略此字段，隐含从零开始返回。 */
+      readonly range?: TerminalSearchRange | undefined;
+      readonly snapshot?: string | undefined;
+      readonly display?: number | undefined;
+      readonly status?: "unavailable" | "error" | "stale" | "pending" | undefined;
     };
 
 export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discriminatedUnion(
   "kind",
   [
+    z.object({ kind: z.literal("guarded-paste-ready"), id: subscriptionId }),
+    z.object({ kind: z.literal("legacy-edit-ready"), id: subscriptionId }),
+    z.object({
+      kind: z.literal("search-ready"),
+      id: subscriptionId,
+      version: z.literal(TERMINAL_HOST_SEARCH_PROTOCOL),
+      extensionSha256: z.string().regex(/^[0-9a-f]{64}$/),
+      paging: z.literal(true).optional(),
+    }),
+    z.object({
+      kind: z.literal("search-display"),
+      id: subscriptionId,
+      revision: searchRevision,
+      frames: z.int().nonnegative(),
+      resumeId: z.int().min(0).max(TERMINAL_RESUME_ID_MAX),
+    }),
     z.object({ kind: z.literal("frame"), id: subscriptionId, frame: z.instanceof(ArrayBuffer) }),
     z.object({ kind: z.literal("end"), id: subscriptionId, reason: terminalEndReasonSchema }),
     z.object({
       kind: z.literal("control"),
       id: subscriptionId,
       state: terminalControlStateSchema,
+      takeId: inputSeq,
       automaticInput: z.boolean().optional(),
     }),
     z.object({
@@ -476,13 +635,25 @@ export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discr
       clicks: z.number().int().min(0).max(255),
       text: z.string().optional(),
     }),
-    z.object({
-      kind: z.literal("matches"),
-      id: subscriptionId,
-      seq: inputSeq,
-      total: z.number().int().nonnegative(),
-      matches: z.array(terminalHostSelectionSchema).max(MAX_TERMINAL_SEARCH_MATCHES),
-    }),
+    z
+      .object({
+        kind: z.literal("matches"),
+        id: subscriptionId,
+        seq: inputSeq,
+        total: z.number().int().nonnegative(),
+        matches: z.array(terminalSearchMatchSchema).max(MAX_TERMINAL_SEARCH_MATCHES),
+        range: z.object({ start: z.int().nonnegative(), end: z.int().nonnegative() }).optional(),
+        snapshot: z.uuid().optional(),
+        display: searchRevision.optional(),
+        status: z.enum(["unavailable", "error", "stale", "pending"]).optional(),
+      })
+      .refine(({ range, total, matches, snapshot, display, status }) => {
+        if ((snapshot === undefined) !== (display === undefined)) return false;
+        if (status) return total === 0 && matches.length === 0 && !range && !snapshot;
+        return range
+          ? range.start + matches.length === range.end && range.end <= total
+          : !snapshot && matches.length <= total;
+      }),
   ],
 );
 

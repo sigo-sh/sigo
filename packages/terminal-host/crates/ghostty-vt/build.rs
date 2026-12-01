@@ -1,10 +1,10 @@
-//! 用 Zig 0.16 从锁定的 Ghostty 提交编出 libghostty-vt 静态库（ReleaseFast，不打补丁）。
+//! 用 Zig 0.16 从锁定的 Ghostty 提交和只读搜索扩展编出 libghostty-vt 静态库。
 //!
 //! 构建参数照搬 herdr-core `crates/ghostty-vt/build.rs`（Apache-2.0），保证 Host 与 core 用同一份 VT 内核：
 //! `-Demit-lib-vt -Doptimize=ReleaseFast -Dcpu=baseline`。
 //!
 //! 源码目录由 `GHOSTTY_SRC` 给出（`scripts/toolchain.ts` 按 `ghostty.json` 下载并校验后写入
-//! `.sigo-ghostty-commit` 标记）；这里核对标记与锁定提交一致，不一致就失败，杜绝拿错版本编出来。
+//! `.sigo-ghostty-commit` 标记，再把扩展应用于本检出的构建目录）。
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -15,7 +15,10 @@ fn main() {
     println!("cargo:rerun-if-changed={}", pin_path.display());
     let pin = std::fs::read_to_string(&pin_path).expect("缺少 packages/terminal-host/ghostty.json");
     let commit = json_string(&pin, "commit").expect("ghostty.json 缺少 commit");
+    let search_extension =
+        json_string(&pin, "searchExtensionSha256").expect("ghostty.json 缺少搜索扩展摘要");
     println!("cargo:rustc-env=GHOSTTY_COMMIT={commit}");
+    println!("cargo:rustc-env=GHOSTTY_SEARCH_EXTENSION_SHA256={search_extension}");
 
     println!("cargo:rerun-if-env-changed=GHOSTTY_SRC");
     println!("cargo:rerun-if-env-changed=ZIG");
@@ -31,6 +34,14 @@ fn main() {
         commit,
         "GHOSTTY_SRC={} 不是锁定的 Ghostty 提交 {commit}",
         src.display()
+    );
+    let extension_marker = src.join(".sigo-search-extension-sha256");
+    println!("cargo:rerun-if-changed={}", extension_marker.display());
+    let applied = std::fs::read_to_string(extension_marker).unwrap_or_default();
+    assert_eq!(
+        applied.trim(),
+        search_extension,
+        "Ghostty 源码的搜索扩展与锁定值不符"
     );
     for path in ["src", "build.zig", "build.zig.zon", "include"] {
         println!("cargo:rerun-if-changed={}", src.join(path).display());

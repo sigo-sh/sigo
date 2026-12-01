@@ -11,6 +11,7 @@ import {
   sceneLocation,
   useWindowScene,
   type WindowSceneHandoff,
+  type WindowSceneIntent,
   type WindowSceneTarget,
 } from "./window-scene.ts";
 import { useWorkbench } from "./workbench-context.ts";
@@ -67,12 +68,13 @@ export function useOpenScene() {
   const navigate = useSceneNavigation();
   const workbench = useWorkbench();
   const cache = useQueryClient();
-  return (target: WindowSceneTarget, onOpen?: () => void) => {
+  return (target: WindowSceneTarget, onOpen?: () => void, focus?: WindowSceneIntent["focus"]) => {
     if (keepDisplayedScene(scene, target)) {
       onOpen?.();
       return;
     }
     void scene.open({
+      ...(focus && { focus }),
       resolve(_signal, retry) {
         if (!retry) return target;
         const client = computerClient(workbench, sceneLocation(target).environmentId);

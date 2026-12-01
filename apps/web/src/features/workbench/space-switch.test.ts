@@ -102,6 +102,40 @@ it("目标队列按 UTF-8 字节与 64 项限流；取消不重放，新的订�
   expect(sent).toHaveLength(64);
 });
 
+it("场景队列只给已入队的按下补松开，并和按下一起提交或取消", () => {
+  const { show } = setup();
+  const request = show("B");
+  const input = new SceneInput(request, new AbortController().signal, vi.fn());
+  const sent: string[] = [];
+  input.hold("a", () => sent.push("按下 A"), "KeyA");
+  input.hold("b", () => sent.push("按下 B"), "KeyB");
+  expect(input.holdRelease("KeyC", () => sent.push("孤立松开"))).toBe(false);
+  expect(input.holdRelease("KeyA", () => sent.push("松开 A"))).toBe(true);
+  expect(input.holdRelease("KeyB", () => sent.push("松开 B"))).toBe(true);
+  input.commit();
+  expect(sent).toEqual(["按下 A", "按下 B", "松开 A", "松开 B"]);
+
+  const canceled = new SceneInput(request, new AbortController().signal, vi.fn());
+  canceled.hold("c", () => sent.push("按下 C"), "KeyC");
+  expect(canceled.holdRelease("KeyC", () => sent.push("松开 C"))).toBe(true);
+  show("D");
+  canceled.commit();
+  expect(sent).toHaveLength(4);
+});
+
+it("目标发布前屏蔽两端输入，取消恢复来源", () => {
+  const { window, scene, show } = setup();
+  const request = show("B");
+  expect(scene.snapshot().displayed).toBe("A");
+  expect(scene.inputMode("A")).toBe("blocked");
+  expect(scene.inputMode("B")).toBe("blocked");
+  window.cancel();
+  expect(request.signal.aborted).toBe(true);
+  expect(scene.snapshot().displayed).toBe("A");
+  expect(scene.inputMode("A")).toBe("open");
+  expect(scene.inputMode("B")).toBe("blocked");
+});
+
 it("目标画面准备失败时窗口仍显示来源，打开结果为失败", async () => {
   const window = new WindowSceneHandoff();
   const scene = new SpaceSwitch("本机");

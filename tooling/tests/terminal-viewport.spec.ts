@@ -3,10 +3,23 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
-import { takeControlSchema } from "@sigo/terminals/contract";
+import {
+  takeControlSchema,
+  terminalControlEventSchema,
+  terminalDirectorySchema,
+  type TerminalReference,
+} from "@sigo/terminals/contract";
 
 import { installApiProbe } from "./api-probe.ts";
-import { captureScreen, readProbe, startCore } from "./core-fixture.ts";
+import {
+  captureScreen,
+  cleanUp,
+  evidenceDir,
+  layoutRpc,
+  readProbe,
+  seedSinglePaneSpace,
+  startCore,
+} from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 test.setTimeout(90_000);
@@ -76,6 +89,19 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     expect(await mutations()).toEqual(before);
     mkdirSync(".scratch/terminal-viewport", { recursive: true });
     await page.screenshot({ path: ".scratch/terminal-viewport/history-latest.png" });
+
+    core.writeOutput("\x1b[>11u");
+    const enhanced = page.getByText("程序正在处理滚动，暂不能回看历史。", { exact: true });
+    await expect(enhanced).toBeVisible();
+    await expect
+      .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBe(0);
+    await page.screenshot({ path: join(evidenceDir("SIGO-232"), "web-enhanced-history.png") });
+    core.writeOutput("\x1b[<u");
+    await expect(enhanced).toHaveCount(0);
+    await expect
+      .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
+      .toBeGreaterThan(0);
   } finally {
     await local?.dispose();
     try {
@@ -160,5 +186,269 @@ test("查看大画面默认完整适配，原字号只改变本地显示，不�
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  }
+});
+
+test("查看者增大窗格字号后可恢复跟随外观，操作者和共享布局保持原样", async ({
+  page,
+  browser,
+}, testInfo) => {
+  test.skip(!process.env.SIGO_TEST_HC, "字号对照需要真实隔离 PTY 和共享布局文档。");
+  const root = mkdtempSync("/tmp/sigo-font-viewer-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  let other: Page | undefined;
+  try {
+    core = await startCore(join(root, "core"), "viewport-probe", undefined, {
+      mode: "history-keys",
+    });
+    const { probe: read, socketPath } = core;
+    await seedSinglePaneSpace(socketPath);
+    const layout = async () => (await layoutRpc(socketPath, "doc.get")).result;
+    const environment = await startLocalEnvironment({ root, coreSocket: socketPath });
+    local = environment;
+    const openWorkspace = async (viewer: Page) => {
+      await environment.signIn(viewer);
+      await viewer.goto(environment.href);
+      await expect(viewer.getByRole("button", { name: "窗格菜单" })).toBeVisible();
+    };
+    const observerApi = await installApiProbe(page);
+    await openWorkspace(page);
+    other = await browser.newPage({ viewport: { width: 1480, height: 950 } });
+    await openWorkspace(other);
+    const output = (viewer: Page) => viewer.getByRole("region", { name: "终端画面" });
+    const writerViewport = output(other);
+    const writerLatest = other.getByRole("button", { name: "回到最新" });
+    const writerViewState = async () => ({
+      top: await writerViewport.evaluate((element) => element.scrollTop),
+      reviewing: await writerLatest.isVisible(),
+    });
+    const writer = other.getByRole("textbox", { name: "终端输入" });
+    await writerViewport.press("Enter");
+    await expect(writer).toBeFocused();
+    await writer.fill("a");
+    await expect.poll(async () => (await read()).keys).toBe("61");
+
+    const before = await read();
+    const writerBefore = await writerViewState();
+    const documentBefore = await layout();
+    expect(documentBefore?.value).toBeDefined();
+    const mutations = async () =>
+      (await observerApi.requests()).filter(
+        ({ path }) => path === "/api/terminal/control" || path === "/api/terminal/input",
+      );
+    const requestsBefore = await mutations();
+    const openFontMenu = async () => {
+      await page.getByRole("button", { name: "窗格菜单" }).click();
+      await page.getByRole("menuitem", { name: "字号", exact: true }).hover();
+    };
+
+    await expect(output(page)).toHaveAttribute("data-scene-font-size", "14");
+    await openFontMenu();
+    await page.getByRole("menuitem", { name: "增大终端字号" }).click();
+    await expect(output(page)).toHaveAttribute("data-scene-font-size", "15");
+    await expect(output(other)).toHaveAttribute("data-scene-font-size", "14");
+    await openFontMenu();
+    await page.getByRole("menuitemradio", { name: "跟随外观（14 px）" }).click();
+    await expect(output(page)).toHaveAttribute("data-scene-font-size", "14");
+    await page.getByRole("button", { name: "跳转到终端或 Space" }).press("Enter");
+    const palette = page.getByRole("dialog", { name: "命令面板" });
+    await palette.getByRole("combobox").fill("向上翻页");
+    await palette.getByRole("option", { name: /^向上翻页/ }).click();
+    await expect(palette).toBeHidden();
+    await expect(page.getByRole("button", { name: "回到最新" })).toBeVisible();
+    await expect.poll(writerViewState).toEqual(writerBefore);
+    await output(page).screenshot({ path: testInfo.outputPath("viewer-history.png") });
+    expect(await mutations()).toEqual(requestsBefore);
+    expect(await read()).toEqual(before);
+    expect(await layout()).toEqual(documentBefore);
+    console.log("查看者调字号和翻页前后的操作者视口", writerBefore, await writerViewState());
+
+    await writer.fill("b");
+    await expect.poll(read).toEqual({ ...before, keys: "6162" });
+    console.log("查看者字号前后真实 PTY", before, await read());
+
+    const settingsLocation = new URL(page.url());
+    settingsLocation.searchParams.set("settings", "appearance");
+    await page.goto(settingsLocation.href);
+    const slider = page.getByRole("slider", { name: "终端字号" });
+    await slider.press("ArrowRight");
+    await expect(slider).toHaveAttribute("aria-valuenow", "15");
+    await page.getByRole("button", { name: "关闭设置" }).click();
+    await expect(output(page)).toHaveAttribute("data-scene-font-size", "15");
+    await expect(output(other)).toHaveAttribute("data-scene-font-size", "14");
+  } finally {
+    await cleanUp(
+      () => other?.close(),
+      () => local?.dispose(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+async function readControl(page: Page, reference: TerminalReference) {
+  const found: unknown = await page.evaluate(async (ref) => {
+    const controller = new AbortController();
+    try {
+      const response = await fetch("/api/observe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reference: ref, output: false }),
+        signal: controller.signal,
+      });
+      if (!response.ok || !response.body) throw new Error("无法观察输入权。");
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pending = "";
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) throw new Error("观察流未返回输入权。");
+        const lines = (pending + chunk.value).split("\n");
+        pending = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line) continue;
+          const event: unknown = JSON.parse(line);
+          if (event && typeof event === "object" && "kind" in event && event.kind === "control")
+            return event;
+        }
+      }
+    } finally {
+      controller.abort();
+    }
+  }, reference);
+  const { owner, generation, holder } = terminalControlEventSchema.parse(found);
+  return { owner, generation, holder };
+}
+
+test("增强模式恢复普通屏的第一下回看留在查看端，不改变输入权代次", async ({ page, browser }) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要真实隔离 PTY 和两个独立查看者。");
+  const root = mkdtempSync("/tmp/sigo-history-window-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  let other: Page | undefined;
+  try {
+    core = await startCore(join(root, "core"), "viewport-probe", undefined, {
+      mode: "history-keys",
+    });
+    const { socketPath, probe } = core;
+    await seedSinglePaneSpace(socketPath);
+    local = await startLocalEnvironment({ root, coreSocket: socketPath });
+    const observerApi = await installApiProbe(page);
+    await local.signIn(page);
+    const url = new URL(local.href);
+    url.searchParams.set("settings", "keyboard");
+    await page.goto(url.href);
+    const settings = page.getByRole("dialog", { name: "设置" });
+    await settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" }).fill("向上翻页");
+    await settings.getByRole("button", { name: "编辑向上翻页的快捷键" }).click();
+    const editor = settings.getByRole("region", { name: "编辑向上翻页的快捷键" });
+    const capture = editor.getByRole("button", { name: "录制组合" });
+    await capture.press("Enter");
+    await capture.press("Control+Shift+F8");
+    await editor.getByRole("button", { name: "保存绑定" }).click();
+    await settings.getByRole("button", { name: "关闭设置" }).click();
+    const viewport = page.getByRole("region", { name: "终端画面" });
+    const input = page.getByRole("textbox", { name: "终端输入" });
+    await viewport.press("Enter");
+    await expect(input).toBeFocused();
+    other = await browser.newPage({ viewport: { width: 1480, height: 950 } });
+    const writerApi = await installApiProbe(other);
+    await local.signIn(other);
+    await other.goto(local.href);
+    await other.getByRole("region", { name: "终端画面" }).press("Enter");
+    await other.keyboard.insertText("e");
+    const enhanced = page.getByRole("status").filter({ hasText: "程序正在处理滚动" });
+    await expect(enhanced).toBeVisible();
+    await expect.poll(async () => (await probe()).keys).toBe("65");
+
+    const directory = terminalDirectorySchema.parse(
+      await page.evaluate(async () => {
+        const response = await fetch("/api/terminals", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        return response.json();
+      }),
+    );
+    const target = directory.cores.find(({ terminals }) =>
+      terminals.some(({ address }) => address === "t7"),
+    );
+    if (!target) throw new Error("未找到隔离探针终端。");
+    const reference = {
+      address: "t7",
+      coreId: target.coreId,
+      environmentId: directory.environmentId,
+    };
+    const ownerBefore = await readControl(page, reference);
+    const ptyBefore = await probe();
+    expect(ownerBefore.owner).toBe("other");
+    expect(ownerBefore.holder).toBeDefined();
+    const requests = () =>
+      Promise.all([
+        observerApi.requests("/api/terminal/control"),
+        writerApi.requests("/api/terminal/control"),
+      ]);
+    const requestsBefore = await requests();
+    const historyRange = () =>
+      viewport.evaluate((element) => element.scrollHeight - element.clientHeight);
+
+    // 先暂停画面提交。Host 模式帧仍会立即更新历史范围，React 此时还显示增强提示。
+    const resumeFrames = await page.evaluateHandle(() => {
+      const request = window.requestAnimationFrame;
+      const callbacks: FrameRequestCallback[] = [];
+      window.requestAnimationFrame = (callback) => callbacks.push(callback);
+      return () => {
+        window.requestAnimationFrame = request;
+        for (const callback of callbacks) request.call(window, callback);
+      };
+    });
+    try {
+      await other.keyboard.insertText("z");
+      await expect.poll(historyRange).toBeGreaterThan(100);
+      await expect(enhanced).toBeVisible();
+      await expect(input).toBeFocused();
+      await input.evaluate((element) => {
+        for (const type of ["keydown", "keyup"]) {
+          element.dispatchEvent(
+            new KeyboardEvent(type, {
+              key: "F8",
+              code: "F8",
+              ctrlKey: true,
+              shiftKey: true,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        }
+      });
+      const initialRange = await historyRange();
+      await other.keyboard.insertText("n");
+      await expect.poll(historyRange).toBeGreaterThan(initialRange);
+    } finally {
+      await resumeFrames.evaluate((resume) => resume());
+      await resumeFrames.dispose();
+    }
+    await expect
+      .poll(async () => ({
+        reviewing: await page.getByRole("button", { name: "回到最新" }).isVisible(),
+        control: await readControl(page, reference),
+        requests: await requests(),
+        pty: await probe(),
+      }))
+      .toMatchObject({
+        reviewing: true,
+        control: ownerBefore,
+        requests: requestsBefore,
+        pty: { ...ptyBefore, keys: "657a6e" },
+      });
+    console.log("普通屏恢复时输入权与代次", ownerBefore, await readControl(page, reference));
+  } finally {
+    await cleanUp(
+      () => other?.close(),
+      () => local?.dispose(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
   }
 });

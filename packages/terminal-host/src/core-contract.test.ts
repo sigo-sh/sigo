@@ -174,13 +174,13 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
     try {
       expect(await until(() => mirror.text().includes("size"))).toBe(true);
       const sentAt = Date.now();
-      observation.take(101, 31);
+      observation.take(101, 31, 41);
       observation.input(1, new TextEncoder().encode("你好\r"));
       expect(await until(() => mirror.text().includes("got 你好"))).toBe(true);
       const text = mirror.text();
       expect(text.indexOf("size 101x31")).toBeGreaterThan(-1);
       expect(text.indexOf("size 101x31")).toBeLessThan(text.indexOf("got 你好"));
-      expect(events[0]).toMatchObject({ kind: "control", state: "active" });
+      expect(events[0]).toMatchObject({ kind: "control", state: "active", takeId: 41 });
       const written = events[1] as { kind: string; seq: number; at: number };
       expect(written).toMatchObject({ kind: "written", seq: 1 });
       expect(written.at).toBeGreaterThanOrEqual(sentAt - 1);
@@ -245,7 +245,8 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
     const shows = (line: string) => until(() => mirror.text().split("\n").includes(line));
     try {
       expect(await shows("ready")).toBe(true);
-      observation.take(80, 24);
+      expect(mirror.kittyKeyboardFlags).toBe(0);
+      observation.take(80, 24, 41);
       key("ArrowUp");
       expect(await shows("keys 1b5b41")).toBe(true);
       key("KeyC", 2, "c");
@@ -256,12 +257,33 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
       expect(await shows("keys 1b4f41")).toBe(true);
       key("KeyK", 0, "k");
       expect(await shows("mode kitty")).toBe(true);
+      expect(mirror.kittyKeyboardFlags).toBe(1);
       key("Escape");
       expect(await shows("keys 1b5b323775")).toBe(true);
+      key("KeyC", 2, "c");
+      expect(await shows("keys 1b5b39393b3575")).toBe(true);
       // legacy 下没有输出的松开同样按序号报 written（kitty 只开了 disambiguate，不报松开）。
       observation.key(seq++, { action: "release", code: "KeyA", mods: 0 });
       expect(await until(() => results.length === seq)).toBe(true);
       expect(results.every((result) => (result as { kind: string }).kind === "written")).toBe(true);
+
+      // 用新订阅重连同一个 PTY：首画直接带当前模式，此时还未向 PTY 写入新输入。
+      const restored = new ScreenMirror();
+      const reconnected = host.native.observeTerminal(
+        [env.HC_SOCKET ?? ""],
+        coreId,
+        probe.address,
+        (event) => {
+          if (event.kind === "frame")
+            restored.apply(decodeHostFrame(new Uint8Array(event.frame).buffer));
+        },
+      );
+      try {
+        expect(await until(() => restored.text().includes("mode kitty"))).toBe(true);
+        expect(restored.kittyKeyboardFlags).toBe(1);
+      } finally {
+        reconnected.close();
+      }
     } finally {
       observation.close();
     }
@@ -313,7 +335,7 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
     try {
       expect(await shows("ready")).toBe(true);
       observation.cell(9, 18);
-      observation.take(80, 24);
+      observation.take(80, 24, 41);
       // kitty 查询：Host 的 VT 应答 OK（ESC _ G i=31;OK ESC \），经接管通道交给 core 转给程序。
       type("q");
       expect(await shows("1b5f47693d33313b4f4b1b5c")).toBe(true);

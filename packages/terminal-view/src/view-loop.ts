@@ -1,5 +1,5 @@
 // 视图循环与可见性（ADR-0015 / SIGO-187 / SIGO-192）：把重画排到下一帧，每帧先推进滚动缓动再画；
-// 隐藏时停帧、退出输入，按保留策略决定是否请渲染器释放画布，显示时用最新外观建回画布并重画。
+// 隐藏时停帧，按保留策略决定是否请渲染器释放画布，显示时用最新外观建回画布并重画。
 export interface LoopHooks {
   disposed(): boolean;
   /** 每帧推进滚动缓动。 */
@@ -9,8 +9,6 @@ export interface LoopHooks {
   /** 显示时重推外观（画布被释放过时渲染器据此建回来）。 */
   configure(): void;
   setReaderVisible(visible: boolean): void;
-  /** 隐藏时退出输入：撤掉组合中的预编辑串并失焦。 */
-  exitInput(): void;
   releaseCanvas(): void;
   canvasReleased(): boolean;
 }
@@ -57,7 +55,6 @@ export class ViewLoop {
       return;
     }
     this.cancel();
-    this.#hooks.exitInput();
     if (!this.#retainCanvas) this.#hooks.releaseCanvas();
   }
 

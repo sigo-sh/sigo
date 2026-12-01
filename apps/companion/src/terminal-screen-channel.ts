@@ -1,3 +1,4 @@
+import { TERMINAL_HOST_PROTOCOL } from "@sigo/terminal-host/contract";
 import {
   remoteScreenOpenSchema,
   remoteScreenUpdateSchema,
@@ -75,7 +76,8 @@ export class TerminalScreenChannels {
     if (error) return reject(error === "invalid_request" ? 400 : 403, error);
     const parsed = remoteScreenOpenSchema.safeParse(body);
     if (!parsed.success) return reject(400, "invalid_request");
-    const { channel: channelId, version } = parsed.data;
+    const { channel: channelId, protocol, version } = parsed.data;
+    if (protocol !== TERMINAL_HOST_PROTOCOL) return reject(426, "terminal_host_protocol_mismatch");
     if (access.relay && (version !== SCREEN_PROTOCOL_VERSION || !access.screenTunnel))
       return reject(426, "screen_protocol_mismatch");
     const scope = access.controlScopeId;

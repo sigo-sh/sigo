@@ -1,5 +1,5 @@
 import { CoreSessions, type CoreSession } from "@sigo/environment/server";
-import type { LayoutDocument } from "@sigo/layout/contract";
+import { layoutReceiptSchema, type LayoutDocument } from "@sigo/layout/contract";
 import { closingTerminals } from "@sigo/layout/server";
 import { TerminalControl } from "@sigo/terminals/server";
 import { describe, expect, test, vi } from "vitest";
@@ -63,14 +63,32 @@ interface ReleaseFakes {
   kills: string[];
   active: () => boolean;
   mayControl: () => boolean;
+  document?: LayoutDocument;
+  failAddress?: string;
+  failWrite?: boolean;
+  configureLayout?: (layout: ReturnType<typeof memoryDocuments>) => void;
 }
 
 async function close(
   intent: Record<string, unknown>,
-  { labels, kills, active, mayControl }: ReleaseFakes,
+  {
+    labels,
+    kills,
+    active,
+    mayControl,
+    document,
+    failAddress,
+    failWrite,
+    configureLayout,
+  }: ReleaseFakes,
 ) {
-  const layout = memoryDocuments(seed());
+  const layout = memoryDocuments(document ?? seed());
+  configureLayout?.(layout);
   const documents = layout.documents;
+  if (failWrite)
+    documents.write = async () => {
+      throw new Error("write failed");
+    };
   const fake = {
     coreId: "core-1",
     name: "core",
@@ -83,9 +101,11 @@ async function close(
     run: async () => "t9",
     kill: async (address: string) => {
       kills.push(address);
+      if (address === failAddress) throw new Error("kill failed");
     },
     label: async (address: string, value: Record<string, string>) => {
       labels.push({ address, labels: value });
+      if (address === failAddress) throw new Error("label failed");
     },
     screen: async () => undefined,
     openActive: () => {
@@ -126,6 +146,122 @@ async function close(
 }
 
 describe("关窗格/标签后的收尾", () => {
+  test("旧布局回执仍可读取，多个终端部分结束失败不掩盖已写入布局", async () => {
+    const document: LayoutDocument = {
+      spaces: [{ id: "sp-a", tabs: [tab("tb-a", "t1", "t2", "t1")] }],
+    };
+    const result = await close(
+      { kind: "close-tab", spaceId: "sp-a", tabId: "tb-a", disposition: "end" },
+      {
+        labels: [],
+        kills: [],
+        active: () => true,
+        mayControl: () => true,
+        document,
+        failAddress: "t2",
+      },
+    );
+    expect(result.status).toBe(200);
+    expect(result.kills).toEqual(["t1", "t2"]);
+    const failure = { address: "t2", operation: "end", reason: "unconfirmed" };
+    expect(result.body).toMatchObject({ obsolete: false, releaseFailures: [failure] });
+    expect(result.layout.current().value.spaces).toEqual([]);
+    const parsed = layoutReceiptSchema.parse(result.body);
+    expect(parsed.releaseFailures).toEqual([failure]);
+    expect(
+      layoutReceiptSchema.parse({ snapshot: parsed.snapshot, obsolete: false }).releaseFailures,
+    ).toBeUndefined();
+  });
+
+  test("布局写失败不结束终端", async () => {
+    const result = await close(
+      { kind: "close-tab", spaceId: "sp-a", tabId: "tb-a", disposition: "end" },
+      { labels: [], kills: [], active: () => true, mayControl: () => true, failWrite: true },
+    );
+    expect(result.status).toBe(503);
+    expect(result.kills).toEqual([]);
+    expect(result.layout.current().version).toBe(1);
+  });
+
+  test("读到 A 后 CAS 写入遇同一窗格已换成 B：回 409，不结束任何终端", async () => {
+    const result = await close(
+      { kind: "close-pane", spaceId: "sp-a", tabId: "tb-a", paneId: "p-tb-a", disposition: "end" },
+      {
+        labels: [],
+        kills: [],
+        active: () => true,
+        mayControl: () => true,
+        configureLayout: ({ beforeWrite }) =>
+          beforeWrite.push((value) => ({
+            spaces: value.spaces.map((space) => ({
+              ...space,
+              tabs: [tab("tb-a", "t3"), ...space.tabs.slice(1)],
+            })),
+          })),
+      },
+    );
+    expect(result.status).toBe(409);
+    expect(result.body).toEqual(result.layout.current());
+    expect(result.kills).toEqual([]);
+  });
+
+  test.each(["still_in_layout", "unconfirmed"] as const)(
+    "结束前重新核对失败或发现终端仍在布局中：%s",
+    async (reason) => {
+      const result = await close(
+        {
+          kind: "close-pane",
+          spaceId: "sp-a",
+          tabId: "tb-a",
+          paneId: "p-tb-a",
+          disposition: "end",
+        },
+        {
+          labels: [],
+          kills: [],
+          active: () => true,
+          mayControl: () => true,
+          configureLayout: (layout) => {
+            const read = layout.documents.read;
+            layout.afterWrite.push((value) => {
+              if (reason === "unconfirmed") {
+                layout.documents.read = async (name) => {
+                  layout.documents.read = read;
+                  throw new Error(`重读布局失败：${name}`);
+                };
+                return value;
+              }
+              return {
+                spaces: value.spaces.map((space) => ({
+                  ...space,
+                  tabs: [...space.tabs, tab("tb-again", "t1")],
+                })),
+              };
+            });
+          },
+        },
+      );
+      expect(result.status).toBe(200);
+      expect(result.kills).toEqual([]);
+      expect(result.body).toMatchObject({
+        snapshot: { version: 3, value: { spaces: [{ tabs: [{ id: "tb-b" }] }] } },
+        releaseFailures: [{ address: "t1", operation: "end", reason }],
+      });
+    },
+  );
+
+  test("保留运行时清共享标签失败按地址返回，布局仍已提交", async () => {
+    const result = await close(
+      { kind: "close-tab", spaceId: "sp-a", tabId: "tb-a", disposition: "keep" },
+      { labels: [], kills: [], active: () => true, mayControl: () => true, failAddress: "t1" },
+    );
+    expect(result.status).toBe(200);
+    expect(result.kills).toEqual([]);
+    expect(result.body).toMatchObject({
+      releaseFailures: [{ address: "t1", operation: "label", reason: "unconfirmed" }],
+    });
+    expect(result.layout.current().value.spaces[0]?.tabs.map(({ id }) => id)).toEqual(["tb-b"]);
+  });
   test("keep 关标签 A：只清 A 的终端，标签 B 的终端留在文档、标签不变", async () => {
     const labels: ReleaseFakes["labels"] = [];
     const kills: string[] = [];

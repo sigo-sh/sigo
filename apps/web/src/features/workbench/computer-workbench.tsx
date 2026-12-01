@@ -8,6 +8,7 @@ import { SettingsDialog } from "../settings/settings-dialog.tsx";
 import { useWindowHistory } from "./use-window-history.ts";
 import { sceneLocation, WindowSceneContext, WindowSceneHandoff } from "./window-scene.ts";
 import { WorkbenchContext, workbenchForRoute } from "./workbench-context.ts";
+import { WorkbenchOverlaysProvider } from "./workbench-overlays.tsx";
 import { WorkbenchPage } from "./workbench-page.tsx";
 
 const route = getRouteApi("/computers/$environmentId");
@@ -32,18 +33,20 @@ export function ComputerWorkbench() {
   return (
     <WindowSceneContext value={scene}>
       <WorkbenchContext value={workbench}>
-        <WorkbenchPage
-          initial={initial}
-          search={
-            displayed
-              ? {
-                  core: sceneLocation(displayed).coreId,
-                  space: displayed.kind === "workspace" ? displayed.spaceId : undefined,
-                }
-              : search
-          }
-        />
-        <SettingsDialog />
+        <WorkbenchOverlaysProvider>
+          <WorkbenchPage
+            initial={initial}
+            search={
+              displayed
+                ? {
+                    core: sceneLocation(displayed).coreId,
+                    space: displayed.kind === "workspace" ? displayed.spaceId : undefined,
+                  }
+                : search
+            }
+          />
+          <SettingsDialog />
+        </WorkbenchOverlaysProvider>
       </WorkbenchContext>
     </WindowSceneContext>
   );

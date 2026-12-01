@@ -15,6 +15,7 @@ import { admitPrewarmBytes, allowScenePaneCanvas, scenePrewarmSpent } from "./sc
 // 终端 Host 的观察链路（SIGO-179 / SIGO-181 / SIGO-191 / SIGO-193）：首个尺寸帧到达时挂上视图，把镜像的
 // 差分帧原样转给渲染器；历史、图片、控制、写回与剪贴板事件都接到视图与 HostInput 上。
 import { sceneTiming } from "./scene-timing.ts";
+import { isForwardedHostKey, terminalKeyPolicy } from "./shortcuts.ts";
 import { terminalClipboardWrite } from "./terminal-clipboard.ts";
 import { terminalViewHost } from "./terminal-gestures.ts";
 import type { InputFlow } from "./terminal-input-flow.ts";
@@ -24,6 +25,7 @@ import {
   type ViewerConnection,
   type ViewStatus,
 } from "./terminal-session-types.ts";
+import type { AttachTerminalViewport } from "./terminal-viewport.ts";
 
 export interface HostLinkPorts {
   readonly viewer: ViewerConnection;
@@ -40,13 +42,14 @@ export interface HostLinkPorts {
   /** 回看历史位置：键、恢复入口与用户滚动时的保存。 */
   readonly history: {
     readonly key: string | undefined;
+    remember(view: TerminalView): void;
     restore(view: TerminalView): void;
     onScroll(offset: number): void;
   };
   readonly retainCanvas: () => boolean;
   readonly fontSize: () => number;
   /** 视图挂上后交给原生滚动视口（SIGO-195）；返回卸下时的清理。 */
-  readonly attachViewport: (view: TerminalView) => (() => void) | undefined;
+  readonly attachViewport: AttachTerminalViewport;
   readonly setGrid: (grid: TerminalGrid | undefined) => void;
   readonly setStatus: (status: ViewStatus) => void;
   readonly setError: Dispatch<SetStateAction<string>>;
@@ -97,11 +100,22 @@ export function observeHostLink(
           }
         },
       }),
-      history() {
+      history(page) {
         if (signal.aborted || !viewer.terminal) return;
-        viewer.terminal.refresh();
+        viewer.terminal.refresh({ search: !page });
         history.restore(viewer.terminal);
       },
+      modesPending() {
+        const terminal = viewer.terminal;
+        if (signal.aborted || !terminal) return;
+        history.remember(terminal);
+        terminal.refresh();
+      },
+      portReplaced() {
+        viewer.host?.settleUnconfirmedPastes();
+        viewer.terminal?.updateSearchAvailability();
+      },
+      searchReady: () => viewer.terminal?.updateSearchAvailability(),
       control(state) {
         if (signal.aborted) return;
         viewer.host?.onHostControl(state);
@@ -115,7 +129,7 @@ export function observeHostLink(
           ports.images.placements(images.placements.map(({ image }) => image.id));
           viewport?.toggleAttribute("data-scene-images-missing", !ports.images.complete());
         }
-        viewer.terminal?.refresh();
+        viewer.terminal?.refresh({ search: false });
       },
       clipboard(text) {
         if (signal.aborted) return;
@@ -131,7 +145,7 @@ export function observeHostLink(
       unsent: (seq, requestId) => viewer.host?.onUnsent(seq, requestId),
       unknown: (seq, requestId) => viewer.host?.onUnknown(seq, requestId),
       screenTake: (requestId, result) => viewer.host?.onScreenTake(requestId, result),
-      frame(frame, _bytes, buffer) {
+      frame(frame, _bytes, buffer, searchChanged) {
         if (signal.aborted) return;
         // 同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
         renderer.pushFrame(buffer);
@@ -152,7 +166,10 @@ export function observeHostLink(
         // 预测回显（SIGO-191）先按新屏幕核对，视图 refresh 时与这一帧同一任务推出图层。
         viewer.host?.onScreenFrame();
         if (terminal) {
-          terminal.refresh(viewer.visible && frame.kind === "snapshot" ? "snapshot" : undefined);
+          terminal.refresh({
+            ...(viewer.visible && frame.kind === "snapshot" && { frame: "snapshot" }),
+            search: searchChanged,
+          });
           history.restore(terminal);
         } else {
           ports.setGrid(grid);
@@ -174,6 +191,7 @@ export function observeHostLink(
       end(reason) {
         if (signal.aborted) return;
         if (viewer.client.target.via === "relay") viewer.host?.onDisconnect();
+        viewer.host?.settleUnconfirmedPastes();
         if (!viewer.visible) ports.expireHidden();
         if (reason === "unavailable") return ports.setStatus("unavailable");
         ports.setStatus(reason === "closed" ? "closed" : "error");
@@ -198,6 +216,15 @@ export function observeHostLink(
       accepted: (value) => flow.report(viewer, "accepted", value),
       unsent: (value) => flow.report(viewer, "unsent", value),
       unknown: (value) => flow.report(viewer, "unknown", value),
+      pasteFailed: (result) =>
+        ports.setError(
+          {
+            unknown: "无法确认粘贴是否送达。请先检查终端。",
+            unsent: "粘贴没有送达。请确认终端模式和输入状态后重试。",
+            unsupported: "当前终端 Host 不支持安全粘贴。请更新连接的 Sigo。",
+          }[result],
+        ),
+      controlLost: () => viewer.terminal?.resetKeyOwnership(),
     },
     echo,
   );
@@ -205,6 +232,7 @@ export function observeHostLink(
     "abort",
     () => {
       if (viewer.client.target.via === "relay") viewer.host?.onDisconnect();
+      viewer.host?.settleUnconfirmedPastes();
       echo.dispose();
     },
     { once: true },
@@ -227,12 +255,23 @@ export function observeHostLink(
       ...grid,
       appearance: { fontSize: ports.fontSize(), fontFamily, theme },
       label: "终端输入",
+      inputTabIndex: -1,
+      allowHostKey: isForwardedHostKey,
+      ...terminalKeyPolicy,
+      legacyEdit: (event) =>
+        subscription.legacyEditingSupported?.() ? terminalKeyPolicy.legacyEdit(event) : undefined,
       // 历史与当前屏幕由宿主的统一原生滚动区域管理（SIGO-195）。
       externalScroll: true,
       ...(scenePane &&
         viewport && {
           allowImagePixels: (pixels: number) =>
-            allowScenePaneCanvas(viewport, pixels, 1, () => viewer.terminal?.refresh(), "images"),
+            allowScenePaneCanvas(
+              viewport,
+              pixels,
+              1,
+              () => viewer.terminal?.refresh({ search: false }),
+              "images",
+            ),
         }),
       // Host 路径：按键与鼠标发语义化事件，由 Host 按终端此刻的模式编码（SIGO-186）。
       ...(model && { model, inputEvents: true }),
@@ -250,26 +289,56 @@ export function observeHostLink(
       container?.style.setProperty("--surface-terminal", surface);
     }
     viewer.terminal = view;
-    detachViewport = ports.attachViewport(view);
+    detachViewport = ports.attachViewport(view, model);
     view.setRetainCanvas(ports.retainCanvas());
     view.setVisible(viewer.visible || !!viewer.preparing);
     // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。
     // 指针派生的输入（鼠标上报、全屏程序里滚轮换成的方向键）不算有意输入（GLOSSARY「接管」）：
     // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
-    view.on("input", ({ kind, data, at, key, mouse }) => {
+    view.on("input", ({ kind, data, at, key, mouse, pasteMode }) => {
       const mode = viewer.inputMode?.();
-      if (mode === "blocked" || element.closest("[inert], [hidden]")) return;
+      if (key?.action === "release") {
+        const send = () => flow.sendRaw(viewer, "", undefined, { key });
+        if (mode !== "blocked" && viewer.sceneInput?.holdRelease(key.code, send)) return;
+        send();
+        return;
+      }
+      if (mode === "blocked" || element.closest("[inert], [hidden]")) {
+        if (kind === "paste") ports.setError("未能粘贴。当前终端输入已暂停。");
+        return;
+      }
+      if (kind === "paste" && pasteMode === undefined) {
+        ports.setError("未能粘贴。终端模式正在同步，请稍后再试。");
+        return;
+      }
+      // 场景交接和隐式接管都可能先收下字节。最终写入时仍须属于该视图及其当前 DEC 2004 模式。
+      const paste = pasteMode && {
+        mode: pasteMode,
+        currentMode: () =>
+          viewer.terminal === view && !signal.aborted && !view.pasteBlocked
+            ? view.pasteMode
+            : undefined,
+      };
       if (mode === "queue" || viewer.sceneInput) {
-        if ((kind === "key" && key?.action !== "release") || kind === "paste" || kind === "text") {
-          viewer.sceneInput?.hold(data, () =>
-            flow.sendRaw(viewer, data, kind === "key" ? at : undefined, key ? { key } : undefined),
+        if (kind === "key" || kind === "paste" || kind === "text") {
+          viewer.sceneInput?.hold(
+            data,
+            () =>
+              flow.sendRaw(
+                viewer,
+                data,
+                kind === "key" ? at : undefined,
+                key ? { key } : undefined,
+                paste,
+              ),
+            key?.action === "press" ? key.code : undefined,
           );
         }
         return;
       }
       if ((kind === "mouse" || kind === "wheel") && !writable(viewer)) return;
       const event = key ? { key } : mouse ? { mouse } : undefined;
-      flow.sendRaw(viewer, data, kind === "key" ? at : undefined, event);
+      flow.sendRaw(viewer, data, kind === "key" ? at : undefined, event, paste);
     });
     // 焦点上报（SIGO-193）：输入框得到 / 失去焦点交给 Host，程序开了 DEC 1004 时收到 CSI I / O。
     view.on("focus", (focused) => viewer.host?.setFocus(focused));

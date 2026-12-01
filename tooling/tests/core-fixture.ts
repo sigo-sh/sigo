@@ -22,12 +22,23 @@ function fixtureFrame(channel: number, kind: number, data: Buffer) {
   return Buffer.concat([header, data]);
 }
 
-type ProbeMode = "fullscreen" | "link" | "blocked";
+type ProbeMode =
+  | "fullscreen"
+  | "link"
+  | "blocked"
+  | "keyboard-events"
+  | "bracketed-paste"
+  | "history-keys"
+  | "search-history";
 // 与 probe.py 的 MODES 一致：夹具模式按同样的字节画面。
 const PROBE_MODES: Record<ProbeMode, readonly [string, string]> = {
   blocked: ["", ""],
   fullscreen: ["\x1b[?1049h\x1b[?1000h\x1b[?1006h", ""],
   link: ["", "\r\n\x1b]8;;https://sigo.example/doc\x1b\\docs\x1b]8;;\x1b\\"],
+  "keyboard-events": ["\x1b[>11u", ""],
+  "bracketed-paste": ["\x1b[?2004h", ""],
+  "history-keys": ["", ""],
+  "search-history": ["", ""],
 };
 
 /** 探针读数：真实 core 下来自 probe.py（`pid` 是探针进程）；夹具下 `pid` 为 undefined。`keys` 是收到字节的 hex。 */
@@ -89,6 +100,7 @@ export async function startCore(
     extraTerminals = [],
     sceneMarkers = false,
     floods = [],
+    delayActiveAttach,
     failRuns = 0,
     machines = [],
   }: {
@@ -100,6 +112,8 @@ export async function startCore(
     extraTerminals?: readonly (string | { name: string; cwd: string })[];
     /** 只对真实 core 生效：按名字起刷屏终端（flood.py），`history` 行长历史后每秒 `rate` 字节。 */
     floods?: readonly { name: string; history: number; rate: number }[];
+    /** 协议夹具可扣住 active 回复，并等待收到对应通道的 CLOSE。 */
+    delayActiveAttach?: (address: string, closed: Promise<void>) => Promise<void> | undefined;
     /** 头几次 `terminal.run` 以失败回复（模拟 shell 启动失败）；只对夹具生效。 */
     failRuns?: number;
     /** 已连接的 `hc machine` 目标（SIGO-200）；只对夹具生效。`state` 可在用例里改动。 */
@@ -386,6 +400,7 @@ export async function startCore(
     let nextChannel = 1;
     const observeChannels = new Set<number>();
     const activeChannels = new Set<number>();
+    const activeCloses = new Map<number, () => void>();
     let pending = Buffer.alloc(0);
     socket.on("data", async (chunk) => {
       if (typeof chunk === "string") {
@@ -415,6 +430,8 @@ export async function startCore(
             // 客户端关通道（放开接管、退订）。
             activeChannels.delete(channel);
             observeChannels.delete(channel);
+            activeCloses.get(channel)?.();
+            activeCloses.delete(channel);
           } else if (activeChannels.has(channel)) {
             // 接管通道上的 credit、焦点、显示信息（FACTS，SIGO-193 格子像素）与自动应答：夹具不处理。
             expect([1, 4, 5, 6]).toContain(kind);
@@ -770,6 +787,18 @@ export async function startCore(
           // 只有 observe 通道协商尺寸通知；终端 Host 的接管通道（SIGO-180）不带这个字段，等同 false。
           expect(remote || (params.resize_notifications ?? false) === notifications).toBe(true);
           const channel = nextChannel++;
+          if (!params.observe && delayActiveAttach) {
+            let notifyClose = () => {};
+            const closed = new Promise<void>((resolve) => {
+              notifyClose = resolve;
+            });
+            const delay = delayActiveAttach(params.terminal, closed);
+            if (delay) {
+              activeCloses.set(channel, notifyClose);
+              await delay;
+              if (socket.destroyed) return;
+            }
+          }
           reply({
             channel,
             resize_notifications: notifications,
@@ -1123,4 +1152,28 @@ export async function layoutRpc(
   } finally {
     socket.destroy();
   }
+}
+
+/** 把 startCore 的主探针放入共享布局，使用完整窗格入口验收。 */
+export async function seedSinglePaneSpace(socketPath: string) {
+  const reply = await layoutRpc(socketPath, "doc.set", {
+    version: 0,
+    value: {
+      spaces: [
+        {
+          id: "probe-space",
+          name: "探针 Space",
+          folder: "",
+          tabs: [
+            {
+              id: "probe-tab",
+              name: "探针标签",
+              root: { id: "probe-pane", type: "block", content: { terminal: "t7" } },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  expect(reply.result).toEqual({ version: 1 });
 }

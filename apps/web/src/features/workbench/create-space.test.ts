@@ -1,5 +1,6 @@
 import type { LayoutSnapshot } from "@sigo/layout/contract";
 import { QueryClient } from "@tanstack/react-query";
+import { HTTPError } from "ky";
 import { describe, expect, test } from "vitest";
 
 import type { EnvironmentClient } from "../environment/environment-api.ts";
@@ -8,6 +9,7 @@ import {
   createSpaceInLayout,
   firstPaneInSpace,
   newSpaceIntent,
+  spaceCreationFailure,
 } from "./create-space.ts";
 import { focusedTerminalCwd, publishFocusedTerminal } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
@@ -15,6 +17,48 @@ import { layoutQuery } from "./layout-api.ts";
 // 一步新建 Space（SIGO-197）：intent 不带名称、带目标机上焦点终端的 cwd；回执里找到首个窗格交给焦点。
 
 const ID = "0b9f3c1e-2a4d-4e8f-9a6b-1c2d3e4f5a6b";
+
+test("Space 创建只对明确拒绝断言未创建，其余结果未知", async () => {
+  const http = (status: number, body: string) =>
+    new HTTPError(
+      new Response(body, { status, headers: { "Content-Type": "application/json" } }),
+      new Request("http://localhost/api/layout/edit"),
+      {} as never,
+    );
+  expect(await spaceCreationFailure(http(403, '{"error":"control_denied"}'))).toEqual({
+    message: "没有创建 Space：这台电脑没有允许创建终端。",
+    uncertain: false,
+  });
+  for (const error of [
+    new TypeError("网络断开"),
+    http(503, '{"error":"layout_unavailable"}'),
+    http(403, "not-json"),
+    http(401, '{"error":"session_required"}'),
+  ]) {
+    expect(await spaceCreationFailure(error)).toEqual({
+      message: "无法确认是否已创建 Space，请先检查侧栏。",
+      uncertain: true,
+    });
+  }
+  expect(await spaceCreationFailure(http(403, '{"error":"control_denied"}'), true)).toEqual({
+    message: "无法确认是否已创建 Space，请先检查侧栏。",
+    uncertain: true,
+  });
+});
+
+test("拒绝回复的响应体已消费时仍提示结果未知", async () => {
+  const response = new Response('{"error":"control_denied"}', { status: 403 });
+  await response.text();
+  const error = new HTTPError(
+    response,
+    new Request("http://localhost/api/layout/edit"),
+    {} as never,
+  );
+  expect(await spaceCreationFailure(error)).toEqual({
+    message: "无法确认是否已创建 Space，请先检查侧栏。",
+    uncertain: true,
+  });
+});
 
 test("新建 intent：空名称（自动命名）、登录 shell、只带 cwd，不给 worktree", () => {
   expect(newSpaceIntent(ID, "/repos/herdbeat")).toEqual({

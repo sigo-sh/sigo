@@ -15,9 +15,6 @@ import { writeProbeSpaces } from "./space-switch-probe-layout.ts";
 // 浏览器用例打本机工作台（本机主人身份，ADR-0014）；桌面用例只验原生壳能力：⌘J 经主进程菜单截获（nativeKey）。
 
 const hc = process.env.SIGO_TEST_HC;
-// 登记表里的 ⌘J：Apple 上是 ⌘，其他平台是 Ctrl+Shift（@sigo/keymap）。
-const nextAttentionKey = process.platform === "darwin" ? "Meta+j" : "Control+Shift+j";
-
 /** 终端查看页的地址 `/computers/<环境 id>/terminals/<core id>/<终端地址>`（托管 Web 的 search 只剩服务）。 */
 const terminalUrl = (address: string) => new RegExp(`/terminals/[^/]+/${address}(\\?|$)`);
 
@@ -251,16 +248,16 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
     expect(addressLink).toBeTruthy();
     await page.goto(new URL(addressLink!, local.href).href);
     let currentIndex = order.findIndex(({ address }) => address === askA);
-    for (let press = 0; press < 3; press++) {
+    for (let press = 0; process.platform === "darwin" && press < 3; press++) {
       const shown = order[currentIndex]!.address;
-      const input = page
-        .locator(`[data-scene-address="${shown}"]`)
-        .getByRole("textbox", { name: "终端输入" });
-      await input.focus();
-      await expect(input).toBeFocused();
+      const output = page.locator(`[data-scene-address="${shown}"]:visible`);
+      await output.focus();
+      await expect(output).toBeFocused();
+      await output.press("Enter");
+      await expect(output.getByRole("textbox", { name: "终端输入" })).toBeFocused();
       currentIndex = (currentIndex + 1) % order.length;
       const next = order[currentIndex]!;
-      await page.keyboard.press(nextAttentionKey);
+      await page.keyboard.press("Meta+j");
       await expect(page).toHaveURL(terminalUrl(next.address));
       await expect(page.locator(":focus")).toHaveAttribute(
         "data-inbox-entry",
@@ -268,6 +265,8 @@ test("侧栏 Inbox 按四色分组、独立折叠、未读加粗、helper 嵌套
       );
       await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
     }
+    if (process.platform !== "darwin")
+      await sidebar.locator(`[data-inbox-entry*='"${askB}"']`).click();
     await expect.poll(() => style(titleOf(askB), "fontWeight")).toBe("400");
   } finally {
     try {
@@ -520,6 +519,13 @@ test("桌面工作台的侧栏 Inbox 经本机 Companion 读 core，⌘J 打开�
     await expect(output).toBeFocused();
     await nativeKey(app, "J", ["meta"]);
     await expect(page).toHaveURL(terminalUrl(busy));
+    await page.getByRole("button", { name: "收起侧栏", exact: true }).click();
+    await expect(sidebar).toBeHidden();
+    await output.focus();
+    await nativeKey(app, "J", ["meta"]);
+    await expect(page).toHaveURL(terminalUrl(ask));
+    await expect(output).toBeFocused();
+    await expect(sidebar).toBeHidden();
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-inbox.png"),
     });

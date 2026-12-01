@@ -26,7 +26,7 @@ export function subscribeAcrossHostPorts(
   source: HostPortSource,
   terminal: { readonly coreId: string; readonly address: string },
   handlers: TerminalSubscriptionHandlers,
-  { schedule }: TerminalSubscriptionOptions = {},
+  { schedule, portReplaced }: TerminalSubscriptionOptions & { portReplaced?: () => void } = {},
 ): TerminalSubscription {
   let open = true;
   /** 每次换端口加一：旧端口上迟到的消息按代次丢掉。 */
@@ -57,8 +57,9 @@ export function subscribeAcrossHostPorts(
   function replace(port: TerminalHostClientPort) {
     generation++;
     unsubscribeCurrent();
+    portReplaced?.();
     // 旧端口上的输入没有结果：如实报没发出，界面别再等。
-    for (const callerSeq of portRequests.keys()) handlers.unsent?.(callerSeq);
+    for (const callerSeq of portRequests.values()) handlers.unsent?.(callerSeq);
     portRequests = new Map();
     handlers.control?.("lost");
     attach(port);
@@ -72,8 +73,11 @@ export function subscribeAcrossHostPorts(
       port,
       terminal,
       {
-        frame(frame, bytes, buffer) {
-          if (gen === generation && open) handlers.frame(frame, bytes, buffer);
+        frame(frame, bytes, buffer, searchChanged) {
+          if (gen === generation && open) handlers.frame(frame, bytes, buffer, searchChanged);
+        },
+        modeSnapshotExpected(resumeId) {
+          if (gen === generation && open) handlers.modeSnapshotExpected?.(resumeId);
         },
         ...(handlers.history && {
           history: (frame, bytes) => {
@@ -121,6 +125,9 @@ export function subscribeAcrossHostPorts(
           if (requestId === undefined) handlers.unsent?.(callerSeq);
           else handlers.unsent?.(callerSeq, requestId);
         },
+        searchReady() {
+          if (gen === generation && open) handlers.searchReady?.();
+        },
       },
       { ...(schedule && { schedule }) },
     );
@@ -156,7 +163,7 @@ export function subscribeAcrossHostPorts(
     open = false;
     generation++;
     detach();
-    for (const callerSeq of portRequests.keys()) handlers.unsent?.(callerSeq);
+    for (const callerSeq of portRequests.values()) handlers.unsent?.(callerSeq);
     portRequests = new Map();
     unsubscribeCurrent();
   };
@@ -177,8 +184,17 @@ export function subscribeAcrossHostPorts(
       return open ? current?.take(...args) : undefined;
     },
     input: (bytes: Uint8Array) => sequenced((subscription) => subscription.input(bytes)),
+    guardedPaste(bytes: Uint8Array, bracketed: boolean) {
+      const portSeq = current?.guardedPaste?.(bytes, bracketed);
+      if (portSeq === undefined) return;
+      const callerSeq = nextSeq;
+      nextSeq = (nextSeq + 1) >>> 0;
+      portRequests.set(portSeq, callerSeq);
+      return callerSeq;
+    },
     key: (event: Parameters<TerminalSubscription["key"]>[0]) =>
       sequenced((subscription) => subscription.key(event)),
+    legacyEditingSupported: () => open && (current?.legacyEditingSupported?.() ?? false),
     mouse: (event: Parameters<TerminalSubscription["mouse"]>[0]) =>
       sequenced((subscription) => subscription.mouse(event)),
     resize(grid: { readonly cols: number; readonly rows: number }) {
@@ -193,8 +209,11 @@ export function subscribeAcrossHostPorts(
     select(event: Parameters<TerminalSubscription["select"]>[0]) {
       return current && open ? current.select(event) : Promise.resolve(null);
     },
-    search(query: string) {
-      return current && open ? current.search(query) : Promise.resolve(null);
+    searchAvailable() {
+      return open && (current?.searchAvailable?.() ?? false);
+    },
+    search(...args: Parameters<TerminalSubscription["search"]>) {
+      return current && open ? current.search(...args) : Promise.resolve(null);
     },
     cell(width: number, height: number) {
       const rounded = { width: Math.round(width), height: Math.round(height) };

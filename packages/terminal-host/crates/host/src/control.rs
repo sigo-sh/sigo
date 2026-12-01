@@ -9,6 +9,9 @@
 //! 渲染端不回写应答一致；协商结果只随 `Active` 事件报给上层。已写出但结果未知的输入不重放：连接断开时
 //! 排队中的输入报 `Unsent`，已写出的不再管。
 
+use crate::{input::LegacyEdit, session::Session};
+use sigo_ghostty_vt::{KeyAction, KeyInput, mods};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -25,9 +28,9 @@ const HEADER: usize = 9;
 #[derive(Debug, Clone, PartialEq)]
 pub enum ControlEvent {
     /// active 通道已建立；`automatic_input` 是 core 对 AUTOMATIC_INPUT 的协商结果。
-    Active { automatic_input: bool },
+    Active { automatic_input: bool, take_id: u32 },
     /// active 通道没了：`unavailable` 是 core 拒绝 attach，`lost` 是 core 关了通道或连接断开。
-    Ended(ControlEnd),
+    Ended { end: ControlEnd, take_id: u32 },
     /// 这段输入已写进 core 的 socket；`at` 是写完时的墙钟毫秒（按键延迟追踪的 `core` 点位）。
     Written { seq: u32, at: f64 },
     /// 这段输入没有发出（没在接管、接管失败或连接已断）。
@@ -53,8 +56,41 @@ impl ControlEnd {
 
 enum Pending {
     Input(u32, Vec<u8>),
+    Key(KeyWrite),
+    GuardedPaste(PasteWrite),
     Resize(u16, u16),
     Focus(bool),
+}
+
+struct PasteWrite {
+    seq: u32,
+    bytes: Vec<u8>,
+    take_id: u32,
+    bracketed: bool,
+}
+
+impl Pending {
+    fn input_seq(&self) -> Option<u32> {
+        match self {
+            Self::Input(seq, _) => Some(*seq),
+            Self::Key(key) => Some(key.seq),
+            Self::GuardedPaste(paste) => Some(paste.seq),
+            _ => None,
+        }
+    }
+}
+
+struct KeyWrite {
+    seq: u32,
+    take_id: u32,
+    input: KeyInput,
+    legacy_edit: Option<LegacyEdit>,
+}
+
+#[derive(Clone, Copy)]
+enum KeyEncoding {
+    Raw,
+    LegacyEdit { edit: LegacyEdit, modifiers: u16 },
 }
 
 enum Active {
@@ -79,11 +115,14 @@ struct State {
     streaming: bool,
     address: String,
     active: Active,
+    take_id: u32,
     /// 本端关掉、core 还可能发来尾帧的通道。
     closing: Vec<u32>,
     next_id: u64,
     /// 最近一次的显示信息（FACTS，SIGO-193：格子像素）；接管建立时补发。
     facts: Option<Vec<u8>>,
+    /// 当前 active 通道确实写出过、还没有松开的物理键。
+    pressed: HashMap<String, KeyEncoding>,
 }
 
 type Emit = Box<dyn Fn(ControlEvent) + Send + Sync>;
@@ -125,10 +164,12 @@ impl Control {
                 streaming: false,
                 address: String::new(),
                 active: Active::None,
+                take_id: 0,
                 closing: Vec::new(),
                 // 1、2 是 hello 与 observe 的 attach。
                 next_id: 3,
                 facts: None,
+                pressed: HashMap::new(),
             }),
             emit: Box::new(emit),
         })
@@ -162,16 +203,26 @@ impl Control {
     }
 
     /// 接管：没有 active 通道时按 `cols`×`rows` attach（core 调整 PTY 尺寸）；已有时只改尺寸。
-    pub fn take(&self, cols: u16, rows: u16) {
+    pub fn take(&self, cols: u16, rows: u16, take_id: u32) {
         if cols == 0 || rows == 0 {
             return;
         }
         let mut state = self.lock();
+        let previous_take = std::mem::replace(&mut state.take_id, take_id);
+        if previous_take != take_id {
+            state.pressed.clear();
+        }
         match &mut state.active {
-            Active::Live { channel, .. } => {
+            Active::Live { channel, automatic } => {
                 let channel = *channel;
+                let automatic_input = *automatic;
                 if write_locked(&mut state, channel, RESIZE, &grid(cols, rows)).is_err() {
                     self.lost(&mut state);
+                } else if previous_take != take_id {
+                    (self.emit)(ControlEvent::Active {
+                        automatic_input,
+                        take_id,
+                    });
                 }
             }
             Active::Attaching { queue, release, .. } => {
@@ -181,7 +232,10 @@ impl Control {
             Active::None => {
                 if !state.streaming {
                     drop(state);
-                    return (self.emit)(ControlEvent::Ended(ControlEnd::Unavailable));
+                    return (self.emit)(ControlEvent::Ended {
+                        end: ControlEnd::Unavailable,
+                        take_id,
+                    });
                 }
                 let id = state.next_id;
                 state.next_id += 1;
@@ -191,7 +245,10 @@ impl Control {
                 });
                 if write_locked(&mut state, 0, DATA, request.to_string().as_bytes()).is_err() {
                     drop(state);
-                    return (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+                    return (self.emit)(ControlEvent::Ended {
+                        end: ControlEnd::Lost,
+                        take_id,
+                    });
                 }
                 state.active = Active::Attaching {
                     id,
@@ -214,7 +271,81 @@ impl Control {
                 queue,
                 release: false,
                 ..
-            } => queue.push(Pending::Input(seq, bytes.to_vec())),
+            } => {
+                queue.push(Pending::Input(seq, bytes.to_vec()));
+            }
+            _ => self.refuse(seq),
+        }
+    }
+
+    /// 带接管代次及 DEC 2004 守卫的粘贴。排队时保留守卫，到写入点再验证。
+    pub fn guarded_paste(
+        &self,
+        seq: u32,
+        bytes: &[u8],
+        take_id: u32,
+        bracketed: bool,
+        current_mode: Option<bool>,
+    ) {
+        const END: &[u8] = b"\x1b[201~";
+        if bytes.is_empty()
+            || bytes.len() > 64 * 1024
+            || (bracketed
+                && bytes
+                    .strip_prefix(b"\x1b[200~")
+                    .and_then(|inner| inner.strip_suffix(END))
+                    .is_none_or(|inner| inner.windows(END.len()).any(|part| part == END)))
+        {
+            return self.refuse(seq);
+        }
+        let mut state = self.lock();
+        if state.take_id != take_id {
+            return self.refuse(seq);
+        }
+        let paste = PasteWrite {
+            seq,
+            bytes: bytes.to_vec(),
+            take_id,
+            bracketed,
+        };
+        match &mut state.active {
+            Active::Live { channel, .. } => {
+                let channel = *channel;
+                self.send_guarded_paste(&mut state, channel, paste, current_mode);
+            }
+            Active::Attaching {
+                queue,
+                release: false,
+                ..
+            } => queue.push(Pending::GuardedPaste(paste)),
+            _ => self.refuse(seq),
+        }
+    }
+
+    pub fn key_input(
+        &self,
+        seq: u32,
+        input: KeyInput,
+        legacy_edit: Option<LegacyEdit>,
+        session: &mut Session,
+    ) {
+        let mut state = self.lock();
+        let key = KeyWrite {
+            seq,
+            take_id: state.take_id,
+            input,
+            legacy_edit,
+        };
+        match &mut state.active {
+            Active::Live { channel, .. } => {
+                let channel = *channel;
+                self.send_key(&mut state, channel, key, Some(session));
+            }
+            Active::Attaching {
+                queue,
+                release: false,
+                ..
+            } => queue.push(Pending::Key(key)),
             _ => {
                 drop(state);
                 (self.emit)(ControlEvent::Unsent { seq });
@@ -291,6 +422,7 @@ impl Control {
     /// 放开接管：关掉 active 通道（CLOSE），PTY 尺寸留在 core 那里，与改造前关掉 active 流一致。
     pub fn release(&self) {
         let mut state = self.lock();
+        state.pressed.clear();
         match std::mem::replace(&mut state.active, Active::None) {
             Active::Live { channel, .. } => {
                 state.closing.push(channel);
@@ -310,7 +442,12 @@ impl Control {
     }
 
     /// 读线程：channel 0 上的一条 JSON-RPC 回复。是接管 attach 的回复就处理并返回 true。
-    pub fn on_reply(&self, payload: &[u8]) -> bool {
+    #[cfg(test)]
+    fn on_reply(&self, payload: &[u8]) -> bool {
+        self.on_reply_with_session(payload, None)
+    }
+
+    pub fn on_reply_with_session(&self, payload: &[u8], mut session: Option<&mut Session>) -> bool {
         let Ok(value) = serde_json::from_slice::<serde_json::Value>(payload) else {
             return false;
         };
@@ -321,6 +458,7 @@ impl Control {
         if value["id"] != *id {
             return false;
         }
+        let take_id = state.take_id;
         let Active::Attaching { queue, release, .. } =
             std::mem::replace(&mut state.active, Active::None)
         else {
@@ -334,7 +472,10 @@ impl Control {
             drop(state);
             self.unsent(queue);
             if !release {
-                (self.emit)(ControlEvent::Ended(ControlEnd::Unavailable));
+                (self.emit)(ControlEvent::Ended {
+                    end: ControlEnd::Unavailable,
+                    take_id,
+                });
             }
             return true;
         };
@@ -348,7 +489,10 @@ impl Control {
             channel,
             automatic: automatic_input,
         };
-        (self.emit)(ControlEvent::Active { automatic_input });
+        (self.emit)(ControlEvent::Active {
+            automatic_input,
+            take_id,
+        });
         if let Some(facts) = state.facts.clone()
             && write_locked(&mut state, channel, FACTS, &facts).is_err()
         {
@@ -356,13 +500,22 @@ impl Control {
         }
         for command in queue {
             if !matches!(state.active, Active::Live { .. }) {
-                if let Pending::Input(seq, _) = command {
+                if let Some(seq) = command.input_seq() {
                     (self.emit)(ControlEvent::Unsent { seq });
                 }
                 continue;
             }
             match command {
-                Pending::Input(seq, bytes) => self.send_input(&mut state, channel, seq, &bytes),
+                Pending::Input(seq, bytes) => {
+                    self.send_input(&mut state, channel, seq, &bytes);
+                }
+                Pending::Key(key) => {
+                    self.send_key(&mut state, channel, key, session.as_deref_mut())
+                }
+                Pending::GuardedPaste(paste) => {
+                    let mode = session.as_deref().and_then(Session::bracketed_paste);
+                    self.send_guarded_paste(&mut state, channel, paste, mode);
+                }
                 other => {
                     if write_pending(&mut state, channel, &other).is_err() {
                         self.lost(&mut state);
@@ -398,8 +551,13 @@ impl Control {
             }
             CLOSE => {
                 state.active = Active::None;
+                state.pressed.clear();
+                let take_id = state.take_id;
                 drop(state);
-                (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+                (self.emit)(ControlEvent::Ended {
+                    end: ControlEnd::Lost,
+                    take_id,
+                });
             }
             _ => {}
         }
@@ -415,43 +573,125 @@ impl Control {
         }
         state.streaming = false;
         state.closing.clear();
+        state.pressed.clear();
+        let take_id = state.take_id;
         match std::mem::replace(&mut state.active, Active::None) {
             Active::None => {}
             Active::Live { .. } => {
                 drop(state);
-                (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+                (self.emit)(ControlEvent::Ended {
+                    end: ControlEnd::Lost,
+                    take_id,
+                });
             }
             Active::Attaching { queue, release, .. } => {
                 drop(state);
                 self.unsent(queue);
                 if !release {
-                    (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+                    (self.emit)(ControlEvent::Ended {
+                        end: ControlEnd::Lost,
+                        take_id,
+                    });
                 }
             }
         }
     }
 
-    fn send_input(&self, state: &mut State, channel: u32, seq: u32, bytes: &[u8]) {
+    fn send_input(&self, state: &mut State, channel: u32, seq: u32, bytes: &[u8]) -> bool {
         if bytes.is_empty() {
-            return (self.emit)(ControlEvent::Written { seq, at: now_ms() });
+            (self.emit)(ControlEvent::Written { seq, at: now_ms() });
+            return false;
         }
         match write_locked(state, channel, DATA, bytes) {
-            Ok(()) => (self.emit)(ControlEvent::Written { seq, at: now_ms() }),
+            Ok(()) => {
+                (self.emit)(ControlEvent::Written { seq, at: now_ms() });
+                true
+            }
             Err(_) => {
                 (self.emit)(ControlEvent::Unknown { seq });
                 self.lost(state);
+                false
             }
         }
     }
 
+    fn send_key(
+        &self,
+        state: &mut State,
+        channel: u32,
+        key: KeyWrite,
+        session: Option<&mut Session>,
+    ) {
+        if key.take_id != state.take_id {
+            return self.refuse(key.seq);
+        }
+        let Some(session) = session else {
+            return self.refuse(key.seq);
+        };
+        let traditional = session.legacy_editing_available();
+        let modifiers = key.input.mods & (mods::SHIFT | mods::CTRL | mods::ALT | mods::SUPER);
+        let encoding = match key.input.action {
+            KeyAction::Press => {
+                state.pressed.remove(&key.input.code);
+                Some(match key.legacy_edit {
+                    Some(edit) if traditional => KeyEncoding::LegacyEdit { edit, modifiers },
+                    _ => KeyEncoding::Raw,
+                })
+            }
+            KeyAction::Repeat => state.pressed.get(&key.input.code).copied(),
+            KeyAction::Release => state.pressed.remove(&key.input.code),
+        };
+        let bytes = match encoding {
+            Some(KeyEncoding::Raw) => session.encode_key(&key.input),
+            Some(KeyEncoding::LegacyEdit {
+                edit,
+                modifiers: initial,
+            }) if traditional
+                && key.input.action != KeyAction::Release
+                && key.legacy_edit == Some(edit)
+                && modifiers == initial =>
+            {
+                Some(edit.bytes().to_vec())
+            }
+            _ => Some(Vec::new()),
+        };
+        let Some(bytes) = bytes else {
+            return self.refuse(key.seq);
+        };
+        if self.send_input(state, channel, key.seq, &bytes)
+            && key.input.action == KeyAction::Press
+            && key.input.code != "Unidentified"
+            && let Some(encoding) = encoding
+        {
+            state.pressed.insert(key.input.code, encoding);
+        }
+    }
+
+    fn send_guarded_paste(
+        &self,
+        state: &mut State,
+        channel: u32,
+        paste: PasteWrite,
+        current_mode: Option<bool>,
+    ) {
+        if paste.take_id != state.take_id || current_mode != Some(paste.bracketed) {
+            return self.refuse(paste.seq);
+        }
+        self.send_input(state, channel, paste.seq, &paste.bytes);
+    }
+
     fn lost(&self, state: &mut State) {
         state.active = Active::None;
-        (self.emit)(ControlEvent::Ended(ControlEnd::Lost));
+        state.pressed.clear();
+        (self.emit)(ControlEvent::Ended {
+            end: ControlEnd::Lost,
+            take_id: state.take_id,
+        });
     }
 
     fn unsent(&self, queue: Vec<Pending>) {
         for command in queue {
-            if let Pending::Input(seq, _) = command {
+            if let Some(seq) = command.input_seq() {
                 (self.emit)(ControlEvent::Unsent { seq });
             }
         }
@@ -463,6 +703,8 @@ fn write_pending(state: &mut State, channel: u32, command: &Pending) -> std::io:
         Pending::Resize(cols, rows) => write_locked(state, channel, RESIZE, &grid(*cols, *rows)),
         Pending::Focus(focused) => write_locked(state, channel, FOCUS, &[u8::from(*focused)]),
         Pending::Input(_, bytes) => write_locked(state, channel, DATA, bytes),
+        Pending::Key(_) => unreachable!("按键必须用当前终端模式编码"),
+        Pending::GuardedPaste(_) => unreachable!("粘贴必须校验当前模式后再写"),
     }
 }
 
@@ -490,6 +732,7 @@ mod tests {
     use std::io::Read;
     use std::os::unix::net::UnixStream;
     use std::sync::mpsc;
+    use std::time::Instant;
 
     /// 假 core：socketpair 的另一头，按帧读出 Host 写了什么。
     fn read_frame(core: &mut UnixStream) -> (u32, u8, Vec<u8>) {
@@ -516,6 +759,23 @@ mod tests {
 
     fn drain(events: &mpsc::Receiver<ControlEvent>) -> Vec<ControlEvent> {
         events.try_iter().collect()
+    }
+
+    fn keyboard_session() -> Session {
+        let mut session = Session::new(false, Box::new(|_| {}));
+        session.attach(crate::differ::Differ::new(80, 24), Instant::now());
+        session.write(b"ready", Instant::now());
+        session
+    }
+
+    fn key_a(action: KeyAction) -> KeyInput {
+        KeyInput {
+            action,
+            code: "KeyA".into(),
+            mods: 0,
+            text: "a".into(),
+            unshifted: 97,
+        }
     }
 
     fn attach_reply(id: u64, channel: u32) -> Vec<u8> {
@@ -547,7 +807,7 @@ mod tests {
         }
 
         let (control, mut core, events) = setup();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, payload) = read_frame(&mut core);
         let request: serde_json::Value = serde_json::from_slice(&payload).unwrap();
         control.input(1, b"x");
@@ -560,10 +820,14 @@ mod tests {
             drain(&events),
             vec![
                 ControlEvent::Active {
-                    automatic_input: true
+                    automatic_input: true,
+                    take_id: 41,
                 },
                 ControlEvent::Unknown { seq: 1 },
-                ControlEvent::Ended(ControlEnd::Lost),
+                ControlEvent::Ended {
+                    end: ControlEnd::Lost,
+                    take_id: 41
+                },
                 ControlEvent::Unsent { seq: 2 },
             ],
         );
@@ -572,7 +836,7 @@ mod tests {
     #[test]
     fn 接管与这次按键连着发_回复前的输入按序排队() {
         let (control, mut core, events) = setup();
-        control.take(100, 30);
+        control.take(100, 30, 41);
         control.input(1, b"a");
         control.resize(90, 30);
         control.input(2, b"b");
@@ -596,7 +860,8 @@ mod tests {
         assert_eq!(
             events[0],
             ControlEvent::Active {
-                automatic_input: true
+                automatic_input: true,
+                take_id: 41,
             }
         );
         assert!(matches!(events[1], ControlEvent::Written { seq: 1, .. }));
@@ -604,10 +869,221 @@ mod tests {
     }
 
     #[test]
+    fn 接管确认前排队的按下和松开按顺序写给核心() {
+        let (control, mut core, _) = setup();
+        let mut session = keyboard_session();
+        session.write(b"\x1b[>11u", Instant::now());
+        control.take(80, 24, 41);
+        let (_, _, _) = read_frame(&mut core);
+        control.key_input(1, key_a(KeyAction::Press), None, &mut session);
+        control.key_input(2, key_a(KeyAction::Release), None, &mut session);
+        control.on_reply_with_session(&attach_reply(3, 5), Some(&mut session));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"\x1b[97u".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"\x1b[97;1:3u".to_vec()));
+    }
+
+    #[test]
+    fn 排队的编辑键按最终模式编码_旧接管代次不写入() {
+        let (control, mut core, events) = setup();
+        let mut session = keyboard_session();
+        let key = |action| sigo_ghostty_vt::KeyInput {
+            code: "ArrowLeft".into(),
+            mods: sigo_ghostty_vt::mods::ALT,
+            action,
+            text: String::new(),
+            unshifted: 0,
+        };
+        control.take(80, 24, 41);
+        let _ = read_frame(&mut core);
+        control.key_input(
+            1,
+            key(KeyAction::Press),
+            Some(LegacyEdit::WordLeft),
+            &mut session,
+        );
+        control.take(90, 24, 42);
+        control.key_input(
+            2,
+            key(KeyAction::Press),
+            Some(LegacyEdit::WordLeft),
+            &mut session,
+        );
+        control.key_input(
+            3,
+            key(KeyAction::Repeat),
+            Some(LegacyEdit::WordLeft),
+            &mut session,
+        );
+        control.key_input(
+            4,
+            key(KeyAction::Release),
+            Some(LegacyEdit::WordLeft),
+            &mut session,
+        );
+        session.write(b"\x1b[>11u", Instant::now());
+        control.input(5, b"barrier");
+        assert!(control.on_reply_with_session(&attach_reply(3, 5), Some(&mut session)));
+        assert_eq!(read_frame(&mut core), (5, RESIZE, vec![90, 0, 24, 0]));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"\x1b[1;3:1D".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"\x1b[1;3:2D".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"\x1b[1;3:3D".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"barrier".to_vec()));
+        assert_eq!(drain(&events)[1], ControlEvent::Unsent { seq: 1 });
+    }
+
+    #[test]
+    fn 传统编辑连发需要当前标记和按下时的修饰一致() {
+        let (control, mut core, _) = setup();
+        let mut session = keyboard_session();
+        control.take(80, 24, 41);
+        let _ = read_frame(&mut core);
+        control.on_reply_with_session(&attach_reply(3, 5), Some(&mut session));
+        let alt = sigo_ghostty_vt::mods::ALT;
+        let backspace = |action, mods| KeyInput {
+            action,
+            code: "Backspace".into(),
+            mods,
+            text: String::new(),
+            unshifted: 0,
+        };
+        let edit = Some(LegacyEdit::DeleteWord);
+        control.key_input(1, backspace(KeyAction::Press, alt), edit, &mut session);
+        control.key_input(2, backspace(KeyAction::Repeat, 0), edit, &mut session);
+        control.key_input(3, backspace(KeyAction::Repeat, alt), None, &mut session);
+        control.input(4, b"barrier");
+        control.key_input(5, backspace(KeyAction::Repeat, alt), edit, &mut session);
+        control.key_input(6, backspace(KeyAction::Release, 0), edit, &mut session);
+        control.input(7, b"end");
+        assert_eq!(read_frame(&mut core), (5, DATA, b"\x17".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"barrier".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"\x17".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"end".to_vec()));
+    }
+
+    #[test]
+    fn 已发送传统编辑按下后启用增强模式_连发松开不产生孤立键() {
+        let (control, mut core, _) = setup();
+        let mut session = keyboard_session();
+        control.take(80, 24, 41);
+        let _ = read_frame(&mut core);
+        control.on_reply_with_session(&attach_reply(3, 5), Some(&mut session));
+        control.key_input(
+            1,
+            key_a(KeyAction::Press),
+            Some(LegacyEdit::WordLeft),
+            &mut session,
+        );
+        session.write(b"\x1b[>11u", Instant::now());
+        control.key_input(
+            2,
+            key_a(KeyAction::Repeat),
+            Some(LegacyEdit::WordLeft),
+            &mut session,
+        );
+        control.key_input(
+            3,
+            key_a(KeyAction::Release),
+            Some(LegacyEdit::WordLeft),
+            &mut session,
+        );
+        control.input(4, b"barrier");
+        assert_eq!(read_frame(&mut core), (5, DATA, b"\x1bb".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"barrier".to_vec()));
+    }
+
+    #[test]
+    fn 接管期间程序切换粘贴模式_旧包装不写入核心() {
+        let (control, mut core, events) = setup();
+        let mut session = crate::session::Session::new(false, Box::new(|_| {}));
+        session.attach(crate::differ::Differ::new(80, 24), Instant::now());
+        session.write(b"\x1b[?2004h", Instant::now());
+        assert_eq!(session.bracketed_paste(), Some(true));
+        control.take(80, 24, 41);
+        let (_, _, _) = read_frame(&mut core);
+        control.guarded_paste(
+            1,
+            b"\x1b[200~paste\x1b[201~",
+            41,
+            true,
+            session.bracketed_paste(),
+        );
+        control.input(2, b"x");
+        session.write(b"\x1b[?2004l", Instant::now());
+        assert_eq!(session.bracketed_paste(), Some(false));
+        control.guarded_paste(3, b"safe", 41, false, session.bracketed_paste());
+        control.input(4, b"z");
+
+        assert!(control.on_reply_with_session(&attach_reply(3, 5), Some(&mut session)));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"x".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"safe".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"z".to_vec()));
+        let events = drain(&events);
+        assert_eq!(events[1], ControlEvent::Unsent { seq: 1 });
+        assert!(matches!(events[2], ControlEvent::Written { seq: 2, .. }));
+        assert!(matches!(events[3], ControlEvent::Written { seq: 3, .. }));
+        assert!(matches!(events[4], ControlEvent::Written { seq: 4, .. }));
+        assert_eq!(events.len(), 5);
+    }
+
+    #[test]
+    fn 新接管代次拒绝旧粘贴_不影响新代次的合法输入() {
+        let (control, mut core, events) = setup();
+        let mut session = keyboard_session();
+        control.take(80, 24, 41);
+        let (_, _, _) = read_frame(&mut core);
+        control.guarded_paste(1, b"stale", 41, false, Some(false));
+        control.take(90, 30, 42);
+        control.guarded_paste(2, b"current", 42, false, Some(false));
+        assert!(control.on_reply_with_session(&attach_reply(3, 5), Some(&mut session)));
+        assert_eq!(read_frame(&mut core), (5, RESIZE, vec![90, 0, 30, 0]));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"current".to_vec()));
+        let events = drain(&events);
+        assert!(matches!(
+            events[0],
+            ControlEvent::Active { take_id: 42, .. }
+        ));
+        assert_eq!(events[1], ControlEvent::Unsent { seq: 1 });
+        assert!(matches!(events[2], ControlEvent::Written { seq: 2, .. }));
+        assert_eq!(events.len(), 3);
+    }
+
+    #[test]
+    fn 连发和松键只跟随该写入通道真正发出的按下() {
+        let (control, mut core, _) = setup();
+        let mut session = keyboard_session();
+        session.write(b"\x1b[>11u", Instant::now());
+        control.take(80, 24, 41);
+        let (_, _, _) = read_frame(&mut core);
+        control.key_input(1, key_a(KeyAction::Press), None, &mut session);
+        control.release();
+        control.take(80, 24, 41);
+        control.on_reply(&attach_reply(3, 5));
+        assert_eq!(read_frame(&mut core), (5, RESIZE, vec![80, 0, 24, 0]));
+
+        for (seq, action) in [
+            (2, KeyAction::Repeat),
+            (3, KeyAction::Release),
+            (4, KeyAction::Press),
+            (5, KeyAction::Repeat),
+            (6, KeyAction::Release),
+            (7, KeyAction::Release),
+        ] {
+            control.key_input(seq, key_a(action), None, &mut session);
+        }
+        control.input(8, b"barrier");
+        control.release();
+        assert_eq!(read_frame(&mut core), (5, DATA, b"\x1b[97u".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"\x1b[97;1:2u".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"\x1b[97;1:3u".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, DATA, b"barrier".to_vec()));
+        assert_eq!(read_frame(&mut core), (5, CLOSE, vec![]));
+    }
+
+    #[test]
     fn 格子像素随_facts_帧报给_core_接管建立时补发最近一次() {
         let (control, mut core, _events) = setup();
         control.facts(9, 18);
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
             .as_u64()
@@ -630,7 +1106,7 @@ mod tests {
     fn 终端应答按协商走_automatic_input_没在接管时丢弃() {
         let (control, mut core, _events) = setup();
         control.reply(b"\x1b_Gi=1;OK\x1b\\");
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
             .as_u64()
@@ -646,7 +1122,7 @@ mod tests {
     #[test]
     fn 接管中直接写_再次接管只改尺寸_焦点走_focus_帧() {
         let (control, mut core, events) = setup();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
             .as_u64()
@@ -657,7 +1133,7 @@ mod tests {
             read_frame(&mut core),
             (3, DATA, "你好\r".as_bytes().to_vec())
         );
-        control.take(120, 40);
+        control.take(120, 40, 41);
         assert_eq!(read_frame(&mut core), (3, RESIZE, vec![120, 0, 40, 0]));
         control.focus(true);
         assert_eq!(read_frame(&mut core), (3, FOCUS, vec![1]));
@@ -685,7 +1161,7 @@ mod tests {
     #[test]
     fn core_拒绝_attach_时排队的输入报_unsent_并以_unavailable_结束() {
         let (control, mut core, events) = setup();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         control.input(1, b"a");
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"].clone();
@@ -697,7 +1173,10 @@ mod tests {
             drain(&events),
             vec![
                 ControlEvent::Unsent { seq: 1 },
-                ControlEvent::Ended(ControlEnd::Unavailable)
+                ControlEvent::Ended {
+                    end: ControlEnd::Unavailable,
+                    take_id: 41
+                }
             ]
         );
     }
@@ -705,7 +1184,7 @@ mod tests {
     #[test]
     fn 放开后关掉通道_之后的输入不发_尾帧被吞掉() {
         let (control, mut core, events) = setup();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
             .as_u64()
@@ -724,7 +1203,7 @@ mod tests {
     #[test]
     fn 回复前放开_回复到了立刻关掉_core_关通道报_lost() {
         let (control, mut core, events) = setup();
-        control.take(80, 24);
+        control.take(80, 24, 41);
         control.input(1, b"a");
         control.release();
         let (_, _, payload) = read_frame(&mut core);
@@ -735,7 +1214,7 @@ mod tests {
         assert_eq!(read_frame(&mut core), (4, CLOSE, vec![]));
         assert_eq!(drain(&events), vec![ControlEvent::Unsent { seq: 1 }]);
 
-        control.take(80, 24);
+        control.take(80, 24, 41);
         let (_, _, payload) = read_frame(&mut core);
         let id = serde_json::from_slice::<serde_json::Value>(&payload).unwrap()["id"]
             .as_u64()
@@ -746,9 +1225,13 @@ mod tests {
             drain(&events),
             vec![
                 ControlEvent::Active {
-                    automatic_input: true
+                    automatic_input: true,
+                    take_id: 41,
                 },
-                ControlEvent::Ended(ControlEnd::Lost)
+                ControlEvent::Ended {
+                    end: ControlEnd::Lost,
+                    take_id: 41
+                }
             ]
         );
     }
@@ -760,10 +1243,13 @@ mod tests {
         let control = Control::new(move |event| {
             let _ = send.lock().unwrap().send(event);
         });
-        control.take(80, 24);
+        control.take(80, 24, 41);
         assert_eq!(
             drain(&events),
-            vec![ControlEvent::Ended(ControlEnd::Unavailable)]
+            vec![ControlEvent::Ended {
+                end: ControlEnd::Unavailable,
+                take_id: 41
+            }]
         );
     }
 }

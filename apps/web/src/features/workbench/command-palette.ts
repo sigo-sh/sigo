@@ -1,11 +1,13 @@
 import type { InboxEntry, TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 
 import type { ComputerSpace } from "./computer-spaces.ts";
+import type { Computer } from "./computers.ts";
+import { layoutReadable } from "./layout-status.ts";
 import { agentLabel } from "./pane-status.ts";
 import { spaceTargetCore, type SpaceTargetFocus } from "./space-target.ts";
 import { terminalSpaceKey } from "./terminal-spaces.ts";
 
-// ⌘K 命令面板的数据（MainCards 画板 F3，DeskPalette）：把当前可见电脑上的终端、Space 和动作摊成可搜索的行。
+// 命令面板的数据（MainCards 画板 F3，DeskPalette）：把当前可见电脑上的终端、Space 和动作摊成可搜索的行。
 // 终端 = Inbox 条目（上报过状态）加普通 live 终端，同一地址只留 Inbox 那条；普通 live 终端没有 cwd，
 // 副标题只写电脑名。结果都标出所在电脑，终端再带 Space 名或 cwd 目录名。
 
@@ -38,19 +40,6 @@ export interface PaletteSpace {
   meta: string;
   searchText: string;
 }
-
-export type PaletteActionId = "new-terminal" | "new-space" | "settings" | "add-phone";
-
-export interface PaletteAction {
-  kind: "action";
-  id: PaletteActionId;
-  label: string;
-  /** 右侧键位提示；没有就不显示。 */
-  hint: string | undefined;
-  searchText: string;
-}
-
-export type PaletteRow = PaletteTerminal | PaletteSpace | PaletteAction;
 
 const GROUP_RANK: Record<InboxGroup, number> = { attention: 0, active: 1, done: 2, idle: 3 };
 
@@ -164,58 +153,6 @@ export function spacePaletteRows(
   }));
 }
 
-/**
- * 动作行：新建终端（打开 DeskNewTerminal，ADR-0008）、新建 Space、设置、添加手机。
- * 新建终端要有 Space 可放；Web 上 ⌘T 留给浏览器，`newTerminalHint` 为空。
- */
-export function actionPaletteRows({
-  canCreateTerminal,
-  newTerminalHint,
-  canCreateSpace,
-  addPhone,
-  settingsHint,
-}: {
-  canCreateTerminal: boolean;
-  newTerminalHint: string | undefined;
-  canCreateSpace: boolean;
-  addPhone: boolean;
-  settingsHint: string | undefined;
-}): PaletteAction[] {
-  const rows: PaletteAction[] = [];
-  if (canCreateTerminal)
-    rows.push({
-      kind: "action",
-      id: "new-terminal",
-      label: "新建终端",
-      hint: newTerminalHint,
-      searchText: searchText(["新建终端", "new terminal"]),
-    });
-  if (canCreateSpace)
-    rows.push({
-      kind: "action",
-      id: "new-space",
-      label: "新建 Space",
-      hint: undefined,
-      searchText: searchText(["新建 Space", "new space"]),
-    });
-  rows.push({
-    kind: "action",
-    id: "settings",
-    label: "设置",
-    hint: settingsHint,
-    searchText: searchText(["设置", "settings"]),
-  });
-  if (addPhone)
-    rows.push({
-      kind: "action",
-      id: "add-phone",
-      label: "添加手机",
-      hint: undefined,
-      searchText: searchText(["添加手机", "add phone"]),
-    });
-  return rows;
-}
-
 /** 查询串按空白拆词，每个词都要出现在行文字里；中文直接按子串匹配。空查询返回全部。 */
 export function filterPaletteRows<T extends { searchText: string }>(
   rows: readonly T[],
@@ -232,7 +169,7 @@ export function filterPaletteRows<T extends { searchText: string }>(
  * 焦点终端 core → 选中 Space core → 第一个 core（SIGO-195 review A2、SIGO-197 review）。
  */
 export function newSpaceTarget(
-  visible: readonly { local: boolean; directory: Directory | undefined }[],
+  visible: readonly Pick<Computer, "local" | "directory" | "status">[],
   filtered: boolean,
   focus?: SpaceTargetFocus,
   selected?: SpaceTargetFocus,
@@ -240,7 +177,16 @@ export function newSpaceTarget(
   const computer = filtered ? visible[0] : visible.find(({ local }) => local);
   const directory = computer?.directory;
   const coreId = spaceTargetCore({ directory, focus, selected });
-  if (!directory || !coreId) return undefined;
+  if (
+    !directory ||
+    !coreId ||
+    !computer ||
+    !layoutReadable(
+      computer.status,
+      directory.cores.find((core) => core.coreId === coreId)?.machine,
+    )
+  )
+    return undefined;
   return { directory, coreId };
 }
 

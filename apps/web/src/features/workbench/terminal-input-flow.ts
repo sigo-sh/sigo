@@ -16,6 +16,7 @@ import {
   sameHolder,
   writable,
   type CommandResult,
+  type QueuedPaste,
   type TakeoverNotice,
   type ViewerConnection,
 } from "./terminal-session-types.ts";
@@ -31,6 +32,13 @@ export interface InputFlowPorts {
   readonly setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
   /** 把「此刻谁开着这个终端」报给工作台（在场投影，SIGO-115）。 */
   readonly syncControl: (viewer: ViewerConnection) => void;
+}
+
+function hasPendingPress(viewer: ViewerConnection, code: string): boolean {
+  const previous = viewer.pendingInput.findLast(
+    ({ event }) => event?.key?.code === code && event.key.action !== "repeat",
+  );
+  return previous?.event?.key?.action === "press";
 }
 
 export class InputFlow {
@@ -77,9 +85,20 @@ export class InputFlow {
     value: string,
     trace?: number,
     event?: HostInputEvent,
+    paste?: QueuedPaste,
   ) {
+    if (event?.key?.action === "release") {
+      link.sendEvent(event, value);
+      return;
+    }
     // 语义化按键 / 鼠标（SIGO-186）由 Host 编码，渲染端不知道字节数，计一次输入、0 字节。
-    const bytes = event ? (link.sendEvent(event, value, trace), 0) : link.send(value, trace);
+    if (paste && paste.currentMode() !== paste.mode) {
+      this.#ports.setError("未能粘贴。终端粘贴模式已变化，请重试。");
+      return;
+    }
+    const bytes = event
+      ? (link.sendEvent(event, value, trace), 0)
+      : link.send(value, trace, paste?.mode);
     if (!event && !bytes) return;
     notePortInput(bytes);
     const { control, receipt } = viewer;
@@ -143,11 +162,33 @@ export class InputFlow {
   }
 
   /**
-   * 视图送来的一段输入：能直接写就写，否则排队并隐式接管。松开（kitty 报事件类型用）不算输入，只在已持有
-   * 输入权时随手送出，不接管、不排队、不动提示。指针派生的输入由调用方保证只在本机持有输入权时送来。
+   * 视图送来的一段输入：能直接写就写，否则排队并隐式接管。松开跟随原按下，不发起接管。
    */
-  sendRaw(viewer: ViewerConnection, value: string, keyAt?: number, event?: HostInputEvent): void {
+  sendRaw(
+    viewer: ViewerConnection,
+    value: string,
+    keyAt?: number,
+    event?: HostInputEvent,
+    paste?: QueuedPaste,
+  ): void {
     const { visible, panel, setError, setUndelivered, setNotice } = this.#ports;
+    const key = event?.key;
+    if (event?.key?.action === "release") {
+      if (viewer.signal.aborted) return;
+      const host = viewer.host;
+      // 松开的归属在 Host 当前写入通道校验；场景锁只拦截新输入。
+      if (host?.canWrite()) {
+        host.sendEvent(event, value);
+      } else if (
+        viewer.visible &&
+        visible() &&
+        viewer.inputMode?.() !== "blocked" &&
+        hasPendingPress(viewer, event.key.code)
+      ) {
+        viewer.pendingInput.push({ value, event });
+      }
+      return;
+    }
     if (
       viewer.inputMode?.() === "blocked" ||
       !visible() ||
@@ -155,10 +196,10 @@ export class InputFlow {
       panel()?.closest("[hidden]")
     )
       return;
-    if (event?.key?.action === "release") {
-      if (viewer.host?.canWrite()) this.send(viewer, viewer.host, value, undefined, event);
-      return;
-    }
+    const host = viewer.host;
+    const writer = host?.canWrite() ? host : undefined;
+    const repeat = key?.action === "repeat";
+    if (repeat && !writer && !hasPendingPress(viewer, key.code)) return;
     if (!event && new TextEncoder().encode(value).byteLength > MAX_TERMINAL_INPUT_BYTES) {
       setError("输入太长，分几次发。");
       return;
@@ -167,20 +208,22 @@ export class InputFlow {
     setUndelivered(undefined);
     const trace = keyAt === undefined ? undefined : latencyTracer().begin(viewer, keyAt);
     // Host 路径：接管中直接投进端口；否则排队，接管时与「接管」连着发出（不等回执）。
-    if (viewer.host?.canWrite()) {
-      this.send(viewer, viewer.host, value, trace, event);
+    if (writer) {
+      this.send(viewer, writer, value, trace, event, paste);
       return;
     }
     if (viewer.pendingInput.length >= 64) {
       latencyTracer().abandon(trace);
+      if (paste) setError("未能粘贴。输入队列已满，请稍后重试。");
       return;
     }
     viewer.pendingInput.push({
       value,
       ...(trace !== undefined && { trace }),
       ...(event && { event }),
+      ...(paste && { paste }),
     });
-    void this.acquire(viewer);
+    if (!repeat) void this.acquire(viewer);
   }
 
   /** 控制事件：提示谁刚输入过、放开 Host 通道、清掉作废的回执，并按可见序号决定是否接管。 */
@@ -275,7 +318,8 @@ export class InputFlow {
     if (!relay) link.take(grid, control.generation);
     viewer.targetGrid = grid;
     const sentBefore = link.sent;
-    for (const { value, trace, event } of queued) this.send(viewer, link, value, trace, event);
+    for (const { value, trace, event, paste } of queued)
+      this.send(viewer, link, value, trace, event, paste);
     try {
       const receipt = screen
         ? await screen.then((result) => (result?.status === 200 ? result : undefined))

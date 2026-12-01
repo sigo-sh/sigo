@@ -192,4 +192,39 @@ describe("Safari 事件顺序（合成事件）", () => {
     input("insertFromComposition", "你", false);
     expect(m.inputs).toEqual([text("你"), text("你")]);
   });
+
+  test("隐藏窗格清除未提交日语，恢复后的旧确认也不会补交", async () => {
+    const m = await focused();
+    const original = target();
+    begin("にほん");
+    m.view.setVisible(false);
+    original.dispatchEvent(
+      new KeyboardEvent("keydown", { code: "KeyX", key: "x", cancelable: true }),
+    );
+    m.view.setVisible(true);
+    m.view.focus();
+    await userEvent.keyboard("z");
+    input("insertFromComposition", "日本", false);
+    composition("compositionend", "日本");
+    input("insertText", "日本", false);
+    expect(m.inputs).toEqual([{ kind: "key", data: "z" }]);
+    input("insertText", "新しい入力", false);
+    expect(m.inputs).toEqual([{ kind: "key", data: "z" }, text("新しい入力")]);
+    begin("にほん");
+    composition("compositionend", "日本");
+    expect(m.inputs).toEqual([{ kind: "key", data: "z" }, text("新しい入力"), text("日本")]);
+  });
+
+  test("旧 compositionend 先到时，新按键后的同文普通输入仍然有效", async () => {
+    const m = await focused();
+    begin("にほん");
+    m.view.setVisible(false);
+    m.view.setVisible(true);
+    m.view.focus();
+    composition("compositionend", "日本");
+    await userEvent.keyboard("z");
+    expect(m.inputs).toEqual([{ kind: "key", data: "z" }]);
+    input("insertText", "日本", false);
+    expect(m.inputs).toEqual([{ kind: "key", data: "z" }, text("日本")]);
+  });
 });

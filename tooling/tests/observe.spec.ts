@@ -12,6 +12,7 @@ import { environmentRequest } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { openTerminalScene, terminalCanvas, waitForScene } from "./scene-fixture.ts";
+import { calibratedExitKey } from "./terminal-keyboard-fixture.ts";
 
 // 浏览器工作台的观察、接管与布局。以浏览器为主的场景打本机工作台（`sigo start` 的本机页面 + 隔离 core，
 // 本机主人身份，ADR-0014）；撤销、经中继打开、断线恢复这些账号与中继路径用 `sigo login` 挂到账号的真实
@@ -449,9 +450,7 @@ test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸",
   }
 });
 
-test("直接在终端里输入：中文候选回车不进终端，登记过的快捷键不进终端，粘贴与右键不回归", async ({
-  page,
-}) => {
+test("直接在终端里输入：中文候选回车和 Web 退出键不进终端，粘贴与右键不回归", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-rr-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
@@ -544,17 +543,11 @@ test("直接在终端里输入：中文候选回车不进终端，登记过的�
     await page.keyboard.type("x");
     await page.keyboard.press("Control+c");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d64717803]");
-    // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的组合被键位层拦下，不进终端。
-    const mod = process.platform === "darwin" ? "Meta" : "Control+Shift";
-    for (const key of ["Escape", `${mod}+d`, "Control+d"]) await page.keyboard.press(key);
-    // ⌘K 打开命令面板（SIGO-106），Esc 关掉并回到终端；两次都不进终端。
-    await page.keyboard.press(`${mod}+k`);
-    await expect(page.getByRole("dialog", { name: "命令面板" })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog", { name: "命令面板" })).toHaveCount(0);
+    // 普通 Escape 和 Ctrl+D 仍由终端处理。
+    for (const key of ["Escape", "Control+d"]) await page.keyboard.press(key);
     await page.keyboard.press("Control+j");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d647178031b040a]");
-    await page.keyboard.press("Shift+Escape");
+    await page.keyboard.press(calibratedExitKey);
     await expect(output).toBeFocused();
 
     // 粘贴不回归：Enter 回到终端，粘贴的文字原样送达（探针没开 bracketed paste，不带括号）。
@@ -649,7 +642,7 @@ test("经中继：电脑失联时调暗并给「重试」，恢复后再输入�
   }
 });
 
-test("组合中按 Shift+Esc 不退回视口：Chromium 与 Safari 的事件顺序", async ({ page }) => {
+test("组合中的退出键不退回视口：Chromium 与 Safari 的事件顺序", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-se-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
@@ -667,15 +660,15 @@ test("组合中按 Shift+Esc 不退回视口：Chromium 与 Safari 的事件顺�
     // Chromium：组合中输入法占用的按键 keydown 带 isComposing、keyCode 229。
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 });
-    const imeEscape = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 229, modifiers: 8 };
+    const imeEscape = { key: "F12", code: "F12", windowsVirtualKeyCode: 229, modifiers: 10 };
     await cdp.send("Input.dispatchKeyEvent", { ...imeEscape, type: "rawKeyDown" });
     await cdp.send("Input.dispatchKeyEvent", { ...imeEscape, type: "keyUp" });
-    // 屏障：接着确认一个字。焦点若被 Shift+Esc 带回视口，这个字就进不了终端。
+    // 接着确认一个字。焦点若被退出键带回视口，这个字就进不了终端。
     await cdp.send("Input.insertText", { text: "你" });
     await expect.poll(screen).toContain("KEYS[e4bda0]");
     await expect(output).not.toBeFocused();
 
-    // Safari：取消组合的 Esc 晚于 compositionend 到达，isComposing 已是 false，只剩 keyCode 229 可认。
+    // 模拟 Safari 在 compositionend 后仍用 keyCode 229 标记由输入法接管的键。
     const stayed = await page.evaluate(() => {
       const input = document.activeElement;
       if (!input) return false;
@@ -686,9 +679,10 @@ test("组合中按 Shift+Esc 不退回视口：Chromium 与 Safari 的事件顺�
         new KeyboardEvent("keydown", {
           bubbles: true,
           cancelable: true,
-          key: "Escape",
-          code: "Escape",
+          key: "F12",
+          code: "F12",
           keyCode: 229,
+          ctrlKey: true,
           shiftKey: true,
           isComposing: false,
         }),
@@ -697,8 +691,8 @@ test("组合中按 Shift+Esc 不退回视口：Chromium 与 Safari 的事件顺�
     });
     expect(stayed).toBe(true);
 
-    // 不在组合中时 Shift+Esc 照常退回视口。
-    await page.keyboard.press("Shift+Escape");
+    // 不在组合中时，校准过的组合照常退回视口。
+    await page.keyboard.press(calibratedExitKey);
     await expect(output).toBeFocused();
   } finally {
     await local?.dispose();
@@ -874,6 +868,108 @@ async function splitWithNewTerminal(device: Page, direction: "向右拆分" | "�
   await dialog.getByRole("button", { name: /创建/ }).click();
   return dialog;
 }
+
+test("Web 分屏键只在终端输入焦点生效并创建右侧窗格", async ({ page }) => {
+  const root = mkdtempSync("/tmp/hb-split-key-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), "split-key-probe");
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    await openLocal(local, page);
+    const link = page.getByRole("link", { name: "split-key-probe" });
+    await expect(link).toBeVisible();
+    const href = await link.getAttribute("href");
+    const terminal = new URL(href ?? "", local.href).pathname.split("/").at(-1);
+    if (!terminal) throw new Error("侧栏链接缺少终端地址。");
+    const value = {
+      spaces: [
+        {
+          id: "sp-key",
+          name: "Split Key",
+          folder: "",
+          tabs: [
+            {
+              id: "tb-key",
+              name: "Main",
+              root: {
+                type: "row",
+                id: "tb-key",
+                children: [{ id: "p-key", type: "block", content: { terminal } }],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    expect((await layoutRpc(core.socketPath, "doc.set", { version: 0, value })).result).toEqual({
+      version: 1,
+    });
+    const output = page.getByRole("region", { name: "终端画面" });
+    await expect(output).toBeVisible();
+    const press = async () =>
+      page.evaluate(() => {
+        const apple = /Mac|iPhone|iPad/.test(navigator.userAgent);
+        const event = new KeyboardEvent("keydown", {
+          key: apple ? "d" : "O",
+          code: apple ? "KeyD" : "KeyO",
+          metaKey: apple,
+          ctrlKey: !apple,
+          shiftKey: !apple,
+          bubbles: true,
+          cancelable: true,
+        });
+        return document.activeElement?.dispatchEvent(event);
+      });
+    await page.getByRole("button", { name: "新建终端", exact: true }).focus();
+    expect(await press()).toBe(true);
+    await expect(page.getByRole("dialog", { name: "新建终端" })).toHaveCount(0);
+    await output.press("Enter");
+    await expect(page.locator("[data-terminal-input-active]")).toHaveCount(1);
+    expect(await press()).toBe(false);
+    const dialog = page.getByRole("dialog", { name: "新建终端" });
+    await expect(dialog.getByRole("radio", { name: "右侧拆分" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await dialog.getByRole("radio", { name: /shell/ }).click();
+    await dialog.getByRole("button", { name: /创建/ }).click();
+    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(2);
+    const snapshot = await layoutRpc(core.socketPath, "doc.get");
+    expect(snapshot.result).toMatchObject({
+      value: {
+        spaces: [
+          {
+            id: "sp-key",
+            tabs: [
+              {
+                id: "tb-key",
+                root: {
+                  children: [
+                    {
+                      type: "row",
+                      children: [
+                        { id: "p-key", content: { terminal } },
+                        { type: "block", content: { terminal: expect.any(String) } },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    });
+  } finally {
+    await local?.dispose();
+    try {
+      await core?.stop();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
 
 test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关掉后可从侧栏找回同一程序", async ({
   page,
@@ -1101,7 +1197,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       "aria-selected",
       "true",
     );
-    await paneMenu(panes(phone).first(), "展开窗格");
+    await paneMenu(panes(phone).first(), "放大窗格");
     const phoneOutput = phone.getByRole("region", { name: "终端画面" });
     await expect(phoneOutput).toHaveCount(1);
     if (core.writeOutput) {
@@ -1125,7 +1221,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     await expect
       .poll(() => phoneOutput.evaluate((output) => output.scrollWidth - output.clientWidth))
       .toBe(0);
-    await paneMenu(panes(phone).first(), "还原窗格");
+    await paneMenu(panes(phone).first(), "恢复拆分");
     await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3);
     // 没调过字号的窗格跟随外观。
     expect(await paneFont(panes(phone).nth(1))).toMatch(/^跟随外观/);

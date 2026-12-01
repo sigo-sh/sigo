@@ -9,10 +9,12 @@ import { PointerController } from "./pointer/controller.ts";
 import { metricsOnlyPaint } from "./pointer/paint.ts";
 import {
   assertTerminalGrid,
+  type TerminalHistoryScrollBlock,
   type TerminalScroll,
   type TerminalSearchState,
   type TerminalView,
   type TerminalViewEvents,
+  type TerminalViewSearchOptions,
   type TerminalViewHost,
   type TerminalViewOptions,
 } from "./view-api.ts";
@@ -43,9 +45,9 @@ class View implements TerminalView {
   readonly #pointer: PointerController;
   /** 宿主提供统一的原生滚动区域（SIGO-195）：关掉引擎自己的历史滚轮与滚动条。 */
   readonly #externalScroll: boolean;
-  /** 上一次看到的回看长度与主屏/全屏状态：限流地通知宿主滚动范围变化。 */
+  /** 上一次看到的滚动范围和不可回看原因，仅在变化时通知宿主。 */
   #lastScrollback = 0;
-  #lastAlternate = false;
+  #lastHistoryScrollBlock: TerminalHistoryScrollBlock | undefined;
   /** 屏幕镜像（终端 Host 的差分帧驱动）。 */
   readonly #terminal: ExternalTerminalModel;
   readonly #renderer: ViewRenderer;
@@ -71,8 +73,8 @@ class View implements TerminalView {
     this.#externalScroll = options.externalScroll ?? false;
     this.#terminal = options.model;
     this.#host = options.host;
-    this.#lastScrollback = this.#terminal.getScrollbackLength();
-    this.#lastAlternate = this.#terminal.isAlternateScreen();
+    this.#lastScrollback = this.#scrollbackLength();
+    this.#lastHistoryScrollBlock = this.historyScrollBlocked;
 
     this.#root = document.createElement("div");
     this.#root.dataset["terminalView"] = "";
@@ -90,7 +92,16 @@ class View implements TerminalView {
     this.#input = new ViewInput(
       {
         shouldHandleKey: options.shouldHandleKey,
-        bracketedPaste: () => this.#terminal.hasBracketedPaste(),
+        allowHostKey: options.allowHostKey,
+        legacyEdit: options.legacyEdit,
+        legacyEditingAvailable: () =>
+          !this.#terminal.screenModesPending && this.#terminal.kittyKeyboardFlags === 0,
+        optionMode: options.optionMode,
+        optionKey: options.optionKey,
+        optionSideObserved: options.optionSideObserved,
+        bracketedPaste: () =>
+          this.#terminal.screenModesPending ? undefined : this.#terminal.hasBracketedPaste(),
+        reportsAllKeys: () => ((this.#terminal.kittyKeyboardFlags ?? 0) & 8) !== 0,
         scrolledBack: () => this.#scroll.scrolledBack,
         returnToBottom: () => {
           this.#scroll.stop();
@@ -99,6 +110,7 @@ class View implements TerminalView {
         placeCaret: () => this.#placeCaret(),
         overlayChanged: () => this.#layers.publish(this.#layerFrame()),
         emitInput: (input) => this.#events.emit("input", input),
+        rejectPaste: (reason) => this.#events.emit("pasteRejected", reason),
         emitFocus: (focused) => this.#events.emit("focus", focused),
         focusChanged: () => {
           if (!this.#loop.visible) return;
@@ -110,6 +122,7 @@ class View implements TerminalView {
       options.label ?? "终端输入",
       createInput,
     );
+    this.#input.element.tabIndex = options.inputTabIndex ?? 0;
 
     this.#renderer = new ViewRenderer(options.renderer, this.#screen);
     this.#look = new ViewAppearance(this.#renderer, this.#terminal, options.appearance);
@@ -136,8 +149,10 @@ class View implements TerminalView {
       root: this.#root,
       canvas: this.#screen,
       input: this.#input.element,
+      inputComposing: () => this.#input.isComposing(),
       paint: metricsOnlyPaint(() => this.#look.cell),
       terminal: () => this.#terminal,
+      historyScrollbackLength: () => this.#scrollbackLength(),
       offset: () => this.#scroll.offset,
       fraction: () => this.#scroll.fraction,
       setOffset: (offset) => this.#scroll.setOffset(offset),
@@ -160,12 +175,21 @@ class View implements TerminalView {
       fraction: () => this.#scroll.fraction,
       rows: () => this.#rows,
       cols: () => this.#cols,
-      scrollbackLength: () => this.#scrollbackLength(),
+      scrollbackLength: () => this.#terminal.getScrollbackLength(),
       jump: (offset) => {
         this.#scroll.stop();
+        if (this.#canRevealSearchHistory()) this.#scroll.followScrollback(this.#scrollbackLength());
         this.#scroll.setOffset(offset);
       },
       changed: (state) => {
+        if (this.historyScrollBlocked === "enhanced-keyboard") {
+          const length = this.#scrollbackLength();
+          if (length !== this.#lastScrollback) {
+            this.#lastScrollback = length;
+            this.#scroll.followScrollback(length);
+            this.#events.emit("scroll", this.getScroll());
+          }
+        }
         if (this.#loop.visible) this.#layers.publish(this.#layerFrame());
         this.#loop.request();
         this.#events.emit("search", state);
@@ -184,12 +208,12 @@ class View implements TerminalView {
 
     this.#gestures = new ViewGestures(this.#root, {
       pointer: this.#pointer,
-      terminal: this.#terminal,
       scroll: this.#scroll,
       cellHeight: () => this.#look.cell.height,
       rows: () => this.#rows,
       focusInput: () => this.#input.focus(),
-      emitInput: (input) => this.#events.emit("input", input),
+      historyScrollBlocked: () => this.historyScrollBlocked,
+      wheelArrow: (code) => this.#input.wheelArrow(code),
       externalScroll: this.#externalScroll,
     });
     this.#loop = new ViewLoop({
@@ -198,10 +222,6 @@ class View implements TerminalView {
       draw: () => this.#draw(),
       configure: () => this.#syncRenderer(true),
       setReaderVisible: (visible) => this.#reader.setVisible(visible),
-      exitInput: () => {
-        this.#input.cancelComposition();
-        this.#input.blur();
-      },
       releaseCanvas: () => this.#renderer.release(),
       canvasReleased: () => this.#renderer.released,
     });
@@ -220,6 +240,15 @@ class View implements TerminalView {
     return this.#terminal.isAlternateScreen();
   }
 
+  get historyScrollBlocked(): TerminalHistoryScrollBlock | undefined {
+    if (this.#terminal.screenModesPending) return "mode-sync";
+    if (this.alternateScreen) return "alternate-screen";
+    const flags = this.#terminal.kittyKeyboardFlags;
+    if (flags === undefined) return "unknown-keyboard";
+    if (flags !== 0) return "enhanced-keyboard";
+    return undefined;
+  }
+
   get imageSet(): string {
     return this.#images.imageSet;
   }
@@ -233,21 +262,29 @@ class View implements TerminalView {
     return { width, height };
   }
 
-  refresh(frame?: "snapshot"): void {
+  refresh(options?: "snapshot" | { readonly frame?: "snapshot"; readonly search?: boolean }): void {
+    const { frame, search = true } = options === "snapshot" ? { frame: options } : (options ?? {});
     this.#assertOpen();
-    // 镜像的历史也会增长（SIGO-181）：回看中按新增的历史行数下移视口，保持看着同一段内容。
-    this.#scroll.followScrollback(this.#terminal.getScrollbackLength());
-    // 宿主提供原生滚动区域时（SIGO-195），跟随底部也要在历史增长或进出全屏时更新滚动范围；
-    // 只在这些状态变化时通知，避免每帧触发一次布局。
+    const modePending = this.pasteModePending;
+    if (modePending !== (this.#lastHistoryScrollBlock === "mode-sync"))
+      this.#events.emit("pasteModePending", modePending);
+    const block = this.historyScrollBlocked;
+    if ((block === "alternate-screen") !== (this.#lastHistoryScrollBlock === "alternate-screen"))
+      this.#search.resetForScreen();
     const scrollback = this.#scrollbackLength();
-    const alternate = this.alternateScreen;
-    if (scrollback !== this.#lastScrollback || alternate !== this.#lastAlternate) {
-      const following = this.#scroll.offset === 0;
-      this.#lastScrollback = scrollback;
-      this.#lastAlternate = alternate;
-      if (following) this.#events.emit("scroll", this.getScroll());
+    const previousOffset = this.#scroll.offset;
+    if (block && !this.#canRevealSearchHistory()) {
+      this.#scroll.stop();
+      this.#scroll.setOffset(0);
     }
-    if (this.#search.active) this.#search.scheduleRefresh();
+    // 回看时按新增历史行数跟进。模式变化时，外部视口即使已经贴底也要更新滚动范围。
+    this.#scroll.followScrollback(scrollback);
+    if (scrollback !== this.#lastScrollback || block !== this.#lastHistoryScrollBlock) {
+      this.#lastScrollback = scrollback;
+      this.#lastHistoryScrollBlock = block;
+      if (previousOffset === this.#scroll.offset) this.#events.emit("scroll", this.getScroll());
+    }
+    if (search && this.#search.active) this.#search.scheduleRefresh();
     this.#reader.invalidate(frame);
     if (this.#loop.visible) {
       // 渲染器收到同一份差分帧后自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
@@ -269,12 +306,30 @@ class View implements TerminalView {
     this.#scroll.setOffset(this.#scroll.offset);
     this.#syncRenderer();
     this.#reader.reset();
+    this.#search.scheduleRefresh();
     this.#loop.request();
   }
 
-  paste(text: string): void {
+  get pasteBlocked() {
+    return this.#input.pasteBlocked;
+  }
+
+  get pasteModePending(): boolean {
+    return this.#terminal.screenModesPending === true;
+  }
+
+  get pasteMode() {
+    return this.#input.pasteMode;
+  }
+
+  paste(text: string) {
     this.#assertOpen();
-    this.#input.paste(text);
+    return this.#input.paste(text);
+  }
+
+  setInputEnabled(enabled: boolean): void {
+    this.#assertOpen();
+    this.#input.setEnabled(enabled);
   }
 
   focus(): void {
@@ -295,8 +350,18 @@ class View implements TerminalView {
     return !this.#disposed && this.#input.hasFocus();
   }
 
+  isComposing(): boolean {
+    return !this.#disposed && this.#input.isComposing();
+  }
+
+  resetKeyOwnership(): void {
+    if (!this.#disposed) this.#input.resetKeyOwnership();
+  }
+
   setVisible(visible: boolean): void {
     this.#assertOpen();
+    if (!visible) this.#search.clear();
+    this.#input.setVisible(visible);
     this.#loop.setVisible(visible);
   }
 
@@ -339,14 +404,29 @@ class View implements TerminalView {
     this.#scroll.setOffset(Math.round(offset));
   }
 
-  async search(query: string): Promise<TerminalSearchState> {
+  async search(query: string, options?: TerminalViewSearchOptions): Promise<TerminalSearchState> {
     this.#assertOpen();
-    return this.#search.search(query);
+    return this.#search.search(query, options);
+  }
+
+  searchAvailable(): boolean {
+    return this.#search.available;
+  }
+
+  updateSearchAvailability(): void {
+    if (this.#disposed) return;
+    this.#search.updateAvailability();
+    this.#events.emit("searchAvailability", this.#search.available);
   }
 
   searchStep(direction: 1 | -1): TerminalSearchState {
     this.#assertOpen();
     return this.#search.step(direction);
+  }
+
+  retrySearchPage(): void {
+    this.#assertOpen();
+    this.#search.retryPage();
   }
 
   clearSearch(): void {
@@ -389,7 +469,13 @@ class View implements TerminalView {
   }
 
   #scrollbackLength() {
-    return this.#disposed ? 0 : this.#terminal.getScrollbackLength();
+    return this.#disposed || (this.historyScrollBlocked && !this.#canRevealSearchHistory())
+      ? 0
+      : this.#terminal.getScrollbackLength();
+  }
+
+  #canRevealSearchHistory(): boolean {
+    return this.historyScrollBlocked === "enhanced-keyboard" && (this.#search?.hasMatch ?? false);
   }
 
   /** 把外观推给渲染器，并按格子度量铺好容器的 CSS 尺寸。`resuming`：显示时重建被释放的画布。 */

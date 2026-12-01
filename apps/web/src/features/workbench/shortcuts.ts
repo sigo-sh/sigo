@@ -1,39 +1,124 @@
 import {
-  isShortcutId,
-  matchShortcut,
-  shortcutById,
-  shortcutLabel,
+  desktopPageZoomAction,
+  explicitlyPassesShortcut,
+  isAppleKeyboard,
+  isHardProtectedShortcut,
+  isNavigationShortcut,
+  isTerminalEditShortcut,
+  isTerminalViewShortcut,
+  matchEffectiveShortcut,
+  matchesTerminalEntry,
+  resolveDesktopShortcut,
+  TERMINAL_EDIT_SHORTCUTS,
   type ShortcutId,
 } from "@sigo/keymap";
-import { use, useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import type { DesktopPageZoom } from "@sigo/keymap/desktop-contract";
+import { use, useLayoutEffect, useEffectEvent, useSyncExternalStore } from "react";
 
+import { toast } from "../../ui/index.ts";
 import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
+import {
+  readShortcutOverrides,
+  readTerminalExit,
+  subscribeKeyboardPreferences,
+} from "../settings/terminal-keyboard-preferences.ts";
+import { startDesktopShortcuts } from "./desktop-shortcuts.ts";
+import { getKeyboardLayout, subscribeKeyboardLayout } from "./keyboard-layout.ts";
+import { createShortcutConfiguration } from "./shortcut-configuration.ts";
+import {
+  confirmOptionLayoutKey,
+  confirmedOptionKey,
+  observeOptionSide,
+  optionModeForInput,
+  resetOptionLayout,
+} from "./terminal-option-keys.ts";
 import { WindowSceneRole } from "./window-scene.ts";
 
-// 统一键位层的工作台一侧：快捷键只在 @sigo/keymap 登记，这里只负责收键和分发。
-// 桌面由主进程在页面之前截获并发来 id；Web 在 window 的 capture 阶段匹配，赶在终端之前拦下。
-// 登记过的组合一律拦下（处理器还没接上的也一样，键位先占住）；没登记的按键不碰，照常进终端。
+export const isApple = isAppleKeyboard(navigator.userAgent);
 
-export const isApple: boolean = /Mac|iPhone|iPad/.test(navigator.userAgent);
-
-/** Web 上不接、照常交给浏览器的快捷键。 */
-const BROWSER_RESERVED: ReadonlySet<ShortcutId> = new Set([
-  "settings",
-  "close-pane",
-  // ⌘T 是浏览器「新标签页」，页面拦不住；Web 上新建终端走标签栏 `+` 和 ⌘K。
-  "new-terminal",
-]);
-
-/** 这个快捷键在当前端是否生效（Web 上浏览器保留的键不生效，菜单里也不写键位）；`desktop` 为是否在桌面壳。 */
-export function shortcutActive(id: ShortcutId, desktop: boolean): boolean {
-  return desktop || !BROWSER_RESERVED.has(id);
+interface RegisteredShortcut {
+  run(): void | false;
+  available: boolean;
+  availableNow: (() => boolean) | undefined;
+  sidebarCollapsed: boolean;
+  target: string | undefined;
+  targetLabel?: string | undefined;
+  unavailableReason?: string | undefined;
 }
 
-const handlers = new Map<ShortcutId, () => void>();
+const handlers = new Map<ShortcutId, Set<RegisteredShortcut>>();
+let layoutConfirmed: ReadonlySet<ShortcutId> = new Set();
+let layout: ReadonlyMap<string, string> | undefined;
+let desktopBindings = false;
+const bindingListeners = new Set<() => void>();
+
+function register(id: ShortcutId, handler: RegisteredShortcut) {
+  const targets = handlers.get(id) ?? new Set<RegisteredShortcut>();
+  handlers.set(id, targets);
+  targets.add(handler);
+  changed();
+  return () => {
+    targets.delete(handler);
+    if (targets.size === 0) handlers.delete(id);
+    changed();
+  };
+}
+
+function shortcutTarget(id: ShortcutId) {
+  const targets = handlers.get(id);
+  if (targets?.size === 1) return targets.values().next().value;
+}
+const pageZoomKey = Symbol();
+const consumedKeys = new Map<string, ShortcutId | typeof pageZoomKey | null>();
+// 只给同一次 DOM 事件授权。连发和松开由已经收到按下的终端视图负责。
+const forwardedHostKeys = new WeakSet<KeyboardEvent>();
+const editingKeys = new WeakMap<KeyboardEvent, (typeof TERMINAL_EDIT_SHORTCUTS)[number]>();
+
+export function isForwardedHostKey(event: KeyboardEvent): boolean {
+  return forwardedHostKeys.has(event);
+}
+
+export const terminalKeyPolicy = {
+  legacyEdit: (event: KeyboardEvent) => editingKeys.get(event),
+  optionMode: () => optionModeForInput(desktopBindings ? "desktop" : "web"),
+  optionKey: confirmedOptionKey,
+  optionSideObserved: (side: "left" | "right") =>
+    observeOptionSide(desktopBindings ? "desktop" : "web", side),
+};
+
+interface TerminalKeyboardState {
+  isComposing(): boolean;
+  hasFocus?: () => boolean;
+}
+
+const terminalCompositions = new WeakMap<EventTarget, TerminalKeyboardState>();
 // 处理器挂上或卸下时通知订阅者：⌘K 里的同名动作只在有处理器时列出（例如单个终端页没有窗格区）。
 const listeners = new Set<() => void>();
 
+let actionTargets: ReadonlyMap<ShortcutId, RegisteredShortcut> = new Map();
+let configuration = createShortcutConfiguration(false, [], []);
+
+function refreshBindings() {
+  const host = desktopBindings ? "desktop" : "web";
+  configuration = createShortcutConfiguration(
+    desktopBindings,
+    actionTargets.keys(),
+    readShortcutOverrides(host),
+    layout,
+    layoutConfirmed,
+    readTerminalExit(host),
+  );
+  for (const listener of bindingListeners) listener();
+}
+
 function changed() {
+  actionTargets = new Map(
+    Array.from(handlers.keys()).flatMap((id) => {
+      const target = shortcutTarget(id);
+      return target ? [[id, target]] : [];
+    }),
+  );
+  refreshBindings();
   for (const listener of listeners) listener();
 }
 
@@ -42,64 +127,408 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-function dispatch(id: ShortcutId) {
-  handlers.get(id)?.();
-}
-
-function onKeyDown(event: KeyboardEvent) {
-  const id = matchShortcut(event, isApple);
-  if (!id) return;
-  // Web 只有齿轮入口设置；⌘, 留给浏览器（Web 没有「通用」设置，桌面才接这个键）。
-  // ⌘W 也留给浏览器关页面（页面拦不住，拦下也会和用户预期冲突）；Web 上关窗格、关标签走菜单和中键。
-  // 只有浏览器壳才挂 keydown（桌面键位由主进程截获）。
-  if (!shortcutActive(id, false)) return;
+function consume(event: KeyboardEvent) {
   event.preventDefault();
   event.stopPropagation();
-  dispatch(id);
 }
 
-/** 不经按键直接执行一个快捷键的动作（⌘K 面板里的同名动作）；没有接上处理器时什么也不做。 */
+/** 全局捕获层与终端焦点动作共用对应视口的真实组字态。 */
+export function registerTerminalComposition(
+  viewport: HTMLElement,
+  isComposing: () => boolean,
+  hasFocus?: () => boolean,
+) {
+  terminalCompositions.set(viewport, { isComposing, ...(hasFocus && { hasFocus }) });
+  return () => {
+    terminalCompositions.delete(viewport);
+  };
+}
+
+export function isComposingKey(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
+export function canRunShortcut(event: KeyboardEvent): boolean {
+  return (
+    !event.defaultPrevented &&
+    event.cancelable &&
+    !isComposingKey(event) &&
+    !event.composedPath().some((target) => terminalCompositions.get(target)?.isComposing()) &&
+    !isHardProtectedShortcut({
+      ...shortcutPress(event),
+      altGraph: event.getModifierState("AltGraph"),
+    })
+  );
+}
+
+function keyIdentity(event: KeyboardEvent): string | undefined {
+  if (event.code && event.code !== "Unidentified") return event.code;
+  if (event.key === "Enter") return event.location === 3 ? "NumpadEnter" : "Enter";
+  if (/^(?:Escape|Arrow(?:Up|Down|Left|Right)|F\d{1,2})$/.test(event.key)) return event.key;
+  return undefined;
+}
+
+/** 保留首次按下的原生行为，例如 Enter 激活按钮，后续连发和松开仍由当前控件拥有。 */
+export function retainFocusKey(event: KeyboardEvent): boolean {
+  const identity = keyIdentity(event);
+  if (!identity || event.repeat || !canRunShortcut(event)) return false;
+  consumedKeys.set(identity, null);
+  return true;
+}
+
+/** 视口焦点动作由视口匹配，按下后的归属仍随整个窗口。 */
+export function consumeFocusKey(event: KeyboardEvent): boolean {
+  if (!retainFocusKey(event)) return false;
+  consume(event);
+  return true;
+}
+
+function onKeyDown(
+  event: KeyboardEvent,
+  desktopMatch: ReturnType<typeof startDesktopShortcuts>["match"] | undefined,
+  zoom: DesktopWorkbench["shortcuts"]["zoom"],
+) {
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    target === document.activeElement &&
+    target.isConnected &&
+    target.hasAttribute("data-shortcut-diagnostic-active") &&
+    target.closest("[hidden], [inert]") === null &&
+    document.hasFocus() &&
+    !document.hidden
+  )
+    return;
+  const identity = keyIdentity(event);
+  if (!identity) return;
+  const terminal = terminalInputScope(event);
+  const terminalViewport =
+    terminal || (event.target instanceof Element && isTerminalOutput(event.target));
+  if (event.repeat) {
+    const consumed = consumedKeys.get(identity);
+    if (consumed === undefined) return;
+    if (consumed === pageZoomKey) {
+      if (!terminalViewport && zoom && canRunShortcut(event)) dispatchPageZoom(event, zoom);
+      consume(event);
+      return;
+    }
+    // 归属在按下时决定。组字、焦点等变化只影响是否还能重复执行动作。
+    const repeatAction =
+      consumed !== null &&
+      (isNavigationShortcut(consumed) || isTerminalViewShortcut(consumed)) &&
+      canRunShortcut(event) &&
+      (desktopMatch ? desktopMatch(event).action : terminal && matchWebAction(event)) === consumed;
+    consume(event);
+    if (repeatAction) runShortcut(consumed);
+    return;
+  }
+  consumedKeys.delete(identity);
+  if (!canRunShortcut(event)) return;
+  if (!terminalViewport && zoom && dispatchPageZoom(event, zoom)) {
+    consumedKeys.set(identity, pageZoomKey);
+    consume(event);
+    return;
+  }
+  if (event.target && terminalCompositions.has(event.target) && matchesTerminalEntry(event)) return;
+  const desktop = desktopMatch?.(event);
+  if (terminal) confirmOptionLayoutKey(event, layout);
+  const id = desktop ? desktop.action : terminal && matchWebAction(event);
+  if (terminal && id && isTerminalEditShortcut(id)) {
+    editingKeys.set(event, id);
+    forwardedHostKeys.add(event);
+    return;
+  }
+  if (!id || !runShortcut(id)) {
+    if (
+      terminal &&
+      (desktop?.forwardSidebar ||
+        (configuration.environment.platform === "macos" &&
+          resolveDesktopShortcut(shortcutPress(event), "macos", TERMINAL_EDIT_SHORTCUTS)) ||
+        (!desktop &&
+          explicitlyPassesShortcut(
+            configuration.effective,
+            configuration.environment,
+            shortcutPress(event),
+          )))
+    )
+      forwardedHostKeys.add(event);
+    return;
+  }
+  consumedKeys.set(identity, id);
+  consume(event);
+}
+
+function shortcutPress(event: KeyboardEvent) {
+  return {
+    key: event.key,
+    code: event.code,
+    ctrlKey: event.ctrlKey,
+    altKey: event.altKey,
+    metaKey: event.metaKey,
+    shiftKey: event.shiftKey,
+  };
+}
+
+function matchWebAction(event: KeyboardEvent) {
+  return matchEffectiveShortcut(
+    configuration.effective,
+    configuration.environment,
+    "terminal",
+    shortcutPress(event),
+    (id) => isTerminalEditShortcut(id) || shortcutAvailableNow(id),
+  );
+}
+
+function terminalInputScope(event: KeyboardEvent): boolean {
+  const target = event.target;
+  return (
+    target instanceof HTMLElement && target === document.activeElement && isTerminalInput(target)
+  );
+}
+
+function terminalKeyboardState(element: Element | null): TerminalKeyboardState | undefined {
+  for (let parent = element; parent; parent = parent.parentElement) {
+    const state = terminalCompositions.get(parent);
+    if (state) return state;
+  }
+}
+
+function isTerminalInput(element: Element | null): boolean {
+  if (!element || element.closest("[inert], [hidden]")) return false;
+  return (
+    terminalKeyboardState(element)?.hasFocus?.() ??
+    element.closest("[data-terminal-input-active]") !== null
+  );
+}
+
+function isTerminalOutput(element: Element): boolean {
+  return (
+    element === document.activeElement &&
+    terminalCompositions.get(element)?.hasFocus !== undefined &&
+    element.closest("[inert], [hidden]") === null
+  );
+}
+
+function dispatchPageZoom(
+  event: KeyboardEvent,
+  zoom: (action: DesktopPageZoom) => Promise<void>,
+): boolean {
+  const action = desktopPageZoomAction(event, isApple);
+  if (!action) return false;
+  void zoom(action).catch(() => toast.error("无法调整整页缩放。"));
+  return true;
+}
+
+function onKeyUp(event: KeyboardEvent) {
+  const identity = keyIdentity(event);
+  if (identity && consumedKeys.delete(identity)) consume(event);
+}
+
+function resetConsumedKeys() {
+  consumedKeys.clear();
+}
+
+function executeShortcut(id: ShortcutId): "executed" | "unavailable" | "failed" {
+  const target = shortcutTarget(id);
+  if (!target) return "unavailable";
+  try {
+    if (!(target.availableNow?.() ?? target.available)) return "unavailable";
+    return target.run() === false ? "unavailable" : "executed";
+  } catch {
+    toast.error("无法确认快捷键操作结果。");
+    return "failed";
+  }
+}
+
+export function shortcutAvailableNow(id: ShortcutId): boolean {
+  const target = shortcutTarget(id);
+  return target ? (target.availableNow?.() ?? target.available) : false;
+}
+
+/** 已进入动作即保留本次消费，失败时不再把原始按键送进终端。 */
 export function runShortcut(id: ShortcutId): boolean {
-  const handler = handlers.get(id);
-  handler?.();
-  return Boolean(handler);
+  return executeShortcut(id) !== "unavailable";
+}
+
+/** 面板退场后执行的动作必须仍指向选择时的业务目标。 */
+export function captureTargetedShortcut(id: ShortcutId): (() => boolean) | undefined {
+  const registration = shortcutTarget(id);
+  if (!registration?.available || registration.target === undefined) return;
+  const target = registration.target;
+  return () => shortcutTarget(id)?.target === target && runShortcut(id);
+}
+
+export function isShortcutTarget(id: ShortcutId, target: string): boolean {
+  return shortcutTarget(id)?.target === target;
+}
+
+function terminalIsComposing() {
+  return terminalKeyboardState(document.activeElement)?.isComposing() ?? false;
 }
 
 /** 开始收快捷键；返回停止函数（测试用）。整个页面只调一次。 */
-export function startShortcuts(desktop: DesktopWorkbench | undefined): () => void {
-  if (desktop) {
-    return desktop.onShortcut((id) => {
-      if (isShortcutId(id)) dispatch(id);
+export function startShortcuts(
+  desktop: Pick<DesktopWorkbench, "shortcuts"> | undefined,
+): () => void {
+  desktopBindings = desktop !== undefined;
+  refreshBindings();
+  const stopPreferences = subscribeKeyboardPreferences(() => {
+    refreshBindings();
+    for (const listener of listeners) listener();
+  });
+  const stopWebLayout = desktop
+    ? undefined
+    : subscribeKeyboardLayout(() => {
+        const next = getKeyboardLayout();
+        if (
+          next === layout ||
+          (next &&
+            layout?.size === next.size &&
+            Array.from(next).every(([code, key]) => layout?.get(code) === key))
+        )
+          return;
+        layout = next;
+        resetOptionLayout();
+        refreshBindings();
+      });
+  const native =
+    desktop &&
+    startDesktopShortcuts(desktop.shortcuts, {
+      available: (id) => shortcutTarget(id)?.available ?? false,
+      isTerminalInput,
+      isTerminalOutput,
+      match: (press, scope, palette, viewportOnly) =>
+        matchEffectiveShortcut(
+          configuration.effective,
+          configuration.environment,
+          scope,
+          press,
+          (id) =>
+            (!viewportOnly || isTerminalViewShortcut(id)) &&
+            (!palette || id === "command-palette") &&
+            (isTerminalEditShortcut(id) ? scope === "terminal" : shortcutAvailableNow(id)),
+        ),
+      passes: (press) =>
+        explicitlyPassesShortcut(configuration.effective, configuration.environment, press) ||
+        // Meta 默认不交给 PTY。已识别的字号和回看组合无可执行动作时仍保留原键。
+        (configuration.environment.platform === "macos" &&
+          press.metaKey &&
+          matchEffectiveShortcut(
+            configuration.effective,
+            configuration.environment,
+            "terminal",
+            press,
+            isTerminalViewShortcut,
+          ) !== undefined),
+      labels: (id) => configuration.labels(id),
+      run: executeShortcut,
+      isComposing: terminalIsComposing,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+      sidebarCollapsed: () => shortcutTarget("toggle-sidebar")?.sidebarCollapsed ?? false,
+      layoutChanged: (confirmed, next) => {
+        if (layout !== next) resetOptionLayout();
+        layoutConfirmed = confirmed;
+        layout = next;
+        refreshBindings();
+      },
     });
-  }
-  window.addEventListener("keydown", onKeyDown, true);
-  return () => window.removeEventListener("keydown", onKeyDown, true);
+  const keydown = (event: KeyboardEvent) =>
+    onKeyDown(event, native?.match, desktop?.shortcuts.zoom);
+  window.addEventListener("keydown", keydown, true);
+  window.addEventListener("keyup", onKeyUp, true);
+  window.addEventListener("blur", resetConsumedKeys);
+  return () => {
+    stopWebLayout?.();
+    native?.stop();
+    stopPreferences();
+    layoutConfirmed = new Set();
+    layout = undefined;
+    resetOptionLayout();
+    desktopBindings = false;
+    refreshBindings();
+    window.removeEventListener("keydown", keydown, true);
+    window.removeEventListener("keyup", onKeyUp, true);
+    window.removeEventListener("blur", resetConsumedKeys);
+    resetConsumedKeys();
+  };
 }
 
-/** 给登记过的快捷键接上处理器；同一个快捷键同时只有一个处理器，后挂上的生效。 */
-export function useShortcut(id: ShortcutId, handler: () => void): void {
+/** 只有当前唯一可用的目标执行动作。 */
+export function useShortcut(
+  id: ShortcutId,
+  handler: () => void | false,
+  {
+    available = true,
+    availableNow,
+    registered = true,
+    sidebarCollapsed = false,
+    target,
+    targetLabel,
+    unavailableReason,
+  }: {
+    available?: boolean;
+    availableNow?: () => boolean;
+    registered?: boolean;
+    sidebarCollapsed?: boolean;
+    target?: string;
+    targetLabel?: string;
+    unavailableReason?: string;
+  } = {},
+): void {
   const run = useEffectEvent(handler);
   const role = use(WindowSceneRole);
-  useEffect(() => {
-    if (role !== "active") return;
-    const current = () => run();
-    const had = handlers.has(id);
-    handlers.set(id, current);
-    if (!had) changed();
-    return () => {
-      if (handlers.get(id) !== current) return;
-      handlers.delete(id);
-      changed();
-    };
-  }, [id, role]);
+  const checkAvailability = useEffectEvent(() => availableNow?.() ?? available);
+  const checksAvailability = availableNow !== undefined;
+  useLayoutEffect(
+    () =>
+      registered && role === "active"
+        ? register(id, {
+            run: () => run(),
+            available,
+            availableNow: checksAvailability ? () => checkAvailability() : undefined,
+            sidebarCollapsed,
+            target,
+            targetLabel,
+            unavailableReason,
+          })
+        : undefined,
+    [
+      id,
+      available,
+      checksAvailability,
+      registered,
+      role,
+      sidebarCollapsed,
+      target,
+      targetLabel,
+      unavailableReason,
+    ],
+  );
 }
 
-/** 这个快捷键此刻有没有接上处理器；处理器挂上、卸下时重新渲染。 */
-export function useShortcutHandled(id: ShortcutId): boolean {
-  return useSyncExternalStore(subscribe, () => handlers.has(id));
+export function useShortcutTargets() {
+  return useSyncExternalStore(subscribe, () => actionTargets);
 }
 
-/** 界面提示里的键位文字（⌘J / Ctrl+Shift+J）。 */
-export function shortcutHint(id: ShortcutId): string {
-  return shortcutLabel(shortcutById(id), isApple);
+function subscribeBindings(listener: () => void) {
+  bindingListeners.add(listener);
+  return () => {
+    bindingListeners.delete(listener);
+  };
+}
+
+export function readShortcutConfiguration() {
+  return configuration;
+}
+
+export function useShortcutConfiguration() {
+  return useSyncExternalStore(subscribeBindings, readShortcutConfiguration);
+}
+
+/** 菜单与工具栏用同一有效主绑定；一览同时展示别名。 */
+export function useShortcutHint(id: ShortcutId, _desktop?: boolean): string {
+  return useShortcutConfiguration().labels(id)[0] ?? "";
 }

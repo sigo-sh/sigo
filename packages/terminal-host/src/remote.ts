@@ -1,18 +1,20 @@
 import { z } from "zod";
 
 import {
-  MAX_TERMINAL_SEARCH_QUERY,
-  screenControlVersionSchema,
-  type ScreenControlVersion,
   TERMINAL_HISTORY_PAGE_MAX,
+  terminalHostResumeSchema,
+  terminalHostPasteFields,
+  terminalHostTakeSchema,
   terminalKeyEventSchema,
   terminalMouseEventSchema,
   terminalSelectEventSchema,
+  terminalSearchFields,
   type TerminalHostGreeting,
   type TerminalHostMessage,
   type TerminalKeyEvent,
   type TerminalMouseEvent,
   type TerminalSelectEvent,
+  type TerminalSearchOptions,
 } from "./contract.ts";
 
 // 远程 Host 通道的线上结构（SIGO-189，ADR-0017「远程走 Host」）：Companion 内嵌的 Host 经中继隧道或本机回环
@@ -153,28 +155,33 @@ type RemoteHostCommand =
       readonly paced?: boolean | undefined;
       readonly history?: boolean | undefined;
       readonly extras?: boolean | undefined;
+      readonly searchPaging?: boolean | undefined;
     }
   | { readonly kind: "unsubscribe"; readonly id: string }
   | { readonly kind: "ready"; readonly id: string; readonly received?: number | undefined }
   | { readonly kind: "pause"; readonly id: string }
-  | { readonly kind: "resume"; readonly id: string }
+  | Readonly<z.infer<typeof terminalHostResumeSchema>>
   | {
       readonly kind: "history";
       readonly id: string;
       readonly first: number;
       readonly count: number;
     }
-  | {
-      readonly kind: "take";
-      readonly id: string;
-      readonly cols: number;
-      readonly rows: number;
-      readonly screen?: ScreenControlVersion | undefined;
-    }
+  | Readonly<z.infer<typeof terminalHostTakeSchema>>
   | {
       readonly kind: "input";
       readonly id: string;
       readonly seq: number;
+      readonly data: string;
+      readonly more?: boolean | undefined;
+      readonly part?: number | undefined;
+    }
+  | {
+      readonly kind: "guarded-paste";
+      readonly id: string;
+      readonly seq: number;
+      readonly takeId: number;
+      readonly bracketed: boolean;
       readonly data: string;
       readonly more?: boolean | undefined;
       readonly part?: number | undefined;
@@ -201,7 +208,12 @@ type RemoteHostCommand =
       readonly seq: number;
       readonly event: TerminalSelectEvent;
     }
-  | { readonly kind: "search"; readonly id: string; readonly seq: number; readonly query: string }
+  | (TerminalSearchOptions & {
+      readonly kind: "search";
+      readonly id: string;
+      readonly seq: number;
+      readonly query: string;
+    })
   | { readonly kind: "cell"; readonly id: string; readonly width: number; readonly height: number };
 
 export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.intersection(
@@ -215,6 +227,7 @@ export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.intersect
       paced: z.boolean().optional(),
       history: z.boolean().optional(),
       extras: z.boolean().optional(),
+      searchPaging: z.boolean().optional(),
     }),
     z.object({ kind: z.literal("unsubscribe"), id: subscriptionId }),
     z.object({
@@ -223,24 +236,25 @@ export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.intersect
       received: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
     }),
     z.object({ kind: z.literal("pause"), id: subscriptionId }),
-    z.object({ kind: z.literal("resume"), id: subscriptionId }),
+    terminalHostResumeSchema,
     z.object({
       kind: z.literal("history"),
       id: subscriptionId,
       first: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
       count: z.number().int().positive().max(TERMINAL_HISTORY_PAGE_MAX),
     }),
-    z.object({
-      kind: z.literal("take"),
-      id: subscriptionId,
-      cols: gridPart,
-      rows: gridPart,
-      screen: screenControlVersionSchema.optional(),
-    }),
+    terminalHostTakeSchema,
     z.object({
       kind: z.literal("input"),
       id: subscriptionId,
       seq: inputSeq,
+      data: z.base64().max(Math.ceil(MAX_REMOTE_INPUT_CHUNK / 3) * 4),
+      more: z.boolean().optional(),
+      part: z.int().nonnegative().optional(),
+    }),
+    z.object({
+      kind: z.literal("guarded-paste"),
+      ...terminalHostPasteFields,
       data: z.base64().max(Math.ceil(MAX_REMOTE_INPUT_CHUNK / 3) * 4),
       more: z.boolean().optional(),
       part: z.int().nonnegative().optional(),
@@ -270,7 +284,7 @@ export const remoteHostRequestSchema: z.ZodType<RemoteHostRequest> = z.intersect
       kind: z.literal("search"),
       id: subscriptionId,
       seq: inputSeq,
-      query: z.string().max(MAX_TERMINAL_SEARCH_QUERY),
+      ...terminalSearchFields,
     }),
     z.object({
       kind: z.literal("cell"),
@@ -299,7 +313,10 @@ export const remoteScreenUpdateSchema: z.ZodType<RemoteScreenUpdate> = z.object(
 export const remoteScreenOpenSchema: z.ZodType<{
   readonly channel: string;
   readonly version?: number | undefined;
+  readonly protocol?: number | undefined;
 }> = z.object({
   channel: z.uuid(),
   version: z.int().optional(),
+  // 旧缓存页面省略版本，由打开通道的路由统一回 426。
+  protocol: z.number().int().nonnegative().optional(),
 });

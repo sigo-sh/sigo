@@ -1,6 +1,9 @@
+import { z } from "zod";
+
 import {
   MAX_TERMINAL_SEARCH_MATCHES,
   terminalHostSelectionSchema,
+  terminalSearchMatchSchema,
   type TerminalHostSelection,
 } from "./contract.ts";
 
@@ -16,6 +19,23 @@ export interface HostSelectResult {
 export interface HostSearchResult {
   readonly total: number;
   readonly matches: readonly TerminalHostSelection[];
+  readonly status?: "error";
+}
+
+interface NativeSearchPage extends HostSearchResult {
+  readonly revision: number;
+}
+
+const nativeSearchPage = z.object({
+  total: z.int().nonnegative(),
+  revision: z.int().min(0).max(0xffff_ffff),
+  matches: z.array(terminalSearchMatchSchema).max(MAX_TERMINAL_SEARCH_MATCHES),
+});
+
+export function readSearchPage(raw: unknown): NativeSearchPage | "pending" | null {
+  if (typeof raw === "object" && raw !== null && field(raw, "pending") === true) return "pending";
+  const parsed = nativeSearchPage.safeParse(raw);
+  return parsed.success ? parsed.data : null;
 }
 
 const NO_SELECTION: HostSelectResult = { selection: null, clicks: 0 };
@@ -38,15 +58,21 @@ export function readSelectResult(raw: unknown): HostSelectResult {
 }
 
 export function readSearchResult(raw: unknown): HostSearchResult {
-  if (typeof raw !== "object" || raw === null) return { total: 0, matches: [] };
+  const error: HostSearchResult = { total: 0, matches: [], status: "error" };
+  if (typeof raw !== "object" || raw === null) return error;
   const total = field(raw, "total");
   const matches = field(raw, "matches");
   const list = Array.isArray(matches)
     ? matches.slice(0, MAX_TERMINAL_SEARCH_MATCHES).flatMap((match: unknown) => {
-        const parsed = terminalHostSelectionSchema.safeParse(match);
+        const parsed = terminalSearchMatchSchema.safeParse(match);
         return parsed.success ? [parsed.data] : [];
       })
     : [];
+  if (
+    !Array.isArray(matches) ||
+    list.length !== Math.min(matches.length, MAX_TERMINAL_SEARCH_MATCHES)
+  )
+    return error;
   return {
     total: typeof total === "number" && Number.isInteger(total) && total >= 0 ? total : list.length,
     matches: list,

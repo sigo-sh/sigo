@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>终端键盘入口与退出</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/b62d488796ae7f31cfba42cd366d0d6a">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.access-root{position:relative;width:100%;height:900px;overflow:hidden;background:var(--surface-ground);color:var(--fg);font:13px/18px Inter,system-ui,sans-serif}
+.access-backdrop{position:absolute;inset:0;pointer-events:none;isolation:isolate}
+.access-pane{position:absolute;top:116px;right:32px;bottom:44px;left:272px;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--surface-card);box-shadow:var(--elevation-rest)}
+.pane-header,.pane-guide{display:flex;align-items:center;gap:8px;padding:12px 16px}
+.pane-header{order:-1;min-height:34px;border-bottom:1px solid var(--line-hair)}
+.pane-toolbar{position:absolute;top:12px;right:16px}
+.pane-header h1,.calibration h2{margin:0;font-size:16px;line-height:22px;font-weight:600}
+.pane-header h1,.pane-guide p{flex:1}
+.pane-guide p,.calibration p{margin:0;color:var(--fg-muted)}
+.pane-guide{border-top:1px solid var(--line-hair)}
+.output{flex:1;min-height:0;padding:8px;border-radius:6px;background:var(--surface-terminal);overflow:hidden}
+.focus-frame{outline:2px solid var(--line-focus);outline-offset:-2px}
+button,.key-capture{min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface-card);color:var(--fg);font:inherit;font-weight:500}
+button[disabled]{color:var(--fg-subtle);background:var(--surface-card-dim)}
+.primary{border-color:transparent;background:var(--accent);color:var(--fg-on-accent)}
+kbd{white-space:nowrap;font:500 12px/18px Inter,system-ui,sans-serif;color:var(--fg)}
+.menu{position:absolute;z-index:1;top:50px;right:16px;min-width:192px;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-card);box-shadow:var(--elevation-modal)}
+.menu button{display:block;width:100%;border-color:transparent;text-align:left}
+.menu button:first-child{background:var(--fill-selected)}
+.scrim{position:absolute;inset:0;display:grid;place-items:start center;padding-top:140px;background:var(--fill-scrim)}
+.calibration{width:min(520px,calc(100% - 32px));display:grid;gap:12px;padding:20px;border:1px solid var(--line-hair);border-radius:12px;background:var(--surface-card);box-shadow:var(--elevation-modal)}
+.calibration-actions{display:flex;justify-content:flex-end;gap:8px}
+.key-capture{display:grid;place-items:center;min-height:52px;background:var(--surface-card-dim)}
+</style>
+</helmet>
+<div class="access-root {{themeClass}}">
+  <div class="access-backdrop" aria-hidden="true">
+    <dc-import name="DeskShell" platform="{{platform}}" theme="{{theme}}" hint-size="100%,900px"></dc-import>
+  </div>
+  <section class="access-pane" aria-labelledby="keyboard-pane-title">
+    <header class="pane-header">
+      <h1 id="keyboard-pane-title">zsh</h1>
+    </header>
+    <div class="output {{outputFocus}}" role="{{outputRole}}" aria-label="{{outputLabel}}" aria-describedby="access-guide" tabindex="0">
+      <dc-import name="TerminalViewport" theme="{{theme}}" state="latest" hint-size="100%,100%"></dc-import>
+    </div>
+    <nav class="pane-toolbar" aria-label="终端工具栏">
+      <button type="button" aria-label="窗格菜单" aria-haspopup="menu" aria-expanded="{{menuExpanded}}">窗格菜单</button>
+    </nav>
+    <div class="pane-guide">
+      <p id="access-guide">
+        <sc-if value="{{needsCalibration}}">进入前先试按退出快捷键。校准期间可以查看输出。</sc-if>
+        <sc-if value="{{canEnter}}">按 <kbd>Enter</kbd> 输入。输入时按 <kbd>{{exitKey}}</kbd> 返回输出区。按 <kbd>Tab</kbd> 可继续访问窗格工具栏。</sc-if>
+        <sc-if value="{{inputActive}}">正在终端中输入。按 <kbd>{{exitKey}}</kbd> 返回输出区。</sc-if>
+      </p>
+      <sc-if value="{{needsCalibration}}"><button class="primary" type="button">校准退出键</button></sc-if>
+      <sc-if value="{{canEnter}}">
+        <button type="button">进入终端输入</button>
+        <sc-if value="{{isWeb}}"><button type="button">重新校准退出键</button></sc-if>
+      </sc-if>
+    </div>
+    <sc-if value="{{menuOpen}}">
+      <div class="menu" role="menu" aria-label="窗格菜单">
+        <button class="focus-frame" type="button" role="menuitem">展开窗格</button>
+        <button type="button" role="menuitem" aria-haspopup="menu">字号</button>
+        <button type="button" role="menuitem">关闭窗格（保留运行）</button>
+        <button type="button" role="menuitem">结束终端</button>
+      </div>
+    </sc-if>
+  </section>
+  <sc-if value="{{calibrationOpen}}">
+    <div class="scrim">
+      <section class="calibration" role="dialog" aria-modal="true" aria-labelledby="calibration-title" aria-describedby="calibration-help">
+        <h2 id="calibration-title">校准退出快捷键</h2>
+        <p id="calibration-help">在下方区域试按退出组合。确认它可用后，才会启用终端键盘输入。</p>
+        <div class="key-capture {{captureFocus}}" role="region" aria-label="试按退出组合" tabindex="0"><kbd>{{testCombination}}</kbd></div>
+        <p role="status">{{calibrationStatus}}</p>
+        <div class="calibration-actions">
+          <button type="button">取消，继续查看</button>
+          <sc-if value="{{calibrationReceived}}"><button class="primary" type="button">保存退出快捷键</button></sc-if>
+          <sc-if value="{{calibrationFailed}}"><button class="primary" type="button">试按另一个组合</button></sc-if>
+        </div>
+      </section>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"platform":{"editor":"enum","options":["desktop","web"],"default":"web"},"state":{"editor":"enum","options":["uncalibrated","testing","notReceived","received","ready","input","output","menu"],"default":"uncalibrated"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const platform = this.props.platform ?? 'web';
+    const state = this.props.state ?? 'uncalibrated';
+    const isWeb = platform === 'web';
+    const needsCalibration = isWeb && ['uncalibrated', 'testing', 'notReceived', 'received'].includes(state);
+    const calibrationOpen = isWeb && ['testing', 'notReceived', 'received'].includes(state);
+    const calibrationReceived = state === 'received';
+    const calibrationFailed = state === 'notReceived';
+    const inputActive = state === 'input';
+    const menuOpen = state === 'menu';
+    const testCombination = 'Ctrl + Shift + F12';
+    const calibrationStatus = calibrationReceived
+      ? '已收到组合。确认浏览器、系统和辅助技术未执行其他操作后再保存。'
+      : calibrationFailed
+        ? '未收到组合。可能已由系统、浏览器或辅助技术处理。试按另一个组合，或返回输出区。'
+        : '等待在此区域试按。';
+    return {
+      theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
+      platform, isWeb, needsCalibration, calibrationOpen, calibrationReceived, calibrationFailed,
+      inputActive, menuOpen, canEnter: !needsCalibration && !inputActive,
+      menuExpanded: menuOpen ? 'true' : 'false',
+      outputFocus: state === 'output' || inputActive ? 'focus-frame' : '',
+      outputRole: inputActive ? 'textbox' : 'region',
+      outputLabel: inputActive ? '终端输入' : '终端输出',
+      captureFocus: state === 'testing' ? 'focus-frame' : '',
+      testCombination, exitKey: isWeb ? testCombination : 'Shift + Escape', calibrationStatus
+    };
+  }
+}
+</script>
+</body>
+</html>

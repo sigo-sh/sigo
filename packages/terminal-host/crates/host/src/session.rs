@@ -11,6 +11,7 @@
 use std::time::{Duration, Instant};
 
 use crate::differ::Differ;
+use crate::frame::set_resume_id;
 use sigo_ghostty_vt::{KeyInput, MouseInput};
 
 /// 两次出帧的最小间隔（约 120Hz），没开节拍时用；开了节拍时只用作同一批字节的合并窗口。
@@ -51,16 +52,26 @@ pub struct Stats {
     pub max_batch: u64,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum SearchPage {
+    Pending,
+    Ready(u32, crate::differ::SeqSearch),
+}
+
+type PublishSearchDisplay = Box<dyn FnMut(u32, u64, u16) + Send>;
+
 pub struct Session {
     differ: Option<Differ>,
     paced: bool,
     /// 节拍模式下：渲染端已准备好收下一批。
     ready: bool,
     paused: bool,
+    resume_id: u16,
     /// 有没送出的变化（字节、尺寸、快照或历史请求）。
     pending: bool,
     awaiting_repaint: Option<ResizeRepaint>,
     resize_blank_deadline: Option<Instant>,
+    observed_output: bool,
     last_emit: Option<Instant>,
     ended: bool,
     /// 附加内容（SIGO-193）：attach 时打开。
@@ -69,6 +80,9 @@ pub struct Session {
     cell: Option<(u32, u32)>,
     stats: Stats,
     emit: Box<dyn FnMut(Vec<u8>) + Send>,
+    search_display: Option<u32>,
+    search_source: Option<u32>,
+    publish_search_display: Option<PublishSearchDisplay>,
 }
 
 impl Session {
@@ -87,15 +101,20 @@ impl Session {
             paced,
             ready: true,
             paused: false,
+            resume_id: 0,
             pending: false,
             awaiting_repaint: None,
             resize_blank_deadline: None,
+            observed_output: false,
             last_emit: None,
             ended: false,
             extras: false,
             cell: None,
             stats: Stats::default(),
             emit,
+            search_display: None,
+            search_source: None,
+            publish_search_display: None,
         }
     }
 
@@ -108,6 +127,8 @@ impl Session {
             differ.set_cell(width, height);
         }
         self.differ = Some(differ);
+        self.search_source = None;
+        self.observed_output = false;
         self.pending = true;
         self.last_emit = Some(now);
     }
@@ -143,6 +164,7 @@ impl Session {
             repaint.last_output = Some(now);
         }
         differ.write(bytes);
+        self.observed_output = true;
         // 窗格隐藏（暂停）时程序写的剪贴板不执行（SIGO-193）。
         if self.paused {
             differ.drop_clipboard();
@@ -156,11 +178,28 @@ impl Session {
         self.differ.as_mut().map(|differ| differ.encode_key(input))
     }
 
+    pub fn legacy_editing_available(&self) -> bool {
+        self.observed_output
+            && !self.paused
+            && self.awaiting_repaint.is_none()
+            && self
+                .differ
+                .as_ref()
+                .is_some_and(Differ::legacy_editing_available)
+    }
+
     /// 按 Host 镜像此刻的上报模式编码一次鼠标事件（SIGO-186）；还没 attach 时为 None。
     pub fn encode_mouse(&mut self, input: &MouseInput) -> Option<Vec<u8>> {
         self.differ
             .as_mut()
             .map(|differ| differ.encode_mouse(input))
+    }
+
+    pub fn bracketed_paste(&self) -> Option<bool> {
+        if !self.observed_output {
+            return None;
+        }
+        self.differ.as_ref().map(Differ::bracketed_paste)
     }
 
     /// 应用一次选区手势（SIGO-192）；还没 attach 时为 None。
@@ -171,11 +210,40 @@ impl Session {
         self.differ.as_mut().map(|differ| differ.select(input))
     }
 
-    /// 回看搜索（SIGO-192）；还没 attach 时为 None。
-    pub fn search(&mut self, needle: &str, limit: usize) -> Option<crate::differ::SeqSearch> {
-        self.differ
-            .as_mut()
-            .map(|differ| differ.search(needle, limit))
+    pub fn search(
+        &mut self,
+        needle: &str,
+        case_sensitive: bool,
+        limit: usize,
+    ) -> Option<crate::differ::SeqSearch> {
+        self.differ.as_mut()?.search(needle, case_sensitive, limit)
+    }
+
+    pub fn publish_search_displays(&mut self, publish: PublishSearchDisplay) {
+        self.publish_search_display = Some(publish);
+    }
+
+    /// 只读已经出帧的画面。节拍、等待重画和同步输出继续由正常出帧流程处理。
+    pub fn search_page(
+        &mut self,
+        needle: &str,
+        case_sensitive: bool,
+        start: usize,
+        limit: usize,
+    ) -> Option<SearchPage> {
+        let Some(differ) = self.differ.as_mut() else {
+            return Some(SearchPage::Pending);
+        };
+        let Some(display) = self.search_display else {
+            return Some(SearchPage::Pending);
+        };
+        if self.paused || self.search_source != Some(differ.search_revision()) {
+            return Some(SearchPage::Pending);
+        }
+        Some(SearchPage::Ready(
+            display,
+            differ.search_page(needle, case_sensitive, start, limit)?,
+        ))
     }
 
     /// 取走要交给 core 的终端应答（kitty 图片应答，SIGO-193）。
@@ -207,8 +275,13 @@ impl Session {
     }
 
     /// 恢复：下一批是整屏快照加历史重来。
-    pub fn resume(&mut self, now: Instant) {
-        if !self.paused {
+    pub fn resume(&mut self, now: Instant, resume_id: Option<u16>) {
+        if let Some(id) = resume_id {
+            if id <= self.resume_id {
+                return;
+            }
+            self.resume_id = id;
+        } else if !self.paused {
             return;
         }
         self.paused = false;
@@ -245,6 +318,7 @@ impl Session {
     pub fn end(&mut self) {
         self.ended = true;
         self.emit = Box::new(|_| {});
+        self.publish_search_display = None;
     }
 
     pub fn stats(&self) -> Stats {
@@ -308,24 +382,44 @@ impl Session {
         let Some(differ) = self.differ.as_mut() else {
             return;
         };
-        let frames = differ.frames(preserve_during_resize);
+        let (frames, search_changed) = differ.frames_with_search_change(
+            preserve_during_resize,
+            self.publish_search_display.is_some(),
+        );
         // 同步输出期间什么都不出：保留 pending，稍后再试（暂停太久时 Differ 自己放开）。
         self.pending = differ.held() || differ.has_requests() || differ.holding_empty_resize();
-        if frames.is_empty() {
-            return;
+        let revision =
+            (!differ.held() && !differ.holding_empty_resize()).then(|| differ.search_revision());
+        if !frames.is_empty() {
+            let batch: u64 = frames.iter().map(|frame| frame.len() as u64).sum();
+            self.stats.batches += 1;
+            self.stats.frames += frames.len() as u64;
+            self.stats.bytes_out += batch;
+            self.stats.max_batch = self.stats.max_batch.max(batch);
+            for mut frame in frames {
+                if self.resume_id != 0 {
+                    set_resume_id(&mut frame, self.resume_id);
+                }
+                self.stats.max_frame = self.stats.max_frame.max(frame.len() as u64);
+                (self.emit)(frame);
+            }
+            self.last_emit = Some(now);
+            if self.paced {
+                self.ready = false;
+            }
         }
-        let batch: u64 = frames.iter().map(|frame| frame.len() as u64).sum();
-        self.stats.batches += 1;
-        self.stats.frames += frames.len() as u64;
-        self.stats.bytes_out += batch;
-        self.stats.max_batch = self.stats.max_batch.max(batch);
-        for frame in frames {
-            self.stats.max_frame = self.stats.max_frame.max(frame.len() as u64);
-            (self.emit)(frame);
-        }
-        self.last_emit = Some(now);
-        if self.paced {
-            self.ready = false;
+        if let Some(revision) = revision
+            && let Some(publish) = self.publish_search_display.as_mut()
+        {
+            self.search_source = Some(revision);
+            if search_changed {
+                let display = self
+                    .search_display
+                    .map_or(0, |display| display.wrapping_add(1));
+                self.search_display = Some(display);
+                // 标记排在这一批的历史、屏幕和附加投影之后，沿同一个回调队列发送。
+                publish(display, self.stats.frames, self.resume_id);
+            }
         }
     }
 }

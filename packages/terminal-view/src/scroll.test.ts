@@ -1,3 +1,4 @@
+import { ScreenMirror } from "@sigo/terminal-host/client";
 import { afterEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 
@@ -36,7 +37,103 @@ function topHistory(mounted: Mounted) {
   return mounted.renderer.layer?.history?.text ?? "";
 }
 
+function wheelKeys(mounted: Mounted) {
+  return mounted.rawInputs
+    .filter(({ kind, key }) => kind === "wheel" && key?.action === "press")
+    .map(({ key }) => key?.code);
+}
+
 describe("滚动历史", () => {
+  test("旧 Host 的帧没有键盘模式时，禁用本地回看但保留普通终端输入", async () => {
+    const mirror = new ScreenMirror(20, 5);
+    mirror.apply({
+      kind: "history",
+      cols: 20,
+      rows: 5,
+      first: 0,
+      oldest: 0,
+      end: 1,
+      reset: true,
+      page: false,
+      lines: [[]],
+    });
+    mirror.apply({
+      kind: "snapshot",
+      cols: 20,
+      rows: 5,
+      cursor: { x: 0, y: 0, visible: true, style: "block" },
+      modes: 0,
+      lines: [],
+    });
+    mounted = await mountForTest({ model: mirror, cols: 20, rows: 5 });
+    expect(mounted.view.historyScrollBlocked).toBe("unknown-keyboard");
+    expect(mounted.view.getScroll()).toEqual({ offset: 0, scrollbackLength: 0 });
+    expect(wheel(mounted, -2).defaultPrevented).toBe(true);
+    expect(mounted.rawInputs).toEqual([]);
+    mounted.view.focus();
+    await userEvent.keyboard("a");
+    expect(mounted.inputs).toEqual([{ kind: "key", data: "a" }]);
+  });
+
+  test("主屏进入增强模式后，滚轮交程序且本地历史停在底部，弹栈后恢复", async () => {
+    mounted = await mountForTest({ externalScroll: true });
+    await fillHistory(mounted);
+    mounted.view.scrollTo(3);
+    await mounted.write("\x1b[>3u");
+    expect(mounted.view.historyScrollBlocked).toBe("enhanced-keyboard");
+    expect(mounted.view.getScroll()).toEqual({ offset: 0, scrollbackLength: 0 });
+    expect(wheel(mounted, -2).defaultPrevented).toBe(true);
+    expect(wheelKeys(mounted)).toEqual(["ArrowUp", "ArrowUp"]);
+    expect(mounted.rawInputs.map(({ key }) => key?.action)).toEqual([
+      "press",
+      "release",
+      "press",
+      "release",
+    ]);
+    mounted.view.scrollTo(5);
+    expect(mounted.view.getScroll().offset).toBe(0);
+    await mounted.write("\x1b[<u");
+    expect(mounted.view.historyScrollBlocked).toBeUndefined();
+    expect(mounted.view.getScroll()).toEqual({ offset: 0, scrollbackLength: 25 });
+  });
+
+  test("物理方向键按住时，滚轮沿用已送出的按键归属直到真实松开", async () => {
+    mounted = await mountForTest({ initial: "\x1b[>11u" });
+    mounted.view.focus();
+    const input = document.activeElement;
+    if (!input) throw new Error("找不到终端输入框");
+    const up = { key: "ArrowUp", code: "ArrowUp", cancelable: true };
+    input.dispatchEvent(new KeyboardEvent("keydown", up));
+    wheel(mounted, -1);
+    input.dispatchEvent(new KeyboardEvent("keyup", up));
+    expect(mounted.rawInputs.map(({ kind, key }) => [kind, key?.action])).toEqual([
+      ["key", "press"],
+      ["wheel", "repeat"],
+      ["key", "release"],
+    ]);
+  });
+
+  test("恢复保留视图时扣住快照，旧备用屏和迟到增量均不能决定滚轮路由", async () => {
+    mounted = await mountForTest({ externalScroll: true, initial: "\x1b[?1049h\x1b[>11u" });
+    expect(mounted.view.alternateScreen).toBe(true);
+    mounted.view.setVisible(false);
+    mounted.expectModeSnapshot();
+    mounted.view.setVisible(true);
+    expect(mounted.view.historyScrollBlocked).toBe("mode-sync");
+    expect(wheel(mounted, -1).defaultPrevented).toBe(true);
+    expect(mounted.rawInputs).toEqual([]);
+
+    await mounted.write("\x1b[?1049l");
+    expect(mounted.view.historyScrollBlocked).toBe("mode-sync");
+    expect(wheel(mounted, -1).defaultPrevented).toBe(true);
+    expect(mounted.rawInputs).toEqual([]);
+
+    // 模拟延迟的 Host 快照到达：当前主屏是传统模式，可把滚轮交给本地视口。
+    await mounted.resize(21, 5);
+    expect(mounted.view.historyScrollBlocked).toBeUndefined();
+    expect(wheel(mounted, -1).defaultPrevented).toBe(false);
+  });
+
   test("外部滚动区域接管历史滚轮，新增历史仍通知宿主更新滚动范围", async () => {
     mounted = await mountForTest({ externalScroll: true });
     const scrolls: TerminalScroll[] = [];
@@ -64,7 +161,7 @@ describe("滚动历史", () => {
     });
     canvas.dispatchEvent(local);
     expect(local.defaultPrevented).toBe(false);
-    expect(mounted.inputs).toEqual([{ kind: "wheel", data: "\x1b[A\x1b[A" }]);
+    expect(wheelKeys(mounted)).toEqual(["ArrowUp", "ArrowUp"]);
   });
 
   test("滚轮向上回看：视口离底部的行数增加，画面换成更早的行，并发出滚动事件", async () => {
@@ -139,10 +236,7 @@ describe("滚动历史", () => {
     await mounted.write("\x1b[?1049h");
     wheel(mounted, -2);
     wheel(mounted, 1);
-    expect(mounted.inputs).toEqual([
-      { kind: "wheel", data: "\x1b[A\x1b[A" },
-      { kind: "wheel", data: "\x1b[B" },
-    ]);
+    expect(wheelKeys(mounted)).toEqual(["ArrowUp", "ArrowUp", "ArrowDown"]);
     expect(mounted.view.getScroll().offset).toBe(0);
   });
 });

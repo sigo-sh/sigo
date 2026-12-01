@@ -6,18 +6,28 @@ import { nextPaint, prepareScene } from "./scene-readiness.ts";
 import { SceneBudgetExceeded, sceneBudgetMessage, sceneYieldEvent } from "./scene-resources.ts";
 import { sceneTiming } from "./scene-timing.ts";
 import type { SceneRequest, SpaceSwitch } from "./space-switch.ts";
+import type { WindowSceneIntent } from "./window-scene.ts";
 
-export function focusScene(panel: Element) {
+export function focusScene(panel: Element, focus?: WindowSceneIntent["focus"]) {
+  const active = document.activeElement;
+  if (
+    active?.closest('[role="menu"], [role="listbox"]') ||
+    (active?.matches('input, textarea, [contenteditable="true"]') &&
+      !active.closest(".terminal-viewport"))
+  )
+    return;
   if (
     document.querySelector(
       ':modal, [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
     )
   )
     return;
+  const viewport =
+    panel.querySelector<HTMLElement>('[data-focused="true"] .terminal-viewport') ??
+    panel.querySelector<HTMLElement>(".terminal-viewport");
   const input =
-    panel.querySelector<HTMLElement>('[data-focused="true"] .terminal-viewport textarea') ??
-    panel.querySelector<HTMLElement>(".terminal-viewport textarea");
-  input?.focus({ preventScroll: true });
+    focus !== "output" && viewport?.querySelector<HTMLElement>("textarea:not(:disabled, [inert])");
+  (input || viewport)?.focus({ preventScroll: true });
 }
 
 function navigatePublished(scene: SpaceSwitch, request: SceneRequest) {
@@ -144,7 +154,7 @@ export function useScenePublication(
           mark(ticket, "published");
           mark(ticket, "live");
           navigatePublished(handoff, ticket);
-          if (focused) focusScene(panel);
+          if (focused) focusScene(panel, ticket.window.ticket.intent.focus);
           continue;
         }
         for (const viewer of ready.authorities) viewer.sceneInput?.commit();

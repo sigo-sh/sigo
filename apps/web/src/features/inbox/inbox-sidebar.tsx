@@ -18,7 +18,7 @@ import { terminalLink } from "../terminals/terminal-links.ts";
 import { useFocusedTerminal } from "../workbench/focused-terminal.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
 import { useInboxSceneHint } from "../workbench/scene-hints.ts";
-import { shortcutHint, useShortcut } from "../workbench/shortcuts.ts";
+import { useShortcutHint, useShortcut } from "../workbench/shortcuts.ts";
 import { terminalSpaceKey } from "../workbench/terminal-spaces.ts";
 import { useNow } from "../workbench/use-now.ts";
 import { useOpenScene } from "../workbench/use-open-scene.ts";
@@ -188,6 +188,8 @@ function GroupList({
   onOpen: OpenEntry;
   spaceNames: ReadonlyMap<string, string>;
 }) {
+  const desktop = useWorkbench().host;
+  const nextHint = useShortcutHint("next-attention", desktop);
   return (
     <section aria-label={label} data-group={section.group} className="flex flex-col gap-px">
       <button
@@ -199,8 +201,8 @@ function GroupList({
         <span>{label}</span>
         <span className="opacity-75">{section.rows.length}</span>
         <span className="flex-1" />
-        {section.group === "attention" && label === statusLabel(section.group) && (
-          <Kbd>{shortcutHint("next-attention")}</Kbd>
+        {section.group === "attention" && label === statusLabel(section.group) && nextHint && (
+          <Kbd>{nextHint}</Kbd>
         )}
         <ChevronDown className={open ? "size-3" : "size-3 -rotate-90"} aria-hidden="true" />
       </button>
@@ -234,25 +236,41 @@ function GroupList({
   );
 }
 
-/** ⌘J 跳到下一个等你处理：打开终端并把焦点放到侧栏对应条目上。 */
+/** ⌘J 打开下一个待处理终端，焦点落在可见的 Inbox 条目或目标输出区。 */
 function useNextAttention(
   sections: InboxSection[],
   current: TerminalReference | undefined,
-  reveal: () => void,
+  sidebarCollapsed: boolean,
+  reveal: (folded: boolean) => void,
 ) {
   const [focusKey, setFocusKey] = useState<string>();
   const openScene = useOpenScene();
   const readOnOpen = useReadOnOpen();
-  // 键位在 @sigo/keymap 登记；终端有焦点时也由键位层先拦下，不会当成按键发给程序。
-  useShortcut("next-attention", () => {
-    const next = nextAttention(sections, current);
-    if (!next) return;
-    reveal();
-    openScene({ kind: "terminal", reference: next.reference }, () => {
-      readOnOpen(next);
-      setFocusKey(entryKey(next));
-    });
-  });
+  const focused = useFocusedTerminal();
+  const next = nextAttention(sections, current ?? focused);
+  // 只有找到下一个条目时才消费按键。
+  useShortcut(
+    "next-attention",
+    () => {
+      if (!next) return false;
+      // 目标在「已完成 · 空闲」折叠行里（挂在那里的 helper）时一并展开。
+      const visible = sections
+        .slice(0, 2)
+        .some(({ rows }) => rows.some((row) => row.entry === next || row.helpers.includes(next)));
+      if (sidebarCollapsed) setFocusKey(undefined);
+      else reveal(!visible);
+      openScene({ kind: "terminal", reference: next.reference }, () => {
+        readOnOpen(next);
+        if (!sidebarCollapsed) setFocusKey(entryKey(next));
+      });
+    },
+    {
+      available: !!next,
+      ...(next
+        ? { target: entryKey(next), targetLabel: next.title }
+        : { unavailableReason: "没有其他等你处理的终端" }),
+    },
+  );
   useEffect(() => {
     if (!focusKey) return;
     const target = document.querySelector<HTMLElement>(
@@ -280,12 +298,14 @@ export function InboxBadge({ state }: { state: InboxState }) {
 export function InboxPanel({
   state,
   current,
+  sidebarCollapsed,
   spaceNames,
   onReveal,
 }: {
   state: InboxState;
   /** 当前打开的独立终端页，同时作为 ⌘J 的起点。 */
   current: TerminalReference | undefined;
+  sidebarCollapsed: boolean;
   /** 终端 → Space 名（F4），Inbox 行副标题优先显示 Space 名。 */
   spaceNames: ReadonlyMap<string, string>;
   /** ⌘J 跳到的条目需要露出来：展开 Inbox 段。 */
@@ -321,11 +341,15 @@ export function InboxPanel({
   }
   const { entries, snoozed } = partitionSnoozed(inbox?.entries ?? []);
   const sections = arrangeInbox(entries);
-  useNextAttention(sections, current, () => {
+  useNextAttention(sections, current, sidebarCollapsed, (folded) => {
     onReveal();
     setClosed((previous) => {
       const next = new Set(previous);
       next.delete("attention");
+      if (folded) {
+        next.delete("done");
+        next.delete("idle");
+      }
       return next;
     });
   });

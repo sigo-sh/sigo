@@ -1,11 +1,15 @@
+import type { LayoutIntent } from "@sigo/layout/contract";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import ky from "ky";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { EnvironmentClient } from "../environment/environment-api.ts";
 import {
   layoutQuery,
+  EndTargetChanged,
+  LayoutPreviewChanged,
   mergeLayoutView,
   parseLayoutView,
   useLayout,
@@ -44,6 +48,91 @@ test("有 core 时读布局", async () => {
   const { result } = renderHook(() => useLayout(computer, "core-1"), { wrapper });
   await waitFor(() => expect(result.current.layout.data?.version).toBe(1));
   expect(requests).toEqual([{ coreId: "core-1" }]);
+});
+
+test.each([
+  {
+    name: "确认结束 A 遇布局冲突且同一窗格换成 B",
+    submission: {
+      intent: {
+        kind: "close-pane",
+        spaceId: "sp-a",
+        tabId: "tb-a",
+        paneId: "pane-a",
+        disposition: "end",
+      },
+    },
+    issue: EndTargetChanged,
+  },
+  {
+    name: "确认调整草稿遇布局版本冲突",
+    submission: {
+      preview: true,
+      intent: { kind: "move-tab", spaceId: "sp-a", tabId: "tb-a", index: 1 },
+    },
+    issue: LayoutPreviewChanged,
+  },
+] satisfies {
+  name: string;
+  submission: { intent: LayoutIntent; preview?: true };
+  issue: new () => Error;
+}[])("$name：只发送一次，更新布局并要求重新确认", async ({ submission, issue }) => {
+  const snapshot = (version: number, terminal: string) => ({
+    version,
+    value: {
+      spaces: [
+        {
+          id: "sp-a",
+          tabs: [
+            {
+              id: "tb-a",
+              root: {
+                id: "pane-a",
+                type: "block",
+                content: { terminal },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  let current = snapshot(1, "t1");
+  const edits: unknown[] = [];
+  const target = {
+    target: { via: "local", environmentId: "env-conflict" },
+    api: {
+      post: (path: string, options: { json: unknown }) => {
+        if (path !== "/api/layout/edit") return { json: async () => current };
+        edits.push(options.json);
+        current = snapshot(2, "t2");
+        return ky.post("http://localhost/conflict", {
+          retry: 0,
+          fetch: async () =>
+            new Response(JSON.stringify(current), {
+              status: 409,
+              headers: { "Content-Type": "application/json" },
+            }),
+        });
+      },
+    },
+  } as unknown as EnvironmentClient;
+  const { result } = renderHook(() => useLayout(target, "core-1"), { wrapper });
+  await waitFor(() => expect(result.current.layout.data?.version).toBe(1));
+  let error: unknown;
+  await act(async () => {
+    try {
+      await result.current.edit.mutateAsync({
+        version: 1,
+        ...submission,
+      });
+    } catch (caught) {
+      error = caught;
+    }
+  });
+  expect(error).toBeInstanceOf(issue);
+  expect(edits).toHaveLength(1);
+  await waitFor(() => expect(result.current.layout.data).toMatchObject(snapshot(2, "t2")));
 });
 
 test("没有 core 或电脑时不请求", async () => {

@@ -1,9 +1,10 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  TERMINAL_HOST_PROTOCOL,
   terminalControlStateSchema,
   terminalEndReasonSchema,
   terminalHostInfoSchema,
@@ -51,10 +52,17 @@ export type TerminalControlState = Extract<TerminalHostMessage, { kind: "control
  */
 export type NativeTerminalEvent =
   | { readonly kind: "frame"; readonly frame: Uint8Array }
+  | {
+      readonly kind: "search-display";
+      readonly revision: number;
+      readonly frames: number;
+      readonly resumeId: number;
+    }
   | { readonly kind: "end"; readonly reason: TerminalEndReason }
   | {
       readonly kind: "control";
       readonly state: TerminalControlState;
+      readonly takeId: number;
       readonly automaticInput?: boolean;
     }
   | { readonly kind: "written"; readonly seq: number; readonly at: number }
@@ -76,7 +84,8 @@ export interface NativeScreenDiffer {
   /** 选区手势（SIGO-192），结果未校验，经 `./gesture.ts` 的 `readSelectResult` 读。旧模块没有。 */
   select?(event: TerminalSelectEvent): unknown;
   /** 回看搜索（SIGO-192），结果经 `readSearchResult` 读。旧模块没有。 */
-  search?(query: string): unknown;
+  search?(query: string, caseSensitive?: boolean): unknown;
+  searchPage?(query: string, caseSensitive: boolean, start: number): unknown;
   /** 打开附加内容（SIGO-193）：链接区段、kitty 图片的放置 / 图片帧、剪贴板帧与 kitty 应答。 */
   enableExtras(): void;
   /** 渲染端的格子像素（SIGO-193，kitty 图片按它换算）。 */
@@ -104,14 +113,16 @@ export interface NativeObservation {
   /** 暂停出帧，Host 照常维护状态（SIGO-181）。 */
   pause(): void;
   /** 恢复出帧：下一批是整屏快照加历史重来（SIGO-181）。 */
-  resume(): void;
+  resume(resumeId?: number): void;
   /** 拉取序号 `first` 起的 `count` 行历史，随下一批以页帧回（SIGO-181）。 */
   requestHistory(first: number, count: number): void;
   stats(): NativeObservationStats;
   /** 接管（SIGO-180）：同一条 core 连接上以这个网格 attach active 通道；已接管时只改尺寸。 */
-  take(cols: number, rows: number): void;
+  take(cols: number, rows: number, takeId: number): void;
   /** 写一段输入（SIGO-180），结果以 `written` / `unsent` 事件按 `seq` 报回。 */
   input(seq: number, bytes: Uint8Array): void;
+  /** 旧原生模块没有这个能力。只有存在时端口才通告。 */
+  guardedPaste?(seq: number, bytes: Uint8Array, takeId: number, bracketed: boolean): void;
   /**
    * 写一次按键（SIGO-186）：按 Host 那份 VT 此刻的模式编码后同 `input` 一样写给 core，结果按 `seq` 报回；
    * 不产生输出的按键报 `written`，事件不合规或还不知道终端状态时报 `unsent`。
@@ -128,7 +139,8 @@ export interface NativeObservation {
   /** 选区手势（SIGO-192），结果未校验，经 `./gesture.ts` 的 `readSelectResult` 读。旧模块没有。 */
   select?(event: TerminalSelectEvent): unknown;
   /** 回看搜索（SIGO-192），结果经 `readSearchResult` 读。旧模块没有。 */
-  search?(query: string): unknown;
+  search?(query: string, caseSensitive?: boolean): unknown;
+  searchPage?(query: string, caseSensitive: boolean, start: number): unknown;
   /**
    * 渲染端的格子像素（设备像素，SIGO-193）：Host 的 VT 按它换算 kitty 图片，并经 FACTS 告诉 core
    * （core 据此回答程序的像素尺寸查询）。
@@ -142,6 +154,8 @@ export interface NativeObserveOptions {
   readonly paced?: boolean;
   /** 附加内容（SIGO-193）：链接、kitty 图片、剪贴板帧，并把 kitty 应答交给 core。 */
   readonly extras?: boolean;
+  /** 同一原生回调额外通告已出帧的搜索画面代次。 */
+  readonly searchDisplay?: boolean;
 }
 
 /** Host 原生模块的能力：订阅终端（core 客户端 + 原生 VT + 差分）与离线差分器。 */
@@ -165,7 +179,7 @@ interface NativeExports {
     coreId: string,
     address: string,
     onEvent: (event: unknown) => void,
-    options?: { paced?: boolean; extras?: boolean },
+    options?: NativeObserveOptions,
   ): NativeObservation;
   ScreenDiffer: new (cols: number, rows: number) => NativeScreenDiffer;
 }
@@ -201,6 +215,13 @@ function readEvent(event: unknown): NativeTerminalEvent {
   if (typeof event === "object" && event !== null) {
     if ("frame" in event && event.frame instanceof Uint8Array)
       return { kind: "frame", frame: event.frame };
+    if ("searchRevision" in event && event.searchRevision != null) {
+      const revision = readSeq(event.searchRevision);
+      const frames = "searchFrames" in event ? readSeq(event.searchFrames) : undefined;
+      const resumeId = "searchResumeId" in event ? readSeq(event.searchResumeId) : undefined;
+      if (revision !== undefined && frames !== undefined && resumeId !== undefined)
+        return { kind: "search-display", revision, frames, resumeId };
+    }
     if ("written" in event && event.written != null) {
       const seq = readSeq(event.written);
       const at = "at" in event ? event.at : undefined;
@@ -217,11 +238,13 @@ function readEvent(event: unknown): NativeTerminalEvent {
     }
     if ("control" in event && event.control != null) {
       const state = terminalControlStateSchema.safeParse(event.control);
+      const takeId = "takeId" in event ? readSeq(event.takeId) : undefined;
       const automatic = "automaticInput" in event ? event.automaticInput : undefined;
-      if (state.success)
+      if (state.success && takeId !== undefined)
         return {
           kind: "control",
           state: state.data,
+          takeId,
           ...(typeof automatic === "boolean" && { automaticInput: automatic }),
         };
     }
@@ -244,8 +267,16 @@ function readNative(exports: unknown): { info: TerminalHostInfo; native: Termina
     throw new Error(
       "原生模块没有导出 observeTerminal / ScreenDiffer、键鼠编码或附加内容（版本过旧）",
     );
-  const info = terminalHostInfoSchema.safeParse(exports.hostInfo());
+  const rawInfo = exports.hostInfo();
+  const info = terminalHostInfoSchema.safeParse(rawInfo);
   if (!info.success) throw new Error(`原生模块报出的版本不合规：${info.error.message}`);
+  if (
+    typeof rawInfo !== "object" ||
+    rawInfo === null ||
+    !("protocol" in rawInfo) ||
+    rawInfo.protocol !== TERMINAL_HOST_PROTOCOL
+  )
+    throw new Error(`终端 Host 原生模块协议版本不匹配（需要 v${TERMINAL_HOST_PROTOCOL}）`);
   const { ScreenDiffer } = exports;
   return {
     info: info.data,
@@ -259,6 +290,7 @@ function readNative(exports: unknown): { info: TerminalHostInfo; native: Termina
           options && {
             ...(options.paced !== undefined && { paced: options.paced }),
             ...(options.extras !== undefined && { extras: options.extras }),
+            ...(options.searchDisplay !== undefined && { searchDisplay: options.searchDisplay }),
           },
         ),
       createScreenDiffer: (cols, rows) => new ScreenDiffer(cols, rows),
@@ -291,7 +323,25 @@ export function loadTerminalHost({
       reason: `${target} 没有终端 Host 预编译包，也没有本地构建（装 Zig 0.16 后运行 pnpm build，或按 README 拿预编译包）`,
     };
   try {
-    return { kind: "loaded", ...found, ...readNative(require(found.path)) };
+    const loaded = readNative(require(found.path));
+    const extension = loaded.info.searchExtensionSha256;
+    if (extension) {
+      const bundledPin = new URL("./ghostty.json", import.meta.url);
+      const pinFile = existsSync(bundledPin)
+        ? bundledPin
+        : new URL("../ghostty.json", import.meta.url);
+      const pin: unknown = JSON.parse(readFileSync(pinFile, "utf8"));
+      if (
+        typeof pin !== "object" ||
+        pin === null ||
+        !("searchExtensionSha256" in pin) ||
+        pin.searchExtensionSha256 !== extension ||
+        !("commit" in pin) ||
+        pin.commit !== loaded.info.ghostty.commit
+      )
+        throw new Error("Host 的 Ghostty 提交或搜索扩展身份与锁定值不符");
+    } else if (found.source === "prebuilt") throw new Error("预编译 Host 缺少搜索扩展身份");
+    return { kind: "loaded", ...found, ...loaded };
   } catch (error) {
     return {
       kind: "unavailable",

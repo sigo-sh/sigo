@@ -5,8 +5,9 @@ import { StatusDot } from "../../ui/index.ts";
 import { devInstance } from "../environment/dev-instance.ts";
 import { useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
-import { shortcutHint } from "./shortcuts.ts";
+import { useShortcutHint } from "./shortcuts.ts";
 import { onlineLabel, viewersLabel } from "./viewer-presence.ts";
+import { useWorkbench } from "./workbench-context.ts";
 
 // G7（SIGO-115）：MainCards 画板底部状态栏和标签栏右侧的在场胶囊。
 
@@ -26,6 +27,9 @@ export function WorkbenchStatusBar({
 }) {
   const { computers } = useComputers(directory);
   const coreLink = useCoreLink();
+  const desktop = useWorkbench().host;
+  const nextHint = useShortcutHint("next-attention", desktop);
+  const paletteHint = useShortcutHint("command-palette", desktop);
   const online = computers.filter(
     ({ status, current }) => status === "online" && !(current && coreLink.lost),
   ).length;
@@ -50,8 +54,8 @@ export function WorkbenchStatusBar({
           开发 · {devInstance.name}
         </span>
       )}
-      <span className="flex-none">{shortcutHint("next-attention")} 下一个等你处理</span>
-      <span className="flex-none">{shortcutHint("command-palette")} 命令</span>
+      {nextHint && <span className="flex-none">{nextHint} 下一个等你处理</span>}
+      {paletteHint && <span className="flex-none">{paletteHint} 命令</span>}
     </footer>
   );
 }

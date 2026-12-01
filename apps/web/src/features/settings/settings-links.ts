@@ -5,7 +5,7 @@ import { z } from "zod";
 // 刷新、复制地址和前进后退都回到同一个分区，关掉就回到打开前的页面。
 
 /** 设置分区：`general` 只在有本机环境连接时出现（桌面、本机浏览器），其余各壳都有。 */
-export const settingsSectionSchema = z.enum(["general", "appearance", "account"]);
+export const settingsSectionSchema = z.enum(["general", "appearance", "keyboard", "account"]);
 export type SettingsSection = z.infer<typeof settingsSectionSchema>;
 
 /** 根路由 search 的 `settings`：非法分区丢掉，弹窗不打开。 */
@@ -13,7 +13,9 @@ export const settingsParamSchema = settingsSectionSchema.optional().catch(undefi
 
 /** 某个壳能看到的分区，顺序即导航顺序。 */
 export function settingsSections(local: boolean): readonly SettingsSection[] {
-  return local ? ["general", "appearance", "account"] : ["appearance", "account"];
+  return local
+    ? ["general", "appearance", "keyboard", "account"]
+    : ["appearance", "keyboard", "account"];
 }
 
 /** 这个壳：有没有原生壳（Host，桌面）、有没有本机环境连接（桌面、本机浏览器）。 */
@@ -46,10 +48,11 @@ export function settingsLink(section: SettingsSection, replace = false) {
 }
 
 /** 关闭设置弹窗：去掉 `settings`，留在原页面。 */
-export function closeSettingsLink() {
+export function closeSettingsLink(replace = false) {
   return {
     to: ".",
     state: true,
+    ...(replace && { replace: true }),
     search: ({ settings: _closed, ...rest }: Record<string, unknown>) => rest,
   } as const;
 }

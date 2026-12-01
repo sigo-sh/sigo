@@ -8,11 +8,11 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 
 ## 决定
 
-- **构建**：`packages/terminal-host` 是 Cargo 工作区。`crates/ghostty-vt` 用 Zig 0.16 从 `ghostty.json` 锁定的提交编出 libghostty-vt 静态库（`-Demit-lib-vt -Doptimize=ReleaseFast -Dcpu=baseline`，参数照搬 herdr-core，不打补丁）；源码包按 sha256 校验，`build.rs` 核对提交标记，拿错版本就失败。`crates/host` 经 napi-rs 编成 `.node`。升级 Ghostty 只改 `ghostty.json`，跟随 herdr-core 的 `vendor/ghostty` 子模块。
+- **构建**：`packages/terminal-host` 是 Cargo 工作区。`crates/ghostty-vt` 用 Zig 0.16 从 `ghostty.json` 锁定的提交编出 libghostty-vt 静态库（`-Demit-lib-vt -Doptimize=ReleaseFast -Dcpu=baseline`，参数沿用 herdr-core）。SIGO-239 允许一处只读搜索扩展。上游搜索返回格子选区，字素内命中和尾空格的精确字节范围会在生成选区时丢失，因此在 Ghostty 搜索窗口生成候选前执行大小写比较。源码包和扩展各自校验 SHA-256，扩展只在本检出的构建目录应用。静态链接使用带版本的扩展符号，原生模块、预编译清单和 Host 握手记录扩展身份。`crates/host` 经 napi-rs 编成 `.node`。升级 Ghostty 跟随 herdr-core 的 `vendor/ghostty` 子模块重新校验扩展。搜索扩展限于查找和结果读取，Host v2 写入、粘贴和 PTY 保持原有契约。
 - **桌面进程**：Host 在独立的 Electron utility process（`Sigo Terminal Host`）里运行，不与托管 Companion 合并：原生模块崩溃不带走 Companion，开发模式（不托管 Companion）也照常有 Host。
 - **端口交接**：页面每次加载经 preload 向主进程要一条端口，主进程新建一对 `MessagePortMain`，一头随 `connect` 消息交给 Host 进程，一头经 `webContents.postMessage` 交给 preload，preload 用 `window.postMessage` 转进页面（contextBridge 传不了 MessagePort）。主进程之后不经手任何终端数据。端口上的首条消息是握手：Host 版本与链接进来的 Ghostty（版本、提交、库自报版本与优化档），或原生模块不可用的原因。
-- **线上结构**：控制消息是结构化克隆的普通对象，由 `@sigo/terminal-host/contract` 的 schema 校验；终端数据是二进制 ArrayBuffer，不经 JSON 或 base64。Electron 的 `MessagePortMain` 只能转移端口，帧按结构化克隆拷贝过去（一次 memcpy）。端口协议版本从 0（只有握手）起，SIGO-179 升到 1（订阅与差分帧 v1，见下节），本机与中继共用同一帧格式。
-- **预编译包不入库**：二进制按平台（mac arm64/x64、Linux x64、Windows x64）由 `terminal-host-prebuilds` 工作流编出、发布到 GitHub Release；仓库只提交 `prebuilds.json`（发布 tag、对应的 Ghostty 提交、各平台 sha256）。本机没有 Zig 时 `pnpm build` 按它下载并校验，放进被忽略的 `prebuilds/`；拿不到时 Host 在握手里报不可用，桌面其余功能照常，终端窗格报不可用（SIGO-183 起没有旧链路可退）。
+- **线上结构**：控制消息是结构化克隆的普通对象，由 `@sigo/terminal-host/contract` 的 schema 校验；终端数据是二进制 ArrayBuffer，不经 JSON 或 base64。Electron 的 `MessagePortMain` 只能转移端口，帧按结构化克隆拷贝过去（一次 memcpy）。端口协议版本从 0（只有握手）起，SIGO-179 升到 1（订阅与差分帧 v1，见下节），本机与中继共用同一帧格式。SIGO-229 将端口协议升至 2，接管请求和状态携带同一 `takeId`。屏幕差分与 core 协议保持原版本。 Web 开通道时声明端口版本，Companion 对旧缓存页面的缺省版本或版本不符返回 426。Web 验证下行首条 Host 握手后才开放端口。发布时应成套更新工作台、Companion 和原生 Host。加载器校验 `hostInfo.protocol`，旧预编译包或 `SIGO_TERMINAL_HOST_NATIVE` 指向旧模块时显示 Host 不可用。
+- **预编译包不入库**：二进制按平台（mac arm64/x64、Linux x64、Windows x64）由 `terminal-host-prebuilds` 工作流编出、发布到 GitHub Release。仓库提交的 `prebuilds.json` 记录发布 tag、Ghostty 提交、搜索扩展身份与各平台 SHA-256。本机没有 Zig 时 `pnpm build` 按清单下载并校验，放进被忽略的 `prebuilds/`。拿不到时 Host 在握手里报告不可用原因。
 
 ## 端口协议 v1 与差分帧格式（SIGO-179）
 
@@ -24,7 +24,7 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 
 | 部分           | 字段                                                                                                                                                                               |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 帧头（8 字节） | `u8 版本 = 1`、`u8 类型`（1 整屏快照、2 增量、3 尺寸）、`u16 列`、`u16 行`、`u16 保留 = 0`                                                                                         |
+| 帧头（8 字节） | `u8 版本 = 1`、`u8 类型`（1 整屏快照、2 增量、3 尺寸）、`u16 列`、`u16 行`、`u16 恢复世代`（屏幕帧使用，0 表示未标记）                                                             |
 | 尺寸帧         | 只有帧头；后面紧跟一份整屏快照                                                                                                                                                     |
 | 快照 / 增量    | `u8 标志`（bit0 带标题）、`u16 光标列`、`u16 光标行`、`u8 光标`（bit0 可见，bit1–2 形状：条 / 块 / 下划线 / 空心块）、`u32 模式位`、`[u32 标题字节数 + UTF-8]`、`u16 行数`，再逐行 |
 | 行             | `u16 行号`、`u16 区段数`，逐区段 `u8 样式位`、`前景色`、`背景色`、`u16 格数`，逐格 `u8 宽度`（0 宽字符尾格 / 1 / 2）、`u8 字节数`、`UTF-8 字素簇`；每行格数之和等于列数            |
@@ -33,6 +33,8 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 - 快照带全部行与标题；增量只带 render_state 标脏的行（光标离开的行也会被标脏），标题变了才带。光标、模式位每份都带。
 - 样式位与 ghostty-web `CellFlags` 同值：粗体 1、斜体 2、下划线 4、删除线 8、反显 16、隐藏 32、闪烁 64、暗淡 128。
 - 模式位依次是 DEC 私有模式 1、66、2004、9、1000、1002、1003、1005、1006、1015、1004、25、1016，第 13 位是「在备用屏」——现有输入层编码按键与鼠标要读的就是这些。
+- 模式位的第 14–21 位是 Ghostty 当前活动屏的 kitty 键盘标志，第 22 位表示 Host 已读到该值。第 22 位未设时，客户端视模式为未知；设了且标志为零时，表示 kitty 增强模式未启用。快照和模式变化的增量使用相同字段，帧布局和 Host v2 握手无需变化。
+- Host v2 的 `resume` 可带 `resumeId`。客户端在同一订阅内严格递增分配 1–65535。原生 Host 出帧时把已接受的世代写入屏幕帧头旧保留位，旧渲染器仍跳过该位。新客户端恢复后只用匹配世代的首次整屏快照确认活动屏模式，0 或缺失始终无法解除等待。遇到旧 Host 或世代耗尽时继续显示并转发普通语义输入，暂停依赖确定模式的操作。新订阅从零重新计数，活动订阅的 Ghostty 栈、PTY 和 `takeId` 均由原通道继续持有。
 - 颜色保留来源而不在 Host 解析：渲染端镜像按自己的主题解析（默认前景、16 色取主题，16–255 取 xterm 标准色），换主题不必重建 Host 状态；默认底色交给渲染器自己的底色（窗格表面）。
 - v1 起初不含历史、同步输出、节拍与暂停，由 SIGO-181 在 v1 上追加（见下节）；超链接（SIGO-193 追加，见「附加内容」）以外，OSC 4/10/11 动态改色、下划线样式与颜色仍没有带。
 
@@ -70,10 +72,11 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 
 ## 输入与接管走端口（SIGO-180）
 
-**请求**（追加在 v1 上，旧消息不变，端口协议版本仍为 1）：`{kind:"take", id, cols, rows}` 以本窗格网格接管（已接管时只改尺寸）、`{kind:"input", id, seq, data: ArrayBuffer}` 写一段输入、`{kind:"resize", id, cols, rows}`、`{kind:"focus", id, focused}`、`{kind:"release", id}`；`id` 是订阅 id，`seq` 由渲染端递增。**消息**：`{kind:"control", id, state:"active"|"unavailable"|"lost", automaticInput?}`、`{kind:"written", id, seq, at}`（`at` 是 Host 写完 core socket 时的墙钟毫秒，按键延迟追踪的 `core` 点位）、`{kind:"unsent", id, seq}`。
+**请求**（端口协议 v2）：`{kind:"take", id, cols, rows, takeId}` 以本窗格网格接管（已接管时只改尺寸）、`{kind:"input", id, seq, data: ArrayBuffer}` 写一段输入、`{kind:"resize", id, cols, rows}`、`{kind:"focus", id, focused}`、`{kind:"release", id}`；`id` 是订阅 id，`seq` 由渲染端递增。同一订阅中的新一轮接管分配新的 `takeId`，已接管时再次校尺沿用当前值。放开后，迟来的旧状态不会确认新一轮接管。**消息**：`{kind:"control", id, takeId, state:"active"|"unavailable"|"lost", automaticInput?}`、`{kind:"written", id, seq, at}`（`at` 是 Host 写完 core socket 时的墙钟毫秒，按键延迟追踪的 `core` 点位）、`{kind:"unsent", id, seq}`。
 
 - **同一条 core 连接**：接管时在订阅那条连接的 channel 0 上再发一次 `terminal.attach`（`observe:false` + 网格，core 据此调整 PTY 尺寸），拿到 active 通道号前的输入、尺寸、焦点按序排队，回复一到原样冲出。所以渲染端「接管 + 这次按键」连着发，不等 Companion 的接管回执，也不另开连接。画面仍只从 observe 通道来；active 通道的输出只归还 credit。写由 Host 进程的 JS 线程直接做，读线程只处理回复、credit 与关流，两边经同一把锁写 socket，帧不交错。
-- **判断在工作台，执行在 Host**：隐式接管（ADR-0004）、获得注意即接管（ADR-0016）、后台保留不接管（ADR-0015）仍由渲染端按 Companion 推来的控制事件决定。渲染端在发 `take` 的同时向 Companion 发「委托接管」（`/api/terminal/control` 带 `delegated:true`，只认本机主人）：Companion 照常推进代次、记接管者、推在场投影、收回别处的持有，只是不自己开 active 流。别处接管（控制事件变成 `other` 或 `none`）时渲染端发 `release`；窗格隐藏时不放开，active 通道留着维持 PTY 尺寸（与 Companion 挂起租约同义），回到前台再接管只改尺寸。经 Sigo 的输入记录（Inbox「谁处理了」）由渲染端节流（每秒至多一次）报给 Companion。
+- **投递与写出（SIGO-229）**：有效窗格把输入投到同一 Host 端口时完成本地提交，`written` 仍以 Host 写完 core socket 为准。切走清空页面待发送队列和未提交的组字，停止接收新输入。Host 按 release 与 attach 回复取得同一把锁的顺序处理。release 先处理时丢弃待写队列，迟到的 active 通道关闭。attach 回复先处理时通道已经建立，已投递的有效输入按序写出。失焦松键在同一端口上的 CLOSE 前处理。浏览器收到 Active 的时间只影响接管确认，首次按键继续与 take 连发。
+- **判断在工作台，执行在 Host**：隐式接管（ADR-0004）、获得注意即接管（ADR-0016）、后台保留不接管（ADR-0015）仍由渲染端按 Companion 推来的控制事件决定。渲染端在发 `take` 的同时向 Companion 发「委托接管」（`/api/terminal/control` 带 `delegated:true`，只认本机主人）：Companion 照常推进代次、记接管者、推在场投影、收回别处的持有，只是不自己开 active 流。别处接管（控制事件变成 `other` 或 `none`）时渲染端发 `release`；窗格隐藏时暂停已确认的 active 通道，回到前台再接管只改尺寸。尚未确认时先安排失焦松键，再发送 release。关闭通道也保留 core 当前的 PTY 尺寸。经 Sigo 的输入记录（Inbox「谁处理了」）由渲染端节流（每秒至多一次）报给 Companion。
 - **结果未知不重放**：已写进 socket 的输入只报 `written`；排队中遇到接管失败或断线的报 `unsent`，渲染端把它当作「没有送达」显示，不自动重发。
 - **委托接管被拒（409）**：本地 Host 收到 `take` 就执行，紧跟的按键当场写进 core，Companion 的仲裁是后到的；远程 Host 要等租约，被拒时那一键不会写进 core（见「远程走 Host」）。两边被拒时都放开 Host 的接管通道，PTY 尺寸随 core 侧持有者重新接管回到对方的网格（ADR-0015/0016）。界面按本地 / 远程如实说明：本地是「这次输入已经写进终端，不会再发第二遍」，远程是「这次输入没有发出」，不再提示「请再输入一次」；要接着输入先在这边重新接管。
 - **AUTOMATIC_INPUT**：core 自己应答终端查询并从输出里去掉；Host 的 VT 应答一律丢弃（与改造前渲染端不回写应答一致），协商结果只随 `control: active` 报上来。`resize_notifications` 只在 observe 通道上协商，active 通道不要。
@@ -88,22 +91,23 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 
 ## 键鼠编码在 Host（SIGO-186）
 
-**请求**（追加在 v1 上，端口协议版本仍为 1）：`{kind:"key", id, seq, event}` 与 `{kind:"mouse", id, seq, event}`，与 `input` 共用 `seq` 与 `written` / `unsent` 结果。按键事件 `{action:"press"|"repeat"|"release", code, mods, text?, unshifted?}`：`code` 是 W3C `KeyboardEvent.code`，`mods` 按位或（shift 1、ctrl 2、alt 4、super 8、capsLock 16、numLock 32，同 libghostty-vt `GhosttyMods`），`text` 是这次按键产生的文字，`unshifted` 是不按 Shift 的码点（省略时 Host 按美式布局补）。鼠标事件 `{action:"press"|"release"|"motion", button?, mods, x, y, cellWidth, cellHeight}`：位置是相对网格左上角的 CSS 像素，`button` 为 `left|middle|right|wheelUp|wheelDown`，不按键的移动省略。
+**请求**（SIGO-186 追加到端口 v1，v2 沿用）：`{kind:"key", id, seq, event}` 与 `{kind:"mouse", id, seq, event}`，与 `input` 共用 `seq` 与 `written` / `unsent` 结果。按键事件 `{action:"press"|"repeat"|"release", code, mods, text?, unshifted?}`：`code` 是 W3C `KeyboardEvent.code`，`mods` 按位或（shift 1、ctrl 2、alt 4、super 8、capsLock 16、numLock 32，同 libghostty-vt `GhosttyMods`），`text` 是这次按键产生的文字，`unshifted` 是不按 Shift 的码点（省略时 Host 按美式布局补）。鼠标事件 `{action:"press"|"release"|"motion", button?, mods, x, y, cellWidth, cellHeight}`：位置是相对网格左上角的 CSS 像素，`button` 为 `left|middle|right|wheelUp|wheelDown`，不按键的移动省略。
 
-- **按 Host 那份 VT 此刻的模式编码**：每次编码前 `ghostty_key_encoder_setopt_from_terminal` / `ghostty_mouse_encoder_setopt_from_terminal`，应用光标、小键盘、kitty 键盘协议、modifyOtherKeys、鼠标上报模式与格式都跟随程序；编码在订阅的 Session 锁里做，写 core 在 Control 锁里做，两把锁不嵌套。Host 的 VT 吃的是同一条 observe 流，与 core 自己的 VT 模式一致（core 只应答查询，不编码按键）。
+- **按 Host 那份 VT 此刻的模式编码**：每次编码前 `ghostty_key_encoder_setopt_from_terminal` / `ghostty_mouse_encoder_setopt_from_terminal`。按键排队时保留语义事件和接管代次，处理 Live 写入或 attach 回复时先锁 Session，再锁 Control，并用当前 VT 编码后写入。可选 `legacyEdit` 是六种传统编辑动作之一。原生 Host 声明 `legacyEditing` 时，此订阅通过 `legacy-edit-ready` 通告，客户端收到后才发送该可选字段。只有活动模式已确认且 kitty 标志为零才发送对应编辑输入，其他模式编码原始按键。已按编辑输入发送的 press 在增强模式中不产生 repeat 或孤立 release。Host 的 VT 读取同一条 observe 流，core 自己应答查询。
 - **macOS Option 当 Alt**：编码器 `MACOS_OPTION_AS_ALT = true`，渲染端不把 Option 改出的字（≈ 等）放进 `text`，Alt 组合一律 ESC 前缀，与改造前 ghostty-web（wasm 非 Darwin 分支）一致。
 - **不产生输出也报 `written`**：legacy 模式下的松开、没开上报时的鼠标事件编码为空，Host 不写 socket、直接报 `written`；事件不合规或订阅还没拿到网格时报 `unsent`。
 - **鼠标像素**：libghostty-vt 的格子是整数像素，Host 把格宽高取整（至少 1），位置按「第几格 + 格内比例」换到取整后的格子上，格子坐标与渲染端一致；SGR-Pixels（1016）报的像素是取整后的近似值。
-- **仍按文本发的**：粘贴（bracketed paste 由渲染端按镜像模式加括号）、输入法提交、表情面板/听写文字、全屏程序里滚轮换成的方向键（按镜像的 DECCKM），都走 `input`。
+- **仍走普通输入的**：输入法提交、表情面板和听写文字走 `input`。旧客户端仍可沿其现有协议发送字节。
+- **用户粘贴（SIGO-233）**：原生订阅支持时才发 `{kind:"guarded-paste-ready", id}`。新客户端只向已通告能力的订阅发 `{kind:"guarded-paste", id, seq, takeId, bracketed, data: ArrayBuffer}`，沿既有输入顺序和回执。渲染端按镜像的 DEC 2004 包装并清除多余结束标记。Host 在实际写入口、含接管队列排空时，核对活动接管代次和已解析的 DEC 2004，模式未知或不匹配则报 `unsent`。新客户端发现能力缺失时提示升级。已投递的输入按原序号等结果，缺回执时不重发。
 - **渲染端**：`@sigo/terminal-view` 的 `inputEvents` 选项打开时不建 ghostty-web 按键编码器，输入事件带 `key` / `mouse`，松开已送出的按键补一次 `release`；桌面 Host 路径打开它；SIGO-189 起浏览器与经中继的电脑走远程 Host 通道，同样打开；SIGO-187 起视图只发语义化事件（`inputEvents` 选项与本地编码一并删除）。
 
 ## 远程走 Host（SIGO-189）
 
 经中继打开的电脑、本机浏览器打开的回环工作台，终端同样由 Rust Host 提供差分：Companion 内嵌同一个原生模块（`@sigo/terminal-host/node` 的 `loadTerminalHost`，第一次用时加载），端口换成**远程 Host 通道**。手机端不变，仍收 core 字节流（`/api/observe`）。
 
-- **通道**：`POST /api/terminal/screen {channel, ...持钥证明}` 开一条下行流（`application/octet-stream`），一页一台电脑一条，多个终端订阅共用；`POST /api/terminal/screen/update {channel, messages}` 送上行请求（≤16 条、请求体 ≤4 KiB）。通道按访问会话（controlScopeId）归属，别的会话 404；会话失效、读取方断开时结束并取消全部订阅。Host 加载不了回 503 `terminal_host_unavailable`，旧 Companion 回 404，页面都退回 Companion 带输出的查看流（这条退路因此保留）。桌面主进程的工作台协议不装这个接口。
+- **通道**：`POST /api/terminal/screen {channel, protocol, ...持钥证明}` 开一条下行流（`application/octet-stream`），一页一台电脑一条，多个终端订阅共用；`POST /api/terminal/screen/update {channel, messages}` 送上行请求（≤16 条、请求体 ≤4 KiB）。通道按访问会话（controlScopeId）归属，别的会话 404；会话失效、读取方断开时结束并取消全部订阅。Host 加载失败时回 503 `terminal_host_unavailable`。缺少协议版本或版本不符时回 426 `terminal_host_protocol_mismatch`。Web 等下行的 Host 握手通过才开放端口。通道打开失败时显示 Host 不可用或版本不匹配。桌面主进程的工作台协议不装这个接口。
 - **下行**：整条通道一个 deflate-raw 流，同一轮写进的记录合成一次 `Z_SYNC_FLUSH`。记录 = `u32 LE 长度` + `u8 类型` + 内容；类型 0 是 JSON（握手，或端口协议里不带帧的 end / control / written / unsent），类型 1 是帧（`u8 id 字节数` + id + ADR 帧字节原样），单条 ≤4 MiB。
-- **上行**：端口协议请求经 JSON 搬运。`input.data` 是 base64，单段 ≤2 KiB 原始字节，长输入同一 `seq` 拆段、前几段带 `more: true`；`ready` 带 `received`（远端累计收到的压缩字节）。订阅一律按节拍推帧。
+- **上行**：端口协议请求经 JSON 搬运。`input.data` 和 `guarded-paste.data` 是 base64，单段 ≤2 KiB 原始字节，长输入同一 `seq` 拆段、前几段带 `more: true`。粘贴各段保留同一代次和模式。`ready` 带 `received`（远端累计收到的压缩字节）。订阅一律按节拍推帧。
 - **在途字节有上界**（`RemotePacer`）：远端的 `ready` 只当确认；给 Host 的 ready 由 Companion 放行——在途字节（已发未确认）低于预算才放，同一订阅两次放行至少隔 16ms，多订阅按等待先后轮流。预算按确认往返自适应（LEDBAT 式）：往返不超过基线 + 25ms + 基线/4 就加 max(4 KiB, 预算/8)，否则每个往返最多乘 0.7；预算 4 KiB–1 MiB，起始 32 KiB，往返基线 10 秒窗口。链路慢、远端不画（标签页隐藏时 rAF 停）都表现为确认变慢，Host 合并成更大的批、帧率随之下降；隐藏窗格暂停订阅，流量为 0。
 - **接管与输入**：经中继的 Web 按 [ADR-0026](./0026-relay-screen-takeover.md) 在加密屏幕隧道里发送接管和紧随的输入。Companion 只在该订阅的本次接管仲裁成功且租约仍有效时，把写入按序交给 Host。控制冲突经屏幕下行返回，输入另按序号确认写入、未写入或结果未知。本机浏览器沿用本机主人的委托接管，手机继续经原有控制接口接管。
 - **中继隧道的后续请求**：中继本来就双向转发；HPKE exporter 另派生一把 `Sigo relay v1 follow-up` 密钥（独立计数器），浏览器在响应头之后用它加密 `{path, body}` 继续发请求，Companion 按序转给本机接口、沿用这条隧道的会话、不回响应（失败即关隧道）。只允许 `/api/terminal/screen/update`（`TUNNEL_FOLLOW_UP_PATHS`）。确认和按键因此不用每次重新握手。
@@ -124,7 +128,9 @@ herdr-core 已经用原生 libghostty-vt 维护每个终端的屏幕，Sigo 却�
 
 - 端口上追加只读请求 `select{id, seq, event}` 与 `search{id, seq, query}`（远程通道同名，不核对输入权），Host 分别回 `selection{id, seq, selection, clicks, text?}` 与 `matches{id, seq, total, matches}`；协议版本不变（旧 Host 不认这两种请求，渲染端拿不到结果时退回本地选区）。
 - 选区用 libghostty-vt 的 selection gesture 状态机算：连击数（500ms、一格距离内）、单击按格 / 双击按词 / 三击按行（按 Ctrl/⌘ 三击选命令输出）、拖动的半格规则、矩形（macOS 按 Option，其余 Ctrl/⌘+Alt），与 Ghostty 一致；松开时带复制文字（`selection_format`：软换行接回、去行尾空白）。双击落在 URL / 路径上时选整段是 Ghostty Surface 层的规则，由终端视图按 Ghostty 的链接正则补上。
-- 搜索用 libghostty-vt 的 search，覆盖主屏历史与活动区，ASCII 不分大小写，一次最多回最新的 1000 个匹配（总数照实报）。
+- 搜索用 libghostty-vt 的 search，覆盖当前活动屏及 Host 已加载的历史。默认按 ASCII 不区分大小写，`caseSensitive: true` 时精确匹配 UTF-8 字节。原生匹配完成后取总数，再返回最新的最多 1000 项。
+- Host v2 握手在 `host.searchExtensionSha256` 报出扩展身份。指定、本地和预编译 addon 若声明该字段，加载时都须与此版本打包的 Ghostty 锁定值一致。缺少该字段的本地或指定 v2 addon 保留普通终端能力，预编译旧产物拒绝复用。具备扩展的订阅发送 `search-ready` 和独立能力版本 `1`，客户端只在收到认可版本时启用搜索，端口更换时重新协商。
+- `search` 请求带 `query`、可选的 `caseSensitive` 和只读请求序号。`matches` 结果为一次快照的 `total`、`matches` 及半开区间 `range`。区间从最新的匹配零起编号，本票返回 `[0, matches.length)`。后续分页可沿实际区间步进。远端按序发送，通过实际序列化字节数拒绝超限查询，同一订阅只保留最后一条未发送查询或清空请求。
 - 坐标一律是历史序号：主屏整屏第 y 行 = 最旧序号 + y（含还没出帧的新历史），备用屏第 r 行 = 主屏历史末尾 + r。渲染端按镜像换回自己的行号（`ScreenMirror.sequenceOfRow` / `rowOfSequence`）；结果在途时新出的历史会让行号短暂差几行，下一个结果即纠正。
 
 ## 附加内容：OSC 8 链接、kitty 图片、OSC 52 剪贴板、焦点上报（SIGO-193）

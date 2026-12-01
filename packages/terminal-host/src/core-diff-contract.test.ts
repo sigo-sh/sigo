@@ -309,10 +309,10 @@ describe.runIf(hc && host.kind === "loaded")("Host 差分补全接真实 core（
       expect(frames.length).toBe(paused);
       expect(mirror.text()).not.toContain("burst-done 40");
 
-      observation.resume();
+      observation.resume(7);
       expect(await until(() => mirror.text().includes("burst-done 40"))).toBe(true);
       const resumed = frames.slice(paused);
-      expect(resumed[0]?.kind).toBe("snapshot");
+      expect(resumed[0]).toMatchObject({ kind: "snapshot", resumeId: 7 });
       expect(
         await until(() =>
           frames.slice(paused + 1).some((frame) => frame.kind === "history" && frame.reset),

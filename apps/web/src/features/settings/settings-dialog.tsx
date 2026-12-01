@@ -1,12 +1,16 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useId, useRef } from "react";
 
 import { Button, cn, Dialog, DialogClose, DialogContent, DialogTitle } from "../../ui/index.ts";
 import { DesktopDevices } from "../devices/desktop-devices.tsx";
+import { isComposingKey, useShortcut } from "../workbench/shortcuts.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
+import { useWorkbenchOverlays } from "../workbench/workbench-overlays.tsx";
 import { AccountSections } from "./desktop-account-settings.tsx";
 import { DesktopAppearance } from "./desktop-appearance.tsx";
 import { DesktopCompanion } from "./desktop-companion.tsx";
 import { DesktopGeneral } from "./desktop-general.tsx";
+import { KeyboardSettings } from "./keyboard-settings.tsx";
 import {
   closeSettingsLink,
   resolveSection,
@@ -15,6 +19,7 @@ import {
   settingsSections,
   type SettingsSection,
 } from "./settings-links.ts";
+import { useSettingsLink } from "./use-settings-link.ts";
 import { WebSettingsAccount } from "./web-settings-account.tsx";
 
 // 设置弹窗：叠在工作台上，左侧分区导航，右侧当前分区；打开与否、哪个分区都由地址里的 `settings` 决定
@@ -23,6 +28,7 @@ import { WebSettingsAccount } from "./web-settings-account.tsx";
 const LABELS: Record<SettingsSection, string> = {
   general: "通用",
   appearance: "外观",
+  keyboard: "快捷键",
   account: "账号与设备",
 };
 
@@ -82,6 +88,7 @@ function SectionBody({ section }: { section: SettingsSection }) {
   const { host, localEnvironmentId, service } = useWorkbench();
   if (section === "general") return <DesktopGeneral />;
   if (section === "appearance") return <DesktopAppearance />;
+  if (section === "keyboard") return <KeyboardSettings />;
   if (host)
     return (
       <>
@@ -111,51 +118,92 @@ export function SettingsDialog() {
   );
   const { host, localEnvironmentId } = useWorkbench();
   const navigate = useNavigate();
+  const settings = useSettingsLink();
+  const keyboard = useSettingsLink("keyboard");
   const local = localEnvironmentId !== undefined;
   const section = requested && resolveSection(requested, { host, local });
+  useShortcut("settings", () => void navigate(settings));
+  useShortcut("keyboard-settings", () => void navigate(keyboard));
+  return section && <OpenSettingsDialog section={section} local={local} />;
+}
+
+function OpenSettingsDialog({ section, local }: { section: SettingsSection; local: boolean }) {
+  const navigate = useNavigate();
+  const { openPalette, paletteUnavailable, captureFocus, restoreFocus } = useWorkbenchOverlays();
+  // 这个实例只承载一次打开，切分区不替换实例，关闭重开会获得新的代次。
+  const generation = useRef<number | undefined>(undefined);
+  const paletteReason = useId();
   return (
     <Dialog
-      open={section !== undefined}
+      open
       closeOnRouteChange={false}
       onOpenChange={(open) => {
         if (!open) void navigate(closeSettingsLink());
       }}
     >
-      {section && (
-        <DialogContent
-          showCloseButton={false}
-          aria-describedby={undefined}
-          className={cn(
-            // 画板 DeskAppearance / DeskDevices（决策 0039）：底色 card-dim，比窗口 ground 亮一档，分组卡片 card 仍高一层。
-            "flex gap-0 overflow-hidden border-line-hair bg-surface-card-dim p-0 shadow-modal",
-            "max-sm:top-0 max-sm:flex-col max-sm:rounded-none",
-            "sm:h-170 sm:max-h-[calc(100dvh-4rem)] sm:max-w-240 sm:rounded-surface",
+      <DialogContent
+        showCloseButton={false}
+        onOpenAutoFocus={() => {
+          generation.current = captureFocus();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (generation.current !== undefined) restoreFocus(generation.current);
+        }}
+        onEscapeKeyDown={(event) => {
+          if (
+            isComposingKey(event) ||
+            (event.target instanceof Element && event.target.closest("[data-shortcut-recorder]"))
+          )
+            event.preventDefault();
+        }}
+        aria-describedby={undefined}
+        className={cn(
+          // 画板 DeskAppearance / DeskDevices（决策 0039）：底色 card-dim，比窗口 ground 亮一档，分组卡片 card 仍高一层。
+          "flex gap-0 overflow-hidden border-line-hair bg-surface-card-dim p-0 shadow-modal",
+          "max-sm:top-0 max-sm:flex-col max-sm:rounded-none",
+          "sm:h-170 sm:max-h-[calc(100dvh-4rem)] sm:max-w-240 sm:rounded-surface",
+        )}
+      >
+        <aside className="flex flex-none flex-col gap-3 max-sm:pt-4 sm:w-52 sm:border-r sm:border-line-hair sm:py-4">
+          <DialogTitle className="px-4.5 text-body-lg font-semibold">设置</DialogTitle>
+          <DeskSettingsNav section={section} sections={settingsSections(local)} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="small"
+            onClick={() => openPalette(true)}
+            disabled={paletteUnavailable !== undefined}
+            aria-describedby={paletteUnavailable ? paletteReason : undefined}
+            className="mx-2 self-start"
+          >
+            打开命令面板
+          </Button>
+          {paletteUnavailable && (
+            <p id={paletteReason} className="m-0 px-3 text-caption text-fg-muted">
+              {paletteUnavailable}
+            </p>
           )}
-        >
-          <aside className="flex flex-none flex-col gap-3 max-sm:pt-4 sm:w-52 sm:border-r sm:border-line-hair sm:py-4">
-            <DialogTitle className="px-4.5 text-body-lg font-semibold">设置</DialogTitle>
-            <DeskSettingsNav section={section} sections={settingsSections(local)} />
-          </aside>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <header className="flex flex-none items-center gap-3 border-b border-line-hair py-3 pr-3 pl-8 max-sm:pl-4">
-              <h2 className="m-0 flex-1 text-body-lg font-semibold">{LABELS[section]}</h2>
-              <DialogClose asChild>
-                <Button type="button" variant="ghost" size="small" aria-label="关闭设置">
-                  <CloseIcon />
-                </Button>
-              </DialogClose>
-            </header>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <div
-                data-layout="settings"
-                className="mx-auto flex max-w-180 flex-col gap-6 px-8 pt-6 pb-8 max-sm:px-4"
-              >
-                <SectionBody section={section} />
-              </div>
+        </aside>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <header className="flex flex-none items-center gap-3 border-b border-line-hair py-3 pr-3 pl-8 max-sm:pl-4">
+            <h2 className="m-0 flex-1 text-body-lg font-semibold">{LABELS[section]}</h2>
+            <DialogClose asChild>
+              <Button type="button" variant="ghost" size="small" aria-label="关闭设置">
+                <CloseIcon />
+              </Button>
+            </DialogClose>
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div
+              data-layout="settings"
+              className="mx-auto flex max-w-180 flex-col gap-6 px-8 pt-6 pb-8 max-sm:px-4"
+            >
+              <SectionBody section={section} />
             </div>
           </div>
-        </DialogContent>
-      )}
+        </div>
+      </DialogContent>
     </Dialog>
   );
 }

@@ -84,5 +84,6 @@ export function nextAttention(
   const index = current
     ? order.findIndex((entry) => sameTerminalReference(entry.reference, current))
     : -1;
-  return order[(index + 1) % order.length];
+  const next = order[(index + 1) % order.length];
+  return next && current && sameTerminalReference(next.reference, current) ? undefined : next;
 }

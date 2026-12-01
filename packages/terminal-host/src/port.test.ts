@@ -3,8 +3,14 @@ import { MessageChannel, type MessagePort } from "node:worker_threads";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { subscribeTerminal } from "./client.ts";
 import { terminalHostGreetingSchema, terminalHostMessageSchema } from "./contract.ts";
-import type { LoadedTerminalHost, NativeTerminalEvent, TerminalHostNative } from "./native.ts";
+import type {
+  LoadedTerminalHost,
+  NativeObservation,
+  NativeTerminalEvent,
+  TerminalHostNative,
+} from "./native.ts";
 import {
   serveTerminalHostConnections,
   serveTerminalHostPort,
@@ -34,7 +40,7 @@ function mainPort(port: MessagePort): TerminalHostPort {
 }
 
 /** 替身原生模块：记下每次订阅，测试按需推事件。 */
-function fakeNative() {
+function fakeNative(searchPage?: NativeObservation["searchPage"]) {
   const subscriptions: {
     sockets: readonly string[];
     coreId: string;
@@ -69,7 +75,7 @@ function fakeNative() {
         requestHistory: (first, count) => subscription.calls.push(`history ${first} ${count}`),
         cell: (width, height) => subscription.calls.push(`cell ${width} ${height}`),
         stats: () => ({ bytesIn: 0, batches: 0, frames: 0, bytesOut: 0, maxFrame: 0, maxBatch: 0 }),
-        take: (cols, rows) => calls.push(["take", cols, rows]),
+        take: (cols, rows, takeId) => calls.push(["take", cols, rows, takeId]),
         input: (seq, bytes) => calls.push(["input", seq, new TextDecoder().decode(bytes)]),
         key: (seq, event) => calls.push(["key", seq, event]),
         mouse: (seq, event) => calls.push(["mouse", seq, event]),
@@ -85,13 +91,14 @@ function fakeNative() {
             text: null,
           };
         },
-        search: (query) => {
-          calls.push(["search", query]);
+        search: (query, caseSensitive) => {
+          calls.push(["search", query, caseSensitive]);
           return {
             total: 3,
             matches: [{ start: { row: 9, col: 1 }, end: { row: 9, col: 2 }, rectangle: false }],
           };
         },
+        ...(searchPage && { searchPage }),
       };
     },
     createScreenDiffer: () => {
@@ -141,7 +148,7 @@ describe("终端 Host 端口", () => {
     const [data] = (await once(port2, "message")) as [unknown];
     expect(terminalHostGreetingSchema.parse(data)).toEqual({
       kind: "hello",
-      protocol: 1,
+      protocol: 2,
       host: info,
     });
   });
@@ -226,17 +233,17 @@ describe("终端 Host 端口", () => {
     port2.postMessage({ kind: "subscribe", id: "s", coreId: "core", address: "t1" });
     await until(() => subscriptions.length === 1);
     const bytes = (text: string) => new TextEncoder().encode(text).buffer;
-    port2.postMessage({ kind: "take", id: "s", cols: 100, rows: 30 });
+    port2.postMessage({ kind: "take", id: "s", cols: 100, rows: 30, takeId: 41 });
     port2.postMessage({ kind: "input", id: "s", seq: 1, data: bytes("你") });
     port2.postMessage({ kind: "resize", id: "s", cols: 90, rows: 30 });
     port2.postMessage({ kind: "focus", id: "s", focused: false });
     port2.postMessage({ kind: "input", id: "s", seq: 2, data: bytes("\r") });
     port2.postMessage({ kind: "release", id: "s" });
     // 越界的网格是坏消息，不执行。
-    port2.postMessage({ kind: "take", id: "s", cols: 0, rows: 30 });
+    port2.postMessage({ kind: "take", id: "s", cols: 0, rows: 30, takeId: 41 });
     await until(() => subscriptions[0]?.calls.length === 6);
     expect(subscriptions[0]?.calls).toEqual([
-      ["take", 100, 30],
+      ["take", 100, 30, 41],
       ["input", 1, "你"],
       ["resize", 90, 30],
       ["focus", false],
@@ -244,16 +251,16 @@ describe("终端 Host 端口", () => {
       ["release"],
     ]);
 
-    subscriptions[0]?.emit({ kind: "control", state: "active", automaticInput: true });
+    subscriptions[0]?.emit({ kind: "control", state: "active", takeId: 41, automaticInput: true });
     subscriptions[0]?.emit({ kind: "written", seq: 1, at: 1234.5 });
     subscriptions[0]?.emit({ kind: "unsent", seq: 2 });
-    subscriptions[0]?.emit({ kind: "control", state: "lost" });
+    subscriptions[0]?.emit({ kind: "control", state: "lost", takeId: 41 });
     await until(() => messages.length === 5);
     expect(messages.slice(1)).toEqual([
-      { kind: "control", id: "s", state: "active", automaticInput: true },
+      { kind: "control", id: "s", state: "active", takeId: 41, automaticInput: true },
       { kind: "written", id: "s", seq: 1, at: 1234.5 },
       { kind: "unsent", id: "s", seq: 2 },
-      { kind: "control", id: "s", state: "lost" },
+      { kind: "control", id: "s", state: "lost", takeId: 41 },
     ]);
   });
 
@@ -280,7 +287,7 @@ describe("终端 Host 端口", () => {
       cellWidth: 8,
       cellHeight: 16,
     };
-    port2.postMessage({ kind: "take", id: "s", cols: 80, rows: 24 });
+    port2.postMessage({ kind: "take", id: "s", cols: 80, rows: 24, takeId: 41 });
     port2.postMessage({ kind: "key", id: "s", seq: 0, event: key });
     port2.postMessage({
       kind: "input",
@@ -293,7 +300,7 @@ describe("终端 Host 端口", () => {
     port2.postMessage({ kind: "release", id: "s" });
     await until(() => subscriptions[0]?.calls.length === 5);
     expect(subscriptions[0]?.calls).toEqual([
-      ["take", 80, 24],
+      ["take", 80, 24, 41],
       ["key", 0, key],
       ["input", 1, "你"],
       ["mouse", 2, mouse],
@@ -301,7 +308,7 @@ describe("终端 Host 端口", () => {
     ]);
   });
 
-  it("选区手势与回看搜索（SIGO-192）交给订阅算，结果按请求序号报回；没有订阅时回空结果", async () => {
+  it.each([false, true])("只在原生 Host 支持时发送编辑能力通知（%s）", async (supported) => {
     const { port1, port2 } = channel();
     const messages = inbox(port2);
     const { native, subscriptions } = fakeNative();
@@ -309,21 +316,48 @@ describe("终端 Host 端口", () => {
       kind: "loaded",
       source: "build",
       path: "/x",
-      info,
+      info: supported ? { ...info, legacyEditing: true } : info,
+      native,
+    });
+    const raw = { action: "press", code: "ArrowLeft", mods: 4 };
+    const event = supported ? { ...raw, legacyEdit: "word-left" } : raw;
+    port2.postMessage({ kind: "subscribe", id: "s", coreId: "core", address: "t1" });
+    await until(() => subscriptions.length === 1);
+    port2.postMessage({ kind: "key", id: "s", seq: 1, event });
+    await until(() => subscriptions[0]?.calls.length === 1);
+    subscriptions[0]?.emit({ kind: "written", seq: 1, at: 25 });
+    await until(() => messages.length === (supported ? 3 : 2));
+    expect(messages.slice(1)).toEqual([
+      ...(supported ? [{ kind: "legacy-edit-ready", id: "s" }] : []),
+      { kind: "written", id: "s", seq: 1, at: 25 },
+    ]);
+    expect(subscriptions[0]?.calls).toEqual([["key", 1, event]]);
+  });
+
+  it("端口通告搜索能力，保留大小写选项与结果范围，并报告不可用的订阅", async () => {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    const { native, subscriptions } = fakeNative();
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "build",
+      path: "/x",
+      info: { ...info, searchExtensionSha256: "a".repeat(64) },
       native,
     });
     port2.postMessage({ kind: "subscribe", id: "s", coreId: "core", address: "t1" });
     await until(() => subscriptions.length === 1);
     const event = { action: "press", row: 7, col: 2, x: 2.3, y: 0.5, rows: 24, time: 12 };
     port2.postMessage({ kind: "select", id: "s", seq: 4, event });
-    port2.postMessage({ kind: "search", id: "s", seq: 5, query: "err" });
+    port2.postMessage({ kind: "search", id: "s", seq: 5, query: "Err ", caseSensitive: true });
     port2.postMessage({ kind: "search", id: "nope", seq: 6, query: "err" });
-    await until(() => messages.length === 4);
+    await until(() => messages.length === 5);
     expect(subscriptions[0]?.calls).toEqual([
       ["select", event],
-      ["search", "err"],
+      ["search", "Err ", true],
     ]);
     expect(messages.slice(1)).toEqual([
+      { kind: "search-ready", id: "s", version: 1, extensionSha256: "a".repeat(64) },
       {
         kind: "selection",
         id: "s",
@@ -336,12 +370,178 @@ describe("终端 Host 端口", () => {
         id: "s",
         seq: 5,
         total: 3,
+        range: { start: 0, end: 1 },
         matches: [{ start: { row: 9, col: 1 }, end: { row: 9, col: 2 }, rectangle: false }],
       },
-      { kind: "matches", id: "nope", seq: 6, total: 0, matches: [] },
+      { kind: "matches", id: "nope", seq: 6, status: "unavailable", total: 0, matches: [] },
     ]);
     for (const message of messages.slice(1))
       expect(terminalHostMessageSchema.safeParse(message).success).toBe(true);
+  });
+
+  it("Host 已生成的旧跨页回执晚于新内容和 marker 到达时作废", async () => {
+    const { port1, port2 } = channel();
+    let revision = 7;
+    const match = { start: { row: 0, col: 0 }, end: { row: 0, col: 1 }, rectangle: false };
+    const { native, subscriptions } = fakeNative((_query, _exact, start) => ({
+      total: revision === 7 ? 1001 : 0,
+      revision,
+      matches: Array.from({ length: revision === 7 ? (start === 0 ? 1000 : 1) : 0 }, () => match),
+    }));
+    const port = mainPort(port1);
+    let held: unknown;
+    serveTerminalHostPort(
+      {
+        ...port,
+        postMessage(message) {
+          const result = terminalHostMessageSchema.safeParse(message);
+          if (result.success && result.data.kind === "matches" && result.data.range?.start === 1000)
+            held = message;
+          else port.postMessage(message);
+        },
+      },
+      {
+        kind: "loaded",
+        source: "build",
+        path: "/x",
+        info: { ...info, searchExtensionSha256: "a".repeat(64), searchPaging: true },
+        native,
+      },
+    );
+    const visible: string[] = [];
+    const subscription = subscribeTerminal(
+      port2,
+      { coreId: "core", address: "t1" },
+      {
+        frame(frame) {
+          if (frame.kind === "delta") visible.push(frame.lines[0]?.cells[0]?.text ?? "");
+        },
+        history: () => undefined,
+        end: () => undefined,
+      },
+    );
+    await until(() => subscription.searchAvailable?.() === true);
+    const observation = subscriptions[0];
+    if (!observation) throw new Error("缺少原生观察夹具");
+    observation.emit({ kind: "frame", frame: Uint8Array.of(1, 3, 1, 0, 1, 0, 0, 0) });
+    observation.emit({ kind: "search-display", revision, frames: 1, resumeId: 0 });
+    const first = await subscription.search("x");
+    if (!first?.snapshot) throw new Error("缺少首页快照");
+    expect(first.isCurrent?.()).toBe(true);
+
+    const next = subscription.search("x", { page: { index: 1000, snapshot: first.snapshot } });
+    await until(() => held !== undefined);
+    expect(held).toMatchObject({
+      kind: "matches",
+      display: 7,
+      snapshot: first.snapshot,
+      range: { start: 1000, end: 1001 },
+      matches: [match],
+    });
+
+    revision = 8;
+    // 协议 v1 增量：1×1，第一行唯一一格改成 y。
+    const content = new Uint8Array([
+      1, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1,
+      121,
+    ]);
+    observation.emit({ kind: "frame", frame: content });
+    observation.emit({ kind: "search-display", revision, frames: 2, resumeId: 0 });
+    port.postMessage(held);
+    await expect(next).resolves.toMatchObject({ status: "stale", matches: [] });
+    expect(visible).toEqual(["y"]);
+    expect(first.isCurrent?.()).toBe(false);
+    await expect(subscription.search("x")).resolves.toMatchObject({ total: 0, display: 8 });
+  });
+
+  it("分页快照限定订阅、关键词和输出代次，旧客户端仍收到基础结果", async () => {
+    const { port1, port2 } = channel();
+    const messages = inbox(port2);
+    let revision = 7;
+    const match = { start: { row: 9, col: 1 }, end: { row: 9, col: 2 }, rectangle: false };
+    const reversed = { ...match, start: match.end, end: match.start };
+    const { native, subscriptions } = fakeNative((query, _exact, start) => ({
+      total: 1004,
+      revision,
+      matches: Array.from({ length: start === 0 ? 1000 : 4 }, () =>
+        query === "bad" ? reversed : match,
+      ),
+    }));
+    serveTerminalHostPort(mainPort(port1), {
+      kind: "loaded",
+      source: "build",
+      path: "/x",
+      info: { ...info, searchExtensionSha256: "a".repeat(64), searchPaging: true },
+      native,
+    });
+    port2.postMessage({
+      kind: "subscribe",
+      id: "s",
+      coreId: "core",
+      address: "t1",
+      history: true,
+      searchPaging: true,
+    });
+    port2.postMessage({
+      kind: "subscribe",
+      id: "t",
+      coreId: "core",
+      address: "t2",
+      history: true,
+      searchPaging: true,
+    });
+    port2.postMessage({
+      kind: "subscribe",
+      id: "legacy",
+      coreId: "core",
+      address: "t3",
+      history: true,
+    });
+    await until(() => messages.length === 4);
+    expect(messages[1]).toMatchObject({ kind: "search-ready", version: 1, paging: true });
+    expect(messages[3]).toEqual({
+      kind: "search-ready",
+      id: "legacy",
+      version: 1,
+      extensionSha256: "a".repeat(64),
+    });
+    async function ask(message: object) {
+      const count = messages.length;
+      port2.postMessage({ kind: "search", id: "s", seq: count, query: "Err", ...message });
+      await until(() => messages.length === count + 1);
+      const result = terminalHostMessageSchema.parse(messages[count]);
+      if (result.kind !== "matches") throw new Error("缺少搜索回执");
+      return result;
+    }
+
+    const first = await ask({ page: { index: 0 } });
+    expect(first).toMatchObject({ total: 1004, range: { start: 0, end: 1000 }, display: 7 });
+    const page = { index: 1000, snapshot: first.snapshot };
+    const older = await ask({ page });
+    expect(older).toMatchObject({ snapshot: first.snapshot, range: { start: 1000, end: 1004 } });
+    expect(older.matches).toEqual([match, match, match, match]);
+    await expect(ask({ id: "t", page })).resolves.toMatchObject({ status: "stale" });
+    await expect(ask({ query: "err", page })).resolves.toMatchObject({ status: "stale" });
+    await expect(ask({ caseSensitive: true, page })).resolves.toMatchObject({ status: "stale" });
+    revision++;
+    await expect(ask({ page })).resolves.toMatchObject({ status: "stale", matches: [] });
+    await expect(ask({ query: "bad", page: { index: 0 } })).resolves.toMatchObject({
+      status: "error",
+      matches: [],
+    });
+    expect(
+      terminalHostMessageSchema.safeParse({
+        kind: "selection",
+        id: "s",
+        seq: 0,
+        clicks: 1,
+        selection: reversed,
+      }).success,
+    ).toBe(true);
+    const legacy = await ask({});
+    expect(legacy.snapshot).toBeUndefined();
+    expect(legacy.range).toEqual({ start: 0, end: 1 });
+    expect(subscriptions[0]?.calls).toEqual([["search", "Err", undefined]]);
   });
 
   it("没有这条订阅时的按键同样报 unsent", async () => {
@@ -376,7 +576,7 @@ describe("终端 Host 端口", () => {
       info,
       native,
     });
-    port2.postMessage({ kind: "take", id: "nope", cols: 80, rows: 24 });
+    port2.postMessage({ kind: "take", id: "nope", cols: 80, rows: 24, takeId: 41 });
     port2.postMessage({ kind: "input", id: "nope", seq: 3, data: new ArrayBuffer(1) });
     await until(() => messages.length === 2);
     expect(messages[1]).toEqual({ kind: "unsent", id: "nope", seq: 3 });

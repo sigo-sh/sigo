@@ -1,3 +1,4 @@
+import { sidebarActionLabel } from "@sigo/keymap";
 import { Link } from "@tanstack/react-router";
 import { PanelLeft, Search, Settings } from "lucide-react";
 import { useState } from "react";
@@ -6,9 +7,10 @@ import { cn, Kbd } from "../../ui/index.ts";
 import { AccountIcon } from "../account/account-chrome.tsx";
 import { AddPhoneFooterButton } from "../devices/desktop-add-phone.tsx";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
-import { shortcutHint } from "./shortcuts.ts";
+import { useShortcutHint } from "./shortcuts.ts";
+import { useWorkbenchOverlays } from "./workbench-overlays.tsx";
 
-// 侧栏框架（MainCards 画板 F1）：顶行的收起按钮、底栏三个入口，以及 ⌘\ 收起状态的按设备保存。
+// 侧栏框架（MainCards 画板 F1）：顶行的收起按钮、底栏三个入口，以及收起状态的按设备保存。
 // 桌面和 Web 共用；红绿灯由系统画在侧栏顶行，Web 没有，「添加手机」也只由桌面壳传进来。
 
 const SIDEBAR_COLLAPSED_KEY = "sigo:sidebar-collapsed";
@@ -44,11 +46,13 @@ export function useSidebarCollapsed() {
 
 /** 侧栏顶行右侧的收起按钮；桌面红绿灯由系统画在同一行的左侧。 */
 export function SidebarCollapseButton({ onCollapse }: { onCollapse: () => void }) {
+  const hint = useShortcutHint("toggle-sidebar");
+  const label = sidebarActionLabel(false);
   return (
     <button
       type="button"
-      aria-label="收起侧栏"
-      title="收起侧栏 ⌘\\"
+      aria-label={label}
+      title={hint ? `${label} ${hint}` : label}
       onClick={onCollapse}
       className="grid size-7 place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
     >
@@ -59,11 +63,13 @@ export function SidebarCollapseButton({ onCollapse }: { onCollapse: () => void }
 
 /** 侧栏收起后出现在标签栏最左侧的展开按钮。 */
 export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
+  const hint = useShortcutHint("toggle-sidebar");
+  const label = sidebarActionLabel(true);
   return (
     <button
       type="button"
-      aria-label="展开侧栏"
-      title="展开侧栏 ⌘\\"
+      aria-label={label}
+      title={hint ? `${label} ${hint}` : label}
       onClick={onExpand}
       className="grid size-7 flex-none place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
     >
@@ -72,21 +78,42 @@ export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
   );
 }
 
-/** 侧栏顶行下方的「跳转到终端或 Space」：点开 ⌘K 命令面板（MainCards 画板 F3）。 */
+/** 侧栏顶行下方的「跳转到终端或 Space」：点开命令面板（MainCards 画板 F3）。 */
 export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
+  const hint = useShortcutHint("command-palette");
   return (
-    <div className="flex-none px-2 pb-1">
+    <div role="toolbar" aria-label="工作台命令" className="flex-none px-2 pb-1">
       <button
         type="button"
         aria-label="跳转到终端或 Space"
+        title="打开命令面板"
+        data-palette-trigger=""
+        aria-haspopup="dialog"
         onClick={onOpen}
         className="flex h-7.5 w-full items-center gap-2 rounded-control border border-line-hair bg-surface-card px-2 text-left text-body-sm text-fg-subtle hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
       >
         <Search aria-hidden="true" className="size-3.5 flex-none" />
         <span className="min-w-0 flex-1 truncate">跳转到终端或 Space</span>
-        <Kbd>{shortcutHint("command-palette")}</Kbd>
+        {hint && <Kbd>{hint}</Kbd>}
       </button>
     </div>
+  );
+}
+
+/** 侧栏隐藏时仍可直接打开命令面板。 */
+export function ToolbarPaletteButton() {
+  const { openPalette } = useWorkbenchOverlays();
+  return (
+    <button
+      type="button"
+      data-palette-trigger=""
+      aria-label="打开命令面板"
+      aria-haspopup="dialog"
+      onClick={() => openPalette()}
+      className="grid size-7 flex-none place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
+    >
+      <Search aria-hidden="true" className="size-3.5" />
+    </button>
   );
 }
 

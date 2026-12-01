@@ -1,6 +1,7 @@
 import type { LayoutNode } from "@sigo/layout/contract";
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
+import { canRunShortcut, consumeFocusKey } from "./shortcuts.ts";
 import { dragWeights, pairPercent, type DragStart } from "./split-weights.ts";
 
 // 窗格区的布局树：row / column 按 flex 权重分空间，相邻窗格之间是一根可拖动的分隔线。
@@ -11,12 +12,50 @@ export interface SplitResize {
   sizes: { id: string; weight: number }[];
 }
 
+export interface DividerTarget {
+  splitId: string;
+  index: number;
+}
+
+export interface SplitPreview extends DividerTarget {
+  offset: number;
+  vertical: boolean;
+}
+
+export function focusedDivider(node: LayoutNode, paneId: string): DividerTarget | undefined {
+  if (node.type !== "row" && node.type !== "column") return;
+  const children = node.children ?? [];
+  const index = children.findIndex((child) => containsPane(child, paneId));
+  const child = children[index];
+  if (!child) return;
+  return (
+    focusedDivider(child, paneId) ??
+    (children.length > 1 ? { splitId: node.id, index: Math.max(0, index - 1) } : undefined)
+  );
+}
+
+/** 读实际主轴。窄屏下 row 也可能纵向排列。 */
+export function measureDivider(divider: HTMLElement) {
+  const before = divider.previousElementSibling;
+  const after = divider.nextElementSibling;
+  const parent = divider.parentElement;
+  if (!before || !after || !parent) return undefined;
+  const vertical = getComputedStyle(parent).flexDirection.startsWith("column");
+  const size = (element: Element) => {
+    const box = element.getBoundingClientRect();
+    return vertical ? box.height : box.width;
+  };
+  return { vertical, before: size(before), after: size(after) };
+}
+
 interface TreeProps {
   node: LayoutNode;
   expanded: string | undefined;
   /** 写回不可用（布局没读到、上一次改动未确认）时不让拖。 */
   resizeDisabled: boolean;
   onResize: (resize: SplitResize) => void;
+  onAdjust: (target: DividerTarget, element: HTMLElement) => boolean;
+  preview: SplitPreview | undefined;
   renderPane: (node: LayoutNode) => ReactNode;
 }
 
@@ -26,7 +65,13 @@ export function LayoutTree(props: TreeProps) {
   if (node.type === "row" || node.type === "column")
     return <LayoutBranch {...props} hidden={hidden} />;
   return (
-    <div className="layout-leaf" hidden={hidden} style={grow(node.size?.weight)}>
+    <div
+      className="layout-leaf"
+      data-layout-pane={node.id}
+      tabIndex={-1}
+      hidden={hidden}
+      style={grow(node.size?.weight)}
+    >
       {renderPane(node)}
     </div>
   );
@@ -37,7 +82,7 @@ function grow(weight: number | undefined) {
 }
 
 function LayoutBranch({ hidden, ...props }: TreeProps & { hidden: boolean }) {
-  const { node, expanded, resizeDisabled, onResize } = props;
+  const { node, expanded, resizeDisabled, onResize, onAdjust, preview } = props;
   const children = node.children ?? [];
   const stored = children.map((child) => child.size?.weight ?? 1);
   // 草稿只在布局里这组权重没变时有效：写回成功后新快照带来新权重，草稿自然失效，不会闪回旧比例。
@@ -56,6 +101,7 @@ function LayoutBranch({ hidden, ...props }: TreeProps & { hidden: boolean }) {
   return (
     <div
       className={`layout-branch layout-${node.type}`}
+      data-layout-split={node.id}
       hidden={hidden}
       style={grow(node.size?.weight)}
     >
@@ -71,6 +117,10 @@ function LayoutBranch({ hidden, ...props }: TreeProps & { hidden: boolean }) {
               orientation={node.type === "row" ? "vertical" : "horizontal"}
               weights={weights}
               disabled={resizeDisabled}
+              preview={
+                preview?.splitId === node.id && preview.index === index - 1 ? preview : undefined
+              }
+              onAdjust={(element) => onAdjust({ splitId: node.id, index: index - 1 }, element)}
               onDraft={(next) => setDraft({ base, weights: next })}
               onCommit={commit}
             />
@@ -82,14 +132,13 @@ function LayoutBranch({ hidden, ...props }: TreeProps & { hidden: boolean }) {
   );
 }
 
-/** 键盘调整一次挪动这一对总尺寸的 5%。 */
-const KEY_STEP = 0.05;
-
 function SplitDivider({
   index,
   orientation,
   weights,
   disabled,
+  preview,
+  onAdjust,
   onDraft,
   onCommit,
 }: {
@@ -98,36 +147,23 @@ function SplitDivider({
   orientation: "vertical" | "horizontal";
   weights: readonly number[];
   disabled: boolean;
+  preview: SplitPreview | undefined;
+  onAdjust: (element: HTMLElement) => boolean;
   onDraft: (weights: number[]) => void;
   onCommit: (weights: readonly number[]) => void;
 }) {
   const drag = useRef<{ start: DragStart; pointer: number; vertical: boolean; latest: number[] }>(
     undefined,
   );
-  const keyed = useRef<number[]>(undefined);
-
-  /** 起拖时量分隔线两侧子节点；分组方向读实际布局（窄屏下 row 也会竖排）。 */
-  function measure(divider: HTMLElement) {
-    const before = divider.previousElementSibling;
-    const after = divider.nextElementSibling;
-    const parent = divider.parentElement;
-    if (!before || !after || !parent) return undefined;
-    const vertical = getComputedStyle(parent).flexDirection.startsWith("column");
-    const size = (element: Element) => {
-      const box = element.getBoundingClientRect();
-      return vertical ? box.height : box.width;
-    };
-    return { vertical, start: { index, weights, before: size(before), after: size(after) } };
-  }
-
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (disabled || event.button !== 0) return;
-    const measured = measure(event.currentTarget);
+    const measured = measureDivider(event.currentTarget);
     if (!measured) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
-      ...measured,
+      vertical: measured.vertical,
+      start: { index, weights, before: measured.before, after: measured.after },
       pointer: measured.vertical ? event.clientY : event.clientX,
       latest: [...weights],
     };
@@ -148,29 +184,26 @@ function SplitDivider({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (disabled) return;
-    const measured = measure(event.currentTarget);
-    if (!measured) return;
-    const [less, more] = measured.vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
-    const direction = event.key === less ? -1 : event.key === more ? 1 : 0;
-    if (!direction) return;
-    event.preventDefault();
-    const { before, after } = measured.start;
-    keyed.current = dragWeights(measured.start, direction * KEY_STEP * (before + after));
-    onDraft(keyed.current);
-  }
-
-  /** 键盘调整在松键时写回，按住连发也只写一次。 */
-  function onKeyUp() {
-    const next = keyed.current;
-    keyed.current = undefined;
-    if (next) onCommit(next);
+    if (
+      disabled ||
+      event.key !== "Enter" ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.repeat ||
+      !canRunShortcut(event.nativeEvent) ||
+      !onAdjust(event.currentTarget)
+    )
+      return;
+    consumeFocusKey(event.nativeEvent);
+    event.stopPropagation();
   }
 
   return (
-    // 可聚焦的 separator 是 ARIA 里的可交互控件（窗格分隔条），方向键调整大小。
     <div
       className="layout-divider"
+      data-divider-index={index}
       role="separator"
       aria-label="调整窗格大小"
       aria-orientation={orientation}
@@ -178,14 +211,22 @@ function SplitDivider({
       aria-valuemax={100}
       aria-valuenow={pairPercent(weights, index)}
       aria-disabled={disabled || undefined}
+      aria-keyshortcuts="Enter"
       tabIndex={0}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
       onPointerCancel={onPointerEnd}
       onKeyDown={onKeyDown}
-      onKeyUp={onKeyUp}
-    />
+    >
+      {preview && (
+        <span
+          aria-hidden="true"
+          className="layout-divider-preview"
+          style={{ translate: preview.vertical ? `0 ${preview.offset}px` : `${preview.offset}px` }}
+        />
+      )}
+    </div>
   );
 }
 

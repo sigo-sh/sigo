@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { runCompanion, runSigo, skipLocalOnboarding } from "./companion-fixture.ts";
 import { captureScreen, cleanUp, layoutRpc, startCore, type FixtureAgent } from "./core-fixture.ts";
+import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 import { space } from "./workbench-route-fixture.ts";
 
 // SIGO-160：`sigo start` 在 127.0.0.1 上提供本机工作台（ADR-0014）。浏览器打开它打印的带一次性 token 的地址，
@@ -146,6 +147,7 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
       ).toBeVisible();
 
     // 打开终端：先只看，探针没收到字节；首次输入即接管，按本页尺寸改 PTY。
+    await seedTerminalKeyboardCalibration(page, url.origin);
     await page.goto(new URL(await probePath(page), url.origin).href);
     await expect.poll(screen).toContain("KEYS[]");
     expect((await core.probe()).keys).toBe("");

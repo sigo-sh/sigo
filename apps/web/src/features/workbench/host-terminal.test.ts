@@ -9,7 +9,7 @@ import { terminalRoute } from "./host-terminal.ts";
 
 const hello: TerminalHostGreeting = {
   kind: "hello",
-  protocol: 1,
+  protocol: 2,
   host: {
     version: "0.1.0",
     ghostty: {

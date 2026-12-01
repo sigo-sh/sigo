@@ -4,12 +4,14 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { readPin } from "../scripts/toolchain.ts";
 import { loadTerminalHost } from "./native.ts";
 
 // 期望的 Ghostty 提交与版本取自 ghostty.json 与锁定提交的 build.zig.zon（字面量，不由被测代码推导）。
 const PINNED_COMMIT = "1e5cdb865807abc990181efb8ebfa9122955cce2";
 const info = {
   version: "0.1.0",
+  searchExtensionSha256: readPin().searchExtensionSha256,
   ghostty: {
     version: "1.3.2-dev",
     commit: PINNED_COMMIT,
@@ -48,7 +50,7 @@ function currentDiffer() {
 /** 替身 require：记下加载了哪个文件，返回给定的原生导出。 */
 function fakeRequire(
   exports: unknown = {
-    hostInfo: () => info,
+    hostInfo: () => ({ ...info, protocol: 2 }),
     observeTerminal: () => ({ close() {} }),
     ScreenDiffer: currentDiffer(),
   },
@@ -64,12 +66,61 @@ function fakeRequire(
 }
 
 describe("加载终端 Host 原生模块", () => {
+  it("v1 原生模块即使有旧键鼠能力也不能作为 v2 Host 打开", () => {
+    const root = packageRoot({ prebuilt: true });
+    const old = fakeRequire({
+      hostInfo: () => info,
+      observeTerminal: () => ({ close() {} }),
+      ScreenDiffer: currentDiffer(),
+    });
+    for (const env of [{}, { SIGO_TERMINAL_HOST_NATIVE: "/opt/v1-host.node" }]) {
+      const host = loadTerminalHost({ root, target: "darwin-arm64", env, ...old });
+      expect(host.kind).toBe("unavailable");
+      expect(host.kind === "unavailable" && host.reason).toContain("原生模块协议版本不匹配");
+    }
+  });
+
   it("没有本地构建时用本平台的预编译包", () => {
     const root = packageRoot({ prebuilt: true });
     const native = fakeRequire();
     const host = loadTerminalHost({ root, target: "darwin-arm64", env: {}, ...native });
     expect(host).toMatchObject({ kind: "loaded", source: "prebuilt", info });
     expect(native.loaded).toEqual([join(root, "prebuilds/darwin-arm64/terminal-host.node")]);
+  });
+
+  it("本地构建和指定 addon 也核对扩展身份，缺少扩展的旧 v2 保留", () => {
+    const root = packageRoot({ build: true });
+    for (const env of [{}, { SIGO_TERMINAL_HOST_NATIVE: "/opt/v2-host.node" }]) {
+      const wrong = fakeRequire({
+        hostInfo: () => ({ ...info, searchExtensionSha256: "0".repeat(64), protocol: 2 }),
+        observeTerminal: () => ({ close() {} }),
+        ScreenDiffer: currentDiffer(),
+      });
+      const legacy = fakeRequire({
+        hostInfo: () => ({ version: info.version, ghostty: info.ghostty, protocol: 2 }),
+        observeTerminal: () => ({ close() {} }),
+        ScreenDiffer: currentDiffer(),
+      });
+      expect(loadTerminalHost({ root, target: "darwin-arm64", env, ...wrong })).toMatchObject({
+        kind: "unavailable",
+        reason: expect.stringContaining("搜索扩展身份与锁定值不符"),
+      });
+      const loaded = loadTerminalHost({ root, target: "darwin-arm64", env, ...legacy });
+      expect(loaded.kind).toBe("loaded");
+      expect(loaded.kind === "loaded" && loaded.info.searchExtensionSha256).toBeUndefined();
+    }
+  });
+
+  it("同 Ghostty 提交的旧预编译 addon 缺少搜索扩展身份时拒绝复用", () => {
+    const root = packageRoot({ prebuilt: true });
+    const native = fakeRequire({
+      hostInfo: () => ({ version: info.version, ghostty: info.ghostty, protocol: 2 }),
+      observeTerminal: () => ({ close() {} }),
+      ScreenDiffer: currentDiffer(),
+    });
+    const host = loadTerminalHost({ root, target: "darwin-arm64", env: {}, ...native });
+    expect(host.kind).toBe("unavailable");
+    expect(host.kind === "unavailable" && host.reason).toContain("搜索扩展身份");
   });
 
   it("本地构建（装了 Zig）优先于预编译包", () => {
@@ -156,7 +207,10 @@ describe("本平台真实的原生模块", () => {
   it.runIf(required)("报出锁定的 Ghostty 提交，libghostty-vt 按 ReleaseFast 编译", () => {
     expect(host).toMatchObject({
       kind: "loaded",
-      info: { ghostty: { commit: PINNED_COMMIT, version: "1.3.2-dev", optimize: "ReleaseFast" } },
+      info: {
+        searchExtensionSha256: readPin().searchExtensionSha256,
+        ghostty: { commit: PINNED_COMMIT, version: "1.3.2-dev", optimize: "ReleaseFast" },
+      },
     });
   });
 });

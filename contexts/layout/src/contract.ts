@@ -4,6 +4,8 @@ const id = z.string().min(1).max(256);
 const name = z.string().trim().min(1).max(100);
 const version = z.number().int().nonnegative();
 
+export const MAX_SPLIT_WEIGHT = 1_000_000;
+
 const nodeBase = z.object({ id, type: z.string() });
 const nodeAppearance: z.ZodObject<{
   id: z.ZodString;
@@ -307,7 +309,7 @@ export const layoutIntentSchema: LayoutIntentSchema = z.discriminatedUnion("kind
     ...tabTarget,
     splitId: id,
     sizes: z
-      .array(z.object({ id, weight: z.number().positive().max(1_000_000) }))
+      .array(z.object({ id, weight: z.number().positive().max(MAX_SPLIT_WEIGHT) }))
       .min(2)
       .max(64),
   }),
@@ -343,6 +345,17 @@ export const layoutEditSchema: z.ZodObject<{
   intent: layoutIntentSchema,
 });
 export type LayoutEdit = z.infer<typeof layoutEditSchema>;
+
+const layoutReleaseFailureSchema: z.ZodObject<{
+  address: z.ZodString;
+  operation: z.ZodEnum<{ label: "label"; end: "end" }>;
+  reason: z.ZodEnum<{ unconfirmed: "unconfirmed"; still_in_layout: "still_in_layout" }>;
+}> = z.object({
+  address: z.string(),
+  operation: z.enum(["label", "end"]),
+  reason: z.enum(["unconfirmed", "still_in_layout"]),
+});
+export type LayoutReleaseFailure = z.infer<typeof layoutReleaseFailureSchema>;
 
 export const layoutReceiptSchema: z.ZodObject<{
   snapshot: z.ZodObject<{
@@ -381,9 +394,11 @@ export const layoutReceiptSchema: z.ZodObject<{
     >;
   }>;
   obsolete: z.ZodBoolean;
+  releaseFailures: z.ZodOptional<z.ZodArray<typeof layoutReleaseFailureSchema>>;
 }> = z.object({
   snapshot: layoutSnapshotSchema,
   obsolete: z.boolean(),
+  releaseFailures: z.array(layoutReleaseFailureSchema).optional(),
 });
 
 /**

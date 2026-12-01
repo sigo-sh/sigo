@@ -7,12 +7,12 @@ import {
   DESKTOP_WORKBENCH_HOST,
   DESKTOP_WORKBENCH_SCHEME,
 } from "@sigo/accounts/contract";
-import type { ShortcutId } from "@sigo/keymap";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import type { HandoffPresence } from "@sigo/terminals/contract";
 import {
   app,
   BrowserWindow,
+  clipboard,
   ipcMain,
   protocol,
   session,
@@ -20,6 +20,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
+import { z } from "zod";
 
 import { DesktopAccount } from "./account.ts";
 import { CompanionClient, findServingCompanion, type OwnerSession } from "./companion-client.ts";
@@ -31,7 +32,7 @@ import { externalLinkTarget } from "./external-links.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
 import { QuitGuard } from "./quit-guard.ts";
 import { forgetLegacyDeviceKeys, issueRelayGrant, readRelayCredential } from "./relay-account.ts";
-import { installAppMenu, interceptShortcuts, shortcutChannel } from "./shortcuts.ts";
+import { createDesktopShortcutMenu, shortcutChannels } from "./shortcuts.ts";
 import { TerminalHostProcess, terminalHostChannels } from "./terminal-host.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
 import { WorkbenchAssets } from "./workbench-assets.ts";
@@ -293,6 +294,16 @@ async function start() {
     )
       throw new Error("Invalid local workbench sender.");
   }
+  ipcMain.handle("workbench-clipboard-read-text", (event) => {
+    assertWorkbench(event);
+    if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");
+    return clipboard.readText();
+  });
+  ipcMain.handle("workbench-clipboard-write-text", (event, value: unknown) => {
+    assertWorkbench(event);
+    if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");
+    return clipboard.writeText(z.string().parse(value));
+  });
   // 页面加载或重载时要一条终端 Host 端口：新建一对，一头给 Host，一头经 preload 交给页面，主进程之后不经手数据。
   ipcMain.on(terminalHostChannels.connect, (event) => {
     try {
@@ -367,12 +378,19 @@ async function start() {
     return loginItem.set(openAtLogin);
   });
 
-  // 统一键位层：菜单点选和截获的按键都只发给当前工作台窗口；没开窗口时先把它打开。
-  function dispatchShortcut(id: ShortcutId) {
-    if (window) window.view.webContents.send(shortcutChannel, id);
-    else showWindow();
-  }
-  installAppMenu(dispatchShortcut);
+  const shortcutMenu = createDesktopShortcutMenu();
+  ipcMain.handle(shortcutChannels.snapshot, (event, raw: unknown) => {
+    assertWorkbench(event);
+    shortcutMenu.sync(raw);
+  });
+  ipcMain.handle(shortcutChannels.result, (event, raw: unknown) => {
+    assertWorkbench(event);
+    shortcutMenu.result(raw);
+  });
+  ipcMain.handle(shortcutChannels.zoom, (event, raw: unknown) => {
+    assertWorkbench(event);
+    shortcutMenu.zoom(raw);
+  });
 
   function openWindow() {
     const view = new BrowserWindow({
@@ -407,7 +425,7 @@ async function start() {
       if (target) void shell.openExternal(target).catch(() => undefined);
       return { action: "deny" };
     });
-    interceptShortcuts(view.webContents, dispatchShortcut);
+    shortcutMenu.attach(view);
     view.webContents.on("will-navigate", (event, url) => {
       if (!isWorkbench(url)) event.preventDefault();
     });

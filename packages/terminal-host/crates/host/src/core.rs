@@ -462,7 +462,8 @@ impl Connection {
                             apply_poll_reply(session, &payload);
                             continue;
                         }
-                        control.on_reply(&payload);
+                        let mut session = lock(session);
+                        control.on_reply_with_session(&payload, Some(&mut session));
                         continue;
                     }
                     if control.on_frame(from, kind, &payload) {
