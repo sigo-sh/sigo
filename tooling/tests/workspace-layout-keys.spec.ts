@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { z } from "zod";
 
-import { layoutSnapshotSchema } from "../../contexts/layout/src/contract.ts";
+import { layoutEditSchema, layoutSnapshotSchema } from "../../contexts/layout/src/contract.ts";
+import { installApiProbe } from "./api-probe.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
@@ -522,6 +523,280 @@ test("真实 CAS 冲突只发送一次，目标离开时撤销草稿且方向键
     });
   } finally {
     release();
+    await cleanUp(
+      () => local?.dispose(),
+      () => fixture?.core.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+async function writeConcurrentSplit(
+  fixture: Awaited<ReturnType<typeof splitCore>>,
+  version: number,
+) {
+  const { write, value } = fixture;
+  const [space] = value.spaces;
+  const [split, other] = space?.tabs ?? [];
+  const [left, right] = split?.root.children ?? [];
+  if (!space || !split || !other || !left || !right) throw new Error("缺少拆分布局");
+  await write(version, {
+    spaces: [
+      {
+        ...space,
+        tabs: [
+          {
+            ...split,
+            root: {
+              ...split.root,
+              children: [
+                { ...left, size: { weight: 1.4 } },
+                { ...right, size: { weight: 0.6 } },
+              ],
+            },
+          },
+          other,
+        ],
+      },
+    ],
+  });
+  return { space, split, left, right };
+}
+
+test("调整尺寸遇到 409 后必须重新预览，普通布局改动仍可重试", async ({ page }, testInfo) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要隔离的真实 hc");
+  const root = mkdtempSync("/tmp/sigo-layout-retry-");
+  let fixture: Awaited<ReturnType<typeof splitCore>> | undefined;
+  let local: Awaited<ReturnType<typeof startLocalEnvironment>> | undefined;
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    fixture = await splitCore(root);
+    const { core, read, probes } = fixture;
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    const api = await installApiProbe(page);
+    await openWorkbench(page, local);
+    const before = await probes();
+    const initial = await read();
+    const editPath = "**/api/layout/edit";
+    const nextEdit = () => page.waitForResponse(editPath);
+    const readEdits = async () =>
+      (await api.requests("/api/layout/edit")).map(({ body }) => layoutEditSchema.parse(body));
+    let held = false;
+    await page.route(
+      editPath,
+      async (route) => {
+        held = true;
+        await pending;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const divider = page.getByRole("separator", { name: "调整窗格大小" });
+    const adjusting = page.getByRole("dialog", { name: "调整窗格大小" });
+    await expect(divider).toHaveAttribute("aria-valuenow", "50");
+    await divider.press("Enter");
+    await expect(adjusting).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(adjusting.getByRole("status")).toContainText("55% / 45%");
+    const conflict = nextEdit();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => held).toBe(true);
+
+    // 另一端在旧草稿真正到达 Companion 前写入不同的分隔比例。
+    const { space, split, left, right } = await writeConcurrentSplit(fixture, initial.version);
+    const latest = await read();
+    release();
+    expect((await conflict).status()).toBe(409);
+    await expect(
+      page.getByText("布局已变化，请重新开始调整。", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(adjusting).toHaveCount(0);
+    await expect(divider).toHaveAttribute("aria-valuenow", "70");
+    await expect(divider).toBeFocused();
+    expect(await readEdits()).toEqual([
+      expect.objectContaining({
+        version: initial.version,
+        intent: {
+          kind: "resize-split",
+          spaceId: space.id,
+          tabId: split.id,
+          splitId: split.root.id,
+          sizes: [
+            { id: left.id, weight: expect.closeTo(1.1, 2) },
+            { id: right.id, weight: expect.closeTo(0.9, 2) },
+          ],
+        },
+      }),
+    ]);
+    expect(latest.version).toBe(initial.version + 1);
+
+    const retry = page
+      .getByRole("alert")
+      .filter({ hasText: "布局改动没有确认，请核对布局和终端状态。" })
+      .getByRole("button", { name: "重试", exact: true });
+    let retryStatus: number | undefined;
+    if (await retry.isVisible()) {
+      const retried = nextEdit();
+      await retry.click();
+      retryStatus = (await retried).status();
+    }
+    const afterRetry = await read();
+    const editsAfterRetry = await readEdits();
+    await testInfo.attach("预览冲突与人工重试", {
+      body: JSON.stringify({
+        socket: core.socketPath,
+        edits: editsAfterRetry,
+        latest,
+        afterRetry,
+        retryStatus,
+        before,
+        probesAfterRetry: await probes(),
+      }),
+      contentType: "application/json",
+    });
+    expect(afterRetry, "人工重试后仍应保留并发写入的 70% 布局").toEqual(latest);
+    expect(editsAfterRetry).toHaveLength(1);
+
+    await divider.press("Enter");
+    await expect(adjusting).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(adjusting.getByRole("status")).toContainText("75% / 25%");
+    expect(await read()).toEqual(latest);
+    const confirmed = nextEdit();
+    await page.keyboard.press("Enter");
+    expect((await confirmed).status()).toBe(200);
+    await expect(divider).toHaveAttribute("aria-valuenow", "75");
+    await expect(divider).toBeFocused();
+    const resized = await read();
+    expect(resized.version).toBe(latest.version + 1);
+    expect((await readEdits())[1]).toMatchObject({
+      version: latest.version,
+      intent: { kind: "resize-split" },
+    });
+    expect(
+      resized.value?.spaces[0]?.tabs[0]?.root.children?.map(({ size }) => size?.weight),
+    ).toEqual([expect.closeTo(1.5, 2), expect.closeTo(0.5, 2)]);
+
+    // Space 改名沿普通布局提交，失败后仍可由原来的重试入口补交。
+    await page.route(
+      editPath,
+      (route) => route.fulfill({ status: 503, json: { code: "unavailable" } }),
+      { times: 1 },
+    );
+    const spaceName = page.getByTitle("双击重命名 Space");
+    await spaceName.dblclick();
+    const name = page.getByRole("textbox", { name: "Space 名称" });
+    await name.fill("普通重试");
+    const failed = nextEdit();
+    await name.press("Enter");
+    expect((await failed).status()).toBe(503);
+    await expect(retry).toBeVisible();
+    expect(await read()).toEqual(resized);
+    const retried = nextEdit();
+    await retry.click();
+    expect((await retried).status()).toBe(200);
+    await expect(spaceName).toHaveText("普通重试");
+    const final = await read();
+    expect(final.version).toBe(resized.version + 1);
+    expect(final.value?.spaces[0]?.name).toBe("普通重试");
+    const edits = await readEdits();
+    expect(edits).toHaveLength(4);
+    const after = await probes();
+    expect(after.map(({ pid, keys }) => [pid, keys])).toEqual(
+      before.map(({ pid, keys }) => [pid, keys]),
+    );
+    await testInfo.attach("重新确认与普通重试", {
+      body: JSON.stringify({ edits, before, after, final }),
+      contentType: "application/json",
+    });
+  } finally {
+    release();
+    await cleanUp(
+      () => local?.dispose(),
+      () => fixture?.core.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+test("调整尺寸回执超时后必须重新预览，并发权重保留", async ({ page }, testInfo) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要隔离的真实 hc");
+  const root = mkdtempSync("/tmp/sigo-layout-timeout-");
+  let fixture: Awaited<ReturnType<typeof splitCore>> | undefined;
+  let local: Awaited<ReturnType<typeof startLocalEnvironment>> | undefined;
+  try {
+    fixture = await splitCore(root);
+    const { core, read, probes } = fixture;
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    const api = await installApiProbe(page);
+    await openWorkbench(page, local);
+    const before = await probes();
+    const initial = await read();
+    const editPath = "/api/layout/edit";
+    const divider = page.getByRole("separator", { name: "调整窗格大小" });
+    const adjusting = page.getByRole("dialog", { name: "调整窗格大小" });
+    await expect(divider).toHaveAttribute("aria-valuenow", "50");
+    await divider.press("Enter");
+    await expect(adjusting).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(adjusting.getByRole("status")).toContainText("55% / 45%");
+
+    // 保留 Companion 的真实 200，浏览器继续等回执，直到生产客户端超时。
+    await api.holdReply(editPath);
+    const saved = page.waitForResponse(`**${editPath}`);
+    await page.keyboard.press("Enter");
+    expect((await saved).status()).toBe(200);
+    await expect.poll(api.held).toBe(1);
+    const firstWrite = await read();
+    expect(firstWrite.version).toBe(initial.version + 1);
+    const notice = page.locator("[data-sonner-toast]").filter({
+      hasText: "无法确认布局是否已保存，请检查当前布局。",
+    });
+    await expect(notice).toBeVisible({ timeout: 15_000 });
+    expect(await api.held()).toBe(1);
+    await api.release();
+    await expect(adjusting).toHaveCount(0);
+    await expect(divider).toBeFocused();
+
+    await writeConcurrentSplit(fixture, firstWrite.version);
+    const latest = await read();
+    await expect(divider).toHaveAttribute("aria-valuenow", "70");
+    const retry = page
+      .getByRole("alert")
+      .filter({ hasText: "布局改动没有确认，请核对布局和终端状态。" })
+      .getByRole("button", { name: "重试", exact: true });
+    let retryStatus: number | undefined;
+    if (await retry.isVisible()) {
+      const retried = page.waitForResponse(`**${editPath}`);
+      await retry.click();
+      retryStatus = (await retried).status();
+    }
+    const afterRetry = await read();
+    const after = await probes();
+    const edits = (await api.requests(editPath)).map(({ body }) => layoutEditSchema.parse(body));
+    await testInfo.attach("真实回执超时与并发权重", {
+      body: JSON.stringify({
+        socket: core.socketPath,
+        edits,
+        firstWrite,
+        latest,
+        afterRetry,
+        retryStatus,
+        before,
+        after,
+      }),
+      contentType: "application/json",
+    });
+    expect(afterRetry, "回执超时后不得用旧草稿覆盖版本更新后的 70% 布局").toEqual(latest);
+    expect(edits).toHaveLength(1);
+    expect(after.map(({ pid, keys }) => [pid, keys])).toEqual(
+      before.map(({ pid, keys }) => [pid, keys]),
+    );
+    await expect(notice).toContainText("请重新开始调整。");
+  } finally {
     await cleanUp(
       () => local?.dispose(),
       () => fixture?.core.stop(),

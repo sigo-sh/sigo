@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { z } from "zod";
 
+import { layoutSnapshotSchema } from "../../contexts/layout/src/contract.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
+import { startLinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment } from "./local-environment.ts";
 
 // 用实际 PTY 区分源窗格、相邻窗格和另一标签。缓存交接由原有四窗格用例单独验证。
@@ -58,6 +60,7 @@ async function navigationCore(root: string, { deferRight = false, emptySource = 
       core,
       addRight: () => writeLayout(1, right),
       rightAddress: right,
+      lastAddress: last,
       left: probe,
       right: () => probeExtra(0),
       last: () => probeExtra(1),
@@ -160,6 +163,132 @@ test("从空窗格导航后仍保留用户后来取得的名称输入焦点", ({
 
 test("等待的窗格就绪时保留用户后来取得的窗格菜单焦点", ({ page }, testInfo) =>
   verifyPendingNavigation(page, testInfo, "menu"));
+
+test("Relay 非场景切换标签后，迟到画面保留标签重命名焦点", async ({ page, browser }, testInfo) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要隔离的真实 hc");
+  test.setTimeout(90_000);
+  const root = mkdtempSync("/tmp/sigo-nav-relay-");
+  let fixture: Awaited<ReturnType<typeof navigationCore>> | undefined;
+  let linked: Awaited<ReturnType<typeof startLinkedEnvironment>> | undefined;
+  try {
+    fixture = await navigationCore(root);
+    const { core, left, last, lastAddress } = fixture;
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    await linked.signIn(page);
+    await page.addInitScript((address) => {
+      localStorage.setItem("sigo:debug:space-switch", "off");
+      // Relay 屏幕订阅在 Worker 内加密。只扣住发给 Relay Worker 的目标订阅，放行后仍走真实通道。
+      const relayed = new WeakSet<Worker>();
+      const pending: (() => void)[] = [];
+      let released = false;
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (
+        message: unknown,
+        options?: StructuredSerializeOptions | Transferable[],
+      ) {
+        const send = () =>
+          post.call(this, message, Array.isArray(options) ? { transfer: options } : options);
+        if (
+          message &&
+          typeof message === "object" &&
+          "sigo" in message &&
+          message.sigo === "screen-open" &&
+          "transport" in message &&
+          message.transport &&
+          typeof message.transport === "object" &&
+          "via" in message.transport &&
+          message.transport.via === "relay"
+        )
+          relayed.add(this);
+        if (
+          !released &&
+          relayed.has(this) &&
+          message &&
+          typeof message === "object" &&
+          "kind" in message &&
+          message.kind === "subscribe" &&
+          "address" in message &&
+          message.address === address
+        ) {
+          pending.push(send);
+          return;
+        }
+        send();
+      };
+      Reflect.set(window, "heldNavigationSubscriptions", () => pending.length);
+      Reflect.set(window, "releaseNavigationSubscriptions", () => {
+        released = true;
+        for (const send of pending.splice(0)) send();
+      });
+    }, lastAddress);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(linked.remoteHref);
+    await expect(tab(page, "起点")).toHaveAttribute("aria-selected", "true");
+    await linked.confirmDevices(page);
+    const before = { source: await left(), target: await last() };
+    const read = async () =>
+      layoutSnapshotSchema.parse((await layoutRpc(core.socketPath, "doc.get")).result);
+    const initial = await read();
+    const source = paneByTitle(page, "nav-left");
+    await expect(source.getByRole("button", { name: "进入终端输入" })).toBeEnabled();
+    await source.getByRole("region", { name: "终端画面" }).press("Enter");
+    await expect(source.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await page.keyboard.type("A");
+    await expect.poll(async () => (await left()).keys).toBe("41");
+
+    await (await searchAction(page, "选择最后一个标签")).click();
+    await expect(tab(page, "末尾")).toHaveAttribute("aria-selected", "true");
+    const target = paneByTitle(page, "nav-last");
+    const output = target.getByRole("region", { name: "终端画面" });
+    const enter = target.getByRole("button", { name: "进入终端输入" });
+    await expect
+      .poll(() => page.evaluate(() => Reflect.get(window, "heldNavigationSubscriptions")()))
+      .toBe(1);
+    await expect(enter).toBeDisabled();
+    await tab(page, "末尾").dblclick();
+    const rename = page.getByRole("textbox", { name: "标签名称" });
+    await expect(rename).toBeFocused();
+    await rename.fill("目标");
+    await page.evaluate(() => Reflect.get(window, "releaseNavigationSubscriptions")());
+    await expect(enter).toBeEnabled();
+    await page.keyboard.type("Z");
+    const after = { source: await left(), target: await last() };
+    const focus = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    await testInfo.attach("Relay 迟到画面与隔离 PTY", {
+      body: JSON.stringify({ socket: core.socketPath, lastAddress, initial, before, after, focus }),
+      contentType: "application/json",
+    });
+    expect(focus, "目标画面就绪并键入后，焦点仍在标签名称").toBe("标签名称");
+    await expect(rename).toHaveValue("目标Z");
+    expect(after.source).toMatchObject({ pid: before.source.pid, keys: "41" });
+    expect(after.target).toMatchObject({ pid: before.target.pid, keys: "" });
+    expect(await read()).toEqual(initial);
+
+    await rename.press("Enter");
+    await expect(tab(page, "目标Z")).toHaveAttribute("aria-selected", "true");
+    const renamed = await read();
+    expect(renamed.version).toBe(initial.version + 1);
+    expect(renamed.value?.spaces[0]?.tabs.find(({ id }) => id === "nav-last")?.name).toBe("目标Z");
+    await output.press("Enter");
+    await expect(target.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await page.keyboard.type("B");
+    const final = async () => ({ source: await left(), target: await last() });
+    await expect.poll(final).toMatchObject({
+      source: { pid: before.source.pid, keys: "41" },
+      target: { pid: before.target.pid, keys: "42" },
+    });
+    await testInfo.attach("重命名与主动进入目标终端", {
+      body: JSON.stringify({ renamed, final: await final() }),
+      contentType: "application/json",
+    });
+  } finally {
+    await cleanUp(
+      () => linked?.dispose(),
+      () => fixture?.core.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
 
 async function verifyPendingNavigation(
   page: Page,

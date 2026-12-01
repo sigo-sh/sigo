@@ -207,6 +207,15 @@ function CoreWorkspace({
   const lastZoom = useRef(zoom);
   const zoomOwnsFocus = useRef(false);
   const [focusedPane, focusPane] = useState(pendingPaneFocus);
+  const tabNavigationFocus = useRef<
+    | {
+        spaceId: string;
+        tabId: string;
+        paneId: string;
+        opener: HTMLElement | null;
+      }
+    | undefined
+  >(undefined);
   // 在场投影（SIGO-115）：各窗格收到的「还有谁在看」，按窗格 id 记；标签栏合并选中标签里的。
   const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
   // 新建终端弹窗（ADR-0008）：`+`、⌘T、⌘K 打开时放新标签，拆分按钮和 ⌘D / ⌘⇧D 打开时预选拆分方向。
@@ -470,8 +479,11 @@ function CoreWorkspace({
           if (previewVersion === undefined) return;
           if (error instanceof LayoutPreviewChanged) toast.error(error.message);
           else if (error instanceof HTTPError && error.response.status === 400)
-            toast.error("布局改动无效，未保存。");
-          else toast.error("无法确认布局是否已保存，请检查当前布局。");
+            toast.error("布局改动无效，未保存。", { description: "请重新开始调整。" });
+          else
+            toast.error("无法确认布局是否已保存，请检查当前布局。", {
+              description: "请重新开始调整。",
+            });
         },
         onSettled: () => {
           submitting.current = false;
@@ -696,12 +708,33 @@ function CoreWorkspace({
 
   function navigateTab(tabId: string) {
     if (scene && space && scene.inputMode(space.id, tab?.id) !== "open") return false;
-    const target = space?.tabs.find(({ id }) => id === tabId);
+    if (!space) return false;
+    const target = space.tabs.find(({ id }) => id === tabId);
     if (!target || tabId === tab?.id) return false;
     const [paneId] = paneIds(target.root);
-    if (!scene && paneId) requestPaneFocus(paneId);
-    else selectTab(tabId);
+    if (!scene && paneId) {
+      tabNavigationFocus.current = { spaceId: space.id, tabId, paneId, opener: captureFocus() };
+      focusPane(paneId);
+    }
+    selectTab(tabId);
   }
+
+  useLayoutEffect(() => {
+    const request = tabNavigationFocus.current;
+    if (!request) return;
+    tabNavigationFocus.current = undefined;
+    if (request.spaceId !== space?.id || request.tabId !== tab?.id || request.paneId !== focused)
+      return;
+    const active = captureFocus();
+    if (active && active !== request.opener) return;
+    // 画面未到时先聚焦窗格容器，迟到的画面只在容器仍持有焦点时接续。
+    const anchor = visiblePanel(request.spaceId, request.tabId)?.querySelector<HTMLElement>(
+      `[data-layout-pane="${CSS.escape(request.paneId)}"]`,
+    );
+    anchor?.focus({ preventScroll: true });
+    if (anchor && document.activeElement === anchor)
+      requestPaneFocus(request.paneId, false, { target: anchor });
+  }, [space?.id, tab?.id, focused]);
 
   /** 关掉选中的标签后选它右边的（没有就左边的），和浏览器标签一致。 */
   function closeTab(tabId: string) {
@@ -930,7 +963,7 @@ function CoreWorkspace({
           <AlertDescription>读不到布局，正在重试…</AlertDescription>
         </Alert>
       )}
-      {edit.isError && (
+      {edit.isError && !edit.variables?.preview && (
         <Alert variant="destructive">
           <AlertDescription>
             <span>
