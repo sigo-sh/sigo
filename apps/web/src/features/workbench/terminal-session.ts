@@ -32,10 +32,12 @@ import {
   type ViewStatus,
 } from "./terminal-session-types.ts";
 import { terminalFontReady } from "./terminal-surface.ts";
+import type { WindowSceneHandoff } from "./window-scene.ts";
 
 export interface TerminalSessionPorts {
   client: EnvironmentClient;
   scene: SpaceSwitch | undefined;
+  windowScene: WindowSceneHandoff | undefined;
   reference: TerminalReference;
   /** 回看历史位置键；没有时恢复与保存都不做。 */
   historyKey: string | undefined;
@@ -85,7 +87,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     visible: ports.visible(),
     preparing: ports.preparing(),
     visibilityRevision: 0,
-    requestedVisibility: !viewportKey,
+    requestedVisibility: !viewportKey && !ports.preparing(),
     disconnect: endConnection,
     observeSize,
     pendingInput: [],
@@ -94,37 +96,52 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   const panel = hostElement.closest<HTMLElement>("[data-scene-space]");
   const spaceId = panel?.dataset.sceneSpace;
   const tabId = panel?.dataset.sceneTab;
-  if (scene && spaceId) {
-    const mode = () => scene.inputMode(spaceId, tabId);
-    viewer.inputMode = mode;
-    viewer.canClaim = () => scene.canClaim(spaceId, tabId);
-    let previous = mode();
-    let sizing = false;
-    const unsubscribe = scene.subscribe(() => {
-      const next = mode();
-      const nextSizing = scene.snapshot().phase === "sizing" && scene.canClaim(spaceId, tabId);
-      const lostSizing = sizing && !scene.canClaim(spaceId, tabId);
-      sizing = nextSizing;
-      if (lostSizing) {
-        viewer.host?.release();
-        delete viewer.receipt;
-        delete viewer.targetGrid;
-      }
-      if (next === "blocked" && (previous !== next || lostSizing)) {
-        if (viewer.taking) {
-          viewer.taking.abort();
-          delete viewer.taking;
-          viewer.host?.release();
-        }
-        viewer.inputRevision = (viewer.inputRevision ?? 0) + 1;
-        if (viewer.pendingInput.length) viewer.sceneUnsent?.();
-        for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
-        viewer.terminal?.cancelComposition();
-      }
-      previous = next;
-    });
-    signal.addEventListener("abort", unsubscribe, { once: true });
+  const windowScene = ports.windowScene;
+  const windowBlocked = () => windowScene?.blocksInput();
+  const mode = () =>
+    windowBlocked() ? "blocked" : scene && spaceId ? scene.inputMode(spaceId, tabId) : "open";
+  viewer.inputMode = mode;
+  viewer.canClaim = () =>
+    !windowBlocked() && (!scene || !spaceId || scene.canClaim(spaceId, tabId));
+  let previous = mode();
+  let sizing = false;
+  const syncInput = () => {
+    const next = mode();
+    const nextSizing = Boolean(
+      scene && spaceId && scene.snapshot().phase === "sizing" && scene.canClaim(spaceId, tabId),
+    );
+    const lostSizing = sizing && !viewer.canClaim?.();
+    sizing = nextSizing;
+    if (lostSizing) {
+      viewer.host?.release();
+      delete viewer.receipt;
+      delete viewer.targetGrid;
+    }
+    if (next === "blocked" && (previous !== next || lostSizing)) discardInput();
+    previous = next;
+  };
+  function discardInput() {
+    if (viewer.taking) {
+      viewer.taking.abort();
+      delete viewer.taking;
+      viewer.host?.release();
+    }
+    viewer.inputRevision = (viewer.inputRevision ?? 0) + 1;
+    if (viewer.pendingInput.length) viewer.sceneUnsent?.();
+    for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
+    viewer.sceneInput?.cancel();
+    viewer.terminal?.cancelComposition();
   }
+  const stopSpace = scene?.subscribe(syncInput);
+  const stopWindow = windowScene?.subscribe(syncInput);
+  signal.addEventListener(
+    "abort",
+    () => {
+      stopSpace?.();
+      stopWindow?.();
+    },
+    { once: true },
+  );
   connection.current = viewer;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   let restoreHistory = readViewportPreference(historyKey, 0);
@@ -228,7 +245,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     if (signal.aborted) return;
     // 只走 Host（桌面本机 SIGO-183、浏览器与中继 SIGO-189）：Host 不可用时报错，没有带输出的旧链路可退。
     if (route.kind === "unavailable") throw new TerminalHostUnavailable(route.reason);
-    const reportDraws = client.target.via === "local" && !!viewportKey && spaceSwitchEnabled();
+    const reportDraws =
+      ports.preparing() || (client.target.via === "local" && !!viewportKey && spaceSwitchEnabled());
     const viewport = ports.viewport();
     const rendererStarted = performance.now();
     const renderer = await hostTerminalRenderer(
@@ -273,7 +291,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       client,
       { environmentId, coreId, address },
       signal,
-      Boolean(viewportKey),
+      Boolean(viewportKey) || !viewer.requestedVisibility,
       { output: false },
     )) {
       if (signal.aborted) break;
@@ -343,7 +361,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     if (viewer.visible && !visible && viewer.canClaim?.()) viewer.sceneLost?.();
     viewer.visible = visible;
     if (!visible) {
-      for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
+      discardInput();
       delete viewer.receipt;
       delete viewer.targetGrid;
       // 后台保留（ADR-0015）：Host 的通道留着维持 PTY 尺寸，不再写；回到前台要重新接管。

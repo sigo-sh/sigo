@@ -1,29 +1,62 @@
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useRouter } from "@tanstack/react-router";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { DesktopMissingService, MissingService } from "../account/account-states.tsx";
 import { selectedService } from "../account/service-choice.ts";
 import { SettingsDialog } from "../settings/settings-dialog.tsx";
+import { terminalLink } from "../terminals/terminal-links.ts";
+import { WindowSceneContext, WindowSceneHandoff } from "./window-scene.ts";
 import { WorkbenchContext, workbenchForRoute } from "./workbench-context.ts";
+import { spaceLink } from "./workbench-links.ts";
 import { WorkbenchPage } from "./workbench-page.tsx";
 
 const route = getRouteApi("/computers/$environmentId");
 
-/**
- * 环境工作台路由的页面：从路由参数、router context 和根路由校验过的 `service` 求出这台电脑，交给工作台。
- * 换到另一台电脑时只有主区按电脑换 key 重新挂载（环境状态各自独立），侧栏留在原处，段落折叠和焦点都保留；
- * 同一台电脑内换空间（search）、开终端（嵌套的终端路由）不重新挂载，中继连接也不断。
- */
+/** 电脑主区可以交替挂载，窗口意图和已发布场景的身份贯穿整个工作台路由。 */
 export function ComputerWorkbench() {
   const context = route.useRouteContext();
   const { environmentId } = route.useParams();
   const search = route.useSearch();
-  const workbench = workbenchForRoute(context, selectedService(search), environmentId);
-  // 桌面缺本机环境 id 时守卫已转到错误态；剩下的是没配服务时打开别的电脑。
+  const router = useRouter();
+  const [scene] = useState(() => new WindowSceneHandoff());
+  const state = useSyncExternalStore(scene.subscribe, scene.snapshot);
+  useLayoutEffect(() => {
+    const stop = router.history.subscribe(({ location, action }) => {
+      const state = scene.snapshot();
+      const target = state.displayed;
+      if (action.type === "PUSH" && target) {
+        const { environmentId, coreId } = target.reference;
+        const link = target.pane
+          ? spaceLink(environmentId, coreId, target.pane.spaceId)
+          : terminalLink(target.reference);
+        if (router.buildLocation(link).href === location.href) return;
+      }
+      scene.cancel();
+    });
+    return () => {
+      stop();
+      scene.cancel();
+    };
+  }, [router, scene]);
+  const displayed = state.displayed;
+  const workbench = workbenchForRoute(
+    context,
+    selectedService(search),
+    displayed?.reference.environmentId ?? environmentId,
+  );
   if (!workbench) return context.host ? <DesktopMissingService /> : <MissingService />;
   return (
-    <WorkbenchContext value={workbench}>
-      <WorkbenchPage search={search} />
-      <SettingsDialog />
-    </WorkbenchContext>
+    <WindowSceneContext value={scene}>
+      <WorkbenchContext value={workbench}>
+        <WorkbenchPage
+          search={
+            displayed
+              ? { core: displayed.reference.coreId, space: displayed.pane?.spaceId }
+              : search
+          }
+        />
+        <SettingsDialog />
+      </WorkbenchContext>
+    </WindowSceneContext>
   );
 }

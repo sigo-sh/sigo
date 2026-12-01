@@ -26,6 +26,7 @@ import { useTerminalAppearance } from "./use-terminal-appearance.ts";
 import { useTerminalConnection } from "./use-terminal-connection.ts";
 import { useTerminalFocus } from "./use-terminal-focus.ts";
 import { useTerminalViewport } from "./use-terminal-viewport.tsx";
+import { WindowSceneRole } from "./window-scene.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import { workbenchLink } from "./workbench-links.ts";
 import type { PanePosition } from "./workspace-position.ts";
@@ -49,7 +50,7 @@ export function TerminalObserver({
   exited = false,
   pane,
   onViewers,
-  visible = true,
+  visible: paneVisible = true,
   sizeAuthority = true,
   retainCanvas = true,
   discardHidden,
@@ -112,7 +113,9 @@ export function TerminalObserver({
   const reportViewers = useEffectEvent((viewers: readonly ControlHolder[]) => onViewers?.(viewers));
 
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
-  const preparing = useContext(PreparingScene);
+  const windowRole = useContext(WindowSceneRole);
+  const visible = paneVisible && windowRole === "active";
+  const preparing = useContext(PreparingScene) || (paneVisible && windowRole !== "active");
   const viewing = status === "viewing";
   useSeenAgent(inboxEntry, viewing && visible && !preparing && !coreLink.computer);
   const { focusHandlers, focusRequested } = useTerminalFocus({
@@ -272,6 +275,7 @@ export function TerminalObserver({
       <div className="terminal-presentation">
         <div
           ref={viewport}
+          inert={windowRole === "source"}
           className="terminal-viewport"
           data-scene-address={address}
           data-scene-look={look}

@@ -939,6 +939,7 @@ export async function readProbe(path: string) {
     grid: [number, number];
     keys: string;
     tick?: number;
+    firstKeyAt?: number;
   };
 }
 

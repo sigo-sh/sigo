@@ -23,6 +23,7 @@ MODES = {
 def main():
     tty.setraw(0)
     keys = bytearray()
+    first_key_at = None
     prefix, suffix = MODES.get(sys.argv[2] if len(sys.argv) > 2 else "", (b"", b""))
 
     once = len(sys.argv) > 3 and sys.argv[2] == "scene-once"
@@ -66,6 +67,8 @@ def main():
                 data = os.read(0, 4096)
                 if not data:
                     return
+                if first_key_at is None:
+                    first_key_at = time.time_ns() / 1_000_000
                 keys.extend(data)
                 paint()
                 if once and keys == b"p":
@@ -73,6 +76,8 @@ def main():
             if monitor in ready:
                 with monitor.accept()[0] as client:
                     state = dict(pid=os.getpid(), grid=os.get_terminal_size(0), keys=keys.hex())
+                    if first_key_at is not None and len(sys.argv) > 2 and sys.argv[2] == "scene":
+                        state["firstKeyAt"] = first_key_at
                     if continuous:
                         state["tick"] = tick
                     client.sendall(json.dumps(state).encode())

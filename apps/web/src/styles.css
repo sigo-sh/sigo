@@ -378,6 +378,26 @@
   height: 100dvh;
   background: var(--surface-ground);
 }
+.window-scene-slot {
+  display: contents;
+}
+.workbench-shell > .window-scene-slot {
+  display: grid;
+  grid-column: panes-start / panes-end;
+  grid-row: tabs-start / status-end;
+  grid-template-rows: subgrid;
+  grid-template-areas: "tabs" "panes" "status";
+  min-height: 0;
+  min-width: 0;
+}
+.window-scene-slot[data-scene-role="source"] {
+  z-index: 1;
+  background: var(--surface-ground);
+}
+.window-scene-slot[data-scene-role="target"] {
+  z-index: 0;
+  pointer-events: none;
+}
 .workbench-sidebar {
   grid-area: sidebar;
   min-height: 0;

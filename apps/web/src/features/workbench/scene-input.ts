@@ -1,6 +1,5 @@
 import { MAX_TERMINAL_INPUT_BYTES } from "@sigo/terminals/contract";
 
-import type { SceneRequest, SpaceSwitch } from "./space-switch.ts";
 import type { ViewerConnection } from "./terminal-session-types.ts";
 
 /** 目标已经发布、但网格仍在接管中。队列属于这个窗格的订阅和这一次请求。 */
@@ -11,7 +10,7 @@ export class SceneInput {
   readonly #released: () => void;
   readonly #discard: () => void;
   constructor(
-    request: SceneRequest,
+    request: { signal: AbortSignal },
     subscription: AbortSignal,
     discard: () => void,
     released: () => void = () => {},
@@ -53,10 +52,13 @@ export class SceneInput {
 }
 
 /** 每份队列随请求及订阅撤销；清理只能移除自己的对象，不能覆盖下一次交接。 */
-export function bindSceneInput(
+export function bindSceneInput<Request extends { signal: AbortSignal }>(
   viewer: ViewerConnection,
-  request: SceneRequest,
-  scene: SpaceSwitch,
+  request: Request,
+  scene: {
+    isCurrent(request: Request): boolean;
+    fail(request: Request, reason: string): unknown;
+  },
 ) {
   viewer.sceneInput?.cancel();
   if (viewer.signal.aborted || !scene.isCurrent(request)) return;

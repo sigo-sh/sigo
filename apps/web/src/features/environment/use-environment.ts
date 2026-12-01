@@ -1,6 +1,12 @@
 import { trustedDevicesSchema } from "@sigo/access/contract";
 import { terminalDirectorySchema } from "@sigo/terminals/contract";
-import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useIsFetching,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { HTTPError } from "ky";
 
 import { useWorkbench } from "../workbench/workbench-context.ts";
@@ -139,12 +145,19 @@ function useEnvironmentKey(view: "terminals" | "devices") {
  */
 export function useEnvironmentQuery(view: "terminals" | "devices") {
   const { client: computer, host } = useWorkbench();
+  return useQuery(environmentQuery(computer, host, view));
+}
+
+export function environmentQuery(
+  computer: EnvironmentClient,
+  host: boolean,
+  view: "terminals" | "devices",
+) {
   const identity = environmentKey(computer.target);
   // 本机（桌面窗口与本机浏览器同一种）走同源 `/api`；其他电脑走 Web 的中继客户端（SIGO-167）。
   const local = computer.target.via === "local";
-  const queryKey = useEnvironmentKey(view);
-  return useQuery({
-    queryKey,
+  return queryOptions({
+    queryKey: ["environment", view, identity],
     retry: false,
     // 参数显式标注：否则 data 的类型要从 queryFn 推断，与本回调循环引用。
     refetchInterval: ({

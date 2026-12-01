@@ -6,10 +6,13 @@ import { useEffect, useRef, type MouseEvent } from "react";
 
 import { toast } from "../../ui/index.ts";
 import { computerClient } from "../environment/environment-api.ts";
+import { retryScreenPort } from "../environment/screen-channel.ts";
+import { environmentQuery } from "../environment/use-environment.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { layoutQuery } from "../workbench/layout-api.ts";
 import { findPane } from "../workbench/layout-tree.tsx";
 import { requestPaneFocus, requestTerminalFocus } from "../workbench/pane-requests.ts";
+import { useWindowScene } from "../workbench/window-scene.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { spaceLink, workbenchSearchSchema } from "../workbench/workbench-links.ts";
 import { workspacePosition, type PanePosition } from "../workbench/workspace-position.ts";
@@ -72,6 +75,7 @@ export function useInboxNavigation() {
   const router = useRouter();
   const workbench = useWorkbench();
   const cache = useQueryClient();
+  const scene = useWindowScene();
   const latest = useRef(0);
   const paneFocus = useRef<
     { pathname: string; coreId: string; spaceId: string; cancel: () => void } | undefined
@@ -98,7 +102,7 @@ export function useInboxNavigation() {
     };
   }, [router]);
 
-  return async (event: MouseEvent, reference: TerminalReference) => {
+  return async (event: MouseEvent, reference: TerminalReference, onOpen: () => void) => {
     if (!opensHere(event)) return false;
     event.preventDefault();
     paneFocus.current?.cancel();
@@ -109,40 +113,53 @@ export function useInboxNavigation() {
     const visible = workspacePosition();
     const current =
       visible?.environmentId === environmentId && visible.coreId === coreId ? visible : undefined;
-    const query = layoutQuery(computerClient(workbench, environmentId), coreId);
-    const cached = cache.getQueryState(query.queryKey);
-    let layout = cached?.data;
-    let target = layout && locateTerminal(layout.value, address, current);
-
-    // 布局首次读取或正在刷新时，等结果再定位。
-    if (!layout || cached?.status === "error" || cached?.fetchStatus === "fetching") {
-      try {
-        await cache.fetchQuery(query);
-        // 读取合并后的缓存，避免并发推送到达时使用较旧的 HTTP 响应。
-        layout = cache.getQueryData(query.queryKey);
-        if (!layout) return false;
-        target = locateTerminal(layout.value, address, current);
-      } catch {
-        if (latest.current === sequence && router.history.location === origin)
-          toast.error("没能读取终端所在的 Space，请重试。");
-        return false;
+    const client = computerClient(workbench, environmentId);
+    const query = layoutQuery(client, coreId);
+    const resolve = async (signal?: AbortSignal, retry = false) => {
+      if (retry) {
+        retryScreenPort(client);
+        const access = await cache.fetchQuery(
+          environmentQuery(client, workbench.host, "terminals"),
+        );
+        signal?.throwIfAborted();
+        if (access.kind !== "directory") throw new Error("目标电脑无法访问。");
       }
+      if (!cache.getQueryData(query.queryKey)) await cache.fetchQuery(query);
+      signal?.throwIfAborted();
+      const layout = cache.getQueryData(query.queryKey);
+      if (!layout) throw new Error("没能读取终端所在的 Space。");
+      const pane = locateTerminal(layout.value, address, current);
+      return { reference, ...(pane && { pane }) };
+    };
+    const navigate = async ({ pane }: { pane?: PanePosition }) => {
+      if (pane) {
+        const link = spaceLink(environmentId, coreId, pane.spaceId);
+        const cancel = requestPaneFocus(pane.paneId, { environmentId, coreId, ...pane });
+        paneFocus.current = {
+          pathname: router.buildLocation(link).pathname,
+          coreId,
+          spaceId: pane.spaceId,
+          cancel,
+        };
+        await router.navigate(link);
+      } else {
+        requestTerminalFocus(reference);
+        await router.navigate(terminalLink(reference));
+      }
+      onOpen();
+    };
+    if (environmentId !== workbench.environmentId) {
+      return scene.open({ resolve, navigate });
     }
-    if (latest.current !== sequence || router.history.location !== origin) return false;
-
-    if (target) {
-      const link = spaceLink(environmentId, coreId, target.spaceId);
-      const cancel = requestPaneFocus(target.paneId, { environmentId, coreId, ...target });
-      paneFocus.current = {
-        pathname: router.buildLocation(link).pathname,
-        coreId,
-        spaceId: target.spaceId,
-        cancel,
-      };
-      await router.navigate(link);
-    } else {
-      requestTerminalFocus(reference);
-      await router.navigate(terminalLink(reference));
+    scene.cancel();
+    try {
+      const target = await resolve();
+      if (latest.current !== sequence || router.history.location !== origin) return false;
+      await navigate(target);
+    } catch {
+      if (latest.current === sequence && router.history.location === origin)
+        toast.error("没能读取终端所在的 Space，请重试。");
+      return false;
     }
     return true;
   };

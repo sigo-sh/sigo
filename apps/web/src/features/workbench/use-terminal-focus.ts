@@ -40,8 +40,8 @@ export function useTerminalFocus(options: TerminalFocusOptions) {
   });
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
   useEffect(() => {
-    if (!viewportKey && viewing) focusStandalone();
-  }, [viewportKey, terminalFocusRequested, viewing]);
+    if (!viewportKey && viewing && visible) focusStandalone();
+  }, [viewportKey, terminalFocusRequested, viewing, visible]);
 
   // 主区请这个窗格拿焦点（新建出来的窗格、弹窗取消后交还）：聚焦终端视口，撤掉请求。
   useEffect(() => {

@@ -9,6 +9,7 @@ import type { EnvironmentClient } from "../environment/environment-api.ts";
 import type { TakeoverNotice, ViewerConnection, ViewStatus } from "./terminal-session-types.ts";
 import { startTerminalSession, type TerminalSession } from "./terminal-session.ts";
 import { SpaceSwitchContext } from "./use-space-switch.ts";
+import { WindowSceneContext } from "./window-scene.ts";
 
 export interface TerminalConnectionOptions {
   client: EnvironmentClient;
@@ -68,6 +69,7 @@ export function useTerminalConnection(
   } = options;
   const { environmentId, coreId, address } = reference;
   const scene = useContext(SpaceSwitchContext);
+  const windowScene = useContext(WindowSceneContext);
   const session = useRef<TerminalSession | null>(null);
 
   const preparationAtMount = useEffectEvent(() => preparing);
@@ -87,6 +89,7 @@ export function useTerminalConnection(
     const current = startTerminalSession({
       client,
       scene,
+      windowScene,
       reference: { environmentId, coreId, address },
       viewportKey,
       historyKey,
@@ -119,6 +122,7 @@ export function useTerminalConnection(
   }, [
     client,
     scene,
+    windowScene,
     environmentId,
     coreId,
     address,

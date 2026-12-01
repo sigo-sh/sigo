@@ -89,7 +89,7 @@ export function TerminalRoutePage() {
   return <TerminalView key={JSON.stringify(reference)} reference={reference} />;
 }
 
-function TerminalView({ reference }: { reference: TerminalReference }) {
+export function TerminalView({ reference }: { reference: TerminalReference }) {
   const { directory, recoveries, refreshTerminals, onConnectionEnd, onViewers } =
     useTerminalPageHost();
   const { environmentId, coreId, address } = reference;

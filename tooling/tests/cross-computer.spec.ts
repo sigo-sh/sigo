@@ -7,6 +7,7 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 
 import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
+import { installApiProbe } from "./api-probe.ts";
 import { runCompanion, runDevices, runLogin } from "./companion-fixture.ts";
 import { cleanUp, layoutRpc, readProbe } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
@@ -20,6 +21,9 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { captureWorkbench, classifyWorkbench } from "./space-switch-frames.ts";
+import { referenceFrame } from "./space-switch-timing.ts";
 
 // F6b（SIGO-114）：对另一台电脑新建 Space 和终端。布局 intent 经中继的端到端加密隧道发给那台电脑，
 // 由它的 Access 校验本设备受信后执行；未受信、待批准、已撤销的设备一律被拒，core 上不多出终端。
@@ -103,7 +107,7 @@ function blockedAgent() {
   ];
 }
 
-function space(id: string, name: string, terminal: string) {
+function space(id: string, name: string, terminal: string, second?: string) {
   return {
     id,
     name,
@@ -115,7 +119,10 @@ function space(id: string, name: string, terminal: string) {
         root: {
           type: "row",
           id: `tb-${id}`,
-          children: [{ id: `p-${id}`, type: "block", content: { terminal } }],
+          children: [
+            { id: `p-${id}`, type: "block", content: { terminal } },
+            ...(second ? [{ id: `side-${id}`, type: "block", content: { terminal: second } }] : []),
+          ],
         },
       },
     ],
@@ -574,7 +581,7 @@ test.describe("桌面汇总账号下的电脑", () => {
    * core，仓库 beta 的 Space「beta」里有 agent，`sigo login` 挂到同一账号后 Companion 常驻。`approval` 时那台电脑先开
    * 「新设备需批准」。
    */
-  async function twoComputers(page: Page, options: { approval?: boolean } = {}) {
+  async function twoComputers(page: Page, options: { approval?: boolean; probes?: boolean } = {}) {
     root = realpathSync(mkdtempSync("/tmp/sigo-cross-desktop-"));
     const evidence = process.env.SIGO_EVIDENCE_DIR ?? root;
 
@@ -586,8 +593,28 @@ test.describe("桌面汇总账号下的电脑", () => {
     );
     cores.push(local);
     local.start();
-    const alphaAgent = local.run("alpha-agent", localRoot, ...blockedAgent());
-    await writeSpaces(local.socket, [space("sp-alpha", "alpha", alphaAgent)]);
+    const agent = (base: string, index: number) =>
+      options.probes
+        ? [
+            "/bin/sh",
+            "-c",
+            "printf '\\033]7501;state=blocked:kind=question\\033\\\\'; exec python3 -u \"$@\"",
+            "probe",
+            probeScript,
+            join(base, index % 2 === 0 ? "scene.sock" : "scene-side.sock"),
+            "scene",
+            String(index),
+          ]
+        : blockedAgent();
+    const alphaAgent = local.run("alpha-agent", localRoot, ...agent(localRoot, 0));
+    await writeSpaces(local.socket, [
+      space(
+        "sp-alpha",
+        "alpha",
+        alphaAgent,
+        options.probes ? local.run("alpha-side", localRoot, ...agent(localRoot, 1)) : undefined,
+      ),
+    ]);
 
     const remoteRoot = join(root, "remote");
     const remoteCore = isolatedCore(
@@ -597,8 +624,15 @@ test.describe("桌面汇总账号下的电脑", () => {
     cores.push(remoteCore);
     const repo = makeRepository(remoteCore, join(remoteRoot, "core"), "beta");
     remoteCore.start();
-    const betaAgent = remoteCore.run("beta-agent", repo, ...blockedAgent());
-    await writeSpaces(remoteCore.socket, [space("sp-beta", "beta", betaAgent)]);
+    const betaAgent = remoteCore.run("beta-agent", repo, ...agent(remoteRoot, 4));
+    await writeSpaces(remoteCore.socket, [
+      space(
+        "sp-beta",
+        "beta",
+        betaAgent,
+        options.probes ? remoteCore.run("beta-side", repo, ...agent(remoteRoot, 5)) : undefined,
+      ),
+    ]);
 
     const github = fakeGitHub();
     site = await startAccountSite({ github });
@@ -638,6 +672,304 @@ test.describe("桌面汇总账号下的电脑", () => {
       evidence,
     };
   }
+
+  let browserLocal: LocalEnvironment | undefined;
+  test.afterEach(async () => {
+    await browserLocal?.dispose();
+    browserLocal = undefined;
+  });
+  async function openBrowser(page: Page, localRoot: string, coreSocket: string, service: URL) {
+    browserLocal = await startLocalEnvironment({
+      root: localRoot,
+      coreSocket,
+      env: { SIGO_SERVICE_ORIGIN: service.origin },
+    });
+    await browserLocal.signIn(page);
+    const url = new URL(browserLocal.href);
+    url.searchParams.set("service", service.origin);
+    await page.goto(url.href);
+    await page.getByRole("link", { name: /账号与设备/ }).click();
+    await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
+    await expect(page.getByRole("heading", { name: "账号与设备" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.goto(url.href);
+  }
+
+  /** 暂缓远程终端 Worker 建立通道。放开后，画面仍经真实中继从隔离 PTY 到达。 */
+  async function holdRemoteScreen(page: Page) {
+    await page.evaluate(() => {
+      const original = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (
+        data,
+        options?: Transferable[] | StructuredSerializeOptions,
+      ) {
+        if (data?.sigo === "screen-open" && data.transport?.via === "relay") {
+          Worker.prototype.postMessage = original;
+          Reflect.set(window, "resumeTargetScreen", () =>
+            Reflect.apply(original, this, [data, options]),
+          );
+          return;
+        }
+        Reflect.apply(original, this, [data, options]);
+      };
+    });
+    return {
+      wait: () =>
+        expect
+          .poll(() => page.evaluate(() => typeof Reflect.get(window, "resumeTargetScreen")))
+          .toBe("function"),
+      release: () => page.evaluate(() => Reflect.get(window, "resumeTargetScreen")()),
+    };
+  }
+
+  for (const desktop of [false, true]) {
+    test(`Inbox 冷切跨电脑时完整保留旧场景，观察目标后同帧发布并交付首键${desktop ? " @desktop" : ""}`, async ({
+      page,
+    }, info) => {
+      test.skip(
+        !hc || (desktop && process.env.SIGO_TEST_DESKTOP !== "1"),
+        "需要隔离 core；桌面需要 Electron",
+      );
+      test.setTimeout(120_000);
+      const { local, localRoot, remote, service, github } = await twoComputers(page, {
+        probes: true,
+      });
+      let window = page;
+      if (desktop) {
+        app = await launchDesktop(localRoot, service.origin);
+        window = await app.firstWindow();
+        await signInDesktop(app, window, service, github);
+        await window.goto(new URL("/", window.url()).href);
+      } else {
+        await openBrowser(page, localRoot, local.socket, service.origin);
+      }
+      const target = window.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
+      await expect(target).toBeVisible({ timeout: 30_000 });
+      const title = window
+        .getByRole("region", { name: "标签栏" })
+        .locator('[data-slot="space-breadcrumb"]');
+      await expect(title).toContainText("alpha");
+      const area = await window.locator(".terminal-viewport:visible").first().boundingBox();
+      const sideArea = await window.getByRole("region", { name: "终端画面" }).nth(1).boundingBox();
+      const heading = await title.boundingBox();
+      if (!area || !sideArea || !heading) throw new Error("缺少源窗格和标题");
+      const localSocket = join(localRoot, "scene.sock");
+      const targetSocket = join(remote.root, "scene.sock");
+      const listed = runDevices(remote.env);
+      for (const [, id] of listed.output.matchAll(/^\s*([0-9a-f]{12})\s.*新设备，待确认$/gm)) {
+        if (id) expect(runDevices(remote.env, "confirm", id).code).toBe(0);
+      }
+      const initial = await readProbe(targetSocket);
+      const before = await referenceFrame(window);
+      const gate = await holdRemoteScreen(window);
+      await window.evaluate(() => {
+        document.addEventListener(
+          "click",
+          () => {
+            document.documentElement.dataset.inboxClick = String(
+              performance.timeOrigin + performance.now(),
+            );
+            requestAnimationFrame(() => {
+              document.documentElement.dataset.inboxFeedback = document.body.innerText.includes(
+                "正在打开",
+              )
+                ? String(performance.timeOrigin + performance.now())
+                : "缺失";
+            });
+          },
+          { capture: true, once: true },
+        );
+      });
+      const oldInput = window.getByRole("textbox", { name: "终端输入" }).first();
+      await oldInput.evaluate((el) => {
+        el.dispatchEvent(new CompositionEvent("compositionstart", { data: "" }));
+        el.dispatchEvent(new CompositionEvent("compositionupdate", { data: "旧" }));
+        document.addEventListener(
+          "click",
+          () => {
+            const data = new DataTransfer();
+            data.setData("text/plain", "old");
+            el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, clipboardData: data }));
+            el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "旧" }));
+          },
+          { once: true },
+        );
+      });
+      const stop = await captureWorkbench(window);
+      await target.click();
+      await expect(window.getByText(/正在打开/).first()).toBeVisible();
+      await expect(title).toContainText("alpha");
+      await gate.wait();
+      expect((await readProbe(targetSocket)).grid).toEqual(initial.grid);
+      await window.keyboard.press("x");
+      expect((await readProbe(localSocket)).keys).toBe("");
+      expect((await readProbe(targetSocket)).keys).toBe("");
+      await gate.release();
+      await expect(title).toContainText("beta", { timeout: 20_000 });
+      await expect(window.getByRole("textbox", { name: "终端输入" }).first()).toBeFocused();
+      await window.keyboard.press("y");
+      await expect.poll(async () => (await readProbe(targetSocket)).keys).toBe("79");
+      const firstKey = (await readProbe(targetSocket)).firstKeyAt;
+      expect(firstKey).toBeDefined();
+      expect((await readProbe(localSocket)).keys).toBe("");
+      expect((await readProbe(targetSocket)).grid).not.toEqual(initial.grid);
+      const final = await referenceFrame(window);
+      const frames = await stop();
+      const classify = classifyWorkbench(
+        before,
+        final,
+        {
+          标题: heading,
+          副窗格色标: {
+            ...sideArea,
+            width: Math.min(180, sideArea.width),
+            height: Math.min(110, sideArea.height),
+          },
+          色标: { ...area, width: Math.min(180, area.width), height: Math.min(110, area.height) },
+        },
+        [],
+      );
+      const samples = frames.map(({ png, time }, i) => {
+        writeFileSync(info.outputPath(`frame-${i}.png`), png);
+        return { at: time * 1000, regions: classify(png) };
+      });
+      const times = await window.locator("html").evaluate((el) => ({
+        click: Number(el.dataset.inboxClick),
+        feedback: Number(el.dataset.inboxFeedback),
+      }));
+      const ready = samples.find((frame) => frame.regions["色标"] === "目标");
+      writeFileSync(
+        info.outputPath("timings.json"),
+        JSON.stringify(
+          {
+            ...times,
+            ready: ready?.at,
+            firstKey,
+            samples,
+            initial,
+            final: await readProbe(targetSocket),
+          },
+          null,
+          2,
+        ),
+      );
+      expect(Number.isFinite(times.feedback)).toBe(true);
+      expect(ready).toBeDefined();
+      for (const sample of samples) {
+        expect(Object.values(sample.regions)).not.toContain("缺失");
+        expect(sample.regions["色标"]).toBe(sample.regions["标题"]);
+        expect(sample.regions["副窗格色标"]).toBe(sample.regions["标题"]);
+      }
+      await window.locator('[data-slot="inbox-row"]').filter({ hasText: "alpha-agent" }).click();
+      await expect(title).toContainText("alpha");
+      await expect(window.getByRole("textbox", { name: "终端输入" }).first()).toBeFocused();
+      await window.keyboard.press("z");
+      await expect.poll(async () => (await readProbe(localSocket)).keys).toBe("7a");
+    });
+  }
+
+  test("跨电脑目标的晚到首帧不能覆盖后选的 Inbox；断线可重试，撤权撤下已发布窗格", async ({
+    page,
+  }) => {
+    test.skip(!hc, "需要隔离 core");
+    test.setTimeout(120_000);
+    const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
+    await openBrowser(page, localRoot, local.socket, service.origin);
+    const row = (title: string) =>
+      page.locator('[data-slot="inbox-row"]').filter({ hasText: title });
+    const breadcrumb = page
+      .getByRole("region", { name: "标签栏" })
+      .locator('[data-slot="space-breadcrumb"]');
+    await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
+    const gate = await holdRemoteScreen(page);
+    await row("beta-agent").click();
+    await gate.wait();
+    await row("alpha-agent").click();
+    await gate.release();
+    await expect(breadcrumb).toContainText("alpha");
+    const input = page.getByRole("textbox", { name: "终端输入" }).first();
+    await expect(input).toBeFocused();
+    await input.press("a");
+    await expect.poll(async () => (await readProbe(join(localRoot, "scene.sock"))).keys).toBe("61");
+    expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
+    await companion?.stop();
+    await row("beta-agent").click();
+    const failure = page.getByRole("alert").filter({ hasText: "重试" });
+    await expect(failure).toBeVisible({ timeout: 20_000 });
+    await expect(breadcrumb).toContainText("alpha");
+    await expect(input).toBeFocused();
+    const remoteDot = page
+      .locator('[data-slot="computer-spaces"]')
+      .filter({ hasText: "beta" })
+      .locator('[data-slot="status-dot"]')
+      .first();
+    await expect(remoteDot).toHaveAttribute("title", "离线", { timeout: 45_000 });
+    companion = runCompanion(remote.env);
+    await companion.origin;
+    await expect(remoteDot).toHaveAttribute("title", "在线", { timeout: 45_000 });
+    await failure.getByRole("button", { name: "重试" }).click();
+    await expect(breadcrumb).toContainText("beta", { timeout: 20_000 });
+    const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
+    if (!id) throw new Error("隔离目标没有登记测试浏览器");
+    expect(runDevices(remote.env, "revoke", id).code).toBe(0);
+    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+  });
+
+  test("准备中的远程终端撤权时撤回候选，迟到首帧不再发布", async ({ page }) => {
+    test.skip(!hc, "需要隔离 core");
+    test.setTimeout(60_000);
+    const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
+    await openBrowser(page, localRoot, local.socket, service.origin);
+    const target = page.locator('[data-slot="inbox-row"]').filter({ hasText: "beta-agent" });
+    await expect(target).toBeVisible({ timeout: 30_000 });
+    const gate = await holdRemoteScreen(page);
+    await target.click();
+    await gate.wait();
+    const id = /^\s*([0-9a-f]{12})\s/m.exec(runDevices(remote.env).output)?.[1];
+    if (!id) throw new Error("隔离目标没有登记测试浏览器");
+    expect(runDevices(remote.env, "revoke", id).code).toBe(0);
+    await gate.release();
+    await expect(page.getByRole("alert").filter({ hasText: "重试" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator('[data-scene-role="target"]')).toHaveCount(0);
+    await expect(page.locator(".workbench-scene-canvas")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("alpha");
+    await expect(page.getByRole("textbox", { name: "终端输入" }).first()).toBeFocused();
+    expect((await readProbe(join(remote.root, "scene.sock"))).keys).toBe("");
+  });
+
+  test("接管回执晚于下一次 Inbox 选择时丢弃前一终端的首键", async ({ page }) => {
+    test.skip(!hc, "需要隔离 core");
+    test.setTimeout(90_000);
+    const api = await installApiProbe(page, { relayResponses: true });
+    const { local, localRoot, remote, service } = await twoComputers(page, { probes: true });
+    await openBrowser(page, localRoot, local.socket, service.origin);
+    const row = (name: string) => page.locator('[data-slot="inbox-row"]').filter({ hasText: name });
+    const title = page
+      .getByRole("region", { name: "标签栏" })
+      .locator('[data-slot="space-breadcrumb"]');
+    await expect(row("beta-agent")).toBeVisible({ timeout: 30_000 });
+    await api.holdRelayResponse({ path: "/api/terminal/control" });
+    await api.holdRelayResponse({ path: "/api/terminal/control" });
+    await row("beta-agent").click();
+    await expect(title).toContainText("beta");
+    await expect.poll(api.heldRelayResponses).toBe(2);
+    await page.keyboard.press("q");
+    const targetKeys = async () => (await readProbe(join(remote.root, "scene.sock"))).keys;
+    expect(await targetKeys()).toBe("");
+    await row("alpha-agent").click();
+    await api.releaseRelayResponses();
+    await expect(title).toContainText("alpha");
+    await expect(page.getByRole("textbox", { name: "终端输入" }).first()).toBeFocused();
+    await page.keyboard.press("a");
+    await expect.poll(async () => (await readProbe(join(localRoot, "scene.sock"))).keys).toBe("61");
+    expect(await targetKeys()).toBe("");
+  });
 
   test("两台电脑挂同一账号：侧栏两组各自的 Space、分支和 Inbox，筛选只看一台，远端掉线显示离线点 @desktop", async ({
     page,

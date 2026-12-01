@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import {
+  use,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -49,6 +50,7 @@ import { focusScene, useScenePublication } from "./use-scene-publication.ts";
 import { useSceneWindowPixels } from "./use-scene-window.ts";
 import { PreparingScene, useSceneState } from "./use-space-switch.ts";
 import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
+import { WindowSceneRole, WindowPane } from "./window-scene.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
@@ -165,6 +167,8 @@ function CoreWorkspace({
   notices: ReactNode;
 }) {
   const { environmentId } = directory;
+  const stagedPane = use(WindowPane);
+  const windowRole = use(WindowSceneRole);
   // 本机环境连接下「这台电脑」是另一个窗格（桌面、本机浏览器）。
   const onThisComputer = useWorkbench().localEnvironmentId !== undefined;
   const navigate = useNavigate();
@@ -187,15 +191,16 @@ function CoreWorkspace({
   >(() => {
     const request = pendingPaneFocus(environmentId, core.coreId, spaceId);
     return {
-      spaceId: request?.target?.spaceId ?? "",
+      spaceId: stagedPane?.spaceId ?? request?.target?.spaceId ?? "",
       ...(request?.target && { tabId: request.target.tabId }),
-      paneId: request?.paneId,
+      ...(stagedPane && { tabId: stagedPane.tabId }),
+      paneId: stagedPane?.paneId ?? request?.paneId,
       remembered: new Map(),
     };
   });
   const [expandedPane, expand] = useState<string>();
   const [focusedPane, focusPane] = useState(
-    () => pendingPaneFocus(environmentId, core.coreId, spaceId)?.paneId,
+    () => stagedPane?.paneId ?? pendingPaneFocus(environmentId, core.coreId, spaceId)?.paneId,
   );
   // 在场投影（SIGO-115）：各窗格收到的「还有谁在看」，按窗格 id 记；标签栏合并选中标签里的。
   const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
@@ -229,7 +234,13 @@ function CoreWorkspace({
   const focused =
     tab && (focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root));
   const focusedNode = tab && focused ? findPane(tab.root, focused) : undefined;
-  useWorkspacePosition(environmentId, core.coreId, space?.id, tab?.id, focused);
+  useWorkspacePosition(
+    environmentId,
+    core.coreId,
+    windowRole === "target" ? undefined : space?.id,
+    tab?.id,
+    focused,
+  );
   const { scene, state: handoff } = useSceneState();
   useEffect(() => {
     if (scene && !coreLink.lost)
@@ -447,7 +458,9 @@ function CoreWorkspace({
 
   // ⌘K 里对已有终端按 ⌘↵：拆分焦点窗格，在右侧新窗格里打开它（split-pane intent），焦点跟过去。
   useProvideSplitBeside(
-    canSplit && space && tab && focused ? { environmentId, coreId: core.coreId } : undefined,
+    windowRole === "active" && canSplit && space && tab && focused
+      ? { environmentId, coreId: core.coreId }
+      : undefined,
     (address) => {
       if (!space || !tab || !focused) return;
       const id = crypto.randomUUID();
@@ -610,7 +623,7 @@ function CoreWorkspace({
   const focusAddress = focusedNode?.type === "block" ? focusedNode.content?.terminal : undefined;
   const focusCwd = focusedReported?.cwd ?? focusedCwd ?? null;
   useEffect(() => {
-    if (!focusAddress) return;
+    if (!focusAddress || windowRole === "target") return;
     publishFocusedTerminal({
       environmentId,
       coreId: core.coreId,
@@ -623,7 +636,7 @@ function CoreWorkspace({
         coreId: core.coreId,
         address: focusAddress,
       });
-  }, [environmentId, core.coreId, focusAddress, focusCwd]);
+  }, [environmentId, core.coreId, focusAddress, focusCwd, windowRole]);
 
   return (
     <WorkspaceFrame
@@ -727,7 +740,8 @@ function CoreWorkspace({
         const panelFocus =
           focusedPane && containsPane(tab.root, focusedPane) ? focusedPane : firstPane(tab.root);
         const frozen = releaseWarmPanes && background;
-        const owners = scene && sceneSizeAuthorities(tab.root, panelExpanded ?? panelFocus);
+        const owners =
+          (scene || stagedPane) && sceneSizeAuthorities(tab.root, panelExpanded ?? panelFocus);
         return (
           <PreparingScene
             key={JSON.stringify([space.id, tab.id])}
@@ -765,6 +779,10 @@ function CoreWorkspace({
                       panelFocus,
                     ])
                   : undefined
+              }
+              expected={
+                paneTerminals((panelExpanded && findPane(tab.root, panelExpanded)) || tab.root)
+                  .length
               }
               measuring={!!scene}
               preparing={!!prepare}
@@ -865,6 +883,7 @@ function WorkspaceTabPanel({
   preparing,
   sizing,
   layoutVersion,
+  expected,
   measuring,
   cacheAllowed,
   cacheKey,
@@ -884,6 +903,7 @@ function WorkspaceTabPanel({
   preparing: boolean;
   sizing: boolean;
   layoutVersion: number | undefined;
+  expected: number;
   measuring: boolean;
   cacheAllowed: boolean;
   cacheKey: string | undefined;
@@ -951,6 +971,7 @@ function WorkspaceTabPanel({
       className="workspace-tree"
       hidden={!visible && !preparing}
       inert={!visible || locked}
+      data-scene-expected={expected}
       data-scene-space={spaceId}
       data-scene-tab={tabId}
       data-scene-layout={layoutVersion}

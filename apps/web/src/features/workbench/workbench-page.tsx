@@ -1,7 +1,14 @@
 import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useMatch, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import {
   Alert,
@@ -24,14 +31,14 @@ import { useDeviceNoticeCount } from "../devices/desktop-devices.tsx";
 import { NewDeviceNotices } from "../devices/device-views.tsx";
 import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
 import { browserDeviceLabel } from "../environment/device-label.ts";
-import { environmentKey } from "../environment/environment-api.ts";
+import { computerClient, environmentKey } from "../environment/environment-api.ts";
 import { remoteRefusal, type RemoteRefusal } from "../environment/remote-access.ts";
 import { useEnvironmentActions, useEnvironmentQuery } from "../environment/use-environment.ts";
 import { useOnboarding } from "../environment/use-local-environment.ts";
 import { useSettingsLink } from "../settings/use-settings-link.ts";
 import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx";
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
-import { TerminalPageHostContext } from "../terminals/terminal-page.tsx";
+import { TerminalView, TerminalPageHostContext } from "../terminals/terminal-page.tsx";
 import { computerSpaces } from "./computer-spaces.ts";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
 import { DeskShell } from "./desk-shell.tsx";
@@ -44,10 +51,19 @@ import {
   resolveSpaceSelection,
   type SpaceSelection,
 } from "./space-selection.ts";
+import { focusScene } from "./use-scene-publication.ts";
 import { useWorkbenchSwitch, SpaceSwitchContext } from "./use-space-switch.ts";
+import { useWindowPublication } from "./use-window-publication.ts";
 import { viewerNames } from "./viewer-presence.ts";
+import {
+  useWindowScene,
+  WindowPane,
+  WindowSceneRole,
+  type WindowSceneRequest,
+  type WindowSceneTarget,
+} from "./window-scene.ts";
 import { SidebarExpandButton, useSidebarCollapsed } from "./workbench-chrome.tsx";
-import { useWorkbench } from "./workbench-context.ts";
+import { WorkbenchContext, useWorkbench } from "./workbench-context.ts";
 import type { WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
@@ -104,7 +120,16 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   useShortcut("settings", () => {
     if (desktop) void navigate(settings);
   });
-  const current = useCurrentTerminal();
+  const windowScene = useWindowScene();
+  const state = useSyncExternalStore(windowScene.subscribe, windowScene.snapshot);
+  const request = state.request;
+  const displayed = state.displayed;
+  const current = useCurrentTerminal(displayed);
+  const workbench = useWorkbench();
+  const opening = state.phase === "opening" ? request?.target : undefined;
+  // 已发布后接管失败，重试复用眼前的窗格和订阅。
+  const retryingDisplayed = opening && opening.reference.environmentId === environmentId;
+  const pending = retryingDisplayed ? undefined : opening;
   // 读不到电脑时环境查询保留上次的数据（失联、本机 core 断开），所以「读到过目录」与主区显示的目录一致。
   const data = environment.data;
   const directory = data?.kind === "directory" ? data.directory : undefined;
@@ -131,11 +156,14 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
     directory?.cores[0]?.coreId,
   );
   const selectedSpace = resolved.space ?? defaultSpace;
-  const switchScope =
-    local &&
-    !current.page &&
-    selectedSpace &&
-    directory?.cores.some((core) => core.coreId === selectedSpace.coreId && !core.machine)
+  const localCandidate =
+    pending?.reference.environmentId === localEnvironmentId && pending?.pane ? pending : undefined;
+  const switchScope = localCandidate
+    ? JSON.stringify([localEnvironmentId, localCandidate.reference.coreId])
+    : local &&
+        !current.page &&
+        selectedSpace &&
+        directory?.cores.some((core) => core.coreId === selectedSpace.coreId && !core.machine)
       ? JSON.stringify([directory.environmentId, selectedSpace.coreId])
       : undefined;
   const coreIndex =
@@ -143,16 +171,16 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const currentLayout = defaultLayouts[coreIndex]?.data;
   const handoff = useWorkbenchSwitch({
     scope: switchScope,
-    environmentId,
-    coreId: selectedSpace?.coreId,
-    selected: selectedSpace?.spaceId,
-    fallback: defaultSpace?.spaceId,
-    requested: requestedSpace?.spaceId,
-    invalid: resolved.invalid,
-    spaces: currentLayout?.value?.spaces,
+    environmentId: localCandidate?.reference.environmentId ?? environmentId,
+    coreId: localCandidate?.reference.coreId ?? selectedSpace?.coreId,
+    selected: localCandidate?.pane?.spaceId ?? selectedSpace?.spaceId,
+    fallback: localCandidate?.pane?.spaceId ?? defaultSpace?.spaceId,
+    requested: localCandidate?.pane?.spaceId ?? requestedSpace?.spaceId,
+    invalid: !localCandidate && resolved.invalid,
+    spaces: localCandidate ? undefined : currentLayout?.value?.spaces,
   });
   const displayedSpace =
-    selectedSpace && handoff.displayed
+    local && selectedSpace && handoff.displayed
       ? { ...selectedSpace, spaceId: handoff.displayed }
       : selectedSpace;
   const isTrusted = data?.kind === "directory" || data?.kind === "devices";
@@ -183,39 +211,150 @@ function WorkbenchFrame({ search }: { search: WorkbenchSearch }) {
   const leading = sidebarCollapsed ? <SidebarExpandButton onExpand={toggleSidebar} /> : null;
   // 有没有侧栏都渲染同一个外层元素，主区在树里的位置不变，侧栏出现时不重新挂载。
   return (
-    <SpaceSwitchContext value={handoff.scene}>
+    <SpaceSwitchContext value={local ? handoff.scene : undefined}>
       <DeskShell sidebar={sidebar} sidebarCollapsed={sidebarCollapsed} dimMain={coreLost}>
-        <ComputerMain
-          key={environmentKey(client.target)}
-          environment={environment}
-          sidebar={Boolean(sidebar)}
-          selectedSpace={displayedSpace}
-          newDevices={newDevices}
-          leading={leading}
-        />
+        {[undefined, ...(pending ? [pending] : [])].map((target) => {
+          const id = target?.reference.environmentId ?? environmentId;
+          const client = computerClient(workbench, id);
+          return (
+            <WorkbenchContext
+              key={environmentKey(client.target)}
+              value={{
+                ...workbench,
+                environmentId: id,
+                local: client.target.via === "local",
+                client,
+              }}
+            >
+              <SpaceSwitchContext value={client.target.via === "local" ? handoff.scene : undefined}>
+                <ComputerSlot
+                  target={target ?? displayed}
+                  request={
+                    target || retryingDisplayed || state.phase === "published" ? request : undefined
+                  }
+                  role={target ? "target" : windowScene.blocksInput() ? "source" : "active"}
+                  sidebar={Boolean(sidebar)}
+                  selectedSpace={
+                    target
+                      ? target.pane && {
+                          coreId: target.reference.coreId,
+                          spaceId: target.pane.spaceId,
+                        }
+                      : displayedSpace
+                  }
+                  leading={leading}
+                />
+              </SpaceSwitchContext>
+            </WorkbenchContext>
+          );
+        })}
+        {state.phase === "opening" && (
+          <div
+            className="fixed right-3 bottom-1 z-10 bg-surface-ground px-2 text-label text-fg"
+            role="status"
+          >
+            正在打开…
+          </div>
+        )}
+        {state.phase === "failed" && request && (
+          <div
+            className="fixed right-3 bottom-1 z-10 bg-surface-ground px-2 text-label text-fg"
+            role="alert"
+          >
+            {state.error}{" "}
+            <Button
+              type="button"
+              size="small"
+              onClick={() => void windowScene.open(request.intent)}
+            >
+              重试
+            </Button>
+          </div>
+        )}
       </DeskShell>
     </SpaceSwitchContext>
   );
 }
 
 /** 当前打开的终端（嵌套的终端路由）；不在终端页时 page 为 false。 */
-function useCurrentTerminal() {
+function useCurrentTerminal(target?: WindowSceneTarget) {
   const terminalMatch = useMatch({ from: TERMINAL_ROUTE, shouldThrow: false });
+  if (target) return { page: !target.pane, reference: target.pane ? undefined : target.reference };
   return {
     page: terminalMatch !== undefined,
     reference: terminalMatch ? terminalFromParams(terminalMatch.params) : undefined,
   };
 }
 
+/** 两个环境的主区占用同一组网格轨道。仅目标整组绘制完成才交接可见性。 */
+function ComputerSlot({
+  target,
+  request,
+  role,
+  sidebar,
+  selectedSpace,
+  leading,
+}: {
+  target: WindowSceneTarget | undefined;
+  request: WindowSceneRequest | undefined;
+  role: "source" | "target" | "active";
+  sidebar: boolean;
+  selectedSpace: SpaceSelection | undefined;
+  leading: ReactNode;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const scene = useWindowScene();
+  const environment = useEnvironmentQuery("terminals");
+  const { client } = useWorkbench();
+  const trusted = environment.data?.kind === "directory" || environment.data?.kind === "devices";
+  const newDevices = useNewDevices(trusted && client.target.via === "relay");
+  const refused = Boolean(environment.data && !trusted);
+  useLayoutEffect(() => {
+    if (target && request && (refused || (environment.isError && !environment.isFetching)))
+      scene.fail(request, refused ? "已失去目标电脑的访问权限。" : "连不上目标电脑，请重试。");
+  }, [target, request, refused, environment.isError, environment.isFetching, scene]);
+  useWindowPublication(root, scene, request, Boolean(target) && !refused);
+  const lastRole = useRef(role);
+  useLayoutEffect(() => {
+    if (lastRole.current === "source" && role === "active" && root.current)
+      focusScene(root.current);
+    lastRole.current = role;
+  }, [role]);
+  return (
+    <WindowSceneRole value={role}>
+      <div
+        ref={root}
+        className="window-scene-slot"
+        data-scene-role={role}
+        inert={role === "target"}
+        aria-hidden={role === "target" || undefined}
+      >
+        <WindowPane value={target?.pane}>
+          <ComputerMain
+            environment={environment}
+            sidebar={sidebar}
+            selectedSpace={selectedSpace}
+            newDevices={newDevices}
+            leading={leading}
+            target={target}
+          />
+        </WindowPane>
+      </div>
+    </WindowSceneRole>
+  );
+}
+
 /** 一台电脑的主区：连接、授权、失联与重连状态都属于这台电脑，换电脑时随 key 重新挂载。 */
 function ComputerMain({
   environment,
   sidebar: hasSidebar,
+  target,
   selectedSpace,
   newDevices,
   leading,
 }: {
   environment: ReturnType<typeof useEnvironmentQuery>;
+  target: WindowSceneTarget | undefined;
   /** 外框是否画了侧栏：有侧栏时主区按 Main 画板分成标签栏、窗格区和状态栏。 */
   sidebar: boolean;
   selectedSpace: { coreId: string; spaceId: string } | undefined;
@@ -229,7 +368,7 @@ function ComputerMain({
   const { confirm, revoke, approve, deny } = useDeviceActions();
   // 工作台内导航（Inbox、⌘J、侧栏 Space）经 router 改地址，不整页重载：选中的空间在 search 里，
   // 单个终端是嵌套的终端路由（`/terminals/$coreId/$terminalId`），由下面的 Outlet 渲染。
-  const { page: terminalPage, reference: current } = useCurrentTerminal();
+  const { page: terminalPage, reference: current } = useCurrentTerminal(target);
   // 单个终端页的在场投影（SIGO-115）：标签栏右侧写「iPhone 正在查看」。
   const [pageViewers, setPageViewers] = useState<readonly ControlHolder[]>([]);
   // 终端断线时保留已打开的视图，访问会话恢复期间画面留在当前页面。
@@ -369,7 +508,11 @@ function ComputerMain({
             onViewers: setPageViewers,
           }}
         >
-          <Outlet />
+          {current ? (
+            <TerminalView key={JSON.stringify(current)} reference={current} />
+          ) : (
+            <Outlet />
+          )}
         </TerminalPageHostContext>
       )}
       {!desktop && (result?.kind === "disconnected" || result?.kind === "refused") && (

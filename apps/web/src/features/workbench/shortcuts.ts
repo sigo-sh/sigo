@@ -5,9 +5,10 @@ import {
   shortcutLabel,
   type ShortcutId,
 } from "@sigo/keymap";
-import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import { use, useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
+import { WindowSceneRole } from "./window-scene.ts";
 
 // 统一键位层的工作台一侧：快捷键只在 @sigo/keymap 登记，这里只负责收键和分发。
 // 桌面由主进程在页面之前截获并发来 id；Web 在 window 的 capture 阶段匹配，赶在终端之前拦下。
@@ -78,7 +79,9 @@ export function startShortcuts(desktop: DesktopWorkbench | undefined): () => voi
 /** 给登记过的快捷键接上处理器；同一个快捷键同时只有一个处理器，后挂上的生效。 */
 export function useShortcut(id: ShortcutId, handler: () => void): void {
   const run = useEffectEvent(handler);
+  const role = use(WindowSceneRole);
   useEffect(() => {
+    if (role !== "active") return;
     const current = () => run();
     const had = handlers.has(id);
     handlers.set(id, current);
@@ -88,7 +91,7 @@ export function useShortcut(id: ShortcutId, handler: () => void): void {
       handlers.delete(id);
       changed();
     };
-  }, [id]);
+  }, [id, role]);
 }
 
 /** 这个快捷键此刻有没有接上处理器；处理器挂上、卸下时重新渲染。 */

@@ -275,9 +275,7 @@ export function InboxPanel({
   const openInbox = useInboxNavigation();
   const readOnOpen = useReadOnOpen();
   function onOpen(event: MouseEvent, entry: InboxEntry) {
-    void openInbox(event, entry.reference).then((opened) => {
-      if (opened) readOnOpen(entry);
-    });
+    void openInbox(event, entry.reference, () => readOnOpen(entry));
   }
   const now = useNow();
   const [closed, setClosed] = useState<ReadonlySet<InboxGroup | "snoozed">>(
