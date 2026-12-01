@@ -15,7 +15,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 
 import { Kbd, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
-import { holdSidebarFocus, requestTerminalFocus } from "../workbench/pane-requests.ts";
+import { holdSidebarFocus } from "../workbench/pane-requests.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
 import { shortcutHint, useShortcut } from "../workbench/shortcuts.ts";
 import { terminalSpaceKey } from "../workbench/terminal-spaces.ts";
@@ -23,7 +23,7 @@ import { useNow } from "../workbench/use-now.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import type { InboxState } from "./inbox-api.ts";
 import { applyMark, InboxEntryMenu, MutedBadge } from "./inbox-entry-menu.tsx";
-import { opensHere, useInboxNavigation } from "./use-inbox-navigation.ts";
+import { useInboxNavigation } from "./use-inbox-navigation.ts";
 
 // MainCards 画板的侧栏 Inbox：四色分组（状态色只经 StatusDot / statusTone 取 status-* 槽），
 // 每个分组独立折叠，子 Agent 挂在父条目下，未读标题加粗（UnreadTitle）。
@@ -371,6 +371,7 @@ function Fallback({
   terminals: { reference: TerminalReference; title: string }[];
   current: TerminalReference | undefined;
 }) {
+  const openTerminal = useInboxNavigation("terminal");
   return (
     <section aria-label="降级说明" className="flex flex-col gap-1 px-2">
       <p className="m-0 text-label text-fg-muted">
@@ -380,9 +381,7 @@ function Fallback({
         <Link
           key={entryKey({ reference })}
           {...terminalLink(reference)}
-          onClick={(event) => {
-            if (opensHere(event)) requestTerminalFocus(reference);
-          }}
+          onClick={(event) => void openTerminal(event, reference)}
           aria-current={current && sameTerminalReference(current, reference) ? "page" : undefined}
           className="truncate rounded-control px-2 py-1 text-body text-fg no-underline hover:bg-fill-hover aria-[current=page]:bg-fill-selected"
         >

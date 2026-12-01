@@ -1,12 +1,11 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { installApiProbe } from "./api-probe.ts";
-import { layoutRpc } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { isolatedCore, space, tab, writeSpaces } from "./workbench-route-fixture.ts";
 
 // SIGO-123：每台电脑的工作台有自己的地址 `/computers/<环境 id>`，选中的空间放在 search 里。
 // - 刷新环境工作台地址，回到同一台电脑、同一个空间；
@@ -20,87 +19,6 @@ import { startLocalEnvironment, type LocalEnvironment } from "./local-environmen
 // 期望值来自独立来源：直接写 core 的 herdr-app 布局文档，空间 id、core id 由 core 和测试自己给出。
 
 const hc = process.env.SIGO_TEST_HC;
-
-const PROBE = String.raw`
-import sys
-def report(fields): print('\x1b]7501;' + fields + '\x1b\\', end='', flush=True)
-for line in sys.stdin:
-    command = line.strip()
-    if command == 'b': report('state=blocked:kind=question')
-    elif command == 'w': report('state=working')
-    elif command == 'q': sys.exit(0)
-`;
-
-function isolatedCore(root: string, socket: string) {
-  const env = {
-    PATH: process.env.PATH ?? "",
-    HOME: root,
-    HC_SOCKET: socket,
-    XDG_RUNTIME_DIR: root,
-    XDG_CONFIG_HOME: root,
-    XDG_STATE_HOME: root,
-    XDG_DATA_HOME: root,
-    XDG_CACHE_HOME: root,
-  };
-  const core = (...args: string[]) =>
-    execFileSync(hc!, args, { env, cwd: root, encoding: "utf8", timeout: 15_000 });
-  writeFileSync(join(root, "probe.py"), PROBE);
-  function run(name: string, ...command: string[]) {
-    const { address } = JSON.parse(
-      core("run", "--bg", "--no-parent", "--no-notify", "--name", name, ...command),
-    ) as { address: string };
-    return address;
-  }
-  return {
-    start() {
-      core("server", "start");
-      return {
-        ask: run("route-ask", "python3", "-u", join(root, "probe.py")),
-        shell: run("route-shell", "/bin/sleep", "300"),
-      };
-    },
-    /** 页面读过目录之后再起的终端：探针（可上报状态）或马上退出的命令。 */
-    late(name: string) {
-      return run(name, "python3", "-u", join(root, "probe.py"));
-    },
-    exited(name: string) {
-      return run(name, "/bin/sh", "-c", "exit 3");
-    },
-    report(address: string, command: string) {
-      core("keys", address, command, "enter");
-    },
-    stop() {
-      core("server", "stop");
-    },
-  };
-}
-
-function tab(id: string, name: string, ...terminals: string[]) {
-  return {
-    id: `tb-${id}`,
-    name,
-    root: {
-      type: "row",
-      id: `tb-${id}`,
-      children: terminals.map((terminal, index) => ({
-        id: `p-${id}-${index}`,
-        type: "block",
-        content: { terminal },
-      })),
-    },
-  };
-}
-
-function space(id: string, name: string, terminal: string) {
-  return { id, name, folder: "", tabs: [tab(id, "Main", terminal)] };
-}
-
-async function writeSpaces(socketPath: string, spaces: object[]) {
-  const read = await layoutRpc(socketPath, "doc.get");
-  const version = (read.result as { version: number }).version;
-  const reply = await layoutRpc(socketPath, "doc.set", { version, value: { spaces } });
-  expect(reply.result).toEqual({ version: version + 1 });
-}
 
 const sidebarOf = (page: Page) => page.getByRole("complementary", { name: "侧栏" });
 const spaceRow = (page: Page, name: string) =>
@@ -414,7 +332,10 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
     const alphaSpace = space("sp-alpha", "alpha", shell);
     alphaSpace.tabs.push(tab("sp-target", "Target", ask, shell));
     const gammaSpace = space("sp-gamma", "gamma", ask);
-    gammaSpace.tabs.push(tab("sp-duplicate", "Duplicate", shell, ask));
+    gammaSpace.tabs.push(
+      tab("sp-duplicate", "Duplicate", shell, ask),
+      tab("sp-other", "Other", shell),
+    );
     await writeSpaces(socket, [alphaSpace, space("sp-beta", "beta", shell), gammaSpace]);
     local = await startLocalEnvironment({ root, coreSocket: socket });
     await local.signIn(page);
@@ -449,6 +370,12 @@ test("Inbox 跨 Space 显示目标标签的全部窗格，恢复单窗格放大�
 
     // 当前标签中的副本优先于本 Space 的 Main 和另一 Space；点 Inbox 也会还原分屏。
     await spaceRow(page, "gamma").click();
+    await expectSpace(page, "gamma");
+    // 当前标签没有匹配窗格时，gamma 的 Main 优先于排在最前面的 alpha。
+    await page.getByRole("tab", { name: "Other" }).click();
+    await expect(page.getByRole("tab", { name: "Other" })).toHaveAttribute("aria-selected", "true");
+    await entry.click();
+    await expect(page.getByRole("tab", { name: "Main" })).toHaveAttribute("aria-selected", "true");
     await expectSpace(page, "gamma");
     const duplicateTab = page.getByRole("tab", { name: "Duplicate" });
     await duplicateTab.click();
