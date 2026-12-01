@@ -7,6 +7,7 @@ import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, signInAs, startAccountSite } from "./account-fixture.ts";
 import { runCompanion, runLogin, skipLocalOnboarding } from "./companion-fixture.ts";
 import { captureScreen, cleanUp, startCore } from "./core-fixture.ts";
+import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 
 // SIGO-163：本机工作台页面登录账号，经 Web 的中继客户端打开账号下的其他电脑，并在页面里用设备码把这台电脑
 // 挂到账号。两台电脑都是真实的 `sigo start`（各自的状态目录与 core），账号服务与中继是本地 Worker，
@@ -143,6 +144,7 @@ test("本机页面登录账号、经中继打开另一台电脑并接管，本�
 
     // 5. 打开另一台电脑的终端：只看时探针没收到字节，首次输入即接管。
     const screen = await captureScreen(page);
+    await seedTerminalKeyboardCalibration(page, url.origin);
     await page.goto(new URL(`/computers/${remoteId}`, url.origin).href);
     await page.getByRole("link", { name: "remote-probe" }).click();
     await expect.poll(screen, { timeout: 20_000 }).toContain("KEYS[]");

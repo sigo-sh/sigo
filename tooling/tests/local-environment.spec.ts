@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { runCompanion } from "./companion-fixture.ts";
 import { cleanUp, startCore } from "./core-fixture.ts";
+import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 
 // SIGO-165：本机浏览器里的环境能力（ADR-0014）。core 选择、连接日志、Companion 状态与首次启动引导都来自本机
 // Companion 的本机主人接口，与桌面同一组画板（DeskCoreMissing、DeskStateCoreLost）和组件。
@@ -81,7 +82,8 @@ test("本机浏览器首次打开先走引导；在引导里换 core、断开时
   const companion = runCompanion(companionEnv(root));
   let betaRunning = true;
   try {
-    await page.goto((await printedUrl(companion)).href);
+    const url = await printedUrl(companion);
+    await page.goto(url.href);
 
     // 首次启动引导：本机扫描到两个 core，都连着；可以「更改」。
     const welcome = page.getByRole("main", { name: "欢迎使用 Sigo" });
@@ -117,6 +119,7 @@ test("本机浏览器首次打开先走引导；在引导里换 core、断开时
 
     // 输入落到 beta 的探针：首次输入即接管，alpha 一个字节也没收到。
     const [beta0] = switched.cores;
+    await seedTerminalKeyboardCalibration(page, url.origin);
     await page.goto(
       new URL(`/computers/${switched.environmentId}/terminals/${beta0!.coreId}/t7`, page.url())
         .href,
