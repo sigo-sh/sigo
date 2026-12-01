@@ -49,11 +49,13 @@ export {
 } from "./binding-trigger.ts";
 export {
   DESKTOP_TERMINAL_EXIT,
+  DESKTOP_TERMINAL_EXIT_CANDIDATES,
   matchesTerminalEntry,
   matchesTerminalExit,
   TERMINAL_ENTRY,
   terminalExitLabel,
   WEB_TERMINAL_EXIT_CANDIDATES,
+  type DesktopTerminalExit,
   type WebTerminalExit,
 } from "./terminal-focus.ts";
 export {

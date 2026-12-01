@@ -26,7 +26,7 @@ import {
   DESKTOP_TERMINAL_EXIT,
   matchesTerminalExit,
   WEB_TERMINAL_EXIT_CANDIDATES,
-  type WebTerminalExit,
+  type DesktopTerminalExit,
 } from "./terminal-focus.ts";
 import {
   isWebHostKey,
@@ -60,6 +60,7 @@ export interface ShortcutBindingEnvironment {
   readonly apple?: boolean;
   readonly browser?: WebKeyboardHost["browser"];
   readonly layout?: ReadonlyMap<string, string> | undefined;
+  readonly terminalExit?: DesktopTerminalExit | undefined;
 }
 
 export interface EffectiveShortcutBindings {
@@ -79,7 +80,7 @@ export interface ShortcutObservation {
 }
 
 interface ShortcutImportContext {
-  readonly terminalExit: WebTerminalExit | undefined;
+  readonly terminalExit: DesktopTerminalExit | undefined;
 }
 
 export function isFixedShortcut(
@@ -171,9 +172,24 @@ function reservedByHost(press: ShortcutPress, environment: ShortcutBindingEnviro
     );
   }
   return (
-    matchesTerminalExit(press, DESKTOP_TERMINAL_EXIT) ||
+    ((environment.terminalExit ?? DESKTOP_TERMINAL_EXIT) === DESKTOP_TERMINAL_EXIT &&
+      matchesTerminalExit(press, DESKTOP_TERMINAL_EXIT)) ||
     (platform === "macos" && press.metaKey && !press.ctrlKey && /^[hqcv]$/i.test(press.key)) ||
     (platform !== "macos" && press.altKey && press.key === "F4")
+  );
+}
+
+function overlapsTerminalExit(
+  trigger: ShortcutTrigger,
+  exit: DesktopTerminalExit,
+  environment: ShortcutBindingEnvironment,
+): boolean {
+  const chord = triggerFromDefault(
+    exit === DESKTOP_TERMINAL_EXIT ? "Shift+Escape" : `Ctrl+Shift+${exit}`,
+  );
+  return (
+    matchesTerminalExit(projectedShortcutPress(trigger, environment.layout), exit) ||
+    (chord !== undefined && shortcutTriggersOverlap(trigger, chord, environment.layout))
   );
 }
 
@@ -194,6 +210,13 @@ function unsafeOverride(
   importing = false,
 ): BindingIssue | undefined {
   if (reservedByHost(press, environment)) return "host-reserved";
+  if (
+    environment.host === "desktop" &&
+    binding.scope === "terminal" &&
+    environment.terminalExit &&
+    overlapsTerminalExit(binding.trigger, environment.terminalExit, environment)
+  )
+    return "terminal-exit-reserved";
   if (importing && possiblePhysicalPageZoom(binding, press, environment))
     return "host-reservation-unknown";
   const appleDesktop = environment.platform === "macos";
@@ -249,16 +272,22 @@ function possiblePhysicalPageZoom(
 function reservedTerminalPass(
   entry: ShortcutOverride,
   environment: ShortcutBindingEnvironment,
-  source: ShortcutImportContext,
+  source: ShortcutImportContext | undefined,
 ): BindingIssue | undefined {
   if (entry.kind !== "terminal") return;
-  const exit = environment.host === "desktop" ? DESKTOP_TERMINAL_EXIT : source.terminalExit;
-  const presses = entry.triggers.map((trigger) =>
-    projectedShortcutPress(trigger, environment.layout),
-  );
-  if (exit && presses.some((press) => matchesTerminalExit(press, exit)))
+  const exit =
+    environment.host === "desktop"
+      ? (environment.terminalExit ?? DESKTOP_TERMINAL_EXIT)
+      : source?.terminalExit;
+  if (exit && entry.triggers.some((trigger) => overlapsTerminalExit(trigger, exit, environment)))
     return "terminal-exit-reserved";
-  if (presses.some((press) => reservedByHost(press, environment))) return "host-reserved";
+  if (
+    source &&
+    entry.triggers.some((trigger) =>
+      reservedByHost(projectedShortcutPress(trigger, environment.layout), environment),
+    )
+  )
+    return "host-reserved";
 }
 
 function userBindings(override: ShortcutOverride): Binding[] {
@@ -385,7 +414,7 @@ export function resolveShortcutBindings(
       ? "fixed"
       : !shortcutBindingScopes(id, environment).includes(override.scope)
         ? "unsupported-scope"
-        : ((imported && reservedTerminalPass(override, environment, imported)) ??
+        : (reservedTerminalPass(override, environment, imported) ??
           custom
             .map((binding): BindingIssue | undefined => {
               const press = projectedShortcutPress(binding.trigger, environment.layout);
@@ -466,7 +495,13 @@ export function explicitlyPassesShortcut(
   environment: ShortcutBindingEnvironment,
   press: ShortcutPress,
 ): boolean {
-  if (isHardProtectedShortcut(press) || reservedByHost(press, environment)) return false;
+  if (
+    isHardProtectedShortcut(press) ||
+    reservedByHost(press, environment) ||
+    (environment.host === "desktop" &&
+      matchesTerminalExit(press, environment.terminalExit ?? DESKTOP_TERMINAL_EXIT))
+  )
+    return false;
   return effective.terminalPasses.some((binding) => {
     return matchesBinding(binding, environment, press);
   });
@@ -514,6 +549,12 @@ export function matchEffectiveShortcut(
 ): ShortcutId | undefined {
   if (isHardProtectedShortcut(press)) return;
   if (environment.host === "web" && reservedByHost(press, environment)) return;
+  if (
+    environment.host === "desktop" &&
+    scope === "terminal" &&
+    matchesTerminalExit(press, environment.terminalExit ?? DESKTOP_TERMINAL_EXIT)
+  )
+    return;
   if (
     scope === "terminal" &&
     effective.terminalPasses.some(

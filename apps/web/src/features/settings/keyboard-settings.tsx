@@ -1,5 +1,5 @@
 import { isShortcutId, type ShortcutId } from "@sigo/keymap";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type RefObject } from "react";
 
 import { Button, Card, CardContent, Input, Kbd } from "../../ui/index.ts";
 import { filterPaletteRows } from "../workbench/command-palette.ts";
@@ -14,6 +14,7 @@ import { KeyboardBackupSettings } from "./keyboard-backup-settings.tsx";
 import { OptionSettings } from "./option-settings.tsx";
 import { ShortcutBindingEditor } from "./shortcut-binding-editor.tsx";
 import { ShortcutDiagnostic } from "./shortcut-diagnostic.tsx";
+import { TerminalExitCalibration } from "./terminal-exit-calibration.tsx";
 
 export function KeyboardSettings() {
   const { host } = useWorkbench();
@@ -33,6 +34,9 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<ShortcutId>();
   const [feedback, setFeedback] = useState<string>();
+  const [calibrating, setCalibrating] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  const calibrationButton = useRef<HTMLButtonElement>(null);
   const actions = useActionPresentation();
   const rows = filterPaletteRows(actions, query);
 
@@ -42,6 +46,7 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
         搜索动作、按键或作用域
       </label>
       <Input
+        ref={search}
         id="keyboard-action-search"
         type="search"
         value={query}
@@ -64,6 +69,11 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
                   key={action.id}
                   action={action}
                   expanded={editing === action.id}
+                  calibration={
+                    desktop && action.id === "leave-terminal-input"
+                      ? { button: calibrationButton, open: () => setCalibrating(true) }
+                      : undefined
+                  }
                   onEdit={(id) => {
                     setFeedback(undefined);
                     setEditing(editing === id ? undefined : id);
@@ -94,6 +104,17 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
           </CardContent>
         </Card>
       )}
+      {calibrating && (
+        <TerminalExitCalibration
+          host="desktop"
+          onClose={() => setCalibrating(false)}
+          onReturn={() => {
+            const target = calibrationButton.current;
+            if (target?.isConnected) target.focus();
+            else search.current?.focus();
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -101,11 +122,13 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
 function KeyboardActionRow({
   action,
   expanded,
+  calibration,
   onEdit,
   onDone,
 }: {
   action: PresentedAction;
   expanded: boolean;
+  calibration: { button: RefObject<HTMLButtonElement | null>; open: () => void } | undefined;
   onEdit: (id: ShortcutId) => void;
   onDone: (message?: string) => void;
 }) {
@@ -127,8 +150,8 @@ function KeyboardActionRow({
         </p>
         {action.id === "leave-terminal-input" && (
           <p className="m-0 text-body-sm text-fg-muted">
-            {configuration.environment.host === "desktop"
-              ? "固定退出路径，由终端焦点规则保护。"
+            {calibration
+              ? "试按并保存新组合后，才会替换当前退出键。"
               : "替换退出键前，先在终端工具栏试按并保存新组合。"}
           </p>
         )}
@@ -156,6 +179,18 @@ function KeyboardActionRow({
             onClick={() => onEdit(id)}
           >
             编辑
+          </Button>
+        )}
+        {calibration && (
+          <Button
+            ref={calibration.button}
+            type="button"
+            size="small"
+            variant="outline"
+            aria-haspopup="dialog"
+            onClick={calibration.open}
+          >
+            重新校准退出键
           </Button>
         )}
       </div>

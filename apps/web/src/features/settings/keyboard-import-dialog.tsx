@@ -94,7 +94,7 @@ export function KeyboardImportDialog({
   const preview =
     draft &&
     inspectKeyboardBackup(configuration, draft.backup, draft.excluded, draft.approved, {
-      terminalExit: target?.host === "web" ? target.terminalExit : undefined,
+      terminalExit: target?.terminalExit,
       optionSidesAvailable,
     });
 
@@ -246,10 +246,9 @@ export function KeyboardImportDialog({
               </p>
               <p className="m-0">
                 选中即复制将{preview.fields.autoCopy ? "开启" : "关闭"}。
-                {target.host === "web" &&
-                  (target.terminalExit
-                    ? "保留本机退出校准。"
-                    : "在终端工具栏试按并保存退出组合后，即可进入终端输入。")}
+                {target.terminalExit
+                  ? "保留本机退出校准。"
+                  : target.host === "web" && "在终端工具栏试按并保存退出组合后，即可进入终端输入。"}
               </p>
               {option !== undefined ? (
                 <p className="m-0">Option 将设为「{optionLabels[option]}」。</p>

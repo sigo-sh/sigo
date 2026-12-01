@@ -11,7 +11,12 @@ import { cleanUp, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import { startLocalEnvironment } from "./local-environment.ts";
-import { calibratedExitKey, seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
+import {
+  calibratedExitKey,
+  preferenceLocks,
+  seedTerminalKeyboardCalibration,
+  withPreferenceLock,
+} from "./terminal-keyboard-fixture.ts";
 
 const sidebarBinding = {
   action: "toggle-sidebar",
@@ -61,39 +66,6 @@ async function chooseBackup(page: Page, value: unknown) {
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(value)),
   });
-}
-
-async function withPreferenceLock(page: Page, key: string, operation: () => Promise<void>) {
-  const releaseEvent = "sigo-test-release-keyboard-lock";
-  await page.evaluate(
-    ({ key, releaseEvent }) =>
-      new Promise<void>((acquired, reject) => {
-        void navigator.locks
-          .request(
-            key,
-            () =>
-              new Promise<void>((release) => {
-                window.addEventListener(releaseEvent, () => release(), { once: true });
-                acquired();
-              }),
-          )
-          .catch(reject);
-      }),
-    { key, releaseEvent },
-  );
-  try {
-    await operation();
-  } finally {
-    await page.evaluate((event) => window.dispatchEvent(new Event(event)), releaseEvent);
-  }
-}
-
-function preferenceLocks(page: Page, key: string, state: "held" | "pending") {
-  return page.evaluate(
-    async ({ key, state }) =>
-      (await navigator.locks.query())[state]?.filter(({ name }) => name === key).length,
-    { key, state },
-  );
 }
 
 function evidencePath(testInfo: TestInfo, filename: string) {

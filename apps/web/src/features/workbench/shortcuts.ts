@@ -19,6 +19,7 @@ import { toast } from "../../ui/index.ts";
 import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
 import {
   readShortcutOverrides,
+  readTerminalExit,
   subscribeKeyboardPreferences,
 } from "../settings/terminal-keyboard-preferences.ts";
 import { startDesktopShortcuts } from "./desktop-shortcuts.ts";
@@ -97,12 +98,14 @@ let actionTargets: ReadonlyMap<ShortcutId, RegisteredShortcut> = new Map();
 let configuration = createShortcutConfiguration(false, [], []);
 
 function refreshBindings() {
+  const host = desktopBindings ? "desktop" : "web";
   configuration = createShortcutConfiguration(
     desktopBindings,
     actionTargets.keys(),
-    readShortcutOverrides(desktopBindings ? "desktop" : "web"),
+    readShortcutOverrides(host),
     layout,
     layoutConfirmed,
+    readTerminalExit(host),
   );
   for (const listener of bindingListeners) listener();
 }

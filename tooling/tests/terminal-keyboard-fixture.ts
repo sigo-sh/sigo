@@ -27,3 +27,36 @@ export async function seedTerminalKeyboardCalibration(page: Page, origin: string
       );
   }, origin);
 }
+
+export async function withPreferenceLock(page: Page, key: string, operation: () => Promise<void>) {
+  const releaseEvent = "sigo-test-release-keyboard-lock";
+  await page.evaluate(
+    ({ key, releaseEvent }) =>
+      new Promise<void>((acquired, reject) => {
+        void navigator.locks
+          .request(
+            key,
+            () =>
+              new Promise<void>((release) => {
+                window.addEventListener(releaseEvent, () => release(), { once: true });
+                acquired();
+              }),
+          )
+          .catch(reject);
+      }),
+    { key, releaseEvent },
+  );
+  try {
+    await operation();
+  } finally {
+    await page.evaluate((event) => window.dispatchEvent(new Event(event)), releaseEvent);
+  }
+}
+
+export function preferenceLocks(page: Page, key: string, state: "held" | "pending") {
+  return page.evaluate(
+    async ({ key, state }) =>
+      (await navigator.locks.query())[state]?.filter(({ name }) => name === key).length,
+    { key, state },
+  );
+}

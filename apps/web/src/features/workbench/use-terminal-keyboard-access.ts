@@ -1,5 +1,4 @@
 import {
-  DESKTOP_TERMINAL_EXIT,
   isWebHostKey,
   matchesTerminalEntry,
   matchesTerminalExit,
@@ -9,7 +8,10 @@ import {
 import { useId, useLayoutEffect, useState, type KeyboardEvent, type RefObject } from "react";
 
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
-import { useTerminalKeyboardCalibration } from "../settings/terminal-keyboard-preferences.ts";
+import {
+  effectiveTerminalExit,
+  useTerminalKeyboardCalibration,
+} from "../settings/terminal-keyboard-preferences.ts";
 import {
   canRunShortcut,
   consumeFocusKey,
@@ -28,12 +30,8 @@ export function useTerminalKeyboardAccess(
   viewing: boolean,
 ) {
   const desktop = !!useDesktopBridge();
-  const calibration = useTerminalKeyboardCalibration();
-  const exit = desktop
-    ? DESKTOP_TERMINAL_EXIT
-    : calibration === "F12" || calibration === "F9"
-      ? calibration
-      : undefined;
+  const calibration = useTerminalKeyboardCalibration(desktop ? "desktop" : "web");
+  const exit = effectiveTerminalExit(calibration);
   const enabled = visible && exit !== undefined;
   const [inputActive, setInputActive] = useState(false);
   const guideId = useId();

@@ -1,12 +1,13 @@
 import {
+  DESKTOP_TERMINAL_EXIT,
   keyboardPlatformSchema,
   keyboardPreferencesSchema,
   webKeyboardHost,
   WEB_TERMINAL_EXIT_CANDIDATES,
+  type DesktopTerminalExit,
   type KeyboardPreferences,
   type ShortcutOverride,
   type TerminalOptionMode,
-  type WebTerminalExit,
 } from "@sigo/keymap";
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
@@ -41,7 +42,7 @@ export const terminalKeyboardPreferencesSchema = z.union([
 ]);
 
 type Host = KeyboardPreferences["host"];
-type Calibration = WebTerminalExit | "missing" | "invalid" | "unavailable";
+type Calibration = DesktopTerminalExit | "missing" | "invalid" | "unavailable";
 type StoredPreferences =
   | { status: "ready"; raw: string; value: z.infer<typeof terminalKeyboardPreferencesSchema> }
   | { status: "invalid"; raw: string; reason: "malformed" | "version" | "scope" | "size" }
@@ -97,10 +98,25 @@ function decodePreferences(
   return { status: "ready", raw, value: parsed.data };
 }
 
-function readCalibration(): Calibration {
-  const stored = read("web");
+function storedTerminalExit(stored: StoredPreferences): DesktopTerminalExit | undefined {
+  if (stored.status === "ready" && "terminalExit" in stored.value) return stored.value.terminalExit;
+}
+
+function readCalibration(host: Host): Calibration {
+  const stored = read(host);
+  if (host === "desktop") return storedTerminalExit(stored) ?? DESKTOP_TERMINAL_EXIT;
   if (stored.status !== "ready") return stored.status;
-  return stored.value.host === "web" ? (stored.value.terminalExit ?? "missing") : "invalid";
+  return storedTerminalExit(stored) ?? "missing";
+}
+
+export function readTerminalExit(host: Host): DesktopTerminalExit | undefined {
+  return effectiveTerminalExit(readCalibration(host));
+}
+
+export function effectiveTerminalExit(calibration: Calibration): DesktopTerminalExit | undefined {
+  return calibration === "invalid" || calibration === "missing" || calibration === "unavailable"
+    ? undefined
+    : calibration;
 }
 
 function autoCopyEnabled(stored: StoredPreferences): boolean {
@@ -127,8 +143,8 @@ export function subscribeKeyboardPreferences(listener: () => void) {
   };
 }
 
-export function useTerminalKeyboardCalibration(): Calibration {
-  return useSyncExternalStore(subscribeKeyboardPreferences, readCalibration);
+export function useTerminalKeyboardCalibration(host: Host = "web"): Calibration {
+  return useSyncExternalStore(subscribeKeyboardPreferences, () => readCalibration(host));
 }
 
 type SaveResult =
@@ -189,13 +205,23 @@ function write(
   return "saved";
 }
 
-export async function saveTerminalKeyboardCalibration(exit: WebTerminalExit): Promise<boolean> {
+export async function saveTerminalKeyboardCalibration(
+  exit: DesktopTerminalExit,
+  host: Host = "web",
+  canSave: (current: KeyboardPreferences) => boolean = () => true,
+): Promise<boolean> {
   const { platform } = webKeyboardHost(navigator.userAgent);
-  const result = await coordinatePreferences("web", platform, () => {
-    const stored = read("web", platform);
-    const current = currentPreferences("web", platform, stored);
-    const saved = write({ ...current, host: "web", terminalExit: exit }, stored);
-    return saved === "saved" && readCalibration() !== exit ? "unavailable" : saved;
+  const result = await coordinatePreferences(host, platform, () => {
+    const stored = read(host, platform);
+    const current = currentPreferences(host, platform, stored);
+    if (!canSave(current)) return "preview-changed";
+    const next =
+      exit === DESKTOP_TERMINAL_EXIT
+        ? current.host === "desktop" && { ...current, terminalExit: exit }
+        : { ...current, terminalExit: exit };
+    if (!next) return "invalid";
+    const saved = write(next, stored, host === "desktop");
+    return saved === "saved" && readCalibration(host) !== exit ? "unavailable" : saved;
   });
   return result === "saved";
 }
@@ -252,10 +278,6 @@ function currentPreferences(
   platform: KeyboardPreferences["platform"],
   stored: StoredPreferences,
 ): KeyboardPreferences {
-  const terminalExit =
-    stored.status === "ready" && stored.value.host === "web"
-      ? stored.value.terminalExit
-      : undefined;
   const fields = {
     version: 3 as const,
     platform,
@@ -263,9 +285,17 @@ function currentPreferences(
     bindings: [...overrides(stored)],
     ...optionFields(stored),
   };
-  return host === "web"
+  const terminalExit = storedTerminalExit(stored);
+  return host === "desktop"
     ? { ...fields, host, ...(terminalExit !== undefined && { terminalExit }) }
-    : { ...fields, host };
+    : {
+        ...fields,
+        host,
+        ...(terminalExit !== undefined &&
+          terminalExit !== DESKTOP_TERMINAL_EXIT && {
+            terminalExit,
+          }),
+      };
 }
 
 export function readKeyboardPreferencesSnapshot(host: Host) {

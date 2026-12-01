@@ -24,7 +24,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
 | platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu | web | partial | 2 |
-| platform=desktop，state=ready / input / output / menu | desktop | partial | 1 |
+| platform=desktop，state=ready / input / output / menu | desktop | partial | 2 |
 
 状态截图（`docs/design/export/TerminalKeyboardAccess/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 

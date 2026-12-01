@@ -1,11 +1,11 @@
 import {
   isShortcutId,
   type BindingIssue,
+  type DesktopTerminalExit,
   type KeyboardPreferences,
   type KeyboardPreferencesBackup,
   type ShortcutId,
   type ShortcutOverride,
-  type WebTerminalExit,
 } from "@sigo/keymap";
 
 import type { ShortcutConfiguration } from "../workbench/shortcut-configuration.ts";
@@ -46,7 +46,7 @@ export function inspectKeyboardBackup(
     terminalExit,
     optionSidesAvailable,
   }: {
-    terminalExit?: WebTerminalExit | undefined;
+    terminalExit?: DesktopTerminalExit | undefined;
     optionSidesAvailable?: boolean;
   } = {},
 ) {

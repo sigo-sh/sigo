@@ -1,6 +1,5 @@
 import {
   DESKTOP_MENU_ACTIONS,
-  DESKTOP_TERMINAL_EXIT,
   isTerminalEditShortcut,
   SHORTCUT_ACTIONS,
   TERMINAL_ENTRY,
@@ -14,7 +13,6 @@ import {
   type ShortcutId,
 } from "@sigo/keymap";
 
-import { useTerminalKeyboardCalibration } from "../settings/terminal-keyboard-preferences.ts";
 import { useFocusedTerminal } from "./focused-terminal.ts";
 import { bindingIssueLabel } from "./shortcut-configuration.ts";
 import { useShortcutConfiguration, useShortcutTargets } from "./shortcuts.ts";
@@ -69,13 +67,8 @@ export function useActionPresentation(): PresentedAction[] {
   const configuration = useShortcutConfiguration();
   const { apple, platform } = configuration.environment;
   const labelPlatform = apple ? "macos" : platform === "other" ? "linux" : platform;
-  const calibration = useTerminalKeyboardCalibration();
   const terminal = useFocusedTerminal();
-  const exit = host
-    ? DESKTOP_TERMINAL_EXIT
-    : calibration === "F12" || calibration === "F9"
-      ? calibration
-      : undefined;
+  const exit = configuration.environment.terminalExit;
 
   const rows = ACTION_IDS.filter((id) => platform === "macos" || !isTerminalEditShortcut(id)).map(
     (id) => {

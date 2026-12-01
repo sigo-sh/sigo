@@ -6,6 +6,7 @@ import {
   applyKeyboardPreferencesBackup,
   readKeyboardPreferencesSnapshot,
   readShortcutOverrides,
+  readTerminalExit,
   readTerminalOptionMode,
   saveShortcutOverrides,
   saveTerminalAutoCopy,
@@ -251,4 +252,25 @@ test("缺少跨窗口协调时拒绝整份改动，单项偏好与退出校准�
     optionMode: "bothAlt",
     bindings: [],
   });
+});
+
+test("桌面旧偏好、导入和全部恢复共用本机退出组合及同一把锁", async () => {
+  const key = "sigo:keyboard:desktop:linux";
+  const lock = vi.spyOn(navigator.locks, "request");
+  localStorage.setItem(key, '{"version":2,"host":"desktop","platform":"linux","autoCopy":true}');
+  expect(readTerminalExit("desktop")).toBe("Escape");
+  expect(await saveTerminalKeyboardCalibration("F12", "desktop")).toBe(true);
+  expect(readTerminalExit("desktop")).toBe("F12");
+  expect(readTerminalExit("web")).toBeUndefined();
+  const calibrated = readKeyboardPreferencesSnapshot("desktop");
+  expect(calibrated.current).toMatchObject({ autoCopy: true, terminalExit: "F12" });
+  expect(await applyKeyboardPreferencesBackup(calibrated, { bindings: [], autoCopy: false })).toBe(
+    "saved",
+  );
+  expect(await restoreKeyboardPreferences(calibrated)).toBe("changed");
+  expect(await restoreKeyboardPreferences(readKeyboardPreferencesSnapshot("desktop"))).toBe(
+    "saved",
+  );
+  expect(readTerminalExit("desktop")).toBe("F12");
+  expect(lock.mock.calls.map(([name]) => name)).toEqual([key, key, key, key]);
 });

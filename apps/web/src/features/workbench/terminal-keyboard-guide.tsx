@@ -1,24 +1,8 @@
-import {
-  matchesTerminalExit,
-  TERMINAL_ENTRY,
-  terminalExitLabel,
-  WEB_TERMINAL_EXIT_CANDIDATES,
-  type WebTerminalExit,
-} from "@sigo/keymap";
-import { useEffect, useRef, useState } from "react";
+import { TERMINAL_ENTRY } from "@sigo/keymap";
+import { useState } from "react";
 
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Kbd,
-} from "../../ui/index.ts";
-import { saveTerminalKeyboardCalibration } from "../settings/terminal-keyboard-preferences.ts";
-import { consumeFocusKey } from "./shortcuts.ts";
+import { Button, Kbd } from "../../ui/index.ts";
+import { TerminalExitCalibration } from "../settings/terminal-exit-calibration.tsx";
 
 interface KeyboardGuideProps {
   id: string;
@@ -97,131 +81,13 @@ export function TerminalKeyboardGuide({
           </Button>
         )}
       </div>
-      {calibrating && <ExitCalibration onClose={() => setCalibrating(false)} onReturn={onReturn} />}
+      {calibrating && (
+        <TerminalExitCalibration
+          host="web"
+          onClose={() => setCalibrating(false)}
+          onReturn={onReturn}
+        />
+      )}
     </>
-  );
-}
-
-function ExitCalibration({ onClose, onReturn }: { onClose: () => void; onReturn: () => void }) {
-  const [attempt, setAttempt] = useState<{
-    key: WebTerminalExit;
-    phase: "waiting" | "missing" | "received" | "saving" | "storage-error";
-  }>({
-    key: WEB_TERMINAL_EXIT_CANDIDATES[0],
-    phase: "waiting",
-  });
-  const capture = useRef<HTMLDivElement>(null);
-  const { key, phase } = attempt;
-  useEffect(() => {
-    if (phase !== "waiting") return;
-    const timer = setTimeout(() => {
-      setAttempt((current) =>
-        current.key === key && current.phase === "waiting"
-          ? { ...current, phase: "missing" }
-          : current,
-      );
-    }, 8_000);
-    return () => clearTimeout(timer);
-  }, [key, phase]);
-  const status = {
-    waiting: "等待在此区域试按。",
-    missing: "未收到组合。可能已由系统、浏览器或辅助技术处理。试按另一个组合，或返回输出区。",
-    received: "已收到组合。确认浏览器、系统和辅助技术未执行其他操作后再保存。",
-    saving: "正在保存退出快捷键。",
-    "storage-error": "无法保存退出快捷键。检查浏览器站点存储权限后重试。",
-  }[phase];
-
-  async function save() {
-    if (phase === "saving") return;
-    setAttempt({ key, phase: "saving" });
-    if (await saveTerminalKeyboardCalibration(key)) onClose();
-    else setAttempt({ key, phase: "storage-error" });
-  }
-
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && phase !== "saving") onClose();
-      }}
-    >
-      <DialogContent
-        anchor="top"
-        size="lg"
-        showCloseButton={false}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          capture.current?.focus();
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          onReturn();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>校准退出快捷键</DialogTitle>
-          <DialogDescription>
-            在下方区域试按退出组合。确认它可用后，才会启用终端键盘输入。
-          </DialogDescription>
-        </DialogHeader>
-        <div
-          ref={capture}
-          role="region"
-          aria-label="试按退出组合"
-          tabIndex={0}
-          className="grid min-h-13 place-items-center rounded-control border border-line bg-surface-card-dim focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
-          onKeyDown={(event) => {
-            if (
-              phase === "saving" ||
-              !event.nativeEvent.isTrusted ||
-              !matchesTerminalExit(event, key) ||
-              !consumeFocusKey(event.nativeEvent)
-            )
-              return;
-            event.stopPropagation();
-            setAttempt({ key, phase: "received" });
-          }}
-        >
-          <Kbd>{terminalExitLabel(key)}</Kbd>
-        </div>
-        <p role="status" className="text-body-sm text-fg-muted">
-          {status}
-        </p>
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={phase === "saving"} onClick={onClose}>
-            取消，继续查看
-          </Button>
-          {phase !== "waiting" && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={phase === "saving"}
-              onClick={() => {
-                setAttempt({
-                  key:
-                    key === WEB_TERMINAL_EXIT_CANDIDATES[0]
-                      ? WEB_TERMINAL_EXIT_CANDIDATES[1]
-                      : WEB_TERMINAL_EXIT_CANDIDATES[0],
-                  phase: "waiting",
-                });
-                capture.current?.focus();
-              }}
-            >
-              试按另一个组合
-            </Button>
-          )}
-          {(phase === "received" || phase === "saving" || phase === "storage-error") && (
-            <Button
-              type="button"
-              variant="accent"
-              loading={phase === "saving"}
-              onClick={() => void save()}
-            >
-              保存退出快捷键
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

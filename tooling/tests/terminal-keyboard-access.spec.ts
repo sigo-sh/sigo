@@ -10,7 +10,11 @@ import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
-import { calibratedExitKey } from "./terminal-keyboard-fixture.ts";
+import {
+  calibratedExitKey,
+  preferenceLocks,
+  withPreferenceLock,
+} from "./terminal-keyboard-fixture.ts";
 
 test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后保留校准", async ({ page }) => {
   test.setTimeout(90_000);
@@ -178,12 +182,90 @@ test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后�
   }
 });
 
+for (const scenario of ["另一窗口先确认", "原校准区离开"] as const) {
+  test(`Web 校准等待保存时，${scenario}后不写入旧确认`, async ({ page }) => {
+    const root = mkdtempSync("/tmp/sigo-keyboard-lock-");
+    let core: Awaited<ReturnType<typeof startCore>> | undefined;
+    let local: LocalEnvironment | undefined;
+    const other = await page.context().newPage();
+    try {
+      core = await startCore(join(root, "core"), "keyboard-lock-probe");
+      local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+      await local.signIn(page);
+      await page.goto(local.href);
+      const home = page.url();
+      await page.getByRole("link", { name: "keyboard-lock-probe", exact: true }).click();
+      await other.goto(page.url());
+      const key = await page.evaluate(() => {
+        const id = Object.keys(localStorage).find((entry) =>
+          entry.startsWith("sigo:keyboard:web:"),
+        );
+        if (!id) throw new Error("缺少校准偏好");
+        return id;
+      });
+      const raw = () => other.evaluate((id) => localStorage.getItem(id), key);
+      const before = await raw();
+      const calibration = (target: Page) => target.getByRole("dialog", { name: "校准退出快捷键" });
+      const save = (target: Page) =>
+        calibration(target).getByRole("button", { name: "保存退出快捷键" });
+
+      async function attempt(target: Page, alternate = false) {
+        await target.getByRole("button", { name: "重新校准退出键" }).click();
+        const capture = calibration(target).getByRole("region", { name: "试按退出组合" });
+        await capture.press(calibratedExitKey);
+        if (alternate) {
+          await calibration(target).getByRole("button", { name: "试按另一个组合" }).click();
+          await capture.press("Control+Shift+F9");
+        }
+        await expect(save(target)).toBeVisible();
+      }
+
+      if (scenario === "另一窗口先确认") {
+        await attempt(page);
+        await attempt(other, true);
+        await withPreferenceLock(other, key, async () => {
+          await save(other).click();
+          await expect.poll(() => preferenceLocks(page, key, "pending")).toBe(1);
+          await save(page).click();
+          await expect.poll(() => preferenceLocks(page, key, "pending")).toBe(2);
+          expect(await raw()).toBe(before);
+        });
+        await expect.poll(() => preferenceLocks(other, key, "held")).toBe(0);
+        await expect(calibration(other)).toBeHidden();
+        expect(JSON.parse((await raw()) ?? "null")).toMatchObject({ terminalExit: "F9" });
+        await expect(calibration(page).getByRole("status")).toContainText("已在另一处修改");
+        return;
+      }
+
+      await attempt(page, true);
+      await withPreferenceLock(other, key, async () => {
+        await save(page).click();
+        await expect.poll(() => preferenceLocks(other, key, "pending")).toBe(1);
+        // 浏览器后退只切换工作台路由，已排队的请求仍在同一文档。
+        await page.goBack();
+        await expect(page).toHaveURL(home);
+        await expect(calibration(page)).toBeHidden();
+        await expect.poll(() => preferenceLocks(other, key, "pending")).toBe(1);
+      });
+      await expect.poll(() => preferenceLocks(other, key, "held")).toBe(0);
+      expect(await raw()).toBe(before);
+    } finally {
+      await cleanUp(
+        () => other.close(),
+        () => local?.dispose(),
+        () => core?.stop(),
+        () => rmSync(root, { recursive: true, force: true }),
+      );
+    }
+  });
+}
+
 test("桌面精确退出键经 Electron 返回同一个真实 PTY @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !process.env.SIGO_TEST_HC,
     "需要 Electron 图形会话及真实隔离 core",
   );
-  test.setTimeout(45_000);
+  test.setTimeout(90_000);
   const root = mkdtempSync("/tmp/sigo-desktop-keyboard-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
@@ -219,8 +301,154 @@ test("桌面精确退出键经 Electron 返回同一个真实 PTY @desktop", asy
     await expect.poll(async () => (await probe()).keys).toBe(`${before.keys}62`);
     const after = await probe();
     expect(after.pid).toBe(before.pid);
+    expect(after.grid).toEqual(before.grid);
     await test.info().attach("桌面退出前与返回后的探针读数", {
       body: JSON.stringify({ before, after }, null, 2),
+      contentType: "application/json",
+    });
+
+    const desktop = app;
+    const settings = page.getByRole("dialog", { name: "设置", exact: true });
+    const exitRow = page
+      .getByRole("listitem", { includeHidden: true })
+      .filter({ hasText: "返回输出区" });
+    const opener = exitRow.getByRole("button", { name: "重新校准退出键" });
+    const calibration = page.getByRole("dialog", { name: "校准退出快捷键" });
+    const capture = calibration.getByRole("region", { name: "试按退出组合" });
+    const save = calibration.getByRole("button", { name: "保存退出快捷键" });
+    const f12Bytes = "1b5b32343b367e";
+
+    async function openSettings() {
+      await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
+      await page
+        .getByRole("dialog", { name: "命令面板" })
+        .getByRole("button", { name: "快捷键设置" })
+        .click();
+    }
+
+    async function enterAfterSettings() {
+      await settings.getByRole("button", { name: "关闭设置" }).click();
+      await output.focus();
+      await nativeKey(desktop, "Enter");
+      await expect(input).toBeFocused();
+    }
+
+    await openSettings();
+    await expect(opener).toBeVisible();
+    await opener.click();
+    await expect(capture).toBeFocused();
+    await expect(capture).toContainText("Ctrl + Shift + F12");
+    await nativeKey(app, "F12", ["control"]);
+    await expect(save).toBeHidden();
+    await nativeKey(app, "F12", ["control", "shift"]);
+    await expect(save).toBeVisible();
+    await expect(exitRow).toContainText("Shift + Escape");
+    await calibration.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(opener).toBeFocused();
+    await enterAfterSettings();
+    await nativeKey(app, "F12", ["control", "shift"]);
+    await expect(input).toBeFocused();
+    const unconfirmed = { ...after, keys: after.keys + f12Bytes };
+    await expect.poll(probe).toEqual(unconfirmed);
+    await nativeKey(app, "Escape", ["shift"]);
+    await expect(output).toBeFocused();
+
+    await openSettings();
+    const search = settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" });
+    await search.fill("Shift + Escape");
+    await opener.click();
+    await expect(capture).toBeFocused();
+    await nativeKey(app, "F12", ["control", "shift"]);
+    await save.click();
+    await expect(calibration).toBeHidden();
+    await expect(opener).toBeHidden();
+    await expect(search).toBeFocused();
+    await search.fill("");
+    await expect(exitRow).toContainText("Ctrl + Shift + F12");
+
+    const diagnostic = settings.getByRole("region", { name: "快捷键诊断" });
+    await diagnostic.getByRole("button", { name: "试按快捷键" }).click();
+    const diagnosticArea = diagnostic.getByRole("button", { name: "试按区域" });
+    await expect(diagnosticArea).toBeFocused();
+    await nativeKey(app, "F12", ["control", "shift"]);
+    await expect(diagnostic.getByRole("status")).toContainText("终端：返回输出区");
+    await nativeKey(app, "Escape", ["shift"]);
+    await expect(diagnostic.getByRole("status")).not.toContainText("返回输出区");
+    await diagnostic.getByRole("button", { name: "关闭试按" }).click();
+    await expect(diagnostic.getByRole("status")).toBeHidden();
+    await expect(exitRow).toContainText("Ctrl + Shift + F12");
+
+    await settings.getByRole("button", { name: "导入配置" }).click();
+    const importDialog = page.getByRole("dialog", { name: "导入键盘配置" });
+    await importDialog.getByLabel("键盘配置文件").setInputFiles({
+      name: "keyboard.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          version: 3,
+          host: "desktop",
+          platform: "linux",
+          autoCopy: false,
+          bindings: [
+            {
+              action: "toggle-sidebar",
+              scope: "terminal",
+              kind: "terminal",
+              triggers: [{ kind: "named", key: "F12", modifiers: ["Control", "Shift"] }],
+            },
+            { action: "command-palette", scope: "workbench", kind: "disabled" },
+          ],
+        }),
+      ),
+    });
+    await expect(importDialog.getByText("此组合是本机退出终端输入的路径，已停用。")).toBeVisible();
+    await expect(importDialog.getByText(/保留本机退出校准/)).toBeVisible();
+    await importDialog.getByRole("button", { name: "应用配置" }).click();
+    await expect(importDialog).toBeHidden();
+    await expect(exitRow).toContainText("Ctrl + Shift + F12");
+
+    await settings.getByRole("button", { name: "恢复全部默认" }).click();
+    const restore = page.getByRole("dialog", { name: "恢复全部默认" });
+    await expect(restore).toContainText("Ctrl + Shift + F12");
+    await restore.getByRole("button", { name: "确认恢复全部" }).click();
+    await expect(restore).toBeHidden();
+    await page.reload();
+    await expect(exitRow).toContainText("Ctrl + Shift + F12");
+
+    await enterAfterSettings();
+    await nativeKey(app, "Escape", ["shift"]);
+    await expect(input).toBeFocused();
+    const beforeReboundExit = { ...unconfirmed, keys: unconfirmed.keys + "1b5b32373b323b32377e" };
+    await expect.poll(probe).toEqual(beforeReboundExit);
+    await nativeKey(app, "F12", ["control", "shift"]);
+    await expect(output).toBeFocused();
+    await nativeKey(app, "Enter");
+    await expect(input).toBeFocused();
+    await page.keyboard.type("c");
+    const rebound = {
+      ...beforeReboundExit,
+      keys: `${beforeReboundExit.keys}63`,
+    };
+    await expect.poll(probe).toEqual(rebound);
+
+    await openSettings();
+    await opener.click();
+    await calibration.getByRole("button", { name: "试按另一个组合" }).click();
+    await expect(capture).toContainText("Shift + Escape");
+    await expect(capture).toBeFocused();
+    await nativeKey(app, "Escape", ["shift"]);
+    await save.click();
+    await expect(calibration).toBeHidden();
+    await expect(exitRow).toContainText("Shift + Escape");
+    await enterAfterSettings();
+    await nativeKey(app, "F12", ["control", "shift"]);
+    await expect(input).toBeFocused();
+    await nativeKey(app, "Escape", ["shift"]);
+    await expect(output).toBeFocused();
+    const reset = { ...rebound, keys: rebound.keys + f12Bytes };
+    await expect.poll(probe).toEqual(reset);
+    await test.info().attach("桌面换键前、确认后及恢复默认的探针读数", {
+      body: JSON.stringify({ unconfirmed, rebound, reset }, null, 2),
       contentType: "application/json",
     });
   } finally {

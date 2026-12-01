@@ -1,7 +1,12 @@
 import { z } from "zod";
 
 import { isShortcutId, type ShortcutId } from "./desktop-defaults.ts";
-import { WEB_TERMINAL_EXIT_CANDIDATES } from "./terminal-focus.ts";
+import {
+  DESKTOP_TERMINAL_EXIT_CANDIDATES,
+  WEB_TERMINAL_EXIT_CANDIDATES,
+  type DesktopTerminalExit,
+  type WebTerminalExit,
+} from "./terminal-focus.ts";
 
 const platforms = ["macos", "windows", "linux", "other"] as const;
 const modifierNames = ["Control", "Alt", "Shift", "Meta"] as const;
@@ -48,8 +53,8 @@ export const terminalOptionModeSchema: z.ZodEnum<typeof terminalOptionModes> =
 export type TerminalOptionMode = z.infer<typeof terminalOptionModeSchema>;
 export type KeyboardPreferences = PreferencesFields &
   (
-    | { host: "web"; terminalExit?: (typeof WEB_TERMINAL_EXIT_CANDIDATES)[number] | undefined }
-    | { host: "desktop" }
+    | { host: "web"; terminalExit?: WebTerminalExit | undefined }
+    | { host: "desktop"; terminalExit?: DesktopTerminalExit | undefined }
   );
 
 export const keyboardPlatformSchema: z.ZodType<KeyboardPlatform> = z.enum(platforms);
@@ -127,7 +132,11 @@ export const keyboardPreferencesSchema: z.ZodType<KeyboardPreferences> = z.discr
       host: z.literal("web"),
       terminalExit: z.enum(WEB_TERMINAL_EXIT_CANDIDATES).optional(),
     }),
-    z.strictObject({ ...preferencesFields, host: z.literal("desktop") }),
+    z.strictObject({
+      ...preferencesFields,
+      host: z.literal("desktop"),
+      terminalExit: z.enum(DESKTOP_TERMINAL_EXIT_CANDIDATES).optional(),
+    }),
   ],
 );
 

@@ -2,6 +2,11 @@
 export const WEB_TERMINAL_EXIT_CANDIDATES = ["F12", "F9"] as const;
 export type WebTerminalExit = (typeof WEB_TERMINAL_EXIT_CANDIDATES)[number];
 export const DESKTOP_TERMINAL_EXIT = "Escape";
+export const DESKTOP_TERMINAL_EXIT_CANDIDATES: readonly [
+  ...typeof WEB_TERMINAL_EXIT_CANDIDATES,
+  typeof DESKTOP_TERMINAL_EXIT,
+] = [...WEB_TERMINAL_EXIT_CANDIDATES, DESKTOP_TERMINAL_EXIT];
+export type DesktopTerminalExit = (typeof DESKTOP_TERMINAL_EXIT_CANDIDATES)[number];
 export const TERMINAL_ENTRY = "Enter";
 
 export interface TerminalFocusKey {
@@ -22,10 +27,7 @@ export function matchesTerminalEntry(event: TerminalFocusKey): boolean {
   );
 }
 
-export function matchesTerminalExit(
-  event: TerminalFocusKey,
-  exit: WebTerminalExit | typeof DESKTOP_TERMINAL_EXIT,
-): boolean {
+export function matchesTerminalExit(event: TerminalFocusKey, exit: DesktopTerminalExit): boolean {
   return (
     event.key === exit &&
     event.shiftKey &&
@@ -35,6 +37,6 @@ export function matchesTerminalExit(
   );
 }
 
-export function terminalExitLabel(exit: WebTerminalExit | typeof DESKTOP_TERMINAL_EXIT): string {
+export function terminalExitLabel(exit: DesktopTerminalExit): string {
   return exit === DESKTOP_TERMINAL_EXIT ? "Shift + Escape" : `Ctrl + Shift + ${exit}`;
 }

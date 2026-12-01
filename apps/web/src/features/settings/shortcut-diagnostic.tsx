@@ -1,7 +1,6 @@
 import {
   captureShortcutTrigger,
   desktopPageZoomAction,
-  DESKTOP_TERMINAL_EXIT,
   matchesTerminalExit,
   explicitlyPassesShortcut,
   isWebHostKey,
@@ -19,7 +18,6 @@ import {
   shortcutAvailableNow,
   useShortcutConfiguration,
 } from "../workbench/shortcuts.ts";
-import { useTerminalKeyboardCalibration } from "./terminal-keyboard-preferences.ts";
 import {
   isDesktopMacBrowser,
   webShortcutImpact,
@@ -38,7 +36,6 @@ export function ShortcutDiagnostic() {
   const restoreFocus = useRef(false);
   const stopCapture = useRef<() => void>(() => {});
   const configuration = useShortcutConfiguration();
-  const calibration = useTerminalKeyboardCalibration();
   const desktopMac = isDesktopMacBrowser(
     configuration.environment,
     navigator.platform,
@@ -125,12 +122,7 @@ export function ShortcutDiagnostic() {
     };
     const action = match(true) ?? match(false);
     const browserAction = webShortcutImpact(environment, press, desktopMac);
-    const exit =
-      environment.host === "desktop"
-        ? DESKTOP_TERMINAL_EXIT
-        : calibration === "F9" || calibration === "F12"
-          ? calibration
-          : undefined;
+    const exit = environment.terminalExit;
     const terminalExit =
       context === "terminal" && exit !== undefined && matchesTerminalExit(press, exit);
     const clipboard =

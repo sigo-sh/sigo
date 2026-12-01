@@ -465,3 +465,51 @@ test("设备 schema 对整批绑定拒绝重复动作、无效版本与未声明
     expect(keyboardPreferencesSchema.safeParse({ ...data, bindings }).success).toBe(false);
   expect(keyboardPreferencesSchema.safeParse({ ...data, version: 4 }).success).toBe(false);
 });
+
+test("桌面只为当前退出组合保留终端作用域，普通编辑和导入得到同一冲突", () => {
+  const controlShiftF12 = {
+    ...key,
+    key: "F12",
+    code: "F12",
+    ctrlKey: true,
+    shiftKey: true,
+    metaKey: false,
+  };
+  const trigger = {
+    kind: "physical",
+    code: "F12",
+    modifiers: ["Control", "Shift"],
+  } satisfies ShortcutTrigger;
+  const binding = {
+    action: "toggle-sidebar",
+    kind: "bind",
+    scope: "terminal",
+    trigger,
+  } satisfies ShortcutOverride;
+  const environment = { ...desktop, terminalExit: "F12" } as const;
+  const defaultExit = resolveShortcutBindings(desktop, actions, [binding]);
+  expect(
+    matchEffectiveShortcut(defaultExit, desktop, "terminal", controlShiftF12, () => true),
+  ).toBe("toggle-sidebar");
+  const current = resolveShortcutBindings(environment, actions, [binding]);
+  expect(current.issues.get("toggle-sidebar")?.reason).toBe("terminal-exit-reserved");
+  expect(
+    matchEffectiveShortcut(current, environment, "terminal", controlShiftF12, () => true),
+  ).toBeUndefined();
+  const imported = resolveShortcutBindings(
+    environment,
+    actions,
+    [{ action: "toggle-sidebar", kind: "terminal", scope: "terminal", triggers: [trigger] }],
+    undefined,
+    undefined,
+    { terminalExit: "F12" },
+  );
+  expect(imported.issues.get("toggle-sidebar")?.reason).toBe("terminal-exit-reserved");
+  expect(explicitlyPassesShortcut(imported, environment, controlShiftF12)).toBe(false);
+  const workbench = resolveShortcutBindings(environment, actions, [
+    { ...binding, scope: "workbench" },
+  ]);
+  expect(
+    matchEffectiveShortcut(workbench, environment, "workbench", controlShiftF12, () => true),
+  ).toBe("toggle-sidebar");
+});

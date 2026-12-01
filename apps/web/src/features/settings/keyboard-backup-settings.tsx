@@ -172,10 +172,10 @@ function KeyboardRestoreDialog({
           <p className="m-0 text-body-sm text-fg-muted">确认后将替换当前无法读取的配置。</p>
         )}
         <p className="m-0 text-body-sm text-fg-muted">
-          {host === "desktop"
-            ? "终端输入仍可通过 Shift+Escape 退出。"
-            : current?.host === "web" && current.terminalExit
-              ? `保留本机已校准的退出组合 ${terminalExitLabel(current.terminalExit)}。`
+          {current?.terminalExit
+            ? `保留本机已校准的退出组合 ${terminalExitLabel(current.terminalExit)}。`
+            : host === "desktop"
+              ? "终端输入仍可通过 Shift+Escape 退出。"
               : "在终端工具栏试按并保存退出组合后，即可进入终端输入。"}
         </p>
         {error && (

@@ -1,5 +1,6 @@
 import {
   DESKTOP_MENU_ACTIONS,
+  DESKTOP_TERMINAL_EXIT,
   desktopShortcutBindings,
   isAppleKeyboard,
   isShortcutId,
@@ -12,11 +13,11 @@ import {
   webKeyboardHost,
   webShortcutChord,
   type BindingIssue,
+  type DesktopTerminalExit,
   type ShortcutBindingEnvironment,
   type ShortcutId,
   type ShortcutObservation,
   type ShortcutOverride,
-  type WebTerminalExit,
 } from "@sigo/keymap";
 
 export const bindingIssueLabel: Readonly<Record<BindingIssue, string>> = {
@@ -43,6 +44,7 @@ export function createShortcutConfiguration(
   overrides: readonly ShortcutOverride[],
   layout?: ReadonlyMap<string, string>,
   confirmed: ReadonlySet<ShortcutId> = new Set(),
+  terminalExit?: DesktopTerminalExit,
 ) {
   const { userAgent } = navigator;
   const browser = webKeyboardHost(userAgent);
@@ -54,6 +56,7 @@ export function createShortcutConfiguration(
     host: desktop ? "desktop" : "web",
     apple,
     layout,
+    terminalExit: desktop ? (terminalExit ?? DESKTOP_TERMINAL_EXIT) : terminalExit,
   } satisfies ShortcutBindingEnvironment;
   const supported = new Set<ShortcutId>(desktop ? nativeDefaults : webDefaults);
   if (environment.platform === "macos") {
@@ -66,11 +69,16 @@ export function createShortcutConfiguration(
     resolveShortcutBindings(environment, supported, entries, hasDefault, observation);
   const resolveImport = (
     entries: readonly ShortcutOverride[],
-    terminalExit: WebTerminalExit | undefined,
+    terminalExit: DesktopTerminalExit | undefined,
   ) =>
-    resolveShortcutBindings(environment, supported, entries, hasDefault, undefined, {
-      terminalExit,
-    });
+    resolveShortcutBindings(
+      desktop ? { ...environment, terminalExit } : environment,
+      supported,
+      entries,
+      hasDefault,
+      undefined,
+      { terminalExit },
+    );
   const effective = resolve(overrides);
   const { platform } = environment;
 
@@ -106,7 +114,8 @@ export function sameShortcutEnvironment(
     expected.host !== current.host ||
     expected.platform !== current.platform ||
     expected.browser !== current.browser ||
-    expected.apple !== current.apple
+    expected.apple !== current.apple ||
+    expected.terminalExit !== current.terminalExit
   )
     return false;
   const first = expected.layout;
