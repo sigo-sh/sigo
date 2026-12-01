@@ -396,6 +396,7 @@ export function TerminalObserver({
           preferenceError={keyboard.preferenceError}
           desktop={keyboard.desktop}
           ready={viewing && keyboard.enabled}
+          visible={visible && !preparing}
           inputActive={keyboard.inputActive}
           hasToolbar={hasKeyboardToolbar}
           onEnter={keyboard.enter}

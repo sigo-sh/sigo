@@ -55,8 +55,10 @@ export function useTerminalKeyboardAccess(
   }
 
   function focusOutput() {
+    const output = viewport.current;
+    if (!output || output.closest("[hidden], [inert]")) return;
     connection.current?.terminal?.cancelComposition();
-    viewport.current?.focus({ preventScroll: true });
+    output.focus({ preventScroll: true });
   }
 
   function onKeyDownCapture(event: KeyboardEvent<HTMLDivElement>) {

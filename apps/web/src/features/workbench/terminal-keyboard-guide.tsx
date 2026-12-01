@@ -10,6 +10,7 @@ interface KeyboardGuideProps {
   preferenceError: string | undefined;
   desktop: boolean;
   ready: boolean;
+  visible: boolean;
   inputActive: boolean;
   hasToolbar: boolean;
   onEnter: () => void;
@@ -28,12 +29,15 @@ export function TerminalKeyboardGuide({
   preferenceError,
   desktop,
   ready,
+  visible,
   inputActive,
   hasToolbar,
   onEnter,
   onReturn,
 }: KeyboardGuideProps) {
   const [calibrating, setCalibrating] = useState(false);
+  // 后台保留的窗格不再拥有弹窗，撤销排队中的确认，回切也不重新打开。
+  if (!visible && calibrating) setCalibrating(false);
   return (
     <>
       <div className="grid shrink-0 border-t border-line-hair p-2 text-body-sm text-fg-muted">
@@ -123,7 +127,7 @@ export function TerminalKeyboardGuide({
           </div>
         )}
       </div>
-      {calibrating && (
+      {visible && calibrating && (
         <TerminalExitCalibration
           host="web"
           onClose={() => setCalibrating(false)}

@@ -7,6 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { captureScreen, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { openTerminalScene } from "./scene-fixture.ts";
 
 // G6a（SIGO-110）：窗格异常态（DeskStatePanes 画板）。
 // - 进程已退出：探针在隔离的真实 core 里以代码 1 退出，窗格写出代码；「重新运行」后新进程的 pid 与旧的不同
@@ -198,10 +199,11 @@ test("经中继：远端电脑失联时保留调暗的最后一帧，「重试�
     await page.goto(linked.remoteHref);
     await linked.confirmDevices(page);
     // 布局里还没有 Space：从侧栏打开探针，单个终端页同样适用失联条。
-    await page.getByRole("link", { name: "lost-probe" }).click();
-    core.update("a");
-    await expect.poll(screen).toContain("KEYS[61]");
+    await openTerminalScene(page, page.getByRole("link", { name: "lost-probe", exact: true }));
     const viewport = page.getByRole("region", { name: "终端画面" });
+    const readScreen = () => screen(viewport.locator("canvas"));
+    core.update("a");
+    await expect.poll(readScreen).toContain("KEYS[61]");
 
     await linked.companion.stop();
     const bar = page.locator('[data-slot="pane-lost-bar"]');
@@ -209,7 +211,7 @@ test("经中继：远端电脑失联时保留调暗的最后一帧，「重试�
       timeout: 30_000,
     });
     // 最后一帧还在（画布上的文字没变），并调暗；断线提示和「重新连接终端」都不出现。
-    await expect.poll(screen).toContain("KEYS[61]");
+    await expect.poll(readScreen).toContain("KEYS[61]");
     await expect(viewport).toHaveAttribute("data-lost", "true");
     await expect(page.getByRole("button", { name: "重新连接终端" })).toHaveCount(0);
     await expect(page.getByText("连不上这台电脑")).toHaveCount(0);
@@ -219,7 +221,7 @@ test("经中继：远端电脑失联时保留调暗的最后一帧，「重试�
     // 电脑没回来时点「重试」：仍是失联，画面仍在。
     await bar.getByRole("button", { name: "重试" }).click();
     await expect(bar).toBeVisible();
-    await expect.poll(screen).toContain("KEYS[61]");
+    await expect.poll(readScreen).toContain("KEYS[61]");
 
     await linked.restartCompanion();
     core.update("b");
@@ -230,7 +232,7 @@ test("经中继：远端电脑失联时保留调暗的最后一帧，「重试�
     await expect(viewport).not.toHaveAttribute("data-lost");
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
-    await expect.poll(screen, { timeout: 20_000 }).toContain("KEYS[6162]");
+    await expect.poll(readScreen, { timeout: 20_000 }).toContain("KEYS[6162]");
   } finally {
     await linked?.dispose();
     try {

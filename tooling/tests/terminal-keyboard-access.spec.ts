@@ -10,6 +10,7 @@ import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { openTerminalScene, waitForScene } from "./scene-fixture.ts";
 import {
   calibratedExitKey,
   preferenceLocks,
@@ -195,13 +196,51 @@ for (const scenario of ["另一窗口先确认", "原校准区离开"] as const)
     let local: LocalEnvironment | undefined;
     const other = await page.context().newPage();
     try {
-      core = await startCore(join(root, "core"), "keyboard-lock-probe");
+      core = await startCore(join(root, "core"), "keyboard-lock-probe", undefined, {
+        extraTerminals: ["keyboard-lock-home"],
+      });
+      const [homeAddress] = core.extraAddresses;
+      if (!homeAddress) throw new Error("缺少工作台首页的隔离终端");
+      const homeLayout = await layoutRpc(core.socketPath, "doc.set", {
+        version: 0,
+        value: {
+          spaces: [
+            {
+              id: "keyboard-lock-home",
+              name: "校准验收首页",
+              folder: "",
+              tabs: [
+                {
+                  id: "keyboard-lock-home-tab",
+                  name: "首页",
+                  root: {
+                    id: "keyboard-lock-home-pane",
+                    type: "block",
+                    content: { terminal: homeAddress },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      });
+      expect(homeLayout.result).toEqual({ version: 1 });
       local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
       await local.signIn(page);
       await page.goto(local.href);
+      const homeTab = page.getByRole("tab", { name: "首页", exact: true });
+      await expect(homeTab).toHaveAttribute("aria-selected", "true");
+      await waitForScene(page, {
+        until: "interactive",
+        target: page.getByRole("region", { name: "keyboard-lock-home 终端", exact: true }),
+      });
       const home = page.url();
-      await page.getByRole("link", { name: "keyboard-lock-probe", exact: true }).click();
-      await other.goto(page.url());
+      const terminalUrl = await openTerminalScene(
+        page,
+        page.getByRole("link", { name: "keyboard-lock-probe", exact: true }),
+      );
+      await other.goto(terminalUrl);
+      await waitForScene(other, { until: "interactive", target: other.locator("body") });
       const key = await page.evaluate(() => {
         const id = Object.keys(localStorage).find((entry) =>
           entry.startsWith("sigo:keyboard:web:"),
@@ -216,6 +255,10 @@ for (const scenario of ["另一窗口先确认", "原校准区离开"] as const)
         calibration(target).getByRole("button", { name: "保存退出快捷键" });
 
       async function attempt(target: Page, alternate = false) {
+        // 场景发布后可能已进入终端输入。回到输出区才能访问重新校准。
+        const output = target.getByRole("region", { name: "终端画面" });
+        await output.focus();
+        await expect(output).toBeFocused();
         await target.getByRole("button", { name: "重新校准退出键" }).click();
         const capture = calibration(target).getByRole("region", { name: "试按退出组合" });
         await capture.press(calibratedExitKey);
@@ -250,6 +293,7 @@ for (const scenario of ["另一窗口先确认", "原校准区离开"] as const)
         // 浏览器后退只切换工作台路由，已排队的请求仍在同一文档。
         await page.goBack();
         await expect(page).toHaveURL(home);
+        await expect(homeTab).toHaveAttribute("aria-selected", "true");
         await expect(calibration(page)).toBeHidden();
         await expect.poll(() => preferenceLocks(other, key, "pending")).toBe(1);
       });

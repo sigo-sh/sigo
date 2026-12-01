@@ -222,8 +222,12 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
   await expect(entry).toBeVisible();
   const create = entry.getByRole("button", { name: "在 empty 新建 Space" });
   await expect(create).toBeEnabled();
-  await rowNamed(page, "机器焦点").click();
-  await expect(page.locator('[data-slot="pane-card"]')).toContainText("selected-shell");
+  const selected = rowNamed(page, "机器焦点");
+  await selected.click();
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("region", { name: "selected-shell 终端", exact: true }),
+  ).toBeVisible();
   core.setMachineState?.("selected", "unreachable", Date.now());
   await expect(
     page.locator('[data-slot="space-machine-status"][data-target="selected"]'),

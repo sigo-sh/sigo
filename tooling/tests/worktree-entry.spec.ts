@@ -7,6 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { waitForScene } from "./scene-fixture.ts";
 
 // SIGO-199：工作树入口。侧栏电脑组头列出当前 Space 实际仓库里的检出：
 // 已有 Space 的直接进入原 Space 和终端，不开第二个 shell；没有 Space 的以该检出目录新建 Space；
@@ -190,10 +191,13 @@ test("工作树入口：已有 Space 直接进入不开 shell，没有 Space 的
     const terminalsBefore = hc ? terminalCount(root, socket) : 0;
     // 同一个 Space 停在第二个标签：入口进入它时要先切回首个标签，否则首标签窗格没挂载、焦点落空。
     const tabBar = page.getByRole("region", { name: "标签栏" });
-    await tabBar.getByRole("tab", { name: "Tab 2" }).click();
-    await expect(
-      page.locator('[data-slot="pane-card"]').filter({ hasText: "second-shell" }),
-    ).toBeVisible();
+    const second = tabBar.getByRole("tab", { name: "Tab 2" });
+    await second.click();
+    await expect(second).toHaveAttribute("aria-selected", "true");
+    await waitForScene(page, {
+      until: "interactive",
+      target: page.getByRole("region", { name: "second-shell 终端", exact: true }),
+    });
 
     const dialog = await openWorktrees(page);
     // 三个真实检出都在；已有 Space 的两个标出对应 Space，没有 Space 的 idle 不标。
