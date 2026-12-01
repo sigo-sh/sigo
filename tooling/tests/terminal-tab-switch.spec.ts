@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
+import { terminalVisibilitySchema } from "@sigo/terminals/contract";
+import { z } from "zod";
 
 import { installApiProbe } from "./api-probe.ts";
 import { captureScreen, cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
@@ -276,6 +278,114 @@ test("经中继连续查看 30 个标签时后台有界，最近标签可复用 
     await cleanUp(
       () => linked?.dispose(),
       () => core.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+// 隐藏回执先到时，切回后的首键仍能接管。探针或协议夹具都应只收到新键。
+test("经中继快速切回标签后首键接管成功且旧键不补发 @terminal-tab-switch", async ({
+  page,
+  browser,
+}) => {
+  const root = mkdtempSync("/tmp/sigo-relay-return-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let linked: LinkedEnvironment | undefined;
+  try {
+    const terminal = await startCore(join(root, "core"), "return-probe", undefined, {
+      extraTerminals: ["backup-probe"],
+    });
+    core = terminal;
+    const { version } = z
+      .object({ version: z.number() })
+      .parse((await layoutRpc(core.socketPath, "doc.get")).result);
+    const tabs = ["前台", "备用"].map((name, index) => ({
+      id: `return-tab-${index}`,
+      name,
+      root: {
+        id: `return-pane-${index}`,
+        type: "block",
+        content: { terminal: ["t7", ...terminal.extraAddresses][index] },
+      },
+    }));
+    const layout = await layoutRpc(core.socketPath, "doc.set", {
+      version,
+      value: { spaces: [{ id: "return-space", name: "切回验收", folder: "", tabs }] },
+    });
+    expect(layout.result).toEqual({ version: version + 1 });
+    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
+    await linked.signIn(page);
+
+    const visibility = "/api/terminal/visibility";
+    const api = await installApiProbe(page, {
+      initialHold: { path: visibility, match: '"revision":1,"visible":true' },
+      relayResponses: true,
+    });
+    await page.goto(linked.remoteHref);
+    const front = page.getByRole("tab", { name: "前台", exact: true });
+    const backup = page.getByRole("tab", { name: "备用", exact: true });
+    const region = page.getByRole("region", { name: "终端画面" });
+    const input = region.locator("textarea");
+    await expect(front).toHaveAttribute("aria-selected", "true", { timeout: 15_000 });
+    await expect.poll(() => api.held()).toBe(1);
+    await expect(input).toBeAttached();
+    const first = terminalVisibilitySchema.parse((await api.requests(visibility))[0]?.body);
+    const before = await terminal.probe();
+
+    await region.click();
+    await expect(input).toBeFocused();
+    await page.keyboard.press("x");
+    await backup.click();
+    await expect(backup).toHaveAttribute("aria-selected", "true");
+    const stream = `"streamId":"${first.streamId}"`;
+    await api.hold(visibility, `${stream},"revision":2,"visible":false`);
+    // 先让初次上报的观察事件到达，它会发现窗格已隐藏并发出版本 2。
+    await api.holdRelayResponse({ path: visibility, match: `${stream},"revision":1` });
+    await api.release();
+    await expect.poll(() => api.heldRelayResponses()).toBe(1);
+    await expect.poll(() => api.held()).toBe(1);
+    await api.releaseRelayResponses();
+
+    await front.click();
+    await expect(front).toHaveAttribute("aria-selected", "true");
+    await region.click();
+    await expect(input).toBeFocused();
+    await page.keyboard.press("y");
+    expect((await terminal.probe()).keys).toBe("");
+    // 隐藏回执照常返回，观察流里同一版本的事件扣到接管结束后。
+    await api.holdRelayResponse({
+      path: "/api/observe",
+      match: '"address":"t7"',
+      data: '"visibilityRevision":2',
+    });
+    await api.release();
+    await expect.poll(() => api.heldRelayResponses()).toBe(1);
+    const controlRequest = z.object({ streamId: z.uuid() });
+    const controlStatuses = async () =>
+      (await api.requests("/api/terminal/control"))
+        .filter(({ body }) => controlRequest.safeParse(body).data?.streamId === first.streamId)
+        .map(({ status }) => status);
+    await expect.poll(async () => (await controlStatuses())[0]).toBeDefined();
+    const statuses = await controlStatuses();
+    console.info("切回接管", { statuses, probe: await terminal.probe() });
+    expect(statuses).toEqual([200]);
+    await expect.poll(async () => (await terminal.probe()).keys).toBe("79");
+    await api.releaseRelayResponses();
+    const after = await terminal.probe();
+    expect(after).toMatchObject({ pid: before.pid, keys: "79" });
+    expect(await controlStatuses()).toEqual([200]);
+    console.info("切回探针", {
+      before,
+      after,
+      socket: terminal.socketPath,
+      companion: await linked.companion.origin,
+      service: linked.target.service.origin,
+      web: linked.site.webOrigin,
+    });
+  } finally {
+    await cleanUp(
+      () => linked?.dispose(),
+      () => core?.stop(),
       () => rmSync(root, { recursive: true, force: true }),
     );
   }

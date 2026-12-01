@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
+import { responseFrame } from "@sigo/relay/contract";
 import { readTerminalEvents, terminalDirectorySchema } from "@sigo/terminals/contract";
 
 // 页面发往环境的 `/api/*` 请求，两种传输同一套观察与干预：
-// - 经中继：每个请求是一条端到端加密隧道，Playwright 的 route 拦不到，也读不到明文。这里观察加密前的请求
-//   （Web 的中继客户端把 `{path, body, session}` 编成字节后再加密），扣住或丢掉的是那条隧道的密文帧；
+// - 经中继：在浏览器的加密边界观察 `{path, body, session}`，并按密文认证标签找到对应的 WebSocket。
+//   可扣住请求、丢掉响应，或读取响应状态并暂缓观察流中的指定帧。
 // - 本机工作台：同源 `fetch("/api/…")`（本机主人 cookie），这里包一层 `window.fetch` 记请求体、扣住或丢掉回复。
 // 能按路径扣住下一条请求，或在环境已经处理请求后丢掉它的回复，模拟回执丢失。
 // 只在测试页面里注入，产品代码没有任何钩子。
@@ -11,6 +12,17 @@ import { readTerminalEvents, terminalDirectorySchema } from "@sigo/terminals/con
 export interface ApiRequestRecord {
   path: string;
   body: unknown;
+  /** 启用中继响应探针时记录的环境状态码。 */
+  status?: number;
+}
+
+interface RequestMatch {
+  path: string;
+  match?: string;
+}
+
+interface RelayResponseGate extends RequestMatch {
+  data?: string;
 }
 
 interface ApiProbe {
@@ -19,6 +31,9 @@ interface ApiProbe {
   lose(path: string, match?: string): void;
   held(): number;
   release(): void;
+  holdRelayResponse(gate: RelayResponseGate): void;
+  heldRelayResponses(): number;
+  releaseRelayResponses(): void;
 }
 
 declare global {
@@ -27,36 +42,103 @@ declare global {
   }
 }
 
-function probe() {
-  type Action = "hold" | "lose" | undefined;
+interface ApiProbeOptions {
+  initialHold?: RequestMatch;
+  relayResponses?: boolean;
+}
+
+function probe({
+  options: config,
+  frames,
+}: {
+  options: ApiProbeOptions;
+  frames: typeof responseFrame;
+}) {
+  type RelayRequest = { request: ApiRequestRecord; body: string };
   const requests: ApiRequestRecord[] = [];
-  const rules: { path: string; match: string | undefined; action: "hold" | "lose" }[] = [];
-  // 隧道请求按编码顺序排队；每条隧道只发一帧（加密后的请求），按顺序领取对应的动作。
-  const pending: Action[] = [];
+  const rules: { path: string; match?: string | undefined; action: "hold" | "lose" }[] =
+    config.initialHold ? [{ ...config.initialHold, action: "hold" }] : [];
+  const pending = new Map<string, RelayRequest>();
   const held: (() => void)[] = [];
-  const encode = TextEncoder.prototype.encode;
-  TextEncoder.prototype.encode = function (input?: string) {
-    if (typeof input === "string" && input.startsWith('{"path":"/api/')) {
-      try {
-        const parsed = JSON.parse(input) as { path: unknown; body: unknown };
-        if (typeof parsed.path === "string" && typeof parsed.body === "string") {
-          requests.push({
-            path: parsed.path,
-            body: parsed.body ? (JSON.parse(parsed.body) as unknown) : undefined,
-          });
-          const body = parsed.body;
-          const index = rules.findIndex(
-            ({ path, match }) => path === parsed.path && (!match || body.includes(match)),
-          );
-          pending.push(index < 0 ? undefined : rules.splice(index, 1)[0]?.action);
-        }
-      } catch {
-        // 不是隧道请求。
-      }
-    }
-    return encode.call(this, input);
+  const responseGates: RelayResponseGate[] = [];
+  const heldResponses: (() => void)[] = [];
+  const incoming = new WeakMap<ArrayBuffer, RelayRequest>();
+  const decoder = new TextDecoder();
+
+  function bytesOf(data: BufferSource) {
+    return ArrayBuffer.isView(data)
+      ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+      : new Uint8Array(data);
+  }
+
+  // 隧道会在密文前拼接临时公钥，尾部仍是 AES-GCM 的 16 字节认证标签。
+  const frameTag = (data: BufferSource) => String.fromCharCode(...bytesOf(data).subarray(-16));
+  function takeAction(path: string, body: string) {
+    const index = rules.findIndex(
+      (rule) => rule.path === path && (!rule.match || body.includes(rule.match)),
+    );
+    return index < 0 ? undefined : rules.splice(index, 1)[0]?.action;
+  }
+
+  const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+  crypto.subtle.encrypt = async (algorithm, key, data) => {
+    const plain = decoder.decode(data);
+    if (!plain.startsWith('{"path":"/api/')) return encrypt(algorithm, key, data);
+    const parsed: unknown = parseRequestBody(plain);
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      !("session" in parsed) ||
+      !("path" in parsed) ||
+      typeof parsed.path !== "string" ||
+      !("body" in parsed) ||
+      typeof parsed.body !== "string"
+    )
+      return encrypt(algorithm, key, data);
+    const request = { path: parsed.path, body: parseRequestBody(parsed.body) };
+    requests.push(request);
+    const encrypted = await encrypt(algorithm, key, data);
+    pending.set(frameTag(encrypted), { request, body: parsed.body });
+    return encrypted;
   };
 
+  function parseRequestBody(body: string): unknown {
+    try {
+      return body ? JSON.parse(body) : undefined;
+    } catch {
+      return body;
+    }
+  }
+
+  if (config.relayResponses) {
+    const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+    // 在页面正常解密后读取响应状态或暂缓一个帧，保留密文传输与服务端处理。
+    crypto.subtle.decrypt = async (algorithm, key, data) => {
+      const plain = await decrypt(algorithm, key, data);
+      const buffer = ArrayBuffer.isView(data) ? data.buffer : data;
+      const entry = buffer instanceof ArrayBuffer && incoming.get(buffer);
+      if (!entry) return plain;
+      const bytes = new Uint8Array(plain);
+      if (bytes[0] === frames.headers) {
+        const head: unknown = JSON.parse(decoder.decode(bytes.subarray(1)));
+        if (head && typeof head === "object" && "status" in head && typeof head.status === "number")
+          entry.request.status = head.status;
+      }
+      const index = responseGates.findIndex(
+        (gate) =>
+          gate.path === entry.request.path &&
+          (!gate.match || entry.body.includes(gate.match)) &&
+          (gate.data
+            ? bytes[0] === frames.data && decoder.decode(bytes.subarray(1)).includes(gate.data)
+            : bytes[0] === frames.headers),
+      );
+      if (index >= 0) {
+        responseGates.splice(index, 1);
+        await new Promise<void>((resolve) => heldResponses.push(resolve));
+      }
+      return plain;
+    };
+  }
   // 本机工作台：同源 `/api/*` 直接 fetch。
   const nativeFetch = window.fetch.bind(window);
   window.fetch = async (input, init) => {
@@ -65,17 +147,8 @@ function probe() {
     if (url.origin !== location.origin || !url.pathname.startsWith("/api/"))
       return nativeFetch(request);
     const body = request.body ? await request.clone().text() : "";
-    let parsed: unknown;
-    try {
-      parsed = body ? (JSON.parse(body) as unknown) : undefined;
-    } catch {
-      parsed = body;
-    }
-    requests.push({ path: url.pathname, body: parsed });
-    const index = rules.findIndex(
-      ({ path, match }) => path === url.pathname && (!match || body.includes(match)),
-    );
-    const action = index < 0 ? undefined : rules.splice(index, 1)[0]?.action;
+    requests.push({ path: url.pathname, body: parseRequestBody(body) });
+    const action = takeAction(url.pathname, body);
     if (action === "hold") await new Promise<void>((resolve) => held.push(resolve));
     const response = await nativeFetch(request);
     if (action !== "lose") return response;
@@ -89,11 +162,19 @@ function probe() {
     #tunnel = new URL(this.url).pathname.endsWith("/browser");
     #sent = false;
     #lose = false;
+    #entry: RelayRequest | undefined;
 
     override send(data: Parameters<WebSocket["send"]>[0]) {
-      if (this.#tunnel && !this.#sent) {
+      if (
+        this.#tunnel &&
+        !this.#sent &&
+        (data instanceof ArrayBuffer || ArrayBuffer.isView(data))
+      ) {
         this.#sent = true;
-        const action = pending.shift();
+        const tag = frameTag(data);
+        this.#entry = pending.get(tag);
+        pending.delete(tag);
+        const action = this.#entry && takeAction(this.#entry.request.path, this.#entry.body);
         if (action === "hold") {
           held.push(() => super.send(data));
           return;
@@ -111,6 +192,13 @@ function probe() {
       if (!listener) return;
       if (type !== "message") return super.addEventListener(type, listener, options);
       const wrapped = (event: Event) => {
+        if (
+          config.relayResponses &&
+          this.#entry &&
+          event instanceof MessageEvent &&
+          event.data instanceof ArrayBuffer
+        )
+          incoming.set(event.data, this.#entry);
         // 环境已处理请求并回了响应头：丢掉它并断开，客户端不知道请求是否送达。
         if (this.#lose && this.#sent) {
           this.#lose = false;
@@ -132,11 +220,16 @@ function probe() {
     release() {
       for (const send of held.splice(0)) send();
     },
+    holdRelayResponse: (gate) => responseGates.push(gate),
+    heldRelayResponses: () => heldResponses.length,
+    releaseRelayResponses() {
+      for (const resume of heldResponses.splice(0)) resume();
+    },
   };
 }
 
-export async function installApiProbe(page: Page) {
-  await page.addInitScript(probe);
+export async function installApiProbe(page: Page, options: ApiProbeOptions = {}) {
+  await page.addInitScript(probe, { options, frames: responseFrame });
   return {
     /** 已发出的 `/api/*` 请求（可按路径过滤）。 */
     requests: (path?: string) =>
@@ -153,6 +246,11 @@ export async function installApiProbe(page: Page) {
       page.evaluate(([value, text]) => window.apiProbe?.lose(value, text), [path, match] as const),
     held: () => page.evaluate(() => window.apiProbe?.held() ?? 0),
     release: () => page.evaluate(() => window.apiProbe?.release()),
+    /** 暂缓一个匹配的中继响应帧。提供 data 时匹配数据帧，否则匹配响应头。 */
+    holdRelayResponse: (gate: RelayResponseGate) =>
+      page.evaluate((value) => window.apiProbe?.holdRelayResponse(value), gate),
+    heldRelayResponses: () => page.evaluate(() => window.apiProbe?.heldRelayResponses() ?? 0),
+    releaseRelayResponses: () => page.evaluate(() => window.apiProbe?.releaseRelayResponses()),
   };
 }
 

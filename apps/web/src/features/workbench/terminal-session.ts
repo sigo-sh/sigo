@@ -308,8 +308,11 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
           !viewer.signal.aborted &&
           revision === viewer.visibilityRevision &&
           viewer.control === before
-        )
+        ) {
+          // 收到回执前可能已经切回窗格，先上报当前可见状态。
+          syncVisibility(event.streamId);
           flow.applyControl(viewer, event);
+        }
       },
       () => {
         if (viewer.signal.aborted || revision !== viewer.visibilityRevision) return;
