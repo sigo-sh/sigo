@@ -36,7 +36,7 @@ import {
   useProvideSplitBeside,
 } from "./pane-requests.ts";
 import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
-import { retainedTabLimits, useRetainedTabs } from "./retained-tabs.ts";
+import { retainedTabLimits, spaceEntryTab, useRetainedTabs } from "./retained-tabs.ts";
 import { discardCachedScene } from "./scene-cache.ts";
 import { canvasPixels, sceneBudgetMessage } from "./scene-resources.ts";
 import { sceneSizeAuthorities } from "./scene-size-authority.ts";
@@ -231,8 +231,7 @@ function CoreWorkspace({
     const pane = pendingPaneFocus();
     return (
       (pane && next?.tabs.find((candidate) => containsPane(candidate.root, pane))?.id) ||
-      next?.tabs.find((candidate) => candidate.id === selection.remembered.get(target))?.id ||
-      next?.tabs[0]?.id
+      (next && spaceEntryTab(next, selection.remembered)?.id)
     );
   });
   const showTab = useEffectEvent((spaceId: string, tabId: string | undefined) => {
@@ -276,7 +275,12 @@ function CoreWorkspace({
     scene
       ? {
           switching,
-          prewarm: { root: panes, ready: handoff?.phase === "idle" && handoff.displayedReady },
+          prewarm: {
+            root: panes,
+            ready: handoff?.phase === "idle" && handoff.displayedReady,
+            remembered: selection.remembered,
+            scope: scene.scope,
+          },
           windowPixels,
           layoutVersion: layout.data?.version,
           generation: switching ? request?.generation : undefined,
@@ -734,8 +738,6 @@ function CoreWorkspace({
                       space.id,
                       tab.id,
                       layout.data?.version,
-                      resolveSpaceName(space, spaces.indexOf(space), layout.data ?? {}),
-                      space.tabs.map(({ id, name }) => [id, name]),
                       panelExpanded ?? null,
                       panelFocus,
                     ])

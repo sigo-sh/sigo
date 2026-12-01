@@ -68,7 +68,11 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
     const page = await app.firstWindow();
     await page.addInitScript(watchSwitch);
-    await page.evaluate(() => localStorage.setItem("sigo:debug:space-switch", "canvas-hot"));
+    await page.evaluate(() => {
+      localStorage.setItem("sigo:debug:space-switch", "canvas-hot");
+      // 首次冷切与后续热切分开采样，后台准备由 space-prewarm.spec.ts 验证。
+      localStorage.setItem("sigo:debug:tab-retention", "recent");
+    });
     await page.reload();
     const geometry = () =>
       app!.evaluate(({ BrowserWindow, screen }) => {

@@ -9,7 +9,8 @@ import {
   type RefObject,
 } from "react";
 
-import { foregroundSceneReady } from "./scene-panes.ts";
+import { retainDisplayedScene } from "./scene-cache.ts";
+import { foregroundSceneReady, sceneViewports } from "./scene-panes.ts";
 import {
   PANE_STATE_BYTES,
   planSceneResources,
@@ -30,10 +31,12 @@ export interface SceneRetention {
   prewarm?: {
     root: RefObject<HTMLDivElement | null>;
     ready: boolean;
+    remembered: ReadonlyMap<string, string>;
+    scope: string;
   };
 }
 
-/** 最近访问标签与当前 Space 的后台首帧共用预算。 */
+/** 最近访问标签与本机各 Space 的后台首帧共用预算。 */
 export const retainedTabLimits = {
   local: {
     panes: 12,
@@ -68,15 +71,26 @@ function paneCount(node: LayoutNode): number {
   return 1;
 }
 
-/** 预热顺序：当前 Space 的标签在前，其余 Space 按布局顺序。 */
-export function prewarmOrder(spaces: readonly Space[], spaceId: string | undefined): TabKey[] {
-  const ordered = [
-    ...spaces.filter(({ id }) => id === spaceId),
-    ...spaces.filter(({ id }) => id !== spaceId),
-  ];
-  return ordered.flatMap((space) =>
-    space.tabs.map((tab) => ({ spaceId: space.id, tabId: tab.id })),
-  );
+export function spaceEntryTab(space: Space, remembered: ReadonlyMap<string, string>) {
+  return space.tabs.find(({ id }) => id === remembered.get(space.id)) ?? space.tabs[0];
+}
+
+/** 当前 Space 按标签顺序准备，其余 Space 只准备侧栏会打开的入口。 */
+export function prewarmOrder(
+  spaces: readonly Space[],
+  spaceId: string | undefined,
+  remembered?: ReadonlyMap<string, string>,
+): TabKey[] {
+  const current = spaces.find(({ id }) => id === spaceId);
+  const currentTabs = current?.tabs.map((tab) => ({ spaceId: current.id, tabId: tab.id })) ?? [];
+  const otherTabs = spaces
+    .filter(({ id }) => id !== spaceId)
+    .flatMap((space) => {
+      const entry = remembered && spaceEntryTab(space, remembered);
+      const tabs = remembered ? (entry ? [entry] : []) : space.tabs;
+      return tabs.map(({ id }) => ({ spaceId: space.id, tabId: id }));
+    });
+  return [...currentTabs, ...otherTabs];
 }
 
 export interface RetainedPlan {
@@ -238,9 +252,7 @@ export function useRetainedTabs(
     recent: [],
   });
   // 预热按标签逐个推进：首帧只挂选中的标签，空闲时每次多挂一个，避免进入 core 时一次建满所有查看流。
-  const scope = prototype
-    ? ""
-    : JSON.stringify([space?.id, scene?.layoutVersion, scene?.windowPixels]);
+  const scope = prototype ? "" : JSON.stringify([scene?.layoutVersion, scene?.windowPixels]);
   const [progress, setProgress] = useState<{
     scope: string;
     admitted: TabKey[];
@@ -275,8 +287,8 @@ export function useRetainedTabs(
   const reclaiming = generation !== undefined && reclaimed === generation;
   const order = prototype
     ? prewarmOrder(spaces, space?.id)
-    : prewarm && space
-      ? prewarmOrder([space], space.id)
+    : prewarm && space && scene?.prewarm
+      ? prewarmOrder(spaces, space.id, scene.prewarm.remembered)
       : [];
   const next = order.find(
     (key) =>
@@ -287,7 +299,10 @@ export function useRetainedTabs(
     spaces,
     selected,
     candidates,
-    warm: admitted,
+    warm: [
+      ...order.filter((key) => admitted.some((item) => sameTab(key, item))),
+      ...admitted.filter((key) => !order.some((item) => sameTab(key, item))),
+    ],
     discarded,
     canvasBytes: (key) => costs.get(costKey(key)) ?? 0,
     maxPanes: active && !reclaiming ? (backgroundLimits?.panes ?? limits.panes) : 0,
@@ -295,6 +310,7 @@ export function useRetainedTabs(
     scene,
   });
   const root = scene?.prewarm?.root;
+  const sceneScope = scene?.prewarm?.scope;
   const foregroundInputAt = useRef(Number.NEGATIVE_INFINITY);
   useEffect(() => {
     const element = root?.current;
@@ -340,11 +356,11 @@ export function useRetainedTabs(
     const { signal } = controller;
     let cancelIdle: (() => void) | undefined;
     let timer: ReturnType<typeof setTimeout>;
-    const admitWhenQuiet = () => {
+    const whenQuiet = (run: () => void) => {
       const wait = foregroundInputAt.current + 200 - performance.now();
       if (signal.aborted) return;
-      if (wait > 0) timer = setTimeout(admitWhenQuiet, wait);
-      else admitNext();
+      if (wait > 0) timer = setTimeout(() => whenQuiet(run), wait);
+      else run();
     };
     const schedule = () => {
       cancelIdle = whenIdle(() => {
@@ -353,7 +369,7 @@ export function useRetainedTabs(
           return;
         }
         if (!firstAdmission) {
-          admitWhenQuiet();
+          whenQuiet(admitNext);
           return;
         }
         const foreground = root?.current?.querySelector<HTMLElement>(
@@ -364,7 +380,21 @@ export function useRetainedTabs(
           .then((ready) => {
             if (signal.aborted) return;
             // 首屏回执之后留出一段可输入的时间，避免第一批后台观察与连续按键争用主线程。
-            timer = ready ? setTimeout(admitWhenQuiet, 250) : setTimeout(schedule, 100);
+            if (!ready || !foreground || sceneScope === undefined) {
+              timer = setTimeout(schedule, 100);
+              return;
+            }
+            timer = setTimeout(() => {
+              whenQuiet(() => {
+                const sampling = AbortSignal.any([signal, AbortSignal.timeout(150)]);
+                void retainDisplayedScene(
+                  foreground,
+                  sceneViewports(foreground).length,
+                  sceneScope,
+                  sampling,
+                ).then(() => whenQuiet(admitNext));
+              });
+            }, 250);
           });
       });
     };
@@ -382,6 +412,7 @@ export function useRetainedTabs(
     next?.tabId,
     next?.spaceId,
     root,
+    sceneScope,
     prototype,
   ]);
 

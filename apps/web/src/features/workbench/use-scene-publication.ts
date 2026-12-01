@@ -158,9 +158,7 @@ export function useScenePublication(
           sceneTiming(panel, "scene-react-commit", commitStarted);
           if (!accepted || !current()) return;
           try {
-            shell.append(buffer);
-            buffer.hidden = false;
-            buffer.className = "workbench-scene-canvas";
+            publishCanvas(buffer, shell, ticket.from);
           } catch {
             flushSync(() =>
               handoff.failBeforeReveal(ticket, "无法显示目标 Space 的完整画面，请重试。"),
@@ -218,7 +216,8 @@ export function useScenePublication(
           return;
         }
         const show = () => {
-          const next = publishCanvas(prepared, shell, ticket.from);
+          // 只有揭开首帧时补侧栏选中底，实时画面的缓冲供后续缓存。
+          const next = publishCanvas(prepared.buffer, shell, published ? undefined : ticket.from);
           release(surface.current);
           surface.current = next;
           buffer = undefined;
@@ -322,7 +321,7 @@ export function useScenePublication(
           mark("live", false, liveAt);
           for (const viewer of panes) viewer.sceneInput?.commit();
           if (!current()) return;
-          if (!handoff.cacheEnabled || !retainScene(panel, prepared, ticket))
+          if (!handoff.cacheEnabled || !retainScene(panel, prepared, ticket.scope))
             release(surface.current);
           surface.current = undefined;
           mark("interactive");

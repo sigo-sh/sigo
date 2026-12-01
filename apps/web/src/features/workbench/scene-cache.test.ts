@@ -37,9 +37,9 @@ afterEach(() => {
 });
 function retain() {
   const request = handoff.request("A", "B");
-  expect(retainScene(panel, { buffer, authorities: [], cacheValid: () => true }, request)).toBe(
-    true,
-  );
+  expect(
+    retainScene(panel, { buffer, authorities: [], cacheValid: () => true }, request.scope),
+  ).toBe(true);
   panel.hidden = true;
   return request;
 }
@@ -68,41 +68,33 @@ it.each(["标题", "字体", "范围"])("切入前的%s变化使缓存失效并�
   expect(buffer.width).toBe(0);
 });
 
-it("侧栏自动命名变化后，放弃按旧文字裁出的选中底", () => {
+it("侧栏名称变化后仍可复用目标窗格画面", () => {
   const button = document.createElement("button");
   button.dataset.spaceId = "A";
   button.textContent = "旧名称";
   shell.prepend(button);
   const request = retain();
   button.textContent = "新名称";
-  expect(takeCachedScene(panel, request)).toBeUndefined();
-  expect(buffer.width).toBe(0);
+  expect(takeCachedScene(panel, request)?.buffer).toBe(buffer);
 });
 
-it("跨 Space 表面仍绑定来源标签，来源改变时失效", () => {
+it("跨 Space 画面从不同 Space 和标签返回时复用", () => {
   const request = retain();
-  expect(takeCachedScene(panel, { ...request, fromTabId: "其他来源" })).toBeUndefined();
-  expect(buffer.width).toBe(0);
+  expect(takeCachedScene(panel, { ...request, from: "C", fromTabId: "其他来源" })?.buffer).toBe(
+    buffer,
+  );
 });
 
 it("同 Space 已显示的标签从不同来源标签返回时复用完整表面", () => {
   const request = handoff.request("B", "B");
   expect(
-    retainScene(
-      panel,
-      { buffer, authorities: [], cacheValid: () => true },
-      {
-        ...request,
-        fromTabId: "第一个来源",
-      },
-    ),
+    retainScene(panel, { buffer, authorities: [], cacheValid: () => true }, request.scope),
   ).toBe(true);
   panel.hidden = true;
   expect(takeCachedScene(panel, { ...request, fromTabId: "另一个来源" })?.buffer).toBe(buffer);
 });
 
-it("跨 Space 保存的表面不能因本次在同 Space 切换而复用", () => {
+it("跨 Space 保存的画面可以从同 Space 的其他标签复用", () => {
   const request = retain();
-  expect(takeCachedScene(panel, { ...request, from: "B" })).toBeUndefined();
-  expect(buffer.width).toBe(0);
+  expect(takeCachedScene(panel, { ...request, from: "B" })?.buffer).toBe(buffer);
 });

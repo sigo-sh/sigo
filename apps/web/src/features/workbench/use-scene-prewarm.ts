@@ -26,7 +26,6 @@ export function useScenePrewarm(
       settle(false);
       return;
     }
-    const from = panel.dataset.sceneSpace;
     const controller = new AbortController();
     const { signal } = controller;
     let frame: number;
@@ -52,7 +51,7 @@ export function useScenePrewarm(
                 matchesForeground(panel) &&
                 panel.dataset.sceneKey === cacheKey &&
                 scene.valid() &&
-                retainScene(panel, scene, { scope, from, fromTabId: undefined });
+                retainScene(panel, scene, scope);
               if (!signal.aborted)
                 sceneTiming(panel, retained ? "prewarm-ready" : "prewarm-rejected");
             } finally {

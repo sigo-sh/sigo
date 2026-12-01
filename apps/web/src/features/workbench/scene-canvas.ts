@@ -1,4 +1,4 @@
-import { drawSceneChrome } from "./scene-chrome.ts";
+import { drawSpaceSelection } from "./scene-chrome.ts";
 import { sceneGeometry } from "./scene-geometry.ts";
 import { confirmScenePane, liveSceneViewports, sceneViewports } from "./scene-panes.ts";
 import {
@@ -155,14 +155,11 @@ export async function prepareScene(
 }
 
 /** 原缓冲直接成为冻结展示层，尺寸交接时最多同时持有旧表面和新缓冲各一张。 */
-export function publishCanvas(
-  scene: NonNullable<Awaited<ReturnType<typeof prepareScene>>>,
-  shell: Element,
-  from: string,
-) {
-  const { buffer } = scene;
+export function publishCanvas(buffer: HTMLCanvasElement, shell: Element, previousSpace?: string) {
   try {
-    drawSceneChrome(buffer.getContext("2d")!, shell, from);
+    if (previousSpace !== undefined)
+      drawSpaceSelection(buffer.getContext("2d")!, shell, previousSpace);
+    buffer.hidden = false;
     buffer.className = "workbench-scene-canvas";
     buffer.setAttribute("aria-hidden", "true");
     shell.append(buffer);

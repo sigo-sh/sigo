@@ -38,6 +38,15 @@ describe("prewarmOrder", () => {
       key("a", "a3"),
     ]);
   });
+
+  it("其他 Space 只准备侧栏将打开的标签，已删除的记忆回退到首标签", () => {
+    expect(prewarmOrder(spaces, "b", new Map([["a", "a2"]]))).toEqual([
+      key("b", "b1"),
+      key("b", "b2"),
+      key("a", "a2"),
+    ]);
+    expect(prewarmOrder(spaces, "b", new Map([["a", "deleted"]])).at(-1)).toEqual(key("a", "a1"));
+  });
 });
 
 describe("planRetainedTabs", () => {
