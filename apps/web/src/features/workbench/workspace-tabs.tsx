@@ -260,7 +260,7 @@ function TabMenu({
         <ContextMenuSeparator />
         <ContextMenuItem variant="destructive" disabled={disabled} onSelect={onClose}>
           <X aria-hidden="true" />
-          关闭标签
+          关闭标签（保留运行）
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

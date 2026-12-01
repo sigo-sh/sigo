@@ -344,6 +344,17 @@ export const layoutEditSchema: z.ZodObject<{
 });
 export type LayoutEdit = z.infer<typeof layoutEditSchema>;
 
+const layoutReleaseFailureSchema: z.ZodObject<{
+  address: z.ZodString;
+  operation: z.ZodEnum<{ label: "label"; end: "end" }>;
+  reason: z.ZodEnum<{ unconfirmed: "unconfirmed"; still_in_layout: "still_in_layout" }>;
+}> = z.object({
+  address: z.string(),
+  operation: z.enum(["label", "end"]),
+  reason: z.enum(["unconfirmed", "still_in_layout"]),
+});
+export type LayoutReleaseFailure = z.infer<typeof layoutReleaseFailureSchema>;
+
 export const layoutReceiptSchema: z.ZodObject<{
   snapshot: z.ZodObject<{
     version: z.ZodNumber;
@@ -381,9 +392,11 @@ export const layoutReceiptSchema: z.ZodObject<{
     >;
   }>;
   obsolete: z.ZodBoolean;
+  releaseFailures: z.ZodOptional<z.ZodArray<typeof layoutReleaseFailureSchema>>;
 }> = z.object({
   snapshot: layoutSnapshotSchema,
   obsolete: z.boolean(),
+  releaseFailures: z.array(layoutReleaseFailureSchema).optional(),
 });
 
 /**

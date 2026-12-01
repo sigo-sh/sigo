@@ -14,14 +14,25 @@ import {
   type ReactNode,
 } from "react";
 
-import { Alert, AlertDescription, Button, PaneCard } from "../../ui/index.ts";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  PaneCard,
+} from "../../ui/index.ts";
 import { rerunTerminal } from "../environment/environment-api.ts";
 import { useComputerInbox } from "../inbox/inbox-api.ts";
 import { useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
 import { captureFocus, returnFocus } from "./focus-return.ts";
 import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
-import { useLayout, useLayoutPushAvailable } from "./layout-api.ts";
+import { EndTargetChanged, useLayout, useLayoutPushAvailable } from "./layout-api.ts";
 import { layoutReadable, showsLayoutError } from "./layout-status.ts";
 import { containsPane, findPane, LayoutTree } from "./layout-tree.tsx";
 import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
@@ -186,6 +197,12 @@ function CoreWorkspace({
   const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
   // 新建终端弹窗（ADR-0008）：`+`、⌘T、⌘K 打开时放新标签，拆分按钮和 ⌘D / ⌘⇧D 打开时预选拆分方向。
   const [creating, setCreating] = useState<PlacementChoice>();
+  const [ending, setEnding] = useState<{
+    spaceId: string;
+    tabId: string;
+    paneId: string;
+    address: string;
+  }>();
   // 打开新建终端弹窗前的焦点；取消时还回去（弹窗没有 Trigger，Radix 自己还不了）。
   const creatingOpener = useRef<HTMLElement | null>(null);
   const submitting = useRef(false);
@@ -478,14 +495,32 @@ function CoreWorkspace({
 
   /** 结束终端（Herdr App 的 pane.close）：先移出布局，再让环境结束程序。 */
   function endTerminal(paneId: string) {
-    if (space && tab)
+    const node = tab && findPane(tab.root, paneId);
+    const address = node?.type === "block" ? node.content?.terminal : undefined;
+    if (!disabled && space && tab && address)
+      setEnding({ spaceId: space.id, tabId: tab.id, paneId, address });
+  }
+
+  const endingNode = ending && tab && findPane(tab.root, ending.paneId);
+  const canConfirmEnd =
+    !disabled &&
+    !!ending &&
+    space?.id === ending.spaceId &&
+    tab?.id === ending.tabId &&
+    endingNode?.type === "block" &&
+    endingNode.content?.terminal === ending.address;
+  function confirmEnd() {
+    if (!ending || !canConfirmEnd) return;
+    if (
       submit({
         kind: "close-pane",
-        spaceId: space.id,
-        tabId: tab.id,
-        paneId,
+        spaceId: ending.spaceId,
+        tabId: ending.tabId,
+        paneId: ending.paneId,
         disposition: "end",
-      });
+      }) !== false
+    )
+      setEnding(undefined);
   }
 
   const splitRightHint = useShortcutHint("split-right", desktop);
@@ -524,6 +559,13 @@ function CoreWorkspace({
       ...(paneTarget && { target: paneTarget }),
     },
   );
+  const endAddress = focusedNode?.type === "block" ? focusedNode.content?.terminal : undefined;
+  const endUnavailable = endAddress ? layoutEditBlocked : "当前窗格没有终端";
+  useShortcut("end-terminal", () => (focused ? endTerminal(focused) : false), {
+    available: !endUnavailable,
+    ...(paneTarget && endAddress && { target: JSON.stringify([paneTarget, endAddress]) }),
+    ...(endUnavailable && { unavailableReason: endUnavailable }),
+  });
 
   function selectTab(tabId: string) {
     if (!space) return;
@@ -629,6 +671,27 @@ function CoreWorkspace({
       notices={notices}
       status={<WorkbenchStatusBar directory={directory} branch={branch} />}
     >
+      <Dialog
+        open={!!ending}
+        onOpenChange={(open) => {
+          if (!open) setEnding(undefined);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>结束终端？</DialogTitle>
+            <DialogDescription>终端将停止运行，其他查看者也将断开连接。</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setEnding(undefined)}>
+              取消
+            </Button>
+            <Button variant="destructive" disabled={!canConfirmEnd} onClick={confirmEnd}>
+              结束终端
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {creating && (
         <NewTerminalDialog
           computers={dialogComputers(directory, computers)}
@@ -675,16 +738,42 @@ function CoreWorkspace({
       {edit.isError && (
         <Alert variant="destructive">
           <AlertDescription>
-            <span>布局改动没有确认。</span>
-            <Button
-              type="button"
-              variant="secondary"
-              size="small"
-              disabled={disabled}
-              onClick={() => edit.variables && submit(edit.variables.intent)}
-            >
-              重试
-            </Button>
+            <span>
+              {edit.error instanceof EndTargetChanged
+                ? "布局已变化，请重新选择终端并确认结束。"
+                : "布局改动没有确认，请核对布局和终端状态。"}
+            </span>
+            {edit.variables?.intent.kind !== "close-pane" &&
+              edit.variables?.intent.kind !== "close-tab" && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="small"
+                  disabled={disabled}
+                  onClick={() => edit.variables && submit(edit.variables.intent)}
+                >
+                  重试
+                </Button>
+              )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {!!edit.data?.releaseFailures?.length && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            布局已更新，但以下终端的收尾未确认，请核对状态：
+            {edit.data.releaseFailures.map(({ address, operation, reason }) => (
+              <span key={`${operation}:${address}`}>
+                {" "}
+                {address}（
+                {reason === "still_in_layout"
+                  ? "仍在布局中，未结束"
+                  : operation === "end"
+                    ? "未确认是否结束"
+                    : "未确认是否清除共享标签"}
+                ）
+              </span>
+            ))}
           </AlertDescription>
         </Alert>
       )}
@@ -1046,7 +1135,7 @@ function WorkspacePane({
     ...(live && { font: { size: fontSize, onChange: setFontSize } }),
     ...(node.type === "block" && {
       close: { disabled: closeDisabled, onClose },
-      end: { disabled: closeDisabled, onEnd },
+      end: { disabled: closeDisabled || !address, onEnd },
     }),
   };
   // 头部依次是状态图标、标题、副标题、列×行、控制胶囊、`终端 | 对话` 切换（PaneCard 画板），最右是窗格菜单。

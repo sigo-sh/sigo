@@ -7,6 +7,7 @@ import { getKeyboardLayout } from "./keyboard-layout.ts";
 import {
   consumeFocusKey,
   registerTerminalComposition,
+  runShortcut,
   startShortcuts,
   useShortcut,
   useShortcutHint,
@@ -26,6 +27,17 @@ describe("统一键位层（Web）", () => {
     stop = startShortcuts(undefined);
   });
   afterEach(() => stop());
+
+  test("关闭窗格没有有效目标时不可执行", () => {
+    const close = vi.fn();
+    function NoTarget() {
+      useShortcut("close-pane", close, { available: false });
+      return null;
+    }
+    render(<NoTarget />);
+    expect(runShortcut("close-pane")).toBe(false);
+    expect(close).not.toHaveBeenCalled();
+  });
 
   test("终端有焦点时，登记的组合在 capture 阶段被拦下并交给处理器", () => {
     const onSplitRight = vi.fn();

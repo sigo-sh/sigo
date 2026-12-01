@@ -20,7 +20,7 @@ export const SHORTCUT_ACTIONS: Readonly<
   "split-down": ["向下拆分", "当前窗格", "需要可编辑的终端窗格"],
   "close-pane": ["关闭窗格（保留运行）", "当前窗格", "需要可编辑的终端窗格"],
   "close-tab": ["关闭标签（保留运行）", "当前标签", "需要可编辑的标签"],
-  "end-terminal": ["结束终端", "当前终端", "待接入确认流程"],
+  "end-terminal": ["结束终端", "当前终端", "需要可编辑的终端，执行前确认"],
   "previous-tab": ["上一个标签", "当前 Space", "需要可切换的标签"],
   "next-tab": ["下一个标签", "当前 Space", "需要可切换的标签"],
   "select-tab-1": ["选择标签 1", "当前 Space", "需要该位置有标签"],

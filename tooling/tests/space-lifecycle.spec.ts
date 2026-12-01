@@ -4,8 +4,12 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { basename, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
+import { z } from "zod";
 
-import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
+import { installApiProbe } from "./api-probe.ts";
+import { cleanUp, coreRpc, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
+import { launchDesktop } from "./desktop-fixture.ts";
+import { nativeKey } from "./desktop-keyboard.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 /** 本机是否装了某个外部客户端（rodeo）；没装时显式 skip 并写原因。 */
@@ -36,7 +40,7 @@ test.afterEach(async () => {
   root = undefined;
 });
 
-function seed(terminal: string) {
+function seed(terminal?: string) {
   return {
     spaces: [
       {
@@ -50,7 +54,7 @@ function seed(terminal: string) {
             root: {
               type: "row",
               id: "tb-eng",
-              children: [{ id: "p-eng", type: "block", content: { terminal } }],
+              children: [{ id: "p-eng", type: "block", content: terminal ? { terminal } : {} }],
             },
           },
         ],
@@ -58,6 +62,262 @@ function seed(terminal: string) {
     ],
   };
 }
+
+async function coreTerminalAddresses(socket: string) {
+  const reply = await coreRpc(socket, "terminal.list", { all: true });
+  expect(reply.error).toBeUndefined();
+  return z
+    .object({ terminals: z.array(z.object({ address: z.string() })) })
+    .parse(reply.result)
+    .terminals.map(({ address }) => address);
+}
+
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ESRCH") return false;
+    throw error;
+  }
+}
+
+async function captureCloseState(page: import("@playwright/test").Page, name: string) {
+  if (!process.env.SIGO_EVIDENCE_DIR) return;
+  await page.screenshot({ path: join(evidenceDir("SIGO-236"), `${name}.png`) });
+}
+
+test("空窗格菜单禁用结束终端", async ({ page }) => {
+  root = mkdtempSync("/tmp/sigo-empty-end-");
+  const core = await startCore(join(root, "core"), "empty-pane-probe");
+  cores.push(core);
+  expect(
+    (await layoutRpc(core.socketPath, "doc.set", { version: 0, value: seed() })).result,
+  ).toEqual({ version: 1 });
+  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+  const pane = page.locator('[data-slot="pane-card"]:visible');
+  await pane.getByRole("button", { name: "窗格菜单" }).click();
+  await expect(page.getByRole("menuitem", { name: "结束终端", exact: true })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: /关闭窗格/ })).toBeEnabled();
+  await captureCloseState(page, "empty-pane-menu");
+});
+
+test("关闭窗格后另一 Chromium 查看者接续同一 PTY", async ({ page, browser }) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
+  root = mkdtempSync("/tmp/sigo-keep-viewer-");
+  const core = await startCore(join(root, "core"), "keep-probe");
+  cores.push(core);
+  expect(
+    (await layoutRpc(core.socketPath, "doc.set", { version: 0, value: seed("t7") })).result,
+  ).toEqual({ version: 1 });
+  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+  const pane = page.locator('[data-slot="pane-card"]:visible');
+  await expect(pane).toContainText("keep-probe");
+  const before = await core.probe();
+  await pane.getByRole("button", { name: "窗格菜单" }).click();
+  await page.getByRole("menuitem", { name: /关闭窗格.*保留运行/ }).click();
+  await expect(pane).toHaveCount(0);
+  expect((await layoutRpc(core.socketPath, "doc.get")).result).toMatchObject({
+    version: 2,
+    value: { spaces: [] },
+  });
+  expect(await core.probe()).toMatchObject({ pid: before.pid, keys: before.keys });
+
+  const other = await browser.newPage();
+  try {
+    await local.signIn(other);
+    await other.goto(local.href);
+    const link = other.getByRole("link", { name: "keep-probe", exact: true });
+    await expect(link).toHaveAttribute("href", /\/t7(?:\?|$)/);
+    await link.click();
+    await other.getByRole("region", { name: "终端画面" }).press("Enter");
+    await expect(other.locator("[data-terminal-input-active]")).toBeVisible();
+    await other.keyboard.press("x");
+    await expect.poll(core.probe).toMatchObject({ pid: before.pid, keys: `${before.keys}78` });
+    console.log("另一查看者接续", { address: "t7", before, after: await core.probe() });
+  } finally {
+    await other.close();
+  }
+});
+
+test("桌面关闭窗格连发只写一次布局 @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1" || !process.env.SIGO_TEST_HC,
+    "需要 Electron 图形会话和真实隔离 core",
+  );
+  root = mkdtempSync("/tmp/sigo-close-repeat-");
+  const core = await startCore(join(root, "core"), "close-probe", undefined, {
+    extraTerminals: ["remaining-probe"],
+  });
+  cores.push(core);
+  const [remaining] = core.extraAddresses;
+  if (!remaining) throw new Error("缺少第二个真实 core 探针。");
+  const layout = seed("t7");
+  const children = layout.spaces[0]?.tabs[0]?.root.children;
+  if (!children) throw new Error("缺少预置布局。");
+  children.push({ id: "p-remaining", type: "block", content: { terminal: remaining } });
+  expect(
+    (await layoutRpc(core.socketPath, "doc.set", { version: 0, value: layout })).result,
+  ).toEqual({ version: 1 });
+  const app = await launchDesktop(root, undefined, { env: { HC_SOCKET: core.socketPath } });
+  try {
+    const page = await app.firstWindow();
+    const panes = page.locator('[data-slot="pane-card"]:visible');
+    await expect(panes).toHaveCount(2);
+    const target = panes.filter({ hasText: "close-probe" });
+    const output = target.getByRole("region", { name: "终端画面" });
+    await output.focus();
+    await expect(target).toHaveAttribute("data-focused", "true");
+    await expect
+      .poll(() =>
+        app.evaluate(
+          ({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("close-pane")?.enabled,
+        ),
+      )
+      .toBe(true);
+    const before = await core.probe();
+    await nativeKey(app, "W", process.platform === "darwin" ? ["meta"] : ["control", "shift"], 5);
+    await expect(panes).toHaveText([/remaining-probe/]);
+    expect((await layoutRpc(core.socketPath, "doc.get")).result).toMatchObject({ version: 2 });
+    expect(await core.probe()).toMatchObject({ pid: before.pid, keys: before.keys });
+    console.log("桌面关闭窗格连发", {
+      address: "t7",
+      survivingPane: remaining,
+      before,
+      after: await core.probe(),
+    });
+  } finally {
+    try {
+      // 先断开查看流，再走应用正常退出。
+      console.log("桌面收尾：关闭测试窗口前");
+      await Promise.all(app.windows().map((window) => window.close()));
+      console.log("桌面收尾：app.close 前");
+      await app.close();
+      console.log("桌面收尾：app.close 后");
+    } finally {
+      console.log("桌面收尾：隔离 core stop 前");
+      await core.stop();
+      cores.splice(cores.indexOf(core), 1);
+      console.log("桌面收尾：隔离 core stop 后");
+    }
+  }
+});
+
+test("结束终端先确认，取消后继续运行", async ({ page }) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
+  root = mkdtempSync("/tmp/sigo-confirm-end-");
+  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
+  const core = await startCore(
+    join(root, "core"),
+    "confirm-probe",
+    join(root, "herdr-core", "confirm.sock"),
+  );
+  cores.push(core);
+  const probe = await installApiProbe(page);
+  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+  const link = page.getByRole("link", { name: "confirm-probe" });
+  await expect(link).toBeVisible({ timeout: 20_000 });
+  const address = (await link.getAttribute("href"))?.split("/").at(-1);
+  if (!address || !core.get) throw new Error("缺少真实 core 探针。");
+  const before = await core.probe();
+  const pid = before.pid;
+  if (pid === undefined) throw new Error("隔离探针未报告 PID。");
+  expect(processAlive(pid)).toBe(true);
+  expect(await coreTerminalAddresses(core.socketPath)).toContain(address);
+  expect(
+    (await layoutRpc(core.socketPath, "doc.set", { version: 0, value: seed(address) })).result,
+  ).toEqual({ version: 1 });
+  const pane = page.locator('[data-slot="pane-card"]:visible');
+  await expect(pane).toContainText("confirm-probe", { timeout: 20_000 });
+  await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
+  const palette = page.getByRole("dialog", { name: "命令面板" });
+  await palette.getByPlaceholder("搜索终端、Space 或命令").fill("结束终端");
+  await palette.getByRole("option", { name: /^结束终端/ }).click();
+  const dialog = page.getByRole("dialog", { name: "结束终端？" });
+  await expect(dialog).toBeVisible();
+  await captureCloseState(page, "confirm-end");
+  expect(core.get(address).state).toBe("live");
+  await dialog.getByRole("button", { name: "取消" }).click();
+  expect(core.get(address).state).toBe("live");
+  expect(await core.probe()).toMatchObject({ pid: before.pid });
+  expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(1);
+  await pane.getByRole("button", { name: "窗格菜单" }).click();
+  await page.getByRole("menuitem", { name: "结束终端" }).click();
+  await probe.lose("/api/layout/edit", '"disposition":"end"');
+  await page
+    .getByRole("dialog", { name: "结束终端？" })
+    .getByRole("button", { name: "结束终端" })
+    .click();
+  await expect.poll(() => coreTerminalAddresses(core.socketPath)).not.toContain(address);
+  await expect.poll(() => processAlive(pid)).toBe(false);
+  expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(2);
+  await expect(page.getByText("布局改动没有确认，请核对布局和终端状态。")).toBeVisible();
+  await captureCloseState(page, "end-unconfirmed");
+  console.log("确认后真实退出", { address, pid: before.pid, listed: false, processAlive: false });
+  expect(
+    (await probe.requests("/api/layout/edit")).filter(({ body }) =>
+      JSON.stringify(body).includes('"disposition":"end"'),
+    ),
+  ).toHaveLength(1);
+});
+
+test("确认 A 后同窗格换成 B，冲突后不结束 B 且要求重新确认", async ({ page }) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
+  root = mkdtempSync("/tmp/sigo-end-conflict-");
+  mkdirSync(join(root, "herdr-core"), { mode: 0o700 });
+  const core = await startCore(
+    join(root, "core"),
+    "conflict-probe-a",
+    join(root, "herdr-core", "core.sock"),
+    {
+      extraTerminals: ["conflict-probe-b"],
+    },
+  );
+  cores.push(core);
+  const probe = await installApiProbe(page);
+  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  await local.signIn(page);
+  await page.goto(local.href);
+  const linkA = page.getByRole("link", { name: "conflict-probe-a" });
+  const linkB = page.getByRole("link", { name: "conflict-probe-b" });
+  await expect(linkA).toBeVisible({ timeout: 20_000 });
+  await expect(linkB).toBeVisible();
+  const addressA = (await linkA.getAttribute("href"))?.split("/").at(-1);
+  const addressB = (await linkB.getAttribute("href"))?.split("/").at(-1);
+  if (!addressA || !addressB || !core.get) throw new Error("缺少真实 core 探针。");
+  expect(
+    (await layoutRpc(core.socketPath, "doc.set", { version: 0, value: seed(addressA) })).result,
+  ).toEqual({ version: 1 });
+  const pane = page.locator('[data-slot="pane-card"]:visible');
+  await expect(pane).toContainText("conflict-probe-a", { timeout: 20_000 });
+  await pane.getByRole("button", { name: "窗格菜单" }).click();
+  await page.getByRole("menuitem", { name: "结束终端" }).click();
+  const dialog = page.getByRole("dialog", { name: "结束终端？" });
+  await expect(dialog).toBeVisible();
+  await probe.hold("/api/layout/edit", '"disposition":"end"');
+  await dialog.getByRole("button", { name: "结束终端" }).click();
+  await expect.poll(() => probe.held()).toBe(1);
+  expect(
+    (await layoutRpc(core.socketPath, "doc.set", { version: 1, value: seed(addressB) })).result,
+  ).toEqual({ version: 2 });
+  await probe.release();
+  await expect(page.getByText("布局已变化，请重新选择终端并确认结束。")).toBeVisible();
+  await expect(pane).toContainText("conflict-probe-b", { timeout: 20_000 });
+  expect(core.get(addressA).state).toBe("live");
+  expect(core.get(addressB).state).toBe("live");
+  expect(
+    (await probe.requests("/api/layout/edit")).filter(({ body }) =>
+      JSON.stringify(body).includes('"disposition":"end"'),
+    ),
+  ).toHaveLength(1);
+  expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(2);
+});
 
 test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标签，结束终端才结束；关页面后终端仍可接续", async ({
   page,
@@ -193,18 +453,13 @@ test("「＋」按焦点 cwd 建 Space；关闭窗格保留运行并清共享标
     .getByRole("button", { name: "窗格菜单" })
     .click();
   await page.getByRole("menuitem", { name: "结束终端" }).click();
+  await page
+    .getByRole("dialog", { name: "结束终端？" })
+    .getByRole("button", { name: "结束终端" })
+    .click();
   await expect
-    .poll(
-      () => {
-        try {
-          return facts(endedAddress!).state;
-        } catch {
-          return "gone";
-        }
-      },
-      { timeout: 20_000 },
-    )
-    .toBe("gone");
+    .poll(() => coreTerminalAddresses(core.socketPath), { timeout: 20_000 })
+    .not.toContain(endedAddress);
   await expect(page.locator('[data-slot="pane-card"]')).toHaveCount(1, { timeout: 20_000 });
 
   // 关掉客户端页面：布局不变，被「关闭窗格（保留运行）」的终端仍在 core 里跑，另一个客户端可以接着接续。
