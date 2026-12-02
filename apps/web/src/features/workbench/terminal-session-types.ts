@@ -106,8 +106,6 @@ export interface ViewerConnection {
      */
     pasteImage(image: Blob, bracketed: boolean, signal: AbortSignal): Promise<"written" | "unsent">;
     visibilityChanged(visible: boolean): void;
-    /** 场景交接的接管确认：本机持有输入权（代替 Host 路径的接管回执）。 */
-    confirmed(): boolean;
     /**
      * 补拉更早历史用的锚（SIGO-287）：本地最旧的几行文字（历史为空时是屏幕顶部几行）与本地历史行数、屏幕行数。
      * 备用屏没有可回看的主屏历史，为 undefined。

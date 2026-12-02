@@ -1,4 +1,5 @@
-import { useEffect, type RefObject } from "react";
+import type { LayoutDocument } from "@sigo/layout/contract";
+import { useEffect, useLayoutEffect, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { bindSceneInput } from "./scene-input.ts";
@@ -175,4 +176,32 @@ export function useScenePublication(
     });
     return () => sampling.abort();
   }, [panes, scene, request, tabId, expected, focused, layoutVersion]);
+}
+
+/**
+ * 本地呈现（ADR-0028，SIGO-290）：完整交接送进本工作台的请求（首次打开、就地呈现做不到的目标）不再准备、不等
+ * 绘制回执与接管确认——本机终端常挂、画面已在本地，布局读到就当场发布并结束。
+ */
+export function usePresentedRequest(
+  scene: SpaceSwitch | undefined,
+  state: ReturnType<SpaceSwitch["snapshot"]> | undefined,
+  spaces: LayoutDocument["spaces"],
+  layoutKnown: boolean,
+) {
+  const request = state?.phase === "preparing" ? state.request : undefined;
+  useLayoutEffect(() => {
+    if (!scene || !request || !layoutKnown || !scene.isCurrent(request)) return;
+    if (!request.window.scene.revalidate(request.window.ticket)) return;
+    const target = spaces.find(({ id }) => id === request.target);
+    if (!target || (request.tabId && !target.tabs.some(({ id }) => id === request.tabId))) {
+      scene.fail(request, "目标 Space 或标签已删除，请重试。");
+      return;
+    }
+    if (!scene.publish(request)) return;
+    mark(request, "published");
+    mark(request, "live");
+    navigatePublished(scene, request);
+    mark(request, "interactive");
+    scene.finish(request);
+  }, [scene, request, spaces, layoutKnown]);
 }

@@ -22,6 +22,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type RefObject,
   type ReactNode,
 } from "react";
@@ -77,11 +78,17 @@ import { useCanvasStage, useLocalPresentation } from "./use-canvas-stage.ts";
 import { useOpenScene } from "./use-open-scene.ts";
 import { usePaneFontSize } from "./use-pane-font-size.ts";
 import { useScenePrewarm } from "./use-scene-prewarm.ts";
-import { focusScene, useScenePublication } from "./use-scene-publication.ts";
+import { focusScene, usePresentedRequest, useScenePublication } from "./use-scene-publication.ts";
 import { useSceneWindowPixels } from "./use-scene-window.ts";
 import { PreparingScene, useSceneState } from "./use-space-switch.ts";
 import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
-import { WindowSceneRole, WindowPane, WindowCandidate, useWindowScene } from "./window-scene.ts";
+import {
+  WindowSceneRole,
+  WindowPane,
+  WindowCandidate,
+  useWindowScene,
+  type WindowWorkspaceTarget,
+} from "./window-scene.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { useWorkspaceAdjustment } from "./workspace-adjustment.tsx";
@@ -208,6 +215,20 @@ function CoreWorkspace({
   const onThisComputer = workbench.localEnvironmentId !== undefined;
   const openWorkspace = useOpenScene();
   const client = useComputerClient(environmentId);
+  // 本地呈现（ADR-0028）：本机终端全部常挂，切换就地呈现（SIGO-290），不经场景准备与发布闸门。
+  const present = useLocalPresentation(client.target.via);
+  const windowScene = useWindowScene();
+  const choice = useSyncExternalStore(
+    windowScene.selection.subscribe,
+    windowScene.selection.choice,
+  );
+  const chosen =
+    present &&
+    windowRole === "active" &&
+    choice?.environmentId === environmentId &&
+    choice.coreId === core.coreId
+      ? choice
+      : undefined;
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
   const coreLink = useCoreLink();
   // 电脑或机器不可达时不轮询布局，恢复后由 coreLink 和 machine.state 重新启用（SIGO-195 review A5）。
@@ -275,18 +296,23 @@ function CoreWorkspace({
   const submitting = useRef(false);
 
   const spaces = layout.data?.value?.spaces ?? [];
-  const space = spaces.find(({ id }) => id === spaceId) ?? spaces[0];
+  // 就地呈现的选择先于地址：地址更新跟在后面。
+  const shownSpaceId = chosen?.spaceId ?? spaceId;
+  const space = spaces.find(({ id }) => id === shownSpaceId) ?? spaces[0];
   // 没起名时的展示名与侧栏 Spaces 一致：按检出/首终端落点自动命名，再退回 Space N。
   const spaceName = space && resolveSpaceName(space, spaces.indexOf(space), layout.data ?? {});
   const selectedTab =
     space &&
-    (selection.spaceId === space.id ? selection.tabId : selection.remembered.get(space.id));
+    (chosen?.spaceId === space.id && chosen.tabId
+      ? chosen.tabId
+      : selection.spaceId === space.id
+        ? selection.tabId
+        : selection.remembered.get(space.id));
   const tab = space?.tabs.find(({ id }) => id === selectedTab) ?? space?.tabs[0];
   const pushAvailable = useLayoutPushAvailable(client, core.coreId);
   // 查询传输失败时，已收到快照的活动推送仍有权更新布局；权限、协议错误继续阻止交接。
   const layoutUnavailable =
     layout.isError && !(layout.data && pushAvailable && layout.error instanceof TypeError);
-  const windowScene = useWindowScene();
   const candidate = use(WindowCandidate);
   useLayoutEffect(() => {
     if (!candidate || !windowScene.revalidate(candidate)) return;
@@ -350,7 +376,10 @@ function CoreWorkspace({
     focused,
     expanded,
   );
-  const { scene, state: handoff } = useSceneState();
+  const { scene: switchScene, state: switchState } = useSceneState();
+  // 本地呈现时不经 ADR-0025 的场景交接：没有准备槽、完整回执、发布闸门与预热（SIGO-290）。
+  const scene = present ? undefined : switchScene;
+  const handoff = present ? undefined : switchState;
   useEffect(() => {
     if (scene && !coreLink.lost)
       scene.images.retain(new Set(core.terminals.map((terminal) => terminal.address)));
@@ -368,11 +397,11 @@ function CoreWorkspace({
   });
   useLayoutEffect(
     () =>
-      scene?.registerTabs(
+      switchScene?.registerTabs(
         (target) => resolveTab(target),
         (spaceId, tabId) => showTab(spaceId, tabId),
       ),
-    [scene],
+    [switchScene],
   );
   const wantedTab = request?.tabId
     ? wanted?.tabs.find((t) => t.id === request.tabId)
@@ -440,9 +469,9 @@ function CoreWorkspace({
   const panes = useRef<HTMLDivElement>(null);
   // 单画布（ADR-0028，SIGO-286）：本机回环页面走本地呈现时，主区一块画布、布局由客户端布局引擎算。
   const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
-  const stage = useCanvasStage(stageElement, useLocalPresentation(client.target.via));
+  const stage = useCanvasStage(stageElement, present);
   const {
-    panels,
+    panels: retainedPanels,
     resources,
     forget,
     recordCanvasBytes,
@@ -452,11 +481,13 @@ function CoreWorkspace({
     warmTab,
     settleWarmTab,
   } = useRetainedTabs(
-    spaces,
-    space,
-    tab,
+    // 本地呈现时全部标签常挂，不做有界保留：这里只留页面可见性的读数。
+    present ? [] : spaces,
+    present ? undefined : space,
+    present ? undefined : tab,
     retainedTabLimits[client.target.via],
-    coreLink.lost ||
+    present ||
+      coreLink.lost ||
       layoutUnavailable ||
       windowRole !== "active" ||
       (!!priority && (priority.environmentId !== environmentId || priority.coreId !== core.coreId)),
@@ -485,10 +516,81 @@ function CoreWorkspace({
               : undefined,
         }
       : undefined,
-    // 场景预热（ADR-0025）按每窗格的画布判就绪，单画布上判不出来，会反复挂上又卸下后台标签：单画布时不预热，
-    // 后台标签常挂与即时切换由 SIGO-290 接手。
-    scene?.prewarmEnabled && !layoutUnavailable && !stage,
+    scene?.prewarmEnabled && !layoutUnavailable,
   );
+  // 本地呈现：本机 core 的全部标签常挂（ADR-0028），只有选中的标签在前台。
+  const panels = present
+    ? spaces.flatMap((item) =>
+        item.tabs.map((entry) => ({
+          space: item,
+          tab: entry,
+          visible: item.id === space?.id && entry.id === tab?.id,
+          retainCanvas: true,
+          warm: false,
+        })),
+      )
+    : retainedPanels;
+  usePresentedRequest(present ? switchScene : undefined, switchState, spaces, !!layout.data);
+  // 就地呈现（SIGO-290）：窗口交接的 open() 在处理函数里同步调到这里——写选中态、命令画布切场景，
+  // React 按选中态重渲染与地址更新都跟在后面。目标不在本工作台或已删除时交回完整交接。
+  const presentFocus = useRef<
+    { spaceId: string; tabId: string | undefined; focus: "output" | undefined } | undefined
+  >(undefined);
+  const presentTarget = useEffectEvent(
+    (target: WindowWorkspaceTarget, focus: "output" | undefined) => {
+      if (
+        target.environmentId !== environmentId ||
+        target.coreId !== core.coreId ||
+        !layout.data ||
+        layoutUnavailable ||
+        coreLink.lost
+      )
+        return undefined;
+      const nextSpace = spaces.find(({ id }) => id === target.spaceId);
+      if (!nextSpace) return undefined;
+      const nextTab = target.tabId
+        ? nextSpace.tabs.find(({ id }) => id === target.tabId)
+        : nextSpace.id === space?.id
+          ? tab
+          : spaceEntryTab(nextSpace, selection.remembered);
+      if (target.tabId && !nextTab) return undefined;
+      if (target.paneId && !(nextTab && containsPane(nextTab.root, target.paneId)))
+        return undefined;
+      windowScene.selection.choose({
+        environmentId,
+        coreId: core.coreId,
+        spaceId: nextSpace.id,
+        tabId: nextTab?.id,
+      });
+      stage?.present(nextTab ? tabKey(nextSpace.id, nextTab.id) : undefined);
+      if (nextTab) select({ spaceId: nextSpace.id, tabId: nextTab.id });
+      if (target.paneId || nextSpace.id !== space?.id || nextTab?.id !== tab?.id)
+        setZoom(undefined);
+      if (target.paneId) focusPane(target.paneId);
+      presentFocus.current = { spaceId: nextSpace.id, tabId: nextTab?.id, focus };
+      return { ...target, ...(nextTab && { tabId: nextTab.id }) };
+    },
+  );
+  useLayoutEffect(() => {
+    if (!present || windowRole !== "active") return;
+    return windowScene.selection.register((target, focus) => presentTarget(target, focus));
+  }, [present, windowRole, windowScene]);
+  // 地址不是经就地呈现变的（重定向、完整交接）：选择让给地址。
+  const routedSpace = useRef(spaceId);
+  useLayoutEffect(() => {
+    if (routedSpace.current === spaceId) return;
+    routedSpace.current = spaceId;
+    if (chosen && chosen.spaceId !== spaceId && !windowScene.selection.navigating)
+      windowScene.selection.clear();
+  }, [spaceId, chosen, windowScene]);
+  // 就地呈现后焦点交给新场景的焦点窗格（与完整交接发布后一致）。
+  useLayoutEffect(() => {
+    const wanted = presentFocus.current;
+    if (!wanted || wanted.spaceId !== space?.id || wanted.tabId !== tab?.id) return;
+    presentFocus.current = undefined;
+    const panel = tab ? visiblePanel(space.id, tab.id) : null;
+    if (panel) focusScene(panel, wanted.focus);
+  });
   const overBudget = switching && resources?.fits === false;
   useLayoutEffect(() => {
     if (!scene || !request || !scene.isCurrent(request)) return;
@@ -1259,6 +1361,7 @@ function CoreWorkspace({
                       .length
                   }
                   measuring={!!scene}
+                  costed={!present}
                   preparing={!!prepare}
                   locked={
                     visible &&
@@ -1333,7 +1436,9 @@ function CoreWorkspace({
                           }
                           visible={visible && !prepare && pageVisible && !coreLink.lost}
                           retainCanvas={retainCanvas && (!background || warm)}
-                          discardHidden={visible ? undefined : () => forget(space.id, tab.id)}
+                          discardHidden={
+                            visible || present ? undefined : () => forget(space.id, tab.id)
+                          }
                           onFocus={() => {
                             if (windowRole !== "active") return;
                             cancelPaneNavigation(node.id);
@@ -1385,6 +1490,7 @@ function WorkspaceTabPanel({
   layoutVersion,
   expected,
   measuring,
+  costed,
   locked,
   visible,
   warming,
@@ -1406,6 +1512,8 @@ function WorkspaceTabPanel({
   layoutVersion: number | undefined;
   expected: number;
   measuring: boolean;
+  /** 隐藏时按画布像素记开销、到时回收（有界保留）；本地呈现常挂时不记。 */
+  costed: boolean;
   locked: boolean;
   visible: boolean;
   /** 后台还在分批预热其余标签；只写在可见标签上，供验收量启动预热时间。 */
@@ -1438,7 +1546,7 @@ function WorkspaceTabPanel({
   }, [preparing]);
   useEffect(() => {
     const element = host.current;
-    if (!element || (visible && !measuring)) return;
+    if (!element || !costed || (visible && !measuring)) return;
     // 隐藏期间画布还会挂上（预热的标签）或改尺寸：按实际画布像素记开销，供后台预算使用。
     // 释放了像素的画布（宽高为 0）量不出真实开销，这时沿用上次的记录。
     const measure = () => {
@@ -1469,7 +1577,7 @@ function WorkspaceTabPanel({
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [visible, preparing, measuring, duration]);
+  }, [visible, preparing, measuring, costed, duration]);
   return (
     <div
       ref={host}

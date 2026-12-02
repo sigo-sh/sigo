@@ -63,9 +63,6 @@ export async function prepareScene(
       if (!context) return false;
       return live.every((viewport) => {
         const canvas = viewport.querySelector("canvas");
-        // 单画布上的窗格（SIGO-286）：视口里只有透明占位，像素在主区那块画布上，随 layout 同帧上屏；
-        // 渲染器的绘制回执已经收齐，不再读占位的像素。
-        if (canvas?.hasAttribute("data-surface-pane")) return true;
         if (!canvas?.width || !canvas.height) return false;
         context.clearRect(0, 0, 1, 1);
         context.drawImage(canvas, canvas.width >> 1, canvas.height >> 1, 1, 1, 0, 0, 1, 1);

@@ -5,7 +5,12 @@ import { use, useRef, useState } from "react";
 
 import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
-import { computerSpaces, machineStatusText, spaceOrder } from "./computer-spaces.ts";
+import {
+  computerSpaces,
+  machineStatusText,
+  spaceOrder,
+  type ComputerSpace,
+} from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
 import { creationIdFor, spaceCreationFailure, useCreateSpace } from "./create-space.ts";
 import { useFocusReturn } from "./focus-return.ts";
@@ -17,6 +22,7 @@ import { SceneHintsContext } from "./scene-hints.ts";
 import { useSpaceOrdering } from "./space-order.ts";
 import { spaceTargetCore } from "./space-target.ts";
 import { opensHere, useOpenScene } from "./use-open-scene.ts";
+import { useSpaceChosen } from "./use-workbench-selection.ts";
 import { useComputerClient } from "./workbench-context.ts";
 import { spaceLink } from "./workbench-links.ts";
 import { WorktreeDialog } from "./worktree-entry.tsx";
@@ -54,9 +60,7 @@ export function ComputerSpaces({
   const { environmentId, directory, status } = computer;
   const cores = directory?.cores ?? [];
   const client = useComputerClient(environmentId);
-  const hints = use(SceneHintsContext);
   const openWorkspace = useOpenScene();
-  const pending = usePendingChoice();
   const layouts = useQueries({
     queries: cores.map((core) =>
       layoutQuery(client, core.coreId, coreLayoutReadable(status, core)),
@@ -304,97 +308,22 @@ export function ComputerSpaces({
       {loaded && spaces.length === 0 && emptyMachines.length === 0 && (
         <p className="m-0 px-2 text-body-sm text-fg-subtle">还没有 Space</p>
       )}
-      {spaces.map((space) => {
-        const current = space === shown;
-        const selected = spaceRowSelected(
-          pending,
-          { environmentId, coreId: space.coreId, spaceId: space.spaceId },
-          current,
-        );
-        const branch = space.repository?.branch;
-        return (
-          <Link
-            key={`${space.coreId}/${space.spaceId}`}
-            {...spaceLink(environmentId, space.coreId, space.spaceId)}
-            role="button"
-            aria-pressed={current}
-            data-selected={selected || undefined}
-            data-slot="space-row"
-            data-environment-id={environmentId}
-            data-core-id={space.coreId}
-            data-space-id={space.spaceId}
-            {...hints?.entry({
+      {spaces.map((space) => (
+        <SpaceRow
+          key={`${space.coreId}/${space.spaceId}`}
+          environmentId={environmentId}
+          space={space}
+          current={space === shown}
+          onOpen={() =>
+            openWorkspace({
               kind: "workspace",
               environmentId,
               coreId: space.coreId,
               spaceId: space.spaceId,
-            })}
-            data-nested={space.nested ? "true" : undefined}
-            onKeyDown={(event) => {
-              if (event.key === " " && !event.repeat) {
-                event.preventDefault();
-                event.currentTarget.click();
-              }
-            }}
-            onClick={(event) => {
-              if (!opensHere(event)) return;
-              event.preventDefault();
-              openWorkspace({
-                kind: "workspace",
-                environmentId,
-                coreId: space.coreId,
-                spaceId: space.spaceId,
-              });
-            }}
-            className={`flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent text-left no-underline hover:bg-fill-hover data-selected:bg-fill-selected ${
-              space.nested ? "pr-2 pl-8.5 text-body-sm text-fg-muted!" : "px-2 text-body text-fg!"
-            }`}
-          >
-            {space.nested ? (
-              <GitBranch aria-hidden="true" className="size-3 flex-none text-fg-subtle" />
-            ) : (
-              <SpaceTile name={space.name} />
-            )}
-            <span className="flex min-w-0 flex-1 items-baseline gap-2">
-              <span className={space.nested ? "truncate" : "truncate font-medium"}>
-                {space.name}
-              </span>
-              {space.nested && <span className="sr-only">关联工作树</span>}
-              {space.machine && (
-                <span
-                  data-slot="space-machine"
-                  title={`hc machine ${space.machine.name}`}
-                  className="flex-none text-caption text-fg-subtle"
-                >
-                  {space.machine.name}
-                </span>
-              )}
-              {space.core && (
-                <span data-slot="space-core" className="flex-none text-caption text-fg-subtle">
-                  {space.core}
-                </span>
-              )}
-              {branch && (
-                <span
-                  data-slot="space-branch"
-                  className="min-w-0 truncate text-caption text-fg-subtle"
-                >
-                  {branch}
-                </span>
-              )}
-            </span>
-            {space.repository?.behind && (
-              <span
-                data-slot="space-behind"
-                title="落后远端"
-                className="flex-none font-mono text-caption text-status-attention"
-              >
-                ↓{space.repository.behind}
-              </span>
-            )}
-          </Link>
-        );
-      })}
+            })
+          }
+        />
+      ))}
       {worktreeOpen && entrySpace && (
         <WorktreeDialog
           computer={name}
@@ -408,5 +337,98 @@ export function ComputerSpaces({
         />
       )}
     </section>
+  );
+}
+
+/**
+ * 侧栏的一行 Space。选中只订阅自己（SIGO-290）：本地呈现就地切换时由窗口的选中态 store 决定，否则按地址里
+ * 已显示的 Space；完整交接准备期间底色跟随准备中的选择（ADR-0025 修订）。
+ */
+function SpaceRow({
+  environmentId,
+  space,
+  current: routed,
+  onOpen,
+}: {
+  environmentId: string;
+  space: ComputerSpace;
+  current: boolean;
+  onOpen: () => void;
+}) {
+  const hints = use(SceneHintsContext);
+  const key = { environmentId, coreId: space.coreId, spaceId: space.spaceId };
+  const current = useSpaceChosen(key, routed);
+  const selected = spaceRowSelected(usePendingChoice(), key, current);
+  const branch = space.repository?.branch;
+  return (
+    <Link
+      {...spaceLink(environmentId, space.coreId, space.spaceId)}
+      role="button"
+      aria-pressed={current}
+      data-selected={selected || undefined}
+      data-slot="space-row"
+      data-environment-id={environmentId}
+      data-core-id={space.coreId}
+      data-space-id={space.spaceId}
+      {...hints?.entry({
+        kind: "workspace",
+        environmentId,
+        coreId: space.coreId,
+        spaceId: space.spaceId,
+      })}
+      data-nested={space.nested ? "true" : undefined}
+      onKeyDown={(event) => {
+        if (event.key === " " && !event.repeat) {
+          event.preventDefault();
+          event.currentTarget.click();
+        }
+      }}
+      onClick={(event) => {
+        if (!opensHere(event)) return;
+        event.preventDefault();
+        onOpen();
+      }}
+      className={`flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent text-left no-underline hover:bg-fill-hover data-selected:bg-fill-selected ${
+        space.nested ? "pr-2 pl-8.5 text-body-sm text-fg-muted!" : "px-2 text-body text-fg!"
+      }`}
+    >
+      {space.nested ? (
+        <GitBranch aria-hidden="true" className="size-3 flex-none text-fg-subtle" />
+      ) : (
+        <SpaceTile name={space.name} />
+      )}
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className={space.nested ? "truncate" : "truncate font-medium"}>{space.name}</span>
+        {space.nested && <span className="sr-only">关联工作树</span>}
+        {space.machine && (
+          <span
+            data-slot="space-machine"
+            title={`hc machine ${space.machine.name}`}
+            className="flex-none text-caption text-fg-subtle"
+          >
+            {space.machine.name}
+          </span>
+        )}
+        {space.core && (
+          <span data-slot="space-core" className="flex-none text-caption text-fg-subtle">
+            {space.core}
+          </span>
+        )}
+        {branch && (
+          <span data-slot="space-branch" className="min-w-0 truncate text-caption text-fg-subtle">
+            {branch}
+          </span>
+        )}
+      </span>
+      {space.repository?.behind && (
+        <span
+          data-slot="space-behind"
+          title="落后远端"
+          className="flex-none font-mono text-caption text-status-attention"
+        >
+          ↓{space.repository.behind}
+        </span>
+      )}
+    </Link>
   );
 }

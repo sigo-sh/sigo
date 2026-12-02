@@ -171,6 +171,17 @@ final class Sink: NSObject, SCStreamOutput, SCStreamDelegate {
       return
     }
     emit(["type": "preflight", "screenCapture": allowed, "requestedPermission": false])
+    // 列出某个进程在屏上的窗口（浏览器窗口没有 Electron 那样的原生窗口号接口，按标题找）。
+    if allowed, args.count == 2, args[0] == "--windows", let pid = Int32(args[1]), pid > 0 {
+      _ = NSApplication.shared
+      let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+      for window in content.windows where window.owningApplication?.processID == pid {
+        emit(["type": "window", "windowID": window.windowID, "title": window.title ?? "",
+          "x": window.frame.minX, "y": window.frame.minY,
+          "width": window.frame.width, "height": window.frame.height])
+      }
+      return
+    }
     guard allowed, args.count == 4, args[0] == "--capture", let pid = Int32(args[1]), pid > 0,
       let id = UInt32(args[2]), id > 0 else { exit(2) }
     // 命令行进程显式建立 AppKit 的 WindowServer 连接。

@@ -3,10 +3,10 @@
 // 渲染提交线程可配置：本页 localStorage `sigo:render-thread` 为 `main` 时渲染模块在主线程画、提交，其余（默认）在
 // 渲染 Worker 里。
 import { createTerminalRendererHost, type RendererThread } from "@sigo/terminal-renderer/client";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { CanvasStage } from "./canvas-stage.ts";
-import { localPresentationRoute } from "./local-vt/local-channel.ts";
+import { localPresentationEnabled } from "./local-vt/local-presentation-switch.ts";
 
 /** 渲染提交线程的开关（验收与体验测量用）。 */
 export const RENDER_THREAD_SWITCH = "sigo:render-thread";
@@ -62,19 +62,12 @@ export async function canvasStageFor(element: Element): Promise<CanvasStage | un
   return stage;
 }
 
-/** 本页的本机终端走不走本地呈现（与窗格连接的判定同一个来源）。 */
+/**
+ * 本页的本机终端走不走本地呈现（与窗格连接的判定同一个来源）。判定是同步的：首次渲染就按本地呈现挂上全部标签，
+ * 不先按旧路径挂一轮再换。开关只在页面加载时读一次。
+ */
 export function useLocalPresentation(via: "local" | "relay"): boolean {
-  const [enabled, setEnabled] = useState(false);
-  useEffect(() => {
-    if (via !== "local") return;
-    let live = true;
-    void localPresentationRoute().then((on) => {
-      if (live) setEnabled(on);
-    });
-    return () => {
-      live = false;
-    };
-  }, [via]);
+  const [enabled] = useState(localPresentationEnabled);
   return via === "local" && enabled;
 }
 

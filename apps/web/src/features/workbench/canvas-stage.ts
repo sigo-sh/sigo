@@ -66,7 +66,8 @@ interface StagePane extends StagePaneBinding {
   readonly shifts: MutationObserver;
 }
 
-interface TabState extends StageTab {
+interface TabState extends Omit<StageTab, "presented"> {
+  presented: boolean;
   readonly drafts: Map<string, SplitDraft>;
   geometry: TabGeometry | undefined;
   gap: number;
@@ -140,6 +141,24 @@ export class CanvasStage {
     )
       return;
     this.#tabs.set(key, { ...tab, drafts, gap, geometry: undefined });
+    this.relayout();
+  }
+
+  /**
+   * 就地切场景（SIGO-290）：在点击的处理函数里同步把 `key` 这个标签换到前台——标签树的显隐与画布布局在同一个
+   * 任务里改，随后 React 按选中态重渲染时得到同样的结果（setTab 比较后不再重排）。`undefined` 时全部藏起
+   * （切到没有标签的 Space）。
+   */
+  present(key: string | undefined): void {
+    for (const [tabKey, tab] of this.#tabs) {
+      const shown = tabKey === key;
+      tab.presented = shown;
+      const element = tab.element;
+      element.hidden = !shown;
+      element.inert = !shown;
+      if (shown) element.removeAttribute("aria-hidden");
+      else element.setAttribute("aria-hidden", "true");
+    }
     this.relayout();
   }
 

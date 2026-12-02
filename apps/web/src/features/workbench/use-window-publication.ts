@@ -16,6 +16,8 @@ export function useWindowPublication(
   participant: boolean,
   speculative?: WindowSceneTarget,
   quiet = true,
+  /** 本地呈现（ADR-0028，SIGO-290）：本机终端画面已在本地，目标结构出来就发布，不等绘制回执与接管确认。 */
+  immediate = false,
 ) {
   const key = speculative && JSON.stringify(speculative);
   const [settled, setSettled] = useState<string>();
@@ -116,6 +118,22 @@ export function useWindowPublication(
             )
           : slot.querySelector<HTMLElement>(".workbench-panes");
         if (!panel) continue;
+        if (immediate) {
+          let accepted = false;
+          flushSync(() => {
+            accepted = scene.publish(ticket, publication, panel.dataset.sceneTab);
+          });
+          if (!accepted || signal.aborted) return;
+          sceneTiming(panel, "published");
+          sceneTiming(panel, "live");
+          const displayed = scene.snapshot().displayed;
+          if (displayed) await ticket.intent.navigate(displayed);
+          if (signal.aborted) return;
+          sceneTiming(panel, "interactive");
+          scene.finish();
+          await focusPublished(panel);
+          return;
+        }
         const expected = pane ? Number(panel.dataset.sceneExpected ?? 0) : 1;
         const ready = await prepareScene(
           panel,
@@ -170,6 +188,6 @@ export function useWindowPublication(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [root, scene, request, participant]);
+  }, [root, scene, request, participant, immediate]);
   return !!key && settled === key;
 }

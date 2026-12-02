@@ -268,10 +268,10 @@ for (const thread of ["worker", "main"] as const) {
       const stage = page.locator(".workspace-stage");
       await expect(stage).toHaveAttribute("data-canvas-stage", thread);
       await expect(page.locator('[data-slot="pane-card"]:visible')).toHaveCount(3);
-      // 三个窗格都接上了本地 VT，渲染器读到探针的首屏。
+      // 三个可见窗格与后台标签的窗格都接上了本地 VT（本机终端常挂，SIGO-290），渲染器读到探针的首屏。
       await expect
         .poll(async () => (await screenTexts(page)).filter((text) => text?.includes("KEYS[]")))
-        .toHaveLength(3);
+        .toHaveLength(4);
 
       // 一块画布：主区里除了它只有窗格的透明占位，没有每窗格一块的画布。
       expect(await stage.locator("canvas[data-terminal-surface]").count()).toBe(1);
@@ -359,7 +359,12 @@ for (const thread of ["worker", "main"] as const) {
           // 拆分让被拆的窗格换了父节点、重挂渲染器：等三个色标都回到画布上再收帧。
           await expect
             .poll(async () =>
-              (await markersOnScreen(page, PANES.map(({ color }) => color))).every(Boolean),
+              (
+                await markersOnScreen(
+                  page,
+                  PANES.map(({ color }) => color),
+                )
+              ).every(Boolean),
             )
             .toBe(true);
         }),

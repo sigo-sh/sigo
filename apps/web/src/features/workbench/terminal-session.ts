@@ -332,7 +332,6 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       releaseRenderer = await observeLocalVt(element, renderer, {
         stage,
         viewer,
-        reportDraws,
         signal,
         reference,
         viewport: () => ports.viewport(),

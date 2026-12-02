@@ -24,7 +24,6 @@ import type { Dispatch, SetStateAction } from "react";
 import { currentTerminalLook } from "../../settings/terminal-appearance.ts";
 import type { CanvasStage } from "../canvas-stage.ts";
 import { exposeTerminalScreenHooks } from "../host-terminal.ts";
-import { registerScenePane } from "../scene-panes.ts";
 import { isForwardedHostKey, terminalKeyPolicy } from "../shortcuts.ts";
 import { terminalClipboardWrite } from "../terminal-clipboard.ts";
 import {
@@ -49,8 +48,6 @@ export interface LocalVtPorts {
   /** 主区的单画布舞台（SIGO-286）：窗格位置与行列由它的布局引擎给。单个终端页没有。 */
   readonly stage?: CanvasStage | undefined;
   readonly viewer: ViewerConnection;
-  /** 工作台场景交接要等这个窗格的绘制回执（ADR-0025 的发布闸门，SIGO-290 删除前仍在）。 */
-  readonly reportDraws: boolean;
   readonly signal: AbortSignal;
   readonly reference: TerminalReference;
   readonly viewport: () => HTMLDivElement | null;
@@ -126,22 +123,6 @@ export async function observeLocalVt(
   /** 前台可见或正在场景槽里准备：都要收画面、画画面。 */
   const drawing = () => viewer.visible || !!viewer.preparing;
   const mount: LocalMount = channel.mount(ports.reference, drawing(), onEvent);
-  // 场景交接（过渡期仍在，ADR-0025）：视图画过当前 SAB 才算 live；网格不符时场景经 sizeForScene 让本窗格接管改尺寸，
-  // 接管确认由 localVt.confirmed() 回答（代替 Host 的接管回执）。
-  const viewport = ports.viewport();
-  const scenePane =
-    ports.reportDraws && viewport
-      ? registerScenePane(viewport, viewer, renderer, () => viewer.terminal?.imageVersion)
-      : undefined;
-  if (scenePane) viewer.sceneFeed = scenePane;
-
-  /** 视图按当前 SAB 刷新过一次（输入层、图片层就位）就算 live；可见性切换会把它清掉，下一帧补回。 */
-  function updateLive() {
-    const view = viewer.terminal;
-    if (!scenePane || scenePane.live || !view || !drawing()) return;
-    view.refresh("snapshot");
-    if (view.imageVersion !== undefined) scenePane.live = true;
-  }
 
   function onEvent(event: LocalMountEvent) {
     if (signal.aborted) return;
@@ -157,7 +138,6 @@ export async function observeLocalVt(
         ports.setGrid(grid);
         viewer.terminal?.resize(event.cols, event.rows);
         mountWhenReady();
-        updateLive();
         return;
       case "control": {
         owner = event.owner;
@@ -218,7 +198,6 @@ export async function observeLocalVt(
   function follow() {
     if (signal.aborted) return;
     if (model?.sync()) viewer.terminal?.refresh();
-    updateLive();
     frame = requestAnimationFrame(follow);
   }
 
@@ -239,7 +218,6 @@ export async function observeLocalVt(
     follow();
     // 窗格挂上（打开终端、切到这个标签）就是获得注意。
     claim(true);
-    updateLive();
   }
 
   function ownsInput() {
@@ -266,15 +244,16 @@ export async function observeLocalVt(
 
   /**
    * 按本端尺寸接管（ADR-0016）：窗格可见、页面有注意力、画面已出来；不等回执。
-   * `scene` 是用户选中的场景目标在准备槽里要求按尺寸接管：此时窗格还没显示，不看可见性。
    */
-  function claim(force = false, scene = false) {
+  function claim(force = false) {
     const container = ports.viewport();
     const view = viewer.terminal;
     if (
       !container ||
       !view ||
-      (!scene && (!viewer.visible || ports.host()?.closest("[hidden]") || !hasAttention())) ||
+      !viewer.visible ||
+      ports.host()?.closest("[hidden]") ||
+      !hasAttention() ||
       takingId !== undefined
     )
       return;
@@ -407,7 +386,6 @@ export async function observeLocalVt(
   // 尺寸跟窗格：持有输入权时窗格变了就改 PTY 尺寸；获得注意（窗口回到前台、窗格变可见）时接管。
   const resizeObserver = new ResizeObserver(() => {
     claim();
-    updateLive();
   });
   const container = ports.viewport();
   if (container) resizeObserver.observe(container);
@@ -423,8 +401,6 @@ export async function observeLocalVt(
       mount.setVisible(drawing());
       if (visible) claim(true);
     },
-    confirmed: () =>
-      ownsInput() && grid?.cols === viewer.terminal?.cols && grid?.rows === viewer.terminal?.rows,
     async oldestLines(count) {
       if (!model) return undefined;
       model.catchUp();
@@ -436,10 +412,6 @@ export async function observeLocalVt(
       const page = await mount.history(0, Math.min(count, scrollback));
       return { lines: historyText(page), scrollback: page.scrollback, rows: screen.length };
     },
-  };
-  viewer.sizeForScene = (request) => {
-    if (request.aborted || signal.aborted) return;
-    claim(true, true);
   };
   signal.addEventListener(
     "abort",

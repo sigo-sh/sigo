@@ -3,6 +3,7 @@ import { createContext, use } from "react";
 
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { spaceLink, workbenchLink } from "./workbench-links.ts";
+import { WorkbenchSelection } from "./workbench-selection.ts";
 import { workspacePosition } from "./workspace-position.ts";
 
 export interface WindowWorkspaceTarget {
@@ -96,6 +97,8 @@ export class WindowSceneHandoff {
   #accepted: ((opened: boolean) => void) | undefined;
   #listeners = new Set<() => void>();
   #state: WindowSceneState = { phase: "idle", slot: 0 };
+  /** 本机本地呈现的选中态与就地呈现入口（SIGO-290）。 */
+  readonly selection = new WorkbenchSelection();
 
   snapshot = () => this.#state;
   subscribe = (listener: () => void) => {
@@ -192,6 +195,7 @@ export class WindowSceneHandoff {
         tabId: position.tabId,
       });
     const retry = this.#state.phase === "failed" && this.#state.request?.intent === intent;
+    if (!retry && this.#presentInPlace(intent)) return Promise.resolve(true);
     this.#accepted?.(false);
     this.#controller?.abort();
     this.#controller = new AbortController();
@@ -230,6 +234,44 @@ export class WindowSceneHandoff {
     return accepted;
   }
 
+  /**
+   * 就地呈现（ADR-0028，SIGO-290）：目标能同步解析、当前工作台能直接切过去时，在这一个调用栈里切好画面与选中态，
+   * 取消还在准备的上一次选择，地址更新跟在后面。没有准备、发布与回执。做不到时返回 false，走完整交接。
+   */
+  #presentInPlace(intent: WindowSceneIntent): boolean {
+    if (!this.selection.presenting) return false;
+    const probe = new AbortController();
+    let resolved: Promise<WindowSceneTarget> | WindowSceneTarget;
+    try {
+      resolved = intent.resolve(probe.signal, false);
+    } catch {
+      return false;
+    }
+    if (resolved instanceof Promise) {
+      // 要等网络的目标走完整交接（会重新解析）；这次探测的结果丢弃。
+      probe.abort();
+      resolved.catch(() => undefined);
+      return false;
+    }
+    if (resolved.kind !== "workspace") return false;
+    const shown = this.selection.present(resolved, intent.focus);
+    if (!shown) return false;
+    this.#interrupted = undefined;
+    this.#retryAfterRecovery = undefined;
+    this.#accepted?.(false);
+    this.#accepted = undefined;
+    this.#controller?.abort();
+    this.#controller = undefined;
+    this.#set({
+      phase: "idle",
+      slot: this.#state.slot,
+      displayed: shown,
+      ...(this.#state.recent && { recent: this.#state.recent }),
+    });
+    this.selection.track(intent.navigate(shown));
+    return true;
+  }
+
   blocksInput() {
     return (
       this.#state.phase === "opening" ||
@@ -263,6 +305,8 @@ export class WindowSceneHandoff {
     if (request.signal.aborted || !request.target || this.#state.request !== request) return false;
     this.#accepted?.(true);
     this.#accepted = undefined;
+    // 完整交接发布的画面按地址显示，之前就地呈现的选择作废。
+    this.selection.clear();
     this.#set({
       phase: "published",
       request,
