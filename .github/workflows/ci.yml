@@ -45,6 +45,18 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # build:test 会构建终端 Host 与渲染器，缺 Zig / cargo / wasm-bindgen 时整条 e2e 直接起不来。
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/sigo/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('packages/terminal-renderer/Cargo.lock') }}
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build:test
       - run: pnpm exec playwright test --config tooling/tests/playwright.config.ts --project=web
@@ -128,6 +140,8 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
+      # Gallery 直接从源码打包组件库，@sigo/design-tokens 需要先产出 dist。
+      - run: pnpm --filter @sigo/design-tokens build
       - name: 核对 Playwright 镜像版本与依赖一致
         run: |
           version=$(node -p "require('@playwright/test/package.json').version")
