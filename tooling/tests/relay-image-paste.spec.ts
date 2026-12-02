@@ -22,6 +22,7 @@ import {
   layoutRpc,
   startCore,
 } from "./core-fixture.ts";
+import { environmentRequest } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 
 test.skip(!process.env.SIGO_TEST_HC, "需要受信浏览器和隔离真实 core");
@@ -67,32 +68,44 @@ type Pause = "first-ack" | "finish" | "final-ack" | "none";
 type Hold = { release(): void; cut(): Promise<void> };
 
 /** 中继边界只观察二进制帧。凭首块长度区分本次上传和测试环境里其余小请求。 */
-async function inspectWire(page: Page, pause: Pause, keepUploadOnBlur: boolean) {
-  let held: Hold | undefined;
+async function inspectWire(page: Page, pauses: readonly Pause[], keepUploadOnBlur: boolean) {
+  const holds = new Map<number, Hold>();
   let commands = 0;
   let uploads = 0;
   const sizes: number[] = [];
   let containsPlaintext = false;
   await page.routeWebSocket(/\/v1\/environments\/[^/]+\/browser$/u, (browser) => {
     const relay = browser.connectToServer();
-    let upload = false;
-    let waiting = false;
+    let upload = 0;
+    let uploadCommands = 0;
+    let buffered: (string | Buffer)[] | undefined;
+    let closeAfterRelease: (() => Promise<void>) | undefined;
+    relay.onClose((code, reason) => {
+      function forwardClose() {
+        return browser.close({ ...(code !== undefined && { code }), ...(reason && { reason }) });
+      }
+      if (buffered) closeAfterRelease = forwardClose;
+      else return forwardClose();
+    });
     const cut = async () => {
       await relay.close({ code: 1011, reason: "test disconnect" });
       await browser.close({ code: 1011, reason: "test disconnect" });
     };
     browser.onMessage((message) => {
       if (!upload && typeof message !== "string" && message.length > 32_768) {
-        upload = true;
-        uploads++;
-        // 协助区分服务端租约取消和浏览器失焦取消，保留当前上传的中继侧连接。
+        upload = ++uploads;
+        // 保留中继侧连接，以便区分服务端租约取消和浏览器失焦取消。
         if (keepUploadOnBlur) browser.onClose(() => undefined);
       }
       if (!upload) return relay.send(message);
+      const pause = pauses[upload - 1];
       commands++;
-      waiting =
-        (pause === "first-ack" && commands === 1) ||
-        (pause === "final-ack" && commands === commandCount);
+      uploadCommands++;
+      if (
+        (pause === "first-ack" && uploadCommands === 1) ||
+        (pause === "final-ack" && uploadCommands === commandCount)
+      )
+        buffered = [];
       if (typeof message === "string") containsPlaintext = true;
       else {
         sizes.push(message.length);
@@ -103,24 +116,60 @@ async function inspectWire(page: Page, pause: Pause, keepUploadOnBlur: boolean) 
           '"kind":"finish"',
         ].some((text) => message.includes(text));
       }
-      if (pause === "finish" && commands === commandCount) {
-        held = { release: () => relay.send(message), cut };
+      if (pause === "finish" && uploadCommands === commandCount) {
+        holds.set(upload, { release: () => relay.send(message), cut });
       } else relay.send(message);
     });
     relay.onMessage((message) => {
-      if (upload && waiting) {
-        waiting = false;
-        held = { release: () => browser.send(message), cut };
-      } else if (!(upload && pause === "final-ack" && held && commands === commandCount)) {
-        browser.send(message);
-      }
+      if (!buffered) return browser.send(message);
+      // 心跳和结束帧都只有 1 字节类型及 16 字节 GCM 标记。
+      // 心跳先到也不算就绪，暂停期间的所有帧都按原顺序释放。
+      buffered.push(message);
+      if (holds.has(upload) || typeof message === "string" || message.length <= 17) return;
+      const pending = buffered;
+      holds.set(upload, {
+        release() {
+          buffered = undefined;
+          for (const frame of pending) browser.send(frame);
+          void closeAfterRelease?.();
+        },
+        cut,
+      });
     });
   });
   return {
-    held: () => held,
+    held: (upload = 1) => holds.get(upload),
     commands: () => commands,
     measurements: () => ({ sizes, containsPlaintext, uploads, commands }),
   };
+}
+
+async function waitForPaste(probe: Awaited<ReturnType<typeof startCore>>["probe"], before: string) {
+  await expect.poll(async () => (await probe()).keys.length).toBeGreaterThan(before.length);
+  const written = await probe();
+  expect(readFileSync(pastedPath(before, written.keys))).toEqual(image);
+  return written.keys;
+}
+
+async function waitForScreenRecovery(page: Page, linked: LinkedEnvironment) {
+  const lostBar = page.locator('[data-slot="pane-lost-bar"]');
+  try {
+    await linked.site.service.restart(async () => {
+      await expect(lostBar).toBeVisible({ timeout: 20_000 });
+      await page.context().setOffline(true);
+    });
+    // 设备恢复网络时，环境的出站隧道也已经可以握手。
+    await expect(async () => {
+      const reply = await environmentRequest(linked.target, "/api/challenge", {
+        purpose: "connect",
+      });
+      expect(reply.status).toBe(200);
+    }).toPass({ timeout: 20_000 });
+  } finally {
+    await page.context().setOffline(false);
+  }
+  await expect(lostBar).toHaveCount(0, { timeout: 30_000 });
+  return focusInput(page);
 }
 
 for (const scenario of [
@@ -132,11 +181,13 @@ for (const scenario of [
   "断线",
   "坏格式",
   "明确未写入",
+  "完成命令在途时键入",
+  "新粘贴取代旧结果",
   "回执丢失",
 ] as const) {
   test(`受信浏览器经中继粘贴图片：${scenario}`, async ({ page, browser }) => {
-    test.setTimeout(45_000);
-    const root = mkdtempSync("/tmp/sigo-relay-image-");
+    test.setTimeout(scenario === "回执丢失" ? 80_000 : 45_000);
+    const root = mkdtempSync("/tmp/sigo-268-review-image-");
     const coreRoot = join(root, "core 终端");
     const filesDir = join(coreRoot, "herdr-core", "core 终端", "files", "t7");
     const files = () => (existsSync(filesDir) ? readdirSync(filesDir) : []);
@@ -158,14 +209,18 @@ for (const scenario of [
       linked = environment;
       const screen = await captureScreen(page);
       const pause =
-        scenario === "回执丢失"
+        scenario === "回执丢失" || scenario === "新粘贴取代旧结果"
           ? "final-ack"
-          : scenario === "明确未写入"
+          : scenario === "明确未写入" || scenario === "完成命令在途时键入"
             ? "finish"
             : scenario === "坏格式"
               ? "none"
               : "first-ack";
-      const wire = await inspectWire(page, pause, scenario === "第二设备");
+      const wire = await inspectWire(
+        page,
+        scenario === "新粘贴取代旧结果" ? [pause, "first-ack"] : [pause],
+        scenario === "第二设备",
+      );
       if (scenario === "坏格式")
         await page.addInitScript({
           path: createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
@@ -194,7 +249,7 @@ for (const scenario of [
         payload.writeUInt8(payload.readUInt8(last) ^ 1, last);
       }
       await pasteImage(input, payload);
-      if (pause !== "none") await expect.poll(wire.held).toBeTruthy();
+      if (pause !== "none") await expect.poll(() => wire.held()).toBeTruthy();
       const hold = wire.held();
       if (pause === "first-ack") {
         const parts = files();
@@ -207,24 +262,37 @@ for (const scenario of [
       let landedBytes: number | undefined;
       if (scenario === "成功" || scenario === "回执丢失") {
         if (scenario === "成功") hold?.release();
-        await expect
-          .poll(async () => (await started.probe()).keys.length)
-          .toBeGreaterThan(before.keys.length);
-        const written = await core.probe();
-        const path = pastedPath(before.keys, written.keys);
-        expect(readFileSync(path)).toEqual(image);
+        expectedKeys = await waitForPaste(started.probe, before.keys);
         landedBytes = image.length;
-        expectedKeys = written.keys;
         if (scenario === "回执丢失") {
           await hold?.cut();
           await expect(page.getByText("无法确认图片路径是否送达。请先检查终端。")).toBeVisible();
-          await page.goto(linked.remoteHref);
-          await page.getByRole("link", { name: terminal, exact: true }).click();
-          const reconnected = await focusInput(page);
+          const terminalUrl = page.url();
+          const reconnected = await waitForScreenRecovery(page, linked);
+          expect(page.url()).toBe(terminalUrl);
+          expect(await core.probe()).toMatchObject({ keys: expectedKeys, pid: before.pid });
           await reconnected.input.press("y");
         } else await input.press("y");
         expectedKeys += "79";
         await expect.poll(started.probe).toMatchObject({ grid: before.grid, keys: expectedKeys });
+      } else if (scenario === "新粘贴取代旧结果") {
+        const unknown = page.getByText("无法确认图片路径是否送达。请先检查终端。");
+        const firstKeys = await waitForPaste(started.probe, before.keys);
+        await expect(unknown).toHaveCount(0);
+        await pasteImage(input, image);
+        await expect.poll(() => wire.held(2)).toBeTruthy();
+        // 旧操作被取代后已结算，新操作还停在首块回执。
+        await expect(unknown).toHaveCount(0);
+        wire.held(2)?.release();
+        expectedKeys = await waitForPaste(started.probe, firstKeys);
+        await expect(unknown).toHaveCount(0);
+        landedBytes = image.length;
+      } else if (scenario === "完成命令在途时键入") {
+        // 完成命令已离开浏览器，仍未到 Companion。继续键入必须回收暂存。
+        expect(files()).toEqual([expect.stringMatching(/^\.hc-put-/u)]);
+        await input.press("x");
+        expectedKeys += "78";
+        await expect(page.getByText("无法确认图片路径是否送达。请先检查终端。")).toBeVisible();
       } else if (scenario === "明确未写入") {
         if (!before.pid) throw new Error("缺少真实探针 PID");
         process.kill(before.pid, "SIGUSR1");
@@ -253,7 +321,7 @@ for (const scenario of [
           }),
         ).toEqual([]);
         await error.screenshot({
-          path: join(evidenceDir("SIGO-268"), "relay-image-format-error.png"),
+          path: join(evidenceDir("SIGO-268"), "review-relay-image-format-error.png"),
         });
         await input.evaluate((element) => {
           const clipboardData = new DataTransfer();
@@ -264,7 +332,13 @@ for (const scenario of [
             new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
           );
         });
-        await expect(page.getByText("未能上传图片。单张图片不能超过 8 MiB。")).toBeVisible();
+        const tooLarge = page.getByText("未能上传图片。单张图片不能超过 8 MiB。");
+        await expect(tooLarge).toBeVisible();
+        expect(files()).toEqual([]);
+        await pasteImage(input, image);
+        expectedKeys = await waitForPaste(started.probe, before.keys);
+        await expect(tooLarge).toHaveCount(0);
+        landedBytes = image.length;
       } else if (scenario === "输入") {
         if (!before.pid) throw new Error("缺少真实探针 PID");
         process.kill(before.pid, "SIGUSR2");
@@ -320,13 +394,14 @@ for (const scenario of [
         await expect.poll(started.probe).toMatchObject({ pid: before.pid, keys: expectedKeys });
       const measurements = wire.measurements();
       expect(measurements.containsPlaintext).toBe(false);
-      expect(measurements.uploads).toBe(1);
+      const attempts = scenario === "坏格式" || scenario === "新粘贴取代旧结果" ? 2 : 1;
+      expect(measurements.uploads).toBe(attempts);
       expect(measurements.commands).toBe(
-        pause === "first-ack" && scenario !== "成功" ? 1 : commandCount,
+        pause === "first-ack" && scenario !== "成功" ? 1 : attempts * commandCount,
       );
       expect(Math.max(...measurements.sizes)).toBeLessThan(64 * 1024);
       writeFileSync(
-        join(evidenceDir("SIGO-268"), `relay-image-${scenario}.json`),
+        join(evidenceDir("SIGO-268"), `review-relay-image-${scenario}.json`),
         JSON.stringify(
           {
             before,

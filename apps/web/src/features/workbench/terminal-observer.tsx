@@ -111,7 +111,18 @@ export function TerminalObserver({
   const [attempt, setAttempt] = useState(0);
   // core 实际的行列：来自终端流的 resize 事件，不按本地画布推算。
   const [grid, setGrid] = useState<TerminalGrid>();
-  const [operationError, setOperationError] = useState("");
+  const [operationError, setOperationNotice] = useState<{
+    message: string;
+    source: "image" | "operation";
+  }>();
+  function setOperationError(message: string) {
+    setOperationNotice(message ? { message, source: "operation" } : undefined);
+  }
+  function setImageError(message: string) {
+    setOperationNotice((current) =>
+      message ? { message, source: "image" } : current?.source === "image" ? undefined : current,
+    );
+  }
   // 别的设备刚输入过：标题栏写「<设备名> 刚输入过」，本机持有输入时再挂一条提示。10 秒或本机输入后收起。
   const [notice, setNotice] = useState<TakeoverNotice>();
   // 最近一次没送达的可见输入；被接管的那一刻往往先于控制事件到达，所以单独记。
@@ -154,6 +165,7 @@ export function TerminalObserver({
     active: activeTerminal,
     inputEnabled: keyboard.enabled,
     report: setOperationError,
+    reportImage: setImageError,
   });
   const attachViewport = useEffectEvent<typeof attach>((view, historyRows, ownsGrid) => {
     view.setInputEnabled(keyboard.enabled);
@@ -319,7 +331,7 @@ export function TerminalObserver({
       )}
       {operationError && (
         <Alert dismissLabel="关闭提示" onDismiss={() => setOperationError("")}>
-          <AlertDescription>{operationError}</AlertDescription>
+          <AlertDescription>{operationError.message}</AlertDescription>
         </Alert>
       )}
       <div className="terminal-presentation">

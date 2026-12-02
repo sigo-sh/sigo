@@ -1,5 +1,5 @@
 import type { TerminalPasteBlock, TerminalPasteFailure, TerminalView } from "@sigo/terminal-view";
-import { useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { readTerminalAutoCopy } from "../settings/terminal-keyboard-preferences.ts";
@@ -33,12 +33,20 @@ export function useTerminalClipboard(
     active,
     inputEnabled,
     report,
-  }: { target: string; active: boolean; inputEnabled: boolean; report: (message: string) => void },
+    reportImage,
+  }: {
+    target: string;
+    active: boolean;
+    inputEnabled: boolean;
+    report: (message: string) => void;
+    reportImage: (message: string) => void;
+  },
 ) {
   const desktop = useDesktopBridge();
   const [hasSelection, setHasSelection] = useState(false);
   const [modePending, setModePending] = useState(false);
   const clipboard = userTerminalClipboard(desktop);
+  const latestPaste = useRef<AbortController | undefined>(undefined);
 
   function usable(
     viewer: ViewerConnection | null,
@@ -75,6 +83,7 @@ export function useTerminalClipboard(
   ) {
     viewer.cancelClipboard?.();
     const operation = new AbortController();
+    latestPaste.current = operation;
     const { signal } = operation;
     const cancel = () => operation.abort();
     viewer.cancelClipboard = cancel;
@@ -123,7 +132,7 @@ export function useTerminalClipboard(
       if (viewer.cancelClipboard === cancel) delete viewer.cancelClipboard;
       cancel();
     }
-    let uploading = false;
+    let image = false;
     try {
       const content = await read();
       if (!current()) return;
@@ -132,8 +141,9 @@ export function useTerminalClipboard(
         terminal.paste(content);
         return;
       }
+      image = true;
       if (!canUpload(viewer) || !attachment || !control) {
-        report("未能上传图片。当前终端连接尚未就绪或不支持图片粘贴。");
+        reportImage("未能上传图片。当前终端连接尚未就绪或不支持图片粘贴。");
         return;
       }
       function prepare() {
@@ -155,10 +165,9 @@ export function useTerminalClipboard(
         };
       }
       if (!prepare()) {
-        report("未能粘贴图片。终端状态已变化，请重试。");
+        reportImage("未能粘贴图片。终端状态已变化，请重试。");
         return;
       }
-      uploading = true;
       const result = await uploadTerminalImage(
         viewer.client,
         {
@@ -171,17 +180,16 @@ export function useTerminalClipboard(
         prepare,
         signal,
       );
-      if (result === "unknown") report("无法确认图片路径是否送达。请先检查终端。");
-      if (!signal.aborted && result === "unsent") report("图片已上传，但路径没有写入终端。");
+      if (latestPaste.current !== operation) return;
+      // 完成命令发出后断线可能也会中止当前操作，仍要报告其未知结果。
+      if (result === "written") reportImage("");
+      else if (result === "unknown") reportImage("无法确认图片路径是否送达。请先检查终端。");
+      else if (!signal.aborted) reportImage("图片已上传，但路径没有写入终端。");
     } catch (error) {
-      if (signal.aborted) return;
-      report(
-        error instanceof ImagePasteFailure
-          ? error.message
-          : uploading
-            ? "未能完成图片上传。路径没有写入终端。"
-            : clipboardFailure("paste", !!desktop, "failed"),
-      );
+      if (signal.aborted || latestPaste.current !== operation) return;
+      if (error instanceof ImagePasteFailure) reportImage(error.message);
+      else if (image) reportImage("未能完成图片上传。路径没有写入终端。");
+      else report(clipboardFailure("paste", !!desktop, "failed"));
     } finally {
       release();
     }
