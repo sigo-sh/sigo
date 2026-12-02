@@ -287,10 +287,12 @@ for (const backend of ["auto", "webgl2"] as const)
       }),
     ).toBe(true);
     let painted: ImageData | undefined;
+    let coverOrder: number | undefined;
     await new Promise<void>((resolve) => {
       expect(
         pane.renderer.prepareGrid(COLS, ROWS + 2, snap.slice(0), () => {
           const layer = screen.querySelectorAll("canvas")[1]!;
+          coverOrder = Number(getComputedStyle(layer).zIndex);
           painted = layer.getContext("2d")!.getImageData(0, 0, layer.width, layer.height);
           pane.view.resize(COLS, ROWS + 2);
           resolve();
@@ -302,6 +304,7 @@ for (const backend of ["auto", "webgl2"] as const)
       expect(compareCells(previous, pixels).offenders).toEqual([]);
     });
     expect(stale).toBe(false);
+    expect(coverOrder).toBeLessThan(Number(getComputedStyle(canvasOf(pane)).zIndex));
     expect(pane.view.rows).toBe(ROWS + 2);
     const reference = await mount(host(backend), other);
     reference.view.resize(COLS, ROWS + 2);

@@ -60,15 +60,11 @@ export class GridCover {
     canvas.style.zIndex = "0";
     // WebKit 首次合成新 GPU 画布可以晚于 Worker 和页面动画帧。把已提交位图留在画布后面，
     // 透明区域自然透出同一帧；后续 GPU 帧直接显示，下一次交接复用同一层，隐藏时统一释放。
+    layer.style.zIndex = "-1";
+    if (layer.parentElement) layer.parentElement.style.isolation = "isolate";
+    this.#behind = true;
     this.#removal = requestAnimationFrame(() => {
-      this.#removal = requestAnimationFrame(() => {
-        layer.style.zIndex = "-1";
-        if (layer.parentElement) layer.parentElement.style.isolation = "isolate";
-        this.#behind = true;
-        this.#removal = requestAnimationFrame(() => {
-          this.#removal = requestAnimationFrame(() => this.releaseIfOpaque(canvas));
-        });
-      });
+      this.#removal = requestAnimationFrame(() => this.releaseIfOpaque(canvas));
     });
   }
 
