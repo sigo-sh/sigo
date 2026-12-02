@@ -25,8 +25,16 @@ export type LocalSearch = Extract<FromChannel, { t: "search" }>;
 
 /** 一个挂载收到的事件（已按挂载分发）。 */
 export type LocalMountEvent =
-  | Exclude<FromChannel, { t: "end" | "link" } | Reply>
-  | { t: "end"; reason: string };
+  | Exclude<FromChannel, { t: "end" | "link" | "traffic" } | Reply>
+  | { t: "end"; reason: string }
+  /** 上次报告之后收到的终端输出字节（SIGO-293）。 */
+  | { t: "traffic"; bytes: number };
+
+/**
+ * 某台电脑的传输从哪来（SIGO-293）：没登记的电脑按本页所在壳给本机传输；经中继的远程电脑登记自己的隧道材料
+ * （每次开通道调用一次，证明是一次性的）。
+ */
+export type RecordLinkSource = () => Promise<RecordLinkOffer>;
 
 /** 本地历史或搜索没有结果（挂载已卸、解析 worker 重建、通道断开）。 */
 export class LocalQueryFailed extends Error {
@@ -63,6 +71,8 @@ export interface LocalChannel {
     visible: boolean,
     onEvent: (event: LocalMountEvent) => void,
   ): LocalMount;
+  /** 登记某台远程电脑的传输来源（SIGO-293）；返回注销函数。 */
+  route(environmentId: string, source: RecordLinkSource): () => void;
 }
 
 /** 这个窗格走不走本地呈现路径（见 {@link localPresentationEnabled}）。 */
@@ -102,6 +112,9 @@ async function createLocalChannel(): Promise<LocalChannel> {
     worker.postMessage(message, transfer);
   post({ t: "init", module });
   const listeners = new Map<number, (event: LocalMountEvent) => void>();
+  /** 每个挂载在哪台电脑的传输上（整条传输结束时只通知它上面的挂载）。 */
+  const mountRoutes = new Map<number, string>();
+  const sources = new Map<string, RecordLinkSource>();
   // 验收埋点（只在开发服务器与测试构建里）：本页经数据通道发出的接管，按发出顺序（终端地址与行列）。
   // Host 路径的接管看 /api/terminal/control 请求；本路径的接管在 worker 的 WebSocket 里，页面探针看不到。
   const takes: { address: string; cols: number; rows: number }[] = [];
@@ -132,28 +145,49 @@ async function createLocalChannel(): Promise<LocalChannel> {
       return;
     }
     if (message.t === "link") {
-      void recordLink().then((link) =>
-        post({ t: "link", link }, link.kind === "port" ? [link.port] : []),
-      );
+      const route = message.route;
+      const source = sources.get(route) ?? recordLink;
+      void source()
+        .catch((): RecordLinkOffer => ({ kind: "unavailable" }))
+        .then((link) => post({ t: "link", route, link }, link.kind === "port" ? [link.port] : []));
+      return;
+    }
+    if (message.t === "traffic") {
+      for (const { mountId, bytes } of message.counts)
+        listeners.get(mountId)?.({ t: "traffic", bytes });
       return;
     }
     if (message.t === "end") {
       for (const waiting of pending.values()) waiting.reject(new LocalQueryFailed());
       pending.clear();
-      // 整条通道结束：挂着的窗格都按断开处理（之后新挂载会重开通道）。
-      for (const listener of listeners.values()) listener(message);
-      listeners.clear();
+      // 这台电脑的整条通道结束：它上面挂着的窗格都按断开处理（之后新挂载会重开通道）。
+      for (const [id, route] of mountRoutes) {
+        if (route !== message.route) continue;
+        listeners.get(id)?.(message);
+        listeners.delete(id);
+        mountRoutes.delete(id);
+      }
       return;
     }
     listeners.get(message.mountId)?.(message);
-    if (message.t === "unmounted") listeners.delete(message.mountId);
+    if (message.t === "unmounted") {
+      listeners.delete(message.mountId);
+      mountRoutes.delete(message.mountId);
+    }
   });
   return {
     keys,
     mouse,
+    route(environmentId, source) {
+      sources.set(environmentId, source);
+      return () => {
+        if (sources.get(environmentId) === source) sources.delete(environmentId);
+      };
+    },
     mount(reference, visible, onEvent) {
       const id = nextMount++;
       listeners.set(id, onEvent);
+      mountRoutes.set(id, reference.environmentId);
       post({
         t: "mount",
         mountId: id,
@@ -206,6 +240,7 @@ async function createLocalChannel(): Promise<LocalChannel> {
           return reply;
         },
         dispose() {
+          mountRoutes.delete(id);
           if (!listeners.delete(id)) return;
           post({ t: "unmount", mountId: id });
         },

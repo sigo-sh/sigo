@@ -38,11 +38,15 @@ import {
 import type { AttachTerminalViewport } from "../terminal-viewport.ts";
 import {
   localChannel,
+  LocalQueryFailed,
+  type LocalChannel,
   type LocalHistory,
   type LocalMount,
   type LocalMountEvent,
+  type RecordLinkSource,
 } from "./local-channel.ts";
 import { localSearchHost } from "./local-search.ts";
+import { remoteMountKey, type RemoteMountPolicy } from "./remote-mounts.ts";
 import { ScreenModel } from "./screen-model.ts";
 
 export interface LocalVtPorts {
@@ -62,6 +66,17 @@ export interface LocalVtPorts {
   readonly setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
   readonly reportViewers: (viewers: readonly ControlHolder[]) => void;
   readonly expireHidden: () => void;
+  /**
+   * 经中继的远程电脑（SIGO-293）：数据流按挂载策略挂卸（当前 Space 全挂、最近访问 8 个、每台电脑 2 MB/s），
+   * 断线自动重挂、撤权清画面；没有时是本机电脑（常挂）。
+   */
+  readonly remote?: RemoteVtPorts | undefined;
+}
+
+export interface RemoteVtPorts {
+  readonly policy: RemoteMountPolicy;
+  /** 这台电脑的传输材料（每次开通道调用一次）。 */
+  readonly link: RecordLinkSource;
 }
 
 /** 传统模式下的编辑键（与原 Host 的 LegacyEdit 同一组字节）。 */
@@ -97,10 +112,13 @@ export async function observeLocalVt(
   renderer: TerminalRenderer,
   ports: LocalVtPorts,
 ): Promise<() => void> {
-  const { viewer, signal } = ports;
+  const { viewer, signal, remote } = ports;
+  /** 挂载策略里这个终端的键。 */
+  const address = remoteMountKey(ports.reference.coreId, ports.reference.address);
   exposeTerminalScreenHooks();
   const channel = await localChannel();
   if (signal.aborted) return () => renderer.dispose();
+  if (remote) routeRemote(channel, ports.reference.environmentId, remote.link);
   let model: ScreenModel | undefined;
   /** core 回报的 PTY 尺寸（标题栏行列）。 */
   let grid: TerminalGrid | undefined;
@@ -128,16 +146,132 @@ export async function observeLocalVt(
 
   /** 前台可见或正在场景槽里准备：都要收画面、画画面。 */
   const drawing = () => viewer.visible || !!viewer.preparing;
-  const mount: LocalMount = channel.mount(ports.reference, drawing(), onEvent);
+  /** 此刻的数据流挂载；远程电脑按挂载策略卸下、断线后重挂期间没有。 */
+  let mount: LocalMount | undefined;
+  /** 重挂后新挂载的屏幕：第一屏收齐（ready）前先不换上，主区保留旧画面（SIGO-293）。 */
+  let heldScreen: SharedArrayBuffer | undefined;
+  /** 这次挂载的第一屏已收齐（ready 可能早于视图挂上）。 */
+  let firstScreen = false;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let retryDelay = RETRY_MIN_MS;
+  let released = false;
+  /** 用户点了它、正等第一屏（SIGO-293）：已按窗格尺寸接管，PTY 跟上且重画收齐才算就绪。 */
+  let preparing = false;
+  const lease = remote?.policy.lease(
+    address,
+    (mounted) => {
+      if (mounted) attach();
+      else detach();
+    },
+    prepare,
+  );
+
+  /**
+   * 等第一屏期间就按窗格尺寸接管（用户点了它就是获得注意）：程序收到 SIGWINCH 的重画在切过去之前画完，
+   * 切过去那一帧就是新尺寸的完整画面，不再先 reflow、再等重画。
+   */
+  function prepare() {
+    preparing = true;
+    const target = laidOut;
+    if (!mount || !target) return;
+    if (owner === "self") {
+      if (grid?.cols !== target.cols || grid.rows !== target.rows) {
+        requested = target;
+        mount.resize(target.cols, target.rows);
+      }
+    } else if (takingId === undefined) takingId = mount.take(target.cols, target.rows);
+  }
+
+  /** 第一屏到了且（准备中时）PTY 已是窗格尺寸：告诉挂载策略可以切过去了。 */
+  function reportReady() {
+    if (!firstScreen || !viewer.terminal) return;
+    const target = laidOut;
+    if (preparing && target && (grid?.cols !== target.cols || grid.rows !== target.rows)) return;
+    preparing = false;
+    remote?.policy.screenReady(address, true);
+  }
+
+  function attach() {
+    if (mount || signal.aborted) return;
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+    firstScreen = false;
+    const attached: LocalMount = channel.mount(ports.reference, drawing(), (event) => {
+      if (mount === attached) onEvent(event);
+    });
+    mount = attached;
+  }
+
+  /** 卸下数据流（远程电脑按策略卸下或断线）：画面留着最后一帧，接管状态清掉。 */
+  function detach() {
+    const current = mount;
+    mount = undefined;
+    heldScreen = undefined;
+    takingId = undefined;
+    owner = "none";
+    preparing = false;
+    remote?.policy.screenReady(address, false);
+    current?.dispose();
+  }
+
+  /** 远程电脑断线（不是撤权）：留着旧画面，按退避重挂；重挂后第一屏到了才换上最新画面。 */
+  function reconnectLater() {
+    detach();
+    if (signal.aborted || retryTimer !== undefined) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      if (lease?.mounted) attach();
+    }, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
+  }
+
+  /** 撤权：立即结束并清掉画面（不留这台电脑的终端内容）。 */
+  function clearScreen() {
+    detach();
+    leaveStage?.();
+    leaveStage = undefined;
+    cancelAnimationFrame(frame);
+    viewer.terminal?.dispose();
+    delete viewer.terminal;
+    model = undefined;
+    if (!released) {
+      released = true;
+      renderer.dispose();
+    }
+  }
+
+  function showScreen(buffer: SharedArrayBuffer) {
+    if (model) model.replace(buffer);
+    else model = new ScreenModel(buffer, (start, count) => history(start, count));
+    renderer.attachScreen(buffer);
+  }
+
+  function history(start: number, count: number) {
+    if (!mount) return Promise.reject(new LocalQueryFailed());
+    return mount.history(start, count);
+  }
 
   function onEvent(event: LocalMountEvent) {
     if (signal.aborted) return;
     switch (event.t) {
       case "screen":
-        if (model) model.replace(event.buffer);
-        else model = new ScreenModel(event.buffer, (start, count) => mount.history(start, count));
-        renderer.attachScreen(event.buffer);
+        // 远程终端重挂（断线恢复、策略挂回）：已有画面时先留着旧的，第一屏收齐再换（不闪空白、不出半截画面）。
+        if (remote && model && viewer.terminal) heldScreen = event.buffer;
+        else showScreen(event.buffer);
         mountWhenReady();
+        return;
+      case "ready":
+        retryDelay = RETRY_MIN_MS;
+        firstScreen = true;
+        if (heldScreen) {
+          showScreen(heldScreen);
+          heldScreen = undefined;
+          viewer.terminal?.refresh();
+        }
+        reportReady();
+        return;
+      case "traffic":
+        lease?.traffic(event.bytes);
         return;
       case "size":
         grid = { cols: event.cols, rows: event.rows };
@@ -152,8 +286,14 @@ export async function observeLocalVt(
         owner = event.owner;
         if (event.takeId !== 0 && event.takeId === takingId) {
           takingId = undefined;
-          if (event.take === "conflict" || event.take === "unavailable")
+          if (event.take === "conflict" || event.take === "unavailable") {
             ports.setError("输入权刚被别的设备占用了，请再输入一次。");
+            // 等第一屏时的接管没成：不再等新尺寸，按现有画面就绪。
+            if (preparing) {
+              preparing = false;
+              reportReady();
+            }
+          }
         }
         if (owner === "self") {
           held = true;
@@ -186,6 +326,11 @@ export async function observeLocalVt(
       }
       case "unmounted":
         settlePastes();
+        // 远程电脑上挂载数到上限、或被别处卸下：留着画面，稍后按策略重挂。
+        if (remote && (event.reason === "limit" || event.reason === "unmounted")) {
+          reconnectLater();
+          return;
+        }
         if (!viewer.visible) ports.expireHidden();
         ports.setStatus(
           event.reason === "terminal_unavailable" || event.reason === "terminal_ended"
@@ -196,6 +341,18 @@ export async function observeLocalVt(
         return;
       case "end":
         settlePastes();
+        if (remote && event.reason === "access_revoked") {
+          // 撤权立即结束整条通道并清掉画面（ADR-0028）。
+          clearScreen();
+          ports.setStatus("closed");
+          viewer.disconnect();
+          return;
+        }
+        if (remote) {
+          // 断线、Companion 重启、换 core：自动恢复，重挂后重新显示最新画面。
+          reconnectLater();
+          return;
+        }
         if (!viewer.visible) ports.expireHidden();
         ports.setStatus("closed");
         viewer.disconnect();
@@ -225,6 +382,8 @@ export async function observeLocalVt(
         onGrid: followLayout,
       });
     follow();
+    // 挂上前就被点了（等第一屏）：布局引擎给出行列时（followLayout）补上接管。
+    reportReady();
     // 窗格挂上时可见（打开终端、切到这个标签）就是获得注意；后台挂着的不算（claim 看可见性）。
     claim(true);
   }
@@ -238,7 +397,9 @@ export async function observeLocalVt(
    * （ADR-0016 修订：后台标签里本机持有的终端保持窗格尺寸，切回不用 resize）。别人持有时不动，等获得注意再接管。
    */
   function followLayout(next: TerminalGrid) {
+    const first = laidOut === undefined;
     laidOut = next;
+    if (first && preparing) prepare();
     if (attending) claim(true);
     // 标签转到后台时租约挂起（控制状态是没人可输入），但仍是本机持有的：尺寸照发（Companion 只认挂起的本端租约）。
     const heldInBackground = owner === "none" && held && !viewer.visible;
@@ -249,7 +410,7 @@ export async function observeLocalVt(
     }
     if (requested?.cols === next.cols && requested.rows === next.rows) return;
     requested = next;
-    mount.resize(next.cols, next.rows);
+    mount?.resize(next.cols, next.rows);
   }
 
   /**
@@ -278,17 +439,17 @@ export async function observeLocalVt(
       const pending = requested?.cols === target.cols && requested.rows === target.rows;
       if (force || (differs && !pending)) {
         requested = target;
-        mount.resize(target.cols, target.rows);
+        mount?.resize(target.cols, target.rows);
       }
       return;
     }
     // 别人持有或无人持有：只在获得注意时接管；后台挂着、窗格尺寸变化、别处接手都不算（ADR-0016）。
-    if (force) takingId = mount.take(target.cols, target.rows);
+    if (force && mount) takingId = mount.take(target.cols, target.rows);
   }
 
   /** 没有输入权时先接管（接管 + RESIZE 一条记录）；之后的输入与图片在通道 worker 里排到回执之后。 */
   function takeForInput() {
-    if (ownsInput() || takingId !== undefined) return;
+    if (ownsInput() || takingId !== undefined || !mount) return;
     const container = ports.viewport();
     const view = viewer.terminal;
     const target = laidOut ?? (container && view ? preferredGrid(container, view) : drawn);
@@ -296,7 +457,7 @@ export async function observeLocalVt(
   }
 
   function write(bytes: Uint8Array) {
-    if (!bytes.byteLength) return;
+    if (!bytes.byteLength || !mount) return;
     takeForInput();
     mount.input(bytes);
   }
@@ -311,14 +472,16 @@ export async function observeLocalVt(
     if (!type.success) return terminalImagePasteResult("invalid");
     const data = new Uint8Array(await image.arrayBuffer());
     signal.throwIfAborted();
+    const target = mount;
+    if (!target) return terminalImagePasteResult("rejected");
     takeForInput();
-    const pasteId = mount.pasteImage(type.data, bracketed, data);
+    const pasteId = target.pasteImage(type.data, bracketed, data);
     const result = await new Promise<PasteResult>((resolve) => {
       pastes.set(pasteId, resolve);
       signal.addEventListener(
         "abort",
         () => {
-          if (pastes.has(pasteId)) mount.cancelPaste(pasteId);
+          if (pastes.has(pasteId)) target.cancelPaste(pasteId);
         },
         { once: true },
       );
@@ -334,7 +497,7 @@ export async function observeLocalVt(
     if (kind === "mouse") {
       if (!mouse || !ownsInput()) return;
       const bytes = channel.mouse.encode(mouse, model.mouseModes());
-      if (bytes.byteLength) mount.input(bytes);
+      if (bytes.byteLength) mount?.input(bytes);
       return;
     }
     if (kind === "wheel" && !ownsInput()) return;
@@ -375,7 +538,13 @@ export async function observeLocalVt(
       externalScroll: true,
       model: screen,
       renderer,
-      host: localSearchHost(mount, () => model),
+      host: localSearchHost(
+        {
+          search: (needle, options) =>
+            mount ? mount.search(needle, options) : Promise.reject(new LocalQueryFailed()),
+        },
+        () => model,
+      ),
     });
     viewer.look = look;
     container?.style.setProperty("--surface-terminal", theme.background ?? "");
@@ -410,7 +579,8 @@ export async function observeLocalVt(
   viewer.localVt = {
     pasteImage,
     visibilityChanged(visible) {
-      mount.setVisible(drawing());
+      lease?.setVisible(visible);
+      mount?.setVisible(drawing());
       // 窗格变为可见就是获得注意：按本窗格尺寸接管（不等回执）。藏起来时撤掉还没兑现的那次。
       if (visible) claim(true);
       else attending = false;
@@ -423,7 +593,7 @@ export async function observeLocalVt(
       const scrollback = model.getScrollbackLength();
       if (scrollback === 0)
         return { lines: screen.slice(0, count), scrollback, rows: screen.length };
-      const page = await mount.history(0, Math.min(count, scrollback));
+      const page = await history(0, Math.min(count, scrollback));
       return { lines: historyText(page), scrollback: page.scrollback, rows: screen.length };
     },
   };
@@ -437,10 +607,35 @@ export async function observeLocalVt(
       document.removeEventListener("visibilitychange", onVisibility);
       detachViewport?.dispose();
       settlePastes();
-      mount.dispose();
+      clearTimeout(retryTimer);
+      detach();
+      lease?.release();
       delete viewer.localVt;
     },
     { once: true },
   );
-  return () => renderer.dispose();
+  // 本机电脑常挂；远程电脑按挂载策略（正在看的、当前 Space、最近访问）。
+  if (!lease || lease.mounted || drawing()) attach();
+  return () => {
+    if (released) return;
+    released = true;
+    renderer.dispose();
+  };
+}
+
+/** 断线后重挂的退避。 */
+const RETRY_MIN_MS = 500;
+const RETRY_MAX_MS = 8000;
+
+/** 登记远程电脑的传输来源（每台电脑一次）。 */
+const routedComputers = new WeakMap<LocalChannel, Set<string>>();
+function routeRemote(channel: LocalChannel, environmentId: string, link: RecordLinkSource) {
+  let routed = routedComputers.get(channel);
+  if (!routed) {
+    routed = new Set();
+    routedComputers.set(channel, routed);
+  }
+  if (routed.has(environmentId)) return;
+  routed.add(environmentId);
+  channel.route(environmentId, link);
 }

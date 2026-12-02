@@ -21,6 +21,11 @@ const count = z.number().int().min(0).max(0xffff_ffff);
 const stamp = { frame: count, scrollback: count, held: z.boolean() };
 const point = z.strictObject({ x: count, y: count });
 const words = z.custom<Uint32Array>((value) => value instanceof Uint32Array);
+/**
+ * 一条传输服务哪台电脑（SIGO-293）：挂载按 `environmentId` 分到各自的传输——本机电脑是回环 WebSocket 或端口，
+ * 经中继的每台电脑一条隧道。
+ */
+const route = z.string().min(1).max(1024);
 
 /** 搜索最多回这么多个匹配（从新到旧）。 */
 export const LOCAL_SEARCH_LIMIT = 10_000;
@@ -32,6 +37,19 @@ export const LOCAL_SEARCH_LIMIT = 10_000;
 export const recordLinkOfferSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("port"), port: z.instanceof(MessagePort) }),
   z.strictObject({ kind: z.literal("websocket"), url: z.url({ protocol: /^wss?$/ }) }),
+  /**
+   * 经中继的远程电脑（SIGO-293）：worker 自己开端到端加密隧道。`proof` 是主线程用设备密钥签好的 observe 持钥证明
+   * （JSON，一次性，每次开通道重新要），`session` 是这台电脑的 AccessSession。
+   */
+  z.strictObject({
+    kind: z.literal("relay"),
+    service: z.url({ protocol: /^https?$/ }),
+    environmentId: z.string().min(1).max(1024),
+    pin: z.string().min(1).max(1024),
+    credential: z.string().min(1).max(8192),
+    session: z.string().max(8192).nullable(),
+    proof: z.string().min(1).max(4096),
+  }),
   z.strictObject({ kind: z.literal("unavailable") }),
 ]);
 export type RecordLinkOffer = z.infer<typeof recordLinkOfferSchema>;
@@ -39,8 +57,8 @@ export type RecordLinkOffer = z.infer<typeof recordLinkOfferSchema>;
 export const toChannelSchema = z.discriminatedUnion("t", [
   /** 主线程编译好的 wasm 版 libghostty-vt（与主线程按键编码共用一份）。 */
   z.strictObject({ t: z.literal("init"), module: z.instanceof(WebAssembly.Module) }),
-  /** 回应 worker 的 `link` 请求。 */
-  z.strictObject({ t: z.literal("link"), link: recordLinkOfferSchema }),
+  /** 回应 worker 的 `link` 请求（`route` 是这条传输服务的电脑，见 `mount.environmentId`）。 */
+  z.strictObject({ t: z.literal("link"), route, link: recordLinkOfferSchema }),
   z.strictObject({
     t: z.literal("mount"),
     mountId,
@@ -94,8 +112,8 @@ export const toChannelSchema = z.discriminatedUnion("t", [
 export type ToChannel = z.infer<typeof toChannelSchema>;
 
 export const fromChannelSchema = z.discriminatedUnion("t", [
-  /** worker 要开（或重开）数据通道：主线程按所在壳回一条传输。 */
-  z.strictObject({ t: z.literal("link") }),
+  /** worker 要开（或重开）某台电脑的数据通道：主线程按电脑与所在壳回一条传输。 */
+  z.strictObject({ t: z.literal("link"), route }),
   /** 这个挂载的屏幕换了一块 SAB（挂上、超出容量、解析 worker 重建之后）。 */
   z.strictObject({
     t: z.literal("screen"),
@@ -151,9 +169,20 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
   }),
   /** 历史或搜索请求失败（挂载已卸、解析 worker 重建等）。 */
   z.strictObject({ t: z.literal("failed"), req: request }),
-  /** 整条通道结束（撤权、Companion 停止、断线）：全部挂载随之结束。 */
+  /**
+   * 第一屏完整画面已进 SAB（SIGO-293）：挂上后 core 的重放画面收齐（输出停了一小会儿，或刷屏时到了上限）并已发布；
+   * PTY 尺寸变了（接管后程序重画）时重画收齐再报一次。未挂载的远程终端切换时等它到了才当帧切过去。
+   */
+  z.strictObject({ t: z.literal("ready"), mountId }),
+  /** 各挂载最近收到的终端输出字节数（远程电脑的流量上限按它统计，SIGO-293）。 */
+  z.strictObject({
+    t: z.literal("traffic"),
+    counts: z.array(z.strictObject({ mountId, bytes: count })).max(4096),
+  }),
+  /** 某台电脑的整条通道结束（撤权、Companion 停止、断线）：这条传输上的挂载随之结束。 */
   z.strictObject({
     t: z.literal("end"),
+    route,
     reason: z.union([z.enum(CHANNEL_END_REASONS), z.literal("closed")]),
   }),
 ]);
