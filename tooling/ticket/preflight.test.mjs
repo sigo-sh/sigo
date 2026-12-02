@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { test } from "vitest";
 
-import { designPreflight } from "./preflight.mjs";
+import { designPreflight, ticketPreflight } from "./preflight.mjs";
 
 test("预检区分缺图、登记匹配和过期，并保留权限未核实", () => {
   const root = mkdtempSync(join(tmpdir(), "sigo-preflight-"));
@@ -27,7 +27,15 @@ test("预检区分缺图、登记匹配和过期，并保留权限未核实", ()
         shots: [{ file: "a.dark.png", source: hash("board"), png: hash("png") }],
       }),
     );
-    const report = designPreflight(root, ["Board"]);
+    const { boards, plan } = ticketPreflight(root, { description: "对照 Board 画板及 Herdr App" });
+    assert.deepEqual(boards, ["Board"]);
+    assert.equal(plan, true);
+    assert.deepEqual(ticketPreflight(root, { description: "BoardExtra" }), {
+      boards: [],
+      plan: false,
+      designReview: false,
+    });
+    const report = designPreflight(root, boards);
     assert.match(report, /a.dark.png：已登记且源码匹配/);
     assert.match(report, /a.light.png：缺 PNG/);
     assert.match(report, /画布权限.*未核实/);

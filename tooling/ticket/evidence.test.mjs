@@ -71,10 +71,17 @@ test("渲染的评论带机器事实，并能通过复核", () => {
     id: "SIGO-9",
     branch: "feat/sigo-9",
     commits: [{ sha: "a1b2c3d", subject: "feat: x (SIGO-9)" }],
-    check: { tree: "f".repeat(40), durationMs: 61_000, finishedAt: "2026-11-25T12:00:00.000Z" },
+    check: {
+      tree: "f".repeat(40),
+      durationMs: 61_000,
+      finishedAt: "2026-11-25T12:00:00.000Z",
+      playwright: { workers: 1, retries: 2, flaky: ["web › resize.spec.ts › 调整尺寸"] },
+    },
   });
   assert.match(comment, /^## 验收证据 SIGO-9\n\n- 提交：\n {2}- `a1b2c3d` feat: x \(SIGO-9\)$/m);
   assert.match(comment, /- 质量门：`pnpm check:full` 通过（tree `ffffffffff`，61s/);
+  assert.match(comment, /Playwright：1 个 worker，项目重试上限 2 次/);
+  assert.match(comment, /重试后通过：\n {4}- web › resize\.spec\.ts › 调整尺寸/);
   assert.equal(comment.match(/## 验收证据/g).length, 1);
   const result = auditTicket({
     id: "SIGO-9",

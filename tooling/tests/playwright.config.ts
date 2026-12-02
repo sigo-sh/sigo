@@ -10,6 +10,8 @@ const retryLimit = process.env.SIGO_TEST_RETRIES;
 const retries =
   retryLimit === undefined ? undefined : z.coerce.number().int().nonnegative().parse(retryLimit);
 
+const checkReport = process.env.SIGO_CHECK_PLAYWRIGHT_REPORT;
+
 const browserName = (process.env.SIGO_TEST_BROWSER_NAME ?? "chromium") as
   | "chromium"
   | "webkit"
@@ -29,6 +31,7 @@ export default defineConfig({
   // 本机重跑时可限制并发，减少时序验收与其他浏览器争用资源。
   ...(workers && { workers }),
   ...(retries !== undefined && { retries }),
+  ...(checkReport && { reporter: [["list"], ["json"]] }),
   testDir: ".",
   testMatch: "*.spec.ts",
   // 全部按系统「减少动态效果」跑：CSS 与 motion 动画都压掉，断言不等动画（ADR-0010）。

@@ -4,7 +4,7 @@
 //   check                                   跑整份质量门并按代码树记录结果（pnpm check:full 即此命令）
 //   show    <ID>                            只读一张票（自动解析 sigo 工作区），stdout 为 JSON
 //   evidence <ID> [--blocked]               只读校验证据格式，不检查质量门、不写 tracker
-//   start   <ID> [--here] [--dry-run]       核前置 → 建/复用 worktree feat/sigo-<n> → in_progress → 证据模板；stdout 只有检出路径
+//   start   <ID> [--here] [--dry-run] [--board <画板名>]…       核前置 → 建/复用 worktree feat/sigo-<n> → in_progress → 证据模板；stdout 只有检出路径
 //   close   <ID> [--in-review | --blocked <原因>] [--dry-run]
 //                                           核提交、检查、证据 → 勾验收框 → 证据评论 → 状态 → 放行流水线 → 复核
 //                                           in-review 可用快档中间放行；最终 done 仍需完整 check 记录
@@ -35,14 +35,14 @@ import {
   renderTable,
 } from "./pipeline/pipeline.mjs";
 import { loadState, refreshState, saveState, StateError, stateFile } from "./pipeline/state.mjs";
-import { designPreflight } from "./preflight.mjs";
+import { designPreflight, isBoardName } from "./preflight.mjs";
 import { createTracker } from "./tracker.mjs";
 
 const USAGE = `用法：
   ticket check
   ticket show <ID>
   ticket evidence <ID> [--blocked]
-  ticket start <ID> [--here] [--dry-run]
+  ticket start <ID> [--here] [--dry-run] [--board <画板名>]…
   ticket close <ID> [--in-review | --blocked <原因>] [--dry-run]
   ticket audit <ID>
   ticket land|cleanup <ID> [--branch <分支>]
@@ -57,7 +57,7 @@ const FLAGS = {
   check: { bool: [], value: [] },
   show: { bool: [], value: [] },
   evidence: { bool: ["--blocked"], value: [] },
-  start: { bool: ["--here", "--dry-run"], value: [] },
+  start: { bool: ["--here", "--dry-run"], value: ["--board"] },
   close: { bool: ["--in-review", "--dry-run"], value: ["--blocked"] },
   audit: { bool: [], value: [] },
   land: { bool: [], value: ["--branch"] },
@@ -74,12 +74,16 @@ export function parseArgs(argv) {
   const flags = new Set();
   const values = new Map();
   const positional = [];
+  const boards = [];
   for (let index = 0; index < rest.length; index++) {
     const arg = rest[index];
     if (spec.value.includes(arg)) {
       const value = rest[++index];
       if (value === undefined || value.startsWith("--")) return { error: `${arg} 缺值\n${USAGE}` };
-      values.set(arg, value);
+      if (arg === "--board") {
+        if (!isBoardName(value)) return { error: `非法画板名：${value}\n${USAGE}` };
+        boards.push(value);
+      } else values.set(arg, value);
     } else if (spec.bool.includes(arg)) flags.add(arg);
     else if (arg.startsWith("--")) return { error: `${command} 不认 ${arg}\n${USAGE}` };
     else positional.push(arg);
@@ -89,14 +93,13 @@ export function parseArgs(argv) {
   if (flags.has("--in-review") && values.has("--blocked")) {
     return { error: `--in-review 与 --blocked 二选一\n${USAGE}` };
   }
-  return { command, id: positional[0], flags, values };
+  return { command, id: positional[0], flags, values, boards };
 }
 
 function runPipeline([sub, parent, ...rest], { cwd, tracker, out }) {
   if (!sub || !isTicketId(parent)) throw new UsageError();
   if (sub === "preflight") {
-    if (!rest.length || rest.some((board) => !/^[A-Za-z][A-Za-z0-9_-]*$/.test(board)))
-      throw new UsageError();
+    if (!rest.length || rest.some((board) => !isBoardName(board))) throw new UsageError();
     out(`父票 ${parent}\n${designPreflight(cwd, rest)}`);
     return 0;
   }
@@ -192,6 +195,7 @@ export function main(argv, { cwd = process.cwd(), tracker, out, err } = {}) {
             cwd,
             tracker: trackerOf(),
             here: args.flags.has("--here"),
+            boards: args.boards,
             log: (line) => warn(`${line}\n`),
           })}\n`,
         );

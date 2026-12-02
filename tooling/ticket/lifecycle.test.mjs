@@ -125,9 +125,16 @@ function fillEvidence(dir, id, { real = "[x] 真机 → 真机上装好" } = {})
 
 test("start：核前置、建 worktree、置 in_progress、生成证据模板；重跑复用", () => {
   const tracker = fakeTracker([issue(1)]);
-  const dir = startTicket(tracker, "SIGO-1");
+  const lines = [];
+  const dir = startTicket(tracker, "SIGO-1", {
+    boards: ["TerminalViewport"],
+    log: (line) => lines.push(line),
+  });
+  assert.ok(lines.some((line) => line.includes("TerminalViewport：规格或源码缺失")));
   assert.ok(dir.endsWith(join(".scratch", "worktrees", "feat-sigo-1")));
-  assert.match(readFileSync(evidencePath(dir, "SIGO-1"), "utf8"), / {2}- \[ \] 真机 → $/m);
+  const template = readFileSync(evidencePath(dir, "SIGO-1"), "utf8");
+  assert.match(template, / {2}- \[ \] 真机 → $/m);
+  assert.match(template, /开工验收安排：采集人.*可用时间.*设备或参考图/);
   assert.deepEqual(tracker.writes, [["status", "SIGO-1", "in_progress"]]);
 
   assert.equal(startTicket(tracker, "SIGO-1"), dir);

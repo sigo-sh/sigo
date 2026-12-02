@@ -49,7 +49,7 @@ export function numbersOf(section) {
 }
 
 /** start 生成的模板：验收对照按票面原文逐条预填为未验证。 */
-export function evidenceTemplate(id, criteria) {
+export function evidenceTemplate(id, criteria, { plan = false } = {}) {
   const rows = criteria.map((criterion) => `  - [ ] ${criterion.text}${ARROW}`);
   return [
     headingOf(id),
@@ -60,6 +60,7 @@ export function evidenceTemplate(id, criteria) {
     "     过渡物：只登记本票留下、由同父票子票删除的临时实现，每条写「由 SIGO-<n> 删除」；",
     "     本票删掉的前序过渡物、发现的前序遗留问题写进偏差。 -->",
     "",
+    ...(plan ? ["<!-- 开工验收安排：采集人 __；可用时间 __；设备或参考图 __。 -->", ""] : []),
     "- 命令与结果：",
     "  - `<命令>` → <实际输出摘要>",
     "- 验收对照：",
@@ -174,10 +175,22 @@ function stripComments(content) {
   return String(content).replace(/<!--[\s\S]*?-->\n?/g, "");
 }
 
+/** @param {import("./playwright-summary.mjs").PlaywrightSummary | undefined} summary */
+export function formatPlaywrightSummary(summary, { asList = false } = {}) {
+  if (!summary) return [];
+  const prefix = asList ? "  - " : "";
+  const itemPrefix = asList ? "    - " : "  - ";
+  return [
+    `${prefix}Playwright：${summary.workers} 个 worker，项目重试上限 ${summary.retries} 次。`,
+    `${prefix}重试后通过：${summary.flaky.length ? "" : "无"}`,
+    ...summary.flaky.map((title) => `${itemPrefix}${title}`),
+  ];
+}
+
 /**
  * 票面评论：标题 + 机器事实 + 执行者正文（去掉标题与注释）。
  * @param {{id: string, branch: string, commits: {sha: string, subject: string}[],
- *   check: {tree: string, durationMs: number, finishedAt: string} | null, quickCheck?: boolean}} facts
+ *   check: {tree: string, durationMs: number, finishedAt: string, playwright?: import("./playwright-summary.mjs").PlaywrightSummary} | null, quickCheck?: boolean}} facts
  */
 export function renderEvidence(content, { id, branch, commits, check, quickCheck = false }) {
   const body = stripComments(content)
@@ -199,6 +212,7 @@ export function renderEvidence(content, { id, branch, commits, check, quickCheck
       : ["  无"]),
     `- 分支：${branch}`,
     `- 质量门：${gate}`,
+    ...formatPlaywrightSummary(check?.playwright, { asList: true }),
     body,
     "",
   ].join("\n");

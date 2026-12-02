@@ -2,11 +2,21 @@
 // 日常开发用的 `pnpm check` 是不含 Playwright 的快档，不排队、不写记录；close / land 只认这里的记录。
 // 记录在 <git common dir>/sigo-check/<tree>.json，所有 worktree 共用；同一份 tree 在哪个检出跑过都算数。
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 
 import { commonDir, dirtyPaths, headTree, listPaths, workingTree } from "./git.mjs";
+import { summarizePlaywright } from "./playwright-summary.mjs";
 
 /** 真正的质量门步骤（快档 `pnpm check` + 全量 Playwright）；`pnpm check:full` 包一层排队、写记录。 */
 export const CHECK_SCRIPT = "check:full:run";
@@ -32,35 +42,35 @@ function writeRecord(cwd, record) {
  * @returns {number} 质量门退出码；内容漂移时为 1
  */
 export function runCheck(cwd, { run = defaultRun, now = () => new Date(), lock = checkLock } = {}) {
-  const tree = workingTree(cwd);
   const release = lock(cwd);
-  const startedAt = now();
-  let status;
   try {
-    status = run(cwd);
+    const tree = workingTree(cwd);
+    const startedAt = now();
+    const result = run(cwd);
+    const { status, playwright } = typeof result === "number" ? { status: result } : result;
+    const finishedAt = now();
+    if (workingTree(cwd) !== tree) {
+      process.stderr.write(
+        "✗ pnpm check:full 期间工作区内容变了，不写记录；确认改动后重跑 pnpm check:full\n",
+      );
+      return status === 0 ? 1 : status;
+    }
+    writeRecord(cwd, {
+      tree,
+      ok: status === 0,
+      exitCode: status,
+      startedAt: startedAt.toISOString(),
+      finishedAt: finishedAt.toISOString(),
+      durationMs: finishedAt.getTime() - startedAt.getTime(),
+      ...(playwright && { playwright }),
+    });
+    process.stderr.write(
+      `${status === 0 ? "✓" : "✗"} pnpm check:full 记录 tree ${tree.slice(0, 10)}\n`,
+    );
+    return status;
   } finally {
     release();
   }
-  const finishedAt = now();
-  const after = workingTree(cwd);
-  if (after !== tree) {
-    process.stderr.write(
-      "✗ pnpm check:full 期间工作区内容变了，不写记录；确认改动后重跑 pnpm check:full\n",
-    );
-    return status === 0 ? 1 : status;
-  }
-  writeRecord(cwd, {
-    tree,
-    ok: status === 0,
-    exitCode: status,
-    startedAt: startedAt.toISOString(),
-    finishedAt: finishedAt.toISOString(),
-    durationMs: finishedAt.getTime() - startedAt.getTime(),
-  });
-  process.stderr.write(
-    `${status === 0 ? "✓" : "✗"} pnpm check:full 记录 tree ${tree.slice(0, 10)}\n`,
-  );
-  return status;
 }
 
 /**
@@ -120,13 +130,35 @@ function logWaiting(holder) {
 }
 
 function defaultRun(cwd) {
-  return (
-    spawnSync("pnpm", ["run", "--silent", CHECK_SCRIPT], {
+  const dir = mkdtempSync(join(tmpdir(), "sigo-check-"));
+  const report = join(dir, "playwright.json");
+  try {
+    const { status } = spawnSync("pnpm", ["run", "--silent", CHECK_SCRIPT], {
       cwd,
       stdio: "inherit",
-      env: { ...process.env, SIGO_CHECK_LOCK_HELD: "1" },
-    }).status ?? 1
-  );
+      env: {
+        ...process.env,
+        SIGO_CHECK_LOCK_HELD: "1",
+        SIGO_CHECK_PLAYWRIGHT_REPORT: "1",
+        PLAYWRIGHT_JSON_OUTPUT_FILE: report,
+      },
+    });
+    if (!existsSync(report)) {
+      if (status === 0) process.stderr.write("全量检查通过，但未生成 Playwright 报告。\n");
+      return { status: status ?? 1 };
+    }
+    try {
+      return {
+        status: status ?? 1,
+        playwright: summarizePlaywright(JSON.parse(readFileSync(report, "utf8"))),
+      };
+    } catch (error) {
+      process.stderr.write(`无法读取 Playwright 汇总：${error.message}\n`);
+      return { status: status ?? 1 };
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /**

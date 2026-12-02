@@ -17,6 +17,10 @@ test("参数解析：子命令、开关、带值参数、票号", () => {
   assert.equal(close.values.get("--blocked"), "缺真机");
   assert.ok(close.flags.has("--dry-run"));
   assert.equal(parseArgs(["check"]).command, "check");
+  assert.deepEqual(
+    parseArgs(["start", "SIGO-1", "--board", "TerminalViewport", "--board", "PaneCard"]).boards,
+    ["TerminalViewport", "PaneCard"],
+  );
   assert.deepEqual(parseArgs(["show", "SIGO-1"]).id, "SIGO-1");
   assert.deepEqual(parseArgs(["pipeline", "show", "SIGO-2"]), {
     command: "pipeline",
@@ -29,6 +33,7 @@ test("参数解析：未知命令、未知开关、缺值、票号非法、互�
     [],
     ["ship", "SIGO-1"],
     ["start", "SIGO-1", "--force"],
+    ["start", "SIGO-1", "--board", "../invalid"],
     ["land", "SIGO-1", "--branch"],
     ["close", "HERD-1"],
     ["close", "SIGO-1", "--in-review", "--blocked", "x"],

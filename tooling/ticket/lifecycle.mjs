@@ -9,6 +9,7 @@ import { checkProof } from "./check.mjs";
 import {
   checkEvidence,
   evidenceTemplate,
+  formatPlaywrightSummary,
   headingOf,
   renderEvidence,
   unverified,
@@ -29,6 +30,7 @@ import {
 } from "./git.mjs";
 import { applyVerdicts, blockersOf, criteriaOf, startProblems } from "./issue.mjs";
 import { hasState, loadState, removeState, saveState } from "./pipeline/state.mjs";
+import { designPreflight, ticketPreflight } from "./preflight.mjs";
 import { leftoversOf, processTable } from "./processes.mjs";
 import { childrenOf, parentOf } from "./tracker.mjs";
 
@@ -106,6 +108,7 @@ export function start(
     cwd,
     tracker,
     here = false,
+    boards = [],
     createWorktree = defaultCreateWorktree,
     install = defaultInstall,
     log = () => {},
@@ -117,7 +120,21 @@ export function start(
     throw new Blocked(`${id} 不能开工：\n${problems.map((line) => `- ${line}`).join("\n")}`);
   }
 
+  const reportPreflight = (root) => {
+    const { boards: mentioned, plan, designReview } = ticketPreflight(root, issue);
+    const affected = [...new Set([...boards, ...mentioned])];
+    if (affected.length) log(designPreflight(root, affected).trimEnd());
+    else if (designReview)
+      log(
+        "请从设计索引定位受影响的画板，再用 ticket pipeline preflight <票号> <画板名> 查参考图。",
+      );
+    const needsPlan = plan || affected.length > 0;
+    if (needsPlan) log("请在开工证据中记下对照的采集人、可用时间及所需设备或参考图。");
+    return needsPlan;
+  };
+
   if (tracker.dryRun) {
+    reportPreflight(toplevel(cwd));
     // dry-run 只核前置并报出将做的事，不建 worktree、不写模板。
     const planned = here
       ? toplevel(cwd)
@@ -143,12 +160,13 @@ export function start(
     if (!existsSync(join(dir, "node_modules"))) install(dir);
   }
 
+  const plan = reportPreflight(dir);
   if (issue.status !== "in_progress") tracker.setStatus(id, "in_progress");
 
   const file = evidencePath(dir, id);
   if (!existsSync(file)) {
     mkdirSync(join(file, ".."), { recursive: true });
-    writeFileSync(file, evidenceTemplate(id, criteriaOf(issue.description)));
+    writeFileSync(file, evidenceTemplate(id, criteriaOf(issue.description), { plan }));
     log(`证据模板 ${file}`);
   }
   return dir;
@@ -253,7 +271,10 @@ export function close(
 
   if (issue.status !== status) tracker.setStatus(id, status);
 
-  const lines = [`${id} → ${status}${commits[0] ? `（${commits[0].sha}）` : ""}`];
+  const lines = [
+    `${id} → ${status}${commits[0] ? `（${commits[0].sha}）` : ""}`,
+    ...formatPlaywrightSummary(proof.ok ? proof.record.playwright : undefined),
+  ];
   if (parent && hasState(dir, parent)) {
     const state = loadState(dir, parent);
     const ticket = state.tickets.find((item) => item.id === id);

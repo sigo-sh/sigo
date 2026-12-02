@@ -1,14 +1,16 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const hash = (data) => `sha256:${createHash("sha256").update(data).digest("hex").slice(0, 16)}`;
+
+export const isBoardName = (name) => /^[A-Za-z][A-Za-z0-9_-]*$/.test(name);
 
 /** 逐张检查已生成的规格、画板版本与截图登记；画布与设备权限必须另行实测。 */
 export function designPreflight(root, boards) {
   const lines = [];
   for (const board of boards) {
-    if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(board)) throw new Error(`非法画板名：${board}`);
+    if (!isBoardName(board)) throw new Error(`非法画板名：${board}`);
     const dir = join(root, "docs/design/export", board);
     const specFile = join(root, "docs/design/export", `${board}.spec.md`);
     const sourceFile = join(root, "docs/design", `${board}.dc.html`);
@@ -51,4 +53,20 @@ export function designPreflight(root, boards) {
     "图片登记匹配不等同视觉验收通过。",
   );
   return `${lines.join("\n")}\n`;
+}
+
+/** 从票面点名的现有画板取预检范围，未点名时由执行者确认。 */
+export function ticketPreflight(root, issue) {
+  const design = join(root, "docs/design");
+  const text = `${issue.title ?? ""}\n${issue.description ?? ""}`;
+  const words = new Set(text.match(/[A-Za-z][A-Za-z0-9_-]*/g));
+  const boards = existsSync(design)
+    ? readdirSync(design)
+        .filter((file) => file.endsWith(".dc.html"))
+        .map((file) => file.slice(0, -".dc.html".length))
+        .filter((board) => words.has(board))
+    : [];
+  const manual = /人工验收|人工对照|肉眼|Herdr App|同刷新率|真机|并排对照/.test(text);
+  const designReview = boards.length > 0 || /画板|设计稿|参考\s*PNG/.test(text);
+  return { boards, plan: manual || designReview, designReview };
 }

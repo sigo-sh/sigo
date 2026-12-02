@@ -118,6 +118,13 @@ jobs:
           xvfb-run -a pnpm test:desktop:switch --grep-invert @switch-control --forbid-only --reporter=line,json
           jq -e '.stats | if .skipped == 0 and .expected > 0 then . else error("桌面切换用例未执行或有跳过项") end' \
             "$PLAYWRIGHT_JSON_OUTPUT_FILE"
+      - name: 验收真实 PTY 跨格时的合成帧
+        env:
+          SIGO_TEST_DESKTOP: "1"
+        run: |
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/sigo-desktop-resize.json"
+          xvfb-run -a pnpm test:e2e --project=desktop desktop-terminal-resize.spec.ts --forbid-only --reporter=line,json
+          jq -e '.stats | .skipped == 0 and .expected == 1' "$PLAYWRIGHT_JSON_OUTPUT_FILE"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -125,6 +132,7 @@ jobs:
           path: |
             test-results/
             ${{ runner.temp }}/sigo-desktop-switch.json
+            ${{ runner.temp }}/sigo-desktop-resize.json
           if-no-files-found: ignore
   gallery-linux:
     # 组件 Gallery 的 linux 截图基线（SIGO-144）。固定 Playwright 官方镜像，不用 ubuntu-latest

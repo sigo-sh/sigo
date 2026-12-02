@@ -30,10 +30,14 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 2. 涉及页面可见结果或跨页面流程：加浏览器层，默认打本机页面（`startLocalEnvironment`），仍优先夹具。不起账号服务、中继和 GitHub 替身。
 3. 只有账号、中继、受信设备语义时（登录、经中继打开电脑、新设备、批准、撤销、恢复、电脑失联后重试、AccessSession、设备显示名、手机与推送）才用账号中继层（`startLinkedEnvironment`）。本机页面和受信设备同时在场（例如本机看到「Ada 的 iPhone 刚输入过」、手机看到「这台电脑」）用 `linked.signInLocal(page)` 让页面走同一个 Companion 的本机页面。
 4. 涉及 hc 线协议、PTY 输出/尺寸、`hc attach`、真实终端状态：必须跑真实 core。
-5. 只有原生壳能力（标题栏、菜单快捷键截获 `nativeKey`、托盘、开机自启、深链、系统通知、窗口关闭/重开、Companion 宿主生命周期、`sigo-local://` 协议转发）：用桌面层。桌面窗口和本机页面连同一个 Companion API（ADR-0014），环境能力不在桌面层重复验。
+5. 需要验证 Electron 合成帧，或涉及原生壳能力（标题栏、菜单快捷键截获 `nativeKey`、托盘、开机自启、深链、系统通知、窗口关闭/重开、Companion 宿主生命周期、`sigo-local://` 协议转发）：用桌面层。桌面窗口和本机页面连同一个 Companion API（ADR-0014），环境能力不在桌面层重复验。
 6. 只有真机能力（触摸、系统输入法、旋转、读屏、推送到达）：手工验收，明确标未验证。
 
 反向自查：改了 `contexts/terminals` 的 attach/尺寸/输入、`contexts/access` 的 grant 兑换与设备校验、`contexts/layout` 的文档版本、`contexts/environment` 的中继或 `contexts/notifications` 的投递状态时，问一句「现有 spec 里哪条会红」。没有就补一条，不要只跑绿。
+
+## 集成评审的定向回归
+
+改画布生命周期或网格交接（Host 帧、保护层、隐藏场景恢复）时，首次集成评审先跑 `terminal-viewport.spec.ts`、`terminal-tab-switch.spec.ts` 与 `control-holder.spec.ts`。它们覆盖滚动与字格、切回同尺寸的暖标签、交接后的可交互状态。改动影响 Electron 合成像素时，再用隔离 core 跑 `desktop-terminal-resize.spec.ts`。
 
 ## 断言目标
 

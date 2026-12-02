@@ -30,6 +30,8 @@ multica issue comment list <ID> --output json --compact
 
 `start` 先核前置：状态是 backlog / todo / in_progress，有 `ready-for-agent`，有 `- [ ]` 验收标准，「阻塞于」的票已 done / cancelled / in_review。核过才置 `in_progress`，并生成证据模板 `.scratch/ticket/<ID>/evidence.md`。被拦下时不写代码，把原因汇报给编排者或大佬。
 
+涉及画板或原生 App 对照时，从设计索引找到画板后，可用 `start --board <画板名>` 预检参考图（多个画板可重复传参）。按预检提示核对参考图和设备。开工时在证据模板记下采集人、可用时间和所需条件。需要补验的项目按 `close --in-review` 保留。
+
 评论里编排者转来的上游遗留与过渡物（「上游 SIGO-x（sha）遗留：…」）要读，属于本票的一并处理。
 
 **完成**：`start` 退出 0，上游交接已读。

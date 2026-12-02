@@ -8,7 +8,9 @@ import process from "node:process";
 
 import { afterEach, beforeEach, test } from "vitest";
 
-import { checkLock } from "./check.mjs";
+import { checkLock, readRecord, runCheck } from "./check.mjs";
+import { workingTree } from "./git.mjs";
+import { summarizePlaywright } from "./playwright-summary.mjs";
 
 let repo;
 let lockFile;
@@ -68,4 +70,64 @@ test("释放时锁已被别人接手就不删", () => {
   writeFileSync(lockFile, "424242\n");
   release();
   assert.equal(readFileSync(lockFile, "utf8").trim(), "424242");
+});
+
+test("完整质量门保留实际 worker、项目重试上限和重试后通过的用例路径", () => {
+  const playwright = summarizePlaywright({
+    config: {
+      workers: 8,
+      metadata: { actualWorkers: 1 },
+      projects: [{ retries: 0 }, { retries: 2 }],
+    },
+    suites: [
+      {
+        title: "resize.spec.ts",
+        suites: [
+          {
+            title: "网格",
+            specs: [
+              { title: "保留旧屏", tests: [{ projectName: "desktop", status: "flaky" }] },
+              { title: "接管", tests: [{ projectName: "web", status: "expected" }] },
+            ],
+          },
+        ],
+      },
+    ],
+    stats: { flaky: 1 },
+  });
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=Sigo",
+      "-c",
+      "user.email=sigo@example.test",
+      "-c",
+      "commit.gpgSign=false",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "初始化测试仓库",
+    ],
+    { cwd: repo },
+  );
+  assert.equal(runCheck(repo, { run: () => ({ status: 0, playwright }) }), 0);
+  assert.deepEqual(readRecord(repo, workingTree(repo)).playwright, {
+    workers: 1,
+    retries: 2,
+    flaky: ["desktop › resize.spec.ts › 网格 › 保留旧屏"],
+  });
+});
+
+test("汇总发现重试统计缺项时报告错误", () => {
+  assert.throws(
+    () =>
+      summarizePlaywright({
+        config: { workers: 1, projects: [{ retries: 1 }] },
+        suites: [],
+        stats: { flaky: 1 },
+      }),
+    /重试通过的用例数量与汇总不一致/,
+  );
 });
