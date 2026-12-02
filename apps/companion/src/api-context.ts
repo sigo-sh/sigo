@@ -97,7 +97,10 @@ export interface ApiRoute {
 }
 
 /** 本机主人的工作台访问：不要设备证明，接管显示「这台电脑」，会话失效（Companion 停止）或换 core 时结束流。 */
-export function ownerAccess(caller: OwnerCaller, options: ApiOptions): WorkbenchAccess {
+export function ownerAccess(
+  caller: OwnerCaller,
+  options: Pick<ApiOptions, "watchCore">,
+): WorkbenchAccess {
   return {
     // 每次兑换是一个会话：不同标签页、不同窗口各自接管，互相看到对方是「这台电脑」。
     controlScopeId: `owner:${caller.session}`,

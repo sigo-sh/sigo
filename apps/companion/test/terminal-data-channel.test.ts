@@ -1,0 +1,346 @@
+import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { proofMessage, type DeviceProof, type ProofPurpose } from "@sigo/access/contract";
+import { Access } from "@sigo/access/server";
+import { CoreSessions, type CoreSession } from "@sigo/environment/server";
+import {
+  decodeDownstreamRecord,
+  encodeTerminalRecords,
+  TerminalRecordReader,
+  type DownstreamRecord,
+  type UpstreamRecord,
+} from "@sigo/terminals/contract";
+import { TerminalControl } from "@sigo/terminals/server";
+import { afterEach, expect, test } from "vitest";
+
+import { deviceAccess } from "../src/device-api.ts";
+import { TerminalDataChannels } from "../src/terminal-data-channel.ts";
+import type { WorkbenchAccess } from "../src/workbench.ts";
+
+// 终端数据通道（SIGO-284，ADR-0028）与传输无关的一层：一条通道挂多个终端、按 Access 授权、撤权即结束。
+// core 用协议替身（终端字节逐字节可控）；受信设备用真实 Access（临时状态目录、真实签名的 ticket 与证明）。
+// 真实 core 与 WebSocket 传输见 tooling/tests/terminal-data-channel.spec.ts。
+
+const ENVIRONMENT = "env-1";
+const reference = (address: string) => ({ environmentId: ENVIRONMENT, coreId: "core-1", address });
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+function unused(): never {
+  throw new Error("这个测试用不到。");
+}
+
+/** 一个 core 替身：t1、t2 两个运行中终端，各自先给尺寸再给 `outputs` 里的字节；接管后记下写入的命令。 */
+function fakeCore(outputs: Record<string, Uint8Array[]>) {
+  const written: { address: string; command: string }[] = [];
+  const released: string[] = [];
+  const core: CoreSession = {
+    coreId: "core-1",
+    name: "core",
+    directory: {
+      terminals: Object.keys(outputs).map((address) => ({ address, state: "live" })),
+    },
+    async *observe(address, signal) {
+      try {
+        yield { kind: "resize", cols: 80, rows: 24 };
+        for (const data of outputs[address] ?? []) yield { kind: "data", data };
+        await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+      } finally {
+        released.push(address);
+      }
+    },
+    async openActive(address, grid, signal) {
+      written.push({ address, command: `resize ${grid.cols}x${grid.rows}` });
+      return {
+        send(command) {
+          written.push({
+            address,
+            command:
+              command.kind === "data"
+                ? `data ${Buffer.from(command.data).toString("hex")}`
+                : `resize ${command.cols}x${command.rows}`,
+          });
+          return true;
+        },
+        closed: new Promise<undefined>((resolve) =>
+          signal.addEventListener("abort", () => resolve(undefined), { once: true }),
+        ),
+      };
+    },
+    documents: unused,
+    follow: unused,
+    terminal: unused,
+    run: unused,
+    kill: unused,
+    label: unused,
+    screen: unused,
+    input: unused,
+  };
+  class OneCore extends CoreSessions {
+    override async find(coreId: string) {
+      return coreId === core.coreId ? core : undefined;
+    }
+  }
+  const coreSessions = new OneCore([]);
+  const terminalControl = new TerminalControl(coreSessions, ENVIRONMENT);
+  return {
+    written,
+    released,
+    channels: new TerminalDataChannels({
+      coreSessions,
+      environmentId: ENVIRONMENT,
+      terminalControl,
+    }),
+  };
+}
+
+/** 本机主人的访问（`owner:<会话>`），`end()` 模拟会话失效。 */
+function ownerAccess(): WorkbenchAccess & { end(): void } {
+  const lifetime = new AbortController();
+  return {
+    controlScopeId: "owner:session-1",
+    holder: () => ({ kind: "computer" }),
+    active: () => !lifetime.signal.aborted,
+    mayControl: () => !lifetime.signal.aborted,
+    authorize: () => undefined,
+    watch(controller) {
+      const abort = () => controller.abort();
+      lifetime.signal.addEventListener("abort", abort, { once: true });
+      return () => lifetime.signal.removeEventListener("abort", abort);
+    },
+    end: () => lifetime.abort(),
+  };
+}
+
+/** 一条通道的对端：收下行记录、记下结束原因。 */
+function peer() {
+  const reader = new TerminalRecordReader(decodeDownstreamRecord);
+  const records: DownstreamRecord[] = [];
+  const ended: string[] = [];
+  return {
+    records,
+    ended,
+    transport: {
+      send(bytes: Uint8Array) {
+        records.push(...reader.push(bytes));
+        return 0;
+      },
+      drained: () => Promise.resolve(),
+      close(reason: string) {
+        ended.push(reason);
+      },
+    },
+    /** 某个挂载收到的终端字节（拼接，十六进制）。 */
+    output(mountId: number) {
+      return Buffer.concat(
+        records.flatMap((record) =>
+          record.kind === "output" && record.mountId === mountId ? [record.data] : [],
+        ),
+      ).toString("hex");
+    },
+  };
+}
+
+const send = (channel: { receive(bytes: Uint8Array): void }, ...records: UpstreamRecord[]) =>
+  channel.receive(encodeTerminalRecords(records));
+
+test("一条通道挂两个终端：各自先 mounted、控制与尺寸，再收到 core 的原始字节，互不串流", async () => {
+  const { channels } = fakeCore({
+    t1: [Uint8Array.of(0x00, 0xff, 0x1b), Uint8Array.of(0x41)],
+    t2: [new TextEncoder().encode("中文")],
+  });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(
+    channel,
+    { kind: "mount", mountId: 1, visible: true, reference: reference("t1") },
+    { kind: "mount", mountId: 2, visible: false, reference: reference("t2") },
+  );
+  await expect
+    .poll(() => [client.output(1), client.output(2)])
+    .toEqual(["00ff1b41", "e4b8ade69687"]);
+  expect(client.records[0]).toEqual({ kind: "hello", version: 1, maxRecordBytes: 65600 });
+  for (const mountId of [1, 2]) {
+    const own = client.records.filter(
+      (record) => "mountId" in record && record.mountId === mountId,
+    );
+    expect(own.slice(0, 3)).toEqual([
+      { kind: "mounted", mountId },
+      expect.objectContaining({ kind: "control", mountId, epoch: 1, owner: "none", takeId: 0 }),
+      { kind: "size", mountId, cols: 80, rows: 24 },
+    ]);
+  }
+});
+
+test("接管+RESIZE 一条记录：回执带 takeId 与新代次，之后的输入按顺序写进 core；旧代次的输入不写", async () => {
+  const { channels, written } = fakeCore({ t1: [] });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(channel, { kind: "mount", mountId: 1, visible: false, reference: reference("t1") });
+  await expect.poll(() => client.records.some((record) => record.kind === "control")).toBe(true);
+  send(channel, { kind: "take", mountId: 1, takeId: 7, cols: 100, rows: 30 });
+  await expect
+    .poll(() => client.records.find((record) => record.kind === "control" && record.takeId === 7))
+    .toMatchObject({ take: "taken", owner: "self" });
+  const taken = client.records.find((record) => record.kind === "control" && record.takeId === 7);
+  if (taken?.kind !== "control") throw new Error("没有接管回执。");
+  expect(taken.epoch).toBeGreaterThan(1);
+  send(
+    channel,
+    { kind: "input", mountId: 1, epoch: taken.epoch, data: Uint8Array.of(0x61) },
+    { kind: "input", mountId: 1, epoch: 1, data: Uint8Array.of(0x78) },
+    { kind: "input", mountId: 1, epoch: taken.epoch, data: Uint8Array.of(0x62, 0x0d) },
+    { kind: "resize", mountId: 1, epoch: taken.epoch, cols: 90, rows: 20 },
+  );
+  await expect
+    .poll(() => written.map(({ command }) => command))
+    .toEqual(["resize 100x30", "data 61", "data 620d", "resize 90x20"]);
+});
+
+test("卸载与断开：卸载放掉该终端的 core 查看流；对端断开放掉全部", async () => {
+  const { channels, released } = fakeCore({ t1: [], t2: [] });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(
+    channel,
+    { kind: "mount", mountId: 1, visible: true, reference: reference("t1") },
+    { kind: "mount", mountId: 2, visible: true, reference: reference("t2") },
+  );
+  await expect.poll(() => client.records.filter(({ kind }) => kind === "size").length).toBe(2);
+  send(channel, { kind: "unmount", mountId: 1 });
+  await expect.poll(() => released).toEqual(["t1"]);
+  expect(client.records).toContainEqual({ kind: "unmounted", mountId: 1, reason: "unmounted" });
+  channel.close();
+  await expect.poll(() => released.toSorted()).toEqual(["t1", "t2"]);
+  expect(channels.size).toBe(0);
+});
+
+test("不存在的终端：unmounted terminal_unavailable，通道照常", async () => {
+  const { channels } = fakeCore({ t1: [Uint8Array.of(0x41)] });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(
+    channel,
+    { kind: "mount", mountId: 1, visible: true, reference: reference("t9") },
+    { kind: "mount", mountId: 2, visible: true, reference: reference("t1") },
+  );
+  await expect.poll(() => client.output(2)).toBe("41");
+  expect(client.records).toContainEqual({
+    kind: "unmounted",
+    mountId: 1,
+    reason: "terminal_unavailable",
+  });
+  expect(client.ended).toEqual([]);
+});
+
+test("非法记录：通道以 protocol_error 结束，不跳过继续", async () => {
+  const { channels, released } = fakeCore({ t1: [] });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+  await expect.poll(() => client.records.some(({ kind }) => kind === "size")).toBe(true);
+  channel.receive(Uint8Array.of(1, 0, 0, 0, 0x7f));
+  expect(client.records.at(-1)).toEqual({ kind: "end", reason: "protocol_error" });
+  expect(client.ended).toEqual(["protocol_error"]);
+  await expect.poll(() => released).toEqual(["t1"]);
+});
+
+test("本机主人会话失效：通道以 session_ended 结束", async () => {
+  const { channels } = fakeCore({ t1: [] });
+  const client = peer();
+  const access = ownerAccess();
+  channels.open(access, client.transport);
+  access.end();
+  await expect.poll(() => client.ended).toEqual(["session_ended"]);
+  expect(client.records.at(-1)).toEqual({ kind: "end", reason: "session_ended" });
+});
+
+// ---- 受信设备：真实 Access ----
+
+function signedProof(
+  purpose: ProofPurpose,
+  challenge: string,
+  key: { privateKey: KeyObject; publicKey: KeyObject },
+): DeviceProof {
+  const jwk = key.publicKey.export({ format: "jwk" });
+  const signature = sign("sha256", Buffer.from(proofMessage(purpose, challenge)), {
+    key: key.privateKey,
+    dsaEncoding: "ieee-p1363",
+  });
+  return {
+    challenge,
+    key: { kty: "EC", crv: "P-256", x: String(jwk.x), y: String(jwk.y) },
+    signature: signature.toString("base64url"),
+  };
+}
+
+/** 真实 Access 上一台经 ticket 接入的受信设备：返回会话与设备钥。 */
+async function trustedDevice() {
+  const root = mkdtempSync(join(tmpdir(), "sigo-data-channel-"));
+  roots.push(root);
+  const access = new Access(root);
+  const key = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const { ticket } = access.issueTicket();
+  const challenge = access.issueChallenge("ticket");
+  if (!challenge) throw new Error("拿不到挑战。");
+  const redeemed = access.redeemTicket({ ...signedProof("ticket", challenge, key), ticket });
+  if (typeof redeemed === "string") throw new Error(`ticket 兑换失败：${redeemed}`);
+  const deviceId = access.listDevices()[0]?.id;
+  if (!deviceId) throw new Error("没有受信设备。");
+  /** 这台设备的会话出示 `observe` 证明。 */
+  const observeProof = () => {
+    const issued = access.issueChallenge("observe", redeemed.session);
+    if (!issued) throw new Error("拿不到挑战。");
+    return signedProof("observe", issued, key);
+  };
+  return { access, session: redeemed.session, deviceId, observeProof };
+}
+
+function deviceWorkbenchAccess(access: Access, session: string | undefined) {
+  return deviceAccess({
+    options: { access, watchCore: () => () => undefined },
+    session,
+    request: { headers: {} },
+  });
+}
+
+test("受信设备出示 observe 证明才能打开；撤权时已开通道立即以 access_revoked 结束", async () => {
+  const { channels, released } = fakeCore({ t1: [Uint8Array.of(0x41)] });
+  const device = await trustedDevice();
+  try {
+    const workbench = deviceWorkbenchAccess(device.access, device.session);
+    // 没有证明、证明不对、没有会话：都打不开。
+    expect(channels.authorize(workbench, undefined)).toBe("invalid_request");
+    const other = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const forged = signedProof(
+      "observe",
+      device.access.issueChallenge("observe", device.session) ?? "",
+      other,
+    );
+    expect(channels.authorize(workbench, forged)).toBe("invalid_proof");
+    expect(
+      channels.authorize(deviceWorkbenchAccess(device.access, undefined), device.observeProof()),
+    ).toBe("session_required");
+
+    expect(channels.authorize(workbench, device.observeProof())).toBeUndefined();
+    const client = peer();
+    const channel = channels.open(workbench, client.transport);
+    send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+    await expect.poll(() => client.output(1)).toBe("41");
+
+    device.access.revokeLocalDevice(device.deviceId);
+    expect(client.ended).toEqual(["access_revoked"]);
+    expect(client.records.at(-1)).toEqual({ kind: "end", reason: "access_revoked" });
+    await expect.poll(() => released).toEqual(["t1"]);
+    // 撤权之后同一会话再出示证明也打不开。
+    expect(channels.authorize(workbench, undefined)).toBe("session_required");
+  } finally {
+    device.access.close();
+  }
+});
