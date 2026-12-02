@@ -2,6 +2,7 @@
 export class GridCover {
   #layer: HTMLCanvasElement | undefined;
   #removal = 0;
+  #behind = false;
 
   get active(): boolean {
     return !!this.#layer;
@@ -16,7 +17,17 @@ export class GridCover {
     source: HTMLCanvasElement,
     pixels: { width: number; height: number },
   ): void {
-    if (this.#layer) return;
+    if (this.#layer) {
+      if (this.#behind) {
+        // 直接画布已有后续输出时刷新保护层；尚未接上合成的透明 backing 不会抹掉已呈现的位图。
+        this.#layer
+          .getContext("2d")
+          ?.drawImage(source, 0, 0, this.#layer.width, this.#layer.height);
+        this.#layer.style.zIndex = "1";
+        this.#behind = false;
+      }
+      return;
+    }
     const layer = document.createElement("canvas");
     layer.width = pixels.width;
     layer.height = pixels.height;
@@ -26,6 +37,7 @@ export class GridCover {
       top: "0",
       left: "0",
       pointerEvents: "none",
+      zIndex: "1",
     });
     const context = layer.getContext("2d");
     if (!context) throw new Error("无法保留终端画面的像素");
@@ -44,15 +56,35 @@ export class GridCover {
     layer.style.height = canvas.style.height;
     layer.getContext("2d")?.drawImage(bitmap, 0, 0);
     canvas.style.visibility = "";
-    // 让已完成的位图跨过合成器接入新画布的第一帧，再恢复直接出画。
+    canvas.style.position = "relative";
+    canvas.style.zIndex = "0";
+    // WebKit 首次合成新 GPU 画布可以晚于 Worker 和页面动画帧。把已提交位图留在画布后面，
+    // 透明区域自然透出同一帧；后续 GPU 帧直接显示，下一次交接复用同一层，隐藏时统一释放。
     this.#removal = requestAnimationFrame(() => {
-      this.#removal = requestAnimationFrame(() => this.release());
+      this.#removal = requestAnimationFrame(() => {
+        layer.style.zIndex = "-1";
+        if (layer.parentElement) layer.parentElement.style.isolation = "isolate";
+        this.#behind = true;
+        this.#removal = requestAnimationFrame(() => {
+          this.#removal = requestAnimationFrame(() => this.releaseIfOpaque(canvas));
+        });
+      });
     });
+  }
+
+  /** GPU 清屏总会把整张颜色附件置为不透明。只核实 backing 是否已交付，不依据终端颜色或文字判空。 */
+  releaseIfOpaque(canvas: HTMLCanvasElement): void {
+    if (!this.#behind) return;
+    const sample = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+    if (!sample) return;
+    sample.drawImage(canvas, 0, 0, 1, 1, 0, 0, 1, 1);
+    if (sample.getImageData(0, 0, 1, 1).data[3] === 255) this.release();
   }
 
   release(): void {
     this.retain();
     this.#layer?.remove();
     this.#layer = undefined;
+    this.#behind = false;
   }
 }

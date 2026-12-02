@@ -340,6 +340,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       });
     },
     pushFrame(frame) {
+      if (canvas && cover.active) cover.releaseIfOpaque(canvas);
       send({ kind: "frame", pane, frame }, [frame]);
     },
     readText() {

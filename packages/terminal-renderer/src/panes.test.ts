@@ -320,9 +320,15 @@ for (const backend of ["auto", "webgl2"] as const)
         resolve();
       });
     });
-    const cleared = await shoot(screen);
-    for (let i = 0; i < cleared.data.length; i += 4) {
-      if (cleared.data[i] !== 16 || cleared.data[i + 1] !== 20 || cleared.data[i + 2] !== 24)
-        throw new Error(`已确认空屏在像素 ${i / 4} 留有旧内容`);
+    // 连拍覆盖新位图、下层 GPU backing 接入合成及保护层回收，不跳过第一张截图。
+    for (let shot = 0; shot < 3; shot++) {
+      const cleared = await shoot(screen);
+      for (let i = 0; i < cleared.data.length; i += 4) {
+        if (cleared.data[i] !== 16 || cleared.data[i + 1] !== 20 || cleared.data[i + 2] !== 24)
+          throw new Error(
+            `已确认空屏第 ${shot + 1} 张在像素 ${i / 4} 得到 ${cleared.data.slice(i, i + 4)}，画布数量 ${screen.childElementCount}`,
+          );
+      }
     }
+    await expect.poll(() => screen.childElementCount).toBe(1);
   });
