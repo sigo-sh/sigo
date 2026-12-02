@@ -3,7 +3,7 @@
 # Android · Inbox（AndroidInbox）
 
 - 源码：[AndroidInbox.dc.html](../AndroidInbox.dc.html)
-- 源码哈希：`sha256:325fc96a753db1e0`
+- 源码哈希：`sha256:4e3e69db2b4adf65`
 - 页面标题：Sigo Android Inbox
 - 分组：iPad / Android
 - 预览尺寸：412 × 915

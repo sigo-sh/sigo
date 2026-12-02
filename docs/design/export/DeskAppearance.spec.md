@@ -3,7 +3,7 @@
 # Desktop · 外观设置（DeskAppearance）
 
 - 源码：[DeskAppearance.dc.html](../DeskAppearance.dc.html)
-- 源码哈希：`sha256:a7a1d1e62126e711`
+- 源码哈希：`sha256:f17c6dd209b8cee9`
 - 页面标题：Sigo 外观设置
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

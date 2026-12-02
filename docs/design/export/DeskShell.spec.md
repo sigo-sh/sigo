@@ -3,7 +3,7 @@
 # 组件 · DeskShell 桌面外壳（DeskShell）
 
 - 源码：[DeskShell.dc.html](../DeskShell.dc.html)
-- 源码哈希：`sha256:e117dc84166cd958`
+- 源码哈希：`sha256:6b650aaf753a3eef`
 - 页面标题：组件 · 桌面外壳
 - 分组：共享组件
 - 预览尺寸：1440 × 900

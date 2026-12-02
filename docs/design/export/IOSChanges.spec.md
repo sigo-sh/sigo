@@ -3,7 +3,7 @@
 # iOS · 变更视图（IOSChanges）
 
 - 源码：[IOSChanges.dc.html](../IOSChanges.dc.html)
-- 源码哈希：`sha256:404aa886afaf9057`
+- 源码哈希：`sha256:bc79fd267afe4ce9`
 - 页面标题：Sigo iOS 变更视图
 - 分组：iOS
 - 预览尺寸：390 × 844
