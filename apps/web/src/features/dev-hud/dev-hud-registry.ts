@@ -5,10 +5,10 @@
  *
  * ```ts
  * registerDevHudSection({
- *   id: "host",
- *   title: "Host",
+ *   id: "channel",
+ *   title: "数据通道",
  *   order: 0,
- *   rows: () => [{ label: "版本", value: `${host.version} · ghostty ${host.ghostty}` }],
+ *   rows: () => [{ label: "连接", value: `${channel.open} 条` }],
  * });
  * ```
  *

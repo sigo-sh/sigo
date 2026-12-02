@@ -225,7 +225,7 @@ git tag -a desktop-v0.1.0 origin/main -m "Sigo Desktop 0.1.0"
 git push origin desktop-v0.1.0
 ```
 
-工作流从 tag 读取版本号，在 Apple Silicon 和 Intel runner 上分别编译原生终端 Host，从 DMG 启动工作台并核对 Host 握手。完成后从该次运行的 **Artifacts** 下载对应架构的 DMG 和 `SHA256SUMS`，可用 `shasum -a 256 -c SHA256SUMS` 核对下载结果。
+工作流从 tag 读取版本号，在 Apple Silicon 和 Intel runner 上分别打包，从 DMG 启动工作台并核对桌面协议托管与跨源隔离。完成后从该次运行的 **Artifacts** 下载对应架构的 DMG 和 `SHA256SUMS`，可用 `shasum -a 256 -c SHA256SUMS` 核对下载结果。
 
 默认生成用于测试的临时签名包。需要面向用户分发时，用仓库 ruleset 将 `desktop-v*` tag 的创建、更新和删除权限限制给发布者。在 GitHub 创建 `desktop-signing` 环境，将部署规则设为仅允许 `desktop-v*` tag，配置以下环境 secrets，再将仓库 Actions 变量 `SIGO_DESKTOP_SIGNED` 设为 `true`。随后推送新的桌面 tag，工作流会公证 App 和 DMG，并核验票据及 App 的 Gatekeeper 判定。
 
@@ -237,7 +237,7 @@ git push origin desktop-v0.1.0
 | `APPLE_API_KEY_ID`     | App Store Connect Key ID                                 |
 | `APPLE_API_ISSUER`     | App Store Connect Issuer ID                              |
 
-本机装齐 Zig 0.16、Rust 和 `wasm32-unknown-unknown` 目标后，可以构建和验收本机架构的预览包。桌面 bundle ID 为 `sh.sigo.desktop`，与登录回调 scheme 对齐。
+本机装齐 Rust 和 `wasm32-unknown-unknown` 目标（渲染器 wasm）后，可以构建和验收本机架构的预览包；没装 Zig 时设 `SIGO_TERMINAL_VT_PREBUILT=1` 用 `wasm.json` 锁定的终端引擎 wasm（见下文「本地终端引擎」）。桌面包不含原生模块。桌面 bundle ID 为 `sh.sigo.desktop`，与登录回调 scheme 对齐。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -248,18 +248,6 @@ bash apps/desktop/scripts/verify-dmg.sh .scratch/desktop-package/Sigo-0.1.0-mac-
 ```
 
 上游工作流和取舍见 [macOS DMG 打包调研](./docs/research/desktop-packaging.md)。
-
-### 终端 Host（原生模块）
-
-桌面在独立的 utility process（`Sigo Terminal Host`）里加载终端 Host。Rust 模块经 napi-rs 链接原生 libghostty-vt。`packages/terminal-host/ghostty.json` 锁定和 herdr-core 相同的 Ghostty 提交及 Sigo 的只读搜索扩展。页面每次加载时经 preload 取得一条 MessagePort，随后从端口收到 Host v2 握手与搜索能力，再用同一端口传输终端数据。构建和握手约定见 [ADR-0017](./docs/adr/0017-terminal-host-owns-terminal-state.md)。
-
-`pnpm build` 按本机工具链选一条路：
-
-- **装了 Zig 0.16 和 Rust（cargo）**：下载并校验锁定的 Ghostty 源码（缓存在 `~/.cache/sigo/ghostty/`，`XDG_CACHE_HOME` 优先）。构建会先核对搜索扩展的 SHA-256，再把它应用到本检出的源码副本，最后编出 `packages/terminal-host/dist/native/<平台>-<架构>/terminal-host.node`。macOS 用 `brew install zig@0.16`（keg-only，构建脚本会在 Homebrew 目录里找到它）或设 `ZIG=<zig 路径>`。Rust 用 rustup 装 stable，带 rustfmt 与 clippy。
-- **没装 Zig（干净环境）**：照常执行上面的 `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm --filter @sigo/desktop start` 即可启动桌面。构建会按 `packages/terminal-host/prebuilds.json` 从 GitHub Release 下载本平台预编译包（mac arm64/x64、Linux x64、Windows x64），校验 sha256 后放进被忽略的 `packages/terminal-host/prebuilds/`。本平台还没有发布或离线时，构建提示「终端 Host 不可用，桌面照常运行」，桌面能正常启动，控制台报不可用的原因，终端走现有链路。装了 Zig 也想用预编译包时设 `SIGO_TERMINAL_HOST_PREBUILT=1`；预编译包放在镜像或本地目录时用 `SIGO_TERMINAL_HOST_PREBUILD_BASE=<地址或目录>`（目录结构 `<release>/terminal-host-<平台>-<架构>.node`）。
-- 运行时也可用 `SIGO_TERMINAL_HOST_NATIVE=<.node 路径>` 指定模块，优先于以上两者。
-
-`pnpm check` 包含终端 Host 的 Rust 质量门（`pnpm rust:check`、`cargo fmt --check`、Clippy 拒绝警告和 `cargo test`）。缺少 Zig 时只跑 fmt，CI 要求工具链齐全。发布预编译包时，在 `Terminal Host prebuilds` 工作流填 release，再把它打印的搜索扩展身份和各平台 SHA-256 写进 `prebuilds.json`。构建校验 Ghostty 提交、扩展身份和产物摘要。所有 addon 来源在加载时按本版本的锁定值校验已声明的搜索扩展。缺少扩展的旧本地或指定 v2 模块继续提供普通终端功能，搜索栏会标明暂不支持。
 
 在有图形会话的环境中，可用真实 core 跑桌面端到端验收。测试会创建并停止隔离的 core。
 

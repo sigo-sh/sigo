@@ -7,11 +7,11 @@
  */
 
 /**
- * 追踪点位，按链路顺序。链路换成 Rust Host（SIGO-178 以后）沿用同一套名字：
+ * 追踪点位，按链路顺序：
  * - `key`：按键事件发生（DOM keydown 的 `timeStamp`）。
- * - `send`：输入离开渲染端（现在是发出 `/api/terminal/input`；Host 链路是投进 MessagePort）。
- * - `core`：输入交给 core（Companion / Host 把字节写进 core 套接字之后）。
- * - `echo`：这次按键之后第一段输出回到渲染端（现在是终端流事件到达；Host 链路是差分帧到达）。
+ * - `send`：输入离开渲染端（写进终端数据通道）。
+ * - `core`：输入交给 core（Companion 把字节写进 core 套接字之后）。
+ * - `echo`：这次按键之后第一段输出回到渲染端（数据通道上的输出记录到达）。
  * - `paint`：带着这段输出的那一帧画完（渲染器在 rAF 里提交之后）。
  */
 export const LATENCY_POINTS = ["key", "send", "core", "echo", "paint"] as const;

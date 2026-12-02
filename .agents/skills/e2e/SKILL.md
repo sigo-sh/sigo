@@ -179,11 +179,11 @@ pnpm check:full   # 收尾：快档 + 全量 Playwright
 2. **skip 不是 pass。** `desktop.spec.ts` 缺 `SIGO_TEST_DESKTOP=1` 或缺 hc 时 skip；通知的真实 core 用例缺 hc 时 skip。读总结行里的 passed / skipped 数量，不只看退出码。
 3. **条件断言永远不执行。** `if (core.monitor && before)` 之类的守卫在夹具模式直接跳过。新用例要么两条分支都断言，要么显式 `test.skip` 并说明；不要复制静默守卫。
 4. **canvas 不是 PTY。** `captureScreen` 拦截 `fillText` 并按坐标拼接，清屏、滚屏和绘制顺序都会影响结果。字节和尺寸只信探针。
-5. **夹具自证。** `observe.spec.ts` 的夹具用 `update(value)` 自己累加 `keys` 再画回页面，页面和夹具天然一致。这只证明 Companion 转发，不证明真实 hc。
+5. **夹具自证。** 夹具模式用 `update(value)` 自己累加 `keys` 再画回页面，页面和夹具天然一致。这只证明 Companion 转发，不证明真实 hc。
 6. **编码错位。** 把 `keys` 当 UTF-8 断言，或把十六进制写成大写。统一用小写十六进制精确比较。
-7. **旧构建。** 改源码后直接 `playwright test` 会跑上一次 `dist`。先 `pnpm build:test`（带 `VITE_SIGO_TEST_HOOKS=1`，验收埋点如 `window.sigoTerminalHost.screenText` 只在测试构建里有；正式 `pnpm build` 的产物里没有），或用会构建的 `pnpm test`。
+7. **旧构建。** 改源码后直接 `playwright test` 会跑上一次 `dist`。先 `pnpm build:test`（带 `VITE_SIGO_TEST_HOOKS=1`，验收埋点如 `window.sigoTerminalScreen.screenText` 只在测试构建里有；正式 `pnpm build` 的产物里没有），或用会构建的 `pnpm test`。
 8. **状态目录复用。** 固定 `SIGO_STATE_DIR` 或端口会让旧设备、旧会话让用例假通过。每个用例新建临时根目录并断言资源都在其下。
-9. **并发没真正并发。** 不卡住两个 `/api/terminal/control` 请求，就只测到先后调用；200/409 可能因为时序偶然通过。
+9. **并发没真正并发。** 不卡住两个接管（数据通道上的 take 记录），就只测到先后调用；200/409 可能因为时序偶然通过。
 10. **只断言 UI 文案。** 页面说 `You have control` 不代表输入送达。同时断言 API 状态或探针字节。
 11. **超时掩盖问题。** 把 `expect.poll` 或 `test.setTimeout` 一味加大，会把泄漏、死锁和未启动的 core 变成慢绿。先定位哪一步没收敛。
 12. **清理泄漏。** 没停的 Companion 或 core 会影响下一轮端口和 socket，制造随机绿/红。`finally` 里逐个释放，不按进程名批量杀。
