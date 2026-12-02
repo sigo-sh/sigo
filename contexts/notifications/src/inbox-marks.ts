@@ -14,10 +14,17 @@ import {
 } from "@sigo/terminals/contract";
 import { z } from "zod";
 
+/** 投影更新来源：区分历史快照恢复（初始/重连/missed）与确认的新增量事件。 */
+export type InboxProjectionOrigin = "snapshot" | "event" | "missed";
+
 /** Agent 投影：当前快照与变化通知（由 terminals 的 AgentProjection 提供）。 */
 export interface InboxSource {
   current():
-    | { inbox: TerminalInbox; resolve(target: InboxRequest | TerminalReference): InboxResolution }
+    | {
+        inbox: TerminalInbox;
+        origin?: InboxProjectionOrigin;
+        resolve(target: InboxRequest | TerminalReference): InboxResolution;
+      }
     | undefined;
   subscribe(listener: () => void): () => void;
 }
@@ -134,16 +141,32 @@ export class InboxMarks {
     };
   }
 
-  /** 带标记的 Inbox 来源：投影变化或标记变化都通知。 */
+  /** 带标记的 Inbox 来源：投影变化或标记变化都通知；投影保留原始 origin，标记变化标为 event。 */
   marked(source: InboxSource): InboxSource {
+    let fromMarks = false;
     return {
       current: () => {
         const projected = source.current();
-        return projected && { ...projected, inbox: this.decorate(projected.inbox) };
+        if (!projected) return undefined;
+        return {
+          ...projected,
+          ...(fromMarks && { origin: "event" as const }),
+          inbox: this.decorate(projected.inbox),
+        };
       },
       subscribe: (listener) => {
-        const offSource = source.subscribe(listener);
-        const offMarks = this.subscribe(listener);
+        const offSource = source.subscribe(() => {
+          fromMarks = false;
+          listener();
+        });
+        const offMarks = this.subscribe(() => {
+          fromMarks = true;
+          try {
+            listener();
+          } finally {
+            fromMarks = false;
+          }
+        });
         return () => {
           offSource();
           offMarks();

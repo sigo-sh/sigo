@@ -106,8 +106,12 @@ export interface EnvironmentTerminalDelta {
   readonly generation: number;
   readonly seq: number;
   readonly terminals: ReadonlyMap<string, CoreRawTerminal>;
+  /** 该本机 core 当前已知的机器目标列表（供 AgentProjection 投影远端机器终端与父子关系）。 */
+  readonly machines?: readonly CoreMachine[];
   readonly changedAddress?: string;
   readonly eventType?: string;
+  /** 本机 core 因切换/清理而移除时为 true，通知下游丢弃该 core 及其路由机器的投影。 */
+  readonly removed?: boolean;
 }
 
 /** 供 Stage 4（SIGO-261 LayoutWatchHub）挂载的共享文档失效信号。 */
@@ -366,7 +370,48 @@ export class EnvironmentProjection {
     }
     if (matched.ready) {
       this.#emitSnapshot("resync");
+      this.#emitDelta(matched, "snapshot");
+      this.#emitMachineDocsInvalidated(matched, "resync");
     }
+  }
+
+  /** 读取当前所有已就绪本机 core 的原始终端快照与机器列表（供后加入的 `subscribeDeltas` 消费方同步基线）。 */
+  currentDeltas(): EnvironmentTerminalDelta[] {
+    const result: EnvironmentTerminalDelta[] = [];
+    for (const core of this.#cores.values()) {
+      if (!core.ready) continue;
+      const terminals = new Map<string, CoreRawTerminal>();
+      for (const [address, entry] of core.terminals) {
+        terminals.set(address, entry.raw);
+      }
+      result.push({
+        coreId: core.coreId,
+        coreName: core.coreName,
+        origin: "snapshot",
+        generation: core.sessionGeneration,
+        seq: core.seq,
+        terminals,
+        machines: [...core.machines],
+      });
+    }
+    return result;
+  }
+
+  /** 复用已打开的共享本机 core 控制会话按需补读单个终端（`terminal.get`），不另开短连接。 */
+  readTerminal(coreId: string, address: string, signal?: AbortSignal): Promise<unknown> {
+    for (const core of this.#cores.values()) {
+      if (core.coreId !== coreId) continue;
+      const session = this.#manager.getOpenSession(core.path);
+      if (session && session.coreId === coreId) {
+        return readSessionTerminal(session, address, signal);
+      }
+    }
+    return Promise.reject(
+      new CoreSessionError("stream", "closed", {
+        method: "terminal.get",
+        message: "Local core session is not open.",
+      }),
+    );
   }
 
   /** 读取当前最新投影快照；尚未同步过任何 core 时返回 undefined。 */
@@ -522,10 +567,15 @@ export class EnvironmentProjection {
 
   /** 重置全部订阅与投影（切换 core 选择时调用）。 */
   reset(): void {
+    const removed: ProjectedLocalCore[] = [];
     for (const core of this.#cores.values()) {
+      if (core.ready) removed.push(core);
       this.#disposeCore(core);
     }
     this.#cores.clear();
+    for (const core of removed) {
+      this.#emitCoreRemoved(core);
+    }
   }
 
   /** 停止投影并释放全部监听器与定时器。 */
@@ -542,14 +592,17 @@ export class EnvironmentProjection {
   #prune(activePaths: readonly string[]): void {
     this.#manager.prune(activePaths);
     const keep = new Set(activePaths);
-    let removed = false;
+    const removed: ProjectedLocalCore[] = [];
     for (const [path, core] of this.#cores) {
       if (keep.has(path)) continue;
+      if (core.ready) removed.push(core);
       this.#disposeCore(core);
       this.#cores.delete(path);
-      removed = true;
     }
-    if (removed && this.getSnapshot()) {
+    for (const core of removed) {
+      this.#emitCoreRemoved(core);
+    }
+    if (removed.length > 0 && this.getSnapshot()) {
       this.#emitSnapshot("resync");
     }
   }
@@ -749,6 +802,7 @@ export class EnvironmentProjection {
         core.ready = true;
         this.#emitSnapshot(reason);
         this.#emitDelta(core, "snapshot");
+        this.#emitCoreAndMachineDocsInvalidated(core, reason === "resync" ? "resync" : "snapshot");
         return;
       }
 
@@ -789,11 +843,7 @@ export class EnvironmentProjection {
 
       this.#emitSnapshot(reason);
       this.#emitDelta(core, "snapshot");
-      this.#emitDocInvalidated({
-        coreId: core.coreId,
-        docName: "herdr-app",
-        reason: reason === "resync" ? "resync" : "snapshot",
-      });
+      this.#emitCoreAndMachineDocsInvalidated(core, reason === "resync" ? "resync" : "snapshot");
 
       // 首帧快照后按需补读一次 terminal.list { all: true }，补齐未覆盖的已结束终端与 machines 列表；
       // 严守 (snapshotGeneration, startSeq) 与删除墓碑，绝不覆盖并发增量或复活已删终端。
@@ -954,11 +1004,7 @@ export class EnvironmentProjection {
 
       this.#emitSnapshot("missed");
       this.#emitDelta(core, "missed");
-      this.#emitDocInvalidated({
-        coreId: core.coreId,
-        docName: "herdr-app",
-        reason: "missed",
-      });
+      this.#emitCoreAndMachineDocsInvalidated(core, "missed");
 
       const snapGen = core.snapshotGeneration;
       const startSeq = core.seq;
@@ -1202,6 +1248,9 @@ export class EnvironmentProjection {
       if (machinesChanged || terminalsChanged) {
         this.#emitSnapshot("resync");
         this.#emitDelta(core, "snapshot");
+        if (machinesChanged) {
+          this.#emitMachineDocsInvalidated(core, "resync");
+        }
       } else if (wasDegraded) {
         this.#emitStatus();
       }
@@ -1418,11 +1467,58 @@ export class EnvironmentProjection {
       generation: core.sessionGeneration,
       seq: core.seq,
       terminals,
+      machines: [...core.machines],
       ...(changedAddress !== undefined && { changedAddress }),
       ...(eventType !== undefined && { eventType }),
     };
     for (const listener of this.#deltaListeners) {
       listener(delta);
+    }
+  }
+
+  #emitCoreRemoved(core: ProjectedLocalCore): void {
+    if (this.#deltaListeners.size === 0) return;
+    const delta: EnvironmentTerminalDelta = {
+      coreId: core.coreId,
+      coreName: core.coreName,
+      origin: "snapshot",
+      generation: core.sessionGeneration,
+      seq: core.seq,
+      terminals: new Map(),
+      machines: [],
+      removed: true,
+    };
+    for (const listener of this.#deltaListeners) {
+      listener(delta);
+    }
+  }
+
+  #emitCoreAndMachineDocsInvalidated(
+    core: ProjectedLocalCore,
+    reason: DocInvalidatedEvent["reason"],
+  ): void {
+    this.#emitDocInvalidated({
+      coreId: core.coreId,
+      docName: "herdr-app",
+      reason,
+    });
+    this.#emitMachineDocsInvalidated(core, reason);
+  }
+
+  #emitMachineDocsInvalidated(
+    core: ProjectedLocalCore,
+    reason: DocInvalidatedEvent["reason"],
+  ): void {
+    const notified = new Set<string>([core.coreId]);
+    for (const machine of core.machines) {
+      if (machine.state !== "connected" || !machine.name || machine.name.includes("/")) continue;
+      if (notified.has(machine.id)) continue;
+      notified.add(machine.id);
+      this.#emitDocInvalidated({
+        coreId: machine.id,
+        docName: "herdr-app",
+        reason,
+      });
     }
   }
 

@@ -14,8 +14,10 @@ import {
 } from "@sigo/notifications/contract";
 import {
   fitPushContent,
+  InboxMarks,
   Notifications,
   resolveAlert,
+  type InboxProjectionOrigin,
   type InboxSource,
 } from "@sigo/notifications/server";
 import {
@@ -136,13 +138,18 @@ function blocked(address: string, message: string, createdAt = 1, turn = 1): Inb
 /** 可控的 Agent 投影：改条目后通知推送循环。`resolve` 默认所有请求都仍有效。 */
 function projection() {
   let inbox: TerminalInbox = { entries: [], fallback: null };
+  let origin: InboxProjectionOrigin | undefined;
   let resolve = (_request: InboxRequest): InboxResolution => ({
     status: "current",
     reference: reference("t1"),
   });
   const listeners = new Set<() => void>();
   const source: InboxSource = {
-    current: () => ({ inbox, resolve: (request) => resolve(request as InboxRequest) }),
+    current: () => ({
+      inbox,
+      ...(origin !== undefined && { origin }),
+      resolve: (request) => resolve(request as InboxRequest),
+    }),
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -150,8 +157,13 @@ function projection() {
   };
   return {
     source,
-    set(entries: InboxEntry[], resolver?: (request: InboxRequest) => InboxResolution) {
+    set(
+      entries: InboxEntry[],
+      resolver?: (request: InboxRequest) => InboxResolution,
+      nextOrigin?: InboxProjectionOrigin,
+    ) {
       inbox = { entries, fallback: null };
+      origin = nextOrigin;
       if (resolver) resolve = resolver;
       for (const listener of listeners) listener();
     },
@@ -631,4 +643,111 @@ test("Android 的「已在别处处理」也是 data 消息，替换键在密封
   const after = open(key, second!.data);
   expect(after).toMatchObject({ state: "handled", collapse: before.collapse });
   expect(before.collapse).toMatch(/^[\w-]{32}$/);
+});
+
+test("初始快照、重连快照与 missed 恢复不重发历史提醒，后续新 Agent 事件照常触发（SIGO-261）", async () => {
+  const { expo, key, set } = await startPush();
+  const histInitial = blocked("t30", "初始快照里已有问题", 1, 1);
+  const histError = entry("t31", {
+    group: "attention",
+    state: "error",
+    message: "历史出错",
+    turn: 1,
+  });
+  // 1. 初始快照：同步基线但不发送推送。
+  set([histInitial, histError], undefined, "snapshot");
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(0);
+
+  // 2. missed 恢复带回新出现的历史 blocked 条目，随后同一 tick 紧接着一个无关终端触发 event：
+  //    两个历史快照条目都绝不推送，只有确认的新 event 推送。
+  const histMissed = blocked("t32", "missed期间历史问题", 1, 1);
+  const freshEvent = blocked("t33", "真实新事件问题", 1, 1);
+  set([histInitial, histError, histMissed], undefined, "missed");
+  set([histInitial, histError, histMissed, freshEvent], undefined, "event");
+
+  await expect.poll(() => expo.raw.length).toBe(1);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(1);
+  expect(open(key, expo.messages()[0]!.data)).toMatchObject({
+    state: "blocked",
+    message: "真实新事件问题",
+  });
+
+  // 3. 重连快照带回历史条目 + 已推送的 t33 已被处理：
+  //    历史条目 t34 不触发新提醒，已发出的 t33 正常撤回（「已在别处处理」）。
+  const histReconnect = blocked("t34", "重连快照里的历史问题", 1, 1);
+  set(
+    [histInitial, histMissed, histReconnect],
+    (req) =>
+      req.reference.address === "t33"
+        ? { status: "handled" }
+        : { status: "current", reference: req.reference },
+    "snapshot",
+  );
+  await expect.poll(() => expo.raw.length).toBe(2);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(2);
+  expect(open(key, expo.messages()[1]!.data)).toMatchObject({
+    state: "handled",
+    request: freshEvent.request,
+  });
+
+  // 4. 原快照里的终端 t30 发生真实的新一轮状态变化（origin === "event"）：正常推送。
+  const nextTurn = blocked("t30", "新 turn 问题", 1, 2);
+  set([nextTurn, histMissed, histReconnect], undefined, "event");
+  await expect.poll(() => expo.raw.length).toBe(3);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(expo.raw).toHaveLength(3);
+  expect(open(key, expo.messages()[2]!.data)).toMatchObject({
+    state: "blocked",
+    message: "新 turn 问题",
+  });
+});
+
+test("经 InboxMarks 包装后快照不重复提醒，稍后提醒到点仍正常补推（SIGO-261）", async () => {
+  const expo = await fakeExpo();
+  const directory = mkdtempSync(join(tmpdir(), "sigo-push-marks-"));
+  const notifications = new Notifications(directory, { expoOrigin: expo.origin });
+  const key = randomBytes(32);
+  const registration = randomUUID();
+  notifications.register("phone", {
+    registration,
+    encryptionKey: key.toString("base64"),
+    token: "ExpoPushToken[phone]",
+    platform: "ios",
+  });
+  let now = 10_000;
+  const marks = new InboxMarks(directory, "environment", { snoozeMs: 100, now: () => now });
+  const proj = projection();
+  const markedSource = marks.marked(proj.source);
+  const shutdown = new AbortController();
+  const running = notifications.run(
+    markedSource,
+    () => ["phone"],
+    { viewing: () => false, away: () => true, tail: async () => [] },
+    shutdown.signal,
+  );
+  cleanup.push(async () => {
+    shutdown.abort();
+    await running;
+    marks.close();
+    notifications.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  const existing = blocked("t40", "快照里的待处理", 1, 1);
+  proj.set([existing], undefined, "snapshot");
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(expo.raw).toHaveLength(0);
+
+  // 用户在 Inbox 里对它点「稍后提醒」，到点后 settle 触发补推。
+  marks.mark("snooze", existing);
+  now += 200;
+  marks.settle(proj.source);
+  await expect.poll(() => expo.raw.length).toBe(1);
+  expect(open(key, expo.messages()[0]!.data)).toMatchObject({
+    state: "blocked",
+    message: "快照里的待处理",
+  });
 });

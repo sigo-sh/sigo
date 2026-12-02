@@ -247,6 +247,8 @@ export async function startCore(
         disconnect: () => run("server", "restart"),
         /** 真实 core 看不到订阅连接数；只有协议夹具能给出。 */
         documentSubscribers: () => undefined,
+        dedicatedDocumentSubscribers: () => undefined,
+        reportAgent: undefined,
         setMachineState: undefined,
         machineAddresses: undefined,
         writeMachineDocument: undefined,
@@ -292,15 +294,31 @@ export async function startCore(
   }));
   const probeTerminal: FixtureTerminal = { address: "t7", name, state: "live" };
   const terminals: FixtureTerminal[] = [probeTerminal, ...extra];
-  const probeFacts = {
-    foreground: { cwd: "/" },
-    ...(agent && {
+  const agentFacts = new Map<
+    string,
+    {
+      reported: true;
+      status: { state: string; app?: string; kind?: string; msg?: string; title?: string } | null;
+      created_ms: number;
+      status_ms: number | null;
+      turn: number;
+    }
+  >();
+  if (agent) {
+    agentFacts.set("t7", {
       reported: true,
       status: { state: agent.state, app: "fixture", title: name },
       created_ms: agent.createdMs,
       status_ms: agent.statusMs,
       turn: agent.turn,
-    }),
+    });
+  }
+  const terminalAgentFacts = (terminal: FixtureTerminal) => {
+    const facts = agentFacts.get(terminal.address);
+    return {
+      ...(terminal === probeTerminal || facts ? { foreground: { cwd: terminal.cwd ?? "/" } } : {}),
+      ...facts,
+    };
   };
   const runs: FixtureTerminal[] = [];
   // 地址单调递增：rm 之后不复用旧地址，免得新终端顶替刚回收的那个，掩盖回收断言。
@@ -386,7 +404,7 @@ export async function startCore(
     return [
       ...terminals.map((terminal) => ({
         ...terminal,
-        ...(terminal === probeTerminal && probeFacts),
+        ...terminalAgentFacts(terminal),
         ...(terminal.state === "finished" && {
           exit_code: terminal.exitCode ?? 0,
           ...(terminal.finishedAt != null && { finished_ms: terminal.finishedAt }),
@@ -690,7 +708,7 @@ export async function startCore(
             rows: terminal.rows ?? size.rows,
             labels: terminal.labels ?? {},
             keep: false,
-            ...(terminal === probeTerminal && probeFacts),
+            ...(!located?.machine ? terminalAgentFacts(terminal) : {}),
             ...(terminal.state === "finished" && {
               exit_code: terminal.exitCode ?? 0,
               ...(terminal.finishedAt != null && { finished_ms: terminal.finishedAt }),
@@ -768,6 +786,20 @@ export async function startCore(
             for (const [subscriber, sub] of terminalSubscribers)
               sendEventNotification(subscriber, sub, docPayload);
           }
+        } else if (method === "terminal.read") {
+          const located = locate(params.terminal);
+          if (located?.machine && located.machine.state !== "connected") {
+            fail("unavailable");
+            continue;
+          }
+          const terminal = (located?.machine ? located.machine.terminals : terminals).find(
+            ({ address }) => address === (located?.local ?? params.terminal),
+          );
+          if (!terminal) {
+            fail("not_found");
+            continue;
+          }
+          reply({ text: "" });
         } else {
           expect(method).toBe("terminal.attach");
           const attached = locate(params.terminal);
@@ -857,8 +889,33 @@ export async function startCore(
         sendEventNotification(subscriber, sub, missedPayload);
       }
     },
-    /** 当前到 core 的文档订阅连接数（断言 HTTP 流关闭后 core 订阅不残留）。 */
-    documentSubscribers: () => docSubscribers.size,
+    /** 当前到 core 的可接收文档事件的订阅数（共享全量事件订阅与独立文档订阅之和）。 */
+    documentSubscribers: () => docSubscribers.size + terminalSubscribers.size,
+    /** 仅统计独立 `events.subscribe({ docs })` 连接数（SIGO-261 接入共享事件源后应为 0）。 */
+    dedicatedDocumentSubscribers: () => docSubscribers.size,
+    /** 更新协议夹具终端的 Agent 状态；`notify !== false` 时同步推送 core 的 `status` 事件（不含 status_ms）。 */
+    reportAgent(
+      address: string,
+      status: { state: string; app?: string; kind?: string; msg?: string; title?: string } | null,
+      options: { turn?: number; statusMs?: number; createdMs?: number; notify?: boolean } = {},
+    ) {
+      const existing = agentFacts.get(address);
+      const next = {
+        reported: true as const,
+        status,
+        created_ms: options.createdMs ?? existing?.created_ms ?? 1_000,
+        status_ms: options.statusMs ?? Date.now(),
+        turn: options.turn ?? (existing?.turn ?? 0) + 1,
+      };
+      agentFacts.set(address, next);
+      if (options.notify !== false) {
+        broadcastTerminalEvent("status", address, {
+          records: {},
+          reported: true,
+          status,
+        });
+      }
+    },
     writeOutput(value: string) {
       for (const [viewer, channel] of viewers)
         viewer.write(fixtureFrame(channel, 0, Buffer.from(value)));

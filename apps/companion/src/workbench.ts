@@ -569,6 +569,7 @@ async function layout(
           )
         : [];
     if (!access.active()) return reject(401, "session_required");
+    if (!result.obsolete) options.layoutWatches?.notify(core.coreId, result.snapshot);
     return send(200, {
       snapshot: result.snapshot,
       obsolete: result.obsolete,
@@ -661,7 +662,7 @@ async function watchLayoutStream(
       release();
       return reject(404, "core_unavailable");
     }
-    if (!core.documents(signal).watch || !options.layoutWatches) {
+    if (!options.layoutWatches || !options.layoutWatches.canWatch(core, signal)) {
       release();
       return reject(501, "watch_unavailable");
     }

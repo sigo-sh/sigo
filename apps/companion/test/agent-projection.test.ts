@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 import { CoreSessions } from "@sigo/environment/server";
+import { encodeFrame, FRAME_KIND } from "@sigo/hc-rpc";
 import { InboxMarks } from "@sigo/notifications/server";
 import { arrangeInbox, type TerminalInbox } from "@sigo/terminals/contract";
-import { AgentProjection } from "@sigo/terminals/server";
+import { AgentProjection, type InboxProjectionOrigin } from "@sigo/terminals/server";
 import { afterEach, expect, test } from "vitest";
 
 // Agent 投影经 core 协议替身验证：快照加增量、事件缺字段时补读 terminal.get、missed 换快照、
@@ -422,4 +423,379 @@ test("解析 socket 期间 refresh：解析完立即再扫一轮，不等 5 秒"
   calls[0]!();
   await expect.poll(() => calls.length, { timeout: 1000 }).toBe(2);
   calls[1]!();
+});
+
+class FakeFramedCore {
+  readonly terminals = new Map<string, FakeTerminal>();
+  readonly machineTerminals = new Map<string, FakeTerminal>();
+  readonly server: Server;
+  readonly id: string;
+  readonly sockets = new Set<Socket>();
+  activeSocket: Socket | undefined;
+  activeEventChannel: number | undefined;
+  seq = 1;
+  framedConnections = 0;
+  subscribeCalls = 0;
+  listCalls = 0;
+  getCalls = 0;
+  holdNextGet = false;
+  heldGets: (() => void)[] = [];
+  notifyGetHeld: (() => void) | undefined;
+  machine: { id: string; name: string; state: string } | undefined;
+
+  constructor(id: string) {
+    this.id = id;
+    let nextChannel = 1;
+    this.server = createServer((socket) => {
+      this.sockets.add(socket);
+      socket.on("error", () => socket.destroy());
+      socket.once("close", () => {
+        this.sockets.delete(socket);
+        if (this.activeSocket === socket) {
+          this.activeSocket = undefined;
+          this.activeEventChannel = undefined;
+        }
+      });
+      let framed = false;
+      let buf: Buffer = Buffer.alloc(0);
+
+      const sendReply = (replyId: number, result: unknown) => {
+        if (socket.destroyed) return;
+        const json = Buffer.from(JSON.stringify({ jsonrpc: "2.0", id: replyId, result }));
+        if (framed) socket.write(encodeFrame(0, FRAME_KIND.DATA, json));
+        else socket.write(Buffer.concat([json, Buffer.from("\n")]));
+      };
+
+      const sendFail = (replyId: number, kind: string) => {
+        if (socket.destroyed) return;
+        const json = Buffer.from(
+          JSON.stringify({ jsonrpc: "2.0", id: replyId, error: { code: -32000, data: { kind } } }),
+        );
+        if (framed) socket.write(encodeFrame(0, FRAME_KIND.DATA, json));
+        else socket.write(Buffer.concat([json, Buffer.from("\n")]));
+      };
+
+      socket.on("data", (chunk: Buffer) => {
+        buf = buf.length > 0 ? Buffer.concat([buf, chunk]) : chunk;
+        while (buf.length > 0) {
+          let payload: Buffer;
+          if (framed) {
+            if (buf.length < 9) return;
+            const ch = buf.readUInt32LE(0);
+            const kind = buf.readUInt8(4);
+            const len = buf.readUInt32LE(5);
+            if (buf.length < 9 + len) return;
+            payload = buf.subarray(9, 9 + len);
+            buf = buf.subarray(9 + len);
+            if (kind === FRAME_KIND.CLOSE) {
+              if (this.activeEventChannel === ch) this.activeEventChannel = undefined;
+              continue;
+            }
+            if (ch !== 0 || kind !== FRAME_KIND.DATA) continue;
+          } else {
+            const nl = buf.indexOf(10);
+            if (nl < 0) return;
+            payload = buf.subarray(0, nl);
+            buf = buf.subarray(nl + 1);
+          }
+
+          const req = JSON.parse(payload.toString()) as {
+            id: number;
+            method: string;
+            params?: Record<string, unknown>;
+          };
+
+          if (req.method === "hello") {
+            const wantFramed = req.params?.["framed"] === true;
+            sendReply(req.id, {
+              core: { id: this.id, name: "host-local" },
+              generation: 1,
+              framed: wantFramed,
+            });
+            framed = wantFramed;
+            if (framed) {
+              this.framedConnections += 1;
+              this.activeSocket = socket;
+            }
+            continue;
+          }
+
+          if (req.method === "events.subscribe") {
+            this.subscribeCalls += 1;
+            const ch = framed ? nextChannel++ : null;
+            if (ch !== null) this.activeEventChannel = ch;
+            sendReply(req.id, {
+              channel: ch,
+              seq: this.seq,
+              terminals: this.allTerminals(),
+            });
+            continue;
+          }
+
+          if (req.method === "terminal.list") {
+            this.listCalls += 1;
+            sendReply(req.id, {
+              terminals: this.allTerminals(),
+              machines: this.machinesList(),
+            });
+            continue;
+          }
+
+          if (req.method === "terminal.get") {
+            this.getCalls += 1;
+            const rawAddress = String(req.params?.["terminal"] ?? "");
+            const slash = rawAddress.indexOf("/");
+            const local = slash < 0 ? rawAddress : rawAddress.slice(slash + 1);
+            const found =
+              slash < 0
+                ? this.terminals.get(local)
+                : this.machine && this.machine.name === rawAddress.slice(0, slash)
+                  ? this.machineTerminals.get(local)
+                  : undefined;
+            const respond = () => {
+              if (!found) sendFail(req.id, "not_found");
+              else
+                sendReply(req.id, {
+                  ...found,
+                  address: rawAddress,
+                });
+            };
+            if (this.holdNextGet) {
+              this.holdNextGet = false;
+              this.heldGets.push(respond);
+              this.notifyGetHeld?.();
+              this.notifyGetHeld = undefined;
+              continue;
+            }
+            respond();
+            continue;
+          }
+
+          sendReply(req.id, {});
+        }
+      });
+    });
+  }
+
+  private allTerminals(): FakeTerminal[] {
+    const remote =
+      this.machine && this.machine.state === "connected"
+        ? [...this.machineTerminals.values()].map((item) => {
+            const copy = Object.assign({}, item);
+            copy.address = `${this.machine!.name}/${item.address}`;
+            return copy;
+          })
+        : [];
+    return [...this.terminals.values(), ...remote];
+  }
+
+  private machinesList() {
+    if (!this.machine) return [];
+    return [
+      {
+        ...this.machine,
+        since_ms: null,
+        why: null,
+        host: "fixture",
+        version: "0.1.22",
+        target: "fixture",
+        session: null,
+        temporary: false,
+        via: false,
+        keeps_running_after_logout: null,
+        logout_linger_user: null,
+      },
+    ];
+  }
+
+  pushEvent(type: string, address: string, data: unknown) {
+    if (!this.activeSocket || this.activeEventChannel === undefined) {
+      throw new Error("No active event channel");
+    }
+    this.seq += 1;
+    this.activeSocket.write(
+      encodeFrame(
+        this.activeEventChannel,
+        FRAME_KIND.DATA,
+        Buffer.from(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            method: "event",
+            params: { seq: this.seq, type, terminal: address, data },
+          }),
+        ),
+      ),
+    );
+  }
+
+  report(address: string, status: FakeTerminal["status"], at: number, turn = 1) {
+    const current = this.terminals.get(address)!;
+    current.reported = true;
+    current.status_ms = at;
+    current.turn = turn;
+    current.status = status;
+    this.pushEvent("status", address, { records: {}, reported: true, status });
+  }
+
+  pushMissed() {
+    if (!this.activeSocket || this.activeEventChannel === undefined) {
+      throw new Error("No active event channel");
+    }
+    this.seq += 10;
+    this.activeSocket.write(
+      encodeFrame(
+        this.activeEventChannel,
+        FRAME_KIND.DATA,
+        Buffer.from(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            method: "missed",
+            params: { seq: this.seq, terminals: this.allTerminals() },
+          }),
+        ),
+      ),
+    );
+  }
+
+  dropAll() {
+    for (const s of this.sockets) s.destroy();
+    this.sockets.clear();
+  }
+
+  waitGetHeld(): Promise<void> {
+    if (this.heldGets.length > 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.notifyGetHeld = resolve;
+    });
+  }
+
+  releaseHeldGets() {
+    for (const fn of this.heldGets.splice(0)) fn();
+  }
+}
+
+test("共享事件源模式：单连接单订阅、无重复 subscribeCore、明确区分 snapshot/event/missed 且补读防复活", async () => {
+  stop = new AbortController();
+  root = mkdtempSync(join(tmpdir(), "sigo-projection-shared-"));
+  const socket = join(root, "core.sock");
+  const framedCore = new FakeFramedCore("shared-core");
+  framedCore.terminals.set("t1", terminal("t1", { name: "local-agent" }));
+  framedCore.machine = { id: "machine-1", name: "tx", state: "connected" };
+  framedCore.machineTerminals.set(
+    "t2",
+    terminal("t2", {
+      name: "remote-agent",
+      parent: "host-local/t1",
+      reported: true,
+      status: { state: "blocked", app: "codex", msg: "远端旧问题" },
+      status_ms: 4000,
+      turn: 1,
+    }),
+  );
+  framedCore.server.listen(socket);
+  await once(framedCore.server, "listening");
+
+  const sessions = new CoreSessions([socket], {
+    persistent: true,
+    environmentId: "env-shared",
+    reconnectBaseDelayMs: 40,
+    reconnectMaxDelayMs: 80,
+  });
+  const projection = new AgentProjection(sessions, "env-shared");
+  const history: { origin: InboxProjectionOrigin | undefined; addresses: string[] }[] = [];
+  projection.subscribe(() => {
+    const current = projection.current();
+    history.push({
+      origin: current?.origin,
+      addresses:
+        current?.inbox.entries.map((e) => `${e.reference.coreId}:${e.reference.address}`) ?? [],
+    });
+  });
+
+  try {
+    void projection.run(stop.signal);
+    await expect
+      .poll(() =>
+        projection
+          .current()
+          ?.inbox.entries.map((e) => `${e.reference.coreId}:${e.reference.address}`),
+      )
+      .toEqual(["machine-1:t2"]);
+
+    // 1. 即使存在本机 core 和机器目标，只建立 1 条共享 framed 连接和 1 条逻辑 events.subscribe 订阅。
+    expect(framedCore.framedConnections).toBe(1);
+    expect(framedCore.subscribeCalls).toBe(1);
+    expect(projection.current()?.origin).toBe("snapshot");
+
+    // 2. 新增量 status 事件：按需经共享会话补读 status_ms 并发布 origin === "event"，不新建连接。
+    framedCore.report("t1", { state: "blocked", app: "codex", msg: "本地新问题" }, 6000, 1);
+    await expect
+      .poll(
+        () => projection.current()?.inbox.entries.find((e) => e.reference.address === "t1")?.since,
+      )
+      .toBe(6000);
+    expect(projection.current()?.origin).toBe("event");
+    expect(framedCore.framedConnections).toBe(1);
+    expect(framedCore.subscribeCalls).toBe(1);
+
+    // 3. 并发补读防复活：t1 触发 terminal.get 在途期间被 removed，迟到回包不得复活 t1。
+    framedCore.holdNextGet = true;
+    framedCore.report("t1", { state: "done", app: "codex" }, 7000, 1);
+    await framedCore.waitGetHeld();
+    framedCore.terminals.delete("t1");
+    framedCore.pushEvent("removed", "t1", null);
+    await expect
+      .poll(() => projection.current()?.inbox.entries.some((e) => e.reference.address === "t1"))
+      .toBe(false);
+    framedCore.releaseHeldGets();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(projection.current()?.inbox.entries.some((e) => e.reference.address === "t1")).toBe(
+      false,
+    );
+
+    // 4. missed 快照：刷新为新快照并标记 origin === "missed"。
+    framedCore.terminals.set(
+      "t3",
+      terminal("t3", {
+        name: "missed-agent",
+        reported: true,
+        status: { state: "blocked", app: "codex", msg: "missed期间出现" },
+        status_ms: 8000,
+        turn: 1,
+      }),
+    );
+    framedCore.pushMissed();
+    await expect
+      .poll(() => projection.current()?.inbox.entries.some((e) => e.reference.address === "t3"))
+      .toBe(true);
+    expect(
+      history.some((item) => item.origin === "missed" && item.addresses.includes("shared-core:t3")),
+    ).toBe(true);
+
+    // 5. 底层连接断开并重连：自动恢复最新状态且标记 origin === "snapshot"，无需另开 subscribeCore。
+    framedCore.terminals.delete("t3");
+    framedCore.terminals.set(
+      "t4",
+      terminal("t4", {
+        name: "reconnected-agent",
+        reported: true,
+        status: { state: "error", app: "codex", msg: "断线期间出错" },
+        status_ms: 9000,
+        turn: 1,
+      }),
+    );
+    framedCore.dropAll();
+    await expect
+      .poll(() => projection.current()?.inbox.entries.map((e) => e.reference.address))
+      .toEqual(expect.arrayContaining(["t4", "t2"]));
+    expect(projection.current()?.inbox.entries.some((e) => e.reference.address === "t3")).toBe(
+      false,
+    );
+    expect(projection.current()?.origin).toBe("snapshot");
+    expect(framedCore.subscribeCalls).toBe(2);
+  } finally {
+    sessions.close();
+    framedCore.dropAll();
+    framedCore.server.close();
+  }
 });

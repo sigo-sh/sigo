@@ -47,6 +47,7 @@ async function startFakeProjectionCore(socketPath: string) {
       finished_ms: 9_000,
     },
   ];
+  let listMachines: Record<string, unknown>[] = [];
   const terminalMap = new Map<string, FakeTerminal>(listTerminals.map((t) => [t.address, t]));
 
   let activeSocket: Socket | undefined;
@@ -140,7 +141,10 @@ async function startFakeProjectionCore(socketPath: string) {
 
         if (req.method === "terminal.list") {
           listCalls += 1;
-          const payloadObj = { terminals: structuredClone(listTerminals), machines: [] };
+          const payloadObj = {
+            terminals: structuredClone(listTerminals),
+            machines: structuredClone(listMachines),
+          };
           if (holdList) {
             heldLists.push({ release: () => reply(req.id, payloadObj) });
             notifyListHeld?.();
@@ -197,6 +201,9 @@ async function startFakeProjectionCore(socketPath: string) {
       listTerminals = next;
       terminalMap.clear();
       for (const t of next) terminalMap.set(t.address, t);
+    },
+    setListMachines(next: Record<string, unknown>[]) {
+      listMachines = next;
     },
     pushEvent(type: string, terminal: string, data: unknown) {
       if (!activeSocket || activeEventChannel === undefined) {
@@ -422,6 +429,81 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       expect(deltas.some((d) => d.origin === "missed")).toBe(true);
       expect(docInvalidations.some((d) => d.reason === "missed")).toBe(true);
       expect(streamEvents.some((e) => e.kind === "snapshot" && e.reason === "missed")).toBe(true);
+    } finally {
+      sessions.close();
+    }
+  });
+
+  test("delta 携带机器目标与移除信号，readTerminal 复用共享会话，missed 同步通知机器目标文档失效", async () => {
+    const socketPath = join(root, "core-machine-delta.sock");
+    const core = await startFakeProjectionCore(socketPath);
+    core.setListMachines([
+      {
+        id: "machine-tx",
+        name: "tx",
+        state: "connected",
+        since_ms: null,
+        why: null,
+        host: "tx-host",
+        version: "0.1.22",
+        target: "tx-host",
+        session: null,
+        temporary: false,
+        via: false,
+        keeps_running_after_logout: null,
+        logout_linger_user: null,
+      },
+    ]);
+
+    const sessions = new CoreSessions([socketPath], {
+      persistent: true,
+      environmentId: "env-proj-3",
+      environmentName: () => "Mac",
+    });
+    const projection = sessions.projection!;
+    const deltas: EnvironmentTerminalDelta[] = [];
+    const docInvalidations: DocInvalidatedEvent[] = [];
+    projection.subscribeDeltas((delta) => deltas.push(delta));
+    projection.onDocInvalidated((event) => docInvalidations.push(event));
+
+    try {
+      await projection.ensureReady();
+      await expect
+        .poll(() => deltas.some((d) => d.machines?.some((m) => m.id === "machine-tx")))
+        .toBe(true);
+
+      // currentDeltas 返回当前已就绪核心的原始事实与机器列表。
+      const current = projection.currentDeltas();
+      expect(current).toHaveLength(1);
+      expect(current[0]?.coreId).toBe("core-proj-1");
+      expect(current[0]?.machines?.map((m) => m.id)).toEqual(["machine-tx"]);
+
+      // readTerminal 复用共享控制会话（零新建 framed 连接）。
+      const framedBefore = core.stats().framedConnections;
+      const fetched = await projection.readTerminal("core-proj-1", "t1");
+      expect(fetched).toMatchObject({ address: "t1", name: "shell" });
+      expect(core.stats().framedConnections).toBe(framedBefore);
+      expect(core.stats().getCalls).toBe(1);
+
+      // missed 发生后，本机 core 和已连接的机器目标都收到 docInvalidated 信号。
+      docInvalidations.length = 0;
+      core.pushMissed([{ address: "t1", name: "shell", state: "live" }]);
+      await expect
+        .poll(() =>
+          docInvalidations
+            .filter((e) => e.reason === "missed")
+            .map((e) => e.coreId)
+            .sort(),
+        )
+        .toEqual(["core-proj-1", "machine-tx"]);
+
+      // reset 时向 delta 订阅者发出 removed 信号。
+      projection.reset();
+      expect(deltas.at(-1)).toMatchObject({
+        coreId: "core-proj-1",
+        origin: "snapshot",
+        removed: true,
+      });
     } finally {
       sessions.close();
     }

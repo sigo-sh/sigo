@@ -84,8 +84,13 @@ export interface CoreTerminals {
   machine?: Pick<CoreMachineTarget, "name" | "host" | "sourceCoreId">;
 }
 
+/** 投影更新来源：区分历史快照恢复（初始/重连/missed）与确认的新增量事件。 */
+export type InboxProjectionOrigin = "snapshot" | "event" | "missed";
+
 export interface ProjectedInbox {
   inbox: TerminalInbox;
+  /** 最近一次投影更新的来源；未提供时（简化单测或旧调用方）按实时事件处理。 */
+  origin?: InboxProjectionOrigin;
   resolve(target: InboxRequest | TerminalReference): InboxResolution;
 }
 
@@ -205,6 +210,7 @@ function entryOf(
 export function projectInbox(
   environmentId: string,
   cores: Iterable<CoreTerminals>,
+  origin?: InboxProjectionOrigin,
 ): ProjectedInbox {
   const entries: InboxEntry[] = [];
   const live: InboxTerminal[] = [];
@@ -251,6 +257,7 @@ export function projectInbox(
   entries.sort(compareInboxEntries);
   return {
     inbox: { entries, fallback: entries.length ? null : live },
+    ...(origin !== undefined && { origin }),
     resolve(target) {
       const request = "reference" in target ? target : undefined;
       const reference = "reference" in target ? target.reference : target;
@@ -312,7 +319,7 @@ export async function readInbox(
   environmentId: string,
   signal?: AbortSignal,
 ): Promise<ProjectedInbox> {
-  const sessions = await coreSessions.list(signal);
+  const sessions = await coreSessions.list(signal, { refresh: true });
   return projectInbox(
     environmentId,
     sessions.map(({ coreId, directory }) => ({
