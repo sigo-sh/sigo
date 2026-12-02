@@ -5,6 +5,7 @@ import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contr
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import type { ComputerConnectionBanner } from "../environment/connection-scope.ts";
 import { useThemeColors } from "../platform/theme/useThemeColors.ts";
 import type { TerminalPlace } from "../terminal-link.ts";
 import {
@@ -38,6 +39,7 @@ export function SpaceList({
   loading,
   failed,
   failedCoreIds,
+  banner,
   reconnecting = false,
   notice,
   onRetry,
@@ -52,6 +54,8 @@ export function SpaceList({
   failed: boolean;
   /** 读取失败的 core：机器目标用它更新自己的状态行，不触发全局失败条（reviewer N2）。 */
   failedCoreIds: ReadonlySet<string>;
+  /** 环境级四范围连接与目录新鲜度横幅（区分环境传输中断、本机 core 失联、目录滞后）。 */
+  banner?: ComputerConnectionBanner | undefined;
   /** 电脑目录重读失败：断线期间保留上次的列表并说明正在重连。 */
   reconnecting?: boolean;
   /** 打开着的 Space 被另一端关掉后的短暂提示（reviewer N1）。 */
@@ -79,12 +83,22 @@ export function SpaceList({
           {notice}
         </Callout>
       )}
-      {reconnecting && (
-        <Callout tone="neutral" testID="computer-reconnecting">
-          电脑连接中断，正在重连。恢复后会自动更新 Space 和终端。
+      {banner ? (
+        <Callout
+          tone={banner.tone}
+          alert={banner.scope === "transport" || banner.scope === "local_core"}
+          testID={`computer-banner-${banner.scope}`}
+        >
+          {`${banner.title}。${banner.detail}`}
         </Callout>
+      ) : (
+        reconnecting && (
+          <Callout tone="neutral" testID="computer-reconnecting">
+            电脑连接中断，正在重连。恢复后会自动更新 Space 和终端。
+          </Callout>
+        )
       )}
-      {failed && (
+      {failed && banner?.scope !== "transport" && banner?.scope !== "local_core" && (
         <Callout tone="neutral" action={{ label: "重试", onPress: onRetry }} testID="layout-retry">
           布局暂时读不到，正在重连。恢复后会自动显示最新布局。
         </Callout>
@@ -108,11 +122,13 @@ export function SpaceList({
             testID={`space-machine-${machine.name}`}
           >
             <View className="h-[7px] w-[7px] rounded-full bg-fg-subtle" />
-            <Text className="text-label text-fg-subtle" numberOfLines={1}>
+            <Text className="text-label text-fg-subtle" numberOfLines={2}>
               {machine.name} ·{" "}
               {machine.state === "connected"
                 ? "布局暂时读不到，正在重连"
-                : machineStatusText(machine)}
+                : machine.state === "identity_mismatch"
+                  ? "身份已变化 · 已隔离该目标，不影响本机和其他机器"
+                  : machineStatusText(machine)}
             </Text>
           </View>
         );

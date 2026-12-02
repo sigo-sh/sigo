@@ -29,6 +29,7 @@ export function AccountHome({
   onInlineReply,
   active,
   spacesActive,
+  networkEpoch = 0,
   spacesOpen,
   onSpacesOpen,
   tab,
@@ -50,8 +51,10 @@ export function AccountHome({
   onInlineReply: ((reply: InlineQuickReply) => void) | undefined;
   /** App 在前台。 */
   active: boolean;
-  /** Spaces 当前可见且 App 在前台；为 false 时电脑目录和布局停止轮询。 */
+  /** Spaces 当前可见且 App 在前台；为 false 时电脑目录投影流和布局停止运行。 */
   spacesActive: boolean;
+  /** 网络恢复计数：恢复时触发环境投影流立即重连。 */
+  networkEpoch?: number | undefined;
   /** 宽窗口（iPad）Spaces 段的展开状态；由外壳持有，收起后停止轮询（SIGO-195 review A9）。 */
   spacesOpen: boolean;
   onSpacesOpen: (open: boolean) => void;
@@ -168,6 +171,7 @@ export function AccountHome({
               environmentId={computer.id}
               computerName={computer.name}
               active={spacesActive}
+              networkEpoch={networkEpoch}
               onLeave={() => setComputer(undefined)}
               onOpenTerminal={(reference, title, place) =>
                 onOpenTerminal(reference, false, title, place)

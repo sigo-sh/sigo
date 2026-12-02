@@ -1,8 +1,13 @@
+import type { EnvironmentProjectionState } from "@sigo/environment/contract";
 import { computerSpaces } from "@sigo/layout/client";
 import type { TerminalDirectory, TerminalReference } from "@sigo/terminals/contract";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { cancelApproval } from "../environment-api.ts";
+import {
+  resolveSpaceMachineIssue,
+  type ComputerConnectionBanner,
+} from "../environment/connection-scope.ts";
 import type { EnvironmentConnection } from "../environment/connection.ts";
 import { mobileDeviceLabel } from "../environment/device-label.ts";
 import type { ComputerRefusal } from "../environment/open-computer.ts";
@@ -16,7 +21,7 @@ import { findOpenedSpace } from "./space-views.ts";
 import { useComputerLayouts } from "./use-computer-layouts.ts";
 import { useApprovalRequests, useComputerAccess } from "./use-computer.ts";
 
-// 打开一台电脑：经中继接入（已受信设备直接连接，首次打开由账号代签 grant），列出它的终端。
+// 打开一台电脑：经中继订阅统一环境投影流（已受信设备直接连接，首次打开由账号代签 grant），列出它的终端。
 // 电脑开了「新设备需批准」时先停在等待批准页；本机已受信时顺带显示其他设备的批准请求。
 
 export const refusalMessages: Record<ComputerRefusal, string> = {
@@ -33,24 +38,33 @@ export function ComputerScreen({
   environmentId,
   computerName,
   active,
+  networkEpoch = 0,
   onOpenTerminal,
   onLeave,
 }: {
   service: URL;
   environmentId: string;
   computerName: string;
-  /** Spaces 当前可见且 App 在前台；不可见时停止目录、布局和批准轮询。 */
+  /** Spaces 当前可见且 App 在前台；不可见时停止目录投影流、布局和批准轮询。 */
   active: boolean;
+  /** 网络恢复计数：恢复时立即唤醒环境投影流重连对齐快照。 */
+  networkEpoch?: number | undefined;
   /** `title`：列表里显示的终端名；`place`：前台 cwd 与电脑名，iPad 右栏副标题用它。 */
   onOpenTerminal: (reference: TerminalReference, title: string, place?: TerminalPlace) => void;
   /** 等待页「取消」后回到「我的电脑」。 */
   onLeave: () => void;
 }) {
   const connection = relayConnectionFor(service, environmentId);
-  const [attempt, setAttempt] = useState(0);
   const [cancelling, setCancelling] = useState(false);
-  const { state, readAt, reconnecting } = useComputerAccess(connection, attempt, active);
-  const requests = useApprovalRequests(connection, active && state.kind === "ready");
+  const { state, projection, banner, readAt, recoveries, reconnecting, retry } = useComputerAccess(
+    connection,
+    active,
+    networkEpoch,
+  );
+  const requests = useApprovalRequests(
+    connection,
+    active && state.kind === "ready" && !reconnecting,
+  );
 
   function cancel() {
     if (cancelling) return;
@@ -61,7 +75,7 @@ export function ComputerScreen({
       .then(onLeave, onLeave);
   }
 
-  const retry = { label: "重试", onPress: () => setAttempt((value) => value + 1) };
+  const retryAction = { label: "重试", onPress: retry };
   if (state.kind === "loading")
     return (
       <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4">
@@ -95,7 +109,7 @@ export function ComputerScreen({
   if (state.kind === "failed")
     return (
       <FormScrollView className="bg-surface-grouped" contentContainerClassName="p-4">
-        <Callout tone="destructive" alert action={retry} testID="computer-failed">
+        <Callout tone="destructive" alert action={retryAction} testID="computer-failed">
           暂时连不上这台电脑，请重试。
         </Callout>
       </FormScrollView>
@@ -114,6 +128,9 @@ export function ComputerScreen({
     <ComputerSpaces
       connection={connection}
       directory={state.directory}
+      projection={projection}
+      banner={banner}
+      recoveries={recoveries}
       approvals={approvals}
       active={active}
       reconnecting={reconnecting}
@@ -126,6 +143,9 @@ export function ComputerScreen({
 function ComputerSpaces({
   connection,
   directory,
+  projection,
+  banner,
+  recoveries,
   approvals,
   active,
   reconnecting,
@@ -133,6 +153,9 @@ function ComputerSpaces({
 }: {
   connection: EnvironmentConnection;
   directory: TerminalDirectory;
+  projection: EnvironmentProjectionState | undefined;
+  banner: ComputerConnectionBanner | undefined;
+  recoveries: number;
   approvals: ReactNode;
   active: boolean;
   reconnecting: boolean;
@@ -140,7 +163,9 @@ function ComputerSpaces({
 }) {
   const [opened, setOpened] = useState<{ coreId: string; spaceId: string }>();
   const [closedNotice, setClosedNotice] = useState(false);
-  const layouts = useComputerLayouts(connection, directory.cores, active);
+  // 环境传输中断或本机 core 失联时暂停布局轮询、保留已读布局；恢复时由 recoveries 立即补读。
+  const layoutsActive = active && banner?.scope !== "transport" && banner?.scope !== "local_core";
+  const layouts = useComputerLayouts(connection, directory.cores, layoutsActive, recoveries);
   const rows = computerSpaces(directory.cores, layouts.views);
   const openedSpace = findOpenedSpace(rows, opened);
   const openedIndex = openedSpace
@@ -170,6 +195,8 @@ function ComputerSpaces({
         layout={openedIndex >= 0 ? layouts.views[openedIndex] : undefined}
         loading={layouts.loading}
         failed={layouts.failed}
+        banner={banner}
+        machineIssue={resolveSpaceMachineIssue(projection, openedSpace.coreId)}
         active={active}
         onRetry={layouts.retry}
         onBack={() => setOpened(undefined)}
@@ -183,6 +210,7 @@ function ComputerSpaces({
       loading={layouts.loading}
       failed={layouts.failed}
       failedCoreIds={layouts.failedCoreIds}
+      banner={banner}
       reconnecting={reconnecting}
       notice={closedNotice ? "这个 Space 已被另一端关闭" : undefined}
       onRetry={layouts.retry}
