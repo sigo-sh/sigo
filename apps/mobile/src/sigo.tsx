@@ -43,6 +43,7 @@ import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { SplitShell } from "./split/split-shell.tsx";
 import { NoTerminalSelected, TerminalDetailHeader } from "./split/terminal-detail-header.tsx";
 import { useSplitLayout } from "./split/use-split-layout.ts";
+import type { TerminalClipboardOperation } from "./terminal-clipboard-operation.ts";
 import {
   openTerminalLink,
   reuseTerminalLink,
@@ -90,6 +91,9 @@ function TerminalScreen({
   const [refusal, setRefusal] = useState<AccessRefusal>();
   const [draft, setDraft] = useState("");
   const [replyUnconfirmed, setReplyUnconfirmed] = useState(false);
+  // 终端页按链接挂载，观察器在后台会卸载。操作和提示留在终端页。
+  const latestPaste = useRef<TerminalClipboardOperation | undefined>(undefined);
+  const [pasteNotice, setPasteNotice] = useState("");
   const colors = useThemeColors();
 
   if (refusal)
@@ -105,6 +109,11 @@ function TerminalScreen({
           <Callout tone="destructive" alert testID="terminal-refused">
             {refusalMessages[refusal]}
           </Callout>
+          {pasteNotice && (
+            <Callout tone="warning" alert testID="terminal-paste-notice">
+              {pasteNotice}
+            </Callout>
+          )}
           <Button variant="ghost" onPress={() => setRefusal(undefined)}>
             重新连接
           </Button>
@@ -125,6 +134,14 @@ function TerminalScreen({
       setDraft={setDraft}
       replyUnconfirmed={replyUnconfirmed}
       setReplyUnconfirmed={setReplyUnconfirmed}
+      clipboardFeedback={{
+        pasteNotice,
+        setPasteNotice,
+        isCurrentPaste: (paste) => latestPaste.current === paste,
+        rememberPaste: (paste) => {
+          latestPaste.current = paste;
+        },
+      }}
       onInbox={onInbox}
       onSpaces={onSpaces}
       onViewing={onViewing}

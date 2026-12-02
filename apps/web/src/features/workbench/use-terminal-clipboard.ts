@@ -81,6 +81,7 @@ export function useTerminalClipboard(
     viewer.cancelClipboard?.();
     const operation = new AbortController();
     latestPaste.current = operation;
+    reportImage("");
     const { signal } = operation;
     const cancel = () => operation.abort();
     viewer.cancelClipboard = cancel;

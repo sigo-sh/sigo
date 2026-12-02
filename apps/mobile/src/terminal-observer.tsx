@@ -80,6 +80,7 @@ type Operation = "take" | "resize" | "send";
 
 interface Viewer {
   signal: AbortSignal;
+  cancelClipboard?: () => void;
   control?: TerminalControlEvent;
   receipt?: ControlReceipt;
   targetGrid?: TerminalGrid;
@@ -139,6 +140,7 @@ export function TerminalObserver({
   setDraft,
   replyUnconfirmed,
   setReplyUnconfirmed,
+  clipboardFeedback,
   onAccessRequired,
   onViewing,
   onRetry,
@@ -162,6 +164,12 @@ export function TerminalObserver({
   setDraft: Dispatch<SetStateAction<string>>;
   replyUnconfirmed: boolean;
   setReplyUnconfirmed: (unconfirmed: boolean) => void;
+  clipboardFeedback: {
+    isCurrentPaste: (paste: TerminalClipboardOperation) => boolean;
+    rememberPaste: (paste: TerminalClipboardOperation) => void;
+    pasteNotice: string;
+    setPasteNotice: (message: string) => void;
+  };
   /** 环境不再接受本设备：带拒绝原因；没有原因（只有 401）时按「凭据未被接受」处理。 */
   onAccessRequired: (reason?: AccessRefusal) => void;
   onViewing?: ((viewing: boolean) => void) | undefined;
@@ -187,7 +195,7 @@ export function TerminalObserver({
   const terminal = useRef<TerminalSurface>(null);
   const viewer = useRef<Viewer | undefined>(undefined);
   const clipboard = useRef<TerminalClipboardOperation | undefined>(undefined);
-  const [pasteNotice, setPasteNotice] = useState("");
+  const { pasteNotice, setPasteNotice, isCurrentPaste, rememberPaste } = clipboardFeedback;
   const draftSelection = useRef<DraftSelection | undefined>(undefined);
   const draftRevision = useRef(0);
   const [pasteSelection, setPasteSelection] = useState<DraftSelection>();
@@ -642,6 +650,7 @@ export function TerminalObserver({
           }
         }
         if (signal.aborted) return;
+        connection.cancelClipboard?.();
         delete connection.keys;
         setKeysExpanded(false);
         setControl(undefined);
@@ -668,6 +677,7 @@ export function TerminalObserver({
         }
       } catch (cause) {
         if (signal.aborted) return;
+        connection.cancelClipboard?.();
         delete connection.keys;
         setKeysExpanded(false);
         setControl(undefined);
@@ -730,7 +740,7 @@ export function TerminalObserver({
         if (!grid || connection.pending === "take" || connection.pending === "send") return;
         return { grid, bracketed: modeTracker.current.bracketedPaste };
       },
-      ownsFeedback: () => clipboard.current === paste && viewer.current === connection,
+      ownsFeedback: () => isCurrentPaste(paste),
       report: setPasteNotice,
       onText(text) {
         // 系统提供器读取期间若草稿已编辑，保留用户后来写入的内容。
@@ -743,6 +753,8 @@ export function TerminalObserver({
       },
     });
     clipboard.current = paste;
+    rememberPaste(paste);
+    connection.cancelClipboard = () => paste.cancel();
     return paste;
   }
 

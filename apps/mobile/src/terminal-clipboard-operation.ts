@@ -48,6 +48,10 @@ export function startTerminalClipboard({
     controller.abort();
   }
 
+  function interrupted() {
+    if (committing && ownsFeedback()) report(terminalImageNotice.unknown);
+  }
+
   return {
     signal,
     cancel,
@@ -77,6 +81,7 @@ export function startTerminalClipboard({
         report(terminalImageNotice.changed);
         return;
       }
+      signal.addEventListener("abort", interrupted, { once: true });
       try {
         const bytes = toByteArray(content.data);
         const result = await uploadTerminalImage(
@@ -99,10 +104,12 @@ export function startTerminalClipboard({
         );
         if (!ownsFeedback()) return;
         if (result === "unknown") report(terminalImageNotice.unknown);
-        else if (!signal.aborted) report(result === "written" ? "" : terminalImageNotice.unsent);
+        else report(result === "written" ? "" : terminalImageNotice.unsent);
       } catch (error) {
         if (!signal.aborted && ownsFeedback())
           report(error instanceof ImagePasteFailure ? error.message : terminalImageNotice.failed);
+      } finally {
+        signal.removeEventListener("abort", interrupted);
       }
     },
   };

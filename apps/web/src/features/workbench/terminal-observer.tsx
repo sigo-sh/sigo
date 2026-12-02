@@ -6,7 +6,6 @@ import type {
 } from "@sigo/terminals/contract";
 import { Link } from "@tanstack/react-router";
 import { Search } from "lucide-react";
-import type { SetStateAction } from "react";
 import { use, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription, Button, Separator } from "../../ui/index.ts";
@@ -112,22 +111,8 @@ export function TerminalObserver({
   const [attempt, setAttempt] = useState(0);
   // core 实际的行列：来自终端流的 resize 事件，不按本地画布推算。
   const [grid, setGrid] = useState<TerminalGrid>();
-  const [operationError, setOperationNotice] = useState<{
-    message: string;
-    source: "image" | "operation";
-  }>();
-  function setOperationError(update: SetStateAction<string>) {
-    setOperationNotice((current) => {
-      const message = typeof update === "function" ? update(current?.message ?? "") : update;
-      if (message === current?.message) return current;
-      return message ? { message, source: "operation" } : undefined;
-    });
-  }
-  function setImageError(message: string) {
-    setOperationNotice((current) =>
-      message ? { message, source: "image" } : current?.source === "image" ? undefined : current,
-    );
-  }
+  const [operationError, setOperationError] = useState("");
+  const [imageError, setImageError] = useState("");
   // 别的设备刚输入过：标题栏写「<设备名> 刚输入过」，本机持有输入时再挂一条提示。10 秒或本机输入后收起。
   const [notice, setNotice] = useState<TakeoverNotice>();
   // 最近一次没送达的可见输入；被接管的那一刻往往先于控制事件到达，所以单独记。
@@ -334,9 +319,12 @@ export function TerminalObserver({
           <AlertDescription>打不开这个终端，确认电脑在线后重试。</AlertDescription>
         </Alert>
       )}
-      {operationError && (
-        <Alert dismissLabel="关闭提示" onDismiss={() => setOperationError("")}>
-          <AlertDescription>{operationError.message}</AlertDescription>
+      {(imageError || operationError) && (
+        <Alert
+          dismissLabel="关闭提示"
+          onDismiss={() => (imageError ? setImageError("") : setOperationError(""))}
+        >
+          <AlertDescription>{imageError || operationError}</AlertDescription>
         </Alert>
       )}
       <div className="terminal-presentation">

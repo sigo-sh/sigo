@@ -1,10 +1,12 @@
-import { act, useState, type ReactNode } from "react";
+import { terminalImageNotice, type TerminalImageUpload } from "@sigo/terminals/client";
+import { act, useRef, useState, type ReactNode } from "react";
 import { createRoot, type Root, type TestInstance } from "test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EnvironmentError, sendTerminalCommand, takeTerminalControl } from "./environment-api.ts";
 import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
+import type { TerminalClipboardOperation } from "./terminal-clipboard-operation.ts";
 import { TerminalObserver } from "./terminal-observer.tsx";
 
 const mounts = vi.hoisted(() => ({ count: 0 }));
@@ -71,7 +73,11 @@ vi.mock("./ui/index.ts", async () => {
   return {
     Button: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
       createElement("Text", props, children),
-    ChatComposer: "ChatComposer",
+    ChatComposer: ({
+      leadingAction,
+      ...props
+    }: { leadingAction?: ReactNode } & Record<string, unknown>) =>
+      createElement("ChatComposer", props, leadingAction),
     createTerminalModeTracker: () => ({
       consume: () => false,
       reset: () => undefined,
@@ -98,7 +104,9 @@ type ObserveEvent =
 const STREAM_ID = "11111111-1111-4111-8111-111111111111";
 const GENERATION = "22222222-2222-4222-8222-222222222222";
 
-function controlEvent(owner: "self" | "other" = "self"): ObserveEvent {
+function controlEvent(
+  owner: "self" | "other" = "self",
+): Extract<ObserveEvent, { kind: "control" }> {
   return {
     kind: "control",
     streamId: STREAM_ID,
@@ -163,6 +171,7 @@ interface HarnessProps {
   reconnectToken?: number;
   initialDraft?: string;
   tablet?: boolean;
+  active?: boolean;
   onInbox?: () => void;
   onSpaces?: () => void;
 }
@@ -173,13 +182,25 @@ function Harness({
   reconnectToken = 0,
   initialDraft = "kept draft",
   tablet = false,
+  active = true,
   onInbox,
   onSpaces,
 }: HarnessProps) {
   const [draft, setDraft] = useState(initialDraft);
   const [replyUnconfirmed, setReplyUnconfirmed] = useState(false);
+  const latestPaste = useRef<TerminalClipboardOperation | undefined>(undefined);
+  const [pasteNotice, setPasteNotice] = useState("");
+  if (!active) return null;
   return (
     <TerminalObserver
+      clipboardFeedback={{
+        pasteNotice,
+        setPasteNotice,
+        isCurrentPaste: (paste) => latestPaste.current === paste,
+        rememberPaste: (paste) => {
+          latestPaste.current = paste;
+        },
+      }}
       link={{
         service: new URL("https://example.test"),
         environmentId: "env",
@@ -583,4 +604,104 @@ describe("TerminalObserver 断线保帧", () => {
     expect(header(tablet).props.onBack).toBeUndefined();
     act(() => tablet.unmount());
   });
+});
+
+function operationGate() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+describe("图片粘贴的观察生命周期", () => {
+  it.each(["读完分块前断线", "发送完成帧后断线", "发送完成帧后退后台"] as const)(
+    "%s根据实际发送阶段保留反馈",
+    async (scenario) => {
+      const first = new TerminalStream();
+      const resumed = new TerminalStream();
+      vi.mocked(observeTerminal)
+        .mockReset()
+        .mockImplementationOnce(() => first.events())
+        .mockImplementationOnce(() => resumed.events());
+      const renderer = createRoot({ textComponentTypes: ["Text"] });
+      const probe = operationGate();
+      const server = operationGate();
+      const env = {
+        ...environment(),
+        join: vi.fn(() => probe.promise),
+        openImageUpload: vi.fn<NonNullable<EnvironmentConnection["openImageUpload"]>>(
+          async () =>
+            ({
+              post: async () => {
+                if (scenario === "读完分块前断线") await server.promise;
+              },
+              async finish(_command, beforeSend) {
+                beforeSend();
+                await server.promise;
+                throw new Error("连接已关闭");
+              },
+              close: vi.fn(),
+            }) satisfies TerminalImageUpload,
+        ),
+      };
+      const onAccessRequired = vi.fn();
+      const render = (active: boolean) => {
+        act(() =>
+          renderer.render(
+            <Harness active={active} environment={env} onAccessRequired={onAccessRequired} />,
+          ),
+        );
+      };
+      const startStream = async (stream: TerminalStream) => {
+        await openTerminal(renderer);
+        layoutTerminal(renderer);
+        act(() => {
+          stream.push({ ...controlEvent(), imagePaste: true });
+          stream.push(resizeEvent);
+          stream.push(dataEvent);
+        });
+        await flush();
+      };
+
+      render(true);
+      await startStream(first);
+      const paste = renderer.container.queryAll((node) => node.type === "TerminalSystemPaste")[0];
+      const operation: TerminalClipboardOperation | undefined = paste?.props.onStart();
+      if (!operation) throw new Error("终端没有打开粘贴入口。");
+      const receipt = operation.complete({ kind: "image", type: "image/png", data: "AAEC" });
+      await flush();
+      expect(env.openImageUpload).toHaveBeenCalledTimes(1);
+      const notices = () =>
+        renderer.container.queryAll((element) => element.props.testID === "terminal-paste-notice");
+
+      const background = scenario === "发送完成帧后退后台";
+      const expected = scenario === "读完分块前断线" ? [] : [terminalImageNotice.unknown];
+      if (background) {
+        render(false);
+        await flush();
+        render(true);
+        await startStream(resumed);
+      } else {
+        act(() => first.end());
+        await flush();
+      }
+      expect(env.join).toHaveBeenCalledTimes(background ? 0 : 1);
+      expect(operation.signal.aborted).toBe(true);
+      expect(notices().map(textOf)).toEqual(expected);
+
+      await act(async () => {
+        server.resolve();
+        probe.resolve();
+        await receipt;
+      });
+      expect(env.openImageUpload).toHaveBeenCalledTimes(1);
+      expect(notices().map(textOf)).toEqual(expected);
+      act(() => {
+        first.end();
+        resumed.end();
+      });
+      render(false);
+    },
+  );
 });
