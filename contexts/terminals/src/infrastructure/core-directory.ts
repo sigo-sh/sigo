@@ -84,8 +84,12 @@ export async function listTerminals(
   coreSessions: CoreSessions,
   environmentId: string,
   signal?: AbortSignal,
+  options?: { refresh?: boolean },
 ): Promise<TerminalDirectory> {
-  const sessions = await coreSessions.list(signal, { finished: true });
+  const sessions = await coreSessions.list(signal, {
+    finished: true,
+    ...(options?.refresh && { refresh: true }),
+  });
   const summary = aggregateCoreStatus(sessions);
   return {
     environmentId,
@@ -107,11 +111,20 @@ export async function findLiveTerminal(
   const core = await coreSessions.find(reference.coreId, signal);
   if (!core) throw new TerminalUnavailable();
   const { terminals } = projectCoreDirectory(core);
-  if (terminals.some(({ address, state }) => address === reference.address && state === "live")) {
+  const candidate = terminals.find(({ address }) => address === reference.address);
+  if (candidate?.state === "live") {
+    // 共享投影处于待同步时，先向 core 核验目标仍为 live，避免过期投影放行已结束/已删除的终端。
+    if (core.status && core.status.freshness !== "fresh") {
+      const facts = liveTerminalStateSchema.safeParse(
+        await core.terminal(reference.address, signal),
+      );
+      if (facts.success && facts.data.state === "live") return core;
+      throw new TerminalUnavailable();
+    }
     return core;
   }
   if (core.status) {
-    // 长期会话复用缓存目录时，新起的终端可能尚未进上次快照；单终端 terminal.get 核验不阻塞于慢目录。
+    // 共享投影可能尚未收到刚创建终端的事件；单终端 terminal.get 直接由 core 核验身份与最新状态，不触发全量 terminal.list。
     const facts = liveTerminalStateSchema.safeParse(await core.terminal(reference.address, signal));
     if (facts.success && facts.data.state === "live") return core;
   }

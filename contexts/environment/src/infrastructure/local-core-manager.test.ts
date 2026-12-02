@@ -337,4 +337,31 @@ describe("LocalCoreSessionManager 自动恢复状态机", () => {
       manager.close();
     }
   });
+
+  test("连续多次重连失败后持续按退避排程，恢复后无需外部触发即可自动连回", async () => {
+    const socketPath = join(root, "core-multi-retry.sock");
+    const core = await startMockCore(socketPath, "core-multi-1");
+    const manager = new LocalCoreSessionManager({
+      idleHeartbeatMs: 5_000,
+      probeTimeoutMs: 100,
+      reconnectBaseDelayMs: 30,
+      reconnectMaxDelayMs: 60,
+      reconnectJitterRatio: 0,
+    });
+
+    try {
+      await manager.readDirectory(socketPath);
+      expect(manager.status(socketPath)?.state).toBe("connected");
+
+      await core.stop();
+      await waitFor(() => (manager.status(socketPath)?.attempt ?? 0) >= 3, 2_000);
+      expect(manager.status(socketPath)?.state).toBe("reconnecting");
+
+      await core.restart();
+      await waitFor(() => manager.status(socketPath)?.state === "connected", 2_000);
+      expect(manager.status(socketPath)?.attempt).toBe(0);
+    } finally {
+      manager.close();
+    }
+  });
 });

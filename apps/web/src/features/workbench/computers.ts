@@ -11,6 +11,7 @@ import { useState } from "react";
 import { accountEnvironmentsQuery, accountSessionQuery } from "../account/account-session.ts";
 import { useDesktopAccount, useDesktopEnvironments } from "../desktop/use-desktop.ts";
 import { computerClient, type EnvironmentClient } from "../environment/environment-api.ts";
+import { useEnvironmentProjection } from "../environment/environment-projection.ts";
 import { readRemoteEnvironment } from "../environment/use-environment.ts";
 import type { InboxState } from "../inbox/inbox-api.ts";
 import { useWorkbench } from "./workbench-context.ts";
@@ -148,13 +149,21 @@ export function useComputers(
     : host
       ? desktopListed.filter(({ self }) => !self)
       : browser.listed.filter(({ id }) => id !== localEnvironmentId);
+  const localClient =
+    localEnvironmentId !== undefined ? computerClient(workbench, localEnvironmentId) : undefined;
+  const desktopLocalStream = Boolean(host && remoteInMain && localClient);
+  const localProjection = useEnvironmentProjection(
+    localClient ?? workbench.client,
+    host,
+    desktopLocalStream,
+  );
   const local = useQuery({
     queryKey: ["computer-directory", "local"],
     queryFn: ({ signal }) => {
       if (localEnvironmentId === undefined) throw new Error("No local environment.");
       return readLocalDirectory(computerClient(workbench, localEnvironmentId), signal);
     },
-    enabled: Boolean(remoteInMain),
+    enabled: Boolean(remoteInMain) && !desktopLocalStream,
     retry: false,
     refetchInterval: LOCAL_DIRECTORY_POLL_MS,
   });
@@ -191,7 +200,16 @@ export function useComputers(
           ]
         : [],
     };
-  const localDirectory = remoteInMain ? local.data : current;
+  const localDirectory = remoteInMain
+    ? desktopLocalStream
+      ? localProjection.projection?.directory
+      : local.data
+    : current;
+  const localSidebarError = desktopLocalStream
+    ? localProjection.status === "error" ||
+      localProjection.projection?.localCore.state === "unreachable" ||
+      localProjection.projection?.localCore.state === "reconnecting"
+    : local.isError;
   const self = desktopListed.find(({ self }) => self);
   const computers: Computer[] = [];
   if (localDirectory || !remoteInMain)
@@ -200,7 +218,7 @@ export function useComputers(
       name: localDirectory?.name || "这台电脑",
       local: true,
       current: !remoteInMain,
-      status: (remoteInMain ? local.isError : currentError) ? "offline" : "online",
+      status: (remoteInMain ? localSidebarError : currentError) ? "offline" : "online",
       approvalCode: undefined,
       directory: localDirectory,
     });

@@ -13,6 +13,11 @@ import { useWorkbench } from "../workbench/workbench-context.ts";
 import { getOrCreateDeviceKey } from "./device-key.ts";
 import { environmentKey, proveDevice, type EnvironmentClient } from "./environment-api.ts";
 import {
+  getCachedEnvironmentProjection,
+  reconnectEnvironmentProjection,
+  useEnvironmentProjection,
+} from "./environment-projection.ts";
+import {
   clearWaitingApproval,
   joinRemoteEnvironment,
   loadWaitingApproval,
@@ -141,11 +146,42 @@ function useEnvironmentKey(view: "terminals" | "devices") {
 
 /**
  * 读这台电脑的环境状态（目录、等待批准、被拒或已退出）。只读查询按环境身份缓存，换电脑不必重新挂载；
- * 工作台外框用它决定侧栏，主区和设置页再配上 `useEnvironmentActions`。
+ * 桌面本机工作台默认消费 `/api/environment/stream` 事件推送（不再做周期性 `/api/terminals` 轮询）。
  */
 export function useEnvironmentQuery(view: "terminals" | "devices") {
   const { client: computer, host } = useWorkbench();
-  return useQuery(environmentQuery(computer, host, view));
+  const streamLocal = host && computer.target.via === "local" && view === "terminals";
+  const stream = useEnvironmentProjection(computer, host, streamLocal);
+  const query = useQuery({
+    ...environmentQuery(computer, host, view),
+    enabled: !streamLocal,
+  });
+
+  if (!streamLocal) return query;
+
+  const data: EnvironmentState | undefined =
+    stream.status === "local_unauthorized"
+      ? { kind: "local_unauthorized" }
+      : stream.projection
+        ? { kind: "directory", directory: stream.projection.directory }
+        : undefined;
+  const isError = stream.status === "error" || (stream.streamDisconnected && !stream.projection);
+  const isPending = !data && !isError;
+  const isSuccess = Boolean(data) && !isError;
+  const isFetching = stream.status === "connecting" && !data;
+
+  return {
+    ...query,
+    data,
+    error: isError ? stream.error : null,
+    isError,
+    isPending,
+    isSuccess,
+    isFetching,
+    dataUpdatedAt: stream.updatedAt,
+    errorUpdatedAt: stream.errorUpdatedAt,
+    refetch: () => reconnectEnvironmentProjection(computer),
+  };
 }
 
 export function environmentQuery(
@@ -156,6 +192,7 @@ export function environmentQuery(
   const identity = environmentKey(computer.target);
   // 本机（桌面窗口与本机浏览器同一种）走同源 `/api`；其他电脑走 Web 的中继客户端（SIGO-167）。
   const local = computer.target.via === "local";
+  const streamLocal = host && local && view === "terminals";
   return queryOptions({
     queryKey: ["environment", view, identity],
     retry: false,
@@ -165,6 +202,7 @@ export function environmentQuery(
     }: {
       state: { data?: { kind: string } | undefined; status: string };
     }) => {
+      if (streamLocal) return false;
       if (local) {
         if (state.data?.kind === "local_unauthorized") return false;
         return state.status === "error" ? false : LOCAL_DIRECTORY_POLL_MS;
@@ -176,6 +214,10 @@ export function environmentQuery(
       return false;
     },
     queryFn: async ({ signal }): Promise<EnvironmentState> => {
+      if (streamLocal) {
+        const cached = getCachedEnvironmentProjection(computer);
+        if (cached) return { kind: "directory", directory: cached.directory } as const;
+      }
       if (local) return readLocalEnvironment(computer, signal);
       if (signedOut.has(identity)) return { kind: "disconnected" } as const;
       return readRemoteEnvironment(computer, view, signal);

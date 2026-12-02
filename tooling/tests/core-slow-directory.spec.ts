@@ -89,8 +89,9 @@ test("本机工作台：目录响应超过 3 秒时保留窗格并标待同步�
     // 确认 Companion 正在通过长期 framed 会话与 core 通信。
     expect(proxy.stats().framedConnections).toBeGreaterThanOrEqual(1);
 
-    // 注入故障：扣住 terminal.list 回复，直到触发超过 3 秒的单次 RPC 超时并完成窗格收发断言后再放行迟到回复。
+    // 注入故障：扣住下一次目录补读（terminal.list）回复，通过事件流重同步触发真实补读并超过原 3 秒时限。
     const held = proxy.holdMethod("terminal.list");
+    expect(proxy.closeEventStreams()).toBeGreaterThanOrEqual(1);
     await held.firstHeld;
 
     // 同一长期会话上的其他 RPC（doc.get）在 terminal.list 卡住期间应立即可用。
@@ -130,8 +131,9 @@ test("本机工作台：目录响应超过 3 秒时保留窗格并标待同步�
     await expect(output).toContainText(hex(token), { timeout: 10_000 });
     await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
 
-    // 放行迟到的 terminal.list 回复（应在协议层被安全丢弃），随后下一次目录读取成功并清除待同步。
+    // 放行迟到的 terminal.list 回复（应在协议层被安全丢弃），随后显式补读成功并清除待同步。
     held.release();
+    expect((await owner("/api/terminals", { refresh: true })).status).toBe(200);
     await expect(freshness).toHaveCount(0, { timeout: 15_000 });
     await expect(page.locator('[data-slot="status-directory-freshness"]')).toHaveCount(0);
     await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
@@ -179,8 +181,9 @@ test("桌面工作台：目录读取超时期间保住真实隔离 core 终端�
     const beforeProbe = await core.probe();
     expect(beforeProbe.pid).toBeDefined();
 
-    // 扣住 terminal.list 回复，触发超过 3 秒的单次 RPC 超时路径。
+    // 扣住目录补读（terminal.list）回复，通过事件流重同步触发超过 3 秒的单次补读超时路径。
     const held = proxy.holdMethod("terminal.list");
+    expect(proxy.closeEventStreams()).toBeGreaterThanOrEqual(1);
     await held.firstHeld;
 
     const freshness = page.locator('[data-slot="directory-freshness"]');
@@ -207,8 +210,9 @@ test("桌面工作台：目录读取超时期间保住真实隔离 core 终端�
     expect(countOccurrences(afterInput.keys, hex(token))).toBe(1);
     await page.screenshot({ path: join(shots, "desktop-slow-directory-stale.png") });
 
-    // 放行迟到回复后，后续目录读取成功清除待同步状态。
+    // 放行迟到回复后，触发一次正常重同步清除待同步状态。
     held.release();
+    expect(proxy.closeEventStreams()).toBeGreaterThanOrEqual(1);
     await expect(freshness).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByRole("region", { name: "连不上本机 core" })).toHaveCount(0);
     await page.screenshot({ path: join(shots, "desktop-slow-directory-recovered.png") });

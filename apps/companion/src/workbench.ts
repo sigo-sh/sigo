@@ -2,7 +2,7 @@ import { stat } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { posix } from "node:path";
 
-import type { RepositoryProjection } from "@sigo/environment/contract";
+import { ENVIRONMENT_STREAM_PATH, type RepositoryProjection } from "@sigo/environment/contract";
 import type { CoreMachineTarget, CoreSession, CoreSessions } from "@sigo/environment/server";
 import {
   isUnsupportedIntent,
@@ -48,6 +48,7 @@ import {
 } from "@sigo/terminals/server";
 import { z } from "zod";
 
+import { handleEnvironmentStream } from "./environment-stream.ts";
 import type { LayoutSubscription, LayoutWatchHub } from "./layout-watch.ts";
 import type { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import type { TerminalReruns } from "./terminal-rerun.ts";
@@ -386,6 +387,8 @@ export async function handleWorkbenchApi(
   switch (request.path) {
     case "/api/terminals":
       return listDirectory(request, options, access);
+    case ENVIRONMENT_STREAM_PATH:
+      return handleEnvironmentStream(request, options.coreSessions.projection, access);
     case "/api/layout":
     case "/api/layout/edit":
       return layout(request, options, access);
@@ -447,10 +450,15 @@ async function listDirectory(
   access: WorkbenchAccess,
 ): Promise<Response> {
   if (!access.active()) return reject(401, "session_required");
-  if (access.authorize("directory", await request.json())) return reject(403, "invalid_proof");
+  const body = await request.json();
+  if (access.authorize("directory", body)) return reject(403, "invalid_proof");
+  const refresh =
+    typeof body === "object" && body !== null && "refresh" in body && body.refresh === true;
   let directory: Awaited<ReturnType<typeof listTerminals>>;
   try {
-    directory = await listTerminals(coreSessions, environmentId, request.signal);
+    directory = await listTerminals(coreSessions, environmentId, request.signal, {
+      ...(refresh && { refresh: true }),
+    });
   } catch (error: unknown) {
     onDirectoryRead?.({ error });
     return reject(503, "core_unavailable");

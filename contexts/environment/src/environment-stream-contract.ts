@@ -1,0 +1,490 @@
+import { z } from "zod";
+
+// 统一环境投影流与本机 core 会话状态契约（SIGO-258 冻结，供 Stage 4 机器目标/布局/Inbox 与 Stage 5 Web/Mobile 共用）：
+// - 端点路径满足中继 3 段小写正则 `/^\/api\/[a-z]+(?:\/[a-z]+){0,2}$/`。
+// - 首帧为带 `revision` / `generation` 的全量快照，随后按序下发增量（`delta`）或状态（`status`）与心跳（`heartbeat`）。
+// - 客户端消费落后或重连时由服务端发送新 `snapshot` 收敛。
+
+/** 本机 core 共享控制会话的连接状态（由 Companion 统一判定，供各端消费）。 */
+export const localCoreConnectionStateSchema: z.ZodEnum<{
+  connecting: "connecting";
+  connected: "connected";
+  reconnecting: "reconnecting";
+  unreachable: "unreachable";
+}> = z.enum(["connecting", "connected", "reconnecting", "unreachable"]);
+export type LocalCoreConnectionState = z.infer<typeof localCoreConnectionStateSchema>;
+
+/** 目录投影的数据新鲜度：`stale` / `syncing` 表示保留上次快照但本机 core 会话仍活或正在校正。 */
+export const directoryFreshnessSchema: z.ZodEnum<{
+  fresh: "fresh";
+  stale: "stale";
+  syncing: "syncing";
+}> = z.enum(["fresh", "stale", "syncing"]);
+export type DirectoryFreshness = z.infer<typeof directoryFreshnessSchema>;
+
+/** core 会话失败阶段（与 `@sigo/hc-rpc` 对齐，供连接状态和后续诊断日志共用）。 */
+export const coreSessionStageSchema: z.ZodEnum<{
+  connect: "connect";
+  handshake: "handshake";
+  rpc: "rpc";
+  heartbeat: "heartbeat";
+  stream: "stream";
+  identity: "identity";
+}> = z.enum(["connect", "handshake", "rpc", "heartbeat", "stream", "identity"]);
+export type CoreSessionStage = z.infer<typeof coreSessionStageSchema>;
+
+/** 本机 core 会话连接状态与目录新鲜度摘要（供目录响应与环境投影流共用）。 */
+export const localCoreStatusSchema: z.ZodObject<{
+  state: typeof localCoreConnectionStateSchema;
+  generation: z.ZodNumber;
+  freshness: typeof directoryFreshnessSchema;
+  lastSyncedAt: z.ZodNullable<z.ZodNumber>;
+  lastErrorStage: z.ZodOptional<z.ZodNullable<typeof coreSessionStageSchema>>;
+  lastErrorCode: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+  attempt: z.ZodOptional<z.ZodNumber>;
+  nextRetryAt: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+  suspended: z.ZodOptional<z.ZodBoolean>;
+  lastRecoveredAt: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+}> = z.object({
+  state: localCoreConnectionStateSchema,
+  generation: z.number().int().nonnegative(),
+  freshness: directoryFreshnessSchema,
+  lastSyncedAt: z.number().int().nonnegative().nullable(),
+  lastErrorStage: coreSessionStageSchema.nullable().optional(),
+  lastErrorCode: z.string().max(64).nullable().optional(),
+  attempt: z.number().int().nonnegative().optional(),
+  nextRetryAt: z.number().int().nonnegative().nullable().optional(),
+  suspended: z.boolean().optional(),
+  lastRecoveredAt: z.number().int().nonnegative().nullable().optional(),
+});
+export type LocalCoreStatus = z.infer<typeof localCoreStatusSchema>;
+
+/** 统一环境投影流端点（NDJSON，POST）。 */
+export const ENVIRONMENT_STREAM_PATH = "/api/environment/stream";
+
+const referencePart = z.string().min(1).max(128);
+
+/** 投影中的单个终端条目（与 `@sigo/terminals/contract` 的 `terminalSchema` 结构一致）。 */
+export const projectedTerminalSchema: z.ZodObject<{
+  address: z.ZodString;
+  name: z.ZodDefault<z.ZodNullable<z.ZodString>>;
+  title: z.ZodDefault<z.ZodString>;
+  state: z.ZodEnum<{ live: "live"; finished: "finished" }>;
+  cwd: z.ZodOptional<z.ZodString>;
+  exitCode: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+  finishedAt: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+}> = z.object({
+  address: referencePart,
+  name: z.string().nullable().default(null),
+  title: z.string().default(""),
+  state: z.enum(["live", "finished"]),
+  cwd: z.string().max(4096).optional(),
+  exitCode: z.number().int().nullable().optional(),
+  finishedAt: z.number().int().nonnegative().nullable().optional(),
+});
+export type ProjectedTerminal = z.infer<typeof projectedTerminalSchema>;
+
+/** 投影中的机器目标摘要（与 `@sigo/terminals/contract` 的 `coreMachineSchema` 结构一致）。 */
+export const projectedMachineSchema: z.ZodObject<{
+  id: z.ZodString;
+  name: z.ZodString;
+  state: z.ZodString;
+  since: z.ZodNullable<z.ZodNumber>;
+  why: z.ZodNullable<z.ZodString>;
+  host: z.ZodNullable<z.ZodString>;
+  version: z.ZodNullable<z.ZodString>;
+}> = z.object({
+  id: referencePart,
+  name: z.string().min(1).max(256),
+  state: z.string().min(1).max(32),
+  since: z.number().int().nonnegative().nullable(),
+  why: z.string().max(4096).nullable(),
+  host: z.string().max(256).nullable(),
+  version: z.string().max(64).nullable(),
+});
+export type ProjectedMachine = z.infer<typeof projectedMachineSchema>;
+
+/** 投影中的单个 core 目录（本机 core 或 `hc machine` 目标）。 */
+export const projectedCoreDirectorySchema: z.ZodObject<{
+  coreId: z.ZodString;
+  name: z.ZodDefault<z.ZodString>;
+  machine: z.ZodOptional<typeof projectedMachineSchema>;
+  freshness: z.ZodOptional<typeof directoryFreshnessSchema>;
+  terminals: z.ZodArray<typeof projectedTerminalSchema>;
+}> = z.object({
+  coreId: referencePart,
+  name: z.string().max(256).default(""),
+  machine: projectedMachineSchema.optional(),
+  freshness: directoryFreshnessSchema.optional(),
+  terminals: z.array(projectedTerminalSchema),
+});
+export type ProjectedCoreDirectory = z.infer<typeof projectedCoreDirectorySchema>;
+
+/** 投影中的完整环境目录（与 `TerminalDirectory` 字段逐一对应）。 */
+export const environmentDirectorySchema: z.ZodObject<{
+  environmentId: z.ZodString;
+  name: z.ZodDefault<z.ZodString>;
+  freshness: z.ZodOptional<typeof directoryFreshnessSchema>;
+  coreStatus: z.ZodOptional<typeof localCoreStatusSchema>;
+  cores: z.ZodArray<typeof projectedCoreDirectorySchema>;
+}> = z.object({
+  environmentId: referencePart,
+  name: z.string().max(64).default(""),
+  freshness: directoryFreshnessSchema.optional(),
+  coreStatus: localCoreStatusSchema.optional(),
+  cores: z.array(projectedCoreDirectorySchema),
+});
+export type EnvironmentDirectory = z.infer<typeof environmentDirectorySchema>;
+
+/** 四范围状态 · 机器目标独立状态（预留给 SIGO-259 填充与 Stage 5 三端展示）。 */
+export const machineTargetStatusSchema: z.ZodObject<{
+  id: z.ZodString;
+  name: z.ZodString;
+  sourceCoreId: z.ZodString;
+  state: z.ZodString;
+  freshness: typeof directoryFreshnessSchema;
+  since: z.ZodDefault<z.ZodNullable<z.ZodNumber>>;
+  why: z.ZodDefault<z.ZodNullable<z.ZodString>>;
+  host: z.ZodDefault<z.ZodNullable<z.ZodString>>;
+  version: z.ZodDefault<z.ZodNullable<z.ZodString>>;
+  generation: z.ZodOptional<z.ZodNumber>;
+}> = z.object({
+  id: referencePart,
+  name: z.string().min(1).max(256),
+  sourceCoreId: referencePart,
+  state: z.string().min(1).max(32),
+  freshness: directoryFreshnessSchema,
+  since: z.number().int().nonnegative().nullable().default(null),
+  why: z.string().max(4096).nullable().default(null),
+  host: z.string().max(256).nullable().default(null),
+  version: z.string().max(64).nullable().default(null),
+  generation: z.number().int().nonnegative().optional(),
+});
+export type MachineTargetStatus = z.infer<typeof machineTargetStatusSchema>;
+
+/** 四范围状态 · 客户端到环境的传输范围（客户端本地维护，供 Stage 5 统一呈现）。 */
+export const clientTransportScopeSchema: z.ZodEnum<{
+  connected: "connected";
+  reconnecting: "reconnecting";
+  companion_unavailable: "companion_unavailable";
+  relay_disconnected: "relay_disconnected";
+  unauthorized: "unauthorized";
+}> = z.enum([
+  "connected",
+  "reconnecting",
+  "companion_unavailable",
+  "relay_disconnected",
+  "unauthorized",
+]);
+export type ClientTransportScope = z.infer<typeof clientTransportScopeSchema>;
+
+/** 四范围状态 · 单窗格终端流范围（客户端本地维护，供 Stage 5 统一呈现）。 */
+export const paneStreamScopeSchema: z.ZodEnum<{
+  live: "live";
+  paused: "paused";
+  host_unavailable: "host_unavailable";
+  disconnected: "disconnected";
+  finished: "finished";
+}> = z.enum(["live", "paused", "host_unavailable", "disconnected", "finished"]);
+export type PaneStreamScope = z.infer<typeof paneStreamScopeSchema>;
+
+/** 快照下发原因：首帧、事件重同步、消费落后校正、重连或 core `missed`。 */
+export const environmentSnapshotReasonSchema: z.ZodEnum<{
+  initial: "initial";
+  resync: "resync";
+  lagged: "lagged";
+  reconnect: "reconnect";
+  missed: "missed";
+}> = z.enum(["initial", "resync", "lagged", "reconnect", "missed"]);
+export type EnvironmentSnapshotReason = z.infer<typeof environmentSnapshotReasonSchema>;
+
+type EnvironmentStreamSnapshotSchema = z.ZodObject<{
+  kind: z.ZodLiteral<"snapshot">;
+  revision: z.ZodNumber;
+  generation: z.ZodNumber;
+  reason: typeof environmentSnapshotReasonSchema;
+  directory: typeof environmentDirectorySchema;
+  localCore: typeof localCoreStatusSchema;
+  machines: z.ZodDefault<z.ZodArray<typeof machineTargetStatusSchema>>;
+}>;
+
+const environmentStreamSnapshotSchema: EnvironmentStreamSnapshotSchema = z.object({
+  kind: z.literal("snapshot"),
+  revision: z.number().int().positive(),
+  generation: z.number().int().nonnegative(),
+  reason: environmentSnapshotReasonSchema,
+  directory: environmentDirectorySchema,
+  localCore: localCoreStatusSchema,
+  machines: z.array(machineTargetStatusSchema).default([]),
+});
+
+type EnvironmentStreamDeltaSchema = z.ZodObject<{
+  kind: z.ZodLiteral<"delta">;
+  revision: z.ZodNumber;
+  generation: z.ZodNumber;
+  coreId: z.ZodString;
+  upserts: z.ZodOptional<z.ZodArray<typeof projectedTerminalSchema>>;
+  removes: z.ZodOptional<z.ZodArray<z.ZodString>>;
+  core: z.ZodOptional<typeof projectedCoreDirectorySchema>;
+  removeCore: z.ZodOptional<z.ZodBoolean>;
+  freshness: z.ZodOptional<typeof directoryFreshnessSchema>;
+}>;
+
+const environmentStreamDeltaSchema: EnvironmentStreamDeltaSchema = z.object({
+  kind: z.literal("delta"),
+  revision: z.number().int().positive(),
+  generation: z.number().int().nonnegative(),
+  coreId: referencePart,
+  upserts: z.array(projectedTerminalSchema).optional(),
+  removes: z.array(referencePart).optional(),
+  core: projectedCoreDirectorySchema.optional(),
+  removeCore: z.boolean().optional(),
+  freshness: directoryFreshnessSchema.optional(),
+});
+
+type EnvironmentStreamStatusSchema = z.ZodObject<{
+  kind: z.ZodLiteral<"status">;
+  revision: z.ZodNumber;
+  generation: z.ZodNumber;
+  localCore: typeof localCoreStatusSchema;
+  freshness: typeof directoryFreshnessSchema;
+  machines: z.ZodOptional<z.ZodArray<typeof machineTargetStatusSchema>>;
+}>;
+
+const environmentStreamStatusSchema: EnvironmentStreamStatusSchema = z.object({
+  kind: z.literal("status"),
+  revision: z.number().int().positive(),
+  generation: z.number().int().nonnegative(),
+  localCore: localCoreStatusSchema,
+  freshness: directoryFreshnessSchema,
+  machines: z.array(machineTargetStatusSchema).optional(),
+});
+
+type EnvironmentStreamHeartbeatSchema = z.ZodObject<{
+  kind: z.ZodLiteral<"heartbeat">;
+  revision: z.ZodNumber;
+  generation: z.ZodNumber;
+  at: z.ZodNumber;
+}>;
+
+const environmentStreamHeartbeatSchema: EnvironmentStreamHeartbeatSchema = z.object({
+  kind: z.literal("heartbeat"),
+  revision: z.number().int().positive(),
+  generation: z.number().int().nonnegative(),
+  at: z.number().int().nonnegative(),
+});
+
+/** `/api/environment/stream` 单条 NDJSON 事件 schema。 */
+export const environmentStreamEventSchema: z.ZodDiscriminatedUnion<
+  [
+    EnvironmentStreamSnapshotSchema,
+    EnvironmentStreamDeltaSchema,
+    EnvironmentStreamStatusSchema,
+    EnvironmentStreamHeartbeatSchema,
+  ],
+  "kind"
+> = z.discriminatedUnion("kind", [
+  environmentStreamSnapshotSchema,
+  environmentStreamDeltaSchema,
+  environmentStreamStatusSchema,
+  environmentStreamHeartbeatSchema,
+]);
+export type EnvironmentStreamEvent = z.infer<typeof environmentStreamEventSchema>;
+
+/** 客户端持有的环境投影状态。 */
+export interface EnvironmentProjectionState {
+  readonly revision: number;
+  readonly generation: number;
+  readonly directory: EnvironmentDirectory;
+  readonly localCore: LocalCoreStatus;
+  readonly machines: readonly MachineTargetStatus[];
+}
+
+export interface ApplyEnvironmentStreamResult {
+  readonly state: EnvironmentProjectionState | undefined;
+  readonly resyncRequired: boolean;
+}
+
+function applyCoreDelta(
+  cores: readonly ProjectedCoreDirectory[],
+  event: Extract<EnvironmentStreamEvent, { kind: "delta" }>,
+): ProjectedCoreDirectory[] {
+  const index = cores.findIndex((core) => core.coreId === event.coreId);
+  if (event.removeCore) {
+    return index >= 0 ? cores.filter((core) => core.coreId !== event.coreId) : [...cores];
+  }
+  if (event.core) {
+    if (index < 0) return [...cores, event.core];
+    const next = [...cores];
+    next[index] = event.core;
+    return next;
+  }
+  if (index < 0) return [...cores];
+  const existing = cores[index];
+  if (!existing) return [...cores];
+
+  let terminals = existing.terminals;
+  if (event.removes?.length || event.upserts?.length) {
+    const removeSet = new Set(event.removes ?? []);
+    const upsertMap = new Map(
+      (event.upserts ?? []).map((terminal) => [terminal.address, terminal]),
+    );
+    const updated: ProjectedTerminal[] = [];
+    for (const terminal of existing.terminals) {
+      if (removeSet.has(terminal.address)) continue;
+      const replacement = upsertMap.get(terminal.address);
+      if (replacement) {
+        updated.push(replacement);
+        upsertMap.delete(terminal.address);
+      } else {
+        updated.push(terminal);
+      }
+    }
+    for (const added of upsertMap.values()) {
+      if (!removeSet.has(added.address)) updated.push(added);
+    }
+    terminals = updated;
+  }
+
+  const nextCore: ProjectedCoreDirectory = {
+    ...existing,
+    ...(event.freshness !== undefined && { freshness: event.freshness }),
+    terminals,
+  };
+  const next = [...cores];
+  next[index] = nextCore;
+  return next;
+}
+
+/**
+ * 将单条 `/api/environment/stream` 事件应用到本地环境投影状态：
+ * - 严格按 `(generation, revision)` 排序，丢弃旧代次/重复事件；
+ * - 收到跳号增量或代次跳跃时返回 `resyncRequired: true`，由客户端重新对齐快照。
+ */
+export function applyEnvironmentStreamEvent(
+  current: EnvironmentProjectionState | undefined,
+  event: EnvironmentStreamEvent,
+): ApplyEnvironmentStreamResult {
+  if (event.kind === "snapshot") {
+    if (current) {
+      if (event.generation < current.generation) {
+        return { state: current, resyncRequired: false };
+      }
+      if (event.generation === current.generation && event.revision < current.revision) {
+        return { state: current, resyncRequired: false };
+      }
+    }
+    return {
+      state: {
+        revision: event.revision,
+        generation: event.generation,
+        directory: {
+          ...event.directory,
+          freshness: event.localCore.freshness,
+          coreStatus: event.localCore,
+        },
+        localCore: event.localCore,
+        machines: event.machines,
+      },
+      resyncRequired: false,
+    };
+  }
+
+  if (!current) {
+    return { state: undefined, resyncRequired: true };
+  }
+
+  if (event.generation < current.generation) {
+    return { state: current, resyncRequired: false };
+  }
+  if (event.generation > current.generation) {
+    return { state: current, resyncRequired: true };
+  }
+
+  if (event.kind === "heartbeat") {
+    return {
+      state: current,
+      resyncRequired: event.revision > current.revision,
+    };
+  }
+
+  if (event.revision <= current.revision) {
+    return { state: current, resyncRequired: false };
+  }
+  if (event.revision !== current.revision + 1) {
+    return { state: current, resyncRequired: true };
+  }
+
+  if (event.kind === "status") {
+    const machines = event.machines ?? current.machines;
+    const cores = current.directory.cores.map((core) =>
+      core.machine ? core : { ...core, freshness: event.freshness },
+    );
+    return {
+      state: {
+        revision: event.revision,
+        generation: event.generation,
+        localCore: event.localCore,
+        machines,
+        directory: {
+          ...current.directory,
+          freshness: event.freshness,
+          coreStatus: event.localCore,
+          cores,
+        },
+      },
+      resyncRequired: false,
+    };
+  }
+
+  const nextFreshness: DirectoryFreshness | undefined =
+    event.freshness ?? current.directory.freshness;
+  const nextLocalCore: LocalCoreStatus = event.freshness
+    ? { ...current.localCore, freshness: event.freshness }
+    : current.localCore;
+  return {
+    state: {
+      revision: event.revision,
+      generation: event.generation,
+      localCore: nextLocalCore,
+      machines: current.machines,
+      directory: {
+        ...current.directory,
+        ...(nextFreshness !== undefined && { freshness: nextFreshness }),
+        coreStatus: nextLocalCore,
+        cores: applyCoreDelta(current.directory.cores, event),
+      },
+    },
+    resyncRequired: false,
+  };
+}
+
+const MAX_ENVIRONMENT_STREAM_EVENT_BYTES = 6 * 1024 * 1024;
+
+/** 逐行解析 `/api/environment/stream` 的 NDJSON 事件流；超限或截断时抛错，不跳过继续。 */
+export async function* readEnvironmentStreamEvents(
+  chunks: AsyncIterable<string>,
+): AsyncGenerator<EnvironmentStreamEvent, void, unknown> {
+  let pending = "";
+  for await (const chunk of chunks) {
+    pending += chunk;
+    let start = 0;
+    for (let end = pending.indexOf("\n"); end !== -1; end = pending.indexOf("\n", start)) {
+      if (end - start > MAX_ENVIRONMENT_STREAM_EVENT_BYTES) {
+        throw new Error("Environment stream event exceeds limit.");
+      }
+      const line = pending.slice(start, end);
+      if (line.length > 0) {
+        yield environmentStreamEventSchema.parse(JSON.parse(line));
+      }
+      start = end + 1;
+    }
+    pending = pending.slice(start);
+    if (pending.length > MAX_ENVIRONMENT_STREAM_EVENT_BYTES) {
+      throw new Error("Environment stream event exceeds limit.");
+    }
+  }
+  if (pending.length > 0) {
+    throw new Error("Incomplete environment stream event.");
+  }
+}

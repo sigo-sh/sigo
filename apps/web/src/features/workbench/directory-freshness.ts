@@ -7,7 +7,7 @@ export function isDirectoryStale(directory: TerminalDirectory | undefined): bool
 
 /**
  * 本机 core 是否真正失联。
- * 仅在目录查询失败（503 等）或共享会话状态明确为 `unreachable` 时才为 true；
+ * 仅在目录查询失败（503 等）或共享会话状态为 `unreachable` / `reconnecting` 时才为 true；
  * 目录处于 `stale`/`syncing` 且会话仍 `connected` 时不判为全局失联。
  */
 export function isLocalCoreLost(
@@ -16,5 +16,6 @@ export function isLocalCoreLost(
   directory: TerminalDirectory | undefined,
 ): boolean {
   if (!local) return false;
-  return isError || directory?.coreStatus?.state === "unreachable";
+  const state = directory?.coreStatus?.state;
+  return isError || state === "unreachable" || state === "reconnecting";
 }

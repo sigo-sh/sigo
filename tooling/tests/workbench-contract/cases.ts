@@ -5,9 +5,14 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import {
+  applyEnvironmentStreamEvent,
   companionStatusSchema,
   coreLogSchema,
   coreStateSchema,
+  ENVIRONMENT_STREAM_PATH,
+  environmentStreamEventSchema,
+  type EnvironmentProjectionState,
+  type EnvironmentStreamEvent,
 } from "../../../contexts/environment/src/contract.ts";
 import {
   layoutEditSchema,
@@ -190,6 +195,83 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       expect(core?.terminals).toContainEqual(
         expect.objectContaining({ address: "t7", name: PROBE, state: "live" }),
       );
+    },
+  },
+  {
+    id: "environment-stream",
+    title: "统一环境投影流：首帧带版本快照、增量推送创建/退出、重连收新快照并校验权限",
+    async run({ setupClient: client, core, coreId, proofRequired }) {
+      // 受信设备不带 directory 证明被拒（403）；本机主人不带证明照常建立。
+      if (proofRequired) expect(await client.probe(ENVIRONMENT_STREAM_PATH)).toBe(403);
+
+      const stream = await client.stream(ENVIRONMENT_STREAM_PATH);
+      expect(stream.status, JSON.stringify(stream.body)).toBe(200);
+      const first = environmentStreamEventSchema.parse(await stream.next());
+      expect(first.kind).toBe("snapshot");
+      let projected: EnvironmentProjectionState | undefined = applyEnvironmentStreamEvent(
+        undefined,
+        first,
+      ).state;
+      expect(projected?.revision).toBeGreaterThanOrEqual(1);
+      expect(projected?.generation).toBeGreaterThanOrEqual(1);
+      expect(projected?.localCore.state).toBe("connected");
+      expect(
+        projected?.directory.cores.find((each) => each.coreId === coreId)?.terminals,
+      ).toContainEqual(expect.objectContaining({ address: "t7", state: "live" }));
+
+      // 创建并随后结束一个临时终端：流按顺序推送创建与退出状态。
+      const createdAddress = await createTerminal(
+        client,
+        coreId,
+        `流推送-${randomUUID().slice(0, 6)}`,
+      );
+      const waitProjection = async (
+        match: (state: EnvironmentProjectionState) => boolean,
+        timeoutMs = 10_000,
+      ) => {
+        const deadline = Date.now() + timeoutMs;
+        while (!projected || !match(projected)) {
+          const raw = await stream.next(Math.max(1, deadline - Date.now()));
+          if (raw === undefined) throw new Error("环境投影流提前结束。");
+          const ev: EnvironmentStreamEvent = environmentStreamEventSchema.parse(raw);
+          const applied = applyEnvironmentStreamEvent(projected, ev);
+          expect(applied.resyncRequired).toBe(false);
+          projected = applied.state;
+        }
+        return projected;
+      };
+
+      const afterCreate = await waitProjection((state) =>
+        Boolean(
+          state.directory.cores
+            .find((each) => each.coreId === coreId)
+            ?.terminals.some((t) => t.address === createdAddress && t.state === "live"),
+        ),
+      );
+      expect(afterCreate.revision).toBeGreaterThan(first.revision);
+
+      const killed = await coreRpc(core.socketPath, "terminal.kill", { terminal: createdAddress });
+      expect(killed.error).toBeUndefined();
+      await waitProjection((state) =>
+        Boolean(
+          state.directory.cores
+            .find((each) => each.coreId === coreId)
+            ?.terminals.some((t) => t.address === createdAddress && t.state === "finished"),
+        ),
+      );
+      await stream.close();
+
+      // 重连后首帧立即收到最新快照。
+      const reconnected = await client.stream(ENVIRONMENT_STREAM_PATH);
+      expect(reconnected.status, JSON.stringify(reconnected.body)).toBe(200);
+      const reconnectedFirst = environmentStreamEventSchema.parse(await reconnected.next());
+      expect(reconnectedFirst.kind).toBe("snapshot");
+      if (reconnectedFirst.kind === "snapshot") {
+        expect(
+          reconnectedFirst.directory.cores.find((each) => each.coreId === coreId)?.terminals,
+        ).toContainEqual(expect.objectContaining({ address: createdAddress, state: "finished" }));
+      }
+      await reconnected.close();
     },
   },
   {

@@ -234,9 +234,15 @@ test("单次目录超时保留上次目录并标待同步，同会话其他 RPC 
   const framedBefore = core.stats().framedConnections;
   expect(framedBefore).toBe(1);
 
-  // 扣住下一次 terminal.list，使其超过原 3 秒时限。
+  // 稳态读目录直接复用共享事件投影，不再额外触发 terminal.list。
+  const listCallsBeforeSteady = core.stats().listCalls;
+  const steady = await api("/api/terminals");
+  expect(steady.status).toBe(200);
+  expect(core.stats().listCalls).toBe(listCallsBeforeSteady);
+
+  // 扣住下一次显式目录补读（terminal.list），使其超过原 3 秒时限。
   const held = core.holdNextList();
-  const slowDirectoryPromise = api("/api/terminals");
+  const slowDirectoryPromise = api("/api/terminals", { refresh: true });
   await held.requested;
 
   // 在 terminal.list 卡住期间，同一长期会话上的 doc.get 应立刻完成，不被阻塞。
@@ -277,7 +283,7 @@ test("单次目录超时保留上次目录并标待同步，同会话其他 RPC 
     { address: "t2", name: "build", state: "live" },
   ]);
 
-  const recovered = await api("/api/terminals");
+  const recovered = await api("/api/terminals", { refresh: true });
   expect(recovered.status).toBe(200);
   const recoveredDirectory = terminalDirectorySchema.parse(recovered.body);
   expect(recoveredDirectory.freshness).toBe("fresh");
@@ -302,9 +308,9 @@ test("core 真正无响应（目录与独立探活均超时）时判为 unreacha
 
   expect((await api("/api/terminals")).status).toBe(200);
 
-  // 模拟 core 进程被 SIGSTOP 冻住：socket 未关但完全不响应（连 hello 也不回）。
+  // 模拟 core 进程被 SIGSTOP 冻住：socket 未关但完全不响应（连 hello 也不回），显式补读与探活均超时。
   core.setFrozen(true);
-  const lost = await api("/api/terminals");
+  const lost = await api("/api/terminals", { refresh: true });
   expect(lost).toEqual({ status: 503, body: { error: "core_unavailable" } });
 
   const logReply = await api("/api/core/log");

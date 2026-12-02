@@ -148,19 +148,17 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   // 读不到电脑时环境查询保留上次的数据（失联、本机 core 断开），所以「读到过目录」与主区显示的目录一致。
   const data = environment.data;
   const directory = data?.kind === "directory" ? data.directory : undefined;
+  const coreLost = isLocalCoreLost(local, environment.isError, directory);
+  const directoryOffline = environment.isError || coreLost;
   const requestedSpace =
     !current.page && search.space && search.core
       ? { coreId: search.core, spaceId: search.space }
       : undefined;
-  const resolved = useSelectedSpace(requestedSpace, directory, !environment.isError);
+  const resolved = useSelectedSpace(requestedSpace, directory, !directoryOffline);
   // 地址里没选 Space 时的默认项只算一次：侧栏高亮和主区显示同一个归组后的 Space（SIGO-195 review A7）。
   const defaultLayouts = useQueries({
     queries: (directory?.cores ?? []).map((core) =>
-      layoutQuery(
-        client,
-        core.coreId,
-        !environment.isError && layoutReadable("online", core.machine),
-      ),
+      layoutQuery(client, core.coreId, !directoryOffline && layoutReadable("online", core.machine)),
     ),
   });
   const defaultSpace = defaultSpaceSelection(
@@ -334,13 +332,12 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const webNoticeCount = newDevices.data
     ? newDevices.data.approvals.length + newDevices.data.devices.length
     : 0;
-  const coreLost = isLocalCoreLost(local, environment.isError, directory);
   // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
   // 桌面连不上本机 core（或读不到主区那台电脑）时也保留侧栏和底栏，账号、设置和别的电脑才有入口。
   const sidebar = (directory || desktop) && (
     <WorkbenchSidebar
       directory={directory}
-      directoryError={environment.isError}
+      directoryError={directoryOffline}
       current={current.reference}
       sidebarCollapsed={sidebarCollapsed}
       selectedSpace={
@@ -623,7 +620,10 @@ function ComputerMain({
   // 桌面看另一台电脑时，失联条写账号「我的电脑」里的名字（与侧栏组头一致），不写那台电脑报的主机名。
   const listed = useDesktopEnvironments(desktopComputer).data?.environments;
   const listedName = listed?.find(({ id }) => id === environmentId)?.name;
-  const reconnect = useCoreReconnect(environment);
+  const reconnect = useCoreReconnect(
+    environment,
+    result?.kind === "directory" ? result.directory.coreStatus : undefined,
+  );
   // 桌面本机 Companion 重启后，本机窗格重新连上终端流（另一台电脑经中继，不受影响）。
   const companionRestarts = useCompanionRestarts();
   const recoveries =

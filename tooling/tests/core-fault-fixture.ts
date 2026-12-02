@@ -12,6 +12,16 @@ import { dirname } from "node:path";
 
 const HEADER_BYTES = 9;
 const DATA_KIND = 0;
+const CLOSE_KIND = 2;
+
+function encodeProxyFrame(channel: number, kind: number, payload: Buffer): Buffer {
+  const frame = Buffer.allocUnsafe(HEADER_BYTES + payload.length);
+  frame.writeUInt32LE(channel, 0);
+  frame.writeUInt8(kind, 4);
+  frame.writeUInt32LE(payload.length, 5);
+  payload.copy(frame, HEADER_BYTES);
+  return frame;
+}
 
 interface HoldRule {
   kind: "hold";
@@ -68,6 +78,17 @@ export interface CoreFaultProxy {
   overrideCoreId(coreId: string | undefined): void;
   /** 主动关闭当前所有经代理的连接（用于验证断链重连）。 */
   closeAllConnections(): void;
+  /** 仅关闭当前所有 framed 事件订阅通道（发 CLOSE 帧），保留 channel 0 控制 RPC 与终端通道。 */
+  closeEventStreams(): number;
+  /** 向当前活跃的事件订阅通道注入一条 `missed` 快照通知（用于测试 missed 重同步与并发补读竞态）。 */
+  injectMissedSnapshot(params: { seq: number; terminals: unknown[] }): number;
+  /** 向当前活跃的事件订阅通道注入一条 `event` 增量通知。 */
+  injectEventNotification(params: {
+    seq: number;
+    type: string;
+    terminal: string;
+    data?: unknown;
+  }): number;
   stats(): CoreFaultProxyStats;
   stop(): Promise<void>;
 }
@@ -100,6 +121,11 @@ export async function startCoreFaultProxy(
     }
   >();
   const sockets = new Set<Socket>();
+  const activeEventChannels = new Set<{
+    client: Socket;
+    upstream: Socket;
+    channel: number;
+  }>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const methodCounts: Record<string, number> = {};
   let connections = 0;
@@ -138,6 +164,11 @@ export async function startCoreFaultProxy(
     const cleanup = () => {
       sockets.delete(client);
       sockets.delete(upstream);
+      for (const entry of activeEventChannels) {
+        if (entry.client === client || entry.upstream === upstream) {
+          activeEventChannels.delete(entry);
+        }
+      }
       if (!client.destroyed) client.destroy();
       if (!upstream.destroyed) upstream.destroy();
     };
@@ -226,6 +257,20 @@ export async function startCoreFaultProxy(
         return;
       }
 
+      if (method === "events.subscribe" && clientFramed) {
+        const result = msg?.["result"];
+        const eventChannel =
+          typeof result === "object" &&
+          result !== null &&
+          "channel" in result &&
+          typeof (result as Record<string, unknown>)["channel"] === "number"
+            ? ((result as Record<string, unknown>)["channel"] as number)
+            : undefined;
+        if (eventChannel !== undefined && eventChannel >= 1) {
+          activeEventChannels.add({ client, upstream, channel: eventChannel });
+        }
+      }
+
       const continuous = method ? continuousHolds.get(method) : undefined;
       if (continuous) {
         let released = false;
@@ -286,6 +331,12 @@ export async function startCoreFaultProxy(
           clientBuf = clientBuf.subarray(HEADER_BYTES + length);
           if (channel === 0 && kind === DATA_KIND) {
             recordRequest(payload);
+          } else if (kind === CLOSE_KIND) {
+            for (const entry of activeEventChannels) {
+              if (entry.client === client && entry.channel === channel) {
+                activeEventChannels.delete(entry);
+              }
+            }
           }
           sendToUpstream(raw);
         } else {
@@ -315,7 +366,14 @@ export async function startCoreFaultProxy(
           if (channel === 0 && kind === DATA_KIND) {
             forwardControlReply(raw, payload);
           } else {
-            // 非 0 通道（终端输出/resize/close）零延迟直通。
+            if (kind === CLOSE_KIND) {
+              for (const entry of activeEventChannels) {
+                if (entry.upstream === upstream && entry.channel === channel) {
+                  activeEventChannels.delete(entry);
+                }
+              }
+            }
+            // 非 0 通道（终端输出/resize/close 与事件推送）零延迟直通。
             sendToClient(raw);
           }
         } else {
@@ -409,8 +467,45 @@ export async function startCoreFaultProxy(
       overriddenCoreId = coreId;
     },
     closeAllConnections() {
+      activeEventChannels.clear();
       for (const socket of sockets) socket.destroy();
       sockets.clear();
+    },
+    closeEventStreams() {
+      const entries = [...activeEventChannels];
+      activeEventChannels.clear();
+      let closedCount = 0;
+      for (const entry of entries) {
+        const frame = encodeProxyFrame(entry.channel, CLOSE_KIND, Buffer.alloc(0));
+        if (!entry.client.destroyed) {
+          entry.client.write(frame);
+          closedCount += 1;
+        }
+        if (!entry.upstream.destroyed) {
+          entry.upstream.write(frame);
+        }
+      }
+      return closedCount;
+    },
+    injectMissedSnapshot(params) {
+      const payload = Buffer.from(JSON.stringify({ jsonrpc: "2.0", method: "missed", params }));
+      let count = 0;
+      for (const entry of activeEventChannels) {
+        if (entry.client.destroyed) continue;
+        entry.client.write(encodeProxyFrame(entry.channel, DATA_KIND, payload));
+        count += 1;
+      }
+      return count;
+    },
+    injectEventNotification(params) {
+      const payload = Buffer.from(JSON.stringify({ jsonrpc: "2.0", method: "event", params }));
+      let count = 0;
+      for (const entry of activeEventChannels) {
+        if (entry.client.destroyed) continue;
+        entry.client.write(encodeProxyFrame(entry.channel, DATA_KIND, payload));
+        count += 1;
+      }
+      return count;
     },
     stats() {
       return {

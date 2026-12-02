@@ -1,3 +1,4 @@
+import type { LocalCoreStatus } from "@sigo/environment/contract";
 import { createContext, use, useEffect, useState, useSyncExternalStore } from "react";
 
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
@@ -41,8 +42,15 @@ interface DirectoryQuery {
   refetch: () => unknown;
 }
 
-/** 桌面与本机浏览器：读目录失败后按指数退避自动重读，成功后清零。返回横幅要显示的快照和「立即重连」。 */
-export function useCoreReconnect(query: DirectoryQuery): {
+/**
+ * 桌面与本机浏览器：
+ * - 当 Companion 经实时投影流上报 `coreStatus`（`reconnecting` / `unreachable`）时，直接展示 Companion 的退避重连进度与倒计时；
+ * - 客户端到 Companion 的 HTTP 读取失败时，退回本地 `CoreReconnect` 指数退避重试。
+ */
+export function useCoreReconnect(
+  query: DirectoryQuery,
+  coreStatus?: LocalCoreStatus,
+): {
   snapshot: ReconnectSnapshot;
   retryNow: () => void;
 } {
@@ -51,14 +59,58 @@ export function useCoreReconnect(query: DirectoryQuery): {
   const desktop = Boolean(bridge) || local;
   const [reconnect] = useState(() => new CoreReconnect());
   useEffect(() => () => reconnect.dispose(), [reconnect]);
+
+  const statusLost =
+    desktop && (coreStatus?.state === "reconnecting" || coreStatus?.state === "unreachable");
+  const [statusTrack, setStatusTrack] = useState<{ wasLost: boolean; recoveries: number }>({
+    wasLost: false,
+    recoveries: 0,
+  });
+  const [now, setNow] = useState(() => Date.now());
+
+  if (statusLost !== statusTrack.wasLost) {
+    setStatusTrack({
+      wasLost: statusLost,
+      recoveries: !statusLost ? statusTrack.recoveries + 1 : statusTrack.recoveries,
+    });
+  }
+
+  useEffect(() => {
+    if (!statusLost) return;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [statusLost]);
+
   const { isError, isSuccess, isFetching, errorUpdatedAt, refetch } = query;
   useEffect(() => {
-    if (!desktop) return;
+    if (!desktop || statusLost) return;
     if (isError && !isFetching) reconnect.failed(() => void refetch());
     else if (isSuccess && !isError) reconnect.succeeded();
-  }, [desktop, reconnect, isError, isSuccess, isFetching, errorUpdatedAt, refetch]);
-  const snapshot = useSyncExternalStore(reconnect.subscribe, reconnect.getSnapshot);
-  return { snapshot, retryNow: () => reconnect.retryNow() };
+  }, [desktop, statusLost, reconnect, isError, isSuccess, isFetching, errorUpdatedAt, refetch]);
+
+  const localSnapshot = useSyncExternalStore(reconnect.subscribe, reconnect.getSnapshot);
+  if (statusLost) {
+    const nextRetryAt = coreStatus?.nextRetryAt ?? null;
+    const secondsLeft =
+      nextRetryAt !== null ? Math.max(0, Math.ceil((nextRetryAt - now) / 1000)) : undefined;
+    return {
+      snapshot: {
+        lost: true,
+        retries: coreStatus?.attempt ?? 0,
+        secondsLeft,
+        recoveries: localSnapshot.recoveries + statusTrack.recoveries,
+      },
+      retryNow: () => void refetch(),
+    };
+  }
+
+  return {
+    snapshot: {
+      ...localSnapshot,
+      recoveries: localSnapshot.recoveries + statusTrack.recoveries,
+    },
+    retryNow: () => reconnect.retryNow(),
+  };
 }
 
 /**

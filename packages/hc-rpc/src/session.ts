@@ -39,6 +39,56 @@ export interface CoreSessionNotification {
   readonly method: string;
   readonly params: unknown;
   readonly generation: number;
+  readonly channel?: number;
+}
+
+export type CoreEventNotification =
+  | {
+      readonly kind: "event";
+      readonly seq: number;
+      readonly type: string;
+      readonly terminal: string;
+      readonly data: unknown;
+      readonly generation: number;
+    }
+  | {
+      readonly kind: "missed";
+      readonly seq: number;
+      readonly terminals: unknown[];
+      readonly generation: number;
+    }
+  | {
+      readonly kind: "heartbeat";
+      readonly generation: number;
+    };
+
+export interface CoreEventSubscribeOptions {
+  /** 仅订阅指定共享文档（为空或省略时按 core 规则订阅全部终端与文档事件）。 */
+  docs?: readonly string[];
+  /** `events.subscribe` RPC 本身的超时（毫秒）。 */
+  timeoutMs?: number;
+  /** 中止本次订阅建立。 */
+  signal?: AbortSignal;
+  /** 事件通道空闲超时（毫秒）；超时仅关闭事件通道，不销毁底层控制会话。 */
+  idleTimeoutMs?: number;
+  /** 同步注册事件回调（确保与回复同包到达的首条事件不丢帧）。 */
+  onEvent?: (notification: CoreEventNotification) => void;
+  /** 事件通道关闭回调（包括服务端单独 CLOSE、空闲超时、主动 close 或底层会话关闭）。 */
+  onClose?: (error: CoreSessionError) => void;
+}
+
+export interface CoreEventSubscription {
+  readonly channel: number | null;
+  readonly generation: number;
+  readonly initial: {
+    readonly seq: number;
+    readonly terminals: unknown[];
+  };
+  readonly state: "open" | "closed";
+  readonly closed: Promise<CoreSessionError>;
+  onEvent(listener: (notification: CoreEventNotification) => void): () => void;
+  onClose(listener: (error: CoreSessionError) => void): () => void;
+  close(reason?: string): void;
 }
 
 export type CoreSessionNotificationListener = (notification: CoreSessionNotification) => void;
@@ -88,8 +138,16 @@ interface PendingRpc {
   readonly timer: ReturnType<typeof setTimeout>;
   readonly signal: AbortSignal | undefined;
   readonly onAbort: (() => void) | undefined;
+  readonly onResultSync: ((result: unknown) => void) | undefined;
   readonly resolve: (value: unknown) => void;
   readonly reject: (error: Error) => void;
+}
+
+interface ActiveEventChannel {
+  channel: number | null;
+  handleNotification(method: string, params: unknown): void;
+  handlePayload(payload: Buffer): void;
+  closeInternal(error: CoreSessionError, sendWireClose: boolean): void;
 }
 
 /**
@@ -111,6 +169,7 @@ export class CoreRpcSession {
   readonly #idleHeartbeatMs: number | undefined;
   readonly #probeTimeoutMs: number;
   readonly #pending = new Map<number, PendingRpc>();
+  readonly #eventChannels = new Map<number, ActiveEventChannel>();
   readonly #notificationListeners = new Set<CoreSessionNotificationListener>();
   readonly #heartbeatListeners = new Set<CoreSessionHeartbeatListener>();
   readonly #closeListeners = new Set<CoreSessionCloseListener>();
@@ -229,6 +288,222 @@ export class CoreRpcSession {
 
   /** 在 `channel 0` 上发起一条 RPC，独立计时与取消。 */
   call(method: string, params: object = {}, options: CoreRpcCallOptions = {}): Promise<unknown> {
+    return this.#callInternal(method, params, options);
+  }
+
+  /**
+   * 在当前长期控制会话上建立逻辑 `events.subscribe` 订阅：
+   * - framed 模式下 core 返回独立 `channel >= 1`，事件/missed/heartbeat 经该通道到达；
+   * - 事件通道单独关闭或空闲超时不会销毁底层控制会话，调用方可在同一会话上直接重订阅。
+   */
+  async subscribeEvents(options: CoreEventSubscribeOptions = {}): Promise<CoreEventSubscription> {
+    const params = options.docs?.length ? { docs: [...options.docs] } : {};
+    const eventListeners = new Set<(notification: CoreEventNotification) => void>();
+    const closeListeners = new Set<(error: CoreSessionError) => void>();
+    const buffered: CoreEventNotification[] = [];
+    if (options.onEvent) eventListeners.add(options.onEvent);
+    if (options.onClose) closeListeners.add(options.onClose);
+
+    let subState: "open" | "closed" = "open";
+    let closedError: CoreSessionError | undefined;
+    let resolveClosed!: (error: CoreSessionError) => void;
+    const closed = new Promise<CoreSessionError>((resolve) => {
+      resolveClosed = resolve;
+    });
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    let initial: { seq: number; terminals: unknown[] } | undefined;
+    let mapKey: number | undefined;
+
+    const clearIdle = () => {
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = undefined;
+      }
+    };
+
+    const armIdle = () => {
+      clearIdle();
+      if (subState !== "open" || !options.idleTimeoutMs || options.idleTimeoutMs <= 0) return;
+      idleTimer = setTimeout(() => {
+        idleTimer = undefined;
+        active.closeInternal(
+          new CoreSessionError("stream", "timeout", {
+            method: "events.subscribe",
+            message: "Core event subscription timed out waiting for events or heartbeat.",
+          }),
+          true,
+        );
+      }, options.idleTimeoutMs);
+    };
+
+    const emitEvent = (notification: CoreEventNotification) => {
+      if (subState !== "open") return;
+      armIdle();
+      if (eventListeners.size === 0) {
+        buffered.push(notification);
+        return;
+      }
+      for (const listener of eventListeners) listener(notification);
+    };
+
+    const active: ActiveEventChannel = {
+      channel: null,
+      handleNotification: (method, rawParams) => {
+        if (subState !== "open") return;
+        try {
+          const parsed = parseCoreEventNotification(method, rawParams, this.generation);
+          emitEvent(parsed);
+        } catch (error) {
+          active.closeInternal(
+            new CoreSessionError("stream", "protocol_error", {
+              method: "events.subscribe",
+              message:
+                error instanceof Error ? error.message : "Invalid core event stream notification.",
+              cause: error,
+            }),
+            true,
+          );
+        }
+      },
+      handlePayload: (payload) => {
+        if (subState !== "open") return;
+        try {
+          const message = parseJsonRpcMessage(payload);
+          if (message.kind !== "notification") {
+            throw new Error("Expected JSON-RPC notification on event channel.");
+          }
+          for (const listener of this.#notificationListeners) {
+            listener({
+              method: message.method,
+              params: message.params,
+              generation: this.generation,
+              ...(active.channel !== null && { channel: active.channel }),
+            });
+          }
+          active.handleNotification(message.method, message.params);
+        } catch (error) {
+          active.closeInternal(
+            new CoreSessionError("stream", "protocol_error", {
+              method: "events.subscribe",
+              message: error instanceof Error ? error.message : "Failed to decode core event.",
+              cause: error,
+            }),
+            true,
+          );
+        }
+      },
+      closeInternal: (error, sendWireClose) => {
+        if (subState === "closed") return;
+        subState = "closed";
+        closedError = error;
+        clearIdle();
+        if (mapKey !== undefined && this.#eventChannels.get(mapKey) === active) {
+          this.#eventChannels.delete(mapKey);
+        }
+        if (
+          sendWireClose &&
+          this.framed &&
+          active.channel !== null &&
+          active.channel > 0 &&
+          this.#state === "open" &&
+          !this.#socket.destroyed &&
+          this.#socket.writable
+        ) {
+          try {
+            this.#socket.write(encodeFrame(active.channel, FRAME_KIND.CLOSE, Buffer.alloc(0)));
+          } catch {
+            // 连接写失败由底层 socket 事件统一收口。
+          }
+        }
+        for (const listener of closeListeners) listener(error);
+        closeListeners.clear();
+        eventListeners.clear();
+        buffered.length = 0;
+        resolveClosed(error);
+      },
+    };
+
+    const callOptions: CoreRpcCallOptions = {
+      ...(options.timeoutMs !== undefined && { timeoutMs: options.timeoutMs }),
+      ...(options.signal && { signal: options.signal }),
+    };
+
+    await this.#callInternal("events.subscribe", params, callOptions, (result) => {
+      const parsed = parseSubscribeReply(result);
+      initial = { seq: parsed.seq, terminals: parsed.terminals };
+      active.channel = parsed.channel;
+      mapKey = parsed.channel ?? 0;
+      const previous = this.#eventChannels.get(mapKey);
+      if (previous && previous !== active) {
+        previous.closeInternal(
+          new CoreSessionError("stream", "closed", {
+            method: "events.subscribe",
+            message: "Superseded by a newer event subscription.",
+          }),
+          false,
+        );
+      }
+      this.#eventChannels.set(mapKey, active);
+      armIdle();
+    });
+
+    if (!initial) {
+      throw new CoreSessionError("rpc", "protocol_error", {
+        method: "events.subscribe",
+        message: "Missing initial events.subscribe snapshot.",
+      });
+    }
+
+    const readyInitial = initial;
+    return {
+      channel: active.channel,
+      generation: this.generation,
+      initial: readyInitial,
+      get state() {
+        return subState;
+      },
+      closed,
+      onEvent(listener) {
+        if (subState === "closed") return () => {};
+        eventListeners.add(listener);
+        if (buffered.length > 0) {
+          for (const queued of buffered.splice(0)) {
+            if (!eventListeners.has(listener)) break;
+            listener(queued);
+          }
+        }
+        return () => {
+          eventListeners.delete(listener);
+        };
+      },
+      onClose(listener) {
+        if (subState === "closed") {
+          if (closedError) listener(closedError);
+          return () => {};
+        }
+        closeListeners.add(listener);
+        return () => {
+          closeListeners.delete(listener);
+        };
+      },
+      close(reason?: string) {
+        active.closeInternal(
+          new CoreSessionError("stream", "closed", {
+            method: "events.subscribe",
+            message: reason ?? "Core event subscription closed by caller.",
+          }),
+          true,
+        );
+      },
+    };
+  }
+
+  #callInternal(
+    method: string,
+    params: object,
+    options: CoreRpcCallOptions,
+    onResultSync?: (result: unknown) => void,
+  ): Promise<unknown> {
     if (this.#state !== "open" || this.#socket.destroyed || !this.#socket.writable) {
       return Promise.reject(
         new CoreSessionError("stream", "closed", {
@@ -273,6 +548,16 @@ export class CoreRpcSession {
             outcomeUnknown: write,
           }),
         );
+        // 启用心跳监测的持久化会话遇到单次 RPC 超时且期间无其他会话活动时，后台触发一次独立主动探测：
+        // 若期间同会话已有其他回复或探测立即通过，会话不断；若 core 已冻结则及时确认失联。
+        if (
+          this.#state === "open" &&
+          !this.#paused &&
+          this.#idleHeartbeatMs !== undefined &&
+          this.#lastActivityAt <= startedAt
+        ) {
+          void this.probeNow("manual").catch(() => undefined);
+        }
       }, timeoutMs);
 
       const onAbort = options.signal
@@ -301,6 +586,7 @@ export class CoreRpcSession {
         timer,
         signal: options.signal,
         onAbort,
+        onResultSync,
         resolve,
         reject,
       });
@@ -486,15 +772,47 @@ export class CoreRpcSession {
           if (this.#buffer.length < HEADER_BYTES + length) return;
           const payload = this.#buffer.subarray(HEADER_BYTES, HEADER_BYTES + length);
           this.#buffer = this.#buffer.subarray(HEADER_BYTES + length);
-          if (channel !== 0 || kind !== FRAME_KIND.DATA) {
-            this.#terminate(
-              "stream",
-              "protocol_error",
-              `Unexpected control frame on channel ${channel} kind ${kind}.`,
-            );
-            return;
+          if (channel === 0 && kind === FRAME_KIND.DATA) {
+            this.#handlePayload(payload);
+            continue;
           }
-          this.#handlePayload(payload);
+          if (channel > 0) {
+            const eventChannel = this.#eventChannels.get(channel);
+            if (eventChannel) {
+              this.#lastActivityAt = Date.now();
+              this.#scheduleIdleProbe();
+              if (kind === FRAME_KIND.DATA) {
+                eventChannel.handlePayload(payload);
+              } else if (kind === FRAME_KIND.CLOSE) {
+                eventChannel.closeInternal(
+                  new CoreSessionError("stream", "closed", {
+                    method: "events.subscribe",
+                    message: "Core closed event subscription channel.",
+                  }),
+                  false,
+                );
+              } else if (kind !== FRAME_KIND.CREDIT) {
+                eventChannel.closeInternal(
+                  new CoreSessionError("stream", "protocol_error", {
+                    method: "events.subscribe",
+                    message: `Unexpected frame kind ${kind} on event channel ${channel}.`,
+                  }),
+                  true,
+                );
+              }
+              continue;
+            }
+            if (kind === FRAME_KIND.CLOSE) {
+              // 主动退订发送 CLOSE 后收到的对端 CLOSE 回显：安全忽略，保持控制会话打开。
+              continue;
+            }
+          }
+          this.#terminate(
+            "stream",
+            "protocol_error",
+            `Unexpected control frame on channel ${channel} kind ${kind}.`,
+          );
+          return;
         }
       } else {
         while (this.#state === "open" && this.#buffer.length > 0) {
@@ -538,6 +856,8 @@ export class CoreRpcSession {
       for (const listener of this.#notificationListeners) {
         listener(notification);
       }
+      const channelZeroSub = this.#eventChannels.get(0);
+      channelZeroSub?.handleNotification(message.method, message.params);
       return;
     }
 
@@ -560,6 +880,21 @@ export class CoreRpcSession {
         }),
       );
       return;
+    }
+    if (entry.onResultSync) {
+      try {
+        entry.onResultSync(message.result);
+      } catch (error) {
+        entry.reject(
+          error instanceof Error
+            ? error
+            : new CoreSessionError("rpc", "protocol_error", {
+                method: entry.method,
+                cause: error,
+              }),
+        );
+        return;
+      }
     }
     entry.resolve(message.result);
   }
@@ -631,6 +966,11 @@ export class CoreRpcSession {
       );
     }
     this.#pending.clear();
+
+    for (const eventChannel of this.#eventChannels.values()) {
+      eventChannel.closeInternal(sessionError, false);
+    }
+    this.#eventChannels.clear();
 
     for (const listener of this.#closeListeners) {
       listener(sessionError);
@@ -822,4 +1162,86 @@ function performHandshake(
       fail("closed", "Failed to write core handshake.", error);
     }
   });
+}
+
+function parseNonNegativeSeq(value: unknown): number {
+  if (typeof value !== "object" || value === null || !("seq" in value)) {
+    throw new Error("Missing core event sequence.");
+  }
+  const { seq } = value;
+  if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 0) {
+    throw new Error("Invalid core event sequence.");
+  }
+  return seq;
+}
+
+function parseSubscribeReply(value: unknown): {
+  channel: number | null;
+  seq: number;
+  terminals: unknown[];
+} {
+  const seq = parseNonNegativeSeq(value);
+  if (typeof value !== "object" || value === null || !("terminals" in value)) {
+    throw new Error("Missing core event snapshot.");
+  }
+  if (!Array.isArray(value.terminals)) {
+    throw new Error("Invalid core event snapshot terminals.");
+  }
+  let channel: number | null = null;
+  if ("channel" in value && value.channel !== null && value.channel !== undefined) {
+    if (
+      typeof value.channel !== "number" ||
+      !Number.isInteger(value.channel) ||
+      value.channel < 1 ||
+      value.channel > 0xffffffff
+    ) {
+      throw new Error("Invalid core event channel.");
+    }
+    channel = value.channel;
+  }
+  return { channel, seq, terminals: value.terminals };
+}
+
+function parseCoreEventNotification(
+  method: string,
+  params: unknown,
+  generation: number,
+): CoreEventNotification {
+  if (method === "heartbeat") {
+    return { kind: "heartbeat", generation };
+  }
+  if (method === "missed") {
+    const seq = parseNonNegativeSeq(params);
+    if (
+      typeof params !== "object" ||
+      params === null ||
+      !("terminals" in params) ||
+      !Array.isArray(params.terminals)
+    ) {
+      throw new Error("Invalid core missed snapshot.");
+    }
+    return { kind: "missed", seq, terminals: params.terminals, generation };
+  }
+  if (method === "event") {
+    const seq = parseNonNegativeSeq(params);
+    if (
+      typeof params !== "object" ||
+      params === null ||
+      !("type" in params) ||
+      typeof params.type !== "string"
+    ) {
+      throw new Error("Invalid core event notification.");
+    }
+    const terminal =
+      "terminal" in params && typeof params.terminal === "string" ? params.terminal : "";
+    return {
+      kind: "event",
+      seq,
+      type: params.type,
+      terminal,
+      data: "data" in params ? params.data : undefined,
+      generation,
+    };
+  }
+  throw new Error(`Unknown core event notification: ${method}.`);
 }

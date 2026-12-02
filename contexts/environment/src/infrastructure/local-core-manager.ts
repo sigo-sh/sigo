@@ -31,6 +31,20 @@ export interface CoreIdentityChangedEvent {
   readonly generation: number;
 }
 
+export interface LocalCoreSessionOpenedEvent {
+  readonly path: string;
+  readonly session: CoreRpcSession;
+  readonly generation: number;
+  readonly recovered: boolean;
+  readonly status: LocalCoreStatus;
+}
+
+export interface LocalCoreStatusChangedEvent {
+  readonly path: string;
+  readonly coreId: string | undefined;
+  readonly status: LocalCoreStatus;
+}
+
 export interface LocalCoreManagerOptions {
   /** 目录读取（`terminal.list`）的单次 RPC 超时，默认沿用 3000ms。 */
   directoryTimeoutMs?: number;
@@ -86,6 +100,7 @@ interface ManagedCoreEntry {
   lastRecoveredAt: number | null;
   lastDirectoryAll: CachedDirectory | undefined;
   lastDirectoryLive: CachedDirectory | undefined;
+  lastProjectedAt: number | null;
   lastErrorStage: CoreSessionErrorStage | null;
   lastErrorCode: string | null;
 }
@@ -109,6 +124,8 @@ function readEnvPositiveInt(name: string): number | undefined {
  */
 export class LocalCoreSessionManager {
   readonly #entries = new Map<string, ManagedCoreEntry>();
+  readonly #sessionOpenedListeners = new Set<(event: LocalCoreSessionOpenedEvent) => void>();
+  readonly #statusChangedListeners = new Set<(event: LocalCoreStatusChangedEvent) => void>();
   readonly #directoryTimeoutMs: number;
   readonly #idleHeartbeatMs: number;
   readonly #probeTimeoutMs: number;
@@ -150,6 +167,80 @@ export class LocalCoreSessionManager {
 
   get suspended(): boolean {
     return this.#suspended;
+  }
+
+  /** 订阅本机 core 控制会话建立/重连恢复事件（供共享 `EnvironmentProjection` 挂载单条逻辑事件订阅）。 */
+  onSessionOpened(listener: (event: LocalCoreSessionOpenedEvent) => void): () => void {
+    this.#sessionOpenedListeners.add(listener);
+    return () => {
+      this.#sessionOpenedListeners.delete(listener);
+    };
+  }
+
+  /** 订阅本机 core 会话状态与目录新鲜度变化（供共享 `EnvironmentProjection` 推送状态事件）。 */
+  onStatusChanged(listener: (event: LocalCoreStatusChangedEvent) => void): () => void {
+    this.#statusChangedListeners.add(listener);
+    return () => {
+      this.#statusChangedListeners.delete(listener);
+    };
+  }
+
+  /** 确保某个本机 core socket 已建立长期 `CoreRpcSession`（不发起 `terminal.list`）。 */
+  async ensureConnected(
+    path: string,
+    signal?: AbortSignal,
+  ): Promise<{ session: CoreRpcSession; status: LocalCoreStatus }> {
+    const entry = this.#ensureEntry(path);
+    const session = await this.#ensureSession(entry, signal);
+    return { session, status: this.#toStatus(entry) };
+  }
+
+  /** 读取某个 socket 当前打开着的长期会话（不触发建连）。 */
+  getOpenSession(path: string): CoreRpcSession | undefined {
+    const entry = this.#entries.get(path);
+    return entry?.session && entry.session.state === "open" ? entry.session : undefined;
+  }
+
+  /** 按永久 `coreId` 查找已打开的长期会话（用于共享投影寻址，不依赖 `terminal.list` 缓存）。 */
+  getOpenSessionByCoreId(
+    activePaths: readonly string[],
+    coreId: string,
+  ): { path: string; session: CoreRpcSession; status: LocalCoreStatus } | undefined {
+    const allowed = new Set(activePaths);
+    for (const [path, entry] of this.#entries) {
+      if (!allowed.has(path)) continue;
+      const session = entry.session;
+      if (!session || session.state !== "open" || session.coreId !== coreId) continue;
+      return { path, session, status: this.#toStatus(entry) };
+    }
+    return undefined;
+  }
+
+  /** 由共享事件投影同步目录新鲜度、最近同步时间与非致命事件流/补读降级状态。 */
+  updateProjectionFreshness(
+    path: string,
+    freshness: DirectoryFreshness,
+    options: {
+      syncedAt?: number;
+      errorStage?: CoreSessionErrorStage | null;
+      errorCode?: string | null;
+    } = {},
+  ): LocalCoreStatus | undefined {
+    const entry = this.#entries.get(path);
+    if (!entry) return undefined;
+    entry.freshness = freshness;
+    if (options.syncedAt !== undefined) {
+      entry.lastProjectedAt = options.syncedAt;
+    }
+    if (options.errorStage !== undefined) {
+      entry.lastErrorStage = options.errorStage;
+    }
+    if (options.errorCode !== undefined) {
+      entry.lastErrorCode = options.errorCode;
+    }
+    const status = this.#toStatus(entry);
+    this.#emitStatusChanged(entry, status);
+    return status;
   }
 
   /** 读取某个 socket 当前的受管会话状态摘要。 */
@@ -327,13 +418,15 @@ export class LocalCoreSessionManager {
       entry.freshness = "fresh";
       entry.lastErrorStage = null;
       entry.lastErrorCode = null;
+      const status = this.#toStatus(entry);
+      this.#emitStatusChanged(entry, status);
       return {
         path,
         session,
         coreId: session.coreId,
         coreName: session.coreName,
         directory,
-        status: this.#toStatus(entry),
+        status,
       };
     } catch (error) {
       if (options.signal?.aborted) throw error;
@@ -372,13 +465,15 @@ export class LocalCoreSessionManager {
           entry.freshness = "stale";
           entry.lastErrorStage = error instanceof CoreSessionError ? error.stage : "rpc";
           entry.lastErrorCode = code;
+          const status = this.#toStatus(entry);
+          this.#emitStatusChanged(entry, status);
           return {
             path,
             session,
             coreId: session.coreId,
             coreName: session.coreName,
             directory: cached.directory,
-            status: this.#toStatus(entry),
+            status,
           };
         }
       }
@@ -399,6 +494,7 @@ export class LocalCoreSessionManager {
           this.#scheduleReconnect(entry);
         } else {
           entry.state = "unreachable";
+          this.#emitStatusChanged(entry);
         }
       }
       throw error;
@@ -445,6 +541,7 @@ export class LocalCoreSessionManager {
         lastRecoveredAt: null,
         lastDirectoryAll: undefined,
         lastDirectoryLive: undefined,
+        lastProjectedAt: null,
         lastErrorStage: null,
         lastErrorCode: null,
       };
@@ -485,6 +582,7 @@ export class LocalCoreSessionManager {
         onHeartbeat: (event) => this.#handleHeartbeat(entry, event),
       })
         .then((session) => {
+          if (entry.connecting === connecting) entry.connecting = undefined;
           if (this.#closed || this.#entries.get(entry.path) !== entry) {
             session.close("Manager closed or replaced during connect.");
             throw new CoreSessionError("stream", "closed");
@@ -520,9 +618,21 @@ export class LocalCoreSessionManager {
           session.addCloseListener((closeError) => {
             this.#handleSessionClose(entry, session, closeError);
           });
+          const status = this.#toStatus(entry);
+          this.#emitStatusChanged(entry, status);
+          for (const listener of this.#sessionOpenedListeners) {
+            listener({
+              path: entry.path,
+              session,
+              generation: nextGeneration,
+              recovered: wasLost,
+              status,
+            });
+          }
           return session;
         })
         .catch((error: unknown) => {
+          if (entry.connecting === connecting) entry.connecting = undefined;
           const durationMs = this.#now() - startedAt;
           if (this.#closed || this.#entries.get(entry.path) !== entry) {
             throw error;
@@ -555,6 +665,7 @@ export class LocalCoreSessionManager {
                 this.#scheduleReconnect(entry);
               } else {
                 entry.state = "unreachable";
+                this.#emitStatusChanged(entry);
               }
             }
           }
@@ -673,6 +784,7 @@ export class LocalCoreSessionManager {
       // 睡眠期间连接断开不计入连续失败、不排退避，等系统唤醒时立即复核。
       entry.state = "reconnecting";
       entry.nextRetryAt = null;
+      this.#emitStatusChanged(entry);
       return;
     }
 
@@ -690,6 +802,8 @@ export class LocalCoreSessionManager {
     entry.lastErrorCode = "identity_changed";
     entry.lastDirectoryAll = undefined;
     entry.lastDirectoryLive = undefined;
+    entry.lastProjectedAt = null;
+    this.#emitStatusChanged(entry);
     if (alreadyLocked) return;
 
     this.#emitDiagnostic({
@@ -723,6 +837,7 @@ export class LocalCoreSessionManager {
       ...(this.#random && { random: this.#random }),
     });
     entry.nextRetryAt = this.#now() + delay;
+    this.#emitStatusChanged(entry);
     entry.reconnectTimer = setTimeout(() => {
       entry.reconnectTimer = undefined;
       if (this.#closed || this.#suspended || entry.identityLocked || entry.session) return;
@@ -734,6 +849,8 @@ export class LocalCoreSessionManager {
     if (this.#closed || this.#suspended || entry.identityLocked || entry.session) return;
     if (countAttempt) {
       entry.attempt += 1;
+      entry.nextRetryAt = null;
+      this.#emitStatusChanged(entry);
     }
     try {
       await this.#ensureSession(entry);
@@ -753,6 +870,7 @@ export class LocalCoreSessionManager {
     const latestSyncedAt = Math.max(
       entry.lastDirectoryAll?.syncedAt ?? -1,
       entry.lastDirectoryLive?.syncedAt ?? -1,
+      entry.lastProjectedAt ?? -1,
     );
     return {
       state: entry.state,
@@ -766,6 +884,19 @@ export class LocalCoreSessionManager {
       suspended: this.#suspended,
       lastRecoveredAt: entry.lastRecoveredAt,
     };
+  }
+
+  #emitStatusChanged(entry: ManagedCoreEntry, precomputed?: LocalCoreStatus): void {
+    if (this.#statusChangedListeners.size === 0) return;
+    const status = precomputed ?? this.#toStatus(entry);
+    const event: LocalCoreStatusChangedEvent = {
+      path: entry.path,
+      coreId: entry.session?.coreId ?? entry.expectedCoreId,
+      status,
+    };
+    for (const listener of this.#statusChangedListeners) {
+      listener(event);
+    }
   }
 
   #emitDiagnostic(event: CoreLogRecordInput): void {

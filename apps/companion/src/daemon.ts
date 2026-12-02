@@ -171,6 +171,7 @@ async function runCompanion(
   const coreLog = new CoreLog();
   const coreSessions = new CoreSessions(fixedSockets ?? coreSocketSource(stateDirectory), {
     persistent: true,
+    environmentId,
     onDiagnostic: (event) => coreLog.record(event),
     onIdentityChanged: () => abortCoreStreams(),
   });

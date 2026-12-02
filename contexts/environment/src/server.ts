@@ -18,8 +18,21 @@ export {
   LocalCoreSessionManager,
   type CoreIdentityChangedEvent,
   type LocalCoreManagerOptions,
+  type LocalCoreSessionOpenedEvent,
+  type LocalCoreStatusChangedEvent,
   type ManagedDirectorySnapshot,
 } from "./infrastructure/local-core-manager.ts";
+export {
+  EnvironmentProjection,
+  type CoreRawTerminal,
+  type DocInvalidatedEvent,
+  type EnvironmentDeltaOrigin,
+  type EnvironmentProjectionOptions,
+  type EnvironmentProjectionSnapshot,
+  type EnvironmentTerminalDelta,
+  type ProjectedLocalCoreView,
+  type ProjectedTerminalCandidate,
+} from "./infrastructure/environment-projection.ts";
 export { runRelayConnector } from "./infrastructure/relay-connector.ts";
 export { loadRelayIdentity } from "./infrastructure/relay-identity.ts";
 export { scanLocalCoreSockets } from "./infrastructure/local-core-sockets.ts";

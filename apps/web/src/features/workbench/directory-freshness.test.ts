@@ -57,7 +57,7 @@ describe("目录新鲜度与本机 core 失联判定", () => {
     expect(isDirectoryStale(undefined)).toBe(false);
   });
 
-  test("仅在查询失败或共享会话状态为 unreachable 时判为本机 core 失联", () => {
+  test("仅在查询失败或共享会话状态为 unreachable / reconnecting 时判为本机 core 失联", () => {
     expect(isLocalCoreLost(true, true, undefined)).toBe(true);
     expect(
       isLocalCoreLost(
@@ -70,6 +70,23 @@ describe("目录新鲜度与本机 core 失联判定", () => {
             generation: 1,
             freshness: "stale",
             lastSyncedAt: 1_000,
+          },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isLocalCoreLost(
+        true,
+        false,
+        makeDirectory({
+          freshness: "stale",
+          coreStatus: {
+            state: "reconnecting",
+            generation: 1,
+            freshness: "stale",
+            lastSyncedAt: 1_000,
+            attempt: 1,
+            nextRetryAt: 2_000,
           },
         }),
       ),

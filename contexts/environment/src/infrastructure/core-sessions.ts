@@ -38,6 +38,11 @@ import {
   type CorePowerEventKind,
   type LocalCoreStatus,
 } from "../contract.ts";
+import { environmentName } from "./environment-identity.ts";
+import {
+  EnvironmentProjection,
+  type EnvironmentProjectionOptions,
+} from "./environment-projection.ts";
 import { LocalCoreSessionManager, type LocalCoreManagerOptions } from "./local-core-manager.ts";
 
 export { CoreIdentityChangedError, CoreInputUnavailable } from "@sigo/hc-rpc";
@@ -123,6 +128,18 @@ export interface CoreSession {
 export interface CoreSessionsOptions extends LocalCoreManagerOptions {
   /** 是否保持本机 core 的长期 framed RPC 会话（Companion 运行时启用；一次性探测默认关闭）。 */
   persistent?: boolean;
+  /** 启用共享实时环境投影时的环境 id（`persistent: true` 且提供时激活单订阅共享投影）。 */
+  environmentId?: string;
+  /** 可选的环境展示名提供器（默认取本机主机名）。 */
+  environmentName?: () => string;
+  /** 事件投影配置覆盖（测试可缩短空闲超时与退避）。 */
+  projection?: Pick<
+    EnvironmentProjectionOptions,
+    | "eventIdleTimeoutMs"
+    | "resubscribeBaseDelayMs"
+    | "resubscribeMaxDelayMs"
+    | "supplementaryTimeoutMs"
+  >;
 }
 
 /** 本机 core 的 `terminal.list` 里本层用得到的部分：终端地址和已添加的机器。 */
@@ -302,6 +319,7 @@ function buildSessionsFromLocals(reachable: readonly ReachableLocal[]): CoreSess
 export class CoreSessions {
   readonly #paths: () => readonly string[] | Promise<readonly string[]>;
   readonly #manager: LocalCoreSessionManager | undefined;
+  readonly #projection: EnvironmentProjection | undefined;
 
   constructor(
     paths: readonly string[] | (() => Promise<readonly string[]>),
@@ -313,6 +331,24 @@ export class CoreSessions {
       this.#paths = () => configured;
     }
     this.#manager = options.persistent ? new LocalCoreSessionManager(options) : undefined;
+    this.#projection =
+      this.#manager && options.environmentId
+        ? new EnvironmentProjection({
+            environmentId: options.environmentId,
+            environmentName: options.environmentName ?? environmentName,
+            paths: this.#paths,
+            manager: this.#manager,
+            ...(options.now && { now: options.now }),
+            ...(options.random && { random: options.random }),
+            ...(options.onDiagnostic && { onDiagnostic: options.onDiagnostic }),
+            ...options.projection,
+          })
+        : undefined;
+  }
+
+  /** 共享实时环境投影（Companion 持久化模式下可用，供 `/api/environment/stream` 与 Stage 4 复用）。 */
+  get projection(): EnvironmentProjection | undefined {
+    return this.#projection;
   }
 
   /** 这一刻配置的 socket（去重）；来源是函数时每次重新解析。 */
@@ -320,13 +356,15 @@ export class CoreSessions {
     return [...new Set(await this.#paths())];
   }
 
-  /** 重置受管长期会话（例如用户切换本机 core 后，后续请求按新 socket 建连）。 */
+  /** 重置受管长期会话与共享事件投影（例如用户切换本机 core 后，后续请求按新 socket 建连）。 */
   reset(): void {
+    this.#projection?.reset();
     this.#manager?.reset();
   }
 
-  /** 关闭全部受管长期会话（Companion 停止时调用）。 */
+  /** 关闭全部受管长期会话与共享事件投影（Companion 停止时调用）。 */
   close(): void {
+    this.#projection?.close();
     this.#manager?.close();
   }
 
@@ -363,8 +401,31 @@ export class CoreSessions {
    * 同一个远端 core 经多条入口（多个本机 socket、多个机器名）发现时按永久 id 归并，只保留第一次出现；
    * 本机 core 优先。`finished`：目录里连已结束的终端一起列出（终端目录投影用）。
    */
-  async list(signal?: AbortSignal, options?: { finished?: boolean }): Promise<CoreSession[]> {
+  async list(
+    signal?: AbortSignal,
+    options?: { finished?: boolean; refresh?: boolean },
+  ): Promise<CoreSession[]> {
     const activePaths = [...new Set(await this.#paths())];
+    if (this.#projection) {
+      if (options?.refresh) {
+        await this.#projection.refresh(signal);
+      } else {
+        await this.#projection.ensureReady(signal);
+      }
+      const views = this.#projection.listLocalViews(activePaths);
+      if (views.length === 0) throw new Error("No core is available.");
+      return buildSessionsFromLocals(
+        views.map((view) => ({
+          path: view.path,
+          coreId: view.coreId,
+          coreName: view.coreName,
+          directory: view.directory,
+          rpcSession: view.session,
+          status: view.status,
+        })),
+      );
+    }
+
     this.#manager?.prune(activePaths);
 
     const locals = await Promise.allSettled(
@@ -418,6 +479,28 @@ export class CoreSessions {
   }
 
   async find(coreId: string, signal: AbortSignal): Promise<CoreSession | undefined> {
+    if (this.#projection) {
+      const activePaths = await this.sockets();
+      // 优先从共享实时投影定位候选，绝不触发全量 terminal.list。
+      const fromViews = (views: ReturnType<EnvironmentProjection["listLocalViews"]>) =>
+        buildSessionsFromLocals(
+          views.map((view) => ({
+            path: view.path,
+            coreId: view.coreId,
+            coreName: view.coreName,
+            directory: view.directory,
+            rpcSession: view.session,
+            status: view.status,
+          })),
+        ).find((session) => session.coreId === coreId);
+
+      const direct = fromViews(this.#projection.listLocalViews(activePaths));
+      if (direct) return direct;
+
+      await this.#projection.ensureReady(signal);
+      return fromViews(this.#projection.listLocalViews(activePaths));
+    }
+
     if (this.#manager) {
       const activePaths = await this.sockets();
       this.#manager.prune(activePaths);
