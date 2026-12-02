@@ -105,7 +105,7 @@ export function TakeoverBanner({
 }: {
   holder: ControlHolder | undefined;
   /** 被接管时没送达的那次输入；没有时不写这一句。 */
-  undelivered: string | undefined;
+  undelivered?: string | undefined;
 }) {
   const name = holderName(holder, useWorkbench().localEnvironmentId !== undefined);
   return (

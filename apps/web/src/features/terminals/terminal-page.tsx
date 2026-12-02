@@ -15,6 +15,7 @@ import {
 } from "../../ui/index.ts";
 import { useComputerInbox } from "../inbox/inbox-api.ts";
 import { paneEntry } from "../workbench/pane-status.ts";
+import { SingleTerminalStage } from "../workbench/single-terminal-stage.tsx";
 import { TerminalObserver } from "../workbench/terminal-observer.tsx";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
@@ -126,17 +127,19 @@ export function TerminalView({ reference }: { reference: TerminalReference }) {
       />
     );
   return (
-    <TerminalObserver
-      // 断开后恢复：换 key 重新挂载，重新连上终端流。
-      key={recoveries}
-      reference={reference}
-      inboxEntry={disconnected ? undefined : paneEntry(inbox?.entries ?? [], reference)}
-      title={terminal?.name || terminal?.title || address}
-      coreName={directory.cores.length > 1 ? core?.name || undefined : undefined}
-      exited={terminal?.state === "finished"}
-      onConnectionEnd={onConnectionEnd}
-      onViewers={onViewers}
-    />
+    <SingleTerminalStage terminal={address}>
+      <TerminalObserver
+        // 断开后恢复：换 key 重新挂载，重新连上终端流。
+        key={recoveries}
+        reference={reference}
+        inboxEntry={disconnected ? undefined : paneEntry(inbox?.entries ?? [], reference)}
+        title={terminal?.name || terminal?.title || address}
+        coreName={directory.cores.length > 1 ? core?.name || undefined : undefined}
+        exited={terminal?.state === "finished"}
+        onConnectionEnd={onConnectionEnd}
+        onViewers={onViewers}
+      />
+    </SingleTerminalStage>
   );
 }
 

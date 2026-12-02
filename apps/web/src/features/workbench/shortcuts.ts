@@ -90,7 +90,6 @@ export const terminalKeyPolicy = {
 interface TerminalKeyboardState {
   isComposing(): boolean;
   hasFocus?: () => boolean;
-  forwardPasteKey?: () => boolean;
 }
 
 const terminalCompositions = new WeakMap<EventTarget, TerminalKeyboardState>();
@@ -139,12 +138,10 @@ export function registerTerminalComposition(
   viewport: HTMLElement,
   isComposing: () => boolean,
   hasFocus?: () => boolean,
-  forwardPasteKey?: () => boolean,
 ) {
   terminalCompositions.set(viewport, {
     isComposing,
     ...(hasFocus && { hasFocus }),
-    ...(forwardPasteKey && { forwardPasteKey }),
   });
   return () => {
     terminalCompositions.delete(viewport);
@@ -254,14 +251,6 @@ function onKeyDown(
     if (
       terminal &&
       (desktop?.forwardSidebar ||
-        (desktop &&
-          configuration.environment.platform !== "windows" &&
-          event.key.toLowerCase() === "v" &&
-          event.ctrlKey &&
-          !event.shiftKey &&
-          !event.altKey &&
-          !event.metaKey &&
-          terminalKeyboardState(document.activeElement)?.forwardPasteKey?.()) ||
         (configuration.environment.platform === "macos" &&
           resolveDesktopShortcut(shortcutPress(event), "macos", TERMINAL_EDIT_SHORTCUTS)) ||
         (!desktop &&

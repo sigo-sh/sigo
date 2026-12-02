@@ -16,3 +16,8 @@ export function afterPaint(callback: () => void): () => void {
     if (timer !== undefined) clearTimeout(timer);
   };
 }
+
+/** 下一帧开始时 resolve（逐帧等待 DOM 结构出来）。 */
+export function nextPaint(): Promise<void> {
+  return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+}

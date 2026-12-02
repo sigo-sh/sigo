@@ -17,7 +17,6 @@ import {
   type RecordLinkOffer,
   type ToChannel,
 } from "./channel-protocol.ts";
-import { localPresentationEnabled } from "./local-presentation-switch.ts";
 
 type Reply = Extract<FromChannel, { t: "history" | "search" | "failed" }>;
 export type LocalHistory = Extract<FromChannel, { t: "history" }>;
@@ -75,9 +74,12 @@ export interface LocalChannel {
   route(environmentId: string, source: RecordLinkSource): () => void;
 }
 
-/** 这个窗格走不走本地呈现路径（见 {@link localPresentationEnabled}）。 */
-export function localPresentationRoute(): Promise<boolean> {
-  return Promise.resolve(localPresentationEnabled());
+/**
+ * 本页能不能显示终端：解析 worker 与渲染器共享屏幕 SAB，要跨源隔离（ADR-0028）。Companion 回环页面、桌面壳与
+ * 托管 Web 站都返回 COOP same-origin + COEP require-corp，Safari 同样成立。
+ */
+export function localPresentationAvailable(): boolean {
+  return typeof crossOriginIsolated === "boolean" && crossOriginIsolated;
 }
 
 /**

@@ -1,4 +1,3 @@
-import { SceneImages } from "./scene-images.ts";
 import type {
   WindowSceneHandoff,
   WindowSceneRequest,
@@ -24,7 +23,6 @@ interface SwitchState {
 }
 
 export class SpaceSwitch {
-  readonly images = new SceneImages();
   #generation = 0;
   #state: SwitchState = { phase: "idle", displayedReady: false };
   #controller: AbortController | undefined;
@@ -35,10 +33,7 @@ export class SpaceSwitch {
 
   #showTab: ((space: string, tabId: string | undefined) => void) | undefined;
 
-  readonly prewarmEnabled: boolean;
-
-  constructor(scope = "", prewarmEnabled = false) {
-    this.prewarmEnabled = prewarmEnabled;
+  constructor(scope = "") {
     this.scope = scope;
   }
 
@@ -58,21 +53,6 @@ export class SpaceSwitch {
 
   isCurrent(request: SceneRequest) {
     return this.#state.request === request && !request.signal.aborted;
-  }
-
-  inputMode(space: string, tabId?: string) {
-    const { displayed, phase, displayedReady, request } = this.#state;
-    if (space !== displayed || phase === "preparing") return "blocked";
-    if (phase === "published")
-      return tabId === undefined || tabId === request?.tabId ? "queue" : "blocked";
-    if (tabId !== undefined && tabId !== this.#tabFor(space)) return "blocked";
-    return displayedReady ? "open" : "blocked";
-  }
-
-  canClaim(space: string, tabId?: string) {
-    const { phase } = this.#state;
-    const mode = this.inputMode(space, tabId);
-    return mode === "open" || (phase === "published" && mode === "queue");
   }
 
   openWindow(scene: WindowSceneHandoff, ticket: WindowSceneRequest, target: WindowWorkspaceTarget) {
@@ -150,13 +130,5 @@ export class SpaceSwitch {
   reset(displayed?: string) {
     this.#controller?.abort();
     this.#set({ ...(displayed && { displayed }), displayedReady: !!displayed, phase: "idle" });
-  }
-}
-
-export function spacePrewarmEnabled() {
-  try {
-    return localStorage.getItem("sigo:debug:space-switch") !== "canvas";
-  } catch {
-    return true;
   }
 }

@@ -1,5 +1,4 @@
-// 工作台主区的单画布舞台（ADR-0028，SIGO-286）：走本地呈现路径时（本机电脑与经中继的远程电脑），主区（`.workspace-stage`）建一块
-// 单画布与布局引擎；窗格连接按页面元素找到它（canvasStageFor），在它上面开渲染器。
+// 单画布舞台（ADR-0028，SIGO-286）：工作台主区与单个终端页（`.workspace-stage`）各建一块单画布与布局引擎；窗格连接按页面元素找到它（canvasStageFor），在它上面开渲染器。
 // 渲染提交线程可配置：默认在主线程画、提交（解析仍在 worker；SIGO-290 实测 worker 提交时画布领先侧栏与标签栏 1–4
 // 帧，主线程提交同帧，ADR-0028）；本页 localStorage `sigo:render-thread` 为 `worker` 时改在渲染 Worker 里。后端可强制：`sigo:render-backend` 为 `webgl2` 时不试 WebGPU，单画布用 WebGL2 的一个上下文画全部
 // 窗格（SIGO-292）；选定的后端写在主区的 `data-canvas-backend` 上。
@@ -11,7 +10,6 @@ import {
 import { useLayoutEffect, useState } from "react";
 
 import { CanvasStage } from "./canvas-stage.ts";
-import { localPresentationEnabled } from "./local-vt/local-presentation-switch.ts";
 
 /** 渲染提交线程的开关（验收与体验测量用）。 */
 export const RENDER_THREAD_SWITCH = "sigo:render-thread";
@@ -61,10 +59,10 @@ function slot(element: Element): Pending {
   return entry;
 }
 
-/** 舞台还没建起来时最多等这么久：之后窗格按独立画布画（不让窗格卡住）。 */
+/** 舞台还没建起来时最多等这么久：之后窗格按渲染器不可用处理（不让窗格卡住）。 */
 const STAGE_WAIT_MS = 3000;
 
-/** 窗格所在主区的单画布舞台；不在主区（单个终端页）或主区没有舞台时 undefined。 */
+/** 窗格所在主区（或单个终端页）的单画布舞台；不在舞台里或舞台没建起来时 undefined。 */
 export async function canvasStageFor(element: Element): Promise<CanvasStage | undefined> {
   const host = element.closest(".workspace-stage");
   if (!host) return undefined;
@@ -80,26 +78,13 @@ export async function canvasStageFor(element: Element): Promise<CanvasStage | un
 }
 
 /**
- * 本页的终端走不走本地呈现（与窗格连接的判定同一个来源）：本机电脑与经中继的远程电脑（SIGO-293）同一条路径，
- * 远程电脑的数据流另按挂载策略挂卸。判定是同步的：首次渲染就按本地呈现挂上全部标签，不先按旧路径挂一轮再换。
- * 开关只在页面加载时读一次。
- */
-export function useLocalPresentation(_via: "local" | "relay"): boolean {
-  const [enabled] = useState(localPresentationEnabled);
-  return enabled;
-}
-
-/**
  * 在主区元素上建单画布舞台；关掉、换元素或卸载时释放。主区随 Space 出现才挂上，元素用 callback ref 存的
  * state 传进来，挂上时 effect 才重跑。
  */
-export function useCanvasStage(
-  host: HTMLDivElement | null,
-  enabled: boolean,
-): CanvasStage | undefined {
+export function useCanvasStage(host: HTMLDivElement | null): CanvasStage | undefined {
   const [stage, setStage] = useState<CanvasStage>();
   useLayoutEffect(() => {
-    if (!host || !enabled) return;
+    if (!host) return;
     const renderer = createTerminalRendererHost({
       thread: renderThread(),
       backend: renderBackend(),
@@ -120,6 +105,6 @@ export function useCanvasStage(
       renderer.dispose();
       setStage(undefined);
     };
-  }, [host, enabled]);
+  }, [host]);
   return stage;
 }

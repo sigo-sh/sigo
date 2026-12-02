@@ -4,7 +4,6 @@ import { useLayoutEffect, useState } from "react";
 
 import type { RouterContext, createAppRouter } from "../../router.tsx";
 import { selectedService } from "../account/service-choice.ts";
-import { retryScreenPort } from "../environment/screen-channel.ts";
 import { environmentQuery } from "../environment/use-environment.ts";
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
 import { computerSpaces } from "./computer-spaces.ts";
@@ -61,7 +60,6 @@ async function resolveAddress(
   const cache = context.queryClient;
   const query = environmentQuery(workbench.client, workbench.host, "terminals");
   if (retry) {
-    await retryScreenPort(workbench.client);
     await cache.fetchQuery(query);
   }
   signal.throwIfAborted();

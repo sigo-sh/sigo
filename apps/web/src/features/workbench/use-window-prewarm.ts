@@ -5,7 +5,6 @@ import { computerClient } from "../environment/environment-api.ts";
 import { locateTerminal } from "../inbox/use-inbox-navigation.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { SceneHints } from "./scene-hints.ts";
-import { fitsSceneAllocation } from "./scene-resources.ts";
 import { paneTerminals } from "./tab-status.ts";
 import { sceneLocation, type WindowWorkspaceTarget } from "./window-scene.ts";
 import { useWorkbench } from "./workbench-context.ts";
@@ -88,14 +87,12 @@ export function useWindowPrewarm(activeCore: string | undefined) {
           ? space?.tabs.find((item) => item.id === pane.tabId)
           : space?.tabs[0];
         if (!tab) continue;
-        if (workbench.environmentId !== environmentId || activeCore !== coreId) {
-          const shell = document.querySelector(".workbench-shell");
-          const pixels =
-            Math.round(innerWidth * devicePixelRatio) * Math.round(innerHeight * devicePixelRatio);
-          const panes = paneTerminals(tab.root).length;
-          // 空闲槽最多占一个小分屏，其余目标交给请求时的正常预算。
-          if (!shell || panes > 4 || !fitsSceneAllocation(shell, pixels, panes)) continue;
-        }
+        // 空闲槽最多预挂一个小分屏；更大的目标等点击时再挂。
+        if (
+          (workbench.environmentId !== environmentId || activeCore !== coreId) &&
+          paneTerminals(tab.root).length > 4
+        )
+          continue;
         selected = {
           explicit: hints.isExplicit(entry),
           target: {

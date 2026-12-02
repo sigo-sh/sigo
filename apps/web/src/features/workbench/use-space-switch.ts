@@ -1,11 +1,10 @@
 import { useRouter } from "@tanstack/react-router";
 import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
-import { SpaceSwitch, spacePrewarmEnabled } from "./space-switch.ts";
+import { SpaceSwitch } from "./space-switch.ts";
 import { workbenchLink, workbenchSearchSchema } from "./workbench-links.ts";
 
 export const SpaceSwitchContext = createContext<SpaceSwitch | undefined>(undefined);
-export const PreparingScene = createContext(false);
 
 export function useSceneState() {
   const scene = useContext(SpaceSwitchContext);
@@ -28,9 +27,8 @@ interface SwitchOptions {
 
 /** 两个固定槽交替晋级。相同授权路径和 core 的候选晋级时保留标签、Host 和缓存。 */
 export function useScopedSwitch(scope: string | undefined, selected: string | undefined) {
-  const [prewarm] = useState(spacePrewarmEnabled);
   const create = () => {
-    const scene = scope ? new SpaceSwitch(scope, prewarm) : undefined;
+    const scene = scope ? new SpaceSwitch(scope) : undefined;
     scene?.reset(selected);
     return { scope, scene };
   };

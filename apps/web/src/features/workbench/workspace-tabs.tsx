@@ -60,7 +60,6 @@ export function WorkspaceTabBar({
   space,
   tabs,
   selectedTabId,
-  preparingTabId,
   disabled,
   layoutVersion,
   movePreview,
@@ -75,7 +74,6 @@ export function WorkspaceTabBar({
   space: { name: string; target?: { environmentId: string; coreId: string; spaceId: string } };
   tabs: readonly WorkspaceTab[];
   selectedTabId: string | undefined;
-  preparingTabId: string | undefined;
   /** 布局还没读到或有改动在途时，不接受新的改动。 */
   disabled: boolean;
   layoutVersion: number | undefined;
@@ -93,7 +91,6 @@ export function WorkspaceTabBar({
   const hints = use(SceneHintsContext);
   const desktop = useDesktopBridge();
   const newTerminalHint = useShortcutHint("new-terminal", Boolean(desktop)) || undefined;
-  const [clickedHover, setClickedHover] = useState<string>();
   // 完整交接准备中的 Tab（ADR-0025 修订）：底色在点击后的下一帧跟随它；aria-selected 仍随画面提交。
   const pending = usePendingChoice();
   const pendingTabId = pending && selectedTabFor(pending, space.target, undefined);
@@ -238,17 +235,9 @@ export function WorkspaceTabBar({
                 }
                 committed={tab.id === selectedTabId}
                 pendingTabId={pendingTabId}
-                preparing={tab.id === preparingTabId}
-                clickedHover={tab.id === clickedHover}
                 dropTarget={dropTarget === tab.id}
                 draggable={!disabled}
-                onClick={(event) => {
-                  // 原生过渡捕获旧根时会撤销 :hover；鼠标发起的请求保留当时的底色直至发布。
-                  setClickedHover(
-                    event.detail && event.currentTarget.matches(":hover") ? tab.id : undefined,
-                  );
-                  onSelect(tab.id);
-                }}
+                onClick={() => onSelect(tab.id)}
                 onDoubleClick={() => startRename(tab.id)}
                 onAuxClose={() => {
                   if (!disabled) onClose(tab.id);
@@ -287,8 +276,6 @@ function WorkspaceTabButton({
   hint,
   committed,
   pendingTabId,
-  preparing,
-  clickedHover,
   dropTarget,
   draggable,
   onClick,
@@ -305,8 +292,6 @@ function WorkspaceTabButton({
   committed: boolean;
   /** 完整交接准备中的标签（只在同一 Space 内换标签时有）。 */
   pendingTabId: string | undefined;
-  preparing: boolean;
-  clickedHover: boolean;
   dropTarget: boolean;
   draggable: boolean;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -328,11 +313,10 @@ function WorkspaceTabButton({
       aria-selected={committed}
       data-selected={selected || undefined}
       data-status={tab.status}
-      data-scene-hover={(!selected && preparing && clickedHover) || undefined}
       data-drop-target={dropTarget || undefined}
       title={`${tab.name} · ${statusLabel(tab.status)}`}
       draggable={draggable}
-      className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-control border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover data-drop-target:border-line-hair data-scene-hover:bg-fill-hover data-selected:border-line-hair data-selected:bg-surface-card data-selected:text-fg"
+      className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-control border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover data-drop-target:border-line-hair data-selected:border-line-hair data-selected:bg-surface-card data-selected:text-fg"
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       // 中键按下时浏览器会进入自动滚动，先拦下；松开（auxclick）时关闭标签。

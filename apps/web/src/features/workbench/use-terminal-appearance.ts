@@ -46,7 +46,7 @@ export function useTerminalAppearance(options: TerminalAppearanceOptions): void 
   // 正在接管、有排队输入时不重连，免得丢掉这次输入；下次换色或打开时再换。
   const repaintForLook = useEffectEvent(() => {
     const viewer = connection.current;
-    if (visible && viewer?.terminal && viewer.look !== look && !viewer.taking) retry();
+    if (visible && viewer?.terminal && viewer.look !== look) retry();
   });
   useEffect(() => {
     repaintForLook();

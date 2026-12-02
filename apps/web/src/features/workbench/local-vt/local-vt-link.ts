@@ -1,4 +1,4 @@
-// 本地呈现路径（ADR-0028，SIGO-285 Tracer）：本机回环页面的一个窗格不经终端 Host。
+// 终端的显示路径（ADR-0028，SIGO-285 起；SIGO-295 起唯一）：本机电脑与经中继的远程电脑都走这里。
 // - 数据通道 worker 直接持有 WebSocket，core 的原始字节进解析 worker 里的 wasm 版 libghostty-vt，主线程不经手；
 // - 渲染器直接读解析 worker 写的屏幕 SAB（帧号一变 Worker 自己画）；
 // - 输入层在主线程：按键用主线程的 libghostty 编码器、按 SAB 里此刻的模式编码，编码后直接写进数据通道；
@@ -6,7 +6,6 @@
 //   挂上时可见、窗口回到前台）才发一条「接管 + RESIZE」，不等回执；本地画面在通道 worker 里当场按窗格尺寸 reflow，
 //   之后的输入排到这次接管确认（新代次）之后。窗格尺寸变化、别处接手都不算获得注意，两端不来回抢尺寸。
 // - 回看历史按页从解析 worker 读（ScreenModel），搜索交给解析 worker 里的 libghostty（local-search.ts，SIGO-287）。
-// 过渡期只有本机回环页面（含 `pnpm dev` 的 Vite 页面）走这里；桌面与经中继的 Web 仍走 Host（terminal-host-link.ts）。
 // SIGO-288：鼠标上报（主线程 libghostty mouse encoder，按 SAB 模式位）、OSC 8 超链接、modifyOtherKeys，
 // 图片粘贴经数据通道交给 Companion 落盘再写路径（ADR-0027）。尚未接入：预测回显。
 import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
@@ -24,7 +23,6 @@ import type { Dispatch, SetStateAction } from "react";
 
 import { currentTerminalLook } from "../../settings/terminal-appearance.ts";
 import type { CanvasStage } from "../canvas-stage.ts";
-import { exposeTerminalScreenHooks } from "../host-terminal.ts";
 import { isForwardedHostKey, terminalKeyPolicy } from "../shortcuts.ts";
 import { terminalClipboardWrite } from "../terminal-clipboard.ts";
 import {
@@ -35,6 +33,7 @@ import {
   type ViewerConnection,
   type ViewStatus,
 } from "../terminal-session-types.ts";
+import { exposeTerminalScreenHooks } from "../terminal-test-hooks.ts";
 import type { AttachTerminalViewport } from "../terminal-viewport.ts";
 import {
   localChannel,
@@ -58,7 +57,6 @@ export interface LocalVtPorts {
   readonly viewport: () => HTMLDivElement | null;
   readonly host: () => HTMLDivElement | null;
   readonly fontSize: () => number;
-  readonly retainCanvas: () => boolean;
   readonly attachViewport: AttachTerminalViewport;
   readonly setGrid: (grid: TerminalGrid | undefined) => void;
   readonly setStatus: (status: ViewStatus) => void;
@@ -79,7 +77,7 @@ export interface RemoteVtPorts {
   readonly link: RecordLinkSource;
 }
 
-/** 传统模式下的编辑键（与原 Host 的 LegacyEdit 同一组字节）。 */
+/** 传统模式下的编辑键（kitty 键盘协议没开时，Option/Ctrl 组合的编辑动作写这组字节）。 */
 const LEGACY_EDIT_BYTES = {
   "word-left": "\x1bb",
   "word-right": "\x1bf",
@@ -624,7 +622,6 @@ export async function observeLocalVt(
       container?.style.setProperty("--surface-terminal", surface);
     }
     detachViewport = ports.attachViewport(view, screen, ownsGrid);
-    view.setRetainCanvas(ports.retainCanvas());
     view.setVisible(drawing());
     view.on("input", onInput);
     // 焦点上报（DEC 1004）：程序开了才发，只在持有输入权时发。
@@ -655,6 +652,25 @@ export async function observeLocalVt(
       // 窗格变为可见就是获得注意：按本窗格尺寸接管（不等回执）。藏起来时撤掉还没兑现的那次。
       if (visible) claim(true);
       else attending = false;
+    },
+    canRedraw: () => viewer.visible && ownsInput() && !!grid,
+    redraw() {
+      const current = grid;
+      if (!viewer.visible || !ownsInput() || !current || !mount) return false;
+      // 尺寸不变时内核不发 SIGWINCH：行数临时减一，稍后改回，程序两次读到尺寸变化后整屏重画。
+      const shrunk = {
+        cols: current.cols,
+        rows: current.rows > 1 ? current.rows - 1 : current.rows + 1,
+      };
+      requested = shrunk;
+      mount.resize(shrunk.cols, shrunk.rows);
+      setTimeout(() => {
+        // 等待期间窗格改了目标尺寸（已按新尺寸发过）或连接结束，就不再改回。
+        if (signal.aborted || requested !== shrunk || !mount) return;
+        requested = current;
+        mount.resize(current.cols, current.rows);
+      }, REDRAW_RESTORE_MS);
+      return true;
     },
     async oldestLines(count) {
       if (!model) return undefined;
@@ -694,6 +710,9 @@ export async function observeLocalVt(
     renderer.dispose();
   };
 }
+
+/** 重绘时缩小的尺寸留多久再改回：程序要先读到缩小后的尺寸。 */
+const REDRAW_RESTORE_MS = 100;
 
 /** 断线后重挂的退避。 */
 const RETRY_MIN_MS = 500;

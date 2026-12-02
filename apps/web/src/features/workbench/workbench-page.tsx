@@ -34,7 +34,6 @@ import { useDeviceActions, useNewDevices } from "../devices/use-devices.ts";
 import { browserDeviceLabel } from "../environment/device-label.ts";
 import { computerClient, environmentKey } from "../environment/environment-api.ts";
 import { remoteRefusal, type RemoteRefusal } from "../environment/remote-access.ts";
-import { retryScreenPort } from "../environment/screen-channel.ts";
 import {
   environmentQuery,
   useEnvironmentActions,
@@ -57,7 +56,6 @@ import {
   resolveSpaceSelection,
   type SpaceSelection,
 } from "./space-selection.ts";
-import { useLocalPresentation } from "./use-canvas-stage.ts";
 import { focusScene } from "./use-scene-publication.ts";
 import { useWorkbenchSwitch, useScopedSwitch, SpaceSwitchContext } from "./use-space-switch.ts";
 import { useWindowPrewarm } from "./use-window-prewarm.ts";
@@ -211,8 +209,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
       void windowScene.open({
         resolve(signal, retry) {
           if (!retry) return target;
-          return retryScreenPort(client).then(async () => {
-            await cache.fetchQuery(environmentQuery(client, host, "terminals"));
+          return cache.fetchQuery(environmentQuery(client, host, "terminals")).then(() => {
             signal.throwIfAborted();
             return target;
           });
@@ -518,7 +515,6 @@ function ComputerSlot({
     !!directory && !refused && !missingCore,
     speculative ? target : undefined,
     quiet,
-    useLocalPresentation(client.target.via),
   );
   const lastRole = useRef(role);
   useLayoutEffect(() => {

@@ -3,12 +3,10 @@ import { startTransition } from "react";
 import { hydrateRoot } from "react-dom/client";
 
 import { readDesktopBridge } from "./features/desktop/desktop-workbench.ts";
-import { connectTerminalHost } from "./features/desktop/terminal-host.ts";
 import { startDevHud } from "./features/dev-hud/dev-hud-runtime.ts";
 import { redeemLocalToken } from "./features/environment/local-session.ts";
 import { startAppearance } from "./features/settings/appearance.ts";
 import { startFontWarmup } from "./features/workbench/font-warmup.ts";
-import { localPresentationEnabled } from "./features/workbench/local-vt/local-presentation-switch.ts";
 import { startShortcuts } from "./features/workbench/shortcuts.ts";
 
 const desktop = readDesktopBridge();
@@ -20,9 +18,6 @@ if (desktop?.titleBar === "inset") document.documentElement.dataset.titlebar = "
 startShortcuts(desktop);
 // 开发悬浮面板（按键延迟追踪、长帧）：`localStorage["sigo:dev-hud"] = "1"` 时才启用，默认关闭。
 startDevHud();
-// 终端 Host 端口（ADR-0017）：只有桌面壳有；握手结果打到开发者工具控制台。本地呈现路径打开时（SIGO-289）
-// 本机终端由本地 VT 显示，不再连 Host（主进程按需启动 Host 进程，不连就不起）。
-if (desktop && !localPresentationEnabled()) void connectTerminalHost(desktop);
 
 // 本机工作台：先把地址里的一次性 token 换成 cookie 并清出地址栏，再启动路由（守卫与首个请求都已带上 cookie）。
 await redeemLocalToken();

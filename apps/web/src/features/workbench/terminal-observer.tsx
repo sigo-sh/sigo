@@ -25,7 +25,6 @@ import type {
   ViewerConnection,
   ViewStatus,
 } from "./terminal-session-types.ts";
-import { PreparingScene } from "./use-space-switch.ts";
 import { useTerminalAppearance } from "./use-terminal-appearance.ts";
 import { useTerminalClipboard } from "./use-terminal-clipboard.ts";
 import { useTerminalConnection } from "./use-terminal-connection.ts";
@@ -59,8 +58,6 @@ export function TerminalObserver({
   onViewers,
   visible: paneVisible = true,
   sizeAuthority = true,
-  retainCanvas = true,
-  discardHidden,
 }: {
   reference: TerminalReference;
   title: string;
@@ -91,14 +88,10 @@ export function TerminalObserver({
   visible?: boolean;
   /** 同一 PTY 的其它可见窗格跟随权威网格，仍然绘制、支持滚动和选区。 */
   sizeAuthority?: boolean;
-  /** 隐藏时是否保留画布像素；后台预算装不下时只留仿真状态和查看流。 */
-  retainCanvas?: boolean;
-  discardHidden?: (() => void) | undefined;
 }) {
   const { environmentId, address } = reference;
   const client = useComputerClient(environmentId);
   const headingId = useId();
-  const historyKey = viewportKey && `${viewportKey}:history`;
   const appearance = useAppearance();
   const fontSize = paneFontSize ?? appearance.terminalFontSize;
   const fontFamily = terminalFontFamily(appearance.terminalFont);
@@ -111,8 +104,6 @@ export function TerminalObserver({
   const [imageError, setImageError] = useState("");
   // 别的设备刚输入过：标题栏写「<设备名> 刚输入过」，本机持有输入时再挂一条提示。10 秒或本机输入后收起。
   const [notice, setNotice] = useState<TakeoverNotice>();
-  // 最近一次没送达的可见输入；被接管的那一刻往往先于控制事件到达，所以单独记。
-  const [undelivered, setUndelivered] = useState<string>();
   // 本机 core 断开：保留最后一帧（由工作台调暗），不显示本窗格的断线提示。恢复后由上层换 key 重新挂载、重连终端流。
   const coreLink = useCoreLink();
 
@@ -122,7 +113,8 @@ export function TerminalObserver({
   const windowRole = use(WindowSceneRole);
   const visible = paneVisible && windowRole === "active";
   const paused = use(PausedSceneObservation);
-  const preparing = (use(PreparingScene) || (paneVisible && windowRole !== "active")) && !paused;
+  // 窗口交接的目标槽里：只挂载和绘制，不算前台可见。
+  const preparing = paneVisible && windowRole !== "active" && !paused;
   const viewing = status === "viewing";
   useSeenAgent(inboxEntry, viewing && visible && !preparing && !coreLink.computer);
   const actionTarget = JSON.stringify([environmentId, reference.coreId, address, viewportKey]);
@@ -184,23 +176,18 @@ export function TerminalObserver({
     viewport,
     connection,
     visible: visible && sizeAuthority,
-    retainCanvas,
     fontSize,
     fontFamily,
     exited,
     attempt,
-    historyKey,
-    viewportKey,
     setAttempt,
     setStatus,
     setGrid,
     setError: setOperationError,
-    setUndelivered,
     setNotice,
     reportViewers,
     attachViewport,
     onConnectionEnd,
-    discardHidden,
   });
   useShortcut("redraw-terminal", () => (session.current?.redraw() ? undefined : false), {
     registered: activeTerminal,
@@ -243,14 +230,11 @@ export function TerminalObserver({
   // 别的设备刚输入过：提示 10 秒后收起；本机再输入也会立刻收起。
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => {
-      setNotice(undefined);
-      setUndelivered(undefined);
-    }, 10_000);
+    const timer = setTimeout(() => setNotice(undefined), 10_000);
     return () => clearTimeout(timer);
   }, [notice]);
   const banner = notice?.banner && !exited && !lostFrame && (
-    <TakeoverBanner holder={notice.holder} undelivered={undelivered} />
+    <TakeoverBanner holder={notice.holder} />
   );
   const chrome: TerminalChrome = {
     grid: grid && <PaneGrid grid={grid} hidden={Boolean(frame)} />,

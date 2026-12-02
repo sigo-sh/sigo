@@ -45,15 +45,6 @@ export function useTerminalKeyboardAccess(
         element,
         () => connection.current?.terminal?.isComposing() ?? false,
         () => connection.current?.terminal?.hasFocus() ?? false,
-        () => {
-          const viewer = connection.current;
-          return (
-            viewer?.client.target.via === "local" &&
-            viewer.takesBeforeArbitration === true &&
-            !viewer.signal.aborted &&
-            viewer.hostFeed?.isDirect?.() === true
-          );
-        },
       );
   }, [connection, viewport]);
 

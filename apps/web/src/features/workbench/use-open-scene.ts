@@ -3,7 +3,6 @@ import { useRouter } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
 
 import { computerClient } from "../environment/environment-api.ts";
-import { retryScreenPort } from "../environment/screen-channel.ts";
 import { environmentQuery } from "../environment/use-environment.ts";
 import {
   sameTarget,
@@ -79,8 +78,8 @@ export function useOpenScene() {
       resolve(_signal, retry) {
         if (!retry) return target;
         const client = computerClient(workbench, sceneLocation(target).environmentId);
-        return retryScreenPort(client)
-          .then(() => cache.fetchQuery(environmentQuery(client, workbench.host, "terminals")))
+        return cache
+          .fetchQuery(environmentQuery(client, workbench.host, "terminals"))
           .then(() => target);
       },
       async navigate(target) {

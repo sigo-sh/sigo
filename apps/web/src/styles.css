@@ -196,13 +196,13 @@
   flex-direction: column;
   gap: 8px;
 }
-/* 终端页：单个终端和布局树里的单窗格一样，是放在 ground 上的焦点卡片（决策 0022），外圈留 pane-gap。 */
-.workbench:has(> .terminal-view) {
+/* 终端页：单个终端和布局树里的单窗格一样，是放在 ground 上的焦点卡片（决策 0022），外圈 pane-gap 由舞台的布局引擎留出
+   （single-terminal-stage.tsx，与主区同一块单画布）。 */
+.workbench:has(> .terminal-page-stage) {
   flex: 1 1 0;
   min-height: 0;
-  padding: var(--spacing-pane-gap);
 }
-.workbench > .terminal-view {
+.terminal-page-stage .terminal-view {
   padding: 12px 14px 0;
   gap: 8px;
   overflow: hidden;
@@ -210,13 +210,13 @@
   border-radius: var(--radius-container);
   box-shadow: var(--elevation-lift);
 }
-.workbench > .terminal-view .terminal-presentation {
+.terminal-page-stage .terminal-view .terminal-presentation {
   flex: 1 1 0;
   min-height: 0;
   max-height: none;
   margin: 0 -14px;
 }
-.workbench > .terminal-view .terminal-viewport {
+.terminal-page-stage .terminal-view .terminal-viewport {
   flex: 1 1 0;
   min-height: 0;
   max-height: none;
@@ -514,7 +514,7 @@
   margin-top: auto;
 }
 .workbench-shell[data-core="lost"] {
-  & :is(.workspace-tree, .workbench > .terminal-view, .workbench-tabs > :not(button)) {
+  & :is(.workspace-tree, .workbench-tabs > :not(button)) {
     opacity: 0.45;
     filter: saturate(0);
     pointer-events: none;
@@ -598,24 +598,4 @@
   min-height: 0;
   position: relative;
   isolation: isolate;
-}
-.workspace-tree[data-preparing] {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: inset(100%);
-  pointer-events: none;
-}
-/* Tailwind Preflight 用 !important 隐藏 [hidden]，预热时只恢复这棵树的布局。 */
-@layer base {
-  .workspace-tree[hidden][data-scene-prewarm] {
-    display: flex !important;
-  }
-}
-.workspace-tree[hidden][data-scene-prewarm] {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: inset(100%);
-  pointer-events: none;
 }

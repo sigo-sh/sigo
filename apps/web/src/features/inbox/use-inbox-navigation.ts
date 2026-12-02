@@ -4,7 +4,6 @@ import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query
 import type { MouseEvent } from "react";
 
 import { computerClient } from "../environment/environment-api.ts";
-import { retryScreenPort } from "../environment/screen-channel.ts";
 import { environmentQuery } from "../environment/use-environment.ts";
 import { layoutQuery } from "../workbench/layout-api.ts";
 import { findPane } from "../workbench/layout-tree.tsx";
@@ -128,7 +127,6 @@ export function useInboxNavigation(destination: "layout" | "terminal" = "layout"
       );
     };
     async function retryTarget(signal: AbortSignal) {
-      await retryScreenPort(client);
       const access = await cache.fetchQuery(environmentQuery(client, workbench.host, "terminals"));
       signal.throwIfAborted();
       if (access.kind !== "directory") throw new Error("目标电脑无法访问。");
