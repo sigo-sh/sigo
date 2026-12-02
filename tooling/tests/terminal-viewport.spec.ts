@@ -127,6 +127,44 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
   }
 });
 
+test("持有端缩窄列数后，正在读的唯一历史内容仍在首行", async ({ page }) => {
+  test.skip(Boolean(process.env.SIGO_TEST_HC), "协议夹具注入固定长度的可重排行。");
+  const root = mkdtempSync("/tmp/sigo-vp-reflow-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), "viewport-probe");
+    if (!core.writeOutput || !core.resizeTerminal) throw new Error("历史重排需要协议夹具。");
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    const screen = await captureScreen(page);
+    await open(local, page);
+    await page.getByRole("textbox", { name: "终端输入" }).fill("z");
+    await expect.poll(screen).toContain("KEYS[7a]");
+    core.writeOutput(
+      "\x1b[2J\x1b[H" +
+        Array.from(
+          { length: 100 },
+          (_, i) => `ROW-${String(i).padStart(3, "0")} ${"x".repeat(65)}`,
+        ).join("\r\n"),
+    );
+    await expect.poll(screen).toContain("ROW-099");
+    const output = page.getByRole("region", { name: "终端画面" });
+    await output.evaluate((element) => {
+      element.scrollTop = Math.floor(element.scrollTop / 2);
+    });
+    const firstRow = async () => (await screen()).match(/^ROW-\d{3}/u)?.[0];
+    await expect.poll(firstRow).toMatch(/^ROW-0[2-5]\d$/u);
+    const first = await firstRow();
+    core.resizeTerminal("t7", 42, 25);
+    await expect(page.getByLabel("42 列 25 行")).toBeVisible();
+    await expect.poll(firstRow).toBe(first);
+  } finally {
+    await local?.dispose();
+    await core?.stop();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("查看大画面默认原字号，完整画面固定适配时的比例，不接管也不改 PTY", async ({
   page,
   browser,

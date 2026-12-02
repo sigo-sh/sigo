@@ -7,12 +7,21 @@ export type HistoryScrollAction =
   | "scroll-page-down"
   | "scroll-top"
   | "scroll-bottom";
-type HistoryRows = Pick<ScreenMirror, "sequenceOfRow" | "rowOfSequence">;
+type HistoryRows = Pick<
+  ScreenMirror,
+  "sequenceOfRow" | "rowOfSequence" | "scrollbackText" | "findCachedHistoryRow"
+>;
 export type AttachTerminalViewport = (
   view: TerminalView,
   historyRows: HistoryRows,
   ownsGrid: () => boolean,
-) => { commitGrid(original: boolean): void; dispose(): void } | undefined;
+) =>
+  | {
+      rememberReflow(cols: number): (() => void) | undefined;
+      commitGrid(original: boolean): void;
+      dispose(): void;
+    }
+  | undefined;
 
 const terminalViews = new WeakMap<HTMLElement, TerminalView>();
 
@@ -105,6 +114,36 @@ export class TerminalViewport {
     this.#scale = this.#original ? 1 : this.#fitScale();
     this.#layout();
     return this.#original ? undefined : this.#scale;
+  }
+
+  /** 重排前记住可见历史文字。新页已到且能唯一匹配时把文字放回原来的视口行。 */
+  rememberReflow(cols: number): (() => void) | undefined {
+    if (this.#following || this.#terminal.cols === cols) return;
+    const top = this.#viewport.scrollTop / this.#lineHeight();
+    const first = Math.floor(top);
+    const count = Math.min(
+      this.#terminal.rows,
+      Math.ceil(this.#viewport.clientHeight / this.#lineHeight()),
+      this.#history - first,
+    );
+    for (let index = 0; index < count; index++) {
+      const text = this.#historyRows.scrollbackText(first + index)?.trim();
+      if (!text) continue;
+      const fragment = Array.from(text).slice(0, Math.min(cols, 32)).join("");
+      return () => {
+        if (this.#following || Math.abs(this.#viewport.scrollTop / this.#lineHeight() - top) > 1)
+          return;
+        const matched = this.#historyRows.findCachedHistoryRow(fragment);
+        if (matched === undefined) return;
+        const row = Math.max(0, matched - index);
+        this.#pendingHistoryPosition = true;
+        this.#pendingHistoryAnchor = {
+          sequence: this.#historyRows.sequenceOfRow(row),
+          fraction: top - first,
+        };
+        this.#layout();
+      };
+    }
   }
 
   commitGrid(): void {

@@ -414,6 +414,11 @@ describe.runIf(required)("原生差分器 → 镜像", () => {
     expect(screen.history.at(-1)?.reset).toBe(true);
     expect(scrollbackText(screen.mirror, screen.mirror.rowOfSequence(sequence))).not.toBe("ANCHOR");
     expect(scrollbackText(screen.mirror, 4)).toBe("ANCHOR");
+    expect(screen.mirror.findCachedHistoryRow("ANCHOR")).toBe(4);
+    expect(screen.mirror.findCachedHistoryRow("")).toBeUndefined();
+    screen.write("ANCHOR\r\nmore\r\nend\r\n");
+    screen.flush();
+    expect(screen.mirror.findCachedHistoryRow("ANCHOR")).toBeUndefined();
   });
 
   it("备用屏没有历史：镜像在备用屏时历史长度为 0，回到主屏后历史仍在", () => {

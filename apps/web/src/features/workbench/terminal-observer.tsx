@@ -161,6 +161,7 @@ export function TerminalObserver({
     const detachClipboard = attachClipboard(view);
     const detachSearch = search.attach(view);
     return {
+      rememberReflow: (cols) => detachViewport?.rememberReflow(cols),
       commitGrid(original) {
         detachViewport?.commitGrid(original);
       },

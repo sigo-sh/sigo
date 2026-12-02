@@ -70,6 +70,7 @@ export function useTerminalViewport(
     );
     manager.current = current;
     return {
+      rememberReflow: (cols) => current.rememberReflow(cols),
       commitGrid(original) {
         if (original) fittedScale.current = current.setMode("original");
         else current.commitGrid();

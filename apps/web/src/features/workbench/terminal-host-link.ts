@@ -118,6 +118,7 @@ export function observeHostLink(
       return frame.complete && ports.images?.complete() !== false ? frame.version : undefined;
     });
   if (scenePane) viewer.sceneFeed = scenePane;
+  let restoreReflow: (() => void) | undefined;
   let sizePending = false;
   let gridRevision = 0;
   const subscribedAt = performance.now();
@@ -135,10 +136,14 @@ export function observeHostLink(
           }
         },
       }),
-      history(page) {
+      history(page, reset) {
         if (signal.aborted || !viewer.terminal) return;
         viewer.terminal.refresh({ search: !page });
         history.restore(viewer.terminal);
+        if (reset) {
+          restoreReflow?.();
+          restoreReflow = undefined;
+        }
       },
       modesPending() {
         sizePending = true;
@@ -189,6 +194,7 @@ export function observeHostLink(
         gridRevision++;
         sizePending = true;
         const { cols, rows, cursor, modes } = frame;
+        restoreReflow = attachedViewport?.rememberReflow(cols);
         const overlay = viewer.terminal.overlayForGrid(
           cols,
           rows,
@@ -197,7 +203,10 @@ export function observeHostLink(
         );
         return renderer.prepareGrid(cols, rows, snapshot, commit, overlay);
       },
-      cancelGrid: () => renderer.cancelGrid(),
+      cancelGrid() {
+        restoreReflow = undefined;
+        renderer.cancelGrid();
+      },
       sizePending() {
         gridRevision++;
         sizePending = true;

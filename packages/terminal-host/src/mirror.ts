@@ -389,11 +389,20 @@ export class ScreenMirror {
    */
   scrollbackText(offset: number): string | undefined {
     if (offset < 0 || offset >= this.getScrollbackLength()) return undefined;
-    return this.#historyLine(offset)
-      ?.filter((cell) => cell.width !== 0)
-      .map((cell) => cell.text || " ")
-      .join("")
-      .trimEnd();
+    const cells = this.#historyLine(offset);
+    return cells && historyLineText(cells);
+  }
+
+  /** 只在已到达的历史页中找唯一包含该片段的物理行，不触发拉页或更改搜索会话。 */
+  findCachedHistoryRow(fragment: string): number | undefined {
+    if (!fragment.trim() || this.isAlternateScreen()) return;
+    let found: number | undefined;
+    for (const [sequence, cells] of this.#history) {
+      if (!historyLineText(cells).includes(fragment)) continue;
+      if (found !== undefined) return;
+      found = this.rowOfSequence(sequence);
+    }
+    return found;
   }
 
   /**
@@ -448,4 +457,12 @@ export class ScreenMirror {
   readResponse(): string | null {
     return null;
   }
+}
+
+function historyLineText(cells: readonly ScreenCell[]): string {
+  return cells
+    .filter((cell) => cell.width !== 0)
+    .map((cell) => cell.text || " ")
+    .join("")
+    .trimEnd();
 }
