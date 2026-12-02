@@ -1,9 +1,12 @@
 import {
+  ImagePasteFailure,
+  terminalImageNotice,
+  terminalImagePasteResult,
+} from "@sigo/terminals/client";
+import {
   MAX_TERMINAL_INPUT_BYTES,
+  TERMINAL_RECORDS_PATH,
   type ControlHolder,
-  type ControlReceipt,
-  type TerminalCommand,
-  type TerminalControlEvent,
   type TerminalGrid,
 } from "@sigo/terminals/contract";
 import { requireNativeView } from "expo";
@@ -26,25 +29,29 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { fromByteArray } from "react-native-quick-base64";
 
-import {
-  EnvironmentError,
-  observeTerminal,
-  sendTerminalCommand,
-  takeTerminalControl,
-} from "./environment-api.ts";
+import { EnvironmentError } from "./environment-api.ts";
 import type { EnvironmentConnection } from "./environment/connection.ts";
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { TerminalDetailHeader } from "./split/terminal-detail-header.tsx";
 import {
+  openTerminalChannel,
+  TakeRefused,
+  type ChannelControl,
+  type TerminalChannel,
+} from "./terminal-channel.ts";
+import {
   startTerminalClipboard,
   type TerminalClipboardOperation,
+  type TerminalImagePaste,
 } from "./terminal-clipboard-operation.ts";
 import { TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
 import { insertClipboardText, type DraftSelection } from "./terminal-draft-selection.ts";
 import { legacyControlKeys } from "./terminal-keys.ts";
 import { terminalPlaceSubtitle, type TerminalLink, type TerminalPlace } from "./terminal-link.ts";
+import { meterClock, meterTerminal, type TerminalMeter } from "./terminal-metrics.ts";
 import { holderLabel, TerminalOtherInput } from "./terminal-other-input.tsx";
 import { TerminalSystemPaste } from "./terminal-system-paste.tsx";
 import { TerminalToolsMenu } from "./terminal-tools-menu.tsx";
@@ -78,11 +85,17 @@ interface TerminalSurface {
 /** 手里正在进行的请求：接管、调整尺寸或发送。 */
 type Operation = "take" | "resize" | "send";
 
+/** 经数据通道发出的写入：终端字节或已持有输入权时的改尺寸。 */
+type ChannelCommand = { kind: "data"; bytes: Uint8Array } | ({ kind: "resize" } & TerminalGrid);
+
 interface Viewer {
   signal: AbortSignal;
   cancelClipboard?: () => void;
-  control?: TerminalControlEvent;
-  receipt?: ControlReceipt;
+  /** 这个终端页的数据通道（ADR-0028），打开后才有。 */
+  channel?: TerminalChannel;
+  control?: ChannelControl;
+  /** 本页接管回执里的代次；写入带它，与控制状态的代次一致才算持有输入权。 */
+  heldEpoch?: number;
   targetGrid?: TerminalGrid;
   preferredGrid?: TerminalGrid;
   pending?: Operation;
@@ -92,13 +105,17 @@ interface Viewer {
   keys?: number[];
   /** 本机最近一次确实拿到过输入权；别处接管时中间那条「无人操作」不清掉它。 */
   inputHeld?: boolean;
+  /** 开发构建的首屏与发送读数。 */
+  meter?: TerminalMeter;
+  /** 最近一次点「发送回复」的时刻（读数从点按算起，含隐式接管）。 */
+  draftAt?: number;
 }
 
 function writable(viewer: Viewer) {
   return (
     !viewer.signal.aborted &&
-    viewer.control?.generation !== undefined &&
-    viewer.control.generation === viewer.receipt?.generation
+    viewer.control?.owner === "self" &&
+    viewer.control.epoch === viewer.heldEpoch
   );
 }
 
@@ -210,7 +227,7 @@ export function TerminalObserver({
   const [observedGrid, setObservedGrid] = useState<GridMetrics>();
   const [status, setStatus] = useState<keyof typeof statusLabels>("connecting");
   const [control, setControl] = useState<{
-    owner: TerminalControlEvent["owner"];
+    owner: ChannelControl["owner"];
     holder?: ControlHolder | undefined;
     writable: boolean;
   }>();
@@ -279,17 +296,17 @@ export function TerminalObserver({
       });
   }
 
-  function receiveControl(connection: Viewer, event: TerminalControlEvent) {
+  function receiveControl(connection: Viewer, event: ChannelControl) {
     const previous = connection.control;
     const hadInput =
       connection.inputHeld === true ||
       previous?.owner === "self" ||
-      connection.receipt !== undefined;
+      connection.heldEpoch !== undefined;
     const changed =
       event.owner === "other" &&
       previous !== undefined &&
       (previous.owner !== "other" ||
-        previous.generation !== event.generation ||
+        previous.epoch !== event.epoch ||
         !sameHolder(previous.holder, event.holder));
     connection.control = event;
     clipboard.current?.controlChanged(event);
@@ -308,7 +325,7 @@ export function TerminalObserver({
       setLost(undefined);
     }
     if (event.owner !== "self") {
-      delete connection.receipt;
+      delete connection.heldEpoch;
       delete connection.targetGrid;
     }
     syncControl(connection);
@@ -354,14 +371,16 @@ export function TerminalObserver({
     setOtherInput(undefined);
     clipboard.current?.cancel();
     connection.resend = draft;
+    connection.draftAt = meterClock();
     continueReply(connection);
   }
 
+  /** 隐式接管：接管与 RESIZE 合成一条记录，等回执（按 takeId 对账）；回执前按下的键和草稿在本页排队。 */
   async function takeControl(showOperation = true): Promise<boolean> {
     const connection = viewer.current;
     if (!connection || connection.signal.aborted || writable(connection) || connection.pending)
       return false;
-    if (!connection.control) {
+    if (!connection.control || !connection.channel) {
       setOperationError("终端还没连上，请稍后再试。");
       return false;
     }
@@ -374,14 +393,10 @@ export function TerminalObserver({
     if (showOperation) setOperation("take");
     setOperationError("");
     try {
-      const receipt = await takeTerminalControl(
-        environment,
-        connection.control,
-        preferredGrid,
-        connection.signal,
-      );
+      const control = await connection.channel.take(preferredGrid);
       if (connection.signal.aborted) return false;
-      connection.receipt = receipt;
+      connection.control = control;
+      connection.heldEpoch = control.epoch;
       connection.targetGrid = preferredGrid;
       connection.inputHeld = true;
       syncControl(connection);
@@ -389,7 +404,7 @@ export function TerminalObserver({
     } catch (error) {
       if (connection.signal.aborted) return false;
       setOperationError(
-        error instanceof EnvironmentError && error.status === 409
+        error instanceof TakeRefused && error.result === "conflict"
           ? "输入权刚被别的设备占用了，请再发送一次。"
           : "没能取得输入权，请重试。",
       );
@@ -400,12 +415,20 @@ export function TerminalObserver({
     }
   }
 
-  async function runCommand(command: TerminalCommand, submittedDraft?: string, fromKeys = false) {
+  async function runCommand(command: ChannelCommand, submittedDraft?: string, fromKeys = false) {
     const connection = viewer.current;
-    if (!connection?.control || !connection.receipt || !writable(connection) || connection.pending)
+    const channel = connection?.channel;
+    const epoch = connection?.heldEpoch;
+    if (
+      !connection ||
+      !channel ||
+      epoch === undefined ||
+      !writable(connection) ||
+      connection.pending
+    )
       return;
 
-    const receipt = connection.receipt;
+    const startedAt = meterClock();
     connection.pending = command.kind === "data" ? "send" : "resize";
     if (!fromKeys) setOperation(connection.pending);
     if (submittedDraft !== undefined) {
@@ -413,37 +436,31 @@ export function TerminalObserver({
       setReplyUnconfirmed(true);
     }
     try {
-      await sendTerminalCommand(
-        environment,
-        { ...connection.control, ...receipt },
-        command,
-        connection.signal,
-      );
+      // 代次过期的字节 Companion 不写并重发当前控制状态；本页只在代次一致时发（见 writable）。
+      if (command.kind === "data") await channel.input(epoch, command.bytes);
+      else await channel.resize(epoch, command);
       if (connection.signal.aborted) return;
+      if (command.kind === "data")
+        connection.meter?.sent(
+          submittedDraft === undefined ? startedAt : (connection.draftAt ?? startedAt),
+        );
       if (submittedDraft !== undefined) {
         setReplyUnconfirmed(false);
         setDraft((current) => (current === submittedDraft ? "" : current));
       }
       if (command.kind === "resize") connection.targetGrid = command;
-    } catch (error) {
+    } catch {
+      // 只剩通道本身断开：字节可能已到也可能没到，草稿留着、标为未确认，不自动重发。
       if (connection.signal.aborted) return;
-      delete connection.receipt;
+      delete connection.heldEpoch;
       syncControl(connection);
-      const rejected = error instanceof EnvironmentError && [401, 409].includes(error.status);
-      if (submittedDraft !== undefined && rejected) setReplyUnconfirmed(false);
       if (fromKeys) {
         // 按键结果未知：丢掉还没发的队列和排队的草稿，不自动重放；让用户核对画面后重新按。
         delete connection.keys;
         delete connection.resend;
         setOperationError("按键可能没有送达，请核对终端画面后再试。");
       } else {
-        setOperationError(
-          command.kind === "resize"
-            ? "无法确认终端尺寸，重新输入后再试。"
-            : rejected
-              ? "回复未发送，再发送一次即重新接管。"
-              : "",
-        );
+        setOperationError(command.kind === "resize" ? "无法确认终端尺寸，重新输入后再试。" : "");
       }
     } finally {
       delete connection.pending;
@@ -460,6 +477,12 @@ export function TerminalObserver({
   // 观察流只跟终端地址走：同一个终端重开时外壳可能传新的 link 对象，不能因此重连、
   // 清掉接管回执和进行中的发送（SIGO-202 A3）。
   const currentReference = useEffectEvent(() => link.reference);
+  const currentVisible = useEffectEvent(() => visible);
+
+  // 终端页被首页盖住或回到前台：告诉 Companion 这个挂载可不可见（不可见的挂载不接管，ADR-0016 修订）。
+  useEffect(() => {
+    viewer.current?.channel?.setVisible(visible);
+  }, [visible]);
 
   const resizeToFit = useEffectEvent((grid: TerminalGrid) => {
     if (!fitsGrid(viewer.current?.targetGrid, grid)) void runCommand({ kind: "resize", ...grid });
@@ -543,7 +566,7 @@ export function TerminalObserver({
     }
     const batch = keys.slice(0, MAX_TERMINAL_INPUT_BYTES);
     connection.keys = keys.slice(batch.length);
-    void runCommand({ kind: "data", data: btoa(String.fromCharCode(...batch)) }, undefined, true);
+    void runCommand({ kind: "data", bytes: Uint8Array.from(batch) }, undefined, true);
   }
 
   function sendText(text: string) {
@@ -553,13 +576,7 @@ export function TerminalObserver({
       setOperationError("回复过长，请缩短后重试。");
       return;
     }
-    void runCommand(
-      {
-        kind: "data",
-        data: btoa(String.fromCharCode(...bytes)),
-      },
-      text,
-    );
+    void runCommand({ kind: "data", bytes }, text);
   }
 
   useEffect(() => {
@@ -619,9 +636,17 @@ export function TerminalObserver({
       setObservedGrid(undefined);
       setControl(undefined);
       setOperation(undefined);
+      const meter = meterTerminal(TERMINAL_RECORDS_PATH);
+      connection.meter = meter;
+      signal.addEventListener("abort", () => meter.stop(), { once: true });
       try {
+        const opened = currentVisible();
+        const channel = await openTerminalChannel(environment, currentReference(), opened, signal);
+        if (signal.aborted) return;
+        connection.channel = channel;
+        if (currentVisible() !== opened) channel.setVisible(!opened);
         let sized = false;
-        for await (const event of observeTerminal(environment, currentReference(), signal)) {
+        for await (const event of channel.events) {
           if (signal.aborted) return;
           if (event.kind === "control") {
             controlChanged(connection, event);
@@ -632,15 +657,18 @@ export function TerminalObserver({
             sized = true;
           } else if (event.kind === "data") {
             if (!sized) throw new Error("环境尚未发送终端尺寸。");
-            if (modeTracker.current.consume(atob(event.data)))
+            // 原生视图按 base64 收字节（跨桥只能传字符串）。
+            const data = fromByteArray(event.data);
+            if (modeTracker.current.consume(atob(data)))
               setTerminalModes(modeTracker.current.state);
             const surface = terminal.current;
             if (!surface) return;
             // 保持字节顺序，单次跨桥写入最多 48 KiB。
-            for (let offset = 0; offset < event.data.length; offset += 65536) {
+            for (let offset = 0; offset < data.length; offset += 65536) {
               if (signal.aborted) return;
-              await surface.write(event.data.slice(offset, offset + 65536));
+              await surface.write(data.slice(offset, offset + 65536));
             }
+            meter.output();
             lastFrameAtRef.current = Date.now();
             if (unavailableTries.current > 0) {
               unavailableTries.current = 0;
@@ -731,15 +759,31 @@ export function TerminalObserver({
     setPasteNotice("");
     const revision = draftRevision.current;
     const selection = draftSelection.current;
+    const channel = connection.channel;
+    /** 图片经数据通道的 image 记录粘贴：没有输入权时先隐式接管，记录带回执里的代次。 */
+    const pasteImage: TerminalImagePaste = async (image, pasteSignal, onCommit) => {
+      if (!writable(connection) && !(await takeControl(false)))
+        throw new ImagePasteFailure(terminalImageNotice.changed);
+      pasteSignal.throwIfAborted();
+      const epoch = connection.heldEpoch;
+      if (!channel || epoch === undefined || !writable(connection))
+        throw new ImagePasteFailure(terminalImageNotice.changed);
+      onCommit();
+      const result = await channel.pasteImage(
+        epoch,
+        { ...image, bracketed: modeTracker.current.bracketedPaste },
+        pasteSignal,
+      );
+      return terminalImagePasteResult(result);
+    };
     const paste = startTerminalClipboard({
       lifetime: connection.signal,
       control: connection.control,
-      open: environment.openImageUpload,
-      prepare() {
-        const grid = connection.preferredGrid;
-        if (!grid || connection.pending === "take" || connection.pending === "send") return;
-        return { grid, bracketed: modeTracker.current.bracketedPaste };
-      },
+      paste: channel && pasteImage,
+      ready: () =>
+        connection.preferredGrid !== undefined &&
+        connection.pending !== "take" &&
+        connection.pending !== "send",
       ownsFeedback: () => isCurrentPaste(paste),
       report: setPasteNotice,
       onText(text) {

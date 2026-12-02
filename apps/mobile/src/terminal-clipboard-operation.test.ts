@@ -1,140 +1,128 @@
-import { terminalImageNotice, type TerminalImageUpload } from "@sigo/terminals/client";
-import type { TerminalControlEvent } from "@sigo/terminals/contract";
+import { ImagePasteFailure, terminalImageNotice } from "@sigo/terminals/client";
 import { expect, it, vi } from "vitest";
 
-import { startTerminalClipboard } from "./terminal-clipboard-operation.ts";
+import type { ChannelControl } from "./terminal-channel.ts";
+import { startTerminalClipboard, type TerminalImagePaste } from "./terminal-clipboard-operation.ts";
 
 vi.mock("react-native-quick-base64", () => ({
-  toByteArray: (data: string) => Buffer.from(data, "base64"),
+  toByteArray: (data: string) => Uint8Array.from(Buffer.from(data, "base64")),
 }));
 
-const control: TerminalControlEvent = {
-  kind: "control",
-  streamId: "11111111-1111-4111-8111-111111111111",
-  generation: "22222222-2222-4222-8222-222222222222",
-  owner: "none",
-  imagePaste: true,
-};
+const control: ChannelControl = { owner: "none", epoch: 1, viewers: [] };
 const image = { kind: "image", type: "image/png", data: "AQID" } as const;
 
-function operation(upload: TerminalImageUpload) {
+function operation(paste: TerminalImagePaste | undefined, ready = true) {
   const lifetime = new AbortController();
   const report = vi.fn();
   const onText = vi.fn();
-  const open = vi.fn(async () => upload);
-  const paste = startTerminalClipboard({
+  const clipboard = startTerminalClipboard({
     lifetime: lifetime.signal,
     control,
-    open,
-    prepare: () => ({ grid: { cols: 80, rows: 24 }, bracketed: true }),
+    paste,
+    ready: () => ready,
     ownsFeedback: () => true,
     report,
     onText,
   });
-  return { paste, lifetime, report, onText, open };
+  return { clipboard, lifetime, report, onText };
 }
 
-it("向既有隧道发送一次图片完成命令，普通文本只交给草稿", async () => {
-  const post = vi.fn();
-  const finish = vi.fn<TerminalImageUpload["finish"]>(async (_command, beforeSend) => {
-    beforeSend();
+it("图片经数据通道粘贴一次（字节与类型原样交出），普通文本只交给草稿", async () => {
+  const paste = vi.fn<TerminalImagePaste>(async (_image, _signal, onCommit) => {
+    onCommit();
     return "written";
   });
-  const upload = { post, finish, close: vi.fn() };
-  const { paste: textPaste, onText, open } = operation(upload);
-  await textPaste.complete({ kind: "text", text: "中文" });
+  const { clipboard: text, onText } = operation(paste);
+  await text.complete({ kind: "text", text: "中文" });
   expect(onText).toHaveBeenCalledExactlyOnceWith("中文");
-  expect(open).not.toHaveBeenCalled();
+  expect(paste).not.toHaveBeenCalled();
 
-  const { paste } = operation(upload);
-  await paste.complete(image);
-  await paste.complete(image);
-  expect(post).toHaveBeenCalledExactlyOnceWith({
-    transfer: expect.any(String),
-    kind: "begin",
-    streamId: control.streamId,
-    generation: control.generation,
-    visibilityRevision: 0,
-    type: "image/png",
-    bytes: 3,
-    data: "AQID",
-  });
-  expect(finish).toHaveBeenCalledExactlyOnceWith(
-    { transfer: expect.any(String), kind: "finish", grid: { cols: 80, rows: 24 }, bracketed: true },
-    expect.any(Function),
-  );
+  const { clipboard, report } = operation(paste);
+  await clipboard.complete(image);
+  await clipboard.complete(image);
+  expect(paste).toHaveBeenCalledOnce();
+  expect(paste.mock.calls[0]?.[0]).toEqual({ type: "image/png", data: Uint8Array.of(1, 2, 3) });
+  expect(report).toHaveBeenCalledExactlyOnceWith("");
 });
 
-it("图片传完之前取得新代次时关闭上传，路径完成命令不发出", async () => {
-  const gate = Promise.withResolvers<void>();
-  const entered = Promise.withResolvers<void>();
-  const post = vi.fn(() => {
-    entered.resolve();
-    return gate.promise;
-  });
-  const finish = vi.fn();
-  const close = vi.fn();
-  const { paste } = operation({ post, finish, close });
-  const pending = paste.complete(image);
-  await entered.promise;
-  paste.controlChanged({ ...control, generation: "33333333-3333-4333-8333-333333333333" });
-  gate.resolve();
-  await pending;
-  expect(finish).not.toHaveBeenCalled();
-  expect(close).toHaveBeenCalledOnce();
+it("连接不能粘贴图片或画面没就绪时不发出", async () => {
+  const paste = vi.fn<TerminalImagePaste>();
+  const unavailable = operation(undefined);
+  await unavailable.clipboard.complete(image);
+  expect(unavailable.report).toHaveBeenCalledExactlyOnceWith(terminalImageNotice.unavailable);
+
+  const notReady = operation(paste, false);
+  await notReady.clipboard.complete(image);
+  expect(notReady.report).toHaveBeenCalledExactlyOnceWith(terminalImageNotice.changed);
+
+  expect(paste).not.toHaveBeenCalled();
 });
 
-it("完成命令发出后断开时提示结果未知，只写一次且不重试", async () => {
-  const sent = Promise.withResolvers<void>();
-  const receipt = Promise.withResolvers<never>();
-  const finish = vi.fn<TerminalImageUpload["finish"]>(async (_command, beforeSend) => {
-    beforeSend();
-    sent.resolve();
-    return receipt.promise;
+it("提交前输入权落到别处即取消；本机自己的接管推进代次不取消", async () => {
+  const { clipboard } = operation(vi.fn());
+  clipboard.controlChanged({ owner: "self", epoch: 2, viewers: [] });
+  expect(clipboard.signal.aborted).toBe(false);
+  clipboard.controlChanged({ owner: "other", holder: { kind: "computer" }, epoch: 3, viewers: [] });
+  expect(clipboard.signal.aborted).toBe(true);
+});
+
+it("开始发送图片记录后断开时提示结果未知，只报一次且不重试", async () => {
+  const committed = Promise.withResolvers<void>();
+  const result = Promise.withResolvers<"written">();
+  const paste = vi.fn<TerminalImagePaste>(async (_image, _signal, onCommit) => {
+    onCommit();
+    committed.resolve();
+    return result.promise;
   });
-  const { paste, lifetime, report } = operation({ post: vi.fn(), finish, close: vi.fn() });
-  const pending = paste.complete(image);
-  await sent.promise;
+  const { clipboard, lifetime, report } = operation(paste);
+  const pending = clipboard.complete(image);
+  await committed.promise;
   lifetime.abort();
   expect(report).toHaveBeenCalledExactlyOnceWith(terminalImageNotice.unknown);
-  receipt.reject(new Error("连接已断开"));
+  result.reject(new Error("连接已断开"));
   await pending;
-  expect(finish).toHaveBeenCalledOnce();
+  expect(paste).toHaveBeenCalledOnce();
   expect(report).toHaveBeenCalledExactlyOnceWith(terminalImageNotice.unknown);
 });
 
 it.each([
   ["written", ""],
   ["unsent", terminalImageNotice.unsent],
-] as const)("中止后收到明确回执 %s 时更新反馈", async (result, message) => {
-  const sent = Promise.withResolvers<void>();
-  const receipt = Promise.withResolvers<typeof result>();
-  const finish = vi.fn<TerminalImageUpload["finish"]>(async (_command, beforeSend) => {
-    beforeSend();
-    sent.resolve();
-    return receipt.promise;
+] as const)("中止后收到明确结果 %s 时更新反馈", async (outcome, message) => {
+  const committed = Promise.withResolvers<void>();
+  const result = Promise.withResolvers<typeof outcome>();
+  const paste = vi.fn<TerminalImagePaste>(async (_image, _signal, onCommit) => {
+    onCommit();
+    committed.resolve();
+    return result.promise;
   });
-  const { paste, lifetime, report } = operation({ post: vi.fn(), finish, close: vi.fn() });
-  const pending = paste.complete(image);
-  await sent.promise;
+  const { clipboard, lifetime, report } = operation(paste);
+  const pending = clipboard.complete(image);
+  await committed.promise;
   lifetime.abort();
-  receipt.resolve(result);
+  result.resolve(outcome);
   await pending;
   expect(report.mock.calls).toEqual([[terminalImageNotice.unknown], [message]]);
 });
 
-it("查看流结束时通知原生读取取消，迟到的文本或图片不会提交", async () => {
-  const { paste, lifetime, onText, open } = operation({
-    post: vi.fn(),
-    finish: vi.fn(),
-    close: vi.fn(),
+it("上传或路径失败按 ImagePasteFailure 的文案反馈", async () => {
+  const paste = vi.fn<TerminalImagePaste>(async () => {
+    throw new ImagePasteFailure(terminalImageNotice.changed);
   });
+  const { clipboard, report } = operation(paste);
+  await clipboard.complete(image);
+  expect(report).toHaveBeenCalledExactlyOnceWith(terminalImageNotice.changed);
+});
+
+it("查看流结束时通知原生读取取消，迟到的文本或图片不会提交", async () => {
+  const paste = vi.fn<TerminalImagePaste>();
+  const { clipboard, lifetime, onText } = operation(paste);
   const cancelRead = vi.fn();
-  paste.signal.addEventListener("abort", cancelRead, { once: true });
+  clipboard.signal.addEventListener("abort", cancelRead, { once: true });
   lifetime.abort();
-  await paste.complete({ kind: "text", text: "迟到" });
-  await paste.complete(image);
+  await clipboard.complete({ kind: "text", text: "迟到" });
+  await clipboard.complete(image);
   expect(cancelRead).toHaveBeenCalledOnce();
   expect(onText).not.toHaveBeenCalled();
-  expect(open).not.toHaveBeenCalled();
+  expect(paste).not.toHaveBeenCalled();
 });

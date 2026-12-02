@@ -20,7 +20,7 @@ import { TerminalControl } from "@sigo/terminals/server";
 import { afterEach, expect, test } from "vitest";
 
 import { deviceAccess } from "../src/device-api.ts";
-import { TerminalDataChannels } from "../src/terminal-data-channel.ts";
+import { LOCAL_ATTACH_HISTORY_LINES, TerminalDataChannels } from "../src/terminal-data-channel.ts";
 import type { OpenImageLanding } from "../src/terminal-data-images.ts";
 import type { WorkbenchAccess } from "../src/workbench.ts";
 
@@ -72,13 +72,16 @@ function fakeLanding(path = "/tmp/core 终端/sigo-clipboard.png") {
 function fakeCore(outputs: Record<string, Uint8Array[]>, openImageLanding?: OpenImageLanding) {
   const written: { address: string; command: string }[] = [];
   const released: string[] = [];
+  /** 每次查看要的历史行数（没要历史为 undefined）。 */
+  const history: { address: string; lines: number | undefined }[] = [];
   const core: CoreSession = {
     coreId: "core-1",
     name: "core",
     directory: {
       terminals: Object.keys(outputs).map((address) => ({ address, state: "live" })),
     },
-    async *observe(address, signal, onRoute) {
+    async *observe(address, signal, onRoute, options) {
+      history.push({ address, lines: options?.history });
       try {
         onRoute?.({ socket: "/core.sock", coreId: "core-1", address, pid: 41, createdMs: 7 });
         yield { kind: "resize", cols: 80, rows: 24 };
@@ -125,6 +128,7 @@ function fakeCore(outputs: Record<string, Uint8Array[]>, openImageLanding?: Open
   return {
     written,
     released,
+    history,
     channels: new TerminalDataChannels({
       coreSessions,
       environmentId: ENVIRONMENT,
@@ -210,6 +214,22 @@ test("一条通道挂两个终端：各自先 mounted、控制与尺寸，再收
       { kind: "size", mountId, cols: 80, rows: 24 },
     ]);
   }
+});
+
+test("挂载默认带近期历史；只要当前屏幕的挂载（手机）不带历史", async () => {
+  const { channels, history } = fakeCore({ t1: [Uint8Array.of(0x41)], t2: [Uint8Array.of(0x42)] });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(
+    channel,
+    { kind: "mount", mountId: 1, visible: true, reference: reference("t1") },
+    { kind: "mount", mountId: 2, visible: true, reference: reference("t2"), screenOnly: true },
+  );
+  await expect.poll(() => [client.output(1), client.output(2)]).toEqual(["41", "42"]);
+  expect(history).toEqual([
+    { address: "t1", lines: LOCAL_ATTACH_HISTORY_LINES },
+    { address: "t2", lines: undefined },
+  ]);
 });
 
 test("接管+RESIZE 一条记录：回执带 takeId 与新代次，之后的输入按顺序写进 core；旧代次的输入不写", async () => {

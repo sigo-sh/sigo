@@ -1,15 +1,20 @@
 import { MOBILE_APP_ORIGIN } from "@sigo/accounts/contract";
-import { requestThroughRelay } from "@sigo/relay/client";
-import { RELAY_IMAGE_STREAM_PATH } from "@sigo/relay/contract";
-import { relayImageUpload } from "@sigo/terminals/client";
+import {
+  openRecordsThroughRelay,
+  requestThroughRelay,
+  type RelayTunnelTarget,
+} from "@sigo/relay/client";
+import { RELAY_RECORDS_PATH } from "@sigo/relay/contract";
 
 import { accountApi } from "../account/account-api.ts";
 import type { EnvironmentConnection, EnvironmentReply } from "./connection.ts";
 import { loadOrCreateDevice } from "./device-key.ts";
 import { mobileDeviceLabel } from "./device-label.ts";
 import { AccessRefused, joinEnvironment } from "./join.ts";
+import { countRelayTraffic } from "./relay-traffic.ts";
 
-// 经中继连接账号下的电脑：每个 `/api/*` 请求一条端到端加密隧道（与 Web 共用 @sigo/relay/client）。
+// 经中继连接账号下的电脑：每个 `/api/*` 请求一条端到端加密隧道，终端数据通道是一条长隧道（与 Web 共用
+// @sigo/relay/client）。
 // 环境公钥（pin）和账号 JWT 来自账号服务；默认模式下 App 信任服务给出的 pin（ADR-0002「后果」）。
 
 /** 账号 JWT 15 分钟过期；提前换新，避免握手时恰好过期。 */
@@ -69,10 +74,20 @@ export function relayConnection(
     return credential.value;
   }
 
-  async function open(path: string, body: object, signal: AbortSignal, beforeSend?: () => void) {
+  async function target(path: string, signal: AbortSignal): Promise<RelayTunnelTarget> {
     const [environmentPin, token] = await Promise.all([readPin(signal), readCredential(signal)]);
+    return {
+      service,
+      environmentId,
+      pin: environmentPin,
+      credential: token,
+      openSocket: countRelayTraffic(path, openSocket),
+    };
+  }
+
+  async function open(path: string, body: object, signal: AbortSignal, beforeSend?: () => void) {
     const response = await requestThroughRelay(
-      { service, environmentId, pin: environmentPin, credential: token, openSocket },
+      await target(path, signal),
       { path, body: JSON.stringify(body), session },
       signal,
       beforeSend,
@@ -83,8 +98,12 @@ export function relayConnection(
 
   const connection: EnvironmentConnection = {
     id: scope,
-    async openImageUpload(signal) {
-      return relayImageUpload(await open(RELAY_IMAGE_STREAM_PATH, {}, signal));
+    async openRecords(proof, signal) {
+      return openRecordsThroughRelay(
+        await target(RELAY_RECORDS_PATH, signal),
+        { proof, session },
+        signal,
+      );
     },
     async post(path, body, signal, beforeSend) {
       const response = await open(path, body, signal, beforeSend);
