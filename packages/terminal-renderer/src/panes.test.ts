@@ -219,3 +219,44 @@ test("画布扩容被拒绝时仍报告已采用的外观，重试成功后更�
     candidate.dispose();
   }
 });
+
+for (const backend of ["auto", "webgl2"] as const)
+  test(`连续换网格只交接最新快照和命中几何（${backend}）`, async (context) => {
+    if (skip) return context.skip(skip);
+    const pane = await mount(host(backend), other);
+    const screen = canvasOf(pane).parentElement!;
+    const previous = await shoot(screen);
+    const snap = taller.find((frame) => new Uint8Array(frame)[1] === 1)!;
+    const original = other.find((frame) => new Uint8Array(frame)[1] === 1)!;
+    let stale = false;
+    expect(
+      pane.renderer.prepareGrid(COLS, ROWS, original.slice(0), () => {
+        stale = true;
+      }),
+    ).toBe(true);
+    let painted: ImageData | undefined;
+    await new Promise<void>((resolve) => {
+      expect(
+        pane.renderer.prepareGrid(COLS, ROWS + 2, snap.slice(0), () => {
+          const layer = screen.querySelectorAll("canvas")[1]!;
+          painted = layer.getContext("2d")!.getImageData(0, 0, layer.width, layer.height);
+          pane.view.resize(COLS, ROWS + 2);
+          resolve();
+        }),
+      ).toBe(true);
+      expect(pane.view.rows).toBe(ROWS);
+      const cover = screen.querySelectorAll("canvas")[1]!;
+      const pixels = cover.getContext("2d")!.getImageData(0, 0, cover.width, cover.height);
+      expect(compareCells(previous, pixels).offenders).toEqual([]);
+    });
+    expect(stale).toBe(false);
+    expect(pane.view.rows).toBe(ROWS + 2);
+    const reference = await mount(host(backend), other);
+    reference.view.resize(COLS, ROWS + 2);
+    feed(reference, taller);
+    await reference.settle();
+    await shoot(canvasOf(reference));
+    const expected = await shoot(canvasOf(reference));
+    expect(compareCells(expected, painted!, COLS, ROWS + 2).offenders).toEqual([]);
+    expect(compareCells(expected, await shoot(screen), COLS, ROWS + 2).offenders).toEqual([]);
+  });

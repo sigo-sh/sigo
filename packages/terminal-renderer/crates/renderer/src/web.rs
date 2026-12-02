@@ -720,7 +720,7 @@ impl WebRenderer {
 
     /// 画一帧：重建脏行，只上传变了的实例与新字形，画到画布的当前纹理并提交（Worker 任务结束时上屏）。
     /// 画布尺寸由主线程定，格子超出画布的部分被裁掉。
-    pub fn render(&mut self) -> Result<(), JsError> {
+    pub fn render(&mut self) -> Result<bool, JsError> {
         let update = self.scene.update(
             &mut self.grid,
             &mut Inputs {
@@ -748,16 +748,16 @@ impl WebRenderer {
                     | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
                     wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                         surface.configure(shared.device(), config);
-                        return Ok(());
+                        return Ok(false);
                     }
-                    _ => return Ok(()),
+                    _ => return Ok(false),
                 };
                 self.gpu
                     .draw(&frame.texture, self.theme.background, &self.metrics);
                 shared.queue().present(frame);
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     /// 取走这个窗格所在设备报上来的错误（WebGL2 窗格各自一个设备）；没有就是 undefined。

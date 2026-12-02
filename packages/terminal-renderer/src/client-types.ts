@@ -49,6 +49,10 @@ export interface TerminalRenderer {
   /** 在容器里建画布（转成 OffscreenCanvas 交给 Worker）；画布在第一次 configure 时按尺寸建出。只能调一次。 */
   attach(container: HTMLElement): void;
   configure(look: TerminalRendererLook): void;
+  /** 保留原画面，用完整快照准备新网格；新像素就绪时在同一任务内提交命中几何。 */
+  prepareGrid(cols: number, rows: number, snapshot: ArrayBuffer, commit: () => void): boolean;
+  /** 取消待呈现的快照，仍显示上一次已提交的像素。 */
+  cancelGrid(): void;
   /** 交互图层（SIGO-185）：与差分帧按发送顺序应用（结构化克隆，调用方可以继续持有）。 */
   overlay(state: RendererOverlay): void;
   /** 隐藏且不保留画布：释放画布像素；下一次 configure 再建回来（网格留在 Worker 里，整屏重画）。 */

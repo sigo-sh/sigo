@@ -146,14 +146,20 @@ export function observeHostLink(
       unsent: (seq, requestId) => viewer.host?.onUnsent(seq, requestId),
       unknown: (seq, requestId) => viewer.host?.onUnknown(seq, requestId),
       screenTake: (requestId, result) => viewer.host?.onScreenTake(requestId, result),
+      prepareGrid(cols, rows, snapshot, commit) {
+        if (signal.aborted || !viewer.terminal || (!viewer.visible && !viewer.preparing))
+          return false;
+        return renderer.prepareGrid(cols, rows, snapshot, commit);
+      },
+      cancelGrid: () => renderer.cancelGrid(),
       sizePending() {
         sizePending = true;
         if (scenePane) scenePane.live = false;
       },
-      frame(frame, _bytes, buffer, searchChanged) {
+      frame(frame, _bytes, buffer, searchChanged, prepared) {
         if (signal.aborted) return;
         // 同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
-        renderer.pushFrame(buffer);
+        if (!prepared) renderer.pushFrame(buffer);
         if (frame.kind === "snapshot") ports.images?.snapshot();
         const grid = mirror.getDimensions();
         const terminal = viewer.terminal;

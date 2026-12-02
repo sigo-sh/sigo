@@ -140,7 +140,9 @@ export interface HostTerminalObservation {
 
 export interface HostTerminalHandlers {
   /** 屏幕帧（尺寸、快照、增量）已应用到镜像。 */
-  frame: TerminalSubscriptionHandlers["frame"];
+  frame(...args: [...Parameters<TerminalSubscriptionHandlers["frame"]>, prepared?: boolean]): void;
+  prepareGrid?(cols: number, rows: number, snapshot: ArrayBuffer, commit: () => void): boolean;
+  cancelGrid?(): void;
   sizePending?(): void;
   accountBytes?(bytes: number): void;
   /** 历史帧（追加、补页、重来）已应用到镜像：回看中的画面可能要重画。 */
@@ -260,7 +262,24 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
         requestHistory: (first, count) => subscription?.requestHistory(first, count),
       });
       let waitingForSnapshot = false;
+      let batch: (() => void)[] | undefined;
+      let ready: (() => void) | undefined;
+      function finishBatch() {
+        batch = undefined;
+        ready?.();
+        ready = undefined;
+      }
+      function cancelGrid() {
+        handlers.cancelGrid?.();
+        finishBatch();
+      }
+      function inOrder(apply: () => void) {
+        if (batch) batch.push(apply);
+        else apply();
+      }
       const modesPending = (resumeId?: number | null) => {
+        cancelGrid();
+        waitingForSnapshot = true;
         mirror.invalidateScreenModes(resumeId);
         handlers.modesPending?.();
       };
@@ -275,21 +294,45 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
             handlers.accountBytes?.(bytes);
             // SIZE 后的快照自带完整行列。等待期间镜像和 Worker 都继续使用已显示的屏幕。
             if (frame.kind === "size") {
+              cancelGrid();
               waitingForSnapshot = true;
               handlers.sizePending?.();
               return;
             }
             if (waitingForSnapshot && frame.kind !== "snapshot") return;
+            const shown = mirror.getDimensions();
+            const resized =
+              frame.kind === "snapshot" &&
+              (waitingForSnapshot || shown.cols !== frame.cols || shown.rows !== frame.rows);
             waitingForSnapshot = false;
-            mirror.apply(frame);
-            handlers.frame(frame, bytes, buffer, searchChanged);
+            const apply = (prepared = false) => {
+              mirror.apply(frame);
+              handlers.frame(frame, bytes, buffer, searchChanged, prepared);
+            };
+            if (resized && handlers.prepareGrid) {
+              const following: (() => void)[] = [];
+              batch = following;
+              if (
+                handlers.prepareGrid(frame.cols, frame.rows, buffer, () => {
+                  if (batch !== following || ended) return;
+                  apply(true);
+                  for (const update of following) update();
+                  finishBatch();
+                })
+              )
+                return;
+              finishBatch();
+            }
+            inOrder(apply);
           },
           history(frame, bytes) {
             traffic.historyFrames++;
             traffic.historyBytes += bytes;
             handlers.accountBytes?.(bytes);
-            mirror.apply(frame);
-            handlers.history(frame.page);
+            inOrder(() => {
+              mirror.apply(frame);
+              handlers.history(frame.page);
+            });
           },
           // 附加内容（SIGO-193）：屏幕帧随之带 OSC 8 链接区段；图片进镜像，剪贴板交给调用方。
           extra(frame, bytes) {
@@ -298,10 +341,13 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
               if (frame.target === "standard") handlers.clipboard?.(frame.text);
               return;
             }
-            mirror.apply(frame);
-            handlers.images?.();
+            inOrder(() => {
+              mirror.apply(frame);
+              handlers.images?.();
+            });
           },
           end(reason) {
+            cancelGrid();
             closed();
             handlers.end(reason);
           },
@@ -313,7 +359,12 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
           ...(handlers.searchReady && { searchReady: handlers.searchReady }),
         },
         {
-          schedule: (tick) => requestAnimationFrame(tick),
+          // Host 每次 ready 最多下发一批。在准备放大画布期间，仅保留当前批次后续历史和附件。
+          schedule: (tick) =>
+            requestAnimationFrame(() => {
+              if (batch) ready = tick;
+              else tick();
+            }),
           portReplaced: () => {
             handlers.portReplaced?.();
             modesPending();
@@ -325,10 +376,20 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
       const attached = subscription;
       return {
         mirror,
-        subscription: Object.assign(() => {
-          closed();
-          attached();
-        }, attached),
+        subscription: Object.assign(
+          () => {
+            closed();
+            cancelGrid();
+            attached();
+          },
+          attached,
+          {
+            pause() {
+              attached.pause();
+              cancelGrid();
+            },
+          },
+        ),
       };
     },
   };

@@ -56,6 +56,7 @@ function toPaneEvent(message: RendererEvent): TerminalRendererEvent | undefined 
       const { pane: _pane, ...rest } = message;
       return rest;
     }
+    case "captured":
     case "backend":
     case "text":
       return undefined;
@@ -69,6 +70,10 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
   let canvas: HTMLCanvasElement | undefined;
   /** 画布当前的像素尺寸（WebGL2 下由 Worker 改宽高，主线程的画布元素读不到）。 */
   let pixels: { width: number; height: number } | undefined;
+  let cover: HTMLCanvasElement | undefined;
+  let generation = 0;
+  let committing: (() => void) | undefined;
+  let removeCoverAt = 0;
   let opened = false;
   let appliedLook: TerminalRendererLook | undefined;
   let lastLook: TerminalRendererLook | undefined;
@@ -124,6 +129,34 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
 
   wiring.register({
     onEvent(message) {
+      if (message.kind === "captured") {
+        const { bitmap } = message;
+        try {
+          if (generation !== message.generation || !committing || !cover || !canvas || !pixels)
+            return;
+          cover.width = bitmap.width;
+          cover.height = bitmap.height;
+          cover.style.width = canvas.style.width;
+          cover.style.height = canvas.style.height;
+          cover.getContext("2d")?.drawImage(bitmap, 0, 0);
+          const commit = committing;
+          committing = undefined;
+          canvas.style.visibility = "";
+          commit();
+          // 这张已提交的位图跨过合成器接入新画布的第一帧，随后恢复直接显示 Worker 画布。
+          const current = generation;
+          removeCoverAt = requestAnimationFrame(() => {
+            removeCoverAt = requestAnimationFrame(() => {
+              if (current !== generation) return;
+              cover?.remove();
+              cover = undefined;
+            });
+          });
+        } finally {
+          bitmap.close();
+        }
+        return;
+      }
       if (message.kind === "text") {
         reads.get(message.id)?.(message.text);
         reads.delete(message.id);
@@ -157,20 +190,25 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
     next.width = width;
     next.height = height;
     next.style.display = "block";
-    container?.replaceChildren(next);
+    if (cover) {
+      canvas?.remove();
+      container?.prepend(next);
+      next.style.visibility = "hidden";
+    } else container?.replaceChildren(next);
     canvas = next;
     pixels = { width, height };
     return next.transferControlToOffscreen();
   };
 
   /** 按外观定画布：CSS 尺寸每次都跟上；像素尺寸变了 WebGPU 换一块新画布，WebGL2 让 Worker 改尺寸。 */
-  const placeCanvas = (look: TerminalRendererLook) => {
+  const placeCanvas = (look: TerminalRendererLook, reserved: boolean) => {
     if (!container || !backendKnown || disposed) return;
     const width = Math.max(1, Math.round(look.cols * look.cellWidth * look.dpr));
     const height = Math.max(1, Math.round(look.rows * look.cellHeight * look.dpr));
     const changing = !pixels || pixels.width !== width || pixels.height !== height;
     if (
       changing &&
+      !reserved &&
       options.allowCanvas &&
       !options.allowCanvas(width, height, () => {
         if (!disposed && lastLook) configure(lastLook);
@@ -213,9 +251,9 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
     if (lastLook) configure(lastLook);
   });
 
-  const configure = (look: TerminalRendererLook) => {
+  const configure = (look: TerminalRendererLook, reserved = false) => {
     lastLook = look;
-    if (!container || !backend || disposed || placeCanvas(look) === false) return;
+    if (!container || !backend || disposed || placeCanvas(look, reserved) === false) return;
     if (look.fontFamily !== fontFamily) {
       fontFamily = look.fontFamily;
       fonts = pageFontFaces(look.fontFamily);
@@ -238,7 +276,49 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       });
       if (lastLook) configure(lastLook);
     },
-    configure,
+    configure(look) {
+      if (!committing) configure(look);
+    },
+    prepareGrid(cols, rows, snapshot, commit) {
+      if (!canvas || !pixels || !container || !appliedLook || disposed) return false;
+      const look = { ...appliedLook, cols, rows };
+      const current = ++generation;
+      committing = commit;
+      cancelAnimationFrame(removeCoverAt);
+      const prepare = () => {
+        if (disposed || current !== generation || !canvas || !pixels || !container) return;
+        const width = Math.max(1, Math.round(cols * look.cellWidth * look.dpr));
+        const height = Math.max(1, Math.round(rows * look.cellHeight * look.dpr));
+        if (options.allowCanvas && !options.allowCanvas(width, height, prepare)) return;
+        if (!cover) {
+          cover = document.createElement("canvas");
+          cover.width = pixels.width;
+          cover.height = pixels.height;
+          cover.style.cssText = canvas.style.cssText;
+          Object.assign(cover.style, {
+            position: "absolute",
+            top: "0",
+            left: "0",
+            pointerEvents: "none",
+          });
+          cover.getContext("2d")?.drawImage(canvas, 0, 0, cover.width, cover.height);
+          container.style.position = "relative";
+          container.append(cover);
+        }
+        canvas.style.visibility = "hidden";
+        configure(look, true);
+        send({ kind: "frame", pane, frame: snapshot }, [snapshot]);
+        send({ kind: "capture", pane, generation: current });
+      };
+      prepare();
+      return true;
+    },
+    cancelGrid() {
+      if (committing) {
+        generation++;
+        committing = undefined;
+      }
+    },
     get appearance() {
       return appliedLook;
     },
@@ -282,6 +362,11 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
     },
     release() {
       if (!canvas || disposed) return;
+      generation++;
+      committing = undefined;
+      cancelAnimationFrame(removeCoverAt);
+      cover?.remove();
+      cover = undefined;
       send({ kind: "release", pane });
       canvas.remove();
       canvas = undefined;
@@ -292,6 +377,9 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       if (disposed) return;
       if (opened) post({ kind: "close", pane });
       disposed = true;
+      cancelAnimationFrame(removeCoverAt);
+      cover?.remove();
+      committing = undefined;
       appliedLook = undefined;
       wiring.unregister();
       stopWatchingDpr?.();

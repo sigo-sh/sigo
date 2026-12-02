@@ -125,6 +125,7 @@ function handle(request: RendererRequest) {
       const pane: Pane = {
         id: request.pane,
         report: request.report,
+        canvas: request.canvas,
         renderer: undefined,
         pendingCanvas: undefined,
         pendingSize: undefined,
@@ -154,7 +155,12 @@ function handle(request: RendererRequest) {
   }
   pane.received += 1;
   switch (request.kind) {
+    case "capture":
+      pane.capture = request.generation;
+      markDirty(pane);
+      return;
     case "canvas":
+      pane.canvas = request.canvas;
       pane.released = false;
       if (!pane.renderer) pane.pendingCanvas = request.canvas;
       else {
@@ -179,6 +185,7 @@ function handle(request: RendererRequest) {
       markDirty(pane);
       return;
     case "release":
+      pane.capture = undefined;
       release(pane);
       return;
     case "look":

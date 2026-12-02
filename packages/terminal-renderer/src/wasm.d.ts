@@ -75,7 +75,7 @@ export class WebRenderer {
   /** 视口上画的文字（回看时顶部是历史行；每行去尾空白、去末尾空行）。 */
   text(): string;
   rows(): number;
-  render(): void;
+  render(): boolean;
   /** 取走这个窗格所在设备报上来的错误（WebGL2 窗格各自一个设备）。 */
   takeError(): string | undefined;
   gpuIdle(): Promise<unknown>;

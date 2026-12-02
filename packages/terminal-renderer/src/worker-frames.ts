@@ -96,7 +96,23 @@ function drawPane(pane: Pane): Drawn | undefined {
   try {
     applyPending(pane, target);
     const begin = performance.now();
-    target.render();
+    if (!target.render()) {
+      nextFrame(() => {
+        if (panes.get(pane.id) === pane && !pane.released) markDirty(pane);
+      });
+      return undefined;
+    }
+    const generation = pane.capture;
+    if (generation !== undefined) {
+      pane.capture = undefined;
+      // 在本次 draw 的任务内取得像素。即使后面已有同尺寸的新一代，回执仍只属于此帧。
+      void createImageBitmap(pane.canvas)
+        .then((bitmap) => {
+          if (panes.get(pane.id) !== pane || pane.released) bitmap.close();
+          else post({ kind: "captured", pane: pane.id, generation, bitmap }, [bitmap]);
+        })
+        .catch((error: unknown) => fail(pane, error));
+    }
     const drawn = {
       pane,
       target,

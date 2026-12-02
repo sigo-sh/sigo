@@ -244,6 +244,7 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
     Strict<{ kind: Kind<"canvas">; pane: z.ZodNumber; canvas: z.ZodCustom<OffscreenCanvas> }>,
     Strict<{ kind: Kind<"resize">; pane: z.ZodNumber; width: z.ZodNumber; height: z.ZodNumber }>,
     Strict<{ kind: Kind<"release">; pane: z.ZodNumber }>,
+    Strict<{ kind: Kind<"capture">; pane: z.ZodNumber; generation: z.ZodNumber }>,
     Strict<{ kind: Kind<"look">; pane: z.ZodNumber; look: typeof lookSchema }>,
     Strict<{ kind: Kind<"frame">; pane: z.ZodNumber; frame: z.ZodCustom<ArrayBuffer> }>,
     Strict<{ kind: Kind<"overlay">; pane: z.ZodNumber; overlay: typeof overlaySchema }>,
@@ -274,6 +275,7 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
   }),
   // 隐藏且不保留画布：释放画布像素，之后的 canvas / resize 再画回来（网格状态留着，整屏重画）。
   z.strictObject({ kind: z.literal("release"), pane: paneId }),
+  z.strictObject({ kind: z.literal("capture"), pane: paneId, generation: paneId }),
   z.strictObject({ kind: z.literal("look"), pane: paneId, look: lookSchema }),
   z.strictObject({ kind: z.literal("frame"), pane: paneId, frame: arrayBuffer }),
   // 交互图层（SIGO-185）：与差分帧按发送顺序应用。
@@ -296,6 +298,12 @@ export const rendererEventSchema: z.ZodDiscriminatedUnion<
   [
     Strict<{ kind: Kind<"backend">; backend: z.ZodEnum<{ webgpu: "webgpu"; webgl2: "webgl2" }> }>,
     Strict<{ kind: Kind<"ready">; pane: z.ZodNumber }>,
+    Strict<{
+      kind: Kind<"captured">;
+      pane: z.ZodNumber;
+      generation: z.ZodNumber;
+      bitmap: z.ZodCustom<ImageBitmap>;
+    }>,
     Strict<{ kind: Kind<"unavailable">; pane: z.ZodOptional<z.ZodNumber>; reason: z.ZodString }>,
     Strict<{ kind: Kind<"error">; pane: z.ZodOptional<z.ZodNumber>; message: z.ZodString }>,
     Strict<{ kind: Kind<"text">; pane: z.ZodNumber; id: z.ZodNumber; text: z.ZodString }>,
@@ -312,6 +320,14 @@ export const rendererEventSchema: z.ZodDiscriminatedUnion<
 > = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("backend"), backend: z.enum(RENDERER_BACKENDS) }),
   z.strictObject({ kind: z.literal("ready"), pane: paneId }),
+  z.strictObject({
+    kind: z.literal("captured"),
+    pane: paneId,
+    generation: paneId,
+    bitmap: z.custom<ImageBitmap>(
+      (value) => typeof ImageBitmap !== "undefined" && value instanceof ImageBitmap,
+    ),
+  }),
   z.strictObject({ kind: z.literal("unavailable"), pane: paneId.optional(), reason: z.string() }),
   z.strictObject({ kind: z.literal("error"), pane: paneId.optional(), message: z.string() }),
   z.strictObject({

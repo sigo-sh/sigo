@@ -6,7 +6,7 @@ import type { RendererEvent, RendererLook, RendererOverlay } from "./contract.ts
 /** Worker 全局里用到的部分（包按 DOM lib 编译，不引入 WebWorker lib 以免两套全局类型冲突）。 */
 interface WorkerScope {
   addEventListener(type: "message", listener: (event: MessageEvent<unknown>) => void): void;
-  postMessage(message: RendererEvent): void;
+  postMessage(message: RendererEvent, transfer?: Transferable[]): void;
   requestAnimationFrame?: (callback: () => void) => number;
   fonts?: FontFaceSet;
 }
@@ -17,6 +17,8 @@ export const scope = globalThis as unknown as WorkerScope;
 export interface Pane {
   readonly id: number;
   readonly report: boolean;
+  canvas: OffscreenCanvas;
+  capture?: number | undefined;
   renderer: WebRenderer | undefined;
   /** 渲染器还没建好时换来的画布或尺寸：建好后再用上。 */
   pendingCanvas: OffscreenCanvas | undefined;
@@ -40,9 +42,9 @@ export interface Pane {
 
 export const panes: Map<number, Pane> = new Map();
 
-export function post(event: RendererEvent): void {
+export function post(event: RendererEvent, transfer?: Transferable[]): void {
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker 全局的 postMessage 没有 targetOrigin（发回创建它的页面）
-  scope.postMessage(event);
+  scope.postMessage(event, transfer);
 }
 
 export function messageOf(error: unknown): string {
