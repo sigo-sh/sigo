@@ -759,7 +759,9 @@ for (const action of ["丢回执", "后续输入", "切换窗格"] as const) {
             const output = page.getByRole("region", { name: "终端画面" }).first();
             await output.press("Enter");
             await input.press("x");
-            await expect.poll(() => core.probeExtra(0)).toMatchObject({ keys: "78" });
+            const { probeExtra } = core;
+            if (!probeExtra) throw new Error("缺少切换目标的真实 PTY 探针");
+            await expect.poll(() => probeExtra(0)).toMatchObject({ keys: "78" });
             release.resolve();
             await expect(unknown).toHaveCount(0);
             expect(await probe()).toMatchObject({ pid: before.pid, keys: after.keys });
