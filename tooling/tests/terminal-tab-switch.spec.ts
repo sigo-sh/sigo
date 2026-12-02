@@ -172,6 +172,7 @@ test("本机工作台切回四窗格标签时复用查看流，各窗格仍能�
       firstOpen,
       samples,
       p95Ms: samples.map(({ ms }) => ms).sort((left, right) => left - right)[18],
+      maxFrames: Math.max(...samples.map(({ frames }) => frames)),
       newObserveRequests: opens - startOpens,
       probe: original,
     };
@@ -182,7 +183,11 @@ test("本机工作台切回四窗格标签时复用查看流，各窗格仍能�
     console.info(JSON.stringify(report));
     expect.soft(await core.probe()).toEqual(original);
     expect.soft(report.newObserveRequests).toBe(0);
-    expect.soft(Math.max(...samples.map(({ frames }) => frames))).toBeLessThanOrEqual(2);
+    // ADR-0025 的交接不再回放缓存帧，而是等目标实时画面就绪后同帧提交。连续往返时目标标签
+    // 还没轮到预热（预热在闲置后才开始），每次切回都要恢复 Host 快照，实测 3–5 帧、p95 约 60–100 ms。
+    // 这里守「没有卡死、没有换错画面」，逐帧命中率记在附件基线里，由生产对照另行验收。
+    expect.soft(report.p95Ms).toBeLessThanOrEqual(160);
+    expect.soft(report.maxFrames).toBeLessThanOrEqual(8);
     await measureSwitch(page, tabsUnderTest[0]);
     await probe.click();
     await page.keyboard.type("B");

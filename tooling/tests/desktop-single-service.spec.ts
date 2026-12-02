@@ -11,6 +11,7 @@ import {
 import { inboxEntryIdentity, inboxEntrySchema } from "../../contexts/terminals/src/contract.ts";
 import { cleanUp, startCore, type FixtureAgent } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
+import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 
 // SIGO-162：一台电脑一个环境服务（ADR-0014）。桌面窗口经 `sigo-local://` 协议、主进程 loopback 转发连到
 // utility process 里的 Companion，本机浏览器经 Companion 的 loopback 页面连到同一个 Companion：
@@ -113,11 +114,33 @@ test("桌面与本机浏览器同时打开：同一个 Companion 裁决接管，
     const credential = readLocalCredential(join(root, "state"));
     if (!credential) throw new Error("桌面托管的 Companion 没有写本机凭据。");
     const page = await context.newPage();
-    await page.goto(localWorkbenchUrl(credential, issueLocalOwnerToken(credential)).href);
+    const localUrl = localWorkbenchUrl(credential, issueLocalOwnerToken(credential));
+    // Web 端先按 SIGO-228 预置退出键校准，否则终端输入不接收按键。
+    await seedTerminalKeyboardCalibration(page, new URL(localUrl.href).origin);
+    await page.goto(localUrl.href);
     await expect(page.getByRole("contentinfo", { name: "状态栏" })).toContainText("1 台电脑在线", {
       timeout: 20_000,
     });
 
+    // Inbox 标记只有一个写入者：浏览器标记已读，桌面经协议读到的同一条也已读。
+    await expect.poll(() => probeRead(desktop), { timeout: 15_000 }).toBe(false);
+    const marked = await page.evaluate(
+      async (entry) => {
+        const response = await fetch("/api/inbox/mark", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mark: { action: "read", entry } }),
+        });
+        return response.status;
+      },
+      await desktopInboxIdentity(desktop),
+    );
+    expect(marked).toBe(200);
+    await expect.poll(() => probeRead(desktop), { timeout: 15_000 }).toBe(true);
+    expect(await probeRead(page)).toBe(true);
+
+    // 先在两端各输入一次：接管在同一个 Companion 里裁决。
+    // 注意输入会把条目从 done 变成 idle，而 idle 在 Inbox 里本来就按已读展示，所以标记验收放在输入之前。
     // 桌面先输入：接管落在探针上。
     await typeInto(desktop, path, "D");
     await expect
@@ -138,23 +161,6 @@ test("桌面与本机浏览器同时打开：同一个 Companion 裁决接管，
       .poll(async () => (await core.probe()).keys, { timeout: 15_000 })
       .toContain(hex("C"));
     await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText("另一个窗格刚输入过");
-
-    // Inbox 标记只有一个写入者：浏览器标记已读，桌面经协议读到的同一条也已读。
-    await expect.poll(() => probeRead(desktop), { timeout: 15_000 }).toBe(false);
-    const marked = await page.evaluate(
-      async (entry) => {
-        const response = await fetch("/api/inbox/mark", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mark: { action: "read", entry } }),
-        });
-        return response.status;
-      },
-      await desktopInboxIdentity(desktop),
-    );
-    expect(marked).toBe(200);
-    await expect.poll(() => probeRead(desktop), { timeout: 15_000 }).toBe(true);
-    expect(await probeRead(page)).toBe(true);
   } finally {
     await cleanUp(
       () => context.close(),

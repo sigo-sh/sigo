@@ -2,7 +2,7 @@ import type { TerminalReference } from "@sigo/terminals/contract";
 import { createContext, use } from "react";
 
 import { terminalLink } from "../terminals/terminal-links.ts";
-import { spaceLink } from "./workbench-links.ts";
+import { spaceLink, workbenchLink } from "./workbench-links.ts";
 import { workspacePosition } from "./workspace-position.ts";
 
 export interface WindowWorkspaceTarget {
@@ -13,21 +13,29 @@ export interface WindowWorkspaceTarget {
   tabId?: string;
   paneId?: string;
 }
+/** 还没有 Space 的工作台：交接不挂窗格，只把地址和空状态提交出去。 */
+export interface WindowEmptyTarget {
+  kind: "empty";
+  environmentId: string;
+  coreId: string;
+}
+
 export type WindowSceneTarget =
   | WindowWorkspaceTarget
+  | WindowEmptyTarget
   | { kind: "terminal"; reference: TerminalReference };
 
 export function sceneLocation(target: WindowSceneTarget) {
-  return target.kind === "workspace" ? target : target.reference;
+  return target.kind === "terminal" ? target.reference : target;
 }
 
 export function sceneLink(target: WindowSceneTarget) {
-  return target.kind === "workspace"
-    ? {
-        ...spaceLink(target.environmentId, target.coreId, target.spaceId),
-        ...(target.tabId && { state: { tabId: target.tabId } }),
-      }
-    : terminalLink(target.reference);
+  if (target.kind === "terminal") return terminalLink(target.reference);
+  if (target.kind === "empty") return workbenchLink(target.environmentId);
+  return {
+    ...spaceLink(target.environmentId, target.coreId, target.spaceId),
+    ...(target.tabId && { state: { tabId: target.tabId } }),
+  };
 }
 
 export function sameTarget(a: WindowSceneTarget, b: WindowSceneTarget) {
@@ -38,6 +46,8 @@ export function sameTarget(a: WindowSceneTarget, b: WindowSceneTarget) {
       a.reference.address === b.reference.address
     );
   }
+  if (a.kind === "empty")
+    return b.kind === "empty" && a.environmentId === b.environmentId && a.coreId === b.coreId;
   return (
     a.kind === "workspace" &&
     b.kind === "workspace" &&

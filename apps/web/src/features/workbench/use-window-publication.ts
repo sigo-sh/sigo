@@ -96,6 +96,19 @@ export function useWindowPublication(
         first = false;
         if (signal.aborted) return;
         if (!scene.revalidate(ticket)) return;
+        // 没有 Space 的工作台没有要等的终端画面：直接提交空状态并收口。
+        if (target.kind === "empty") {
+          let accepted = false;
+          flushSync(() => {
+            accepted = scene.publish(ticket, publication);
+          });
+          if (!accepted || signal.aborted) return;
+          const displayed = scene.snapshot().displayed;
+          if (displayed) await ticket.intent.navigate(displayed);
+          if (signal.aborted) return;
+          scene.finish();
+          return;
+        }
         const pane = target.kind === "workspace" ? target : undefined;
         const panel = pane
           ? slot.querySelector<HTMLElement>(

@@ -73,7 +73,8 @@ async function resolveAddress(
   const layout = await cache.ensureQueryData(layoutQuery(workbench.client, core.coreId));
   signal.throwIfAborted();
   const space = defaultSpaceSelection(computerSpaces([core], [layout]), core.coreId);
-  if (!space) throw new Error("目标电脑还没有 Space。");
+  // 没有 Space 的工作台也要能从终端页返回：交接空目标，由外壳渲染空状态。
+  if (!space) return { kind: "empty", environmentId, coreId: core.coreId } as const;
   return {
     kind: "workspace",
     environmentId,

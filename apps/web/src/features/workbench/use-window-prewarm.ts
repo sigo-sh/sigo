@@ -64,6 +64,7 @@ export function useWindowPrewarm(activeCore: string | undefined) {
       let selected: typeof candidate;
       const position = workspacePosition();
       for (const entry of entries) {
+        if (entry.kind === "empty") continue;
         const { environmentId, coreId } = sceneLocation(entry);
         const client = computerClient(workbench, environmentId);
         const query = layoutQuery(client, coreId);

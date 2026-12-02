@@ -8,6 +8,7 @@ import { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { routeGitHub, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { captureScreen, readProbe, startCore } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
+import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 
 // 持久化的 core 选择：桌面本机扫描到两个隔离 core，在「更改」里选一个后，工作台只列这个 core 的终端，
 // 托管的 Companion 经中继给 Web 看到的也是它（接管后探针读到同一个进程收到按键）。重启 App 选择仍在；
@@ -93,6 +94,8 @@ test("桌面换选 core 后工作台与托管 Companion 一起切换，重启后
   await routeGitHub(page, github);
   // 读画面的钩子要在页面载入前装上（侧栏打开终端是页内导航）。
   const screen = await captureScreen(page);
+  // Web 端先按 SIGO-228 预置退出键校准，否则终端输入不接收按键。
+  await seedTerminalKeyboardCalibration(page, site.webOrigin);
   await page.goto(site.entry);
   await page.getByRole("button", { name: "使用 GitHub 继续" }).click();
   const row = page.getByRole("listitem", { name: hostname() });

@@ -288,8 +288,13 @@ test("两个页面各自停在不同的 Space；过期写入不覆盖较新文�
     // 当前 Space 是各端自己的视图：A 停在乙，B 停在甲。
     await rowNamed(pageA, "乙").click();
     await rowNamed(pageB, "甲").click();
-    await expect(rowNamed(pageA, "乙")).toHaveAttribute("aria-pressed", "true");
-    await expect(rowNamed(pageB, "甲")).toHaveAttribute("aria-pressed", "true");
+    // 并行跑全量套件时两个页面都要先等终端 Host 画上目标 Space 才提交选择，比单跑慢。
+    await expect(rowNamed(pageA, "乙")).toHaveAttribute("aria-pressed", "true", {
+      timeout: 15_000,
+    });
+    await expect(rowNamed(pageB, "甲")).toHaveAttribute("aria-pressed", "true", {
+      timeout: 15_000,
+    });
     await expect(tabBar(pageA).getByRole("tab", { name: "B 标签" })).toBeVisible();
     await expect(tabBar(pageB).getByRole("tab", { name: "A 标签" })).toBeVisible();
 

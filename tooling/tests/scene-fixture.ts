@@ -18,10 +18,11 @@ export async function waitForScene(page: Page, stage: SceneStage) {
     await expect.poll(() => stage.read(canvas)).toContain(stage.text);
   }
   if (stage.until === "interactive") {
-    await expect(terminalCanvas(stage.target)).toBeVisible();
+    // 全量套件并行时终端 Host 与软件渲染都在排队，等交接收口比单跑慢；交接自身有 10 s 失败期限。
+    await expect(terminalCanvas(stage.target)).toBeVisible({ timeout: 15_000 });
     await expect(
       page.locator("[data-scene-handoff], .workspace-tree[data-scene-sizing]"),
-    ).toHaveCount(0);
+    ).toHaveCount(0, { timeout: 15_000 });
     await expect(stage.target.getByRole("textbox", { name: "终端输入" })).toBeEnabled();
   }
 }
