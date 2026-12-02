@@ -536,16 +536,16 @@
   display: none;
 }
 :root[data-titlebar="inset"] {
-  & .workbench-titlebar,
-  & .workbench-tabs,
-  & body > #root > header,
-  & .window-drag {
-    -webkit-app-region: drag;
-  }
+  /* Electron 仍会登记被裁剪的后台标签栏，其拖拽区会覆盖前台按钮。 */
   &
-    :is(.workbench-tabs, .workbench-titlebar, body > #root > header)
-    :is(a, button, input, select, textarea, [role="button"]) {
-    -webkit-app-region: no-drag;
+    :is(.workbench-titlebar, .workbench-tabs, body > #root > header, .window-drag):not(
+      [data-scene-role="target"] *
+    ) {
+    -webkit-app-region: drag;
+
+    & :is(a, button, input, select, textarea, [role="button"]) {
+      -webkit-app-region: no-drag;
+    }
   }
   /* 侧栏收起后标签栏顶到窗口左边：给红绿灯留位，展开按钮排在它后面。 */
   & .workbench-shell[data-sidebar="collapsed"] .workbench-tabs {

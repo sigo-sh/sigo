@@ -12,7 +12,10 @@ import { startLinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment } from "./local-environment.ts";
 
 // 用实际 PTY 区分源窗格、相邻窗格和另一标签。缓存交接由原有四窗格用例单独验证。
-async function navigationCore(root: string, { deferRight = false, emptySource = false } = {}) {
+async function navigationCore(
+  root: string,
+  { deferRight = false, emptySource = false, tabNames = ["起点", "末尾"] } = {},
+) {
   const core = await startCore(join(root, "core"), "nav-left", undefined, {
     extraTerminals: ["nav-right", "nav-last"],
   });
@@ -37,7 +40,7 @@ async function navigationCore(root: string, { deferRight = false, emptySource = 
               tabs: [
                 {
                   id: "nav-first",
-                  name: "起点",
+                  name: tabNames[0],
                   root: {
                     id: "nav-row",
                     type: "row",
@@ -47,7 +50,7 @@ async function navigationCore(root: string, { deferRight = false, emptySource = 
                     ],
                   },
                 },
-                { id: "nav-last", name: "末尾", root: pane("nav-destination", last) },
+                { id: "nav-last", name: tabNames[1], root: pane("nav-destination", last) },
               ],
             },
           ],
@@ -143,6 +146,52 @@ test("Web 保留浏览器切标签键，命令面板选中实际末尾标签", a
     expect(actual.left).toMatchObject({ pid: original.left.pid, keys: "41" });
     expect(actual.last).toMatchObject({ pid: original.last.pid, keys: "42" });
     await testInfo.attach("隔离 PTY", { body: JSON.stringify({ original, actual }) });
+  } finally {
+    await cleanUp(
+      () => local?.dispose(),
+      () => fixture?.core.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+test("标签列表占满工具前的宽度，放不下时可横向滚到新建按钮", async ({ page }) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要隔离的真实 hc");
+  const root = mkdtempSync("/tmp/sigo-tab-width-");
+  let fixture: Awaited<ReturnType<typeof navigationCore>> | undefined;
+  let local: Awaited<ReturnType<typeof startLocalEnvironment>> | undefined;
+  try {
+    fixture = await navigationCore(root, {
+      tabNames: [
+        "第一个标签的完整名称用于验证标签栏宽度",
+        "最后一个标签的完整名称用于验证横向滚动",
+      ],
+    });
+    local = await startLocalEnvironment({ root, coreSocket: fixture.core.socketPath });
+    await local.signIn(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(local.href);
+
+    const tabs = page.getByRole("tablist", { name: "标签", exact: true });
+    const split = page.getByRole("button", { name: "向右拆分" });
+    const add = tabs.getByRole("button", { name: "新建终端" });
+    await expect(add).toBeInViewport({ ratio: 1 });
+    const tabsBox = await tabs.boundingBox();
+    const splitBox = await split.boundingBox();
+    if (!tabsBox || !splitBox) throw new Error("缺少标签栏或拆分按钮");
+    expect(splitBox.x - (tabsBox.x + tabsBox.width)).toBeLessThan(16);
+    expect(await tabs.evaluate((element) => element.scrollWidth)).toBe(
+      await tabs.evaluate((element) => element.clientWidth),
+    );
+
+    await page.setViewportSize({ width: 420, height: 900 });
+    expect(
+      await tabs.evaluate((element) => element.scrollWidth - element.clientWidth),
+    ).toBeGreaterThan(0);
+    await add.scrollIntoViewIfNeeded();
+    expect(await tabs.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+    await expect(add).toBeInViewport({ ratio: 1 });
+    await expect(split).toBeInViewport({ ratio: 1 });
   } finally {
     await cleanUp(
       () => local?.dispose(),

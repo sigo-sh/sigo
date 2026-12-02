@@ -156,7 +156,6 @@ function WorkspaceFrame({
       <section className="workbench-tabs" aria-label="标签栏">
         {leading}
         {tabs}
-        <div className="workbench-tabs-fill" />
         {tools}
       </section>
       <div className="workbench-panes" ref={panes} data-web={!host || undefined}>
