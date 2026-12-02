@@ -403,6 +403,19 @@ describe.runIf(required)("原生差分器 → 镜像", () => {
     expect(scrollbackText(screen.mirror, 0)).toBe("line-0");
   });
 
+  it("列数重排后原物理序号可以指向另一段文字", () => {
+    const screen = differ(12, 2);
+    screen.write("abcdefghijklmnopqrstuvwx\r\nANCHOR\r\nend\r\n");
+    screen.flush();
+    const sequence = screen.mirror.sequenceOfRow(2);
+    expect(scrollbackText(screen.mirror, 2)).toBe("ANCHOR");
+    screen.resize(6, 2);
+    screen.flush();
+    expect(screen.history.at(-1)?.reset).toBe(true);
+    expect(scrollbackText(screen.mirror, screen.mirror.rowOfSequence(sequence))).not.toBe("ANCHOR");
+    expect(scrollbackText(screen.mirror, 4)).toBe("ANCHOR");
+  });
+
   it("备用屏没有历史：镜像在备用屏时历史长度为 0，回到主屏后历史仍在", () => {
     const screen = differ(10, 3);
     screen.write(numbered(0, 6));
