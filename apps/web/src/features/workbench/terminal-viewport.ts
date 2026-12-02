@@ -11,6 +11,7 @@ type HistoryRows = Pick<ScreenMirror, "sequenceOfRow" | "rowOfSequence">;
 export type AttachTerminalViewport = (
   view: TerminalView,
   historyRows: HistoryRows,
+  ownsGrid: () => boolean,
 ) => { commitGrid(original: boolean): void; dispose(): void } | undefined;
 
 const terminalViews = new WeakMap<HTMLElement, TerminalView>();
@@ -48,6 +49,7 @@ export class TerminalViewport {
   readonly #content: HTMLElement;
   readonly #terminal: TerminalView;
   readonly #historyRows: HistoryRows;
+  readonly #ownsGrid: () => boolean;
   readonly #onChange: (state: TerminalViewportState) => void;
   readonly #observer: ResizeObserver;
   readonly #unsubscribe: () => void;
@@ -73,7 +75,9 @@ export class TerminalViewport {
     fittedScale: number | undefined,
     onChange: (state: TerminalViewportState) => void,
     historyRows: HistoryRows,
+    ownsGrid: () => boolean,
   ) {
+    this.#ownsGrid = ownsGrid;
     const content = host.parentElement;
     if (!content) throw new Error("终端画面缺少滚动内容容器。");
     this.#viewport = viewport;
@@ -225,9 +229,17 @@ export class TerminalViewport {
     const line = this.#lineHeight();
     this.#lastLineHeight = line;
     const historyHeight = this.#history * line;
-    const screenHeight = Math.max(viewport.clientHeight, height * this.#scale + padding * 2);
+    // 本端持有网格时，待重排的旧画面从原点裁切；多出的像素不计入“跟随最新”的原生滚动距离。
+    const clipScreen = this.#original && this.#following && this.#ownsGrid();
+    const screenHeight = clipScreen
+      ? viewport.clientHeight
+      : Math.max(viewport.clientHeight, height * this.#scale + padding * 2);
+    this.#content.style.overflow = clipScreen ? "clip" : "";
     this.#content.style.height = `${historyHeight + screenHeight}px`;
-    this.#content.style.width = `${Math.max(viewport.clientWidth, width * this.#scale + padding * 2)}px`;
+    const screenWidth = clipScreen
+      ? viewport.clientWidth
+      : Math.max(viewport.clientWidth, width * this.#scale + padding * 2);
+    this.#content.style.width = `${screenWidth}px`;
     this.#host.style.transform = `scale(${this.#scale})`;
 
     if (this.#following && (offset === 0 || this.#pendingHistoryPosition)) {

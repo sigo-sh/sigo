@@ -321,7 +321,11 @@ export function observeHostLink(
       container?.style.setProperty("--surface-terminal", surface);
     }
     viewer.terminal = view;
-    attachedViewport = ports.attachViewport(view, model);
+    attachedViewport = ports.attachViewport(
+      view,
+      model,
+      () => viewer.control?.owner === "self" && !!viewer.host?.confirmed && !!viewer.receipt,
+    );
     view.setRetainCanvas(ports.retainCanvas());
     view.setVisible(viewer.visible || !!viewer.preparing);
     // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。

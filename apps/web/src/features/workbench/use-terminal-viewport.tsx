@@ -56,7 +56,7 @@ export function useTerminalViewport(
     availableNow: () => availableNow("scroll-bottom"),
   });
 
-  const attach: AttachTerminalViewport = (terminal, historyRows) => {
+  const attach: AttachTerminalViewport = (terminal, historyRows, ownsGrid) => {
     manager.current?.dispose();
     if (!viewport.current || !host.current) return;
     const current = new TerminalViewport(
@@ -66,6 +66,7 @@ export function useTerminalViewport(
       fittedScale.current,
       setState,
       historyRows,
+      ownsGrid,
     );
     manager.current = current;
     return {

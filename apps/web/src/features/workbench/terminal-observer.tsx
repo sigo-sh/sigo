@@ -155,9 +155,9 @@ export function TerminalObserver({
     inputEnabled: keyboard.enabled,
     report: setOperationError,
   });
-  const attachViewport = useEffectEvent<typeof attach>((view, historyRows) => {
+  const attachViewport = useEffectEvent<typeof attach>((view, historyRows, ownsGrid) => {
     view.setInputEnabled(keyboard.enabled);
-    const detachViewport = attach(view, historyRows);
+    const detachViewport = attach(view, historyRows, ownsGrid);
     const detachClipboard = attachClipboard(view);
     const detachSearch = search.attach(view);
     return {
