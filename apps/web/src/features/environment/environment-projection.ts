@@ -776,19 +776,21 @@ export function useAnyEnvironmentRenewing(): boolean {
  * 桌面、本机浏览器与经中继的受信 Web 客户端均走此入口，不再做周期性 `/api/terminals` 轮询。
  */
 export function useEnvironmentProjection(
-  client: EnvironmentClient,
+  client: EnvironmentClient | undefined,
   host: boolean,
   enabled: boolean,
 ): EnvironmentProjectionStoreState {
   const queryClient = useQueryClient();
-  const identity = environmentKey(client.target);
+  const active = Boolean(client) && enabled;
+  const identity = client ? environmentKey(client.target) : "";
   const state = useSyncExternalStore(
-    (listener) => (enabled ? subscribeProjection(client, host, listener) : () => undefined),
-    () => (enabled ? getStore(client, host).state : INITIAL_STATE),
+    (listener) =>
+      active && client ? subscribeProjection(client, host, listener) : () => undefined,
+    () => (active && client ? getStore(client, host).state : INITIAL_STATE),
   );
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!active || !identity) return;
     const key = ["environment", "terminals", identity];
     if (state.status === "local_unauthorized") {
       queryClient.setQueryData(key, { kind: "local_unauthorized" });
@@ -817,7 +819,7 @@ export function useEnvironmentProjection(
       });
     }
   }, [
-    enabled,
+    active,
     identity,
     queryClient,
     state.approval,

@@ -1,13 +1,11 @@
 import type { CoreMachine } from "@sigo/environment/contract";
 import type {
-  CoreFeed,
   CoreRawTerminal,
   CoreSession,
   CoreSessions,
   EnvironmentProjection,
   EnvironmentTerminalDelta,
 } from "@sigo/environment/server";
-import { z } from "zod";
 
 import {
   coreTerminalSchema,
@@ -18,8 +16,6 @@ import {
   type ProjectedInbox,
 } from "./core-inbox.ts";
 
-/** 回退模式下重新解析 socket 来源的间隔（仅当未启用共享 EnvironmentProjection 时使用）。 */
-const SOCKET_RESCAN_MS = 5000;
 const RETRY_MIN_MS = 250;
 const RETRY_MAX_MS = 5000;
 
@@ -36,8 +32,6 @@ const DIRECT_DELTA_EVENTS = new Set([
   "restarted",
   "supplement",
 ]);
-
-const snapshotSchema = z.array(coreTerminalSchema);
 
 function wait(ms: number | undefined, signal: AbortSignal, wake?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
@@ -76,12 +70,6 @@ interface PlacementWatcher {
   placed: ReadonlySet<string>;
 }
 
-/**
- * 订阅身份：本机 core 只看 coreId；`hc machine` 远端还要带上本机对它的称呼、状态和提供它的本机 core。
- * 机器改名后旧 follower 的 `machine/` 前缀匹配不到新地址（SIGO-200 review L3）；
- * 同一机器从 core A 换到 core B 提供时路由也变了，必须重建，否则订阅停在旧快照、Inbox 整批消失
- * （SIGO-195 review C1）。
- */
 type WatchPlacements = (
   session: CoreSession,
   signal: AbortSignal,
@@ -128,8 +116,8 @@ function mergeTerminalFacts(
 }
 
 /**
- * Agent 投影：优先直接订阅 `EnvironmentProjection` 共享事件源（SIGO-261），零额外 `events.subscribe` 连接、
- * 零稳态 5 秒 `terminal.list` 轮询；无共享投影时兼容旧 `session.follow` 回退路径。
+ * Agent 投影：直接订阅 `EnvironmentProjection` 共享事件源（SIGO-261 / SIGO-264），零额外 `events.subscribe` 连接、
+ * 零稳态 5 秒 `terminal.list` 轮询。
  * 收到 `missed` 或重连时整体换成新快照并标明 `origin`（`"snapshot"` / `"missed"` / `"event"`），
  * 事件里缺的字段（如 `status_ms`）经共享会话按需补读 `terminal.get` 且严格防覆盖与防复活。
  */
@@ -192,11 +180,12 @@ export class AgentProjection {
 
   async run(signal: AbortSignal): Promise<void> {
     const projection = this.#coreSessions.projection;
-    if (projection) {
-      await this.#runShared(projection, signal);
-      return;
+    if (!projection) {
+      throw new Error(
+        "AgentProjection requires CoreSessions with shared EnvironmentProjection enabled.",
+      );
     }
-    await this.#runLegacy(signal);
+    await this.#runShared(projection, signal);
   }
 
   async #runShared(projection: EnvironmentProjection, signal: AbortSignal): Promise<void> {
@@ -549,154 +538,6 @@ export class AgentProjection {
       }
     })();
     return watcher.placed;
-  }
-
-  async #runLegacy(signal: AbortSignal): Promise<void> {
-    const followers = new Map<string, AbortController>();
-    try {
-      while (!signal.aborted) {
-        const wake = (this.#rescan = new AbortController()).signal;
-        let sessions: CoreSession[] | undefined;
-        try {
-          sessions = await this.#coreSessions.list(signal);
-        } catch {
-          // 来源暂时解析不了（例如 HC_SOCKET 非法）时保留现有订阅，下轮再试。
-        }
-        if (sessions) {
-          const keys = new Set(sessions.map(targetKey));
-          for (const [key, follower] of followers) {
-            if (keys.has(key)) continue;
-            follower.abort();
-            followers.delete(key);
-            this.#drop(key);
-          }
-          for (const session of sessions) {
-            const key = targetKey(session);
-            if (followers.has(key)) continue;
-            const follower = new AbortController();
-            followers.set(key, follower);
-            void this.#follow(session, AbortSignal.any([signal, follower.signal]));
-          }
-        }
-        await wait(SOCKET_RESCAN_MS, signal, wake);
-      }
-    } finally {
-      for (const follower of followers.values()) follower.abort();
-    }
-  }
-
-  async #follow(session: CoreSession, signal: AbortSignal): Promise<void> {
-    const key = targetKey(session);
-    let delay = RETRY_MIN_MS;
-    while (!signal.aborted) {
-      const subscription = new AbortController();
-      const local = AbortSignal.any([signal, subscription.signal]);
-      try {
-        const feed = await session.follow(local);
-        delay = RETRY_MIN_MS;
-        await this.#consume(key, session, feed, subscription, local);
-      } catch {
-        // 订阅被打断或 core 重启：丢掉这个目标的事实，重连后从新快照恢复。
-      } finally {
-        subscription.abort();
-      }
-      this.#drop(key);
-      await wait(delay, signal);
-      delay = Math.min(delay * 2, RETRY_MAX_MS);
-    }
-  }
-
-  async #consume(
-    key: string,
-    session: CoreSession,
-    feed: CoreFeed,
-    subscription: AbortController,
-    signal: AbortSignal,
-  ): Promise<void> {
-    let seq = 0;
-    let generation = 0;
-    let core: FollowedCore | undefined;
-    let placed: ReadonlySet<string> | undefined = this.#watchPlacements && new Set();
-    const watch = this.#watchPlacements?.(session, signal);
-    if (watch) {
-      void (async () => {
-        for await (const next of watch) {
-          if (signal.aborted) return;
-          placed = next;
-          if (core) {
-            core.placed = next;
-            this.#publish("snapshot");
-          }
-        }
-      })().catch(() => {
-        if (!signal.aborted) subscription.abort();
-      });
-    }
-    const dirty = new Set<string>();
-    let refreshing = false;
-
-    const refresh = async () => {
-      if (refreshing) return;
-      refreshing = true;
-      try {
-        for (let next = dirty.values().next(); !next.done; next = dirty.values().next()) {
-          const address = next.value;
-          dirty.delete(address);
-          const started = generation;
-          const raw = await feed.terminal(address, signal);
-          if (started !== generation || !core) continue;
-          if (raw === undefined) core.terminals.delete(address);
-          else core.terminals.set(address, coreTerminalSchema.parse(raw));
-          this.#publish("event");
-        }
-      } catch {
-        // 补读失败时整条订阅重来，避免投影停在半新半旧的状态。
-        subscription.abort();
-      } finally {
-        refreshing = false;
-      }
-    };
-
-    for await (const message of feed.messages) {
-      if (message.kind === "snapshot") {
-        const origin: InboxProjectionOrigin = generation === 0 ? "snapshot" : "missed";
-        seq = message.seq;
-        generation += 1;
-        dirty.clear();
-        core = {
-          coreId: feed.coreId,
-          coreName: session.coreName,
-          ...(placed && { placed }),
-          ...(session.machine && { machine: session.machine }),
-          terminals: new Map(
-            snapshotSchema.parse(message.terminals).map((terminal) => [terminal.address, terminal]),
-          ),
-        };
-        this.#cores.set(key, core);
-        this.#publish(origin);
-        continue;
-      }
-      // 新快照之后，只认 seq 更大的事件。
-      if (message.seq <= seq || !core) continue;
-      seq = message.seq;
-      if (IGNORED_EVENTS.has(message.type) || !message.terminal) continue;
-      if (message.type === "created") {
-        const terminal = coreTerminalSchema.parse(message.data);
-        core.terminals.set(terminal.address, terminal);
-        this.#publish("event");
-      } else if (message.type === "removed") {
-        dirty.delete(message.terminal);
-        if (core.terminals.delete(message.terminal)) this.#publish("event");
-      } else {
-        dirty.add(message.terminal);
-        void refresh();
-      }
-    }
-    throw new Error("Core subscription ended.");
-  }
-
-  #drop(key: string) {
-    if (this.#cores.delete(key)) this.#publish("snapshot");
   }
 
   #publish(origin: InboxProjectionOrigin) {

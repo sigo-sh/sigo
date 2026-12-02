@@ -22,9 +22,13 @@ export interface DesktopWorkbench {
   titleBar: "inset" | "native";
   /**
    * 终端 Host（ADR-0017）：`connect` 向主进程要一条 Host 端口，端口随后以 `{sigo: "terminal-host-port"}` 消息投到
-   * window（contextBridge 传不了 MessagePort）。见 `terminal-host.ts`。
+   * window（contextBridge 传不了 MessagePort）；`onStatusChange` 推送 Host 子进程的运行/重启/停止状态。
+   * 见 `terminal-host.ts`。
    */
-  terminalHost: { connect(): void };
+  terminalHost: {
+    connect(): void;
+    onStatusChange?: (listener: (status: unknown) => void) => () => void;
+  };
   shortcuts: {
     sync(snapshot: DesktopShortcutSnapshot): Promise<void>;
     result(result: DesktopShortcutResult): Promise<void>;

@@ -46,6 +46,9 @@ type ReplyRule = HoldRule | DelayRule | DropRule;
 export interface CoreFaultProxyStats {
   connections: number;
   framedConnections: number;
+  activeConnections: number;
+  activeControlConnections: number;
+  activeEventChannels: number;
   methodCounts: Record<string, number>;
 }
 
@@ -548,9 +551,23 @@ export async function startCoreFaultProxy(
       return count;
     },
     stats() {
+      const terminalClients = new Set<Socket>();
+      for (const entry of activeTerminalStreams) {
+        if (!entry.client.destroyed) terminalClients.add(entry.client);
+      }
+      const activeClients = new Set<Socket>();
+      for (const socket of sockets) {
+        if (!socket.destroyed) activeClients.add(socket);
+      }
+      // 每条客户端连接在 sockets 集合里对应 client + upstream 两端。
+      const activeConnections = Math.floor(activeClients.size / 2);
+      const activeControlConnections = Math.max(0, activeConnections - terminalClients.size);
       return {
         connections,
         framedConnections,
+        activeConnections,
+        activeControlConnections,
+        activeEventChannels: activeEventChannels.size,
         methodCounts: { ...methodCounts },
       };
     },

@@ -596,7 +596,9 @@ export class EnvironmentProjection {
     if (activePaths.length === 0) {
       // 本机扫描暂时为空（例如 `hc server stop` 删掉 socket 文件）时不销毁已有重连中的核心条目，
       // 保留会话状态机的自动退避重连与向客户端推送 `reconnecting` 状态的能力；切换来源走 `reset()`。
-      throw new Error("No core is available.");
+      throw new CoreSessionError("connect", "connect_failed", {
+        message: "No local core socket is available.",
+      });
     }
     this.#prune(activePaths);
 
@@ -617,18 +619,27 @@ export class EnvironmentProjection {
       ) {
         throw firstRejected;
       }
-      throw new Error("No core is available.");
+      if (firstRejected instanceof Error) throw firstRejected;
+      throw new CoreSessionError("connect", "connect_failed", {
+        message: "No local core session is open.",
+      });
     }
     const snapshot = this.getSnapshot();
-    if (!snapshot) throw new Error("No core is available.");
+    if (!snapshot) {
+      throw new CoreSessionError("stream", "closed", {
+        message: "Environment projection snapshot is not ready.",
+      });
+    }
     return snapshot;
   }
 
-  /** 显式强刷目录（用于过渡期 `/api/terminals { refresh: true }`）：执行一次受保护补读并返回投影。 */
+  /** 显式强刷目录（用于按需核对 `/api/terminals { refresh: true }`）：执行一次受保护补读并返回投影。 */
   async refresh(signal?: AbortSignal): Promise<EnvironmentProjectionSnapshot> {
     const activePaths = [...new Set(await this.#paths())];
     if (activePaths.length === 0) {
-      throw new Error("No core is available.");
+      throw new CoreSessionError("connect", "connect_failed", {
+        message: "No local core socket is available.",
+      });
     }
     this.#prune(activePaths);
 
@@ -665,10 +676,17 @@ export class EnvironmentProjection {
       ) {
         throw firstRejected;
       }
-      throw new Error("No core is available.");
+      if (firstRejected instanceof Error) throw firstRejected;
+      throw new CoreSessionError("connect", "connect_failed", {
+        message: "No local core session is open.",
+      });
     }
     const snapshot = this.getSnapshot();
-    if (!snapshot) throw new Error("No core is available.");
+    if (!snapshot) {
+      throw new CoreSessionError("stream", "closed", {
+        message: "Environment projection snapshot is not ready.",
+      });
+    }
     return snapshot;
   }
 

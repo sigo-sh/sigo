@@ -202,6 +202,14 @@ describe("四范围连接状态区分（SIGO-262）", () => {
         hostUnavailable: true,
       }),
     ).toBe("host_unavailable");
+    expect(
+      resolvePaneStreamScope({
+        status: "viewing",
+        pausedByLoss: false,
+        exited: false,
+        hostUnavailable: true,
+      }),
+    ).toBe("host_unavailable");
     expect(resolvePaneStreamScope({ status: "closed", pausedByLoss: false, exited: true })).toBe(
       "finished",
     );

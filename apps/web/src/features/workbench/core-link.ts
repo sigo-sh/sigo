@@ -31,6 +31,10 @@ export interface CoreLink {
   lost: boolean;
   /** 从断开恢复过几次；变化时窗格重连。 */
   recoveries: number;
+  /** 桌面本机 Companion 重启恢复次数：用于唤醒桌面原生直连窗格重新对齐控制流而不卸载画面。 */
+  companionRestarts?: number | undefined;
+  /** 桌面本机终端 Host 子进程状态（仅影响本机依赖 Host 的窗格，不牵连目录和远端电脑）。 */
+  hostStatus?: "ready" | "restarting" | "unavailable" | undefined;
   /** 窗格渲染完成新帧时上报时间戳（仅写 ref，不触发重渲染），供失联横幅展示最后画面时间。 */
   reportFrame?: ((at: number) => void) | undefined;
   /** 单窗格终端流断开时的非破坏性环境流探测（健康时不掐断环境流）。 */

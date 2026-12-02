@@ -76,7 +76,7 @@ export function resolvePaneStreamScope({
 }): PaneStreamScope {
   if (exited) return "finished";
   if (pausedByLoss) return "paused";
-  if (status === "viewing" || status === "connecting") return "live";
   if (hostUnavailable) return "host_unavailable";
+  if (status === "viewing" || status === "connecting") return "live";
   return "disconnected";
 }

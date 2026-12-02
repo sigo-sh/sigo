@@ -6,11 +6,11 @@ import {
   type DocInvalidatedEvent,
 } from "@sigo/environment/server";
 import { paneTerminals, type LayoutSnapshot } from "@sigo/layout/contract";
-import { readLayout, watchLayout } from "@sigo/layout/server";
+import { readLayout } from "@sigo/layout/server";
 
-// 每个 core 一条布局推送（SIGO-196 / SIGO-261）：
-// - 挂载共享 `EnvironmentProjection.onDocInvalidated` 后，所有窗口/标签页与 Inbox 复用唯一共享事件源，
-//   不再另开独立的 `watchCoreDocument` 订阅连接。
+// 每个 core 一条布局推送（SIGO-196 / SIGO-261 / SIGO-264）：
+// - 所有窗口/标签页与 Inbox 统一挂载共享 `EnvironmentProjection.onDocInvalidated`，
+//   零独立文档订阅连接。
 // - 重连与 `missed` 时由共享事件源触发重新核对，本机与机器目标布局均可立即收敛。
 // - 最后一个消费方离开时中止上游并删掉这份 feed。
 
@@ -64,24 +64,23 @@ function placed({ value }: LayoutSnapshot): ReadonlySet<string> {
 }
 
 /**
- * 布局推送的共享 hub：按 coreId 合并订阅。`subscribe` 先读一次当前文档（core 不在时直接抛错，
- * 由接口回 404/503），再挂到共享 feed 上；每个订阅从最新快照开始，落后时只拿最新一份。
+ * 布局推送的共享 hub：按 coreId 合并订阅，完全由共享事件源 `SharedDocInvalidationSource` 驱动。
+ * `subscribe` 先读一次当前文档（core 不在时直接抛错，由接口回 404/503），再挂到共享 feed 上；
+ * 每个订阅从最新快照开始，落后时只拿最新一份。
  */
 export class LayoutWatchHub {
   readonly #feeds = new Map<string, Feed>();
-  readonly #sharedEvents: SharedDocInvalidationSource | undefined;
+  readonly #sharedEvents: SharedDocInvalidationSource;
   readonly #coreSessions: CoreSessionLookup | undefined;
 
-  constructor(sharedEvents?: SharedDocInvalidationSource, coreSessions?: CoreSessionLookup) {
+  constructor(sharedEvents: SharedDocInvalidationSource, coreSessions?: CoreSessionLookup) {
     this.#sharedEvents = sharedEvents;
     this.#coreSessions = coreSessions;
   }
 
   /** 是否支持为该 core 提供 HTTP 布局推送（本机 core 挂共享事件源；机器目标回 501 避免占满浏览器 HTTP/1.1 连接池）。 */
-  canWatch(core: CoreSession, signal: AbortSignal): boolean {
-    if (this.#sharedEvents) return !core.machine;
-    const documents = core.documents(signal);
-    return typeof Reflect.get(documents, "watch") === "function";
+  canWatch(core: CoreSession, _signal?: AbortSignal): boolean {
+    return !core.machine;
   }
 
   /** 同进程写布局成功后同步最新快照到已有订阅，避免重复补读并让机器目标多端实时互通。 */
@@ -137,59 +136,25 @@ export class LayoutWatchHub {
 
   /** Inbox 和布局流共用共享文档失效事件；远端机器在共享失效之外保留低频兜底复核外部写入。 */
   async *placements(core: CoreSession, signal: AbortSignal): AsyncGenerator<ReadonlySet<string>> {
-    if (this.#sharedEvents) {
-      while (!signal.aborted) {
-        const pollStop = new AbortController();
-        try {
-          const subscription = await this.subscribe(core, signal);
-          const poller = core.machine
-            ? this.#pollMachineLayout(core, AbortSignal.any([signal, pollStop.signal]))
-            : undefined;
-          try {
-            for await (const snapshot of subscription.snapshots) yield placed(snapshot);
-          } finally {
-            pollStop.abort();
-            subscription.close();
-            await poller;
-          }
-        } catch {
-          pollStop.abort();
-          // 布局暂时不可读仍可投影终端事实；下次读到后再更新窗格归属。
-        }
-        await delay(1_000, undefined, { signal });
-      }
-      return;
-    }
-
-    const documents = core.documents(signal);
-    if (documents.watch) {
-      while (!signal.aborted) {
-        try {
-          const subscription = await this.subscribe(core, signal);
-          try {
-            for await (const snapshot of subscription.snapshots) yield placed(snapshot);
-          } finally {
-            subscription.close();
-          }
-        } catch {
-          // 布局暂时不可读仍可投影终端事实；下次读到后再更新窗格归属。
-        }
-        await delay(1_000, undefined, { signal });
-      }
-      return;
-    }
-    let version: number | undefined;
     while (!signal.aborted) {
+      const pollStop = new AbortController();
       try {
-        const snapshot = await readLayout(documents);
-        if (version !== snapshot.version) {
-          version = snapshot.version;
-          yield placed(snapshot);
+        const subscription = await this.subscribe(core, signal);
+        const poller = core.machine
+          ? this.#pollMachineLayout(core, AbortSignal.any([signal, pollStop.signal]))
+          : undefined;
+        try {
+          for await (const snapshot of subscription.snapshots) yield placed(snapshot);
+        } finally {
+          pollStop.abort();
+          subscription.close();
+          await poller;
         }
       } catch {
-        // 远端布局暂时不可用时保留上次窗格归属，终端事实仍可继续更新。
+        pollStop.abort();
+        // 布局暂时不可读仍可投影终端事实；下次读到后再更新窗格归属。
       }
-      await delay(MACHINE_POLL_MS, undefined, { signal });
+      await delay(1_000, undefined, { signal });
     }
   }
 
@@ -222,25 +187,7 @@ export class LayoutWatchHub {
       subscribers: 0,
     };
     this.#feeds.set(core.coreId, feed);
-
-    if (this.#sharedEvents) {
-      this.#attachSharedInvalidation(core, feed, this.#sharedEvents);
-      return feed;
-    }
-
-    const documents = core.documents(controller.signal);
-    void (async () => {
-      try {
-        for await (const snapshot of watchLayout(documents, controller.signal)) {
-          if (controller.signal.aborted) return;
-          feed.latest = snapshot;
-          wake(feed);
-        }
-      } finally {
-        feed.done = true;
-        wake(feed);
-      }
-    })();
+    this.#attachSharedInvalidation(core, feed, this.#sharedEvents);
     return feed;
   }
 

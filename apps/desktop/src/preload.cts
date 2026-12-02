@@ -42,9 +42,15 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     writeText: (text: string): Promise<void> =>
       electron.ipcRenderer.invoke("workbench-clipboard-write-text", text),
   },
-  // 终端 Host：向主进程要一条端口，端口随后以 `{sigo: "terminal-host-port"}` 消息投到 window（见上）。
+  // 终端 Host：向主进程要一条端口，端口随后以 `{sigo: "terminal-host-port"}` 消息投到 window（见上）；
+  // 进程运行/重启/停止状态经 `terminal-host-status` 推送。
   terminalHost: {
     connect: (): void => electron.ipcRenderer.send("terminal-host-connect"),
+    onStatusChange: (listener: (status: unknown) => void): (() => void) => {
+      const notify = (_event: unknown, status: unknown) => listener(status);
+      electron.ipcRenderer.on("terminal-host-status", notify);
+      return () => electron.ipcRenderer.off("terminal-host-status", notify);
+    },
   },
   // 账号：渲染进程只拿到展示状态，会话 token 留在主进程。
   account: (): Promise<unknown> => electron.ipcRenderer.invoke("account-state"),

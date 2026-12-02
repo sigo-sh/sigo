@@ -101,10 +101,16 @@ class ObservationChannel {
     try {
       await this.#opening;
       if (signal.aborted) return;
-      await this.#api.post("/api/observe/channel/update", {
-        json: { kind: "open", channel, subscription, reference, ...(!output && { output }) },
-        signal: this.#controller.signal,
-      });
+      try {
+        await this.#api.post("/api/observe/channel/update", {
+          json: { kind: "open", channel, subscription, reference, ...(!output && { output }) },
+          signal: this.#controller.signal,
+        });
+      } catch (error: unknown) {
+        // Companion 重启后旧 channel 标识已失效（404）或连接断开：立即废除旧通道，避免后续重连继续复用死通道。
+        this.#finish(error);
+        throw error;
+      }
       registered = true;
       yield* readTerminalEvents(readChunks(stream));
     } finally {

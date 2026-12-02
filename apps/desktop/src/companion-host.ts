@@ -25,9 +25,10 @@ const PROBE_TIMEOUT_MS = 2_000;
  */
 export class CompanionHost {
   readonly #entry: string;
+  readonly #initialRestartDelay: number;
   #child: UtilityProcess | undefined;
   #stopping = false;
-  #restartDelay = 1_000;
+  #restartDelay: number;
   #restartTimer: ReturnType<typeof setTimeout> | undefined;
   /** 本次启动收到的持有者；子进程退出时据此决定等它退出还是退避重启。 */
   #heldBy: CompanionHolder | undefined;
@@ -46,9 +47,13 @@ export class CompanionHost {
       onStateChange?: (state: CompanionHostState) => void;
       /** 状态目录上已在服务的 Companion 的持有者；没有时为 undefined（见 `findServingCompanion`）。 */
       probe?: (signal: AbortSignal) => Promise<CompanionHolder | undefined>;
+      /** 意外退出后的首次重启退避延迟（毫秒，测试观测用，默认 1000）。 */
+      restartDelayMs?: number;
     },
   ) {
     this.#entry = entry;
+    this.#initialRestartDelay = options.restartDelayMs ?? 1_000;
+    this.#restartDelay = this.#initialRestartDelay;
     this.#onStateChange = options.onStateChange ?? (() => undefined);
     this.#probe = options.probe ?? (() => Promise.resolve(undefined));
   }
@@ -137,7 +142,7 @@ export class CompanionHost {
       const message = companionMessageSchema.safeParse(data);
       if (!message.success) return;
       if (message.data === "ready") {
-        this.#restartDelay = 1_000;
+        this.#restartDelay = this.#initialRestartDelay;
         this.#setState({ state: "running" });
       } else {
         this.#heldBy = message.data.holder;

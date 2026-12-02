@@ -54,6 +54,7 @@ export interface HostLinkPorts {
   readonly setGrid: (grid: TerminalGrid | undefined) => void;
   readonly setStatus: (status: ViewStatus) => void;
   readonly setError: Dispatch<SetStateAction<string>>;
+  readonly setRecoveryGated?: ((gated: boolean) => void) | undefined;
   /** 首帧出来了（会话据此进入查看态、恢复滚动位置并按本端尺寸接管）。 */
   readonly painted: () => void;
   /** 每帧渲染完成后上报时间戳，供 core 失联横幅展示最后一帧时间。 */
@@ -162,6 +163,10 @@ export function observeHostLink(
       portReplaced() {
         if (!isCurrentGeneration()) return;
         viewer.host?.onDisconnect();
+        // Host 重启并交接新端口后重新进入首帧与本次输入权门控，确认新首帧与输入权前禁止输入。
+        viewer.painted = false;
+        viewer.recoveryGate = true;
+        ports.setRecoveryGated?.(true);
         viewer.terminal?.updateSearchAvailability();
       },
       searchReady: () => viewer.terminal?.updateSearchAvailability(),

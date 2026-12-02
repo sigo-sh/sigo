@@ -20,6 +20,7 @@ export interface TerminalConnectionOptions {
   visible: boolean;
   preparing: boolean;
   coreLost: boolean;
+  companionRestarts?: number | undefined;
   recovery: boolean;
   retainCanvas: boolean;
   fontSize: number;
@@ -54,6 +55,7 @@ export function useTerminalConnection(
     visible,
     preparing,
     coreLost,
+    companionRestarts = 0,
     recovery,
     retainCanvas,
     fontSize,
@@ -167,6 +169,11 @@ export function useTerminalConnection(
   useLayoutEffect(() => {
     applyCoreLost();
   }, [coreLost]);
+
+  const applyCompanionRestart = useEffectEvent(() => session.current?.applyCompanionRestart());
+  useEffect(() => {
+    if (companionRestarts > 0) applyCompanionRestart();
+  }, [companionRestarts]);
 
   return session;
 }

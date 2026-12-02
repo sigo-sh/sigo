@@ -72,10 +72,11 @@ export interface TerminalSessionPorts {
   discardHidden?: (() => void) | undefined;
 }
 
-/** 活着的连接：可见性、core 失联状态与字体变更由窗格驱动，卸载时 dispose。 */
+/** 活着的连接：可见性、core 失联状态、Companion 重启唤醒与字体变更由窗格驱动，卸载时 dispose。 */
 export interface TerminalSession {
   applyVisibility(): void;
   applyCoreLost(): void;
+  applyCompanionRestart(): void;
   applyFont(): void;
   dispose(): void;
 }
@@ -86,7 +87,13 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   const hostElement = ports.host();
   const inputViewport = ports.viewport();
   if (!hostElement || !inputViewport)
-    return { applyVisibility() {}, applyCoreLost() {}, applyFont() {}, dispose() {} };
+    return {
+      applyVisibility() {},
+      applyCoreLost() {},
+      applyCompanionRestart() {},
+      applyFont() {},
+      dispose() {},
+    };
   const { client, reference, viewportKey, historyKey, connection } = ports;
   const { environmentId, coreId, address } = reference;
   const controller = new AbortController();
@@ -197,6 +204,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   let restoreHistory = readViewportPreference(historyKey, 0);
   let restoringHistory = false;
   let releaseRenderer: (() => void) | undefined;
+  let wakeControlRetry: (() => void) | undefined;
 
   ports.setRecoveryGated?.(ports.recovery);
   const flow = new InputFlow({
@@ -301,8 +309,9 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     if (viewer.painted) return;
     viewer.painted = true;
     ports.setStatus("viewing");
+    const autoRecovery = ports.recovery || Boolean(viewer.recoveryGate);
     flow.settleRecoveryGate(viewer);
-    flow.claim(viewer, { autoRecovery: ports.recovery });
+    flow.claim(viewer, { autoRecovery });
   }
 
   async function mountScreen(element: HTMLDivElement) {
@@ -382,51 +391,108 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         setGrid: (grid) => ports.setGrid(grid),
         setStatus: (status) => ports.setStatus(status),
         setError: (update) => ports.setError(update),
+        setRecoveryGated: ports.setRecoveryGated,
         painted,
         ...(ports.onFrame && { onFrame: ports.onFrame }),
         expireHidden,
       },
     );
+    return route.takesBeforeArbitration;
   }
 
-  async function observeControl() {
+  function waitControlRetry(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      if (signal.aborted) return resolve();
+      const finish = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", finish);
+        if (wakeControlRetry === finish) wakeControlRetry = undefined;
+        resolve();
+      };
+      const timer = setTimeout(finish, ms);
+      wakeControlRetry = finish;
+      signal.addEventListener("abort", finish, { once: true });
+    });
+  }
+
+  async function observeControlOnce(nativeHost: boolean) {
     // Companion 的流只带控制事件（接管、在场），不带终端输出（`output: false`，桌面主进程也只转发这种流）。
+    let firstInStream = true;
+    const initialBackground = Boolean(viewportKey) || !viewer.requestedVisibility;
     for await (const event of terminalEvents(
       client,
       { environmentId, coreId, address },
       signal,
-      Boolean(viewportKey) || !viewer.requestedVisibility,
+      initialBackground,
       { output: false },
     )) {
       if (signal.aborted || viewer.sessionGeneration !== sessionGeneration) break;
       if (event.kind === "control") {
-        const first = !viewer.control;
-        syncVisibility(event.streamId);
+        const hadControl = Boolean(viewer.control);
+        const reconnected = firstInStream && hadControl;
+        if (reconnected) {
+          // Companion 重启后建立了全新控制流（新 streamId，visibilityRevision 从 0 起算）：
+          // 重置本端流级 revision 计数与旧回执，确保 syncVisibility 与 applyControl 对齐新流。
+          viewer.visibilityRevision = 0;
+          viewer.requestedVisibility = !initialBackground;
+          delete viewer.receipt;
+        }
+        const first = !hadControl || firstInStream;
+        firstInStream = false;
         flow.applyControl(viewer, event, sessionGeneration);
+        syncVisibility(event.streamId);
         resizeToViewport();
-        // 窗格刚挂上（打开、切到这个标签）就是获得注意；之后的控制事件（别处接手）不抢回。
-        // 画面还没出来时等第一帧再接管（要按字宽算行列）；自动恢复时不抢走其他设备持有的输入权。
-        if (first) flow.claim(viewer, { autoRecovery: ports.recovery });
+        // 窗格刚挂上（打开、切到这个标签）或 Companion 重启重新对齐控制流时按注意接管；
+        // 之后的控制事件（别处接手）不抢回；自动恢复时不抢走其他设备持有的输入权。
+        if (first) flow.claim(viewer, { autoRecovery: ports.recovery || nativeHost });
       } else if (event.kind === "data") {
         // 尺寸以 Host 的尺寸帧为准；万一流里带了输出也只记数不画（开发面板「经主进程的输出」应恒为 0）。
         noteMainProcessOutput(atob(event.data).length);
       }
     }
-    if (!signal.aborted) {
-      if (!viewer.visible) expireHidden();
-      ports.setStatus("closed");
-      endConnection();
+  }
+
+  async function observeControl(nativeHost: boolean) {
+    if (!nativeHost) {
+      await observeControlOnce(false);
+      if (!signal.aborted) {
+        if (!viewer.visible) expireHidden();
+        ports.setStatus("closed");
+        endConnection();
+      }
+      return;
+    }
+    // 桌面原生 TerminalHost 直连通道（SIGO-264）：Companion 单独退出导致控制流断开时，
+    // 绝不销毁仍在直连 core 的原生 Host 画面与输入通道；后台轻退避重连并在 Companion 恢复时立即唤醒。
+    let retryMs = 500;
+    while (!signal.aborted) {
+      try {
+        await observeControlOnce(true);
+        retryMs = 500;
+      } catch (error: unknown) {
+        if (signal.aborted) return;
+        // 桌面原生 TerminalHost 通道仍存活时，Companion 重启间隙可能短暂返回 404（旧 channel 失效或目录尚在同步）；
+        // 终端真实生命周期由直连本机 core 的原生 Host 判定，控制流仅继续退避重连，绝不误杀存活窗格。
+        const missing =
+          !viewer.painted &&
+          ((error instanceof HTTPError && error.response.status === 404) ||
+            (error instanceof TerminalObservationError && error.status === 404));
+        if (missing) throw error;
+      }
+      if (signal.aborted) return;
+      await waitControlRetry(retryMs);
+      retryMs = Math.min(retryMs * 2, 5_000);
     }
   }
 
   async function observe(element: HTMLDivElement) {
     if (client.target.via === "relay") {
       // 画面与控制流分别握手。接管仍等首帧和当前可见版本都就绪。
-      await Promise.all([mountScreen(element), observeControl()]);
+      await Promise.all([mountScreen(element), observeControl(false)]);
       return;
     }
-    await mountScreen(element);
-    if (!signal.aborted) await observeControl();
+    const nativeHost = (await mountScreen(element)) === true;
+    if (!signal.aborted) await observeControl(nativeHost);
   }
 
   function syncVisibility(streamId: string) {
@@ -545,6 +611,9 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   return {
     applyVisibility,
     applyCoreLost: syncInput,
+    applyCompanionRestart() {
+      wakeControlRetry?.();
+    },
     applyFont,
     dispose() {
       viewer.terminal?.cancelComposition();

@@ -9,13 +9,11 @@ export {
 } from "./infrastructure/core-sessions.ts";
 export type {
   CoreDocuments,
-  CoreFeed,
   CoreGrid,
   CoreMachineTarget,
   CoreRunRequest,
   CoreSession,
   CoreSessionsOptions,
-  CoreSubscriptionMessage,
 } from "./infrastructure/core-sessions.ts";
 export {
   LocalCoreSessionManager,

@@ -196,4 +196,68 @@ describe("终端 Host 进程监管", () => {
     expect(children).toHaveLength(1);
     vi.useRealTimers();
   });
+
+  it("Host 退出、重启和停止重启时同步推送进程生命周期状态", () => {
+    vi.useFakeTimers();
+    const states: unknown[] = [];
+    let wall = 10_000;
+    const children: FakeChild[] = [];
+    const alive = new Set<string>(["a"]);
+    const supervisor = new TerminalHostSupervisor<string, string>({
+      fork() {
+        const spawnListeners: (() => void)[] = [];
+        const exitListeners: ((code: number) => void)[] = [];
+        const child: FakeChild = {
+          ports: [],
+          killed: false,
+          connect: (port) => child.ports.push(port),
+          kill: () => {
+            child.killed = true;
+            child.exit(0);
+          },
+          onSpawn: (listener) => spawnListeners.push(listener),
+          onExit: (listener) => exitListeners.push(listener),
+          spawn: () => spawnListeners.forEach((listener) => listener()),
+          exit: (code) => exitListeners.forEach((listener) => listener(code)),
+        };
+        children.push(child);
+        return child;
+      },
+      channel: () => ({ host: "h", renderer: "r" }),
+      deliver: () => {},
+      alive: (target) => alive.has(target),
+      now: () => wall,
+      wallNow: () => wall,
+      baseDelayMs: 500,
+      onStateChange: (state) => states.push(state),
+      log: () => {},
+    });
+
+    supervisor.connect("a");
+    children[0]!.spawn();
+    expect(states.at(-1)).toEqual({ state: "running" });
+
+    children[0]!.exit(9);
+    expect(states.at(-1)).toEqual({ state: "restarting", attempt: 1, nextRetryAt: 10_500 });
+
+    wall += 500;
+    vi.advanceTimersByTime(500);
+    children[1]!.spawn();
+    expect(states.at(-1)).toEqual({ state: "running" });
+
+    // 连续崩溃直至耗尽 maxAttempts 后进入 stopped。
+    for (let i = 1; i < TERMINAL_HOST_RESTART.maxAttempts; i++) {
+      children.at(-1)!.exit(1);
+      wall += 10_000;
+      vi.advanceTimersByTime(10_000);
+      children.at(-1)!.spawn();
+    }
+    children.at(-1)!.exit(1);
+    expect(states.at(-1)).toEqual({
+      state: "stopped",
+      attempt: TERMINAL_HOST_RESTART.maxAttempts,
+      nextRetryAt: null,
+    });
+    vi.useRealTimers();
+  });
 });

@@ -57,10 +57,15 @@ export function subscribeAcrossHostPorts(
   function replace(port: TerminalHostClientPort) {
     generation++;
     unsubscribeCurrent();
-    portReplaced?.();
-    // 旧端口上的输入没有结果：如实报没发出，界面别再等。
-    for (const callerSeq of portRequests.values()) handlers.unsent?.(callerSeq);
+    // 旧端口上的输入结果未知：先交由 portReplaced（触发 HostInput.onDisconnect 报 unknown），
+    // 再对未处理回调补充 unknown/unsent，确保不自动重放。
+    const inflight = [...portRequests.values()];
     portRequests = new Map();
+    portReplaced?.();
+    for (const callerSeq of inflight) {
+      if (handlers.unknown) handlers.unknown(callerSeq);
+      else handlers.unsent?.(callerSeq);
+    }
     handlers.control?.("lost");
     attach(port);
   }

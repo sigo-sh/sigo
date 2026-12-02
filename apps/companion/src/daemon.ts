@@ -214,7 +214,9 @@ async function runCompanion(
           sign: (message) => signEnvironmentMessage(identity.signingKey, message),
         },
   });
-  const layoutWatches = new LayoutWatchHub(coreSessions.projection, coreSessions);
+  const sharedProjection = coreSessions.projection;
+  if (!sharedProjection) throw new Error("Companion requires shared EnvironmentProjection.");
+  const layoutWatches = new LayoutWatchHub(sharedProjection, coreSessions);
   const agents = new AgentProjection(coreSessions, environmentId, (core, signal) =>
     layoutWatches.placements(core, signal),
   );

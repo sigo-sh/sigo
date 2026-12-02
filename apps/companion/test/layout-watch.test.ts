@@ -9,71 +9,79 @@ import {
   CoreSessions,
   type CoreDocuments,
   type CoreSession,
+  type DocInvalidatedEvent,
 } from "@sigo/environment/server";
 import { encodeFrame, FRAME_KIND } from "@sigo/hc-rpc";
 import type { LayoutDocument } from "@sigo/layout/contract";
-import { watchLayout } from "@sigo/layout/server";
 import { TerminalControl } from "@sigo/terminals/server";
 import { expect, test } from "vitest";
 
-import { LayoutWatchHub } from "../src/layout-watch.ts";
+import { LayoutWatchHub, type SharedDocInvalidationSource } from "../src/layout-watch.ts";
 import { handleWorkbenchApi, TerminalReruns } from "../src/workbench.ts";
 
-// 布局推送（SIGO-196）：core 的文档通知只带版本，watchLayout 自己补读；版本没变不重复给，
-// 自己写入后的重复通知不闪一下旧布局，断线后重连补读断开期间的变化。
+// 布局推送（SIGO-196 / SIGO-264）：LayoutWatchHub 统一挂载共享事件源 `SharedDocInvalidationSource`，
+// 收到文档失效信号时补读；同版本不重复推送，重连/missed 时补读最新文档，身份变化立即停止。
 
-/** 内存文档：`watch` 在每次 `notify` 时通知一次，`drop` 让当前订阅抛错（模拟 core 断开）。 */
-function fakeDocuments() {
+/** 内存文档 + 共享失效源：`emit` 触发失效事件，`failNextRead` 模拟一次读失败后的退避重读。 */
+function fakeLayoutContext(coreId = "core-1") {
   let current = { version: 1, value: { spaces: [] } as LayoutDocument };
-  const waiting = new Set<() => void>();
-  let pending = 0;
-  let dropped = false;
-  function notify() {
-    pending += 1;
-    for (const resolve of waiting) resolve();
+  const listeners = new Set<(event: DocInvalidatedEvent) => void>();
+  let subscriptions = 0;
+  let unsubscriptions = 0;
+  let reads = 0;
+  let failNext: Error | undefined;
+
+  const sharedEvents: SharedDocInvalidationSource = {
+    onDocInvalidated(listener) {
+      subscriptions += 1;
+      listeners.add(listener);
+      return () => {
+        if (listeners.delete(listener)) unsubscriptions += 1;
+      };
+    },
+  };
+
+  function emit(reason: DocInvalidatedEvent["reason"] = "event", version?: number) {
+    for (const listener of listeners) {
+      listener({
+        coreId,
+        docName: "herdr-app",
+        reason,
+        ...(version !== undefined && { version }),
+      });
+    }
   }
+
   const documents: CoreDocuments = {
-    read: async () => structuredClone(current),
+    read: async () => {
+      reads += 1;
+      if (failNext) {
+        const error = failNext;
+        failNext = undefined;
+        throw error;
+      }
+      return structuredClone(current);
+    },
     async write(name, version, value) {
       if (name !== "herdr-app" || version !== current.version) return { kind: "conflict" };
       current = { version: version + 1, value: structuredClone(value) as LayoutDocument };
-      notify();
+      emit("event", current.version);
       return { kind: "result", value: { version: current.version } };
     },
-    async *watch(_name, signal) {
-      yield;
-      while (!signal.aborted) {
-        while (true) {
-          if (pending > 0 || dropped || signal.aborted) break;
-          let received!: () => void;
-          await new Promise<void>((resolve) => {
-            received = resolve;
-            waiting.add(resolve);
-            signal.addEventListener("abort", () => resolve(), { once: true });
-          });
-          waiting.delete(received);
-        }
-        if (signal.aborted) return;
-        if (dropped) {
-          dropped = false;
-          throw new Error("Core subscription ended.");
-        }
-        pending = Math.max(0, pending - 1);
-        yield;
-      }
-    },
   };
+
   return {
     documents,
-    notify,
-    /** 外部客户端直接写一版（不经 server）。 */
-    async replace(value: LayoutDocument) {
+    sharedEvents,
+    emit,
+    counts: () => ({ subscriptions, unsubscriptions, reads }),
+    /** 外部客户端直接写一版（不经 server），并发出共享失效信号。 */
+    async replace(value: LayoutDocument, reason: DocInvalidatedEvent["reason"] = "event") {
       current = { version: current.version + 1, value };
-      notify();
+      emit(reason, reason === "event" ? current.version : undefined);
     },
-    drop() {
-      dropped = true;
-      notify();
+    failNextRead(error: Error) {
+      failNext = error;
     },
     version: () => current.version,
   };
@@ -88,89 +96,32 @@ async function nextWithin<T>(generator: AsyncGenerator<T>, ms = 2000) {
   ]);
 }
 
-test("先给当前快照，文档变化时再给新快照；同一版本不重复给", async () => {
-  const layout = fakeDocuments();
-  const abort = new AbortController();
-  const snapshots = watchLayout(layout.documents, abort.signal);
-  expect((await nextWithin(snapshots)).value).toMatchObject({ version: 1 });
-
-  await layout.replace({ spaces: [] });
-  expect((await nextWithin(snapshots)).value).toMatchObject({ version: 2 });
-
-  // 重复通知读到同一个版本：不再给，界面不会因为一次写入闪回旧布局。
-  layout.notify();
-  layout.notify();
-  await expect(
-    Promise.race([
-      snapshots.next(),
-      new Promise((resolve) => setTimeout(() => resolve("pending"), 150)),
-    ]),
-  ).resolves.toBe("pending");
-
-  abort.abort();
-  await expect(snapshots.next()).resolves.toEqual({ done: true, value: undefined });
-});
-
-test("断线后重连，补读断开期间写入的最新文档", async () => {
-  const layout = fakeDocuments();
-  const abort = new AbortController();
-  const snapshots = watchLayout(layout.documents, abort.signal);
-  expect((await nextWithin(snapshots)).value).toMatchObject({ version: 1 });
-
-  // 断开期间外部客户端改名：订阅收不到通知，重连时的首次通知只要读一次就能补上。
-  layout.drop();
-  await layout.replace({ spaces: [] });
-  const recovered = await nextWithin(snapshots);
-  expect(recovered.value).toMatchObject({ version: 2, value: { spaces: [] } });
-  abort.abort();
-  await expect(snapshots.next()).resolves.toEqual({ done: true, value: undefined });
-});
-
-test("core 身份变化时结束生成器，不再无限重连旧快照（SIGO-195 review C5）", async () => {
-  let reads = 0;
-  const documents: CoreDocuments = {
-    async read() {
-      reads += 1;
-      return { version: 1, value: { spaces: [] } };
-    },
-    async write() {
-      return { kind: "conflict" };
-    },
-    async *watch() {
-      yield;
-      throw new CoreIdentityChangedError();
-    },
-  };
-  const abort = new AbortController();
-  const snapshots = watchLayout(documents, abort.signal);
-  await expect(snapshots.next()).resolves.toMatchObject({ done: false, value: { version: 1 } });
-  await expect(snapshots.next()).resolves.toEqual({ done: true, value: undefined });
-  // 没有退避重连：身份不符时重连只会再失败。
-  expect(reads).toBe(1);
-});
-
-test("环境不支持文档通知时不产出，调用方退回轮询", async () => {
-  const layout = fakeDocuments();
-  const documents: CoreDocuments = {
-    read: layout.documents.read,
-    write: layout.documents.write,
-  };
-  const abort = new AbortController();
-  const snapshots = watchLayout(documents, abort.signal);
-  await expect(snapshots.next()).resolves.toEqual({ done: true, value: undefined });
-});
-
-/** 一个 core，文档读写由内存替身提供；`watch` 换掉时用来验证旧环境回 501。 */
-function fakeCore(documents: (signal: AbortSignal) => CoreDocuments): CoreSession {
+/** 一个 core，文档读写由内存替身提供；`machine` 存在时用于验证机器目标回 501。 */
+function fakeCore(
+  documents: (signal: AbortSignal) => CoreDocuments,
+  options?: { machine?: boolean },
+): CoreSession {
   const unused = (): never => {
     throw new Error("这个测试只读布局。");
   };
   return {
     coreId: "core-1",
     name: "core",
+    ...(options?.machine && {
+      machine: {
+        id: "core-1",
+        name: "tx",
+        state: "connected",
+        since_ms: null,
+        why: null,
+        host: "tx",
+        version: "0.1.22",
+        sourceCoreId: "local-core",
+        exec: unused,
+      },
+    }),
     directory: { cores: [] },
     documents,
-    follow: unused,
     terminal: unused,
     observe: unused,
     run: unused,
@@ -182,8 +133,78 @@ function fakeCore(documents: (signal: AbortSignal) => CoreDocuments): CoreSessio
   };
 }
 
-function workbench(documents: (signal: AbortSignal) => CoreDocuments) {
-  const core = fakeCore(documents);
+test("先给当前快照，文档变化时再给新快照；同一版本不重复给", async () => {
+  const layout = fakeLayoutContext();
+  const hub = new LayoutWatchHub(layout.sharedEvents);
+  const abort = new AbortController();
+  const sub = await hub.subscribe(
+    fakeCore(() => layout.documents),
+    abort.signal,
+  );
+  expect((await nextWithin(sub.snapshots)).value).toMatchObject({ version: 1 });
+
+  await layout.replace({ spaces: [] });
+  expect((await nextWithin(sub.snapshots)).value).toMatchObject({ version: 2 });
+
+  // 重复通知同一版本：不再推送，界面不会闪回旧布局。
+  layout.emit("event", 2);
+  layout.emit("resync");
+  await expect(
+    Promise.race([
+      sub.snapshots.next(),
+      new Promise((resolve) => setTimeout(() => resolve("pending"), 150)),
+    ]),
+  ).resolves.toBe("pending");
+
+  abort.abort();
+  await expect(sub.snapshots.next()).resolves.toEqual({ done: true, value: undefined });
+});
+
+test("重连或 missed 失效触发补读，补齐断开期间写入的最新文档", async () => {
+  const layout = fakeLayoutContext();
+  const hub = new LayoutWatchHub(layout.sharedEvents);
+  const abort = new AbortController();
+  const sub = await hub.subscribe(
+    fakeCore(() => layout.documents),
+    abort.signal,
+  );
+  expect((await nextWithin(sub.snapshots)).value).toMatchObject({ version: 1 });
+
+  // 断开期间补读先失败一次，退避重试后拿到最新版本。
+  layout.failNextRead(new Error("Core connection closed."));
+  await layout.replace({ spaces: [] }, "resync");
+  const recovered = await nextWithin(sub.snapshots);
+  expect(recovered.value).toMatchObject({ version: 2, value: { spaces: [] } });
+  abort.abort();
+  await expect(sub.snapshots.next()).resolves.toEqual({ done: true, value: undefined });
+});
+
+test("core 身份变化时结束 feed，不再无限重读旧快照（SIGO-195 review C5）", async () => {
+  const layout = fakeLayoutContext();
+  const hub = new LayoutWatchHub(layout.sharedEvents);
+  const abort = new AbortController();
+  const sub = await hub.subscribe(
+    fakeCore(() => layout.documents),
+    abort.signal,
+  );
+  await expect(nextWithin(sub.snapshots)).resolves.toMatchObject({
+    done: false,
+    value: { version: 1 },
+  });
+
+  layout.failNextRead(new CoreIdentityChangedError());
+  layout.emit("resync");
+  await expect(nextWithin(sub.snapshots)).resolves.toEqual({ done: true, value: undefined });
+  // 首次读 + 失效触发的那一次读，之后立即停止不再重读。
+  expect(layout.counts().reads).toBe(2);
+});
+
+function workbench(
+  documents: (signal: AbortSignal) => CoreDocuments,
+  sharedEvents: SharedDocInvalidationSource,
+  coreOptions?: { machine?: boolean },
+) {
+  const core = fakeCore(documents, coreOptions);
   class OneCore extends CoreSessions {
     override async find(coreId: string) {
       return coreId === core.coreId ? core : undefined;
@@ -195,7 +216,7 @@ function workbench(documents: (signal: AbortSignal) => CoreDocuments) {
     environmentId: "env-1",
     terminalControl: new TerminalControl(coreSessions, "env-1"),
     reruns: new TerminalReruns(coreSessions, "env-1"),
-    layoutWatches: new LayoutWatchHub(),
+    layoutWatches: new LayoutWatchHub(sharedEvents, coreSessions),
   };
   let active = true;
   const access = {
@@ -228,22 +249,9 @@ async function readLines(reader: ReadableStreamDefaultReader<string>, count: num
     .map((line): unknown => JSON.parse(line));
 }
 
-test("/api/layout/watch：先发快照，文档变化再发；取消后放掉 core 订阅", async () => {
-  const layout = fakeDocuments();
-  let opened = 0;
-  let released = 0;
-  const { options, access } = workbench(() => ({
-    read: layout.documents.read,
-    write: layout.documents.write,
-    async *watch(name, watchSignal) {
-      opened += 1;
-      try {
-        yield* layout.documents.watch!(name, watchSignal);
-      } finally {
-        released += 1;
-      }
-    },
-  }));
+test("/api/layout/watch：先发快照，文档变化再发；取消后卸载共享失效监听", async () => {
+  const layout = fakeLayoutContext();
+  const { options, access } = workbench(() => layout.documents, layout.sharedEvents);
   const response = await handleWorkbenchApi(
     {
       method: "POST",
@@ -260,7 +268,7 @@ test("/api/layout/watch：先发快照，文档变化再发；取消后放掉 co
   expect(await readLines(reader, 1)).toEqual([
     { kind: "snapshot", snapshot: { version: 1, value: { spaces: [] } }, home: homedir() },
   ]);
-  expect(opened).toBe(1);
+  expect(layout.counts().subscriptions).toBe(1);
 
   await layout.replace({ spaces: [] });
   expect(await readLines(reader, 1)).toEqual([
@@ -268,11 +276,11 @@ test("/api/layout/watch：先发快照，文档变化再发；取消后放掉 co
   ]);
 
   await reader.cancel();
-  await expect.poll(() => released).toBe(1);
+  await expect.poll(() => layout.counts().unsubscriptions).toBe(1);
 });
 
 test("/api/layout/watch：推送带首终端落点，不读 Git", async () => {
-  const layout = fakeDocuments();
+  const layout = fakeLayoutContext();
   await layout.replace({
     spaces: [
       {
@@ -293,7 +301,7 @@ test("/api/layout/watch：推送带首终端落点，不读 Git", async () => {
       },
     ],
   });
-  const base = workbench(() => layout.documents);
+  const base = workbench(() => layout.documents, layout.sharedEvents);
   const options = {
     ...base.options,
     repositories: {
@@ -323,29 +331,20 @@ test("/api/layout/watch：推送带首终端落点，不读 Git", async () => {
   await reader.cancel();
 });
 
-test("/api/layout/watch：旧环境没有文档通知时 501，读不到 core 时 404", async () => {
-  const layout = fakeDocuments();
-  const old = workbench(() => ({
-    read: layout.documents.read,
-    write: layout.documents.write,
-  }));
+test("/api/layout/watch：机器目标回 501，读不到 core 时 404", async () => {
+  const layout = fakeLayoutContext();
+  const machine = workbench(() => layout.documents, layout.sharedEvents, { machine: true });
   const response = await handleWorkbenchApi(
     { method: "POST", path: "/api/layout/watch", json: async () => ({ coreId: "core-1" }) },
-    old.options,
-    old.access,
+    machine.options,
+    machine.access,
   );
   expect({ status: response.status, body: await response.json() }).toEqual({
     status: 501,
     body: { error: "watch_unavailable" },
   });
 
-  const missing = workbench(() => ({
-    read: layout.documents.read,
-    write: layout.documents.write,
-    ...(layout.documents.watch && {
-      watch: layout.documents.watch.bind(layout.documents),
-    }),
-  }));
+  const missing = workbench(() => layout.documents, layout.sharedEvents);
   const notFound = await handleWorkbenchApi(
     { method: "POST", path: "/api/layout/watch", json: async () => ({ coreId: "other" }) },
     missing.options,
@@ -536,7 +535,7 @@ test("挂载共享 EnvironmentProjection.onDocInvalidated：零独立 watchCoreD
     reconnectBaseDelayMs: 40,
     reconnectMaxDelayMs: 80,
   });
-  const hub = new LayoutWatchHub(coreSessions.projection, coreSessions);
+  const hub = new LayoutWatchHub(coreSessions.projection!, coreSessions);
   const options = {
     coreSessions,
     environmentId: "env-layout-shared",

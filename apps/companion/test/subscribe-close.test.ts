@@ -2,34 +2,74 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 
-import { subscribeCore, watchCoreDocument } from "@sigo/hc-rpc";
+import { CoreIdentityChangedError, CoreRpcSession, encodeFrame, FRAME_KIND } from "@sigo/hc-rpc";
 import { expect, test } from "vitest";
 
-// 订阅对象必须能显式关闭（SIGO-196 review F2）：对从未 next() 过的 async generator 调 return()
-// 不会执行 body/finally；换 core 时靠 close() 释放 socket 和 45 秒心跳定时器。
+// 长期 framed 会话与事件订阅的显式关闭（SIGO-196 review F2 / SIGO-264）：
+// 身份不符时立即销毁刚建立的 socket；调用方提前 close 订阅通道或会话时立即释放资源且可重复调用。
 
-/** 一个只说 hello / events.subscribe 的 core：记录每条连接，关闭时从集合移除。 */
-async function fakeCore() {
+/** 一个只说 framed hello / events.subscribe 的 core：记录每条连接和退订 CLOSE 帧。 */
+async function fakeFramedCore() {
   const root = mkdtempSync("/tmp/hb-subscribe-close-");
   const path = join(root, "core.sock");
   const sockets = new Set<Socket>();
+  let closedChannels = 0;
+  let nextChannel = 1;
   const server: Server = createServer((socket) => {
     sockets.add(socket);
     socket.on("error", () => socket.destroy());
     socket.once("close", () => sockets.delete(socket));
-    let pending = "";
-    socket.on("data", (chunk) => {
-      pending += chunk.toString();
-      while (pending.includes("\n")) {
-        const end = pending.indexOf("\n");
-        const line = pending.slice(0, end);
-        pending = pending.slice(end + 1);
-        const request = JSON.parse(line) as { id: number; method: string };
-        const result =
-          request.method === "hello"
-            ? { core: { id: "core-1" }, generation: 1, framed: false }
-            : { channel: null, seq: 0, terminals: [] };
-        socket.write(JSON.stringify({ jsonrpc: "2.0", id: request.id, result }) + "\n");
+    let framed = false;
+    let buffer: Buffer = Buffer.alloc(0);
+
+    const sendFrame = (channel: number, payload: object) => {
+      socket.write(encodeFrame(channel, FRAME_KIND.DATA, Buffer.from(JSON.stringify(payload))));
+    };
+
+    const handleRpc = (request: { id: number; method: string }) => {
+      if (request.method === "hello") {
+        framed = true;
+        socket.write(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: request.id,
+            result: { core: { id: "core-1" }, generation: 1, framed: true },
+          }) + "\n",
+        );
+        return;
+      }
+      if (request.method === "events.subscribe") {
+        const channel = nextChannel++;
+        sendFrame(0, {
+          jsonrpc: "2.0",
+          id: request.id,
+          result: { channel, seq: 0, terminals: [] },
+        });
+      }
+    };
+
+    socket.on("data", (chunk: Buffer) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      while (buffer.length > 0) {
+        if (!framed) {
+          const nl = buffer.indexOf(0x0a);
+          if (nl === -1) return;
+          const line = buffer.subarray(0, nl).toString("utf8");
+          buffer = buffer.subarray(nl + 1);
+          handleRpc(JSON.parse(line) as { id: number; method: string });
+        } else {
+          if (buffer.length < 9) return;
+          const kind = buffer.readUInt8(4);
+          const length = buffer.readUInt32LE(5);
+          if (buffer.length < 9 + length) return;
+          const payload = buffer.subarray(9, 9 + length);
+          buffer = buffer.subarray(9 + length);
+          if (kind === FRAME_KIND.CLOSE) {
+            closedChannels += 1;
+          } else if (kind === FRAME_KIND.DATA) {
+            handleRpc(JSON.parse(payload.toString("utf8")) as { id: number; method: string });
+          }
+        }
       }
     });
   });
@@ -40,6 +80,7 @@ async function fakeCore() {
   return {
     path,
     sockets,
+    closedChannels: () => closedChannels,
     async stop() {
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -48,14 +89,21 @@ async function fakeCore() {
   };
 }
 
-test("不迭代 messages 直接 close：socket 关闭，重复 close 安全", async () => {
-  const core = await fakeCore();
+test("订阅事件通道后直接 close：发 CLOSE 帧释放通道，关闭会话释放 socket 且重复 close 安全", async () => {
+  const core = await fakeFramedCore();
   const abort = new AbortController();
   try {
-    const subscription = await subscribeCore(core.path, abort.signal);
+    const session = await CoreRpcSession.connect(core.path, {
+      expectedCoreId: "core-1",
+      signal: abort.signal,
+    });
+    const subscription = await session.subscribeEvents({ signal: abort.signal });
     expect(core.sockets.size).toBe(1);
     subscription.close();
     subscription.close();
+    await expect.poll(() => core.closedChannels()).toBe(1);
+    session.close();
+    session.close();
     await expect.poll(() => core.sockets.size).toBe(0);
   } finally {
     abort.abort();
@@ -63,27 +111,16 @@ test("不迭代 messages 直接 close：socket 关闭，重复 close 安全", as
   }
 });
 
-test("core 身份不符时 watchCoreDocument 关闭刚建立的订阅", async () => {
-  const core = await fakeCore();
+test("core 身份不符时 CoreRpcSession.connect 立即关闭刚建立的 socket", async () => {
+  const core = await fakeFramedCore();
   const abort = new AbortController();
   try {
-    const watching = watchCoreDocument(core.path, "other-core", "herdr-app", abort.signal);
-    await expect(watching.next()).rejects.toThrow("Core identity changed.");
-    await expect.poll(() => core.sockets.size).toBe(0);
-  } finally {
-    abort.abort();
-    await core.stop();
-  }
-});
-
-test("调用方提前放弃 watchCoreDocument：finally 关闭 socket", async () => {
-  const core = await fakeCore();
-  const abort = new AbortController();
-  try {
-    const watching = watchCoreDocument(core.path, "core-1", "herdr-app", abort.signal);
-    await expect(watching.next()).resolves.toMatchObject({ done: false });
-    expect(core.sockets.size).toBe(1);
-    await watching.return(undefined);
+    await expect(
+      CoreRpcSession.connect(core.path, {
+        expectedCoreId: "other-core",
+        signal: abort.signal,
+      }),
+    ).rejects.toBeInstanceOf(CoreIdentityChangedError);
     await expect.poll(() => core.sockets.size).toBe(0);
   } finally {
     abort.abort();

@@ -133,8 +133,18 @@ if (!app.requestSingleInstanceLock()) {
     });
 }
 
+function testRestartDelay(envName: string): number | undefined {
+  if (app.isPackaged) return undefined;
+  const raw = process.env[envName];
+  if (!raw) return undefined;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 && parsed <= 30_000 ? parsed : undefined;
+}
+
 async function start() {
   const stateDirectory = process.env.SIGO_STATE_DIR || join(homedir(), ".sigo");
+  const companionRestartDelayMs = testRestartDelay("SIGO_TEST_COMPANION_RESTART_MS");
+  const terminalHostRestartDelayMs = testRestartDelay("SIGO_TEST_TERMINAL_HOST_RESTART_MS");
 
   // 当前工作台窗口；托管状态等回调可能在窗口打开前同步触发，先声明。
   let window:
@@ -166,6 +176,7 @@ async function start() {
       },
       // 命令行的 Companion 先在运行：经状态目录里的本机凭据确认，直接连它，不起子进程抢锁。
       probe: (signal) => findServingCompanion(stateDirectory, signal),
+      ...(companionRestartDelayMs !== undefined && { restartDelayMs: companionRestartDelayMs }),
     },
   );
   // 一台电脑一个环境服务（ADR-0014）：工作台窗口与主进程都是 Companion 的本机主人客户端，主进程不持有环境状态。
@@ -209,6 +220,9 @@ async function start() {
   // 终端 Host（ADR-0017）：独立的 utility process，开发模式也启动；主进程只在开窗时交接端口。
   const terminalHost = new TerminalHostProcess(
     fileURLToPath(new URL("./terminal-host-process.js", import.meta.url)),
+    terminalHostRestartDelayMs !== undefined
+      ? { baseDelayMs: terminalHostRestartDelayMs }
+      : undefined,
   );
   // 所有退出路径（托盘、应用菜单、Dock、Cmd+Q）：在线时先确认，再停掉 Companion 放行。
   const quitGuard = new QuitGuard({

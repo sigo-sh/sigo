@@ -127,9 +127,6 @@ describe("Companion 与领域层写操作结果未知语义（SIGO-260）", () =
       name: "default",
       directory: { terminals: [{ address: "t7", state: "live" }] },
       documents: () => layout.documents,
-      follow: async () => {
-        throw new Error("unused");
-      },
       observe: async function* () {},
       terminal: async () => undefined,
       run: async () => {
@@ -184,9 +181,6 @@ describe("Companion 与领域层写操作结果未知语义（SIGO-260）", () =
       name: "default",
       directory: { terminals: [{ address: "t7", state: "live" }] },
       documents: () => memoryDocuments(seed).documents,
-      follow: async () => {
-        throw new Error("unused");
-      },
       observe: async function* () {},
       terminal: async () => ({ address: "t7", state: "live" }),
       run: async () => "t8",
@@ -318,9 +312,6 @@ describe("Companion 与领域层写操作结果未知语义（SIGO-260）", () =
       name: "default",
       directory: { terminals: [blockedTerminal] },
       documents: () => memoryDocuments(seed).documents,
-      follow: async () => {
-        throw new Error("unused");
-      },
       observe: async function* () {},
       terminal: async () => blockedTerminal,
       run: async () => "t8",

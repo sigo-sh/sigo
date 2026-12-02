@@ -26,6 +26,7 @@ import {
 } from "../../ui/index.ts";
 import { DesktopCoreLost, DesktopCoreLostFooter } from "../desktop/desktop-core-lost.tsx";
 import { DesktopWelcome } from "../desktop/desktop-welcome.tsx";
+import { reconnectTerminalHost, useTerminalHostStatus } from "../desktop/terminal-host.ts";
 import { useCompanionPresence } from "../desktop/use-companion-restarts.ts";
 import { useDesktopEnvironments } from "../desktop/use-desktop.ts";
 import { ApprovalRequests, WaitingForApproval } from "../devices/approval-views.tsx";
@@ -46,7 +47,11 @@ import { StandaloneNewTerminal } from "../terminals/standalone-new-terminal.tsx"
 import { TERMINAL_ROUTE, terminalFromParams } from "../terminals/terminal-links.ts";
 import { TerminalView, TerminalPageHostContext } from "../terminals/terminal-page.tsx";
 import { computerSpaces } from "./computer-spaces.ts";
-import { RemoteCoreLostBanner, TransportLostBanner } from "./connection-banners.tsx";
+import {
+  RemoteCoreLostBanner,
+  TerminalHostStatusBanner,
+  TransportLostBanner,
+} from "./connection-banners.tsx";
 import { resolveConnectionScopes } from "./connection-scopes.ts";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
 import { DeskShell } from "./desk-shell.tsx";
@@ -595,6 +600,7 @@ function ComputerMain({
   // Web 读不到远端电脑但之前读到过目录：工作台留在原处，窗格保留最后一帧并调暗，底部写失联多久（DeskStatePanes）。
   // 桌面主区看账号下另一台电脑（SIGO-112）时同样处理：那台电脑失联不是本机 core 断开。
   const companionPresence = useCompanionPresence();
+  const terminalHostStatus = useTerminalHostStatus();
   const existingDirectory =
     environment.data?.kind === "directory" ? environment.data.directory : undefined;
   const scopes = resolveConnectionScopes({
@@ -648,10 +654,13 @@ function ComputerMain({
     fallbackNextRetryAt: environment.nextRetryAt,
     onRetry: environment.refetch,
   });
+  // 桌面原生 TerminalHost 直连窗格在 Companion 重启期间保持存活，不拆掉重建（由 companionRestarts 唤醒控制流重连）；
+  // 本机浏览器走 Companion 内嵌 Host，重启后递增 recoveries 重新附着。
   const recoveries =
     reconnect.snapshot.recoveries +
     computer.recoveries +
-    (localCore ? companionPresence.restarts : 0);
+    (localCore && !desktop ? companionPresence.restarts : 0);
+  const localHostStatus = desktop && localCore ? terminalHostStatus : undefined;
   const isTrusted = result?.kind === "directory" || result?.kind === "devices";
   const refusal = authorize.isError ? remoteRefusal(authorize.error) : undefined;
 
@@ -852,6 +861,15 @@ function ComputerMain({
             onRetry={() => void environment.refetch()}
           />
         )}
+      {localHostStatus && localHostStatus.state !== "ready" && !coreLost && (
+        <TerminalHostStatusBanner
+          state={localHostStatus.state}
+          attempt={localHostStatus.attempt}
+          nextRetryAt={localHostStatus.nextRetryAt}
+          reason={localHostStatus.reason}
+          onRetry={reconnectTerminalHost}
+        />
+      )}
       {coreLost && (
         <DesktopCoreLost
           reconnect={reconnect.snapshot}
@@ -883,6 +901,8 @@ function ComputerMain({
       value={{
         lost: scopes.pausesPanes,
         recoveries,
+        ...(desktop && localCore && { companionRestarts: companionPresence.restarts }),
+        ...(localHostStatus && { hostStatus: localHostStatus.state }),
         reportFrame,
         probeEnvironment: environment.probe,
         computer:

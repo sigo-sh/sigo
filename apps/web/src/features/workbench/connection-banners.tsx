@@ -129,3 +129,56 @@ export function RemoteCoreLostBanner({
     </section>
   );
 }
+
+/** 桌面终端 Host 进程单独退出/不可用横幅：明确范围仅限本机终端画面与输入，目录与远端电脑正常。 */
+export function TerminalHostStatusBanner({
+  state,
+  attempt,
+  nextRetryAt,
+  reason,
+  onRetry,
+}: {
+  state: "restarting" | "unavailable";
+  attempt: number;
+  nextRetryAt: number | null;
+  reason?: string | undefined;
+  onRetry: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (nextRetryAt === null) return;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [nextRetryAt]);
+
+  const title = state === "restarting" ? "终端 Host 正在重启" : "终端 Host 不可用";
+  const detail =
+    reason ||
+    "仅影响本机终端画面与输入，目录、布局与远端电脑正常。终端 Host 恢复后窗格将自动重连。";
+
+  return (
+    <section
+      aria-label={title}
+      data-slot="terminal-host-banner"
+      data-scope="terminal_host"
+      data-state={state}
+      className="flex flex-wrap items-center gap-3.5 border-b border-line-hair bg-status-attention-dim px-4.5 py-3 text-body"
+    >
+      <AlertTriangle aria-hidden="true" className="size-4.5 flex-none text-status-attention" />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span role="status" className="flex flex-col gap-0.5">
+          <span className="font-semibold">{title}</span>
+          <span className="text-body-sm text-fg-muted">{detail}</span>
+        </span>
+        {state === "restarting" && (
+          <span className="text-body-sm text-fg-muted">
+            {countdownText(attempt, nextRetryAt, now)}
+          </span>
+        )}
+      </span>
+      <Button type="button" size="small" variant="outline" onClick={onRetry}>
+        立即重试
+      </Button>
+    </section>
+  );
+}

@@ -511,8 +511,9 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       // 受信设备不带证明会被拒；本机主人由传输层证明身份，不带证明也照常进入。
       if (proofRequired) expect(await client.probe("/api/layout/watch", { coreId })).toBe(403);
 
-      // Companion 的 Inbox 持有一条布局订阅，供 Agent 投影判断窗格归属。
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      // Companion 的 Inbox 持有一条布局订阅，供 Agent 投影判断窗格归属（真实 core 无法在服务端计数，仅协议夹具断言）。
+      const canCountSubscribers = core.documentSubscribers?.() !== undefined;
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       // 同一个 core 开两条并发流，继续共用 Inbox 已建立的 core 订阅。
       const [firstStream, secondStream] = await Promise.all([
@@ -534,7 +535,7 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
       expect(second.snapshot).toEqual(current);
 
       // 多订阅者共用一条上游：不是每个 HTTP 流各开一条。
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       // 外部客户端（Herdr App / rodeo）直接写 core 的文档：两条流都收到同一新版本。
       await layoutRpc(core.socketPath, "doc.set", {
@@ -555,9 +556,9 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
 
       // HTTP 流都关闭后 Inbox 仍需要这条共享订阅，最后一位订阅者释放由 hub 单测覆盖。
       await firstStream.close();
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
       await secondStream.close();
-      if (core.documentSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
+      if (canCountSubscribers) await expect.poll(() => core.documentSubscribers?.()).toBe(1);
 
       const missing = await client.request("/api/layout/watch", { coreId: "missing-core" });
       expect(missing.status).toBe(404);

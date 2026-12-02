@@ -146,7 +146,10 @@ export function TerminalObserver({
   const visible = paneVisible && windowRole === "active";
   const paused = use(PausedSceneObservation);
   const preparing = (use(PreparingScene) || (paneVisible && windowRole !== "active")) && !paused;
-  const pausedByLoss = coreLink.lost || Boolean(targetLoss);
+  const hostDown =
+    client.target.via === "local" &&
+    (coreLink.hostStatus === "restarting" || coreLink.hostStatus === "unavailable");
+  const pausedByLoss = coreLink.lost || Boolean(targetLoss) || hostDown;
   const viewing = status === "viewing";
   useSeenAgent(inboxEntry, viewing && visible && !preparing && !coreLink.computer && !targetLoss);
   const actionTarget = JSON.stringify([environmentId, reference.coreId, address, viewportKey]);
@@ -213,6 +216,7 @@ export function TerminalObserver({
     connection,
     visible: visible && sizeAuthority,
     coreLost: pausedByLoss,
+    companionRestarts: coreLink.companionRestarts ?? 0,
     recovery: coreLink.recoveries > 0 || recovered || attempt > 0,
     retainCanvas,
     fontSize,
@@ -270,9 +274,9 @@ export function TerminalObserver({
   const lostFrame = machineLostFrame || computerLostFrame;
   const paneScope = resolvePaneStreamScope({
     status,
-    pausedByLoss,
+    pausedByLoss: coreLink.lost || Boolean(targetLoss),
     exited,
-    hostUnavailable: operationError.startsWith("终端 Host 不可用"),
+    hostUnavailable: hostDown || operationError.startsWith("终端 Host 不可用"),
   });
   // 别的设备刚输入过：提示 10 秒后收起；本机再输入也会立刻收起。
   useEffect(() => {
@@ -354,6 +358,20 @@ export function TerminalObserver({
         <p role="status" className="text-label text-fg-subtle">
           进程在打开前已退出，没有保留画面。
         </p>
+      )}
+      {hostDown && !coreLink.lost && !exited && (
+        <Alert
+          variant="destructive"
+          data-slot="pane-host-status"
+          data-scope="pane_stream"
+          data-state="host_unavailable"
+        >
+          <AlertDescription>
+            {coreLink.hostStatus === "restarting"
+              ? "终端 Host 正在重启，画面与输入恢复后将自动重连。"
+              : "终端 Host 不可用，仅影响本机终端画面与输入。"}
+          </AlertDescription>
+        </Alert>
       )}
       {status === "unavailable" && !pausedByLoss && !exited && (
         <Alert variant="destructive">

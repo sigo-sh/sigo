@@ -7,6 +7,12 @@ export interface TerminalHostChild<Port> {
   onExit(listener: (code: number) => void): void;
 }
 
+/** 终端 Host 子进程生命周期状态（推给渲染端按范围展示，绝不误判为 core 失联）。 */
+export type TerminalHostProcessState =
+  | { readonly state: "running" }
+  | { readonly state: "restarting"; readonly attempt: number; readonly nextRetryAt: number }
+  | { readonly state: "stopped"; readonly attempt: number; readonly nextRetryAt: null };
+
 export interface TerminalHostSupervisorOptions<Target, Port> {
   fork(): TerminalHostChild<Port>;
   /** 新建一对端口：一头给 Host，一头给渲染端。 */
@@ -16,6 +22,12 @@ export interface TerminalHostSupervisorOptions<Target, Port> {
   /** 窗口还在（没销毁）。 */
   alive(target: Target): boolean;
   now(): number;
+  /** 墙钟毫秒（用于向渲染端报告下次重启倒计时）；默认 `Date.now()`。 */
+  wallNow?(): number;
+  /** 重启基础延迟覆盖（测试观测用，默认 `TERMINAL_HOST_RESTART.baseDelayMs`）。 */
+  baseDelayMs?: number;
+  /** Host 子进程运行/重启/停止状态变化回调。 */
+  onStateChange?(state: TerminalHostProcessState): void;
   log(message: string): void;
 }
 
@@ -48,9 +60,20 @@ export class TerminalHostSupervisor<Target, Port> {
   #failures = 0;
   #restart: ReturnType<typeof setTimeout> | undefined;
   #stopped = false;
+  #state: TerminalHostProcessState = { state: "running" };
 
   constructor(options: TerminalHostSupervisorOptions<Target, Port>) {
     this.#options = options;
+  }
+
+  /** 当前 Host 子进程状态。 */
+  get state(): TerminalHostProcessState {
+    return this.#state;
+  }
+
+  #setState(state: TerminalHostProcessState): void {
+    this.#state = state;
+    this.#options.onStateChange?.(state);
   }
 
   /** 给这个窗口接一条 Host 端口（页面加载或重载时）。Host 不在时（含放弃重启之后）重新起。 */
@@ -95,6 +118,7 @@ export class TerminalHostSupervisor<Target, Port> {
       if (this.#child !== child) return;
       this.#spawned = true;
       this.#spawnedAt = this.#options.now();
+      this.#setState({ state: "running" });
       const waiting = [...this.#pending];
       this.#pending.clear();
       for (const target of waiting) this.#hand(target);
@@ -122,13 +146,14 @@ export class TerminalHostSupervisor<Target, Port> {
         `终端 Host 连续 ${this.#failures} 次重启都没稳定下来，停止重启；重新载入页面会再试`,
       );
       this.#pending.clear();
+      this.#setState({ state: "stopped", attempt: this.#failures, nextRetryAt: null });
       return;
     }
-    const delay = Math.min(
-      TERMINAL_HOST_RESTART.baseDelayMs * 2 ** this.#failures,
-      TERMINAL_HOST_RESTART.maxDelayMs,
-    );
+    const baseDelay = this.#options.baseDelayMs ?? TERMINAL_HOST_RESTART.baseDelayMs;
+    const delay = Math.min(baseDelay * 2 ** this.#failures, TERMINAL_HOST_RESTART.maxDelayMs);
     this.#failures++;
+    const wallNow = this.#options.wallNow?.() ?? Date.now();
+    this.#setState({ state: "restarting", attempt: this.#failures, nextRetryAt: wallNow + delay });
     this.#restart = setTimeout(() => {
       this.#restart = undefined;
       if (!this.#stopped && !this.#child) this.#start();

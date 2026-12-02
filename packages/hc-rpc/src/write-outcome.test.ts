@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import {
-  callCoreDocument,
   callSessionDocument,
   CoreInputUnavailable,
   CoreRpcError,
@@ -15,9 +14,7 @@ import {
   encodeFrame,
   FRAME_KIND,
   isWriteOutcomeUnknown,
-  runCoreTerminal,
   runSessionTerminal,
-  sendCoreInput,
   sendSessionInput,
 } from "./index.ts";
 
@@ -285,84 +282,5 @@ describe("写操作结果未知语义（SIGO-260）", () => {
     } finally {
       session.close();
     }
-  });
-
-  test("短连接写操作：发出后断链或超时同样返回 outcomeUnknown=true，与发出前取消和明确拒绝区分", async () => {
-    const core = await startTestCore((req, peer) => {
-      if (req.method === "terminal.keys" && req.params["terminal"] === "t-drop") {
-        // 收到写请求后立刻断开 socket（回执丢失）
-        peer.socket.destroy();
-        return;
-      }
-      if (req.method === "terminal.send" && req.params["terminal"] === "t-reject") {
-        peer.sendError(req.id, "not_found");
-        return;
-      }
-      if (req.method === "terminal.run") {
-        // 收到后不回复，由 signal 超时触发
-        return;
-      }
-      if (req.method === "doc.set") {
-        peer.socket.destroy();
-      }
-    });
-
-    // 发出前已 abort -> 未发送（outcomeUnknown = false）
-    const preAborted = AbortSignal.abort();
-    await expect(
-      sendCoreInput(core.path, "core-write-1", "t-drop", { keys: ["a"] }, preAborted),
-    ).rejects.toSatisfy(
-      (error: unknown) =>
-        error instanceof CoreSessionError && !error.outcomeUnknown && !isWriteOutcomeUnknown(error),
-    );
-    expect(core.methodCounts["terminal.keys"]).toBeUndefined();
-
-    // 发出后断链 -> outcomeUnknown = true
-    await expect(
-      sendCoreInput(
-        core.path,
-        "core-write-1",
-        "t-drop",
-        { keys: ["a"] },
-        AbortSignal.timeout(2_000),
-      ),
-    ).rejects.toSatisfy((error: unknown) => isWriteOutcomeUnknown(error));
-
-    // core 明确拒绝 -> CoreInputUnavailable
-    await expect(
-      sendCoreInput(
-        core.path,
-        "core-write-1",
-        "t-reject",
-        { text: "hi" },
-        AbortSignal.timeout(2_000),
-      ),
-    ).rejects.toBeInstanceOf(CoreInputUnavailable);
-
-    // terminal.run 发出后超时 -> outcomeUnknown = true
-    await expect(
-      runCoreTerminal(
-        core.path,
-        "core-write-1",
-        { argv: ["/bin/sh"], cwd: "/tmp", name: null, labels: {}, keep: false },
-        AbortSignal.timeout(80),
-      ),
-    ).rejects.toSatisfy((error: unknown) => isWriteOutcomeUnknown(error));
-
-    // doc.set 发出后断链 -> outcomeUnknown = true
-    await expect(
-      callCoreDocument(
-        core.path,
-        "core-write-1",
-        "doc.set",
-        { name: "herdr-app", version: 1, value: { spaces: [] } },
-        AbortSignal.timeout(2_000),
-      ),
-    ).rejects.toSatisfy((error: unknown) => isWriteOutcomeUnknown(error));
-
-    expect(core.methodCounts["terminal.keys"]).toBe(1);
-    expect(core.methodCounts["terminal.send"]).toBe(1);
-    expect(core.methodCounts["terminal.run"]).toBe(1);
-    expect(core.methodCounts["doc.set"]).toBe(1);
   });
 });
