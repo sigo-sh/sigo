@@ -1,10 +1,13 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { crc32 } from "node:zlib";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { cleanUp, evidenceDir, startCore } from "./core-fixture.ts";
+import { captureScreen, cleanUp, coreRpc, evidenceDir, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
@@ -17,18 +20,21 @@ async function withClipboardProbe(
   verify: (
     local: LocalEnvironment,
     probe: Awaited<ReturnType<typeof startCore>>["probe"],
+    core: Awaited<ReturnType<typeof startCore>>,
   ) => Promise<void>,
+  extraTerminals: string[] = [],
 ) {
   const root = mkdtempSync("/tmp/sigo-clipboard-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
   try {
-    core = await startCore(join(root, "core"), "clipboard-probe", undefined, {
+    core = await startCore(join(root, "core 终端"), "clipboard-probe", undefined, {
       mode: "bracketed-paste",
+      extraTerminals,
     });
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await local.signIn(page);
-    await verify(local, core.probe);
+    await verify(local, core.probe, core);
   } finally {
     await cleanUp(
       () => local?.dispose(),
@@ -139,14 +145,13 @@ test("真实工作台拖选只在打开自动复制时写一次正确的选区",
   });
 });
 
-test("浏览器拒绝读取剪贴板时提示可行入口，设置开关可访问且刷新保留", async ({ page }) => {
+test("浏览器拒绝主动读取剪贴板时提示系统粘贴入口", async ({ page }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   test.skip(
     test.info().project.use.browserName !== "chromium",
     "此用例在 Chromium 用 Permissions Policy 拒绝读写。",
   );
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
   await withClipboardProbe(page, async (local, probe) => {
     await page.route(
       (url) => url.origin === local.origin,
@@ -162,17 +167,27 @@ test("浏览器拒绝读取剪贴板时提示可行入口，设置开关可访�
         });
       },
     );
-    const { input } = await enterClipboardProbe(page, local);
+    await enterClipboardProbe(page, local);
     const before = await probe();
     await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
     const palette = page.getByRole("dialog", { name: "命令面板" });
-    await palette.getByRole("option", { name: /粘贴纯文本/ }).click();
+    await palette.getByRole("option", { name: /^粘贴/ }).click();
     const message = page.getByRole("alert").filter({ hasText: "未能粘贴" });
     await expect(message).toContainText("试试终端右键菜单中的「粘贴」");
+    await expect(message).toContainText("在终端输入区按系统粘贴键");
     expect((await probe()).keys).toBe(before.keys);
 
+    await page.screenshot({ path: join(evidenceDir("SIGO-267"), "clipboard-read-denied.png") });
+  });
+});
+
+test("选中即复制设置可访问且刷新保留", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
+  await withClipboardProbe(page, async (local) => {
+    const { input } = await enterClipboardProbe(page, local);
     const root = evidenceDir("SIGO-233");
-    await page.screenshot({ path: join(root, "clipboard-read-denied.png") });
     const url = new URL(page.url());
     url.searchParams.set("settings", "keyboard");
     await page.goto(url.href);
@@ -209,10 +224,12 @@ async function withNativeClipboardProbe(
     app: Awaited<ReturnType<typeof launchDesktop>>,
     page: Page,
     probe: Awaited<ReturnType<typeof startCore>>["probe"],
+    core: Awaited<ReturnType<typeof startCore>>,
+    root: string,
   ) => Promise<void>,
 ) {
   const root = mkdtempSync("/tmp/sigo-native-clipboard-");
-  const coreRoot = join(root, "core");
+  const coreRoot = join(root, "core 终端");
   const socket = join(coreRoot, "herdr-core", "default.sock");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
@@ -230,7 +247,7 @@ async function withNativeClipboardProbe(
         app?.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("paste")?.enabled),
       )
       .toBe(true);
-    await verify(app, page, core.probe);
+    await verify(app, page, core.probe, core, root);
   } finally {
     await cleanUp(
       () => app?.close(),
@@ -349,5 +366,306 @@ test("桌面剪贴板替身经原生菜单只投递一次，拒绝经 IPC 返回
       }
     });
     expect(rejected).toBe(true);
+  });
+});
+
+const imageEndpoint = "/api/terminal/image-paste";
+const samplePng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG1sAAAAASUVORK5CYII=",
+  "base64",
+);
+
+function multiChunkPng() {
+  const text = Buffer.from(`Note\0${"sigo".repeat(9500)}`);
+  const chunk = Buffer.alloc(text.length + 12);
+  chunk.writeUInt32BE(text.length);
+  chunk.write("tEXt", 4);
+  text.copy(chunk, 8);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
+  return Buffer.concat([samplePng.subarray(0, -12), chunk, samplePng.subarray(-12)]);
+}
+
+async function pasteImage(input: Locator, buffer: Buffer, type = "image/png") {
+  await input.evaluate(
+    (element, { bytes, type }) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(
+        new File([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], "截图.png", { type }),
+      );
+      clipboardData.setData("text/plain", "不应写入的同剪贴板文本");
+      element.dispatchEvent(
+        new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+      );
+    },
+    { bytes: buffer.toString("base64"), type },
+  );
+}
+
+function pastedPath(before: string, after: string) {
+  expect(after.startsWith(before)).toBe(true);
+  const text = Buffer.from(after.slice(before.length), "hex").toString();
+  expect(text.startsWith("\x1b[200~")).toBe(true);
+  expect(text.endsWith("\x1b[201~")).toBe(true);
+  const argument = text.slice(6, -6);
+  expect(argument).not.toMatch(/[\r\n]/u);
+  expect(argument).not.toContain("\x1b");
+  const path = execFileSync(
+    "python3",
+    ["-c", "import shlex, sys; [path] = shlex.split(sys.argv[1]); print(path)", argument],
+    { encoding: "utf8" },
+  ).trimEnd();
+  expect(path).toContain("core 终端");
+  return path;
+}
+
+test("本机浏览器原生事件形态使 core 落盘，PTY 仅收到一次图片路径", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  await withClipboardProbe(page, async (local, probe, core) => {
+    const { input } = await enterClipboardProbe(page, local);
+    const before = await probe();
+    const image = multiChunkPng();
+    await pasteImage(input, image, "");
+    await expect.poll(async () => (await probe()).keys.length).toBeGreaterThan(before.keys.length);
+    const after = await probe();
+    const path = pastedPath(before.keys, after.keys);
+    expect(readFileSync(path)).toEqual(image);
+    await input.press("x");
+    await expect
+      .poll(probe)
+      .toMatchObject({ pid: before.pid, grid: before.grid, keys: after.keys + "78" });
+
+    const payload = {
+      kind: "begin",
+      transfer: crypto.randomUUID(),
+      streamId: crypto.randomUUID(),
+      generation: crypto.randomUUID(),
+      visibilityRevision: 0,
+      type: "image/png",
+      bytes: samplePng.length,
+      data: samplePng.toString("base64"),
+    };
+    const unauthed = await fetch(local.origin + imageEndpoint, {
+      method: "POST",
+      headers: { Origin: local.origin, "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    expect(unauthed.status).toBe(403);
+    const other = await local.owner();
+    expect((await other(imageEndpoint, payload)).status).toBe(409);
+    expect(
+      (await coreRpc(core.socketPath, "terminal.kill", { terminal: "t7" })).error,
+    ).toBeUndefined();
+    expect(
+      (await coreRpc(core.socketPath, "terminal.rm", { terminal: "t7" })).error,
+    ).toBeUndefined();
+    await expect.poll(() => existsSync(path)).toBe(false);
+    writeFileSync(
+      join(evidenceDir("SIGO-267"), "web-image-pty.json"),
+      JSON.stringify(
+        {
+          before,
+          after,
+          landedBytes: image.length,
+          removedWithTerminal: true,
+          noSessionStatus: unauthed.status,
+        },
+        null,
+        2,
+      ),
+    );
+  });
+});
+
+test("无效图片与过大图片走终端反馈区，纯文本和路径均未投递", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  await page.addInitScript({ path: createRequire(import.meta.url).resolve("axe-core/axe.min.js") });
+  await withClipboardProbe(page, async (local, probe) => {
+    const { input } = await enterClipboardProbe(page, local);
+    const before = await probe();
+    const alert = page.getByRole("alert").filter({ hasText: "未能上传图片" });
+    await pasteImage(input, Buffer.from("伪装成 PNG"));
+    await expect(alert).toContainText("图片格式无效");
+    await alert.evaluate(async (element) => {
+      const { axe } = window as typeof window & {
+        axe: { run(context: Element, options: unknown): Promise<{ violations: unknown[] }> };
+      };
+      const { violations } = await axe.run(element, {
+        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+      });
+      if (violations.length) throw new Error(JSON.stringify(violations));
+    });
+    await page.screenshot({ path: join(evidenceDir("SIGO-267"), "web-image-format-error.png") });
+    await input.evaluate((element) => {
+      const data = new DataTransfer();
+      data.items.add(
+        new File([new Uint8Array(8 * 1024 * 1024 + 1)], "大图.png", { type: "image/png" }),
+      );
+      element.dispatchEvent(
+        new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }),
+      );
+    });
+    await expect(alert).toContainText("不能超过 8 MiB");
+    expect((await probe()).keys).toBe(before.keys);
+  });
+});
+
+function gate<T>() {
+  let resolve!: (result: T) => void;
+  const promise = new Promise<T>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
+}
+
+for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
+  test(`图片分块上传期间${action}后回收暂存，迟到路径不写入`, async ({ page }) => {
+    test.skip(!hc, "需要隔离的真实 hc");
+    const screen = await captureScreen(page);
+    await withClipboardProbe(
+      page,
+      async (local, probe, core) => {
+        const ready = gate<string>();
+        const release = gate<void>();
+        const cancel = gate<number>();
+        await page.route(`**${imageEndpoint}`, async (route) => {
+          const command = route.request().postDataJSON();
+          if (command.kind === "chunk") {
+            ready.resolve(command.transfer);
+            await release.promise;
+            await route.abort().catch(() => undefined);
+          } else if (command.kind === "cancel") {
+            const reply = await route.fetch();
+            cancel.resolve(reply.status());
+            await route.fulfill({ response: reply });
+          } else await route.continue();
+        });
+        const { input, output } = await enterClipboardProbe(page, local);
+        const before = await probe();
+        const parts = join(dirname(core.socketPath), "herdr-core", "core 终端", "files", "t7");
+        const files = () => (existsSync(parts) ? readdirSync(parts) : []);
+        try {
+          await pasteImage(input, multiChunkPng());
+          const upload = await ready.promise;
+          expect(files()).toEqual([expect.stringMatching(/^\.hc-put-/)]);
+          if (action === "后续输入") {
+            await input.press("x");
+            await expect.poll(probe).toMatchObject({ pid: before.pid, keys: before.keys + "78" });
+            await expect.poll(() => screen(output.locator("canvas").first())).toContain("78");
+          } else if (action === "切换窗格") {
+            await page.getByRole("link", { name: "switch-target", exact: true }).click();
+            await page.getByRole("link", { name: "clipboard-probe", exact: true }).click();
+          } else {
+            const keep = await coreRpc(core.socketPath, "terminal.keep", {
+              terminal: "t7",
+              keep: true,
+            });
+            expect(keep.error).toBeUndefined();
+            if (!before.pid) throw new Error("缺少隔离探针 PID");
+            process.kill(before.pid, "SIGKILL");
+            await expect
+              .poll(async () => {
+                const { result } = await coreRpc(core.socketPath, "terminal.get", {
+                  terminal: "t7",
+                });
+                return result &&
+                  typeof result === "object" &&
+                  "pid" in result &&
+                  result.pid !== before.pid
+                  ? result.pid
+                  : null;
+              })
+              .toEqual(expect.any(Number));
+            const { result } = await coreRpc(core.socketPath, "terminal.get", { terminal: "t7" });
+            expect(result).not.toMatchObject({ pid: before.pid });
+          }
+          expect(await cancel.promise).toBe(204);
+          expect(
+            (
+              await page.request.post(local.origin + imageEndpoint, {
+                headers: { Origin: local.origin },
+                data: { kind: "finish", transfer: upload },
+              })
+            ).status(),
+          ).toBe(409);
+          await expect.poll(files).toEqual([]);
+          if (action !== "终端实例替换") {
+            await output.press("Enter");
+            await input.press("y");
+            const expected = before.keys + (action === "后续输入" ? "7879" : "79");
+            await expect.poll(probe).toMatchObject({ pid: before.pid, keys: expected });
+          } else {
+            const screen = await coreRpc(core.socketPath, "terminal.read", { terminal: "t7" });
+            expect(screen.error).toBeUndefined();
+            expect(JSON.stringify(screen.result)).not.toContain("sigo-clipboard");
+          }
+          writeFileSync(
+            join(evidenceDir("SIGO-267"), `web-image-cancel-${action}.json`),
+            JSON.stringify({ before, canceled: true, stageFilesAfter: files() }, null, 2),
+          );
+        } finally {
+          release.resolve();
+        }
+      },
+      action === "切换窗格" ? ["switch-target"] : [],
+    );
+  });
+}
+
+test("桌面原生菜单和系统快捷键读取位图与复制的图片文件 @desktop", async () => {
+  test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 图形会话和隔离 hc");
+  await withNativeClipboardProbe(async (app, page, probe, _core, root) => {
+    const src = join(root, "复制的 图片.png");
+    writeFileSync(src, samplePng);
+    await app.evaluate(
+      ({ clipboard, ClipboardItem }, { file, bytes }) => {
+        let count = 0;
+        Object.defineProperty(clipboard, "read", {
+          value: async () => {
+            count++;
+            const image = { "image/png": new Blob([new Uint8Array(bytes)], { type: "image/png" }) };
+            const reference = { "text/uri-list": new Blob([file], { type: "text/uri-list" }) };
+            return [
+              new ClipboardItem({ "text/plain": "图片优先", ...(count === 1 ? image : reference) }),
+            ];
+          },
+        });
+      },
+      { file: pathToFileURL(src).href, bytes: [...samplePng] },
+    );
+    const input = page.getByRole("textbox", { name: "终端输入" });
+    const before = await probe();
+    await chooseNativePaste(app);
+    await expect.poll(async () => (await probe()).keys.length).toBeGreaterThan(before.keys.length);
+    const bitmap = await probe();
+    const first = pastedPath(before.keys, bitmap.keys);
+    expect(readFileSync(first)).toEqual(samplePng);
+    await expect(input).toBeFocused();
+
+    // 原生按键经 Electron 送到工作台。主进程只读替身，系统剪贴板保持原样。
+    if (process.platform === "darwin") await nativeKey(app, "V", ["meta"]);
+    else await chooseNativePaste(app);
+    await expect.poll(async () => (await probe()).keys.length).toBeGreaterThan(bitmap.keys.length);
+    const file = await probe();
+    const second = pastedPath(bitmap.keys, file.keys);
+    expect(second).not.toBe(first);
+    expect(readFileSync(second)).toEqual(samplePng);
+    await nativeKey(app, "X");
+    await expect
+      .poll(probe)
+      .toMatchObject({ pid: before.pid, grid: before.grid, keys: file.keys + "78" });
+    writeFileSync(
+      join(evidenceDir("SIGO-267"), "desktop-image-pty.json"),
+      JSON.stringify(
+        {
+          platform: process.platform,
+          before,
+          bitmap,
+          file,
+          landedBytes: samplePng.length,
+        },
+        null,
+        2,
+      ),
+    );
   });
 });

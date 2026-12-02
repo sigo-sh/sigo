@@ -353,3 +353,5 @@ export async function* readTerminalEvents(chunks: AsyncIterable<string>): AsyncG
   }
   if (pending) throw new Error("Incomplete terminal event.");
 }
+
+export * from "./image-paste-contract.ts";

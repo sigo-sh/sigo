@@ -27,6 +27,7 @@ interface Observer {
   visibilityRevision: number;
   group: TerminalObservers;
   publish: (event: TerminalControlEvent) => void;
+  paste?: { current(): boolean; cancel(): void };
 }
 
 interface ControlLease {
@@ -145,7 +146,9 @@ export class TerminalControl {
     this.#publish(group);
     if (visible) this.options.onObserve?.(group.target, viewer);
     return () => {
+      const paste = this.#observers.get(streamId)?.paste;
       if (!this.#observers.delete(streamId)) return;
+      paste?.cancel();
       group.streams.delete(streamId);
       const lease = group.lease;
       if (lease?.streamId === streamId) this.#release(group, lease);
@@ -189,6 +192,7 @@ export class TerminalControl {
     const { group } = observer;
     if (revision <= observer.visibilityRevision) return this.#event(group, streamId);
     observer.visibilityRevision = revision;
+    observer.paste?.cancel();
     if (observer.visible === visible) return this.#event(group, streamId);
     observer.visible = visible;
     const lease = group.lease;
@@ -413,6 +417,30 @@ export class TerminalControl {
     for (const key of this.#records.keys()) if (!keep.has(key)) this.#records.delete(key);
   }
 
+  /** 绑定图片传输到发起的查看流和代次，不要求上传期间持有输入权。 */
+  bindImagePaste(
+    session: string,
+    version: ControlVersion & { visibilityRevision: number },
+    controller: AbortController,
+  ): { reference: TerminalReference; release(): void } | undefined {
+    const observer = this.#authorizedObserver(session, version);
+    if (!observer || observer.visibilityRevision !== version.visibilityRevision) return;
+    observer.paste?.cancel();
+    const binding = {
+      current: () =>
+        this.#authorizedObserver(session, version) === observer &&
+        observer.visibilityRevision === version.visibilityRevision,
+      cancel: () => controller.abort(),
+    };
+    observer.paste = binding;
+    return {
+      reference: observer.reference,
+      release: () => {
+        if (observer.paste === binding) delete observer.paste;
+      },
+    };
+  }
+
   #authorizedObserver(session: string, version: ControlVersion) {
     const observer = this.#observers.get(version.streamId);
     if (
@@ -434,7 +462,9 @@ export class TerminalControl {
 
   #publish(group: TerminalObservers) {
     for (const streamId of group.streams) {
-      this.#observers.get(streamId)?.publish(this.#event(group, streamId));
+      const observer = this.#observers.get(streamId);
+      if (observer?.paste?.current() === false) observer.paste.cancel();
+      observer?.publish(this.#event(group, streamId));
     }
   }
 

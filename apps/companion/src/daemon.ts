@@ -50,6 +50,7 @@ import {
   TUNNEL_HEADER,
 } from "./loopback.ts";
 import { Onboarding } from "./onboarding.ts";
+import { TerminalImagePastes } from "./terminal-image-paste.ts";
 import { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
 import { TerminalScreenChannels } from "./terminal-screen-channel.ts";
@@ -254,6 +255,7 @@ async function runCompanion(
       if (viewer.kind === "device") handoff.opened(target);
     },
   });
+  const imagePastes = new TerminalImagePastes();
   const reruns = new TerminalReruns(coreSessions, environmentId);
   const observationChannels = new TerminalObservationChannels();
   // 远程 Host 通道（SIGO-189）：第一次有设备或本机浏览器要屏幕差分时加载内嵌的终端 Host（与桌面同一个原生模块），
@@ -433,6 +435,7 @@ async function runCompanion(
           observationChannels,
           screens,
           reruns,
+          imagePastes,
           layoutWatches,
           environmentId,
           repositories,

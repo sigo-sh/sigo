@@ -238,7 +238,9 @@ function onKeyDown(
   if (event.target && terminalCompositions.has(event.target) && matchesTerminalEntry(event)) return;
   const desktop = desktopMatch?.(event);
   if (terminal) confirmOptionLayoutKey(event, layout);
-  const id = desktop ? desktop.action : terminal && matchWebAction(event);
+  const id = desktop
+    ? (desktop.action ?? (terminal && desktopSystemPaste(event) ? "paste" : undefined))
+    : terminal && matchWebAction(event);
   if (terminal && id && isTerminalEditShortcut(id)) {
     editingKeys.set(event, id);
     forwardedHostKeys.add(event);
@@ -270,6 +272,18 @@ function onKeyDown(
   }
   consumedKeys.set(identity, id);
   consume(event);
+}
+
+/** Electron 的终端输入区直接使用原生剪贴板，其余编辑区保留系统粘贴。 */
+function desktopSystemPaste(event: KeyboardEvent) {
+  return (
+    configuration.environment.platform === "macos" &&
+    event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "v"
+  );
 }
 
 function shortcutPress(event: KeyboardEvent) {
@@ -336,6 +350,11 @@ function dispatchPageZoom(
 function onKeyUp(event: KeyboardEvent) {
   const identity = keyIdentity(event);
   if (identity && consumedKeys.delete(identity)) consume(event);
+}
+
+/** 同一个显式粘贴按键还没松开时，宿主 paste 事件不再启动第二次操作。 */
+export function hasConsumedPasteKey(): boolean {
+  return Array.from(consumedKeys.values()).includes("paste");
 }
 
 function resetConsumedKeys() {

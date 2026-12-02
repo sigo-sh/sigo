@@ -33,6 +33,10 @@ function fakeSubscription() {
       sent.push(["input", new TextDecoder().decode(bytes)]);
       return seq++;
     },
+    guardedPaste: (bytes: Uint8Array, bracketed: boolean) => {
+      sent.push(["guarded-paste", new TextDecoder().decode(bytes), bracketed]);
+      return seq++;
+    },
     key: (event: TerminalKeyEvent) => {
       sent.push(["key", event.code, event.action]);
       return seq++;
@@ -59,6 +63,7 @@ function setup() {
     accepted: (value) => results.push(`ok:${value}`),
     unsent: (value) => results.push(`unsent:${value}`),
     unknown: (value) => results.push(`unknown:${value}`),
+    pasteFailed: (result) => results.push(`paste:${result}`),
     controlLost() {},
   });
   return { input, sent, tracer, results };
@@ -78,6 +83,24 @@ describe("Host 路径上的输入与接管", () => {
     input.sendEvent({ ...event, routeCurrent: () => true }, "");
     expect(sent).toEqual([["key", "KeyC", "press"]]);
     expect(results).toEqual(["unsent:"]);
+  });
+
+  it("图片路径的写入回执丢失只提示一次结果未知，不重发", () => {
+    const { input, sent, results } = setup();
+    vi.useFakeTimers();
+    try {
+      input.take({ cols: 80, rows: 24 }, OLD);
+      input.send("'/tmp/截图 样本.png'", undefined, "bracketed");
+      vi.advanceTimersByTime(15_000);
+      input.onWritten(0, performance.timeOrigin + performance.now());
+      expect(sent).toEqual([
+        ["take", 80, 24],
+        ["guarded-paste", "'/tmp/截图 样本.png'", true],
+      ]);
+      expect(results).toEqual(["paste:unknown"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("接管与这次按键连着上端口，不等回执；结果按序号对上原文", () => {

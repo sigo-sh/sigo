@@ -23,6 +23,7 @@ import {
 import { z } from "zod";
 
 import { DesktopAccount } from "./account.ts";
+import { readTerminalClipboard } from "./clipboard-image.ts";
 import { CompanionClient, findServingCompanion, type OwnerSession } from "./companion-client.ts";
 import { CompanionEnvironment } from "./companion-environment.ts";
 import { CompanionHost } from "./companion-host.ts";
@@ -294,6 +295,11 @@ async function start() {
     )
       throw new Error("Invalid local workbench sender.");
   }
+  ipcMain.handle("workbench-clipboard-read", (event) => {
+    assertWorkbench(event);
+    if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");
+    return readTerminalClipboard();
+  });
   ipcMain.handle("workbench-clipboard-read-text", (event) => {
     assertWorkbench(event);
     if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");

@@ -244,6 +244,7 @@ export class InputFlow {
     if (changed) {
       viewer.attendOnResize = false;
       viewer.attendRetries = 0;
+      viewer.cancelClipboard?.();
       viewer.sceneLost?.();
       viewer.sceneInput?.cancel();
       setNotice({ holder: event.holder, banner: hadInput });

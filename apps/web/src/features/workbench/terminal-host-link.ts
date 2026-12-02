@@ -156,6 +156,7 @@ export function observeHostLink(
       },
       portReplaced() {
         routeGeneration++;
+        viewer.cancelClipboard?.();
         viewer.terminal?.resetKeyOwnership();
         viewer.host?.settleUnconfirmedPastes();
         viewer.terminal?.updateSearchAvailability();
@@ -264,6 +265,7 @@ export function observeHostLink(
       },
       end(reason) {
         if (signal.aborted) return;
+        viewer.cancelClipboard?.();
         if (viewer.client.target.via === "relay") viewer.host?.onDisconnect();
         viewer.host?.settleUnconfirmedPastes();
         if (!viewer.visible) ports.expireHidden();
@@ -378,6 +380,7 @@ export function observeHostLink(
         send();
         return;
       }
+      if (kind === "key" || kind === "text" || kind === "paste") viewer.cancelClipboard?.();
       if (mode === "blocked" || element.closest("[inert], [hidden]")) {
         if (kind === "paste") ports.setError("未能粘贴。当前终端输入已暂停。");
         return;

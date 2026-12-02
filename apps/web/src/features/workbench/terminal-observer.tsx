@@ -318,11 +318,7 @@ export function TerminalObserver({
         </Alert>
       )}
       {operationError && (
-        <Alert
-          variant="destructive"
-          dismissLabel="关闭提示"
-          onDismiss={() => setOperationError("")}
-        >
+        <Alert dismissLabel="关闭提示" onDismiss={() => setOperationError("")}>
           <AlertDescription>{operationError}</AlertDescription>
         </Alert>
       )}

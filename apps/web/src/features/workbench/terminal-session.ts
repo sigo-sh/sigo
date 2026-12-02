@@ -140,6 +140,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       delete viewer.taking;
       viewer.host?.release();
     }
+    viewer.cancelClipboard?.();
     viewer.inputRevision = (viewer.inputRevision ?? 0) + 1;
     if (reportUnsent && viewer.pendingInput.length) viewer.sceneUnsent?.();
     if (reportUnsent && client.target.via === "relay") discardPending();
@@ -198,6 +199,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       ports.reportViewers(viewer.visible ? (viewer.control?.viewers ?? []) : []);
     },
   });
+  viewer.prepareImagePaste = () =>
+    viewer.receipt && viewer.host?.canWrite() ? Promise.resolve() : flow.acquire(viewer);
 
   function discardPending() {
     for (const { trace, value, paste } of viewer.pendingInput.splice(0)) {

@@ -91,6 +91,7 @@ export class TerminalScreenChannels {
 
     const remote = serveRemoteTerminalHost(host, {
       sockets: this.#options.sockets,
+      reportRoute: !access.relay,
       ...(access.relay && {
         screenControl: (target, version, onClose, onHide) => {
           const control = this.#options.terminalControl;

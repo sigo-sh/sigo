@@ -63,6 +63,8 @@ export interface ViewerConnection {
   canClaim?: () => boolean;
   sizeForScene?: (request: AbortSignal) => void;
   inputRevision?: number;
+  cancelClipboard?: () => void;
+  prepareImagePaste?: () => Promise<void>;
   sceneUnsent?: () => void;
   sceneFeed?: { live: boolean };
   reconnectOnShow?: boolean;

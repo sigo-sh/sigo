@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { createConnection, type Socket } from "node:net";
 
 /** 连上的 core 与预期身份不一致：调用方应结束当前订阅，等目录给出新 core 后重新开始（SIGO-195 review C5）。 */
@@ -143,6 +144,117 @@ async function helloIdentity(socket: Socket, reader: CoreReader, framed: boolean
 
 async function hello(socket: Socket, reader: CoreReader, framed: boolean): Promise<string> {
   return (await helloIdentity(socket, reader, framed)).id;
+}
+
+export interface CoreFileTransfer {
+  chunk(offset: number, data: Buffer): Promise<void>;
+  finish(): Promise<string>;
+  close(): void;
+}
+
+/** 独立连接按片上传。关闭前通知 core 丢弃尚未完成的传输。 */
+export async function openCoreFileTransfer(
+  path: string,
+  coreId: string,
+  address: string,
+  name: string,
+  bytes: number,
+  signal: AbortSignal,
+): Promise<CoreFileTransfer> {
+  signal.throwIfAborted();
+  const socket = createConnection({ path });
+  const reader = new CoreReader(socket);
+  const transfer = randomBytes(16).toString("hex");
+  let id = 1;
+  let begun = false;
+  let closed = false;
+  function close() {
+    if (closed) return;
+    closed = true;
+    signal.removeEventListener("abort", close);
+    if (begun && !socket.destroyed) {
+      socket.end(frame(0, DATA, Buffer.from(request(++id, "terminal.put_abort", { transfer }))));
+    } else socket.destroy();
+  }
+  signal.addEventListener("abort", close, { once: true });
+  socket.setTimeout(RPC_TIMEOUT_MS, () => socket.destroy());
+  async function call(method: string, params: object) {
+    signal.throwIfAborted();
+    if (closed) throw new Error("Core file transfer is closed.");
+    const requestId = ++id;
+    socket.write(frame(0, DATA, Buffer.from(request(requestId, method, params))));
+    const reply = await reader.frame();
+    if (reply?.channel !== 0 || reply.kind !== DATA) throw new Error("Missing core file reply.");
+    signal.throwIfAborted();
+    return readReply(reply.data, requestId);
+  }
+  async function instance() {
+    const value = await call("terminal.get", { terminal: address });
+    if (
+      !value ||
+      typeof value !== "object" ||
+      !("state" in value) ||
+      value.state !== "live" ||
+      !("created_ms" in value) ||
+      !Number.isSafeInteger(value.created_ms) ||
+      !("pid" in value) ||
+      !Number.isSafeInteger(value.pid)
+    )
+      throw new Error("Terminal is unavailable for file transfer.");
+    return JSON.stringify([value.created_ms, value.pid]);
+  }
+  try {
+    if ((await hello(socket, reader, true)) !== coreId) throw new CoreIdentityChangedError();
+    const initial = await instance();
+    begun = true;
+    const reply = await call("terminal.put_begin", { terminal: address, name, bytes, transfer });
+    if (
+      !reply ||
+      typeof reply !== "object" ||
+      !("transfer" in reply) ||
+      reply.transfer !== transfer
+    )
+      throw new Error("Invalid core file begin reply.");
+    socket.setTimeout(0);
+    return {
+      async chunk(offset: number, data: Buffer) {
+        socket.setTimeout(RPC_TIMEOUT_MS);
+        const reply = await call("terminal.put_chunk", {
+          transfer,
+          offset,
+          data: data.toString("base64"),
+        });
+        if (
+          !reply ||
+          typeof reply !== "object" ||
+          !("bytes" in reply) ||
+          reply.bytes !== offset + data.byteLength
+        )
+          throw new Error("Invalid core file chunk reply.");
+        socket.setTimeout(0);
+      },
+      async finish() {
+        socket.setTimeout(RPC_TIMEOUT_MS);
+        if ((await instance()) !== initial) throw new Error("Terminal instance changed.");
+        const reply = await call("terminal.put_finish", { transfer });
+        begun = false;
+        if (
+          !reply ||
+          typeof reply !== "object" ||
+          !("bytes" in reply) ||
+          reply.bytes !== bytes ||
+          !("path" in reply) ||
+          typeof reply.path !== "string"
+        )
+          throw new Error("Invalid core file finish reply.");
+        return reply.path;
+      },
+      close,
+    };
+  } catch (error) {
+    close();
+    throw error;
+  }
 }
 
 /**

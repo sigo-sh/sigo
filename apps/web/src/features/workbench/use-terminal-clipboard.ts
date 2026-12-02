@@ -3,9 +3,19 @@ import { useState, type RefObject } from "react";
 
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { readTerminalAutoCopy } from "../settings/terminal-keyboard-preferences.ts";
-import { isShortcutTarget, useShortcut } from "./shortcuts.ts";
+import {
+  hasConsumedPasteKey,
+  isForwardedHostKey,
+  isShortcutTarget,
+  useShortcut,
+} from "./shortcuts.ts";
+import { ImagePasteFailure, uploadTerminalImage } from "./terminal-image-paste.ts";
 import type { ViewerConnection } from "./terminal-session-types.ts";
-import { clipboardFailure, userTerminalClipboard } from "./user-terminal-clipboard.ts";
+import {
+  clipboardEventImage,
+  clipboardFailure,
+  userTerminalClipboard,
+} from "./user-terminal-clipboard.ts";
 
 const pasteReason: Record<TerminalPasteFailure, string> = {
   inactive: "请先进入当前终端的输入区。",
@@ -14,6 +24,10 @@ const pasteReason: Record<TerminalPasteFailure, string> = {
   empty: "剪贴板中没有可粘贴的纯文本。",
   "unsafe-paste": "未能粘贴。内容含无法安全清理的终端标记，请移除后重试。",
 };
+
+function canUpload(viewer: ViewerConnection) {
+  return viewer.client.target.via === "local" && viewer.hostFeed?.isDirect?.() === true;
+}
 
 export function useTerminalClipboard(
   connection: RefObject<ViewerConnection | null>,
@@ -55,32 +69,114 @@ export function useTerminalClipboard(
 
   async function paste(
     viewer: ViewerConnection & { terminal: TerminalView },
-    read: () => Promise<string>,
+    read: () => Promise<string | Blob>,
   ) {
-    const { terminal, visibilityRevision, inputRevision } = viewer;
+    viewer.cancelClipboard?.();
+    const operation = new AbortController();
+    const { signal } = operation;
+    const cancel = () => operation.abort();
+    viewer.cancelClipboard = cancel;
+    const { terminal, visibilityRevision, inputRevision, control } = viewer;
     const originFocus = document.activeElement;
-    let text: string;
+    const listen = { signal };
+    viewer.signal.addEventListener("abort", cancel, listen);
+    window.addEventListener("blur", cancel, listen);
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) cancel();
+      },
+      listen,
+    );
+    document.addEventListener(
+      "focusin",
+      (event) => {
+        if (
+          event.target instanceof Node &&
+          event.target !== originFocus &&
+          event.target !== document.body &&
+          !viewport.current?.contains(event.target)
+        )
+          cancel();
+      },
+      listen,
+    );
+
+    function current() {
+      const focus = document.activeElement;
+      return (
+        !signal.aborted &&
+        connection.current === viewer &&
+        usable(viewer) &&
+        viewer.terminal === terminal &&
+        viewer.visibilityRevision === visibilityRevision &&
+        viewer.inputRevision === inputRevision &&
+        viewer.inputMode?.() !== "blocked" &&
+        isShortcutTarget("paste", target) &&
+        (focus === originFocus || focus === document.body || !!viewport.current?.contains(focus))
+      );
+    }
+    function release() {
+      if (viewer.cancelClipboard === cancel) delete viewer.cancelClipboard;
+      cancel();
+    }
+    let uploading = false;
     try {
-      text = await read();
-    } catch {
-      report(clipboardFailure("paste", !!desktop, "failed"));
-      return;
+      let content = await read();
+      if (!current()) return;
+      if (typeof content !== "string") {
+        if (
+          !canUpload(viewer) ||
+          !control ||
+          viewer.sceneInput ||
+          viewer.inputMode?.() === "queue" ||
+          viewer.control?.generation !== control.generation
+        ) {
+          report("未能上传图片。当前终端连接尚未就绪或不支持本机图片粘贴。");
+          return;
+        }
+        uploading = true;
+        content = await uploadTerminalImage(
+          viewer.client,
+          {
+            streamId: control.streamId,
+            generation: control.generation,
+            visibilityRevision,
+          },
+          content,
+          signal,
+        );
+        if (!current() || !canUpload(viewer) || viewer.control?.generation !== control.generation) {
+          if (!signal.aborted) report("图片已上传，终端输入权已变化，路径没有写入。");
+          return;
+        }
+        await viewer.prepareImagePaste?.();
+        if (
+          !current() ||
+          !canUpload(viewer) ||
+          viewer.sceneInput ||
+          viewer.inputMode?.() === "queue" ||
+          !viewer.receipt ||
+          !viewer.host?.canWrite()
+        ) {
+          if (!signal.aborted) report("图片已上传，但未能取得输入权，路径没有写入。");
+          return;
+        }
+      }
+      release();
+      terminal.paste(content);
+    } catch (error) {
+      if (signal.aborted) return;
+      report(
+        error instanceof ImagePasteFailure
+          ? error.message
+          : uploading
+            ? "未能完成图片上传。路径没有写入终端。"
+            : clipboardFailure("paste", !!desktop, "failed"),
+      );
+    } finally {
+      release();
     }
-    const focus = document.activeElement;
-    if (
-      connection.current !== viewer ||
-      !usable(viewer) ||
-      viewer.terminal !== terminal ||
-      viewer.visibilityRevision !== visibilityRevision ||
-      viewer.inputRevision !== inputRevision ||
-      viewer.inputMode?.() === "blocked" ||
-      !isShortcutTarget("paste", target) ||
-      (focus !== originFocus && focus !== document.body && !viewport.current?.contains(focus))
-    ) {
-      report("未能粘贴。目标终端已切换，请回到终端后重试。");
-      return;
-    }
-    terminal.paste(text);
   }
 
   const pasteBlock: TerminalPasteBlock | undefined = !inputEnabled
@@ -114,7 +210,9 @@ export function useTerminalClipboard(
         report(clipboardFailure("paste", !!desktop, "unavailable"));
         return;
       }
-      void paste(viewer, () => clipboard.readText());
+      void paste(viewer, () =>
+        viewer.client.target.via === "local" ? clipboard.read() : clipboard.readText(),
+      );
     },
     {
       registered: active,
@@ -140,7 +238,76 @@ export function useTerminalClipboard(
       )
         void copy(text);
     });
+    const element = viewport.current;
+    const events = new AbortController();
+    const listen = { capture: true, signal: events.signal };
+    // Windows 的普通 Ctrl+V 保留文本语义。显式终端粘贴键和菜单仍可选图片。
+    let ctrlPasteKey: "text" | "terminal" | undefined;
+    if (desktop) {
+      const windows = /Windows/.test(navigator.userAgent);
+      element?.addEventListener(
+        "keydown",
+        (event) => {
+          if (
+            event.key.toLowerCase() !== "v" ||
+            !event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            event.metaKey
+          )
+            return;
+          ctrlPasteKey = windows ? "text" : isForwardedHostKey(event) ? "terminal" : undefined;
+        },
+        listen,
+      );
+      const releaseKey = () => {
+        ctrlPasteKey = undefined;
+      };
+      element?.addEventListener("keyup", releaseKey, listen);
+      window.addEventListener("blur", releaseKey, listen);
+    }
+    element?.addEventListener(
+      "paste",
+      (event) => {
+        const viewer = connection.current;
+        if (
+          !usable(viewer) ||
+          viewer.terminal !== view ||
+          !view.hasFocus() ||
+          !viewer.client ||
+          viewer.client.target.via !== "local"
+        )
+          return;
+        if (desktop && (ctrlPasteKey === "terminal" || hasConsumedPasteKey())) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        const text = event.clipboardData?.getData("text/plain") ?? "";
+        const image =
+          ctrlPasteKey === "text" ? undefined : clipboardEventImage(event.clipboardData);
+        // 桌面原生事件可能只有文本，复制的文件引用由 Electron 的系统剪贴板读取。
+        const readNative =
+          !!desktop &&
+          !!clipboard &&
+          event.isTrusted &&
+          ctrlPasteKey !== "text" &&
+          canUpload(viewer) &&
+          !image;
+        if (!image && !readNative) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (view.pasteBlocked) return report(pasteReason[view.pasteBlocked]);
+        void paste(viewer, () =>
+          image ? Promise.resolve(image) : (clipboard?.read() ?? Promise.resolve(text)),
+        );
+      },
+      listen,
+    );
     return () => {
+      events.abort();
+      const viewer = connection.current;
+      if (viewer?.terminal === view) viewer.cancelClipboard?.();
       stopMode();
       stopPaste();
       stopSelection();

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { OWNER_ACCESS_PREFIX } from "@sigo/access/contract";
 import { accessSessionCookie, type LocalOwnerAuth } from "@sigo/access/server";
+import { TERMINAL_IMAGE_PASTE_PATH, TERMINAL_IMAGE_REQUEST_BYTES } from "@sigo/terminals/contract";
 import { z } from "zod";
 
 import {
@@ -28,6 +29,13 @@ const API_ROUTES: Readonly<Record<string, ApiRoute>> = {
   ...OWNER_ROUTES,
   ...DEVICE_ROUTES,
   ...INBOX_ROUTES,
+  [TERMINAL_IMAGE_PASTE_PATH]: {
+    owner: async (context) => {
+      if (!context.options.imagePastes) return reject(context.response, 404, "not_found");
+      const body = await readJson(context.request, TERMINAL_IMAGE_REQUEST_BYTES);
+      await context.options.imagePastes.handle(context, body);
+    },
+  },
 };
 
 /**
@@ -66,11 +74,15 @@ export async function handleApi(
     return reject(response, 405, "method_not_allowed");
   }
   // 请求体上限与桌面协议、中继隧道一致：超过就 413，不交给任何接口（工作台 API 契约测试）。
-  if (Number(request.headers["content-length"]) > MAX_WORKBENCH_BODY_BYTES) {
+  const path = request.url ?? "/";
+  const limit =
+    path === TERMINAL_IMAGE_PASTE_PATH && caller.kind === "owner"
+      ? TERMINAL_IMAGE_REQUEST_BYTES
+      : MAX_WORKBENCH_BODY_BYTES;
+  if (Number(request.headers["content-length"]) > limit) {
     request.resume();
     return reject(response, 413, "payload_too_large");
   }
-  const path = request.url ?? "/";
   const route = routeOf(path);
   if (caller.kind === "owner") return handleOwner(request, response, caller, options, path, route);
   return handleDevice(request, response, options, path, route);

@@ -11,6 +11,7 @@ import {
   type CoreSubscriptionMessage,
   observeCore,
   openActiveCore,
+  openCoreFileTransfer,
   readCoreDirectory,
   readCoreScreen,
   readCoreTerminal,
@@ -70,6 +71,13 @@ export interface CoreSession {
   /** 是本机 core 时为 undefined；是 `hc machine` 目标时带身份、连接状态和远程执行。 */
   readonly machine?: CoreMachineTarget;
   readonly directory: unknown;
+  /** 本机文件传输能力。机器目标的路由由后续交付接入。 */
+  openFileTransfer?(
+    address: string,
+    name: string,
+    bytes: number,
+    signal: AbortSignal,
+  ): ReturnType<typeof openCoreFileTransfer>;
   documents(signal: AbortSignal): CoreDocuments;
   /** 订阅这个目标的事实变化（本机 core 只含本机终端；机器目标只含该机器的终端，地址不带前缀）。 */
   follow(signal: AbortSignal): Promise<CoreFeed>;
@@ -332,6 +340,8 @@ function localSession(
     screen: (address: string, signal: AbortSignal) => readCoreScreen(path, coreId, address, signal),
     openActive: (address: string, grid: CoreGrid, signal: AbortSignal) =>
       openActiveCore(path, coreId, address, grid, signal),
+    openFileTransfer: (address, name, bytes, signal) =>
+      openCoreFileTransfer(path, coreId, address, name, bytes, signal),
     input: (address, input, signal) => sendCoreInput(path, coreId, address, input, signal),
   };
 }

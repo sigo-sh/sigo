@@ -36,7 +36,7 @@ export interface RemoteTerminalHost {
   stats(): RemotePacerStats;
 }
 
-export interface RemoteServeOptions extends Omit<ServeOptions, "reportRoute"> {
+export interface RemoteServeOptions extends ServeOptions {
   /**
    * 这一刻远端能否写这个终端（接管、输入、按键、鼠标、尺寸、焦点）。Companion 按 TerminalControl 的租约答：
    * 仲裁仍在 TerminalControl，Host 只执行。省略时一律不许写。
@@ -218,7 +218,7 @@ export function serveRemoteTerminalHost(
   );
   if (screenControl)
     write(encodeRemoteRecord({ kind: "screen-hello", version: SCREEN_PROTOCOL_VERSION }));
-  serveTerminalHostPort(port, host, { ...options, reportRoute: false });
+  serveTerminalHostPort(port, host, options);
 
   const mayWrite = (id: string) => {
     const target = targets.get(id);
