@@ -5,6 +5,7 @@ const MAX_PENDING_BYTES = 8 * 1024 * 1024;
 export class TunnelSocket {
   private readonly frames: ArrayBuffer[] = [];
   private pendingBytes = 0;
+  private pendingByteLimit = MAX_PENDING_BYTES;
   private wake: (() => void) | undefined;
   private closed = false;
   private readonly socket: WebSocket;
@@ -29,7 +30,7 @@ export class TunnelSocket {
         !(data instanceof ArrayBuffer) ||
         data.byteLength === 0 ||
         data.byteLength > MAX_TUNNEL_FRAME ||
-        this.pendingBytes + data.byteLength > MAX_PENDING_BYTES
+        this.pendingBytes + data.byteLength > this.pendingByteLimit
       ) {
         this.close();
         return;
@@ -39,6 +40,12 @@ export class TunnelSocket {
       this.wake?.();
     });
     if (signal.aborted) this.close();
+  }
+
+  /** 识别出逐块确认的上传后，将尚未处理的上行密文限制在一帧的预算内。 */
+  limitPendingBytes(bytes: number): void {
+    this.pendingByteLimit = bytes;
+    if (this.pendingBytes > bytes) throw new Error("Too much pending relay data.");
   }
 
   async read(signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {

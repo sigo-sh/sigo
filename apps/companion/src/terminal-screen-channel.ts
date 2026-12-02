@@ -46,12 +46,19 @@ function reject(status: number, error: string): Response {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+interface ScreenChannel {
+  remote: RemoteTerminalHost;
+  tunnel?: string;
+  signal: AbortSignal;
+}
+
+function imageScope(session: string, tunnel: string) {
+  return `relay:${session}:${tunnel}`;
+}
+
 export class TerminalScreenChannels {
   readonly #options: TerminalScreenOptions;
-  readonly #sessions = new Map<
-    string,
-    Map<string, { remote: RemoteTerminalHost; tunnel?: string }>
-  >();
+  readonly #sessions = new Map<string, Map<string, ScreenChannel>>();
 
   constructor(options: TerminalScreenOptions) {
     this.#options = options;
@@ -62,6 +69,20 @@ export class TerminalScreenChannels {
     let total = 0;
     for (const channels of this.#sessions.values()) total += channels.size;
     return total;
+  }
+
+  /** 附着凭据只在签发它的那条受信设备屏幕隧道仍在线时有效。 */
+  imageAttachment(
+    access: WorkbenchAccess,
+    attachment: string,
+  ): { proof: string; scope: string; signal: AbortSignal } | undefined {
+    const channel = this.#sessions.get(access.controlScopeId)?.get(attachment.slice(0, 36));
+    if (!access.relay || !channel?.tunnel || channel.signal.aborted) return;
+    return {
+      proof: attachment.slice(36),
+      scope: imageScope(access.controlScopeId, channel.tunnel),
+      signal: channel.signal,
+    };
   }
 
   async handle(request: WorkbenchRequest, access: WorkbenchAccess): Promise<Response> {
@@ -83,20 +104,24 @@ export class TerminalScreenChannels {
     if (access.relay && (version !== SCREEN_PROTOCOL_VERSION || !access.screenTunnel))
       return reject(426, "screen_protocol_mismatch");
     const scope = access.controlScopeId;
-    const channels =
-      this.#sessions.get(scope) ??
-      new Map<string, { remote: RemoteTerminalHost; tunnel?: string }>();
+    const channels = this.#sessions.get(scope) ?? new Map<string, ScreenChannel>();
     if (channels.has(channelId)) return reject(409, "channel_exists");
     if (channels.size >= MAX_CHANNELS_PER_SESSION) return reject(429, "channel_limit");
     const host = this.#options.host();
     if (host.kind !== "loaded") return reject(503, "terminal_host_unavailable");
 
+    const lifetime = new AbortController();
+    const tunnel = access.screenTunnel;
     const remote = serveRemoteTerminalHost(host, {
       sockets: this.#options.sockets,
-      reportRoute: !access.relay,
-      ...(!access.relay && {
-        sealAttachment: (route) => this.#options.sealAttachment?.(route, scope),
-      }),
+      reportRoute: !access.relay || (!!tunnel && access.mayControl()),
+      sealAttachment: (route) => {
+        const proof = this.#options.sealAttachment?.(
+          route,
+          tunnel ? imageScope(scope, tunnel) : scope,
+        );
+        return proof && tunnel ? channelId + proof : proof;
+      },
       ...(access.relay && {
         screenControl: (target, version, onClose, onHide) => {
           const control = this.#options.terminalControl;
@@ -111,22 +136,23 @@ export class TerminalScreenChannels {
             onHide,
           );
           if (receipt === "conflict") return { result: { status: 409, error: "control_changed" } };
+          const versionedReceipt = { streamId: version.streamId, ...receipt };
           return {
             result: { status: 200, ...receipt },
             valid: () =>
               access.active() &&
               access.mayControl() &&
-              control.screenLease(scope, { streamId: version.streamId, ...receipt }),
+              control.screenLease(scope, versionedReceipt),
+            beforeInput: () => control.cancelImagePasteForInput(scope, versionedReceipt),
             release: () => control.releaseScreenLease(scope, version.streamId, receipt.receipt),
           };
         },
       }),
       authorizeInput: (terminal) => access.active() && this.#options.mayWrite(scope, terminal),
     });
-    const entry = { remote, ...(access.screenTunnel && { tunnel: access.screenTunnel }) };
+    const entry = { remote, signal: lifetime.signal, ...(tunnel && { tunnel }) };
     channels.set(channelId, entry);
     this.#sessions.set(scope, channels);
-    const lifetime = new AbortController();
     const unwatch = access.watch(lifetime);
     const check = setInterval(() => {
       if (!access.active()) lifetime.abort();

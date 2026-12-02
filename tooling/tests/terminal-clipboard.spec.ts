@@ -1,15 +1,14 @@
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createConnection, createServer, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { crc32 } from "node:zlib";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { terminalControlEventSchema } from "../../contexts/terminals/src/contract.ts";
+import { multiChunkPng, pastedPath, pasteImage, samplePng } from "./clipboard-image-fixture.ts";
 import { captureScreen, cleanUp, coreRpc, evidenceDir, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
@@ -378,54 +377,6 @@ test("桌面剪贴板替身经原生菜单只投递一次，拒绝经 IPC 返回
 });
 
 const imageEndpoint = "/api/terminal/image-paste";
-const samplePng = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQrXj9HwAElgJ4oi6TDwAAAABJRU5ErkJggg==",
-  "base64",
-);
-
-function multiChunkPng() {
-  const text = Buffer.from(`Note\0${"sigo".repeat(9500)}`);
-  const chunk = Buffer.alloc(text.length + 12);
-  chunk.writeUInt32BE(text.length);
-  chunk.write("tEXt", 4);
-  text.copy(chunk, 8);
-  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
-  return Buffer.concat([samplePng.subarray(0, -12), chunk, samplePng.subarray(-12)]);
-}
-
-async function pasteImage(input: Locator, buffer: Buffer, type = "image/png") {
-  await input.evaluate(
-    (element, { bytes, type }) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.items.add(
-        new File([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], "截图.png", { type }),
-      );
-      clipboardData.setData("text/plain", "不应写入的同剪贴板文本");
-      element.dispatchEvent(
-        new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
-      );
-    },
-    { bytes: buffer.toString("base64"), type },
-  );
-}
-
-function pastedPath(before: string, after: string) {
-  expect(after.startsWith(before)).toBe(true);
-  const text = Buffer.from(after.slice(before.length), "hex").toString();
-  expect(text.startsWith("\x1b[200~")).toBe(true);
-  expect(text.endsWith("\x1b[201~")).toBe(true);
-  const argument = text.slice(6, -6);
-  expect(argument).not.toMatch(/[\r\n]/u);
-  expect(argument).not.toContain("\x1b");
-  const path = execFileSync(
-    "python3",
-    ["-c", "import shlex, sys; [path] = shlex.split(sys.argv[1]); print(path)", argument],
-    { encoding: "utf8" },
-  ).trimEnd();
-  expect(path).toContain("core 终端");
-  return path;
-}
-
 test("本机浏览器原生事件形态使 core 落盘，PTY 仅收到一次图片路径", async ({ page }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   await withClipboardProbe(page, async (local, probe, core) => {

@@ -12,9 +12,9 @@ import {
 import type { TerminalControl } from "@sigo/terminals/server";
 import type { z } from "zod";
 
-import type { OwnerContext } from "./api-context.ts";
-import { reject, send } from "./http-io.ts";
+import type { ApiOptions } from "./api-context.ts";
 import { writeTerminalImage } from "./terminal-image-write.ts";
+import type { WorkbenchAccess } from "./workbench.ts";
 
 type Command = z.infer<typeof terminalImageUploadSchema>;
 type Start = Extract<Command, { kind: "begin" }>;
@@ -35,30 +35,32 @@ interface Upload {
   binding: Binding;
   route: DirectAttachment;
   scope: string;
-  version: Start;
+  version: Pick<Start, "streamId" | "generation" | "visibilityRevision" | "type">;
   bytes: Buffer;
   file?: CoreFileTransfer;
   offset: number;
   busy: boolean;
 }
 
-function cancelOnDisconnect(context: OwnerContext, controller: AbortController) {
-  const { response } = context;
-  if (response.destroyed) controller.abort();
-  else
-    response.once("close", () => {
-      if (!response.writableFinished) controller.abort();
-    });
+export function imageUploadError(status: number, error: string): { status: number; error: string } {
+  return { status, error };
 }
 
-function attachmentScope(context: OwnerContext): string {
-  const header = context.request.headers["x-sigo-host-attachment-scope"];
-  return typeof header === "string" && /^desktop:[0-9a-f-]{36}$/u.test(header)
-    ? header
-    : context.access.controlScopeId;
+interface UploadContext {
+  access: WorkbenchAccess;
+  options: ApiOptions;
+  scope: string;
+  signal: AbortSignal;
+  /** 中继每次上传只有一条隧道，本机分块由各自的 HTTP 请求承载。 */
+  tunnel?: string;
 }
 
-/** 本机图片传输。只在已证明的实际直连路由上落盘，在 Companion 的输入仲裁里提交。 */
+type UploadReply =
+  | { status: number; error: string }
+  | { status: 204 }
+  | { status: 200; result: Awaited<ReturnType<typeof writeTerminalImage>> };
+
+/** 图片落盘与路径提交共用原实例附着和 Companion 的输入仲裁。 */
 export class TerminalImagePastes {
   readonly #uploads = new Map<string, Upload>();
   readonly #canceled = new Map<string, number>();
@@ -71,77 +73,85 @@ export class TerminalImagePastes {
     this.#secret = secret;
   }
 
-  async handle(context: OwnerContext, body: unknown): Promise<void> {
-    const { access, response } = context;
-    if (!access.active() || !access.mayControl()) return reject(response, 403, "control_denied");
-    const parsed = terminalImageUploadSchema.safeParse(body);
-    if (!parsed.success) return reject(response, 400, "invalid_image_request");
-    const command = parsed.data;
-    const key = JSON.stringify([access.controlScopeId, command.transfer]);
+  async handle(context: UploadContext, command: Command): Promise<UploadReply> {
+    const { access, scope, signal, tunnel } = context;
+    if (signal.aborted || !access.active() || !access.mayControl())
+      return imageUploadError(403, "control_denied");
+    const key = JSON.stringify([access.controlScopeId, tunnel, command.transfer]);
     const current = this.#uploads.get(key);
     const now = Date.now();
     for (const [id, until] of this.#canceled) if (until <= now) this.#canceled.delete(id);
     if (command.kind === "cancel") {
       current?.controller.abort();
-      if (this.#canceled.has(key) || this.#canceled.size < MAX_CANCELLATIONS)
-        this.#canceled.set(key, now + TRANSFER_TIMEOUT_MS);
-      else this.#saturatedUntil = now + TRANSFER_TIMEOUT_MS;
-      response.writeHead(204).end();
-      return;
+      if (!tunnel) {
+        if (this.#canceled.has(key) || this.#canceled.size < MAX_CANCELLATIONS)
+          this.#canceled.set(key, now + TRANSFER_TIMEOUT_MS);
+        else this.#saturatedUntil = now + TRANSFER_TIMEOUT_MS;
+      }
+      return { status: 204 };
     }
     if (command.kind === "begin") {
-      if (response.destroyed) return;
-      if (current || this.#canceled.has(key)) return reject(response, 409, "transfer_unavailable");
+      if (current || this.#canceled.has(key)) return imageUploadError(409, "transfer_unavailable");
       if (this.#saturatedUntil > now || this.#uploads.size >= MAX_TRANSFERS)
-        return reject(response, 429, "transfer_limit");
+        return imageUploadError(429, "transfer_limit");
       return this.#begin(context, key, command);
     }
-    if (!current) return reject(response, 409, "transfer_unavailable");
-    if (current.scope !== attachmentScope(context)) {
+    if (!current) return imageUploadError(409, "transfer_unavailable");
+    if (current.scope !== scope) {
       current.controller.abort();
-      return reject(response, 409, "image_target_unavailable");
+      return imageUploadError(409, "image_target_unavailable");
     }
-    cancelOnDisconnect(context, current.controller);
-    if (current.controller.signal.aborted) return;
-    if (!current.file || current.busy) return reject(response, 409, "transfer_unavailable");
+    if (!current.file || current.busy) return imageUploadError(409, "transfer_unavailable");
     current.busy = true;
+    const cancel = () => current.controller.abort();
+    signal.addEventListener("abort", cancel, { once: true });
     try {
-      if (command.kind === "chunk") {
-        const data = Buffer.from(command.data, "base64");
-        if (command.offset !== current.offset || !this.#validChunk(current, data)) {
-          return reject(response, 400, "invalid_image_chunk");
-        }
-        await this.#append(current, current.file, data);
-        response.writeHead(204).end();
-        return;
-      }
-      await this.#finish(context, current, current.file, command);
+      const reply =
+        command.kind === "chunk"
+          ? await this.#chunk(current, current.file, command)
+          : await this.#finish(context, current, current.file, command);
+      if (reply.status >= 400) cancel();
+      return reply;
     } catch {
-      if (!response.destroyed) reject(response, 409, "image_upload_failed");
+      cancel();
+      return imageUploadError(409, "image_upload_failed");
     } finally {
       current.busy = false;
-      if (command.kind === "finish" || response.statusCode >= 400) current.controller.abort();
+      signal.removeEventListener("abort", cancel);
+      if (command.kind === "finish") cancel();
     }
   }
 
+  async #chunk(
+    state: Upload,
+    file: CoreFileTransfer,
+    command: Extract<Command, { kind: "chunk" }>,
+  ): Promise<UploadReply> {
+    const data = Buffer.from(command.data, "base64");
+    if (command.offset !== state.offset || !this.#validChunk(state, data))
+      return imageUploadError(400, "invalid_image_chunk");
+    await this.#append(state, file, data);
+    return { status: 204 };
+  }
+
   async #finish(
-    context: OwnerContext,
+    context: UploadContext,
     state: Upload,
     file: CoreFileTransfer,
     command: Extract<Command, { kind: "finish" }>,
-  ) {
-    const { access, options, response } = context;
+  ): Promise<UploadReply> {
+    const { access, options } = context;
     const host = this.#host();
     if (host.kind !== "loaded" || !host.native.validateClipboardImage)
-      return reject(response, 503, "image_host_unavailable");
+      return imageUploadError(503, "image_host_unavailable");
     if (
       state.offset !== state.bytes.length ||
       !(await host.native.validateClipboardImage(state.bytes, state.version.type))
     )
-      return reject(response, 400, "invalid_image_format");
+      return imageUploadError(400, "invalid_image_format");
     const path = await file.finish();
     if (!path || path.length > 4096 || /\p{Cc}/u.test(path))
-      return reject(response, 409, "image_upload_failed");
+      return imageUploadError(409, "image_upload_failed");
     const signal = state.controller.signal;
     const result = await writeTerminalImage(
       host.native,
@@ -165,57 +175,83 @@ export class TerminalImagePastes {
           return { ...lease, valid: () => access.active() && access.mayControl() && lease.valid() };
       },
     );
-    if (!response.destroyed) send(response, 200, { result });
+    return { status: 200, result };
   }
 
-  async #begin(context: OwnerContext, key: string, command: Start) {
-    const { access, options, response } = context;
+  async #begin(context: UploadContext, key: string, command: Start): Promise<UploadReply> {
+    const { access, options, scope, signal, tunnel } = context;
     const data = Buffer.from(command.data, "base64");
     if (data.length !== Math.min(command.bytes, TERMINAL_IMAGE_CHUNK_BYTES))
-      return reject(response, 400, "invalid_image_chunk");
-    const scope = attachmentScope(context);
-    const route = openHostAttachment(command.attachment, this.#secret(), scope);
-    if (!route) return reject(response, 409, "image_target_unavailable");
+      return imageUploadError(400, "invalid_image_chunk");
+    const attachment = tunnel
+      ? options.screens?.imageAttachment(access, command.attachment)
+      : undefined;
+    if (tunnel && !attachment) return imageUploadError(409, "image_target_unavailable");
+    const route = openHostAttachment(
+      attachment?.proof ?? command.attachment,
+      this.#secret(),
+      attachment?.scope ?? scope,
+    );
+    if (!route) return imageUploadError(409, "image_target_unavailable");
     const controller = new AbortController();
     const binding = options.terminalControl.bindImagePaste(
       access.controlScopeId,
       command,
       controller,
     );
-    if (!binding) return reject(response, 409, "control_changed");
+    if (!binding) return imageUploadError(409, "control_changed");
     const state: Upload = {
       controller,
       binding,
       route,
       scope,
-      version: command,
+      version: {
+        streamId: command.streamId,
+        generation: command.generation,
+        visibilityRevision: command.visibilityRevision,
+        type: command.type,
+      },
       bytes: Buffer.allocUnsafe(command.bytes),
       offset: 0,
       busy: true,
     };
     this.#uploads.set(key, state);
-    const unwatch = access.watch(controller);
-    const timeout = setTimeout(() => controller.abort(), TRANSFER_TIMEOUT_MS);
+    const timeout = tunnel ? undefined : setTimeout(() => controller.abort(), TRANSFER_TIMEOUT_MS);
     controller.signal.addEventListener(
       "abort",
       () => {
         this.#uploads.delete(key);
         binding.release();
-        unwatch();
         clearTimeout(timeout);
         state.file?.close();
       },
       { once: true },
     );
-    cancelOnDisconnect(context, controller);
+    const unwatch = access.watch(controller);
+    if (controller.signal.aborted) {
+      unwatch();
+      return imageUploadError(403, "control_denied");
+    }
+    controller.signal.addEventListener("abort", unwatch, { once: true });
+    const lifetime = attachment ? AbortSignal.any([signal, attachment.signal]) : signal;
+    const cancel = () => controller.abort();
+    controller.signal.addEventListener(
+      "abort",
+      () => lifetime.removeEventListener("abort", cancel),
+      { once: true },
+    );
+    if (lifetime.aborted) cancel();
+    else lifetime.addEventListener("abort", cancel, { once: true });
     try {
       const { reference } = binding;
       if (
         reference.coreId !== route.coreId ||
         reference.address !== route.address ||
         !(await options.coreSessions.sockets()).includes(route.socket)
-      )
-        return reject(response, 409, "image_target_unavailable");
+      ) {
+        cancel();
+        return imageUploadError(409, "image_target_unavailable");
+      }
       const file = await openCoreFileTransfer(
         route.socket,
         route.coreId,
@@ -227,12 +263,13 @@ export class TerminalImagePastes {
       );
       state.file = file;
       await this.#append(state, file, data);
-      response.writeHead(204).end();
+      return { status: 204 };
     } catch {
-      if (!response.destroyed) reject(response, 409, "image_upload_failed");
+      cancel();
+      return imageUploadError(409, "image_upload_failed");
     } finally {
       state.busy = false;
-      if (response.statusCode >= 400) controller.abort();
+      if (!tunnel) lifetime.removeEventListener("abort", cancel);
     }
   }
 

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { OWNER_ACCESS_PREFIX } from "@sigo/access/contract";
 import { accessSessionCookie, type LocalOwnerAuth } from "@sigo/access/server";
+import { RELAY_IMAGE_STREAM_PATH } from "@sigo/relay/contract";
 import { TERMINAL_IMAGE_PASTE_PATH, TERMINAL_IMAGE_REQUEST_BYTES } from "@sigo/terminals/contract";
 import { z } from "zod";
 
@@ -16,6 +17,7 @@ import { DEVICE_ROUTES, deviceAccess } from "./device-api.ts";
 import { readJson, reject, send, workbenchRequest, writeResponse } from "./http-io.ts";
 import { INBOX_ROUTES } from "./inbox-api.ts";
 import { OWNER_ROUTES } from "./owner-api.ts";
+import { localImagePaste, relayImagePaste } from "./terminal-image-routes.ts";
 import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "./workbench.ts";
 
 export type { ApiCaller, ApiOptions, LocalRuntime } from "./api-context.ts";
@@ -29,13 +31,8 @@ const API_ROUTES: Readonly<Record<string, ApiRoute>> = {
   ...OWNER_ROUTES,
   ...DEVICE_ROUTES,
   ...INBOX_ROUTES,
-  [TERMINAL_IMAGE_PASTE_PATH]: {
-    owner: async (context) => {
-      if (!context.options.imagePastes) return reject(context.response, 404, "not_found");
-      const body = await readJson(context.request, TERMINAL_IMAGE_REQUEST_BYTES);
-      await context.options.imagePastes.handle(context, body);
-    },
-  },
+  [TERMINAL_IMAGE_PASTE_PATH]: { owner: localImagePaste },
+  [RELAY_IMAGE_STREAM_PATH]: { device: relayImagePaste },
 };
 
 /**

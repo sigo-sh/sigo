@@ -34,6 +34,17 @@ export async function uploadTerminalImage(
       json: { transfer, ...command },
       ...(signal && { signal }),
     });
+  const remote =
+    client.target.via === "relay" ? await import("./terminal-image-relay.ts") : undefined;
+  const relay = remote && (await remote.openRelayImageUpload(client, signal));
+  async function upload(command: object) {
+    if (!relay) {
+      await post(command, signal);
+      return;
+    }
+    if ((await relay.post({ transfer, ...command })).status !== 204)
+      throw new Error("Invalid image chunk receipt.");
+  }
   let begun = false;
   let finished = false;
   let committing = false;
@@ -46,34 +57,38 @@ export async function uploadTerminalImage(
       const data = btoa(String.fromCharCode(...bytes));
       if (offset === 0) {
         begun = true;
-        await post(
-          { kind: "begin", ...version, type: image.type, bytes: image.size, data },
-          signal,
-        );
+        await upload({ kind: "begin", ...version, type: image.type, bytes: image.size, data });
       } else {
-        await post({ kind: "chunk", offset, data }, signal);
+        await upload({ kind: "chunk", offset, data });
       }
     }
     const target = prepare();
     if (!target) throw new ImagePasteFailure("未能粘贴图片。终端状态已变化，请重试。");
-    committing = true;
-    const result = terminalImageWriteSchema.parse(
-      await post({ kind: "finish", ...target }, signal).json(),
-    );
+    const command = { kind: "finish", ...target };
+    const onCommit = () => {
+      signal.throwIfAborted();
+      committing = true;
+    };
+    if (!relay) onCommit();
+    const result = relay
+      ? terminalImageWriteSchema.parse(await relay.post({ transfer, ...command }, onCommit))
+      : terminalImageWriteSchema.parse(await post(command, signal).json());
     finished = true;
     return result.result;
   } catch (error) {
-    if (
-      committing &&
-      !signal.aborted &&
-      (!(error instanceof HTTPError) || error.response.status >= 500)
-    )
+    const status =
+      error instanceof HTTPError
+        ? error.response.status
+        : remote && error instanceof remote.RelayImageError
+          ? error.status
+          : undefined;
+    if (committing && (relay || !signal.aborted) && (status === undefined || status >= 500))
       return "unknown";
-    if (error instanceof HTTPError && error.response.status === 400)
-      throw new ImagePasteFailure("未能上传图片。图片格式无效或不受支持。");
+    if (status === 400) throw new ImagePasteFailure("未能上传图片。图片格式无效或不受支持。");
     throw error;
   } finally {
-    if (begun && !finished)
+    if (relay) relay.close();
+    else if (begun && !finished)
       void post({ kind: "cancel" }, AbortSignal.timeout(5_000)).catch(() => undefined);
   }
 }

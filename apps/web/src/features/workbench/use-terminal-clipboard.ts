@@ -25,10 +25,6 @@ const pasteReason: Record<TerminalPasteFailure, string> = {
   "unsafe-paste": "未能粘贴。内容含无法安全清理的终端标记，请移除后重试。",
 };
 
-function canUpload(viewer: ViewerConnection) {
-  return viewer.client.target.via === "local" && viewer.hostFeed?.isDirect?.() === true;
-}
-
 export function useTerminalClipboard(
   connection: RefObject<ViewerConnection | null>,
   viewport: RefObject<HTMLDivElement | null>,
@@ -55,6 +51,12 @@ export function useTerminalClipboard(
       !viewport.current.closest("[inert], [hidden]") &&
       !document.hidden &&
       document.hasFocus()
+    );
+  }
+
+  function canUpload(viewer: ViewerConnection) {
+    return (
+      (viewer.client.target.via === "local" || !desktop) && viewer.hostFeed?.isDirect?.() === true
     );
   }
 
@@ -131,7 +133,7 @@ export function useTerminalClipboard(
         return;
       }
       if (!canUpload(viewer) || !attachment || !control) {
-        report("未能上传图片。当前终端连接尚未就绪或不支持本机图片粘贴。");
+        report("未能上传图片。当前终端连接尚未就绪或不支持图片粘贴。");
         return;
       }
       function prepare() {
@@ -169,8 +171,7 @@ export function useTerminalClipboard(
         prepare,
         signal,
       );
-      if (!signal.aborted && result === "unknown")
-        report("无法确认图片路径是否送达。请先检查终端。");
+      if (result === "unknown") report("无法确认图片路径是否送达。请先检查终端。");
       if (!signal.aborted && result === "unsent") report("图片已上传，但路径没有写入终端。");
     } catch (error) {
       if (signal.aborted) return;
@@ -218,7 +219,7 @@ export function useTerminalClipboard(
         return;
       }
       void paste(viewer, () =>
-        viewer.client.target.via === "local" ? clipboard.read() : clipboard.readText(),
+        viewer.client.target.via === "local" || !desktop ? clipboard.read() : clipboard.readText(),
       );
     },
     {
@@ -283,7 +284,7 @@ export function useTerminalClipboard(
           viewer.terminal !== view ||
           !view.hasFocus() ||
           !viewer.client ||
-          viewer.client.target.via !== "local"
+          (!!desktop && viewer.client.target.via !== "local")
         )
           return;
         const key = ctrlPasteKey;

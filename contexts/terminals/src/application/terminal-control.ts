@@ -458,23 +458,34 @@ export class TerminalControl {
     )
       return;
     const current = observer.group.lease;
-    if (current?.streamId === version.streamId && current.active && !current.suspended) {
-      const receipt = { ...version, receipt: current.receipt };
-      return {
-        valid: () =>
-          this.screenLease(session, receipt) &&
-          observer.visibilityRevision === version.visibilityRevision,
-        release: () => undefined,
-      };
-    }
-    const receipt = this.takeOnScreen(session, target, version, holder, cancel, cancel);
-    if (receipt === "conflict") return;
-    return {
-      valid: () =>
-        this.screenLease(session, { streamId: version.streamId, ...receipt }) &&
+    const reuse = current?.streamId === version.streamId && current.active && !current.suspended;
+    const claimed = reuse
+      ? { generation: version.generation, receipt: current.receipt }
+      : this.takeOnScreen(session, target, version, holder, cancel, cancel);
+    if (claimed === "conflict") return;
+
+    const receipt = { streamId: version.streamId, ...claimed };
+    const writing = {
+      current: () =>
+        this.screenLease(session, receipt) &&
         observer.visibilityRevision === version.visibilityRevision,
-      release: () => this.releaseScreenLease(session, version.streamId, receipt.receipt),
+      cancel,
     };
+    observer.paste = writing;
+    return {
+      valid: writing.current,
+      release: () => {
+        if (observer.paste === writing) delete observer.paste;
+        if (!reuse) this.releaseScreenLease(session, version.streamId, receipt.receipt);
+      },
+    };
+  }
+
+  /** 屏幕通道已经通过租约校验的键入优先于尚未写入的图片路径。 */
+  cancelImagePasteForInput(session: string, receipt: ControlVersion & ControlReceipt): void {
+    const held = this.#heldLease(session, receipt);
+    if (!held) return;
+    for (const streamId of held.group.streams) this.#observers.get(streamId)?.paste?.cancel();
   }
 
   #authorizedObserver(session: string, version: ControlVersion) {
