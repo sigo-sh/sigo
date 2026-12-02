@@ -3,19 +3,18 @@
 // （`link` 请求），终端字节从传输进本地终端引擎（解析 worker 池），主线程不经手。主线程只发挂载、接管、尺寸与已编码的
 // 输入；这里收回屏幕 SAB、PTY 尺寸与控制状态转给主线程。
 //
-// 输入按 ADR-0016 修订排队：接管加 RESIZE 一条记录发出后不等回执，之后的输入先攒着，收到这次 takeId 的
-// taken 回执（新代次）再按顺序带上代次发出；被拒就丢弃并告诉主线程没发出。
+// 接管、尺寸与输入排队按挂载交给 ChannelMount（ADR-0016 修订，SIGO-291）：接管加 RESIZE 一条记录发出后不等回执，
+// 本地画面当场 reflow；之后的输入先攒着，收到这次 takeId 的 taken 回执（新代次）再按顺序带上代次发出。
 import { createTerminalEngine, type TerminalEngine } from "@sigo/terminal-vt/engine";
 import {
   decodeDownstreamRecord,
   encodeTerminalRecord,
-  MAX_TERMINAL_INPUT_CHUNK_BYTES,
-  TERMINAL_IMAGE_CHUNK_BYTES,
   TerminalRecordReader,
   type DownstreamRecord,
   type UpstreamRecord,
 } from "@sigo/terminals/contract";
 
+import { ChannelMount } from "./channel-mount.ts";
 import {
   toChannelSchema,
   type FromChannel,
@@ -36,25 +35,6 @@ interface ChannelScope {
 
 const scope = globalThis as unknown as ChannelScope;
 
-/** 排在接管回执之后的上行内容：输入字节，或一整张待切片的图片。 */
-type ImageMessage = Extract<ToChannel, { t: "image" }>;
-type Queued =
-  | { readonly kind: "input"; readonly data: Uint8Array }
-  | { readonly kind: "image"; readonly image: ImageMessage };
-
-interface Mount {
-  readonly id: number;
-  /** 引擎已按 PTY 尺寸挂上（第一条 size 之后）。 */
-  engineMounted: boolean;
-  epoch: number;
-  owner: "none" | "self" | "other";
-  /** 窗格可见（前台标签或场景槽）；后台标签里本机持有的终端租约挂起，控制状态是 none。 */
-  visible: boolean;
-  /** 等回执的接管；有它时输入排队。 */
-  pendingTake: number | undefined;
-  readonly queue: Queued[];
-}
-
 let engine: TerminalEngine | undefined;
 /** 当前传输；`requested` 是已向主线程要、还没回的状态。 */
 let link: RecordLink | "requested" | undefined;
@@ -62,7 +42,7 @@ let open = false;
 const outbox: UpstreamRecord[] = [];
 /** 引擎就绪前到达的下行记录，就绪后按序处理。 */
 const early: DownstreamRecord[] = [];
-const mounts = new Map<number, Mount>();
+const mounts = new Map<number, ChannelMount>();
 
 function post(message: FromChannel) {
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker.postMessage 没有 targetOrigin
@@ -124,55 +104,10 @@ function connect(offer: RecordLinkOffer) {
 function closed() {
   open = false;
   outbox.length = 0;
-  for (const mount of mounts.values()) discard(mount);
+  for (const mount of mounts.values()) mount.discard();
   for (const id of mounts.keys()) engine?.unmount(String(id));
   mounts.clear();
   post({ t: "end", reason: "closed" });
-}
-
-function discard(mount: Mount) {
-  let bytes = 0;
-  for (const item of mount.queue.splice(0)) {
-    if (item.kind === "input") bytes += item.data.byteLength;
-    else post({ t: "paste", mountId: mount.id, pasteId: item.image.pasteId, result: "rejected" });
-  }
-  mount.pendingTake = undefined;
-  if (bytes) post({ t: "unsent", mountId: mount.id, bytes });
-}
-
-function flush(mount: Mount, item: Queued) {
-  if (item.kind === "input") writeInput(mount, item.data);
-  else writeImage(mount, item.image);
-}
-
-/** 图片按 ≤32 KiB 切成 image 记录，带此刻的代次；末片带括号粘贴模式。 */
-function writeImage(mount: Mount, image: ImageMessage) {
-  const { data } = image;
-  for (let offset = 0; offset < data.byteLength; offset += TERMINAL_IMAGE_CHUNK_BYTES) {
-    const chunk = data.subarray(offset, offset + TERMINAL_IMAGE_CHUNK_BYTES);
-    send({
-      kind: "image",
-      mountId: mount.id,
-      pasteId: image.pasteId,
-      epoch: mount.epoch,
-      imageType: image.type,
-      total: data.byteLength,
-      offset,
-      last: offset + chunk.byteLength === data.byteLength,
-      bracketed: image.bracketed,
-      data: chunk,
-    });
-  }
-}
-
-function writeInput(mount: Mount, data: Uint8Array) {
-  for (let offset = 0; offset < data.byteLength; offset += MAX_TERMINAL_INPUT_CHUNK_BYTES)
-    send({
-      kind: "input",
-      mountId: mount.id,
-      epoch: mount.epoch,
-      data: data.subarray(offset, offset + MAX_TERMINAL_INPUT_CHUNK_BYTES),
-    });
 }
 
 function receive(record: DownstreamRecord) {
@@ -200,42 +135,14 @@ function receive(record: DownstreamRecord) {
       if (mounts.get(record.mountId)?.engineMounted)
         engine.write(String(record.mountId), record.data);
       return;
-    case "size": {
-      const mount = mounts.get(record.mountId);
-      if (!mount) return;
-      if (mount.engineMounted) engine.resize(String(mount.id), record.cols, record.rows);
-      else {
-        engine.mount(String(mount.id), { cols: record.cols, rows: record.rows });
-        mount.engineMounted = true;
-      }
-      post({ t: "size", mountId: mount.id, cols: record.cols, rows: record.rows });
+    case "size":
+      mounts.get(record.mountId)?.size(record.cols, record.rows);
       return;
-    }
-    case "control": {
-      const mount = mounts.get(record.mountId);
-      if (!mount) return;
-      mount.epoch = record.epoch;
-      mount.owner = record.owner;
-      if (record.takeId !== 0 && record.takeId === mount.pendingTake) {
-        mount.pendingTake = undefined;
-        if (record.take === "taken") for (const item of mount.queue.splice(0)) flush(mount, item);
-        else discard(mount);
-      }
-      post({
-        t: "control",
-        mountId: mount.id,
-        epoch: record.epoch,
-        takeId: record.takeId,
-        take: record.take,
-        owner: record.owner,
-        ...(record.owner === "other" && { holder: record.holder }),
-        viewers: record.viewers,
-      });
+    case "control":
+      mounts.get(record.mountId)?.control(record);
       return;
-    }
     case "unmounted": {
-      const mount = mounts.get(record.mountId);
-      if (mount) discard(mount);
+      mounts.get(record.mountId)?.discard();
       mounts.delete(record.mountId);
       engine.unmount(String(record.mountId));
       post({ t: "unmounted", mountId: record.mountId, reason: record.reason });
@@ -275,15 +182,16 @@ function handle(message: ToChannel) {
       return;
     case "mount": {
       if (mounts.has(message.mountId)) return;
-      mounts.set(message.mountId, {
-        id: message.mountId,
-        engineMounted: false,
-        epoch: 0,
-        owner: "none",
-        visible: message.visible,
-        pendingTake: undefined,
-        queue: [],
-      });
+      const id = String(message.mountId);
+      mounts.set(
+        message.mountId,
+        new ChannelMount(message.mountId, message.visible, {
+          send,
+          post,
+          mountEngine: (grid) => engine?.mount(id, grid),
+          resizeEngine: (grid) => engine?.resize(id, grid.cols, grid.rows),
+        }),
+      );
       send({
         kind: "mount",
         mountId: message.mountId,
@@ -299,61 +207,29 @@ function handle(message: ToChannel) {
     case "unmount": {
       const mount = mounts.get(message.mountId);
       if (!mount) return;
-      discard(mount);
+      mount.discard();
       mounts.delete(mount.id);
       engine?.unmount(String(mount.id));
       send({ kind: "unmount", mountId: mount.id });
       return;
     }
-    case "visibility": {
-      const mount = mounts.get(message.mountId);
-      if (!mount) return;
-      mount.visible = message.visible;
-      send({ kind: "visibility", mountId: message.mountId, visible: message.visible });
+    case "visibility":
+      mounts.get(message.mountId)?.setVisible(message.visible);
       return;
-    }
-    case "take": {
-      const mount = mounts.get(message.mountId);
-      if (!mount) return;
-      mount.pendingTake = message.takeId;
-      send({
-        kind: "take",
-        mountId: mount.id,
-        takeId: message.takeId,
-        cols: message.cols,
-        rows: message.rows,
-      });
+    case "take":
+      mounts.get(message.mountId)?.take(message.takeId, { cols: message.cols, rows: message.rows });
       return;
-    }
-    case "resize": {
-      const mount = mounts.get(message.mountId);
-      // 没有输入权时改尺寸要经接管（主线程负责发 take）。后台标签里的窗格例外：本机持有的终端租约挂起，
-      // 尺寸照发，Companion 只认挂起的本端租约（ADR-0016 修订），别人持有时它不写。
-      const background = mount?.owner === "none" && !mount.visible;
-      if (!mount || (mount.owner !== "self" && !background) || mount.pendingTake !== undefined)
-        return;
-      send({
-        kind: "resize",
-        mountId: mount.id,
-        epoch: mount.epoch,
-        cols: message.cols,
-        rows: message.rows,
-      });
+    case "resize":
+      mounts.get(message.mountId)?.resize({ cols: message.cols, rows: message.rows });
       return;
-    }
     case "input": {
       const mount = mounts.get(message.mountId);
-      if (!mount || message.data.byteLength === 0) return;
-      if (mount.pendingTake !== undefined) mount.queue.push({ kind: "input", data: message.data });
-      else if (mount.owner === "self") writeInput(mount, message.data);
-      // 没有输入权也没在接管：不写（主线程先发 take 再发输入）。
-      else post({ t: "unsent", mountId: mount.id, bytes: message.data.byteLength });
+      if (mount) mount.input(message.data);
       return;
     }
     case "image": {
       const mount = mounts.get(message.mountId);
-      if (mount?.pendingTake !== undefined) mount.queue.push({ kind: "image", image: message });
-      else if (mount?.owner === "self") writeImage(mount, message);
+      if (mount) mount.image(message);
       else
         post({
           t: "paste",
@@ -363,19 +239,9 @@ function handle(message: ToChannel) {
         });
       return;
     }
-    case "pasteCancel": {
-      const mount = mounts.get(message.mountId);
-      if (!mount) return;
-      const queued = mount.queue.findIndex(
-        (item) => item.kind === "image" && item.image.pasteId === message.pasteId,
-      );
-      // 还在排队（等接管回执）：直接丢掉；已经发出：让 Companion 取消尚未提交的那次。
-      if (queued >= 0) {
-        mount.queue.splice(queued, 1);
-        post({ t: "paste", mountId: mount.id, pasteId: message.pasteId, result: "rejected" });
-      } else send({ kind: "paste_cancel", mountId: mount.id, pasteId: message.pasteId });
+    case "pasteCancel":
+      mounts.get(message.mountId)?.cancelPaste(message.pasteId);
       return;
-    }
     case "history":
     case "search":
       query(message);

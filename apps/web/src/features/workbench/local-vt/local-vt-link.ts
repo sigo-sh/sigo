@@ -2,8 +2,9 @@
 // - 数据通道 worker 直接持有 WebSocket，core 的原始字节进解析 worker 里的 wasm 版 libghostty-vt，主线程不经手；
 // - 渲染器直接读解析 worker 写的屏幕 SAB（帧号一变 Worker 自己画）；
 // - 输入层在主线程：按键用主线程的 libghostty 编码器、按 SAB 里此刻的模式编码，编码后直接写进数据通道；
-// - 接管按 ADR-0016 修订：窗格可见、页面有注意力且画面出来后发一条「接管 + RESIZE」，不等回执；之后的输入
-//   在通道 worker 里排到这次接管确认（新代次）之后。
+// - 接管按 ADR-0016 修订（SIGO-291）：后台挂着不算获得注意，窗格变为可见（`viewer.localVt.visibilityChanged(true)`、
+//   挂上时可见、窗口回到前台）才发一条「接管 + RESIZE」，不等回执；本地画面在通道 worker 里当场按窗格尺寸 reflow，
+//   之后的输入排到这次接管确认（新代次）之后。窗格尺寸变化、别处接手都不算获得注意，两端不来回抢尺寸。
 // - 回看历史按页从解析 worker 读（ScreenModel），搜索交给解析 worker 里的 libghostty（local-search.ts，SIGO-287）。
 // 过渡期只有本机回环页面（含 `pnpm dev` 的 Vite 页面）走这里；桌面与经中继的 Web 仍走 Host（terminal-host-link.ts）。
 // SIGO-288：鼠标上报（主线程 libghostty mouse encoder，按 SAB 模式位）、OSC 8 超链接、modifyOtherKeys，
@@ -104,7 +105,12 @@ export async function observeLocalVt(
   const channel = await localChannel();
   if (signal.aborted) return () => renderer.dispose();
   let model: ScreenModel | undefined;
+  /** core 回报的 PTY 尺寸（标题栏行列）。 */
   let grid: TerminalGrid | undefined;
+  /** 本地画面的网格（通道 worker 定：接管或改尺寸时本地先定，别人持有时跟 PTY）。 */
+  let drawn: TerminalGrid | undefined;
+  /** 获得注意时还接不了管（视图没挂、视口没排好版）：等排好版（尺寸变化、布局引擎给行列）再接。 */
+  let attending = false;
   let owner: "none" | "self" | "other" = "none";
   let takingId: number | undefined;
   /** 本机最近确实拿到过输入权（别处接手时才挂提示条）。 */
@@ -155,6 +161,9 @@ export async function observeLocalVt(
       case "size":
         grid = { cols: event.cols, rows: event.rows };
         ports.setGrid(grid);
+        return;
+      case "grid":
+        drawn = { cols: event.cols, rows: event.rows };
         viewer.terminal?.resize(event.cols, event.rows);
         mountWhenReady();
         updateLive();
@@ -223,8 +232,8 @@ export async function observeLocalVt(
   }
 
   function mountWhenReady() {
-    if (viewer.terminal || !model || !grid) return;
-    const view = mountView(model, grid);
+    if (viewer.terminal || !model || !drawn) return;
+    const view = mountView(model, drawn);
     viewer.terminal = view;
     viewer.painted = true;
     ports.setStatus("viewing");
@@ -237,7 +246,7 @@ export async function observeLocalVt(
         onGrid: followLayout,
       });
     follow();
-    // 窗格挂上（打开终端、切到这个标签）就是获得注意。
+    // 窗格挂上时可见（打开终端、切到这个标签）就是获得注意；后台挂着的不算（claim 看可见性）。
     claim(true);
     updateLive();
   }
@@ -252,6 +261,7 @@ export async function observeLocalVt(
    */
   function followLayout(next: TerminalGrid) {
     laidOut = next;
+    if (attending) claim(true);
     // 标签转到后台时租约挂起（控制状态是没人可输入），但仍是本机持有的：尺寸照发（Companion 只认挂起的本端租约）。
     const heldInBackground = owner === "none" && held && !viewer.visible;
     if (!ownsInput() && !heldInBackground) return;
@@ -271,15 +281,20 @@ export async function observeLocalVt(
   function claim(force = false, scene = false) {
     const container = ports.viewport();
     const view = viewer.terminal;
-    if (
-      !container ||
-      !view ||
-      (!scene && (!viewer.visible || ports.host()?.closest("[hidden]") || !hasAttention())) ||
-      takingId !== undefined
-    )
+    const attended =
+      scene || (viewer.visible && !ports.host()?.closest("[hidden]") && hasAttention());
+    if (!attended) {
+      attending = false;
       return;
-    const { width } = view.cellSize;
-    if (!width || container.clientWidth < 16 + 4 * width) return;
+    }
+    if (takingId !== undefined) return;
+    const width = view?.cellSize.width;
+    if (!container || !view || !width || container.clientWidth < 16 + 4 * width) {
+      // 视图或视口还没就绪：这次获得注意留到排好版再接管。
+      if (force) attending = true;
+      return;
+    }
+    attending = false;
     const target = laidOut ?? preferredGrid(container, view);
     if (owner === "self") {
       // 已持有输入权：窗格变了（或重新获得注意）就按本端尺寸改 PTY（外部客户端可能改走过尺寸）。
@@ -291,8 +306,8 @@ export async function observeLocalVt(
       }
       return;
     }
-    // 别人持有或无人持有：只在获得注意时接管；后台挂着、窗格尺寸变化都不算（ADR-0016）。
-    if (force || owner === "none") takingId = mount.take(target.cols, target.rows);
+    // 别人持有或无人持有：只在获得注意时接管；后台挂着、窗格尺寸变化、别处接手都不算（ADR-0016）。
+    if (force) takingId = mount.take(target.cols, target.rows);
   }
 
   /** 没有输入权时先接管（接管 + RESIZE 一条记录）；之后的输入与图片在通道 worker 里排到回执之后。 */
@@ -300,7 +315,7 @@ export async function observeLocalVt(
     if (ownsInput() || takingId !== undefined) return;
     const container = ports.viewport();
     const view = viewer.terminal;
-    const target = container && view ? preferredGrid(container, view) : grid;
+    const target = laidOut ?? (container && view ? preferredGrid(container, view) : drawn);
     if (target) takingId = mount.take(target.cols, target.rows);
   }
 
@@ -406,7 +421,7 @@ export async function observeLocalVt(
 
   // 尺寸跟窗格：持有输入权时窗格变了就改 PTY 尺寸；获得注意（窗口回到前台、窗格变可见）时接管。
   const resizeObserver = new ResizeObserver(() => {
-    claim();
+    claim(attending);
     updateLive();
   });
   const container = ports.viewport();
@@ -421,10 +436,15 @@ export async function observeLocalVt(
     pasteImage,
     visibilityChanged(visible) {
       mount.setVisible(drawing());
+      // 窗格变为可见就是获得注意：按本窗格尺寸接管（不等回执）。藏起来时撤掉还没兑现的那次。
       if (visible) claim(true);
+      else attending = false;
     },
+    // 接管已发出（不等回执，ADR-0016 修订）或本机持有，且本地画面已按窗格尺寸 reflow。
     confirmed: () =>
-      ownsInput() && grid?.cols === viewer.terminal?.cols && grid?.rows === viewer.terminal?.rows,
+      (ownsInput() || takingId !== undefined) &&
+      drawn?.cols === viewer.terminal?.cols &&
+      drawn?.rows === viewer.terminal?.rows,
     async oldestLines(count) {
       if (!model) return undefined;
       model.catchUp();

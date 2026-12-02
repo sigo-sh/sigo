@@ -105,8 +105,12 @@ export interface ViewerConnection {
      * `bracketed` 是发起时的 DEC 2004；`signal` 中止时取消尚未提交的那次。
      */
     pasteImage(image: Blob, bracketed: boolean, signal: AbortSignal): Promise<"written" | "unsent">;
+    /**
+     * 「窗格变为可见」的入口（SIGO-291，ADR-0016 修订）：`true` 即获得注意，按本窗格尺寸发「接管 + RESIZE」、
+     * 不等回执；后台挂着（`false`）不接管、不改别人持有的 PTY 尺寸。常挂与切换（SIGO-290）在窗格真正上屏时调。
+     */
     visibilityChanged(visible: boolean): void;
-    /** 场景交接的接管确认：本机持有输入权（代替 Host 路径的接管回执）。 */
+    /** 场景交接的接管确认：本机持有输入权或接管已发出，且本地画面已按窗格尺寸 reflow（不等接管回执）。 */
     confirmed(): boolean;
     /**
      * 补拉更早历史用的锚（SIGO-287）：本地最旧的几行文字（历史为空时是屏幕顶部几行）与本地历史行数、屏幕行数。
