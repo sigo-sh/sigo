@@ -46,7 +46,7 @@ import { TargetPicker } from "./terminal-target-picker.tsx";
 import { useWorkbench } from "./workbench-context.ts";
 
 // 新建终端弹窗（DeskNewTerminal 画板，ADR-0008）：选落点（电脑 / Space / worktree）、运行什么、任务名、放在哪，
-// ⌘↵ 创建。标签栏 `+`、⌘T、⌘K「新建终端」和拆分按钮都打开它；拆分按钮预先选好「右侧 / 下方拆分」。
+// ⌘↵ 创建。标签栏 `+`、⌘T、⌘K「新建终端」打开它，可在表单里选择拆分方向。
 // 「或 新建 worktree」让环境先建工作树（G5b），终端开在新工作树里。
 // 桌面登录账号后落点可以选账号下其他在线电脑（F6b）：create-terminal intent 经 Web 的中继客户端发给那台电脑，
 // 由那台电脑的 Access 校验本设备受信后执行；Web 一页只打开一台电脑。

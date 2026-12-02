@@ -13,7 +13,7 @@ import { CoreSessions } from "../../contexts/environment/src/server.ts";
 import type { LayoutEdit, LayoutIntent } from "../../contexts/layout/src/contract.ts";
 import { layoutEditSchema, layoutIds } from "../../contexts/layout/src/contract.ts";
 import { createTerminal, type CoreDocuments } from "../../contexts/layout/src/server.ts";
-import { layoutRpc, startCore } from "./core-fixture.ts";
+import { coreRpc, layoutRpc, startCore } from "./core-fixture.ts";
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -182,6 +182,32 @@ test("真实 core：新终端的 cwd、进程和 labels 落在 core 里，命令
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(2);
   } finally {
     await core.stop();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("真实 core：继承的目录在启动时失效，登录 shell 在主目录启动", async () => {
+  test.skip(!hc, "需要隔离测试用的 hc（SIGO_TEST_HC）。");
+  const root = realpathSync(mkdtempSync("/tmp/hb-split-cwd-"));
+  const home = join(root, "core");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  try {
+    core = await startCore(home, "split-cwd-probe");
+    const signal = AbortSignal.timeout(10_000);
+    const [session] = await new CoreSessions([core.socketPath]).list(signal);
+    if (!session) throw new Error("找不到隔离 core。");
+    const launcher = coreTerminalLauncher(session, undefined, session.coreId, signal, home);
+    const { address } = await launcher.run({
+      argv: ["/bin/sh", "-l"],
+      cwd: join(home, "deleted"),
+      fallbackCwd: home,
+      labels: {},
+    });
+    expect(await coreRpc(core.socketPath, "terminal.get", { terminal: address })).toMatchObject({
+      result: { state: "live", cwd: home, argv: ["/bin/sh", "-l"] },
+    });
+  } finally {
+    await core?.stop();
     rmSync(root, { recursive: true, force: true });
   }
 });

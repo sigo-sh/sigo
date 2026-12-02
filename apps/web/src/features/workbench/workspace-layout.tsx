@@ -43,7 +43,7 @@ import {
 } from "./layout-api.ts";
 import { layoutReadable, showsLayoutError } from "./layout-status.ts";
 import { containsPane, findPane, focusedDivider, LayoutTree } from "./layout-tree.tsx";
-import { dialogComputers, type PlacementChoice } from "./new-terminal.ts";
+import { dialogComputers } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
 import { PaneContextMenu, PaneMenuButton } from "./pane-menu.tsx";
@@ -74,7 +74,11 @@ import { useComputerClient, useWorkbench } from "./workbench-context.ts";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { useWorkspaceAdjustment } from "./workspace-adjustment.tsx";
 import { visiblePanel, WorkspaceNavigation } from "./workspace-navigation-actions.tsx";
-import { useWorkspacePosition, type PanePosition } from "./workspace-position.ts";
+import {
+  useWorkspacePosition,
+  workspacePosition,
+  type PanePosition,
+} from "./workspace-position.ts";
 import { WorkspaceTabBar } from "./workspace-tabs.tsx";
 import { worktreeNameAt } from "./worktree-rows.ts";
 
@@ -222,12 +226,13 @@ function CoreWorkspace({
   const [zoom, setZoom] = useState<{ spaceId: string; tabId: string; paneId: string }>();
   const lastZoom = useRef(zoom);
   const zoomOwnsFocus = useRef(false);
-  const tabNavigationFocus = useRef<
+  const pendingPaneFocus = useRef<
     | {
         spaceId: string;
         tabId: string;
         paneId: string;
         opener: HTMLElement | null;
+        input?: true;
       }
     | undefined
   >(undefined);
@@ -245,8 +250,8 @@ function CoreWorkspace({
   }
   // 在场投影（SIGO-115）：各窗格收到的「还有谁在看」，按窗格 id 记；标签栏合并选中标签里的。
   const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
-  // 新建终端弹窗（ADR-0008）：`+`、⌘T、⌘K 打开时放新标签，拆分按钮和 ⌘D / ⌘⇧D 打开时预选拆分方向。
-  const [creating, setCreating] = useState<PlacementChoice>();
+  // 新建终端弹窗（ADR-0008）：`+`、⌘T、⌘K 打开时默认放新标签。
+  const [creating, setCreating] = useState(false);
   const [ending, setEnding] = useState<{
     spaceId: string;
     tabId: string;
@@ -301,6 +306,14 @@ function CoreWorkspace({
       ? "当前布局不可编辑"
       : undefined;
   const disabled = layoutEditBlocked !== undefined;
+  const editedIntent = edit.variables?.intent;
+  const showEditError =
+    edit.isError &&
+    !edit.variables?.preview &&
+    !(
+      editedIntent?.kind === "create-terminal" &&
+      editedIntent.placement.kind === "split-current-directory"
+    );
   const zoomable = !!tab && paneIds(tab.root).length > 1;
   const expanded =
     zoom &&
@@ -386,7 +399,8 @@ function CoreWorkspace({
     const previous = lastZoom.current;
     lastZoom.current = zoom;
     if (!zoom) {
-      if (previous && zoomOwnsFocus.current) restoreLayoutFocus(previous);
+      if (previous && zoomOwnsFocus.current && !pendingPaneFocus.current)
+        restoreLayoutFocus(previous);
       zoomOwnsFocus.current = false;
       return;
     }
@@ -520,7 +534,11 @@ function CoreWorkspace({
     if (windowRole === "active") cancelPaneNavigation(focused);
   }, [focused, windowRole]);
 
-  function submit(intent: LayoutIntent, onApplied?: () => void, previewVersion?: number) {
+  function submit(
+    intent: LayoutIntent,
+    onApplied?: (createdPaneId?: string) => void,
+    previewVersion?: number,
+  ) {
     if (
       !layout.data ||
       disabled ||
@@ -528,6 +546,8 @@ function CoreWorkspace({
       (previewVersion !== undefined && previewVersion !== layout.data.version)
     )
       return false;
+    const directSplit =
+      intent.kind === "create-terminal" && intent.placement.kind === "split-current-directory";
     submitting.current = true;
     edit.mutate(
       {
@@ -536,14 +556,26 @@ function CoreWorkspace({
         ...(previewVersion !== undefined && { preview: true }),
       },
       {
-        onSuccess: ({ obsolete }) => {
+        onSuccess: ({ obsolete, createdPaneId }) => {
           if (obsolete) {
-            if (previewVersion !== undefined) toast.error("布局目标已离开，请重新开始调整。");
+            if (directSplit) toast.error("要拆分的窗格已变化，请重试。");
+            else if (previewVersion !== undefined) toast.error("布局目标已离开，请重新开始调整。");
             return;
           }
-          onApplied?.();
+          onApplied?.(createdPaneId);
         },
         onError: (error) => {
+          if (directSplit) {
+            const status = error instanceof HTTPError ? error.response.status : undefined;
+            toast.error(
+              status === 400
+                ? "这台电脑的 Sigo 版本不支持直接拆分。"
+                : status === 403
+                  ? "这台电脑没有让本设备新建终端。"
+                  : "无法确认拆分是否成功，请检查当前布局。",
+            );
+            return;
+          }
           if (previewVersion === undefined) return;
           if (error instanceof LayoutPreviewChanged) toast.error(error.message);
           else if (error instanceof HTTPError && error.response.status === 400)
@@ -588,15 +620,9 @@ function CoreWorkspace({
     if (unknownTerminals) refreshDirectory();
   }, [unknownTerminals]);
 
-  /** 打开新建终端弹窗，记下此刻的焦点。 */
-  function openCreating(placement: PlacementChoice) {
-    creatingOpener.current = captureFocus();
-    setCreating(placement);
-  }
-
   /** 取消新建：焦点还给打开前的元素；它已不在（例如从 ⌘K 打开）时交还焦点窗格的终端。 */
   function cancelCreating() {
-    setCreating(undefined);
+    setCreating(false);
     const fallback = focused;
     returnFocus(
       creatingOpener.current,
@@ -615,10 +641,50 @@ function CoreWorkspace({
     creatingOpener.current = null;
   }
 
-  /** 拆分焦点窗格：新窗格放一个新终端，先在弹窗里选运行什么（不再挑已有终端）。 */
+  /** 直接拆分焦点窗格，在同一目录开登录 shell。 */
   function split(direction: "right" | "down"): void | false {
-    if (!canSplit) return false;
-    openCreating(direction);
+    if (!canSplit || !space || !tab || !focused) return false;
+    const opener = captureFocus();
+    const id = crypto.randomUUID();
+    return submit(
+      {
+        kind: "create-terminal",
+        id,
+        placement: {
+          kind: "split-current-directory",
+          spaceId: space.id,
+          tabId: tab.id,
+          paneId: focused,
+          direction,
+          terminal: focusedNode?.content?.terminal ?? null,
+        },
+        run: { kind: "shell" },
+        worktree: null,
+      },
+      (createdPaneId) => {
+        const paneId = createdPaneId ?? layoutIds({ id }).paneId;
+        const current = workspacePosition();
+        const active = captureFocus();
+        if (
+          (active && active !== opener) ||
+          current?.environmentId !== environmentId ||
+          current.coreId !== core.coreId ||
+          current.spaceId !== space.id ||
+          current.tabId !== tab.id ||
+          current.paneId !== focused
+        )
+          return;
+        pendingPaneFocus.current = {
+          spaceId: space.id,
+          tabId: tab.id,
+          paneId,
+          opener,
+          input: true,
+        };
+        focusPane(paneId);
+        setZoom(undefined);
+      },
+    );
   }
 
   // ⌘K 里对已有终端按 ⌘↵：拆分焦点窗格，在右侧新窗格里打开它（split-pane intent），焦点跟过去。
@@ -663,7 +729,7 @@ function CoreWorkspace({
     tabId,
     paneId,
   }: CreatedTerminal) {
-    setCreating(undefined);
+    setCreating(false);
     creatingOpener.current = null;
     if (computer === environmentId) refreshTerminals();
     openWorkspace({
@@ -725,7 +791,8 @@ function CoreWorkspace({
   const createBlocked = space ? layoutEditBlocked : "没有当前 Space";
   function openNewTab() {
     if (createBlocked || submitting.current) return false;
-    openCreating("tab");
+    creatingOpener.current = captureFocus();
+    setCreating(true);
   }
   useShortcut("new-terminal", openNewTab, {
     available: !createBlocked,
@@ -801,16 +868,16 @@ function CoreWorkspace({
     if (!target || tabId === tab?.id) return false;
     const [paneId] = paneIds(target.root);
     if (!scene && paneId) {
-      tabNavigationFocus.current = { spaceId: space.id, tabId, paneId, opener: captureFocus() };
+      pendingPaneFocus.current = { spaceId: space.id, tabId, paneId, opener: captureFocus() };
       focusPane(paneId);
     }
     selectTab(tabId, "output");
   }
 
   useLayoutEffect(() => {
-    const request = tabNavigationFocus.current;
+    const request = pendingPaneFocus.current;
     if (!request) return;
-    tabNavigationFocus.current = undefined;
+    pendingPaneFocus.current = undefined;
     if (request.spaceId !== space?.id || request.tabId !== tab?.id || request.paneId !== focused)
       return;
     const active = captureFocus();
@@ -829,7 +896,7 @@ function CoreWorkspace({
           tabId: request.tabId,
           paneId: request.paneId,
         },
-        false,
+        request.input,
         { target: anchor },
       );
   }, [environmentId, core.coreId, space?.id, tab?.id, focused]);
@@ -849,7 +916,7 @@ function CoreWorkspace({
     name: name?.trim() || `标签 ${index + 1}`,
     status: tabStatus(root, { environmentId, coreId: core.coreId }, inbox?.entries ?? []),
   }));
-  const adjustmentBlocked = disabled || !!zoomBlocked || !!creating || !!ending;
+  const adjustmentBlocked = disabled || !!zoomBlocked || creating || !!ending;
   const adjustment = useWorkspaceAdjustment({
     spaceId: space?.id,
     tab,
@@ -1040,7 +1107,7 @@ function CoreWorkspace({
                 }
               : undefined
           }
-          initialPlacement={creating}
+          initialPlacement="tab"
           onCreated={created}
           onClose={cancelCreating}
         />
@@ -1066,7 +1133,7 @@ function CoreWorkspace({
           <AlertDescription>读不到布局，正在重试…</AlertDescription>
         </Alert>
       )}
-      {edit.isError && !edit.variables?.preview && (
+      {showEditError && (
         <Alert variant="destructive">
           <AlertDescription>
             <span>
@@ -1074,14 +1141,15 @@ function CoreWorkspace({
                 ? "布局已变化，请重新选择终端并确认结束。"
                 : "布局改动没有确认，请核对布局和终端状态。"}
             </span>
-            {edit.variables?.intent.kind !== "close-pane" &&
-              edit.variables?.intent.kind !== "close-tab" && (
+            {editedIntent &&
+              editedIntent.kind !== "close-pane" &&
+              editedIntent.kind !== "close-tab" && (
                 <Button
                   type="button"
                   variant="secondary"
                   size="small"
                   disabled={disabled}
-                  onClick={() => edit.variables && submit(edit.variables.intent)}
+                  onClick={() => submit(editedIntent)}
                 >
                   重试
                 </Button>

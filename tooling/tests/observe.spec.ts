@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
 
@@ -7,7 +7,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { signInAs } from "./account-fixture.ts";
 import { installApiProbe, pageAccessSession } from "./api-probe.ts";
-import { captureScreen, layoutRpc, readProbe, startCore } from "./core-fixture.ts";
+import { captureScreen, coreRpc, layoutRpc, readProbe, startCore } from "./core-fixture.ts";
 import { environmentRequest } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
@@ -854,34 +854,21 @@ async function setPaneFont(pane: Locator, size: string) {
 
 const panes = (device: Page) => device.locator('[data-slot="pane-card"]:visible');
 
-/**
- * 拆分焦点窗格：标签栏拆分按钮打开新建终端弹窗（预选方向），点「创建」开一个登录 shell 放进新窗格（ADR-0008）。
- * Web 上 ⌘↵ 也能创建，这里点按钮，和手机触屏一致。
- */
-async function splitWithNewTerminal(device: Page, direction: "向右拆分" | "向下拆分") {
-  await device.getByRole("button", { name: direction }).click();
-  const dialog = device.getByRole("dialog", { name: "新建终端" });
-  await expect(
-    dialog.getByRole("radio", { name: direction === "向右拆分" ? "右侧拆分" : "下方拆分" }),
-  ).toHaveAttribute("aria-checked", "true");
-  await dialog.getByRole("radio", { name: /shell/ }).click();
-  await dialog.getByRole("button", { name: /创建/ }).click();
-  return dialog;
-}
-
 test("Web 分屏键只在终端输入焦点生效并创建右侧窗格", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-split-key-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
   try {
-    core = await startCore(join(root, "core"), "split-key-probe");
+    const directory = join(root, "project", "nested");
+    mkdirSync(directory, { recursive: true });
+    const cwd = realpathSync(directory);
+    core = await startCore(join(root, "core"), "probe", undefined, {
+      extraTerminals: [{ name: "split-key-probe", cwd }],
+    });
+    const [terminal] = core.extraAddresses;
+    if (!terminal) throw new Error("缺少源终端。");
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await openLocal(local, page);
-    const link = page.getByRole("link", { name: "split-key-probe" });
-    await expect(link).toBeVisible();
-    const href = await link.getAttribute("href");
-    const terminal = new URL(href ?? "", local.href).pathname.split("/").at(-1);
-    if (!terminal) throw new Error("侧栏链接缺少终端地址。");
     const value = {
       spaces: [
         {
@@ -927,14 +914,10 @@ test("Web 分屏键只在终端输入焦点生效并创建右侧窗格", async (
     await output.press("Enter");
     await expect(page.locator("[data-terminal-input-active]")).toHaveCount(1);
     expect(await press()).toBe(false);
-    const dialog = page.getByRole("dialog", { name: "新建终端" });
-    await expect(dialog.getByRole("radio", { name: "右侧拆分" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await dialog.getByRole("radio", { name: /shell/ }).click();
-    await dialog.getByRole("button", { name: /创建/ }).click();
-    await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(2);
+    await expect(page.getByRole("dialog", { name: "新建终端" })).toHaveCount(0);
+    await expect(output).toHaveCount(2);
+    await expect(output.last()).toHaveAttribute("data-terminal-input-active", "true");
+    await expect(panes(page).last().getByRole("textbox", { name: "终端输入" })).toBeFocused();
     const snapshot = await layoutRpc(core.socketPath, "doc.get");
     expect(snapshot.result).toMatchObject({
       value: {
@@ -960,6 +943,12 @@ test("Web 分屏键只在终端输入焦点生效并创建右侧窗格", async (
           },
         ],
       },
+    });
+    const created =
+      snapshot.result.value.spaces[0].tabs[0].root.children[0].children[1].content.terminal;
+    expect(created).not.toBe(terminal);
+    expect(await coreRpc(core.socketPath, "terminal.get", { terminal: created })).toMatchObject({
+      result: { state: "live", cwd, argv: [expect.any(String), "-l"] },
     });
   } finally {
     await local?.dispose();
@@ -1016,7 +1005,8 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
     const before = core.monitor ? await readProbe(core.monitor) : undefined;
 
     // 拆分在标签栏右侧，作用于焦点窗格，新窗格放新开的终端；另一台浏览器看到同一布局。
-    await splitWithNewTerminal(page, "向右拆分");
+    await page.getByRole("button", { name: "向右拆分" }).click();
+    await expect(page.getByRole("dialog", { name: "新建终端" })).toHaveCount(0);
     await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(2, {
       timeout: 10_000,
     });
@@ -1127,11 +1117,11 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     const lastEdit = async () =>
       (await phoneProbe.requests(editPath)).at(-1)?.body as { version: number } | undefined;
     await phoneProbe.hold(editPath);
-    await splitWithNewTerminal(phone, "向下拆分");
+    await phone.getByRole("button", { name: "向下拆分" }).click();
     try {
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(1);
-      await splitWithNewTerminal(page, "向右拆分");
+      await page.getByRole("button", { name: "向右拆分" }).click();
       // 电脑的修改已写进 core（版本 2）就放行手机：扣住的请求要在页面的请求超时（10 s）内送出，
       // 不等新窗格在页面上出现（真实 core 下新终端进目录要等下一轮刷新，放行后两边都要看到三个窗格）。
       await expect
@@ -1273,7 +1263,7 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     const stale = (device: Page) => panes(device).filter({ hasText: "终端已不可用（t99999）" });
     await stale(phone).click();
     await phoneProbe.hold(editPath);
-    const phoneDialog = await splitWithNewTerminal(phone, "向下拆分");
+    await phone.getByRole("button", { name: "向下拆分" }).click();
     try {
       await expect.poll(phoneProbe.held).toBe(1);
       expect((await lastEdit())?.version).toBe(3);
@@ -1282,9 +1272,8 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
     } finally {
       await phoneProbe.release();
     }
-    // 环境发现要拆分的窗格已不在，不开终端，弹窗提示重新选择放在哪。
-    await expect(phoneDialog.getByText("要拆分的窗格已经不在了", { exact: false })).toBeVisible();
-    await phoneDialog.getByRole("button", { name: "取消" }).click();
+    // 环境发现要拆分的窗格已不在，提示失败且不开终端。
+    await expect(phone.getByText("要拆分的窗格已变化，请重试。", { exact: true })).toBeVisible();
     await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3);
     if (core.runs) expect(core.runs).toHaveLength(2);
     expect((await layoutRpc(core.socketPath, "doc.get")).result.version).toBe(4);

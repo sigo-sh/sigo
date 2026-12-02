@@ -31,7 +31,7 @@ export interface CoreDocuments {
 
 export type EditResult =
   | { kind: "conflict"; snapshot: LayoutSnapshot }
-  | { kind: "settled"; snapshot: LayoutSnapshot; obsolete: boolean };
+  | { kind: "settled"; snapshot: LayoutSnapshot; obsolete: boolean; createdPaneId?: string };
 
 export async function readLayout(documents: CoreDocuments): Promise<LayoutSnapshot> {
   return layoutSnapshotSchema.parse(await documents.read(DOCUMENT));
@@ -113,12 +113,17 @@ function pane(id: string, terminal: string, title?: string): LayoutNode {
   return { id, type: "block", ...(title && { title }), content: { terminal } };
 }
 
-function hasPane(node: LayoutNode, id: string): boolean {
-  return (
-    (node.type === "block" && node.id === id) ||
-    ((node.type === "row" || node.type === "column") &&
-      (node.children?.some((child) => hasPane(child, id)) ?? false))
-  );
+function findPane(
+  node: LayoutNode,
+  matches: (pane: LayoutNode) => boolean,
+): LayoutNode | undefined {
+  if (node.type === "block") return matches(node) ? node : undefined;
+  if (node.type !== "row" && node.type !== "column") return undefined;
+  for (const child of node.children ?? []) {
+    const pane = findPane(child, matches);
+    if (pane) return pane;
+  }
+  return undefined;
 }
 
 /** 拆分或关闭某个窗格；新窗格放 `terminal`（拆分时必填）。 */
@@ -208,8 +213,12 @@ function placementTarget(document: LayoutDocument, { placement }: CreateTerminal
   if (!space) return undefined;
   if (placement.kind === "tab") return { space };
   const tab = space.tabs.find(({ id }) => id === placement.tabId);
-  if (!tab || !hasPane(tab.root, placement.paneId)) return undefined;
-  return { space };
+  const pane = tab && findPane(tab.root, ({ id }) => id === placement.paneId);
+  if (!pane) return undefined;
+  const sourceTerminal = pane.content?.terminal ?? null;
+  if (placement.kind === "split-current-directory" && sourceTerminal !== placement.terminal)
+    return undefined;
+  return { space, sourceTerminal };
 }
 
 /** 把已经开好的终端按 placement 放进布局；目标不在时返回 undefined。 */
@@ -242,6 +251,8 @@ function placeTerminal(
     const tab = newTab(tabId, paneId, address, name, name);
     return withSpace(document, space, { ...space, tabs: [...space.tabs, tab] });
   }
+  if (placement.kind === "split-current-directory" && !placementTarget(document, intent))
+    return undefined;
   return applyIntent(document, {
     kind: "split-pane",
     id: intent.id,
@@ -331,7 +342,10 @@ function applyIntent(document: LayoutDocument, intent: AppliedIntent): LayoutDoc
       tabs: space.tabs.map((item) => (item === tab ? { ...tab, root } : item)),
     });
   }
-  if (intent.kind === "split-pane" && hasPane(tab.root, layoutIds(intent).paneId)) return document;
+  if (intent.kind === "split-pane") {
+    const { paneId } = layoutIds(intent);
+    if (findPane(tab.root, ({ id }) => id === paneId)) return document;
+  }
   const root = editPane(tab.root, intent);
   if (root === undefined) return undefined;
   const tabs = space.tabs.flatMap((item) =>
@@ -356,6 +370,10 @@ export interface TerminalLauncher {
   cwd(space: Space | undefined, worktree: string | null): Promise<string | null | undefined>;
   /** 客户端给的新 Space 启动目录（通常是焦点终端的实际 cwd）；不可用时返回 undefined，退回主目录。 */
   folder?(folder: string): Promise<string | undefined>;
+  /** 读取同一 core 上源终端的当前目录，可用时供直接拆分继承。 */
+  terminalCwd?(address: string): Promise<string | undefined>;
+  /** 目标机的用户主目录，用于直接拆分的目录回退。 */
+  homeDirectory?(): Promise<string | undefined>;
   /**
    * 在 base（已经由 `cwd` 认过的工作树）所属仓库新建 worktree，返回新工作树的 cwd。
    * 名字、分支不合法，同名目录或分支已存在，或 git 失败时给出原因。
@@ -371,6 +389,8 @@ export interface TerminalLauncher {
   run(request: {
     argv: string[];
     cwd: string | null;
+    fallbackCwd?: string | null;
+    targetLoginShell?: true;
     labels: Record<string, string>;
   }): Promise<{ address: string; cwd: string | null }>;
   kill(address: string): Promise<void>;
@@ -394,7 +414,8 @@ type CreateResult =
 function alreadyPlaced(document: LayoutDocument, intent: CreateTerminal): boolean {
   const { spaceId, paneId } = layoutIds(intent);
   return document.spaces.some(
-    ({ id, tabs }) => id === spaceId || tabs.some(({ root }) => hasPane(root, paneId)),
+    ({ id, tabs }) =>
+      id === spaceId || tabs.some(({ root }) => findPane(root, ({ id }) => id === paneId)),
   );
 }
 
@@ -420,13 +441,27 @@ export async function createTerminal(
   if (alreadyPlaced(document, intent)) return { kind: "settled", snapshot, obsolete: false };
   const target = placementTarget(document, intent);
   if (!target) return { kind: "settled", snapshot, obsolete: true };
-  // 新 Space 可以带客户端给的启动目录（目标机上焦点终端的实际 cwd）；环境核对不可用时退回主目录。
+  const { placement } = intent;
+  const inherit = placement.kind === "split-current-directory";
+  if (inherit && (intent.worktree !== null || intent.newWorktree))
+    return { kind: "rejected", reason: "worktree" };
+  // 新 Space 可以带启动目录。直接拆分从目标布局找源终端，目录不可用时回到目标机主目录。
   const requested =
-    intent.placement.kind === "space" && intent.placement.folder && launcher.folder
-      ? await launcher.folder(intent.placement.folder)
-      : undefined;
-  let cwd = requested ?? (await launcher.cwd(target.space, intent.worktree));
-  if (cwd === undefined) return { kind: "rejected", reason: "worktree" };
+    placement.kind === "space" && placement.folder
+      ? await launcher.folder?.(placement.folder)
+      : inherit && target.sourceTerminal
+        ? await launcher.terminalCwd?.(target.sourceTerminal)
+        : undefined;
+  const splitHome = inherit
+    ? await (launcher.homeDirectory ? launcher.homeDirectory() : launcher.cwd(undefined, null))
+    : undefined;
+  let cwd = inherit
+    ? (requested ?? splitHome)
+    : (requested ?? (await launcher.cwd(target.space, intent.worktree)));
+  if (cwd === undefined) {
+    if (inherit) throw new Error("读不到目标机的用户主目录。");
+    return { kind: "rejected", reason: "worktree" };
+  }
   if (intent.newWorktree) {
     // 新 worktree 只能建在 Space 所在仓库上：没有仓库（worktree 为 null，cwd 是主目录）时拒绝。
     if (intent.worktree === null || cwd === null) return { kind: "rejected", reason: "worktree" };
@@ -438,14 +473,12 @@ export async function createTerminal(
   const { spaceId, tabId } = layoutIds(intent);
   const targetSpaceId = intent.placement.kind === "space" ? spaceId : intent.placement.spaceId;
   const targetTabId =
-    intent.placement.kind === "space"
-      ? tabId
-      : intent.placement.kind === "split"
-        ? intent.placement.tabId
-        : tabId;
+    placement.kind === "space" || placement.kind === "tab" ? tabId : placement.tabId;
   const started = await launcher.run({
     argv: terminalArgv(shell, intent.run),
     cwd,
+    ...(splitHome !== undefined && splitHome !== cwd && { fallbackCwd: splitHome }),
+    ...(inherit && intent.run.kind === "shell" && { targetLoginShell: true }),
     labels: {
       // Herdr App / rodeo 认得这两个共享标签：按 herdr.tab 放进对应标签，缺省时在该 Space 新建标签。
       [HERDR_SPACE_LABEL]: targetSpaceId,
@@ -492,8 +525,25 @@ async function placeWithRetry(
     const latest = await readLayout(documents);
     // 外部客户端（Herdr App、rodeo）按 herdr.* 标签先把同一个终端挂进了共享布局：
     // 它已经在布局里，不能再收回，也不要再追加一份（SIGO-197）。
-    if (layoutShowsTerminal(latest.value, address))
-      return { result: { kind: "settled", snapshot: latest, obsolete: false }, placed: true };
+    if (layoutShowsTerminal(latest.value, address)) {
+      const { placement } = intent;
+      const tab =
+        placement.kind === "split-current-directory"
+          ? latest.value?.spaces
+              .find(({ id }) => id === placement.spaceId)
+              ?.tabs.find(({ id }) => id === placement.tabId)
+          : undefined;
+      const pane = tab && findPane(tab.root, ({ content }) => content?.terminal === address);
+      return {
+        result: {
+          kind: "settled",
+          snapshot: latest,
+          obsolete: false,
+          ...(pane && { createdPaneId: pane.id }),
+        },
+        placed: true,
+      };
+    }
     // 同一个 id 已被并发的同一次请求放好：回复和那次一致，这次开的终端多余。
     if (alreadyPlaced(latest.value ?? { spaces: [] }, intent))
       return { result: { kind: "settled", snapshot: latest, obsolete: false }, placed: false };

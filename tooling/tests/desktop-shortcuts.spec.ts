@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 import { z } from "zod";
 
-import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
+import { cleanUp, coreRpc, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
 
@@ -143,7 +143,17 @@ test("桌面新标签与双向分屏走工作台创建流程 @desktop", async ()
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
   try {
-    core = await startCore(root, "layout-key-probe", socket);
+    const directory = join(temp, "project", "nested");
+    mkdirSync(directory, { recursive: true });
+    const cwd = realpathSync(directory);
+    core = await startCore(root, "probe", socket);
+    const sourceRun = await coreRpc(socket, "terminal.run", {
+      argv: ["/bin/sh", "-l"],
+      cwd: root,
+      no_parent: true,
+      no_notify: true,
+    });
+    const { address: source } = z.object({ address: z.string() }).parse(sourceRun.result);
     expect(
       (
         await layoutRpc(socket, "doc.set", {
@@ -161,7 +171,7 @@ test("桌面新标签与双向分屏走工作台创建流程 @desktop", async ()
                     root: {
                       id: "tb-key",
                       type: "row",
-                      children: [{ id: "p-key", type: "block", content: { terminal: "t7" } }],
+                      children: [{ id: "p-key", type: "block", content: { terminal: source } }],
                     },
                   },
                 ],
@@ -209,20 +219,30 @@ test("桌面新标签与双向分屏走工作台创建流程 @desktop", async ()
     await expect(page.getByRole("tablist", { name: "标签" }).getByRole("tab")).toHaveCount(2);
     await expect.poll(countTerminals).toBe(beforeTab + 1);
     await page.getByRole("tab", { name: "Main", exact: true }).click();
+    const moved = await coreRpc(socket, "terminal.send", {
+      terminal: source,
+      text: `cd ${cwd}`,
+      force: true,
+      wait: false,
+    });
+    expect(moved.error).toBeUndefined();
+    await expect
+      .poll(() => coreRpc(socket, "terminal.get", { terminal: source }))
+      .toMatchObject({ result: { cwd: root, foreground: { cwd } } });
     for (const direction of ["右侧拆分", "下方拆分"] as const) {
       await nativeKey(
         app,
         apple ? "D" : direction === "右侧拆分" ? "O" : "E",
         apple ? (direction === "右侧拆分" ? ["meta"] : ["meta", "shift"]) : ["control", "shift"],
       );
-      await expect(dialog.getByRole("radio", { name: direction })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
-      await dialog.getByRole("radio", { name: /shell/ }).click();
-      await dialog.getByRole("button", { name: /创建/ }).click();
       await expect(dialog).toHaveCount(0);
       await expect(outputs).toHaveCount(direction === "右侧拆分" ? 2 : 3);
+      await expect(outputs.last()).toHaveAttribute("data-terminal-input-active", "true");
+      if (direction === "右侧拆分") {
+        await nativeKey(app, "Enter", apple ? ["meta", "shift"] : ["control", "shift"]);
+        await expect(outputs).toHaveCount(1);
+        await expect(outputs.first()).toHaveAttribute("data-terminal-input-active", "true");
+      }
     }
     const snapshot = (await layoutRpc(socket, "doc.get")).result;
     expect(snapshot.value.spaces[0].tabs).toHaveLength(2);
@@ -240,6 +260,16 @@ test("桌面新标签与双向分屏走工作台创建流程 @desktop", async ()
         ],
       },
     });
+    const splitPanes = snapshot.value.spaces[0].tabs[0].root.children[0].children[1].children;
+    for (const pane of splitPanes) {
+      expect(
+        await coreRpc(socket, "terminal.get", { terminal: pane.content.terminal }),
+      ).toMatchObject({
+        result: { state: "live", cwd, argv: [expect.any(String), "-l"] },
+      });
+    }
+    if (process.env.SIGO_EVIDENCE_DIR)
+      await page.screenshot({ path: join(process.env.SIGO_EVIDENCE_DIR, "desktop-split.png") });
   } finally {
     await cleanUp(
       () => app?.close(),

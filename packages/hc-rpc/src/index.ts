@@ -273,6 +273,8 @@ export async function readCoreTerminal(
 export interface CoreRunRequest {
   argv: readonly string[];
   cwd: string | null;
+  /** core 明确拒绝启动时可在这个目录再试一次。null 由目标 core 选主目录。 */
+  fallbackCwd?: string | null;
   name: string | null;
   labels: Readonly<Record<string, string>>;
   keep: boolean;
@@ -285,7 +287,7 @@ export interface CoreRunRequest {
 
 /**
  * 在 core 上起一个新终端（`terminal.run`，后台、无父终端、不往父终端写提示），返回新地址。
- * 名字已被运行中的终端占用时不带名字再起一次。核对过 core 身份才发送。
+ * 名字被占用时去掉名字，或明确无法启动且给了备用目录时在备用目录重试。核对过 core 身份才发送。
  */
 export async function runCoreTerminal(
   path: string,
@@ -314,8 +316,14 @@ export async function runCoreTerminal(
       socket.write(request(2, "terminal.run", { ...params, name: run.name }) + "\n");
       result = readReply(await reader.line(), 2);
     } catch (error) {
-      if (!(error instanceof CoreRpcError && error.kind === "name_taken" && run.name)) throw error;
-      socket.write(request(3, "terminal.run", params) + "\n");
+      if (!(error instanceof CoreRpcError)) throw error;
+      if (error.kind === "name_taken" && run.name)
+        socket.write(request(3, "terminal.run", params) + "\n");
+      else if (error.kind === "spawn_failed" && run.fallbackCwd !== undefined)
+        socket.write(
+          request(3, "terminal.run", { ...params, cwd: run.fallbackCwd, name: run.name }) + "\n",
+        );
+      else throw error;
       result = readReply(await reader.line(), 3);
     }
     if (

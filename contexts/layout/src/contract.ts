@@ -128,6 +128,13 @@ const terminal = id;
 const tabTarget = { spaceId: id, tabId: id };
 const paneTarget = { ...tabTarget, paneId: id };
 const direction: z.ZodEnum<{ right: "right"; down: "down" }> = z.enum(["right", "down"]);
+type SplitTarget = {
+  paneId: z.ZodString;
+  spaceId: z.ZodString;
+  tabId: z.ZodString;
+  direction: typeof direction;
+};
+const splitTarget: SplitTarget = { ...paneTarget, direction };
 /** 客户端给出的启动目录（目标机上的绝对路径）；环境核对可用后才用它，否则退回主目录。 */
 const folder = z.string().trim().min(1).max(4096);
 
@@ -140,13 +147,13 @@ type TerminalPlacementSchema = z.ZodDiscriminatedUnion<
       folder: z.ZodOptional<z.ZodString>;
     }>,
     z.ZodObject<{ kind: z.ZodLiteral<"tab">; spaceId: z.ZodString }>,
-    z.ZodObject<{
-      kind: z.ZodLiteral<"split">;
-      direction: typeof direction;
-      paneId: z.ZodString;
-      spaceId: z.ZodString;
-      tabId: z.ZodString;
-    }>,
+    z.ZodObject<SplitTarget & { kind: z.ZodLiteral<"split"> }>,
+    z.ZodObject<
+      SplitTarget & {
+        kind: z.ZodLiteral<"split-current-directory">;
+        terminal: z.ZodNullable<z.ZodString>;
+      }
+    >,
   ],
   "kind"
 >;
@@ -155,7 +162,13 @@ export const terminalPlacementSchema: TerminalPlacementSchema = z.discriminatedU
   // folder 是「＋」时目标机上焦点终端的实际 cwd；不给或不可用时环境退回主目录。
   z.object({ kind: z.literal("space"), name: name.optional(), folder: folder.optional() }),
   z.object({ kind: z.literal("tab"), spaceId: id }),
-  z.object({ kind: z.literal("split"), ...paneTarget, direction }),
+  z.object({ ...splitTarget, kind: z.literal("split") }),
+  // 独立的放置方式让旧版环境拒绝请求，避免忽略目录继承后在别处启动。
+  z.object({
+    ...splitTarget,
+    kind: z.literal("split-current-directory"),
+    terminal: terminal.nullable(),
+  }),
 ]);
 export type TerminalPlacement = z.infer<typeof terminalPlacementSchema>;
 
@@ -394,10 +407,12 @@ export const layoutReceiptSchema: z.ZodObject<{
     >;
   }>;
   obsolete: z.ZodBoolean;
+  createdPaneId: z.ZodOptional<z.ZodString>;
   releaseFailures: z.ZodOptional<z.ZodArray<typeof layoutReleaseFailureSchema>>;
 }> = z.object({
   snapshot: layoutSnapshotSchema,
   obsolete: z.boolean(),
+  createdPaneId: id.optional(),
   releaseFailures: z.array(layoutReleaseFailureSchema).optional(),
 });
 

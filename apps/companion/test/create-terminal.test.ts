@@ -83,6 +83,123 @@ describe("create-terminal 接布局文档", () => {
     return { ...layout, document: (): Loose => layout.current() };
   };
 
+  test("直接拆分沿用源终端前台目录，目录失效时从目标机主目录启动", async () => {
+    const root = mkdtempSync(join(tmpdir(), "sigo-split-"));
+    try {
+      const subdirectory = join(root, "subdirectory");
+      mkdirSync(subdirectory);
+      const runs: { argv: readonly string[]; cwd: string | null }[] = [];
+      const launcher = coreTerminalLauncher(
+        {
+          terminal: async (address) =>
+            address === "t7" ? { cwd: root, foreground: { cwd: subdirectory } } : undefined,
+          run: async ({ argv, cwd }) => {
+            runs.push({ argv, cwd });
+            return `t${100 + runs.length}`;
+          },
+          kill: async () => {},
+        },
+        undefined,
+        "core",
+        AbortSignal.timeout(10_000),
+        root,
+      );
+      const { documents } = setup();
+      const placement = {
+        kind: "split-current-directory",
+        spaceId: "sp-a",
+        tabId: "tb-1",
+        paneId: "p-1",
+        direction: "right",
+        terminal: "t7",
+      } as const;
+      await createTerminal(
+        documents,
+        launcher,
+        SHELL,
+        create(1, {
+          placement,
+          run: { kind: "shell" },
+          worktree: null,
+        }),
+      );
+      rmSync(subdirectory, { recursive: true });
+      await createTerminal(
+        documents,
+        launcher,
+        SHELL,
+        create(2, {
+          placement,
+          run: { kind: "shell" },
+          worktree: null,
+        }),
+      );
+      expect(runs).toEqual([
+        { argv: [SHELL, "-l"], cwd: subdirectory },
+        { argv: [SHELL, "-l"], cwd: root },
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("机器目标直接拆分时由远端 core 选择 shell 和主目录", async () => {
+    const runs: { argv: readonly string[]; cwd: string | null }[] = [];
+    const launcher = coreTerminalLauncher(
+      {
+        machine: {
+          id: "remote-core",
+          name: "remote",
+          state: "connected",
+          sourceCoreId: "core",
+          since_ms: null,
+          why: null,
+          host: null,
+          version: null,
+          exec: async ({ argv }) => {
+            expect(argv).toEqual(["printenv", "HOME"]);
+            return {
+              code: 0,
+              timedOut: false,
+              truncated: false,
+              stdout: Buffer.from("/home/remote\n"),
+              stderr: Buffer.alloc(0),
+            };
+          },
+        },
+        terminal: async () => undefined,
+        run: async ({ argv, cwd }) => {
+          runs.push({ argv, cwd });
+          return "t101";
+        },
+        kill: async () => {},
+      },
+      undefined,
+      "remote-core",
+      AbortSignal.timeout(10_000),
+      "/local/home",
+    );
+    const { documents } = setup();
+    await createTerminal(
+      documents,
+      launcher,
+      SHELL,
+      create(1, {
+        placement: {
+          kind: "split-current-directory",
+          spaceId: "sp-a",
+          tabId: "tb-1",
+          paneId: "p-1",
+          terminal: "t7",
+          direction: "right",
+        },
+        run: { kind: "shell" },
+        worktree: null,
+      }),
+    );
+    expect(runs).toEqual([{ argv: [], cwd: "/home/remote" }]);
+  });
+
   test("新标签：登录 shell 包住命令，labels 带 Space 和任务名，标签名和窗格标题是任务名", async () => {
     const { launcher, runs, kills } = fakeLauncher();
     const { documents, document } = setup();

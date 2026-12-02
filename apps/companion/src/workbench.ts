@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
+import { posix } from "node:path";
 
 import type { RepositoryProjection } from "@sigo/environment/contract";
 import type { CoreMachineTarget, CoreSession, CoreSessions } from "@sigo/environment/server";
@@ -45,6 +46,7 @@ import {
   type TerminalControl,
   TerminalUnavailable,
 } from "@sigo/terminals/server";
+import { z } from "zod";
 
 import type { LayoutSubscription, LayoutWatchHub } from "./layout-watch.ts";
 import type { TerminalObservationChannels } from "./terminal-observation-channel.ts";
@@ -182,6 +184,12 @@ function loginShell(): string {
   return process.env.SHELL || "/bin/sh";
 }
 
+const coreCwd = z.string().min(1).max(4096).nullish();
+const terminalCwdSchema = z.object({
+  cwd: coreCwd,
+  foreground: z.object({ cwd: coreCwd }).nullish(),
+});
+
 /**
  * 新建终端在某个 core 上的落点（ADR-0008）：工作树标识通常只认这个 Space 所在仓库投影里的工作树；
  * 工作树入口打开一个还没有 Space 的检出时，`space` 为空、`worktree` 是目标机给出的检出目录，
@@ -235,13 +243,42 @@ export function coreTerminalLauncher(
     async folder(path) {
       return (await directory(path)) ? path : undefined;
     },
+    async terminalCwd(address) {
+      const facts = terminalCwdSchema.safeParse(
+        await core.terminal(address, signal).catch(() => undefined),
+      );
+      const cwd = facts.data?.foreground?.cwd ?? facts.data?.cwd;
+      return cwd && (await directory(cwd)) ? cwd : undefined;
+    },
+    async homeDirectory() {
+      if (!machine) return home;
+      const result = await machine
+        .exec(
+          { argv: ["printenv", "HOME"], timeoutSeconds: 5 },
+          AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        )
+        .catch(() => undefined);
+      const path = result?.stdout.toString("utf8").trimEnd();
+      return result?.code === 0 && path && posix.isAbsolute(path) ? path : undefined;
+    },
     async addWorktree(base, request) {
       if (!projector) return { rejected: "failed" };
       const added = await projector.addWorktree(base, request, signal);
       return added.kind === "added" ? { cwd: added.path } : { rejected: added.reason };
     },
-    async run({ argv, cwd, labels }) {
-      const address = await core.run({ argv, cwd, name: null, labels, keep: false }, signal);
+    async run({ argv, cwd, fallbackCwd, targetLoginShell, labels }) {
+      const address = await core.run(
+        {
+          // 空 argv 请目标 core 选择自己的登录 shell。
+          argv: machine && targetLoginShell ? [] : argv,
+          cwd,
+          name: null,
+          labels,
+          keep: false,
+          ...(fallbackCwd !== undefined && { fallbackCwd }),
+        },
+        signal,
+      );
       // 实际启动目录（terminal.get 的 cwd）写进 Space 的 folder；读不到事实时退回请求的目录。
       const facts = await core.terminal(address, signal).catch(() => undefined);
       const actual =
@@ -527,6 +564,7 @@ async function layout(
     return send(200, {
       snapshot: result.snapshot,
       obsolete: result.obsolete,
+      ...(result.createdPaneId && { createdPaneId: result.createdPaneId }),
       ...(releaseFailures.length && { releaseFailures }),
     });
   } catch {

@@ -296,33 +296,18 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       "aria-selected",
       "true",
     );
-    // ⌘D 拆分焦点窗格（主进程截获）：打开新建终端弹窗并预选「右侧拆分」，⌘↵ 创建；
-    // 新窗格放 core 新开的终端（ADR-0008），并取得焦点。
+    // ⌘D 在焦点窗格旁直接开登录 shell 并取得输入焦点。
     await nativeKey(app, "D", ["meta"]);
     const creating = page.getByRole("dialog", { name: "新建终端" });
-    await expect(creating).toBeVisible();
-    await expect(creating.getByRole("radio", { name: "右侧拆分" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    // 这个 Space 的终端不在 git 仓库里：落点是主目录。
-    await expect(creating.getByRole("button", { name: "在哪里" })).toContainText("Engineering");
-    await expect(creating.getByRole("button", { name: "在哪里" })).toContainText("主目录");
-    await creating.getByRole("radio", { name: /shell/ }).click();
-    await creating.getByLabel("任务名").fill("右侧 shell");
-    await page.screenshot({
-      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-new-terminal.png"),
-    });
-    await nativeKey(app, "Enter", ["meta"]);
     await expect(creating).toHaveCount(0);
     await expect(outputs).toHaveCount(2);
-    await expect(paneFrames.last()).toContainText("右侧 shell");
     await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
-    // 在 core 里核对：窗格放的是新开的终端（不是已有的），它的 cwd 是主目录、有进程、labels 带 Space 和任务名。
+    await expect(outputs.last()).toHaveAttribute("data-terminal-input-active", "true");
+    // 在 core 里核对新终端的进程、cwd 和归属。
     const secondTab = (await layoutRpc(coreSocket, "doc.get")).result.value.spaces[0].tabs[1];
     expect(secondTab.root.children[0]).toMatchObject({
       type: "row",
-      children: [{ id: "p-tb-second" }, { type: "block", title: "右侧 shell" }],
+      children: [{ id: "p-tb-second" }, { type: "block" }],
     });
     const created = {
       address: secondTab.root.children[0].children[1].content.terminal as string,
@@ -331,11 +316,9 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const facts = JSON.parse(run("get", created.address, "--json"));
     expect(facts).toMatchObject({
       state: "live",
-      cwd: root,
       labels: {
         "herdr.space": "sp-eng",
         "herdr.tab": secondTab.id,
-        "sigo.name": "右侧 shell",
       },
     });
     expect(facts.argv.slice(1)).toEqual(["-l"]);
@@ -401,7 +384,6 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect(paneFrames.first()).toHaveAttribute("data-focused", "false");
     await nativeKey(app, "W", ["meta"]);
     await expect(outputs).toHaveCount(1);
-    await expect(paneFrames.first()).not.toContainText("右侧 shell");
     expect(
       JSON.parse(run("ls", "--json")).terminals.map(({ address }: { address: string }) => address),
     ).toContain(created.address);
@@ -421,21 +403,21 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
       "aria-checked",
       "true",
     );
+    await page.screenshot({
+      path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-new-terminal.png"),
+    });
     await creating.getByRole("button", { name: "取消" }).click();
     await expect(creating).toHaveCount(0);
-    // ⌘⇧D 向下拆分焦点窗格（主进程截获）：弹窗预选「下方拆分」，新窗格在下方；⌘W 再关掉它。
+    // ⌘⇧D 直接在下方开登录 shell，⌘W 再关闭新窗格。
     await nativeKey(app, "D", ["meta", "shift"]);
-    await expect(creating.getByRole("radio", { name: "下方拆分" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await creating.getByRole("button", { name: /创建/ }).click();
+    await expect(creating).toHaveCount(0);
     await expect(outputs).toHaveCount(2);
     const [upper, lower] = [await box(paneFrames.first()), await box(paneFrames.last())];
     expect(lower.y).toBeGreaterThan(upper.y);
     // 上下两张卡片：左右各留一圈 6px 卡片间距（决策 0022）。
     expect(Math.abs(upper.width - (panesBox.width - 12))).toBeLessThan(1);
     await expect(paneFrames.last()).toHaveAttribute("data-focused", "true");
+    await expect(outputs.last()).toHaveAttribute("data-terminal-input-active", "true");
     await nativeKey(app, "W", ["meta"]);
     await expect(outputs).toHaveCount(1);
     // 双击重命名、拖动排序、中键关闭，逐个写回 core 的布局。

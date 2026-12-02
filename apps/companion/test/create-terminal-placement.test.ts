@@ -125,6 +125,33 @@ test("写布局版本冲突、放置目标已被删：收回刚开的终端，�
   expect(terminalsOf(layout.current().value)).toEqual(['"terminal":"t2"']);
 });
 
+test("直接拆分遇到源窗格换了终端：收回在旧目录启动的 shell", async () => {
+  const layout = memoryDocuments({ spaces: [space("a", "t1")] });
+  layout.beforeWrite.push(() => ({ spaces: [space("a", "t2")] }));
+  const { launcher, killed } = fakeLauncher();
+  const result = await createTerminal(layout.documents, launcher, "/bin/sh", {
+    coreId: "core-1",
+    version: 1,
+    intent: {
+      kind: "create-terminal",
+      id: ID,
+      placement: {
+        kind: "split-current-directory",
+        spaceId: "a",
+        tabId: "a-tab",
+        paneId: "a-pane",
+        direction: "right",
+        terminal: "t1",
+      },
+      run: { kind: "shell" },
+      worktree: null,
+    },
+  });
+  expect(result).toMatchObject({ kind: "settled", obsolete: true, snapshot: { version: 2 } });
+  expect(killed).toEqual(["t9"]);
+  expect(terminalsOf(layout.current().value)).toEqual(['"terminal":"t2"']);
+});
+
 test("一直冲突：有限次重试后收回终端，回复冲突和最新快照", async () => {
   const layout = memoryDocuments({ spaces: [space("a", "t1")] });
   for (let index = 0; index < 10; index++)

@@ -778,7 +778,10 @@ test.describe("以 Linux Chromium 客户端验证页面路由", () => {
         keys: "61",
       });
       await page.keyboard.press("Control+Shift+e");
-      await expect(page.getByRole("dialog", { name: "新建终端" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "新建终端" })).toHaveCount(0);
+      const outputs = page.getByRole("region", { name: "终端画面" });
+      await expect(outputs).toHaveCount(2);
+      await expect(outputs.last()).toHaveAttribute("data-terminal-input-active", "true");
     });
   });
 
@@ -806,15 +809,17 @@ test.describe("以 Linux Chromium 客户端验证页面路由", () => {
       });
       expect(delivered).toEqual([true, true]);
       await expect(input).toBeFocused();
-      await expect(page.getByRole("dialog", { name: "新建终端" })).toHaveCount(0);
+      const outputs = page.getByRole("region", { name: "终端画面" });
+      await expect(outputs).toHaveCount(1);
       await input.dispatchEvent("compositionend", { data: "", bubbles: true });
       await page.keyboard.press(calibratedExitKey);
-      const output = page.getByRole("region", { name: "终端画面" });
+      const output = outputs.first();
       await expect(output).toBeFocused();
       expect((await probe()).keys).toBe("");
       await output.press("Enter");
       await page.keyboard.press("Control+Shift+e");
-      await expect(page.getByRole("dialog", { name: "新建终端" })).toBeVisible();
+      await expect(outputs).toHaveCount(2);
+      await expect(outputs.last()).toHaveAttribute("data-terminal-input-active", "true");
     });
   });
 });
