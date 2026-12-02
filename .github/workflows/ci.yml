@@ -95,7 +95,7 @@ jobs:
       - run: xvfb-run -a pnpm test:e2e --project=desktop desktop
         env:
           SIGO_TEST_DESKTOP: "1"
-      - name: 安装桌面切换回归使用的隔离 core
+      - name: 安装真实 PTY 回归使用的隔离 core
         env:
           HC_VERSION: "0.1.22"
           HC_SHA256: 3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df
@@ -109,6 +109,22 @@ jobs:
           tar -xzf "$archive" -C "$core_dir" herdr-core
           test "$("$core_dir/herdr-core" --version)" = "hc $HC_VERSION"
           printf 'SIGO_TEST_HC=%s/herdr-core\n' "$core_dir" >> "$GITHUB_ENV"
+      - name: 验收本机与受信中继图片粘贴
+        run: |
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/sigo-image-paste-web.json"
+          pnpm test:e2e --project=web --workers=1 --forbid-only --reporter=line,json \
+            terminal-clipboard.spec.ts relay-image-paste.spec.ts \
+            --grep '(本机浏览器原生事件形态使 core 落盘，PTY 仅收到一次图片路径|受信浏览器经中继粘贴图片：(成功|撤权))$'
+          jq -e '.stats | .skipped == 0 and .expected == 3' "$PLAYWRIGHT_JSON_OUTPUT_FILE"
+      - name: 验收桌面原生按键和菜单粘贴
+        env:
+          SIGO_TEST_DESKTOP: "1"
+        run: |
+          export PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/sigo-image-paste-desktop.json"
+          xvfb-run -a pnpm test:e2e --project=desktop --forbid-only --reporter=line,json \
+            desktop-terminal-paste-key.spec.ts terminal-clipboard.spec.ts \
+            --grep '(桌面同机 Ctrl\+V 按 (legacy|kitty) 键盘模式写入真实 PTY|桌面原生菜单和系统快捷键读取位图与复制的图片文件) @desktop$'
+          jq -e '.stats | .skipped == 0 and .expected == 3' "$PLAYWRIGHT_JSON_OUTPUT_FILE"
       - name: 验收整窗切换与真实 PTY
         env:
           SIGO_TEST_DESKTOP: "1"
@@ -133,6 +149,8 @@ jobs:
             test-results/
             ${{ runner.temp }}/sigo-desktop-switch.json
             ${{ runner.temp }}/sigo-desktop-resize.json
+            ${{ runner.temp }}/sigo-image-paste-web.json
+            ${{ runner.temp }}/sigo-image-paste-desktop.json
           if-no-files-found: ignore
   gallery-linux:
     # 组件 Gallery 的 linux 截图基线（SIGO-144）。固定 Playwright 官方镜像，不用 ubuntu-latest
