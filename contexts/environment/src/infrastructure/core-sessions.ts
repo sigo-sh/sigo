@@ -1,12 +1,18 @@
 import {
   callCoreDocument,
+  callSessionDocument,
   CoreIdentityChangedError,
+  CoreRpcSession,
+  CoreSessionError,
   type CoreMachineExecRequest,
   type CoreMachineExecResult,
   type CoreRunRequest,
   execCoreProgram,
+  execSessionProgram,
   killCoreTerminal,
+  killSessionTerminal,
   labelCoreTerminal,
+  labelSessionTerminal,
   type Grid,
   type CoreSubscriptionMessage,
   observeCore,
@@ -14,14 +20,20 @@ import {
   readCoreDirectory,
   readCoreScreen,
   readCoreTerminal,
+  readSessionDirectory,
+  readSessionScreen,
+  readSessionTerminal,
   runCoreTerminal,
+  runSessionTerminal,
   sendCoreInput,
+  sendSessionInput,
   subscribeCore,
   watchCoreDocument,
 } from "@sigo/hc-rpc";
 import { z } from "zod";
 
-import { coreDisplayName, coreMachineSchema } from "../contract.ts";
+import { coreDisplayName, coreMachineSchema, type LocalCoreStatus } from "../contract.ts";
+import { LocalCoreSessionManager, type LocalCoreManagerOptions } from "./local-core-manager.ts";
 
 export { CoreIdentityChangedError, CoreInputUnavailable } from "@sigo/hc-rpc";
 export type { CoreRunRequest, CoreSubscriptionMessage } from "@sigo/hc-rpc";
@@ -69,6 +81,8 @@ export interface CoreSession {
   readonly name: string;
   /** 是本机 core 时为 undefined；是 `hc machine` 目标时带身份、连接状态和远程执行。 */
   readonly machine?: CoreMachineTarget;
+  /** 共享本机 core 会话的连接状态与目录新鲜度（持久化会话管理时提供）。 */
+  readonly status?: LocalCoreStatus;
   readonly directory: unknown;
   documents(signal: AbortSignal): CoreDocuments;
   /** 订阅这个目标的事实变化（本机 core 只含本机终端；机器目标只含该机器的终端，地址不带前缀）。 */
@@ -99,6 +113,11 @@ export interface CoreSession {
     input: { keys: readonly string[] } | { text: string },
     signal: AbortSignal,
   ): Promise<void>;
+}
+
+export interface CoreSessionsOptions extends LocalCoreManagerOptions {
+  /** 是否保持本机 core 的长期 framed RPC 会话（Companion 运行时启用；一次性探测默认关闭）。 */
+  persistent?: boolean;
 }
 
 /** 本机 core 的 `terminal.list` 里本层用得到的部分：终端地址和已添加的机器。 */
@@ -175,6 +194,7 @@ async function targetFollow(
   feedCoreId: string,
   prefix: string | undefined,
   signal: AbortSignal,
+  rpcSession?: CoreRpcSession,
 ): Promise<CoreFeed> {
   const subscription = await subscribeCore(path, signal);
   if (subscription.coreId !== expectedCoreId) {
@@ -184,22 +204,110 @@ async function targetFollow(
   return {
     coreId: feedCoreId,
     messages: targetMessages(subscription.messages, prefix),
-    terminal: (address: string, terminalSignal: AbortSignal) =>
-      readCoreTerminal(path, expectedCoreId, `${prefix ?? ""}${address}`, terminalSignal).then(
-        (facts) => stripMachinePrefix(facts, prefix ?? ""),
-      ),
+    terminal: (address: string, terminalSignal: AbortSignal) => {
+      const targetAddress = `${prefix ?? ""}${address}`;
+      const call =
+        rpcSession && rpcSession.state === "open"
+          ? readSessionTerminal(rpcSession, targetAddress, terminalSignal)
+          : readCoreTerminal(path, expectedCoreId, targetAddress, terminalSignal);
+      return call.then((facts) => stripMachinePrefix(facts, prefix ?? ""));
+    },
   };
+}
+
+interface ReachableLocal {
+  path: string;
+  coreId: string;
+  coreName: string | null;
+  directory: unknown;
+  rpcSession?: CoreRpcSession;
+  status?: LocalCoreStatus;
+}
+
+function buildSessionsFromLocals(reachable: readonly ReachableLocal[]): CoreSession[] {
+  const sessions: CoreSession[] = [];
+  const seen = new Set<string>();
+  for (const { path, coreId, coreName, directory, rpcSession, status } of reachable) {
+    if (seen.has(coreId)) continue;
+    seen.add(coreId);
+    const { terminals } = readCoreTargets(directory);
+    const localDirectory = {
+      ...(typeof directory === "object" && directory !== null ? directory : {}),
+      terminals: terminals.filter(({ address }) => !address.includes("/")),
+    };
+    sessions.push(localSession(path, coreId, coreName, localDirectory, rpcSession, status));
+  }
+  type MachineCandidate = {
+    order: number;
+    path: string;
+    localCoreId: string;
+    rpcSession?: CoreRpcSession;
+    status?: LocalCoreStatus;
+    machine: z.infer<typeof coreMachineSchema>;
+    terminals: unknown[];
+  };
+  // 同一个远端经多条入口发现：按永久 id 归并；先选 connected 且带终端的那条（可能不是目录里的第一条），
+  // 断线条目不能盖住可用的同 id 目标（SIGO-200 review L6）。
+  const candidates: MachineCandidate[] = [];
+  let order = 0;
+  for (const { path, coreId, directory, rpcSession, status } of reachable) {
+    const { terminals, machines } = readCoreTargets(directory);
+    for (const machine of machines) {
+      if (!machine.name || machine.name.includes("/")) continue;
+      const prefix = `${machine.name}/`;
+      const machineTerminals = terminals.flatMap((terminal) => {
+        if (!terminal.address.startsWith(prefix)) return [];
+        return [{ ...terminal, address: terminal.address.slice(prefix.length) }];
+      });
+      candidates.push({
+        order: order++,
+        path,
+        localCoreId: coreId,
+        ...(rpcSession && { rpcSession }),
+        ...(status && { status }),
+        machine,
+        terminals: machineTerminals,
+      });
+    }
+  }
+  const rank = (candidate: MachineCandidate) =>
+    (candidate.machine.state === "connected" ? 0 : 2) + (candidate.terminals.length ? 0 : 1);
+  const chosen = new Map<string, MachineCandidate>();
+  for (const candidate of candidates) {
+    const current = chosen.get(candidate.machine.id);
+    if (!current || rank(candidate) < rank(current)) chosen.set(candidate.machine.id, candidate);
+  }
+  for (const candidate of [...chosen.values()].sort((a, b) => a.order - b.order)) {
+    if (seen.has(candidate.machine.id)) continue;
+    seen.add(candidate.machine.id);
+    sessions.push(
+      machineSession(
+        candidate.path,
+        candidate.localCoreId,
+        candidate.machine,
+        candidate.terminals,
+        candidate.rpcSession,
+        candidate.status,
+      ),
+    );
+  }
+  return sessions;
 }
 
 export class CoreSessions {
   readonly #paths: () => readonly string[] | Promise<readonly string[]>;
+  readonly #manager: LocalCoreSessionManager | undefined;
 
-  constructor(paths: readonly string[] | (() => Promise<readonly string[]>)) {
+  constructor(
+    paths: readonly string[] | (() => Promise<readonly string[]>),
+    options: CoreSessionsOptions = {},
+  ) {
     if (typeof paths === "function") this.#paths = paths;
     else {
       const configured = [...paths];
       this.#paths = () => configured;
     }
+    this.#manager = options.persistent ? new LocalCoreSessionManager(options) : undefined;
   }
 
   /** 这一刻配置的 socket（去重）；来源是函数时每次重新解析。 */
@@ -207,8 +315,29 @@ export class CoreSessions {
     return [...new Set(await this.#paths())];
   }
 
+  /** 重置受管长期会话（例如用户切换本机 core 后，后续请求按新 socket 建连）。 */
+  reset(): void {
+    this.#manager?.reset();
+  }
+
+  /** 关闭全部受管长期会话（Companion 停止时调用）。 */
+  close(): void {
+    this.#manager?.close();
+  }
+
   /** 订阅一个 socket 上本机 core 的事实变化。`hc machine` 目标用 `list()` 返回的会话订阅。 */
   async follow(path: string, signal: AbortSignal): Promise<CoreFeed> {
+    if (this.#manager) {
+      const snapshot = await this.#manager.readDirectory(path, { signal });
+      return targetFollow(
+        path,
+        snapshot.coreId,
+        snapshot.coreId,
+        undefined,
+        signal,
+        snapshot.session,
+      );
+    }
     const { coreId } = await readCoreDirectory(path, signal);
     return targetFollow(path, coreId, coreId, undefined, signal);
   }
@@ -219,81 +348,94 @@ export class CoreSessions {
    * 本机 core 优先。`finished`：目录里连已结束的终端一起列出（终端目录投影用）。
    */
   async list(signal?: AbortSignal, options?: { finished?: boolean }): Promise<CoreSession[]> {
+    const activePaths = [...new Set(await this.#paths())];
+    this.#manager?.prune(activePaths);
+
     const locals = await Promise.allSettled(
-      [...new Set(await this.#paths())].map(async (path) => {
-        const { coreId, coreName, directory } = await readCoreDirectory(path, signal, options);
-        return { path, coreId, coreName, directory };
+      activePaths.map(async (path): Promise<ReachableLocal> => {
+        if (this.#manager) {
+          const snapshot = await this.#manager.readDirectory(path, {
+            ...(signal && { signal }),
+            ...(options?.finished !== undefined && { finished: options.finished }),
+          });
+          return {
+            path: snapshot.path,
+            coreId: snapshot.coreId,
+            coreName: snapshot.coreName,
+            directory: snapshot.directory,
+            rpcSession: snapshot.session,
+            status: snapshot.status,
+          };
+        }
+        const session = await CoreRpcSession.connect(path, { ...(signal && { signal }) });
+        try {
+          const directory = await readSessionDirectory(session, {
+            ...(signal && { signal }),
+            ...(options?.finished !== undefined && { finished: options.finished }),
+          });
+          return {
+            path,
+            coreId: session.coreId,
+            coreName: session.coreName,
+            directory,
+          };
+        } finally {
+          session.close();
+        }
       }),
     );
     signal?.throwIfAborted();
     const reachable = locals.flatMap((result) =>
       result.status === "fulfilled" ? [result.value] : [],
     );
-    if (!reachable.length) throw new Error("No core is available.");
-    const sessions: CoreSession[] = [];
-    const seen = new Set<string>();
-    for (const { path, coreId, coreName, directory } of reachable) {
-      if (seen.has(coreId)) continue;
-      seen.add(coreId);
-      const { terminals } = readCoreTargets(directory);
-      const localDirectory = {
-        ...(typeof directory === "object" && directory !== null ? directory : {}),
-        terminals: terminals.filter(({ address }) => !address.includes("/")),
-      };
-      sessions.push(localSession(path, coreId, coreName, localDirectory));
-    }
-    type MachineCandidate = {
-      order: number;
-      path: string;
-      localCoreId: string;
-      machine: z.infer<typeof coreMachineSchema>;
-      terminals: unknown[];
-    };
-    // 同一个远端经多条入口发现：按永久 id 归并；先选 connected 且带终端的那条（可能不是目录里的第一条），
-    // 断线条目不能盖住可用的同 id 目标（SIGO-200 review L6）。
-    const candidates: MachineCandidate[] = [];
-    let order = 0;
-    for (const { path, coreId, directory } of reachable) {
-      const { terminals, machines } = readCoreTargets(directory);
-      for (const machine of machines) {
-        if (!machine.name || machine.name.includes("/")) continue;
-        const prefix = `${machine.name}/`;
-        const machineTerminals = terminals.flatMap((terminal) => {
-          if (!terminal.address.startsWith(prefix)) return [];
-          return [{ ...terminal, address: terminal.address.slice(prefix.length) }];
-        });
-        candidates.push({
-          order: order++,
-          path,
-          localCoreId: coreId,
-          machine,
-          terminals: machineTerminals,
-        });
+    if (!reachable.length) {
+      const firstError = locals.find((result) => result.status === "rejected")?.reason;
+      if (
+        firstError instanceof CoreSessionError ||
+        firstError instanceof CoreIdentityChangedError
+      ) {
+        throw firstError;
       }
+      throw new Error("No core is available.");
     }
-    const rank = (candidate: MachineCandidate) =>
-      (candidate.machine.state === "connected" ? 0 : 2) + (candidate.terminals.length ? 0 : 1);
-    const chosen = new Map<string, MachineCandidate>();
-    for (const candidate of candidates) {
-      const current = chosen.get(candidate.machine.id);
-      if (!current || rank(candidate) < rank(current)) chosen.set(candidate.machine.id, candidate);
-    }
-    for (const candidate of [...chosen.values()].sort((a, b) => a.order - b.order)) {
-      if (seen.has(candidate.machine.id)) continue;
-      seen.add(candidate.machine.id);
-      sessions.push(
-        machineSession(
-          candidate.path,
-          candidate.localCoreId,
-          candidate.machine,
-          candidate.terminals,
-        ),
-      );
-    }
-    return sessions;
+    return buildSessionsFromLocals(reachable);
   }
 
   async find(coreId: string, signal: AbortSignal): Promise<CoreSession | undefined> {
+    if (this.#manager) {
+      const activePaths = await this.sockets();
+      this.#manager.prune(activePaths);
+      // 优先复用已打开的长期会话，避免布局/终端操作被慢目录读取阻塞。
+      const openLocal = this.#manager.getOpenByCoreId(activePaths, coreId);
+      if (openLocal) {
+        const [matched] = buildSessionsFromLocals([
+          {
+            path: openLocal.path,
+            coreId: openLocal.coreId,
+            coreName: openLocal.coreName,
+            directory: openLocal.directory,
+            rpcSession: openLocal.session,
+            status: openLocal.status,
+          },
+        ]);
+        if (matched) return matched;
+      }
+      const openSnapshots = this.#manager.listOpenSnapshots(activePaths);
+      if (openSnapshots.length > 0) {
+        const openSessions = buildSessionsFromLocals(
+          openSnapshots.map((snapshot) => ({
+            path: snapshot.path,
+            coreId: snapshot.coreId,
+            coreName: snapshot.coreName,
+            directory: snapshot.directory,
+            rpcSession: snapshot.session,
+            status: snapshot.status,
+          })),
+        );
+        const found = openSessions.find((session) => session.coreId === coreId);
+        if (found) return found;
+      }
+    }
     const sessions = await this.list(signal);
     return sessions.find((session) => session.coreId === coreId);
   }
@@ -304,35 +446,74 @@ function localSession(
   coreId: string,
   coreName: string | null,
   directory: unknown,
+  rpcSession?: CoreRpcSession,
+  status?: LocalCoreStatus,
 ): CoreSession {
+  const openSession = () => (rpcSession && rpcSession.state === "open" ? rpcSession : undefined);
   return {
     coreId,
     ...(coreName && { coreName }),
     name: coreDisplayName(path),
+    ...(status && { status }),
     directory,
     documents: (signal: AbortSignal) => ({
       async read(name: string) {
-        const reply = await callCoreDocument(path, coreId, "doc.get", { name }, signal);
+        const active = openSession();
+        const reply = active
+          ? await callSessionDocument(active, "doc.get", { name }, signal)
+          : await callCoreDocument(path, coreId, "doc.get", { name }, signal);
         if (reply.kind !== "result") throw new Error("Invalid document read reply.");
         return reply.value;
       },
-      write: (name: string, version: number, value: object) =>
-        callCoreDocument(path, coreId, "doc.set", { name, version, value }, signal),
+      write(name: string, version: number, value: object) {
+        const active = openSession();
+        return active
+          ? callSessionDocument(active, "doc.set", { name, version, value }, signal)
+          : callCoreDocument(path, coreId, "doc.set", { name, version, value }, signal);
+      },
       watch: (name: string, signal: AbortSignal) => watchCoreDocument(path, coreId, name, signal),
     }),
-    follow: (signal: AbortSignal) => targetFollow(path, coreId, coreId, undefined, signal),
+    follow: (signal: AbortSignal) =>
+      targetFollow(path, coreId, coreId, undefined, signal, openSession()),
     observe: (address: string, signal: AbortSignal) => observeCore(path, coreId, address, signal),
-    terminal: (address: string, signal: AbortSignal) =>
-      readCoreTerminal(path, coreId, address, signal),
-    run: (request: CoreRunRequest, signal: AbortSignal) =>
-      runCoreTerminal(path, coreId, request, signal),
-    kill: (address: string, signal: AbortSignal) => killCoreTerminal(path, coreId, address, signal),
-    label: (address: string, labels: Readonly<Record<string, string>>, signal: AbortSignal) =>
-      labelCoreTerminal(path, coreId, address, labels, signal),
-    screen: (address: string, signal: AbortSignal) => readCoreScreen(path, coreId, address, signal),
+    terminal(address: string, signal: AbortSignal) {
+      const active = openSession();
+      return active
+        ? readSessionTerminal(active, address, signal)
+        : readCoreTerminal(path, coreId, address, signal);
+    },
+    run(request: CoreRunRequest, signal: AbortSignal) {
+      const active = openSession();
+      return active
+        ? runSessionTerminal(active, request, signal)
+        : runCoreTerminal(path, coreId, request, signal);
+    },
+    kill(address: string, signal: AbortSignal) {
+      const active = openSession();
+      return active
+        ? killSessionTerminal(active, address, signal)
+        : killCoreTerminal(path, coreId, address, signal);
+    },
+    label(address: string, labels: Readonly<Record<string, string>>, signal: AbortSignal) {
+      const active = openSession();
+      return active
+        ? labelSessionTerminal(active, address, labels, signal)
+        : labelCoreTerminal(path, coreId, address, labels, signal);
+    },
+    screen(address: string, signal: AbortSignal) {
+      const active = openSession();
+      return active
+        ? readSessionScreen(active, address, signal)
+        : readCoreScreen(path, coreId, address, signal);
+    },
     openActive: (address: string, grid: CoreGrid, signal: AbortSignal) =>
       openActiveCore(path, coreId, address, grid, signal),
-    input: (address, input, signal) => sendCoreInput(path, coreId, address, input, signal),
+    input(address, input, signal) {
+      const active = openSession();
+      return active
+        ? sendSessionInput(active, address, input, signal)
+        : sendCoreInput(path, coreId, address, input, signal);
+    },
   };
 }
 
@@ -345,64 +526,103 @@ function machineSession(
   localCoreId: string,
   machine: z.infer<typeof coreMachineSchema>,
   terminals: readonly unknown[],
+  rpcSession?: CoreRpcSession,
+  status?: LocalCoreStatus,
 ): CoreSession {
   const prefix = `${machine.name}/`;
   const address = (terminal: string) => `${prefix}${terminal}`;
+  const openSession = () => (rpcSession && rpcSession.state === "open" ? rpcSession : undefined);
   return {
     coreId: machine.id,
     name: machine.name,
+    ...(status && { status }),
     machine: {
       ...machine,
       sourceCoreId: localCoreId,
-      exec: (request, signal) =>
-        execCoreProgram(path, localCoreId, { ...request, on: machine.name }, signal),
+      exec(request, signal) {
+        const active = openSession();
+        return active
+          ? execSessionProgram(active, { ...request, on: machine.name }, signal)
+          : execCoreProgram(path, localCoreId, { ...request, on: machine.name }, signal);
+      },
     },
     directory: { terminals },
     documents: (signal: AbortSignal) => ({
       async read(name: string) {
-        const reply = await callCoreDocument(
-          path,
-          localCoreId,
-          "doc.get",
-          { name, on: machine.name },
-          signal,
-        );
+        const active = openSession();
+        const reply = active
+          ? await callSessionDocument(active, "doc.get", { name, on: machine.name }, signal)
+          : await callCoreDocument(
+              path,
+              localCoreId,
+              "doc.get",
+              { name, on: machine.name },
+              signal,
+            );
         if (reply.kind !== "result") throw new Error("Invalid document read reply.");
         return reply.value;
       },
-      write: (name: string, version: number, value: object) =>
-        callCoreDocument(
-          path,
-          localCoreId,
-          "doc.set",
-          { name, version, value, on: machine.name },
-          signal,
-        ),
+      write(name: string, version: number, value: object) {
+        const active = openSession();
+        return active
+          ? callSessionDocument(
+              active,
+              "doc.set",
+              { name, version, value, on: machine.name },
+              signal,
+            )
+          : callCoreDocument(
+              path,
+              localCoreId,
+              "doc.set",
+              { name, version, value, on: machine.name },
+              signal,
+            );
+      },
     }),
-    follow: (signal: AbortSignal) => targetFollow(path, localCoreId, machine.id, prefix, signal),
+    follow: (signal: AbortSignal) =>
+      targetFollow(path, localCoreId, machine.id, prefix, signal, openSession()),
     observe: (terminal: string, signal: AbortSignal) =>
       observeCore(path, localCoreId, address(terminal), signal),
-    terminal: (terminal: string, signal: AbortSignal) =>
-      readCoreTerminal(path, localCoreId, address(terminal), signal),
+    terminal(terminal: string, signal: AbortSignal) {
+      const active = openSession();
+      return active
+        ? readSessionTerminal(active, address(terminal), signal)
+        : readCoreTerminal(path, localCoreId, address(terminal), signal);
+    },
     async run(request: CoreRunRequest, signal: AbortSignal) {
-      const opened = await runCoreTerminal(
-        path,
-        localCoreId,
-        { ...request, on: machine.name },
-        signal,
-      );
+      const active = openSession();
+      const opened = active
+        ? await runSessionTerminal(active, { ...request, on: machine.name }, signal)
+        : await runCoreTerminal(path, localCoreId, { ...request, on: machine.name }, signal);
       if (!opened.startsWith(prefix)) throw new Error("Machine terminal address is unexpected.");
       return opened.slice(prefix.length);
     },
-    kill: (terminal: string, signal: AbortSignal) =>
-      killCoreTerminal(path, localCoreId, address(terminal), signal),
-    label: (terminal: string, labels: Readonly<Record<string, string>>, signal: AbortSignal) =>
-      labelCoreTerminal(path, localCoreId, address(terminal), labels, signal),
-    screen: (terminal: string, signal: AbortSignal) =>
-      readCoreScreen(path, localCoreId, address(terminal), signal),
+    kill(terminal: string, signal: AbortSignal) {
+      const active = openSession();
+      return active
+        ? killSessionTerminal(active, address(terminal), signal)
+        : killCoreTerminal(path, localCoreId, address(terminal), signal);
+    },
+    label(terminal: string, labels: Readonly<Record<string, string>>, signal: AbortSignal) {
+      const active = openSession();
+      return active
+        ? labelSessionTerminal(active, address(terminal), labels, signal)
+        : labelCoreTerminal(path, localCoreId, address(terminal), labels, signal);
+    },
+    screen(terminal: string, signal: AbortSignal) {
+      const active = openSession();
+      return active
+        ? readSessionScreen(active, address(terminal), signal)
+        : readCoreScreen(path, localCoreId, address(terminal), signal);
+    },
     openActive: (terminal: string, grid: CoreGrid, signal: AbortSignal) =>
       openActiveCore(path, localCoreId, address(terminal), grid, signal),
-    input: (terminal, input, signal) =>
-      sendCoreInput(path, localCoreId, address(terminal), input, signal),
+    input(terminal, input, signal) {
+      const active = openSession();
+      return active
+        ? sendSessionInput(active, address(terminal), input, signal)
+        : sendCoreInput(path, localCoreId, address(terminal), input, signal);
+    },
   };
 }

@@ -1,144 +1,89 @@
 import { createConnection, type Socket } from "node:net";
 
-/** 连上的 core 与预期身份不一致：调用方应结束当前订阅，等目录给出新 core 后重新开始（SIGO-195 review C5）。 */
-export class CoreIdentityChangedError extends Error {
-  override name = "CoreIdentityChangedError";
-  constructor() {
-    super("Core identity changed.");
-  }
-}
+import { CoreIdentityChangedError, CoreInputUnavailable, CoreRpcError } from "./errors.ts";
+import {
+  CoreReader,
+  encodeFrame,
+  encodeJsonRpcRequest,
+  FRAME_KIND,
+  parseHandshakeResult,
+  readReply,
+} from "./framing.ts";
+import {
+  EXEC_TIMEOUT_MS,
+  INPUT_TIMEOUT_MS,
+  type CoreDocumentReply,
+  type CoreMachineExecRequest,
+  type CoreMachineExecResult,
+  type CoreRunRequest,
+} from "./methods.ts";
 
-const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
+export {
+  CoreIdentityChangedError,
+  CoreInputUnavailable,
+  CoreRpcError,
+  CoreSessionError,
+  isCoreRpcTimeout,
+  type CoreSessionErrorCode,
+  type CoreSessionErrorOptions,
+  type CoreSessionErrorStage,
+} from "./errors.ts";
+export {
+  CoreReader,
+  encodeFrame,
+  encodeJsonRpcRequest,
+  FRAME_KIND,
+  HEADER_BYTES,
+  MAX_MESSAGE_BYTES,
+  parseHandshakeResult,
+  parseJsonRpcMessage,
+  readReply,
+  type CoreFrame,
+  type CoreHandshakeIdentity,
+  type FrameKind,
+  type JsonRpcIncoming,
+} from "./framing.ts";
+export {
+  CoreRpcSession,
+  DEFAULT_CONNECT_TIMEOUT_MS,
+  DEFAULT_HANDSHAKE_TIMEOUT_MS,
+  DEFAULT_RPC_TIMEOUT_MS,
+  probeCoreAlive,
+  type CoreRpcCallOptions,
+  type CoreRpcSessionOptions,
+  type CoreSessionCloseListener,
+  type CoreSessionNotification,
+  type CoreSessionNotificationListener,
+} from "./session.ts";
+export {
+  callSessionDocument,
+  EXEC_TIMEOUT_MS,
+  execSessionProgram,
+  INPUT_TIMEOUT_MS,
+  killSessionTerminal,
+  labelSessionTerminal,
+  readSessionDirectory,
+  readSessionScreen,
+  readSessionTerminal,
+  runSessionTerminal,
+  sendSessionInput,
+  type CoreDocumentReply,
+  type CoreMachineExecRequest,
+  type CoreMachineExecResult,
+  type CoreRunRequest,
+} from "./methods.ts";
+
 const RPC_TIMEOUT_MS = 3000;
-const HEADER_BYTES = 9;
-const DATA = 0;
-const CREDIT = 1;
-const CLOSE = 2;
-const RESIZE = 3;
-
-class CoreReader {
-  readonly #chunks: AsyncIterator<Buffer>;
-  #chunk: Buffer = Buffer.alloc(0);
-
-  constructor(socket: Socket) {
-    this.#chunks = socket[Symbol.asyncIterator]();
-  }
-
-  async #fill(): Promise<boolean> {
-    if (!this.#chunk.length) {
-      const next = await this.#chunks.next();
-      if (next.done) return false;
-      this.#chunk = next.value;
-    }
-    return true;
-  }
-
-  async #take(length: number): Promise<Buffer> {
-    const buffer = Buffer.allocUnsafe(length);
-    let offset = 0;
-    while (offset < length) {
-      if (!(await this.#fill())) throw new Error("Incomplete core frame.");
-      const count = this.#chunk.copy(buffer, offset);
-      this.#chunk = this.#chunk.subarray(count);
-      offset += count;
-    }
-    return buffer;
-  }
-
-  async line(): Promise<Buffer> {
-    const parts: Buffer[] = [];
-    let length = 0;
-    while (await this.#fill()) {
-      const newline = this.#chunk.indexOf(10);
-      const count = newline < 0 ? this.#chunk.length : newline;
-      parts.push(this.#chunk.subarray(0, count));
-      length += count;
-      if (length > MAX_MESSAGE_BYTES) throw new Error("Core line exceeds limit.");
-      this.#chunk = this.#chunk.subarray(count + (newline < 0 ? 0 : 1));
-      if (newline >= 0) return Buffer.concat(parts, length);
-    }
-    throw new Error("Incomplete core reply.");
-  }
-
-  async frame() {
-    if (!(await this.#fill())) return undefined;
-    const header = await this.#take(HEADER_BYTES);
-    const length = header.readUInt32LE(5);
-    if (length > MAX_MESSAGE_BYTES) throw new Error("Core frame exceeds limit.");
-    return {
-      channel: header.readUInt32LE(),
-      kind: header.readUInt8(4),
-      data: await this.#take(length),
-    };
-  }
-}
-
-function frame(channel: number, kind: number, data: Buffer): Buffer {
-  const message = Buffer.allocUnsafe(HEADER_BYTES + data.length);
-  message.writeUInt32LE(channel);
-  message.writeUInt8(kind, 4);
-  message.writeUInt32LE(data.length, 5);
-  data.copy(message, HEADER_BYTES);
-  return message;
-}
-
-function request(id: number, method: string, params: object): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, method, params });
-}
-
-class CoreRpcError extends Error {
-  readonly kind: unknown;
-
-  constructor(kind: unknown) {
-    super("Core rejected an RPC request.");
-    this.kind = kind;
-  }
-}
-
-function readReply(message: Buffer, id: number): unknown {
-  const reply: unknown = JSON.parse(message.toString());
-  if (
-    typeof reply !== "object" ||
-    reply === null ||
-    !("jsonrpc" in reply) ||
-    reply.jsonrpc !== "2.0" ||
-    !("id" in reply) ||
-    reply.id !== id
-  ) {
-    throw new Error("Invalid core RPC reply.");
-  }
-  if ("error" in reply) {
-    const error = reply.error;
-    const data = typeof error === "object" && error && "data" in error ? error.data : undefined;
-    throw new CoreRpcError(
-      typeof data === "object" && data && "kind" in data ? data.kind : undefined,
-    );
-  }
-  if (!("result" in reply)) throw new Error("Missing core RPC result.");
-  return reply.result;
-}
+const MAX_EXEC_STDOUT_BYTES = 8 * 1024 * 1024;
+const { DATA, CREDIT, CLOSE, RESIZE } = FRAME_KIND;
 
 async function helloIdentity(socket: Socket, reader: CoreReader, framed: boolean) {
-  socket.write(request(1, "hello", { generation: 1, ...(framed && { framed }) }) + "\n");
-  const result = readReply(await reader.line(), 1);
-  if (
-    typeof result !== "object" ||
-    result === null ||
-    !("generation" in result) ||
-    result.generation !== 1 ||
-    (framed && (!("framed" in result) || result.framed !== true)) ||
-    !("core" in result) ||
-    typeof result.core !== "object" ||
-    result.core === null ||
-    !("id" in result.core) ||
-    typeof result.core.id !== "string" ||
-    !result.core.id
-  ) {
-    throw new Error("Unsupported core handshake.");
-  }
-  const name =
-    "name" in result.core && typeof result.core.name === "string" ? result.core.name : null;
-  return { id: result.core.id, name };
+  socket.write(
+    encodeJsonRpcRequest(1, "hello", { generation: 1, ...(framed && { framed }) }) + "\n",
+  );
+  const identity = parseHandshakeResult(readReply(await reader.line(), 1));
+  if (framed && !identity.framed) throw new Error("Unsupported core handshake.");
+  return { id: identity.id, name: identity.name };
 }
 
 async function hello(socket: Socket, reader: CoreReader, framed: boolean): Promise<string> {
@@ -163,34 +108,12 @@ export async function readCoreDirectory(
   const reader = new CoreReader(socket);
   try {
     const { id: coreId, name: coreName } = await helloIdentity(socket, reader, false);
-    socket.write(request(2, "terminal.list", finished ? { all: true } : {}) + "\n");
+    socket.write(encodeJsonRpcRequest(2, "terminal.list", finished ? { all: true } : {}) + "\n");
     return { coreId, coreName, directory: readReply(await reader.line(), 2) };
   } finally {
     socket.destroy();
   }
 }
-
-/** `machine.exec` 的一次运行结果：退出码、stdout 与 stderr 的原始字节（线上是 base64）。 */
-export interface CoreMachineExecResult {
-  code: number | null;
-  timedOut: boolean;
-  truncated: boolean;
-  stdout: Buffer;
-  stderr: Buffer;
-}
-
-export interface CoreMachineExecRequest {
-  argv: readonly string[];
-  cwd?: string | null;
-  env?: Readonly<Record<string, string>>;
-  /** 在另一台已连接机器上运行（`machine.name`）；省略时在本 core 上运行。 */
-  on?: string;
-  /** 秒；core 的默认 60，最多 600。 */
-  timeoutSeconds?: number;
-}
-
-const EXEC_TIMEOUT_MS = 70_000;
-const MAX_EXEC_STDOUT_BYTES = 8 * 1024 * 1024;
 
 function decodeBase64(value: unknown): Buffer {
   if (typeof value !== "string") throw new Error("Invalid machine.exec reply.");
@@ -217,7 +140,7 @@ export async function execCoreProgram(
   try {
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(
-      request(2, "machine.exec", {
+      encodeJsonRpcRequest(2, "machine.exec", {
         argv: [...exec.argv],
         ...(exec.cwd !== undefined && { cwd: exec.cwd }),
         ...(exec.env && { env: exec.env }),
@@ -257,7 +180,7 @@ export async function readCoreTerminal(
   const reader = new CoreReader(socket);
   try {
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
-    socket.write(request(2, "terminal.get", { terminal: address }) + "\n");
+    socket.write(encodeJsonRpcRequest(2, "terminal.get", { terminal: address }) + "\n");
     try {
       return readReply(await reader.line(), 2);
     } catch (error) {
@@ -267,22 +190,6 @@ export async function readCoreTerminal(
   } finally {
     socket.destroy();
   }
-}
-
-/** 重新运行时沿用的启动参数，取自已结束终端的 `terminal.get`。 */
-export interface CoreRunRequest {
-  argv: readonly string[];
-  cwd: string | null;
-  /** core 明确拒绝启动时可在这个目录再试一次。null 由目标 core 选主目录。 */
-  fallbackCwd?: string | null;
-  name: string | null;
-  labels: Readonly<Record<string, string>>;
-  keep: boolean;
-  /**
-   * 在另一台已连接机器上起终端（SIGO-200）：给出 `machine.name`，core 返回
-   * `machine/t7` 形式的地址。省略时在本 core 上起。
-   */
-  on?: string;
 }
 
 /**
@@ -313,15 +220,19 @@ export async function runCoreTerminal(
     };
     let result: unknown;
     try {
-      socket.write(request(2, "terminal.run", { ...params, name: run.name }) + "\n");
+      socket.write(encodeJsonRpcRequest(2, "terminal.run", { ...params, name: run.name }) + "\n");
       result = readReply(await reader.line(), 2);
     } catch (error) {
       if (!(error instanceof CoreRpcError)) throw error;
       if (error.kind === "name_taken" && run.name)
-        socket.write(request(3, "terminal.run", params) + "\n");
+        socket.write(encodeJsonRpcRequest(3, "terminal.run", params) + "\n");
       else if (error.kind === "spawn_failed" && run.fallbackCwd !== undefined)
         socket.write(
-          request(3, "terminal.run", { ...params, cwd: run.fallbackCwd, name: run.name }) + "\n",
+          encodeJsonRpcRequest(3, "terminal.run", {
+            ...params,
+            cwd: run.fallbackCwd,
+            name: run.name,
+          }) + "\n",
         );
       else throw error;
       result = readReply(await reader.line(), 3);
@@ -361,7 +272,7 @@ export async function killCoreTerminal(
       [2, "terminal.kill"],
       [3, "terminal.rm"],
     ] as const) {
-      socket.write(request(id, method, { terminal: address }) + "\n");
+      socket.write(encodeJsonRpcRequest(id, method, { terminal: address }) + "\n");
       try {
         readReply(await reader.line(), id);
       } catch (error) {
@@ -392,7 +303,7 @@ export async function labelCoreTerminal(
   const reader = new CoreReader(socket);
   try {
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
-    socket.write(request(2, "terminal.label", { terminal: address, labels }) + "\n");
+    socket.write(encodeJsonRpcRequest(2, "terminal.label", { terminal: address, labels }) + "\n");
     readReply(await reader.line(), 2);
   } finally {
     socket.destroy();
@@ -413,7 +324,7 @@ export async function readCoreScreen(
   const reader = new CoreReader(socket);
   try {
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
-    socket.write(request(2, "terminal.read", { terminal: address, lines: 0 }) + "\n");
+    socket.write(encodeJsonRpcRequest(2, "terminal.read", { terminal: address, lines: 0 }) + "\n");
     let result: unknown;
     try {
       result = readReply(await reader.line(), 2);
@@ -429,15 +340,6 @@ export async function readCoreScreen(
     socket.destroy();
   }
 }
-
-/**
- * 输入调用的超时。`terminal.send` 粘贴后要等 core 判断这一轮是否开始（已上报状态的终端实测约 5 秒），
- * 比普通 RPC 长。
- */
-const INPUT_TIMEOUT_MS = 10_000;
-
-/** 终端不存在、已结束或暂时不能输入（Kept 终端等待替代 shell）时，输入调用以它失败。 */
-export class CoreInputUnavailable extends Error {}
 
 /**
  * 不经 viewer 直接向终端输入：`terminal.keys` 按命名按键，`terminal.send` 粘贴文本后回车
@@ -459,8 +361,8 @@ export async function sendCoreInput(
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
     socket.write(
       ("keys" in input
-        ? request(2, "terminal.keys", { terminal: address, keys: input.keys })
-        : request(2, "terminal.send", {
+        ? encodeJsonRpcRequest(2, "terminal.keys", { terminal: address, keys: input.keys })
+        : encodeJsonRpcRequest(2, "terminal.send", {
             terminal: address,
             text: input.text,
             force: true,
@@ -529,7 +431,9 @@ export async function subscribeCore(
   let first: CoreSubscriptionMessage;
   try {
     coreId = await hello(socket, reader, false);
-    socket.write(request(2, "events.subscribe", docs?.length ? { docs: [...docs] } : {}) + "\n");
+    socket.write(
+      encodeJsonRpcRequest(2, "events.subscribe", docs?.length ? { docs: [...docs] } : {}) + "\n",
+    );
     first = readSnapshot(readReply(await reader.line(), 2));
     touch();
   } catch (error) {
@@ -605,16 +509,7 @@ export async function callCoreDocument(
     | { name: string; on?: string }
     | { name: string; version: number; value: object; on?: string },
   signal: AbortSignal,
-): Promise<
-  | {
-      readonly kind: "result";
-      readonly value: unknown;
-    }
-  | {
-      readonly kind: "conflict";
-      readonly value?: never;
-    }
-> {
+): Promise<CoreDocumentReply> {
   const socket = createConnection({
     path,
     signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
@@ -622,7 +517,7 @@ export async function callCoreDocument(
   const reader = new CoreReader(socket);
   try {
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
-    socket.write(request(2, method, params) + "\n");
+    socket.write(encodeJsonRpcRequest(2, method, params) + "\n");
     try {
       return {
         kind: "result",
@@ -778,11 +673,11 @@ async function* readViewer(
     // 在实际 attach 的同一条连接上核对身份，防止目录查询后 socket 被替换。
     if ((await hello(socket, reader, true)) !== coreId) return;
     socket.write(
-      frame(
+      encodeFrame(
         0,
         DATA,
         Buffer.from(
-          request(2, "terminal.attach", {
+          encodeJsonRpcRequest(2, "terminal.attach", {
             terminal: address,
             ...(active?.grid ?? { cols: 80, rows: 24 }),
             observe: !active,
@@ -848,14 +743,14 @@ async function* readViewer(
     active?.onReady((command) => {
       if (signal.aborted || !socket.writable || socket.writableLength > 65536) return false;
       if (command.kind === "data") {
-        socket.write(frame(channel, DATA, Buffer.from(command.data)));
+        socket.write(encodeFrame(channel, DATA, Buffer.from(command.data)));
       } else {
         // 接管后本端行列已经应用，回给 core 的同时记下来，避免下一次轮询再报一遍旧尺寸。
         lastGrid = { cols: command.cols, rows: command.rows };
         const size = Buffer.allocUnsafe(4);
         size.writeUInt16LE(command.cols);
         size.writeUInt16LE(command.rows, 2);
-        socket.write(frame(channel, RESIZE, size));
+        socket.write(encodeFrame(channel, RESIZE, size));
       }
       return true;
     });
@@ -890,7 +785,7 @@ async function* readViewer(
           if (message.data.length && !socket.destroyed) {
             const credit = Buffer.allocUnsafe(4);
             credit.writeUInt32LE(message.data.length);
-            socket.write(frame(channel, CREDIT, credit));
+            socket.write(encodeFrame(channel, CREDIT, credit));
           }
         } else {
           throw new Error("Unsupported core viewer frame.");

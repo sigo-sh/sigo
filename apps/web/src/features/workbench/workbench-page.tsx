@@ -47,6 +47,7 @@ import { TerminalView, TerminalPageHostContext } from "../terminals/terminal-pag
 import { computerSpaces } from "./computer-spaces.ts";
 import { CoreLinkContext, useComputerLoss, useCoreReconnect } from "./core-link.ts";
 import { DeskShell } from "./desk-shell.tsx";
+import { isLocalCoreLost } from "./directory-freshness.ts";
 import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
@@ -332,7 +333,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
   const webNoticeCount = newDevices.data
     ? newDevices.data.approvals.length + newDevices.data.devices.length
     : 0;
-  const coreLost = local && environment.isError;
+  const coreLost = isLocalCoreLost(local, environment.isError, directory);
   // Main 画板：受信后工作台左侧是 Inbox 与 Spaces 侧栏（目录页和终端页都有）。
   // 桌面连不上本机 core（或读不到主区那台电脑）时也保留侧栏和底栏，账号、设置和别的电脑才有入口。
   const sidebar = (directory || desktop) && (
@@ -597,7 +598,11 @@ function ComputerMain({
     !environment.isError || terminalPage || localCore || computer.lost
       ? environment.data
       : undefined;
-  const coreLost = localCore && environment.isError;
+  const coreLost = isLocalCoreLost(
+    localCore,
+    environment.isError,
+    result?.kind === "directory" ? result.directory : undefined,
+  );
   // 桌面看另一台电脑时，失联条写账号「我的电脑」里的名字（与侧栏组头一致），不写那台电脑报的主机名。
   const listed = useDesktopEnvironments(desktopComputer).data?.environments;
   const listedName = listed?.find(({ id }) => id === environmentId)?.name;

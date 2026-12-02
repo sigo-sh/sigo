@@ -1,3 +1,4 @@
+import type { DirectoryFreshness, LocalCoreStatus } from "@sigo/environment/contract";
 import { environmentName, type CoreSession, type CoreSessions } from "@sigo/environment/server";
 import { z } from "zod";
 
@@ -26,7 +27,7 @@ const coreTerminalListSchema = z.object({
   terminals: z.array(coreTerminalSchema).optional(),
 });
 
-function projectCoreDirectory({ coreId, name, machine, directory }: CoreSession) {
+function projectCoreDirectory({ coreId, name, machine, status, directory }: CoreSession) {
   const listed = coreTerminalListSchema.safeParse(directory);
   // 前台进程的 cwd 比启动目录新；窗格副标题用它在仓库投影里找 worktree。
   // 已结束的终端带上退出码和结束时间（窗格的「进程已退出 · 代码 N」）；运行中的不带。
@@ -55,21 +56,46 @@ function projectCoreDirectory({ coreId, name, machine, directory }: CoreSession)
         version: machine.version,
       },
     }),
+    ...(status && { freshness: status.freshness }),
     terminals,
   });
+}
+
+function aggregateCoreStatus(sessions: readonly CoreSession[]): {
+  freshness?: DirectoryFreshness;
+  coreStatus?: LocalCoreStatus;
+} {
+  const localStatuses = sessions.flatMap((session) =>
+    !session.machine && session.status ? [session.status] : [],
+  );
+  if (localStatuses.length === 0) return {};
+  const stale = localStatuses.find((status) => status.freshness === "stale");
+  const syncing = localStatuses.find((status) => status.freshness === "syncing");
+  const chosen = stale ?? syncing ?? localStatuses[0];
+  if (!chosen) return {};
+  const freshness: DirectoryFreshness = stale ? "stale" : syncing ? "syncing" : "fresh";
+  return {
+    freshness,
+    coreStatus: { ...chosen, freshness },
+  };
 }
 
 export async function listTerminals(
   coreSessions: CoreSessions,
   environmentId: string,
+  signal?: AbortSignal,
 ): Promise<TerminalDirectory> {
-  const sessions = await coreSessions.list(undefined, { finished: true });
+  const sessions = await coreSessions.list(signal, { finished: true });
+  const summary = aggregateCoreStatus(sessions);
   return {
     environmentId,
     name: environmentName(),
+    ...summary,
     cores: sessions.map(projectCoreDirectory),
   };
 }
+
+const liveTerminalStateSchema = z.object({ state: z.enum(["live", "finished"]) });
 
 export async function findLiveTerminal(
   coreSessions: CoreSessions,
@@ -81,10 +107,15 @@ export async function findLiveTerminal(
   const core = await coreSessions.find(reference.coreId, signal);
   if (!core) throw new TerminalUnavailable();
   const { terminals } = projectCoreDirectory(core);
-  if (!terminals.some(({ address, state }) => address === reference.address && state === "live"))
-    throw new TerminalUnavailable();
-
-  return core;
+  if (terminals.some(({ address, state }) => address === reference.address && state === "live")) {
+    return core;
+  }
+  if (core.status) {
+    // 长期会话复用缓存目录时，新起的终端可能尚未进上次快照；单终端 terminal.get 核验不阻塞于慢目录。
+    const facts = liveTerminalStateSchema.safeParse(await core.terminal(reference.address, signal));
+    if (facts.success && facts.data.state === "live") return core;
+  }
+  throw new TerminalUnavailable();
 }
 
 /** `terminal.get` 里重新运行要沿用的字段。 */

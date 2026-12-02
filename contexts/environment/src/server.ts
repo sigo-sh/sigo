@@ -11,8 +11,14 @@ export type {
   CoreMachineTarget,
   CoreRunRequest,
   CoreSession,
+  CoreSessionsOptions,
   CoreSubscriptionMessage,
 } from "./infrastructure/core-sessions.ts";
+export {
+  LocalCoreSessionManager,
+  type LocalCoreManagerOptions,
+  type ManagedDirectorySnapshot,
+} from "./infrastructure/local-core-manager.ts";
 export { runRelayConnector } from "./infrastructure/relay-connector.ts";
 export { loadRelayIdentity } from "./infrastructure/relay-identity.ts";
 export { scanLocalCoreSockets } from "./infrastructure/local-core-sockets.ts";

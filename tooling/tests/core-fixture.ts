@@ -504,13 +504,7 @@ export async function startCore(
         } else if (method === "terminal.run") {
           if (failures > 0) {
             failures -= 1;
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "failed" } },
-              }) + "\n",
-            );
+            fail("failed");
             continue;
           }
           const targetMachine =
@@ -521,13 +515,7 @@ export async function startCore(
             typeof params.on === "string" &&
             (!targetMachine || targetMachine.state !== "connected")
           ) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "unavailable" } },
-              }) + "\n",
-            );
+            fail("unavailable");
             continue;
           }
           const terminal: FixtureTerminal = {
@@ -551,13 +539,7 @@ export async function startCore(
           );
           const terminal = pool[index];
           if (!terminal) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "not_found" } },
-              }) + "\n",
-            );
+            fail("not_found");
             continue;
           }
           if (method === "terminal.kill") terminal.state = "finished";
@@ -574,13 +556,7 @@ export async function startCore(
             ({ address }) => address === (located?.local ?? params.terminal),
           );
           if (!terminal) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "not_found" } },
-              }) + "\n",
-            );
+            fail("not_found");
             continue;
           }
           const labels = { ...terminal.labels };
@@ -641,13 +617,7 @@ export async function startCore(
             ({ address }) => address === (located?.local ?? params.terminal),
           );
           if (!terminal) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "not_found" } },
-              }) + "\n",
-            );
+            fail("not_found");
             continue;
           }
           reply({
@@ -670,13 +640,7 @@ export async function startCore(
               ? machineState.find(({ name: label }) => label === params.on)
               : undefined;
           if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "machine_unknown" } },
-              }) + "\n",
-            );
+            fail("machine_unknown");
             continue;
           }
           const result = machine?.exec
@@ -696,13 +660,7 @@ export async function startCore(
               ? machineState.find(({ name: label }) => label === params.on)
               : undefined;
           if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "unavailable" } },
-              }) + "\n",
-            );
+            fail("unavailable");
             continue;
           }
           reply(machine ? (machine.document ?? { version: 0, value: null }) : document);
@@ -713,25 +671,13 @@ export async function startCore(
               ? machineState.find(({ name: label }) => label === params.on)
               : undefined;
           if (typeof params.on === "string" && (!machine || machine.state !== "connected")) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "unavailable" } },
-              }) + "\n",
-            );
+            fail("unavailable");
             continue;
           }
           if (machine) {
             const current = machine.document ?? { version: 0, value: null };
             if (params.version !== current.version) {
-              socket.write(
-                JSON.stringify({
-                  jsonrpc: "2.0",
-                  id,
-                  error: { code: -32000, data: { kind: "conflict" } },
-                }) + "\n",
-              );
+              fail("conflict");
               continue;
             }
             machine.document = { version: current.version + 1, value: params.value };
@@ -739,13 +685,7 @@ export async function startCore(
             continue;
           }
           if (params.version !== document.version) {
-            socket.write(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id,
-                error: { code: -32000, data: { kind: "conflict" } },
-              }) + "\n",
-            );
+            fail("conflict");
           } else {
             document = { version: document.version + 1, value: params.value };
             reply({ version: document.version });

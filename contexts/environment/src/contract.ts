@@ -370,3 +370,49 @@ export const onboardingStateSchema: z.ZodObject<{ pending: z.ZodBoolean }> = z.o
   pending: z.boolean(),
 });
 export type OnboardingState = z.infer<typeof onboardingStateSchema>;
+
+/** 本机 core 共享控制会话的连接状态（由 Companion 统一判定，供各端消费）。 */
+export const localCoreConnectionStateSchema: z.ZodEnum<{
+  connecting: "connecting";
+  connected: "connected";
+  reconnecting: "reconnecting";
+  unreachable: "unreachable";
+}> = z.enum(["connecting", "connected", "reconnecting", "unreachable"]);
+export type LocalCoreConnectionState = z.infer<typeof localCoreConnectionStateSchema>;
+
+/** 目录投影的数据新鲜度：`stale` / `syncing` 表示保留上次快照但本机 core 会话仍活或正在校正。 */
+export const directoryFreshnessSchema: z.ZodEnum<{
+  fresh: "fresh";
+  stale: "stale";
+  syncing: "syncing";
+}> = z.enum(["fresh", "stale", "syncing"]);
+export type DirectoryFreshness = z.infer<typeof directoryFreshnessSchema>;
+
+/** core 会话失败阶段（与 `@sigo/hc-rpc` 对齐，供连接状态和后续诊断日志共用）。 */
+export const coreSessionStageSchema: z.ZodEnum<{
+  connect: "connect";
+  handshake: "handshake";
+  rpc: "rpc";
+  heartbeat: "heartbeat";
+  stream: "stream";
+  identity: "identity";
+}> = z.enum(["connect", "handshake", "rpc", "heartbeat", "stream", "identity"]);
+export type CoreSessionStage = z.infer<typeof coreSessionStageSchema>;
+
+/** 本机 core 会话连接状态与目录新鲜度摘要（供目录响应与后续环境投影流共用）。 */
+export const localCoreStatusSchema: z.ZodObject<{
+  state: typeof localCoreConnectionStateSchema;
+  generation: z.ZodNumber;
+  freshness: typeof directoryFreshnessSchema;
+  lastSyncedAt: z.ZodNullable<z.ZodNumber>;
+  lastErrorStage: z.ZodOptional<z.ZodNullable<typeof coreSessionStageSchema>>;
+  lastErrorCode: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+}> = z.object({
+  state: localCoreConnectionStateSchema,
+  generation: z.number().int().nonnegative(),
+  freshness: directoryFreshnessSchema,
+  lastSyncedAt: z.number().int().nonnegative().nullable(),
+  lastErrorStage: coreSessionStageSchema.nullable().optional(),
+  lastErrorCode: z.string().max(64).nullable().optional(),
+});
+export type LocalCoreStatus = z.infer<typeof localCoreStatusSchema>;

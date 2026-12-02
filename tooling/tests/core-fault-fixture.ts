@@ -1,0 +1,398 @@
+import { once } from "node:events";
+import { mkdirSync, rmSync } from "node:fs";
+import { createConnection, createServer, type Socket } from "node:net";
+import { dirname } from "node:path";
+
+// SIGO-255 共享隔离故障夹具（SIGO-256 建立，供 Stage 2~6 复用）：
+// 在真实隔离 `hc` socket 或协议夹具 socket 前置一条透明 Unix Socket 故障代理：
+// - 自动跟踪每条连接的 plain / framed 模式切换（`hello` 协商 `framed: true` 后切换 9 字节帧头）。
+// - 终端数据通道（`channel >= 1`）零延迟直通，保证真实终端画面和探针输入不受影响。
+// - 控制通道（`channel === 0` 或 plain JSON-RPC）按方法名注入可控故障：扣住回复（验证单 RPC 超时与迟到丢弃）、
+//   延迟回复、丢弃回执（预留给 SIGO-260）、主动断链（预留给 SIGO-257）。
+
+const HEADER_BYTES = 9;
+const DATA_KIND = 0;
+
+interface HoldRule {
+  kind: "hold";
+  notifyHeld: () => void;
+  setRelease: (fn: () => void) => void;
+}
+
+interface DelayRule {
+  kind: "delay";
+  delayMs: number;
+  notifyStarted: () => void;
+  notifyDelivered: () => void;
+}
+
+interface DropRule {
+  kind: "drop";
+  notifyDropped: () => void;
+}
+
+type ReplyRule = HoldRule | DelayRule | DropRule;
+
+export interface CoreFaultProxyStats {
+  connections: number;
+  framedConnections: number;
+  methodCounts: Record<string, number>;
+}
+
+export interface CoreFaultProxy {
+  readonly socketPath: string;
+  /** 扣住下一次指定 RPC 方法的回复，直到调用 `release()` 才作为迟到回复放行。 */
+  holdNextReply(method: string): {
+    readonly held: Promise<void>;
+    release(): void;
+  };
+  /** 持续扣住指定 RPC 方法的所有回复，直到调用 `release()` 统一作为迟到回复放行并恢复正常。 */
+  holdMethod(method: string): {
+    readonly firstHeld: Promise<void>;
+    heldCount(): number;
+    release(): void;
+  };
+  /** 延迟下一次指定 RPC 方法的回复 `delayMs` 毫秒后放行。 */
+  delayNextReply(
+    method: string,
+    delayMs: number,
+  ): {
+    readonly started: Promise<void>;
+    readonly delivered: Promise<void>;
+  };
+  /** 丢弃下一次指定 RPC 方法的回复（用于写操作回执丢失场景）。 */
+  dropNextReply(method: string): Promise<void>;
+  /** 主动关闭当前所有经代理的连接（用于验证断链重连）。 */
+  closeAllConnections(): void;
+  stats(): CoreFaultProxyStats;
+  stop(): Promise<void>;
+}
+
+function parseJsonSafe(buffer: Buffer): Record<string, unknown> | undefined {
+  try {
+    const parsed: unknown = JSON.parse(buffer.toString());
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function startCoreFaultProxy(
+  upstreamSocketPath: string,
+  proxySocketPath: string,
+): Promise<CoreFaultProxy> {
+  mkdirSync(dirname(proxySocketPath), { recursive: true, mode: 0o700 });
+  rmSync(proxySocketPath, { force: true });
+
+  const rules = new Map<string, ReplyRule[]>();
+  const continuousHolds = new Map<
+    string,
+    {
+      notifyFirstHeld: () => void;
+      notified: boolean;
+      releases: (() => void)[];
+    }
+  >();
+  const sockets = new Set<Socket>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const methodCounts: Record<string, number> = {};
+  let connections = 0;
+  let framedConnections = 0;
+
+  function enqueueRule(method: string, rule: ReplyRule) {
+    const list = rules.get(method) ?? [];
+    list.push(rule);
+    rules.set(method, list);
+  }
+
+  function dequeueRule(method: string): ReplyRule | undefined {
+    const list = rules.get(method);
+    if (!list || list.length === 0) return undefined;
+    const rule = list.shift();
+    if (list.length === 0) rules.delete(method);
+    return rule;
+  }
+
+  const server = createServer((client) => {
+    connections += 1;
+    const upstream = createConnection({ path: upstreamSocketPath });
+    sockets.add(client);
+    sockets.add(upstream);
+
+    let clientFramed = false;
+    let upstreamFramed = false;
+    let clientBuf: Buffer = Buffer.alloc(0);
+    let upstreamBuf: Buffer = Buffer.alloc(0);
+    const pendingMethods = new Map<number, string>();
+    const pendingToUpstream: Buffer[] = [];
+    let upstreamReady = false;
+
+    const cleanup = () => {
+      sockets.delete(client);
+      sockets.delete(upstream);
+      if (!client.destroyed) client.destroy();
+      if (!upstream.destroyed) upstream.destroy();
+    };
+
+    client.on("error", cleanup);
+    upstream.on("error", cleanup);
+    client.once("close", cleanup);
+    upstream.once("close", cleanup);
+
+    const sendToUpstream = (chunk: Buffer) => {
+      if (upstream.destroyed) return;
+      if (!upstreamReady) {
+        pendingToUpstream.push(chunk);
+        return;
+      }
+      upstream.write(chunk);
+    };
+
+    const sendToClient = (chunk: Buffer) => {
+      if (!client.destroyed) client.write(chunk);
+    };
+
+    upstream.once("connect", () => {
+      upstreamReady = true;
+      for (const buffered of pendingToUpstream.splice(0)) {
+        if (!upstream.destroyed) upstream.write(buffered);
+      }
+    });
+
+    const recordRequest = (payload: Buffer) => {
+      const msg = parseJsonSafe(payload);
+      if (!msg || typeof msg["method"] !== "string") return;
+      const method = msg["method"];
+      methodCounts[method] = (methodCounts[method] ?? 0) + 1;
+      if (typeof msg["id"] === "number") {
+        pendingMethods.set(msg["id"], method);
+      }
+    };
+
+    const forwardControlReply = (raw: Buffer, payload: Buffer) => {
+      const msg = parseJsonSafe(payload);
+      const id = typeof msg?.["id"] === "number" ? msg["id"] : undefined;
+      const method = id !== undefined ? pendingMethods.get(id) : undefined;
+      if (id !== undefined && method !== undefined) {
+        pendingMethods.delete(id);
+      }
+
+      // hello 握手回复若协商为 framed: true，则在发给客户端前先切换双侧解析状态，
+      // 确保客户端收到回复后立即发出的第一帧就能按 framed 解析。
+      if (method === "hello") {
+        const result = msg?.["result"];
+        const negotiatedFramed =
+          typeof result === "object" &&
+          result !== null &&
+          "framed" in result &&
+          (result as Record<string, unknown>)["framed"] === true;
+        if (negotiatedFramed) {
+          clientFramed = true;
+          upstreamFramed = true;
+          framedConnections += 1;
+        }
+        sendToClient(raw);
+        return;
+      }
+
+      const continuous = method ? continuousHolds.get(method) : undefined;
+      if (continuous) {
+        let released = false;
+        continuous.releases.push(() => {
+          if (released) return;
+          released = true;
+          sendToClient(raw);
+        });
+        if (!continuous.notified) {
+          continuous.notified = true;
+          continuous.notifyFirstHeld();
+        }
+        return;
+      }
+
+      const rule = method ? dequeueRule(method) : undefined;
+      if (!rule) {
+        sendToClient(raw);
+        return;
+      }
+
+      if (rule.kind === "drop") {
+        rule.notifyDropped();
+        return;
+      }
+
+      if (rule.kind === "hold") {
+        let released = false;
+        rule.setRelease(() => {
+          if (released) return;
+          released = true;
+          sendToClient(raw);
+        });
+        rule.notifyHeld();
+        return;
+      }
+
+      rule.notifyStarted();
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        sendToClient(raw);
+        rule.notifyDelivered();
+      }, rule.delayMs);
+      timers.add(timer);
+    };
+
+    client.on("data", (chunk: Buffer) => {
+      clientBuf = clientBuf.length > 0 ? Buffer.concat([clientBuf, chunk]) : chunk;
+      while (clientBuf.length > 0) {
+        if (clientFramed) {
+          if (clientBuf.length < HEADER_BYTES) return;
+          const channel = clientBuf.readUInt32LE(0);
+          const kind = clientBuf.readUInt8(4);
+          const length = clientBuf.readUInt32LE(5);
+          if (clientBuf.length < HEADER_BYTES + length) return;
+          const raw = clientBuf.subarray(0, HEADER_BYTES + length);
+          const payload = clientBuf.subarray(HEADER_BYTES, HEADER_BYTES + length);
+          clientBuf = clientBuf.subarray(HEADER_BYTES + length);
+          if (channel === 0 && kind === DATA_KIND) {
+            recordRequest(payload);
+          }
+          sendToUpstream(raw);
+        } else {
+          const newline = clientBuf.indexOf(10);
+          if (newline < 0) return;
+          const raw = clientBuf.subarray(0, newline + 1);
+          const payload = clientBuf.subarray(0, newline);
+          clientBuf = clientBuf.subarray(newline + 1);
+          recordRequest(payload);
+          sendToUpstream(raw);
+        }
+      }
+    });
+
+    upstream.on("data", (chunk: Buffer) => {
+      upstreamBuf = upstreamBuf.length > 0 ? Buffer.concat([upstreamBuf, chunk]) : chunk;
+      while (upstreamBuf.length > 0) {
+        if (upstreamFramed) {
+          if (upstreamBuf.length < HEADER_BYTES) return;
+          const channel = upstreamBuf.readUInt32LE(0);
+          const kind = upstreamBuf.readUInt8(4);
+          const length = upstreamBuf.readUInt32LE(5);
+          if (upstreamBuf.length < HEADER_BYTES + length) return;
+          const raw = upstreamBuf.subarray(0, HEADER_BYTES + length);
+          const payload = upstreamBuf.subarray(HEADER_BYTES, HEADER_BYTES + length);
+          upstreamBuf = upstreamBuf.subarray(HEADER_BYTES + length);
+          if (channel === 0 && kind === DATA_KIND) {
+            forwardControlReply(raw, payload);
+          } else {
+            // 非 0 通道（终端输出/resize/close）零延迟直通。
+            sendToClient(raw);
+          }
+        } else {
+          const newline = upstreamBuf.indexOf(10);
+          if (newline < 0) return;
+          const raw = upstreamBuf.subarray(0, newline + 1);
+          const payload = upstreamBuf.subarray(0, newline);
+          upstreamBuf = upstreamBuf.subarray(newline + 1);
+          forwardControlReply(raw, payload);
+        }
+      }
+    });
+  });
+
+  server.listen(proxySocketPath);
+  await once(server, "listening");
+
+  return {
+    socketPath: proxySocketPath,
+    holdNextReply(method: string) {
+      let notifyHeld = () => {};
+      const held = new Promise<void>((resolve) => {
+        notifyHeld = resolve;
+      });
+      let releaseFn: (() => void) | undefined;
+      let releasedBeforeHold = false;
+      enqueueRule(method, {
+        kind: "hold",
+        notifyHeld,
+        setRelease(fn) {
+          releaseFn = fn;
+          if (releasedBeforeHold) fn();
+        },
+      });
+      return {
+        held,
+        release() {
+          if (releaseFn) releaseFn();
+          else releasedBeforeHold = true;
+        },
+      };
+    },
+    holdMethod(method: string) {
+      let notifyFirstHeld = () => {};
+      const firstHeld = new Promise<void>((resolve) => {
+        notifyFirstHeld = resolve;
+      });
+      const state = {
+        notifyFirstHeld,
+        notified: false,
+        releases: [] as (() => void)[],
+      };
+      continuousHolds.set(method, state);
+      return {
+        firstHeld,
+        heldCount() {
+          return state.releases.length;
+        },
+        release() {
+          if (continuousHolds.get(method) === state) continuousHolds.delete(method);
+          for (const fn of state.releases.splice(0)) fn();
+        },
+      };
+    },
+    delayNextReply(method: string, delayMs: number) {
+      let notifyStarted = () => {};
+      let notifyDelivered = () => {};
+      const started = new Promise<void>((resolve) => {
+        notifyStarted = resolve;
+      });
+      const delivered = new Promise<void>((resolve) => {
+        notifyDelivered = resolve;
+      });
+      enqueueRule(method, {
+        kind: "delay",
+        delayMs,
+        notifyStarted,
+        notifyDelivered,
+      });
+      return { started, delivered };
+    },
+    dropNextReply(method: string) {
+      return new Promise<void>((resolve) => {
+        enqueueRule(method, { kind: "drop", notifyDropped: resolve });
+      });
+    },
+    closeAllConnections() {
+      for (const socket of sockets) socket.destroy();
+      sockets.clear();
+    },
+    stats() {
+      return {
+        connections,
+        framedConnections,
+        methodCounts: { ...methodCounts },
+      };
+    },
+    async stop() {
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+      for (const socket of sockets) socket.destroy();
+      sockets.clear();
+      const closed = once(server, "close");
+      server.close();
+      await closed;
+      rmSync(proxySocketPath, { force: true });
+    },
+  };
+}

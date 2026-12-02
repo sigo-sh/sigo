@@ -1,0 +1,181 @@
+import type { Socket } from "node:net";
+
+import { CoreRpcError } from "./errors.ts";
+
+export const MAX_MESSAGE_BYTES: number = 4 * 1024 * 1024;
+export const HEADER_BYTES: number = 9;
+
+export const FRAME_KIND = {
+  DATA: 0,
+  CREDIT: 1,
+  CLOSE: 2,
+  RESIZE: 3,
+} as const;
+
+export type FrameKind = (typeof FRAME_KIND)[keyof typeof FRAME_KIND];
+
+export interface CoreFrame {
+  channel: number;
+  kind: number;
+  data: Buffer;
+}
+
+export function encodeFrame(channel: number, kind: number, data: Buffer): Buffer {
+  const message = Buffer.allocUnsafe(HEADER_BYTES + data.length);
+  message.writeUInt32LE(channel);
+  message.writeUInt8(kind, 4);
+  message.writeUInt32LE(data.length, 5);
+  data.copy(message, HEADER_BYTES);
+  return message;
+}
+
+export function encodeJsonRpcRequest(id: number, method: string, params: object): string {
+  return JSON.stringify({ jsonrpc: "2.0", id, method, params });
+}
+
+export interface CoreHandshakeIdentity {
+  id: string;
+  name: string | null;
+  framed: boolean;
+}
+
+export function parseHandshakeResult(result: unknown): CoreHandshakeIdentity {
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("generation" in result) ||
+    result.generation !== 1 ||
+    !("core" in result) ||
+    typeof result.core !== "object" ||
+    result.core === null ||
+    !("id" in result.core) ||
+    typeof result.core.id !== "string" ||
+    !result.core.id
+  ) {
+    throw new Error("Unsupported core handshake.");
+  }
+  const name =
+    "name" in result.core && typeof result.core.name === "string" ? result.core.name : null;
+  const framed = "framed" in result && result.framed === true;
+  return { id: result.core.id, name, framed };
+}
+
+export type JsonRpcIncoming =
+  | { kind: "result"; id: number; result: unknown }
+  | { kind: "error"; id: number; error: CoreRpcError }
+  | { kind: "notification"; method: string; params: unknown };
+
+/** 解析 channel 0 上的一条 JSON-RPC 2.0 消息（回复或服务端通知）。 */
+export function parseJsonRpcMessage(message: Buffer): JsonRpcIncoming {
+  const parsed: unknown = JSON.parse(message.toString());
+  if (typeof parsed !== "object" || parsed === null) {
+    throw new Error("Invalid core JSON-RPC message.");
+  }
+  if ("id" in parsed && typeof parsed.id === "number") {
+    if (!("jsonrpc" in parsed) || parsed.jsonrpc !== "2.0") {
+      throw new Error("Invalid core RPC reply.");
+    }
+    if ("error" in parsed) {
+      const error = parsed.error;
+      const data = typeof error === "object" && error && "data" in error ? error.data : undefined;
+      const kind = typeof data === "object" && data && "kind" in data ? data.kind : undefined;
+      const rpcCode =
+        typeof error === "object" && error && "code" in error && typeof error.code === "number"
+          ? error.code
+          : undefined;
+      const rpcMessage =
+        typeof error === "object" &&
+        error &&
+        "message" in error &&
+        typeof error.message === "string"
+          ? error.message
+          : undefined;
+      return {
+        kind: "error",
+        id: parsed.id,
+        error: new CoreRpcError(kind, {
+          ...(rpcCode !== undefined && { rpcCode }),
+          ...(rpcMessage !== undefined && { message: rpcMessage }),
+        }),
+      };
+    }
+    if (!("result" in parsed)) {
+      throw new Error("Missing core RPC result.");
+    }
+    return { kind: "result", id: parsed.id, result: parsed.result };
+  }
+  if ("method" in parsed && typeof parsed.method === "string") {
+    return {
+      kind: "notification",
+      method: parsed.method,
+      params: "params" in parsed ? parsed.params : undefined,
+    };
+  }
+  throw new Error("Invalid core JSON-RPC envelope.");
+}
+
+export function readReply(message: Buffer, id: number): unknown {
+  const incoming = parseJsonRpcMessage(message);
+  if (incoming.kind === "notification" || incoming.id !== id) {
+    throw new Error("Invalid core RPC reply.");
+  }
+  if (incoming.kind === "error") throw incoming.error;
+  return incoming.result;
+}
+
+export class CoreReader {
+  readonly #chunks: AsyncIterator<Buffer>;
+  #chunk: Buffer = Buffer.alloc(0);
+
+  constructor(socket: Socket) {
+    this.#chunks = socket[Symbol.asyncIterator]();
+  }
+
+  async #fill(): Promise<boolean> {
+    if (!this.#chunk.length) {
+      const next = await this.#chunks.next();
+      if (next.done) return false;
+      this.#chunk = next.value;
+    }
+    return true;
+  }
+
+  async #take(length: number): Promise<Buffer> {
+    const buffer = Buffer.allocUnsafe(length);
+    let offset = 0;
+    while (offset < length) {
+      if (!(await this.#fill())) throw new Error("Incomplete core frame.");
+      const count = this.#chunk.copy(buffer, offset);
+      this.#chunk = this.#chunk.subarray(count);
+      offset += count;
+    }
+    return buffer;
+  }
+
+  async line(): Promise<Buffer> {
+    const parts: Buffer[] = [];
+    let length = 0;
+    while (await this.#fill()) {
+      const newline = this.#chunk.indexOf(10);
+      const count = newline < 0 ? this.#chunk.length : newline;
+      parts.push(this.#chunk.subarray(0, count));
+      length += count;
+      if (length > MAX_MESSAGE_BYTES) throw new Error("Core line exceeds limit.");
+      this.#chunk = this.#chunk.subarray(count + (newline < 0 ? 0 : 1));
+      if (newline >= 0) return Buffer.concat(parts, length);
+    }
+    throw new Error("Incomplete core reply.");
+  }
+
+  async frame(): Promise<CoreFrame | undefined> {
+    if (!(await this.#fill())) return undefined;
+    const header = await this.#take(HEADER_BYTES);
+    const length = header.readUInt32LE(5);
+    if (length > MAX_MESSAGE_BYTES) throw new Error("Core frame exceeds limit.");
+    return {
+      channel: header.readUInt32LE(),
+      kind: header.readUInt8(4),
+      data: await this.#take(length),
+    };
+  }
+}

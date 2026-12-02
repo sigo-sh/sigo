@@ -10,6 +10,7 @@ export default defineConfig({
       "apps/companion/vitest.config.ts",
       "apps/desktop/vitest.config.ts",
       "packages/design-tokens/vitest.config.ts",
+      "packages/hc-rpc/vitest.config.ts",
       "packages/keymap/vitest.config.ts",
       "packages/terminal-host/vitest.config.ts",
       "packages/terminal-renderer/vitest.config.ts",

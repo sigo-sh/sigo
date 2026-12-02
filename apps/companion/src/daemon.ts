@@ -167,7 +167,9 @@ async function runCompanion(
     fixedSockets
       ? Promise.resolve({ kind: "explicit", sockets: fixedSockets })
       : resolveCoreSource(stateDirectory);
-  const coreSessions = new CoreSessions(fixedSockets ?? coreSocketSource(stateDirectory));
+  const coreSessions = new CoreSessions(fixedSockets ?? coreSocketSource(stateDirectory), {
+    persistent: true,
+  });
   const identity = await loadRelayIdentity(stateDirectory);
   // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除后不再接受任何 grant（桌面退出登录只清登录会话，不解除链接）。
   const access = new Access(
@@ -311,9 +313,10 @@ async function runCompanion(
     for (const controller of coreStreams) controller.abort();
     coreStreams.clear();
   }
-  /** 换了 core 选择：中止连向旧 core 的流，Agent 投影按新来源重连。 */
+  /** 换了 core 选择：中止连向旧 core 的流，重置受管控制会话，Agent 投影按新来源重连。 */
   function switchCore() {
     abortCoreStreams();
+    coreSessions.reset();
     agents.refresh();
   }
   // 本机环境的运行状态（SIGO-165）：经本机主人 API 给桌面窗口与本机浏览器。
@@ -547,8 +550,9 @@ async function runCompanion(
     stop() {
       if (!shutdown.signal.aborted) {
         shutdown.abort();
-        // 不等 core 回复：进行中的观察、文档读写立即中止，存储和锁随后按时释放。
+        // 不等 core 回复：进行中的观察、文档读写和受管控制会话立即中止，存储和锁随后按时释放。
         abortCoreStreams();
+        coreSessions.close();
         server.close();
         server.closeAllConnections();
       }

@@ -450,7 +450,7 @@ async function listDirectory(
   if (access.authorize("directory", await request.json())) return reject(403, "invalid_proof");
   let directory: Awaited<ReturnType<typeof listTerminals>>;
   try {
-    directory = await listTerminals(coreSessions, environmentId);
+    directory = await listTerminals(coreSessions, environmentId, request.signal);
   } catch (error: unknown) {
     onDirectoryRead?.({ error });
     return reject(503, "core_unavailable");
