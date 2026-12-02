@@ -40,7 +40,7 @@ function expectSecurityHeaders(response: Response) {
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   // 跨源隔离（ADR-0028）：屏幕 SharedArrayBuffer 要求页面 crossOriginIsolated。
   expect(response.headers.get("cross-origin-opener-policy")).toBe("same-origin");
-  expect(response.headers.get("cross-origin-embedder-policy")).toBe("credentialless");
+  expect(response.headers.get("cross-origin-embedder-policy")).toBe("require-corp");
 }
 
 describe("WorkbenchAssets", () => {

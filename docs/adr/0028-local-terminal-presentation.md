@@ -18,7 +18,7 @@ status: accepted
 - **React 只管外壳。** 侧栏、Inbox、Tab 栏、窗格标题栏与菜单、对话框、设置留在 React。选中态放在 React 之外的同步 store，每行只订阅「自己是否选中」（原型写入 p50 0.6 ms）。主区的终端内容、光标、选区、滚动、命中测试与输入层不走 React。一次点击在处理函数里同步写 store 并命令画布切场景，React 重渲染跟在后面。
 - **一块画布。** 渲染器沿用 [ADR-0018](./0018-rust-wgpu-terminal-renderer.md) 的 Rust + wgpu crate，输入从差分帧改为直接读解析 worker 共享的 SharedArrayBuffer（行脏位、码位、颜色）。所有窗格画在同一个 OffscreenCanvas、同一个 GPU 上下文、共用字形图集；WebGPU 优先，WebGL2 回退也是单上下文。每窗格一个 WebGL2 设备的旧回退删除。渲染模块不绑线程：先在渲染 worker 提交，若实测侧栏与主区不同帧，改由主线程提交，解析仍留在 worker。2026-12-03 修订：SIGO-290 实测（ScreenCaptureKit 与 CDP 两把尺）worker 提交时画布先于 React 写入选中态独立提交，领先侧栏与 Tab 栏 1–4 帧，主线程提交 12/12 同帧，故**默认改为主线程提交**，worker 提交留作配置项（`sigo:render-thread=worker`）；最终定档以 SIGO-296 的同机 clickbench 为准。
 - **输入。** 按键在主线程编码，模式从 SharedArrayBuffer 读，不跨线程等待；编码后直接写进数据通道。写入按 ≤64 KB 切片，避免同一 worker 内的大写入让其他终端的回显排队。
-- **跨源隔离。** SharedArrayBuffer 需要跨源隔离：Companion 回环页面、静态 Web 站与 Electron 都加 `Cross-Origin-Opener-Policy: same-origin` 与 `Cross-Origin-Embedder-Policy: credentialless`。工作台没有弹窗式登录，不受影响。
+- **跨源隔离。** SharedArrayBuffer 需要跨源隔离：Companion 回环页面、静态 Web 站与 Electron 都加 `Cross-Origin-Opener-Policy: same-origin` 与 `Cross-Origin-Embedder-Policy: require-corp`，自身资源标 `Cross-Origin-Resource-Policy: same-origin`，中继回复标 `cross-origin`。原用 `credentialless`，Safari/WebKit 不支持，SIGO-295 统一改为 require-corp（页面资源全同源，没有需要无凭据加载的跨源资源）。工作台没有弹窗式登录，不受影响。
 
 ## 验收门槛
 

@@ -14,11 +14,13 @@ export const WORKBENCH_HEADERS: Readonly<Record<string, string>> = {
 
 /**
  * 跨源隔离（ADR-0028）：终端屏幕经 SharedArrayBuffer 在解析 worker 与渲染之间共享，页面必须 crossOriginIsolated。
- * 与 Companion 回环页面同一组值；CSP 只放行同源资源，credentialless 不影响任何现有加载。
+ * 与 Companion 回环页面、托管 Web 同一组值（统一 require-corp，SIGO-295）；CSP 只放行同源资源，require-corp 不挡
+ * 任何现有加载。
  */
 export const CROSS_ORIGIN_ISOLATION_HEADERS: Readonly<Record<string, string>> = {
   "Cross-Origin-Opener-Policy": "same-origin",
-  "Cross-Origin-Embedder-Policy": "credentialless",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+  "Cross-Origin-Resource-Policy": "same-origin",
 };
 
 /**

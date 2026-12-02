@@ -54,12 +54,12 @@ export const API_HEADERS: Readonly<Record<string, string>> = {
 
 /**
  * 跨源隔离（ADR-0028）：本地终端引擎与渲染器共享屏幕 SharedArrayBuffer，页面必须 `crossOriginIsolated`。
- * 只加在 Companion 托管的本机页面上（托管 Web 站经中继打开电脑，仍走终端 Host，SIGO-285 过渡期）。
- * `credentialless` 让跨源图片（账号头像）不带凭据照常加载，不要求对方回 CORP。
+ * COEP 用 `require-corp`：Safari/WebKit 不认 `credentialless`（SIGO-295）；页面资源全同源，自身标 CORP same-origin。
  */
 export const CROSS_ORIGIN_ISOLATION_HEADERS: Readonly<Record<string, string>> = {
   "Cross-Origin-Opener-Policy": "same-origin",
-  "Cross-Origin-Embedder-Policy": "credentialless",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+  "Cross-Origin-Resource-Policy": "same-origin",
 };
 
 /**

@@ -50,7 +50,8 @@ export async function startViteDev(options: ViteDevOptions): Promise<ViteDevServ
       // 跨源隔离（ADR-0028）：本地终端引擎与渲染器共享屏幕 SharedArrayBuffer，与 Companion 的本机页面同一组头。
       headers: {
         "Cross-Origin-Opener-Policy": "same-origin",
-        "Cross-Origin-Embedder-Policy": "credentialless",
+        "Cross-Origin-Embedder-Policy": "require-corp",
+        "Cross-Origin-Resource-Policy": "same-origin",
       },
       proxy: {
         // changeOrigin：Host 改成 Companion 自己的地址，否则过不了 loopback 的 Host 检查。

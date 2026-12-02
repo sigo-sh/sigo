@@ -106,7 +106,7 @@ test("桌面协议直接托管产物：深层路径重新载入仍是工作台�
   expect(await home?.headerValue("content-security-policy")).toBe(csp);
   expect(await home?.headerValue("x-content-type-options")).toBe("nosniff");
   expect(await home?.headerValue("cross-origin-opener-policy")).toBe("same-origin");
-  expect(await home?.headerValue("cross-origin-embedder-policy")).toBe("credentialless");
+  expect(await home?.headerValue("cross-origin-embedder-policy")).toBe("require-corp");
   await expect(page.getByRole("complementary", { name: "侧栏" })).toBeVisible({ timeout: 20_000 });
 
   // 主进程不监听任何本机 TCP 端口：工作台 API 由协议 handler 转给 utility process 里 Companion 的 loopback 监听（ADR-0014）。

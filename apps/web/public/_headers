@@ -1,8 +1,10 @@
 # 官方站点响应头（Workers Static Assets）。#handoff= 与设备码带敏感值，不外泄 Referer。
-# 跨源隔离（ADR-0028，SIGO-293）：本地呈现要 SharedArrayBuffer；工作台没有弹窗式登录，跨源资源按 credentialless 加载。
+# 跨源隔离（ADR-0028）：本地呈现要 SharedArrayBuffer。COEP 用 require-corp（Safari/WebKit 不认 credentialless，SIGO-295）；
+# 页面资源全同源，自身资源标 CORP same-origin。
 /*
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
   Cross-Origin-Opener-Policy: same-origin
-  Cross-Origin-Embedder-Policy: credentialless
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin

@@ -94,7 +94,7 @@ test("页面请求按协议 URL 的路径与查询串转给 Vite，回复换成�
   expect(reply.headers.get("x-content-type-options")).toBe("nosniff");
   expect(reply.headers.get("set-cookie")).toBeNull();
   expect(reply.headers.get("cross-origin-opener-policy")).toBe("same-origin");
-  expect(reply.headers.get("cross-origin-embedder-policy")).toBe("credentialless");
+  expect(reply.headers.get("cross-origin-embedder-policy")).toBe("require-corp");
   expect(seen.at(-1)).toEqual({ url: "/src/client.tsx?t=1", accept: "*/*", cookie: undefined });
 });
 
