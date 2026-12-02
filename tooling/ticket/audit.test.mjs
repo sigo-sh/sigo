@@ -140,12 +140,14 @@ test("后台进程：本 worktree 还有残留进程时打 ✗，补发要求停
   assert.equal(levels(clean)["后台进程"], "ok");
   assert.equal(levels(auditTicket(input()))["后台进程"], undefined);
 
+  const fakeToken = "fake-runner-registration-token";
   const result = auditTicket(
-    input({ leftovers: [{ pid: 20, command: "/bin/zsh -c xcrun simctl get_app_container" }] }),
+    input({ leftovers: [{ pid: 20, command: `node --token ${fakeToken}` }] }),
   );
   assert.equal(levels(result)["后台进程"], "fail");
   const { text, exitCode } = formatAudit(result);
   assert.equal(exitCode, 1);
-  assert.match(text, /20/);
+  assert.match(text, /后台进程：PID 20/);
+  assert.equal(text.includes(fakeToken), false);
   assert.match(text, /核对进程归属（20），只停止本会话启动的残留进程/);
 });
