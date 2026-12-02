@@ -1,9 +1,15 @@
 /** 连上的 core 与预期身份不一致：调用方应结束当前订阅，等目录给出新 core 后重新开始（SIGO-195 review C5）。 */
 export class CoreIdentityChangedError extends Error {
   override name: string = "CoreIdentityChangedError";
+  readonly stage: CoreSessionErrorStage = "identity";
+  readonly code: CoreSessionErrorCode = "identity_changed";
+  readonly expectedCoreId: string | undefined;
+  readonly actualCoreId: string | undefined;
 
-  constructor() {
+  constructor(options?: { expectedCoreId?: string; actualCoreId?: string }) {
     super("Core identity changed.");
+    this.expectedCoreId = options?.expectedCoreId;
+    this.actualCoreId = options?.actualCoreId;
   }
 }
 

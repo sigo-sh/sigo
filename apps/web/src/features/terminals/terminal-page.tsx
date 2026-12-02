@@ -14,6 +14,7 @@ import {
   Skeleton,
 } from "../../ui/index.ts";
 import { useComputerInbox } from "../inbox/inbox-api.ts";
+import { useCoreLink } from "../workbench/core-link.ts";
 import { paneEntry } from "../workbench/pane-status.ts";
 import { TerminalObserver } from "../workbench/terminal-observer.tsx";
 import { useWorkbench } from "../workbench/workbench-context.ts";
@@ -92,6 +93,7 @@ export function TerminalRoutePage() {
 export function TerminalView({ reference }: { reference: TerminalReference }) {
   const { directory, recoveries, refreshTerminals, onConnectionEnd, onViewers } =
     useTerminalPageHost();
+  const coreLink = useCoreLink();
   const { environmentId, coreId, address } = reference;
   const sameComputer = directory.environmentId === environmentId;
   const core = sameComputer ? directory.cores.find((entry) => entry.coreId === coreId) : undefined;
@@ -133,6 +135,7 @@ export function TerminalView({ reference }: { reference: TerminalReference }) {
       inboxEntry={disconnected ? undefined : paneEntry(inbox?.entries ?? [], reference)}
       title={terminal?.name || terminal?.title || address}
       coreName={directory.cores.length > 1 ? core?.name || undefined : undefined}
+      visible={!coreLink.lost}
       exited={terminal?.state === "finished"}
       onConnectionEnd={onConnectionEnd}
       onViewers={onViewers}

@@ -20,6 +20,8 @@ export interface CoreLink {
   lost: boolean;
   /** 从断开恢复过几次；变化时窗格重连。 */
   recoveries: number;
+  /** 窗格渲染完成新帧时上报时间戳（仅写 ref，不触发重渲染），供失联横幅展示最后画面时间。 */
+  reportFrame?: ((at: number) => void) | undefined;
   /** 远端电脑失联（只在 Web）；桌面的本机 core 断开不走这里。 */
   computer?: ComputerLoss | undefined;
 }

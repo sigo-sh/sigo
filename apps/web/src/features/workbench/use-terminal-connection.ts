@@ -19,6 +19,8 @@ export interface TerminalConnectionOptions {
   connection: RefObject<ViewerConnection | null>;
   visible: boolean;
   preparing: boolean;
+  coreLost: boolean;
+  recovery: boolean;
   retainCanvas: boolean;
   fontSize: number;
   fontFamily: string;
@@ -33,6 +35,7 @@ export interface TerminalConnectionOptions {
   setUndelivered: Dispatch<SetStateAction<string | undefined>>;
   setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
   reportViewers: (viewers: readonly ControlHolder[]) => void;
+  onFrame?: ((at: number) => void) | undefined;
   attachViewport: AttachTerminalViewport;
   onConnectionEnd: () => void;
   discardHidden: (() => void) | undefined;
@@ -49,6 +52,8 @@ export function useTerminalConnection(
     connection,
     visible,
     preparing,
+    coreLost,
+    recovery,
     retainCanvas,
     fontSize,
     fontFamily,
@@ -63,6 +68,7 @@ export function useTerminalConnection(
     setUndelivered,
     setNotice,
     reportViewers,
+    onFrame,
     attachViewport,
     onConnectionEnd,
     discardHidden,
@@ -74,6 +80,9 @@ export function useTerminalConnection(
 
   const preparationAtMount = useEffectEvent(() => preparing);
   const visibilityAtMount = useEffectEvent(() => visible);
+  const coreLostNow = useEffectEvent(() => coreLost);
+  const recoveryAtMount = useEffectEvent(() => recovery);
+  const onFrameNow = useEffectEvent((at: number) => onFrame?.(at));
   const retainCanvasAtMount = useEffectEvent(() => retainCanvas);
   const fontSizeAtMount = useEffectEvent(() => fontSize);
   const fontFamilyAtMount = useEffectEvent(() => fontFamily);
@@ -98,6 +107,8 @@ export function useTerminalConnection(
       connection,
       visible: () => visibilityAtMount(),
       preparing: () => preparationAtMount(),
+      coreLost: () => coreLostNow(),
+      recovery: recoveryAtMount(),
       retainCanvas: () => retainCanvasAtMount(),
       fontSize: () => fontSizeAtMount(),
       fontFamily: () => fontFamilyAtMount(),
@@ -108,6 +119,7 @@ export function useTerminalConnection(
       setUndelivered,
       setNotice,
       reportViewers,
+      onFrame: (at) => onFrameNow(at),
       attachViewport,
       onConnectionEnd,
       ...(discardHiddenNow() && { discardHidden: () => discardHiddenNow() }),
@@ -146,6 +158,11 @@ export function useTerminalConnection(
   useLayoutEffect(() => {
     applyVisibility();
   }, [visible, preparing]);
+
+  const applyCoreLost = useEffectEvent(() => session.current?.applyCoreLost());
+  useLayoutEffect(() => {
+    applyCoreLost();
+  }, [coreLost]);
 
   return session;
 }

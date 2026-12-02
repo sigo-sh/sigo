@@ -167,8 +167,12 @@ async function runCompanion(
     fixedSockets
       ? Promise.resolve({ kind: "explicit", sockets: fixedSockets })
       : resolveCoreSource(stateDirectory);
+  // 本机环境的运行状态与结构化诊断日志（SIGO-165 / SIGO-257）：直接接收本机 core 会话状态机的阶段诊断事件。
+  const coreLog = new CoreLog();
   const coreSessions = new CoreSessions(fixedSockets ?? coreSocketSource(stateDirectory), {
     persistent: true,
+    onDiagnostic: (event) => coreLog.record(event),
+    onIdentityChanged: () => abortCoreStreams(),
   });
   const identity = await loadRelayIdentity(stateDirectory);
   // BootstrapGrant 只认环境此刻所链接的服务和账号；账号解除后不再接受任何 grant（桌面退出登录只清登录会话，不解除链接）。
@@ -320,7 +324,6 @@ async function runCompanion(
     agents.refresh();
   }
   // 本机环境的运行状态（SIGO-165）：经本机主人 API 给桌面窗口与本机浏览器。
-  const coreLog = new CoreLog();
   const localRuntime: LocalRuntime = {
     core: new CoreChoice({
       stateDirectory,

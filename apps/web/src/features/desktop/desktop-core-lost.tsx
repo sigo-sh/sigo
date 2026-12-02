@@ -1,4 +1,4 @@
-import type { CoreLogEntry } from "@sigo/environment/contract";
+import type { CoreLogEntry, CoreLogOutcome, CoreLogStage } from "@sigo/environment/contract";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 
@@ -24,17 +24,20 @@ function retryText({ retries, secondsLeft }: ReconnectSnapshot) {
   return `已重试 ${retries} 次，下次 ${secondsLeft} 秒后`;
 }
 
-/** 横幅：哪个 socket 没响应、重试倒计时、立即重连与换一个 socket。 */
+/** 横幅：哪个 socket 没响应、重试倒计时、最后一帧时间、立即重连与换一个 socket。 */
 export function DesktopCoreLost({
   reconnect,
   retrying,
   hasFrame,
+  lastFrameAt,
   onRetry,
 }: {
   reconnect: ReconnectSnapshot;
   retrying: boolean;
   /** 断开前已有画面：下面调暗的是最后一帧。 */
   hasFrame: boolean;
+  /** 最后一帧留下的时间戳（毫秒），展示给用户判断画面新鲜度。 */
+  lastFrameAt?: number | null | undefined;
   onRetry: () => void;
 }) {
   const query = useLocalCore();
@@ -59,6 +62,7 @@ export function DesktopCoreLost({
         <span className="text-body-sm text-fg-muted">
           {retryText(reconnect)}
           {hasFrame && "。下面是断开前的画面，不能输入。"}
+          {hasFrame && lastFrameAt ? `最后画面留于 ${formatTime(lastFrameAt)}。` : ""}
         </span>
       </span>
       <Button
@@ -103,6 +107,30 @@ const KIND_LABEL: Record<CoreLogEntry["kind"], string> = {
   connected: "已连上",
   unreachable: "连不上",
   selected: "改选 core",
+  reconnecting: "重连中",
+  degraded: "待同步",
+};
+
+const STAGE_LABEL: Record<CoreLogStage, string> = {
+  connect: "建连",
+  handshake: "握手",
+  rpc: "RPC",
+  heartbeat: "心跳",
+  close: "关闭",
+  identity: "身份",
+  select: "改选",
+};
+
+const OUTCOME_LABEL: Record<CoreLogOutcome, string> = {
+  ok: "正常",
+  recovered: "已恢复",
+  failed: "失败",
+  reconnecting: "重连中",
+  stale: "缓存",
+  suspended: "休眠",
+  probing: "复核中",
+  identity_changed: "身份变化",
+  selected: "已改选",
 };
 
 function formatTime(at: number) {
@@ -134,9 +162,24 @@ function CoreLogDialog({
             className="m-0 flex max-h-80 list-none flex-col gap-1.5 overflow-auto p-0 font-mono text-body-sm"
           >
             {entries.map((entry) => (
-              <li key={`${entry.at}:${entry.kind}:${entry.detail}`} className="flex gap-3">
+              <li
+                key={`${entry.at}:${entry.kind}:${entry.stage ?? ""}:${entry.code ?? ""}:${entry.attempt ?? ""}:${entry.detail}`}
+                data-stage={entry.stage}
+                data-code={entry.code}
+                data-outcome={entry.outcome}
+                className="flex flex-wrap gap-x-2.5 gap-y-0.5"
+              >
                 <span className="flex-none text-fg-muted">{formatTime(entry.at)}</span>
                 <span className="flex-none">{KIND_LABEL[entry.kind]}</span>
+                {entry.stage && (
+                  <span className="flex-none text-fg-muted">[{STAGE_LABEL[entry.stage]}]</span>
+                )}
+                {entry.outcome && (
+                  <span className="flex-none text-fg-muted">{OUTCOME_LABEL[entry.outcome]}</span>
+                )}
+                {entry.durationMs !== undefined && (
+                  <span className="flex-none text-fg-muted">{`${entry.durationMs} 毫秒`}</span>
+                )}
                 <span className="min-w-0 break-all text-fg-muted">{entry.detail}</span>
               </li>
             ))}

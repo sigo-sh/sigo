@@ -16,6 +16,7 @@ export type {
 } from "./infrastructure/core-sessions.ts";
 export {
   LocalCoreSessionManager,
+  type CoreIdentityChangedEvent,
   type LocalCoreManagerOptions,
   type ManagedDirectorySnapshot,
 } from "./infrastructure/local-core-manager.ts";
@@ -33,7 +34,7 @@ export {
 } from "./infrastructure/core-source.ts";
 export type { CoreCandidate, CoreReport, CoreSource } from "./contract.ts";
 export { CoreChoice, type CoreChoiceOptions } from "./infrastructure/core-choice.ts";
-export { CoreLog } from "./infrastructure/core-log.ts";
+export { CoreLog, type CoreLogRecordInput } from "./infrastructure/core-log.ts";
 export {
   linkEnvironmentToAccount,
   loginEnvironment,

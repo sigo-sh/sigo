@@ -50,6 +50,10 @@ export interface ViewerConnection {
   /** 终端所在电脑的环境接口。 */
   client: EnvironmentClient;
   signal: AbortSignal;
+  /** 本次观察会话单调递增代次：用于拒绝旧代次迟到的画面帧与控制事件（SIGO-257）。 */
+  sessionGeneration?: number;
+  /** core 失联恢复门控：新代次首帧渲染完成且本次输入权就绪前禁止发送任何输入（SIGO-257）。 */
+  recoveryGate?: boolean;
   control?: TerminalControlEvent;
   receipt?: ControlReceipt;
   visible: boolean;

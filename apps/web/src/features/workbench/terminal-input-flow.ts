@@ -41,6 +41,17 @@ function hasPendingPress(viewer: ViewerConnection, code: string): boolean {
   return previous?.event?.key?.action === "press";
 }
 
+/**
+ * core 失联恢复期间的输入门控（SIGO-257）：
+ * 在新代次首帧渲染完成（`viewer.painted`）且本次输入权就绪前，禁止任何输入越过门控发往 PTY。
+ */
+export function isRecoveryInputBlocked(viewer: ViewerConnection): boolean {
+  if (!viewer.recoveryGate) return false;
+  if (!viewer.painted || !viewer.control) return true;
+  if (viewer.control.owner === "other") return false;
+  return !(viewer.receipt && viewer.host?.confirmed && writable(viewer));
+}
+
 export class InputFlow {
   readonly #ports: InputFlowPorts;
   #retryScene:
@@ -108,11 +119,18 @@ export class InputFlow {
       );
   }
 
+  /** 新代次首帧与本次输入权就绪后解除恢复门控。 */
+  settleRecoveryGate(viewer: ViewerConnection): void {
+    if (viewer.recoveryGate && !isRecoveryInputBlocked(viewer)) {
+      viewer.recoveryGate = false;
+    }
+  }
+
   /**
    * 获得注意：按本端尺寸接管；已持有输入权时重发尺寸，把外部客户端改走的尺寸拿回来。
-   * 后台保留的视图（窗格不可见，ADR-0015）不接管。
+   * 后台保留的视图（窗格不可见，ADR-0015）不接管；自动恢复附着时若另一设备正持有输入权，不抢权（SIGO-257）。
    */
-  claim(viewer: ViewerConnection): void {
+  claim(viewer: ViewerConnection, options?: { autoRecovery?: boolean }): void {
     const { viewport, panel } = this.#ports;
     const element = viewport();
     if (
@@ -125,6 +143,10 @@ export class InputFlow {
       !hasAttention()
     )
       return;
+    if (options?.autoRecovery && viewer.control.owner === "other") {
+      this.settleRecoveryGate(viewer);
+      return;
+    }
     if (writable(viewer)) return this.resize(viewer, element, true);
     // 视口还没排好版（刚进入查看态、窄到放不下几格）：按它接管会把 PTY 改成 2×2，等下一次尺寸变化再接管。
     const { width, height } = viewer.terminal?.cellSize ?? { width: 0, height: 0 };
@@ -188,6 +210,7 @@ export class InputFlow {
       return;
     }
     if (
+      isRecoveryInputBlocked(viewer) ||
       viewer.inputMode?.() === "blocked" ||
       !visible() ||
       !viewer.visible ||
@@ -224,9 +247,14 @@ export class InputFlow {
     if (!repeat) void this.acquire(viewer);
   }
 
-  /** 控制事件：提示谁刚输入过、放开 Host 通道、清掉作废的回执，并按可见序号决定是否接管。 */
-  applyControl(viewer: ViewerConnection, event: TerminalControlEvent): void {
+  /** 控制事件：提示谁刚输入过、放开 Host 通道、清掉作废的回执，并按可见序号决定是否接管；拒绝旧代次消息。 */
+  applyControl(
+    viewer: ViewerConnection,
+    event: TerminalControlEvent,
+    expectedGeneration?: number,
+  ): void {
     const { setError, setNotice, setUndelivered, syncControl } = this.#ports;
+    if (expectedGeneration !== undefined && viewer.sessionGeneration !== expectedGeneration) return;
     if ((event.visibilityRevision ?? 0) < viewer.visibilityRevision) return;
     const previous = viewer.control;
     const hadInput = viewer.inputHeld === true || previous?.owner === "self" || !!viewer.receipt;
@@ -260,6 +288,7 @@ export class InputFlow {
       delete viewer.targetGrid;
     }
     syncControl(viewer);
+    this.settleRecoveryGate(viewer);
     this.#retryVacantControl(viewer);
     if (viewer.visible && (event.visibilityRevision ?? 0) > (previous?.visibilityRevision ?? 0)) {
       // 切回这个标签、服务端确认了新的可见序号：有排队输入就接管送出，没有也算获得注意（ADR-0016）。
@@ -332,6 +361,7 @@ export class InputFlow {
       viewer.receipt = receipt;
       viewer.confirmViewport?.();
       viewer.inputHeld = true;
+      this.settleRecoveryGate(viewer);
       if (viewer.visible && viewer.visibilityRevision === revision) syncControl(viewer);
     } catch (error) {
       if (!current()) return;

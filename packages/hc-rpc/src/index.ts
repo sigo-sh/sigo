@@ -44,14 +44,26 @@ export {
   type JsonRpcIncoming,
 } from "./framing.ts";
 export {
+  computeReconnectDelay,
+  DEFAULT_RECONNECT_BASE_DELAY_MS,
+  DEFAULT_RECONNECT_JITTER_RATIO,
+  DEFAULT_RECONNECT_MAX_DELAY_MS,
+  type ReconnectBackoffOptions,
+} from "./backoff.ts";
+export {
   CoreRpcSession,
   DEFAULT_CONNECT_TIMEOUT_MS,
   DEFAULT_HANDSHAKE_TIMEOUT_MS,
+  DEFAULT_IDLE_HEARTBEAT_MS,
+  DEFAULT_PROBE_TIMEOUT_MS,
   DEFAULT_RPC_TIMEOUT_MS,
   probeCoreAlive,
+  type CoreHeartbeatEvent,
+  type CoreHeartbeatTrigger,
   type CoreRpcCallOptions,
   type CoreRpcSessionOptions,
   type CoreSessionCloseListener,
+  type CoreSessionHeartbeatListener,
   type CoreSessionNotification,
   type CoreSessionNotificationListener,
 } from "./session.ts";

@@ -62,6 +62,10 @@ export interface CoreFaultProxy {
   };
   /** 丢弃下一次指定 RPC 方法的回复（用于写操作回执丢失场景）。 */
   dropNextReply(method: string): Promise<void>;
+  /** 冻结/解冻全部控制通道回复（含 hello 握手），用于模拟无响应冻结故障。 */
+  setFreezeControl(frozen: boolean): void;
+  /** 覆盖 hello 握手回复里的 `core.id`（用于验证重连身份变化检测）。 */
+  overrideCoreId(coreId: string | undefined): void;
   /** 主动关闭当前所有经代理的连接（用于验证断链重连）。 */
   closeAllConnections(): void;
   stats(): CoreFaultProxyStats;
@@ -100,6 +104,8 @@ export async function startCoreFaultProxy(
   const methodCounts: Record<string, number> = {};
   let connections = 0;
   let framedConnections = 0;
+  let freezeControl = false;
+  let overriddenCoreId: string | undefined;
 
   function enqueueRule(method: string, rule: ReplyRule) {
     const list = rules.get(method) ?? [];
@@ -172,6 +178,7 @@ export async function startCoreFaultProxy(
     };
 
     const forwardControlReply = (raw: Buffer, payload: Buffer) => {
+      if (freezeControl) return;
       const msg = parseJsonSafe(payload);
       const id = typeof msg?.["id"] === "number" ? msg["id"] : undefined;
       const method = id !== undefined ? pendingMethods.get(id) : undefined;
@@ -192,6 +199,28 @@ export async function startCoreFaultProxy(
           clientFramed = true;
           upstreamFramed = true;
           framedConnections += 1;
+        }
+        if (
+          overriddenCoreId &&
+          msg &&
+          typeof result === "object" &&
+          result !== null &&
+          "core" in result &&
+          typeof (result as Record<string, unknown>)["core"] === "object" &&
+          (result as Record<string, unknown>)["core"] !== null
+        ) {
+          const rewritten = {
+            ...msg,
+            result: {
+              ...(result as Record<string, unknown>),
+              core: {
+                ...((result as Record<string, unknown>)["core"] as Record<string, unknown>),
+                id: overriddenCoreId,
+              },
+            },
+          };
+          sendToClient(Buffer.from(JSON.stringify(rewritten) + "\n"));
+          return;
         }
         sendToClient(raw);
         return;
@@ -372,6 +401,12 @@ export async function startCoreFaultProxy(
       return new Promise<void>((resolve) => {
         enqueueRule(method, { kind: "drop", notifyDropped: resolve });
       });
+    },
+    setFreezeControl(frozen: boolean) {
+      freezeControl = frozen;
+    },
+    overrideCoreId(coreId: string | undefined) {
+      overriddenCoreId = coreId;
     },
     closeAllConnections() {
       for (const socket of sockets) socket.destroy();

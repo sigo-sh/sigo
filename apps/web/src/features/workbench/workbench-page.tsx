@@ -3,6 +3,7 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useMatch } from "@tanstack/react-router";
 import {
   use,
+  useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
@@ -603,6 +604,22 @@ function ComputerMain({
     environment.isError,
     result?.kind === "directory" ? result.directory : undefined,
   );
+  const lastFrameAtRef = useRef<number | null>(null);
+  const [lostFrameAt, setLostFrameAt] = useState<number | null>(null);
+  const directorySyncedAt =
+    result?.kind === "directory" ? (result.directory.coreStatus?.lastSyncedAt ?? null) : null;
+  useEffect(() => {
+    if (coreLost) {
+      setLostFrameAt(
+        lastFrameAtRef.current ?? directorySyncedAt ?? (environment.dataUpdatedAt || null),
+      );
+    } else {
+      setLostFrameAt(null);
+    }
+  }, [coreLost, directorySyncedAt, environment.dataUpdatedAt]);
+  function reportFrame(at: number) {
+    lastFrameAtRef.current = at;
+  }
   // 桌面看另一台电脑时，失联条写账号「我的电脑」里的名字（与侧栏组头一致），不写那台电脑报的主机名。
   const listed = useDesktopEnvironments(desktopComputer).data?.environments;
   const listedName = listed?.find(({ id }) => id === environmentId)?.name;
@@ -800,6 +817,7 @@ function ComputerMain({
           reconnect={reconnect.snapshot}
           retrying={environment.isFetching}
           hasFrame={Boolean(result)}
+          lastFrameAt={lostFrameAt}
           onRetry={reconnect.retryNow}
         />
       )}
@@ -815,6 +833,7 @@ function ComputerMain({
       value={{
         lost: coreLost || computer.lost,
         recoveries,
+        reportFrame,
         computer:
           computer.lost && result?.kind === "directory"
             ? {

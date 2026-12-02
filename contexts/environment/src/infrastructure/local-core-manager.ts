@@ -1,25 +1,57 @@
 import {
+  computeReconnectDelay,
   CoreIdentityChangedError,
   CoreRpcError,
   CoreRpcSession,
   CoreSessionError,
+  DEFAULT_IDLE_HEARTBEAT_MS,
+  DEFAULT_PROBE_TIMEOUT_MS,
+  DEFAULT_RECONNECT_BASE_DELAY_MS,
+  DEFAULT_RECONNECT_JITTER_RATIO,
+  DEFAULT_RECONNECT_MAX_DELAY_MS,
   DEFAULT_RPC_TIMEOUT_MS,
   isCoreRpcTimeout,
-  probeCoreAlive,
   readSessionDirectory,
+  type CoreHeartbeatEvent,
   type CoreSessionErrorStage,
 } from "@sigo/hc-rpc";
 
-import type { DirectoryFreshness, LocalCoreConnectionState, LocalCoreStatus } from "../contract.ts";
+import type {
+  CorePowerEventKind,
+  DirectoryFreshness,
+  LocalCoreConnectionState,
+  LocalCoreStatus,
+} from "../contract.ts";
+import type { CoreLogRecordInput } from "./core-log.ts";
 
-/** 单次目录 RPC 超时后，用于确认 core 进程未挂死的独立主动探测时限。 */
-const DEFAULT_LIVENESS_PROBE_TIMEOUT_MS = 2_000;
+export interface CoreIdentityChangedEvent {
+  readonly path: string;
+  readonly expectedCoreId: string;
+  readonly actualCoreId: string | undefined;
+  readonly generation: number;
+}
 
 export interface LocalCoreManagerOptions {
   /** 目录读取（`terminal.list`）的单次 RPC 超时，默认沿用 3000ms。 */
   directoryTimeoutMs?: number;
-  /** 单次目录超时后的独立探活时限，默认 2000ms。 */
+  /** 持续无活动触发独立主动探测的周期（毫秒），默认 15000ms。 */
+  idleHeartbeatMs?: number;
+  /** 独立主动探测超时（毫秒），默认 2000ms。 */
   probeTimeoutMs?: number;
+  /** 重连指数退避基础时长（毫秒），默认 1000ms。 */
+  reconnectBaseDelayMs?: number;
+  /** 重连指数退避上限（毫秒），默认 30000ms。 */
+  reconnectMaxDelayMs?: number;
+  /** 重连退避抖动比例（0 ~ 1），默认 0.25。 */
+  reconnectJitterRatio?: number;
+  /** 可注入随机源（单测用）。 */
+  random?: () => number;
+  /** 可注入时钟（单测用）。 */
+  now?: () => number;
+  /** 结构化连接诊断回调（Companion 接到 `CoreLog.record`）。 */
+  onDiagnostic?: (event: CoreLogRecordInput) => void;
+  /** 重连或探测发现 `core.id` 永久身份变化时的通知回调。 */
+  onIdentityChanged?: (event: CoreIdentityChangedEvent) => void;
 }
 
 export interface ManagedDirectorySnapshot {
@@ -42,46 +74,97 @@ interface ManagedCoreEntry {
   readonly path: string;
   session: CoreRpcSession | undefined;
   connecting: Promise<CoreRpcSession> | undefined;
+  reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   generation: number;
+  expectedCoreId: string | undefined;
+  identityLocked: boolean;
+  hadConnected: boolean;
   state: LocalCoreConnectionState;
   freshness: DirectoryFreshness;
+  attempt: number;
+  nextRetryAt: number | null;
+  lastRecoveredAt: number | null;
   lastDirectoryAll: CachedDirectory | undefined;
   lastDirectoryLive: CachedDirectory | undefined;
   lastErrorStage: CoreSessionErrorStage | null;
   lastErrorCode: string | null;
 }
 
-function toStatus(entry: ManagedCoreEntry): LocalCoreStatus {
-  const latestSyncedAt = Math.max(
-    entry.lastDirectoryAll?.syncedAt ?? -1,
-    entry.lastDirectoryLive?.syncedAt ?? -1,
-  );
-  return {
-    state: entry.state,
-    generation: entry.generation,
-    freshness: entry.freshness,
-    lastSyncedAt: latestSyncedAt >= 0 ? latestSyncedAt : null,
-    lastErrorStage: entry.lastErrorStage,
-    lastErrorCode: entry.lastErrorCode,
-  };
+function readEnvPositiveInt(name: string): number | undefined {
+  const raw = process.env[name];
+  if (!raw) return undefined;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+  return Math.floor(parsed);
 }
 
 /**
- * 本机 core 的长期控制会话管理器（SIGO-256 骨架，供 Stage 2~6 扩展）。
- * 每个本机 core socket 维持一条长期 framed `CoreRpcSession`：
- * - 单次 `terminal.list` 超时或暂时失败时，只要共享会话仍存活且核心经活动/主动探活确认未挂死，
- *   就保留上次目录快照并将目录新鲜度标为 `stale`，不把整台本机 core 判成失联。
- * - socket 关闭或主动探活也失败时，才结束会话并标记 `unreachable`。
+ * 本机 core 的长期控制会话与自动恢复状态机（SIGO-256 / SIGO-257）：
+ * - 每个本机 core socket 维持一条长期 framed `CoreRpcSession`。
+ * - 统一心跳与主动探测状态机（已收敛 SIGO-256 的一次性 `probeCoreAlive` 过渡物）：
+ *   单次业务 RPC 超时保留缓存目录并标 `stale`；持续无活动先做独立主动探测，探测失败才确认失联。
+ * - 连接关闭立即进入带上限、带随机抖动的指数退避重连，记录 `attempt` 与 `nextRetryAt`。
+ * - 系统睡眠期间暂停心跳与退避计时、不计入连续失败；唤醒后立即主动复核并无惩罚恢复。
+ * - 重连严格核对 `core.id` 永久身份并推进代次（`generation`），拒绝旧代次的回复与事件。
  */
 export class LocalCoreSessionManager {
   readonly #entries = new Map<string, ManagedCoreEntry>();
   readonly #directoryTimeoutMs: number;
+  readonly #idleHeartbeatMs: number;
   readonly #probeTimeoutMs: number;
+  readonly #reconnectBaseDelayMs: number;
+  readonly #reconnectMaxDelayMs: number;
+  readonly #reconnectJitterRatio: number;
+  readonly #random: (() => number) | undefined;
+  readonly #now: () => number;
+  readonly #onDiagnostic: ((event: CoreLogRecordInput) => void) | undefined;
+  readonly #onIdentityChanged: ((event: CoreIdentityChangedEvent) => void) | undefined;
+
+  #suspended = false;
   #closed = false;
 
   constructor(options: LocalCoreManagerOptions = {}) {
     this.#directoryTimeoutMs = options.directoryTimeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
-    this.#probeTimeoutMs = options.probeTimeoutMs ?? DEFAULT_LIVENESS_PROBE_TIMEOUT_MS;
+    this.#idleHeartbeatMs =
+      options.idleHeartbeatMs ??
+      readEnvPositiveInt("SIGO_CORE_IDLE_HEARTBEAT_MS") ??
+      DEFAULT_IDLE_HEARTBEAT_MS;
+    this.#probeTimeoutMs =
+      options.probeTimeoutMs ??
+      readEnvPositiveInt("SIGO_CORE_PROBE_TIMEOUT_MS") ??
+      DEFAULT_PROBE_TIMEOUT_MS;
+    this.#reconnectBaseDelayMs =
+      options.reconnectBaseDelayMs ??
+      readEnvPositiveInt("SIGO_CORE_RECONNECT_BASE_MS") ??
+      DEFAULT_RECONNECT_BASE_DELAY_MS;
+    this.#reconnectMaxDelayMs =
+      options.reconnectMaxDelayMs ??
+      readEnvPositiveInt("SIGO_CORE_RECONNECT_MAX_MS") ??
+      DEFAULT_RECONNECT_MAX_DELAY_MS;
+    this.#reconnectJitterRatio = options.reconnectJitterRatio ?? DEFAULT_RECONNECT_JITTER_RATIO;
+    this.#random = options.random;
+    this.#now = options.now ?? Date.now;
+    this.#onDiagnostic = options.onDiagnostic;
+    this.#onIdentityChanged = options.onIdentityChanged;
+  }
+
+  get suspended(): boolean {
+    return this.#suspended;
+  }
+
+  /** 读取某个 socket 当前的受管会话状态摘要。 */
+  status(path: string): LocalCoreStatus | undefined {
+    const entry = this.#entries.get(path);
+    return entry ? this.#toStatus(entry) : undefined;
+  }
+
+  /** 列出全部受管 socket 的状态摘要。 */
+  statuses(): ReadonlyMap<string, LocalCoreStatus> {
+    const result = new Map<string, LocalCoreStatus>();
+    for (const [path, entry] of this.#entries) {
+      result.set(path, this.#toStatus(entry));
+    }
+    return result;
   }
 
   /** 移除不再属于当前来源列表的旧 socket 会话。 */
@@ -89,9 +172,74 @@ export class LocalCoreSessionManager {
     const keep = new Set(activePaths);
     for (const [path, entry] of this.#entries) {
       if (keep.has(path)) continue;
-      entry.session?.close("Core socket removed from active sources.");
+      this.#clearReconnectTimer(entry);
+      const session = entry.session;
+      entry.session = undefined;
       this.#entries.delete(path);
+      session?.close("Core socket removed from active sources.");
     }
+  }
+
+  /**
+   * 接收桌面主进程上报的系统睡眠/唤醒事件：
+   * - `suspend`：暂停所有心跳与退避计时器，不计入连续失败。
+   * - `resume`：清除睡眠退避惩罚，立即主动复核全部受管本机 core 会话。
+   */
+  async notifyPower(
+    event: CorePowerEventKind,
+    _at: number = this.#now(),
+  ): Promise<"suspended" | "probing" | "idle"> {
+    if (this.#closed) return "idle";
+    const activeSockets = [...this.#entries.keys()];
+    if (event === "suspend") {
+      this.#suspended = true;
+      for (const entry of this.#entries.values()) {
+        this.#clearReconnectTimer(entry);
+        entry.nextRetryAt = null;
+        entry.session?.pauseHeartbeat();
+      }
+      if (activeSockets.length > 0) {
+        this.#emitDiagnostic({
+          kind: "degraded",
+          scope: "local_core",
+          stage: "heartbeat",
+          code: "power_suspend",
+          outcome: "suspended",
+          sockets: activeSockets,
+        });
+      }
+      return "suspended";
+    }
+
+    this.#suspended = false;
+    if (activeSockets.length === 0) return "idle";
+
+    this.#emitDiagnostic({
+      kind: "degraded",
+      scope: "local_core",
+      stage: "heartbeat",
+      code: "power_resume",
+      outcome: "probing",
+      sockets: activeSockets,
+    });
+
+    await Promise.allSettled(
+      [...this.#entries.values()].map(async (entry) => {
+        if (entry.identityLocked) return;
+        const session = entry.session;
+        if (session && session.state === "open") {
+          const alive = await session.resumeHeartbeat({ probe: true });
+          if (alive || entry.identityLocked || this.#suspended || this.#closed) return;
+        }
+        // 唤醒时会话已断或探测失败：清零睡眠前的失败惩罚并立即复核重连。
+        this.#clearReconnectTimer(entry);
+        entry.attempt = 0;
+        entry.nextRetryAt = null;
+        await this.#attemptReconnect(entry, false);
+      }),
+    );
+
+    return "probing";
   }
 
   /** 获取某个 socket 上已建立且仍存活的长期会话与最新缓存快照（不额外发起 `terminal.list`）。 */
@@ -112,7 +260,7 @@ export class LocalCoreSessionManager {
         coreId: session.coreId,
         coreName: session.coreName,
         directory: cached.directory,
-        status: toStatus(entry),
+        status: this.#toStatus(entry),
       };
     }
     return undefined;
@@ -134,7 +282,7 @@ export class LocalCoreSessionManager {
         coreId: session.coreId,
         coreName: session.coreName,
         directory: cached.directory,
-        status: toStatus(entry),
+        status: this.#toStatus(entry),
       });
     }
     return snapshots;
@@ -142,7 +290,7 @@ export class LocalCoreSessionManager {
 
   /**
    * 经长期会话读取单个本机 core 的目录。
-   * 单次 `terminal.list` 超时/业务暂败但核心仍活时，返回缓存快照与 `freshness: "stale"`。
+   * 单次 `terminal.list` 超时/业务暂败但核心经统一心跳/主动探测确认仍活时，返回缓存快照与 `freshness: "stale"`。
    */
   async readDirectory(
     path: string,
@@ -150,7 +298,8 @@ export class LocalCoreSessionManager {
   ): Promise<ManagedDirectorySnapshot> {
     const entry = this.#ensureEntry(path);
     const session = await this.#ensureSession(entry, options.signal);
-    const callStartedAt = Date.now();
+    const sessionGeneration = session.generation;
+    const callStartedAt = this.#now();
     const finished = options.finished ?? false;
     try {
       const directory = await readSessionDirectory(session, {
@@ -158,7 +307,14 @@ export class LocalCoreSessionManager {
         timeoutMs: this.#directoryTimeoutMs,
         ...(options.signal && { signal: options.signal }),
       });
-      const syncedAt = Date.now();
+      // 拒绝旧代次回复：若调用期间会话已被新代次替换，不得覆盖新状态。
+      if (entry.session !== session || entry.generation !== sessionGeneration) {
+        throw new CoreSessionError("stream", "closed", {
+          method: "terminal.list",
+          message: "Stale directory reply from superseded core session generation.",
+        });
+      }
+      const syncedAt = this.#now();
       const snapshot: CachedDirectory = {
         coreId: session.coreId,
         coreName: session.coreName,
@@ -177,70 +333,97 @@ export class LocalCoreSessionManager {
         coreId: session.coreId,
         coreName: session.coreName,
         directory,
-        status: toStatus(entry),
+        status: this.#toStatus(entry),
       };
     } catch (error) {
-      // 调用方主动取消（如 HTTP 断开或 Companion 停止）直接抛出，不影响会话状态。
       if (options.signal?.aborted) throw error;
+      if (entry.session !== session && entry.generation !== sessionGeneration) {
+        throw error;
+      }
 
       const cached = this.#cachedFor(entry, session.coreId, finished);
       const transientRpcFailure = isCoreRpcTimeout(error) || error instanceof CoreRpcError;
 
       if (transientRpcFailure && session.state === "open" && cached) {
-        const alive = await this.#confirmCoreAlive(entry, session, callStartedAt, options.signal);
-        if (alive && session.state === "open") {
+        const durationMs =
+          error instanceof CoreSessionError && error.durationMs !== undefined
+            ? error.durationMs
+            : this.#now() - callStartedAt;
+        const code =
+          error instanceof CoreSessionError
+            ? error.code
+            : typeof error.kind === "string"
+              ? error.kind
+              : "rpc_error";
+        this.#emitDiagnostic({
+          kind: "degraded",
+          scope: "local_core",
+          stage: "rpc",
+          code,
+          outcome: "stale",
+          sockets: [path],
+          durationMs,
+          generation: sessionGeneration,
+        });
+
+        const alive = await this.#verifySessionAlive(session, callStartedAt, options.signal);
+        if (alive && entry.session === session && session.state === "open") {
           entry.state = "connected";
           entry.freshness = "stale";
           entry.lastErrorStage = error instanceof CoreSessionError ? error.stage : "rpc";
-          entry.lastErrorCode =
-            error instanceof CoreSessionError
-              ? error.code
-              : typeof error.kind === "string"
-                ? error.kind
-                : "rpc_error";
+          entry.lastErrorCode = code;
           return {
             path,
             session,
             coreId: session.coreId,
             coreName: session.coreName,
             directory: cached.directory,
-            status: toStatus(entry),
+            status: this.#toStatus(entry),
           };
         }
       }
 
-      // 连接已断或主动探活失败：标记为失联并回收坏会话。
+      // 非单次 RPC 暂败或统一主动探测已确认失联：回收坏会话并按状态机进入重连。
       if (session.state === "open" && !transientRpcFailure) {
         session.close("Directory read failed on core session.");
       }
       if (entry.session === session && session.state === "closed") {
         entry.session = undefined;
       }
-      if (session.state === "closed") {
-        entry.state = "unreachable";
+      if (session.state === "closed" && !entry.identityLocked) {
         if (error instanceof CoreSessionError) {
           entry.lastErrorStage = error.stage;
           entry.lastErrorCode = error.code;
+        }
+        if (entry.hadConnected && !this.#closed) {
+          this.#scheduleReconnect(entry);
+        } else {
+          entry.state = "unreachable";
         }
       }
       throw error;
     }
   }
 
-  /** 主动关闭所有受管会话（Companion 停止或用户切换 core 时调用）。 */
+  /** 主动关闭所有受管会话（Companion 停止时调用）。 */
   close(): void {
     this.#closed = true;
     this.reset();
   }
 
-  /** 清空现有会话并允许后续按新来源重新建连（切换 core 选择时调用）。 */
+  /** 清空现有会话与身份锁定，允许后续按新来源重新建连（切换 core 选择时调用）。 */
   reset(): void {
+    const closing: CoreRpcSession[] = [];
     for (const entry of this.#entries.values()) {
-      entry.session?.close("Core sessions reset.");
+      this.#clearReconnectTimer(entry);
+      if (entry.session) closing.push(entry.session);
       entry.session = undefined;
       entry.connecting = undefined;
     }
     this.#entries.clear();
+    for (const session of closing) {
+      session.close("Core sessions reset.");
+    }
   }
 
   #ensureEntry(path: string): ManagedCoreEntry {
@@ -250,9 +433,16 @@ export class LocalCoreSessionManager {
         path,
         session: undefined,
         connecting: undefined,
+        reconnectTimer: undefined,
         generation: 0,
+        expectedCoreId: undefined,
+        identityLocked: false,
+        hadConnected: false,
         state: "connecting",
         freshness: "syncing",
+        attempt: 0,
+        nextRetryAt: null,
+        lastRecoveredAt: null,
         lastDirectoryAll: undefined,
         lastDirectoryLive: undefined,
         lastErrorStage: null,
@@ -269,46 +459,103 @@ export class LocalCoreSessionManager {
         message: "Local core session manager is closed.",
       });
     }
+    if (entry.identityLocked) {
+      throw new CoreIdentityChangedError({
+        ...(entry.expectedCoreId && { expectedCoreId: entry.expectedCoreId }),
+      });
+    }
     if (entry.session && entry.session.state === "open") {
       return entry.session;
     }
     if (!entry.connecting) {
-      entry.state = entry.generation > 0 ? "reconnecting" : "connecting";
+      this.#clearReconnectTimer(entry);
+      entry.nextRetryAt = null;
+      const wasLost = entry.hadConnected;
+      const attempt = entry.attempt;
+      const nextGeneration = entry.generation + 1;
+      const startedAt = this.#now();
+      entry.state = wasLost ? "reconnecting" : "connecting";
+
       const connecting = CoreRpcSession.connect(entry.path, {
         ...(signal && { signal }),
+        ...(entry.expectedCoreId && { expectedCoreId: entry.expectedCoreId }),
+        generation: nextGeneration,
+        idleHeartbeatMs: this.#idleHeartbeatMs,
+        probeTimeoutMs: this.#probeTimeoutMs,
+        onHeartbeat: (event) => this.#handleHeartbeat(entry, event),
       })
         .then((session) => {
           if (this.#closed || this.#entries.get(entry.path) !== entry) {
             session.close("Manager closed or replaced during connect.");
             throw new CoreSessionError("stream", "closed");
           }
-          // core 重启更换身份时丢弃旧核心的缓存目录，避免新旧核心混用。
-          if (entry.lastDirectoryAll && entry.lastDirectoryAll.coreId !== session.coreId) {
-            entry.lastDirectoryAll = undefined;
-          }
-          if (entry.lastDirectoryLive && entry.lastDirectoryLive.coreId !== session.coreId) {
-            entry.lastDirectoryLive = undefined;
-          }
+          const durationMs = this.#now() - startedAt;
+          entry.expectedCoreId = session.coreId;
+          entry.identityLocked = false;
           entry.session = session;
-          entry.generation += 1;
+          entry.generation = nextGeneration;
+          entry.hadConnected = true;
           entry.state = "connected";
+          entry.attempt = 0;
+          entry.nextRetryAt = null;
           entry.lastErrorStage = null;
           entry.lastErrorCode = null;
+          if (wasLost) {
+            entry.lastRecoveredAt = this.#now();
+          }
+          if (this.#suspended) {
+            session.pauseHeartbeat();
+          }
+          this.#emitDiagnostic({
+            kind: "connected",
+            scope: "local_core",
+            stage: wasLost ? "connect" : "handshake",
+            code: "ok",
+            outcome: wasLost ? "recovered" : "ok",
+            sockets: [entry.path],
+            durationMs,
+            ...(wasLost && attempt > 0 && { attempt }),
+            generation: nextGeneration,
+          });
           session.addCloseListener((closeError) => {
-            if (entry.session !== session) return;
-            entry.session = undefined;
-            entry.state = "unreachable";
-            entry.lastErrorStage = closeError.stage;
-            entry.lastErrorCode = closeError.code;
+            this.#handleSessionClose(entry, session, closeError);
           });
           return session;
         })
         .catch((error: unknown) => {
+          const durationMs = this.#now() - startedAt;
+          if (this.#closed || this.#entries.get(entry.path) !== entry) {
+            throw error;
+          }
+          if (error instanceof CoreIdentityChangedError) {
+            this.#handleIdentityChanged(entry, error);
+            throw error;
+          }
           if (entry.session === undefined) {
-            entry.state = "unreachable";
-            if (error instanceof CoreSessionError) {
-              entry.lastErrorStage = error.stage;
-              entry.lastErrorCode = error.code;
+            const stage = error instanceof CoreSessionError ? error.stage : ("connect" as const);
+            const code = error instanceof CoreSessionError ? error.code : "connect_failed";
+            entry.lastErrorStage = stage;
+            entry.lastErrorCode = code;
+            if (!this.#suspended) {
+              this.#emitDiagnostic({
+                kind: "unreachable",
+                scope: "local_core",
+                stage: stage === "stream" ? "close" : stage,
+                code,
+                outcome: "failed",
+                sockets: [entry.path],
+                durationMs:
+                  error instanceof CoreSessionError && error.durationMs !== undefined
+                    ? error.durationMs
+                    : durationMs,
+                ...(attempt > 0 && { attempt }),
+                generation: entry.generation,
+              });
+              if (entry.hadConnected) {
+                this.#scheduleReconnect(entry);
+              } else {
+                entry.state = "unreachable";
+              }
             }
           }
           throw error;
@@ -321,43 +568,208 @@ export class LocalCoreSessionManager {
     return entry.connecting;
   }
 
-  async #confirmCoreAlive(
-    entry: ManagedCoreEntry,
+  async #verifySessionAlive(
     session: CoreRpcSession,
     sinceAt: number,
     signal?: AbortSignal,
   ): Promise<boolean> {
-    // 若在本次慢请求期间，同一长期会话上已有其他回复或事件到达，已足以证明 core 进程存活。
+    // 慢 RPC 期间同一会话已有其他回复或通知，证明 core 进程仍存活。
     if (session.lastActivityAt > sinceAt && session.state === "open") {
       return true;
     }
     try {
-      await probeCoreAlive(entry.path, {
-        expectedCoreId: session.coreId,
-        timeoutMs: this.#probeTimeoutMs,
-        ...(signal && { signal }),
-      });
+      await session.probeNow("manual", signal);
       return session.state === "open";
-    } catch (probeError) {
-      if (signal?.aborted) throw probeError;
-      // 独立探活失败（核心冻住/重启换身份/退出）：销毁失活会话，让上层按失联处理。
-      session.close("Core failed active liveness probe after RPC timeout.");
-      if (entry.session === session) entry.session = undefined;
-      entry.state = "unreachable";
-      if (probeError instanceof CoreIdentityChangedError) {
-        entry.lastErrorStage = "identity";
-        entry.lastErrorCode = "identity_changed";
-        entry.lastDirectoryAll = undefined;
-        entry.lastDirectoryLive = undefined;
-      } else if (probeError instanceof CoreSessionError) {
-        entry.lastErrorStage = probeError.stage;
-        entry.lastErrorCode = probeError.code;
-      } else {
-        entry.lastErrorStage = "heartbeat";
-        entry.lastErrorCode = "timeout";
-      }
+    } catch (error) {
+      if (signal?.aborted) throw error;
       return false;
     }
+  }
+
+  #handleHeartbeat(entry: ManagedCoreEntry, event: CoreHeartbeatEvent): void {
+    if (this.#closed || this.#entries.get(entry.path) !== entry) return;
+    // 拒绝旧代次心跳事件。
+    if (event.generation !== entry.generation) return;
+
+    if (event.outcome === "ok") {
+      if (event.trigger === "wake") {
+        this.#emitDiagnostic({
+          kind: "connected",
+          scope: "local_core",
+          stage: "heartbeat",
+          code: "ok",
+          outcome: "ok",
+          sockets: [entry.path],
+          durationMs: event.durationMs,
+          generation: event.generation,
+        });
+      }
+      return;
+    }
+
+    if (event.outcome === "identity_changed") {
+      this.#handleIdentityChanged(
+        entry,
+        new CoreIdentityChangedError({
+          ...(entry.expectedCoreId && { expectedCoreId: entry.expectedCoreId }),
+        }),
+      );
+      return;
+    }
+
+    if (!this.#suspended) {
+      this.#emitDiagnostic({
+        kind: "unreachable",
+        scope: "local_core",
+        stage: "heartbeat",
+        code: event.code ?? "timeout",
+        outcome: "failed",
+        sockets: [entry.path],
+        durationMs: event.durationMs,
+        generation: event.generation,
+      });
+    }
+  }
+
+  #handleSessionClose(
+    entry: ManagedCoreEntry,
+    session: CoreRpcSession,
+    closeError: CoreSessionError,
+  ): void {
+    // 拒绝旧代次会话的关闭回调。
+    if (entry.session !== session) return;
+    entry.session = undefined;
+    if (this.#closed || this.#entries.get(entry.path) !== entry) return;
+
+    if (closeError.stage === "identity" && closeError.code === "identity_changed") {
+      const cause = closeError.cause;
+      this.#handleIdentityChanged(
+        entry,
+        cause instanceof CoreIdentityChangedError
+          ? cause
+          : new CoreIdentityChangedError({
+              ...(entry.expectedCoreId && { expectedCoreId: entry.expectedCoreId }),
+            }),
+      );
+      return;
+    }
+
+    entry.lastErrorStage = closeError.stage;
+    entry.lastErrorCode = closeError.code;
+
+    if (closeError.stage === "stream") {
+      this.#emitDiagnostic({
+        kind: "unreachable",
+        scope: "local_core",
+        stage: "close",
+        code: closeError.code,
+        outcome: this.#suspended ? "suspended" : "reconnecting",
+        sockets: [entry.path],
+        generation: session.generation,
+      });
+    }
+
+    if (this.#suspended) {
+      // 睡眠期间连接断开不计入连续失败、不排退避，等系统唤醒时立即复核。
+      entry.state = "reconnecting";
+      entry.nextRetryAt = null;
+      return;
+    }
+
+    this.#scheduleReconnect(entry);
+  }
+
+  #handleIdentityChanged(entry: ManagedCoreEntry, error: CoreIdentityChangedError): void {
+    const alreadyLocked = entry.identityLocked;
+    this.#clearReconnectTimer(entry);
+    entry.identityLocked = true;
+    entry.session = undefined;
+    entry.state = "unreachable";
+    entry.nextRetryAt = null;
+    entry.lastErrorStage = "identity";
+    entry.lastErrorCode = "identity_changed";
+    entry.lastDirectoryAll = undefined;
+    entry.lastDirectoryLive = undefined;
+    if (alreadyLocked) return;
+
+    this.#emitDiagnostic({
+      kind: "unreachable",
+      scope: "local_core",
+      stage: "identity",
+      code: "identity_changed",
+      outcome: "identity_changed",
+      sockets: [entry.path],
+      generation: entry.generation,
+    });
+    if (entry.expectedCoreId) {
+      this.#onIdentityChanged?.({
+        path: entry.path,
+        expectedCoreId: error.expectedCoreId ?? entry.expectedCoreId,
+        actualCoreId: error.actualCoreId,
+        generation: entry.generation,
+      });
+    }
+  }
+
+  #scheduleReconnect(entry: ManagedCoreEntry): void {
+    if (this.#closed || this.#suspended || entry.identityLocked || entry.session) return;
+    entry.state = "reconnecting";
+    if (entry.reconnectTimer || entry.connecting) return;
+
+    const delay = computeReconnectDelay(entry.attempt, {
+      baseDelayMs: this.#reconnectBaseDelayMs,
+      maxDelayMs: this.#reconnectMaxDelayMs,
+      jitterRatio: this.#reconnectJitterRatio,
+      ...(this.#random && { random: this.#random }),
+    });
+    entry.nextRetryAt = this.#now() + delay;
+    entry.reconnectTimer = setTimeout(() => {
+      entry.reconnectTimer = undefined;
+      if (this.#closed || this.#suspended || entry.identityLocked || entry.session) return;
+      void this.#attemptReconnect(entry, true);
+    }, delay);
+  }
+
+  async #attemptReconnect(entry: ManagedCoreEntry, countAttempt: boolean): Promise<void> {
+    if (this.#closed || this.#suspended || entry.identityLocked || entry.session) return;
+    if (countAttempt) {
+      entry.attempt += 1;
+    }
+    try {
+      await this.#ensureSession(entry);
+    } catch {
+      // 失败状态、诊断日志与下一次退避已在 #ensureSession 中统一处理。
+    }
+  }
+
+  #clearReconnectTimer(entry: ManagedCoreEntry): void {
+    if (entry.reconnectTimer) {
+      clearTimeout(entry.reconnectTimer);
+      entry.reconnectTimer = undefined;
+    }
+  }
+
+  #toStatus(entry: ManagedCoreEntry): LocalCoreStatus {
+    const latestSyncedAt = Math.max(
+      entry.lastDirectoryAll?.syncedAt ?? -1,
+      entry.lastDirectoryLive?.syncedAt ?? -1,
+    );
+    return {
+      state: entry.state,
+      generation: entry.generation,
+      freshness: entry.freshness,
+      lastSyncedAt: latestSyncedAt >= 0 ? latestSyncedAt : null,
+      lastErrorStage: entry.lastErrorStage,
+      lastErrorCode: entry.lastErrorCode,
+      attempt: entry.attempt,
+      nextRetryAt: entry.nextRetryAt,
+      suspended: this.#suspended,
+      lastRecoveredAt: entry.lastRecoveredAt,
+    };
+  }
+
+  #emitDiagnostic(event: CoreLogRecordInput): void {
+    this.#onDiagnostic?.(event);
   }
 
   #cachedFor(

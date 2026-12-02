@@ -56,6 +56,8 @@ export interface HostLinkPorts {
   readonly setError: Dispatch<SetStateAction<string>>;
   /** 首帧出来了（会话据此进入查看态、恢复滚动位置并按本端尺寸接管）。 */
   readonly painted: () => void;
+  /** 每帧渲染完成后上报时间戳，供 core 失联横幅展示最后一帧时间。 */
+  readonly onFrame?: ((at: number) => void) | undefined;
   /** 流在窗格隐藏时结束：交给会话决定丢掉视图还是标记重连。 */
   readonly expireHidden: () => void;
 }
@@ -73,6 +75,10 @@ export function observeHostLink(
   ports: HostLinkPorts,
 ): () => void {
   const { viewer, signal, flow, history } = ports;
+  const linkGeneration = viewer.sessionGeneration;
+  const isCurrentGeneration = () =>
+    !signal.aborted &&
+    (linkGeneration === undefined || viewer.sessionGeneration === linkGeneration);
   viewer.sceneUnsent = () => ports.setError("输入没有发出。");
   let attachedViewport: ReturnType<AttachTerminalViewport>;
   let restoredReceipt: string | undefined;
@@ -159,8 +165,9 @@ export function observeHostLink(
       },
       searchReady: () => viewer.terminal?.updateSearchAvailability(),
       control(state) {
-        if (signal.aborted) return;
+        if (!isCurrentGeneration()) return;
         viewer.host?.onHostControl(state);
+        flow.settleRecoveryGate(viewer);
         confirmViewport();
         if (state === "unavailable") ports.setError("没能取得输入权，请重试。");
       },
@@ -216,7 +223,7 @@ export function observeHostLink(
         if (scenePane) scenePane.live = false;
       },
       frame(frame, _bytes, buffer, searchChanged, prepared) {
-        if (signal.aborted) return;
+        if (!isCurrentGeneration()) return;
         // 同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
         if (!prepared) renderer.pushFrame(buffer);
         if (frame.kind === "snapshot") ports.images?.snapshot();
@@ -257,10 +264,11 @@ export function observeHostLink(
         }
         if (echoed.length) requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
         confirmViewport();
+        ports.onFrame?.(Date.now());
         ports.painted();
       },
       end(reason) {
-        if (signal.aborted) return;
+        if (!isCurrentGeneration()) return;
         if (viewer.client.target.via === "relay") viewer.host?.onDisconnect();
         viewer.host?.settleUnconfirmedPastes();
         if (!viewer.visible) ports.expireHidden();

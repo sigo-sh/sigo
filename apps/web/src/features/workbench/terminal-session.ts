@@ -54,6 +54,8 @@ export interface TerminalSessionPorts {
   connection: { current: ViewerConnection | null };
   visible(): boolean;
   preparing(): boolean;
+  coreLost(): boolean;
+  recovery: boolean;
   retainCanvas(): boolean;
   fontSize(): number;
   fontFamily(): string;
@@ -64,28 +66,36 @@ export interface TerminalSessionPorts {
   setUndelivered: Dispatch<SetStateAction<string | undefined>>;
   setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
   reportViewers(viewers: readonly ControlHolder[]): void;
+  onFrame?: ((at: number) => void) | undefined;
   onConnectionEnd(): void;
   discardHidden?: (() => void) | undefined;
 }
 
-/** 活着的连接：可见性与字体变更由窗格驱动，卸载时 dispose。 */
+/** 活着的连接：可见性、core 失联状态与字体变更由窗格驱动，卸载时 dispose。 */
 export interface TerminalSession {
   applyVisibility(): void;
+  applyCoreLost(): void;
   applyFont(): void;
   dispose(): void;
 }
 
+let nextSessionGeneration = 0;
+
 export function startTerminalSession(ports: TerminalSessionPorts): TerminalSession {
   const hostElement = ports.host();
   const inputViewport = ports.viewport();
-  if (!hostElement || !inputViewport) return { applyVisibility() {}, applyFont() {}, dispose() {} };
+  if (!hostElement || !inputViewport)
+    return { applyVisibility() {}, applyCoreLost() {}, applyFont() {}, dispose() {} };
   const { client, reference, viewportKey, historyKey, connection } = ports;
   const { environmentId, coreId, address } = reference;
   const controller = new AbortController();
   const { signal } = controller;
+  const sessionGeneration = ++nextSessionGeneration;
   const viewer: ViewerConnection = {
     client,
     signal,
+    sessionGeneration,
+    ...(ports.recovery && { recoveryGate: true }),
     visible: ports.visible(),
     preparing: ports.preparing(),
     visibilityRevision: 0,
@@ -100,7 +110,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   const tabId = panel?.dataset.sceneTab;
   const windowScene = ports.windowScene;
   const windowBlocked = () => windowScene?.blocksInput();
-  const paused = () => paneInputPaused(inputViewport);
+  const paused = () => paneInputPaused(inputViewport) || ports.coreLost();
   let sizingRequest: AbortSignal | undefined;
   const mode = () =>
     paused() || windowBlocked()
@@ -274,12 +284,13 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     if (viewer.visible && historyKey) saveViewportPreference(historyKey, offset);
   }
 
-  /** 画面出来了：首帧时进入查看态、恢复滚动位置并按本端尺寸接管。 */
+  /** 画面出来了：首帧时进入查看态、恢复滚动位置并按本端尺寸接管（自动恢复不抢占其他设备输入权）。 */
   function painted() {
     if (viewer.painted) return;
     viewer.painted = true;
     ports.setStatus("viewing");
-    flow.claim(viewer);
+    flow.settleRecoveryGate(viewer);
+    flow.claim(viewer, { autoRecovery: ports.recovery });
   }
 
   async function mountScreen(element: HTMLDivElement) {
@@ -360,6 +371,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         setStatus: (status) => ports.setStatus(status),
         setError: (update) => ports.setError(update),
         painted,
+        ...(ports.onFrame && { onFrame: ports.onFrame }),
         expireHidden,
       },
     );
@@ -374,15 +386,15 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       Boolean(viewportKey) || !viewer.requestedVisibility,
       { output: false },
     )) {
-      if (signal.aborted) break;
+      if (signal.aborted || viewer.sessionGeneration !== sessionGeneration) break;
       if (event.kind === "control") {
         const first = !viewer.control;
         syncVisibility(event.streamId);
-        flow.applyControl(viewer, event);
+        flow.applyControl(viewer, event, sessionGeneration);
         resizeToViewport();
         // 窗格刚挂上（打开、切到这个标签）就是获得注意；之后的控制事件（别处接手）不抢回。
-        // 画面还没出来时等第一帧再接管（要按字宽算行列）。
-        if (first) flow.claim(viewer);
+        // 画面还没出来时等第一帧再接管（要按字宽算行列）；自动恢复时不抢走其他设备持有的输入权。
+        if (first) flow.claim(viewer, { autoRecovery: ports.recovery });
       } else if (event.kind === "data") {
         // 尺寸以 Host 的尺寸帧为准；万一流里带了输出也只记数不画（开发面板「经主进程的输出」应恒为 0）。
         noteMainProcessOutput(atob(event.data).length);
@@ -520,6 +532,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
 
   return {
     applyVisibility,
+    applyCoreLost: syncInput,
     applyFont,
     dispose() {
       viewer.terminal?.cancelComposition();

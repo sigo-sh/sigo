@@ -32,7 +32,12 @@ import {
 } from "@sigo/hc-rpc";
 import { z } from "zod";
 
-import { coreDisplayName, coreMachineSchema, type LocalCoreStatus } from "../contract.ts";
+import {
+  coreDisplayName,
+  coreMachineSchema,
+  type CorePowerEventKind,
+  type LocalCoreStatus,
+} from "../contract.ts";
 import { LocalCoreSessionManager, type LocalCoreManagerOptions } from "./local-core-manager.ts";
 
 export { CoreIdentityChangedError, CoreInputUnavailable } from "@sigo/hc-rpc";
@@ -323,6 +328,17 @@ export class CoreSessions {
   /** 关闭全部受管长期会话（Companion 停止时调用）。 */
   close(): void {
     this.#manager?.close();
+  }
+
+  /** 接收系统睡眠/唤醒通知：睡眠期间不计连续失败，唤醒后立即主动复核受管本机 core 会话。 */
+  notifyPower(event: CorePowerEventKind, at?: number): Promise<"suspended" | "probing" | "idle"> {
+    if (!this.#manager) return Promise.resolve("idle");
+    return this.#manager.notifyPower(event, at);
+  }
+
+  /** 查询某个本机 core socket 的受管连接状态摘要。 */
+  status(path: string): LocalCoreStatus | undefined {
+    return this.#manager?.status(path);
   }
 
   /** 订阅一个 socket 上本机 core 的事实变化。`hc machine` 目标用 `list()` 返回的会话订阅。 */

@@ -9,6 +9,7 @@ export default defineConfig({
       "apps/relay/vitest.config.ts",
       "apps/companion/vitest.config.ts",
       "apps/desktop/vitest.config.ts",
+      "contexts/environment/vitest.config.ts",
       "packages/design-tokens/vitest.config.ts",
       "packages/hc-rpc/vitest.config.ts",
       "packages/keymap/vitest.config.ts",

@@ -7,6 +7,7 @@ import {
   DESKTOP_WORKBENCH_HOST,
   DESKTOP_WORKBENCH_SCHEME,
 } from "@sigo/accounts/contract";
+import { CORE_POWER_PATH, type CorePowerEventKind } from "@sigo/environment/contract";
 import { readRelayOrigin } from "@sigo/relay/contract";
 import type { HandoffPresence } from "@sigo/terminals/contract";
 import {
@@ -199,6 +200,10 @@ async function start() {
     presence = report;
     hostRequest("/api/handoff/presence", report).catch((error: unknown) => console.error(error));
   }
+  /** 通知 Companion 系统睡眠/唤醒，暂停心跳并在唤醒后立即复核本机 core 会话（SIGO-257）。 */
+  function reportCorePower(event: CorePowerEventKind, at: number) {
+    hostRequest(CORE_POWER_PATH, { event, at }).catch((error: unknown) => console.error(error));
+  }
   // 开发模式不托管第二个 Companion：它会和开发入口的 Companion 抢状态目录（开发 Companion 重启的间隙）。
   if (!dev) void companion.launch();
   // 终端 Host（ADR-0017）：独立的 utility process，开发模式也启动；主进程只在开窗时交接端口。
@@ -367,7 +372,7 @@ async function start() {
   // 接力：窗口自己经 API 报告最后聚焦的终端；电脑离开状态来自 powerMonitor，由主进程经 API 报告。
   // watchPresence 起步时按实际空闲 / 锁屏状态报一次，之后只报翻转。Companion 据此区分「有桌面且在场」与
   // 「命令行宿主、没人看」，决定已完成要不要推（只在离开电脑时提醒）。
-  const stopPresence = watchPresence(reportPresence);
+  const stopPresence = watchPresence(reportPresence, reportCorePower);
 
   ipcMain.handle(loginItemChannels.state, (event) => {
     assertWorkbench(event);

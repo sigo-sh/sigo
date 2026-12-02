@@ -76,3 +76,19 @@ test("以锁屏起步：解锁后算回来", () => {
   presence.unlockScreen();
   expect(changes).toEqual([true, false]);
 });
+
+test("系统睡眠与唤醒事件无论是否锁屏都会通知电源回调", () => {
+  let state: IdleState = "locked";
+  const powerEvents: string[] = [];
+  const presence = trackPresence(
+    () => undefined,
+    () => state,
+    (event) => powerEvents.push(event),
+  );
+  presence.suspend();
+  // 唤醒时即使仍处于锁屏，也必须通知 Companion 复核本机 core 会话。
+  presence.resume();
+  state = "active";
+  presence.unlockScreen();
+  expect(powerEvents).toEqual(["suspend", "resume"]);
+});

@@ -20,14 +20,30 @@ import {
 export const DEFAULT_CONNECT_TIMEOUT_MS = 3_000;
 export const DEFAULT_HANDSHAKE_TIMEOUT_MS = 3_000;
 export const DEFAULT_RPC_TIMEOUT_MS = 3_000;
+/** 空闲心跳/主动探测默认预算（毫秒）：参考 core 15 秒心跳周期。 */
+export const DEFAULT_IDLE_HEARTBEAT_MS = 15_000;
+/** 独立主动探测默认超时（毫秒）。 */
+export const DEFAULT_PROBE_TIMEOUT_MS = 2_000;
+
+export type CoreHeartbeatTrigger = "idle" | "manual" | "wake";
+
+export interface CoreHeartbeatEvent {
+  readonly trigger: CoreHeartbeatTrigger;
+  readonly generation: number;
+  readonly outcome: "ok" | "failed" | "identity_changed";
+  readonly durationMs: number;
+  readonly code?: CoreSessionErrorCode;
+}
 
 export interface CoreSessionNotification {
   readonly method: string;
   readonly params: unknown;
+  readonly generation: number;
 }
 
 export type CoreSessionNotificationListener = (notification: CoreSessionNotification) => void;
 export type CoreSessionCloseListener = (error: CoreSessionError) => void;
+export type CoreSessionHeartbeatListener = (event: CoreHeartbeatEvent) => void;
 
 export interface CoreRpcSessionOptions {
   /** 中止建连与握手。 */
@@ -40,10 +56,18 @@ export interface CoreRpcSessionOptions {
   defaultRpcTimeoutMs?: number;
   /** 预期 core 永久身份；不一致时关闭连接并抛 `CoreIdentityChangedError`。 */
   expectedCoreId?: string;
+  /** 会话代次，默认 1；用于拒绝旧代次消息与状态串扰。 */
+  generation?: number;
+  /** 持续无活动触发独立主动探测的时限（毫秒）；不设时不自动启定时器。 */
+  idleHeartbeatMs?: number;
+  /** 独立主动探测超时（毫秒），默认 2000。 */
+  probeTimeoutMs?: number;
   /** 要求对端必须支持 framed 模式；默认协商（对端回复 `framed: true` 则用 framed，否则退回同连接 plain）。 */
   requireFramed?: boolean;
   /** 预留给事件订阅（`event` / `missed` / `heartbeat`）的服务端通知回调。 */
   onNotification?: CoreSessionNotificationListener;
+  /** 独立主动探测结果回调（用于结构化心跳诊断日志）。 */
+  onHeartbeat?: CoreSessionHeartbeatListener;
   /** 会话关闭（对端断开、协议错误或主动 close）时触发。 */
   onClose?: CoreSessionCloseListener;
 }
@@ -79,18 +103,25 @@ export class CoreRpcSession {
   readonly coreId: string;
   readonly coreName: string | null;
   readonly framed: boolean;
+  readonly generation: number;
   readonly closed: Promise<CoreSessionError>;
 
   readonly #socket: Socket;
   readonly #defaultRpcTimeoutMs: number;
+  readonly #idleHeartbeatMs: number | undefined;
+  readonly #probeTimeoutMs: number;
   readonly #pending = new Map<number, PendingRpc>();
   readonly #notificationListeners = new Set<CoreSessionNotificationListener>();
+  readonly #heartbeatListeners = new Set<CoreSessionHeartbeatListener>();
   readonly #closeListeners = new Set<CoreSessionCloseListener>();
 
   #state: "open" | "closed" = "open";
   #nextId = 2;
   #buffer: Buffer;
   #lastActivityAt: number;
+  #paused = false;
+  #idleTimer: ReturnType<typeof setTimeout> | undefined;
+  #probing: Promise<{ coreId: string; coreName: string | null }> | undefined;
   #resolveClosed!: (error: CoreSessionError) => void;
 
   private constructor(init: {
@@ -99,9 +130,13 @@ export class CoreRpcSession {
     coreId: string;
     coreName: string | null;
     framed: boolean;
+    generation: number;
     remainder: Buffer;
     defaultRpcTimeoutMs: number;
+    idleHeartbeatMs?: number;
+    probeTimeoutMs: number;
     onNotification?: CoreSessionNotificationListener;
+    onHeartbeat?: CoreSessionHeartbeatListener;
     onClose?: CoreSessionCloseListener;
   }) {
     this.path = init.path;
@@ -109,13 +144,17 @@ export class CoreRpcSession {
     this.coreId = init.coreId;
     this.coreName = init.coreName;
     this.framed = init.framed;
+    this.generation = init.generation;
     this.#buffer = init.remainder;
     this.#defaultRpcTimeoutMs = init.defaultRpcTimeoutMs;
+    this.#idleHeartbeatMs = init.idleHeartbeatMs;
+    this.#probeTimeoutMs = init.probeTimeoutMs;
     this.#lastActivityAt = Date.now();
     this.closed = new Promise<CoreSessionError>((resolve) => {
       this.#resolveClosed = resolve;
     });
     if (init.onNotification) this.#notificationListeners.add(init.onNotification);
+    if (init.onHeartbeat) this.#heartbeatListeners.add(init.onHeartbeat);
     if (init.onClose) this.#closeListeners.add(init.onClose);
 
     this.#socket.on("data", this.#onData);
@@ -125,10 +164,15 @@ export class CoreRpcSession {
     if (this.#buffer.length > 0) {
       this.#drainBuffer();
     }
+    this.#scheduleIdleProbe();
   }
 
   get state(): "open" | "closed" {
     return this.#state;
+  }
+
+  get paused(): boolean {
+    return this.#paused;
   }
 
   get pendingCount(): number {
@@ -144,6 +188,8 @@ export class CoreRpcSession {
     const connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
     const handshakeTimeoutMs = options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
     const defaultRpcTimeoutMs = options.defaultRpcTimeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
+    const probeTimeoutMs = options.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
+    const generation = options.generation ?? 1;
 
     const socket = await connectSocket(path, connectTimeoutMs, options.signal);
     try {
@@ -155,7 +201,10 @@ export class CoreRpcSession {
       );
       if (options.expectedCoreId && identity.id !== options.expectedCoreId) {
         socket.destroy();
-        throw new CoreIdentityChangedError();
+        throw new CoreIdentityChangedError({
+          expectedCoreId: options.expectedCoreId,
+          actualCoreId: identity.id,
+        });
       }
       return new CoreRpcSession({
         path,
@@ -163,9 +212,13 @@ export class CoreRpcSession {
         coreId: identity.id,
         coreName: identity.name,
         framed: identity.framed,
+        generation,
         remainder,
         defaultRpcTimeoutMs,
+        ...(options.idleHeartbeatMs !== undefined && { idleHeartbeatMs: options.idleHeartbeatMs }),
+        probeTimeoutMs,
         ...(options.onNotification && { onNotification: options.onNotification }),
+        ...(options.onHeartbeat && { onHeartbeat: options.onHeartbeat }),
         ...(options.onClose && { onClose: options.onClose }),
       });
     } catch (error) {
@@ -280,12 +333,124 @@ export class CoreRpcSession {
     };
   }
 
+  /** 注册心跳探测事件监听器。 */
+  addHeartbeatListener(listener: CoreSessionHeartbeatListener): () => void {
+    this.#heartbeatListeners.add(listener);
+    return () => {
+      this.#heartbeatListeners.delete(listener);
+    };
+  }
+
   /** 注册关闭监听器。 */
   addCloseListener(listener: CoreSessionCloseListener): () => void {
     this.#closeListeners.add(listener);
     return () => {
       this.#closeListeners.delete(listener);
     };
+  }
+
+  /** 暂停空闲心跳监测（系统睡眠期间不计入无活动与连续失败）。 */
+  pauseHeartbeat(): void {
+    if (this.#state !== "open") return;
+    this.#paused = true;
+    this.#clearIdleTimer();
+  }
+
+  /**
+   * 恢复空闲心跳监测（系统唤醒时调用）。
+   * 默认立即执行一次独立主动复核，返回会话是否仍存活且身份未变化。
+   */
+  async resumeHeartbeat(options: { probe?: boolean; signal?: AbortSignal } = {}): Promise<boolean> {
+    if (this.#state !== "open") return false;
+    this.#paused = false;
+    this.#lastActivityAt = Date.now();
+    if (options.probe === false) {
+      this.#scheduleIdleProbe();
+      return true;
+    }
+    try {
+      await this.probeNow("wake", options.signal);
+      return this.#state === "open";
+    } catch {
+      // 探测失败已在 probeNow 内按对应阶段终结会话，这里统一返回 false。
+      return false;
+    }
+  }
+
+  /**
+   * 执行一次独立主动探测：新建短连接做 `hello` 握手并核对永久身份。
+   * 并发调用共享同一轮探测，避免同时发起多条探活连接。
+   */
+  probeNow(
+    trigger: CoreHeartbeatTrigger = "manual",
+    signal?: AbortSignal,
+  ): Promise<{ coreId: string; coreName: string | null }> {
+    if (this.#state !== "open") {
+      return Promise.reject(
+        new CoreSessionError("heartbeat", "closed", {
+          message: "Core session is closed before probing.",
+        }),
+      );
+    }
+    if (this.#probing) return this.#probing;
+
+    const startedAt = Date.now();
+    const run = probeCoreAlive(this.path, {
+      expectedCoreId: this.coreId,
+      timeoutMs: this.#probeTimeoutMs,
+      ...(signal && { signal }),
+    })
+      .then((result) => {
+        const durationMs = Date.now() - startedAt;
+        if (this.#state === "open") {
+          this.#lastActivityAt = Date.now();
+          this.#emitHeartbeat({
+            trigger,
+            generation: this.generation,
+            outcome: "ok",
+            durationMs,
+          });
+          this.#scheduleIdleProbe();
+        }
+        return result;
+      })
+      .catch((error: unknown) => {
+        const durationMs = Date.now() - startedAt;
+        if (signal?.aborted) throw error;
+        if (error instanceof CoreIdentityChangedError) {
+          this.#emitHeartbeat({
+            trigger,
+            generation: this.generation,
+            outcome: "identity_changed",
+            durationMs,
+            code: "identity_changed",
+          });
+          this.#terminate("identity", "identity_changed", error.message, error);
+          throw error;
+        }
+        const code: CoreSessionErrorCode =
+          error instanceof CoreSessionError ? error.code : "timeout";
+        this.#emitHeartbeat({
+          trigger,
+          generation: this.generation,
+          outcome: "failed",
+          durationMs,
+          code,
+        });
+        this.#terminate(
+          "heartbeat",
+          code,
+          error instanceof Error ? error.message : "Core active liveness probe failed.",
+          error,
+        );
+        throw error;
+      })
+      .finally(() => {
+        if (this.#probing === run) this.#probing = undefined;
+      });
+
+    this.#probing = run;
+    return run;
   }
 
   /** 主动关闭会话（幂等）。 */
@@ -360,12 +525,15 @@ export class CoreRpcSession {
   }
 
   #handlePayload(payload: Buffer): void {
+    if (this.#state !== "open") return;
     this.#lastActivityAt = Date.now();
+    this.#scheduleIdleProbe();
     const message = parseJsonRpcMessage(payload);
     if (message.kind === "notification") {
       const notification: CoreSessionNotification = {
         method: message.method,
         params: message.params,
+        generation: this.generation,
       };
       for (const listener of this.#notificationListeners) {
         listener(notification);
@@ -396,6 +564,38 @@ export class CoreRpcSession {
     entry.resolve(message.result);
   }
 
+  #clearIdleTimer(): void {
+    if (this.#idleTimer) {
+      clearTimeout(this.#idleTimer);
+      this.#idleTimer = undefined;
+    }
+  }
+
+  #scheduleIdleProbe(): void {
+    this.#clearIdleTimer();
+    if (
+      this.#state !== "open" ||
+      this.#paused ||
+      this.#idleHeartbeatMs === undefined ||
+      this.#idleHeartbeatMs <= 0
+    ) {
+      return;
+    }
+    this.#idleTimer = setTimeout(() => {
+      this.#idleTimer = undefined;
+      if (this.#state !== "open" || this.#paused) return;
+      void this.probeNow("idle").catch(() => {
+        // 探测失败时 probeNow 已按对应阶段关闭会话并通知监听方，不产生未处理拒绝。
+      });
+    }, this.#idleHeartbeatMs);
+  }
+
+  #emitHeartbeat(event: CoreHeartbeatEvent): void {
+    for (const listener of this.#heartbeatListeners) {
+      listener(event);
+    }
+  }
+
   #terminate(
     stage: CoreSessionErrorStage,
     code: CoreSessionErrorCode,
@@ -404,6 +604,7 @@ export class CoreRpcSession {
   ): void {
     if (this.#state === "closed") return;
     this.#state = "closed";
+    this.#clearIdleTimer();
     this.#socket.off("data", this.#onData);
     this.#socket.off("error", this.#onSocketError);
     this.#socket.off("close", this.#onSocketClose);
@@ -436,11 +637,12 @@ export class CoreRpcSession {
     }
     this.#closeListeners.clear();
     this.#notificationListeners.clear();
+    this.#heartbeatListeners.clear();
     this.#resolveClosed(sessionError);
   }
 }
 
-/** 独立主动探测：新开短连接仅做 `hello` 握手并核对身份，用于单次 RPC 超时后确认 core 是否真的挂死。 */
+/** 独立主动探测：新开短连接仅做 `hello` 握手并核对身份，用于空闲心跳超时、单次 RPC 慢或唤醒后的存活确认。 */
 export async function probeCoreAlive(
   path: string,
   options: {
@@ -449,12 +651,15 @@ export async function probeCoreAlive(
     signal?: AbortSignal;
   } = {},
 ): Promise<{ coreId: string; coreName: string | null }> {
-  const timeoutMs = options.timeoutMs ?? 2_000;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const socket = await connectSocket(path, timeoutMs, options.signal);
   try {
     const { identity } = await performHandshake(socket, timeoutMs, false, options.signal);
     if (options.expectedCoreId && identity.id !== options.expectedCoreId) {
-      throw new CoreIdentityChangedError();
+      throw new CoreIdentityChangedError({
+        expectedCoreId: options.expectedCoreId,
+        actualCoreId: identity.id,
+      });
     }
     return { coreId: identity.id, coreName: identity.name };
   } finally {
