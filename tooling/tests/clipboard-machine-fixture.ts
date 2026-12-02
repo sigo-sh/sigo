@@ -1,0 +1,87 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+
+import { expect } from "@playwright/test";
+
+import { cleanUp, coreRpc, startCore } from "./core-fixture.ts";
+
+export const machineProbeName = "machine-image-probe";
+export const hostProbeName = "host-image-probe";
+
+function coreEnv(root: string, socket: string, path: string) {
+  return {
+    PATH: path,
+    HOME: root,
+    HC_SOCKET: socket,
+    HC_SESSION: basename(root),
+    XDG_RUNTIME_DIR: root,
+    XDG_CONFIG_HOME: root,
+    XDG_STATE_HOME: root,
+    XDG_DATA_HOME: root,
+    XDG_CACHE_HOME: root,
+  };
+}
+
+export interface ClipboardMachinePair {
+  root: string;
+  source: Awaited<ReturnType<typeof startCore>>;
+  destination: Awaited<ReturnType<typeof startCore>>;
+  targetFiles: string;
+  hostFiles: string;
+}
+
+/** 机器目标使用真正的 core-to-core 协议，经测试专用命令接到第二套隔离环境。 */
+export async function withClipboardMachine(
+  hc: string,
+  verify: (pair: ClipboardMachinePair) => Promise<void>,
+  targetParentDirectory?: string,
+) {
+  const root = mkdtempSync("/tmp/s269-");
+  const hostRoot = join(root, "host");
+  const targetParent = targetParentDirectory ? join(root, targetParentDirectory) : root;
+  const targetRoot = join(targetParent, "core 终端's");
+  let source: Awaited<ReturnType<typeof startCore>> | undefined;
+  let destination: Awaited<ReturnType<typeof startCore>> | undefined;
+  try {
+    if (targetParentDirectory) mkdirSync(targetParent);
+    source = await startCore(hostRoot, hostProbeName, undefined, { mode: "bracketed-paste" });
+    destination = await startCore(targetRoot, machineProbeName, undefined, {
+      mode: "bracketed-paste",
+    });
+    const path = `${dirname(hc)}:${process.env.PATH ?? ""}`;
+    const env = coreEnv(targetRoot, destination.socketPath, path);
+    const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+    const via = join(root, "via");
+    writeFileSync(
+      via,
+      `#!/bin/sh\nexec /usr/bin/env -i ${Object.entries(env)
+        .map(([key, value]) => quote(`${key}=${value}`))
+        .join(" ")} /bin/sh -c "$1"\n`,
+      { mode: 0o700 },
+    );
+    execFileSync(hc, ["machine", "add", "--temp", "--via", via, "--name", "target"], {
+      env: coreEnv(hostRoot, source.socketPath, path),
+      cwd: hostRoot,
+      timeout: 20_000,
+    });
+    const socket = source.socketPath;
+    await expect(async () => {
+      const reply = await coreRpc(socket, "terminal.get", { terminal: "target/t7" });
+      expect(reply.result).toMatchObject({ address: "target/t7", state: "live" });
+    }).toPass();
+    await verify({
+      root,
+      source,
+      destination,
+      targetFiles: join(targetRoot, "herdr-core", basename(targetRoot), "files", "t7"),
+      hostFiles: join(hostRoot, "herdr-core", basename(hostRoot), "files", "t7"),
+    });
+  } finally {
+    await cleanUp(
+      () => source?.stop(),
+      () => destination?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+}

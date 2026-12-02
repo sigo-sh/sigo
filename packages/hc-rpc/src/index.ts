@@ -257,6 +257,79 @@ export async function openCoreFileTransfer(
   }
 }
 
+/** 宿主 core 的 terminal.put 经已配置的机器连接分块转发，由目标 core 保存文件。 */
+export async function putMachineTerminalFile(
+  socketPath: string,
+  route: {
+    hostCoreId: string;
+    coreId: string;
+    machineName: string;
+    address: string;
+    pid: number;
+    createdMs: number;
+  },
+  name: string,
+  bytes: Buffer,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  signal.throwIfAborted();
+  const socket = createConnection({ path: socketPath, signal });
+  const reader = new CoreReader(socket);
+  const terminal = `${route.coreId}/${route.address}`;
+  const address = `${route.machineName}/${route.address}`;
+  async function call(id: number, method: string, params: object) {
+    signal.throwIfAborted();
+    socket.write(frame(0, DATA, Buffer.from(request(id, method, params))));
+    const reply = await reader.frame();
+    if (reply?.channel !== 0 || reply.kind !== DATA) throw new Error("Missing core file reply.");
+    signal.throwIfAborted();
+    return readReply(reply.data, id);
+  }
+  async function matchesInstance(id: number) {
+    const value = await call(id, "terminal.get", { terminal }).catch((error: unknown) => {
+      if (
+        error instanceof CoreRpcError &&
+        typeof error.kind === "string" &&
+        ["not_found", "finished", "unavailable", "machine_unknown"].includes(error.kind)
+      )
+        return;
+      throw error;
+    });
+    return (
+      typeof value === "object" &&
+      value !== null &&
+      "address" in value &&
+      value.address === address &&
+      "state" in value &&
+      value.state === "live" &&
+      "created_ms" in value &&
+      value.created_ms === route.createdMs &&
+      "pid" in value &&
+      value.pid === route.pid
+    );
+  }
+  try {
+    socket.setTimeout(RPC_TIMEOUT_MS, () => socket.destroy());
+    if ((await hello(socket, reader, true)) !== route.hostCoreId || !(await matchesInstance(2)))
+      return;
+    socket.setTimeout(0);
+    const reply = await call(3, "terminal.put", { terminal, name, data: bytes.toString("base64") });
+    if (
+      typeof reply !== "object" ||
+      reply === null ||
+      !("bytes" in reply) ||
+      reply.bytes !== bytes.length ||
+      !("path" in reply) ||
+      typeof reply.path !== "string"
+    )
+      throw new Error("Invalid core file reply.");
+    socket.setTimeout(RPC_TIMEOUT_MS);
+    if (await matchesInstance(4)) return reply.path;
+  } finally {
+    socket.destroy();
+  }
+}
+
 /**
  * core 的终端目录（`terminal.list`）。`finished`：连已结束的终端一起列出（带退出码和结束时间），
  * 窗格据此显示「进程已退出 · 代码 N」；默认只列运行中的。

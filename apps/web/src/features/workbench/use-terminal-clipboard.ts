@@ -4,6 +4,7 @@ import { useRef, useState, type RefObject } from "react";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { readTerminalAutoCopy } from "../settings/terminal-keyboard-preferences.ts";
 import {
+  canRunShortcut,
   consumeNativePaste,
   isForwardedHostKey,
   isShortcutTarget,
@@ -62,12 +63,6 @@ export function useTerminalClipboard(
     );
   }
 
-  function canUpload(viewer: ViewerConnection) {
-    return (
-      (viewer.client.target.via === "local" || !desktop) && viewer.hostFeed?.isDirect?.() === true
-    );
-  }
-
   async function copy(text: string) {
     if (!clipboard) return report(clipboardFailure("copy", !!desktop, "unavailable"));
     try {
@@ -80,6 +75,7 @@ export function useTerminalClipboard(
   async function paste(
     viewer: ViewerConnection & { terminal: TerminalView },
     read: () => Promise<string | Blob>,
+    forwardIfText?: KeyboardEvent,
   ) {
     viewer.cancelClipboard?.();
     const operation = new AbortController();
@@ -138,11 +134,16 @@ export function useTerminalClipboard(
       if (!current()) return;
       if (typeof content === "string") {
         release();
-        terminal.paste(content);
+        if (!forwardIfText) terminal.paste(content);
+        else if (
+          viewer.hostFeed?.attachmentProof?.() === attachment &&
+          viewer.control?.generation === control?.generation
+        )
+          terminal.tapKey(forwardIfText);
         return;
       }
       image = true;
-      if (!canUpload(viewer) || !attachment || !control) {
+      if (!attachment || !control) {
         reportImage("未能上传图片。当前终端连接尚未就绪或不支持图片粘贴。");
         return;
       }
@@ -226,9 +227,7 @@ export function useTerminalClipboard(
         report(clipboardFailure("paste", !!desktop, "unavailable"));
         return;
       }
-      void paste(viewer, () =>
-        viewer.client.target.via === "local" || !desktop ? clipboard.read() : clipboard.readText(),
-      );
+      void paste(viewer, () => clipboard.read());
     },
     {
       registered: active,
@@ -258,7 +257,7 @@ export function useTerminalClipboard(
     const events = new AbortController();
     const listen = { capture: true, signal: events.signal };
     // Windows 的普通 Ctrl+V 保留文本语义。显式终端粘贴键和菜单仍可选图片。
-    let ctrlPasteKey: "text" | "terminal" | undefined;
+    let ctrlPasteKey: "text" | "terminal" | "handled" | undefined;
     if (desktop) {
       const windows = /Windows/.test(navigator.userAgent);
       element?.addEventListener(
@@ -273,7 +272,26 @@ export function useTerminalClipboard(
             event.metaKey
           )
             return;
-          ctrlPasteKey = windows ? "text" : isForwardedHostKey(event) ? "terminal" : undefined;
+          const viewer = connection.current;
+          if (
+            !usable(viewer) ||
+            viewer.terminal !== view ||
+            !view.hasFocus() ||
+            !canRunShortcut(event)
+          )
+            return;
+          const local =
+            viewer.client.target.via === "local" && viewer.hostFeed?.isDirect?.() === true;
+          if (local) {
+            ctrlPasteKey = windows ? "text" : isForwardedHostKey(event) ? "terminal" : undefined;
+            return;
+          }
+          ctrlPasteKey = "handled";
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.repeat || viewer.inputMode?.() === "blocked") return;
+          if (!clipboard) return report(clipboardFailure("paste", true, "unavailable"));
+          void paste(viewer, () => clipboard.read(), windows ? undefined : event);
         },
         listen,
       );
@@ -287,17 +305,10 @@ export function useTerminalClipboard(
       "paste",
       (event) => {
         const viewer = connection.current;
-        if (
-          !usable(viewer) ||
-          viewer.terminal !== view ||
-          !view.hasFocus() ||
-          !viewer.client ||
-          (!!desktop && viewer.client.target.via !== "local")
-        )
-          return;
+        if (!usable(viewer) || viewer.terminal !== view || !view.hasFocus()) return;
         const key = ctrlPasteKey;
         ctrlPasteKey = undefined;
-        if (desktop && (consumeNativePaste(event) || key === "terminal")) {
+        if (desktop && (consumeNativePaste(event) || key === "terminal" || key === "handled")) {
           event.preventDefault();
           event.stopPropagation();
           return;
@@ -305,13 +316,7 @@ export function useTerminalClipboard(
         const text = event.clipboardData?.getData("text/plain") ?? "";
         const image = key === "text" ? undefined : clipboardEventImage(event.clipboardData);
         // 桌面原生事件可能只有文本，复制的文件引用由 Electron 的系统剪贴板读取。
-        const readNative =
-          !!desktop &&
-          !!clipboard &&
-          event.isTrusted &&
-          key !== "text" &&
-          canUpload(viewer) &&
-          !image;
+        const readNative = !!desktop && !!clipboard && event.isTrusted && key !== "text" && !image;
         if (!image && !readNative) return;
         event.preventDefault();
         event.stopPropagation();

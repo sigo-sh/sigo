@@ -14,10 +14,12 @@ const receipt = z.union([
 
 export class RelayImageError extends Error {
   readonly status: number;
+  readonly code: string | undefined;
 
-  constructor(status: number) {
+  constructor(status: number, code?: string) {
     super("Relayed image upload failed.");
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -54,7 +56,7 @@ export async function openRelayImageUpload(client: EnvironmentClient, signal: Ab
       const next = await replies.next();
       if (next.done) throw new Error("Missing image upload receipt.");
       const value = receipt.parse(next.value);
-      if ("error" in value) throw new RelayImageError(value.status);
+      if ("error" in value) throw new RelayImageError(value.status, value.error);
       return value;
     },
     close() {

@@ -346,6 +346,11 @@ class View implements TerminalView {
     return this.#input.paste(text);
   }
 
+  tapKey(event: KeyboardEvent): void {
+    this.#assertOpen();
+    this.#input.tapKey(event);
+  }
+
   setInputEnabled(enabled: boolean): void {
     this.#assertOpen();
     this.#input.setEnabled(enabled);

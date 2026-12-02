@@ -291,6 +291,15 @@ export class ViewInput {
     this.#backend.dispose();
   }
 
+  /** 异步剪贴板读取后，把原按键作为一次完整的按下与松开交给 Host。 */
+  tapKey(event: KeyboardEvent): void {
+    if (!this.#active || !this.hasFocus() || this.isComposing()) return;
+    const key = keyEventOf(event, "press", true, false);
+    if (!key) return;
+    this.#host.emitInput({ kind: "key", data: "", key, at: event.timeStamp });
+    this.#emitRelease(key, key.mods);
+  }
+
   /** 按键（SIGO-186）：只说按了什么，`data` 是这次按键打出的字（供提示），字节由终端 Host 编码。 */
   #handleKey(event: KeyboardEvent): boolean {
     if (!this.#active) return false;

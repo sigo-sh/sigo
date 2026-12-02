@@ -1,4 +1,4 @@
-import type { DirectAttachment } from "./attachment-proof.ts";
+import type { HostAttachment } from "./attachment-proof.ts";
 import {
   MAX_TERMINAL_SEARCH_MATCHES,
   TERMINAL_HOST_PROTOCOL,
@@ -25,7 +25,7 @@ export interface TerminalHostPort {
 export interface ServeOptions {
   /** 只向本机桌面窗口通告该订阅实际选中的路由。 */
   reportRoute?: boolean;
-  sealAttachment?: (route: DirectAttachment) => string | undefined;
+  sealAttachment?: (route: HostAttachment) => string | undefined;
   /**
    * 这一刻可连的本机 core socket（按「HC_SOCKET → 保存的选择 → 本机扫描」，由装配方给）。每次订阅时解析，
    * Host 依次连接、按 core id 取对的那个。
@@ -173,8 +173,14 @@ export function serveTerminalHostPort(
           case "route": {
             if (!reportRoute || observations.get(id) !== observation) return;
             const proof =
-              event.direct && event.socket && event.instance
-                ? sealAttachment?.({ coreId, address, socket: event.socket, ...event.instance })
+              (event.direct || event.machine) && event.socket && event.instance
+                ? sealAttachment?.({
+                    coreId,
+                    address,
+                    socket: event.socket,
+                    ...event.instance,
+                    ...(event.machine && { machine: event.machine }),
+                  })
                 : undefined;
             return send({ kind: "route", id, direct: event.direct, ...(proof && { proof }) });
           }
@@ -373,7 +379,7 @@ export function serveTerminalHostConnections(
   parent: TerminalHostParent,
   host: LoadedTerminalHost,
   options: ServeOptions & {
-    sealWindowAttachment?: (route: DirectAttachment, scope: string) => string | undefined;
+    sealWindowAttachment?: (route: HostAttachment, scope: string) => string | undefined;
   } = {},
 ): void {
   parent.on("message", ({ data, ports }) => {

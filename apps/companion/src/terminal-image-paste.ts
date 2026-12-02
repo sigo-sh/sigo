@@ -1,7 +1,11 @@
-import { openCoreFileTransfer, type CoreFileTransfer } from "@sigo/environment/server";
+import {
+  openCoreFileTransfer,
+  putMachineTerminalFile,
+  type CoreFileTransfer,
+} from "@sigo/environment/server";
 import {
   openHostAttachment,
-  type DirectAttachment,
+  type HostAttachment,
   type LoadedTerminalHost,
 } from "@sigo/terminal-host/node";
 import {
@@ -13,7 +17,7 @@ import type { TerminalControl } from "@sigo/terminals/server";
 import type { z } from "zod";
 
 import type { ApiOptions } from "./api-context.ts";
-import { writeTerminalImage } from "./terminal-image-write.ts";
+import { terminalImagePathArgument, writeTerminalImage } from "./terminal-image-write.ts";
 import type { WorkbenchAccess } from "./workbench.ts";
 
 type Command = z.infer<typeof terminalImageUploadSchema>;
@@ -33,7 +37,7 @@ const extensions = {
 interface Upload {
   controller: AbortController;
   binding: Binding;
-  route: DirectAttachment;
+  route: HostAttachment;
   scope: string;
   version: Pick<Start, "streamId" | "generation" | "visibilityRevision" | "type">;
   bytes: Buffer;
@@ -101,15 +105,15 @@ export class TerminalImagePastes {
       current.controller.abort();
       return imageUploadError(409, "image_target_unavailable");
     }
-    if (!current.file || current.busy) return imageUploadError(409, "transfer_unavailable");
+    if (current.busy) return imageUploadError(409, "transfer_unavailable");
     current.busy = true;
     const cancel = () => current.controller.abort();
     signal.addEventListener("abort", cancel, { once: true });
     try {
       const reply =
         command.kind === "chunk"
-          ? await this.#chunk(current, current.file, command)
-          : await this.#finish(context, current, current.file, command);
+          ? await this.#chunk(current, command)
+          : await this.#finish(context, current, command);
       if (reply.status >= 400) cancel();
       return reply;
     } catch {
@@ -122,22 +126,17 @@ export class TerminalImagePastes {
     }
   }
 
-  async #chunk(
-    state: Upload,
-    file: CoreFileTransfer,
-    command: Extract<Command, { kind: "chunk" }>,
-  ): Promise<UploadReply> {
+  async #chunk(state: Upload, command: Extract<Command, { kind: "chunk" }>): Promise<UploadReply> {
     const data = Buffer.from(command.data, "base64");
     if (command.offset !== state.offset || !this.#validChunk(state, data))
       return imageUploadError(400, "invalid_image_chunk");
-    await this.#append(state, file, data);
+    await this.#append(state, data);
     return { status: 204 };
   }
 
   async #finish(
     context: UploadContext,
     state: Upload,
-    file: CoreFileTransfer,
     command: Extract<Command, { kind: "finish" }>,
   ): Promise<UploadReply> {
     const { access, options } = context;
@@ -149,16 +148,30 @@ export class TerminalImagePastes {
       !(await host.native.validateClipboardImage(state.bytes, state.version.type))
     )
       return imageUploadError(400, "invalid_image_format");
-    const path = await file.finish();
-    if (!path || path.length > 4096 || /\p{Cc}/u.test(path))
-      return imageUploadError(409, "image_upload_failed");
     const signal = state.controller.signal;
+    const { route } = state;
+    const path = route.machine
+      ? await putMachineTerminalFile(
+          route.socket,
+          { ...route, hostCoreId: route.machine.hostCoreId, machineName: route.machine.name },
+          `sigo-clipboard.${extensions[state.version.type]}`,
+          state.bytes,
+          AbortSignal.any([signal, AbortSignal.timeout(TRANSFER_TIMEOUT_MS)]),
+        )
+      : await state.file?.finish();
+    if (path === undefined)
+      return imageUploadError(
+        409,
+        route.machine ? "image_machine_target_unavailable" : "image_upload_failed",
+      );
+    const argument = terminalImagePathArgument(path);
+    if (!argument) return imageUploadError(409, "image_path_invalid");
     const result = await writeTerminalImage(
       host.native,
       state.route,
       command.grid,
       command.bracketed,
-      path,
+      argument,
       signal,
       () => {
         if (signal.aborted || !access.active() || !access.mayControl() || !state.binding.current())
@@ -252,17 +265,17 @@ export class TerminalImagePastes {
         cancel();
         return imageUploadError(409, "image_target_unavailable");
       }
-      const file = await openCoreFileTransfer(
-        route.socket,
-        route.coreId,
-        route.address,
-        `sigo-clipboard.${extensions[command.type]}`,
-        command.bytes,
-        route,
-        controller.signal,
-      );
-      state.file = file;
-      await this.#append(state, file, data);
+      if (!route.machine)
+        state.file = await openCoreFileTransfer(
+          route.socket,
+          route.coreId,
+          route.address,
+          `sigo-clipboard.${extensions[command.type]}`,
+          command.bytes,
+          route,
+          controller.signal,
+        );
+      await this.#append(state, data);
       return { status: 204 };
     } catch {
       cancel();
@@ -278,8 +291,8 @@ export class TerminalImagePastes {
     return remaining > 0 && data.length === Math.min(remaining, TERMINAL_IMAGE_CHUNK_BYTES);
   }
 
-  async #append(state: Upload, file: CoreFileTransfer, data: Buffer) {
-    await file.chunk(state.offset, data);
+  async #append(state: Upload, data: Buffer) {
+    await state.file?.chunk(state.offset, data);
     data.copy(state.bytes, state.offset);
     state.offset += data.length;
   }

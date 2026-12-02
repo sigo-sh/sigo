@@ -4,7 +4,7 @@ import {
   remoteScreenUpdateSchema,
   serveRemoteTerminalHost,
   SCREEN_PROTOCOL_VERSION,
-  type DirectAttachment,
+  type HostAttachment,
   type LoadedTerminalHost,
   type RemoteTerminalHost,
 } from "@sigo/terminal-host/node";
@@ -26,7 +26,7 @@ export interface TerminalScreenOptions {
   /** 内嵌的 Host（按需加载一次）。 */
   host: () => LoadedTerminalHost;
   terminalControl: TerminalControl;
-  sealAttachment?: (route: DirectAttachment, scope: string) => string | undefined;
+  sealAttachment?: (route: HostAttachment, scope: string) => string | undefined;
   /** 这一刻可连的 core socket（与 Companion 自己连 core 同一套来源）。 */
   sockets: () => Promise<readonly string[]>;
   /** 这个访问会话此刻能否写这个终端（TerminalControl 的租约，`holdsInput`）。 */

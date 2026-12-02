@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import { multiChunkPng, pastedPath, pasteImage } from "./clipboard-image-fixture.ts";
+import { inspectWire } from "./clipboard-relay-wire.ts";
 import { runDevices } from "./companion-fixture.ts";
 import {
   captureScreen,
@@ -29,7 +30,6 @@ test.skip(!process.env.SIGO_TEST_HC, "需要受信浏览器和隔离真实 core"
 
 const image = multiChunkPng(21000);
 const commandCount = 4;
-const plaintextMarker = image.subarray(3000, 3048).toString("base64");
 const terminal = "relay-clipboard";
 
 async function enter(page: Page, linked: LinkedEnvironment, hasLayout = false) {
@@ -62,86 +62,6 @@ async function seedTabs(socket: string, other: string | undefined) {
     value: { spaces: [{ id: "clipboard", name: "图片粘贴", folder: "", tabs }] },
   });
   expect(reply.error).toBeUndefined();
-}
-
-type Pause = "first-ack" | "finish" | "final-ack" | "none";
-type Hold = { release(): void; cut(): Promise<void> };
-
-/** 中继边界只观察二进制帧。凭首块长度区分本次上传和测试环境里其余小请求。 */
-async function inspectWire(page: Page, pauses: readonly Pause[], keepUploadOnBlur: boolean) {
-  const holds = new Map<number, Hold>();
-  let commands = 0;
-  let uploads = 0;
-  const sizes: number[] = [];
-  let containsPlaintext = false;
-  await page.routeWebSocket(/\/v1\/environments\/[^/]+\/browser$/u, (browser) => {
-    const relay = browser.connectToServer();
-    let upload = 0;
-    let uploadCommands = 0;
-    let buffered: (string | Buffer)[] | undefined;
-    let closeAfterRelease: (() => Promise<void>) | undefined;
-    relay.onClose((code, reason) => {
-      function forwardClose() {
-        return browser.close({ ...(code !== undefined && { code }), ...(reason && { reason }) });
-      }
-      if (buffered) closeAfterRelease = forwardClose;
-      else return forwardClose();
-    });
-    const cut = async () => {
-      await relay.close({ code: 1011, reason: "test disconnect" });
-      await browser.close({ code: 1011, reason: "test disconnect" });
-    };
-    browser.onMessage((message) => {
-      if (!upload && typeof message !== "string" && message.length > 32_768) {
-        upload = ++uploads;
-        // 保留中继侧连接，以便区分服务端租约取消和浏览器失焦取消。
-        if (keepUploadOnBlur) browser.onClose(() => undefined);
-      }
-      if (!upload) return relay.send(message);
-      const pause = pauses[upload - 1];
-      commands++;
-      uploadCommands++;
-      if (
-        (pause === "first-ack" && uploadCommands === 1) ||
-        (pause === "final-ack" && uploadCommands === commandCount)
-      )
-        buffered = [];
-      if (typeof message === "string") containsPlaintext = true;
-      else {
-        sizes.push(message.length);
-        containsPlaintext ||= [
-          plaintextMarker,
-          "sigosigosigo",
-          '"kind":"begin"',
-          '"kind":"finish"',
-        ].some((text) => message.includes(text));
-      }
-      if (pause === "finish" && uploadCommands === commandCount) {
-        holds.set(upload, { release: () => relay.send(message), cut });
-      } else relay.send(message);
-    });
-    relay.onMessage((message) => {
-      if (!buffered) return browser.send(message);
-      // 心跳和结束帧都只有 1 字节类型及 16 字节 GCM 标记。
-      // 心跳先到也不算就绪，暂停期间的所有帧都按原顺序释放。
-      buffered.push(message);
-      if (holds.has(upload) || typeof message === "string" || message.length <= 17) return;
-      const pending = buffered;
-      holds.set(upload, {
-        release() {
-          buffered = undefined;
-          for (const frame of pending) browser.send(frame);
-          void closeAfterRelease?.();
-        },
-        cut,
-      });
-    });
-  });
-  return {
-    held: (upload = 1) => holds.get(upload),
-    commands: () => commands,
-    measurements: () => ({ sizes, containsPlaintext, uploads, commands }),
-  };
 }
 
 async function waitForPaste(probe: Awaited<ReturnType<typeof startCore>>["probe"], before: string) {
@@ -220,6 +140,7 @@ for (const scenario of [
         page,
         scenario === "新粘贴取代旧结果" ? [pause, "first-ack"] : [pause],
         scenario === "第二设备",
+        image,
       );
       if (scenario === "坏格式")
         await page.addInitScript({

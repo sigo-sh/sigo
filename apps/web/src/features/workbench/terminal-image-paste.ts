@@ -6,10 +6,13 @@ import {
   type TerminalGrid,
 } from "@sigo/terminals/contract";
 import { HTTPError } from "ky";
+import { z } from "zod";
 
 import type { EnvironmentClient } from "../environment/environment-api.ts";
 
 export class ImagePasteFailure extends Error {}
+
+const uploadError = z.object({ error: z.string() });
 
 type Version = {
   streamId: string;
@@ -85,6 +88,16 @@ export async function uploadTerminalImage(
     if (committing && (relay || !signal.aborted) && (status === undefined || status >= 500))
       return "unknown";
     if (status === 400) throw new ImagePasteFailure("未能上传图片。图片格式无效或不受支持。");
+    const code =
+      error instanceof HTTPError
+        ? uploadError.safeParse(await error.response.json().catch(() => undefined)).data?.error
+        : remote && error instanceof remote.RelayImageError
+          ? error.code
+          : undefined;
+    if (code === "image_machine_target_unavailable")
+      throw new ImagePasteFailure("未能上传图片。目标终端已更换或暂时不可用。");
+    if (code === "image_path_invalid")
+      throw new ImagePasteFailure("图片已上传，但目标机返回的路径无法粘贴。");
     throw error;
   } finally {
     if (relay) relay.close();

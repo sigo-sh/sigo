@@ -1,26 +1,30 @@
-import type { DirectAttachment, LoadedTerminalHost } from "@sigo/terminal-host/node";
+import type { HostAttachment, LoadedTerminalHost } from "@sigo/terminal-host/node";
 import type { TerminalGrid } from "@sigo/terminals/contract";
 
 type Result = "written" | "unsent" | "unknown";
 type Lease = { valid(): boolean; release(): void };
 type NativeHost = Extract<LoadedTerminalHost, { kind: "loaded" }>["native"];
 
+/** 目标 core 回传原生绝对路径，按对应路径语法引用。 */
+export function terminalImagePathArgument(path: string): string | undefined {
+  if (path.length > 4096 || /\p{Cc}/u.test(path)) return;
+  if (path.startsWith("/")) return `'${path.replaceAll("'", "'\\''")}'`;
+  if ((/^[a-z]:\\/i.test(path) || path.startsWith("\\\\")) && !path.includes('"'))
+    return `"${path}"`;
+}
+
 /** 观察与 active attach 都核对原实例，只在已建立的 active 通道上写一次。 */
 export function writeTerminalImage(
   host: NativeHost,
-  route: DirectAttachment,
+  route: HostAttachment,
   grid: TerminalGrid,
   bracketed: boolean,
-  path: string,
+  argument: string,
   signal: AbortSignal,
   claim: () => Lease | undefined,
 ): Promise<Result> {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve("unsent");
-    const argument =
-      process.platform === "win32"
-        ? `"${path.replaceAll('"', '""')}"`
-        : `'${path.replaceAll("'", "'\\''")}'`;
     const bytes = Buffer.from(bracketed ? `\x1b[200~${argument}\x1b[201~` : argument);
     let matched = false;
     let lease: Lease | undefined;
@@ -45,7 +49,9 @@ export function writeTerminalImage(
         if (settled) return;
         if (event.kind === "route") {
           matched =
-            event.direct &&
+            event.direct === !route.machine &&
+            event.machine?.hostCoreId === route.machine?.hostCoreId &&
+            event.machine?.name === route.machine?.name &&
             event.socket === route.socket &&
             event.instance?.pid === route.pid &&
             event.instance.createdMs === route.createdMs;

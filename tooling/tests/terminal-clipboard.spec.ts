@@ -333,6 +333,7 @@ test("桌面剪贴板替身经原生菜单只投递一次，拒绝经 IPC 返回
   await withNativeClipboardProbe(async (app, page, probe) => {
     // 只替换此 Electron 主进程的原生剪贴板边界，系统剪贴板不参与。
     await app.evaluate(({ clipboard }) => {
+      Object.defineProperty(clipboard, "read", { value: async () => [] });
       let reads = 0;
       Object.defineProperty(clipboard, "readText", {
         value: async () => {

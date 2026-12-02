@@ -2,12 +2,13 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 import { z } from "zod";
 
-export interface DirectAttachment {
+export interface HostAttachment {
   socket: string;
   coreId: string;
   address: string;
   pid: number;
   createdMs: number;
+  machine?: { hostCoreId: string; name: string };
 }
 
 const attachment = z.strictObject({
@@ -20,11 +21,21 @@ const attachment = z.strictObject({
     .refine((value) => !value.includes("/")),
   pid: z.number().int().positive(),
   createdMs: z.number().int().nonnegative(),
+  machine: z
+    .strictObject({
+      hostCoreId: z.string().min(1).max(256),
+      name: z
+        .string()
+        .min(1)
+        .max(256)
+        .refine((value) => !value.includes("/")),
+    })
+    .optional(),
   scope: z.string().max(256),
 });
 const PURPOSE = Buffer.from("sigo-local-host-attachment-v1");
 
-export function sealHostAttachment(route: DirectAttachment, secret: string, scope: string): string {
+export function sealHostAttachment(route: HostAttachment, secret: string, scope: string): string {
   const nonce = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", Buffer.from(secret, "base64url"), nonce);
   cipher.setAAD(PURPOSE);
@@ -39,7 +50,7 @@ export function openHostAttachment(
   proof: string,
   secret: string,
   scope: string,
-): DirectAttachment | undefined {
+): HostAttachment | undefined {
   try {
     const wire = Buffer.from(proof, "base64url");
     const decipher = createDecipheriv(
@@ -53,7 +64,10 @@ export function openHostAttachment(
       Buffer.concat([decipher.update(wire.subarray(28)), decipher.final()]).toString(),
     );
     const parsed = attachment.safeParse(payload);
-    if (parsed.success && parsed.data.scope === scope) return parsed.data;
+    if (parsed.success && parsed.data.scope === scope) {
+      const { socket, coreId, address, pid, createdMs, machine } = parsed.data;
+      return { socket, coreId, address, pid, createdMs, ...(machine && { machine }) };
+    }
   } catch {
     // 无法解封的附着凭据作废。
   }

@@ -180,6 +180,8 @@ fn sequence(value: f64) -> u64 {
 pub struct TerminalHostEvent {
     pub direct: Option<bool>,
     pub socket: Option<String>,
+    pub host_core_id: Option<String>,
+    pub machine_name: Option<String>,
     pub instance_pid: Option<u32>,
     pub instance_created_ms: Option<f64>,
     pub frame: Option<Buffer>,
@@ -201,6 +203,8 @@ impl TerminalHostEvent {
         TerminalHostEvent {
             direct: None,
             socket: None,
+            host_core_id: None,
+            machine_name: None,
             instance_pid: None,
             instance_created_ms: None,
             frame: None,
@@ -485,14 +489,16 @@ pub fn observe_terminal(
             &shared,
             &reader,
             expected,
-            |direct, socket, instance| {
+            |socket, host_core_id, machine_name, instance| {
                 if !report_route {
                     return;
                 }
                 on_event.call(
                     TerminalHostEvent {
-                        direct: Some(direct),
-                        socket: direct.then(|| socket.to_owned()),
+                        direct: Some(machine_name.is_none()),
+                        socket: Some(socket.to_owned()),
+                        host_core_id: Some(host_core_id.to_owned()),
+                        machine_name: machine_name.map(str::to_owned),
                         instance_pid: instance.map(|instance| instance.pid),
                         instance_created_ms: instance.map(|instance| instance.created_ms as f64),
                         ..TerminalHostEvent::empty()

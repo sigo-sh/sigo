@@ -56,6 +56,7 @@ export type NativeTerminalEvent =
       readonly kind: "route";
       readonly direct: boolean;
       readonly socket?: string;
+      readonly machine?: { hostCoreId: string; name: string };
       readonly instance?: { pid: number; createdMs: number };
     }
   | {
@@ -230,11 +231,20 @@ function readEvent(event: unknown): NativeTerminalEvent {
     if ("direct" in event && typeof event.direct === "boolean") {
       const socket =
         "socket" in event && typeof event.socket === "string" ? event.socket : undefined;
+      const machine =
+        !event.direct &&
+        "hostCoreId" in event &&
+        typeof event.hostCoreId === "string" &&
+        "machineName" in event &&
+        typeof event.machineName === "string"
+          ? { hostCoreId: event.hostCoreId, name: event.machineName }
+          : undefined;
       const pid = "instancePid" in event ? readSeq(event.instancePid) : undefined;
       const createdMs = "instanceCreatedMs" in event ? readSeq(event.instanceCreatedMs) : undefined;
       return {
         kind: "route",
         direct: event.direct,
+        ...(machine && { machine }),
         ...(socket && pid && createdMs !== undefined && { socket, instance: { pid, createdMs } }),
       };
     }

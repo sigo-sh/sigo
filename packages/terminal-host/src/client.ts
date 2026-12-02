@@ -343,7 +343,7 @@ export function subscribeTerminal(
     switch (data.kind) {
       case "route":
         direct = data.direct;
-        attachmentProof = data.direct ? data.proof : undefined;
+        attachmentProof = data.proof;
         return;
       case "guarded-paste-ready":
         guardedPasteReady = true;

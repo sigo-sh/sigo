@@ -36,8 +36,4 @@ export {
   type HostSelectResult,
 } from "./gesture.ts";
 
-export {
-  openHostAttachment,
-  sealHostAttachment,
-  type DirectAttachment,
-} from "./attachment-proof.ts";
+export { openHostAttachment, sealHostAttachment, type HostAttachment } from "./attachment-proof.ts";

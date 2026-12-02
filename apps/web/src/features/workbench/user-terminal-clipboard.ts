@@ -32,7 +32,6 @@ export function userTerminalClipboard(desktop: DesktopWorkbench | undefined) {
           throw new ImagePasteFailure("未能上传图片。单张图片不能超过 8 MiB。");
         return new Blob([new Uint8Array(result.bytes)], { type: result.type });
       },
-      readText: async () => clipboardText.parse(await native.readText()),
       writeText: (text: string) => native.writeText(text),
     };
   }
@@ -49,7 +48,6 @@ export function userTerminalClipboard(desktop: DesktopWorkbench | undefined) {
       const text = items.find((item) => item.types.includes("text/plain"));
       return text ? (await text.getType("text/plain")).text() : "";
     },
-    readText: () => clipboard.readText(),
     writeText: (text: string) => clipboard.writeText(text),
   };
 }
