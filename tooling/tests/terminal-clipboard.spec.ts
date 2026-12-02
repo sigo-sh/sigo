@@ -275,10 +275,31 @@ async function withNativeClipboardProbe(
   }
 }
 
+async function focusNativeClipboardWindow(app: Awaited<ReturnType<typeof launchDesktop>>) {
+  await expect
+    .poll(() =>
+      app.evaluate(({ app: electron, BrowserWindow }) => {
+        const view = BrowserWindow.getAllWindows()[0];
+        if (!view) throw new Error("缺少剪贴板测试窗口。");
+        if (!view.isFocused()) {
+          view.show();
+          if (process.platform === "darwin") electron.focus({ steal: true });
+          view.focus();
+          view.webContents.focus();
+        }
+        return view.isFocused();
+      }),
+    )
+    .toBe(true);
+}
+
 async function chooseNativePaste(app: Awaited<ReturnType<typeof launchDesktop>>) {
-  await app.evaluate(({ Menu }) => {
+  await focusNativeClipboardWindow(app);
+  // 菜单在主进程按原生焦点派发。DOM 焦点与菜单的 enabled 快照都可能先于它就绪。
+  await app.evaluate(({ BrowserWindow, Menu }) => {
     const item = Menu.getApplicationMenu()?.getMenuItemById("paste");
-    if (!item?.enabled) throw new Error("终端粘贴菜单不可用。");
+    if (!BrowserWindow.getAllWindows()[0]?.isFocused() || !item?.enabled)
+      throw new Error("工作台原生窗口未聚焦或终端粘贴菜单不可用。");
     item.click();
   });
 }
@@ -622,19 +643,29 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
 
 test("桌面原生菜单和系统快捷键读取位图与复制的图片文件 @desktop", async () => {
   test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 图形会话和隔离 hc");
-  await withNativeClipboardProbe(async (app, page, probe, _core, root) => {
+  await withNativeClipboardProbe(async (app, page, probe, core, root) => {
     const src = join(root, "复制的 图片.png");
     writeFileSync(src, samplePng);
     await app.evaluate(
       ({ clipboard, ClipboardItem }, { file, bytes }) => {
-        let count = 0;
+        const calls = { reads: 0, unexpected: 0 };
+        Reflect.set(globalThis, "sigo265ImageClipboardCalls", calls);
+        const rejectSystemClipboard = () => {
+          calls.unexpected++;
+          throw new Error("图片粘贴用例禁止读写系统剪贴板。");
+        };
+        for (const method of ["readText", "writeText", "clear"])
+          Object.defineProperty(clipboard, method, { value: rejectSystemClipboard });
         Object.defineProperty(clipboard, "read", {
           value: async () => {
-            count++;
+            calls.reads++;
             const image = { "image/png": new Blob([new Uint8Array(bytes)], { type: "image/png" }) };
             const reference = { "text/uri-list": new Blob([file], { type: "text/uri-list" }) };
             return [
-              new ClipboardItem({ "text/plain": "图片优先", ...(count === 1 ? image : reference) }),
+              new ClipboardItem({
+                "text/plain": "图片优先",
+                ...(calls.reads === 1 ? image : reference),
+              }),
             ];
           },
         });
@@ -642,34 +673,55 @@ test("桌面原生菜单和系统快捷键读取位图与复制的图片文件 @
       { file: pathToFileURL(src).href, bytes: [...samplePng] },
     );
     const input = page.getByRole("textbox", { name: "终端输入" });
+    async function waitForPaste(previous: Awaited<ReturnType<typeof probe>>) {
+      let reading = previous;
+      // PTY 可以分段交付，等本次新增字节包含完整结束标记，再解析同一份读数。
+      await expect
+        .poll(async () => {
+          reading = await probe();
+          return reading.keys.slice(previous.keys.length);
+        })
+        .toMatch(/1b5b3230317e$/u);
+      return reading;
+    }
+
+    await focusNativeClipboardWindow(app);
     const before = await probe();
     await chooseNativePaste(app);
-    await expect.poll(async () => (await probe()).keys.length).toBeGreaterThan(before.keys.length);
-    const bitmap = await probe();
+    const bitmap = await waitForPaste(before);
     const first = pastedPath(before.keys, bitmap.keys);
     expect(readFileSync(first)).toEqual(samplePng);
     await expect(input).toBeFocused();
 
     // 原生按键经 Electron 送到工作台。主进程只读替身，系统剪贴板保持原样。
-    if (process.platform === "darwin") await nativeKey(app, "V", ["meta"]);
-    else await chooseNativePaste(app);
-    await expect.poll(async () => (await probe()).keys.length).toBeGreaterThan(bitmap.keys.length);
-    const file = await probe();
+    if (process.platform === "darwin") {
+      await focusNativeClipboardWindow(app);
+      await nativeKey(app, "V", ["meta"]);
+    } else await chooseNativePaste(app);
+    const file = await waitForPaste(bitmap);
     const second = pastedPath(bitmap.keys, file.keys);
     expect(second).not.toBe(first);
     expect(readFileSync(second)).toEqual(samplePng);
+    await focusNativeClipboardWindow(app);
     await nativeKey(app, "X");
     await expect
       .poll(probe)
       .toMatchObject({ pid: before.pid, grid: before.grid, keys: file.keys + "78" });
+    const calls: unknown = await app.evaluate(() =>
+      Reflect.get(globalThis, "sigo265ImageClipboardCalls"),
+    );
+    expect(calls).toEqual({ reads: 2, unexpected: 0 });
     writeFileSync(
       join(evidenceDir("SIGO-267"), "desktop-image-pty.json"),
       JSON.stringify(
         {
           platform: process.platform,
+          coreSocket: core.socketPath,
+          electronPid: app.process().pid,
           before,
           bitmap,
           file,
+          calls,
           landedBytes: samplePng.length,
         },
         null,
