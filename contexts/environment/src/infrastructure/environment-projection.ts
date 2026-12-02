@@ -16,6 +16,7 @@ import { z } from "zod";
 import {
   coreDisplayName,
   coreMachineSchema,
+  normalizeMachineTargetState,
   type CoreMachine,
   type DirectoryFreshness,
   type EnvironmentDirectory,
@@ -126,12 +127,26 @@ export interface EnvironmentProjectionSnapshot {
   readonly machines: readonly MachineTargetStatus[];
 }
 
+export interface HostSyncTriggerEvent {
+  readonly path: string;
+  readonly coreId: string;
+  readonly reason: "initial" | "reconnect" | "missed" | "resync" | "event" | "refresh";
+  readonly fallbackMachines?: readonly CoreMachine[];
+}
+
+export interface UpdateMachinesOptions {
+  readonly blockedNames?: ReadonlySet<string>;
+  readonly recoveredIds?: readonly string[];
+}
+
 export interface ProjectedLocalCoreView {
   readonly path: string;
   readonly coreId: string;
   readonly coreName: string | null;
   readonly session: CoreRpcSession;
   readonly status: LocalCoreStatus;
+  readonly machineStatuses: ReadonlyMap<string, MachineTargetStatus>;
+  readonly blockedMachineNames: ReadonlySet<string>;
   readonly directory: {
     readonly terminals: readonly CoreRawTerminal[];
     readonly machines: readonly CoreMachine[];
@@ -187,6 +202,11 @@ interface ProjectedLocalCore {
   deletedSeq: Map<string, number>;
   machines: CoreMachine[];
   machineStatuses: Map<string, MachineTargetStatus>;
+  blockedMachineNames: Set<string>;
+  /** 收到 `missed` 后等待 `machine.list` 核对永久身份期间为真，防止未验身份的同名新终端覆盖合法快照。 */
+  pendingMachineVerify: boolean;
+  /** 机器目标断线/身份失配前最后一次在线的终端快照（按永久 machine.id 索引），恢复后清空对齐新快照。 */
+  staleMachineTerminals: Map<string, CoreRawTerminal[]>;
 }
 
 function readEnvPositiveInt(name: string): number | undefined {
@@ -291,6 +311,7 @@ export class EnvironmentProjection {
   readonly #streamListeners = new Set<(event: EnvironmentStreamEvent) => void>();
   readonly #deltaListeners = new Set<(delta: EnvironmentTerminalDelta) => void>();
   readonly #docListeners = new Set<(event: DocInvalidatedEvent) => void>();
+  readonly #hostSyncListeners = new Set<(event: HostSyncTriggerEvent) => void>();
   readonly #unwatchSessionOpened: () => void;
   readonly #unwatchStatusChanged: () => void;
 
@@ -346,11 +367,36 @@ export class EnvironmentProjection {
     };
   }
 
-  /** 机器目标状态合入扩展点（供 SIGO-259 `machine.list` 调度器写入每目标状态与新鲜度）。 */
+  /** 订阅宿主 core 需要同步机器目标状态的信号（供 `MachineTargetProjection` 统一调度 `machine.list`）。 */
+  onHostSync(listener: (event: HostSyncTriggerEvent) => void): () => void {
+    this.#hostSyncListeners.add(listener);
+    return () => {
+      this.#hostSyncListeners.delete(listener);
+    };
+  }
+
+  /** 对指定宿主 core 触发一次受保护的终端补读（用于机器目标恢复后对齐新终端快照）。 */
+  async syncHostTerminals(path: string, signal?: AbortSignal): Promise<void> {
+    if (this.#closed) return;
+    const core = this.#cores.get(path);
+    const session = this.#manager.getOpenSession(path);
+    if (!core || !core.ready || !session || session.state !== "open") return;
+    await this.#supplementDirectory(
+      core,
+      session,
+      core.snapshotGeneration,
+      core.seq,
+      signal,
+      false,
+    );
+  }
+
+  /** 机器目标状态合入扩展点（供 SIGO-259 `machine.list` 调度器写入每目标状态、新鲜度与身份拦截表）。 */
   updateMachines(
     localCoreId: string,
     machines: readonly CoreMachine[],
     statuses?: ReadonlyMap<string, MachineTargetStatus>,
+    options: UpdateMachinesOptions = {},
   ): void {
     let matched: ProjectedLocalCore | undefined;
     for (const core of this.#cores.values()) {
@@ -360,11 +406,54 @@ export class EnvironmentProjection {
       }
     }
     if (!matched) return;
-    matched.machines = [...machines];
-    if (statuses) {
-      matched.machineStatuses = new Map(statuses);
+
+    const nextBlocked = options.blockedNames
+      ? new Set(options.blockedNames)
+      : matched.blockedMachineNames;
+    const nextStatuses = statuses ? new Map(statuses) : matched.machineStatuses;
+    const nextMachines = [...machines];
+
+    // 先对未受身份拦截的旧在线机器做快照备份；若刚收到 missed 正在核对身份，则保留 missed 前的合法快照，
+    // 绝不让同址新 core 的终端覆盖旧目标的断线前备份。
+    if (!matched.pendingMachineVerify) {
+      this.#snapshotOnlineMachineTerminals(matched, nextBlocked, nextStatuses);
     }
-    if (matched.ready) {
+
+    const wasPendingVerify = matched.pendingMachineVerify;
+    matched.pendingMachineVerify = false;
+
+    const unchanged =
+      !wasPendingVerify &&
+      JSON.stringify(matched.machines) === JSON.stringify(nextMachines) &&
+      JSON.stringify([...matched.machineStatuses.entries()]) ===
+        JSON.stringify([...nextStatuses.entries()]) &&
+      matched.blockedMachineNames.size === nextBlocked.size &&
+      [...matched.blockedMachineNames].every((name) => nextBlocked.has(name));
+
+    matched.machines = nextMachines;
+    matched.machineStatuses = nextStatuses;
+    matched.blockedMachineNames = nextBlocked;
+
+    // 清除身份已验证恢复的机器目标的离线备份；已移除且未锁定的目标也清理备份。
+    const recoveredSet = new Set(options.recoveredIds ?? []);
+    const activeIds = new Set(nextMachines.map((machine) => machine.id));
+    for (const id of matched.staleMachineTerminals.keys()) {
+      if (recoveredSet.has(id) || !activeIds.has(id)) {
+        matched.staleMachineTerminals.delete(id);
+      }
+    }
+
+    // 移除已被身份拦截的 `machine.name/` 前缀的实时终端，绝不把同址新 core 终端留给旧目标。
+    if (nextBlocked.size > 0) {
+      for (const address of matched.terminals.keys()) {
+        const slash = address.indexOf("/");
+        if (slash > 0 && nextBlocked.has(address.slice(0, slash))) {
+          matched.terminals.delete(address);
+        }
+      }
+    }
+
+    if (!unchanged && matched.ready) {
       this.#emitSnapshot("resync");
     }
   }
@@ -397,8 +486,10 @@ export class EnvironmentProjection {
         coreName: core.coreName,
         session,
         status: this.#manager.status(path) ?? core.status,
+        machineStatuses: new Map(core.machineStatuses),
+        blockedMachineNames: new Set(core.blockedMachineNames),
         directory: {
-          terminals: [...core.terminals.values()].map((entry) => entry.raw),
+          terminals: this.#collectViewTerminals(core),
           machines: [...core.machines],
         },
       });
@@ -423,6 +514,12 @@ export class EnvironmentProjection {
       }
       for (const machine of core.machines) {
         if (machine.id !== coreId) continue;
+        if (
+          core.blockedMachineNames.has(machine.name) ||
+          core.machineStatuses.get(machine.id)?.state === "identity_mismatch"
+        ) {
+          return undefined;
+        }
         const fullAddress = `${machine.name}/${address}`;
         const entry = core.terminals.get(fullAddress);
         if (!entry) return undefined;
@@ -500,6 +597,7 @@ export class EnvironmentProjection {
           signal,
           true,
         );
+        this.#emitHostSync({ path, coreId: core.coreId, reason: "refresh" });
       }),
     );
     signal?.throwIfAborted();
@@ -537,6 +635,7 @@ export class EnvironmentProjection {
     this.#streamListeners.clear();
     this.#deltaListeners.clear();
     this.#docListeners.clear();
+    this.#hostSyncListeners.clear();
   }
 
   #prune(activePaths: readonly string[]): void {
@@ -617,6 +716,9 @@ export class EnvironmentProjection {
         deletedSeq: new Map(),
         machines: [],
         machineStatuses: new Map(),
+        blockedMachineNames: new Set(),
+        pendingMachineVerify: false,
+        staleMachineTerminals: new Map(),
       };
       this.#cores.set(path, core);
     }
@@ -720,13 +822,25 @@ export class EnvironmentProjection {
           return;
         }
         const parsed = coreDirectoryReplySchema.safeParse(reply);
+        this.#snapshotOnlineMachineTerminals(core);
         core.snapshotGeneration += 1;
         core.seq = 0;
         core.deletedSeq.clear();
         core.terminals.clear();
         if (parsed.success) {
-          core.machines = parseMachines(parsed.data.machines);
+          const fallbackMachines = parseMachines(parsed.data.machines);
+          if (this.#hostSyncListeners.size > 0) {
+            this.#emitHostSync({
+              path: core.path,
+              coreId: core.coreId,
+              reason: reason === "reconnect" ? "reconnect" : "initial",
+              fallbackMachines,
+            });
+          } else {
+            core.machines = fallbackMachines;
+          }
           for (const raw of parseRawTerminals(parsed.data.terminals ?? [])) {
+            if (this.#isBlockedAddress(core, raw.address)) continue;
             core.terminals.set(raw.address, { raw, seq: 0 });
           }
         }
@@ -759,12 +873,14 @@ export class EnvironmentProjection {
 
       core.subscription = sub;
       core.resubscribeAttempt = 0;
+      this.#snapshotOnlineMachineTerminals(core);
       core.snapshotGeneration += 1;
       core.seq = sub.initial.seq;
       core.deletedSeq.clear();
       core.terminals.clear();
 
       for (const raw of parseRawTerminals(sub.initial.terminals)) {
+        if (this.#isBlockedAddress(core, raw.address)) continue;
         core.terminals.set(raw.address, { raw, seq: sub.initial.seq });
       }
       this.#generation = Math.max(
@@ -793,6 +909,11 @@ export class EnvironmentProjection {
         coreId: core.coreId,
         docName: "herdr-app",
         reason: reason === "resync" ? "resync" : "snapshot",
+      });
+      this.#emitHostSync({
+        path: core.path,
+        coreId: core.coreId,
+        reason: reason === "reconnect" ? "reconnect" : reason === "resync" ? "resync" : "initial",
       });
 
       // 首帧快照后按需补读一次 terminal.list { all: true }，补齐未覆盖的已结束终端与 machines 列表；
@@ -932,11 +1053,16 @@ export class EnvironmentProjection {
     if (notification.kind === "heartbeat") return;
 
     if (notification.kind === "missed") {
+      this.#snapshotOnlineMachineTerminals(core);
+      if (this.#hostSyncListeners.size > 0 && core.machines.length > 0) {
+        core.pendingMachineVerify = true;
+      }
       core.snapshotGeneration += 1;
       core.seq = notification.seq;
       core.deletedSeq.clear();
       core.terminals.clear();
       for (const raw of parseRawTerminals(notification.terminals)) {
+        if (this.#isBlockedAddress(core, raw.address)) continue;
         core.terminals.set(raw.address, { raw, seq: notification.seq });
       }
       const syncedAt = this.#now();
@@ -957,6 +1083,11 @@ export class EnvironmentProjection {
       this.#emitDocInvalidated({
         coreId: core.coreId,
         docName: "herdr-app",
+        reason: "missed",
+      });
+      this.#emitHostSync({
+        path: core.path,
+        coreId: core.coreId,
         reason: "missed",
       });
 
@@ -987,6 +1118,14 @@ export class EnvironmentProjection {
 
     const address = notification.terminal;
     if (!address) return;
+    if (this.#isBlockedAddress(core, address)) return;
+    const slash = address.indexOf("/");
+    if (slash > 0) {
+      const machineName = address.slice(0, slash);
+      if (!core.machines.some((machine) => machine.name === machineName)) {
+        this.#emitHostSync({ path: core.path, coreId: core.coreId, reason: "event" });
+      }
+    }
 
     if (notification.type === "created") {
       const parsed = coreRawTerminalSchema.safeParse(notification.data);
@@ -1159,14 +1298,29 @@ export class EnvironmentProjection {
       const parsed = coreDirectoryReplySchema.safeParse(reply);
       if (!parsed.success) return;
 
+      if (!core.pendingMachineVerify) {
+        this.#snapshotOnlineMachineTerminals(core);
+      }
       const nextMachines = parseMachines(parsed.data.machines);
-      const machinesChanged = JSON.stringify(core.machines) !== JSON.stringify(nextMachines);
-      if (machinesChanged) {
-        core.machines = nextMachines;
+      let machinesChanged = false;
+      if (this.#hostSyncListeners.size > 0) {
+        // 挂载了机器目标投影器时统一走永久身份校验与状态机，避免裸覆写绕过校验。
+        this.#emitHostSync({
+          path: core.path,
+          coreId: core.coreId,
+          reason: "resync",
+          fallbackMachines: nextMachines,
+        });
+      } else {
+        machinesChanged = JSON.stringify(core.machines) !== JSON.stringify(nextMachines);
+        if (machinesChanged) {
+          core.machines = nextMachines;
+        }
       }
 
       let terminalsChanged = false;
       for (const raw of parseRawTerminals(parsed.data.terminals ?? [])) {
+        if (this.#isBlockedAddress(core, raw.address)) continue;
         // 防复活：查询发出之后若收到 removed 事件，绝不能被迟到的补读复活。
         const removedAt = core.deletedSeq.get(raw.address);
         if (removedAt !== undefined && removedAt > startSeq) continue;
@@ -1322,6 +1476,72 @@ export class EnvironmentProjection {
     }
   }
 
+  #isBlockedAddress(core: ProjectedLocalCore, fullAddress: string): boolean {
+    const slash = fullAddress.indexOf("/");
+    if (slash <= 0) return false;
+    return core.blockedMachineNames.has(fullAddress.slice(0, slash));
+  }
+
+  #snapshotOnlineMachineTerminals(
+    core: ProjectedLocalCore,
+    blockedNames: ReadonlySet<string> = core.blockedMachineNames,
+    statuses: ReadonlyMap<string, MachineTargetStatus> = core.machineStatuses,
+  ): void {
+    for (const machine of core.machines) {
+      if (!machine.name || machine.name.includes("/")) continue;
+      if (blockedNames.has(machine.name)) continue;
+      const status = statuses.get(machine.id);
+      if (status?.state === "identity_mismatch" || machine.state !== "connected") continue;
+      const prefix = `${machine.name}/`;
+      const current: CoreRawTerminal[] = [];
+      for (const { raw } of core.terminals.values()) {
+        if (!raw.address.startsWith(prefix)) continue;
+        current.push(raw);
+      }
+      if (current.length > 0) {
+        core.staleMachineTerminals.set(machine.id, current);
+      }
+    }
+  }
+
+  #collectViewTerminals(core: ProjectedLocalCore): CoreRawTerminal[] {
+    const result: CoreRawTerminal[] = [];
+    const seen = new Set<string>();
+    for (const { raw } of core.terminals.values()) {
+      if (this.#isBlockedAddress(core, raw.address)) continue;
+      result.push(raw);
+      seen.add(raw.address);
+    }
+    for (const machine of core.machines) {
+      if (!machine.name || machine.name.includes("/")) continue;
+      const status = core.machineStatuses.get(machine.id);
+      const offline =
+        core.blockedMachineNames.has(machine.name) ||
+        status?.state === "identity_mismatch" ||
+        machine.state !== "connected";
+      if (!offline) continue;
+      const prefix = `${machine.name}/`;
+      const cached = core.staleMachineTerminals.get(machine.id);
+      if (!cached) continue;
+      for (const raw of cached) {
+        const localAddr = raw.address.includes("/")
+          ? raw.address.slice(raw.address.indexOf("/") + 1)
+          : raw.address;
+        const fullAddress = `${prefix}${localAddr}`;
+        if (seen.has(fullAddress)) continue;
+        seen.add(fullAddress);
+        result.push({ ...raw, address: fullAddress });
+      }
+    }
+    return result;
+  }
+
+  #emitHostSync(event: HostSyncTriggerEvent): void {
+    for (const listener of this.#hostSyncListeners) {
+      listener(event);
+    }
+  }
+
   #resolveTarget(
     core: ProjectedLocalCore,
     fullAddress: string,
@@ -1329,9 +1549,11 @@ export class EnvironmentProjection {
     const slash = fullAddress.indexOf("/");
     if (slash < 0) return { coreId: core.coreId, localAddress: fullAddress };
     const machineName = fullAddress.slice(0, slash);
+    if (core.blockedMachineNames.has(machineName)) return undefined;
     const localAddress = fullAddress.slice(slash + 1);
     const machine = core.machines.find((candidate) => candidate.name === machineName);
     if (!machine || !localAddress) return undefined;
+    if (core.machineStatuses.get(machine.id)?.state === "identity_mismatch") return undefined;
     return { coreId: machine.id, localAddress };
   }
 
@@ -1479,25 +1701,51 @@ export class EnvironmentProjection {
       for (const machine of core.machines) {
         if (!machine.name || machine.name.includes("/")) continue;
         const prefix = `${machine.name}/`;
-        const machineTerminals: ProjectedTerminal[] = [];
-        for (const { raw } of core.terminals.values()) {
-          if (!raw.address.startsWith(prefix)) continue;
-          machineTerminals.push(projectTerminal(raw, raw.address.slice(prefix.length)));
-        }
         const customStatus = core.machineStatuses.get(machine.id);
+        const identityMismatch =
+          customStatus?.state === "identity_mismatch" || core.blockedMachineNames.has(machine.name);
+        const isConnected = !identityMismatch && machine.state === "connected";
+
+        const machineTerminals: ProjectedTerminal[] = [];
+        if (isConnected && !core.pendingMachineVerify) {
+          const liveRaw: CoreRawTerminal[] = [];
+          for (const { raw } of core.terminals.values()) {
+            if (!raw.address.startsWith(prefix)) continue;
+            liveRaw.push(raw);
+            machineTerminals.push(projectTerminal(raw, raw.address.slice(prefix.length)));
+          }
+          if (liveRaw.length > 0) {
+            core.staleMachineTerminals.set(machine.id, liveRaw);
+          }
+        } else {
+          // 断线、身份失配或 missed 后等待永久身份核对期间，保留上次合法快照，绝不混入未验身份的同名终端。
+          const cached = core.staleMachineTerminals.get(machine.id) ?? [];
+          for (const raw of cached) {
+            const localAddr = raw.address.includes("/")
+              ? raw.address.slice(raw.address.indexOf("/") + 1)
+              : raw.address;
+            machineTerminals.push(projectTerminal(raw, localAddr));
+          }
+        }
+        const effectiveFreshness: DirectoryFreshness =
+          customStatus?.freshness ?? (isConnected ? hostStatus.freshness : "stale");
         candidates.push({
           order: order++,
           sourceCoreId: core.coreId,
           machine,
           status: customStatus,
           terminals: machineTerminals,
-          freshness: customStatus?.freshness ?? hostStatus.freshness,
+          freshness: effectiveFreshness,
         });
       }
     }
 
     const rank = (candidate: MachineCandidate) =>
-      (candidate.machine.state === "connected" ? 0 : 2) + (candidate.terminals.length ? 0 : 1);
+      (candidate.status?.state === "identity_mismatch"
+        ? 4
+        : candidate.machine.state === "connected"
+          ? 0
+          : 2) + (candidate.terminals.length ? 0 : 1);
     const chosen = new Map<string, MachineCandidate>();
     for (const candidate of candidates) {
       const current = chosen.get(candidate.machine.id);
@@ -1508,6 +1756,11 @@ export class EnvironmentProjection {
     for (const candidate of [...chosen.values()].sort((a, b) => a.order - b.order)) {
       if (seen.has(candidate.machine.id)) continue;
       seen.add(candidate.machine.id);
+      const normalizedState =
+        candidate.status?.state ?? normalizeMachineTargetState(candidate.machine.state);
+      const rawState = candidate.status?.rawState ?? candidate.machine.state;
+      const reportedState =
+        normalizedState === "identity_mismatch" ? "identity_mismatch" : candidate.machine.state;
       cores.push({
         coreId: candidate.machine.id,
         name: candidate.machine.name,
@@ -1515,11 +1768,24 @@ export class EnvironmentProjection {
         machine: {
           id: candidate.machine.id,
           name: candidate.machine.name,
-          state: candidate.machine.state,
-          since: candidate.machine.since_ms,
-          why: candidate.machine.why,
-          host: candidate.machine.host,
-          version: candidate.machine.version,
+          state: reportedState,
+          ...(rawState && { rawState }),
+          since: candidate.status?.since ?? candidate.machine.since_ms,
+          why: candidate.status?.why ?? candidate.machine.why,
+          host: candidate.status?.host ?? candidate.machine.host,
+          version: candidate.status?.version ?? candidate.machine.version,
+          ...(candidate.status?.generation !== undefined && {
+            generation: candidate.status.generation,
+          }),
+          ...(candidate.status?.lastSyncedAt !== undefined && {
+            lastSyncedAt: candidate.status.lastSyncedAt,
+          }),
+          ...(candidate.status?.expectedId !== undefined && {
+            expectedId: candidate.status.expectedId,
+          }),
+          ...(candidate.status?.actualId !== undefined && {
+            actualId: candidate.status.actualId,
+          }),
         },
         terminals: candidate.terminals,
       });
@@ -1528,7 +1794,8 @@ export class EnvironmentProjection {
           id: candidate.machine.id,
           name: candidate.machine.name,
           sourceCoreId: candidate.sourceCoreId,
-          state: candidate.machine.state,
+          state: normalizedState,
+          rawState,
           freshness: candidate.freshness,
           since: candidate.machine.since_ms,
           why: candidate.machine.why,

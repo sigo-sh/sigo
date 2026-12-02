@@ -91,12 +91,15 @@ export function spaceName(
   });
 }
 
-/** 一个 `hc machine` 目标在侧栏里的展示：机器名、连接状态和断开时刻（SIGO-200）。 */
+/** 一个 `hc machine` 目标在侧栏里的展示：机器名、连接状态和断开时刻（SIGO-200 / SIGO-259）。 */
 export interface SpaceMachine {
   name: string;
   state: string;
+  rawState?: string | null | undefined;
   since: number | null;
   why: string | null;
+  expectedId?: string | undefined;
+  actualId?: string | undefined;
 }
 
 export interface ComputerSpace {
@@ -283,8 +286,13 @@ export function computerSpaces(
             ? {
                 name: core.machine.name,
                 state: core.machine.state,
+                ...(core.machine.rawState !== undefined && { rawState: core.machine.rawState }),
                 since: core.machine.since,
                 why: core.machine.why,
+                ...(core.machine.expectedId !== undefined && {
+                  expectedId: core.machine.expectedId,
+                }),
+                ...(core.machine.actualId !== undefined && { actualId: core.machine.actualId }),
               }
             : undefined,
           repository,
@@ -329,18 +337,19 @@ export function spaceOrder(rows: readonly ComputerSpace[]): Map<string, string[]
   return order;
 }
 
-/** `hc machine` 的连接状态：文案按 core 给出的状态词，恢复连接后目录和布局轮询会自动刷新。 */
+/** `hc machine` 的连接状态：文案按目标状态词，恢复连接后目录和布局会自动刷新。 */
 export function machineStatusText(
-  machine: Pick<SpaceMachine, "state" | "since">,
+  machine: Pick<SpaceMachine, "state" | "rawState" | "since">,
   now: number = Date.now(),
 ): string {
+  if (machine.state === "identity_mismatch") return "身份已变化";
+  if (machine.rawState === "needs_login" || machine.state === "needs_login") return "需要重新登录";
   switch (machine.state) {
     case "connected":
       return "在线";
     case "connecting":
+    case "reconnecting":
       return "正在重连…";
-    case "needs_login":
-      return "需要重新登录";
     default: {
       if (!machine.since) return "已断开";
       const minutes = Math.max(1, Math.floor((now - machine.since) / 60_000));

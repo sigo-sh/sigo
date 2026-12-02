@@ -198,4 +198,140 @@ describe("统一环境投影流契约", () => {
       }
     }).rejects.toThrow("Incomplete environment stream event.");
   });
+
+  test("单机器目标 status / delta 变更只影响该目标，不污染本机 core 与其他正常机器目标", () => {
+    const initial = environmentStreamEventSchema.parse({
+      kind: "snapshot",
+      revision: 1,
+      generation: 1,
+      reason: "initial",
+      localCore: {
+        state: "connected",
+        generation: 1,
+        freshness: "fresh",
+        lastSyncedAt: 1_000,
+      },
+      machines: [
+        {
+          id: "machine-a",
+          name: "alpha",
+          sourceCoreId: "core-1",
+          state: "connected",
+          freshness: "fresh",
+          generation: 1,
+        },
+        {
+          id: "machine-b",
+          name: "beta",
+          sourceCoreId: "core-1",
+          state: "connected",
+          freshness: "fresh",
+          generation: 1,
+        },
+      ],
+      directory: {
+        environmentId: "env-1",
+        name: "Mac",
+        freshness: "fresh",
+        cores: [
+          { coreId: "core-1", name: "默认 core", freshness: "fresh", terminals: [] },
+          {
+            coreId: "machine-a",
+            name: "alpha",
+            freshness: "fresh",
+            machine: {
+              id: "machine-a",
+              name: "alpha",
+              state: "connected",
+              since: null,
+              why: null,
+              host: "10.0.0.1",
+              version: "0.1.22",
+              generation: 1,
+            },
+            terminals: [{ address: "t1", name: "alpha-shell", state: "live" }],
+          },
+          {
+            coreId: "machine-b",
+            name: "beta",
+            freshness: "fresh",
+            machine: {
+              id: "machine-b",
+              name: "beta",
+              state: "connected",
+              since: null,
+              why: null,
+              host: "10.0.0.2",
+              version: "0.1.22",
+              generation: 1,
+            },
+            terminals: [{ address: "t1", name: "beta-shell", state: "live" }],
+          },
+        ],
+      },
+    });
+    let state = applyEnvironmentStreamEvent(undefined, initial).state;
+
+    // 仅机器 A 失配/失联：本机和机器 B 保持 fresh/connected。
+    const statusUpdate = environmentStreamEventSchema.parse({
+      kind: "status",
+      revision: 2,
+      generation: 1,
+      localCore: {
+        state: "connected",
+        generation: 1,
+        freshness: "fresh",
+        lastSyncedAt: 2_000,
+      },
+      freshness: "fresh",
+      machines: [
+        {
+          id: "machine-a",
+          name: "alpha",
+          sourceCoreId: "core-1",
+          state: "identity_mismatch",
+          freshness: "stale",
+          since: 2_000,
+          why: "身份已变化",
+          expectedId: "machine-a",
+          actualId: "machine-a-new",
+          generation: 1,
+        },
+        {
+          id: "machine-b",
+          name: "beta",
+          sourceCoreId: "core-1",
+          state: "connected",
+          freshness: "fresh",
+          generation: 1,
+        },
+      ],
+    });
+    state = applyEnvironmentStreamEvent(state, statusUpdate).state;
+    expect(state?.localCore.state).toBe("connected");
+    expect(state?.localCore.freshness).toBe("fresh");
+    expect(state?.directory.freshness).toBe("fresh");
+    const alphaCore = state?.directory.cores.find((c) => c.coreId === "machine-a");
+    const betaCore = state?.directory.cores.find((c) => c.coreId === "machine-b");
+    expect(alphaCore?.freshness).toBe("stale");
+    expect(alphaCore?.machine).toMatchObject({
+      state: "identity_mismatch",
+      expectedId: "machine-a",
+      actualId: "machine-a-new",
+    });
+    expect(betaCore?.freshness).toBe("fresh");
+    expect(betaCore?.machine?.state).toBe("connected");
+
+    // 仅机器 A 的 delta 带 freshness: "stale" 不会污染本机 core 的 freshness。
+    const machineDelta = environmentStreamEventSchema.parse({
+      kind: "delta",
+      revision: 3,
+      generation: 1,
+      coreId: "machine-a",
+      freshness: "stale",
+    });
+    state = applyEnvironmentStreamEvent(state, machineDelta).state;
+    expect(state?.localCore.freshness).toBe("fresh");
+    expect(state?.directory.freshness).toBe("fresh");
+  });
 });

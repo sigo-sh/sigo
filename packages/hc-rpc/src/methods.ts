@@ -60,6 +60,14 @@ export function readSessionDirectory(
   return session.call("terminal.list", finished ? { all: true } : {}, callOptions);
 }
 
+/** 在长期会话上读取宿主 core 已添加的机器目标状态（`machine.list`）。 */
+export function readSessionMachines(
+  session: CoreRpcSession,
+  options: CoreRpcCallOptions = {},
+): Promise<unknown> {
+  return session.call("machine.list", {}, options);
+}
+
 /** 在长期会话上执行 `machine.exec`。 */
 export async function execSessionProgram(
   session: CoreRpcSession,

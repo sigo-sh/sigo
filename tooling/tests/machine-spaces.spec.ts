@@ -369,9 +369,9 @@ test("目标断开时显示连接状态；恢复后补读断线期间在目标�
     )
     .toBe("unreachable");
   await expect(page.locator('[data-slot="machine-disconnected"]')).toBeVisible();
-  // 窗格本身也显示断线：终端视图已卸载，不再有可输入的「终端画面」。
-  await expect(page.locator('[data-slot="pane-card"]')).toContainText("终端已不可用");
-  await expect(page.getByRole("region", { name: "终端画面" })).toHaveCount(0);
+  // SIGO-259：单机器目标掉线时窗格保留最后一帧并暂停输入，底部显示该机器的失联条。
+  await expect(page.locator('[data-slot="pane-lost-bar"][data-target="tx"]')).toBeVisible();
+  await expect(page.locator('.terminal-viewport[data-lost="true"]')).toBeVisible();
   await page.keyboard.type("y");
   await expect
     .poll(async () => (await core.probe()).keys, { timeout: 1_000, intervals: [100] })

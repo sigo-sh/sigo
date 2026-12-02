@@ -42,6 +42,9 @@ function projectCoreDirectory({ coreId, name, machine, status, directory }: Core
         );
       })
     : undefined;
+  const targetStatus = machine?.targetStatus;
+  const machineFreshness =
+    targetStatus?.freshness ?? (machine && machine.state !== "connected" ? "stale" : undefined);
   return coreDirectorySchema.parse({
     coreId,
     name,
@@ -49,14 +52,23 @@ function projectCoreDirectory({ coreId, name, machine, status, directory }: Core
       machine: {
         id: machine.id,
         name: machine.name,
-        state: machine.state,
-        since: machine.since_ms,
-        why: machine.why,
-        host: machine.host,
-        version: machine.version,
+        state: targetStatus?.state === "identity_mismatch" ? "identity_mismatch" : machine.state,
+        ...(targetStatus?.rawState !== undefined && { rawState: targetStatus.rawState }),
+        since: targetStatus?.since ?? machine.since_ms,
+        why: targetStatus?.why ?? machine.why,
+        host: targetStatus?.host ?? machine.host,
+        version: targetStatus?.version ?? machine.version,
+        ...(targetStatus?.generation !== undefined && { generation: targetStatus.generation }),
+        ...(targetStatus?.lastSyncedAt !== undefined && {
+          lastSyncedAt: targetStatus.lastSyncedAt,
+        }),
+        ...(targetStatus?.expectedId !== undefined && { expectedId: targetStatus.expectedId }),
+        ...(targetStatus?.actualId !== undefined && { actualId: targetStatus.actualId }),
       },
     }),
-    ...(status && { freshness: status.freshness }),
+    ...((machineFreshness ?? status?.freshness) && {
+      freshness: machineFreshness ?? status?.freshness,
+    }),
     terminals,
   });
 }
@@ -110,6 +122,13 @@ export async function findLiveTerminal(
   if (reference.environmentId !== environmentId) throw new TerminalUnavailable();
   const core = await coreSessions.find(reference.coreId, signal);
   if (!core) throw new TerminalUnavailable();
+  // 机器目标离线或永久身份失配时直接拒绝附着，绝不向同址新 core 发起连接。
+  if (
+    core.machine &&
+    (core.machine.state !== "connected" || core.machine.targetStatus?.state === "identity_mismatch")
+  ) {
+    throw new TerminalUnavailable();
+  }
   const { terminals } = projectCoreDirectory(core);
   const candidate = terminals.find(({ address }) => address === reference.address);
   if (candidate?.state === "live") {

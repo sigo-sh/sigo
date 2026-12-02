@@ -69,18 +69,28 @@ export const coreMachineSchema: z.ZodObject<{
   id: z.ZodString;
   name: z.ZodString;
   state: z.ZodString;
+  rawState: z.ZodOptional<z.ZodNullable<z.ZodString>>;
   since: z.ZodNullable<z.ZodNumber>;
   why: z.ZodNullable<z.ZodString>;
   host: z.ZodNullable<z.ZodString>;
   version: z.ZodNullable<z.ZodString>;
+  generation: z.ZodOptional<z.ZodNumber>;
+  lastSyncedAt: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+  expectedId: z.ZodOptional<z.ZodString>;
+  actualId: z.ZodOptional<z.ZodString>;
 }> = z.object({
   id: referencePart,
   name: z.string().min(1).max(256),
   state: z.string().min(1).max(32),
+  rawState: z.string().min(1).max(32).nullable().optional(),
   since: z.number().int().nonnegative().nullable(),
   why: z.string().max(4096).nullable(),
   host: z.string().max(256).nullable(),
   version: z.string().max(64).nullable(),
+  generation: z.number().int().nonnegative().optional(),
+  lastSyncedAt: z.number().int().nonnegative().nullable().optional(),
+  expectedId: referencePart.optional(),
+  actualId: referencePart.optional(),
 });
 export type TerminalMachine = z.infer<typeof coreMachineSchema>;
 
