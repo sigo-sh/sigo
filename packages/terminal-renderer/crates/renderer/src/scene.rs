@@ -13,7 +13,7 @@ use crate::atlas::{Atlas, AtlasFull, Rasterizer};
 use crate::color::{Paint, Rgb, Theme};
 use crate::font::FontStack;
 use crate::glyphs::{self, GlyphInstance};
-use crate::grid::{Cell, Grid, attrs};
+use crate::grid::{Cell, Grid, UnderlineStyle, attrs};
 use crate::overlay::Overlay;
 
 /// 格子实例标志位（着色器里同名常量）。
@@ -23,6 +23,11 @@ pub mod flags {
     pub const STRIKE: u32 = 8;
     /// 不随亚行滚动平移（滚动条，SIGO-192）。
     pub const PINNED: u32 = 16;
+    /// 下划线样式（bit 8–10，与 UNDERLINE 一起置；单线不另置）。
+    pub const UNDERLINE_DOUBLE: u32 = 2 << 8;
+    pub const UNDERLINE_CURLY: u32 = 3 << 8;
+    pub const UNDERLINE_DOTTED: u32 = 4 << 8;
+    pub const UNDERLINE_DASHED: u32 = 5 << 8;
 }
 
 /// 一个格子实例：矩形（设备像素 x, y, w, h）、线色（下划线/删除线，含覆盖度乘数）、底色、标志。
@@ -364,7 +369,14 @@ impl Scene {
             let mut instance_flags = 0;
             if cell.attrs & attrs::INVISIBLE == 0 {
                 if cell.attrs & attrs::UNDERLINE != 0 {
-                    instance_flags |= flags::UNDERLINE;
+                    instance_flags |= flags::UNDERLINE
+                        | match cell.underline {
+                            UnderlineStyle::Double => flags::UNDERLINE_DOUBLE,
+                            UnderlineStyle::Curly => flags::UNDERLINE_CURLY,
+                            UnderlineStyle::Dotted => flags::UNDERLINE_DOTTED,
+                            UnderlineStyle::Dashed => flags::UNDERLINE_DASHED,
+                            UnderlineStyle::None | UnderlineStyle::Single => 0,
+                        };
                 }
                 if cell.attrs & attrs::STRIKETHROUGH != 0 {
                     instance_flags |= flags::STRIKE;

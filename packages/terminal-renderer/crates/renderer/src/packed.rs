@@ -6,7 +6,7 @@
 //! 行是外部输入（另一个线程写的共享内存）：长度与行号逐一核对，不合规返回 [`FrameError`]。
 
 use crate::frame::FrameError;
-use crate::grid::{Cell, Color, Cursor, CursorShape, Grid};
+use crate::grid::{Cell, Color, Cursor, CursorShape, Grid, UnderlineStyle};
 
 const CELL_WORDS: usize = 4;
 const EXTRA_WORDS: usize = 256;
@@ -121,6 +121,7 @@ pub fn apply_packed_row(
             text: grid.intern_text(&text),
             width,
             attrs: (style & 0xff) as u8,
+            underline: UnderlineStyle::from_code((style >> 13) & 7),
             fg: color(fg),
             bg: color(bg),
         });

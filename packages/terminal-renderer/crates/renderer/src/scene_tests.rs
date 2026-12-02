@@ -371,3 +371,48 @@ fn bench_full_rebuild_240x70() {
     }
     println!("整屏重建 {:?}/次", begin.elapsed() / 50);
 }
+
+#[test]
+fn underline_styles_ride_on_the_instance_flags() {
+    // 本地呈现路径的打包行带下划线样式（SIGO-288 留下）：单线只有 UNDERLINE 位，其余样式另编进 bit 8–10。
+    let mut grid = Grid::new(1, 1);
+    crate::packed::set_screen(
+        &mut grid,
+        &crate::packed::Screen {
+            cols: 6,
+            rows: 1,
+            cursor_x: 0,
+            cursor_y: 0,
+            cursor_flags: 0,
+            cursor_style: 0,
+            modes: 0,
+        },
+    );
+    let styles = [1u32, 2, 3, 4, 5, 0];
+    let cells: Vec<u32> = styles
+        .iter()
+        .flat_map(|&style| {
+            let underline = if style == 0 { 0 } else { 4 | (style << 13) };
+            ['x' as u32, 0, 0, underline]
+        })
+        .collect();
+    crate::packed::apply_packed_row(&mut grid, 0, &cells, &[0; 256]).unwrap();
+    let mut fixture = Fixture::new();
+    let mut scene = Scene::default();
+    update(&mut scene, &mut grid, &mut fixture, CursorLook::default());
+    let flags: Vec<u32> = scene.instances()[..6]
+        .iter()
+        .map(|cell| cell.flags)
+        .collect();
+    assert_eq!(
+        flags,
+        vec![
+            flags::UNDERLINE,
+            flags::UNDERLINE | flags::UNDERLINE_DOUBLE,
+            flags::UNDERLINE | flags::UNDERLINE_CURLY,
+            flags::UNDERLINE | flags::UNDERLINE_DOTTED,
+            flags::UNDERLINE | flags::UNDERLINE_DASHED,
+            0,
+        ]
+    );
+}
