@@ -45,3 +45,35 @@ it("接管条件尚未就绪时，排队按下的松开跟在同一队列且不�
     { value: "", event: release },
   ]);
 });
+
+it("等待视口排版的注意力意图在别人接管时失效", () => {
+  const flow = new InputFlow({
+    viewport: () => null,
+    panel: () => null,
+    visible: () => true,
+    setError: vi.fn(),
+    setUndelivered: vi.fn(),
+    setNotice: vi.fn(),
+    syncControl: vi.fn(),
+  });
+  const viewer: ViewerConnection = {
+    client: environmentClient({ via: "local", environmentId: "resize" }),
+    signal: new AbortController().signal,
+    visible: true,
+    visibilityRevision: 0,
+    requestedVisibility: true,
+    disconnect: vi.fn(),
+    observeSize: vi.fn(),
+    pendingInput: [],
+    attendOnResize: true,
+    control: { kind: "control", owner: "none", generation: "g1", streamId: "s" },
+  };
+  flow.applyControl(viewer, {
+    kind: "control",
+    owner: "other",
+    holder: { kind: "computer" },
+    generation: "g2",
+    streamId: "s",
+  });
+  expect(viewer.attendOnResize).toBeFalsy();
+});

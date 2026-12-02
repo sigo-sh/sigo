@@ -139,8 +139,6 @@ export class InputFlow {
         });
       return;
     }
-    viewer.attendOnResize = false;
-    viewer.attendRetries = 0;
     void this.acquire(viewer);
   }
 
@@ -243,6 +241,8 @@ export class InputFlow {
     viewer.host?.onControl(event);
     if (event.owner === "self") viewer.inputHeld = true;
     if (changed) {
+      viewer.attendOnResize = false;
+      viewer.attendRetries = 0;
       viewer.sceneLost?.();
       viewer.sceneInput?.cancel();
       setNotice({ holder: event.holder, banner: hadInput });
@@ -288,6 +288,8 @@ export class InputFlow {
       viewer.signal.aborted
     )
       return;
+    viewer.attendOnResize = false;
+    viewer.attendRetries = 0;
     const taking = new AbortController();
     viewer.taking = taking;
     const signal = AbortSignal.any([viewer.signal, taking.signal]);

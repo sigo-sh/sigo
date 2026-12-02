@@ -183,7 +183,6 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     { once: true },
   );
   connection.current = viewer;
-  let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   let restoreHistory = readViewportPreference(historyKey, 0);
   let restoringHistory = false;
   let releaseRenderer: (() => void) | undefined;
@@ -209,15 +208,12 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   if (client.target.via === "relay")
     signal.addEventListener("abort", discardPending, { once: true });
 
-  function scheduleResize() {
+  // ResizeObserver 在布局完成后给出本帧的最新尺寸；持续拖动时也能逐格重排。
+  function resizeToViewport() {
     const container = ports.viewport();
-    if (!viewer.visible) return;
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      if (!container) return;
-      if (viewer.attendOnResize) flow.claim(viewer);
-      else flow.resize(viewer, container);
-    }, 120);
+    if (!viewer.visible || !container) return;
+    if (viewer.attendOnResize) flow.claim(viewer);
+    else flow.resize(viewer, container);
   }
 
   /**
@@ -232,16 +228,15 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     if (document.visibilityState === "visible") onAttention();
   }
 
-  const resizeObserver = new ResizeObserver(scheduleResize);
+  const resizeObserver = new ResizeObserver(resizeToViewport);
   function observeSize(visible: boolean) {
     const container = ports.viewport();
     if (visible && container) {
       resizeObserver.observe(container);
-      window.addEventListener("resize", scheduleResize);
+      window.addEventListener("resize", resizeToViewport);
     } else {
-      clearTimeout(resizeTimer);
       resizeObserver.disconnect();
-      window.removeEventListener("resize", scheduleResize);
+      window.removeEventListener("resize", resizeToViewport);
     }
   }
   observeSize(viewer.visible);
@@ -361,7 +356,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         const first = !viewer.control;
         syncVisibility(event.streamId);
         flow.applyControl(viewer, event);
-        scheduleResize();
+        resizeToViewport();
         // 窗格刚挂上（打开、切到这个标签）就是获得注意；之后的控制事件（别处接手）不抢回。
         // 画面还没出来时等第一帧再接管（要按字宽算行列）。
         if (first) flow.claim(viewer);
@@ -508,9 +503,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       viewer.terminal?.blur();
       controller.abort();
       ports.reportViewers([]);
-      clearTimeout(resizeTimer);
       resizeObserver.disconnect();
-      window.removeEventListener("resize", scheduleResize);
+      window.removeEventListener("resize", resizeToViewport);
       window.removeEventListener("focus", onAttention);
       document.removeEventListener("visibilitychange", onVisibility);
       connection.current = null;

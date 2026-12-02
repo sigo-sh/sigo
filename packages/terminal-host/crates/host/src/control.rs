@@ -70,6 +70,14 @@ struct PasteWrite {
 }
 
 impl Pending {
+    /// attach 尚未返回时只保留连续 resize 的最后一个，输入和焦点仍按原顺序执行。
+    fn enqueue(self, queue: &mut Vec<Self>) {
+        if matches!(self, Self::Resize(..)) && matches!(queue.last(), Some(Self::Resize(..))) {
+            queue.pop();
+        }
+        queue.push(self);
+    }
+
     fn input_seq(&self) -> Option<u32> {
         match self {
             Self::Input(seq, _) => Some(*seq),
@@ -227,7 +235,7 @@ impl Control {
             }
             Active::Attaching { queue, release, .. } => {
                 *release = false;
-                queue.push(Pending::Resize(cols, rows));
+                Pending::Resize(cols, rows).enqueue(queue);
             }
             Active::None => {
                 if !state.streaming {
@@ -414,7 +422,7 @@ impl Control {
                 queue,
                 release: false,
                 ..
-            } => queue.push(command),
+            } => command.enqueue(queue),
             _ => {}
         }
     }
@@ -838,6 +846,7 @@ mod tests {
         let (control, mut core, events) = setup();
         control.take(100, 30, 41);
         control.input(1, b"a");
+        control.resize(110, 30);
         control.resize(90, 30);
         control.input(2, b"b");
 

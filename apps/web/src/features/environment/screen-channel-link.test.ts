@@ -139,6 +139,7 @@ describe("远程 Host 通道的 Worker 一侧（SIGO-189）", () => {
       transport.push(greeting);
       await expect.poll(() => transport.sent.length).toBe(1);
       subject.request({ ...press, seq: 1, event: { action: "press", code: "KeyB", mods: 0 } });
+      subject.request({ kind: "resize", id, cols: 120, rows: 30 });
       subject.request(keyUp);
       subject.request({ kind: "pause", id });
       release();
@@ -159,6 +160,69 @@ describe("远程 Host 通道的 Worker 一侧（SIGO-189）", () => {
       ]);
     } finally {
       release();
+      transport.push(undefined);
+      await running;
+    }
+  });
+
+  it("上行积压时，连续尺寸只发送反向拖回的最终网格，焦点保留原顺序", async () => {
+    const { subject } = link();
+    const transport = connection();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const running = subject.start(async () => ({
+      ...transport.value,
+      async send(body) {
+        await transport.value.send(body);
+        await held;
+      },
+    }));
+    transport.push(greeting);
+    const resize = (cols: number) => ({ kind: "resize", id, cols, rows: 24 });
+    const focus = { kind: "focus", id, focused: true };
+    try {
+      subject.request(resize(80));
+      await expect.poll(() => transport.sent.length).toBe(1);
+      const sibling = { ...resize(40), id: "other" };
+      subject.request(resize(110));
+      subject.request(sibling);
+      subject.request({ kind: "ready", id });
+      subject.request(resize(98));
+      subject.request(focus);
+      subject.request(resize(85));
+      subject.request(resize(75));
+      release();
+      await expect.poll(() => transport.sent.length).toBe(2);
+      expect(transport.sent[1]).toEqual({
+        channel,
+        messages: [
+          sibling,
+          { kind: "ready", id, received: greeting.length },
+          resize(98),
+          focus,
+          resize(75),
+        ],
+      });
+    } finally {
+      release();
+      transport.push(undefined);
+      await running;
+    }
+  });
+
+  it("本机回环放开输入权时，已排队的旧尺寸失效", async () => {
+    const { subject } = link();
+    const transport = connection();
+    const running = subject.start(async () => transport.value);
+    try {
+      subject.request({ kind: "resize", id, cols: 110, rows: 30 });
+      subject.request({ kind: "release", id });
+      transport.push(greeting);
+      await expect.poll(() => transport.sent.length).toBe(1);
+      expect(transport.sent[0]).toEqual({ channel, messages: [{ kind: "release", id }] });
+    } finally {
       transport.push(undefined);
       await running;
     }

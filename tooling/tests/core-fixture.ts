@@ -28,10 +28,12 @@ type ProbeMode =
   | "blocked"
   | "keyboard-events"
   | "bracketed-paste"
+  | "grid"
   | "history-keys"
   | "search-history";
 // 与 probe.py 的 MODES 一致：夹具模式按同样的字节画面。
 const PROBE_MODES: Record<ProbeMode, readonly [string, string]> = {
+  grid: ["", ""],
   blocked: ["", ""],
   fullscreen: ["\x1b[?1049h\x1b[?1000h\x1b[?1006h", ""],
   link: ["", "\r\n\x1b]8;;https://sigo.example/doc\x1b\\docs\x1b]8;;\x1b\\"],

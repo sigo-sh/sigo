@@ -3,6 +3,7 @@
 第二个参数是画面模式：`fullscreen` 像 vim 一样进 alt screen 并开 SGR 鼠标上报，用来验收滚轮与点击；
 `link` 在第二行画一个 OSC 8 链接，`keyboard-events` 开启 kitty 按键事件上报。
 `history-keys` 先填历史。stdin 的 e/z 开关增强、v/b 开关备用屏；增强 PageUp 的松开也会退出增强模式。
+`grid` 在 SIGWINCH 后按实际行列在右下角重画 X。
 `search-history` 写入 1004 条带编号的匹配，其中最早一条区分大小写。
 """
 
@@ -59,10 +60,19 @@ def main():
         image_row = b"\x1b[6;1H\x1b_Gi=8,p=1,a=T,f=32,s=2,v=1,c=8,r=2,q=2;" + picture + b"\x1b\\"
         if not once:
             suffix += image_row
-    def paint():
-        os.write(1, prefix + b"\x1b[2J\x1b[HKEYS[" + keys.hex().encode() + b"]" + suffix)
 
-    if continuous:
+    show_grid = sys.argv[2:3] == ["grid"]
+    if show_grid:
+        os.write(1, b"\x1b[?1049h")
+
+    def paint():
+        picture = prefix + b"\x1b[2J\x1b[HKEYS[" + keys.hex().encode() + b"]" + suffix
+        if show_grid:
+            cols, rows = os.get_terminal_size(0)
+            picture += f"\r\nGRID[{cols}x{rows}]\x1b[{rows};{cols}HX".encode()
+        os.write(1, picture)
+
+    if continuous or show_grid:
         signal.signal(signal.SIGWINCH, lambda _signal, _frame: paint())
     if redraw:
         def redraw_after_resize(_signal, _frame):

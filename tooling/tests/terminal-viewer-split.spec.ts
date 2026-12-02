@@ -16,6 +16,7 @@ import { captureScreen, cleanUp, layoutRpc, startCore } from "./core-fixture.ts"
 import { launchDesktop } from "./desktop-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
+import { seedTerminalSplit } from "./terminal-split-fixture.ts";
 
 async function picture(canvas: Locator) {
   return canvas.evaluate((el) => {
@@ -123,41 +124,7 @@ for (const desktop of [false, true]) {
       const { probe } = core;
       const [right, bottom] = core.extraAddresses;
       if (!right || !bottom) throw new Error("未能创建相邻终端");
-      const leaf = (id: string, terminal: string) => ({ id, type: "block", content: { terminal } });
-      expect(
-        (
-          await layoutRpc(socket, "doc.set", {
-            version: 0,
-            value: {
-              spaces: [
-                {
-                  id: "space",
-                  name: "探针",
-                  folder: "",
-                  tabs: [
-                    {
-                      id: "tab",
-                      name: "探针",
-                      root: {
-                        id: "columns",
-                        type: "column",
-                        children: [
-                          {
-                            id: "rows",
-                            type: "row",
-                            children: [leaf("sample", "t7"), leaf("right", right)],
-                          },
-                          leaf("bottom", bottom),
-                        ],
-                      },
-                    },
-                  ],
-                },
-              ],
-            },
-          })
-        ).result,
-      ).toEqual({ version: 1 });
+      await seedTerminalSplit(socket, right, bottom);
       let viewer = page;
       if (desktop) {
         app = await launchDesktop(root, undefined, { env: { HC_SOCKET: socket } });
@@ -198,16 +165,16 @@ for (const desktop of [false, true]) {
       );
       const input = writer.getByRole("textbox", { name: "终端输入" }).first();
       await input.fill("q");
-      await expect.poll(async () => (await probe()).keys).toContain("71");
+      await expect.poll(async () => (await probe()).keys).toBe("71");
       const before = await probe();
       const sample = viewer.locator('[data-layout-pane="sample"]');
+      const horizontal = viewer.locator('[data-layout-split="rows"] > [role="separator"]');
       const canvas = sample.locator("canvas").first();
       const output = sample.getByRole("region", { name: "终端画面" });
       const fit = sample.getByRole("button", { name: "完整画面", exact: true });
       const original = sample.getByRole("button", { name: "原字号", exact: true });
       await expect(fit).toBeVisible();
       const originalPicture = await picture(canvas);
-      const horizontal = viewer.locator('[data-layout-split="rows"] > [role="separator"]');
       const vertical = viewer.locator('[data-layout-split="columns"] > [role="separator"]');
       await requireScreenText(viewer);
       const readScreen = await captureScreen(viewer);
@@ -263,6 +230,31 @@ for (const desktop of [false, true]) {
         )
         .toBeLessThan(1);
       console.log("查看端横竖拖动与缩放前后的真实 PTY", before);
+      await sample.getByRole("textbox", { name: "终端输入" }).fill("m");
+      await expect.poll(async () => (await probe()).keys).toBe("716e6d");
+      const localGrid = (await probe()).grid;
+      await expect(horizontal).not.toHaveAttribute("aria-disabled", "true");
+      const line = await horizontal.boundingBox();
+      if (!line) throw new Error("分隔线不可见");
+      const x = line.x + line.width / 2;
+      const y = line.y + line.height / 2;
+      await viewer.mouse.move(x, y);
+      await viewer.mouse.down();
+      let taken;
+      try {
+        await viewer.mouse.move(x + 50, y, { steps: 8 });
+        await expect.poll(async () => (await probe()).grid[0]).toBeGreaterThan(localGrid[0]);
+        await input.fill("q");
+        await expect.poll(async () => (await probe()).keys).toBe("716e6d71");
+        await expect.poll(async () => (await probe()).grid[0]).toBeGreaterThan(localGrid[0] * 2);
+        taken = await probe();
+        await viewer.mouse.move(x - 50, y, { steps: 12 });
+      } finally {
+        await viewer.mouse.up();
+      }
+      await expect(fit).toBeVisible();
+      await expect(horizontal).not.toHaveAttribute("aria-disabled", "true");
+      expect(await probe()).toEqual(taken);
     } finally {
       await cleanUp(
         () => writer.close(),

@@ -163,6 +163,12 @@ export class ScreenLink {
       }
     }
     if (
+      !this.#options.versioned &&
+      (request.kind === "release" || request.kind === "unsubscribe" || request.kind === "take")
+    ) {
+      this.#queue = this.#queue.filter((pending) => pending.id !== id || pending.kind !== "resize");
+    }
+    if (
       request.kind === "search" &&
       updateEncoder.encode(this.#encodeUpdate([request])).length > MAX_UPDATE_BYTES
     ) {
@@ -175,6 +181,15 @@ export class ScreenLink {
         if (request.kind === "search") this.#rejectSearch(pending);
         return false;
       });
+    }
+    if (request.kind === "resize") {
+      // 相邻窗格和画面流量回执可以穿插；同一订阅的输入、焦点和接管仍按原顺序处理。
+      const index = this.#queue.findLastIndex(
+        (pending) => pending.id === request.id && pending.kind !== "ready",
+      );
+      const previous = this.#queue[index];
+      if (previous?.kind === "resize" && previous.requestId === request.requestId)
+        this.#queue.splice(index, 1);
     }
     this.#queue.push(
       request.kind === "ready"
