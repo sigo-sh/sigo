@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Worker } from "@playwright/test";
 
 import { evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
@@ -12,6 +12,8 @@ import { captureWorkbench } from "./space-switch-frames.ts";
 // 真实隔离 core：每个探针终端第二行画一条独立色标（sceneMarkers），画布上的色标与 DOM 卡片标题的相对位置
 // 在每一帧里都应不变——分隔线拖动、窗口缩放、拆分时任何一帧两者错开就是画布与 DOM 不同帧。PTY 行列只信探针。
 // 渲染提交线程可配置（`sigo:render-thread`）：渲染 Worker 与主线程两种都跑同一套断言。
+// SIGO-292：强制 WebGL2 后端（`sigo:render-backend`）时同一套断言再跑一遍，并数页面与各 Worker 里建过的 GL 上下文：
+// 单画布、单上下文，切标签、拆分、缩窗口都不再多建。
 
 test.setTimeout(240_000);
 
@@ -142,6 +144,23 @@ function inspectFrames(frames: readonly { png: Buffer }[]): Sampling {
   return { frames: images.length, positions: positions.size, torn };
 }
 
+/** 换场景的逐帧读数：旧场景帧、新场景帧，以及两者都不是的中间帧（空白、两场景混画、色标缺一部分）。 */
+function intermediateFrames(frames: readonly { png: Buffer }[]) {
+  const colors = [...PANES.map(({ color }) => color), BACKGROUND_COLOR];
+  let old = 0;
+  let target = 0;
+  const intermediate: number[] = [];
+  frames.forEach(({ png }, frame) => {
+    const seen = findMarkers(decodePng(png), colors).map(Boolean);
+    const background = seen.at(-1);
+    const panes = seen.slice(0, -1);
+    if (!background && panes.every(Boolean)) old += 1;
+    else if (background && !panes.some(Boolean)) target += 1;
+    else intermediate.push(frame);
+  });
+  return { frames: frames.length, old, target, intermediate };
+}
+
 /** 采一段动作期间 Chromium 合成的每一帧（动作完再等画面静止）。 */
 async function sample(page: Page, action: () => Promise<void>) {
   const stop = await captureWorkbench(page);
@@ -208,15 +227,77 @@ async function markersOnScreen(page: Page, colors: readonly Rgb[]) {
   return findMarkers(shot, colors).map((box) => box && { x: box.x, y: box.y });
 }
 
-for (const thread of ["worker", "main"] as const) {
-  test(`单画布（${thread} 提交）：多窗格同画布，拖分隔线、缩窗口、拆分逐帧采样，后台标签的终端跟着窗口改行列`, async ({
+/** 包住 getContext：记下这个全局里每次取到的 GPU 上下文种类（页面用 init 脚本、Worker 用 evaluate 装上）。 */
+function countGpuContexts() {
+  const scope = globalThis as unknown as { sigoGpuContexts?: string[] };
+  if (scope.sigoGpuContexts) return;
+  const seen: string[] = [];
+  scope.sigoGpuContexts = seen;
+  const gpuKinds = new Set(["webgl", "webgl2", "experimental-webgl", "webgpu"]);
+  for (const owner of [
+    typeof HTMLCanvasElement === "undefined" ? undefined : HTMLCanvasElement.prototype,
+    typeof OffscreenCanvas === "undefined" ? undefined : OffscreenCanvas.prototype,
+  ]) {
+    if (!owner) continue;
+    const original = owner.getContext as (this: unknown, ...args: unknown[]) => unknown;
+    Object.defineProperty(owner, "getContext", {
+      configurable: true,
+      writable: true,
+      value: function getContext(this: unknown, ...args: unknown[]) {
+        const context = original.apply(this, args);
+        const kind = String(args[0]);
+        if (context && gpuKinds.has(kind)) seen.push(kind);
+        return context;
+      },
+    });
+  }
+}
+
+/**
+ * 数 GL 上下文：页面 init 脚本里装计数；每个 Worker 一出现就装，渲染器的 wasm 请求等装好了才放行（上下文都在
+ * wasm 起来之后建，计数不会漏）。
+ */
+async function watchGpuContexts(page: Page) {
+  await page.addInitScript(countGpuContexts);
+  const patches = new Map<Worker, Promise<void>>();
+  page.on("worker", (worker) => {
+    patches.set(
+      worker,
+      worker.evaluate(countGpuContexts).catch(() => undefined),
+    );
+  });
+  await page.route(/sigo_terminal_renderer_bg-[^/]*\.wasm$/, async (route) => {
+    await Promise.all(patches.values());
+    await route.continue();
+  });
+  return async () => {
+    const read = () =>
+      (globalThis as unknown as { sigoGpuContexts?: string[] }).sigoGpuContexts ?? [];
+    const lists = [
+      await page.evaluate(read),
+      ...(await Promise.all(page.workers().map((worker) => worker.evaluate(read).catch(() => [])))),
+    ];
+    return lists.flat();
+  };
+}
+
+const CONFIGS = [
+  { thread: "worker", backend: "auto" },
+  { thread: "main", backend: "auto" },
+  { thread: "worker", backend: "webgl2" },
+  { thread: "main", backend: "webgl2" },
+] as const;
+
+for (const { thread, backend } of CONFIGS) {
+  const variant = backend === "webgl2" ? `${thread}-webgl2` : thread;
+  test(`单画布（${thread} 提交${backend === "webgl2" ? "，强制 WebGL2" : ""}）：多窗格同画布，拖分隔线、缩窗口、拆分逐帧采样，后台标签的终端跟着窗口改行列`, async ({
     page,
   }) => {
     test.skip(!hc, "需要 SIGO_TEST_HC：PTY 行列与色标要真实 core");
     const root = mkdtempSync("/tmp/hb-canvas-");
     let core: Awaited<ReturnType<typeof startCore>> | undefined;
     let local: LocalEnvironment | undefined;
-    const evidence = evidenceDir("SIGO-286");
+    const evidence = evidenceDir(backend === "webgl2" ? "SIGO-292" : "SIGO-286");
     try {
       core = await startCore(join(root, "core"), "c-a", undefined, {
         extraTerminals: ["c-b", "c-c", "c-d"],
@@ -254,10 +335,15 @@ for (const thread of ["worker", "main"] as const) {
       });
       expect(reply.result).toEqual({ version: 1 });
       local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-      await page.addInitScript((thread) => {
-        localStorage.setItem("sigo:local-presentation", "on");
-        localStorage.setItem("sigo:render-thread", thread);
-      }, thread);
+      const gpuContexts = await watchGpuContexts(page);
+      await page.addInitScript(
+        ({ thread, backend }) => {
+          localStorage.setItem("sigo:local-presentation", "on");
+          localStorage.setItem("sigo:render-thread", thread);
+          localStorage.setItem("sigo:render-backend", backend);
+        },
+        { thread, backend },
+      );
       await page.setViewportSize({ width: 1200, height: 800 });
       await local.signIn(page);
       await page.goto(local.href);
@@ -267,6 +353,8 @@ for (const thread of ["worker", "main"] as const) {
         .click();
       const stage = page.locator(".workspace-stage");
       await expect(stage).toHaveAttribute("data-canvas-stage", thread);
+      if (backend === "webgl2")
+        await expect(stage).toHaveAttribute("data-canvas-backend", "webgl2");
       await expect(page.locator('[data-slot="pane-card"]:visible')).toHaveCount(3);
       // 三个窗格都接上了本地 VT，渲染器读到探针的首屏。
       await expect
@@ -284,7 +372,7 @@ for (const thread of ["worker", "main"] as const) {
       await expect
         .poll(() => markersOnScreen(page, [...PANES.map(({ color }) => color), BACKGROUND_COLOR]))
         .toEqual([...PANES.map(({ address }) => expected[address]), undefined]);
-      await page.screenshot({ path: join(evidence, `single-canvas-${thread}.png`) });
+      await page.screenshot({ path: join(evidence, `single-canvas-${variant}.png`) });
 
       // 先切到另一个标签看一眼（本设备按窗格尺寸接管 t10），再切回来：t10 成了后台标签里本设备持有的终端。
       const tabs = page.getByRole("region", { name: "标签栏" });
@@ -359,28 +447,51 @@ for (const thread of ["worker", "main"] as const) {
           // 拆分让被拆的窗格换了父节点、重挂渲染器：等三个色标都回到画布上再收帧。
           await expect
             .poll(async () =>
-              (await markersOnScreen(page, PANES.map(({ color }) => color))).every(Boolean),
+              (
+                await markersOnScreen(
+                  page,
+                  PANES.map(({ color }) => color),
+                )
+              ).every(Boolean),
             )
             .toBe(true);
         }),
       );
 
-      // 切到后台标签：画布换场景只画它；它的行列就是在后台时已经改好的那份。
-      await tabs.getByRole("tab", { name: "后台" }).click();
-      await expect
-        .poll(async () =>
-          (await markersOnScreen(page, [PANES[0].color, BACKGROUND_COLOR])).map(Boolean),
-        )
-        .toEqual([false, true]);
+      // 切到后台标签：画布换场景只画它；它的行列就是在后台时已经改好的那份。逐帧数切换中间帧：既不是旧场景
+      // （三个色标、没有后台色标）也不是新场景（只有后台色标）的帧。
+      const switchFrames = await sample(page, async () => {
+        await tabs.getByRole("tab", { name: "后台" }).click();
+        await expect
+          .poll(async () =>
+            (await markersOnScreen(page, [PANES[0].color, BACKGROUND_COLOR])).map(Boolean),
+          )
+          .toEqual([false, true]);
+      });
+      const switching = intermediateFrames(switchFrames);
       expect(await paneGrid(page, "c-d")).toEqual(backgroundAfter);
       expect((await probeBackground()).grid).toEqual(backgroundAfter);
 
+      const contexts = await gpuContexts();
       writeFileSync(
-        join(evidence, `frames-${thread}.json`),
-        JSON.stringify({ thread, initialBackground, backgroundAfter, readings }, null, 2),
+        join(evidence, `frames-${variant}.json`),
+        JSON.stringify(
+          { thread, backend, initialBackground, backgroundAfter, readings, switching, contexts },
+          null,
+          2,
+        ),
       );
+      console.log(`单画布切标签中间帧（${variant}）`, JSON.stringify(switching));
+      console.log(`GPU 上下文（${variant}）`, JSON.stringify(contexts));
+      // 切标签的中间帧（SIGO-292 AC2）：画布即时换场景要等 SIGO-290 删掉场景闸门，先记读数不断言。
+      test.info().annotations.push({
+        type: `${variant} 切标签中间帧`,
+        description: JSON.stringify(switching),
+      });
+      // 强制 WebGL2：整页（含渲染 Worker）只建过一个 GL 上下文，没有 WebGPU 上下文，也没有探测用的临时上下文。
+      if (backend === "webgl2") expect(contexts).toEqual(["webgl2"]);
       console.log(
-        `SIGO-286 逐帧（${thread}）`,
+        `SIGO-286 逐帧（${variant}）`,
         JSON.stringify(
           Object.fromEntries(
             Object.entries(readings).map(([key, { frames, positions, torn }]) => [
@@ -398,7 +509,7 @@ for (const thread of ["worker", "main"] as const) {
         // 同帧（AC2）现在不成立：CDP 逐帧里每步第一帧画布已到新位置、DOM 标题还在旧位置，两种提交线程一样；
         // 读数写进证据与注解，不在这里断言（SIGO-286 笔记「逐帧读数」）。
         test.info().annotations.push({
-          type: `${thread} ${name} 不同帧`,
+          type: `${variant} ${name} 不同帧`,
           description: JSON.stringify(reading.torn),
         });
       }
