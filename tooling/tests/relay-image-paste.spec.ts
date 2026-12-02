@@ -111,7 +111,7 @@ async function inspectWire(page: Page, pause: Pause, keepUploadOnBlur: boolean) 
       if (upload && waiting) {
         waiting = false;
         held = { release: () => browser.send(message), cut };
-      } else if (!(pause === "final-ack" && held && commands === commandCount)) {
+      } else if (!(upload && pause === "final-ack" && held && commands === commandCount)) {
         browser.send(message);
       }
     });
