@@ -37,6 +37,7 @@ export function startTerminalClipboard({
   const signal = AbortSignal.any([lifetime, controller.signal]);
   let committing = false;
   let completed = false;
+  let unknownReported = false;
   const failures = {
     empty: "剪贴板中没有可粘贴的内容。",
     unsupported: "未能上传图片。图片格式无效或不受支持。",
@@ -48,8 +49,14 @@ export function startTerminalClipboard({
     controller.abort();
   }
 
+  function reportUnknown() {
+    if (unknownReported || !ownsFeedback()) return;
+    unknownReported = true;
+    report(terminalImageNotice.unknown);
+  }
+
   function interrupted() {
-    if (committing && ownsFeedback()) report(terminalImageNotice.unknown);
+    if (committing) reportUnknown();
   }
 
   return {
@@ -102,9 +109,8 @@ export function startTerminalClipboard({
             committing = true;
           },
         );
-        if (!ownsFeedback()) return;
-        if (result === "unknown") report(terminalImageNotice.unknown);
-        else report(result === "written" ? "" : terminalImageNotice.unsent);
+        if (result === "unknown") reportUnknown();
+        else if (ownsFeedback()) report(result === "written" ? "" : terminalImageNotice.unsent);
       } catch (error) {
         if (!signal.aborted && ownsFeedback())
           report(error instanceof ImagePasteFailure ? error.message : terminalImageNotice.failed);

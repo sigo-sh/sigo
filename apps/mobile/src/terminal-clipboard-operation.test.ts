@@ -96,10 +96,31 @@ it("完成命令发出后断开时提示结果未知，只写一次且不重试"
   const pending = paste.complete(image);
   await sent.promise;
   lifetime.abort();
+  expect(report).toHaveBeenCalledExactlyOnceWith(terminalImageNotice.unknown);
   receipt.reject(new Error("连接已断开"));
   await pending;
   expect(finish).toHaveBeenCalledOnce();
   expect(report).toHaveBeenCalledExactlyOnceWith(terminalImageNotice.unknown);
+});
+
+it.each([
+  ["written", ""],
+  ["unsent", terminalImageNotice.unsent],
+] as const)("中止后收到明确回执 %s 时更新反馈", async (result, message) => {
+  const sent = Promise.withResolvers<void>();
+  const receipt = Promise.withResolvers<typeof result>();
+  const finish = vi.fn<TerminalImageUpload["finish"]>(async (_command, beforeSend) => {
+    beforeSend();
+    sent.resolve();
+    return receipt.promise;
+  });
+  const { paste, lifetime, report } = operation({ post: vi.fn(), finish, close: vi.fn() });
+  const pending = paste.complete(image);
+  await sent.promise;
+  lifetime.abort();
+  receipt.resolve(result);
+  await pending;
+  expect(report.mock.calls).toEqual([[terminalImageNotice.unknown], [message]]);
 });
 
 it("查看流结束时通知原生读取取消，迟到的文本或图片不会提交", async () => {
