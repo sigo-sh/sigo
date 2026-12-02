@@ -1,6 +1,11 @@
 import { defineConfig } from "@playwright/test";
+import { z } from "zod";
 
 import { galleryServer } from "./gallery-server.ts";
+
+const workerLimit = process.env.SIGO_TEST_WORKERS;
+const workers =
+  workerLimit === undefined ? undefined : z.coerce.number().int().positive().parse(workerLimit);
 
 const browserName = (process.env.SIGO_TEST_BROWSER_NAME ?? "chromium") as
   | "chromium"
@@ -18,6 +23,8 @@ const chromiumGpuArgs = [
 // Electron 用例都打 @desktop 标签，单独一个 project 串行跑：一台机器只有一份系统键盘焦点，
 // 并行的桌面窗口会互相抢焦点，原生按键落到别的窗口。其余用例照常并行。
 export default defineConfig({
+  // 本机重跑时可限制并发，减少时序验收与其他浏览器争用资源。
+  ...(workers && { workers }),
   testDir: ".",
   testMatch: "*.spec.ts",
   // 全部按系统「减少动态效果」跑：CSS 与 motion 动画都压掉，断言不等动画（ADR-0010）。
