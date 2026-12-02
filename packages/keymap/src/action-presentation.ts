@@ -43,6 +43,7 @@ export const SHORTCUT_ACTIONS: Readonly<
   "resize-split": ["调整窗格大小", "当前窗格", "需要可调整的分屏"],
   "rename-tab": ["重命名标签", "当前标签", "需要可编辑的标签"],
   "terminal-search": ["搜索终端", "当前终端", "需要可搜索的终端输出"],
+  "redraw-terminal": ["重绘终端", "当前终端", "需要持有输入权"],
   "search-next": ["下一个匹配", "当前终端", "需要打开终端搜索且有匹配"],
   "search-previous": ["上一个匹配", "当前终端", "需要打开终端搜索且有匹配"],
   "command-palette": ["命令面板", "当前工作台", "需要打开工作台"],

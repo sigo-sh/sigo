@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 import { environmentClient } from "../environment/environment-api.ts";
-import type { HostInputEvent } from "./host-control.ts";
+import { HostInput, type HostInputEvent } from "./host-control.ts";
 import { InputFlow } from "./terminal-input-flow.ts";
 import type { ViewerConnection } from "./terminal-session-types.ts";
 
@@ -76,4 +76,70 @@ it("等待视口排版的注意力意图在别人接管时失效", () => {
     streamId: "s",
   });
   expect(viewer.attendOnResize).toBeFalsy();
+});
+
+function redrawFixture(canWrite: boolean) {
+  const flow = new InputFlow({
+    viewport: () => null,
+    panel: () => null,
+    visible: () => true,
+    setError: vi.fn(),
+    setUndelivered: vi.fn(),
+    setNotice: vi.fn(),
+    syncControl: vi.fn(),
+  });
+  // 只替换重绘会碰到的两个方法；其余私有状态不参与。
+  const host: HostInput = Object.create(HostInput.prototype);
+  vi.spyOn(host, "canWrite").mockReturnValue(canWrite);
+  const sizes: { cols: number; rows: number }[] = [];
+  vi.spyOn(host, "resize").mockImplementation((grid) => {
+    sizes.push({ cols: grid.cols, rows: grid.rows });
+  });
+  const viewer: ViewerConnection = {
+    client: environmentClient({ via: "local", environmentId: "redraw" }),
+    signal: new AbortController().signal,
+    visible: true,
+    visibilityRevision: 1,
+    requestedVisibility: true,
+    disconnect: vi.fn(),
+    observeSize: vi.fn(),
+    pendingInput: [],
+    host,
+    targetGrid: { cols: 80, rows: 24 },
+  };
+  return { flow, viewer, sizes };
+}
+
+it("持有输入权时重绘把行数减一再改回，目标尺寸不变", () => {
+  const { flow, viewer, sizes } = redrawFixture(true);
+
+  expect(flow.redraw(viewer)).toBe(true);
+  expect(sizes).toEqual([
+    { cols: 80, rows: 23 },
+    { cols: 80, rows: 24 },
+  ]);
+  expect(viewer.targetGrid).toEqual({ cols: 80, rows: 24 });
+});
+
+it("单行终端重绘改成两行再改回", () => {
+  const { flow, viewer, sizes } = redrawFixture(true);
+  viewer.targetGrid = { cols: 40, rows: 1 };
+
+  expect(flow.redraw(viewer)).toBe(true);
+  expect(sizes).toEqual([
+    { cols: 40, rows: 2 },
+    { cols: 40, rows: 1 },
+  ]);
+});
+
+it("没有输入权或不可见时不重绘，也不改尺寸", () => {
+  const readOnly = redrawFixture(false);
+  expect(readOnly.flow.canRedraw(readOnly.viewer)).toBe(false);
+  expect(readOnly.flow.redraw(readOnly.viewer)).toBe(false);
+  expect(readOnly.sizes).toEqual([]);
+
+  const hidden = redrawFixture(true);
+  hidden.viewer.visible = false;
+  expect(hidden.flow.redraw(hidden.viewer)).toBe(false);
+  expect(hidden.sizes).toEqual([]);
 });

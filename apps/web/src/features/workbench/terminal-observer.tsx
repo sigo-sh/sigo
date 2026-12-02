@@ -16,7 +16,7 @@ import { terminalFontFamily, terminalLook } from "../settings/terminal-appearanc
 import { useCoreLink } from "./core-link.ts";
 import { PaneControl, PaneGrid, PaneLostBar, TakeoverBanner } from "./pane-chrome.tsx";
 import { PausedSceneObservation } from "./scene-hints.ts";
-import { useShortcutHint } from "./shortcuts.ts";
+import { useShortcut, useShortcutHint } from "./shortcuts.ts";
 import { TerminalKeyboardGuide } from "./terminal-keyboard-guide.tsx";
 import { TerminalSearchBar } from "./terminal-search-bar.tsx";
 import type {
@@ -209,6 +209,12 @@ export function TerminalObserver({
     attachViewport,
     onConnectionEnd,
     discardHidden,
+  });
+  useShortcut("redraw-terminal", () => (session.current?.redraw() ? undefined : false), {
+    registered: activeTerminal,
+    availableNow: () => session.current?.canRedraw() ?? false,
+    target: actionTarget,
+    unavailableReason: "需要先在这个终端输入，持有输入权后才能重绘。",
   });
 
   // 环境在重读（终端流断开后经中继重新接入）时，点「重新连接终端」先排队，读完再连：

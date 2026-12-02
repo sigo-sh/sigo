@@ -95,6 +95,7 @@ const desktopMenuBase = [
   { id: "rename-tab", menu: "terminal" },
   { id: "close-pane", menu: "terminal" },
   { id: "terminal-search", menu: "terminal" },
+  { id: "redraw-terminal", menu: "terminal" },
   { id: "copy", menu: "terminal" },
   { id: "paste", menu: "terminal" },
 ] as const;

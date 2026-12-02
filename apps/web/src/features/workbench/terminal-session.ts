@@ -72,13 +72,24 @@ export interface TerminalSessionPorts {
 export interface TerminalSession {
   applyVisibility(): void;
   applyFont(): void;
+  /** 让终端程序整屏重画；没有输入权时返回 false。 */
+  redraw(): boolean;
+  /** 此刻能否重绘（持有输入权且可见）。 */
+  canRedraw(): boolean;
   dispose(): void;
 }
 
 export function startTerminalSession(ports: TerminalSessionPorts): TerminalSession {
   const hostElement = ports.host();
   const inputViewport = ports.viewport();
-  if (!hostElement || !inputViewport) return { applyVisibility() {}, applyFont() {}, dispose() {} };
+  if (!hostElement || !inputViewport)
+    return {
+      applyVisibility() {},
+      applyFont() {},
+      redraw: () => false,
+      canRedraw: () => false,
+      dispose() {},
+    };
   const { client, reference, viewportKey, historyKey, connection } = ports;
   const { environmentId, coreId, address } = reference;
   const controller = new AbortController();
@@ -522,6 +533,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   return {
     applyVisibility,
     applyFont,
+    redraw: () => flow.redraw(viewer),
+    canRedraw: () => flow.canRedraw(viewer),
     dispose() {
       viewer.terminal?.cancelComposition();
       viewer.terminal?.blur();

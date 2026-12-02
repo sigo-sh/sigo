@@ -71,6 +71,22 @@ export class InputFlow {
     viewer.host?.resize(grid);
   }
 
+  /**
+   * 重绘：持有输入权时把 PTY 行数临时减一再改回，程序收到两次 SIGWINCH 后整屏重画。
+   * 尺寸不变时内核不发 SIGWINCH，所以不能只重发同一尺寸。返回 false 表示这次没发。
+   */
+  redraw(viewer: ViewerConnection): boolean {
+    const grid = viewer.targetGrid;
+    if (!grid || !this.canRedraw(viewer) || !viewer.host) return false;
+    viewer.host.resize({ cols: grid.cols, rows: grid.rows > 1 ? grid.rows - 1 : grid.rows + 1 });
+    viewer.host.resize(grid);
+    return true;
+  }
+
+  canRedraw(viewer: ViewerConnection): boolean {
+    return viewer.visible && viewer.targetGrid !== undefined && writable(viewer);
+  }
+
   /** 隐式接管（SIGO-180）：先让 Host 按本页尺寸接管，排队的输入紧跟着上同一条端口。 */
   async acquire(viewer: ViewerConnection): Promise<void> {
     const link = viewer.host;
