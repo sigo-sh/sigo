@@ -146,9 +146,7 @@ function inspectSwitch(
     firstChangeMs: time(firstChange),
     mainMs: time(firstMain),
     sameFrame: firstMain >= 0 && firstMain === firstSide,
-    splitFrames: states.filter(
-      ({ main, side }) => main !== "mid" && side !== "mid" && main !== side,
-    ).length,
+    splitFrames: states.filter(({ main, side }) => main !== "mid" && main !== side).length,
     intermediate,
     timeline: states.map(
       ({ main, side }, index) => `${main}/${side}@${Math.round(frames[index]!.time - released)}`,
@@ -350,6 +348,29 @@ async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workben
   const space = (name: string) => spaceRow(page, name);
   const tab = (name: string) => tabOf(page, name);
 
+  // 本地路径不再走旧的场景交接：切换期间不出现暂存（preparing）、预热、投机挂载的标记。
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Reflect.set(window, "__oldHandoff", seen);
+    const names = ["data-preparing", "data-scene-prewarm", "data-scene-speculative"];
+    new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.attributeName && (record.target as Element).hasAttribute(record.attributeName))
+          seen.push(record.attributeName);
+        for (const node of record.addedNodes)
+          if (node instanceof Element)
+            for (const name of names)
+              if (node.closest(`[${name}]`) ?? node.querySelector(`[${name}]`)) seen.push(name);
+      }
+    }).observe(document.body, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+      attributeFilter: names,
+    });
+    for (const name of names) if (document.querySelector(`[${name}]`)) seen.push(name);
+  });
+
   // 后台标签持续更新：甲二从没显示过，它的终端画面（SAB）里的 TICK 跟探针一致。
   const left = await sidebarRight(page);
   await page.waitForTimeout(1200);
@@ -431,6 +452,7 @@ async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workben
   // 本机来回切换 PTY 尺寸不变（真实探针）。
   expect(await workbench.grids()).toEqual(settled);
   expect(await shownScene(page, left)).toBe("a1");
+  expect(await page.evaluate(() => Reflect.get(window, "__oldHandoff") as string[])).toEqual([]);
   return { readings, settled };
 }
 

@@ -57,10 +57,10 @@ import {
   resolveSpaceSelection,
   type SpaceSelection,
 } from "./space-selection.ts";
+import { useLocalPresentation } from "./use-canvas-stage.ts";
 import { focusScene } from "./use-scene-publication.ts";
 import { useWorkbenchSwitch, useScopedSwitch, SpaceSwitchContext } from "./use-space-switch.ts";
 import { useWindowPrewarm } from "./use-window-prewarm.ts";
-import { useLocalPresentation } from "./use-canvas-stage.ts";
 import { useWindowPublication } from "./use-window-publication.ts";
 import { viewerNames } from "./viewer-presence.ts";
 import {
