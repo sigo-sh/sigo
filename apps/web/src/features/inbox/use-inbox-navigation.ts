@@ -142,6 +142,7 @@ export function useInboxNavigation(destination: "layout" | "terminal" = "layout"
       return Promise.resolve(true);
     }
     return scene.open({
+      choice: { kind: "terminal", reference },
       resolve: (signal, retry) => (retry ? retryTarget(signal) : resolveTarget(signal)),
       ...(destination === "layout" && { revalidate: latestTarget }),
       async navigate(target) {

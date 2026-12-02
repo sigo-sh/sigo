@@ -61,6 +61,8 @@ export function sameTarget(a: WindowSceneTarget, b: WindowSceneTarget) {
 
 export interface WindowSceneIntent {
   focus?: "output";
+  /** 用户点的入口，解析前就已知；入口据此立即切换视觉高亮（见 `pending-choice.ts`）。 */
+  choice?: WindowSceneTarget;
   resolve(signal: AbortSignal, retry: boolean): Promise<WindowSceneTarget> | WindowSceneTarget;
   revalidate?(target: WindowSceneTarget, signal: AbortSignal): WindowSceneTarget;
   restoreAddress?(): void;

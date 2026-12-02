@@ -75,6 +75,7 @@ export function useOpenScene() {
     }
     void scene.open({
       ...(focus && { focus }),
+      choice: target,
       resolve(_signal, retry) {
         if (!retry) return target;
         const client = computerClient(workbench, sceneLocation(target).environmentId);

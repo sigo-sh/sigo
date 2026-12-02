@@ -17,6 +17,7 @@ import { Kbd, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { useFocusedTerminal } from "../workbench/focused-terminal.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
+import { inboxRowSelected, usePendingChoice } from "../workbench/pending-choice.ts";
 import { useInboxSceneHint } from "../workbench/scene-hints.ts";
 import { useShortcutHint, useShortcut } from "../workbench/shortcuts.ts";
 import { terminalSpaceKey } from "../workbench/terminal-spaces.ts";
@@ -74,6 +75,13 @@ function currentMarker(current: CurrentInboxItem | undefined, reference: Termina
     : undefined;
 }
 
+/** 读屏用已提交的场景；底色在点击后的下一帧跟随准备中的选择（ADR-0025 修订）。 */
+function useRowCurrent(current: CurrentInboxItem | undefined, reference: TerminalReference) {
+  const marker = currentMarker(current, reference);
+  const selected = inboxRowSelected(usePendingChoice(), reference, marker !== undefined);
+  return { "aria-current": marker, "data-selected": selected || undefined };
+}
+
 interface RowProps {
   entry: InboxEntry;
   current: CurrentInboxItem | undefined;
@@ -94,6 +102,7 @@ function EntryRow({ entry, current, now, onMark, onOpen, spaceNames }: RowProps)
     entry.group === "attention" || entry.group === "done",
   );
   const unread = !entry.mark.read;
+  const selection = useRowCurrent(current, entry.reference);
   return (
     <div className="group flex items-start gap-0.5">
       <Link
@@ -103,9 +112,9 @@ function EntryRow({ entry, current, now, onMark, onOpen, spaceNames }: RowProps)
         data-inbox-entry={entryKey(entry)}
         data-group={entry.group}
         data-unread={unread}
-        aria-current={currentMarker(current, entry.reference)}
+        {...selection}
         onClick={(event) => onOpen(event, entry)}
-        className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-body text-fg no-underline hover:bg-fill-hover aria-[current]:bg-fill-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
+        className={`flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 text-body text-fg no-underline hover:bg-fill-hover data-selected:bg-fill-selected ${message ? "py-1.5" : "min-h-row-dense items-center py-0.5"}`}
       >
         <StatusDot status={entry.group} />
         <span className="flex min-w-0 flex-1 flex-col">
@@ -145,6 +154,7 @@ function HelperRow({
     entry.group === "attention" || entry.group === "done",
   );
   const unread = !entry.mark.read;
+  const selection = useRowCurrent(current, entry.reference);
   return (
     <Link
       {...terminalLink(entry.reference)}
@@ -153,9 +163,9 @@ function HelperRow({
       data-inbox-entry={entryKey(entry)}
       data-group={entry.group}
       data-unread={unread}
-      aria-current={currentMarker(current, entry.reference)}
+      {...selection}
       onClick={(event) => onOpen(event, entry)}
-      className="ml-2 flex h-6 items-center gap-2 border-l border-line-hair pr-2 pl-3.75 text-body-sm text-fg-muted no-underline hover:bg-fill-hover aria-[current]:bg-fill-selected"
+      className="ml-2 flex h-6 items-center gap-2 border-l border-line-hair pr-2 pl-3.75 text-body-sm text-fg-muted no-underline hover:bg-fill-hover data-selected:bg-fill-selected"
     >
       <StatusDot status={entry.group} variant="dot" />
       <UnreadTitle data-slot="inbox-title" unread={unread} className="min-w-0 flex-1">

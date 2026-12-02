@@ -12,6 +12,7 @@ import { useFocusReturn } from "./focus-return.ts";
 import { useFocusedTerminal, useFocusedTerminalCwd } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
+import { spaceRowSelected, usePendingChoice } from "./pending-choice.ts";
 import { SceneHintsContext } from "./scene-hints.ts";
 import { useSpaceOrdering } from "./space-order.ts";
 import { spaceTargetCore } from "./space-target.ts";
@@ -55,6 +56,7 @@ export function ComputerSpaces({
   const client = useComputerClient(environmentId);
   const hints = use(SceneHintsContext);
   const openWorkspace = useOpenScene();
+  const pending = usePendingChoice();
   const layouts = useQueries({
     queries: cores.map((core) =>
       layoutQuery(client, core.coreId, coreLayoutReadable(status, core)),
@@ -304,6 +306,11 @@ export function ComputerSpaces({
       )}
       {spaces.map((space) => {
         const current = space === shown;
+        const selected = spaceRowSelected(
+          pending,
+          { environmentId, coreId: space.coreId, spaceId: space.spaceId },
+          current,
+        );
         const branch = space.repository?.branch;
         return (
           <Link
@@ -311,6 +318,7 @@ export function ComputerSpaces({
             {...spaceLink(environmentId, space.coreId, space.spaceId)}
             role="button"
             aria-pressed={current}
+            data-selected={selected || undefined}
             data-slot="space-row"
             data-environment-id={environmentId}
             data-core-id={space.coreId}
@@ -338,7 +346,7 @@ export function ComputerSpaces({
                 spaceId: space.spaceId,
               });
             }}
-            className={`flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent text-left no-underline hover:bg-fill-hover aria-pressed:bg-fill-selected ${
+            className={`flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent text-left no-underline hover:bg-fill-hover data-selected:bg-fill-selected ${
               space.nested ? "pr-2 pl-8.5 text-body-sm text-fg-muted!" : "px-2 text-body text-fg!"
             }`}
           >

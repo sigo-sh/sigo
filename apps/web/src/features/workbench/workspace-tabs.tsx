@@ -24,6 +24,7 @@ import {
 } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { returnFocus } from "./focus-return.ts";
+import { selectedTabFor, usePendingChoice } from "./pending-choice.ts";
 import { SceneHintsContext } from "./scene-hints.ts";
 import { consumeFocusKey, useShortcut, useShortcutHint } from "./shortcuts.ts";
 
@@ -90,6 +91,8 @@ export function WorkspaceTabBar({
   const desktop = useDesktopBridge();
   const newTerminalHint = useShortcutHint("new-terminal", Boolean(desktop)) || undefined;
   const [clickedHover, setClickedHover] = useState<string>();
+  // 底色在点击后的下一帧跟随准备中的 Tab；aria-selected 仍随画面提交（ADR-0025 修订）。
+  const shownTabId = selectedTabFor(usePendingChoice(), space.target, selectedTabId);
   const [editing, setEditing] = useState<Editing | "invalidated">();
   const [dropTarget, setDropTarget] = useState<string>();
   const activeEditing = typeof editing === "object" ? editing : undefined;
@@ -229,14 +232,16 @@ export function WorkspaceTabBar({
                 {...(space.target &&
                   hints?.entry({ kind: "workspace", ...space.target, tabId: tab.id }))}
                 aria-selected={tab.id === selectedTabId}
+                data-selected={tab.id === shownTabId || undefined}
                 data-status={tab.status}
                 data-scene-hover={
-                  (tab.id === preparingTabId && tab.id === clickedHover) || undefined
+                  (tab.id !== shownTabId && tab.id === preparingTabId && tab.id === clickedHover) ||
+                  undefined
                 }
                 data-drop-target={dropTarget === tab.id || undefined}
                 title={`${tab.name} · ${statusLabel(tab.status)}`}
                 draggable={!disabled}
-                className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-control border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover aria-selected:border-line-hair aria-selected:bg-surface-card aria-selected:text-fg data-drop-target:border-line-hair data-scene-hover:bg-fill-hover"
+                className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-control border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover data-drop-target:border-line-hair data-scene-hover:bg-fill-hover data-selected:border-line-hair data-selected:bg-surface-card data-selected:text-fg"
                 onClick={(event) => {
                   // 原生过渡捕获旧根时会撤销 :hover；鼠标发起的请求保留当时的底色直至发布。
                   setClickedHover(
