@@ -81,7 +81,7 @@ export async function uploadTerminalImage(
             signal,
             timeout: TERMINAL_IMAGE_HTTP_FINISH_TIMEOUT_MS,
             fetch: async (request, options) => {
-              request.signal.throwIfAborted();
+              if (request instanceof Request) request.signal.throwIfAborted();
               onCommit();
               return globalThis.fetch(request, options);
             },
