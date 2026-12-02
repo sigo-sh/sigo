@@ -30,6 +30,8 @@ export interface InputFlowPorts {
   readonly setError: Dispatch<SetStateAction<string>>;
   readonly setUndelivered: Dispatch<SetStateAction<string | undefined>>;
   readonly setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
+  /** 通知窗格当前是否仍处于恢复门控（等待新首帧与本次输入权就绪）。 */
+  readonly setRecoveryGated?: ((gated: boolean) => void) | undefined;
   /** 把「此刻谁开着这个终端」报给工作台（在场投影，SIGO-115）。 */
   readonly syncControl: (viewer: ViewerConnection) => void;
 }
@@ -123,6 +125,7 @@ export class InputFlow {
   settleRecoveryGate(viewer: ViewerConnection): void {
     if (viewer.recoveryGate && !isRecoveryInputBlocked(viewer)) {
       viewer.recoveryGate = false;
+      this.#ports.setRecoveryGated?.(false);
     }
   }
 

@@ -65,6 +65,7 @@ export interface TerminalSessionPorts {
   setError: Dispatch<SetStateAction<string>>;
   setUndelivered: Dispatch<SetStateAction<string | undefined>>;
   setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
+  setRecoveryGated?: ((gated: boolean) => void) | undefined;
   reportViewers(viewers: readonly ControlHolder[]): void;
   onFrame?: ((at: number) => void) | undefined;
   onConnectionEnd(): void;
@@ -197,6 +198,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   let restoringHistory = false;
   let releaseRenderer: (() => void) | undefined;
 
+  ports.setRecoveryGated?.(ports.recovery);
   const flow = new InputFlow({
     viewport: () => ports.viewport(),
     panel: () => ports.host(),
@@ -204,6 +206,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     setError: ports.setError,
     setUndelivered: ports.setUndelivered,
     setNotice: ports.setNotice,
+    setRecoveryGated: ports.setRecoveryGated,
     syncControl(viewer) {
       ports.reportViewers(viewer.visible ? (viewer.control?.viewers ?? []) : []);
     },

@@ -6,9 +6,31 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { EnvironmentClient } from "./environment-api.ts";
 import {
+  clearEnvironmentSignedOut,
+  markEnvironmentSignedOut,
+  reconnectEnvironmentProjection,
   resetEnvironmentProjectionStores,
   useEnvironmentProjection,
 } from "./environment-projection.ts";
+
+vi.mock("./device-key.ts", async () => {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ]);
+  const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const publicKey = { kty: "EC" as const, crv: "P-256" as const, x: jwk.x!, y: jwk.y! };
+  return {
+    getOrCreateDeviceKey: async () => pair,
+    loadDeviceKey: async () => pair,
+    devicePublicKey: async () => publicKey,
+    signChallenge: async (_key: CryptoKeyPair, _purpose: string, challenge: string) => ({
+      challenge,
+      key: publicKey,
+      signature: "A".repeat(86),
+    }),
+  };
+});
 
 function makeSnapshotEvent(
   revision: number,
@@ -77,18 +99,69 @@ function makeStreamResponse(
   });
 }
 
-function Probe({ client }: { client: EnvironmentClient }) {
-  const state = useEnvironmentProjection(client, true, true);
+function Probe({ client, host = true }: { client: EnvironmentClient; host?: boolean }) {
+  const state = useEnvironmentProjection(client, host, true);
   const terminals = state.projection?.directory.cores[0]?.terminals ?? [];
   return (
     <div>
       <span data-testid="status">{state.status}</span>
+      <span data-testid="transport">{state.transportScope}</span>
+      <span data-testid="core-unavailable">{String(state.coreUnavailable)}</span>
+      <span data-testid="refusal">{state.refusal ?? "none"}</span>
       <span data-testid="freshness">{state.projection?.localCore.freshness ?? "none"}</span>
+      <span data-testid="recoveries">{state.recoveries}</span>
       <span data-testid="terminals">
         {terminals.map((t) => `${t.address}:${t.title}`).join(",")}
       </span>
     </div>
   );
+}
+
+function stubRelativeRequest() {
+  const NodeRequest = Request;
+  vi.stubGlobal(
+    "Request",
+    class extends NodeRequest {
+      constructor(input: RequestInfo | URL, init?: RequestInit) {
+        super(typeof input === "string" ? new URL(input, window.location.href) : input, init);
+      }
+    },
+  );
+}
+
+function makeRelayClient(mockFetch: typeof fetch, id = "env-relay-1"): EnvironmentClient {
+  return {
+    target: {
+      via: "relay",
+      service: new URL("https://relay.example.test"),
+      environmentId: id,
+      account: {
+        environments: async () => [
+          {
+            id,
+            name: "Lab Mac",
+            publicKey: "pin-1",
+            linkedAt: new Date(1_000),
+            online: true,
+            latencyMs: 12,
+            lastSeenAt: new Date(1_000),
+          },
+        ],
+        token: async () => "jwt-token",
+        grant: async () => "grant-token",
+        label: () => ({ name: "Chrome", kind: "browser" }),
+      },
+    },
+    api: ky.create({ retry: 0, timeout: false, fetch: mockFetch }),
+    connection: {
+      environment: async () => ({ name: "Lab Mac", publicKey: "pin-1" }),
+      pin: async () => "pin-1",
+      credential: async () => "jwt-token",
+      grant: async () => "grant-token",
+      label: () => ({ name: "Chrome", kind: "browser" }),
+    },
+    keyScope: `device:https://relay.example.test:${id}`,
+  };
 }
 
 afterEach(() => {
@@ -203,5 +276,267 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     expect(screen.getByTestId("freshness")).toHaveTextContent("fresh");
     // 全程没有触发任何 /api/terminals 轮询。
     expect(requestedPaths.every((p) => p === ENVIRONMENT_STREAM_PATH)).toBe(true);
+  });
+
+  test("本机浏览器（host=false）消费统一投影流，区分 Companion 不可达与 503 core_unavailable", async () => {
+    stubRelativeRequest();
+    let mode: "core_unavailable" | "network_down" | "stream" = "core_unavailable";
+    const streams: {
+      push: (event: EnvironmentStreamEvent) => void;
+      close: () => void;
+    }[] = [];
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const pathname = new URL(url, "http://localhost").pathname;
+      if (pathname !== ENVIRONMENT_STREAM_PATH) {
+        return new Response(JSON.stringify({ error: "unexpected" }), { status: 500 });
+      }
+      if (mode === "core_unavailable") {
+        return new Response(JSON.stringify({ error: "core_unavailable" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (mode === "network_down") {
+        throw new TypeError("Failed to fetch");
+      }
+      return makeStreamResponse((push, close) => {
+        streams.push({ push, close });
+      });
+    };
+
+    const client: EnvironmentClient = {
+      target: { via: "local", environmentId: "env-browser-local" },
+      api: ky.create({ retry: 0, timeout: false, fetch: mockFetch }),
+      connection: undefined,
+      keyScope: "local",
+    };
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Probe client={client} host={false} />
+      </QueryClientProvider>,
+    );
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    expect(screen.getByTestId("transport")).toHaveTextContent("connected");
+    expect(screen.getByTestId("core-unavailable")).toHaveTextContent("true");
+
+    // 切到 Companion 不可达：传输范围变为 companion_unavailable，coreUnavailable 归 false。
+    mode = "network_down";
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    expect(screen.getByTestId("transport")).toHaveTextContent("companion_unavailable");
+    expect(screen.getByTestId("core-unavailable")).toHaveTextContent("false");
+
+    // 恢复连通并推送首帧快照。
+    mode = "stream";
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+    });
+    expect(streams.length).toBeGreaterThanOrEqual(1);
+    await act(async () => {
+      streams[0]!.push(makeSnapshotEvent(1, 1, [{ address: "t1", title: "ok", state: "live" }]));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    expect(screen.getByTestId("transport")).toHaveTextContent("connected");
+    expect(screen.getByTestId("terminals")).toHaveTextContent("t1:ok");
+  });
+
+  test("经中继 Web：首次 401 自动换会话并订阅 /api/environment/stream，Access 撤销后立即终止并停止静默重试", async () => {
+    stubRelativeRequest();
+    let hasSession = false;
+    let revoked = false;
+    let streamRequests = 0;
+    const requestedPaths: string[] = [];
+    const streams: {
+      push: (event: EnvironmentStreamEvent) => void;
+      close: () => void;
+    }[] = [];
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const pathname = new URL(url, "http://localhost").pathname;
+      requestedPaths.push(pathname);
+      const rawBody =
+        typeof init?.body === "string"
+          ? init.body
+          : input instanceof Request
+            ? await input.clone().text()
+            : "";
+      const body = rawBody ? (JSON.parse(rawBody) as { purpose?: string }) : {};
+
+      if (pathname === "/api/challenge") {
+        if (body.purpose === "directory" && (!hasSession || revoked)) {
+          return new Response(JSON.stringify({ error: "session_required" }), {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ challenge: "C".repeat(43) }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (pathname === "/api/connect") {
+        if (revoked) {
+          return new Response(JSON.stringify({ error: "untrusted_device" }), {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        hasSession = true;
+        return new Response(JSON.stringify({ connected: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (pathname === "/api/grant") {
+        if (revoked) {
+          return new Response(JSON.stringify({ error: "device_revoked" }), {
+            status: 403,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        hasSession = true;
+        return new Response(JSON.stringify({ trusted: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (pathname === ENVIRONMENT_STREAM_PATH) {
+        streamRequests += 1;
+        if (!hasSession || revoked) {
+          return new Response(JSON.stringify({ error: "session_required" }), {
+            status: 401,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return makeStreamResponse((push, close) => {
+          streams.push({ push, close });
+        });
+      }
+      return new Response(JSON.stringify({ error: "unexpected" }), { status: 500 });
+    };
+
+    const client = makeRelayClient(mockFetch, "env-relay-revoke");
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Probe client={client} host={false} />
+      </QueryClientProvider>,
+    );
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(streams).toHaveLength(1);
+    await act(async () => {
+      streams[0]!.push(
+        makeSnapshotEvent(1, 1, [{ address: "t7", title: "relay-ok", state: "live" }]),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    expect(screen.getByTestId("transport")).toHaveTextContent("connected");
+    expect(screen.getByTestId("terminals")).toHaveTextContent("t7:relay-ok");
+    expect(requestedPaths.includes("/api/terminals")).toBe(false);
+
+    // 模拟服务端撤销设备并关闭流：客户端立即感知、清除受保护目录并停止静默重试。
+    revoked = true;
+    hasSession = false;
+    await act(async () => {
+      streams[0]!.close();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(screen.getByTestId("status")).toHaveTextContent("refused");
+    expect(screen.getByTestId("refusal")).toHaveTextContent("device_revoked");
+    expect(screen.getByTestId("transport")).toHaveTextContent("unauthorized");
+    expect(screen.getByTestId("terminals")).toHaveTextContent("");
+
+    // 等待超过退避间隔，确认已停止静默重试。
+    const requestsAfterRevoke = streamRequests;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+    expect(streamRequests).toBe(requestsAfterRevoke);
+  });
+
+  test("经中继 Web：显式退出电脑后立即断开并停止重连", async () => {
+    stubRelativeRequest();
+    let streamRequests = 0;
+    const streams: {
+      push: (event: EnvironmentStreamEvent) => void;
+      close: () => void;
+    }[] = [];
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const pathname = new URL(url, "http://localhost").pathname;
+      if (pathname === "/api/challenge") {
+        return new Response(JSON.stringify({ challenge: "D".repeat(43) }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (pathname === ENVIRONMENT_STREAM_PATH) {
+        streamRequests += 1;
+        return makeStreamResponse((push, close) => {
+          streams.push({ push, close });
+        });
+      }
+      return new Response(JSON.stringify({ error: "unexpected" }), { status: 500 });
+    };
+
+    const client = makeRelayClient(mockFetch, "env-relay-signout");
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Probe client={client} host={false} />
+      </QueryClientProvider>,
+    );
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    await act(async () => {
+      streams[0]!.push(makeSnapshotEvent(1, 1, [{ address: "t1", title: "live", state: "live" }]));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+
+    await act(async () => {
+      markEnvironmentSignedOut(client);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByTestId("status")).toHaveTextContent("disconnected");
+    expect(screen.getByTestId("transport")).toHaveTextContent("unauthorized");
+    expect(screen.getByTestId("terminals")).toHaveTextContent("");
+
+    const countAfterSignOut = streamRequests;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 650));
+    });
+    expect(streamRequests).toBe(countAfterSignOut);
+
+    // 重新授权后解除退出标记并强制重连：立即恢复投影流并收到新快照。
+    await act(async () => {
+      clearEnvironmentSignedOut(client);
+      await reconnectEnvironmentProjection(client, { force: true });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    expect(streamRequests).toBe(countAfterSignOut + 1);
+    await act(async () => {
+      streams[1]!.push(
+        makeSnapshotEvent(2, 1, [{ address: "t1", title: "reconnected", state: "live" }]),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    expect(screen.getByTestId("transport")).toHaveTextContent("connected");
+    expect(screen.getByTestId("terminals")).toHaveTextContent("t1:reconnected");
   });
 });

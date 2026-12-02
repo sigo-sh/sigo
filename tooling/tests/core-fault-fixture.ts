@@ -80,6 +80,8 @@ export interface CoreFaultProxy {
   closeAllConnections(): void;
   /** 仅关闭当前所有 framed 事件订阅通道（发 CLOSE 帧），保留 channel 0 控制 RPC 与终端通道。 */
   closeEventStreams(): number;
+  /** 仅关闭指定终端地址的 terminal.attach 通道连接（不影响其他窗格与共享控制/事件会话）。 */
+  closeTerminalStreams(address: string): number;
   /** 向当前活跃的事件订阅通道注入一条 `missed` 快照通知（用于测试 missed 重同步与并发补读竞态）。 */
   injectMissedSnapshot(params: { seq: number; terminals: unknown[] }): number;
   /** 向当前活跃的事件订阅通道注入一条 `event` 增量通知。 */
@@ -126,6 +128,11 @@ export async function startCoreFaultProxy(
     upstream: Socket;
     channel: number;
   }>();
+  const activeTerminalStreams = new Set<{
+    address: string;
+    client: Socket;
+    upstream: Socket;
+  }>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const methodCounts: Record<string, number> = {};
   let connections = 0;
@@ -169,6 +176,11 @@ export async function startCoreFaultProxy(
           activeEventChannels.delete(entry);
         }
       }
+      for (const entry of activeTerminalStreams) {
+        if (entry.client === client || entry.upstream === upstream) {
+          activeTerminalStreams.delete(entry);
+        }
+      }
       if (!client.destroyed) client.destroy();
       if (!upstream.destroyed) upstream.destroy();
     };
@@ -205,6 +217,18 @@ export async function startCoreFaultProxy(
       methodCounts[method] = (methodCounts[method] ?? 0) + 1;
       if (typeof msg["id"] === "number") {
         pendingMethods.set(msg["id"], method);
+      }
+      if (
+        method === "terminal.attach" &&
+        typeof msg["params"] === "object" &&
+        msg["params"] !== null &&
+        typeof (msg["params"] as Record<string, unknown>)["terminal"] === "string"
+      ) {
+        activeTerminalStreams.add({
+          address: (msg["params"] as Record<string, unknown>)["terminal"] as string,
+          client,
+          upstream,
+        });
       }
     };
 
@@ -468,8 +492,24 @@ export async function startCoreFaultProxy(
     },
     closeAllConnections() {
       activeEventChannels.clear();
+      activeTerminalStreams.clear();
       for (const socket of sockets) socket.destroy();
       sockets.clear();
+    },
+    closeTerminalStreams(address: string) {
+      let closedCount = 0;
+      for (const entry of activeTerminalStreams) {
+        if (entry.address !== address) continue;
+        activeTerminalStreams.delete(entry);
+        if (!entry.client.destroyed) {
+          entry.client.destroy();
+          closedCount += 1;
+        }
+        if (!entry.upstream.destroyed) {
+          entry.upstream.destroy();
+        }
+      }
+      return closedCount;
     },
     closeEventStreams() {
       const entries = [...activeEventChannels];

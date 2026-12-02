@@ -3,48 +3,91 @@ import {
   CORE_POWER_PATH,
   ENVIRONMENT_STREAM_PATH,
   readEnvironmentStreamEvents,
+  type ClientTransportScope,
   type EnvironmentProjectionState,
 } from "@sigo/environment/contract";
-import { terminalDirectorySchema } from "@sigo/terminals/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 import { useEffect, useSyncExternalStore } from "react";
 
-import { environmentKey, workbenchProof, type EnvironmentClient } from "./environment-api.ts";
-import { localProjectionStreams, subscribeProjectionStreams } from "./local-projection-streams.ts";
+import { getOrCreateDeviceKey } from "./device-key.ts";
+import { environmentKey, proveDevice, type EnvironmentClient } from "./environment-api.ts";
+import {
+  startLocalStreamCoordinator,
+  supportsLocalStreamCoordinator,
+  type LocalStreamCoordinator,
+  type SharedLocalProjectionState,
+} from "./local-stream-leader.ts";
+import {
+  clearWaitingApproval,
+  joinRemoteEnvironment,
+  loadWaitingApproval,
+  readApprovalStatus,
+  remoteRefusal,
+  type RemoteRefusal,
+  type WaitingApproval,
+} from "./remote-access.ts";
 
-/** 客户端流断链重连退避（仅负责客户端到 Companion / 中继传输层）。 */
+/** 客户端流断链重连退避（仅负责客户端到 Companion / 中继传输层及 core_unavailable 启动等待）。 */
 const STREAM_RETRY_MIN_MS = 500;
 const STREAM_RETRY_MAX_MS = 15_000;
-/** 本机多窗口降级为快照模式时的刷新间隔（保护 HTTP/1.1 6 连接池）。 */
-const MULTI_WINDOW_SNAPSHOT_MS = 5_000;
+/** 等待批准时多久查一次批准状态：批准后新设备自动打开（非目录轮询）。 */
+const APPROVAL_POLL_MS = 2_000;
 /** 最后一个订阅方卸载后保留连接的时间，避免重渲染/路由切换引发无谓断流。 */
 const RELEASE_MS = 2_000;
 
+export type EnvironmentProjectionStatus =
+  | "connecting"
+  | "ready"
+  | "error"
+  | "local_unauthorized"
+  | "approval"
+  | "refused"
+  | "disconnected";
+
 export interface EnvironmentProjectionStoreState {
-  readonly status: "connecting" | "ready" | "error" | "local_unauthorized";
+  readonly status: EnvironmentProjectionStatus;
+  readonly transportScope: ClientTransportScope;
+  readonly coreUnavailable: boolean;
   readonly projection: EnvironmentProjectionState | undefined;
+  readonly approval:
+    | { readonly waiting: WaitingApproval; readonly environmentName: string }
+    | undefined;
+  readonly refusal: RemoteRefusal | undefined;
   readonly updatedAt: number;
   readonly errorUpdatedAt: number;
+  readonly disconnectedAt: number;
   readonly error: unknown;
   readonly streamDisconnected: boolean;
+  readonly retryAttempt: number;
+  readonly nextRetryAt: number | null;
   readonly recoveries: number;
+  readonly renewing: boolean;
 }
 
 const INITIAL_STATE: EnvironmentProjectionStoreState = {
   status: "connecting",
+  transportScope: "reconnecting",
+  coreUnavailable: false,
   projection: undefined,
+  approval: undefined,
+  refusal: undefined,
   updatedAt: 0,
   errorUpdatedAt: 0,
+  disconnectedAt: 0,
   error: null,
   streamDisconnected: false,
+  retryAttempt: 0,
+  nextRetryAt: null,
   recoveries: 0,
+  renewing: false,
 };
 
 interface ProjectionStore {
   state: EnvironmentProjectionStoreState;
   listeners: Set<() => void>;
   controller: AbortController | undefined;
+  coordinator: LocalStreamCoordinator | undefined;
   releaseTimer: ReturnType<typeof setTimeout> | undefined;
   wakeCycle: AbortController | undefined;
   host: boolean;
@@ -52,6 +95,23 @@ interface ProjectionStore {
 }
 
 const stores = new Map<string, ProjectionStore>();
+const signedOut = new Set<string>();
+const renewingListeners = new Set<() => void>();
+let renewingCount = 0;
+
+function notifyRenewing(): void {
+  let count = 0;
+  for (const store of stores.values()) {
+    if (store.state.renewing) count += 1;
+  }
+  if (count === renewingCount) return;
+  renewingCount = count;
+  for (const listener of renewingListeners) listener();
+}
+
+export function isEnvironmentSignedOut(client: EnvironmentClient): boolean {
+  return signedOut.has(environmentKey(client.target));
+}
 
 function isCoreDisconnected(projection: EnvironmentProjectionState | undefined): boolean {
   const state = projection?.localCore.state;
@@ -66,6 +126,7 @@ function getStore(client: EnvironmentClient, host: boolean): ProjectionStore {
       state: INITIAL_STATE,
       listeners: new Set(),
       controller: undefined,
+      coordinator: undefined,
       releaseTimer: undefined,
       wakeCycle: undefined,
       host,
@@ -79,13 +140,47 @@ function getStore(client: EnvironmentClient, host: boolean): ProjectionStore {
   return store;
 }
 
+function toSharedLocalState(
+  state: EnvironmentProjectionStoreState,
+): SharedLocalProjectionState | undefined {
+  if (
+    state.status !== "connecting" &&
+    state.status !== "ready" &&
+    state.status !== "error" &&
+    state.status !== "local_unauthorized"
+  ) {
+    return undefined;
+  }
+  return {
+    status: state.status,
+    transportScope: state.transportScope,
+    coreUnavailable: state.coreUnavailable,
+    projection: state.projection,
+    updatedAt: state.updatedAt,
+    errorUpdatedAt: state.errorUpdatedAt,
+    disconnectedAt: state.disconnectedAt,
+    errorMessage: state.error instanceof Error ? state.error.message : null,
+    streamDisconnected: state.streamDisconnected,
+    retryAttempt: state.retryAttempt,
+    nextRetryAt: state.nextRetryAt,
+    recoveries: state.recoveries,
+  };
+}
+
 function updateStore(
   store: ProjectionStore,
   updater: (current: EnvironmentProjectionStoreState) => EnvironmentProjectionStoreState,
+  broadcast = true,
 ): void {
   const next = updater(store.state);
   if (next === store.state) return;
+  const renewingChanged = next.renewing !== store.state.renewing;
   store.state = next;
+  if (broadcast && store.coordinator) {
+    const shared = toSharedLocalState(next);
+    if (shared) store.coordinator.broadcast(shared);
+  }
+  if (renewingChanged) notifyRenewing();
   for (const listener of store.listeners) listener();
 }
 
@@ -124,82 +219,169 @@ async function* decodeStreamChunks(
   }
 }
 
-async function readSnapshotFallback(
+async function isCoreUnavailableResponse(error: unknown): Promise<boolean> {
+  if (!(error instanceof HTTPError) || error.response.status !== 503) return false;
+  const body: unknown = await error.response
+    .clone()
+    .json()
+    .catch(() => undefined);
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    "error" in body &&
+    body.error === "core_unavailable"
+  );
+}
+
+function isHttpStatus(error: unknown, status: number): boolean {
+  return error instanceof HTTPError && error.response.status === status;
+}
+
+type RelayJoinOutcome =
+  | { readonly kind: "joined" }
+  | {
+      readonly kind: "approval";
+      readonly waiting: WaitingApproval;
+      readonly environmentName: string;
+    }
+  | { readonly kind: "refused"; readonly reason: RemoteRefusal };
+
+async function resolveRelayAccess(
+  client: EnvironmentClient,
+  key: CryptoKeyPair,
+  signal: AbortSignal,
+): Promise<RelayJoinOutcome> {
+  const remote = client.target;
+  if (remote.via !== "relay" || !client.connection) {
+    throw new Error("Missing remote environment connection.");
+  }
+  const waiting = loadWaitingApproval(remote);
+  if (waiting) {
+    const status = await readApprovalStatus(client, signal);
+    if (status.state === "approved") {
+      clearWaitingApproval(remote);
+      return { kind: "joined" };
+    }
+    if (status.state === "pending") {
+      const { name } = await client.connection.environment();
+      return {
+        kind: "approval",
+        waiting: { ...waiting, expiresAt: status.expiresAt },
+        environmentName: name,
+      };
+    }
+    if (status.state === "denied") {
+      clearWaitingApproval(remote);
+      return { kind: "refused", reason: "approval_denied" };
+    }
+    clearWaitingApproval(remote);
+  }
+  try {
+    const pending = await joinRemoteEnvironment(client, key, signal);
+    if (pending) {
+      const { name } = await client.connection.environment();
+      return { kind: "approval", waiting: pending, environmentName: name };
+    }
+    return { kind: "joined" };
+  } catch (error) {
+    const reason = remoteRefusal(error);
+    if (reason) return { kind: "refused", reason };
+    throw error;
+  }
+}
+
+function setRefused(store: ProjectionStore, reason: RemoteRefusal, error: unknown): void {
+  updateStore(store, (current) => ({
+    ...current,
+    status: "refused",
+    transportScope: "unauthorized",
+    coreUnavailable: false,
+    projection: undefined,
+    approval: undefined,
+    refusal: reason,
+    error,
+    errorUpdatedAt: Date.now(),
+    streamDisconnected: true,
+    retryAttempt: 0,
+    nextRetryAt: null,
+    renewing: false,
+  }));
+}
+
+function setLocalUnauthorized(store: ProjectionStore, error: unknown): void {
+  updateStore(store, (current) => ({
+    ...current,
+    status: "local_unauthorized",
+    transportScope: "unauthorized",
+    coreUnavailable: false,
+    projection: undefined,
+    approval: undefined,
+    refusal: undefined,
+    error,
+    errorUpdatedAt: Date.now(),
+    streamDisconnected: true,
+    retryAttempt: 0,
+    nextRetryAt: null,
+    renewing: false,
+  }));
+}
+
+async function openProjectionStream(
   client: EnvironmentClient,
   signal: AbortSignal,
-): Promise<EnvironmentProjectionState> {
+): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
   const proof =
-    client.target.via === "relay" ? await workbenchProof(client, "directory", signal) : {};
-  const reply = await client.api.post("/api/terminals", { json: proof, signal }).json();
-  const directory = terminalDirectorySchema.parse(reply);
-  const localCore = directory.coreStatus ?? {
-    state: "connected" as const,
-    generation: 1,
-    freshness: directory.freshness ?? ("fresh" as const),
-    lastSyncedAt: Date.now(),
-  };
-  return {
-    revision: 1,
-    generation: localCore.generation,
-    directory,
-    localCore,
-    machines: [],
-  };
+    client.target.via === "relay"
+      ? await proveDevice(client, "directory", await getOrCreateDeviceKey(client.keyScope), signal)
+      : {};
+  const response = await client.api.post(ENVIRONMENT_STREAM_PATH, {
+    json: proof,
+    signal,
+    timeout: false,
+  });
+  if (!response.body) throw new Error("Missing environment projection stream body.");
+  return response.body;
 }
 
 async function followProjection(store: ProjectionStore, signal: AbortSignal): Promise<void> {
   let attempt = 0;
+  let justJoined = false;
 
   while (!signal.aborted) {
     const client = store.client;
-    const snapshotOnly = !store.host && client.target.via === "local" && !localProjectionStreams();
+    const identity = environmentKey(client.target);
+    if (signedOut.has(identity)) {
+      updateStore(store, (current) => ({
+        ...current,
+        status: "disconnected",
+        transportScope: "unauthorized",
+        coreUnavailable: false,
+        projection: undefined,
+        approval: undefined,
+        refusal: undefined,
+        streamDisconnected: true,
+        retryAttempt: 0,
+        nextRetryAt: null,
+        renewing: false,
+      }));
+      return;
+    }
+
     const cycle = new AbortController();
     store.wakeCycle = cycle;
     const reading = AbortSignal.any([signal, cycle.signal]);
-    const unwatchPool =
-      !store.host && client.target.via === "local"
-        ? subscribeProjectionStreams(() => cycle.abort())
-        : undefined;
 
     let resyncImmediate = false;
+    let streamClosedCleanly = false;
     try {
-      if (snapshotOnly) {
-        const snapshot = await readSnapshotFallback(client, reading);
-        attempt = 0;
-        const now = Date.now();
-        updateStore(store, (current) => ({
-          ...current,
-          status: "ready",
-          projection: snapshot,
-          updatedAt: now,
-          error: null,
-          streamDisconnected: false,
-          recoveries:
-            isCoreDisconnected(current.projection) && !isCoreDisconnected(snapshot)
-              ? current.recoveries + 1
-              : current.recoveries,
-        }));
-        await pauseWithWake(MULTI_WINDOW_SNAPSHOT_MS, signal, cycle.signal);
-        continue;
-      }
+      const body = await openProjectionStream(client, reading);
+      justJoined = false;
 
-      const proof =
-        client.target.via === "relay" ? await workbenchProof(client, "directory", reading) : {};
-      const response = await client.api.post(ENVIRONMENT_STREAM_PATH, {
-        json: proof,
-        signal: reading,
-        timeout: false,
-      });
-      if (!response.body) throw new Error("Missing environment projection stream body.");
-
-      for await (const event of readEnvironmentStreamEvents(
-        decodeStreamChunks(response.body, reading),
-      )) {
+      for await (const event of readEnvironmentStreamEvents(decodeStreamChunks(body, reading))) {
         if (signal.aborted) return;
         attempt = 0;
         const applied = applyEnvironmentStreamEvent(store.state.projection, event);
         if (applied.resyncRequired) {
-          // 消费落后或跳号：立即断开并重连以从新快照收敛。
           resyncImmediate = true;
           break;
         }
@@ -207,65 +389,248 @@ async function followProjection(store: ProjectionStore, signal: AbortSignal): Pr
         if (!nextProjection) continue;
         const now = Date.now();
         updateStore(store, (current) => {
+          const wasOffline =
+            current.streamDisconnected ||
+            current.coreUnavailable ||
+            isCoreDisconnected(current.projection);
           const recovered =
-            (current.streamDisconnected || isCoreDisconnected(current.projection)) &&
-            !isCoreDisconnected(nextProjection) &&
-            current.projection !== undefined;
+            wasOffline && !isCoreDisconnected(nextProjection) && current.projection !== undefined;
           return {
             status: "ready",
+            transportScope: "connected",
+            coreUnavailable: false,
             projection: nextProjection,
+            approval: undefined,
+            refusal: undefined,
             updatedAt: now,
             errorUpdatedAt: current.errorUpdatedAt,
+            disconnectedAt: 0,
             error: null,
             streamDisconnected: false,
+            retryAttempt: 0,
+            nextRetryAt: null,
             recoveries: recovered ? current.recoveries + 1 : current.recoveries,
+            renewing: false,
           };
         });
+      }
+      if (!signal.aborted && !cycle.signal.aborted && !resyncImmediate) {
+        streamClosedCleanly = true;
       }
     } catch (error) {
       if (signal.aborted) return;
       if (cycle.signal.aborted) continue;
-      if (
-        client.target.via === "local" &&
-        error instanceof HTTPError &&
-        error.response.status === 403
-      ) {
-        updateStore(store, (current) => ({
-          ...current,
-          status: "local_unauthorized",
-          error,
-          errorUpdatedAt: Date.now(),
-          streamDisconnected: true,
-        }));
+
+      if (client.target.via === "local" && isHttpStatus(error, 403)) {
+        setLocalUnauthorized(store, error);
         return;
       }
+
+      let failure: unknown = error;
+      if (client.target.via === "relay") {
+        const refusal = remoteRefusal(failure);
+        if (refusal) {
+          setRefused(store, refusal, failure);
+          return;
+        }
+        if (isHttpStatus(failure, 403)) {
+          setRefused(store, "grant_rejected", failure);
+          return;
+        }
+        if (isHttpStatus(failure, 401)) {
+          if (justJoined) {
+            setRefused(store, "grant_rejected", failure);
+            return;
+          }
+          const outcome = await handleRelayUnauthorized(store, client, signal, cycle.signal);
+          if (signal.aborted) return;
+          if (cycle.signal.aborted) continue;
+          if (outcome === "stop") return;
+          if (outcome === "joined") {
+            justJoined = true;
+            attempt = 0;
+            continue;
+          }
+          if (outcome === "retry-approval") {
+            attempt = 0;
+            continue;
+          }
+          // 换会话过程中遇到临时网络失败，落回下方统一传输退避。
+          failure = outcome.error;
+        }
+      }
+
+      const coreUnavailable = await isCoreUnavailableResponse(failure);
+      const delay = Math.min(STREAM_RETRY_MIN_MS * 2 ** attempt, STREAM_RETRY_MAX_MS);
       const now = Date.now();
+      const nextRetryAt = now + delay;
+      const transportScope: ClientTransportScope = coreUnavailable
+        ? "connected"
+        : client.target.via === "local"
+          ? "companion_unavailable"
+          : "relay_disconnected";
+
       updateStore(store, (current) => ({
         ...current,
         status: current.projection ? "ready" : "error",
-        error,
+        transportScope,
+        coreUnavailable,
+        error: failure,
         errorUpdatedAt: now,
-        streamDisconnected: true,
+        disconnectedAt: current.disconnectedAt || now,
+        streamDisconnected: !coreUnavailable,
+        retryAttempt: attempt + 1,
+        nextRetryAt,
+        renewing: false,
       }));
+
+      attempt += 1;
+      const waitWake = new AbortController();
+      store.wakeCycle = waitWake;
+      await pauseWithWake(delay, signal, waitWake.signal);
+      if (store.wakeCycle === waitWake) store.wakeCycle = undefined;
+      continue;
     } finally {
-      unwatchPool?.();
       if (store.wakeCycle === cycle) store.wakeCycle = undefined;
     }
 
     if (signal.aborted) return;
-    if (resyncImmediate) {
-      // 立即重连对齐新快照，重置本地状态让首帧无条件落地。
+    if (resyncImmediate || streamClosedCleanly) {
+      // 消费跳号或服务端干净结束流（含 Access 撤销）：立即重连以立刻收敛或识别授权失效。
       attempt = 0;
       continue;
     }
     if (cycle.signal.aborted) continue;
+  }
+}
 
-    const delay = Math.min(STREAM_RETRY_MIN_MS * 2 ** attempt, STREAM_RETRY_MAX_MS);
-    attempt += 1;
-    const waitWake = new AbortController();
-    store.wakeCycle = waitWake;
-    await pauseWithWake(delay, signal, waitWake.signal);
-    if (store.wakeCycle === waitWake) store.wakeCycle = undefined;
+async function handleRelayUnauthorized(
+  store: ProjectionStore,
+  client: EnvironmentClient,
+  signal: AbortSignal,
+  cycleSignal: AbortSignal,
+): Promise<
+  "joined" | "retry-approval" | "stop" | { readonly kind: "error"; readonly error: unknown }
+> {
+  const reading = AbortSignal.any([signal, cycleSignal]);
+  updateStore(store, (current) => ({ ...current, renewing: true }));
+  try {
+    const key = await getOrCreateDeviceKey(client.keyScope);
+    const outcome = await resolveRelayAccess(client, key, reading);
+    if (reading.aborted) return "stop";
+    if (outcome.kind === "refused") {
+      setRefused(store, outcome.reason, null);
+      return "stop";
+    }
+    if (outcome.kind === "approval") {
+      updateStore(store, (current) => ({
+        ...current,
+        status: "approval",
+        transportScope: "unauthorized",
+        coreUnavailable: false,
+        projection: undefined,
+        approval: { waiting: outcome.waiting, environmentName: outcome.environmentName },
+        refusal: undefined,
+        updatedAt: Date.now(),
+        error: null,
+        streamDisconnected: true,
+        retryAttempt: 0,
+        nextRetryAt: null,
+        renewing: false,
+      }));
+      const waitWake = new AbortController();
+      store.wakeCycle = waitWake;
+      await pauseWithWake(
+        APPROVAL_POLL_MS,
+        signal,
+        AbortSignal.any([cycleSignal, waitWake.signal]),
+      );
+      if (store.wakeCycle === waitWake) store.wakeCycle = undefined;
+      return "retry-approval";
+    }
+    return "joined";
+  } catch (error) {
+    if (reading.aborted) return "stop";
+    const refusal = remoteRefusal(error);
+    if (refusal) {
+      setRefused(store, refusal, error);
+      return "stop";
+    }
+    updateStore(store, (current) => ({ ...current, renewing: false }));
+    return { kind: "error", error };
+  }
+}
+
+function startStoreLoop(store: ProjectionStore): void {
+  if (store.controller || store.coordinator) return;
+  const { client, host } = store;
+
+  // 本机浏览器多标签页使用同源独占锁 + BroadcastChannel 共享唯一一条流，保护 HTTP/1.1 6 连接池。
+  if (!host && client.target.via === "local" && supportsLocalStreamCoordinator()) {
+    store.coordinator = startLocalStreamCoordinator(client.target.environmentId, {
+      onBecomeLeader(leaderSignal) {
+        if (store.controller) store.controller.abort();
+        const controller = new AbortController();
+        store.controller = controller;
+        const combined = AbortSignal.any([leaderSignal, controller.signal]);
+        void followProjection(store, combined).finally(() => {
+          if (store.controller === controller) store.controller = undefined;
+        });
+      },
+      onRemoteState(shared) {
+        updateStore(
+          store,
+          (current) => ({
+            ...current,
+            status: shared.status,
+            transportScope: shared.transportScope,
+            coreUnavailable: shared.coreUnavailable,
+            projection: shared.projection,
+            updatedAt: shared.updatedAt,
+            errorUpdatedAt: shared.errorUpdatedAt,
+            disconnectedAt: shared.disconnectedAt,
+            error: shared.errorMessage ? new Error(shared.errorMessage) : null,
+            streamDisconnected: shared.streamDisconnected,
+            retryAttempt: shared.retryAttempt,
+            nextRetryAt: shared.nextRetryAt,
+            recoveries: shared.recoveries,
+          }),
+          false,
+        );
+      },
+      onReconnectRequest() {
+        restartOrWakeStore(store);
+      },
+      getCurrentState() {
+        return toSharedLocalState(store.state);
+      },
+    });
+    return;
+  }
+
+  const controller = new AbortController();
+  store.controller = controller;
+  void followProjection(store, controller.signal).finally(() => {
+    if (store.controller === controller) store.controller = undefined;
+  });
+}
+
+function stopStoreLoop(store: ProjectionStore): void {
+  store.coordinator?.dispose();
+  store.coordinator = undefined;
+  store.controller?.abort();
+  store.controller = undefined;
+  store.wakeCycle?.abort();
+  store.wakeCycle = undefined;
+}
+
+function restartOrWakeStore(store: ProjectionStore): void {
+  if (store.controller) {
+    store.wakeCycle?.abort();
+    return;
+  }
+  if (store.listeners.size > 0) {
+    startStoreLoop(store);
   }
 }
 
@@ -280,22 +645,16 @@ function subscribeProjection(
     clearTimeout(store.releaseTimer);
     store.releaseTimer = undefined;
   }
-  if (!store.controller) {
-    const controller = new AbortController();
-    store.controller = controller;
-    void followProjection(store, controller.signal);
-  }
+  startStoreLoop(store);
   return () => {
     store.listeners.delete(listener);
-    if (store.listeners.size > 0 || !store.controller) return;
+    if (store.listeners.size > 0) return;
     store.releaseTimer = setTimeout(() => {
       if (store.listeners.size > 0) return;
-      store.controller?.abort();
-      store.controller = undefined;
-      store.wakeCycle?.abort();
-      store.wakeCycle = undefined;
+      stopStoreLoop(store);
       store.releaseTimer = undefined;
       store.state = INITIAL_STATE;
+      notifyRenewing();
     }, RELEASE_MS);
   };
 }
@@ -307,20 +666,114 @@ export function getCachedEnvironmentProjection(
   return stores.get(environmentKey(client.target))?.state.projection;
 }
 
-/** 立即触发重连/复核：唤醒流重连退避，并在本机 core 失联时通知 Companion 立即主动复核。 */
-export async function reconnectEnvironmentProjection(client: EnvironmentClient): Promise<void> {
-  const store = stores.get(environmentKey(client.target));
+/** 标记电脑已由用户主动退出：立即终止环境投影流、清空受保护目录并停止自动重连。 */
+export function markEnvironmentSignedOut(client: EnvironmentClient): void {
+  const identity = environmentKey(client.target);
+  signedOut.add(identity);
+  const store = stores.get(identity);
+  if (!store) return;
+  stopStoreLoop(store);
+  updateStore(store, (current) => ({
+    ...current,
+    status: "disconnected",
+    transportScope: "unauthorized",
+    coreUnavailable: false,
+    projection: undefined,
+    approval: undefined,
+    refusal: undefined,
+    error: null,
+    streamDisconnected: true,
+    retryAttempt: 0,
+    nextRetryAt: null,
+    renewing: false,
+  }));
+}
+
+/** 解除退出标记并把投影置回连接中，等外部授权完成后再启动统一环境投影流。 */
+export function clearEnvironmentSignedOut(client: EnvironmentClient): void {
+  const identity = environmentKey(client.target);
+  signedOut.delete(identity);
+  const store = stores.get(identity);
+  if (!store) return;
+  updateStore(store, (current) => ({
+    ...current,
+    status: "connecting",
+    transportScope: "reconnecting",
+    refusal: undefined,
+    approval: undefined,
+    error: null,
+  }));
+}
+
+/**
+ * 显式触发重连/复核（用户点「立即重连」/「重试」或侧栏被拒后重试）：
+ * - 本机 core 失联时先通知 Companion 主动复核；
+ * - 若流已因被拒/授权失效停下，则重启订阅循环。
+ */
+export async function reconnectEnvironmentProjection(
+  client: EnvironmentClient,
+  options: { force?: boolean } = {},
+): Promise<void> {
+  const identity = environmentKey(client.target);
+  const store = stores.get(identity);
+  if (options.force) signedOut.delete(identity);
   if (client.target.via === "local" && isCoreDisconnected(store?.state.projection)) {
     await client.api
       .post(CORE_POWER_PATH, { json: { event: "resume", at: Date.now() } })
       .catch(() => undefined);
   }
-  store?.wakeCycle?.abort();
+  if (!store) return;
+  if (store.coordinator) {
+    store.coordinator.requestReconnect();
+    return;
+  }
+  if (options.force && !store.controller) {
+    updateStore(store, (current) => ({
+      ...current,
+      status: current.projection ? "ready" : "connecting",
+      transportScope: "reconnecting",
+      refusal: undefined,
+      error: null,
+    }));
+    startStoreLoop(store);
+    return;
+  }
+  restartOrWakeStore(store);
 }
 
 /**
- * 订阅统一环境投影流（`/api/environment/stream`）并将最新目录同步到 React Query 缓存。
- * 桌面工作台默认启用，不再对本机做周期性 `/api/terminals` 轮询。
+ * 单窗格终端流结束时的非破坏性探测：
+ * - 只有环境流本身已处于断开/等待退避态时才唤醒重连；
+ * - 环境流健康连通时绝不掐断完好的 `/api/environment/stream`，避免单窗格断流牵连全局。
+ */
+export function probeEnvironmentProjection(client: EnvironmentClient): void {
+  const store = stores.get(environmentKey(client.target));
+  if (!store) return;
+  const { streamDisconnected, status, coreUnavailable } = store.state;
+  if (streamDisconnected || coreUnavailable || status === "error") {
+    if (store.coordinator) store.coordinator.requestReconnect();
+    else store.wakeCycle?.abort();
+  }
+}
+
+/** 是否有任意远程环境正在换取新 AccessSession（供终端重连按钮排队）。 */
+export function useAnyEnvironmentRenewing(): boolean {
+  return (
+    useSyncExternalStore(
+      (listener) => {
+        renewingListeners.add(listener);
+        return () => {
+          renewingListeners.delete(listener);
+        };
+      },
+      () => renewingCount,
+    ) > 0
+  );
+}
+
+/**
+ * 订阅统一环境投影流（`/api/environment/stream`）并将最新状态同步到 React Query 缓存。
+ * 桌面、本机浏览器与经中继的受信 Web 客户端均走此入口，不再做周期性 `/api/terminals` 轮询。
  */
 export function useEnvironmentProjection(
   client: EnvironmentClient,
@@ -336,29 +789,104 @@ export function useEnvironmentProjection(
 
   useEffect(() => {
     if (!enabled) return;
+    const key = ["environment", "terminals", identity];
     if (state.status === "local_unauthorized") {
-      queryClient.setQueryData(["environment", "terminals", identity], {
-        kind: "local_unauthorized",
+      queryClient.setQueryData(key, { kind: "local_unauthorized" });
+      return;
+    }
+    if (state.status === "refused" && state.refusal) {
+      queryClient.setQueryData(key, { kind: "refused", reason: state.refusal });
+      return;
+    }
+    if (state.status === "approval" && state.approval) {
+      queryClient.setQueryData(key, {
+        kind: "approval",
+        waiting: state.approval.waiting,
+        environmentName: state.approval.environmentName,
       });
       return;
     }
+    if (state.status === "disconnected") {
+      queryClient.setQueryData(key, { kind: "disconnected" });
+      return;
+    }
     if (state.projection) {
-      queryClient.setQueryData(["environment", "terminals", identity], {
+      queryClient.setQueryData(key, {
         kind: "directory",
         directory: state.projection.directory,
       });
     }
-  }, [enabled, identity, queryClient, state.projection, state.status]);
+  }, [
+    enabled,
+    identity,
+    queryClient,
+    state.approval,
+    state.projection,
+    state.refusal,
+    state.status,
+  ]);
 
   return state;
+}
+
+const multiSnapshots = new Map<string, readonly EnvironmentProjectionStoreState[]>();
+
+function projectionListSnapshot(
+  entries: readonly { client: EnvironmentClient; host: boolean; enabled: boolean }[],
+): readonly EnvironmentProjectionStoreState[] {
+  const key = entries
+    .map(({ client, enabled }) => `${enabled ? "1" : "0"}:${environmentKey(client.target)}`)
+    .join("\n");
+  const states = entries.map(({ client, host, enabled }) =>
+    enabled ? getStore(client, host).state : INITIAL_STATE,
+  );
+  const last = multiSnapshots.get(key);
+  if (
+    last &&
+    last.length === states.length &&
+    last.every((item, index) => item === states[index])
+  ) {
+    return last;
+  }
+  multiSnapshots.set(key, states);
+  return states;
+}
+
+/** 批量订阅多台电脑的统一环境投影流（供侧栏与主区共享同一份流，零重复连接与轮询）。 */
+export function useEnvironmentProjections(
+  entries: readonly { client: EnvironmentClient; host: boolean; enabled: boolean }[],
+): readonly EnvironmentProjectionStoreState[] {
+  const signature = entries
+    .map(
+      ({ client, host, enabled }) =>
+        `${enabled ? "1" : "0"}:${host ? "h" : "b"}:${environmentKey(client.target)}`,
+    )
+    .join("\n");
+  return useSyncExternalStore(
+    (listener) => {
+      const stops = entries
+        .filter((entry) => entry.enabled)
+        .map(({ client, host }) => subscribeProjection(client, host, listener));
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+    () => projectionListSnapshot(entries),
+    () => {
+      void signature;
+      return entries.map(() => INITIAL_STATE);
+    },
+  );
 }
 
 /** 仅用于单测：清空所有模块级投影 store 并中止残留流。 */
 export function resetEnvironmentProjectionStores(): void {
   for (const store of stores.values()) {
     if (store.releaseTimer) clearTimeout(store.releaseTimer);
-    store.controller?.abort();
-    store.wakeCycle?.abort();
+    stopStoreLoop(store);
   }
   stores.clear();
+  signedOut.clear();
+  multiSnapshots.clear();
+  renewingCount = 0;
 }

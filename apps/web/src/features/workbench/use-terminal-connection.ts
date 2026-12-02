@@ -34,6 +34,7 @@ export interface TerminalConnectionOptions {
   setError: Dispatch<SetStateAction<string>>;
   setUndelivered: Dispatch<SetStateAction<string | undefined>>;
   setNotice: Dispatch<SetStateAction<TakeoverNotice | undefined>>;
+  setRecoveryGated?: ((gated: boolean) => void) | undefined;
   reportViewers: (viewers: readonly ControlHolder[]) => void;
   onFrame?: ((at: number) => void) | undefined;
   attachViewport: AttachTerminalViewport;
@@ -67,6 +68,7 @@ export function useTerminalConnection(
     setError,
     setUndelivered,
     setNotice,
+    setRecoveryGated,
     reportViewers,
     onFrame,
     attachViewport,
@@ -118,6 +120,7 @@ export function useTerminalConnection(
       setError,
       setUndelivered,
       setNotice,
+      setRecoveryGated,
       reportViewers,
       onFrame: (at) => onFrameNow(at),
       attachViewport,
@@ -151,6 +154,7 @@ export function useTerminalConnection(
     setError,
     setUndelivered,
     setNotice,
+    setRecoveryGated,
   ]);
 
   // 可见性：隐藏时暂停推帧、退出输入；显示时恢复（会话自己同步到 Companion）。

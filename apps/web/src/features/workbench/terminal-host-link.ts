@@ -432,7 +432,13 @@ export function observeHostLink(
       flow.sendRaw(viewer, data, kind === "key" ? at : undefined, event, paste);
     });
     // 焦点上报（SIGO-193）：输入框得到 / 失去焦点交给 Host，程序开了 DEC 1004 时收到 CSI I / O。
-    view.on("focus", (focused) => viewer.host?.setFocus(focused));
+    // 若窗格正处于恢复门控且已首帧就绪但尚未接管，聚焦时按自动恢复规则尝试接管（不抢占其他设备输入权）。
+    view.on("focus", (focused) => {
+      viewer.host?.setFocus(focused);
+      if (focused && viewer.recoveryGate && viewer.painted && viewer.control && !viewer.taking) {
+        flow.claim(viewer, { autoRecovery: true });
+      }
+    });
     reportCell(view);
     if (history.key) view.on("scroll", ({ offset }) => history.onScroll(offset));
     return view;

@@ -1678,7 +1678,7 @@ function WorkspacePane({
       reference={reference}
       title={title}
       inboxEntry={reported}
-      onConnectionEnd={refreshTerminals}
+      onConnectionEnd={coreLink.probeEnvironment ?? refreshTerminals}
       frame={frame}
       keyboardToolbar={live && <PaneMenuButton {...menu} />}
       cardFocused={focused}

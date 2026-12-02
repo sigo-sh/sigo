@@ -4,6 +4,7 @@ import { GitBranch, Plus } from "lucide-react";
 import { use, useRef, useState } from "react";
 
 import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
+import { reconnectEnvironmentProjection } from "../environment/environment-projection.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
 import { computerSpaces, machineStatusText, spaceOrder } from "./computer-spaces.ts";
 import type { Computer, ComputerStatus } from "./computers.ts";
@@ -74,6 +75,7 @@ export function ComputerSpaces({
   // 被拒后组头不再自己轮询；用户在这里重试时忘掉等待中的批准（被拒绝的那次），重新读这台电脑的目录、重新接入。
   async function retry() {
     if (client.target.via === "relay") clearWaitingApproval(client.target);
+    await reconnectEnvironmentProjection(client, { force: true });
     await queryClient.invalidateQueries({ queryKey: ["computer-directory", environmentId] });
   }
   const spaces = computerSpaces(

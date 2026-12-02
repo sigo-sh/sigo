@@ -13,6 +13,7 @@ import { useEnvironmentRenewing } from "../environment/use-environment.ts";
 import { useSeenAgent } from "../inbox/use-seen-agent.ts";
 import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
 import { terminalFontFamily, terminalLook } from "../settings/terminal-appearance.ts";
+import { resolvePaneStreamScope } from "./connection-scopes.ts";
 import { useCoreLink } from "./core-link.ts";
 import { PaneControl, PaneGrid, PaneLostBar, TakeoverBanner } from "./pane-chrome.tsx";
 import { PausedSceneObservation } from "./scene-hints.ts";
@@ -127,6 +128,7 @@ export function TerminalObserver({
   const connection = useRef<ViewerConnection | null>(null);
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
+  const [recoveryGated, setRecoveryGated] = useState(false);
   // core 实际的行列：来自终端流的 resize 事件，不按本地画布推算。
   const [grid, setGrid] = useState<TerminalGrid>();
   const [operationError, setOperationError] = useState("");
@@ -211,7 +213,7 @@ export function TerminalObserver({
     connection,
     visible: visible && sizeAuthority,
     coreLost: pausedByLoss,
-    recovery: coreLink.recoveries > 0 || recovered,
+    recovery: coreLink.recoveries > 0 || recovered || attempt > 0,
     retainCanvas,
     fontSize,
     fontFamily,
@@ -225,6 +227,7 @@ export function TerminalObserver({
     setError: setOperationError,
     setUndelivered,
     setNotice,
+    setRecoveryGated,
     reportViewers,
     onFrame: coreLink.reportFrame,
     attachViewport,
@@ -260,11 +263,17 @@ export function TerminalObserver({
     retry,
   });
 
-  // 远端电脑失联或单机器目标掉线/身份失配：保留最后一帧并仅在受影响窗格底部说明，不牵连本机与其他目标。
+  // 远端电脑失联、单机器目标掉线/身份失配或单窗格断流：保留最后一帧并仅在受影响窗格标出范围，不牵连其他窗格。
   const computer = coreLink.computer;
   const machineLostFrame = Boolean(targetLoss) && !exited;
   const computerLostFrame = Boolean(computer) && (status === "error" || status === "closed");
   const lostFrame = machineLostFrame || computerLostFrame;
+  const paneScope = resolvePaneStreamScope({
+    status,
+    pausedByLoss,
+    exited,
+    hostUnavailable: operationError.startsWith("终端 Host 不可用"),
+  });
   // 别的设备刚输入过：提示 10 秒后收起；本机再输入也会立刻收起。
   useEffect(() => {
     if (!notice) return;
@@ -301,6 +310,9 @@ export function TerminalObserver({
             since={computer.since}
             retrying={computer.retrying}
             onRetry={computer.retry}
+            scope={computer.scope}
+            state={computer.state}
+            message={computer.message}
           />
         )
       ),
@@ -349,12 +361,22 @@ export function TerminalObserver({
         </Alert>
       )}
       {status === "closed" && !pausedByLoss && !exited && (
-        <Alert variant="destructive">
+        <Alert
+          variant="destructive"
+          data-slot="pane-stream-lost"
+          data-scope="pane_stream"
+          data-state={paneScope}
+        >
           <AlertDescription>终端连接已断开。</AlertDescription>
         </Alert>
       )}
       {status === "error" && !pausedByLoss && !exited && (
-        <Alert variant="destructive">
+        <Alert
+          variant="destructive"
+          data-slot="pane-stream-lost"
+          data-scope="pane_stream"
+          data-state={paneScope}
+        >
           <AlertDescription>打不开这个终端，确认电脑在线后重试。</AlertDescription>
         </Alert>
       )}
@@ -377,7 +399,14 @@ export function TerminalObserver({
           data-scene-font-size={fontSize}
           data-scene-font-family={fontFamily}
           data-scene-mirror={sizeAuthority ? undefined : true}
-          data-lost={lostFrame || undefined}
+          data-lost={
+            lostFrame ||
+            paneScope === "disconnected" ||
+            paneScope === "host_unavailable" ||
+            undefined
+          }
+          data-pane-scope={paneScope}
+          data-recovery-gated={recoveryGated || undefined}
           data-terminal-input-active={keyboard.inputActive || undefined}
           role="region"
           aria-label="终端画面"

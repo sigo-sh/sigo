@@ -11,7 +11,7 @@ import {
   Skeleton,
 } from "../../ui/index.ts";
 import { useCoreLog, useLocalCore } from "../environment/use-local-environment.ts";
-import type { ReconnectSnapshot } from "../workbench/core-reconnect.ts";
+import type { ReconnectSnapshot } from "../workbench/core-link.ts";
 import { CorePicker, sourceSockets } from "./desktop-core.tsx";
 
 // DeskStateCoreLost 画板：本机 core 断开时，横幅压在主区顶部，下面是调暗的最后一帧（不能输入），
@@ -51,6 +51,8 @@ export function DesktopCoreLost({
   return (
     <section
       aria-label="连不上本机 core"
+      data-slot="desktop-core-lost"
+      data-scope="local_core"
       className="core-lost-banner flex flex-wrap items-center gap-3.5 border-b border-line-hair bg-status-attention-dim px-4.5 py-3.5 text-body"
     >
       <AlertTriangle aria-hidden="true" className="size-4.5 flex-none text-status-attention" />
