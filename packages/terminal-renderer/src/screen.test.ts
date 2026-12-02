@@ -98,7 +98,7 @@ for (const backend of ["auto", "webgl2"] as const)
 
     const viewport = pane.host.querySelector("canvas") ?? pane.host;
     const shot = await shoot(viewport);
-    const background = [...shot.data.slice(0, 3)];
+    const background = shot.data.slice(0, 3);
     const ink = (x: number, y: number) => {
       const at = (y * shot.width + x) * 4;
       return [0, 1, 2].some((c) => Math.abs((shot.data[at + c] ?? 0) - (background[c] ?? 0)) > 40);
