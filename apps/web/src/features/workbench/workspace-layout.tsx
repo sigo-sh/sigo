@@ -38,6 +38,8 @@ import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal
 import {
   EndTargetChanged,
   LayoutPreviewChanged,
+  LayoutWriteOutcomeUnknown,
+  LayoutWriteUnsent,
   useLayout,
   useLayoutPushAvailable,
 } from "./layout-api.ts";
@@ -566,6 +568,16 @@ function CoreWorkspace({
         },
         onError: (error) => {
           if (directSplit) {
+            if (error instanceof LayoutWriteOutcomeUnknown) {
+              toast.error("拆分结果未知，请先核对共享目录与当前布局，请勿重复拆分。");
+              refreshTerminals();
+              refreshLayout();
+              return;
+            }
+            if (error instanceof LayoutWriteUnsent) {
+              toast.error("拆分请求未发出，请检查连接后重试。");
+              return;
+            }
             const status = error instanceof HTTPError ? error.response.status : undefined;
             toast.error(
               status === 400
@@ -578,7 +590,10 @@ function CoreWorkspace({
           }
           if (previewVersion === undefined) return;
           if (error instanceof LayoutPreviewChanged) toast.error(error.message);
-          else if (error instanceof HTTPError && error.response.status === 400)
+          else if (error instanceof LayoutWriteOutcomeUnknown) {
+            toast.error("无法确认布局是否已保存，请先核对当前布局。");
+            refreshLayout();
+          } else if (error instanceof HTTPError && error.response.status === 400)
             toast.error("布局改动无效，未保存。", { description: "请重新开始调整。" });
           else
             toast.error("无法确认布局是否已保存，请检查当前布局。", {

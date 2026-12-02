@@ -10,6 +10,8 @@ import {
   layoutQuery,
   EndTargetChanged,
   LayoutPreviewChanged,
+  LayoutWriteOutcomeUnknown,
+  LayoutWriteUnsent,
   mergeLayoutView,
   parseLayoutView,
   useLayout,
@@ -356,4 +358,95 @@ test("推送连上后立刻断开时逐步退避，不按最短间隔反复重�
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("create-terminal 遇服务端 504 outcome_unknown 或发出后断线抛出 LayoutWriteOutcomeUnknown 且绝不重试", async () => {
+  let editCalls = 0;
+  let mode: "server_unknown" | "network_drop" | "definite_reject" = "server_unknown";
+  const target = {
+    target: { via: "local", environmentId: "env-write-unknown" },
+    api: {
+      post: (path: string) => {
+        if (path !== "/api/layout/edit") {
+          return { json: async () => ({ version: 1, value: { spaces: [] } }) };
+        }
+        editCalls += 1;
+        if (mode === "server_unknown") {
+          return ky.post("http://localhost/unknown", {
+            retry: 0,
+            fetch: async () =>
+              new Response(JSON.stringify({ error: "outcome_unknown", outcomeUnknown: true }), {
+                status: 504,
+                headers: { "Content-Type": "application/json" },
+              }),
+          });
+        }
+        if (mode === "network_drop") {
+          return {
+            json: async () => {
+              throw new TypeError("Failed to fetch");
+            },
+          };
+        }
+        return ky.post("http://localhost/reject", {
+          retry: 0,
+          fetch: async () =>
+            new Response(JSON.stringify({ error: "control_denied" }), {
+              status: 403,
+              headers: { "Content-Type": "application/json" },
+            }),
+        });
+      },
+    },
+  } as unknown as EnvironmentClient;
+
+  const { result } = renderHook(() => useLayout(target, "core-1"), { wrapper });
+  await waitFor(() => expect(result.current.layout.data?.version).toBe(1));
+
+  const intent: LayoutIntent = {
+    kind: "create-terminal",
+    id: crypto.randomUUID(),
+    placement: { kind: "tab", spaceId: "sp-a" },
+    run: { kind: "shell" },
+    worktree: null,
+  };
+
+  // 1. 服务端返回 504 outcome_unknown -> LayoutWriteOutcomeUnknown，仅发出 1 次
+  await expect(
+    act(async () => {
+      await result.current.edit.mutateAsync({ version: 1, intent });
+    }),
+  ).rejects.toBeInstanceOf(LayoutWriteOutcomeUnknown);
+  expect(editCalls).toBe(1);
+
+  // 2. 发出后网络中断 -> LayoutWriteOutcomeUnknown，仅发出 1 次
+  mode = "network_drop";
+  await expect(
+    act(async () => {
+      await result.current.edit.mutateAsync({ version: 1, intent });
+    }),
+  ).rejects.toBeInstanceOf(LayoutWriteOutcomeUnknown);
+  expect(editCalls).toBe(2);
+
+  // 3. 明确拒绝（403）-> 保持 HTTPError（非 LayoutWriteOutcomeUnknown / 非 LayoutWriteUnsent）
+  mode = "definite_reject";
+  let caught: unknown;
+  await act(async () => {
+    try {
+      await result.current.edit.mutateAsync({ version: 1, intent });
+    } catch (error) {
+      caught = error;
+    }
+  });
+  expect(caught).not.toBeInstanceOf(LayoutWriteOutcomeUnknown);
+  expect(caught).not.toBeInstanceOf(LayoutWriteUnsent);
+  expect(editCalls).toBe(3);
+
+  // 4. 发出前缺少 computer -> LayoutWriteUnsent（未发送）
+  const disconnected = renderHook(() => useLayout(undefined, "core-1"), { wrapper });
+  await expect(
+    act(async () => {
+      await disconnected.result.current.edit.mutateAsync({ version: 1, intent });
+    }),
+  ).rejects.toBeInstanceOf(LayoutWriteUnsent);
 });

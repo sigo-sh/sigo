@@ -768,6 +768,28 @@ export async function startCore(
             for (const [subscriber, sub] of terminalSubscribers)
               sendEventNotification(subscriber, sub, docPayload);
           }
+        } else if (method === "terminal.keys" || method === "terminal.send") {
+          const target = terminals.find(({ address }) => address === params.terminal);
+          if (!target) {
+            fail("not_found");
+            continue;
+          }
+          if (target.state !== "live") {
+            fail("finished");
+            continue;
+          }
+          if (method === "terminal.keys") {
+            const list: unknown = params.keys;
+            if (Array.isArray(list)) {
+              for (const item of list) {
+                if (typeof item === "string") keys += item === "enter" ? "\r" : item;
+              }
+            }
+          } else if (typeof params.text === "string") {
+            keys += `${params.text}\r`;
+          }
+          for (const viewer of viewers.keys()) paint(viewer);
+          reply({ status: null, turn: 0 });
         } else {
           expect(method).toBe("terminal.attach");
           const attached = locate(params.terminal);

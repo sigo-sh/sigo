@@ -3,7 +3,12 @@ import { homedir, userInfo } from "node:os";
 import { posix } from "node:path";
 
 import { ENVIRONMENT_STREAM_PATH, type RepositoryProjection } from "@sigo/environment/contract";
-import type { CoreMachineTarget, CoreSession, CoreSessions } from "@sigo/environment/server";
+import {
+  isWriteOutcomeUnknown,
+  type CoreMachineTarget,
+  type CoreSession,
+  type CoreSessions,
+} from "@sigo/environment/server";
 import {
   isUnsupportedIntent,
   layoutEditSchema,
@@ -575,7 +580,11 @@ async function layout(
       ...(result.createdPaneId && { createdPaneId: result.createdPaneId }),
       ...(releaseFailures.length && { releaseFailures }),
     });
-  } catch {
+  } catch (error) {
+    // 写操作已发出但回执丢失：优先明确回报 outcome_unknown，不回 401/503，防止调用方误重放。
+    if (isWriteOutcomeUnknown(error)) {
+      return send(504, { error: "outcome_unknown", outcomeUnknown: true });
+    }
     if (!access.active()) return reject(401, "session_required");
     return reject(503, "layout_unavailable");
   } finally {
@@ -747,6 +756,9 @@ async function rerun(
     if (!access.active()) return reject(401, "session_required");
     return send(200, { address } satisfies TerminalRerunReceipt);
   } catch (error) {
+    if (isWriteOutcomeUnknown(error)) {
+      return send(504, { error: "outcome_unknown", outcomeUnknown: true });
+    }
     if (!access.active()) return reject(401, "session_required");
     if (error instanceof TerminalUnavailable) return reject(404, "terminal_unavailable");
     return reject(503, "core_unavailable");
@@ -797,6 +809,7 @@ async function control(
   if (!input.success) return reject(400, "invalid_request");
   const result = terminalControl.write(controlScopeId, input.data, input.data.command);
   if (result === "conflict") return reject(409, "control_changed");
+  if (result === "unknown") return send(504, { error: "outcome_unknown", outcomeUnknown: true });
   if (result === "unavailable") return reject(503, "core_unavailable");
   // 按键延迟追踪的 `core` 点位（SIGO-176）：字节已写进 core 套接字的墙钟时间（毫秒，微秒精度），
   // 渲染端换算到自己的时基。只是一个响应头，不改线上结构。

@@ -45,7 +45,13 @@ import {
 } from "./environment-projection.ts";
 import { LocalCoreSessionManager, type LocalCoreManagerOptions } from "./local-core-manager.ts";
 
-export { CoreIdentityChangedError, CoreInputUnavailable } from "@sigo/hc-rpc";
+export {
+  CoreIdentityChangedError,
+  CoreInputUnavailable,
+  CoreRpcError,
+  CoreSessionError,
+  isWriteOutcomeUnknown,
+} from "@sigo/hc-rpc";
 export type { CoreRunRequest, CoreSubscriptionMessage } from "@sigo/hc-rpc";
 
 /** 一条到 core 的事实订阅：快照加增量，并可按地址补读单个终端（事件里缺的字段以它为准）。 */

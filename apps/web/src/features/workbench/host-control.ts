@@ -139,7 +139,7 @@ export class HostInput {
     };
     if (requestId !== undefined)
       input.timer = setTimeout(() => this.#expireAttempt(requestId), INPUT_RECEIPT_TIMEOUT_MS);
-    else if (paste) input.timer = setTimeout(() => this.onUnknown(seq), INPUT_RECEIPT_TIMEOUT_MS);
+    else input.timer = setTimeout(() => this.onUnknown(seq), INPUT_RECEIPT_TIMEOUT_MS);
     this.#inputs.set(seq, input);
   }
 
@@ -152,6 +152,16 @@ export class HostInput {
   onDisconnect(): void {
     this.#screenTake?.();
     for (const seq of this.#inputs.keys()) this.onUnknown(seq);
+  }
+
+  /** 窗格主动卸载时的清理：回收所有在途回执计时器，不触发断线报错。 */
+  dispose(): void {
+    this.#screenTake?.();
+    for (const input of this.#inputs.values()) {
+      clearTimeout(input.timer);
+      this.#tracer.abandon(input.trace);
+    }
+    this.#inputs.clear();
   }
 
   onUnknown(seq: number, requestId?: number): void {

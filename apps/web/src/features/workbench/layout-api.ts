@@ -38,6 +38,35 @@ export class LayoutPreviewChanged extends Error {
   }
 }
 
+/** 写操作（创建终端或编辑布局）已发出但回执丢失：严禁自动重放，由调用方经共享目录与布局核对。 */
+export class LayoutWriteOutcomeUnknown extends Error {
+  readonly outcomeUnknown = true;
+  constructor(message = "操作结果未知，正在从共享目录核对，请勿重复提交。") {
+    super(message);
+    this.name = "LayoutWriteOutcomeUnknown";
+  }
+}
+
+/** 写操作在发出前即被取消或未能发出：可与明确拒绝和结果未知区分。 */
+export class LayoutWriteUnsent extends Error {
+  readonly unsent = true;
+  constructor(message = "请求未发出，请检查连接后重试。", cause?: unknown) {
+    super(message, cause !== undefined ? { cause } : undefined);
+    this.name = "LayoutWriteUnsent";
+  }
+}
+
+async function isServerOutcomeUnknown(error: HTTPError): Promise<boolean> {
+  if (error.response.status === 504 || error.response.status === 502) return true;
+  const body: unknown = await error.response
+    .clone()
+    .json()
+    .catch(() => undefined);
+  if (typeof body !== "object" || body === null) return false;
+  if ("outcomeUnknown" in body && body.outcomeUnknown === true) return true;
+  return "error" in body && body.error === "outcome_unknown";
+}
+
 /**
  * 两份布局视图合并：较旧的版本不覆盖较新的。轮询请求可能先发出、推送先落地，旧响应回来时
  * 不能把已经更新的侧栏/标签栏退回去（ADR-0020「不闪回」）。推送快照不带仓库投影和待定落点时，
@@ -124,8 +153,14 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
     }) => {
       let expected = version;
       for (let attempt = 0; attempt < 5; attempt++) {
-        if (!computer) throw new Error("Missing computer.");
-        const proof = await workbenchProof(computer, "layout-edit");
+        if (!computer) throw new LayoutWriteUnsent("尚未连接到目标电脑，请求未发出。");
+        let proof: Record<string, unknown>;
+        try {
+          proof = await workbenchProof(computer, "layout-edit");
+        } catch (error) {
+          if (error instanceof HTTPError) throw error;
+          throw new LayoutWriteUnsent("请求尚未发出，请检查连接后重试。", error);
+        }
         try {
           const reply = await computer.api
             .post("/api/layout/edit", {
@@ -134,22 +169,32 @@ export function useLayout(computer: EnvironmentClient | undefined, coreId: strin
             .json();
           return layoutReceiptSchema.parse(reply);
         } catch (error) {
-          if (!(error instanceof HTTPError) || error.response.status !== 409) throw error;
-          const snapshot = layoutSnapshotSchema.parse(await error.response.json());
-          if (preview) {
-            await client.cancelQueries({ queryKey });
-            publish(snapshot);
-            throw new LayoutPreviewChanged();
+          if (error instanceof HTTPError) {
+            if (error.response.status === 409) {
+              const snapshot = layoutSnapshotSchema.parse(await error.response.json());
+              if (preview) {
+                await client.cancelQueries({ queryKey });
+                publish(snapshot);
+                throw new LayoutPreviewChanged();
+              }
+              if (
+                (intent.kind === "close-pane" || intent.kind === "close-tab") &&
+                intent.disposition === "end"
+              ) {
+                await client.cancelQueries({ queryKey });
+                publish(snapshot);
+                throw new EndTargetChanged();
+              }
+              expected = snapshot.version;
+              continue;
+            }
+            if (await isServerOutcomeUnknown(error)) {
+              throw new LayoutWriteOutcomeUnknown();
+            }
+            throw error;
           }
-          if (
-            (intent.kind === "close-pane" || intent.kind === "close-tab") &&
-            intent.disposition === "end"
-          ) {
-            await client.cancelQueries({ queryKey });
-            publish(snapshot);
-            throw new EndTargetChanged();
-          }
-          expected = snapshot.version;
+          // 请求已发出但未收到任何 HTTP 回执（断连、超时、连接重置）：归为结果未知，严禁自动重放。
+          throw new LayoutWriteOutcomeUnknown();
         }
       }
       throw new Error("Layout kept changing.");

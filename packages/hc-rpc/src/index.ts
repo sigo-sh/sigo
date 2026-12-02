@@ -1,6 +1,12 @@
 import { createConnection, type Socket } from "node:net";
 
-import { CoreIdentityChangedError, CoreInputUnavailable, CoreRpcError } from "./errors.ts";
+import {
+  CoreIdentityChangedError,
+  CoreInputUnavailable,
+  CoreRpcError,
+  CoreSessionError,
+  isWriteOutcomeUnknown,
+} from "./errors.ts";
 import {
   CoreReader,
   encodeFrame,
@@ -24,6 +30,7 @@ export {
   CoreRpcError,
   CoreSessionError,
   isCoreRpcTimeout,
+  isWriteOutcomeUnknown,
   type CoreSessionErrorCode,
   type CoreSessionErrorOptions,
   type CoreSessionErrorStage,
@@ -207,6 +214,65 @@ export async function readCoreTerminal(
   }
 }
 
+function preSendAbort(method: string, signal: AbortSignal): CoreSessionError {
+  const isTimeout = signal.reason instanceof Error && signal.reason.name === "TimeoutError";
+  return new CoreSessionError("rpc", isTimeout ? "timeout" : "aborted", {
+    method,
+    outcomeUnknown: false,
+    cause: signal.reason,
+  });
+}
+
+function unknownWriteError(
+  method: string,
+  startedAt: number,
+  signal: AbortSignal,
+  cause: unknown,
+): CoreSessionError {
+  const durationMs = Date.now() - startedAt;
+  if (signal.aborted) {
+    const isTimeout = signal.reason instanceof Error && signal.reason.name === "TimeoutError";
+    return new CoreSessionError("rpc", isTimeout ? "timeout" : "aborted", {
+      method,
+      durationMs,
+      outcomeUnknown: true,
+      cause,
+    });
+  }
+  const isTimeout = cause instanceof Error && cause.name === "TimeoutError";
+  return new CoreSessionError(isTimeout ? "rpc" : "stream", isTimeout ? "timeout" : "closed", {
+    method,
+    durationMs,
+    outcomeUnknown: true,
+    cause,
+  });
+}
+
+/**
+ * 短连接发送写操作 RPC 并读回执：
+ * - 发送前取消抛 `outcomeUnknown: false`；
+ * - 请求已写入 socket 后遇超时/取消/断连一律抛 `CoreSessionError(..., { outcomeUnknown: true })`；
+ * - core 明确返回的 `CoreRpcError` 原样抛出，供调用方按明确拒绝处理。
+ */
+async function callShortWrite(
+  socket: Socket,
+  reader: CoreReader,
+  id: number,
+  method: string,
+  params: object,
+  signal: AbortSignal,
+): Promise<unknown> {
+  if (signal.aborted) throw preSendAbort(method, signal);
+  const startedAt = Date.now();
+  try {
+    socket.write(encodeJsonRpcRequest(id, method, params) + "\n");
+    return readReply(await reader.line(), id);
+  } catch (error) {
+    if (error instanceof CoreRpcError || isWriteOutcomeUnknown(error)) throw error;
+    throw unknownWriteError(method, startedAt, signal, error);
+  }
+}
+
 /**
  * 在 core 上起一个新终端（`terminal.run`，后台、无父终端、不往父终端写提示），返回新地址。
  * 名字被占用时去掉名字，或明确无法启动且给了备用目录时在备用目录重试。核对过 core 身份才发送。
@@ -217,10 +283,9 @@ export async function runCoreTerminal(
   run: CoreRunRequest,
   signal: AbortSignal,
 ): Promise<string> {
-  const socket = createConnection({
-    path,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
-  });
+  if (signal.aborted) throw preSendAbort("terminal.run", signal);
+  const timeoutSignal = AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]);
+  const socket = createConnection({ path, signal: timeoutSignal });
   const reader = new CoreReader(socket);
   try {
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
@@ -235,22 +300,30 @@ export async function runCoreTerminal(
     };
     let result: unknown;
     try {
-      socket.write(encodeJsonRpcRequest(2, "terminal.run", { ...params, name: run.name }) + "\n");
-      result = readReply(await reader.line(), 2);
+      result = await callShortWrite(
+        socket,
+        reader,
+        2,
+        "terminal.run",
+        { ...params, name: run.name },
+        timeoutSignal,
+      );
     } catch (error) {
       if (!(error instanceof CoreRpcError)) throw error;
-      if (error.kind === "name_taken" && run.name)
-        socket.write(encodeJsonRpcRequest(3, "terminal.run", params) + "\n");
-      else if (error.kind === "spawn_failed" && run.fallbackCwd !== undefined)
-        socket.write(
-          encodeJsonRpcRequest(3, "terminal.run", {
-            ...params,
-            cwd: run.fallbackCwd,
-            name: run.name,
-          }) + "\n",
+      if (error.kind === "name_taken" && run.name) {
+        result = await callShortWrite(socket, reader, 3, "terminal.run", params, timeoutSignal);
+      } else if (error.kind === "spawn_failed" && run.fallbackCwd !== undefined) {
+        result = await callShortWrite(
+          socket,
+          reader,
+          3,
+          "terminal.run",
+          { ...params, cwd: run.fallbackCwd, name: run.name },
+          timeoutSignal,
         );
-      else throw error;
-      result = readReply(await reader.line(), 3);
+      } else {
+        throw error;
+      }
     }
     if (
       typeof result !== "object" ||
@@ -276,10 +349,9 @@ export async function killCoreTerminal(
   address: string,
   signal: AbortSignal,
 ): Promise<void> {
-  const socket = createConnection({
-    path,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
-  });
+  if (signal.aborted) throw preSendAbort("terminal.kill", signal);
+  const timeoutSignal = AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]);
+  const socket = createConnection({ path, signal: timeoutSignal });
   const reader = new CoreReader(socket);
   try {
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
@@ -287,9 +359,8 @@ export async function killCoreTerminal(
       [2, "terminal.kill"],
       [3, "terminal.rm"],
     ] as const) {
-      socket.write(encodeJsonRpcRequest(id, method, { terminal: address }) + "\n");
       try {
-        readReply(await reader.line(), id);
+        await callShortWrite(socket, reader, id, method, { terminal: address }, timeoutSignal);
       } catch (error) {
         if (error instanceof CoreRpcError && error.kind === "not_found") return;
         throw error;
@@ -311,15 +382,20 @@ export async function labelCoreTerminal(
   labels: Readonly<Record<string, string>>,
   signal: AbortSignal,
 ): Promise<void> {
-  const socket = createConnection({
-    path,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
-  });
+  if (signal.aborted) throw preSendAbort("terminal.label", signal);
+  const timeoutSignal = AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]);
+  const socket = createConnection({ path, signal: timeoutSignal });
   const reader = new CoreReader(socket);
   try {
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
-    socket.write(encodeJsonRpcRequest(2, "terminal.label", { terminal: address, labels }) + "\n");
-    readReply(await reader.line(), 2);
+    await callShortWrite(
+      socket,
+      reader,
+      2,
+      "terminal.label",
+      { terminal: address, labels },
+      timeoutSignal,
+    );
   } finally {
     socket.destroy();
   }
@@ -367,25 +443,19 @@ export async function sendCoreInput(
   input: { keys: readonly string[] } | { text: string },
   signal: AbortSignal,
 ): Promise<void> {
-  const socket = createConnection({
-    path,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(INPUT_TIMEOUT_MS)]),
-  });
+  const method = "keys" in input ? "terminal.keys" : "terminal.send";
+  if (signal.aborted) throw preSendAbort(method, signal);
+  const timeoutSignal = AbortSignal.any([signal, AbortSignal.timeout(INPUT_TIMEOUT_MS)]);
+  const socket = createConnection({ path, signal: timeoutSignal });
   const reader = new CoreReader(socket);
   try {
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
-    socket.write(
-      ("keys" in input
-        ? encodeJsonRpcRequest(2, "terminal.keys", { terminal: address, keys: input.keys })
-        : encodeJsonRpcRequest(2, "terminal.send", {
-            terminal: address,
-            text: input.text,
-            force: true,
-            wait: false,
-          })) + "\n",
-    );
+    const params =
+      "keys" in input
+        ? { terminal: address, keys: input.keys }
+        : { terminal: address, text: input.text, force: true, wait: false };
     try {
-      readReply(await reader.line(), 2);
+      await callShortWrite(socket, reader, 2, method, params, timeoutSignal);
     } catch (error) {
       if (
         error instanceof CoreRpcError &&
@@ -525,24 +595,29 @@ export async function callCoreDocument(
     | { name: string; version: number; value: object; on?: string },
   signal: AbortSignal,
 ): Promise<CoreDocumentReply> {
-  const socket = createConnection({
-    path,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]),
-  });
+  if (signal.aborted) throw preSendAbort(method, signal);
+  const timeoutSignal = AbortSignal.any([signal, AbortSignal.timeout(RPC_TIMEOUT_MS)]);
+  const socket = createConnection({ path, signal: timeoutSignal });
   const reader = new CoreReader(socket);
   try {
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
-    socket.write(encodeJsonRpcRequest(2, method, params) + "\n");
-    try {
-      return {
-        kind: "result",
-        value: readReply(await reader.line(), 2),
-      } as const;
-    } catch (error) {
-      if (method === "doc.set" && error instanceof CoreRpcError && error.kind === "conflict")
-        return { kind: "conflict" } as const;
-      throw error;
+    if (method === "doc.set") {
+      try {
+        return {
+          kind: "result",
+          value: await callShortWrite(socket, reader, 2, method, params, timeoutSignal),
+        } as const;
+      } catch (error) {
+        if (error instanceof CoreRpcError && error.kind === "conflict")
+          return { kind: "conflict" } as const;
+        throw error;
+      }
     }
+    socket.write(encodeJsonRpcRequest(2, method, params) + "\n");
+    return {
+      kind: "result",
+      value: readReply(await reader.line(), 2),
+    } as const;
   } finally {
     socket.destroy();
   }
@@ -757,15 +832,23 @@ async function* readViewer(
     }
     active?.onReady((command) => {
       if (signal.aborted || !socket.writable || socket.writableLength > 65536) return false;
-      if (command.kind === "data") {
-        socket.write(encodeFrame(channel, DATA, Buffer.from(command.data)));
-      } else {
-        // 接管后本端行列已经应用，回给 core 的同时记下来，避免下一次轮询再报一遍旧尺寸。
-        lastGrid = { cols: command.cols, rows: command.rows };
-        const size = Buffer.allocUnsafe(4);
-        size.writeUInt16LE(command.cols);
-        size.writeUInt16LE(command.rows, 2);
-        socket.write(encodeFrame(channel, RESIZE, size));
+      try {
+        if (command.kind === "data") {
+          socket.write(encodeFrame(channel, DATA, Buffer.from(command.data)));
+        } else {
+          // 接管后本端行列已经应用，回给 core 的同时记下来，避免下一次轮询再报一遍旧尺寸。
+          lastGrid = { cols: command.cols, rows: command.rows };
+          const size = Buffer.allocUnsafe(4);
+          size.writeUInt16LE(command.cols);
+          size.writeUInt16LE(command.rows, 2);
+          socket.write(encodeFrame(channel, RESIZE, size));
+        }
+      } catch (error) {
+        throw new CoreSessionError("stream", "closed", {
+          method: command.kind === "data" ? "terminal.input" : "terminal.resize",
+          outcomeUnknown: command.kind === "data",
+          cause: error,
+        });
       }
       return true;
     });

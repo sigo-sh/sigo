@@ -1,4 +1,4 @@
-import { CoreIdentityChangedError } from "@sigo/environment/server";
+import { CoreIdentityChangedError, isWriteOutcomeUnknown } from "@sigo/environment/server";
 import { HERDR_SEEN_LABEL } from "@sigo/terminals/contract";
 
 import {
@@ -491,7 +491,8 @@ export async function createTerminal(
   try {
     placed = await placeWithRetry(documents, intent, started.address, started.cwd, snapshot);
   } catch (error) {
-    await reclaim(launcher, started.address);
+    // 写布局（doc.set）已发出但回执丢失时，布局可能已经落盘，不能误杀刚开的终端。
+    if (!isWriteOutcomeUnknown(error)) await reclaim(launcher, started.address);
     throw error;
   }
   if (!placed.placed) await reclaim(launcher, started.address);

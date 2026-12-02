@@ -77,3 +77,50 @@ it("等待视口排版的注意力意图在别人接管时失效", () => {
   });
   expect(viewer.attendOnResize).toBeFalsy();
 });
+
+it("区分输入结果未知（unknown）与未发送（unsent），并拦截旧会话代次的控制事件", () => {
+  const errors: string[] = [];
+  const flow = new InputFlow({
+    viewport: () => null,
+    panel: () => null,
+    visible: () => true,
+    setError: (update) => {
+      const next = typeof update === "function" ? update(errors.at(-1) ?? "") : update;
+      errors.push(next);
+    },
+    setUndelivered: vi.fn(),
+    setNotice: vi.fn(),
+    syncControl: vi.fn(),
+  });
+  const viewer: ViewerConnection = {
+    client: environmentClient({ via: "local", environmentId: "outcome-distinguish" }),
+    signal: new AbortController().signal,
+    sessionGeneration: 2,
+    visible: true,
+    visibilityRevision: 0,
+    requestedVisibility: true,
+    disconnect: vi.fn(),
+    observeSize: vi.fn(),
+    pendingInput: [],
+  };
+
+  flow.report(viewer, "unsent", "x");
+  expect(errors.at(-1)).toBe("输入没有发出。");
+
+  flow.report(viewer, "unknown", "y");
+  expect(errors.at(-1)).toBe("输入结果未知，请先核对终端。");
+
+  // 旧代次控制事件不得改写新会话控制状态。
+  flow.applyControl(
+    viewer,
+    {
+      kind: "control",
+      owner: "other",
+      holder: { kind: "computer" },
+      generation: "g-old",
+      streamId: "s-old",
+    },
+    1,
+  );
+  expect(viewer.control).toBeUndefined();
+});

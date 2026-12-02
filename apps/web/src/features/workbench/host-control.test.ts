@@ -414,3 +414,51 @@ describe("焦点上报（SIGO-193）", () => {
     expect(sent).toEqual([["take", 80, 24]]);
   });
 });
+
+describe("本机与桌面通道的输入结果未知语义（SIGO-260）", () => {
+  it("本机通道发出按键后超时未收到回执 -> 进入 unknown，迟到 written/unsent 不再改变结果", () => {
+    vi.useFakeTimers();
+    try {
+      const { input, sent, results } = setup();
+      input.take({ cols: 80, rows: 24 }, OLD);
+      input.sendEvent({ key: { action: "press", code: "KeyA", mods: 0, text: "a" } }, "a");
+      input.send("bc");
+      expect(sent).toEqual([
+        ["take", 80, 24],
+        ["key", "KeyA", "press"],
+        ["input", "bc"],
+      ]);
+      vi.advanceTimersByTime(10_000);
+      expect(results).toEqual(["unknown:a", "unknown:bc"]);
+      // 迟到的回执必须被忽略，绝不覆盖已结算的 unknown，也不重放。
+      input.onWritten(0, performance.timeOrigin);
+      input.onUnsent(1);
+      expect(results).toEqual(["unknown:a", "unknown:bc"]);
+      expect(sent).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("本机通道断线（onDisconnect）将所有在途输入标为 unknown；主动 dispose 清理计时器且不误报", () => {
+    vi.useFakeTimers();
+    try {
+      const first = setup();
+      first.input.take({ cols: 80, rows: 24 }, OLD);
+      first.input.send("echo hi\r");
+      first.input.onDisconnect();
+      expect(first.results).toEqual(["unknown:echo hi\r"]);
+      first.input.onWritten(0, performance.timeOrigin);
+      expect(first.results).toEqual(["unknown:echo hi\r"]);
+
+      const second = setup();
+      second.input.take({ cols: 80, rows: 24 }, OLD);
+      second.input.send("clean");
+      second.input.dispose();
+      vi.advanceTimersByTime(20_000);
+      expect(second.results).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

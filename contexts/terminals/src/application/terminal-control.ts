@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { CoreSessions } from "@sigo/environment/server";
+import { isWriteOutcomeUnknown, type CoreSessions } from "@sigo/environment/server";
 
 import {
   MAX_VIEWERS,
@@ -329,7 +329,7 @@ export class TerminalControl {
     session: string,
     reference: ControlVersion & ControlReceipt,
     command: TerminalCommand,
-  ): "accepted" | "conflict" | "unavailable" {
+  ): "accepted" | "conflict" | "unavailable" | "unknown" {
     const held = this.#heldLease(session, reference);
     if (!held) return "conflict";
     const { group, lease, active } = held;
@@ -337,7 +337,12 @@ export class TerminalControl {
       command.kind === "data"
         ? { kind: command.kind, data: Buffer.from(command.data, "base64") }
         : command;
-    if (!active.send(payload)) return "unavailable";
+    try {
+      if (!active.send(payload)) return "unavailable";
+    } catch (error) {
+      if (isWriteOutcomeUnknown(error)) return "unknown";
+      return "unavailable";
+    }
     if (command.kind === "data")
       this.#record(group.key, { holder: lease.holder, at: Date.now(), input: null });
     return "accepted";
@@ -382,11 +387,12 @@ export class TerminalControl {
     holder: ControlHolder,
     input: QuickReplyInput,
     signal: AbortSignal,
-  ): Promise<"sent" | "unavailable"> {
+  ): Promise<"sent" | "unavailable" | "unknown"> {
     try {
       const core = await findLiveTerminal(this.coreSessions, this.environmentId, reference, signal);
       await core.input(reference.address, coreInputOf(input), signal);
-    } catch {
+    } catch (error) {
+      if (isWriteOutcomeUnknown(error)) return "unknown";
       return "unavailable";
     }
     const key = targetKey(reference);

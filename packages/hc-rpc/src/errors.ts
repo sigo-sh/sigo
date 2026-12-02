@@ -104,3 +104,8 @@ export class CoreSessionError extends Error {
 export function isCoreRpcTimeout(error: unknown): error is CoreSessionError {
   return error instanceof CoreSessionError && error.stage === "rpc" && error.code === "timeout";
 }
+
+/** 写操作已发出但回执丢失（超时、连接关闭或发送后取消）：调用方严禁自动重放。 */
+export function isWriteOutcomeUnknown(error: unknown): error is CoreSessionError {
+  return error instanceof CoreSessionError && error.outcomeUnknown;
+}

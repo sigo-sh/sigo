@@ -215,8 +215,17 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       if (value && !paste) flow.report(viewer, "unsent", value);
     }
   }
-  if (client.target.via === "relay")
-    signal.addEventListener("abort", discardPending, { once: true });
+  signal.addEventListener(
+    "abort",
+    () => {
+      if (signal.reason === "dispose") {
+        for (const { trace } of viewer.pendingInput.splice(0)) latencyTracer().abandon(trace);
+      } else {
+        discardPending();
+      }
+    },
+    { once: true },
+  );
 
   // ResizeObserver 在布局完成后给出本帧的最新尺寸；持续拖动时也能逐格重排。
   function resizeToViewport() {
@@ -537,7 +546,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     dispose() {
       viewer.terminal?.cancelComposition();
       viewer.terminal?.blur();
-      controller.abort();
+      controller.abort("dispose");
       ports.reportViewers([]);
       resizeObserver.disconnect();
       window.removeEventListener("resize", resizeToViewport);

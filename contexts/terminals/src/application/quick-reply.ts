@@ -94,11 +94,12 @@ export async function replyToRequest(
   input: QuickReplyInput,
   holder: ControlHolder,
   signal: AbortSignal,
-): Promise<InboxReplyResult | "core_unavailable"> {
+): Promise<InboxReplyResult | "core_unavailable" | "outcome_unknown"> {
   const verified = await verify(context, request, signal);
   if (verified === "core_unavailable") return verified;
   if (verified.stale) return verified.stale;
   const sent = await context.control.reply(request.reference, holder, input, signal);
+  if (sent === "unknown") return "outcome_unknown";
   const after = await readInbox(context.coreSessions, context.environmentId, signal).catch(
     () => undefined,
   );

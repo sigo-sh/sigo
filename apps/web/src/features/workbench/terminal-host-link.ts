@@ -160,7 +160,8 @@ export function observeHostLink(
         terminal.refresh();
       },
       portReplaced() {
-        viewer.host?.settleUnconfirmedPastes();
+        if (!isCurrentGeneration()) return;
+        viewer.host?.onDisconnect();
         viewer.terminal?.updateSearchAvailability();
       },
       searchReady: () => viewer.terminal?.updateSearchAvailability(),
@@ -171,7 +172,10 @@ export function observeHostLink(
         confirmViewport();
         if (state === "unavailable") ports.setError("没能取得输入权，请重试。");
       },
-      written: (seq, at, requestId) => viewer.host?.onWritten(seq, at, requestId),
+      written: (seq, at, requestId) => {
+        if (!isCurrentGeneration()) return;
+        viewer.host?.onWritten(seq, at, requestId);
+      },
       images() {
         if (signal.aborted) return;
         const images = mirror.images();
@@ -192,9 +196,18 @@ export function observeHostLink(
         if (allowed !== undefined)
           void navigator.clipboard?.writeText(allowed).catch(() => undefined);
       },
-      unsent: (seq, requestId) => viewer.host?.onUnsent(seq, requestId),
-      unknown: (seq, requestId) => viewer.host?.onUnknown(seq, requestId),
-      screenTake: (requestId, result) => viewer.host?.onScreenTake(requestId, result),
+      unsent: (seq, requestId) => {
+        if (!isCurrentGeneration()) return;
+        viewer.host?.onUnsent(seq, requestId);
+      },
+      unknown: (seq, requestId) => {
+        if (!isCurrentGeneration()) return;
+        viewer.host?.onUnknown(seq, requestId);
+      },
+      screenTake: (requestId, result) => {
+        if (!isCurrentGeneration()) return;
+        viewer.host?.onScreenTake(requestId, result);
+      },
       prepareGrid(frame, snapshot, commit) {
         if (signal.aborted || !viewer.terminal || (!viewer.visible && !viewer.preparing))
           return false;
@@ -269,8 +282,7 @@ export function observeHostLink(
       },
       end(reason) {
         if (!isCurrentGeneration()) return;
-        if (viewer.client.target.via === "relay") viewer.host?.onDisconnect();
-        viewer.host?.settleUnconfirmedPastes();
+        viewer.host?.onDisconnect();
         if (!viewer.visible) ports.expireHidden();
         if (reason === "unavailable") return ports.setStatus("unavailable");
         ports.setStatus(reason === "closed" ? "closed" : "error");
@@ -310,8 +322,8 @@ export function observeHostLink(
   signal.addEventListener(
     "abort",
     () => {
-      if (viewer.client.target.via === "relay") viewer.host?.onDisconnect();
-      viewer.host?.settleUnconfirmedPastes();
+      if (signal.reason === "dispose") viewer.host?.dispose();
+      else viewer.host?.onDisconnect();
       echo.dispose();
     },
     { once: true },
