@@ -11,6 +11,23 @@ describe("图片路径按目标机路径格式引用", () => {
     expect(terminalImagePathArgument(path)).toBe(argument);
   });
 
+  it.each([
+    ["PowerShell.EXE", "C:\\work\\$draft\\图片 文件's.png", "'C:\\work\\$draft\\图片 文件''s.png'"],
+    ["pwsh", "\\\\box\\share\\$draft\\‘图片’.png", "'\\\\box\\share\\$draft\\‘‘图片’’.png'"],
+    ["cmd.exe", "C:\\work\\$draft\\图片 文件.png", '"C:\\work\\$draft\\图片 文件.png"'],
+  ])("按前台 %s 的引号规则处理 %s", (shell, path, argument) => {
+    expect(terminalImagePathArgument(path, shell)).toBe(argument);
+  });
+
+  it.each([
+    ["OpenCode.exe", "C:\\work\\$draft\\image.png"],
+    [undefined, "C:\\work\\`draft\\image.png"],
+    ["cmd.exe", "C:\\work\\%draft%\\image.png"],
+    ["cmd.exe", "C:\\work\\!draft!\\image.png"],
+  ])("前台 %s 无法确认该路径的字面语义时拒绝 %s", (shell, path) => {
+    expect(terminalImagePathArgument(path, shell)).toBeUndefined();
+  });
+
   it.each(["", "../relative.png", "C:relative.png", "/bad\npath.png", 'C:\\bad"path.png'])(
     "拒绝无效路径 %s",
     (path) => {

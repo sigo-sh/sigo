@@ -1,6 +1,7 @@
 import {
   MAX_TERMINAL_IMAGE_BYTES,
   TERMINAL_IMAGE_CHUNK_BYTES,
+  TERMINAL_IMAGE_HTTP_FINISH_TIMEOUT_MS,
   TERMINAL_IMAGE_PASTE_PATH,
   terminalImageWriteSchema,
   type TerminalGrid,
@@ -72,10 +73,21 @@ export async function uploadTerminalImage(
       signal.throwIfAborted();
       committing = true;
     };
-    if (!relay) onCommit();
-    const result = relay
-      ? terminalImageWriteSchema.parse(await relay.post({ transfer, ...command }, onCommit))
-      : terminalImageWriteSchema.parse(await post(command, signal).json());
+    const reply = relay
+      ? await relay.post({ transfer, ...command }, onCommit)
+      : await client.api
+          .post(TERMINAL_IMAGE_PASTE_PATH, {
+            json: { transfer, ...command },
+            signal,
+            timeout: TERMINAL_IMAGE_HTTP_FINISH_TIMEOUT_MS,
+            fetch: async (request, options) => {
+              request.signal.throwIfAborted();
+              onCommit();
+              return globalThis.fetch(request, options);
+            },
+          })
+          .json();
+    const result = terminalImageWriteSchema.parse(reply);
     finished = true;
     return result.result;
   } catch (error) {
@@ -85,8 +97,7 @@ export async function uploadTerminalImage(
         : remote && error instanceof remote.RelayImageError
           ? error.status
           : undefined;
-    if (committing && (relay || !signal.aborted) && (status === undefined || status >= 500))
-      return "unknown";
+    if (committing && (status === undefined || status >= 500)) return "unknown";
     if (status === 400) throw new ImagePasteFailure("未能上传图片。图片格式无效或不受支持。");
     const code =
       error instanceof HTTPError
@@ -96,6 +107,8 @@ export async function uploadTerminalImage(
           : undefined;
     if (code === "image_machine_target_unavailable")
       throw new ImagePasteFailure("未能上传图片。目标终端已更换或暂时不可用。");
+    if (code === "image_machine_put_timeout")
+      throw new ImagePasteFailure("目标机图片传输超时。路径没有写入终端。");
     if (code === "image_path_invalid")
       throw new ImagePasteFailure("图片已上传，但目标机返回的路径无法粘贴。");
     throw error;

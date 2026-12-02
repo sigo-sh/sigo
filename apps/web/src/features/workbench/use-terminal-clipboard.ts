@@ -86,6 +86,7 @@ export function useTerminalClipboard(
     const { terminal, visibilityRevision, inputRevision, control } = viewer;
     const attachment = viewer.hostFeed?.attachmentProof?.();
     const originFocus = document.activeElement;
+    const originViewport = viewport.current;
     const listen = { signal };
     viewer.signal.addEventListener("abort", cancel, listen);
     window.addEventListener("blur", cancel, listen);
@@ -122,6 +123,17 @@ export function useTerminalClipboard(
         viewer.inputMode?.() !== "blocked" &&
         isShortcutTarget("paste", target) &&
         (focus === originFocus || focus === document.body || !!viewport.current?.contains(focus))
+      );
+    }
+    function ownsFeedback() {
+      return (
+        latestPaste.current === operation &&
+        (!connection.current || connection.current === viewer) &&
+        viewer.visible &&
+        viewer.visibilityRevision === visibilityRevision &&
+        originViewport?.isConnected &&
+        viewport.current === originViewport &&
+        !originViewport.closest("[inert], [hidden]")
       );
     }
     function release() {
@@ -181,13 +193,13 @@ export function useTerminalClipboard(
         prepare,
         signal,
       );
-      if (latestPaste.current !== operation) return;
+      if (!ownsFeedback()) return;
       // 完成命令发出后断线可能也会中止当前操作，仍要报告其未知结果。
       if (result === "written") reportImage("");
       else if (result === "unknown") reportImage("无法确认图片路径是否送达。请先检查终端。");
       else if (!signal.aborted) reportImage("图片已上传，但路径没有写入终端。");
     } catch (error) {
-      if (signal.aborted || latestPaste.current !== operation) return;
+      if (signal.aborted || !ownsFeedback()) return;
       if (error instanceof ImagePasteFailure) reportImage(error.message);
       else if (image) reportImage("未能完成图片上传。路径没有写入终端。");
       else report(clipboardFailure("paste", !!desktop, "failed"));

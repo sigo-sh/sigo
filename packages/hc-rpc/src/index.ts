@@ -146,9 +146,24 @@ async function hello(socket: Socket, reader: CoreReader, framed: boolean): Promi
   return (await helloIdentity(socket, reader, framed)).id;
 }
 
+interface LandedTerminalFile {
+  path: string;
+  foreground: string | undefined;
+}
+
+function terminalForeground(foreground: unknown): string | undefined {
+  if (
+    typeof foreground === "object" &&
+    foreground &&
+    "name" in foreground &&
+    typeof foreground.name === "string"
+  )
+    return foreground.name;
+}
+
 export interface CoreFileTransfer {
   chunk(offset: number, data: Buffer): Promise<void>;
-  finish(): Promise<string>;
+  finish(): Promise<LandedTerminalFile>;
   close(): void;
 }
 
@@ -202,6 +217,7 @@ export async function openCoreFileTransfer(
       value.pid !== expected.pid
     )
       throw new Error("Terminal is unavailable for file transfer.");
+    return terminalForeground("foreground" in value ? value.foreground : undefined);
   }
   try {
     if ((await hello(socket, reader, true)) !== coreId) throw new CoreIdentityChangedError();
@@ -247,7 +263,7 @@ export async function openCoreFileTransfer(
           typeof reply.path !== "string"
         )
           throw new Error("Invalid core file finish reply.");
-        return reply.path;
+        return { path: reply.path, foreground: await instance() };
       },
       close,
     };
@@ -271,7 +287,7 @@ export async function putMachineTerminalFile(
   name: string,
   bytes: Buffer,
   signal: AbortSignal,
-): Promise<string | undefined> {
+): Promise<LandedTerminalFile | undefined> {
   signal.throwIfAborted();
   const socket = createConnection({ path: socketPath, signal });
   const reader = new CoreReader(socket);
@@ -285,7 +301,7 @@ export async function putMachineTerminalFile(
     signal.throwIfAborted();
     return readReply(reply.data, id);
   }
-  async function matchesInstance(id: number) {
+  async function matchingInstance(id: number) {
     const value = await call(id, "terminal.get", { terminal }).catch((error: unknown) => {
       if (
         error instanceof CoreRpcError &&
@@ -295,7 +311,7 @@ export async function putMachineTerminalFile(
         return;
       throw error;
     });
-    return (
+    if (
       typeof value === "object" &&
       value !== null &&
       "address" in value &&
@@ -306,11 +322,14 @@ export async function putMachineTerminalFile(
       value.created_ms === route.createdMs &&
       "pid" in value &&
       value.pid === route.pid
-    );
+    )
+      return {
+        foreground: terminalForeground("foreground" in value ? value.foreground : undefined),
+      };
   }
   try {
     socket.setTimeout(RPC_TIMEOUT_MS, () => socket.destroy());
-    if ((await hello(socket, reader, true)) !== route.hostCoreId || !(await matchesInstance(2)))
+    if ((await hello(socket, reader, true)) !== route.hostCoreId || !(await matchingInstance(2)))
       return;
     socket.setTimeout(0);
     const reply = await call(3, "terminal.put", { terminal, name, data: bytes.toString("base64") });
@@ -324,7 +343,8 @@ export async function putMachineTerminalFile(
     )
       throw new Error("Invalid core file reply.");
     socket.setTimeout(RPC_TIMEOUT_MS);
-    if (await matchesInstance(4)) return reply.path;
+    const instance = await matchingInstance(4);
+    if (instance) return { path: reply.path, ...instance };
   } finally {
     socket.destroy();
   }

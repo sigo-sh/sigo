@@ -1,16 +1,20 @@
 import type { HostAttachment, LoadedTerminalHost } from "@sigo/terminal-host/node";
-import type { TerminalGrid } from "@sigo/terminals/contract";
+import { TERMINAL_IMAGE_WRITE_TIMEOUT_MS, type TerminalGrid } from "@sigo/terminals/contract";
 
 type Result = "written" | "unsent" | "unknown";
 type Lease = { valid(): boolean; release(): void };
 type NativeHost = Extract<LoadedTerminalHost, { kind: "loaded" }>["native"];
 
-/** 目标 core 回传原生绝对路径，按对应路径语法引用。 */
-export function terminalImagePathArgument(path: string): string | undefined {
+/** Windows 路径只在前台 shell 已识别时使用该 shell 独有的引用规则。 */
+export function terminalImagePathArgument(path: string, foreground?: string): string | undefined {
   if (path.length > 4096 || /\p{Cc}/u.test(path)) return;
   if (path.startsWith("/")) return `'${path.replaceAll("'", "'\\''")}'`;
-  if ((/^[a-z]:\\/i.test(path) || path.startsWith("\\\\")) && !path.includes('"'))
-    return `"${path}"`;
+  if (!(/^[a-z]:\\/i.test(path) || path.startsWith("\\\\")) || path.includes('"')) return;
+  const shell = foreground?.toLowerCase().replace(/\.exe$/u, "");
+  if (shell === "powershell" || shell === "pwsh") return `'${path.replace(/['‘’‚‛]/gu, "$&$&")}'`;
+  // cmd 的环境变量和延迟展开依赖会话设置，无法确认时拒绝插入。
+  if (/[%!]/u.test(path)) return;
+  if (shell === "cmd" || !/[$`“”„‟]/u.test(path)) return `"${path}"`;
 }
 
 /** 观察与 active attach 都核对原实例，只在已建立的 active 通道上写一次。 */
@@ -31,7 +35,7 @@ export function writeTerminalImage(
     let attempted = false;
     let settled = false;
     const uncertain = () => settle(attempted ? "unknown" : "unsent");
-    const limit = setTimeout(uncertain, 5_000);
+    const limit = setTimeout(uncertain, TERMINAL_IMAGE_WRITE_TIMEOUT_MS);
     function settle(result: Result) {
       if (settled) return;
       settled = true;

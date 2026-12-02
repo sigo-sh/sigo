@@ -5,6 +5,11 @@ export const TERMINAL_IMAGE_PASTE_PATH = "/api/terminal/image-paste";
 export const MAX_TERMINAL_IMAGE_BYTES: number = 8 * 1024 * 1024;
 export const TERMINAL_IMAGE_CHUNK_BYTES: number = 32 * 1024;
 export const TERMINAL_IMAGE_REQUEST_BYTES: number = 48 * 1024;
+export const TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS: number = 30_000;
+export const TERMINAL_IMAGE_WRITE_TIMEOUT_MS: number = 5_000;
+// 给格式校验及 HTTP 回执留出余量，分块请求仍用普通超时。
+export const TERMINAL_IMAGE_HTTP_FINISH_TIMEOUT_MS: number =
+  TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS + TERMINAL_IMAGE_WRITE_TIMEOUT_MS + 5_000;
 export const terminalImageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
 export const terminalImageTypeSchema: z.ZodEnum<{
   [Type in (typeof terminalImageTypes)[number]]: Type;

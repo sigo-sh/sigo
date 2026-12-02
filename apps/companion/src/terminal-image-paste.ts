@@ -10,6 +10,7 @@ import {
 } from "@sigo/terminal-host/node";
 import {
   TERMINAL_IMAGE_CHUNK_BYTES,
+  TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS,
   terminalImageUploadSchema,
   type TerminalImageType,
 } from "@sigo/terminals/contract";
@@ -44,6 +45,7 @@ interface Upload {
   file?: CoreFileTransfer;
   offset: number;
   busy: boolean;
+  uploadTimer?: ReturnType<typeof setTimeout>;
 }
 
 export function imageUploadError(status: number, error: string): { status: number; error: string } {
@@ -150,21 +152,30 @@ export class TerminalImagePastes {
       return imageUploadError(400, "invalid_image_format");
     const signal = state.controller.signal;
     const { route } = state;
-    const path = route.machine
+    // 本机 HTTP 的机器目标到 finish 才开始跨机传输，改由落盘与 Host 各自的时限约束。
+    const putDeadline = route.machine
+      ? AbortSignal.timeout(TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS)
+      : signal;
+    if (route.machine) clearTimeout(state.uploadTimer);
+    const file = route.machine
       ? await putMachineTerminalFile(
           route.socket,
           { ...route, hostCoreId: route.machine.hostCoreId, machineName: route.machine.name },
           `sigo-clipboard.${extensions[state.version.type]}`,
           state.bytes,
-          AbortSignal.any([signal, AbortSignal.timeout(TRANSFER_TIMEOUT_MS)]),
-        )
+          AbortSignal.any([signal, putDeadline]),
+        ).catch((error: unknown) => {
+          if (putDeadline.aborted && !signal.aborted) return "timeout" as const;
+          throw error;
+        })
       : await state.file?.finish();
-    if (path === undefined)
+    if (file === "timeout") return imageUploadError(409, "image_machine_put_timeout");
+    if (!file)
       return imageUploadError(
         409,
         route.machine ? "image_machine_target_unavailable" : "image_upload_failed",
       );
-    const argument = terminalImagePathArgument(path);
+    const argument = terminalImagePathArgument(file.path, file.foreground);
     if (!argument) return imageUploadError(409, "image_path_invalid");
     const result = await writeTerminalImage(
       host.native,
@@ -229,13 +240,13 @@ export class TerminalImagePastes {
       busy: true,
     };
     this.#uploads.set(key, state);
-    const timeout = tunnel ? undefined : setTimeout(() => controller.abort(), TRANSFER_TIMEOUT_MS);
+    if (!tunnel) state.uploadTimer = setTimeout(() => controller.abort(), TRANSFER_TIMEOUT_MS);
     controller.signal.addEventListener(
       "abort",
       () => {
         this.#uploads.delete(key);
         binding.release();
-        clearTimeout(timeout);
+        clearTimeout(state.uploadTimer);
         state.file?.close();
       },
       { once: true },

@@ -1,13 +1,19 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { TERMINAL_IMAGE_CHUNK_BYTES } from "@sigo/terminals/contract";
+import {
+  TERMINAL_IMAGE_CHUNK_BYTES,
+  TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS,
+  TERMINAL_IMAGE_PASTE_PATH,
+} from "@sigo/terminals/contract";
 
 import { DEFAULT_GITHUB_USER, fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { multiChunkPng, pastedPath, pasteImage } from "./clipboard-image-fixture.ts";
 import {
+  holdMachinePut,
   hostProbeName,
   machineProbeName,
   withClipboardMachine,
@@ -15,11 +21,11 @@ import {
 } from "./clipboard-machine-fixture.ts";
 import { inspectWire } from "./clipboard-relay-wire.ts";
 import { runDevices } from "./companion-fixture.ts";
-import { evidenceDir } from "./core-fixture.ts";
+import { cleanUp, evidenceDir } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
 import { startLinkedEnvironment } from "./linked-environment.ts";
-import { startLocalEnvironment } from "./local-environment.ts";
+import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
 const hc = process.env.SIGO_TEST_HC;
 const image = multiChunkPng();
@@ -109,6 +115,56 @@ test("Web 经 hc machine 交付图片，目标目录写失败后可以重试", a
     }
   });
 });
+
+for (const scenario of ["完成", "超时"] as const) {
+  test(`本机 HTTP 等待超过 10 秒的机器目标传输：${scenario}`, async ({ page }) => {
+    test.skip(!hc, "需要两套隔离真实 core");
+    test.setTimeout(55_000);
+    await withClipboardMachine(hc!, async ({ root, source, destination, targetFiles }) => {
+      const socket = join(root, "put.sock");
+      const proxy = await holdMachinePut(socket, source.socketPath);
+      let local: LocalEnvironment | undefined;
+      try {
+        local = await startLocalEnvironment({ root, coreSocket: socket });
+        await local.signIn(page);
+        await page.goto(local.href);
+        const input = await focusInput(page, machineProbeName);
+        const before = await destination.probe();
+        await pasteImage(input, image);
+        await expect.poll(proxy.release, { message: "已扣住机器目标的 terminal.put" }).toBeTruthy();
+        const release = proxy.release();
+        if (!release) throw new Error("未拦截到图片文件 RPC");
+        await delay(11_000);
+        expect(await destination.probe()).toMatchObject({ keys: before.keys });
+        const unknown = page.getByText("无法确认图片路径是否送达。请先检查终端。");
+        await expect(unknown).toHaveCount(0);
+        if (scenario === "完成") {
+          const receipt = page.waitForResponse(
+            (response) => new URL(response.url()).pathname === TERMINAL_IMAGE_PASTE_PATH,
+          );
+          release();
+          expect(await (await receipt).json()).toEqual({ result: "written" });
+          const keys = await expectImage(destination.probe, before.keys, targetFiles);
+          await input.press("x");
+          await expect.poll(destination.probe).toMatchObject({ keys: keys + "78" });
+        } else {
+          await expect(page.getByText("目标机图片传输超时。路径没有写入终端。")).toBeVisible({
+            timeout: TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS,
+          });
+          expect(files(targetFiles)).toEqual([]);
+          await input.press("x");
+          await expect.poll(destination.probe).toMatchObject({ keys: before.keys + "78" });
+        }
+        await expect(unknown).toHaveCount(0);
+      } finally {
+        await cleanUp(
+          () => local?.dispose(),
+          () => proxy.stop(),
+        );
+      }
+    });
+  });
+}
 
 test("目标 core 返回不可粘贴的路径时，Web 保留文件并提示错误", async ({ page }) => {
   test.skip(!hc, "需要两套隔离真实 core");

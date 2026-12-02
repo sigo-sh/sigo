@@ -495,8 +495,10 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
         const ready = gate<string>();
         const release = gate<void>();
         const cancel = gate<number>();
+        let finishRequests = 0;
         await page.route(`**${imageEndpoint}`, async (route) => {
           const command = route.request().postDataJSON();
+          if (command.kind === "finish") finishRequests++;
           if (command.kind === "chunk") {
             ready.resolve(command.transfer);
             await release.promise;
@@ -547,6 +549,8 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
             expect(result).not.toMatchObject({ pid: before.pid });
           }
           expect(await cancel.promise).toBe(204);
+          expect(finishRequests).toBe(0);
+          await expect(page.getByText("无法确认图片路径是否送达。请先检查终端。")).toHaveCount(0);
           expect(
             (
               await page.request.post(local.origin + imageEndpoint, {
@@ -724,30 +728,59 @@ test("同机另一会话接管后旧图片完成请求被拒绝", async ({ page,
   });
 });
 
-test("真实 PTY 吞掉图片完成回执后只提示结果未知，不重投路径", async ({ page }) => {
-  test.skip(!hc, "需要隔离的真实 hc");
-  await withClipboardProbe(page, async (local, probe) => {
-    let submitted = 0;
-    await page.route(`**${imageEndpoint}`, async (route) => {
-      if (route.request().postDataJSON().kind !== "finish") return route.continue();
-      submitted++;
-      const response = await route.fetch();
-      expect(await response.json()).toEqual({ result: "written" });
-      await route.abort("connectionreset");
-    });
-    const { input } = await enterClipboardProbe(page, local);
-    const before = await probe();
-    await pasteImage(input, samplePng);
-    await expect(
-      page.getByRole("alert").filter({ hasText: "无法确认图片路径是否送达" }),
-    ).toBeVisible();
-    const after = await probe();
-    expect(readFileSync(pastedPath(before.keys, after.keys))).toEqual(samplePng);
-    await input.press("x");
-    await expect.poll(probe).toMatchObject({ pid: before.pid, keys: after.keys + "78" });
-    expect(submitted).toBe(1);
+for (const action of ["丢回执", "后续输入", "切换窗格"] as const) {
+  test(`本机 HTTP 完成命令已写入后${action}，保留原窗格边界且不重投`, async ({ page }) => {
+    test.skip(!hc, "需要隔离的真实 hc");
+    await withClipboardProbe(
+      page,
+      async (local, probe, core) => {
+        const written = gate<void>();
+        const release = gate<void>();
+        let submitted = 0;
+        await page.route(`**${imageEndpoint}`, async (route) => {
+          if (route.request().postDataJSON().kind !== "finish") return route.continue();
+          submitted++;
+          const response = await route.fetch();
+          expect(await response.json()).toEqual({ result: "written" });
+          written.resolve();
+          await release.promise;
+          await route.abort("connectionreset").catch(() => undefined);
+        });
+        try {
+          const unknown = page.getByRole("alert").filter({ hasText: "无法确认图片路径是否送达" });
+          const { input } = await enterClipboardProbe(page, local);
+          const before = await probe();
+          await pasteImage(input, samplePng);
+          await written.promise;
+          const after = await probe();
+          expect(readFileSync(pastedPath(before.keys, after.keys))).toEqual(samplePng);
+          if (action === "切换窗格") {
+            await page.getByRole("link", { name: "switch-target", exact: true }).click();
+            const output = page.getByRole("region", { name: "终端画面" }).first();
+            await output.press("Enter");
+            await input.press("x");
+            await expect.poll(() => core.probeExtra(0)).toMatchObject({ keys: "78" });
+            release.resolve();
+            await expect(unknown).toHaveCount(0);
+            expect(await probe()).toMatchObject({ pid: before.pid, keys: after.keys });
+          } else {
+            if (action === "丢回执") {
+              release.resolve();
+              await expect(unknown).toBeVisible();
+            }
+            await input.press("x");
+            await expect.poll(probe).toMatchObject({ pid: before.pid, keys: after.keys + "78" });
+            if (action === "后续输入") await expect(unknown).toBeVisible();
+          }
+          expect(submitted).toBe(1);
+        } finally {
+          release.resolve();
+        }
+      },
+      action === "切换窗格" ? ["switch-target"] : [],
+    );
   });
-});
+}
 
 test("首次文件连接查询之前已替换的终端拒绝原附着凭据", async ({ page }) => {
   test.skip(!hc, "需要隔离的真实 hc");

@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createConnection, createServer, type Socket } from "node:net";
 import { basename, dirname, join } from "node:path";
 
 import { expect } from "@playwright/test";
@@ -84,4 +86,44 @@ export async function withClipboardMachine(
       () => rmSync(root, { recursive: true, force: true }),
     );
   }
+}
+
+/** 扣住一条独立的终端文件 RPC，画面、输入和其他 core 请求继续转发。 */
+export async function holdMachinePut(socket: string, actual: string) {
+  let release: (() => void) | undefined;
+  const clients = new Set<Socket>();
+  const server = createServer((client) => {
+    const upstream = createConnection(actual);
+    clients.add(client);
+    let pending: Buffer[] | undefined;
+    client.on("data", (data: Buffer) => {
+      if (pending) {
+        pending.push(data);
+      } else if (data.includes('"method":"terminal.put"')) {
+        pending = [data];
+        release = () => {
+          if (!client.destroyed && pending) for (const part of pending) upstream.write(part);
+          pending = undefined;
+        };
+      } else upstream.write(data);
+    });
+    upstream.pipe(client);
+    client.on("error", () => upstream.destroy());
+    upstream.on("error", () => client.destroy());
+    client.once("close", () => {
+      clients.delete(client);
+      upstream.destroy();
+    });
+  });
+  server.listen(socket);
+  await once(server, "listening");
+  return {
+    release: () => release,
+    async stop() {
+      const closed = once(server, "close");
+      server.close();
+      for (const client of clients) client.destroy();
+      await closed;
+    },
+  };
 }
