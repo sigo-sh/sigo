@@ -342,6 +342,29 @@ export class TerminalControl {
       : this.#send(session, reference, command);
   }
 
+  /**
+   * 本端持有、因标签转到后台而挂起的租约（ADR-0016 修订）：不收输入，PTY 仍按本端的窗格尺寸 resize，
+   * 切回时不用再改尺寸。别人接管后租约换人，这里回 conflict。
+   */
+  resizeSuspended(
+    session: string,
+    reference: { streamId: string; receipt: string },
+    grid: TerminalGrid,
+  ): "accepted" | "conflict" {
+    const observer = this.#observers.get(reference.streamId);
+    const lease = observer?.group.lease;
+    if (
+      !observer ||
+      observer.session !== session ||
+      !lease?.active ||
+      !lease.suspended ||
+      lease.streamId !== reference.streamId ||
+      lease.receipt !== reference.receipt
+    )
+      return "conflict";
+    return lease.active.send({ kind: "resize", ...grid }) ? "accepted" : "conflict";
+  }
+
   /** 以这张回执写入原始输入字节（数据通道的输入记录不经 base64，ADR-0028）。 */
   input(
     session: string,

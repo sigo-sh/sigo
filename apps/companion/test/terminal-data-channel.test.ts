@@ -234,6 +234,52 @@ test("接管+RESIZE 一条记录：回执带 takeId 与新代次，之后的输�
     .toEqual(["resize 100x30", "data 61", "data 620d", "resize 90x20"]);
 });
 
+test("本机持有的终端转到后台（ADR-0016 修订）：输入挂起，PTY 仍按这台设备的窗格尺寸 resize；别人接管后不再跟", async () => {
+  const { channels, written } = fakeCore({ t1: [] });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+  await expect.poll(() => client.records.some((record) => record.kind === "control")).toBe(true);
+  send(channel, { kind: "take", mountId: 1, takeId: 1, cols: 100, rows: 30 });
+  await expect
+    .poll(() => client.records.some((record) => record.kind === "control" && record.takeId === 1))
+    .toBe(true);
+  // 标签转到后台：控制状态变成没人可输入（挂起），代次前进。
+  send(channel, { kind: "visibility", mountId: 1, visible: false });
+  await expect.poll(() => client.records.at(-1)).toMatchObject({ kind: "control", owner: "none" });
+  const hidden = client.records.at(-1);
+  if (hidden?.kind !== "control") throw new Error("没有挂起后的控制状态。");
+  send(
+    channel,
+    { kind: "resize", mountId: 1, epoch: hidden.epoch, cols: 90, rows: 20 },
+    { kind: "input", mountId: 1, epoch: hidden.epoch, data: Uint8Array.of(0x61) },
+  );
+  // 尺寸写进 core，输入不写（后台不算获得注意）。
+  await expect
+    .poll(() => written.map(({ command }) => command))
+    .toEqual(["resize 100x30", "resize 90x20"]);
+
+  // 另一台设备接管后，后台这份尺寸不再写。
+  const other = peer();
+  const otherChannel = channels.open(
+    { ...ownerAccess(), controlScopeId: "owner:session-2" },
+    other.transport,
+  );
+  send(otherChannel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+  await expect.poll(() => other.records.some((record) => record.kind === "control")).toBe(true);
+  send(otherChannel, { kind: "take", mountId: 1, takeId: 1, cols: 70, rows: 10 });
+  await expect
+    .poll(() => written.map(({ command }) => command))
+    .toEqual(["resize 100x30", "resize 90x20", "resize 70x10"]);
+  send(channel, { kind: "resize", mountId: 1, epoch: hidden.epoch, cols: 60, rows: 9 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(written.map(({ command }) => command)).toEqual([
+    "resize 100x30",
+    "resize 90x20",
+    "resize 70x10",
+  ]);
+});
+
 test("卸载与断开：卸载放掉该终端的 core 查看流；对端断开放掉全部", async () => {
   const { channels, released } = fakeCore({ t1: [], t2: [] });
   const client = peer();

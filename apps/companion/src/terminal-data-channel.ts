@@ -269,6 +269,20 @@ class DataChannel implements OpenChannel {
                   { kind: "resize", cols: record.cols, rows: record.rows },
                 )
             : "conflict";
+        // 后台标签里本端持有的终端（租约挂起）：尺寸照写，输入不写（ADR-0016 修订）。
+        if (
+          result !== "accepted" &&
+          record.kind === "resize" &&
+          !mount.visible &&
+          lease &&
+          streamId &&
+          this.#options.terminalControl.resizeSuspended(
+            this.#access.controlScopeId,
+            { streamId, receipt: lease.receipt },
+            { cols: record.cols, rows: record.rows },
+          ) === "accepted"
+        )
+          return;
         // 代次已过期或写不进去：字节不写，重发当前控制状态，客户端据此重新接管。
         if (result !== "accepted" && mount.last) this.#send(mount.last);
         return;
