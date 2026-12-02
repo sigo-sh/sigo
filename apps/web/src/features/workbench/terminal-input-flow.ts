@@ -239,6 +239,7 @@ export class InputFlow {
     viewer.control = event;
     // Host 路径：本机不再持有（别处接管、租约被收回）就放开 Host 的通道（SIGO-180）。
     viewer.host?.onControl(event);
+    if (event.owner === "self") viewer.confirmViewport?.();
     if (event.owner === "self") viewer.inputHeld = true;
     if (changed) {
       viewer.attendOnResize = false;
@@ -329,6 +330,7 @@ export class InputFlow {
       if (!receipt) return;
       if (!current() || !link.attached) return;
       viewer.receipt = receipt;
+      viewer.confirmViewport?.();
       viewer.inputHeld = true;
       if (viewer.visible && viewer.visibilityRevision === revision) syncControl(viewer);
     } catch (error) {

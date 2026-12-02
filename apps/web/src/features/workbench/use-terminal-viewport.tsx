@@ -68,9 +68,15 @@ export function useTerminalViewport(
       historyRows,
     );
     manager.current = current;
-    return () => {
-      current.dispose();
-      if (manager.current === current) manager.current = null;
+    return {
+      commitGrid(original) {
+        if (original) fittedScale.current = current.setMode("original");
+        else current.commitGrid();
+      },
+      dispose() {
+        current.dispose();
+        if (manager.current === current) manager.current = null;
+      },
     };
   };
 

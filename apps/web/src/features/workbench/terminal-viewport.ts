@@ -11,7 +11,7 @@ type HistoryRows = Pick<ScreenMirror, "sequenceOfRow" | "rowOfSequence">;
 export type AttachTerminalViewport = (
   view: TerminalView,
   historyRows: HistoryRows,
-) => (() => void) | undefined;
+) => { commitGrid(original: boolean): void; dispose(): void } | undefined;
 
 const terminalViews = new WeakMap<HTMLElement, TerminalView>();
 
@@ -101,6 +101,10 @@ export class TerminalViewport {
     this.#scale = this.#original ? 1 : this.#fitScale();
     this.#layout();
     return this.#original ? undefined : this.#scale;
+  }
+
+  commitGrid(): void {
+    this.#layout();
   }
 
   #fitScale(): number {

@@ -73,8 +73,27 @@ export function observeHostLink(
 ): () => void {
   const { viewer, signal, flow, history } = ports;
   viewer.sceneUnsent = () => ports.setError("输入没有发出。");
-  let detachViewport: (() => void) | undefined;
-  signal.addEventListener("abort", () => detachViewport?.(), { once: true });
+  let attachedViewport: ReturnType<AttachTerminalViewport>;
+  let restoredReceipt: string | undefined;
+  function confirmViewport() {
+    const { receipt, control, targetGrid, terminal } = viewer;
+    if (
+      sizePending ||
+      !receipt ||
+      receipt.receipt === restoredReceipt ||
+      !viewer.host?.confirmed ||
+      control?.owner !== "self" ||
+      control.generation !== receipt.generation ||
+      !terminal ||
+      terminal.cols !== targetGrid?.cols ||
+      terminal.rows !== targetGrid.rows
+    )
+      return;
+    restoredReceipt = receipt.receipt;
+    attachedViewport?.commitGrid(true);
+  }
+  viewer.confirmViewport = confirmViewport;
+  signal.addEventListener("abort", () => attachedViewport?.dispose(), { once: true });
   viewer.takesBeforeArbitration = takesBeforeArbitration;
   const viewport = ports.viewport();
   const scenePane =
@@ -120,6 +139,7 @@ export function observeHostLink(
       control(state) {
         if (signal.aborted) return;
         viewer.host?.onHostControl(state);
+        if (state === "active") confirmViewport();
         if (state === "unavailable") ports.setError("没能取得输入权，请重试。");
       },
       written: (seq, at, requestId) => viewer.host?.onWritten(seq, at, requestId),
@@ -168,6 +188,7 @@ export function observeHostLink(
           viewer.host?.onScreenResize();
           ports.setGrid(grid);
           terminal.resize(grid.cols, grid.rows);
+          attachedViewport?.commitGrid(false);
         }
         if (scenePane && frame.kind === "snapshot" && (viewer.visible || viewer.preparing))
           scenePane.live = true;
@@ -196,6 +217,7 @@ export function observeHostLink(
           sceneTiming(element, "view-mounted", mountStarted);
         }
         if (echoed.length) requestAnimationFrame(() => tracer.painted(echoed, performance.now()));
+        confirmViewport();
         ports.painted();
       },
       end(reason) {
@@ -299,7 +321,7 @@ export function observeHostLink(
       container?.style.setProperty("--surface-terminal", surface);
     }
     viewer.terminal = view;
-    detachViewport = ports.attachViewport(view, model);
+    attachedViewport = ports.attachViewport(view, model);
     view.setRetainCanvas(ports.retainCanvas());
     view.setVisible(viewer.visible || !!viewer.preparing);
     // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。

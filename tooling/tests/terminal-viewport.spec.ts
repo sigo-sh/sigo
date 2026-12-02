@@ -188,6 +188,16 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     console.log("本地适配前后探针", before, await read());
     mkdirSync(".scratch/terminal-viewport", { recursive: true });
     await page.screenshot({ path: ".scratch/terminal-viewport/fit.png" });
+    // 查看端重新接管，真实 PTY 与可见网格都换到本端大小后，字格恢复原字号。
+    await fit.click();
+    await expect(page.getByRole("button", { name: "原字号", exact: true })).toBeVisible();
+    await page.getByRole("textbox", { name: "终端输入" }).fill("z");
+    await expect.poll(async () => (await read()).keys).toContain("7a");
+    await expect.poll(async () => (await read()).grid[0]).toBeLessThan(grid.cols);
+    const [cols, rows] = (await read()).grid;
+    await expect(page.locator("[data-slot=pane-grid]")).toHaveText(`${cols}×${rows}`);
+    await expect(page.getByRole("button", { name: "原字号", exact: true })).toHaveCount(0);
+    expect(Math.abs((await pictureWidth()) / cols - originalWidth / grid.cols)).toBeLessThan(0.1);
   } finally {
     await other?.close();
     await local?.dispose();

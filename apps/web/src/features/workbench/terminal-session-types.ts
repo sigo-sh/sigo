@@ -72,6 +72,8 @@ export interface ViewerConnection {
   /** 终端创建时的调色板；配色变了且没在操作时重连，按新配色重画。 */
   look?: ReturnType<typeof terminalLook>;
   targetGrid?: TerminalGrid;
+  /** 接管的两侧回执与已经呈现的网格都就绪后，按原字号发布。 */
+  confirmViewport?: () => void;
   /** 接管回执到达前收到的输入：按顺序排队，拿到回执后原样送出，不丢也不重。 */
   pendingInput: PendingInput[];
   /** 正在请求隐式接管；期间的输入继续排队。 */

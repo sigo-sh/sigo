@@ -160,10 +160,15 @@ export function TerminalObserver({
     const detachViewport = attach(view, historyRows);
     const detachClipboard = attachClipboard(view);
     const detachSearch = search.attach(view);
-    return () => {
-      detachSearch();
-      detachClipboard();
-      detachViewport?.();
+    return {
+      commitGrid(original) {
+        detachViewport?.commitGrid(original);
+      },
+      dispose() {
+        detachSearch();
+        detachClipboard();
+        detachViewport?.dispose();
+      },
     };
   });
   const { focusHandlers, focusRequested } = useTerminalFocus({
