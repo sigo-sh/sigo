@@ -25,6 +25,7 @@ import {
   RELAY_PROOF,
   RELAY_PROTOCOL,
   RELAY_READY,
+  RELAY_RECORDS_PATH,
   responseFrame,
   type TunnelRequest,
   type TunnelResponseHead,
@@ -33,6 +34,8 @@ import {
   tunnelFollowUpSchema,
   type TunnelFollowUp,
 } from "@sigo/relay/contract";
+
+import { bridgeRecords } from "./relay-records-bridge.ts";
 
 interface Options {
   relay: URL;
@@ -245,8 +248,29 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
         await send(responseFrame.end);
         return;
       }
-      const screenTunnel = apiRequest.path === "/api/terminal/screen" ? randomUUID() : undefined;
       const cookie = accessCookie.forRequest(apiRequest.session);
+      if (apiRequest.path === RELAY_RECORDS_PATH) {
+        // 终端数据通道（SIGO-293）：接到本机数据通道 WebSocket，搬运记录直到任一头结束。
+        const heartbeat = setInterval(() => {
+          void send(responseFrame.heartbeat).catch(() => disconnected.abort());
+        }, TUNNEL_HEARTBEAT_MS);
+        try {
+          await bridgeRecords({
+            local,
+            proof: apiRequest.body,
+            cookie,
+            signal: connected,
+            send,
+            followUps: (async function* () {
+              while (!connected.aborted) yield await openFollowUp(await tunnel.read(connected));
+            })(),
+          });
+        } finally {
+          clearInterval(heartbeat);
+        }
+        return;
+      }
+      const screenTunnel = apiRequest.path === "/api/terminal/screen" ? randomUUID() : undefined;
       if (apiRequest.path === RELAY_IMAGE_STREAM_PATH) tunnel.limitPendingBytes(MAX_TUNNEL_FRAME);
       const image =
         apiRequest.path === RELAY_IMAGE_STREAM_PATH

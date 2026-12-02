@@ -9,6 +9,7 @@ import {
   terminalEvents,
   type EnvironmentClient,
 } from "../environment/environment-api.ts";
+import { relayRecordsOffer } from "../environment/relay-records.ts";
 import { remoteScreenPort, ScreenProtocolMismatch } from "../environment/screen-channel.ts";
 import { TerminalObservationError } from "../environment/terminal-observation-channel.ts";
 import {
@@ -18,6 +19,7 @@ import {
 import { noteMainProcessOutput, terminalRoute } from "./host-terminal.ts";
 import { localPresentationRoute } from "./local-vt/local-channel.ts";
 import { observeLocalVt } from "./local-vt/local-vt-link.ts";
+import { remoteMountPolicy } from "./local-vt/remote-mounts.ts";
 import { paneInputPaused, registerPaneInputSuspension } from "./pane-requests.ts";
 import { allowScenePaneCanvas, sceneBudgetMessage } from "./scene-resources.ts";
 // 终端观察窗格的连接生命周期（SIGO-179 / SIGO-181）：建连接对象、挂视图、订阅 Host 差分帧与控制事件，
@@ -302,8 +304,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     await terminalFontReady();
     sceneTiming(element, "font-ready", fontStarted);
     if (signal.aborted) return;
-    // 本机回环页面（跨源隔离、不在桌面壳里）走本地呈现路径（ADR-0028，SIGO-285）；桌面与经中继仍走 Host。
-    if (client.target.via === "local" && (await localPresentationRoute())) {
+    // 本地呈现路径（ADR-0028）：本机电脑（SIGO-285/289）与经中继的远程电脑（SIGO-293）；开关关着时仍走 Host。
+    if (await localPresentationRoute()) {
       const reportDraws =
         ports.preparing() || (!!viewportKey && (!!scene || client.target.via === "local"));
       const failLocal = (message: string) => {
@@ -345,6 +347,13 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         setNotice: (update) => ports.setNotice(update),
         reportViewers: (viewers) => ports.reportViewers(viewers),
         expireHidden,
+        remote:
+          client.target.via === "relay"
+            ? {
+                policy: remoteMountPolicy(environmentId),
+                link: () => relayRecordsOffer(client),
+              }
+            : undefined,
       });
       return "local";
     }
@@ -457,7 +466,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
   }
 
   async function observe(element: HTMLDivElement) {
-    if (client.target.via === "relay") {
+    if (client.target.via === "relay" && !(await localPresentationRoute())) {
       // 画面与控制流分别握手。接管仍等首帧和当前可见版本都就绪。
       await Promise.all([mountScreen(element), observeControl()]);
       return;

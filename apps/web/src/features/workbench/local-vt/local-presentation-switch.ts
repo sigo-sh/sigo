@@ -24,7 +24,7 @@ function switchedOn(): boolean {
 
 /**
  * 本页走不走本地呈现路径：开关打开、跨源隔离；在桌面壳里另要 bridge 能给数据通道（SIGO-289）。
- * 调用方另查是不是本机电脑（经中继的仍走 Host，直到 SIGO-293）。桌面在开关打开时不再连终端 Host（`client.tsx`）。
+ * 本机电脑与经中继的远程电脑都按它（SIGO-293）。桌面在开关打开时不再连终端 Host（`client.tsx`）。
  */
 export function localPresentationEnabled(): boolean {
   const desktop = readDesktopBridge();

@@ -1,6 +1,8 @@
 // 数据通道 worker 的传输（ADR-0028，SIGO-289）：记录格式一样，传输按所在壳不同——浏览器与未托管 Companion 的桌面
 // 用 Companion 回环 WebSocket；桌面托管 Companion 时用主进程交来的 MessagePort（端口协议见
-// `@sigo/terminals/contract` 的 record-port）。两种传输都保证 `close` 事件恰好一次。
+// `@sigo/terminals/contract` 的 record-port）；经中继的远程电脑用端到端加密隧道（SIGO-293）。
+// 各种传输都保证 `close` 事件恰好一次。
+import { openRecordsThroughRelay, type RelayRecordsTunnel } from "@sigo/relay/client";
 import {
   RECORD_PORT_ACK_BYTES,
   TERMINAL_RECORDS_PROTOCOL,
@@ -93,6 +95,61 @@ export function openPortLink(port: MessagePort, events: RecordLinkEvents): Recor
   return {
     send(bytes) {
       if (!closed) post(bytes);
+    },
+    close: finish,
+  };
+}
+
+/** 经中继的远程电脑（SIGO-293）：隧道握手完成、Companion 接上本机数据通道（响应头 200）才算打开。 */
+export interface RelayLinkOffer {
+  readonly service: string;
+  readonly environmentId: string;
+  readonly pin: string;
+  readonly credential: string;
+  readonly session: string | null;
+  readonly proof: string;
+}
+
+export function openRelayLink(
+  offer: RelayLinkOffer,
+  events: RecordLinkEvents,
+  open: typeof openRecordsThroughRelay = openRecordsThroughRelay,
+): RecordLink {
+  const controller = new AbortController();
+  let tunnel: RelayRecordsTunnel | undefined;
+  let closed = false;
+  function finish() {
+    if (closed) return;
+    closed = true;
+    controller.abort();
+    tunnel?.close();
+    events.close();
+  }
+  void (async () => {
+    const opened = await open(
+      {
+        service: new URL(offer.service),
+        environmentId: offer.environmentId,
+        pin: offer.pin,
+        credential: offer.credential,
+        openSocket: (url, protocols) => new WebSocket(url, protocols),
+      },
+      { proof: offer.proof, session: offer.session },
+      controller.signal,
+    );
+    tunnel = opened;
+    if (closed || opened.head.status !== 200) return;
+    events.open();
+    for await (const chunk of opened.body) {
+      if (closed) return;
+      events.message(chunk);
+    }
+  })()
+    .catch(() => undefined)
+    .finally(finish);
+  return {
+    send(bytes) {
+      if (!closed && tunnel) tunnel.send(bytes).catch(finish);
     },
     close: finish,
   };

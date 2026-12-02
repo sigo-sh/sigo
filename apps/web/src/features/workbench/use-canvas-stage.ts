@@ -1,4 +1,4 @@
-// 工作台主区的单画布舞台（ADR-0028，SIGO-286）：本机回环页面走本地呈现路径时，主区（`.workspace-stage`）建一块
+// 工作台主区的单画布舞台（ADR-0028，SIGO-286）：走本地呈现路径时（本机电脑与经中继的远程电脑），主区（`.workspace-stage`）建一块
 // 单画布与布局引擎；窗格连接按页面元素找到它（canvasStageFor），在它上面开渲染器。
 // 渲染提交线程可配置：默认在主线程画、提交（解析仍在 worker；SIGO-290 实测 worker 提交时画布领先侧栏与标签栏 1–4
 // 帧，主线程提交同帧，ADR-0028）；本页 localStorage `sigo:render-thread` 为 `worker` 时改在渲染 Worker 里。后端可强制：`sigo:render-backend` 为 `webgl2` 时不试 WebGPU，单画布用 WebGL2 的一个上下文画全部
@@ -80,12 +80,13 @@ export async function canvasStageFor(element: Element): Promise<CanvasStage | un
 }
 
 /**
- * 本页的本机终端走不走本地呈现（与窗格连接的判定同一个来源）。判定是同步的：首次渲染就按本地呈现挂上全部标签，
- * 不先按旧路径挂一轮再换。开关只在页面加载时读一次。
+ * 本页的终端走不走本地呈现（与窗格连接的判定同一个来源）：本机电脑与经中继的远程电脑（SIGO-293）同一条路径，
+ * 远程电脑的数据流另按挂载策略挂卸。判定是同步的：首次渲染就按本地呈现挂上全部标签，不先按旧路径挂一轮再换。
+ * 开关只在页面加载时读一次。
  */
-export function useLocalPresentation(via: "local" | "relay"): boolean {
+export function useLocalPresentation(_via: "local" | "relay"): boolean {
   const [enabled] = useState(localPresentationEnabled);
-  return via === "local" && enabled;
+  return enabled;
 }
 
 /**

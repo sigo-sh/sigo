@@ -1,5 +1,6 @@
 // 数据通道 worker（ADR-0028，SIGO-285）：直接持有到 Companion 的数据通道——浏览器里是二进制 WebSocket
-// （`/api/terminal/records`），桌面托管 Companion 时是主进程交来的 MessagePort（SIGO-289）；传输由主线程按所在壳给出
+// （`/api/terminal/records`），桌面托管 Companion 时是主进程交来的 MessagePort（SIGO-289），经中继的远程电脑是
+// 端到端加密隧道（SIGO-293，每台电脑一条，挂载按 environmentId 分到各自的传输）；传输由主线程按所在壳给出
 // （`link` 请求），终端字节从传输进本地终端引擎（解析 worker 池），主线程不经手。主线程只发挂载、接管、尺寸与已编码的
 // 输入；这里收回屏幕 SAB、PTY 尺寸与控制状态转给主线程。
 //
@@ -21,8 +22,10 @@ import {
   type RecordLinkOffer,
   type ToChannel,
 } from "./channel-protocol.ts";
+import { FirstScreen } from "./first-screen.ts";
 import {
   openPortLink,
+  openRelayLink,
   openSocketLink,
   type RecordLink,
   type RecordLinkEvents,
@@ -35,50 +38,81 @@ interface ChannelScope {
 
 const scope = globalThis as unknown as ChannelScope;
 
+/**
+ * 一台电脑的传输（SIGO-293）：本机电脑一条（回环 WebSocket 或端口），经中继的每台电脑各一条隧道。
+ * `link` 为 `requested` 时已向主线程要、还没回。
+ */
+interface Route {
+  readonly key: string;
+  link: RecordLink | "requested" | undefined;
+  open: boolean;
+  readonly outbox: UpstreamRecord[];
+}
+
 let engine: TerminalEngine | undefined;
-/** 当前传输；`requested` 是已向主线程要、还没回的状态。 */
-let link: RecordLink | "requested" | undefined;
-let open = false;
-const outbox: UpstreamRecord[] = [];
+const routes = new Map<string, Route>();
 /** 引擎就绪前到达的下行记录，就绪后按序处理。 */
-const early: DownstreamRecord[] = [];
+const early: { route: string; record: DownstreamRecord }[] = [];
 const mounts = new Map<number, ChannelMount>();
+/** 每个挂载走哪条传输。 */
+const mountRoutes = new Map<number, string>();
+/**
+ * 挂载后第一屏收齐的判断（SIGO-293）；PTY 尺寸变了（接管后重画）再判断一次。
+ */
+const firstScreens = new Map<number, FirstScreen>();
+const ptySizes = new Map<number, { cols: number; rows: number }>();
+/** 各挂载上次报告之后收到的输出字节（远程电脑的流量上限，SIGO-293）。 */
+const traffic = new Map<number, number>();
+const TRAFFIC_REPORT_MS = 250;
+let trafficTimer: ReturnType<typeof setTimeout> | undefined;
 
 function post(message: FromChannel) {
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker.postMessage 没有 targetOrigin
   scope.postMessage(message);
 }
 
-function send(record: UpstreamRecord) {
-  if (open && link && link !== "requested") link.send(encodeTerminalRecord(record));
-  else outbox.push(record);
-  if (!link) {
-    link = "requested";
-    post({ t: "link" });
+function routeOf(key: string): Route {
+  let route = routes.get(key);
+  if (!route) {
+    route = { key, link: undefined, open: false, outbox: [] };
+    routes.set(key, route);
+  }
+  return route;
+}
+
+function send(key: string, record: UpstreamRecord) {
+  const route = routeOf(key);
+  if (route.open && route.link && route.link !== "requested")
+    route.link.send(encodeTerminalRecord(record));
+  else route.outbox.push(record);
+  if (!route.link) {
+    route.link = "requested";
+    post({ t: "link", route: key });
   }
 }
 
 /** 主线程回了传输：接上它；连不上（`unavailable`）按断开处理。 */
-function connect(offer: RecordLinkOffer) {
-  if (link !== "requested") {
+function connect(key: string, offer: RecordLinkOffer) {
+  const route = routes.get(key);
+  if (route?.link !== "requested") {
     if (offer.kind === "port") offer.port.close();
     return;
   }
   if (offer.kind === "unavailable") {
-    link = undefined;
-    closed();
+    route.link = undefined;
+    closed(route);
     return;
   }
   const reader = new TerminalRecordReader(decodeDownstreamRecord);
   let current: RecordLink | undefined;
   const events: RecordLinkEvents = {
     open() {
-      if (link !== current || !current) return;
-      open = true;
-      for (const record of outbox.splice(0)) current.send(encodeTerminalRecord(record));
+      if (route.link !== current || !current) return;
+      route.open = true;
+      for (const record of route.outbox.splice(0)) current.send(encodeTerminalRecord(record));
     },
     message(bytes) {
-      if (link !== current || !current) return;
+      if (route.link !== current || !current) return;
       let records: DownstreamRecord[];
       try {
         records = reader.push(bytes);
@@ -87,32 +121,75 @@ function connect(offer: RecordLinkOffer) {
         current.close();
         return;
       }
-      for (const record of records) receive(record);
+      for (const record of records) receive(key, record);
     },
     close() {
-      if (link !== current) return;
-      link = undefined;
-      closed();
+      if (route.link !== current) return;
+      route.link = undefined;
+      closed(route);
     },
   };
   current =
-    offer.kind === "port" ? openPortLink(offer.port, events) : openSocketLink(offer.url, events);
-  link = current;
+    offer.kind === "port"
+      ? openPortLink(offer.port, events)
+      : offer.kind === "relay"
+        ? openRelayLink(offer, events)
+        : openSocketLink(offer.url, events);
+  route.link = current;
 }
 
-/** 传输断开：挂载全部结束，告诉主线程（之后新挂载会重开通道）。 */
-function closed() {
-  open = false;
-  outbox.length = 0;
-  for (const mount of mounts.values()) mount.discard();
-  for (const id of mounts.keys()) engine?.unmount(String(id));
-  mounts.clear();
-  post({ t: "end", reason: "closed" });
+function forget(id: number) {
+  mounts.get(id)?.discard();
+  mounts.delete(id);
+  mountRoutes.delete(id);
+  firstScreens.get(id)?.dispose();
+  firstScreens.delete(id);
+  ptySizes.delete(id);
+  traffic.delete(id);
+  engine?.unmount(String(id));
 }
 
-function receive(record: DownstreamRecord) {
+/** 传输断开：这条传输上的挂载全部结束，告诉主线程（之后新挂载会重开通道）。 */
+function closed(route: Route) {
+  route.open = false;
+  route.outbox.length = 0;
+  for (const [id, key] of mountRoutes) if (key === route.key) forget(id);
+  post({ t: "end", route: route.key, reason: "closed" });
+}
+
+function countTraffic(mountId: number, bytes: number) {
+  traffic.set(mountId, (traffic.get(mountId) ?? 0) + bytes);
+  trafficTimer ??= setTimeout(() => {
+    trafficTimer = undefined;
+    const counts = [...traffic].map(([id, count]) => ({ mountId: id, bytes: count }));
+    traffic.clear();
+    if (counts.length) post({ t: "traffic", counts });
+  }, TRAFFIC_REPORT_MS);
+}
+
+function watchFirstScreen(mountId: number) {
+  let screen = firstScreens.get(mountId);
+  if (!screen) {
+    screen = new FirstScreen({
+      schedule(ms, run) {
+        const timer = setTimeout(run, ms);
+        return () => clearTimeout(timer);
+      },
+      ready() {
+        // 收齐的字节都发布进 SAB 之后再报告：主线程据此当帧切换。
+        void engine?.flush().then(() => {
+          if (mounts.has(mountId)) post({ t: "ready", mountId });
+        });
+      },
+    });
+    firstScreens.set(mountId, screen);
+  }
+  screen.activity();
+}
+
+function receive(key: string, record: DownstreamRecord) {
   if (!engine) {
-    early.push(record);
+    early.push({ route: key, record });
     return;
   }
   switch (record.kind) {
@@ -129,22 +206,35 @@ function receive(record: DownstreamRecord) {
         });
       return;
     case "end":
-      post({ t: "end", reason: record.reason });
+      post({ t: "end", route: key, reason: record.reason });
       return;
     case "output":
-      if (mounts.get(record.mountId)?.engineMounted)
+      if (mounts.get(record.mountId)?.engineMounted) {
         engine.write(String(record.mountId), record.data);
+        countTraffic(record.mountId, record.data.byteLength);
+        watchFirstScreen(record.mountId);
+      }
       return;
-    case "size":
-      mounts.get(record.mountId)?.size(record.cols, record.rows);
+    case "size": {
+      const mount = mounts.get(record.mountId);
+      if (!mount) return;
+      mount.size(record.cols, record.rows);
+      // PTY 尺寸变了（接管后程序收到 SIGWINCH 重画）：重画也按同样的节奏判断收齐，再报一次 ready。
+      const previous = ptySizes.get(record.mountId);
+      ptySizes.set(record.mountId, { cols: record.cols, rows: record.rows });
+      if (previous && (previous.cols !== record.cols || previous.rows !== record.rows)) {
+        firstScreens.get(record.mountId)?.dispose();
+        firstScreens.delete(record.mountId);
+      }
+      watchFirstScreen(record.mountId);
       return;
+    }
     case "control":
       mounts.get(record.mountId)?.control(record);
       return;
     case "unmounted": {
-      mounts.get(record.mountId)?.discard();
-      mounts.delete(record.mountId);
-      engine.unmount(String(record.mountId));
+      if (!mounts.has(record.mountId)) return;
+      forget(record.mountId);
       post({ t: "unmounted", mountId: record.mountId, reason: record.reason });
       return;
     }
@@ -154,7 +244,7 @@ function receive(record: DownstreamRecord) {
 function handle(message: ToChannel) {
   switch (message.t) {
     case "link":
-      connect(message.link);
+      connect(message.route, message.link);
       return;
     case "init":
       if (engine) return;
@@ -178,21 +268,23 @@ function handle(message: ToChannel) {
             post({ t: "clipboard", mountId: Number(event.id), text: event.text });
         },
       });
-      for (const record of early.splice(0)) receive(record);
+      for (const { route, record } of early.splice(0)) receive(route, record);
       return;
     case "mount": {
       if (mounts.has(message.mountId)) return;
       const id = String(message.mountId);
+      const key = message.environmentId;
+      mountRoutes.set(message.mountId, key);
       mounts.set(
         message.mountId,
         new ChannelMount(message.mountId, message.visible, {
-          send,
+          send: (record) => send(key, record),
           post,
           mountEngine: (grid) => engine?.mount(id, grid),
           resizeEngine: (grid) => engine?.resize(id, grid.cols, grid.rows),
         }),
       );
-      send({
+      send(key, {
         kind: "mount",
         mountId: message.mountId,
         visible: message.visible,
@@ -205,12 +297,10 @@ function handle(message: ToChannel) {
       return;
     }
     case "unmount": {
-      const mount = mounts.get(message.mountId);
-      if (!mount) return;
-      mount.discard();
-      mounts.delete(mount.id);
-      engine?.unmount(String(mount.id));
-      send({ kind: "unmount", mountId: mount.id });
+      const key = mountRoutes.get(message.mountId);
+      if (!mounts.has(message.mountId) || key === undefined) return;
+      forget(message.mountId);
+      send(key, { kind: "unmount", mountId: message.mountId });
       return;
     }
     case "visibility":

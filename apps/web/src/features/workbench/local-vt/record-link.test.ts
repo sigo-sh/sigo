@@ -3,7 +3,7 @@ import { MessageChannel as NodeMessageChannel } from "node:worker_threads";
 import { RECORD_PORT_ACK_BYTES } from "@sigo/terminals/contract";
 import { expect, test } from "vitest";
 
-import { openPortLink } from "./record-link.ts";
+import { openPortLink, openRelayLink } from "./record-link.ts";
 
 // 数据通道 worker 的端口传输（SIGO-289）：桌面托管 Companion 时记录经 MessagePort 直达 worker。
 // 另一头（Companion）用真实 MessageChannel 的对端观察：worker 处理完下行字节回确认，关端口两头都知道。
@@ -84,4 +84,82 @@ test("不是字节的下行消息：按协议错误关闭", async () => {
   deliver(companion, "hello");
   await expect.poll(closes).toBe(1);
   expect(received).toEqual([]);
+});
+
+// ---- 经中继的远程电脑（SIGO-293）----
+
+const relayOffer = {
+  service: "https://service.test/",
+  environmentId: "env-1",
+  pin: "pin",
+  credential: "a.b.c",
+  session: null,
+  proof: '{"challenge":"c"}',
+};
+
+function fakeTunnel(status: number, chunks: Uint8Array<ArrayBuffer>[]) {
+  const sent: Uint8Array[] = [];
+  let closed = 0;
+  let requested: { proof: string; session: string | null } | undefined;
+  let release: () => void = () => undefined;
+  const finished = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const open = (async (_target, request) => {
+    requested = request;
+    return {
+      head: { status, contentType: "application/vnd.sigo.terminal-records" },
+      body: (async function* () {
+        yield* chunks;
+        await finished;
+      })(),
+      send: async (message: Uint8Array) => void sent.push(message),
+      close: () => void closed++,
+    };
+  }) satisfies Parameters<typeof openRelayLink>[2];
+  return {
+    open,
+    sent,
+    finish: release,
+    closes: () => closed,
+    requested: () => requested,
+  };
+}
+
+test("中继隧道：响应头 200 才算打开，下行分块原样交出，上行整条交给隧道", async () => {
+  const tunnel = fakeTunnel(200, [Uint8Array.of(1, 2), Uint8Array.of(3)]);
+  const received: number[][] = [];
+  let opens = 0;
+  let closes = 0;
+  const link = openRelayLink(
+    relayOffer,
+    {
+      open: () => void opens++,
+      message: (bytes) => void received.push([...bytes]),
+      close: () => void closes++,
+    },
+    tunnel.open,
+  );
+  await expect.poll(() => received.length).toBe(2);
+  expect(opens).toBe(1);
+  expect(tunnel.requested()).toEqual({ proof: relayOffer.proof, session: null });
+  link.send(Uint8Array.of(9));
+  expect(tunnel.sent).toEqual([Uint8Array.of(9)]);
+  tunnel.finish();
+  await expect.poll(() => closes).toBe(1);
+  expect(received).toEqual([[1, 2], [3]]);
+});
+
+test("中继隧道：Companion 接不上本机数据通道（非 200）时不打开，直接关闭一次", async () => {
+  const tunnel = fakeTunnel(502, []);
+  let opens = 0;
+  let closes = 0;
+  openRelayLink(
+    relayOffer,
+    { open: () => void opens++, message: () => undefined, close: () => void closes++ },
+    tunnel.open,
+  );
+  await expect.poll(() => closes).toBe(1);
+  expect(opens).toBe(0);
+  expect(tunnel.closes()).toBe(1);
 });

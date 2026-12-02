@@ -78,6 +78,7 @@ import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
 import { useCanvasStage, useLocalPresentation } from "./use-canvas-stage.ts";
 import { useOpenScene } from "./use-open-scene.ts";
 import { usePaneFontSize } from "./use-pane-font-size.ts";
+import { awaitRemoteTab, useRemoteSpaceMounts } from "./use-remote-mounts.ts";
 import { useScenePrewarm } from "./use-scene-prewarm.ts";
 import { focusScene, usePresentedRequest, useScenePublication } from "./use-scene-publication.ts";
 import { useSceneWindowPixels } from "./use-scene-window.ts";
@@ -545,6 +546,10 @@ function CoreWorkspace({
   usePresentedRequest(present ? switchScene : undefined, switchState, spaces, !!layout.data);
   // 就地呈现（SIGO-290）：窗口交接的 open() 在处理函数里同步调到这里——写选中态、命令画布切场景，
   // React 按选中态重渲染与地址更新都跟在后面。目标不在本工作台或已删除时交回完整交接。
+  const remoteMounts = present && client.target.via === "relay";
+  useRemoteSpaceMounts(remoteMounts, environmentId, core.coreId, space);
+  /** 第一屏已到、正在当帧切过去：这次不再等。 */
+  const remoteReady = useRef(false);
   const presentFocus = useRef<
     { spaceId: string; tabId: string | undefined; focus: "output" | undefined } | undefined
   >(undefined);
@@ -568,6 +573,30 @@ function CoreWorkspace({
       if (target.tabId && !nextTab) return undefined;
       if (target.paneId && !(nextTab && containsPane(nextTab.root, target.paneId)))
         return undefined;
+      // 远程电脑（SIGO-293）：目标标签里还有终端没有第一屏时，先挂上、主区保留旧画面，第一屏到了再当帧切过去。
+      if (
+        remoteMounts &&
+        !remoteReady.current &&
+        awaitRemoteTab(environmentId, core.coreId, nextTab?.root, () => {
+          // 经登记的就地呈现再切一次（这时第一屏已到，当帧切过去）。
+          remoteReady.current = true;
+          try {
+            windowScene.selection.present(target, focus);
+          } finally {
+            remoteReady.current = false;
+          }
+        })
+      ) {
+        // 地址先跟上，画面留在当前选择上，直到第一屏到了。
+        if (space && !chosen)
+          windowScene.selection.choose({
+            environmentId,
+            coreId: core.coreId,
+            spaceId: space.id,
+            tabId: tab?.id,
+          });
+        return { ...target, ...(nextTab && { tabId: nextTab.id }) };
+      }
       // 新场景的焦点窗格（与渲染时的取法一致）：Inbox 行这一帧就按它高亮。
       const nextPane =
         nextTab &&
