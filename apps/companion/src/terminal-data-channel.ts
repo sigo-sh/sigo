@@ -265,10 +265,10 @@ class DataChannel implements OpenChannel {
                   { streamId, ...lease },
                   record.data,
                 )
-              : this.#options.terminalControl.write(
+              : this.#options.terminalControl.resize(
                   this.#access.controlScopeId,
                   { streamId, ...lease },
-                  { kind: "resize", cols: record.cols, rows: record.rows },
+                  { cols: record.cols, rows: record.rows },
                 )
             : "conflict";
         // 后台标签里本端持有的终端（租约挂起）：尺寸照写，输入不写（ADR-0016 修订）。

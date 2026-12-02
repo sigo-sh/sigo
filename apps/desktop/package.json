@@ -21,7 +21,6 @@
     "@sigo/environment": "workspace:*",
     "@sigo/keymap": "workspace:*",
     "@sigo/relay": "workspace:*",
-    "@sigo/terminal-host": "workspace:*",
     "@sigo/terminals": "workspace:*",
     "@sigo/web": "workspace:*",
     "zod": "^4.6.7"

@@ -56,7 +56,6 @@ export function handleRecordsUpgrade(
       : deviceAccess({
           options: options.api,
           session: accessSessionCookie(options.api.origin).read(request.headers.cookie),
-          request,
         });
   const denied = options.channels.authorize(access, readProof(url.searchParams.get("proof")));
   if (denied)

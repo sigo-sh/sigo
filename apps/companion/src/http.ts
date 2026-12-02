@@ -2,8 +2,6 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { OWNER_ACCESS_PREFIX } from "@sigo/access/contract";
 import { accessSessionCookie, type LocalOwnerAuth } from "@sigo/access/server";
-import { RELAY_IMAGE_STREAM_PATH } from "@sigo/relay/contract";
-import { TERMINAL_IMAGE_PASTE_PATH, TERMINAL_IMAGE_REQUEST_BYTES } from "@sigo/terminals/contract";
 import { z } from "zod";
 
 import {
@@ -17,13 +15,12 @@ import { DEVICE_ROUTES, deviceAccess } from "./device-api.ts";
 import { readJson, reject, send, workbenchRequest, writeResponse } from "./http-io.ts";
 import { INBOX_ROUTES } from "./inbox-api.ts";
 import { OWNER_ROUTES } from "./owner-api.ts";
-import { localImagePaste, relayImagePaste } from "./terminal-image-routes.ts";
 import { handleWorkbenchApi, MAX_WORKBENCH_BODY_BYTES } from "./workbench.ts";
 
 export type { ApiCaller, ApiOptions, LocalRuntime } from "./api-context.ts";
 
 // Companion API 入口（ADR-0014）：一张路由表「路径 → 调用方类型 → 处理函数」。传输层（本机监听、中继隧道）已认证
-// 调用方；路由表里没有的路径都是工作台接口（终端目录、画面流、输入、接管、布局……），两类调用方共用一份实现，
+// 调用方；路由表里没有的路径都是工作台接口（终端目录、布局、历史、重跑……），两类调用方共用一份实现，
 // 只是访问方式（证明、holder、生命周期）不同。
 
 /** 路由表：本机主人接口、受信设备接入与 Access、Inbox 与推送登记。 */
@@ -31,8 +28,6 @@ const API_ROUTES: Readonly<Record<string, ApiRoute>> = {
   ...OWNER_ROUTES,
   ...DEVICE_ROUTES,
   ...INBOX_ROUTES,
-  [TERMINAL_IMAGE_PASTE_PATH]: { owner: localImagePaste },
-  [RELAY_IMAGE_STREAM_PATH]: { device: relayImagePaste },
 };
 
 /**
@@ -72,11 +67,7 @@ export async function handleApi(
   }
   // 请求体上限与桌面协议、中继隧道一致：超过就 413，不交给任何接口（工作台 API 契约测试）。
   const path = request.url ?? "/";
-  const limit =
-    path === TERMINAL_IMAGE_PASTE_PATH && caller.kind === "owner"
-      ? TERMINAL_IMAGE_REQUEST_BYTES
-      : MAX_WORKBENCH_BODY_BYTES;
-  if (Number(request.headers["content-length"]) > limit) {
+  if (Number(request.headers["content-length"]) > MAX_WORKBENCH_BODY_BYTES) {
     request.resume();
     return reject(response, 413, "payload_too_large");
   }

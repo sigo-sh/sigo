@@ -26,12 +26,7 @@ import {
   type CoreSource,
 } from "@sigo/environment/server";
 import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
-import { readRelayOrigin, RELAY_IMAGE_STREAM_PATH } from "@sigo/relay/contract";
-import {
-  loadTerminalHost,
-  sealHostAttachment,
-  type LoadedTerminalHost,
-} from "@sigo/terminal-host/node";
+import { readRelayOrigin } from "@sigo/relay/contract";
 import {
   AgentProjection,
   HandoffTracker,
@@ -61,12 +56,8 @@ import {
   type OpenChannel,
   type RecordTransport,
 } from "./terminal-data-channel.ts";
-import { TerminalImagePastes } from "./terminal-image-paste.ts";
-import { RELAY_IMAGE_REQUEST_TIMEOUT_MS } from "./terminal-image-routes.ts";
-import { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import { handleRecordsUpgrade } from "./terminal-records-socket.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
-import { TerminalScreenChannels } from "./terminal-screen-channel.ts";
 import { markLocalEnvironment, WebAssets } from "./web-assets.ts";
 import type { WorkbenchTarget } from "./workbench.ts";
 
@@ -294,27 +285,6 @@ async function runCompanion(
     terminalControl,
     shuttingDown: () => shutdown.signal.aborted,
   });
-  const observationChannels = new TerminalObservationChannels();
-  // 远程 Host 通道（SIGO-189）：第一次有设备或本机浏览器要屏幕差分时加载内嵌的终端 Host（与桌面同一个原生模块），
-  // 之后复用；加载不了时通道回 503，远端窗格报「终端 Host 不可用」（SIGO-187 起没有带输出的终端流可退）。
-  let terminalHost: LoadedTerminalHost | undefined;
-  function screenHost() {
-    if (!terminalHost) {
-      terminalHost = loadTerminalHost();
-      if (terminalHost.kind === "loaded")
-        console.log(`终端 Host ${terminalHost.info.version} 已加载（${terminalHost.source}）`);
-      else console.warn(`终端 Host 不可用：${terminalHost.reason}`);
-    }
-    return terminalHost;
-  }
-  const screens = new TerminalScreenChannels({
-    terminalControl,
-    host: screenHost,
-    sealAttachment: (route, scope) =>
-      sealHostAttachment(route, localOwner.credential.secret, scope),
-    sockets: () => coreSessions.sockets(),
-    mayWrite: (scope, terminal) => terminalControl.holdsInput(scope, terminal),
-  });
   /** 本机主人（桌面）最近一次报告的离开状态；undefined 是没人报告过（命令行宿主），按离开处理。 */
   let desktopAway: boolean | undefined;
   /** 接力上报（本机主人经 API）：桌面最后聚焦的终端与电脑离开状态。 */
@@ -387,7 +357,6 @@ async function runCompanion(
   let origin = new URL(`http://127.0.0.1:${options.port}`);
   // 本机主人（ADR-0014）：本轮凭据在监听起来后写进状态目录；中继隧道转入的请求凭内存里的隧道密钥识别。
   const localOwner = new LocalOwnerAuth(stateDirectory, options.localSecret);
-  const imagePastes = new TerminalImagePastes(screenHost, () => localOwner.credential.secret);
   const tunnelKey = randomBytes(32).toString("base64url");
   const pageOrigins = readPageOrigins(options.pageOrigins);
   const assetsDirectory =
@@ -428,15 +397,13 @@ async function runCompanion(
     void guarded.then(() => pendingApi.delete(guarded));
   }
 
-  function serve(request: IncomingMessage, response: ServerResponse, imageStream = false) {
+  function serve(request: IncomingMessage, response: ServerResponse) {
     const refusal = loopbackRefusal(
       { method: request.method, host: request.headers.host, origin: request.headers.origin },
       port,
       pageOrigins,
     );
     const path = request.url ?? "/";
-    if (imageStream !== (path === RELAY_IMAGE_STREAM_PATH))
-      return refuse(response, 404, "not_found");
     if (!path.startsWith("/api/")) {
       if (refusal) {
         for (const [name, value] of Object.entries(API_HEADERS)) response.setHeader(name, value);
@@ -462,7 +429,6 @@ async function runCompanion(
     if (refusal) return refuse(response, 403, refusal);
     let caller: ApiCaller | undefined;
     if (isTunnelRequest(request.headers[TUNNEL_HEADER], tunnelKey)) caller = { kind: "device" };
-    else if (imageStream) return refuse(response, 403, "control_denied");
     else if (path === "/api/local/session") {
       track(handleLocalSession(request, response, localOwner), response);
       return;
@@ -480,11 +446,7 @@ async function runCompanion(
         marks,
         coreSessions,
         terminalControl,
-        observationChannels,
-        screens,
         reruns,
-        imagePastes,
-        imagePasteAvailable: () => imagePastes.available(),
         layoutWatches,
         environmentId,
         repositories,
@@ -517,11 +479,6 @@ async function runCompanion(
           : localCaller(upgrade),
     }),
   );
-  // Node 的请求体时限按监听器设置。图片流单独监听，仍走同一套中继身份校验和 API。
-  const imageServer = createServer(
-    { requestTimeout: RELAY_IMAGE_REQUEST_TIMEOUT_MS, headersTimeout: 5_000 },
-    (request, response) => serve(request, response, true),
-  );
   const projecting = agents.run(shutdown.signal);
   const marking = marks.run(agents, shutdown.signal);
   const notifying = notifications.run(
@@ -535,11 +492,7 @@ async function runCompanion(
     },
     shutdown.signal,
   );
-  const closed = Promise.all(
-    [server, imageServer].map(
-      (listener) => new Promise<void>((resolve) => listener.once("close", resolve)),
-    ),
-  ).then(async () => {
+  const closed = new Promise<void>((resolve) => server.once("close", resolve)).then(async () => {
     // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。
     await Promise.allSettled([...pendingApi, notifying, marking, projecting]);
     notifications.close();
@@ -558,18 +511,14 @@ async function runCompanion(
       abortCoreStreams();
       // 升级后的连接不归 HTTP 服务器管，closeAllConnections 关不到，单独结束。
       dataChannels.closeAll("shutdown");
-      imageServer.close();
-      imageServer.closeAllConnections();
       server.close();
       server.closeAllConnections();
     }
     return closed;
   }
 
-  let imagePort: number;
   try {
     port = await listenLoopback(server, options.port);
-    imagePort = await listenLoopback(imageServer, 0);
   } catch (error) {
     await stop().catch(() => undefined);
     throw error;
@@ -596,7 +545,7 @@ async function runCompanion(
     relay = current;
     const signal = AbortSignal.any([shutdown.signal, current.signal]);
     void runRelayConnector(
-      { relay: target, environmentId, identity, local: { port, imagePort, origin, tunnelKey } },
+      { relay: target, environmentId, identity, local: { port, origin, tunnelKey } },
       signal,
     ).catch((error: unknown) => {
       if (!signal.aborted) console.error(error);

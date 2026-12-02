@@ -11,7 +11,7 @@ import {
 } from "@sigo/terminals/contract";
 
 import { validTerminalImage } from "./terminal-image-format.ts";
-import { terminalImagePathArgument } from "./terminal-image-write.ts";
+import { terminalImagePathArgument } from "./terminal-image-path.ts";
 
 // 经数据通道的图片粘贴（ADR-0027，执行者按 ADR-0028 从终端 Host 换成客户端加 Companion，SIGO-288）。
 //

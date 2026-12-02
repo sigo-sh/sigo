@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import { CompanionUnavailable, type OwnerSession } from "./companion-client.ts";
 import { WORKBENCH_HEADERS } from "./workbench-headers.ts";
 
@@ -9,36 +7,8 @@ import { WORKBENCH_HEADERS } from "./workbench-headers.ts";
 // 这里不依赖 Electron，窗口身份由调用方（协议 handler）核对后传入；工作台 API 契约测试以同一入口驱动
 // 「桌面协议」传输。
 
-/**
- * 终端字节不经主进程（SIGO-183，ADR-0017）：桌面上的终端画面、按键与尺寸只走 Rust Host 的端口。
- * 主进程不转发 HTTP 输入，也不转发 Companion 内嵌 Host 的远程通道（`/api/terminal/screen` 及其上行，
- * SIGO-189：带屏幕差分与按键），查看流只转发不带输出的（`output: false`：尺寸与接管、在场等控制事件）。
- * Companion 的这些接口仍服务本机浏览器与经中继的设备，只是桌面窗口用不到。
- */
-const TERMINAL_INPUT_PATH = "/api/terminal/input";
-const TERMINAL_SCREEN_PATH = "/api/terminal/screen";
-const controlOnlyObserveSchema = z.object({ output: z.literal(false) });
-const channelUpdateSchema = z.object({ kind: z.string() });
-
-/** 这条请求会让主进程转发终端字节（输出或输入）：协议不转发。 */
-function carriesTerminalBytes(path: string, body: Uint8Array) {
-  if (path === TERMINAL_INPUT_PATH) return true;
-  if (path === TERMINAL_SCREEN_PATH || path.startsWith(`${TERMINAL_SCREEN_PATH}/`)) return true;
-  if (path !== "/api/observe" && path !== "/api/observe/channel/update") return false;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(new TextDecoder().decode(body));
-  } catch {
-    // 不是 JSON：Companion 也会拒绝，这里直接不转发。
-    return true;
-  }
-  if (path === "/api/observe/channel/update") {
-    const update = channelUpdateSchema.safeParse(parsed);
-    if (!update.success) return true;
-    if (update.data.kind !== "open") return false;
-  }
-  return !controlOnlyObserveSchema.safeParse(parsed).success;
-}
+// 终端字节不经主进程（ADR-0028，SIGO-289）：画面与输入只走数据通道（托管时 MessagePort 直达 worker，否则回环
+// WebSocket），协议只转发普通的工作台请求。
 
 /** 请求体读取上限：真正的上限（4096 字节）由 Companion 判定并回 413；这里只防渲染进程把主进程内存撑爆。 */
 const MAX_FORWARDED_BODY_BYTES = 64 * 1024;
@@ -115,7 +85,6 @@ export async function serveWorkbenchApi(
 
   const body = await readBody(request);
   if (body === undefined) return refuse(413);
-  if (carriesTerminalBytes(url.pathname, body)) return refuse(404);
   // 渲染进程放弃请求或窗口关闭都中止转发。Electron 45 实测不中止 request.signal，而是取消回复的流体
   // （回复已返回或稍后才返回都会取消），流体取消即断开转发；request.signal 留着按 Fetch 语义兜底。
   const signal = AbortSignal.any([request.signal, window.lifetime.signal]);

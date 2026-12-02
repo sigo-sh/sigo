@@ -15,6 +15,7 @@ export type {
   CoreSubscriptionMessage,
 } from "./infrastructure/core-sessions.ts";
 export { runRelayConnector } from "./infrastructure/relay-connector.ts";
+export { bridgeRecords, type RecordsBridgeOptions } from "./infrastructure/relay-records-bridge.ts";
 export { loadRelayIdentity } from "./infrastructure/relay-identity.ts";
 export { scanLocalCoreSockets } from "./infrastructure/local-core-sockets.ts";
 export {

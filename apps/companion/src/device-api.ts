@@ -165,17 +165,13 @@ export const DEVICE_ROUTES: Readonly<Record<string, ApiRoute>> = {
 export function deviceAccess({
   options,
   session,
-  request,
 }: {
   options: Pick<DeviceContext["options"], "access" | "watchCore">;
   session: string | undefined;
-  request: { headers: DeviceContext["request"]["headers"] };
 }): WorkbenchAccess {
   const { access } = options;
-  const tunnel = request.headers["x-sigo-screen-tunnel"];
   return {
     relay: true,
-    ...(typeof tunnel === "string" && { screenTunnel: tunnel }),
     controlScopeId: session ?? "",
     holder: () => ({
       kind: "device",

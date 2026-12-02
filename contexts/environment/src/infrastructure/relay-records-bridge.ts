@@ -68,10 +68,37 @@ export async function bridgeRecords(options: RecordsBridgeOptions): Promise<void
   socket.binaryType = "arraybuffer";
   const stop = () => socket.close();
   signal.addEventListener("abort", stop, { once: true });
+  // 下行搬运在握手前就挂好：Companion 在 open 之后立刻发 hello，若等响应头发完再挂 message 监听，
+  // 这之间到的记录会丢。消息先排在 `headersSent` 之后，响应头（200）发出后才依次转发。
+  let pending = 0;
+  let sendHeaders!: () => void;
+  const headersSent = new Promise<void>((resolve) => {
+    sendHeaders = resolve;
+  });
+  let downstream = headersSent;
+  socket.addEventListener("message", ({ data }) => {
+    if (!(data instanceof ArrayBuffer) || data.byteLength === 0) return;
+    pending += data.byteLength;
+    if (pending > MAX_PENDING_DOWNSTREAM) {
+      socket.close();
+      return;
+    }
+    const bytes = new Uint8Array(data);
+    downstream = downstream.then(async () => {
+      for (let offset = 0; offset < bytes.byteLength; offset += MAX_RESPONSE_CHUNK)
+        await send(responseFrame.data, bytes.slice(offset, offset + MAX_RESPONSE_CHUNK));
+      pending -= bytes.byteLength;
+    });
+    downstream.catch(() => socket.close());
+  });
   try {
     const opened = await new Promise<boolean>((resolve) => {
       socket.addEventListener("open", () => resolve(true), { once: true });
       socket.addEventListener("close", () => resolve(false), { once: true });
+    });
+    const closed = new Promise<void>((resolve) => {
+      if (socket.readyState === WebSocket.CLOSED) resolve();
+      else socket.addEventListener("close", () => resolve(), { once: true });
     });
     if (!opened) {
       const head: TunnelResponseHead = { status: 502, contentType: "application/json" };
@@ -85,27 +112,7 @@ export async function bridgeRecords(options: RecordsBridgeOptions): Promise<void
     }
     const head: TunnelResponseHead = { status: 200, contentType: RELAY_RECORDS_CONTENT_TYPE };
     await send(responseFrame.headers, encoder.encode(JSON.stringify(head)));
-
-    let pending = 0;
-    let downstream = Promise.resolve();
-    const closed = new Promise<void>((resolve) => {
-      socket.addEventListener("close", () => resolve(), { once: true });
-    });
-    socket.addEventListener("message", ({ data }) => {
-      if (!(data instanceof ArrayBuffer) || data.byteLength === 0) return;
-      pending += data.byteLength;
-      if (pending > MAX_PENDING_DOWNSTREAM) {
-        socket.close();
-        return;
-      }
-      const bytes = new Uint8Array(data);
-      downstream = downstream.then(async () => {
-        for (let offset = 0; offset < bytes.byteLength; offset += MAX_RESPONSE_CHUNK)
-          await send(responseFrame.data, bytes.slice(offset, offset + MAX_RESPONSE_CHUNK));
-        pending -= bytes.byteLength;
-      });
-      downstream.catch(() => socket.close());
-    });
+    sendHeaders();
 
     const upstream = (async () => {
       const assembler = new RecordsMessageAssembler();

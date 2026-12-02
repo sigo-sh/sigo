@@ -9,7 +9,6 @@ import type { TerminalTarget } from "@sigo/terminals/server";
 import type { AccountLinker } from "./account-link.ts";
 import type { Onboarding } from "./onboarding.ts";
 import type { OwnerAccessOptions } from "./owner-access.ts";
-import type { TerminalImagePastes } from "./terminal-image-paste.ts";
 import type { WorkbenchAccess, WorkbenchOptions } from "./workbench.ts";
 
 // Companion API 的装配参数、已认证的调用方，以及路由表的形状（ADR-0014）。
@@ -25,7 +24,6 @@ export interface LocalRuntime {
 
 export interface ApiOptions extends WorkbenchOptions {
   access: Access;
-  imagePastes?: TerminalImagePastes;
   origin: URL;
   notifications: Notifications;
   /** 套上 Inbox 标记的 Agent 投影：Inbox 列表与 Inbox 流都读它。 */

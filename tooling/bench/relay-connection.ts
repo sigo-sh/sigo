@@ -10,39 +10,54 @@ import {
 import { type ProofPurpose } from "@sigo/access/contract";
 import { issueLocalOwnerToken, readLocalCredential } from "@sigo/access/server";
 import { AccountApi, AccountSessionExpired, GrantRefused } from "@sigo/accounts/client";
-import { requestThroughRelay } from "@sigo/relay/client";
-import { terminalDirectorySchema } from "@sigo/terminals/contract";
+import { openRecordsThroughRelay, requestThroughRelay } from "@sigo/relay/client";
+import {
+  TERMINAL_RECORDS_PATH,
+  TERMINAL_RECORDS_PROTOCOL,
+  terminalDirectorySchema,
+} from "@sigo/terminals/contract";
 import { z } from "zod";
 
 import { createDevice } from "../tests/environment-client.ts";
 
+/** 一条终端数据通道（ADR-0028）：下行记录字节（分块不按记录对齐）与上行消息。 */
+export interface RecordsLink {
+  chunks: AsyncIterable<Uint8Array>;
+  send(message: Uint8Array<ArrayBuffer>): Promise<void>;
+  close(): void;
+}
+
 export interface Connection {
   post: EnvironmentPost;
   proof(purpose: ProofPurpose, signal: AbortSignal): Promise<object>;
+  /** 打开终端数据通道（经中继或本机回环 WebSocket）。 */
+  records(signal: AbortSignal): Promise<RecordsLink>;
 }
+
+// Node 的 WebSocket 支持 headers，DOM 构造函数类型只声明了 protocols。
+const Socket = WebSocket as unknown as new (
+  url: URL,
+  options: { protocols: string[]; headers: Record<string, string> },
+) => WebSocket;
 
 export function relayClient(
   account: AccountApi,
   target: { environmentId: string; pin: string; webOrigin: string },
 ) {
-  // Node 的 WebSocket 支持 headers，DOM 构造函数类型只声明了 protocols。
-  const Socket = WebSocket as unknown as new (
-    url: URL,
-    options: { protocols: string[]; headers: Record<string, string> },
-  ) => WebSocket;
   return async (device: DeviceSigner, signal: AbortSignal, requireGrant: boolean) => {
     const credential = await account.readAccountToken(signal);
     let session: string | null = null;
+    const tunnel = {
+      service: account.service,
+      environmentId: target.environmentId,
+      pin: target.pin,
+      credential,
+      openSocket: (url: URL, protocols: string[]) =>
+        new Socket(url, { protocols, headers: { Origin: target.webOrigin } }),
+    };
     const post: EnvironmentPost = async (path, body, requestSignal) => {
       const response = await requestThroughRelay(
-        {
-          service: account.service,
-          environmentId: target.environmentId,
-          pin: target.pin,
-          credential,
-          openSocket: (url, protocols) =>
-            new Socket(url, { protocols, headers: { Origin: target.webOrigin } }),
-        },
+        tunnel,
         { path, body: JSON.stringify(body), session },
         requestSignal,
       );
@@ -72,6 +87,23 @@ export function relayClient(
     return {
       post,
       proof: (purpose, proofSignal) => proveDevice(post, device, purpose, proofSignal),
+      async records(recordsSignal) {
+        const proof = await proveDevice(post, device, "observe", recordsSignal);
+        const records = await openRecordsThroughRelay(
+          tunnel,
+          { proof: JSON.stringify(proof), session },
+          recordsSignal,
+        );
+        if (records.head.status !== 200) {
+          records.close();
+          throw new Error(`经中继打不开数据通道（HTTP ${records.head.status}）。`);
+        }
+        return {
+          chunks: records.body,
+          send: (message) => records.send(message),
+          close: () => records.close(),
+        };
+      },
     } satisfies Connection;
   };
 }
@@ -94,6 +126,7 @@ export async function loopbackClient(
   if (!session.ok || !cookie) throw new Error(`本机会话兑换失败（HTTP ${session.status}）。`);
   return {
     proof: async () => ({}),
+    records: (recordsSignal) => loopbackRecords(origin, cookie, recordsSignal),
     post: async (path, body, requestSignal) => {
       const response = await fetch(new URL(path, origin), {
         method: "POST",
@@ -123,6 +156,60 @@ export async function loopbackClient(
         discard: async () => response.body?.cancel(),
       };
     },
+  };
+}
+
+/** 本机回环上的数据通道：以本机主人 cookie 握手，收到的消息排队交给读取方。 */
+async function loopbackRecords(
+  origin: string,
+  cookie: string,
+  signal: AbortSignal,
+): Promise<RecordsLink> {
+  const url = new URL(TERMINAL_RECORDS_PATH, origin);
+  url.protocol = "ws:";
+  const socket = new Socket(url, {
+    protocols: [TERMINAL_RECORDS_PROTOCOL],
+    headers: { Origin: origin, Cookie: cookie },
+  });
+  socket.binaryType = "arraybuffer";
+  const queue: Uint8Array[] = [];
+  let wake: (() => void) | undefined;
+  let ended = false;
+  const notify = () => {
+    wake?.();
+    wake = undefined;
+  };
+  socket.addEventListener("message", ({ data }) => {
+    if (data instanceof ArrayBuffer) queue.push(new Uint8Array(data));
+    notify();
+  });
+  socket.addEventListener("close", () => {
+    ended = true;
+    notify();
+  });
+  const close = () => socket.close();
+  signal.addEventListener("abort", close, { once: true });
+  const opened = await new Promise<boolean>((resolve) => {
+    socket.addEventListener("open", () => resolve(true), { once: true });
+    socket.addEventListener("close", () => resolve(false), { once: true });
+  });
+  if (!opened) throw new Error("本机数据通道握手被拒。");
+  return {
+    chunks: (async function* () {
+      while (true) {
+        const next = queue.shift();
+        if (next) yield next;
+        else if (ended) return;
+        else await new Promise<void>((resolve) => (wake = resolve));
+      }
+    })(),
+    send(message) {
+      if (socket.readyState !== WebSocket.OPEN)
+        return Promise.reject(new Error("数据通道已关闭。"));
+      socket.send(message);
+      return Promise.resolve();
+    },
+    close,
   };
 }
 

@@ -7,18 +7,12 @@ function readArgument(prefix: string) {
   return process.argv.find((argument) => argument.startsWith(prefix))?.slice(prefix.length);
 }
 
-// 终端 Host 端口（ADR-0017）：contextBridge 传不了 MessagePort，主进程发来的端口经 window.postMessage 转进页面
-// （同一个窗口，Electron 文档里隔离上下文的做法）。页面按 `sigo` 标记认领。
-// preload 的类型环境没有 DOM，这里只声明用到的 window.postMessage。
+// 终端数据通道（ADR-0028，SIGO-289）：contextBridge 传不了 MessagePort，主进程回的通道（端口或回环地址，未校验）
+// 经 window.postMessage 转进页面（同一个窗口，Electron 文档里隔离上下文的做法），页面再交给数据通道 worker。
+// 按 `sigo` 标记认领。preload 的类型环境没有 DOM，这里只声明用到的 window.postMessage。
 const page = globalThis as typeof globalThis & {
   postMessage(message: unknown, targetOrigin: string, transfer: readonly unknown[]): void;
 };
-electron.ipcRenderer.on("terminal-host-port", (event) => {
-  page.postMessage({ sigo: "terminal-host-port" }, "*", [...event.ports]);
-});
-
-// 终端数据通道（ADR-0028，SIGO-289）：主进程回的通道（端口或回环地址，未校验）同样经 window.postMessage 转进页面，
-// 页面再交给数据通道 worker。按 `sigo` 标记认领。
 electron.ipcRenderer.on("terminal-records-link", (event, link: unknown) => {
   page.postMessage({ sigo: "terminal-records-link", link }, "*", [...event.ports]);
 });
@@ -48,10 +42,6 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     readText: (): Promise<unknown> => electron.ipcRenderer.invoke("workbench-clipboard-read-text"),
     writeText: (text: string): Promise<void> =>
       electron.ipcRenderer.invoke("workbench-clipboard-write-text", text),
-  },
-  // 终端 Host：向主进程要一条端口，端口随后以 `{sigo: "terminal-host-port"}` 消息投到 window（见上）。
-  terminalHost: {
-    connect: (): void => electron.ipcRenderer.send("terminal-host-connect"),
   },
   // 终端数据通道：向主进程要一条，回复随后以 `{sigo: "terminal-records-link"}` 消息投到 window（见上）。
   terminalRecords: {

@@ -406,7 +406,6 @@ function deviceWorkbenchAccess(access: Access, session: string | undefined) {
   return deviceAccess({
     options: { access, watchCore: () => () => undefined },
     session,
-    request: { headers: {} },
   });
 }
 

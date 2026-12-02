@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { request, type IncomingMessage } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -15,13 +14,11 @@ import {
   isRelayId,
   MAX_RELAY_LATENCY_MS,
   MAX_RELAY_REQUEST_BODY,
-  MAX_TUNNEL_FRAME,
   MAX_TUNNELS,
   relayEnvironmentPath,
   relaySocketUrl,
   RELAY_CHALLENGE,
   RELAY_LATENCY,
-  RELAY_IMAGE_STREAM_PATH,
   RELAY_PROOF,
   RELAY_PROTOCOL,
   RELAY_READY,
@@ -31,8 +28,6 @@ import {
   type TunnelResponseHead,
   TUNNEL_HEARTBEAT_MS,
   TUNNEL_TIMEOUT_MS,
-  tunnelFollowUpSchema,
-  type TunnelFollowUp,
 } from "@sigo/relay/contract";
 
 import { bridgeRecords } from "./relay-records-bridge.ts";
@@ -45,7 +40,7 @@ interface Options {
    * Companion 的本机监听。`tunnelKey` 随每条转入请求放在 `X-Sigo-Tunnel` 头里：Companion 凭它把请求认作
    * 受信设备路径（会话与证明由 Access 核对），其余本机直连只认本机主人（ADR-0014）。
    */
-  local: { port: number; imagePort: number; origin: URL; tunnelKey: string };
+  local: { port: number; origin: URL; tunnelKey: string };
 }
 
 const encoder = new TextEncoder();
@@ -64,7 +59,7 @@ function readRequest(plaintext: Uint8Array<ArrayBuffer>): TunnelRequest | "too_l
     typeof raw.path !== "string" ||
     // 最多三段小写路径（如 `/api/account/link/status`、`/api/access/devices/revoke`）：本机主人专用端点也要能
     // 走到 Companion，由它按身份回 403 `owner_only`，而不是在隧道里直接断开。
-    (raw.path !== RELAY_IMAGE_STREAM_PATH && !/^\/api\/[a-z]+(?:\/[a-z]+){0,2}$/.test(raw.path)) ||
+    !/^\/api\/[a-z]+(?:\/[a-z]+){0,2}$/.test(raw.path) ||
     !("body" in raw) ||
     typeof raw.body !== "string" ||
     !("session" in raw) ||
@@ -75,19 +70,11 @@ function readRequest(plaintext: Uint8Array<ArrayBuffer>): TunnelRequest | "too_l
   return { path: raw.path, body: raw.body, session: raw.session };
 }
 
-/** 解析隧道里的后续请求（SIGO-189）：按 relay 契约校验，只认允许列表里的路径，形状或大小不对就抛错关隧道。 */
-function readFollowUp(plaintext: Uint8Array<ArrayBuffer>): TunnelFollowUp {
-  const followUp = tunnelFollowUpSchema.safeParse(JSON.parse(decoder.decode(plaintext)));
-  if (!followUp.success) throw new Error("Invalid tunnel follow-up.");
-  return followUp.data;
-}
-
 function requestLocalApi(
   local: Options["local"],
   { path, body }: Pick<TunnelRequest, "path" | "body">,
   cookie: string | undefined,
   signal: AbortSignal,
-  screenTunnel?: string,
 ) {
   return new Promise<IncomingMessage>((resolve, reject) => {
     const call = request(
@@ -101,7 +88,6 @@ function requestLocalApi(
           Host: local.origin.host,
           Origin: local.origin.origin,
           "X-Sigo-Tunnel": local.tunnelKey,
-          ...(screenTunnel && { "X-Sigo-Screen-Tunnel": screenTunnel }),
           "Content-Type": "application/json",
           "Content-Length": Buffer.byteLength(body),
           ...(cookie && { Cookie: cookie }),
@@ -112,54 +98,6 @@ function requestLocalApi(
     call.on("error", reject);
     call.end(body);
   });
-}
-
-/** 保持同一条本机 HTTP 请求，隧道断开会销毁请求和未完成的 core 上传。 */
-function openLocalImageStream(
-  local: Options["local"],
-  cookie: string | undefined,
-  signal: AbortSignal,
-) {
-  const call = request({
-    hostname: "127.0.0.1",
-    port: local.imagePort,
-    method: "POST",
-    path: RELAY_IMAGE_STREAM_PATH,
-    signal,
-    headers: {
-      Host: local.origin.host,
-      Origin: local.origin.origin,
-      "X-Sigo-Tunnel": local.tunnelKey,
-      "Content-Type": "application/x-ndjson",
-      "Transfer-Encoding": "chunked",
-      ...(cookie && { Cookie: cookie }),
-    },
-  });
-  const reply = new Promise<IncomingMessage>((resolve, reject) => {
-    call.once("response", resolve);
-    call.on("error", reject);
-  });
-  call.flushHeaders();
-  return {
-    reply,
-    async send(body: string) {
-      // 最后一帧随 HTTP 请求体结束发送，响应仍继续读取。
-      const command: unknown = JSON.parse(body);
-      if (
-        typeof command === "object" &&
-        command !== null &&
-        "kind" in command &&
-        (command.kind === "finish" || command.kind === "cancel")
-      ) {
-        call.end(body + "\n");
-        return false;
-      }
-      await new Promise<void>((resolve, reject) => {
-        call.write(body + "\n", (error) => (error ? reject(error) : resolve()));
-      });
-      return true;
-    },
-  };
 }
 
 function encodeBase64Url(bytes: ArrayBuffer) {
@@ -270,14 +208,7 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
         }
         return;
       }
-      const screenTunnel = apiRequest.path === "/api/terminal/screen" ? randomUUID() : undefined;
-      if (apiRequest.path === RELAY_IMAGE_STREAM_PATH) tunnel.limitPendingBytes(MAX_TUNNEL_FRAME);
-      const image =
-        apiRequest.path === RELAY_IMAGE_STREAM_PATH
-          ? openLocalImageStream(local, cookie, connected)
-          : undefined;
-      const reply = await (image?.reply ??
-        requestLocalApi(local, apiRequest, cookie, connected, screenTunnel));
+      const reply = await requestLocalApi(local, apiRequest, cookie, connected);
       if (!reply.statusCode) throw new Error("Missing local response status.");
       const session = accessCookie.update(reply.headers["set-cookie"]?.[0]);
       const header: TunnelResponseHead = {
@@ -287,32 +218,11 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
       };
       await send(responseFrame.headers, encoder.encode(JSON.stringify(header)));
 
-      // 后续请求（SIGO-189）：响应头之后浏览器在同一条隧道上发来的请求，按序转给本机接口、沿用这条隧道的会话，
-      // 回复只看状态（失败就关隧道，浏览器按流中断处理）。没有后续请求的隧道在这里一直等到隧道关闭。
-      const followUpCookie = accessCookie.forRequest(
-        session === undefined ? apiRequest.session : session,
-      );
-      void (async () => {
-        while (!connected.aborted) {
-          const followUp = readFollowUp(await openFollowUp(await tunnel.read(connected)));
-          if (image && followUp.path === RELAY_IMAGE_STREAM_PATH) {
-            if (!(await image.send(followUp.body))) return;
-            continue;
-          }
-          if (!screenTunnel || followUp.path !== "/api/terminal/screen/update")
-            throw new Error("Unexpected tunnel follow-up.");
-          const answer = await requestLocalApi(
-            local,
-            followUp,
-            followUpCookie,
-            connected,
-            screenTunnel,
-          );
-          answer.resume();
-          if (!answer.statusCode || answer.statusCode >= 400)
-            throw new Error("Tunnel follow-up refused.");
-        }
-      })().catch(() => disconnected.abort());
+      // 普通接口没有后续请求（只有数据通道用，见上）：浏览器在这条隧道上再发什么都按协议错误关隧道。
+      void tunnel
+        .read(connected)
+        .then(() => disconnected.abort())
+        .catch(() => disconnected.abort());
 
       // 空闲时仍证明数据通道可达。所有帧共用顺序计数器。
       const heartbeat = setInterval(() => {

@@ -6,9 +6,6 @@ files:
   - dist/**/*
   # 工作区依赖只取编译产物和包元数据，排除源码、缓存与本地配置。
   - "!**/node_modules/@sigo/*/!(dist|package.json|LICENSE*|node_modules){,/**}"
-  - "!**/node_modules/@sigo/terminal-host/dist/native/!(darwin-${arch}){,/**}"
-asarUnpack:
-  - "**/*.node"
 npmRebuild: false
 protocols:
   - name: Sigo

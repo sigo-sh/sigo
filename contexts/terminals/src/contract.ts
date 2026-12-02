@@ -19,19 +19,6 @@ export * from "./record-port.ts";
 
 export const MAX_TERMINAL_INPUT_BYTES = 2304;
 
-/**
- * `/api/terminal/input` 回执的响应头：环境把字节写进 core 套接字时的墙钟毫秒（三位小数）。
- * 按键延迟追踪的 `core` 点位用它（SIGO-176）；中继隧道不转发响应头，经中继时没有。
- */
-export const TERMINAL_INPUT_CORE_AT_HEADER = "x-sigo-core-at";
-
-/** 解析 `TERMINAL_INPUT_CORE_AT_HEADER`：缺失或不是有限正数时为 undefined。 */
-export function parseCoreAt(value: string | null): number | undefined {
-  if (value === null || !/^\d+(\.\d+)?$/.test(value)) return undefined;
-  const at = Number(value);
-  return Number.isFinite(at) && at > 0 ? at : undefined;
-}
-
 export const terminalSchema: z.ZodObject<{
   address: z.ZodString;
   name: z.ZodDefault<z.ZodNullable<z.ZodString>>;
@@ -182,62 +169,6 @@ export const takeControlSchema: z.ZodObject<{
   grid: gridSchema,
   delegated: z.boolean().optional(),
 });
-export const terminalCommandSchema: z.ZodDiscriminatedUnion<
-  [
-    z.ZodObject<{
-      cols: z.ZodNumber;
-      rows: z.ZodNumber;
-      kind: z.ZodLiteral<"resize">;
-    }>,
-    z.ZodObject<{
-      kind: z.ZodLiteral<"data">;
-      data: z.ZodBase64;
-    }>,
-  ],
-  "kind"
-> = z.discriminatedUnion("kind", [
-  gridSchema.extend({ kind: z.literal("resize") }),
-  z.object({
-    kind: z.literal("data"),
-    data: z
-      .base64()
-      .min(4)
-      .max(Math.ceil(MAX_TERMINAL_INPUT_BYTES / 3) * 4),
-  }),
-]);
-export type TerminalCommand = z.infer<typeof terminalCommandSchema>;
-export const terminalInputSchema: z.ZodObject<{
-  streamId: z.ZodUUID;
-  generation: z.ZodUUID;
-  receipt: z.ZodUUID;
-  command: z.ZodDiscriminatedUnion<
-    [
-      z.ZodObject<{
-        cols: z.ZodNumber;
-        rows: z.ZodNumber;
-        kind: z.ZodLiteral<"resize">;
-      }>,
-      z.ZodObject<{
-        kind: z.ZodLiteral<"data">;
-        data: z.ZodBase64;
-      }>,
-    ],
-    "kind"
-  >;
-}> = controlVersionSchema.extend({
-  receipt: z.uuid(),
-  command: terminalCommandSchema,
-});
-/**
- * 委托接管期间经 Sigo 的输入（SIGO-180）：字节由终端 Host 直接写给 core，Companion 只据此更新接管记录
- * （Inbox 的「谁处理了」），渲染端节流后报。
- */
-export const terminalActivitySchema: z.ZodObject<{
-  streamId: z.ZodUUID;
-  generation: z.ZodUUID;
-  receipt: z.ZodUUID;
-}> = controlVersionSchema.extend({ receipt: z.uuid() });
-
 export const controlReceiptSchema: z.ZodObject<{
   generation: z.ZodUUID;
   receipt: z.ZodUUID;

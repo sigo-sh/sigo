@@ -3,12 +3,7 @@ import { homedir, userInfo } from "node:os";
 import { posix } from "node:path";
 
 import type { RepositoryProjection } from "@sigo/environment/contract";
-import type {
-  CoreMachineTarget,
-  CoreObservationRoute,
-  CoreSession,
-  CoreSessions,
-} from "@sigo/environment/server";
+import type { CoreMachineTarget, CoreSession, CoreSessions } from "@sigo/environment/server";
 import {
   isUnsupportedIntent,
   layoutEditSchema,
@@ -35,34 +30,21 @@ import {
 import type { InboxSource } from "@sigo/notifications/server";
 import {
   diffInbox,
-  takeControlSchema,
-  TERMINAL_INPUT_CORE_AT_HEADER,
-  terminalActivitySchema,
   terminalHistoryRequestSchema,
-  terminalInputSchema,
   terminalReferenceSchema,
-  terminalVisibilitySchema,
   type ControlHolder,
-  type TerminalReference,
   type TerminalHistoryReply,
   type TerminalRerunReceipt,
 } from "@sigo/terminals/contract";
-import {
-  listTerminals,
-  observeTerminal,
-  type TerminalControl,
-  TerminalUnavailable,
-} from "@sigo/terminals/server";
+import { listTerminals, type TerminalControl, TerminalUnavailable } from "@sigo/terminals/server";
 import { z } from "zod";
 
 import type { LayoutSubscription, LayoutWatchHub } from "./layout-watch.ts";
-import type { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import type { TerminalReruns } from "./terminal-rerun.ts";
-import type { TerminalScreenChannels } from "./terminal-screen-channel.ts";
 
 export { TerminalReruns } from "./terminal-rerun.ts";
 
-// 工作台接口（终端目录、布局、查看与输入、新建终端、重跑、Inbox 流和标记）：输入是一条已解析出路径的请求，
+// 工作台接口（终端目录、布局、新建终端、更早历史、重跑、Inbox 流和标记；终端画面与输入走数据通道，ADR-0028）：输入是一条已解析出路径的请求，
 // 输出是 Web `Response`，流式回复带 `ReadableStream`。Companion 的 HTTP 服务把它写回 Node 响应，
 // 桌面主进程在自定义协议 handler 里直接返回它，不经本机监听（ADR-0011）。
 
@@ -169,10 +151,6 @@ export interface WorkbenchOptions {
   environmentId: string;
   /** 重新运行已退出的程序；跨请求共用一个，才能合并同一个终端的并发请求。 */
   reruns: TerminalReruns;
-  observationChannels?: TerminalObservationChannels;
-  /** 远程 Host 通道（SIGO-189）：Companion 内嵌的终端 Host 给设备与本机浏览器推屏幕差分；桌面主进程不装。 */
-  screens?: TerminalScreenChannels;
-  imagePasteAvailable?: () => boolean;
   /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；桌面主进程和 Companion 都接入。 */
   repositories?: WorkbenchRepositories;
   /** 每个 core 一条布局推送的共享 hub；没有接入时 `/api/layout/watch` 回 501。 */
@@ -368,7 +346,6 @@ const WORKTREE_REJECTIONS = {
 export interface WorkbenchAccess {
   controlScopeId: string;
   relay?: boolean;
-  screenTunnel?: string;
   /**
    * 能否接管这台环境上的终端。新建终端和接管共用这一个判定（ADR-0008：权限等同接管）。
    */
@@ -399,62 +376,10 @@ export async function handleWorkbenchApi(
       return layout(request, options, access);
     case "/api/layout/watch":
       return watchLayoutStream(request, options, access);
-    case "/api/observe": {
-      if (!access.active()) return reject(401, "session_required");
-      const body = await request.json();
-      if (typeof body !== "object" || !body || !("reference" in body))
-        return reject(400, "invalid_request");
-      const background = "background" in body ? body.background : false;
-      if (typeof background !== "boolean") return reject(400, "invalid_request");
-      const output = "output" in body ? body.output : true;
-      if (typeof output !== "boolean") return reject(400, "invalid_request");
-      const reference = terminalReferenceSchema.safeParse(body.reference);
-      if (!reference.success) return reject(400, "invalid_request");
-      const error = access.authorize("observe", body);
-      if (error) return reject(error === "invalid_request" ? 400 : 403, error);
-      const imagePaste = "imagePaste" in body && body.imagePaste === true;
-      return streamTerminal(
-        options,
-        access,
-        reference.data,
-        request.signal,
-        !background,
-        output,
-        imagePaste,
-      );
-    }
-    case "/api/observe/channel":
-    case "/api/observe/channel/update":
-      return (
-        options.observationChannels?.handle(request, access, (reference, signal, output) =>
-          streamTerminal(options, access, reference, signal, false, output),
-        ) ?? reject(404, "not_found")
-      );
-    case "/api/terminal/screen":
-    case "/api/terminal/screen/update":
-      return options.screens?.handle(request, access) ?? reject(404, "not_found");
     case "/api/terminal/rerun":
       return rerun(request, options, access);
     case "/api/terminal/history":
       return earlierHistory(request, options, access);
-    case "/api/terminal/visibility": {
-      if (!access.active()) return reject(401, "session_required");
-      const parsed = terminalVisibilitySchema.safeParse(await request.json());
-      if (!parsed.success) return reject(400, "invalid_request");
-      if (!access.active()) return reject(401, "session_required");
-      const { streamId, revision, visible } = parsed.data;
-      const event = options.terminalControl.setVisibility(
-        access.controlScopeId,
-        streamId,
-        revision,
-        visible,
-      );
-      return event ? send(200, event) : reject(404, "stream_unavailable");
-    }
-    case "/api/terminal/control":
-    case "/api/terminal/input":
-    case "/api/terminal/activity":
-      return control(request, options, access);
     default:
       return reject(404, "not_found");
   }
@@ -796,206 +721,6 @@ async function rerun(
     if (error instanceof TerminalUnavailable) return reject(404, "terminal_unavailable");
     return reject(503, "core_unavailable");
   }
-}
-
-async function control(
-  request: WorkbenchRequest,
-  { terminalControl, screens }: WorkbenchOptions,
-  access: WorkbenchAccess,
-): Promise<Response> {
-  const { controlScopeId } = access;
-  if (!access.active()) return reject(401, "session_required");
-  if (!access.mayControl()) return reject(403, "control_denied");
-  const body = await request.json();
-  if (!access.active()) return reject(401, "session_required");
-  // 通过 Companion 的流绑定访问会话，直连桌面的流绑定本机窗口。
-  if (request.path === "/api/terminal/control") {
-    const parsed = takeControlSchema.safeParse(body);
-    if (!parsed.success) return reject(400, "invalid_request");
-    const holder = access.holder();
-    // 本机主人经这里委托桌面 Host 或 Companion 内嵌 Host 接管。中继 Web 按 ADR-0026 走屏幕隧道。
-    const delegated = parsed.data.delegated === true;
-    if (delegated && access.relay) return reject(426, "screen_protocol_mismatch");
-    if (delegated && holder.kind !== "computer" && !screens) return reject(400, "invalid_request");
-    const result = await terminalControl.take(
-      controlScopeId,
-      parsed.data,
-      parsed.data.grid,
-      holder,
-      {
-        delegated,
-      },
-    );
-    if (result === "conflict") return reject(409, "control_changed");
-    if (result === "unavailable") return reject(503, "core_unavailable");
-    if (!access.active()) return reject(401, "session_required");
-    return send(200, result);
-  }
-  if (request.path === "/api/terminal/activity") {
-    const activity = terminalActivitySchema.safeParse(body);
-    if (!activity.success) return reject(400, "invalid_request");
-    return terminalControl.noteActivity(controlScopeId, activity.data) === "accepted"
-      ? send(200, { accepted: true })
-      : reject(409, "control_changed");
-  }
-  const input = terminalInputSchema.safeParse(body);
-  if (!input.success) return reject(400, "invalid_request");
-  const result = terminalControl.write(controlScopeId, input.data, input.data.command);
-  if (result === "conflict") return reject(409, "control_changed");
-  if (result === "unavailable") return reject(503, "core_unavailable");
-  // 按键延迟追踪的 `core` 点位（SIGO-176）：字节已写进 core 套接字的墙钟时间（毫秒，微秒精度），
-  // 渲染端换算到自己的时基。只是一个响应头，不改线上结构。
-  return send(
-    200,
-    { accepted: true },
-    {
-      [TERMINAL_INPUT_CORE_AT_HEADER]: (performance.timeOrigin + performance.now()).toFixed(3),
-    },
-  );
-}
-
-/** 单条终端流积压超过这个字节数就断开，客户端重连后从新快照开始。 */
-const MAX_TERMINAL_BACKLOG_BYTES = 6 * 1024 * 1024;
-
-/**
- * 终端流（NDJSON）：等到 core 的第一条事件才定状态码，之后按消费方读取的节奏从 core 拉事件；
- * 控制权变化随时插入。消费方取消、请求方断开、会话失效或窗口关闭（`access.watch`）时结束，
- * 结束时消费方还有积压就以错误断开，否则正常结束。
- */
-async function* withoutOutput<T extends { kind: string }>(events: AsyncGenerator<T>) {
-  for await (const event of events) if (event.kind !== "data") yield event;
-}
-
-async function streamTerminal(
-  { coreSessions, terminalControl, environmentId, imagePasteAvailable }: WorkbenchOptions,
-  access: WorkbenchAccess,
-  reference: TerminalReference,
-  closed: AbortSignal | undefined,
-  initiallyVisible: boolean,
-  output = true,
-  imagePaste = false,
-): Promise<Response> {
-  const controller = new AbortController();
-  const { signal } = controller;
-  const abort = () => controller.abort();
-  if (closed?.aborted) abort();
-  else closed?.addEventListener("abort", abort, { once: true });
-  const unwatch = access.watch(controller);
-  const checkSession = setInterval(() => {
-    if (!access.active()) abort();
-  }, 1000);
-  let unwatchControl: (() => void) | undefined;
-  let released = false;
-  function release() {
-    if (released) return;
-    released = true;
-    abort();
-    clearInterval(checkSession);
-    unwatchControl?.();
-    unwatchControl = undefined;
-    unwatch();
-    closed?.removeEventListener("abort", abort);
-  }
-
-  let imageRoute: CoreObservationRoute | undefined;
-  const observed = observeTerminal(
-    coreSessions,
-    environmentId,
-    reference,
-    signal,
-    imagePaste && output && access.relay && access.mayControl() && imagePasteAvailable?.()
-      ? (route) => {
-          imageRoute = route;
-        }
-      : undefined,
-  );
-  // 不带输出（`output: false`）：画面改由桌面的终端 Host 直接从 core 取（SIGO-179），这条流只送尺寸与
-  // 控制事件，终端输出字节不进回复，也就不经桌面主进程转发。
-  const events = output ? observed : withoutOutput(observed);
-  let first: Awaited<ReturnType<typeof events.next>>;
-  try {
-    first = await events.next();
-  } catch (error) {
-    const ended = signal.aborted || !access.active();
-    release();
-    if (ended) return reject(401, "session_required");
-    if (error instanceof TerminalUnavailable) return reject(404, "terminal_unavailable");
-    return reject(503, "core_unavailable");
-  }
-  if (first.done || signal.aborted || !access.active()) {
-    release();
-    void events.return(undefined).catch(() => undefined);
-    return reject(401, "session_required");
-  }
-
-  const encode = (event: (typeof first)["value"]) =>
-    ndjson(
-      event.kind === "data"
-        ? { kind: event.kind, data: Buffer.from(event.data).toString("base64") }
-        : event,
-    );
-  let open = true;
-  let sink!: ReadableStreamDefaultController<Uint8Array>;
-  function finish(failure?: Error) {
-    if (!open) return;
-    open = false;
-    // 原来的 Node 响应在积压未清（需要 drain）时直接断开，这里同样以错误结束。
-    const error =
-      failure ?? (backlog(sink) >= STREAM_HIGH_WATER_BYTES ? new Error("backlog") : undefined);
-    release();
-    // 生成器停在 yield 时不会再被拉取，主动收尾让它释放 core 订阅。
-    void events.return(undefined).catch(() => undefined);
-    if (error) sink.error(error);
-    else sink.close();
-  }
-  const stream = new ReadableStream<Uint8Array>(
-    {
-      start(controller) {
-        sink = controller;
-        controller.enqueue(encode(first.value));
-        try {
-          unwatchControl = terminalControl.watch(
-            reference,
-            access.controlScopeId,
-            (event) => {
-              if (!open) return;
-              if (backlog(controller) > MAX_TERMINAL_BACKLOG_BYTES)
-                finish(new Error("terminal stream backlog"));
-              else controller.enqueue(ndjson(event));
-            },
-            // 在场投影里这条流显示的身份：设备用它在环境里的显示名，桌面工作台是「这台电脑」。
-            access.holder(),
-            initiallyVisible,
-            imageRoute,
-          );
-        } catch (error) {
-          // 挂控制权投影失败：流建不起来，先放掉已建好的会话关注、定时器和 core 查看流再抛出。
-          open = false;
-          release();
-          void events.return(undefined).catch(() => undefined);
-          throw error;
-        }
-        signal.addEventListener("abort", () => finish(), { once: true });
-      },
-      async pull(controller) {
-        try {
-          const next = await events.next();
-          if (!open) return;
-          if (next.done || signal.aborted || !access.active()) return finish();
-          controller.enqueue(encode(next.value));
-        } catch {
-          finish();
-        }
-      },
-      cancel() {
-        open = false;
-        release();
-        void events.return(undefined).catch(() => undefined);
-      },
-    },
-    new ByteLengthQueuingStrategy({ highWaterMark: STREAM_HIGH_WATER_BYTES }),
-  );
-  return new Response(stream, { status: 200, headers: STREAM_HEADERS });
 }
 
 /** 单条 Inbox 流积压超过这个字节数就断开，客户端重连后从新快照开始。 */
