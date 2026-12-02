@@ -1,6 +1,8 @@
 // 屏幕 SAB 的打包行（SIGO-283 `@sigo/terminal-vt/screen` 的格式）按 layout.ts 的约定手写字面量，独立于解析 worker。
 use super::*;
-use crate::grid::{Cell, Color, Cursor, CursorShape, Grid, TextKey, TextRef, attrs};
+use crate::grid::{
+    Cell, Color, Cursor, CursorShape, Grid, TextKey, TextRef, UnderlineStyle, attrs,
+};
 
 const PALETTE: u32 = 1 << 24;
 const RGB: u32 = 2 << 24;
@@ -155,4 +157,32 @@ fn packed_row_rejects_wrong_length_and_out_of_range_row() {
     assert!(apply_packed_row(&mut grid, 0, &short, &no_extras()).is_err());
     let full = row(&[cell('a' as u32, 0, 0, 0), cell('b' as u32, 0, 0, 0)]);
     assert!(apply_packed_row(&mut grid, 1, &full, &no_extras()).is_err());
+}
+
+#[test]
+fn packed_row_carries_underline_style() {
+    // 样式 bit 13–15 是下划线样式（ghostty：1 单线、2 双线、3 波浪、4 点线、5 虚线），任意样式时 bit 2 置位。
+    let mut grid = Grid::new(1, 1);
+    set_screen(
+        &mut grid,
+        &Screen {
+            cols: 3,
+            rows: 1,
+            cursor_x: 0,
+            cursor_y: 0,
+            cursor_flags: 0,
+            cursor_style: 0,
+            modes: 0,
+        },
+    );
+    let cells = row(&[
+        cell('a' as u32, 0, 0, 4 | (3 << 13)),
+        cell('b' as u32, 0, 0, 4 | (2 << 13)),
+        cell('c' as u32, 0, 0, 0),
+    ]);
+    apply_packed_row(&mut grid, 0, &cells, &no_extras()).unwrap();
+    let first = grid.row(0);
+    assert_eq!(first[0].underline, UnderlineStyle::Curly);
+    assert_eq!(first[1].underline, UnderlineStyle::Double);
+    assert_eq!(first[2].underline, UnderlineStyle::None);
 }

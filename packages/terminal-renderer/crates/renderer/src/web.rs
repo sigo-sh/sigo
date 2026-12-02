@@ -1,8 +1,9 @@
 //! wasm 形态：在 Worker 里用 WebGPU 画 OffscreenCanvas（ADR-0018）。JS 侧见 `src/worker.ts`。
 //!
 //! 一个 Worker 一个 [`WebDevice`]（一个 GPUDevice、一套管线），每个窗格一个 [`WebRenderer`]，各自一块画布
-//! （SIGO-187）。没有 WebGPU 时回退 WebGL2：GL 上下文跟画布绑定，所以回退时每个窗格自己一个设备
-//! （[`WebRenderer::create_webgl2`]），画布尺寸由 wgpu 的 Surface 设定。
+//! （SIGO-187）。没有 WebGPU 时回退 WebGL2：GL 上下文跟画布绑定。主区单画布（[`WebSurface::create_webgl2`]，
+//! SIGO-286/292）一块画布一个 GL 上下文，全部窗格与共用图集都在上面；独立画布的窗格（Host 路径、单个终端页）
+//! 仍各自一个设备（[`WebRenderer::create_webgl2`]），随 Host 路径在 SIGO-295 收口。画布尺寸由 wgpu 的 Surface 设定。
 //!
 //! 字形由 Rust 字体栈整形、光栅（[`crate::font`]，SIGO-184：内置 JetBrains Mono + 主线程经 `queryLocalFonts`
 //! 交来的本机字体，几何字形按格子画）；字体栈里没有的字素簇（中日韩、彩色 emoji、读不到字节的本机字体）

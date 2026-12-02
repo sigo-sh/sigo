@@ -1,8 +1,13 @@
 // 工作台主区的单画布舞台（ADR-0028，SIGO-286）：本机回环页面走本地呈现路径时，主区（`.workspace-stage`）建一块
 // 单画布与布局引擎；窗格连接按页面元素找到它（canvasStageFor），在它上面开渲染器。
 // 渲染提交线程可配置：本页 localStorage `sigo:render-thread` 为 `main` 时渲染模块在主线程画、提交，其余（默认）在
-// 渲染 Worker 里。
-import { createTerminalRendererHost, type RendererThread } from "@sigo/terminal-renderer/client";
+// 渲染 Worker 里。后端可强制：`sigo:render-backend` 为 `webgl2` 时不试 WebGPU，单画布用 WebGL2 的一个上下文画全部
+// 窗格（SIGO-292）；选定的后端写在主区的 `data-canvas-backend` 上。
+import {
+  createTerminalRendererHost,
+  type RendererBackendPreference,
+  type RendererThread,
+} from "@sigo/terminal-renderer/client";
 import { useLayoutEffect, useState } from "react";
 
 import { CanvasStage } from "./canvas-stage.ts";
@@ -17,6 +22,18 @@ export function renderThread(): RendererThread {
   } catch {
     // 存储被禁用：按默认在渲染 Worker 里提交。
     return "worker";
+  }
+}
+
+/** 渲染后端的开关（验收与排障用）。 */
+export const RENDER_BACKEND_SWITCH = "sigo:render-backend";
+
+export function renderBackend(): RendererBackendPreference {
+  try {
+    return localStorage.getItem(RENDER_BACKEND_SWITCH) === "webgl2" ? "webgl2" : "auto";
+  } catch {
+    // 存储被禁用：按默认先试 WebGPU。
+    return "auto";
   }
 }
 
@@ -82,15 +99,22 @@ export function useCanvasStage(
   const [stage, setStage] = useState<CanvasStage>();
   useLayoutEffect(() => {
     if (!host || !enabled) return;
-    const renderer = createTerminalRendererHost({ thread: renderThread() });
+    const renderer = createTerminalRendererHost({
+      thread: renderThread(),
+      backend: renderBackend(),
+    });
     const created = new CanvasStage(host, renderer.createSurface());
     stages.set(host, created);
     slot(host).resolve(created);
+    void renderer.backend.then((backend) => {
+      if (backend && stages.get(host) === created) host.dataset.canvasBackend = backend;
+    });
     // oxlint-disable-next-line react-hooks-js/set-state-in-effect, react/set-state-in-effect -- 舞台依赖提交后的主区元素与外部渲染宿主，只能在 effect 里建好再交给渲染
     setStage(created);
     return () => {
       stages.delete(host);
       pending.delete(host);
+      delete host.dataset.canvasBackend;
       created.dispose();
       renderer.dispose();
       setStage(undefined);

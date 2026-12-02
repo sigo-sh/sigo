@@ -117,6 +117,7 @@ mod tests {
             attrs,
             fg,
             bg,
+            ..Cell::BLANK
         }
     }
 

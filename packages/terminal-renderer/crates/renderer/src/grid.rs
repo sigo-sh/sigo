@@ -53,12 +53,40 @@ pub mod attrs {
     pub const FAINT: u8 = 128;
 }
 
+/// 下划线样式（与 ghostty 的 `SgrUnderline` 同值，本地呈现路径的打包行 bit 13–15）。差分帧不带样式，
+/// 有 [`attrs::UNDERLINE`] 时按单线画。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UnderlineStyle {
+    #[default]
+    None,
+    Single,
+    Double,
+    Curly,
+    Dotted,
+    Dashed,
+}
+
+impl UnderlineStyle {
+    pub fn from_code(code: u32) -> Self {
+        match code {
+            1 => Self::Single,
+            2 => Self::Double,
+            3 => Self::Curly,
+            4 => Self::Dotted,
+            5 => Self::Dashed,
+            _ => Self::None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
     pub text: TextKey,
     /// 0 是宽字符尾格（不画），1 窄，2 宽。
     pub width: u8,
     pub attrs: u8,
+    /// 下划线样式；[`UnderlineStyle::None`] 而 attrs 有下划线位时按单线画。
+    pub underline: UnderlineStyle,
     pub fg: Color,
     pub bg: Color,
 }
@@ -68,6 +96,7 @@ impl Cell {
         text: TextKey::BLANK,
         width: 1,
         attrs: 0,
+        underline: UnderlineStyle::None,
         fg: Color::Default,
         bg: Color::Default,
     };
@@ -316,6 +345,7 @@ impl Grid {
                         text,
                         width,
                         attrs,
+                        underline: UnderlineStyle::None,
                         fg,
                         bg,
                     };
