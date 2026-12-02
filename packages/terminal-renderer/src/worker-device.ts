@@ -1,5 +1,6 @@
-// 渲染 Worker 的后端选择：一个 Worker 一个 WebGPU 设备（全部窗格共用）；拿不到适配器时回退 WebGL2，
-// GL 上下文跟画布绑定，每个窗格自己一个设备。
+// 渲染 Worker 的后端选择：一个 Worker 一个 WebGPU 设备（全部窗格共用）；拿不到适配器（或强制）时回退 WebGL2。
+// GL 上下文跟画布绑定：单画布（SIGO-286/292）一块画布一个 GL 上下文，主区全部窗格与共用图集都在上面；独立画布的
+// 窗格（Host 路径的桌面与中继、单个终端页）仍各自一个 GL 设备，随 Host 路径在 SIGO-295 收口。
 import init, { WebDevice, WebRenderer, WebSurface } from "#wasm";
 
 import type { RendererBackendPreference } from "./contract.ts";
@@ -29,13 +30,12 @@ function ensureDevice(): Promise<WebDevice | undefined> {
   return device;
 }
 
+/**
+ * 有没有 WebGL2：只看接口在不在，不取上下文（SIGO-292）。取一个 1×1 的探测上下文会让单画布之外多一个 GL 上下文；
+ * 接口在但取不到上下文（GPU 被拉黑等）时，建画面那一步失败，窗格照样按渲染器不可用处理。
+ */
 function webgl2Available() {
-  try {
-    return new OffscreenCanvas(1, 1).getContext("webgl2") !== null;
-  } catch {
-    // 取上下文抛错按不可用处理。
-    return false;
-  }
+  return typeof OffscreenCanvas !== "undefined" && typeof WebGL2RenderingContext !== "undefined";
 }
 
 /** 按主线程的偏好建设备、选后端（init 消息）：主线程等后端定了才建画布（WebGPU 换画布、WebGL2 改尺寸）。 */
@@ -58,7 +58,7 @@ export function sharedDevice(): Promise<WebDevice | undefined> | undefined {
   return device;
 }
 
-/** 给一块画布建窗格渲染器：WebGPU 时开在共用设备上，WebGL2 时自建 GL 设备。 */
+/** 给一块独立画布建窗格渲染器：WebGPU 时开在共用设备上，WebGL2 时自建 GL 设备（只剩独立画布用，见文件头）。 */
 export async function createPaneRenderer(canvas: OffscreenCanvas): Promise<WebRenderer> {
   const shared = await ensureDevice();
   return shared ? shared.pane(canvas) : WebRenderer.createWebgl2(canvas);

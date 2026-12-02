@@ -3,10 +3,11 @@
 import { ScreenWriter, type PackedFrame } from "@sigo/terminal-vt/screen";
 import { afterEach, beforeAll, expect, test } from "vitest";
 
-import { mountPane, prerequisites } from "./testing/panes.ts";
+import { createTestHost, mountPane, prerequisites, shoot } from "./testing/panes.ts";
 import type { Pane } from "./testing/panes.ts";
 
 let skip: string | undefined;
+const hosts: { dispose(): void }[] = [];
 const panes: Pane[] = [];
 
 beforeAll(async () => {
@@ -15,6 +16,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   for (const pane of panes.splice(0)) pane.cleanup();
+  for (const host of hosts.splice(0)) host.dispose();
 });
 
 const COLS = 6;
@@ -56,3 +58,90 @@ test("挂上屏幕 SAB 后画出其中的文字；写者再发布一帧，画面
   writer.publish(frame(["hello", "sab ok"], [6, 1]), "");
   await expect.poll(() => pane.renderer.readText(), { timeout: 2000 }).toBe("hello\nsab ok");
 });
+
+/** 下划线样式（SIGO-288 留下、SIGO-292 补画）：ghostty 样式 bit 13–15，1 单线、2 双线、3 波浪、4 点线、5 虚线。 */
+const UNDERLINES = { single: 1, double: 2, curly: 3, dotted: 4, dashed: 5 } as const;
+const STYLE_CELLS = 4;
+
+for (const backend of ["auto", "webgl2"] as const)
+  test(`下划线按样式画：单线、双线、波浪、点线、虚线（${backend}）`, async (context) => {
+    if (skip) context.skip(skip);
+    const styles = Object.entries(UNDERLINES);
+    const cols = styles.length * STYLE_CELLS;
+    const host = createTestHost(backend);
+    hosts.push(host);
+    const pane = await mountPane({ cols, rows: 1, host });
+    panes.push(pane);
+    const cells = new Uint32Array(cols * 4);
+    styles.forEach(([, code], index) => {
+      for (let x = index * STYLE_CELLS; x < (index + 1) * STYLE_CELLS; x += 1)
+        cells[x * 4 + 3] = 4 | (code << 13);
+    });
+    const info = new Uint32Array(32);
+    info[0] = cols;
+    info[1] = 1;
+    const writer = new ScreenWriter(cols, 1);
+    writer.publish(
+      {
+        cols,
+        rows: 1,
+        info,
+        cells,
+        extras: new Uint32Array(256),
+        dirty: new Uint8Array(1).fill(1),
+      },
+      "",
+    );
+    pane.renderer.attachScreen(writer.buffer);
+    await expect.poll(() => pane.renderer.readText()).toBe("");
+    await pane.settle();
+
+    const viewport = pane.host.querySelector("canvas") ?? pane.host;
+    const shot = await shoot(viewport);
+    const background = shot.data.slice(0, 3);
+    const ink = (x: number, y: number) => {
+      const at = (y * shot.width + x) * 4;
+      return [0, 1, 2].some((c) => Math.abs((shot.data[at + c] ?? 0) - (background[c] ?? 0)) > 40);
+    };
+    const cellWidth = shot.width / cols;
+    /** 一段样式里：有墨的像素行（相邻行合成一条带）、每列墨迹所在的行、有墨的列占比。 */
+    const measure = (index: number) => {
+      const x0 = Math.ceil(index * STYLE_CELLS * cellWidth) + 1;
+      const x1 = Math.floor((index + 1) * STYLE_CELLS * cellWidth) - 1;
+      const rows = new Set<number>();
+      const tops = new Set<number>();
+      let inkedColumns = 0;
+      for (let x = x0; x < x1; x += 1) {
+        let top: number | undefined;
+        for (let y = 0; y < shot.height; y += 1)
+          if (ink(x, y)) {
+            rows.add(y);
+            top ??= y;
+          }
+        if (top !== undefined) {
+          inkedColumns += 1;
+          tops.add(top);
+        }
+      }
+      const sorted = [...rows].sort((a, b) => a - b);
+      const bands = sorted.filter((y, i) => i === 0 || y !== (sorted[i - 1] ?? 0) + 1).length;
+      return { bands, tops: tops.size, coverage: inkedColumns / (x1 - x0) };
+    };
+    const [single, double, curly, dotted, dashed] = styles.map((_, index) => measure(index));
+    // 单线：一条连续的带。
+    expect(single).toMatchObject({ bands: 1, tops: 1 });
+    expect(single?.coverage).toBe(1);
+    // 双线：两条带，列列都有。
+    expect(double?.bands).toBe(2);
+    expect(double?.coverage).toBe(1);
+    // 波浪：列列都有墨，但墨迹顶端随列起伏。
+    expect(curly?.coverage).toBe(1);
+    expect(curly?.tops).toBeGreaterThan(2);
+    // 点线、虚线：同一条带上断断续续；点线比虚线断得多。
+    expect(dotted?.bands).toBe(1);
+    expect(dashed?.bands).toBe(1);
+    expect(dotted?.coverage).toBeGreaterThan(0.3);
+    expect(dotted?.coverage).toBeLessThan(0.7);
+    expect(dashed?.coverage).toBeGreaterThan(dotted?.coverage ?? 1);
+    expect(dashed?.coverage).toBeLessThan(0.9);
+  });

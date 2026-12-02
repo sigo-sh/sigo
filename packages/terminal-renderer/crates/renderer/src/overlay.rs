@@ -313,6 +313,7 @@ impl Overlay {
                 attrs: (meta & 0xff) as u8,
                 fg: rgb(fg),
                 bg: rgb(bg),
+                ..Cell::BLANK
             });
         }
         records.finish()?;
