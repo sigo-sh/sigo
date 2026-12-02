@@ -22,6 +22,7 @@ import {
 import type { Dispatch, SetStateAction } from "react";
 
 import { currentTerminalLook } from "../../settings/terminal-appearance.ts";
+import type { CanvasStage } from "../canvas-stage.ts";
 import { exposeTerminalScreenHooks } from "../host-terminal.ts";
 import { registerScenePane } from "../scene-panes.ts";
 import { isForwardedHostKey, terminalKeyPolicy } from "../shortcuts.ts";
@@ -45,6 +46,8 @@ import { localSearchHost } from "./local-search.ts";
 import { ScreenModel } from "./screen-model.ts";
 
 export interface LocalVtPorts {
+  /** 主区的单画布舞台（SIGO-286）：窗格位置与行列由它的布局引擎给。单个终端页没有。 */
+  readonly stage?: CanvasStage | undefined;
   readonly viewer: ViewerConnection;
   /** 工作台场景交接要等这个窗格的绘制回执（ADR-0025 的发布闸门，SIGO-290 删除前仍在）。 */
   readonly reportDraws: boolean;
@@ -108,6 +111,11 @@ export async function observeLocalVt(
   let held = false;
   let detachViewport: ReturnType<AttachTerminalViewport>;
   let frame = 0;
+  /** 布局引擎上次给的行列（单画布）。 */
+  let laidOut: TerminalGrid | undefined;
+  /** 最近一次按布局请求的 PTY 尺寸：同一尺寸不重复发。 */
+  let requested: TerminalGrid | undefined;
+  let leaveStage: (() => void) | undefined;
   /** 等 Companion 回结果的图片粘贴。 */
   const pastes = new Map<number, (result: PasteResult) => void>();
   const settlePastes = () => {
@@ -161,6 +169,7 @@ export async function observeLocalVt(
         if (owner === "self") {
           held = true;
           ports.setNotice(undefined);
+          if (laidOut) followLayout(laidOut);
         } else if (owner === "other") {
           ports.setNotice({ holder: event.holder, banner: held });
           held = false;
@@ -219,6 +228,14 @@ export async function observeLocalVt(
     viewer.terminal = view;
     viewer.painted = true;
     ports.setStatus("viewing");
+    const container = ports.viewport();
+    if (ports.stage && container)
+      leaveStage = ports.stage.registerPane({
+        renderer,
+        viewport: container,
+        cell: () => view.cellSize,
+        onGrid: followLayout,
+      });
     follow();
     // 窗格挂上（打开终端、切到这个标签）就是获得注意。
     claim(true);
@@ -227,6 +244,24 @@ export async function observeLocalVt(
 
   function ownsInput() {
     return owner === "self" && takingId === undefined;
+  }
+
+  /**
+   * 布局引擎给出窗格行列（单画布，每次重排）：本机持有输入权时，标签在前台或后台都让 PTY 跟着窗格尺寸
+   * （ADR-0016 修订：后台标签里本机持有的终端保持窗格尺寸，切回不用 resize）。别人持有时不动，等获得注意再接管。
+   */
+  function followLayout(next: TerminalGrid) {
+    laidOut = next;
+    // 标签转到后台时租约挂起（控制状态是没人可输入），但仍是本机持有的：尺寸照发（Companion 只认挂起的本端租约）。
+    const heldInBackground = owner === "none" && held && !viewer.visible;
+    if (!ownsInput() && !heldInBackground) return;
+    if (grid?.cols === next.cols && grid.rows === next.rows) {
+      requested = undefined;
+      return;
+    }
+    if (requested?.cols === next.cols && requested.rows === next.rows) return;
+    requested = next;
+    mount.resize(next.cols, next.rows);
   }
 
   /**
@@ -245,11 +280,15 @@ export async function observeLocalVt(
       return;
     const { width } = view.cellSize;
     if (!width || container.clientWidth < 16 + 4 * width) return;
-    const target = preferredGrid(container, view);
+    const target = laidOut ?? preferredGrid(container, view);
     if (owner === "self") {
       // 已持有输入权：窗格变了（或重新获得注意）就按本端尺寸改 PTY（外部客户端可能改走过尺寸）。
-      if (force || target.cols !== grid?.cols || target.rows !== grid.rows)
+      const differs = target.cols !== grid?.cols || target.rows !== grid.rows;
+      const pending = requested?.cols === target.cols && requested.rows === target.rows;
+      if (force || (differs && !pending)) {
+        requested = target;
         mount.resize(target.cols, target.rows);
+      }
       return;
     }
     // 别人持有或无人持有：只在获得注意时接管；后台挂着、窗格尺寸变化都不算（ADR-0016）。
@@ -406,6 +445,7 @@ export async function observeLocalVt(
     "abort",
     () => {
       cancelAnimationFrame(frame);
+      leaveStage?.();
       resizeObserver.disconnect();
       window.removeEventListener("focus", onAttention);
       document.removeEventListener("visibilitychange", onVisibility);

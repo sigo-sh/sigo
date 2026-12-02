@@ -48,6 +48,8 @@ interface Mount {
   engineMounted: boolean;
   epoch: number;
   owner: "none" | "self" | "other";
+  /** 窗格可见（前台标签或场景槽）；后台标签里本机持有的终端租约挂起，控制状态是 none。 */
+  visible: boolean;
   /** 等回执的接管；有它时输入排队。 */
   pendingTake: number | undefined;
   readonly queue: Queued[];
@@ -278,6 +280,7 @@ function handle(message: ToChannel) {
         engineMounted: false,
         epoch: 0,
         owner: "none",
+        visible: message.visible,
         pendingTake: undefined,
         queue: [],
       });
@@ -302,10 +305,13 @@ function handle(message: ToChannel) {
       send({ kind: "unmount", mountId: mount.id });
       return;
     }
-    case "visibility":
-      if (mounts.has(message.mountId))
-        send({ kind: "visibility", mountId: message.mountId, visible: message.visible });
+    case "visibility": {
+      const mount = mounts.get(message.mountId);
+      if (!mount) return;
+      mount.visible = message.visible;
+      send({ kind: "visibility", mountId: message.mountId, visible: message.visible });
       return;
+    }
     case "take": {
       const mount = mounts.get(message.mountId);
       if (!mount) return;
@@ -321,8 +327,11 @@ function handle(message: ToChannel) {
     }
     case "resize": {
       const mount = mounts.get(message.mountId);
-      // 没有输入权时改尺寸要经接管（主线程负责发 take）。
-      if (!mount || mount.owner !== "self" || mount.pendingTake !== undefined) return;
+      // 没有输入权时改尺寸要经接管（主线程负责发 take）。后台标签里的窗格例外：本机持有的终端租约挂起，
+      // 尺寸照发，Companion 只认挂起的本端租约（ADR-0016 修订），别人持有时它不写。
+      const background = mount?.owner === "none" && !mount.visible;
+      if (!mount || (mount.owner !== "self" && !background) || mount.pendingTake !== undefined)
+        return;
       send({
         kind: "resize",
         mountId: mount.id,

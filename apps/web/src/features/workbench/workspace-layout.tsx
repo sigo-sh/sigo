@@ -41,6 +41,7 @@ import {
 } from "../../ui/index.ts";
 import { rerunTerminal } from "../environment/environment-api.ts";
 import { useComputerInbox } from "../inbox/inbox-api.ts";
+import { tabKey, type CanvasStage } from "./canvas-stage.ts";
 import { useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
 import { captureFocus, returnFocus } from "./focus-return.ts";
@@ -72,6 +73,7 @@ import { sceneTiming } from "./scene-timing.ts";
 import { useShortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
+import { useCanvasStage, useLocalPresentation } from "./use-canvas-stage.ts";
 import { useOpenScene } from "./use-open-scene.ts";
 import { usePaneFontSize } from "./use-pane-font-size.ts";
 import { useScenePrewarm } from "./use-scene-prewarm.ts";
@@ -436,6 +438,9 @@ function CoreWorkspace({
   }, [zoom]);
   const windowPixels = useSceneWindowPixels(Boolean(scene));
   const panes = useRef<HTMLDivElement>(null);
+  // 单画布（ADR-0028，SIGO-286）：本机回环页面走本地呈现时，主区一块画布、布局由客户端布局引擎算。
+  const [stageElement, setStageElement] = useState<HTMLDivElement | null>(null);
+  const stage = useCanvasStage(stageElement, useLocalPresentation(client.target.via));
   const {
     panels,
     resources,
@@ -480,7 +485,9 @@ function CoreWorkspace({
               : undefined,
         }
       : undefined,
-    scene?.prewarmEnabled && !layoutUnavailable,
+    // 场景预热（ADR-0025）按每窗格的画布判就绪，单画布上判不出来，会反复挂上又卸下后台标签：单画布时不预热，
+    // 后台标签常挂与即时切换由 SIGO-290 接手。
+    scene?.prewarmEnabled && !layoutUnavailable && !stage,
   );
   const overBudget = switching && resources?.fits === false;
   useLayoutEffect(() => {
@@ -1195,7 +1202,11 @@ function CoreWorkspace({
       {edit.data?.obsolete && <p role="status">布局已在别的设备上改动，请重新选择窗格或标签。</p>}
       {layout.data && !space && <p className="workspace-empty">这台电脑上还没有 Space。</p>}
       {space && (
-        <div className="workspace-stage">
+        <div
+          ref={setStageElement}
+          className="workspace-stage"
+          data-canvas-stage={stage ? stage.surface.thread : undefined}
+        >
           {!tab && <EmptySpacePanel spaceId={space.id} preparing={false} />}
           {stageTarget &&
             wanted &&
@@ -1238,6 +1249,9 @@ function CoreWorkspace({
                   key={`${space.id}:${tab.id}`}
                   spaceId={space.id}
                   tabId={tab.id}
+                  stage={stage}
+                  root={tab.root}
+                  expanded={visible ? expanded : prepare || warm ? panelExpanded : undefined}
                   sizing={visible && handoff?.phase === "published"}
                   layoutVersion={layout.data?.version}
                   expected={
@@ -1269,6 +1283,7 @@ function CoreWorkspace({
                 >
                   <LayoutTree
                     node={tab.root}
+                    engine={stage && { stage, tab: tabKey(space.id, tab.id) }}
                     expanded={visible ? expanded : prepare || warm ? panelExpanded : undefined}
                     resizeDisabled={disabled}
                     preview={visible ? adjustment.splitPreview : undefined}
@@ -1362,6 +1377,9 @@ function EmptySpacePanel({ spaceId, preparing }: { spaceId: string; preparing: b
 function WorkspaceTabPanel({
   spaceId,
   tabId,
+  stage,
+  root,
+  expanded,
   preparing,
   sizing,
   layoutVersion,
@@ -1379,6 +1397,10 @@ function WorkspaceTabPanel({
 }: {
   spaceId: string;
   tabId: string;
+  /** 单画布舞台（SIGO-286）：有时这棵树的卡片位置由布局引擎给。 */
+  stage: CanvasStage | undefined;
+  root: LayoutNode;
+  expanded: string | undefined;
   preparing: boolean;
   sizing: boolean;
   layoutVersion: number | undefined;
@@ -1400,6 +1422,17 @@ function WorkspaceTabPanel({
   const recordCost = useEffectEvent(onHiddenCost);
   const host = useRef<HTMLDivElement>(null);
   useScenePrewarm(host, prewarm);
+  // 单画布：标签树、放大窗格与可见性交给布局引擎，在 React 提交 DOM 的同一个任务里重排卡片与画布。
+  const key = tabKey(spaceId, tabId);
+  useLayoutEffect(() => {
+    const element = host.current;
+    if (!stage || !element) return;
+    stage.setTab(key, { root, expanded, presented: visible && !preparing, element });
+  });
+  useLayoutEffect(() => {
+    if (!stage) return;
+    return () => stage.removeTab(key);
+  }, [stage, key]);
   useLayoutEffect(() => {
     if (preparing) sceneTiming(host.current, "scene-stage-committed");
   }, [preparing]);
@@ -1453,6 +1486,7 @@ function WorkspaceTabPanel({
       data-scene-sizing={sizing || undefined}
       data-panes={density}
       data-warming={warming || undefined}
+      data-engine-layout={stage ? "" : undefined}
     >
       {children}
     </div>

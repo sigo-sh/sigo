@@ -1,0 +1,378 @@
+// 单画布舞台（ADR-0028，SIGO-286）：工作台主区一块画布、一个布局引擎，React-free。
+// - 布局引擎（pane-layout.ts）在这里为窗口内全部已挂载的标签算窗格几何；
+// - 同一次重排里同步做三件事：给 DOM 卡片与分隔线写位置（窗格标题栏在卡片里，跟着走）、把可见标签的窗格位置整份
+//   交给单画布（渲染模块收到即画）、把每个窗格的行列告诉它的连接（本机持有输入权的终端，标签在后台也跟着改 PTY
+//   尺寸，ADR-0016 修订）。
+// - 重排的触发：窗口 resize 事件（帧开头，先于布局）、舞台 ResizeObserver（侧栏收起等）、拖动分隔线（pointermove
+//   里同步）、标签树或可见性变了（React 提交后的 layout effect 里同步）。
+// 主区以外（单个终端页）不经这里，窗格仍各自一块画布。
+import type { LayoutNode } from "@sigo/layout/contract";
+import type {
+  SurfacePane,
+  TerminalRenderer,
+  TerminalRendererSurface,
+} from "@sigo/terminal-renderer/client";
+import type { TerminalGrid } from "@sigo/terminals/contract";
+
+import {
+  layoutTab,
+  paneGridFor,
+  storedWeights,
+  type DividerGeometry,
+  type Rect,
+  type SplitDraft,
+  type TabGeometry,
+} from "./pane-layout.ts";
+import { MIN_PANE_PIXELS, type DragStart } from "./split-weights.ts";
+
+/** 一个标签交给舞台的输入。 */
+export interface StageTab {
+  readonly root: LayoutNode;
+  readonly expanded: string | undefined;
+  /** 前台可见（不是准备槽里的、不是后台保留的）：只有它的窗格画在画布上。 */
+  readonly presented: boolean;
+  /** 标签的树元素（`.workspace-tree`）：读卡片间距。 */
+  readonly element: HTMLElement;
+}
+
+/** 窗格连接交给舞台的东西。 */
+export interface StagePaneBinding {
+  readonly renderer: TerminalRenderer;
+  /** 外层视口（`.terminal-viewport`）：量它在卡片里的内边距与画面原点。 */
+  readonly viewport: HTMLElement;
+  /** 格子度量（视图挂上之前为 0）。 */
+  cell(): { readonly width: number; readonly height: number };
+  /** 布局引擎给出这个窗格的行列（每次重排都给，调用方自己比较）。 */
+  onGrid(grid: TerminalGrid): void;
+}
+
+/** 卡片里视口的位置：视口内容盒相对卡片四边的距离，画面原点相对视口内容盒的位置（CSS 像素）。 */
+interface PaneInsets {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly originX: number;
+  readonly originY: number;
+}
+
+interface StagePane extends StagePaneBinding {
+  readonly key: string;
+  insets: PaneInsets | undefined;
+  /** 最近一次量到的字格（隐藏的视图量不出字格，沿用这份）。 */
+  lastCell?: { width: number; height: number };
+  readonly observer: ResizeObserver;
+  /** 画布宿主的行内偏移（跟随底部、回看）改了：格子原点跟着变。 */
+  readonly shifts: MutationObserver;
+}
+
+interface TabState extends StageTab {
+  readonly drafts: Map<string, SplitDraft>;
+  geometry: TabGeometry | undefined;
+  gap: number;
+}
+
+/** 重排一次的读数（逐帧采样、开发埋点用）。 */
+export interface StageReport {
+  readonly seq: number;
+  readonly width: number;
+  readonly height: number;
+  readonly panes: number;
+}
+
+const NARROW = "(max-width: 680px)";
+
+function paneKey(tab: string, pane: string) {
+  return JSON.stringify([tab, pane]);
+}
+
+function same(a: PaneInsets | undefined, b: PaneInsets) {
+  return (
+    !!a && (Object.keys(b) as (keyof PaneInsets)[]).every((key) => Math.abs(a[key] - b[key]) < 0.25)
+  );
+}
+
+export class CanvasStage {
+  readonly #element: HTMLElement;
+  readonly #surface: TerminalRendererSurface;
+  readonly #tabs = new Map<string, TabState>();
+  readonly #leaves = new Map<string, HTMLElement>();
+  readonly #dividers = new Map<string, HTMLElement>();
+  readonly #panes = new Map<string, StagePane>();
+  readonly #observer: ResizeObserver;
+  #typicalInsets: PaneInsets | undefined;
+  #size = { width: 0, height: 0 };
+  #seq = 0;
+  #disposed = false;
+  /** 最近一次重排（逐帧采样读它）。 */
+  last: StageReport | undefined;
+
+  constructor(element: HTMLElement, surface: TerminalRendererSurface) {
+    this.#element = element;
+    this.#surface = surface;
+    surface.attach(element);
+    this.#observer = new ResizeObserver(() => this.relayout());
+    this.#observer.observe(element);
+    window.addEventListener("resize", this.#onResize);
+  }
+
+  get surface(): TerminalRendererSurface {
+    return this.#surface;
+  }
+
+  /** 窗口尺寸变了：帧开头就按舞台新尺寸重排（读一次布局），不等 ResizeObserver。 */
+  readonly #onResize = () => this.relayout(true);
+
+  setTab(key: string, tab: StageTab): void {
+    const previous = this.#tabs.get(key);
+    const drafts = previous?.drafts ?? new Map<string, SplitDraft>();
+    const gap =
+      previous && previous.element === tab.element && previous.root === tab.root
+        ? previous.gap
+        : readGap(tab.element);
+    if (
+      previous &&
+      previous.root === tab.root &&
+      previous.expanded === tab.expanded &&
+      previous.presented === tab.presented &&
+      previous.element === tab.element &&
+      previous.gap === gap
+    )
+      return;
+    this.#tabs.set(key, { ...tab, drafts, gap, geometry: undefined });
+    this.relayout();
+  }
+
+  removeTab(key: string): void {
+    if (this.#tabs.delete(key)) this.relayout();
+  }
+
+  /** 拖动分隔线的草稿：同步重排（卡片、画布与行列在同一个 pointermove 里改）。 */
+  setDraft(tab: string, splitId: string, weights: readonly number[]): void {
+    const state = this.#tabs.get(tab);
+    const node = state && findNode(state.root, splitId);
+    if (!state || !node) return;
+    state.drafts.set(splitId, { base: storedWeights(node), weights });
+    this.relayout();
+  }
+
+  /** 起拖时分隔线两侧的尺寸与下限（引擎几何，不读 DOM）。 */
+  dragStart(
+    tab: string,
+    splitId: string,
+    index: number,
+  ): (DragStart & { vertical: boolean }) | undefined {
+    const state = this.#tabs.get(tab);
+    const node = state && findNode(state.root, splitId);
+    const divider = state?.geometry?.dividers.find(
+      (item) => item.splitId === splitId && item.index === index,
+    );
+    if (!state || !node || !divider) return undefined;
+    const draft = state.drafts.get(splitId);
+    const stored = storedWeights(node);
+    const weights =
+      draft && draft.base.every((weight, at) => weight === stored[at]) ? draft.weights : stored;
+    return {
+      vertical: divider.vertical,
+      index,
+      weights,
+      before: divider.before,
+      after: divider.after,
+      minBefore: MIN_PANE_PIXELS,
+      minAfter: MIN_PANE_PIXELS,
+    };
+  }
+
+  registerLeaf(tab: string, pane: string, element: HTMLElement | null): void {
+    const key = paneKey(tab, pane);
+    if (!element) {
+      this.#leaves.delete(key);
+      return;
+    }
+    this.#leaves.set(key, element);
+    const rect = this.#tabs.get(tab)?.geometry?.panes.get(pane);
+    if (rect) place(element, rect);
+  }
+
+  registerDivider(tab: string, splitId: string, index: number, element: HTMLElement | null): void {
+    const key = JSON.stringify([tab, splitId, index]);
+    if (!element) {
+      this.#dividers.delete(key);
+      return;
+    }
+    this.#dividers.set(key, element);
+    const divider = this.#tabs
+      .get(tab)
+      ?.geometry?.dividers.find((item) => item.splitId === splitId && item.index === index);
+    if (divider) place(element, divider.rect);
+  }
+
+  /** 窗格连接挂上画面：按视口所在的卡片找到它在布局里的位置。返回解除登记的函数。 */
+  registerPane(binding: StagePaneBinding): (() => void) | undefined {
+    const leaf = binding.viewport.closest<HTMLElement>("[data-layout-pane]");
+    const tree = binding.viewport.closest<HTMLElement>("[data-scene-tab]");
+    const pane = leaf?.dataset.layoutPane;
+    const space = tree?.dataset.sceneSpace;
+    const tab = tree?.dataset.sceneTab;
+    if (!pane || !space || !tab) return undefined;
+    const key = paneKey(tabKey(space, tab), pane);
+    const remeasure = () => {
+      const entry = this.#panes.get(key);
+      if (entry && this.#measure(entry)) this.relayout(false);
+    };
+    const observer = new ResizeObserver(remeasure);
+    const shifts = new MutationObserver(remeasure);
+    const entry: StagePane = { ...binding, key, insets: undefined, observer, shifts };
+    this.#panes.set(key, entry);
+    observer.observe(binding.viewport);
+    // 占位画布随行列变尺寸；宿主的 style（行内偏移）变了也要重量原点。
+    const marker = binding.viewport.querySelector("canvas[data-surface-pane]");
+    if (marker) observer.observe(marker);
+    shifts.observe(binding.viewport, {
+      attributes: true,
+      attributeFilter: ["style"],
+      subtree: true,
+    });
+    this.#measure(entry);
+    this.relayout();
+    return () => {
+      observer.disconnect();
+      shifts.disconnect();
+      if (this.#panes.get(key) === entry) this.#panes.delete(key);
+      this.relayout();
+    };
+  }
+
+  /** 量视口在卡片里的位置（只在视口真的排着版时）；变了返回 true。 */
+  #measure(entry: StagePane): boolean {
+    const viewport = entry.viewport;
+    const leaf = viewport.closest<HTMLElement>("[data-layout-pane]");
+    if (!leaf || !viewport.isConnected || !viewport.clientWidth) return false;
+    const card = leaf.getBoundingClientRect();
+    const box = viewport.getBoundingClientRect();
+    const left = box.left + viewport.clientLeft;
+    const top = box.top + viewport.clientTop;
+    const marker = viewport.querySelector("canvas[data-surface-pane]")?.getBoundingClientRect();
+    const next: PaneInsets = {
+      left: left - card.left,
+      top: top - card.top,
+      right: card.right - (left + viewport.clientWidth),
+      bottom: card.bottom - (top + viewport.clientHeight),
+      originX: marker ? marker.left - left : 8,
+      originY: marker ? marker.top - top : 8,
+    };
+    this.#typicalInsets = next;
+    if (same(entry.insets, next)) return false;
+    entry.insets = next;
+    return true;
+  }
+
+  /** 按当前舞台尺寸重排全部标签；`measure` 时先读一次舞台尺寸（窗口 resize 事件里）。 */
+  relayout(measure = true): void {
+    if (this.#disposed) return;
+    if (measure) {
+      const rect = this.#element.getBoundingClientRect();
+      this.#size = { width: rect.width, height: rect.height };
+    }
+    const dpr = window.devicePixelRatio || 1;
+    const stackRows = window.matchMedia?.(NARROW).matches ?? false;
+    const area = { ...this.#size, dpr, stackRows };
+    // 视口在卡片里的位置与格子原点按上一次排版量（只看相对卡片的偏移，与这次写的卡片位置无关）。
+    if (measure) for (const entry of this.#panes.values()) this.#measure(entry);
+    const placements: SurfacePane[] = [];
+    for (const [key, tab] of this.#tabs) {
+      tab.geometry = layoutTab(
+        { root: tab.root, expanded: tab.expanded, drafts: tab.drafts },
+        { ...area, gap: tab.gap },
+      );
+      for (const [pane, rect] of tab.geometry.panes) {
+        const leaf = this.#leaves.get(paneKey(key, pane));
+        if (leaf) place(leaf, rect);
+      }
+      for (const divider of tab.geometry.dividers) this.#placeDivider(key, divider);
+    }
+    for (const [key, tab] of this.#tabs) {
+      const geometry = tab.geometry;
+      if (!geometry) continue;
+      for (const [pane, rect] of geometry.panes) {
+        const entry = this.#panes.get(paneKey(key, pane));
+        // 没排过版的窗格（从没显示过的后台标签）借别的窗格量到的留边：卡片外观都一样，行列先按它算，
+        // 本设备持有的终端在后台也跟着窗口尺寸走（ADR-0016 修订）。
+        const insets = entry?.insets ?? this.#typicalInsets;
+        if (!entry || !insets) continue;
+        const clip = {
+          x: rect.x + insets.left,
+          y: rect.y + insets.top,
+          width: Math.max(0, rect.width - insets.left - insets.right),
+          height: Math.max(0, rect.height - insets.top - insets.bottom),
+        };
+        if (tab.presented)
+          placements.push({
+            renderer: entry.renderer,
+            clip,
+            origin: { x: insets.originX, y: insets.originY },
+          });
+        const measured = entry.cell();
+        if (measured.width && measured.height) entry.lastCell = measured;
+        const cell = entry.lastCell;
+        if (cell) entry.onGrid(paneGridFor(clip, cell));
+      }
+    }
+    this.#seq = this.#surface.layout({ ...this.#size, panes: placements });
+    this.last = {
+      seq: this.#seq,
+      width: this.#size.width,
+      height: this.#size.height,
+      panes: placements.length,
+    };
+  }
+
+  #placeDivider(tab: string, divider: DividerGeometry) {
+    const element = this.#dividers.get(JSON.stringify([tab, divider.splitId, divider.index]));
+    if (element) place(element, divider.rect);
+  }
+
+  /** 布局给出的某个窗格卡片位置（测试与开发埋点）。 */
+  paneRect(tab: string, pane: string): Rect | undefined {
+    return this.#tabs.get(tab)?.geometry?.panes.get(pane);
+  }
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    window.removeEventListener("resize", this.#onResize);
+    this.#observer.disconnect();
+    for (const pane of this.#panes.values()) {
+      pane.observer.disconnect();
+      pane.shifts.disconnect();
+    }
+    this.#panes.clear();
+    this.#surface.dispose();
+  }
+}
+
+export function tabKey(space: string, tab: string): string {
+  return JSON.stringify([space, tab]);
+}
+
+function place(element: HTMLElement, rect: Rect) {
+  const style = element.style;
+  style.left = `${rect.x}px`;
+  style.top = `${rect.y}px`;
+  style.width = `${rect.width}px`;
+  style.height = `${rect.height}px`;
+}
+
+function readGap(element: HTMLElement): number {
+  const value = Number.parseFloat(getComputedStyle(element).getPropertyValue("--pane-gap"));
+  return Number.isFinite(value) ? value : 6;
+}
+
+function findNode(node: LayoutNode, id: string): LayoutNode | undefined {
+  if (node.id === id) return node;
+  for (const child of node.children ?? []) {
+    const found = findNode(child, id);
+    if (found) return found;
+  }
+  return undefined;
+}

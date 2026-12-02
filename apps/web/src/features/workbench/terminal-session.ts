@@ -36,6 +36,7 @@ import {
 } from "./terminal-session-types.ts";
 import { terminalFontReady } from "./terminal-surface.ts";
 import type { AttachTerminalViewport } from "./terminal-viewport.ts";
+import { canvasStageFor } from "./use-canvas-stage.ts";
 import type { WindowSceneHandoff } from "./window-scene.ts";
 
 export interface TerminalSessionPorts {
@@ -305,19 +306,31 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     if (client.target.via === "local" && (await localPresentationRoute())) {
       const reportDraws =
         ports.preparing() || (!!viewportKey && (!!scene || client.target.via === "local"));
-      const renderer = await hostTerminalRenderer(reportDraws, undefined, (message) => {
+      const failLocal = (message: string) => {
         if (signal.aborted) return;
         ports.setError(message);
         ports.setStatus("error");
         endConnection();
         releaseRenderer?.();
-      });
+      };
+      // 主区的窗格画在主区的单画布上（SIGO-286）；单个终端页仍各自一块画布。
+      const stage = await canvasStageFor(element);
+      const renderer = stage
+        ? stage.surface.createRenderer({
+            report: reportDraws,
+            onEvent(event) {
+              if (event.kind === "error") failLocal(`终端渲染器出错：${event.message}`);
+              if (event.kind === "unavailable") failLocal(`终端渲染器不可用：${event.reason}`);
+            },
+          })
+        : await hostTerminalRenderer(reportDraws, undefined, failLocal);
       if (signal.aborted) {
         renderer?.dispose();
         return "local";
       }
       if (!renderer) throw new TerminalRendererUnavailable();
       releaseRenderer = await observeLocalVt(element, renderer, {
+        stage,
         viewer,
         reportDraws,
         signal,

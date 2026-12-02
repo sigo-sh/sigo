@@ -318,6 +318,28 @@
 .layout-divider[aria-disabled="true"]::after {
   opacity: 0;
 }
+/* 单画布（SIGO-286）：卡片与分隔线的位置由布局引擎算好写在元素上（含外圈留边），分支元素不占盒子；
+   窗格画面在主区一块画布上，画布盖在卡片之上（窗格之外透明、不接指针）。 */
+.workspace-stage[data-canvas-stage] {
+  overflow: clip;
+}
+.workspace-tree[data-engine-layout] {
+  padding: 0;
+}
+.workspace-tree[data-engine-layout]:not([hidden]) {
+  display: block;
+}
+.workspace-tree[data-engine-layout] .layout-branch:not([hidden]) {
+  display: contents;
+}
+.workspace-tree[data-engine-layout] :is(.layout-leaf, .layout-divider) {
+  position: absolute;
+}
+/* 画布（z-index 1，主区第一个子元素）要盖在卡片底色之上、卡片里带 z-index 的浮层（搜索条、更早历史、
+   回到底部）之下：卡片不能自成层叠上下文，聚焦卡片的 z-1 在这里不生效（卡片之间不重叠，只差阴影先后）。 */
+.workspace-tree[data-engine-layout] [data-slot="pane-card"] {
+  z-index: auto;
+}
 /* 卡片外观（表面、阴影、头部、焦点态）由 PaneCard 给出；终端铺满卡片主体，不限高。 */
 .layout-pane {
   flex: 1 1 0;
