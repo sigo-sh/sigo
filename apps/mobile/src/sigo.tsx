@@ -63,6 +63,7 @@ function TerminalScreen({
   fromInbox,
   tablet,
   headerHidden,
+  visible,
   onInbox,
   onSpaces,
   onViewing,
@@ -78,6 +79,7 @@ function TerminalScreen({
   tablet: boolean;
   /** 手机横屏且键盘弹出时收起页头。 */
   headerHidden: boolean;
+  visible: boolean;
   onInbox: () => void;
   onSpaces: () => void;
   onViewing: (viewing: boolean) => void;
@@ -128,6 +130,7 @@ function TerminalScreen({
       onViewing={onViewing}
       tablet={tablet}
       headerHidden={headerHidden}
+      visible={visible}
       // 电脑由账号代签接入；被拒时说明原因。
       onAccessRequired={(reason) => setRefusal(reason ?? "grant_rejected")}
       onRetry={() => setAttempt((current) => current + 1)}
@@ -448,6 +451,7 @@ function MobileScreen() {
                     }
                     tablet={layout.split}
                     headerHidden={!layout.split && width > height && keyboardVisible}
+                    visible={terminalVisible}
                     onInbox={() => {
                       setTab("inbox");
                       setOverlay(true);

@@ -1,4 +1,9 @@
-import { environmentName, type CoreSession, type CoreSessions } from "@sigo/environment/server";
+import {
+  environmentName,
+  type CoreObservationRoute,
+  type CoreSession,
+  type CoreSessions,
+} from "@sigo/environment/server";
 import { z } from "zod";
 
 import {
@@ -133,10 +138,11 @@ export async function* observeTerminal(
   environmentId: string,
   reference: TerminalReference,
   signal: AbortSignal,
+  onRoute?: (route: CoreObservationRoute) => void,
 ): ReturnType<CoreSession["observe"]> {
   const core = await findLiveTerminal(coreSessions, environmentId, reference, signal);
   let attached = false;
-  for await (const event of core.observe(reference.address, signal)) {
+  for await (const event of core.observe(reference.address, signal, onRoute)) {
     attached = true;
     yield event;
   }

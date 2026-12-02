@@ -878,13 +878,19 @@ export type Grid = { cols: number; rows: number };
 export type ViewerCommand = { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & Grid);
 export type SendViewerCommand = (command: ViewerCommand) => boolean;
 
+export interface CoreAttachedInstance {
+  pid: number;
+  createdMs: number;
+}
+
 export function observeCore(
   path: string,
   coreId: string,
   address: string,
   signal: AbortSignal,
+  onInstance?: (instance: CoreAttachedInstance) => void,
 ): AsyncGenerator<CoreObserveEvent> {
-  return readViewer(path, coreId, address, signal);
+  return readViewer(path, coreId, address, signal, undefined, onInstance);
 }
 
 export async function openActiveCore(
@@ -972,6 +978,7 @@ async function* readViewer(
   address: string,
   signal: AbortSignal,
   active?: { grid: Grid; onReady: (send: SendViewerCommand) => void },
+  onInstance?: (instance: CoreAttachedInstance) => void,
 ): AsyncGenerator<CoreObserveEvent> {
   const socket = createConnection({ path, signal });
   const reader = new CoreReader(socket);
@@ -1028,6 +1035,19 @@ async function* readViewer(
     }
 
     if (result.terminal.address !== address) return;
+    const terminal = result.terminal;
+    if (
+      onInstance &&
+      "pid" in terminal &&
+      typeof terminal.pid === "number" &&
+      Number.isSafeInteger(terminal.pid) &&
+      terminal.pid > 0 &&
+      "created_ms" in terminal &&
+      typeof terminal.created_ms === "number" &&
+      Number.isSafeInteger(terminal.created_ms) &&
+      terminal.created_ms >= 0
+    )
+      onInstance({ pid: terminal.pid, createdMs: terminal.created_ms });
     const channel = result.channel;
     const reported = (grid: Grid | undefined): grid is Grid =>
       grid !== undefined && grid.cols > 0 && grid.rows > 0;

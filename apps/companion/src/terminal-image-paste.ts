@@ -207,15 +207,21 @@ export class TerminalImagePastes {
     const data = Buffer.from(command.data, "base64");
     if (data.length !== Math.min(command.bytes, TERMINAL_IMAGE_CHUNK_BYTES))
       return imageUploadError(400, "invalid_image_chunk");
-    const attachment = tunnel
-      ? options.screens?.imageAttachment(access, command.attachment)
-      : undefined;
-    if (tunnel && !attachment) return imageUploadError(409, "image_target_unavailable");
-    const route = openHostAttachment(
-      attachment?.proof ?? command.attachment,
-      this.#secret(),
-      attachment?.scope ?? scope,
-    );
+    const attachment =
+      tunnel && command.attachment
+        ? options.screens?.imageAttachment(access, command.attachment)
+        : undefined;
+    if (tunnel && command.attachment && !attachment)
+      return imageUploadError(409, "image_target_unavailable");
+    const route = command.attachment
+      ? openHostAttachment(
+          attachment?.proof ?? command.attachment,
+          this.#secret(),
+          attachment?.scope ?? scope,
+        )
+      : tunnel && access.relay
+        ? options.terminalControl.imageObservationRoute(access.controlScopeId, command)
+        : undefined;
     if (!route) return imageUploadError(409, "image_target_unavailable");
     const controller = new AbortController();
     const binding = options.terminalControl.bindImagePaste(

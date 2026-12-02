@@ -9,6 +9,7 @@ export type {
   CoreFeed,
   CoreGrid,
   CoreMachineTarget,
+  CoreObservationRoute,
   CoreRunRequest,
   CoreSession,
   CoreSubscriptionMessage,

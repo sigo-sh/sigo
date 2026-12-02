@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { controlHolderSchema, type ControlHolder } from "./control-holder.ts";
+import { controlHolderSchema } from "./control-holder.ts";
 import { referencePart, terminalReferenceSchema, type TerminalReference } from "./reference.ts";
 
 export { sameTerminalReference } from "./reference.ts";
@@ -229,6 +229,7 @@ export const terminalControlEventSchema: z.ZodObject<{
   holder: z.ZodOptional<typeof controlHolderSchema>;
   viewers: z.ZodOptional<z.ZodArray<typeof controlHolderSchema>>;
   visibilityRevision: z.ZodOptional<z.ZodNumber>;
+  imagePaste: z.ZodOptional<z.ZodLiteral<true>>;
 }> = controlVersionSchema.extend({
   kind: z.literal("control"),
   owner: z.enum(["none", "self", "other"]),
@@ -240,6 +241,7 @@ export const terminalControlEventSchema: z.ZodObject<{
    */
   viewers: z.array(controlHolderSchema).max(MAX_VIEWERS).optional(),
   visibilityRevision: z.int().positive().optional(),
+  imagePaste: z.literal(true).optional(),
 });
 export type TerminalControlEvent = z.infer<typeof terminalControlEventSchema>;
 
@@ -250,18 +252,7 @@ export const terminalObserveEventSchema: z.ZodDiscriminatedUnion<
       rows: z.ZodNumber;
       kind: z.ZodLiteral<"resize">;
     }>,
-    z.ZodObject<{
-      streamId: z.ZodUUID;
-      generation: z.ZodUUID;
-      kind: z.ZodLiteral<"control">;
-      owner: z.ZodEnum<{
-        none: "none";
-        self: "self";
-        other: "other";
-      }>;
-      holder: z.ZodOptional<typeof controlHolderSchema>;
-      viewers: z.ZodOptional<z.ZodArray<typeof controlHolderSchema>>;
-    }>,
+    typeof terminalControlEventSchema,
     z.ZodObject<{
       kind: z.ZodLiteral<"data">;
       data: z.ZodBase64;
@@ -320,13 +311,7 @@ export function readTerminalLink(search: string):
 const MAX_EVENT_LENGTH = 6 * 1024 * 1024;
 
 export async function* readTerminalEvents(chunks: AsyncIterable<string>): AsyncGenerator<
-  | {
-      streamId: string;
-      generation: string;
-      kind: "control";
-      owner: "none" | "self" | "other";
-      holder?: ControlHolder | undefined;
-    }
+  | TerminalControlEvent
   | {
       cols: number;
       rows: number;

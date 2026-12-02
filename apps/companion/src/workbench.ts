@@ -3,7 +3,12 @@ import { homedir, userInfo } from "node:os";
 import { posix } from "node:path";
 
 import type { RepositoryProjection } from "@sigo/environment/contract";
-import type { CoreMachineTarget, CoreSession, CoreSessions } from "@sigo/environment/server";
+import type {
+  CoreMachineTarget,
+  CoreObservationRoute,
+  CoreSession,
+  CoreSessions,
+} from "@sigo/environment/server";
 import {
   isUnsupportedIntent,
   layoutEditSchema,
@@ -404,7 +409,16 @@ export async function handleWorkbenchApi(
       if (!reference.success) return reject(400, "invalid_request");
       const error = access.authorize("observe", body);
       if (error) return reject(error === "invalid_request" ? 400 : 403, error);
-      return streamTerminal(options, access, reference.data, request.signal, !background, output);
+      const imagePaste = "imagePaste" in body && body.imagePaste === true;
+      return streamTerminal(
+        options,
+        access,
+        reference.data,
+        request.signal,
+        !background,
+        output,
+        imagePaste,
+      );
     }
     case "/api/observe/channel":
     case "/api/observe/channel/update":
@@ -820,6 +834,7 @@ async function streamTerminal(
   closed: AbortSignal | undefined,
   initiallyVisible: boolean,
   output = true,
+  imagePaste = false,
 ): Promise<Response> {
   const controller = new AbortController();
   const { signal } = controller;
@@ -843,7 +858,18 @@ async function streamTerminal(
     closed?.removeEventListener("abort", abort);
   }
 
-  const observed = observeTerminal(coreSessions, environmentId, reference, signal);
+  let imageRoute: CoreObservationRoute | undefined;
+  const observed = observeTerminal(
+    coreSessions,
+    environmentId,
+    reference,
+    signal,
+    imagePaste && output && access.relay && access.mayControl()
+      ? (route) => {
+          imageRoute = route;
+        }
+      : undefined,
+  );
   // 不带输出（`output: false`）：画面改由桌面的终端 Host 直接从 core 取（SIGO-179），这条流只送尺寸与
   // 控制事件，终端输出字节不进回复，也就不经桌面主进程转发。
   const events = output ? observed : withoutOutput(observed);
@@ -901,6 +927,7 @@ async function streamTerminal(
             // 在场投影里这条流显示的身份：设备用它在环境里的显示名，桌面工作台是「这台电脑」。
             access.holder(),
             initiallyVisible,
+            imageRoute,
           );
         } catch (error) {
           // 挂控制权投影失败：流建不起来，先放掉已建好的会话关注、定时器和 core 查看流再抛出。

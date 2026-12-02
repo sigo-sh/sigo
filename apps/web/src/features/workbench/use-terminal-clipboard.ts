@@ -1,4 +1,5 @@
 import type { TerminalPasteBlock, TerminalPasteFailure, TerminalView } from "@sigo/terminal-view";
+import { ImagePasteFailure, terminalImageNotice } from "@sigo/terminals/client";
 import { useRef, useState, type RefObject } from "react";
 
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
@@ -10,7 +11,7 @@ import {
   isShortcutTarget,
   useShortcut,
 } from "./shortcuts.ts";
-import { ImagePasteFailure, uploadTerminalImage } from "./terminal-image-paste.ts";
+import { pasteTerminalImage } from "./terminal-image-paste.ts";
 import { preferredGrid, type ViewerConnection } from "./terminal-session-types.ts";
 import {
   clipboardEventImage,
@@ -156,7 +157,7 @@ export function useTerminalClipboard(
       }
       image = true;
       if (!attachment || !control) {
-        reportImage("未能上传图片。当前终端连接尚未就绪或不支持图片粘贴。");
+        reportImage(terminalImageNotice.unavailable);
         return;
       }
       function prepare() {
@@ -178,10 +179,10 @@ export function useTerminalClipboard(
         };
       }
       if (!prepare()) {
-        reportImage("未能粘贴图片。终端状态已变化，请重试。");
+        reportImage(terminalImageNotice.changed);
         return;
       }
-      const result = await uploadTerminalImage(
+      const result = await pasteTerminalImage(
         viewer.client,
         {
           streamId: control.streamId,
@@ -196,12 +197,12 @@ export function useTerminalClipboard(
       if (!ownsFeedback()) return;
       // 完成命令发出后断线可能也会中止当前操作，仍要报告其未知结果。
       if (result === "written") reportImage("");
-      else if (result === "unknown") reportImage("无法确认图片路径是否送达。请先检查终端。");
-      else if (!signal.aborted) reportImage("图片已上传，但路径没有写入终端。");
+      else if (result === "unknown") reportImage(terminalImageNotice.unknown);
+      else if (!signal.aborted) reportImage(terminalImageNotice.unsent);
     } catch (error) {
       if (signal.aborted || !ownsFeedback()) return;
       if (error instanceof ImagePasteFailure) reportImage(error.message);
-      else if (image) reportImage("未能完成图片上传。路径没有写入终端。");
+      else if (image) reportImage(terminalImageNotice.failed);
       else report(clipboardFailure("paste", !!desktop, "failed"));
     } finally {
       release();

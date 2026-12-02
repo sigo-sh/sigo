@@ -22,6 +22,19 @@ describe("TerminalModeTracker", () => {
     expect(tracker.state.applicationCursorKeys).toBe(true);
   });
 
+  it("跨块启用 bracketed paste，复位后回到普通模式", () => {
+    const tracker = createTerminalModeTracker();
+    tracker.consume("\x1b");
+    tracker.consume("[?25;2004");
+    tracker.consume("h");
+    expect(tracker.bracketedPaste).toBe(true);
+    tracker.consume("\x1b[?2004l");
+    expect(tracker.bracketedPaste).toBe(false);
+    tracker.consume("\x1b[?2004h");
+    tracker.reset();
+    expect(tracker.bracketedPaste).toBe(false);
+  });
+
   it("kitty flags 入栈、出栈与设置 / 或 / 清", () => {
     const tracker = createTerminalModeTracker();
     expect(tracker.consume("\x1b[>1u")).toBe(true);

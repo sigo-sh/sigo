@@ -9,6 +9,11 @@ import { TerminalObserver } from "./terminal-observer.tsx";
 
 const mounts = vi.hoisted(() => ({ count: 0 }));
 
+vi.mock("react-native-quick-base64", () => ({
+  toByteArray: (data: string) => Buffer.from(data, "base64"),
+}));
+vi.mock("./terminal-system-paste.tsx", () => ({ TerminalSystemPaste: "TerminalSystemPaste" }));
+
 vi.mock("expo", async () => {
   const { createElement, forwardRef, useEffect, useImperativeHandle } = await import("react");
   return {

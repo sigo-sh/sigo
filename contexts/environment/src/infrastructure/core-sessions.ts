@@ -1,6 +1,7 @@
 import {
   callCoreDocument,
   CoreIdentityChangedError,
+  type CoreAttachedInstance,
   type CoreMachineExecRequest,
   type CoreMachineExecResult,
   type CoreRunRequest,
@@ -60,6 +61,14 @@ export type CoreMachineTarget = z.infer<typeof coreMachineSchema> & {
   ): Promise<CoreMachineExecResult>;
 };
 
+/** 由实际观察附着返回的实例和路由。 */
+export interface CoreObservationRoute extends CoreAttachedInstance {
+  socket: string;
+  coreId: string;
+  address: string;
+  machine?: { hostCoreId: string; name: string };
+}
+
 /** 一个可达 core 的会话入口：目录快照、文档、只读观察和接管。 */
 export interface CoreSession {
   readonly coreId: string;
@@ -73,7 +82,11 @@ export interface CoreSession {
   documents(signal: AbortSignal): CoreDocuments;
   /** 订阅这个目标的事实变化（本机 core 只含本机终端；机器目标只含该机器的终端，地址不带前缀）。 */
   follow(signal: AbortSignal): Promise<CoreFeed>;
-  observe(address: string, signal: AbortSignal): ReturnType<typeof observeCore>;
+  observe(
+    address: string,
+    signal: AbortSignal,
+    onRoute?: (route: CoreObservationRoute) => void,
+  ): ReturnType<typeof observeCore>;
   /** 单个终端的事实（`terminal.get`，运行中或已结束）；不存在时为 undefined。 */
   terminal(address: string, signal: AbortSignal): Promise<unknown>;
   /** 起一个新终端，返回新地址（重新运行已退出的程序、新建终端）。 */
@@ -321,7 +334,14 @@ function localSession(
       watch: (name: string, signal: AbortSignal) => watchCoreDocument(path, coreId, name, signal),
     }),
     follow: (signal: AbortSignal) => targetFollow(path, coreId, coreId, undefined, signal),
-    observe: (address: string, signal: AbortSignal) => observeCore(path, coreId, address, signal),
+    observe: (address, signal, onRoute) =>
+      observeCore(
+        path,
+        coreId,
+        address,
+        signal,
+        onRoute && ((instance) => onRoute({ ...instance, socket: path, coreId, address })),
+      ),
     terminal: (address: string, signal: AbortSignal) =>
       readCoreTerminal(path, coreId, address, signal),
     run: (request: CoreRunRequest, signal: AbortSignal) =>
@@ -380,8 +400,22 @@ function machineSession(
         ),
     }),
     follow: (signal: AbortSignal) => targetFollow(path, localCoreId, machine.id, prefix, signal),
-    observe: (terminal: string, signal: AbortSignal) =>
-      observeCore(path, localCoreId, address(terminal), signal),
+    observe: (terminal, signal, onRoute) =>
+      observeCore(
+        path,
+        localCoreId,
+        address(terminal),
+        signal,
+        onRoute &&
+          ((instance) =>
+            onRoute({
+              ...instance,
+              socket: path,
+              coreId: machine.id,
+              address: terminal,
+              machine: { hostCoreId: localCoreId, name: machine.name },
+            })),
+      ),
     terminal: (terminal: string, signal: AbortSignal) =>
       readCoreTerminal(path, localCoreId, address(terminal), signal),
     async run(request: CoreRunRequest, signal: AbortSignal) {

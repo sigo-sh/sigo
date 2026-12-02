@@ -1,3 +1,4 @@
+import { ImagePasteFailure } from "@sigo/terminals/client";
 import {
   MAX_TERMINAL_IMAGE_BYTES,
   terminalImageTypes,
@@ -7,7 +8,6 @@ import {
 import { z } from "zod";
 
 import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
-import { ImagePasteFailure } from "./terminal-image-paste.ts";
 
 const clipboardText = z.string();
 const nativePaste = z.discriminatedUnion("kind", [

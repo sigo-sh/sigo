@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { CoreSessions } from "@sigo/environment/server";
+import type { CoreObservationRoute, CoreSessions } from "@sigo/environment/server";
 
 import {
   MAX_VIEWERS,
@@ -27,6 +27,7 @@ interface Observer {
   visibilityRevision: number;
   group: TerminalObservers;
   publish: (event: TerminalControlEvent) => void;
+  imageRoute?: CoreObservationRoute;
   paste?: { current(): boolean; cancel(): void };
 }
 
@@ -122,6 +123,7 @@ export class TerminalControl {
     publish: Observer["publish"],
     viewer: ControlHolder = COMPUTER,
     visible = true,
+    imageRoute?: CoreObservationRoute,
   ): () => void {
     const key = targetKey(reference);
     const group = this.#terminals.get(key) ?? {
@@ -140,6 +142,7 @@ export class TerminalControl {
       publish,
       visible,
       visibilityRevision: 0,
+      ...(imageRoute && { imageRoute }),
     });
     group.streams.add(streamId);
     // 新流拿到当前状态；已在看的流的在场投影多了这一方（版本不变，进行中的接管不受影响）。
@@ -341,6 +344,7 @@ export class TerminalControl {
       command.kind === "data"
         ? { kind: command.kind, data: Buffer.from(command.data, "base64") }
         : command;
+    if (command.kind === "data") this.cancelImagePasteForInput(session, reference);
     if (!active.send(payload)) return "unavailable";
     if (command.kind === "data")
       this.#record(group.key, { holder: lease.holder, at: Date.now(), input: null });
@@ -415,6 +419,13 @@ export class TerminalControl {
   retainRecords(live: Iterable<TerminalTarget>): void {
     const keep = new Set([...live].map(targetKey));
     for (const key of this.#records.keys()) if (!keep.has(key)) this.#records.delete(key);
+  }
+
+  imageObservationRoute(
+    session: string,
+    version: ControlVersion,
+  ): CoreObservationRoute | undefined {
+    return this.#authorizedObserver(session, version)?.imageRoute;
   }
 
   /** 绑定图片传输到发起的查看流和代次，不要求上传期间持有输入权。 */
@@ -541,12 +552,14 @@ export class TerminalControl {
 
   #control(group: TerminalObservers, streamId: string): TerminalControlEvent {
     const lease = group.lease;
-    const visibilityRevision = this.#observers.get(streamId)?.visibilityRevision;
+    const observer = this.#observers.get(streamId);
+    const visibilityRevision = observer?.visibilityRevision;
     const version = {
       kind: "control",
       streamId,
       generation: group.generation,
       ...(visibilityRevision && { visibilityRevision }),
+      ...(observer?.imageRoute && { imagePaste: true }),
     } as const;
     if (lease?.active && !lease.suspended)
       return lease.streamId === streamId

@@ -28,7 +28,7 @@ type ImageUpload =
       streamId: string;
       generation: string;
       visibilityRevision: number;
-      attachment: string;
+      attachment?: string | undefined;
       type: TerminalImageType;
       bytes: number;
       data: string;
@@ -43,7 +43,7 @@ export const terminalImageUploadSchema: z.ZodType<ImageUpload> = z.discriminated
     streamId: z.uuid(),
     generation: z.uuid(),
     visibilityRevision: z.number().int().nonnegative(),
-    attachment: z.base64url().min(1).max(2048),
+    attachment: z.base64url().min(1).max(2048).optional(),
     type: terminalImageTypeSchema,
     bytes: z.number().int().positive().max(MAX_TERMINAL_IMAGE_BYTES),
     data,

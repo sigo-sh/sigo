@@ -61,6 +61,8 @@ export interface ChatComposerProps {
   readonly attachment?: ChatComposerAttachment | null;
   /** 输入框内的附件键；不传 = 这个输入栏不支持附件。 */
   readonly onPickUpload?: ChatComposerAttachmentAction;
+  /** 需要系统手势授权的原生动作放在附件键的位置。 */
+  readonly leadingAction?: ReactNode;
   /** 替换胶囊里的输入框（如技能芯片嵌进文字流）；`value` 仍是发出去的纯文本。 */
   readonly field?: ReactNode;
   /** 胶囊上方的附加区（终端页放可展开按键栏）；不传 = 没有。 */
@@ -102,6 +104,7 @@ export function ChatComposer({
   readOnly = false,
   attachment = null,
   onPickUpload,
+  leadingAction,
   field,
   header,
   onToggleKeys,
@@ -186,17 +189,18 @@ export function ChatComposer({
           testID={`${testID}-pill`}
           className="min-h-[48px] flex-1 flex-row items-end gap-[8px] rounded-[24px] bg-surface-float py-[6px] pl-[16px] pr-[6px]"
         >
-          {onPickUpload !== undefined && (
-            <Pressable
-              testID={`${testID}-upload-pick`}
-              accessibilityRole="button"
-              accessibilityLabel={onPickUpload.label}
-              onPress={onPickUpload.onPress}
-              className="-ml-[10px] h-[36px] w-[36px] shrink-0 items-center justify-center"
-            >
-              <Icon name="add" size={22} color={colors.fg} />
-            </Pressable>
-          )}
+          {leadingAction ??
+            (onPickUpload !== undefined && (
+              <Pressable
+                testID={`${testID}-upload-pick`}
+                accessibilityRole="button"
+                accessibilityLabel={onPickUpload.label}
+                onPress={onPickUpload.onPress}
+                className="-ml-[10px] h-[36px] w-[36px] shrink-0 items-center justify-center"
+              >
+                <Icon name="add" size={22} color={colors.fg} />
+              </Pressable>
+            ))}
           {field ?? (
             <TextInput
               testID={`${testID}-input`}
