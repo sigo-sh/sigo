@@ -17,13 +17,16 @@ import { useWorkbench } from "./workbench-context.ts";
 
 // 窗格卡片（PaneCard）头部右侧的各项、提示条和底部条（PaneCard 画板，路线文档 G3）。
 
-/** core 实际的 `列×行`：只读时是别人定的尺寸，操作中是按本窗格算出并被 core 接受的尺寸。 */
-export function PaneGrid({ grid }: { grid: TerminalGrid }) {
+/**
+ * core 实际的 `列×行`：只读时是别人定的尺寸，操作中是按本窗格算出并被 core 接受的尺寸。
+ * 窗格标题栏对齐 Herdr App 不显示它，只留给读屏；单个终端页仍然可见。
+ */
+export function PaneGrid({ grid, hidden = false }: { grid: TerminalGrid; hidden?: boolean }) {
   return (
     <span
       data-slot="pane-grid"
       aria-label={`${grid.cols} 列 ${grid.rows} 行`}
-      className="font-mono text-caption text-fg-subtle tabular-nums"
+      className={hidden ? "sr-only" : "font-mono text-caption text-fg-subtle tabular-nums"}
     >
       {grid.cols}×{grid.rows}
     </span>

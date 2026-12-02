@@ -246,7 +246,7 @@ test("外删放大标签后，替代终端就绪时保留后来取得的侧栏�
     await sidebar.focus();
     await expect(sidebar).toBeFocused();
     release();
-    await expect(leaf.getByRole("button", { name: "进入终端输入" })).toBeEnabled();
+    await expect(leaf.getByRole("textbox", { name: "终端输入" })).toBeEnabled();
     await page.evaluate(
       () =>
         new Promise<void>((resolve) =>

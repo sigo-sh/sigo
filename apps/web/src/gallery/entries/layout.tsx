@@ -511,7 +511,7 @@ function PaneCardGallery() {
   );
 }
 
-/** PaneCard 对话视图（SIGO-142）：受控 `view`，点分段切换真的换主体；对话里请求卡片取代等你回复条。 */
+/** PaneCard 对话视图（SIGO-142）：受控 `view` 换主体（切换在窗格菜单里）；对话里请求卡片取代等你回复条。 */
 function PaneCardChatDemo({
   initial,
   chatAvailable,
@@ -532,7 +532,6 @@ function PaneCardChatDemo({
         meta="claude · sigo-13 · feat/sigo-13"
         view={view}
         chatAvailable={chatAvailable}
-        onView={setView}
         chat={
           <ChatThread
             bare

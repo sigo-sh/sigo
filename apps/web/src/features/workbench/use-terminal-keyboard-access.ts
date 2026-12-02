@@ -3,10 +3,9 @@ import {
   matchesTerminalEntry,
   matchesTerminalExit,
   TERMINAL_ENTRY,
-  terminalExitLabel,
   webKeyboardHost,
 } from "@sigo/keymap";
-import { useId, useLayoutEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import { useLayoutEffect, useState, type KeyboardEvent, type RefObject } from "react";
 
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import {
@@ -32,10 +31,10 @@ export function useTerminalKeyboardAccess(
 ) {
   const desktop = !!useDesktopBridge();
   const calibration = useTerminalKeyboardCalibration(desktop ? "desktop" : "web");
+  // 和 Herdr App 一样点一下终端就输入：不再要求先校准退出键。校准过的退出键仍可把焦点送回输出区。
   const exit = effectiveTerminalExit(calibration);
-  const enabled = visible && exit !== undefined;
+  const enabled = visible;
   const [inputActive, setInputActive] = useState(false);
-  const guideId = useId();
   useLayoutEffect(() => {
     connection.current?.terminal?.setInputEnabled(enabled);
   }, [connection, enabled]);
@@ -99,9 +98,9 @@ export function useTerminalKeyboardAccess(
       }
     }
     const terminal = connection.current?.terminal;
-    if (!terminal || !enabled || !viewing || !exit) return;
+    if (!terminal || !enabled || !viewing) return;
     const enterInput = event.target === event.currentTarget && matchesTerminalEntry(event);
-    const exitInput = terminal.hasFocus() && matchesTerminalExit(event, exit);
+    const exitInput = !!exit && terminal.hasFocus() && matchesTerminalExit(event, exit);
     if (
       terminal.hasFocus() &&
       canRunShortcut(event.nativeEvent) &&
@@ -129,15 +128,7 @@ export function useTerminalKeyboardAccess(
   return {
     enabled,
     desktop,
-    guideId,
     inputActive: enabled && inputActive,
-    exitLabel: exit === undefined ? undefined : terminalExitLabel(exit),
-    preferenceError:
-      calibration === "invalid"
-        ? "已保存的退出键无法读取。请重新校准后进入输入。"
-        : calibration === "unavailable"
-          ? "浏览器站点存储不可用。恢复存储权限后可校准退出键。"
-          : undefined,
     enter,
     focusOutput,
     viewportHandlers: {

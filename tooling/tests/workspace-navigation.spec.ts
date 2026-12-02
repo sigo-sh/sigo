@@ -282,7 +282,7 @@ test("Relay 目标标签画面迟到时，发布后仍保留标签重命名焦�
       layoutSnapshotSchema.parse((await layoutRpc(core.socketPath, "doc.get")).result);
     const initial = await read();
     const source = paneByTitle(page, "nav-left");
-    await expect(source.getByRole("button", { name: "进入终端输入" })).toBeEnabled();
+    await expect(source.getByRole("textbox", { name: "终端输入" })).toBeEnabled();
     await source.getByRole("region", { name: "终端画面" }).press("Enter");
     await expect(source.getByRole("textbox", { name: "终端输入" })).toBeFocused();
     await page.keyboard.type("A");
@@ -300,7 +300,7 @@ test("Relay 目标标签画面迟到时，发布后仍保留标签重命名焦�
     await page.getByRole("menuitem", { name: "重命名标签" }).click();
     const target = paneByTitle(page, "nav-last");
     const output = target.getByRole("region", { name: "终端画面" });
-    const enter = target.getByRole("button", { name: "进入终端输入" });
+    const enter = target.getByRole("textbox", { name: "终端输入" });
     const rename = page.getByRole("textbox", { name: "标签名称" });
     await expect(rename).toBeFocused();
     await rename.fill("目标");
@@ -455,8 +455,11 @@ async function verifyPendingNavigation(
         });
     const rename = page.getByRole("textbox", { name: "标签名称" });
     const menu = target.getByRole("button", { name: "窗格菜单" });
-    const enter = target.getByRole("button", { name: "进入终端输入" });
-    await expect(enter).toBeDisabled();
+    const enter = target.getByRole("textbox", { name: "终端输入" });
+    // 目标场景还在交接：终端没开始查看，输入不可用。
+    await expect(
+      page.locator("[data-scene-handoff], .workspace-tree[data-scene-sizing]"),
+    ).not.toHaveCount(0);
     if (focusWhileWaiting === "rename") {
       await tab(page, "起点").dblclick();
       await expect(rename).toBeFocused();
@@ -466,8 +469,8 @@ async function verifyPendingNavigation(
     }
     release();
     if (focusWhileWaiting) {
-      // 「进入终端输入」可用，或者已经进入输入模式，都证明目标已就绪。
-      await expect(enter.or(target.getByRole("button", { name: "返回输出区" }))).toBeEnabled();
+      // 终端输入可用证明目标已就绪。
+      await expect(enter).toBeEnabled();
       await page.keyboard.type("Z");
     } else {
       const targetInput = target.getByRole("textbox", { name: "终端输入" });

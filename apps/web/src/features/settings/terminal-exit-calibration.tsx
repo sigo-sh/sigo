@@ -73,7 +73,7 @@ export function TerminalExitCalibration({
     waiting: "等待在此区域试按。",
     missing: desktop
       ? "未收到组合。可能已由系统或辅助技术处理。试按另一个组合，或取消校准。"
-      : "未收到组合。可能已由系统、浏览器或辅助技术处理。试按另一个组合，或返回输出区。",
+      : "未收到组合。可能已由系统、浏览器或辅助技术处理。试按另一个组合，或取消。",
     received: desktop
       ? "已收到组合。确认系统和辅助技术未执行其他操作后再保存。"
       : "已收到组合。确认浏览器、系统和辅助技术未执行其他操作后再保存。",
@@ -147,7 +147,7 @@ export function TerminalExitCalibration({
           <DialogDescription>
             {desktop
               ? "在下方区域试按退出组合。保存后，新组合将替换当前退出快捷键。"
-              : "在下方区域试按退出组合。确认它可用后，才会启用终端键盘输入。"}
+              : "在下方区域试按退出组合。确认它可用后，输入时按它回到输出区。"}
           </DialogDescription>
         </DialogHeader>
         <div
@@ -169,7 +169,7 @@ export function TerminalExitCalibration({
         </p>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={phase === "saving"} onClick={onClose}>
-            {desktop ? "取消" : "取消，继续查看"}
+            取消
           </Button>
           {(desktop || phase !== "waiting") && (
             <Button

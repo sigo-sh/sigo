@@ -71,9 +71,7 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
                   expanded={editing === action.id}
                   calibrationButton={calibrationButton}
                   onCalibrate={
-                    desktop && action.id === "leave-terminal-input"
-                      ? () => setCalibrating(true)
-                      : undefined
+                    action.id === "leave-terminal-input" ? () => setCalibrating(true) : undefined
                   }
                   onEdit={(id) => {
                     setFeedback(undefined);
@@ -107,7 +105,7 @@ function KeyboardActionList({ desktop }: { desktop: boolean }) {
       )}
       {calibrating && (
         <TerminalExitCalibration
-          host="desktop"
+          host={desktop ? "desktop" : "web"}
           onClose={() => setCalibrating(false)}
           onReturn={() => {
             const target = calibrationButton.current;
@@ -152,11 +150,7 @@ function KeyboardActionRow({
           {action.unavailable ? `当前不可用 · ${action.unavailable}` : action.condition}
         </p>
         {action.id === "leave-terminal-input" && (
-          <p className="m-0 text-body-sm text-fg-muted">
-            {onCalibrate
-              ? "试按并保存新组合后，才会替换当前退出键。"
-              : "替换退出键前，先在终端下方试按并保存新组合。"}
-          </p>
+          <p className="m-0 text-body-sm text-fg-muted">试按并保存新组合后，才会替换当前退出键。</p>
         )}
       </div>
       <div className="flex max-w-55 flex-wrap items-start justify-end gap-1 max-sm:justify-start">

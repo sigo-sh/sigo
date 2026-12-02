@@ -17,7 +17,6 @@ import { useCoreLink } from "./core-link.ts";
 import { PaneControl, PaneGrid, PaneLostBar, TakeoverBanner } from "./pane-chrome.tsx";
 import { PausedSceneObservation } from "./scene-hints.ts";
 import { useShortcut, useShortcutHint } from "./shortcuts.ts";
-import { TerminalKeyboardGuide } from "./terminal-keyboard-guide.tsx";
 import { TerminalSearchBar } from "./terminal-search-bar.tsx";
 import type {
   TakeoverNotice,
@@ -53,7 +52,6 @@ export function TerminalObserver({
   viewportKey,
   paneFontSize,
   frame,
-  paneMenu = false,
   cardFocused,
   exited = false,
   pane,
@@ -75,8 +73,6 @@ export function TerminalObserver({
   paneFontSize?: number | undefined;
   /** 布局窗格把尺寸和控制提示放进自己的标题栏；没有时（单个终端页）放在终端上方一行。 */
   frame?: (chrome: TerminalChrome, view: ReactNode) => ReactNode;
-  /** 卡片标题栏里有窗格菜单：输出区可按快捷键聚焦它，说明里写出入口。 */
-  paneMenu?: boolean;
   /**
    * 外层窗格卡片是否焦点（决策 0023）：终端默认底色跟随卡片表面，焦点切换时整卡一起变亮。
    * 单个终端页没有卡片，不传。
@@ -254,7 +250,7 @@ export function TerminalObserver({
     <TakeoverBanner holder={notice.holder} undelivered={undelivered} />
   );
   const chrome: TerminalChrome = {
-    grid: grid && <PaneGrid grid={grid} />,
+    grid: grid && <PaneGrid grid={grid} hidden={Boolean(frame)} />,
     banner,
     footer: lostFrame && computer && (
       <PaneLostBar
@@ -340,7 +336,6 @@ export function TerminalObserver({
           data-terminal-input-active={keyboard.inputActive || undefined}
           role="region"
           aria-label="终端画面"
-          aria-describedby={!exited ? keyboard.guideId : undefined}
           tabIndex={0}
           {...keyboard.viewportHandlers}
           onClick={(event) => {
@@ -392,20 +387,6 @@ export function TerminalObserver({
         )}
         {viewportControls}
       </div>
-      {!exited && (
-        <TerminalKeyboardGuide
-          id={keyboard.guideId}
-          exitLabel={keyboard.exitLabel}
-          preferenceError={keyboard.preferenceError}
-          desktop={keyboard.desktop}
-          ready={viewing && keyboard.enabled}
-          visible={visible && !preparing}
-          inputActive={keyboard.inputActive}
-          hasPaneMenu={paneMenu}
-          onEnter={keyboard.enter}
-          onReturn={keyboard.focusOutput}
-        />
-      )}
       {!frame && chrome.footer}
     </section>
   );

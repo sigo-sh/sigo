@@ -56,7 +56,7 @@ import { containsPane, findPane, focusedDivider, LayoutTree } from "./layout-tre
 import { dialogComputers } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
-import { PaneContextMenu, PaneMenuButton } from "./pane-menu.tsx";
+import { PaneContextMenu, PaneMenuButton, type PaneMenuProps } from "./pane-menu.tsx";
 import {
   cancelPaneNavigation,
   pausePaneInput,
@@ -1563,7 +1563,7 @@ function WorkspacePane({
   // 已上报的终端用 Inbox 里的前台 cwd（跟着 cd 变）；普通终端退回目录里的 cwd。
   const worktree = worktreeNameAt(repository, reported?.cwd ?? entry?.cwd);
   const title = node.title || reported?.title || entry?.name || entry?.title || address || "窗格";
-  const menu = {
+  const menu: PaneMenuProps = {
     expanded,
     zoomDisabled,
     onToggleExpand,
@@ -1573,8 +1573,17 @@ function WorkspacePane({
       close: { disabled: closeDisabled, onClose },
       end: { disabled: closeDisabled || !address, onEnd },
     }),
+    // 对话视图的数据层（ADR-0012）还没接上：菜单里「对话」置灰写原因，不隐藏。
+    ...(live && {
+      view: {
+        current: "terminal",
+        chatAvailable: false,
+        reason: reported?.agent ? CHAT_NOT_CONNECTED_REASON : "普通终端没有对话记录",
+        onView: () => undefined,
+      },
+    }),
   };
-  // 头部依次是状态图标、标题、副标题、列×行、控制胶囊、`终端 | 对话` 切换（PaneCard 画板），最右是窗格菜单。
+  // 头部只有一行（对齐 Herdr App）：状态图标、标题、副标题、控制提示，最右是窗格菜单；`终端 | 对话` 在菜单里。
   function frame(chrome: TerminalChrome | undefined, content: ReactNode) {
     const offline = !exited && lost && Boolean(chrome?.footer);
     return (
@@ -1604,12 +1613,6 @@ function WorkspacePane({
                 {chrome?.control}
               </>
             )
-          }
-          // 对话视图的数据层（ADR-0012）还没接上：分段切换常驻，「对话」置灰写原因，不隐藏。
-          view="terminal"
-          chatAvailable={false}
-          chatUnavailableReason={
-            reported?.agent ? CHAT_NOT_CONNECTED_REASON : "普通终端没有对话记录"
           }
           menu={<PaneMenuButton {...menu} />}
           notice={chrome?.banner}
@@ -1644,7 +1647,6 @@ function WorkspacePane({
       inboxEntry={reported}
       onConnectionEnd={refreshTerminals}
       frame={frame}
-      paneMenu={live}
       cardFocused={focused}
       visible={visible}
       retainCanvas={retainCanvas}
