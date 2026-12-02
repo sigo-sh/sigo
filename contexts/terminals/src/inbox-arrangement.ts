@@ -24,7 +24,7 @@ function urgency({ entry, helpers }: InboxRow): InboxGroup {
 
 /** 有窗格的 Agent 作为树根；子 Agent 能提高紧急程度，自己的完成消息留在子条目上。 */
 export function arrangeInbox(entries: readonly InboxEntry[]): InboxSection[] {
-  const sorted = entries.toSorted(compareInboxEntries);
+  const sorted = [...entries].sort(compareInboxEntries);
   const byAddress = new Map(sorted.map((entry) => [key(entry.reference), entry]));
   const children = new Map<InboxEntry, InboxEntry[]>();
   const roots = [];
@@ -60,7 +60,7 @@ export function arrangeInbox(entries: readonly InboxEntry[]): InboxSection[] {
 
   return [...sections].map(([group, rows]) => ({
     group,
-    rows: rows.toSorted((a, b) =>
+    rows: [...rows].sort((a, b) =>
       compareInboxEntries({ ...a.entry, group }, { ...b.entry, group }),
     ),
   }));
