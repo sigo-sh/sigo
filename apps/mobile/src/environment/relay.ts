@@ -5,6 +5,7 @@ import { accountApi } from "../account/account-api.ts";
 import type { EnvironmentConnection, EnvironmentReply } from "./connection.ts";
 import { loadOrCreateDevice } from "./device-key.ts";
 import { mobileDeviceLabel } from "./device-label.ts";
+import { resetEnvironmentProjectionStores } from "./environment-projection.ts";
 import { AccessRefused, joinEnvironment } from "./join.ts";
 
 // 经中继连接账号下的电脑：每个 `/api/*` 请求一条端到端加密隧道（与 Web 共用 @sigo/relay/client）。
@@ -127,7 +128,8 @@ export function pinnedRelayConnection(
   return connection;
 }
 
-/** 退出账号后丢掉缓存的连接（AccessSession、账号 JWT）。设备钥保留，下次登录仍是同一台受信设备。 */
+/** 退出账号后丢掉缓存的连接（AccessSession、账号 JWT）与共享环境投影流。设备钥保留，下次登录仍是同一台受信设备。 */
 export function forgetRelayConnections(): void {
+  resetEnvironmentProjectionStores();
   connections.clear();
 }

@@ -116,4 +116,71 @@ describe("TerminalConnectionBanner", () => {
     expect(action.props.accessibilityState).toMatchObject({ disabled: true, busy: true });
     expect(onRetry).not.toHaveBeenCalled();
   });
+
+  it("四范围横幅区分环境传输中断、本机 core 失联、机器目标掉线与身份失配", () => {
+    const transport = render(
+      <TerminalConnectionBanner
+        kind="disconnected"
+        scope="transport"
+        lastFrameAt={LAST_FRAME}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(textOf(byTestID(transport, "terminal-connection-banner"))).toContain(
+      "环境连接中断，正在重连",
+    );
+    expect(textOf(byTestID(transport, "terminal-connection-detail"))).toContain(
+      "中继或电脑连接中断；显示的是 09:07 的最后画面",
+    );
+
+    const localCore = render(
+      <TerminalConnectionBanner
+        kind="disconnected"
+        scope="local_core"
+        lastFrameAt={LAST_FRAME}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(textOf(byTestID(localCore, "terminal-connection-banner"))).toContain(
+      "本机 core 失联，正在重连",
+    );
+    expect(textOf(byTestID(localCore, "terminal-connection-detail"))).toContain(
+      "Companion 正在重连本机 core",
+    );
+
+    const machineDown = render(
+      <TerminalConnectionBanner
+        kind="disconnected"
+        scope="machine_target"
+        targetName="alpha"
+        lastFrameAt={LAST_FRAME}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(textOf(byTestID(machineDown, "terminal-connection-banner"))).toContain(
+      "机器目标已断开，正在重连",
+    );
+    expect(textOf(byTestID(machineDown, "terminal-connection-detail"))).toContain(
+      "alpha 暂时不可达，不影响本机与其他目标",
+    );
+
+    const onSpaces = vi.fn();
+    const mismatch = render(
+      <TerminalConnectionBanner
+        kind="disconnected"
+        scope="machine_target"
+        targetName="alpha"
+        identityMismatch
+        lastFrameAt={LAST_FRAME}
+        onRetry={vi.fn()}
+        onSpaces={onSpaces}
+      />,
+    );
+    expect(textOf(byTestID(mismatch, "terminal-connection-banner"))).toContain(
+      "机器目标身份已变化",
+    );
+    expect(byTestID(mismatch, "terminal-connection-banner-button").props.accessibilityLabel).toBe(
+      "回到 Spaces",
+    );
+  });
 });
