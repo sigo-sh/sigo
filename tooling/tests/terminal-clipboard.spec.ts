@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { cleanUp, evidenceDir, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
-import { nativeKey } from "./desktop-keyboard.ts";
+import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { calibratedExitKey } from "./terminal-keyboard-fixture.ts";
 
@@ -274,6 +274,18 @@ test("桌面终端菜单从系统剪贴板粘贴一次 @desktop", async () => {
       await expect
         .poll(probe)
         .toMatchObject({ pid: before.pid, keys: before.keys + expected + "78" });
+      const modifiers: Modifier[] =
+        process.platform === "darwin"
+          ? ["meta"]
+          : process.platform === "win32"
+            ? ["control"]
+            : ["control", "shift"];
+      await nativeKey(app, "V", modifiers);
+      await nativeKey(app, "X");
+      await expect.poll(probe).toMatchObject({
+        pid: before.pid,
+        keys: before.keys + expected + "78" + expected + "78",
+      });
     } finally {
       await app.evaluate(async ({ clipboard }, sample) => {
         const writtenFormats: unknown = Reflect.get(globalThis, "sigo233TestClipboardFormats");

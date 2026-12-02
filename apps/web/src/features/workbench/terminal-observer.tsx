@@ -142,6 +142,7 @@ export function TerminalObserver({
     toolbar,
     visible && !exited,
     viewing,
+    { client, reference },
   );
   const search = useTerminalSearch({
     target: actionTarget,

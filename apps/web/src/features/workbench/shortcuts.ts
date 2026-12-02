@@ -32,6 +32,7 @@ import {
   optionModeForInput,
   resetOptionLayout,
 } from "./terminal-option-keys.ts";
+import { isTerminalPasteKey } from "./terminal-paste-key.ts";
 import { WindowSceneRole } from "./window-scene.ts";
 
 export const isApple = isAppleKeyboard(navigator.userAgent);
@@ -89,6 +90,7 @@ export const terminalKeyPolicy = {
 interface TerminalKeyboardState {
   isComposing(): boolean;
   hasFocus?: () => boolean;
+  forwardPasteKey?: () => boolean;
 }
 
 const terminalCompositions = new WeakMap<EventTarget, TerminalKeyboardState>();
@@ -137,8 +139,13 @@ export function registerTerminalComposition(
   viewport: HTMLElement,
   isComposing: () => boolean,
   hasFocus?: () => boolean,
+  forwardPasteKey?: () => boolean,
 ) {
-  terminalCompositions.set(viewport, { isComposing, ...(hasFocus && { hasFocus }) });
+  terminalCompositions.set(viewport, {
+    isComposing,
+    ...(hasFocus && { hasFocus }),
+    ...(forwardPasteKey && { forwardPasteKey }),
+  });
   return () => {
     terminalCompositions.delete(viewport);
   };
@@ -224,6 +231,11 @@ function onKeyDown(
   }
   consumedKeys.delete(identity);
   if (!canRunShortcut(event)) return;
+  if (desktopMatch && terminal && isTerminalPasteKey(event)) {
+    if (terminalKeyboardState(document.activeElement)?.forwardPasteKey?.())
+      forwardedHostKeys.add(event);
+    return;
+  }
   if (!terminalViewport && zoom && dispatchPageZoom(event, zoom)) {
     consumedKeys.set(identity, pageZoomKey);
     consume(event);
