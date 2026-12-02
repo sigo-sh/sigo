@@ -20,6 +20,11 @@ test("包边界拦截私有路径、反向依赖和领域层 React", () => {
   assert.equal(checkBoundary(root, web, "@sigo/access/contract"), null);
 });
 
+test("Vite 资源后缀（?url）按去掉后缀的导出路径检查", () => {
+  assert.equal(checkBoundary(root, web, "@sigo/terminal-vt/ghostty-vt.wasm?url"), null);
+  assert.ok(checkBoundary(root, web, "@sigo/terminal-vt/dist/ghostty-vt.wasm?url"));
+});
+
 test("包边界按包名区分同名部署目录和 context 目录", () => {
   const connector = resolve(root, "contexts/environment/src/infrastructure/relay-connector.ts");
   assert.equal(checkBoundary(root, connector, "@sigo/relay/contract"), null);

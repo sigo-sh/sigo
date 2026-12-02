@@ -116,6 +116,15 @@ function exposeTestHooks() {
   });
 }
 
+let screenHooksExposed = false;
+
+/** 本地呈现路径（SIGO-285）也挂同一组验收埋点（`screenText` 读渲染器画上的文字），不登记 Host 计数面板。 */
+export function exposeTerminalScreenHooks(): void {
+  if (screenHooksExposed || Reflect.has(window, "sigoTerminalHost")) return;
+  screenHooksExposed = true;
+  exposeTestHooks();
+}
+
 /** 这一页的 Host 路径计数（开发面板与验收读）。 */
 export function hostTerminalTraffic(): Readonly<HostTrafficCounts> {
   return hostTraffic.snapshot();

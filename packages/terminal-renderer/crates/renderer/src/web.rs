@@ -674,6 +674,39 @@ impl WebRenderer {
         })
     }
 
+    /// 屏幕 SAB 的头部（SIGO-285）：网格尺寸（变了就清空等整屏）、光标、模式位。之后逐行 `applyRow`。
+    #[wasm_bindgen(js_name = setScreen)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_screen(
+        &mut self,
+        cols: u16,
+        rows: u16,
+        cursor_x: u16,
+        cursor_y: u16,
+        cursor_flags: u32,
+        cursor_style: u32,
+        modes: u32,
+    ) {
+        crate::packed::set_screen(
+            &mut self.grid,
+            &crate::packed::Screen {
+                cols,
+                rows,
+                cursor_x,
+                cursor_y,
+                cursor_flags,
+                cursor_style,
+                modes,
+            },
+        );
+    }
+
+    /// 屏幕 SAB 的一行打包格子（cols × 4 个 u32）与这一行的附加区；不合规时抛错。
+    #[wasm_bindgen(js_name = applyRow)]
+    pub fn apply_row(&mut self, y: u16, cells: &[u32], extras: &[u32]) -> Result<(), JsError> {
+        crate::packed::apply_packed_row(&mut self.grid, y, cells, extras).map_err(js_error)
+    }
+
     pub fn cols(&self) -> u16 {
         self.grid.cols()
     }

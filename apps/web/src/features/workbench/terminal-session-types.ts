@@ -98,6 +98,12 @@ export interface ViewerConnection {
   };
   /** 本地 Host 收到 `take` 就接管、紧跟的按键当场写进 core（远程 Host 要等租约）。接管被拒时据此如实提示。 */
   takesBeforeArbitration?: boolean;
+  /** 本地呈现路径（SIGO-285）：窗格可见性变了要告诉数据通道，变为可见时按本端尺寸接管。 */
+  localVt?: {
+    visibilityChanged(visible: boolean): void;
+    /** 场景交接的接管确认：本机持有输入权（代替 Host 路径的接管回执）。 */
+    confirmed(): boolean;
+  };
   /** 获得注意时视口还没排好版，接管留到排好版（逐帧重试）或下一次尺寸变化。 */
   attendOnResize?: boolean;
   attendRetries?: number;

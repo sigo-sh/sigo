@@ -449,6 +449,9 @@ importers:
       '@sigo/terminal-view':
         specifier: workspace:*
         version: link:../../packages/terminal-view
+      '@sigo/terminal-vt':
+        specifier: workspace:*
+        version: link:../../packages/terminal-vt
       '@sigo/terminals':
         specifier: workspace:*
         version: link:../../contexts/terminals
@@ -759,6 +762,9 @@ importers:
 
   packages/terminal-renderer:
     dependencies:
+      '@sigo/terminal-vt':
+        specifier: workspace:*
+        version: link:../terminal-vt
       zod:
         specifier: ^4.6.7
         version: 4.6.7

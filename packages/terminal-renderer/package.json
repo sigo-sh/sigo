@@ -20,6 +20,7 @@
     "rust:check": "node scripts/rust-check.ts"
   },
   "dependencies": {
+    "@sigo/terminal-vt": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

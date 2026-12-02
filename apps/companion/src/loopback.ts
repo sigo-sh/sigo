@@ -53,11 +53,22 @@ export const API_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * 跨源隔离（ADR-0028）：本地终端引擎与渲染器共享屏幕 SharedArrayBuffer，页面必须 `crossOriginIsolated`。
+ * 只加在 Companion 托管的本机页面上（托管 Web 站经中继打开电脑，仍走终端 Host，SIGO-285 过渡期）。
+ * `credentialless` 让跨源图片（账号头像）不带凭据照常加载，不要求对方回 CORP。
+ */
+export const CROSS_ORIGIN_ISOLATION_HEADERS: Readonly<Record<string, string>> = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "credentialless",
+};
+
+/**
  * 本机工作台页面的安全头：与托管 Web 一致，直接读 Web 产物里的 `_headers`（`apps/web/public/_headers`）。
  * 托管 CSP 不限制 `connect-src`，同源 `/api` 无需另外放行。读不到时退回同样严格的 CSP。
  */
 export function pageHeaders(assets: string): Readonly<Record<string, string>> {
   const headers: Record<string, string> = {
+    ...CROSS_ORIGIN_ISOLATION_HEADERS,
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy":

@@ -10,9 +10,10 @@ import { rendererRequestSchema } from "./contract.ts";
 import type { RendererLook, RendererRequest } from "./contract.ts";
 import { createPaneRenderer, startDevice } from "./worker-device.ts";
 import { loadFonts, registerLocalFonts, storeLocalFonts } from "./worker-fonts.ts";
-import { answerReads, applyPending, markDirty } from "./worker-frames.ts";
+import { answerReads, applyPending, markDirty, nextFrame } from "./worker-frames.ts";
 import { fail, messageOf, panes, post, scope } from "./worker-panes.ts";
 import type { Pane } from "./worker-panes.ts";
+import { openScreen, watchScreen } from "./worker-screen.ts";
 
 /** 一个窗格一次绘制之前积压超过这么多份差分帧就先应用掉（动画帧被节流时不无限攒内存）。 */
 const MAX_PENDING_FRAMES = 64;
@@ -87,7 +88,28 @@ async function open(pane: Pane, canvas: OffscreenCanvas) {
   markDirty(pane);
 }
 
+/** 换上（或卸下）屏幕 SAB：旧的等待循环停下，新的从整屏读起。 */
+function attachScreen(pane: Pane, buffer: SharedArrayBuffer | null) {
+  if (pane.screen) pane.screen.stopped = true;
+  pane.screen = undefined;
+  if (!buffer) return;
+  try {
+    const screen = openScreen(buffer);
+    pane.screen = screen;
+    watchScreen(
+      screen,
+      () => {
+        if (panes.get(pane.id) === pane) markDirty(pane);
+      },
+      nextFrame,
+    );
+  } catch (error) {
+    fail(pane, error);
+  }
+}
+
 function close(pane: Pane) {
+  attachScreen(pane, null);
   panes.delete(pane.id);
   applyBlink(pane, false);
   pane.pending.length = 0;
@@ -141,6 +163,7 @@ function handle(request: RendererRequest) {
         failed: false,
         blinkTimer: undefined,
         blinkOn: true,
+        screen: undefined,
         reads: [],
       };
       panes.set(pane.id, pane);
@@ -206,6 +229,10 @@ function handle(request: RendererRequest) {
           fail(pane, error);
         }
       }
+      markDirty(pane);
+      return;
+    case "screen":
+      attachScreen(pane, request.buffer);
       markDirty(pane);
       return;
     case "overlay":

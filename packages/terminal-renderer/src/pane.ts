@@ -407,6 +407,10 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       if (canvas && cover.active) cover.releaseIfOpaque(canvas);
       send({ kind: "frame", pane, frame }, [frame]);
     },
+    attachScreen(buffer) {
+      if (canvas && cover.active) cover.releaseIfOpaque(canvas);
+      send({ kind: "screen", pane, buffer });
+    },
     readText() {
       if (disposed || failure) return Promise.resolve("");
       const id = nextRead;

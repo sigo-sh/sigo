@@ -16,6 +16,8 @@ import {
   saveViewportPreference,
 } from "../settings/viewport-preferences.ts";
 import { noteMainProcessOutput, terminalRoute } from "./host-terminal.ts";
+import { localPresentationRoute } from "./local-vt/local-channel.ts";
+import { observeLocalVt } from "./local-vt/local-vt-link.ts";
 import { paneInputPaused, registerPaneInputSuspension } from "./pane-requests.ts";
 import { allowScenePaneCanvas, sceneBudgetMessage } from "./scene-resources.ts";
 // 终端观察窗格的连接生命周期（SIGO-179 / SIGO-181）：建连接对象、挂视图、订阅 Host 差分帧与控制事件，
@@ -294,11 +296,46 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     flow.claim(viewer);
   }
 
-  async function mountScreen(element: HTMLDivElement) {
+  async function mountScreen(element: HTMLDivElement): Promise<"local" | undefined> {
     const fontStarted = performance.now();
     await terminalFontReady();
     sceneTiming(element, "font-ready", fontStarted);
     if (signal.aborted) return;
+    // 本机回环页面（跨源隔离、不在桌面壳里）走本地呈现路径（ADR-0028，SIGO-285）；桌面与经中继仍走 Host。
+    if (client.target.via === "local" && (await localPresentationRoute())) {
+      const reportDraws =
+        ports.preparing() || (!!viewportKey && (!!scene || client.target.via === "local"));
+      const renderer = await hostTerminalRenderer(reportDraws, undefined, (message) => {
+        if (signal.aborted) return;
+        ports.setError(message);
+        ports.setStatus("error");
+        endConnection();
+        releaseRenderer?.();
+      });
+      if (signal.aborted) {
+        renderer?.dispose();
+        return "local";
+      }
+      if (!renderer) throw new TerminalRendererUnavailable();
+      releaseRenderer = await observeLocalVt(element, renderer, {
+        viewer,
+        reportDraws,
+        signal,
+        reference,
+        viewport: () => ports.viewport(),
+        host: () => ports.host(),
+        fontSize: () => ports.fontSize(),
+        retainCanvas: () => ports.retainCanvas(),
+        attachViewport: ports.attachViewport,
+        setGrid: (grid) => ports.setGrid(grid),
+        setStatus: (status) => ports.setStatus(status),
+        setError: (update) => ports.setError(update),
+        setNotice: (update) => ports.setNotice(update),
+        reportViewers: (viewers) => ports.reportViewers(viewers),
+        expireHidden,
+      });
+      return "local";
+    }
     const route = await terminalRoute(client.target.via === "local", () =>
       remoteScreenPort(client),
     );
@@ -413,7 +450,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       await Promise.all([mountScreen(element), observeControl()]);
       return;
     }
-    await mountScreen(element);
+    // 本地呈现路径的控制状态随数据通道的记录到达，不另开控制流。
+    if ((await mountScreen(element)) === "local") return;
     if (!signal.aborted) await observeControl();
   }
 
@@ -484,6 +522,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       if (viewer.sceneFeed) viewer.sceneFeed.live = false;
     }
     viewer.terminal?.setVisible(visible || preparing);
+    viewer.localVt?.visibilityChanged(visible);
     // 后台候选晋级时沿用已收全的画面；暂停过的订阅等恢复后的完整 Host 快照。
     if (visible && viewer.sceneFeed?.live) viewer.terminal?.refresh("snapshot");
     viewer.observeSize(visible);

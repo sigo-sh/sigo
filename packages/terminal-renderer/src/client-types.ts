@@ -70,6 +70,11 @@ export interface TerminalRenderer {
   release(): void;
   /** 转交一份差分帧（ArrayBuffer 被转移，调用方之后不能再用它）。 */
   pushFrame(frame: ArrayBuffer): void;
+  /**
+   * 改为直接读解析 worker 的屏幕 SAB（SIGO-285，ADR-0028）：之后不再需要 pushFrame，帧号一变 Worker 自己画；
+   * 屏幕换了一块 SAB 时再调一次，null 卸下。
+   */
+  attachScreen(buffer: SharedArrayBuffer | null): void;
   /** Worker 建好这个窗格后兑现 ready；没有 WebGPU 也没有 WebGL2、或 wasm 未构建时兑现 unavailable。 */
   readonly status: Promise<TerminalRendererStatus>;
   /**

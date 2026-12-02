@@ -56,7 +56,8 @@ export function checkBoundary(root, file, specifier) {
     }
     return null;
   }
-  const match = /^@sigo\/([^/]+)(\/.*)?$/.exec(specifier);
+  // Vite 资源后缀（`?url`、`?worker` 等）不属于导出路径。
+  const match = /^@sigo\/([^/?]+)(\/[^?]*)?(?:\?.*)?$/.exec(specifier);
   if (!match) return null;
   const [, name, entry] = match;
   const destination = findPackage(root, name);

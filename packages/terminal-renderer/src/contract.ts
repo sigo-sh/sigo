@@ -105,6 +105,10 @@ const localFontSchema: z.ZodObject<
   ),
 });
 export type RendererLocalFont = z.infer<typeof localFontSchema>;
+const sharedBuffer = z.custom<SharedArrayBuffer>(
+  (value) => typeof SharedArrayBuffer !== "undefined" && value instanceof SharedArrayBuffer,
+  "须为 SharedArrayBuffer",
+);
 const uint32Array = z.custom<Uint32Array>(
   (value) => value instanceof Uint32Array,
   "须为 Uint32Array",
@@ -248,6 +252,11 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
     Strict<{ kind: Kind<"look">; pane: z.ZodNumber; look: typeof lookSchema }>,
     Strict<{ kind: Kind<"frame">; pane: z.ZodNumber; frame: z.ZodCustom<ArrayBuffer> }>,
     Strict<{ kind: Kind<"overlay">; pane: z.ZodNumber; overlay: typeof overlaySchema }>,
+    Strict<{
+      kind: Kind<"screen">;
+      pane: z.ZodNumber;
+      buffer: z.ZodNullable<z.ZodCustom<SharedArrayBuffer>>;
+    }>,
     Strict<{ kind: Kind<"close">; pane: z.ZodNumber }>,
     Strict<{ kind: Kind<"read">; pane: z.ZodNumber; id: z.ZodNumber }>,
     Strict<{
@@ -280,6 +289,8 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
   z.strictObject({ kind: z.literal("frame"), pane: paneId, frame: arrayBuffer }),
   // 交互图层（SIGO-185）：与差分帧按发送顺序应用。
   z.strictObject({ kind: z.literal("overlay"), pane: paneId, overlay: overlaySchema }),
+  // 屏幕 SAB 输入（SIGO-285，ADR-0028）：窗格改为直接读解析 worker 的共享屏幕；null 卸下。
+  z.strictObject({ kind: z.literal("screen"), pane: paneId, buffer: sharedBuffer.nullable() }),
   z.strictObject({ kind: z.literal("close"), pane: paneId }),
   // 读这个窗格画上的屏幕文字（验收与开发埋点）：有待画的内容时等这一帧画完再回。
   z.strictObject({ kind: z.literal("read"), pane: paneId, id: z.number().int().min(0) }),

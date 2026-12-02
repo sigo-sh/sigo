@@ -47,12 +47,19 @@ export async function startViteDev(options: ViteDevOptions): Promise<ViteDevServ
       // HMR WebSocket 固定连 Vite 自己：桌面窗口的页面在 `sigo-local://workbench/`，
       // 默认按页面地址推算会连到不存在的主机（SIGO-168）。浏览器打开时结果一样。
       hmr: { protocol: "ws", host: "127.0.0.1", clientPort: options.port },
+      // 跨源隔离（ADR-0028）：本地终端引擎与渲染器共享屏幕 SharedArrayBuffer，与 Companion 的本机页面同一组头。
+      headers: {
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "credentialless",
+      },
       proxy: {
         // changeOrigin：Host 改成 Companion 自己的地址，否则过不了 loopback 的 Host 检查。
         // Origin 保持页面地址，由 Companion 的 pageOrigins 放行。
         "/api": {
           target: options.companionOrigin,
           changeOrigin: true,
+          // 终端数据通道 `/api/terminal/records` 是 WebSocket（SIGO-284），升级请求也转给 Companion。
+          ws: true,
           // Companion 重启时上游连接被掐断，代理默认不把这件事传给浏览器，终端流就一直挂着、不重连。
           // 上游回复没正常结束就关了时，同样掐断给浏览器的回复，页面按断线处理并重连。
           configure(proxy) {

@@ -6,6 +6,13 @@ import { recordScreenFrames } from "./src/testing/commands.ts";
 // 接缝 3（SIGO-175）：渲染器跑在真实浏览器的 Worker 里，用 WebGPU 画 OffscreenCanvas。Chromium 无头模式默认没有
 // GPU 适配器，要 --enable-unsafe-webgpu 并走 Metal（ANGLE）；WebKit 无头直接有 WebGPU。
 export default defineConfig({
+  // 屏幕 SAB 输入（SIGO-285）要跨源隔离：测试页与工作台页面一样返回 COOP / COEP。
+  server: {
+    headers: {
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "credentialless",
+    },
+  },
   test: {
     name: "terminal-renderer",
     include: ["src/**/*.test.ts"],

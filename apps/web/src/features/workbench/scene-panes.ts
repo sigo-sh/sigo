@@ -113,6 +113,8 @@ export async function confirmScenePane(
     )
       return false;
     if (!controlled) return true;
+    // 本地呈现路径（SIGO-285）没有 Host 接管回执：本机持有输入权、网格对上即确认。
+    if (owner?.localVt) return owner.localVt.confirmed() && matchesGrid();
     return !!receipt && !!owner?.host?.confirmed && owner.receipt === receipt && matchesGrid();
   }
   if (!valid()) return;

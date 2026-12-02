@@ -2,6 +2,7 @@
 import type { WebRenderer } from "#wasm";
 
 import type { RendererEvent, RendererLook, RendererOverlay } from "./contract.ts";
+import type { PaneScreen } from "./worker-screen.ts";
 
 /** Worker 全局里用到的部分（包按 DOM lib 编译，不引入 WebWorker lib 以免两套全局类型冲突）。 */
 interface WorkerScope {
@@ -36,6 +37,8 @@ export interface Pane {
   failed: boolean;
   blinkTimer: ReturnType<typeof setInterval> | undefined;
   blinkOn: boolean;
+  /** 屏幕 SAB 输入（SIGO-285）：挂了就从它读格子，不收差分帧。 */
+  screen: PaneScreen | undefined;
   /** 等这一帧画完再回的读文字请求。 */
   readonly reads: number[];
 }

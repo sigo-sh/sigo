@@ -123,8 +123,10 @@ export class ScreenWriter {
       new Uint8Array(this.buffer, TITLE_BASE * 4, TITLE_BYTES).set(bytes);
       words[HEADER.titleLength] = bytes.byteLength;
     }
-    words[HEADER.frame] = next;
+    Atomics.store(this.#seq, HEADER.frame, next);
     Atomics.add(this.#seq, HEADER.seq, 1);
+    // 叫醒在帧号上 `Atomics.waitAsync` 的读者（渲染 worker，SIGO-285），不必轮询。
+    Atomics.notify(this.#seq, HEADER.frame);
     return next;
   }
 }
@@ -210,6 +212,11 @@ export class ScreenReader {
   /** 本地副本里第 `y` 行的格子（cols × 4 个 u32）。 */
   rowCells(y: number): Uint32Array {
     return this.#cells.subarray(y * this.#cols * CELL_WORDS, (y + 1) * this.#cols * CELL_WORDS);
+  }
+
+  /** 本地副本里第 `y` 行的附加区原始 word（EXTRA_WORDS 个 u32；交给渲染器逐行解）。 */
+  rowExtraWords(y: number): Uint32Array {
+    return this.#extras.subarray(y * EXTRA_WORDS, (y + 1) * EXTRA_WORDS);
   }
 
   rowExtras(y: number): RowExtras {

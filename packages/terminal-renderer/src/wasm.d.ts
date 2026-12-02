@@ -71,6 +71,18 @@ export class WebRenderer {
   setPrediction(cells: Uint32Array, text: string, cursor: Uint32Array): void;
   /** 返回帧类型：1 快照、2 增量、3 尺寸；坏帧抛错。 */
   applyFrame(bytes: Uint8Array): number;
+  /** 屏幕 SAB 的头部（SIGO-285）：网格尺寸、光标（flags：2 可见；style：0 竖线、1 块、2 下划线、3 空心）与模式位。 */
+  setScreen(
+    cols: number,
+    rows: number,
+    cursorX: number,
+    cursorY: number,
+    cursorFlags: number,
+    cursorStyle: number,
+    modes: number,
+  ): void;
+  /** 屏幕 SAB 的一行打包格子（cols × 4 个 u32）与这一行的附加区；不合规时抛错。 */
+  applyRow(y: number, cells: Uint32Array, extras: Uint32Array): void;
   cols(): number;
   /** 视口上画的文字（回看时顶部是历史行；每行去尾空白、去末尾空行）。 */
   text(): string;

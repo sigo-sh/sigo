@@ -13,6 +13,7 @@ pub mod gpu;
 mod gpu_glyphs;
 pub mod grid;
 pub mod overlay;
+pub mod packed;
 pub mod scene;
 #[cfg(test)]
 mod test_frames;

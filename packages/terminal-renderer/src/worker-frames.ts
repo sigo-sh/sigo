@@ -6,6 +6,7 @@ import type { RendererOverlay } from "./contract.ts";
 import { sharedDevice } from "./worker-device.ts";
 import { fail, panes, post, scope } from "./worker-panes.ts";
 import type { Pane } from "./worker-panes.ts";
+import { pullScreen, screenChanged } from "./worker-screen.ts";
 
 /**
  * 距上次绘制超过这么久（120Hz 的一帧）时，新内容到达就立刻画（下一个宏任务，先收齐同一批消息），不等 Worker 的
@@ -19,7 +20,7 @@ const NONE = new Uint32Array(0);
 let scheduled = false;
 let lastDraw = Number.NEGATIVE_INFINITY;
 
-function nextFrame(callback: () => void) {
+export function nextFrame(callback: () => void): void {
   if (scope.requestAnimationFrame) scope.requestAnimationFrame(callback);
   else setTimeout(callback, 0);
 }
@@ -95,6 +96,13 @@ function drawPane(pane: Pane): Drawn | undefined {
   if (!target || pane.failed || pane.released) return undefined;
   try {
     applyPending(pane, target);
+    const screen = pane.screen;
+    if (screen && screenChanged(screen) && !pullScreen(screen, target)) {
+      // 写者正写到一半：这一帧先画旧内容，下一帧重读。
+      nextFrame(() => {
+        if (panes.get(pane.id) === pane) markDirty(pane);
+      });
+    }
     const begin = performance.now();
     if (!target.render()) {
       nextFrame(() => {

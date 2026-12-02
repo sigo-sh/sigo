@@ -218,6 +218,33 @@ impl Grid {
         self.full = true;
     }
 
+    /// 换网格尺寸（SAB 输入，SIGO-285）：清空并等整屏。
+    pub(crate) fn reshape(&mut self, cols: u16, rows: u16) {
+        self.resize(cols, rows);
+    }
+
+    /// 放光标与模式位（SAB 输入）：光标离开与到达的行都要重画。
+    pub(crate) fn place_cursor(&mut self, cursor: Cursor, modes: u32) {
+        let previous = self.cursor.y;
+        if self.cursor != cursor {
+            for y in [previous, cursor.y] {
+                if let Some(row) = self.dirty.get_mut(usize::from(y)) {
+                    *row = true;
+                }
+            }
+        }
+        self.cursor = cursor;
+        self.modes = modes;
+    }
+
+    /// 整行替换（SAB 输入）；调用方保证 `y` 在范围内、`cells` 恰好 cols 格。
+    pub(crate) fn put_row(&mut self, y: u16, cells: &[Cell]) {
+        let cols = usize::from(self.cols);
+        let start = usize::from(y) * cols;
+        self.cells[start..start + cols].copy_from_slice(cells);
+        self.dirty[usize::from(y)] = true;
+    }
+
     /// 驻留一段字素簇，得到与差分帧里的格子同一套键（交互图层的历史行、预编辑串用，SIGO-185）。
     pub fn intern_text(&mut self, text: &str) -> TextKey {
         self.intern(text)
