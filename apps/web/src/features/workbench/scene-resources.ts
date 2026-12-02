@@ -49,8 +49,18 @@ export function scenePixelUsage(shell: Element) {
   let visiblePixels = 0,
     preparingPixels = 0,
     retainedPixels = 0;
-  for (const layer of shell.querySelectorAll("canvas")) {
-    const count = canvasPixels(layer);
+  for (const layer of shell.querySelectorAll<HTMLElement>("canvas, [data-grid-peak-pixels]")) {
+    const count =
+      layer instanceof HTMLCanvasElement
+        ? canvasPixels(layer)
+        : Math.max(
+            0,
+            Number(layer.dataset.gridPeakPixels) -
+              [...layer.querySelectorAll("canvas")].reduce(
+                (sum, canvas) => sum + canvasPixels(canvas),
+                0,
+              ),
+          );
     if (layer.closest('.workspace-tree[data-preparing], [data-scene-role="target"]'))
       preparingPixels += count;
     else if (layer.closest(".workspace-tree[hidden]")) retainedPixels += count;
@@ -143,6 +153,9 @@ export function allowScenePaneCanvas(
     )
       event = sceneYieldEvent;
     if (event && event !== previous?.event) {
+      viewport.removeAttribute(
+        layer === "terminal" ? "data-scene-over-budget" : "data-scene-images-over-budget",
+      );
       const attempt = { event, waiting: true, retries: new Map([[layer, retry]]) };
       pressure.set(viewport, attempt);
       viewport.dispatchEvent(new Event(event, { bubbles: true }));

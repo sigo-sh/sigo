@@ -106,6 +106,19 @@ describe("整窗交接资源预算", () => {
     }
   });
 
+  it("整窗预算也扣除尚未交付的位图和保护层峰值，交付后只计驻留画布", () => {
+    const shell = document.createElement("section");
+    const pane = document.createElement("div");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 10;
+    pane.append(canvas);
+    shell.append(pane);
+    pane.dataset.gridPeakPixels = "450";
+    expect(scenePixelUsage(shell).visiblePixels).toBe(450);
+    delete pane.dataset.gridPeakPixels;
+    expect(scenePixelUsage(shell).visiblePixels).toBe(100);
+  });
+
   it("在分配前扣除实际图层，释放后归零", () => {
     const shell = document.createElement("section");
     const canvas = document.createElement("canvas");

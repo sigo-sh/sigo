@@ -73,6 +73,12 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
   let pixels: { width: number; height: number } | undefined;
   const cover = new GridCover();
   let generation = 0;
+  let captureInFlight: number | undefined;
+  let nextCapture: (() => void) | undefined;
+  function releaseCapture() {
+    captureInFlight = undefined;
+    if (container) delete container.dataset.gridPeakPixels;
+  }
   let committing: (() => void) | undefined;
   const waitingForPixels = () => !!committing || canvas?.style.visibility === "hidden";
   let opened = false;
@@ -133,6 +139,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
   function cancelGrid() {
     if (!committing) return;
     generation++;
+    nextCapture = undefined;
     committing = undefined;
     if (canvas) canvas.style.visibility = "";
     for (const resolve of reads.values()) resolve("");
@@ -146,6 +153,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
 
   function reportFailure(error: Error) {
     failure = error;
+    releaseCapture();
     cancelGrid();
     for (const resolve of reads.values()) resolve("");
     reads.clear();
@@ -181,6 +189,12 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
           options.onEvent?.({ kind: "error", message: reason.message });
         } finally {
           bitmap.close();
+          if (captureInFlight === message.generation) {
+            releaseCapture();
+            const next = nextCapture;
+            nextCapture = undefined;
+            next?.();
+          }
         }
         return;
       }
@@ -316,18 +330,33 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       cover.retain();
       const prepare = () => {
         if (disposed || current !== generation || !canvas || !pixels || !container) return;
+        if (captureInFlight !== undefined) {
+          nextCapture = prepare;
+          return;
+        }
         const width = Math.max(1, Math.round(cols * look.cellWidth * look.dpr));
         const height = Math.max(1, Math.round(rows * look.cellHeight * look.dpr));
         // 交接峰值包括旧屏、候选 backing 和 Worker 返回的成帧位图，收缩时也要能拷贝旧屏。
-        const extra = Math.max(pixels.width * pixels.height, 2 * width * height);
+        const old = pixels.width * pixels.height;
+        const candidate = width * height;
+        const peak = old + Math.max(cover.pixels || old, candidate) + 2 * candidate;
+        const extra = peak - old - cover.pixels;
         if (options.allowCanvas && !options.allowCanvas(width, height, prepare, extra))
           return "blocked" as const;
-        cover.hold(container, canvas, pixels);
-        canvas.style.visibility = "hidden";
-        configure(look, true);
-        send({ kind: "frame", pane, frame: snapshot }, [snapshot]);
-        if (overlay) send({ kind: "overlay", pane, overlay });
-        send({ kind: "capture", pane, generation: current });
+        captureInFlight = current;
+        if (options.allowCanvas) container.dataset.gridPeakPixels = String(peak);
+        try {
+          cover.hold(container, canvas, pixels);
+          canvas.style.visibility = "hidden";
+          configure(look, true);
+          send({ kind: "frame", pane, frame: snapshot }, [snapshot]);
+          if (overlay) send({ kind: "overlay", pane, overlay });
+          send({ kind: "capture", pane, generation: current });
+        } catch (error) {
+          const reason = error instanceof Error ? error : new Error(String(error));
+          reportFailure(reason);
+          options.onEvent?.({ kind: "error", message: reason.message });
+        }
       };
       return prepare() ?? true;
     },
@@ -378,6 +407,8 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
     release() {
       if (!canvas || disposed) return;
       generation++;
+      releaseCapture();
+      nextCapture = undefined;
       committing = undefined;
       cover.release();
       for (const id of pendingReads) {
@@ -395,6 +426,8 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       if (disposed) return;
       if (opened) post({ kind: "close", pane });
       disposed = true;
+      releaseCapture();
+      nextCapture = undefined;
       cover.release();
       committing = undefined;
       appliedLook = undefined;

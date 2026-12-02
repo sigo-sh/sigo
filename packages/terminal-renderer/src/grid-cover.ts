@@ -8,6 +8,10 @@ export class GridCover {
     return !!this.#layer;
   }
 
+  get pixels(): number {
+    return this.#layer ? this.#layer.width * this.#layer.height : 0;
+  }
+
   retain(): void {
     cancelAnimationFrame(this.#removal);
   }
@@ -63,9 +67,12 @@ export class GridCover {
     layer.style.zIndex = "-1";
     if (layer.parentElement) layer.parentElement.style.isolation = "isolate";
     this.#behind = true;
-    this.#removal = requestAnimationFrame(() => {
-      this.#removal = requestAnimationFrame(() => this.releaseIfOpaque(canvas));
-    });
+    let remaining = 8;
+    const check = () => {
+      this.releaseIfOpaque(canvas);
+      if (this.#behind && --remaining > 0) this.#removal = requestAnimationFrame(check);
+    };
+    this.#removal = requestAnimationFrame(check);
   }
 
   /** GPU 清屏总会把整张颜色附件置为不透明。只核实 backing 是否已交付，不依据终端颜色或文字判空。 */

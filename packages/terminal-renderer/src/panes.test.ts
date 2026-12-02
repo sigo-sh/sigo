@@ -265,7 +265,9 @@ test("预算回收只重试最新快照，隐藏后迟到重试不会建回画�
     expect(await cancelledRead).toBe("");
     expect(container.querySelector("canvas")?.style.visibility).not.toBe("hidden");
     permit = false;
-    expect(prepare()).toBe("blocked");
+    expect(prepare()).toBe(true);
+    // 上一代位图仍在途，收到并关闭后才检查下一次分配。
+    await expect.poll(() => retries.length).toBe(3);
     candidate.release();
     permit = true;
     retries[2]!();

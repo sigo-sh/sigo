@@ -17,7 +17,7 @@ import {
 } from "../settings/viewport-preferences.ts";
 import { noteMainProcessOutput, terminalRoute } from "./host-terminal.ts";
 import { paneInputPaused, registerPaneInputSuspension } from "./pane-requests.ts";
-import { allowScenePaneCanvas } from "./scene-resources.ts";
+import { allowScenePaneCanvas, sceneBudgetMessage } from "./scene-resources.ts";
 // 终端观察窗格的连接生命周期（SIGO-179 / SIGO-181）：建连接对象、挂视图、订阅 Host 差分帧与控制事件，
 // 处理可见性、尺寸、滚动位置与配色变更；输入与接管经 terminal-input-flow.ts，共享类型在 terminal-session-types.ts。
 import { sceneTiming } from "./scene-timing.ts";
@@ -297,20 +297,34 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       ports.preparing() || (!!viewportKey && (!!scene || client.target.via === "local"));
     const viewport = ports.viewport();
     const rendererStarted = performance.now();
+    function failRenderer(message: string) {
+      if (signal.aborted) return;
+      ports.setError(message);
+      ports.setStatus("error");
+      viewer.sceneLost?.(message);
+      endConnection();
+      releaseRenderer?.();
+    }
     const renderer = await hostTerminalRenderer(
       reportDraws,
       reportDraws && viewport
-        ? (width, height, retry, peakPixels) =>
-            allowScenePaneCanvas(viewport, width, height, retry, "terminal", peakPixels)
+        ? (width, height, retry, peakPixels) => {
+            const allowed = allowScenePaneCanvas(
+              viewport,
+              width,
+              height,
+              retry,
+              "terminal",
+              peakPixels,
+            );
+            if (!allowed && viewport.hasAttribute("data-scene-over-budget")) {
+              // 同一任务允许当前订阅完成登记，再由错误边界结束流并提供重试。
+              queueMicrotask(() => failRenderer(sceneBudgetMessage));
+            }
+            return allowed;
+          }
         : undefined,
-      (message) => {
-        if (signal.aborted) return;
-        ports.setError(message);
-        ports.setStatus("error");
-        viewer.sceneLost?.(message);
-        endConnection();
-        releaseRenderer?.();
-      },
+      failRenderer,
     );
     if (signal.aborted) {
       renderer?.dispose();
