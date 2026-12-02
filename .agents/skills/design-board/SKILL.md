@@ -19,9 +19,9 @@ description: 出新画板或改 `docs/design/*.dc.html` 画板时使用：画板
 
 改仓库里的 `.dc.html`；在画布里改过的，先把源码同步回仓库再继续。结构约定：
 
-- **登记**：`docs/design/canvas.json` 的 `boards.<文件>` 写 `title`、`w`、`h`、`x`、`y`。标题前缀决定分组：`基础规范`、`组件 ·`、`Desktop ·`、`Web ·`、`iOS ·`、`状态 ·`、`iPad ·`、`Android ·`。桌面 1440 × 900，iPhone 390 × 844，照同组已有画板。
+- **登记**：`docs/design/canvas.json` 的 `boards.<文件>` 写 `title`、`w`、`h`、`x`、`y`。标题前缀决定分组：`基础规范`、`组件 ·`、`Desktop ·`、`Web ·`、`iOS ·`、`状态 ·`、`iPad ·`、`Android ·`、`品牌 ·`。桌面 1440 × 900，iPhone 390 × 844，照同组已有画板。
 - **样式表**：`<head>` 引 `./support.js` 和 token 样式表的 `/_blob/…` 地址（Desktop / Web 用 sigo-desk.css，iOS / iPad 用 sigo-ios.css，Android 用 sigo-android.css，地址抄同组已迁移的画板）。根元素 `class="{{themeClass}}"`，脚本里按 `theme` 给 `sd-dark` / `sd-light`（iOS 是 `si-*`，Android 是 `sa-*`）。
-- **颜色只用 token**：一律 `var(--<token>)`，名字查 [`tokens.md`](../../../docs/design-system/tokens.md)。缺 token 先按 `design-system` 加进 `packages/design-tokens`，再回来用。字面色值超出 `docs/design/literal-colors.baseline.json` 就报 error；清掉存量后跑 `pnpm design:baseline` 收紧，基线只减不加。也不在画板 `<style>` 里重新定义 token 同名变量（`.t-dark{--fg:#FFF}`），它会盖掉生成样式表；超出 `docs/design/token-redefinitions.baseline.json` 就让 `tokens:check` 报错，清掉后跑 `pnpm tokens:baseline` 收紧。
+- **颜色只用 token**：一律 `var(--<token>)`，名字查 [`tokens.md`](../../../docs/design-system/tokens.md)。缺 token 先按 `design-system` 加进 `packages/design-tokens`，再回来用。字面色值超出 `docs/design/literal-colors.baseline.json` 就报 error；清掉存量后跑 `pnpm design:baseline` 收紧，基线只减不加。「品牌 ·」分组画的是标识本身，配色是资产固定色，不受这条约束（决策 0042）。也不在画板 `<style>` 里重新定义 token 同名变量（`.t-dark{--fg:#FFF}`），它会盖掉生成样式表；超出 `docs/design/token-redefinitions.baseline.json` 就让 `tokens:check` 报错，清掉后跑 `pnpm tokens:baseline` 收紧。
 - **状态矩阵**：`<script type="text/x-dc" data-dc-script data-props='…'>` 里，`theme`（`dark` / `light`）之外，每个可切换的状态写成 `enum` 或 `boolean` 属性，`$preview` 写画板尺寸。只有 enum / boolean 属性算状态轴，manifest 和 PNG 都按它们展开。
 - **共享组件**：能用 `<dc-import name="<组件>" …>` 就用（DeskShell、PaneCard、ChatThread、RequestCard、DeskSettingsNav），属性用 kebab-case 传。`<dc-import>` 没有插槽，内容传不进组件，这种情况下在画板里写结构，别为一行外框抽组件。改了「组件 ·」画板的 props，同票跟进代码组件和它的 `.spec.md`（按 `design-system`），做不到就记 manifest 偏差。
 - **结构可读**：用语义元素（`section`、`button`、`h1`…）和 `role` / `aria-label`，条件和列表用 `sc-if` / `sc-for`。`spec.md` 只收这些，纯布局 `div` 不进规格。图标用内联 SVG。

@@ -33,6 +33,7 @@ export const BOARD_GROUPS = [
   "iOS",
   "iOS 状态",
   "iPad / Android",
+  "品牌",
 ] as const;
 
 const GROUP_BY_PREFIX: [string, BoardGroup][] = [
@@ -44,6 +45,7 @@ const GROUP_BY_PREFIX: [string, BoardGroup][] = [
   ["状态 ·", "iOS 状态"],
   ["iPad ·", "iPad / Android"],
   ["Android ·", "iPad / Android"],
+  ["品牌 ·", "品牌"],
 ];
 
 /**

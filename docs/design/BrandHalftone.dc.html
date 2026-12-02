@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Sigo 标识</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap">
+<style>
+body{margin:0}
+@keyframes sigoDot { 0% { transform: scale(0.12); opacity: 0.25; } 28%, 72% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.12); opacity: 0.25; } }
+</style>
+</helmet>
+<div style="width: 1440px; height: 1180px; box-sizing: border-box; padding: 40px 56px; display: flex; flex-direction: column; gap: 16px; background: #0B0B0E; color: #F2F2F4; font-family: Inter, system-ui, sans-serif">
+  <header style="display: flex; flex-direction: column; gap: 6px">
+    <h1 style="margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Sigo 标识 · 网点圆 S（定稿）</h1>
+    <p style="margin: 0; font-size: 14px; color: #9A9AA3">13×13 网点，全部落在同一个圆内；点大小按离 S 的远近柔和渐变（对比 0.55），S 两头带一点旋臂（0.12），背景点靠边渐隐。单色。字标 JetBrains Mono 600，字距 0.32em。32px 及以下用小尺寸版。</p>
+  </header>
+
+  <div style="display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px">
+    <!-- 首屏组合 -->
+    <section aria-label="横排组合 深色" style="height: 400px; border-radius: 14px; background: #000000; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center; gap: 30px; color: #FFFFFF">
+      <svg width="260" height="260" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{main}}"/></svg>
+      <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 72px; font-weight: 600; letter-spacing: 0.32em; margin-right: -0.32em">SIGO</span>
+    </section>
+    <!-- 加载动画 -->
+    <section aria-label="加载动画" style="height: 400px; border-radius: 14px; background: #131317; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.07); padding: 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+      <h2 style="margin: 0; font-size: 14px; font-weight: 600">加载 / 思考中</h2>
+      <span style="font-size: 12px; color: #9A9AA3">从 S 开始亮起，沿旋臂往外一圈圈亮开，停一下再暗下去，像星系在呼吸。</span>
+      <div style="flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 34px; color: #FFFFFF">
+        <svg width="220" height="220" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><sc-for list="{{animDots}}" as="a" hint-placeholder-count="40"><path d="{{a.d}}" style="{{a.style}}"/></sc-for></svg>
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><sc-for list="{{animDots}}" as="a" hint-placeholder-count="40"><path d="{{a.d}}" style="{{a.style}}"/></sc-for></svg>
+      </div>
+    </section>
+  </div>
+
+  <div style="display: grid; grid-template-columns: 1fr 1.25fr 1.25fr; gap: 14px; flex: 1 1 0; min-height: 0">
+    <!-- 浅色组合 + 导航 -->
+    <section aria-label="浅色组合" style="border-radius: 14px; background: #FFFFFF; color: #000000; padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 12px">
+      <div style="flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 16px">
+        <svg width="76" height="76" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{main}}"/></svg>
+        <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 28px; font-weight: 600; letter-spacing: 0.32em; margin-right: -0.32em">SIGO</span>
+      </div>
+      <div style="height: 46px; box-sizing: border-box; padding: 0 16px; border-radius: 10px; background: #F2F2F4; display: flex; align-items: center; gap: 12px">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{small}}"/></svg>
+        <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; font-weight: 600; letter-spacing: 0.32em">SIGO</span>
+      </div>
+    </section>
+    <!-- 应用图标 -->
+    <section aria-label="应用图标" style="border-radius: 14px; background: #131317; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.07); padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-size: 14px; font-weight: 600">应用图标</h2>
+      <div style="flex: 1 1 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px">
+        <sc-for list="{{icons}}" as="i" hint-placeholder-count="5">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+            <div style="{{i.style}}"><svg width="{{i.mark}}" height="{{i.mark}}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{i.d}}"/></svg></div>
+            <span style="font-size: 11px; color: #9A9AA3">{{i.label}}</span>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+    <!-- 小尺寸 -->
+    <section aria-label="小尺寸" style="border-radius: 14px; background: #131317; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.07); padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-size: 14px; font-weight: 600">小尺寸版（32px 及以下）</h2>
+      <span style="font-size: 12px; line-height: 1.5; color: #9A9AA3">背景点全部去掉，只留 S 上的大点和一圈外环：16px 下 S 和圆都还在。</span>
+      <div style="display: flex; align-items: flex-end; gap: 16px; color: #FFFFFF">
+        <sc-for list="{{ladder}}" as="l" hint-placeholder-count="6">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
+            <svg width="{{l.px}}" height="{{l.px}}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{l.d}}"/></svg>
+            <span style="font-size: 11px; color: #9A9AA3">{{l.px}}</span>
+          </div>
+        </sc-for>
+      </div>
+      <div style="height: 28px; border-radius: 6px; background: linear-gradient(180deg, #4A78B0 0%, #3E6AA0 100%); color: #FFFFFF; display: flex; align-items: center; gap: 18px; padding: 0 14px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" opacity="0.85" aria-hidden="true"><path d="M5 5 H19 V19 H5 Z M9 9 V15 H15 V9 Z" fill-rule="evenodd"/></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{small}}"/></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" opacity="0.85" aria-hidden="true"><path d="M12 3 L21 12 L12 21 L3 12 Z"/></svg>
+        <span style="margin-left: auto; font-size: 12px">菜单栏</span>
+      </div>
+      <div style="display: flex; gap: 10px">
+        <div style="height: 30px; box-sizing: border-box; padding: 0 12px; border-radius: 8px 8px 0 0; background: #26272D; color: #E4E4E7; display: flex; align-items: center; gap: 8px; font-size: 12px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{small}}"/></svg><span>Sigo</span>
+        </div>
+        <div style="height: 30px; box-sizing: border-box; padding: 0 12px; border-radius: 8px 8px 0 0; background: #EDEDF0; color: #111113; display: flex; align-items: center; gap: 8px; font-size: 12px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{small}}"/></svg><span>Sigo</span>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() {
+    // 定稿参数：对比 0.55，旋臂 0.12
+    const contrast = 0.55;
+    const arms = 0.12;
+    const clamp = (v) => Math.max(0, Math.min(1, v));
+    const f = (n) => n.toFixed(2);
+    const circ = (x, y, r) => 'M' + f(x - r) + ' ' + f(y) + ' a' + f(r) + ' ' + f(r) + ' 0 1 0 ' + f(2 * r) + ' 0 a' + f(r) + ' ' + f(r) + ' 0 1 0 ' + f(-2 * r) + ' 0 Z';
+    const R = 10;
+
+    // S 中线：上下两个半径 4.2 的圆各走 270°
+    const sLine = (sr) => {
+      const out = [];
+      for (let i = 0; i <= 80; i++) { const a = (-270 * i / 80) * Math.PI / 180; out.push([12 + sr * Math.cos(a), 12 - sr + sr * Math.sin(a)]); }
+      for (let i = 0; i <= 80; i++) { const a = (-90 + 270 * i / 80) * Math.PI / 180; out.push([12 + sr * Math.cos(a), 12 + sr + sr * Math.sin(a)]); }
+      return out;
+    };
+    // S 比原版收小一点，上下两头离圆边留出余量
+    const sPts = sLine(3.9);
+    // 旋臂：S 的两头顺着同一个方向往外绕，像银河的两条臂
+    const armPts = [];
+    for (let i = 0; i <= 60; i++) {
+      const t = i / 60, ang = (-45 + 115 * t) * Math.PI / 180, rho = 5.5 + 3.4 * t;
+      armPts.push([12 + rho * Math.cos(ang), 12 + rho * Math.sin(ang)]);
+      armPts.push([12 - rho * Math.cos(ang), 12 - rho * Math.sin(ang)]);
+    }
+    const nearest = (list, x, y) => { let m = 1e9; for (const [px, py] of list) { const d = Math.hypot(x - px, y - py); if (d < m) m = d; } return m; };
+
+    // 柔和渐变：点大小随离 S 的距离慢慢变，不拉开对比
+    const soft = (d, fall) => Math.pow(clamp(1 - d / fall), 0.95);
+    const hash = (x, y) => { const v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const N = 13, s = (2 * R) / (N - 1);
+    // c：对比（0 柔 → 1 利），a：旋臂强度
+    const build = (c, a, jitter) => {
+      const fall = 3.8 - 1.5 * c, gamma = 0.95 + 1.1 * c, lo = 0.12 - 0.06 * c, hi = 0.46 + 0.05 * c;
+      const out = [];
+      // 所有点都落在半径 ROUT 的圆里：点中心到圆心的距离 + 点半径 ≤ ROUT
+      const ROUT = 10.5;
+      const smooth = (t) => { const u = clamp(t); return u * u * (3 - 2 * u); };
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        let x = 12 - R + i * s, y = 12 - R + j * s;
+        if (Math.hypot(x - 12, y - 12) > ROUT - 0.05) continue;
+        if (jitter) { x += (hash(x, y) - 0.5) * s * 0.35; y += (hash(y, x) - 0.5) * s * 0.35; }
+        const dc = Math.hypot(x - 12, y - 12);
+        const dS = nearest(sPts, x, y);
+        let k = Math.pow(clamp(1 - dS / fall), gamma);
+        if (a > 0) k = Math.max(k, a * Math.pow(clamp(1 - nearest(armPts, x, y) / 2.4), gamma));
+        let r = s * (lo + (hi - lo) * k);
+        r *= 0.9 + 0.1 * (1 - Math.min(dc, R) / R);
+        // 背景点靠边慢慢变小；S 上的点少受影响
+        const e = smooth((ROUT - dc) / 3.2);
+        r *= e + (1 - e) * k * 0.6;
+        r = Math.min(r, ROUT - dc);
+        if (r > 0.05) out.push({ x, y, r, dist: dS });
+      }
+      return out;
+    };
+    const toPath = (dots) => dots.map((p) => circ(p.x, p.y, p.r)).join(' ');
+    const mainDots = build(contrast, arms);
+    const main = toPath(mainDots);
+
+    // 小尺寸版：只留 S 上的点（加大）+ 一圈外环
+    const smallDots = [];
+    const hs = 2.6, hh = hs * Math.sqrt(3) / 2;
+    for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) {
+      const x = 12 + i * hs + (j % 2 ? hs / 2 : 0), y = 12 + j * hh;
+      if (Math.hypot(x - 12, y - 12) > 8.6) continue;
+      if (nearest(sPts, x, y) < 1.5) smallDots.push(circ(x, y, 1.05));
+    }
+    for (let m = 0; m < 20; m++) { const a = (2 * Math.PI * m) / 20; smallDots.push(circ(12 + 10.5 * Math.cos(a), 12 + 10.5 * Math.sin(a), 0.75)); }
+    const small = smallDots.join(' ');
+
+    // 加载动画：按离 S 的距离错开时间，像星系慢慢亮起来
+    const animDots = mainDots.map((p) => ({ d: circ(p.x, p.y, p.r), style: 'transform-box: fill-box; transform-origin: center; animation: sigoDot 3.2s ease-in-out infinite; animation-delay: ' + (p.dist * 0.18).toFixed(2) + 's;' }));
+
+    const iconStyle = (px, bg, fg, ring) => 'width: ' + px + 'px; height: ' + px + 'px; border-radius: ' + Math.round(px * 0.225) + 'px; background: ' + bg + '; color: ' + fg + '; display: flex; align-items: center; justify-content: center; box-shadow: ' + ring + ';';
+    const darkRing = 'inset 0 0 0 1px rgba(255,255,255,0.14), 0 6px 18px rgba(0,0,0,0.5)';
+    const lightRing = 'inset 0 0 0 1px rgba(0,0,0,0.06), 0 6px 18px rgba(0,0,0,0.4)';
+    const icons = [
+      { label: '128 深', style: iconStyle(128, '#000000', '#FFFFFF', darkRing), mark: 96, d: main },
+      { label: '128 浅', style: iconStyle(128, '#FFFFFF', '#000000', lightRing), mark: 96, d: main },
+      { label: '64', style: iconStyle(64, '#000000', '#FFFFFF', darkRing), mark: 48, d: main },
+      { label: '32', style: iconStyle(32, '#000000', '#FFFFFF', darkRing), mark: 24, d: small },
+      { label: '32', style: iconStyle(32, '#FFFFFF', '#000000', lightRing), mark: 24, d: small }
+    ];
+    const ladder = [64, 48, 32, 24, 16].map((px) => ({ px, d: px <= 32 ? small : main }));
+    return { main, small, animDots, icons, ladder };
+  }
+}
+</script>
+</body>
+</html>

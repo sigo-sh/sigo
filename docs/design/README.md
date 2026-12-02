@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：49 张画板、96 条记录，已实现 33、部分 40、未开始 23。
+覆盖率：51 张画板、104 条记录，已实现 41、部分 40、未开始 23。
 
 ### 基础规范
 
@@ -154,6 +154,19 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 | ----------------------------------------- | ---- | ------- | ------------------------------------------------------------------------------------------- | ------------- |
 | [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)，fixture `manual:verify-mobile`   | 部分 · 偏差 8 |
 | [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 3 |
+
+### 品牌
+
+| 画板                                                | 状态 | 平台    | 落点                                                                             | 实现   |
+| --------------------------------------------------- | ---- | ------- | -------------------------------------------------------------------------------- | ------ |
+| [品牌 · Sigo 标识（定稿）](./BrandHalftone.dc.html) | —    | Desktop | [SigoTray](../../apps/desktop/src/tray.ts)，fixture `manual:verify-desktop`      | 已实现 |
+|                                                     | —    | Web     | [markSvg](../../packages/brand/src/svg.ts)，fixture `manual:verify-web`          | 已实现 |
+|                                                     | —    | iOS     | [mainMarkDots](../../packages/brand/src/mark.ts)，fixture `manual:verify-mobile` | 已实现 |
+|                                                     | —    | Android | [mainMarkDots](../../packages/brand/src/mark.ts)，fixture `manual:verify-mobile` | 已实现 |
+| [品牌 · 标识星云彩色版](./BrandColor.dc.html)       | —    | Desktop | [nebulaColor](../../packages/brand/src/mark.ts)，fixture `manual:verify-desktop` | 已实现 |
+|                                                     | —    | Web     | [nebulaColor](../../packages/brand/src/mark.ts)，fixture `manual:verify-web`     | 已实现 |
+|                                                     | —    | iOS     | [nebulaColor](../../packages/brand/src/mark.ts)，fixture `manual:verify-mobile`  | 已实现 |
+|                                                     | —    | Android | [nebulaColor](../../packages/brand/src/mark.ts)，fixture `manual:verify-mobile`  | 已实现 |
 
 <!-- design:boards:end -->
 

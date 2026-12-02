@@ -12,6 +12,7 @@
     "tokens:generate": "node packages/design-tokens/scripts/generate.ts",
     "tokens:check": "node packages/design-tokens/scripts/generate.ts --check",
     "tokens:baseline": "node packages/design-tokens/scripts/generate.ts --baseline",
+    "brand:generate": "pnpm --filter @sigo/brand build && node tooling/brand/src/generate.ts",
     "design:generate": "node tooling/design/src/cli.ts generate",
     "design:check": "node tooling/design/src/cli.ts check",
     "design:shots": "node tooling/design/src/cli.ts shots",

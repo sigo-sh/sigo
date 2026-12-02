@@ -379,6 +379,20 @@
       "w": 720,
       "x": 6080,
       "y": 12800
+    },
+    "BrandHalftone.dc.html": {
+      "h": 1180,
+      "title": "品牌 · Sigo 标识（定稿）",
+      "w": 1440,
+      "x": 5600,
+      "y": -3600
+    },
+    "BrandColor.dc.html": {
+      "h": 1180,
+      "title": "品牌 · 标识星云彩色版",
+      "w": 1440,
+      "x": 7120,
+      "y": -3600
     }
   },
   "createdOnFiles": {
@@ -397,7 +411,8 @@
     "rowTablet",
     "rowCards",
     "rowFoundations",
-    "rowComponents"
+    "rowComponents",
+    "rowBrand"
   ],
   "notes": {
     "rowFoundations": {
@@ -463,6 +478,14 @@
       "w": 240,
       "x": 1520,
       "y": -3900
+    },
+    "rowBrand": {
+      "kind": "title1",
+      "maxW": 2960,
+      "text": "品牌",
+      "w": 240,
+      "x": 5600,
+      "y": -3900
     }
   },
   "order": [
@@ -514,7 +537,9 @@
     "TerminalKeyboardAccess.dc.html",
     "TerminalSearch.dc.html",
     "DeskKeyboardSettings.dc.html",
-    "TerminalOptionSettings.dc.html"
+    "TerminalOptionSettings.dc.html",
+    "BrandHalftone.dc.html",
+    "BrandColor.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"

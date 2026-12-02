@@ -14,6 +14,8 @@ protocols:
   - name: Sigo
     schemes: [sh.sigo.desktop]
 mac:
+  # 由 pnpm brand:generate 从标识几何导出（SIGO-275），不手改。
+  icon: build/icon.icns
   target: dmg
   category: public.app-category.developer-tools
   hardenedRuntime: true

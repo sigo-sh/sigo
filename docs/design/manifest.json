@@ -2050,6 +2050,94 @@
       "status": "partial",
       "fixture": "manual:verify-web",
       "deviations": []
+    },
+    {
+      "board": "BrandHalftone",
+      "state": {},
+      "platform": "desktop",
+      "target": {
+        "component": "apps/desktop/src/tray.ts#SigoTray"
+      },
+      "fixture": "manual:verify-desktop",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandHalftone",
+      "state": {},
+      "platform": "web",
+      "target": {
+        "component": "packages/brand/src/svg.ts#markSvg"
+      },
+      "fixture": "manual:verify-web",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandHalftone",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "packages/brand/src/mark.ts#mainMarkDots"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandHalftone",
+      "state": {},
+      "platform": "android",
+      "target": {
+        "component": "packages/brand/src/mark.ts#mainMarkDots"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandColor",
+      "state": {},
+      "platform": "desktop",
+      "target": {
+        "component": "packages/brand/src/mark.ts#nebulaColor"
+      },
+      "fixture": "manual:verify-desktop",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandColor",
+      "state": {},
+      "platform": "web",
+      "target": {
+        "component": "packages/brand/src/mark.ts#nebulaColor"
+      },
+      "fixture": "manual:verify-web",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandColor",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "packages/brand/src/mark.ts#nebulaColor"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandColor",
+      "state": {},
+      "platform": "android",
+      "target": {
+        "component": "packages/brand/src/mark.ts#nebulaColor"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
+      "deviations": []
     }
   ]
 }

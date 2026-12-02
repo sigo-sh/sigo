@@ -125,6 +125,9 @@ importers:
       '@sigo/accounts':
         specifier: workspace:*
         version: link:../../contexts/accounts
+      '@sigo/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
       '@sigo/companion':
         specifier: workspace:*
         version: link:../companion
@@ -703,6 +706,12 @@ importers:
         specifier: workspace:*
         version: link:../../tooling/typescript-config
 
+  packages/brand:
+    devDependencies:
+      '@sigo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+
   packages/design-tokens:
     devDependencies:
       '@sigo/typescript-config':
@@ -797,6 +806,19 @@ importers:
       vitest:
         specifier: 5.1.1
         version: 5.1.1(@types/node@26.6.11)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(jsdom@27.4.0(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
+  tooling/brand:
+    dependencies:
+      '@sigo/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
+      sharp:
+        specifier: 0.35.2
+        version: 0.35.2
+    devDependencies:
+      '@sigo/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
 
   tooling/design:
     dependencies:
