@@ -356,7 +356,9 @@ export function TerminalObserver({
         >
           {/* 链接的 ⌘ / Ctrl + 点击交给视图打开：视图只开白名单协议、不带 opener（故事 25）。 */}
           <div className="terminal-scroll-content">
-            <div ref={host} className="terminal-canvas-host" />
+            <div className="terminal-scroll-anchor">
+              <div ref={host} className="terminal-canvas-host" />
+            </div>
           </div>
         </div>
         {keyboardToolbar && (

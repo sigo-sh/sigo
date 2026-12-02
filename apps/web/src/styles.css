@@ -153,6 +153,15 @@
   overflow: clip;
   padding: 8px;
 }
+/* 持有端跟随最新时，用原生 sticky 随滚动层合成，避免先滚动后移动 GPU 画布的空帧。 */
+.terminal-scroll-content[data-following-grid] .terminal-scroll-anchor {
+  position: sticky;
+  top: 8px;
+  height: 0;
+}
+.terminal-scroll-content[data-following-grid] .terminal-canvas-host {
+  left: 0;
+}
 .terminal-canvas-host {
   position: absolute;
   left: 8px;

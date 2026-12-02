@@ -86,6 +86,21 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     core.writeOutput("\r\nFOLLOWING");
     await expect.poll(screen).toContain("FOLLOWING");
     await expect(page.getByRole("button", { name: "回到最新", exact: true })).toHaveCount(0);
+    // 模拟合成器已滚到新增历史而页面仍未处理 scroll 的间隙，直接测视口内的画布位置。
+    const displacement = await output.evaluate((element) => {
+      const content = element.querySelector<HTMLElement>(".terminal-scroll-content")!;
+      const canvas = element.querySelector("canvas")!;
+      const height = content.style.height;
+      const top = element.scrollTop;
+      const before = canvas.getBoundingClientRect().top;
+      content.style.height = `${content.offsetHeight + 320}px`;
+      element.scrollTop = top + 320;
+      const moved = canvas.getBoundingClientRect().top - before;
+      content.style.height = height;
+      element.scrollTop = top;
+      return moved;
+    });
+    expect(Math.abs(displacement)).toBeLessThan(1);
     expect(await mutations()).toEqual(before);
     mkdirSync(".scratch/terminal-viewport", { recursive: true });
     await page.screenshot({ path: ".scratch/terminal-viewport/history-latest.png" });
