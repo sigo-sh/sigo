@@ -1,5 +1,5 @@
 ---
-status: accepted（「渲染器复用 CanvasRenderer」与 ghostty-web 部件 superseded by ADR-0017、ADR-0018）
+status: accepted（「渲染器复用 CanvasRenderer」与 ghostty-web 部件 superseded by ADR-0017、ADR-0018；键鼠编码回到客户端见 ADR-0028）
 ---
 
 # Web 终端视图用 Ghostty 部件组装，输入层由 Sigo 自有

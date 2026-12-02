@@ -1,5 +1,5 @@
 ---
-status: accepted（冷恢复回放边界与 Web 视图保留的实现 superseded by ADR-0017）
+status: superseded by ADR-0028
 ---
 
 # 工作台切换标签时复用有界的终端视图

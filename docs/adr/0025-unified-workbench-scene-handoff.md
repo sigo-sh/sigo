@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted（「点击与呈现」与场景发布闸门 superseded by ADR-0028）
 ---
 
 # 桌面与 Web 共用一次工作台场景交接

@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted（输入来源改为本地 VT、单画布单上下文与 WebGL2 回退由 ADR-0028 修订）
 ---
 
 # 一份 Rust + wgpu 终端渲染器，部署成 wasm + WebGPU 与原生 Metal 两种形态

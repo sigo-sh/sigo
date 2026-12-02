@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0028
 ---
 
 # 终端状态由终端 Host 持有，客户端订阅屏幕差分

@@ -1,5 +1,5 @@
 ---
-status: proposed（「Web 使用 WASM 作为仿真内核」部分 superseded by ADR-0017）
+status: proposed（Web 仿真内核先由 ADR-0017 移到 Host，ADR-0028 再移回客户端 worker 里的 WASM）
 ---
 
 # 跨端共享终端语义，各平台拥有输入和显示体验

@@ -1,0 +1,44 @@
+---
+status: accepted
+---
+
+# 终端在客户端本地呈现：所有终端常挂、本地 VT、单画布
+
+同机测量（[研究记录](../research/terminal-presentation-p0.md)）显示，Sigo 点击 Space、Tab、Inbox 后，侧栏要约 100 ms 才变，主区 200–850 ms，首次点击还出现 4–5 个中间帧；herdr-app 侧栏和主区同帧变化，31–63 ms，没有中间帧。浏览器本身不慢：同屏 Chromium 只改背景色是 9–22 ms。差距在架构：VT 只在终端 Host（[ADR-0017](./0017-terminal-host-owns-terminal-state.md)），切换要先接管、resize core、等 Host 重画（`REPAINT_WAIT` 200 ms），再走 [ADR-0025](./0025-unified-workbench-scene-handoff.md) 的整场景发布闸门。herdr-app（原生 Rust + GPUI，一块 Metal 表面，进程内链接 libghostty）让所有终端一直挂着、VT 在本地，切换只是重画。
+
+我们决定以 herdr-app 的体验为下限，采用它的架构：**core 的原始字节直接进客户端本地的 libghostty，所有本机终端常挂，尺寸本地先定，主区一块画布**。终端 Host 整个删除。原则是不留双路径：三端同一条显示路径、同一种线上记录。
+
+## 决定
+
+- **删除终端 Host。** `packages/terminal-host`（Rust napi、差分器、镜像、差分帧 v1/v2、`remote-serve`、`remote-pacer`、预编译工作流）与 Electron 的 Host 进程一并删除。Web 与桌面在**解析 worker** 里跑 wasm 版 libghostty-vt（Host 锁定的同一 Ghostty 提交，`-Demit-lib-vt -Dtarget=wasm32-freestanding`，ReleaseSmall）；移动端继续用原生 `expo-libghostty`，它本来就在本地解析原始字节。SIGO-239 的搜索扩展以同一补丁编进 wasm。模式位、kitty 键盘标志、超链接、OSC 52、标题都从本地 VT 直接读。wasm 内需要一个按行打包导出码位与颜色的接口，避免逐格跨边界调用。
+- **一种二进制记录，三端通用。** 终端字节、尺寸、控制与接管事件用同一种二进制记录格式，不经 JSON 或 base64。浏览器经 Companion 的二进制 WebSocket，由解析 worker 直接收，主线程不经手；桌面由托管的 Companion 进程给一条 MessagePort 直达 worker（Companion 未托管、由命令行先起时同浏览器走回环 WebSocket），仍是 [ADR-0014](./0014-one-environment-service-per-computer.md) 的唯一环境服务；中继端到端加密地转发同一种记录；移动端也切到这套记录。
+- **挂载策略。** 本机 core（桌面、回环页面）的终端全部常挂。经中继的电脑：当前 Space 的终端全挂，另按最近访问留 8 个，每台电脑总流量上限 2 MB/s，超出先断最久没看的。Inbox 的状态与摘要仍走事件流，不依赖挂载。点到未挂载的远程终端是全系统唯一的等待：主区保持旧画面，第一屏完整画面到了才当帧切换。
+- **本地历史。** 后台终端保留 2000 行，可见与最近访问的保留 10000 行；必须像 Host 那样去掉 libghostty 默认的字节上限。解析 worker 2–4 个分摊终端，各有内存上限；wasm 内存只增不减，超限时重建该 worker 并重新挂流。滚到本地顶端后用 core 的 `terminal.read lines=N` 补拉，显示为只读的纯文本更早历史（core 不提供按偏移分页）。
+- **尺寸本地先定。** 布局引擎在 TS 本地，为窗口内所有标签算窗格尺寸。这台设备持有输入权的终端，标签在后台也保持其窗格尺寸，所以本机来回切换不 resize。切到别人持有的终端时，当帧本地 reflow 画出，接管与 RESIZE 合成一条记录随已挂的流发出，不等回执；接管代次由服务端单调分配，客户端按 `takeId` 对账，代次确认前输入排队以保字节顺序。程序收到 SIGWINCH 后的重画按普通增量画上。`REPAINT_WAIT`、`/api/terminal/control` 的点击路径调用与场景发布闸门删除。接管语义见 [ADR-0016](./0016-size-follows-attention.md) 的修订。
+- **React 只管外壳。** 侧栏、Inbox、Tab 栏、窗格标题栏与菜单、对话框、设置留在 React。选中态放在 React 之外的同步 store，每行只订阅「自己是否选中」（原型写入 p50 0.6 ms）。主区的终端内容、光标、选区、滚动、命中测试与输入层不走 React。一次点击在处理函数里同步写 store 并命令画布切场景，React 重渲染跟在后面。
+- **一块画布。** 渲染器沿用 [ADR-0018](./0018-rust-wgpu-terminal-renderer.md) 的 Rust + wgpu crate，输入从差分帧改为直接读解析 worker 共享的 SharedArrayBuffer（行脏位、码位、颜色）。所有窗格画在同一个 OffscreenCanvas、同一个 GPU 上下文、共用字形图集；WebGPU 优先，WebGL2 回退也是单上下文。每窗格一个 WebGL2 设备的旧回退删除。渲染模块不绑线程：先在渲染 worker 提交，若实测侧栏与主区不同帧，改由主线程提交，解析仍留在 worker。
+- **输入。** 按键在主线程编码，模式从 SharedArrayBuffer 读，不跨线程等待；编码后直接写进数据通道。写入按 ≤64 KB 切片，避免同一 worker 内的大写入让其他终端的回显排队。
+- **跨源隔离。** SharedArrayBuffer 需要跨源隔离：Companion 回环页面、静态 Web 站与 Electron 都加 `Cross-Origin-Opener-Policy: same-origin` 与 `Cross-Origin-Embedder-Policy: credentialless`。工作台没有弹窗式登录，不受影响。
+
+## 验收门槛
+
+同机 clickbench（ScreenCaptureKit 录窗口 + CGEvent 真实点击，与研究记录同一把尺），生产构建，隔离 core：
+
+- Space、Tab、Inbox 三类点击，首次与回访：侧栏与主区同帧，主区中间帧为 0，松开到首个变化帧中位数 ≤ 42 ms（herdr-app 同机中位数）。
+- 一个终端 25 MB/s 刷屏时，其他窗格回显 p95 ≤ 1 帧。
+- 36 个终端常挂时 wasm 内存在上述历史上限的预算内。
+
+## 考虑过的方案
+
+- **保留 Host，只调 `REPAINT_WAIT` 与发布闸门。** A/B 实测 `REPAINT_WAIT` 改 50 ms 后中位数从约 443 ms 到约 296 ms，结构性的接管往返仍在，到不了 herdr-app。
+- **保留 Host 只服务远程 Web。** 两条显示路径，与「不留双路径」冲突；移动端本来就不用 Host。
+- **桌面改原生（GPUI 或 wgpu 原生窗口）。** 能天然同帧，但 Web 与桌面变两套界面；[ADR-0019](./0019-macos-native-canvas-prototype.md) 已测得 worker 里的 WebGPU 不慢于原生画布。同帧风险交给实测与主线程提交兜底。
+- **VT 回到主线程（ADR-0017 之前的做法）。** 当年的问题正是解析与 React 挤在主线程；这次解析放在 worker，原型里 25 MB/s 刷屏下其他窗格回显仍在 1 帧内。
+
+## 后果
+
+- 本决定取代 ADR-0017 全文、[ADR-0015](./0015-bounded-terminal-views-across-tabs.md) 全文、ADR-0025 的「点击与呈现」及其发布闸门、[ADR-0026](./0026-relay-screen-takeover.md) 的屏幕隧道（接管改随数据通道），修订 ADR-0018 的输入来源与回退、[ADR-0013](./0013-web-terminal-view-owns-input.md) 中「键鼠编码在 Host」、[ADR-0027](./0027-terminal-image-paste.md) 中「由终端 Host 粘贴路径」（改由客户端经数据通道粘贴）。
+- 「同帧完整呈现」与「不出现新旧混合帧」不再靠发布闸门保证：本机终端已在本地，切换当帧即完整画面；唯一例外是未挂载的远程终端，按上文在旧画面上等待。
+- 客户端内存随终端数增长，预算由历史上限与 worker 重建控制；远程电脑的带宽由挂载策略控制。
+- 移动端要改传输层，从 JSON 事件流换到二进制记录。
+- 部署要给静态站和 Companion 加跨源隔离头；以后任何跨源嵌入资源都要满足 COEP。

@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted（「由终端 Host 粘贴路径」改由客户端经数据通道粘贴，见 ADR-0028）
 ---
 
 # 终端图片粘贴采用原生按键或目标机文件
