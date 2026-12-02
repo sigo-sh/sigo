@@ -559,7 +559,7 @@ export class TerminalControl {
       streamId,
       generation: group.generation,
       ...(visibilityRevision && { visibilityRevision }),
-      ...(observer?.imageRoute && { imagePaste: true }),
+      ...(observer?.imageRoute && { imagePaste: true as const }),
     } as const;
     if (lease?.active && !lease.suspended)
       return lease.streamId === streamId
