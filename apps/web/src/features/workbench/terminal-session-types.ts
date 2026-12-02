@@ -167,14 +167,15 @@ export function preferredGrid(viewport: HTMLElement, terminal: TerminalView): Te
 export async function hostTerminalRenderer(
   report = false,
   allowCanvas?: TerminalRendererOptions["allowCanvas"],
+  onFailure?: (message: string) => void,
 ): Promise<TerminalRenderer | undefined> {
   if (!(await terminalRendererSupported())) return undefined;
   return createTerminalRenderer({
     report,
     ...(allowCanvas && { allowCanvas }),
     onEvent(event) {
-      if (event.kind === "error") console.error(`终端渲染器出错：${event.message}`);
-      if (event.kind === "unavailable") console.error(`终端渲染器不可用：${event.reason}`);
+      if (event.kind === "error") onFailure?.(`终端渲染器出错：${event.message}`);
+      if (event.kind === "unavailable") onFailure?.(`终端渲染器不可用：${event.reason}`);
     },
   });
 }

@@ -72,7 +72,22 @@ export function createTerminalRendererHost(
 
   const onMessage = (event: MessageEvent<unknown>) => {
     const parsed = rendererEventSchema.safeParse(event.data);
-    if (!parsed.success) return;
+    if (!parsed.success) {
+      const data = event.data;
+      if (typeof data === "object" && data && "kind" in data && data.kind === "captured") {
+        if (
+          "bitmap" in data &&
+          typeof ImageBitmap !== "undefined" &&
+          data.bitmap instanceof ImageBitmap
+        )
+          data.bitmap.close();
+        if ("pane" in data && typeof data.pane === "number")
+          sinks
+            .get(data.pane)
+            ?.onEvent({ kind: "error", pane: data.pane, message: "网格交接位图回执无效" });
+      }
+      return;
+    }
     const message = parsed.data;
     if (message.kind === "backend") {
       settleBackend(message.backend);

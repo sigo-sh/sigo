@@ -130,6 +130,29 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
     }
   };
 
+  function cancelGrid() {
+    if (!committing) return;
+    generation++;
+    committing = undefined;
+    if (canvas) canvas.style.visibility = "";
+    for (const resolve of reads.values()) resolve("");
+    reads.clear();
+    pendingReads.clear();
+    for (const waiter of waiters.splice(0)) {
+      waiter.detach();
+      waiter.reject(new Error("网格交接已取消"));
+    }
+  }
+
+  function reportFailure(error: Error) {
+    failure = error;
+    cancelGrid();
+    for (const resolve of reads.values()) resolve("");
+    reads.clear();
+    pendingReads.clear();
+    settleWaiters();
+  }
+
   wiring.register({
     onEvent(message) {
       if (message.kind === "captured") {
@@ -143,6 +166,8 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
             !pixels
           )
             return;
+          if (bitmap.width !== pixels.width || bitmap.height !== pixels.height)
+            throw new Error("网格交接位图与目标尺寸不一致");
           cover.present(bitmap, canvas);
           const commit = committing;
           committing = undefined;
@@ -150,6 +175,10 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
           settleWaiters();
           for (const id of pendingReads) send({ kind: "read", pane, id });
           pendingReads.clear();
+        } catch (error) {
+          const reason = error instanceof Error ? error : new Error(String(error));
+          reportFailure(reason);
+          options.onEvent?.({ kind: "error", message: reason.message });
         } finally {
           bitmap.close();
         }
@@ -169,14 +198,9 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       if (event.kind === "ready") settle({ kind: "ready" });
       if (event.kind === "unavailable") {
         settle({ kind: "unavailable", reason: event.reason });
-        failure = new Error(`渲染器不可用：${event.reason}`);
+        reportFailure(new Error(`渲染器不可用：${event.reason}`));
       }
-      if (event.kind === "error") failure = new Error(event.message);
-      if (failure) {
-        for (const resolve of reads.values()) resolve("");
-        reads.clear();
-        pendingReads.clear();
-      }
+      if (event.kind === "error") reportFailure(new Error(event.message));
       if (event.kind === "rendered") lastRendered = event;
       settleWaiters();
       options.onEvent?.(event);
@@ -307,12 +331,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       };
       return prepare() ?? true;
     },
-    cancelGrid() {
-      if (committing) {
-        generation++;
-        committing = undefined;
-      }
-    },
+    cancelGrid,
     get appearance() {
       return appliedLook;
     },

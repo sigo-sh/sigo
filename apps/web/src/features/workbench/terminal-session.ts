@@ -303,6 +303,14 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         ? (width, height, retry, peakPixels) =>
             allowScenePaneCanvas(viewport, width, height, retry, "terminal", peakPixels)
         : undefined,
+      (message) => {
+        if (signal.aborted) return;
+        ports.setError(message);
+        ports.setStatus("error");
+        viewer.sceneLost?.(message);
+        endConnection();
+        releaseRenderer?.();
+      },
     );
     if (signal.aborted) {
       renderer?.dispose();

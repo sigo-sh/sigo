@@ -259,6 +259,11 @@ test("预算回收只重试最新快照，隐藏后迟到重试不会建回画�
     await candidate.whenRendered();
     expect(count).toBe(1);
     expect(await read).toContain("pane D");
+    expect(prepare()).toBe(true);
+    const cancelledRead = candidate.readText();
+    candidate.cancelGrid();
+    expect(await cancelledRead).toBe("");
+    expect(container.querySelector("canvas")?.style.visibility).not.toBe("hidden");
     permit = false;
     expect(prepare()).toBe("blocked");
     candidate.release();
