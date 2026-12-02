@@ -6,9 +6,12 @@ import { join } from "node:path";
 import { proofMessage, type DeviceProof, type ProofPurpose } from "@sigo/access/contract";
 import { Access } from "@sigo/access/server";
 import { CoreSessions, type CoreSession } from "@sigo/environment/server";
+import { RELAY_RECORDS_PATH, RELAY_RECORDS_PROTOCOL } from "@sigo/relay/contract";
 import {
   decodeDownstreamRecord,
   encodeTerminalRecords,
+  TERMINAL_RECORDS_PATH,
+  TERMINAL_RECORDS_PROTOCOL,
   TerminalRecordReader,
   type DownstreamRecord,
   type UpstreamRecord,
@@ -512,4 +515,11 @@ test("图片粘贴：客户端取消（paste_cancel）后不写路径；格式�
   send(channel, ...imageRecords(epoch + 1, png));
   await expect.poll(() => pasteResult(client.records)).toEqual(["rejected", "invalid", "rejected"]);
   expect(written.map(({ command }) => command)).toEqual(["resize 80x24"]);
+});
+
+test("中继隧道转发的数据通道路径与子协议与本机数据通道一致（SIGO-293）", () => {
+  // 环境 context 不依赖终端 context，中继连接器另声明一份；两边不一致时隧道接不上本机数据通道。
+  expect(RELAY_RECORDS_PATH).toBe("/api/terminal/records");
+  expect(RELAY_RECORDS_PATH).toBe(TERMINAL_RECORDS_PATH);
+  expect(RELAY_RECORDS_PROTOCOL).toBe(TERMINAL_RECORDS_PROTOCOL);
 });

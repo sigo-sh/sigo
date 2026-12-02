@@ -6,6 +6,16 @@ export const MAX_RELAY_REQUEST_BODY = 4096;
 export const RELAY_IMAGE_STREAM_PATH = "/api/terminal/image-paste/stream";
 export const MAX_RELAY_IMAGE_COMMAND_BYTES: number = 48 * 1024;
 export { MAX_TUNNEL_FRAME, TUNNEL_TIMEOUT_MS } from "@sigo/relay-tunnel/limits";
+export {
+  MAX_RECORDS_PIECE,
+  MAX_RELAY_RECORDS_MESSAGE,
+  RecordsMessageAssembler,
+  recordsPiece,
+  RELAY_RECORDS_CONTENT_TYPE,
+  RELAY_RECORDS_PATH,
+  RELAY_RECORDS_PROTOCOL,
+  splitRecordsMessage,
+} from "./records-tunnel.ts";
 export const TUNNEL_HEARTBEAT_MS = 10_000;
 export const TUNNEL_IDLE_MS: number = 3 * TUNNEL_HEARTBEAT_MS;
 export const responseFrame = {
