@@ -1,0 +1,182 @@
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { featureStream } from "../test/streams.ts";
+import {
+  createTerminalEngine,
+  type EngineEvent,
+  type EngineOptions,
+  type TerminalEngine,
+} from "./engine.ts";
+import { INFO, modeBit } from "./layout.ts";
+import { loadVtModule, nodeWorkerPort, vtWasmPath } from "./node.ts";
+import { ScreenReader } from "./screen.ts";
+import { packedLines } from "./vt.ts";
+
+const available = vtWasmPath() !== undefined || process.env.CI !== undefined;
+const encoder = new TextEncoder();
+let module: WebAssembly.Module;
+let engine: TerminalEngine | undefined;
+
+function start(events: EngineEvent[] = [], options: Partial<EngineOptions> = {}): TerminalEngine {
+  engine = createTerminalEngine({
+    module,
+    spawn: () => nodeWorkerPort(),
+    workers: 2,
+    onEvent: (event) => events.push(event),
+    ...options,
+  });
+  return engine;
+}
+
+function reader(target: TerminalEngine, id: string): ScreenReader {
+  const buffer = target.screen(id);
+  if (!buffer) throw new Error(`${id} 还没有屏幕缓冲`);
+  return new ScreenReader(buffer);
+}
+
+function read(screen: ScreenReader) {
+  const snapshot = screen.read();
+  if (!snapshot) throw new Error("读到写到一半的屏幕");
+  return snapshot;
+}
+
+describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
+  beforeAll(async () => {
+    module = await loadVtModule();
+  });
+
+  afterEach(() => {
+    engine?.dispose();
+    engine = undefined;
+  });
+
+  it("挂载后从 SAB 读到屏幕文字、光标、模式位、kitty 标志与标题", async () => {
+    const target = start();
+    target.mount("a", { cols: 40, rows: 6 });
+    target.write("a", encoder.encode("\x1b]2;编译\x07hello 终端\r\nsecond\x1b[?2004h\x1b[>3u"));
+    await target.flush();
+    const screen = reader(target, "a");
+    const snapshot = read(screen);
+    expect(screen.lines()).toEqual(["hello 终端", "second", "", "", "", ""]);
+    expect([snapshot.cols, snapshot.rows]).toEqual([40, 6]);
+    expect([snapshot.info[INFO.cursorX], snapshot.info[INFO.cursorY]]).toEqual([6, 1]);
+    expect((snapshot.info[INFO.modes] ?? 0) & modeBit(2004)).not.toBe(0);
+    expect(snapshot.info[INFO.kitty]).toBe(3);
+    expect(snapshot.title).toBe("编译");
+  });
+
+  it("增量读：只有重写过的行出现在 changedRows", async () => {
+    const target = start();
+    target.mount("a", { cols: 20, rows: 5 });
+    target.write("a", encoder.encode("one\r\ntwo\r\nthree"));
+    await target.flush();
+    const screen = reader(target, "a");
+    expect(read(screen).changedRows).toEqual([0, 1, 2, 3, 4]);
+    target.write("a", encoder.encode("\x1b[1;1HONE"));
+    await target.flush();
+    const next = read(screen);
+    expect(next.changedRows).toContain(0);
+    expect(next.changedRows).not.toContain(1);
+    expect(screen.lines().slice(0, 3)).toEqual(["ONE", "two", "three"]);
+  });
+
+  it("网格超出容量时换一块 SAB，经 screen 事件给出", async () => {
+    const events: EngineEvent[] = [];
+    const target = start(events);
+    target.mount("a", { cols: 20, rows: 5 });
+    await target.flush();
+    const first = target.screen("a");
+    target.resize("a", 120, 40);
+    target.write("a", encoder.encode("w".repeat(100)));
+    await target.flush();
+    const second = target.screen("a");
+    expect(second).not.toBe(first);
+    expect(events.filter((event) => event.kind === "screen").map((event) => event.buffer)).toEqual([
+      first,
+      second,
+    ]);
+    const snapshot = read(new ScreenReader(second ?? new SharedArrayBuffer(0)));
+    expect([snapshot.cols, snapshot.rows]).toEqual([120, 40]);
+  });
+
+  it("标题、响铃、OSC 52 经事件给出", async () => {
+    const events: EngineEvent[] = [];
+    const target = start(events);
+    target.mount("a", { cols: 20, rows: 5 });
+    target.write("a", encoder.encode("\x1b]0;t1\x07\x07\x1b]52;c;Y29weQ==\x07"));
+    await target.flush();
+    expect(events.filter((event) => event.kind !== "screen")).toEqual([
+      { kind: "title", id: "a", title: "t1" },
+      { kind: "bell", id: "a" },
+      { kind: "clipboard", id: "a", target: "standard", text: "copy" },
+    ]);
+  });
+
+  it("读历史与搜索", async () => {
+    const target = start();
+    target.mount("a", { cols: 30, rows: 4 });
+    let text = "";
+    for (let line = 0; line < 20; line += 1)
+      text += `row ${line}${line === 3 ? " Needle" : ""}\r\n`;
+    target.write("a", encoder.encode(text));
+    await target.flush();
+    const snapshot = read(reader(target, "a"));
+    const scrollback = snapshot.info[INFO.scrollback] ?? 0;
+    expect(scrollback).toBe(17);
+    const history = await target.history("a", 0, 5);
+    expect(packedLines(history.cells, history.extras, history.cols, history.rows)).toEqual([
+      "row 0",
+      "row 1",
+      "row 2",
+      "row 3 Needle",
+      "row 4",
+    ]);
+    expect((await target.search("a", "needle")).matches).toEqual([
+      { start: { x: 6, y: 3 }, end: { x: 11, y: 3 } },
+    ]);
+    expect((await target.search("a", "needle", { caseSensitive: true })).total).toBe(0);
+  });
+
+  it("worker 超过内存上限后重建，重新挂流后屏幕与重建前一致，另一个 worker 不受影响", async () => {
+    const events: EngineEvent[] = [];
+    const probe = start();
+    probe.mount("probe", { cols: 10, rows: 2 });
+    const [{ memoryBytes: baseline } = { memoryBytes: 0 }] = await probe.stats();
+    probe.dispose();
+
+    const limit = baseline + 8 * 1024 * 1024;
+    const target = start(events, { memoryLimitBytes: limit });
+    const stream = encoder.encode(featureStream());
+    // 最少负载分配：a → worker 0，b → worker 1，c → worker 0。
+    target.mount("a", { cols: 60, rows: 20 });
+    target.mount("b", { cols: 60, rows: 20 });
+    target.mount("c", { cols: 200, rows: 50 });
+    target.write("a", stream);
+    target.write("b", stream);
+    await target.flush();
+    const before = reader(target, "a");
+    read(before);
+    const expected = before.lines();
+    const bBuffer = target.screen("b");
+
+    // c 灌满带色历史，把 worker 0 推过上限。
+    let flood = "";
+    for (let line = 0; line < 20000; line += 1)
+      flood += `\x1b[3${line % 8};4${(line + 3) % 8}m${String(line).padStart(6)} ${"█▓▒░".repeat(45)}\x1b[0m\r\n`;
+    target.write("c", encoder.encode(flood));
+    await expect(target.flush()).rejects.toThrow("重建");
+
+    const remount = events.find((event) => event.kind === "remount");
+    expect(remount).toEqual({ kind: "remount", ids: ["a", "c"], reason: "memory" });
+    // 调用方按约定重新挂流：从头喂同一段字节。
+    target.write("a", stream);
+    await target.flush();
+    const after = reader(target, "a");
+    expect(after.buffer).not.toBe(before.buffer);
+    read(after);
+    expect(after.lines()).toEqual(expected);
+    expect(target.screen("b")).toBe(bBuffer);
+    const stats = await target.stats();
+    expect(stats.every((worker) => worker.memoryBytes < limit)).toBe(true);
+  });
+});

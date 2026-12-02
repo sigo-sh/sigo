@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-// 唯一的单元测试入口：web（jsdom）、mobile（RN 替身）、relay（Miniflare + 真实 D1 迁移）、companion（进程内 startCompanion）、desktop（主进程纯逻辑）、brand（标识几何）、design-tokens（token 闸）、keymap（快捷键登记表）、terminal-host（终端 Host 原生模块加载与端口握手）、terminal-renderer（wgpu 渲染器，真实浏览器 WebGPU）、terminal-view（真实浏览器）、design-harness（design:check）、dev（pnpm dev 入口）、tooling。
+// 唯一的单元测试入口：web（jsdom）、mobile（RN 替身）、relay（Miniflare + 真实 D1 迁移）、companion（进程内 startCompanion）、desktop（主进程纯逻辑）、brand（标识几何）、design-tokens（token 闸）、keymap（快捷键登记表）、terminal-host（终端 Host 原生模块加载与端口握手）、terminal-renderer（wgpu 渲染器，真实浏览器 WebGPU）、terminal-vt（wasm 版 libghostty-vt 本地终端引擎）、terminal-view（真实浏览器）、design-harness（design:check）、dev（pnpm dev 入口）、tooling。
 export default defineConfig({
   test: {
     projects: [
@@ -14,6 +14,7 @@ export default defineConfig({
       "packages/keymap/vitest.config.ts",
       "packages/terminal-host/vitest.config.ts",
       "packages/terminal-renderer/vitest.config.ts",
+      "packages/terminal-vt/vitest.config.ts",
       "packages/terminal-view/vitest.config.ts",
       "tooling/design/vitest.config.ts",
       "tooling/dev/vitest.config.ts",

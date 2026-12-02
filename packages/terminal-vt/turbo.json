@@ -1,0 +1,12 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/patches/ghostty-search-case-sensitive.patch"],
+      "outputs": ["dist/**"],
+      "env": ["SIGO_TERMINAL_VT_PREBUILT", "SIGO_TERMINAL_VT_PREBUILD_BASE"],
+      "passThroughEnv": ["ZIG", "GHOSTTY_SRC", "CI", "XDG_CACHE_HOME"]
+    }
+  }
+}

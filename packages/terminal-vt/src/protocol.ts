@@ -1,0 +1,145 @@
+// 主线程与解析 worker 之间的消息（postMessage 结构化克隆）。两边都按 schema 收窄后再用。
+// 类型手写（isolatedDeclarations 需要显式类型），schema 标注为 z.ZodType<类型>，编译期核对两者一致。
+import { z } from "zod";
+
+import type { SearchResult, VtHistory } from "./vt.ts";
+
+export type ToWorker =
+  | { readonly t: "init"; readonly module: WebAssembly.Module; readonly memoryLimitBytes: number }
+  | {
+      readonly t: "mount";
+      readonly id: string;
+      readonly cols: number;
+      readonly rows: number;
+      readonly scrollback: number;
+    }
+  | { readonly t: "unmount"; readonly id: string }
+  | { readonly t: "write"; readonly id: string; readonly bytes: Uint8Array }
+  | { readonly t: "resize"; readonly id: string; readonly cols: number; readonly rows: number }
+  | { readonly t: "scrollback"; readonly id: string; readonly lines: number }
+  | {
+      readonly t: "history";
+      readonly id: string;
+      readonly req: number;
+      readonly start: number;
+      readonly count: number;
+    }
+  | {
+      readonly t: "search";
+      readonly id: string;
+      readonly req: number;
+      readonly needle: string;
+      readonly caseSensitive: boolean;
+      readonly limit: number;
+    }
+  | { readonly t: "flush"; readonly req: number }
+  | { readonly t: "stats"; readonly req: number };
+
+export type ClipboardTarget = "standard" | "selection" | "primary";
+
+export type FromWorker =
+  | { readonly t: "ready" }
+  | { readonly t: "screen"; readonly id: string; readonly buffer: SharedArrayBuffer }
+  | { readonly t: "bell"; readonly id: string }
+  | { readonly t: "title"; readonly id: string; readonly title: string }
+  | {
+      readonly t: "clipboard";
+      readonly id: string;
+      readonly target: ClipboardTarget;
+      readonly text: string;
+    }
+  | { readonly t: "reply"; readonly req: number; readonly value: unknown }
+  | { readonly t: "failed"; readonly req: number; readonly reason: string }
+  /** wasm 内存超过上限：worker 停止处理，等主线程重建。 */
+  | { readonly t: "overflow"; readonly memoryBytes: number }
+  | { readonly t: "crash"; readonly reason: string };
+
+export interface WorkerStats {
+  readonly memoryBytes: number;
+  readonly terminals: number;
+}
+
+const id = z.string().min(1).max(256);
+const size = z.number().int().min(1).max(0xffff);
+const request = z.number().int().nonnegative();
+const count = z.number().int().nonnegative();
+
+const toWorkerSchema: z.ZodType<ToWorker> = z.discriminatedUnion("t", [
+  z.object({
+    t: z.literal("init"),
+    module: z.instanceof(WebAssembly.Module),
+    memoryLimitBytes: z.number().positive(),
+  }),
+  z.object({ t: z.literal("mount"), id, cols: size, rows: size, scrollback: count }),
+  z.object({ t: z.literal("unmount"), id }),
+  z.object({ t: z.literal("write"), id, bytes: z.instanceof(Uint8Array) }),
+  z.object({ t: z.literal("resize"), id, cols: size, rows: size }),
+  z.object({ t: z.literal("scrollback"), id, lines: count }),
+  z.object({ t: z.literal("history"), id, req: request, start: count, count }),
+  z.object({
+    t: z.literal("search"),
+    id,
+    req: request,
+    needle: z.string().max(4096),
+    caseSensitive: z.boolean(),
+    limit: count,
+  }),
+  z.object({ t: z.literal("flush"), req: request }),
+  z.object({ t: z.literal("stats"), req: request }),
+]);
+
+const fromWorkerSchema: z.ZodType<FromWorker> = z.discriminatedUnion("t", [
+  z.object({ t: z.literal("ready") }),
+  z.object({ t: z.literal("screen"), id, buffer: z.instanceof(SharedArrayBuffer) }),
+  z.object({ t: z.literal("bell"), id }),
+  z.object({ t: z.literal("title"), id, title: z.string() }),
+  z.object({
+    t: z.literal("clipboard"),
+    id,
+    target: z.enum(["standard", "selection", "primary"]),
+    text: z.string(),
+  }),
+  z.object({ t: z.literal("reply"), req: request, value: z.unknown() }),
+  z.object({ t: z.literal("failed"), req: request, reason: z.string() }),
+  z.object({ t: z.literal("overflow"), memoryBytes: z.number() }),
+  z.object({ t: z.literal("crash"), reason: z.string() }),
+]);
+
+const point = z.object({ x: z.number().int(), y: z.number().int() });
+
+const historySchema: z.ZodType<VtHistory> = z.object({
+  start: z.number().int(),
+  rows: z.number().int(),
+  cols: z.number().int(),
+  cells: z.instanceof(Uint32Array),
+  extras: z.instanceof(Uint32Array),
+});
+
+const searchResultSchema: z.ZodType<SearchResult> = z.object({
+  total: z.number().int(),
+  matches: z.array(z.object({ start: point, end: point })),
+});
+
+const statsSchema: z.ZodType<WorkerStats> = z.object({ memoryBytes: z.number(), terminals: count });
+
+export function parseToWorker(raw: unknown): ToWorker | undefined {
+  const parsed = toWorkerSchema.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
+
+export function parseFromWorker(raw: unknown): FromWorker | undefined {
+  const parsed = fromWorkerSchema.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
+
+export function parseHistory(raw: unknown): VtHistory {
+  return historySchema.parse(raw);
+}
+
+export function parseSearchResult(raw: unknown): SearchResult {
+  return searchResultSchema.parse(raw);
+}
+
+export function parseStats(raw: unknown): WorkerStats {
+  return statsSchema.parse(raw);
+}
