@@ -42,7 +42,7 @@ interface Options {
    * Companion 的本机监听。`tunnelKey` 随每条转入请求放在 `X-Sigo-Tunnel` 头里：Companion 凭它把请求认作
    * 受信设备路径（会话与证明由 Access 核对），其余本机直连只认本机主人（ADR-0014）。
    */
-  local: { port: number; origin: URL; tunnelKey: string };
+  local: { port: number; imagePort: number; origin: URL; tunnelKey: string };
 }
 
 const encoder = new TextEncoder();
@@ -119,7 +119,7 @@ function openLocalImageStream(
 ) {
   const call = request({
     hostname: "127.0.0.1",
-    port: local.port,
+    port: local.imagePort,
     method: "POST",
     path: RELAY_IMAGE_STREAM_PATH,
     signal,
@@ -139,10 +139,22 @@ function openLocalImageStream(
   call.flushHeaders();
   return {
     reply,
-    send(body: string) {
-      return new Promise<void>((resolve, reject) => {
+    async send(body: string) {
+      // 最后一帧随 HTTP 请求体结束发送，响应仍继续读取。
+      const command: unknown = JSON.parse(body);
+      if (
+        typeof command === "object" &&
+        command !== null &&
+        "kind" in command &&
+        (command.kind === "finish" || command.kind === "cancel")
+      ) {
+        call.end(body + "\n");
+        return false;
+      }
+      await new Promise<void>((resolve, reject) => {
         call.write(body + "\n", (error) => (error ? reject(error) : resolve()));
       });
+      return true;
     },
   };
 }
@@ -260,7 +272,7 @@ export async function runRelayConnector(options: Options, signal: AbortSignal): 
         while (!connected.aborted) {
           const followUp = readFollowUp(await openFollowUp(await tunnel.read(connected)));
           if (image && followUp.path === RELAY_IMAGE_STREAM_PATH) {
-            await image.send(followUp.body);
+            if (!(await image.send(followUp.body))) return;
             continue;
           }
           if (!screenTunnel || followUp.path !== "/api/terminal/screen/update")

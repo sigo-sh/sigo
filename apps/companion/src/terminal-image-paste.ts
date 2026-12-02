@@ -10,6 +10,7 @@ import {
 } from "@sigo/terminal-host/node";
 import {
   TERMINAL_IMAGE_CHUNK_BYTES,
+  TERMINAL_IMAGE_HTTP_FINISH_TIMEOUT_MS,
   TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS,
   terminalImageUploadSchema,
   type TerminalImageType,
@@ -54,7 +55,7 @@ export function imageUploadError(status: number, error: string): { status: numbe
 
 interface UploadContext {
   access: WorkbenchAccess;
-  options: ApiOptions;
+  options: Pick<ApiOptions, "coreSessions" | "terminalControl" | "screens">;
   scope: string;
   signal: AbortSignal;
   /** 中继每次上传只有一条隧道，本机分块由各自的 HTTP 请求承载。 */
@@ -79,6 +80,11 @@ export class TerminalImagePastes {
     this.#secret = secret;
   }
 
+  available(): boolean {
+    const host = this.#host();
+    return host.kind === "loaded" && typeof host.native.validateClipboardImage === "function";
+  }
+
   async handle(context: UploadContext, command: Command): Promise<UploadReply> {
     const { access, scope, signal, tunnel } = context;
     if (signal.aborted || !access.active() || !access.mayControl())
@@ -97,6 +103,7 @@ export class TerminalImagePastes {
       return { status: 204 };
     }
     if (command.kind === "begin") {
+      if (!this.available()) return imageUploadError(503, "image_host_unavailable");
       if (current || this.#canceled.has(key)) return imageUploadError(409, "transfer_unavailable");
       if (this.#saturatedUntil > now || this.#uploads.size >= MAX_TRANSFERS)
         return imageUploadError(429, "transfer_limit");
@@ -109,6 +116,13 @@ export class TerminalImagePastes {
     }
     if (current.busy) return imageUploadError(409, "transfer_unavailable");
     current.busy = true;
+    if (command.kind === "finish") {
+      clearTimeout(current.uploadTimer);
+      current.uploadTimer = setTimeout(
+        () => current.controller.abort(),
+        TERMINAL_IMAGE_HTTP_FINISH_TIMEOUT_MS,
+      );
+    }
     const cancel = () => current.controller.abort();
     signal.addEventListener("abort", cancel, { once: true });
     try {
@@ -125,6 +139,7 @@ export class TerminalImagePastes {
       current.busy = false;
       signal.removeEventListener("abort", cancel);
       if (command.kind === "finish") cancel();
+      if (current.controller.signal.aborted) this.#uploads.delete(key);
     }
   }
 
@@ -151,12 +166,12 @@ export class TerminalImagePastes {
     )
       return imageUploadError(400, "invalid_image_format");
     const signal = state.controller.signal;
+    signal.throwIfAborted();
     const { route } = state;
     // 本机 HTTP 的机器目标到 finish 才开始跨机传输，改由落盘与 Host 各自的时限约束。
     const putDeadline = route.machine
       ? AbortSignal.timeout(TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS)
       : signal;
-    if (route.machine) clearTimeout(state.uploadTimer);
     const file = route.machine
       ? await putMachineTerminalFile(
           route.socket,
@@ -250,7 +265,8 @@ export class TerminalImagePastes {
     controller.signal.addEventListener(
       "abort",
       () => {
-        this.#uploads.delete(key);
+        // 解码期间取消会立即关闭文件通道，缓冲区名额等本次异步操作退出再归还。
+        if (!state.busy) this.#uploads.delete(key);
         binding.release();
         clearTimeout(state.uploadTimer);
         state.file?.close();
@@ -260,6 +276,7 @@ export class TerminalImagePastes {
     const unwatch = access.watch(controller);
     if (controller.signal.aborted) {
       unwatch();
+      this.#uploads.delete(key);
       return imageUploadError(403, "control_denied");
     }
     controller.signal.addEventListener("abort", unwatch, { once: true });
@@ -299,6 +316,7 @@ export class TerminalImagePastes {
       return imageUploadError(409, "image_upload_failed");
     } finally {
       state.busy = false;
+      if (controller.signal.aborted) this.#uploads.delete(key);
       if (!tunnel) lifetime.removeEventListener("abort", cancel);
     }
   }

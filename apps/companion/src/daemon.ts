@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,7 +25,7 @@ import {
   type CoreSource,
 } from "@sigo/environment/server";
 import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
-import { readRelayOrigin } from "@sigo/relay/contract";
+import { readRelayOrigin, RELAY_IMAGE_STREAM_PATH } from "@sigo/relay/contract";
 import {
   loadTerminalHost,
   sealHostAttachment,
@@ -55,6 +55,7 @@ import {
 } from "./loopback.ts";
 import { Onboarding } from "./onboarding.ts";
 import { TerminalImagePastes } from "./terminal-image-paste.ts";
+import { RELAY_IMAGE_REQUEST_TIMEOUT_MS } from "./terminal-image-routes.ts";
 import { TerminalObservationChannels } from "./terminal-observation-channel.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
 import { TerminalScreenChannels } from "./terminal-screen-channel.ts";
@@ -159,6 +160,18 @@ export async function startCompanion(options: CompanionOptions): Promise<Compani
     lock.lock.release();
     throw error;
   }
+}
+
+function listenLoopback(listener: Server, requestedPort: number) {
+  return new Promise<number>((resolve, reject) => {
+    listener.once("error", reject);
+    listener.listen(requestedPort, "127.0.0.1", () => {
+      listener.off("error", reject);
+      const address = listener.address();
+      if (!address || typeof address === "string") reject(new Error("Missing TCP listener."));
+      else resolve(address.port);
+    });
+  });
 }
 
 async function runCompanion(
@@ -388,75 +401,82 @@ async function runCompanion(
     void guarded.then(() => pendingApi.delete(guarded));
   }
 
-  const server = createServer(
-    { requestTimeout: 10_000, headersTimeout: 5_000 },
-    (request, response) => {
-      const refusal = loopbackRefusal(
-        { method: request.method, host: request.headers.host, origin: request.headers.origin },
-        port,
-        pageOrigins,
-      );
-      const path = request.url ?? "/";
-      if (!path.startsWith("/api/")) {
-        if (refusal) {
-          for (const [name, value] of Object.entries(API_HEADERS)) response.setHeader(name, value);
-          return refuse(response, 403, refusal);
-        }
-        if (request.method !== "GET" && request.method !== "HEAD") {
-          for (const [name, value] of Object.entries(API_HEADERS)) response.setHeader(name, value);
-          response.setHeader("Allow", "GET, HEAD");
-          return refuse(response, 405, "method_not_allowed");
-        }
-        const pathname = new URL(path, origin).pathname;
-        track(
-          assets.serve(pathname).then(async (reply) => {
-            response.writeHead(reply.status, Object.fromEntries(reply.headers));
-            if (request.method === "HEAD") response.end();
-            else response.end(Buffer.from(await reply.arrayBuffer()));
-          }),
-          response,
-        );
-        return;
+  function serve(request: IncomingMessage, response: ServerResponse, imageStream = false) {
+    const refusal = loopbackRefusal(
+      { method: request.method, host: request.headers.host, origin: request.headers.origin },
+      port,
+      pageOrigins,
+    );
+    const path = request.url ?? "/";
+    if (imageStream !== (path === RELAY_IMAGE_STREAM_PATH))
+      return refuse(response, 404, "not_found");
+    if (!path.startsWith("/api/")) {
+      if (refusal) {
+        for (const [name, value] of Object.entries(API_HEADERS)) response.setHeader(name, value);
+        return refuse(response, 403, refusal);
       }
-      for (const [name, value] of Object.entries(API_HEADERS)) response.setHeader(name, value);
-      if (refusal) return refuse(response, 403, refusal);
-      let caller: ApiCaller | undefined;
-      if (isTunnelRequest(request.headers[TUNNEL_HEADER], tunnelKey)) caller = { kind: "device" };
-      else if (path === "/api/local/session") {
-        track(handleLocalSession(request, response, localOwner), response);
-        return;
-      } else caller = localCaller(request);
-      // 本机直连没有有效的本机主人 cookie：一律 403。受信设备只经中继隧道进来。
-      if (!caller) {
-        request.resume();
-        return refuse(response, 403, "local_owner_required");
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        for (const [name, value] of Object.entries(API_HEADERS)) response.setHeader(name, value);
+        response.setHeader("Allow", "GET, HEAD");
+        return refuse(response, 405, "method_not_allowed");
       }
+      const pathname = new URL(path, origin).pathname;
       track(
-        handleApi(request, response, caller, {
-          access,
-          notifications,
-          inbox: inboxWithHandoff,
-          marks,
-          coreSessions,
-          terminalControl,
-          observationChannels,
-          screens,
-          reruns,
-          imagePastes,
-          layoutWatches,
-          environmentId,
-          repositories,
-          origin,
-          watchCore,
-          handoff: handoffReports,
-          accountLink,
-          localRuntime,
-          onDirectoryRead: logDirectoryRead,
-          issueTicket,
+        assets.serve(pathname).then(async (reply) => {
+          response.writeHead(reply.status, Object.fromEntries(reply.headers));
+          if (request.method === "HEAD") response.end();
+          else response.end(Buffer.from(await reply.arrayBuffer()));
         }),
         response,
       );
-    },
+      return;
+    }
+    for (const [name, value] of Object.entries(API_HEADERS)) response.setHeader(name, value);
+    if (refusal) return refuse(response, 403, refusal);
+    let caller: ApiCaller | undefined;
+    if (isTunnelRequest(request.headers[TUNNEL_HEADER], tunnelKey)) caller = { kind: "device" };
+    else if (imageStream) return refuse(response, 403, "control_denied");
+    else if (path === "/api/local/session") {
+      track(handleLocalSession(request, response, localOwner), response);
+      return;
+    } else caller = localCaller(request);
+    // 本机直连没有有效的本机主人 cookie：一律 403。受信设备只经中继隧道进来。
+    if (!caller) {
+      request.resume();
+      return refuse(response, 403, "local_owner_required");
+    }
+    track(
+      handleApi(request, response, caller, {
+        access,
+        notifications,
+        inbox: inboxWithHandoff,
+        marks,
+        coreSessions,
+        terminalControl,
+        observationChannels,
+        screens,
+        reruns,
+        imagePastes,
+        imagePasteAvailable: () => imagePastes.available(),
+        layoutWatches,
+        environmentId,
+        repositories,
+        origin,
+        watchCore,
+        handoff: handoffReports,
+        accountLink,
+        localRuntime,
+        onDirectoryRead: logDirectoryRead,
+        issueTicket,
+      }),
+      response,
+    );
+  }
+  const server = createServer({ requestTimeout: 10_000, headersTimeout: 5_000 }, serve);
+  // Node 的请求体时限按监听器设置。图片流单独监听，仍走同一套中继身份校验和 API。
+  const imageServer = createServer(
+    { requestTimeout: RELAY_IMAGE_REQUEST_TIMEOUT_MS, headersTimeout: 5_000 },
+    (request, response) => serve(request, response, true),
   );
   const projecting = agents.run(shutdown.signal);
   const marking = marks.run(agents, shutdown.signal);
@@ -471,31 +491,43 @@ async function runCompanion(
     },
     shutdown.signal,
   );
-  const closed = new Promise<void>((resolve) => {
-    server.once("close", () => {
-      // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。
-      void Promise.allSettled([...pendingApi, notifying, marking, projecting]).then(() => {
-        notifications.close();
-        marks.close();
-        handoff.close();
-        repositoryProjector.close();
-        access.close();
-        localOwner.close();
-        lock.release();
-        resolve();
-      });
-    });
+  const closed = Promise.all(
+    [server, imageServer].map(
+      (listener) => new Promise<void>((resolve) => listener.once("close", resolve)),
+    ),
+  ).then(async () => {
+    // 套接字关闭后，已开始的 API 仍可能需要检查访问会话。
+    await Promise.allSettled([...pendingApi, notifying, marking, projecting]);
+    notifications.close();
+    marks.close();
+    handoff.close();
+    repositoryProjector.close();
+    access.close();
+    localOwner.close();
+    lock.release();
   });
 
-  port = await new Promise<number>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(options.port, "127.0.0.1", () => {
-      server.off("error", reject);
-      const address = server.address();
-      if (!address || typeof address === "string") reject(new Error("Missing TCP listener."));
-      else resolve(address.port);
-    });
-  });
+  function stop() {
+    if (!shutdown.signal.aborted) {
+      shutdown.abort();
+      // 不等 core 回复：进行中的观察、文档读写立即中止，存储和锁随后按时释放。
+      abortCoreStreams();
+      imageServer.close();
+      imageServer.closeAllConnections();
+      server.close();
+      server.closeAllConnections();
+    }
+    return closed;
+  }
+
+  let imagePort: number;
+  try {
+    port = await listenLoopback(server, options.port);
+    imagePort = await listenLoopback(imageServer, 0);
+  } catch (error) {
+    await stop().catch(() => undefined);
+    throw error;
+  }
   origin = new URL(`http://127.0.0.1:${port}`);
   const credential = localOwner.publish(origin);
   console.log(`Listening at ${origin.origin}`);
@@ -518,7 +550,7 @@ async function runCompanion(
     relay = current;
     const signal = AbortSignal.any([shutdown.signal, current.signal]);
     void runRelayConnector(
-      { relay: target, environmentId, identity, local: { port, origin, tunnelKey } },
+      { relay: target, environmentId, identity, local: { port, imagePort, origin, tunnelKey } },
       signal,
     ).catch((error: unknown) => {
       if (!signal.aborted) console.error(error);
@@ -554,15 +586,6 @@ async function runCompanion(
     localWorkbenchUrl: () => localWorkbenchUrl(credential, localOwner.issueToken()),
     core: async (signal) => reportCores(await coreSource(), signal),
     environmentId,
-    stop() {
-      if (!shutdown.signal.aborted) {
-        shutdown.abort();
-        // 不等 core 回复：进行中的观察、文档读写立即中止，存储和锁随后按时释放。
-        abortCoreStreams();
-        server.close();
-        server.closeAllConnections();
-      }
-      return closed;
-    },
+    stop,
   };
 }

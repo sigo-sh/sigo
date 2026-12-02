@@ -3,7 +3,12 @@ import type { InboxEntry, TerminalInbox } from "@sigo/terminals/contract";
 import { TerminalControl } from "@sigo/terminals/server";
 import { expect, test, vi } from "vitest";
 
-import { handleWorkbenchApi, streamInbox, TerminalReruns } from "../src/workbench.ts";
+import {
+  handleWorkbenchApi,
+  streamInbox,
+  TerminalReruns,
+  type WorkbenchAccess,
+} from "../src/workbench.ts";
 
 // 工作台流的生命周期（SIGO-121）：桌面主进程不再经本机监听转发，协议 handler 直接返回这里的 `Response`。
 // 它把工作台窗口的 lifetime 接到 `access.watch`（写法与 apps/desktop/src/local-workbench.ts 相同）：窗口关闭即 lifetime 中止，
@@ -42,7 +47,14 @@ function fakeCore() {
     coreId: "core-1",
     name: "core",
     directory: { terminals: [{ address: "t1", state: "live" }] },
-    async *observe(_address, signal) {
+    async *observe(_address, signal, onRoute) {
+      onRoute?.({
+        socket: "/test/core.sock",
+        coreId: "core-1",
+        address: "t1",
+        pid: 1,
+        createdMs: 42,
+      });
       observers.open++;
       try {
         yield { kind: "resize", cols: 80, rows: 24 };
@@ -80,9 +92,9 @@ function fakeCore() {
 }
 
 async function observe(
-  options: ReturnType<typeof fakeCore>["options"],
-  access: ReturnType<typeof workbenchWindow>["access"],
-  extra: { output?: boolean } = {},
+  options: Parameters<typeof handleWorkbenchApi>[1],
+  access: WorkbenchAccess,
+  extra: { output?: boolean; imagePaste?: boolean } = {},
 ) {
   const response = await handleWorkbenchApi(
     {
@@ -114,6 +126,23 @@ async function readLines(reader: ReadableStreamDefaultReader<string>, count: num
     .slice(0, count)
     .map((line): unknown => JSON.parse(line));
 }
+
+test.each([false, true])("经中继的查看能力跟随 Host 图片校验能力 %s", async (available) => {
+  const { options } = fakeCore();
+  const { access } = workbenchWindow();
+  const reader = await observe(
+    { ...options, imagePasteAvailable: () => available },
+    { ...access, relay: true },
+    { imagePaste: true },
+  );
+  try {
+    const [, control] = await readLines(reader, 2);
+    expect(control).toMatchObject({ kind: "control" });
+    expect(typeof control === "object" && control && "imagePaste" in control).toBe(available);
+  } finally {
+    await reader.cancel();
+  }
+});
 
 test("关闭工作台窗口：进行中的终端流在服务端结束，core 查看流被放掉", async () => {
   const { observers, options } = fakeCore();

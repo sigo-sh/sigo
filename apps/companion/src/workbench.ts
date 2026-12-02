@@ -170,6 +170,7 @@ export interface WorkbenchOptions {
   observationChannels?: TerminalObservationChannels;
   /** 远程 Host 通道（SIGO-189）：Companion 内嵌的终端 Host 给设备与本机浏览器推屏幕差分；桌面主进程不装。 */
   screens?: TerminalScreenChannels;
+  imagePasteAvailable?: () => boolean;
   /** 给了就在布局读取的回复里附上各 Space 的仓库投影（ADR-0009）；桌面主进程和 Companion 都接入。 */
   repositories?: WorkbenchRepositories;
   /** 每个 core 一条布局推送的共享 hub；没有接入时 `/api/layout/watch` 回 501。 */
@@ -828,7 +829,7 @@ async function* withoutOutput<T extends { kind: string }>(events: AsyncGenerator
 }
 
 async function streamTerminal(
-  { coreSessions, terminalControl, environmentId }: WorkbenchOptions,
+  { coreSessions, terminalControl, environmentId, imagePasteAvailable }: WorkbenchOptions,
   access: WorkbenchAccess,
   reference: TerminalReference,
   closed: AbortSignal | undefined,
@@ -864,7 +865,7 @@ async function streamTerminal(
     environmentId,
     reference,
     signal,
-    imagePaste && output && access.relay && access.mayControl()
+    imagePaste && output && access.relay && access.mayControl() && imagePasteAvailable?.()
       ? (route) => {
           imageRoute = route;
         }

@@ -120,10 +120,12 @@ export async function uploadTerminalImage(
       committing = true;
     });
   } catch (error) {
+    const code = error instanceof ImageUploadError ? error.code : undefined;
+    if (code === "image_host_unavailable")
+      throw new ImagePasteFailure(terminalImageNotice.unavailable);
     const status = error instanceof ImageUploadError ? error.status : undefined;
     if (committing && (status === undefined || status >= 500)) return "unknown";
     if (status === 400) throw new ImagePasteFailure("未能上传图片。图片格式无效或不受支持。");
-    const code = error instanceof ImageUploadError ? error.code : undefined;
     if (code === "image_machine_target_unavailable")
       throw new ImagePasteFailure("未能上传图片。目标终端已更换或暂时不可用。");
     if (code === "image_machine_put_timeout")

@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 
 import { MAX_RELAY_IMAGE_COMMAND_BYTES, readRelayJsonLines } from "@sigo/relay/contract";
-import { TERMINAL_IMAGE_REQUEST_BYTES, terminalImageUploadSchema } from "@sigo/terminals/contract";
+import {
+  TERMINAL_IMAGE_HTTP_FINISH_TIMEOUT_MS,
+  TERMINAL_IMAGE_REQUEST_BYTES,
+  terminalImageUploadSchema,
+} from "@sigo/terminals/contract";
 
 import type { DeviceHandler, OwnerHandler } from "./api-context.ts";
 import { deviceAccess } from "./device-api.ts";
@@ -37,6 +41,8 @@ export const localImagePaste: OwnerHandler = async ({ request, response, options
 const RELAY_IMAGE_IDLE_MS = 30_000;
 // 逐块确认需要往返。空闲超时回收暂存，绝对上限限制持续发送的会话。
 const RELAY_IMAGE_MAX_DURATION_MS = 5 * 60_000;
+export const RELAY_IMAGE_REQUEST_TIMEOUT_MS: number =
+  RELAY_IMAGE_MAX_DURATION_MS + TERMINAL_IMAGE_HTTP_FINISH_TIMEOUT_MS;
 
 export const relayImagePaste: DeviceHandler = async (context) => {
   const { request, response, options } = context;
@@ -55,7 +61,7 @@ export const relayImagePaste: DeviceHandler = async (context) => {
     return reject(response, 403, "control_denied");
   }
   const idle = setTimeout(() => lifetime.abort(), RELAY_IMAGE_IDLE_MS);
-  const deadline = setTimeout(() => lifetime.abort(), RELAY_IMAGE_MAX_DURATION_MS);
+  let deadline = setTimeout(() => lifetime.abort(), RELAY_IMAGE_MAX_DURATION_MS);
   const destroy = () => response.destroy();
   lifetime.signal.addEventListener("abort", destroy, { once: true });
   const close = () => lifetime.abort();
@@ -81,6 +87,11 @@ export const relayImagePaste: DeviceHandler = async (context) => {
         (transfer
           ? command.kind !== "begin" && command.transfer === transfer
           : command.kind === "begin");
+      if (valid && command.kind === "finish") {
+        clearTimeout(idle);
+        clearTimeout(deadline);
+        deadline = setTimeout(() => lifetime.abort(), TERMINAL_IMAGE_HTTP_FINISH_TIMEOUT_MS);
+      }
       const reply = valid
         ? await imagePastes.handle(
             { access, options, scope: access.controlScopeId, signal: lifetime.signal, tunnel },
