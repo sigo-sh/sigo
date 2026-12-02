@@ -149,14 +149,19 @@ test("持有端缩窄列数后，正在读的唯一历史内容仍在首行", as
     );
     await expect.poll(screen).toContain("ROW-099");
     const output = page.getByRole("region", { name: "终端画面" });
-    await output.evaluate((element) => {
-      element.scrollTop = Math.floor(element.scrollTop / 2);
-    });
     const firstRow = async () => (await screen()).match(/^ROW-\d{3}/u)?.[0];
-    await expect.poll(firstRow).toMatch(/^ROW-0[2-5]\d$/u);
+    await expect
+      .poll(async () => {
+        await output.evaluate((element) => {
+          element.scrollTop = Math.floor((element.scrollHeight - element.clientHeight) / 2);
+        });
+        return firstRow();
+      })
+      .toMatch(/^ROW-0[2-5]\d$/u);
     const first = await firstRow();
     core.resizeTerminal("t7", 42, 25);
     await expect(page.getByLabel("42 列 25 行")).toBeVisible();
+    await expect.poll(async () => (await screen()).split("\n")[1]).toMatch(/^x+$/u);
     await expect.poll(firstRow).toBe(first);
   } finally {
     await local?.dispose();
