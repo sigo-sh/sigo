@@ -1,34 +1,46 @@
 import {
+  checkTerminalImageSize,
   ImagePasteFailure,
   terminalImageNotice,
-  uploadTerminalImage,
-  type TerminalImageUpload,
 } from "@sigo/terminals/client";
-import type { TerminalControlEvent, TerminalGrid } from "@sigo/terminals/contract";
+import type { TerminalImageType } from "@sigo/terminals/contract";
 import { toByteArray } from "react-native-quick-base64";
 
+import type { ChannelControl } from "./terminal-channel.ts";
 import type { ClipboardContent } from "./terminal-system-paste.tsx";
+
+/**
+ * 把一张图片粘贴进终端（数据通道的 image 记录，ADR-0027 / ADR-0028）：需要时先接管，开始发送图片记录前调用
+ * `onCommit`，之后的中断结果未知。返回路径是否写入；上传、格式、路径失败抛 `ImagePasteFailure`。
+ */
+export type TerminalImagePaste = (
+  image: { type: TerminalImageType; data: Uint8Array },
+  signal: AbortSignal,
+  onCommit: () => void,
+) => Promise<"written" | "unsent">;
 
 export interface TerminalClipboardOperation {
   readonly signal: AbortSignal;
   cancel(): void;
-  controlChanged(next: TerminalControlEvent): void;
+  controlChanged(next: ChannelControl): void;
   complete(content: ClipboardContent): Promise<void>;
 }
 
 export function startTerminalClipboard({
   lifetime,
   control,
-  open,
-  prepare,
+  paste,
+  ready,
   ownsFeedback,
   report,
   onText,
 }: {
   lifetime: AbortSignal;
-  control: TerminalControlEvent;
-  open: ((signal: AbortSignal) => Promise<TerminalImageUpload>) | undefined;
-  prepare: () => { grid: TerminalGrid; bracketed: boolean } | undefined;
+  control: ChannelControl;
+  /** 这条连接能粘贴图片时才有。 */
+  paste: TerminalImagePaste | undefined;
+  /** 此刻能不能开始粘贴（画面尺寸已知、没有进行中的接管或发送）。 */
+  ready: () => boolean;
   ownsFeedback: () => boolean;
   report: (message: string) => void;
   onText: (text: string) => void;
@@ -63,11 +75,8 @@ export function startTerminalClipboard({
     signal,
     cancel,
     controlChanged(next) {
-      if (
-        !committing &&
-        (next.generation !== control.generation || next.streamId !== control.streamId)
-      )
-        cancel();
+      // 本机自己的接管也会推进代次；只有输入权落到别处（别的设备接管、释放）才作废还没提交的粘贴。
+      if (!committing && next.epoch !== control.epoch && next.owner !== "self") cancel();
     },
     async complete(content) {
       if (completed || signal.aborted) return;
@@ -80,40 +89,27 @@ export function startTerminalClipboard({
         report(failures[content.kind]);
         return;
       }
-      if (!control.imagePaste || !open) {
+      if (!paste) {
         report(terminalImageNotice.unavailable);
         return;
       }
-      if (!prepare()) {
+      if (!ready()) {
         report(terminalImageNotice.changed);
         return;
       }
       signal.addEventListener("abort", interrupted, { once: true });
       try {
-        const bytes = toByteArray(content.data);
-        const result = await uploadTerminalImage(
-          () => open(signal),
-          {
-            streamId: control.streamId,
-            generation: control.generation,
-            visibilityRevision: control.visibilityRevision ?? 0,
-          },
-          {
-            size: bytes.length,
-            type: content.type,
-            readChunk: (start, end) => bytes.subarray(start, end),
-          },
-          prepare,
-          signal,
-          () => {
-            committing = true;
-          },
-        );
-        if (result === "unknown") reportUnknown();
-        else if (ownsFeedback()) report(result === "written" ? "" : terminalImageNotice.unsent);
+        const data = toByteArray(content.data);
+        checkTerminalImageSize(data.length);
+        const result = await paste({ type: content.type, data }, signal, () => {
+          committing = true;
+        });
+        if (ownsFeedback()) report(result === "written" ? "" : terminalImageNotice.unsent);
       } catch (error) {
-        if (!signal.aborted && ownsFeedback())
-          report(error instanceof ImagePasteFailure ? error.message : terminalImageNotice.failed);
+        const failure = error instanceof ImagePasteFailure;
+        if (committing && !failure) reportUnknown();
+        else if (!signal.aborted && ownsFeedback())
+          report(failure ? error.message : terminalImageNotice.failed);
       } finally {
         signal.removeEventListener("abort", interrupted);
       }

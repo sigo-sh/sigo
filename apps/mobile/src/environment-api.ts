@@ -11,23 +11,16 @@ import {
 } from "@sigo/notifications/contract";
 import {
   applyInboxEvent,
-  controlReceiptSchema,
   inboxEntryIdentity,
   inboxPreviewSchema,
   inboxReplyResultSchema,
   readInboxEvents,
-  readTerminalEvents,
   terminalDirectorySchema,
   type InboxEntryIdentity,
   type InboxMarkAction,
   type InboxRequest,
   type QuickReplyInput,
   type TerminalInbox,
-  type ControlReceipt,
-  type ControlVersion,
-  type TerminalCommand,
-  type TerminalGrid,
-  type TerminalReference,
 } from "@sigo/terminals/contract";
 
 import {
@@ -232,56 +225,6 @@ export async function registerPush(
     "/api/push/register",
     "push-register",
     registration,
-    signal,
-  );
-  await reply.discard();
-}
-
-export async function* observeTerminal(
-  environment: EnvironmentConnection,
-  reference: TerminalReference,
-  signal: AbortSignal,
-) {
-  const reply = await postWithDevice(
-    environment,
-    "/api/observe",
-    "observe",
-    { reference, imagePaste: true },
-    signal,
-  );
-  async function* text() {
-    const decoder = new TextDecoder();
-    for await (const chunk of reply.chunks()) yield decoder.decode(chunk, { stream: true });
-    yield decoder.decode();
-  }
-  yield* readTerminalEvents(text());
-}
-
-export async function takeTerminalControl(
-  environment: EnvironmentConnection,
-  { streamId, generation }: ControlVersion,
-  grid: TerminalGrid,
-  signal: AbortSignal,
-) {
-  const reply = await post(
-    environment,
-    "/api/terminal/control",
-    { streamId, generation, grid },
-    signal,
-  );
-  return controlReceiptSchema.parse(await readJson(reply));
-}
-
-export async function sendTerminalCommand(
-  environment: EnvironmentConnection,
-  { streamId, generation, receipt }: ControlVersion & ControlReceipt,
-  command: TerminalCommand,
-  signal: AbortSignal,
-) {
-  const reply = await post(
-    environment,
-    "/api/terminal/input",
-    { streamId, generation, receipt, command },
     signal,
   );
   await reply.discard();
