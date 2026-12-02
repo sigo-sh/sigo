@@ -1,4 +1,8 @@
-import { homedir } from "node:os";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Socket } from "node:net";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   CoreIdentityChangedError,
@@ -6,6 +10,7 @@ import {
   type CoreDocuments,
   type CoreSession,
 } from "@sigo/environment/server";
+import { encodeFrame, FRAME_KIND } from "@sigo/hc-rpc";
 import type { LayoutDocument } from "@sigo/layout/contract";
 import { watchLayout } from "@sigo/layout/server";
 import { TerminalControl } from "@sigo/terminals/server";
@@ -348,4 +353,334 @@ test("/api/layout/watch：旧环境没有文档通知时 501，读不到 core �
   );
   expect(notFound.status).toBe(404);
   await notFound.body?.cancel();
+});
+
+test("挂载共享 EnvironmentProjection.onDocInvalidated：零独立 watchCoreDocument、missed 与重连后本机及机器目标布局收敛、旧版本写入 409 不覆盖（SIGO-261）", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sigo-layout-shared-"));
+  const socketPath = join(dir, "core.sock");
+  let localDoc: { version: number; value: LayoutDocument } = {
+    version: 1,
+    value: { spaces: [{ id: "sp-local", name: "初始本机", folder: "", tabs: [] }] },
+  };
+  let machineDoc: { version: number; value: LayoutDocument } = {
+    version: 1,
+    value: { spaces: [{ id: "sp-remote", name: "初始机器", folder: "", tabs: [] }] },
+  };
+  let seq = 1;
+  let nextChannel = 1;
+  let framedConnections = 0;
+  let plainConnections = 0;
+  let subscribeCalls = 0;
+  let dedicatedDocSubscribeCalls = 0;
+  const sockets = new Set<Socket>();
+  let activeSocket: Socket | undefined;
+  let activeEventChannel: number | undefined;
+
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    socket.on("error", () => socket.destroy());
+    socket.once("close", () => {
+      sockets.delete(socket);
+      if (activeSocket === socket) {
+        activeSocket = undefined;
+        activeEventChannel = undefined;
+      }
+    });
+    let framed = false;
+    let buf: Buffer = Buffer.alloc(0);
+
+    const sendReply = (replyId: number, result: unknown) => {
+      if (socket.destroyed) return;
+      const json = Buffer.from(JSON.stringify({ jsonrpc: "2.0", id: replyId, result }));
+      if (framed) socket.write(encodeFrame(0, FRAME_KIND.DATA, json));
+      else socket.write(Buffer.concat([json, Buffer.from("\n")]));
+    };
+    const sendFail = (replyId: number, kind: string) => {
+      if (socket.destroyed) return;
+      const json = Buffer.from(
+        JSON.stringify({ jsonrpc: "2.0", id: replyId, error: { code: -32000, data: { kind } } }),
+      );
+      if (framed) socket.write(encodeFrame(0, FRAME_KIND.DATA, json));
+      else socket.write(Buffer.concat([json, Buffer.from("\n")]));
+    };
+
+    socket.on("data", (chunk: Buffer) => {
+      buf = buf.length > 0 ? Buffer.concat([buf, chunk]) : chunk;
+      while (buf.length > 0) {
+        let payload: Buffer;
+        if (framed) {
+          if (buf.length < 9) return;
+          const ch = buf.readUInt32LE(0);
+          const kind = buf.readUInt8(4);
+          const len = buf.readUInt32LE(5);
+          if (buf.length < 9 + len) return;
+          payload = buf.subarray(9, 9 + len);
+          buf = buf.subarray(9 + len);
+          if (kind === FRAME_KIND.CLOSE) {
+            if (activeEventChannel === ch) activeEventChannel = undefined;
+            continue;
+          }
+          if (ch !== 0 || kind !== FRAME_KIND.DATA) continue;
+        } else {
+          const nl = buf.indexOf(10);
+          if (nl < 0) return;
+          payload = buf.subarray(0, nl);
+          buf = buf.subarray(nl + 1);
+        }
+
+        const req = JSON.parse(payload.toString()) as {
+          id: number;
+          method: string;
+          params?: Record<string, unknown>;
+        };
+        if (req.method === "hello") {
+          const wantFramed = req.params?.["framed"] === true;
+          sendReply(req.id, {
+            core: { id: "local-core", name: "mac" },
+            generation: 1,
+            framed: wantFramed,
+          });
+          framed = wantFramed;
+          if (framed) {
+            framedConnections += 1;
+            activeSocket = socket;
+          } else {
+            plainConnections += 1;
+          }
+          continue;
+        }
+        if (req.method === "events.subscribe") {
+          subscribeCalls += 1;
+          const docs = req.params?.["docs"];
+          if (Array.isArray(docs) && docs.length > 0) dedicatedDocSubscribeCalls += 1;
+          const ch = framed ? nextChannel++ : null;
+          if (ch !== null) activeEventChannel = ch;
+          sendReply(req.id, { channel: ch, seq, terminals: [] });
+          continue;
+        }
+        if (req.method === "terminal.list") {
+          sendReply(req.id, {
+            terminals: [],
+            machines: [
+              {
+                id: "machine-tx",
+                name: "tx",
+                state: "connected",
+                since_ms: null,
+                why: null,
+                host: "tx-host",
+                version: "0.1.22",
+                target: "tx-host",
+                session: null,
+                temporary: false,
+                via: false,
+                keeps_running_after_logout: null,
+                logout_linger_user: null,
+              },
+            ],
+          });
+          continue;
+        }
+        if (req.method === "doc.get") {
+          const on = req.params?.["on"];
+          sendReply(req.id, structuredClone(on === "tx" ? machineDoc : localDoc));
+          continue;
+        }
+        if (req.method === "doc.set") {
+          const on = req.params?.["on"];
+          const target = on === "tx" ? machineDoc : localDoc;
+          if (req.params?.["version"] !== target.version) {
+            sendFail(req.id, "conflict");
+            continue;
+          }
+          const next = {
+            version: target.version + 1,
+            value: structuredClone(req.params["value"]) as LayoutDocument,
+          };
+          if (on === "tx") machineDoc = next;
+          else localDoc = next;
+          sendReply(req.id, { version: next.version });
+          if (!on && activeSocket && activeEventChannel !== undefined) {
+            seq += 1;
+            activeSocket.write(
+              encodeFrame(
+                activeEventChannel,
+                FRAME_KIND.DATA,
+                Buffer.from(
+                  JSON.stringify({
+                    jsonrpc: "2.0",
+                    method: "event",
+                    params: {
+                      seq,
+                      type: "doc",
+                      terminal: "",
+                      data: { name: "herdr-app", version: next.version },
+                    },
+                  }),
+                ),
+              ),
+            );
+          }
+          continue;
+        }
+        sendReply(req.id, {});
+      }
+    });
+  });
+  server.listen(socketPath);
+  await once(server, "listening");
+
+  const coreSessions = new CoreSessions([socketPath], {
+    persistent: true,
+    environmentId: "env-layout-shared",
+    reconnectBaseDelayMs: 40,
+    reconnectMaxDelayMs: 80,
+  });
+  const hub = new LayoutWatchHub(coreSessions.projection, coreSessions);
+  const options = {
+    coreSessions,
+    environmentId: "env-layout-shared",
+    terminalControl: new TerminalControl(coreSessions, "env-layout-shared"),
+    reruns: new TerminalReruns(coreSessions, "env-layout-shared"),
+    layoutWatches: hub,
+  };
+  const access = {
+    controlScopeId: "scope",
+    mayControl: () => true,
+    holder: () => ({ kind: "computer" }) as const,
+    active: () => true,
+    authorize: () => undefined,
+    watch: () => () => {},
+  };
+
+  const abortLocal = new AbortController();
+  const abortMachine = new AbortController();
+  try {
+    await coreSessions.projection!.ensureReady();
+    await expect
+      .poll(async () => Boolean(await coreSessions.find("machine-tx", AbortSignal.timeout(1000))))
+      .toBe(true);
+
+    const localCore = (await coreSessions.find("local-core", AbortSignal.timeout(1000)))!;
+    const machineCore = (await coreSessions.find("machine-tx", AbortSignal.timeout(1000)))!;
+
+    const localSub = await hub.subscribe(localCore, abortLocal.signal);
+    const machineSub = await hub.subscribe(machineCore, abortMachine.signal);
+
+    expect((await nextWithin(localSub.snapshots)).value).toMatchObject({
+      version: 1,
+      value: { spaces: [expect.objectContaining({ name: "初始本机" })] },
+    });
+    expect((await nextWithin(machineSub.snapshots)).value).toMatchObject({
+      version: 1,
+      value: { spaces: [expect.objectContaining({ name: "初始机器" })] },
+    });
+
+    // 1. 零独立 watchCoreDocument 连接：复用共享 framed 控制连接与唯一 events.subscribe。
+    expect(dedicatedDocSubscribeCalls).toBe(0);
+    expect(plainConnections).toBe(0);
+    expect(framedConnections).toBe(1);
+    expect(subscribeCalls).toBe(1);
+
+    // 2. 经 /api/layout/edit 写入本机新版本，再以旧版本写入应返回 409 且不覆盖新布局。
+    const editOk = await handleWorkbenchApi(
+      {
+        method: "POST",
+        path: "/api/layout/edit",
+        json: async () => ({
+          coreId: "local-core",
+          version: 1,
+          intent: { kind: "rename", spaceId: "sp-local", name: "端A新布局" },
+        }),
+      },
+      options,
+      access,
+    );
+    expect(editOk.status).toBe(200);
+    expect((await nextWithin(localSub.snapshots)).value).toMatchObject({
+      version: 2,
+      value: { spaces: [expect.objectContaining({ name: "端A新布局" })] },
+    });
+
+    const staleEdit = await handleWorkbenchApi(
+      {
+        method: "POST",
+        path: "/api/layout/edit",
+        json: async () => ({
+          coreId: "local-core",
+          version: 1,
+          intent: { kind: "rename", spaceId: "sp-local", name: "端B过期覆盖" },
+        }),
+      },
+      options,
+      access,
+    );
+    expect(staleEdit.status).toBe(409);
+    expect(await staleEdit.json()).toMatchObject({
+      version: 2,
+      value: { spaces: [expect.objectContaining({ name: "端A新布局" })] },
+    });
+    expect(localDoc.value.spaces[0]?.name).toBe("端A新布局");
+
+    // 3. missed 发生时，本机和机器目标布局均自动重新核对并收敛。
+    localDoc = {
+      version: 3,
+      value: { spaces: [{ id: "sp-local", name: "missed后本机", folder: "", tabs: [] }] },
+    };
+    machineDoc = {
+      version: 2,
+      value: { spaces: [{ id: "sp-remote", name: "missed后机器", folder: "", tabs: [] }] },
+    };
+    seq += 10;
+    activeSocket!.write(
+      encodeFrame(
+        activeEventChannel!,
+        FRAME_KIND.DATA,
+        Buffer.from(
+          JSON.stringify({ jsonrpc: "2.0", method: "missed", params: { seq, terminals: [] } }),
+        ),
+      ),
+    );
+    expect((await nextWithin(localSub.snapshots)).value).toMatchObject({
+      version: 3,
+      value: { spaces: [expect.objectContaining({ name: "missed后本机" })] },
+    });
+    expect((await nextWithin(machineSub.snapshots)).value).toMatchObject({
+      version: 2,
+      value: { spaces: [expect.objectContaining({ name: "missed后机器" })] },
+    });
+
+    // 4. 底层会话断开并重连：断线期间本机和机器布局同时被修改，重连后双目标均自动收敛且无短连接回退。
+    localDoc = {
+      version: 4,
+      value: { spaces: [{ id: "sp-local", name: "重连后本机", folder: "", tabs: [] }] },
+    };
+    machineDoc = {
+      version: 3,
+      value: { spaces: [{ id: "sp-remote", name: "重连后机器", folder: "", tabs: [] }] },
+    };
+    for (const s of sockets) s.destroy();
+    sockets.clear();
+
+    expect((await nextWithin(localSub.snapshots, 3000)).value).toMatchObject({
+      version: 4,
+      value: { spaces: [expect.objectContaining({ name: "重连后本机" })] },
+    });
+    expect((await nextWithin(machineSub.snapshots, 3000)).value).toMatchObject({
+      version: 3,
+      value: { spaces: [expect.objectContaining({ name: "重连后机器" })] },
+    });
+    expect(dedicatedDocSubscribeCalls).toBe(0);
+    expect(plainConnections).toBe(0);
+
+    localSub.close();
+    machineSub.close();
+  } finally {
+    abortLocal.abort();
+    abortMachine.abort();
+    coreSessions.close();
+    for (const s of sockets) s.destroy();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

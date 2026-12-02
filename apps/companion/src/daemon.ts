@@ -214,7 +214,7 @@ async function runCompanion(
           sign: (message) => signEnvironmentMessage(identity.signingKey, message),
         },
   });
-  const layoutWatches = new LayoutWatchHub();
+  const layoutWatches = new LayoutWatchHub(coreSessions.projection, coreSessions);
   const agents = new AgentProjection(coreSessions, environmentId, (core, signal) =>
     layoutWatches.placements(core, signal),
   );

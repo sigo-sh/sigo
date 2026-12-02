@@ -39,10 +39,16 @@ import {
   GatewayCredentials,
   LIVE_ACTIVITY_HEARTBEAT_MS,
 } from "./gateway-credentials.ts";
-import type { InboxSource } from "./inbox-marks.ts";
+import type { InboxProjectionOrigin, InboxSource } from "./inbox-marks.ts";
 import { PushGatewayClient, type PushGatewayConfig } from "./push-gateway-client.ts";
 
-export { InboxMarks, SNOOZE_MS, type InboxMarksOptions, type InboxSource } from "./inbox-marks.ts";
+export {
+  InboxMarks,
+  SNOOZE_MS,
+  type InboxMarksOptions,
+  type InboxProjectionOrigin,
+  type InboxSource,
+} from "./inbox-marks.ts";
 export type { PushGatewayConfig } from "./push-gateway-client.ts";
 
 /**
@@ -359,6 +365,8 @@ export class Notifications {
   readonly #credentials: GatewayCredentials | undefined;
   /** 唤醒推送循环：投影变化、新登记、设备撤销或还有未发完的投递。 */
   #wake = new AbortController();
+  /** 经初始/重连/missed 快照恢复同步到的历史状态基线：绝不当成新提醒重发（SIGO-261）。 */
+  readonly #snapshotBaseline = new Set<string>();
 
   constructor(directory: string, options: NotificationsOptions = {}) {
     this.#accessToken = options.expoAccessToken;
@@ -542,7 +550,12 @@ export class Notifications {
   ): Promise<void> {
     // 上次进程在收到 Expo 回执前退出时，发送结果未知，保留去重记录。
     this.#db.prepare("UPDATE deliveries SET state = 'unknown' WHERE state = 'pending'").run();
-    const unsubscribe = source.subscribe(() => this.#wake.abort());
+    // 同步捕获初始与后续每次快照/missed 恢复的已知状态基线，防止同 tick 紧跟的 event 误发历史提醒。
+    this.#captureSnapshotBaseline(source.current());
+    const unsubscribe = source.subscribe(() => {
+      this.#captureSnapshotBaseline(source.current());
+      this.#wake.abort();
+    });
     try {
       while (!signal.aborted) {
         const wake = (this.#wake = new AbortController()).signal;
@@ -589,6 +602,7 @@ export class Notifications {
     await this.#checkReceipts(signal);
     const projected = source.current();
     if (!projected) return false;
+    this.#captureSnapshotBaseline(projected);
     this.#recordHandled((request) => projected.resolve(request));
     await this.#withdrawHandled(
       projected.inbox.entries,
@@ -866,6 +880,7 @@ export class Notifications {
     for (const entry of entries) {
       for (const alert of alertsOf(entry)) {
         signal.throwIfAborted();
+        if (this.#snapshotBaseline.has(alert.key)) continue;
         // 有设备正在前台看这个终端：只记去重、视为已读，不推送；查看结束后新的提醒照常推送。
         const viewing = context.viewing(entry.reference);
         // 电脑有人在用时，登记了「只在离开电脑时提醒」的设备不收已完成：同样只记去重，之后离开也不补推。
@@ -1204,6 +1219,21 @@ export class Notifications {
       throw new Error("Expo Push request failed.");
     }
     return response.json();
+  }
+
+  #captureSnapshotBaseline(
+    projected:
+      | {
+          inbox: TerminalInbox;
+          origin?: InboxProjectionOrigin;
+        }
+      | undefined,
+  ): void {
+    if (!projected || (projected.origin !== "snapshot" && projected.origin !== "missed")) return;
+    for (const entry of projected.inbox.entries) {
+      const alert = baseAlert(entry);
+      if (alert) this.#snapshotBaseline.add(alert.key);
+    }
   }
 
   close(): void {
