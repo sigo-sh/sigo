@@ -1,7 +1,7 @@
 // 工作台主区的单画布舞台（ADR-0028，SIGO-286）：走本地呈现路径时（本机电脑与经中继的远程电脑），主区（`.workspace-stage`）建一块
 // 单画布与布局引擎；窗格连接按页面元素找到它（canvasStageFor），在它上面开渲染器。
-// 渲染提交线程可配置：本页 localStorage `sigo:render-thread` 为 `main` 时渲染模块在主线程画、提交，其余（默认）在
-// 渲染 Worker 里。后端可强制：`sigo:render-backend` 为 `webgl2` 时不试 WebGPU，单画布用 WebGL2 的一个上下文画全部
+// 渲染提交线程可配置：默认在主线程画、提交（解析仍在 worker；SIGO-290 实测 worker 提交时画布领先侧栏与标签栏 1–4
+// 帧，主线程提交同帧，ADR-0028）；本页 localStorage `sigo:render-thread` 为 `worker` 时改在渲染 Worker 里。后端可强制：`sigo:render-backend` 为 `webgl2` 时不试 WebGPU，单画布用 WebGL2 的一个上下文画全部
 // 窗格（SIGO-292）；选定的后端写在主区的 `data-canvas-backend` 上。
 import {
   createTerminalRendererHost,
@@ -18,10 +18,10 @@ export const RENDER_THREAD_SWITCH = "sigo:render-thread";
 
 export function renderThread(): RendererThread {
   try {
-    return localStorage.getItem(RENDER_THREAD_SWITCH) === "main" ? "main" : "worker";
+    return localStorage.getItem(RENDER_THREAD_SWITCH) === "worker" ? "worker" : "main";
   } catch {
-    // 存储被禁用：按默认在渲染 Worker 里提交。
-    return "worker";
+    // 存储被禁用：按默认在主线程提交。
+    return "main";
   }
 }
 

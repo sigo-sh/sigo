@@ -19,6 +19,8 @@ export type AttachTerminalViewport = (
   | {
       rememberReflow(cols: number): (() => void) | undefined;
       commitGrid(original: boolean): void;
+      /** 窗格刚从隐藏变为可见：同步排版并定位（同一任务里画布就按它的位置画）。 */
+      reveal(): void;
       dispose(): void;
     }
   | undefined;
@@ -157,6 +159,16 @@ export class TerminalViewport {
     this.#layout();
   }
 
+  /**
+   * 窗格刚从隐藏变为可见（就地切场景，SIGO-290）：隐藏时没排过版，滚动位置也被浏览器归零；这里在同一个任务里
+   * 排版并定位，不等下一帧，画布这一帧量到的画面原点就是对的。
+   */
+  reveal(): void {
+    if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
+    this.#frame = undefined;
+    this.#layout(true);
+  }
+
   #fitScale(): number {
     const { clientWidth, clientHeight } = this.#viewport;
     const { cols, rows, cellSize } = this.#terminal;
@@ -250,14 +262,13 @@ export class TerminalViewport {
     return Number.parseFloat(getComputedStyle(this.#content).paddingLeft) || 0;
   }
 
-  #layout(): void {
+  #layout(immediate = false): void {
     const viewport = this.#viewport;
     if (!viewport.clientWidth || !viewport.clientHeight) return;
     const terminal = this.#terminal;
     const padding = this.#padding();
     const width = terminal.cols * terminal.cellSize.width;
     const height = terminal.rows * terminal.cellSize.height;
-    this.#canFit = this.#fitScale() < 1;
     const previousLine = this.#lastLineHeight || this.#lineHeight();
     // display:none 的保留标签可能由浏览器把 scrollTop 临时归零；使用上次确认过的阅读位置。
     const previousTop = this.#targetTop;
@@ -276,8 +287,10 @@ export class TerminalViewport {
     const line = this.#lineHeight();
     this.#lastLineHeight = line;
     const historyHeight = this.#history * line;
-    // 本端持有网格时，待重排的旧画面从原点裁切；多出的像素不计入“跟随最新”的原生滚动距离。
+    // 本端持有网格（或接管已发出）时，待重排的旧画面从原点裁切；多出的像素不计入“跟随最新”的原生滚动距离。
+    // 网格马上会跟窗格一样大，这时不提供「完整画面」（接管 reflow 前一刻的大网格不算放不下）。
     const clipScreen = this.#original && this.#following && this.#ownsGrid();
+    this.#canFit = !clipScreen && this.#fitScale() < 1;
     const screenHeight = clipScreen
       ? viewport.clientHeight
       : Math.max(viewport.clientHeight, height * this.#scale + padding * 2);
@@ -324,7 +337,7 @@ export class TerminalViewport {
       viewport.scrollTop = this.#pendingTop();
       this.#updateFrame();
     };
-    if (clipScreen && previousHistory > this.#history) {
+    if (immediate || (clipScreen && previousHistory > this.#history)) {
       // 重排会一次删掉数千像素的历史。在同一轮布局把滚动范围与跟随位置一起交给合成器。
       commit();
     } else this.#frame = requestAnimationFrame(commit);

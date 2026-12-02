@@ -2,6 +2,7 @@ import type { TerminalReference } from "@sigo/terminals/contract";
 import { createContext, use } from "react";
 
 import { terminalLink } from "../terminals/terminal-links.ts";
+import { afterPaint } from "./after-paint.ts";
 import { spaceLink, workbenchLink } from "./workbench-links.ts";
 import { WorkbenchSelection } from "./workbench-selection.ts";
 import { workspacePosition } from "./workspace-position.ts";
@@ -99,6 +100,8 @@ export class WindowSceneHandoff {
   #state: WindowSceneState = { phase: "idle", slot: 0 };
   /** 本机本地呈现的选中态与就地呈现入口（SIGO-290）。 */
   readonly selection = new WorkbenchSelection();
+  /** 意图的代次：就地呈现后延到下一帧的地址更新只在仍是最后一次意图时执行。 */
+  #presentation = 0;
 
   snapshot = () => this.#state;
   subscribe = (listener: () => void) => {
@@ -195,6 +198,8 @@ export class WindowSceneHandoff {
         tabId: position.tabId,
       });
     const retry = this.#state.phase === "failed" && this.#state.request?.intent === intent;
+    // 新的意图让之前就地呈现还没跟上的地址更新作废。
+    this.#presentation += 1;
     if (!retry && this.#presentInPlace(intent)) return Promise.resolve(true);
     this.#accepted?.(false);
     this.#controller?.abort();
@@ -262,13 +267,24 @@ export class WindowSceneHandoff {
     this.#accepted = undefined;
     this.#controller?.abort();
     this.#controller = undefined;
-    this.#set({
-      phase: "idle",
-      slot: this.#state.slot,
-      displayed: shown,
-      ...(this.#state.recent && { recent: this.#state.recent }),
-    });
-    this.selection.track(intent.navigate(shown));
+    const settle = () =>
+      this.#set({
+        phase: "idle",
+        slot: this.#state.slot,
+        displayed: shown,
+        ...(this.#state.recent && { recent: this.#state.recent }),
+      });
+    // 还在准备的完整交接要当场撤掉（它的入口高亮跟着准备中的选择）。已经空闲时，画面与选中态已由选中态 store
+    // 与画布切好：`displayed` 与地址都等这一帧上屏后再跟上，整页按新地址的重渲染不挤进点击这一帧。
+    if (this.#state.phase !== "idle" || this.#state.request || this.#state.error) settle();
+    const presentation = this.#presentation;
+    this.selection.track(
+      new Promise<void>((resolve) => afterPaint(resolve)).then(() => {
+        if (presentation !== this.#presentation) return;
+        if (this.#state.phase === "idle") settle();
+        return intent.navigate(shown);
+      }),
+    );
     return true;
   }
 

@@ -5,6 +5,7 @@
 `history-keys` 先填历史。stdin 的 e/z 开关增强、v/b 开关备用屏；增强 PageUp 的松开也会退出增强模式。
 `grid` 在 SIGWINCH 后按实际行列在右下角重画 X。
 `search-history` 写入 1004 条带编号的匹配，其中最早一条区分大小写。
+各模式都数收到的 SIGWINCH（读数 `winches`），用来核对一次获得注意只改一次 PTY 尺寸。
 """
 
 import base64
@@ -26,6 +27,20 @@ MODES = {
 
 def main():
     tty.setraw(0)
+    winches = 0
+    on_winch = None
+
+    winch_grids = []
+
+    def count_winch(_signal, _frame):
+        nonlocal winches
+        winches += 1
+        winch_grids.append("%dx%d" % tuple(os.get_terminal_size(0)))
+        del winch_grids[:-16]
+        if on_winch:
+            on_winch(_signal, _frame)
+
+    signal.signal(signal.SIGWINCH, count_winch)
     if len(sys.argv) > 2 and sys.argv[2] == "blocked":
         os.write(1, b"\x1b]7501;state=blocked:kind=question\x1b\\")
     keys = bytearray()
@@ -84,7 +99,7 @@ def main():
         os.write(1, picture)
 
     if continuous or show_grid:
-        signal.signal(signal.SIGWINCH, lambda _signal, _frame: paint())
+        on_winch = lambda _signal, _frame: paint()
     if redraw:
         def redraw_after_resize(_signal, _frame):
             nonlocal resize_redraws
@@ -94,7 +109,7 @@ def main():
             paint()
             resize_redraws += 1
 
-        signal.signal(signal.SIGWINCH, redraw_after_resize)
+        on_winch = redraw_after_resize
         os.write(1, b"\x1b]7501;state=working\x1b\\")
 
     with socket.socket(socket.AF_UNIX) as monitor:
@@ -164,7 +179,10 @@ def main():
                     os.write(1, image_row)
             if monitor in ready:
                 with monitor.accept()[0] as client:
-                    state = dict(pid=os.getpid(), grid=os.get_terminal_size(0), keys=keys.hex())
+                    state = dict(
+                        pid=os.getpid(), grid=os.get_terminal_size(0), keys=keys.hex(), winches=winches,
+                        winchGrids=winch_grids,
+                    )
                     if first_key_at is not None and len(sys.argv) > 2 and sys.argv[2] == "scene":
                         state["firstKeyAt"] = first_key_at
                     if continuous:

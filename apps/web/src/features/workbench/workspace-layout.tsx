@@ -42,6 +42,7 @@ import {
 } from "../../ui/index.ts";
 import { rerunTerminal } from "../environment/environment-api.ts";
 import { useComputerInbox } from "../inbox/inbox-api.ts";
+import { afterPaint } from "./after-paint.ts";
 import { tabKey, type CanvasStage } from "./canvas-stage.ts";
 import { useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
@@ -219,17 +220,28 @@ function CoreWorkspace({
   // 本地呈现（ADR-0028）：本机终端全部常挂，切换就地呈现（SIGO-290），不经场景准备与发布闸门。
   const present = useLocalPresentation(client.target.via);
   const windowScene = useWindowScene();
-  const choice = useSyncExternalStore(
+  // 选中态 store（SIGO-290）：侧栏行、标签、Inbox 行各自订阅，点击这一帧只重渲染它们；整个工作区（全部常挂的
+  // 标签与窗格）按延后的值重渲染，不挤进点击这一帧。标签栏换 Space 时要同帧换成新 Space 的标签，按当下的值。
+  const choiceNow = useSyncExternalStore(
     windowScene.selection.subscribe,
     windowScene.selection.choice,
   );
-  const chosen =
+  const [settledChoice, setSettledChoice] = useState(choiceNow);
+  useEffect(() => {
+    if (settledChoice === choiceNow) return;
+    return afterPaint(() => setSettledChoice(choiceNow));
+  }, [choiceNow, settledChoice]);
+  // 撤销选择（地址接管）立即生效；新的选择等点击这一帧上屏后再交给整个工作区。
+  const choice = choiceNow && settledChoice;
+  const choiceHere = (value: typeof choice) =>
     present &&
     windowRole === "active" &&
-    choice?.environmentId === environmentId &&
-    choice.coreId === core.coreId
-      ? choice
+    value?.environmentId === environmentId &&
+    value.coreId === core.coreId
+      ? value
       : undefined;
+  const chosen = choiceHere(choice);
+  const chosenNow = choiceHere(choiceNow);
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
   const coreLink = useCoreLink();
   // 电脑或机器不可达时不轮询布局，恢复后由 coreLink 和 machine.state 重新启用（SIGO-195 review A5）。
@@ -585,17 +597,29 @@ function CoreWorkspace({
           });
         return { ...target, ...(nextTab && { tabId: nextTab.id }) };
       }
+      // 新场景的焦点窗格（与渲染时的取法一致）：Inbox 行这一帧就按它高亮。
+      const nextPane =
+        nextTab &&
+        (target.paneId ??
+          (focusedPane && containsPane(nextTab.root, focusedPane)
+            ? focusedPane
+            : firstPane(nextTab.root)));
+      const nextNode = nextTab && nextPane ? findPane(nextTab.root, nextPane) : undefined;
       windowScene.selection.choose({
         environmentId,
         coreId: core.coreId,
         spaceId: nextSpace.id,
         tabId: nextTab?.id,
+        terminal: nextNode?.type === "block" ? nextNode.content?.terminal : undefined,
       });
       stage?.present(nextTab ? tabKey(nextSpace.id, nextTab.id) : undefined);
-      if (nextTab) select({ spaceId: nextSpace.id, tabId: nextTab.id });
-      if (target.paneId || nextSpace.id !== space?.id || nextTab?.id !== tab?.id)
-        setZoom(undefined);
-      if (target.paneId) focusPane(target.paneId);
+      // 工作区自己的状态随这一帧上屏后的重渲染一起提交，不挤进点击这一帧。
+      const unzoom = !!target.paneId || nextSpace.id !== space?.id || nextTab?.id !== tab?.id;
+      afterPaint(() => {
+        if (nextTab) select({ spaceId: nextSpace.id, tabId: nextTab.id });
+        if (unzoom) setZoom(undefined);
+        if (target.paneId) focusPane(target.paneId);
+      });
       presentFocus.current = { spaceId: nextSpace.id, tabId: nextTab?.id, focus };
       return { ...target, ...(nextTab && { tabId: nextTab.id }) };
     },
@@ -992,21 +1016,21 @@ function CoreWorkspace({
     ...(endUnavailable && { unavailableReason: endUnavailable }),
   });
 
-  function selectTab(tabId: string, focus?: "output") {
-    if (!space) return;
-    if (tabId !== tab?.id) cancelPaneNavigation();
+  function selectTab(tabId: string, focus?: "output", inSpace = space, current = tab?.id) {
+    if (!inSpace) return;
+    if (tabId !== current) cancelPaneNavigation();
     openWorkspace(
       {
         kind: "workspace",
         environmentId,
         coreId: core.coreId,
-        spaceId: space.id,
+        spaceId: inSpace.id,
         tabId,
       },
       undefined,
       focus,
     );
-    if (tabId === tab?.id) setZoom(undefined);
+    if (inSpace === space && tabId === tab?.id) setZoom(undefined);
   }
 
   function navigateTab(tabId: string) {
@@ -1050,26 +1074,24 @@ function CoreWorkspace({
   }, [environmentId, core.coreId, space?.id, tab?.id, focused]);
 
   /** 关掉选中的标签后选它右边的（没有就左边的），和浏览器标签一致。 */
-  function closeTab(tabId: string) {
-    if (!space) return;
-    const index = space.tabs.findIndex(({ id }) => id === tabId);
-    const neighbour = space.tabs[index + 1] ?? space.tabs[index - 1];
-    submit({ kind: "close-tab", spaceId: space.id, tabId, disposition: "keep" }, () => {
-      if (tabId === tab?.id && neighbour) selectTab(neighbour.id);
+  function closeTab(tabId: string, inSpace = space, current = tab?.id) {
+    if (!inSpace) return;
+    const index = inSpace.tabs.findIndex(({ id }) => id === tabId);
+    const neighbour = inSpace.tabs[index + 1] ?? inSpace.tabs[index - 1];
+    submit({ kind: "close-tab", spaceId: inSpace.id, tabId, disposition: "keep" }, () => {
+      if (tabId === current && neighbour) selectTab(neighbour.id, undefined, inSpace, current);
     });
   }
 
   // 标签名与 herdr-app 一致：起过名用名字，否则跟随主窗格的 agent 标题或程序名（tabLabel）。
-  const namedTabs = (space?.tabs ?? []).map(({ id, name, root }) => ({
-    id,
-    name: tabLabel(
-      { name, panes: nodeTerminals(root) },
-      core.terminals,
-      id === tab?.id && !!expanded,
-    ),
-    storedName: name ?? "",
-    status: tabStatus(root, { environmentId, coreId: core.coreId }, inbox?.entries ?? []),
-  }));
+  const tabsOf = (item: (typeof spaces)[number] | undefined, zoomedTab: string | undefined) =>
+    (item?.tabs ?? []).map(({ id, name, root }) => ({
+      id,
+      name: tabLabel({ name, panes: nodeTerminals(root) }, core.terminals, id === zoomedTab),
+      storedName: name ?? "",
+      status: tabStatus(root, { environmentId, coreId: core.coreId }, inbox?.entries ?? []),
+    }));
+  const namedTabs = tabsOf(space, expanded ? tab?.id : undefined);
   const adjustmentBlocked = disabled || !!zoomBlocked || creating || !!ending;
   const adjustment = useWorkspaceAdjustment({
     spaceId: space?.id,
@@ -1104,30 +1126,72 @@ function CoreWorkspace({
     target: JSON.stringify([paneTarget, divider, layout.data?.version]),
     ...((adjustmentBlocked || !divider) && { unavailableReason: "当前窗格没有可调整的分隔线" }),
   });
-  const tabBar = space && spaceName && spaceTarget && (
+  // 就地切到别的 Space 时，标签栏在点击这一帧就换成新 Space 的（工作区其余部分随后跟上）。
+  const barSpace =
+    chosenNow && chosenNow.spaceId !== space?.id
+      ? spaces.find(({ id }) => id === chosenNow.spaceId)
+      : undefined;
+  const barTabId =
+    barSpace &&
+    (chosenNow?.tabId ?? spaceEntryTab(barSpace, selection.remembered)?.id ?? barSpace.tabs[0]?.id);
+  const tabBar = barSpace ? (
     <WorkspaceTabBar
-      key={spaceTarget}
-      space={{ name: spaceName, target: { environmentId, coreId: core.coreId, spaceId: space.id } }}
-      tabs={namedTabs}
-      selectedTabId={tab?.id}
-      preparingTabId={preparing && request?.target === space.id ? request.tabId : undefined}
+      key={JSON.stringify([environmentId, core.coreId, barSpace.id])}
+      space={{
+        name: resolveSpaceName(barSpace, spaces.indexOf(barSpace), layout.data ?? {}),
+        target: { environmentId, coreId: core.coreId, spaceId: barSpace.id },
+      }}
+      tabs={tabsOf(barSpace, undefined)}
+      selectedTabId={barTabId}
+      preparingTabId={undefined}
       disabled={disabled}
-      movePreview={adjustment.movePreview}
-      moveDisabled={adjustmentBlocked || namedTabs.length < 2}
-      onSelect={selectTab}
+      movePreview={undefined}
+      moveDisabled
+      onSelect={(tabId) => selectTab(tabId, undefined, barSpace, barTabId)}
       onRename={({ tabId }, name) =>
         submit(
-          { kind: "rename", spaceId: space.id, ...(tabId && { tabId }), name },
+          { kind: "rename", spaceId: barSpace.id, ...(tabId && { tabId }), name },
           undefined,
           tabId ? layout.data?.version : undefined,
         )
       }
       layoutVersion={layout.data?.version}
-      onClose={closeTab}
-      onMove={moveTab}
-      onStartMove={(tabId) => adjustment.move(tabId, namedTabs)}
+      onClose={(tabId) => closeTab(tabId, barSpace, barTabId)}
+      onMove={() => undefined}
+      onStartMove={() => undefined}
       onNewTerminal={openNewTab}
     />
+  ) : (
+    space &&
+    spaceName &&
+    spaceTarget && (
+      <WorkspaceTabBar
+        key={spaceTarget}
+        space={{
+          name: spaceName,
+          target: { environmentId, coreId: core.coreId, spaceId: space.id },
+        }}
+        tabs={namedTabs}
+        selectedTabId={tab?.id}
+        preparingTabId={preparing && request?.target === space.id ? request.tabId : undefined}
+        disabled={disabled}
+        movePreview={adjustment.movePreview}
+        moveDisabled={adjustmentBlocked || namedTabs.length < 2}
+        onSelect={selectTab}
+        onRename={({ tabId }, name) =>
+          submit(
+            { kind: "rename", spaceId: space.id, ...(tabId && { tabId }), name },
+            undefined,
+            tabId ? layout.data?.version : undefined,
+          )
+        }
+        layoutVersion={layout.data?.version}
+        onClose={closeTab}
+        onMove={moveTab}
+        onStartMove={(tabId) => adjustment.move(tabId, namedTabs)}
+        onNewTerminal={openNewTab}
+      />
+    )
   );
   const tools = space && (
     <>
@@ -1176,13 +1240,15 @@ function CoreWorkspace({
       address: focusAddress,
       cwd: focusCwd,
     });
+    // 焦点终端已登记：Inbox 改跟它，撤掉就地呈现时带的提示。
+    windowScene.selection.settleFocus();
     return () =>
       clearFocusedTerminal({
         environmentId,
         coreId: core.coreId,
         address: focusAddress,
       });
-  }, [environmentId, core.coreId, focusAddress, focusCwd, windowRole]);
+  }, [environmentId, core.coreId, focusAddress, focusCwd, windowRole, windowScene]);
 
   return (
     <WorkspaceFrame

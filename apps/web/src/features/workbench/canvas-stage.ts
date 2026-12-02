@@ -44,6 +44,11 @@ export interface StagePaneBinding {
   cell(): { readonly width: number; readonly height: number };
   /** 布局引擎给出这个窗格的行列（每次重排都给，调用方自己比较）。 */
   onGrid(grid: TerminalGrid): void;
+  /**
+   * 就地切场景时窗格所在的标签换到前台（true）或后台（false）：在 `present()` 里同步调，先于画布重排。
+   * 窗格借此在同一任务里获得注意（接管）并排好视口，画布这一帧就按排好的位置画（SIGO-290）。
+   */
+  onPresented?(presented: boolean): void;
 }
 
 /** 卡片里视口的位置：视口内容盒相对卡片四边的距离，画面原点相对视口内容盒的位置（CSS 像素）。 */
@@ -58,6 +63,8 @@ interface PaneInsets {
 
 interface StagePane extends StagePaneBinding {
   readonly key: string;
+  /** 所在标签的键（tabKey）。 */
+  readonly tab: string;
   insets: PaneInsets | undefined;
   /** 最近一次量到的字格（隐藏的视图量不出字格，沿用这份）。 */
   lastCell?: { width: number; height: number };
@@ -68,6 +75,8 @@ interface StagePane extends StagePaneBinding {
 
 interface TabState extends Omit<StageTab, "presented"> {
   presented: boolean;
+  /** React 上次报的显隐（与 `presented` 不同时是 `present()` 就地换过、React 还没跟上）。 */
+  reported: boolean;
   readonly drafts: Map<string, SplitDraft>;
   geometry: TabGeometry | undefined;
   gap: number;
@@ -102,6 +111,8 @@ export class CanvasStage {
   readonly #panes = new Map<string, StagePane>();
   readonly #observer: ResizeObserver;
   #typicalInsets: PaneInsets | undefined;
+  /** 最近量到的字格（各窗格同一份字号设置）。 */
+  #typicalCell: { width: number; height: number } | undefined;
   #size = { width: 0, height: 0 };
   #seq = 0;
   #disposed = false;
@@ -126,6 +137,10 @@ export class CanvasStage {
 
   setTab(key: string, tab: StageTab): void {
     const previous = this.#tabs.get(key);
+    // 显隐只在 React 自己的值变了时才采用：`present()` 就地换过场景后，React 按延后的选中态重渲染之前报的仍是
+    // 旧值，不能把画面拉回旧场景（SIGO-290）。
+    const reported = tab.presented;
+    const presented = previous && previous.reported === reported ? previous.presented : reported;
     const drafts = previous?.drafts ?? new Map<string, SplitDraft>();
     const gap =
       previous && previous.element === tab.element && previous.root === tab.root
@@ -135,12 +150,14 @@ export class CanvasStage {
       previous &&
       previous.root === tab.root &&
       previous.expanded === tab.expanded &&
-      previous.presented === tab.presented &&
+      previous.presented === presented &&
       previous.element === tab.element &&
       previous.gap === gap
-    )
+    ) {
+      previous.reported = reported;
       return;
-    this.#tabs.set(key, { ...tab, drafts, gap, geometry: undefined });
+    }
+    this.#tabs.set(key, { ...tab, presented, reported, drafts, gap, geometry: undefined });
     this.relayout();
   }
 
@@ -150,14 +167,21 @@ export class CanvasStage {
    * （切到没有标签的 Space）。
    */
   present(key: string | undefined): void {
+    const changed = new Map<string, boolean>();
     for (const [tabKey, tab] of this.#tabs) {
       const shown = tabKey === key;
+      if (tab.presented !== shown) changed.set(tabKey, shown);
       tab.presented = shown;
       const element = tab.element;
       element.hidden = !shown;
       element.inert = !shown;
       if (shown) element.removeAttribute("aria-hidden");
       else element.setAttribute("aria-hidden", "true");
+    }
+    // 换到前台的窗格先同步接管、排好视口（隐藏时没排过版），画布再按排好的位置重排；换到后台的撤掉注意。
+    for (const entry of this.#panes.values()) {
+      const shown = changed.get(entry.tab);
+      if (shown !== undefined) entry.onPresented?.(shown);
     }
     this.relayout();
   }
@@ -241,7 +265,14 @@ export class CanvasStage {
     };
     const observer = new ResizeObserver(remeasure);
     const shifts = new MutationObserver(remeasure);
-    const entry: StagePane = { ...binding, key, insets: undefined, observer, shifts };
+    const entry: StagePane = {
+      ...binding,
+      key,
+      tab: tabKey(space, tab),
+      insets: undefined,
+      observer,
+      shifts,
+    };
     this.#panes.set(key, entry);
     observer.observe(binding.viewport);
     // 占位画布随行列变尺寸；宿主的 style（行内偏移）变了也要重量原点。
@@ -332,8 +363,13 @@ export class CanvasStage {
             origin: { x: insets.originX, y: insets.originY },
           });
         const measured = entry.cell();
-        if (measured.width && measured.height) entry.lastCell = measured;
-        const cell = entry.lastCell;
+        if (measured.width && measured.height) {
+          entry.lastCell = measured;
+          this.#typicalCell = measured;
+        }
+        // 从没显示过的窗格（视图隐藏时量不到格子）借别的窗格的格子：字号同一份设置，行列先按它算，
+        // 首次显示时接管目标当场就有（SIGO-290）。
+        const cell = entry.lastCell ?? this.#typicalCell;
         if (cell) entry.onGrid(paneGridFor(clip, cell));
       }
     }

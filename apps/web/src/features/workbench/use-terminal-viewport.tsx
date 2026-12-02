@@ -72,6 +72,7 @@ export function useTerminalViewport(registered: boolean, target: string) {
         if (original) fittedScale.current = current.setMode("original");
         else current.commitGrid();
       },
+      reveal: () => current.reveal(),
       dispose() {
         current.dispose();
         if (manager.current === current) manager.current = null;

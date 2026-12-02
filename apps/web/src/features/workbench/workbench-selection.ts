@@ -10,6 +10,11 @@ export interface WorkbenchChoice {
   readonly coreId: string;
   readonly spaceId: string;
   readonly tabId: string | undefined;
+  /**
+   * 新场景里将获得焦点的终端（地址，同一台电脑同一个 core）：Inbox 行在点击这一帧就按它高亮。工作区登记好
+   * 焦点终端后撤掉（`settleFocus`），之后 Inbox 跟随焦点终端。
+   */
+  readonly terminal?: string | undefined;
 }
 
 /**
@@ -42,10 +47,20 @@ export class WorkbenchSelection {
       current?.environmentId === choice.environmentId &&
       current.coreId === choice.coreId &&
       current.spaceId === choice.spaceId &&
-      current.tabId === choice.tabId
+      current.tabId === choice.tabId &&
+      current.terminal === choice.terminal
     )
       return;
     this.#choice = choice;
+    this.#notify();
+  }
+
+  /** 工作区已登记新场景的焦点终端：Inbox 改跟焦点终端，撤掉点击时带的提示。 */
+  settleFocus(): void {
+    const current = this.#choice;
+    if (!current?.terminal) return;
+    const { environmentId, coreId, spaceId, tabId } = current;
+    this.#choice = { environmentId, coreId, spaceId, tabId };
     this.#notify();
   }
 
@@ -107,5 +122,34 @@ export function choiceSelectsSpace(
     choice.environmentId === space.environmentId &&
     choice.coreId === space.coreId &&
     choice.spaceId === space.spaceId
+  );
+}
+
+/** 同一 Space 里的一个标签是否被就地呈现选中；没有就地呈现的选择、或选择不在这个 Space 时为 undefined。 */
+export function choiceSelectsTab(
+  choice: WorkbenchChoice | undefined,
+  space: SpaceKey,
+  tabId: string,
+): boolean | undefined {
+  if (!choiceSelectsSpace(choice, space) || !choice?.tabId) return undefined;
+  return choice.tabId === tabId;
+}
+
+interface TerminalKey {
+  readonly environmentId: string;
+  readonly coreId: string;
+  readonly address: string;
+}
+
+/** Inbox 里一个终端是否是就地呈现后将获得焦点的那个；没有这个提示时为 undefined（调用方按焦点终端判断）。 */
+export function choiceSelectsTerminal(
+  choice: WorkbenchChoice | undefined,
+  terminal: TerminalKey,
+): boolean | undefined {
+  if (!choice?.terminal) return undefined;
+  return (
+    choice.environmentId === terminal.environmentId &&
+    choice.coreId === terminal.coreId &&
+    choice.terminal === terminal.address
   );
 }
