@@ -220,6 +220,58 @@ test("画布扩容被拒绝时仍报告已采用的外观，重试成功后更�
   }
 });
 
+test("预算回收只重试最新快照，隐藏后迟到重试不会建回画布", async (context) => {
+  if (skip) return context.skip(skip);
+  const shared = host("auto");
+  const reference = await mount(shared, other);
+  const look = reference.renderer.appearance!;
+  const container = document.createElement("div");
+  document.body.append(container);
+  let permit = true;
+  const retries: (() => void)[] = [];
+  const candidate = shared.createRenderer({
+    report: true,
+    allowCanvas(_width, _height, retry) {
+      if (!permit) retries.push(retry);
+      return permit;
+    },
+  });
+  const snap = taller.find((frame) => new Uint8Array(frame)[1] === 1)!;
+  try {
+    candidate.attach(container);
+    candidate.configure(look);
+    const initial = other.find((frame) => new Uint8Array(frame)[1] === 1)!;
+    candidate.pushFrame(initial.slice(0));
+    await candidate.whenRendered();
+    permit = false;
+    let count = 0;
+    const prepare = () =>
+      candidate.prepareGrid(COLS, ROWS + 2, snap.slice(0), () => {
+        count++;
+      });
+    expect(prepare()).toBe("blocked");
+    expect(prepare()).toBe("blocked");
+    permit = true;
+    retries[0]!();
+    expect(container.querySelectorAll("canvas")).toHaveLength(1);
+    retries[1]!();
+    const read = candidate.readText();
+    await candidate.whenRendered();
+    expect(count).toBe(1);
+    expect(await read).toContain("pane D");
+    permit = false;
+    expect(prepare()).toBe("blocked");
+    candidate.release();
+    permit = true;
+    retries[2]!();
+    expect(container.querySelector("canvas")).toBeNull();
+    expect(count).toBe(1);
+  } finally {
+    candidate.dispose();
+    container.remove();
+  }
+});
+
 for (const backend of ["auto", "webgl2"] as const)
   test(`连续换网格只交接最新快照和命中几何（${backend}）`, async (context) => {
     if (skip) return context.skip(skip);
@@ -259,4 +311,18 @@ for (const backend of ["auto", "webgl2"] as const)
     const expected = await shoot(canvasOf(reference));
     expect(compareCells(expected, painted!, COLS, ROWS + 2).offenders).toEqual([]);
     expect(compareCells(expected, await shoot(screen), COLS, ROWS + 2).offenders).toEqual([]);
+    const empty = await record(["\x1b[2J\x1b[H\x1b[?25l"], COLS, ROWS);
+    if (typeof empty === "string") throw new Error(empty);
+    const blank = empty.flat().find((frame) => new Uint8Array(frame)[1] === 1)!;
+    await new Promise<void>((resolve) => {
+      pane.renderer.prepareGrid(COLS, ROWS, blank, () => {
+        pane.view.resize(COLS, ROWS);
+        resolve();
+      });
+    });
+    const cleared = await shoot(screen);
+    for (let i = 0; i < cleared.data.length; i += 4) {
+      if (cleared.data[i] !== 16 || cleared.data[i + 1] !== 20 || cleared.data[i + 2] !== 24)
+        throw new Error(`已确认空屏在像素 ${i / 4} 留有旧内容`);
+    }
   });

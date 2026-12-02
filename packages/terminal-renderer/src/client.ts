@@ -83,7 +83,11 @@ export function createTerminalRendererHost(
       for (const sink of sinks.values()) sink.onEvent(message);
       return;
     }
-    if (message.pane !== undefined) sinks.get(message.pane)?.onEvent(message);
+    if (message.pane !== undefined) {
+      const sink = sinks.get(message.pane);
+      if (sink) sink.onEvent(message);
+      else if (message.kind === "captured") message.bitmap.close();
+    }
   };
 
   const ensureWorker = (): Worker => {

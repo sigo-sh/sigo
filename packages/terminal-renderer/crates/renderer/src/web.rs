@@ -750,7 +750,13 @@ impl WebRenderer {
                         surface.configure(shared.device(), config);
                         return Ok(false);
                     }
-                    _ => return Ok(false),
+                    wgpu::CurrentSurfaceTexture::Timeout
+                    | wgpu::CurrentSurfaceTexture::Occluded => {
+                        return Ok(false);
+                    }
+                    wgpu::CurrentSurfaceTexture::Validation => {
+                        return Err(js_error("画布纹理校验失败"));
+                    }
                 };
                 self.gpu
                     .draw(&frame.texture, self.theme.background, &self.metrics);

@@ -234,7 +234,6 @@ export class TerminalViewport {
     const screenHeight = clipScreen
       ? viewport.clientHeight
       : Math.max(viewport.clientHeight, height * this.#scale + padding * 2);
-    this.#content.style.overflow = clipScreen ? "clip" : "";
     this.#content.style.height = `${historyHeight + screenHeight}px`;
     const screenWidth = clipScreen
       ? viewport.clientWidth

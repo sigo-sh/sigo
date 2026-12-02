@@ -43,7 +43,6 @@ export interface Pane {
 export const panes: Map<number, Pane> = new Map();
 
 export function post(event: RendererEvent, transfer?: Transferable[]): void {
-  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker 全局的 postMessage 没有 targetOrigin（发回创建它的页面）
   scope.postMessage(event, transfer);
 }
 

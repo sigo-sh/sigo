@@ -1,4 +1,5 @@
 import type { ScreenMirror } from "@sigo/terminal-host/client";
+import { ALTERNATE_SCREEN_BIT } from "@sigo/terminal-host/contract";
 import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
 import { mountTerminalView, type TerminalView, type TerminalViewHost } from "@sigo/terminal-view";
 import type { TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
@@ -75,7 +76,20 @@ export function observeHostLink(
   viewer.sceneUnsent = () => ports.setError("输入没有发出。");
   let attachedViewport: ReturnType<AttachTerminalViewport>;
   let restoredReceipt: string | undefined;
+  let owned = false;
+  function ownsGrid() {
+    return (
+      viewer.control?.owner === "self" &&
+      viewer.control.generation === viewer.receipt?.generation &&
+      !!viewer.host?.confirmed
+    );
+  }
   function confirmViewport() {
+    const current = ownsGrid();
+    if (current !== owned) {
+      owned = current;
+      attachedViewport?.commitGrid(false);
+    }
     const { receipt, control, targetGrid, terminal } = viewer;
     if (
       sizePending ||
@@ -105,6 +119,7 @@ export function observeHostLink(
     });
   if (scenePane) viewer.sceneFeed = scenePane;
   let sizePending = false;
+  let gridRevision = 0;
   const subscribedAt = performance.now();
   const { mirror, subscription } = route.observe(
     { coreId: ports.reference.coreId, address: ports.reference.address },
@@ -126,6 +141,8 @@ export function observeHostLink(
         history.restore(viewer.terminal);
       },
       modesPending() {
+        sizePending = true;
+        gridRevision++;
         const terminal = viewer.terminal;
         if (signal.aborted || !terminal) return;
         history.remember(terminal);
@@ -139,7 +156,7 @@ export function observeHostLink(
       control(state) {
         if (signal.aborted) return;
         viewer.host?.onHostControl(state);
-        if (state === "active") confirmViewport();
+        confirmViewport();
         if (state === "unavailable") ports.setError("没能取得输入权，请重试。");
       },
       written: (seq, at, requestId) => viewer.host?.onWritten(seq, at, requestId),
@@ -166,13 +183,23 @@ export function observeHostLink(
       unsent: (seq, requestId) => viewer.host?.onUnsent(seq, requestId),
       unknown: (seq, requestId) => viewer.host?.onUnknown(seq, requestId),
       screenTake: (requestId, result) => viewer.host?.onScreenTake(requestId, result),
-      prepareGrid(cols, rows, snapshot, commit) {
+      prepareGrid(frame, snapshot, commit) {
         if (signal.aborted || !viewer.terminal || (!viewer.visible && !viewer.preparing))
           return false;
-        return renderer.prepareGrid(cols, rows, snapshot, commit);
+        gridRevision++;
+        sizePending = true;
+        const { cols, rows, cursor, modes } = frame;
+        const overlay = viewer.terminal.overlayForGrid(
+          cols,
+          rows,
+          cursor,
+          !!(modes & ALTERNATE_SCREEN_BIT),
+        );
+        return renderer.prepareGrid(cols, rows, snapshot, commit, overlay);
       },
       cancelGrid: () => renderer.cancelGrid(),
       sizePending() {
+        gridRevision++;
         sizePending = true;
         if (scenePane) scenePane.live = false;
       },
@@ -211,7 +238,7 @@ export function observeHostLink(
             grid,
             mirror,
             renderer,
-            terminalViewHost(subscription, mirror),
+            terminalViewHost(subscription, mirror, () => (sizePending ? undefined : gridRevision)),
           );
           if (viewer.visible && frame.kind === "snapshot") view.refresh("snapshot");
           sceneTiming(element, "view-mounted", mountStarted);
@@ -321,11 +348,7 @@ export function observeHostLink(
       container?.style.setProperty("--surface-terminal", surface);
     }
     viewer.terminal = view;
-    attachedViewport = ports.attachViewport(
-      view,
-      model,
-      () => viewer.control?.owner === "self" && !!viewer.host?.confirmed && !!viewer.receipt,
-    );
+    attachedViewport = ports.attachViewport(view, model, ownsGrid);
     view.setRetainCanvas(ports.retainCanvas());
     view.setVisible(viewer.visible || !!viewer.preparing);
     // 只转发用户输入；终端对查询序列的自动回复（reply）不是输入，不触发接管。输入法组合不发事件。

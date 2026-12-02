@@ -55,7 +55,7 @@ export class ViewLayers {
   }
 
   /** 把交互图层整份推给渲染器；与上次一样就不推。 */
-  publish(frame: LayerFrame): void {
+  publish(frame: LayerFrame, force = false): void {
     const { width, height } = frame.cell;
     const cursor = frame.terminal.getCursor();
     const next = buildOverlay({
@@ -77,7 +77,7 @@ export class ViewLayers {
       fraction: frame.fraction,
       matches: frame.matches,
     });
-    if (this.#overlay && sameOverlay(this.#overlay, next)) return;
+    if (!force && this.#overlay && sameOverlay(this.#overlay, next)) return;
     this.#overlay = next;
     this.#renderer.overlay(next);
   }

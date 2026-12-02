@@ -113,6 +113,7 @@ export function allowScenePaneCanvas(
   height: number,
   retry: () => void,
   layer: "terminal" | "images" = "terminal",
+  peakPixels = width * height,
 ) {
   const panel = viewport.closest<HTMLElement>(
     ".workspace-tree, .window-scene-slot, [data-scene-role]",
@@ -121,7 +122,7 @@ export function allowScenePaneCanvas(
   const shell = panel.closest(".workbench-shell");
   if (!shell) return false;
   // 旧 backing 尚在时也须计入实际使用量。
-  const allowed = !width || fitsSceneAllocation(shell, width * height);
+  const allowed = !width || fitsSceneAllocation(shell, peakPixels);
   const previous = pressure.get(viewport);
   if (!allowed && previous?.waiting) {
     previous.retries.set(layer, retry);

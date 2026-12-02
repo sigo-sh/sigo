@@ -1,6 +1,7 @@
 import { ScreenReaderLayer } from "./a11y/screen-reader.ts";
 import type { TerminalAppearanceUpdate } from "./appearance.ts";
 import { Emitter } from "./emitter.ts";
+import { buildOverlay } from "./external-overlay.ts";
 import { ImageLayer } from "./images.ts";
 import type { CreateInputBackend } from "./input/backend.ts";
 import { createTextareaBackend } from "./input/textarea-backend.ts";
@@ -288,12 +289,30 @@ class View implements TerminalView {
     this.#reader.invalidate(frame);
     if (this.#loop.visible) {
       // 渲染器收到同一份差分帧后自己画：输入框与图层当场跟上（与帧同一任务发出），不等下一帧。
-      const frame = this.#layerFrame();
+      const layers = this.#layerFrame();
       this.#placeCaret();
-      this.#layers.publish(frame);
-      this.#layers.syncImages(frame);
+      this.#layers.publish(layers, frame === "snapshot");
+      this.#layers.syncImages(layers);
     }
     this.#loop.request();
+  }
+
+  overlayForGrid(cols: number, rows: number, cursor: { x: number; y: number }, alternate: boolean) {
+    const offset = alternate ? 0 : this.#scroll.offset;
+    const preedit = this.#input.preedit;
+    return buildOverlay({
+      terminal: this.#terminal,
+      cols,
+      rows,
+      offset,
+      cellWidth: this.cellSize.width,
+      cellHeight: this.cellSize.height,
+      fraction: alternate ? 0 : this.#scroll.fraction,
+      selection: null,
+      link: null,
+      scrollbarOpacity: 0,
+      preedit: preedit ? { value: preedit, col: cursor.x, row: cursor.y + offset } : null,
+    });
   }
 
   resize(cols: number, rows: number): void {

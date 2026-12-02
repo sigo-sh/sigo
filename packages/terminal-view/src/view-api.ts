@@ -1,5 +1,6 @@
 import type { TerminalAppearanceUpdate } from "./appearance.ts";
 import type {
+  ExternalRendererOverlay,
   ExternalTerminalModel,
   ExternalTerminalRenderer,
   TerminalPrediction,
@@ -260,6 +261,13 @@ export interface TerminalView {
   /** 镜像变化后同步交互图层。完整快照可建立读屏基线，纯光标或标题更新可跳过搜索。 */
   refresh(options?: "snapshot" | { readonly frame?: "snapshot"; readonly search?: boolean }): void;
   resize(cols: number, rows: number): void;
+  /** 在可见网格不变时，按新快照坐标准备回看行与输入法图层。 */
+  overlayForGrid(
+    cols: number,
+    rows: number,
+    cursor: { x: number; y: number },
+    alternate: boolean,
+  ): ExternalRendererOverlay;
   readonly pasteBlocked: TerminalPasteBlock | undefined;
   readonly pasteModePending: boolean;
   readonly pasteMode: TerminalPasteMode | undefined;

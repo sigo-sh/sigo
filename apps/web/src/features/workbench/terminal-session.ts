@@ -300,7 +300,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     const renderer = await hostTerminalRenderer(
       reportDraws,
       reportDraws && viewport
-        ? (width, height, retry) => allowScenePaneCanvas(viewport, width, height, retry)
+        ? (width, height, retry, peakPixels) =>
+            allowScenePaneCanvas(viewport, width, height, retry, "terminal", peakPixels)
         : undefined,
     );
     if (signal.aborted) {

@@ -31,7 +31,12 @@ export interface TerminalRendererOptions {
   /** 每画一帧报一次耗时（`rendered` 事件）；性能门禁与测试用，默认关。 */
   readonly report?: boolean;
   /** 调用方可在建立或扩大画布之前预留新像素。拒绝时保留上一块画布。 */
-  readonly allowCanvas?: (width: number, height: number, retry: () => void) => boolean;
+  readonly allowCanvas?: (
+    width: number,
+    height: number,
+    retry: () => void,
+    peakPixels?: number,
+  ) => boolean;
   /** 这个窗格的每个事件（已校验）。 */
   readonly onEvent?: (event: TerminalRendererEvent) => void;
   /** 开在哪个渲染宿主上；默认页面共用的那个。 */
@@ -50,7 +55,13 @@ export interface TerminalRenderer {
   attach(container: HTMLElement): void;
   configure(look: TerminalRendererLook): void;
   /** 保留原画面，用完整快照准备新网格；新像素就绪时在同一任务内提交命中几何。 */
-  prepareGrid(cols: number, rows: number, snapshot: ArrayBuffer, commit: () => void): boolean;
+  prepareGrid(
+    cols: number,
+    rows: number,
+    snapshot: ArrayBuffer,
+    commit: () => void,
+    overlay?: RendererOverlay,
+  ): boolean | "blocked";
   /** 取消待呈现的快照，仍显示上一次已提交的像素。 */
   cancelGrid(): void;
   /** 交互图层（SIGO-185）：与差分帧按发送顺序应用（结构化克隆，调用方可以继续持有）。 */

@@ -141,7 +141,11 @@ export interface HostTerminalObservation {
 export interface HostTerminalHandlers {
   /** 屏幕帧（尺寸、快照、增量）已应用到镜像。 */
   frame(...args: [...Parameters<TerminalSubscriptionHandlers["frame"]>, prepared?: boolean]): void;
-  prepareGrid?(cols: number, rows: number, snapshot: ArrayBuffer, commit: () => void): boolean;
+  prepareGrid?(
+    frame: Exclude<Parameters<TerminalSubscriptionHandlers["frame"]>[0], { kind: "size" }>,
+    snapshot: ArrayBuffer,
+    commit: () => void,
+  ): boolean | "blocked";
   cancelGrid?(): void;
   sizePending?(): void;
   accountBytes?(bytes: number): void;
@@ -263,9 +267,13 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
       });
       let waitingForSnapshot = false;
       let batch: (() => void)[] | undefined;
+      let budgetBlocked = false;
+      let needsSnapshot = false;
       let ready: (() => void) | undefined;
       function finishBatch() {
         batch = undefined;
+        budgetBlocked = false;
+        needsSnapshot = false;
         ready?.();
         ready = undefined;
       }
@@ -274,7 +282,8 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
         finishBatch();
       }
       function inOrder(apply: () => void) {
-        if (batch) batch.push(apply);
+        if (budgetBlocked) needsSnapshot = true;
+        else if (batch) batch.push(apply);
         else apply();
       }
       const modesPending = (resumeId?: number | null) => {
@@ -312,15 +321,20 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
             if (resized && handlers.prepareGrid) {
               const following: (() => void)[] = [];
               batch = following;
-              if (
-                handlers.prepareGrid(frame.cols, frame.rows, buffer, () => {
-                  if (batch !== following || ended) return;
-                  apply(true);
-                  for (const update of following) update();
-                  finishBatch();
-                })
-              )
-                return;
+              const preparing = handlers.prepareGrid(frame, buffer, () => {
+                if (batch !== following || ended) return;
+                apply(true);
+                for (const update of following) update();
+                const refresh = needsSnapshot;
+                finishBatch();
+                // 预算不足期间 Host 继续推进；回收后重新订阅最新完整画面，避免无界缓存输出。
+                if (refresh) {
+                  subscription?.pause();
+                  subscription?.resume();
+                }
+              });
+              budgetBlocked = preparing === "blocked";
+              if (preparing) return;
               finishBatch();
             }
             inOrder(apply);
@@ -362,7 +376,7 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
           // Host 每次 ready 最多下发一批。在准备放大画布期间，仅保留当前批次后续历史和附件。
           schedule: (tick) =>
             requestAnimationFrame(() => {
-              if (batch) ready = tick;
+              if (batch && !budgetBlocked) ready = tick;
               else tick();
             }),
           portReplaced: () => {

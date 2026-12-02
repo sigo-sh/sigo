@@ -16,14 +16,17 @@ function toView(mirror: ScreenMirror, range: TerminalHostSelection): TerminalRan
 export function terminalViewHost(
   subscription: Pick<TerminalSubscription, "select" | "search" | "searchAvailable">,
   mirror: ScreenMirror,
+  visibleGrid: () => number | undefined = () => 0,
 ): TerminalViewHost {
   return {
     async select(gesture) {
+      const grid = visibleGrid();
+      if (grid === undefined) return null;
       const outcome = await subscription.select({
         ...gesture,
         row: Math.max(0, mirror.sequenceOfRow(gesture.row)),
       });
-      if (!outcome) return null;
+      if (!outcome || grid !== visibleGrid()) return null;
       return {
         selection: outcome.selection && toView(mirror, outcome.selection),
         clicks: outcome.clicks,

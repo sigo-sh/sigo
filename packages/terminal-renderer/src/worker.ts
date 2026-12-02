@@ -102,8 +102,10 @@ function release(pane: Pane) {
   const target = pane.renderer;
   if (!target) return;
   try {
-    if (target.backend() === "webgpu") target.setCanvas(new OffscreenCanvas(1, 1));
-    else target.resize(1, 1);
+    if (target.backend() === "webgpu") {
+      pane.canvas = new OffscreenCanvas(1, 1);
+      target.setCanvas(pane.canvas);
+    } else target.resize(1, 1);
   } catch (error) {
     fail(pane, error);
   }

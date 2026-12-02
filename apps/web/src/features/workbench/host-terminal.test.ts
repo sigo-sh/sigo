@@ -53,10 +53,16 @@ describe("终端查看路径", () => {
     );
     if (route.kind !== "host") throw new Error("未连接 Host");
     const frame = vi.fn();
+    const completions: (() => void)[] = [];
     const { mirror, subscription } = route.route.observe(
       { coreId: "core", address: "t1" },
       {
         frame,
+        prepareGrid(_frame, _snapshot, commit) {
+          if (!frame.mock.calls.length) return false;
+          completions.push(commit);
+          return true;
+        },
         history() {},
         end() {},
       },
@@ -95,7 +101,20 @@ describe("终端查看路径", () => {
     send([1, 3, 6, 0, 1, 0, 0, 0]);
     expect(mirror.getDimensions()).toEqual({ cols: 3, rows: 1 });
     send(snapshot(6));
+    expect(mirror.getDimensions()).toEqual({ cols: 3, rows: 1 });
+    expect(mirror.getCursor().x).toBe(2);
+    send([1, 3, 3, 0, 1, 0, 0, 0]);
+    send(snapshot(3));
+    expect(completions).toHaveLength(2);
+    completions[1]!();
+    completions[0]!();
+    expect(mirror.getDimensions()).toEqual({ cols: 3, rows: 1 });
+    expect(frame).toHaveBeenCalledTimes(2);
+    send([1, 3, 6, 0, 1, 0, 0, 0]);
+    send(snapshot(6));
+    completions[2]!();
     expect(mirror.getDimensions()).toEqual({ cols: 6, rows: 1 });
+    expect(mirror.getCursor().x).toBe(5);
     subscription();
   });
 
