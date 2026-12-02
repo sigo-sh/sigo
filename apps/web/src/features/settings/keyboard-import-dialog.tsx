@@ -248,7 +248,7 @@ export function KeyboardImportDialog({
                 选中即复制将{preview.fields.autoCopy ? "开启" : "关闭"}。
                 {target.terminalExit
                   ? "保留本机退出校准。"
-                  : target.host === "web" && "在终端工具栏试按并保存退出组合后，即可进入终端输入。"}
+                  : target.host === "web" && "在终端下方试按并保存退出组合后，即可进入终端输入。"}
               </p>
               {option !== undefined ? (
                 <p className="m-0">Option 将设为「{optionLabels[option]}」。</p>

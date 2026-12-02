@@ -176,7 +176,7 @@ function KeyboardRestoreDialog({
             ? `保留本机已校准的退出组合 ${terminalExitLabel(current.terminalExit)}。`
             : host === "desktop"
               ? "终端输入仍可通过 Shift+Escape 退出。"
-              : "在终端工具栏试按并保存退出组合后，即可进入终端输入。"}
+              : "在终端下方试按并保存退出组合后，即可进入终端输入。"}
         </p>
         {error && (
           <Alert variant="destructive">

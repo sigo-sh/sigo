@@ -1611,7 +1611,7 @@ function WorkspacePane({
           chatUnavailableReason={
             reported?.agent ? CHAT_NOT_CONNECTED_REASON : "普通终端没有对话记录"
           }
-          menu={!live ? <PaneMenuButton {...menu} /> : undefined}
+          menu={<PaneMenuButton {...menu} />}
           notice={chrome?.banner}
           footer={
             exited ? (
@@ -1644,7 +1644,7 @@ function WorkspacePane({
       inboxEntry={reported}
       onConnectionEnd={refreshTerminals}
       frame={frame}
-      keyboardToolbar={live && <PaneMenuButton {...menu} />}
+      paneMenu={live}
       cardFocused={focused}
       visible={visible}
       retainCanvas={retainCanvas}

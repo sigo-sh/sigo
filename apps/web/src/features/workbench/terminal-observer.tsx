@@ -53,7 +53,7 @@ export function TerminalObserver({
   viewportKey,
   paneFontSize,
   frame,
-  keyboardToolbar,
+  paneMenu = false,
   cardFocused,
   exited = false,
   pane,
@@ -75,7 +75,8 @@ export function TerminalObserver({
   paneFontSize?: number | undefined;
   /** 布局窗格把尺寸和控制提示放进自己的标题栏；没有时（单个终端页）放在终端上方一行。 */
   frame?: (chrome: TerminalChrome, view: ReactNode) => ReactNode;
-  keyboardToolbar?: ReactNode;
+  /** 卡片标题栏里有窗格菜单：输出区可按快捷键聚焦它，说明里写出入口。 */
+  paneMenu?: boolean;
   /**
    * 外层窗格卡片是否焦点（决策 0023）：终端默认底色跟随卡片表面，焦点切换时整卡一起变亮。
    * 单个终端页没有卡片，不传。
@@ -104,8 +105,6 @@ export function TerminalObserver({
   const appearance = useAppearance();
   const fontSize = paneFontSize ?? appearance.terminalFontSize;
   const fontFamily = terminalFontFamily(appearance.terminalFont);
-  const hasKeyboardToolbar = Boolean(keyboardToolbar);
-  const toolbar = useRef<HTMLElement | null>(null);
   const connection = useRef<ViewerConnection | null>(null);
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
@@ -136,14 +135,8 @@ export function TerminalObserver({
     viewport,
     attach,
     controls: viewportControls,
-  } = useTerminalViewport(hasKeyboardToolbar, activeTerminal, actionTarget);
-  const keyboard = useTerminalKeyboardAccess(
-    connection,
-    viewport,
-    toolbar,
-    visible && !exited,
-    viewing,
-  );
+  } = useTerminalViewport(activeTerminal, actionTarget);
+  const keyboard = useTerminalKeyboardAccess(connection, viewport, visible && !exited, viewing);
   const search = useTerminalSearch({
     target: actionTarget,
     active: activeTerminal,
@@ -369,11 +362,6 @@ export function TerminalObserver({
             </div>
           </div>
         </div>
-        {keyboardToolbar && (
-          <nav ref={toolbar} aria-label="终端工具栏" className="flex h-6 shrink-0 justify-end px-2">
-            {keyboardToolbar}
-          </nav>
-        )}
         {activeTerminal && !search.opened && (
           <Button
             type="button"
@@ -413,7 +401,7 @@ export function TerminalObserver({
           ready={viewing && keyboard.enabled}
           visible={visible && !preparing}
           inputActive={keyboard.inputActive}
-          hasToolbar={hasKeyboardToolbar}
+          hasPaneMenu={paneMenu}
           onEnter={keyboard.enter}
           onReturn={keyboard.focusOutput}
         />

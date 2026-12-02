@@ -12,7 +12,7 @@ interface KeyboardGuideProps {
   ready: boolean;
   visible: boolean;
   inputActive: boolean;
-  hasToolbar: boolean;
+  hasPaneMenu: boolean;
   onEnter: () => void;
   onReturn: () => void;
 }
@@ -21,6 +21,7 @@ const TAB_KEY = "Tab";
 const { browser } = webKeyboardHost(navigator.userAgent);
 const appleKeyboard = isAppleKeyboard(navigator.userAgent);
 const paneMenuKey = shortcutChordLabel("Shift+Enter", appleKeyboard ? "macos" : "linux");
+const SHIFT_TAB_KEY = shortcutChordLabel("Shift+Tab", appleKeyboard ? "macos" : "linux");
 const safariAlternateTabKey = shortcutChordLabel("Alt+Tab", "macos");
 
 export function TerminalKeyboardGuide({
@@ -31,7 +32,7 @@ export function TerminalKeyboardGuide({
   ready,
   visible,
   inputActive,
-  hasToolbar,
+  hasPaneMenu,
   onEnter,
   onReturn,
 }: KeyboardGuideProps) {
@@ -55,7 +56,7 @@ export function TerminalKeyboardGuide({
                 按 <Kbd>{TERMINAL_ENTRY}</Kbd> 输入。输入时按 <Kbd>{exitLabel}</Kbd> 返回输出区。
               </>
             )}
-            {hasToolbar && (
+            {hasPaneMenu && (
               <>
                 {!desktop && (
                   <>
@@ -75,7 +76,7 @@ export function TerminalKeyboardGuide({
                   </>
                 ) : (
                   <>
-                    按 <Kbd>{TAB_KEY}</Kbd> 可继续访问窗格工具栏。
+                    按 <Kbd>{SHIFT_TAB_KEY}</Kbd> 可回到窗格标题栏。
                   </>
                 )}
               </>

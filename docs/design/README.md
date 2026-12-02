@@ -381,7 +381,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 ### Web · 终端键盘入口与退出（TerminalKeyboardAccess）
 
-- 工具栏位于终端输出与进入说明之间，输入时额外提供「返回输出区」按钮。输出区保留既有「终端画面」名称，输入框和读屏输出列表各自命名。单个终端页沿用既有无窗格菜单结构。。理由：沿用窗格菜单和终端读屏结构，确保输出后按 Tab 可到菜单，并支持指针退出。（SIGO-229 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu、Desktop platform=desktop，state=ready / input / output / menu）
+- 不设底部终端工具栏，窗格菜单与其它窗格一致留在卡片标题栏；进入说明改为「按 Shift+Tab 可回到窗格标题栏」，输出区按 Shift+Enter 仍直接聚焦窗格菜单。输入时额外提供「返回输出区」按钮。输出区保留既有「终端画面」名称，输入框和读屏输出列表各自命名。单个终端页沿用既有无窗格菜单结构。。理由：底部单独一行只放菜单，位置随窗格状态在标题栏与底部间跳动；菜单统一放标题栏，键盘入口由 Shift+Enter 与 Shift+Tab 覆盖，并支持指针退出。（SIGO-229 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu、Desktop platform=desktop，state=ready / input / output / menu）
 - 试按收到组合后可立即「试按另一个组合」，界面显示当前候选；保存失败提示站点存储错误。。理由：宿主可能在事件送达时同时触发操作，允许原位重试并清空已收到状态。（SIGO-229 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu）
 - Web 输出区可用 Shift+Enter 聚焦窗格菜单。Safari 提示 Tab 导航范围取决于浏览器设置。。理由：画板按默认 Tab 次序描述工具栏。WebKit 默认导航可能跳过按钮，输出区提供显式入口并保留浏览器的自然 Tab 次序。（SIGO-228 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu）
 - 桌面提示展示当前有效退出组合，校准后可以显示 Ctrl+Shift+F12 或 Ctrl+Shift+F9。。理由：画板展示默认 Shift+Escape，界面在设置确认保存后用同一提示位置展示本机组合。（SIGO-228 · Desktop platform=desktop，state=ready / input / output / menu）

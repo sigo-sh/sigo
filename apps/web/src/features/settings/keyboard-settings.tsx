@@ -155,7 +155,7 @@ function KeyboardActionRow({
           <p className="m-0 text-body-sm text-fg-muted">
             {onCalibrate
               ? "试按并保存新组合后，才会替换当前退出键。"
-              : "替换退出键前，先在终端工具栏试按并保存新组合。"}
+              : "替换退出键前，先在终端下方试按并保存新组合。"}
           </p>
         )}
       </div>

@@ -27,7 +27,6 @@ const browserKeyboardHost = webKeyboardHost(navigator.userAgent);
 export function useTerminalKeyboardAccess(
   connection: RefObject<ViewerConnection | null>,
   viewport: RefObject<HTMLDivElement | null>,
-  toolbar: RefObject<HTMLElement | null>,
   visible: boolean,
   viewing: boolean,
 ) {
@@ -82,9 +81,12 @@ export function useTerminalKeyboardAccess(
       !event.ctrlKey &&
       !event.metaKey
     ) {
-      const trigger = toolbar.current?.querySelector<HTMLButtonElement>(
-        "button[data-pane-menu]:not(:disabled):not([aria-disabled=true])",
-      );
+      // 窗格菜单在卡片标题栏里，从输出区往上找所属卡片。
+      const trigger = viewport.current
+        ?.closest("[data-slot='pane-card']")
+        ?.querySelector<HTMLButtonElement>(
+          "button[data-pane-menu]:not(:disabled):not([aria-disabled=true])",
+        );
       if (
         trigger &&
         trigger.getClientRects().length > 0 &&

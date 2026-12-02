@@ -113,8 +113,12 @@ test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后�
     await page.keyboard.press(alternateExit);
     await expect(output).toBeFocused();
     await page.screenshot({ path: join(evidence, "access-web-output.png") });
-    const toolbarKey = browserName === "webkit" ? "Shift+Enter" : "Tab";
-    await page.keyboard.press(toolbarKey);
+    // 窗格菜单在卡片标题栏：输出区按 Shift+Enter 直达，Shift+Tab 也能回到它。
+    await page.keyboard.press("Shift+Enter");
+    await expect(menu).toBeFocused();
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+    await expect(output).toBeFocused();
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
     await expect(menu).toBeFocused();
     if (browserName === "webkit")
       await expect(output).toHaveAccessibleDescription(/导航范围取决于浏览器设置/);
@@ -123,7 +127,7 @@ test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后�
     await page.screenshot({ path: join(evidence, "access-web-menu.png") });
     await page.keyboard.press("Escape");
     await expect(menu).toBeFocused();
-    await page.keyboard.press(browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
     await expect(output).toBeFocused();
     await output.press("Enter");
     await page.keyboard.type("b");
@@ -150,13 +154,13 @@ test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后�
     await page.getByRole("button", { name: "返回输出区" }).click();
     await expect(output).toBeFocused();
     if (process.env.SIGO_TEST_HC) {
-      // 回看按钮出现时，输出区的下一个停靠点仍应是窗格菜单。
+      // 回看按钮出现时，输出区往回一个停靠点仍应是标题栏里的窗格菜单。
       await output.hover();
       await page.mouse.wheel(0, -100_000);
       await expect(page.getByRole("button", { name: "回到最新", exact: true })).toBeVisible();
     }
-    await page.keyboard.press(toolbarKey);
-    await test.info().attach("从输出区访问工具栏后的焦点", {
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
+    await test.info().attach("从输出区回到窗格菜单后的焦点", {
       body: await page.evaluate(() => document.activeElement?.outerHTML ?? ""),
       contentType: "text/html",
     });
