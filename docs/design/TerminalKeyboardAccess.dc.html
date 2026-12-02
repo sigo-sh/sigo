@@ -112,7 +112,7 @@ class Component extends DCLogic {
       platform, isWeb, needsCalibration, calibrationOpen, calibrationReceived, calibrationFailed,
       inputActive, menuOpen, canEnter: !needsCalibration && !inputActive,
       menuExpanded: menuOpen ? 'true' : 'false',
-      outputFocus: state === 'output' || inputActive ? 'focus-frame' : '',
+      outputFocus: state === 'output' ? 'focus-frame' : '',
       outputRole: inputActive ? 'textbox' : 'region',
       outputLabel: inputActive ? '终端输入' : '终端输出',
       captureFocus: state === 'testing' ? 'focus-frame' : '',

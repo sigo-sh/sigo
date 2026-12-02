@@ -324,7 +324,7 @@ export function TerminalObserver({
         <div
           ref={viewport}
           inert={windowRole === "source"}
-          className="terminal-viewport focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:ring-inset data-terminal-input-active:ring-2 data-terminal-input-active:ring-line-focus data-terminal-input-active:ring-inset"
+          className="terminal-viewport focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:ring-inset"
           data-scene-address={address}
           data-scene-look={look}
           data-scene-font-size={fontSize}
