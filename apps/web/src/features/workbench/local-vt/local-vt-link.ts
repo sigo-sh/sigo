@@ -6,11 +6,19 @@
 //   在通道 worker 里排到这次接管确认（新代次）之后。
 // - 回看历史按页从解析 worker 读（ScreenModel），搜索交给解析 worker 里的 libghostty（local-search.ts，SIGO-287）。
 // 过渡期只有本机回环页面（含 `pnpm dev` 的 Vite 页面）走这里；桌面与经中继的 Web 仍走 Host（terminal-host-link.ts）。
-// 尚未接入：鼠标上报、图片粘贴、预测回显（后续 SIGO-282 子票）。
+// SIGO-288：鼠标上报（主线程 libghostty mouse encoder，按 SAB 模式位）、OSC 8 超链接、modifyOtherKeys，
+// 图片粘贴经数据通道交给 Companion 落盘再写路径（ADR-0027）。尚未接入：预测回显。
 import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
 import { mountTerminalView, type TerminalInput, type TerminalView } from "@sigo/terminal-view";
 import { CELL_WORDS, decodeExtras, EXTRA_WORDS, rowText } from "@sigo/terminal-vt/layout";
-import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
+import { checkTerminalImageSize, terminalImagePasteResult } from "@sigo/terminals/client";
+import {
+  terminalImageTypeSchema,
+  type ControlHolder,
+  type PasteResult,
+  type TerminalGrid,
+  type TerminalReference,
+} from "@sigo/terminals/contract";
 import type { Dispatch, SetStateAction } from "react";
 
 import { currentTerminalLook } from "../../settings/terminal-appearance.ts";
@@ -100,6 +108,12 @@ export async function observeLocalVt(
   let held = false;
   let detachViewport: ReturnType<AttachTerminalViewport>;
   let frame = 0;
+  /** 等 Companion 回结果的图片粘贴。 */
+  const pastes = new Map<number, (result: PasteResult) => void>();
+  const settlePastes = () => {
+    for (const settle of pastes.values()) settle("rejected");
+    pastes.clear();
+  };
 
   /** 前台可见或正在场景槽里准备：都要收画面、画画面。 */
   const drawing = () => viewer.visible || !!viewer.preparing;
@@ -157,6 +171,10 @@ export async function observeLocalVt(
       case "unsent":
         ports.setError("输入没有发出。");
         return;
+      case "paste":
+        pastes.get(event.pasteId)?.(event.result);
+        pastes.delete(event.pasteId);
+        return;
       case "clipboard": {
         const allowed = terminalClipboardWrite(event.text, {
           paneFocused: viewer.terminal?.hasFocus() ?? false,
@@ -169,6 +187,7 @@ export async function observeLocalVt(
         return;
       }
       case "unmounted":
+        settlePastes();
         if (!viewer.visible) ports.expireHidden();
         ports.setStatus(
           event.reason === "terminal_unavailable" || event.reason === "terminal_ended"
@@ -178,6 +197,7 @@ export async function observeLocalVt(
         viewer.disconnect();
         return;
       case "end":
+        settlePastes();
         if (!viewer.visible) ports.expireHidden();
         ports.setStatus("closed");
         viewer.disconnect();
@@ -236,39 +256,72 @@ export async function observeLocalVt(
     if (force || owner === "none") takingId = mount.take(target.cols, target.rows);
   }
 
+  /** 没有输入权时先接管（接管 + RESIZE 一条记录）；之后的输入与图片在通道 worker 里排到回执之后。 */
+  function takeForInput() {
+    if (ownsInput() || takingId !== undefined) return;
+    const container = ports.viewport();
+    const view = viewer.terminal;
+    const target = container && view ? preferredGrid(container, view) : grid;
+    if (target) takingId = mount.take(target.cols, target.rows);
+  }
+
   function write(bytes: Uint8Array) {
     if (!bytes.byteLength) return;
-    // 没有输入权时先接管（接管 + RESIZE 一条记录），字节在通道 worker 里排到回执之后。
-    if (!ownsInput() && takingId === undefined) {
-      const container = ports.viewport();
-      const view = viewer.terminal;
-      const target = container && view ? preferredGrid(container, view) : grid;
-      if (target) takingId = mount.take(target.cols, target.rows);
-    }
+    takeForInput();
     mount.input(bytes);
   }
 
+  /**
+   * 图片粘贴（ADR-0027）：整张交给数据通道，Companion 落盘后按代次写路径。用户发起的粘贴算有意输入，
+   * 没有输入权时与按键一样先接管。`signal` 中止（切换窗格、失焦、后续操作）时取消尚未提交的那次。
+   */
+  async function pasteImage(image: Blob, bracketed: boolean, signal: AbortSignal) {
+    checkTerminalImageSize(image.size);
+    const type = terminalImageTypeSchema.safeParse(image.type);
+    if (!type.success) return terminalImagePasteResult("invalid");
+    const data = new Uint8Array(await image.arrayBuffer());
+    signal.throwIfAborted();
+    takeForInput();
+    const pasteId = mount.pasteImage(type.data, bracketed, data);
+    const result = await new Promise<PasteResult>((resolve) => {
+      pastes.set(pasteId, resolve);
+      signal.addEventListener(
+        "abort",
+        () => {
+          if (pastes.has(pasteId)) mount.cancelPaste(pasteId);
+        },
+        { once: true },
+      );
+    });
+    return terminalImagePasteResult(result);
+  }
+
   function onInput(input: TerminalInput) {
-    if (!model || element.closest("[inert], [hidden]")) return;
-    const { kind, key, data } = input;
-    // 指针派生的输入不算有意输入（GLOSSARY「接管」）：本机持有输入权才送。鼠标上报本路径尚未接入。
-    if (kind === "mouse") return;
+    const { kind, key, data, mouse } = input;
+    // 窗格藏起来（切到别的标签）之后只放行松开：已送达的按下要在原终端收到一次松开。
+    if (!model || (key?.action !== "release" && element.closest("[inert], [hidden]"))) return;
+    // 指针派生的输入不算有意输入（GLOSSARY「接管」）：本机持有输入权才送，按程序此刻的上报模式编码。
+    if (kind === "mouse") {
+      if (!mouse || !ownsInput()) return;
+      const bytes = channel.mouse.encode(mouse, model.mouseModes());
+      if (bytes.byteLength) mount.input(bytes);
+      return;
+    }
     if (kind === "wheel" && !ownsInput()) return;
+    // 后来的按键、文字、粘贴优先：尚未提交的图片粘贴取消（ADR-0027）。
+    // 松开不算（粘贴快捷键的松开会跟在粘贴之后）。
+    if ((kind === "key" && key?.action !== "release") || kind === "text" || kind === "paste")
+      viewer.cancelClipboard?.();
     if (key) {
-      if (key.action === "release" && !ownsInput()) return;
-      const kitty = model.kittyKeyboardFlags;
+      // 没有输入权时，松开与连发都不是新的有意输入：不接管、不送（别处接管后旧按键的连发不抢回来）。
+      // 本端接管还在等回执时照常排队：按下已排在回执之后，松开要跟上。
+      if (key.action !== "press" && !ownsInput() && takingId === undefined) return;
+      const modes = model.keyModes();
       const legacy =
-        key.legacyEdit && kitty === 0 && key.action !== "release"
+        key.legacyEdit && modes.kittyFlags === 0 && key.action !== "release"
           ? LEGACY_EDIT_BYTES[key.legacyEdit]
           : undefined;
-      const bytes = legacy
-        ? encoder.encode(legacy)
-        : channel.keys.encode(key, {
-            cursorKeys: model.getMode(1),
-            keypad: model.getMode(66),
-            kittyFlags: kitty,
-          });
-      write(bytes);
+      write(legacy ? encoder.encode(legacy) : channel.keys.encode(key, modes));
       return;
     }
     if (kind === "paste" && input.pasteMode === undefined) {
@@ -326,6 +379,7 @@ export async function observeLocalVt(
   window.addEventListener("focus", onAttention);
   document.addEventListener("visibilitychange", onVisibility);
   viewer.localVt = {
+    pasteImage,
     visibilityChanged(visible) {
       mount.setVisible(drawing());
       if (visible) claim(true);
@@ -356,6 +410,7 @@ export async function observeLocalVt(
       window.removeEventListener("focus", onAttention);
       document.removeEventListener("visibilitychange", onVisibility);
       detachViewport?.dispose();
+      settlePastes();
       mount.dispose();
       delete viewer.localVt;
     },

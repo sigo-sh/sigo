@@ -4,7 +4,10 @@ import {
   CHANNEL_END_REASONS,
   CONTROL_OWNERS,
   controlHolderSchema,
+  MAX_TERMINAL_IMAGE_BYTES,
+  PASTE_RESULTS,
   TAKE_RESULTS,
+  terminalImageTypeSchema,
   UNMOUNT_REASONS,
 } from "@sigo/terminals/contract";
 import { z } from "zod";
@@ -53,6 +56,23 @@ export const toChannelSchema = z.discriminatedUnion("t", [
   z.strictObject({ t: z.literal("resize"), mountId, cols: size, rows: size }),
   /** 主线程已编码好的输入字节（按键、粘贴、输入法确认的文字）。 */
   z.strictObject({ t: z.literal("input"), mountId, data: bytes }),
+  /**
+   * 一整张图片（ADR-0027，SIGO-288）：worker 切成 image 记录，与输入同一条队列排序、带发出时的代次；
+   * `bracketed` 是主线程此刻读到的 DEC 2004。
+   */
+  z.strictObject({
+    t: z.literal("image"),
+    mountId,
+    pasteId: mountId,
+    type: terminalImageTypeSchema,
+    bracketed: z.boolean(),
+    data: bytes.refine(
+      (data) => data.byteLength > 0 && data.byteLength <= MAX_TERMINAL_IMAGE_BYTES,
+      "image size",
+    ),
+  }),
+  /** 取消尚未提交的图片粘贴（切换窗格、失焦、终端变了）。 */
+  z.strictObject({ t: z.literal("pasteCancel"), mountId, pasteId: mountId }),
   /** 读本地历史第 `start` 行起（0 最旧）的 `count` 行（SIGO-287）。 */
   z.strictObject({
     t: z.literal("history"),
@@ -97,6 +117,13 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
   z.strictObject({ t: z.literal("unsent"), mountId, bytes: z.number().int().min(0) }),
   z.strictObject({ t: z.literal("unmounted"), mountId, reason: z.enum(UNMOUNT_REASONS) }),
   z.strictObject({ t: z.literal("clipboard"), mountId, text: z.string() }),
+  /** 图片粘贴的结果（Companion 的 paste 记录；排队时就被拒的由 worker 直接回 rejected）。 */
+  z.strictObject({
+    t: z.literal("paste"),
+    mountId,
+    pasteId: mountId,
+    result: z.enum(PASTE_RESULTS),
+  }),
   /** 本地历史读取的结果（打包格式同屏幕 SAB）。 */
   z.strictObject({
     t: z.literal("history"),

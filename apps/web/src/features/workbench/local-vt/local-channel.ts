@@ -2,8 +2,12 @@ import wasmUrl from "@sigo/terminal-vt/ghostty-vt.wasm?url";
 // 本地呈现路径的主线程一侧（ADR-0028，SIGO-285）：一页一个数据通道 worker；主线程编译一次 wasm 版
 // libghostty-vt，交给 worker 里的解析引擎，自己再起一个只做按键编码的小实例。主线程不收终端字节：
 // worker 只回屏幕 SAB、PTY 尺寸与控制状态。
-import { createKeyEncoder, type KeyEncoder } from "@sigo/terminal-vt/input";
-import { TERMINAL_RECORDS_PATH, type TerminalReference } from "@sigo/terminals/contract";
+import { createInputEncoders, type KeyEncoder, type MouseEncoder } from "@sigo/terminal-vt/input";
+import {
+  TERMINAL_RECORDS_PATH,
+  type TerminalImageType,
+  type TerminalReference,
+} from "@sigo/terminals/contract";
 
 import { readDesktopBridge } from "../../desktop/desktop-workbench.ts";
 import { requestDesktopRecordLink } from "../../desktop/terminal-records.ts";
@@ -40,6 +44,10 @@ export interface LocalMount {
   setVisible(visible: boolean): void;
   /** 已编码好的输入字节；没有输入权时 worker 排到接管回执之后。 */
   input(data: Uint8Array): void;
+  /** 一整张图片交给通道（与输入同一条队列）；返回 pasteId，结果以 `paste` 事件回来。 */
+  pasteImage(type: TerminalImageType, bracketed: boolean, data: Uint8Array<ArrayBuffer>): number;
+  /** 取消尚未提交的图片粘贴。 */
+  cancelPaste(pasteId: number): void;
   /** 本地历史第 `start` 行起（0 最旧）至多 `count` 行，带读取时的 SAB 帧号（SIGO-287）。 */
   history(start: number, count: number): Promise<LocalHistory>;
   /** 在本地屏幕与历史里搜索，匹配从新到旧（SIGO-287）。 */
@@ -49,6 +57,7 @@ export interface LocalMount {
 
 export interface LocalChannel {
   readonly keys: KeyEncoder;
+  readonly mouse: MouseEncoder;
   mount(
     reference: TerminalReference,
     visible: boolean,
@@ -84,7 +93,7 @@ export function localChannel(): Promise<LocalChannel> {
 
 async function createLocalChannel(): Promise<LocalChannel> {
   const module = await WebAssembly.compileStreaming(fetch(wasmUrl));
-  const keys = await createKeyEncoder(module);
+  const { keys, mouse } = await createInputEncoders(module);
   const worker = new Worker(new URL("./channel-worker.ts", import.meta.url), {
     type: "module",
     name: "sigo-terminal-channel",
@@ -93,6 +102,12 @@ async function createLocalChannel(): Promise<LocalChannel> {
     worker.postMessage(message, transfer);
   post({ t: "init", module });
   const listeners = new Map<number, (event: LocalMountEvent) => void>();
+  // 验收埋点（只在开发服务器与测试构建里）：本页经数据通道发出的接管，按发出顺序（终端地址与行列）。
+  // Host 路径的接管看 /api/terminal/control 请求；本路径的接管在 worker 的 WebSocket 里，页面探针看不到。
+  const takes: { address: string; cols: number; rows: number }[] = [];
+  if (import.meta.env.DEV || import.meta.env.VITE_SIGO_TEST_HOOKS === "1")
+    Reflect.set(globalThis, "sigoLocalTakes", takes);
+  let nextPaste = 1;
   const pending = new Map<
     number,
     { readonly resolve: (reply: Reply) => void; readonly reject: (error: Error) => void }
@@ -135,6 +150,7 @@ async function createLocalChannel(): Promise<LocalChannel> {
   });
   return {
     keys,
+    mouse,
     mount(reference, visible, onEvent) {
       const id = nextMount++;
       listeners.set(id, onEvent);
@@ -150,6 +166,7 @@ async function createLocalChannel(): Promise<LocalChannel> {
         id,
         take(cols, rows) {
           const takeId = nextTake++;
+          takes.push({ address: reference.address, cols, rows });
           post({ t: "take", mountId: id, takeId, cols, rows });
           return takeId;
         },
@@ -159,6 +176,12 @@ async function createLocalChannel(): Promise<LocalChannel> {
           const copy = data.slice();
           post({ t: "input", mountId: id, data: copy }, [copy.buffer]);
         },
+        pasteImage(type, bracketed, data) {
+          const pasteId = nextPaste++;
+          post({ t: "image", mountId: id, pasteId, type, bracketed, data }, [data.buffer]);
+          return pasteId;
+        },
+        cancelPaste: (pasteId) => post({ t: "pasteCancel", mountId: id, pasteId }),
         async history(start, count) {
           const reply = await request({
             t: "history",

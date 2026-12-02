@@ -12,6 +12,27 @@ import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts"
 // 观察、接管、Spaces、Inbox、命令面板、窗格、布局这类以浏览器为主的场景默认用它；
 // 账号、中继、受信设备的场景用 `linked-environment.ts`。
 
+/**
+ * 本地呈现路径（ADR-0028）过渡期由页面开关打开：设 `SIGO_TEST_LOCAL_PRESENTATION=on` 时，本机工作台用例的页面
+ * 一律打开开关，同一份 spec 在新路径上复跑（SIGO-288）。开关随 Host 删除（SIGO-295）一起去掉。
+ */
+export const localPresentation = process.env.SIGO_TEST_LOCAL_PRESENTATION === "on";
+
+/** 在页面的每次导航前打开本地呈现开关（`local-channel.ts` 的 LOCAL_PRESENTATION_SWITCH）。 */
+export async function openLocalPresentation(page: Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem("sigo:local-presentation", "on"));
+}
+
+/** 本地呈现路径上本页经数据通道发出的接管（测试构建的埋点 `sigoLocalTakes`），按发出顺序。 */
+export async function localTakes(
+  page: Page,
+): Promise<{ address: string; cols: number; rows: number }[]> {
+  return page.evaluate(() => {
+    const takes: unknown = Reflect.get(globalThis, "sigoLocalTakes");
+    return Array.isArray(takes) ? structuredClone(takes) : [];
+  });
+}
+
 export interface LocalEnvironmentOptions {
   /** 测试根目录：Companion 状态放在 `<root>/state`，HOME 指到这里。 */
   root: string;
@@ -136,6 +157,7 @@ export async function startLocalEnvironment(
       href: new URL(`/computers/${environmentId}`, origin).href,
       async signIn(page) {
         if (!options.uncalibratedKeyboard) await seedTerminalKeyboardCalibration(page, origin);
+        if (localPresentation) await openLocalPresentation(page);
         await signInLocalOwner(page.context(), stateDirectory, origin);
       },
       owner: () => localOwnerFetch(stateDirectory, origin),

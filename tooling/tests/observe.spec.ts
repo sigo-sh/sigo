@@ -11,7 +11,12 @@ import { installApiProbe, pageAccessSession } from "./api-probe.ts";
 import { captureScreen, coreRpc, layoutRpc, readProbe, startCore } from "./core-fixture.ts";
 import { environmentRequest } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
-import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import {
+  localPresentation,
+  localTakes,
+  startLocalEnvironment,
+  type LocalEnvironment,
+} from "./local-environment.ts";
 import { openTerminalScene, terminalCanvas, waitForScene } from "./scene-fixture.ts";
 import { calibratedExitKey } from "./terminal-keyboard-fixture.ts";
 
@@ -462,14 +467,20 @@ test("直接在终端里输入：中文候选回车和 Web 退出键不进终端
     // SIGO-189 起浏览器也走终端 Host：输入经远程通道（Worker 里）交给 Companion 内嵌的 Host，页面的 API
     // 探针只看得到接管请求；送到 core 的字节以夹具 / 探针为准。
     /** 页面发往终端的接管请求，按发出顺序。 */
+    // 本地呈现路径（SIGO-288）的接管经数据通道，读测试构建的埋点。
     const terminalRequests = async () =>
-      (await probe.requests()).flatMap(({ path, body }): SentRequest[] => {
-        if (path === "/api/terminal/control") {
-          const { grid } = body as { grid: { cols: number; rows: number } };
-          return [{ kind: "control", grid }];
-        }
-        return [];
-      });
+      localPresentation
+        ? (await localTakes(page)).map(({ cols, rows }): SentRequest => ({
+            kind: "control",
+            grid: { cols, rows },
+          }))
+        : (await probe.requests()).flatMap(({ path, body }): SentRequest[] => {
+            if (path === "/api/terminal/control") {
+              const { grid } = body as { grid: { cols: number; rows: number } };
+              return [{ kind: "control", grid }];
+            }
+            return [];
+          });
     await openLocal(local, page);
     await page.getByRole("link", { name: "reconnect-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
@@ -720,10 +731,13 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
     const [screen, { probe }] = await Promise.all([captureScreen(page), captureInput(page)]);
     // SIGO-189 起浏览器也走终端 Host：页面的 API 探针只看得到接管请求，按键、鼠标经远程通道交给 Host 编码；
     // 送到程序的字节以夹具 / 探针为准。
+    // 本地呈现路径（SIGO-288）的接管经数据通道，读测试构建的埋点。
     const terminalRequests = async () =>
-      (await probe.requests()).flatMap(({ path }) =>
-        path === "/api/terminal/control" ? ["control"] : [],
-      );
+      localPresentation
+        ? (await localTakes(page)).map(() => "control")
+        : (await probe.requests()).flatMap(({ path }) =>
+            path === "/api/terminal/control" ? ["control"] : [],
+          );
     const keys = async () => (await core?.probe())?.keys ?? "";
     await openLocal(local, page);
     await page.getByRole("link", { name: "wheel-probe" }).click();
@@ -735,14 +749,18 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
     const otherProbe = await installApiProbe(other);
     await openLocal(local, other);
     await other.getByRole("link", { name: "wheel-probe" }).click();
-    await expect
-      .poll(async () => (await otherProbe.requests("/api/terminal/control")).length)
-      .toBe(1);
+    const otherTakes = async () =>
+      localPresentation
+        ? (await localTakes(other!)).map((grid) => ({ grid }))
+        : (await otherProbe.requests("/api/terminal/control")).map(({ body }) =>
+            takeControlSchema.parse(body),
+          );
+    await expect.poll(async () => (await otherTakes()).length).toBe(1);
     await expect(page.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");
     const afterHandoff = async () => (await terminalRequests()).slice(1);
-    const { grid } = takeControlSchema.parse(
-      (await otherProbe.requests("/api/terminal/control")).at(-1)?.body,
-    );
+    const taken = (await otherTakes()).at(-1);
+    if (!taken) throw new Error("另一台设备没有接管");
+    const { grid } = taken;
     const gridBefore = [grid.cols, grid.rows];
     await expect.poll(async () => (await core!.probe()).grid).toEqual(gridBefore);
     const canvas = page.getByRole("region", { name: "终端画面" }).locator("canvas");

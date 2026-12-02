@@ -1,4 +1,4 @@
-import type { CoreSessions } from "@sigo/environment/server";
+import type { CoreObservationRoute, CoreSessions } from "@sigo/environment/server";
 import {
   decodeTerminalRecords,
   encodeTerminalRecord,
@@ -17,6 +17,7 @@ import {
 } from "@sigo/terminals/contract";
 import { observeTerminal, TerminalUnavailable, type TerminalControl } from "@sigo/terminals/server";
 
+import { MountImages, openImageLanding, type OpenImageLanding } from "./terminal-data-images.ts";
 import type { WorkbenchAccess } from "./workbench.ts";
 
 // 终端数据通道（SIGO-284，ADR-0028）：一条通道承载多个终端，core 的原始字节按二进制记录直接转发，
@@ -59,6 +60,8 @@ export interface TerminalDataChannelOptions {
   terminalControl: TerminalControl;
   /** Companion 正在停止：此时结束的通道报 `shutdown`，不报换 core。 */
   shuttingDown?: () => boolean;
+  /** 图片粘贴的落盘（默认经 herdr-core 文件 RPC；测试换替身）。 */
+  openImageLanding?: OpenImageLanding;
 }
 
 /** 打开的通道：传输层把收到的消息交给 `receive`，对端断开时调 `close`。 */
@@ -87,6 +90,9 @@ interface Mount {
   epoch: number;
   last?: ControlRecord;
   lease?: Lease;
+  /** 正在查看的 core 实例（图片落盘要核对同一实例）。 */
+  route?: CoreObservationRoute;
+  images?: MountImages;
 }
 
 export class TerminalDataChannels {
@@ -195,7 +201,10 @@ class DataChannel implements OpenChannel {
     if (this.#ended) return;
     this.#ended = true;
     this.#cleanup?.();
-    for (const mount of this.#mounts.values()) mount.controller.abort();
+    for (const mount of this.#mounts.values()) {
+      mount.images?.dispose();
+      mount.controller.abort();
+    }
     this.#mounts.clear();
     this.#lifetime.abort();
     this.#release();
@@ -231,6 +240,7 @@ class DataChannel implements OpenChannel {
     switch (record.kind) {
       case "unmount":
         this.#mounts.delete(mount.id);
+        mount.images?.dispose();
         mount.controller.abort();
         this.#send({ kind: "unmounted", mountId: mount.id, reason: "unmounted" });
         return;
@@ -241,6 +251,8 @@ class DataChannel implements OpenChannel {
         return this.#take(mount, record.takeId, { cols: record.cols, rows: record.rows });
       case "input":
       case "resize": {
+        // 用户后来的输入优先：尚未提交的图片粘贴取消（ADR-0027）。
+        if (record.kind === "input") mount.images?.supersede();
         const lease = mount.lease;
         const { streamId } = mount;
         const result =
@@ -262,15 +274,53 @@ class DataChannel implements OpenChannel {
         return;
       }
       case "image":
-        // 经数据通道的图片粘贴由后续票接上；先明确回「不支持」，客户端走现有图片接口。
-        this.#send({
-          kind: "paste",
-          mountId: mount.id,
-          pasteId: record.pasteId,
-          result: "unsupported",
-        });
+        if (!this.#access.mayControl()) {
+          this.#send({
+            kind: "paste",
+            mountId: mount.id,
+            pasteId: record.pasteId,
+            result: "rejected",
+          });
+          return;
+        }
+        // 不等落盘：图片在自己的串行链上进行，后面的按键记录照常处理。
+        this.#images(mount).receive(record);
+        return;
+      case "paste_cancel":
+        mount.images?.cancel(record.pasteId);
         return;
     }
+  }
+
+  #images(mount: Mount): MountImages {
+    mount.images ??= new MountImages({
+      open: this.#options.openImageLanding ?? openImageLanding,
+      route: () => mount.route,
+      write: (epoch, bytes) => {
+        const { lease, streamId } = mount;
+        if (
+          this.#ended ||
+          this.#mounts.get(mount.id) !== mount ||
+          !lease ||
+          !streamId ||
+          lease.epoch !== epoch ||
+          !this.#access.mayControl()
+        )
+          return false;
+        return (
+          this.#options.terminalControl.input(
+            this.#access.controlScopeId,
+            { streamId, ...lease },
+            bytes,
+          ) === "accepted"
+        );
+      },
+      reply: (pasteId, result) => {
+        if (this.#mounts.get(mount.id) === mount)
+          this.#send({ kind: "paste", mountId: mount.id, pasteId, result });
+      },
+    });
+    return mount.images;
   }
 
   #mount(id: number, reference: TerminalReference, visible: boolean) {
@@ -300,7 +350,13 @@ class DataChannel implements OpenChannel {
       environmentId,
       mount.reference,
       signal,
-      undefined,
+      (route) => {
+        const previous = mount.route;
+        mount.route = route;
+        // 同一地址换了实例（keep 重启等）：尚未提交的图片粘贴取消，路径不交给新实例（ADR-0027）。
+        if (previous && (previous.pid !== route.pid || previous.createdMs !== route.createdMs))
+          mount.images?.supersede();
+      },
       { history: LOCAL_ATTACH_HISTORY_LINES },
     );
     let reason: UnmountReason = "terminal_ended";
@@ -333,6 +389,7 @@ class DataChannel implements OpenChannel {
     }
     if (signal.aborted || this.#mounts.get(mount.id) !== mount) return;
     this.#mounts.delete(mount.id);
+    mount.images?.dispose();
     this.#send({ kind: "unmounted", mountId: mount.id, reason });
   }
 

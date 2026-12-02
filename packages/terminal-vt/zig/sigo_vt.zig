@@ -49,10 +49,17 @@ const Info = struct {
     const scrollback = 11;
     const held = 12;
     const history_cols = 13;
+    const key_flags = 14;
+};
+
+/// info.key_flags 的位：按键编码要看、但不是 DEC 模式的终端状态。
+const KeyFlags = struct {
+    /// xterm modifyOtherKeys 第 2 级（CSI > 4 ; 2 m）。
+    const modify_other_keys_2: u32 = 1;
 };
 
 /// 输入层与渲染需要的 DEC 私有模式，按位放进 info.modes（顺序与 `src/layout.ts` 的 `TRACKED_MODES` 一致）。
-const TRACKED_MODES = [_]u16{ 1, 66, 2004, 9, 1000, 1002, 1003, 1005, 1006, 1015, 1004, 25, 1016, 2026, 7, 6, 12, 45 };
+const TRACKED_MODES = [_]u16{ 1, 66, 2004, 9, 1000, 1002, 1003, 1005, 1006, 1015, 1004, 25, 1016, 2026, 7, 6, 12, 45, 67, 1035, 1036 };
 
 const Event = struct {
     const bell = 1;
@@ -423,6 +430,12 @@ fn fillInfo(t: *Term, cols: u32, rows: u32) void {
     var kitty: u8 = 0;
     _ = c.terminal.get(t.raw, .kitty_keyboard_flags, @ptrCast(&kitty));
     t.info[Info.kitty] = kitty;
+    // modifyOtherKeys 不是 DEC 模式，C API 没有读口；与库自己的 key encoder（fromTerminal）读同一个字段。
+    var key_flags: u32 = 0;
+    if (t.raw) |wrapper| {
+        if (wrapper.terminal.flags.modify_other_keys_2) key_flags |= KeyFlags.modify_other_keys_2;
+    }
+    t.info[Info.key_flags] = key_flags;
     var screen: c_int = 0;
     _ = c.terminal.get(t.raw, .active_screen, @ptrCast(&screen));
     t.info[Info.alt_screen] = @intCast(screen);

@@ -20,12 +20,21 @@ export const INFO = {
   altScreen: 10,
   scrollback: 11,
   historyCols: 13,
+  /** 按键编码要看的非 DEC 模式状态，位见 {@link KEY_FLAGS}。 */
+  keyFlags: 14,
+} as const;
+
+/** info.keyFlags 的位。 */
+export const KEY_FLAGS = {
+  /** xterm modifyOtherKeys 第 2 级（CSI > 4 ; 2 m）。 */
+  modifyOtherKeys2: 1,
 } as const;
 export const INFO_WORDS = 32;
 
 /** info.modes 的位序：第 i 位是 TRACKED_MODES[i] 这个 DEC 私有模式。 */
 export const TRACKED_MODES = [
-  1, 66, 2004, 9, 1000, 1002, 1003, 1005, 1006, 1015, 1004, 25, 1016, 2026, 7, 6, 12, 45,
+  1, 66, 2004, 9, 1000, 1002, 1003, 1005, 1006, 1015, 1004, 25, 1016, 2026, 7, 6, 12, 45, 67, 1035,
+  1036,
 ] as const;
 export type TrackedMode = (typeof TRACKED_MODES)[number];
 

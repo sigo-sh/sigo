@@ -3,6 +3,10 @@
 // 主线程另起一个小实例，不挂终端），与终端 Host 原先的编码规则一致（packages/terminal-host 的 input.rs）。
 // React-free，只用 WebAssembly。
 
+import { MOUSE_FUNCTIONS, mouseEncoderFor, type MouseEncoder, type MouseExports } from "./mouse.ts";
+
+export type { MouseEncoder, MouseInput, MouseModes } from "./mouse.ts";
+
 /** 一次按键（语义化）：W3C `KeyboardEvent.code`、修饰键位（Shift 1、Ctrl 2、Alt 4、Super 8、CapsLock 16、NumLock 32）、
  * 这次按键打出的文字、不按 Shift 时的码点（0 或缺省 = 按美式布局补）。 */
 export interface KeyInput {
@@ -21,6 +25,14 @@ export interface KeyModes {
   readonly keypad: boolean;
   /** 活动屏的 kitty 键盘标志。 */
   readonly kittyFlags: number;
+  /** xterm modifyOtherKeys 第 2 级（info.keyFlags）；缺省为关。 */
+  readonly modifyOtherKeys2?: boolean;
+  /** DEC 1036（Alt 发 ESC 前缀）；缺省为开（Ghostty 默认）。 */
+  readonly altEscPrefix?: boolean;
+  /** DECBKM（模式 67）：Backspace 发 BS（0x08）；缺省为关（发 DEL）。 */
+  readonly backarrow?: boolean;
+  /** DEC 1035（NumLock 开时小键盘不走应用模式）；缺省为开（Ghostty 默认）。 */
+  readonly ignoreKeypadWithNumlock?: boolean;
 }
 
 export interface KeyEncoder {
@@ -239,15 +251,18 @@ export function usCodepoint(code: string): number {
 const OPT = {
   cursorKeyApplication: 0,
   keypadKeyApplication: 1,
+  ignoreKeypadWithNumlock: 2,
   altEscPrefix: 3,
+  modifyOtherKeys2: 4,
   kittyFlags: 5,
   optionAsAlt: 6,
+  backarrow: 7,
 } as const;
 const ACTIONS = { release: 0, press: 1, repeat: 2 } as const;
 const MODS_MASK = 0x3f;
 const SCRATCH_BYTES = 256;
 
-interface InputExports {
+interface InputExports extends MouseExports {
   readonly memory: WebAssembly.Memory;
   ghostty_wasm_alloc(len: number): number;
   ghostty_wasm_free(ptr: number, len: number): void;
@@ -284,6 +299,7 @@ const FUNCTIONS = [
   "ghostty_key_event_set_composing",
   "ghostty_key_event_set_utf8",
   "ghostty_key_event_set_unshifted_codepoint",
+  ...MOUSE_FUNCTIONS,
 ] as const;
 
 function bind(raw: WebAssembly.Exports): InputExports {
@@ -296,10 +312,25 @@ function bind(raw: WebAssembly.Exports): InputExports {
 
 const textEncoder = new TextEncoder();
 
+/** 主线程的输入编码器：按键与鼠标上报共用一个 wasm 实例。 */
+export interface InputEncoders {
+  readonly keys: KeyEncoder;
+  readonly mouse: MouseEncoder;
+}
+
 /** 在主线程起一个只做编码的 wasm 实例（模块由调用方编译，与解析 worker 共用同一份）。 */
-export async function createKeyEncoder(module: WebAssembly.Module): Promise<KeyEncoder> {
+export async function createInputEncoders(module: WebAssembly.Module): Promise<InputEncoders> {
   const wasm = bind((await WebAssembly.instantiate(module, {})).exports);
   const slot = wasm.ghostty_wasm_alloc(8);
+  return { keys: keyEncoderFor(wasm, slot), mouse: mouseEncoderFor(wasm, slot) };
+}
+
+/** 只要按键编码时用（与 {@link createInputEncoders} 同一套规则）。 */
+export async function createKeyEncoder(module: WebAssembly.Module): Promise<KeyEncoder> {
+  return (await createInputEncoders(module)).keys;
+}
+
+function keyEncoderFor(wasm: InputExports, slot: number): KeyEncoder {
   const handle = (create: (out: number) => number) => {
     if (create(slot) !== 0) throw new Error("建不了按键编码器");
     return new DataView(wasm.memory.buffer).getUint32(slot, true);
@@ -329,8 +360,11 @@ export async function createKeyEncoder(module: WebAssembly.Module): Promise<KeyE
     encode(input, modes) {
       setopt(OPT.cursorKeyApplication, modes.cursorKeys ? 1 : 0, 1);
       setopt(OPT.keypadKeyApplication, modes.keypad ? 1 : 0, 1);
-      // DEC 1036 默认开（Ghostty 的模式默认值）；SAB 不带这个模式位。
-      setopt(OPT.altEscPrefix, 1, 1);
+      setopt(OPT.ignoreKeypadWithNumlock, modes.ignoreKeypadWithNumlock === false ? 0 : 1, 1);
+      // DEC 1036 默认开（Ghostty 的模式默认值）。
+      setopt(OPT.altEscPrefix, modes.altEscPrefix === false ? 0 : 1, 1);
+      setopt(OPT.modifyOtherKeys2, modes.modifyOtherKeys2 ? 1 : 0, 1);
+      setopt(OPT.backarrow, modes.backarrow ? 1 : 0, 1);
       setopt(OPT.kittyFlags, modes.kittyFlags & 0xff, 1);
       // Option 当 Alt（与原 Host 一致）：浏览器给的 Option 组合文字不传进来，Alt 一律按 ESC 前缀。
       setopt(OPT.optionAsAlt, 1, 4);

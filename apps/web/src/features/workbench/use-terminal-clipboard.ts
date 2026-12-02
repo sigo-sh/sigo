@@ -157,7 +157,8 @@ export function useTerminalClipboard(
         return;
       }
       image = true;
-      if (!attachment || !control) {
+      const local = viewer.localVt;
+      if (!local && (!attachment || !control)) {
         reportImage(terminalImageNotice.unavailable);
         return;
       }
@@ -179,22 +180,28 @@ export function useTerminalClipboard(
           grid: preferredGrid(element, terminal),
         };
       }
-      if (!prepare()) {
+      const target = prepare();
+      if (!target) {
         reportImage(terminalImageNotice.changed);
         return;
       }
-      const result = await pasteTerminalImage(
-        viewer.client,
-        {
-          streamId: control.streamId,
-          generation: control.generation,
-          visibilityRevision,
-          attachment,
-        },
-        content,
-        prepare,
-        signal,
-      );
+      // 本地呈现路径（SIGO-288）：图片经数据通道交给 Companion 落盘，路径按输入权代次写入。
+      const result = local
+        ? await local.pasteImage(content, target.bracketed, signal)
+        : attachment && control
+          ? await pasteTerminalImage(
+              viewer.client,
+              {
+                streamId: control.streamId,
+                generation: control.generation,
+                visibilityRevision,
+                attachment,
+              },
+              content,
+              prepare,
+              signal,
+            )
+          : "unsent";
       if (!ownsFeedback()) return;
       // 完成命令发出后断线可能也会中止当前操作，仍要报告其未知结果。
       if (result === "written") reportImage("");

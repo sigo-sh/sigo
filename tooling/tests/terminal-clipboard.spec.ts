@@ -19,7 +19,11 @@ import {
 } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
-import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import {
+  localPresentation,
+  startLocalEnvironment,
+  type LocalEnvironment,
+} from "./local-environment.ts";
 import { calibratedExitKey } from "./terminal-keyboard-fixture.ts";
 
 const hc = process.env.SIGO_TEST_HC;
@@ -410,6 +414,8 @@ test("桌面剪贴板替身经原生菜单只投递一次，拒绝经 IPC 返回
 });
 
 const imageEndpoint = "/api/terminal/image-paste";
+/** 这些用例拦截或直接调用 Host 路径的 HTTP 图片入口；本地呈现路径的图片走数据通道，另有对应用例。 */
+const HTTP_IMAGE_ONLY = "只验 Host 路径的 HTTP 图片入口；本地呈现路径走数据通道（SIGO-288）";
 test("本机浏览器原生事件形态使 core 落盘，PTY 仅收到一次图片路径", async ({ page }) => {
   test.skip(!hc, "需要隔离的真实 hc");
   await withClipboardProbe(page, async (local, probe, core) => {
@@ -519,6 +525,7 @@ function gate<T>() {
 
 for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
   test(`图片分块上传期间${action}后回收暂存，迟到路径不写入`, async ({ page }) => {
+    test.skip(localPresentation, HTTP_IMAGE_ONLY);
     test.skip(!hc, "需要隔离的真实 hc");
     const screen = await captureScreen(page);
     await withClipboardProbe(
@@ -542,6 +549,9 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
           } else await route.continue();
         });
         const { input, output } = await enterClipboardProbe(page, local);
+        // 先等一个按键送达：窗格发布与接管都已落定（发布未完成时图片粘贴按规则直接拒绝），再开始粘贴。
+        await input.press("z");
+        await expect.poll(async () => (await probe()).keys).toMatch(/7a$/);
         const before = await probe();
         const parts = join(dirname(core.socketPath), "herdr-core", "core 终端", "files", "t7");
         const files = () => (existsSync(parts) ? readdirSync(parts) : []);
@@ -641,6 +651,115 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
   });
 }
 
+// 本地呈现路径（SIGO-288）：图片经数据通道交给 Companion，由它分块落盘。隔离 core 前插一个转发，扣住第一片
+// `terminal.put_chunk`（落盘进行中），此时后续输入、切换窗格或终端实例替换都要取消这次粘贴：暂存文件回收，
+// 路径不写进任何 PTY，之后的按键照常送达。
+for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
+  test(`数据通道图片落盘期间${action}后回收暂存，迟到路径不写入`, async ({ page }) => {
+    test.skip(!hc || !localPresentation, "需要隔离的真实 hc，且走本地呈现路径");
+    const screen = await captureScreen(page);
+    const held = gate<void>();
+    await withClipboardProbe(
+      page,
+      async (local, probe, core) => {
+        const { input, output } = await enterClipboardProbe(page, local);
+        // 先等一个按键送达：窗格发布与接管都已落定（发布未完成时图片粘贴按规则直接拒绝），再开始粘贴。
+        await input.press("z");
+        await expect.poll(async () => (await probe()).keys).toMatch(/7a$/);
+        const before = await probe();
+        const parts = join(dirname(core.socketPath), "herdr-core", "core 终端", "files", "t7");
+        const files = () => (existsSync(parts) ? readdirSync(parts) : []);
+        // 窗格发布偶尔晚于首个按键落定：那时粘贴按既有规则提示「终端状态已变化」，不算本用例的取消路径，重贴一次。
+        const changed = page.getByText("未能粘贴图片。终端状态已变化，请重试。");
+        for (let attempt = 0; ; attempt++) {
+          await pasteImage(input, multiChunkPng());
+          const outcome = await Promise.race([
+            held.promise.then(() => "held" as const),
+            changed.waitFor().then(() => "changed" as const),
+          ]);
+          if (outcome === "held") break;
+          expect(attempt).toBeLessThan(3);
+          // 新一次粘贴开始时清掉这条提示（use-terminal-clipboard），下一轮等的是新提示。
+          await page.waitForTimeout(500);
+        }
+        await expect.poll(files).toEqual([expect.stringMatching(/^\.hc-put-/)]);
+        let replacement;
+        if (action === "后续输入") {
+          await input.press("x");
+          await expect.poll(probe).toMatchObject({ pid: before.pid, keys: before.keys + "78" });
+          await expect.poll(() => screen(output.locator("canvas").first())).toContain("78");
+        } else if (action === "切换窗格") {
+          await page.getByRole("link", { name: "switch-target", exact: true }).click();
+          await page.getByRole("link", { name: "clipboard-probe", exact: true }).click();
+        } else {
+          const keep = await coreRpc(core.socketPath, "terminal.keep", {
+            terminal: "t7",
+            keep: true,
+          });
+          expect(keep.error).toBeUndefined();
+          if (!before.pid) throw new Error("缺少隔离探针 PID");
+          process.kill(before.pid, "SIGKILL");
+          await expect
+            .poll(async () => {
+              const { result } = await coreRpc(core.socketPath, "terminal.get", { terminal: "t7" });
+              return result &&
+                typeof result === "object" &&
+                "pid" in result &&
+                result.pid !== before.pid
+                ? result.pid
+                : null;
+            })
+            .toEqual(expect.any(Number));
+        }
+        // 取消后 Companion 发 put_abort，core 回收暂存；路径不写，也不报「结果未知」。是取消而不是落盘失败：
+        // 不出「未能完成图片上传」。
+        await expect.poll(files).toEqual([]);
+        await expect(page.getByText("无法确认图片路径是否送达。请先检查终端。")).toHaveCount(0);
+        await expect(page.getByText("未能完成图片上传。路径没有写入终端。")).toHaveCount(0);
+        if (action !== "终端实例替换") {
+          await output.press("Enter");
+          await input.press("y");
+          const expected = before.keys + (action === "后续输入" ? "7879" : "79");
+          await expect.poll(probe).toMatchObject({ pid: before.pid, keys: expected });
+        } else {
+          const { recoveryMonitor } = core;
+          if (!recoveryMonitor) throw new Error("缺少替代实例的专用探针");
+          const replacementProbe = () => readProbe(recoveryMonitor);
+          // 替代实例的探针起来要几秒（python 冷启动，负载高时更慢）。
+          await expect
+            .poll(async () => (await replacementProbe()).pid, { timeout: 15_000 })
+            .not.toBe(before.pid);
+          expect((await replacementProbe()).keys).toBe("");
+          const newInstance = await replacementProbe();
+          const reopened = await enterClipboardProbe(page, local);
+          await reopened.input.press("y");
+          await expect.poll(replacementProbe).toMatchObject({ pid: newInstance.pid, keys: "79" });
+          replacement = { before: newInstance, after: await replacementProbe() };
+        }
+        writeFileSync(
+          join(evidenceDir("SIGO-288"), `local-image-cancel-${action}.json`),
+          JSON.stringify(
+            {
+              before,
+              // 实例替换后原探针已退出，改记替代实例。
+              after: replacement ? undefined : await probe(),
+              replacement,
+              stageFilesAfter: files(),
+            },
+            null,
+            2,
+          ),
+        );
+      },
+      {
+        extraTerminals: action === "切换窗格" ? ["switch-target"] : [],
+        keepRecoveryProbe: action === "终端实例替换",
+        pauseFirstChunk: () => held.resolve(),
+      },
+    );
+  });
+}
+
 test("桌面原生菜单和系统快捷键读取位图与复制的图片文件 @desktop", async () => {
   test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 图形会话和隔离 hc");
   await withNativeClipboardProbe(async (app, page, probe, core, root) => {
@@ -733,6 +852,7 @@ test("桌面原生菜单和系统快捷键读取位图与复制的图片文件 @
 
 for (const action of ["提前取消", "伪造附着", "其他会话使用附着"]) {
   test(`本机图片上传公开入口拒绝${action}`, async ({ page }) => {
+    test.skip(localPresentation, HTTP_IMAGE_ONLY);
     test.skip(!hc, "需要隔离的真实 hc");
     await withClipboardProbe(page, async (local, probe, core) => {
       const seen = gate<number>();
@@ -772,6 +892,7 @@ for (const action of ["提前取消", "伪造附着", "其他会话使用附着"
 }
 
 test("同机另一会话接管后旧图片完成请求被拒绝", async ({ page, browser }) => {
+  test.skip(localPresentation, HTTP_IMAGE_ONLY);
   test.skip(!hc, "需要隔离的真实 hc");
   await withClipboardProbe(page, async (local, probe) => {
     const ready = gate<void>();
@@ -814,6 +935,7 @@ test("同机另一会话接管后旧图片完成请求被拒绝", async ({ page,
 
 for (const action of ["丢回执", "后续输入", "切换窗格"] as const) {
   test(`本机 HTTP 完成命令已写入后${action}，保留原窗格边界且不重投`, async ({ page }) => {
+    test.skip(localPresentation, HTTP_IMAGE_ONLY);
     test.skip(!hc, "需要隔离的真实 hc");
     await withClipboardProbe(
       page,
@@ -869,6 +991,7 @@ for (const action of ["丢回执", "后续输入", "切换窗格"] as const) {
 }
 
 test("首次文件连接查询之前已替换的终端拒绝原附着凭据", async ({ page }) => {
+  test.skip(localPresentation, HTTP_IMAGE_ONLY);
   test.skip(!hc, "需要隔离的真实 hc");
   await withClipboardProbe(page, async (local, probe, core) => {
     const original = gate<Record<string, unknown>>();
@@ -960,13 +1083,15 @@ async function localOwnerHeaders(page: Page, local: LocalEnvironment) {
 /** 扣住一次真实 core 文件分片的处理，其他连接和后续 abort 照常转发。 */
 async function pauseCoreChunk(socket: string, actual: string, held: () => void) {
   const clients = new Set<Socket>();
-  let paused = false;
+  let paused: Socket | undefined;
   const server = createServer((client) => {
     const upstream = createConnection(actual);
     clients.add(client);
     client.on("data", (data: Buffer) => {
+      // 扣住之后这条连接上的后续字节一并扣下（一片可能跨几次 data），core 只是等不到这一片，不会读到半条请求。
+      if (paused === client) return;
       if (!paused && data.includes('"method":"terminal.put_chunk"')) {
-        paused = true;
+        paused = client;
         held();
       } else upstream.write(data);
     });
@@ -992,6 +1117,7 @@ async function pauseCoreChunk(socket: string, actual: string, held: () => void) 
 }
 
 test("图片 begin 读完请求体后连接断开，未收到 cancel 仍回收暂存", async ({ page }) => {
+  test.skip(localPresentation, HTTP_IMAGE_ONLY);
   test.skip(!hc, "需要隔离的真实 hc");
   const held = gate<void>();
   await withClipboardProbe(

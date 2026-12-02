@@ -9,7 +9,12 @@ import { installApiProbe, takeControlFromOtherViewer } from "./api-probe.ts";
 import { cleanUp, evidenceDir, layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
-import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import {
+  localPresentation,
+  localTakes,
+  startLocalEnvironment,
+  type LocalEnvironment,
+} from "./local-environment.ts";
 import { openTerminalScene, waitForScene } from "./scene-fixture.ts";
 import {
   calibratedExitKey,
@@ -473,12 +478,19 @@ test("切到另一个标签时，已送达的按键在旧终端收到且只收�
     await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
     await page.keyboard.down("a");
     await expect.poll(async () => (await probe()).keys).toBe("1b5b393775");
-    await expect.poll(async () => (await controlRequests()).length).toBeGreaterThan(0);
-    const oldStream = takeControlSchema.parse((await controlRequests())[0]?.body).streamId;
+    // 本地呈现路径（SIGO-288）的接管走数据通道，读测试构建的埋点，按终端地址认旧终端。
+    if (localPresentation)
+      await expect.poll(async () => (await localTakes(page)).length).toBeGreaterThan(0);
+    else await expect.poll(async () => (await controlRequests()).length).toBeGreaterThan(0);
+    const oldStream = localPresentation
+      ? undefined
+      : takeControlSchema.parse((await controlRequests())[0]?.body).streamId;
     const oldTakes = async () =>
-      (await controlRequests()).filter(
-        ({ body }) => takeControlSchema.parse(body).streamId === oldStream,
-      ).length;
+      localPresentation
+        ? (await localTakes(page)).filter(({ address }) => address === "t7").length
+        : (await controlRequests()).filter(
+            ({ body }) => takeControlSchema.parse(body).streamId === oldStream,
+          ).length;
     const beforeTakes = await oldTakes();
     // 等主键仍按住时，用标签的公开点击入口切场景，不先靠指针按下把焦点移出终端。
     const nextTab = page.getByRole("tab", { name: "新终端" });
@@ -576,7 +588,8 @@ test("DOM 仍聚焦时别处取得输入权，旧按键连发不重新接管", a
     page,
     async (probe) => {
       const input = page.getByRole("textbox", { name: "终端输入" });
-      const takes = () => api.requests("/api/terminal/control");
+      const takes = async () =>
+        localPresentation ? localTakes(page) : api.requests("/api/terminal/control");
       await page.keyboard.down("a");
       await expect.poll(async () => (await probe()).keys).toBe("1b5b393775");
       expect(await takeControlFromOtherViewer(page, "t7")).toBe(200);
@@ -598,6 +611,7 @@ test("DOM 仍聚焦时别处取得输入权，旧按键连发不重新接管", a
 });
 
 test("混合 Host 端口版本显示失败且保持 PTY 无输入", async ({ page }) => {
+  test.skip(localPresentation, "只验终端 Host 端口；本地呈现路径不经 Host（SIGO-288）");
   const root = mkdtempSync("/tmp/sigo-keyboard-version-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;

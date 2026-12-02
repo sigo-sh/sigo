@@ -18,6 +18,7 @@ import { afterEach, expect, test } from "vitest";
 
 import { deviceAccess } from "../src/device-api.ts";
 import { TerminalDataChannels } from "../src/terminal-data-channel.ts";
+import type { OpenImageLanding } from "../src/terminal-data-images.ts";
 import type { WorkbenchAccess } from "../src/workbench.ts";
 
 // 终端数据通道（SIGO-284，ADR-0028）与传输无关的一层：一条通道挂多个终端、按 Access 授权、撤权即结束。
@@ -36,8 +37,36 @@ function unused(): never {
   throw new Error("这个测试用不到。");
 }
 
+/** 图片落盘替身：记下每一片与收尾，`hold` 让第一片停住（模拟 core 落盘慢），路径固定。 */
+function fakeLanding(path = "/tmp/core 终端/sigo-clipboard.png") {
+  const events: string[] = [];
+  let release: (() => void) | undefined;
+  let holding = false;
+  const open: OpenImageLanding = async (route, name, total) => {
+    events.push(`open ${route.address} pid${route.pid} ${name} ${total}`);
+    return {
+      async chunk(offset, data) {
+        if (holding) await new Promise<void>((resolve) => (release = resolve));
+        holding = false;
+        events.push(`chunk ${offset}+${data.length}`);
+      },
+      async finish() {
+        events.push("finish");
+        return { path };
+      },
+      close: () => events.push("close"),
+    };
+  };
+  return {
+    events,
+    open,
+    hold: () => (holding = true),
+    release: () => release?.(),
+  };
+}
+
 /** 一个 core 替身：t1、t2 两个运行中终端，各自先给尺寸再给 `outputs` 里的字节；接管后记下写入的命令。 */
-function fakeCore(outputs: Record<string, Uint8Array[]>) {
+function fakeCore(outputs: Record<string, Uint8Array[]>, openImageLanding?: OpenImageLanding) {
   const written: { address: string; command: string }[] = [];
   const released: string[] = [];
   const core: CoreSession = {
@@ -46,8 +75,9 @@ function fakeCore(outputs: Record<string, Uint8Array[]>) {
     directory: {
       terminals: Object.keys(outputs).map((address) => ({ address, state: "live" })),
     },
-    async *observe(address, signal) {
+    async *observe(address, signal, onRoute) {
       try {
+        onRoute?.({ socket: "/core.sock", coreId: "core-1", address, pid: 41, createdMs: 7 });
         yield { kind: "resize", cols: 80, rows: 24 };
         for (const data of outputs[address] ?? []) yield { kind: "data", data };
         await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
@@ -96,6 +126,7 @@ function fakeCore(outputs: Record<string, Uint8Array[]>) {
       coreSessions,
       environmentId: ENVIRONMENT,
       terminalControl,
+      ...(openImageLanding && { openImageLanding }),
     }),
   };
 }
@@ -343,4 +374,96 @@ test("受信设备出示 observe 证明才能打开；撤权时已开通道立�
   } finally {
     device.access.close();
   }
+});
+
+// ---- 图片粘贴（SIGO-288，ADR-0027）----
+
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQrXj9HwAElgJ4oi6TDwAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** 挂上 t1 并接管，返回通道与新代次。 */
+async function takenMount(open: OpenImageLanding) {
+  const core = fakeCore({ t1: [] }, open);
+  const client = peer();
+  const channel = core.channels.open(ownerAccess(), client.transport);
+  send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+  await expect.poll(() => client.records.some((record) => record.kind === "control")).toBe(true);
+  send(channel, { kind: "take", mountId: 1, takeId: 1, cols: 80, rows: 24 });
+  await expect
+    .poll(() => client.records.find((record) => record.kind === "control" && record.takeId === 1))
+    .toMatchObject({ take: "taken" });
+  const taken = client.records.find((record) => record.kind === "control" && record.takeId === 1);
+  if (taken?.kind !== "control") throw new Error("没有接管回执。");
+  return { ...core, client, channel, epoch: taken.epoch };
+}
+
+/** 一张图切成两片 image 记录（首片 40 字节）。 */
+function imageRecords(epoch: number, bytes: Buffer, bracketed = true): UpstreamRecord[] {
+  const base = { kind: "image", mountId: 1, pasteId: 3, epoch, imageType: "image/png" } as const;
+  return [
+    {
+      ...base,
+      total: bytes.length,
+      offset: 0,
+      last: false,
+      bracketed,
+      data: bytes.subarray(0, 40),
+    },
+    { ...base, total: bytes.length, offset: 40, last: true, bracketed, data: bytes.subarray(40) },
+  ];
+}
+
+const pasteResult = (records: DownstreamRecord[]) =>
+  records.flatMap((record) => (record.kind === "paste" ? [record.result] : []));
+
+test("图片粘贴：分片按序交给同一 core 实例落盘，收齐核对格式后按当前代次写一次带括号的引用路径", async () => {
+  const landing = fakeLanding();
+  const { channel, client, written, epoch } = await takenMount(landing.open);
+  send(channel, ...imageRecords(epoch, png));
+  await expect.poll(() => pasteResult(client.records)).toEqual(["done"]);
+  expect(landing.events).toEqual([
+    `open t1 pid41 sigo-clipboard.png ${png.length}`,
+    "chunk 0+40",
+    `chunk 40+${png.length - 40}`,
+    "finish",
+    "close",
+  ]);
+  const path = Buffer.from("\x1b[200~'/tmp/core 终端/sigo-clipboard.png'\x1b[201~").toString("hex");
+  expect(written.map(({ command }) => command)).toEqual(["resize 80x24", `data ${path}`]);
+});
+
+test("图片粘贴：落盘期间收到后续输入就取消，路径不写，后来的按键照常写", async () => {
+  const landing = fakeLanding();
+  const { channel, client, written, epoch } = await takenMount(landing.open);
+  landing.hold();
+  send(channel, ...imageRecords(epoch, png));
+  await expect.poll(() => landing.events.length).toBe(1);
+  send(channel, { kind: "input", mountId: 1, epoch, data: Uint8Array.of(0x78) });
+  await expect.poll(() => pasteResult(client.records)).toEqual(["rejected"]);
+  landing.release();
+  await expect.poll(() => landing.events).toContain("close");
+  expect(landing.events).not.toContain("finish");
+  expect(written.map(({ command }) => command)).toEqual(["resize 80x24", "data 78"]);
+});
+
+test("图片粘贴：客户端取消（paste_cancel）后不写路径；格式不对回 invalid；没有输入权的代次回 rejected", async () => {
+  const landing = fakeLanding();
+  const { channel, client, written, epoch } = await takenMount(landing.open);
+  landing.hold();
+  send(channel, ...imageRecords(epoch, png));
+  await expect.poll(() => landing.events.length).toBe(1);
+  send(channel, { kind: "paste_cancel", mountId: 1, pasteId: 3 });
+  await expect.poll(() => pasteResult(client.records)).toEqual(["rejected"]);
+  landing.release();
+
+  const broken = Buffer.from(png);
+  broken[30] = (broken[30] ?? 0) ^ 0xff;
+  send(channel, ...imageRecords(epoch, broken));
+  await expect.poll(() => pasteResult(client.records)).toEqual(["rejected", "invalid"]);
+
+  send(channel, ...imageRecords(epoch + 1, png));
+  await expect.poll(() => pasteResult(client.records)).toEqual(["rejected", "invalid", "rejected"]);
+  expect(written.map(({ command }) => command)).toEqual(["resize 80x24"]);
 });

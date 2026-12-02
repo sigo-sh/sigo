@@ -100,6 +100,11 @@ export interface ViewerConnection {
   takesBeforeArbitration?: boolean;
   /** 本地呈现路径（SIGO-285）：窗格可见性变了要告诉数据通道，变为可见时按本端尺寸接管。 */
   localVt?: {
+    /**
+     * 图片粘贴经数据通道（SIGO-288）：返回路径是否写入；上传、格式、路径失败抛 ImagePasteFailure。
+     * `bracketed` 是发起时的 DEC 2004；`signal` 中止时取消尚未提交的那次。
+     */
+    pasteImage(image: Blob, bracketed: boolean, signal: AbortSignal): Promise<"written" | "unsent">;
     visibilityChanged(visible: boolean): void;
     /** 场景交接的接管确认：本机持有输入权（代替 Host 路径的接管回执）。 */
     confirmed(): boolean;

@@ -22,6 +22,7 @@ import { terminalReferenceSchema, type TerminalReference } from "./reference.ts"
 //   0x06 input       mountId u32, epoch u32, 字节（1..64 KiB）
 //   0x07 image       mountId u32, pasteId u32, epoch u32, type u8, flags u8（bit0 末片、bit1 括号粘贴）,
 //                    total u32, offset u32, 字节（1..32 KiB）
+//   0x08 paste_cancel mountId u32, pasteId u32 —— 取消尚未提交的图片粘贴（切换窗格、失焦等，ADR-0027）
 // 下行：
 //   0x41 hello       version u16, maxRecordBytes u32 —— 通道打开后的第一条
 //   0x42 mounted     mountId u32
@@ -31,7 +32,8 @@ import { terminalReferenceSchema, type TerminalReference } from "./reference.ts"
 //   0x46 control     mountId u32, epoch u32（服务端按挂载单调分配）, takeId u32（0 = 不是接管回复）, take u8,
 //                    owner u8, [owner=other 时 holder], viewers u8 + holder × n
 //                    holder = kind u8（1 computer、2 device）[device: name u16 字节数，0xffff 为 null，+ UTF-8]
-//   0x47 paste       mountId u32, pasteId u32, result u8
+//   0x47 paste       mountId u32, pasteId u32, result u8（1 已写入、2 未写入、3 不支持、4 格式无效、5 上传或落盘失败、
+//                    6 目标机返回的路径无法粘贴）
 //   0x48 end         reason u8 —— 通道结束原因，之后 Companion 关闭连接
 
 export const TERMINAL_RECORDS_VERSION = 1;
@@ -87,7 +89,18 @@ export type TakeResult = (typeof TAKE_RESULTS)[number];
 export const CONTROL_OWNERS = ["none", "self", "other"] as const;
 export type ControlOwner = (typeof CONTROL_OWNERS)[number];
 
-export const PASTE_RESULTS = ["done", "rejected", "unsupported"] as const;
+/**
+ * 图片粘贴的结果（ADR-0027：上传失败与路径写入失败分别反馈）。`rejected` 是路径没有写入：取消、后续输入、
+ * 输入权代次已变、目标实例已换。新结果只追加在末尾，已有的线上代码不变。
+ */
+export const PASTE_RESULTS = [
+  "done",
+  "rejected",
+  "unsupported",
+  "invalid",
+  "failed",
+  "path_invalid",
+] as const;
 export type PasteResult = (typeof PASTE_RESULTS)[number];
 
 export type UpstreamRecord =
@@ -108,7 +121,8 @@ export type UpstreamRecord =
       last: boolean;
       bracketed: boolean;
       data: Uint8Array;
-    };
+    }
+  | { kind: "paste_cancel"; mountId: number; pasteId: number };
 
 export type ControlRecord = {
   kind: "control";
@@ -140,6 +154,7 @@ const TYPE_CODES = {
   resize: 0x05,
   input: 0x06,
   image: 0x07,
+  paste_cancel: 0x08,
   hello: 0x41,
   mounted: 0x42,
   unmounted: 0x43,
@@ -150,7 +165,7 @@ const TYPE_CODES = {
   end: 0x48,
 } as const satisfies Record<TerminalRecord["kind"], number>;
 
-const UPSTREAM_CODES: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7]);
+const UPSTREAM_CODES: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7, 8]);
 
 function outOfRange(detail: string): never {
   throw new TerminalRecordError("out_of_range", detail);
@@ -307,6 +322,10 @@ function writeFields(writer: Writer, record: TerminalRecord) {
       checkId(record.pasteId, "pasteId");
       writer.u32(record.pasteId);
       writer.u8(codeOf(PASTE_RESULTS, record.result, "paste result") + 1);
+      return;
+    case "paste_cancel":
+      checkId(record.pasteId, "pasteId");
+      writer.u32(record.pasteId);
       return;
   }
 }
@@ -485,6 +504,8 @@ function readUpstream(code: number, reader: Reader): UpstreamRecord {
         data: reader.rest(MAX_TERMINAL_INPUT_CHUNK_BYTES, "input"),
       };
     }
+    case 0x08:
+      return { kind: "paste_cancel", mountId, pasteId: reader.id("pasteId") };
     default: {
       const pasteId = reader.id("pasteId");
       const epoch = reader.id("epoch");

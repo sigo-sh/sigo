@@ -3,12 +3,16 @@
 // 回看历史不在 SAB 里（SIGO-283）：历史行数读 SAB，内容按页向解析 worker 要（HistoryCache，SIGO-287），
 // 视图回看时交给渲染器的历史行从这里取。
 import type { ExternalTerminalModel, TerminalCell, TerminalModelColors } from "@sigo/terminal-view";
+import type { KeyModes, MouseModes } from "@sigo/terminal-vt/input";
 import {
   CELL_WORDS,
   CURSOR,
   INFO,
+  KEY_FLAGS,
   STYLE,
   TRACKED_MODES,
+  type RowExtras,
+  type RowLink,
   type TrackedMode,
 } from "@sigo/terminal-vt/layout";
 import { ScreenReader } from "@sigo/terminal-vt/screen";
@@ -53,6 +57,9 @@ const BLANK_CELL: TerminalCell = {
   grapheme_len: 0,
 };
 
+/** 一个模型最多记住的不同链接目标。 */
+const MAX_LINKS = 4096;
+
 /** SAB 里的宽度（0 窄、1 宽、2 宽字尾格、3 行尾占位）→ 视图的宽度（0 尾格、1 窄、2 宽）。 */
 const WIDTHS = [1, 2, 0, 1] as const;
 
@@ -65,6 +72,9 @@ export class ScreenModel implements ExternalTerminalModel {
   #rows = 1;
   /** 最近一次读到的 info（ScreenReader 每次读都写进同一个数组）。 */
   #lastInfo: Uint32Array = new Uint32Array(32);
+  /** OSC 8 链接目标 ↔ 本模型里的编号（格子 `hyperlink_id`，从 1 起）；同一目标同一编号。 */
+  readonly #linkIds = new Map<string, number>();
+  readonly #links: string[] = [];
   #frame = 0;
   /** 屏幕缓冲换过几块（帧号随新缓冲从头数）。 */
   #buffers = 0;
@@ -159,6 +169,52 @@ export class ScreenModel implements ExternalTerminalModel {
 
   readonly screenModesPending = false;
 
+  /** 按键编码要的终端状态（一次读 SAB，各项同一帧）。 */
+  keyModes(): KeyModes {
+    const modes = this.modes();
+    const on = (mode: TrackedMode) => (modes & (1 << TRACKED_MODES.indexOf(mode))) !== 0;
+    return {
+      cursorKeys: on(1),
+      keypad: on(66),
+      kittyFlags: this.#lastInfo[INFO.kitty] ?? 0,
+      modifyOtherKeys2: ((this.#lastInfo[INFO.keyFlags] ?? 0) & KEY_FLAGS.modifyOtherKeys2) !== 0,
+      altEscPrefix: on(1036),
+      backarrow: on(67),
+      ignoreKeypadWithNumlock: on(1035),
+    };
+  }
+
+  /**
+   * 鼠标上报的模式与格式。格式在 Ghostty 里是一个字段（最后开的那个算）；SAB 只有各模式的开关，
+   * 同时开着时按 1016 > 1006 > 1015 > 1005 取（程序实际只会开一个）。
+   */
+  mouseModes(): MouseModes {
+    const modes = this.modes();
+    const on = (mode: TrackedMode) => (modes & (1 << TRACKED_MODES.indexOf(mode))) !== 0;
+    return {
+      tracking: on(1003)
+        ? "any"
+        : on(1002)
+          ? "button"
+          : on(1000)
+            ? "normal"
+            : on(9)
+              ? "x10"
+              : "none",
+      format: on(1016)
+        ? "sgrPixels"
+        : on(1006)
+          ? "sgr"
+          : on(1015)
+            ? "urxvt"
+            : on(1005)
+              ? "utf8"
+              : "x10",
+      cols: this.#cols,
+      rows: this.#rows,
+    };
+  }
+
   /** 模式位（DEC 私有模式里 SAB 跟踪的那几个）。 */
   modes(): number {
     return this.#info(INFO.modes);
@@ -183,14 +239,17 @@ export class ScreenModel implements ExternalTerminalModel {
   }
 
   /** 一行打包格子 → 视图的格子（颜色按主题解析）。 */
-  #cells(cells: Uint32Array, cols: number, graphemes: ReadonlyMap<number, readonly number[]>) {
+  #cells(cells: Uint32Array, cols: number, extras: RowExtras) {
+    const { graphemes } = extras;
     const foreground = this.#colors.foreground ?? 0xd4d4d4;
+    const links = this.#rowLinks(extras.links);
     const line: TerminalCell[] = [];
     for (let x = 0; x < cols; x += 1) {
       const base = x * CELL_WORDS;
       const codepoint = cells[base] ?? 0;
       const style = cells[base + 3] ?? 0;
-      if (!codepoint && !style && !cells[base + 1] && !cells[base + 2]) {
+      const hyperlink = links?.[x] ?? 0;
+      if (!codepoint && !style && !cells[base + 1] && !cells[base + 2] && !hyperlink) {
         line.push(BLANK_CELL);
         continue;
       }
@@ -207,16 +266,42 @@ export class ScreenModel implements ExternalTerminalModel {
         bg_b: bg & 0xff,
         flags: style & 0xff,
         width: WIDTHS[(style >>> 8) & 3] ?? 1,
-        hyperlink_id: 0,
+        hyperlink_id: hyperlink,
         grapheme_len: extra ? extra.length + 1 : 0,
       });
     }
     return line;
   }
 
+  /** 这一行各列的链接编号（行附加区 kind 2 记录覆盖 x..xEnd）；没有链接时为 undefined。 */
+  #rowLinks(links: readonly RowLink[]): number[] | undefined {
+    if (!links.length) return undefined;
+    const ids: number[] = [];
+    for (const { x, xEnd, uri } of links) {
+      let id = this.#linkIds.get(uri);
+      if (id === undefined && this.#links.length >= MAX_LINKS) {
+        // 终端输出不可信：链接目标太多时从头编号，不让表无限长（旧编号随下一次取行换新）。
+        this.#links.length = 0;
+        this.#linkIds.clear();
+      }
+      if (id === undefined) {
+        this.#links.push(uri);
+        id = this.#links.length;
+        this.#linkIds.set(uri, id);
+      }
+      for (let col = x; col <= Math.min(xEnd, this.#cols - 1); col += 1) ids[col] = id;
+    }
+    return ids;
+  }
+
+  /** 格子 `hyperlink_id` 对应的 OSC 8 链接目标（视图按它打开链接；协议白名单由视图把关）。 */
+  hyperlinkUri(id: number): string | undefined {
+    return this.#links[id - 1];
+  }
+
   getLine(y: number): TerminalCell[] | null {
     if (y < 0 || y >= this.#rows) return null;
-    return this.#cells(this.#reader.rowCells(y), this.#cols, this.#reader.rowExtras(y).graphemes);
+    return this.#cells(this.#reader.rowCells(y), this.#cols, this.#reader.rowExtras(y));
   }
 
   /** 屏幕各行的文字（去行尾空白）。 */
@@ -275,7 +360,7 @@ export class ScreenModel implements ExternalTerminalModel {
     if (offset < 0 || offset >= this.getScrollbackLength()) return null;
     const line = this.#history.line(offset);
     if (!line) return Array.from({ length: this.#cols }, () => BLANK_CELL);
-    const cells = this.#cells(line.cells, Math.min(line.cols, this.#cols), line.extras.graphemes);
+    const cells = this.#cells(line.cells, Math.min(line.cols, this.#cols), line.extras);
     while (cells.length < this.#cols) cells.push(BLANK_CELL);
     return cells;
   }

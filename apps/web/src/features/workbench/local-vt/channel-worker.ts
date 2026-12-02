@@ -10,6 +10,7 @@ import {
   decodeDownstreamRecord,
   encodeTerminalRecord,
   MAX_TERMINAL_INPUT_CHUNK_BYTES,
+  TERMINAL_IMAGE_CHUNK_BYTES,
   TerminalRecordReader,
   type DownstreamRecord,
   type UpstreamRecord,
@@ -35,6 +36,12 @@ interface ChannelScope {
 
 const scope = globalThis as unknown as ChannelScope;
 
+/** 排在接管回执之后的上行内容：输入字节，或一整张待切片的图片。 */
+type ImageMessage = Extract<ToChannel, { t: "image" }>;
+type Queued =
+  | { readonly kind: "input"; readonly data: Uint8Array }
+  | { readonly kind: "image"; readonly image: ImageMessage };
+
 interface Mount {
   readonly id: number;
   /** 引擎已按 PTY 尺寸挂上（第一条 size 之后）。 */
@@ -43,7 +50,7 @@ interface Mount {
   owner: "none" | "self" | "other";
   /** 等回执的接管；有它时输入排队。 */
   pendingTake: number | undefined;
-  readonly queue: Uint8Array[];
+  readonly queue: Queued[];
 }
 
 let engine: TerminalEngine | undefined;
@@ -122,10 +129,38 @@ function closed() {
 }
 
 function discard(mount: Mount) {
-  const bytes = mount.queue.reduce((total, chunk) => total + chunk.byteLength, 0);
-  mount.queue.length = 0;
+  let bytes = 0;
+  for (const item of mount.queue.splice(0)) {
+    if (item.kind === "input") bytes += item.data.byteLength;
+    else post({ t: "paste", mountId: mount.id, pasteId: item.image.pasteId, result: "rejected" });
+  }
   mount.pendingTake = undefined;
   if (bytes) post({ t: "unsent", mountId: mount.id, bytes });
+}
+
+function flush(mount: Mount, item: Queued) {
+  if (item.kind === "input") writeInput(mount, item.data);
+  else writeImage(mount, item.image);
+}
+
+/** 图片按 ≤32 KiB 切成 image 记录，带此刻的代次；末片带括号粘贴模式。 */
+function writeImage(mount: Mount, image: ImageMessage) {
+  const { data } = image;
+  for (let offset = 0; offset < data.byteLength; offset += TERMINAL_IMAGE_CHUNK_BYTES) {
+    const chunk = data.subarray(offset, offset + TERMINAL_IMAGE_CHUNK_BYTES);
+    send({
+      kind: "image",
+      mountId: mount.id,
+      pasteId: image.pasteId,
+      epoch: mount.epoch,
+      imageType: image.type,
+      total: data.byteLength,
+      offset,
+      last: offset + chunk.byteLength === data.byteLength,
+      bracketed: image.bracketed,
+      data: chunk,
+    });
+  }
 }
 
 function writeInput(mount: Mount, data: Uint8Array) {
@@ -146,7 +181,15 @@ function receive(record: DownstreamRecord) {
   switch (record.kind) {
     case "hello":
     case "mounted":
+      return;
     case "paste":
+      if (mounts.has(record.mountId))
+        post({
+          t: "paste",
+          mountId: record.mountId,
+          pasteId: record.pasteId,
+          result: record.result,
+        });
       return;
     case "end":
       post({ t: "end", reason: record.reason });
@@ -173,8 +216,7 @@ function receive(record: DownstreamRecord) {
       mount.owner = record.owner;
       if (record.takeId !== 0 && record.takeId === mount.pendingTake) {
         mount.pendingTake = undefined;
-        if (record.take === "taken")
-          for (const data of mount.queue.splice(0)) writeInput(mount, data);
+        if (record.take === "taken") for (const item of mount.queue.splice(0)) flush(mount, item);
         else discard(mount);
       }
       post({
@@ -293,10 +335,36 @@ function handle(message: ToChannel) {
     case "input": {
       const mount = mounts.get(message.mountId);
       if (!mount || message.data.byteLength === 0) return;
-      if (mount.pendingTake !== undefined) mount.queue.push(message.data);
+      if (mount.pendingTake !== undefined) mount.queue.push({ kind: "input", data: message.data });
       else if (mount.owner === "self") writeInput(mount, message.data);
       // 没有输入权也没在接管：不写（主线程先发 take 再发输入）。
       else post({ t: "unsent", mountId: mount.id, bytes: message.data.byteLength });
+      return;
+    }
+    case "image": {
+      const mount = mounts.get(message.mountId);
+      if (mount?.pendingTake !== undefined) mount.queue.push({ kind: "image", image: message });
+      else if (mount?.owner === "self") writeImage(mount, message);
+      else
+        post({
+          t: "paste",
+          mountId: message.mountId,
+          pasteId: message.pasteId,
+          result: "rejected",
+        });
+      return;
+    }
+    case "pasteCancel": {
+      const mount = mounts.get(message.mountId);
+      if (!mount) return;
+      const queued = mount.queue.findIndex(
+        (item) => item.kind === "image" && item.image.pasteId === message.pasteId,
+      );
+      // 还在排队（等接管回执）：直接丢掉；已经发出：让 Companion 取消尚未提交的那次。
+      if (queued >= 0) {
+        mount.queue.splice(queued, 1);
+        post({ t: "paste", mountId: mount.id, pasteId: message.pasteId, result: "rejected" });
+      } else send({ kind: "paste_cancel", mountId: mount.id, pasteId: message.pasteId });
       return;
     }
     case "history":

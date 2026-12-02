@@ -30,6 +30,22 @@ describe.skipIf(!available)("主线程按键编码（SIGO-285）", () => {
     ).toBe("7f");
   });
 
+  it("modifyOtherKeys 2 级：Ctrl+1 发 CSI 27;5;49 ~（关时只是 1）；DECBKM 下 Backspace 发 0x08", () => {
+    const chord = { action: "press", code: "Digit1", mods: 2, text: "1" } as const;
+    expect(hex(encoder.encode(chord, legacy))).toBe("31");
+    expect(hex(encoder.encode(chord, { ...legacy, modifyOtherKeys2: true }))).toBe(
+      Buffer.from("\x1b[27;5;49~").toString("hex"),
+    );
+    const backspace = { action: "press", code: "Backspace", mods: 0, text: "" } as const;
+    expect(hex(encoder.encode(backspace, { ...legacy, backarrow: true }))).toBe("08");
+  });
+
+  it("DEC 1036 关时 Alt 组合不加 ESC 前缀", () => {
+    const alt = { action: "press", code: "KeyB", mods: 4, text: "b" } as const;
+    expect(hex(encoder.encode(alt, legacy))).toBe("1b62");
+    expect(hex(encoder.encode(alt, { ...legacy, altEscPrefix: false }))).not.toBe("1b62");
+  });
+
   it("方向键跟随光标键模式：普通 ESC [ A，应用模式 ESC O A", () => {
     const up = { action: "press", code: "ArrowUp", mods: 0, text: "" } as const;
     expect(hex(encoder.encode(up, legacy))).toBe("1b5b41");

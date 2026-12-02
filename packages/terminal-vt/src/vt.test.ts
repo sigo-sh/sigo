@@ -4,6 +4,7 @@ import {
   CELL_WORDS,
   EXTRA_WORDS,
   INFO,
+  KEY_FLAGS,
   STYLE,
   WIDTH,
   cellWidth,
@@ -65,6 +66,24 @@ describe.runIf(available)("wasm 版 libghostty-vt", () => {
     expect(frameCursor(info).visible).toBe(false);
     feed(vt, "\x1b[?2004l");
     expect(frameMode(vt.capture().info, 2004)).toBe(false);
+    vt.free();
+  });
+
+  it("读屏给出按键编码要的其余状态：modifyOtherKeys 2 级、DECBKM 67、1035/1036 默认开", () => {
+    const vt = terminal();
+    let info = vt.capture().info;
+    expect(info[INFO.keyFlags]! & KEY_FLAGS.modifyOtherKeys2).toBe(0);
+    expect([frameMode(info, 67), frameMode(info, 1035), frameMode(info, 1036)]).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    feed(vt, "\x1b[>4;2m\x1b[?67h\x1b[?1036l");
+    info = vt.capture().info;
+    expect(info[INFO.keyFlags]! & KEY_FLAGS.modifyOtherKeys2).toBe(KEY_FLAGS.modifyOtherKeys2);
+    expect([frameMode(info, 67), frameMode(info, 1036)]).toEqual([true, false]);
+    feed(vt, "\x1b[>4m");
+    expect(vt.capture().info[INFO.keyFlags]! & KEY_FLAGS.modifyOtherKeys2).toBe(0);
     vt.free();
   });
 

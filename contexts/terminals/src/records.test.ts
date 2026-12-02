@@ -44,6 +44,7 @@ const upstream: UpstreamRecord[] = [
     bracketed: true,
     data: Uint8Array.of(1, 2, 3, 4),
   },
+  { kind: "paste_cancel", mountId: 1, pasteId: 5 },
 ];
 
 const downstream: DownstreamRecord[] = [
@@ -73,6 +74,7 @@ const downstream: DownstreamRecord[] = [
     viewers: [],
   },
   { kind: "paste", mountId: 4, pasteId: 5, result: "unsupported" },
+  { kind: "paste", mountId: 4, pasteId: 6, result: "path_invalid" },
   { kind: "end", reason: "access_revoked" },
 ];
 
@@ -103,6 +105,13 @@ describe("往返编解码", () => {
     expect(hex(encodeTerminalRecord({ kind: "end", reason: "access_revoked" }))).toBe(
       wire("02000000 48 02"),
     );
+    // SIGO-288：取消图片粘贴 0x08，结果码按追加顺序（已写入 1 … 路径无法粘贴 6）。
+    expect(hex(encodeTerminalRecord({ kind: "paste_cancel", mountId: 2, pasteId: 7 }))).toBe(
+      wire("09000000 08 02000000 07000000"),
+    );
+    expect(
+      hex(encodeTerminalRecord({ kind: "paste", mountId: 2, pasteId: 7, result: "invalid" })),
+    ).toBe(wire("0a000000 47 02000000 07000000 04"));
   });
 
   test("流式读取：记录被拆在任意位置也能拼回", () => {
