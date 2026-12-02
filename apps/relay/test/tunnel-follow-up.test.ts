@@ -92,15 +92,14 @@ test("图片后续请求有独立的逐帧预算，屏幕请求仍限 4 KiB", ()
 
 test("图片桥接只接收完整、有界的 UTF-8 JSON 行", async () => {
   const record = bytes('{"path":"图"}\n{}\n');
-  const collect = (...chunks: Uint8Array[]) =>
-    Array.fromAsync(
-      readRelayJsonLines(
-        (async function* () {
-          yield* chunks;
-        })(),
-        14,
-      ),
-    );
+  async function collect(...chunks: Uint8Array[]) {
+    const stream = (async function* () {
+      yield* chunks;
+    })();
+    const records: unknown[] = [];
+    for await (const record of readRelayJsonLines(stream, 14)) records.push(record);
+    return records;
+  }
   assert.deepEqual(await collect(record.subarray(0, 10), record.subarray(10)), [
     { path: "图" },
     {},
