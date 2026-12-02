@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname } from "node:path";
+import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { environmentKeyFingerprint, type IssuedTicket } from "@sigo/access/contract";
@@ -54,9 +55,11 @@ import {
   TUNNEL_HEADER,
 } from "./loopback.ts";
 import { Onboarding } from "./onboarding.ts";
+import { TerminalDataChannels } from "./terminal-data-channel.ts";
 import { TerminalImagePastes } from "./terminal-image-paste.ts";
 import { RELAY_IMAGE_REQUEST_TIMEOUT_MS } from "./terminal-image-routes.ts";
 import { TerminalObservationChannels } from "./terminal-observation-channel.ts";
+import { handleRecordsUpgrade } from "./terminal-records-socket.ts";
 import { TerminalReruns } from "./terminal-rerun.ts";
 import { TerminalScreenChannels } from "./terminal-screen-channel.ts";
 import { markLocalEnvironment, WebAssets } from "./web-assets.ts";
@@ -273,6 +276,13 @@ async function runCompanion(
     },
   });
   const reruns = new TerminalReruns(coreSessions, environmentId);
+  // 终端数据通道（SIGO-284，ADR-0028）：本机监听上的二进制 WebSocket，一条通道挂多个终端。
+  const dataChannels = new TerminalDataChannels({
+    coreSessions,
+    environmentId,
+    terminalControl,
+    shuttingDown: () => shutdown.signal.aborted,
+  });
   const observationChannels = new TerminalObservationChannels();
   // 远程 Host 通道（SIGO-189）：第一次有设备或本机浏览器要屏幕差分时加载内嵌的终端 Host（与桌面同一个原生模块），
   // 之后复用；加载不了时通道回 503，远端窗格报「终端 Host 不可用」（SIGO-187 起没有带输出的终端流可退）。
@@ -473,6 +483,23 @@ async function runCompanion(
     );
   }
   const server = createServer({ requestTimeout: 10_000, headersTimeout: 5_000 }, serve);
+  server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) =>
+    handleRecordsUpgrade(request, socket, head, {
+      channels: dataChannels,
+      api: { access, watchCore, origin },
+      refusal: (upgrade) =>
+        loopbackRefusal(
+          // 升级请求按非 GET 核对 Origin：跨站页面不能借本机 cookie 打开数据通道。
+          { method: "UPGRADE", host: upgrade.headers.host, origin: upgrade.headers.origin },
+          port,
+          pageOrigins,
+        ),
+      caller: (upgrade) =>
+        isTunnelRequest(upgrade.headers[TUNNEL_HEADER], tunnelKey)
+          ? { kind: "device" }
+          : localCaller(upgrade),
+    }),
+  );
   // Node 的请求体时限按监听器设置。图片流单独监听，仍走同一套中继身份校验和 API。
   const imageServer = createServer(
     { requestTimeout: RELAY_IMAGE_REQUEST_TIMEOUT_MS, headersTimeout: 5_000 },
@@ -512,6 +539,8 @@ async function runCompanion(
       shutdown.abort();
       // 不等 core 回复：进行中的观察、文档读写立即中止，存储和锁随后按时释放。
       abortCoreStreams();
+      // 升级后的连接不归 HTTP 服务器管，closeAllConnections 关不到，单独结束。
+      dataChannels.closeAll("shutdown");
       imageServer.close();
       imageServer.closeAllConnections();
       server.close();

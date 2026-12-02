@@ -162,7 +162,15 @@ export const DEVICE_ROUTES: Readonly<Record<string, ApiRoute>> = {
 };
 
 /** 受信设备的工作台访问：会话与证明由 Access 核对，接管显示设备名，会话失效或换 core 时结束流。 */
-export function deviceAccess({ options, session, request }: DeviceContext): WorkbenchAccess {
+export function deviceAccess({
+  options,
+  session,
+  request,
+}: {
+  options: Pick<DeviceContext["options"], "access" | "watchCore">;
+  session: string | undefined;
+  request: { headers: DeviceContext["request"]["headers"] };
+}): WorkbenchAccess {
   const { access } = options;
   const tunnel = request.headers["x-sigo-screen-tunnel"];
   return {

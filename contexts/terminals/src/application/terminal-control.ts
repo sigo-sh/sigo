@@ -337,15 +337,30 @@ export class TerminalControl {
     reference: ControlVersion & ControlReceipt,
     command: TerminalCommand,
   ): "accepted" | "conflict" | "unavailable" {
+    return command.kind === "data"
+      ? this.input(session, reference, Buffer.from(command.data, "base64"))
+      : this.#send(session, reference, command);
+  }
+
+  /** 以这张回执写入原始输入字节（数据通道的输入记录不经 base64，ADR-0028）。 */
+  input(
+    session: string,
+    reference: ControlVersion & ControlReceipt,
+    data: Uint8Array,
+  ): "accepted" | "conflict" | "unavailable" {
+    if (this.#heldLease(session, reference)) this.cancelImagePasteForInput(session, reference);
+    return this.#send(session, reference, { kind: "data", data });
+  }
+
+  #send(
+    session: string,
+    reference: ControlVersion & ControlReceipt,
+    command: { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & TerminalGrid),
+  ): "accepted" | "conflict" | "unavailable" {
     const held = this.#heldLease(session, reference);
     if (!held) return "conflict";
     const { group, lease, active } = held;
-    const payload =
-      command.kind === "data"
-        ? { kind: command.kind, data: Buffer.from(command.data, "base64") }
-        : command;
-    if (command.kind === "data") this.cancelImagePasteForInput(session, reference);
-    if (!active.send(payload)) return "unavailable";
+    if (!active.send(command)) return "unavailable";
     if (command.kind === "data")
       this.#record(group.key, { holder: lease.holder, at: Date.now(), input: null });
     return "accepted";

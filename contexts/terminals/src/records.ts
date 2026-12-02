@@ -209,7 +209,7 @@ class Writer {
     if (holder.name.length > 256) outOfRange("holder name");
     this.str(holder.name);
   }
-  finish(): Uint8Array {
+  finish(): Uint8Array<ArrayBuffer> {
     if (this.#length > MAX_TERMINAL_RECORD_BYTES)
       throw new TerminalRecordError("too_large", "record");
     const record = new Uint8Array(4 + this.#length);
@@ -338,7 +338,7 @@ function writeControl(writer: Writer, record: ControlRecord) {
 }
 
 /** 编码一条记录（带长度前缀）。字段越界或载荷超限时抛 `TerminalRecordError`。 */
-export function encodeTerminalRecord(record: TerminalRecord): Uint8Array {
+export function encodeTerminalRecord(record: TerminalRecord): Uint8Array<ArrayBuffer> {
   const writer = new Writer();
   writer.u8(TYPE_CODES[record.kind]);
   writeFields(writer, record);
@@ -346,7 +346,7 @@ export function encodeTerminalRecord(record: TerminalRecord): Uint8Array {
 }
 
 /** 把多条记录编码成一段连续字节（一次发送多条）。 */
-export function encodeTerminalRecords(records: readonly TerminalRecord[]): Uint8Array {
+export function encodeTerminalRecords(records: readonly TerminalRecord[]): Uint8Array<ArrayBuffer> {
   const encoded = records.map(encodeTerminalRecord);
   const total = new Uint8Array(encoded.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;

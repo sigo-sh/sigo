@@ -1,0 +1,399 @@
+import type { CoreSessions } from "@sigo/environment/server";
+import {
+  decodeTerminalRecords,
+  encodeTerminalRecord,
+  MAX_TERMINAL_OUTPUT_CHUNK_BYTES,
+  MAX_TERMINAL_RECORD_BYTES,
+  TERMINAL_RECORDS_VERSION,
+  TerminalRecordError,
+  type ChannelEndReason,
+  type ControlRecord,
+  type DownstreamRecord,
+  type TakeResult,
+  type TerminalControlEvent,
+  type TerminalReference,
+  type UnmountReason,
+  type UpstreamRecord,
+} from "@sigo/terminals/contract";
+import { observeTerminal, TerminalUnavailable, type TerminalControl } from "@sigo/terminals/server";
+
+import type { WorkbenchAccess } from "./workbench.ts";
+
+// 终端数据通道（SIGO-284，ADR-0028）：一条通道承载多个终端，core 的原始字节按二进制记录直接转发，
+// 不经 JSON 或 base64。这一层与传输无关：本机监听上是 WebSocket（`terminal-records-socket.ts`），
+// 之后的 MessagePort、中继转发复用同一个 `open`。
+//
+// 授权沿用 Access：打开前 `authorize` 核对会话（受信设备另要 `observe` 用途的持钥证明）；打开后
+// `access.watch` 接住撤权、会话失效与换 core，立即结束整条通道并给出结束原因。客户端在通道里用
+// mount 记录声明要挂的终端；接管、输入经 TerminalControl 仲裁，接管代次（epoch）由这里按挂载单调分配，
+// 客户端按 takeId 对账。
+
+/** 一条通道最多同时挂的终端（本机全挂，ADR-0028）。超出的 mount 回 `unmounted limit`。 */
+const MAX_MOUNTS = 512;
+/** 待写字节超过这个值时，终端输出暂停转发，等传输层排空。 */
+const HIGH_WATER_BYTES = 1024 * 1024;
+/** 待写字节超过这个值（控制记录不受背压，仍可能堆积）：以 backlog 结束，客户端重连后重新挂载。 */
+const MAX_BACKLOG_BYTES = 16 * 1024 * 1024;
+const SESSION_CHECK_MS = 1000;
+
+/** 通道的对端：传输层实现。 */
+export interface RecordTransport {
+  /** 发出一段记录字节，返回此刻待写的字节数。 */
+  send(bytes: Uint8Array): number;
+  /** 待写字节排空（或连接已断）时 resolve。 */
+  drained(): Promise<void>;
+  /** 结束连接（`end` 记录已发出）；只调用一次。 */
+  close(reason: ChannelEndReason): void;
+}
+
+export interface TerminalDataChannelOptions {
+  coreSessions: CoreSessions;
+  environmentId: string;
+  terminalControl: TerminalControl;
+  /** Companion 正在停止：此时结束的通道报 `shutdown`，不报换 core。 */
+  shuttingDown?: () => boolean;
+}
+
+/** 打开的通道：传输层把收到的消息交给 `receive`，对端断开时调 `close`。 */
+export interface OpenChannel {
+  receive(bytes: Uint8Array): void;
+  close(): void;
+}
+
+export type ChannelRefusal = "session_required" | "invalid_request" | "invalid_proof";
+
+interface Lease {
+  generation: string;
+  receipt: string;
+  epoch: number;
+}
+
+interface Mount {
+  id: number;
+  reference: TerminalReference;
+  controller: AbortController;
+  visible: boolean;
+  visibilityRevision: number;
+  /** TerminalControl 给这条查看流的身份与当前代次（第一条控制事件到达后才有）。 */
+  streamId?: string;
+  generation?: string;
+  epoch: number;
+  last?: ControlRecord;
+  lease?: Lease;
+}
+
+export class TerminalDataChannels {
+  readonly #options: TerminalDataChannelOptions;
+  readonly #channels = new Set<DataChannel>();
+
+  constructor(options: TerminalDataChannelOptions) {
+    this.#options = options;
+  }
+
+  /** 当前开着的通道数。 */
+  get size(): number {
+    return this.#channels.size;
+  }
+
+  /** 打开前的授权：会话有效；受信设备另要 `observe` 用途的持钥证明（本机主人不要证明）。 */
+  authorize(access: WorkbenchAccess, proof: unknown): ChannelRefusal | undefined {
+    if (!access.active()) return "session_required";
+    return access.authorize("observe", proof);
+  }
+
+  /** 打开一条通道（调用方已 `authorize`）：先发 hello，之后按收到的记录挂载、接管、输入。 */
+  open(access: WorkbenchAccess, transport: RecordTransport): OpenChannel {
+    const channel = new DataChannel(this.#options, access, transport, () =>
+      this.#channels.delete(channel),
+    );
+    this.#channels.add(channel);
+    channel.start();
+    return channel;
+  }
+
+  /** 结束全部通道（Companion 停止）。 */
+  closeAll(reason: ChannelEndReason): void {
+    // 结束时通道把自己移出集合；Set 迭代中删除当前项是安全的。
+    for (const channel of this.#channels) channel.end(reason);
+  }
+}
+
+class DataChannel implements OpenChannel {
+  readonly #options: TerminalDataChannelOptions;
+  readonly #access: WorkbenchAccess;
+  readonly #transport: RecordTransport;
+  readonly #lifetime = new AbortController();
+  readonly #mounts = new Map<number, Mount>();
+  readonly #release: () => void;
+  #queue: Promise<void> = Promise.resolve();
+  #ended = false;
+  #cleanup: (() => void) | undefined;
+
+  constructor(
+    options: TerminalDataChannelOptions,
+    access: WorkbenchAccess,
+    transport: RecordTransport,
+    release: () => void,
+  ) {
+    this.#options = options;
+    this.#access = access;
+    this.#transport = transport;
+    this.#release = release;
+  }
+
+  start() {
+    this.#send({
+      kind: "hello",
+      version: TERMINAL_RECORDS_VERSION,
+      maxRecordBytes: MAX_TERMINAL_RECORD_BYTES,
+    });
+    // 撤权、会话失效、换 core、Companion 停止都经 access.watch 中止 lifetime。
+    const unwatch = this.#access.watch(this.#lifetime);
+    const check = setInterval(() => {
+      if (!this.#access.active()) this.#lifetime.abort();
+    }, SESSION_CHECK_MS);
+    this.#cleanup = () => {
+      clearInterval(check);
+      unwatch();
+    };
+    const lost = () => this.end(this.#lostReason());
+    if (this.#lifetime.signal.aborted) lost();
+    else this.#lifetime.signal.addEventListener("abort", lost, { once: true });
+  }
+
+  receive(bytes: Uint8Array) {
+    if (this.#ended) return;
+    let records: UpstreamRecord[];
+    try {
+      records = decodeTerminalRecords(bytes, "up");
+    } catch (error) {
+      if (error instanceof TerminalRecordError) return this.end("protocol_error");
+      throw error;
+    }
+    // 按到达顺序逐条处理：接管完成之前，后面的输入不越过它（字节顺序）。
+    for (const record of records)
+      this.#queue = this.#queue.then(() => (this.#ended ? undefined : this.#handle(record)));
+  }
+
+  /** 对端已断开：收掉全部挂载，不再发送。 */
+  close() {
+    this.#finish(undefined);
+  }
+
+  end(reason: ChannelEndReason) {
+    this.#finish(reason);
+  }
+
+  #finish(reason: ChannelEndReason | undefined) {
+    if (this.#ended) return;
+    this.#ended = true;
+    this.#cleanup?.();
+    for (const mount of this.#mounts.values()) mount.controller.abort();
+    this.#mounts.clear();
+    this.#lifetime.abort();
+    this.#release();
+    if (reason) {
+      this.#transport.send(encodeTerminalRecord({ kind: "end", reason }));
+      this.#transport.close(reason);
+    }
+  }
+
+  #lostReason(): ChannelEndReason {
+    if (this.#options.shuttingDown?.()) return "shutdown";
+    if (!this.#access.active()) return this.#access.relay ? "access_revoked" : "session_ended";
+    return "core_changed";
+  }
+
+  /** 发一条下行记录，返回待写字节数；积压超限时结束通道。 */
+  #send(record: DownstreamRecord): number {
+    if (this.#ended) return 0;
+    const pending = this.#transport.send(encodeTerminalRecord(record));
+    if (pending > MAX_BACKLOG_BYTES) this.end("backlog");
+    return pending;
+  }
+
+  async #handle(record: UpstreamRecord): Promise<void> {
+    if (record.kind === "mount")
+      return this.#mount(record.mountId, record.reference, record.visible);
+    const mount = this.#mounts.get(record.mountId);
+    if (!mount) {
+      // 已卸载或已结束的挂载上迟到的记录：告诉客户端它已不在，不结束整条通道。
+      this.#send({ kind: "unmounted", mountId: record.mountId, reason: "unmounted" });
+      return;
+    }
+    switch (record.kind) {
+      case "unmount":
+        this.#mounts.delete(mount.id);
+        mount.controller.abort();
+        this.#send({ kind: "unmounted", mountId: mount.id, reason: "unmounted" });
+        return;
+      case "visibility":
+        this.#setVisible(mount, record.visible);
+        return;
+      case "take":
+        return this.#take(mount, record.takeId, { cols: record.cols, rows: record.rows });
+      case "input":
+      case "resize": {
+        const lease = mount.lease;
+        const { streamId } = mount;
+        const result =
+          lease && streamId && lease.epoch === record.epoch
+            ? record.kind === "input"
+              ? this.#options.terminalControl.input(
+                  this.#access.controlScopeId,
+                  { streamId, ...lease },
+                  record.data,
+                )
+              : this.#options.terminalControl.write(
+                  this.#access.controlScopeId,
+                  { streamId, ...lease },
+                  { kind: "resize", cols: record.cols, rows: record.rows },
+                )
+            : "conflict";
+        // 代次已过期或写不进去：字节不写，重发当前控制状态，客户端据此重新接管。
+        if (result !== "accepted" && mount.last) this.#send(mount.last);
+        return;
+      }
+      case "image":
+        // 经数据通道的图片粘贴由后续票接上；先明确回「不支持」，客户端走现有图片接口。
+        this.#send({
+          kind: "paste",
+          mountId: mount.id,
+          pasteId: record.pasteId,
+          result: "unsupported",
+        });
+        return;
+    }
+  }
+
+  #mount(id: number, reference: TerminalReference, visible: boolean) {
+    if (this.#mounts.has(id)) return this.end("protocol_error");
+    if (this.#mounts.size >= MAX_MOUNTS) {
+      this.#send({ kind: "unmounted", mountId: id, reason: "limit" });
+      return;
+    }
+    const mount: Mount = {
+      id,
+      reference,
+      controller: new AbortController(),
+      visible,
+      visibilityRevision: 0,
+      epoch: 0,
+    };
+    this.#mounts.set(id, mount);
+    void this.#run(mount);
+  }
+
+  async #run(mount: Mount) {
+    const { coreSessions, environmentId, terminalControl } = this.#options;
+    const signal = AbortSignal.any([this.#lifetime.signal, mount.controller.signal]);
+    const events = observeTerminal(coreSessions, environmentId, mount.reference, signal);
+    let reason: UnmountReason = "terminal_ended";
+    let unwatch: (() => void) | undefined;
+    try {
+      let next = await events.next();
+      if (!next.done && !signal.aborted) {
+        this.#send({ kind: "mounted", mountId: mount.id });
+        // 先按第一条事件定下挂载成功，再挂控制投影：它的快照紧跟 mounted。
+        unwatch = terminalControl.watch(
+          mount.reference,
+          this.#access.controlScopeId,
+          (event) => this.#control(mount, event),
+          this.#access.holder(),
+          mount.visible,
+        );
+      }
+      while (!next.done && !signal.aborted) {
+        const event = next.value;
+        if (event.kind === "resize")
+          this.#send({ kind: "size", mountId: mount.id, cols: event.cols, rows: event.rows });
+        else await this.#output(mount.id, event.data);
+        next = await events.next();
+      }
+    } catch (error) {
+      reason = error instanceof TerminalUnavailable ? "terminal_unavailable" : "core_unavailable";
+    } finally {
+      unwatch?.();
+      void events.return(undefined).catch(() => undefined);
+    }
+    if (signal.aborted || this.#mounts.get(mount.id) !== mount) return;
+    this.#mounts.delete(mount.id);
+    this.#send({ kind: "unmounted", mountId: mount.id, reason });
+  }
+
+  /** 终端字节按单条上限切片转发；待写过多时等传输层排空（只拖慢输出，不丢字节）。 */
+  async #output(mountId: number, data: Uint8Array) {
+    for (let offset = 0; offset < data.length; offset += MAX_TERMINAL_OUTPUT_CHUNK_BYTES) {
+      const chunk = data.subarray(offset, offset + MAX_TERMINAL_OUTPUT_CHUNK_BYTES);
+      if (this.#send({ kind: "output", mountId, data: chunk }) > HIGH_WATER_BYTES)
+        await this.#transport.drained();
+    }
+  }
+
+  /** TerminalControl 的控制事件 → control 记录；代次变化时 epoch 加一（服务端单调分配）。 */
+  #control(mount: Mount, event: TerminalControlEvent) {
+    mount.streamId = event.streamId;
+    if (event.generation !== mount.generation) {
+      mount.generation = event.generation;
+      mount.epoch++;
+    }
+    mount.last = controlRecord(mount, event, 0, "none");
+    this.#send(mount.last);
+  }
+
+  #setVisible(mount: Mount, visible: boolean) {
+    if (mount.visible === visible) return;
+    mount.visible = visible;
+    if (mount.streamId)
+      this.#options.terminalControl.setVisibility(
+        this.#access.controlScopeId,
+        mount.streamId,
+        ++mount.visibilityRevision,
+        visible,
+      );
+  }
+
+  /**
+   * 接管加 RESIZE（ADR-0016 修订）：后台挂着不算获得注意，接管即视为窗格可见。成功后回执带 takeId 与
+   * 新代次；冲突或 core 不可用时回执带结果与当前状态。不自动重试。
+   */
+  async #take(mount: Mount, takeId: number, grid: { cols: number; rows: number }) {
+    const reply = (take: TakeResult) => {
+      if (mount.last && this.#mounts.get(mount.id) === mount)
+        this.#send({ ...mount.last, takeId, take });
+    };
+    const { streamId, generation } = mount;
+    if (!streamId || !generation || !this.#access.mayControl()) return reply("unavailable");
+    this.#setVisible(mount, true);
+    const result = await this.#options.terminalControl.take(
+      this.#access.controlScopeId,
+      // 设为可见可能推进代次，按此刻的代次接管。
+      { streamId, generation: mount.generation ?? generation },
+      grid,
+      this.#access.holder(),
+    );
+    if (typeof result === "string") return reply(result);
+    if (result.generation !== mount.generation) return reply("conflict");
+    mount.lease = { ...result, epoch: mount.epoch };
+    reply("taken");
+  }
+}
+
+function controlRecord(
+  mount: Mount,
+  event: TerminalControlEvent,
+  takeId: number,
+  take: TakeResult,
+): ControlRecord {
+  const base = {
+    kind: "control",
+    mountId: mount.id,
+    epoch: mount.epoch,
+    takeId,
+    take,
+    viewers: event.viewers ?? [],
+  } as const;
+  if (event.owner === "other" && event.holder)
+    return { ...base, owner: "other", holder: event.holder };
+  return { ...base, owner: event.owner === "self" ? "self" : "none" };
+}
