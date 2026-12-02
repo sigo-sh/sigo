@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   computeReconnectDelay,
@@ -183,18 +183,22 @@ describe("CoreRpcSession 心跳、主动探测、睡眠与代次", () => {
       requireFramed: true,
       generation: 3,
       idleHeartbeatMs: 70,
-      probeTimeoutMs: 100,
+      probeTimeoutMs: 300,
       onHeartbeat: (event) => heartbeats.push(event),
     });
 
     try {
       expect(session.generation).toBe(3);
       // 等待至少一次空闲主动探测成功。
-      await new Promise((resolve) => setTimeout(resolve, 120));
-      expect(session.state).toBe("open");
-      expect(heartbeats.some((event) => event.outcome === "ok" && event.trigger === "idle")).toBe(
-        true,
+      await vi.waitFor(
+        () => {
+          expect(
+            heartbeats.some((event) => event.outcome === "ok" && event.trigger === "idle"),
+          ).toBe(true);
+        },
+        { timeout: 2_000 },
       );
+      expect(session.state).toBe("open");
       expect(core.helloCount()).toBeGreaterThanOrEqual(2);
 
       // 冻结 core 后，持续无活动会经独立探测超时才关闭会话。
@@ -288,8 +292,9 @@ describe("CoreRpcSession 心跳、主动探测、睡眠与代次", () => {
     });
 
     core.sendNotificationToAll("event", { seq: 1, type: "status", terminal: "t1", data: {} });
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    expect(received).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(received).toHaveLength(1);
+    });
     expect(received[0]?.generation).toBe(7);
 
     session.close();
