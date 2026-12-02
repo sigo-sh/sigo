@@ -78,6 +78,7 @@ export {
   killSessionTerminal,
   labelSessionTerminal,
   readSessionDirectory,
+  readSessionMachines,
   readSessionScreen,
   readSessionTerminal,
   runSessionTerminal,

@@ -40,6 +40,18 @@ import type { PanePosition } from "./workspace-position.ts";
 
 export type { TerminalChrome } from "./terminal-session-types.ts";
 
+/** 单机器目标故障范围（SIGO-259）：仅暂停该目标窗格并保留最后一帧，不触发全局失联。 */
+export interface TargetLoss {
+  readonly scope: "machine_target";
+  readonly name: string;
+  readonly state: string;
+  readonly since: number | null;
+  readonly message: string;
+  readonly allowRetry: boolean;
+  readonly retrying?: boolean | undefined;
+  readonly retry: () => void;
+}
+
 /**
  * 终端观察窗格：连接与输入经 use-terminal-connection → terminal-session.ts，这里只管 React 状态、焦点与窗格框。
  * 单个终端页与布局窗格共用；`frame` 给定时把标题栏尺寸与控制提示交给调用方。
@@ -62,6 +74,8 @@ export function TerminalObserver({
   sizeAuthority = true,
   retainCanvas = true,
   discardHidden,
+  targetLoss,
+  recovered = false,
 }: {
   reference: TerminalReference;
   title: string;
@@ -96,6 +110,10 @@ export function TerminalObserver({
   /** 隐藏时是否保留画布像素；后台预算装不下时只留仿真状态和查看流。 */
   retainCanvas?: boolean;
   discardHidden?: (() => void) | undefined;
+  /** 单机器目标故障：仅暂停该窗格并保留最后一帧，不牵连本机和其他目标。 */
+  targetLoss?: TargetLoss | undefined;
+  /** 由单机器目标恢复触发的重连附着：遵循首帧与输入权门控及接管仲裁。 */
+  recovered?: boolean | undefined;
 }) {
   const { environmentId, address } = reference;
   const client = useComputerClient(environmentId);
@@ -126,10 +144,12 @@ export function TerminalObserver({
   const visible = paneVisible && windowRole === "active";
   const paused = use(PausedSceneObservation);
   const preparing = (use(PreparingScene) || (paneVisible && windowRole !== "active")) && !paused;
+  const pausedByLoss = coreLink.lost || Boolean(targetLoss);
   const viewing = status === "viewing";
-  useSeenAgent(inboxEntry, viewing && visible && !preparing && !coreLink.computer);
+  useSeenAgent(inboxEntry, viewing && visible && !preparing && !coreLink.computer && !targetLoss);
   const actionTarget = JSON.stringify([environmentId, reference.coreId, address, viewportKey]);
-  const activeTerminal = viewing && visible && sizeAuthority && !exited && (cardFocused ?? true);
+  const activeTerminal =
+    viewing && visible && sizeAuthority && !exited && !targetLoss && (cardFocused ?? true);
   const {
     host,
     viewport,
@@ -140,7 +160,7 @@ export function TerminalObserver({
     connection,
     viewport,
     toolbar,
-    visible && !exited,
+    visible && !exited && !targetLoss,
     viewing,
   );
   const search = useTerminalSearch({
@@ -190,8 +210,8 @@ export function TerminalObserver({
     viewport,
     connection,
     visible: visible && sizeAuthority,
-    coreLost: coreLink.lost,
-    recovery: coreLink.recoveries > 0,
+    coreLost: pausedByLoss,
+    recovery: coreLink.recoveries > 0 || recovered,
     retainCanvas,
     fontSize,
     fontFamily,
@@ -240,9 +260,11 @@ export function TerminalObserver({
     retry,
   });
 
-  // 远端电脑失联：终端流断了但画面还在，调暗后在底部说明（DeskStatePanes）；恢复后由上层换 key 重连。
+  // 远端电脑失联或单机器目标掉线/身份失配：保留最后一帧并仅在受影响窗格底部说明，不牵连本机与其他目标。
   const computer = coreLink.computer;
-  const lostFrame = Boolean(computer) && (status === "error" || status === "closed");
+  const machineLostFrame = Boolean(targetLoss) && !exited;
+  const computerLostFrame = Boolean(computer) && (status === "error" || status === "closed");
+  const lostFrame = machineLostFrame || computerLostFrame;
   // 别的设备刚输入过：提示 10 秒后收起；本机再输入也会立刻收起。
   useEffect(() => {
     if (!notice) return;
@@ -258,14 +280,30 @@ export function TerminalObserver({
   const chrome: TerminalChrome = {
     grid: grid && <PaneGrid grid={grid} />,
     banner,
-    footer: lostFrame && computer && (
-      <PaneLostBar
-        computer={computer.name}
-        since={computer.since}
-        retrying={computer.retrying}
-        onRetry={computer.retry}
-      />
-    ),
+    footer:
+      machineLostFrame && targetLoss ? (
+        <PaneLostBar
+          computer={targetLoss.name}
+          since={targetLoss.since ?? 0}
+          retrying={Boolean(targetLoss.retrying)}
+          onRetry={targetLoss.retry}
+          message={targetLoss.message}
+          allowRetry={targetLoss.allowRetry}
+          scope={targetLoss.scope}
+          target={targetLoss.name}
+          state={targetLoss.state}
+        />
+      ) : (
+        computerLostFrame &&
+        computer && (
+          <PaneLostBar
+            computer={computer.name}
+            since={computer.since}
+            retrying={computer.retrying}
+            onRetry={computer.retry}
+          />
+        )
+      ),
     control: !exited && !lostFrame && (
       <PaneControl connection={status} otherInput={notice} onRetry={retry} />
     ),
@@ -305,17 +343,17 @@ export function TerminalObserver({
           进程在打开前已退出，没有保留画面。
         </p>
       )}
-      {status === "unavailable" && !coreLink.lost && !exited && (
+      {status === "unavailable" && !pausedByLoss && !exited && (
         <Alert variant="destructive">
           <AlertDescription>终端链接已失效。</AlertDescription>
         </Alert>
       )}
-      {status === "closed" && !coreLink.lost && !exited && (
+      {status === "closed" && !pausedByLoss && !exited && (
         <Alert variant="destructive">
           <AlertDescription>终端连接已断开。</AlertDescription>
         </Alert>
       )}
-      {status === "error" && !coreLink.lost && !exited && (
+      {status === "error" && !pausedByLoss && !exited && (
         <Alert variant="destructive">
           <AlertDescription>打不开这个终端，确认电脑在线后重试。</AlertDescription>
         </Alert>

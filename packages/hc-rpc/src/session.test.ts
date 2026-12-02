@@ -13,6 +13,7 @@ import {
   encodeFrame,
   FRAME_KIND,
   probeCoreAlive,
+  readSessionMachines,
   type CoreSessionNotification,
 } from "./index.ts";
 
@@ -364,5 +365,73 @@ describe("CoreRpcSession", () => {
         error.stage === "handshake" &&
         error.code === "timeout",
     );
+  });
+
+  test("readSessionMachines 通过长期会话调用 machine.list；超时或业务错误不破坏底层会话", async () => {
+    let listAttempts = 0;
+    const { path } = await startFramedCore((req, peer) => {
+      if (req.method === "machine.list") {
+        listAttempts += 1;
+        if (listAttempts === 1) {
+          peer.sendReply(req.id, {
+            machines: [
+              { id: "machine-a", name: "alpha", state: "connected", since_ms: null, why: null },
+              {
+                id: "machine-b",
+                name: "beta",
+                state: "unreachable",
+                since_ms: 1234,
+                why: "ssh closed",
+              },
+            ],
+          });
+          return;
+        }
+        if (listAttempts === 2) {
+          // 模拟慢响应触发单次调用超时
+          return;
+        }
+        peer.sendError(req.id, "method_not_found", "unsupported");
+        return;
+      }
+      if (req.method === "terminal.get") {
+        peer.sendReply(req.id, { address: "t1", state: "live" });
+      }
+    });
+
+    const session = await CoreRpcSession.connect(path);
+    try {
+      const reply = await readSessionMachines(session);
+      expect(reply).toEqual({
+        machines: [
+          { id: "machine-a", name: "alpha", state: "connected", since_ms: null, why: null },
+          {
+            id: "machine-b",
+            name: "beta",
+            state: "unreachable",
+            since_ms: 1234,
+            why: "ssh closed",
+          },
+        ],
+      });
+
+      await expect(readSessionMachines(session, { timeoutMs: 60 })).rejects.toSatisfy(
+        (error: unknown) =>
+          error instanceof CoreSessionError && error.stage === "rpc" && error.code === "timeout",
+      );
+      expect(session.state).toBe("open");
+
+      // 同一会话其他 RPC 继续可用
+      await expect(session.call("terminal.get", { terminal: "t1" })).resolves.toEqual({
+        address: "t1",
+        state: "live",
+      });
+
+      // core 明确返回业务错误时原样抛出 CoreRpcError，不破坏会话
+      await expect(readSessionMachines(session)).rejects.toBeInstanceOf(CoreRpcError);
+      expect(session.state).toBe("open");
+    } finally {
+      session.close();
+    }
   });
 });

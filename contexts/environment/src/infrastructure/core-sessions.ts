@@ -37,6 +37,7 @@ import {
   coreMachineSchema,
   type CorePowerEventKind,
   type LocalCoreStatus,
+  type MachineTargetStatus,
 } from "../contract.ts";
 import { environmentName } from "./environment-identity.ts";
 import {
@@ -44,6 +45,10 @@ import {
   type EnvironmentProjectionOptions,
 } from "./environment-projection.ts";
 import { LocalCoreSessionManager, type LocalCoreManagerOptions } from "./local-core-manager.ts";
+import {
+  MachineTargetProjection,
+  type MachineTargetProjectionOptions,
+} from "./machine-target-projection.ts";
 
 export { CoreIdentityChangedError, CoreInputUnavailable } from "@sigo/hc-rpc";
 export type { CoreRunRequest, CoreSubscriptionMessage } from "@sigo/hc-rpc";
@@ -76,6 +81,8 @@ export interface CoreDocuments {
 export type CoreMachineTarget = z.infer<typeof coreMachineSchema> & {
   /** 本机 core 的永久 id：本机 core 重启后远端目标不变，但远程执行要走新 core。 */
   sourceCoreId: string;
+  /** 该机器目标独立的连接态、目录新鲜度、恢复代次与身份校验结果（SIGO-259）。 */
+  targetStatus?: MachineTargetStatus;
   exec(
     request: Omit<CoreMachineExecRequest, "on">,
     signal: AbortSignal,
@@ -139,6 +146,11 @@ export interface CoreSessionsOptions extends LocalCoreManagerOptions {
     | "resubscribeBaseDelayMs"
     | "resubscribeMaxDelayMs"
     | "supplementaryTimeoutMs"
+  >;
+  /** 机器目标调度与身份校验配置覆盖（测试可调低频复核周期或监听身份失配）。 */
+  machines?: Pick<
+    MachineTargetProjectionOptions,
+    "recheckIntervalMs" | "rpcTimeoutMs" | "onIdentityMismatch"
   >;
 }
 
@@ -244,6 +256,7 @@ interface ReachableLocal {
   directory: unknown;
   rpcSession?: CoreRpcSession;
   status?: LocalCoreStatus;
+  machineStatuses?: ReadonlyMap<string, MachineTargetStatus>;
 }
 
 function buildSessionsFromLocals(reachable: readonly ReachableLocal[]): CoreSession[] {
@@ -265,6 +278,7 @@ function buildSessionsFromLocals(reachable: readonly ReachableLocal[]): CoreSess
     localCoreId: string;
     rpcSession?: CoreRpcSession;
     status?: LocalCoreStatus;
+    machineStatus?: MachineTargetStatus;
     machine: z.infer<typeof coreMachineSchema>;
     terminals: unknown[];
   };
@@ -272,7 +286,7 @@ function buildSessionsFromLocals(reachable: readonly ReachableLocal[]): CoreSess
   // 断线条目不能盖住可用的同 id 目标（SIGO-200 review L6）。
   const candidates: MachineCandidate[] = [];
   let order = 0;
-  for (const { path, coreId, directory, rpcSession, status } of reachable) {
+  for (const { path, coreId, directory, rpcSession, status, machineStatuses } of reachable) {
     const { terminals, machines } = readCoreTargets(directory);
     for (const machine of machines) {
       if (!machine.name || machine.name.includes("/")) continue;
@@ -281,19 +295,25 @@ function buildSessionsFromLocals(reachable: readonly ReachableLocal[]): CoreSess
         if (!terminal.address.startsWith(prefix)) return [];
         return [{ ...terminal, address: terminal.address.slice(prefix.length) }];
       });
+      const machineStatus = machineStatuses?.get(machine.id);
       candidates.push({
         order: order++,
         path,
         localCoreId: coreId,
         ...(rpcSession && { rpcSession }),
         ...(status && { status }),
+        ...(machineStatus && { machineStatus }),
         machine,
         terminals: machineTerminals,
       });
     }
   }
   const rank = (candidate: MachineCandidate) =>
-    (candidate.machine.state === "connected" ? 0 : 2) + (candidate.terminals.length ? 0 : 1);
+    (candidate.machineStatus?.state === "identity_mismatch"
+      ? 4
+      : candidate.machine.state === "connected"
+        ? 0
+        : 2) + (candidate.terminals.length ? 0 : 1);
   const chosen = new Map<string, MachineCandidate>();
   for (const candidate of candidates) {
     const current = chosen.get(candidate.machine.id);
@@ -310,6 +330,7 @@ function buildSessionsFromLocals(reachable: readonly ReachableLocal[]): CoreSess
         candidate.terminals,
         candidate.rpcSession,
         candidate.status,
+        candidate.machineStatus,
       ),
     );
   }
@@ -320,6 +341,7 @@ export class CoreSessions {
   readonly #paths: () => readonly string[] | Promise<readonly string[]>;
   readonly #manager: LocalCoreSessionManager | undefined;
   readonly #projection: EnvironmentProjection | undefined;
+  readonly #machines: MachineTargetProjection | undefined;
 
   constructor(
     paths: readonly string[] | (() => Promise<readonly string[]>),
@@ -344,11 +366,26 @@ export class CoreSessions {
             ...options.projection,
           })
         : undefined;
+    this.#machines =
+      this.#manager && this.#projection
+        ? new MachineTargetProjection({
+            manager: this.#manager,
+            projection: this.#projection,
+            ...(options.now && { now: options.now }),
+            ...(options.onDiagnostic && { onDiagnostic: options.onDiagnostic }),
+            ...options.machines,
+          })
+        : undefined;
   }
 
   /** 共享实时环境投影（Companion 持久化模式下可用，供 `/api/environment/stream` 与 Stage 4 复用）。 */
   get projection(): EnvironmentProjection | undefined {
     return this.#projection;
+  }
+
+  /** 机器目标统一调度与永久身份校验投影（SIGO-259）。 */
+  get machines(): MachineTargetProjection | undefined {
+    return this.#machines;
   }
 
   /** 这一刻配置的 socket（去重）；来源是函数时每次重新解析。 */
@@ -358,12 +395,14 @@ export class CoreSessions {
 
   /** 重置受管长期会话与共享事件投影（例如用户切换本机 core 后，后续请求按新 socket 建连）。 */
   reset(): void {
+    this.#machines?.reset();
     this.#projection?.reset();
     this.#manager?.reset();
   }
 
   /** 关闭全部受管长期会话与共享事件投影（Companion 停止时调用）。 */
   close(): void {
+    this.#machines?.close();
     this.#projection?.close();
     this.#manager?.close();
   }
@@ -422,6 +461,7 @@ export class CoreSessions {
           directory: view.directory,
           rpcSession: view.session,
           status: view.status,
+          machineStatuses: view.machineStatuses,
         })),
       );
     }
@@ -491,6 +531,7 @@ export class CoreSessions {
             directory: view.directory,
             rpcSession: view.session,
             status: view.status,
+            machineStatuses: view.machineStatuses,
           })),
         ).find((session) => session.coreId === coreId);
 
@@ -627,18 +668,31 @@ function machineSession(
   terminals: readonly unknown[],
   rpcSession?: CoreRpcSession,
   status?: LocalCoreStatus,
+  machineStatus?: MachineTargetStatus,
 ): CoreSession {
   const prefix = `${machine.name}/`;
   const address = (terminal: string) => `${prefix}${terminal}`;
   const openSession = () => (rpcSession && rpcSession.state === "open" ? rpcSession : undefined);
+  const identityMismatch =
+    machineStatus?.state === "identity_mismatch" || machine.state === "identity_mismatch";
+  const assertIdentity = () => {
+    if (!identityMismatch) return;
+    throw new CoreIdentityChangedError({
+      expectedCoreId: machineStatus?.expectedId ?? machine.id,
+      ...(machineStatus?.actualId && { actualCoreId: machineStatus.actualId }),
+    });
+  };
   return {
     coreId: machine.id,
     name: machine.name,
     ...(status && { status }),
     machine: {
       ...machine,
+      ...(identityMismatch && { state: "identity_mismatch" }),
       sourceCoreId: localCoreId,
-      exec(request, signal) {
+      ...(machineStatus && { targetStatus: machineStatus }),
+      async exec(request, signal) {
+        assertIdentity();
         const active = openSession();
         return active
           ? execSessionProgram(active, { ...request, on: machine.name }, signal)
@@ -648,6 +702,7 @@ function machineSession(
     directory: { terminals },
     documents: (signal: AbortSignal) => ({
       async read(name: string) {
+        assertIdentity();
         const active = openSession();
         const reply = active
           ? await callSessionDocument(active, "doc.get", { name, on: machine.name }, signal)
@@ -661,7 +716,8 @@ function machineSession(
         if (reply.kind !== "result") throw new Error("Invalid document read reply.");
         return reply.value;
       },
-      write(name: string, version: number, value: object) {
+      async write(name: string, version: number, value: object) {
+        assertIdentity();
         const active = openSession();
         return active
           ? callSessionDocument(
@@ -679,17 +735,23 @@ function machineSession(
             );
       },
     }),
-    follow: (signal: AbortSignal) =>
-      targetFollow(path, localCoreId, machine.id, prefix, signal, openSession()),
-    observe: (terminal: string, signal: AbortSignal) =>
-      observeCore(path, localCoreId, address(terminal), signal),
-    terminal(terminal: string, signal: AbortSignal) {
+    follow: async (signal: AbortSignal) => {
+      assertIdentity();
+      return targetFollow(path, localCoreId, machine.id, prefix, signal, openSession());
+    },
+    observe: (terminal: string, signal: AbortSignal) => {
+      assertIdentity();
+      return observeCore(path, localCoreId, address(terminal), signal);
+    },
+    async terminal(terminal: string, signal: AbortSignal) {
+      assertIdentity();
       const active = openSession();
       return active
         ? readSessionTerminal(active, address(terminal), signal)
         : readCoreTerminal(path, localCoreId, address(terminal), signal);
     },
     async run(request: CoreRunRequest, signal: AbortSignal) {
+      assertIdentity();
       const active = openSession();
       const opened = active
         ? await runSessionTerminal(active, { ...request, on: machine.name }, signal)
@@ -697,27 +759,33 @@ function machineSession(
       if (!opened.startsWith(prefix)) throw new Error("Machine terminal address is unexpected.");
       return opened.slice(prefix.length);
     },
-    kill(terminal: string, signal: AbortSignal) {
+    async kill(terminal: string, signal: AbortSignal) {
+      assertIdentity();
       const active = openSession();
       return active
         ? killSessionTerminal(active, address(terminal), signal)
         : killCoreTerminal(path, localCoreId, address(terminal), signal);
     },
-    label(terminal: string, labels: Readonly<Record<string, string>>, signal: AbortSignal) {
+    async label(terminal: string, labels: Readonly<Record<string, string>>, signal: AbortSignal) {
+      assertIdentity();
       const active = openSession();
       return active
         ? labelSessionTerminal(active, address(terminal), labels, signal)
         : labelCoreTerminal(path, localCoreId, address(terminal), labels, signal);
     },
-    screen(terminal: string, signal: AbortSignal) {
+    async screen(terminal: string, signal: AbortSignal) {
+      assertIdentity();
       const active = openSession();
       return active
         ? readSessionScreen(active, address(terminal), signal)
         : readCoreScreen(path, localCoreId, address(terminal), signal);
     },
-    openActive: (terminal: string, grid: CoreGrid, signal: AbortSignal) =>
-      openActiveCore(path, localCoreId, address(terminal), grid, signal),
-    input(terminal, input, signal) {
+    openActive: async (terminal: string, grid: CoreGrid, signal: AbortSignal) => {
+      assertIdentity();
+      return openActiveCore(path, localCoreId, address(terminal), grid, signal);
+    },
+    async input(terminal, input, signal) {
+      assertIdentity();
       const active = openSession();
       return active
         ? sendSessionInput(active, address(terminal), input, signal)

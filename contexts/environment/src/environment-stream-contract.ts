@@ -84,23 +84,50 @@ export const projectedTerminalSchema: z.ZodObject<{
 });
 export type ProjectedTerminal = z.infer<typeof projectedTerminalSchema>;
 
+/** 机器目标规范连接状态：区分在线、重连中、不可达与永久身份失配（SIGO-259）。 */
+export const machineTargetConnectionStateSchema: z.ZodEnum<{
+  connected: "connected";
+  reconnecting: "reconnecting";
+  unreachable: "unreachable";
+  identity_mismatch: "identity_mismatch";
+}> = z.enum(["connected", "reconnecting", "unreachable", "identity_mismatch"]);
+export type MachineTargetConnectionState = z.infer<typeof machineTargetConnectionStateSchema>;
+
+/** 将 core 原始机器状态词规范化为四态连接模型；未知词一律按不可达处理。 */
+export function normalizeMachineTargetState(state: string): MachineTargetConnectionState {
+  if (state === "connected") return "connected";
+  if (state === "connecting" || state === "reconnecting") return "reconnecting";
+  if (state === "identity_mismatch") return "identity_mismatch";
+  return "unreachable";
+}
+
 /** 投影中的机器目标摘要（与 `@sigo/terminals/contract` 的 `coreMachineSchema` 结构一致）。 */
 export const projectedMachineSchema: z.ZodObject<{
   id: z.ZodString;
   name: z.ZodString;
   state: z.ZodString;
+  rawState: z.ZodOptional<z.ZodNullable<z.ZodString>>;
   since: z.ZodNullable<z.ZodNumber>;
   why: z.ZodNullable<z.ZodString>;
   host: z.ZodNullable<z.ZodString>;
   version: z.ZodNullable<z.ZodString>;
+  generation: z.ZodOptional<z.ZodNumber>;
+  lastSyncedAt: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+  expectedId: z.ZodOptional<z.ZodString>;
+  actualId: z.ZodOptional<z.ZodString>;
 }> = z.object({
   id: referencePart,
   name: z.string().min(1).max(256),
   state: z.string().min(1).max(32),
+  rawState: z.string().min(1).max(32).nullable().optional(),
   since: z.number().int().nonnegative().nullable(),
   why: z.string().max(4096).nullable(),
   host: z.string().max(256).nullable(),
   version: z.string().max(64).nullable(),
+  generation: z.number().int().nonnegative().optional(),
+  lastSyncedAt: z.number().int().nonnegative().nullable().optional(),
+  expectedId: referencePart.optional(),
+  actualId: referencePart.optional(),
 });
 export type ProjectedMachine = z.infer<typeof projectedMachineSchema>;
 
@@ -136,29 +163,37 @@ export const environmentDirectorySchema: z.ZodObject<{
 });
 export type EnvironmentDirectory = z.infer<typeof environmentDirectorySchema>;
 
-/** 四范围状态 · 机器目标独立状态（预留给 SIGO-259 填充与 Stage 5 三端展示）。 */
+/** 四范围状态 · 机器目标独立状态（SIGO-259 完善，供三端按机器目标隔离展示与恢复）。 */
 export const machineTargetStatusSchema: z.ZodObject<{
   id: z.ZodString;
   name: z.ZodString;
   sourceCoreId: z.ZodString;
-  state: z.ZodString;
+  state: typeof machineTargetConnectionStateSchema;
+  rawState: z.ZodOptional<z.ZodNullable<z.ZodString>>;
   freshness: typeof directoryFreshnessSchema;
   since: z.ZodDefault<z.ZodNullable<z.ZodNumber>>;
   why: z.ZodDefault<z.ZodNullable<z.ZodString>>;
   host: z.ZodDefault<z.ZodNullable<z.ZodString>>;
   version: z.ZodDefault<z.ZodNullable<z.ZodString>>;
   generation: z.ZodOptional<z.ZodNumber>;
+  lastSyncedAt: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+  expectedId: z.ZodOptional<z.ZodString>;
+  actualId: z.ZodOptional<z.ZodString>;
 }> = z.object({
   id: referencePart,
   name: z.string().min(1).max(256),
   sourceCoreId: referencePart,
-  state: z.string().min(1).max(32),
+  state: machineTargetConnectionStateSchema,
+  rawState: z.string().min(1).max(32).nullable().optional(),
   freshness: directoryFreshnessSchema,
   since: z.number().int().nonnegative().nullable().default(null),
   why: z.string().max(4096).nullable().default(null),
   host: z.string().max(256).nullable().default(null),
   version: z.string().max(64).nullable().default(null),
   generation: z.number().int().nonnegative().optional(),
+  lastSyncedAt: z.number().int().nonnegative().nullable().optional(),
+  expectedId: referencePart.optional(),
+  actualId: referencePart.optional(),
 });
 export type MachineTargetStatus = z.infer<typeof machineTargetStatusSchema>;
 
@@ -417,9 +452,33 @@ export function applyEnvironmentStreamEvent(
 
   if (event.kind === "status") {
     const machines = event.machines ?? current.machines;
-    const cores = current.directory.cores.map((core) =>
-      core.machine ? core : { ...core, freshness: event.freshness },
-    );
+    const machineMap = new Map(machines.map((machine) => [machine.id, machine]));
+    const cores = current.directory.cores.map((core) => {
+      if (!core.machine) {
+        return { ...core, freshness: event.freshness };
+      }
+      const nextMachine = machineMap.get(core.machine.id);
+      if (!nextMachine) return core;
+      return {
+        ...core,
+        name: nextMachine.name,
+        freshness: nextMachine.freshness,
+        machine: {
+          ...core.machine,
+          name: nextMachine.name,
+          state: nextMachine.state,
+          ...(nextMachine.rawState !== undefined && { rawState: nextMachine.rawState }),
+          since: nextMachine.since,
+          why: nextMachine.why,
+          host: nextMachine.host,
+          version: nextMachine.version,
+          ...(nextMachine.generation !== undefined && { generation: nextMachine.generation }),
+          ...(nextMachine.lastSyncedAt !== undefined && { lastSyncedAt: nextMachine.lastSyncedAt }),
+          ...(nextMachine.expectedId !== undefined && { expectedId: nextMachine.expectedId }),
+          ...(nextMachine.actualId !== undefined && { actualId: nextMachine.actualId }),
+        },
+      };
+    });
     return {
       state: {
         revision: event.revision,
@@ -437,11 +496,16 @@ export function applyEnvironmentStreamEvent(
     };
   }
 
+  const targetCore = current.directory.cores.find((core) => core.coreId === event.coreId);
+  const affectsLocalCore = !targetCore?.machine;
   const nextFreshness: DirectoryFreshness | undefined =
-    event.freshness ?? current.directory.freshness;
-  const nextLocalCore: LocalCoreStatus = event.freshness
-    ? { ...current.localCore, freshness: event.freshness }
-    : current.localCore;
+    affectsLocalCore && event.freshness !== undefined
+      ? event.freshness
+      : current.directory.freshness;
+  const nextLocalCore: LocalCoreStatus =
+    affectsLocalCore && event.freshness
+      ? { ...current.localCore, freshness: event.freshness }
+      : current.localCore;
   return {
     state: {
       revision: event.revision,

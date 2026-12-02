@@ -30,9 +30,18 @@ export {
   type EnvironmentProjectionOptions,
   type EnvironmentProjectionSnapshot,
   type EnvironmentTerminalDelta,
+  type HostSyncTriggerEvent,
   type ProjectedLocalCoreView,
   type ProjectedTerminalCandidate,
+  type UpdateMachinesOptions,
 } from "./infrastructure/environment-projection.ts";
+export {
+  DEFAULT_MACHINE_RECHECK_MS,
+  MachineTargetProjection,
+  type MachineIdentityMismatchEvent,
+  type MachineSyncReason,
+  type MachineTargetProjectionOptions,
+} from "./infrastructure/machine-target-projection.ts";
 export { runRelayConnector } from "./infrastructure/relay-connector.ts";
 export { loadRelayIdentity } from "./infrastructure/relay-identity.ts";
 export { scanLocalCoreSockets } from "./infrastructure/local-core-sockets.ts";

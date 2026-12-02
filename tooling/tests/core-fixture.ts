@@ -248,6 +248,10 @@ export async function startCore(
         /** 真实 core 看不到订阅连接数；只有协议夹具能给出。 */
         documentSubscribers: () => undefined,
         setMachineState: undefined,
+        setMachineIdentity: undefined,
+        addMachineTerminal: undefined,
+        targetProbe: undefined,
+        writeTargetOutput: undefined,
         machineAddresses: undefined,
         writeMachineDocument: undefined,
         resizeTerminal: undefined,
@@ -262,6 +266,7 @@ export async function startCore(
   }
 
   let keys = "";
+  const targetKeys = new Map<string, string>();
   let document = { version: 0, value: null as unknown };
   // 订阅了共享文档的连接（SIGO-196）：doc.set 之后给它们发 `event`（只带名字和版本，和 core 一致）。
   type EventSub = { framed: boolean; channel: number | null };
@@ -421,8 +426,28 @@ export async function startCore(
       sendEventNotification(subscriber, sub, payload);
     }
   }
-  // 经机器前缀 attach 的连接：目标机断线时要一起断开，客户端的窗格才会显示「终端连接已断开」并停止收输入。
+  // 经机器前缀 attach 的连接：目标机断线时要一起断开，客户端的窗格才会显示断线并停止收输入。
   const machineViewers = new Map<Socket, string>();
+  /** 每条 viewer socket 对应的完整终端地址（本机如 `t7`，机器如 `alpha/t1`），用于定向输出刷新。 */
+  const viewerAddress = new Map<Socket, string>();
+  function formatMachines() {
+    return machineState.map((machine) => ({
+      name: machine.name,
+      id: machine.id,
+      state: machine.state,
+      since_ms: machine.since,
+      why: machine.why,
+      host: "fixture-machine",
+      // 夹具不代表任何真实 hc 版本：不要写死当前版本，免得升级 hc 后这条事实跟着漂移。
+      version: "0.0.0-fixture",
+      target: "fixture",
+      session: null,
+      temporary: false,
+      via: false,
+      keeps_running_after_logout: null,
+      logout_linger_user: null,
+    }));
+  }
   function paint(socket: Socket) {
     socket.write(
       fixtureFrame(
@@ -444,11 +469,13 @@ export async function startCore(
       docSubscribers.delete(socket);
       terminalSubscribers.delete(socket);
       machineViewers.delete(socket);
+      viewerAddress.delete(socket);
     });
     let framed = false;
     let nextChannel = 1;
     const observeChannels = new Set<number>();
     const activeChannels = new Set<number>();
+    const channelAddress = new Map<number, string>();
     const activeCloses = new Map<number, () => void>();
     let pending = Buffer.alloc(0);
     socket.on("data", async (chunk) => {
@@ -468,7 +495,10 @@ export async function startCore(
         pending = pending.subarray(length + (framed ? 9 : 1));
         if (channel !== 0) {
           if (activeChannels.has(channel) && kind === 0) {
-            keys += payload.toString();
+            const text = payload.toString();
+            keys += text;
+            const addr = channelAddress.get(channel);
+            if (addr) targetKeys.set(addr, (targetKeys.get(addr) ?? "") + text);
             for (const viewer of viewers.keys()) paint(viewer);
           } else if (activeChannels.has(channel) && kind === 3) {
             resizeViewers({
@@ -479,6 +509,7 @@ export async function startCore(
             // 客户端关通道（放开接管、退订）。
             activeChannels.delete(channel);
             observeChannels.delete(channel);
+            channelAddress.delete(channel);
             activeCloses.get(channel)?.();
             activeCloses.delete(channel);
             const termSub = terminalSubscribers.get(socket);
@@ -545,23 +576,10 @@ export async function startCore(
                   : [],
               ),
             ],
-            machines: machineState.map((machine) => ({
-              name: machine.name,
-              id: machine.id,
-              state: machine.state,
-              since_ms: machine.since,
-              why: machine.why,
-              host: "fixture-machine",
-              // 夹具不代表任何真实 hc 版本：不要写死当前版本，免得升级 hc 后这条事实跟着漂移。
-              version: "0.0.0-fixture",
-              target: "fixture",
-              session: null,
-              temporary: false,
-              via: false,
-              keeps_running_after_logout: null,
-              logout_linger_user: null,
-            })),
+            machines: formatMachines(),
           });
+        } else if (method === "machine.list") {
+          reply({ machines: formatMachines() });
         } else if (method === "terminal.run") {
           if (failures > 0) {
             failures -= 1;
@@ -815,10 +833,14 @@ export async function startCore(
             },
           });
           const grid = Buffer.alloc(4);
+          channelAddress.set(channel, params.terminal);
           if (params.observe) observeChannels.add(channel);
           else activeChannels.add(channel);
           // 收画面的通道：有 observe 通道就用它，否则用这条接管通道（Companion 的 active 流）。
-          if (params.observe || !viewers.has(socket)) viewers.set(socket, channel);
+          if (params.observe || !viewers.has(socket)) {
+            viewers.set(socket, channel);
+            viewerAddress.set(socket, params.terminal);
+          }
           if (!params.observe) resizeViewers({ cols: params.cols, rows: params.rows });
           grid.writeUInt16LE(size.cols);
           grid.writeUInt16LE(size.rows, 2);
@@ -893,6 +915,61 @@ export async function startCore(
           viewer.destroy();
         }
       }
+    },
+    /** 变更同址/同名机器目标的永久 id（SIGO-259）：验证身份变化不会把旧目标绑定到同址新 core。 */
+    setMachineIdentity(
+      name: string,
+      id: string,
+      options?: {
+        state?: string;
+        since?: number | null;
+        why?: string | null;
+        terminals?: readonly { address: string; name?: string; cwd?: string }[];
+      },
+    ) {
+      const machine = machineState.find((candidate) => candidate.name === name);
+      if (!machine) throw new Error(`Unknown fixture machine: ${name}`);
+      machine.id = id;
+      if (options?.state !== undefined) machine.state = options.state;
+      if (options?.since !== undefined) machine.since = options.since;
+      if (options?.why !== undefined) machine.why = options.why;
+      if (options?.terminals) {
+        machine.terminals = options.terminals.map(machineTerminal);
+      }
+      for (const [viewer, target] of machineViewers) {
+        if (target !== name) continue;
+        machineViewers.delete(viewer);
+        viewer.destroy();
+      }
+      seq += 1;
+      const missedPayload = {
+        jsonrpc: "2.0",
+        method: "missed",
+        params: { seq, terminals: snapshotTerminals() },
+      };
+      for (const [subscriber, sub] of terminalSubscribers) {
+        sendEventNotification(subscriber, sub, missedPayload);
+      }
+    },
+    /** 在夹具机器上新增一个终端（用于模拟断线期间远端变化，恢复后对齐快照）。 */
+    addMachineTerminal(name: string, terminal: { address: string; name?: string; cwd?: string }) {
+      const machine = machineState.find((candidate) => candidate.name === name);
+      if (!machine) throw new Error(`Unknown fixture machine: ${name}`);
+      machine.terminals.push(machineTerminal(terminal));
+    },
+    /** 定向读取某个终端地址（如 `t7`、`alpha/t1`、`beta/t1`）收到的按键 hex。 */
+    targetProbe(address: string): { keys: string } {
+      return { keys: Buffer.from(targetKeys.get(address) ?? "").toString("hex") };
+    },
+    /** 只向附着了指定终端地址的 viewer 推送新画面输出。 */
+    writeTargetOutput(address: string, value: string): number {
+      let sent = 0;
+      for (const [viewer, channel] of viewers) {
+        if (viewerAddress.get(viewer) !== address) continue;
+        viewer.write(fixtureFrame(channel, 0, Buffer.from(value)));
+        sent += 1;
+      }
+      return sent;
     },
     /** 改一个终端的行列：本机终端照 core 的 RESIZE 通知，机器终端只改事实（观察方要自己轮询）。 */
     resizeTerminal(address: string, cols: number, rows: number) {

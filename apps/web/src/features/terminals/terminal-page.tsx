@@ -15,8 +15,15 @@ import {
 } from "../../ui/index.ts";
 import { useComputerInbox } from "../inbox/inbox-api.ts";
 import { useCoreLink } from "../workbench/core-link.ts";
+import {
+  isMachineTargetIdentityMismatch,
+  isMachineTargetOffline,
+  machineTargetPaneBarText,
+  useMachineTargetRecovery,
+} from "../workbench/machine-target-status.ts";
 import { paneEntry } from "../workbench/pane-status.ts";
-import { TerminalObserver } from "../workbench/terminal-observer.tsx";
+import { TerminalObserver, type TargetLoss } from "../workbench/terminal-observer.tsx";
+import { useNow } from "../workbench/use-now.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { workbenchLink } from "../workbench/workbench-links.ts";
 import { TERMINAL_ROUTE } from "./terminal-links.ts";
@@ -100,6 +107,22 @@ export function TerminalView({ reference }: { reference: TerminalReference }) {
   const terminal = core?.terminals.find((entry) => entry.address === address);
   const missing = sameComputer && !terminal;
   const { inbox, disconnected } = useComputerInbox(environmentId);
+  const now = useNow();
+  const machine = core?.machine;
+  const machineOffline = isMachineTargetOffline(machine);
+  const machineRecoveries = useMachineTargetRecovery(coreId, machine);
+  const targetLoss: TargetLoss | undefined =
+    machine && machineOffline
+      ? {
+          scope: "machine_target",
+          name: machine.name,
+          state: machine.state,
+          since: machine.since,
+          message: machineTargetPaneBarText(machine, now),
+          allowRetry: !isMachineTargetIdentityMismatch(machine),
+          retry: () => void refreshTerminals(),
+        }
+      : undefined;
   // 打开这个地址之后发起并读完的那次目录重读；没读完之前不下「已不存在」的结论。
   const [rechecked, setRechecked] = useState(false);
   const recheck = useEffectEvent(() => {
@@ -130,13 +153,15 @@ export function TerminalView({ reference }: { reference: TerminalReference }) {
   return (
     <TerminalObserver
       // 断开后恢复：换 key 重新挂载，重新连上终端流。
-      key={recoveries}
+      key={`${recoveries}:${machineRecoveries}`}
       reference={reference}
       inboxEntry={disconnected ? undefined : paneEntry(inbox?.entries ?? [], reference)}
       title={terminal?.name || terminal?.title || address}
       coreName={directory.cores.length > 1 ? core?.name || undefined : undefined}
-      visible={!coreLink.lost}
+      visible={!coreLink.lost && !machineOffline}
       exited={terminal?.state === "finished"}
+      targetLoss={targetLoss}
+      recovered={machineRecoveries > 0}
       onConnectionEnd={onConnectionEnd}
       onViewers={onViewers}
     />

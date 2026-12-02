@@ -43,6 +43,13 @@ import {
 } from "./layout-api.ts";
 import { layoutReadable, showsLayoutError } from "./layout-status.ts";
 import { containsPane, findPane, focusedDivider, LayoutTree } from "./layout-tree.tsx";
+import {
+  isMachineTargetIdentityMismatch,
+  isMachineTargetOffline,
+  machineTargetBannerText,
+  machineTargetPaneBarText,
+  useMachineTargetRecovery,
+} from "./machine-target-status.ts";
 import { dialogComputers } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
@@ -61,7 +68,8 @@ import { sceneSizeAuthorities } from "./scene-size-authority.ts";
 import { sceneTiming } from "./scene-timing.ts";
 import { useShortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
-import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
+import { TerminalObserver, type TargetLoss, type TerminalChrome } from "./terminal-observer.tsx";
+import { useNow } from "./use-now.ts";
 import { useOpenScene } from "./use-open-scene.ts";
 import { usePaneFontSize } from "./use-pane-font-size.ts";
 import { useScenePrewarm } from "./use-scene-prewarm.ts";
@@ -198,6 +206,8 @@ function CoreWorkspace({
   const client = useComputerClient(environmentId);
   // 本机 core 断开时由工作台横幅说明，布局读不到的提示不再重复。
   const coreLink = useCoreLink();
+  const machineOffline = isMachineTargetOffline(core.machine);
+  const machineRecoveries = useMachineTargetRecovery(core.coreId, core.machine);
   // 电脑或机器不可达时不轮询布局，恢复后由 coreLink 和 machine.state 重新启用（SIGO-195 review A5）。
   const {
     layout,
@@ -617,8 +627,8 @@ function CoreWorkspace({
     .join(" ");
   const refreshDirectory = useEffectEvent(refreshTerminals);
   useEffect(() => {
-    if (unknownTerminals) refreshDirectory();
-  }, [unknownTerminals]);
+    if (unknownTerminals && !machineOffline) refreshDirectory();
+  }, [unknownTerminals, machineOffline]);
 
   /** 取消新建：焦点还给打开前的元素；它已不在（例如从 ⌘K 打开）时交还焦点窗格的终端。 */
   function cancelCreating() {
@@ -1113,10 +1123,13 @@ function CoreWorkspace({
         />
       )}
       {core.machine && core.machine.state !== "connected" && (
-        <Alert variant="destructive" data-slot="machine-disconnected">
-          <AlertDescription>
-            {core.machine.name} 连接中断，正在重连；恢复后自动补读最新布局。
-          </AlertDescription>
+        <Alert
+          variant="destructive"
+          data-slot="machine-disconnected"
+          data-target={core.machine.name}
+          data-state={core.machine.state}
+        >
+          <AlertDescription>{machineTargetBannerText(core.machine)}</AlertDescription>
         </Alert>
       )}
       {layout.isPending && (
@@ -1273,12 +1286,17 @@ function CoreWorkspace({
                       const viewportKey = `sigo:viewport:${JSON.stringify([environmentId, core.coreId, tab.id, node.id, address])}`;
                       return (
                         <WorkspacePane
-                          // 本机 core 断开后恢复：换 key 重新挂载，窗格重新连上终端流。
-                          key={`${viewportKey}:${coreLink.recoveries}`}
+                          // 本机 core 或该机器目标断开后恢复：仅换受影响窗格的 key 重新挂载并附着原终端。
+                          key={`${viewportKey}:${coreLink.recoveries}:${machineRecoveries}`}
                           viewportKey={viewportKey}
                           node={node}
                           reference={{ environmentId, coreId: core.coreId, address: address ?? "" }}
                           entry={core.terminals.find((item) => item.address === address)}
+                          machineTarget={
+                            core.machine
+                              ? { machine: core.machine, recoveries: machineRecoveries }
+                              : undefined
+                          }
                           repository={layout.data?.repositories?.[space.id]}
                           inbox={inbox?.entries ?? []}
                           focused={
@@ -1300,7 +1318,9 @@ function CoreWorkspace({
                                 }
                               : undefined
                           }
-                          visible={visible && !prepare && pageVisible && !coreLink.lost}
+                          visible={
+                            visible && !prepare && pageVisible && !coreLink.lost && !machineOffline
+                          }
                           retainCanvas={retainCanvas && (!background || warm)}
                           discardHidden={visible ? undefined : () => forget(space.id, tab.id)}
                           onFocus={() => {
@@ -1477,6 +1497,7 @@ function WorkspacePane({
   node,
   reference,
   entry,
+  machineTarget,
   repository,
   inbox,
   focused,
@@ -1501,6 +1522,8 @@ function WorkspacePane({
   node: LayoutNode;
   reference: { environmentId: string; coreId: string; address: string };
   entry: Core["terminals"][number] | undefined;
+  /** 仅当窗格属于 `hc machine` 目标时传入，用于单目标断线隔离与独立恢复重附着。 */
+  machineTarget?: { machine: NonNullable<Core["machine"]>; recoveries: number } | undefined;
   /** 当前 Space 所在仓库的投影；副标题的 worktree 和后续 F5 数据从这里取。 */
   repository: RepositoryProjection | undefined;
   /** Inbox 条目：标题栏的状态图标、agent 名和等你回复条都从这里取。 */
@@ -1532,7 +1555,21 @@ function WorkspacePane({
   // 进程已退出（DeskStatePanes）：保留画面，底部给退出码、「重新运行」和「关闭窗格」。
   const exited = entry?.state === "finished" && !!address;
   const coreLink = useCoreLink();
-  const lost = Boolean(coreLink.computer);
+  const now = useNow();
+  const machine = machineTarget?.machine;
+  const targetLoss: TargetLoss | undefined =
+    machine && isMachineTargetOffline(machine)
+      ? {
+          scope: "machine_target",
+          name: machine.name,
+          state: machine.state,
+          since: machine.since,
+          message: machineTargetPaneBarText(machine, now),
+          allowRetry: !isMachineTargetIdentityMismatch(machine),
+          retry: refreshTerminals,
+        }
+      : undefined;
+  const lost = Boolean(coreLink.computer) || Boolean(targetLoss);
   const client = useComputerClient(reference.environmentId);
   const rerun = useMutation({
     mutationFn: () => rerunTerminal(client, reference),
@@ -1570,7 +1607,7 @@ function WorkspacePane({
           title={title}
           meta={
             offline
-              ? (coreLink.computer?.name ?? "")
+              ? (targetLoss?.name ?? coreLink.computer?.name ?? "")
               : [agentLabel(reported?.agent ?? null), worktree]
                   .filter((part): part is string => Boolean(part))
                   .join(" · ")
@@ -1636,6 +1673,8 @@ function WorkspacePane({
       exited={exited}
       pane={pane}
       onViewers={onViewers}
+      targetLoss={targetLoss}
+      recovered={(machineTarget?.recoveries ?? 0) > 0}
     />
   ) : (
     frame(undefined, <p role="status">{address ? `终端已不可用（${address}）` : "窗格没有内容"}</p>)
