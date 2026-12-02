@@ -175,6 +175,7 @@ fn sequence(value: f64) -> u64 {
 /// （`written` + `at` 写进 core 的墙钟毫秒，或 `unsent`）。每件事只带其中一项。
 #[napi(object)]
 pub struct TerminalHostEvent {
+    pub direct: Option<bool>,
     pub frame: Option<Buffer>,
     pub end: Option<String>,
     pub control: Option<String>,
@@ -192,6 +193,7 @@ pub struct TerminalHostEvent {
 impl TerminalHostEvent {
     fn empty() -> TerminalHostEvent {
         TerminalHostEvent {
+            direct: None,
             frame: None,
             end: None,
             control: None,
@@ -382,6 +384,7 @@ impl Observation {
 /// 订阅选项（SIGO-181，可省）。
 #[napi(object)]
 pub struct ObserveOptions {
+    pub report_route: Option<bool>,
     /// 渲染端会发节拍（每画完一个显示帧调一次 `ready`），Host 每个节拍最多出一批帧。省略时按固定间隔合并。
     pub paced: Option<bool>,
     /// 附加内容（SIGO-193）：链接区段、kitty 图片、剪贴板帧，并把 kitty 应答交给 core。省略时不开（旧渲染端）。
@@ -407,6 +410,7 @@ pub fn observe_terminal(
         .as_ref()
         .and_then(|options| options.extras)
         .unwrap_or(false);
+    let report_route = options.as_ref().and_then(|options| options.report_route) == Some(true);
     let on_event = Arc::new(on_event);
     let frames = Arc::clone(&on_event);
     let session = Arc::new(Mutex::new(session::Session::new(
@@ -458,7 +462,18 @@ pub fn observe_terminal(
         address,
     };
     std::thread::spawn(move || {
-        let end = core::observe(&target, &worker, &shared, &reader);
+        let end = core::observe(&target, &worker, &shared, &reader, |direct| {
+            if !report_route {
+                return;
+            }
+            on_event.call(
+                TerminalHostEvent {
+                    direct: Some(direct),
+                    ..TerminalHostEvent::empty()
+                },
+                ThreadsafeFunctionCallMode::NonBlocking,
+            );
+        });
         // 在锁里结束：JS 线程（节拍、恢复）此后不会再出帧，结束事件排在所有帧之后。
         let mut session = core::lock(&shared);
         session.end();

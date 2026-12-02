@@ -60,6 +60,32 @@ function handlers() {
 }
 
 describe("跨 Host 端口的订阅", () => {
+  it("只信当前订阅通告的实际路由，换端口和结束时撤销同机资格", () => {
+    const first = new FakePort();
+    const ports = source(first);
+    const subscription = subscribeAcrossHostPorts(ports.value, terminal, handlers());
+    const oldRoute = { kind: "route", id: first.subscriptionId, direct: true };
+    expect(subscription.isDirect?.()).toBe(false);
+    first.emit(oldRoute);
+    expect(subscription.isDirect?.()).toBe(true);
+
+    const second = new FakePort();
+    ports.replace(second);
+    first.emit(oldRoute);
+    second.emit(oldRoute);
+    expect(subscription.isDirect?.()).toBe(false);
+    const newRoute = { kind: "route", id: second.subscriptionId };
+    second.emit({ ...newRoute, direct: false });
+    expect(subscription.isDirect?.()).toBe(false);
+
+    const third = new FakePort();
+    ports.replace(third);
+    third.emit({ ...newRoute, id: third.subscriptionId, direct: true });
+    expect(subscription.isDirect?.()).toBe(true);
+    third.emit({ kind: "end", id: third.subscriptionId, reason: "lost" });
+    expect(subscription.isDirect?.()).toBe(false);
+  });
+
   it("新端口到达后在新端口上重新订阅，旧订阅不再回调", () => {
     const first = new FakePort();
     const ports = source(first);

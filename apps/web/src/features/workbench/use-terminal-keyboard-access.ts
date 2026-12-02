@@ -6,18 +6,13 @@ import {
   terminalExitLabel,
   webKeyboardHost,
 } from "@sigo/keymap";
-import type { TerminalReference } from "@sigo/terminals/contract";
-import { useQueryClient } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useState, type KeyboardEvent, type RefObject } from "react";
 
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
-import type { EnvironmentClient } from "../environment/environment-api.ts";
-import { environmentQuery } from "../environment/use-environment.ts";
 import {
   effectiveTerminalExit,
   useTerminalKeyboardCalibration,
 } from "../settings/terminal-keyboard-preferences.ts";
-import { desktopPlatform } from "./desktop-shortcuts.ts";
 import {
   canRunShortcut,
   consumeFocusKey,
@@ -25,7 +20,6 @@ import {
   isForwardedHostKey,
   registerTerminalComposition,
 } from "./shortcuts.ts";
-import { desktopTerminalPasteRoute } from "./terminal-paste-key.ts";
 import type { ViewerConnection } from "./terminal-session-types.ts";
 
 const browserKeyboardHost = webKeyboardHost(navigator.userAgent);
@@ -36,11 +30,8 @@ export function useTerminalKeyboardAccess(
   toolbar: RefObject<HTMLElement | null>,
   visible: boolean,
   viewing: boolean,
-  { client, reference }: { client: EnvironmentClient; reference: TerminalReference },
 ) {
   const desktop = !!useDesktopBridge();
-  const queries = useQueryClient();
-  const { environmentId, coreId, address } = reference;
   const calibration = useTerminalKeyboardCalibration(desktop ? "desktop" : "web");
   const exit = effectiveTerminalExit(calibration);
   const enabled = visible && exit !== undefined;
@@ -57,21 +48,16 @@ export function useTerminalKeyboardAccess(
         () => connection.current?.terminal?.isComposing() ?? false,
         () => connection.current?.terminal?.hasFocus() ?? false,
         () => {
-          const local = client.target.via === "local";
-          const environment = local
-            ? queries.getQueryData(environmentQuery(client, desktop, "terminals").queryKey)
-            : undefined;
+          const viewer = connection.current;
           return (
-            desktopTerminalPasteRoute(
-              desktopPlatform(navigator.userAgent),
-              local,
-              { environmentId, coreId, address },
-              environment?.kind === "directory" ? environment.directory : undefined,
-            ) === "terminal-key"
+            viewer?.client.target.via === "local" &&
+            viewer.takesBeforeArbitration === true &&
+            !viewer.signal.aborted &&
+            viewer.hostFeed?.isDirect?.() === true
           );
         },
       );
-  }, [address, client, connection, coreId, desktop, environmentId, queries, viewport]);
+  }, [connection, viewport]);
 
   function enter() {
     if (enabled && viewing) connection.current?.terminal?.focus();

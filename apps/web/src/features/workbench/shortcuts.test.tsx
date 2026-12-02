@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { getKeyboardLayout } from "./keyboard-layout.ts";
 import {
   consumeFocusKey,
+  isForwardedHostKey,
   registerTerminalComposition,
   retainFocusKey,
   runShortcut,
@@ -857,16 +858,18 @@ test("Windows 标签直达接受 Shift 交付的数字，仅信任对应底键�
   }
 });
 
-function startConfiguredDesktop(binding: ShortcutOverride) {
-  const key = "sigo:keyboard:desktop:linux";
+function startConfiguredDesktop(binding: ShortcutOverride, platform: "macos" | "linux" = "linux") {
+  const key = `sigo:keyboard:desktop:${platform}`;
   const saved = localStorage.getItem(key);
-  const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Linux");
+  const userAgent = vi
+    .spyOn(navigator, "userAgent", "get")
+    .mockReturnValue(platform === "macos" ? "Macintosh" : "Linux");
   localStorage.setItem(
     key,
     JSON.stringify({
       version: 3,
       host: "desktop",
-      platform: "linux",
+      platform,
       autoCopy: false,
       bindings: [binding],
     }),
@@ -881,6 +884,86 @@ function startConfiguredDesktop(binding: ShortcutOverride) {
     userAgent.mockRestore();
   };
 }
+
+test("macOS 已生效的显式终端 Ctrl+V 绑定优先于同机规则", () => {
+  const stop = startConfiguredDesktop(
+    {
+      action: "terminal-search",
+      scope: "terminal",
+      kind: "bind",
+      allowProgramInput: true,
+      trigger: { kind: "character", key: "v", modifiers: ["Control"] },
+    },
+    "macos",
+  );
+  const search = vi.fn();
+  function Terminal() {
+    useShortcut("terminal-search", search);
+    return <textarea aria-label="终端输入" />;
+  }
+  const input = render(<Terminal />).getByRole("textbox");
+  const sameMachine = vi.fn(() => true);
+  const detach = registerTerminalComposition(
+    input,
+    () => false,
+    () => true,
+    sameMachine,
+  );
+  try {
+    input.focus();
+    const event = new KeyboardEvent("keydown", {
+      key: "v",
+      code: "KeyV",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    expect(fireEvent(input, event)).toBe(false);
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(sameMachine).not.toHaveBeenCalled();
+    expect(isForwardedHostKey(event)).toBe(false);
+  } finally {
+    detach();
+    stop();
+  }
+});
+
+test.each(["Macintosh", "Linux", "Windows"])("桌面 %s 以实际字符判定 Ctrl+V", (ua) => {
+  const platform = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+  const stop = startShortcuts({
+    shortcuts: { sync: async () => {}, result: async () => {}, onCommand: () => () => {} },
+  });
+  const input = render(<textarea aria-label="终端输入" />).getByRole("textbox");
+  let sameMachine = true;
+  const detach = registerTerminalComposition(
+    input,
+    () => false,
+    () => true,
+    () => sameMachine,
+  );
+  try {
+    input.focus();
+    const forwarded = (key: string, code: string) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        code,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(fireEvent(input, event)).toBe(true);
+      return isForwardedHostKey(event);
+    };
+    expect(forwarded("k", "KeyV")).toBe(false);
+    expect(forwarded("v", "KeyC")).toBe(ua !== "Windows");
+    sameMachine = false;
+    expect(forwarded("v", "KeyV")).toBe(false);
+  } finally {
+    detach();
+    stop();
+    platform.mockRestore();
+  }
+});
 
 test("输出区的精确 Enter 交给终端焦点规则，即使工作台重绑了 Enter", () => {
   const stop = startConfiguredDesktop({

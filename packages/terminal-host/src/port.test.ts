@@ -166,13 +166,14 @@ describe("终端 Host 端口", () => {
     expect(messages[1]).toEqual({ kind: "end", id: "a", reason: "unavailable" });
   });
 
-  it("订阅时按当前 socket 列表接 core，帧以 ArrayBuffer 送到渲染端，结束原因随后送到", async () => {
+  it("订阅时按当前 socket 列表接 core，本机桌面收到实际路由、帧与结束原因", async () => {
     const { port1, port2 } = channel();
     const messages = inbox(port2);
     const { native, subscriptions } = fakeNative();
     const host: LoadedTerminalHost = { kind: "loaded", source: "build", path: "/x", info, native };
     serveTerminalHostPort(mainPort(port1), host, {
       sockets: () => Promise.resolve(["/run/a.sock", "/run/b.sock"]),
+      reportRoute: true,
     });
     port2.postMessage({ kind: "subscribe", id: "s1", coreId: "core-1", address: "t7" });
     port2.postMessage({ kind: "subscribe", id: "s1", coreId: "core-1", address: "t7" });
@@ -186,12 +187,14 @@ describe("终端 Host 端口", () => {
 
     // 原生帧可能是更大缓冲的一段：送出的是恰好这几个字节。
     const pooled = new Uint8Array([9, 1, 2, 3, 9]);
+    subscriptions[0]?.emit({ kind: "route", direct: false });
     subscriptions[0]?.emit({ kind: "frame", frame: pooled.subarray(1, 4) });
     subscriptions[0]?.emit({ kind: "end", reason: "closed" });
-    await until(() => messages.length === 3);
-    const frame = terminalHostMessageSchema.parse(messages[1]);
+    await until(() => messages.length === 4);
+    expect(messages[1]).toEqual({ kind: "route", id: "s1", direct: false });
+    const frame = terminalHostMessageSchema.parse(messages[2]);
     expect(frame.kind === "frame" && [...new Uint8Array(frame.frame)]).toEqual([1, 2, 3]);
-    expect(messages[2]).toEqual({ kind: "end", id: "s1", reason: "closed" });
+    expect(messages[3]).toEqual({ kind: "end", id: "s1", reason: "closed" });
     // 重复的订阅与不合规的请求都不另起连接。
     expect(subscriptions).toHaveLength(1);
   });

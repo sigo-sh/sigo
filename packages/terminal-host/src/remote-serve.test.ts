@@ -115,6 +115,11 @@ describe("远程 Host 通道（SIGO-189）", () => {
       remote.deliver([{ kind: "subscribe", id, coreId: "core", address: "t1" }]);
       await until(() => down.messages.length === 2);
       expect(down.messages[1]).toEqual({ kind: "legacy-edit-ready", id });
+      subscriptions[0]?.emit({ kind: "route", direct: true });
+      subscriptions[0]?.emit({ kind: "control", state: "active", takeId: 0 });
+      await until(() => down.messages.length >= 3);
+      expect(down.messages[2]).toMatchObject({ kind: "control", id });
+      expect(down.messages).not.toContainEqual(expect.objectContaining({ kind: "route" }));
       const event = {
         action: "press",
         code: "ArrowLeft",

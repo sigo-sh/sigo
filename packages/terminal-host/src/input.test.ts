@@ -56,6 +56,14 @@ describe.runIf(required)("Host 按键编码（与 terminal-view 原期望一致�
     expect([d.key(press("KeyA", 0, "a")), d.key(press("KeyZ", SHIFT, "Z"))]).toEqual(["a", "Z"]);
   });
 
+  it("Ctrl 组合的字节按实际布局字符编码", () => {
+    const d = differ();
+    expect(d.key({ ...press("KeyV", CTRL, "k"), unshifted: 107 })).toBe("\x0b");
+    expect(d.key({ ...press("KeyC", CTRL, "v"), unshifted: 118 })).toBe("\x16");
+    d.write("\x1b[>1u");
+    expect(d.key({ ...press("KeyC", CTRL, "v"), unshifted: 118 })).toBe("\x1b[118;5u");
+  });
+
   it("方向键：普通模式发 CSI，应用光标模式（DECCKM）发 SS3", () => {
     const d = differ();
     const sent = ["ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft"].map((code) =>

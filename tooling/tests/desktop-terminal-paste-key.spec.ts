@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -67,3 +67,54 @@ for (const enhanced of [false, true]) {
     }
   });
 }
+
+test("目录归为本机但 Host 先经机器别名 attach 时不透传 Ctrl+V @desktop", async () => {
+  test.skip(
+    process.env.SIGO_TEST_DESKTOP !== "1" ||
+      process.platform !== "darwin" ||
+      Boolean(process.env.SIGO_TEST_HC),
+    "使用 macOS Electron 和两个隔离的 core 协议夹具。",
+  );
+  const root = mkdtempSync("/tmp/cva-");
+  const sockets = join(root, "herdr-core");
+  mkdirSync(sockets, { mode: 0o700 });
+  let first: Awaited<ReturnType<typeof startCore>> | undefined;
+  let second: Awaited<ReturnType<typeof startCore>> | undefined;
+  let app: Awaited<ReturnType<typeof launchDesktop>> | undefined;
+  try {
+    const target = "direct-paste-probe";
+    first = await startCore(join(root, "first"), "alias-owner", join(sockets, "a.sock"), {
+      machines: [
+        {
+          id: target,
+          name: "alias",
+          terminals: [{ address: "t7", name: "别名探针" }],
+        },
+      ],
+    });
+    second = await startCore(join(root, "second"), target, join(sockets, "b.sock"));
+    const { probe } = first;
+    app = await launchDesktop(root, undefined, { env: { HC_SOCKET: undefined } });
+    const page = await app.firstWindow();
+    // 侧栏里的这个名称只由第二个 socket 发布，Host 的实际按键却到第一个 socket。
+    await page.getByRole("link", { name: target, exact: true }).click();
+    await expect(page).toHaveURL(/\/terminals\/direct-paste-probe\/t7/);
+    const output = page.getByRole("region", { name: "终端画面" });
+    await output.focus();
+    await nativeKey(app, "Enter");
+    await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
+    await nativeKey(app, "X");
+    await expect.poll(async () => (await probe()).keys).toBe("78");
+    await nativeKey(app, "V", ["control"]);
+    await nativeKey(app, "Y");
+    await expect.poll(async () => (await probe()).keys).toBe("7879");
+    expect((await second.probe()).keys).toBe("");
+  } finally {
+    await cleanUp(
+      () => app?.close(),
+      () => first?.stop(),
+      () => second?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});

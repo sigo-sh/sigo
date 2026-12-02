@@ -148,6 +148,7 @@ pub fn observe(
     cancel: &Arc<Cancel>,
     session: &Mutex<Session>,
     control: &Control,
+    report_direct: impl Fn(bool),
 ) -> End {
     use std::os::unix::net::UnixStream;
 
@@ -171,7 +172,7 @@ pub fn observe(
             continue;
         };
         control.connect(writer);
-        let outcome = Connection::new(stream).run(target, cancel, session, control);
+        let outcome = Connection::new(stream).run(target, cancel, session, control, &report_direct);
         control.disconnect();
         match outcome {
             Outcome::WrongCore => continue,
@@ -193,6 +194,7 @@ pub fn observe(
     _cancel: &Arc<Cancel>,
     _session: &Mutex<Session>,
     _control: &Control,
+    _report_direct: impl Fn(bool),
 ) -> End {
     End::Unavailable
 }
@@ -223,6 +225,7 @@ impl Connection {
         cancel: &Cancel,
         session: &Mutex<Session>,
         control: &Control,
+        report_direct: &impl Fn(bool),
     ) -> Outcome {
         if self.stream.set_read_timeout(Some(ATTACH_TIMEOUT)).is_err() {
             return Outcome::End(End::Lost);
@@ -245,6 +248,8 @@ impl Connection {
             Ok(None) => return Outcome::End(End::Unavailable),
             Err(_) => return Outcome::End(End::Lost),
         };
+        // 以这条连接实际 attach 的地址为准，不能用其他 socket 的目录推断。
+        report_direct(hello == target.core_id && !address.contains('/'));
         // 机器目标不理解 resize_notifications：attach 回复里带实际行列，直接建差分器；
         // 之后靠轮询 terminal.get 跟上远端改尺寸。
         if let Some((cols, rows)) = attached.grid {

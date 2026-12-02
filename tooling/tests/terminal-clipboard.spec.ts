@@ -281,6 +281,10 @@ test("桌面终端菜单从系统剪贴板粘贴一次 @desktop", async () => {
             ? ["control"]
             : ["control", "shift"];
       await nativeKey(app, "V", modifiers);
+      await expect.poll(probe).toMatchObject({
+        pid: before.pid,
+        keys: before.keys + expected + "78" + expected,
+      });
       await nativeKey(app, "X");
       await expect.poll(probe).toMatchObject({
         pid: before.pid,

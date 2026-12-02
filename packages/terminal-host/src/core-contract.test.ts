@@ -98,6 +98,7 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
     if (host.kind !== "loaded") throw new Error(host.reason);
     const mirror = new ScreenMirror();
     const frames: ScreenFrame[] = [];
+    const firstEvents: ("direct" | "machine" | "frame")[] = [];
     let ended: TerminalEndReason | undefined;
     const observation = host.native.observeTerminal(
       ["/nonexistent/other.sock", env.HC_SOCKET ?? ""],
@@ -105,7 +106,9 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
       address,
       (event) => {
         if (event.kind === "end") ended = event.reason;
+        else if (event.kind === "route") firstEvents.push(event.direct ? "direct" : "machine");
         else if (event.kind === "frame") {
+          if (!frames.length) firstEvents.push("frame");
           // 原生订阅总带历史帧（SIGO-181，类型 4）：全部交给镜像，只把屏幕帧记下来核对顺序。
           const frame = decodeHostFrame(new Uint8Array(event.frame).buffer);
           if (frame.kind === "size" || frame.kind === "snapshot" || frame.kind === "delta")
@@ -113,10 +116,12 @@ describe.runIf(hc && host.kind === "loaded")("Host 接真实 core 的差分契�
           mirror.apply(frame);
         }
       },
+      { reportRoute: true },
     );
     try {
       // 首画：先尺寸帧再整屏快照，内容就是 core 当前的屏幕。
       expect(await until(() => mirror.text().includes("rgb"))).toBe(true);
+      expect(firstEvents).toEqual(["direct", "frame"]);
       expect(frames.slice(0, 2).map((frame) => frame.kind)).toEqual(["size", "snapshot"]);
       expect(mirror.title).toBe("contract");
       expect(mirror.text()).toBe(coreScreen());

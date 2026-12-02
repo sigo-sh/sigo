@@ -22,6 +22,8 @@ export interface TerminalHostPort {
 }
 
 export interface ServeOptions {
+  /** 只向本机桌面窗口通告该订阅实际选中的路由。 */
+  reportRoute?: boolean;
   /**
    * 这一刻可连的本机 core socket（按「HC_SOCKET → 保存的选择 → 本机扫描」，由装配方给）。每次订阅时解析，
    * Host 依次连接、按 core id 取对的那个。
@@ -107,7 +109,7 @@ function ownBuffer(frame: Uint8Array): ArrayBuffer {
 export function serveTerminalHostPort(
   port: TerminalHostPort,
   host: LoadedTerminalHost,
-  { sockets = () => Promise.resolve([]) }: ServeOptions = {},
+  { sockets = () => Promise.resolve([]), reportRoute = false }: ServeOptions = {},
 ): void {
   const greeting: TerminalHostGreeting =
     host.kind === "loaded"
@@ -166,6 +168,9 @@ export function serveTerminalHostPort(
       address,
       (event) => {
         switch (event.kind) {
+          case "route":
+            if (reportRoute && observations.get(id) === observation) send({ ...event, id });
+            return;
           case "frame":
             // 没要历史的订阅（旧渲染端）不收历史帧。
             if (!history && event.frame[1] === HISTORY_FRAME) return;
@@ -195,7 +200,12 @@ export function serveTerminalHostPort(
             return send({ kind: "end", id, reason: event.reason });
         }
       },
-      { paced, ...(extras && { extras }), ...(searchDisplay && { searchDisplay }) },
+      {
+        paced,
+        ...(extras && { extras }),
+        ...(searchDisplay && { searchDisplay }),
+        ...(reportRoute && { reportRoute }),
+      },
     );
     if (resumeId !== undefined) observation.resume(resumeId);
     if (paused) observation.pause();

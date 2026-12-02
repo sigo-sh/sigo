@@ -22,8 +22,16 @@ import type { LocalEcho } from "./local-echo.ts";
 
 /** 语义化输入（SIGO-186）：按键或鼠标事件，由 Host 按终端此刻的模式编码成字节。 */
 export type HostInputEvent =
-  | { readonly key: TerminalKeyEvent; readonly mouse?: undefined }
-  | { readonly mouse: TerminalMouseEvent; readonly key?: undefined };
+  | {
+      readonly key: TerminalKeyEvent;
+      readonly mouse?: undefined;
+      readonly routeCurrent?: () => boolean;
+    }
+  | {
+      readonly mouse: TerminalMouseEvent;
+      readonly key?: undefined;
+      readonly routeCurrent?: undefined;
+    };
 
 /** 一段输入的结果：已写进 core、没发出，或结果未知（不重放）。 */
 export interface HostInputReport {
@@ -207,6 +215,11 @@ export class HostInput {
    * 不产生输出的事件 Host 也报已写入。
    */
   sendEvent(event: HostInputEvent, value: string, trace?: number): void {
+    if (event.routeCurrent?.() === false) {
+      this.#tracer.abandon(trace);
+      if (event.key?.action === "press") this.#report.unsent(value);
+      return;
+    }
     if (event.key?.action === "release") {
       this.#subscription.key(event.key);
       return;

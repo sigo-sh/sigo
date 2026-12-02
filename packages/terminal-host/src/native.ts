@@ -52,6 +52,7 @@ export type TerminalControlState = Extract<TerminalHostMessage, { kind: "control
  */
 export type NativeTerminalEvent =
   | { readonly kind: "frame"; readonly frame: Uint8Array }
+  | { readonly kind: "route"; readonly direct: boolean }
   | {
       readonly kind: "search-display";
       readonly revision: number;
@@ -150,6 +151,8 @@ export interface NativeObservation {
 
 /** 订阅选项（SIGO-181）。 */
 export interface NativeObserveOptions {
+  /** 本机桌面在 attach 成功后读取实际路由。 */
+  readonly reportRoute?: boolean;
   /** 渲染端会发节拍（{@link NativeObservation.ready}），每个节拍最多出一批帧。 */
   readonly paced?: boolean;
   /** 附加内容（SIGO-193）：链接、kitty 图片、剪贴板帧，并把 kitty 应答交给 core。 */
@@ -215,6 +218,8 @@ function readEvent(event: unknown): NativeTerminalEvent {
   if (typeof event === "object" && event !== null) {
     if ("frame" in event && event.frame instanceof Uint8Array)
       return { kind: "frame", frame: event.frame };
+    if ("direct" in event && typeof event.direct === "boolean")
+      return { kind: "route", direct: event.direct };
     if ("searchRevision" in event && event.searchRevision != null) {
       const revision = readSeq(event.searchRevision);
       const frames = "searchFrames" in event ? readSeq(event.searchFrames) : undefined;
@@ -288,6 +293,7 @@ function readNative(exports: unknown): { info: TerminalHostInfo; native: Termina
           address,
           (event) => onEvent(readEvent(event)),
           options && {
+            ...(options.reportRoute !== undefined && { reportRoute: options.reportRoute }),
             ...(options.paced !== undefined && { paced: options.paced }),
             ...(options.extras !== undefined && { extras: options.extras }),
             ...(options.searchDisplay !== undefined && { searchDisplay: options.searchDisplay }),

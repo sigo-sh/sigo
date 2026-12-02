@@ -16,5 +16,6 @@ else console.warn(`终端 Host 不可用：${host.reason}`);
 // 换了 core 选择后下一次打开即生效；Host 按 core id 在这些 socket 里认出要连的那个。
 const stateDirectory = process.env.SIGO_STATE_DIR || join(homedir(), ".sigo");
 serveTerminalHostConnections(process.parentPort, host, {
+  reportRoute: true,
   sockets: async () => (await resolveCoreSource(stateDirectory)).sockets,
 });

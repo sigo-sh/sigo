@@ -71,6 +71,15 @@ function event(owner: TerminalControlEvent["owner"], generation: string): Termin
 }
 
 describe("Host 路径上的输入与接管", () => {
+  it("同机 Ctrl+V 在排队期间换了路由时不写入新的 Host", () => {
+    const { input, sent, results } = setup();
+    const event = { key: { action: "press", code: "KeyC", mods: 2, unshifted: 118 } } as const;
+    input.sendEvent({ ...event, routeCurrent: () => false }, "");
+    input.sendEvent({ ...event, routeCurrent: () => true }, "");
+    expect(sent).toEqual([["key", "KeyC", "press"]]);
+    expect(results).toEqual(["unsent:"]);
+  });
+
   it("接管与这次按键连着上端口，不等回执；结果按序号对上原文", () => {
     const { input, sent, results } = setup();
     expect(input.canWrite()).toBe(false);

@@ -162,6 +162,8 @@ export type TerminalSubscription = (() => void) & {
   /** 只有当前订阅明确支持且已发接管时才投递粘贴，返回输入序号。 */
   guardedPaste?(data: Uint8Array, bracketed: boolean): number | undefined;
   legacyEditingSupported?(): boolean;
+  /** 当前订阅通过本机 socket 直接连接目标 core。缺路由通告时不启用同机手势。 */
+  isDirect?(): boolean;
   /**
    * 写一次语义化按键（SIGO-186），由 Host 按终端此刻的模式编码；与 `input` 共用序号，结果同样按序号报回
    * （不产生输出的按键也报 `written`）。
@@ -237,6 +239,7 @@ export function subscribeTerminal(
   let takeId: number | undefined;
   let guardedPasteReady = false;
   let legacyEditReady = false;
+  let direct = false;
   let searchReady = false;
   let searchPaging = false;
   let appliedFrames = 0;
@@ -336,6 +339,9 @@ export function subscribeTerminal(
     if (!open || !message.success || message.data.id !== id) return;
     const { data } = message;
     switch (data.kind) {
+      case "route":
+        direct = data.direct;
+        return;
       case "guarded-paste-ready":
         guardedPasteReady = true;
         return;
@@ -497,6 +503,7 @@ export function subscribeTerminal(
       }));
     },
     legacyEditingSupported: () => open && legacyEditReady,
+    isDirect: () => open && direct,
     key(event: TerminalKeyEvent) {
       if (!legacyEditReady && event.legacyEdit !== undefined) {
         const { legacyEdit: _legacyEdit, ...raw } = event;

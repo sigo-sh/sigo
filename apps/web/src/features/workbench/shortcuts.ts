@@ -32,7 +32,6 @@ import {
   optionModeForInput,
   resetOptionLayout,
 } from "./terminal-option-keys.ts";
-import { isTerminalPasteKey } from "./terminal-paste-key.ts";
 import { WindowSceneRole } from "./window-scene.ts";
 
 export const isApple = isAppleKeyboard(navigator.userAgent);
@@ -231,11 +230,6 @@ function onKeyDown(
   }
   consumedKeys.delete(identity);
   if (!canRunShortcut(event)) return;
-  if (desktopMatch && terminal && isTerminalPasteKey(event)) {
-    if (terminalKeyboardState(document.activeElement)?.forwardPasteKey?.())
-      forwardedHostKeys.add(event);
-    return;
-  }
   if (!terminalViewport && zoom && dispatchPageZoom(event, zoom)) {
     consumedKeys.set(identity, pageZoomKey);
     consume(event);
@@ -254,6 +248,14 @@ function onKeyDown(
     if (
       terminal &&
       (desktop?.forwardSidebar ||
+        (desktop &&
+          configuration.environment.platform !== "windows" &&
+          event.key.toLowerCase() === "v" &&
+          event.ctrlKey &&
+          !event.shiftKey &&
+          !event.altKey &&
+          !event.metaKey &&
+          terminalKeyboardState(document.activeElement)?.forwardPasteKey?.()) ||
         (configuration.environment.platform === "macos" &&
           resolveDesktopShortcut(shortcutPress(event), "macos", TERMINAL_EDIT_SHORTCUTS)) ||
         (!desktop &&

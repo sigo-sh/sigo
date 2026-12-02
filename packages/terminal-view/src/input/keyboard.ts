@@ -146,7 +146,7 @@ function isPrintable(event: KeyboardEvent): boolean {
  */
 function isHostKey(event: KeyboardEvent): boolean {
   if (event.metaKey) return true;
-  return event.ctrlKey && !event.altKey && event.code === "KeyV";
+  return event.ctrlKey && !event.altKey && event.key.toLowerCase() === "v";
 }
 
 /** 语义化按键的修饰键位（与 libghostty-vt `GhosttyMods` 同值）。 */
@@ -231,7 +231,8 @@ export function keyEventOf(
   else if (event.key.length === 1 && event.key.charCodeAt(0) < 128) text = event.key;
   const unshifted = textChord
     ? singleCodepoint(event.key)
-    : text === undefined && !allowHostKey
+    : // 物理 KeyV 可能是布局中的其他字符。保留实际码点，免得 Host 按美式位置把它当成 V。
+      text === undefined && !allowHostKey && !(event.ctrlKey && code === "KeyV")
       ? undefined
       : unshiftedOf(event);
   return {

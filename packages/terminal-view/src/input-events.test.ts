@@ -47,6 +47,24 @@ describe("语义化按键", () => {
     ]);
   });
 
+  test("原生粘贴按实际字符识别，物理 KeyV 上的其他字符交给终端", async () => {
+    const m = await focused();
+    const input = m.host.querySelector("textarea");
+    if (!input) throw new Error("找不到终端输入框");
+    const press = (key: string, code: string) =>
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key, code, ctrlKey: true, cancelable: true }),
+      );
+    expect(press("v", "KeyC")).toBe(true);
+    expect(press("k", "KeyV")).toBe(false);
+    input.dispatchEvent(new KeyboardEvent("keyup", { key: "k", code: "KeyV", ctrlKey: true }));
+    expect(press("м", "KeyV")).toBe(false);
+    expect(keys(m)).toEqual([
+      { data: "", key: { action: "press", code: "KeyV", mods: 2, text: "k", unshifted: 107 } },
+      { data: "", key: { action: "press", code: "KeyV", mods: 2, unshifted: 1084 } },
+    ]);
+  });
+
   test("未消费的 Ctrl+Shift 字母保留 Shift 后的键值和松开码点", async () => {
     const m = await focused();
     const input = document.activeElement;
