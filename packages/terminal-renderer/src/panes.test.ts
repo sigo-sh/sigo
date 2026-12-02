@@ -2,7 +2,7 @@
 // 关掉其中一个后其余照常出新帧；隐藏释放画布再显示能整屏画回来。强制关掉 WebGPU 时回退 WebGL2，探针画面
 // 与 WebGPU 画的逐格一致。对照是另一个宿主（另一个 Worker、另一个设备）各自只画一个窗格的截图：串画、
 // 资源释放出错会让两边不同；画面本身对不对由 render.test 的固定期望负责。
-import { afterEach, beforeAll, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi, onTestFinished } from "vitest";
 import { page } from "vitest/browser";
 
 import type { TerminalRendererHost } from "./client.ts";
@@ -287,6 +287,18 @@ for (const backend of ["auto", "webgl2"] as const)
     const previous = await shoot(screen);
     const snap = taller.find((frame) => new Uint8Array(frame)[1] === 1)!;
     const original = other.find((frame) => new Uint8Array(frame)[1] === 1)!;
+    // 测试保留创建时的封闭根，直接核实保护层位图。页面定位终端时只应看到一个实时画布。
+    const attach = vi.spyOn(Element.prototype, "attachShadow");
+    onTestFinished(() => attach.mockRestore());
+    const coverCanvas = () => {
+      const root = attach.mock.results.find(
+        (call) => call.type === "return" && call.value.host.parentElement === screen,
+      )?.value;
+      if (!(root instanceof ShadowRoot)) throw new Error("未创建网格保护层");
+      const layer = root.querySelector("canvas");
+      if (!layer) throw new Error("保护层没有位图");
+      return { host: root.host, layer };
+    };
     let stale = false;
     expect(
       pane.renderer.prepareGrid(COLS, ROWS, original.slice(0), () => {
@@ -298,15 +310,16 @@ for (const backend of ["auto", "webgl2"] as const)
     await new Promise<void>((resolve) => {
       expect(
         pane.renderer.prepareGrid(COLS, ROWS + 2, snap.slice(0), () => {
-          const layer = screen.querySelectorAll("canvas")[1]!;
-          coverOrder = Number(getComputedStyle(layer).zIndex);
+          const { host, layer } = coverCanvas();
+          coverOrder = Number(getComputedStyle(host).zIndex);
           painted = layer.getContext("2d")!.getImageData(0, 0, layer.width, layer.height);
           pane.view.resize(COLS, ROWS + 2);
           resolve();
         }),
       ).toBe(true);
       expect(pane.view.rows).toBe(ROWS);
-      const cover = screen.querySelectorAll("canvas")[1]!;
+      expect(screen.querySelectorAll("canvas")).toHaveLength(1);
+      const { layer: cover } = coverCanvas();
       const pixels = cover.getContext("2d")!.getImageData(0, 0, cover.width, cover.height);
       expect(compareCells(previous, pixels).offenders).toEqual([]);
     });

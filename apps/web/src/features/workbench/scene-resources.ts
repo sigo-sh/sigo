@@ -37,7 +37,10 @@ export class SceneBudgetExceeded extends Error {
 
 export const sceneBudgetMessage = "当前窗口的终端画面超过交接预算，请缩小窗口或减少窗格后重试。";
 
-export function canvasPixels(layer: HTMLCanvasElement) {
+export const sceneBackingSelector = "canvas, [data-grid-cover-pixels]";
+
+export function canvasPixels(layer: HTMLElement) {
+  if (!(layer instanceof HTMLCanvasElement)) return Number(layer.dataset.gridCoverPixels ?? 0);
   return (
     Number(layer.dataset.backingWidth ?? layer.width) *
     Number(layer.dataset.backingHeight ?? layer.height)
@@ -49,14 +52,16 @@ export function scenePixelUsage(shell: Element) {
   let visiblePixels = 0,
     preparingPixels = 0,
     retainedPixels = 0;
-  for (const layer of shell.querySelectorAll<HTMLElement>("canvas, [data-grid-peak-pixels]")) {
+  for (const layer of shell.querySelectorAll<HTMLElement>(
+    `${sceneBackingSelector}, [data-grid-peak-pixels]`,
+  )) {
     const count =
-      layer instanceof HTMLCanvasElement
+      layer.dataset.gridPeakPixels === undefined
         ? canvasPixels(layer)
         : Math.max(
             0,
             Number(layer.dataset.gridPeakPixels) -
-              [...layer.querySelectorAll("canvas")].reduce(
+              [...layer.querySelectorAll<HTMLElement>(sceneBackingSelector)].reduce(
                 (sum, canvas) => sum + canvasPixels(canvas),
                 0,
               ),

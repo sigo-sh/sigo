@@ -113,9 +113,16 @@ describe("整窗交接资源预算", () => {
     canvas.width = canvas.height = 10;
     pane.append(canvas);
     shell.append(pane);
+    const cover = document.createElement("div");
+    cover.dataset.gridCoverPixels = "230";
+    cover.attachShadow({ mode: "closed" }).append(document.createElement("canvas"));
+    pane.append(cover);
+    expect(scenePixelUsage(shell).visiblePixels).toBe(330);
     pane.dataset.gridPeakPixels = "450";
     expect(scenePixelUsage(shell).visiblePixels).toBe(450);
     delete pane.dataset.gridPeakPixels;
+    expect(scenePixelUsage(shell).visiblePixels).toBe(330);
+    cover.remove();
     expect(scenePixelUsage(shell).visiblePixels).toBe(100);
   });
 

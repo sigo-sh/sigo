@@ -56,7 +56,7 @@ import {
 import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
 import { retainedTabLimits, spaceEntryTab, useRetainedTabs } from "./retained-tabs.ts";
 import { ScenePriority } from "./scene-hints.ts";
-import { canvasPixels, sceneBudgetMessage } from "./scene-resources.ts";
+import { canvasPixels, sceneBackingSelector, sceneBudgetMessage } from "./scene-resources.ts";
 import { sceneSizeAuthorities } from "./scene-size-authority.ts";
 import { sceneTiming } from "./scene-timing.ts";
 import { useShortcutHint, useShortcut } from "./shortcuts.ts";
@@ -1393,8 +1393,9 @@ function WorkspaceTabPanel({
     // 隐藏期间画布还会挂上（预热的标签）或改尺寸：按实际画布像素记开销，供后台预算使用。
     // 释放了像素的画布（宽高为 0）量不出真实开销，这时沿用上次的记录。
     const measure = () => {
-      const canvases = Array.from(element.querySelectorAll<HTMLCanvasElement>("canvas"));
-      if (canvases.some((canvas) => canvas.width === 0)) return;
+      const canvases = Array.from(element.querySelectorAll<HTMLElement>(sceneBackingSelector));
+      if (canvases.some((canvas) => canvas instanceof HTMLCanvasElement && canvas.width === 0))
+        return;
       recordCost(canvases.reduce((sum, canvas) => sum + canvasPixels(canvas) * 4, 0));
     };
     measure();
@@ -1403,7 +1404,13 @@ function WorkspaceTabPanel({
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["width", "height", "data-backing-width", "data-backing-height"],
+      attributeFilter: [
+        "width",
+        "height",
+        "data-backing-width",
+        "data-backing-height",
+        "data-grid-cover-pixels",
+      ],
     });
     const timer =
       visible || preparing || duration === undefined
