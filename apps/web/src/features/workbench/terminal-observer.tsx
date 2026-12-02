@@ -6,6 +6,7 @@ import type {
 } from "@sigo/terminals/contract";
 import { Link } from "@tanstack/react-router";
 import { Search } from "lucide-react";
+import type { SetStateAction } from "react";
 import { use, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription, Button, Separator } from "../../ui/index.ts";
@@ -115,8 +116,12 @@ export function TerminalObserver({
     message: string;
     source: "image" | "operation";
   }>();
-  function setOperationError(message: string) {
-    setOperationNotice(message ? { message, source: "operation" } : undefined);
+  function setOperationError(update: SetStateAction<string>) {
+    setOperationNotice((current) => {
+      const message = typeof update === "function" ? update(current?.message ?? "") : update;
+      if (message === current?.message) return current;
+      return message ? { message, source: "operation" } : undefined;
+    });
   }
   function setImageError(message: string) {
     setOperationNotice((current) =>
