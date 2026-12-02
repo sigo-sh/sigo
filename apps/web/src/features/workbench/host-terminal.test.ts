@@ -115,6 +115,18 @@ describe("终端查看路径", () => {
     completions[2]!();
     expect(mirror.getDimensions()).toEqual({ cols: 6, rows: 1 });
     expect(mirror.getCursor().x).toBe(5);
+    // 热场景恢复仍需快照同步模式。同尺寸时直接推进镜像和 Worker，不再分配候选画布。
+    subscription.pause();
+    subscription.resume();
+    const delta = snapshot(6);
+    delta[1] = 2;
+    const calls = frame.mock.calls.length;
+    send(delta);
+    expect(frame).toHaveBeenCalledTimes(calls);
+    send(snapshot(6));
+    expect(frame).toHaveBeenCalledTimes(calls + 1);
+    expect(frame.mock.lastCall?.at(-1)).toBe(false);
+    expect(completions).toHaveLength(3);
     subscription();
   });
 

@@ -266,6 +266,7 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
         requestHistory: (first, count) => subscription?.requestHistory(first, count),
       });
       let waitingForSnapshot = false;
+      let interruptedGrid = false;
       let batch: (() => void)[] | undefined;
       let budgetBlocked = false;
       let needsSnapshot = false;
@@ -278,6 +279,8 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
         ready = undefined;
       }
       function cancelGrid() {
+        // 被取消的候选 backing 可能已经改变尺寸，即使下一张快照回到镜像行列，也要重新交接。
+        if (batch) interruptedGrid = true;
         handlers.cancelGrid?.();
         finishBatch();
       }
@@ -312,7 +315,8 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
             const shown = mirror.getDimensions();
             const resized =
               frame.kind === "snapshot" &&
-              (waitingForSnapshot || shown.cols !== frame.cols || shown.rows !== frame.rows);
+              (interruptedGrid || shown.cols !== frame.cols || shown.rows !== frame.rows);
+            interruptedGrid = false;
             waitingForSnapshot = false;
             const apply = (prepared = false) => {
               mirror.apply(frame);
