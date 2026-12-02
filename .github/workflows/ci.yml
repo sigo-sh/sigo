@@ -5,7 +5,7 @@ permissions:
 jobs:
   ci-ok:
     runs-on: ubuntu-latest
-    # 首次要用 Zig 编 libghostty-vt、cargo 编 Host（无缓存约几分钟）。
+    # 首次要用 Zig 编终端引擎 wasm、cargo 编渲染器 wasm（无缓存约几分钟）。
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +15,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # 终端 Host（ADR-0017）：Zig 0.16 编 libghostty-vt，cargo 编 napi 模块；CI 缺工具链时构建与 rust:check 直接失败。
+      # 终端引擎（ADR-0028）：Zig 0.16 编 wasm 版 libghostty-vt，CI 下核对产物与 wasm.json 一致（不可复现即失败）。
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
@@ -45,7 +45,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # build:test 会构建终端 Host 与渲染器，缺 Zig / cargo / wasm-bindgen 时整条 e2e 直接起不来。
+      # build:test 会构建终端引擎 wasm 与渲染器，缺 Zig / cargo / wasm-bindgen 时整条 e2e 直接起不来。
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
@@ -72,7 +72,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # 终端 Host（ADR-0017）：Zig 0.16 编 libghostty-vt，cargo 编 napi 模块；CI 缺工具链时构建与 rust:check 直接失败。
+      # 终端引擎（ADR-0028）：Zig 0.16 编 wasm 版 libghostty-vt，CI 下核对产物与 wasm.json 一致（不可复现即失败）。
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.16.0
