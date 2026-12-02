@@ -13,7 +13,7 @@ import {
 import { DEFAULT_GITHUB_USER, fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { multiChunkPng, pastedPath, pasteImage } from "./clipboard-image-fixture.ts";
 import {
-  holdMachinePut,
+  holdCorePut,
   hostProbeName,
   machineProbeName,
   withClipboardMachine,
@@ -122,7 +122,7 @@ for (const scenario of ["完成", "超时"] as const) {
     test.setTimeout(55_000);
     await withClipboardMachine(hc!, async ({ root, source, destination, targetFiles }) => {
       const socket = join(root, "put.sock");
-      const proxy = await holdMachinePut(socket, source.socketPath);
+      const proxy = await holdCorePut(socket, source.socketPath);
       let local: LocalEnvironment | undefined;
       try {
         local = await startLocalEnvironment({ root, coreSocket: socket });

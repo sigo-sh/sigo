@@ -9,10 +9,12 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { expect, test, type Page } from "@playwright/test";
 
 import { multiChunkPng, pastedPath, pasteImage } from "./clipboard-image-fixture.ts";
+import { holdCorePut } from "./clipboard-machine-fixture.ts";
 import { inspectWire } from "./clipboard-relay-wire.ts";
 import { runDevices } from "./companion-fixture.ts";
 import {
@@ -94,6 +96,7 @@ async function waitForScreenRecovery(page: Page, linked: LinkedEnvironment) {
 
 for (const scenario of [
   "成功",
+  "分块持续超过普通请求时限",
   "输入",
   "切窗格",
   "第二设备",
@@ -101,7 +104,8 @@ for (const scenario of [
   "断线",
   "坏格式",
   "明确未写入",
-  "完成命令在途时键入",
+  "完成帧尚未转发时键入",
+  "完成已到服务端后接管",
   "新粘贴取代旧结果",
   "回执丢失",
 ] as const) {
@@ -113,6 +117,7 @@ for (const scenario of [
     const files = () => (existsSync(filesDir) ? readdirSync(filesDir) : []);
     let core: Awaited<ReturnType<typeof startCore>> | undefined;
     let linked: LinkedEnvironment | undefined;
+    let put: Awaited<ReturnType<typeof holdCorePut>> | undefined;
     let other: Awaited<ReturnType<typeof browser.newContext>> | undefined;
     try {
       const started = await startCore(coreRoot, terminal, undefined, {
@@ -121,25 +126,29 @@ for (const scenario of [
       });
       core = started;
       if (scenario === "切窗格") await seedTabs(core.socketPath, core.extraAddresses[0]);
+      if (scenario === "完成已到服务端后接管")
+        put = await holdCorePut(join(root, "put.sock"), core.socketPath, "terminal.put_finish");
       const environment = await startLinkedEnvironment({
         browser,
         root,
-        coreSocket: core.socketPath,
+        coreSocket: put?.socket ?? core.socketPath,
       });
       linked = environment;
       const screen = await captureScreen(page);
       const pause =
         scenario === "回执丢失" || scenario === "新粘贴取代旧结果"
           ? "final-ack"
-          : scenario === "明确未写入" || scenario === "完成命令在途时键入"
+          : scenario === "明确未写入" || scenario === "完成帧尚未转发时键入"
             ? "finish"
-            : scenario === "坏格式"
-              ? "none"
-              : "first-ack";
+            : scenario === "分块持续超过普通请求时限"
+              ? "first-two-acks"
+              : scenario === "坏格式" || scenario === "完成已到服务端后接管"
+                ? "none"
+                : "first-ack";
       const wire = await inspectWire(
         page,
         scenario === "新粘贴取代旧结果" ? [pause, "first-ack"] : [pause],
-        scenario === "第二设备",
+        scenario === "第二设备" || scenario === "完成已到服务端后接管",
         image,
       );
       if (scenario === "坏格式")
@@ -148,7 +157,11 @@ for (const scenario of [
         });
       const { input, output } = await enter(page, linked, scenario === "切窗格");
       let otherInput;
-      if (scenario === "第二设备") {
+      if (
+        scenario === "第二设备" ||
+        scenario === "完成已到服务端后接管" ||
+        scenario === "回执丢失"
+      ) {
         other = await browser.newContext({ viewport: { width: 920, height: 620 } });
         const second = await other.newPage();
         otherInput = (await enter(second, linked)).input;
@@ -172,22 +185,49 @@ for (const scenario of [
       await pasteImage(input, payload);
       if (pause !== "none") await expect.poll(() => wire.held()).toBeTruthy();
       const hold = wire.held();
-      if (pause === "first-ack") {
-        const parts = files();
-        expect(parts).toEqual([expect.stringMatching(/^\.hc-put-/u)]);
-        expect(statSync(join(filesDir, parts[0] ?? "")).size).toBe(32768);
+      if (pause === "first-ack" || pause === "first-two-acks") {
+        await expect
+          .poll(() => {
+            const [first, ...rest] = files();
+            if (!first?.startsWith(".hc-put-") || rest.length) return null;
+            return statSync(join(filesDir, first), { throwIfNoEntry: false })?.size;
+          })
+          .toBe(32768);
         expect(wire.commands()).toBe(1);
         expect(await core.probe()).toMatchObject({ pid: before.pid, keys: before.keys });
       }
       let expectedKeys = before.keys;
       let landedBytes: number | undefined;
-      if (scenario === "成功" || scenario === "回执丢失") {
-        if (scenario === "成功") hold?.release();
+      if (
+        scenario === "成功" ||
+        scenario === "分块持续超过普通请求时限" ||
+        scenario === "回执丢失"
+      ) {
+        // 分两次等待，跨过旧请求时限，同时让每次等待都在分块空闲预算内。
+        if (scenario === "分块持续超过普通请求时限") {
+          await delay(14_000);
+          hold?.release();
+          await expect.poll(() => wire.held(1, 2)).toBeTruthy();
+          await delay(14_000);
+          wire.held(1, 2)?.release();
+        } else if (scenario === "成功") hold?.release();
+        await expect.poll(() => wire.answered()).toBe(true);
         expectedKeys = await waitForPaste(started.probe, before.keys);
         landedBytes = image.length;
         if (scenario === "回执丢失") {
           await hold?.cut();
-          await expect(page.getByText("无法确认图片路径是否送达。请先检查终端。")).toBeVisible();
+          const unknown = page.getByText("无法确认图片路径是否送达。请先检查终端。");
+          await expect(unknown).toBeVisible();
+          if (!otherInput) throw new Error("缺少第二个受信浏览器");
+          await otherInput.press("z");
+          expectedKeys += "7a";
+          await expect.poll(started.probe).toMatchObject({ pid: before.pid, keys: expectedKeys });
+          await expect(page.locator('[data-slot="pane-takeover"]')).toBeVisible();
+          await expect(unknown).toBeVisible();
+          await unknown.screenshot({
+            path: join(evidenceDir("SIGO-265"), "web-takeover-unknown.png"),
+          });
+          await page.bringToFront();
           const terminalUrl = page.url();
           const reconnected = await waitForScreenRecovery(page, linked);
           expect(page.url()).toBe(terminalUrl);
@@ -195,7 +235,13 @@ for (const scenario of [
           await reconnected.input.press("y");
         } else await input.press("y");
         expectedKeys += "79";
-        await expect.poll(started.probe).toMatchObject({ grid: before.grid, keys: expectedKeys });
+        if (scenario !== "回执丢失")
+          await expect(page.getByText("无法确认图片路径是否送达。请先检查终端。")).toHaveCount(0);
+        await expect.poll(started.probe).toMatchObject({
+          pid: before.pid,
+          keys: expectedKeys,
+          ...(scenario !== "回执丢失" && { grid: before.grid }),
+        });
       } else if (scenario === "新粘贴取代旧结果") {
         const unknown = page.getByText("无法确认图片路径是否送达。请先检查终端。");
         const firstKeys = await waitForPaste(started.probe, before.keys);
@@ -208,12 +254,25 @@ for (const scenario of [
         expectedKeys = await waitForPaste(started.probe, firstKeys);
         await expect(unknown).toHaveCount(0);
         landedBytes = image.length;
-      } else if (scenario === "完成命令在途时键入") {
+      } else if (scenario === "完成帧尚未转发时键入") {
         // 完成命令已离开浏览器，仍未到 Companion。继续键入必须回收暂存。
         expect(files()).toEqual([expect.stringMatching(/^\.hc-put-/u)]);
         await input.press("x");
         expectedKeys += "78";
         await expect(page.getByText("无法确认图片路径是否送达。请先检查终端。")).toBeVisible();
+      } else if (scenario === "完成已到服务端后接管") {
+        if (!otherInput || !put) throw new Error("缺少独立接管方或 core 代理");
+        // Companion 已核对真实设备会话，并向 core 发出了落盘请求。
+        await expect.poll(put.release).toBeTruthy();
+        expect(await core.probe()).toMatchObject({ pid: before.pid, keys: before.keys });
+        await otherInput.press("z");
+        expectedKeys += "7a";
+        await expect.poll(started.probe).toMatchObject({ pid: before.pid, keys: expectedKeys });
+        await expect.poll(put.heldConnectionClosed).toBe(true);
+        put.release()?.();
+        await expect.poll(files).toEqual([]);
+        await otherInput.press("y");
+        expectedKeys += "79";
       } else if (scenario === "明确未写入") {
         if (!before.pid) throw new Error("缺少真实探针 PID");
         process.kill(before.pid, "SIGUSR1");
@@ -343,6 +402,7 @@ for (const scenario of [
       await cleanUp(
         () => other?.close(),
         () => linked?.dispose(),
+        () => put?.stop(),
         () => core?.stop(),
         () => rmSync(root, { recursive: true, force: true }),
       );

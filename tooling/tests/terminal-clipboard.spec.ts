@@ -9,7 +9,14 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { terminalControlEventSchema } from "../../contexts/terminals/src/contract.ts";
 import { multiChunkPng, pastedPath, pasteImage, samplePng } from "./clipboard-image-fixture.ts";
-import { captureScreen, cleanUp, coreRpc, evidenceDir, startCore } from "./core-fixture.ts";
+import {
+  captureScreen,
+  cleanUp,
+  coreRpc,
+  evidenceDir,
+  readProbe,
+  startCore,
+} from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
@@ -24,8 +31,11 @@ async function withClipboardProbe(
     probe: Awaited<ReturnType<typeof startCore>>["probe"],
     core: Awaited<ReturnType<typeof startCore>>,
   ) => Promise<void>,
-  extraTerminals: string[] = [],
-  pauseFirstChunk?: () => void,
+  {
+    extraTerminals = [],
+    pauseFirstChunk,
+    keepRecoveryProbe = false,
+  }: { extraTerminals?: string[]; pauseFirstChunk?: () => void; keepRecoveryProbe?: boolean } = {},
 ) {
   const root = mkdtempSync("/tmp/sigo-clipboard-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
@@ -35,6 +45,7 @@ async function withClipboardProbe(
     core = await startCore(join(root, "core 终端"), "clipboard-probe", undefined, {
       mode: "bracketed-paste",
       extraTerminals,
+      keepRecoveryProbe,
     });
     if (pauseFirstChunk)
       proxy = await pauseCoreChunk(join(root, "forward.sock"), core.socketPath, pauseFirstChunk);
@@ -565,25 +576,46 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
             ).status(),
           ).toBe(409);
           await expect.poll(files).toEqual([]);
+          let replacement;
           if (action !== "终端实例替换") {
             await output.press("Enter");
             await input.press("y");
             const expected = before.keys + (action === "后续输入" ? "7879" : "79");
             await expect.poll(probe).toMatchObject({ pid: before.pid, keys: expected });
           } else {
-            const screen = await coreRpc(core.socketPath, "terminal.read", { terminal: "t7" });
-            expect(screen.error).toBeUndefined();
-            expect(JSON.stringify(screen.result)).not.toContain("sigo-clipboard");
+            const { recoveryMonitor } = core;
+            if (!recoveryMonitor) throw new Error("缺少替代实例的专用探针");
+            const replacementProbe = () => readProbe(recoveryMonitor);
+            const { result } = await coreRpc(core.socketPath, "terminal.get", { terminal: "t7" });
+            expect(result).toMatchObject({ state: "live", pid: expect.any(Number) });
+            await expect(async () => {
+              const reading = await replacementProbe();
+              expect(reading.pid).not.toBe(before.pid);
+              expect(result).toMatchObject({ pid: reading.pid });
+              expect(reading.keys).toBe("");
+            }).toPass();
+            const newInstance = await replacementProbe();
+            const reopened = await enterClipboardProbe(page, local);
+            await reopened.input.press("y");
+            await expect.poll(replacementProbe).toMatchObject({ pid: newInstance.pid, keys: "79" });
+            replacement = { before: newInstance, after: await replacementProbe() };
           }
           writeFileSync(
             join(evidenceDir("SIGO-267"), `web-image-cancel-${action}.json`),
-            JSON.stringify({ before, canceled: true, stageFilesAfter: files() }, null, 2),
+            JSON.stringify(
+              { before, replacement, canceled: true, stageFilesAfter: files() },
+              null,
+              2,
+            ),
           );
         } finally {
           release.resolve();
         }
       },
-      action === "切换窗格" ? ["switch-target"] : [],
+      {
+        extraTerminals: action === "切换窗格" ? ["switch-target"] : [],
+        keepRecoveryProbe: action === "终端实例替换",
+      },
     );
   });
 }
@@ -779,7 +811,7 @@ for (const action of ["丢回执", "后续输入", "切换窗格"] as const) {
           release.resolve();
         }
       },
-      action === "切换窗格" ? ["switch-target"] : [],
+      { extraTerminals: action === "切换窗格" ? ["switch-target"] : [] },
     );
   });
 }
@@ -950,7 +982,6 @@ test("图片 begin 读完请求体后连接断开，未收到 cancel 仍回收�
         controller.abort();
       }
     },
-    [],
-    held.resolve,
+    { pauseFirstChunk: held.resolve },
   );
 });

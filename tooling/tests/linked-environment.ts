@@ -6,6 +6,7 @@ import { createTestAccount, type TestAccount } from "../../apps/relay/test/accou
 import type { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runCompanion, runDevices, runLogin, skipLocalOnboarding } from "./companion-fixture.ts";
+import { cleanUp } from "./core-fixture.ts";
 import {
   environmentRequest,
   proveGrant,
@@ -89,6 +90,7 @@ export async function startLinkedEnvironment(
     persistRoot: join(root, "service"),
     ...(options.github && { github: options.github }),
   });
+  let stopCompanion: (() => Promise<void>) | undefined;
   try {
     const owner = await createTestAccount(await site.service.d1(), {
       name: options.accountName ?? "ada",
@@ -119,6 +121,7 @@ export async function startLinkedEnvironment(
     }
 
     let companion = runCompanion(env);
+    stopCompanion = companion.stop;
     await companion.origin;
     let environment: { id: string; publicKey: string } | undefined;
     await expect(async () => {
@@ -205,12 +208,12 @@ export async function startLinkedEnvironment(
         }).toPass({ timeout: 20_000 });
       },
       async dispose() {
-        await companion.stop();
-        await site.dispose();
+        await cleanUp(() => companion.stop(), site.dispose);
       },
     };
   } catch (error) {
-    await site.dispose();
+    // 保留启动错误，同时回收已启动的 Companion 和账号站。
+    await cleanUp(() => stopCompanion?.(), site.dispose).catch(() => undefined);
     throw error;
   }
 }

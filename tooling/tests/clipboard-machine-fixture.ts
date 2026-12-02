@@ -89,8 +89,13 @@ export async function withClipboardMachine(
 }
 
 /** 扣住一条独立的终端文件 RPC，画面、输入和其他 core 请求继续转发。 */
-export async function holdMachinePut(socket: string, actual: string) {
+export async function holdCorePut(
+  socket: string,
+  actual: string,
+  method: "terminal.put" | "terminal.put_finish" = "terminal.put",
+) {
   let release: (() => void) | undefined;
+  let heldConnectionClosed = false;
   const clients = new Set<Socket>();
   const server = createServer((client) => {
     const upstream = createConnection(actual);
@@ -99,8 +104,11 @@ export async function holdMachinePut(socket: string, actual: string) {
     client.on("data", (data: Buffer) => {
       if (pending) {
         pending.push(data);
-      } else if (data.includes('"method":"terminal.put"')) {
+      } else if (data.includes(`"method":"${method}"`)) {
         pending = [data];
+        client.once("close", () => {
+          heldConnectionClosed = true;
+        });
         release = () => {
           if (!client.destroyed && pending) for (const part of pending) upstream.write(part);
           pending = undefined;
@@ -118,7 +126,9 @@ export async function holdMachinePut(socket: string, actual: string) {
   server.listen(socket);
   await once(server, "listening");
   return {
+    socket,
     release: () => release,
+    heldConnectionClosed: () => heldConnectionClosed,
     async stop() {
       const closed = once(server, "close");
       server.close();
