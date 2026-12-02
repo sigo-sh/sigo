@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 
 import { environmentClient } from "../environment/environment-api.ts";
 import { HostInput, type HostInputEvent } from "./host-control.ts";
-import { InputFlow } from "./terminal-input-flow.ts";
+import { InputFlow, REDRAW_RESTORE_MS } from "./terminal-input-flow.ts";
 import type { ViewerConnection } from "./terminal-session-types.ts";
 
 it("接管条件尚未就绪时，排队按下的松开跟在同一队列且不触发接管", () => {
@@ -110,26 +110,61 @@ function redrawFixture(canWrite: boolean) {
   return { flow, viewer, sizes };
 }
 
-it("持有输入权时重绘把行数减一再改回，目标尺寸不变", () => {
-  const { flow, viewer, sizes } = redrawFixture(true);
+it("持有输入权时重绘先缩一行，隔一段时间再改回，目标尺寸不变", () => {
+  vi.useFakeTimers();
+  try {
+    const { flow, viewer, sizes } = redrawFixture(true);
 
-  expect(flow.redraw(viewer)).toBe(true);
-  expect(sizes).toEqual([
-    { cols: 80, rows: 23 },
-    { cols: 80, rows: 24 },
-  ]);
-  expect(viewer.targetGrid).toEqual({ cols: 80, rows: 24 });
+    expect(flow.redraw(viewer)).toBe(true);
+    // 两次尺寸不能连着发：程序只会收到一次合并的 SIGWINCH，读到的仍是原尺寸。
+    expect(sizes).toEqual([{ cols: 80, rows: 23 }]);
+    vi.advanceTimersByTime(REDRAW_RESTORE_MS);
+    expect(sizes).toEqual([
+      { cols: 80, rows: 23 },
+      { cols: 80, rows: 24 },
+    ]);
+    expect(viewer.targetGrid).toEqual({ cols: 80, rows: 24 });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("单行终端重绘改成两行再改回", () => {
-  const { flow, viewer, sizes } = redrawFixture(true);
-  viewer.targetGrid = { cols: 40, rows: 1 };
+  vi.useFakeTimers();
+  try {
+    const { flow, viewer, sizes } = redrawFixture(true);
+    viewer.targetGrid = { cols: 40, rows: 1 };
 
-  expect(flow.redraw(viewer)).toBe(true);
-  expect(sizes).toEqual([
-    { cols: 40, rows: 2 },
-    { cols: 40, rows: 1 },
-  ]);
+    expect(flow.redraw(viewer)).toBe(true);
+    vi.advanceTimersByTime(REDRAW_RESTORE_MS);
+    expect(sizes).toEqual([
+      { cols: 40, rows: 2 },
+      { cols: 40, rows: 1 },
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("等待改回期间窗格换了尺寸或连接结束，不再改回旧尺寸", () => {
+  vi.useFakeTimers();
+  try {
+    const resized = redrawFixture(true);
+    resized.flow.redraw(resized.viewer);
+    resized.viewer.targetGrid = { cols: 100, rows: 30 };
+    vi.advanceTimersByTime(REDRAW_RESTORE_MS);
+    expect(resized.sizes).toEqual([{ cols: 80, rows: 23 }]);
+
+    const controller = new AbortController();
+    const ended = redrawFixture(true);
+    ended.viewer.signal = controller.signal;
+    ended.flow.redraw(ended.viewer);
+    controller.abort();
+    vi.advanceTimersByTime(REDRAW_RESTORE_MS);
+    expect(ended.sizes).toEqual([{ cols: 80, rows: 23 }]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("没有输入权或不可见时不重绘，也不改尺寸", () => {
