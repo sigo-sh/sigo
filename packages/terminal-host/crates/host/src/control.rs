@@ -122,6 +122,7 @@ struct State {
     /// observe 通道已建立：之后才接受接管。
     streaming: bool,
     address: String,
+    expected_instance: Option<crate::core::Instance>,
     active: Active,
     take_id: u32,
     /// 本端关掉、core 还可能发来尾帧的通道。
@@ -171,6 +172,7 @@ impl Control {
                 writer: None,
                 streaming: false,
                 address: String::new(),
+                expected_instance: None,
                 active: Active::None,
                 take_id: 0,
                 closing: Vec::new(),
@@ -202,6 +204,11 @@ impl Control {
         let mut state = self.lock();
         state.streaming = true;
         state.address = address.to_owned();
+    }
+
+    /// 专用图片写入通道的 active 附着也必须对应观察到的实例。
+    pub fn expect_instance(&self, instance: crate::core::Instance) {
+        self.lock().expected_instance = Some(instance);
     }
 
     /// 写一帧（读线程归还 credit 也走这里，与输入串行）。
@@ -487,9 +494,20 @@ impl Control {
             }
             return true;
         };
-        if release {
+        let changed = state.expected_instance.is_some_and(|expected| {
+            crate::core::Instance::of(&value["result"]["terminal"]) != Some(expected)
+        });
+        if release || changed {
             state.closing.push(channel);
             let _ = write_locked(&mut state, channel, CLOSE, &[]);
+            if changed && !release {
+                drop(state);
+                self.unsent(queue);
+                (self.emit)(ControlEvent::Ended {
+                    end: ControlEnd::Unavailable,
+                    take_id,
+                });
+            }
             return true;
         }
         let automatic_input = value["result"]["automatic_input"] == true;

@@ -199,8 +199,6 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       ports.reportViewers(viewer.visible ? (viewer.control?.viewers ?? []) : []);
     },
   });
-  viewer.prepareImagePaste = () =>
-    viewer.receipt && viewer.host?.canWrite() ? Promise.resolve() : flow.acquire(viewer);
 
   function discardPending() {
     for (const { trace, value, paste } of viewer.pendingInput.splice(0)) {

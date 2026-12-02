@@ -1,6 +1,5 @@
 export {
   listTerminals,
-  findLiveTerminal,
   observeTerminal,
   readTerminalTail,
   rerunTerminal,

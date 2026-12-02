@@ -159,6 +159,7 @@ export async function openCoreFileTransfer(
   address: string,
   name: string,
   bytes: number,
+  expected: { pid: number; createdMs: number },
   signal: AbortSignal,
 ): Promise<CoreFileTransfer> {
   signal.throwIfAborted();
@@ -196,16 +197,15 @@ export async function openCoreFileTransfer(
       !("state" in value) ||
       value.state !== "live" ||
       !("created_ms" in value) ||
-      !Number.isSafeInteger(value.created_ms) ||
+      value.created_ms !== expected.createdMs ||
       !("pid" in value) ||
-      !Number.isSafeInteger(value.pid)
+      value.pid !== expected.pid
     )
       throw new Error("Terminal is unavailable for file transfer.");
-    return JSON.stringify([value.created_ms, value.pid]);
   }
   try {
     if ((await hello(socket, reader, true)) !== coreId) throw new CoreIdentityChangedError();
-    const initial = await instance();
+    await instance();
     begun = true;
     const reply = await call("terminal.put_begin", { terminal: address, name, bytes, transfer });
     if (
@@ -235,7 +235,7 @@ export async function openCoreFileTransfer(
       },
       async finish() {
         socket.setTimeout(RPC_TIMEOUT_MS);
-        if ((await instance()) !== initial) throw new Error("Terminal instance changed.");
+        await instance();
         const reply = await call("terminal.put_finish", { transfer });
         begun = false;
         if (

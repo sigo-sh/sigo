@@ -499,7 +499,12 @@ export const terminalEndReasonSchema: z.ZodEnum<{
  * MessagePortMain 只能转移端口，帧按结构化克隆拷贝过去，不经 JSON 或 base64。
  */
 export type TerminalHostMessage =
-  | { readonly kind: "route"; readonly id: string; readonly direct: boolean }
+  | {
+      readonly kind: "route";
+      readonly id: string;
+      readonly direct: boolean;
+      readonly proof?: string | undefined;
+    }
   | { readonly kind: "guarded-paste-ready"; readonly id: string }
   | { readonly kind: "legacy-edit-ready"; readonly id: string }
   | {
@@ -578,7 +583,12 @@ export type TerminalHostMessage =
 export const terminalHostMessageSchema: z.ZodType<TerminalHostMessage> = z.discriminatedUnion(
   "kind",
   [
-    z.object({ kind: z.literal("route"), id: subscriptionId, direct: z.boolean() }),
+    z.object({
+      kind: z.literal("route"),
+      id: subscriptionId,
+      direct: z.boolean(),
+      proof: z.string().max(2048).optional(),
+    }),
     z.object({ kind: z.literal("guarded-paste-ready"), id: subscriptionId }),
     z.object({ kind: z.literal("legacy-edit-ready"), id: subscriptionId }),
     z.object({

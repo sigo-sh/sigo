@@ -25,7 +25,7 @@ export const terminalHostChannels = {
 export class TerminalHostProcess {
   readonly #supervisor: TerminalHostSupervisor<WebContents, MessagePortMain>;
 
-  constructor(entry: string) {
+  constructor(entry: string, attachmentScope: (target: WebContents) => string | undefined) {
     this.#supervisor = new TerminalHostSupervisor({
       fork() {
         const child = utilityProcess.fork(entry, [], {
@@ -33,8 +33,12 @@ export class TerminalHostProcess {
           stdio: "inherit",
         });
         return {
-          connect(port) {
-            const message: TerminalHostConnectMessage = { kind: "connect" };
+          connect(port, target) {
+            const scope = attachmentScope(target);
+            const message: TerminalHostConnectMessage = {
+              kind: "connect",
+              ...(scope && { scope }),
+            };
             child.postMessage(message, [port]);
           },
           kill: () => child.kill(),

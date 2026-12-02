@@ -4,13 +4,13 @@ import { useState, type RefObject } from "react";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { readTerminalAutoCopy } from "../settings/terminal-keyboard-preferences.ts";
 import {
-  hasConsumedPasteKey,
+  consumeNativePaste,
   isForwardedHostKey,
   isShortcutTarget,
   useShortcut,
 } from "./shortcuts.ts";
 import { ImagePasteFailure, uploadTerminalImage } from "./terminal-image-paste.ts";
-import type { ViewerConnection } from "./terminal-session-types.ts";
+import { preferredGrid, type ViewerConnection } from "./terminal-session-types.ts";
 import {
   clipboardEventImage,
   clipboardFailure,
@@ -77,6 +77,7 @@ export function useTerminalClipboard(
     const cancel = () => operation.abort();
     viewer.cancelClipboard = cancel;
     const { terminal, visibilityRevision, inputRevision, control } = viewer;
+    const attachment = viewer.hostFeed?.attachmentProof?.();
     const originFocus = document.activeElement;
     const listen = { signal };
     viewer.signal.addEventListener("abort", cancel, listen);
@@ -122,49 +123,55 @@ export function useTerminalClipboard(
     }
     let uploading = false;
     try {
-      let content = await read();
+      const content = await read();
       if (!current()) return;
-      if (typeof content !== "string") {
-        if (
-          !canUpload(viewer) ||
-          !control ||
-          viewer.sceneInput ||
-          viewer.inputMode?.() === "queue" ||
-          viewer.control?.generation !== control.generation
-        ) {
-          report("未能上传图片。当前终端连接尚未就绪或不支持本机图片粘贴。");
-          return;
-        }
-        uploading = true;
-        content = await uploadTerminalImage(
-          viewer.client,
-          {
-            streamId: control.streamId,
-            generation: control.generation,
-            visibilityRevision,
-          },
-          content,
-          signal,
-        );
-        if (!current() || !canUpload(viewer) || viewer.control?.generation !== control.generation) {
-          if (!signal.aborted) report("图片已上传，终端输入权已变化，路径没有写入。");
-          return;
-        }
-        await viewer.prepareImagePaste?.();
-        if (
-          !current() ||
-          !canUpload(viewer) ||
-          viewer.sceneInput ||
-          viewer.inputMode?.() === "queue" ||
-          !viewer.receipt ||
-          !viewer.host?.canWrite()
-        ) {
-          if (!signal.aborted) report("图片已上传，但未能取得输入权，路径没有写入。");
-          return;
-        }
+      if (typeof content === "string") {
+        release();
+        terminal.paste(content);
+        return;
       }
-      release();
-      terminal.paste(content);
+      if (!canUpload(viewer) || !attachment || !control) {
+        report("未能上传图片。当前终端连接尚未就绪或不支持本机图片粘贴。");
+        return;
+      }
+      function prepare() {
+        const element = viewport.current;
+        if (
+          !element ||
+          !current() ||
+          viewer.hostFeed?.attachmentProof?.() !== attachment ||
+          viewer.control?.generation !== control?.generation ||
+          viewer.sceneInput ||
+          viewer.inputMode?.() === "queue" ||
+          terminal.pasteBlocked ||
+          !terminal.pasteMode
+        )
+          return;
+        return {
+          bracketed: terminal.pasteMode === "bracketed",
+          grid: preferredGrid(element, terminal),
+        };
+      }
+      if (!prepare()) {
+        report("未能粘贴图片。终端状态已变化，请重试。");
+        return;
+      }
+      uploading = true;
+      const result = await uploadTerminalImage(
+        viewer.client,
+        {
+          streamId: control.streamId,
+          generation: control.generation,
+          visibilityRevision,
+          attachment,
+        },
+        content,
+        prepare,
+        signal,
+      );
+      if (!signal.aborted && result === "unknown")
+        report("无法确认图片路径是否送达。请先检查终端。");
+      if (!signal.aborted && result === "unsent") report("图片已上传，但路径没有写入终端。");
     } catch (error) {
       if (signal.aborted) return;
       report(
@@ -248,6 +255,7 @@ export function useTerminalClipboard(
       element?.addEventListener(
         "keydown",
         (event) => {
+          ctrlPasteKey = undefined;
           if (
             event.key.toLowerCase() !== "v" ||
             !event.ctrlKey ||
@@ -278,20 +286,21 @@ export function useTerminalClipboard(
           viewer.client.target.via !== "local"
         )
           return;
-        if (desktop && (ctrlPasteKey === "terminal" || hasConsumedPasteKey())) {
+        const key = ctrlPasteKey;
+        ctrlPasteKey = undefined;
+        if (desktop && (consumeNativePaste(event) || key === "terminal")) {
           event.preventDefault();
           event.stopPropagation();
           return;
         }
         const text = event.clipboardData?.getData("text/plain") ?? "";
-        const image =
-          ctrlPasteKey === "text" ? undefined : clipboardEventImage(event.clipboardData);
+        const image = key === "text" ? undefined : clipboardEventImage(event.clipboardData);
         // 桌面原生事件可能只有文本，复制的文件引用由 Electron 的系统剪贴板读取。
         const readNative =
           !!desktop &&
           !!clipboard &&
           event.isTrusted &&
-          ctrlPasteKey !== "text" &&
+          key !== "text" &&
           canUpload(viewer) &&
           !image;
         if (!image && !readNative) return;

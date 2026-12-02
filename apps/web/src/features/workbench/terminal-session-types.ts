@@ -64,7 +64,6 @@ export interface ViewerConnection {
   sizeForScene?: (request: AbortSignal) => void;
   inputRevision?: number;
   cancelClipboard?: () => void;
-  prepareImagePaste?: () => Promise<void>;
   sceneUnsent?: () => void;
   sceneFeed?: { live: boolean };
   reconnectOnShow?: boolean;
@@ -95,6 +94,7 @@ export interface ViewerConnection {
     resume(): void;
     cell(width: number, height: number): void;
     isDirect?(): boolean;
+    attachmentProof?(): string | undefined;
   };
   /** 本地 Host 收到 `take` 就接管、紧跟的按键当场写进 core（远程 Host 要等租约）。接管被拒时据此如实提示。 */
   takesBeforeArbitration?: boolean;

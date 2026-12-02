@@ -2,7 +2,8 @@ import {
   MAX_TERMINAL_IMAGE_BYTES,
   TERMINAL_IMAGE_CHUNK_BYTES,
   TERMINAL_IMAGE_PASTE_PATH,
-  terminalImageReceiptSchema,
+  terminalImageWriteSchema,
+  type TerminalGrid,
 } from "@sigo/terminals/contract";
 import { HTTPError } from "ky";
 
@@ -10,18 +11,18 @@ import type { EnvironmentClient } from "../environment/environment-api.ts";
 
 export class ImagePasteFailure extends Error {}
 
-type Version = { streamId: string; generation: string; visibilityRevision: number };
-
-function pathText(path: string, platform: "posix" | "windows") {
-  // 路径作为一个参数插入，保留空格、Unicode 和平台上的分隔符。
-  if (platform === "windows") return `"${path.replaceAll('"', '""')}"`;
-  return `'${path.replaceAll("'", "'\\''")}'`;
-}
+type Version = {
+  streamId: string;
+  generation: string;
+  visibilityRevision: number;
+  attachment: string;
+};
 
 export async function uploadTerminalImage(
   client: EnvironmentClient,
   version: Version,
   image: Blob,
+  prepare: () => { bracketed: boolean; grid: TerminalGrid } | undefined,
   signal: AbortSignal,
 ) {
   if (image.size > MAX_TERMINAL_IMAGE_BYTES)
@@ -35,6 +36,7 @@ export async function uploadTerminalImage(
     });
   let begun = false;
   let finished = false;
+  let committing = false;
   try {
     for (let offset = 0; offset < image.size; offset += TERMINAL_IMAGE_CHUNK_BYTES) {
       const bytes = new Uint8Array(
@@ -52,11 +54,21 @@ export async function uploadTerminalImage(
         await post({ kind: "chunk", offset, data }, signal);
       }
     }
-    const result = await post({ kind: "finish" }, signal).json();
-    const { path, platform } = terminalImageReceiptSchema.parse(result);
+    const target = prepare();
+    if (!target) throw new ImagePasteFailure("未能粘贴图片。终端状态已变化，请重试。");
+    committing = true;
+    const result = terminalImageWriteSchema.parse(
+      await post({ kind: "finish", ...target }, signal).json(),
+    );
     finished = true;
-    return pathText(path, platform);
+    return result.result;
   } catch (error) {
+    if (
+      committing &&
+      !signal.aborted &&
+      (!(error instanceof HTTPError) || error.response.status >= 500)
+    )
+      return "unknown";
     if (error instanceof HTTPError && error.response.status === 400)
       throw new ImagePasteFailure("未能上传图片。图片格式无效或不受支持。");
     throw error;

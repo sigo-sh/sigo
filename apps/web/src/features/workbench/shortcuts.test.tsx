@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { getKeyboardLayout } from "./keyboard-layout.ts";
 import {
   consumeFocusKey,
+  consumeNativePaste,
   isForwardedHostKey,
   registerTerminalComposition,
   retainFocusKey,
@@ -858,12 +859,17 @@ test("Windows 标签直达接受 Shift 交付的数字，仅信任对应底键�
   }
 });
 
-function startConfiguredDesktop(binding: ShortcutOverride, platform: "macos" | "linux" = "linux") {
+function startConfiguredDesktop(
+  binding: ShortcutOverride,
+  platform: "macos" | "linux" | "windows" = "linux",
+) {
   const key = `sigo:keyboard:desktop:${platform}`;
   const saved = localStorage.getItem(key);
   const userAgent = vi
     .spyOn(navigator, "userAgent", "get")
-    .mockReturnValue(platform === "macos" ? "Macintosh" : "Linux");
+    .mockReturnValue(
+      platform === "macos" ? "Macintosh" : platform === "windows" ? "Windows" : "Linux",
+    );
   localStorage.setItem(
     key,
     JSON.stringify({
@@ -884,6 +890,68 @@ function startConfiguredDesktop(binding: ShortcutOverride, platform: "macos" | "
     userAgent.mockRestore();
   };
 }
+
+test("Windows 按住独立的显式粘贴键时仍可发起普通 Ctrl+V", () => {
+  const stop = startConfiguredDesktop(
+    {
+      action: "paste",
+      scope: "terminal",
+      kind: "bind",
+      allowProgramInput: true,
+      trigger: { kind: "physical", code: "F8", modifiers: ["Control"] },
+    },
+    "windows",
+  );
+  const paste = vi.fn();
+  function Terminal() {
+    useShortcut("paste", paste);
+    return <textarea data-terminal-input-active aria-label="终端输入" />;
+  }
+  try {
+    const input = render(<Terminal />).getByRole("textbox");
+    input.focus();
+    fireEvent.keyDown(input, { key: "F8", code: "F8", ctrlKey: true });
+    expect(paste).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(input, { key: "v", code: "KeyV", ctrlKey: true });
+    const native = new Event("paste", { bubbles: true });
+    const handled = vi.fn((event: Event) => consumeNativePaste(event));
+    input.addEventListener("paste", handled);
+    fireEvent(input, native);
+    expect(handled).toHaveReturnedWith(false);
+  } finally {
+    stop();
+  }
+});
+
+test("macOS 显式粘贴只消费同一输入区随后的一次原生 paste", () => {
+  const platform = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
+  const stop = startShortcuts({
+    shortcuts: { sync: async () => {}, result: async () => {}, onCommand: () => () => {} },
+  });
+  function Terminal() {
+    useShortcut("paste", () => undefined);
+    return (
+      <>
+        <textarea data-terminal-input-active aria-label="终端输入" />
+        <textarea aria-label="其他输入" />
+      </>
+    );
+  }
+  try {
+    const view = render(<Terminal />);
+    const input = view.getByRole("textbox", { name: "终端输入" });
+    const other = view.getByRole("textbox", { name: "其他输入" });
+    const handled = vi.fn((event: Event) => consumeNativePaste(event));
+    for (const target of [input, other]) target.addEventListener("paste", handled);
+    input.focus();
+    fireEvent.keyDown(input, { key: "v", code: "KeyV", metaKey: true });
+    for (const target of [other, input, input]) fireEvent.paste(target);
+    expect(handled.mock.results.map(({ value }) => value)).toEqual([false, true, false]);
+  } finally {
+    stop();
+    platform.mockRestore();
+  }
+});
 
 test("macOS 已生效的显式终端 Ctrl+V 绑定优先于同机规则", () => {
   const stop = startConfiguredDesktop(

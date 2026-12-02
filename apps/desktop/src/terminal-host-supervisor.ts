@@ -1,14 +1,14 @@
 /** Host 子进程在监管里用到的成员（Electron 的 utilityProcess 由 terminal-host.ts 适配）。 */
-export interface TerminalHostChild<Port> {
+export interface TerminalHostChild<Port, Target> {
   /** 把一对端口的 Host 那头交给进程（`{kind: "connect"}`）。 */
-  connect(port: Port): void;
+  connect(port: Port, target: Target): void;
   kill(): void;
   onSpawn(listener: () => void): void;
   onExit(listener: (code: number) => void): void;
 }
 
 export interface TerminalHostSupervisorOptions<Target, Port> {
-  fork(): TerminalHostChild<Port>;
+  fork(): TerminalHostChild<Port, Target>;
   /** 新建一对端口：一头给 Host，一头给渲染端。 */
   channel(): { readonly host: Port; readonly renderer: Port };
   /** 把渲染端那头交给窗口（经 preload 投进页面）。 */
@@ -41,7 +41,7 @@ export class TerminalHostSupervisor<Target, Port> {
   readonly #targets = new Set<Target>();
   /** 进程起来之前要端口的窗口：spawn 时交接。 */
   readonly #pending = new Set<Target>();
-  #child: TerminalHostChild<Port> | undefined;
+  #child: TerminalHostChild<Port, Target> | undefined;
   #spawned = false;
   #spawnedAt = 0;
   /** 连续没稳定下来的重启次数。 */
@@ -83,7 +83,7 @@ export class TerminalHostSupervisor<Target, Port> {
       return;
     }
     const { host, renderer } = this.#options.channel();
-    this.#child.connect(host);
+    this.#child.connect(host, target);
     this.#options.deliver(target, renderer);
   }
 

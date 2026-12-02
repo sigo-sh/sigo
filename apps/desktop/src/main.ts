@@ -205,6 +205,8 @@ async function start() {
   // 终端 Host（ADR-0017）：独立的 utility process，开发模式也启动；主进程只在开窗时交接端口。
   const terminalHost = new TerminalHostProcess(
     fileURLToPath(new URL("./terminal-host-process.js", import.meta.url)),
+    (target) =>
+      window?.view.webContents === target ? window.companion.newHostAttachmentScope() : undefined,
   );
   // 所有退出路径（托盘、应用菜单、Dock、Cmd+Q）：在线时先确认，再停掉 Companion 放行。
   const quitGuard = new QuitGuard({

@@ -55,3 +55,5 @@ export {
   type WorktreeRejection,
 } from "./infrastructure/worktree-add.ts";
 export type { RepositoryProjection, RepositoryWorktree } from "./contract.ts";
+
+export { openCoreFileTransfer, type CoreFileTransfer } from "@sigo/hc-rpc";

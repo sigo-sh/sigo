@@ -26,7 +26,11 @@ import {
 } from "@sigo/environment/server";
 import { InboxMarks, Notifications, PUSH_REGISTRATION_CASCADE } from "@sigo/notifications/server";
 import { readRelayOrigin } from "@sigo/relay/contract";
-import { loadTerminalHost, type LoadedTerminalHost } from "@sigo/terminal-host/node";
+import {
+  loadTerminalHost,
+  sealHostAttachment,
+  type LoadedTerminalHost,
+} from "@sigo/terminal-host/node";
 import {
   AgentProjection,
   HandoffTracker,
@@ -255,23 +259,25 @@ async function runCompanion(
       if (viewer.kind === "device") handoff.opened(target);
     },
   });
-  const imagePastes = new TerminalImagePastes();
   const reruns = new TerminalReruns(coreSessions, environmentId);
   const observationChannels = new TerminalObservationChannels();
   // 远程 Host 通道（SIGO-189）：第一次有设备或本机浏览器要屏幕差分时加载内嵌的终端 Host（与桌面同一个原生模块），
   // 之后复用；加载不了时通道回 503，远端窗格报「终端 Host 不可用」（SIGO-187 起没有带输出的终端流可退）。
   let terminalHost: LoadedTerminalHost | undefined;
+  function screenHost() {
+    if (!terminalHost) {
+      terminalHost = loadTerminalHost();
+      if (terminalHost.kind === "loaded")
+        console.log(`终端 Host ${terminalHost.info.version} 已加载（${terminalHost.source}）`);
+      else console.warn(`终端 Host 不可用：${terminalHost.reason}`);
+    }
+    return terminalHost;
+  }
   const screens = new TerminalScreenChannels({
     terminalControl,
-    host() {
-      if (!terminalHost) {
-        terminalHost = loadTerminalHost();
-        if (terminalHost.kind === "loaded")
-          console.log(`终端 Host ${terminalHost.info.version} 已加载（${terminalHost.source}）`);
-        else console.warn(`终端 Host 不可用：${terminalHost.reason}`);
-      }
-      return terminalHost;
-    },
+    host: screenHost,
+    sealAttachment: (route, scope) =>
+      sealHostAttachment(route, localOwner.credential.secret, scope),
     sockets: () => coreSessions.sockets(),
     mayWrite: (scope, terminal) => terminalControl.holdsInput(scope, terminal),
   });
@@ -347,6 +353,7 @@ async function runCompanion(
   let origin = new URL(`http://127.0.0.1:${options.port}`);
   // 本机主人（ADR-0014）：本轮凭据在监听起来后写进状态目录；中继隧道转入的请求凭内存里的隧道密钥识别。
   const localOwner = new LocalOwnerAuth(stateDirectory, options.localSecret);
+  const imagePastes = new TerminalImagePastes(screenHost, () => localOwner.credential.secret);
   const tunnelKey = randomBytes(32).toString("base64url");
   const pageOrigins = readPageOrigins(options.pageOrigins);
   const assetsDirectory =

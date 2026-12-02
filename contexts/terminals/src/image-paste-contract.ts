@@ -23,12 +23,14 @@ type ImageUpload =
       streamId: string;
       generation: string;
       visibilityRevision: number;
+      attachment: string;
       type: TerminalImageType;
       bytes: number;
       data: string;
     }
   | { kind: "chunk"; transfer: string; offset: number; data: string }
-  | { kind: "finish" | "cancel"; transfer: string };
+  | { kind: "finish"; transfer: string; bracketed: boolean; grid: { cols: number; rows: number } }
+  | { kind: "cancel"; transfer: string };
 
 export const terminalImageUploadSchema: z.ZodType<ImageUpload> = z.discriminatedUnion("kind", [
   transfer.extend({
@@ -36,6 +38,7 @@ export const terminalImageUploadSchema: z.ZodType<ImageUpload> = z.discriminated
     streamId: z.uuid(),
     generation: z.uuid(),
     visibilityRevision: z.number().int().nonnegative(),
+    attachment: z.base64url().min(1).max(2048),
     type: terminalImageTypeSchema,
     bytes: z.number().int().positive().max(MAX_TERMINAL_IMAGE_BYTES),
     data,
@@ -45,18 +48,17 @@ export const terminalImageUploadSchema: z.ZodType<ImageUpload> = z.discriminated
     offset: z.number().int().positive().max(MAX_TERMINAL_IMAGE_BYTES),
     data,
   }),
-  transfer.extend({ kind: z.literal("finish") }),
+  transfer.extend({
+    kind: z.literal("finish"),
+    bracketed: z.boolean(),
+    grid: z.object({
+      cols: z.number().int().min(2).max(65535),
+      rows: z.number().int().min(2).max(65535),
+    }),
+  }),
   transfer.extend({ kind: z.literal("cancel") }),
 ]);
 
-export const terminalImageReceiptSchema: z.ZodObject<{
-  path: z.ZodString;
-  platform: z.ZodEnum<{ posix: "posix"; windows: "windows" }>;
-}> = z.object({
-  path: z
-    .string()
-    .min(1)
-    .max(4096)
-    .regex(/^[^\p{Cc}]+$/u),
-  platform: z.enum(["posix", "windows"]),
-});
+export const terminalImageWriteSchema: z.ZodObject<{
+  result: z.ZodEnum<{ written: "written"; unsent: "unsent"; unknown: "unknown" }>;
+}> = z.object({ result: z.enum(["written", "unsent", "unknown"]) });

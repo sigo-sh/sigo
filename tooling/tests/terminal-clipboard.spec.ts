@@ -1,12 +1,15 @@
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { createConnection, createServer, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { crc32 } from "node:zlib";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { terminalControlEventSchema } from "../../contexts/terminals/src/contract.ts";
 import { captureScreen, cleanUp, coreRpc, evidenceDir, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
@@ -23,21 +26,26 @@ async function withClipboardProbe(
     core: Awaited<ReturnType<typeof startCore>>,
   ) => Promise<void>,
   extraTerminals: string[] = [],
+  pauseFirstChunk?: () => void,
 ) {
   const root = mkdtempSync("/tmp/sigo-clipboard-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
   let local: LocalEnvironment | undefined;
+  let proxy: Awaited<ReturnType<typeof pauseCoreChunk>> | undefined;
   try {
     core = await startCore(join(root, "core 终端"), "clipboard-probe", undefined, {
       mode: "bracketed-paste",
       extraTerminals,
     });
-    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    if (pauseFirstChunk)
+      proxy = await pauseCoreChunk(join(root, "forward.sock"), core.socketPath, pauseFirstChunk);
+    local = await startLocalEnvironment({ root, coreSocket: proxy?.socket ?? core.socketPath });
     await local.signIn(page);
     await verify(local, core.probe, core);
   } finally {
     await cleanUp(
       () => local?.dispose(),
+      () => proxy?.stop(),
       () => core?.stop(),
       () => rmSync(root, { recursive: true, force: true }),
     );
@@ -371,7 +379,7 @@ test("桌面剪贴板替身经原生菜单只投递一次，拒绝经 IPC 返回
 
 const imageEndpoint = "/api/terminal/image-paste";
 const samplePng = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG1sAAAAASUVORK5CYII=",
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQrXj9HwAElgJ4oi6TDwAAAABJRU5ErkJggg==",
   "base64",
 );
 
@@ -440,6 +448,7 @@ test("本机浏览器原生事件形态使 core 落盘，PTY 仅收到一次图�
       streamId: crypto.randomUUID(),
       generation: crypto.randomUUID(),
       visibilityRevision: 0,
+      attachment: "Ym9ndXM",
       type: "image/png",
       bytes: samplePng.length,
       data: samplePng.toString("base64"),
@@ -483,7 +492,14 @@ test("无效图片与过大图片走终端反馈区，纯文本和路径均未�
     const { input } = await enterClipboardProbe(page, local);
     const before = await probe();
     const alert = page.getByRole("alert").filter({ hasText: "未能上传图片" });
-    await pasteImage(input, Buffer.from("伪装成 PNG"));
+    // 旧的首尾签名检查会把这份宽高为零、没有 IDAT 的 45 字节文件认作 PNG。
+    await pasteImage(
+      input,
+      Buffer.from(
+        `89504e470d0a1a0a0000000d49484452${"00".repeat(17)}0000000049454e44ae426082`,
+        "hex",
+      ),
+    );
     await expect(alert).toContainText("图片格式无效");
     await alert.evaluate(async (element) => {
       const { axe } = window as typeof window & {
@@ -583,7 +599,12 @@ for (const action of ["后续输入", "切换窗格", "终端实例替换"]) {
             (
               await page.request.post(local.origin + imageEndpoint, {
                 headers: { Origin: local.origin },
-                data: { kind: "finish", transfer: upload },
+                data: {
+                  kind: "finish",
+                  transfer: upload,
+                  bracketed: true,
+                  grid: { cols: 80, rows: 24 },
+                },
               })
             ).status(),
           ).toBe(409);
@@ -668,4 +689,281 @@ test("桌面原生菜单和系统快捷键读取位图与复制的图片文件 @
       ),
     );
   });
+});
+
+for (const action of ["提前取消", "伪造附着", "其他会话使用附着"]) {
+  test(`本机图片上传公开入口拒绝${action}`, async ({ page }) => {
+    test.skip(!hc, "需要隔离的真实 hc");
+    await withClipboardProbe(page, async (local, probe, core) => {
+      const seen = gate<number>();
+      const other = action === "其他会话使用附着" ? await local.owner() : undefined;
+      await page.route(`**${imageEndpoint}`, async (route) => {
+        const command = route.request().postDataJSON();
+        if (command.kind !== "begin") return route.continue();
+        if (action === "提前取消") {
+          const canceled = await page.request.post(local.origin + imageEndpoint, {
+            headers: { Origin: local.origin },
+            data: { kind: "cancel", transfer: command.transfer },
+          });
+          expect(canceled.status()).toBe(204);
+        }
+        if (other) {
+          const rejected = await other(imageEndpoint, command);
+          seen.resolve(rejected.status);
+          await route.fulfill({ status: rejected.status, body: await rejected.text() });
+          return;
+        }
+        const response = await route.fetch(
+          action === "伪造附着" ? { postData: { ...command, attachment: "Zm9yZ2Vk" } } : {},
+        );
+        seen.resolve(response.status());
+        await route.fulfill({ response });
+      });
+      const { input } = await enterClipboardProbe(page, local);
+      const before = await probe();
+      await pasteImage(input, samplePng);
+      expect(await seen.promise).toBe(409);
+      await expect(page.getByRole("alert").filter({ hasText: "路径没有写入" })).toBeVisible();
+      expect((await probe()).keys).toBe(before.keys);
+      const files = join(dirname(core.socketPath), "herdr-core", "core 终端", "files", "t7");
+      expect(existsSync(files) ? readdirSync(files) : []).toEqual([]);
+    });
+  });
+}
+
+test("同机另一会话接管后旧图片完成请求被拒绝", async ({ page, browser }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  await withClipboardProbe(page, async (local, probe) => {
+    const ready = gate<void>();
+    const release = gate<void>();
+    const stale = gate<number>();
+    await page.route(`**${imageEndpoint}`, async (route) => {
+      const command = route.request().postDataJSON();
+      if (command.kind === "cancel") return route.abort();
+      if (command.kind !== "finish") return route.continue();
+      ready.resolve();
+      await release.promise;
+      const response = await page.request.post(local.origin + imageEndpoint, {
+        headers: { Origin: local.origin },
+        data: command,
+      });
+      stale.resolve(response.status());
+      await route.abort().catch(() => undefined);
+    });
+    const { input } = await enterClipboardProbe(page, local);
+    const before = await probe();
+    const otherContext = await browser.newContext();
+    try {
+      await pasteImage(input, samplePng);
+      await ready.promise;
+      const other = await otherContext.newPage();
+      await local.signIn(other);
+      const target = await enterClipboardProbe(other, local);
+      await target.input.press("z");
+      await expect.poll(probe).toMatchObject({ pid: before.pid, keys: before.keys + "7a" });
+      release.resolve();
+      expect(await stale.promise).toBe(409);
+      await target.input.press("x");
+      await expect.poll(probe).toMatchObject({ pid: before.pid, keys: before.keys + "7a78" });
+    } finally {
+      release.resolve();
+      await otherContext.close();
+    }
+  });
+});
+
+test("真实 PTY 吞掉图片完成回执后只提示结果未知，不重投路径", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  await withClipboardProbe(page, async (local, probe) => {
+    let submitted = 0;
+    await page.route(`**${imageEndpoint}`, async (route) => {
+      if (route.request().postDataJSON().kind !== "finish") return route.continue();
+      submitted++;
+      const response = await route.fetch();
+      expect(await response.json()).toEqual({ result: "written" });
+      await route.abort("connectionreset");
+    });
+    const { input } = await enterClipboardProbe(page, local);
+    const before = await probe();
+    await pasteImage(input, samplePng);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "无法确认图片路径是否送达" }),
+    ).toBeVisible();
+    const after = await probe();
+    expect(readFileSync(pastedPath(before.keys, after.keys))).toEqual(samplePng);
+    await input.press("x");
+    await expect.poll(probe).toMatchObject({ pid: before.pid, keys: after.keys + "78" });
+    expect(submitted).toBe(1);
+  });
+});
+
+test("首次文件连接查询之前已替换的终端拒绝原附着凭据", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  await withClipboardProbe(page, async (local, probe, core) => {
+    const original = gate<Record<string, unknown>>();
+    await page.route(`**${imageEndpoint}`, async (route) => {
+      const command = route.request().postDataJSON();
+      if (command.kind !== "begin") return route.continue();
+      original.resolve(command);
+      await route.abort();
+    });
+    const first = await enterClipboardProbe(page, local);
+    const before = await probe();
+    const coreId = new URL(page.url()).pathname.split("/").at(-2);
+    if (!before.pid || !coreId) throw new Error("缺少隔离探针身份");
+    await pasteImage(first.input, samplePng);
+    const obsolete = await original.promise;
+    await page.goto("about:blank");
+    const keep = await coreRpc(core.socketPath, "terminal.keep", { terminal: "t7", keep: true });
+    expect(keep.error).toBeUndefined();
+    process.kill(before.pid, "SIGKILL");
+    await expect
+      .poll(async () => {
+        const { result } = await coreRpc(core.socketPath, "terminal.get", { terminal: "t7" });
+        return result && typeof result === "object" && "pid" in result && result.pid !== before.pid
+          ? result.pid
+          : null;
+      })
+      .toEqual(expect.any(Number));
+
+    const headers = await localOwnerHeaders(page, local);
+    const signal = AbortSignal.timeout(5_000);
+    const observing = await fetch(local.origin + "/api/observe", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        reference: { environmentId: local.environmentId, coreId, address: "t7" },
+      }),
+      signal,
+    });
+    expect(observing.status).toBe(200);
+    const reader = observing.body?.pipeThrough(new TextDecoderStream()).getReader();
+    if (!reader) throw new Error("未收到查看流");
+    try {
+      let pending = "";
+      let version: ReturnType<typeof terminalControlEventSchema.parse> | undefined;
+      while (!version) {
+        const { done, value } = await reader.read();
+        if (done) throw new Error("查看流没有控制事件");
+        pending += value;
+        const lines = pending.split("\n");
+        pending = lines.pop() ?? "";
+        for (const line of lines) {
+          const parsed = terminalControlEventSchema.safeParse(JSON.parse(line));
+          if (parsed.success) version = parsed.data;
+        }
+      }
+      // 新终端有有效的查看流。请求携带同一会话签出的原实例凭据。
+      const response = await fetch(local.origin + imageEndpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          ...obsolete,
+          transfer: crypto.randomUUID(),
+          streamId: version.streamId,
+          generation: version.generation,
+          visibilityRevision: version.visibilityRevision ?? 0,
+        }),
+        signal,
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: "image_upload_failed" });
+      const files = join(dirname(core.socketPath), "herdr-core", "core 终端", "files", "t7");
+      expect(existsSync(files) ? readdirSync(files) : []).toEqual([]);
+    } finally {
+      await reader.cancel();
+    }
+  });
+});
+
+async function localOwnerHeaders(page: Page, local: LocalEnvironment) {
+  return {
+    Origin: local.origin,
+    Cookie: (await page.context().cookies(local.origin))
+      .map(({ name, value }) => `${name}=${value}`)
+      .join("; "),
+    "Content-Type": "application/json",
+  };
+}
+
+/** 扣住一次真实 core 文件分片的处理，其他连接和后续 abort 照常转发。 */
+async function pauseCoreChunk(socket: string, actual: string, held: () => void) {
+  const clients = new Set<Socket>();
+  let paused = false;
+  const server = createServer((client) => {
+    const upstream = createConnection(actual);
+    clients.add(client);
+    client.on("data", (data: Buffer) => {
+      if (!paused && data.includes('"method":"terminal.put_chunk"')) {
+        paused = true;
+        held();
+      } else upstream.write(data);
+    });
+    upstream.pipe(client);
+    client.on("error", () => upstream.destroy());
+    upstream.on("error", () => client.destroy());
+    client.once("close", () => {
+      clients.delete(client);
+      upstream.destroy();
+    });
+  });
+  server.listen(socket);
+  await once(server, "listening");
+  return {
+    socket,
+    async stop() {
+      const closed = once(server, "close");
+      server.close();
+      for (const client of clients) client.destroy();
+      await closed;
+    },
+  };
+}
+
+test("图片 begin 读完请求体后连接断开，未收到 cancel 仍回收暂存", async ({ page }) => {
+  test.skip(!hc, "需要隔离的真实 hc");
+  const held = gate<void>();
+  await withClipboardProbe(
+    page,
+    async (local, probe, core) => {
+      const observed = gate<void>();
+      const completed = gate<void>();
+      const controller = new AbortController();
+      const headers = await localOwnerHeaders(page, local);
+      await page.route(`**${imageEndpoint}`, async (route) => {
+        const command = route.request().postDataJSON();
+        if (command.kind === "cancel") return route.abort();
+        if (command.kind !== "begin") return route.continue();
+        const response = fetch(local.origin + imageEndpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(command),
+          signal: controller.signal,
+        }).catch(() => undefined);
+        observed.resolve();
+        await response;
+        completed.resolve();
+        await route.abort().catch(() => undefined);
+      });
+      try {
+        const { input } = await enterClipboardProbe(page, local);
+        const before = await probe();
+        await pasteImage(input, samplePng);
+        await observed.promise;
+        await held.promise;
+        const folder = join(dirname(core.socketPath), "herdr-core", "core 终端", "files", "t7");
+        const files = () => (existsSync(folder) ? readdirSync(folder) : []);
+        expect(files()).toEqual([expect.stringMatching(/^\.hc-put-/)]);
+        controller.abort();
+        await completed.promise;
+        await expect.poll(files).toEqual([]);
+        await input.press("x");
+        await expect.poll(probe).toMatchObject({ pid: before.pid, keys: before.keys + "78" });
+      } finally {
+        controller.abort();
+      }
+    },
+    [],
+    held.resolve,
+  );
 });

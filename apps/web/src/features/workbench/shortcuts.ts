@@ -69,6 +69,7 @@ function shortcutTarget(id: ShortcutId) {
   if (targets?.size === 1) return targets.values().next().value;
 }
 const pageZoomKey = Symbol();
+let nativePasteGesture: { target: EventTarget; identity: string } | undefined;
 const consumedKeys = new Map<string, ShortcutId | typeof pageZoomKey | null>();
 // 只给同一次 DOM 事件授权。连发和松开由已经收到按下的终端视图负责。
 const forwardedHostKeys = new WeakSet<KeyboardEvent>();
@@ -194,6 +195,7 @@ function onKeyDown(
   desktopMatch: ReturnType<typeof startDesktopShortcuts>["match"] | undefined,
   zoom: DesktopWorkbench["shortcuts"]["zoom"],
 ) {
+  nativePasteGesture = undefined;
   const target = event.target;
   if (
     target instanceof HTMLElement &&
@@ -226,6 +228,8 @@ function onKeyDown(
       (desktopMatch ? desktopMatch(event).action : terminal && matchWebAction(event)) === consumed;
     consume(event);
     if (repeatAction) runShortcut(consumed);
+    if (desktopMatch && consumed === "paste" && nativePasteChord(event) && target)
+      nativePasteGesture = { target, identity };
     return;
   }
   consumedKeys.delete(identity);
@@ -271,6 +275,8 @@ function onKeyDown(
     return;
   }
   consumedKeys.set(identity, id);
+  if (desktop && terminal && target && id === "paste" && nativePasteChord(event))
+    nativePasteGesture = { target, identity };
   consume(event);
 }
 
@@ -282,6 +288,17 @@ function desktopSystemPaste(event: KeyboardEvent) {
     !event.ctrlKey &&
     !event.altKey &&
     !event.shiftKey &&
+    event.key.toLowerCase() === "v"
+  );
+}
+
+function nativePasteChord(event: KeyboardEvent) {
+  if (desktopSystemPaste(event)) return true;
+  return (
+    configuration.environment.platform !== "macos" &&
+    event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
     event.key.toLowerCase() === "v"
   );
 }
@@ -349,15 +366,19 @@ function dispatchPageZoom(
 
 function onKeyUp(event: KeyboardEvent) {
   const identity = keyIdentity(event);
+  if (nativePasteGesture?.identity === identity) nativePasteGesture = undefined;
   if (identity && consumedKeys.delete(identity)) consume(event);
 }
 
-/** 同一个显式粘贴按键还没松开时，宿主 paste 事件不再启动第二次操作。 */
-export function hasConsumedPasteKey(): boolean {
-  return Array.from(consumedKeys.values()).includes("paste");
+/** 只消费同一原生粘贴手势在同一输入目标随后产生的一次 paste。 */
+export function consumeNativePaste(event: Event): boolean {
+  if (!nativePasteGesture || nativePasteGesture.target !== event.target) return false;
+  nativePasteGesture = undefined;
+  return true;
 }
 
 function resetConsumedKeys() {
+  nativePasteGesture = undefined;
   consumedKeys.clear();
 }
 

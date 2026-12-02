@@ -422,7 +422,7 @@ export class TerminalControl {
     session: string,
     version: ControlVersion & { visibilityRevision: number },
     controller: AbortController,
-  ): { reference: TerminalReference; release(): void } | undefined {
+  ): { reference: TerminalReference; current(): boolean; release(): void } | undefined {
     const observer = this.#authorizedObserver(session, version);
     if (!observer || observer.visibilityRevision !== version.visibilityRevision) return;
     observer.paste?.cancel();
@@ -435,9 +435,45 @@ export class TerminalControl {
     observer.paste = binding;
     return {
       reference: observer.reference,
+      current: binding.current,
       release: () => {
         if (observer.paste === binding) delete observer.paste;
       },
+    };
+  }
+
+  /** 文件传输未改变发起时的代次，才可在真正写入时复用或取得租约。 */
+  claimImagePaste(
+    session: string,
+    version: ControlVersion & { visibilityRevision: number },
+    target: TerminalTarget,
+    holder: ControlHolder,
+    cancel: () => void,
+  ): { valid(): boolean; release(): void } | undefined {
+    const observer = this.#authorizedObserver(session, version);
+    if (
+      !observer ||
+      observer.visibilityRevision !== version.visibilityRevision ||
+      observer.group.key !== targetKey(target)
+    )
+      return;
+    const current = observer.group.lease;
+    if (current?.streamId === version.streamId && current.active && !current.suspended) {
+      const receipt = { ...version, receipt: current.receipt };
+      return {
+        valid: () =>
+          this.screenLease(session, receipt) &&
+          observer.visibilityRevision === version.visibilityRevision,
+        release: () => undefined,
+      };
+    }
+    const receipt = this.takeOnScreen(session, target, version, holder, cancel, cancel);
+    if (receipt === "conflict") return;
+    return {
+      valid: () =>
+        this.screenLease(session, { streamId: version.streamId, ...receipt }) &&
+        observer.visibilityRevision === version.visibilityRevision,
+      release: () => this.releaseScreenLease(session, version.streamId, receipt.receipt),
     };
   }
 
