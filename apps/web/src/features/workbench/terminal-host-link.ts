@@ -85,6 +85,7 @@ export function observeHostLink(
       return frame.complete && ports.images?.complete() !== false ? frame.version : undefined;
     });
   if (scenePane) viewer.sceneFeed = scenePane;
+  let sizePending = false;
   const subscribedAt = performance.now();
   const { mirror, subscription } = route.observe(
     { coreId: ports.reference.coreId, address: ports.reference.address },
@@ -145,19 +146,22 @@ export function observeHostLink(
       unsent: (seq, requestId) => viewer.host?.onUnsent(seq, requestId),
       unknown: (seq, requestId) => viewer.host?.onUnknown(seq, requestId),
       screenTake: (requestId, result) => viewer.host?.onScreenTake(requestId, result),
+      sizePending() {
+        sizePending = true;
+        if (scenePane) scenePane.live = false;
+      },
       frame(frame, _bytes, buffer, searchChanged) {
         if (signal.aborted) return;
         // 同一份差分帧原样转给渲染 Worker（转移，不拷贝）；主线程镜像只供输入层读模式与光标。
         renderer.pushFrame(buffer);
-        if (frame.kind === "size" || frame.kind === "snapshot") ports.images?.snapshot();
+        if (frame.kind === "snapshot") ports.images?.snapshot();
         const grid = mirror.getDimensions();
         const terminal = viewer.terminal;
-        if (frame.kind === "size") {
-          if (scenePane) scenePane.live = false;
+        sizePending = false;
+        if (terminal && (terminal.cols !== grid.cols || terminal.rows !== grid.rows)) {
           viewer.host?.onScreenResize();
           ports.setGrid(grid);
-          if (terminal) terminal.resize(grid.cols, grid.rows);
-          return;
+          terminal.resize(grid.cols, grid.rows);
         }
         if (scenePane && frame.kind === "snapshot" && (viewer.visible || viewer.preparing))
           scenePane.live = true;
@@ -336,7 +340,7 @@ export function observeHostLink(
         }
         return;
       }
-      if ((kind === "mouse" || kind === "wheel") && !writable(viewer)) return;
+      if ((kind === "mouse" || kind === "wheel") && (sizePending || !writable(viewer))) return;
       const event = key ? { key } : mouse ? { mouse } : undefined;
       flow.sendRaw(viewer, data, kind === "key" ? at : undefined, event, paste);
     });

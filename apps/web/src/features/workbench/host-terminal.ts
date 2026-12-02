@@ -141,6 +141,7 @@ export interface HostTerminalObservation {
 export interface HostTerminalHandlers {
   /** 屏幕帧（尺寸、快照、增量）已应用到镜像。 */
   frame: TerminalSubscriptionHandlers["frame"];
+  sizePending?(): void;
   accountBytes?(bytes: number): void;
   /** 历史帧（追加、补页、重来）已应用到镜像：回看中的画面可能要重画。 */
   history(page: boolean): void;
@@ -258,6 +259,7 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
       const mirror = new ScreenMirror(1, 1, {
         requestHistory: (first, count) => subscription?.requestHistory(first, count),
       });
+      let waitingForSnapshot = false;
       const modesPending = (resumeId?: number | null) => {
         mirror.invalidateScreenModes(resumeId);
         handlers.modesPending?.();
@@ -271,6 +273,14 @@ function hostRoute(source: HostPortSource): HostTerminalRoute {
             traffic.frames++;
             traffic.frameBytes += bytes;
             handlers.accountBytes?.(bytes);
+            // SIZE 后的快照自带完整行列。等待期间镜像和 Worker 都继续使用已显示的屏幕。
+            if (frame.kind === "size") {
+              waitingForSnapshot = true;
+              handlers.sizePending?.();
+              return;
+            }
+            if (waitingForSnapshot && frame.kind !== "snapshot") return;
+            waitingForSnapshot = false;
             mirror.apply(frame);
             handlers.frame(frame, bytes, buffer, searchChanged);
           },

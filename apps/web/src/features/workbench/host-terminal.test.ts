@@ -45,6 +45,60 @@ describe("终端查看路径", () => {
     expect((await terminalRoute(true)).kind).toBe("unavailable");
   });
 
+  it("尺寸通知到达后保留镜像和光标，整屏快照才提交新网格", async () => {
+    const events = new EventTarget();
+    const postMessage = vi.fn();
+    const route = await terminalRoute(false, async () =>
+      Object.assign(events, { postMessage, start() {} }),
+    );
+    if (route.kind !== "host") throw new Error("未连接 Host");
+    const frame = vi.fn();
+    const { mirror, subscription } = route.route.observe(
+      { coreId: "core", address: "t1" },
+      {
+        frame,
+        history() {},
+        end() {},
+      },
+    );
+    const id = postMessage.mock.calls[0]?.[0].id;
+    const send = (bytes: number[]) =>
+      events.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "frame", id, frame: Uint8Array.from(bytes).buffer },
+        }),
+      );
+    const snapshot = (cols: number) => [
+      1,
+      1,
+      cols,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      cols - 1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+    ];
+    send(snapshot(3));
+    expect(mirror.getDimensions()).toEqual({ cols: 3, rows: 1 });
+    send([1, 3, 6, 0, 1, 0, 0, 0]);
+    expect(mirror.getDimensions()).toEqual({ cols: 3, rows: 1 });
+    send(snapshot(6));
+    expect(mirror.getDimensions()).toEqual({ cols: 6, rows: 1 });
+    subscription();
+  });
+
   it("桌面里经中继打开账号下另一台电脑：不用桌面的 Host，走远程 Host 通道", async () => {
     desktop = { port: {} as MessagePort, greeting: hello };
     let opened = 0;
