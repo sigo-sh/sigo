@@ -110,10 +110,6 @@ export class ViewSearch {
     return this.#search !== null;
   }
 
-  get hasMatch(): boolean {
-    return this.#search?.state.index != null;
-  }
-
   get available(): boolean {
     const host = this.#hooks.host;
     return !this.#hooks.disposed() && !!host && (host.searchAvailable?.() ?? true);

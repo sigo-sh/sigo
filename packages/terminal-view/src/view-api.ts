@@ -89,11 +89,7 @@ export interface TerminalScroll {
 }
 
 /** 视口当前不能回看本地历史的原因。 */
-export type TerminalHistoryScrollBlock =
-  | "mode-sync"
-  | "unknown-keyboard"
-  | "enhanced-keyboard"
-  | "alternate-screen";
+export type TerminalHistoryScrollBlock = "mode-sync" | "alternate-screen";
 
 export type TerminalPasteBlock = "inactive" | "composing" | "mode-sync";
 export type TerminalPasteFailure = TerminalPasteBlock | "empty" | "unsafe-paste";

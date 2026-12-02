@@ -44,7 +44,7 @@ function wheelKeys(mounted: Mounted) {
 }
 
 describe("滚动历史", () => {
-  test("旧 Host 的帧没有键盘模式时，禁用本地回看但保留普通终端输入", async () => {
+  test("帧没有键盘模式时，主屏仍可本地回看并接收普通终端输入", async () => {
     const mirror = new ScreenMirror(20, 5);
     mirror.apply({
       kind: "history",
@@ -65,40 +65,32 @@ describe("滚动历史", () => {
       modes: 0,
       lines: [],
     });
-    mounted = await mountForTest({ model: mirror, cols: 20, rows: 5 });
-    expect(mounted.view.historyScrollBlocked).toBe("unknown-keyboard");
-    expect(mounted.view.getScroll()).toEqual({ offset: 0, scrollbackLength: 0 });
-    expect(wheel(mounted, -2).defaultPrevented).toBe(true);
+    mounted = await mountForTest({ externalScroll: true, model: mirror, cols: 20, rows: 5 });
+    expect(mounted.view.historyScrollBlocked).toBeUndefined();
+    expect(mounted.view.getScroll()).toEqual({ offset: 0, scrollbackLength: 1 });
+    expect(wheel(mounted, -2).defaultPrevented).toBe(false);
     expect(mounted.rawInputs).toEqual([]);
     mounted.view.focus();
     await userEvent.keyboard("a");
     expect(mounted.inputs).toEqual([{ kind: "key", data: "a" }]);
   });
 
-  test("主屏进入增强模式后，滚轮交程序且本地历史停在底部，弹栈后恢复", async () => {
+  test("主屏开启 Kitty 键盘增强后仍保留历史位置，滚轮交给本地视口", async () => {
     mounted = await mountForTest({ externalScroll: true });
     await fillHistory(mounted);
     mounted.view.scrollTo(3);
-    await mounted.write("\x1b[>3u");
-    expect(mounted.view.historyScrollBlocked).toBe("enhanced-keyboard");
-    expect(mounted.view.getScroll()).toEqual({ offset: 0, scrollbackLength: 0 });
-    expect(wheel(mounted, -2).defaultPrevented).toBe(true);
-    expect(wheelKeys(mounted)).toEqual(["ArrowUp", "ArrowUp"]);
-    expect(mounted.rawInputs.map(({ key }) => key?.action)).toEqual([
-      "press",
-      "release",
-      "press",
-      "release",
-    ]);
-    mounted.view.scrollTo(5);
-    expect(mounted.view.getScroll().offset).toBe(0);
-    await mounted.write("\x1b[<u");
+    await mounted.write("\x1b[>5u");
     expect(mounted.view.historyScrollBlocked).toBeUndefined();
-    expect(mounted.view.getScroll()).toEqual({ offset: 0, scrollbackLength: 25 });
+    expect(mounted.view.getScroll()).toEqual({ offset: 3, scrollbackLength: 25 });
+    expect(wheel(mounted, -2).defaultPrevented).toBe(false);
+    expect(mounted.rawInputs).toEqual([]);
+    mounted.view.scrollTo(5);
+    await mounted.write("\x1b[<u");
+    expect(mounted.view.getScroll()).toEqual({ offset: 5, scrollbackLength: 25 });
   });
 
   test("物理方向键按住时，滚轮沿用已送出的按键归属直到真实松开", async () => {
-    mounted = await mountForTest({ initial: "\x1b[>11u" });
+    mounted = await mountForTest({ initial: "\x1b[?1049h\x1b[>11u" });
     mounted.view.focus();
     const input = document.activeElement;
     if (!input) throw new Error("找不到终端输入框");

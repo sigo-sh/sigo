@@ -105,18 +105,13 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     mkdirSync(".scratch/terminal-viewport", { recursive: true });
     await page.screenshot({ path: ".scratch/terminal-viewport/history-latest.png" });
 
-    core.writeOutput("\x1b[>11u");
-    const enhanced = page.getByText("程序正在处理滚动，暂不能回看历史。", { exact: true });
-    await expect(enhanced).toBeVisible();
-    await expect
-      .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
-      .toBe(0);
-    await page.screenshot({ path: join(evidenceDir("SIGO-232"), "web-enhanced-history.png") });
-    core.writeOutput("\x1b[<u");
-    await expect(enhanced).toHaveCount(0);
-    await expect
-      .poll(() => output.evaluate((element) => element.scrollHeight - element.clientHeight))
-      .toBeGreaterThan(0);
+    core.writeOutput("\x1b[>5u\r\nINLINE-ENHANCED");
+    await expect.poll(screen).toContain("INLINE-ENHANCED");
+    await page.mouse.wheel(0, -100_000);
+    await expect.poll(screen).toContain("HISTORY-010");
+    await expect(page.getByRole("button", { name: "回到最新", exact: true })).toBeVisible();
+    expect(await mutations()).toEqual(before);
+    await page.screenshot({ path: join(evidenceDir("SIGO-232"), "web-inline-history.png") });
   } finally {
     await local?.dispose();
     try {
@@ -398,7 +393,7 @@ async function readControl(page: Page, reference: TerminalReference) {
   return { owner, generation, holder };
 }
 
-test("增强模式恢复普通屏的第一下回看留在查看端，不改变输入权代次", async ({ page, browser }) => {
+test("备用屏恢复主屏的第一下回看留在查看端，不改变输入权代次", async ({ page, browser }) => {
   test.skip(!process.env.SIGO_TEST_HC, "需要真实隔离 PTY 和两个独立查看者。");
   const root = mkdtempSync("/tmp/sigo-history-window-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
@@ -434,10 +429,14 @@ test("增强模式恢复普通屏的第一下回看留在查看端，不改变�
     await local.signIn(other);
     await other.goto(local.href);
     await other.getByRole("region", { name: "终端画面" }).press("Enter");
-    await other.keyboard.insertText("e");
-    const enhanced = page.getByRole("status").filter({ hasText: "程序正在处理滚动" });
-    await expect(enhanced).toBeVisible();
-    await expect.poll(async () => (await probe()).keys).toBe("65");
+    const historyRange = () =>
+      viewport.evaluate((element) => element.scrollHeight - element.clientHeight);
+    await expect.poll(historyRange).toBeGreaterThan(1_000);
+    const mainRange = await historyRange();
+    await other.keyboard.insertText("v");
+    // 查看端仍可平移超出窗格的画面，以主屏的滚动范围区分历史与画面溢出。
+    await expect.poll(historyRange).toBeLessThan(mainRange / 2);
+    await expect.poll(async () => (await probe()).keys).toBe("76");
 
     const directory = terminalDirectorySchema.parse(
       await page.evaluate(async () => {
@@ -468,10 +467,7 @@ test("增强模式恢复普通屏的第一下回看留在查看端，不改变�
         writerApi.requests("/api/terminal/control"),
       ]);
     const requestsBefore = await requests();
-    const historyRange = () =>
-      viewport.evaluate((element) => element.scrollHeight - element.clientHeight);
-
-    // 先暂停画面提交。Host 模式帧仍会立即更新历史范围，React 此时还显示增强提示。
+    // 先暂停画面提交。Host 模式帧仍会立即更新历史范围，React 的快捷键可用状态要等下一帧。
     const resumeFrames = await page.evaluateHandle(() => {
       const request = window.requestAnimationFrame;
       const callbacks: FrameRequestCallback[] = [];
@@ -482,9 +478,8 @@ test("增强模式恢复普通屏的第一下回看留在查看端，不改变�
       };
     });
     try {
-      await other.keyboard.insertText("z");
-      await expect.poll(historyRange).toBeGreaterThan(100);
-      await expect(enhanced).toBeVisible();
+      await other.keyboard.insertText("b");
+      await expect.poll(historyRange).toBeGreaterThan(mainRange / 2);
       await expect(input).toBeFocused();
       await input.evaluate((element) => {
         for (const type of ["keydown", "keyup"]) {
@@ -518,7 +513,7 @@ test("增强模式恢复普通屏的第一下回看留在查看端，不改变�
         reviewing: true,
         control: ownerBefore,
         requests: requestsBefore,
-        pty: { ...ptyBefore, keys: "657a6e" },
+        pty: { ...ptyBefore, keys: "76626e" },
       });
     console.log("普通屏恢复时输入权与代次", ownerBefore, await readControl(page, reference));
   } finally {

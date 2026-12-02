@@ -358,8 +358,8 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 ### 组件 · 终端视口（TerminalViewport）
 
-- 普通屏可通过翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示；到边界、备用屏、增强键盘或模式未同步时，让功能键继续走原有输入路径。。理由：SIGO-240 沿用统一滚动区域、历史身份及 Host 模式。画板未呈现键盘触发和边界放行，各状态参考 PNG 缺失。（SIGO-240 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
-- 终端模式尚未同步或程序启用增强键盘时，视口暂停本地历史回看，并在显示操作旁说明原因。。理由：回看取决于 Host 报告的活动屏模式；画板尚未包含这两个状态。（SIGO-232 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
+- 主屏可通过工作台的翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示。动作到达边界、处于备用屏或模式未同步时，功能键继续走原有输入路径。。理由：SIGO-240 沿用统一滚动区域、历史身份及 Host 模式。画板未呈现键盘触发和边界放行，各状态参考 PNG 缺失。（SIGO-240 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
+- 终端模式尚未同步时，视口暂停本地历史回看，并在显示操作旁说明原因。。理由：回看取决于 Host 报告的活动屏模式。画板尚未包含模式同步中的状态。（SIGO-232 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
 - 终端反馈区显示显式复制或粘贴失败、模式待同步和粘贴结果未知。。理由：画板未包含剪贴板反馈状态。失败后保留用户的输入位置并给出可行操作。（SIGO-233 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
 - 本机终端的图片粘贴在既有终端反馈区提示图片上传失败，或路径未写入、送达结果未知。。理由：画板未包含图片粘贴的反馈状态，各状态参考 PNG 缺失。沿用终端反馈区的文案与读屏语义。（SIGO-267 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
 - 经中继的环境和机器目标沿用终端反馈区，并提示目标不可用或目标机路径无法粘贴。。理由：画板未包含跨机器图片粘贴的反馈状态，沿用既有反馈位置和读屏语义。（SIGO-269 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）

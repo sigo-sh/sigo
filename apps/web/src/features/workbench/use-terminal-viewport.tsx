@@ -88,13 +88,7 @@ export function useTerminalViewport(
 
   const reason = state.historyScrollBlocked;
   const historyNotice =
-    reason === "mode-sync"
-      ? "正在同步终端模式，暂不能回看历史或粘贴。"
-      : reason === "unknown-keyboard"
-        ? "等待终端同步键盘模式，暂不能回看历史。"
-        : reason === "enhanced-keyboard"
-          ? "程序正在处理滚动，暂不能回看历史。"
-          : undefined;
+    reason === "mode-sync" ? "正在同步终端模式，暂不能回看历史或粘贴。" : undefined;
   const controls = (
     <div
       className={`pointer-events-none absolute inset-x-0 z-10 flex justify-end gap-2 px-4 ${hasKeyboardToolbar ? "bottom-8" : "bottom-2"}`}
