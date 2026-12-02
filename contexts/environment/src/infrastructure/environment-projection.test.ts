@@ -508,4 +508,73 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       sessions.close();
     }
   });
+
+  test("机器目标身份失配（identity_mismatch）后不向其误发 docInvalidated，且 readTerminal 拒绝被拦截前缀", async () => {
+    const socketPath = join(root, "core-machine-mismatch-doc.sock");
+    const core = await startFakeProjectionCore(socketPath);
+    const makeMachine = (id: string) => ({
+      id,
+      name: "tx",
+      state: "connected",
+      since_ms: null,
+      why: null,
+      host: "tx-host",
+      version: "0.1.22",
+      target: "tx-host",
+      session: null,
+      temporary: false,
+      via: false,
+      keeps_running_after_logout: null,
+      logout_linger_user: null,
+    });
+    core.setListMachines([makeMachine("machine-tx-old")]);
+
+    const sessions = new CoreSessions([socketPath], {
+      persistent: true,
+      environmentId: "env-proj-4",
+      environmentName: () => "Mac",
+    });
+    const projection = sessions.projection!;
+    const docInvalidations: DocInvalidatedEvent[] = [];
+    projection.onDocInvalidated((event) => docInvalidations.push(event));
+
+    try {
+      await projection.ensureReady();
+      await expect
+        .poll(() =>
+          projection
+            .getSnapshot()
+            ?.machines.some((m) => m.id === "machine-tx-old" && m.state === "connected"),
+        )
+        .toBe(true);
+
+      // 模拟同名机器换了永久身份并收到 missed：必须锁定为 identity_mismatch，绝不向失配目标发 docInvalidated。
+      docInvalidations.length = 0;
+      core.setListMachines([makeMachine("machine-tx-new")]);
+      core.pushMissed([
+        { address: "t1", name: "shell", state: "live" },
+        { address: "tx/t9", name: "rogue", state: "live" },
+      ]);
+
+      await expect
+        .poll(
+          () => projection.getSnapshot()?.machines.find((m) => m.id === "machine-tx-old")?.state,
+        )
+        .toBe("identity_mismatch");
+
+      expect(
+        docInvalidations.some((e) => e.coreId === "core-proj-1" && e.reason === "missed"),
+      ).toBe(true);
+      expect(
+        docInvalidations.some(
+          (e) => e.coreId === "machine-tx-old" || e.coreId === "machine-tx-new",
+        ),
+      ).toBe(false);
+      await expect(projection.readTerminal("core-proj-1", "tx/t9")).rejects.toThrow(
+        /identity mismatch/i,
+      );
+    } finally {
+      sessions.close();
+    }
+  });
 });

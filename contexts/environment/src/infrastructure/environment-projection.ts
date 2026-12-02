@@ -460,7 +460,7 @@ export class EnvironmentProjection {
     if (!unchanged && matched.ready) {
       this.#emitSnapshot("resync");
       this.#emitDelta(matched, "snapshot");
-      this.#emitMachineDocsInvalidated(matched, "resync");
+      this.#emitMachineDocsInvalidated(matched, wasPendingVerify ? "missed" : "resync");
     }
   }
 
