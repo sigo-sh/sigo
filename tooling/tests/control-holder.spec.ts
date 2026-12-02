@@ -18,6 +18,7 @@ import {
   type TestDevice,
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { openTerminalScene } from "./scene-fixture.ts";
 
 // SIGO-72：另一方接管终端时，经中继查看的设备从控制事件里知道是谁接走的。
 // 受信设备接管带它在环境里的显示名；本机主人（本机工作台页面，桌面窗口同一身份，ADR-0014）接管显示为「这台电脑」。
@@ -189,7 +190,7 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
     const probe = core;
     // 本机工作台：同一个 Companion 的本机页面，本机主人身份（与桌面窗口一样，持有者是「这台电脑」）。
     await page.goto(await linked.signInLocal(page));
-    await page.getByRole("link", { name: "pill-probe" }).click();
+    await openTerminalScene(page, page.getByRole("link", { name: "pill-probe" }));
     await expect(page.locator('[data-slot="pane-grid"]')).toBeVisible();
     await expect(page.getByRole("button", { name: "接管", exact: true })).toHaveCount(0);
 

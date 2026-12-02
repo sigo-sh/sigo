@@ -191,6 +191,9 @@ export function observeHostLink(
       prepareGrid(frame, snapshot, commit) {
         if (signal.aborted || !viewer.terminal || (!viewer.visible && !viewer.preparing))
           return false;
+        // 候选场景已有源画面覆盖；工作台会等候选实时 backing 就绪再发布，只给已显示的网格保留旧像素。
+        if (viewport?.closest('.workspace-tree[data-preparing], [data-scene-role="target"]'))
+          return false;
         gridRevision++;
         sizePending = true;
         const { cols, rows, cursor, modes } = frame;
