@@ -17,6 +17,12 @@ electron.ipcRenderer.on("terminal-host-port", (event) => {
   page.postMessage({ sigo: "terminal-host-port" }, "*", [...event.ports]);
 });
 
+// 终端数据通道（ADR-0028，SIGO-289）：主进程回的通道（端口或回环地址，未校验）同样经 window.postMessage 转进页面，
+// 页面再交给数据通道 worker。按 `sigo` 标记认领。
+electron.ipcRenderer.on("terminal-records-link", (event, link: unknown) => {
+  page.postMessage({ sigo: "terminal-records-link", link }, "*", [...event.ports]);
+});
+
 electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   // 账号服务 origin（未配置时缺省）与这台电脑的名字：渲染进程经中继打开账号下其他电脑时用（SIGO-167）。
   service: readArgument("--sigo-service=") ?? null,
@@ -46,6 +52,10 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
   // 终端 Host：向主进程要一条端口，端口随后以 `{sigo: "terminal-host-port"}` 消息投到 window（见上）。
   terminalHost: {
     connect: (): void => electron.ipcRenderer.send("terminal-host-connect"),
+  },
+  // 终端数据通道：向主进程要一条，回复随后以 `{sigo: "terminal-records-link"}` 消息投到 window（见上）。
+  terminalRecords: {
+    connect: (): void => electron.ipcRenderer.send("terminal-records-connect"),
   },
   // 账号：渲染进程只拿到展示状态，会话 token 留在主进程。
   account: (): Promise<unknown> => electron.ipcRenderer.invoke("account-state"),

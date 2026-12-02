@@ -3,7 +3,12 @@ import { isAbsolute } from "node:path";
 import { isLoopbackOrigin } from "@sigo/accounts/contract";
 
 import { loopbackFetch } from "./companion-client.ts";
-import { relayConnectSource, WORKBENCH_HEADERS } from "./workbench-headers.ts";
+import {
+  CROSS_ORIGIN_ISOLATION_HEADERS,
+  RECORDS_CONNECT_SOURCE,
+  relayConnectSource,
+  WORKBENCH_HEADERS,
+} from "./workbench-headers.ts";
 
 // `pnpm dev:desktop`（SIGO-168）：工作台窗口仍是 `sigo-local://workbench/`（窗口身份、IPC 核对、`/api` 转发
 // 都不变），只有页面和静态文件改从 Vite 开发服务器取，Vite 的 HMR WebSocket 直连 Vite。
@@ -38,7 +43,7 @@ export function readDevWorkbench(
 }
 
 /**
- * 开发模式页面的 CSP：在生产 CSP 上只为这一个 Vite 来源放行 HMR WebSocket（另与生产相同地放行账号服务的中继），并放开 Vite 开发页面需要的
+ * 开发模式页面的 CSP：在生产 CSP 上（含数据通道的回环 WebSocket）只为这一个 Vite 来源放行 HMR WebSocket（另与生产相同地放行账号服务的中继），并放开 Vite 开发页面需要的
  * 内联脚本（React Refresh 前导、路由注水脚本）与内联样式（CSS 热替换以 `<style>` 注入）。
  * 只用于开发服务器回来的页面与静态文件；`/api` 回复仍带生产安全头。
  */
@@ -51,7 +56,7 @@ export function devContentSecurityPolicy(webOrigin: string, service?: URL): stri
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
-    `connect-src 'self' ${hmr.origin}${relay}`,
+    `connect-src 'self' ${RECORDS_CONNECT_SOURCE} ${hmr.origin}${relay}`,
     "base-uri 'none'",
     "frame-ancestors 'none'",
     "frame-src 'none'",
@@ -90,6 +95,7 @@ export async function serveDevPage(
   }
   const policy = {
     ...WORKBENCH_HEADERS,
+    ...CROSS_ORIGIN_ISOLATION_HEADERS,
     "Content-Security-Policy": devContentSecurityPolicy(webOrigin, service),
   };
   let reply: Response;

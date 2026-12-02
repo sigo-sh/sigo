@@ -15,6 +15,7 @@ export * from "./handoff.ts";
 export * from "./quick-reply.ts";
 export * from "./inbox-arrangement.ts";
 export * from "./records.ts";
+export * from "./record-port.ts";
 
 export const MAX_TERMINAL_INPUT_BYTES = 2304;
 

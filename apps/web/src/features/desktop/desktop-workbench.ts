@@ -25,6 +25,11 @@ export interface DesktopWorkbench {
    * window（contextBridge 传不了 MessagePort）。见 `terminal-host.ts`。
    */
   terminalHost: { connect(): void };
+  /**
+   * 终端数据通道（ADR-0028，SIGO-289）：`connect` 向主进程要一条，回复随后以 `{sigo: "terminal-records-link"}` 消息
+   * 投到 window（托管 Companion 时带 MessagePort）。见 `terminal-records.ts`。
+   */
+  terminalRecords?: { connect(): void };
   shortcuts: {
     sync(snapshot: DesktopShortcutSnapshot): Promise<void>;
     result(result: DesktopShortcutResult): Promise<void>;

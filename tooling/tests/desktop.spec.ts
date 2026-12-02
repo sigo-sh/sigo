@@ -96,6 +96,8 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
         "shortcuts",
         // 终端 Host 端口交接（ADR-0017，SIGO-178）：只要一条 MessagePort，数据不经主进程。
         "terminalHost",
+        // 终端数据通道（ADR-0028，SIGO-289）：要一条直达 Companion 的端口或它的回环地址，数据不经主进程。
+        "terminalRecords",
         "clipboard",
         "account",
         "signIn",

@@ -1,5 +1,6 @@
-// 数据通道 worker（ADR-0028，SIGO-285）：直接持有 Companion 的二进制 WebSocket（`/api/terminal/records`），
-// 终端字节从 WebSocket 进本地终端引擎（解析 worker 池），主线程不经手。主线程只发挂载、接管、尺寸与已编码的
+// 数据通道 worker（ADR-0028，SIGO-285）：直接持有到 Companion 的数据通道——浏览器里是二进制 WebSocket
+// （`/api/terminal/records`），桌面托管 Companion 时是主进程交来的 MessagePort（SIGO-289）；传输由主线程按所在壳给出
+// （`link` 请求），终端字节从传输进本地终端引擎（解析 worker 池），主线程不经手。主线程只发挂载、接管、尺寸与已编码的
 // 输入；这里收回屏幕 SAB、PTY 尺寸与控制状态转给主线程。
 //
 // 输入按 ADR-0016 修订排队：接管加 RESIZE 一条记录发出后不等回执，之后的输入先攒着，收到这次 takeId 的
@@ -9,14 +10,23 @@ import {
   decodeDownstreamRecord,
   encodeTerminalRecord,
   MAX_TERMINAL_INPUT_CHUNK_BYTES,
-  TERMINAL_RECORDS_PATH,
-  TERMINAL_RECORDS_PROTOCOL,
   TerminalRecordReader,
   type DownstreamRecord,
   type UpstreamRecord,
 } from "@sigo/terminals/contract";
 
-import { toChannelSchema, type FromChannel, type ToChannel } from "./channel-protocol.ts";
+import {
+  toChannelSchema,
+  type FromChannel,
+  type RecordLinkOffer,
+  type ToChannel,
+} from "./channel-protocol.ts";
+import {
+  openPortLink,
+  openSocketLink,
+  type RecordLink,
+  type RecordLinkEvents,
+} from "./record-link.ts";
 
 interface ChannelScope {
   postMessage(message: FromChannel): void;
@@ -37,7 +47,8 @@ interface Mount {
 }
 
 let engine: TerminalEngine | undefined;
-let socket: WebSocket | undefined;
+/** 当前传输；`requested` 是已向主线程要、还没回的状态。 */
+let link: RecordLink | "requested" | undefined;
 let open = false;
 const outbox: UpstreamRecord[] = [];
 /** 引擎就绪前到达的下行记录，就绪后按序处理。 */
@@ -50,45 +61,64 @@ function post(message: FromChannel) {
 }
 
 function send(record: UpstreamRecord) {
-  if (open && socket) socket.send(encodeTerminalRecord(record));
+  if (open && link && link !== "requested") link.send(encodeTerminalRecord(record));
   else outbox.push(record);
-  if (!socket) connect();
+  if (!link) {
+    link = "requested";
+    post({ t: "link" });
+  }
 }
 
-function connect() {
-  const url = new URL(TERMINAL_RECORDS_PATH, location.origin);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  const current = new WebSocket(url, TERMINAL_RECORDS_PROTOCOL);
-  current.binaryType = "arraybuffer";
-  socket = current;
+/** 主线程回了传输：接上它；连不上（`unavailable`）按断开处理。 */
+function connect(offer: RecordLinkOffer) {
+  if (link !== "requested") {
+    if (offer.kind === "port") offer.port.close();
+    return;
+  }
+  if (offer.kind === "unavailable") {
+    link = undefined;
+    closed();
+    return;
+  }
   const reader = new TerminalRecordReader(decodeDownstreamRecord);
-  current.addEventListener("open", () => {
-    if (socket !== current) return;
-    open = true;
-    for (const record of outbox.splice(0)) current.send(encodeTerminalRecord(record));
-  });
-  current.addEventListener("message", (event) => {
-    if (socket !== current || !(event.data instanceof ArrayBuffer)) return;
-    let records: DownstreamRecord[];
-    try {
-      records = reader.push(new Uint8Array(event.data));
-    } catch {
-      // 截断或超限的记录：通道失败，不跳过继续（ADR-0028）。
-      current.close(1002, "protocol_error");
-      return;
-    }
-    for (const record of records) receive(record);
-  });
-  current.addEventListener("close", () => {
-    if (socket !== current) return;
-    socket = undefined;
-    open = false;
-    outbox.length = 0;
-    for (const mount of mounts.values()) discard(mount);
-    for (const id of mounts.keys()) engine?.unmount(String(id));
-    mounts.clear();
-    post({ t: "end", reason: "closed" });
-  });
+  let current: RecordLink | undefined;
+  const events: RecordLinkEvents = {
+    open() {
+      if (link !== current || !current) return;
+      open = true;
+      for (const record of outbox.splice(0)) current.send(encodeTerminalRecord(record));
+    },
+    message(bytes) {
+      if (link !== current || !current) return;
+      let records: DownstreamRecord[];
+      try {
+        records = reader.push(bytes);
+      } catch {
+        // 截断或超限的记录：通道失败，不跳过继续（ADR-0028）。
+        current.close();
+        return;
+      }
+      for (const record of records) receive(record);
+    },
+    close() {
+      if (link !== current) return;
+      link = undefined;
+      closed();
+    },
+  };
+  current =
+    offer.kind === "port" ? openPortLink(offer.port, events) : openSocketLink(offer.url, events);
+  link = current;
+}
+
+/** 传输断开：挂载全部结束，告诉主线程（之后新挂载会重开通道）。 */
+function closed() {
+  open = false;
+  outbox.length = 0;
+  for (const mount of mounts.values()) discard(mount);
+  for (const id of mounts.keys()) engine?.unmount(String(id));
+  mounts.clear();
+  post({ t: "end", reason: "closed" });
 }
 
 function discard(mount: Mount) {
@@ -172,6 +202,9 @@ function receive(record: DownstreamRecord) {
 
 function handle(message: ToChannel) {
   switch (message.t) {
+    case "link":
+      connect(message.link);
+      return;
     case "init":
       if (engine) return;
       engine = createTerminalEngine({

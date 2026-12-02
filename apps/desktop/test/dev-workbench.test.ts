@@ -48,10 +48,10 @@ test("生产 CSP 不含 Vite 来源，也不放开内联脚本与 WebSocket", ()
     expect(production).not.toContain(relaxed);
 });
 
-test("开发 CSP 只为这一个 Vite 来源放行 HMR WebSocket", () => {
+test("开发 CSP 只为这一个 Vite 来源放行 HMR WebSocket，另放行数据通道的回环 WebSocket", () => {
   const policy = devContentSecurityPolicy(VITE);
-  expect(policy).toContain("connect-src 'self' ws://127.0.0.1:5173;");
-  expect(policy.match(/127\.0\.0\.1/g)).toHaveLength(1);
+  expect(policy).toContain("connect-src 'self' ws://127.0.0.1:* ws://127.0.0.1:5173;");
+  expect(policy).not.toContain("http://127.0.0.1");
   expect(policy).toContain("base-uri 'none'");
   expect(policy).toContain("frame-ancestors 'none'");
 });
@@ -93,6 +93,8 @@ test("页面请求按协议 URL 的路径与查询串转给 Vite，回复换成�
   expect(reply.headers.get("content-security-policy")).toBe(devContentSecurityPolicy(origin));
   expect(reply.headers.get("x-content-type-options")).toBe("nosniff");
   expect(reply.headers.get("set-cookie")).toBeNull();
+  expect(reply.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+  expect(reply.headers.get("cross-origin-embedder-policy")).toBe("credentialless");
   expect(seen.at(-1)).toEqual({ url: "/src/client.tsx?t=1", accept: "*/*", cookie: undefined });
 });
 

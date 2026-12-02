@@ -9,7 +9,7 @@ import { startLocalEnvironment, type LocalEnvironment } from "./local-environmen
 // SIGO-285 Tracer（ADR-0028）：本机回环页面的一个窗格走本地呈现路径——数据通道 worker 直接持有 WebSocket，
 // core 字节进 wasm 版 libghostty-vt，渲染器直接读屏幕 SAB，输入在主线程按 SAB 模式编码后写进数据通道。
 // 真实隔离 core：画面以 Rust 渲染器画上的文字为准（screenText），字节与 PTY 尺寸只信 probe.py。
-// 过渡期新路径由本页 localStorage 开关打开（local-channel.ts 的 LOCAL_PRESENTATION_SWITCH）。
+// 过渡期新路径由本页 localStorage 开关打开（local-presentation-switch.ts 的 LOCAL_PRESENTATION_SWITCH）。
 
 test.setTimeout(180_000);
 
