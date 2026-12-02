@@ -7,6 +7,7 @@ import { connectTerminalHost } from "./features/desktop/terminal-host.ts";
 import { startDevHud } from "./features/dev-hud/dev-hud-runtime.ts";
 import { redeemLocalToken } from "./features/environment/local-session.ts";
 import { startAppearance } from "./features/settings/appearance.ts";
+import { startFontWarmup } from "./features/workbench/font-warmup.ts";
 import { localPresentationEnabled } from "./features/workbench/local-vt/local-presentation-switch.ts";
 import { startShortcuts } from "./features/workbench/shortcuts.ts";
 
@@ -29,3 +30,5 @@ await redeemLocalToken();
 startTransition(() => {
   hydrateRoot(document, <StartClient />);
 });
+// 中文字面预热（SIGO-290）：空闲时让回退字体与整形缓存先就位，首次切到带中文底栏的窗格不在点击里付。
+startFontWarmup();
