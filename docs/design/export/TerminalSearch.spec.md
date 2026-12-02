@@ -22,7 +22,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | web | partial | 1 |
+| state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | web | partial | 2 |
 | state=matches | desktop | partial | 1 |
 | state=empty / loading / caseSensitive / noMatch / error / unavailable / truncated / returned | desktop | partial | 1 |
 | state=largeResults / pageLoading / pageError | web | partial | 1 |

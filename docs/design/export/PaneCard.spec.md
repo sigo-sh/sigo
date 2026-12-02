@@ -42,9 +42,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | desktop | partial | 4 |
+| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | desktop | partial | 5 |
 | view=chat，chatAvailable=true，requestMode=keys / options | desktop | implemented | 0 |
-| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | web | partial | 4 |
+| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | web | partial | 5 |
 | view=chat，chatAvailable=true，requestMode=keys / options | web | implemented | 0 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | desktop | not-started | 0 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | web | not-started | 0 |
