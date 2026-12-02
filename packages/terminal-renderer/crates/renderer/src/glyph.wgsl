@@ -10,6 +10,9 @@ struct Uniforms {
     underline: vec2<f32>,
     strike: vec2<f32>,
     scroll: vec2<f32>,
+    // 格子原点在视口里的位置（设备像素，SIGO-286 单画布的留白）。
+    origin: vec2<f32>,
+    pad: vec2<f32>,
 }
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -35,7 +38,7 @@ struct Varyings {
 fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> Varyings {
     let corner = vec2<f32>(f32(index & 1u), f32(index >> 1u));
     let local = corner * instance.rect.zw;
-    var pixel = instance.rect.xy + local;
+    var pixel = instance.rect.xy + local + u.origin;
     pixel.y = pixel.y + u.scroll.x;
     var out: Varyings;
     out.position = vec4<f32>(pixel.x / u.viewport.x * 2.0 - 1.0, 1.0 - pixel.y / u.viewport.y * 2.0, 0.0, 1.0);

@@ -142,11 +142,16 @@ export interface Pane {
   cleanup(): void;
 }
 
-/** 从源码跑的渲染宿主（测试用 worker.ts，不经构建产物）。 */
-export function createTestHost(backend: RendererBackendPreference = "auto"): TerminalRendererHost {
+/** 从源码跑的渲染宿主（测试用 worker.ts / worker-core.ts，不经构建产物）；`thread` 选渲染模块跑在哪（SIGO-286）。 */
+export function createTestHost(
+  backend: RendererBackendPreference = "auto",
+  thread: "worker" | "main" = "worker",
+): TerminalRendererHost {
   return createTerminalRendererHost({
     backend,
+    thread,
     createWorker: () => new Worker(new URL("../worker.ts", import.meta.url), { type: "module" }),
+    loadCore: () => import("../worker-core.ts"),
   });
 }
 

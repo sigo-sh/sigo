@@ -152,9 +152,16 @@ pub struct Atlas {
     /// `None` = 全透明（空格等），不占槽位。
     glyphs: HashMap<GlyphKey, Option<Entry>>,
     uploads: Vec<Upload>,
+    /// 清空过几次：共用图集的窗格据此知道自己的格子引用了已作废的槽位（SIGO-286）。
+    generation: u64,
 }
 
 impl Atlas {
+    /// 清空次数（每次 [`Self::reset`] 加一）。
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
     /// 两页都从 `initial` 边长开始，按需翻倍到 `max_size`。
     pub fn new(initial: u16, max_size: u16) -> Self {
         let initial = initial.clamp(1, max_size.max(1));
@@ -163,6 +170,7 @@ impl Atlas {
             max_size: max_size.max(initial),
             glyphs: HashMap::default(),
             uploads: Vec::new(),
+            generation: 0,
         }
     }
 
@@ -178,6 +186,7 @@ impl Atlas {
         }
         self.glyphs.clear();
         self.uploads.clear();
+        self.generation += 1;
     }
 
     pub fn take_uploads(&mut self) -> Vec<Upload> {

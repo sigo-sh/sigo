@@ -1,7 +1,9 @@
-// 渲染 Worker 的共用底座：Worker 全局、发回主线程的消息，以及每个窗格在 Worker 里的状态表。
-import type { WebRenderer } from "#wasm";
+// 渲染模块的共用底座：全局（Worker 或主线程）、发回窗格使用方的消息，以及每个窗格、每块单画布的状态表。
+// 渲染模块不绑线程（SIGO-286）：默认跑在渲染 Worker 里，消息经 postMessage；主线程提交时同一套模块跑在页面里，
+// 消息经 setOutlet 换成直接回调。
+import type { WebRenderer, WebSurface } from "#wasm";
 
-import type { RendererEvent, RendererLook, RendererOverlay } from "./contract.ts";
+import type { RendererEvent, RendererLook, RendererOverlay, SurfacePlacement } from "./contract.ts";
 import type { PaneScreen } from "./worker-screen.ts";
 
 /** Worker 全局里用到的部分（包按 DOM lib 编译，不引入 WebWorker lib 以免两套全局类型冲突）。 */
@@ -41,12 +43,40 @@ export interface Pane {
   screen: PaneScreen | undefined;
   /** 等这一帧画完再回的读文字请求。 */
   readonly reads: number[];
+  /** 开在哪块单画布上（SIGO-286）；undefined 是自己一块画布。 */
+  surface?: number | undefined;
+}
+
+/** 一块单画布（SIGO-286）：主区全部窗格画在它上面。 */
+export interface Surface {
+  readonly id: number;
+  target: WebSurface | undefined;
+  /** 画面还没建好时换来的画布或尺寸。 */
+  pendingCanvas: OffscreenCanvas | HTMLCanvasElement | undefined;
+  pendingSize: { width: number; height: number } | undefined;
+  /** 这一帧要画的窗格，按 layout 给的顺序。 */
+  placements: readonly SurfacePlacement[];
+  /** 最近一次 layout 的序号（presented 回报它）。 */
+  seq: number;
+  /** 布局变了，要整块重画。 */
+  dirty: boolean;
+  failed: boolean;
 }
 
 export const panes: Map<number, Pane> = new Map();
+export const surfaces: Map<number, Surface> = new Map();
+
+type Outlet = (event: RendererEvent, transfer?: Transferable[]) => void;
+
+let outlet: Outlet = (event, transfer) => scope.postMessage(event, transfer);
+
+/** 主线程提交（SIGO-286）：事件不经 postMessage，直接交给主线程一侧。 */
+export function setOutlet(next: Outlet): void {
+  outlet = next;
+}
 
 export function post(event: RendererEvent, transfer?: Transferable[]): void {
-  scope.postMessage(event, transfer);
+  outlet(event, transfer);
 }
 
 export function messageOf(error: unknown): string {

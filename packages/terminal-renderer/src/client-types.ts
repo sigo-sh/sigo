@@ -6,6 +6,7 @@ import type {
   RendererLook,
   RendererOverlay,
 } from "./contract.ts";
+import type { TerminalRendererSurface } from "./surface.ts";
 
 /** 一帧的耗时报告。 */
 export type RenderedEvent = Omit<Extract<RendererEvent, { kind: "rendered" }>, "pane">;
@@ -48,6 +49,21 @@ export interface TerminalRendererHostOptions {
   readonly createWorker?: () => Worker;
   /** 选后端：auto（默认）先试 WebGPU，拿不到适配器回退 WebGL2；webgl2 强制回退（测试、排障）。 */
   readonly backend?: RendererBackendPreference;
+  /**
+   * 渲染模块跑在哪、在哪提交画面（SIGO-286）：`worker`（默认）在渲染 Worker 里画、提交；`main` 在主线程里画、
+   * 提交（单画布直接画页面里的 `<canvas>`，与 DOM 同一帧上屏）。解析始终在解析 worker。
+   */
+  readonly thread?: RendererThread;
+  /** 主线程提交时加载渲染模块；默认加载包内的 worker-core.js。测试从源码跑时传入。 */
+  readonly loadCore?: () => Promise<RendererCore>;
+}
+
+export type RendererThread = "worker" | "main";
+
+/** 渲染模块（worker-core）的入口：主线程提交时 client 直接调。 */
+export interface RendererCore {
+  receive(data: unknown): void;
+  setOutlet(outlet: (event: unknown) => void): void;
 }
 
 export interface TerminalRenderer {
@@ -97,6 +113,10 @@ export interface TerminalRendererHost {
   readonly backend: Promise<RendererBackend | undefined>;
   /** 开着的窗格数。 */
   readonly panes: number;
+  /** 渲染模块跑在哪。 */
+  readonly thread: RendererThread;
+  /** 开一块单画布（SIGO-286）：主区全部窗格画在它上面。 */
+  createSurface(): TerminalRendererSurface;
   /** 关掉全部窗格并结束 Worker。 */
   dispose(): void;
 }

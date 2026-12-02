@@ -233,6 +233,44 @@ export type RendererBackendPreference = (typeof RENDERER_BACKEND_PREFERENCES)[nu
 const paneId: z.ZodNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 const canvasPixels: z.ZodNumber = z.number().int().min(1).max(16_384);
 
+/**
+ * 单画布的画布（SIGO-286）：渲染 Worker 里是转出来的 OffscreenCanvas；渲染模块在主线程提交时是页面里的 `<canvas>`
+ * （主线程提交与 DOM 同一帧上屏）。
+ */
+const surfaceCanvas = z.custom<OffscreenCanvas | HTMLCanvasElement>(
+  (value) =>
+    (typeof OffscreenCanvas !== "undefined" && value instanceof OffscreenCanvas) ||
+    (typeof HTMLCanvasElement !== "undefined" && value instanceof HTMLCanvasElement),
+  "须为 OffscreenCanvas 或 <canvas>",
+);
+const surfaceId: z.ZodNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+/** 画面内的设备像素坐标与尺寸。 */
+const devicePixel: z.ZodNumber = z.number().int().min(-0x10000).max(0x10000);
+const deviceOffset: z.ZodNumber = z.number().min(-0x10000).max(0x10000);
+
+/** 单画布上一个窗格这一帧画在哪：裁剪区（设备像素）与格子原点在裁剪区里的位置。 */
+const surfacePlacement: z.ZodObject<
+  {
+    pane: z.ZodNumber;
+    x: z.ZodNumber;
+    y: z.ZodNumber;
+    width: z.ZodNumber;
+    height: z.ZodNumber;
+    originX: z.ZodNumber;
+    originY: z.ZodNumber;
+  },
+  z.core.$strict
+> = z.strictObject({
+  pane: paneId,
+  x: devicePixel,
+  y: devicePixel,
+  width: z.number().int().min(0).max(16_384),
+  height: z.number().int().min(0).max(16_384),
+  originX: deviceOffset,
+  originY: deviceOffset,
+});
+export type SurfacePlacement = z.infer<typeof surfacePlacement>;
+
 type Strict<T extends z.core.$ZodLooseShape> = z.ZodObject<T, z.core.$strict>;
 type Kind<K extends string> = z.ZodLiteral<K>;
 
@@ -258,6 +296,35 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
       buffer: z.ZodNullable<z.ZodCustom<SharedArrayBuffer>>;
     }>,
     Strict<{ kind: Kind<"close">; pane: z.ZodNumber }>,
+    Strict<{
+      kind: Kind<"surface">;
+      surface: z.ZodNumber;
+      canvas: z.ZodCustom<OffscreenCanvas | HTMLCanvasElement>;
+    }>,
+    Strict<{
+      kind: Kind<"surfaceCanvas">;
+      surface: z.ZodNumber;
+      canvas: z.ZodCustom<OffscreenCanvas | HTMLCanvasElement>;
+    }>,
+    Strict<{
+      kind: Kind<"surfaceResize">;
+      surface: z.ZodNumber;
+      width: z.ZodNumber;
+      height: z.ZodNumber;
+    }>,
+    Strict<{
+      kind: Kind<"layout">;
+      surface: z.ZodNumber;
+      seq: z.ZodNumber;
+      panes: z.ZodArray<typeof surfacePlacement>;
+    }>,
+    Strict<{ kind: Kind<"surfaceClose">; surface: z.ZodNumber }>,
+    Strict<{
+      kind: Kind<"openOnSurface">;
+      pane: z.ZodNumber;
+      surface: z.ZodNumber;
+      report: z.ZodBoolean;
+    }>,
     Strict<{ kind: Kind<"read">; pane: z.ZodNumber; id: z.ZodNumber }>,
     Strict<{
       kind: Kind<"localFonts">;
@@ -292,6 +359,30 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
   // 屏幕 SAB 输入（SIGO-285，ADR-0028）：窗格改为直接读解析 worker 的共享屏幕；null 卸下。
   z.strictObject({ kind: z.literal("screen"), pane: paneId, buffer: sharedBuffer.nullable() }),
   z.strictObject({ kind: z.literal("close"), pane: paneId }),
+  // 单画布（SIGO-286）：surface 建画面并交出画布；surfaceCanvas 换画布（WebGPU，像素尺寸变了）；surfaceResize 改画布
+  // 像素尺寸（WebGL2）；layout 一次给出这一帧全部要画的窗格与位置（不在其中的窗格照常收内容、不画），收到即画；
+  // surfaceClose 关画面；openOnSurface 在画面上开窗格（不带自己的画布）。
+  z.strictObject({ kind: z.literal("surface"), surface: surfaceId, canvas: surfaceCanvas }),
+  z.strictObject({ kind: z.literal("surfaceCanvas"), surface: surfaceId, canvas: surfaceCanvas }),
+  z.strictObject({
+    kind: z.literal("surfaceResize"),
+    surface: surfaceId,
+    width: canvasPixels,
+    height: canvasPixels,
+  }),
+  z.strictObject({
+    kind: z.literal("layout"),
+    surface: surfaceId,
+    seq: z.number().int().min(0),
+    panes: z.array(surfacePlacement).max(512),
+  }),
+  z.strictObject({ kind: z.literal("surfaceClose"), surface: surfaceId }),
+  z.strictObject({
+    kind: z.literal("openOnSurface"),
+    pane: paneId,
+    surface: surfaceId,
+    report: z.boolean(),
+  }),
   // 读这个窗格画上的屏幕文字（验收与开发埋点）：有待画的内容时等这一帧画完再回。
   z.strictObject({ kind: z.literal("read"), pane: paneId, id: z.number().int().min(0) }),
   // 一个字体族的本机字体整组替换：字体设置（look.fontFamily）与之相同的窗格先清掉之前登记的本机字体再逐个登记。
@@ -309,6 +400,12 @@ export const rendererEventSchema: z.ZodDiscriminatedUnion<
   [
     Strict<{ kind: Kind<"backend">; backend: z.ZodEnum<{ webgpu: "webgpu"; webgl2: "webgl2" }> }>,
     Strict<{ kind: Kind<"ready">; pane: z.ZodNumber }>,
+    Strict<{
+      kind: Kind<"presented">;
+      surface: z.ZodNumber;
+      seq: z.ZodNumber;
+      drawMs: z.ZodNumber;
+    }>,
     Strict<{
       kind: Kind<"captured">;
       pane: z.ZodNumber;
@@ -331,6 +428,13 @@ export const rendererEventSchema: z.ZodDiscriminatedUnion<
 > = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("backend"), backend: z.enum(RENDERER_BACKENDS) }),
   z.strictObject({ kind: z.literal("ready"), pane: paneId }),
+  // 单画布画完一帧（SIGO-286）：seq 是这一帧用上的最新 layout；drawMs 是建场景、编码、提交的耗时。
+  z.strictObject({
+    kind: z.literal("presented"),
+    surface: surfaceId,
+    seq: z.number().int().min(0),
+    drawMs: duration,
+  }),
   z.strictObject({
     kind: z.literal("captured"),
     pane: paneId,

@@ -10,8 +10,12 @@ use std::sync::{Arc, Mutex};
 
 use crate::atlas::Atlas;
 use crate::color::Rgb;
-use crate::gpu_glyphs::{GlyphPass, GlyphPipeline, Layer};
+use crate::gpu_glyphs::{GlyphPages, GlyphPass, GlyphPipeline, Layer};
 use crate::scene::{Instance, Metrics, Scene, Update};
+use crate::scene::{
+    flags::{PINNED, SOLID},
+    pack,
+};
 
 #[derive(Debug)]
 pub struct RenderError(pub String);
@@ -32,6 +36,9 @@ struct Uniforms {
     strike: [f32; 2],
     /// `[0]` 是亚行滚动的下移量（设备像素，SIGO-192）。
     scroll: [f32; 2],
+    /// 格子原点在视口里的位置（设备像素）：单画布上窗格的视口是整块裁剪区，格子从留白之后画起（SIGO-286）。
+    origin: [f32; 2],
+    pad: [f32; 2],
 }
 
 const INSTANCE_ATTRIBUTES: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
@@ -59,12 +66,14 @@ pub struct GpuShared {
     error: Arc<Mutex<Option<String>>>,
 }
 
-/// 一个窗格的 GPU 资源：uniform（视口尺寸随画布变）、格子实例缓冲、字形图集纹理与字形实例缓冲。
+/// 一个窗格的 GPU 资源：uniform（视口尺寸随画布变）、格子实例缓冲与字形实例缓冲（图集纹理见 [`GlyphPages`]）。
 pub struct GpuRenderer {
     shared: GpuShared,
     uniforms: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     glyphs: GlyphPass,
+    /// 单画布上铺满窗格裁剪区的底色（一个实例，SIGO-286）。
+    backdrop: wgpu::Buffer,
     instances: wgpu::Buffer,
     instance_count: u32,
     /// 格子实例数：之后的光标与图层实例画在字形之上。
@@ -206,11 +215,16 @@ impl GpuShared {
         let clamp = |value: u32| u16::try_from(value).unwrap_or(u16::MAX);
         (clamp(ATLAS_INITIAL.min(limit)), clamp(limit))
     }
+
+    /// 一份新的图集纹理（两页，初始边长）。
+    pub fn glyph_pages(&self) -> GlyphPages {
+        GlyphPages::new(&self.device, ATLAS_INITIAL.min(self.limit()))
+    }
 }
 
 impl GpuRenderer {
-    /// 在共用设备上给一个窗格建资源。
-    pub fn new(shared: &GpuShared) -> Self {
+    /// 在共用设备上给一个窗格建资源；字形从 `pages` 取样。
+    pub fn new(shared: &GpuShared, pages: &GlyphPages) -> Self {
         let device = &shared.device;
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("terminal uniforms"),
@@ -226,18 +240,15 @@ impl GpuRenderer {
                 resource: uniforms.as_entire_binding(),
             }],
         });
-        let glyphs = GlyphPass::new(
-            device,
-            &shared.glyphs,
-            &uniforms,
-            ATLAS_INITIAL.min(shared.limit()),
-        );
+        let glyphs = GlyphPass::new(device, &shared.glyphs, &uniforms, pages);
         let instances = Self::instance_buffer(device, 1);
+        let backdrop = Self::instance_buffer(device, 1);
         Self {
             shared: shared.clone(),
             uniforms,
             bind_group,
             glyphs,
+            backdrop,
             instances,
             instance_count: 0,
             cell_count: 0,
@@ -260,14 +271,11 @@ impl GpuRenderer {
         })
     }
 
-    /// 新字形写进图集纹理（图集页变大时先扩纹理）。
-    pub fn upload_glyphs(&mut self, atlas: &mut Atlas) {
-        self.glyphs.upload_atlas(
-            &self.shared.device,
-            &self.shared.queue,
-            &self.uniforms,
-            atlas,
-        );
+    /// 新字形写进图集纹理（图集页变大时先扩纹理），绑定组跟上图集页。`switched`：这个窗格刚换到另一份图集。
+    pub fn upload_glyphs(&mut self, pages: &mut GlyphPages, atlas: &mut Atlas, switched: bool) {
+        pages.upload_atlas(&self.shared.device, &self.shared.queue, atlas);
+        self.glyphs
+            .bind_pages(&self.shared.device, &self.uniforms, pages, switched);
     }
 
     /// 只上传变了的实例区间；网格尺寸变了就重建缓冲整体上传。
@@ -314,19 +322,48 @@ impl GpuRenderer {
         self.scroll = pixels;
     }
 
-    /// 画一帧到 `target`（画面纹理，格式须是建管线时的 `format`）：清成主题底色，实例化绘制格子、字形、光标，
-    /// 提交。上屏由各形态负责（WebGPU 画布在任务结束时自动上屏）。
-    pub fn draw(&mut self, target: &wgpu::Texture, background: Rgb, metrics: &Metrics) {
+    fn write_uniforms(&self, viewport: [f32; 2], origin: [f32; 2], metrics: &Metrics) {
         let uniforms = Uniforms {
-            viewport: [target.width() as f32, target.height() as f32],
+            viewport,
             underline: metrics.underline().into(),
             strike: metrics.strike().into(),
             // 取整到设备像素：格子边与字形纹素都对齐像素格，滚动中不糊。
             scroll: [(self.scroll * metrics.dpr).round(), 0.0],
+            origin,
+            pad: [0.0; 2],
         };
         self.shared
             .queue
             .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
+    }
+
+    /// 格子 → 字形 → 光标与交互图层 → 图层上的字形（预编辑串）。视口之上那一行（SIGO-192）排在实例末尾，
+    /// 与格子一起先画。
+    fn record(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let cells = self.cell_count.min(self.instance_count);
+        let above =
+            self.above.start.min(self.instance_count)..self.above.end.min(self.instance_count);
+        pass.set_pipeline(&self.shared.pipeline);
+        pass.set_bind_group(0, &self.bind_group, &[]);
+        pass.set_vertex_buffer(0, self.instances.slice(..));
+        pass.draw(0..4, 0..cells);
+        pass.draw(0..4, above.clone());
+        self.glyphs.draw(pass, Layer::Cells);
+        pass.set_pipeline(&self.shared.pipeline);
+        pass.set_bind_group(0, &self.bind_group, &[]);
+        pass.set_vertex_buffer(0, self.instances.slice(..));
+        pass.draw(0..4, cells..above.start.max(cells));
+        self.glyphs.draw(pass, Layer::Overlay);
+    }
+
+    /// 画一帧到 `target`（画面纹理，格式须是建管线时的 `format`）：清成主题底色，实例化绘制格子、字形、光标，
+    /// 提交。上屏由各形态负责（WebGPU 画布在任务结束时自动上屏）。
+    pub fn draw(&mut self, target: &wgpu::Texture, background: Rgb, metrics: &Metrics) {
+        self.write_uniforms(
+            [target.width() as f32, target.height() as f32],
+            [0.0; 2],
+            metrics,
+        );
         let view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder =
             self.shared
@@ -356,23 +393,61 @@ impl GpuRenderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            // 格子 → 字形 → 光标与交互图层 → 图层上的字形（预编辑串）。
-            // 视口之上那一行（SIGO-192）排在实例末尾，与格子一起先画。
-            let cells = self.cell_count.min(self.instance_count);
-            let above =
-                self.above.start.min(self.instance_count)..self.above.end.min(self.instance_count);
-            pass.set_pipeline(&self.shared.pipeline);
-            pass.set_bind_group(0, &self.bind_group, &[]);
-            pass.set_vertex_buffer(0, self.instances.slice(..));
-            pass.draw(0..4, 0..cells);
-            pass.draw(0..4, above.clone());
-            self.glyphs.draw(&mut pass, Layer::Cells);
-            pass.set_pipeline(&self.shared.pipeline);
-            pass.set_bind_group(0, &self.bind_group, &[]);
-            pass.set_vertex_buffer(0, self.instances.slice(..));
-            pass.draw(0..4, cells..above.start.max(cells));
-            self.glyphs.draw(&mut pass, Layer::Overlay);
+            self.record(&mut pass);
         }
         self.shared.queue.submit([encoder.finish()]);
+    }
+
+    /// 单画布（SIGO-286）：把这个窗格画进共用画面的一块裁剪区。`clip` 是裁剪区 `[x, y, 宽, 高]`（设备像素，
+    /// 已落在画面内），`origin` 是格子原点相对裁剪区的位置（设备像素）。先铺底色，再画格子、字形与图层；
+    /// 由调用方统一提交。
+    pub fn encode(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        clip: [u32; 4],
+        origin: [f32; 2],
+        background: Rgb,
+        metrics: &Metrics,
+    ) {
+        let [x, y, width, height] = clip;
+        if width == 0 || height == 0 {
+            return;
+        }
+        let (w, h) = (width as f32, height as f32);
+        self.write_uniforms([w, h], origin, metrics);
+        let backdrop = Instance {
+            rect: [-origin[0], -origin[1], w, h],
+            fg: pack(background, 255),
+            bg: pack(background, 255),
+            flags: SOLID | PINNED,
+            pad: 0,
+        };
+        self.shared
+            .queue
+            .write_buffer(&self.backdrop, 0, bytemuck::bytes_of(&backdrop));
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("terminal pane"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_viewport(x as f32, y as f32, w, h, 0.0, 1.0);
+        pass.set_scissor_rect(x, y, width, height);
+        pass.set_pipeline(&self.shared.pipeline);
+        pass.set_bind_group(0, &self.bind_group, &[]);
+        pass.set_vertex_buffer(0, self.backdrop.slice(..));
+        pass.draw(0..4, 0..1);
+        self.record(&mut pass);
     }
 }

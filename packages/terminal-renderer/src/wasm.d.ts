@@ -11,6 +11,8 @@ export class WebDevice {
   static create(): Promise<WebDevice>;
   /** 在这个设备上给一块画布建窗格渲染器。 */
   pane(canvas: OffscreenCanvas): WebRenderer;
+  /** 单画布（SIGO-286）：在这个设备上给一块画布建共用画面（窗格之外透明）。 */
+  surface(canvas: OffscreenCanvas | HTMLCanvasElement): WebSurface;
   /** 取走设备报上来的错误（校验错误、设备丢失），归全部窗格。 */
   takeError(): string | undefined;
   gpuIdle(): Promise<unknown>;
@@ -36,7 +38,7 @@ export class WebRenderer {
     dpr: number,
     fontSize: number,
     fontFamily: string,
-  ): void;
+  ): boolean;
   setTheme(foreground: number, background: number, cursor: number, palette: Uint32Array): void;
   resetGlyphs(): void;
   /** 登记一个本机字体；不是可用字体时抛错。 */
@@ -88,7 +90,42 @@ export class WebRenderer {
   text(): string;
   rows(): number;
   render(): boolean;
+  /** 建这一帧的场景并上传（不画）；单画布上的窗格先全部 prepare，再由画面统一画。 */
+  prepare(): void;
+  /** 建场景之后共用图集又被清空过：要再 prepare 一次。 */
+  glyphsStale(): boolean;
   /** 取走这个窗格所在设备报上来的错误（WebGL2 窗格各自一个设备）。 */
+  takeError(): string | undefined;
+  gpuIdle(): Promise<unknown>;
+  free(): void;
+}
+
+/** 单画布（SIGO-286）：主区全部窗格画在同一块画布、同一个 GPU 上下文上，同一字形度量的窗格共用图集。 */
+export class WebSurface {
+  private constructor();
+  /** WebGL2 回退：这块画布上建一个 GL 设备，全部窗格共用。 */
+  static createWebgl2(canvas: OffscreenCanvas | HTMLCanvasElement): Promise<WebSurface>;
+  backend(): string;
+  /** 在这块画面上开一个窗格。 */
+  pane(): WebRenderer;
+  /** 换一块按新尺寸建好的画布（WebGPU）。 */
+  setCanvas(canvas: OffscreenCanvas | HTMLCanvasElement): void;
+  /** 改画布像素尺寸（WebGL2）。 */
+  resize(width: number, height: number): void;
+  /** 开始一帧（清成透明）；WebGL2 画布过期时 false。 */
+  begin(): boolean;
+  /** 把窗格画进裁剪区（设备像素），格子原点在裁剪区里的 originX / originY。 */
+  drawPane(
+    pane: WebRenderer,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    originX: number,
+    originY: number,
+  ): void;
+  /** 提交这一帧。 */
+  finish(): void;
   takeError(): string | undefined;
   gpuIdle(): Promise<unknown>;
   free(): void;

@@ -9,6 +9,7 @@
 // 本文件管渲染宿主（宿主与 Worker 之间的通道）；单个窗格的渲染器见 pane.ts，环境探测见 support.ts，
 // DPR 跟踪见 dpr.ts，公开类型见 client-types.ts。
 import type {
+  RendererCore,
   TerminalRenderer,
   TerminalRendererHost,
   TerminalRendererHostOptions,
@@ -16,9 +17,11 @@ import type {
 } from "./client-types.ts";
 import { rendererEventSchema } from "./contract.ts";
 import type { RendererBackend, RendererRequest } from "./contract.ts";
+import type { RendererEvent } from "./contract.ts";
 import { readLocalFonts } from "./local-fonts.ts";
 import { openPane } from "./pane.ts";
 import type { PaneSink } from "./pane.ts";
+import { openSurface } from "./surface.ts";
 
 export type {
   RendererBackend,
@@ -28,6 +31,14 @@ export type {
   RendererOverlay,
 } from "./contract.ts";
 export type {
+  SurfaceLayout,
+  SurfacePane,
+  SurfaceRect,
+  TerminalRendererSurface,
+} from "./surface.ts";
+export type {
+  RendererCore,
+  RendererThread,
   RenderedEvent,
   TerminalRenderer,
   TerminalRendererEvent,
@@ -40,6 +51,16 @@ export type {
 export { watchDevicePixelRatio } from "./dpr.ts";
 export { readTerminalRendererText } from "./pane.ts";
 export { terminalRendererSupported } from "./support.ts";
+
+function defaultCore(): Promise<RendererCore> {
+  return import("./worker-core.ts");
+}
+
+/** 渲染模块的通道：渲染 Worker，或主线程里同一套模块（SIGO-286）。 */
+interface CorePort {
+  postMessage(message: RendererRequest, transfer: Transferable[]): void;
+  terminate(): void;
+}
 
 function defaultWorker(): Worker {
   return new Worker(new URL("./worker.js", import.meta.url), {
@@ -59,8 +80,14 @@ function defaultHost(): TerminalRendererHost {
 export function createTerminalRendererHost(
   options: TerminalRendererHostOptions = {},
 ): TerminalRendererHost {
-  let worker: Worker | undefined;
+  let worker: CorePort | undefined;
+  const thread = options.thread ?? "worker";
   let nextPane = 1;
+  let nextSurface = 1;
+  const presentedListeners = new Map<
+    number,
+    (event: Extract<RendererEvent, { kind: "presented" }>) => void
+  >();
   let disposed = false;
   const sinks = new Map<number, PaneSink>();
   let settleBackend: (backend: RendererBackend | undefined) => void = ignoreBackend;
@@ -89,6 +116,10 @@ export function createTerminalRendererHost(
       return;
     }
     const message = parsed.data;
+    if (message.kind === "presented") {
+      presentedListeners.get(message.surface)?.(message);
+      return;
+    }
     if (message.kind === "backend") {
       settleBackend(message.backend);
       return;
@@ -105,18 +136,59 @@ export function createTerminalRendererHost(
     }
   };
 
-  const ensureWorker = (): Worker => {
-    if (worker) return worker;
+  const failAll = (reason: string) => {
+    settleBackend(undefined);
+    for (const sink of sinks.values()) sink.onEvent({ kind: "unavailable", reason });
+  };
+
+  /** 主线程提交：同一套渲染模块在页面里跑，消息直接调，事件放到微任务里回（不在调用栈里重入）。 */
+  const mainPort = (): CorePort => {
+    let core: RendererCore | undefined;
+    let stopped = false;
+    const queued: RendererRequest[] = [];
+    void (options.loadCore ?? defaultCore)().then(
+      (loaded) => {
+        if (stopped) return;
+        loaded.setOutlet((data) =>
+          queueMicrotask(() => onMessage({ data } as MessageEvent<unknown>)),
+        );
+        core = loaded;
+        for (const request of queued.splice(0)) loaded.receive(request);
+      },
+      (error: unknown) => failAll(error instanceof Error ? error.message : "渲染模块加载失败"),
+    );
+    return {
+      postMessage(message) {
+        if (stopped) return;
+        if (core) core.receive(message);
+        else queued.push(message);
+      },
+      terminate() {
+        stopped = true;
+      },
+    };
+  };
+
+  const workerPort = (): CorePort => {
     const created = (options.createWorker ?? defaultWorker)();
     created.addEventListener("message", onMessage);
     created.addEventListener("error", (event) => {
-      const reason = event.message || "渲染 Worker 加载失败";
-      settleBackend(undefined);
-      for (const sink of sinks.values()) sink.onEvent({ kind: "unavailable", reason });
+      failAll(event.message || "渲染 Worker 加载失败");
     });
+    return {
+      postMessage: (message, transfer) => created.postMessage(message, transfer),
+      terminate() {
+        created.removeEventListener("message", onMessage);
+        created.terminate();
+      },
+    };
+  };
+
+  const ensureWorker = (): CorePort => {
+    if (worker) return worker;
+    const created = thread === "main" ? mainPort() : workerPort();
     const init: RendererRequest = { kind: "init", backend: options.backend ?? "auto" };
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker.postMessage 没有 targetOrigin
-    created.postMessage(init);
+    created.postMessage(init, []);
     worker = created;
     return created;
   };
@@ -140,8 +212,30 @@ export function createTerminalRendererHost(
 
   const host: TerminalRendererHost = {
     backend,
+    thread,
     get panes() {
       return sinks.size;
+    },
+    createSurface() {
+      if (disposed) throw new Error("渲染宿主已释放");
+      const surface = nextSurface;
+      nextSurface += 1;
+      ensureWorker();
+      return openSurface({
+        surface,
+        thread,
+        backend,
+        post,
+        nextPane() {
+          const pane = nextPane;
+          nextPane += 1;
+          return pane;
+        },
+        loadLocalFonts,
+        register: (pane, sink) => sinks.set(pane, sink),
+        unregister: (pane) => sinks.delete(pane),
+        onPresented: (listener) => presentedListeners.set(surface, listener),
+      });
     },
     createRenderer(rendererOptions = {}) {
       if (disposed) throw new Error("渲染宿主已释放");
@@ -165,7 +259,6 @@ export function createTerminalRendererHost(
       for (const sink of sinks.values())
         sink.onEvent({ kind: "unavailable", reason: "渲染器已释放" });
       sinks.clear();
-      worker?.removeEventListener("message", onMessage);
       worker?.terminate();
       worker = undefined;
       settleBackend(undefined);

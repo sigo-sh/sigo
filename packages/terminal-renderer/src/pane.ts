@@ -26,6 +26,11 @@ export function readTerminalRendererText(element: Element): Promise<string | und
   return renderer ? renderer.readText() : Promise.resolve(undefined);
 }
 
+/** 登记容器上的渲染器（单画布的窗格也经这里，SIGO-286）。 */
+export function registerAttached(element: Element, renderer: TerminalRenderer): void {
+  attached.set(element, renderer);
+}
+
 /** 窗格在宿主里登记的回调。 */
 export interface PaneSink {
   onEvent(event: RendererEvent): void;
@@ -60,6 +65,7 @@ function toPaneEvent(message: RendererEvent): TerminalRendererEvent | undefined 
     case "captured":
     case "backend":
     case "text":
+    case "presented":
       return undefined;
   }
 }

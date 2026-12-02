@@ -132,12 +132,50 @@ pub struct GlyphPipeline {
     layout: wgpu::BindGroupLayout,
 }
 
-/// 一个窗格的字形资源：图集两页纹理、绑定组与两组实例缓冲。
-pub struct GlyphPass {
-    pipeline: GlyphPipeline,
+/// 字形图集的两页 GPU 纹理（R8 覆盖度、RGBA8 预乘彩色）。单画布上同一字形度量的窗格共用一份（SIGO-286），
+/// 独立画布的窗格各自一份。纹理换了（增长）`generation` 加一，用它的窗格据此重建绑定组。
+pub struct GlyphPages {
     coverage: Page,
     color: Page,
+    generation: u64,
+}
+
+impl GlyphPages {
+    pub fn new(device: &wgpu::Device, initial: u32) -> Self {
+        Self {
+            coverage: Page::new(device, initial, wgpu::TextureFormat::R8Unorm),
+            color: Page::new(device, initial, wgpu::TextureFormat::Rgba8Unorm),
+            generation: 0,
+        }
+    }
+
+    /// 图集页跟上 CPU 侧的边长（必要时拷贝增长），再写入新字形。
+    pub fn upload_atlas(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, atlas: &mut Atlas) {
+        let grew_coverage = self
+            .coverage
+            .grow(device, queue, u32::from(atlas.page_size(false)));
+        let grew_color = self
+            .color
+            .grow(device, queue, u32::from(atlas.page_size(true)));
+        if grew_coverage || grew_color {
+            self.generation += 1;
+        }
+        for upload in atlas.take_uploads() {
+            if upload.color {
+                self.color.write(queue, &upload, 4);
+            } else {
+                self.coverage.write(queue, &upload, 1);
+            }
+        }
+    }
+}
+
+/// 一个窗格的字形资源：绑定组（窗格自己的 uniform + 图集两页）与两组实例缓冲。
+pub struct GlyphPass {
+    pipeline: GlyphPipeline,
     bind_group: wgpu::BindGroup,
+    /// 绑定组建在图集页的哪一代上。
+    bound: u64,
     cells: Batch,
     overlay: Batch,
 }
@@ -231,16 +269,12 @@ impl GlyphPass {
         device: &wgpu::Device,
         pipeline: &GlyphPipeline,
         uniforms: &wgpu::Buffer,
-        initial: u32,
+        pages: &GlyphPages,
     ) -> Self {
-        let coverage = Page::new(device, initial, wgpu::TextureFormat::R8Unorm);
-        let color = Page::new(device, initial, wgpu::TextureFormat::Rgba8Unorm);
-        let bind_group = Self::bind(device, &pipeline.layout, uniforms, &coverage, &color);
         Self {
             pipeline: pipeline.clone(),
-            coverage,
-            color,
-            bind_group,
+            bind_group: Self::bind(device, &pipeline.layout, uniforms, pages),
+            bound: pages.generation,
             cells: Batch::new(device),
             overlay: Batch::new(device),
         }
@@ -250,13 +284,14 @@ impl GlyphPass {
         device: &wgpu::Device,
         layout: &wgpu::BindGroupLayout,
         uniforms: &wgpu::Buffer,
-        coverage: &Page,
-        color: &Page,
+        pages: &GlyphPages,
     ) -> wgpu::BindGroup {
-        let coverage_view = coverage
+        let coverage_view = pages
+            .coverage
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        let color_view = color
+        let color_view = pages
+            .color
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -288,36 +323,19 @@ impl GlyphPass {
         })
     }
 
-    /// 图集页跟上 CPU 侧的边长（必要时拷贝增长），再写入新字形。
-    pub fn upload_atlas(
+    /// 图集页换过纹理（或这个窗格换到了另一份图集）：重建绑定组。
+    pub fn bind_pages(
         &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
         uniforms: &wgpu::Buffer,
-        atlas: &mut Atlas,
+        pages: &GlyphPages,
+        force: bool,
     ) {
-        let grew_coverage = self
-            .coverage
-            .grow(device, queue, u32::from(atlas.page_size(false)));
-        let grew_color = self
-            .color
-            .grow(device, queue, u32::from(atlas.page_size(true)));
-        if grew_coverage || grew_color {
-            self.bind_group = Self::bind(
-                device,
-                &self.pipeline.layout,
-                uniforms,
-                &self.coverage,
-                &self.color,
-            );
+        if !force && self.bound == pages.generation {
+            return;
         }
-        for upload in atlas.take_uploads() {
-            if upload.color {
-                self.color.write(queue, &upload, 4);
-            } else {
-                self.coverage.write(queue, &upload, 1);
-            }
-        }
+        self.bind_group = Self::bind(device, &self.pipeline.layout, uniforms, pages);
+        self.bound = pages.generation;
     }
 
     /// 整组上传一层的字形实例。
