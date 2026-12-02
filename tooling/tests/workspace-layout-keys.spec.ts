@@ -424,7 +424,8 @@ test("公开布局草稿预览和取消不写共享文档，确认分别写一�
     await page.keyboard.press("Enter");
     await expect.poll(async () => (await read()).version).toBe(start.version + 3);
     expect((await read()).value?.spaces[0]?.tabs.find(({ id }) => id === "split")?.name).toBe("");
-    await expect(tabs.getByRole("tab", { name: "标签 2" })).toBeFocused();
+    // 清空名字后标签按主窗格的程序显示（与 herdr-app 一致），焦点仍在原位置。
+    await expect(tabs.getByRole("tab").nth(1)).toBeFocused();
     expect(requests).toBe(3);
     const after = await probes();
     expect(after.map(({ pid, keys }) => [pid, keys])).toEqual(

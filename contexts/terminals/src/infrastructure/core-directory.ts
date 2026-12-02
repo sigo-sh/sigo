@@ -12,6 +12,8 @@ import {
   type TerminalReference,
 } from "../contract.ts";
 import { HERDR_SEEN_LABEL } from "../inbox.ts";
+import type { ProgramResolver } from "../programs.ts";
+import { loadProgramResolver } from "./program-table.ts";
 
 export class TerminalUnavailable extends Error {}
 
@@ -22,7 +24,11 @@ const coreTerminalSchema = z.object({
   title: z.string().optional(),
   state: z.enum(["live", "finished"]),
   cwd: z.string().max(4096).optional(),
-  foreground: z.object({ cwd: z.string().max(4096).optional() }).nullish(),
+  argv: z.array(z.string()).optional(),
+  foreground: z
+    .object({ cwd: z.string().max(4096).optional(), argv: z.array(z.string()).optional() })
+    .nullish(),
+  status: z.object({ app: z.string().optional() }).nullish(),
   exit_code: z.number().int().nullish(),
   finished_ms: z.number().int().nonnegative().nullish(),
 });
@@ -31,20 +37,28 @@ const coreTerminalListSchema = z.object({
   terminals: z.array(coreTerminalSchema).optional(),
 });
 
-function projectCoreDirectory({ coreId, name, machine, directory }: CoreSession) {
+function projectCoreDirectory(
+  { coreId, name, machine, directory }: CoreSession,
+  programOf?: ProgramResolver,
+) {
   const listed = coreTerminalListSchema.safeParse(directory);
   // 前台进程的 cwd 比启动目录新；窗格副标题用它在仓库投影里找 worktree。
   // 已结束的终端带上退出码和结束时间（窗格的「进程已退出 · 代码 N」）；运行中的不带。
+  // 程序按 herdr-app 的规则认：agent 上报的 app 优先，再看前台进程的 argv，最后是启动命令。
   const terminals = listed.success
-    ? listed.data.terminals?.map(({ foreground, exit_code, finished_ms, ...terminal }) => {
-        const cwd = foreground?.cwd ?? terminal.cwd;
-        return Object.assign(
-          terminal,
-          cwd ? { cwd } : {},
-          terminal.state === "finished" ? { exitCode: exit_code ?? null } : {},
-          terminal.state === "finished" && finished_ms != null ? { finishedAt: finished_ms } : {},
-        );
-      })
+    ? listed.data.terminals?.map(
+        ({ foreground, argv, status, exit_code, finished_ms, ...terminal }) => {
+          const cwd = foreground?.cwd ?? terminal.cwd;
+          const running = foreground?.argv?.length ? foreground.argv : (argv ?? []);
+          return Object.assign(
+            terminal,
+            cwd ? { cwd } : {},
+            programOf ? { program: programOf(status?.app, running) } : {},
+            terminal.state === "finished" ? { exitCode: exit_code ?? null } : {},
+            terminal.state === "finished" && finished_ms != null ? { finishedAt: finished_ms } : {},
+          );
+        },
+      )
     : undefined;
   return coreDirectorySchema.parse({
     coreId,
@@ -68,11 +82,14 @@ export async function listTerminals(
   coreSessions: CoreSessions,
   environmentId: string,
 ): Promise<TerminalDirectory> {
-  const sessions = await coreSessions.list(undefined, { finished: true });
+  const [sessions, programOf] = await Promise.all([
+    coreSessions.list(undefined, { finished: true }),
+    loadProgramResolver(),
+  ]);
   return {
     environmentId,
     name: environmentName(),
-    cores: sessions.map(projectCoreDirectory),
+    cores: sessions.map((session) => projectCoreDirectory(session, programOf)),
   };
 }
 

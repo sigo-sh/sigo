@@ -24,3 +24,11 @@ export {
   replyToRequest,
   type QuickReplyContext,
 } from "./application/quick-reply.ts";
+export {
+  mergeProgramTables,
+  programResolver,
+  type ProgramResolver,
+  type ProgramTable,
+} from "./programs.ts";
+export { HERDR_PROGRAMS } from "./herdr-programs.ts";
+export { loadProgramResolver } from "./infrastructure/program-table.ts";

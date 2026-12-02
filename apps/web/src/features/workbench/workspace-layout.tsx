@@ -1,7 +1,17 @@
 import type { RepositoryProjection } from "@sigo/environment/contract";
 import { spaceName as resolveSpaceName } from "@sigo/layout/client";
-import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
-import type { ControlHolder, InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
+import {
+  layoutIds,
+  nodeTerminals,
+  type LayoutIntent,
+  type LayoutNode,
+} from "@sigo/layout/contract";
+import {
+  tabLabel,
+  type ControlHolder,
+  type InboxEntry,
+  type TerminalDirectory,
+} from "@sigo/terminals/contract";
 import { useMutation } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
@@ -264,7 +274,7 @@ function CoreWorkspace({
 
   const spaces = layout.data?.value?.spaces ?? [];
   const space = spaces.find(({ id }) => id === spaceId) ?? spaces[0];
-  // 没起名时的展示名与侧栏 Spaces 一致：按检出/首终端落点自动命名，再退回 Space N、标签 N。
+  // 没起名时的展示名与侧栏 Spaces 一致：按检出/首终端落点自动命名，再退回 Space N。
   const spaceName = space && resolveSpaceName(space, spaces.indexOf(space), layout.data ?? {});
   const selectedTab =
     space &&
@@ -911,9 +921,15 @@ function CoreWorkspace({
     });
   }
 
-  const namedTabs = (space?.tabs ?? []).map(({ id, name, root }, index) => ({
+  // 标签名与 herdr-app 一致：起过名用名字，否则跟随主窗格的 agent 标题或程序名（tabLabel）。
+  const namedTabs = (space?.tabs ?? []).map(({ id, name, root }) => ({
     id,
-    name: name?.trim() || `标签 ${index + 1}`,
+    name: tabLabel(
+      { name, panes: nodeTerminals(root) },
+      core.terminals,
+      id === tab?.id && !!expanded,
+    ),
+    storedName: name ?? "",
     status: tabStatus(root, { environmentId, coreId: core.coreId }, inbox?.entries ?? []),
   }));
   const adjustmentBlocked = disabled || !!zoomBlocked || creating || !!ending;

@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { controlHolderSchema } from "./control-holder.ts";
+import { terminalProgramSchema } from "./programs.ts";
 import { referencePart, terminalReferenceSchema, type TerminalReference } from "./reference.ts";
+
+export { terminalProgramSchema, type TerminalProgram } from "./programs.ts";
+export { shownTitle, tabLabel, type TabLabelTerminal } from "./tab-label.ts";
 
 export { sameTerminalReference } from "./reference.ts";
 export { terminalReferenceSchema, type TerminalReference };
@@ -37,6 +41,7 @@ export const terminalSchema: z.ZodObject<{
   cwd: z.ZodOptional<z.ZodString>;
   exitCode: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
   finishedAt: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+  program: z.ZodOptional<typeof terminalProgramSchema>;
 }> = z.object({
   address: referencePart,
   name: z.string().nullable().default(null),
@@ -51,6 +56,10 @@ export const terminalSchema: z.ZodObject<{
   exitCode: z.number().int().nullable().optional(),
   /** 已结束终端的结束时间（毫秒时间戳）；不知道时不带。 */
   finishedAt: z.number().int().nonnegative().nullable().optional(),
+  /**
+   * 终端里跑的程序（Companion 按 herdr-app 的程序表认出）：标签没起名时据此显示。旧版 Companion 不带。
+   */
+  program: terminalProgramSchema.optional(),
 });
 
 /**

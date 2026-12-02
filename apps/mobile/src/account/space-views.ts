@@ -1,6 +1,6 @@
 import type { ComputerSpace, LayoutView } from "@sigo/layout/client";
 import { nodeTerminals, paneTerminals, type LayoutDocument } from "@sigo/layout/contract";
-import type { TerminalDirectory } from "@sigo/terminals/contract";
+import { tabLabel, type TerminalDirectory } from "@sigo/terminals/contract";
 
 import { folderName } from "../inbox/inbox-view.ts";
 import type { TerminalPlace } from "../terminal-link.ts";
@@ -81,10 +81,6 @@ export interface SpaceCard {
   worktrees: ComputerSpace[];
 }
 
-export function tabDisplayName(tab: { name?: string | null | undefined }, index: number): string {
-  return tab.name?.trim() || `标签 ${index + 1}`;
-}
-
 export function terminalLabel(terminal: Pick<Terminal, "name" | "title" | "address">): string {
   return terminal.name?.trim() || terminal.title || terminal.address;
 }
@@ -127,9 +123,11 @@ export function spaceTabs(
 ): SpaceTabView[] {
   const space = layout?.value?.spaces.find(({ id }) => id === spaceId);
   if (!space) return [];
-  return space.tabs.map((tab, index) => ({
+  // 标签名与 herdr-app 一致：起过名用名字，否则跟随主窗格的 agent 标题或程序名。
+  const terminals = directory.cores.find(({ coreId: id }) => id === coreId)?.terminals ?? [];
+  return space.tabs.map((tab) => ({
     id: tab.id,
-    name: tabDisplayName(tab, index),
+    name: tabLabel({ name: tab.name, panes: nodeTerminals(tab.root) }, terminals),
     panes: nodeTerminals(tab.root).map((address) => paneView(directory, coreId, address)),
   }));
 }

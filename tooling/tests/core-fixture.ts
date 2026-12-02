@@ -112,7 +112,7 @@ export async function startCore(
     sceneMarkers?: boolean | "continuous" | "one-shot" | "resize-redraw";
     agent?: FixtureAgent;
     /** 额外终端；可给启动目录（真实 core 用 --cwd，夹具写进 terminal.get 的 cwd）。 */
-    extraTerminals?: readonly (string | { name: string; cwd: string })[];
+    extraTerminals?: readonly (string | { name: string; cwd?: string; argv?: string[] })[];
     /** 真实 core 在 keep 替换原进程时启动另一个探针，便于独立核对新实例。 */
     keepRecoveryProbe?: boolean;
     /** 只对真实 core 生效：按名字起刷屏终端（flood.py），`history` 行长历史后每秒 `rate` 字节。 */
@@ -298,7 +298,9 @@ export async function startCore(
     address: `t${index + 8}`,
     name: typeof terminal === "string" ? terminal : terminal.name,
     state: "live",
-    ...(typeof terminal !== "string" && { cwd: terminal.cwd }),
+    ...(typeof terminal !== "string" && terminal.cwd && { cwd: terminal.cwd }),
+    // argv 只对夹具生效：terminal.list 带上它，Companion 据此认程序（标签名）。
+    ...(typeof terminal !== "string" && terminal.argv && { argv: terminal.argv }),
   }));
   const probeTerminal: FixtureTerminal = { address: "t7", name, state: "live" };
   const terminals: FixtureTerminal[] = [probeTerminal, ...extra];
@@ -483,6 +485,8 @@ export async function startCore(
             state: terminal.state,
             ...(terminal.cwd ? { cwd: terminal.cwd } : {}),
             ...(terminal.title ? { title: terminal.title } : {}),
+            ...(terminal.argv ? { argv: terminal.argv } : {}),
+            ...(terminal === probeTerminal && agent ? { status: probeFacts.status } : {}),
           });
           reply({
             terminals: [
