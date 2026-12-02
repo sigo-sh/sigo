@@ -10,6 +10,7 @@ import { toByteArray } from "react-native-quick-base64";
 import type { ClipboardContent } from "./terminal-system-paste.tsx";
 
 export interface TerminalClipboardOperation {
+  readonly signal: AbortSignal;
   cancel(): void;
   controlChanged(next: TerminalControlEvent): void;
   complete(content: ClipboardContent): Promise<void>;
@@ -48,6 +49,7 @@ export function startTerminalClipboard({
   }
 
   return {
+    signal,
     cancel,
     controlChanged(next) {
       if (

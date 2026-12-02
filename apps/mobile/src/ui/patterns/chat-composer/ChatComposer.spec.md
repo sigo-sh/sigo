@@ -68,3 +68,5 @@ component: apps/mobile/src/ui/patterns/chat-composer/ChatComposer.tsx#ChatCompos
 
 - 胶囊是 `surface-float` 实色，不上海报画板的 Liquid Glass；与 IOSChat 的既定取舍一致（SIGO-142）。
 - 终端页只提供系统粘贴，听写交给系统键盘，占位不写「⏎ 发送」。见 manifest 的 IOSTerminal 偏差（SIGO-206、SIGO-270）。
+
+终端宿主可以读取原生输入框选区，在专用系统粘贴键插入文本后设置光标位置。输入栏继续沿用原生文本编辑与选择行为。

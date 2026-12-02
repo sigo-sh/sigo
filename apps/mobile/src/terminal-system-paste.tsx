@@ -1,9 +1,10 @@
 import { MAX_TERMINAL_IMAGE_BYTES, terminalImageTypeSchema } from "@sigo/terminals/contract";
 import { requireNativeModule, requireNativeView } from "expo";
-import { useRef } from "react";
+import { useEffect, useRef, type Ref } from "react";
 import { Platform, type ViewStyle } from "react-native";
 import { z } from "zod";
 
+import type { TerminalClipboardOperation } from "./terminal-clipboard-operation.ts";
 import { GlassIconButton } from "./ui/index.ts";
 
 const clipboardContent = z.discriminatedUnion("kind", [
@@ -26,9 +27,20 @@ const pasteEvent = z.intersection(
 
 export type ClipboardContent = z.infer<typeof clipboardContent>;
 
+interface PasteView {
+  cancel(id: string): Promise<void>;
+}
+
+interface AndroidClipboard {
+  prepare(id: string): void;
+  read(id: string): Promise<unknown>;
+  cancel(id: string): void;
+}
+
 const PasteControl =
   Platform.OS === "ios"
     ? requireNativeView<{
+        ref: Ref<PasteView>;
         onPaste(event: { nativeEvent: unknown }): void;
         style: ViewStyle;
       }>("SigoTerminalPaste")
@@ -37,40 +49,79 @@ const PasteControl =
 export function TerminalSystemPaste({
   onStart,
 }: {
-  onStart: () => ((value: ClipboardContent) => void) | undefined;
+  onStart: () => TerminalClipboardOperation | undefined;
 }) {
-  // iOS 的系统控件在开始读取时先报手势，异步结果只能交给同一个手势。
-  const pending = useRef<{ id: string; complete: (value: ClipboardContent) => void }>(undefined);
+  const view = useRef<PasteView>(null);
+  const pending = useRef<{ id: string; cancel(): void; finish(value: ClipboardContent): void }>(
+    undefined,
+  );
+  useEffect(() => () => pending.current?.cancel(), []);
+
+  function bind(id: string, cancelNative: () => void) {
+    pending.current?.cancel();
+    const operation = onStart();
+    if (!operation || operation.signal.aborted) {
+      cancelNative();
+      return;
+    }
+    function release() {
+      operation?.signal.removeEventListener("abort", cancel);
+      if (pending.current?.id === id) pending.current = undefined;
+    }
+    function cancel() {
+      release();
+      cancelNative();
+    }
+    const reading = {
+      id,
+      cancel,
+      finish(value: ClipboardContent) {
+        release();
+        void operation.complete(value);
+      },
+    };
+    pending.current = reading;
+    operation.signal.addEventListener("abort", cancel, { once: true });
+    return reading;
+  }
 
   if (PasteControl)
     return (
       <PasteControl
+        ref={view}
         style={{ width: 44, height: 44 }}
         onPaste={({ nativeEvent }) => {
           const parsed = pasteEvent.safeParse(nativeEvent);
           if (!parsed.success) return;
           const { id, kind } = parsed.data;
           if (kind === "start") {
-            const complete = onStart();
-            pending.current = complete && { id, complete };
-          } else if (pending.current?.id === id) {
-            const { complete } = pending.current;
-            pending.current = undefined;
-            complete(parsed.data);
-          }
+            const control = view.current;
+            bind(id, () => {
+              // 视图可能已从原生树移除，原生视图同时在离窗时自行取消。
+              void control?.cancel(id).catch(() => undefined);
+            });
+          } else if (pending.current?.id === id) pending.current.finish(parsed.data);
         }}
       />
     );
 
   async function paste() {
-    const complete = onStart();
-    if (!complete) return;
+    const native = requireNativeModule<AndroidClipboard>("SigoTerminalPaste");
+    const id = crypto.randomUUID();
+    const reading = bind(id, () => native.cancel(id));
+    if (!reading) return;
     try {
-      const native = requireNativeModule<{ read(): Promise<unknown> }>("SigoTerminalPaste");
-      const parsed = clipboardContent.safeParse(await native.read());
-      complete(parsed.data ?? { kind: "failed" });
+      native.prepare(id);
+      const payload = await native.read(id);
+      if (pending.current !== reading) return;
+      if (payload === null) {
+        reading.cancel();
+        return;
+      }
+      const value = clipboardContent.safeParse(payload);
+      reading.finish(value.data ?? { kind: "failed" });
     } catch {
-      complete({ kind: "failed" });
+      if (pending.current === reading) reading.finish({ kind: "failed" });
     }
   }
   return (

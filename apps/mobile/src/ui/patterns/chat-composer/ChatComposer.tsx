@@ -43,6 +43,8 @@ export interface ChatComposerAttachmentAction {
 export interface ChatComposerProps {
   readonly value: string;
   readonly onChangeText: (text: string) => void;
+  readonly selection?: TextInputProps["selection"];
+  readonly onSelectionChange?: TextInputProps["onSelectionChange"];
   /** 占位文字，兼读屏可访问名。 */
   readonly placeholder: string;
   readonly onSend: () => void;
@@ -94,6 +96,8 @@ export interface ChatComposerProps {
 export function ChatComposer({
   value,
   onChangeText,
+  selection,
+  onSelectionChange,
   placeholder,
   onSend,
   onStop,
@@ -210,6 +214,8 @@ export function ChatComposer({
               selectionColor={colors.fillPrimary}
               value={locked ? "" : value}
               onChangeText={onChangeText}
+              selection={selection}
+              onSelectionChange={onSelectionChange}
               editable={!readOnlyDraft}
               multiline
               disableFullscreenUI

@@ -101,3 +101,19 @@ it("完成命令发出后断开时提示结果未知，只写一次且不重试"
   expect(finish).toHaveBeenCalledOnce();
   expect(report).toHaveBeenCalledExactlyOnceWith(terminalImageNotice.unknown);
 });
+
+it("查看流结束时通知原生读取取消，迟到的文本或图片不会提交", async () => {
+  const { paste, lifetime, onText, open } = operation({
+    post: vi.fn(),
+    finish: vi.fn(),
+    close: vi.fn(),
+  });
+  const cancelRead = vi.fn();
+  paste.signal.addEventListener("abort", cancelRead, { once: true });
+  lifetime.abort();
+  await paste.complete({ kind: "text", text: "迟到" });
+  await paste.complete(image);
+  expect(cancelRead).toHaveBeenCalledOnce();
+  expect(onText).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
+});

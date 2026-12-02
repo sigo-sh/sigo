@@ -42,6 +42,7 @@ import {
   type TerminalClipboardOperation,
 } from "./terminal-clipboard-operation.ts";
 import { TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
+import { insertClipboardText, type DraftSelection } from "./terminal-draft-selection.ts";
 import { legacyControlKeys } from "./terminal-keys.ts";
 import { terminalPlaceSubtitle, type TerminalLink, type TerminalPlace } from "./terminal-link.ts";
 import { holderLabel, TerminalOtherInput } from "./terminal-other-input.tsx";
@@ -187,6 +188,9 @@ export function TerminalObserver({
   const viewer = useRef<Viewer | undefined>(undefined);
   const clipboard = useRef<TerminalClipboardOperation | undefined>(undefined);
   const [pasteNotice, setPasteNotice] = useState("");
+  const draftSelection = useRef<DraftSelection | undefined>(undefined);
+  const draftRevision = useRef(0);
+  const [pasteSelection, setPasteSelection] = useState<DraftSelection>();
   useEffect(() => {
     if (!visible) clipboard.current?.cancel();
   }, [visible]);
@@ -715,6 +719,8 @@ export function TerminalObserver({
       return;
     clipboard.current?.cancel();
     setPasteNotice("");
+    const revision = draftRevision.current;
+    const selection = draftSelection.current;
     const paste = startTerminalClipboard({
       lifetime: connection.signal,
       control: connection.control,
@@ -726,12 +732,18 @@ export function TerminalObserver({
       },
       ownsFeedback: () => clipboard.current === paste && viewer.current === connection,
       report: setPasteNotice,
-      onText: (text) => setDraft((current) => current + text),
+      onText(text) {
+        // 系统提供器读取期间若草稿已编辑，保留用户后来写入的内容。
+        if (draftRevision.current !== revision) return;
+        const inserted = insertClipboardText(draft, selection, text);
+        draftRevision.current += 1;
+        draftSelection.current = inserted.selection;
+        setDraft(inserted.value);
+        setPasteSelection(inserted.selection);
+      },
     });
     clipboard.current = paste;
-    return (value: Parameters<typeof paste.complete>[0]) => {
-      void paste.complete(value);
-    };
+    return paste;
   }
 
   async function readScreen() {
@@ -959,7 +971,16 @@ export function TerminalObserver({
             <ChatComposer
               testID="terminal-composer"
               value={draft}
-              onChangeText={setDraft}
+              onChangeText={(text) => {
+                draftRevision.current += 1;
+                setPasteSelection(undefined);
+                setDraft(text);
+              }}
+              selection={pasteSelection}
+              onSelectionChange={({ nativeEvent }) => {
+                draftSelection.current = nativeEvent.selection;
+                setPasteSelection(undefined);
+              }}
               readOnly={composerReadOnly}
               placeholder={
                 unavailable
