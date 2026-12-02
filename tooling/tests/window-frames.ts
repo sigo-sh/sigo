@@ -97,7 +97,7 @@ export async function sckSampler(binary: string, pid: number, page: Page): Promi
     offset,
     async sample(action, settleMs = 600) {
       const directory = mkdtempSync("/tmp/hb-sck-");
-      const capture = startWindowCapture(binary, pid, windowID, directory);
+      const capture = startWindowCapture(binary, pid, windowID, directory, { srgb: true });
       try {
         await capture.ready();
         const before = await capture.synchronize();

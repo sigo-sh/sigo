@@ -182,7 +182,9 @@ final class Sink: NSObject, SCStreamOutput, SCStreamDelegate {
       }
       return
     }
-    guard allowed, args.count == 4, args[0] == "--capture", let pid = Int32(args[1]), pid > 0,
+    // 可选第 5 个参数 `--srgb`：按 sRGB 输出（网页内容本就是 sRGB，逐像素比对色标时不被显示器色域换算扰动）。
+    let srgb = args.count == 5 && args[4] == "--srgb"
+    guard allowed, args.count == 4 || srgb, args[0] == "--capture", let pid = Int32(args[1]), pid > 0,
       let id = UInt32(args[2]), id > 0 else { exit(2) }
     // 命令行进程显式建立 AppKit 的 WindowServer 连接。
     _ = NSApplication.shared
@@ -197,6 +199,7 @@ final class Sink: NSObject, SCStreamOutput, SCStreamDelegate {
     config.width = Int(window.frame.width)
     config.height = Int(window.frame.height)
     config.pixelFormat = kCVPixelFormatType_32BGRA
+    if srgb { config.colorSpaceName = CGColorSpace.sRGB }
     config.minimumFrameInterval = CMTime(value: 1, timescale: 120)
     config.queueDepth = 4
     config.showsCursor = false
