@@ -19,10 +19,10 @@ export function useTerminalViewport(
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const manager = useRef<TerminalViewport | null>(null);
-  const mode = useRef<TerminalViewportMode>("fit");
+  const fittedScale = useRef<number>(undefined);
   const [state, setState] = useState<TerminalViewportState>({
-    original: false,
-    scaled: false,
+    original: true,
+    canFit: false,
     reviewing: false,
     historyScrollBlocked: undefined,
     canScrollUp: false,
@@ -63,7 +63,7 @@ export function useTerminalViewport(
       viewport.current,
       host.current,
       terminal,
-      mode.current,
+      fittedScale.current,
       setState,
       historyRows,
     );
@@ -74,9 +74,8 @@ export function useTerminalViewport(
     };
   };
 
-  function toggle() {
-    mode.current = mode.current === "fit" ? "original" : "fit";
-    manager.current?.setMode(mode.current);
+  function selectMode(mode: TerminalViewportMode) {
+    fittedScale.current = manager.current?.setMode(mode);
   }
 
   const reason = state.historyScrollBlocked;
@@ -109,15 +108,20 @@ export function useTerminalViewport(
           回到最新
         </Button>
       )}
-      {(state.scaled || state.original) && (
+      {(state.canFit || !state.original) && (
         <Button
           className="pointer-events-auto"
           size="small"
-          aria-pressed={state.original}
+          aria-pressed={!state.original}
           title="只调整本地显示，不改变终端尺寸；Shift＋滚轮平移画面"
-          onClick={toggle}
+          onClick={() => selectMode("fit")}
         >
-          {state.original ? "完整画面" : "原字号"}
+          完整画面
+        </Button>
+      )}
+      {!state.original && (
+        <Button className="pointer-events-auto" size="small" onClick={() => selectMode("original")}>
+          原字号
         </Button>
       )}
     </div>

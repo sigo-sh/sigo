@@ -37,6 +37,19 @@ describe("dragWeights", () => {
     expect(MIN_PANE_PIXELS).toBe(96);
   });
 
+  it("按分隔线两侧各自的字格和工具栏限制拖动", () => {
+    const start = {
+      index: 0,
+      weights: [1, 1],
+      before: 400,
+      after: 400,
+      minBefore: 180,
+      minAfter: 140,
+    };
+    expect(dragWeights(start, -1000)).toEqual([0.45, 1.55]);
+    expect(dragWeights(start, 1000)).toEqual([1.65, 0.35]);
+  });
+
   it("权重保留四位小数", () => {
     expect(dragWeights({ index: 1, weights: [1, 1, 1], before: 300, after: 300 }, 100)).toEqual([
       1, 1.3333, 0.6667,

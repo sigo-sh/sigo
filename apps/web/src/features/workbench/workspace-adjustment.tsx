@@ -86,14 +86,11 @@ function resizeGeometryChanged(
 function stepDraft(draft: Draft, direction: -1 | 1): Draft {
   if (draft.kind === "move-tab")
     return { ...draft, index: Math.max(0, Math.min(draft.count - 1, draft.index + direction)) };
-  const { before, after } = draft.start;
+  const { before, after, minBefore = MIN_PANE_PIXELS, minAfter = MIN_PANE_PIXELS } = draft.start;
   const step = (before + after) * 0.05 * direction;
   return {
     ...draft,
-    offset: Math.min(
-      after - MIN_PANE_PIXELS,
-      Math.max(MIN_PANE_PIXELS - before, draft.offset + step),
-    ),
+    offset: Math.min(after - minAfter, Math.max(minBefore - before, draft.offset + step)),
   };
 }
 
@@ -208,8 +205,9 @@ export function useWorkspaceAdjustment({
     );
     if (!divider || (opener && opener !== divider)) return false;
     const measured = measureDivider(divider);
-    if (!measured || measured.before + measured.after <= MIN_PANE_PIXELS * 2) return false;
-    const { before, after, vertical } = measured;
+    if (!measured || measured.before + measured.after <= measured.minBefore + measured.minAfter)
+      return false;
+    const { vertical } = measured;
     return begin(
       {
         kind: "resize-split",
@@ -219,8 +217,7 @@ export function useWorkspaceAdjustment({
         start: {
           index: target.index,
           weights: children.map((child) => child.size?.weight ?? 1),
-          before,
-          after,
+          ...measured,
         },
         offset: 0,
       },

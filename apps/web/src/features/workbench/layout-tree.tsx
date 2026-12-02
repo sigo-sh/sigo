@@ -2,7 +2,8 @@ import type { LayoutNode } from "@sigo/layout/contract";
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import { canRunShortcut, consumeFocusKey } from "./shortcuts.ts";
-import { dragWeights, pairPercent, type DragStart } from "./split-weights.ts";
+import { MIN_PANE_PIXELS, dragWeights, pairPercent, type DragStart } from "./split-weights.ts";
+import { minimumViewportSize } from "./terminal-viewport.ts";
 
 // 窗格区的布局树：row / column 按 flex 权重分空间，相邻窗格之间是一根可拖动的分隔线。
 // 拖动过程中只改本地草稿，松手才交给 onResize 写回一次（resize-split）。
@@ -45,7 +46,36 @@ export function measureDivider(divider: HTMLElement) {
     const box = element.getBoundingClientRect();
     return vertical ? box.height : box.width;
   };
-  return { vertical, before: size(before), after: size(after) };
+  function minimum(node: Element): number {
+    if (node.classList.contains("layout-leaf")) {
+      const viewport = node.querySelector<HTMLElement>(".terminal-viewport");
+      if (!viewport || !size(viewport)) return MIN_PANE_PIXELS;
+      return Math.max(
+        MIN_PANE_PIXELS,
+        size(node) - size(viewport) + minimumViewportSize(viewport, vertical),
+      );
+    }
+    const children = Array.from(node.children).filter(
+      (child) => child.matches(".layout-branch, .layout-leaf") && size(child) > 0,
+    );
+    if (!children.length) return MIN_PANE_PIXELS;
+    if (vertical !== getComputedStyle(node).flexDirection.startsWith("column"))
+      return Math.max(...children.map(minimum));
+    // 同向嵌套的各子树继续按自己的权重分配，保住最先触到下限的一侧。
+    const total = children.reduce((sum, child) => sum + size(child), 0);
+    return (
+      size(node) -
+      total +
+      total * Math.max(...children.map((child) => minimum(child) / size(child)))
+    );
+  }
+  return {
+    vertical,
+    before: size(before),
+    after: size(after),
+    minBefore: minimum(before),
+    minAfter: minimum(after),
+  };
 }
 
 interface TreeProps {
@@ -163,7 +193,7 @@ function SplitDivider({
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
       vertical: measured.vertical,
-      start: { index, weights, before: measured.before, after: measured.after },
+      start: { index, weights, ...measured },
       pointer: measured.vertical ? event.clientY : event.clientX,
       latest: [...weights],
     };

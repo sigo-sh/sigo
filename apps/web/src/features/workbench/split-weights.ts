@@ -3,7 +3,7 @@ import { MAX_SPLIT_WEIGHT } from "@sigo/layout/contract";
 // 分隔线拖动的权重换算：窗格按 flex 权重分一组子节点的空间，拖动只改分隔线两侧那一对，
 // 两者权重之和不变，组里其它子节点不受影响。没写权重的子节点按 1 计（与 CSS 的 flex-grow 默认一致）。
 
-/** 拖动后窗格至少留这么多像素；整组放不下时退到两侧各一半。 */
+/** 拖动后窗格至少留这么多像素；字格和窗格标题需要更多空间时取实测下限。 */
 export const MIN_PANE_PIXELS = 96;
 
 /** 权重保留四位小数，避免把浮点噪声写进布局文档。 */
@@ -19,6 +19,8 @@ export interface DragStart {
   /** 起拖时分隔线两侧子节点的实际像素尺寸。 */
   before: number;
   after: number;
+  minBefore?: number;
+  minAfter?: number;
 }
 
 /** 指针沿主轴移动 delta 像素后的整组权重。 */
@@ -29,8 +31,9 @@ export function dragWeights(start: DragStart, delta: number): number[] {
   const pixels = before + after;
   if (originalFirst === undefined || originalSecond === undefined || pixels <= 0 || delta === 0)
     return [...stored];
-  const min = Math.min(MIN_PANE_PIXELS, pixels / 2);
-  const size = Math.min(Math.max(before + delta, min), pixels - min);
+  const { minBefore = MIN_PANE_PIXELS, minAfter = MIN_PANE_PIXELS } = start;
+  if (pixels <= minBefore + minAfter) return [...stored];
+  const size = Math.min(Math.max(before + delta, minBefore), pixels - minAfter);
   if (size === before) return [...stored];
   const share = size / pixels;
   // 先在无量纲比例中找调整后的最大权重，避免两项极大权重相加溢出。

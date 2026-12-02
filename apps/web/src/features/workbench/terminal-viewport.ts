@@ -13,9 +13,25 @@ export type AttachTerminalViewport = (
   historyRows: HistoryRows,
 ) => (() => void) | undefined;
 
+const terminalViews = new WeakMap<HTMLElement, TerminalView>();
+
+/** 终端至少显示两个整格，按原字号保留内边距及原生滚动条的占位。 */
+export function minimumViewportSize(viewport: HTMLElement, vertical: boolean): number {
+  const terminal = terminalViews.get(viewport);
+  if (!terminal) return 0;
+  const content = viewport.querySelector(".terminal-scroll-content");
+  const padding = content ? Number.parseFloat(getComputedStyle(content).paddingLeft) : 0;
+  const gutter = vertical
+    ? viewport.offsetHeight - viewport.clientHeight
+    : viewport.offsetWidth - viewport.clientWidth;
+  return Math.ceil(
+    padding * 2 + gutter + 2 * (vertical ? terminal.cellSize.height : terminal.cellSize.width),
+  );
+}
+
 export interface TerminalViewportState {
   original: boolean;
-  scaled: boolean;
+  canFit: boolean;
   reviewing: boolean;
   historyScrollBlocked: TerminalHistoryScrollBlock | undefined;
   canScrollUp: boolean;
@@ -35,7 +51,8 @@ export class TerminalViewport {
   readonly #onChange: (state: TerminalViewportState) => void;
   readonly #observer: ResizeObserver;
   readonly #unsubscribe: () => void;
-  #mode: TerminalViewportMode;
+  #original: boolean;
+  #canFit = false;
   #scale = 1;
   #lastLineHeight = 0;
   #history = 0;
@@ -53,7 +70,7 @@ export class TerminalViewport {
     viewport: HTMLElement,
     host: HTMLElement,
     terminal: TerminalView,
-    mode: TerminalViewportMode,
+    fittedScale: number | undefined,
     onChange: (state: TerminalViewportState) => void,
     historyRows: HistoryRows,
   ) {
@@ -64,7 +81,9 @@ export class TerminalViewport {
     this.#content = content;
     this.#terminal = terminal;
     this.#historyRows = historyRows;
-    this.#mode = mode;
+    terminalViews.set(viewport, terminal);
+    this.#original = fittedScale === undefined;
+    this.#scale = fittedScale ?? 1;
     this.#onChange = onChange;
     this.#unsubscribe = terminal.on("scroll", () => {
       if (!this.#syncing) this.#layout();
@@ -77,9 +96,22 @@ export class TerminalViewport {
     this.#layout();
   }
 
-  setMode(mode: TerminalViewportMode): void {
-    this.#mode = mode;
+  setMode(mode: TerminalViewportMode): number | undefined {
+    this.#original = mode === "original";
+    this.#scale = this.#original ? 1 : this.#fitScale();
     this.#layout();
+    return this.#original ? undefined : this.#scale;
+  }
+
+  #fitScale(): number {
+    const { clientWidth, clientHeight } = this.#viewport;
+    const { cols, rows, cellSize } = this.#terminal;
+    const padding = this.#padding() * 2;
+    return Math.min(
+      1,
+      Math.max(1, clientWidth - padding) / (cols * cellSize.width),
+      Math.max(1, clientHeight - padding) / (rows * cellSize.height),
+    );
   }
 
   latest(): void {
@@ -148,6 +180,7 @@ export class TerminalViewport {
 
   dispose(): void {
     if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
+    terminalViews.delete(this.#viewport);
     this.#unsubscribe();
     this.#observer.disconnect();
     this.#viewport.removeEventListener("scroll", this.#onScroll);
@@ -169,18 +202,13 @@ export class TerminalViewport {
     const padding = this.#padding();
     const width = terminal.cols * terminal.cellSize.width;
     const height = terminal.rows * terminal.cellSize.height;
-    const fit = Math.min(
-      1,
-      Math.max(1, viewport.clientWidth - padding * 2) / width,
-      Math.max(1, viewport.clientHeight - padding * 2) / height,
-    );
+    this.#canFit = this.#fitScale() < 1;
     const previousLine = this.#lastLineHeight || this.#lineHeight();
     // display:none 的保留标签可能由浏览器把 scrollTop 临时归零；使用上次确认过的阅读位置。
     const previousTop = this.#targetTop;
     const previousHistory = this.#history;
     const { offset, scrollbackLength } = terminal.getScroll();
     const historyScrollBlocked = terminal.historyScrollBlocked;
-    this.#scale = this.#mode === "fit" ? fit : 1;
     this.#history = scrollbackLength;
     if (this.#historyScrollBlocked !== historyScrollBlocked) {
       if (historyScrollBlocked) {
@@ -261,8 +289,8 @@ export class TerminalViewport {
       this.#syncing = false;
     }
     const state = {
-      original: this.#mode === "original",
-      scaled: this.#scale < 0.999,
+      original: this.#original,
+      canFit: this.#canFit,
       reviewing: !this.#following,
       historyScrollBlocked: this.#historyScrollBlocked,
       canScrollUp: !this.#historyScrollBlocked && this.#history > 0 && viewport.scrollTop >= 1,

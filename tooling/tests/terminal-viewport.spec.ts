@@ -112,7 +112,7 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
   }
 });
 
-test("查看大画面默认完整适配，原字号只改变本地显示，不接管也不改 PTY", async ({
+test("查看大画面默认原字号，完整画面固定适配时的比例，不接管也不改 PTY", async ({
   page,
   browser,
 }) => {
@@ -124,16 +124,15 @@ test("查看大画面默认完整适配，原字号只改变本地显示，不�
     core = await startCore(join(root, "core"), "viewport-probe");
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const probe = await installApiProbe(page);
-    const screen = await captureScreen(page);
     await open(local, page);
-    await expect.poll(screen).toContain("KEYS[");
     other = await browser.newPage({ viewport: { width: 2200, height: 1300 } });
     const otherProbe = await installApiProbe(other);
     await open(local, other);
     await expect
       .poll(async () => (await otherProbe.requests("/api/terminal/control")).length)
       .toBe(1);
-    await expect(page.getByRole("button", { name: "原字号", exact: true })).toBeVisible();
+    const fit = page.getByRole("button", { name: "完整画面", exact: true });
+    await expect(fit).toBeVisible();
     const output = page.getByRole("region", { name: "终端画面" });
     const read = () => (core?.monitor ? readProbe(core.monitor) : core!.probe());
     const latest = (await otherProbe.requests("/api/terminal/control")).at(-1);
@@ -146,6 +145,15 @@ test("查看大画面默认完整适配，原字号只改变本地显示，不�
         ({ path }) => path === "/api/terminal/control" || path === "/api/terminal/input",
       );
     const requests = await mutations();
+    const canvas = output.locator("canvas").first();
+    const pictureWidth = () => canvas.evaluate((el) => el.getBoundingClientRect().width);
+    await expect
+      .poll(() => output.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeGreaterThan(0);
+    const originalWidth = await pictureWidth();
+    await output.evaluate((el) => el.scrollTo(100, 0));
+    await expect.poll(() => output.evaluate((el) => el.scrollLeft)).toBe(100);
+    await fit.click();
     // 新网格的 Host 帧与浏览器排版分别提交；同一次布局读取必须同时满足两轴完整适配。
     await expect
       .poll(() =>
@@ -164,15 +172,17 @@ test("查看大画面默认完整适配，原字号只改变本地显示，不�
         }),
       )
       .toBe(true);
-    await page.getByRole("button", { name: "原字号", exact: true }).click();
+    const fittedWidth = await pictureWidth();
+    expect(fittedWidth).toBeLessThan(originalWidth);
+    await page.setViewportSize({ width: 900, height: 600 });
     await expect
-      .poll(() => output.evaluate((element) => element.scrollWidth - element.clientWidth))
+      .poll(() => output.evaluate((el) => el.scrollWidth - el.clientWidth))
       .toBeGreaterThan(0);
-    await output.evaluate((element) => element.scrollTo(100, 0));
-    await page.getByRole("button", { name: "完整画面", exact: true }).click();
-    await expect
-      .poll(() => output.evaluate((element) => element.scrollWidth - element.clientWidth))
-      .toBe(0);
+    expect(await pictureWidth()).toBe(fittedWidth);
+    await fit.click();
+    await expect.poll(pictureWidth).toBeLessThan(fittedWidth);
+    await page.getByRole("button", { name: "原字号", exact: true }).click();
+    await expect.poll(pictureWidth).toBe(originalWidth);
     expect(await mutations()).toEqual(requests);
     expect(await read()).toEqual(before);
     console.log("本地适配前后探针", before, await read());

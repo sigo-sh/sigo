@@ -7,7 +7,7 @@ component: apps/web/src/features/workbench/terminal-observer.tsx#TerminalObserve
 
 ## 结构
 
-终端卡片的主体中放一个原生滚动区域，历史和当前屏幕共用同一纵向空间，只绘制一屏 canvas。显示操作覆盖在右下方，不改变可用高度。规则见设计决策 0040。
+终端卡片的主体中放一个原生滚动区域，历史和当前屏幕共用同一纵向空间，只绘制一屏 canvas。默认采用设定字号，超出部分可平移。「完整画面」固定按下时的适配比例，可再次按下以重新适配，或选「原字号」恢复。显示操作覆盖在右下方，不改变可用高度。规则见设计决策 0040。
 
 ## 变体
 
@@ -36,7 +36,7 @@ Desktop / Web 复用同一实现；原生手机终端不在本次范围。
 
 ## 可访问语义
 
-滚动区域为具名 region，可聚焦；区域焦点下用原生方向键、PageUp / PageDown、Home / End 浏览，Enter 进入终端输入，Shift＋Escape 返回区域。显示模式按钮有 aria-pressed；新输出不强制播报或抢焦点。
+滚动区域为具名 region，可聚焦；区域焦点下用原生方向键、PageUp / PageDown、Home / End 浏览，Enter 进入终端输入，Shift＋Escape 返回区域。「完整画面」按钮以 aria-pressed 指示当前选择；新输出不强制播报或抢焦点。
 
 ## 禁止
 

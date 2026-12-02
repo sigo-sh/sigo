@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import { basename, join } from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { takeControlSchema } from "@sigo/terminals/contract";
 
 import { signInAs } from "./account-fixture.ts";
 import { installApiProbe, pageAccessSession } from "./api-probe.ts";
@@ -739,7 +740,11 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
       .toBe(1);
     await expect(page.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");
     const afterHandoff = async () => (await terminalRequests()).slice(1);
-    const gridBefore = core.monitor ? (await readProbe(core.monitor)).grid : undefined;
+    const { grid } = takeControlSchema.parse(
+      (await otherProbe.requests("/api/terminal/control")).at(-1)?.body,
+    );
+    const gridBefore = [grid.cols, grid.rows];
+    await expect.poll(async () => (await core!.probe()).grid).toEqual(gridBefore);
     const canvas = page.getByRole("region", { name: "终端画面" }).locator("canvas");
     const box = await canvas.boundingBox();
     if (!box) throw new Error("终端画布没有布局");
@@ -1038,7 +1043,7 @@ test("两个浏览器共享空间：标签栏拆分、窗格菜单关闭，关�
   }
 });
 
-test("布局冲突重放有效修改，手机经窗格菜单独立展开并记住字号，刷新默认完整画面", async ({
+test("布局冲突重放有效修改，手机经窗格菜单独立展开并记住字号，刷新默认原字号", async ({
   page,
   browser,
 }) => {
@@ -1207,10 +1212,10 @@ test("布局冲突重放有效修改，手机经窗格菜单独立展开并记�
       expect(await readPhone()).toContain("HISTORY-00");
     }
     await setPaneFont(panes(phone).first(), "18 px");
-    // 查看端调字号后仍默认完整展示，不再恢复旧的画布平移坐标。
+    // 窄屏保留设定字号，超出本地视口的当前屏幕支持平移。
     await expect
       .poll(() => phoneOutput.evaluate((output) => output.scrollWidth - output.clientWidth))
-      .toBe(0);
+      .toBeGreaterThan(0);
     await paneMenu(panes(phone).first(), "恢复拆分");
     await expect(phone.getByRole("region", { name: "终端画面" })).toHaveCount(3);
     // 没调过字号的窗格跟随外观。
