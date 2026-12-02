@@ -102,7 +102,13 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
     mountId,
     buffer: z.custom<SharedArrayBuffer>((value) => value instanceof SharedArrayBuffer),
   }),
+  /** core 回报的 PTY 尺寸（标题栏行列）。 */
   z.strictObject({ t: z.literal("size"), mountId, cols: size, rows: size }),
+  /**
+   * 本地画面（引擎与视图）的网格（SIGO-291）：接管或改尺寸发出时本地先定，PTY 追上前不跟中途回报；
+   * 别人持有或接管被拒时跟 PTY。
+   */
+  z.strictObject({ t: z.literal("grid"), mountId, cols: size, rows: size }),
   z.strictObject({
     t: z.literal("control"),
     mountId,
