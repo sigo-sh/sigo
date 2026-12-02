@@ -12,8 +12,9 @@ import { WorkbenchAssets } from "../src/workbench-assets.ts";
 const SHELL = "<!doctype html><title>Sigo</title>";
 const SCRIPT = "console.log('asset')";
 const SECRET = "outside the build output";
+// 页面与静态文件（含 worker 脚本）放行回环 WebSocket：Companion 不由桌面托管时数据通道 worker 直连它（SIGO-289）。
 const CSP =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; base-uri 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'; connect-src 'self' ws://127.0.0.1:*;";
 
 let root: string;
 let assets: WorkbenchAssets;
@@ -37,6 +38,9 @@ afterAll(() => {
 function expectSecurityHeaders(response: Response) {
   expect(response.headers.get("content-security-policy")).toBe(CSP);
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  // 跨源隔离（ADR-0028）：屏幕 SharedArrayBuffer 要求页面 crossOriginIsolated。
+  expect(response.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+  expect(response.headers.get("cross-origin-embedder-policy")).toBe("credentialless");
 }
 
 describe("WorkbenchAssets", () => {

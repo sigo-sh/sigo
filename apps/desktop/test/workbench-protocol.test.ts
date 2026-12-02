@@ -132,17 +132,18 @@ describe("workbenchHeaders", () => {
   const csp = (service: URL | undefined) =>
     workbenchHeaders(service)["Content-Security-Policy"] ?? "";
 
-  test("配了账号服务：connect-src 只多放行这个服务的中继 WebSocket 来源", () => {
+  test("配了账号服务：connect-src 在数据通道的回环 WebSocket 外只多放行这个服务的中继 WebSocket 来源", () => {
     expect(csp(new URL("https://sigo.example.com"))).toContain(
-      "connect-src 'self' wss://sigo.example.com;",
+      "connect-src 'self' ws://127.0.0.1:* wss://sigo.example.com;",
     );
     expect(csp(new URL("http://127.0.0.1:8787"))).toContain(
-      "connect-src 'self' ws://127.0.0.1:8787;",
+      "connect-src 'self' ws://127.0.0.1:* ws://127.0.0.1:8787;",
     );
   });
 
-  test("没有账号服务：不放行任何外部连接", () => {
-    expect(csp(undefined)).not.toContain("connect-src");
+  test("没有账号服务：只放行数据通道的回环 WebSocket（SIGO-289），不放行任何外部连接", () => {
+    expect(csp(undefined)).toContain("connect-src 'self' ws://127.0.0.1:*;");
+    expect(csp(undefined)).not.toContain("http");
     expect(csp(undefined)).toContain("default-src 'self'");
   });
 
@@ -159,13 +160,15 @@ describe("开发模式 CSP（SIGO-168 × SIGO-167）", () => {
 
   test("配了账号服务：connect-src 同时放行 Vite HMR 与这个服务的中继 WebSocket，不多别的", () => {
     const policy = devContentSecurityPolicy(VITE, new URL("https://sigo.example.com"));
-    expect(policy).toContain("connect-src 'self' ws://127.0.0.1:5173 wss://sigo.example.com;");
+    expect(policy).toContain(
+      "connect-src 'self' ws://127.0.0.1:* ws://127.0.0.1:5173 wss://sigo.example.com;",
+    );
     expect(policy).not.toContain("https://sigo.example.com");
   });
 
-  test("没有账号服务：只放行 Vite HMR", () => {
+  test("没有账号服务：只放行数据通道的回环 WebSocket 与 Vite HMR", () => {
     expect(devContentSecurityPolicy(VITE, undefined)).toContain(
-      "connect-src 'self' ws://127.0.0.1:5173;",
+      "connect-src 'self' ws://127.0.0.1:* ws://127.0.0.1:5173;",
     );
   });
 });

@@ -184,6 +184,25 @@ export class OwnerSession {
   }
 
   /**
+   * 本会话此刻的 cookie（`名=值`）与 Companion 的 origin：数据通道不经主进程转发（SIGO-289），托管时把 cookie
+   * 随 MessagePort 交给 Companion，未托管时在 worker 的回环 WebSocket 握手里补上，接管范围与本窗口的 HTTP 请求一致。
+   * Companion 重启（凭据或端口已换）时按新凭据重兑一次。
+   */
+  async owner(signal: AbortSignal): Promise<{ cookie: string; origin: URL }> {
+    for (let attempt = 0; ; attempt++) {
+      const credential = await this.#client.credential(signal, attempt > 0);
+      try {
+        const cookie = await this.#redeem(credential, signal, attempt > 0 ? false : loopbackAgent);
+        return { cookie, origin: credential.origin };
+      } catch (error: unknown) {
+        if (signal.aborted) throw error;
+        if (attempt === 0) continue;
+        throw error instanceof CompanionUnavailable ? error : new CompanionUnavailable(error);
+      }
+    }
+  }
+
+  /**
    * 把一条工作台请求转给 Companion，回复（含流体）原样交回；`signal` 中止或调用方取消回复流体都会断开
    * loopback 连接，Companion 随之释放终端流。Companion 重启后，遇到旧 cookie 或确认请求未送达时，
    * 重读凭据并用新连接重试一次，避免再取到连接池里尚未清理的旧连接。

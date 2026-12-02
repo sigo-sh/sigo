@@ -3,10 +3,17 @@ import wasmUrl from "@sigo/terminal-vt/ghostty-vt.wasm?url";
 // libghostty-vt，交给 worker 里的解析引擎，自己再起一个只做按键编码的小实例。主线程不收终端字节：
 // worker 只回屏幕 SAB、PTY 尺寸与控制状态。
 import { createKeyEncoder, type KeyEncoder } from "@sigo/terminal-vt/input";
-import type { TerminalReference } from "@sigo/terminals/contract";
+import { TERMINAL_RECORDS_PATH, type TerminalReference } from "@sigo/terminals/contract";
 
-import { terminalHostReady } from "../../desktop/terminal-host.ts";
-import { fromChannelSchema, type FromChannel, type ToChannel } from "./channel-protocol.ts";
+import { readDesktopBridge } from "../../desktop/desktop-workbench.ts";
+import { requestDesktopRecordLink } from "../../desktop/terminal-records.ts";
+import {
+  fromChannelSchema,
+  type FromChannel,
+  type RecordLinkOffer,
+  type ToChannel,
+} from "./channel-protocol.ts";
+import { localPresentationEnabled } from "./local-presentation-switch.ts";
 
 type Reply = Extract<FromChannel, { t: "history" | "search" | "failed" }>;
 export type LocalHistory = Extract<FromChannel, { t: "history" }>;
@@ -14,7 +21,7 @@ export type LocalSearch = Extract<FromChannel, { t: "search" }>;
 
 /** 一个挂载收到的事件（已按挂载分发）。 */
 export type LocalMountEvent =
-  | Exclude<FromChannel, { t: "end" } | Reply>
+  | Exclude<FromChannel, { t: "end" | "link" } | Reply>
   | { t: "end"; reason: string };
 
 /** 本地历史或搜索没有结果（挂载已卸、解析 worker 重建、通道断开）。 */
@@ -49,33 +56,22 @@ export interface LocalChannel {
   ): LocalMount;
 }
 
-/** 本页能不能走本地呈现：要跨源隔离（SharedArrayBuffer）。WebKit 不认 COEP credentialless，这时为 false。 */
-export function localPresentationAvailable(): boolean {
-  return typeof crossOriginIsolated === "boolean" && crossOriginIsolated;
+/** 这个窗格走不走本地呈现路径（见 {@link localPresentationEnabled}）。 */
+export function localPresentationRoute(): Promise<boolean> {
+  return Promise.resolve(localPresentationEnabled());
 }
 
 /**
- * 过渡开关（SIGO-285 Tracer）：本地呈现路径还没有回看历史、搜索、鼠标上报、图片粘贴，默认不打开，
- * 免得日常使用的本机页面回退；本页 localStorage `sigo:local-presentation` 为 `on` 时打开（验收与体验测量用）。
- * 能力补齐后由后续票改为默认、随 Host 删除（SIGO-295）一起去掉。
+ * 数据通道的传输：桌面向主进程要（托管 Companion 时是直达它的 MessagePort，否则是它的回环 WebSocket）；
+ * 浏览器是本页同源的 WebSocket（cookie 同源自动带上）。
  */
-export const LOCAL_PRESENTATION_SWITCH = "sigo:local-presentation";
-
-function switchedOn(): boolean {
-  try {
-    return localStorage.getItem(LOCAL_PRESENTATION_SWITCH) === "on";
-  } catch {
-    // 存储被禁用（隐私模式等）：按默认关。
-    return false;
-  }
-}
-
-/**
- * 这个窗格走不走本地呈现路径：开关打开、跨源隔离，且不在桌面壳里（桌面本机仍走 Host，直到 SIGO-289）。
- * 调用方另查是不是本机电脑（经中继的仍走 Host，直到 SIGO-293）。
- */
-export async function localPresentationRoute(): Promise<boolean> {
-  return switchedOn() && localPresentationAvailable() && !(await terminalHostReady());
+async function recordLink(): Promise<RecordLinkOffer> {
+  const desktop = readDesktopBridge();
+  const requested = desktop && requestDesktopRecordLink(desktop);
+  if (requested) return requested;
+  const url = new URL(TERMINAL_RECORDS_PATH, location.origin);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  return { kind: "websocket", url: url.href };
 }
 
 let channel: Promise<LocalChannel> | undefined;
@@ -118,6 +114,12 @@ async function createLocalChannel(): Promise<LocalChannel> {
       const waiting = pending.get(message.req);
       pending.delete(message.req);
       waiting?.resolve(message);
+      return;
+    }
+    if (message.t === "link") {
+      void recordLink().then((link) =>
+        post({ t: "link", link }, link.kind === "port" ? [link.port] : []),
+      );
       return;
     }
     if (message.t === "end") {

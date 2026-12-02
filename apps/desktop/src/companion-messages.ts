@@ -5,8 +5,14 @@ import { z } from "zod";
 // 只剩生命周期（ready / stop / already-running）。core 选择（SIGO-165）、挂账号（挂上后 Companion 自己重连中继）、接管、查看、
 // 焦点、在场、设备管理与「添加手机」都由窗口或主进程作为 Companion 的普通客户端（本机主人）经 API 完成。
 
-/** 主进程 → Companion。 */
-export const hostMessageSchema = z.enum(["stop"]);
+/**
+ * 主进程 → Companion。`records` 随消息转来一条 MessagePort：窗口的数据通道 worker 在另一头（SIGO-289），
+ * `cookie` 是这个窗口本机主人会话的 cookie（`名=值`），Companion 据此认出本机主人与接管范围。
+ */
+export const hostMessageSchema = z.union([
+  z.literal("stop"),
+  z.strictObject({ kind: z.literal("records"), cookie: z.string().min(1).max(4096) }),
+]);
 export type HostMessage = z.infer<typeof hostMessageSchema>;
 
 /** Companion → 主进程。 */

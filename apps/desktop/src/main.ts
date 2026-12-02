@@ -35,6 +35,7 @@ import { QuitGuard } from "./quit-guard.ts";
 import { forgetLegacyDeviceKeys, issueRelayGrant, readRelayCredential } from "./relay-account.ts";
 import { createDesktopShortcutMenu, shortcutChannels } from "./shortcuts.ts";
 import { TerminalHostProcess, terminalHostChannels } from "./terminal-host.ts";
+import { TerminalRecords, terminalRecordsChannels } from "./terminal-records.ts";
 import { SigoTray, trayStatus } from "./tray.ts";
 import { WorkbenchAssets } from "./workbench-assets.ts";
 import { isApiPath } from "./workbench-paths.ts";
@@ -264,6 +265,18 @@ async function start() {
   desktopSession.setPermissionCheckHandler((_contents, permission, origin) =>
     grantsWorkbenchPermission(permission, origin, isWorkbench),
   );
+  // 终端数据通道（ADR-0028，SIGO-289）：托管时经 MessagePort 直达 Companion，未托管时 worker 直连回环 WebSocket；
+  // 主进程只交接端口或补握手 cookie，不经手终端字节。
+  const records = new TerminalRecords({
+    openHosted: (port, cookie) => companion.openRecords(port, cookie),
+    window: () =>
+      window && {
+        contents: window.view.webContents,
+        owner: window.companion,
+        lifetime: window.lifetime.signal,
+      },
+  });
+  records.install(desktopSession);
   desktopSession.protocol.handle(scheme, async (request) => {
     const current = window;
     const url = new URL(request.url);
@@ -321,6 +334,20 @@ async function start() {
       return;
     }
     terminalHost.connect(event.sender);
+  });
+  ipcMain.on(terminalRecordsChannels.connect, (event) => {
+    try {
+      assertWorkbench(event);
+    } catch (error: unknown) {
+      console.error(error);
+      return;
+    }
+    if (!window) return;
+    void records.connect({
+      contents: window.view.webContents,
+      owner: window.companion,
+      lifetime: window.lifetime.signal,
+    });
   });
   ipcMain.handle(accountChannels.state, (event) => {
     assertWorkbench(event);

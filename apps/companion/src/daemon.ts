@@ -42,6 +42,7 @@ import {
 } from "@sigo/terminals/server";
 
 import { AccountLinker } from "./account-link.ts";
+import { ownerAccess } from "./api-context.ts";
 import { approvalRequestNotice, newDeviceNotice } from "./devices-command.ts";
 import { handleApi, handleLocalSession, type ApiCaller, type LocalRuntime } from "./http.ts";
 import { acquireInstanceLock, type InstanceLock } from "./instance-lock.ts";
@@ -55,7 +56,11 @@ import {
   TUNNEL_HEADER,
 } from "./loopback.ts";
 import { Onboarding } from "./onboarding.ts";
-import { TerminalDataChannels } from "./terminal-data-channel.ts";
+import {
+  TerminalDataChannels,
+  type OpenChannel,
+  type RecordTransport,
+} from "./terminal-data-channel.ts";
 import { TerminalImagePastes } from "./terminal-image-paste.ts";
 import { RELAY_IMAGE_REQUEST_TIMEOUT_MS } from "./terminal-image-routes.ts";
 import { TerminalObservationChannels } from "./terminal-observation-channel.ts";
@@ -109,6 +114,12 @@ export interface Companion {
   core(signal?: AbortSignal): Promise<CoreReport>;
   /** 这台电脑的环境 id。 */
   environmentId: string;
+  /**
+   * 以本机主人身份在一个进程内传输上打开终端数据通道（SIGO-289：桌面托管时经 MessagePort 直达客户端的数据通道 worker）。
+   * `cookie` 是本机主人会话的 cookie（`名=值`，与这个窗口经 loopback 转发 HTTP 时用的同一个，接管范围一致）；
+   * 不是有效的本机主人会话或正在停止时返回 undefined，调用方关掉传输。
+   */
+  openLocalRecords(cookie: string, transport: RecordTransport): OpenChannel | undefined;
   /** 停止监听和中继连接，中止等待 core 的请求；已开始的 API 收尾后关闭本地存储。 */
   stop(): Promise<void>;
 }
@@ -397,8 +408,14 @@ async function runCompanion(
 
   /** 本机直连（不是中继隧道）的 API 调用方：只认本实例的本机主人 cookie。 */
   function localCaller(request: IncomingMessage): ApiCaller | undefined {
-    const session = localOwner.session(request.headers.cookie);
-    return session ? { kind: "owner", session, active: () => localOwner.has(session) } : undefined;
+    return localOwnerCaller(request.headers.cookie);
+  }
+
+  function localOwnerCaller(cookie: string | undefined) {
+    const session = localOwner.session(cookie);
+    return session
+      ? { kind: "owner" as const, session, active: () => localOwner.has(session) }
+      : undefined;
   }
 
   function track(handled: Promise<void>, response: ServerResponse) {
@@ -615,6 +632,16 @@ async function runCompanion(
     localWorkbenchUrl: () => localWorkbenchUrl(credential, localOwner.issueToken()),
     core: async (signal) => reportCores(await coreSource(), signal),
     environmentId,
+    openLocalRecords(cookie, transport) {
+      if (shutdown.signal.aborted) return undefined;
+      const caller = localOwnerCaller(cookie);
+      if (!caller) return undefined;
+      const owner = ownerAccess(caller, { watchCore });
+      if (dataChannels.authorize(owner, undefined)) return undefined;
+      return dataChannels.open(owner, transport);
+    },
     stop,
   };
 }
+
+export type { OpenChannel, RecordTransport } from "./terminal-data-channel.ts";

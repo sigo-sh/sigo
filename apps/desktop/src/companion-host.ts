@@ -1,5 +1,5 @@
 import type { CompanionHolder, CompanionHostState } from "@sigo/environment/contract";
-import { utilityProcess, type UtilityProcess } from "electron";
+import { utilityProcess, type MessagePortMain, type UtilityProcess } from "electron";
 
 import { companionMessageSchema } from "./companion-messages.ts";
 import { watchHolderExit } from "./holder-exit.ts";
@@ -169,6 +169,17 @@ export class CompanionHost {
       this.start();
     });
     this.#restartTimer = setTimeout(() => void this.launch(), EXTERNAL_RETRY_MS);
+  }
+
+  /**
+   * 把一条数据通道端口交给本宿主托管、正在运行的 Companion（SIGO-289），`cookie` 是窗口本机主人会话的 cookie。
+   * 没在托管（命令行的 Companion 在服务、重启中、开发模式）时返回 false，端口不动，由调用方改走回环 WebSocket。
+   */
+  openRecords(port: MessagePortMain, cookie: string): boolean {
+    const child = this.#child;
+    if (!child || this.#state.state !== "running") return false;
+    child.postMessage({ kind: "records", cookie }, [port]);
+    return true;
   }
 
   async stop(): Promise<void> {
