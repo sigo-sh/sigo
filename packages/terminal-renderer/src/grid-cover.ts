@@ -3,6 +3,7 @@ export class GridCover {
   #layer: HTMLCanvasElement | undefined;
   #removal = 0;
   #behind = false;
+  #composited = false;
 
   get active(): boolean {
     return !!this.#layer;
@@ -67,8 +68,12 @@ export class GridCover {
     layer.style.zIndex = "-1";
     if (layer.parentElement) layer.parentElement.style.isolation = "isolate";
     this.#behind = true;
-    let remaining = 8;
+    // 读取 backing 可以早于 Electron 合成器接收它。即使后续输出立刻到达也要给合成器留出交付时间。
+    this.#composited = false;
+    let presentedFrames = 0;
+    let remaining = 12;
     const check = () => {
+      this.#composited = ++presentedFrames >= 5;
       this.releaseIfOpaque(canvas);
       if (this.#behind && --remaining > 0) this.#removal = requestAnimationFrame(check);
     };
@@ -77,7 +82,7 @@ export class GridCover {
 
   /** GPU 清屏总会把整张颜色附件置为不透明。只核实 backing 是否已交付，不依据终端颜色或文字判空。 */
   releaseIfOpaque(canvas: HTMLCanvasElement): void {
-    if (!this.#behind) return;
+    if (!this.#behind || !this.#composited) return;
     const sample = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
     if (!sample) return;
     sample.drawImage(canvas, 0, 0, 1, 1, 0, 0, 1, 1);

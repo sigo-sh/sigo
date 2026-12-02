@@ -316,7 +316,10 @@ export class TerminalViewport {
       viewport.scrollTop = this.#pendingTop();
       this.#updateFrame();
     };
-    this.#frame = requestAnimationFrame(commit);
+    if (clipScreen && previousHistory > this.#history) {
+      // 重排会一次删掉数千像素的历史。在同一轮布局把滚动范围与跟随位置一起交给合成器。
+      commit();
+    } else this.#frame = requestAnimationFrame(commit);
   }
 
   #updateFrame(): void {
@@ -336,8 +339,9 @@ export class TerminalViewport {
     this.#offset = offset;
     this.#following = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop < 1;
     const pinned = this.#following && this.#original && this.#ownsGrid();
-    this.#content.toggleAttribute("data-following-grid", pinned);
-    this.#host.style.top = pinned ? "0px" : `${this.#padding() + historyHeight - offset * line}px`;
+    this.#host.style.top = pinned
+      ? "0px"
+      : `${historyHeight - offset * line - viewport.scrollTop}px`;
     this.#syncing = true;
     try {
       this.#terminal.scrollTo(offset);

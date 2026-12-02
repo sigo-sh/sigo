@@ -74,6 +74,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
   const cover = new GridCover();
   let generation = 0;
   let captureInFlight: number | undefined;
+  let cancelPresentation: (() => void) | undefined;
   let nextCapture: (() => void) | undefined;
   function releaseCapture() {
     captureInFlight = undefined;
@@ -141,6 +142,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
     generation++;
     nextCapture = undefined;
     committing = undefined;
+    cancelPresentation?.();
     if (canvas) canvas.style.visibility = "";
     for (const resolve of reads.values()) resolve("");
     reads.clear();
@@ -153,51 +155,65 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
 
   function reportFailure(error: Error) {
     failure = error;
-    releaseCapture();
     cancelGrid();
+    releaseCapture();
     for (const resolve of reads.values()) resolve("");
     reads.clear();
     pendingReads.clear();
     settleWaiters();
   }
 
+  function presentCapture(message: Extract<RendererEvent, { kind: "captured" }>) {
+    const { bitmap } = message;
+    const finish = () => {
+      if (captureInFlight === message.generation) cancelPresentation = undefined;
+      try {
+        if (generation !== message.generation || !committing || !cover.active || !canvas || !pixels)
+          return;
+        if (bitmap.width !== pixels.width || bitmap.height !== pixels.height)
+          throw new Error("网格交接位图与目标尺寸不一致");
+        cover.present(bitmap, canvas);
+        const commit = committing;
+        committing = undefined;
+        commit();
+        settleWaiters();
+        for (const id of pendingReads) send({ kind: "read", pane, id });
+        pendingReads.clear();
+      } catch (error) {
+        const reason = error instanceof Error ? error : new Error(String(error));
+        reportFailure(reason);
+        options.onEvent?.({ kind: "error", message: reason.message });
+      } finally {
+        bitmap.close();
+        if (captureInFlight === message.generation) {
+          releaseCapture();
+          const next = nextCapture;
+          nextCapture = undefined;
+          next?.();
+        }
+      }
+    };
+    if (!canvas || generation !== message.generation || !committing) {
+      finish();
+      return;
+    }
+    // Electron 可以先读到新 backing，再把它交给窗口合成器。让新画布先在旧屏背后绘制，
+    // 此时 Host 的后续差分与命中几何仍停在旧屏。只在一次提交中切换到新像素和新网格。
+    canvas.style.visibility = "";
+    let frames = 0;
+    let handle = requestAnimationFrame(function composite() {
+      if (++frames < 3) handle = requestAnimationFrame(composite);
+      else finish();
+    });
+    cancelPresentation = () => {
+      cancelAnimationFrame(handle);
+      finish();
+    };
+  }
+
   wiring.register({
     onEvent(message) {
-      if (message.kind === "captured") {
-        const { bitmap } = message;
-        try {
-          if (
-            generation !== message.generation ||
-            !committing ||
-            !cover.active ||
-            !canvas ||
-            !pixels
-          )
-            return;
-          if (bitmap.width !== pixels.width || bitmap.height !== pixels.height)
-            throw new Error("网格交接位图与目标尺寸不一致");
-          cover.present(bitmap, canvas);
-          const commit = committing;
-          committing = undefined;
-          commit();
-          settleWaiters();
-          for (const id of pendingReads) send({ kind: "read", pane, id });
-          pendingReads.clear();
-        } catch (error) {
-          const reason = error instanceof Error ? error : new Error(String(error));
-          reportFailure(reason);
-          options.onEvent?.({ kind: "error", message: reason.message });
-        } finally {
-          bitmap.close();
-          if (captureInFlight === message.generation) {
-            releaseCapture();
-            const next = nextCapture;
-            nextCapture = undefined;
-            next?.();
-          }
-        }
-        return;
-      }
+      if (message.kind === "captured") return presentCapture(message);
       if (message.kind === "text") {
         if (waitingForPixels()) {
           pendingReads.add(message.id);
@@ -407,6 +423,7 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
     release() {
       if (!canvas || disposed) return;
       generation++;
+      cancelPresentation?.();
       releaseCapture();
       nextCapture = undefined;
       committing = undefined;
@@ -426,6 +443,8 @@ export function openPane(wiring: PaneWiring): TerminalRenderer {
       if (disposed) return;
       if (opened) post({ kind: "close", pane });
       disposed = true;
+      generation++;
+      cancelPresentation?.();
       releaseCapture();
       nextCapture = undefined;
       cover.release();
