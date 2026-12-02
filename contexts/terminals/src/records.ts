@@ -14,7 +14,8 @@ import { terminalReferenceSchema, type TerminalReference } from "./reference.ts"
 // 上行（客户端 → Companion）与下行（Companion → 客户端）类型码分开，收到另一方向的类型按未知类型处理。
 //
 // 上行：
-//   0x01 mount       mountId u32, flags u8（bit0 可见）, environmentId str16, coreId str16, address str16
+//   0x01 mount       mountId u32, flags u8（bit0 可见、bit1 只要当前屏幕不带历史）, environmentId str16, coreId str16,
+//                    address str16
 //   0x02 unmount     mountId u32
 //   0x03 visibility  mountId u32, visible u8（0/1）
 //   0x04 take        mountId u32, takeId u32（≥1，客户端分配）, cols u16, rows u16 —— 接管与 RESIZE 合成一条
@@ -104,7 +105,14 @@ export const PASTE_RESULTS = [
 export type PasteResult = (typeof PASTE_RESULTS)[number];
 
 export type UpstreamRecord =
-  | { kind: "mount"; mountId: number; visible: boolean; reference: TerminalReference }
+  | {
+      kind: "mount";
+      mountId: number;
+      visible: boolean;
+      reference: TerminalReference;
+      /** 首屏只要当前屏幕、不带 core 的近期历史（手机原生终端沿用观察流的首屏，省中继流量）。 */
+      screenOnly?: boolean;
+    }
   | { kind: "unmount"; mountId: number }
   | { kind: "visibility"; mountId: number; visible: boolean }
   | { kind: "take"; mountId: number; takeId: number; cols: number; rows: number }
@@ -261,7 +269,7 @@ function writeFields(writer: Writer, record: TerminalRecord) {
     case "mount": {
       const reference = terminalReferenceSchema.safeParse(record.reference);
       if (!reference.success) outOfRange("reference");
-      writer.u8(record.visible ? 1 : 0);
+      writer.u8((record.visible ? 1 : 0) | (record.screenOnly ? 2 : 0));
       writer.str(reference.data.environmentId);
       writer.str(reference.data.coreId);
       writer.str(reference.data.address);
@@ -474,14 +482,20 @@ function readUpstream(code: number, reader: Reader): UpstreamRecord {
   switch (code) {
     case 0x01: {
       const flags = reader.u8();
-      if (flags > 1) outOfRange("mount flags");
+      if (flags > 3) outOfRange("mount flags");
       const reference = terminalReferenceSchema.safeParse({
         environmentId: reader.str(),
         coreId: reader.str(),
         address: reader.str(),
       });
       if (!reference.success) outOfRange("reference");
-      return { kind: "mount", mountId, visible: flags === 1, reference: reference.data };
+      return {
+        kind: "mount",
+        mountId,
+        visible: (flags & 1) === 1,
+        reference: reference.data,
+        ...((flags & 2) === 2 && { screenOnly: true }),
+      };
     }
     case 0x02:
       return { kind: "unmount", mountId };

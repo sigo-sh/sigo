@@ -83,6 +83,8 @@ interface Mount {
   reference: TerminalReference;
   controller: AbortController;
   visible: boolean;
+  /** 首屏不带历史（mount 记录 bit1）。 */
+  screenOnly: boolean;
   visibilityRevision: number;
   /** TerminalControl 给这条查看流的身份与当前代次（第一条控制事件到达后才有）。 */
   streamId?: string;
@@ -230,7 +232,7 @@ class DataChannel implements OpenChannel {
 
   async #handle(record: UpstreamRecord): Promise<void> {
     if (record.kind === "mount")
-      return this.#mount(record.mountId, record.reference, record.visible);
+      return this.#mount(record.mountId, record.reference, record.visible, record.screenOnly);
     const mount = this.#mounts.get(record.mountId);
     if (!mount) {
       // 已卸载或已结束的挂载上迟到的记录：告诉客户端它已不在，不结束整条通道。
@@ -337,7 +339,7 @@ class DataChannel implements OpenChannel {
     return mount.images;
   }
 
-  #mount(id: number, reference: TerminalReference, visible: boolean) {
+  #mount(id: number, reference: TerminalReference, visible: boolean, screenOnly = false) {
     if (this.#mounts.has(id)) return this.end("protocol_error");
     if (this.#mounts.size >= MAX_MOUNTS) {
       this.#send({ kind: "unmounted", mountId: id, reason: "limit" });
@@ -348,6 +350,7 @@ class DataChannel implements OpenChannel {
       reference,
       controller: new AbortController(),
       visible,
+      screenOnly,
       visibilityRevision: 0,
       epoch: 0,
     };
@@ -358,7 +361,8 @@ class DataChannel implements OpenChannel {
   async #run(mount: Mount) {
     const { coreSessions, environmentId, terminalControl } = this.#options;
     const signal = AbortSignal.any([this.#lifetime.signal, mount.controller.signal]);
-    // 本地 VT 要在首画前拿到 core 的近期历史（与客户端保留的行数一致），回看与搜索才不只剩一屏（SIGO-287）。
+    // 本地 VT 要在首画前拿到 core 的近期历史（与客户端保留的行数一致），回看与搜索才不只剩一屏（SIGO-287）；
+    // 手机只要当前屏幕（SIGO-294）。
     const events = observeTerminal(
       coreSessions,
       environmentId,
@@ -371,7 +375,7 @@ class DataChannel implements OpenChannel {
         if (previous && (previous.pid !== route.pid || previous.createdMs !== route.createdMs))
           mount.images?.supersede();
       },
-      { history: LOCAL_ATTACH_HISTORY_LINES },
+      mount.screenOnly ? {} : { history: LOCAL_ATTACH_HISTORY_LINES },
     );
     let reason: UnmountReason = "terminal_ended";
     let unwatch: (() => void) | undefined;

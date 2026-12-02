@@ -27,6 +27,7 @@ const reference = { environmentId: "env-1", coreId: "core-1", address: "t7" };
 const upstream: UpstreamRecord[] = [
   { kind: "mount", mountId: 1, visible: true, reference },
   { kind: "mount", mountId: 2, visible: false, reference: { ...reference, address: "dev/t3" } },
+  { kind: "mount", mountId: 3, visible: true, reference, screenOnly: true },
   { kind: "unmount", mountId: 1 },
   { kind: "visibility", mountId: 7, visible: false },
   { kind: "take", mountId: 1, takeId: 9, cols: 120, rows: 40 },
@@ -96,6 +97,18 @@ describe("往返编解码", () => {
     expect(hex(encodeTerminalRecord({ kind: "mount", mountId: 1, visible: true, reference }))).toBe(
       wire("19000000 01 01000000 01 0500656e762d31 0600636f72652d31 02007437"),
     );
+    // SIGO-294：flags bit1 = 只要当前屏幕（手机）。
+    expect(
+      hex(
+        encodeTerminalRecord({
+          kind: "mount",
+          mountId: 1,
+          visible: false,
+          reference,
+          screenOnly: true,
+        }),
+      ),
+    ).toBe(wire("19000000 01 01000000 02 0500656e762d31 0600636f72652d31 02007437"));
     expect(
       hex(encodeTerminalRecord({ kind: "input", mountId: 2, epoch: 3, data: Uint8Array.of(0x41) })),
     ).toBe(wire("0a000000 06 02000000 03000000 41"));
@@ -203,7 +216,7 @@ describe("非法输入一律失败，不跳过继续", () => {
     [
       "mount 的未定义标志位",
       "up",
-      "19000000 01 01000000 02 0500656e762d31 0600636f72652d31 02007437",
+      "19000000 01 01000000 04 0500656e762d31 0600636f72652d31 02007437",
     ],
     ["可见性不是 0/1", "up", "06000000 03 01000000 02"],
     ["结束原因越界", "down", "02000000 48 ff"],
