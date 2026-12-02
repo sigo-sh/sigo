@@ -2,7 +2,7 @@
 // 类型手写（isolatedDeclarations 需要显式类型），schema 标注为 z.ZodType<类型>，编译期核对两者一致。
 import { z } from "zod";
 
-import type { SearchResult, VtHistory } from "./vt.ts";
+import type { StampedHistory, StampedSearch } from "./vt.ts";
 
 export type ToWorker =
   | { readonly t: "init"; readonly module: WebAssembly.Module; readonly memoryLimitBytes: number }
@@ -107,7 +107,14 @@ const fromWorkerSchema: z.ZodType<FromWorker> = z.discriminatedUnion("t", [
 
 const point = z.object({ x: z.number().int(), y: z.number().int() });
 
-const historySchema: z.ZodType<VtHistory> = z.object({
+const stamp = {
+  frame: z.number().int().nonnegative(),
+  scrollback: z.number().int().nonnegative(),
+  held: z.boolean(),
+};
+
+const historySchema: z.ZodType<StampedHistory> = z.object({
+  ...stamp,
   start: z.number().int(),
   rows: z.number().int(),
   cols: z.number().int(),
@@ -115,7 +122,8 @@ const historySchema: z.ZodType<VtHistory> = z.object({
   extras: z.instanceof(Uint32Array),
 });
 
-const searchResultSchema: z.ZodType<SearchResult> = z.object({
+const searchResultSchema: z.ZodType<StampedSearch> = z.object({
+  ...stamp,
   total: z.number().int(),
   matches: z.array(z.object({ start: point, end: point })),
 });
@@ -132,11 +140,11 @@ export function parseFromWorker(raw: unknown): FromWorker | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-export function parseHistory(raw: unknown): VtHistory {
+export function parseHistory(raw: unknown): StampedHistory {
   return historySchema.parse(raw);
 }
 
-export function parseSearchResult(raw: unknown): SearchResult {
+export function parseSearchResult(raw: unknown): StampedSearch {
   return searchResultSchema.parse(raw);
 }
 

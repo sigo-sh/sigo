@@ -38,11 +38,13 @@ import {
   takeControlSchema,
   TERMINAL_INPUT_CORE_AT_HEADER,
   terminalActivitySchema,
+  terminalHistoryRequestSchema,
   terminalInputSchema,
   terminalReferenceSchema,
   terminalVisibilitySchema,
   type ControlHolder,
   type TerminalReference,
+  type TerminalHistoryReply,
   type TerminalRerunReceipt,
 } from "@sigo/terminals/contract";
 import {
@@ -433,6 +435,8 @@ export async function handleWorkbenchApi(
       return options.screens?.handle(request, access) ?? reject(404, "not_found");
     case "/api/terminal/rerun":
       return rerun(request, options, access);
+    case "/api/terminal/history":
+      return earlierHistory(request, options, access);
     case "/api/terminal/visibility": {
       if (!access.active()) return reject(401, "session_required");
       const parsed = terminalVisibilitySchema.safeParse(await request.json());
@@ -735,6 +739,40 @@ async function watchLayoutStream(
 }
 
 /** 重新运行已退出的程序：起新终端并让布局里显示旧终端的窗格改显示它，属于布局改动，用 layout-edit 证明。 */
+/**
+ * 补拉更早历史（SIGO-287）：本地 VT 滚到顶后，按观察权限用 core 的 `terminal.read lines=N` 读出纯文本。
+ * core 没有按偏移分页，读的是屏幕之上 N 行加当前屏幕；客户端按内容与本地历史对齐。
+ */
+async function earlierHistory(
+  request: WorkbenchRequest,
+  { coreSessions, environmentId }: WorkbenchOptions,
+  access: WorkbenchAccess,
+): Promise<Response> {
+  if (!access.active()) return reject(401, "session_required");
+  const body = await request.json();
+  const error = access.authorize("observe", body);
+  if (error) return reject(error === "invalid_request" ? 400 : 403, error);
+  const parsed = terminalHistoryRequestSchema.safeParse(body);
+  if (!parsed.success) return reject(400, "invalid_request");
+  const { reference, lines } = parsed.data;
+  if (reference.environmentId !== environmentId) return reject(404, "terminal_unavailable");
+  const controller = new AbortController();
+  const unwatch = access.watch(controller);
+  try {
+    const core = await coreSessions.find(reference.coreId, controller.signal);
+    if (!core) return reject(503, "core_unavailable");
+    const text = await core.screen(reference.address, controller.signal, lines);
+    if (!access.active()) return reject(401, "session_required");
+    if (text === undefined) return reject(404, "terminal_unavailable");
+    return send(200, { text } satisfies TerminalHistoryReply);
+  } catch {
+    if (!access.active()) return reject(401, "session_required");
+    return reject(503, "core_unavailable");
+  } finally {
+    unwatch();
+  }
+}
+
 async function rerun(
   request: WorkbenchRequest,
   options: WorkbenchOptions,

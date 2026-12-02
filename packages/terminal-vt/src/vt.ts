@@ -137,6 +137,20 @@ export interface SearchResult {
   readonly matches: readonly SearchMatch[];
 }
 
+/**
+ * 历史与搜索结果对应的屏幕 SAB 状态（SIGO-287）：worker 先把积压的画面发布再读，`frame` 是此刻 SAB 的帧号，
+ * `scrollback` 是同一帧的历史行数。`held` 为真时程序开着同步输出（DEC 2026），SAB 暂未跟上终端状态，
+ * 结果的坐标不能套到当前画面上，调用方稍后重试。
+ */
+export interface ScreenStamp {
+  readonly frame: number;
+  readonly scrollback: number;
+  readonly held: boolean;
+}
+
+export type StampedHistory = VtHistory & ScreenStamp;
+export type StampedSearch = SearchResult & ScreenStamp;
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const CLIPBOARD_TARGETS = ["standard", "selection", "primary"] as const;

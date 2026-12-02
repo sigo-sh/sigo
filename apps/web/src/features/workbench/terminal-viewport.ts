@@ -46,6 +46,11 @@ export interface TerminalViewportState {
   historyScrollBlocked: TerminalHistoryScrollBlock | undefined;
   canScrollUp: boolean;
   canScrollDown: boolean;
+  /**
+   * 已在本地历史最顶上（SIGO-287）：有历史时滚到了顶；没有历史时在顶上又往上滚了一下。
+   * 本地 VT 路径据此补拉更早历史。
+   */
+  atHistoryTop: boolean;
 }
 
 /**
@@ -76,6 +81,8 @@ export class TerminalViewport {
   #targetTop = 0;
   #pendingHistoryPosition = false;
   #pendingHistoryAnchor: { sequence: number; fraction: number } | undefined;
+  /** 在顶上还往上滚过（没有可滚的历史时也算到顶）。往下滚或回到最新时清掉。 */
+  #pulledTop = false;
 
   constructor(
     viewport: HTMLElement,
@@ -162,6 +169,7 @@ export class TerminalViewport {
   }
 
   latest(): void {
+    this.#pulledTop = false;
     this.#pendingHistoryPosition = false;
     this.#pendingHistoryAnchor = undefined;
     this.#following = true;
@@ -355,6 +363,10 @@ export class TerminalViewport {
       historyScrollBlocked: this.#historyScrollBlocked,
       canScrollUp: !this.#historyScrollBlocked && this.#history > 0 && viewport.scrollTop >= 1,
       canScrollDown: !this.#historyScrollBlocked && this.#history > 0 && !this.#following,
+      atHistoryTop:
+        !this.#historyScrollBlocked &&
+        viewport.scrollTop < 1 &&
+        (this.#pulledTop || (this.#history > 0 && !this.#following)),
     };
     const key = JSON.stringify(state);
     if (key === this.#state) return;
@@ -371,6 +383,14 @@ export class TerminalViewport {
     // 程序已处理的滚轮绝不再移动本地视口。Shift 始终留给本地平移，不在边界换职责。
     if (event.defaultPrevented || event.ctrlKey) return;
     const viewport = this.#viewport;
+    if (!event.shiftKey && !this.#historyScrollBlocked) {
+      const pulled =
+        event.deltaY < 0 && viewport.scrollTop < 1 ? true : event.deltaY > 0 ? false : undefined;
+      if (pulled !== undefined && pulled !== this.#pulledTop) {
+        this.#pulledTop = pulled;
+        this.#updateFrame();
+      }
+    }
     const factor =
       event.deltaMode === WheelEvent.DOM_DELTA_LINE
         ? this.#lineHeight()

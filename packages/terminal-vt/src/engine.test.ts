@@ -137,6 +137,35 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
     expect((await target.search("a", "needle", { caseSensitive: true })).total).toBe(0);
   });
 
+  it("历史与搜索结果带上与 SAB 同一帧的帧号、历史行数；同步输出压着发布时标为 held", async () => {
+    const target = start();
+    target.mount("a", { cols: 30, rows: 4 });
+    let text = "";
+    for (let line = 0; line < 10; line += 1) text += `line ${line}\r\n`;
+    target.write("a", encoder.encode(text));
+    // 不 flush：搜索要自己先发布积压的画面，坐标才对得上 SAB。
+    const found = await target.search("a", "line 2");
+    const snapshot = read(reader(target, "a"));
+    expect(found).toMatchObject({
+      total: 1,
+      frame: snapshot.frame,
+      scrollback: snapshot.info[INFO.scrollback],
+      held: false,
+    });
+    expect(found.scrollback).toBe(7);
+    expect(found.matches[0]?.start.y).toBe(2);
+
+    target.write("a", encoder.encode("\x1b[?2026hmore\r\nlines\r\n"));
+    const held = await target.history("a", 0, 2);
+    expect(held.held).toBe(true);
+    expect(held.frame).toBe(read(reader(target, "a")).frame);
+    target.write("a", encoder.encode("\x1b[?2026l"));
+    const released = await target.search("a", "lines");
+    expect(released.held).toBe(false);
+    expect(released.frame).toBeGreaterThan(held.frame);
+    expect(released.scrollback).toBe(9);
+  });
+
   it("worker 超过内存上限后重建，重新挂流后屏幕与重建前一致，另一个 worker 不受影响", async () => {
     const events: EngineEvent[] = [];
     const probe = start();

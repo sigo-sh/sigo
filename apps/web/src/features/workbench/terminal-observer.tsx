@@ -17,6 +17,7 @@ import { useCoreLink } from "./core-link.ts";
 import { PaneControl, PaneGrid, PaneLostBar, TakeoverBanner } from "./pane-chrome.tsx";
 import { PausedSceneObservation } from "./scene-hints.ts";
 import { useShortcut, useShortcutHint } from "./shortcuts.ts";
+import { TerminalEarlierHistory } from "./terminal-earlier-history.tsx";
 import { TerminalSearchBar } from "./terminal-search-bar.tsx";
 import type {
   TakeoverNotice,
@@ -131,6 +132,7 @@ export function TerminalObserver({
     viewport,
     attach,
     controls: viewportControls,
+    atHistoryTop,
   } = useTerminalViewport(activeTerminal, actionTarget);
   const keyboard = useTerminalKeyboardAccess(connection, viewport, visible && !exited, viewing);
   const search = useTerminalSearch({
@@ -357,6 +359,14 @@ export function TerminalObserver({
             </div>
           </div>
         </div>
+        {viewing && visible && !exited && (
+          <TerminalEarlierHistory
+            atTop={atHistoryTop}
+            connection={connection}
+            client={client}
+            reference={reference}
+          />
+        )}
         {activeTerminal && !search.opened && (
           <Button
             type="button"

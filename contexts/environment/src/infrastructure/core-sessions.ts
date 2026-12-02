@@ -2,6 +2,7 @@ import {
   callCoreDocument,
   CoreIdentityChangedError,
   type CoreAttachedInstance,
+  type CoreObserveOptions,
   type CoreMachineExecRequest,
   type CoreMachineExecResult,
   type CoreRunRequest,
@@ -86,6 +87,7 @@ export interface CoreSession {
     address: string,
     signal: AbortSignal,
     onRoute?: (route: CoreObservationRoute) => void,
+    options?: CoreObserveOptions,
   ): ReturnType<typeof observeCore>;
   /** 单个终端的事实（`terminal.get`，运行中或已结束）；不存在时为 undefined。 */
   terminal(address: string, signal: AbortSignal): Promise<unknown>;
@@ -99,8 +101,8 @@ export interface CoreSession {
     labels: Readonly<Record<string, string>>,
     signal: AbortSignal,
   ): Promise<void>;
-  /** 终端当前屏幕的文字；终端不存在时为 undefined。 */
-  screen(address: string, signal: AbortSignal): Promise<string | undefined>;
+  /** 终端当前屏幕的文字，`lines` 大于 0 时连同屏幕之上这么多行历史（`terminal.read`）；终端不存在时为 undefined。 */
+  screen(address: string, signal: AbortSignal, lines?: number): Promise<string | undefined>;
   openActive(
     address: string,
     grid: CoreGrid,
@@ -334,13 +336,14 @@ function localSession(
       watch: (name: string, signal: AbortSignal) => watchCoreDocument(path, coreId, name, signal),
     }),
     follow: (signal: AbortSignal) => targetFollow(path, coreId, coreId, undefined, signal),
-    observe: (address, signal, onRoute) =>
+    observe: (address, signal, onRoute, options) =>
       observeCore(
         path,
         coreId,
         address,
         signal,
         onRoute && ((instance) => onRoute({ ...instance, socket: path, coreId, address })),
+        options,
       ),
     terminal: (address: string, signal: AbortSignal) =>
       readCoreTerminal(path, coreId, address, signal),
@@ -349,7 +352,8 @@ function localSession(
     kill: (address: string, signal: AbortSignal) => killCoreTerminal(path, coreId, address, signal),
     label: (address: string, labels: Readonly<Record<string, string>>, signal: AbortSignal) =>
       labelCoreTerminal(path, coreId, address, labels, signal),
-    screen: (address: string, signal: AbortSignal) => readCoreScreen(path, coreId, address, signal),
+    screen: (address: string, signal: AbortSignal, lines?: number) =>
+      readCoreScreen(path, coreId, address, signal, lines),
     openActive: (address: string, grid: CoreGrid, signal: AbortSignal) =>
       openActiveCore(path, coreId, address, grid, signal),
     input: (address, input, signal) => sendCoreInput(path, coreId, address, input, signal),
@@ -400,7 +404,7 @@ function machineSession(
         ),
     }),
     follow: (signal: AbortSignal) => targetFollow(path, localCoreId, machine.id, prefix, signal),
-    observe: (terminal, signal, onRoute) =>
+    observe: (terminal, signal, onRoute, options) =>
       observeCore(
         path,
         localCoreId,
@@ -415,6 +419,7 @@ function machineSession(
               address: terminal,
               machine: { hostCoreId: localCoreId, name: machine.name },
             })),
+        options,
       ),
     terminal: (terminal: string, signal: AbortSignal) =>
       readCoreTerminal(path, localCoreId, address(terminal), signal),
@@ -432,8 +437,8 @@ function machineSession(
       killCoreTerminal(path, localCoreId, address(terminal), signal),
     label: (terminal: string, labels: Readonly<Record<string, string>>, signal: AbortSignal) =>
       labelCoreTerminal(path, localCoreId, address(terminal), labels, signal),
-    screen: (terminal: string, signal: AbortSignal) =>
-      readCoreScreen(path, localCoreId, address(terminal), signal),
+    screen: (terminal: string, signal: AbortSignal, lines?: number) =>
+      readCoreScreen(path, localCoreId, address(terminal), signal, lines),
     openActive: (terminal: string, grid: CoreGrid, signal: AbortSignal) =>
       openActiveCore(path, localCoreId, address(terminal), grid, signal),
     input: (terminal, input, signal) =>

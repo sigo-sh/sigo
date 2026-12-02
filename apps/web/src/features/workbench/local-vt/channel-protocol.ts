@@ -12,6 +12,15 @@ import { z } from "zod";
 const mountId = z.number().int().min(1).max(0xffff_ffff);
 const size = z.number().int().min(1).max(0xffff);
 const bytes = z.instanceof(Uint8Array);
+const request = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+const count = z.number().int().min(0).max(0xffff_ffff);
+/** 结果对应的屏幕 SAB 帧（SIGO-287）：帧号、同一帧的历史行数、同步输出是否压着发布。 */
+const stamp = { frame: count, scrollback: count, held: z.boolean() };
+const point = z.strictObject({ x: count, y: count });
+const words = z.custom<Uint32Array>((value) => value instanceof Uint32Array);
+
+/** 搜索最多回这么多个匹配（从新到旧）。 */
+export const LOCAL_SEARCH_LIMIT = 10_000;
 
 export const toChannelSchema = z.discriminatedUnion("t", [
   /** 主线程编译好的 wasm 版 libghostty-vt（与主线程按键编码共用一份）。 */
@@ -31,6 +40,23 @@ export const toChannelSchema = z.discriminatedUnion("t", [
   z.strictObject({ t: z.literal("resize"), mountId, cols: size, rows: size }),
   /** 主线程已编码好的输入字节（按键、粘贴、输入法确认的文字）。 */
   z.strictObject({ t: z.literal("input"), mountId, data: bytes }),
+  /** 读本地历史第 `start` 行起（0 最旧）的 `count` 行（SIGO-287）。 */
+  z.strictObject({
+    t: z.literal("history"),
+    mountId,
+    req: request,
+    start: count,
+    count: z.number().int().min(1).max(1000),
+  }),
+  /** 在本地屏幕与历史里搜索（SIGO-287）。 */
+  z.strictObject({
+    t: z.literal("search"),
+    mountId,
+    req: request,
+    needle: z.string().min(1).max(4096),
+    caseSensitive: z.boolean(),
+    limit: z.number().int().min(1).max(LOCAL_SEARCH_LIMIT),
+  }),
 ]);
 export type ToChannel = z.infer<typeof toChannelSchema>;
 
@@ -56,6 +82,27 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
   z.strictObject({ t: z.literal("unsent"), mountId, bytes: z.number().int().min(0) }),
   z.strictObject({ t: z.literal("unmounted"), mountId, reason: z.enum(UNMOUNT_REASONS) }),
   z.strictObject({ t: z.literal("clipboard"), mountId, text: z.string() }),
+  /** 本地历史读取的结果（打包格式同屏幕 SAB）。 */
+  z.strictObject({
+    t: z.literal("history"),
+    req: request,
+    ...stamp,
+    start: count,
+    rows: count,
+    cols: count,
+    cells: words,
+    extras: words,
+  }),
+  /** 本地搜索的结果：整屏坐标（y 从最旧历史行算），从新到旧。 */
+  z.strictObject({
+    t: z.literal("search"),
+    req: request,
+    ...stamp,
+    total: count,
+    matches: z.array(z.strictObject({ start: point, end: point })).max(LOCAL_SEARCH_LIMIT),
+  }),
+  /** 历史或搜索请求失败（挂载已卸、解析 worker 重建等）。 */
+  z.strictObject({ t: z.literal("failed"), req: request }),
   /** 整条通道结束（撤权、Companion 停止、断线）：全部挂载随之结束。 */
   z.strictObject({
     t: z.literal("end"),

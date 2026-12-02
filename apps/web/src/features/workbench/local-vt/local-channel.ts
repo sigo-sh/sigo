@@ -8,8 +8,22 @@ import type { TerminalReference } from "@sigo/terminals/contract";
 import { terminalHostReady } from "../../desktop/terminal-host.ts";
 import { fromChannelSchema, type FromChannel, type ToChannel } from "./channel-protocol.ts";
 
+type Reply = Extract<FromChannel, { t: "history" | "search" | "failed" }>;
+export type LocalHistory = Extract<FromChannel, { t: "history" }>;
+export type LocalSearch = Extract<FromChannel, { t: "search" }>;
+
 /** 一个挂载收到的事件（已按挂载分发）。 */
-export type LocalMountEvent = Exclude<FromChannel, { t: "end" }> | { t: "end"; reason: string };
+export type LocalMountEvent =
+  | Exclude<FromChannel, { t: "end" } | Reply>
+  | { t: "end"; reason: string };
+
+/** 本地历史或搜索没有结果（挂载已卸、解析 worker 重建、通道断开）。 */
+export class LocalQueryFailed extends Error {
+  constructor() {
+    super("本地终端读取失败");
+    this.name = "LocalQueryFailed";
+  }
+}
 
 export interface LocalMount {
   readonly id: number;
@@ -19,6 +33,10 @@ export interface LocalMount {
   setVisible(visible: boolean): void;
   /** 已编码好的输入字节；没有输入权时 worker 排到接管回执之后。 */
   input(data: Uint8Array): void;
+  /** 本地历史第 `start` 行起（0 最旧）至多 `count` 行，带读取时的 SAB 帧号（SIGO-287）。 */
+  history(start: number, count: number): Promise<LocalHistory>;
+  /** 在本地屏幕与历史里搜索，匹配从新到旧（SIGO-287）。 */
+  search(needle: string, options: { caseSensitive: boolean; limit: number }): Promise<LocalSearch>;
   dispose(): void;
 }
 
@@ -79,13 +97,32 @@ async function createLocalChannel(): Promise<LocalChannel> {
     worker.postMessage(message, transfer);
   post({ t: "init", module });
   const listeners = new Map<number, (event: LocalMountEvent) => void>();
+  const pending = new Map<
+    number,
+    { readonly resolve: (reply: Reply) => void; readonly reject: (error: Error) => void }
+  >();
   let nextMount = 1;
   let nextTake = 1;
+  let nextRequest = 1;
+  function request(message: Extract<ToChannel, { t: "history" | "search" }>): Promise<Reply> {
+    return new Promise<Reply>((resolve, reject) => {
+      pending.set(message.req, { resolve, reject });
+      post(message);
+    });
+  }
   worker.addEventListener("message", (event: MessageEvent<unknown>) => {
     const parsed = fromChannelSchema.safeParse(event.data);
     if (!parsed.success) return;
     const message = parsed.data;
+    if (message.t === "history" || message.t === "search" || message.t === "failed") {
+      const waiting = pending.get(message.req);
+      pending.delete(message.req);
+      waiting?.resolve(message);
+      return;
+    }
     if (message.t === "end") {
+      for (const waiting of pending.values()) waiting.reject(new LocalQueryFailed());
+      pending.clear();
       // 整条通道结束：挂着的窗格都按断开处理（之后新挂载会重开通道）。
       for (const listener of listeners.values()) listener(message);
       listeners.clear();
@@ -119,6 +156,29 @@ async function createLocalChannel(): Promise<LocalChannel> {
         input(data) {
           const copy = data.slice();
           post({ t: "input", mountId: id, data: copy }, [copy.buffer]);
+        },
+        async history(start, count) {
+          const reply = await request({
+            t: "history",
+            mountId: id,
+            req: nextRequest++,
+            start,
+            count,
+          });
+          if (reply.t !== "history") throw new LocalQueryFailed();
+          return reply;
+        },
+        async search(needle, { caseSensitive, limit }) {
+          const reply = await request({
+            t: "search",
+            mountId: id,
+            req: nextRequest++,
+            needle,
+            caseSensitive,
+            limit,
+          });
+          if (reply.t !== "search") throw new LocalQueryFailed();
+          return reply;
         },
         dispose() {
           if (!listeners.delete(id)) return;

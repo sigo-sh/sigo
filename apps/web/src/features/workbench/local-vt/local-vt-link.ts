@@ -4,10 +4,12 @@
 // - 输入层在主线程：按键用主线程的 libghostty 编码器、按 SAB 里此刻的模式编码，编码后直接写进数据通道；
 // - 接管按 ADR-0016 修订：窗格可见、页面有注意力且画面出来后发一条「接管 + RESIZE」，不等回执；之后的输入
 //   在通道 worker 里排到这次接管确认（新代次）之后。
+// - 回看历史按页从解析 worker 读（ScreenModel），搜索交给解析 worker 里的 libghostty（local-search.ts，SIGO-287）。
 // 过渡期只有本机回环页面（含 `pnpm dev` 的 Vite 页面）走这里；桌面与经中继的 Web 仍走 Host（terminal-host-link.ts）。
-// 尚未接入：回看历史、搜索、鼠标上报、图片粘贴、预测回显（后续 SIGO-282 子票）。
+// 尚未接入：鼠标上报、图片粘贴、预测回显（后续 SIGO-282 子票）。
 import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
 import { mountTerminalView, type TerminalInput, type TerminalView } from "@sigo/terminal-view";
+import { CELL_WORDS, decodeExtras, EXTRA_WORDS, rowText } from "@sigo/terminal-vt/layout";
 import type { ControlHolder, TerminalGrid, TerminalReference } from "@sigo/terminals/contract";
 import type { Dispatch, SetStateAction } from "react";
 
@@ -25,7 +27,13 @@ import {
   type ViewStatus,
 } from "../terminal-session-types.ts";
 import type { AttachTerminalViewport } from "../terminal-viewport.ts";
-import { localChannel, type LocalMount, type LocalMountEvent } from "./local-channel.ts";
+import {
+  localChannel,
+  type LocalHistory,
+  type LocalMount,
+  type LocalMountEvent,
+} from "./local-channel.ts";
+import { localSearchHost } from "./local-search.ts";
 import { ScreenModel } from "./screen-model.ts";
 
 export interface LocalVtPorts {
@@ -58,6 +66,21 @@ const LEGACY_EDIT_BYTES = {
 } as const;
 
 const encoder = new TextEncoder();
+
+/** 解析 worker 读回的一页历史 → 每行文字（去行尾空白）。 */
+function historyText(page: LocalHistory): string[] {
+  const lines: string[] = [];
+  for (let row = 0; row < page.rows; row += 1)
+    lines.push(
+      rowText(
+        page.cells,
+        page.cols,
+        decodeExtras(page.extras, row * EXTRA_WORDS),
+        row * page.cols * CELL_WORDS,
+      ),
+    );
+  return lines;
+}
 
 /** 开始观察：挂上数据通道，屏幕与尺寸都到了再挂视图。返回释放渲染器的回调。 */
 export async function observeLocalVt(
@@ -103,7 +126,7 @@ export async function observeLocalVt(
     switch (event.t) {
       case "screen":
         if (model) model.replace(event.buffer);
-        else model = new ScreenModel(event.buffer);
+        else model = new ScreenModel(event.buffer, (start, count) => mount.history(start, count));
         renderer.attachScreen(event.buffer);
         mountWhenReady();
         return;
@@ -269,6 +292,7 @@ export async function observeLocalVt(
       externalScroll: true,
       model: screen,
       renderer,
+      host: localSearchHost(mount, () => model),
     });
     viewer.look = look;
     container?.style.setProperty("--surface-terminal", theme.background ?? "");
@@ -308,6 +332,17 @@ export async function observeLocalVt(
     },
     confirmed: () =>
       ownsInput() && grid?.cols === viewer.terminal?.cols && grid?.rows === viewer.terminal?.rows,
+    async oldestLines(count) {
+      if (!model) return undefined;
+      model.catchUp();
+      if (model.isAlternateScreen()) return undefined;
+      const screen = model.screenText();
+      const scrollback = model.getScrollbackLength();
+      if (scrollback === 0)
+        return { lines: screen.slice(0, count), scrollback, rows: screen.length };
+      const page = await mount.history(0, Math.min(count, scrollback));
+      return { lines: historyText(page), scrollback: page.scrollback, rows: screen.length };
+    },
   };
   viewer.sizeForScene = (request) => {
     if (request.aborted || signal.aborted) return;

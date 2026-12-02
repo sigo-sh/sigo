@@ -96,6 +96,16 @@ export class ScreenWriter {
     return cols <= this.capCols && rows <= this.capRows;
   }
 
+  /** 最近一次发布的帧号（没发布过为 0）。 */
+  get frame(): number {
+    return this.#words[HEADER.frame] ?? 0;
+  }
+
+  /** 最近一次发布时的历史行数。 */
+  get scrollback(): number {
+    return this.#words[HEADER.info + INFO.scrollback] ?? 0;
+  }
+
   /** 写入一次读屏：脏行、info、标题。返回新的帧号。 */
   publish(frame: PackedFrame, title: string): number {
     if (!this.fits(frame.cols, frame.rows)) throw new Error("屏幕超出 SAB 容量，先换一块更大的");

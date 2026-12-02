@@ -12,8 +12,8 @@ import {
 import {
   BACKGROUND_SCROLLBACK_LINES,
   RECENT_SCROLLBACK_LINES,
-  type SearchResult,
-  type VtHistory,
+  type StampedHistory,
+  type StampedSearch,
 } from "./vt.ts";
 
 /** 主线程这一侧的 worker 口：浏览器 Worker 和 Node worker_threads 各自适配。 */
@@ -290,8 +290,8 @@ export class TerminalEngine {
     return this.#terminals.get(id)?.buffer;
   }
 
-  /** 历史第 `start` 行起（0 最旧）的 `count` 行，打包格式同屏幕。 */
-  history(id: string, start: number, count: number): Promise<VtHistory> {
+  /** 历史第 `start` 行起（0 最旧）的 `count` 行，打包格式同屏幕；带读取时 SAB 的帧号与历史行数。 */
+  history(id: string, start: number, count: number): Promise<StampedHistory> {
     return this.#request(
       this.#state(id).slot,
       (req) => ({ t: "history", id, req, start, count }),
@@ -303,7 +303,7 @@ export class TerminalEngine {
     id: string,
     needle: string,
     { caseSensitive = false, limit = 1000 }: { caseSensitive?: boolean; limit?: number } = {},
-  ): Promise<SearchResult> {
+  ): Promise<StampedSearch> {
     return this.#request(
       this.#state(id).slot,
       (req) => ({ t: "search", id, req, needle, caseSensitive, limit }),

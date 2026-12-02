@@ -56,7 +56,7 @@ export interface PointerHost {
   /** 鼠标上报，算用户输入：语义化事件（SIGO-186），字节由终端 Host 按程序要的上报格式编码。 */
   emitMouse(event: TerminalMouseEvent): void;
   /** 终端 Host 的选区手势（SIGO-192）；没有时按本地规则选。 */
-  gestures(): TerminalViewHost | undefined;
+  gestures(): Required<Pick<TerminalViewHost, "select">> | undefined;
 }
 
 type Drag =

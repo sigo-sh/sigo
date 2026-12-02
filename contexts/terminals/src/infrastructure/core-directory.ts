@@ -156,10 +156,11 @@ export async function* observeTerminal(
   reference: TerminalReference,
   signal: AbortSignal,
   onRoute?: (route: CoreObservationRoute) => void,
+  options?: Parameters<CoreSession["observe"]>[3],
 ): ReturnType<CoreSession["observe"]> {
   const core = await findLiveTerminal(coreSessions, environmentId, reference, signal);
   let attached = false;
-  for await (const event of core.observe(reference.address, signal, onRoute)) {
+  for await (const event of core.observe(reference.address, signal, onRoute, options)) {
     attached = true;
     yield event;
   }

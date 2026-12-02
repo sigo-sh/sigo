@@ -604,12 +604,16 @@ export async function labelCoreTerminal(
   }
 }
 
-/** 终端当前屏幕的文字（`terminal.read`，不带历史）；终端不存在时返回 undefined。 */
+/**
+ * 终端当前屏幕的文字（`terminal.read`）；`lines` 大于 0 时连同屏幕之上这么多行历史一起读（主屏）。
+ * 终端不存在时返回 undefined。
+ */
 export async function readCoreScreen(
   path: string,
   coreId: string,
   address: string,
   signal: AbortSignal,
+  lines = 0,
 ): Promise<string | undefined> {
   const socket = createConnection({
     path,
@@ -618,7 +622,7 @@ export async function readCoreScreen(
   const reader = new CoreReader(socket);
   try {
     if ((await hello(socket, reader, false)) !== coreId) throw new CoreIdentityChangedError();
-    socket.write(request(2, "terminal.read", { terminal: address, lines: 0 }) + "\n");
+    socket.write(request(2, "terminal.read", { terminal: address, lines }) + "\n");
     let result: unknown;
     try {
       result = readReply(await reader.line(), 2);
@@ -883,14 +887,20 @@ export interface CoreAttachedInstance {
   createdMs: number;
 }
 
+/** 观察的附加选项。`history`：attach 时请 core 在首画前先重放的主屏历史行数（SIGO-287，本地 VT 用）。 */
+export interface CoreObserveOptions {
+  readonly history?: number;
+}
+
 export function observeCore(
   path: string,
   coreId: string,
   address: string,
   signal: AbortSignal,
   onInstance?: (instance: CoreAttachedInstance) => void,
+  options: CoreObserveOptions = {},
 ): AsyncGenerator<CoreObserveEvent> {
-  return readViewer(path, coreId, address, signal, undefined, onInstance);
+  return readViewer(path, coreId, address, signal, undefined, onInstance, options.history);
 }
 
 export async function openActiveCore(
@@ -979,6 +989,7 @@ async function* readViewer(
   signal: AbortSignal,
   active?: { grid: Grid; onReady: (send: SendViewerCommand) => void },
   onInstance?: (instance: CoreAttachedInstance) => void,
+  history?: number,
 ): AsyncGenerator<CoreObserveEvent> {
   const socket = createConnection({ path, signal });
   const reader = new CoreReader(socket);
@@ -999,6 +1010,7 @@ async function* readViewer(
             ...(active?.grid ?? { cols: 80, rows: 24 }),
             observe: !active,
             resize_notifications: !active,
+            ...(!active && history && { history }),
           }),
         ),
       ),

@@ -13,6 +13,7 @@ import {
   type TerminalHistoryScrollBlock,
   type TerminalScroll,
   type TerminalSearchState,
+  type TerminalSelectGesture,
   type TerminalView,
   type TerminalViewEvents,
   type TerminalViewSearchOptions,
@@ -146,6 +147,12 @@ class View implements TerminalView {
       requestRender: () => this.#loop.request(),
     });
 
+    // 选区手势只在 Host 提供时交给它算；只提供搜索的宿主（本地 VT，SIGO-287）按本地规则选。
+    const viewHost = this.#host;
+    const gestures = viewHost?.select && {
+      select: (gesture: TerminalSelectGesture) =>
+        viewHost.select?.(gesture) ?? Promise.resolve(null),
+    };
     this.#pointer = new PointerController({
       root: this.#root,
       canvas: this.#screen,
@@ -164,7 +171,7 @@ class View implements TerminalView {
       requestRender: () => this.#loop.request(),
       emitSelection: (text) => this.#events.emit("selection", text),
       emitMouse: (mouse) => this.#events.emit("input", { kind: "mouse", data: "", mouse }),
-      gestures: () => this.#host,
+      gestures: () => gestures,
       externalScroll: this.#externalScroll,
     });
 

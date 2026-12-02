@@ -19,7 +19,7 @@ import {
 import { toChannelSchema, type FromChannel, type ToChannel } from "./channel-protocol.ts";
 
 interface ChannelScope {
-  postMessage(message: FromChannel): void;
+  postMessage(message: FromChannel, transfer?: Transferable[]): void;
   addEventListener(type: "message", listener: (event: MessageEvent<unknown>) => void): void;
 }
 
@@ -266,7 +266,36 @@ function handle(message: ToChannel) {
       else post({ t: "unsent", mountId: mount.id, bytes: message.data.byteLength });
       return;
     }
+    case "history":
+    case "search":
+      query(message);
+      return;
   }
+}
+
+/** 本地历史与搜索（SIGO-287）：在引擎里读，结果带 SAB 帧号转回主线程。 */
+function query(message: Extract<ToChannel, { t: "history" | "search" }>) {
+  const mount = mounts.get(message.mountId);
+  if (!engine || !mount?.engineMounted) {
+    post({ t: "failed", req: message.req });
+    return;
+  }
+  const id = String(mount.id);
+  if (message.t === "history")
+    engine.history(id, message.start, message.count).then(
+      (history) => {
+        const reply: FromChannel = { t: "history", req: message.req, ...history };
+        scope.postMessage(reply, [history.cells.buffer, history.extras.buffer]);
+      },
+      () => post({ t: "failed", req: message.req }),
+    );
+  else
+    engine
+      .search(id, message.needle, { caseSensitive: message.caseSensitive, limit: message.limit })
+      .then(
+        (found) => post({ t: "search", req: message.req, ...found, matches: [...found.matches] }),
+        () => post({ t: "failed", req: message.req }),
+      );
 }
 
 scope.addEventListener("message", (event) => {

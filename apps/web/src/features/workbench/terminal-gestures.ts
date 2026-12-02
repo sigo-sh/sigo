@@ -17,7 +17,7 @@ export function terminalViewHost(
   subscription: Pick<TerminalSubscription, "select" | "search" | "searchAvailable">,
   mirror: ScreenMirror,
   visibleGrid: () => number | undefined = () => 0,
-): TerminalViewHost {
+): TerminalViewHost & Required<Pick<TerminalViewHost, "select">> {
   return {
     async select(gesture) {
       const grid = visibleGrid();

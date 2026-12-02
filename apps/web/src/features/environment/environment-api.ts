@@ -3,6 +3,7 @@ import {
   controlReceiptSchema,
   readTerminalEvents,
   terminalControlEventSchema,
+  terminalHistoryReplySchema,
   terminalRerunReceiptSchema,
   type ControlReceipt,
   type ControlVersion,
@@ -158,6 +159,27 @@ export async function rerunTerminal(
     .post("/api/terminal/rerun", { json: { ...proof, reference }, ...(signal && { signal }) })
     .json();
   return terminalRerunReceiptSchema.parse(reply).address;
+}
+
+/**
+ * 补拉更早历史（SIGO-287）：core 读出的屏幕之上 `lines` 行历史加当前屏幕的纯文本（最旧在前）。
+ * 本地 VT 的历史到顶后用，按内容与本地历史对齐（earlier-history.ts）。
+ */
+export async function readEarlierHistory(
+  client: EnvironmentClient,
+  reference: TerminalReference,
+  lines: number,
+  signal?: AbortSignal,
+): Promise<string> {
+  const proof = await workbenchProof(client, "observe", signal);
+  const reply = await client.api
+    .post("/api/terminal/history", {
+      json: { ...proof, reference, lines },
+      timeout: 30_000,
+      ...(signal && { signal }),
+    })
+    .json();
+  return terminalHistoryReplySchema.parse(reply).text;
 }
 
 /**

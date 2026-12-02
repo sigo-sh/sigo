@@ -3,7 +3,13 @@
 import { INFO, modeBit } from "./layout.ts";
 import { parseToWorker, type FromWorker, type ToWorker } from "./protocol.ts";
 import { ScreenWriter } from "./screen.ts";
-import { createVtRuntime, WRITE_SLICE_BYTES, type VtRuntime, type VtTerminal } from "./vt.ts";
+import {
+  createVtRuntime,
+  WRITE_SLICE_BYTES,
+  type ScreenStamp,
+  type VtRuntime,
+  type VtTerminal,
+} from "./vt.ts";
 
 /** worker 这一侧的收发口。 */
 export interface WorkerScope {
@@ -88,23 +94,27 @@ export function startVtWorker(scope: WorkerScope): void {
     }
   }
 
+  /** 给一个终端喂至多 `budget` 字节的积压。 */
+  function feed(entry: Mounted, budget: number) {
+    while (budget > 0 && entry.queue.length > 0) {
+      const head = entry.queue[0];
+      if (!head) break;
+      const part = head.byteLength <= budget ? head : head.subarray(0, budget);
+      entry.vt.write(part);
+      budget -= part.byteLength;
+      entry.queued -= part.byteLength;
+      if (part === head) entry.queue.shift();
+      else entry.queue[0] = head.subarray(part.byteLength);
+      entry.dirty = true;
+    }
+  }
+
   /** 轮流给每个有积压的终端喂一片（≤64 KB），然后发布；还有积压就让出线程再来。 */
   function pump() {
     if (stopped || !runtime) return;
     let pending = false;
     for (const [id, entry] of terminals) {
-      let budget = WRITE_SLICE_BYTES;
-      while (budget > 0 && entry.queue.length > 0) {
-        const head = entry.queue[0];
-        if (!head) break;
-        const part = head.byteLength <= budget ? head : head.subarray(0, budget);
-        entry.vt.write(part);
-        budget -= part.byteLength;
-        entry.queued -= part.byteLength;
-        if (part === head) entry.queue.shift();
-        else entry.queue[0] = head.subarray(part.byteLength);
-        entry.dirty = true;
-      }
+      feed(entry, WRITE_SLICE_BYTES);
       publish(id, entry);
       if (entry.queue.length > 0) pending = true;
     }
@@ -136,6 +146,15 @@ export function startVtWorker(scope: WorkerScope): void {
     } catch (error) {
       post({ t: "failed", req, reason: error instanceof Error ? error.message : String(error) });
     }
+  }
+
+  /** 结果对应的 SAB 帧；同步输出压着发布（读走的脏行还没整屏补发）时 SAB 落后于终端，标为 held。 */
+  function stamp(entry: Mounted): ScreenStamp {
+    return {
+      frame: entry.screen.frame,
+      scrollback: entry.screen.scrollback,
+      held: entry.needsFull,
+    };
   }
 
   function mounted(id: string): Mounted {
@@ -196,17 +215,25 @@ export function startVtWorker(scope: WorkerScope): void {
       case "history":
         return reply(message.req, () => {
           const entry = mounted(message.id);
-          // 先把积压的脏行发布掉：读历史会吸收终端的脏标记。
+          // 先喂完之前送达的字节并发布：读历史会吸收终端的脏标记；结果也要和 SAB 的同一帧对得上。
+          feed(entry, entry.queued);
           publish(message.id, entry);
-          return entry.vt.history(message.start, message.count);
+          return { ...entry.vt.history(message.start, message.count), ...stamp(entry) };
         });
       case "search":
-        return reply(message.req, () =>
-          mounted(message.id).vt.search(message.needle, {
-            caseSensitive: message.caseSensitive,
-            limit: message.limit,
-          }),
-        );
+        return reply(message.req, () => {
+          const entry = mounted(message.id);
+          // 匹配覆盖之前送达的全部字节；坐标按此刻的终端算，先发布，调用方才能套到同一帧的画面上（SIGO-287）。
+          feed(entry, entry.queued);
+          publish(message.id, entry);
+          return {
+            ...entry.vt.search(message.needle, {
+              caseSensitive: message.caseSensitive,
+              limit: message.limit,
+            }),
+            ...stamp(entry),
+          };
+        });
       case "flush":
         flushes.push(message.req);
         schedule();

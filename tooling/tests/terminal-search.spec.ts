@@ -39,125 +39,161 @@ async function checkSearchAxe(search: Locator) {
   expect(violations).toEqual([]);
 }
 
-test("浏览器在当前终端搜索、循环并恢复输入焦点", async ({ page }) => {
-  test.setTimeout(60_000);
-  const root = mkdtempSync("/tmp/sigo-terminal-search-");
-  let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let local: LocalEnvironment | undefined;
-  try {
-    // 回环断言使用静止历史；持续输出与代次重置由下方用例单独验证。
-    core = await startCore(join(root, "core"), probeName, undefined, { mode: "history-keys" });
-    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.emulateMedia({ colorScheme: "light" });
-    await page.addInitScript({
-      path: createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
-    });
-    await local.signIn(page);
-    const api = await installApiProbe(page);
-    const takeCount = async () => (await api.requests("/api/terminal/control")).length;
-    await page.goto(local.href);
-    await page.getByRole("link", { name: probeName, exact: true }).click();
-    const { output, input, search, query } = terminal(page);
-    await expect(output.locator("canvas")).toBeVisible();
-    const apple = await page.evaluate(() => /Macintosh/.test(navigator.userAgent));
-    const open = apple ? "Meta+f" : "Control+Shift+f";
+/**
+ * 两条呈现路径（ADR-0028 过渡期）：Host 走差分帧与 Host 搜索；本地路径由本页开关打开，搜索在解析 worker 里的
+ * libghostty 完成，接管经数据通道（不发 `/api/terminal/control`）。
+ */
+const PRESENTATIONS = ["host", "local"] as const;
+type Presentation = (typeof PRESENTATIONS)[number];
 
-    await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
-    const ordinary = page.getByRole("dialog", { name: "命令面板" }).getByRole("combobox");
-    await expect(ordinary).toBeFocused();
-    await ordinary.press(open);
-    await expect(search).toHaveCount(0);
-    await expect(ordinary).toBeFocused();
-    await ordinary.press("Escape");
+/** Host 路径保留原标题（设计稿 manifest 以它为 fixture），本地路径加后缀。 */
+function titled(title: string, presentation: Presentation) {
+  return presentation === "host" ? title : `${title}（本地 VT）`;
+}
 
-    await output.press(open);
-    await expect(search).toHaveCount(0);
-    await expect(output).toBeFocused();
+async function usePresentation(page: Page, presentation: Presentation) {
+  if (presentation === "local")
+    await page.addInitScript(() => localStorage.setItem("sigo:local-presentation", "on"));
+}
 
-    await output.press("Enter");
-    await expect(input).toBeFocused();
-    await expect.poll(takeCount).toBeGreaterThan(0);
-    const before = await core.probe();
-    const beforeTakes = await takeCount();
-    if (core.writeOutput) {
-      const history = Array.from(
-        { length: 90 },
-        (_, index) => `HISTORY-${String(index).padStart(3, "0")}`,
-      ).join("\r\n");
-      core.writeOutput(`\r\n${history}\r\n`);
-    }
-    await input.press(open);
-    await expect(query).toBeFocused();
-    await expect(search.getByRole("status")).toHaveText("搜索当前终端的屏幕与已加载历史");
-    await query.fill("keys[");
-    await expect(search.getByRole("status")).toHaveText("第 1 项，共 1 项");
-    await query.fill("history-00");
-    await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
-    await query.press("Shift+Enter");
-    await expect(search.getByRole("status")).toHaveText("第 10 项，共 10 项");
-    await query.press("Enter");
-    await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
-    if (apple) {
-      await query.press("Meta+Shift+g");
-      await expect(search.getByRole("status")).toHaveText("第 10 项，共 10 项");
-      await query.press("Meta+g");
-      await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
-    }
+for (const presentation of PRESENTATIONS)
+  test(titled("浏览器在当前终端搜索、循环并恢复输入焦点", presentation), async ({ page }) => {
+    test.setTimeout(60_000);
+    const localVt = presentation === "local";
+    const root = mkdtempSync("/tmp/sigo-terminal-search-");
+    let core: Awaited<ReturnType<typeof startCore>> | undefined;
+    let local: LocalEnvironment | undefined;
+    try {
+      // 回环断言使用静止历史；持续输出与代次重置由下方用例单独验证。
+      core = await startCore(join(root, "core"), probeName, undefined, { mode: "history-keys" });
+      local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.addInitScript({
+        path: createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+      });
+      await usePresentation(page, presentation);
+      await local.signIn(page);
+      const api = await installApiProbe(page);
+      // 本地路径的接管随数据通道发出，不经 `/api/terminal/control`：以探针的 PTY 读数为准。
+      const takeCount = async () =>
+        localVt ? 1 : (await api.requests("/api/terminal/control")).length;
+      await page.goto(local.href);
+      await page.getByRole("link", { name: probeName, exact: true }).click();
+      const { output, input, search, query } = terminal(page);
+      await expect(output.locator("canvas")).toBeVisible();
+      if (localVt) expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+      const apple = await page.evaluate(() => /Macintosh/.test(navigator.userAgent));
+      const open = apple ? "Meta+f" : "Control+Shift+f";
 
-    const exact = search.getByRole("button", { name: "区分大小写" });
-    await exact.click();
-    await expect(exact).toHaveAttribute("aria-pressed", "true");
-    await expect(search.getByRole("status")).toHaveText("没有匹配");
-    await query.fill("HISTORY-00");
-    await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
-    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-    await checkSearchAxe(search);
-    await page.screenshot({ path: screenshot("search-web-matches.light.png") });
+      await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
+      const ordinary = page.getByRole("dialog", { name: "命令面板" }).getByRole("combobox");
+      await expect(ordinary).toBeFocused();
+      await ordinary.press(open);
+      await expect(search).toHaveCount(0);
+      await expect(ordinary).toBeFocused();
+      await ordinary.press("Escape");
 
-    if (core.writeOutput) {
-      await query.fill("OUTPUT-LATER");
-      await expect(search.getByRole("status")).toHaveText("没有匹配");
-      core.writeOutput("\r\nOUTPUT-LATER\r\n");
+      await output.press(open);
+      await expect(search).toHaveCount(0);
+      await expect(output).toBeFocused();
+
+      await output.press("Enter");
+      await expect(input).toBeFocused();
+      await expect.poll(takeCount).toBeGreaterThan(0);
+      const before = await core.probe();
+      const beforeTakes = await takeCount();
+      if (core.writeOutput) {
+        const history = Array.from(
+          { length: 90 },
+          (_, index) => `HISTORY-${String(index).padStart(3, "0")}`,
+        ).join("\r\n");
+        core.writeOutput(`\r\n${history}\r\n`);
+      }
+      await input.press(open);
+      await expect(query).toBeFocused();
+      await expect(search.getByRole("status")).toHaveText("搜索当前终端的屏幕与已加载历史");
+      await query.fill("keys[");
       await expect(search.getByRole("status")).toHaveText("第 1 项，共 1 项");
+      await query.fill("history-00");
+      await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
+      await query.press("Shift+Enter");
+      await expect(search.getByRole("status")).toHaveText("第 10 项，共 10 项");
+      await query.press("Enter");
+      await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
+      if (apple) {
+        await query.press("Meta+Shift+g");
+        await expect(search.getByRole("status")).toHaveText("第 10 项，共 10 项");
+        await query.press("Meta+g");
+        await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
+      }
+
+      const exact = search.getByRole("button", { name: "区分大小写" });
+      await exact.click();
+      await expect(exact).toHaveAttribute("aria-pressed", "true");
+      await expect(search.getByRole("status")).toHaveText("没有匹配");
+      await query.fill("HISTORY-00");
+      await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
+      await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+      await checkSearchAxe(search);
+      await page.screenshot({
+        path: localVt
+          ? join(evidenceDir("SIGO-287"), "search-local-matches.light.png")
+          : screenshot("search-web-matches.light.png"),
+      });
+
+      if (core.writeOutput) {
+        await query.fill("OUTPUT-LATER");
+        await expect(search.getByRole("status")).toHaveText("没有匹配");
+        core.writeOutput("\r\nOUTPUT-LATER\r\n");
+        await expect(search.getByRole("status")).toHaveText("第 1 项，共 1 项");
+      }
+
+      await query.press("Escape");
+      await expect(search).toHaveCount(0);
+      await expect(input).toBeFocused();
+      await input.press("x");
+      await expect
+        .poll(core.probe)
+        .toMatchObject({ keys: `${before.keys}78`, grid: before.grid, pid: before.pid });
+      expect(await takeCount()).toBe(beforeTakes);
+      // 本地路径：画面与搜索都不经 Host 的屏幕通道，接管也不走 HTTP。
+      if (localVt) {
+        expect(await api.requests("/api/terminal/screen/update")).toEqual([]);
+        expect(await api.requests("/api/terminal/control")).toEqual([]);
+      }
+      await test.info().attach("Web 搜索前后的 PTY 与接管探针", {
+        body: JSON.stringify({ before, after: await core.probe(), takeRequests: beforeTakes }),
+        contentType: "application/json",
+      });
+
+      // 夹具注入的历史不进入重连快照。用真实 core 在新视图上重建同一视觉状态。
+      if (core.writeOutput) return;
+      const view = output.locator("[data-terminal-view]");
+      const lightView = await view.elementHandle({ timeout: 5_000 });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+      await expect.poll(() => lightView.evaluate((element) => element.isConnected)).toBe(false);
+      await expect(view.locator("canvas")).toBeVisible();
+      await page.getByRole("button", { name: "搜索当前终端" }).click();
+      await expect(query).toBeEditable();
+      await exact.click();
+      await query.fill("HISTORY-00");
+      await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
+      await checkSearchAxe(search);
+      await page.screenshot({
+        path: localVt
+          ? join(evidenceDir("SIGO-287"), "search-local-matches.dark.png")
+          : screenshot("search-web-matches.dark.png"),
+      });
+    } finally {
+      await cleanUp(
+        () => local?.dispose(),
+        () => core?.stop(),
+        () => rmSync(root, { recursive: true, force: true }),
+      );
     }
-
-    await query.press("Escape");
-    await expect(search).toHaveCount(0);
-    await expect(input).toBeFocused();
-    await input.press("x");
-    await expect
-      .poll(core.probe)
-      .toMatchObject({ keys: `${before.keys}78`, grid: before.grid, pid: before.pid });
-    expect(await takeCount()).toBe(beforeTakes);
-    await test.info().attach("Web 搜索前后的 PTY 与接管探针", {
-      body: JSON.stringify({ before, after: await core.probe(), takeRequests: beforeTakes }),
-      contentType: "application/json",
-    });
-
-    // 夹具注入的历史不进入重连快照。用真实 core 在新视图上重建同一视觉状态。
-    if (core.writeOutput) return;
-    const view = output.locator("[data-terminal-view]");
-    const lightView = await view.elementHandle({ timeout: 5_000 });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-    await expect.poll(() => lightView.evaluate((element) => element.isConnected)).toBe(false);
-    await expect(view.locator("canvas")).toBeVisible();
-    await page.getByRole("button", { name: "搜索当前终端" }).click();
-    await expect(query).toBeEditable();
-    await exact.click();
-    await query.fill("HISTORY-00");
-    await expect(search.getByRole("status")).toHaveText("第 1 项，共 10 项");
-    await checkSearchAxe(search);
-    await page.screenshot({ path: screenshot("search-web-matches.dark.png") });
-  } finally {
-    await cleanUp(
-      () => local?.dispose(),
-      () => core?.stop(),
-      () => rmSync(root, { recursive: true, force: true }),
-    );
-  }
-});
+  });
 
 test("桌面原生搜索快捷键只打开一次且恢复终端焦点 @desktop", async () => {
   test.skip(
@@ -471,6 +507,155 @@ test("真实终端的同步改写与持续输出不会把旧页用到新画面",
     });
   } finally {
     releasePage();
+    await cleanUp(
+      () => local?.dispose(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+test("本地 VT：1004 个匹配一次给全，首尾循环并把当前项滚进视口（本地历史）", async ({ page }) => {
+  test.setTimeout(60_000);
+  const root = mkdtempSync("/tmp/sigo-local-search-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), probeName, undefined, { mode: "search-history" });
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript({
+      path: createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+    });
+    await usePresentation(page, "local");
+    const screen = await captureScreen(page);
+    await local.signIn(page);
+    const api = await installApiProbe(page);
+    await page.goto(local.href);
+    await page.getByRole("link", { name: probeName, exact: true }).click();
+    const { output, query, search } = terminal(page);
+    await expect(output.locator("canvas")).toBeVisible();
+    expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+    const before = await core.probe();
+    await page.getByRole("button", { name: "搜索当前终端" }).click({ timeout: 5000 });
+    await expect(query).toBeEditable();
+    core.writeOutput?.(
+      Array.from(
+        { length: 1004 },
+        (_, index) =>
+          `${String(index).padStart(4, "0")} ${index ? "NEEDLE-PAGE" : "needle-page"}\r\n`,
+      ).join(""),
+    );
+    const status = search.getByRole("status");
+    await query.fill("needle-page");
+    // 匹配都在本地：不分页，没有「当前页已加载」。
+    await expect(status).toHaveText("第 1 项，共 1004 项");
+    const latestFirst = Date.now();
+    await query.press("Shift+Enter");
+    await expect(status).toHaveText("第 1004 项，共 1004 项");
+    // 最旧的匹配在本地历史深处：视图滚过去，渲染器画出按页读回的历史行。
+    await expect.poll(screen).toContain("0000 needle-page");
+    const revealMs = Date.now() - latestFirst;
+    await checkSearchAxe(search);
+    await page.screenshot({ path: join(evidenceDir("SIGO-287"), "search-local-large.light.png") });
+    await query.press("Enter");
+    await expect(status).toHaveText("第 1 项，共 1004 项");
+    await expect.poll(screen).toContain("1003 NEEDLE-PAGE");
+    await query.press("Shift+Enter");
+    for (const index of [1003, 1002, 1001, 1000]) {
+      await query.press("Shift+Enter");
+      await expect(status).toHaveText(`第 ${index} 项，共 1004 项`);
+    }
+    await expect.poll(screen).toContain("0003 NEEDLE-PAGE");
+    await search.getByRole("button", { name: "区分大小写" }).click();
+    await expect(status).toHaveText("第 1 项，共 1 项");
+    await expect.poll(screen).toContain("0000 needle-page");
+    await query.press("Escape");
+    await expect(search).toHaveCount(0);
+    expect(await core.probe()).toEqual(before);
+    expect(await api.requests("/api/terminal/control")).toEqual([]);
+    expect(await api.requests("/api/terminal/screen/update")).toEqual([]);
+    await test.info().attach("本地搜索前后的 PTY 探针与滚到最旧匹配的耗时", {
+      body: JSON.stringify({ before, after: await core.probe(), revealMs }),
+      contentType: "application/json",
+    });
+  } finally {
+    await cleanUp(
+      () => local?.dispose(),
+      () => core?.stop(),
+      () => rmSync(root, { recursive: true, force: true }),
+    );
+  }
+});
+
+test("本地 VT：持续输出保持当前项，同步输出期间等画面跟上，清屏后按新画面重搜", async ({
+  page,
+}) => {
+  test.skip(!process.env.SIGO_TEST_HC, "需要真实隔离 core 的同步输出和清屏");
+  test.setTimeout(30_000);
+  const root = mkdtempSync("/tmp/sigo-local-search-display-");
+  let core: Awaited<ReturnType<typeof startCore>> | undefined;
+  let local: LocalEnvironment | undefined;
+  try {
+    core = await startCore(join(root, "core"), probeName, undefined, { mode: "search-history" });
+    const probe = core.probe;
+    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await usePresentation(page, "local");
+    const screen = await captureScreen(page);
+    await local.signIn(page);
+    await page.goto(local.href);
+    await page.getByRole("link", { name: probeName, exact: true }).click();
+    const { output, query, search } = terminal(page);
+    await expect(output.locator("canvas")).toBeVisible();
+    const before = await probe();
+    await page.getByRole("button", { name: "搜索当前终端" }).press("Enter");
+    await expect(query).toBeEditable();
+    const status = search.getByRole("status");
+
+    await query.fill("needle-page");
+    await expect(status).toHaveText("第 1 项，共 1004 项");
+    await query.press("Enter");
+    await expect(status).toHaveText("第 2 项，共 1004 项");
+    // 只改标题与一格光标的输出：重搜后仍停在同一项。
+    core.update("q");
+    await expect.poll(probe).toMatchObject({ keys: `${before.keys}71` });
+    await page.waitForTimeout(500);
+    await expect(status).toHaveText("第 2 项，共 1004 项");
+    await query.press("Enter");
+    await expect(status).toHaveText("第 3 项，共 1004 项");
+
+    // 同步输出（DEC 2026）期间 SAB 不发布，搜索等画面跟上，不把终端里还没显示的字当结果。
+    core.update("s");
+    await expect.poll(probe).toMatchObject({ keys: `${before.keys}7173` });
+    await query.fill("SYNC-ONLY");
+    await expect(status).toHaveText(/^(正在等待终端画面更新…|第 1 项，共 1 项)$/);
+    const waited = await status.textContent();
+    core.update("e");
+    await expect(status).toHaveText("第 1 项，共 1 项");
+    await expect.poll(screen).toContain("SYNC-ONLY");
+
+    // 清掉历史与屏幕：本地历史缓存作废，结果换成新画面上的。
+    await query.fill("needle-page");
+    await expect(status).toHaveText(/^第 1 项，共 100[34] 项$/);
+    core.update("r");
+    await expect.poll(probe).toMatchObject({ tick: 16 });
+    await expect(status).toHaveText("第 1 项，共 1 项");
+    await expect.poll(screen).toContain("REFRESHED NEEDLE-PAGE");
+    await query.press("Escape");
+    await expect(search).toHaveCount(0);
+    const after = await probe();
+    expect(after).toMatchObject({
+      keys: `${before.keys}71736572`,
+      grid: before.grid,
+      pid: before.pid,
+    });
+    await test.info().attach("本地搜索：同步输出与清屏前后的 PTY 探针", {
+      body: JSON.stringify({ before, after, waited }),
+      contentType: "application/json",
+    });
+  } finally {
     await cleanUp(
       () => local?.dispose(),
       () => core?.stop(),

@@ -170,7 +170,8 @@ export interface TerminalViewSearchOptions {
  * Host 的历史序号之间换算（镜像的 `sequenceOfRow` / `rowOfSequence`）。不给时视图退回本地按格 / 按词选区，没有搜索。
  */
 export interface TerminalViewHost {
-  select(gesture: TerminalSelectGesture): Promise<TerminalSelectOutcome | null>;
+  /** 不给时选区按视图本地规则算（本地 VT 路径只提供搜索，SIGO-287）。 */
+  select?(gesture: TerminalSelectGesture): Promise<TerminalSelectOutcome | null>;
   search(
     query: string,
     options?: TerminalViewSearchOptions,

@@ -28,6 +28,13 @@ import type { WorkbenchAccess } from "./workbench.ts";
 // mount 记录声明要挂的终端；接管、输入经 TerminalControl 仲裁，接管代次（epoch）由这里按挂载单调分配，
 // 客户端按 takeId 对账。
 
+/**
+ * 挂载时请 core 先重放的主屏历史行数（SIGO-287）。客户端本地 VT 给可见终端留 10000 行（ADR-0028「本地历史」）；
+ * 这里少重放一截，留出余量：挂上后新输出先填满余量才开始裁最旧的行，补拉的更早历史与本地最旧一行在这段时间里
+ * 保持首尾相接。
+ */
+export const LOCAL_ATTACH_HISTORY_LINES = 8000;
+
 /** 一条通道最多同时挂的终端（本机全挂，ADR-0028）。超出的 mount 回 `unmounted limit`。 */
 const MAX_MOUNTS = 512;
 /** 待写字节超过这个值时，终端输出暂停转发，等传输层排空。 */
@@ -287,7 +294,15 @@ class DataChannel implements OpenChannel {
   async #run(mount: Mount) {
     const { coreSessions, environmentId, terminalControl } = this.#options;
     const signal = AbortSignal.any([this.#lifetime.signal, mount.controller.signal]);
-    const events = observeTerminal(coreSessions, environmentId, mount.reference, signal);
+    // 本地 VT 要在首画前拿到 core 的近期历史（与客户端保留的行数一致），回看与搜索才不只剩一屏（SIGO-287）。
+    const events = observeTerminal(
+      coreSessions,
+      environmentId,
+      mount.reference,
+      signal,
+      undefined,
+      { history: LOCAL_ATTACH_HISTORY_LINES },
+    );
     let reason: UnmountReason = "terminal_ended";
     let unwatch: (() => void) | undefined;
     try {

@@ -103,6 +103,13 @@ export interface ViewerConnection {
     visibilityChanged(visible: boolean): void;
     /** 场景交接的接管确认：本机持有输入权（代替 Host 路径的接管回执）。 */
     confirmed(): boolean;
+    /**
+     * 补拉更早历史用的锚（SIGO-287）：本地最旧的几行文字（历史为空时是屏幕顶部几行）与本地历史行数、屏幕行数。
+     * 备用屏没有可回看的主屏历史，为 undefined。
+     */
+    oldestLines(
+      count: number,
+    ): Promise<{ lines: string[]; scrollback: number; rows: number } | undefined>;
   };
   /** 获得注意时视口还没排好版，接管留到排好版（逐帧重试）或下一次尺寸变化。 */
   attendOnResize?: boolean;
