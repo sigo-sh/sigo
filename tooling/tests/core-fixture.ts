@@ -50,6 +50,10 @@ export interface ProbeReading {
   keys: string;
   tick?: number;
   resizeRedraws?: number;
+  /** 探针收到的 SIGWINCH 次数（真实 core）。 */
+  winches?: number;
+  /** 最近 16 次 SIGWINCH 时的 PTY 行列（`列x行`）。 */
+  winchGrids?: string[];
 }
 
 /** 夹具 t7 上报的 Agent 状态（OSC 7501 的线上事实），让 Inbox 出现一条可标记的条目；真实 core 不支持。 */

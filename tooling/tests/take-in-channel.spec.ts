@@ -30,6 +30,9 @@ const pane = (id: string, terminal: string) => ({ id, type: "block", content: { 
 
 type Grid = [number, number];
 
+/** 没有 active 客户端时 core 给 PTY 的默认尺寸（接管交接时旧流断开的那一下）。 */
+const CORE_DETACHED_GRID = "200x120";
+
 /** 可见窗格标题栏标出的 core 行列。 */
 async function paneGrid(page: Page): Promise<Grid | undefined> {
   const label = await page
@@ -190,7 +193,7 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
     // AC4：两端交替获得注意。每次只有获得注意的那一端发一次接管；被接走的一端挂上提示条、窗格变矮，
     // 也不抢回来，PTY 行列在两次注意之间保持不变。
     // 窗格高度可能随「正在查看」等提示变：每轮以获得注意那一端此刻标题栏的行列为准。
-    const rounds: { who: string; grid: Grid; takes: [number, number] }[] = [];
+    const rounds: { who: string; grid: Grid; takes: [number, number]; winches: string[] }[] = [];
     let previous = pageGrid;
     for (let round = 0; round < 2; round += 1) {
       for (const [who, device] of [
@@ -198,6 +201,7 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
         ["page", page],
       ] as const) {
         const before: [number, number] = [await takesOf(page, "t8"), await takesOf(other, "t8")];
+        const winchesBefore = (await probeB()).winches ?? 0;
         await attend(device);
         await expect
           .poll(async () => {
@@ -207,7 +211,8 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
             );
           })
           .toBe(true);
-        // 接管时对方的提示条还在，提示条随回执撤掉、窗格变高后本端再按新高度改一次（本端自己跟窗格，不是两端在抢）。
+        // 获得注意的一端先撤掉自己的提示条（被接走时挂的），按撤掉后的窗格高度接管：程序只收到一次 SIGWINCH
+        // （SIGO-290 收口；之前按带提示条的高度接管、提示条撤掉后再改一次，两次）。
         await new Promise((resolve) => setTimeout(resolve, 500));
         await expect
           .poll(async () => (await ptyB()).join() === (await paneGrid(device))?.join())
@@ -220,7 +225,14 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
         expect(after).toEqual(
           device === page ? [before[0] + 1, before[1]] : [before[0], before[1] + 1],
         );
-        rounds.push({ who, grid, takes: after });
+        const probed = await probeB();
+        const count = (probed.winches ?? 0) - winchesBefore;
+        const resized = count > 0 ? (probed.winchGrids ?? []).slice(-count) : [];
+        // 旧的 active 流断开时 core 先把 PTY 退回默认尺寸（core 侧行为，不归客户端）；客户端这一端只改一次，
+        // 一步到撤掉提示条后的窗格尺寸。
+        const requested = resized.filter((size) => size !== CORE_DETACHED_GRID);
+        expect(requested, `${who} 获得注意后 PTY 尺寸只改一次`).toEqual([grid.join("x")]);
+        rounds.push({ who, grid, takes: after, winches: resized });
         previous = grid;
       }
     }
@@ -228,8 +240,12 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
     // 对方接走后把 t8 切到后台（它的租约挂起，本端看到的是「没人持有」）：本端缩窗口只是窗格尺寸变化，
     // 不算获得注意，不能把对方后台持有的终端改成本端尺寸。
     await attend(other);
+    // 接管要等提示条撤掉后的那一帧：先等 PTY 离开本端的尺寸，再核对它是对方标题栏的行列。
     await expect
-      .poll(async () => (await ptyB()).join() === (await paneGrid(other))?.join())
+      .poll(async () => {
+        const pty = await ptyB();
+        return pty.join() !== previous.join() && pty.join() === (await paneGrid(other))?.join();
+      })
       .toBe(true);
     const suspendedGrid = await ptyB();
     await selectTab(other, "甲");

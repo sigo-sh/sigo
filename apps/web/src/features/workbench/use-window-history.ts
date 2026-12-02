@@ -105,8 +105,9 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
       if (restoring) return;
       const { displayed, phase } = scene.snapshot();
       const target = next.target;
+      // 自己发布（完整交接）或就地呈现（SIGO-290）后写的地址：画面已经是它，不再按地址打开一次。
       if (
-        phase === "published" &&
+        (phase === "published" || phase === "idle") &&
         displayed &&
         action.type === "PUSH" &&
         router.buildLocation(sceneLink(displayed)).href === location.href

@@ -86,6 +86,10 @@ interface SwitchReading {
   firstChangeMs: number | undefined;
   /** 松开到主区首个新场景帧。 */
   mainMs: number | undefined;
+  /** 松开到选中态写进 DOM（MutationObserver，页面内计时）。 */
+  selectionMs?: number | undefined;
+  /** 页面内逐帧核对的异常帧：可见窗格画面没贴着视口顶，或出现「完整画面」。 */
+  blanks?: string[];
   /** 选中态首次换过去的帧与主区首个新场景帧是否同一帧。 */
   sameFrame: boolean;
   /** 选中态与主区不一致的帧数。 */
@@ -157,6 +161,26 @@ function inspectSwitch(
 /** 页面里最近一次指针松开的墙钟时间（epoch 毫秒）。 */
 async function lastRelease(page: Page): Promise<number> {
   return page.evaluate(() => (Reflect.get(window, "__releases") as number[]).at(-1) ?? 0);
+}
+
+/** 松开之后 `ms` 毫秒内的异常帧（空白、错位或出现「完整画面」）。 */
+async function blankFrames(page: Page, released: number, ms = 600): Promise<string[]> {
+  return page.evaluate(
+    ([after, span]) =>
+      (Reflect.get(window, "__blanks") as [number, string][])
+        .filter(([time]) => time >= after && time <= after + span)
+        .map(([time, what]) => `${Math.round(time - after)}ms ${what}`),
+    [released, ms] as const,
+  );
+}
+
+/** 松开之后选中态第一次写进 DOM 的毫秒数。 */
+async function selectionWritten(page: Page, released: number): Promise<number | undefined> {
+  const written = await page.evaluate(
+    (after) => (Reflect.get(window, "__selections") as number[]).find((time) => time >= after),
+    released,
+  );
+  return written === undefined ? undefined : written - released;
 }
 
 async function center(selector: ReturnType<Page["locator"]>): Promise<Point> {
@@ -276,6 +300,36 @@ async function openWorkbench(page: Page, workbench: Workbench, thread: string, b
         (event) => releases.push(performance.timeOrigin + event.timeStamp),
         true,
       );
+      // 每帧核对可见窗格：画面第一行贴着视口顶（旧画面从原点画出，没露出大网格底部的空行或历史顶部），
+      // 也没有「完整画面」按钮。只记异常帧（时间、窗格地址、画面原点相对视口的偏移、是否有按钮）。
+      const blanks: [number, string][] = [];
+      Reflect.set(window, "__blanks", blanks);
+      const watch = () => {
+        for (const viewport of document.querySelectorAll<HTMLElement>(".terminal-viewport")) {
+          if (!viewport.offsetParent || viewport.closest("[hidden]")) continue;
+          const marker = viewport.querySelector("canvas[data-surface-pane]");
+          if (!marker) continue;
+          const offset = Math.round(
+            marker.getBoundingClientRect().top - viewport.getBoundingClientRect().top,
+          );
+          const fit = [
+            ...(viewport.closest("[data-layout-pane]")?.querySelectorAll("button") ?? []),
+          ].some((button) => button.textContent === "完整画面");
+          if (Math.abs(offset) > 24 || fit)
+            blanks.push([
+              performance.timeOrigin + performance.now(),
+              `${viewport.dataset.sceneAddress ?? "?"} offset=${offset}${fit ? " 完整画面" : ""}`,
+            ]);
+        }
+        requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+      // 选中态写进 DOM 的时刻（侧栏行、标签的 data-selected 变化），读数用来拆分「React 写选中态」的耗时。
+      const selections: number[] = [];
+      Reflect.set(window, "__selections", selections);
+      new MutationObserver(() =>
+        selections.push(performance.timeOrigin + performance.now()),
+      ).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-selected"] });
     },
     { thread, backend },
   );
@@ -331,10 +385,15 @@ async function switchOnce(
     await page.mouse.up();
   });
   const released = await lastRelease(page);
+  const selectionMs = await selectionWritten(page, released);
   // 移开鼠标，下一次取样不带悬停。
   await page.mouse.move(600, 10);
   await expect.poll(() => shownScene(page, left)).toBe(to);
-  return inspectSwitch(frames, sampler, SCENES[from], SCENES[to], indicators, left, released);
+  return {
+    ...inspectSwitch(frames, sampler, SCENES[from], SCENES[to], indicators, left, released),
+    selectionMs,
+    blanks: await blankFrames(page, released),
+  };
 }
 
 /** 主场景：Space、Tab、Inbox 切换（首次与回访）各采一次；中途核对后台更新与 PTY 尺寸。 */
@@ -456,22 +515,36 @@ async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workben
   return { readings, settled };
 }
 
+// 默认在主线程提交（ADR-0028 2026-12-03 修订）；worker 提交是可配置项，照样核对无中间帧，同帧只记读数。
 const CONFIGS = [
-  { thread: "worker", backend: "auto" },
-  { thread: "worker", backend: "webgl2" },
   { thread: "main", backend: "auto" },
+  { thread: "main", backend: "webgl2" },
+  { thread: "worker", backend: "auto" },
 ] as const;
 
 function summarize(readings: readonly SwitchReading[]) {
   return readings.map(
-    ({ name, visit, firstChangeMs, mainMs, sameFrame, intermediate, frames, timeline }) => ({
+    ({
+      name,
+      visit,
+      firstChangeMs,
+      mainMs,
+      selectionMs,
+      sameFrame,
+      intermediate,
+      blanks,
+      frames,
+      timeline,
+    }) => ({
       timeline: timeline.filter((entry) => !/^(old\/old|new\/new)@/.test(entry)),
       name,
       visit,
       firstChangeMs: firstChangeMs && Math.round(firstChangeMs * 10) / 10,
       mainMs: mainMs && Math.round(mainMs * 10) / 10,
+      selectionMs: selectionMs && Math.round(selectionMs * 10) / 10,
       sameFrame,
       intermediate: intermediate.length,
+      blanks: blanks?.length ?? 0,
       frames,
     }),
   );
@@ -497,6 +570,9 @@ for (const { thread, backend } of CONFIGS) {
       for (const reading of readings) {
         expect(reading.firstChangeMs, `${reading.name} 有变化帧`).toBeDefined();
         expect(reading.intermediate, `${reading.name} 主区中间帧`).toEqual([]);
+        expect(reading.blanks, `${reading.name} 空白或「完整画面」帧`).toEqual([]);
+        // 默认的主线程提交：侧栏 / 标签选中态与主区同帧（worker 提交领先 1–4 帧，只记读数）。
+        if (thread === "main") expect(reading.sameFrame, `${reading.name} 同帧`).toBe(true);
         test.info().annotations.push({
           type: `${variant} ${reading.name}（${reading.visit}）`,
           description: JSON.stringify({ sameFrame: reading.sameFrame, split: reading.splitFrames }),
@@ -534,6 +610,12 @@ for (const thread of ["worker", "main"] as const) {
         JSON.stringify({ thread, offset: sampler.offset, settled, summary, readings }, null, 2),
       );
       console.log(`SIGO-290 切换（SCK ${thread}）`, JSON.stringify(summary));
+      for (const reading of readings) {
+        expect(reading.blanks, `${reading.name} 空白或「完整画面」帧`).toEqual([]);
+        if (thread !== "main") continue;
+        expect(reading.intermediate, `${reading.name} 主区中间帧`).toEqual([]);
+        expect(reading.sameFrame, `${reading.name} 同帧`).toBe(true);
+      }
     } finally {
       await headed.close();
       await workbench?.local.dispose();
@@ -553,7 +635,7 @@ test("连续快速点击、前进后退、命令面板只呈现最后意图；25
   let workbench: Workbench | undefined;
   try {
     workbench = await startWorkbench(true);
-    await openWorkbench(page, workbench, "worker", "auto");
+    await openWorkbench(page, workbench, "main", "auto");
     const left = await sidebarRight(page);
     const sampler = cdpSampler(page);
     const url = () => new URL(page.url()).searchParams.get("space");

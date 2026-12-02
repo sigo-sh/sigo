@@ -76,6 +76,9 @@ const LEGACY_EDIT_BYTES = {
 
 const encoder = new TextEncoder();
 
+/** 重新获得注意时最多等提示条撤掉这么多帧，之后照常接管。 */
+const BANNER_WAIT_FRAMES = 6;
+
 /** 解析 worker 读回的一页历史 → 每行文字（去行尾空白）。 */
 function historyText(page: LocalHistory): string[] {
   const lines: string[] = [];
@@ -108,6 +111,12 @@ export async function observeLocalVt(
   let drawn: TerminalGrid | undefined;
   /** 获得注意时还接不了管（视图没挂、视口没排好版）：等排好版（尺寸变化、布局引擎给行列）再接。 */
   let attending = false;
+  /** 舞台就地把窗格换到了前台（`onPresented`），React 的可见性还没跟上。 */
+  let presented = false;
+  /** 被接走时挂了提示条（本端之前持有）：重新获得注意时先撤掉提示条，再按撤掉后的窗格尺寸接管。 */
+  let bannered = false;
+  /** 等提示条撤掉、窗格重新排版的那一帧。 */
+  let unbanner: number | undefined;
   let owner: "none" | "self" | "other" = "none";
   let takingId: number | undefined;
   /** 本机最近确实拿到过输入权（别处接手时才挂提示条）。 */
@@ -157,10 +166,12 @@ export async function observeLocalVt(
         }
         if (owner === "self") {
           held = true;
+          bannered = false;
           ports.setNotice(undefined);
           if (laidOut) followLayout(laidOut);
         } else if (owner === "other") {
           ports.setNotice({ holder: event.holder, banner: held });
+          bannered = held;
           held = false;
         }
         if (viewer.visible) ports.reportViewers(event.viewers);
@@ -223,6 +234,7 @@ export async function observeLocalVt(
         viewport: container,
         cell: () => view.cellSize,
         onGrid: followLayout,
+        onPresented,
       });
     follow();
     // 窗格挂上时可见（打开终端、切到这个标签）就是获得注意；后台挂着的不算（claim 看可见性）。
@@ -231,6 +243,28 @@ export async function observeLocalVt(
 
   function ownsInput() {
     return owner === "self" && takingId === undefined;
+  }
+
+  /** 本端定网格：持有输入权，或接管已发出（画面已按窗格尺寸本地 reflow）。 */
+  function ownsGrid() {
+    return owner === "self" || takingId !== undefined;
+  }
+
+  /**
+   * 舞台就地切场景（SIGO-290）：窗格换到前台就是获得注意。在点击的同一任务里按布局引擎给的行列接管（本地画面
+   * 当场 reflow，不等 PTY），并把视口同步排好、定位到最新：从没显示过的终端（PTY 还是别的尺寸）这一帧就从原点
+   * 画出旧画面，不露出大网格底部的空行，也不闪「完整画面」；程序随后收到 SIGWINCH 自行重画。
+   */
+  function onPresented(shown: boolean) {
+    presented = shown;
+    if (!shown) {
+      attending = false;
+      return;
+    }
+    mount.setVisible(true);
+    viewer.terminal?.setVisible(true);
+    claim(true);
+    detachViewport?.reveal();
   }
 
   /**
@@ -258,12 +292,22 @@ export async function observeLocalVt(
   function claim(force = false) {
     const container = ports.viewport();
     const view = viewer.terminal;
-    const attended = viewer.visible && !ports.host()?.closest("[hidden]") && hasAttention();
+    const attended =
+      (viewer.visible || presented) && !ports.host()?.closest("[hidden]") && hasAttention();
     if (!attended) {
       attending = false;
       return;
     }
     if (takingId !== undefined) return;
+    if (unbanner !== undefined) {
+      // 正等提示条撤掉：这期间的尺寸变化不按旧高度接管。
+      if (force) attending = true;
+      return;
+    }
+    if (force && owner === "other" && bannered) {
+      dropBanner();
+      return;
+    }
     const width = view?.cellSize.width;
     if (!container || !view || !width || container.clientWidth < 16 + 4 * width) {
       // 视图或视口还没就绪：这次获得注意留到排好版再接管。
@@ -284,6 +328,32 @@ export async function observeLocalVt(
     }
     // 别人持有或无人持有：只在获得注意时接管；后台挂着、窗格尺寸变化、别处接手都不算（ADR-0016）。
     if (force) takingId = mount.take(target.cols, target.rows);
+  }
+
+  /**
+   * 被接走的一端重新获得注意（SIGO-291 遗留）：提示条还挂着时窗格偏矮，按它接管、回执后提示条撤掉再改一次尺寸，
+   * 程序会收到两次 SIGWINCH。这里先撤提示条，等它从页面上撤掉（最多几帧）、按撤掉后的窗格重排，再接管一次到位。
+   */
+  function dropBanner() {
+    bannered = false;
+    attending = true;
+    ports.setNotice(undefined);
+    let frames = 0;
+    const settle = () => {
+      frames += 1;
+      // 提示条在窗格卡片里、终端视图外面：按窗格（单终端页按终端视图）找。
+      const viewport = ports.viewport();
+      const pane = viewport?.closest("[data-layout-pane]") ?? viewport?.closest(".terminal-view");
+      if (pane?.querySelector('[data-slot="pane-takeover"]') && frames < BANNER_WAIT_FRAMES) {
+        unbanner = requestAnimationFrame(settle);
+        return;
+      }
+      unbanner = undefined;
+      // 舞台重排给出新行列（followLayout 在 attending 时接管）；没有舞台的单终端页按视口量。
+      ports.stage?.relayout();
+      if (attending) claim(true);
+    };
+    unbanner = requestAnimationFrame(settle);
   }
 
   /** 没有输入权时先接管（接管 + RESIZE 一条记录）；之后的输入与图片在通道 worker 里排到回执之后。 */
@@ -384,7 +454,7 @@ export async function observeLocalVt(
       view.setSurface(surface);
       container?.style.setProperty("--surface-terminal", surface);
     }
-    detachViewport = ports.attachViewport(view, screen, ownsInput);
+    detachViewport = ports.attachViewport(view, screen, ownsGrid);
     view.setRetainCanvas(ports.retainCanvas());
     view.setVisible(drawing());
     view.on("input", onInput);
@@ -410,6 +480,7 @@ export async function observeLocalVt(
   viewer.localVt = {
     pasteImage,
     visibilityChanged(visible) {
+      if (!visible) presented = false;
       mount.setVisible(drawing());
       // 窗格变为可见就是获得注意：按本窗格尺寸接管（不等回执）。藏起来时撤掉还没兑现的那次。
       if (visible) claim(true);
@@ -431,6 +502,7 @@ export async function observeLocalVt(
     "abort",
     () => {
       cancelAnimationFrame(frame);
+      if (unbanner !== undefined) cancelAnimationFrame(unbanner);
       leaveStage?.();
       resizeObserver.disconnect();
       window.removeEventListener("focus", onAttention);

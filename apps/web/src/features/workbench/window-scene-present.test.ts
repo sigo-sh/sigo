@@ -13,7 +13,7 @@ const target = (spaceId: string, tabId?: string): WindowWorkspaceTarget => ({
 });
 
 describe("窗口交接的就地呈现", () => {
-  it("工作台能就地呈现时同步切好选择，不进入准备，随后才更新地址", async () => {
+  it("工作台能就地呈现时同步切好选择，不进入准备，画面提交后才记 displayed 并更新地址", async () => {
     const scene = new WindowSceneHandoff();
     const navigated: WindowWorkspaceTarget[] = [];
     scene.selection.register((wanted) => {
@@ -28,7 +28,9 @@ describe("窗口交接的就地呈现", () => {
       },
     });
     expect(scene.snapshot().phase).toBe("idle");
-    expect(scene.snapshot().displayed).toEqual(target("s2", "t2"));
+    // displayed 与地址都等到画面提交之后，点击那一帧只写选择
+    expect(scene.snapshot().displayed).toBeUndefined();
+    expect(navigated).toEqual([]);
     expect(scene.selection.choice()).toEqual({
       environmentId: "env",
       coreId: "core",
@@ -36,7 +38,8 @@ describe("窗口交接的就地呈现", () => {
       tabId: "t2",
     });
     expect(await opened).toBe(true);
-    expect(navigated).toEqual([target("s2", "t2")]);
+    await vi.waitFor(() => expect(navigated).toEqual([target("s2", "t2")]));
+    expect(scene.snapshot().displayed).toEqual(target("s2", "t2"));
   });
 
   it("就地呈现取消正在准备的上一次选择", () => {

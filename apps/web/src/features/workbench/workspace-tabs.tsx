@@ -6,8 +6,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
   type DragEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
@@ -25,8 +27,9 @@ import {
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { returnFocus } from "./focus-return.ts";
 import { selectedTabFor, usePendingChoice } from "./pending-choice.ts";
-import { SceneHintsContext } from "./scene-hints.ts";
+import { SceneHintsContext, type SceneHints } from "./scene-hints.ts";
 import { consumeFocusKey, useShortcut, useShortcutHint } from "./shortcuts.ts";
+import { useTabChosen } from "./use-workbench-selection.ts";
 
 // MainCards 画板标签栏左半（路线文档线 G · G2）：Space 面包屑（首字母方块和名字），后面是带状态点的标签和 `+`。
 // 双击名字就地重命名；标签可关闭、拖动排序或经菜单进入键盘调整。写回布局由调用方发 intent。
@@ -91,8 +94,9 @@ export function WorkspaceTabBar({
   const desktop = useDesktopBridge();
   const newTerminalHint = useShortcutHint("new-terminal", Boolean(desktop)) || undefined;
   const [clickedHover, setClickedHover] = useState<string>();
-  // 底色在点击后的下一帧跟随准备中的 Tab；aria-selected 仍随画面提交（ADR-0025 修订）。
-  const shownTabId = selectedTabFor(usePendingChoice(), space.target, selectedTabId);
+  // 完整交接准备中的 Tab（ADR-0025 修订）：底色在点击后的下一帧跟随它；aria-selected 仍随画面提交。
+  const pending = usePendingChoice();
+  const pendingTabId = pending && selectedTabFor(pending, space.target, undefined);
   const [editing, setEditing] = useState<Editing | "invalidated">();
   const [dropTarget, setDropTarget] = useState<string>();
   const activeEditing = typeof editing === "object" ? editing : undefined;
@@ -225,23 +229,19 @@ export function WorkspaceTabBar({
               onStartMove={() => onStartMove(tab.id)}
               onClose={() => onClose(tab.id)}
             >
-              <button
-                type="button"
-                role="tab"
-                data-workspace-tab={tab.id}
-                {...(space.target &&
-                  hints?.entry({ kind: "workspace", ...space.target, tabId: tab.id }))}
-                aria-selected={tab.id === selectedTabId}
-                data-selected={tab.id === shownTabId || undefined}
-                data-status={tab.status}
-                data-scene-hover={
-                  (tab.id !== shownTabId && tab.id === preparingTabId && tab.id === clickedHover) ||
-                  undefined
+              <WorkspaceTabButton
+                tab={tab}
+                space={space.target}
+                hint={
+                  space.target &&
+                  hints?.entry({ kind: "workspace", ...space.target, tabId: tab.id })
                 }
-                data-drop-target={dropTarget === tab.id || undefined}
-                title={`${tab.name} · ${statusLabel(tab.status)}`}
+                committed={tab.id === selectedTabId}
+                pendingTabId={pendingTabId}
+                preparing={tab.id === preparingTabId}
+                clickedHover={tab.id === clickedHover}
+                dropTarget={dropTarget === tab.id}
                 draggable={!disabled}
-                className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-control border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover data-drop-target:border-line-hair data-scene-hover:bg-fill-hover data-selected:border-line-hair data-selected:bg-surface-card data-selected:text-fg"
                 onClick={(event) => {
                   // 原生过渡捕获旧根时会撤销 :hover；鼠标发起的请求保留当时的底色直至发布。
                   setClickedHover(
@@ -250,30 +250,13 @@ export function WorkspaceTabBar({
                   onSelect(tab.id);
                 }}
                 onDoubleClick={() => startRename(tab.id)}
-                // 中键按下时浏览器会进入自动滚动，先拦下；松开（auxclick）时关闭标签。
-                onMouseDown={(event) => event.button === 1 && event.preventDefault()}
-                onAuxClick={(event) => {
-                  if (event.button !== 1 || disabled) return;
-                  event.preventDefault();
-                  onClose(tab.id);
+                onAuxClose={() => {
+                  if (!disabled) onClose(tab.id);
                 }}
-                onDragStart={(event) => {
-                  event.dataTransfer.setData(TAB_DRAG_TYPE, tab.id);
-                  event.dataTransfer.effectAllowed = "move";
-                }}
-                onDragOver={(event) => {
-                  if (!event.dataTransfer.types.includes(TAB_DRAG_TYPE)) return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                  setDropTarget(tab.id);
-                }}
-                onDragLeave={() => setDropTarget(undefined)}
-                onDragEnd={() => setDropTarget(undefined)}
+                onDragOverTab={() => setDropTarget(tab.id)}
+                onDragDone={() => setDropTarget(undefined)}
                 onDrop={(event) => drop(event, index)}
-              >
-                <StatusDot status={tab.status} variant="dot" />
-                <span className="truncate font-medium">{tab.name}</span>
-              </button>
+              />
             </TabMenu>
           ),
         )}
@@ -290,6 +273,92 @@ export function WorkspaceTabBar({
         </button>
       </div>
     </>
+  );
+}
+
+/**
+ * 一个标签按钮。选中底色只订阅自己（SIGO-290）：本地呈现就地切换时由窗口的选中态 store 决定，换标签只重渲染
+ * 新旧两个按钮；完整交接准备中时跟随准备中的标签；其余按已提交的选中。
+ * 外层 `ContextMenuTrigger asChild` 经 Slot 注入的 ref 与指针、右键处理照样落到 button 上（`trigger`）。
+ */
+function WorkspaceTabButton({
+  tab,
+  space,
+  hint,
+  committed,
+  pendingTabId,
+  preparing,
+  clickedHover,
+  dropTarget,
+  draggable,
+  onClick,
+  onDoubleClick,
+  onAuxClose,
+  onDragOverTab,
+  onDragDone,
+  onDrop,
+  ...trigger
+}: Omit<ComponentProps<"button">, "onClick" | "onDoubleClick" | "onDrop" | "draggable"> & {
+  tab: WorkspaceTab;
+  space: { environmentId: string; coreId: string; spaceId: string } | undefined;
+  hint: ReturnType<SceneHints["entry"]> | undefined;
+  committed: boolean;
+  /** 完整交接准备中的标签（只在同一 Space 内换标签时有）。 */
+  pendingTabId: string | undefined;
+  preparing: boolean;
+  clickedHover: boolean;
+  dropTarget: boolean;
+  draggable: boolean;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+  onDoubleClick: () => void;
+  onAuxClose: () => void;
+  onDragOverTab: () => void;
+  onDragDone: () => void;
+  onDrop: (event: DragEvent) => void;
+}) {
+  const chosen = useTabChosen(space, tab.id, committed);
+  const selected = pendingTabId === undefined ? chosen : pendingTabId === tab.id;
+  return (
+    <button
+      {...trigger}
+      type="button"
+      role="tab"
+      data-workspace-tab={tab.id}
+      {...hint}
+      aria-selected={committed}
+      data-selected={selected || undefined}
+      data-status={tab.status}
+      data-scene-hover={(!selected && preparing && clickedHover) || undefined}
+      data-drop-target={dropTarget || undefined}
+      title={`${tab.name} · ${statusLabel(tab.status)}`}
+      draggable={draggable}
+      className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-control border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover data-drop-target:border-line-hair data-scene-hover:bg-fill-hover data-selected:border-line-hair data-selected:bg-surface-card data-selected:text-fg"
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      // 中键按下时浏览器会进入自动滚动，先拦下；松开（auxclick）时关闭标签。
+      onMouseDown={(event) => event.button === 1 && event.preventDefault()}
+      onAuxClick={(event) => {
+        if (event.button !== 1) return;
+        event.preventDefault();
+        onAuxClose();
+      }}
+      onDragStart={(event) => {
+        event.dataTransfer.setData(TAB_DRAG_TYPE, tab.id);
+        event.dataTransfer.effectAllowed = "move";
+      }}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes(TAB_DRAG_TYPE)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        onDragOverTab();
+      }}
+      onDragLeave={onDragDone}
+      onDragEnd={onDragDone}
+      onDrop={onDrop}
+    >
+      <StatusDot status={tab.status} variant="dot" />
+      <span className="truncate font-medium">{tab.name}</span>
+    </button>
   );
 }
 

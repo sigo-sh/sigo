@@ -158,6 +158,7 @@ export function TerminalObserver({
       commitGrid(original) {
         detachViewport?.commitGrid(original);
       },
+      reveal: () => detachViewport?.reveal(),
       dispose() {
         detachSearch();
         detachClipboard();
