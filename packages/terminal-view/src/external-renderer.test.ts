@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 
-import { FakeMirror } from "./testing/fake-mirror.ts";
+import { FakeScreenModel } from "./testing/fake-screen-model.ts";
 import { mountForTest, nextFrame, RecordingRenderer } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 import { compose, resetSyntheticIme } from "./testing/ime.ts";
@@ -16,7 +16,7 @@ afterEach(() => {
   resetSyntheticIme();
 });
 
-async function mountWithRenderer(model = new FakeMirror()) {
+async function mountWithRenderer(model = new FakeScreenModel()) {
   const renderer = new RecordingRenderer();
   mounted = await mountForTest({ model, renderer });
   return { renderer, mounted, model };
@@ -155,7 +155,7 @@ describe("外部渲染器的交互图层", () => {
   });
 
   test("回看历史时推可见的历史行（已解析颜色）与滚动条；回到底部后历史为空", async () => {
-    const model = new FakeMirror();
+    const model = new FakeScreenModel();
     model.history = 10;
     const { renderer, mounted: view } = await mountWithRenderer(model);
     view.view.scrollTo(3);
@@ -175,7 +175,7 @@ describe("外部渲染器的交互图层", () => {
   });
 
   test("组合中把预编辑串按格排在光标处推给渲染器，宽字符占 2 格，确认后清空", async () => {
-    const model = new FakeMirror();
+    const model = new FakeScreenModel();
     model.cursor = { x: 3, y: 1, visible: true };
     const { renderer, mounted: view } = await mountWithRenderer(model);
     view.view.focus();
@@ -196,7 +196,7 @@ describe("外部渲染器的交互图层", () => {
   });
 
   test("预测回显（SIGO-191）随图层推给渲染器：按格编码、带预测光标；回看中不推，撤空后为 null", async () => {
-    const model = new FakeMirror();
+    const model = new FakeScreenModel();
     model.history = 10;
     const { renderer, mounted: view } = await mountWithRenderer(model);
     view.view.setPrediction({

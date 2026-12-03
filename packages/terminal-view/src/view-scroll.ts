@@ -7,7 +7,7 @@ const SMOOTH_TAU_MS = 50;
 const FRACTION_EPSILON = 0.001;
 
 export interface ScrollHooks {
-  /** 镜像当前的历史行数（视图已销毁时为 0）。 */
+  /** 模型当前的历史行数（视图已销毁时为 0）。 */
   scrollbackLength(): number;
   /** 整行偏移变了。 */
   offsetChanged(): void;
@@ -25,7 +25,7 @@ export class ScrollPosition {
   /** 缓动目标（行，`offset + fraction` 口径）；没有动画时为 null。 */
   #target: number | null = null;
   #clock = 0;
-  /** 上次跟进时镜像的历史行数（回看时按增量下移视口）。 */
+  /** 上次跟进时模型的历史行数（回看时按增量下移视口）。 */
   #knownScrollback = 0;
 
   constructor(hooks: ScrollHooks) {
@@ -50,7 +50,7 @@ export class ScrollPosition {
     this.#target = null;
   }
 
-  /** 镜像的历史增长了（SIGO-181）：回看中按新增的历史行数下移视口，保持看着同一段内容。 */
+  /** 模型的历史增长了（SIGO-181）：回看中按新增的历史行数下移视口，保持看着同一段内容。 */
   followScrollback(after: number): void {
     const grown = Math.max(0, after - this.#knownScrollback);
     if (this.scrolledBack) {

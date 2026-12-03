@@ -85,7 +85,7 @@ function waitForDisplay(signal: AbortSignal): Promise<void> {
 export interface SearchHooks {
   readonly host: TerminalViewHost | undefined;
   disposed(): boolean;
-  /** 视口：整行偏移、亚行小数、行列与镜像的历史行数。 */
+  /** 视口：整行偏移、亚行小数、行列与模型的历史行数。 */
   offset(): number;
   fraction(): number;
   rows(): number;

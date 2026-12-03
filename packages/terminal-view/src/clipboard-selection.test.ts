@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { FakeMirror } from "./testing/fake-mirror.ts";
+import { FakeScreenModel } from "./testing/fake-screen-model.ts";
 import { mountForTest, nextFrame } from "./testing/fixture.ts";
 import { drag } from "./testing/pointer.ts";
 
@@ -24,7 +24,7 @@ test("默认拖选终端文本后保留系统剪贴板中的原有内容", async
     writeText.mockRestore();
   });
 
-  const model = new FakeMirror();
+  const model = new FakeScreenModel();
   model.text[0] = "hello world";
   const mounted = await mountForTest({ model });
   onTestFinished(() => mounted.cleanup());

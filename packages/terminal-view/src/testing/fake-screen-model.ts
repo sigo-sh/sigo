@@ -2,7 +2,7 @@
 import type { ExternalTerminalModel, TerminalCell, TerminalModelColors } from "../index.ts";
 
 /** 最小替身：一屏格子，`R` 用调色板 1（红），记下收到的主题色。 */
-export class FakeMirror implements ExternalTerminalModel {
+export class FakeScreenModel implements ExternalTerminalModel {
   colors: TerminalModelColors[] = [];
   text: string[] = ["R", "", "", "", ""];
   applicationCursor: boolean = false;

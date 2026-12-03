@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { FakeMirror } from "./testing/fake-mirror.ts";
+import { FakeScreenModel } from "./testing/fake-screen-model.ts";
 import { mountForTest } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 
@@ -101,11 +101,11 @@ describe("可见行镜像", () => {
   });
 
   test("外部屏幕镜像 refresh 后镜像跟上", async () => {
-    const mirror = new FakeMirror();
-    mounted = await mountForTest({ model: mirror });
+    const model = new FakeScreenModel();
+    mounted = await mountForTest({ model: model });
     await expect.poll(() => rowsOf(mounted!.host)[0]).toBe("R");
-    mirror.text = ["R", "RR", "", "", ""];
-    mirror.markDirty();
+    model.text = ["R", "RR", "", "", ""];
+    model.markDirty();
     mounted.view.refresh();
     await expect.poll(() => rowsOf(mounted!.host)[1]).toBe("RR");
   });
@@ -178,30 +178,30 @@ describe("新输出播报", () => {
   });
 
   test("校尺后的完整快照与首键输出落在同一轮节流时，静默重排并播报首键结果", async () => {
-    const mirror = new FakeMirror();
-    mounted = await mountForTest({ model: mirror });
+    const model = new FakeScreenModel();
+    mounted = await mountForTest({ model: model });
     await expect.poll(() => rowsOf(mounted!.host)[0]).toBe("R");
     const said = recordAnnouncements(mounted.host);
     mounted.view.resize(18, 4);
-    mirror.text = ["重排后已有的行", "KEYS[]", "", ""];
+    model.text = ["重排后已有的行", "KEYS[]", "", ""];
     mounted.view.refresh("snapshot");
-    mirror.text[1] = "KEYS[61]";
+    model.text[1] = "KEYS[61]";
     mounted.view.refresh();
     await expect.poll(() => rowsOf(mounted!.host)[1]).toBe("KEYS[61]");
     await expect.poll(() => said).toEqual(["KEYS[61]"]);
   });
 
   test("恢复暂停的观察订阅，快照中的后台文字不播报，接下来的输出仍播报", async () => {
-    const mirror = new FakeMirror();
-    mounted = await mountForTest({ model: mirror });
+    const model = new FakeScreenModel();
+    mounted = await mountForTest({ model: model });
     const said = recordAnnouncements(mounted.host);
     mounted.view.setVisible(false);
-    mirror.text[0] = "后台输出";
+    model.text[0] = "后台输出";
     mounted.view.refresh("snapshot");
     mounted.view.setVisible(true);
-    mirror.text[0] = "恢复时已有的行";
+    model.text[0] = "恢复时已有的行";
     mounted.view.refresh("snapshot");
-    mirror.text[1] = "新的输出";
+    model.text[1] = "新的输出";
     mounted.view.refresh();
     await expect.poll(() => said).toEqual(["新的输出"]);
   });
