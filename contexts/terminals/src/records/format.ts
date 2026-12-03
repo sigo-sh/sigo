@@ -40,6 +40,15 @@ export const TERMINAL_RECORDS_PROTOCOL = "sigo.terminal-records.v1";
 /** Companion 本机监听上的数据通道（WebSocket 升级）。 */
 export const TERMINAL_RECORDS_PATH = "/api/terminal/records";
 
+/**
+ * 客户端本地终端引擎的历史档位（ADR-0028）：可见与最近访问的终端 recent，其余后台常挂的 background。
+ * Companion 挂载时请 core 重放的历史行数按挂载可见性取同一档位；`@sigo/terminal-vt` 的回滚上限与之一致（Web 有测试核对）。
+ */
+export const TERMINAL_HISTORY_LINES: Readonly<{ recent: number; background: number }> = {
+  recent: 10_000,
+  background: 2000,
+};
+
 /** 单条终端输出、单条输入的字节上限（ADR-0028：写入按 ≤64 KB 切片）。 */
 export const MAX_TERMINAL_OUTPUT_CHUNK_BYTES: number = 64 * 1024;
 export const MAX_TERMINAL_INPUT_CHUNK_BYTES: number = 64 * 1024;

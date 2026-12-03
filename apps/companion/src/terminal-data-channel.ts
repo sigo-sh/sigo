@@ -4,6 +4,7 @@ import {
   encodeTerminalRecord,
   MAX_TERMINAL_OUTPUT_CHUNK_BYTES,
   MAX_TERMINAL_RECORD_BYTES,
+  TERMINAL_HISTORY_LINES,
   TERMINAL_RECORDS_VERSION,
   TerminalRecordError,
   type ChannelEndReason,
@@ -30,11 +31,6 @@ import type { WorkbenchAccess } from "./workbench.ts";
 // mount 记录声明要挂的终端；接管、输入经 TerminalControl 仲裁，接管代次（epoch）由这里按挂载单调分配，
 // 客户端按 takeId 对账。
 
-/**
- * 挂载时请 core 先重放的主屏历史行数。实测 herdr-core 只保留约 2630 行（`hc read --lines` 传更大值也只回这些），
- * 这个值已超过 core 能给的全部，本地历史因此覆盖 core 保留的全部输出（SIGO-301 删除了更早历史补拉）。
- */
-export const LOCAL_ATTACH_HISTORY_LINES = 8000;
 
 /** 一条通道最多同时挂的终端（本机全挂，ADR-0028）。超出的 mount 回 `unmounted limit`。 */
 const MAX_MOUNTS = 512;
@@ -415,7 +411,8 @@ class DataChannel implements OpenChannel {
   async #run(mount: Mount) {
     const { coreSessions, environmentId, terminalControl } = this.#options;
     const signal = AbortSignal.any([this.#lifetime.signal, mount.controller.signal]);
-    // 本地 VT 要在首画前拿到 core 的近期历史（与客户端保留的行数一致），回看与搜索才不只剩一屏（SIGO-287）；
+    // 本地 VT 要在首画前拿到 core 的近期历史，回看与搜索才不只剩一屏（SIGO-287）。重放量按客户端引擎的档位：
+    // 可见挂载 recent、后台挂载 background（review B1）；herdr-core 实测只留约 2630 行，recent 已覆盖全部。
     // 手机只要当前屏幕（SIGO-294）。
     const events = observeTerminal(
       coreSessions,
@@ -429,7 +426,9 @@ class DataChannel implements OpenChannel {
         if (previous && (previous.pid !== route.pid || previous.createdMs !== route.createdMs))
           mount.images?.supersede();
       },
-      mount.screenOnly ? {} : { history: LOCAL_ATTACH_HISTORY_LINES },
+      mount.screenOnly
+        ? {}
+        : { history: TERMINAL_HISTORY_LINES[mount.visible ? "recent" : "background"] },
     );
     let reason: UnmountReason = "terminal_ended";
     let unwatch: (() => void) | undefined;

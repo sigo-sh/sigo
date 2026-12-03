@@ -9,12 +9,13 @@ import type { FromChannel } from "./channel-protocol.ts";
 // 断言只看挂载对外的三样效果：发给 Companion 的上行记录、回主线程的消息、本地引擎的网格。
 
 const other: ControlHolder = { kind: "device", name: "手机" };
+const REFERENCE = { environmentId: "env-1", coreId: "core-1", address: "t7" };
 
 function setup() {
   const sent: UpstreamRecord[] = [];
   const posted: FromChannel[] = [];
   const engine: { cols: number; rows: number }[] = [];
-  const mount = new ChannelMount(7, true, {
+  const mount = new ChannelMount(7, true, REFERENCE, {
     send: (record) => sent.push(record),
     post: (message) => posted.push(message),
     mountEngine: (grid) => engine.push(grid),
@@ -315,4 +316,44 @@ test("回执按时到达时不触发超时", () => {
   control("self", 2, { takeId: 1, take: "taken" });
   vi.advanceTimersByTime(TAKE_RECEIPT_TIMEOUT_MS * 2);
   expect(posted.filter((m) => m.t === "unsent")).toEqual([]);
+});
+
+test("打开挂载：按可见性发 mount 记录", () => {
+  const { mount, sent } = setup();
+  mount.open();
+  expect(sent).toEqual([{ kind: "mount", mountId: 7, visible: true, reference: REFERENCE }]);
+});
+
+test("引擎重建后重新挂流：卸下再挂上同一挂载，旧流迟到的 unmounted 与输出不算数，持有过的请主线程重新接管", () => {
+  const { mount, sent, posted, control } = setup();
+  mount.open();
+  mount.size(80, 24);
+  control("self", 2);
+  sent.length = 0;
+  mount.restart();
+  expect(sent).toEqual([
+    { kind: "unmount", mountId: 7 },
+    { kind: "mount", mountId: 7, visible: true, reference: REFERENCE },
+  ]);
+  // 旧流的字节不写进重建后的空白终端。
+  expect(mount.accepts("output")).toBe(false);
+  // 卸下的回复被吞掉，挂载照旧在。
+  expect(mount.unmounted()).toBe(false);
+  expect(mount.accepts("output")).toBe(true);
+  // 新流的第一条控制：本端不再持有，请主线程按 ADR-0016 重新接管。
+  control("none", 1);
+  expect(posted.filter((m) => m.t === "retake")).toHaveLength(1);
+  // 之后的 unmounted 是真的。
+  expect(mount.unmounted()).toBe(true);
+});
+
+test("引擎重建时本端没持有：重新挂流后不请求接管", () => {
+  const { mount, posted, control } = setup();
+  mount.open();
+  mount.size(80, 24);
+  control("other", 2);
+  mount.restart();
+  mount.unmounted();
+  control("other", 1);
+  expect(posted.filter((m) => m.t === "retake")).toEqual([]);
 });

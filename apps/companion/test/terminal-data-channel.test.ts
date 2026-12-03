@@ -20,7 +20,7 @@ import { TerminalControl } from "@sigo/terminals/server";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { deviceAccess } from "../src/device-api.ts";
-import { LOCAL_ATTACH_HISTORY_LINES, TerminalDataChannels } from "../src/terminal-data-channel.ts";
+import { TerminalDataChannels } from "../src/terminal-data-channel.ts";
 import type { OpenImageLanding } from "../src/terminal-data-images.ts";
 import type { WorkbenchAccess } from "../src/workbench.ts";
 
@@ -224,19 +224,27 @@ test("一条通道挂两个终端：各自先 mounted、控制与尺寸，再收
   }
 });
 
-test("挂载默认带近期历史；只要当前屏幕的挂载（手机）不带历史", async () => {
-  const { channels, history } = fakeCore({ t1: [Uint8Array.of(0x41)], t2: [Uint8Array.of(0x42)] });
+test("挂载重放的历史按本地档位：可见挂载 10000 行，后台挂载 2000 行；只要当前屏幕的挂载（手机）不带历史", async () => {
+  const { channels, history } = fakeCore({
+    t1: [Uint8Array.of(0x41)],
+    t2: [Uint8Array.of(0x42)],
+    t3: [Uint8Array.of(0x43)],
+  });
   const client = peer();
   const channel = channels.open(ownerAccess(), client.transport);
   send(
     channel,
     { kind: "mount", mountId: 1, visible: true, reference: reference("t1") },
-    { kind: "mount", mountId: 2, visible: true, reference: reference("t2"), screenOnly: true },
+    { kind: "mount", mountId: 2, visible: false, reference: reference("t2") },
+    { kind: "mount", mountId: 3, visible: true, reference: reference("t3"), screenOnly: true },
   );
-  await expect.poll(() => [client.output(1), client.output(2)]).toEqual(["41", "42"]);
+  await expect
+    .poll(() => [client.output(1), client.output(2), client.output(3)])
+    .toEqual(["41", "42", "43"]);
   expect(history).toEqual([
-    { address: "t1", lines: LOCAL_ATTACH_HISTORY_LINES },
-    { address: "t2", lines: undefined },
+    { address: "t1", lines: 10_000 },
+    { address: "t2", lines: 2000 },
+    { address: "t3", lines: undefined },
   ]);
 });
 

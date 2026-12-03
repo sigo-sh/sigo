@@ -9,6 +9,8 @@
 // - 别人持有时不发尺寸（后台挂着、窗格变化都不算获得注意）；画面跟对方的 PTY 尺寸。
 // - 接管回执 `TAKE_RECEIPT_TIMEOUT_MS` 内没到（Companion 卡住、通道半断）：不再等，排队内容报没发出。
 // - 图片分片与输入同一序号空间、逐片回执（review B6）；被拒时整张图和输入一样放回重发一次。
+// - 解析引擎超内存或崩溃后重建（终端变成空白）：卸下再挂上同一挂载，Companion 重放一屏完整画面；旧流迟到的
+//   输出与 unmounted 不算数，本端原先持有的请主线程重新接管（review B2）。
 // 代次、takeId、序号与切片由 `@sigo/terminals/client` 的 MountUplink 对账（手机共用）。
 // 与传输、解析引擎无关：效果经 ports 交出，单测直接驱动。
 import { MountUplink } from "@sigo/terminals/client";
@@ -16,6 +18,7 @@ import type {
   ControlRecord,
   InputReceipt,
   TerminalGrid,
+  TerminalReference,
   UpstreamRecord,
 } from "@sigo/terminals/contract";
 
@@ -46,6 +49,7 @@ const same = (a: TerminalGrid | undefined, b: TerminalGrid | undefined) =>
 
 export class ChannelMount {
   readonly id: number;
+  readonly #reference: TerminalReference;
   readonly #ports: ChannelMountPorts;
   readonly #uplink: MountUplink<Sending>;
   /** 窗格可见（前台标签或场景槽）；后台标签里本机持有的终端租约挂起，控制状态是 none。 */
@@ -62,10 +66,20 @@ export class ChannelMount {
   #local: TerminalGrid | undefined;
   /** 本地引擎此刻的网格（未挂上时没有）。 */
   #drawn: TerminalGrid | undefined;
+  /** 重新挂流中：还没收到旧流卸下的回复。 */
+  #restarting = false;
+  /** 重新挂流前本端持有：新流的控制到了就请主线程重新接管。 */
+  #retakeAfterRestart = false;
 
-  constructor(id: number, visible: boolean, ports: ChannelMountPorts) {
+  constructor(
+    id: number,
+    visible: boolean,
+    reference: TerminalReference,
+    ports: ChannelMountPorts,
+  ) {
     this.id = id;
     this.#visible = visible;
+    this.#reference = reference;
     this.#ports = ports;
     this.#uplink = new MountUplink(id);
   }
@@ -76,6 +90,36 @@ export class ChannelMount {
 
   get #holding(): boolean {
     return this.#uplink.pendingTake !== undefined || this.#awaitingTake;
+  }
+
+  /** 向 Companion 挂上这个终端。 */
+  open() {
+    this.#ports.send({
+      kind: "mount",
+      mountId: this.id,
+      visible: this.#visible,
+      reference: this.#reference,
+    });
+  }
+
+  /** 引擎重建后终端是空白的：卸下再挂上同一挂载，Companion 从一屏完整画面重新开始。 */
+  restart() {
+    this.#restarting = true;
+    this.#retakeAfterRestart ||= this.#owner === "self";
+    this.#ports.send({ kind: "unmount", mountId: this.id });
+    this.open();
+  }
+
+  /** 这类下行记录现在算不算数：重新挂流期间旧流的输出不写进重建后的引擎。 */
+  accepts(kind: "output"): boolean {
+    return kind === "output" && !this.#restarting;
+  }
+
+  /** Companion 卸下了挂载；返回 false 表示这是重新挂流时旧流的回复，挂载照旧在。 */
+  unmounted(): boolean {
+    if (!this.#restarting) return true;
+    this.#restarting = false;
+    return false;
   }
 
   setVisible(visible: boolean) {
@@ -100,6 +144,13 @@ export class ChannelMount {
       else {
         this.discard();
         this.#local = undefined;
+      }
+    }
+    if (this.#retakeAfterRestart && !this.#restarting) {
+      this.#retakeAfterRestart = false;
+      if (record.owner !== "self" && !this.#holding) {
+        this.#awaitingTake = true;
+        this.#ports.post({ t: "retake", mountId: this.id });
       }
     }
     // 别人持有、本端也没有接管在途：画面跟对方的 PTY 尺寸（ADR-0016：尺寸归最近被看着的一端，另一端留白）。

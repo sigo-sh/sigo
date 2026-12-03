@@ -23,6 +23,7 @@ import {
   type ToChannel,
 } from "./channel-protocol.ts";
 import { FirstScreen } from "./first-screen.ts";
+import { HistoryTiers } from "./history-tiers.ts";
 import {
   openPortLink,
   openRelayLink,
@@ -55,6 +56,8 @@ const routes = new Map<string, Route>();
 /** 引擎就绪前到达的下行记录，就绪后按序处理。 */
 const early: { route: string; record: DownstreamRecord }[] = [];
 const mounts = new Map<number, ChannelMount>();
+/** 各挂载在引擎里留多少历史（可见与最近访问 recent，其余 background）。 */
+const tiers = new HistoryTiers();
 /** 每个挂载走哪条传输。 */
 const mountRoutes = new Map<number, string>();
 /**
@@ -168,10 +171,26 @@ function forget(id: number) {
   firstScreens.delete(id);
   ptySizes.delete(id);
   traffic.delete(id);
+  tiers.unmount(id);
   const redraw = redraws.get(id);
   redraws.delete(id);
   redraw?.cancel();
   engine?.unmount(String(id));
+}
+
+/**
+ * 解析引擎超内存或崩溃后重建了这个终端（空白、原尺寸）：重新向 Companion 挂流，从一屏完整画面恢复（review B2）。
+ * 收齐判断与重画等待按新流重来。
+ */
+function restart(id: number) {
+  const mount = mounts.get(id);
+  if (!mount) return;
+  firstScreens.get(id)?.dispose();
+  firstScreens.delete(id);
+  const redraw = redraws.get(id);
+  redraws.delete(id);
+  redraw?.cancel();
+  mount.restart();
 }
 
 /** 传输断开：这条传输上的挂载全部结束，告诉主线程（之后新挂载会重开通道）。 */
@@ -234,7 +253,10 @@ function receive(key: string, record: DownstreamRecord) {
       post({ t: "end", route: key, reason: record.reason });
       return;
     case "output":
-      if (mounts.get(record.mountId)?.engineMounted) {
+      if (
+        mounts.get(record.mountId)?.engineMounted &&
+        mounts.get(record.mountId)?.accepts("output")
+      ) {
         engine.write(String(record.mountId), record.data);
         countTraffic(record.mountId, record.data.byteLength);
         watchFirstScreen(record.mountId);
@@ -263,7 +285,8 @@ function receive(key: string, record: DownstreamRecord) {
       mounts.get(record.mountId)?.receipt(record);
       return;
     case "unmounted": {
-      if (!mounts.has(record.mountId)) return;
+      // 重新挂流时旧流的卸下回复不算数（挂载照旧在）。
+      if (!mounts.get(record.mountId)?.unmounted()) return;
       forget(record.mountId);
       post({ t: "unmounted", mountId: record.mountId, reason: record.reason });
       return;
@@ -296,34 +319,32 @@ function handle(message: ToChannel) {
             post({ t: "screen", mountId: Number(event.id), buffer: event.buffer });
           else if (event.kind === "clipboard" && event.target === "standard")
             post({ t: "clipboard", mountId: Number(event.id), text: event.text });
+          else if (event.kind === "remount") for (const id of event.ids) restart(Number(id));
         },
       });
       for (const { route, record } of early.splice(0)) receive(route, record);
       return;
     case "mount": {
       if (mounts.has(message.mountId)) return;
-      const id = String(message.mountId);
+      const { mountId } = message;
+      const id = String(mountId);
       const key = message.environmentId;
-      mountRoutes.set(message.mountId, key);
-      mounts.set(
-        message.mountId,
-        new ChannelMount(message.mountId, message.visible, {
+      mountRoutes.set(mountId, key);
+      tiers.mount(mountId, message.visible);
+      const mount = new ChannelMount(
+        mountId,
+        message.visible,
+        { environmentId: message.environmentId, coreId: message.coreId, address: message.address },
+        {
           send: (record) => send(key, record),
           post,
-          mountEngine: (grid) => engine?.mount(id, grid),
+          mountEngine: (grid) =>
+            engine?.mount(id, { ...grid, history: tiers.tier(mountId) ?? "recent" }),
           resizeEngine: (grid) => engine?.resize(id, grid.cols, grid.rows),
-        }),
-      );
-      send(key, {
-        kind: "mount",
-        mountId: message.mountId,
-        visible: message.visible,
-        reference: {
-          environmentId: message.environmentId,
-          coreId: message.coreId,
-          address: message.address,
         },
-      });
+      );
+      mounts.set(mountId, mount);
+      mount.open();
       return;
     }
     case "unmount": {
@@ -333,9 +354,14 @@ function handle(message: ToChannel) {
       send(key, { kind: "unmount", mountId: message.mountId });
       return;
     }
-    case "visibility":
-      mounts.get(message.mountId)?.setVisible(message.visible);
+    case "visibility": {
+      const mount = mounts.get(message.mountId);
+      if (!mount) return;
+      mount.setVisible(message.visible);
+      for (const [id, tier] of tiers.visibility(message.mountId, message.visible))
+        if (mounts.get(id)?.engineMounted) engine?.setHistory(String(id), tier);
       return;
+    }
     case "take":
       mounts.get(message.mountId)?.take(message.takeId, { cols: message.cols, rows: message.rows });
       return;
