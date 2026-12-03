@@ -9,7 +9,7 @@ import { launchDesktop } from "./desktop-fixture.ts";
 import { decodePng } from "./png-pixels.ts";
 import { captureWorkbench } from "./space-switch-frames.ts";
 
-// 真实程序收到 SIGWINCH 后先清屏，再在重绘等待窗口内画出新色标。
+// 真实程序收到 SIGWINCH 后先清屏，110 ms 后画出新色标。
 const probe = String.raw`
 import os, signal, sys, time
 from pathlib import Path
@@ -77,10 +77,14 @@ async function dragAndCapture(
   const markers = frames.map(({ png }) => marker(png, point));
   expect(markers, "逐帧采样覆盖重绘前后的合成画面").toContain("旧色标");
   expect(markers, "逐帧采样覆盖重绘前后的合成画面").toContain("新色标");
-  expect(markers, "跨格期间旧画面保留到新画面，合成帧不丢色标").not.toContain("缺少色标");
+  // ADR-0028 删去了重绘等待：程序收到 SIGWINCH 后的清屏与重画按普通增量画上，中间的空白帧是程序自己的输出。
+  // 新画面出现后不再闪回旧画面，最后停在程序重画的新色标上。
+  const redrawn = markers.indexOf("新色标");
+  expect(markers.slice(redrawn), "程序重画后不闪回旧画面").not.toContain("旧色标");
+  expect(markers.at(-1), "合成画面停在程序重画的新色标").toBe("新色标");
 }
 
-test("真实 PTY 分隔线跨格时保留旧画面直到程序重绘 @desktop", async () => {
+test("真实 PTY 分隔线跨格时按程序输出增量画出重绘，不闪回旧画面 @desktop", async () => {
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" || !process.env.SIGO_TEST_HC,
     "需要可运行 Electron 的图形会话和隔离 core。",
