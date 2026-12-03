@@ -597,7 +597,7 @@ test("挂载共享 EnvironmentProjection.onDocInvalidated：零独立 watchCoreD
                 activeEventChannel,
                 FRAME_KIND.DATA,
                 Buffer.from(
-                  JSON.stringify({
+                  `${JSON.stringify({
                     jsonrpc: "2.0",
                     method: "event",
                     params: {
@@ -606,7 +606,7 @@ test("挂载共享 EnvironmentProjection.onDocInvalidated：零独立 watchCoreD
                       terminal: "",
                       data: { name: "herdr-app", version: next.version },
                     },
-                  }),
+                  })}\n`,
                 ),
               ),
             );
@@ -727,7 +727,7 @@ test("挂载共享 EnvironmentProjection.onDocInvalidated：零独立 watchCoreD
         activeEventChannel!,
         FRAME_KIND.DATA,
         Buffer.from(
-          JSON.stringify({ jsonrpc: "2.0", method: "missed", params: { seq, terminals: [] } }),
+          `${JSON.stringify({ jsonrpc: "2.0", method: "missed", params: { seq, terminals: [] } })}\n`,
         ),
       ),
     );

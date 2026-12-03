@@ -22,8 +22,12 @@ async function fakeFramedCore() {
     let framed = false;
     let buffer: Buffer = Buffer.alloc(0);
 
+    // 与真实 hc 一致：控制通道一帧一条，事件通道每条以换行结尾。
     const sendFrame = (channel: number, payload: object) => {
-      socket.write(encodeFrame(channel, FRAME_KIND.DATA, Buffer.from(JSON.stringify(payload))));
+      const json = JSON.stringify(payload);
+      socket.write(
+        encodeFrame(channel, FRAME_KIND.DATA, Buffer.from(channel === 0 ? json : `${json}\n`)),
+      );
     };
 
     const handleRpc = (request: { id: number; method: string }) => {

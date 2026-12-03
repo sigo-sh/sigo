@@ -246,11 +246,11 @@ class FakeFramedCore {
         this.activeEventChannel,
         FRAME_KIND.DATA,
         Buffer.from(
-          JSON.stringify({
+          `${JSON.stringify({
             jsonrpc: "2.0",
             method: "event",
             params: { seq: this.seq, type, terminal: address, data },
-          }),
+          })}\n`,
         ),
       ),
     );
@@ -275,11 +275,11 @@ class FakeFramedCore {
         this.activeEventChannel,
         FRAME_KIND.DATA,
         Buffer.from(
-          JSON.stringify({
+          `${JSON.stringify({
             jsonrpc: "2.0",
             method: "missed",
             params: { seq: this.seq, terminals: this.allTerminals() },
-          }),
+          })}\n`,
         ),
       ),
     );

@@ -150,7 +150,7 @@ async function startFakeProjectionCore(socketPath: string) {
             );
             seq += 1;
             const eventJson = Buffer.from(
-              JSON.stringify({
+              `${JSON.stringify({
                 jsonrpc: "2.0",
                 method: "event",
                 params: {
@@ -159,7 +159,7 @@ async function startFakeProjectionCore(socketPath: string) {
                   terminal: spec.event.terminal,
                   data: spec.event.data,
                 },
-              }),
+              })}\n`,
             );
             const frames = [
               encodeFrame(0, FRAME_KIND.DATA, replyJson),
@@ -262,11 +262,11 @@ async function startFakeProjectionCore(socketPath: string) {
         activeEventChannel,
         FRAME_KIND.DATA,
         Buffer.from(
-          JSON.stringify({
+          `${JSON.stringify({
             jsonrpc: "2.0",
             method: "event",
             params: { seq, type, terminal, data },
-          }),
+          })}\n`,
         ),
       );
       return seq;
@@ -281,11 +281,11 @@ async function startFakeProjectionCore(socketPath: string) {
         activeEventChannel,
         FRAME_KIND.DATA,
         Buffer.from(
-          JSON.stringify({
+          `${JSON.stringify({
             jsonrpc: "2.0",
             method: "missed",
             params: { seq, terminals },
-          }),
+          })}\n`,
         ),
       );
       return seq;
