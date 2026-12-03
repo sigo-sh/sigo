@@ -87,6 +87,16 @@ body{margin:0}
     </div>
   </sc-if>
   <sc-if value="{{isChanges}}" hint-placeholder-val="{{ false }}">
+    <sc-if value="{{hasChangesStatus}}" hint-placeholder-val="{{ false }}">
+      <section aria-label="变更状态" role="status" style="flex: 1; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; text-align: center">
+        <h2 style="margin: 0; font-size: 15px">{{changesStatusTitle}}</h2>
+        <p style="margin: 0; color: var(--fg-muted); font-size: 12px">{{changesStatusDescription}}</p>
+        <sc-if value="{{canRetryChanges}}" hint-placeholder-val="{{ false }}">
+          <button type="button" style="{{barBtn}}">重试</button>
+        </sc-if>
+      </section>
+    </sc-if>
+    <sc-if value="{{showChangesFiles}}" hint-placeholder-val="{{ true }}">
     <div style="flex: 1; min-height: 0; display: flex">
       <nav aria-label="改动的文件" style="width: 232px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line-hair)">
         <div style="height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 11px; color: var(--fg-subtle)">
@@ -98,6 +108,7 @@ body{margin:0}
             <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left">
               <span style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span>
               <span style="font-size: 11px; line-height: 14px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.dir}}</span>
+              <sc-if value="{{f.hasKind}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; color: var(--fg-subtle)">{{f.kind}}</span></sc-if>
             </span>
             <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px"><span style="color: var(--fg-diff-added)">{{f.add}}</span> <span style="color: var(--fg-diff-removed)">{{f.del}}</span></span>
           </button>
@@ -108,8 +119,11 @@ body{margin:0}
       <section aria-label="{{diffPath}} 的改动" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
         <div style="height: 30px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line-hair)">
           <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{diffPath}}</span>
-          <button type="button" style="height: 22px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 11px">在编辑器打开</button>
         </div>
+        <sc-if value="{{hasFileStatus}}" hint-placeholder-val="{{ false }}">
+          <p role="status" style="margin: 20px 14px; color: var(--fg-muted); font-size: 12px">{{fileStatus}}</p>
+        </sc-if>
+        <sc-if value="{{showDiff}}" hint-placeholder-val="{{ true }}">
         <div role="table" aria-label="统一 diff" style="flex: 1; min-height: 0; overflow: hidden; padding: 6px 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--fg-terminal)">
           <sc-for list="{{diffLines}}" as="d" hint-placeholder-count="12">
             <div role="row" style="{{d.rowStyle}}">
@@ -120,8 +134,10 @@ body{margin:0}
             </div>
           </sc-for>
         </div>
+        </sc-if>
       </section>
     </div>
+    </sc-if>
   </sc-if>
   <sc-if value="{{isChat}}" hint-placeholder-val="{{ false }}">
     <div style="{{chatBodyStyle}}">
@@ -185,7 +201,7 @@ class Component extends DCLogic {
         ['apps/web/src/features/workbench/workspace-layout.tsx', 18, 4, true],
         ['apps/web/src/ui/pane-frame.tsx', 21, 6],
         ['apps/web/src/ui/pane-frame.spec.md', 5, 2],
-        ['docs/design/manifest.json', 2, 0]
+        ['docs/design/changes-check.md', 2, 0, false, '新建']
       ],
       lines: [
         ['@@', '', '', '@@ -42,9 +42,23 @@ export function Workspace({ layout }: WorkspaceProps) {'],
@@ -281,13 +297,17 @@ class Component extends DCLogic {
       hasDiffStat: !!diffStat, diffAdded: diffStat ? diffStat.added : 0, diffRemoved: diffStat ? diffStat.removed : 0,
       hasChangesSeg: !!diffStat || isChanges, changesPressed: isChanges ? 'true' : 'false',
       changesStyle: seg(isChanges, false), toChanges: () => setView('changes'),
-      fileCount: ch.files.length, diffPath: ch.path,
-      files: ch.files.map((f) => {
+      hasChangesStatus: !!ch.status, showChangesFiles: !ch.status,
+      changesStatusTitle: ch.status?.title ?? '', changesStatusDescription: ch.status?.description ?? '',
+      canRetryChanges: !!ch.status?.retry,
+      fileStatus: ch.fileStatus ?? '', hasFileStatus: !!ch.fileStatus, showDiff: !ch.fileStatus,
+      fileCount: (ch.files ?? []).length, diffPath: ch.path ?? '',
+      files: (ch.files ?? []).map((f) => {
         const i = f[0].lastIndexOf('/');
-        return { name: f[0].slice(i + 1), dir: f[0].slice(0, i), add: '+' + f[1], del: '−' + f[2], current: f[3] ? 'true' : 'false',
+        return { name: f[0].slice(i + 1), dir: f[0].slice(0, i), add: f[1] == null ? '' : '+' + f[1], del: f[2] == null ? '' : '−' + f[2], kind: f[4] ?? '', hasKind: !!f[4], current: f[3] ? 'true' : 'false',
           rowStyle: 'margin: 0 6px; min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; line-height: 16px; color: var(--fg);' + (f[3] ? ' background: var(--fill-selected);' : ' background: transparent;') };
       }),
-      diffLines: ch.lines.map((l) => {
+      diffLines: (ch.lines ?? []).map((l) => {
         const k = l[0];
         const tint = k === '+' ? 'var(--fill-diff-added)' : k === '-' ? 'var(--fill-diff-removed)' : k === '@@' ? 'var(--fill-segment)' : 'transparent';
         return { old: l[1], new: l[2], mark: k === '@@' ? '' : (k === '-' ? '−' : k === '+' ? '+' : ''), text: l[3],
