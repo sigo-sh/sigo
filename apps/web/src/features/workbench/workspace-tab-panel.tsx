@@ -150,7 +150,7 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
   // 单画布：标签树、放大窗格与可见性交给布局引擎，在 React 提交 DOM 的同一个任务里重排卡片与画布。
   const key = tabKey(spaceId, tab.id);
   useLayoutEffect(() => {
-    countPanelCommit(key);
+    countPanelCommit(`${spaceId}:${tab.id}`);
     const element = host.current;
     if (!stage || !element) return;
     stage.setTab(key, { root, expanded, presented: visible, element });

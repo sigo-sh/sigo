@@ -19,10 +19,10 @@ type Schedule = (ms: number, run: () => void) => () => void;
 /** 预定一个终端的尺寸；返回 Promise 时等它回执再发下一批。 */
 export type PresizeRun = (grid: TerminalGrid) => Promise<void> | undefined;
 
-export interface PresizePlannerPorts {
+export interface PresizePlannerPorts<K> {
   readonly schedule: Schedule;
   /** 先后：0 当前标签，1 当前 Space，2 其余。 */
-  rank(key: string): number;
+  rank(key: K): number;
   readonly batch?: number;
   readonly settleMs?: number;
 }
@@ -30,22 +30,23 @@ export interface PresizePlannerPorts {
 const same = (a: TerminalGrid | undefined, b: TerminalGrid) =>
   !!a && a.cols === b.cols && a.rows === b.rows;
 
-export class PresizePlanner {
-  readonly #ports: PresizePlannerPorts;
+/** 按窗格键 `K` 预定尺寸（舞台用窗格登记对象本身作键）。 */
+export class PresizePlanner<K> {
+  readonly #ports: PresizePlannerPorts<K>;
   /** 行列变了、还没预定的窗格。 */
-  readonly #pending = new Map<string, { grid: TerminalGrid; run: PresizeRun }>();
+  readonly #pending = new Map<K, { grid: TerminalGrid; run: PresizeRun }>();
   /** 每个窗格上次按哪个尺寸预定过。 */
-  readonly #dispatched = new Map<string, TerminalGrid>();
+  readonly #dispatched = new Map<K, TerminalGrid>();
   #cancel: (() => void) | undefined;
   /** 每次几何变化加一：进行中的一轮看到它变了就停下，等新一轮。 */
   #generation = 0;
 
-  constructor(ports: PresizePlannerPorts) {
+  constructor(ports: PresizePlannerPorts<K>) {
     this.#ports = ports;
   }
 
   /** 布局引擎给出某个窗格的行列（每次重排都给）。 */
-  note(key: string, grid: TerminalGrid, run: PresizeRun): void {
+  note(key: K, grid: TerminalGrid, run: PresizeRun): void {
     if (same(this.#dispatched.get(key), grid)) {
       this.#pending.delete(key);
       return;
@@ -65,7 +66,7 @@ export class PresizePlanner {
   }
 
   /** 窗格撤掉：不再预定，记下的尺寸也丢掉。 */
-  forget(key: string): void {
+  forget(key: K): void {
     this.#pending.delete(key);
     this.#dispatched.delete(key);
   }

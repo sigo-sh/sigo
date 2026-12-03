@@ -74,9 +74,10 @@ interface PaneInsets {
 }
 
 interface StagePane extends StagePaneBinding {
-  readonly key: string;
-  /** 所在标签的键（tabKey）。 */
-  readonly tab: string;
+  /** 布局里的窗格 id。 */
+  readonly pane: string;
+  /** 所在标签。 */
+  readonly tab: TabKey;
   insets: PaneInsets | undefined;
   /** 最近一次量到的字格（隐藏的视图量不出字格，沿用这份）。 */
   lastCell?: { width: number; height: number };
@@ -104,8 +105,66 @@ export interface StageReport {
 
 const NARROW = "(max-width: 680px)";
 
-function paneKey(tab: string, pane: string) {
-  return JSON.stringify([tab, pane]);
+/**
+ * 舞台里一个标签的键：Space 与标签 id。同一对总是同一个对象（按对驻留），可直接作 Map 键与 effect 依赖。驻留表
+ * 只随窗口里出现过的标签增长。
+ */
+export interface TabKey {
+  readonly space: string;
+  readonly tab: string;
+}
+
+const tabKeys = new Map<string, Map<string, TabKey>>();
+
+export function tabKey(space: string, tab: string): TabKey {
+  let tabs = tabKeys.get(space);
+  if (!tabs) {
+    tabs = new Map();
+    tabKeys.set(space, tabs);
+  }
+  let key = tabs.get(tab);
+  if (!key) {
+    key = Object.freeze({ space, tab });
+    tabs.set(tab, key);
+  }
+  return key;
+}
+
+/** 两级键的表：标签 → 标签里的 id → 值。 */
+class TabTable<K, V> {
+  readonly #tabs = new Map<TabKey, Map<K, V>>();
+
+  get(tab: TabKey, key: K): V | undefined {
+    return this.#tabs.get(tab)?.get(key);
+  }
+
+  set(tab: TabKey, key: K, value: V): void {
+    let entries = this.#tabs.get(tab);
+    if (!entries) {
+      entries = new Map();
+      this.#tabs.set(tab, entries);
+    }
+    entries.set(key, value);
+  }
+
+  delete(tab: TabKey, key: K): void {
+    const entries = this.#tabs.get(tab);
+    if (!entries?.delete(key) || entries.size) return;
+    this.#tabs.delete(tab);
+  }
+
+  *values(): IterableIterator<V> {
+    for (const entries of this.#tabs.values()) yield* entries.values();
+  }
+
+  clear(): void {
+    this.#tabs.clear();
+  }
+}
+
+/** 分隔线在标签里的键：所在拆分与序号。 */
+function dividerKey(splitId: string, index: number) {
+  return `${index}:${splitId}`;
 }
 
 function same(a: PaneInsets | undefined, b: PaneInsets) {
@@ -117,10 +176,10 @@ function same(a: PaneInsets | undefined, b: PaneInsets) {
 export class CanvasStage {
   readonly #element: HTMLElement;
   readonly #surface: TerminalRendererSurface;
-  readonly #tabs = new Map<string, TabState>();
-  readonly #leaves = new Map<string, HTMLElement>();
-  readonly #dividers = new Map<string, HTMLElement>();
-  readonly #panes = new Map<string, StagePane>();
+  readonly #tabs = new Map<TabKey, TabState>();
+  readonly #leaves = new TabTable<string, HTMLElement>();
+  readonly #dividers = new TabTable<string, HTMLElement>();
+  readonly #panes = new TabTable<string, StagePane>();
   readonly #observer: ResizeObserver;
   #typicalInsets: PaneInsets | undefined;
   /** 最近量到的字格（各窗格同一份字号设置）。 */
@@ -128,12 +187,12 @@ export class CanvasStage {
   #size = { width: 0, height: 0 };
   #seq = 0;
   #disposed = false;
-  readonly #presize = new PresizePlanner({
+  readonly #presize = new PresizePlanner<StagePane>({
     schedule(ms, run) {
       const timer = setTimeout(run, ms);
       return () => clearTimeout(timer);
     },
-    rank: (key) => this.#rank(key),
+    rank: (pane) => this.#rank(pane),
   });
   /** 最近一次重排（逐帧采样读它）。 */
   last: StageReport | undefined;
@@ -154,7 +213,7 @@ export class CanvasStage {
   /** 窗口尺寸变了：帧开头就按舞台新尺寸重排（读一次布局），不等 ResizeObserver。 */
   readonly #onResize = () => this.relayout(true);
 
-  setTab(key: string, tab: StageTab): void {
+  setTab(key: TabKey, tab: StageTab): void {
     const previous = this.#tabs.get(key);
     // 显隐只在 React 自己的值变了时才采用：`present()` 就地换过场景后，React 按延后的选中态重渲染之前报的仍是
     // 旧值，不能把画面拉回旧场景（SIGO-290）。
@@ -185,8 +244,8 @@ export class CanvasStage {
    * 任务里改，随后 React 按选中态重渲染时得到同样的结果（setTab 比较后不再重排）。`undefined` 时全部藏起
    * （切到没有标签的 Space）。
    */
-  present(key: string | undefined): void {
-    const changed = new Map<string, boolean>();
+  present(key: TabKey | undefined): void {
+    const changed = new Map<TabKey, boolean>();
     for (const [tabKey, tab] of this.#tabs) {
       const shown = tabKey === key;
       if (tab.presented !== shown) changed.set(tabKey, shown);
@@ -209,7 +268,7 @@ export class CanvasStage {
    * 点开 `key` 这个标签之前（SIGO-299 兜底）：标签里尺寸仍不一致的终端按布局改尺寸、等程序重画完。全部已一致时返回
    * undefined（当帧切过去）；等待上限由调用方给。
    */
-  prepare(key: string, signal: AbortSignal): Promise<void> | undefined {
+  prepare(key: TabKey, signal: AbortSignal): Promise<void> | undefined {
     const waits: Promise<void>[] = [];
     for (const entry of this.#panes.values()) {
       if (entry.tab !== key) continue;
@@ -220,21 +279,21 @@ export class CanvasStage {
   }
 
   /** 预定的先后：当前标签、当前 Space 的其他标签、其余。 */
-  #rank(pane: string): number {
-    const tab = this.#panes.get(pane)?.tab;
-    let presented: string | undefined;
+  #rank(pane: StagePane): number {
+    const { tab } = pane;
+    let presented: TabKey | undefined;
     for (const [key, state] of this.#tabs) if (state.presented) presented = key;
-    if (!tab || !presented) return 2;
+    if (!presented) return 2;
     if (tab === presented) return 0;
-    return spaceOf(tab) === spaceOf(presented) ? 1 : 2;
+    return tab.space === presented.space ? 1 : 2;
   }
 
-  removeTab(key: string): void {
+  removeTab(key: TabKey): void {
     if (this.#tabs.delete(key)) this.relayout();
   }
 
   /** 拖动分隔线的草稿：同步重排（卡片、画布与行列在同一个 pointermove 里改）。 */
-  setDraft(tab: string, splitId: string, weights: readonly number[]): void {
+  setDraft(tab: TabKey, splitId: string, weights: readonly number[]): void {
     const state = this.#tabs.get(tab);
     const node = state && findNode(state.root, splitId);
     if (!state || !node) return;
@@ -244,7 +303,7 @@ export class CanvasStage {
 
   /** 起拖时分隔线两侧的尺寸与下限（引擎几何，不读 DOM）。 */
   dragStart(
-    tab: string,
+    tab: TabKey,
     splitId: string,
     index: number,
   ): (DragStart & { vertical: boolean }) | undefined {
@@ -269,24 +328,23 @@ export class CanvasStage {
     };
   }
 
-  registerLeaf(tab: string, pane: string, element: HTMLElement | null): void {
-    const key = paneKey(tab, pane);
+  registerLeaf(tab: TabKey, pane: string, element: HTMLElement | null): void {
     if (!element) {
-      this.#leaves.delete(key);
+      this.#leaves.delete(tab, pane);
       return;
     }
-    this.#leaves.set(key, element);
+    this.#leaves.set(tab, pane, element);
     const rect = this.#tabs.get(tab)?.geometry?.panes.get(pane);
     if (rect) place(element, rect);
   }
 
-  registerDivider(tab: string, splitId: string, index: number, element: HTMLElement | null): void {
-    const key = JSON.stringify([tab, splitId, index]);
+  registerDivider(tab: TabKey, splitId: string, index: number, element: HTMLElement | null): void {
+    const key = dividerKey(splitId, index);
     if (!element) {
-      this.#dividers.delete(key);
+      this.#dividers.delete(tab, key);
       return;
     }
-    this.#dividers.set(key, element);
+    this.#dividers.set(tab, key, element);
     const divider = this.#tabs
       .get(tab)
       ?.geometry?.dividers.find((item) => item.splitId === splitId && item.index === index);
@@ -299,24 +357,23 @@ export class CanvasStage {
     const tree = binding.viewport.closest<HTMLElement>("[data-scene-tab]");
     const pane = leaf?.dataset.layoutPane;
     const space = tree?.dataset.sceneSpace;
-    const tab = tree?.dataset.sceneTab;
-    if (!pane || !space || !tab) return undefined;
-    const key = paneKey(tabKey(space, tab), pane);
+    const tabId = tree?.dataset.sceneTab;
+    if (!pane || !space || !tabId) return undefined;
+    const tab = tabKey(space, tabId);
     const remeasure = () => {
-      const entry = this.#panes.get(key);
-      if (entry && this.#measure(entry)) this.relayout(false);
+      if (this.#panes.get(tab, pane) === entry && this.#measure(entry)) this.relayout(false);
     };
     const observer = new ResizeObserver(remeasure);
     const shifts = new MutationObserver(remeasure);
     const entry: StagePane = {
       ...binding,
-      key,
-      tab: tabKey(space, tab),
+      pane,
+      tab,
       insets: undefined,
       observer,
       shifts,
     };
-    this.#panes.set(key, entry);
+    this.#panes.set(tab, pane, entry);
     observer.observe(binding.viewport);
     // 占位画布随行列变尺寸；宿主的 style（行内偏移）变了也要重量原点。
     const marker = binding.viewport.querySelector("canvas[data-surface-pane]");
@@ -331,10 +388,8 @@ export class CanvasStage {
     return () => {
       observer.disconnect();
       shifts.disconnect();
-      if (this.#panes.get(key) === entry) {
-        this.#panes.delete(key);
-        this.#presize.forget(key);
-      }
+      if (this.#panes.get(tab, pane) === entry) this.#panes.delete(tab, pane);
+      this.#presize.forget(entry);
       this.relayout();
     };
   }
@@ -382,7 +437,7 @@ export class CanvasStage {
         { ...area, gap: tab.gap },
       );
       for (const [pane, rect] of tab.geometry.panes) {
-        const leaf = this.#leaves.get(paneKey(key, pane));
+        const leaf = this.#leaves.get(key, pane);
         if (leaf) place(leaf, rect);
       }
       for (const divider of tab.geometry.dividers) this.#placeDivider(key, divider);
@@ -391,7 +446,7 @@ export class CanvasStage {
       const geometry = tab.geometry;
       if (!geometry) continue;
       for (const [pane, rect] of geometry.panes) {
-        const entry = this.#panes.get(paneKey(key, pane));
+        const entry = this.#panes.get(key, pane);
         // 没排过版的窗格（从没显示过的后台标签）借别的窗格量到的留边：卡片外观都一样，行列先按它算，
         // 后台终端按它预定尺寸（SIGO-299）。
         const insets = entry?.insets ?? this.#typicalInsets;
@@ -419,7 +474,7 @@ export class CanvasStage {
         if (!cell) continue;
         const grid = paneGridFor(clip, cell);
         entry.onGrid(grid);
-        if (entry.presize) this.#presize.note(entry.key, grid, entry.presize);
+        if (entry.presize) this.#presize.note(entry, grid, entry.presize);
       }
     }
     this.#seq = this.#surface.layout({ ...this.#size, panes: placements });
@@ -431,13 +486,13 @@ export class CanvasStage {
     };
   }
 
-  #placeDivider(tab: string, divider: DividerGeometry) {
-    const element = this.#dividers.get(JSON.stringify([tab, divider.splitId, divider.index]));
+  #placeDivider(tab: TabKey, divider: DividerGeometry) {
+    const element = this.#dividers.get(tab, dividerKey(divider.splitId, divider.index));
     if (element) place(element, divider.rect);
   }
 
   /** 布局给出的某个窗格卡片位置（测试与开发埋点）。 */
-  paneRect(tab: string, pane: string): Rect | undefined {
+  paneRect(tab: TabKey, pane: string): Rect | undefined {
     return this.#tabs.get(tab)?.geometry?.panes.get(pane);
   }
 
@@ -454,15 +509,6 @@ export class CanvasStage {
     this.#presize.dispose();
     this.#surface.dispose();
   }
-}
-
-/** tabKey 里的 Space。 */
-function spaceOf(key: string): string {
-  return (JSON.parse(key) as [string, string])[0];
-}
-
-export function tabKey(space: string, tab: string): string {
-  return JSON.stringify([space, tab]);
 }
 
 function place(element: HTMLElement, rect: Rect) {
