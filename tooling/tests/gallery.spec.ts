@@ -120,6 +120,25 @@ async function openEntry(
   });
 }
 
+/**
+ * 页面定住：隔两帧后没有在跑的有限时长动画或过渡。主题在首帧之后才落到根元素时，文字颜色会起一段过渡
+ * （减少动态效果下近乎 0，但要等下一帧才结束），openEntry 等动画时它还没开始。spinner 这类无限循环不等。
+ */
+function pageSettled(page: Page) {
+  return page.evaluate(async () => {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+    return !document
+      .getAnimations()
+      .some(
+        (animation) =>
+          animation.playState !== "finished" &&
+          animation.effect?.getComputedTiming().endTime !== Infinity,
+      );
+  });
+}
+
 for (const entry of GALLERY_ENTRIES) {
   const open = "open" in entry ? entry.open : undefined;
   for (const theme of GALLERY_THEMES) {
@@ -138,6 +157,10 @@ for (const entry of GALLERY_ENTRIES) {
           scale: "css",
           maxDiffPixels: SCREENSHOT_TOLERANCE[entry.id] ?? 0,
         });
+      } else {
+        // 不比截图的平台（Linux CI）没有 toHaveScreenshot 的「两帧一致」等待，同样等页面定住再跑 axe：
+        // 否则 axe 可能量到主题切换过渡开头的浅色主题文字色。
+        await expect.poll(() => pageSettled(page)).toBe(true);
       }
 
       expect(await axeViolations(page, entry.id, theme)).toEqual([]);
