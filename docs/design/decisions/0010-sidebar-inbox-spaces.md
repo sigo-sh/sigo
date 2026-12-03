@@ -13,7 +13,7 @@ date: 2026-11
 
 ## 决定
 
-桌面、浏览器工作台和 iPad 侧栏：Spaces 在上、Inbox 在下，两段同时可见、各自可折叠和滚动，段头固定。Spaces 按内容高度，最多占 45%，超出时在段内滚动；Inbox 占满剩余高度。Spaces 折叠后 Inbox 顶上来（SIGO-302）。「已完成」默认收成一行计数。Spaces 只列共享布局里的真实 Space，按各 Space 所在的检出归组：关联工作树的 Space 缩进在该仓库第一个主检出 Space 下，其余主检出 Space 保持顶层（[ADR-0022](../../adr/0022-worktree-space-grouping.md)，SIGO-198）；磁盘上没有 Space 的工作树不出现，由工作树入口打开或新建。手机屏幕放不下，用 Inbox / Spaces 底部标签，名字与桌面一致。
+桌面、浏览器工作台和 iPad 侧栏：Spaces 在上、Inbox 在下，两段同时可见、各自可折叠和滚动，段头固定。Spaces 按内容高度，最多占 45%，超出时在段内滚动；Inbox 占满剩余高度。Spaces 折叠后 Inbox 顶上来（SIGO-302）。「已完成」默认收成一行计数。Spaces 只列共享布局里的真实 Space，按各 Space 所在的检出归组：关联工作树的 Space 缩进在该仓库第一个主检出 Space 下，其余主检出 Space 保持顶层（[ADR-0022](../../adr/0022-worktree-space-grouping.md)，SIGO-198）；磁盘上没有 Space 的工作树不出现，由工作树入口打开或新建。手机屏幕放不下，用 Inbox / Spaces 底部标签，名字与桌面一致；加入 Bots 后改为 Inbox / Bots / Spaces（[0053](./0053-mobile-bots.md)）。侧栏的 Bots 段在 Spaces 之上（[0051](./0051-bot-home-and-sidebar.md)）。
 
 ### 在工作台从 Inbox 定位窗格
 
