@@ -503,6 +503,34 @@ describe("design:check", () => {
     ]);
   });
 
+  test("Desk 画板写字面圆角时失败；var(--radius-*) 和 0 不算，iOS 画板不查", () => {
+    const root = repo();
+    const path = join(root, "docs/design/DeskThing.dc.html");
+    const source = readFileSync(path, "utf8");
+    writeFileSync(
+      path,
+      source
+        .replace(
+          "</section>",
+          '<span style="border-radius: 6px">x</span><span style="border-radius: var(--radius-card)">y</span><span style="border-top-left-radius: 0">z</span>\n</section>',
+        )
+        .replace("mode: 'keys'", "mode: 'keys', pill: 'height: 4px; border-radius: 999px;'"),
+    );
+    write(
+      root,
+      "docs/design/IOSPlain.dc.html",
+      IOS_PLAIN.replace(
+        '<article class="{{cls}}">',
+        '<article class="{{cls}}" style="border-radius: 22px">',
+      ),
+    );
+    generateDesign(root);
+    expect(messages(root)).toEqual([
+      "DeskThing.dc.html 第 14 行写了字面圆角 6px：改用 var(--radius-panel|card|row|inner|bubble|tile|capsule)",
+      "DeskThing.dc.html 第 21 行写了字面圆角 999px：改用 var(--radius-panel|card|row|inner|bubble|tile|capsule)",
+    ]);
+  });
+
   test("品牌画板画的是标识本身，固定色值不按主题 token 检查", () => {
     const root = repo();
     write(

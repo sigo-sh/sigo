@@ -3,7 +3,7 @@
 # 组件 · ChatThread 桌面对话（ChatThread）
 
 - 源码：[ChatThread.dc.html](../ChatThread.dc.html)
-- 源码哈希：`sha256:5e9922918d2a89b2`
+- 源码哈希：`sha256:1baad7fb7c2090b3`
 - 页面标题：组件 · 桌面对话视图
 - 分组：共享组件
 - 预览尺寸：640 × 620
@@ -16,7 +16,7 @@
 | 属性 | 类型 | 取值 | 默认 |
 | --- | --- | --- | --- |
 | `theme` | 枚举 | dark / light | "dark" |
-| `requestMode` | 枚举 | keys / options | "keys" |
+| `requestMode` | 枚举 | options / terminal | "options" |
 | `onTerminal` | 数据 | — | — |
 | `bare` | 数据 | — | — |
 
@@ -24,17 +24,17 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| requestMode=keys / options | desktop | implemented | 1 |
-| requestMode=keys / options | web | implemented | 1 |
+| requestMode=options / terminal | desktop | implemented | 1 |
+| requestMode=options / terminal | web | implemented | 1 |
 
 状态截图（运行 `pnpm design:render ChatThread` 生成到 `docs/design/export/ChatThread/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| requestMode=keys | dark | `ChatThread/requestMode-keys.dark.png` |
-| requestMode=keys | light | `ChatThread/requestMode-keys.light.png` |
 | requestMode=options | dark | `ChatThread/requestMode-options.dark.png` |
 | requestMode=options | light | `ChatThread/requestMode-options.light.png` |
+| requestMode=terminal | dark | `ChatThread/requestMode-terminal.dark.png` |
+| requestMode=terminal | light | `ChatThread/requestMode-terminal.light.png` |
 
 ## 共享组件
 
@@ -42,7 +42,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-primary`、`--fg-subtle`、`--fill-primary`、`--fill-regular`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-mark`、`--radius-panel`、`--radius-row`、`--status-done`、`--surface-card`、`--surface-float`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-primary`、`--fg-subtle`、`--fill-primary`、`--fill-regular`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-bubble`、`--radius-capsule`、`--radius-inner`、`--radius-row`、`--status-done`、`--surface-card`、`--surface-float`
 
 ## 结构
 

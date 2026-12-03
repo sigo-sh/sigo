@@ -13,7 +13,7 @@ function Progress({
       data-slot="progress"
       value={value}
       className={cn(
-        "relative h-1 w-full flex-1 overflow-hidden rounded-full bg-transparent",
+        "relative h-1 w-full flex-1 overflow-hidden rounded-capsule bg-transparent",
         className,
       )}
       {...props}

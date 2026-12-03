@@ -63,13 +63,13 @@ body{margin:0}
     ❯ 1  记为未验证，推进 done
       2  先等我在 Android 上测完
       3  其他回复…</pre>
-      <div role="group" aria-label="通知操作" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px">
-        <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 15px">1</button>
-        <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 15px">2</button>
-        <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 15px">⏎</button>
-        <button type="button" style="height: 40px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font: inherit; font-size: 14px; font-weight: 600">回复…</button>
+      <!-- 决策 0057：通知操作写选项正文，不放光秃按键 -->
+      <div role="group" aria-label="通知操作" style="display: flex; flex-direction: column; gap: 6px">
+        <button type="button" style="min-height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font: inherit; font-size: 14px; font-weight: 600; text-align: left"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 400; color: var(--fg-subtle)">1</span>记为未验证，推进 done</button>
+        <button type="button" style="min-height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font: inherit; font-size: 14px; font-weight: 600; text-align: left"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 400; color: var(--fg-subtle)">2</span>先等我在 Android 上测完</button>
+        <button type="button" style="min-height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font: inherit; font-size: 14px; font-weight: 600; text-align: left">回复…</button>
       </div>
-      <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle)">按键需要 Face ID 解锁后才会送达。</span>
+      <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle)">回复需要 Face ID 解锁后才会送达。</span>
     </section>
 
     <section aria-label="通知：审查 MR 769 完成" style="margin: 10px 20px 0; padding: 12px 14px; border-radius: 22px; background: var(--surface-glass); backdrop-filter: blur(30px); border: 0.5px solid var(--line-glass); display: flex; align-items: center; gap: 10px; opacity: .9">

@@ -11,7 +11,7 @@ function ListRowGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="list-row-group"
-      className={cn("flex flex-col gap-0.5 rounded-container border border-line p-1", className)}
+      className={cn("flex flex-col gap-0.5 rounded-card border border-line p-1", className)}
       {...props}
     />
   );
@@ -54,7 +54,7 @@ function ListRow({
       data-selected={selected || undefined}
       aria-current={selected ? "true" : undefined}
       className={cn(
-        "flex min-h-row-comfy items-center gap-3 rounded-control px-2.5 py-1.5 text-fg no-underline transition-colors outline-none",
+        "flex min-h-row-comfy items-center gap-3 rounded-row px-2.5 py-1.5 text-fg no-underline transition-colors outline-none",
         "focus-visible:ring-3 focus-visible:ring-line-focus/50 [a&]:hover:bg-fill-faint [button&]:hover:bg-fill-faint",
         "data-[selected]:bg-fill-strong data-[selected]:hover:bg-fill-strong",
         className,

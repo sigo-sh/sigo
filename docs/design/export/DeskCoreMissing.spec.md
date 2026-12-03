@@ -3,7 +3,7 @@
 # Desktop · 首次启动（DeskCoreMissing）
 
 - 源码：[DeskCoreMissing.dc.html](../DeskCoreMissing.dc.html)
-- 源码哈希：`sha256:f8f9cd0c3e40a65a`
+- 源码哈希：`sha256:cf0d2e0fb4c8b0b5`
 - 页面标题：Sigo 桌面首次启动
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -36,7 +36,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--font-sans`、`--line`、`--line-hair`、`--radius-group`、`--radius-panel`、`--status-done`、`--surface-card`、`--surface-ground`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--font-sans`、`--line`、`--line-hair`、`--radius-capsule`、`--radius-card`、`--radius-panel`、`--status-done`、`--surface-card`、`--surface-ground`
 
 ## 结构
 

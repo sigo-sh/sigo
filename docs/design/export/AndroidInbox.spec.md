@@ -3,7 +3,7 @@
 # Android · Inbox（AndroidInbox）
 
 - 源码：[AndroidInbox.dc.html](../AndroidInbox.dc.html)
-- 源码哈希：`sha256:af9cc950ee60c402`
+- 源码哈希：`sha256:3ec23718dc4d7fa9`
 - 页面标题：Sigo Android Inbox
 - 分组：iPad / Android
 - 预览尺寸：412 × 915
@@ -22,7 +22,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| pins=none | android | partial | 3 |
+| pins=none | android | partial | 4 |
 | pins=pinned / menu | android | not-started | 0 |
 
 状态截图（运行 `pnpm design:render AndroidInbox` 生成到 `docs/design/export/AndroidInbox/`，2×，不提交）：
@@ -42,7 +42,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--danger`、`--elevation-overlay`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-danger`、`--fg-on-tile-`、`--fg-subtle`、`--fill-key`、`--line`、`--line-focus`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--status-idle`、`--surface-canvas`、`--surface-card`、`--surface-float`、`--tile-`
+`--accent`、`--accent-dim`、`--danger`、`--elevation-overlay`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-danger`、`--fg-on-tile-`、`--fg-subtle`、`--line`、`--line-focus`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--status-idle`、`--surface-canvas`、`--surface-card`、`--surface-float`、`--tile-`
 
 ## 结构
 
@@ -81,10 +81,6 @@ manifest 记录（`docs/design/manifest.json`）：
           - “{{a.elapsed}}”
           - 若 `{{a.isNeeds}}` “?”
           - “{{a.text}}”
-        - 若 `{{a.isNeeds}}`
-          - div role=“group” aria-label=“回复按键”
-            - 逐项 `{{keys}}` 为 `k`
-              - button aria-label=“{{k.label}}” type=“button” “{{k.t}}”
 - button type=“button”
   - svg
   - “新建终端”
@@ -120,7 +116,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “未读”
 - “已置顶”
 - “?”
-- “回复按键”
 - “新建终端”
 - “主导航”
 - “2 个等你处理”
@@ -177,11 +172,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2”
 - “静音”
 - “M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20”
-- “发送 1”
-- “发送 2”
-- “发送 3”
-- “发送回车”
-- “发送 esc”
 - “Inbox”
 - “M3.5 13.5l2.6-7.2A2 2 0 0 1 8 5h8a2 2 0 0 1 1.9 1.3l2.6 7.2V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18zM3.5 13.5H8l1.5 2.5h5l1.5-2.5h4.5”
 - “Spaces”

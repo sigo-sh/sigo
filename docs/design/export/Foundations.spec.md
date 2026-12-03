@@ -3,7 +3,7 @@
 # 基础规范（Foundations）
 
 - 源码：[Foundations.dc.html](../Foundations.dc.html)
-- 源码哈希：`sha256:c37a956b00001b02`
+- 源码哈希：`sha256:ce420652bcb87d69`
 - 页面标题：Sigo 基础规范
 - 分组：基础规范
 - 预览尺寸：1440 × 3000
@@ -36,7 +36,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-不引用 token。
+`--radius-`
 
 ## 结构
 
@@ -98,7 +98,7 @@ manifest 记录（`docs/design/manifest.json`）：
     - “终端在电脑上持续运行”
 - section
   - h2 “4 · 圆角”
-  - p “只用下面的档位。已知高度的胶囊用 高 ÷ 2；嵌套的内圆角用 外圆角 − 内边距（同心）。画板里的 7、8、9、18、25px 等都要收敛到最近的档。”
+  - p “只用下面的档位，画板与代码一律写 token（Desktop / Web 是 var(--radius-*)），不写字面量。固定高度控件用胶囊；嵌套的内圆角用 外圆角 − 内边距（同心）。”
   - “Desktop / Web”
   - 逐项 `{{webRadius}}` 为 `r`
     - “{{r.name}} · {{r.value}}”
@@ -186,7 +186,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “终端在电脑上持续运行”
 - “iOS · SF Pro（文字样式）”
 - “4 · 圆角”
-- “只用下面的档位。已知高度的胶囊用 高 ÷ 2；嵌套的内圆角用 外圆角 − 内边距（同心）。画板里的 7、8、9、18、25px 等都要收敛到最近的档。”
+- “只用下面的档位，画板与代码一律写 token（Desktop / Web 是 var(--radius-*)），不写字面量。固定高度控件用胶囊；嵌套的内圆角用 外圆角 − 内边距（同心）。”
 - “Desktop / Web”
 - “{{r.name}} · {{r.value}}”
 - “iOS”
@@ -238,11 +238,13 @@ manifest 记录（`docs/design/manifest.json`）：
 - “已完成（iOS 系统绿）。”
 - “浮在内容上方的控件：导航栏按钮、标签栏、输入框、分段控件。”
 - “玻璃的 0.5pt 边。”
-- “Space 首字母方块等小标记。”
-- “按钮、输入框、分段控件、标签。”
-- “卡片、窗格卡片、菜单。”
-- “对话框、浮层、命令面板。”
-- “头像、状态点、胶囊标签。”
+- “窗口里浮起的表面：侧栏、主页面板、终端卡片、弹窗、命令面板。”
+- “表面里的卡片与分组：内容卡片、inset grouped、菜单、浮层、toast。”
+- “panel − 6：侧栏与列表行、选中浅灰底。”
+- “card − 6：菜单行、卡内代码块、缩略图、键帽、行内代码。”
+- “消息气泡与消息输入框：单行即胶囊，换行后保持 24。”
+- “方块标记：Space 方块、图标底、复选框，按边长取比例。”
+- “按钮、分段控件、输入框、下拉、角标、头像、状态点。”
 - “按钮、分段控件、玻璃控件。”
 - “卡内的小卡片、输入框外壳。”
 - “inset grouped、状态卡片、请求卡片。”
@@ -273,11 +275,11 @@ manifest 记录（`docs/design/manifest.json`）：
 - “分组卡片圆角。”
 - “悬浮标签栏高度。”
 - “Desktop / Web”
-- “外壳不透明，侧栏、标签栏、底栏直接放在 surface-ground 上，不画分隔线；不用壁纸和半透明。”
-- “窗格是卡片：圆角 container 10，间距 pane-gap 6，只有一个窗格时也是卡片。”
+- “侧栏、主页面板浮在窗口内（圆角 panel 16、四周留 8），半透明材质加细描边；主区内容直接铺在画布上（决策 0055）。”
+- “窗格是卡片：圆角 panel 16（与侧栏同级），间距 pane-gap 6，只有一个窗格时也是卡片。”
 - “焦点 = surface-card + elevation-lift；非焦点 = surface-card-dim + elevation-rest，内容不降不透明度。”
-- “对话框、命令面板 = surface-card + 圆角 surface 12 + elevation-modal，背后加 fill-scrim。”
-- “设置页：每个分组是一张卡片，放在 surface-ground 上，不用细线列表。”
+- “对话框、命令面板 = surface-card + 圆角 panel 16 + elevation-modal，背后加 fill-scrim。”
+- “设置分组是 inset grouped：fill-regular 底、圆角 card 12，行间 0.5px 细线（决策 0055）。”
 - “玻璃只用在浮在内容上方的控件；内容本身用不透明卡片。”
 - “列表用 inset grouped（grouped 22）；需要你处理的条目单独成卡片。”
 - “终端页铺满屏幕，不做卡片；对话视图正文用 callout 16 以上。”

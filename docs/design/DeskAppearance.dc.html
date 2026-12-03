@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Sigo 外观设置</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -33,7 +33,7 @@ body{margin:0}
       <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
         <header style="flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 12px 4px 32px">
           <h3 style="flex: 1; margin: 0; font-size: 15px; line-height: 20px; font-weight: 700">外观</h3>
-          <button type="button" aria-label="关闭设置" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--fg-subtle)">
+          <button type="button" aria-label="关闭设置" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: transparent; color: var(--fg-subtle)">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
           </button>
         </header>
@@ -66,7 +66,7 @@ body{margin:0}
           <div style="{{row}}">
             <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">字体</span><span style="font-size: 12px; color: var(--fg-subtle)">等宽字体，中文按两列对齐</span></span>
             <label for="font" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">终端字体</label>
-            <select id="font" style="height: 26px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg); font: inherit"><option>JetBrains Mono</option><option>SF Mono</option><option disabled="">Berkeley Mono · 未安装</option></select>
+            <select id="font" style="height: 26px; padding: 0 10px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); font: inherit"><option>JetBrains Mono</option><option>SF Mono</option><option disabled="">Berkeley Mono · 未安装</option></select>
           </div>
           <div style="{{rowSep}}">
             <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">字号</span><span style="font-size: 12px; color: var(--fg-subtle)">没在这台设备输入时只缩放本机画面，不改变电脑上的 PTY 尺寸</span></span>
@@ -111,21 +111,21 @@ body{margin:0}
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
-    // 设置分组 = inset grouped（决策 0055，照 macOS 系统设置）：弹窗内容区 surface-card，分组底 fill-regular、圆角 group 12、无阴影；
+    // 设置分组 = inset grouped（决策 0055，照 macOS 系统设置）：弹窗内容区 surface-card，分组底 fill-regular、圆角 card 12、无阴影；
     // 行最小高 44，行间 0.5px line-hair，左缩进 16（分隔线不通到左边缘）；控件胶囊形
-    const group = 'background: var(--fill-regular); border-radius: var(--radius-group); overflow: hidden;';
+    const group = 'background: var(--fill-regular); border-radius: var(--radius-card); overflow: hidden;';
     const row = 'min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 12px 16px;';
     const sep = 'margin-left: 16px; padding-left: 0; border-top: .5px solid var(--line-hair);';
-    const seg = 'height: 24px; padding: 0 14px; border: 0; border-radius: 999px; font: inherit; font-size: 12px;';
+    const seg = 'height: 24px; padding: 0 14px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12px;';
     // 选项卡片：选中 = 靛蓝 2px 环（交互控件），未选 = hair 细线
-    const option = (on) => 'display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 0; border-radius: var(--radius-group); font: inherit; color: var(--fg); text-align: left; background: var(--surface-card); box-shadow: 0 0 0 ' + (on ? '2px var(--accent)' : '.5px var(--line-hair)') + ';';
+    const option = (on) => 'display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 0; border-radius: var(--radius-card); font: inherit; color: var(--fg); text-align: left; background: var(--surface-card); box-shadow: 0 0 0 ' + (on ? '2px var(--accent)' : '.5px var(--line-hair)') + ';';
     // 主题缩略图画的是那个主题本身，所以用 Foundations 里那套主题的值，不随当前主题变
     const th = (name, on, bg, side, line) => ({
       name, on: on ? 'true' : 'false', cardStyle: option(on),
-      previewStyle: 'height: 72px; display: flex; border-radius: var(--radius-control); overflow: hidden; background: ' + bg + '; box-shadow: inset 0 0 0 1px var(--line-hair);',
+      previewStyle: 'height: 72px; display: flex; border-radius: var(--radius-inner); overflow: hidden; background: ' + bg + '; box-shadow: inset 0 0 0 1px var(--line-hair);',
       sideStyle: 'width: 28%; background: ' + side + ';',
-      lineStyle: 'height: 6px; width: 70%; border-radius: 3px; background: ' + line + ';',
-      lineStyle2: 'height: 6px; width: 45%; border-radius: 3px; background: ' + line + '; opacity: .6;'
+      lineStyle: 'height: 6px; width: 70%; border-radius: var(--radius-capsule); background: ' + line + ';',
+      lineStyle2: 'height: 6px; width: 45%; border-radius: var(--radius-capsule); background: ' + line + '; opacity: .6;'
     });
     const themes = [
       th('跟随系统', true, 'linear-gradient(90deg, #0A0A0C 50%, #EDEDF0 50%)', 'rgba(128,128,128,.25)', '#8B93FF'),
@@ -135,7 +135,7 @@ class Component extends DCLogic {
     // 配色卡画的是终端配色方案本身（产品内容），不是界面 token
     const sc = (name, on, bg, fg, green, amber, dim) => ({
       name, on: on ? 'true' : 'false', cardStyle: option(on),
-      preStyle: 'display: block; height: 60px; box-sizing: border-box; padding: 6px 8px; border-radius: var(--radius-control); overflow: hidden; background: ' + bg + '; color: ' + fg + '; font-family: var(--font-mono); font-size: 11px; line-height: 16px; white-space: pre;',
+      preStyle: 'display: block; height: 60px; box-sizing: border-box; padding: 6px 8px; border-radius: var(--radius-inner); overflow: hidden; background: ' + bg + '; color: ' + fg + '; font-family: var(--font-mono); font-size: 11px; line-height: 16px; white-space: pre;',
       green: 'color: ' + green + ';', amber: 'color: ' + amber + ';', dimLine: 'display: block; color: ' + dim + ';'
     });
     const schemes = [
@@ -151,7 +151,7 @@ class Component extends DCLogic {
       group, groupPad: group + ' padding: 16px;',
       row, rowSep: row + ' ' + sep,
       rowStack: 'display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px 0; margin-left: 16px; border-top: .5px solid var(--line-hair);',
-      segTrack: 'height: 28px; box-sizing: border-box; display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--fill-regular); flex: none;',
+      segTrack: 'height: 28px; box-sizing: border-box; display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-capsule); background: var(--fill-regular); flex: none;',
       segOn: seg + ' font-weight: 600; background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg);',
       segOff: seg + ' background: transparent; color: var(--fg-muted);'
     };

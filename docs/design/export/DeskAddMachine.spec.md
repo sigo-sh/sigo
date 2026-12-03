@@ -3,7 +3,7 @@
 # Desktop · 添加机器（DeskAddMachine）
 
 - 源码：[DeskAddMachine.dc.html](../DeskAddMachine.dc.html)
-- 源码哈希：`sha256:33730855101ca67b`
+- 源码哈希：`sha256:c94d0f2bf8e559e4`
 - 页面标题：Sigo 添加机器
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -53,7 +53,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--danger`、`--elevation-lift`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-on-danger`、`--fg-subtle`、`--fg-terminal`、`--fill-faint`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-mono`、`--font-sans`、`--line-focus`、`--line-hair`、`--radius-group`、`--radius-panel`、`--radius-row`、`--status-active`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-float`、`--surface-ground`、`--surface-terminal`
+`--accent`、`--danger`、`--elevation-lift`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-on-danger`、`--fg-subtle`、`--fg-terminal`、`--fill-faint`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-mono`、`--font-sans`、`--line-focus`、`--line-hair`、`--radius-capsule`、`--radius-card`、`--radius-inner`、`--radius-panel`、`--status-active`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-float`、`--surface-ground`、`--surface-terminal`
 
 ## 结构
 

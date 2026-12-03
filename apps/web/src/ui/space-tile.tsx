@@ -25,7 +25,7 @@ function SpaceTile({ name, tone = spaceTileTone(name), className, ...props }: Sp
       data-tone={tone}
       aria-hidden="true"
       className={cn(
-        "grid size-4.5 flex-none place-items-center rounded-mark text-caption leading-none font-semibold",
+        "grid size-4.5 flex-none place-items-center rounded-tile text-caption leading-none font-semibold",
         TONE[tone],
         className,
       )}

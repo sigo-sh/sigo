@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Sigo 工作台 · 对话视图</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -19,10 +19,10 @@ body{margin:0}
   <dc-import name="MainCards" theme="{{theme}}" focus="claude" claude-view="chat" request-mode="{{requestMode}}" hint-size="100%,900px"></dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"requestMode":{"editor":"enum","options":["options","terminal"],"default":"options"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
-    return { theme: this.props.theme ?? 'dark', requestMode: this.props.requestMode ?? 'keys' };
+    return { theme: this.props.theme ?? 'dark', requestMode: this.props.requestMode ?? 'options' };
   }
 }
 </script>

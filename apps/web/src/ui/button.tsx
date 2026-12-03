@@ -33,19 +33,14 @@ const ICON_ONLY_CLASS = {
   large: "size-10 p-0",
 } satisfies Record<ButtonSize, string>;
 
+// 决策 0056：按钮一律胶囊，不提供圆角变体。
 const buttonVariants = cva(
-  "inline-flex shrink-0 cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-all outline-none focus-visible:border-line-focus focus-visible:ring-[3px] focus-visible:ring-line-focus/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-capsule font-medium whitespace-nowrap transition-all outline-none focus-visible:border-line-focus focus-visible:ring-[3px] focus-visible:ring-line-focus/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: VARIANT_CLASS,
       size: SIZE_CLASS,
       iconOnly: { true: "", false: "" },
-      // 决策 0055：按钮统一胶囊形；`control` 只留给密排工具条里的小方角按钮。
-      radius: {
-        default: "rounded-full",
-        full: "rounded-full",
-        control: "rounded-control",
-      },
     },
     compoundVariants: (["small", "regular", "large"] as const satisfies readonly ButtonSize[]).map(
       (size) => ({
@@ -58,7 +53,6 @@ const buttonVariants = cva(
       variant: "secondary",
       size: "regular",
       iconOnly: false,
-      radius: "default",
     },
   },
 );
@@ -78,7 +72,6 @@ const Button = React.forwardRef<
       variant = "secondary",
       size = "regular",
       iconOnly = false,
-      radius = "default",
       loading = false,
       leftIcon,
       rightIcon,
@@ -97,7 +90,7 @@ const Button = React.forwardRef<
         data-icon-only={iconOnly || undefined}
         aria-busy={loading || undefined}
         disabled={disabled || loading}
-        className={cn(buttonVariants({ variant, size, iconOnly, radius, className }))}
+        className={cn(buttonVariants({ variant, size, iconOnly, className }))}
         {...props}
       >
         {loading ? <ButtonSpinner /> : leftIcon}

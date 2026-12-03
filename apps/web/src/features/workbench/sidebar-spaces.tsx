@@ -244,7 +244,7 @@ export function ComputerSpaces({
             title={entrySpace?.repository ? undefined : "当前 Space 不在 Git 仓库里"}
             disabled={!entrySpace || !targetReachable}
             onClick={openWorktrees}
-            className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
+            className="grid size-5 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
           >
             <GitBranch aria-hidden="true" className="size-3" />
           </button>
@@ -255,7 +255,7 @@ export function ComputerSpaces({
             aria-label="在这台机器新建 Space"
             disabled={cores.length === 0 || createSpace.isPending || !targetReachable}
             onClick={() => addSpace(targetCoreId, targetCwd)}
-            className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
+            className="grid size-5 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
           >
             <Plus aria-hidden="true" className="size-3" />
           </button>
@@ -310,7 +310,7 @@ export function ComputerSpaces({
               aria-label={`在 ${core.machine?.name ?? "这台机器"} 新建 Space`}
               disabled={createSpace.isPending || !coreLayoutReadable(status, core)}
               onClick={() => addSpace(core.coreId, undefined)}
-              className="grid size-5 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
+              className="grid size-5 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-40"
             >
               <Plus aria-hidden="true" className="size-3" />
             </button>
@@ -393,7 +393,7 @@ function SpaceRow({
         event.preventDefault();
         onOpen();
       }}
-      className={`flex h-row-dense items-center gap-2 rounded-control border-0 bg-transparent text-left no-underline hover:bg-fill-hover data-selected:bg-fill-selected ${
+      className={`flex h-row-dense items-center gap-2 rounded-row border-0 bg-transparent text-left no-underline hover:bg-fill-hover data-selected:bg-fill-selected ${
         space.nested ? "pr-2 pl-8.5 text-body-sm text-fg-muted!" : "px-2 text-body text-fg!"
       }`}
     >

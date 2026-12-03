@@ -41,25 +41,25 @@ date: 2026-12
   - 不用液态玻璃的折射效果。
 - **组件库**：不引入 glisse。胶囊按钮、白滑块分段控件、胶囊输入框都在 `apps/web/src/ui` 现有组件上改，走 `design-system`；token 在 `packages/design-tokens` 里补。
 
-画板：[`DeskShell`](../DeskShell.dc.html)（侧栏、顶栏、胶囊标签页）与 [`PaneCard`](../PaneCard.dc.html)（终端卡片）。最初的试样画板 DeskShellMac（含 `view=bot` 的 Bot 主区和主页面板）已并入 DeskShell 后删除，原稿见提交 `ce74a748`；Bot 主区和主页面板按这套风格重画在 [`DeskBotChat`](../DeskBotChat.dc.html) 里进行。终端卡片按同一套风格：圆角 14、标题栏放胶囊分段「终端 / 对话」、终端区内嵌一块圆角 10 的终端底，等你处理仍是琥珀描边（[0024](./0024-pane-needs-attention-ring.md)）。
+画板：[`DeskShell`](../DeskShell.dc.html)（侧栏、顶栏、胶囊标签页）与 [`PaneCard`](../PaneCard.dc.html)（终端卡片）。最初的试样画板 DeskShellMac（含 `view=bot` 的 Bot 主区和主页面板）已并入 DeskShell 后删除，原稿见提交 `ce74a748`；Bot 主区和主页面板按这套风格重画在 [`DeskBotChat`](../DeskBotChat.dc.html) 里进行。终端卡片按同一套风格：圆角 14、标题栏放胶囊分段「终端 / 对话」、终端区贴边铺满卡片、和标题栏之间只隔一条 hairline（2026-12-03 修订，原为内嵌一块四周留 6 的圆角 10 终端底），等你处理仍是琥珀描边（[0024](./0024-pane-needs-attention-ring.md)）。
 
 ### 需要的 token
 
 试样里的本地变量都由现有 token 拼出，没有写死色值。改组件库时按下表进 `packages/design-tokens`：
 
-| 名字                    | 用途                                | 试样暂用                              | 落地         |
-| ----------------------- | ----------------------------------- | ------------------------------------- | ------------ |
-| `surface-vibrancy`      | 侧栏、右侧面板的半透明材质          | `surface-sidebar` 调到 78% 不透明     | 新增 token   |
-| `fill-sidebar-selected` | 侧栏选中行底色                      | `fill-selected`                       | 复用，不新增 |
-| `fill-pill`             | 搜索框、胶囊按钮、消息气泡、分组底  | `fill-regular`                        | 复用，不新增 |
-| `elevation-sidebar`     | 浮起面板的细描边加柔阴影            | `line-hair` 细描边 + `elevation-lift` | 新增 token   |
-| 圆角档位                | 面板 16、行 10、分组 12、控件全圆角 | 画板直接写数值                        | 补档         |
+| 名字                    | 用途                                | 试样暂用                              | 落地                                                              |
+| ----------------------- | ----------------------------------- | ------------------------------------- | ----------------------------------------------------------------- |
+| `surface-vibrancy`      | 侧栏、右侧面板的半透明材质          | `surface-sidebar` 调到 78% 不透明     | 新增 token                                                        |
+| `fill-sidebar-selected` | 侧栏选中行底色                      | `fill-selected`                       | 复用，不新增                                                      |
+| `fill-pill`             | 搜索框、胶囊按钮、消息气泡、分组底  | `fill-regular`                        | 复用，不新增                                                      |
+| `elevation-sidebar`     | 浮起面板的细描边加柔阴影            | `line-hair` 细描边 + `elevation-lift` | 新增 token                                                        |
+| 圆角档位                | 面板 16、行 10、分组 12、控件全圆角 | 画板直接写数值                        | 补档，后由 [0056](./0056-concentric-radius-scale.md) 收成同心档位 |
 
 另外：系统字体栈（SF Pro / 苹方，回退 Inter）要进字体 token；红绿灯在画板里仍是灰点，真实窗口由系统绘制。
 
 ## 理由
 
-- 大佬在用的参照（App Store、系统设置、Grok Bot）都是这一套：浮起的半透明侧栏、两行列表、胶囊控件、inset grouped。Bots 以对话为中心，比 Linear 式的密集工具外观更合适。
+- 大佬在用的参照（App Store、系统设置、Grok Bot）都是这一套：浮起的半透明侧栏、两行列表、胶囊控件、inset grouped。（侧栏 Bot 行和 Inbox 行后来改回单行，见下方修订。）Bots 以对话为中心，比 Linear 式的密集工具外观更合适。
 - 苹果观感主要来自布局、圆角、材质和字体，不靠液态玻璃折射，用自己的 token 和组件就能做到。
 - 不引入 glisse 的原因（试点实测，M2 Pro、120 Hz、Electron 45）：
   - 默认设置下小控件常驻折射，终端持续输出时帧率从 120 降到约 80，GPU 占用从约 30% 升到约 77%。
@@ -75,3 +75,11 @@ date: 2026-12
 ## 对应检查规则
 
 待接检查：暂无，靠设计评审。先改 token 和组件库（走 `design-system`），再逐块改桌面画板，Gallery 基线随之更新。
+
+## 修订
+
+- 2026-12-03：终端卡片去掉内嵌终端底。卡片里再套一层圆角框是双层容器，四周 6px 还吃掉终端行列；改为终端区贴边铺满，标题栏下画一条 `line-hair` 分隔，文字内边距留在终端内部（10 × 12）。异常条、传输条、退出条四周留 6，等你处理的页脚上方一条 hairline。实际 app 本来就是贴边，不需要偏差。
+- 2026-12-03：卡片标题栏从 40 降到 32（窗格菜单按钮 24），落在 8 的网格上，把高度让给终端；实现同步改为 32。
+- 2026-12-03：工作台顶栏精简。① 顶栏不再写 Space 名，侧栏高亮已经标出当前 Space；侧栏收起时顶栏最左依次是红绿灯（桌面）、展开侧栏按钮、Space 方块图标和名字（DeskShell `sidebarCollapsed`）。② 标签页左对齐，「+」紧跟最后一个标签，右侧留空给以后的全局操作，和 iTerm、Ghostty、Terminal.app 的习惯一致。③ 去掉标签栏的浅底胶囊：未选中标签无底色、次要色常规字重，选中标签是浮起的白滑块加 `line-hair` 细描边、主色粗体，拉开选中与未选中的对比。④「正在查看」从顶栏挪到底栏在线计数后面，只是背景信息；别的设备真正输入时由窗格标题栏的 `note`（如「iPhone 刚输入过」）和被输入提示条提醒。实现见 SIGO-316 偏差。
+- 2026-12-03：侧栏 Bot 行和 Inbox 行改回单行。侧栏高度紧张，两行列表让同样高度只放得下一半条目；副标题内容另有去处（Bot 的最后一句话在会话里，Inbox 的问题在窗格底部的等你回复条），改进悬停提示和读屏。规则见 [0051](./0051-bot-home-and-sidebar.md) 修订，实现见 SIGO-316 偏差。
+- 2026-12-03：圆角档位按 [0056](./0056-concentric-radius-scale.md) 收成同心档位（panel 16 / card 12 / row 10 / inner 6 / bubble 24 / tile / capsule）。终端卡片从 14 改成 16，和侧栏同级；弹窗统一为 16；表面里的内容卡片统一为 12。上文写的 14、container 10 以 0056 为准。

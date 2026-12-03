@@ -3,7 +3,7 @@
 # Desktop · 账号与设备（DeskDevices）
 
 - 源码：[DeskDevices.dc.html](../DeskDevices.dc.html)
-- 源码哈希：`sha256:39320b70d0505752`
+- 源码哈希：`sha256:db5066a7850b60f5`
 - 页面标题：Sigo 账号与设备
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -48,7 +48,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-strong`、`--fill-switch-off`、`--fill-switch-on`、`--fill-switch-thumb`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-control`、`--radius-group`、`--radius-panel`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-strong`、`--fill-switch-off`、`--fill-switch-on`、`--fill-switch-thumb`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-capsule`、`--radius-card`、`--radius-panel`、`--radius-tile`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
 
 ## 结构
 

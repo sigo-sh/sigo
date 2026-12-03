@@ -3,7 +3,7 @@
 # Desktop · 逐个处理（DeskQueue）
 
 - 源码：[DeskQueue.dc.html](../DeskQueue.dc.html)
-- 源码哈希：`sha256:d535da473e0bb173`
+- 源码哈希：`sha256:65c7fc09e863238d`
 - 页面标题：Sigo 逐个处理
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -17,31 +17,31 @@
 | --- | --- | --- | --- |
 | `theme` | 枚举 | dark / light | "dark" |
 | `step` | 枚举 | chat / terminal / done | "chat" |
-| `requestMode` | 枚举 | keys / options | "keys" |
+| `requestMode` | 枚举 | options / terminal | "options" |
 
 manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| step=chat / terminal / done，requestMode=keys / options | desktop | not-started | 0 |
-| step=chat / terminal / done，requestMode=keys / options | web | not-started | 0 |
+| step=chat / terminal / done，requestMode=options / terminal | desktop | not-started | 0 |
+| step=chat / terminal / done，requestMode=options / terminal | web | not-started | 0 |
 
 状态截图（运行 `pnpm design:render DeskQueue` 生成到 `docs/design/export/DeskQueue/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| step=chat，requestMode=keys | dark | `DeskQueue/step-chat__requestMode-keys.dark.png` |
-| step=chat，requestMode=keys | light | `DeskQueue/step-chat__requestMode-keys.light.png` |
 | step=chat，requestMode=options | dark | `DeskQueue/step-chat__requestMode-options.dark.png` |
 | step=chat，requestMode=options | light | `DeskQueue/step-chat__requestMode-options.light.png` |
-| step=terminal，requestMode=keys | dark | `DeskQueue/step-terminal__requestMode-keys.dark.png` |
-| step=terminal，requestMode=keys | light | `DeskQueue/step-terminal__requestMode-keys.light.png` |
+| step=chat，requestMode=terminal | dark | `DeskQueue/step-chat__requestMode-terminal.dark.png` |
+| step=chat，requestMode=terminal | light | `DeskQueue/step-chat__requestMode-terminal.light.png` |
 | step=terminal，requestMode=options | dark | `DeskQueue/step-terminal__requestMode-options.dark.png` |
 | step=terminal，requestMode=options | light | `DeskQueue/step-terminal__requestMode-options.light.png` |
-| step=done，requestMode=keys | dark | `DeskQueue/step-done__requestMode-keys.dark.png` |
-| step=done，requestMode=keys | light | `DeskQueue/step-done__requestMode-keys.light.png` |
+| step=terminal，requestMode=terminal | dark | `DeskQueue/step-terminal__requestMode-terminal.dark.png` |
+| step=terminal，requestMode=terminal | light | `DeskQueue/step-terminal__requestMode-terminal.light.png` |
 | step=done，requestMode=options | dark | `DeskQueue/step-done__requestMode-options.dark.png` |
 | step=done，requestMode=options | light | `DeskQueue/step-done__requestMode-options.light.png` |
+| step=done，requestMode=terminal | dark | `DeskQueue/step-done__requestMode-terminal.dark.png` |
+| step=done，requestMode=terminal | light | `DeskQueue/step-done__requestMode-terminal.light.png` |
 
 ## 共享组件
 
@@ -51,7 +51,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-strong`、`--font-sans`、`--line-hair`、`--radius-pane`、`--radius-panel`、`--status-attention`、`--status-done`、`--status-done-dim`、`--surface-card`、`--surface-float`、`--surface-ground`
+`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-strong`、`--font-sans`、`--line-hair`、`--radius-capsule`、`--radius-panel`、`--status-attention`、`--status-done`、`--status-done-dim`、`--surface-card`、`--surface-float`、`--surface-ground`
 
 ## 结构
 

@@ -3,7 +3,7 @@
 # iPad · 双栏（IPadSplit）
 
 - 源码：[IPadSplit.dc.html](../IPadSplit.dc.html)
-- 源码哈希：`sha256:9851c02ba9367a4e`
+- 源码哈希：`sha256:1277e73b9dddec4a`
 - 页面标题：Sigo iPad 双栏
 - 分组：iPad / Android
 - 预览尺寸：1180 × 820
@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | ipad | partial | 10 |
+| — | ipad | partial | 11 |
 
 状态截图（运行 `pnpm design:render IPadSplit` 生成到 `docs/design/export/IPadSplit/`，2×，不提交）：
 
@@ -65,10 +65,6 @@ manifest 记录（`docs/design/manifest.json`）：
           - “{{a.elapsed}}”
           - 若 `{{a.isNeeds}}` “?”
           - “{{a.text}}”
-        - 若 `{{a.showKeys}}`
-          - div role=“group” aria-label=“回复按键”
-            - 逐项 `{{replyKeys}}` 为 `k`
-              - button aria-label=“{{k.label}}” type=“button” “{{k.t}}”
 - main
   - header
     - “SIGO-13 收尾”
@@ -109,7 +105,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “跳转到终端或 Space”
 - “Inbox”
 - “?”
-- “回复按键”
 - “SIGO-13 收尾”
 - “sigo · sigo-13 · MacBook Pro”
 - “窗格”
@@ -166,11 +161,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “检查 GitHub Runner”
 - “sigla · MacBook Pro”
 - “等待下一项任务。”
-- “发送 1”
-- “发送 2”
-- “发送 3”
-- “发送回车”
-- “发送 esc”
 - “MacBook Pro · sigo-13, desktop-fix”
 - “MacBook Pro · 2 个 worktree · ↓4”
 - “vps-tokyo · metrics”

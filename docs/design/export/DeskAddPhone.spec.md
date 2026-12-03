@@ -3,7 +3,7 @@
 # Desktop · 添加手机（DeskAddPhone）
 
 - 源码：[DeskAddPhone.dc.html](../DeskAddPhone.dc.html)
-- 源码哈希：`sha256:9f22c53474f3954b`
+- 源码哈希：`sha256:3903b6956323be17`
 - 页面标题：Sigo 添加手机
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -39,7 +39,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-strong`、`--font-sans`、`--line-hair`、`--radius-group`、`--radius-panel`、`--status-done`、`--surface-card`、`--surface-ground`
+`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-strong`、`--font-sans`、`--line-hair`、`--radius-capsule`、`--radius-card`、`--radius-panel`、`--status-done`、`--surface-card`、`--surface-ground`
 
 ## 结构
 

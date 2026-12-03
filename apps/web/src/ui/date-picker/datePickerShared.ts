@@ -11,7 +11,7 @@ export interface ShortcutItem {
 export const YEAR_PAGE_SIZE = 18;
 
 export const POPOVER_CONTENT_CLASS =
-  "bg-surface-popover text-fg-on-popover border-line-overlay shadow-overlay z-(--z-overlay) border outline-hidden rounded-container max-w-[768px] origin-(--radix-popover-content-transform-origin) overflow-clip";
+  "bg-surface-popover text-fg-on-popover border-line-overlay shadow-overlay z-(--z-overlay) border outline-hidden rounded-card max-w-[768px] origin-(--radix-popover-content-transform-origin) overflow-clip";
 
 const FALLBACK_MONTH_LABELS = [
   "Jan",
@@ -50,14 +50,14 @@ export const darkCalendarClassNames = {
   month_caption: "hidden",
   weekdays: "flex",
   weekday:
-    "flex-1 rounded-full text-body font-normal text-fg select-none size-10 flex items-center justify-center",
+    "flex-1 rounded-capsule text-body font-normal text-fg select-none size-10 flex items-center justify-center",
   day: "group/day relative size-10 p-0 text-center select-none",
   outside: "text-fg-muted aria-selected:text-fg-muted",
   disabled: "text-fg-muted opacity-50",
   today: "text-fg",
-  range_start: "bg-fill-strong rounded-l-full last:rounded-r-full",
-  range_middle: "bg-fill-strong first:rounded-l-full last:rounded-r-full",
-  range_end: "bg-fill-strong rounded-r-full first:rounded-l-full",
+  range_start: "bg-fill-strong rounded-l-capsule last:rounded-r-capsule",
+  range_middle: "bg-fill-strong first:rounded-l-capsule last:rounded-r-capsule",
+  range_end: "bg-fill-strong rounded-r-capsule first:rounded-l-capsule",
 };
 
 export function formatTimeValue(date?: Date): string {

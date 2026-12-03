@@ -100,7 +100,7 @@ export function TerminalSearchBar({
       data-terminal-search=""
       aria-label="搜索当前终端"
       onKeyDown={onKeyDown}
-      className="absolute inset-x-2 top-2 z-20 ml-auto grid max-w-md gap-2 rounded-control border border-line bg-surface-card p-2 shadow-lift"
+      className="absolute inset-x-2 top-2 z-20 ml-auto grid max-w-md gap-2 rounded-card border border-line bg-surface-card p-2 shadow-lift"
     >
       <div className="flex flex-wrap items-center gap-1">
         <Input

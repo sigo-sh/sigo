@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>组件 · 窗格卡片</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -38,7 +38,7 @@ body{margin:0}
     </button>
     <span style="flex: 1"></span>
     <sc-if value="{{hasViewSwitch}}" hint-placeholder-val="{{ false }}">
-      <div role="tablist" aria-label="视图" style="flex: none; display: flex; padding: 2px; border-radius: 999px; background: var(--fill-regular)">
+      <div role="tablist" aria-label="视图" style="flex: none; display: flex; padding: 2px; border-radius: var(--radius-capsule); background: var(--fill-regular)">
         <sc-for list="{{viewTabs}}" as="vt" hint-placeholder-count="2">
           <button type="button" role="tab" aria-selected="{{vt.selected}}" onClick="{{vt.select}}" style="{{vt.style}}">{{vt.label}}</button>
         </sc-for>
@@ -51,7 +51,7 @@ body{margin:0}
   </div>
 
   <sc-if value="{{hasMenu}}" hint-placeholder-val="{{ false }}">
-    <div role="menu" aria-label="窗格菜单" style="position: absolute; z-index: 3; top: 38px; right: 8px; width: 248px; padding: 4px; border-radius: var(--radius-container); background: var(--surface-popover); box-shadow: var(--elevation-overlay), 0 0 0 1px var(--line-overlay); color: var(--fg-on-popover); font-size: 13px">
+    <div role="menu" aria-label="窗格菜单" style="position: absolute; z-index: 3; top: 30px; right: 8px; width: 248px; padding: 6px; border-radius: var(--radius-card); background: var(--surface-popover); box-shadow: var(--elevation-overlay), 0 0 0 1px var(--line-overlay); color: var(--fg-on-popover); font-size: 13px">
       <sc-for list="{{menuItems}}" as="mi" hint-placeholder-count="6">
         <sc-if value="{{mi.divider}}" hint-placeholder-val="{{ false }}">
           <div role="separator" style="height: 1px; margin: 4px 6px; background: var(--line-overlay-divider)"></div>
@@ -67,7 +67,7 @@ body{margin:0}
   </sc-if>
 
   <sc-if value="{{hasTransfer}}" hint-placeholder-val="{{ false }}">
-    <div role="status" aria-live="polite" style="flex: none; display: flex; align-items: center; gap: 10px; margin: 0 6px 6px; padding: 8px 8px 8px 12px; border-radius: var(--radius-row); background: var(--fill-regular)">
+    <div role="status" aria-live="polite" style="flex: none; display: flex; align-items: center; gap: 10px; margin: 6px; padding: 8px 8px 8px 12px; border-radius: var(--radius-row); background: var(--fill-regular)">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="{{transferIconColor}}" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 1.5h5l3.5 3.5v9.5h-8.5z"></path><path d="M9 1.5V5h3.5"></path></svg>
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
         <span style="display: flex; gap: 8px; align-items: baseline; min-width: 0">
@@ -75,7 +75,7 @@ body{margin:0}
           <span style="flex: none; font-size: 12px; color: var(--fg-subtle)">{{transfer.meta}}</span>
         </span>
         <sc-if value="{{hasTransferProgress}}" hint-placeholder-val="{{ false }}">
-          <span role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{transfer.progress}}" style="height: 3px; border-radius: 999px; background: var(--fill-strong); overflow: hidden"><span style="{{transferBarStyle}}"></span></span>
+          <span role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{transfer.progress}}" style="height: 3px; border-radius: var(--radius-capsule); background: var(--fill-strong); overflow: hidden"><span style="{{transferBarStyle}}"></span></span>
         </sc-if>
         <sc-if value="{{hasTransferDetail}}" hint-placeholder-val="{{ false }}">
           <span style="font-size: 12px; line-height: 16px; color: var(--fg-muted)">{{transfer.detail}}</span>
@@ -88,7 +88,7 @@ body{margin:0}
   </sc-if>
 
   <sc-if value="{{hasNotice}}" hint-placeholder-val="{{ false }}">
-    <div role="alert" style="flex: none; display: flex; align-items: flex-start; gap: 10px; margin: 0 6px 6px; padding: 10px 12px; border-radius: var(--radius-row); background: var(--fill-regular)">
+    <div role="alert" style="flex: none; display: flex; align-items: flex-start; gap: 10px; margin: 6px; padding: 10px 12px; border-radius: var(--radius-row); background: var(--fill-regular)">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--fg-muted)" stroke-width="1.4" aria-hidden="true" style="flex: none; margin-top: 1px"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
         <span style="font-weight: 500">{{noticeTitle}}</span>
@@ -117,12 +117,12 @@ body{margin:0}
       <span style="font-weight: 500">{{changesMsg.title}}</span>
       <span style="font-size: 12px; line-height: 18px; color: var(--fg-muted)">{{changesMsg.detail}}</span>
       <sc-if value="{{changesMsg.retry}}" hint-placeholder-val="{{ false }}">
-        <button type="button" style="margin-top: 6px; height: 26px; padding: 0 12px; border: 0; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 500; background: var(--fill-regular); color: var(--fg)">重试</button>
+        <button type="button" style="margin-top: 6px; height: 26px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12px; font-weight: 500; background: var(--fill-regular); color: var(--fg)">重试</button>
       </sc-if>
     </div>
   </sc-if>
   <sc-if value="{{isChangesList}}" hint-placeholder-val="{{ false }}">
-    <div style="flex: 1; min-height: 0; display: flex; margin: 0 6px 6px; border-radius: var(--radius-container); background: var(--surface-terminal); overflow: hidden">
+    <div style="flex: 1; min-height: 0; display: flex; background: var(--surface-terminal); overflow: hidden">
       <nav aria-label="改动的文件" style="width: 232px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line-hair)">
         <div style="height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 11px; color: var(--fg-subtle)">
           <span style="flex: 1">{{fileCount}} 个文件 · 相对 HEAD</span>
@@ -135,7 +135,7 @@ body{margin:0}
               <span style="font-size: 11px; line-height: 14px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.dir}}</span>
             </span>
             <sc-if value="{{f.hasTag}}" hint-placeholder-val="{{ false }}">
-              <span style="flex: none; padding: 0 6px; border-radius: 999px; background: var(--fill-chip); color: var(--fg-muted); font-size: 11px; line-height: 16px">{{f.tag}}</span>
+              <span style="flex: none; padding: 0 6px; border-radius: var(--radius-capsule); background: var(--fill-chip); color: var(--fg-muted); font-size: 11px; line-height: 16px">{{f.tag}}</span>
             </sc-if>
             <span style="flex: none; font-family: var(--font-mono); font-size: 11px"><span style="color: var(--fg-diff-added)">{{f.add}}</span> <span style="color: var(--fg-diff-removed)">{{f.del}}</span></span>
           </button>
@@ -146,7 +146,7 @@ body{margin:0}
       <section aria-label="{{diffPath}} 的改动" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
         <div style="height: 30px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line-hair)">
           <span style="flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{diffPath}}</span>
-          <button type="button" style="height: 22px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg-muted); font: inherit; font-size: 11px">在编辑器打开</button>
+          <button type="button" style="height: 22px; padding: 0 10px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-muted); font: inherit; font-size: 11px">在编辑器打开</button>
         </div>
         <sc-if value="{{diffReadable}}" hint-placeholder-val="{{ true }}">
         <div role="table" aria-label="统一 diff" style="flex: 1; min-height: 0; overflow: hidden; padding: 6px 0; font-family: var(--font-mono); font-size: 12px; line-height: 19px; color: var(--fg-terminal)">
@@ -182,14 +182,14 @@ body{margin:0}
         </sc-for>
       </div>
       <sc-if value="{{hasMarks}}" hint-placeholder-val="{{ false }}">
-        <div aria-label="命令位置" role="group" style="position: absolute; top: 6px; bottom: 6px; right: 2px; width: 8px; border-radius: 999px; background: var(--fill-faint)">
+        <div aria-label="命令位置" role="group" style="position: absolute; top: 6px; bottom: 6px; right: 2px; width: 8px; border-radius: var(--radius-capsule); background: var(--fill-faint)">
           <sc-for list="{{markTicks}}" as="mk" hint-placeholder-count="5">
             <span style="{{mk.style}}"></span>
           </sc-for>
         </div>
       </sc-if>
       <sc-if value="{{hasMarkHint}}" hint-placeholder-val="{{ false }}">
-        <div role="status" style="position: absolute; right: 16px; bottom: 12px; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--surface-tooltip); color: var(--fg-on-tooltip); font-size: 12px; line-height: 16px; box-shadow: var(--elevation-overlay)">
+        <div role="status" style="position: absolute; right: 16px; bottom: 12px; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: var(--radius-capsule); background: var(--surface-tooltip); color: var(--fg-on-tooltip); font-size: 12px; line-height: 16px; box-shadow: var(--elevation-overlay)">
           <span>{{markHint}}</span>
           <kbd style="font-family: var(--font-sans); font-size: 11px; opacity: .7">{{markHintKbd}}</kbd>
         </div>
@@ -203,12 +203,12 @@ body{margin:0}
       </sc-if>
     </div>
     <sc-if value="{{hasFooter}}" hint-placeholder-val="{{ false }}">
-      <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 10px; margin-top: -6px; padding: 0 8px 0 14px; color: var(--status-attention); font-size: 12px; font-weight: 500">
+      <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; box-shadow: inset 0 1px 0 var(--line-hair); color: var(--status-attention); font-size: 12px; font-weight: 500">
         <span>{{footer}}</span>
         <span style="flex: 1"></span>
         <sc-if value="{{hasFooterMore}}" hint-placeholder-val="{{ true }}">
           <span style="color: var(--fg-muted); font-weight: 400">{{footerMore}}</span>
-          <kbd style="height: 22px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 999px; background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-muted)">⌘J 下一个</kbd>
+          <kbd style="height: 22px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: var(--radius-capsule); background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-muted)">⌘J 下一个</kbd>
         </sc-if>
       </div>
     </sc-if>
@@ -222,7 +222,7 @@ body{margin:0}
     </div>
   </sc-if>
   <sc-if value="{{hasInterrupted}}" hint-placeholder-val="{{ false }}">
-    <div role="status" style="flex: none; display: flex; align-items: flex-start; gap: 12px; margin: 0 6px 6px; padding: 12px 10px 12px 12px; border-radius: var(--radius-row); background: var(--fill-regular)">
+    <div role="status" style="flex: none; display: flex; align-items: flex-start; gap: 12px; margin: 6px; padding: 12px 10px 12px 12px; border-radius: var(--radius-row); background: var(--fill-regular)">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--status-attention)" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M5 2.5v11M11 2.5v11"></path></svg>
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
         <span style="font-weight: 600">{{interrupted.title}}</span>
@@ -246,7 +246,7 @@ body{margin:0}
   </sc-if>
 </section>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle","exited"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat","summary","changes"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"title":{"editor":null},"meta":{"editor":null},"lines":{"editor":null},"footer":{"editor":null},"note":{"editor":null},"ptySize":{"editor":null},"notice":{"editor":null},"fitCols":{"editor":null},"exit":{"editor":null},"offline":{"editor":null},"summary":{"editor":null},"footerMore":{"editor":null},"diffStat":{"editor":null},"changes":{"editor":null},"changesState":{"editor":null},"menu":{"editor":null},"drop":{"editor":null},"transfer":{"editor":null},"marks":{"editor":null},"interrupted":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"status":{"editor":"enum","options":["attention","active","idle","exited"],"default":"attention"},"focused":{"editor":"boolean","default":true},"view":{"editor":"enum","options":["terminal","chat","summary","changes"],"default":"terminal"},"chatAvailable":{"editor":"boolean","default":true},"requestMode":{"editor":"enum","options":["options","terminal"],"default":"options"},"title":{"editor":null},"meta":{"editor":null},"lines":{"editor":null},"footer":{"editor":null},"note":{"editor":null},"ptySize":{"editor":null},"notice":{"editor":null},"fitCols":{"editor":null},"exit":{"editor":null},"offline":{"editor":null},"summary":{"editor":null},"footerMore":{"editor":null},"diffStat":{"editor":null},"changes":{"editor":null},"changesState":{"editor":null},"menu":{"editor":null},"drop":{"editor":null},"transfer":{"editor":null},"marks":{"editor":null},"interrupted":{"editor":null},"onFocus":{"editor":null},"onView":{"editor":null},"$preview":{"width":720,"height":240}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -320,7 +320,7 @@ class Component extends DCLogic {
     // 决策 0055：圆角 pane 14、细描边加柔和阴影；等你处理换成 1.5px 琥珀描边（0024）
     const shadow = (attention ? '0 0 0 1.5px var(--status-attention-ring)' : '0 0 0 .5px var(--line-hair)') + ', ' + (focused ? 'var(--elevation-lift)' : 'var(--elevation-rest)');
     const surface = focused ? 'var(--surface-card)' : 'var(--surface-card-dim)';
-    const cardStyle = 'height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: var(--radius-pane); overflow: hidden; background: ' + surface + '; box-shadow: ' + shadow + '; z-index: ' + (focused ? '1' : '0') + '; color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased;';
+    const cardStyle = 'height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: var(--radius-panel); overflow: hidden; background: ' + surface + '; box-shadow: ' + shadow + '; z-index: ' + (focused ? '1' : '0') + '; color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased;';
     // 头部对齐 Herdr App（SIGO-297）：视图切换、拆分、放大、关闭都收进窗格菜单，头部只留 ⋯，焦点与否都在；PTY 列×行只给读屏
 
     const TONE = { fg: 'var(--fg)', dim: 'var(--fg-terminal-dim)', accent: 'var(--accent)', done: 'var(--status-done)', attention: 'var(--status-attention)', active: 'var(--status-active)', destructive: 'var(--danger)' };
@@ -345,26 +345,26 @@ class Component extends DCLogic {
     // 失联：画面调暗去色、不接受指针（README · 窗格异常态）；已中断保留最后一帧并调暗
     const dim = offline ? ' opacity: .4; filter: saturate(0); pointer-events: none;' : (interrupted ? ' opacity: .5;' : '');
     const termFont = "font-family: var(--font-mono); font-size: 12px; line-height: 19px; color: var(--fg-terminal);";
-    // 终端区内嵌一块圆角 container 10 的终端底，四周留 6（决策 0055）
-    const termOuterStyle = 'flex: 1; min-height: 0; position: relative; display: flex; overflow: hidden; margin: 0 6px 6px; border-radius: var(--radius-container); background: '
+    // 终端区贴边铺满卡片，和标题栏之间只隔一条 hairline，不再内嵌圆角终端底（决策 0055 修订）
+    const termOuterStyle = 'flex: 1; min-height: 0; position: relative; display: flex; overflow: hidden; background: '
       + (fitCols ? 'repeating-linear-gradient(135deg, var(--fill-hover) 0 6px, transparent 6px 12px), var(--surface-terminal)' : 'var(--surface-terminal)') + ';' + dim;
     const termInnerStyle = (fitCols
       ? 'flex: none; width: calc(' + fitCols + 'ch + 24px); margin: 0 auto; background: var(--surface-terminal); box-shadow: inset 1px 0 0 var(--line-hair), inset -1px 0 0 var(--line-hair);'
       : 'flex: 1; min-width: 0;') + ' box-sizing: border-box; overflow: hidden; padding: 10px 12px; ' + termFont;
 
-    const keySeg = 'font-family: var(--font-mono); color: var(--fg); padding: 0 6px; border-radius: 999px; background: var(--fill-regular);';
+    const keySeg = 'font-family: var(--font-mono); color: var(--fg); padding: 0 6px; border-radius: var(--radius-capsule); background: var(--fill-regular);';
     const noticeSegs = notice
       ? (notice.missed ? [{ t: '你最后按的 ', style: '' }, { t: notice.missed, style: keySeg }, { t: ' 没有送达。', style: '' }] : []).concat([{ t: notice.body ?? '', style: '' }])
       : [];
 
     const footer = this.props.footer ?? (attention ? '等你回复 · 4 分钟' : '');
-    const barBase = 'height: 26px; padding: 0 12px; border: 0; border-radius: 999px; font: inherit; font-size: 12px; flex: none;';
+    const barBase = 'height: 26px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12px; flex: none;';
     const title = this.props.title ?? 'SIGO-13 收尾';
 
     // 窗格菜单：插入文件排在拆分之后、关闭之前；关闭分「保留运行」与「结束」（ADR-0021）
     const menuKey = menu === true ? '' : (menu ?? '');
     const menuItem = (key, label, kbd, tone) => ({ isItem: true, divider: false, label, kbd: kbd || '',
-      style: 'width: 100%; height: 28px; display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: var(--radius-overlay-item); font: inherit; text-align: left; color: ' + (tone === 'danger' ? 'var(--danger)' : 'inherit') + '; background: ' + (menuKey === key ? 'var(--fill-selected)' : 'transparent') + ';' });
+      style: 'width: 100%; height: 28px; display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: var(--radius-inner); font: inherit; text-align: left; color: ' + (tone === 'danger' ? 'var(--danger)' : 'inherit') + '; background: ' + (menuKey === key ? 'var(--fill-selected)' : 'transparent') + ';' });
     // 与 apps/web/src/features/workbench/pane-menu.tsx 的现有菜单项对齐，只新增「插入文件…」
     const menuItems = [
       // 「视图」单选：终端 / 对话 / 变更（SIGO-297 把分段收进菜单后，变更视图也从这里进）
@@ -380,7 +380,7 @@ class Component extends DCLogic {
       menuItem('end', '结束终端', '', 'danger')
     ];
 
-    const btnBase = 'height: 24px; padding: 0 12px; border: 0; border-radius: 999px; font: inherit; font-size: 12px; flex: none;';
+    const btnBase = 'height: 24px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12px; flex: none;';
     const tState = transfer ? transfer.state : '';
     const transferActions = !transfer ? [] : (
       tState === 'uploading' ? [{ label: '取消', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
@@ -399,7 +399,7 @@ class Component extends DCLogic {
 
     return {
       theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
-      requestMode: this.props.requestMode ?? 'keys',
+      requestMode: this.props.requestMode ?? 'options',
       title,
       meta: this.props.meta ?? 'claude · sigo-13 · feat/sigo-13',
       ariaLabel: title + ' 终端' + (ptySize ? '，' + ptySize : '') + (exited ? '，进程已退出' : '') + (interrupted ? '，已中断' : '') + (offline ? '，电脑失联' : '') + (note ? '，' + note : ''),
@@ -408,13 +408,14 @@ class Component extends DCLogic {
       focused, pressed: focused ? 'true' : 'false',
       focus: this.props.onFocus ?? (() => {}),
       cardStyle,
-      headStyle: 'height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px;',
+      // 标题栏和内容之间一条 hairline；摘要卡没有内容区，不画
+      headStyle: 'height: 32px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px;' + (isSummary ? '' : ' box-shadow: inset 0 -1px 0 var(--line-hair);'),
       // 标题栏胶囊分段「终端 / 对话」（决策 0055）：有对话视图、且当前是终端或对话时出现；变更视图仍从窗格菜单进
       hasViewSwitch: chatAvailable && !isSummary && !isChanges,
       viewTabs: [['terminal', '终端'], ['chat', '对话']].map(([v, label]) => {
         const sel = v === 'chat' ? isChat : !isChat;
         return { label, selected: sel ? 'true' : 'false', select: () => setView(v),
-          style: 'height: 22px; padding: 0 10px; border: 0; border-radius: 999px; font: inherit; font-size: 11.5px; line-height: 22px; ' + (sel ? 'font-weight: 600; color: var(--fg); background: var(--surface-float); box-shadow: var(--elevation-rest);' : 'color: var(--fg-muted); background: transparent;') };
+          style: 'height: 22px; padding: 0 10px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 11.5px; line-height: 22px; ' + (sel ? 'font-weight: 600; color: var(--fg); background: var(--surface-float); box-shadow: var(--elevation-rest);' : 'color: var(--fg-muted); background: transparent;') };
       }),
       toTerminal: () => setView('terminal'),
       isChat, isSummary, isChanges, isTerminalView: !isChat && !isSummary && !isChanges,
@@ -423,16 +424,16 @@ class Component extends DCLogic {
       diffReadable: !unpreviewable, diffUnreadable: unpreviewable,
       unreadableTitle: unreadable.title, unreadableDetail: unreadable.detail,
       hasMenu: !!menu, menuItems, menuExpanded: menu ? 'true' : 'false',
-      menuBtnStyle: 'width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 999px; color: var(--fg-subtle); background: ' + (menu ? 'var(--fill-selected)' : 'transparent') + ';',
+      menuBtnStyle: 'width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); color: var(--fg-subtle); background: ' + (menu ? 'var(--fill-selected)' : 'transparent') + ';',
       hasDrop: !!drop, drop: drop ?? { title: '', detail: '' },
       hasTransfer: !!transfer,
       transfer: transfer ? { title: transfer.title ?? '', meta: transfer.meta ?? '', progress: transfer.progress ?? 0, detail: transfer.detail ?? '' } : { title: '', meta: '', progress: 0, detail: '' },
       hasTransferProgress: tState === 'uploading', hasTransferDetail: !!(transfer && transfer.detail),
-      transferBarStyle: 'display: block; height: 100%; border-radius: 999px; background: var(--accent); width: ' + (transfer ? (transfer.progress ?? 0) : 0) + '%;',
+      transferBarStyle: 'display: block; height: 100%; border-radius: var(--radius-capsule); background: var(--accent); width: ' + (transfer ? (transfer.progress ?? 0) : 0) + '%;',
       transferIconColor: tState === 'failed' ? 'var(--danger)' : tState === 'unknown' ? 'var(--status-attention)' : tState === 'done' ? 'var(--status-done)' : 'var(--fg-muted)',
       transferActions,
       hasMarks: !!(marks && marks.ticks && marks.ticks.length),
-      markTicks: ((marks && marks.ticks) || []).map((t, i) => ({ style: 'position: absolute; left: 1px; right: 1px; height: 2px; border-radius: 1px; top: ' + (t * 100).toFixed(1) + '%; background: ' + (marks.currentTick === i ? 'var(--accent)' : 'var(--fg-subtle)') + ';' })),
+      markTicks: ((marks && marks.ticks) || []).map((t, i) => ({ style: 'position: absolute; left: 1px; right: 1px; height: 2px; border-radius: var(--radius-capsule); top: ' + (t * 100).toFixed(1) + '%; background: ' + (marks.currentTick === i ? 'var(--accent)' : 'var(--fg-subtle)') + ';' })),
       hasMarkHint: !!(marks && marks.hint), markHint: (marks && marks.hint) || '', markHintKbd: (marks && marks.hintKbd) || '',
       hasInterrupted: !!interrupted,
       interrupted: interrupted ?? { title: '', detail: '', note: '', primary: '', secondary: '' },
@@ -465,7 +466,7 @@ class Component extends DCLogic {
       note, hasNote: !!note,
       hasNotice: !!notice, noticeTitle: notice ? notice.title : '', noticeSegs,
       exit, hasExit: !!exit, offline, hasOffline: !!offline,
-      barStyle: 'height: 40px; flex: none; display: flex; align-items: center; gap: 8px; margin: 0 6px 6px; padding: 0 7px 0 12px; border-radius: var(--radius-row); background: var(--fill-regular);',
+      barStyle: 'height: 40px; flex: none; display: flex; align-items: center; gap: 8px; margin: 6px; padding: 0 7px 0 12px; border-radius: var(--radius-row); background: var(--fill-regular);',
       barBtn: barBase + ' font-weight: 500; background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg);',
       barBtnQuiet: barBase + ' background: transparent; color: var(--fg-muted);',
     };

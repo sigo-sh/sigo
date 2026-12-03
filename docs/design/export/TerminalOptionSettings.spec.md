@@ -3,7 +3,7 @@
 # Desktop · 终端 Option 设置（TerminalOptionSettings）
 
 - 源码：[TerminalOptionSettings.dc.html](../TerminalOptionSettings.dc.html)
-- 源码哈希：`sha256:d7ccbc380aee8fbd`
+- 源码哈希：`sha256:a73748e54fcaf54f`
 - 页面标题：终端 Option 设置
 - 分组：Desktop / Web
 - 预览尺寸：720 × 340
@@ -48,7 +48,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--fg`、`--fg-disabled`、`--fg-muted`、`--fill-hover`、`--fill-primary`、`--fill-regular`、`--font-sans`、`--line-focus`、`--radius-group`、`--radius-row`、`--surface-card`
+`--fg`、`--fg-disabled`、`--fg-muted`、`--fill-hover`、`--fill-primary`、`--fill-regular`、`--font-sans`、`--line-focus`、`--radius-card`、`--radius-row`、`--surface-card`
 
 ## 结构
 

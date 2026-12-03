@@ -59,13 +59,6 @@ a{color:var(--accent)}a:hover{opacity:.8}
                 </span>
                 <span style="{{a.textStyle}}"><sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}"><span style="color: var(--status-attention); font-weight: 600">? </span></sc-if>{{a.text}}</span>
               </a>
-              <sc-if value="{{a.showKeys}}" hint-placeholder-val="{{ false }}">
-                <div role="group" aria-label="回复按键" style="display: flex; gap: 6px; margin-top: 10px">
-                  <sc-for list="{{replyKeys}}" as="k" hint-placeholder-count="5">
-                    <button type="button" aria-label="{{k.label}}" style="{{k.style}}">{{k.t}}</button>
-                  </sc-for>
-                </div>
-              </sc-if>
             </article>
           </sc-for>
         </sc-for>
@@ -127,13 +120,12 @@ class Component extends DCLogic {
     const theme = this.props.theme ?? 'dark';
     const dot = (c) => 'width: 8px; height: 8px; flex: none; border-radius: 999px; background: ' + c + ';';
     const tile = (k) => 'width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 15px; font-weight: 600; background: var(--tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + '); color: var(--fg-on-tile-' + ({ h: 1, e: 2, b: 3, s: 4 })[k] + ');';
-    // 侧栏 Inbox 每行是摘要卡（决策 0035 / 0036，iPad 跟桌面同一套规则）；右栏够宽，保持 TUI
+    // 侧栏 Inbox 每行是摘要卡，跟桌面同一套（决策 0035 / 0057）：不带回复按键，点开在右栏回复
     const card = (o) => {
       const needs = o.kind === 'needs';
       return {
         letter: o.letter, title: o.title, meta: o.meta, elapsed: o.elapsed, text: o.text, isNeeds: needs,
-        // 选中的卡片已在右栏展开，不再重复按键
-        showKeys: needs && !o.sel, current: o.sel ? 'true' : 'false',
+        current: o.sel ? 'true' : 'false',
         label: o.title + '，' + ({ needs: '等你处理', done: '已完成', idle: '空闲', work: '进行中' })[o.kind],
         tileStyle: tile(o.tile),
         titleStyle: 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; line-height: 20px;' + (o.unread ? ' font-weight: 700;' : ' font-weight: 500; color: var(--fg-muted);'),
@@ -163,8 +155,6 @@ class Component extends DCLogic {
         chevron: expanded ? '' : 'transform: rotate(-90deg)',
         toggle: () => this.setState({ closedInboxGroups: { ...closed, [group.label]: expanded } }) };
     });
-    const replyKey = (t, label) => ({ t, label, style: "flex: 1; min-width: 0; height: 36px; border: 0; border-radius: 10px; background: var(--fill-key); color: var(--fg); font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 500;" });
-    const replyKeys = [replyKey('1', '发送 1'), replyKey('2', '发送 2'), replyKey('3', '发送 3'), replyKey('⏎', '发送回车'), replyKey('esc', '发送 esc')];
     const keys = ['esc', 'ctrl', 'tab', '↑', '↓', '⏎'];
     const sp = (k, letter, name, meta, c) => ({ letter, name, meta, tileStyle: tile(k).replace('34px; height: 34px', '28px; height: 28px'), dotStyle: c ? dot(c) : 'display: none;' });
     const spaces = [
@@ -172,7 +162,7 @@ class Component extends DCLogic {
       sp('e', 'E', 'edgex-web', 'MacBook Pro · 2 个 worktree · ↓4', 'var(--status-active)'),
       sp('s', 'S', 'service-api', 'vps-tokyo · metrics', 'var(--status-active)')
     ];
-    return { themeClass: theme === 'light' ? 'si-light' : 'si-dark', groups, keys, replyKeys, spaces };
+    return { themeClass: theme === 'light' ? 'si-light' : 'si-dark', groups, keys, spaces };
   }
 }
 </script>

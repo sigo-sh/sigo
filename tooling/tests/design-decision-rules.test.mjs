@@ -66,9 +66,9 @@ import { StatusDot } from "../../ui/index.ts";
 export function A({ unread, entry }: { unread: boolean; entry: { mark: { read: boolean } } }) {
   return (
     <div>
-      {unread && <span className="size-2 rounded-full bg-accent" />}
+      {unread && <span className="size-2 rounded-capsule bg-accent" />}
       {!entry.mark.read ? <StatusDot status="active" /> : null}
-      <span className={unread ? "h-[6px] w-[6px] rounded-full bg-fill-primary" : "hidden"} />
+      <span className={unread ? "h-[6px] w-[6px] rounded-capsule bg-fill-primary" : "hidden"} />
     </div>
   );
 }
@@ -79,8 +79,8 @@ export function A({ unread, online, noticeCount }: { unread: boolean; online: bo
   return (
     <div data-unread={unread}>
       <UnreadTitle unread={unread}>标题</UnreadTitle>
-      {online && <span className="size-2 rounded-full bg-status-done" />}
-      {noticeCount > 0 && <span className="size-2 rounded-full bg-status-attention" />}
+      {online && <span className="size-2 rounded-capsule bg-status-done" />}
+      {noticeCount > 0 && <span className="size-2 rounded-capsule bg-status-attention" />}
       {unread && <span className="font-bold">未读</span>}
     </div>
   );
@@ -253,11 +253,11 @@ test("蓝色：调色板蓝系类与 status-active 只在状态映射表", () =>
 });
 
 test("未读圆点：小尺寸、圆形、有填充色才算圆点", () => {
-  assert.ok(isDotClass("size-2 rounded-full bg-accent"));
-  assert.ok(isDotClass("h-[6px] w-[6px] rounded-full bg-status-attention"));
-  assert.equal(isDotClass("size-8 rounded-full bg-fill-regular"), false);
-  assert.equal(isDotClass("size-2 rounded-full border border-status-idle"), false);
-  assert.equal(isDotClass("size-2 rounded-full bg-transparent"), false);
+  assert.ok(isDotClass("size-2 rounded-capsule bg-accent"));
+  assert.ok(isDotClass("h-[6px] w-[6px] rounded-capsule bg-status-attention"));
+  assert.equal(isDotClass("size-8 rounded-capsule bg-fill-regular"), false);
+  assert.equal(isDotClass("size-2 rounded-capsule border border-status-idle"), false);
+  assert.equal(isDotClass("size-2 rounded-capsule bg-transparent"), false);
 });
 
 test("非焦点降透明：只拦焦点数据属性变体", () => {

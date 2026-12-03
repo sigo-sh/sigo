@@ -3,7 +3,7 @@
 # Desktop · 新建 Bot（DeskBotNew）
 
 - 源码：[DeskBotNew.dc.html](../DeskBotNew.dc.html)
-- 源码哈希：`sha256:b993d5069bdb0471`
+- 源码哈希：`sha256:451ff8bb8bf72258`
 - 页面标题：Desktop · 新建 Bot
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -53,7 +53,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-bot-5`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-primary`、`--fg-subtle`、`--fill-primary`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-sans`、`--line-hair`、`--radius-group`、`--radius-panel`、`--surface-canvas`、`--surface-card`、`--surface-float`、`--surface-ground`
+`--accent`、`--accent-dim`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-bot-5`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-primary`、`--fg-subtle`、`--fill-primary`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-sans`、`--line-hair`、`--radius-bubble`、`--radius-capsule`、`--radius-card`、`--radius-panel`、`--surface-canvas`、`--surface-card`、`--surface-float`、`--surface-ground`
 
 ## 结构
 

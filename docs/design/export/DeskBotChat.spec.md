@@ -3,7 +3,7 @@
 # Desktop · Bot 会话（DeskBotChat）
 
 - 源码：[DeskBotChat.dc.html](../DeskBotChat.dc.html)
-- 源码哈希：`sha256:dc357207164f688e`
+- 源码哈希：`sha256:e9cb39b1a8c9abdc`
 - 页面标题：Desktop · Bot 会话
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -53,7 +53,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--elevation-sidebar`、`--fg`、`--fg-bot-1`、`--fg-muted`、`--fg-on-accent`、`--fg-on-primary`、`--fg-subtle`、`--fill-primary`、`--fill-regular`、`--fill-strong`、`--font-mono`、`--font-sans`、`--line`、`--line-hair`、`--radius-control`、`--radius-group`、`--radius-panel`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-canvas`、`--surface-float`、`--surface-ground`、`--surface-vibrancy`
+`--accent`、`--elevation-rest`、`--elevation-sidebar`、`--fg`、`--fg-bot-1`、`--fg-muted`、`--fg-on-accent`、`--fg-on-primary`、`--fg-subtle`、`--fill-primary`、`--fill-regular`、`--fill-strong`、`--font-mono`、`--font-sans`、`--line`、`--line-hair`、`--radius-bubble`、`--radius-capsule`、`--radius-card`、`--radius-panel`、`--radius-tile`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-canvas`、`--surface-float`、`--surface-ground`、`--surface-vibrancy`
 
 ## 结构
 

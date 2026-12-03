@@ -29,7 +29,7 @@ export function ApprovalRequests({
 }) {
   if (requests.length === 0 && !failed) return null;
   return (
-    <div className="flex flex-col overflow-hidden rounded-container border border-line">
+    <div className="flex flex-col overflow-hidden rounded-card border border-line">
       {failed && (
         <Alert variant="destructive">
           <AlertDescription>操作没有完成，请求可能已过期，请重试。</AlertDescription>
@@ -70,7 +70,7 @@ export function ApprovalBanner({
       role="status"
       className="flex items-center gap-3.5 bg-status-attention-dim px-4 py-3.5 text-body not-first:border-t not-first:border-line-hair"
     >
-      <span className="grid size-8 flex-none place-items-center rounded-container bg-fill-regular text-status-attention">
+      <span className="grid size-8 flex-none place-items-center rounded-tile bg-fill-regular text-status-attention">
         <DeviceIcon kind={request.kind} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -144,7 +144,7 @@ export function ApprovalPolicySwitch({
   onChange: (policy: AccessPolicy) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-container border border-line px-4 py-3.5">
+    <div className="flex flex-col gap-2 rounded-card border border-line px-4 py-3.5">
       {failed && (
         <Alert variant="destructive">
           <AlertDescription>开关没有改成，请重试。</AlertDescription>
@@ -184,7 +184,7 @@ export function WaitingForApproval({
           这台电脑开了「新设备需批准」。在电脑或任意已连接的设备上核对下面的码。
         </p>
       </div>
-      <div className="flex flex-col items-center gap-2 rounded-container border border-line px-4 py-5">
+      <div className="flex flex-col items-center gap-2 rounded-card border border-line px-4 py-5">
         <span id="verification-code-label" className="text-body-sm text-fg-muted">
           核对码
         </span>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>终端键盘入口与退出</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -13,7 +13,7 @@
 body{margin:0}
 .access-root{position:relative;width:100%;height:900px;overflow:hidden;background:var(--surface-ground);color:var(--fg);font:13px/18px var(--font-sans)}
 .access-backdrop{position:absolute;inset:0;pointer-events:none;isolation:isolate}
-.access-pane{position:absolute;top:116px;right:32px;bottom:44px;left:304px;display:flex;flex-direction:column;border-radius:var(--radius-pane);background:var(--surface-card);box-shadow:var(--elevation-lift),0 0 0 .5px var(--line-hair)}
+.access-pane{position:absolute;top:116px;right:32px;bottom:44px;left:304px;display:flex;flex-direction:column;border-radius:var(--radius-panel);background:var(--surface-card);box-shadow:var(--elevation-lift),0 0 0 .5px var(--line-hair)}
 .pane-header,.pane-guide{display:flex;align-items:center;gap:8px;padding:12px 16px}
 .pane-header{order:-1;min-height:34px}
 .pane-toolbar{position:absolute;top:12px;right:16px}
@@ -21,19 +21,19 @@ body{margin:0}
 .pane-header h1,.pane-guide p{flex:1}
 .pane-guide p,.calibration p{margin:0;color:var(--fg-muted)}
 .pane-guide{padding:10px 12px 10px 16px}
-.output{flex:1;min-height:0;margin:0 6px;padding:8px;border-radius:var(--radius-container);background:var(--surface-terminal);overflow:hidden}
+.output{flex:1;min-height:0;margin:0;padding:8px 12px;background:var(--surface-terminal);overflow:hidden}
 .focus-frame{outline:2px solid var(--line-focus);outline-offset:-2px}
-button,.key-capture{min-height:30px;padding:0 14px;border:0;border-radius:999px;background:var(--fill-regular);color:var(--fg);font:inherit;font-size:12px;font-weight:500}
+button,.key-capture{min-height:30px;padding:0 14px;border:0;border-radius:var(--radius-capsule);background:var(--fill-regular);color:var(--fg);font:inherit;font-size:12px;font-weight:500}
 button[disabled]{color:var(--fg-subtle);background:var(--fill-faint)}
 .primary{background:var(--accent);color:var(--fg-on-accent);font-weight:600}
-kbd{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:var(--fill-regular);white-space:nowrap;font:500 11px/18px var(--font-sans);color:var(--fg)}
-.menu{position:absolute;z-index:1;top:50px;right:16px;min-width:192px;padding:5px;border-radius:var(--radius-container);background:var(--surface-popover);box-shadow:var(--elevation-overlay),0 0 0 .5px var(--line-overlay)}
-.menu button{display:block;width:100%;min-height:28px;padding:0 10px;border-radius:var(--radius-overlay-item);background:transparent;font-size:13px;font-weight:400;text-align:left}
+kbd{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:var(--radius-capsule);background:var(--fill-regular);white-space:nowrap;font:500 11px/18px var(--font-sans);color:var(--fg)}
+.menu{position:absolute;z-index:1;top:50px;right:16px;min-width:192px;padding:6px;border-radius:var(--radius-card);background:var(--surface-popover);box-shadow:var(--elevation-overlay),0 0 0 .5px var(--line-overlay)}
+.menu button{display:block;width:100%;min-height:28px;padding:0 10px;border-radius:var(--radius-inner);background:transparent;font-size:13px;font-weight:400;text-align:left}
 .menu button:first-child{background:var(--fill-selected)}
 .scrim{position:absolute;inset:0;display:grid;place-items:start center;padding-top:140px;background:var(--fill-scrim)}
 .calibration{width:min(520px,calc(100% - 32px));display:grid;gap:12px;padding:20px;border-radius:var(--radius-panel);background:var(--surface-card);box-shadow:var(--elevation-modal),0 0 0 .5px var(--line-hair)}
 .calibration-actions{display:flex;justify-content:flex-end;gap:8px}
-.key-capture{display:grid;place-items:center;min-height:52px;border-radius:var(--radius-group);background:var(--fill-regular)}
+.key-capture{display:grid;place-items:center;min-height:52px;border-radius:var(--radius-card);background:var(--fill-regular)}
 </style>
 </helmet>
 <div class="access-root {{themeClass}}">

@@ -3,7 +3,7 @@
 # iOS · Inbox（IOSInbox）
 
 - 源码：[IOSInbox.dc.html](../IOSInbox.dc.html)
-- 源码哈希：`sha256:5d648b95bf18abac`
+- 源码哈希：`sha256:58e1a1c0439d23b9`
 - 页面标题：Sigo iOS Inbox
 - 分组：iOS
 - 预览尺寸：390 × 844
@@ -23,7 +23,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| handoff=true / false，pins=none | ios | partial | 3 |
+| handoff=true / false，pins=none | ios | partial | 4 |
 | handoff=true / false，pins=pinned / menu | ios | not-started | 0 |
 
 状态截图（运行 `pnpm design:render IOSInbox` 生成到 `docs/design/export/IOSInbox/`，2×，不提交）：
@@ -49,7 +49,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--elevation-floating`、`--elevation-overlay`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-danger`、`--fg-on-tile-`、`--fg-subtle`、`--fill-badge`、`--fill-key`、`--fill-scrim`、`--fill-selected`、`--fill-strong`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-float`、`--surface-glass`、`--surface-grouped`、`--tile-`
+`--accent`、`--accent-dim`、`--elevation-floating`、`--elevation-overlay`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-danger`、`--fg-on-tile-`、`--fg-subtle`、`--fill-badge`、`--fill-scrim`、`--fill-selected`、`--fill-strong`、`--line-glass`、`--line-glass-highlight`、`--line-hair`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-float`、`--surface-glass`、`--surface-grouped`、`--tile-`
 
 ## 结构
 
@@ -95,10 +95,6 @@ manifest 记录（`docs/design/manifest.json`）：
           - “{{a.elapsed}}”
           - 若 `{{a.isNeeds}}` “?”
           - “{{a.text}}”
-        - 若 `{{a.isNeeds}}`
-          - div role=“group” aria-label=“回复按键”
-            - 逐项 `{{keys}}` 为 `k`
-              - button aria-label=“{{k.label}}” type=“button” “{{k.t}}”
 - nav aria-label=“主导航”
   - a aria-current=“page”
     - svg
@@ -140,7 +136,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “未读”
 - “已置顶”
 - “?”
-- “回复按键”
 - “主导航”
 - “2 个等你处理”
 - “2”
@@ -193,9 +188,4 @@ manifest 记录（`docs/design/manifest.json`）：
 - “M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2”
 - “静音”
 - “M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20”
-- “发送 1”
-- “发送 2”
-- “发送 3”
-- “发送回车”
-- “发送 esc”
 - “发布 Relay Worker 的操作”

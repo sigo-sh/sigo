@@ -3,7 +3,7 @@
 # 组件 · PaneCard 窗格卡片（PaneCard）
 
 - 源码：[PaneCard.dc.html](../PaneCard.dc.html)
-- 源码哈希：`sha256:bfa38767cb73a56f`
+- 源码哈希：`sha256:c819f133f8c9152f`
 - 页面标题：组件 · 窗格卡片
 - 分组：共享组件
 - 预览尺寸：720 × 240
@@ -20,7 +20,7 @@
 | `focused` | 开关 | true / false | true |
 | `view` | 枚举 | terminal / chat / summary / changes | "terminal" |
 | `chatAvailable` | 开关 | true / false | true |
-| `requestMode` | 枚举 | keys / options | "keys" |
+| `requestMode` | 枚举 | options / terminal | "options" |
 | `title` | 数据 | — | — |
 | `meta` | 数据 | — | — |
 | `lines` | 数据 | — | — |
@@ -49,9 +49,9 @@ manifest 记录（`docs/design/manifest.json`）：
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
 | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | desktop | partial | 4 |
-| view=chat，chatAvailable=true，requestMode=keys / options | desktop | implemented | 1 |
+| view=chat，chatAvailable=true，requestMode=options / terminal | desktop | implemented | 1 |
 | status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | web | partial | 4 |
-| view=chat，chatAvailable=true，requestMode=keys / options | web | implemented | 1 |
+| view=chat，chatAvailable=true，requestMode=options / terminal | web | implemented | 1 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | desktop | not-started | 0 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | web | not-started | 0 |
 | view=changes | desktop | not-started | 0 |
@@ -77,10 +77,10 @@ manifest 记录（`docs/design/manifest.json`）：
 | status=exited，focused=true，view=terminal，chatAvailable=false | light | `PaneCard/status-exited__focused-true__view-terminal__chatAvailable-false.light.png` |
 | status=exited，focused=false，view=terminal，chatAvailable=false | dark | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false.dark.png` |
 | status=exited，focused=false，view=terminal，chatAvailable=false | light | `PaneCard/status-exited__focused-false__view-terminal__chatAvailable-false.light.png` |
-| view=chat，chatAvailable=true，requestMode=keys | dark | `PaneCard/view-chat__chatAvailable-true__requestMode-keys.dark.png` |
-| view=chat，chatAvailable=true，requestMode=keys | light | `PaneCard/view-chat__chatAvailable-true__requestMode-keys.light.png` |
 | view=chat，chatAvailable=true，requestMode=options | dark | `PaneCard/view-chat__chatAvailable-true__requestMode-options.dark.png` |
 | view=chat，chatAvailable=true，requestMode=options | light | `PaneCard/view-chat__chatAvailable-true__requestMode-options.light.png` |
+| view=chat，chatAvailable=true，requestMode=terminal | dark | `PaneCard/view-chat__chatAvailable-true__requestMode-terminal.dark.png` |
+| view=chat，chatAvailable=true，requestMode=terminal | light | `PaneCard/view-chat__chatAvailable-true__requestMode-terminal.light.png` |
 | status=attention，focused=true，view=summary | dark | `PaneCard/status-attention__focused-true__view-summary.dark.png` |
 | status=attention，focused=true，view=summary | light | `PaneCard/status-attention__focused-true__view-summary.light.png` |
 | status=attention，focused=false，view=summary | dark | `PaneCard/status-attention__focused-false__view-summary.dark.png` |
@@ -106,7 +106,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--elevation-rest`、`--fg`、`--fg-diff-added`、`--fg-diff-removed`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tooltip`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-chip`、`--fill-diff-added`、`--fill-diff-removed`、`--fill-faint`、`--fill-hover`、`--fill-regular`、`--fill-segment`、`--fill-selected`、`--fill-strong`、`--font-mono`、`--font-sans`、`--line-hair`、`--line-overlay`、`--line-overlay-divider`、`--radius-container`、`--radius-overlay-item`、`--radius-pane`、`--radius-row`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-float`、`--surface-ground`、`--surface-popover`、`--surface-terminal`、`--surface-tooltip`
+`--accent`、`--accent-dim`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--elevation-rest`、`--fg`、`--fg-diff-added`、`--fg-diff-removed`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tooltip`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-chip`、`--fill-diff-added`、`--fill-diff-removed`、`--fill-faint`、`--fill-hover`、`--fill-regular`、`--fill-segment`、`--fill-selected`、`--fill-strong`、`--font-mono`、`--font-sans`、`--line-hair`、`--line-overlay`、`--line-overlay-divider`、`--radius-capsule`、`--radius-card`、`--radius-inner`、`--radius-panel`、`--radius-row`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-float`、`--surface-ground`、`--surface-popover`、`--surface-terminal`、`--surface-tooltip`
 
 ## 结构
 

@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 撤销关闭（MainUndoClose）
 
 - 源码：[MainUndoClose.dc.html](../MainUndoClose.dc.html)
-- 源码哈希：`sha256:bfe0ed1998c982aa`
+- 源码哈希：`sha256:cf556408e842b4be`
 - 页面标题：Sigo 工作台 · 撤销关闭
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

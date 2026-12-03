@@ -8,8 +8,8 @@ component: apps/web/src/ui/segmented-toggle-group.tsx#SegmentedToggleGroup
 
 ## 结构
 
-- 根（`SegmentedToggleGroup`）：`ToggleGroup` 单选，`rounded-full` 胶囊轨道，`fill-regular` 浅底，内边距 2，项间距 2。
-- 项（`SegmentedToggleGroupItem`）：`rounded-full`，常态 `fg-muted` 文字、透明底；选中是滑块：`surface-popover` 底（web 的 `surface-float`，浅色白、深色抬起一档）加 `elevation-rest` 细环，文字 `fg`。
+- 根（`SegmentedToggleGroup`）：`ToggleGroup` 单选，`rounded-capsule` 胶囊轨道，`fill-regular` 浅底，内边距 2，项间距 2。
+- 项（`SegmentedToggleGroupItem`）：`rounded-capsule`，常态 `fg-muted` 文字、透明底；选中是滑块：`surface-popover` 底（web 的 `surface-float`，浅色白、深色抬起一档）加 `elevation-rest` 细环，文字 `fg`。
 
 ## 变体
 

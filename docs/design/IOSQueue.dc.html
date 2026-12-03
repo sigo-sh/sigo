@@ -84,7 +84,7 @@ body{margin:0}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"step":{"editor":"enum","options":["request","done"],"default":"request"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"step":{"editor":"enum","options":["request","done"],"default":"request"},"requestMode":{"editor":"enum","options":["options","terminal"],"default":"options"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -95,7 +95,7 @@ class Component extends DCLogic {
     const glass = 'border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight)';
     return {
       theme, themeClass: theme === 'light' ? 'si-light' : 'si-dark',
-      requestMode: this.props.requestMode ?? 'keys',
+      requestMode: this.props.requestMode ?? 'options',
       isRequest: !done, isDone: done,
       dots: [1, 2, 3].map(dot), progressNow: done ? 3 : 0,
       glassRound: 'width: 44px; height: 44px; border-radius: 999px; ' + glass + '; color: var(--fg); display: grid; place-items: center;'

@@ -96,7 +96,7 @@ export function LocalAccountLink({ service }: { service: URL }) {
         <p className="m-0 text-body-sm">核对短码后在本页确认，这台电脑就会挂到当前账号上。</p>
         <p
           aria-label="短码"
-          className="m-0 rounded-container border border-line py-3 text-center font-mono text-title-lg font-medium tracking-[0.12em]"
+          className="m-0 rounded-card border border-line py-3 text-center font-mono text-title-lg font-medium tracking-[0.12em]"
         >
           {formatUserCode(login.userCode)}
         </p>

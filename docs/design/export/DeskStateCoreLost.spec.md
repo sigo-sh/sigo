@@ -3,7 +3,7 @@
 # Desktop · 连不上 core（DeskStateCoreLost）
 
 - 源码：[DeskStateCoreLost.dc.html](../DeskStateCoreLost.dc.html)
-- 源码哈希：`sha256:923461a877532558`
+- 源码哈希：`sha256:6b81f350611080fd`
 - 页面标题：Sigo 连不上本机 core
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

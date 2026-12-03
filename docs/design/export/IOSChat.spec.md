@@ -3,7 +3,7 @@
 # iOS · 对话视图（IOSChat）
 
 - 源码：[IOSChat.dc.html](../IOSChat.dc.html)
-- 源码哈希：`sha256:906c5b43cfc12416`
+- 源码哈希：`sha256:62bbedf401d0c55a`
 - 页面标题：Sigo iOS 对话视图
 - 分组：iOS
 - 预览尺寸：390 × 844
@@ -16,22 +16,22 @@
 | 属性 | 类型 | 取值 | 默认 |
 | --- | --- | --- | --- |
 | `theme` | 枚举 | dark / light | "dark" |
-| `requestMode` | 枚举 | keys / options | "keys" |
+| `requestMode` | 枚举 | options / terminal | "options" |
 
 manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| requestMode=keys / options | ios | partial | 2 |
+| requestMode=options / terminal | ios | partial | 2 |
 
 状态截图（运行 `pnpm design:render IOSChat` 生成到 `docs/design/export/IOSChat/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| requestMode=keys | dark | `IOSChat/requestMode-keys.dark.png` |
-| requestMode=keys | light | `IOSChat/requestMode-keys.light.png` |
 | requestMode=options | dark | `IOSChat/requestMode-options.dark.png` |
 | requestMode=options | light | `IOSChat/requestMode-options.light.png` |
+| requestMode=terminal | dark | `IOSChat/requestMode-terminal.dark.png` |
+| requestMode=terminal | light | `IOSChat/requestMode-terminal.light.png` |
 
 ## 共享组件
 

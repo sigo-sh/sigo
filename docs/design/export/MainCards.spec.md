@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 卡片（深色）（MainCards）
 
 - 源码：[MainCards.dc.html](../MainCards.dc.html)
-- 源码哈希：`sha256:c553870d655756b6`
+- 源码哈希：`sha256:dbf024fb999d425e`
 - 页面标题：Sigo 工作台 · 卡片
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -18,14 +18,14 @@
 | `theme` | 枚举 | dark / light | "dark" |
 | `focus` | 枚举 | claude / zsh / dev | "claude" |
 | `claudeView` | 枚举 | terminal / chat | "terminal" |
-| `requestMode` | 枚举 | keys / options | "keys" |
+| `requestMode` | 枚举 | options / terminal | "options" |
 
 manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options | desktop | partial | 6 |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options | web | partial | 6 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=options / terminal | desktop | partial | 6 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=options / terminal | web | partial | 6 |
 | claudeView=chat | desktop | not-started | 0 |
 | claudeView=chat | web | not-started | 0 |
 
@@ -33,18 +33,18 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| focus=claude，claudeView=terminal，requestMode=keys | dark | `MainCards/focus-claude__claudeView-terminal__requestMode-keys.dark.png` |
-| focus=claude，claudeView=terminal，requestMode=keys | light | `MainCards/focus-claude__claudeView-terminal__requestMode-keys.light.png` |
 | focus=claude，claudeView=terminal，requestMode=options | dark | `MainCards/focus-claude__claudeView-terminal__requestMode-options.dark.png` |
 | focus=claude，claudeView=terminal，requestMode=options | light | `MainCards/focus-claude__claudeView-terminal__requestMode-options.light.png` |
-| focus=zsh，claudeView=terminal，requestMode=keys | dark | `MainCards/focus-zsh__claudeView-terminal__requestMode-keys.dark.png` |
-| focus=zsh，claudeView=terminal，requestMode=keys | light | `MainCards/focus-zsh__claudeView-terminal__requestMode-keys.light.png` |
+| focus=claude，claudeView=terminal，requestMode=terminal | dark | `MainCards/focus-claude__claudeView-terminal__requestMode-terminal.dark.png` |
+| focus=claude，claudeView=terminal，requestMode=terminal | light | `MainCards/focus-claude__claudeView-terminal__requestMode-terminal.light.png` |
 | focus=zsh，claudeView=terminal，requestMode=options | dark | `MainCards/focus-zsh__claudeView-terminal__requestMode-options.dark.png` |
 | focus=zsh，claudeView=terminal，requestMode=options | light | `MainCards/focus-zsh__claudeView-terminal__requestMode-options.light.png` |
-| focus=dev，claudeView=terminal，requestMode=keys | dark | `MainCards/focus-dev__claudeView-terminal__requestMode-keys.dark.png` |
-| focus=dev，claudeView=terminal，requestMode=keys | light | `MainCards/focus-dev__claudeView-terminal__requestMode-keys.light.png` |
+| focus=zsh，claudeView=terminal，requestMode=terminal | dark | `MainCards/focus-zsh__claudeView-terminal__requestMode-terminal.dark.png` |
+| focus=zsh，claudeView=terminal，requestMode=terminal | light | `MainCards/focus-zsh__claudeView-terminal__requestMode-terminal.light.png` |
 | focus=dev，claudeView=terminal，requestMode=options | dark | `MainCards/focus-dev__claudeView-terminal__requestMode-options.dark.png` |
 | focus=dev，claudeView=terminal，requestMode=options | light | `MainCards/focus-dev__claudeView-terminal__requestMode-options.light.png` |
+| focus=dev，claudeView=terminal，requestMode=terminal | dark | `MainCards/focus-dev__claudeView-terminal__requestMode-terminal.dark.png` |
+| focus=dev，claudeView=terminal，requestMode=terminal | light | `MainCards/focus-dev__claudeView-terminal__requestMode-terminal.light.png` |
 | claudeView=chat | dark | `MainCards/claudeView-chat.dark.png` |
 | claudeView=chat | light | `MainCards/claudeView-chat.light.png` |
 

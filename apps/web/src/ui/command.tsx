@@ -13,7 +13,7 @@ function Command({ className, ...props }: React.ComponentProps<typeof CommandPri
       className={cn(
         // 根自己画浮层面 ⇒ 行态槽也得在根上抬；装进 variant="bare" 的 PopoverContent 时同值重复，
         // 装进 CommandDialog 时这是唯一一处。
-        "flex h-full w-full flex-col overflow-hidden rounded-container bg-surface-popover text-fg-on-popover",
+        "flex h-full w-full flex-col overflow-hidden rounded-card bg-surface-popover text-fg-on-popover",
         "[--line:var(--line-overlay-divider)]",
         className,
       )}
@@ -67,7 +67,7 @@ function CommandInput({
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
-          "flex h-10 w-full rounded-control bg-transparent py-3 text-body outline-hidden placeholder:text-fg-muted disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-10 w-full rounded-capsule bg-transparent py-3 text-body outline-hidden placeholder:text-fg-muted disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
         {...props}

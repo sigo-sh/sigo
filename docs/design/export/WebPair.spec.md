@@ -3,7 +3,7 @@
 # Web · 登录（WebPair）
 
 - 源码：[WebPair.dc.html](../WebPair.dc.html)
-- 源码哈希：`sha256:ac3089c9c11e36bb`
+- 源码哈希：`sha256:6f16ba831ea4da95`
 - 页面标题：Sigo 登录
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -36,7 +36,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--font-sans`、`--line-hair`、`--radius-panel`、`--surface-card`、`--surface-ground`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--font-sans`、`--line-hair`、`--radius-capsule`、`--radius-panel`、`--surface-card`、`--surface-ground`
 
 ## 结构
 

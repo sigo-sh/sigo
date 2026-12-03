@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 对话视图（MainChat）
 
 - 源码：[MainChat.dc.html](../MainChat.dc.html)
-- 源码哈希：`sha256:a252e61af58b8436`
+- 源码哈希：`sha256:13e9f32b8b068d44`
 - 页面标题：Sigo 工作台 · 对话视图
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -16,23 +16,23 @@
 | 属性 | 类型 | 取值 | 默认 |
 | --- | --- | --- | --- |
 | `theme` | 枚举 | dark / light | "dark" |
-| `requestMode` | 枚举 | keys / options | "keys" |
+| `requestMode` | 枚举 | options / terminal | "options" |
 
 manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| requestMode=keys / options | desktop | not-started | 0 |
-| requestMode=keys / options | web | not-started | 0 |
+| requestMode=options / terminal | desktop | not-started | 0 |
+| requestMode=options / terminal | web | not-started | 0 |
 
 状态截图（运行 `pnpm design:render MainChat` 生成到 `docs/design/export/MainChat/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| requestMode=keys | dark | `MainChat/requestMode-keys.dark.png` |
-| requestMode=keys | light | `MainChat/requestMode-keys.light.png` |
 | requestMode=options | dark | `MainChat/requestMode-options.dark.png` |
 | requestMode=options | light | `MainChat/requestMode-options.light.png` |
+| requestMode=terminal | dark | `MainChat/requestMode-terminal.dark.png` |
+| requestMode=terminal | light | `MainChat/requestMode-terminal.light.png` |
 
 ## 共享组件
 

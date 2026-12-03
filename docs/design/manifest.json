@@ -48,7 +48,7 @@
     {
       "board": "ChatThread",
       "state": {
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "desktop",
       "target": {
@@ -59,7 +59,7 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-315"
         }
       ]
@@ -67,7 +67,7 @@
     {
       "board": "ChatThread",
       "state": {
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "web",
       "target": {
@@ -78,7 +78,7 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-315"
         }
       ]
@@ -88,9 +88,10 @@
       "state": {
         "focus": "claude|zsh|dev",
         "claudeView": "terminal",
-        "requestMode": "keys|options",
+        "requestMode": "options|terminal",
         "bots": "off",
-        "platform": "desktop"
+        "platform": "desktop",
+        "sidebarCollapsed": "false|true"
       },
       "platform": "desktop",
       "target": {
@@ -156,7 +157,17 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
+          "ticket": "SIGO-316"
+        },
+        {
+          "what": "顶栏修订未实现：标签页左对齐、未选中无底色、选中浮起滑块加细描边；顶栏去掉 Space 名，只在侧栏收起时显示；「正在查看」从标签栏右侧挪到底栏",
+          "why": "决策 0055 修订（2026-12-03），代码仍是 Space 名 + 右对齐胶囊标签栏 + 顶栏 viewer 胶囊",
+          "ticket": "SIGO-316"
+        },
+        {
+          "what": "侧栏高度修订未实现：Inbox 行改单行（问题只进悬停提示），⌘J 提示挪到 Inbox 段头、段头角标只在折叠时显示",
+          "why": "决策 0051 修订（2026-12-03），代码的 Inbox 行仍是标题 + 两行问题，⌘J 在「等你处理」组头",
           "ticket": "SIGO-316"
         }
       ]
@@ -177,9 +188,10 @@
       "state": {
         "focus": "claude|zsh|dev",
         "claudeView": "terminal",
-        "requestMode": "keys|options",
+        "requestMode": "options|terminal",
         "bots": "off",
-        "platform": "web"
+        "platform": "web",
+        "sidebarCollapsed": "false|true"
       },
       "platform": "web",
       "target": {
@@ -245,7 +257,17 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
+          "ticket": "SIGO-316"
+        },
+        {
+          "what": "顶栏修订未实现：标签页左对齐、未选中无底色、选中浮起滑块加细描边；顶栏去掉 Space 名，只在侧栏收起时显示；「正在查看」从标签栏右侧挪到底栏",
+          "why": "决策 0055 修订（2026-12-03），代码仍是 Space 名 + 右对齐胶囊标签栏 + 顶栏 viewer 胶囊",
+          "ticket": "SIGO-316"
+        },
+        {
+          "what": "侧栏高度修订未实现：Inbox 行改单行（问题只进悬停提示），⌘J 提示挪到 Inbox 段头、段头角标只在折叠时显示",
+          "why": "决策 0051 修订（2026-12-03），代码的 Inbox 行仍是标题 + 两行问题，⌘J 在「等你处理」组头",
           "ticket": "SIGO-316"
         }
       ]
@@ -315,7 +337,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -325,7 +347,7 @@
       "state": {
         "view": "chat",
         "chatAvailable": "true",
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "desktop",
       "target": {
@@ -336,7 +358,7 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -373,7 +395,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -383,7 +405,7 @@
       "state": {
         "view": "chat",
         "chatAvailable": "true",
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "web",
       "target": {
@@ -394,7 +416,7 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -447,7 +469,7 @@
       "board": "RequestCard",
       "state": {
         "platform": "desk",
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "desktop",
       "target": {
@@ -458,8 +480,13 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-315"
+        },
+        {
+          "what": "实现仍是按键态（1–3 / ⏎ / esc + 在终端处理）；画板改为选项态（按钮带选项正文）与终端态（只留在终端处理）",
+          "why": "决策 0057（2026-12-03）：读不到选项时只给「在终端处理」，代码待跟进；选项正文的数据来源归 SIGO-320",
+          "ticket": "SIGO-319"
         }
       ]
     },
@@ -467,7 +494,7 @@
       "board": "RequestCard",
       "state": {
         "platform": "ios",
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "ios",
       "target": {
@@ -475,7 +502,13 @@
       },
       "fixture": "mobile-gallery:RequestCard",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "实现仍是按键态（1–3 / ⏎ / esc + 在终端处理）；画板改为选项态（按钮带选项正文）与终端态（只留在终端处理）",
+          "why": "决策 0057（2026-12-03）：读不到选项时只给「在终端处理」，代码待跟进；选项正文的数据来源归 SIGO-320",
+          "ticket": "SIGO-319"
+        }
+      ]
     },
     {
       "board": "DeskSettingsNav",
@@ -512,7 +545,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         }
       ]
@@ -552,7 +585,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         }
       ]
@@ -562,7 +595,7 @@
       "state": {
         "focus": "claude|zsh|dev",
         "claudeView": "terminal",
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "desktop",
       "target": {
@@ -593,7 +626,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
+          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签），代码仍是旧外观",
           "ticket": "SIGO-317"
         },
         {
@@ -608,7 +641,7 @@
       "state": {
         "focus": "claude|zsh|dev",
         "claudeView": "terminal",
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "web",
       "target": {
@@ -639,7 +672,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
+          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签），代码仍是旧外观",
           "ticket": "SIGO-317"
         },
         {
@@ -696,7 +729,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
+          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签），代码仍是旧外观",
           "ticket": "SIGO-317"
         }
       ]
@@ -728,7 +761,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
+          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签），代码仍是旧外观",
           "ticket": "SIGO-317"
         }
       ]
@@ -736,7 +769,7 @@
     {
       "board": "MainChat",
       "state": {
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "desktop",
       "target": {},
@@ -746,7 +779,7 @@
     {
       "board": "MainChat",
       "state": {
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "web",
       "target": {},
@@ -777,7 +810,7 @@
       "board": "DeskQueue",
       "state": {
         "step": "chat|terminal|done",
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "desktop",
       "target": {},
@@ -788,7 +821,7 @@
       "board": "DeskQueue",
       "state": {
         "step": "chat|terminal|done",
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "web",
       "target": {},
@@ -827,7 +860,7 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-315"
         }
       ]
@@ -844,7 +877,7 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-315"
         }
       ]
@@ -881,7 +914,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-314"
         }
       ]
@@ -900,7 +933,7 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-314"
         },
         {
@@ -930,7 +963,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         },
         {
@@ -960,7 +993,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         },
         {
@@ -985,7 +1018,7 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         },
         {
@@ -1010,7 +1043,7 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         },
         {
@@ -1057,7 +1090,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-314"
         },
         {
@@ -1099,7 +1132,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-314"
         },
         {
@@ -1126,7 +1159,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-314"
         },
         {
@@ -1153,7 +1186,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-314"
         },
         {
@@ -1212,7 +1245,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         },
         {
@@ -1271,7 +1304,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         },
         {
@@ -1315,7 +1348,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
+          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签），代码仍是旧外观",
           "ticket": "SIGO-317"
         },
         {
@@ -1364,7 +1397,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
+          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签），代码仍是旧外观",
           "ticket": "SIGO-317"
         },
         {
@@ -1391,7 +1424,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
+          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签），代码仍是旧外观",
           "ticket": "SIGO-317"
         }
       ]
@@ -1428,7 +1461,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签、内嵌终端块），代码仍是旧外观",
+          "why": "画板嵌入的 DeskShell 已按决策 0055 换成 macOS 原生风格（浮起侧栏、胶囊标签），代码仍是旧外观",
           "ticket": "SIGO-317"
         },
         {
@@ -1452,7 +1485,7 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "摘要卡、卡内 1–3 / ⏎ / esc 与回复前核对已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截",
+          "what": "摘要卡已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截",
           "why": "SIGO-204 完成摘要卡与卡内回复；core 没有终端到 Space 的映射，按 cwd 目录名诚实降级，不推断 agent 状态或最后摘要；模拟器截图作为本票证据，未登记为画板 PNG。",
           "ticket": "SIGO-204"
         },
@@ -1465,6 +1498,11 @@
           "what": "首页底部标签已使用系统原生材质、选中态和动效，旧画板仍画出自定义底栏",
           "why": "已合入的原生标签栏按最新设计决策 0018 执行，旧底栏画法等画板同步。",
           "ticket": "SIGO-217"
+        },
+        {
+          "what": "实现仍在「等你处理」卡片上显示 1–3 / ⏎ / esc 回复按键与卡内回复提示；画板按决策 0057 已去掉",
+          "why": "决策 0057（2026-12-03）改为卡片与桌面一致、回复在详情里做，代码待跟进",
+          "ticket": "SIGO-319"
         }
       ]
     },
@@ -1495,6 +1533,11 @@
           "what": "manifest 的 target 指向 useLiveActivitySync，它只负责实时活动的推送 token 与登记同步；画板视觉由 apps/mobile/plugins/live-activity/SigoLiveActivityWidget.swift#SigoLiveActivityWidget 渲染",
           "why": "保留同步 hook 作为数据入口，视觉入口单列，避免把同步 hook 当作画板实现；本票只做基准核对。",
           "ticket": "SIGO-203"
+        },
+        {
+          "what": "实时活动的通知操作仍是 1 / 2 / ⏎ 按键；画板改为带选项正文的按钮",
+          "why": "决策 0057（2026-12-03）：只在看得到选项正文时给可点的选项，读不到选项时只给「在终端处理」；代码待跟进",
+          "ticket": "SIGO-319"
         }
       ]
     },
@@ -1562,7 +1605,7 @@
     {
       "board": "IOSChat",
       "state": {
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "ios",
       "target": {
@@ -1587,7 +1630,7 @@
       "board": "IOSQueue",
       "state": {
         "step": "request|done",
-        "requestMode": "keys|options"
+        "requestMode": "options|terminal"
       },
       "platform": "ios",
       "target": {},
@@ -1937,6 +1980,11 @@
           "what": "左栏顶部仍是整行「跳转到终端或 Space」搜索框；画板已改为 Spaces 段头右侧 44pt 放大镜按钮，接键盘时 ⌘K 直达",
           "why": "设计决策 0010「跳转入口」：触屏没有快捷键，保留图标入口但不占整行；实现随 SIGO-302 iPad 侧栏改序一起做",
           "ticket": "SIGO-302"
+        },
+        {
+          "what": "侧栏 Inbox 卡片沿用移动端摘要卡，仍带 1–3 / ⏎ / esc 回复按键；画板按决策 0057 已去掉",
+          "why": "决策 0057（2026-12-03）改为卡片与桌面一致、回复在详情里做，代码待跟进",
+          "ticket": "SIGO-319"
         }
       ]
     },
@@ -1953,7 +2001,7 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "摘要卡、卡内 1–3 / ⏎ / esc 与回复前核对已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截",
+          "what": "摘要卡已落地；仍无真实 Space / worktree 映射（说明行用 cwd 目录名 + 电脑名），core 没有非 blocked 状态的最后摘要字段，进行中 / 已完成卡不显示摘要；helper 仍是卡下缩进行；画板状态 PNG 仍待截",
           "why": "SIGO-204 完成摘要卡与卡内回复；core 没有终端到 Space 的映射，按 cwd 目录名诚实降级，不推断 agent 状态或最后摘要；模拟器截图作为本票证据，未登记为画板 PNG。",
           "ticket": "SIGO-204"
         },
@@ -1966,6 +2014,11 @@
           "what": "首页底部标签已使用系统原生材质、选中态和动效，旧画板仍画出自定义底栏",
           "why": "已合入的原生标签栏按最新设计决策 0018 执行，旧底栏画法等画板同步。",
           "ticket": "SIGO-217"
+        },
+        {
+          "what": "实现仍在「等你处理」卡片上显示 1–3 / ⏎ / esc 回复按键与卡内回复提示；画板按决策 0057 已去掉",
+          "why": "决策 0057（2026-12-03）改为卡片与桌面一致、回复在详情里做，代码待跟进",
+          "ticket": "SIGO-319"
         }
       ]
     },
@@ -2023,7 +2076,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -2082,7 +2135,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（浮起侧栏、半透明材质、工具栏布局；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -2121,7 +2174,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         },
         {
@@ -2161,7 +2214,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         },
         {
@@ -2196,7 +2249,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -2220,7 +2273,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -2244,7 +2297,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -2268,7 +2321,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -2292,7 +2345,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -2316,7 +2369,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -2340,7 +2393,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -2364,7 +2417,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-312"
         }
       ]
@@ -2404,7 +2457,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         }
       ]
@@ -2434,7 +2487,7 @@
         },
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         }
       ]
@@ -2453,7 +2506,7 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         }
       ]
@@ -2472,7 +2525,7 @@
       "deviations": [
         {
           "what": "0055 新外观未实现",
-          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊按钮 / 输入框 / 分段、radius-panel 弹窗、inset grouped 分组、系统字体），代码仍是旧外观",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（inset grouped 分组、系统字体；圆角档与胶囊控件已按决策 0056 落到组件库），代码仍是旧外观",
           "ticket": "SIGO-313"
         }
       ]

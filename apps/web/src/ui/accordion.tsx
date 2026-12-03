@@ -21,7 +21,7 @@ function AccordionItem({
   return (
     <AccordionPrimitive.Item
       data-slot="accordion-item"
-      className={cn("rounded-control bg-surface-canvas p-4", className)}
+      className={cn("rounded-card bg-surface-canvas p-4", className)}
       {...props}
     />
   );

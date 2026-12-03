@@ -80,7 +80,7 @@ function LoginItemSection() {
         </Alert>
       )}
       {loginItem.data && (
-        <div className="flex items-center gap-3.5 rounded-container border border-line px-4 py-3.5">
+        <div className="flex items-center gap-3.5 rounded-card border border-line px-4 py-3.5">
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-body-lg font-medium text-fg">开机时在后台启动 Sigo</span>
             <span className="text-body-sm text-fg-muted">

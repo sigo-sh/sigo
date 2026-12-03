@@ -17,7 +17,7 @@ function ChatThreadGallery() {
     <>
       {REQUEST_MODES.map(({ mode, options }) => (
         <GalleryState key={mode} title="桌面对话视图" code={`requestMode=${mode}`}>
-          <div className="h-155 w-160 overflow-hidden rounded-container border border-line">
+          <div className="h-155 w-160 overflow-hidden rounded-card border border-line">
             <ChatThread
               entries={GALLERY_CHAT_ENTRIES}
               request={{ ...GALLERY_REQUEST, options }}
@@ -29,7 +29,7 @@ function ChatThreadGallery() {
         </GalleryState>
       ))}
       <GalleryState title="没有请求时只有消息和输入框" code="request=undefined">
-        <div className="h-100 w-160 overflow-hidden rounded-container border border-line">
+        <div className="h-100 w-160 overflow-hidden rounded-card border border-line">
           <ChatThread entries={GALLERY_CHAT_ENTRIES} onSend={noop} onKey={noop} onTerminal={noop} />
         </div>
       </GalleryState>

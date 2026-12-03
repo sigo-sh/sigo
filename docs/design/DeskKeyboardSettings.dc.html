@@ -4,37 +4,37 @@
 <meta charset="utf-8">
 <title>快捷键编辑器</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
 <helmet>
 <style>
 body{margin:0}
-/* 决策 0055：macOS 系统设置风格。动作列表是 inset grouped（fill-regular 底、圆角 group 12、无阴影，行间 0.5px line-hair）；按钮、输入框、下拉胶囊形 */
+/* 决策 0055：macOS 系统设置风格。动作列表是 inset grouped（fill-regular 底、圆角 card 12、无阴影，行间 0.5px line-hair）；按钮、输入框、下拉胶囊形 */
 .keyboard-settings{box-sizing:border-box;display:grid;align-content:start;gap:12px;min-height:680px;padding:24px 32px;background:var(--surface-card);color:var(--fg);font:13px/18px var(--font-sans);-webkit-font-smoothing:antialiased}
 .keyboard-settings p,.keyboard-settings h2{margin:0}
 .keyboard-settings h2{font-size:14px;line-height:20px;font-weight:600}
 .keyboard-settings p{color:var(--fg-muted)}
 .keyboard-settings > label{margin-left:12px;font-size:12px;line-height:16px;font-weight:600;color:var(--fg-subtle)}
-.keyboard-settings button,.keyboard-settings select,.keyboard-settings input{box-sizing:border-box;min-height:28px;padding:0 12px;border:0;border-radius:999px;background:var(--fill-regular);color:var(--fg);font:inherit}
+.keyboard-settings button,.keyboard-settings select,.keyboard-settings input{box-sizing:border-box;min-height:28px;padding:0 12px;border:0;border-radius:var(--radius-capsule);background:var(--fill-regular);color:var(--fg);font:inherit}
 .keyboard-settings input[type=search]{min-height:32px;padding:0 14px}
 .keyboard-settings button.primary{background:var(--accent);color:var(--fg-on-accent);font-weight:600}
 .keyboard-settings button:disabled{background:var(--fill-faint);color:var(--fg-muted)}
 .keyboard-settings input[type=checkbox],.keyboard-settings input[type=radio]{min-height:0;padding:0;accent-color:var(--accent)}
-.binding-list{margin:0;padding:0 0 0 16px;background:var(--fill-regular);border-radius:var(--radius-group)}
+.binding-list{margin:0;padding:0 0 0 16px;background:var(--fill-regular);border-radius:var(--radius-card)}
 .binding-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;min-height:44px;box-sizing:border-box;padding:10px 16px 10px 0}
 .binding-list li+li{border-top:.5px solid var(--line-hair)}
 .binding-options,.binding-actions,.binding-value{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.binding-value kbd{padding:2px 8px;border-radius:999px;background:var(--fill-strong);color:var(--fg-muted);font:inherit}
-.binding-editor{flex:1;display:grid;gap:12px;padding:16px;border-radius:var(--radius-group);background:var(--surface-card)}
+.binding-value kbd{padding:2px 8px;border-radius:var(--radius-capsule);background:var(--fill-strong);color:var(--fg-muted);font:inherit}
+.binding-editor{flex:1;display:grid;gap:12px;padding:16px;border-radius:var(--radius-card);background:var(--surface-card)}
 .binding-editor fieldset{margin:0;padding:0;border:0}
 .binding-editor legend{margin-bottom:4px;font-weight:500}
 .binding-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .binding-field{display:grid;justify-items:start;gap:4px}
-.binding-editor .capture{min-height:44px;border-radius:var(--radius-group)}
+.binding-editor .capture{min-height:44px;border-radius:var(--radius-card)}
 .capture-focus{outline:2px solid var(--line-focus);outline-offset:2px}
-.binding-editor .detail{padding:10px 12px;border-radius:var(--radius-row);background:var(--fill-regular)}
+.binding-editor .detail{padding:10px 12px;border-radius:var(--radius-card);background:var(--fill-regular)}
 .binding-editor .binding-actions{justify-content:flex-end}
 </style>
 </helmet>

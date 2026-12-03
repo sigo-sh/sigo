@@ -3,7 +3,7 @@
 # Web · 终端搜索（TerminalSearch）
 
 - 源码：[TerminalSearch.dc.html](../TerminalSearch.dc.html)
-- 源码哈希：`sha256:08dd608a85f68ce3`
+- 源码哈希：`sha256:fc1647fa03b3434b`
 - 页面标题：Web · 终端搜索
 - 分组：Desktop / Web
 - 预览尺寸：720 × 360
@@ -72,7 +72,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent-dim`、`--fg-subtle`、`--fg-terminal`、`--fill-regular`、`--font-mono`、`--font-sans`、`--line-hair`、`--surface-card`
+`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent-dim`、`--fg-subtle`、`--fg-terminal`、`--fill-regular`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-capsule`、`--surface-card`
 
 ## 结构
 

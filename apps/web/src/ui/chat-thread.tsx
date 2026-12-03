@@ -111,7 +111,7 @@ function ChatEntryView({ entry }: { entry: ChatEntry }) {
       );
     case "user":
       return (
-        <div className="max-w-[78%] self-end rounded-surface bg-fill-segment px-3 py-2">
+        <div className="max-w-[78%] self-end rounded-bubble bg-fill-segment px-3 py-2">
           {entry.text}
         </div>
       );
@@ -126,7 +126,7 @@ function ChatEntryView({ entry }: { entry: ChatEntry }) {
                 // 片段没有稳定 id：整条消息只按块追加（决策 0033），不会中间插入，顺序就是身份。
                 // oxlint-disable-next-line react/no-array-index-key -- 片段按块追加，顺序即身份
                 key={index}
-                className="rounded bg-fill-segment px-1.25 py-px font-mono text-label text-accent"
+                className="rounded-inner bg-fill-segment px-1.25 py-px font-mono text-label text-accent"
               >
                 {span.code}
               </code>
@@ -149,7 +149,7 @@ function ChatEntryView({ entry }: { entry: ChatEntry }) {
           <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-label">
             {entry.items.map((item) => (
               <li key={item.id} className="flex items-center gap-2">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-status-done" />
+                <span aria-hidden="true" className="size-1.5 rounded-capsule bg-status-done" />
                 <span className="w-16 font-mono text-fg-muted">{item.id}</span>
                 <span className="text-fg-muted">{item.label}</span>
               </li>
@@ -171,7 +171,7 @@ function ChatToolRow({ tool }: { tool: ChatTool }) {
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
-        className="flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-label text-fg-muted hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
+        className="flex h-7 w-full items-center gap-2 rounded-row px-2 text-left text-label text-fg-muted hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
       >
         <ChevronRight
           aria-hidden="true"
@@ -184,7 +184,10 @@ function ChatToolRow({ tool }: { tool: ChatTool }) {
         <span className="min-w-0 flex-1 truncate text-fg-subtle">{tool.summary}</span>
         {tool.done && (
           <>
-            <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-status-done" />
+            <span
+              aria-hidden="true"
+              className="size-1.5 flex-none rounded-capsule bg-status-done"
+            />
             <span className="sr-only">，已完成</span>
           </>
         )}
@@ -213,7 +216,7 @@ function ChatComposer({ onSend }: { onSend: (text: string) => void }) {
     send();
   }
   return (
-    <div className="mx-3 mt-2.5 mb-3 flex flex-col gap-1.5 rounded-container bg-fill-segment py-2 pr-2 pl-3 ring-1 ring-line-hair">
+    <div className="mx-3 mt-2.5 mb-3 flex flex-col gap-1.5 rounded-card bg-fill-segment py-2 pr-2 pl-3 ring-1 ring-line-hair">
       <label className="flex">
         <span className="sr-only">给 claude 发消息</span>
         <textarea
@@ -234,7 +237,7 @@ function ChatComposer({ onSend }: { onSend: (text: string) => void }) {
           type="button"
           aria-label="发送"
           onClick={send}
-          className="grid size-7 place-items-center rounded-control bg-accent text-fg-on-accent focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
+          className="grid size-7 place-items-center rounded-capsule bg-accent text-fg-on-accent focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
         >
           <ArrowUp aria-hidden="true" className="size-3.5" />
         </button>

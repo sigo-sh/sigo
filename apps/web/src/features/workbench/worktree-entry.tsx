@@ -213,7 +213,7 @@ export function WorktreeDialog({
                         data-opened={choice.space ? "true" : undefined}
                         disabled={createSpace.isPending}
                         onClick={() => chooseExisting(choice)}
-                        className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-control border border-line-input bg-surface-card px-2.5 py-2 text-left text-fg hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-60"
+                        className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-card border border-line-input bg-surface-card px-2.5 py-2 text-left text-fg hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-60"
                       >
                         <GitBranch
                           aria-hidden="true"

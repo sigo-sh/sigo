@@ -35,7 +35,7 @@ export function TargetPicker({
       <DropdownMenuTrigger
         aria-labelledby={labelledBy}
         disabled={!target}
-        className="flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 rounded-control border border-line-input bg-surface-card px-2.5 text-left whitespace-nowrap text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-60"
+        className="flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 rounded-capsule border border-line-input bg-surface-card px-2.5 text-left whitespace-nowrap text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-60"
       >
         <span className="max-w-40 min-w-0 truncate text-body-sm text-fg-subtle">{computer}</span>
         {target && (

@@ -211,7 +211,7 @@ const DialogContent = React.forwardRef<
     closeButtonEl = (
       <DialogPrimitive.Close
         data-slot="dialog-close"
-        className="absolute top-5.75 right-5.75 cursor-pointer rounded-control text-fg-muted opacity-70 transition-opacity hover:opacity-100 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-fill-strong [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5"
+        className="absolute top-5.75 right-5.75 cursor-pointer rounded-capsule text-fg-muted opacity-70 transition-opacity hover:opacity-100 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-fill-strong [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5"
       >
         <XIcon />
         <span className="sr-only">Close</span>
@@ -233,9 +233,9 @@ const DialogContent = React.forwardRef<
           // 基础样式
           "fixed grid w-full gap-3 border border-line-overlay bg-surface-modal p-5 text-fg shadow-lg duration-200 outline-none [&>[data-slot=scroll-area]]:-mx-5 [&>[data-slot=scroll-area]]:px-5",
           // 移动端：底部弹出
-          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:rounded-t-surface max-sm:data-[state=closed]:animate-out max-sm:data-[state=closed]:fade-out-0 max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:animate-in max-sm:data-[state=open]:fade-in-0 max-sm:data-[state=open]:slide-in-from-bottom",
+          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:rounded-t-panel max-sm:data-[state=closed]:animate-out max-sm:data-[state=closed]:fade-out-0 max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=open]:animate-in max-sm:data-[state=open]:fade-in-0 max-sm:data-[state=open]:slide-in-from-bottom",
           // 桌面端：居中弹出
-          "sm:left-[50%] sm:translate-x-[-50%] sm:rounded-surface sm:data-[state=closed]:animate-out sm:data-[state=closed]:fade-out-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:animate-in sm:data-[state=open]:fade-in-0 sm:data-[state=open]:zoom-in-95",
+          "sm:left-[50%] sm:translate-x-[-50%] sm:rounded-panel sm:data-[state=closed]:animate-out sm:data-[state=closed]:fade-out-0 sm:data-[state=closed]:zoom-out-95 sm:data-[state=open]:animate-in sm:data-[state=open]:fade-in-0 sm:data-[state=open]:zoom-in-95",
           DIALOG_SIZE_CLASS[size],
           anchor === "top" ? "sm:top-[12vh]" : "sm:top-[50%] sm:translate-y-[-50%]",
           headerCloseOffsetClassName,
@@ -274,7 +274,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "mt-1.5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>button]:h-10 [&>button]:flex-1 [&>button]:rounded-surface [&>button]:px-3 [&>button]:text-body-lg [&>button]:leading-[22px]",
+        "mt-1.5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>button]:h-10 [&>button]:flex-1 [&>button]:rounded-capsule [&>button]:px-3 [&>button]:text-body-lg [&>button]:leading-[22px]",
         className,
       )}
       {...props}

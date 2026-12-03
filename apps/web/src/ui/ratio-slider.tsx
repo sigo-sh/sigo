@@ -50,7 +50,10 @@ function RatioSlider({
       trackExtra={marks.map((mark) => (
         <span
           key={mark}
-          className={cn("h-1.5 w-1.5 rounded-full", adjusted >= mark ? "bg-fg" : "bg-fill-strong")}
+          className={cn(
+            "h-1.5 w-1.5 rounded-capsule",
+            adjusted >= mark ? "bg-fg" : "bg-fill-strong",
+          )}
         />
       ))}
     />

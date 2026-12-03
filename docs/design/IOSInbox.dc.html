@@ -88,13 +88,6 @@ a{color:var(--accent)}a:hover{opacity:.8}
                 </span>
                 <span style="{{a.textStyle}}"><sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}"><span style="color: var(--status-attention); font-weight: 600">? </span></sc-if>{{a.text}}</span>
               </a>
-              <sc-if value="{{a.isNeeds}}" hint-placeholder-val="{{ false }}">
-                <div role="group" aria-label="回复按键" style="display: flex; gap: 8px; margin-top: 12px">
-                  <sc-for list="{{keys}}" as="k" hint-placeholder-count="5">
-                    <button type="button" aria-label="{{k.label}}" style="{{k.style}}">{{k.t}}</button>
-                  </sc-for>
-                </div>
-              </sc-if>
             </article>
           </div>
         </sc-for>
@@ -225,13 +218,9 @@ class Component extends DCLogic {
       menuItem('1 小时后提醒', 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2', 2),
       menuItem('静音', 'M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20', 3)
     ];
-    const mono = "'JetBrains Mono', monospace";
-    const key = (t, label, wide) => ({ t, label,
-      style: (wide ? 'flex: 1.2;' : 'flex: 1;') + ' min-width: 0; height: 44px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font-family: ' + mono + '; font-size: 15px; font-weight: 500;' });
-    const keys = [key('1', '发送 1'), key('2', '发送 2'), key('3', '发送 3'), key('⏎', '发送回车'), key('esc', '发送 esc', true)];
     const glass = 'border: 0.5px solid var(--line-glass); background: var(--surface-glass); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--line-glass-highlight)';
     return {
-      themeClass: theme === 'light' ? 'si-light' : 'si-dark', groups, keys,
+      themeClass: theme === 'light' ? 'si-light' : 'si-dark', groups,
       showMenu: pins === 'menu', menuCard, menuItems, menuLabel: '发布 Relay Worker 的操作',
       showHandoff: this.props.handoff ?? true,
       glassPill: 'height: 44px; padding: 0 16px; border-radius: 999px; ' + glass + '; color: var(--fg); font: inherit; font-size: 15px; font-weight: 500; display: flex; align-items: center; gap: 6px;',

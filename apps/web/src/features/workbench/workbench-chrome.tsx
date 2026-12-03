@@ -15,7 +15,7 @@ import { useWorkbenchOverlays } from "./workbench-overlays.tsx";
 
 const SIDEBAR_COLLAPSED_KEY = "sigo:sidebar-collapsed";
 const SIDEBAR_FOOTER_ITEM =
-  "flex h-7.5 items-center gap-2 rounded-control px-2 text-body-sm text-fg-muted hover:bg-fill-hover";
+  "flex h-7.5 items-center gap-2 rounded-row px-2 text-body-sm text-fg-muted hover:bg-fill-hover";
 
 function readStoredCollapsed(): boolean {
   try {
@@ -54,7 +54,7 @@ export function SidebarCollapseButton({ onCollapse }: { onCollapse: () => void }
       aria-label={label}
       title={hint ? `${label} ${hint}` : label}
       onClick={onCollapse}
-      className="grid size-7 place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
+      className="grid size-7 place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
     >
       <PanelLeft width={16} height={16} aria-hidden="true" />
     </button>
@@ -71,7 +71,7 @@ export function SidebarExpandButton({ onExpand }: { onExpand: () => void }) {
       aria-label={label}
       title={hint ? `${label} ${hint}` : label}
       onClick={onExpand}
-      className="grid size-7 flex-none place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
+      className="grid size-7 flex-none place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
     >
       <PanelLeft width={16} height={16} aria-hidden="true" />
     </button>
@@ -90,7 +90,7 @@ export function SidebarSearchButton({ onOpen }: { onOpen: () => void }) {
         data-palette-trigger=""
         aria-haspopup="dialog"
         onClick={onOpen}
-        className="flex h-7.5 w-full items-center gap-2 rounded-control border border-line-hair bg-surface-card px-2 text-left text-body-sm text-fg-subtle hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
+        className="flex h-7.5 w-full items-center gap-2 rounded-capsule border border-line-hair bg-surface-card px-2 text-left text-body-sm text-fg-subtle hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none"
       >
         <Search aria-hidden="true" className="size-3.5 flex-none" />
         <span className="min-w-0 flex-1 truncate">跳转到终端或 Space</span>
@@ -110,7 +110,7 @@ export function ToolbarPaletteButton() {
       aria-label="打开命令面板"
       aria-haspopup="dialog"
       onClick={() => openPalette()}
-      className="grid size-7 flex-none place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
+      className="grid size-7 flex-none place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover"
     >
       <Search aria-hidden="true" className="size-3.5" />
     </button>
@@ -148,7 +148,7 @@ export function WorkbenchFooter({
           <span
             aria-hidden="true"
             data-slot="notice-dot"
-            className="absolute top-1 right-1 size-2 rounded-full bg-status-attention"
+            className="absolute top-1 right-1 size-2 rounded-capsule bg-status-attention"
           />
         )}
       </Link>

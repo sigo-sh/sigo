@@ -3,7 +3,7 @@
 # iOS · 逐个处理（IOSQueue）
 
 - 源码：[IOSQueue.dc.html](../IOSQueue.dc.html)
-- 源码哈希：`sha256:620c5a5f4604d09b`
+- 源码哈希：`sha256:26aa055cf217e0b2`
 - 页面标题：Sigo iOS 逐个处理
 - 分组：iOS
 - 预览尺寸：390 × 844
@@ -17,26 +17,26 @@
 | --- | --- | --- | --- |
 | `theme` | 枚举 | dark / light | "dark" |
 | `step` | 枚举 | request / done | "request" |
-| `requestMode` | 枚举 | keys / options | "keys" |
+| `requestMode` | 枚举 | options / terminal | "options" |
 
 manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| step=request / done，requestMode=keys / options | ios | not-started | 0 |
+| step=request / done，requestMode=options / terminal | ios | not-started | 0 |
 
 状态截图（运行 `pnpm design:render IOSQueue` 生成到 `docs/design/export/IOSQueue/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| step=request，requestMode=keys | dark | `IOSQueue/step-request__requestMode-keys.dark.png` |
-| step=request，requestMode=keys | light | `IOSQueue/step-request__requestMode-keys.light.png` |
 | step=request，requestMode=options | dark | `IOSQueue/step-request__requestMode-options.dark.png` |
 | step=request，requestMode=options | light | `IOSQueue/step-request__requestMode-options.light.png` |
-| step=done，requestMode=keys | dark | `IOSQueue/step-done__requestMode-keys.dark.png` |
-| step=done，requestMode=keys | light | `IOSQueue/step-done__requestMode-keys.light.png` |
+| step=request，requestMode=terminal | dark | `IOSQueue/step-request__requestMode-terminal.dark.png` |
+| step=request，requestMode=terminal | light | `IOSQueue/step-request__requestMode-terminal.light.png` |
 | step=done，requestMode=options | dark | `IOSQueue/step-done__requestMode-options.dark.png` |
 | step=done，requestMode=options | light | `IOSQueue/step-done__requestMode-options.light.png` |
+| step=done，requestMode=terminal | dark | `IOSQueue/step-done__requestMode-terminal.dark.png` |
+| step=done，requestMode=terminal | light | `IOSQueue/step-done__requestMode-terminal.light.png` |
 
 ## 共享组件
 

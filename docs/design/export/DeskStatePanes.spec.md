@@ -3,7 +3,7 @@
 # Desktop · 窗格异常（DeskStatePanes）
 
 - 源码：[DeskStatePanes.dc.html](../DeskStatePanes.dc.html)
-- 源码哈希：`sha256:df32b436aba61831`
+- 源码哈希：`sha256:0424249412564eba`
 - 页面标题：Sigo 窗格异常状态
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

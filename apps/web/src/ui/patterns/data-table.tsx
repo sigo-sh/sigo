@@ -167,7 +167,7 @@ function DataTableSortButton({
       type="button"
       data-slot="data-table-sort-button"
       className={cn(
-        "inline-flex cursor-pointer items-center gap-0.5 rounded-control outline-none hover:text-fg focus-visible:ring-3 focus-visible:ring-line-focus/50",
+        "inline-flex cursor-pointer items-center gap-0.5 rounded-capsule outline-none hover:text-fg focus-visible:ring-3 focus-visible:ring-line-focus/50",
         align === "end" && "justify-end",
         direction === null ? "text-fg-muted" : "text-fg",
         className,

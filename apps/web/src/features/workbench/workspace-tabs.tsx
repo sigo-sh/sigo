@@ -249,7 +249,7 @@ export function WorkspaceTabBar({
           title={newTerminalHint ? `新建终端 ${newTerminalHint}` : "新建终端"}
           disabled={disabled}
           onClick={onNewTerminal}
-          className="grid size-7 flex-none cursor-pointer place-items-center rounded-control border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
+          className="grid size-7 flex-none cursor-pointer place-items-center rounded-capsule border-0 bg-transparent text-fg-subtle hover:bg-fill-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none disabled:cursor-default disabled:opacity-50"
         >
           <Plus aria-hidden="true" className="size-3.5" />
         </button>
@@ -306,7 +306,7 @@ function WorkspaceTabButton({
       data-drop-target={dropTarget || undefined}
       title={`${tab.name} · ${statusLabel(tab.status)}`}
       draggable={draggable}
-      className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-control border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover data-drop-target:border-line-hair data-selected:border-line-hair data-selected:bg-surface-card data-selected:text-fg"
+      className="flex h-7.5 max-w-55 flex-none cursor-pointer items-center gap-2 rounded-capsule border border-transparent bg-transparent px-3 text-fg-subtle hover:bg-fill-hover data-drop-target:border-line-hair data-selected:border-line-hair data-selected:bg-surface-card data-selected:text-fg"
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       // 中键按下时浏览器会进入自动滚动，先拦下；松开（auxclick）时关闭标签。
@@ -416,7 +416,7 @@ function RenameField({
         composing.current = false;
       }}
       onBlur={(event) => finish(!composing.current, event.currentTarget.value, false)}
-      className="h-7 w-40 flex-none rounded-control border border-line-well-focus bg-fill-regular px-2 font-medium text-fg outline-none"
+      className="h-7 w-40 flex-none rounded-capsule border border-line-well-focus bg-fill-regular px-2 font-medium text-fg outline-none"
     />
   );
 }

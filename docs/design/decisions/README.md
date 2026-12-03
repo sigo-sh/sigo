@@ -59,3 +59,5 @@
 | 0053 | [手机端 Bots：第三个标签，聊天列表](./0053-mobile-bots.md)                            | Bots（2026-12-03 定）       |
 | 0054 | [云环境：用量藏在账号里，额度用完只锁继续干活](./0054-cloud-environment-quota.md)     | Bots（2026-12-03 定）       |
 | 0055 | [桌面对齐 macOS 原生风格](./0055-desktop-macos-native-style.md)                       | 视觉（2026-12-03 定）       |
+| 0056 | [桌面圆角收成同心档位](./0056-concentric-radius-scale.md)                             | 视觉（2026-12-03 定）       |
+| 0057 | [回复按键只出现在看得到选项的地方](./0057-mobile-inbox-cards-match-desktop.md)        | ADE 体验（2026-12-03 定）   |

@@ -41,7 +41,7 @@ export function DesktopDevices() {
         </div>
       )}
       {data && (
-        <div className="flex flex-col overflow-hidden rounded-container border border-line text-body">
+        <div className="flex flex-col overflow-hidden rounded-card border border-line text-body">
           {unconfirmed.map((device) => (
             <NewDeviceBanner
               key={device.id}

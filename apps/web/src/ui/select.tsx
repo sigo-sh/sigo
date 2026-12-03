@@ -7,9 +7,9 @@ import { cn } from "./lib/utils.ts";
 
 // 浮层面与行的样式来自 overlay 契约；Sigo 先在本文件内联，等 SIGO-17 迁入完整浮层组件后复用它。
 const OVERLAY_CONTENT_CLASS =
-  "bg-surface-popover text-fg-on-popover border-line-overlay shadow-overlay z-(--z-overlay) border outline-hidden rounded-container p-1.5 [--line:var(--line-overlay-divider)]";
+  "bg-surface-popover text-fg-on-popover border-line-overlay shadow-overlay z-(--z-overlay) border outline-hidden rounded-card p-1.5 [--line:var(--line-overlay-divider)]";
 const OVERLAY_ITEM_BASE_CLASS =
-  "rounded-overlay-item relative flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-fg-muted text-body-lg font-medium outline-hidden select-none [&_svg:not([class*='text-'])]:text-fg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "rounded-inner relative flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-fg-muted text-body-lg font-medium outline-hidden select-none [&_svg:not([class*='text-'])]:text-fg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0";
 const OVERLAY_ITEM_CLASS = cn(
   OVERLAY_ITEM_BASE_CLASS,
   "focus:bg-fill-strong focus:text-fg focus:[&_svg:not([class*='text-'])]:text-fg",
@@ -252,16 +252,16 @@ function SelectValue({ ...props }: React.ComponentProps<typeof SelectPrimitive.V
 }
 
 const selectTriggerVariants = cva(
-  "flex w-full cursor-pointer items-center justify-between gap-1.5 px-2 py-2 text-body whitespace-nowrap text-fg transition-colors outline-none select-none focus-visible:ring-4 focus-visible:ring-line-focus/50 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-fg-muted data-[size=default]:h-10 data-[size=sm]:h-7 data-[size=sm]:rounded-control *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "flex w-full cursor-pointer items-center justify-between gap-1.5 px-2 py-2 text-body whitespace-nowrap text-fg transition-colors outline-none select-none focus-visible:ring-4 focus-visible:ring-line-focus/50 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-fg-muted data-[size=default]:h-10 data-[size=sm]:h-7 data-[size=sm]:rounded-capsule *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        unstyled: ["rounded-container bg-transparent", "hover:bg-fill-strong"],
+        unstyled: ["rounded-capsule bg-transparent", "hover:bg-fill-strong"],
         bordered: [
-          "rounded-container border border-line-input bg-transparent px-3 py-[9px]",
+          "rounded-capsule border border-line-input bg-transparent px-3 py-[9px]",
           "hover:bg-surface-card",
         ],
-        filled: ["rounded-container bg-fill-regular px-3", "hover:bg-fill-strong"],
+        filled: ["rounded-capsule bg-fill-regular px-3", "hover:bg-fill-strong"],
       },
     },
     defaultVariants: {

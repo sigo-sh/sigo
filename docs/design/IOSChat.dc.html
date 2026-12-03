@@ -104,11 +104,11 @@ a{color:var(--accent)}a:hover{opacity:.8}
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"requestMode":{"editor":"enum","options":["options","terminal"],"default":"options"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
-    const reqMode = this.props.requestMode ?? 'keys';
+    const reqMode = this.props.requestMode ?? 'options';
     return {
       theme, requestMode: reqMode,
       themeClass: theme === 'light' ? 'si-light' : 'si-dark',

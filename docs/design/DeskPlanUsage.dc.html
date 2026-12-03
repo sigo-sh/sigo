@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Desktop · 套餐与用量</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -33,7 +33,7 @@ body{margin:0}
       <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
         <header style="flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 12px 4px 32px">
           <h3 style="flex: 1; margin: 0; font-size: 15px; line-height: 20px; font-weight: 700">套餐与用量</h3>
-          <button type="button" aria-label="关闭设置" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--fg-subtle)">
+          <button type="button" aria-label="关闭设置" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: transparent; color: var(--fg-subtle)">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
           </button>
         </header>
@@ -66,7 +66,7 @@ body{margin:0}
                   <span style="flex: 1"></span>
                   <span style="font-size: 12px; color: var(--fg-subtle)">{{resetNote}}</span>
                 </div>
-                <div role="progressbar" aria-label="{{usageTitle}}" aria-valuenow="{{pct}}" aria-valuemin="0" aria-valuemax="100" style="margin-top: 10px; height: 6px; border-radius: 999px; background: var(--fill-strong); overflow: hidden">
+                <div role="progressbar" aria-label="{{usageTitle}}" aria-valuenow="{{pct}}" aria-valuemin="0" aria-valuemax="100" style="margin-top: 10px; height: 6px; border-radius: var(--radius-capsule); background: var(--fill-strong); overflow: hidden">
                   <div style="{{barStyle}}"></div>
                 </div>
                 <sc-if value="{{isExhausted}}" hint-placeholder-val="{{ false }}">
@@ -107,12 +107,12 @@ class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     const plan = this.props.plan ?? 'pro';
-    // 设置分组 = inset grouped（与 DeskAppearance 同规格，决策 0055）：fill-regular 底、圆角 group 12；行间 0.5px line-hair，左缩进 16
-    const group = 'background: var(--fill-regular); border-radius: var(--radius-group); overflow: hidden;';
+    // 设置分组 = inset grouped（与 DeskAppearance 同规格，决策 0055）：fill-regular 底、圆角 card 12；行间 0.5px line-hair，左缩进 16
+    const group = 'background: var(--fill-regular); border-radius: var(--radius-card); overflow: hidden;';
     const sep = ' margin-left: 16px; padding-left: 0; border-top: .5px solid var(--line-hair);';
     const row = 'min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 12px 16px;';
-    const dot = (c) => 'width: 6px; height: 6px; border-radius: 999px; background: ' + c + ';';
-    const btn = (primary) => 'height: 26px; padding: 0 12px; border: 0; border-radius: 999px; font: inherit; font-size: 12px; font-weight: ' + (primary ? '600; background: var(--accent); color: var(--fg-on-accent);' : '500; background: var(--fill-regular); color: var(--fg);');
+    const dot = (c) => 'width: 6px; height: 6px; border-radius: var(--radius-capsule); background: ' + c + ';';
+    const btn = (primary) => 'height: 26px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); font: inherit; font-size: 12px; font-weight: ' + (primary ? '600; background: var(--accent); color: var(--fg-on-accent);' : '500; background: var(--fill-regular); color: var(--fg);');
     const trial = plan === 'freeTrial', out = plan === 'quotaExhausted';
     const data = trial ? { name: '免费版', tag: '云环境体验中', desc: '可以先体验 5 小时云环境：合上电脑，Bot 也在干活', btn: '升级 Pro', primary: true,
         title: '云环境体验', used: '0.8 小时', total: '5 小时', reset: '体验额度一次性，不重置', pct: 16 }
@@ -130,9 +130,9 @@ class Component extends DCLogic {
       shellBots: out ? 'quotaExhausted' : 'populated', shellPlan: trial ? 'trial' : 'pro',
       group, groupPad: group + ' padding: 16px;', row, rowSep: row + sep,
       planName: data.name, planTag: data.tag, planDesc: data.desc, planBtn: data.btn, planBtnStyle: btn(data.primary),
-      planTagStyle: data.tag ? 'height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--fill-strong); color: var(--fg-muted);' : 'display: none;',
+      planTagStyle: data.tag ? 'height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: var(--radius-capsule); font-size: 11px; font-weight: 600; background: var(--fill-strong); color: var(--fg-muted);' : 'display: none;',
       usageTitle: data.title, used: data.used, total: data.total, resetNote: data.reset, pct: String(data.pct),
-      barStyle: 'height: 100%; width: ' + data.pct + '%; border-radius: 999px; background: ' + (out ? 'var(--fg-muted)' : 'var(--accent)') + ';',
+      barStyle: 'height: 100%; width: ' + data.pct + '%; border-radius: var(--radius-capsule); background: ' + (out ? 'var(--fg-muted)' : 'var(--accent)') + ';',
       isExhausted: out, envs
     };
   }

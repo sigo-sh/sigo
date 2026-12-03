@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Sigo 添加机器</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 </head>
 <body>
 <x-dc>
@@ -35,7 +35,7 @@ body{margin:0}
   <section role="dialog" aria-modal="true" aria-labelledby="add-machine-title" style="position: absolute; left: 50%; top: 140px; width: min(560px, calc(100% - 32px)); transform: translateX(-50%); border-radius: var(--radius-panel); background: var(--surface-card); box-shadow: var(--elevation-modal), 0 0 0 .5px var(--line-hair)">
     <header style="display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 4px 22px">
       <h2 id="add-machine-title" style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600">添加机器</h2>
-      <button type="button" aria-label="关闭" style="width: 28px; height: 28px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg-subtle); display: grid; place-items: center">
+      <button type="button" aria-label="关闭" style="width: 28px; height: 28px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-subtle); display: grid; place-items: center">
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg>
       </button>
     </header>
@@ -44,19 +44,19 @@ body{margin:0}
     <sc-if value="{{isForm}}" hint-placeholder-val="{{ true }}">
     <div style="padding: 12px 22px 20px; display: flex; flex-direction: column; gap: 18px">
       <div style="display: flex; flex-direction: column; gap: 10px">
-        <div role="tablist" aria-label="添加方式" style="height: 34px; display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--fill-regular); box-sizing: border-box">
+        <div role="tablist" aria-label="添加方式" style="height: 34px; display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-capsule); background: var(--fill-regular); box-sizing: border-box">
           <button type="button" role="tab" id="tab-pick" aria-controls="panel-pick" aria-selected="{{tabPick.selected}}" style="{{tabPick.style}}">从 SSH 配置选择</button>
           <button type="button" role="tab" id="tab-manual" aria-controls="panel-manual" aria-selected="{{tabManual.selected}}" style="{{tabManual.style}}">手动输入</button>
         </div>
 
         <sc-if value="{{isPick}}" hint-placeholder-val="{{ true }}">
         <div role="tabpanel" id="panel-pick" aria-labelledby="tab-pick" style="display: flex; flex-direction: column; gap: 6px">
-          <div style="height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--fill-regular); box-sizing: border-box">
+          <div style="height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); box-sizing: border-box">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.4" aria-hidden="true" style="flex: none"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L14 14"></path></svg>
             <label for="host-search" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">搜索 Host</label>
             <input id="host-search" type="search" placeholder="搜索 Host 或地址" aria-controls="host-list" style="flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--fg); font: inherit; outline: none">
           </div>
-          <div role="listbox" id="host-list" aria-label="~/.ssh/config 里的 Host" style="display: flex; flex-direction: column; padding: 4px; border-radius: var(--radius-group); background: var(--fill-faint)">
+          <div role="listbox" id="host-list" aria-label="~/.ssh/config 里的 Host" style="display: flex; flex-direction: column; padding: 6px; border-radius: var(--radius-card); background: var(--fill-faint)">
             <sc-for list="{{hosts}}" as="h" hint-placeholder-count="4">
               <div role="option" aria-selected="{{h.selected}}" style="{{h.style}}">
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true" style="flex: none"><rect x="2" y="2.5" width="12" height="4.5" rx="1.2"></rect><rect x="2" y="9" width="12" height="4.5" rx="1.2"></rect><path d="M4.5 4.75h.01M4.5 11.25h.01" stroke-width="2" stroke-linecap="round"></path></svg>
@@ -75,7 +75,7 @@ body{margin:0}
         <sc-if value="{{isManual}}" hint-placeholder-val="{{ false }}">
         <div role="tabpanel" id="panel-manual" aria-labelledby="tab-manual" style="display: flex; flex-direction: column; gap: 6px">
           <label for="target" style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">SSH 地址</label>
-          <input id="target" type="text" value="deploy@203.0.113.24:2222" placeholder="user@host[:port]" aria-describedby="target-hint" spellcheck="false" autocomplete="off" style="height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--fill-regular); box-shadow: 0 0 0 2px var(--line-focus); color: var(--fg); font-family: var(--font-mono); font-size: 12px; box-sizing: border-box">
+          <input id="target" type="text" value="deploy@203.0.113.24:2222" placeholder="user@host[:port]" aria-describedby="target-hint" spellcheck="false" autocomplete="off" style="height: 34px; padding: 0 14px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); box-shadow: 0 0 0 2px var(--line-focus); color: var(--fg); font-family: var(--font-mono); font-size: 12px; box-sizing: border-box">
           <span id="target-hint" style="font-size: 12px; line-height: 18px; color: var(--fg-subtle)">格式 <code style="font-family: var(--font-mono); font-size: 11px">user@host[:port]</code>，端口默认 22</span>
         </div>
         </sc-if>
@@ -83,21 +83,21 @@ body{margin:0}
 
       <div style="display: flex; flex-direction: column; gap: 6px">
         <label for="machine-name" style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">名称 <span style="font-weight: 400; color: var(--fg-subtle)">可选，默认取主机名</span></label>
-        <input id="machine-name" type="text" value="{{nameValue}}" placeholder="{{namePlaceholder}}" style="height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg); font: inherit; box-sizing: border-box">
+        <input id="machine-name" type="text" value="{{nameValue}}" placeholder="{{namePlaceholder}}" style="height: 34px; padding: 0 14px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); font: inherit; box-sizing: border-box">
       </div>
     </div>
 
     <footer style="display: flex; align-items: center; gap: 8px; padding: 14px 22px 18px">
       <span style="flex: 1; font-size: 12px; line-height: 18px; color: var(--fg-subtle)">用你的 SSH 密钥和配置连接</span>
-      <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg); font: inherit; font-weight: 500">取消</button>
-      <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); font: inherit; font-weight: 600">添加</button>
+      <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); font: inherit; font-weight: 500">取消</button>
+      <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--accent); color: var(--fg-on-accent); font: inherit; font-weight: 600">添加</button>
     </footer>
     </sc-if>
 
     <!-- 安装确认、连接中、失败：上方是目标机器摘要 -->
     <sc-if value="{{isProgressLike}}" hint-placeholder-val="{{ false }}">
     <div style="padding: 12px 22px 20px; display: flex; flex-direction: column; gap: 16px">
-      <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-group); background: var(--fill-regular)">
+      <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-card); background: var(--fill-regular)">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--fg-muted)" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true" style="flex: none"><rect x="2" y="2.5" width="12" height="4.5" rx="1.2"></rect><rect x="2" y="9" width="12" height="4.5" rx="1.2"></rect><path d="M4.5 4.75h.01M4.5 11.25h.01" stroke-width="2" stroke-linecap="round"></path></svg>
         <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
           <span style="font-weight: 600">vps-tokyo</span>
@@ -144,7 +144,7 @@ body{margin:0}
 
       <!-- 失败：原因、处理建议、等价命令 -->
       <sc-if value="{{isFailed}}" hint-placeholder-val="{{ false }}">
-      <div role="alert" style="display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: var(--radius-group); background: var(--fill-regular)">
+      <div role="alert" style="display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: var(--radius-card); background: var(--fill-regular)">
         <div style="display: flex; gap: 10px">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--danger)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M8 1.8l6.5 11.4H1.5z"></path><path d="M8 6.3v3.2M8 11.4h.01" stroke-width="1.8"></path></svg>
           <div style="display: flex; flex-direction: column; gap: 2px">
@@ -154,7 +154,7 @@ body{margin:0}
         </div>
         <div style="display: flex; flex-direction: column; gap: 6px">
           <span id="equiv-cmd-label" style="font-size: 12px; line-height: 16px; color: var(--fg-subtle)">在终端里运行同样的操作，能看到完整输出</span>
-          <code aria-labelledby="equiv-cmd-label" style="display: block; padding: 8px 12px; border-radius: var(--radius-row); background: var(--surface-terminal); color: var(--fg-terminal); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{failCommand}}</code>
+          <code aria-labelledby="equiv-cmd-label" style="display: block; padding: 8px 12px; border-radius: var(--radius-card); background: var(--surface-terminal); color: var(--fg-terminal); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{failCommand}}</code>
         </div>
       </div>
       </sc-if>
@@ -163,19 +163,19 @@ body{margin:0}
     <footer style="display: flex; align-items: center; gap: 8px; padding: 14px 22px 18px">
       <span style="flex: 1"></span>
       <sc-if value="{{isInstall}}" hint-placeholder-val="{{ false }}">
-        <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg); font: inherit; font-weight: 500">取消</button>
-        <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); font: inherit; font-weight: 600">安装并添加</button>
+        <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); font: inherit; font-weight: 500">取消</button>
+        <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--accent); color: var(--fg-on-accent); font: inherit; font-weight: 600">安装并添加</button>
       </sc-if>
       <sc-if value="{{isConnecting}}" hint-placeholder-val="{{ false }}">
-        <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg); font: inherit; font-weight: 500">取消</button>
-        <button type="button" disabled aria-disabled="true" style="height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg-disabled); font: inherit; font-weight: 600">添加中…</button>
+        <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); font: inherit; font-weight: 500">取消</button>
+        <button type="button" disabled aria-disabled="true" style="height: 34px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg-disabled); font: inherit; font-weight: 600">添加中…</button>
       </sc-if>
       <sc-if value="{{isFailed}}" hint-placeholder-val="{{ false }}">
-        <button type="button" style="height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg); font: inherit; font-weight: 500">
+        <button type="button" style="height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--fill-regular); color: var(--fg); font: inherit; font-weight: 500">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1.6"></rect><path d="M11 5V3.6A1.6 1.6 0 0 0 9.4 2H3.6A1.6 1.6 0 0 0 2 3.6v5.8A1.6 1.6 0 0 0 3.6 11H5"></path></svg>
           复制命令
         </button>
-        <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent); color: var(--fg-on-accent); font: inherit; font-weight: 600">重试</button>
+        <button type="button" style="height: 34px; padding: 0 16px; border: 0; border-radius: var(--radius-capsule); background: var(--accent); color: var(--fg-on-accent); font: inherit; font-weight: 600">重试</button>
       </sc-if>
     </footer>
     </sc-if>
@@ -184,13 +184,13 @@ body{margin:0}
 
   <!-- 成功：弹窗已关，侧栏 vps-tokyo 组在线；弹窗位置留一张确认卡片 -->
   <sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
-  <div role="status" style="position: absolute; left: 50%; top: 140px; width: min(400px, calc(100% - 32px)); transform: translateX(-50%); display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 12px 16px; border-radius: var(--radius-group); background: var(--surface-float); box-shadow: var(--elevation-lift), 0 0 0 .5px var(--line-hair); box-sizing: border-box">
+  <div role="status" style="position: absolute; left: 50%; top: 140px; width: min(400px, calc(100% - 32px)); transform: translateX(-50%); display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 12px 16px; border-radius: var(--radius-card); background: var(--surface-float); box-shadow: var(--elevation-lift), 0 0 0 .5px var(--line-hair); box-sizing: border-box">
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="8" cy="8" r="6.5" fill="var(--status-done)"></circle><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--surface-card)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
     <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
       <span style="font-weight: 600">已添加 vps-tokyo</span>
       <span style="color: var(--fg-muted)">在侧栏 Spaces 里，已在线</span>
     </span>
-    <button type="button" aria-label="关闭提示" style="width: 22px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--fg-subtle)">
+    <button type="button" aria-label="关闭提示" style="width: 22px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: var(--radius-capsule); background: transparent; color: var(--fg-subtle)">
       <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"></path></svg>
     </button>
   </div>
@@ -210,12 +210,12 @@ class Component extends DCLogic {
 
     const tab = (on) => ({
       selected: on ? 'true' : 'false',
-      style: 'flex: 1; border: 0; border-radius: 999px; font: inherit; ' + (on ? 'background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg); font-weight: 600;' : 'background: transparent; color: var(--fg-muted);')
+      style: 'flex: 1; border: 0; border-radius: var(--radius-capsule); font: inherit; ' + (on ? 'background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg); font-weight: 600;' : 'background: transparent; color: var(--fg-muted);')
     });
-    // inset grouped：行间 0.5px 细线，选中行 radius-row 浅灰底（决策 0055）
+    // inset grouped：行间 0.5px 细线，选中行 radius-inner 浅灰底（card − 6 同心，决策 0056）
     const host = (name, detail, on, first) => ({
       name, detail, selected: on ? 'true' : 'false', isSelected: on,
-      style: 'height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: var(--radius-row); color: var(--fg);' + (on ? ' background: var(--fill-selected);' : first ? '' : ' box-shadow: inset 0 .5px 0 var(--line-hair);')
+      style: 'height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: var(--radius-inner); color: var(--fg);' + (on ? ' background: var(--fill-selected);' : first ? '' : ' box-shadow: inset 0 .5px 0 var(--line-hair);')
     });
     // Host 名称 + HostName / User 次要信息；地址用文档保留段
     const hosts = [

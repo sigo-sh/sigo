@@ -3,7 +3,7 @@
 # 组件 · BotDecisionCard Bot 决策卡（BotDecisionCard）
 
 - 源码：[BotDecisionCard.dc.html](../BotDecisionCard.dc.html)
-- 源码哈希：`sha256:dfbe8afa64516714`
+- 源码哈希：`sha256:32607ae04e74b0fd`
 - 页面标题：组件 · Bot 决策卡
 - 分组：共享组件
 - 预览尺寸：640 × 1000
@@ -100,7 +100,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--danger`、`--elevation-rest`、`--fg`、`--fg-diff-added`、`--fg-diff-removed`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-chip`、`--fill-faint`、`--fill-key`、`--fill-regular`、`--fill-segment`、`--fill-strong`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-group`、`--radius-mark`、`--radius-row`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-float`、`--surface-ground`、`--surface-terminal`
+`--accent`、`--accent-dim`、`--danger`、`--elevation-rest`、`--fg`、`--fg-diff-added`、`--fg-diff-removed`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-chip`、`--fill-faint`、`--fill-key`、`--fill-regular`、`--fill-segment`、`--fill-strong`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-capsule`、`--radius-card`、`--radius-inner`、`--radius-tile`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-float`、`--surface-ground`、`--surface-terminal`
 
 ## 结构
 

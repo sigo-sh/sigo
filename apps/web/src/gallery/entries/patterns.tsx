@@ -228,7 +228,7 @@ function SettingsGallery() {
               <SettingsChoiceCard
                 key={value}
                 value={value}
-                preview={<div className="h-12 rounded-control bg-fill-regular" />}
+                preview={<div className="h-12 rounded-inner bg-fill-regular" />}
               >
                 {value === "system" ? "跟随系统" : value === "light" ? "浅色" : "深色"}
               </SettingsChoiceCard>

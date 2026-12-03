@@ -21,6 +21,7 @@ import {
   findLiteralColors,
   readLiteralBaseline,
 } from "./literal-colors.ts";
+import { checksRadii, findLiteralRadii } from "./literal-radii.ts";
 import { readManifest, stateValues, type Manifest } from "./manifest.ts";
 import { boardsRender } from "./render-check.ts";
 import { EXPORT_DIR, specPath } from "./shots.ts";
@@ -335,6 +336,24 @@ const noLiteralColors: DesignCheck = {
   },
 };
 
+/** Desktop / Web 画板的圆角一律写 `var(--radius-*)`，不写字面量（决策 0056）。 */
+const noLiteralRadii: DesignCheck = {
+  name: "literal-radii",
+  run: ({ boards, boardSource }) => {
+    const problems: string[] = [];
+    for (const board of boards) {
+      const source = boardSource(board);
+      if (!checksRadii(board, source)) continue;
+      for (const { value, line } of findLiteralRadii(board, source)) {
+        problems.push(
+          `${board.file} 第 ${line} 行写了字面圆角 ${value}：改用 var(--radius-panel|card|row|inner|bubble|tile|capsule)`,
+        );
+      }
+    }
+    return problems;
+  },
+};
+
 /** design:check 的全部检查项，按顺序执行。追加新检查项只改这里。 */
 export const DESIGN_CHECKS: DesignCheck[] = [
   boardsReadable,
@@ -345,6 +364,7 @@ export const DESIGN_CHECKS: DesignCheck[] = [
   readmeInSync,
   specsInSync,
   noLiteralColors,
+  noLiteralRadii,
   boardsRender,
   componentSpecs,
   canvasStylesheetsRecorded,

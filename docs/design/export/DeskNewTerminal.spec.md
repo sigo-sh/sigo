@@ -3,7 +3,7 @@
 # Desktop · 新建终端（DeskNewTerminal）
 
 - 源码：[DeskNewTerminal.dc.html](../DeskNewTerminal.dc.html)
-- 源码哈希：`sha256:93853390a218b892`
+- 源码哈希：`sha256:e0fdc66045fec771`
 - 页面标题：Sigo 新建终端
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -37,7 +37,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-group`、`--radius-panel`、`--surface-card`、`--surface-float`、`--surface-ground`、`--tile-1`
+`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-capsule`、`--radius-card`、`--radius-panel`、`--radius-tile`、`--surface-card`、`--surface-float`、`--surface-ground`、`--tile-1`
 
 ## 结构
 

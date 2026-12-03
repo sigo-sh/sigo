@@ -47,37 +47,44 @@ export function concentricRadius(outer: number, inset: number): number {
 }
 
 /**
- * web 圆角档，生成 `rounded-mark` / `rounded-control` / `rounded-row` / `rounded-container` /
- * `rounded-group` / `rounded-surface` / `rounded-panel`；
- * `full` 沿用 Tailwind 默认 `rounded-full`，只做登记不产出声明。
+ * web 圆角档（决策 0056）。同心规则：外层 → 内层一律减 `CONCENTRIC_INSET`，
+ * 同一层的兄弟表面取同一档；固定高度控件一律胶囊。
+ *
+ * 生成 `--radius-<name>` 与 Tailwind `rounded-<name>`。主题里清空 Tailwind 默认档
+ * （`--radius-*: initial`），`rounded-lg` / `rounded` / `rounded-full` 一类不再可用，只认这里的名字。
  */
+export const CONCENTRIC_INSET = 6;
+
 export const WEB_RADIUS = {
-  mark: 5,
-  control: 6,
-  row: 10,
-  container: 10,
-  group: 12,
-  surface: 12,
-  pane: 14,
   panel: 16,
-  full: 999,
+  card: 12,
+  // row = panel − inset，inner = card − inset；isolatedDeclarations 不允许在这里调函数，tokens.test.ts 断言。
+  row: 10,
+  inner: 6,
+  bubble: 24,
 } as const;
 
-export const WEB_RADIUS_USAGE: Readonly<Record<keyof typeof WEB_RADIUS, string>> = {
-  mark: "Space initial squares and other small marks.",
-  control: "Small inline containers: chips, tags, tool-call rows, compact icon buttons.",
-  row: "Selectable sidebar and list rows: the light-grey selected fill (decision 0055).",
-  container: "Cards, grouped cards inside a panel, menu and select overlays.",
-  group:
-    "Inset grouped list backgrounds in floating panels, system-settings style (decision 0055).",
-  surface: "Dialogs, panel-sized overlays, the AppShell inset content panel.",
-  pane: "Terminal pane cards in the workspace grid (decision 0055).",
-  panel: "Floating panels inside the window: sidebar and home panel (decision 0055).",
-  full: "Capsules: buttons, segmented controls, inputs, message composer, avatars, status dots (Tailwind rounded-full; decision 0055).",
-} as const satisfies Readonly<Record<keyof typeof WEB_RADIUS, string>>;
+export const WEB_RADIUS_USAGE: Readonly<
+  Record<keyof typeof WEB_RADIUS | "tile" | "capsule", string>
+> = {
+  panel:
+    "Floating surfaces in the window: sidebar, home panel, terminal pane cards, dialogs, sheets, command palette.",
+  card: "Cards and groups inside a surface: content cards, inset grouped lists, menus, selects, popovers, toasts.",
+  row: "Rows inside a panel (panel − 6): sidebar and list rows, selected fills.",
+  inner:
+    "Blocks nested inside a card (card − 6): menu rows, code and preview blocks, thumbnails, kbd, inline code.",
+  bubble:
+    "Message bubbles and the message composer: capsule at one line (CSS clamps to h/2), fixed corners once text wraps.",
+  tile: "Square marks: Space tiles, icon tiles, checkboxes. 22.5% of the side, Apple app-icon proportion.",
+  capsule:
+    "Fixed-height controls and round marks: buttons, segmented controls, inputs, selects, badges, chips, avatars, dots.",
+} as const;
 
-/** 菜单行在菜单浮层里的同心内边距（菜单行 7 = 10 − 3）。 */
-export const OVERLAY_ROW_INSET = 3;
+/** 方形标记的比例圆角：边长 × 22.5%。百分比圆角在正方形上等于圆形角。 */
+export const TILE_RADIUS = "22.5%";
+
+/** 胶囊：大于任何控件高度的一半，浏览器按 h/2 收敛。 */
+export const CAPSULE_RADIUS = "9999px";
 
 export interface WebRadiusDeclaration {
   readonly name: string;
@@ -85,23 +92,18 @@ export interface WebRadiusDeclaration {
   readonly usage: string;
 }
 
-/** web 壳产出的圆角声明（px 字面量）：具名档 + 同心派生的菜单行；`full` 用 Tailwind 默认。 */
 const px = (value: number) => `${value}px`;
 
+/** web 壳与画板样式表产出的圆角声明，顺序从外到内。 */
 export function webRadiusDeclarations(): WebRadiusDeclaration[] {
   return [
-    ...(["mark", "control", "row", "container", "group", "surface", "pane", "panel"] as const).map(
-      (name) => ({
-        name,
-        value: px(WEB_RADIUS[name]),
-        usage: WEB_RADIUS_USAGE[name],
-      }),
-    ),
-    {
-      name: "overlay-item",
-      value: px(concentricRadius(WEB_RADIUS.container, OVERLAY_ROW_INSET)),
-      usage: "Rows inside menus and selects: concentric with the container overlay.",
-    },
+    ...(["panel", "card", "row", "inner", "bubble"] as const).map((name) => ({
+      name,
+      value: px(WEB_RADIUS[name]),
+      usage: WEB_RADIUS_USAGE[name],
+    })),
+    { name: "tile", value: TILE_RADIUS, usage: WEB_RADIUS_USAGE.tile },
+    { name: "capsule", value: CAPSULE_RADIUS, usage: WEB_RADIUS_USAGE.capsule },
   ];
 }
 

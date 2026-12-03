@@ -3,7 +3,7 @@
 # Desktop · 工作台 · Inbox 置顶（MainInboxPins）
 
 - 源码：[MainInboxPins.dc.html](../MainInboxPins.dc.html)
-- 源码哈希：`sha256:bcbad0f87e0b4798`
+- 源码哈希：`sha256:051946c414478c89`
 - 页面标题：Sigo 工作台 · Inbox 置顶
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

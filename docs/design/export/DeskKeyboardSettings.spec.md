@@ -3,7 +3,7 @@
 # Desktop · 快捷键编辑器（DeskKeyboardSettings）
 
 - 源码：[DeskKeyboardSettings.dc.html](../DeskKeyboardSettings.dc.html)
-- 源码哈希：`sha256:644b356feb79827a`
+- 源码哈希：`sha256:f1b3d212e245c0da`
 - 页面标题：快捷键编辑器
 - 分组：Desktop / Web
 - 预览尺寸：720 × 680
@@ -75,7 +75,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-faint`、`--fill-regular`、`--fill-strong`、`--font-sans`、`--line-focus`、`--line-hair`、`--radius-group`、`--radius-row`、`--surface-card`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-faint`、`--fill-regular`、`--fill-strong`、`--font-sans`、`--line-focus`、`--line-hair`、`--radius-capsule`、`--radius-card`、`--surface-card`
 
 ## 结构
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,6 +26,8 @@ import {
   WEB_DENSITY,
   WEB_LAYOUT,
   WEB_RADIUS,
+  CONCENTRIC_INSET,
+  concentricRadius,
   WEB_TYPE_RAMP,
   webRadiusDeclarations,
 } from "./rules.ts";
@@ -328,21 +330,21 @@ test("web：半透明 fill-2 叠 card 后，次要文字仍达到 4.5:1", () => 
 });
 
 test("web 圆角、布局与密度 token 固定", () => {
-  // row / group / panel 取自决策 0055 的 macOS 风格试样（现并入 DeskShell）：行 10、分组 12、浮起面板 16。
-  assert.deepEqual(WEB_RADIUS, {
-    mark: 5,
-    control: 6,
-    row: 10,
-    container: 10,
-    group: 12,
-    surface: 12,
-    pane: 14,
-    panel: 16,
-    full: 999,
-  });
+  // 决策 0056：浮起面板 16、卡片 12，内层按同心 −6 派生；气泡 24、方块 22.5%、控件胶囊。
+  assert.deepEqual(WEB_RADIUS, { panel: 16, card: 12, row: 10, inner: 6, bubble: 24 });
+  assert.equal(WEB_RADIUS.row, concentricRadius(WEB_RADIUS.panel, CONCENTRIC_INSET));
+  assert.equal(WEB_RADIUS.inner, concentricRadius(WEB_RADIUS.card, CONCENTRIC_INSET));
   assert.deepEqual(
-    webRadiusDeclarations().map(({ name }) => name),
-    ["mark", "control", "row", "container", "group", "surface", "pane", "panel", "overlay-item"],
+    webRadiusDeclarations().map(({ name, value }) => `${name}=${value}`),
+    [
+      "panel=16px",
+      "card=12px",
+      "row=10px",
+      "inner=6px",
+      "bubble=24px",
+      "tile=22.5%",
+      "capsule=9999px",
+    ],
   );
   assert.equal(WEB_LAYOUT.row, 36);
   assert.ok(WEB_LAYOUT["row-dense"] < WEB_LAYOUT.row);
@@ -409,8 +411,9 @@ test("theme.css 生成关键 bridge、等宽字体与密度作用域", () => {
     "--color-surface-canvas: var(--surface-canvas);",
     "--color-accent: var(--accent);",
     "--color-status-attention: var(--status-attention);",
-    "--radius-mark: 5px;",
-    "--radius-control: 6px;",
+    "--radius-*: initial;",
+    "--radius-card: 12px;",
+    "--radius-capsule: 9999px;",
     "--spacing-row: 36px;",
     "--text-body: 0.8125rem;",
     "--text-body-sm: 0.75rem;",
@@ -426,6 +429,33 @@ test("web 的 tailwind-merge 清单登记了全部字号与圆角档", () => {
   const utils = readFileSync(join(repo, "apps/web/src/ui/lib/utils.ts"), "utf8");
   for (const name of Object.keys(WEB_TYPE_RAMP)) assert.ok(utils.includes(`"${name}"`), name);
   for (const { name } of webRadiusDeclarations()) assert.ok(utils.includes(`"${name}"`), name);
+});
+
+test("web 源码只用 token 圆角档（决策 0056）", () => {
+  const allowed = new Set([...webRadiusDeclarations().map(({ name }) => name), "none"]);
+  const root = join(repo, "apps/web/src");
+  const offenders: string[] = [];
+  for (const entry of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+    if (!/\.(?:tsx?|css)$/.test(entry)) continue;
+    const text = readFileSync(join(root, entry), "utf8");
+    for (const match of text.matchAll(
+      /(?<![\w-])rounded(?:-(?:[trblse]{1,2}))?(?:-([a-z0-9]+))?(?![\w-])/g,
+    )) {
+      const name = match[1];
+      if (name !== undefined) {
+        if (!allowed.has(name)) offenders.push(`${entry}: ${match[0]}`);
+        continue;
+      }
+      // 无后缀的 `rounded`：只算类名串里的（前后是引号或空白），排除同名变量（`const rounded =`、`rounded > 0`）。
+      const end = match.index + match[0].length;
+      const inClassList =
+        /["'`\s!:]/.test(text[match.index - 1] ?? "") && /["'`\s]/.test(text[end] ?? "");
+      const nextToken = text.slice(end).match(/^\s*(\S)/)?.[1] ?? "";
+      if (inClassList && !/[=<>?:&|),;.(]/.test(nextToken)) offenders.push(`${entry}: rounded`);
+      continue;
+    }
+  }
+  assert.deepEqual(offenders, []);
 });
 
 test("终端配色三档：前景、dim 与彩色 ANSI 在本档底上达到 4.5:1", () => {
@@ -486,7 +516,8 @@ test("画板样式表由 token 生成：Desk / Web 取 web 档，iOS 取 ios 档
   assert.ok(!deskDark.includes("--surface-glass:"), "iOS 专用槽不进 Desk 样式表");
   for (const desk of [deskDark, deskLight]) {
     assert.ok(desk.includes("--radius-row: 10px;"));
-    assert.ok(desk.includes("--radius-group: 12px;"));
+    assert.ok(desk.includes("--radius-card: 12px;"));
+    assert.ok(desk.includes("--radius-capsule: 9999px;"));
     assert.ok(desk.includes("--radius-panel: 16px;"));
     assert.ok(desk.includes("--font-sans: -apple-system,"));
     assert.ok(desk.includes('--font-mono: "JetBrains Mono"'));

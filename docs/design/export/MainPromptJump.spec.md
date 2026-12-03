@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 命令跳转（MainPromptJump）
 
 - 源码：[MainPromptJump.dc.html](../MainPromptJump.dc.html)
-- 源码哈希：`sha256:177872f51b09ef7e`
+- 源码哈希：`sha256:7aa0127b5711e4ed`
 - 页面标题：Sigo 工作台 · 命令跳转
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

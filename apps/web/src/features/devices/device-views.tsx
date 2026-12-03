@@ -103,7 +103,7 @@ export function DeviceRow({
       aria-label={name}
       className="flex items-center gap-3.5 px-4 py-3.5 not-first:border-t not-first:border-line-hair"
     >
-      <span className="grid size-8 flex-none place-items-center rounded-container bg-fill-regular text-fg-muted">
+      <span className="grid size-8 flex-none place-items-center rounded-tile bg-fill-regular text-fg-muted">
         <DeviceIcon kind={device.kind} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -119,7 +119,7 @@ export function DeviceRow({
         <span
           aria-hidden="true"
           className={cn(
-            "size-1.75 rounded-full",
+            "size-1.75 rounded-capsule",
             device.online ? "bg-status-done" : "bg-status-idle",
           )}
         />
@@ -164,7 +164,7 @@ export function DeviceList({
           <AlertDescription>撤销没有完成，请重试。</AlertDescription>
         </Alert>
       )}
-      <ul className="m-0 flex list-none flex-col overflow-hidden rounded-container border border-line p-0">
+      <ul className="m-0 flex list-none flex-col overflow-hidden rounded-card border border-line p-0">
         {devices.devices.map((device) => (
           <DeviceRow
             key={device.id}
@@ -196,7 +196,7 @@ export function NewDeviceNotices({
 }) {
   if (devices.length === 0 && !failed) return null;
   return (
-    <div className="flex flex-col overflow-hidden rounded-container border border-line">
+    <div className="flex flex-col overflow-hidden rounded-card border border-line">
       {failed && (
         <Alert variant="destructive">
           <AlertDescription>操作没有完成，请重试。</AlertDescription>

@@ -3,7 +3,7 @@
 # Web · 终端键盘入口与退出（TerminalKeyboardAccess）
 
 - 源码：[TerminalKeyboardAccess.dc.html](../TerminalKeyboardAccess.dc.html)
-- 源码哈希：`sha256:22a8413fd1afbcf9`
+- 源码哈希：`sha256:1c5a03542ad6b4de`
 - 页面标题：终端键盘入口与退出
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -62,7 +62,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-lift`、`--elevation-modal`、`--elevation-overlay`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-faint`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-sans`、`--line-focus`、`--line-hair`、`--line-overlay`、`--radius-container`、`--radius-group`、`--radius-overlay-item`、`--radius-pane`、`--radius-panel`、`--surface-card`、`--surface-ground`、`--surface-popover`、`--surface-terminal`
+`--accent`、`--elevation-lift`、`--elevation-modal`、`--elevation-overlay`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-faint`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-sans`、`--line-focus`、`--line-hair`、`--line-overlay`、`--radius-capsule`、`--radius-card`、`--radius-inner`、`--radius-panel`、`--surface-card`、`--surface-ground`、`--surface-popover`、`--surface-terminal`
 
 ## 结构
 

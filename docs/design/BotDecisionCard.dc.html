@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>组件 · Bot 决策卡</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/c31e201f097ed6d20329fc239a055025">
 <link rel="stylesheet" href="/_blob/858d3714879c6264f9173016ec2f00d9">
 </head>
 <body>
@@ -265,9 +265,9 @@ class Component extends DCLogic {
       : kind === 'setting' ? 'var(--fg-muted)'
       : 'var(--status-attention)';
     const fs = ios ? { body: 15, lh: 21, small: 13, slh: 18, title: 17, tlh: 22, btn: 15, ctl: 44, r: '12px', card: '22px', pad: 16, icon: 16 }
-      : { body: 13, lh: 20, small: 12, slh: 16, title: 13, tlh: 20, btn: 12, ctl: 28, r: 'var(--radius-row)', card: 'var(--radius-group)', pad: 14, icon: 14 };
-    // 决策 0055：桌面按钮、选项、进入终端都是胶囊；块状容器用 row 10，整卡用 group 12
-    const pill = ios ? fs.r : '999px';
+      : { body: 13, lh: 20, small: 12, slh: 16, title: 13, tlh: 20, btn: 12, ctl: 28, r: 'var(--radius-inner)', card: 'var(--radius-card)', pad: 14, icon: 14 };
+    // 决策 0055 / 0056：桌面按钮、选项、进入终端都是胶囊；整卡 card 12，块状内容 inner 6（card − 6 同心）
+    const pill = ios ? fs.r : 'var(--radius-capsule)';
     const font = ios ? "-apple-system, 'SF Pro Text', Inter, system-ui, sans-serif" : 'var(--font-sans)';
     const textTone = stale ? 'var(--fg-muted)' : 'var(--fg)';
     const btnBase = 'height: ' + fs.ctl + 'px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 ' + (ios ? 16 : 14) + 'px; border: 0; border-radius: ' + pill + '; font: inherit; font-size: ' + fs.btn + 'px; font-weight: 600; white-space: nowrap;';
@@ -277,7 +277,7 @@ class Component extends DCLogic {
     const dangerText = btnBase + ' background: transparent; color: ' + (stale ? 'var(--fg-disabled)' : 'var(--danger)') + '; font-weight: 500;';
 
     const s = {
-      root: 'box-sizing: border-box; width: 100%; max-width: ' + (ios ? 390 : 640) + 'px; display: flex; flex-direction: column; gap: ' + (ios ? 14 : 12) + 'px; padding: ' + (line ? (ios ? '12px 16px' : '8px 12px') : fs.pad + 'px') + '; border-radius: ' + (line ? (ios ? '16px' : 'var(--radius-row)') : fs.card) + '; background: ' + (line ? 'transparent' : (stale ? 'var(--surface-card-dim)' : 'var(--surface-card)')) + '; box-shadow: ' + (line ? (ios ? 'none' : '0 0 0 1px var(--line-hair)') : ring) + '; color: ' + textTone + '; font-family: ' + font + '; font-size: ' + fs.body + 'px; line-height: ' + fs.lh + 'px; -webkit-font-smoothing: antialiased;' + (ios && line ? ' background: var(--surface-card);' : ''),
+      root: 'box-sizing: border-box; width: 100%; max-width: ' + (ios ? 390 : 640) + 'px; display: flex; flex-direction: column; gap: ' + (ios ? 14 : 12) + 'px; padding: ' + (line ? (ios ? '12px 16px' : '8px 12px') : fs.pad + 'px') + '; border-radius: ' + (line ? (ios ? '16px' : 'var(--radius-card)') : fs.card) + '; background: ' + (line ? 'transparent' : (stale ? 'var(--surface-card-dim)' : 'var(--surface-card)')) + '; box-shadow: ' + (line ? (ios ? 'none' : '0 0 0 1px var(--line-hair)') : ring) + '; color: ' + textTone + '; font-family: ' + font + '; font-size: ' + fs.body + 'px; line-height: ' + fs.lh + 'px; -webkit-font-smoothing: antialiased;' + (ios && line ? ' background: var(--surface-card);' : ''),
       line: 'display: flex; align-items: center; gap: 8px; min-width: 0; font-size: ' + fs.small + 'px; line-height: ' + fs.slh + 'px; color: var(--fg-muted);',
       lineIcon: ios ? 16 : 14,
       lineText: 'min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg-muted);',
@@ -290,7 +290,7 @@ class Component extends DCLogic {
       title: 'margin: 0; min-width: 0; ' + (ios ? 'flex-basis: 100%; order: 9;' : '') + ' font-size: ' + fs.title + 'px; line-height: ' + fs.tlh + 'px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ' + textTone + ';',
       diff: 'flex: none; font-family: ' + mono + '; font-size: ' + (fs.small - 1) + 'px;' + (stale ? ' opacity: .7;' : ''),
       meta: 'flex: none; font-size: ' + fs.small + 'px; color: var(--fg-subtle);',
-      terminal: ios ? 'display: none;' : 'flex: none; height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: ' + (stale ? 'var(--fg-disabled)' : 'var(--fg)') + '; font: inherit; font-size: 12px; font-weight: 500;',
+      terminal: ios ? 'display: none;' : 'flex: none; height: 26px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--radius-capsule); background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: ' + (stale ? 'var(--fg-disabled)' : 'var(--fg)') + '; font: inherit; font-size: 12px; font-weight: 500;',
       staleNote: 'margin: 0; display: flex; align-items: center; gap: 6px; padding: ' + (ios ? '8px 12px' : '6px 10px') + '; border-radius: ' + fs.r + '; background: var(--fill-faint); font-size: ' + fs.small + 'px; line-height: ' + fs.slh + 'px; color: var(--fg-muted);',
       lead: 'margin: 0; color: ' + textTone + ';',
       small: 'font-size: ' + fs.small + 'px; line-height: ' + fs.slh + 'px; color: var(--fg-subtle);',
@@ -299,23 +299,23 @@ class Component extends DCLogic {
       optionKey: 'font-family: ' + mono + '; font-size: ' + (fs.small - 1) + 'px; color: var(--fg-subtle);',
       ruleBox: 'display: flex; flex-direction: column; gap: 2px; padding: ' + (ios ? '10px 12px' : '8px 10px') + '; border-radius: ' + fs.r + '; background: ' + (stale ? 'var(--fill-faint)' : 'var(--status-attention-dim)') + ';',
       code: 'margin: 0; padding: ' + (ios ? '10px 12px' : '8px 10px') + '; border-radius: ' + fs.r + '; background: var(--surface-terminal); color: ' + (stale ? 'var(--fg-terminal-dim)' : 'var(--fg-terminal)') + '; font-family: ' + mono + '; font-size: ' + (ios ? 13 : 12) + 'px; line-height: ' + (ios ? 19 : 18) + 'px; white-space: pre-wrap; word-break: break-all;',
-      inlineCode: 'font-family: ' + mono + '; font-size: ' + (fs.body - 1) + 'px; padding: 1px 6px; border-radius: ' + (ios ? '4px' : 'var(--radius-mark)') + '; background: ' + (ios ? 'var(--fill-segment)' : 'var(--fill-regular)') + ';',
+      inlineCode: 'font-family: ' + mono + '; font-size: ' + (fs.body - 1) + 'px; padding: 1px 6px; border-radius: ' + (ios ? '4px' : 'var(--radius-inner)') + '; background: ' + (ios ? 'var(--fill-segment)' : 'var(--fill-regular)') + ';',
       summary: 'margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px;',
-      bullet: 'width: 4px; height: 4px; flex: none; margin-top: ' + Math.round(fs.lh / 2 - 2) + 'px; border-radius: 999px; background: var(--fg-subtle);',
+      bullet: 'width: 4px; height: 4px; flex: none; margin-top: ' + Math.round(fs.lh / 2 - 2) + 'px; border-radius: var(--radius-capsule); background: var(--fg-subtle);',
       block: 'display: flex; flex-direction: column; gap: ' + (ios ? 8 : 6) + 'px;',
       blockTitle: 'margin: 0; font-size: ' + fs.small + 'px; line-height: ' + fs.slh + 'px; font-weight: 600; color: var(--fg-muted);',
       criterion: 'display: flex; align-items: flex-start; gap: 8px;',
       criterionNote: 'flex: none; font-size: ' + fs.small + 'px; line-height: ' + fs.lh + 'px; color: var(--fg-subtle);',
-      chip: 'height: ' + (ios ? 28 : 22) + 'px; display: inline-flex; align-items: center; gap: 6px; padding: 0 ' + (ios ? 10 : 8) + 'px; border-radius: 999px; background: var(--fill-chip); font-size: ' + fs.small + 'px; color: var(--fg-muted);',
-      doneDot: 'width: 6px; height: 6px; border-radius: 999px; background: ' + (stale ? 'var(--fg-subtle)' : 'var(--status-done)') + ';',
+      chip: 'height: ' + (ios ? 28 : 22) + 'px; display: inline-flex; align-items: center; gap: 6px; padding: 0 ' + (ios ? 10 : 8) + 'px; border-radius: var(--radius-capsule); background: var(--fill-chip); font-size: ' + fs.small + 'px; color: var(--fg-muted);',
+      doneDot: 'width: 6px; height: 6px; border-radius: var(--radius-capsule); background: ' + (stale ? 'var(--fg-subtle)' : 'var(--status-done)') + ';',
       shots: 'display: flex; gap: ' + (ios ? 10 : 8) + 'px; ' + (ios ? 'overflow: hidden; margin-right: -16px;' : ''),
       shotBtn: 'flex: ' + (ios ? '0 0 132px' : '1 1 0') + '; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; color: inherit;',
       shot: 'position: relative; height: ' + (ios ? 88 : 84) + 'px; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: ' + fs.r + '; background: var(--surface-card-dim); box-shadow: inset 0 0 0 1px var(--line-hair); overflow: hidden;' + (stale ? ' filter: saturate(0);' : ''),
-      shotBar: 'height: 6px; width: 40%; border-radius: 3px; background: var(--fill-strong);',
-      shotLine: 'height: 5px; width: 80%; border-radius: 3px; background: var(--fill-regular);',
-      shotLine2: 'height: 5px; width: 60%; border-radius: 3px; background: var(--fill-regular);',
-      shotCta: 'margin-top: auto; height: 14px; width: 46%; border-radius: 4px; background: var(--accent-dim);',
-      play: 'position: absolute; inset: 0; margin: auto; width: 28px; height: 28px; border-radius: 999px; background: var(--fill-strong); display: grid; place-items: center;',
+      shotBar: 'height: 6px; width: 40%; border-radius: var(--radius-capsule); background: var(--fill-strong);',
+      shotLine: 'height: 5px; width: 80%; border-radius: var(--radius-capsule); background: var(--fill-regular);',
+      shotLine2: 'height: 5px; width: 60%; border-radius: var(--radius-capsule); background: var(--fill-regular);',
+      shotCta: 'margin-top: auto; height: 14px; width: 46%; border-radius: var(--radius-inner); background: var(--accent-dim);',
+      play: 'position: absolute; inset: 0; margin: auto; width: 28px; height: 28px; border-radius: var(--radius-capsule); background: var(--fill-strong); display: grid; place-items: center;',
       shotLabel: 'font-size: ' + fs.small + 'px; line-height: ' + fs.slh + 'px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;',
       preview: 'display: flex; align-items: center; gap: 10px; padding: ' + (ios ? '10px 12px' : '8px 10px') + '; border-radius: ' + fs.r + '; background: var(--surface-card-dim); box-shadow: inset 0 0 0 1px var(--line-hair);',
       previewTitle: 'font-weight: 500; color: ' + textTone + '; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;',
@@ -325,7 +325,7 @@ class Component extends DCLogic {
       logLink: 'display: flex; align-items: center; gap: 8px; padding: ' + (ios ? '10px 12px' : '6px 10px') + '; border-radius: ' + fs.r + '; background: var(--surface-card-dim); box-shadow: inset 0 0 0 1px var(--line-hair); text-decoration: none; color: var(--fg-muted);',
       pick: 'display: flex; align-items: center; gap: 10px; padding: ' + (ios ? '10px 12px' : '8px 10px') + '; border-radius: ' + fs.r + '; background: var(--surface-card-dim); box-shadow: inset 0 0 0 ' + (stale ? '1px var(--line-hair)' : '2px var(--accent)') + ';',
       pickList: 'display: flex; flex-direction: column; border-radius: ' + fs.r + '; background: var(--surface-card-dim); box-shadow: inset 0 0 0 1px var(--line-hair); overflow: hidden;',
-      svcTile: 'width: ' + (ios ? 30 : 24) + 'px; height: ' + (ios ? 30 : 24) + 'px; flex: none; border-radius: ' + (ios ? 8 : 6) + 'px; display: grid; place-items: center; background: var(--fill-segment); color: var(--fg-muted); font-size: ' + fs.small + 'px; font-weight: 600;',
+      svcTile: 'width: ' + (ios ? 30 : 24) + 'px; height: ' + (ios ? 30 : 24) + 'px; flex: none; border-radius: ' + (ios ? '8px' : 'var(--radius-tile)') + '; display: grid; place-items: center; background: var(--fill-segment); color: var(--fg-muted); font-size: ' + fs.small + 'px; font-weight: 600;',
       connected: 'display: inline-flex; align-items: center; gap: 4px; font-size: ' + fs.small + 'px; color: var(--fg-muted);',
       secondary,
       ghost,

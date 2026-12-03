@@ -3,7 +3,7 @@
 # iOS · 锁屏通知与实时活动（IOSLockScreen）
 
 - 源码：[IOSLockScreen.dc.html](../IOSLockScreen.dc.html)
-- 源码哈希：`sha256:6abfc6f7dd7be280`
+- 源码哈希：`sha256:11239d59cab42c5e`
 - 页面标题：Sigo iOS 锁屏通知
 - 分组：iOS
 - 预览尺寸：390 × 844
@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| scene=terminal | ios | implemented | 1 |
+| scene=terminal | ios | implemented | 2 |
 | scene=bots | ios | not-started | 0 |
 
 状态截图（运行 `pnpm design:render IOSLockScreen` 生成到 `docs/design/export/IOSLockScreen/`，2×，不提交）：
@@ -67,11 +67,14 @@ manifest 记录（`docs/design/manifest.json`）：
       - “?”
       - “把它们记为「未验证项」并推进 done 吗？ ❯ 1 记为未验证，推进 done 2 先等我在 Android 上测完 3 其他回复…”
     - div role=“group” aria-label=“通知操作”
-      - button type=“button” “1”
-      - button type=“button” “2”
-      - button type=“button” “⏎”
+      - button type=“button”
+        - “1”
+        - “记为未验证，推进 done”
+      - button type=“button”
+        - “2”
+        - “先等我在 Android 上测完”
       - button type=“button” “回复…”
-    - “按键需要 Face ID 解锁后才会送达。”
+    - “回复需要 Face ID 解锁后才会送达。”
   - section aria-label=“通知：审查 MR 769 完成”
     - “审查 MR 769 完成 · 3 条建议”
     - “12 分钟前”
@@ -141,9 +144,10 @@ manifest 记录（`docs/design/manifest.json`）：
 - “把它们记为「未验证项」并推进 done 吗？ ❯ 1 记为未验证，推进 done 2 先等我在 Android 上测完 3 其他回复…”
 - “通知操作”
 - “1”
-- “⏎”
+- “记为未验证，推进 done”
+- “先等我在 Android 上测完”
 - “回复…”
-- “按键需要 Face ID 解锁后才会送达。”
+- “回复需要 Face ID 解锁后才会送达。”
 - “通知：审查 MR 769 完成”
 - “审查 MR 769 完成 · 3 条建议”
 - “12 分钟前”

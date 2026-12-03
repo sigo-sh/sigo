@@ -85,7 +85,7 @@
     max-width: 100%;
     min-width: 0;
     border: 1px solid var(--line-well);
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-capsule);
     background: var(--fill-regular);
     color: var(--fg);
     padding: 8px;
@@ -147,7 +147,7 @@
   overscroll-behavior: contain;
   background: var(--surface-terminal);
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-card);
 }
 .terminal-scroll-content {
   position: relative;
@@ -208,7 +208,7 @@
   gap: 8px;
   overflow: hidden;
   background: var(--surface-card);
-  border-radius: var(--radius-container);
+  border-radius: var(--radius-card);
   box-shadow: var(--elevation-lift);
 }
 .terminal-page-stage .terminal-view .terminal-presentation {

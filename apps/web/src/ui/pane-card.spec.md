@@ -9,10 +9,10 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 
 ## 结构
 
-- 根：`section`，圆角 14（`radius-pane`），`overflow: hidden`，纵向 flex；0.5px `line-hair` 细描边加柔和阴影（`elevation-rest` / 焦点 `elevation-lift`），等你处理时细描边换成 1.5px `status-attention-ring` 琥珀描边（决策 0055 / 0024）。焦点卡片 `z-index` 高一级，免得阴影被相邻卡片盖住。
-- 头部：高 40，左内边距 14、右 8，不画底边。从左到右：状态图标（14）、标题（600）、副标题 `agent · worktree · 分支`（`fg-subtle`）、弹性空白、有对话视图时的胶囊分段「终端 / 对话」（`fill-regular` 浅底、`surface-float` 白滑块）、可选的 `note`、圆形窗格菜单 `⋯`。头部不换行：窄卡片里先截副标题再截标题，终端主体始终拿到整卡高度。PTY `列×行` 只给读屏（`sr-only`）；变更视图仍从窗格菜单进。点头部把焦点移到这张卡片。
+- 根：`section`，圆角 16（`radius-panel`，与侧栏同级，决策 0056），`overflow: hidden`，纵向 flex；0.5px `line-hair` 细描边加柔和阴影（`elevation-rest` / 焦点 `elevation-lift`），等你处理时细描边换成 1.5px `status-attention-ring` 琥珀描边（决策 0055 / 0024）。焦点卡片 `z-index` 高一级，免得阴影被相邻卡片盖住。
+- 头部：高 32，左内边距 14、右 8，底边一条 `line-hair` 细线隔开内容（决策 0055 修订）。从左到右：状态图标（14）、标题（600）、副标题 `agent · worktree · 分支`（`fg-subtle`）、弹性空白、有对话视图时的胶囊分段「终端 / 对话」（`fill-regular` 浅底、`surface-float` 白滑块）、可选的 `note`、圆形窗格菜单 `⋯`。头部不换行：窄卡片里先截副标题再截标题，终端主体始终拿到整卡高度。PTY `列×行` 只给读屏（`sr-only`）；变更视图仍从窗格菜单进。点头部把焦点移到这张卡片。
 - 提示条（`notice`，可选）：头部下方、四周留 6 的 `radius-row` 圆角块，`fill-regular` 底，`role="alert"`。
-- 主体：终端视图是内嵌的终端底（左右下留 6、圆角 10 `radius-container`、`surface-terminal` 底），内边距 10 / 12；对话视图是 [ChatThread](./chat-thread.spec.md)（`bare`，经 `chat` 插槽传入；切到对话时终端主体卸载，免得隐藏的画布量到 0×0 改小 PTY）。`fitCols` 时按对方列数居中排版，两侧用 `fill-hover` 斜纹留边。
+- 主体：终端视图贴边铺满卡片（`surface-terminal` 底），文字内边距 10 / 12；对话视图是 [ChatThread](./chat-thread.spec.md)（`bare`，经 `chat` 插槽传入；切到对话时终端主体卸载，免得隐藏的画布量到 0×0 改小 PTY）。`fitCols` 时按对方列数居中排版，两侧用 `fill-hover` 斜纹留边。
 - 底部条（三选一，互斥）：等你回复条（高 34，不铺底，`status-attention` 字，右侧「还有 N 个在等你」和 `⌘J 下一个` 胶囊）；退出条（高 40，四周留 6 的 `radius-row` 圆角块，`fill-regular` 底，胶囊按钮「重新运行」「关闭窗格」）；失联条（同退出条，「重试」，主体调暗去色、不接受指针）。
 
 ## 变体
@@ -25,7 +25,7 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 - `focused`：true / false
 - `view`：terminal / chat / summary / changes（changes：只读变更视图，见决策 0038；summary：卡片低于 60 列或 8 行、或 ⌘− 概览时主体换成摘要，见决策 0035）
 - `chatAvailable`：true / false
-- `requestMode`：keys / options
+- `requestMode`：options / terminal
 
 `focused` 决定表面和阴影：焦点 `surface-card` + `elevation-lift`，非焦点 `surface-card-dim` + `elevation-rest`，内容不降不透明度。卡片把当前表面写成 `--pane-card-surface`，终端拿它当默认底色，焦点切换时整张卡片（含终端主体）一起变亮，不重建终端、不清屏。`status=attention` 时外加一圈 `status-attention-ring`，焦点卡片也加。`status=exited` 时状态图标换红叉、标题变 `fg-muted`。`chatAvailable=false` 时主体留在终端；窗格菜单里「对话」置灰，原因写在选项后面。`requestMode` 只透传给对话视图里的请求卡片。对话视图里请求卡片取代等你回复条，调用方此时不传 `footer` 的等你回复条。
 
@@ -70,8 +70,7 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 - `elevation-lift`：焦点卡片阴影
 - `elevation-rest`：非焦点卡片的中性细线
 - `status-attention-ring`：等你处理的琥珀描边
-- `radius-pane`：卡片圆角 14
-- `radius-container`：内嵌终端底圆角 10
+- `radius-panel`：卡片圆角 16
 - `radius-row`：提示条、底部条圆角
 - `surface-terminal`：内嵌终端底
 - `surface-float`：分段白滑块、底部条按钮
@@ -116,7 +115,7 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 
 记在 manifest 的 PaneCard 条目：
 
-- 画板已按决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成 macOS 原生风格（圆角 14、细描边、标题栏胶囊分段、内嵌终端底），代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
+- 画板已按决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成 macOS 原生风格（圆角 16、细描边、标题栏胶囊分段、终端贴边），代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
 - 代码 props 只把 `status`、`focused`、`title`、`meta` 做成数据；`ptySize`、`note` 在 `actions` 插槽，`notice`、`footer`（含退出、失联）是节点，`offline` 是布尔值，`status` 多一个 `done`（SIGO-140）。
 - 头部没有常驻的拆分 / 放大 / 关闭图标按钮，由窗格菜单（`⋯` 与右键菜单）给出（SIGO-140）。
 - 终端主体的内边距沿用终端画布现有留白，没按字符格取 14 / 16；`fitCols` 的斜纹留边未实现；键盘切窗格时没有一次性的 `:focus-visible` 焦点环（SIGO-140）。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）。

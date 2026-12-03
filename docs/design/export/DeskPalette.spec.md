@@ -3,7 +3,7 @@
 # Desktop · ⌘K 命令面板（DeskPalette）
 
 - 源码：[DeskPalette.dc.html](../DeskPalette.dc.html)
-- 源码哈希：`sha256:d3769b77696d575c`
+- 源码哈希：`sha256:d3248eb1adea66f4`
 - 页面标题：Sigo 命令面板
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -37,7 +37,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-tile-`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-sans`、`--line-hair`、`--radius-control`、`--radius-panel`、`--radius-row`、`--status-active`、`--status-attention`、`--surface-ground`、`--surface-popover`、`--tile-`
+`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-tile-`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-sans`、`--line-hair`、`--radius-capsule`、`--radius-panel`、`--radius-row`、`--radius-tile`、`--status-active`、`--status-attention`、`--surface-ground`、`--surface-popover`、`--tile-`
 
 ## 结构
 
