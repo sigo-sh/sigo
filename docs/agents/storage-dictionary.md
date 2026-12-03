@@ -221,7 +221,7 @@ IndexedDB：
 - Web 退出键只在试按区收到浏览器交付的候选键、用户确认且保存读回成功时启用。保存自动复制保留退出校准，重新校准保留有效自动复制值。整份配置缺失、损坏、版本不受支持或存储不可用时关闭自动复制。Web 没有有效校准时保持输出与菜单可访问并关闭终端输入。遇到无法识别的数据，开关写入失败并保留原值。桌面有效校准缺失时使用默认 Shift+Escape。桌面重新校准沿用同一试按与确认保存流程，持锁复核当前退出组合与候选绑定冲突，备份和恢复保留本机已保存组合。
 - 浏览器本机工作台和托管 Web 各按 profile 和 origin 存储，Electron 使用 `persist:sigo-workbench` 分区。刷新或重启保留，不随退出账号删除，清站点数据后恢复默认并需重校 Web 退出键。设备偏好不进入账号、Companion 或 core。
 - `sigo:computer-filter` -> 侧栏「全部电脑」筛选：`all` 或某台电脑的环境 id（`computers.ts`，SIGO-112）。下拉选择时写入；读回不是环境 id 时按 `all`，选的那台已不在账号里时显示全部。只有桌面登录账号后才用到，按设备保存，不随退出登录删除。
-- `sigo:debug:tab-retention` -> `recent` 时关闭窗口级预热（`use-window-prewarm.ts`：悬停或键盘移到别的工作区/电脑时借空闲候选槽预挂目标）；其他值或读不到时启用。没有界面入口，验收需要「首次访问真实准备目标」时手工写入，窗口装配时读一次。按设备保存。SIGO-295 删除了标签保留与 `sigo:debug:space-switch` 场景预热调试项，旧值无人读取。
+- `sigo:debug:tab-retention`：已废弃。ADR-0028 让所有终端常挂、就地呈现，SIGO-282 删除了窗口级预热（`use-window-prewarm.ts`）与读它的代码，旧值无人读取。SIGO-295 更早删除了标签保留与 `sigo:debug:space-switch` 场景预热调试项。
 - `sigo:dev-hud` -> `1` 时启用开发悬浮面板（按键延迟追踪、长帧；`features/dev-hud/dev-hud-runtime.ts` 的 `DEV_HUD_SWITCH_KEY`，SIGO-176）。没有界面入口，开发和性能验收手工写入，页面加载时读一次（改了要刷新）；其他值或读不到时关闭。生产构建同样默认关闭。按设备保存，不随退出登录删除。
 - `sigo:new-terminal:last-run` -> `claude` / `codex` / `opencode` / `shell`，新建终端弹窗上次用的运行预设（`new-terminal.tsx`）。创建时写入（命令改成自定义时不写），下次打开时默认选中并标「上次用过」；读不到或坏值时默认 `claude`。按设备保存，不随退出登录删除。
 

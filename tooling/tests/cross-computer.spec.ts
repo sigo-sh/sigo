@@ -936,9 +936,10 @@ test.describe("桌面汇总账号下的电脑", () => {
     await settled("Main");
     await spaceRow(rows, "alpha").click();
     await settled("第二标签");
-    expect(await page.evaluate(() => history.state.tabId)).toBe("tb-alpha-second");
+    // ADR-0028：地址跟在画面上屏之后写。
+    await expect.poll(() => page.evaluate(() => history.state.tabId)).toBe("tb-alpha-second");
     const slot = await active.elementHandle();
-    if (!slot) throw new Error("缺少已发布来源槽");
+    if (!slot) throw new Error("缺少来源电脑的槽");
     const shown = active.locator(".workspace-tree:not([hidden]) .terminal-viewport");
     const viewport = await shown.elementHandle();
     if (!viewport) throw new Error("缺少来源窗格");
@@ -946,9 +947,10 @@ test.describe("桌面汇总账号下的电脑", () => {
     await expect(active.getByRole("region", { name: "标签栏" })).toContainText("beta");
     await settled("Main");
     await expect(page).toHaveURL(/space=sp-beta/);
+    // 来源电脑的槽常挂在后台（ADR-0028），不卸载。
     expect(
       await slot.evaluate(
-        (el) => el.isConnected && el.getAttribute("data-scene-role") === "target",
+        (el) => el.isConnected && el.getAttribute("data-scene-role") === "hidden",
       ),
     ).toBe(true);
     const before = await page.evaluate(() => history.length);
@@ -957,10 +959,9 @@ test.describe("桌面汇总账号下的电脑", () => {
     expect(
       await viewport.evaluate((el) => el.isConnected && !!el.closest('[data-scene-role="active"]')),
     ).toBe(true);
-    expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
-      before,
-      "tb-alpha-second",
-    ]);
+    await expect
+      .poll(() => page.evaluate(() => [history.length, history.state.tabId]))
+      .toEqual([before, "tb-alpha-second"]);
     await page.keyboard.press("u");
     await expect
       .poll(async () => (await readProbe(join(localRoot, "scene-side.sock"))).keys)

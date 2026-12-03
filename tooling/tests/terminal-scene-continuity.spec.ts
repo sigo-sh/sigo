@@ -151,7 +151,6 @@ for (const [platform, deviceScaleFactor] of [
         }
         await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
         await page.addInitScript(markClick);
-        await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
         if (local) await page.goto(local.href);
         else await page.reload();
         await expect(
@@ -172,19 +171,18 @@ for (const [platform, deviceScaleFactor] of [
           "true",
         );
         await expect(page.locator("[data-scene-handoff], [data-scene-sizing]")).toHaveCount(0);
-        expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
-          historyBefore + 2,
-          "tab-0",
-        ]);
+        // ADR-0028：地址跟在新画面上屏之后写，不与选中态同帧。
+        await expect
+          .poll(() => page.evaluate(() => [history.length, history.state.tabId]))
+          .toEqual([historyBefore + 2, "tab-0"]);
         const returned = await measureTarget(page);
         expect((await probe()).grid).toEqual(settledGrid);
         await page.keyboard.type("z");
         await expect.poll(async () => (await probe()).keys).toBe("7a");
         await page.getByRole("tab", { name: "目标" }).click();
-        expect(await page.evaluate(() => [history.length, history.state.tabId])).toEqual([
-          historyBefore + 3,
-          "tab-1",
-        ]);
+        await expect
+          .poll(() => page.evaluate(() => [history.length, history.state.tabId]))
+          .toEqual([historyBefore + 3, "tab-1"]);
         await page.goBack();
         await expect(page.getByRole("tab", { name: "源" })).toHaveAttribute(
           "aria-selected",

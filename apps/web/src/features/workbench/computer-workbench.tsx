@@ -1,12 +1,12 @@
 import { getRouteApi } from "@tanstack/react-router";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 
 import { DesktopMissingService, MissingService } from "../account/account-states.tsx";
 import { selectedService } from "../account/service-choice.ts";
 import { registerLocalWindow } from "../environment/local-projection-streams.ts";
 import { SettingsDialog } from "../settings/settings-dialog.tsx";
 import { useWindowHistory } from "./use-window-history.ts";
-import { sceneLocation, WindowSceneContext, WindowSceneHandoff } from "./window-scene.ts";
+import { WindowSceneContext, WindowSceneHandoff } from "./window-scene.ts";
 import { WorkbenchContext, workbenchForRoute } from "./workbench-context.ts";
 import { WorkbenchOverlaysProvider } from "./workbench-overlays.tsx";
 import { WorkbenchPage } from "./workbench-page.tsx";
@@ -21,30 +21,14 @@ export function ComputerWorkbench() {
   const localBrowser = !!context.local && !context.host;
   useEffect(() => (localBrowser ? registerLocalWindow() : undefined), [localBrowser]);
   const [scene] = useState(() => new WindowSceneHandoff());
-  const state = useSyncExternalStore(scene.subscribe, scene.snapshot);
   const initial = useWindowHistory(scene);
-  const displayed = state.displayed;
-  const workbench = workbenchForRoute(
-    context,
-    selectedService(search),
-    displayed ? sceneLocation(displayed).environmentId : environmentId,
-  );
+  const workbench = workbenchForRoute(context, selectedService(search), environmentId);
   if (!workbench) return context.host ? <DesktopMissingService /> : <MissingService />;
   return (
     <WindowSceneContext value={scene}>
       <WorkbenchContext value={workbench}>
         <WorkbenchOverlaysProvider>
-          <WorkbenchPage
-            initial={initial}
-            search={
-              displayed
-                ? {
-                    core: sceneLocation(displayed).coreId,
-                    space: displayed.kind === "workspace" ? displayed.spaceId : undefined,
-                  }
-                : search
-            }
-          />
+          <WorkbenchPage initial={initial} search={search} />
           <SettingsDialog />
         </WorkbenchOverlaysProvider>
       </WorkbenchContext>

@@ -101,11 +101,12 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
         return;
       }
       if (restoring) return;
-      const { displayed, phase } = scene.snapshot();
+      const { phase } = scene.snapshot();
+      const displayed = scene.displayed();
       const target = next.target;
-      // 自己发布（完整交接）或就地呈现（SIGO-290）后写的地址：画面已经是它，不再按地址打开一次。
+      // 就地呈现（ADR-0028）后写的地址：画面已经是它，不再按地址打开一次。
       if (
-        (phase === "published" || phase === "idle") &&
+        phase === "idle" &&
         displayed &&
         action.type === "PUSH" &&
         router.buildLocation(sceneLink(displayed)).href === location.href
@@ -121,11 +122,16 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
           : previous.target === target);
       if (
         samePlace &&
-        (phase !== "published" ||
+        (phase !== "idle" ||
           previous.settings !== next.settings ||
-          (displayed && target && sameTarget(displayed, target)))
+          !displayed ||
+          !target ||
+          sameTarget(displayed, target))
       ) {
-        if (previous.settings === next.settings && (phase === "opening" || phase === "failed"))
+        if (
+          previous.settings === next.settings &&
+          (phase === "opening" || phase === "holding" || phase === "failed")
+        )
           scene.cancel();
         committed = location;
         return;
@@ -157,7 +163,6 @@ export function useWindowHistory(scene: WindowSceneHandoff) {
         committed = location;
         return;
       }
-      scene.remember(source);
       const restore = (address: Location) => {
         if (sameAddress(router.history.location, address)) return;
         restoring = true;

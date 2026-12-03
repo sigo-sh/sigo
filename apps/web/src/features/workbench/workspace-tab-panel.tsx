@@ -20,7 +20,6 @@ import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
 import { usePaneInbox } from "./pane-inbox.ts";
 import { PaneContextMenu, PaneMenuButton, type PaneMenuProps } from "./pane-menu.tsx";
 import { agentLabel } from "./pane-status.ts";
-import { sceneSizeAuthorities } from "./scene-size-authority.ts";
 import { paneTerminals } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
 import { countPanelCommit } from "./terminal-test-hooks.ts";
@@ -105,8 +104,6 @@ export interface TabPanelProps {
   focused: string | undefined;
   /** 前台标签里放大的窗格。 */
   expanded: string | undefined;
-  /** 场景尺寸权威按哪个窗格算（只在暂存的完整交接里有，见 `sceneSizeAuthorities`）。 */
-  ownerFocus: string | undefined;
   /** 前台标签且能放大。 */
   canZoom: boolean;
   /** 前台标签且能调整分隔线。 */
@@ -132,7 +129,6 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
   live,
   focused,
   expanded,
-  ownerFocus,
   canZoom,
   adjustable,
   splitPreview,
@@ -156,7 +152,6 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
     if (!stage) return;
     return () => stage.removeTab(key);
   }, [stage, key]);
-  const owners = ownerFocus === undefined ? undefined : sceneSizeAuthorities(root, ownerFocus);
   const expected = paneTerminals((expanded && findPane(root, expanded)) || root).length;
   return (
     <div
@@ -193,7 +188,6 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
               entry={terminals.find((item) => item.address === address)}
               repository={repository}
               focused={focused === node.id}
-              sizeAuthority={!owners || !address || owners.get(address) === node.id}
               pane={{ spaceId, tabId: tab.id, paneId: node.id }}
               expanded={expanded === node.id}
               zoomDisabled={!canZoom}
@@ -230,7 +224,6 @@ function WorkspacePane({
   repository,
   focused,
   visible,
-  sizeAuthority,
   pane,
   expanded,
   zoomDisabled,
@@ -252,7 +245,6 @@ function WorkspacePane({
   repository: RepositoryProjection | undefined;
   focused: boolean;
   visible: boolean;
-  sizeAuthority: boolean;
   pane: PanePosition;
   expanded: boolean;
   zoomDisabled: boolean;
@@ -270,7 +262,7 @@ function WorkspacePane({
 }) {
   const { address } = reference;
   const live = entry?.state === "live" && !!address;
-  const font = usePaneFontSize(`${viewportKey}:font`, live && visible && focused && sizeAuthority);
+  const font = usePaneFontSize(`${viewportKey}:font`, live && visible && focused);
   // 进程已退出（DeskStatePanes）：保留画面，底部给退出码、「重新运行」和「关闭窗格」。
   const exited = entry?.state === "finished" && !!address;
   const coreLink = useCoreLink();
@@ -315,7 +307,7 @@ function WorkspacePane({
     return (
       <PaneContextMenu {...menu}>
         <PaneCard
-          className={sizeAuthority ? "layout-pane" : "layout-pane @container/scene-mirror"}
+          className="layout-pane"
           focused={focused}
           status={exited ? "exited" : (reported?.group ?? "idle")}
           title={title}
@@ -366,7 +358,6 @@ function WorkspacePane({
   return live || exited ? (
     <TerminalObserver
       viewportKey={viewportKey}
-      sizeAuthority={sizeAuthority}
       paneFontSize={font.size}
       reference={reference}
       title={title}

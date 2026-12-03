@@ -18,17 +18,33 @@ export interface WorkbenchChoice {
 }
 
 /**
- * 就地呈现一个工作区目标：能呈现就同步切好画面并返回补全了标签的目标；不在本工作台、目标不存在等情况返回
- * undefined，调用方改走完整的场景交接。
+ * 就地呈现的结果（ADR-0028）：
+ * - 目标：已在这个调用栈里切好画面与选中态，返回补全了标签的目标；
+ * - `"holding"`：本机终端正在按新尺寸重画（≤150 ms，SIGO-299），画面与选择都不动，重画完由工作区自己再开一次；
+ * - `"waiting"`：远程终端的第一屏还没到（全系统唯一的等待），主区保留旧画面，到了由工作区自己再开一次；
+ * - `"pending"`：目标所在的工作区还没挂上或布局还没读到，挂上、读到后由工作区 `offer` 再试；
+ * - `{ failure }`：目标已删除或工作台连接中断，交接以这句话失败。
  */
+export type PresentResult =
+  | WindowWorkspaceTarget
+  | "holding"
+  | "waiting"
+  | "pending"
+  | { readonly failure: string };
+
+/** 一个工作区（一台电脑上的一个 core）的就地呈现入口。 */
 export type WorkbenchPresenter = (
   target: WindowWorkspaceTarget,
   focus: "output" | undefined,
-) => WindowWorkspaceTarget | undefined;
+) => PresentResult;
+
+function presenterKey(environmentId: string, coreId: string) {
+  return JSON.stringify([environmentId, coreId]);
+}
 
 export class WorkbenchSelection {
   #choice: WorkbenchChoice | undefined;
-  #presenter: WorkbenchPresenter | undefined;
+  readonly #presenters = new Map<string, WorkbenchPresenter>();
   #navigating = 0;
   readonly #listeners = new Set<() => void>();
 
@@ -70,22 +86,25 @@ export class WorkbenchSelection {
     this.#notify();
   }
 
-  /** 当前显示的工作台登记就地呈现；返回注销函数（注销时清掉选择，退回按地址显示）。 */
-  register(presenter: WorkbenchPresenter): () => void {
-    this.#presenter = presenter;
+  /**
+   * 挂着的工作区各自登记就地呈现（本机 core 全部常挂，ADR-0028）；返回注销函数。注销的正是被选中的工作区时
+   * 清掉选择，退回按地址显示。
+   */
+  register(environmentId: string, coreId: string, presenter: WorkbenchPresenter): () => void {
+    const key = presenterKey(environmentId, coreId);
+    this.#presenters.set(key, presenter);
     return () => {
-      if (this.#presenter !== presenter) return;
-      this.#presenter = undefined;
-      this.clear();
+      if (this.#presenters.get(key) !== presenter) return;
+      this.#presenters.delete(key);
+      if (this.#choice?.environmentId === environmentId && this.#choice.coreId === coreId)
+        this.clear();
     };
   }
 
-  present(target: WindowWorkspaceTarget, focus?: "output"): WindowWorkspaceTarget | undefined {
-    return this.#presenter?.(target, focus);
-  }
-
-  get presenting(): boolean {
-    return this.#presenter !== undefined;
+  /** 交给目标所在的工作区就地呈现；那个工作区还没挂上时为 `"pending"`。 */
+  present(target: WindowWorkspaceTarget, focus?: "output"): PresentResult {
+    const presenter = this.#presenters.get(presenterKey(target.environmentId, target.coreId));
+    return presenter ? presenter(target, focus) : "pending";
   }
 
   /** 就地呈现后的地址更新还没落定：期间地址里的旧 Space 不算新的选择。 */

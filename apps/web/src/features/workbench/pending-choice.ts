@@ -21,7 +21,7 @@ export interface PendingChoice {
 export function pendingChoice(
   state: ReturnType<WindowSceneHandoff["snapshot"]>,
 ): PendingChoice | undefined {
-  if (state.phase !== "opening" || !state.request) return undefined;
+  if ((state.phase !== "opening" && state.phase !== "holding") || !state.request) return undefined;
   const { intent, target } = state.request;
   const choice = intent.choice ?? target;
   return choice && { choice, target };
