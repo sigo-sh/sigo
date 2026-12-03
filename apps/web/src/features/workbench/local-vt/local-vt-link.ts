@@ -5,6 +5,9 @@
 // - 接管按 ADR-0016 修订（SIGO-291）：后台挂着不算获得注意，窗格变为可见（`viewer.localVt.visibilityChanged(true)`、
 //   挂上时可见、窗口回到前台）才发一条「接管 + RESIZE」，不等回执；本地画面在通道 worker 里当场按窗格尺寸 reflow，
 //   之后的输入排到这次接管确认（新代次）之后。窗格尺寸变化、别处接手都不算获得注意，两端不来回抢尺寸。
+// - 预定尺寸（SIGO-299，ADR-0016 2026-12-03 修订）：本机电脑后台挂着的终端在窗口几何稳定后由舞台按布局预定 PTY
+//   尺寸（后台挂载的接管：租约挂起、不收输入），程序在看不见的地方重画；别的设备持有的不动。点开时尺寸仍不一致
+//   （别的客户端收回过）由舞台的 prepare 兜底：保留旧画面，等程序按新尺寸重画完再切过去。
 // - 回看历史按页从解析 worker 读（ScreenModel），搜索交给解析 worker 里的 libghostty（local-search.ts，SIGO-287）。
 // SIGO-288：鼠标上报（主线程 libghostty mouse encoder，按 SAB 模式位）、OSC 8 超链接、modifyOtherKeys，
 // 图片粘贴经数据通道交给 Companion 落盘再写路径（ADR-0027）。尚未接入：预测回显。
@@ -120,6 +123,17 @@ export async function observeLocalVt(
   let takingId: number | undefined;
   /** 本机最近确实拿到过输入权（别处接手时才挂提示条）。 */
   let held = false;
+  /** 等回执的预定尺寸（后台挂载的接管，SIGO-299）。 */
+  let presizeId: number | undefined;
+  let settlePresize: (() => void) | undefined;
+  /** 预定尺寸拿到了本端挂起的租约：之后几何再变照改尺寸（Companion 只认挂起的本端租约）。 */
+  let presized = false;
+  /** 点击兜底：等程序按新尺寸重画完（通道 worker 回 `redrawn`）。 */
+  const redraws = new Set<() => void>();
+  const cancelRedraws = () => {
+    for (const settle of redraws) settle();
+    redraws.clear();
+  };
   let detachViewport: ReturnType<AttachTerminalViewport>;
   let frame = 0;
   /** 布局引擎上次给的行列（单画布）。 */
@@ -169,7 +183,11 @@ export async function observeLocalVt(
         requested = target;
         mount.resize(target.cols, target.rows);
       }
-    } else if (takingId === undefined) takingId = mount.take(target.cols, target.rows);
+    } else if (takingId === undefined) {
+      // 用户点了它就是获得注意：先报可见（后台挂载的接管只预定尺寸，SIGO-299）。
+      mount.setVisible(true);
+      takingId = mount.take(target.cols, target.rows);
+    }
   }
 
   /** 第一屏到了且（准备中时）PTY 已是窗格尺寸：告诉挂载策略可以切过去了。 */
@@ -200,6 +218,9 @@ export async function observeLocalVt(
     takingId = undefined;
     owner = "none";
     preparing = false;
+    presizeId = undefined;
+    settlePresize?.();
+    cancelRedraws();
     remote?.policy.screenReady(address, false);
     current?.dispose();
   }
@@ -260,6 +281,9 @@ export async function observeLocalVt(
         }
         reportReady();
         return;
+      case "redrawn":
+        cancelRedraws();
+        return;
       case "traffic":
         lease?.traffic(event.bytes);
         return;
@@ -274,9 +298,19 @@ export async function observeLocalVt(
         return;
       case "control": {
         owner = event.owner;
+        if (event.takeId !== 0 && event.takeId === presizeId) {
+          presizeId = undefined;
+          settlePresize?.();
+          if (event.take === "taken") presized = true;
+          // 没预定成（别的设备持有）：尺寸不会跟上，点击兜底不再等。
+          else if (takingId === undefined) cancelRedraws();
+          // 等回执期间被点开：补上获得注意的接管。
+          if (viewer.visible || presented) claim(true);
+        }
         if (event.takeId !== 0 && event.takeId === takingId) {
           takingId = undefined;
           if (event.take === "conflict" || event.take === "unavailable") {
+            cancelRedraws();
             ports.setError("输入权刚被别的设备占用了，请再输入一次。");
             // 等第一屏时的接管没成：不再等新尺寸，按现有画面就绪。
             if (preparing) {
@@ -287,6 +321,7 @@ export async function observeLocalVt(
         }
         if (owner === "self") {
           held = true;
+          presized = false;
           bannered = false;
           ports.setNotice(undefined);
           if (laidOut) followLayout(laidOut);
@@ -294,6 +329,7 @@ export async function observeLocalVt(
           ports.setNotice({ holder: event.holder, banner: held });
           bannered = held;
           held = false;
+          presized = false;
         }
         if (viewer.visible) ports.reportViewers(event.viewers);
         return;
@@ -321,6 +357,7 @@ export async function observeLocalVt(
       }
       case "unmounted":
         settlePastes();
+        cancelRedraws();
         // 远程电脑上挂载数到上限、或被别处卸下：留着画面，稍后按策略重挂。
         if (remote && (event.reason === "limit" || event.reason === "unmounted")) {
           reconnectLater();
@@ -376,6 +413,8 @@ export async function observeLocalVt(
         cell: () => view.cellSize,
         onGrid: followLayout,
         onPresented,
+        // 远程电脑按挂载策略挂卸、点击时等第一屏（SIGO-293），不预定尺寸。
+        ...(!remote && { presize, prepare: prepareRedraw }),
       });
     follow();
     // 挂上前就被点了（等第一屏）：布局引擎给出行列时（followLayout）补上接管。
@@ -411,17 +450,15 @@ export async function observeLocalVt(
   }
 
   /**
-   * 布局引擎给出窗格行列（单画布，每次重排）：本机持有输入权时，标签在前台或后台都让 PTY 跟着窗格尺寸
-   * （ADR-0016 修订：后台标签里本机持有的终端保持窗格尺寸，切回不用 resize）。别人持有时不动，等获得注意再接管。
+   * 布局引擎给出窗格行列（单画布，每次重排）：本机持有输入权时 PTY 当场跟着窗格尺寸。后台标签的终端不跟每次
+   * 重排，几何稳定后由舞台预定（presize，SIGO-299）；别人持有时不动，等获得注意再接管。
    */
   function followLayout(next: TerminalGrid) {
     const first = laidOut === undefined;
     laidOut = next;
     if (first && preparing) prepare();
     if (attending) claim(true);
-    // 标签转到后台时租约挂起（控制状态是没人可输入），但仍是本机持有的：尺寸照发（Companion 只认挂起的本端租约）。
-    const heldInBackground = owner === "none" && held && !viewer.visible;
-    if (!ownsInput() && !heldInBackground) return;
+    if (!ownsInput()) return;
     if (grid?.cols === next.cols && grid.rows === next.rows) {
       requested = undefined;
       return;
@@ -429,6 +466,66 @@ export async function observeLocalVt(
     if (requested?.cols === next.cols && requested.rows === next.rows) return;
     requested = next;
     mount?.resize(next.cols, next.rows);
+  }
+
+  /**
+   * 几何稳定后预定后台终端的 PTY 尺寸（SIGO-299，舞台按当前标签、当前 Space、其余的先后调）：本机持有过的（租约
+   * 挂起）直接改尺寸；没人持有的发后台挂载的接管（Companion 建挂起的租约并 resize，不算获得注意）。前台的按注意
+   * 接管；别的设备持有的不抢（用户故事 31）；PTY 已是这个尺寸的不发。返回 Promise 时等回执。
+   */
+  function presize(target: TerminalGrid): Promise<void> | undefined {
+    if (!mount || viewer.visible || presented || owner !== "none") return undefined;
+    if (takingId !== undefined || presizeId !== undefined) return undefined;
+    if (grid?.cols === target.cols && grid.rows === target.rows) return undefined;
+    if (held || presized) {
+      requested = target;
+      mount.resize(target.cols, target.rows);
+      return undefined;
+    }
+    presizeId = mount.presize(target.cols, target.rows);
+    return new Promise((resolve) => {
+      settlePresize = () => {
+        settlePresize = undefined;
+        resolve();
+      };
+    });
+  }
+
+  /**
+   * 点开前的兜底（SIGO-299）：尺寸仍不一致（别的客户端收回过、刚挂上未及预定、别的设备持有）时按布局改尺寸，
+   * 等程序按新尺寸重画完（PTY 到了目标尺寸后 core 转来的输出停顿 32 ms，通道 worker 判断）；上限由调用方给，
+   * 到时照常切过去（本地 reflow）。
+   */
+  function prepareRedraw(signal: AbortSignal): Promise<void> | undefined {
+    const target = laidOut;
+    if (!mount || !target || !viewer.terminal) return undefined;
+    if (grid?.cols === target.cols && grid.rows === target.rows && presizeId === undefined)
+      return undefined;
+    if (owner === "other") {
+      // 别的设备持有：用户点了它就是获得注意（ADR-0016），先报可见再接管；回执前画面在后台按新尺寸重画。
+      if (takingId === undefined) {
+        mount.setVisible(true);
+        takingId = mount.take(target.cols, target.rows);
+        const attached = mount;
+        signal.addEventListener(
+          "abort",
+          () => {
+            // 又点了别处、没切过来：撤回可见，租约随之挂起。
+            if (!viewer.visible && !presented && mount === attached) attached.setVisible(false);
+          },
+          { once: true },
+        );
+      }
+    } else if (presizeId === undefined) void presize(target);
+    mount.redraw(target.cols, target.rows);
+    return new Promise<void>((resolve) => {
+      const settle = () => {
+        redraws.delete(settle);
+        resolve();
+      };
+      redraws.add(settle);
+      signal.addEventListener("abort", settle, { once: true });
+    });
   }
 
   /**
@@ -685,6 +782,7 @@ export async function observeLocalVt(
       document.removeEventListener("visibilitychange", onVisibility);
       detachViewport?.dispose();
       settlePastes();
+      cancelRedraws();
       clearTimeout(retryTimer);
       detach();
       lease?.release();

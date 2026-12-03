@@ -22,6 +22,16 @@ export async function localTakes(
   });
 }
 
+/** 本页预定尺寸（SIGO-299，后台挂载的接管）的埋点 `sigoLocalPresizes`，按发出顺序。 */
+export async function localPresizes(
+  page: Page,
+): Promise<{ address: string; cols: number; rows: number }[]> {
+  return page.evaluate(() => {
+    const presizes: unknown = Reflect.get(globalThis, "sigoLocalPresizes");
+    return Array.isArray(presizes) ? structuredClone(presizes) : [];
+  });
+}
+
 export interface LocalEnvironmentOptions {
   /** 测试根目录：Companion 状态放在 `<root>/state`，HOME 指到这里。 */
   root: string;

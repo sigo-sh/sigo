@@ -30,6 +30,7 @@ import {
   type RecordLink,
   type RecordLinkEvents,
 } from "./record-link.ts";
+import { RedrawWait } from "./redraw-wait.ts";
 
 interface ChannelScope {
   postMessage(message: FromChannel, transfer?: Transferable[]): void;
@@ -61,6 +62,27 @@ const mountRoutes = new Map<number, string>();
  */
 const firstScreens = new Map<number, FirstScreen>();
 const ptySizes = new Map<number, { cols: number; rows: number }>();
+/** 点击兜底：等程序按新尺寸重画完的挂载（SIGO-299）。 */
+const redraws = new Map<number, RedrawWait>();
+
+function watchRedraw(mountId: number, grid: { cols: number; rows: number }) {
+  redraws.get(mountId)?.cancel();
+  const wait = new RedrawWait(grid, (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  });
+  redraws.set(mountId, wait);
+  const pty = ptySizes.get(mountId);
+  if (pty) wait.size(pty);
+  void wait.done.then(() => {
+    if (redraws.get(mountId) !== wait) return;
+    redraws.delete(mountId);
+    // 重画的字节都发布进 SAB 之后再报告：主线程据此当帧切过去。
+    void engine?.flush().then(() => {
+      if (mounts.has(mountId)) post({ t: "redrawn", mountId });
+    });
+  });
+}
 /** 各挂载上次报告之后收到的输出字节（远程电脑的流量上限，SIGO-293）。 */
 const traffic = new Map<number, number>();
 const TRAFFIC_REPORT_MS = 250;
@@ -146,6 +168,9 @@ function forget(id: number) {
   firstScreens.delete(id);
   ptySizes.delete(id);
   traffic.delete(id);
+  const redraw = redraws.get(id);
+  redraws.delete(id);
+  redraw?.cancel();
   engine?.unmount(String(id));
 }
 
@@ -213,6 +238,7 @@ function receive(key: string, record: DownstreamRecord) {
         engine.write(String(record.mountId), record.data);
         countTraffic(record.mountId, record.data.byteLength);
         watchFirstScreen(record.mountId);
+        redraws.get(record.mountId)?.output(record.data);
       }
       return;
     case "size": {
@@ -222,6 +248,7 @@ function receive(key: string, record: DownstreamRecord) {
       // PTY 尺寸变了（接管后程序收到 SIGWINCH 重画）：重画也按同样的节奏判断收齐，再报一次 ready。
       const previous = ptySizes.get(record.mountId);
       ptySizes.set(record.mountId, { cols: record.cols, rows: record.rows });
+      redraws.get(record.mountId)?.size({ cols: record.cols, rows: record.rows });
       if (previous && (previous.cols !== record.cols || previous.rows !== record.rows)) {
         firstScreens.get(record.mountId)?.dispose();
         firstScreens.delete(record.mountId);
@@ -314,6 +341,10 @@ function handle(message: ToChannel) {
       return;
     case "resize":
       mounts.get(message.mountId)?.resize({ cols: message.cols, rows: message.rows });
+      return;
+    case "redraw":
+      if (mounts.has(message.mountId))
+        watchRedraw(message.mountId, { cols: message.cols, rows: message.rows });
       return;
     case "input": {
       const mount = mounts.get(message.mountId);

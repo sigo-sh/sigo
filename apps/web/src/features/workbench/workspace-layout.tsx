@@ -49,6 +49,7 @@ import { layoutReadable, showsLayoutError } from "./layout-status.ts";
 import { containsPane, findPane, focusedDivider } from "./layout-tree.tsx";
 import { dialogComputers } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
+import { awaitTabRedraw } from "./pane-presize.ts";
 import {
   cancelPaneNavigation,
   pausePaneInput,
@@ -450,6 +451,8 @@ function CoreWorkspace({
   useRemoteSpaceMounts(remoteMounts, environmentId, core.coreId, space);
   /** 第一屏已到、正在当帧切过去：这次不再等。 */
   const remoteReady = useRef(false);
+  /** 本机终端已按新尺寸重画完（或到上限）、正在当帧切过去：这次不再等（SIGO-299）。 */
+  const redrawReady = useRef(false);
   const presentFocus = useRef<
     { spaceId: string; tabId: string | undefined; focus: "output" | undefined } | undefined
   >(undefined);
@@ -496,6 +499,46 @@ function CoreWorkspace({
             tabId: tab?.id,
           });
         return { ...target, ...(nextTab && { tabId: nextTab.id }) };
+      }
+      // 本机电脑（SIGO-299 兜底）：目标标签里有终端的 PTY 尺寸还不是窗格尺寸（别的客户端收回过、刚挂上未及预定）
+      // 时先按窗格尺寸改，主区与侧栏保留旧画面，程序重画完（≤150 ms）再当帧切过去，主区只变一次。
+      const waitStage = stage;
+      if (
+        !remoteMounts &&
+        waitStage &&
+        nextTab &&
+        !redrawReady.current &&
+        (nextSpace.id !== space?.id || nextTab.id !== tab?.id) &&
+        awaitTabRedraw(
+          (signal) => waitStage.prepare(tabKey(nextSpace.id, nextTab.id), signal),
+          () => {
+            // 经窗口交接再开一次（这时尺寸已一致，就地呈现当帧切过去），地址随后跟上。
+            redrawReady.current = true;
+            try {
+              openWorkspace(target, undefined, focus);
+            } finally {
+              redrawReady.current = false;
+            }
+          },
+        )
+      ) {
+        if (space && !windowScene.selection.choice())
+          windowScene.selection.choose({
+            environmentId,
+            coreId: core.coreId,
+            spaceId: space.id,
+            tabId: tab?.id,
+          });
+        // 地址也留在当前场景：同 Space 换标签时地址一变，标签选择就跟着地址先切过去了。切过去时再跟上。
+        return space
+          ? {
+              kind: "workspace" as const,
+              environmentId,
+              coreId: core.coreId,
+              spaceId: space.id,
+              ...(tab && { tabId: tab.id }),
+            }
+          : { ...target, tabId: nextTab.id };
       }
       // 新场景的焦点窗格（与渲染时的取法一致）：Inbox 行这一帧就按它高亮。
       const nextPane =

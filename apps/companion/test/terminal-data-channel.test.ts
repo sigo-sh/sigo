@@ -244,7 +244,7 @@ test("接管+RESIZE 一条记录：回执带 takeId 与新代次，之后的输�
   const { channels, written } = fakeCore({ t1: [] });
   const client = peer();
   const channel = channels.open(ownerAccess(), client.transport);
-  send(channel, { kind: "mount", mountId: 1, visible: false, reference: reference("t1") });
+  send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
   await expect.poll(() => client.records.some((record) => record.kind === "control")).toBe(true);
   send(channel, { kind: "take", mountId: 1, takeId: 7, cols: 100, rows: 30 });
   await expect
@@ -400,6 +400,79 @@ test("本机持有的终端转到后台（ADR-0016 修订）：输入挂起，PT
     "resize 90x20",
     "resize 70x10",
   ]);
+});
+
+test("后台挂载的接管是预定尺寸（SIGO-299）：PTY 按本设备尺寸 resize、租约挂起不收输入；变为可见再接管同尺寸即持有，不再 resize", async () => {
+  const { channels, written } = fakeCore({ t1: [] });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(channel, { kind: "mount", mountId: 1, visible: false, reference: reference("t1") });
+  await expect.poll(() => client.records.some((record) => record.kind === "control")).toBe(true);
+  send(channel, { kind: "take", mountId: 1, takeId: 1, cols: 100, rows: 30 });
+  await expect
+    .poll(() => client.records.find((record) => record.kind === "control" && record.takeId === 1))
+    .toMatchObject({ take: "taken", owner: "none" });
+  const presized = client.records.find(
+    (record) => record.kind === "control" && record.takeId === 1,
+  );
+  if (presized?.kind !== "control") throw new Error("没有预定尺寸的回执。");
+  // 后台不算获得注意：输入不写；窗格尺寸再变照写（挂起的本端租约）。
+  send(
+    channel,
+    { kind: "input", mountId: 1, epoch: presized.epoch, data: Uint8Array.of(0x61) },
+    { kind: "resize", mountId: 1, epoch: presized.epoch, cols: 90, rows: 30 },
+  );
+  await expect
+    .poll(() => written.map(({ command }) => command))
+    .toEqual(["resize 100x30", "resize 90x30"]);
+  // 点开：变为可见后接管，持有输入权，PTY 已是这个尺寸。
+  send(
+    channel,
+    { kind: "visibility", mountId: 1, visible: true },
+    { kind: "take", mountId: 1, takeId: 2, cols: 90, rows: 30 },
+  );
+  await expect
+    .poll(() => client.records.find((record) => record.kind === "control" && record.takeId === 2))
+    .toMatchObject({ take: "taken", owner: "self" });
+  const taken = client.records.find((record) => record.kind === "control" && record.takeId === 2);
+  if (taken?.kind !== "control") throw new Error("没有接管回执。");
+  send(channel, { kind: "input", mountId: 1, epoch: taken.epoch, data: Uint8Array.of(0x62) });
+  await expect
+    .poll(() => written.map(({ command }) => command))
+    .toEqual(["resize 100x30", "resize 90x30", "resize 90x30", "data 62"]);
+});
+
+test("后台预定尺寸不抢别的设备持有的终端（SIGO-299）：回 conflict，PTY 尺寸与持有方不变", async () => {
+  const { channels, written } = fakeCore({ t1: [] });
+  const holder = peer();
+  const holderChannel = channels.open(
+    { ...ownerAccess(), controlScopeId: "owner:session-2" },
+    holder.transport,
+  );
+  send(holderChannel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+  await expect.poll(() => holder.records.some((record) => record.kind === "control")).toBe(true);
+  send(holderChannel, { kind: "take", mountId: 1, takeId: 1, cols: 70, rows: 10 });
+  await expect
+    .poll(() => holder.records.find((record) => record.kind === "control" && record.takeId === 1))
+    .toMatchObject({ take: "taken", owner: "self" });
+
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(channel, { kind: "mount", mountId: 1, visible: false, reference: reference("t1") });
+  await expect.poll(() => client.records.some((record) => record.kind === "control")).toBe(true);
+  send(channel, { kind: "take", mountId: 1, takeId: 1, cols: 100, rows: 30 });
+  await expect
+    .poll(() => client.records.find((record) => record.kind === "control" && record.takeId === 1))
+    .toMatchObject({ take: "conflict", owner: "other" });
+  // 持有方转到后台（租约挂起）也不抢：它的尺寸仍是它的。
+  send(holderChannel, { kind: "visibility", mountId: 1, visible: false });
+  await expect.poll(() => holder.records.at(-1)).toMatchObject({ owner: "none" });
+  send(channel, { kind: "take", mountId: 1, takeId: 2, cols: 100, rows: 30 });
+  await expect
+    .poll(() => client.records.find((record) => record.kind === "control" && record.takeId === 2))
+    .toMatchObject({ take: "conflict" });
+  expect(written.map(({ command }) => command)).toEqual(["resize 70x10"]);
+  expect(holder.records.at(-1)).toMatchObject({ owner: "none" });
 });
 
 test("卸载与断开：卸载放掉该终端的 core 查看流；对端断开放掉全部", async () => {

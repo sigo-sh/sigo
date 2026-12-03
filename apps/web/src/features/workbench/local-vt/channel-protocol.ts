@@ -72,6 +72,8 @@ export const toChannelSchema = z.discriminatedUnion("t", [
   /** 接管加 RESIZE（不等回执）；之后的输入在 worker 里排队到代次确认。 */
   z.strictObject({ t: z.literal("take"), mountId, takeId: mountId, cols: size, rows: size }),
   z.strictObject({ t: z.literal("resize"), mountId, cols: size, rows: size }),
+  /** 点击兜底（SIGO-299）：程序按这个尺寸重画完（PTY 到了这个尺寸后输出停顿）时回 `redrawn`。 */
+  z.strictObject({ t: z.literal("redraw"), mountId, cols: size, rows: size }),
   /** 主线程已编码好的输入字节（按键、粘贴、输入法确认的文字）。 */
   z.strictObject({ t: z.literal("input"), mountId, data: bytes }),
   /**
@@ -181,6 +183,8 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
    * PTY 尺寸变了（接管后程序重画）时重画收齐再报一次。未挂载的远程终端切换时等它到了才当帧切过去。
    */
   z.strictObject({ t: z.literal("ready"), mountId }),
+  /** 程序已按 `redraw` 要的尺寸重画完，且已发布进 SAB（SIGO-299）。 */
+  z.strictObject({ t: z.literal("redrawn"), mountId }),
   /** 各挂载最近收到的终端输出字节数（远程电脑的流量上限按它统计，SIGO-293）。 */
   z.strictObject({
     t: z.literal("traffic"),

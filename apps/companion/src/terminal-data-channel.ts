@@ -484,7 +484,7 @@ class DataChannel implements OpenChannel {
   }
 
   /**
-   * 接管加 RESIZE（ADR-0016 修订）：后台挂着不算获得注意，接管即视为窗格可见。成功后回执带 takeId 与
+   * 接管加 RESIZE（ADR-0016 修订）：可见挂载的接管是获得注意；后台挂载的接管只预定尺寸（SIGO-299）。成功后回执带 takeId 与
    * 新代次；冲突或 core 不可用时回执带结果与当前状态。不自动重试。
    */
   async #take(mount: Mount, takeId: number, grid: { cols: number; rows: number }) {
@@ -494,7 +494,19 @@ class DataChannel implements OpenChannel {
     };
     const { streamId, generation } = mount;
     if (!streamId || !generation || !this.#access.mayControl()) return reply("unavailable");
-    this.#setVisible(mount, true);
+    // 后台挂载的接管是预定尺寸（SIGO-299）：改 PTY 尺寸、租约挂起，不算获得注意；获得注意的接管先报可见。
+    if (!mount.visible) {
+      const presized = await this.#options.terminalControl.presize(
+        this.#access.controlScopeId,
+        { streamId, generation },
+        grid,
+        this.#access.holder(),
+      );
+      if (typeof presized === "string") return reply(presized);
+      if (presized.generation !== mount.generation) return reply("conflict");
+      mount.lease = { ...presized, epoch: mount.epoch };
+      return reply("taken");
+    }
     const result = await this.#options.terminalControl.take(
       this.#access.controlScopeId,
       // 设为可见可能推进代次，按此刻的代次接管。
