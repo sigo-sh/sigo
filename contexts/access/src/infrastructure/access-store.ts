@@ -1,3 +1,4 @@
+import { watch } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 
 import {
@@ -12,6 +13,7 @@ import {
   type PendingApproval,
 } from "../contract.ts";
 import {
+  ACCESS_DATABASE_FILE,
   createSession,
   digest,
   newToken,
@@ -77,9 +79,11 @@ export type GrantRedemptionResult =
 export class AccessStore {
   readonly #db: DatabaseSync;
   readonly #cascades: readonly RevocationCascade[];
+  readonly #directory: string;
   readonly tickets: AddDeviceTickets;
 
   constructor(directory: string, cascades: readonly RevocationCascade[] = []) {
+    this.#directory = directory;
     this.#db = openAccessDatabase(directory, cascades);
     this.#cascades = cascades;
     this.tickets = new AddDeviceTickets(this.#db);
@@ -298,6 +302,18 @@ export class AccessStore {
         .run(deviceId);
       return restored;
     });
+  }
+
+  /**
+   * 库文件被改动时回调（含别的进程，例如 `sigo devices revoke` 在命令行里打开同一个库撤销）。文件系统通知，
+   * 不轮询；回调可能多发，调用方按库里的现状重新核对。
+   */
+  watchChanges(onChange: () => void): () => void {
+    const watcher = watch(this.#directory, (_event, name) => {
+      if (name?.startsWith(ACCESS_DATABASE_FILE)) onChange();
+    });
+    watcher.unref();
+    return () => watcher.close();
   }
 
   sessionDevice(session: string): string | undefined {

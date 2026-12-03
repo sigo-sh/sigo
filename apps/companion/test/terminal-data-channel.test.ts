@@ -636,7 +636,7 @@ async function trustedDevice() {
     if (!issued) throw new Error("拿不到挑战。");
     return signedProof("observe", issued, key);
   };
-  return { access, session: redeemed.session, deviceId, observeProof };
+  return { access, root, session: redeemed.session, deviceId, observeProof };
 }
 
 function deviceWorkbenchAccess(access: Access, session: string | undefined) {
@@ -677,6 +677,31 @@ test("受信设备出示 observe 证明才能打开；撤权时已开通道立�
     // 撤权之后同一会话再出示证明也打不开。
     expect(channels.authorize(workbench, undefined)).toBe("session_required");
   } finally {
+    device.access.close();
+  }
+});
+
+test("另一个进程（sigo devices revoke）撤销设备：已开通道在 100 ms 内以 access_revoked 结束", async () => {
+  const { channels } = fakeCore({ t1: [Uint8Array.of(0x41)] });
+  const device = await trustedDevice();
+  // 命令行在自己的进程里打开同一个状态目录撤销，Companion 这边的 Access 收不到进程内回调。
+  const cli = new Access(device.root);
+  try {
+    const workbench = deviceWorkbenchAccess(device.access, device.session);
+    expect(channels.authorize(workbench, device.observeProof())).toBeUndefined();
+    const client = peer();
+    const channel = channels.open(workbench, client.transport);
+    send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+    await expect.poll(() => client.output(1)).toBe("41");
+
+    const revokedAt = performance.now();
+    cli.revokeLocalDevice(device.deviceId);
+    await expect
+      .poll(() => client.ended, { interval: 5, timeout: 2000 })
+      .toEqual(["access_revoked"]);
+    expect(performance.now() - revokedAt).toBeLessThan(100);
+  } finally {
+    cli.close();
     device.access.close();
   }
 });
@@ -852,7 +877,7 @@ test("挂载失败前到的接管：回 unmounted，不留悬而未决的接管"
   );
   // 挂载已不在时迟到的接管照常回 unmounted（客户端据此收尾），没有接管回执也不会一直等着。
   await expect
-    .poll(() => client.records.filter((record) => record.kind === "unmounted").at(0))
+    .poll(() => client.records.find((record) => record.kind === "unmounted"))
     .toEqual({ kind: "unmounted", mountId: 1, reason: "terminal_unavailable" });
   expect(client.records.some((record) => record.kind === "control")).toBe(false);
 });

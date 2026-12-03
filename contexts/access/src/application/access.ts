@@ -74,6 +74,8 @@ export class Access {
   readonly #store: AccessStore;
   readonly #challenges = new Challenges(isSessionPurpose);
   readonly #activeConnections = new Map<AbortController, { session: string; deviceId: string }>();
+  /** 有连接在盯时监听库文件：别的进程撤销、退出登录也当场中止（`#recheck`）。 */
+  #unwatchStore: (() => void) | undefined;
   readonly #options: AccessOptions | undefined;
   readonly #serviceKeys = new ServiceKeys();
 
@@ -359,11 +361,21 @@ export class Access {
       return () => undefined;
     }
     this.#activeConnections.set(connection, { session, deviceId });
+    this.#unwatchStore ??= this.#store.watchChanges(() => this.#recheck());
     const expiry = setTimeout(() => connection.abort(), Math.max(0, expiresAt - Date.now()));
     return () => {
       clearTimeout(expiry);
       this.#activeConnections.delete(connection);
+      if (this.#activeConnections.size) return;
+      this.#unwatchStore?.();
+      this.#unwatchStore = undefined;
     };
+  }
+
+  /** 库被改过（可能是别的进程）：会话已不在的连接当场中止。 */
+  #recheck() {
+    for (const [connection, active] of this.#activeConnections)
+      if (this.#store.sessionDevice(active.session) !== active.deviceId) connection.abort();
   }
 
   disconnect(session: string): void {
@@ -374,6 +386,8 @@ export class Access {
   }
 
   close(): void {
+    this.#unwatchStore?.();
+    this.#unwatchStore = undefined;
     this.#store.close();
   }
 
