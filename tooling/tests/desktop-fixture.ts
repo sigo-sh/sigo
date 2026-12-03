@@ -69,6 +69,9 @@ export async function launchDesktop(
       Object.entries({
         HOME: root,
         PATH: process.env.PATH ?? "",
+        // Linux 图形会话（CI 用 xvfb-run）：隔离环境不带 DISPLAY，Electron 起不来（Missing X server or $DISPLAY）。
+        DISPLAY: process.env.DISPLAY,
+        XAUTHORITY: process.env.XAUTHORITY,
         XDG_RUNTIME_DIR: root,
         XDG_CONFIG_HOME: root,
         XDG_STATE_HOME: root,

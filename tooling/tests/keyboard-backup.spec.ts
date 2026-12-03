@@ -261,7 +261,17 @@ test("两个同源窗口同时确认时只提交一份完整配置", async ({ pa
     second = other;
     await other.goto(page.url());
     const base = { version: 3, host: "web", platform, autoCopy: true };
-    const winner = { ...base, bindings: [sidebarBinding] };
+    // 用字符触发：物理键位在拿不到键盘布局时（Linux 无头 Chromium）可能产出任意字符，会与默认的字符快捷键
+    // 判成冲突、预览不让应用；这条用例验并发确认，不验布局。
+    const winner = {
+      ...base,
+      bindings: [
+        {
+          ...sidebarBinding,
+          trigger: { kind: "character", key: "y", modifiers: ["Control", "Shift"] },
+        },
+      ],
+    };
     const loser = {
       ...base,
       autoCopy: false,
