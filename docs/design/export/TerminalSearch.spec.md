@@ -3,7 +3,7 @@
 # Web · 终端搜索（TerminalSearch）
 
 - 源码：[TerminalSearch.dc.html](../TerminalSearch.dc.html)
-- 源码哈希：`sha256:0ee9a9c4b4b0772a`
+- 源码哈希：`sha256:08dd608a85f68ce3`
 - 页面标题：Web · 终端搜索
 - 分组：Desktop / Web
 - 预览尺寸：720 × 360
@@ -22,14 +22,14 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | web | partial | 2 |
-| state=matches | desktop | partial | 1 |
-| state=empty / loading / caseSensitive / noMatch / error / unavailable / truncated / returned | desktop | partial | 1 |
-| state=largeResults / pageLoading / pageError | web | partial | 1 |
-| state=waitingForScreen / refreshed | web | partial | 1 |
-| state=refreshError | web | partial | 1 |
-| state=largeResults | desktop | partial | 1 |
-| state=pageLoading / pageError / waitingForScreen / refreshed / refreshError | desktop | partial | 1 |
+| state=empty / loading / matches / caseSensitive / noMatch / error / unavailable / truncated / returned | web | partial | 3 |
+| state=matches | desktop | partial | 2 |
+| state=empty / loading / caseSensitive / noMatch / error / unavailable / truncated / returned | desktop | partial | 2 |
+| state=largeResults / pageLoading / pageError | web | partial | 2 |
+| state=waitingForScreen / refreshed | web | partial | 2 |
+| state=refreshError | web | partial | 2 |
+| state=largeResults | desktop | partial | 2 |
+| state=pageLoading / pageError / waitingForScreen / refreshed / refreshError | desktop | partial | 2 |
 
 状态截图（运行 `pnpm design:render TerminalSearch` 生成到 `docs/design/export/TerminalSearch/`，2×，不提交）：
 
@@ -72,7 +72,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fg-terminal`、`--fill-regular`、`--line`、`--surface-card`
+`--accent`、`--accent-dim`、`--fg`、`--fg-muted`、`--fg-on-accent-dim`、`--fg-subtle`、`--fg-terminal`、`--fill-regular`、`--font-mono`、`--font-sans`、`--line-hair`、`--surface-card`
 
 ## 结构
 

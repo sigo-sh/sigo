@@ -3,7 +3,7 @@
 # Desktop · 新建 Bot（DeskBotNew）
 
 - 源码：[DeskBotNew.dc.html](../DeskBotNew.dc.html)
-- 源码哈希：`sha256:cfa0c382df58f03b`
+- 源码哈希：`sha256:b993d5069bdb0471`
 - 页面标题：Desktop · 新建 Bot
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -53,7 +53,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--elevation-modal`、`--fg`、`--fg-bot-5`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--line`、`--line-hair`、`--line-input`、`--surface-canvas`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`、`--accent-dim`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-bot-5`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-primary`、`--fg-subtle`、`--fill-primary`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-sans`、`--line-hair`、`--radius-group`、`--radius-panel`、`--surface-canvas`、`--surface-card`、`--surface-float`、`--surface-ground`
 
 ## 结构
 
@@ -121,9 +121,13 @@ manifest 记录（`docs/design/manifest.json`）：
       - “默认开启 3 条护栏：合并主分支要你批准、遇到登录或 2FA 先停、单次最长 2 小时。”
       - a “查看”
     - p “都弄好后，我先挑一个小 issue 试跑一次，跑完给你看结果。”
+    - button aria-label=“添加附件” type=“button”
+      - svg
     - label
       - “给 Nova 发消息”
       - textarea placeholder=“也可以直接说：只接带 bug 标签的 issue”
+    - button aria-label=“按住说话” type=“button”
+      - svg
     - button aria-label=“发送” type=“button”
       - svg
 
@@ -156,8 +160,10 @@ manifest 记录（`docs/design/manifest.json`）：
 - “默认开启 3 条护栏：合并主分支要你批准、遇到登录或 2FA 先停、单次最长 2 小时。”
 - “查看”
 - “都弄好后，我先挑一个小 issue 试跑一次，跑完给你看结果。”
+- “添加附件”
 - “给 Nova 发消息”
 - “也可以直接说：只接带 bug 标签的 issue”
+- “按住说话”
 - “发送”
 
 ### 脚本（默认数据与按状态切换的文案）

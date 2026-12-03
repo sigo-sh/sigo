@@ -11,14 +11,15 @@
 <helmet>
 <style>
 body{margin:0}
-.option-preview{box-sizing:border-box;min-height:100vh;padding:16px;background:var(--surface-ground);color:var(--fg);font:13px/18px Inter,system-ui,sans-serif}
-.option-card{display:grid;gap:8px;padding:16px;border:1px solid var(--line-hair);border-radius:12px;background:var(--surface-card)}
+/* 决策 0055：设置分组 inset grouped（fill-regular 底、圆角 group 12、无描边无阴影），放在设置弹窗的 surface-card 内容区上 */
+.option-preview{box-sizing:border-box;min-height:100vh;padding:16px;background:var(--surface-card);color:var(--fg);font:13px/18px var(--font-sans);-webkit-font-smoothing:antialiased}
+.option-card{display:grid;gap:8px;padding:16px;border-radius:var(--radius-group);background:var(--fill-regular)}
 .option-card h2,.option-card p{margin:0}
-.option-card h2{font:600 14px/20px Inter,system-ui,sans-serif}
+.option-card h2{font:600 14px/20px var(--font-sans)}
 .option-card p{color:var(--fg-muted)}
-.option-choices{display:grid;gap:2px}
-.option-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;padding:4px 8px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left}
-.option-choice:hover{background:var(--fill-faint)}
+.option-choices{display:grid;gap:2px;margin:0 -8px}
+.option-choice{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;padding:4px 8px;border:0;border-radius:var(--radius-row);background:transparent;color:inherit;font:inherit;text-align:left}
+.option-choice:hover{background:var(--fill-hover)}
 .option-choice[aria-disabled=true]{color:var(--fg-disabled)}
 .option-choice:focus-visible,.option-focused{outline:2px solid color-mix(in oklch,var(--line-focus) 50%,transparent);outline-offset:2px}
 .option-choice svg{width:14px;height:14px;color:var(--fill-primary)}
@@ -45,7 +46,7 @@ body{margin:0}
   </section>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["native","leftAlt","rightAlt","bothAlt","limited","limitedWithSavedSide"],"default":"native"},"$preview":{"width":720,"height":306}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["native","leftAlt","rightAlt","bothAlt","limited","limitedWithSavedSide"],"default":"native"},"$preview":{"width":720,"height":340}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';

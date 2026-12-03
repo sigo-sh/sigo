@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -102,7 +102,8 @@ if (command === "generate") {
       : renderStates(board, read.manifest.entries).filter((shot) => !theme || shot.theme === theme);
     return shots.map((shot) => ({ board, shot }));
   });
-  const outDir = out === undefined ? undefined : join(root, out);
+  // 绝对路径原样使用，相对路径按仓库根解析
+  const outDir = out === undefined ? undefined : resolve(root, out);
   const written = await renderShots(
     root,
     targets,
@@ -110,7 +111,8 @@ if (command === "generate") {
       ? {}
       : { out: (target) => join(outDir, target.board.name, target.shot.file) },
   );
-  const dirs = [...new Set(written.map((file) => dirname(file).slice(root.length + 1)))];
+  const shown = (dir: string) => (relative(root, dir).startsWith("..") ? dir : relative(root, dir));
+  const dirs = [...new Set(written.map((file) => shown(dirname(file))))];
   console.log(
     `已渲染 ${written.length} 张（2×）到 ${dirs.length === 1 ? dirs[0] : `${dirs.length} 个目录（${dirname(dirs[0] ?? "")}/<画板>/）`}`,
   );
@@ -146,7 +148,7 @@ if (command === "generate") {
     ...(galleryOrigin === undefined ? {} : { galleryOrigin }),
   });
   const outDir = options.get("out") ?? ".scratch/design-review";
-  const absoluteOut = join(root, outDir);
+  const absoluteOut = resolve(root, outDir);
   mkdirSync(absoluteOut, { recursive: true });
   const sideBySide = join(root, ".agents/skills/design-review/side-by-side.mjs");
   const lines = [
@@ -180,7 +182,7 @@ if (command === "generate") {
     if (row.kind === "auto") {
       const board = boards.find((candidate) => candidate.name === row.board);
       const output = compareOutput(absoluteOut, row);
-      const relativeOutput = output.slice(root.length + 1);
+      const relativeOutput = relative(root, output);
       if (dryRun) {
         auto.push(`- [ ] ${label}：待自动对照（${row.url} → ${relativeOutput}）`);
         continue;

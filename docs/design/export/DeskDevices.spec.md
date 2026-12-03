@@ -3,7 +3,7 @@
 # Desktop · 账号与设备（DeskDevices）
 
 - 源码：[DeskDevices.dc.html](../DeskDevices.dc.html)
-- 源码哈希：`sha256:f35a2da2f3de41b6`
+- 源码哈希：`sha256:39320b70d0505752`
 - 页面标题：Sigo 账号与设备
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -23,10 +23,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| platform=desktop，requireApproval=true | desktop | implemented | 1 |
-| platform=desktop，requireApproval=false | desktop | implemented | 1 |
-| platform=web，requireApproval=true | web | implemented | 0 |
-| platform=web，requireApproval=false | web | implemented | 0 |
+| platform=desktop，requireApproval=true | desktop | implemented | 2 |
+| platform=desktop，requireApproval=false | desktop | implemented | 2 |
+| platform=web，requireApproval=true | web | implemented | 1 |
+| platform=web，requireApproval=false | web | implemented | 1 |
 
 状态截图（运行 `pnpm design:render DeskDevices` 生成到 `docs/design/export/DeskDevices/`，2×，不提交）：
 
@@ -48,7 +48,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--line`、`--line-hair`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-strong`、`--fill-switch-off`、`--fill-switch-on`、`--fill-switch-thumb`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-control`、`--radius-group`、`--radius-panel`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
 
 ## 结构
 

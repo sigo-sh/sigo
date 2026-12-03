@@ -3,7 +3,7 @@
 # Desktop · 添加手机（DeskAddPhone）
 
 - 源码：[DeskAddPhone.dc.html](../DeskAddPhone.dc.html)
-- 源码哈希：`sha256:65fd840ab11a5a60`
+- 源码哈希：`sha256:9f22c53474f3954b`
 - 页面标题：Sigo 添加手机
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -22,7 +22,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| state=waiting / connected | desktop | implemented | 0 |
+| state=waiting / connected | desktop | implemented | 1 |
 
 状态截图（运行 `pnpm design:render DeskAddPhone` 生成到 `docs/design/export/DeskAddPhone/`，2×，不提交）：
 
@@ -39,7 +39,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--line`、`--line-hair`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-strong`、`--font-sans`、`--line-hair`、`--radius-group`、`--radius-panel`、`--status-done`、`--surface-card`、`--surface-ground`
 
 ## 结构
 
@@ -74,8 +74,8 @@ manifest 记录（`docs/design/manifest.json`）：
     - svg
     - “等待手机扫码…”
   - 若 `{{isDone}}`
-    - button type=“button” “完成”
     - button type=“button” “再添加一台”
+    - button type=“button” “完成”
   - footer “不方便扫码？在手机上打开 Sigo，用同一个 GitHub 账号登录也行。”
 
 ## 文案
@@ -97,8 +97,8 @@ manifest 记录（`docs/design/manifest.json`）：
 - “alex-chen”
 - “GitHub 账号 · 官方服务器”
 - “等待手机扫码…”
-- “完成”
 - “再添加一台”
+- “完成”
 - “不方便扫码？在手机上打开 Sigo，用同一个 GitHub 账号登录也行。”
 
 ### 脚本（默认数据与按状态切换的文案）

@@ -3,7 +3,7 @@
 # Desktop · 首次启动（DeskCoreMissing）
 
 - 源码：[DeskCoreMissing.dc.html](../DeskCoreMissing.dc.html)
-- 源码哈希：`sha256:5a8add5677f7e734`
+- 源码哈希：`sha256:f8f9cd0c3e40a65a`
 - 页面标题：Sigo 桌面首次启动
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | desktop | implemented | 4 |
+| — | desktop | implemented | 5 |
 
 状态截图（运行 `pnpm design:render DeskCoreMissing` 生成到 `docs/design/export/DeskCoreMissing/`，2×，不提交）：
 
@@ -36,7 +36,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-segment`、`--line`、`--line-hair`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--font-sans`、`--line`、`--line-hair`、`--radius-group`、`--radius-panel`、`--status-done`、`--surface-card`、`--surface-ground`
 
 ## 结构
 

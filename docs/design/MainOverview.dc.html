@@ -15,17 +15,17 @@
 body{margin:0}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; font-family: Inter, system-ui, sans-serif">
+<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; font-family: var(--font-sans)">
   <dc-import name="DeskShell" theme="{{theme}}" focus="claude" panes="{{panes}}" grid="{{grid}}" viewer="" hint-size="100%,900px"></dc-import>
   <sc-if value="{{isOverview}}" hint-placeholder-val="{{ false }}">
-    <div role="status" style="position: absolute; left: 50%; bottom: 44px; transform: translateX(calc(-50% + 120px)); height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 14px; border-radius: 999px; background: var(--surface-card); box-shadow: var(--elevation-lift), 0 0 0 1px var(--line-hair); color: var(--fg); font-size: 12px; line-height: 16px; white-space: nowrap">
+    <div role="status" style="position: absolute; left: 50%; bottom: 44px; transform: translateX(calc(-50% + 144px)); height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px; border-radius: 999px; background: var(--surface-float); box-shadow: var(--elevation-lift), 0 0 0 .5px var(--line-hair); color: var(--fg); font-size: 12px; line-height: 16px; white-space: nowrap">
       <span style="font-weight: 600">概览</span>
       <span style="color: var(--fg-muted)">9 个终端 · </span>
       <span style="margin-left: -6px; color: var(--status-attention); font-weight: 500">2 个等你处理</span>
-      <span style="display: flex; align-items: center; gap: 4px; padding-left: 10px; border-left: 1px solid var(--line-hair); color: var(--fg-muted)">
-        <kbd style="font-family: Inter, sans-serif; font-size: 11px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px">⌘−</kbd>
+      <span style="display: flex; align-items: center; gap: 4px; padding-left: 10px; border-left: .5px solid var(--line-hair); color: var(--fg-muted)">
+        <kbd style="height: 20px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 999px; background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-muted)">⌘−</kbd>
         <span>或</span>
-        <kbd style="font-family: Inter, sans-serif; font-size: 11px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px">esc</kbd>
+        <kbd style="height: 20px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 999px; background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-muted)">esc</kbd>
         <span>回到工作台</span>
       </span>
     </div>

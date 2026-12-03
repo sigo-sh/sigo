@@ -3,7 +3,7 @@
 # Web · 我的电脑（WebEnvironments）
 
 - 源码：[WebEnvironments.dc.html](../WebEnvironments.dc.html)
-- 源码哈希：`sha256:e9ffc3f72e3b52f3`
+- 源码哈希：`sha256:847c824f439f5238`
 - 页面标题：Sigo 环境目录
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | web | implemented | 0 |
+| — | web | implemented | 1 |
 
 状态截图（运行 `pnpm design:render WebEnvironments` 生成到 `docs/design/export/WebEnvironments/`，2×，不提交）：
 
@@ -36,7 +36,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-segment`、`--line`、`--line-hair`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-card`、`--surface-ground`
+`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-regular`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-group`、`--radius-row`、`--status-attention`、`--status-attention-dim`、`--status-done`、`--surface-card`、`--surface-ground`
 
 ## 结构
 

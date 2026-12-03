@@ -11,27 +11,30 @@
 <helmet>
 <style>
 body{margin:0}
-.keyboard-settings{box-sizing:border-box;display:grid;align-content:start;gap:12px;min-height:680px;padding:24px 32px;background:var(--surface-ground);color:var(--fg);font:13px/18px Inter,system-ui,sans-serif}
+/* 决策 0055：macOS 系统设置风格。动作列表是 inset grouped（fill-regular 底、圆角 group 12、无阴影，行间 0.5px line-hair）；按钮、输入框、下拉胶囊形 */
+.keyboard-settings{box-sizing:border-box;display:grid;align-content:start;gap:12px;min-height:680px;padding:24px 32px;background:var(--surface-card);color:var(--fg);font:13px/18px var(--font-sans);-webkit-font-smoothing:antialiased}
 .keyboard-settings p,.keyboard-settings h2{margin:0}
 .keyboard-settings h2{font-size:14px;line-height:20px;font-weight:600}
 .keyboard-settings p{color:var(--fg-muted)}
-.keyboard-settings button,.keyboard-settings select,.keyboard-settings input{box-sizing:border-box;min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface-card);color:var(--fg);font:inherit}
-.keyboard-settings button.primary{background:var(--accent);color:var(--fg-on-accent);border-color:transparent}
-.keyboard-settings button:disabled{background:var(--surface-card-dim);color:var(--fg-muted)}
-.keyboard-settings input[type=checkbox]{min-height:0}
-.binding-list,.binding-editor{margin:0;padding:0 16px;background:var(--surface-card);border-radius:10px;box-shadow:var(--elevation-rest)}
-.binding-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;padding:10px 0}
-.binding-list li+li{border-top:1px solid var(--line-hair)}
+.keyboard-settings > label{margin-left:12px;font-size:12px;line-height:16px;font-weight:600;color:var(--fg-subtle)}
+.keyboard-settings button,.keyboard-settings select,.keyboard-settings input{box-sizing:border-box;min-height:28px;padding:0 12px;border:0;border-radius:999px;background:var(--fill-regular);color:var(--fg);font:inherit}
+.keyboard-settings input[type=search]{min-height:32px;padding:0 14px}
+.keyboard-settings button.primary{background:var(--accent);color:var(--fg-on-accent);font-weight:600}
+.keyboard-settings button:disabled{background:var(--fill-faint);color:var(--fg-muted)}
+.keyboard-settings input[type=checkbox],.keyboard-settings input[type=radio]{min-height:0;padding:0;accent-color:var(--accent)}
+.binding-list{margin:0;padding:0 0 0 16px;background:var(--fill-regular);border-radius:var(--radius-group)}
+.binding-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;min-height:44px;box-sizing:border-box;padding:10px 16px 10px 0}
+.binding-list li+li{border-top:.5px solid var(--line-hair)}
 .binding-options,.binding-actions,.binding-value{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.binding-value kbd{padding:2px 4px;border-radius:4px;background:var(--fill-regular);color:var(--fg-muted);font:inherit}
-.binding-editor{display:grid;gap:12px;padding:16px}
+.binding-value kbd{padding:2px 8px;border-radius:999px;background:var(--fill-strong);color:var(--fg-muted);font:inherit}
+.binding-editor{flex:1;display:grid;gap:12px;padding:16px;border-radius:var(--radius-group);background:var(--surface-card)}
 .binding-editor fieldset{margin:0;padding:0;border:0}
 .binding-editor legend{margin-bottom:4px;font-weight:500}
 .binding-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .binding-field{display:grid;justify-items:start;gap:4px}
-.binding-editor .capture{min-height:44px}
+.binding-editor .capture{min-height:44px;border-radius:var(--radius-group)}
 .capture-focus{outline:2px solid var(--line-focus);outline-offset:2px}
-.binding-editor .detail{padding:10px;border-radius:6px;background:var(--fill-segment)}
+.binding-editor .detail{padding:10px 12px;border-radius:var(--radius-row);background:var(--fill-regular)}
 .binding-editor .binding-actions{justify-content:flex-end}
 </style>
 </helmet>

@@ -15,7 +15,7 @@
 body{margin:0}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
+<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
   <!-- 设置叠在工作台上：DeskShell 加 fill-scrim，和 DeskAddPhone、DeskPalette 一样 -->
   <div aria-hidden="true" style="position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); pointer-events: none; isolation: isolate">
     <dc-import name="DeskShell" theme="{{theme}}" hint-size="100%,900px"></dc-import>
@@ -23,25 +23,25 @@ body{margin:0}
   <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--fill-scrim)"></div>
 
   <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 32px">
-    <section role="dialog" aria-modal="true" aria-label="设置" style="width: 100%; max-width: 960px; height: 680px; display: flex; border-radius: 12px; background: var(--surface-card-dim); box-shadow: var(--elevation-modal), 0 0 0 1px var(--line-hair); overflow: hidden">
-      <aside style="width: 208px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-right: 1px solid var(--line-hair)">
+    <section role="dialog" aria-modal="true" aria-label="设置" style="width: 100%; max-width: 960px; height: 680px; display: flex; border-radius: var(--radius-panel); background: var(--surface-card); box-shadow: var(--elevation-modal), 0 0 0 .5px var(--line-hair); overflow: hidden">
+      <aside style="width: 208px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 16px 0; background: var(--surface-card-dim)">
         <h2 style="margin: 0; padding: 0 18px; font-size: 14px; line-height: 20px; font-weight: 600">设置</h2>
         <div style="flex: 1; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr)">
           <dc-import name="DeskSettingsNav" theme="{{theme}}" page="appearance" platform="{{platform}}" hint-size="100%,100%"></dc-import>
         </div>
       </aside>
       <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-        <header style="flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 32px; border-bottom: 1px solid var(--line-hair)">
-          <h3 style="flex: 1; margin: 0; font-size: 14px; line-height: 20px; font-weight: 600">外观</h3>
-          <button type="button" aria-label="关闭设置" style="width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg-subtle)">
+        <header style="flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 12px 4px 32px">
+          <h3 style="flex: 1; margin: 0; font-size: 15px; line-height: 20px; font-weight: 700">外观</h3>
+          <button type="button" aria-label="关闭设置" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--fg-subtle)">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
           </button>
         </header>
         <main style="flex: 1; min-height: 0; overflow: hidden">
-          <div style="max-width: 720px; margin: 0 auto; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 24px">
+          <div style="max-width: 720px; margin: 0 auto; padding: 16px 32px 32px; display: flex; flex-direction: column; gap: 22px">
 
-      <section style="display: flex; flex-direction: column; gap: 8px">
-        <h2 style="margin: 0 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">主题</h2>
+      <section style="display: flex; flex-direction: column; gap: 6px">
+        <h2 style="margin: 0 0 0 12px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg-subtle)">主题</h2>
         <div style="{{groupPad}}">
           <div role="radiogroup" aria-label="主题" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
             <sc-for list="{{themes}}" as="t" hint-placeholder-count="3">
@@ -60,19 +60,19 @@ body{margin:0}
         </div>
       </section>
 
-      <section style="display: flex; flex-direction: column; gap: 8px">
-        <h2 style="margin: 0 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">终端</h2>
+      <section style="display: flex; flex-direction: column; gap: 6px">
+        <h2 style="margin: 0 0 0 12px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg-subtle)">终端</h2>
         <div style="{{group}}">
           <div style="{{row}}">
             <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">字体</span><span style="font-size: 12px; color: var(--fg-subtle)">等宽字体，中文按两列对齐</span></span>
             <label for="font" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">终端字体</label>
-            <select id="font" style="height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--surface-card-dim); box-shadow: 0 0 0 1px var(--line); color: var(--fg); font: inherit"><option>JetBrains Mono</option><option>SF Mono</option><option disabled="">Berkeley Mono · 未安装</option></select>
+            <select id="font" style="height: 26px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg); font: inherit"><option>JetBrains Mono</option><option>SF Mono</option><option disabled="">Berkeley Mono · 未安装</option></select>
           </div>
           <div style="{{rowSep}}">
             <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">字号</span><span style="font-size: 12px; color: var(--fg-subtle)">没在这台设备输入时只缩放本机画面，不改变电脑上的 PTY 尺寸</span></span>
             <label for="size" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">终端字号</label>
             <input id="size" type="range" min="10" max="18" value="14" style="width: 160px; accent-color: var(--accent)">
-            <span style="width: 36px; text-align: right; font-family: 'JetBrains Mono', monospace; color: var(--fg-muted)">14px</span>
+            <span style="width: 36px; text-align: right; font-family: var(--font-mono); color: var(--fg-muted)">14px</span>
           </div>
           <div style="{{rowStack}}">
             <span style="font-weight: 500">配色</span>
@@ -88,8 +88,8 @@ body{margin:0}
         </div>
       </section>
 
-      <section style="display: flex; flex-direction: column; gap: 8px">
-        <h2 style="margin: 0 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">布局</h2>
+      <section style="display: flex; flex-direction: column; gap: 6px">
+        <h2 style="margin: 0 0 0 12px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg-subtle)">布局</h2>
         <div style="{{group}}">
           <div style="{{row}}">
             <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 500">密度</span><span style="font-size: 12px; color: var(--fg-subtle)">紧凑会缩小侧栏和标签的行高</span></span>
@@ -111,16 +111,18 @@ body{margin:0}
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
-    // 设置分组 = 卡片：card 表面、container 10、pane-rest、panel-p 16；带描述的行最小 row-comfy 44
-    const group = 'background: var(--surface-card); border-radius: 10px; box-shadow: var(--elevation-rest); overflow: hidden;';
+    // 设置分组 = inset grouped（决策 0055，照 macOS 系统设置）：弹窗内容区 surface-card，分组底 fill-regular、圆角 group 12、无阴影；
+    // 行最小高 44，行间 0.5px line-hair，左缩进 16（分隔线不通到左边缘）；控件胶囊形
+    const group = 'background: var(--fill-regular); border-radius: var(--radius-group); overflow: hidden;';
     const row = 'min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; padding: 12px 16px;';
-    const seg = 'height: 26px; padding: 0 12px; border: 0; border-radius: 4px; font: inherit; font-size: 12px;';
+    const sep = 'margin-left: 16px; padding-left: 0; border-top: .5px solid var(--line-hair);';
+    const seg = 'height: 24px; padding: 0 14px; border: 0; border-radius: 999px; font: inherit; font-size: 12px;';
     // 选项卡片：选中 = 靛蓝 2px 环（交互控件），未选 = hair 细线
-    const option = (on) => 'display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 0; border-radius: 6px; font: inherit; color: var(--fg); text-align: left; background: var(--surface-card-dim); box-shadow: 0 0 0 ' + (on ? '2px var(--accent)' : '1px var(--line-hair)') + ';';
+    const option = (on) => 'display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 0; border-radius: var(--radius-group); font: inherit; color: var(--fg); text-align: left; background: var(--surface-card); box-shadow: 0 0 0 ' + (on ? '2px var(--accent)' : '.5px var(--line-hair)') + ';';
     // 主题缩略图画的是那个主题本身，所以用 Foundations 里那套主题的值，不随当前主题变
     const th = (name, on, bg, side, line) => ({
       name, on: on ? 'true' : 'false', cardStyle: option(on),
-      previewStyle: 'height: 72px; display: flex; border-radius: 5px; overflow: hidden; background: ' + bg + '; box-shadow: inset 0 0 0 1px var(--line-hair);',
+      previewStyle: 'height: 72px; display: flex; border-radius: var(--radius-control); overflow: hidden; background: ' + bg + '; box-shadow: inset 0 0 0 1px var(--line-hair);',
       sideStyle: 'width: 28%; background: ' + side + ';',
       lineStyle: 'height: 6px; width: 70%; border-radius: 3px; background: ' + line + ';',
       lineStyle2: 'height: 6px; width: 45%; border-radius: 3px; background: ' + line + '; opacity: .6;'
@@ -133,7 +135,7 @@ class Component extends DCLogic {
     // 配色卡画的是终端配色方案本身（产品内容），不是界面 token
     const sc = (name, on, bg, fg, green, amber, dim) => ({
       name, on: on ? 'true' : 'false', cardStyle: option(on),
-      preStyle: 'display: block; height: 60px; box-sizing: border-box; padding: 6px 8px; border-radius: 5px; overflow: hidden; background: ' + bg + '; color: ' + fg + '; font-family: \'JetBrains Mono\', monospace; font-size: 11px; line-height: 16px; white-space: pre;',
+      preStyle: 'display: block; height: 60px; box-sizing: border-box; padding: 6px 8px; border-radius: var(--radius-control); overflow: hidden; background: ' + bg + '; color: ' + fg + '; font-family: var(--font-mono); font-size: 11px; line-height: 16px; white-space: pre;',
       green: 'color: ' + green + ';', amber: 'color: ' + amber + ';', dimLine: 'display: block; color: ' + dim + ';'
     });
     const schemes = [
@@ -147,10 +149,10 @@ class Component extends DCLogic {
       platform: this.props.platform ?? 'desktop',
       themes, schemes,
       group, groupPad: group + ' padding: 16px;',
-      row, rowSep: row + ' border-top: 1px solid var(--line-hair);',
-      rowStack: 'display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px; border-top: 1px solid var(--line-hair);',
-      segTrack: 'height: 30px; box-sizing: border-box; display: flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--fill-segment); flex: none;',
-      segOn: seg + ' font-weight: 500; background: var(--fill-segment-on); box-shadow: 0 0 0 1px var(--line-hair); color: var(--fg);',
+      row, rowSep: row + ' ' + sep,
+      rowStack: 'display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px 0; margin-left: 16px; border-top: .5px solid var(--line-hair);',
+      segTrack: 'height: 28px; box-sizing: border-box; display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--fill-regular); flex: none;',
+      segOn: seg + ' font-weight: 600; background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg);',
       segOff: seg + ' background: transparent; color: var(--fg-muted);'
     };
   }

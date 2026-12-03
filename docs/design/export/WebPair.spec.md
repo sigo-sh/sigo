@@ -3,7 +3,7 @@
 # Web · 登录（WebPair）
 
 - 源码：[WebPair.dc.html](../WebPair.dc.html)
-- 源码哈希：`sha256:c5d89e47c9b6841e`
+- 源码哈希：`sha256:ac3089c9c11e36bb`
 - 页面标题：Sigo 登录
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | web | implemented | 0 |
+| — | web | implemented | 1 |
 
 状态截图（运行 `pnpm design:render WebPair` 生成到 `docs/design/export/WebPair/`，2×，不提交）：
 
@@ -36,7 +36,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--line`、`--line-hair`、`--surface-card`、`--surface-ground`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--font-sans`、`--line-hair`、`--radius-panel`、`--surface-card`、`--surface-ground`
 
 ## 结构
 

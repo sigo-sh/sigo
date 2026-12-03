@@ -3,7 +3,7 @@
 # Desktop · 逐个处理（DeskQueue）
 
 - 源码：[DeskQueue.dc.html](../DeskQueue.dc.html)
-- 源码哈希：`sha256:08f8bd8b41198eeb`
+- 源码哈希：`sha256:d535da473e0bb173`
 - 页面标题：Sigo 逐个处理
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -51,7 +51,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-scrim`、`--fill-segment-on`、`--line`、`--line-hair`、`--status-attention`、`--status-done`、`--status-done-dim`、`--surface-card`、`--surface-ground`
+`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-strong`、`--font-sans`、`--line-hair`、`--radius-pane`、`--radius-panel`、`--status-attention`、`--status-done`、`--status-done-dim`、`--surface-card`、`--surface-float`、`--surface-ground`
 
 ## 结构
 

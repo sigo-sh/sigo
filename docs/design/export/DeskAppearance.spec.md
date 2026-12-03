@@ -3,7 +3,7 @@
 # Desktop · 外观设置（DeskAppearance）
 
 - 源码：[DeskAppearance.dc.html](../DeskAppearance.dc.html)
-- 源码哈希：`sha256:92167f9e3ff46bea`
+- 源码哈希：`sha256:b6c05dc0ec3bca4a`
 - 页面标题：Sigo 外观设置
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -22,8 +22,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| platform=desktop | desktop | implemented | 7 |
-| platform=web | web | implemented | 7 |
+| platform=desktop | desktop | implemented | 8 |
+| platform=web | web | implemented | 8 |
 
 状态截图（运行 `pnpm design:render DeskAppearance` 生成到 `docs/design/export/DeskAppearance/`，2×，不提交）：
 
@@ -41,7 +41,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--fill-segment-on`、`--line`、`--line-hair`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-control`、`--radius-group`、`--radius-panel`、`--surface-card`、`--surface-card-dim`、`--surface-float`、`--surface-ground`
 
 ## 结构
 

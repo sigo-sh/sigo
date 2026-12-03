@@ -3,10 +3,10 @@
 # Desktop · 终端 Option 设置（TerminalOptionSettings）
 
 - 源码：[TerminalOptionSettings.dc.html](../TerminalOptionSettings.dc.html)
-- 源码哈希：`sha256:e3796d3d1146e10e`
+- 源码哈希：`sha256:d7ccbc380aee8fbd`
 - 页面标题：终端 Option 设置
 - 分组：Desktop / Web
-- 预览尺寸：720 × 306
+- 预览尺寸：720 × 340
 - 主题：dark / light
 
 ## 状态表
@@ -22,8 +22,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide | desktop | partial | 0 |
-| state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide | web | partial | 0 |
+| state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide | desktop | partial | 1 |
+| state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide | web | partial | 1 |
 
 状态截图（运行 `pnpm design:render TerminalOptionSettings` 生成到 `docs/design/export/TerminalOptionSettings/`，2×，不提交）：
 
@@ -48,7 +48,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--fg`、`--fg-disabled`、`--fg-muted`、`--fill-faint`、`--fill-primary`、`--line-focus`、`--line-hair`、`--surface-card`、`--surface-ground`
+`--fg`、`--fg-disabled`、`--fg-muted`、`--fill-hover`、`--fill-primary`、`--fill-regular`、`--font-sans`、`--line-focus`、`--radius-group`、`--radius-row`、`--surface-card`
 
 ## 结构
 

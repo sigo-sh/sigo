@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 摘要卡（MainOverview）
 
 - 源码：[MainOverview.dc.html](../MainOverview.dc.html)
-- 源码哈希：`sha256:aad08445cddbd80c`
+- 源码哈希：`sha256:0c92be9678ead15a`
 - 页面标题：Sigo 工作台 · 摘要卡
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -40,7 +40,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--elevation-lift`、`--fg`、`--fg-muted`、`--line`、`--line-hair`、`--status-attention`、`--surface-card`
+`--elevation-lift`、`--fg`、`--fg-muted`、`--fill-regular`、`--font-sans`、`--line-hair`、`--status-attention`、`--surface-float`
 
 ## 结构
 

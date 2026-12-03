@@ -3,7 +3,7 @@
 # Desktop · 套餐与用量（DeskPlanUsage）
 
 - 源码：[DeskPlanUsage.dc.html](../DeskPlanUsage.dc.html)
-- 源码哈希：`sha256:bdabde466cfa72f4`
+- 源码哈希：`sha256:2971f249578d46bd`
 - 页面标题：Desktop · 套餐与用量
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -46,7 +46,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--line`、`--line-hair`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-strong`、`--font-sans`、`--line-hair`、`--radius-group`、`--radius-panel`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
 
 ## 结构
 

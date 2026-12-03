@@ -15,7 +15,7 @@
 body{margin:0}
 </style>
 </helmet>
-<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
+<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
   <!-- 设置叠在工作台上：DeskShell（Bots 段打开，左下账号行）加 fill-scrim，和 DeskAppearance 一样 -->
   <div aria-hidden="true" style="position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); pointer-events: none; isolation: isolate">
     <dc-import name="DeskShell" theme="{{theme}}" platform="{{platform}}" bots="{{shellBots}}" plan="{{shellPlan}}" hint-size="100%,900px"></dc-import>
@@ -23,25 +23,25 @@ body{margin:0}
   <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--fill-scrim)"></div>
 
   <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 32px">
-    <section role="dialog" aria-modal="true" aria-label="设置" style="width: 100%; max-width: 960px; height: 680px; display: flex; border-radius: 12px; background: var(--surface-card-dim); box-shadow: var(--elevation-modal), 0 0 0 1px var(--line-hair); overflow: hidden">
-      <aside style="width: 208px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-right: 1px solid var(--line-hair)">
+    <section role="dialog" aria-modal="true" aria-label="设置" style="width: 100%; max-width: 960px; height: 680px; display: flex; border-radius: var(--radius-panel); background: var(--surface-card); box-shadow: var(--elevation-modal), 0 0 0 .5px var(--line-hair); overflow: hidden">
+      <aside style="width: 208px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 16px 0; background: var(--surface-card-dim)">
         <h2 style="margin: 0; padding: 0 18px; font-size: 14px; line-height: 20px; font-weight: 600">设置</h2>
         <div style="flex: 1; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr)">
           <dc-import name="DeskSettingsNav" theme="{{theme}}" page="plan" platform="{{platform}}" hint-size="100%,100%"></dc-import>
         </div>
       </aside>
       <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
-        <header style="flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 32px; border-bottom: 1px solid var(--line-hair)">
-          <h3 style="flex: 1; margin: 0; font-size: 14px; line-height: 20px; font-weight: 600">套餐与用量</h3>
-          <button type="button" aria-label="关闭设置" style="width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg-subtle)">
+        <header style="flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 12px 4px 32px">
+          <h3 style="flex: 1; margin: 0; font-size: 15px; line-height: 20px; font-weight: 700">套餐与用量</h3>
+          <button type="button" aria-label="关闭设置" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--fg-subtle)">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
           </button>
         </header>
         <main style="flex: 1; min-height: 0; overflow: hidden">
-          <div style="max-width: 720px; margin: 0 auto; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 24px">
+          <div style="max-width: 720px; margin: 0 auto; padding: 16px 32px 32px; display: flex; flex-direction: column; gap: 22px">
 
             <section style="display: flex; flex-direction: column; gap: 8px">
-              <h2 style="margin: 0 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">当前套餐</h2>
+              <h2 style="margin: 0 0 0 12px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg-subtle)">当前套餐</h2>
               <div style="{{group}}">
                 <div style="{{row}}">
                   <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
@@ -58,7 +58,7 @@ body{margin:0}
             </section>
 
             <section style="display: flex; flex-direction: column; gap: 8px">
-              <h2 style="margin: 0 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">{{usageTitle}}</h2>
+              <h2 style="margin: 0 0 0 12px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg-subtle)">{{usageTitle}}</h2>
               <div style="{{groupPad}}">
                 <div style="display: flex; align-items: baseline; gap: 8px">
                   <span style="font-size: 20px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums">{{used}}</span>
@@ -66,7 +66,7 @@ body{margin:0}
                   <span style="flex: 1"></span>
                   <span style="font-size: 12px; color: var(--fg-subtle)">{{resetNote}}</span>
                 </div>
-                <div role="progressbar" aria-label="{{usageTitle}}" aria-valuenow="{{pct}}" aria-valuemin="0" aria-valuemax="100" style="margin-top: 10px; height: 6px; border-radius: 999px; background: var(--fill-segment); overflow: hidden">
+                <div role="progressbar" aria-label="{{usageTitle}}" aria-valuenow="{{pct}}" aria-valuemin="0" aria-valuemax="100" style="margin-top: 10px; height: 6px; border-radius: 999px; background: var(--fill-strong); overflow: hidden">
                   <div style="{{barStyle}}"></div>
                 </div>
                 <sc-if value="{{isExhausted}}" hint-placeholder-val="{{ false }}">
@@ -79,7 +79,7 @@ body{margin:0}
             </section>
 
             <section style="display: flex; flex-direction: column; gap: 8px">
-              <h2 style="margin: 0 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">云环境</h2>
+              <h2 style="margin: 0 0 0 12px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--fg-subtle)">云环境</h2>
               <div style="{{group}}">
                 <sc-for list="{{envs}}" as="e" hint-placeholder-count="2">
                   <div style="{{e.rowStyle}}">
@@ -92,7 +92,7 @@ body{margin:0}
                   </div>
                 </sc-for>
               </div>
-              <span style="margin-left: 4px; font-size: 12px; color: var(--fg-subtle)">休眠和唤醒都是自动的：没人用 30 分钟后休眠，来事件时几秒内唤醒。</span>
+              <span style="margin-left: 12px; font-size: 12px; color: var(--fg-subtle)">休眠和唤醒都是自动的：没人用 30 分钟后休眠，来事件时几秒内唤醒。</span>
             </section>
 
           </div>
@@ -107,11 +107,12 @@ class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     const plan = this.props.plan ?? 'pro';
-    // 设置分组 = 卡片（与 DeskAppearance 同规格）
-    const group = 'background: var(--surface-card); border-radius: 10px; box-shadow: var(--elevation-rest); overflow: hidden;';
+    // 设置分组 = inset grouped（与 DeskAppearance 同规格，决策 0055）：fill-regular 底、圆角 group 12；行间 0.5px line-hair，左缩进 16
+    const group = 'background: var(--fill-regular); border-radius: var(--radius-group); overflow: hidden;';
+    const sep = ' margin-left: 16px; padding-left: 0; border-top: .5px solid var(--line-hair);';
     const row = 'min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 12px 16px;';
     const dot = (c) => 'width: 6px; height: 6px; border-radius: 999px; background: ' + c + ';';
-    const btn = (primary) => 'height: 26px; padding: 0 12px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; font-weight: ' + (primary ? '600; background: var(--accent); color: var(--fg-on-accent);' : '500; background: transparent; box-shadow: 0 0 0 1px var(--line); color: var(--fg);');
+    const btn = (primary) => 'height: 26px; padding: 0 12px; border: 0; border-radius: 999px; font: inherit; font-size: 12px; font-weight: ' + (primary ? '600; background: var(--accent); color: var(--fg-on-accent);' : '500; background: var(--fill-regular); color: var(--fg);');
     const trial = plan === 'freeTrial', out = plan === 'quotaExhausted';
     const data = trial ? { name: '免费版', tag: '云环境体验中', desc: '可以先体验 5 小时云环境：合上电脑，Bot 也在干活', btn: '升级 Pro', primary: true,
         title: '云环境体验', used: '0.8 小时', total: '5 小时', reset: '体验额度一次性，不重置', pct: 16 }
@@ -119,7 +120,7 @@ class Component extends DCLogic {
         title: '本月云时长', used: '200 小时', total: '200 小时', reset: '1 月 1 日恢复', pct: 100 }
       : { name: 'Pro', tag: '', desc: '每月含 200 小时云时长，最多 3 个云环境', btn: '管理订阅', primary: false,
         title: '本月云时长', used: '162 小时', total: '200 小时', reset: '1 月 1 日重置', pct: 81 };
-    const env = (name, bots, status, c, first) => ({ name, bots, status, dotStyle: dot(c), rowStyle: row + (first ? '' : ' border-top: 1px solid var(--line-hair);') });
+    const env = (name, bots, status, c, first) => ({ name, bots, status, dotStyle: dot(c), rowStyle: row + (first ? '' : sep) });
     const envs = trial ? [env('cloud-1', 'Nova', '运行中', 'var(--status-done)', true)]
       : out ? [env('cloud-1', 'Iris、Sentry 值班', '已暂停', 'var(--fg-subtle)', true), env('cloud-2', '没有 Bot 在用', '已休眠', 'var(--fg-subtle)', false)]
       : [env('cloud-1', 'Iris、Sentry 值班', '运行中', 'var(--status-done)', true), env('cloud-2', '依赖巡检', '已休眠', 'var(--fg-subtle)', false)];
@@ -127,9 +128,9 @@ class Component extends DCLogic {
       theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
       platform: this.props.platform ?? 'desktop',
       shellBots: out ? 'quotaExhausted' : 'populated', shellPlan: trial ? 'trial' : 'pro',
-      group, groupPad: group + ' padding: 16px;', row, rowSep: row + ' border-top: 1px solid var(--line-hair);',
+      group, groupPad: group + ' padding: 16px;', row, rowSep: row + sep,
       planName: data.name, planTag: data.tag, planDesc: data.desc, planBtn: data.btn, planBtnStyle: btn(data.primary),
-      planTagStyle: data.tag ? 'height: 18px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; background: var(--fill-segment); color: var(--fg-muted);' : 'display: none;',
+      planTagStyle: data.tag ? 'height: 18px; display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--fill-strong); color: var(--fg-muted);' : 'display: none;',
       usageTitle: data.title, used: data.used, total: data.total, resetNote: data.reset, pct: String(data.pct),
       barStyle: 'height: 100%; width: ' + data.pct + '%; border-radius: 999px; background: ' + (out ? 'var(--fg-muted)' : 'var(--accent)') + ';',
       isExhausted: out, envs

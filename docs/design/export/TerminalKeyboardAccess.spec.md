@@ -3,7 +3,7 @@
 # Web · 终端键盘入口与退出（TerminalKeyboardAccess）
 
 - 源码：[TerminalKeyboardAccess.dc.html](../TerminalKeyboardAccess.dc.html)
-- 源码哈希：`sha256:f900bc20f0682eed`
+- 源码哈希：`sha256:22a8413fd1afbcf9`
 - 页面标题：终端键盘入口与退出
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -23,8 +23,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu | web | partial | 4 |
-| platform=desktop，state=ready / input / output / menu | desktop | partial | 3 |
+| platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu | web | partial | 5 |
+| platform=desktop，state=ready / input / output / menu | desktop | partial | 4 |
 
 状态截图（运行 `pnpm design:render TerminalKeyboardAccess` 生成到 `docs/design/export/TerminalKeyboardAccess/`，2×，不提交）：
 
@@ -62,7 +62,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-scrim`、`--fill-selected`、`--line`、`--line-focus`、`--line-hair`、`--surface-card`、`--surface-card-dim`、`--surface-ground`、`--surface-terminal`
+`--accent`、`--elevation-lift`、`--elevation-modal`、`--elevation-overlay`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-faint`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-sans`、`--line-focus`、`--line-hair`、`--line-overlay`、`--radius-container`、`--radius-group`、`--radius-overlay-item`、`--radius-pane`、`--radius-panel`、`--surface-card`、`--surface-ground`、`--surface-popover`、`--surface-terminal`
 
 ## 结构
 

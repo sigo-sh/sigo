@@ -3,7 +3,7 @@
 # Desktop · Bot 会话（DeskBotChat）
 
 - 源码：[DeskBotChat.dc.html](../DeskBotChat.dc.html)
-- 源码哈希：`sha256:cdd910ca719a6f72`
+- 源码哈希：`sha256:dc357207164f688e`
 - 页面标题：Desktop · Bot 会话
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -53,7 +53,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-bot-1`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-chip`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-canvas`、`--surface-card`、`--surface-ground`
+`--accent`、`--elevation-rest`、`--elevation-sidebar`、`--fg`、`--fg-bot-1`、`--fg-muted`、`--fg-on-accent`、`--fg-on-primary`、`--fg-subtle`、`--fill-primary`、`--fill-regular`、`--fill-strong`、`--font-mono`、`--font-sans`、`--line`、`--line-hair`、`--radius-control`、`--radius-group`、`--radius-panel`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-canvas`、`--surface-float`、`--surface-ground`、`--surface-vibrancy`
 
 ## 结构
 
@@ -66,6 +66,7 @@ manifest 记录（`docs/design/manifest.json`）：
       - svg
       - “Iris”
       - “{{pillNote}}”
+    - button aria-label=“主页” aria-pressed=“{{panelOpen}}” type=“button”
       - svg
   - “Linear 上 ENG-212：Safari 里支付按钮点了没反应，修一下。”
   - p
@@ -75,7 +76,6 @@ manifest 记录（`docs/design/manifest.json`）：
   - p “修好了。根因是 Safari 对 click 的延迟合成，改成 pointerup 触发。VoiceOver 那条没有自动化，要你看一眼。”
   - 组件 **BotDecisionCard**
   - button aria-expanded=“false” type=“button”
-    - svg
     - “工作了 6m”
     - svg
   - p
@@ -92,12 +92,16 @@ manifest 记录（`docs/design/manifest.json`）：
       - svg
       - “本月云时长用完，Iris 已暂停”
       - “新事件会排队，1 月 1 日恢复。历史、任务、交付证据和终端照常能看。”
-      - button type=“button” “移回本机”
       - button type=“button” “查看套餐”
+      - button type=“button” “移回本机”
   - 若 `{{hasInput}}`
+    - button aria-label=“添加附件” type=“button”
+      - svg
     - label
       - “给 Iris 发消息”
       - textarea placeholder=“给 Iris 派活、追问或说一句改设置”
+    - button aria-label=“按住说话” type=“button”
+      - svg
     - button aria-label=“发送” type=“button”
       - svg
   - 若 `{{hasPanel}}`
@@ -163,6 +167,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 - “Iris 的会话”
 - “Iris”
+- “主页”
 - “Linear 上 ENG-212：Safari 里支付按钮点了没反应，修一下。”
 - “收到，建成任务”
 - “#41”
@@ -177,16 +182,17 @@ manifest 记录（`docs/design/manifest.json`）：
 - “Iris 已暂停”
 - “本月云时长用完，Iris 已暂停”
 - “新事件会排队，1 月 1 日恢复。历史、任务、交付证据和终端照常能看。”
-- “移回本机”
 - “查看套餐”
+- “移回本机”
+- “添加附件”
 - “给 Iris 发消息”
 - “给 Iris 派活、追问或说一句改设置”
+- “按住说话”
 - “发送”
 - “Iris 主页”
 - “Bot 设置”
 - “收起主页”
 - “云时长本月剩 20%”
-- “主页”
 - “已完成 12”
 - “交付物”
 - “规则与记忆”

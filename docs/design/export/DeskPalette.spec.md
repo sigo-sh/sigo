@@ -3,7 +3,7 @@
 # Desktop · ⌘K 命令面板（DeskPalette）
 
 - 源码：[DeskPalette.dc.html](../DeskPalette.dc.html)
-- 源码哈希：`sha256:90a9a038d4c825a7`
+- 源码哈希：`sha256:d3769b77696d575c`
 - 页面标题：Sigo 命令面板
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -21,8 +21,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | desktop | implemented | 5 |
-| — | web | implemented | 4 |
+| — | desktop | implemented | 6 |
+| — | web | implemented | 5 |
 
 状态截图（运行 `pnpm design:render DeskPalette` 生成到 `docs/design/export/DeskPalette/`，2×，不提交）：
 
@@ -37,7 +37,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-tile-`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--fill-selected`、`--line-hair`、`--status-active`、`--status-attention`、`--surface-card`、`--surface-ground`、`--tile-`
+`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-tile-`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-sans`、`--line-hair`、`--radius-control`、`--radius-panel`、`--radius-row`、`--status-active`、`--status-attention`、`--surface-ground`、`--surface-popover`、`--tile-`
 
 ## 结构
 

@@ -10,9 +10,9 @@ component: apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav
 ## 设置弹窗
 
 - 设置叠在工作台上，不是整页。地址里的 `?settings=<分区>` 决定开没开、开哪个分区；路径和其余 search 不变，关掉回到打开前的页面（终端页仍是那个终端）。
-- 桌面和 Web 是同一个弹窗（决策 0039）：宽 960、高 680（不超过视口高减 64），圆角 `radius-surface`，`surface-card-dim` 底（比窗口 `surface-ground` 亮一档；内容区的分组卡片是 `surface-card`，再高一层），`elevation-modal`，`line-hair` 细边，背后 `fill-scrim`。
-- 左栏宽 208：顶部标题「设置」（body-lg 600），下面是导航；右边一条 `line-hair`。
-- 右栏：顶部一行分区名（body-lg 600）加关闭按钮，下边一条 `line-hair`；下面内容区单独滚动，最大宽 720，内边距 24 / 32 / 32，分组间距 24。
+- 桌面和 Web 是同一个弹窗（决策 0039）：宽 960、高 680（不超过视口高减 64），圆角 `radius-panel`（决策 0055），内容区 `surface-card` 底、左栏 `surface-card-dim` 底，`elevation-modal` 加 0.5px `line-hair` 细环，背后 `fill-scrim`。内容区按 macOS 系统设置写成 inset grouped：分组是 `fill-regular` 底、圆角 `radius-group`、无阴影，组内行间 0.5px `line-hair`（左缩进 16），组标题 12 / 600 `fg-subtle` 在组上方；按钮、下拉、分段都是胶囊形。
+- 左栏宽 208：顶部标题「设置」（body-lg 600），下面是导航；不画分隔线，靠 `surface-card-dim` 底色和内容区分开。
+- 右栏：顶部一行分区名（15 / 700）加圆形关闭按钮，不画下边线；下面内容区单独滚动，最大宽 720，内边距 16 / 32 / 32，分组间距 22。
 - 窄屏（< sm）撑满视口，左栏改成顶部一行：标题在上，导航横排可横向滚动。
 - 改动即时生效，没有保存按钮。Esc、点遮罩、关闭按钮都关掉弹窗，浏览器后退也关掉。
 - 入口：侧栏底栏齿轮（默认分区）、人像按钮（账号与设备）、⌘K「设置」、桌面 ⌘,。
@@ -44,14 +44,18 @@ component: apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav
 
 ## Token
 
-- `surface-card-dim`：弹窗底色
+- `surface-card`：弹窗内容区底色
+- `surface-card-dim`：左栏底色
+- `fill-regular`：inset grouped 分组底、胶囊控件底
+- `radius-panel`：弹窗圆角 16
+- `radius-group`：分组圆角 12
 - `elevation-modal`：弹窗阴影
 - `fill-scrim`：遮罩
 - `fill-selected`：选中项
 - `fill-hover`：悬停项
 - `fg`：选中项文字、标题
 - `fg-muted`：其余项
-- `line-hair`：左栏右边线、右栏标题下边线
+- `line-hair`：弹窗细环、组内行间线
 - `radius-row`：行圆角 10
 - `text-body`：行文字 13
 
@@ -71,5 +75,5 @@ component: apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav
 
 记在 manifest 的 DeskSettingsNav 条目：
 
-- 画板已按决策 [0055](../../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成 macOS 原生风格（行圆角 10、系统字体），代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
+- 画板已按决策 [0055](../../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成 macOS 原生风格（行圆角 10、系统字体；设置弹窗圆角 16、inset grouped 分组、胶囊控件），代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
 - 画板导航还有「快捷键」「通知」两项占位，代码没有这两页（SIGO-143）。

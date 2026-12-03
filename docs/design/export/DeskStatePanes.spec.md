@@ -22,9 +22,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| platform=desktop | desktop | partial | 4 |
-| platform=web | web | partial | 5 |
-| — | ios | partial | 1 |
+| platform=desktop | desktop | partial | 5 |
+| platform=web | web | partial | 6 |
+| — | ios | partial | 2 |
 
 状态截图（运行 `pnpm design:render DeskStatePanes` 生成到 `docs/design/export/DeskStatePanes/`，2×，不提交）：
 

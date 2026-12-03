@@ -3,7 +3,7 @@
 # Desktop · 新建终端（DeskNewTerminal）
 
 - 源码：[DeskNewTerminal.dc.html](../DeskNewTerminal.dc.html)
-- 源码哈希：`sha256:83d1893f28815d07`
+- 源码哈希：`sha256:93853390a218b892`
 - 页面标题：Sigo 新建终端
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -21,8 +21,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | desktop | implemented | 1 |
-| — | web | implemented | 1 |
+| — | desktop | implemented | 2 |
+| — | web | implemented | 2 |
 
 状态截图（运行 `pnpm design:render DeskNewTerminal` 生成到 `docs/design/export/DeskNewTerminal/`，2×，不提交）：
 
@@ -37,7 +37,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-modal`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--surface-card`、`--surface-card-dim`、`--surface-ground`、`--tile-1`
+`--accent`、`--elevation-modal`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-regular`、`--fill-scrim`、`--fill-selected`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-group`、`--radius-panel`、`--surface-card`、`--surface-float`、`--surface-ground`、`--tile-1`
 
 ## 结构
 

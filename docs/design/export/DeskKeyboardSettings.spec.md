@@ -3,7 +3,7 @@
 # Desktop · 快捷键编辑器（DeskKeyboardSettings）
 
 - 源码：[DeskKeyboardSettings.dc.html](../DeskKeyboardSettings.dc.html)
-- 源码哈希：`sha256:9065b649168a018d`
+- 源码哈希：`sha256:644b356feb79827a`
 - 页面标题：快捷键编辑器
 - 分组：Desktop / Web
 - 预览尺寸：720 × 680
@@ -23,8 +23,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| platform=desktop，state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict | desktop | partial | 4 |
-| platform=web，state=list / recording / position / conflict / protected / unavailable / disabled / terminal / layoutConflict | web | partial | 2 |
+| platform=desktop，state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict | desktop | partial | 5 |
+| platform=web，state=list / recording / position / conflict / protected / unavailable / disabled / terminal / layoutConflict | web | partial | 3 |
 
 状态截图（运行 `pnpm design:render DeskKeyboardSettings` 生成到 `docs/design/export/DeskKeyboardSettings/`，2×，不提交）：
 
@@ -75,7 +75,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fill-regular`、`--fill-segment`、`--line`、`--line-focus`、`--line-hair`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-faint`、`--fill-regular`、`--fill-strong`、`--font-sans`、`--line-focus`、`--line-hair`、`--radius-group`、`--radius-row`、`--surface-card`
 
 ## 结构
 
