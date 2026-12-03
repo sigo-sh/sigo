@@ -251,11 +251,15 @@ async function cellBox(
   cols: number,
   rows: number,
 ) {
+  // 单终端页下面常挂着藏起来的工作台层（ADR-0028）：只量露在前面的那块。
   const box = await page
     .locator(viewport)
     .locator("canvas[data-surface-pane]")
-    .first()
-    .boundingBox();
+    .evaluateAll((canvases) => {
+      const shown = canvases.find((canvas) => !canvas.closest("[data-layer-hidden]"));
+      const rect = shown?.getBoundingClientRect();
+      return rect && { x: rect.x, y: rect.y };
+    });
   if (!box) return undefined;
   return {
     x: Math.round(box.x),
@@ -612,7 +616,10 @@ for (const backend of BACKENDS) {
           await expect
             .poll(async () =>
               reference.evaluate(async () => {
-                const marker = document.querySelector(".workspace-stage canvas[data-surface-pane]");
+                // 工作台层常挂（藏在 hidden 里）：只看单独终端页自己那块。
+                const marker = [
+                  ...document.querySelectorAll(".workspace-stage canvas[data-surface-pane]"),
+                ].find((element) => !element.closest("[data-layer-hidden]"));
                 const host = Reflect.get(window, "sigoTerminalScreen") as
                   | { screenText(element: Element): Promise<string | undefined> }
                   | undefined;
