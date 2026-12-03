@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 
@@ -8,7 +9,8 @@ import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 
 // 「通用」设置里的「开机时在后台启动 Sigo」（SIGO-65）：用户没碰过开关时随账号走（登录开、退出关），
 // 手动改过之后以用户为准；开机启动时只在后台运行 Companion，不打开窗口。
-// 写入值用 Electron 的 getLoginItemSettings() 读回（夹具把系统登录项换成内存替身，不改这台机器）。
+// 写入值用 Electron 的 getLoginItemSettings() 读回（夹具把系统登录项换成内存替身，不改这台机器）；Linux 上桌面
+// 写的是 XDG autostart 条目（夹具把 XDG_CONFIG_HOME 指到隔离目录），按条目在不在读回。
 
 let site: AccountSite | undefined;
 let root: string | undefined;
@@ -26,6 +28,8 @@ test.afterEach(async () => {
 const workbench = "sigo-local://workbench/";
 
 function openAtLogin(electron: ElectronApplication) {
+  if (process.platform === "linux")
+    return Promise.resolve(existsSync(join(root ?? "", "autostart", "sigo.desktop")));
   return electron.evaluate(
     ({ app: electronApp }) => electronApp.getLoginItemSettings().openAtLogin,
   );

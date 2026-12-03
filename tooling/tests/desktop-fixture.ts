@@ -63,6 +63,9 @@ export async function launchDesktop(
       ...(installedDesktop ? [] : ["-r", trayProbe, desktop]),
       `--user-data-dir=${join(root, "desktop")}`,
       "--use-mock-keychain",
+      // Linux 无 GPU（CI 的 xvfb）：Chromium 不再自动用 SwiftShader 画 WebGL，渲染器的 WebGL2 回退拿不到上下文，
+      // 单画布建不出来（「终端渲染器不可用：单画布不可用」）。显式放行软件光栅。
+      ...(process.platform === "linux" ? ["--enable-unsafe-swiftshader"] : []),
       ...args,
     ],
     env: Object.fromEntries(
