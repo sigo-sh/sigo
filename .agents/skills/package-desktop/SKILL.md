@@ -14,7 +14,7 @@ description: 当用户要为 Sigo 构建或验证 macOS DMG、检查 Developer I
 
 ## 本地出包
 
-在 macOS 上从仓库根目录运行。使用用户给出的三段式版本号，版本须大于 `0.0.0`。用 `.nvmrc` 指定的 Node 主版本，确保 Node 与当前 Mac 架构一致，并准备 Zig 0.16、Rust 和 `wasm32-unknown-unknown` 目标。示例使用 `0.1.0`。
+在 macOS 上从仓库根目录运行。使用用户给出的三段式版本号，版本须大于 `0.0.0`。用 `.nvmrc` 指定的 Node 主版本，确保 Node 与当前 Mac 架构一致，并准备 Rust 和 `wasm32-unknown-unknown` 目标；终端引擎 wasm 没装 Zig 时按 `wasm.json` 下载发布物（`SIGO_TERMINAL_VT_PREBUILT=1` 强制）。示例使用 `0.1.0`。
 
 ```bash
 (

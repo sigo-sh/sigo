@@ -17,6 +17,15 @@ on:
       - "packages/terminal-vt/wasm.json"
       - "patches/ghostty-search-case-sensitive.patch"
       - ".github/workflows/terminal-vt-wasm.yml"
+  push:
+    branches: [main]
+    paths:
+      - "packages/terminal-vt/zig/**"
+      - "packages/terminal-vt/scripts/**"
+      - "packages/terminal-vt/ghostty.json"
+      - "packages/terminal-vt/wasm.json"
+      - "patches/ghostty-search-case-sensitive.patch"
+      - ".github/workflows/terminal-vt-wasm.yml"
 permissions:
   contents: read
 jobs:
