@@ -99,6 +99,8 @@ export class TerminalViewport {
   #pendingHistoryAnchor: { sequence: number; fraction: number } | undefined;
   /** 在顶上还往上滚过（没有可滚的历史时也算到顶）。往下滚或回到最新时清掉。 */
   #pulledTop = false;
+  /** 最近一次排版给滚动内容定的高度。 */
+  #contentHeight = 0;
   /**
    * 上次定位时正在读的第一行历史文字（只在回看时记）。重排的通知可能晚于画面换成新宽度（缓存那时已作废），
    * 所以在旧宽度下随时记好，重排时直接用。
@@ -240,7 +242,7 @@ export class TerminalViewport {
     // 模式帧已经更新了历史，即使浏览器还没提交位置，下一帧也用刚算出的阅读点。
     if (this.#frame !== undefined) {
       this.#targetTop = next;
-      this.#following = this.#viewport.scrollHeight - this.#viewport.clientHeight - next < 1;
+      this.#following = this.#bottom() - next < 1;
       this.#pendingHistoryPosition = true;
       const position = next / this.#lineHeight();
       const row = Math.floor(position);
@@ -260,7 +262,7 @@ export class TerminalViewport {
     if (terminal.historyScrollBlocked || terminal.getScroll().scrollbackLength === 0) return;
     const viewport = this.#viewport;
     if (!viewport.clientWidth || !viewport.clientHeight) return;
-    const bottom = viewport.scrollHeight - viewport.clientHeight;
+    const bottom = this.#bottom();
     const top =
       this.#frame === undefined ? viewport.scrollTop : Math.min(this.#pendingTop(), bottom);
     const line = this.#lineHeight();
@@ -292,6 +294,14 @@ export class TerminalViewport {
     this.#observer.disconnect();
     this.#viewport.removeEventListener("scroll", this.#onScroll);
     this.#viewport.removeEventListener("wheel", this.#onWheel);
+  }
+
+  /**
+   * 最底的滚动位置，按排版定的内容高度算，不读 scrollHeight：拆分、拖分隔线时窗格先变小，画布宿主要等舞台
+   * 这一帧稍后重排才跟上，这期间 scrollHeight 还按旧尺寸撑着，用它会把停在最底的视口误判成回看。
+   */
+  #bottom(): number {
+    return Math.max(0, this.#contentHeight - this.#viewport.clientHeight);
   }
 
   #lineHeight(): number {
@@ -334,7 +344,8 @@ export class TerminalViewport {
     const screenHeight = clipScreen
       ? viewport.clientHeight
       : Math.max(viewport.clientHeight, height * this.#scale + padding * 2);
-    this.#content.style.height = `${historyHeight + screenHeight}px`;
+    this.#contentHeight = historyHeight + screenHeight;
+    this.#content.style.height = `${this.#contentHeight}px`;
     const screenWidth = clipScreen
       ? viewport.clientWidth
       : Math.max(viewport.clientWidth, width * this.#scale + padding * 2);
@@ -363,9 +374,17 @@ export class TerminalViewport {
     );
     // 先提交虚拟内容高度，再在下一帧定位；不能拿旧的 scrollHeight 夹断新历史的目标位置。
     if (this.#frame !== undefined) return;
+    const { clientWidth: laidWidth, clientHeight: laidHeight } = viewport;
     const commit = () => {
       if (!viewport.clientWidth || !viewport.clientHeight) {
         this.#frame = undefined;
+        return;
+      }
+      // 排版之后、这一帧之前窗格又变了大小（拆分、拖分隔线；rAF 先于 ResizeObserver 回调）：目标位置是按旧尺寸
+      // 算的，直接写会把「跟随最新」误判成回看。按新尺寸重排并当场定位。
+      if (viewport.clientWidth !== laidWidth || viewport.clientHeight !== laidHeight) {
+        this.#frame = undefined;
+        this.#layout(true);
         return;
       }
       // 浏览器可能尚未提交新内容的布局；此时写 scrollTop 会被旧范围夹到 0，不能据此改历史偏移。
@@ -398,7 +417,7 @@ export class TerminalViewport {
       Math.min(this.#history, Math.round((historyHeight - viewport.scrollTop) / line)),
     );
     this.#offset = offset;
-    this.#following = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop < 1;
+    this.#following = this.#bottom() - viewport.scrollTop < 1;
     this.#rememberReading();
     const pinned = this.#following && this.#original && this.#ownsGrid();
     this.#host.style.top = pinned
