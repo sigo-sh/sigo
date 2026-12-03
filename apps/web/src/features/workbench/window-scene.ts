@@ -80,7 +80,7 @@ export interface WindowSceneRequest {
 
 interface WindowSceneState {
   request?: WindowSceneRequest;
-  /** `holding`：本机重画等待（≤150 ms），入口已切高亮，画面、地址不动，也不挡输入。 */
+  /** `holding`：本机重画等待（≤150 ms），入口、画面、地址都不动（重画完同帧切），也不挡输入。 */
   phase: "idle" | "holding" | "opening" | "failed";
   error?: string;
 }
@@ -218,7 +218,7 @@ export class WindowSceneHandoff {
       return;
     }
     if (result === "holding") {
-      // 本机重画等待（≤150 ms）：画面、选择、地址都不动，也不挡输入；入口按 `holding` 先切高亮（pending-choice），
+      // 本机重画等待（≤150 ms）：画面、选择、地址都不动，也不挡输入；入口也不先切（侧栏与主区同帧），
       // 工作区重画完自己再开一次。
       this.#accepted?.(false);
       this.#accepted = undefined;

@@ -82,9 +82,9 @@ describe("窗口意图的就地呈现", () => {
     let result: "holding" | { failure: string } = "holding";
     scene.selection.register("env", "core", () => result);
     void scene.open({ resolve: () => target("s1"), choice: target("s1"), navigate });
-    // 入口按等待中的选择先切高亮
+    // 重画等待（≤150 ms）里入口也不先切：侧栏与主区等程序重画完同帧切（SIGO-299，ADR-0028「侧栏与主区同帧」）。
     expect(scene.snapshot().phase).toBe("holding");
-    expect(pendingChoice(scene.snapshot())?.choice).toEqual(target("s1"));
+    expect(pendingChoice(scene.snapshot())).toBeUndefined();
     expect(scene.blocksInput()).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
     result = { failure: "这个 Space 已经不在了。" };

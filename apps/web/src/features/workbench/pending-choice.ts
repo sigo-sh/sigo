@@ -21,7 +21,8 @@ export interface PendingChoice {
 export function pendingChoice(
   state: ReturnType<WindowSceneHandoff["snapshot"]>,
 ): PendingChoice | undefined {
-  if ((state.phase !== "opening" && state.phase !== "holding") || !state.request) return undefined;
+  // 本机重画等待（`holding`，≤150 ms）不先切入口：侧栏与主区等重画完同帧切（SIGO-299）。
+  if (state.phase !== "opening" || !state.request) return undefined;
   const { intent, target } = state.request;
   const choice = intent.choice ?? target;
   return choice && { choice, target };
