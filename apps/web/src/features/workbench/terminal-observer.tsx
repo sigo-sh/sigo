@@ -143,6 +143,7 @@ export function TerminalObserver({
     const detachSearch = search.attach(view);
     return {
       rememberReflow: (cols) => detachViewport?.rememberReflow(cols),
+      historySynced: () => detachViewport?.historySynced(),
       commitGrid(original) {
         detachViewport?.commitGrid(original);
       },

@@ -26,6 +26,8 @@ import { ScreenModel } from "./screen-model.ts";
 /** 断线后重挂的退避。 */
 const RETRY_MIN_MS = 500;
 const RETRY_MAX_MS = 8000;
+/** 重排后等新宽度的历史页、把阅读位置放回的上限；之后保持浏览器给的位置。 */
+const REFLOW_RESTORE_MS = 2000;
 
 type StreamEvent = Extract<LocalMountEvent, { t: "screen" | "ready" | "unmounted" | "end" }>;
 
@@ -57,6 +59,8 @@ export class LocalVtStream {
   #retryDelay = RETRY_MIN_MS;
   #released = false;
   #frame = 0;
+  /** 重排后把正在读的历史放回原位（等新宽度的历史页到）：返回 true 即完成；超时放弃。 */
+  #restoreReflow: { run: () => boolean; until: number } | undefined;
   #detachViewport: ReturnType<AttachTerminalViewport> | undefined;
   #leaveStage: (() => void) | undefined;
 
@@ -175,10 +179,14 @@ export class LocalVtStream {
       case "size":
         this.#pty = { cols: event.cols, rows: event.rows };
         return this.#parts.ports.setGrid(this.#pty);
-      case "grid":
+      case "grid": {
+        const restore = this.#detachViewport?.rememberReflow(event.cols);
+        if (restore)
+          this.#restoreReflow = { run: restore, until: performance.now() + REFLOW_RESTORE_MS };
         this.#drawn = { cols: event.cols, rows: event.rows };
         this.#parts.ports.viewer.terminal?.resize(event.cols, event.rows);
         return this.#mountWhenReady();
+      }
       case "unsent":
         return this.#parts.ports.setError("输入没有发出。");
       case "paste":
@@ -290,7 +298,13 @@ export class LocalVtStream {
   /** 画面一帧一帧跟着 SAB：帧号变了就让视图（输入层、读屏层、光标位置）刷新一次。画面本身由渲染器画。 */
   #follow = () => {
     if (this.#parts.ports.signal.aborted) return;
-    if (this.#model?.sync()) this.#parts.ports.viewer.terminal?.refresh();
+    if (this.#model?.sync()) {
+      this.#parts.ports.viewer.terminal?.refresh();
+      this.#detachViewport?.historySynced();
+      const restore = this.#restoreReflow;
+      if (restore && (restore.run() || performance.now() > restore.until))
+        this.#restoreReflow = undefined;
+    }
     this.#frame = requestAnimationFrame(this.#follow);
   };
 

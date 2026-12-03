@@ -20,8 +20,14 @@ export type AttachTerminalViewport = (
   ownsGrid: () => boolean,
 ) =>
   | {
-      rememberReflow(cols: number): (() => void) | undefined;
+      /**
+       * 列数要变（重排）前调：记住正在读的历史文字，返回的回调在新宽度的历史页到了之后把它放回原来的视口行。
+       * 回调返回 true 表示已放回或不必再试（回到最新、用户自己滚开了）；false 表示页还没到，下一帧再试。
+       */
+      rememberReflow(cols: number): (() => boolean) | undefined;
       commitGrid(original: boolean): void;
+      /** 本地画面跟上了一帧（含历史页到达）：回看中还没记下正在读的文字时补记。 */
+      historySynced(): void;
       /** 窗格刚从隐藏变为可见：同步排版并定位（同一任务里画布就按它的位置画）。 */
       reveal(): void;
       dispose(): void;
@@ -93,6 +99,11 @@ export class TerminalViewport {
   #pendingHistoryAnchor: { sequence: number; fraction: number } | undefined;
   /** 在顶上还往上滚过（没有可滚的历史时也算到顶）。往下滚或回到最新时清掉。 */
   #pulledTop = false;
+  /**
+   * 上次定位时正在读的第一行历史文字（只在回看时记）。重排的通知可能晚于画面换成新宽度（缓存那时已作废），
+   * 所以在旧宽度下随时记好，重排时直接用。
+   */
+  #reading: { text: string; index: number; top: number; cols: number } | undefined;
 
   constructor(
     viewport: HTMLElement,
@@ -134,37 +145,58 @@ export class TerminalViewport {
   }
 
   /** 重排前记住可见历史文字。新页已到且能唯一匹配时把文字放回原来的视口行。 */
-  rememberReflow(cols: number): (() => void) | undefined {
-    if (this.#following || this.#terminal.cols === cols) return;
-    const top = this.#viewport.scrollTop / this.#lineHeight();
+  rememberReflow(cols: number): (() => boolean) | undefined {
+    const reading = this.#reading;
+    if (this.#following || cols === reading?.cols || reading?.cols !== this.#terminal.cols) return;
+    const { text, index, top } = reading;
+    const first = Math.floor(top);
+    const fragment = Array.from(text).slice(0, Math.min(cols, 32)).join("");
+    return () => {
+      if (this.#following || Math.abs(this.#viewport.scrollTop / this.#lineHeight() - top) > 1)
+        return true;
+      const matched = this.#historyRows.findCachedHistoryRow(fragment);
+      if (matched === undefined) return false;
+      const row = Math.max(0, matched - index);
+      this.#pendingHistoryPosition = true;
+      this.#pendingHistoryAnchor = {
+        sequence: this.#historyRows.sequenceOfRow(row),
+        fraction: top - first,
+      };
+      this.#layout();
+      return true;
+    };
+  }
+
+  /** 回看时记下视口里第一行有字的历史（文字、在视口里的行、滚动位置），供重排后放回。 */
+  #rememberReading(): void {
+    if (this.#following) {
+      this.#reading = undefined;
+      return;
+    }
+    const line = this.#lineHeight();
+    const top = this.#viewport.scrollTop / line;
     const first = Math.floor(top);
     const count = Math.min(
       this.#terminal.rows,
-      Math.ceil(this.#viewport.clientHeight / this.#lineHeight()),
+      Math.ceil(this.#viewport.clientHeight / line),
       this.#history - first,
     );
     for (let index = 0; index < count; index++) {
       const text = this.#historyRows.scrollbackText(first + index)?.trim();
       if (!text) continue;
-      const fragment = Array.from(text).slice(0, Math.min(cols, 32)).join("");
-      return () => {
-        if (this.#following || Math.abs(this.#viewport.scrollTop / this.#lineHeight() - top) > 1)
-          return;
-        const matched = this.#historyRows.findCachedHistoryRow(fragment);
-        if (matched === undefined) return;
-        const row = Math.max(0, matched - index);
-        this.#pendingHistoryPosition = true;
-        this.#pendingHistoryAnchor = {
-          sequence: this.#historyRows.sequenceOfRow(row),
-          fraction: top - first,
-        };
-        this.#layout();
-      };
+      this.#reading = { text, index, top, cols: this.#terminal.cols };
+      return;
     }
+    // 这一屏的历史页还没到：留着上一次记的（同一宽度下仍可用）。
+    if (this.#reading && this.#reading.cols !== this.#terminal.cols) this.#reading = undefined;
   }
 
   commitGrid(): void {
     this.#layout();
+  }
+
+  historySynced(): void {
+    if (!this.#following && this.#reading?.cols !== this.#terminal.cols) this.#rememberReading();
   }
 
   /**
@@ -367,6 +399,7 @@ export class TerminalViewport {
     );
     this.#offset = offset;
     this.#following = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop < 1;
+    this.#rememberReading();
     const pinned = this.#following && this.#original && this.#ownsGrid();
     this.#host.style.top = pinned
       ? "0px"
