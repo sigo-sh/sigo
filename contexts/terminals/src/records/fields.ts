@@ -55,6 +55,7 @@ export function codeOf<T extends string>(values: readonly T[], value: T, name: s
 export function checkImage(record: Extract<UpstreamRecord, { kind: "image" }>): void {
   checkId(record.pasteId, "pasteId");
   checkId(record.epoch, "epoch");
+  checkId(record.seq, "seq");
   checkBytes(record.data, TERMINAL_IMAGE_CHUNK_BYTES, "image chunk");
   checkId(record.total, "image total");
   checkId(record.offset, "image offset", 0);

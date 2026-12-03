@@ -145,6 +145,14 @@ export class MountImages {
     if (paste) this.#settle(paste, "rejected");
   }
 
+  /** 这次粘贴的分片被拒（代次过期、没有输入权）：撤掉，不回结果（回执已经告诉客户端）。 */
+  drop(pasteId: number): void {
+    const paste = this.#pastes.get(pasteId);
+    if (!paste) return;
+    paste.settled = true;
+    this.#abort(paste);
+  }
+
   /** 本挂载收到后续输入：尚未提交的粘贴全部取消（用户后来的输入优先）。 */
   supersede(): void {
     for (const paste of this.#pastes.values()) this.#settle(paste, "rejected");

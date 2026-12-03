@@ -154,6 +154,7 @@ function writeFields(writer: Writer, record: TerminalRecord) {
       checkImage(record);
       writer.u32(record.pasteId);
       writer.u32(record.epoch);
+      writer.u32(record.seq);
       writer.u8(codeOf(terminalImageTypes, record.imageType, "image type") + 1);
       writer.u8((record.last ? 1 : 0) | (record.bracketed ? 2 : 0));
       writer.u32(record.total);

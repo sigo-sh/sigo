@@ -1,7 +1,7 @@
 import type { ControlHolder, ControlRecord, UpstreamRecord } from "@sigo/terminals/contract";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
-import { ChannelMount } from "./channel-mount.ts";
+import { ChannelMount, TAKE_RECEIPT_TIMEOUT_MS } from "./channel-mount.ts";
 import type { FromChannel } from "./channel-protocol.ts";
 
 // 数据通道 worker 里一个挂载的接管与尺寸（SIGO-291，ADR-0016 修订）：接管加 RESIZE 一条记录发出、不等回执，
@@ -235,4 +235,84 @@ test("挂载结束时还没回执的输入算没发出", () => {
   mount.input(bytes("ab"));
   mount.end();
   expect(posted).toContainEqual({ t: "unsent", mountId: 7, bytes: 2 });
+});
+
+const png = (size: number) => ({
+  t: "image" as const,
+  mountId: 7,
+  pasteId: 3,
+  type: "image/png" as const,
+  data: new Uint8Array(size),
+  bracketed: false,
+});
+const images = (sent: UpstreamRecord[]) =>
+  sent.flatMap((record) =>
+    record.kind === "image" ? [[record.epoch, record.seq, record.offset, record.last]] : [],
+  );
+
+test("图片分片带序号并逐片回执；代次过期被拒时整张图放回，重新接管后从头重发一次", () => {
+  const { mount, sent, posted, control, receipt } = setup();
+  mount.size(80, 24);
+  control("self", 2);
+  mount.image(png(32 * 1024 + 1));
+  expect(images(sent)).toEqual([
+    [2, 1, 0, false],
+    [2, 2, 32 * 1024, true],
+  ]);
+  receipt(1);
+  receipt(2, "stale_epoch");
+  expect(posted.filter((m) => m.t === "retake")).toHaveLength(1);
+  // 迟到的同图回执不再算数，也不报粘贴失败。
+  receipt(2, "stale_epoch");
+  mount.take(4, { cols: 80, rows: 24 });
+  control("self", 3, { takeId: 4, take: "taken" });
+  expect(images(sent).slice(2)).toEqual([
+    [3, 3, 0, false],
+    [3, 4, 32 * 1024, true],
+  ]);
+  expect(posted.filter((m) => m.t === "paste")).toEqual([]);
+});
+
+test("图片重发后又被拒或写不进：报粘贴没写入，同图其余分片的回执不再重复报", () => {
+  const { mount, posted, control, receipt } = setup();
+  mount.size(80, 24);
+  control("self", 2);
+  mount.image(png(32 * 1024 + 1));
+  receipt(1, "unavailable");
+  receipt(2, "unavailable");
+  expect(posted.filter((m) => m.t === "paste")).toEqual([
+    { t: "paste", mountId: 7, pasteId: 3, result: "rejected" },
+  ]);
+  expect(posted.filter((m) => m.t === "retake")).toEqual([]);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("接管回执迟迟不到：超时后排队的输入报没发出，迟到的 taken 不再把它们发出去", () => {
+  vi.useFakeTimers();
+  const { mount, posted, control, inputs } = setup();
+  mount.size(80, 24);
+  control("none", 1);
+  mount.take(1, { cols: 120, rows: 40 });
+  mount.input(bytes("ab"));
+  vi.advanceTimersByTime(TAKE_RECEIPT_TIMEOUT_MS - 1);
+  expect(posted.filter((m) => m.t === "unsent")).toEqual([]);
+  vi.advanceTimersByTime(1);
+  expect(posted.filter((m) => m.t === "unsent")).toEqual([{ t: "unsent", mountId: 7, bytes: 2 }]);
+  control("self", 2, { takeId: 1, take: "taken" });
+  expect(inputs()).toEqual([]);
+});
+
+test("回执按时到达时不触发超时", () => {
+  vi.useFakeTimers();
+  const { mount, posted, control } = setup();
+  mount.size(80, 24);
+  control("none", 1);
+  mount.take(1, { cols: 120, rows: 40 });
+  mount.input(bytes("a"));
+  control("self", 2, { takeId: 1, take: "taken" });
+  vi.advanceTimersByTime(TAKE_RECEIPT_TIMEOUT_MS * 2);
+  expect(posted.filter((m) => m.t === "unsent")).toEqual([]);
 });

@@ -44,3 +44,9 @@ export function terminalImagePasteResult(result: PasteResult): "written" | "unse
       throw new ImagePasteFailure(terminalImageNotice.failed);
   }
 }
+export {
+  MountUplink,
+  type TakeAnswer,
+  type UplinkImage,
+  type UplinkReceipt,
+} from "./mount-uplink.ts";

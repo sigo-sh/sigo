@@ -16,8 +16,8 @@ import type { TerminalReference } from "../reference.ts";
 //   0x04 take        mountId u32, takeId u32（≥1，客户端分配）, cols u16, rows u16 —— 接管与 RESIZE 合成一条
 //   0x05 resize      mountId u32, epoch u32, cols u16, rows u16 —— 已持有输入权时改尺寸
 //   0x06 input       mountId u32, epoch u32, seq u32（≥1，客户端按挂载递增）, 字节（1..64 KiB）——每条都有回执
-//   0x07 image       mountId u32, pasteId u32, epoch u32, type u8, flags u8（bit0 末片、bit1 括号粘贴）,
-//                    total u32, offset u32, 字节（1..32 KiB）
+//   0x07 image       mountId u32, pasteId u32, epoch u32, seq u32（与 input 同一序号空间）, type u8,
+//                    flags u8（bit0 末片、bit1 括号粘贴）, total u32, offset u32, 字节（1..32 KiB）
 //   0x08 paste_cancel mountId u32, pasteId u32 —— 取消尚未提交的图片粘贴（切换窗格、失焦等，ADR-0027）
 // 下行：
 //   0x41 hello       version u16, maxRecordBytes u32 —— 通道打开后的第一条
@@ -32,7 +32,7 @@ import type { TerminalReference } from "../reference.ts";
 //                    6 目标机返回的路径无法粘贴）
 //   0x48 end         reason u8 —— 通道结束原因，之后 Companion 关闭连接
 //   0x49 input_receipt mountId u32, seq u32, result u8（1 已写入、2 被拒）, reason u8（已写入为 0；被拒 1 代次过期、
-//                    2 本端未持有输入权、3 写不进终端、4 挂载已不在）—— 每条 input 恰好一条（SIGO-300）
+//                    2 本端未持有输入权、3 写不进终端、4 挂载已不在）—— 每条 input 与 image 分片恰好一条（SIGO-300）
 
 export const TERMINAL_RECORDS_VERSION = 1;
 /** WebSocket 子协议：版本不对时握手失败（426），不靠记录里协商。 */
@@ -130,6 +130,8 @@ export type UpstreamRecord =
       mountId: number;
       pasteId: number;
       epoch: number;
+      /** 与 input 共用同一序号空间，逐片回执（`input_receipt`）。 */
+      seq: number;
       imageType: TerminalImageType;
       total: number;
       offset: number;

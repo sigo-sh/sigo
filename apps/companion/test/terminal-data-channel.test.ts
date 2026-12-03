@@ -651,20 +651,36 @@ async function takenMount(open: OpenImageLanding) {
 }
 
 /** 一张图切成两片 image 记录（首片 40 字节）。 */
-function imageRecords(epoch: number, bytes: Buffer, bracketed = true): UpstreamRecord[] {
+function imageRecords(epoch: number, bytes: Buffer, seq = 1, bracketed = true): UpstreamRecord[] {
   const base = { kind: "image", mountId: 1, pasteId: 3, epoch, imageType: "image/png" } as const;
   return [
     {
       ...base,
+      seq,
       total: bytes.length,
       offset: 0,
       last: false,
       bracketed,
       data: bytes.subarray(0, 40),
     },
-    { ...base, total: bytes.length, offset: 40, last: true, bracketed, data: bytes.subarray(40) },
+    {
+      ...base,
+      seq: seq + 1,
+      total: bytes.length,
+      offset: 40,
+      last: true,
+      bracketed,
+      data: bytes.subarray(40),
+    },
   ];
 }
+
+const receipts = (records: DownstreamRecord[]) =>
+  records.flatMap((record) =>
+    record.kind === "input_receipt"
+      ? [record.result === "accepted" ? record.seq : `${record.seq}:${record.reason}`]
+      : [],
+  );
 
 const pasteResult = (records: DownstreamRecord[]) =>
   records.flatMap((record) => (record.kind === "paste" ? [record.result] : []));
@@ -674,6 +690,8 @@ test("图片粘贴：分片按序交给同一 core 实例落盘，收齐核对�
   const { channel, client, written, epoch } = await takenMount(landing.open);
   send(channel, ...imageRecords(epoch, png));
   await expect.poll(() => pasteResult(client.records)).toEqual(["done"]);
+  // 图片分片与输入一样逐片回执（review B6）。
+  expect(receipts(client.records)).toEqual([1, 2]);
   expect(landing.events).toEqual([
     `open t1 pid41 sigo-clipboard.png ${png.length}`,
     "chunk 0+40",
@@ -711,12 +729,53 @@ test("图片粘贴：客户端取消（paste_cancel）后不写路径；格式�
 
   const broken = Buffer.from(png);
   broken[30] = (broken[30] ?? 0) ^ 0xff;
-  send(channel, ...imageRecords(epoch, broken));
+  send(channel, ...imageRecords(epoch, broken, 3));
   await expect.poll(() => pasteResult(client.records)).toEqual(["rejected", "invalid"]);
-
-  send(channel, ...imageRecords(epoch + 1, png));
-  await expect.poll(() => pasteResult(client.records)).toEqual(["rejected", "invalid", "rejected"]);
   expect(written.map(({ command }) => command)).toEqual(["resize 80x24"]);
+});
+
+test("图片分片代次过期或没有输入权：逐片回执被拒并给原因（与输入同一条路），不再借粘贴结果回 rejected", async () => {
+  const landing = fakeLanding();
+  const { channel, client, written, epoch } = await takenMount(landing.open);
+  send(channel, ...imageRecords(epoch + 1, png, 1));
+  await expect.poll(() => receipts(client.records)).toEqual(["1:stale_epoch", "2:stale_epoch"]);
+  // 被拒后同一张图从头重发（新代次、新序号）照常落盘写路径。
+  send(channel, ...imageRecords(epoch, png, 3));
+  await expect.poll(() => pasteResult(client.records)).toEqual(["done"]);
+  expect(receipts(client.records)).toEqual(["1:stale_epoch", "2:stale_epoch", 3, 4]);
+  expect(landing.events.filter((event) => event.startsWith("open"))).toHaveLength(1);
+  expect(written).toHaveLength(2);
+});
+
+test("挂载后立刻接管（早于第一条控制记录）：等控制投影就绪后照常接管并回执，不静默丢掉", async () => {
+  const { channels, written } = fakeCore({ t1: [] });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(
+    channel,
+    { kind: "mount", mountId: 1, visible: true, reference: reference("t1") },
+    { kind: "take", mountId: 1, takeId: 1, cols: 90, rows: 30 },
+  );
+  await expect
+    .poll(() => client.records.find((record) => record.kind === "control" && record.takeId === 1))
+    .toMatchObject({ take: "taken", owner: "self" });
+  expect(written.map(({ command }) => command)).toEqual(["resize 90x30"]);
+});
+
+test("挂载失败前到的接管：回 unmounted，不留悬而未决的接管", async () => {
+  const { channels } = fakeCore({});
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(
+    channel,
+    { kind: "mount", mountId: 1, visible: true, reference: reference("missing") },
+    { kind: "take", mountId: 1, takeId: 1, cols: 90, rows: 30 },
+  );
+  // 挂载已不在时迟到的接管照常回 unmounted（客户端据此收尾），没有接管回执也不会一直等着。
+  await expect
+    .poll(() => client.records.filter((record) => record.kind === "unmounted").at(0))
+    .toEqual({ kind: "unmounted", mountId: 1, reason: "terminal_unavailable" });
+  expect(client.records.some((record) => record.kind === "control")).toBe(false);
 });
 
 test("中继隧道转发的数据通道路径与子协议与本机数据通道一致（SIGO-293）", () => {

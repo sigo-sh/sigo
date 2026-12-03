@@ -350,6 +350,11 @@ export class TerminalControl {
     return "accepted";
   }
 
+  /** 这条流以这张回执此刻持有输入权（未挂起）：数据通道收图片分片时核对，不写字节。 */
+  holds(session: string, reference: ControlVersion & ControlReceipt): boolean {
+    return this.#heldLease(session, reference) !== undefined;
+  }
+
   /** 这条流以这张回执确实持有输入权（未挂起）时给出终端组与租约。 */
   #heldLease(session: string, reference: ControlVersion & ControlReceipt) {
     const group = this.#authorizedObserver(session, reference)?.group;

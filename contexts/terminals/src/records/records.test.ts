@@ -44,6 +44,7 @@ const upstream: UpstreamRecord[] = [
     mountId: 1,
     pasteId: 5,
     epoch: 3,
+    seq: 13,
     imageType: "image/png",
     total: 6,
     offset: 2,
@@ -130,6 +131,24 @@ describe("往返编解码", () => {
         }),
       ),
     ).toBe(wire("0e000000 06 02000000 03000000 05000000 41"));
+    // 图片分片同样带序号（epoch 之后），逐片回执（review B6）。
+    expect(
+      hex(
+        encodeTerminalRecord({
+          kind: "image",
+          mountId: 2,
+          pasteId: 7,
+          epoch: 3,
+          seq: 6,
+          imageType: "image/png",
+          total: 2,
+          offset: 0,
+          last: true,
+          bracketed: false,
+          data: Uint8Array.of(0x89, 0x50),
+        }),
+      ),
+    ).toBe(wire("1d000000 07 02000000 07000000 03000000 06000000 01 01 02000000 00000000 8950"));
     // 输入回执 0x49：结果 1 已写入（原因 0）、2 被拒（原因 1 代次过期 … 4 挂载已不在）。
     expect(
       hex(encodeTerminalRecord({ kind: "input_receipt", mountId: 2, seq: 5, result: "accepted" })),
@@ -287,6 +306,7 @@ describe("非法输入一律失败，不跳过继续", () => {
       mountId: 1,
       pasteId: 1,
       epoch: 1,
+      seq: 1,
       imageType: "image/png",
       total: 4,
       offset: 2,

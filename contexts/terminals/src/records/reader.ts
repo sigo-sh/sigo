@@ -170,6 +170,7 @@ function readUpstream(code: number, reader: Reader): UpstreamRecord {
     default: {
       const pasteId = reader.id("pasteId");
       const epoch = reader.id("epoch");
+      const seq = reader.id("seq");
       const imageType = reader.code(terminalImageTypes, "image type");
       const flags = reader.u8();
       if (flags > 3) outOfRange("image flags");
@@ -178,6 +179,7 @@ function readUpstream(code: number, reader: Reader): UpstreamRecord {
         mountId,
         pasteId,
         epoch,
+        seq,
         imageType,
         total: reader.id("image total"),
         offset: reader.u32(),

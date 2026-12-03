@@ -306,10 +306,13 @@ describe("openTerminalChannel", () => {
     expect(
       tunnel.sent
         .slice(1)
-        .map((record) => record.kind === "image" && [record.offset, record.last, record.epoch]),
+        .map(
+          (record) =>
+            record.kind === "image" && [record.offset, record.last, record.epoch, record.seq],
+        ),
     ).toEqual([
-      [0, false, 3],
-      [32 * 1024, true, 3],
+      [0, false, 3, 1],
+      [32 * 1024, true, 3, 2],
     ]);
     tunnel.push({ kind: "paste", mountId: 1, pasteId: 1, result: "done" });
     await expect(pasted).resolves.toBe("done");
@@ -326,6 +329,36 @@ describe("openTerminalChannel", () => {
     await vi.waitFor(() =>
       expect(tunnel.sent.at(-1)).toEqual({ kind: "paste_cancel", mountId: 1, pasteId: 2 }),
     );
+    channel.close();
+    await reading;
+  });
+
+  it("图片分片被拒（代次过期）：以 InputRejected 拒绝，不等 paste 结果", async () => {
+    const tunnel = new FakeTunnel();
+    tunnel.push(hello);
+    const channel = await openTerminalChannel(
+      environment(tunnel),
+      reference,
+      true,
+      new AbortController().signal,
+    );
+    const reading = (async () => {
+      for await (const _event of channel.events);
+    })();
+    const pasted = channel.pasteImage(
+      3,
+      { type: "image/png", data: Uint8Array.of(1, 2), bracketed: false },
+      new AbortController().signal,
+    );
+    await vi.waitFor(() => expect(tunnel.sent).toHaveLength(2));
+    tunnel.push({
+      kind: "input_receipt",
+      mountId: 1,
+      seq: 1,
+      result: "rejected",
+      reason: "stale_epoch",
+    });
+    await expect(pasted).rejects.toEqual(new InputRejected("stale_epoch"));
     channel.close();
     await reading;
   });

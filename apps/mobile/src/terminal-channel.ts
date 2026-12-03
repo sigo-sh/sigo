@@ -1,8 +1,7 @@
+import { MountUplink } from "@sigo/terminals/client";
 import {
   decodeDownstreamRecord,
   encodeTerminalRecord,
-  MAX_TERMINAL_INPUT_CHUNK_BYTES,
-  TERMINAL_IMAGE_CHUNK_BYTES,
   TerminalRecordReader,
   type ChannelEndReason,
   type ControlHolder,
@@ -26,8 +25,9 @@ import { proveDevice } from "./environment/join.ts";
 
 // 手机的终端数据通道（ADR-0028，SIGO-294）：与 Web 同一种二进制记录，经中继端到端加密隧道直达电脑上的本机数据通道。
 // 一个终端页一条通道、一个挂载；字节原样交给原生 expo-libghostty，不经 JSON / base64 编解码。
-// 接管与 RESIZE 合成一条 take 记录，回执按 takeId 对账；输入与改尺寸带回执里的代次（epoch）。每条输入带序号，
-// Companion 逐条回执（SIGO-300）：代次过期等被拒时字节不写，这里以 `InputRejected` 告诉调用方，草稿不丢。
+// 接管与 RESIZE 合成一条 take 记录，回执按 takeId 对账；输入与改尺寸带回执里的代次（epoch）。每条输入与图片分片
+// 带序号，Companion 逐片回执（SIGO-300）：代次过期等被拒时字节不写，这里以 `InputRejected` 告诉调用方，草稿不丢。
+// takeId、序号与切片由 `@sigo/terminals/client` 的 MountUplink 对账（与 Web 的数据通道 worker 共用）。
 
 const MOUNT_ID = 1;
 
@@ -53,7 +53,7 @@ export class TakeRefused extends Error {
   }
 }
 
-/** 输入被 Companion 拒了，字节没有写进终端（SIGO-300）。 */
+/** 输入或图片分片被 Companion 拒了，字节没有写进终端（SIGO-300）。 */
 export class InputRejected extends Error {
   readonly reason: InputRejection;
   constructor(reason: InputRejection) {
@@ -169,11 +169,13 @@ export async function openTerminalChannel(
   const reader = new TerminalRecordReader(decodeDownstreamRecord);
   const body = tunnel.body[Symbol.asyncIterator]();
   let closed = false;
-  let nextTakeId = 1;
   let nextPasteId = 1;
-  let nextSeq = 1;
-  /** 等回执的输入：每个切片的序号指向同一次写入，最后一片写入后兑现。 */
-  const inputs = new Map<number, { pending: Deferred<void>; remaining: Set<number> }>();
+  /** 一次写入（输入或一张图片）：切片逐片回执；输入在最后一片写入后兑现，图片等 paste 结果。 */
+  interface Sending {
+    pending: Deferred<void>;
+    remaining: number;
+  }
+  const uplink = new MountUplink<Sending>(MOUNT_ID);
   const takes = new Map<number, Deferred<ChannelControl>>();
   const pastes = new Map<number, Deferred<PasteResult>>();
 
@@ -184,12 +186,16 @@ export async function openTerminalChannel(
     for (const pending of [
       ...takes.values(),
       ...pastes.values(),
-      ...[...inputs.values()].map((input) => input.pending),
+      ...uplink.takeInflight().map((sending) => sending.pending),
     ])
       pending.reject(new ChannelClosed());
     takes.clear();
     pastes.clear();
-    inputs.clear();
+  }
+
+  function sending(records: UpstreamRecord[], token: Sending) {
+    token.remaining = records.length;
+    return send(...records);
   }
   signal.addEventListener("abort", close, { once: true });
 
@@ -252,29 +258,26 @@ export async function openTerminalChannel(
             break;
           case "control": {
             const control = controlOf(record);
-            const pending = takes.get(record.takeId);
-            if (pending) {
-              takes.delete(record.takeId);
-              if (record.take === "taken") pending.resolve(control);
-              else
-                pending.reject(
-                  new TakeRefused(record.take === "none" ? "unavailable" : record.take),
-                );
+            const answer = uplink.control(record);
+            const pending = answer && takes.get(answer.takeId);
+            if (answer && pending) {
+              takes.delete(answer.takeId);
+              if (answer.take === "taken") pending.resolve(control);
+              else pending.reject(new TakeRefused(answer.take));
             }
             yield { kind: "control", ...control };
             break;
           }
           case "input_receipt": {
-            const input = inputs.get(record.seq);
-            if (!input) break;
-            if (record.result === "rejected") {
-              for (const seq of input.remaining) inputs.delete(seq);
-              input.pending.reject(new InputRejected(record.reason));
+            const answer = uplink.receipt(record);
+            if (!answer) break;
+            if (answer.result === "rejected") {
+              uplink.forget(answer.token);
+              answer.token.pending.reject(new InputRejected(answer.reason));
               break;
             }
-            inputs.delete(record.seq);
-            input.remaining.delete(record.seq);
-            if (!input.remaining.size) input.pending.resolve();
+            answer.token.remaining -= 1;
+            if (!answer.token.remaining) answer.token.pending.resolve();
             break;
           }
           case "paste": {
@@ -293,29 +296,16 @@ export async function openTerminalChannel(
   return {
     events: events(),
     async take(grid) {
-      const takeId = nextTakeId++;
+      const record = uplink.take(grid);
       const pending = deferred<ChannelControl>();
-      takes.set(takeId, pending);
-      await send({ kind: "take", mountId: MOUNT_ID, takeId, cols: grid.cols, rows: grid.rows });
+      if (record.kind === "take") takes.set(record.takeId, pending);
+      await send(record);
       return pending.promise;
     },
     async input(epoch, bytes) {
       if (!bytes.length) return;
-      const records: UpstreamRecord[] = [];
-      const input = { pending: deferred<void>(), remaining: new Set<number>() };
-      for (let offset = 0; offset < bytes.length; offset += MAX_TERMINAL_INPUT_CHUNK_BYTES) {
-        const seq = nextSeq++;
-        input.remaining.add(seq);
-        inputs.set(seq, input);
-        records.push({
-          kind: "input",
-          mountId: MOUNT_ID,
-          epoch,
-          seq,
-          data: bytes.subarray(offset, offset + MAX_TERMINAL_INPUT_CHUNK_BYTES),
-        });
-      }
-      await send(...records);
+      const input: Sending = { pending: deferred<void>(), remaining: 0 };
+      await sending(uplink.input(bytes, input, epoch), input);
       return input.pending.promise;
     },
     resize(epoch, grid) {
@@ -335,26 +325,19 @@ export async function openTerminalChannel(
         send({ kind: "paste_cancel", mountId: MOUNT_ID, pasteId }).catch(() => undefined);
       };
       pasteSignal.addEventListener("abort", cancel, { once: true });
+      // 分片被拒（代次过期、没有输入权）时以 InputRejected 结束，不再等 paste 结果。
+      const chunks: Sending = { pending: deferred<void>(), remaining: 0 };
+      chunks.pending.promise.catch((error: unknown) => pending.reject(error));
       try {
-        const { data } = image;
-        for (let offset = 0; offset < data.length; offset += TERMINAL_IMAGE_CHUNK_BYTES) {
+        const records = uplink.image({ ...image, pasteId }, chunks, epoch);
+        chunks.remaining = records.length;
+        for (const record of records) {
           pasteSignal.throwIfAborted();
-          const chunk = data.subarray(offset, offset + TERMINAL_IMAGE_CHUNK_BYTES);
-          await send({
-            kind: "image",
-            mountId: MOUNT_ID,
-            pasteId,
-            epoch,
-            imageType: image.type,
-            total: data.length,
-            offset,
-            last: offset + chunk.length === data.length,
-            bracketed: image.bracketed,
-            data: chunk,
-          });
+          await send(record);
         }
         return await pending.promise;
       } finally {
+        uplink.forget(chunks);
         pasteSignal.removeEventListener("abort", cancel);
         pastes.delete(pasteId);
       }

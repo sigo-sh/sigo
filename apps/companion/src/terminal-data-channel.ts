@@ -95,6 +95,9 @@ interface Mount {
   /** 正在查看的 core 实例（图片落盘要核对同一实例）。 */
   route?: CoreObservationRoute;
   images?: MountImages;
+  /** 控制投影就绪（第一条控制事件到达）或挂载已结束时兑现：早于它到的接管等它（review B8）。 */
+  watching: Promise<void>;
+  settleWatching: () => void;
 }
 
 export class TerminalDataChannels {
@@ -250,8 +253,9 @@ class DataChannel implements OpenChannel {
       return this.#mount(record.mountId, record.reference, record.visible, record.screenOnly);
     const mount = this.#mounts.get(record.mountId);
     if (!mount) {
-      // 已卸载或已结束的挂载上迟到的记录：告诉客户端它已不在，不结束整条通道；输入照样给回执。
-      if (record.kind === "input") this.#rejectInput(record, "unmounted");
+      // 已卸载或已结束的挂载上迟到的记录：告诉客户端它已不在，不结束整条通道；输入与图片分片照样给回执。
+      if (record.kind === "input" || record.kind === "image")
+        this.#rejectInput(record, "unmounted");
       this.#send({ kind: "unmounted", mountId: record.mountId, reason: "unmounted" });
       return;
     }
@@ -299,17 +303,7 @@ class DataChannel implements OpenChannel {
         return;
       }
       case "image":
-        if (!this.#access.mayControl()) {
-          this.#send({
-            kind: "paste",
-            mountId: mount.id,
-            pasteId: record.pasteId,
-            result: "rejected",
-          });
-          return;
-        }
-        // 不等落盘：图片在自己的串行链上进行，后面的按键记录照常处理。
-        this.#images(mount).receive(record);
+        this.#image(mount, record);
         return;
       case "paste_cancel":
         mount.images?.cancel(record.pasteId);
@@ -336,6 +330,33 @@ class DataChannel implements OpenChannel {
       this.#send({ kind: "input_receipt", mountId: mount.id, seq: record.seq, result: "accepted" });
     // conflict：租约已不在本端或已挂起（转到后台、别处接管后代次还没传到这里）。
     else this.#rejectInput(record, result === "conflict" ? "not_held" : "unavailable");
+  }
+
+  /**
+   * 图片分片与输入同一条回执路（review B6）：到达时核对代次与输入权，逐片回执。被拒的那次粘贴就此撤掉（不再另回
+   * paste 结果），客户端按回执重新接管后从头重发。收下的分片不等落盘，图片在自己的串行链上进行。
+   */
+  #image(mount: Mount, record: Extract<UpstreamRecord, { kind: "image" }>) {
+    const rejection = this.#holdRejection(mount, record.epoch);
+    if (rejection) {
+      mount.images?.drop(record.pasteId);
+      return this.#rejectInput(record, rejection);
+    }
+    this.#images(mount).receive(record);
+    this.#send({ kind: "input_receipt", mountId: mount.id, seq: record.seq, result: "accepted" });
+  }
+
+  /** 以这个代次能不能写：没有租约或租约挂起为 not_held，代次不是当前租约为 stale_epoch。 */
+  #holdRejection(mount: Mount, epoch: number): InputRejection | undefined {
+    const { lease, streamId } = mount;
+    if (!lease || !streamId || !this.#access.mayControl()) return "not_held";
+    if (lease.epoch !== epoch) return "stale_epoch";
+    return this.#options.terminalControl.holds(this.#access.controlScopeId, {
+      streamId,
+      ...lease,
+    })
+      ? undefined
+      : "not_held";
   }
 
   #rejectInput(record: { mountId: number; seq: number }, reason: InputRejection) {
@@ -393,6 +414,7 @@ class DataChannel implements OpenChannel {
       screenOnly,
       visibilityRevision: 0,
       epoch: 0,
+      ...pendingWatch(),
     };
     this.#mounts.set(id, mount);
     void this.#run(mount);
@@ -443,6 +465,7 @@ class DataChannel implements OpenChannel {
       reason = error instanceof TerminalUnavailable ? "terminal_unavailable" : "core_unavailable";
     } finally {
       unwatch?.();
+      mount.settleWatching();
       void events.return(undefined).catch(() => undefined);
     }
     if (signal.aborted || this.#mounts.get(mount.id) !== mount) return;
@@ -469,6 +492,7 @@ class DataChannel implements OpenChannel {
     }
     mount.last = controlRecord(mount, event, 0, "none");
     this.#send(mount.last);
+    mount.settleWatching();
   }
 
   #setVisible(mount: Mount, visible: boolean) {
@@ -488,6 +512,12 @@ class DataChannel implements OpenChannel {
    * 新代次；冲突或 core 不可用时回执带结果与当前状态。不自动重试。
    */
   async #take(mount: Mount, takeId: number, grid: { cols: number; rows: number }) {
+    // 挂载后立刻到的接管（客户端排好版就 presize）：等控制投影就绪再接，回执不能因为还没有 control 而落空。
+    // 挂载在此之前失败时已回 unmounted，客户端据此收尾。
+    if (!mount.last) {
+      await mount.watching;
+      if (this.#mounts.get(mount.id) !== mount || !mount.last) return;
+    }
     const reply = (take: TakeResult) => {
       if (mount.last && this.#mounts.get(mount.id) === mount)
         this.#send({ ...mount.last, takeId, take });
@@ -519,6 +549,12 @@ class DataChannel implements OpenChannel {
     mount.lease = { ...result, epoch: mount.epoch };
     reply("taken");
   }
+}
+
+function pendingWatch(): Pick<Mount, "watching" | "settleWatching"> {
+  let settleWatching!: () => void;
+  const watching = new Promise<void>((resolve) => (settleWatching = resolve));
+  return { watching, settleWatching };
 }
 
 function controlRecord(

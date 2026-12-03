@@ -7,24 +7,31 @@
 //   放回队首，请主线程按 ADR-0016 重新接管，回执到后按原顺序重发一次；重发不了或又被拒时告诉主线程没发出。
 // - 本端持有时改尺寸同样本地先定：PTY 回报追上本地尺寸之前，中途回报的旧尺寸不把画面拉回去。
 // - 别人持有时不发尺寸（后台挂着、窗格变化都不算获得注意）；画面跟对方的 PTY 尺寸。
+// - 接管回执 `TAKE_RECEIPT_TIMEOUT_MS` 内没到（Companion 卡住、通道半断）：不再等，排队内容报没发出。
+// - 图片分片与输入同一序号空间、逐片回执（review B6）；被拒时整张图和输入一样放回重发一次。
+// 代次、takeId、序号与切片由 `@sigo/terminals/client` 的 MountUplink 对账（手机共用）。
 // 与传输、解析引擎无关：效果经 ports 交出，单测直接驱动。
-import {
-  MAX_TERMINAL_INPUT_CHUNK_BYTES,
-  TERMINAL_IMAGE_CHUNK_BYTES,
-  type ControlRecord,
-  type InputReceipt,
-  type TerminalGrid,
-  type UpstreamRecord,
+import { MountUplink } from "@sigo/terminals/client";
+import type {
+  ControlRecord,
+  InputReceipt,
+  TerminalGrid,
+  UpstreamRecord,
 } from "@sigo/terminals/contract";
 
 import type { FromChannel, ToChannel } from "./channel-protocol.ts";
 
+/** 接管发出后等回执的上限：Companion 正常在 openActive（数百毫秒）后回执。 */
+export const TAKE_RECEIPT_TIMEOUT_MS = 5000;
+
 type ImageMessage = Extract<ToChannel, { t: "image" }>;
-/** 排在接管回执之后的上行内容：输入字节，或一整张待切片的图片。 */
-type Queued =
-  /** `resent`：被拒后放回来的输入，再被拒就不重试。 */
+/**
+ * 排在接管回执之后、或已发出等回执的上行内容：输入字节，或一整张图片（按片发出）。
+ * `resent`：被拒后放回来的，再被拒就不重试。
+ */
+type Sending =
   | { readonly kind: "input"; readonly data: Uint8Array; readonly resent?: true }
-  | { readonly kind: "image"; readonly image: ImageMessage };
+  | { readonly kind: "image"; readonly image: ImageMessage; readonly resent?: true };
 
 export interface ChannelMountPorts {
   send(record: UpstreamRecord): void;
@@ -40,18 +47,15 @@ const same = (a: TerminalGrid | undefined, b: TerminalGrid | undefined) =>
 export class ChannelMount {
   readonly id: number;
   readonly #ports: ChannelMountPorts;
+  readonly #uplink: MountUplink<Sending>;
   /** 窗格可见（前台标签或场景槽）；后台标签里本机持有的终端租约挂起，控制状态是 none。 */
   #visible: boolean;
-  #epoch = 0;
   #owner: ControlRecord["owner"] = "none";
-  /** 等回执的接管；有它时输入排队。 */
-  #pendingTake: number | undefined;
-  readonly #queue: Queued[] = [];
+  /** 等接管回执时排队的内容。 */
+  readonly #queue: Sending[] = [];
   /** 被拒的输入等主线程重新接管（已发 retake，还没收到 take）；期间新输入也排队，保持顺序。 */
   #awaitingTake = false;
-  #nextSeq = 1;
-  /** 已发出、还没回执的输入（按序号顺序）。 */
-  readonly #inflight = new Map<number, { data: Uint8Array; resent: boolean }>();
+  #takeTimer: ReturnType<typeof setTimeout> | undefined;
   /** core 回报的 PTY 尺寸。 */
   #pty: TerminalGrid | undefined;
   /** 本地先定的尺寸：接管或改尺寸已发出，PTY 还没跟上。 */
@@ -63,10 +67,15 @@ export class ChannelMount {
     this.id = id;
     this.#visible = visible;
     this.#ports = ports;
+    this.#uplink = new MountUplink(id);
   }
 
   get engineMounted(): boolean {
     return this.#drawn !== undefined;
+  }
+
+  get #holding(): boolean {
+    return this.#uplink.pendingTake !== undefined || this.#awaitingTake;
   }
 
   setVisible(visible: boolean) {
@@ -83,18 +92,18 @@ export class ChannelMount {
   }
 
   control(record: ControlRecord) {
-    this.#epoch = record.epoch;
     this.#owner = record.owner;
-    if (record.takeId !== 0 && record.takeId === this.#pendingTake) {
-      this.#pendingTake = undefined;
-      if (record.take === "taken") for (const item of this.#queue.splice(0)) this.#flush(item);
+    const answer = this.#uplink.control(record);
+    if (answer?.latest) {
+      this.#stopTakeTimer();
+      if (answer.take === "taken") for (const item of this.#queue.splice(0)) this.#write(item);
       else {
         this.discard();
         this.#local = undefined;
       }
     }
     // 别人持有、本端也没有接管在途：画面跟对方的 PTY 尺寸（ADR-0016：尺寸归最近被看着的一端，另一端留白）。
-    if (this.#owner === "other" && this.#pendingTake === undefined) this.#local = undefined;
+    if (this.#owner === "other" && this.#uplink.pendingTake === undefined) this.#local = undefined;
     this.#apply();
     this.#ports.post({
       t: "control",
@@ -110,9 +119,10 @@ export class ChannelMount {
 
   /** 接管加 RESIZE（不等回执）：本地画面当场按目标尺寸 reflow。 */
   take(takeId: number, grid: TerminalGrid) {
-    this.#pendingTake = takeId;
     this.#awaitingTake = false;
-    this.#ports.send({ kind: "take", mountId: this.id, takeId, ...grid });
+    this.#ports.send(this.#uplink.take(grid, takeId));
+    this.#stopTakeTimer();
+    this.#takeTimer = setTimeout(() => this.#takeTimedOut(), TAKE_RECEIPT_TIMEOUT_MS);
     this.#local = same(grid, this.#pty) ? undefined : grid;
     this.#apply();
   }
@@ -121,26 +131,19 @@ export class ChannelMount {
     // 没有输入权时改尺寸要经接管（主线程负责发 take）。后台标签里的窗格例外：本机持有的终端租约挂起，
     // 尺寸照发，Companion 只认挂起的本端租约（ADR-0016 修订），别人持有时它不写。
     const background = this.#owner === "none" && !this.#visible;
-    if ((this.#owner !== "self" && !background) || this.#pendingTake !== undefined) return;
-    this.#ports.send({ kind: "resize", mountId: this.id, epoch: this.#epoch, ...grid });
+    if ((this.#owner !== "self" && !background) || this.#uplink.pendingTake !== undefined) return;
+    this.#ports.send({ kind: "resize", mountId: this.id, epoch: this.#uplink.epoch, ...grid });
     this.#local = same(grid, this.#pty) ? undefined : grid;
     this.#apply();
   }
 
   input(data: Uint8Array) {
     if (data.byteLength === 0) return;
-    if (this.#pendingTake !== undefined || this.#awaitingTake)
-      this.#queue.push({ kind: "input", data });
-    else if (this.#owner === "self") this.#writeInput(data);
-    // 没有输入权也没在接管：不写（主线程先发 take 再发输入）。
-    else this.#ports.post({ t: "unsent", mountId: this.id, bytes: data.byteLength });
+    this.#submit({ kind: "input", data });
   }
 
   image(image: ImageMessage) {
-    if (this.#pendingTake !== undefined || this.#awaitingTake)
-      this.#queue.push({ kind: "image", image });
-    else if (this.#owner === "self") this.#writeImage(image);
-    else this.#rejectPaste(image.pasteId);
+    this.#submit({ kind: "image", image });
   }
 
   cancelPaste(pasteId: number) {
@@ -154,36 +157,30 @@ export class ChannelMount {
     } else this.#ports.send({ kind: "paste_cancel", mountId: this.id, pasteId });
   }
 
-  /** Companion 对一条输入的回执。 */
+  /** Companion 对一条输入或一片图片的回执。 */
   receipt(record: InputReceipt) {
-    const sent = this.#inflight.get(record.seq);
+    const answer = this.#uplink.receipt(record);
     // 已经随前面那条被拒的一起放回队列（或挂载已结束）：这条回执不用再管。
-    if (!sent) return;
-    if (record.result === "accepted") {
-      this.#inflight.delete(record.seq);
+    if (!answer || answer.result === "accepted") return;
+    const retry = answer.reason === "stale_epoch" || answer.reason === "not_held";
+    if (!retry) {
+      // 写不进、挂载已不在：只这一次算没发出（同一张图的其余分片随之撤回），之后的各等各的回执。
+      this.#uplink.forget(answer.token);
+      this.#reportUnsent(answer.token);
       return;
     }
-    const retry = record.reason === "stale_epoch" || record.reason === "not_held";
-    if (!retry || sent.resent) {
-      this.#inflight.delete(record.seq);
-      this.#ports.post({ t: "unsent", mountId: this.id, bytes: sent.data.byteLength });
-      return;
-    }
-    // 同一代次上之后发出的输入也会被拒：一起按原顺序放回队首（它们发得比队列里的都早）。
-    const back: Queued[] = [];
-    let unsent = 0;
-    let after = false;
-    for (const [seq, item] of this.#inflight) {
-      after ||= seq === record.seq;
-      if (!after) continue;
-      this.#inflight.delete(seq);
-      if (item.resent) unsent += item.data.byteLength;
-      else back.push({ kind: "input", data: item.data, resent: true });
-    }
+    // 同一代次上之后发出的也会被拒：一起取回（同一张图的其余分片随之撤回）。
+    const rejected = [answer.token, ...this.#uplink.takeInflight(record.seq)].filter(
+      (item, index, all) => all.indexOf(item) === index,
+    );
+    const back: Sending[] = [];
+    for (const item of rejected)
+      if (item.resent) this.#reportUnsent(item);
+      else back.push({ ...item, resent: true });
+    // 它们发得比队列里的都早：按原顺序放回队首。
     this.#queue.unshift(...back);
-    if (unsent) this.#ports.post({ t: "unsent", mountId: this.id, bytes: unsent });
     // 已有接管在途：排在它的回执之后；否则请主线程重新接管（它决定能不能接、按什么尺寸接）。
-    if (this.#pendingTake === undefined && !this.#awaitingTake) {
+    if (back.length && !this.#holding) {
       this.#awaitingTake = true;
       this.#ports.post({ t: "retake", mountId: this.id });
     }
@@ -196,25 +193,39 @@ export class ChannelMount {
     this.discard();
   }
 
-  /** 接管被拒：排队的内容丢弃，告诉主线程没发出。 */
+  /** 接管被拒或超时：排队的内容丢弃，告诉主线程没发出。 */
   discard() {
-    let bytes = 0;
-    for (const item of this.#queue.splice(0)) {
-      if (item.kind === "input") bytes += item.data.byteLength;
-      else this.#rejectPaste(item.image.pasteId);
-    }
-    this.#pendingTake = undefined;
+    const queued = this.#queue.splice(0);
+    this.#uplink.abandonTake();
+    this.#stopTakeTimer();
     this.#awaitingTake = false;
-    if (bytes) this.#ports.post({ t: "unsent", mountId: this.id, bytes });
+    this.#reportUnsent(...queued);
   }
 
-  /** 挂载结束：排队的与还没回执的输入都算没发出。 */
+  /** 挂载结束：排队的与还没回执的都算没发出。 */
   end() {
-    let bytes = 0;
-    for (const item of this.#inflight.values()) bytes += item.data.byteLength;
-    this.#inflight.clear();
+    this.#reportUnsent(...this.#uplink.takeInflight());
     this.discard();
-    if (bytes) this.#ports.post({ t: "unsent", mountId: this.id, bytes });
+  }
+
+  #submit(item: Sending) {
+    if (this.#holding) this.#queue.push(item);
+    else if (this.#owner === "self") this.#write(item);
+    // 没有输入权也没在接管：不写（主线程先发 take 再发输入）。
+    else this.#reportUnsent(item);
+  }
+
+  #takeTimedOut() {
+    this.#takeTimer = undefined;
+    this.discard();
+    this.#local = undefined;
+    this.#apply();
+  }
+
+  #stopTakeTimer() {
+    if (this.#takeTimer === undefined) return;
+    clearTimeout(this.#takeTimer);
+    this.#takeTimer = undefined;
   }
 
   /** 引擎网格 = 本地先定的尺寸，否则 PTY 尺寸；变了就改引擎并告诉主线程（视图跟着改）。 */
@@ -228,41 +239,25 @@ export class ChannelMount {
     this.#ports.post({ t: "grid", mountId: this.id, ...target });
   }
 
+  /** 没发出的输入合并成一条 `unsent`，图片各回一条粘贴未写入。 */
+  #reportUnsent(...items: Sending[]) {
+    let bytes = 0;
+    for (const item of items)
+      if (item.kind === "input") bytes += item.data.byteLength;
+      else this.#rejectPaste(item.image.pasteId);
+    if (bytes) this.#ports.post({ t: "unsent", mountId: this.id, bytes });
+  }
+
   #rejectPaste(pasteId: number) {
     this.#ports.post({ t: "paste", mountId: this.id, pasteId, result: "rejected" });
   }
 
-  #flush(item: Queued) {
-    if (item.kind === "input") this.#writeInput(item.data, item.resent);
-    else this.#writeImage(item.image);
-  }
-
-  /** 图片按 ≤32 KiB 切成 image 记录，带此刻的代次；末片带括号粘贴模式。 */
-  #writeImage(image: ImageMessage) {
-    const { data } = image;
-    for (let offset = 0; offset < data.byteLength; offset += TERMINAL_IMAGE_CHUNK_BYTES) {
-      const chunk = data.subarray(offset, offset + TERMINAL_IMAGE_CHUNK_BYTES);
-      this.#ports.send({
-        kind: "image",
-        mountId: this.id,
-        pasteId: image.pasteId,
-        epoch: this.#epoch,
-        imageType: image.type,
-        total: data.byteLength,
-        offset,
-        last: offset + chunk.byteLength === data.byteLength,
-        bracketed: image.bracketed,
-        data: chunk,
-      });
-    }
-  }
-
-  #writeInput(data: Uint8Array, resent = false) {
-    for (let offset = 0; offset < data.byteLength; offset += MAX_TERMINAL_INPUT_CHUNK_BYTES) {
-      const seq = this.#nextSeq++;
-      const chunk = data.subarray(offset, offset + MAX_TERMINAL_INPUT_CHUNK_BYTES);
-      this.#inflight.set(seq, { data: chunk, resent });
-      this.#ports.send({ kind: "input", mountId: this.id, epoch: this.#epoch, seq, data: chunk });
-    }
+  /** 按片发出，带此刻的代次；每片等 Companion 回执。 */
+  #write(item: Sending) {
+    const records =
+      item.kind === "input"
+        ? this.#uplink.input(item.data, item)
+        : this.#uplink.image(item.image, item);
+    for (const record of records) this.#ports.send(record);
   }
 }
