@@ -58,6 +58,7 @@ export const WEB_RADIUS = {
   container: 10,
   group: 12,
   surface: 12,
+  pane: 14,
   panel: 16,
   full: 999,
 } as const;
@@ -70,6 +71,7 @@ export const WEB_RADIUS_USAGE: Readonly<Record<keyof typeof WEB_RADIUS, string>>
   group:
     "Inset grouped list backgrounds in floating panels, system-settings style (decision 0055).",
   surface: "Dialogs, panel-sized overlays, the AppShell inset content panel.",
+  pane: "Terminal pane cards in the workspace grid (decision 0055).",
   panel: "Floating panels inside the window: sidebar and home panel (decision 0055).",
   full: "Capsules: buttons, segmented controls, inputs, message composer, avatars, status dots (Tailwind rounded-full; decision 0055).",
 } as const satisfies Readonly<Record<keyof typeof WEB_RADIUS, string>>;
@@ -88,7 +90,7 @@ const px = (value: number) => `${value}px`;
 
 export function webRadiusDeclarations(): WebRadiusDeclaration[] {
   return [
-    ...(["mark", "control", "row", "container", "group", "surface", "panel"] as const).map(
+    ...(["mark", "control", "row", "container", "group", "surface", "pane", "panel"] as const).map(
       (name) => ({
         name,
         value: px(WEB_RADIUS[name]),

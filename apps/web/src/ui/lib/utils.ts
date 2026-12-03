@@ -19,6 +19,7 @@ const twMerge = extendTailwindMerge({
         "container",
         "group",
         "surface",
+        "pane",
         "panel",
       ],
       text: [

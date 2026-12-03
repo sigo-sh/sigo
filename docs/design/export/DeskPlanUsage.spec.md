@@ -3,7 +3,7 @@
 # Desktop · 套餐与用量（DeskPlanUsage）
 
 - 源码：[DeskPlanUsage.dc.html](../DeskPlanUsage.dc.html)
-- 源码哈希：`sha256:01c074deaf0528ad`
+- 源码哈希：`sha256:bdabde466cfa72f4`
 - 页面标题：Desktop · 套餐与用量
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

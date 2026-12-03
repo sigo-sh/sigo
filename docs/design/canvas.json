@@ -494,13 +494,6 @@
       "w": 390,
       "h": 844,
       "title": "iOS · Bot 会话"
-    },
-    "DeskShellMac.dc.html": {
-      "x": 24320,
-      "y": 0,
-      "w": 1440,
-      "h": 900,
-      "title": "Desktop · macOS 风格试样"
     }
   },
   "createdOnFiles": {
@@ -659,8 +652,7 @@
     "DeskBotNew.dc.html",
     "DeskPlanUsage.dc.html",
     "IOSBotsList.dc.html",
-    "IOSBotChat.dc.html",
-    "DeskShellMac.dc.html"
+    "IOSBotChat.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"

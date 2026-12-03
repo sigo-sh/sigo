@@ -4,7 +4,7 @@ component: apps/web/src/ui/segmented-toggle-group.tsx#SegmentedToggleGroup
 
 # SegmentedToggleGroup 分段切换
 
-单选分段控件：设置行右侧的「舒适 / 紧凑」、窗格标题栏「终端 / 对话」、行内 `$` / `%` 小切换。按设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成浅底胶囊里套一个白色滑块，试样见画板 [DeskShellMac](../../../../docs/design/DeskShellMac.dc.html) 主页面板「任务 / 资料」和窗格卡片「终端 / 对话」。
+单选分段控件：设置行右侧的「舒适 / 紧凑」、窗格标题栏「终端 / 对话」、行内 `$` / `%` 小切换。按设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成浅底胶囊里套一个白色滑块，画板见 [PaneCard](../../../../docs/design/PaneCard.dc.html) 标题栏「终端 / 对话」和 [DeskShell](../../../../docs/design/DeskShell.dc.html) 顶栏标签页。
 
 ## 结构
 

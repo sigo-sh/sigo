@@ -3,7 +3,7 @@
 # 组件 · 终端视口（TerminalViewport）
 
 - 源码：[TerminalViewport.dc.html](../TerminalViewport.dc.html)
-- 源码哈希：`sha256:95bd6e73c975aed4`
+- 源码哈希：`sha256:6a1000cf442534df`
 - 页面标题：组件 · 终端视口
 - 分组：共享组件
 - 预览尺寸：720 × 360
@@ -22,8 +22,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| state=latest / history / fit / original / fullscreen | desktop | partial | 8 |
-| state=latest / history / fit / original / fullscreen | web | partial | 8 |
+| state=latest / history / fit / original / fullscreen | desktop | partial | 9 |
+| state=latest / history / fit / original / fullscreen | web | partial | 9 |
 
 状态截图（运行 `pnpm design:render TerminalViewport` 生成到 `docs/design/export/TerminalViewport/`，2×，不提交）：
 
@@ -46,7 +46,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--fg`、`--fg-subtle`、`--fg-terminal`、`--fill-regular`、`--surface-card`
+`--elevation-rest`、`--fg`、`--fg-subtle`、`--fg-terminal`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-container`、`--surface-card`、`--surface-float`、`--surface-terminal`
 
 ## 结构
 

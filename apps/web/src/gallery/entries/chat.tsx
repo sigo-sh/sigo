@@ -62,7 +62,7 @@ function RequestCardGallery() {
   );
 }
 
-// 胶囊消息输入框（决策 0055）：Bot 对话底部，宽度取 DeskShellMac 主区正文最宽 680。
+// 胶囊消息输入框（决策 0055）：Bot 对话底部，宽度取 DeskBotChat 主区正文最宽 680。
 function MessageComposerGallery() {
   return (
     <>

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { renderBoardStylesheets } from "../src/board.ts";
+import { boardShapeNames, renderBoardStylesheets } from "../src/board.ts";
 import { DEPRECATED_WEB_TOKENS, RETAINED_TOKENS, tokenCatalog } from "../src/catalog.ts";
 import {
   boardName,
@@ -110,14 +110,16 @@ function runChecks(): TokenIssue[] {
   ]).filter((file) => !GENERATED_OR_TEST.test(file.path));
   // 壳引用检查连 Gallery 一起扫：Gallery 的类名同样会被 Tailwind 静默丢弃。
   const webShell = webShellFiles();
-  const local = new Set(boards.flatMap((board) => classifyBoardReferences(board, entries).local));
+  const local = new Set(
+    boards.flatMap((board) => classifyBoardReferences(board, entries, boardShapeNames()).local),
+  );
   console.log(
     `画板 ${boards.length} 张；画板本地变量（非 token）：${[...local].sort().join("、") || "无"}`,
   );
   return [
     ...checkModeSlots(entries),
     ...checkContrast(COLOR_TOKENS),
-    ...checkBoardReferences(boards, entries),
+    ...checkBoardReferences(boards, entries, boardShapeNames()),
     ...checkBoardRedefinitions(boards, entries, readRedefinitionBaseline()),
     ...checkDanglingTokens(entries, sources, RETAINED_TOKENS),
     ...checkShellReferences(webShell, webThemeCss),

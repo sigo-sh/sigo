@@ -12,12 +12,12 @@ component: apps/web/src/ui/chat-thread.tsx#ChatThread
 - 根：纵向 flex，铺满父容器；不 `bare` 时自带 `surface-card` 底。
 - 消息区：可滚动，内边距 16 / 20，消息贴底排列（内容超高时仍能滚到最上面），消息间距 14，正文 13 / 20。`entries` 按 `kind` 画：
   - `separator`：会话分隔线（`role="separator"`，`line-hair` 两侧线，「新对话 · 10:12」）。
-  - `user`：右对齐气泡，`fill-segment` 底，圆角 12，最大宽 78%。
-  - `agent`：正文不加气泡；`spans` 里的 `{ code }` 是行内代码（`fill-segment` 底、`accent` 字、等宽）。
-  - `tools`：工具调用行，高 28，可展开按钮：箭头、类型图标（命令 / 文件 / 思考）、名称（命令等宽）、摘要（`fg-subtle`，截断）、完成点（`status-done`）。展开后显示 `detail` 原文。
+  - `user`：右对齐气泡，`fill-regular` 底，圆角 16（`radius-panel`），最大宽 78%。
+  - `agent`：正文不加气泡；`spans` 里的 `{ code }` 是行内代码（`fill-regular` 底、`radius-mark`、`accent` 字、等宽）。
+  - `tools`：工具调用行，高 28，圆角 `radius-row`，可展开按钮：箭头、类型图标（命令 / 文件 / 思考）、名称（命令等宽）、摘要（`fg-subtle`，截断）、完成点（`status-done`）。展开后显示 `detail` 原文。
   - `checklist`：一句标题加清单，每项完成点、等宽票号（宽 64）、名字。
 - 请求卡片：传了 `request` 时固定在输入框上方，左右外边距 12，见 [RequestCard](./request-card.spec.md)（`platform=desk`）。
-- 输入框：外边距 10 / 12 / 12，圆角 10，`fill-segment` 底加 `line-hair` 细线；两行文本框（占位「给 claude 发消息，发送即接管」）、说明「⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端」、发送按钮（28，`accent` 底）。⏎ 发送、⇧⏎ 换行，输入法组合中的回车只确认候选；空白草稿不发送。
+- 输入框：外边距 10 / 12 / 12，[MessageComposer](./message-composer.spec.md) 的浮起胶囊样子（高 44、全圆角、`surface-float` 底加 `elevation-rest` 与 0.5px `line-hair` 细环，决策 0055），窗格里不带「+」和麦克风；单行起的文本框（占位「给 claude 发消息，发送即接管」）、右侧 36 的实心圆发送按钮（`fill-primary` 底、`fg-on-primary` 箭头）；胶囊下方说明「⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端」。⏎ 发送、⇧⏎ 换行，输入法组合中的回车只确认候选；空白草稿不发送。
 
 ## 变体
 
@@ -42,19 +42,22 @@ component: apps/web/src/ui/chat-thread.tsx#ChatThread
 ## Token
 
 - `surface-card`：不 `bare` 时的表面
-- `fill-segment`：用户气泡、行内代码底、输入框底
+- `fill-regular`：用户气泡、行内代码底
+- `surface-float`：输入胶囊底
+- `elevation-rest`：输入胶囊阴影
+- `fill-primary`：发送按钮底
+- `fg-on-primary`：发送按钮图标
 - `fill-hover`：工具调用行悬停
-- `line-hair`：会话分隔线、输入框细线
+- `line-hair`：会话分隔线、输入胶囊细环
 - `line-focus`：键盘焦点环
 - `fg`：正文
 - `fg-muted`：工具名、列表次要文字
 - `fg-subtle`：分隔线文字、摘要、输入说明
-- `accent`：行内代码、发送按钮底
-- `fg-on-accent`：发送按钮图标
+- `accent`：行内代码
 - `status-done`：工具调用完成点、清单完成点
-- `radius-container`：输入框圆角
-- `radius-control`：发送按钮、工具调用行圆角
-- `radius-surface`：用户气泡圆角
+- `radius-row`：工具调用行圆角
+- `radius-panel`：用户气泡圆角
+- `radius-mark`：行内代码圆角
 - `font-mono`：行内代码、命令名、票号
 
 ## 可访问语义
@@ -73,4 +76,6 @@ component: apps/web/src/ui/chat-thread.tsx#ChatThread
 
 ## 偏差
 
-无。画板固定文案改成 `entries` 数据见上面「Props 对应」；真实工作台里 `chatAvailable` 固定为 false、对话视图还进不去，等 ADR-0012 数据层（见 PaneCard 规格）。
+- 画板已按决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成 macOS 原生风格（胶囊输入框、实心圆发送、气泡圆角 16），代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
+
+其余无。画板固定文案改成 `entries` 数据见上面「Props 对应」；真实工作台里 `chatAvailable` 固定为 false、对话视图还进不去，等 ADR-0012 数据层（见 PaneCard 规格）。

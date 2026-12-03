@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 插入文件（MainInsertFile）
 
 - 源码：[MainInsertFile.dc.html](../MainInsertFile.dc.html)
-- 源码哈希：`sha256:97d31753b7f5ab8b`
+- 源码哈希：`sha256:fb2cdd593dec0c90`
 - 页面标题：Sigo 工作台 · 插入文件
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

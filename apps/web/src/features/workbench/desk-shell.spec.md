@@ -9,9 +9,9 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 
 ## 结构
 
-- 根：`DeskShell` 的整窗网格，底色 `surface-ground`，侧栏、标签栏、底栏直接落在底色上，不画分隔线；窗口不透明。没有侧栏时根元素只做透明容器（`contents`）。
-- 侧栏：桌面窗口按钮（仅 `platform=desktop`）、按电脑筛选、Inbox（等你处理的终端）、Spaces（按电脑分组，`tile-*` 方块）、底部设置和账号入口。失联的电脑在侧栏标出失联时长。
-- 标签栏：`role="tablist"` 占满 Space 名称与右侧工具之间的可用宽度，标签从左排列，「新建标签」紧随其后，放不下时横向滚动。右侧可显示「正在查看」胶囊（`viewer`）。
+- 根：`DeskShell` 的整窗网格，底色 `surface-canvas`，主区不包边，标签栏、窗格区、底栏直接铺在画布上（决策 0055）。没有侧栏时根元素只做透明容器（`contents`）。
+- 侧栏：浮在窗口内的圆角面板（宽 280，四周留 8，`radius-panel`），`surface-vibrancy` 半透明材质加 `elevation-sidebar`，不画分隔线（macOS 桌面实际走原生 vibrancy）。顶部是窗口按钮（仅 `platform=desktop`）、收起、新建，下面一个胶囊搜索框（⌘K）。分组标题 12 / 600 `fg-subtle`，不画常驻折叠箭头，分组之间靠留白。Bots 行两行（头像 32、名字 + 时间、最后一句话 + 实心琥珀计数胶囊，行高约 50）；Space 行高 34，前面是 22 的 `tile-*` 圆角方块（`radius-control`）；选中行是 `radius-row` 的 `fill-selected` 浅灰底。底部账号行：头像 30、名字、套餐胶囊、添加手机、设置。失联的电脑在侧栏标出失联时长。
+- 标签栏：高 52，左边 Space 方块加名字；`role="tablist"` 是 `fill-regular` 浅底胶囊，选中标签是 `surface-float` 白滑块加 `elevation-rest`；后面是圆形「新建标签」按钮（`surface-float` 加细环），再右是「正在查看」胶囊（`viewer`）。
 - 窗格区：按布局平铺 [PaneCard](../../ui/pane-card.spec.md) 卡片，卡片间距 6，超过 4 个窗格收到 4；只有一个窗格（含单个终端页）时同样是焦点卡片，四周留 6。`dimMain` 时标签栏和窗格区调暗 45%、去色、不接受指针，侧栏和底栏不变；`workNotice` 是浮在工作区上方的非阻断提示卡片。
 - 底栏：电脑和终端计数、焦点终端的分支，失联时计数跟着变。
 
@@ -56,7 +56,14 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 
 ## Token
 
-- `surface-ground`：整窗底色
+- `surface-canvas`：整窗底色
+- `surface-vibrancy`：侧栏半透明材质
+- `elevation-sidebar`：侧栏细描边加柔阴影
+- `surface-float`：选中标签滑块、圆形工具按钮
+- `fill-regular`：搜索框、标签栏浅底、`viewer` 胶囊
+- `radius-panel`：侧栏圆角
+- `radius-row`：侧栏行圆角
+- `radius-control`：Space 方块圆角
 - `surface-card`：焦点卡片、`workNotice` 卡片表面
 - `surface-card-dim`：非焦点卡片表面
 - `elevation-lift`：焦点卡片、`workNotice` 卡片阴影
@@ -94,5 +101,6 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 
 记在 manifest 的 DeskShell 条目（SIGO-141）：
 
+- 画板已按决策 [0055](../../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成 macOS 原生风格（浮起半透明侧栏、两行 Bot 行、胶囊标签页），代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
 - `DeskShell` 只承载整窗网格、侧栏收起（`sidebarCollapsed`）和 `dimMain`；画板的 `focus`、`panes`、`viewer`、`offlineMachine`/`offlineFor`、`grid` 由数据和 context 给出，`platform` 取自 `WorkbenchContext`，`workNotice` 走 `Workspace` 的 `notices` 插槽（见上表）。
 - 没有对话视图（`claudeView=chat`、`requestMode`）。

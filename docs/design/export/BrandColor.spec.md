@@ -3,7 +3,7 @@
 # 品牌 · 标识星云彩色版（BrandColor）
 
 - 源码：[BrandColor.dc.html](../BrandColor.dc.html)
-- 源码哈希：`sha256:848c8d62264e5ece`
+- 源码哈希：`sha256:f643fde95a30d7cc`
 - 页面标题：Sigo 星云彩色版
 - 分组：品牌
 - 预览尺寸：1440 × 1180

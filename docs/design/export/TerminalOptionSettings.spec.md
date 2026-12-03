@@ -3,7 +3,7 @@
 # Desktop · 终端 Option 设置（TerminalOptionSettings）
 
 - 源码：[TerminalOptionSettings.dc.html](../TerminalOptionSettings.dc.html)
-- 源码哈希：`sha256:4849e40f91e6e48a`
+- 源码哈希：`sha256:e3796d3d1146e10e`
 - 页面标题：终端 Option 设置
 - 分组：Desktop / Web
 - 预览尺寸：720 × 306

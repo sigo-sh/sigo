@@ -3,7 +3,7 @@
 # Desktop · 快捷键编辑器（DeskKeyboardSettings）
 
 - 源码：[DeskKeyboardSettings.dc.html](../DeskKeyboardSettings.dc.html)
-- 源码哈希：`sha256:1a844912c1a358da`
+- 源码哈希：`sha256:9065b649168a018d`
 - 页面标题：快捷键编辑器
 - 分组：Desktop / Web
 - 预览尺寸：720 × 680

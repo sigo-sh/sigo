@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <title>组件 · 终端视口</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
+<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
 </head>
 <body>
 <x-dc>
 <helmet><style>body{margin:0}</style></helmet>
-<section aria-label="终端视口" class="{{themeClass}}" style="height:360px; display:flex; flex-direction:column; overflow:hidden; background:var(--surface-card); color:var(--fg); font-family:Inter,sans-serif">
-  <div style="position:relative; flex:1; min-height:0; overflow:hidden">
+<section aria-label="终端视口" class="{{themeClass}}" style="height:360px; box-sizing:border-box; display:flex; flex-direction:column; overflow:hidden; padding:6px; background:var(--surface-card); color:var(--fg); font-family:var(--font-sans)">
+  <!-- 终端区内嵌圆角 container 10 的终端底（决策 0055，和 PaneCard 一致） -->
+  <div style="position:relative; flex:1; min-height:0; overflow:hidden; border-radius:var(--radius-container); background:var(--surface-terminal)">
     <div role="region" aria-label="终端画面" tabindex="0" style="height:100%; overflow:auto; scrollbar-width:thin; scrollbar-gutter:stable; scrollbar-color:var(--fg-subtle) transparent">
       <pre style="{{screenStyle}}">{{screen}}</pre>
     </div>
@@ -41,8 +42,8 @@ class Component extends DCLogic {
       original, reviewing, showMode: original || fit,
       modeLabel: original ? '完整画面' : '原字号',
       screen: lines.join('\n'),
-      screenStyle: 'margin:0; padding:8px; white-space:pre; font-family:JetBrains Mono,monospace; font-size:' + (fit ? 10 : 13) + 'px; line-height:20px; color:var(--fg-terminal);' + (original ? 'width:1100px; height:600px;' : ''),
-      buttonStyle: 'height:26px; padding:4px 6px; border:0; border-radius:6px; background:var(--fill-regular); color:var(--fg); font:500 12px/18px Inter,sans-serif; cursor:pointer;'
+      screenStyle: 'margin:0; padding:10px 12px; white-space:pre; font-family:var(--font-mono); font-size:' + (fit ? 10 : 13) + 'px; line-height:20px; color:var(--fg-terminal);' + (original ? 'width:1100px; height:600px;' : ''),
+      buttonStyle: 'height:28px; padding:0 12px; border:0; border-radius:999px; background:var(--surface-float); box-shadow:var(--elevation-rest), 0 0 0 .5px var(--line-hair); color:var(--fg); font:500 12px/18px var(--font-sans); cursor:pointer;'
     };
   }
 }

@@ -56,7 +56,13 @@
       },
       "fixture": "gallery:chat-thread",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
+        }
+      ]
     },
     {
       "board": "ChatThread",
@@ -69,7 +75,13 @@
       },
       "fixture": "gallery:chat-thread",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
+        }
+      ]
     },
     {
       "board": "DeskShell",
@@ -140,6 +152,11 @@
           "what": "侧栏顶部仍是整行「跳转到终端或 Space ⌘K」输入框；画板已改为侧栏头部放大镜图标按钮（收起侧栏按钮左侧，提示带 ⌘K）",
           "why": "设计决策 0010「跳转入口」：⌘K 是主入口，图标只做兜底，省出的一行给 Spaces；实现随 SIGO-302 侧栏改序一起做",
           "ticket": "SIGO-302"
+        },
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -223,6 +240,11 @@
           "what": "侧栏顶部仍是整行「跳转到终端或 Space ⌘K」输入框；画板已改为侧栏头部放大镜图标按钮（收起侧栏按钮左侧，提示带 ⌘K）",
           "why": "设计决策 0010「跳转入口」：⌘K 是主入口，图标只做兜底，省出的一行给 Spaces；实现随 SIGO-302 侧栏改序一起做",
           "ticket": "SIGO-302"
+        },
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -288,6 +310,11 @@
           "what": "终端主体的内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）",
           "why": "主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑",
           "ticket": "SIGO-140"
+        },
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -304,7 +331,13 @@
       },
       "fixture": "gallery:pane-card-chat",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
+        }
+      ]
     },
     {
       "board": "PaneCard",
@@ -335,6 +368,11 @@
           "what": "终端主体的内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）",
           "why": "主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑",
           "ticket": "SIGO-140"
+        },
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -351,7 +389,13 @@
       },
       "fixture": "gallery:pane-card-chat",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
+        }
+      ]
     },
     {
       "board": "PaneCard",
@@ -409,7 +453,13 @@
       },
       "fixture": "gallery:request-card",
       "status": "implemented",
-      "deviations": []
+      "deviations": [
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
+        }
+      ]
     },
     {
       "board": "RequestCard",
@@ -457,6 +507,11 @@
           "what": "画板导航新增「套餐与用量」分区（page=plan），代码还没有该页",
           "why": "决策 0054：用量入口在账号行和设置弹窗，页面待实现",
           "ticket": "SIGO-309"
+        },
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -491,6 +546,11 @@
         {
           "what": "画板导航新增「套餐与用量」分区（page=plan），代码还没有该页",
           "why": "决策 0054：用量入口在账号行和设置弹窗，页面待实现",
+          "ticket": "SIGO-309"
+        },
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
           "ticket": "SIGO-309"
         }
       ]
@@ -1763,6 +1823,11 @@
           "what": "本地 VT 滚到历史顶端时，窗格顶部居中显示一行只读提示「已是 core 保留的最早输出」，离开顶端即收起，没有补拉入口。",
           "why": "herdr-core 只保留约 2630 行，挂载时本地已重放更多，没有更早输出可取（ADR-0028）；画板没有这个状态，先用 surface-card 与 label 文字样式做提示，待补画板。",
           "ticket": "SIGO-301"
+        },
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -1817,6 +1882,11 @@
           "what": "本地 VT 滚到历史顶端时，窗格顶部居中显示一行只读提示「已是 core 保留的最早输出」，离开顶端即收起，没有补拉入口。",
           "why": "herdr-core 只保留约 2630 行，挂载时本地已重放更多，没有更早输出可取（ADR-0028）；画板没有这个状态，先用 surface-card 与 label 文字样式做提示，待补画板。",
           "ticket": "SIGO-301"
+        },
+        {
+          "what": "0055 新外观未实现",
+          "why": "画板已按决策 0055 改成 macOS 原生风格（胶囊控件、新圆角档、浮起侧栏 / 内嵌终端块），代码仍是旧外观",
+          "ticket": "SIGO-309"
         }
       ]
     },
@@ -2652,27 +2722,6 @@
         "page": "card"
       },
       "platform": "ios",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
-    },
-    {
-      "board": "DeskShellMac",
-      "state": {
-        "view": "bot",
-        "panel": "closed|tasks"
-      },
-      "platform": "desktop",
-      "target": {},
-      "status": "not-started",
-      "deviations": []
-    },
-    {
-      "board": "DeskShellMac",
-      "state": {
-        "view": "terminal"
-      },
-      "platform": "desktop",
       "target": {},
       "status": "not-started",
       "deviations": []

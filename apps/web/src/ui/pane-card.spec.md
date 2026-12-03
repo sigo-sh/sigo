@@ -9,11 +9,11 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 
 ## 结构
 
-- 根：`section`，圆角 10（`radius-container`），`overflow: hidden`，纵向 flex；1px 环由阴影 token 自带（`box-shadow`，不占布局）。焦点卡片 `z-index` 高一级，免得阴影被相邻卡片盖住。
-- 头部：高 34，左内边距 14、右 8，底边 `line-hair`。从左到右：状态图标（12）、标题（500）、副标题 `agent · worktree · 分支`（`fg-subtle`）、弹性空白、可选的 `note`、窗格菜单 `⋯`。头部不换行：窄卡片里先截副标题再截标题，终端主体始终拿到整卡高度。PTY `列×行` 只给读屏（`sr-only`），`终端 | 对话` 在窗格菜单里。点头部把焦点移到这张卡片。
-- 提示条（`notice`，可选）：头部下方整宽，`fill-segment` 底、`line-hair` 底边，`role="alert"`。
-- 主体：终端视图是终端画布，内边距取字符格整数倍（14 / 16）；对话视图是 [ChatThread](./chat-thread.spec.md)（`bare`，经 `chat` 插槽传入；切到对话时终端主体卸载，免得隐藏的画布量到 0×0 改小 PTY）。`fitCols` 时按对方列数居中排版，两侧用 `fill-hover` 斜纹留边。
-- 底部条（三选一，互斥）：等你回复条（高 34，`status-attention-dim` 底、`status-attention` 字，右侧「还有 N 个在等你」和 `⌘J 下一个`）；退出条（高 40，`fill-segment` 底，「重新运行」「关闭窗格」）；失联条（同退出条，「重试」，主体调暗去色、不接受指针）。
+- 根：`section`，圆角 14（`radius-pane`），`overflow: hidden`，纵向 flex；0.5px `line-hair` 细描边加柔和阴影（`elevation-rest` / 焦点 `elevation-lift`），等你处理时细描边换成 1.5px `status-attention-ring` 琥珀描边（决策 0055 / 0024）。焦点卡片 `z-index` 高一级，免得阴影被相邻卡片盖住。
+- 头部：高 40，左内边距 14、右 8，不画底边。从左到右：状态图标（14）、标题（600）、副标题 `agent · worktree · 分支`（`fg-subtle`）、弹性空白、有对话视图时的胶囊分段「终端 / 对话」（`fill-regular` 浅底、`surface-float` 白滑块）、可选的 `note`、圆形窗格菜单 `⋯`。头部不换行：窄卡片里先截副标题再截标题，终端主体始终拿到整卡高度。PTY `列×行` 只给读屏（`sr-only`）；变更视图仍从窗格菜单进。点头部把焦点移到这张卡片。
+- 提示条（`notice`，可选）：头部下方、四周留 6 的 `radius-row` 圆角块，`fill-regular` 底，`role="alert"`。
+- 主体：终端视图是内嵌的终端底（左右下留 6、圆角 10 `radius-container`、`surface-terminal` 底），内边距 10 / 12；对话视图是 [ChatThread](./chat-thread.spec.md)（`bare`，经 `chat` 插槽传入；切到对话时终端主体卸载，免得隐藏的画布量到 0×0 改小 PTY）。`fitCols` 时按对方列数居中排版，两侧用 `fill-hover` 斜纹留边。
+- 底部条（三选一，互斥）：等你回复条（高 34，不铺底，`status-attention` 字，右侧「还有 N 个在等你」和 `⌘J 下一个` 胶囊）；退出条（高 40，四周留 6 的 `radius-row` 圆角块，`fill-regular` 底，胶囊按钮「重新运行」「关闭窗格」）；失联条（同退出条，「重试」，主体调暗去色、不接受指针）。
 
 ## 变体
 
@@ -70,7 +70,12 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 - `elevation-lift`：焦点卡片阴影
 - `elevation-rest`：非焦点卡片的中性细线
 - `status-attention-ring`：等你处理的琥珀描边
-- `radius-container`：卡片圆角 10
+- `radius-pane`：卡片圆角 14
+- `radius-container`：内嵌终端底圆角 10
+- `radius-row`：提示条、底部条圆角
+- `surface-terminal`：内嵌终端底
+- `surface-float`：分段白滑块、底部条按钮
+- `fill-regular`：分段浅底、提示条和退出 / 失联条底、`⌘J` 胶囊
 - `line-hair`：头部底边、底部条顶边
 - `line`：键帽描边、底部条按钮描边
 - `fg`：标题、主文字
@@ -111,6 +116,7 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 
 记在 manifest 的 PaneCard 条目：
 
+- 画板已按决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成 macOS 原生风格（圆角 14、细描边、标题栏胶囊分段、内嵌终端底），代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
 - 代码 props 只把 `status`、`focused`、`title`、`meta` 做成数据；`ptySize`、`note` 在 `actions` 插槽，`notice`、`footer`（含退出、失联）是节点，`offline` 是布尔值，`status` 多一个 `done`（SIGO-140）。
 - 头部没有常驻的拆分 / 放大 / 关闭图标按钮，由窗格菜单（`⋯` 与右键菜单）给出（SIGO-140）。
 - 终端主体的内边距沿用终端画布现有留白，没按字符格取 14 / 16；`fitCols` 的斜纹留边未实现；键盘切窗格时没有一次性的 `:focus-visible` 焦点环（SIGO-140）。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）。

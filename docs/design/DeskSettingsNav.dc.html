@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>组件 · 设置导航</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
+<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
 </head>
 <body>
 <x-dc>
@@ -15,7 +15,7 @@
 body{margin:0}
 </style>
 </helmet>
-<nav aria-label="设置" class="{{themeClass}}" style="height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 0 8px; background: var(--surface-card-dim); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
+<nav aria-label="设置" class="{{themeClass}}" style="height: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 0 8px; background: var(--surface-card-dim); color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
   <sc-for list="{{nav}}" as="n" hint-placeholder-count="5">
     <a href="{{n.href}}" aria-current="{{n.current}}" style="{{n.style}}">{{n.name}}</a>
   </sc-for>
@@ -33,7 +33,7 @@ class Component extends DCLogic {
       const on = id === page;
       return {
         name, href: href || '#', current: on ? 'page' : 'false',
-        style: 'height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; text-decoration: none; color: ' + (on ? 'var(--fg); background: var(--fill-selected); font-weight: 500;' : 'var(--fg-muted);')
+        style: 'height: 30px; display: flex; align-items: center; padding: 0 10px; border-radius: var(--radius-row); text-decoration: none; color: ' + (on ? 'var(--fg); background: var(--fill-selected); font-weight: 500;' : 'var(--fg-muted);')
       };
     };
     const nav = [

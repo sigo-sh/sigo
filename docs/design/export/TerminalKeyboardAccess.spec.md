@@ -3,7 +3,7 @@
 # Web · 终端键盘入口与退出（TerminalKeyboardAccess）
 
 - 源码：[TerminalKeyboardAccess.dc.html](../TerminalKeyboardAccess.dc.html)
-- 源码哈希：`sha256:2c83e5de620fb39a`
+- 源码哈希：`sha256:f900bc20f0682eed`
 - 页面标题：终端键盘入口与退出
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

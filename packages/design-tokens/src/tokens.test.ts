@@ -328,7 +328,7 @@ test("web：半透明 fill-2 叠 card 后，次要文字仍达到 4.5:1", () => 
 });
 
 test("web 圆角、布局与密度 token 固定", () => {
-  // row / group / panel 取自 DeskShellMac 试样（决策 0055）：行 10、分组 12、浮起面板 16。
+  // row / group / panel 取自决策 0055 的 macOS 风格试样（现并入 DeskShell）：行 10、分组 12、浮起面板 16。
   assert.deepEqual(WEB_RADIUS, {
     mark: 5,
     control: 6,
@@ -336,12 +336,13 @@ test("web 圆角、布局与密度 token 固定", () => {
     container: 10,
     group: 12,
     surface: 12,
+    pane: 14,
     panel: 16,
     full: 999,
   });
   assert.deepEqual(
     webRadiusDeclarations().map(({ name }) => name),
-    ["mark", "control", "row", "container", "group", "surface", "panel", "overlay-item"],
+    ["mark", "control", "row", "container", "group", "surface", "pane", "panel", "overlay-item"],
   );
   assert.equal(WEB_LAYOUT.row, 36);
   assert.ok(WEB_LAYOUT["row-dense"] < WEB_LAYOUT.row);
@@ -483,6 +484,13 @@ test("画板样式表由 token 生成：Desk / Web 取 web 档，iOS 取 ios 档
   assert.ok(deskLight.includes("--status-attention-ring: rgba(180,83,9,0.32);"));
   assert.ok(deskLight.includes("--fg-subtle: #5F5F69;"));
   assert.ok(!deskDark.includes("--surface-glass:"), "iOS 专用槽不进 Desk 样式表");
+  for (const desk of [deskDark, deskLight]) {
+    assert.ok(desk.includes("--radius-row: 10px;"));
+    assert.ok(desk.includes("--radius-group: 12px;"));
+    assert.ok(desk.includes("--radius-panel: 16px;"));
+    assert.ok(desk.includes("--font-sans: -apple-system,"));
+    assert.ok(desk.includes('--font-mono: "JetBrains Mono"'));
+  }
 
   const iosDark = block(ios, ".si-dark");
   const iosLight = block(ios, ".si-light");
@@ -490,6 +498,7 @@ test("画板样式表由 token 生成：Desk / Web 取 web 档，iOS 取 ios 档
   assert.ok(iosDark.includes("--line-glass-highlight: rgba(255,255,255,0.08);"));
   assert.ok(iosLight.includes("--status-attention-ring: rgba(194,65,12,0.28);"));
   assert.ok(!iosDark.includes("--fill-hover:"), "web 专用槽不进 iOS 样式表");
+  assert.ok(!iosDark.includes("--radius-row:"), "web 圆角档位不进 iOS 样式表");
 });
 
 test("提交的画板样式表与 token 源同步", () => {

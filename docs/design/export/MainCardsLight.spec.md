@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 卡片（浅色）（MainCardsLight）
 
 - 源码：[MainCardsLight.dc.html](../MainCardsLight.dc.html)
-- 源码哈希：`sha256:2dee04c987633eaa`
+- 源码哈希：`sha256:ee234910dcf0a304`
 - 页面标题：Sigo 工作台 · 卡片 · 浅色
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

@@ -3,7 +3,7 @@
 # 组件 · RequestCard 请求卡片（RequestCard）
 
 - 源码：[RequestCard.dc.html](../RequestCard.dc.html)
-- 源码哈希：`sha256:24a31b996e70ca2c`
+- 源码哈希：`sha256:c2e7df0e850c730e`
 - 页面标题：组件 · 请求卡片
 - 分组：共享组件
 - 预览尺寸：560 × 200
@@ -28,7 +28,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| platform=desk，requestMode=keys / options | desktop | implemented | 0 |
+| platform=desk，requestMode=keys / options | desktop | implemented | 1 |
 | platform=ios，requestMode=keys / options | ios | implemented | 0 |
 
 状态截图（运行 `pnpm design:render RequestCard` 生成到 `docs/design/export/RequestCard/`，2×，不提交）：
@@ -50,7 +50,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-key`、`--line`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--surface-card`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-subtle`、`--fill-key`、`--fill-regular`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-group`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--surface-float`
 
 ## 结构
 

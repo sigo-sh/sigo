@@ -3,7 +3,7 @@
 # iOS · Bot 会话（IOSBotChat）
 
 - 源码：[IOSBotChat.dc.html](../IOSBotChat.dc.html)
-- 源码哈希：`sha256:570545374680b458`
+- 源码哈希：`sha256:2c70e204c14b1722`
 - 页面标题：iOS · Bot 会话
 - 分组：iOS
 - 预览尺寸：390 × 844

@@ -3,7 +3,7 @@
 # Desktop · 添加机器（DeskAddMachine）
 
 - 源码：[DeskAddMachine.dc.html](../DeskAddMachine.dc.html)
-- 源码哈希：`sha256:b1ebe3d1a36c70e0`
+- 源码哈希：`sha256:bfef296e4547e1fc`
 - 页面标题：Sigo 添加机器
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

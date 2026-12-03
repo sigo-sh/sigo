@@ -3,7 +3,7 @@
 # 品牌 · Sigo 标识（定稿）（BrandHalftone）
 
 - 源码：[BrandHalftone.dc.html](../BrandHalftone.dc.html)
-- 源码哈希：`sha256:3ef42193bb08799c`
+- 源码哈希：`sha256:393e0a1033612f97`
 - 页面标题：Sigo 标识
 - 分组：品牌
 - 预览尺寸：1440 × 1180

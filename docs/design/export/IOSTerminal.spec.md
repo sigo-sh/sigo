@@ -3,7 +3,7 @@
 # iOS · 终端（IOSTerminal）
 
 - 源码：[IOSTerminal.dc.html](../IOSTerminal.dc.html)
-- 源码哈希：`sha256:585ecc4d943258b0`
+- 源码哈希：`sha256:ce48a846d37fa7c2`
 - 页面标题：Sigo iOS 终端
 - 分组：iOS
 - 预览尺寸：390 × 844

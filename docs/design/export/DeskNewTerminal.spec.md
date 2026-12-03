@@ -3,7 +3,7 @@
 # Desktop · 新建终端（DeskNewTerminal）
 
 - 源码：[DeskNewTerminal.dc.html](../DeskNewTerminal.dc.html)
-- 源码哈希：`sha256:06f04141e1272f6a`
+- 源码哈希：`sha256:83d1893f28815d07`
 - 页面标题：Sigo 新建终端
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

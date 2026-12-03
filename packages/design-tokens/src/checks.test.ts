@@ -150,6 +150,18 @@ test("画板引用：不存在的变量报出变量名和画板", () => {
   assert.match(issues[0]?.message ?? "", /X\.dc\.html.*--fg-mutd/);
 });
 
+test("画板引用：画板样式表额外产出的圆角与字体变量不算缺失", () => {
+  const board = {
+    path: "D.dc.html",
+    content: "<div style='border-radius: var(--radius-pane); font: var(--font-sans)'></div>",
+  };
+  assert.deepEqual(summary(checkBoardReferences([board], CATALOG)), [
+    "board-reference font-sans *",
+    "board-reference radius-pane *",
+  ]);
+  assert.deepEqual(checkBoardReferences([board], CATALOG, ["radius-pane", "font-sans"]), []);
+});
+
 test("画板引用：Desk 画板引用 web 档 absent 的 token 时报出 mode", () => {
   const issues = checkBoardReferences(
     [{ path: "D.dc.html", content: "<div class='sd-dark'>var(--surface-glass)</div>" }],

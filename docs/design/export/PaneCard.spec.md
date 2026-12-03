@@ -3,7 +3,7 @@
 # 组件 · PaneCard 窗格卡片（PaneCard）
 
 - 源码：[PaneCard.dc.html](../PaneCard.dc.html)
-- 源码哈希：`sha256:96863b72ac81a1ce`
+- 源码哈希：`sha256:bfa38767cb73a56f`
 - 页面标题：组件 · 窗格卡片
 - 分组：共享组件
 - 预览尺寸：720 × 240
@@ -48,10 +48,10 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | desktop | partial | 3 |
-| view=chat，chatAvailable=true，requestMode=keys / options | desktop | implemented | 0 |
-| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | web | partial | 3 |
-| view=chat，chatAvailable=true，requestMode=keys / options | web | implemented | 0 |
+| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | desktop | partial | 4 |
+| view=chat，chatAvailable=true，requestMode=keys / options | desktop | implemented | 1 |
+| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | web | partial | 4 |
+| view=chat，chatAvailable=true，requestMode=keys / options | web | implemented | 1 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | desktop | not-started | 0 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | web | not-started | 0 |
 | view=changes | desktop | not-started | 0 |
@@ -106,7 +106,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--elevation-rest`、`--fg`、`--fg-diff-added`、`--fg-diff-removed`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tooltip`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-chip`、`--fill-diff-added`、`--fill-diff-removed`、`--fill-faint`、`--fill-hover`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--fill-strong`、`--line`、`--line-hair`、`--line-overlay`、`--line-overlay-divider`、`--status-active`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`、`--surface-popover`、`--surface-tooltip`
+`--accent`、`--accent-dim`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--elevation-rest`、`--fg`、`--fg-diff-added`、`--fg-diff-removed`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tooltip`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-chip`、`--fill-diff-added`、`--fill-diff-removed`、`--fill-faint`、`--fill-hover`、`--fill-regular`、`--fill-segment`、`--fill-selected`、`--fill-strong`、`--font-mono`、`--font-sans`、`--line-hair`、`--line-overlay`、`--line-overlay-divider`、`--radius-container`、`--radius-overlay-item`、`--radius-pane`、`--radius-row`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-float`、`--surface-ground`、`--surface-popover`、`--surface-terminal`、`--surface-tooltip`
 
 ## 结构
 
@@ -127,6 +127,10 @@ manifest 记录（`docs/design/manifest.json`）：
     - 若 `{{hasDiffStat}}`
       - “+{{diffAdded}}”
       - “−{{diffRemoved}}”
+  - 若 `{{hasViewSwitch}}`
+    - div role=“tablist” aria-label=“视图”
+      - 逐项 `{{viewTabs}}` 为 `vt`
+        - button role=“tab” aria-selected=“{{vt.selected}}” type=“button” “{{vt.label}}”
   - 若 `{{hasNote}}` “{{note}}”
   - button aria-label=“窗格菜单” aria-expanded=“{{menuExpanded}}” type=“button”
     - svg
@@ -248,6 +252,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “相对 HEAD 未提交的改动”
 - “+{{diffAdded}}”
 - “−{{diffRemoved}}”
+- “视图”
 - “窗格菜单”
 - “?”
 - “·”
@@ -313,4 +318,5 @@ manifest 记录（`docs/design/manifest.json`）：
 - “，进程已退出”
 - “，已中断”
 - “，电脑失联”
+- “对话”
 - “还有 1 个在等你”

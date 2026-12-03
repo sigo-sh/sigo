@@ -182,8 +182,9 @@ export interface BoardReferences {
 export function classifyBoardReferences(
   board: SourceFile,
   entries: readonly TokenEntry[],
+  sheetNames: readonly string[] = [],
 ): BoardReferences {
-  const names = new Set(entries.map((entry) => entry.name));
+  const names = new Set([...entries.map((entry) => entry.name), ...sheetNames]);
   const defined = new Set([...board.content.matchAll(LOCAL_DEF)].map((match) => match[1] ?? ""));
   const refs = [...new Set(varRefs(board.content))].sort();
   const isToken = (ref: string) =>
@@ -196,14 +197,16 @@ export function classifyBoardReferences(
   };
 }
 
+/** `sheetNames`：画板样式表额外产出、不属于颜色 token 的变量（圆角、字体）。 */
 export function checkBoardReferences(
   boards: readonly SourceFile[],
   entries: readonly TokenEntry[],
+  sheetNames: readonly string[] = [],
 ): TokenIssue[] {
   const byName = new Map(entries.map((entry) => [entry.name, entry]));
   const issues: TokenIssue[] = [];
   for (const board of boards) {
-    const { tokens, missing, redefined } = classifyBoardReferences(board, entries);
+    const { tokens, missing, redefined } = classifyBoardReferences(board, entries, sheetNames);
     for (const ref of missing) {
       issues.push(
         issue(

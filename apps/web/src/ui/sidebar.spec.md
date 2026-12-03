@@ -4,7 +4,7 @@ component: apps/web/src/ui/sidebar.tsx#Sidebar
 
 # Sidebar 侧栏
 
-导航侧栏组合件（shadcn sidebar 迁入）：`SidebarProvider` 管开合，`Sidebar` 是面板，内部是分组、菜单行、子菜单。按设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 增加浮起面板和两行行，试样见画板 [DeskShellMac](../../../../docs/design/DeskShellMac.dc.html) 左侧侧栏。
+导航侧栏组合件（shadcn sidebar 迁入）：`SidebarProvider` 管开合，`Sidebar` 是面板，内部是分组、菜单行、子菜单。按设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 增加浮起面板和两行行，画板见 [DeskShell](../../../../docs/design/DeskShell.dc.html) 左侧侧栏。
 
 ## 结构
 

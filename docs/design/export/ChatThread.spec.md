@@ -3,7 +3,7 @@
 # 组件 · ChatThread 桌面对话（ChatThread）
 
 - 源码：[ChatThread.dc.html](../ChatThread.dc.html)
-- 源码哈希：`sha256:2c666f4cbb4024fe`
+- 源码哈希：`sha256:5e9922918d2a89b2`
 - 页面标题：组件 · 桌面对话视图
 - 分组：共享组件
 - 预览尺寸：640 × 620
@@ -24,8 +24,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| requestMode=keys / options | desktop | implemented | 0 |
-| requestMode=keys / options | web | implemented | 0 |
+| requestMode=keys / options | desktop | implemented | 1 |
+| requestMode=keys / options | web | implemented | 1 |
 
 状态截图（运行 `pnpm design:render ChatThread` 生成到 `docs/design/export/ChatThread/`，2×，不提交）：
 
@@ -42,7 +42,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-segment`、`--line-hair`、`--status-done`、`--surface-card`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-muted`、`--fg-on-primary`、`--fg-subtle`、`--fill-primary`、`--fill-regular`、`--font-mono`、`--font-sans`、`--line-hair`、`--radius-mark`、`--radius-panel`、`--radius-row`、`--status-done`、`--surface-card`、`--surface-float`
 
 ## 结构
 
@@ -77,9 +77,9 @@ manifest 记录（`docs/design/manifest.json`）：
 - label
   - “给 claude 发消息”
   - textarea placeholder=“给 claude 发消息，发送即接管”
-- “⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端”
 - button aria-label=“发送” type=“button”
   - svg
+- “⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端”
 
 ## 文案
 
@@ -95,8 +95,8 @@ manifest 记录（`docs/design/manifest.json`）：
 - “准备在 Multica 勾选 SIGO-13 验收。Android 只验到配对页，只读 / 接管 / 输入未在真机实测。”
 - “给 claude 发消息”
 - “给 claude 发消息，发送即接管”
-- “⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端”
 - “发送”
+- “⏎ 发送 · ⇧⏎ 换行 · 输入送到同一个终端”
 
 ### 脚本（默认数据与按状态切换的文案）
 

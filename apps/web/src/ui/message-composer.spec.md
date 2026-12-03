@@ -4,7 +4,7 @@ component: apps/web/src/ui/message-composer.tsx#MessageComposer
 
 # MessageComposer 胶囊消息输入框
 
-Bot 对话底部的消息输入框：浮起的大胶囊，左边「+」，右边麦克风和实心圆形发送按钮。设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md)，试样见画板 [DeskShellMac](../../../../docs/design/DeskShellMac.dc.html) `view=bot` 主区底部。只做展示和按键：发送、附件、语音都经回调交给调用方。
+Bot 对话底部的消息输入框：浮起的大胶囊，左边「+」，右边麦克风和实心圆形发送按钮。设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md)，样子见画板 [ChatThread](../../../../docs/design/ChatThread.dc.html) 底部输入框（窗格版，不带「+」和麦克风）；Bot 对话页 [DeskBotChat](../../../../docs/design/DeskBotChat.dc.html) 的输入框待重画。只做展示和按键：发送、附件、语音都经回调交给调用方。
 
 ## 结构
 

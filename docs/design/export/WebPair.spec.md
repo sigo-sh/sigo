@@ -3,7 +3,7 @@
 # Web · 登录（WebPair）
 
 - 源码：[WebPair.dc.html](../WebPair.dc.html)
-- 源码哈希：`sha256:a29d4f31b10c1684`
+- 源码哈希：`sha256:c5d89e47c9b6841e`
 - 页面标题：Sigo 登录
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

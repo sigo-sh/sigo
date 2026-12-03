@@ -9,10 +9,10 @@ component: apps/web/src/ui/request-card.tsx#RequestCard
 
 ## 结构
 
-- 根：`section aria-label="等你回复"`，`status-attention-dim` 底，一圈 `status-attention-ring`，圆角 10（`radius-container`），内边距 10 / 12 / 12，纵向间距 8。
-- 头部（12 / 16）：等你处理图标、等待时长（`status-attention`，「等你回复 · 4 分钟」，按 `waitedSince` 与 `now` 算）、弹性空白、「还有 N 个在等你」加 `⌘J` 键帽（`others` 为 0 时不画）。
+- 根：`section aria-label="等你回复"`，`status-attention-dim` 底，一圈 `status-attention-ring`，圆角 12（`radius-group`），内边距 10 / 12 / 12，纵向间距 8。
+- 头部（12 / 16）：等你处理图标、等待时长（`status-attention`，「等你回复 · 4 分钟」，按 `waitedSince` 与 `now` 算）、弹性空白、「还有 N 个在等你」加 `⌘J` 胶囊键帽（`fill-regular` 底，`others` 为 0 时不画）。
 - 问题：一段文字（13 / 20，500）。
-- 回复区：按键模式是一排键 `1` `2` `3` `⏎` `esc`（高 26、圆角 6、`surface-card` 底加 `line` 细线、等宽 12），后接说明「按键直接送到终端」和右侧「在终端中处理」（`accent`）；选项模式是整行选项按钮（高 30），左边小号键位、右边选项文字。任何模式都不高亮选项。
+- 回复区：按键模式是一排胶囊键 `1` `2` `3` `⏎` `esc`（高 26、全圆角、`surface-float` 底加 `elevation-rest` 与 0.5px `line-hair` 细环、等宽 12），后接说明「按键直接送到终端」和右侧胶囊文字按钮「在终端中处理」（`accent`）；选项模式是整行胶囊选项按钮（高 32，同样的浮层表面），左边小号键位、右边选项文字。任何模式都不高亮选项。
 
 ## 变体
 
@@ -48,13 +48,14 @@ component: apps/web/src/ui/request-card.tsx#RequestCard
 - `fg`：问题、按键文字
 - `fg-muted`：「还有 N 个」、键帽文字
 - `fg-subtle`：说明、选项键位
-- `surface-card`：按键与选项底
+- `surface-float`：按键与选项底
+- `elevation-rest`：按键与选项阴影
+- `fill-regular`：`⌘J` 键帽底
 - `fill-hover`：按键、选项、「在终端中处理」悬停
-- `line`：按键与选项描边
+- `line-hair`：按键与选项细环
 - `line-focus`：键盘焦点环
 - `accent`：「在终端中处理」
-- `radius-container`：卡片圆角
-- `radius-control`：按键圆角
+- `radius-group`：卡片圆角
 - `font-mono`：按键与键位
 
 ## 可访问语义
@@ -72,4 +73,6 @@ component: apps/web/src/ui/request-card.tsx#RequestCard
 
 ## 偏差
 
-无。`⌘J` 键帽沿用组件库 `Kbd`（`fill-regular` 底，没有画板的 `line` 细线），与窗格等你回复条一致。
+- 画板已按决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成 macOS 原生风格（胶囊按键与选项、卡片圆角 12），代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
+
+其余：`⌘J` 键帽沿用组件库 `Kbd`（`fill-regular` 底），与窗格等你回复条一致。

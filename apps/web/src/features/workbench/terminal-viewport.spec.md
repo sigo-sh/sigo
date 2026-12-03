@@ -7,7 +7,7 @@ component: apps/web/src/features/workbench/terminal-observer.tsx#TerminalObserve
 
 ## 结构
 
-终端卡片的主体中放一个原生滚动区域，历史和当前屏幕共用同一纵向空间，只绘制一屏 canvas。默认采用设定字号，超出部分可平移。「完整画面」固定按下时的适配比例，可再次按下以重新适配，或选「原字号」恢复。显示操作覆盖在右下方，不改变可用高度。规则见设计决策 0040。
+终端卡片的主体是一块内嵌的终端底（四周留 6、圆角 10 `radius-container`、`surface-terminal` 底，与 PaneCard 一致，决策 0055），里面放一个原生滚动区域，历史和当前屏幕共用同一纵向空间，只绘制一屏 canvas。默认采用设定字号，超出部分可平移。「完整画面」固定按下时的适配比例，可再次按下以重新适配，或选「原字号」恢复。显示操作是胶囊按钮（`surface-float` 底加 `elevation-rest` 与 0.5px `line-hair` 细环），覆盖在右下方，不改变可用高度。规则见设计决策 0040。
 
 ## 持有端的历史定位
 
@@ -35,10 +35,15 @@ Desktop / Web 复用同一实现；原生手机终端不在本次范围。
 - `fg`：操作文字。
 - `fg-terminal`：终端文字。
 - `fg-subtle`：滚动条。
-- `fill-regular`：操作底色。
-- `radius-control`：操作圆角。
+- `surface-terminal`：内嵌终端底。
+- `surface-float`：操作底色。
+- `elevation-rest`：操作阴影。
+- `line-hair`：操作细环。
+- `radius-container`：内嵌终端底圆角。
 
-操作使用现有 Button 的 small / secondary 规格。
+操作使用现有 Button 的 small / secondary 规格（Button 已是胶囊形）。
+
+画板已按决策 0055 改成内嵌终端底和浮层胶囊操作，代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
 
 ## 可访问语义
 

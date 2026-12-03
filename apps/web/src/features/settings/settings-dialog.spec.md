@@ -19,7 +19,7 @@ component: apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav
 
 ## 结构
 
-- 导航：`nav aria-label="设置"`，每项一行（高 30），圆角 `radius-control`，选中项 `fill-selected` 底、`fg` 字、500；其余 `fg-muted`，悬停 `fill-hover`。
+- 导航：`nav aria-label="设置"`，每项一行（高 30），圆角 `radius-row`（决策 0055），选中项 `fill-selected` 底、`fg` 字、500；其余 `fg-muted`，悬停 `fill-hover`。
 - 切分区时保留弹窗和蒙层，只更新分区内容。切换替换当前历史记录，后退直接关掉弹窗。
 
 ## 变体
@@ -52,7 +52,7 @@ component: apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav
 - `fg`：选中项文字、标题
 - `fg-muted`：其余项
 - `line-hair`：左栏右边线、右栏标题下边线
-- `radius-control`：行圆角 6
+- `radius-row`：行圆角 10
 - `text-body`：行文字 13
 
 ## 可访问语义
@@ -71,4 +71,5 @@ component: apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav
 
 记在 manifest 的 DeskSettingsNav 条目：
 
+- 画板已按决策 [0055](../../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成 macOS 原生风格（行圆角 10、系统字体），代码仍是旧外观；记在 manifest 偏差「0055 新外观未实现」（SIGO-309）。
 - 画板导航还有「快捷键」「通知」两项占位，代码没有这两页（SIGO-143）。

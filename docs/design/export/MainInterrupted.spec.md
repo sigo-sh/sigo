@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 已中断续接（MainInterrupted）
 
 - 源码：[MainInterrupted.dc.html](../MainInterrupted.dc.html)
-- 源码哈希：`sha256:58ac7c9c428c7194`
+- 源码哈希：`sha256:bc502ad0401abe04`
 - 页面标题：Sigo 工作台 · 已中断续接
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

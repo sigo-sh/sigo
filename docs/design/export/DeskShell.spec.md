@@ -3,7 +3,7 @@
 # 组件 · DeskShell 桌面外壳（DeskShell）
 
 - 源码：[DeskShell.dc.html](../DeskShell.dc.html)
-- 源码哈希：`sha256:67dd437e78e685c8`
+- 源码哈希：`sha256:a3427e98ec7ed44e`
 - 页面标题：组件 · 桌面外壳
 - 分组：共享组件
 - 预览尺寸：1440 × 900
@@ -40,9 +40,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop | desktop | partial | 11 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop | desktop | partial | 12 |
 | claudeView=chat，platform=desktop | desktop | not-started | 0 |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web | web | partial | 11 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web | web | partial | 12 |
 | claudeView=chat，platform=web | web | not-started | 0 |
 | claudeView=changes，platform=desktop | desktop | not-started | 0 |
 | claudeView=changes，platform=web | web | not-started | 0 |
@@ -110,7 +110,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--fg`、`--fg-bot-1`、`--fg-bot-2`、`--fg-bot-3`、`--fg-bot-4`、`--fg-bot-5`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--line-overlay`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-ground`、`--surface-popover`、`--tile-`、`--tile-1`
+`--accent`、`--accent-dim`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--elevation-rest`、`--elevation-sidebar`、`--fg`、`--fg-bot-1`、`--fg-bot-2`、`--fg-bot-3`、`--fg-bot-4`、`--fg-bot-5`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-regular`、`--fill-selected`、`--fill-strong`、`--font-mono`、`--font-sans`、`--line`、`--line-hair`、`--line-overlay`、`--radius-container`、`--radius-control`、`--radius-group`、`--radius-overlay-item`、`--radius-panel`、`--radius-row`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-canvas`、`--surface-float`、`--surface-ground`、`--surface-popover`、`--surface-vibrancy`、`--tile-`、`--tile-1`
 
 ## 结构
 
@@ -118,16 +118,18 @@ manifest 记录（`docs/design/manifest.json`）：
 
 - aside
   - 若 `{{isDesktop}}`
-  - button aria-label=“跳转到终端或 Space” type=“button” title=“跳转到终端或 Space ⌘K”
-    - svg
   - button aria-label=“收起侧栏” type=“button”
     - svg
+  - button aria-label=“新建终端” type=“button” title=“新建终端 ⌘T”
+    - svg
+  - button aria-label=“跳转到终端或 Space” type=“button”
+    - svg
+    - “搜索”
+    - “⌘K”
   - nav aria-label=“{{navLabel}}”
     - 若 `{{hasBots}}`
       - section aria-label=“Bots”
-        - button aria-expanded=“{{botsSec.expanded}}” type=“button”
-          - svg
-          - “Bots”
+        - button aria-expanded=“{{botsSec.expanded}}” type=“button” “Bots”
         - button aria-label=“新建 Bot” type=“button” title=“新建 Bot”
           - svg
         - 若 `{{botsSec.open}}`
@@ -136,80 +138,78 @@ manifest 记录（`docs/design/manifest.json`）：
               - svg
               - “新建 Bot”
           - 逐项 `{{bots}}` 为 `b`
-            - a aria-label=“{{b.label}}” → DeskBotChat
+            - a aria-label=“{{b.label}}” aria-current=“{{b.current}}” → DeskBotChat
               - svg
               - “{{b.name}}”
+              - 若 `{{b.hasTime}}` “{{b.time}}”
               - “{{b.last}}”
               - 若 `{{b.hasCount}}`
                 - span aria-label=“{{b.countLabel}}” “{{b.count}}”
-              - 若 `{{b.hasTime}}` “{{b.time}}”
-    - button aria-expanded=“{{spacesSec.expanded}}” type=“button”
-      - svg
-      - “Spaces”
-    - button aria-label=“按电脑筛选” type=“button”
-      - “全部电脑”
-      - svg
-    - 若 `{{spacesSec.open}}`
-      - 逐项 `{{machines}}` 为 `m`
-        - section
-          - “{{m.name}}”
-          - 若 `{{m.offline}}` “{{m.offlineFor}}”
-          - button aria-label=“在这台机器新建 Space” type=“button”
-            - svg
-          - 逐项 `{{m.spaces}}` 为 `s`
-            - a
-              - “{{s.letter}}”
-              - “{{s.name}}”
-              - “{{s.branch}}”
-              - 若 `{{s.hasSync}}` “{{s.sync}}”
-            - 逐项 `{{s.worktrees}}` 为 `w`
+    - section aria-label=“Spaces”
+      - button aria-expanded=“{{spacesSec.expanded}}” type=“button” “Spaces”
+      - button aria-label=“按电脑筛选” type=“button”
+        - “全部电脑”
+        - svg
+      - 若 `{{spacesSec.open}}`
+        - 逐项 `{{machines}}` 为 `m`
+          - section aria-label=“{{m.name}}”
+            - “{{m.name}}”
+            - 若 `{{m.offline}}` “{{m.offlineFor}}”
+            - button aria-label=“在这台机器新建 Space” type=“button”
+              - svg
+            - 逐项 `{{m.spaces}}` 为 `s`
+              - a aria-current=“{{s.current}}”
+                - “{{s.letter}}”
+                - “{{s.name}}”
+                - “{{s.branch}}”
+                - 若 `{{s.hasSync}}` “{{s.sync}}”
+              - 逐项 `{{s.worktrees}}` 为 `w`
+                - a
+                  - svg
+                  - “{{w.name}}”
+                  - “{{w.branch}}”
+    - section aria-label=“Inbox”
+      - button aria-expanded=“{{inboxSec.expanded}}” type=“button”
+        - “Inbox”
+        - “{{inboxBadge}}”
+      - 若 `{{inboxSec.open}}`
+        - 逐项 `{{groups}}` 为 `g`
+          - section
+            - button aria-expanded=“{{g.expanded}}” type=“button”
+              - “{{g.label}}”
+              - “{{g.count}}”
+              - 若 `{{g.hasHint}}`
+                - kbd “{{g.hint}}”
+            - 逐项 `{{g.items}}` 为 `a`
               - a
-                - svg
-                - “{{w.name}}”
-                - “{{w.branch}}”
-    - button aria-expanded=“{{inboxSec.expanded}}” type=“button”
-      - svg
-      - “Inbox”
-      - “{{inboxBadge}}”
-    - 若 `{{inboxSec.open}}`
-      - 逐项 `{{groups}}` 为 `g`
-        - section
-          - button aria-expanded=“{{g.expanded}}” type=“button”
-            - “{{g.label}}”
-            - “{{g.count}}”
-            - 若 `{{g.hasHint}}`
-              - kbd “{{g.hint}}”
-            - svg
-          - 逐项 `{{g.items}}` 为 `a`
-            - a
-              - 若 `{{a.isNeeds}}`
-                - svg
-              - 若 `{{a.isWork}}`
-                - svg
-              - 若 `{{a.isDone}}`
-                - svg
-              - 若 `{{a.isIdle}}`
-                - svg
-              - “{{a.title}}”
-              - 若 `{{a.isBot}}`
-                - svg
-                - “{{a.space}}”
-              - 若 `{{a.notBot}}` “{{a.space}}”
-              - 若 `{{a.hasAsk}}` “{{a.ask}}”
-              - 若 `{{a.pinned}}`
-                - svg role=“img” aria-label=“已置顶”
-              - “{{a.time}}”
-              - 若 `{{a.unread}}` “未读”
-            - 若 `{{a.hasMenu}}`
-              - div role=“menu” aria-label=“{{a.title}} 的操作”
-                - 逐项 `{{rowMenu}}` 为 `rm`
-                  - button role=“menuitem” type=“button”
-                    - “{{rm.label}}”
-                    - “{{rm.note}}”
-            - 逐项 `{{a.helpers}}` 为 `h`
-              - a
-                - “{{h.title}}”
-                - “{{h.time}}”
+                - 若 `{{a.isNeeds}}`
+                  - svg
+                - 若 `{{a.isWork}}`
+                  - svg
+                - 若 `{{a.isDone}}`
+                  - svg
+                - 若 `{{a.isIdle}}`
+                  - svg
+                - “{{a.title}}”
+                - 若 `{{a.isBot}}`
+                  - svg
+                  - “{{a.space}}”
+                - 若 `{{a.notBot}}` “{{a.space}}”
+                - 若 `{{a.hasAsk}}` “{{a.ask}}”
+                - 若 `{{a.pinned}}`
+                  - svg role=“img” aria-label=“已置顶”
+                - “{{a.time}}”
+                - 若 `{{a.unread}}` “未读”
+              - 若 `{{a.hasMenu}}`
+                - div role=“menu” aria-label=“{{a.title}} 的操作”
+                  - 逐项 `{{rowMenu}}` 为 `rm`
+                    - button role=“menuitem” type=“button”
+                      - “{{rm.label}}”
+                      - “{{rm.note}}”
+              - 逐项 `{{a.helpers}}` 为 `h`
+                - a
+                  - “{{h.title}}”
+                  - “{{h.time}}”
   - 若 `{{hasAccount}}`
     - a aria-label=“账号、套餐与用量” → DeskSettingsNav
       - “Z”
@@ -231,12 +231,11 @@ manifest 记录（`docs/design/manifest.json`）：
   - header
     - “H”
     - “sigo”
-    - “/”
     - div role=“tablist” aria-label=“sigo 标签”
       - 逐项 `{{tabs}}` 为 `t`
         - button role=“tab” aria-selected=“{{t.selected}}” type=“button” “{{t.name}}”
-      - button aria-label=“新建标签” type=“button”
-        - svg
+    - button aria-label=“新建标签” type=“button”
+      - svg
     - 若 `{{hasViewer}}`
       - svg
       - “{{viewer}}”
@@ -273,9 +272,12 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 模板
 
-- “跳转到终端或 Space”
-- “跳转到终端或 Space ⌘K”
 - “收起侧栏”
+- “新建终端”
+- “新建终端 ⌘T”
+- “跳转到终端或 Space”
+- “搜索”
+- “⌘K”
 - “Bots”
 - “新建 Bot”
 - “Spaces”
@@ -296,7 +298,6 @@ manifest 记录（`docs/design/manifest.json`）：
 - “账号与设备”
 - “H”
 - “sigo”
-- “/”
 - “sigo 标签”
 - “新建标签”
 - “关闭提示”
@@ -310,6 +311,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “件事等你处理”
 - “Iris”
 - “#43 护栏等你批准”
+- “刚刚”
 - “Sentry 值班”
 - “在查 Sentry #88213”
 - “PR 验收”

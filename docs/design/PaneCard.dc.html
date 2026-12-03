@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>组件 · 窗格卡片</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
+<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
 </head>
 <body>
 <x-dc>
@@ -33,10 +33,17 @@ body{margin:0}
       <span style="{{titleStyle}}">{{title}}</span>
       <span style="color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{meta}}</span>
       <sc-if value="{{hasDiffStat}}" hint-placeholder-val="{{ false }}">
-        <span title="相对 HEAD 未提交的改动" style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; white-space: nowrap"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
+        <span title="相对 HEAD 未提交的改动" style="flex: none; font-family: var(--font-mono); font-size: 11px; white-space: nowrap"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
       </sc-if>
     </button>
     <span style="flex: 1"></span>
+    <sc-if value="{{hasViewSwitch}}" hint-placeholder-val="{{ false }}">
+      <div role="tablist" aria-label="视图" style="flex: none; display: flex; padding: 2px; border-radius: 999px; background: var(--fill-regular)">
+        <sc-for list="{{viewTabs}}" as="vt" hint-placeholder-count="2">
+          <button type="button" role="tab" aria-selected="{{vt.selected}}" onClick="{{vt.select}}" style="{{vt.style}}">{{vt.label}}</button>
+        </sc-for>
+      </div>
+    </sc-if>
     <sc-if value="{{hasNote}}" hint-placeholder-val="{{ false }}">
       <span style="flex: none; font-size: 11px; color: var(--fg-subtle); white-space: nowrap">{{note}}</span>
     </sc-if>
@@ -44,7 +51,7 @@ body{margin:0}
   </div>
 
   <sc-if value="{{hasMenu}}" hint-placeholder-val="{{ false }}">
-    <div role="menu" aria-label="窗格菜单" style="position: absolute; z-index: 3; top: 32px; right: 8px; width: 248px; padding: 4px; border-radius: 8px; background: var(--surface-popover); box-shadow: var(--elevation-overlay), 0 0 0 1px var(--line-overlay); color: var(--fg-on-popover); font-size: 13px">
+    <div role="menu" aria-label="窗格菜单" style="position: absolute; z-index: 3; top: 38px; right: 8px; width: 248px; padding: 4px; border-radius: var(--radius-container); background: var(--surface-popover); box-shadow: var(--elevation-overlay), 0 0 0 1px var(--line-overlay); color: var(--fg-on-popover); font-size: 13px">
       <sc-for list="{{menuItems}}" as="mi" hint-placeholder-count="6">
         <sc-if value="{{mi.divider}}" hint-placeholder-val="{{ false }}">
           <div role="separator" style="height: 1px; margin: 4px 6px; background: var(--line-overlay-divider)"></div>
@@ -52,7 +59,7 @@ body{margin:0}
         <sc-if value="{{mi.isItem}}" hint-placeholder-val="{{ true }}">
           <button type="button" role="menuitem" style="{{mi.style}}">
             <span style="flex: 1">{{mi.label}}</span>
-            <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg-subtle)">{{mi.kbd}}</kbd>
+            <kbd style="font-family: var(--font-sans); font-size: 11px; color: var(--fg-subtle)">{{mi.kbd}}</kbd>
           </button>
         </sc-if>
       </sc-for>
@@ -60,7 +67,7 @@ body{margin:0}
   </sc-if>
 
   <sc-if value="{{hasTransfer}}" hint-placeholder-val="{{ false }}">
-    <div role="status" aria-live="polite" style="flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: var(--fill-segment); border-bottom: 1px solid var(--line-hair)">
+    <div role="status" aria-live="polite" style="flex: none; display: flex; align-items: center; gap: 10px; margin: 0 6px 6px; padding: 8px 8px 8px 12px; border-radius: var(--radius-row); background: var(--fill-regular)">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="{{transferIconColor}}" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 1.5h5l3.5 3.5v9.5h-8.5z"></path><path d="M9 1.5V5h3.5"></path></svg>
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
         <span style="display: flex; gap: 8px; align-items: baseline; min-width: 0">
@@ -81,7 +88,7 @@ body{margin:0}
   </sc-if>
 
   <sc-if value="{{hasNotice}}" hint-placeholder-val="{{ false }}">
-    <div role="alert" style="flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; background: var(--fill-segment); border-bottom: 1px solid var(--line-hair)">
+    <div role="alert" style="flex: none; display: flex; align-items: flex-start; gap: 10px; margin: 0 6px 6px; padding: 10px 12px; border-radius: var(--radius-row); background: var(--fill-regular)">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--fg-muted)" stroke-width="1.4" aria-hidden="true" style="flex: none; margin-top: 1px"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
         <span style="font-weight: 500">{{noticeTitle}}</span>
@@ -99,7 +106,7 @@ body{margin:0}
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none; color: var(--fg-subtle)"><circle cx="5" cy="3.5" r="1.5"></circle><circle cx="5" cy="12.5" r="1.5"></circle><circle cx="11.5" cy="6" r="1.5"></circle><path d="M5 5v6M11.5 7.5c0 2-2 3-6.5 3.5"></path></svg>
         <span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg-muted)">{{sumWorktree}}</span>
         <sc-if value="{{hasDiffStat}}" hint-placeholder-val="{{ false }}">
-          <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
+          <span style="flex: none; font-family: var(--font-mono); font-size: 11px"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
         </sc-if>
       </div>
     </div>
@@ -110,16 +117,16 @@ body{margin:0}
       <span style="font-weight: 500">{{changesMsg.title}}</span>
       <span style="font-size: 12px; line-height: 18px; color: var(--fg-muted)">{{changesMsg.detail}}</span>
       <sc-if value="{{changesMsg.retry}}" hint-placeholder-val="{{ false }}">
-        <button type="button" style="margin-top: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 500; background: var(--fill-segment-on); box-shadow: 0 0 0 1px var(--line); color: var(--fg)">重试</button>
+        <button type="button" style="margin-top: 6px; height: 26px; padding: 0 12px; border: 0; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 500; background: var(--fill-regular); color: var(--fg)">重试</button>
       </sc-if>
     </div>
   </sc-if>
   <sc-if value="{{isChangesList}}" hint-placeholder-val="{{ false }}">
-    <div style="flex: 1; min-height: 0; display: flex">
+    <div style="flex: 1; min-height: 0; display: flex; margin: 0 6px 6px; border-radius: var(--radius-container); background: var(--surface-terminal); overflow: hidden">
       <nav aria-label="改动的文件" style="width: 232px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line-hair)">
         <div style="height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 11px; color: var(--fg-subtle)">
           <span style="flex: 1">{{fileCount}} 个文件 · 相对 HEAD</span>
-          <span style="font-family: 'JetBrains Mono', monospace"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
+          <span style="font-family: var(--font-mono)"><span style="color: var(--fg-diff-added)">+{{diffAdded}}</span> <span style="color: var(--fg-diff-removed)">−{{diffRemoved}}</span></span>
         </div>
         <sc-for list="{{files}}" as="f" hint-placeholder-count="4">
           <button type="button" aria-current="{{f.current}}" style="{{f.rowStyle}}">
@@ -128,9 +135,9 @@ body{margin:0}
               <span style="font-size: 11px; line-height: 14px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.dir}}</span>
             </span>
             <sc-if value="{{f.hasTag}}" hint-placeholder-val="{{ false }}">
-              <span style="flex: none; padding: 0 5px; border-radius: 4px; background: var(--fill-chip); color: var(--fg-muted); font-size: 11px; line-height: 16px">{{f.tag}}</span>
+              <span style="flex: none; padding: 0 6px; border-radius: 999px; background: var(--fill-chip); color: var(--fg-muted); font-size: 11px; line-height: 16px">{{f.tag}}</span>
             </sc-if>
-            <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px"><span style="color: var(--fg-diff-added)">{{f.add}}</span> <span style="color: var(--fg-diff-removed)">{{f.del}}</span></span>
+            <span style="flex: none; font-family: var(--font-mono); font-size: 11px"><span style="color: var(--fg-diff-added)">{{f.add}}</span> <span style="color: var(--fg-diff-removed)">{{f.del}}</span></span>
           </button>
         </sc-for>
         <span style="flex: 1"></span>
@@ -138,11 +145,11 @@ body{margin:0}
       </nav>
       <section aria-label="{{diffPath}} 的改动" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
         <div style="height: 30px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line-hair)">
-          <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{diffPath}}</span>
-          <button type="button" style="height: 22px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 11px">在编辑器打开</button>
+          <span style="flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{diffPath}}</span>
+          <button type="button" style="height: 22px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--fill-regular); color: var(--fg-muted); font: inherit; font-size: 11px">在编辑器打开</button>
         </div>
         <sc-if value="{{diffReadable}}" hint-placeholder-val="{{ true }}">
-        <div role="table" aria-label="统一 diff" style="flex: 1; min-height: 0; overflow: hidden; padding: 6px 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--fg-terminal)">
+        <div role="table" aria-label="统一 diff" style="flex: 1; min-height: 0; overflow: hidden; padding: 6px 0; font-family: var(--font-mono); font-size: 12px; line-height: 19px; color: var(--fg-terminal)">
           <sc-for list="{{diffLines}}" as="d" hint-placeholder-count="12">
             <div role="row" style="{{d.rowStyle}}">
               <span style="width: 36px; flex: none; text-align: right; color: var(--fg-subtle)">{{d.old}}</span>
@@ -182,13 +189,13 @@ body{margin:0}
         </div>
       </sc-if>
       <sc-if value="{{hasMarkHint}}" hint-placeholder-val="{{ false }}">
-        <div role="status" style="position: absolute; right: 16px; bottom: 12px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; background: var(--surface-tooltip); color: var(--fg-on-tooltip); font-size: 12px; line-height: 16px; box-shadow: var(--elevation-overlay)">
+        <div role="status" style="position: absolute; right: 16px; bottom: 12px; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--surface-tooltip); color: var(--fg-on-tooltip); font-size: 12px; line-height: 16px; box-shadow: var(--elevation-overlay)">
           <span>{{markHint}}</span>
-          <kbd style="font-family: Inter, sans-serif; font-size: 11px; opacity: .7">{{markHintKbd}}</kbd>
+          <kbd style="font-family: var(--font-sans); font-size: 11px; opacity: .7">{{markHintKbd}}</kbd>
         </div>
       </sc-if>
       <sc-if value="{{hasDrop}}" hint-placeholder-val="{{ false }}">
-        <div role="region" aria-label="松手送出文件" style="position: absolute; inset: 8px; border-radius: 8px; border: 1.5px dashed var(--accent); background: var(--accent-dim); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center">
+        <div role="region" aria-label="松手送出文件" style="position: absolute; inset: 8px; border-radius: var(--radius-row); border: 1.5px dashed var(--accent); background: var(--accent-dim); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center">
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v4h16v-4"></path></svg>
           <span style="font-weight: 600; color: var(--fg)">{{drop.title}}</span>
           <span style="font-size: 12px; line-height: 18px; color: var(--fg-muted)">{{drop.detail}}</span>
@@ -196,12 +203,12 @@ body{margin:0}
       </sc-if>
     </div>
     <sc-if value="{{hasFooter}}" hint-placeholder-val="{{ false }}">
-      <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--line-hair); background: var(--status-attention-dim); color: var(--status-attention); font-size: 12px; font-weight: 500">
+      <div style="height: 34px; flex: none; display: flex; align-items: center; gap: 10px; margin-top: -6px; padding: 0 8px 0 14px; color: var(--status-attention); font-size: 12px; font-weight: 500">
         <span>{{footer}}</span>
         <span style="flex: 1"></span>
         <sc-if value="{{hasFooterMore}}" hint-placeholder-val="{{ true }}">
           <span style="color: var(--fg-muted); font-weight: 400">{{footerMore}}</span>
-          <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg-muted); padding: 0 5px; border: 1px solid var(--line); border-radius: 4px">⌘J 下一个</kbd>
+          <kbd style="height: 22px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 999px; background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-muted)">⌘J 下一个</kbd>
         </sc-if>
       </div>
     </sc-if>
@@ -215,7 +222,7 @@ body{margin:0}
     </div>
   </sc-if>
   <sc-if value="{{hasInterrupted}}" hint-placeholder-val="{{ false }}">
-    <div role="status" style="flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 12px 10px 12px 14px; border-top: 1px solid var(--line-hair); background: var(--fill-segment)">
+    <div role="status" style="flex: none; display: flex; align-items: flex-start; gap: 12px; margin: 0 6px 6px; padding: 12px 10px 12px 12px; border-radius: var(--radius-row); background: var(--fill-regular)">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--status-attention)" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" style="flex: none; margin-top: 1px"><path d="M5 2.5v11M11 2.5v11"></path></svg>
       <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
         <span style="font-weight: 600">{{interrupted.title}}</span>
@@ -310,9 +317,10 @@ class Component extends DCLogic {
     const muted = exited || !!offline || !!interrupted;
 
     // 焦点靠表面和阴影；琥珀描边只表示等你处理（Foundations 第 5 节）
-    const shadow = (focused ? 'var(--elevation-lift)' : 'var(--elevation-rest)') + (attention ? ', 0 0 0 1px var(--status-attention-ring)' : '');
+    // 决策 0055：圆角 pane 14、细描边加柔和阴影；等你处理换成 1.5px 琥珀描边（0024）
+    const shadow = (attention ? '0 0 0 1.5px var(--status-attention-ring)' : '0 0 0 .5px var(--line-hair)') + ', ' + (focused ? 'var(--elevation-lift)' : 'var(--elevation-rest)');
     const surface = focused ? 'var(--surface-card)' : 'var(--surface-card-dim)';
-    const cardStyle = 'height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: 10px; overflow: hidden; background: ' + surface + '; box-shadow: ' + shadow + '; z-index: ' + (focused ? '1' : '0') + '; color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px;';
+    const cardStyle = 'height: 100%; box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: var(--radius-pane); overflow: hidden; background: ' + surface + '; box-shadow: ' + shadow + '; z-index: ' + (focused ? '1' : '0') + '; color: var(--fg); font-family: var(--font-sans); font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased;';
     // 头部对齐 Herdr App（SIGO-297）：视图切换、拆分、放大、关闭都收进窗格菜单，头部只留 ⋯，焦点与否都在；PTY 列×行只给读屏
 
     const TONE = { fg: 'var(--fg)', dim: 'var(--fg-terminal-dim)', accent: 'var(--accent)', done: 'var(--status-done)', attention: 'var(--status-attention)', active: 'var(--status-active)', destructive: 'var(--danger)' };
@@ -336,26 +344,27 @@ class Component extends DCLogic {
 
     // 失联：画面调暗去色、不接受指针（README · 窗格异常态）；已中断保留最后一帧并调暗
     const dim = offline ? ' opacity: .4; filter: saturate(0); pointer-events: none;' : (interrupted ? ' opacity: .5;' : '');
-    const termFont = "font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 19px; color: var(--fg-terminal);";
-    const termOuterStyle = 'flex: 1; min-height: 0; position: relative; display: flex; overflow: hidden;' + dim
-      + (fitCols ? ' background: repeating-linear-gradient(135deg, var(--fill-hover) 0 6px, transparent 6px 12px);' : '');
+    const termFont = "font-family: var(--font-mono); font-size: 12px; line-height: 19px; color: var(--fg-terminal);";
+    // 终端区内嵌一块圆角 container 10 的终端底，四周留 6（决策 0055）
+    const termOuterStyle = 'flex: 1; min-height: 0; position: relative; display: flex; overflow: hidden; margin: 0 6px 6px; border-radius: var(--radius-container); background: '
+      + (fitCols ? 'repeating-linear-gradient(135deg, var(--fill-hover) 0 6px, transparent 6px 12px), var(--surface-terminal)' : 'var(--surface-terminal)') + ';' + dim;
     const termInnerStyle = (fitCols
-      ? 'flex: none; width: calc(' + fitCols + 'ch + 32px); margin: 0 auto; background: ' + surface + '; box-shadow: inset 1px 0 0 var(--line-hair), inset -1px 0 0 var(--line-hair);'
-      : 'flex: 1; min-width: 0;') + ' box-sizing: border-box; overflow: hidden; padding: 14px 16px; ' + termFont;
+      ? 'flex: none; width: calc(' + fitCols + 'ch + 24px); margin: 0 auto; background: var(--surface-terminal); box-shadow: inset 1px 0 0 var(--line-hair), inset -1px 0 0 var(--line-hair);'
+      : 'flex: 1; min-width: 0;') + ' box-sizing: border-box; overflow: hidden; padding: 10px 12px; ' + termFont;
 
-    const keySeg = 'font-family: \'JetBrains Mono\', monospace; color: var(--fg); padding: 0 4px; border: 1px solid var(--line); border-radius: 5px;';
+    const keySeg = 'font-family: var(--font-mono); color: var(--fg); padding: 0 6px; border-radius: 999px; background: var(--fill-regular);';
     const noticeSegs = notice
       ? (notice.missed ? [{ t: '你最后按的 ', style: '' }, { t: notice.missed, style: keySeg }, { t: ' 没有送达。', style: '' }] : []).concat([{ t: notice.body ?? '', style: '' }])
       : [];
 
     const footer = this.props.footer ?? (attention ? '等你回复 · 4 分钟' : '');
-    const barBase = 'height: 26px; padding: 0 10px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; flex: none;';
+    const barBase = 'height: 26px; padding: 0 12px; border: 0; border-radius: 999px; font: inherit; font-size: 12px; flex: none;';
     const title = this.props.title ?? 'SIGO-13 收尾';
 
     // 窗格菜单：插入文件排在拆分之后、关闭之前；关闭分「保留运行」与「结束」（ADR-0021）
     const menuKey = menu === true ? '' : (menu ?? '');
     const menuItem = (key, label, kbd, tone) => ({ isItem: true, divider: false, label, kbd: kbd || '',
-      style: 'width: 100%; height: 28px; display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: 5px; font: inherit; text-align: left; color: ' + (tone === 'danger' ? 'var(--danger)' : 'inherit') + '; background: ' + (menuKey === key ? 'var(--fill-selected)' : 'transparent') + ';' });
+      style: 'width: 100%; height: 28px; display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; border-radius: var(--radius-overlay-item); font: inherit; text-align: left; color: ' + (tone === 'danger' ? 'var(--danger)' : 'inherit') + '; background: ' + (menuKey === key ? 'var(--fill-selected)' : 'transparent') + ';' });
     // 与 apps/web/src/features/workbench/pane-menu.tsx 的现有菜单项对齐，只新增「插入文件…」
     const menuItems = [
       // 「视图」单选：终端 / 对话 / 变更（SIGO-297 把分段收进菜单后，变更视图也从这里进）
@@ -371,12 +380,12 @@ class Component extends DCLogic {
       menuItem('end', '结束终端', '', 'danger')
     ];
 
-    const btnBase = 'height: 24px; padding: 0 9px; border: 0; border-radius: 5px; font: inherit; font-size: 12px; flex: none;';
+    const btnBase = 'height: 24px; padding: 0 12px; border: 0; border-radius: 999px; font: inherit; font-size: 12px; flex: none;';
     const tState = transfer ? transfer.state : '';
     const transferActions = !transfer ? [] : (
       tState === 'uploading' ? [{ label: '取消', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
-      : tState === 'failed' ? [{ label: '重新选择…', style: btnBase + ' font-weight: 500; background: var(--fill-segment-on); box-shadow: 0 0 0 1px var(--line); color: var(--fg);' }, { label: '关闭', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
-      : tState === 'unknown' ? [{ label: '查看终端', style: btnBase + ' font-weight: 500; background: var(--fill-segment-on); box-shadow: 0 0 0 1px var(--line); color: var(--fg);' }, { label: '关闭', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
+      : tState === 'failed' ? [{ label: '重新选择…', style: btnBase + ' font-weight: 500; background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg);' }, { label: '关闭', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
+      : tState === 'unknown' ? [{ label: '查看终端', style: btnBase + ' font-weight: 500; background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg);' }, { label: '关闭', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]
       : [{ label: '关闭', style: btnBase + ' background: transparent; color: var(--fg-muted);' }]);
 
     const changesMsgs = {
@@ -394,12 +403,19 @@ class Component extends DCLogic {
       title,
       meta: this.props.meta ?? 'claude · sigo-13 · feat/sigo-13',
       ariaLabel: title + ' 终端' + (ptySize ? '，' + ptySize : '') + (exited ? '，进程已退出' : '') + (interrupted ? '，已中断' : '') + (offline ? '，电脑失联' : '') + (note ? '，' + note : ''),
-      titleStyle: 'font-weight: 500; white-space: nowrap; color: ' + (muted ? 'var(--fg-muted)' : 'var(--fg)') + ';',
+      titleStyle: 'font-weight: 600; white-space: nowrap; color: ' + (muted ? 'var(--fg-muted)' : 'var(--fg)') + ';',
       isAttention: attention, isActive: status === 'active', isIdle: status === 'idle', isExited: exited,
       focused, pressed: focused ? 'true' : 'false',
       focus: this.props.onFocus ?? (() => {}),
       cardStyle,
-      headStyle: 'height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line-hair);',
+      headStyle: 'height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px;',
+      // 标题栏胶囊分段「终端 / 对话」（决策 0055）：有对话视图、且当前是终端或对话时出现；变更视图仍从窗格菜单进
+      hasViewSwitch: chatAvailable && !isSummary && !isChanges,
+      viewTabs: [['terminal', '终端'], ['chat', '对话']].map(([v, label]) => {
+        const sel = v === 'chat' ? isChat : !isChat;
+        return { label, selected: sel ? 'true' : 'false', select: () => setView(v),
+          style: 'height: 22px; padding: 0 10px; border: 0; border-radius: 999px; font: inherit; font-size: 11.5px; line-height: 22px; ' + (sel ? 'font-weight: 600; color: var(--fg); background: var(--surface-float); box-shadow: var(--elevation-rest);' : 'color: var(--fg-muted); background: transparent;') };
+      }),
       toTerminal: () => setView('terminal'),
       isChat, isSummary, isChanges, isTerminalView: !isChat && !isSummary && !isChanges,
       isChangesList: isChanges && (changesState === 'ready' || unpreviewable),
@@ -407,7 +423,7 @@ class Component extends DCLogic {
       diffReadable: !unpreviewable, diffUnreadable: unpreviewable,
       unreadableTitle: unreadable.title, unreadableDetail: unreadable.detail,
       hasMenu: !!menu, menuItems, menuExpanded: menu ? 'true' : 'false',
-      menuBtnStyle: 'width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 5px; color: var(--fg-subtle); background: ' + (menu ? 'var(--fill-selected)' : 'transparent') + ';',
+      menuBtnStyle: 'width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 999px; color: var(--fg-subtle); background: ' + (menu ? 'var(--fill-selected)' : 'transparent') + ';',
       hasDrop: !!drop, drop: drop ?? { title: '', detail: '' },
       hasTransfer: !!transfer,
       transfer: transfer ? { title: transfer.title ?? '', meta: transfer.meta ?? '', progress: transfer.progress ?? 0, detail: transfer.detail ?? '' } : { title: '', meta: '', progress: 0, detail: '' },
@@ -428,7 +444,7 @@ class Component extends DCLogic {
         const i = f[0].lastIndexOf('/');
         return { name: f[0].slice(i + 1), dir: f[0].slice(0, i), add: f[1] == null ? '' : '+' + f[1], del: f[2] == null ? '' : '−' + f[2], current: f[3] ? 'true' : 'false',
           tag: f[4] || '', hasTag: !!f[4],
-          rowStyle: 'margin: 0 6px; min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; line-height: 16px; color: var(--fg);' + (f[3] ? ' background: var(--fill-selected);' : ' background: transparent;') };
+          rowStyle: 'margin: 0 6px; min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 0; border-radius: var(--radius-row); font: inherit; font-size: 12px; line-height: 16px; color: var(--fg);' + (f[3] ? ' background: var(--fill-selected);' : ' background: transparent;') };
       }),
       diffLines: ch.lines.map((l) => {
         const k = l[0];
@@ -439,7 +455,7 @@ class Component extends DCLogic {
           textStyle: 'min-width: 0; overflow: hidden; text-overflow: ellipsis;' + (k === '@@' ? ' color: var(--fg-subtle);' : '') };
       }),
       sumText: sum.text, sumElapsed: sum.elapsed, sumWorktree: sum.worktree,
-      sumBodyStyle: 'flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; padding: 12px 14px;' + dim,
+      sumBodyStyle: 'flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; padding: 4px 14px 12px;' + dim,
       sumTextStyle: 'margin: 0; font-size: 14px; line-height: 21px; color: ' + (muted ? 'var(--fg-muted)' : 'var(--fg)') + '; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;',
       sumElapsedStyle: 'flex: none; white-space: nowrap; ' + (attention ? 'color: var(--status-attention); font-weight: 500;' : 'color: var(--fg-muted);'),
       chatBodyStyle: 'flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);' + dim,
@@ -449,8 +465,8 @@ class Component extends DCLogic {
       note, hasNote: !!note,
       hasNotice: !!notice, noticeTitle: notice ? notice.title : '', noticeSegs,
       exit, hasExit: !!exit, offline, hasOffline: !!offline,
-      barStyle: 'height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-top: 1px solid var(--line-hair); background: var(--fill-segment);',
-      barBtn: barBase + ' font-weight: 500; background: var(--fill-segment-on); box-shadow: 0 0 0 1px var(--line); color: var(--fg);',
+      barStyle: 'height: 40px; flex: none; display: flex; align-items: center; gap: 8px; margin: 0 6px 6px; padding: 0 7px 0 12px; border-radius: var(--radius-row); background: var(--fill-regular);',
+      barBtn: barBase + ' font-weight: 500; background: var(--surface-float); box-shadow: var(--elevation-rest); color: var(--fg);',
       barBtnQuiet: barBase + ' background: transparent; color: var(--fg-muted);',
     };
   }

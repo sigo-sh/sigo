@@ -3,7 +3,7 @@
 # Desktop · Bot 会话（DeskBotChat）
 
 - 源码：[DeskBotChat.dc.html](../DeskBotChat.dc.html)
-- 源码哈希：`sha256:1c2a61aaaea40126`
+- 源码哈希：`sha256:cdd910ca719a6f72`
 - 页面标题：Desktop · Bot 会话
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -53,7 +53,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--elevation-rest`、`--fg`、`--fg-bot-1`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-chip`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-ground`
+`--accent`、`--elevation-rest`、`--fg`、`--fg-bot-1`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-chip`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-canvas`、`--surface-card`、`--surface-ground`
 
 ## 结构
 

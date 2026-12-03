@@ -4,7 +4,7 @@ component: apps/web/src/ui/button.tsx#Button
 
 # Button 按钮
 
-组件库通用按钮，工作台、设置、对话卡片里的所有动作按钮都用它。没有专属画板；形状按设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md)（桌面对齐 macOS 原生风格）取胶囊形，试样见画板 [DeskShellMac](../../../../docs/design/DeskShellMac.dc.html)。
+组件库通用按钮，工作台、设置、对话卡片里的所有动作按钮都用它。没有专属画板；形状按设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md)（桌面对齐 macOS 原生风格）取胶囊形，画板见 [DeskShell](../../../../docs/design/DeskShell.dc.html) 与 [BotDecisionCard](../../../../docs/design/BotDecisionCard.dc.html)。
 
 ## 结构
 

@@ -4,7 +4,7 @@ component: apps/web/src/ui/input.tsx#Input
 
 # Input 输入框
 
-单行文本输入：侧栏搜索、设置表单、对话框里的字段。按设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成胶囊形，试样见画板 [DeskShellMac](../../../../docs/design/DeskShellMac.dc.html) 侧栏搜索框。
+单行文本输入：侧栏搜索、设置表单、对话框里的字段。按设计决策 [0055](../../../../docs/design/decisions/0055-desktop-macos-native-style.md) 改成胶囊形，画板见 [DeskShell](../../../../docs/design/DeskShell.dc.html) 侧栏搜索框。
 
 ## 结构
 

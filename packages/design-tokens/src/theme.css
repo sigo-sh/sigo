@@ -279,6 +279,7 @@
   --radius-container: 10px;
   --radius-group: 12px;
   --radius-surface: 12px;
+  --radius-pane: 14px;
   --radius-panel: 16px;
   --radius-overlay-item: 7px;
   --shadow-overlay: var(--elevation-overlay);

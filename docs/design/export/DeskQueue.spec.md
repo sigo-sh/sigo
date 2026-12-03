@@ -3,7 +3,7 @@
 # Desktop · 逐个处理（DeskQueue）
 
 - 源码：[DeskQueue.dc.html](../DeskQueue.dc.html)
-- 源码哈希：`sha256:5117706cd93c177c`
+- 源码哈希：`sha256:08f8bd8b41198eeb`
 - 页面标题：Sigo 逐个处理
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

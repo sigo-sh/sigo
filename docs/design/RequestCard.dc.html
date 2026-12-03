@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>组件 · 请求卡片</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
-<link rel="stylesheet" href="/_blob/57d8358bd3d5e7076024f4337dcdf50c">
+<link rel="stylesheet" href="/_blob/b22824e88fa099944804439196cc3ab9">
+<link rel="stylesheet" href="/_blob/858d3714879c6264f9173016ec2f00d9">
 </head>
 <body>
 <x-dc>
@@ -23,7 +23,7 @@ body{margin:0}
     <span style="flex: 1"></span>
     <sc-if value="{{isDesk}}" hint-placeholder-val="{{ true }}">
       <span style="color: var(--fg-muted)">{{more}}</span>
-      <kbd style="font-family: Inter, sans-serif; font-size: 11px; color: var(--fg-muted); padding: 0 5px; border: 1px solid var(--line); border-radius: 4px">⌘J</kbd>
+      <kbd style="height: 20px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 999px; background: var(--fill-regular); font-family: var(--font-sans); font-size: 11px; color: var(--fg-muted)">⌘J</kbd>
     </sc-if>
     <sc-if value="{{isIos}}" hint-placeholder-val="{{ false }}">
       <a href="IOSInbox.dc.html" style="color: var(--fg-muted); text-decoration: none">{{more}}</a>
@@ -40,7 +40,7 @@ body{margin:0}
       </sc-if>
       <span style="flex: 1"></span>
       <sc-if value="{{isDesk}}" hint-placeholder-val="{{ true }}">
-        <button type="button" onClick="{{toTerminal}}" style="height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 500">在终端中处理</button>
+        <button type="button" onClick="{{toTerminal}}" style="height: 26px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 500">在终端中处理</button>
       </sc-if>
       <sc-if value="{{isIos}}" hint-placeholder-val="{{ false }}">
         <a href="IOSTerminal.dc.html" style="height: 44px; display: flex; align-items: center; padding: 0 2px; font-size: 15px; font-weight: 500; color: var(--accent); text-decoration: none">在终端处理</a>
@@ -62,7 +62,8 @@ class Component extends DCLogic {
     const ios = (this.props.platform ?? 'desk') === 'ios';
     const theme = this.props.theme ?? 'dark';
     const mode = this.props.requestMode ?? 'keys';
-    const mono = "'JetBrains Mono', monospace";
+    // 字体 token 只在 Desk 样式表里；iOS 仍写字体栈
+    const mono = ios ? "'JetBrains Mono', monospace" : 'var(--font-mono)';
     // 桌面：圆角 container 10、控件 26；iOS：grouped 22、控件 44（hit-target）
     const s = ios ? {
       box: 'padding: 12px 14px 14px; border-radius: 22px; background: var(--status-attention-dim); box-shadow: inset 0 0 0 0.5px var(--status-attention-ring); display: flex; flex-direction: column; gap: 8px; color: var(--fg); font-family: -apple-system, \'SF Pro Text\', Inter, system-ui, sans-serif;',
@@ -73,12 +74,13 @@ class Component extends DCLogic {
       option: 'height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--fill-key); color: var(--fg); font: inherit; font-size: 17px; text-align: left;',
       optionKey: 'font-family: ' + mono + '; font-size: 13px; color: var(--fg-subtle);'
     } : {
-      box: 'padding: 10px 12px 12px; border-radius: 10px; background: var(--status-attention-dim); box-shadow: 0 0 0 1px var(--status-attention-ring); display: flex; flex-direction: column; gap: 8px; color: var(--fg); font-family: Inter, system-ui, sans-serif;',
+      box: 'padding: 10px 12px 12px; border-radius: var(--radius-group); background: var(--status-attention-dim); box-shadow: 0 0 0 1px var(--status-attention-ring); display: flex; flex-direction: column; gap: 8px; color: var(--fg); font-family: var(--font-sans);',
       head: 'display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 16px;',
       waited: 'color: var(--status-attention); font-weight: 500;',
       question: 'margin: 0; font-size: 13px; line-height: 20px; font-weight: 500;',
-      key: 'min-width: 28px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--surface-card); box-shadow: 0 0 0 1px var(--line); color: var(--fg); font-family: ' + mono + '; font-size: 12px; font-weight: 500;',
-      option: 'height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--surface-card); box-shadow: 0 0 0 1px var(--line); color: var(--fg); font: inherit; font-size: 13px; text-align: left;',
+      // 决策 0055：按键与选项都是胶囊，浮层表面加细环
+      key: 'min-width: 32px; height: 26px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: var(--fg); font-family: ' + mono + '; font-size: 12px; font-weight: 500;',
+      option: 'height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--surface-float); box-shadow: var(--elevation-rest), 0 0 0 .5px var(--line-hair); color: var(--fg); font: inherit; font-size: 13px; text-align: left;',
       optionKey: 'font-family: ' + mono + '; font-size: 11px; color: var(--fg-subtle);'
     };
     const keys = [['1', '发送按键 1'], ['2', '发送按键 2'], ['3', '发送按键 3'], ['⏎', '发送回车'], ['esc', '发送 esc']].map(([glyph, label]) => ({ glyph, label }));

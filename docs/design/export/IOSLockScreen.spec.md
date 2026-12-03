@@ -3,7 +3,7 @@
 # iOS · 锁屏通知与实时活动（IOSLockScreen）
 
 - 源码：[IOSLockScreen.dc.html](../IOSLockScreen.dc.html)
-- 源码哈希：`sha256:fcbe1289b99dab40`
+- 源码哈希：`sha256:6abfc6f7dd7be280`
 - 页面标题：Sigo iOS 锁屏通知
 - 分组：iOS
 - 预览尺寸：390 × 844

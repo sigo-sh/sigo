@@ -3,7 +3,7 @@
 # Desktop · 新建 Bot（DeskBotNew）
 
 - 源码：[DeskBotNew.dc.html](../DeskBotNew.dc.html)
-- 源码哈希：`sha256:a11f1edf6812a4fb`
+- 源码哈希：`sha256:cfa0c382df58f03b`
 - 页面标题：Desktop · 新建 Bot
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900
@@ -53,7 +53,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--elevation-modal`、`--fg`、`--fg-bot-5`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--line`、`--line-hair`、`--line-input`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`、`--accent-dim`、`--elevation-modal`、`--fg`、`--fg-bot-5`、`--fg-muted`、`--fg-on-accent`、`--fg-subtle`、`--fill-scrim`、`--fill-segment`、`--line`、`--line-hair`、`--line-input`、`--surface-canvas`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
 
 ## 结构
 

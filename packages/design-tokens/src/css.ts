@@ -62,14 +62,14 @@ function themeBridge(): string[] {
 }
 
 /** 等宽字体：终端、命令、代码（画板 JetBrains Mono）；字体文件由壳加载，缺失时落到系统等宽。 */
-const FONT_MONO =
+export const FONT_MONO =
   '"JetBrains Mono", "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace';
 
 /**
  * 界面字体：macOS 系统字体（SF Pro / 苹方），其他平台回退 Inter（决策 0055）。
  * 代码与终端仍用 `FONT_MONO`。
  */
-const FONT_SANS =
+export const FONT_SANS =
   '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Inter Variable", Inter, ui-sans-serif, system-ui, sans-serif';
 
 /**

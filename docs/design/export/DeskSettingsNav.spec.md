@@ -3,7 +3,7 @@
 # 组件 · DeskSettingsNav 设置导航（DeskSettingsNav）
 
 - 源码：[DeskSettingsNav.dc.html](../DeskSettingsNav.dc.html)
-- 源码哈希：`sha256:ecb94898bdb37342`
+- 源码哈希：`sha256:0fc69c6f09da26d7`
 - 页面标题：组件 · 设置导航
 - 分组：共享组件
 - 预览尺寸：208 × 200
@@ -23,8 +23,8 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| page=general / appearance / account，platform=desktop | desktop | implemented | 4 |
-| page=appearance / account，platform=web | web | implemented | 4 |
+| page=general / appearance / account，platform=desktop | desktop | implemented | 5 |
+| page=appearance / account，platform=web | web | implemented | 5 |
 | page=plan，platform=desktop / web | desktop | not-started | 0 |
 
 状态截图（运行 `pnpm design:render DeskSettingsNav` 生成到 `docs/design/export/DeskSettingsNav/`，2×，不提交）：
@@ -52,7 +52,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--fg`、`--fg-muted`、`--fill-selected`、`--surface-card-dim`
+`--fg`、`--fg-muted`、`--fill-selected`、`--font-sans`、`--radius-row`、`--surface-card-dim`
 
 ## 结构
 

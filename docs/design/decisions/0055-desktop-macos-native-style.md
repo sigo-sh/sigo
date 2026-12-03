@@ -41,7 +41,7 @@ date: 2026-12
   - 不用液态玻璃的折射效果。
 - **组件库**：不引入 glisse。胶囊按钮、白滑块分段控件、胶囊输入框都在 `apps/web/src/ui` 现有组件上改，走 `design-system`；token 在 `packages/design-tokens` 里补。
 
-试样画板：[`DeskShellMac`](../DeskShellMac.dc.html)（浅色 / 深色；`view=bot` 带主页面板开 / 关，`view=terminal` 是 Space 的终端卡片）。终端卡片按同一套风格：圆角 14、标题栏放胶囊分段「终端 / 对话」、终端区内嵌一块圆角 10 的终端底，等你处理仍是琥珀描边（[0024](./0024-pane-needs-attention-ring.md)）。
+画板：[`DeskShell`](../DeskShell.dc.html)（侧栏、顶栏、胶囊标签页）与 [`PaneCard`](../PaneCard.dc.html)（终端卡片）。最初的试样画板 DeskShellMac（含 `view=bot` 的 Bot 主区和主页面板）已并入 DeskShell 后删除，原稿见提交 `ce74a748`；Bot 主区和主页面板按这套风格重画在 [`DeskBotChat`](../DeskBotChat.dc.html) 里进行。终端卡片按同一套风格：圆角 14、标题栏放胶囊分段「终端 / 对话」、终端区内嵌一块圆角 10 的终端底，等你处理仍是琥珀描边（[0024](./0024-pane-needs-attention-ring.md)）。
 
 ### 需要的 token
 
