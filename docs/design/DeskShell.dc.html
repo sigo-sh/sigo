@@ -40,7 +40,52 @@ body{margin:0}
     </div>
 
     <nav aria-label="Inbox 与 Spaces" style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
-      <div style="flex: 1; min-height: 0; overflow: auto; padding: 12px 8px 12px; display: flex; flex-direction: column; gap: 10px">
+      <div style="flex: none; max-height: 45%; overflow: auto; padding: 12px 8px 10px; display: flex; flex-direction: column; gap: 10px">
+      <div style="height: 26px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px">
+        <button type="button" aria-expanded="{{spacesSec.expanded}}" onClick="{{spacesSec.toggle}}" style="flex: 1; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--fg-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left">
+          <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="{{spacesSec.chevron}}"><path d="M4 6l4 4 4-4"></path></svg>
+          Spaces
+        </button>
+        <button type="button" aria-label="按电脑筛选" style="height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 6px; border: 0; border-radius: 4px; background: transparent; color: var(--fg-subtle); font: inherit; font-size: 11px">全部电脑<svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></button>
+      </div>
+      <sc-if value="{{spacesSec.open}}" hint-placeholder-val="{{ true }}">
+      <sc-for list="{{machines}}" as="m" hint-placeholder-count="2">
+        <section style="display: flex; flex-direction: column; gap: 1px">
+          <div style="height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; font-size: 11px; font-weight: 500; color: var(--fg-subtle)">
+            <span style="{{m.dotStyle}}"></span>
+            <span style="flex: 1">{{m.name}}</span>
+            <sc-if value="{{m.offline}}" hint-placeholder-val="{{ false }}">
+              <span style="font-weight: 400">{{m.offlineFor}}</span>
+            </sc-if>
+            <button type="button" aria-label="在这台机器新建 Space" style="width: 20px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--fg-subtle)">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
+            </button>
+          </div>
+          <sc-for list="{{m.spaces}}" as="s" hint-placeholder-count="2">
+            <a href="#" style="{{s.rowStyle}}">
+              <span style="{{s.tileStyle}}">{{s.letter}}</span>
+              <span style="flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px">
+                <span style="flex: none; font-weight: 500">{{s.name}}</span>
+                <span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--fg-subtle)">{{s.branch}}</span>
+              </span>
+              <sc-if value="{{s.hasSync}}" hint-placeholder-val="{{ false }}">
+                <span title="落后远端" style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--status-attention)">{{s.sync}}</span>
+              </sc-if>
+            </a>
+            <sc-for list="{{s.worktrees}}" as="w" hint-placeholder-count="0">
+              <a href="#" style="{{w.rowStyle}}">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none"><circle cx="4.5" cy="3.5" r="1.5"></circle><circle cx="4.5" cy="12.5" r="1.5"></circle><circle cx="11.5" cy="5.5" r="1.5"></circle><path d="M4.5 5v6M11.5 7c0 2.5-2 3.5-7 4"></path></svg>
+                <span style="flex: none">{{w.name}}</span>
+                <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--fg-subtle)">{{w.branch}}</span>
+                <span style="{{w.dotStyle}}"></span>
+              </a>
+            </sc-for>
+          </sc-for>
+        </section>
+      </sc-for>
+      </sc-if>
+      </div>
+      <div style="flex: 1; min-height: 0; overflow: auto; padding: 8px 8px 12px; border-top: 1px solid var(--line-hair); display: flex; flex-direction: column; gap: 10px">
       <div style="height: 26px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px">
         <button type="button" aria-expanded="{{inboxSec.expanded}}" onClick="{{inboxSec.toggle}}" style="flex: 1; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--fg-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left">
           <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="{{inboxSec.chevron}}"><path d="M4 6l4 4 4-4"></path></svg>
@@ -118,51 +163,6 @@ body{margin:0}
       </sc-for>
       </sc-if>
 
-      </div>
-      <div style="flex: none; max-height: 45%; overflow: auto; padding: 8px 8px 10px; border-top: 1px solid var(--line-hair); display: flex; flex-direction: column; gap: 10px">
-      <div style="height: 26px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px">
-        <button type="button" aria-expanded="{{spacesSec.expanded}}" onClick="{{spacesSec.toggle}}" style="flex: 1; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--fg-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left">
-          <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="{{spacesSec.chevron}}"><path d="M4 6l4 4 4-4"></path></svg>
-          Spaces
-        </button>
-        <button type="button" aria-label="按电脑筛选" style="height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 6px; border: 0; border-radius: 4px; background: transparent; color: var(--fg-subtle); font: inherit; font-size: 11px">全部电脑<svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></button>
-      </div>
-      <sc-if value="{{spacesSec.open}}" hint-placeholder-val="{{ true }}">
-      <sc-for list="{{machines}}" as="m" hint-placeholder-count="2">
-        <section style="display: flex; flex-direction: column; gap: 1px">
-          <div style="height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px; font-size: 11px; font-weight: 500; color: var(--fg-subtle)">
-            <span style="{{m.dotStyle}}"></span>
-            <span style="flex: 1">{{m.name}}</span>
-            <sc-if value="{{m.offline}}" hint-placeholder-val="{{ false }}">
-              <span style="font-weight: 400">{{m.offlineFor}}</span>
-            </sc-if>
-            <button type="button" aria-label="在这台机器新建 Space" style="width: 20px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--fg-subtle)">
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
-            </button>
-          </div>
-          <sc-for list="{{m.spaces}}" as="s" hint-placeholder-count="2">
-            <a href="#" style="{{s.rowStyle}}">
-              <span style="{{s.tileStyle}}">{{s.letter}}</span>
-              <span style="flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px">
-                <span style="flex: none; font-weight: 500">{{s.name}}</span>
-                <span style="min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--fg-subtle)">{{s.branch}}</span>
-              </span>
-              <sc-if value="{{s.hasSync}}" hint-placeholder-val="{{ false }}">
-                <span title="落后远端" style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--status-attention)">{{s.sync}}</span>
-              </sc-if>
-            </a>
-            <sc-for list="{{s.worktrees}}" as="w" hint-placeholder-count="0">
-              <a href="#" style="{{w.rowStyle}}">
-                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.4" stroke-linecap="round" aria-hidden="true" style="flex: none"><circle cx="4.5" cy="3.5" r="1.5"></circle><circle cx="4.5" cy="12.5" r="1.5"></circle><circle cx="11.5" cy="5.5" r="1.5"></circle><path d="M4.5 5v6M11.5 7c0 2.5-2 3.5-7 4"></path></svg>
-                <span style="flex: none">{{w.name}}</span>
-                <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--fg-subtle)">{{w.branch}}</span>
-                <span style="{{w.dotStyle}}"></span>
-              </a>
-            </sc-for>
-          </sc-for>
-        </section>
-      </sc-for>
-      </sc-if>
       </div>
     </nav>
 

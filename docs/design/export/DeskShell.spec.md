@@ -3,7 +3,7 @@
 # 组件 · DeskShell 桌面外壳（DeskShell）
 
 - 源码：[DeskShell.dc.html](../DeskShell.dc.html)
-- 源码哈希：`sha256:c01530580bb1edd3`
+- 源码哈希：`sha256:85210168560d68a3`
 - 页面标题：组件 · 桌面外壳
 - 分组：共享组件
 - 预览尺寸：1440 × 900
@@ -36,9 +36,9 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop | desktop | partial | 9 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop | desktop | partial | 10 |
 | claudeView=chat，platform=desktop | desktop | not-started | 0 |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web | web | partial | 9 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web | web | partial | 10 |
 | claudeView=chat，platform=web | web | not-started | 0 |
 | claudeView=changes，platform=desktop | desktop | not-started | 0 |
 | claudeView=changes，platform=web | web | not-started | 0 |
@@ -101,6 +101,30 @@ manifest 记录（`docs/design/manifest.json`）：
     - “跳转到终端或 Space”
     - kbd “⌘K”
   - nav aria-label=“Inbox 与 Spaces”
+    - button aria-expanded=“{{spacesSec.expanded}}” type=“button”
+      - svg
+      - “Spaces”
+    - button aria-label=“按电脑筛选” type=“button”
+      - “全部电脑”
+      - svg
+    - 若 `{{spacesSec.open}}`
+      - 逐项 `{{machines}}` 为 `m`
+        - section
+          - “{{m.name}}”
+          - 若 `{{m.offline}}` “{{m.offlineFor}}”
+          - button aria-label=“在这台机器新建 Space” type=“button”
+            - svg
+          - 逐项 `{{m.spaces}}` 为 `s`
+            - a
+              - “{{s.letter}}”
+              - “{{s.name}}”
+              - “{{s.branch}}”
+              - 若 `{{s.hasSync}}` “{{s.sync}}”
+            - 逐项 `{{s.worktrees}}` 为 `w`
+              - a
+                - svg
+                - “{{w.name}}”
+                - “{{w.branch}}”
     - button aria-expanded=“{{inboxSec.expanded}}” type=“button”
       - svg
       - “Inbox”
@@ -141,30 +165,6 @@ manifest 记录（`docs/design/manifest.json`）：
               - a
                 - “{{h.title}}”
                 - “{{h.time}}”
-    - button aria-expanded=“{{spacesSec.expanded}}” type=“button”
-      - svg
-      - “Spaces”
-    - button aria-label=“按电脑筛选” type=“button”
-      - “全部电脑”
-      - svg
-    - 若 `{{spacesSec.open}}`
-      - 逐项 `{{machines}}` 为 `m`
-        - section
-          - “{{m.name}}”
-          - 若 `{{m.offline}}` “{{m.offlineFor}}”
-          - button aria-label=“在这台机器新建 Space” type=“button”
-            - svg
-          - 逐项 `{{m.spaces}}` 为 `s`
-            - a
-              - “{{s.letter}}”
-              - “{{s.name}}”
-              - “{{s.branch}}”
-              - 若 `{{s.hasSync}}` “{{s.sync}}”
-            - 逐项 `{{s.worktrees}}` 为 `w`
-              - a
-                - svg
-                - “{{w.name}}”
-                - “{{w.branch}}”
   - a → DeskAddPhone
     - svg
     - “添加手机”
@@ -222,16 +222,16 @@ manifest 记录（`docs/design/manifest.json`）：
 - “跳转到终端或 Space”
 - “⌘K”
 - “Inbox 与 Spaces”
-- “Inbox”
-- “2”
-- “已置顶”
-- “未读”
-- “{{a.title}} 的操作”
 - “Spaces”
 - “按电脑筛选”
 - “全部电脑”
 - “在这台机器新建 Space”
 - “落后远端”
+- “Inbox”
+- “2”
+- “已置顶”
+- “未读”
+- “{{a.title}} 的操作”
 - “添加手机”
 - “账号与设备”
 - “设置”

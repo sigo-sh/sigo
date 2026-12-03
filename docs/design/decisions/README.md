@@ -13,7 +13,7 @@
 | 0007 | [桌面不登录也能看本机，跨设备一律走账号](./0007-desktop-local-without-login.md)       | 连接与账号                  |
 | 0008 | [Agent 状态颜色语义](./0008-agent-status-colors.md)                                   | 信息结构                    |
 | 0009 | [未读用标题加粗，不用彩色圆点](./0009-unread-bold-no-dot.md)                          | 信息结构                    |
-| 0010 | [侧栏：Inbox 在上、Spaces 停靠底部](./0010-sidebar-inbox-spaces.md)                   | 信息结构                    |
+| 0010 | [侧栏：Spaces 在上、Inbox 在下](./0010-sidebar-inbox-spaces.md)                       | 信息结构                    |
 | 0011 | [接力：手机 Inbox 顶部「接着看」](./0011-handoff-continue-watching.md)                | 信息结构                    |
 | 0012 | [隐式接管](./0012-implicit-take-control.md)                                           | 回复与接管                  |
 | 0013 | [快速回复](./0013-quick-reply.md)                                                     | 回复与接管                  |

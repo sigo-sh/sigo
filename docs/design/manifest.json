@@ -130,6 +130,11 @@
           "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
           "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
           "ticket": "SIGO-238"
+        },
+        {
+          "what": "侧栏仍是 Inbox 在上、Spaces 停靠底部（最多 45%）；画板已改为 Spaces 在上（最多 45%）、Inbox 在下占满剩余高度",
+          "why": "设计决策 0010 改序，实现待 SIGO-302",
+          "ticket": "SIGO-302"
         }
       ]
     },
@@ -203,6 +208,11 @@
           "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
           "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
           "ticket": "SIGO-238"
+        },
+        {
+          "what": "侧栏仍是 Inbox 在上、Spaces 停靠底部（最多 45%）；画板已改为 Spaces 在上（最多 45%）、Inbox 在下占满剩余高度",
+          "why": "设计决策 0010 改序，实现待 SIGO-302",
+          "ticket": "SIGO-302"
         }
       ]
     },
@@ -1628,6 +1638,11 @@
           "what": "侧栏摘要卡采用左右 8pt、圆角 14pt，画板源码仍使用左右 12pt、圆角 16pt",
           "why": "SIGO-222 采用本批确认的 8pt / 14pt 尺寸；选中与未选中共用尺寸，保留回复动作和读屏顺序。",
           "ticket": "SIGO-222"
+        },
+        {
+          "what": "iPad 侧栏仍是 Inbox 在上、Spaces 停靠底部（最多 45%）；画板已改为 Spaces 在上（最多 45%）、Inbox 在下占满剩余高度",
+          "why": "设计决策 0010 改序，实现待 SIGO-302",
+          "ticket": "SIGO-302"
         }
       ]
     },

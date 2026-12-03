@@ -1,11 +1,11 @@
 ---
 id: 0010
-title: 侧栏：Inbox 在上、Spaces 停靠底部
+title: 侧栏：Spaces 在上、Inbox 在下
 group: 信息结构
 date: 2026-11
 ---
 
-# 0010 侧栏：Inbox 在上、Spaces 停靠底部
+# 0010 侧栏：Spaces 在上、Inbox 在下
 
 ## 背景
 
@@ -13,7 +13,7 @@ date: 2026-11
 
 ## 决定
 
-桌面和 iPad 侧栏：Inbox 在上、Spaces 停靠底部，两段同时可见、各自可折叠和滚动；Spaces 最多占 45%。「已完成」默认收成一行计数。Spaces 只列共享布局里的真实 Space，按各 Space 所在的检出归组：关联工作树的 Space 缩进在该仓库第一个主检出 Space 下，其余主检出 Space 保持顶层（[ADR-0022](../../adr/0022-worktree-space-grouping.md)，SIGO-198）；磁盘上没有 Space 的工作树不出现，由工作树入口打开或新建。手机屏幕放不下，用 Inbox / Spaces 底部标签，名字与桌面一致。
+桌面、浏览器工作台和 iPad 侧栏：Spaces 在上、Inbox 在下，两段同时可见、各自可折叠和滚动，段头固定。Spaces 按内容高度，最多占 45%，超出时在段内滚动；Inbox 占满剩余高度。Spaces 折叠后 Inbox 顶上来（SIGO-302）。「已完成」默认收成一行计数。Spaces 只列共享布局里的真实 Space，按各 Space 所在的检出归组：关联工作树的 Space 缩进在该仓库第一个主检出 Space 下，其余主检出 Space 保持顶层（[ADR-0022](../../adr/0022-worktree-space-grouping.md)，SIGO-198）；磁盘上没有 Space 的工作树不出现，由工作树入口打开或新建。手机屏幕放不下，用 Inbox / Spaces 底部标签，名字与桌面一致。
 
 ### 在工作台从 Inbox 定位窗格
 
@@ -31,13 +31,17 @@ date: 2026-11
 
 ## 理由
 
-侧栏位置的原始决定未单列理由。
+Spaces 是侧栏里点得最多的一块：切仓库、切工作树都从这里走。Inbox 更多是看的，「等你处理」另有 `⌘J` 直达，不依赖位置。点得最多的放在左上角，最容易点到。
+
+Spaces 列表短，内容基本不变；Inbox 的条目一直在增减、换状态。不变的放上面，每行位置固定，能形成肌肉记忆。原来 Spaces 停在底部，Inbox 一变长就会压缩 Spaces 的区域，Space 行的位置也跟着变。Herdr App 同样是 Spaces 在上，两边来回切的用户在同一位置找到同一块内容。
+
+Inbox 下移后，「有 Agent 在等你」的信号靠 Inbox 段头的计数角标和 `⌘J` 保留。
 
 从 Inbox 找到要接续的终端后，用户可以立即输入，同时看到原分屏中的其他终端和上下文。对已经移出布局但仍在运行的终端，独立终端页提供接续入口。
 
 ## 被替代的旧决定
 
-无。
+- 侧栏 Inbox 在上、Spaces 停靠底部（最多 45%）（2026-11，原决定未单列理由）：改为 Spaces 在上，理由见上（SIGO-302）。
 
 ## 对应检查规则
 

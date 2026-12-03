@@ -3,7 +3,7 @@
 # iPad · 双栏（IPadSplit）
 
 - 源码：[IPadSplit.dc.html](../IPadSplit.dc.html)
-- 源码哈希：`sha256:418668e5990afb12`
+- 源码哈希：`sha256:afe43bb97a4c1532`
 - 页面标题：Sigo iPad 双栏
 - 分组：iPad / Android
 - 预览尺寸：1180 × 820
@@ -21,7 +21,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | ipad | partial | 8 |
+| — | ipad | partial | 9 |
 
 状态截图（运行 `pnpm design:render IPadSplit` 生成到 `docs/design/export/IPadSplit/`，2×，不提交）：
 
@@ -46,6 +46,12 @@ manifest 记录（`docs/design/manifest.json`）：
   - button type=“button”
     - svg
     - “跳转到终端或 Space”
+  - h2 “Spaces”
+  - 逐项 `{{spaces}}` 为 `s`
+    - a
+      - “{{s.letter}}”
+      - “{{s.name}}”
+      - “{{s.meta}}”
   - h2 “Inbox”
   - 逐项 `{{groups}}` 为 `g`
     - button aria-expanded=“{{g.expanded}}” type=“button”
@@ -64,12 +70,6 @@ manifest 记录（`docs/design/manifest.json`）：
           - div role=“group” aria-label=“回复按键”
             - 逐项 `{{replyKeys}}` 为 `k`
               - button aria-label=“{{k.label}}” type=“button” “{{k.t}}”
-  - h2 “Spaces”
-  - 逐项 `{{spaces}}` 为 `s`
-    - a
-      - “{{s.letter}}”
-      - “{{s.name}}”
-      - “{{s.meta}}”
 - main
   - header
     - “SIGO-13 收尾”
@@ -107,10 +107,10 @@ manifest 记录（`docs/design/manifest.json`）：
 ### 模板
 
 - “跳转到终端或 Space”
+- “Spaces”
 - “Inbox”
 - “?”
 - “回复按键”
-- “Spaces”
 - “SIGO-13 收尾”
 - “sigo · sigo-13 · MacBook Pro”
 - “窗格”
