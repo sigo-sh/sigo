@@ -1,7 +1,10 @@
 // wasm 导出绑定：核对 memory 与约定的函数导出都在，再按调用方声明的形状使用。解析 worker 与主线程编码器共用。
 
 /** 核对 `raw` 带 memory 和 `functions` 里的每个函数导出，返回同一个对象（按 `T` 使用）。 */
-export function bindWasmExports<T>(raw: WebAssembly.Exports, functions: readonly string[]): T {
+export function bindWasmExports<T extends { readonly memory: WebAssembly.Memory }>(
+  raw: WebAssembly.Exports,
+  functions: readonly (keyof T & string)[],
+): T {
   if (!(raw["memory"] instanceof WebAssembly.Memory)) throw new Error("wasm 缺少 memory 导出");
   for (const name of functions)
     if (typeof raw[name] !== "function")
