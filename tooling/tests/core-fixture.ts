@@ -1112,7 +1112,8 @@ export async function captureScreen(page: Page) {
       erase(this.canvas, x, y, w, h);
     };
   });
-  return (canvas = page.locator("canvas")) =>
+  // 单画布（ADR-0028）下页面有舞台画布和每窗格的占位画布：默认读唯一那个窗格的占位画布。
+  return (canvas = page.locator(".terminal-viewport canvas")) =>
     canvas
       .evaluate(
         async (canvas) => {

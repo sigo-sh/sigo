@@ -392,11 +392,12 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
       container = target;
       registerAttached(target, renderer);
       // 占位画布：透明、与格子同尺寸。页面按元素找窗格（读屏文字、截图裁切）、样式按「视口里有画布」显示视口。
+      // 用 opacity 而不是 visibility：占位仍算「可见」、能接指针（与原来每窗格一块画布时一样，SIGO-295）。
       marker = document.createElement("canvas");
       marker.width = 1;
       marker.height = 1;
       marker.dataset.surfacePane = "";
-      Object.assign(marker.style, { display: "block", visibility: "hidden" });
+      Object.assign(marker.style, { display: "block", opacity: "0" });
       target.replaceChildren(marker);
       stopWatchingDpr = watchDevicePixelRatio((dpr) => {
         if (lastLook && lastLook.dpr !== dpr) configure({ ...lastLook, dpr });
