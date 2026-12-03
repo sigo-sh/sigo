@@ -1,8 +1,9 @@
 // 单画布舞台（ADR-0028，SIGO-286）：工作台主区一块画布、一个布局引擎，React-free。
 // - 布局引擎（pane-layout.ts）在这里为窗口内全部已挂载的标签算窗格几何；
 // - 同一次重排里同步做三件事：给 DOM 卡片与分隔线写位置（窗格标题栏在卡片里，跟着走）、把可见标签的窗格位置整份
-//   交给单画布（渲染模块收到即画）、把每个窗格的行列告诉它的连接（本机持有输入权的终端，标签在后台也跟着改 PTY
-//   尺寸，ADR-0016 修订）。
+//   交给单画布（渲染模块收到即画）、把每个窗格的行列告诉它的连接（前台持有输入权的终端当场改 PTY 尺寸）。
+// - 后台标签的终端不跟每次重排改尺寸：行列连续约 1 s 不变后按布局预定（pane-presize.ts，SIGO-299，ADR-0016
+//   2026-12-03 修订），与 herdr-app 的 fit_hidden_tabs 同构。
 // - 重排的触发：窗口 resize 事件（帧开头，先于布局）、舞台 ResizeObserver（侧栏收起等）、拖动分隔线（pointermove
 //   里同步）、标签树或可见性变了（React 提交后的 layout effect 里同步）。
 // 主区以外（单个终端页）不经这里，窗格仍各自一块画布。
@@ -23,6 +24,7 @@ import {
   type SplitDraft,
   type TabGeometry,
 } from "./pane-layout.ts";
+import { PresizePlanner, type PresizeRun } from "./pane-presize.ts";
 import { MIN_PANE_PIXELS, type DragStart } from "./split-weights.ts";
 
 /** 一个标签交给舞台的输入。 */
@@ -49,6 +51,16 @@ export interface StagePaneBinding {
    * 窗格借此在同一任务里获得注意（接管）并排好视口，画布这一帧就按排好的位置画（SIGO-290）。
    */
   onPresented?(presented: boolean): void;
+  /**
+   * 几何稳定后按布局预定这个终端的 PTY 尺寸（SIGO-299）：后台挂着的本机终端提前改尺寸，程序在看不见的地方重画。
+   * 前台的、别的设备持有的、远程电脑的由连接自己跳过。
+   */
+  presize?: PresizeRun;
+  /**
+   * 点开前尺寸仍不一致（别的客户端收回过、刚挂上未及预定）：按布局改尺寸并等程序重画完。已一致返回 undefined。
+   * `signal` 中止时（又点了别处）撤掉这次准备。
+   */
+  prepare?(signal: AbortSignal): Promise<void> | undefined;
 }
 
 /** 卡片里视口的位置：视口内容盒相对卡片四边的距离，画面原点相对视口内容盒的位置（CSS 像素）。 */
@@ -116,6 +128,13 @@ export class CanvasStage {
   #size = { width: 0, height: 0 };
   #seq = 0;
   #disposed = false;
+  readonly #presize = new PresizePlanner({
+    schedule(ms, run) {
+      const timer = setTimeout(run, ms);
+      return () => clearTimeout(timer);
+    },
+    rank: (key) => this.#rank(key),
+  });
   /** 最近一次重排（逐帧采样读它）。 */
   last: StageReport | undefined;
 
@@ -184,6 +203,30 @@ export class CanvasStage {
       if (shown !== undefined) entry.onPresented?.(shown);
     }
     this.relayout();
+  }
+
+  /**
+   * 点开 `key` 这个标签之前（SIGO-299 兜底）：标签里尺寸仍不一致的终端按布局改尺寸、等程序重画完。全部已一致时返回
+   * undefined（当帧切过去）；等待上限由调用方给。
+   */
+  prepare(key: string, signal: AbortSignal): Promise<void> | undefined {
+    const waits: Promise<void>[] = [];
+    for (const entry of this.#panes.values()) {
+      if (entry.tab !== key) continue;
+      const wait = entry.prepare?.(signal);
+      if (wait) waits.push(wait);
+    }
+    return waits.length ? Promise.all(waits).then(() => undefined) : undefined;
+  }
+
+  /** 预定的先后：当前标签、当前 Space 的其他标签、其余。 */
+  #rank(pane: string): number {
+    const tab = this.#panes.get(pane)?.tab;
+    let presented: string | undefined;
+    for (const [key, state] of this.#tabs) if (state.presented) presented = key;
+    if (!tab || !presented) return 2;
+    if (tab === presented) return 0;
+    return spaceOf(tab) === spaceOf(presented) ? 1 : 2;
   }
 
   removeTab(key: string): void {
@@ -288,7 +331,10 @@ export class CanvasStage {
     return () => {
       observer.disconnect();
       shifts.disconnect();
-      if (this.#panes.get(key) === entry) this.#panes.delete(key);
+      if (this.#panes.get(key) === entry) {
+        this.#panes.delete(key);
+        this.#presize.forget(key);
+      }
       this.relayout();
     };
   }
@@ -347,7 +393,7 @@ export class CanvasStage {
       for (const [pane, rect] of geometry.panes) {
         const entry = this.#panes.get(paneKey(key, pane));
         // 没排过版的窗格（从没显示过的后台标签）借别的窗格量到的留边：卡片外观都一样，行列先按它算，
-        // 本设备持有的终端在后台也跟着窗口尺寸走（ADR-0016 修订）。
+        // 后台终端按它预定尺寸（SIGO-299）。
         const insets = entry?.insets ?? this.#typicalInsets;
         if (!entry || !insets) continue;
         const clip = {
@@ -370,7 +416,10 @@ export class CanvasStage {
         // 从没显示过的窗格（视图隐藏时量不到格子）借别的窗格的格子：字号同一份设置，行列先按它算，
         // 首次显示时接管目标当场就有（SIGO-290）。
         const cell = entry.lastCell ?? this.#typicalCell;
-        if (cell) entry.onGrid(paneGridFor(clip, cell));
+        if (!cell) continue;
+        const grid = paneGridFor(clip, cell);
+        entry.onGrid(grid);
+        if (entry.presize) this.#presize.note(entry.key, grid, entry.presize);
       }
     }
     this.#seq = this.#surface.layout({ ...this.#size, panes: placements });
@@ -402,8 +451,14 @@ export class CanvasStage {
       pane.shifts.disconnect();
     }
     this.#panes.clear();
+    this.#presize.dispose();
     this.#surface.dispose();
   }
+}
+
+/** tabKey 里的 Space。 */
+function spaceOf(key: string): string {
+  return (JSON.parse(key) as [string, string])[0];
 }
 
 export function tabKey(space: string, tab: string): string {

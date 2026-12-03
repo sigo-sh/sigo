@@ -249,7 +249,8 @@ test("接管+RESIZE 一条记录后输入记录按顺序写进 PTY（真实 core
     channel.send({
       kind: "mount",
       mountId: 1,
-      visible: false,
+      // 可见挂载的接管才是获得注意；后台挂载的接管只预定尺寸（SIGO-299）。
+      visible: true,
       reference: { environmentId: local.environmentId, coreId, address: "t7" },
     });
     await expect.poll(() => channel.records.some((record) => record.kind === "control")).toBe(true);

@@ -47,6 +47,13 @@ export interface LocalMount {
   readonly id: number;
   /** 接管加 RESIZE（不等回执，ADR-0016 修订）；返回 takeId。 */
   take(cols: number, rows: number): number;
+  /**
+   * 预定尺寸（SIGO-299）：后台挂载的接管，Companion 只改 PTY 尺寸、租约挂起，不算获得注意。与 take 同一条
+   * 记录（挂载此刻不可见），回执同样按 takeId 对账；埋点单独记。
+   */
+  presize(cols: number, rows: number): number;
+  /** 点击兜底（SIGO-299）：程序按这个尺寸重画完时来一条 `redrawn` 事件。 */
+  redraw(cols: number, rows: number): void;
   resize(cols: number, rows: number): void;
   setVisible(visible: boolean): void;
   /** 已编码好的输入字节；没有输入权时 worker 排到接管回执之后。 */
@@ -120,8 +127,12 @@ async function createLocalChannel(): Promise<LocalChannel> {
   // 验收埋点（只在开发服务器与测试构建里）：本页经数据通道发出的接管，按发出顺序（终端地址与行列）。
   // 接管记录在 worker 的 WebSocket 里，页面探针看不到。
   const takes: { address: string; cols: number; rows: number }[] = [];
-  if (import.meta.env.DEV || import.meta.env.VITE_SIGO_TEST_HOOKS === "1")
+  /** 预定尺寸（SIGO-299）单独记，接管计数不受影响。 */
+  const presizes: { address: string; cols: number; rows: number }[] = [];
+  if (import.meta.env.DEV || import.meta.env.VITE_SIGO_TEST_HOOKS === "1") {
     Reflect.set(globalThis, "sigoLocalTakes", takes);
+    Reflect.set(globalThis, "sigoLocalPresizes", presizes);
+  }
   let nextPaste = 1;
   const pending = new Map<
     number,
@@ -206,7 +217,14 @@ async function createLocalChannel(): Promise<LocalChannel> {
           post({ t: "take", mountId: id, takeId, cols, rows });
           return takeId;
         },
+        presize(cols, rows) {
+          const takeId = nextTake++;
+          presizes.push({ address: reference.address, cols, rows });
+          post({ t: "take", mountId: id, takeId, cols, rows });
+          return takeId;
+        },
         resize: (cols, rows) => post({ t: "resize", mountId: id, cols, rows }),
+        redraw: (cols, rows) => post({ t: "redraw", mountId: id, cols, rows }),
         setVisible: (next) => post({ t: "visibility", mountId: id, visible: next }),
         input(data) {
           const copy = data.slice();

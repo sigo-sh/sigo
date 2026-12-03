@@ -186,7 +186,9 @@ export class TerminalControl {
     holder: ControlHolder,
   ): Promise<ControlReceipt | "conflict" | "unavailable"> {
     const observer = this.#authorizedObserver(session, reference);
-    if (!observer || (observer.group.lease && !observer.group.lease.active)) return "conflict";
+    // 正在建立的接管不让；正在建立的预定尺寸（挂起）让给获得注意的接管。
+    const pending = observer?.group.lease;
+    if (!observer || (pending && !pending.active && !pending.suspended)) return "conflict";
     const { group } = observer;
     const previous = group.lease;
     if (previous?.suspended && previous.streamId === reference.streamId && previous.active) {
@@ -226,6 +228,63 @@ export class TerminalControl {
       void active.closed.then(() => this.#release(group, lease));
       this.#record(group.key, { holder, at: Date.now(), input: null });
       this.#publish(group);
+      return { generation: group.generation, receipt: lease.receipt };
+    } catch {
+      if (group.lease !== lease) return "conflict";
+      this.#release(group, lease);
+      return "unavailable";
+    }
+  }
+
+  /**
+   * 预定尺寸（SIGO-299，ADR-0016 2026-12-03 修订）：后台挂着的窗格不算获得注意，但本机 core 的常挂终端在窗口
+   * 几何稳定后按本设备的窗格尺寸改 PTY，让程序在看不见的地方重画（与 herdr-app 的 `fit_hidden_tabs` 同构）。
+   * 租约建成即挂起：不收输入、控制状态仍是没人可输入；点开时再接管同尺寸即持有。别的流持有（含挂起）或
+   * 快速回复留下的持有都不抢，回 conflict。
+   */
+  async presize(
+    session: string,
+    reference: ControlVersion,
+    grid: TerminalGrid,
+    holder: ControlHolder,
+  ): Promise<ControlReceipt | "conflict" | "unavailable"> {
+    const observer = this.#observers.get(reference.streamId);
+    if (
+      !observer ||
+      observer.visible ||
+      observer.session !== session ||
+      observer.group.generation !== reference.generation
+    )
+      return "conflict";
+    const { group } = observer;
+    if (this.#replied.has(group.key)) return "conflict";
+    const previous = group.lease;
+    if (previous) {
+      // 本流自己挂起的租约：照改尺寸；别人的（持有或挂起）不动。
+      if (previous.streamId !== reference.streamId || !previous.active || !previous.suspended)
+        return "conflict";
+      if (previous.active.send({ kind: "resize", ...grid }))
+        return { generation: group.generation, receipt: previous.receipt };
+      this.#release(group, previous);
+      return "unavailable";
+    }
+    const lease: ControlLease = {
+      streamId: reference.streamId,
+      holder,
+      receipt: randomUUID(),
+      controller: new AbortController(),
+      suspended: true,
+    };
+    // 挂起的租约不改控制状态（没人可输入），代次不动，不用通知查看者。
+    group.lease = lease;
+    try {
+      const { signal } = lease.controller;
+      const terminal = observer.reference;
+      const core = await findLiveTerminal(this.coreSessions, this.environmentId, terminal, signal);
+      const active = await core.openActive(terminal.address, grid, signal);
+      if (group.lease !== lease) return "conflict";
+      lease.active = active;
+      void active.closed.then(() => this.#release(group, lease));
       return { generation: group.generation, receipt: lease.receipt };
     } catch {
       if (group.lease !== lease) return "conflict";
