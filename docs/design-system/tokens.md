@@ -2,7 +2,7 @@
 
 # Sigo token 参考
 
-语义 token 共 87 个，web、mobile、画板同名（CSS 变量 `--<token>`；web Tailwind 工具类 `bg-<token>` / `text-<token>` / `shadow-<档>`；mobile 调色板键为 camelCase）。web 档同时服务 desktop。
+语义 token 共 92 个，web、mobile、画板同名（CSS 变量 `--<token>`；web Tailwind 工具类 `bg-<token>` / `text-<token>` / `shadow-<档>`；mobile 调色板键为 camelCase）。web 档同时服务 desktop。
 
 值列：`→ x` 引用同档的 token `x`；`—` 表示该档 absent（这个端没有这个槽，原因写在 `packages/design-tokens/src`）。命名规则见 `packages/design-tokens/src/semantic.ts` 头注释。DTCG 互通产物见 [tokens.dtcg.json](./tokens.dtcg.json)。
 
@@ -24,7 +24,7 @@
 | `surface-tooltip` | → `surface-popover` | `#18181B` | → `surface-modal` | → `surface-modal` | → `surface-modal` | → `surface-modal` | Tooltip surface: web dark follows surface-popover, web light is an inverted dark chip. | Not for text, borders or small fills; pick the surface of the layer you are on. |
 | `surface-float` | → `surface-popover` | → `surface-popover` | → `surface-modal` | → `surface-modal` | → `surface-modal` | → `surface-modal` | Opaque surface for controls floating above content. Web aliases surface-popover. | Not for text, borders or small fills; pick the surface of the layer you are on. |
 
-## 文字与图标 `fg` / `fg-*`（20）
+## 文字与图标 `fg` / `fg-*`（25）
 
 | token | web 深 | web 浅 | iOS 深 | iOS 浅 | Android 深 | Android 浅 | 用途 | 何时不用 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -46,6 +46,11 @@
 | `fg-on-tile-2` | `#7DD8E8` | `#155E75` | `#9CE3FF` | `#00606F` | `#9EEFFD` | `#00363F` | Space initial letter on tile-2. | Not on any fill other than tile-2. |
 | `fg-on-tile-3` | `#F0A6C6` | `#9D174D` | `#FF8FA6` | `#A0003A` | `#FFB0CB` | `#5B1134` | Space initial letter on tile-3. | Not on any fill other than tile-3. |
 | `fg-on-tile-4` | `#F5C27D` | `#92400E` | `#FFC66B` | `#9A3412` | `#FFCF8A` | `#5A3500` | Space initial letter on tile-4. | Not on any fill other than tile-4. |
+| `fg-bot-1` | `#B39DFF` | `#6D4ED8` | `#B39DFF` | `#6D4ED8` | `#B39DFF` | `#6D4ED8` | Bot avatar halftone dots, violet accent (decision 0052). | Not for agent or task status, links or selection; only the dots of a Bot avatar. |
+| `fg-bot-2` | `#4FD1C5` | `#0F766E` | `#4FD1C5` | `#0F766E` | `#4FD1C5` | `#0F766E` | Bot avatar halftone dots, teal accent (decision 0052). | Not for agent or task status, links or selection; only the dots of a Bot avatar. |
+| `fg-bot-3` | `#F472B6` | `#BE185D` | `#F472B6` | `#BE185D` | `#F472B6` | `#BE185D` | Bot avatar halftone dots, rose accent (decision 0052). | Not for agent or task status, links or selection; only the dots of a Bot avatar. |
+| `fg-bot-4` | `#B5C46A` | `#5B6B1A` | `#B5C46A` | `#5B6B1A` | `#B5C46A` | `#5B6B1A` | Bot avatar halftone dots, olive accent (decision 0052). | Not for agent or task status, links or selection; only the dots of a Bot avatar. |
+| `fg-bot-5` | `#AEB6C4` | `#4B5563` | `#AEB6C4` | `#4B5563` | `#AEB6C4` | `#4B5563` | Bot avatar halftone dots, slate accent (decision 0052). | Not for agent or task status, links or selection; only the dots of a Bot avatar. |
 | `fg-on-tooltip` | → `fg-on-popover` | `#FAFAFA` | → `fg` | → `fg` | → `fg` | → `fg` | Text on tooltip. | Not on any fill other than tooltip. |
 | `fg-disabled` | → `fg-muted` | → `fg-muted` | → `fg-muted` | → `fg-muted` | → `fg-muted` | → `fg-muted` | Label of a disabled control whose fill is fill-regular: only the fill dims, never the text. | Not for fills, borders or dividers. |
 

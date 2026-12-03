@@ -38,4 +38,4 @@ Bot 需要一个入口、一个会话，以及一个能看任务和资料的地�
 
 ## 对应检查规则
 
-待接检查：暂无，靠设计评审。画板（待出）：DeskShell 加 Bots 段、DeskBotChat。
+待接检查：暂无，靠设计评审。画板：[`DeskShell`](../DeskShell.dc.html)（`bots` 轴）、[`DeskBotChat`](../DeskBotChat.dc.html)。

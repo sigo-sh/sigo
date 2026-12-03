@@ -127,6 +127,16 @@ const STATUS_CONTRAST: ContrastRequirement = {
   role: "icon",
 };
 
+/** Bot 头像网点色（决策 0052）：三端同值，只画网点，不当状态色。 */
+function botDots(name: string, dark: string, light: string): ColorToken {
+  return {
+    usage: `Bot avatar halftone dots, ${name} accent (decision 0052).`,
+    avoid: "Not for agent or task status, links or selection; only the dots of a Bot avatar.",
+    values: same(dark, light),
+    contrast: STATUS_CONTRAST,
+  };
+}
+
 /** 语义色 token 名，也是 web 的 CSS 变量名 `--<name>`。 */
 export type ColorTokenName =
   | "surface-canvas"
@@ -189,6 +199,11 @@ export type ColorTokenName =
   | "fg-on-tile-3"
   | "tile-4"
   | "fg-on-tile-4"
+  | "fg-bot-1"
+  | "fg-bot-2"
+  | "fg-bot-3"
+  | "fg-bot-4"
+  | "fg-bot-5"
   | "line-well"
   | "line-well-focus"
   | "line-control"
@@ -563,6 +578,13 @@ export const COLOR_TOKENS: Readonly<Record<ColorTokenName, ColorToken>> = {
   "fg-on-tile-3": tileForeground(2),
   "tile-4": tileFill(3),
   "fg-on-tile-4": tileForeground(3),
+
+  // —— Bot 头像网点（决策 0052）：每个 Bot 一种点缀色，避开状态色与靛蓝 ——
+  "fg-bot-1": botDots("violet", "#B39DFF", "#6D4ED8"),
+  "fg-bot-2": botDots("teal", "#4FD1C5", "#0F766E"),
+  "fg-bot-3": botDots("rose", "#F472B6", "#BE185D"),
+  "fg-bot-4": botDots("olive", "#B5C46A", "#5B6B1A"),
+  "fg-bot-5": botDots("slate", "#AEB6C4", "#4B5563"),
 
   // —— 控件 ——
   "line-well": {

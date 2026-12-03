@@ -447,6 +447,60 @@
       "title": "Desktop · 添加机器",
       "expand": "fill",
       "is_interactive": true
+    },
+    "BotDecisionCard.dc.html": {
+      "x": 8640,
+      "y": -3600,
+      "w": 640,
+      "h": 1000,
+      "title": "组件 · BotDecisionCard Bot 决策卡"
+    },
+    "DeskBotChat.dc.html": {
+      "x": 19760,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · Bot 会话",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeskBotNew.dc.html": {
+      "x": 21280,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 新建 Bot",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeskPlanUsage.dc.html": {
+      "x": 22800,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 套餐与用量",
+      "expand": "fill"
+    },
+    "IOSBotsList.dc.html": {
+      "x": 6110,
+      "y": 1260,
+      "w": 390,
+      "h": 844,
+      "title": "iOS · Bots"
+    },
+    "IOSBotChat.dc.html": {
+      "x": 6580,
+      "y": 1260,
+      "w": 390,
+      "h": 844,
+      "title": "iOS · Bot 会话"
+    },
+    "DeskShellMac.dc.html": {
+      "x": 24320,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · macOS 风格试样"
     }
   },
   "createdOnFiles": {
@@ -599,7 +653,14 @@
     "MainInsertFile.dc.html",
     "MainPromptJump.dc.html",
     "MainInterrupted.dc.html",
-    "DeskAddMachine.dc.html"
+    "DeskAddMachine.dc.html",
+    "BotDecisionCard.dc.html",
+    "DeskBotChat.dc.html",
+    "DeskBotNew.dc.html",
+    "DeskPlanUsage.dc.html",
+    "IOSBotsList.dc.html",
+    "IOSBotChat.dc.html",
+    "DeskShellMac.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"

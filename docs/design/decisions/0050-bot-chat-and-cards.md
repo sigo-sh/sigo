@@ -49,4 +49,4 @@ SIGO-309 PRD 中，Bot Run 的卡片头部分段 `决策 / 证据 | 变更 | 对
 
 ## 对应检查规则
 
-待接检查：暂无，靠设计评审。画板（待出）：BotDecisionCard、DeskBotChat、IOSBotChat。
+待接检查：暂无，靠设计评审。画板：[`BotDecisionCard`](../BotDecisionCard.dc.html)、[`DeskBotChat`](../DeskBotChat.dc.html)、[`IOSBotChat`](../IOSBotChat.dc.html)（含全屏决策卡页 `page=card`）。

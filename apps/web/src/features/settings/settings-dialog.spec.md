@@ -30,10 +30,10 @@ component: apps/web/src/features/settings/settings-dialog.tsx#DeskSettingsNav
 
 ## 状态
 
-- `page`：general / appearance / account
+- `page`：general / appearance / account / plan
 - `platform`：desktop / web
 
-`page`（代码 `section`）选中当前分区。
+`page`（代码 `section`）选中当前分区。`plan`（套餐与用量，决策 0054）还没实现（SIGO-309）。
 
 ## Props 对应
 

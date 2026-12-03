@@ -21,7 +21,7 @@ body{margin:0}
   </sc-for>
 </nav>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"page":{"editor":"enum","options":["general","appearance","account"],"default":"appearance"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"$preview":{"width":208,"height":200}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"page":{"editor":"enum","options":["general","appearance","account","plan"],"default":"appearance"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"$preview":{"width":208,"height":200}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -41,6 +41,7 @@ class Component extends DCLogic {
       item('appearance', '外观', 'DeskAppearance.dc.html'),
       item('shortcuts', '快捷键'),
       item('account', '账号与设备', 'DeskDevices.dc.html'),
+      item('plan', '套餐与用量', 'DeskPlanUsage.dc.html'),
       item('notifications', '通知')
     ].filter((n) => desktop || n.name !== '通用');
     return { themeClass: theme === 'light' ? 'sd-light' : 'sd-dark', nav };

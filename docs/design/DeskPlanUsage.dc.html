@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Desktop · 套餐与用量</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 18px; -webkit-font-smoothing: antialiased">
+  <!-- 设置叠在工作台上：DeskShell（Bots 段打开，左下账号行）加 fill-scrim，和 DeskAppearance 一样 -->
+  <div aria-hidden="true" style="position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); pointer-events: none; isolation: isolate">
+    <dc-import name="DeskShell" theme="{{theme}}" platform="{{platform}}" bots="{{shellBots}}" plan="{{shellPlan}}" hint-size="100%,900px"></dc-import>
+  </div>
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--fill-scrim)"></div>
+
+  <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 32px">
+    <section role="dialog" aria-modal="true" aria-label="设置" style="width: 100%; max-width: 960px; height: 680px; display: flex; border-radius: 12px; background: var(--surface-card-dim); box-shadow: var(--elevation-modal), 0 0 0 1px var(--line-hair); overflow: hidden">
+      <aside style="width: 208px; flex: none; display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-right: 1px solid var(--line-hair)">
+        <h2 style="margin: 0; padding: 0 18px; font-size: 14px; line-height: 20px; font-weight: 600">设置</h2>
+        <div style="flex: 1; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr)">
+          <dc-import name="DeskSettingsNav" theme="{{theme}}" page="plan" platform="{{platform}}" hint-size="100%,100%"></dc-import>
+        </div>
+      </aside>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+        <header style="flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 32px; border-bottom: 1px solid var(--line-hair)">
+          <h3 style="flex: 1; margin: 0; font-size: 14px; line-height: 20px; font-weight: 600">套餐与用量</h3>
+          <button type="button" aria-label="关闭设置" style="width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg-subtle)">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+          </button>
+        </header>
+        <main style="flex: 1; min-height: 0; overflow: hidden">
+          <div style="max-width: 720px; margin: 0 auto; padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 24px">
+
+            <section style="display: flex; flex-direction: column; gap: 8px">
+              <h2 style="margin: 0 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">当前套餐</h2>
+              <div style="{{group}}">
+                <div style="{{row}}">
+                  <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+                    <span style="display: flex; align-items: center; gap: 8px; font-weight: 600">{{planName}}<span style="{{planTagStyle}}">{{planTag}}</span></span>
+                    <span style="font-size: 12px; color: var(--fg-subtle)">{{planDesc}}</span>
+                  </span>
+                  <button type="button" style="{{planBtnStyle}}">{{planBtn}}</button>
+                </div>
+                <div style="{{rowSep}}">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--fg-muted)" stroke-width="1.4" aria-hidden="true" style="flex: none"><rect x="2.5" y="3" width="11" height="7.5" rx="1.2"></rect><path d="M1 13h14"></path></svg>
+                  <span style="flex: 1; color: var(--fg-muted)">本机环境永久免费：本机跑 Bot、终端和 Inbox 都不计时长</span>
+                </div>
+              </div>
+            </section>
+
+            <section style="display: flex; flex-direction: column; gap: 8px">
+              <h2 style="margin: 0 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">{{usageTitle}}</h2>
+              <div style="{{groupPad}}">
+                <div style="display: flex; align-items: baseline; gap: 8px">
+                  <span style="font-size: 20px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums">{{used}}</span>
+                  <span style="color: var(--fg-muted)">/ {{total}}</span>
+                  <span style="flex: 1"></span>
+                  <span style="font-size: 12px; color: var(--fg-subtle)">{{resetNote}}</span>
+                </div>
+                <div role="progressbar" aria-label="{{usageTitle}}" aria-valuenow="{{pct}}" aria-valuemin="0" aria-valuemax="100" style="margin-top: 10px; height: 6px; border-radius: 999px; background: var(--fill-segment); overflow: hidden">
+                  <div style="{{barStyle}}"></div>
+                </div>
+                <sc-if value="{{isExhausted}}" hint-placeholder-val="{{ false }}">
+                  <p style="margin: 12px 0 0; display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 18px; color: var(--fg-muted)">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true" style="flex: none; margin-top: 2px"><rect x="3" y="7" width="10" height="7" rx="1.5"></rect><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"></path></svg>
+                    云环境上的 Bot 已暂停，新事件在排队。历史、任务、交付证据和终端照常能看；也可以把 Bot 移回本机继续。
+                  </p>
+                </sc-if>
+              </div>
+            </section>
+
+            <section style="display: flex; flex-direction: column; gap: 8px">
+              <h2 style="margin: 0 0 0 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-muted)">云环境</h2>
+              <div style="{{group}}">
+                <sc-for list="{{envs}}" as="e" hint-placeholder-count="2">
+                  <div style="{{e.rowStyle}}">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--fg-muted)" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4.5 12.5h7a3 3 0 0 0 .4-6 4 4 0 0 0-7.7-.9A3.5 3.5 0 0 0 4.5 12.5z"></path></svg>
+                    <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                      <span style="font-weight: 500">{{e.name}}</span>
+                      <span style="font-size: 12px; color: var(--fg-subtle)">{{e.bots}}</span>
+                    </span>
+                    <span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-muted)"><span style="{{e.dotStyle}}"></span>{{e.status}}</span>
+                  </div>
+                </sc-for>
+              </div>
+              <span style="margin-left: 4px; font-size: 12px; color: var(--fg-subtle)">休眠和唤醒都是自动的：没人用 30 分钟后休眠，来事件时几秒内唤醒。</span>
+            </section>
+
+          </div>
+        </main>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"plan":{"editor":"enum","options":["freeTrial","pro","quotaExhausted"],"default":"pro"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const plan = this.props.plan ?? 'pro';
+    // 设置分组 = 卡片（与 DeskAppearance 同规格）
+    const group = 'background: var(--surface-card); border-radius: 10px; box-shadow: var(--elevation-rest); overflow: hidden;';
+    const row = 'min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 12px 16px;';
+    const dot = (c) => 'width: 6px; height: 6px; border-radius: 999px; background: ' + c + ';';
+    const btn = (primary) => 'height: 26px; padding: 0 12px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; font-weight: ' + (primary ? '600; background: var(--accent); color: var(--fg-on-accent);' : '500; background: transparent; box-shadow: 0 0 0 1px var(--line); color: var(--fg);');
+    const trial = plan === 'freeTrial', out = plan === 'quotaExhausted';
+    const data = trial ? { name: '免费版', tag: '云环境体验中', desc: '可以先体验 5 小时云环境：合上电脑，Bot 也在干活', btn: '升级 Pro', primary: true,
+        title: '云环境体验', used: '0.8 小时', total: '5 小时', reset: '体验额度一次性，不重置', pct: 16 }
+      : out ? { name: 'Pro', tag: '本月已用完', desc: '每月含 200 小时云时长，最多 3 个云环境', btn: '加购时长', primary: true,
+        title: '本月云时长', used: '200 小时', total: '200 小时', reset: '1 月 1 日恢复', pct: 100 }
+      : { name: 'Pro', tag: '', desc: '每月含 200 小时云时长，最多 3 个云环境', btn: '管理订阅', primary: false,
+        title: '本月云时长', used: '162 小时', total: '200 小时', reset: '1 月 1 日重置', pct: 81 };
+    const env = (name, bots, status, c, first) => ({ name, bots, status, dotStyle: dot(c), rowStyle: row + (first ? '' : ' border-top: 1px solid var(--line-hair);') });
+    const envs = trial ? [env('cloud-1', 'Nova', '运行中', 'var(--status-done)', true)]
+      : out ? [env('cloud-1', 'Iris、Sentry 值班', '已暂停', 'var(--fg-subtle)', true), env('cloud-2', '没有 Bot 在用', '已休眠', 'var(--fg-subtle)', false)]
+      : [env('cloud-1', 'Iris、Sentry 值班', '运行中', 'var(--status-done)', true), env('cloud-2', '依赖巡检', '已休眠', 'var(--fg-subtle)', false)];
+    return {
+      theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
+      platform: this.props.platform ?? 'desktop',
+      shellBots: out ? 'quotaExhausted' : 'populated', shellPlan: trial ? 'trial' : 'pro',
+      group, groupPad: group + ' padding: 16px;', row, rowSep: row + ' border-top: 1px solid var(--line-hair);',
+      planName: data.name, planTag: data.tag, planDesc: data.desc, planBtn: data.btn, planBtnStyle: btn(data.primary),
+      planTagStyle: data.tag ? 'height: 18px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; background: var(--fill-segment); color: var(--fg-muted);' : 'display: none;',
+      usageTitle: data.title, used: data.used, total: data.total, resetNote: data.reset, pct: String(data.pct),
+      barStyle: 'height: 100%; width: ' + data.pct + '%; border-radius: 999px; background: ' + (out ? 'var(--fg-muted)' : 'var(--accent)') + ';',
+      isExhausted: out, envs
+    };
+  }
+}
+</script>
+</body>
+</html>

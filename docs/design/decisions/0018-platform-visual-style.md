@@ -13,7 +13,7 @@ Desktop / Web、iOS、Android 各有平台习惯。
 
 ## 决定
 
-Desktop / Web 的外壳走 Linear 式克制风格，窗格是卡片（见「窗格卡片」各决策）；iOS 贴 iOS 27（悬浮玻璃标签栏、大标题、inset grouped）；Android 按 Material 3。深色为主，可切浅色。
+Desktop / Web 的外壳走 Linear 式克制风格（2026-12-03 起由 [0055](./0055-desktop-macos-native-style.md) 替代为对齐 macOS 原生风格），窗格是卡片（见「窗格卡片」各决策）；iOS 贴 iOS 27（悬浮玻璃标签栏、大标题、inset grouped）；Android 按 Material 3。深色为主，可切浅色。
 
 ### 首页底部导航（2026-11-30 补充）
 

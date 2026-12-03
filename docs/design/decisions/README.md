@@ -58,3 +58,4 @@
 | 0052 | [新建 Bot：一屏弹窗，其余在对话里补全](./0052-bot-create.md)                          | Bots（2026-12-03 定）       |
 | 0053 | [手机端 Bots：第三个标签，聊天列表](./0053-mobile-bots.md)                            | Bots（2026-12-03 定）       |
 | 0054 | [云环境：用量藏在账号里，额度用完只锁继续干活](./0054-cloud-environment-quota.md)     | Bots（2026-12-03 定）       |
+| 0055 | [桌面对齐 macOS 原生风格](./0055-desktop-macos-native-style.md)                       | 视觉（2026-12-03 定）       |

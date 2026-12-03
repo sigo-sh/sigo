@@ -60,6 +60,11 @@ export interface GeneratedThemePalette {
   readonly fgOnTile3: string;
   readonly tile4: string;
   readonly fgOnTile4: string;
+  readonly fgBot1: string;
+  readonly fgBot2: string;
+  readonly fgBot3: string;
+  readonly fgBot4: string;
+  readonly fgBot5: string;
   readonly lineWell: string;
   readonly lineWellFocus: string;
   readonly lineControl: string;
@@ -148,6 +153,11 @@ export const generatedPalettes: {
       fgOnTile3: "#FF8FA6",
       tile4: "rgba(255,159,10,0.18)",
       fgOnTile4: "#FFC66B",
+      fgBot1: "#B39DFF",
+      fgBot2: "#4FD1C5",
+      fgBot3: "#F472B6",
+      fgBot4: "#B5C46A",
+      fgBot5: "#AEB6C4",
       lineWell: "rgba(255,255,255,0.11)",
       lineWellFocus: "rgba(255,255,255,0.26)",
       lineControl: "rgba(255,255,255,0.32)",
@@ -228,6 +238,11 @@ export const generatedPalettes: {
       fgOnTile3: "#A0003A",
       tile4: "rgba(194,65,12,0.12)",
       fgOnTile4: "#9A3412",
+      fgBot1: "#6D4ED8",
+      fgBot2: "#0F766E",
+      fgBot3: "#BE185D",
+      fgBot4: "#5B6B1A",
+      fgBot5: "#4B5563",
       lineWell: "rgba(0,0,0,0.11)",
       lineWellFocus: "rgba(0,0,0,0.26)",
       lineControl: "rgba(0,0,0,0.3)",
@@ -304,6 +319,11 @@ export const generatedPalettes: {
       fgOnTile3: "#FFB0CB",
       tile4: "#40300F",
       fgOnTile4: "#FFCF8A",
+      fgBot1: "#B39DFF",
+      fgBot2: "#4FD1C5",
+      fgBot3: "#F472B6",
+      fgBot4: "#B5C46A",
+      fgBot5: "#AEB6C4",
       lineWell: "rgba(227,226,233,0.11)",
       lineWellFocus: "rgba(227,226,233,0.26)",
       lineControl: "rgba(227,226,233,0.32)",
@@ -378,6 +398,11 @@ export const generatedPalettes: {
       fgOnTile3: "#5B1134",
       tile4: "#FFDDB7",
       fgOnTile4: "#5A3500",
+      fgBot1: "#6D4ED8",
+      fgBot2: "#0F766E",
+      fgBot3: "#BE185D",
+      fgBot4: "#5B6B1A",
+      fgBot5: "#4B5563",
       lineWell: "rgba(26,27,33,0.11)",
       lineWellFocus: "rgba(26,27,33,0.26)",
       lineControl: "rgba(26,27,33,0.3)",
@@ -465,6 +490,11 @@ export const generatedThemeClassTokens = [
   { token: "fg-on-tile-3", key: "fgOnTile3", channels: true },
   { token: "tile-4", key: "tile4", channels: false },
   { token: "fg-on-tile-4", key: "fgOnTile4", channels: true },
+  { token: "fg-bot-1", key: "fgBot1", channels: true },
+  { token: "fg-bot-2", key: "fgBot2", channels: true },
+  { token: "fg-bot-3", key: "fgBot3", channels: true },
+  { token: "fg-bot-4", key: "fgBot4", channels: true },
+  { token: "fg-bot-5", key: "fgBot5", channels: true },
   { token: "line-well", key: "lineWell", channels: false },
   { token: "line-well-focus", key: "lineWellFocus", channels: false },
   { token: "line-control", key: "lineControl", channels: false },

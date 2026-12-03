@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Desktop · 新建 Bot</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 20px; -webkit-font-smoothing: antialiased">
+  <div aria-hidden="{{shellHidden}}" style="{{shellStyle}}">
+    <dc-import name="DeskShell" theme="{{theme}}" platform="{{platform}}" bots="populated" plan="{{plan}}" bot-add="{{botAdd}}" bot-selected="{{botSelected}}" offline-machine="{{offlineMachine}}" offline-for="{{offlineFor}}" hint-size="100%,900px"></dc-import>
+  </div>
+
+  <sc-if value="{{isDialog}}" hint-placeholder-val="{{ true }}">
+    <div aria-hidden="true" style="position: absolute; inset: 0; background: var(--fill-scrim)"></div>
+    <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 32px">
+      <section role="dialog" aria-modal="true" aria-labelledby="new-bot-title" style="width: 560px; display: flex; flex-direction: column; border-radius: 12px; background: var(--surface-card); box-shadow: var(--elevation-modal), 0 0 0 1px var(--line-hair); overflow: hidden">
+        <header style="display: flex; align-items: center; gap: 12px; padding: 16px 16px 4px 20px">
+          <h2 id="new-bot-title" style="flex: 1; margin: 0; font-size: 15px; line-height: 22px; font-weight: 600">新建 Bot</h2>
+          <button type="button" aria-label="关闭" style="width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg-subtle)">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+          </button>
+        </header>
+        <div style="display: flex; flex-direction: column; gap: 16px; padding: 12px 20px 20px">
+          <div role="radiogroup" aria-label="模板" style="display: flex; gap: 6px; flex-wrap: wrap">
+            <sc-for list="{{templates}}" as="t" hint-placeholder-count="4">
+              <button type="button" role="radio" aria-checked="{{t.on}}" style="{{t.style}}">{{t.label}}</button>
+            </sc-for>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 12px">
+            <div style="position: relative; flex: none">
+              <svg width="48" height="48" viewBox="0 0 24 24" aria-hidden="true"><path d="{{avatar}}" style="fill: var(--fg-bot-5)"></path></svg>
+              <button type="button" aria-label="换一个头像" title="换一个头像" style="position: absolute; right: -6px; bottom: -4px; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 999px; background: var(--surface-card); box-shadow: 0 0 0 1px var(--line); color: var(--fg-muted)">
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"></path></svg>
+              </button>
+            </div>
+            <label style="flex: 1; display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 12px; color: var(--fg-muted)">名字</span>
+              <input value="Nova" style="height: 34px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 6px; background: var(--surface-card-dim); box-shadow: 0 0 0 1px var(--line-input); color: var(--fg); font: inherit; font-size: 13px; outline: none">
+            </label>
+          </div>
+
+          <label style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 12px; color: var(--fg-muted)">它负责什么 <span style="color: var(--fg-subtle)">· 可选</span></span>
+            <textarea rows="2" style="resize: none; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: 6px; background: var(--surface-card-dim); box-shadow: 0 0 0 1px var(--line-input); color: var(--fg); font: inherit; font-size: 13px; line-height: 20px; outline: none">接 Linear 和 GitHub 上指派给它的 issue，开分支修好，带证据提 PR。</textarea>
+          </label>
+
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 12px; color: var(--fg-muted)">运行在</span>
+            <div role="radiogroup" aria-label="运行在" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+              <sc-for list="{{envs}}" as="e" hint-placeholder-count="2">
+                <button type="button" role="radio" aria-checked="{{e.on}}" aria-disabled="{{e.locked}}" style="{{e.style}}">
+                  <span style="display: flex; align-items: center; gap: 8px">
+                    <sc-if value="{{e.isLocal}}" hint-placeholder-val="{{ true }}">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="3" width="11" height="7.5" rx="1.2"></rect><path d="M1 13h14"></path></svg>
+                    </sc-if>
+                    <sc-if value="{{e.isCloud}}" hint-placeholder-val="{{ false }}">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5h7a3 3 0 0 0 .4-6 4 4 0 0 0-7.7-.9A3.5 3.5 0 0 0 4.5 12.5z"></path></svg>
+                    </sc-if>
+                    <span style="flex: 1; font-weight: 600">{{e.name}}</span>
+                    <sc-if value="{{e.hasUpgrade}}" hint-placeholder-val="{{ false }}">
+                      <a href="DeskSettingsNav.dc.html" style="font-size: 12px; font-weight: 500; color: var(--accent); text-decoration: none">升级 Pro</a>
+                    </sc-if>
+                  </span>
+                  <span style="font-size: 12px; line-height: 16px; color: var(--fg-muted)">{{e.desc}}</span>
+                  <span style="{{e.noteStyle}}">{{e.note}}</span>
+                </button>
+              </sc-for>
+            </div>
+          </div>
+
+          <div style="height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; border-radius: 6px; background: var(--surface-card-dim); box-shadow: 0 0 0 1px var(--line-hair)">
+            <span style="font-size: 12px; color: var(--fg-muted)">Agent</span>
+            <span style="flex: 1; font-weight: 500">Claude Code <span style="font-weight: 400; font-size: 12px; color: var(--fg-subtle)">本机检测到 · 用你自己的订阅</span></span>
+            <button type="button" aria-expanded="false" style="height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 500">更改</button>
+          </div>
+        </div>
+        <footer style="display: flex; align-items: center; gap: 8px; padding: 12px 16px 12px 20px; border-top: 1px solid var(--line-hair)">
+          <a href="#" style="flex: 1; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-muted); text-decoration: none">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11"></path></svg>
+            从文件导入 SOUL.md、MEMORY.md、AGENTS.md
+          </a>
+          <button type="button" style="height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; box-shadow: 0 0 0 1px var(--line); color: var(--fg); font: inherit; font-size: 12px; font-weight: 500">取消</button>
+          <button type="button" style="height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--accent); color: var(--fg-on-accent); font: inherit; font-size: 12px; font-weight: 600">创建<kbd style="font-family: Inter, sans-serif; font-size: 11px; font-weight: 400; opacity: .75">⌘⏎</kbd></button>
+        </footer>
+      </section>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isFirst}}" hint-placeholder-val="{{ false }}">
+    <main aria-label="Nova 的会话" style="position: absolute; top: 0; right: 0; bottom: 0; left: 257px; display: flex; flex-direction: column; background: var(--surface-ground)">
+      <header style="height: 44px; flex: none; display: flex; align-items: center; justify-content: center">
+        <button type="button" aria-expanded="false" style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 8px; border: 0; border-radius: 999px; background: var(--surface-card); box-shadow: 0 0 0 1px var(--line-hair); font: inherit; color: var(--fg)">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="{{avatarSmall}}" style="fill: var(--fg-bot-5)"></path></svg>
+          <span style="font-weight: 600">Nova</span>
+          <span style="font-size: 12px; color: var(--fg-subtle)">{{pillNote}}</span>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"></rect><path d="M10 2.5v11"></path></svg>
+        </button>
+      </header>
+      <div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end">
+        <div style="width: 100%; max-width: 720px; margin: 0 auto; box-sizing: border-box; padding: 0 24px 16px; display: flex; flex-direction: column; gap: 14px">
+          <div role="separator" aria-label="新建" style="display: flex; align-items: center; gap: 10px; color: var(--fg-subtle); font-size: 11px; line-height: 16px">
+            <span style="flex: 1; height: 1px; background: var(--line-hair)"></span>
+            <span>{{createdNote}}</span>
+            <span style="flex: 1; height: 1px; background: var(--line-hair)"></span>
+          </div>
+          <p style="margin: 0">我是 Nova，负责把 issue 修成带证据的 PR。开工前还差两样，点一下就好：</p>
+          <dc-import name="BotDecisionCard" theme="{{theme}}" platform="desk" kind="setting" state="open" item="repo" hint-size="100%,170px"></dc-import>
+          <dc-import name="BotDecisionCard" theme="{{theme}}" platform="desk" kind="setting" state="open" item="connect" hint-size="100%,220px"></dc-import>
+          <p style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-muted)">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5l5 2v4c0 3.2-2.1 5.6-5 7-2.9-1.4-5-3.8-5-7v-4z"></path></svg>
+            默认开启 3 条护栏：合并主分支要你批准、遇到登录或 2FA 先停、单次最长 2 小时。
+            <a href="#" style="color: var(--accent); text-decoration: none">查看</a>
+          </p>
+          <p style="margin: 0">都弄好后，我先挑一个小 issue 试跑一次，跑完给你看结果。</p>
+        </div>
+      </div>
+      <div style="width: 100%; max-width: 720px; margin: 0 auto; box-sizing: border-box; padding: 0 24px 16px">
+        <div style="padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--fill-segment); box-shadow: 0 0 0 1px var(--line-hair); display: flex; align-items: flex-end; gap: 8px">
+          <label style="flex: 1; display: flex">
+            <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">给 Nova 发消息</span>
+            <textarea rows="2" placeholder="也可以直接说：只接带 bug 标签的 issue" style="flex: 1; min-height: 40px; resize: none; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; font-size: 13px; line-height: 20px"></textarea>
+          </label>
+          <button type="button" aria-label="发送" style="width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 6px; background: var(--accent); color: var(--fg-on-accent)">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"></path></svg>
+          </button>
+        </div>
+      </div>
+    </main>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"step":{"editor":"enum","options":["dialog","firstMessage"],"default":"dialog"},"env":{"editor":"enum","options":["local","cloudTrial","cloudExhausted"],"default":"local"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const step = this.props.step ?? 'dialog';
+    const env = this.props.env ?? 'local';
+    const botDots = (seed, n) => {
+      const R = 10, N = n || 7, st = (2 * R) / (N - 1), f = (v) => v.toFixed(2), out = [];
+      const a = seed * 2.39996, fx = Math.cos(a), fy = Math.sin(a);
+      const cx = 12 + 4 * Math.cos(seed * 1.9), cy = 12 + 4 * Math.sin(seed * 1.3), freq = 0.5 + 0.12 * (seed % 3);
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const x = 12 - R + i * st, y = 12 - R + j * st, dc = Math.hypot(x - 12, y - 12);
+        if (dc > 10.6) continue;
+        const wave = 0.5 + 0.5 * Math.sin(((x - 12) * fx + (y - 12) * fy) * freq + seed);
+        const blob = Math.max(0, 1 - Math.hypot(x - cx, y - cy) / 10);
+        const r = Math.min(st * (0.14 + 0.36 * (0.5 * wave + 0.5 * blob)), 11 - dc);
+        if (r > 0.12) out.push('M' + f(x - r) + ' ' + f(y) + ' a' + f(r) + ' ' + f(r) + ' 0 1 0 ' + f(2 * r) + ' 0 a' + f(r) + ' ' + f(r) + ' 0 1 0 ' + f(-2 * r) + ' 0 Z');
+      }
+      return out.join(' ');
+    };
+    const dialog = step === 'dialog';
+    const chip = (label, on) => ({ label, on: on ? 'true' : 'false',
+      style: 'height: 28px; padding: 0 12px; border: 0; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 500; background: ' + (on ? 'var(--accent-dim)' : 'transparent') + '; color: ' + (on ? 'var(--accent)' : 'var(--fg-muted)') + '; box-shadow: 0 0 0 1px ' + (on ? 'var(--accent)' : 'var(--line)') + ';' });
+    // 运行环境默认值（决策 0054）：有在线电脑默认本机；电脑都离线默认云环境并写剩余体验额度；额度用完云环境旁写「升级 Pro」
+    const cloudDefault = env === 'cloudTrial';
+    const card = (on, locked) => 'display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 0; border-radius: 8px; font: inherit; text-align: left; color: ' + (locked ? 'var(--fg-muted)' : 'var(--fg)') + '; background: var(--surface-card-dim); box-shadow: 0 0 0 ' + (on ? '2px var(--accent)' : '1px var(--line-hair)') + ';';
+    const envs = [
+      { isLocal: true, isCloud: false, name: '本机', on: !cloudDefault ? 'true' : 'false', locked: 'false', hasUpgrade: false,
+        desc: '电脑休眠或离线时暂停，回来接着干', note: env === 'cloudTrial' ? 'MacBook Pro 离线 · 永久免费' : 'MacBook Pro 在线 · 永久免费',
+        noteStyle: 'font-size: 12px; line-height: 16px; color: var(--fg-subtle);', style: card(!cloudDefault, false) },
+      { isLocal: false, isCloud: true, name: '云环境', on: cloudDefault ? 'true' : 'false', locked: env === 'cloudExhausted' ? 'true' : 'false', hasUpgrade: env === 'cloudExhausted',
+        desc: '24/7 在线，合上电脑也在干', note: env === 'cloudExhausted' ? '免费体验已用完' : '免费体验剩 4 小时 12 分 · 首次选择自动创建',
+        noteStyle: 'font-size: 12px; line-height: 16px; color: ' + (env === 'cloudExhausted' ? 'var(--fg-subtle)' : 'var(--fg-muted)') + ';', style: card(cloudDefault, env === 'cloudExhausted') }
+    ];
+    const cloud = env === 'cloudTrial';
+    return {
+      theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
+      platform: this.props.platform ?? 'desktop',
+      plan: env === 'cloudExhausted' ? 'free' : 'trial',
+      isDialog: dialog, isFirst: !dialog,
+      shellHidden: dialog ? 'true' : 'false',
+      shellStyle: 'position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); isolation: isolate;' + (dialog ? ' pointer-events: none;' : ''),
+      botAdd: dialog ? null : [5, 5, 'Nova', '还差两样就能开工', '刚刚'],
+      botSelected: dialog ? '' : 'Nova',
+      offlineMachine: cloud ? 'MacBook Pro' : '', offlineFor: cloud ? '离线 2 小时' : '',
+      templates: [chip('Issue → PR', true), chip('Sentry 救火', false), chip('PR 验收', false), chip('空白', false)],
+      envs,
+      avatar: botDots(5, 9), avatarSmall: botDots(5),
+      pillNote: cloud ? '云环境' : '本机',
+      createdNote: cloud ? '刚刚创建 · 运行在云环境 cloud-1' : '刚刚创建 · 运行在 MacBook Pro'
+    };
+  }
+}
+</script>
+</body>
+</html>

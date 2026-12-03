@@ -34,7 +34,41 @@ body{margin:0}
       </button>
     </div>
 
-    <nav aria-label="Inbox 与 Spaces" style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+    <nav aria-label="{{navLabel}}" style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+      <sc-if value="{{hasBots}}" hint-placeholder-val="{{ false }}">
+      <section aria-label="Bots" style="flex: none; padding: 12px 8px 2px; display: flex; flex-direction: column; gap: 2px">
+        <div style="height: 26px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px">
+          <button type="button" aria-expanded="{{botsSec.expanded}}" onClick="{{botsSec.toggle}}" style="flex: 1; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--fg-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left">
+            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="{{botsSec.chevron}}"><path d="M4 6l4 4 4-4"></path></svg>
+            Bots
+          </button>
+          <button type="button" aria-label="新建 Bot" title="新建 Bot" style="width: 20px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--fg-subtle)">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>
+          </button>
+        </div>
+        <sc-if value="{{botsSec.open}}" hint-placeholder-val="{{ true }}">
+        <sc-if value="{{botsEmpty}}" hint-placeholder-val="{{ false }}">
+          <a href="DeskBotNew.dc.html" style="height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: var(--fg-subtle)">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1.6" aria-hidden="true" style="flex: none"><circle cx="8" cy="8" r="6.2"></circle></svg>
+            新建 Bot
+          </a>
+        </sc-if>
+        <sc-for list="{{bots}}" as="b" hint-placeholder-count="4">
+          <a href="DeskBotChat.dc.html" aria-label="{{b.label}}" style="{{b.rowStyle}}">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="{{b.avatarStyle}}"><path d="{{b.dots}}" style="{{b.dotFill}}"></path></svg>
+            <span style="{{b.nameStyle}}">{{b.name}}</span>
+            <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--fg-subtle)">{{b.last}}</span>
+            <sc-if value="{{b.hasCount}}" hint-placeholder-val="{{ false }}">
+              <span aria-label="{{b.countLabel}}" style="{{countStyle}}">{{b.count}}</span>
+            </sc-if>
+            <sc-if value="{{b.hasTime}}" hint-placeholder-val="{{ true }}">
+              <span style="flex: none; font-size: 11px; color: var(--fg-subtle)">{{b.time}}</span>
+            </sc-if>
+          </a>
+        </sc-for>
+        </sc-if>
+      </section>
+      </sc-if>
       <div style="flex: none; max-height: 45%; overflow: auto; padding: 12px 8px 10px; display: flex; flex-direction: column; gap: 10px">
       <div style="height: 26px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px">
         <button type="button" aria-expanded="{{spacesSec.expanded}}" onClick="{{spacesSec.toggle}}" style="flex: 1; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--fg-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left">
@@ -84,7 +118,7 @@ body{margin:0}
       <div style="height: 26px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 8px">
         <button type="button" aria-expanded="{{inboxSec.expanded}}" onClick="{{inboxSec.toggle}}" style="flex: 1; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--fg-muted); font: inherit; font-size: 12px; font-weight: 600; text-align: left">
           <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="{{inboxSec.chevron}}"><path d="M4 6l4 4 4-4"></path></svg>
-          Inbox<span style="{{badgeStyle}}">2</span>
+          Inbox<span style="{{badgeStyle}}">{{inboxBadge}}</span>
         </button>
       </div>
       <sc-if value="{{inboxSec.open}}" hint-placeholder-val="{{ true }}">
@@ -118,7 +152,12 @@ body{margin:0}
               <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
                 <span style="display: flex; gap: 6px; min-width: 0">
                   <span style="{{a.titleStyle}}">{{a.title}}</span>
-                  <span style="flex: none; color: var(--fg-subtle)">{{a.space}}</span>
+                  <sc-if value="{{a.isBot}}" hint-placeholder-val="{{ false }}">
+                    <span style="flex: none; display: flex; align-items: center; gap: 4px; color: var(--fg-subtle)"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex: none"><path d="{{a.botDots}}" style="{{a.botFill}}"></path></svg>{{a.space}}</span>
+                  </sc-if>
+                  <sc-if value="{{a.notBot}}" hint-placeholder-val="{{ true }}">
+                    <span style="flex: none; color: var(--fg-subtle)">{{a.space}}</span>
+                  </sc-if>
                 </span>
                 <sc-if value="{{a.hasAsk}}" hint-placeholder-val="{{ false }}">
                   <span style="font-size: 12px; line-height: 16px; color: var(--fg-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden">{{a.ask}}</span>
@@ -161,6 +200,24 @@ body{margin:0}
       </div>
     </nav>
 
+    <sc-if value="{{hasAccount}}" hint-placeholder-val="{{ false }}">
+    <div style="padding: 8px; border-top: 1px solid var(--line-hair); display: flex; align-items: center; gap: 2px; flex: none">
+      <a href="DeskSettingsNav.dc.html" aria-label="账号、套餐与用量" style="flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: var(--fg)">
+        <span aria-hidden="true" style="width: 20px; height: 20px; flex: none; border-radius: 999px; display: grid; place-items: center; background: var(--fill-segment); color: var(--fg-muted); font-size: 11px; font-weight: 600">Z</span>
+        <span style="min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">zio-314</span>
+        <sc-if value="{{hasPlanTag}}" hint-placeholder-val="{{ true }}">
+          <span style="{{planTagStyle}}">{{planTag}}</span>
+        </sc-if>
+      </a>
+      <a href="DeskAddPhone.dc.html" aria-label="添加手机" title="添加手机" style="width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; color: var(--fg-muted)">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
+      </a>
+      <button type="button" aria-label="设置" title="设置 ⌘," style="width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.730l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+      </button>
+    </div>
+    </sc-if>
+    <sc-if value="{{noAccount}}" hint-placeholder-val="{{ true }}">
     <div style="padding: 8px; border-top: 1px solid var(--line-hair); display: flex; gap: 2px; flex: none">
       <a href="DeskAddPhone.dc.html" style="flex: 1; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: var(--fg-muted)">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"></rect><path d="M7 12.5h2"></path></svg>
@@ -173,6 +230,7 @@ body{margin:0}
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.730l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
       </button>
     </div>
+    </sc-if>
   </aside>
 
   <main style="flex: 999 1 560px; min-width: 0; height: 100%; display: flex; flex-direction: column">
@@ -259,7 +317,7 @@ body{margin:0}
   </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat","changes"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"dimMain":{"editor":null},"workNotice":{"editor":null},"grid":{"editor":null},"diffStats":{"editor":null},"inbox":{"editor":null},"paneProps":{"editor":null},"toast":{"editor":null},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"focus":{"editor":"enum","options":["claude","zsh","dev"],"default":"claude"},"claudeView":{"editor":"enum","options":["terminal","chat","changes"],"default":"terminal"},"requestMode":{"editor":"enum","options":["keys","options"],"default":"keys"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"bots":{"editor":"enum","options":["off","empty","populated","localOffline","quotaExhausted"],"default":"off"},"botSelected":{"editor":null},"botAdd":{"editor":null},"plan":{"editor":null},"panes":{"editor":null},"viewer":{"editor":null},"offlineMachine":{"editor":null},"offlineFor":{"editor":null},"dimMain":{"editor":null},"workNotice":{"editor":null},"grid":{"editor":null},"diffStats":{"editor":null},"inbox":{"editor":null},"paneProps":{"editor":null},"toast":{"editor":null},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
@@ -270,11 +328,72 @@ class Component extends DCLogic {
     // Inbox 置顶与行菜单（SIGO-278）：inbox = { pins: [标题…], menu: 行标题, menuOn: 高亮项 key }
     // 置顶条目移到最上方「置顶」分区，仍显示实时状态；不在下方状态分组重复
     const inbox = this.props.inbox ?? {};
+    // Bots 段（决策 0051 / 0054）：off = 未开通 Bots 的现状外壳；其余四档画侧栏 Bots 段、Inbox 任务行和左下账号行
+    const botsMode = this.props.bots ?? 'off';
+    const hasBots = botsMode !== 'off';
+    // Bot 头像：网点圆（借品牌标识的网点语言，决策 0052），每个 Bot 一个种子出独特图案，配一种 fg-bot-N 点缀色
+    const botDots = (seed, n) => {
+      const R = 10, N = n || 7, st = (2 * R) / (N - 1), f = (v) => v.toFixed(2), out = [];
+      const a = seed * 2.39996, fx = Math.cos(a), fy = Math.sin(a);
+      const cx = 12 + 4 * Math.cos(seed * 1.9), cy = 12 + 4 * Math.sin(seed * 1.3), freq = 0.5 + 0.12 * (seed % 3);
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const x = 12 - R + i * st, y = 12 - R + j * st, dc = Math.hypot(x - 12, y - 12);
+        if (dc > 10.6) continue;
+        const wave = 0.5 + 0.5 * Math.sin(((x - 12) * fx + (y - 12) * fy) * freq + seed);
+        const blob = Math.max(0, 1 - Math.hypot(x - cx, y - cy) / 10);
+        const r = Math.min(st * (0.14 + 0.36 * (0.5 * wave + 0.5 * blob)), 11 - dc);
+        if (r > 0.12) out.push('M' + f(x - r) + ' ' + f(y) + ' a' + f(r) + ' ' + f(r) + ' 0 1 0 ' + f(2 * r) + ' 0 a' + f(r) + ' ' + f(r) + ' 0 1 0 ' + f(-2 * r) + ' 0 Z');
+      }
+      return out.join(' ');
+    };
+    const botFills = ['', 'fill: var(--fg-bot-1);', 'fill: var(--fg-bot-2);', 'fill: var(--fg-bot-3);', 'fill: var(--fg-bot-4);', 'fill: var(--fg-bot-5);'];
+    const botFill = (tone) => botFills[tone];
+    const botRow = (seed, tone, name, last, time, o) => {
+      o = o || {};
+      const grey = !!o.grey;
+      return {
+        name, last, time: time || '', hasTime: !!time && !o.count, count: o.count || 0, hasCount: !!o.count,
+        countLabel: (o.count || 0) + ' 件事等你处理', label: name + '，' + last,
+        dots: botDots(seed), dotFill: botFill(tone),
+        avatarStyle: 'flex: none;' + (grey ? ' filter: saturate(0); opacity: .55;' : ''),
+        nameStyle: 'flex: none; font-weight: 500; color: ' + (grey ? 'var(--fg-subtle)' : 'var(--fg)') + ';',
+        rowStyle: 'height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: var(--fg);' + (this.props.botSelected === name ? ' background: var(--fill-selected);' : '')
+      };
+    };
+    const botSets = {
+      off: [], empty: [],
+      // 混合：云端运行中 / 等你处理（琥珀计数）/ 本机离线排队 / 已暂停
+      populated: [
+        botRow(1, 1, 'Iris', '#43 护栏等你批准', '', { count: 2 }),
+        botRow(3, 3, 'Sentry 值班', '在查 Sentry #88213', '2m'),
+        botRow(2, 2, 'PR 验收', 'MacBook 离线 · 排队 2', '1h', { grey: true }),
+        botRow(4, 4, '依赖巡检', '已暂停', '昨天', { grey: true })
+      ],
+      // 本机离线：本机 Bot 整行变灰，副标题改成「MacBook 离线 · 排队 N」；云环境的 Bot 照常
+      localOffline: [
+        botRow(1, 1, 'Iris', 'MacBook 离线 · 排队 2', '12m', { grey: true }),
+        botRow(3, 3, 'Sentry 值班', '在查 Sentry #88213', '2m'),
+        botRow(2, 2, 'PR 验收', 'MacBook 离线 · 排队 1', '1h', { grey: true }),
+        botRow(4, 4, '依赖巡检', '已暂停', '昨天', { grey: true })
+      ],
+      // 额度用完：云环境的 Bot 显示「已暂停 · 云时长用完」，等你处理的计数照常（只锁继续干活，不锁查看）
+      quotaExhausted: [
+        botRow(1, 1, 'Iris', '已暂停 · 云时长用完', '', { count: 2, grey: true }),
+        botRow(3, 3, 'Sentry 值班', '已暂停 · 云时长用完', '3m', { grey: true }),
+        botRow(2, 2, 'PR 验收', '验完 PR #10806，没问题', '1h'),
+        botRow(4, 4, '依赖巡检', '已暂停', '昨天', { grey: true })
+      ]
+    };
+    // botAdd = [种子, 点缀色, 名字, 最后一句话, 时间]：在列表顶部加一个刚建好的 Bot（DeskBotNew）
+    const botAdd = this.props.botAdd;
+    const bots = (botAdd ? [botRow(botAdd[0], botAdd[1], botAdd[2], botAdd[3], botAdd[4])] : []).concat(botSets[botsMode] ?? []);
+    const botsEmpty = botsMode === 'empty';
     const pinSet = new Set(inbox.pins ?? []);
     const agent = (kind, title, space, time, o) => {
       o = o || {};
       return {
         title, space, time, ask: o.ask || '', hasAsk: !!o.ask, unread: !!o.unread,
+        isBot: !!o.bot, notBot: !o.bot, botDots: o.bot ? botDots(o.bot[0]) : '', botFill: o.bot ? botFill(o.bot[1]) : '',
         isNeeds: kind === 'needs', isWork: kind === 'work', isDone: kind === 'done', isIdle: kind === 'idle',
         helpers: o.helpers || [], rowStyle: row(o.sel, !!o.ask),
         pinned: pinSet.has(title), hasMenu: inbox.menu === title,
@@ -282,21 +401,25 @@ class Component extends DCLogic {
       };
     };
     const baseGroups = [
-      { label: '等你处理', count: 2, hasHint: true, hint: '⌘J', items: [
+      { label: '等你处理', count: hasBots && !botsEmpty ? 3 : 2, hasHint: true, hint: '⌘J', items: [
         agent('needs', 'SIGO-13 收尾', 'sigo', '4m', { unread: true, sel: focus === 'claude', ask: '把 Android 只读 / 接管 / 输入记为未验证项并推进 done？' }),
         agent('needs', '电脑卡顿排查', 'sigo', '12m', { unread: true, ask: '读取 powermetrics 需要 sudo，要继续吗？' })
-      ]},
+      ].concat(hasBots && !botsEmpty ? [
+        agent('needs', '#43 给 orders 表补索引', 'Iris', '1m', { unread: true, bot: [1, 1], ask: '护栏：生产环境写操作，等你批准' })
+      ] : [])},
       { label: '已完成', count: 1, hasHint: false, hint: '', items: [
         agent('done', '盘点终端快捷键', 'sigo', '1h', { unread: true })
       ]},
-      { label: '进行中', count: 3, hasHint: false, hint: '', items: [
+      { label: '进行中', count: hasBots && !botsEmpty ? 4 : 3, hasHint: false, hint: '', items: [
         agent('work', '审查 MR 769', 'edgex-web', '6m', { helpers: [
           { title: '跑 e2e 回归', time: '2m', dotStyle: dot('var(--status-active)') },
           { title: '比对接口文档', time: '5m', dotStyle: dot('var(--status-done)') }
         ]}),
         agent('work', 'pnpm dev:web', 'sigo', '1h', { sel: focus === 'dev' }),
         agent('work', '指标接口', 'service-api', '23m')
-      ]},
+      ].concat(hasBots && !botsEmpty ? [
+        agent('work', '#45 排查 Sentry #88213', 'Sentry 值班', '2m', { bot: [3, 3] })
+      ] : [])},
       { label: '空闲', count: 1, hasHint: false, hint: '', items: [
         agent('idle', '检查 GitHub Runner', 'sigla', '1h')
       ]}
@@ -329,8 +452,8 @@ class Component extends DCLogic {
     const space = (k, letter, name, branch, sync, sel, worktrees) => ({
       letter, name, branch, sync: sync || '', hasSync: !!sync, tileStyle: tile(k), rowStyle: spaceRow(sel), worktrees: worktrees || []
     });
-    const offlineMachine = this.props.offlineMachine ?? '';
-    const offlineFor = this.props.offlineFor ?? '';
+    const offlineMachine = this.props.offlineMachine ?? (botsMode === 'localOffline' ? 'MacBook Pro' : '');
+    const offlineFor = this.props.offlineFor ?? (botsMode === 'localOffline' ? '离线 12 分钟' : '');
     const ring = 'width: 6px; height: 6px; border-radius: 999px; flex: none; border: 1.5px solid var(--fg-subtle); box-sizing: border-box;';
     const offTile = 'width: 18px; height: 18px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 11px; line-height: 1; font-weight: 600; background: var(--fill-segment); color: var(--fg-subtle);';
     const machineDefs = [
@@ -447,7 +570,15 @@ class Component extends DCLogic {
       workNoticeHint: ((this.props.workNotice && this.props.workNotice.hint) || []).map((h) => ({ t: h[0], style: h[1] === 'code' ? "font-family: 'JetBrains Mono', monospace; color: var(--fg);" : '' })),
       isDesktop: (this.props.platform ?? 'desktop') === 'desktop',
       viewer: this.props.viewer ?? 'iPhone 正在查看', hasViewer: !!(this.props.viewer ?? 'iPhone 正在查看'),
-      inboxSec: sec('inboxOpen'), spacesSec: sec('spacesOpen'),
+      inboxSec: sec('inboxOpen'), spacesSec: sec('spacesOpen'), botsSec: sec('botsOpen'),
+      hasBots, bots, botsEmpty, navLabel: hasBots ? 'Bots、Spaces 与 Inbox' : 'Inbox 与 Spaces',
+      countStyle: 'flex: none; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--status-attention); color: var(--surface-ground); font-size: 11px; line-height: 16px; font-weight: 700; text-align: center;',
+      // 左下账号行（决策 0054）：头像、名字、Pro / 体验中标记，点开进设置的「套餐与用量」
+      hasAccount: hasBots, noAccount: !hasBots,
+      // plan：账号行标记，pro / trial（体验中）/ free（不显示）；不传时 empty 档是 free，其余 pro
+      hasPlanTag: (this.props.plan ?? (botsMode === 'empty' ? 'free' : 'pro')) !== 'free', planTag: (this.props.plan ?? 'pro') === 'trial' ? '体验中' : 'Pro',
+      planTagStyle: 'flex: none; height: 18px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; ' + ((this.props.plan ?? 'pro') === 'trial' ? 'background: var(--fill-segment); color: var(--fg-muted);' : 'background: var(--accent-dim); color: var(--accent);'),
+      inboxBadge: hasBots && !botsEmpty ? 3 : 2,
       badgeStyle: 'margin-left: 2px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--status-attention); color: var(--surface-ground); font-size: 11px; line-height: 16px; font-weight: 700; text-align: center;' };
   }
 }

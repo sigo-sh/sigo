@@ -3,7 +3,7 @@
 # 组件 · DeskShell 桌面外壳（DeskShell）
 
 - 源码：[DeskShell.dc.html](../DeskShell.dc.html)
-- 源码哈希：`sha256:40330c06f332146c`
+- 源码哈希：`sha256:67dd437e78e685c8`
 - 页面标题：组件 · 桌面外壳
 - 分组：共享组件
 - 预览尺寸：1440 × 900
@@ -20,6 +20,10 @@
 | `claudeView` | 枚举 | terminal / chat / changes | "terminal" |
 | `requestMode` | 枚举 | keys / options | "keys" |
 | `platform` | 枚举 | desktop / web | "desktop" |
+| `bots` | 枚举 | off / empty / populated / localOffline / quotaExhausted | "off" |
+| `botSelected` | 数据 | — | — |
+| `botAdd` | 数据 | — | — |
+| `plan` | 数据 | — | — |
 | `panes` | 数据 | — | — |
 | `viewer` | 数据 | — | — |
 | `offlineMachine` | 数据 | — | — |
@@ -42,6 +46,8 @@ manifest 记录（`docs/design/manifest.json`）：
 | claudeView=chat，platform=web | web | not-started | 0 |
 | claudeView=changes，platform=desktop | desktop | not-started | 0 |
 | claudeView=changes，platform=web | web | not-started | 0 |
+| bots=off / empty / populated / localOffline / quotaExhausted，platform=desktop | desktop | not-started | 0 |
+| bots=empty / populated / localOffline / quotaExhausted，platform=web | web | not-started | 0 |
 
 状态截图（运行 `pnpm design:render DeskShell` 生成到 `docs/design/export/DeskShell/`，2×，不提交）：
 
@@ -79,6 +85,24 @@ manifest 记录（`docs/design/manifest.json`）：
 | claudeView=changes，platform=desktop | light | `DeskShell/claudeView-changes__platform-desktop.light.png` |
 | claudeView=changes，platform=web | dark | `DeskShell/claudeView-changes__platform-web.dark.png` |
 | claudeView=changes，platform=web | light | `DeskShell/claudeView-changes__platform-web.light.png` |
+| platform=desktop，bots=off | dark | `DeskShell/platform-desktop__bots-off.dark.png` |
+| platform=desktop，bots=off | light | `DeskShell/platform-desktop__bots-off.light.png` |
+| platform=desktop，bots=empty | dark | `DeskShell/platform-desktop__bots-empty.dark.png` |
+| platform=desktop，bots=empty | light | `DeskShell/platform-desktop__bots-empty.light.png` |
+| platform=desktop，bots=populated | dark | `DeskShell/platform-desktop__bots-populated.dark.png` |
+| platform=desktop，bots=populated | light | `DeskShell/platform-desktop__bots-populated.light.png` |
+| platform=desktop，bots=localOffline | dark | `DeskShell/platform-desktop__bots-localOffline.dark.png` |
+| platform=desktop，bots=localOffline | light | `DeskShell/platform-desktop__bots-localOffline.light.png` |
+| platform=desktop，bots=quotaExhausted | dark | `DeskShell/platform-desktop__bots-quotaExhausted.dark.png` |
+| platform=desktop，bots=quotaExhausted | light | `DeskShell/platform-desktop__bots-quotaExhausted.light.png` |
+| platform=web，bots=empty | dark | `DeskShell/platform-web__bots-empty.dark.png` |
+| platform=web，bots=empty | light | `DeskShell/platform-web__bots-empty.light.png` |
+| platform=web，bots=populated | dark | `DeskShell/platform-web__bots-populated.dark.png` |
+| platform=web，bots=populated | light | `DeskShell/platform-web__bots-populated.light.png` |
+| platform=web，bots=localOffline | dark | `DeskShell/platform-web__bots-localOffline.dark.png` |
+| platform=web，bots=localOffline | light | `DeskShell/platform-web__bots-localOffline.light.png` |
+| platform=web，bots=quotaExhausted | dark | `DeskShell/platform-web__bots-quotaExhausted.dark.png` |
+| platform=web，bots=quotaExhausted | light | `DeskShell/platform-web__bots-quotaExhausted.light.png` |
 
 ## 共享组件
 
@@ -86,7 +110,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--fg`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--line-overlay`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-ground`、`--surface-popover`、`--tile-`、`--tile-1`
+`--accent`、`--accent-dim`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--fg`、`--fg-bot-1`、`--fg-bot-2`、`--fg-bot-3`、`--fg-bot-4`、`--fg-bot-5`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--line-overlay`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-ground`、`--surface-popover`、`--tile-`、`--tile-1`
 
 ## 结构
 
@@ -98,7 +122,27 @@ manifest 记录（`docs/design/manifest.json`）：
     - svg
   - button aria-label=“收起侧栏” type=“button”
     - svg
-  - nav aria-label=“Inbox 与 Spaces”
+  - nav aria-label=“{{navLabel}}”
+    - 若 `{{hasBots}}`
+      - section aria-label=“Bots”
+        - button aria-expanded=“{{botsSec.expanded}}” type=“button”
+          - svg
+          - “Bots”
+        - button aria-label=“新建 Bot” type=“button” title=“新建 Bot”
+          - svg
+        - 若 `{{botsSec.open}}`
+          - 若 `{{botsEmpty}}`
+            - a → DeskBotNew
+              - svg
+              - “新建 Bot”
+          - 逐项 `{{bots}}` 为 `b`
+            - a aria-label=“{{b.label}}” → DeskBotChat
+              - svg
+              - “{{b.name}}”
+              - “{{b.last}}”
+              - 若 `{{b.hasCount}}`
+                - span aria-label=“{{b.countLabel}}” “{{b.count}}”
+              - 若 `{{b.hasTime}}` “{{b.time}}”
     - button aria-expanded=“{{spacesSec.expanded}}” type=“button”
       - svg
       - “Spaces”
@@ -126,7 +170,7 @@ manifest 记录（`docs/design/manifest.json`）：
     - button aria-expanded=“{{inboxSec.expanded}}” type=“button”
       - svg
       - “Inbox”
-      - “2”
+      - “{{inboxBadge}}”
     - 若 `{{inboxSec.open}}`
       - 逐项 `{{groups}}` 为 `g`
         - section
@@ -147,7 +191,10 @@ manifest 记录（`docs/design/manifest.json`）：
               - 若 `{{a.isIdle}}`
                 - svg
               - “{{a.title}}”
-              - “{{a.space}}”
+              - 若 `{{a.isBot}}`
+                - svg
+                - “{{a.space}}”
+              - 若 `{{a.notBot}}` “{{a.space}}”
               - 若 `{{a.hasAsk}}` “{{a.ask}}”
               - 若 `{{a.pinned}}`
                 - svg role=“img” aria-label=“已置顶”
@@ -163,13 +210,23 @@ manifest 记录（`docs/design/manifest.json`）：
               - a
                 - “{{h.title}}”
                 - “{{h.time}}”
-  - a → DeskAddPhone
-    - svg
-    - “添加手机”
-  - button aria-label=“账号与设备” type=“button” title=“账号与设备”
-    - svg
-  - button aria-label=“设置” type=“button” title=“设置 ⌘,”
-    - svg
+  - 若 `{{hasAccount}}`
+    - a aria-label=“账号、套餐与用量” → DeskSettingsNav
+      - “Z”
+      - “zio-314”
+      - 若 `{{hasPlanTag}}` “{{planTag}}”
+    - a aria-label=“添加手机” title=“添加手机” → DeskAddPhone
+      - svg
+    - button aria-label=“设置” type=“button” title=“设置 ⌘,”
+      - svg
+  - 若 `{{noAccount}}`
+    - a → DeskAddPhone
+      - svg
+      - “添加手机”
+    - button aria-label=“账号与设备” type=“button” title=“账号与设备”
+      - svg
+    - button aria-label=“设置” type=“button” title=“设置 ⌘,”
+      - svg
 - main
   - header
     - “H”
@@ -219,21 +276,24 @@ manifest 记录（`docs/design/manifest.json`）：
 - “跳转到终端或 Space”
 - “跳转到终端或 Space ⌘K”
 - “收起侧栏”
-- “Inbox 与 Spaces”
+- “Bots”
+- “新建 Bot”
 - “Spaces”
 - “按电脑筛选”
 - “全部电脑”
 - “在这台机器新建 Space”
 - “落后远端”
 - “Inbox”
-- “2”
 - “已置顶”
 - “未读”
 - “{{a.title}} 的操作”
+- “账号、套餐与用量”
+- “Z”
+- “zio-314”
 - “添加手机”
-- “账号与设备”
 - “设置”
 - “设置 ⌘,”
+- “账号与设备”
 - “H”
 - “sigo”
 - “/”
@@ -246,12 +306,28 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 脚本（默认数据与按状态切换的文案）
 
+- “M”
+- “件事等你处理”
+- “Iris”
+- “#43 护栏等你批准”
+- “Sentry 值班”
+- “在查 Sentry #88213”
+- “PR 验收”
+- “MacBook 离线 · 排队 2”
+- “依赖巡检”
+- “已暂停”
+- “昨天”
+- “MacBook 离线 · 排队 1”
+- “已暂停 · 云时长用完”
+- “验完 PR #10806，没问题”
 - “等你处理”
 - “⌘J”
 - “SIGO-13 收尾”
 - “把 Android 只读 / 接管 / 输入记为未验证项并推进 done？”
 - “电脑卡顿排查”
 - “读取 powermetrics 需要 sudo，要继续吗？”
+- “#43 给 orders 表补索引”
+- “护栏：生产环境写操作，等你批准”
 - “已完成”
 - “盘点终端快捷键”
 - “进行中”
@@ -260,6 +336,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “比对接口文档”
 - “pnpm dev:web”
 - “指标接口”
+- “#45 排查 Sentry #88213”
 - “空闲”
 - “检查 GitHub Runner”
 - “置顶”
@@ -270,6 +347,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “静音”
 - “只关推送”
 - “MacBook Pro”
+- “离线 12 分钟”
 - “H”
 - “E”
 - “main · 2 个 worktree”
@@ -315,3 +393,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “minmax(0, 1.4fr) minmax(0, 1fr)”
 - “minmax(0, 1fr) minmax(0, 1fr)”
 - “iPhone 正在查看”
+- “Bots、Spaces 与 Inbox”
+- “Inbox 与 Spaces”
+- “体验中”
+- “Pro”

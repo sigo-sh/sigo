@@ -53,4 +53,4 @@ date: 2026-12-03
 
 ## 对应检查规则
 
-待接检查：暂无，靠设计评审。画板（待出）：DeskSettingsNav 加「套餐与用量」页、DeskBotChat 的离线和额度状态。
+待接检查：暂无，靠设计评审。画板：[`DeskSettingsNav`](../DeskSettingsNav.dc.html)（「套餐与用量」入口）、[`DeskPlanUsage`](../DeskPlanUsage.dc.html)、[`DeskBotChat`](../DeskBotChat.dc.html)（`env` 轴）。

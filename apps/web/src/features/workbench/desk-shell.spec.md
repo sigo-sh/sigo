@@ -26,8 +26,9 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 - `claudeView`：terminal / chat / changes
 - `requestMode`：keys / options
 - `platform`：desktop / web
+- `bots`：off / empty / populated / localOffline / quotaExhausted
 
-`focus` 是焦点窗格（画板的三张示例卡片）；`claudeView` 是 claude 卡片的视图；`requestMode` 透传给对话视图里的请求卡片。
+`bots` 是侧栏 Bots 段（决策 0051 / 0054）：`off` 是未开通 Bots 的现状外壳；其余四档在 Spaces 之上画扁平 Bots 段、Inbox 里带 Bot 头像的任务行和左下账号行。`focus` 是焦点窗格（画板的三张示例卡片）；`claudeView` 是 claude 卡片的视图；`requestMode` 透传给对话视图里的请求卡片。
 
 ## Props 对应
 
@@ -48,6 +49,10 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 | `inbox`          | —                                 | Inbox 置顶与行菜单还没实现（SIGO-278）                              |
 | `paneProps`      | —                                 | 画板在默认窗格上叠加 PaneCard 状态，代码按布局树生成窗格，不是 prop |
 | `toast`          | `sonner` 的 `toast`               | 撤销关闭提示还没实现（SIGO-280），代码沿用全局 toast                |
+| `bots`           | —                                 | Bots 段、Inbox Bot 任务行和账号行还没实现（SIGO-309）               |
+| `botSelected`    | —                                 | 当前打开的 Bot 会话在侧栏高亮，还没实现（SIGO-309）                 |
+| `plan`           | —                                 | 账号行的套餐标记（Pro / 体验中），还没实现（SIGO-309）              |
+| `botAdd`         | —                                 | 画板用来在列表顶部加刚建好的 Bot；代码按数据生成，不是 prop         |
 
 ## Token
 

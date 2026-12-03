@@ -43,4 +43,4 @@ date: 2026-12-03
 
 ## 对应检查规则
 
-待接检查：暂无，靠设计评审。画板（待出）：IOSBotsList、IOSBotChat、IOSLockScreen 加 Bots 实时活动。
+待接检查：暂无，靠设计评审。画板：[`IOSBotsList`](../IOSBotsList.dc.html)（含 Android）、[`IOSBotChat`](../IOSBotChat.dc.html)、[`IOSLockScreen`](../IOSLockScreen.dc.html)（`scene=bots`）。

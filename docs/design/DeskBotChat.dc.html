@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Desktop · Bot 会话</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="position: relative; width: 100%; height: 900px; overflow: hidden; background: var(--surface-ground); color: var(--fg); font-family: Inter, system-ui, sans-serif; font-size: 13px; line-height: 20px; -webkit-font-smoothing: antialiased">
+  <!-- 侧栏沿用 DeskShell 的 Bots 段；主区换成 Bot 会话，盖住外壳的窗格区 -->
+  <div style="position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); isolation: isolate">
+    <dc-import name="DeskShell" theme="{{theme}}" platform="{{platform}}" bots="{{shellBots}}" bot-selected="Iris" hint-size="100%,900px"></dc-import>
+  </div>
+
+  <main aria-label="Iris 的会话" style="position: absolute; top: 0; right: 0; bottom: 0; left: 257px; display: flex; background: var(--surface-ground)">
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+      <header style="height: 44px; flex: none; display: flex; align-items: center; justify-content: center; position: relative">
+        <button type="button" aria-expanded="{{panelOpen}}" aria-controls="bot-home" style="{{pillStyle}}">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="{{avatarSmall}}" style="fill: var(--fg-bot-1)"></path></svg>
+          <span style="font-weight: 600">Iris</span>
+          <span style="font-size: 12px; color: var(--fg-subtle)">{{pillNote}}</span>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--fg-subtle)" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"></rect><path d="M10 2.5v11"></path></svg>
+        </button>
+      </header>
+
+      <div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end">
+        <div style="width: 100%; max-width: 720px; margin: 0 auto; box-sizing: border-box; padding: 0 24px 16px; display: flex; flex-direction: column; gap: 14px">
+          <div style="align-self: flex-end; max-width: 78%; padding: 8px 12px; border-radius: 12px; background: var(--fill-segment)">Linear 上 ENG-212：Safari 里支付按钮点了没反应，修一下。</div>
+          <p style="margin: 0">收到，建成任务 <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--fg-muted)">#41</span>。先复现，再修，修完把证据一起给你。</p>
+          <p style="margin: 0">修好了。根因是 Safari 对 click 的延迟合成，改成 pointerup 触发。VoiceOver 那条没有自动化，要你看一眼。</p>
+          <dc-import name="BotDecisionCard" theme="{{theme}}" platform="desk" kind="delivery" state="open" preview="ready" hint-size="100%,560px"></dc-import>
+          <button type="button" aria-expanded="false" style="align-self: flex-start; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--fg-subtle); font: inherit; font-size: 12px">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><path d="M8 4.5V8l2.5 1.5"></path></svg>
+            工作了 6m
+            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"></path></svg>
+          </button>
+          <p style="margin: 0">另外 <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--fg-muted)">#43</span> 的索引迁移要动生产库，按护栏得你批准：</p>
+          <dc-import name="BotDecisionCard" theme="{{theme}}" platform="desk" kind="guardrail" state="open" hint-size="100%,220px"></dc-import>
+        </div>
+      </div>
+
+      <div style="width: 100%; max-width: 720px; margin: 0 auto; box-sizing: border-box; padding: 0 24px 16px; display: flex; flex-direction: column; gap: 8px">
+        <sc-if value="{{isOffline}}" hint-placeholder-val="{{ false }}">
+          <div role="status" style="height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; border-radius: 8px; background: var(--fill-segment); font-size: 12px; color: var(--fg-muted)">
+            <span aria-hidden="true" style="width: 6px; height: 6px; flex: none; border-radius: 999px; border: 1.5px solid var(--fg-subtle); box-sizing: border-box"></span>
+            <span style="flex: 1">MacBook 离线 · 2 个事件排队，上线后接着干</span>
+            <button type="button" style="height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: 12px; font-weight: 500">移到云环境</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{isLocked}}" hint-placeholder-val="{{ false }}">
+          <section aria-label="Iris 已暂停" style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 12px; background: var(--surface-card); box-shadow: var(--elevation-rest)">
+            <div style="display: flex; align-items: flex-start; gap: 10px">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="var(--fg-muted)" stroke-width="1.4" aria-hidden="true" style="flex: none; margin-top: 1px"><rect x="3" y="7" width="10" height="7" rx="1.5"></rect><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"></path></svg>
+              <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+                <span style="font-weight: 600">本月云时长用完，Iris 已暂停</span>
+                <span style="font-size: 12px; line-height: 18px; color: var(--fg-muted)">新事件会排队，1 月 1 日恢复。历史、任务、交付证据和终端照常能看。</span>
+              </span>
+            </div>
+            <div style="display: flex; gap: 8px; padding-left: 28px">
+              <button type="button" style="height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--accent); color: var(--fg-on-accent); font: inherit; font-size: 12px; font-weight: 600">移回本机</button>
+              <button type="button" style="height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; box-shadow: 0 0 0 1px var(--line); color: var(--fg); font: inherit; font-size: 12px; font-weight: 500">查看套餐</button>
+            </div>
+          </section>
+        </sc-if>
+        <sc-if value="{{hasInput}}" hint-placeholder-val="{{ true }}">
+          <div style="padding: 8px 8px 8px 12px; border-radius: 12px; background: var(--fill-segment); box-shadow: 0 0 0 1px var(--line-hair); display: flex; align-items: flex-end; gap: 8px">
+            <label style="flex: 1; display: flex">
+              <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">给 Iris 发消息</span>
+              <textarea rows="2" placeholder="给 Iris 派活、追问或说一句改设置" style="flex: 1; min-height: 40px; resize: none; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; font-size: 13px; line-height: 20px"></textarea>
+            </label>
+            <button type="button" aria-label="发送" style="width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 6px; background: var(--accent); color: var(--fg-on-accent)">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"></path></svg>
+            </button>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+
+    <sc-if value="{{hasPanel}}" hint-placeholder-val="{{ true }}">
+      <aside id="bot-home" aria-label="Iris 主页" style="width: 340px; flex: none; margin: 8px 8px 8px 0; display: flex; flex-direction: column; border-radius: 10px; background: var(--surface-card); box-shadow: var(--elevation-rest); overflow: hidden">
+        <div style="display: flex; justify-content: flex-end; gap: 2px; padding: 8px 8px 0">
+          <button type="button" aria-label="Bot 设置" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg-subtle)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>
+          </button>
+          <button type="button" aria-label="收起主页" style="width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--fg-subtle)">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg>
+          </button>
+        </div>
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 16px 14px">
+          <svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true"><path d="{{avatarLarge}}" style="fill: var(--fg-bot-1)"></path></svg>
+          <h2 style="margin: 0; font-size: 16px; line-height: 22px; font-weight: 600">Iris</h2>
+          <span style="font-size: 12px; color: var(--fg-muted)">{{homeStatus}}</span>
+          <sc-if value="{{hasUsageHint}}" hint-placeholder-val="{{ false }}">
+            <span style="font-size: 12px; color: var(--fg-subtle)">云时长本月剩 20%</span>
+          </sc-if>
+        </div>
+        <div role="tablist" aria-label="主页" style="display: flex; gap: 2px; margin: 0 12px; padding: 2px; border-radius: 8px; background: var(--fill-segment)">
+          <sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
+            <button type="button" role="tab" aria-selected="{{t.selected}}" style="{{t.style}}">{{t.label}}</button>
+          </sc-for>
+        </div>
+        <div style="flex: 1; min-height: 0; overflow: hidden; padding: 10px 8px 12px; display: flex; flex-direction: column; gap: 12px">
+          <sc-if value="{{isTasks}}" hint-placeholder-val="{{ true }}">
+            <sc-for list="{{taskGroups}}" as="g" hint-placeholder-count="3">
+              <section aria-label="{{g.label}}" style="display: flex; flex-direction: column; gap: 1px">
+                <h3 style="margin: 0; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; font-weight: 500; color: var(--fg-subtle)">{{g.label}} <span>{{g.count}}</span></h3>
+                <sc-for list="{{g.items}}" as="i" hint-placeholder-count="2">
+                  <a href="#" style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: var(--fg)">
+                    <span style="width: 14px; height: 14px; flex: none; display: grid; place-items: center">
+                      <sc-if value="{{i.needs}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-attention)" stroke-width="1.6"></circle><circle cx="8" cy="8" r="2.6" fill="var(--status-attention)"></circle></svg></sc-if>
+                      <sc-if value="{{i.work}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--line-hair)" stroke-width="1.6"></circle><path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="var(--status-active)" stroke-width="1.6" stroke-linecap="round"></path></svg></sc-if>
+                      <sc-if value="{{i.wait}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--status-active)" stroke-width="1.6" stroke-dasharray="2.4 2"></circle></svg></sc-if>
+                      <sc-if value="{{i.plan}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="none" stroke="var(--status-idle)" stroke-width="1.6"></circle></svg></sc-if>
+                    </span>
+                    <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--fg-subtle)">{{i.id}}</span>
+                    <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{i.title}}</span>
+                    <sc-if value="{{i.hasTag}}" hint-placeholder-val="{{ false }}">
+                      <span style="flex: none; height: 18px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px; background: var(--fill-chip); font-size: 11px; color: var(--fg-muted)">{{i.tag}}</span>
+                    </sc-if>
+                  </a>
+                </sc-for>
+              </section>
+            </sc-for>
+            <a href="#" style="height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: var(--fg-muted)">
+              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="var(--status-done)"></circle><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--surface-ground)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+              <span style="flex: 1">已完成 12</span>
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"></path></svg>
+            </a>
+          </sc-if>
+          <sc-if value="{{isLibrary}}" hint-placeholder-val="{{ false }}">
+            <section aria-label="交付物" style="display: flex; flex-direction: column; gap: 1px">
+              <h3 style="margin: 0; height: 22px; display: flex; align-items: center; padding: 0 8px; font-size: 11px; font-weight: 500; color: var(--fg-subtle)">交付物</h3>
+              <sc-for list="{{deliverables}}" as="d" hint-placeholder-count="4">
+                <a href="#" style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: var(--fg)">
+                  <span style="width: 24px; height: 24px; flex: none; border-radius: 6px; display: grid; place-items: center; background: var(--fill-segment); color: var(--fg-muted)">
+                    <sc-if value="{{d.isPr}}" hint-placeholder-val="{{ false }}"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.5"></circle><circle cx="4.5" cy="12.5" r="1.5"></circle><circle cx="11.5" cy="12.5" r="1.5"></circle><path d="M4.5 5v6M11.5 11V6.5a2 2 0 0 0-2-2H7"></path></svg></sc-if>
+                    <sc-if value="{{d.isShot}}" hint-placeholder-val="{{ false }}"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><path d="M2 11l3.5-3 3 2.5 2-1.5L14 11.5"></path></svg></sc-if>
+                    <sc-if value="{{d.isPreview}}" hint-placeholder-val="{{ false }}"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"></rect><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"></path></svg></sc-if>
+                  </span>
+                  <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+                    <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 16px">{{d.title}}</span>
+                    <span style="font-size: 11px; line-height: 14px; color: var(--fg-subtle)">{{d.meta}}</span>
+                  </span>
+                </a>
+              </sc-for>
+            </section>
+            <section aria-label="规则与记忆" style="display: flex; flex-direction: column; gap: 1px">
+              <h3 style="margin: 0; height: 22px; display: flex; align-items: center; padding: 0 8px; font-size: 11px; font-weight: 500; color: var(--fg-subtle)">规则与记忆</h3>
+              <sc-for list="{{docs}}" as="f" hint-placeholder-count="2">
+                <a href="#" style="height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: 6px; text-decoration: none; color: var(--fg)">
+                  <span style="width: 24px; height: 24px; flex: none; border-radius: 6px; display: grid; place-items: center; background: var(--fill-segment); color: var(--fg-muted)"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.5h5.5L13 5v9.5H4z"></path><path d="M9.5 1.5V5H13"></path></svg></span>
+                  <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+                    <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 16px">{{f.name}}</span>
+                    <span style="font-size: 11px; line-height: 14px; color: var(--fg-subtle)">{{f.meta}}</span>
+                  </span>
+                </a>
+              </sc-for>
+            </section>
+          </sc-if>
+        </div>
+      </aside>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"panel":{"editor":"enum","options":["closed","tasks","library"],"default":"closed"},"env":{"editor":"enum","options":["online","localOffline","quotaExhausted"],"default":"online"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const panel = this.props.panel ?? 'closed';
+    const env = this.props.env ?? 'online';
+    // Bot 头像：网点圆，与 DeskShell 同一算法（种子 1 = Iris，点缀色 fg-bot-1）
+    const botDots = (seed, n) => {
+      const R = 10, N = n || 7, st = (2 * R) / (N - 1), f = (v) => v.toFixed(2), out = [];
+      const a = seed * 2.39996, fx = Math.cos(a), fy = Math.sin(a);
+      const cx = 12 + 4 * Math.cos(seed * 1.9), cy = 12 + 4 * Math.sin(seed * 1.3), freq = 0.5 + 0.12 * (seed % 3);
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const x = 12 - R + i * st, y = 12 - R + j * st, dc = Math.hypot(x - 12, y - 12);
+        if (dc > 10.6) continue;
+        const wave = 0.5 + 0.5 * Math.sin(((x - 12) * fx + (y - 12) * fy) * freq + seed);
+        const blob = Math.max(0, 1 - Math.hypot(x - cx, y - cy) / 10);
+        const r = Math.min(st * (0.14 + 0.36 * (0.5 * wave + 0.5 * blob)), 11 - dc);
+        if (r > 0.12) out.push('M' + f(x - r) + ' ' + f(y) + ' a' + f(r) + ' ' + f(r) + ' 0 1 0 ' + f(2 * r) + ' 0 a' + f(r) + ' ' + f(r) + ' 0 1 0 ' + f(-2 * r) + ' 0 Z');
+      }
+      return out.join(' ');
+    };
+    const open = panel !== 'closed';
+    const tab = (id, label) => ({ label, selected: panel === id ? 'true' : 'false',
+      style: 'flex: 1; height: 26px; border: 0; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 500; background: ' + (panel === id ? 'var(--fill-segment-on)' : 'transparent') + '; color: ' + (panel === id ? 'var(--fg)' : 'var(--fg-muted)') + ';' + (panel === id ? ' box-shadow: 0 0 0 1px var(--line-hair);' : '') });
+    const task = (k, id, title, tag) => ({ id, title, tag: tag || '', hasTag: !!tag, needs: k === 'needs', work: k === 'work', wait: k === 'wait', plan: k === 'plan' });
+    const homeStatus = env === 'localOffline' ? 'MacBook 离线 · 2 个事件排队'
+      : env === 'quotaExhausted' ? '已暂停 · 云时长用完'
+      : '1 个任务进行中 · 云环境';
+    return {
+      theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
+      platform: this.props.platform ?? 'desktop',
+      shellBots: env === 'online' ? 'populated' : env,
+      avatarSmall: botDots(1), avatarLarge: botDots(1, 11),
+      panelOpen: open ? 'true' : 'false', hasPanel: open,
+      pillNote: env === 'localOffline' ? '本机 · 离线' : env === 'quotaExhausted' ? '云环境 · 已暂停' : '云环境',
+      pillStyle: 'height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 8px; border: 0; border-radius: 999px; font: inherit; color: var(--fg); background: ' + (open ? 'var(--fill-selected)' : 'var(--surface-card)') + '; box-shadow: 0 0 0 1px var(--line-hair);',
+      isOffline: env === 'localOffline', isLocked: env === 'quotaExhausted', hasInput: env !== 'quotaExhausted',
+      homeStatus, hasUsageHint: env === 'online',
+      tabs: [tab('tasks', '任务'), tab('library', '资料')],
+      isTasks: panel === 'tasks', isLibrary: panel === 'library',
+      taskGroups: [
+        { label: '等你处理', count: 2, items: [task('needs', '#41', 'Safari 支付按钮点击无响应', '待验收'), task('needs', '#43', '给 orders 表补索引', '护栏')] },
+        { label: '进行中', count: 2, items: [task('work', '#45', '结账页首屏慢 1.2s'), task('wait', '#40', '优惠券叠加规则', '等 CI')] },
+        { label: '计划中', count: 1, items: [task('plan', '#46', '下线旧版支付 SDK')] }
+      ],
+      deliverables: [
+        { title: 'PR #10812 修复 Safari 支付点击', meta: '#41 · 18 分钟前', isPr: true, isShot: false, isPreview: false },
+        { title: '实时预览 pay-41', meta: '#41 · 云环境', isPr: false, isShot: false, isPreview: true },
+        { title: 'QA 截图 3 张、录屏 1 段', meta: '#41 · 18 分钟前', isPr: false, isShot: true, isPreview: false },
+        { title: 'PR #10806 优惠券叠加', meta: '#40 · 昨天', isPr: true, isShot: false, isPreview: false }
+      ],
+      docs: [
+        { name: 'SOUL.md', meta: '职责与规则 · 你 3 天前改过' },
+        { name: 'MEMORY.md', meta: '记忆 · Iris 今天记了 2 条' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -56,6 +56,11 @@
   --fg-on-tile-3: #9D174D;
   --tile-4: rgba(180,83,9,0.12);
   --fg-on-tile-4: #92400E;
+  --fg-bot-1: #6D4ED8;
+  --fg-bot-2: #0F766E;
+  --fg-bot-3: #BE185D;
+  --fg-bot-4: #5B6B1A;
+  --fg-bot-5: #4B5563;
   --line-well: color-mix(in oklch, transparent, var(--fg) 11%);
   --line-well-focus: color-mix(in oklch, transparent, var(--fg) 26%);
   --line-control: color-mix(in oklch, transparent, var(--fg) 30%);
@@ -147,6 +152,11 @@
   --fg-on-tile-3: #F0A6C6;
   --tile-4: rgba(242,163,58,0.16);
   --fg-on-tile-4: #F5C27D;
+  --fg-bot-1: #B39DFF;
+  --fg-bot-2: #4FD1C5;
+  --fg-bot-3: #F472B6;
+  --fg-bot-4: #B5C46A;
+  --fg-bot-5: #AEB6C4;
   --line-well: color-mix(in oklch, transparent, var(--fg) 11%);
   --line-well-focus: color-mix(in oklch, transparent, var(--fg) 26%);
   --line-control: color-mix(in oklch, transparent, var(--fg) 32%);
@@ -236,6 +246,11 @@
   --color-fg-on-tile-3: var(--fg-on-tile-3);
   --color-tile-4: var(--tile-4);
   --color-fg-on-tile-4: var(--fg-on-tile-4);
+  --color-fg-bot-1: var(--fg-bot-1);
+  --color-fg-bot-2: var(--fg-bot-2);
+  --color-fg-bot-3: var(--fg-bot-3);
+  --color-fg-bot-4: var(--fg-bot-4);
+  --color-fg-bot-5: var(--fg-bot-5);
   --color-line-well: var(--line-well);
   --color-line-well-focus: var(--line-well-focus);
   --color-line-control: var(--line-control);
