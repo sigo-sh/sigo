@@ -44,6 +44,8 @@ for (const enhanced of [false, true]) {
       await expect
         .poll(async () => (await probe()).keys)
         .toBe(before.keys + Buffer.from(expected).toString("hex"));
+      // 透传 Ctrl+V 不改 PTY 尺寸。
+      expect((await probe()).grid).toEqual(before.grid);
       await input.dispatchEvent("compositionstart", { data: "" });
       await nativeKey(app, "V", ["control"]);
       await input.dispatchEvent("compositionend", { data: "" });
@@ -53,7 +55,14 @@ for (const enhanced of [false, true]) {
       await expect.poll(async () => (await probe()).keys).toBe(expectedKeys);
       const after = await probe();
       expect(after.pid).toBe(before.pid);
-      expect(after.grid).toEqual(before.grid);
+      // 组字期间页面不接 Ctrl+V，按键走浏览器默认动作。Linux 上 Ctrl+V 也是系统粘贴键：
+      // 终端拒收这次粘贴并在终端上方提示，提示条占位会让 PTY 少几行；macOS 的 Ctrl+V 不是粘贴，画面不变。
+      const composingPaste = page.getByText("请先结束输入法组字。");
+      if (process.platform === "linux") await expect(composingPaste).toBeVisible();
+      else {
+        await expect(composingPaste).toHaveCount(0);
+        expect(after.grid).toEqual(before.grid);
+      }
       writeFileSync(
         join(evidenceDir("SIGO-266"), `desktop-ctrl-v-${mode}.json`),
         JSON.stringify({ platform: process.platform, before, after }, null, 2),
