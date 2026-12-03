@@ -243,7 +243,10 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     const [cols, rows] = (await read()).grid;
     await expect(page.locator("[data-slot=pane-grid]")).toHaveText(`${cols}×${rows}`);
     await expect(page.getByRole("button", { name: "原字号", exact: true })).toHaveCount(0);
-    expect(Math.abs((await pictureWidth()) / cols - originalWidth / grid.cols)).toBeLessThan(0.1);
+    // 网格标签与画面尺寸分别提交（见上方完整适配的说明），以画面按新网格排好为准。
+    await expect
+      .poll(async () => Math.abs((await pictureWidth()) / cols - originalWidth / grid.cols))
+      .toBeLessThan(0.1);
   } finally {
     await other?.close();
     await local?.dispose();

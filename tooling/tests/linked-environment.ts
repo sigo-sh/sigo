@@ -185,6 +185,12 @@ export async function startLinkedEnvironment(
         return reply.session;
       },
       async confirmDevices(...pages) {
+        // 侧栏只在本页经账号受信、读到目录后出现；先等每页都登记成设备再列，免得漏掉后登记的那台，
+        // 它的「新设备已连接」会一直留在其他页上。
+        for (const page of pages)
+          await expect(page.getByRole("complementary", { name: "侧栏" })).toBeAttached({
+            timeout: 15_000,
+          });
         const listed = runDevices(env);
         expect(listed.code, listed.output).toBe(0);
         for (const [, id] of listed.output.matchAll(/^\s*([0-9a-f]{12})\s.*新设备，待确认$/gm)) {
