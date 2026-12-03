@@ -591,6 +591,12 @@ describe("design:check", () => {
         /^DeskThing\.dc\.html（mode-a\.dark\.png）渲染失败：DeskThing\.dc\.html 的 renderVals\(\) 出错：/,
       ),
     ]);
+    // 画布只调 renderVals()，写成 render() 的画板在画布里是空白
+    writeFileSync(path, source.replace("renderVals() {", "render() {"));
+    generateDesign(root);
+    expect(messages(root)).toEqual([
+      "DeskThing.dc.html（mode-a.dark.png）渲染失败：DeskThing.dc.html 把模板输入写在 render() 里，画布只认 renderVals()：改名",
+    ]);
     writeFileSync(path, source.replace('name="IOSPlain"', 'name="Ghost"'));
     generateDesign(root);
     expect(messages(root)).toContain(

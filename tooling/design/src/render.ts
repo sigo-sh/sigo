@@ -91,18 +91,18 @@ function literal(path: string): { ok: true; value: unknown } | { ok: false } {
 export function lookup(scope: Scope, path: string, missing?: Set<string>): unknown {
   const fixed = literal(path);
   if (fixed.ok) return fixed.value;
-  const [head, ...rest] = path.split(".");
+  const [head = "", ...rest] = path.split(".");
   let value: unknown = undefined;
   let found = false;
   for (let index = scope.length - 1; index >= 0; index--) {
     const frame = scope[index]!;
-    if (head! in frame) {
-      value = frame[head!];
+    if (head in frame) {
+      value = frame[head];
       found = true;
       break;
     }
   }
-  if (!found) missing?.add(head!);
+  if (!found) missing?.add(head);
   for (const key of rest) {
     if (value === null || value === undefined) return undefined;
     value = (value as Record<string, unknown>)[key];
@@ -110,8 +110,13 @@ export function lookup(scope: Scope, path: string, missing?: Set<string>): unkno
   return value;
 }
 
-const stringOf = (value: unknown) =>
-  value === null || value === undefined || typeof value === "function" ? "" : String(value);
+/** 像 React 一样把模板值变成文本：原始值照写，数组逐项拼接，null / undefined / 布尔 / 对象不出字。 */
+function stringOf(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "bigint") return String(value);
+  if (Array.isArray(value)) return value.map(stringOf).join("");
+  return "";
+}
 
 const interpolate = (text: string, scope: Scope, missing?: Set<string>) =>
   text.replace(HOLE, (_, path: string) => stringOf(lookup(scope, path, missing)));
@@ -188,8 +193,11 @@ export function renderVals(board: LoadedBoard, props: Props, label: string): Pro
       renderVals?: () => unknown;
       render?: () => unknown;
     };
-    // 早期画板把模板输入写在 render() 里，画布同样接受
-    const vals = (instance.renderVals ?? instance.render)?.call(instance) ?? {};
+    // 画布只调 renderVals()；写成 render() 的画板在画布里是空白（2026-12-03 校准发现）
+    if (!instance.renderVals && instance.render) {
+      throw new RenderError(`${label} 把模板输入写在 render() 里，画布只认 renderVals()：改名`);
+    }
+    const vals = instance.renderVals?.() ?? {};
     if (typeof vals !== "object" || vals === null)
       throw new RenderError(`${label} 的 renderVals() 没有返回对象`);
     return vals as Props;
@@ -267,12 +275,11 @@ function renderAttrs(element: Element, scope: Scope, missing: Set<string>): stri
     const whole = WHOLE_HOLE.exec(value);
     if (whole) {
       const raw = lookup(scope, whole[1]!, missing);
-      if (raw === false || raw === null || raw === undefined || typeof raw === "function") continue;
-      if (typeof raw === "object") continue;
-      if (raw === true && BOOLEAN_ATTRS.has(name)) {
-        out += ` ${name}`;
+      if (raw === true) {
+        out += BOOLEAN_ATTRS.has(name) ? ` ${name}` : ` ${name}="true"`;
         continue;
       }
+      if (typeof raw !== "string" && typeof raw !== "number") continue;
       out += ` ${name}="${escapeAttr(String(raw))}"`;
       continue;
     }

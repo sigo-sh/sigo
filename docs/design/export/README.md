@@ -63,7 +63,9 @@ pnpm design:render MainChanges --out .scratch/boards                     # 换�
 
 本地渲染以画布为准。渲染器只复现画布模板语义里画板实际用到的部分；画板用到了渲染器不认识的写法，`design:check` 的 `render` 项会报 error，而不是悄悄画错。和画布逐张对照过的范围记在下面，扩大范围时追加：
 
-- 待校准：还没有拿画布「PNG 2×」导出的图逐像素对照。校准方法见 [`design-board` skill](../../../.agents/skills/design-board/SKILL.md)「校准本地渲染」。
+- 2026-12-03：画布「All artboards（.png zip）」导出的全部 57 张画板（默认状态、默认主题，2×）逐张对照，阈值 24/255。55 张差异 ≤ 0.67%，余下集中在 `●`、`❯` 这类符号开头的行：等宽字体的 Google Fonts 子集不含这些字形，回退字体的宽度和画布差 1–2px，整行跟着平移。可以接受，对照时看到只在这类行上的细红线不用追。
+- 同次发现：画布只调 `renderVals()`。TerminalViewport、TerminalSearch 当时写的是 `render()`，在画布里整张空白；已改名，`render` 检查此后把 `render()` 报成 error。
+- 未覆盖：非默认状态、浅色主题只在默认值为浅色的画板上对过。校准方法见 [`design-board` skill](../../../.agents/skills/design-board/SKILL.md)「校准本地渲染」。
 
 ### `design:check` 的 `render` 项
 

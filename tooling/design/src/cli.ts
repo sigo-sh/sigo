@@ -103,11 +103,13 @@ if (command === "generate") {
     return shots.map((shot) => ({ board, shot }));
   });
   const outDir = out === undefined ? undefined : join(root, out);
-  const written = await renderShots(root, targets, {
-    ...(outDir === undefined
+  const written = await renderShots(
+    root,
+    targets,
+    outDir === undefined
       ? {}
-      : { out: (target) => join(outDir, target.board.name, target.shot.file) }),
-  });
+      : { out: (target) => join(outDir, target.board.name, target.shot.file) },
+  );
   const dirs = [...new Set(written.map((file) => dirname(file).slice(root.length + 1)))];
   console.log(
     `已渲染 ${written.length} 张（2×）到 ${dirs.length === 1 ? dirs[0] : `${dirs.length} 个目录（${dirname(dirs[0] ?? "")}/<画板>/）`}`,

@@ -3,7 +3,7 @@
 # 组件 · 终端视口（TerminalViewport）
 
 - 源码：[TerminalViewport.dc.html](../TerminalViewport.dc.html)
-- 源码哈希：`sha256:e0f4ac4fd8b9f10d`
+- 源码哈希：`sha256:95bd6e73c975aed4`
 - 页面标题：组件 · 终端视口
 - 分组：共享组件
 - 预览尺寸：720 × 360

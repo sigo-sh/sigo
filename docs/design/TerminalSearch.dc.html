@@ -61,7 +61,7 @@ body{margin:0}
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["empty","loading","matches","caseSensitive","noMatch","error","unavailable","truncated","largeResults","pageLoading","pageError","waitingForScreen","refreshed","refreshError","returned"],"default":"matches"},"$preview":{"width":720,"height":360}}'>
 class Component extends DCLogic {
-  render() {
+  renderVals() {
     const state = this.props.state || 'matches';
     const statuses = {
       empty: '搜索当前终端的屏幕与已加载历史',

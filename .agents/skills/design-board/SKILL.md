@@ -64,7 +64,7 @@ PNG 落在 `docs/design/export/<Board>/`（gitignore），2×，尺寸取 `canva
 
 本地渲染以画布为准。改了 `tooling/design/src/render.ts`，或画板第一次用某种模板写法时，拿画布导出图对一次：
 
-1. 画布里选中画板、设好状态，下载按钮选「PNG 2×」，得到 2880 × 1800（桌面）一类的 `~/Downloads/<画板标题>@2x.png`。下载会弹权限框，要大佬点 Save；agent 不替大佬点。
+1. 画布里选中画板、设好状态，下载按钮选「PNG 2×」，得到 `~/Downloads/<画板标题>@2x.png`；全库默认状态一次对完就选「All artboards（.png in a .zip）」，压缩包里按画板标题命名，2×（文件名是 UTF-8，`unzip` 会乱码，用 Python `zipfile` 解，按 `canvas.json` 的 `title` 对回画板）。下载会弹权限框，要大佬点 Save；agent 不替大佬点。
 2. `pnpm design:render <Board> --state … --theme … --out .scratch/calibrate`。
 3. `node .agents/skills/design-review/side-by-side.mjs --impl <画布导出.png> --board .scratch/calibrate/<Board>/<文件> --out .scratch/calibrate/<Board>.compare.png`，看差异栏。字体边缘的细线可以接受；成块差异是渲染器的缺陷，修 `render.ts`，加单测。
 4. 对过的画板和状态追加进 `docs/design/export/README.md`「和画布的一致性」。
