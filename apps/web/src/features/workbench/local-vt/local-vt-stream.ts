@@ -185,6 +185,8 @@ export class LocalVtStream {
           this.#restoreReflow = { run: restore, until: performance.now() + REFLOW_RESTORE_MS };
         this.#drawn = { cols: event.cols, rows: event.rows };
         this.#parts.ports.viewer.terminal?.resize(event.cols, event.rows);
+        // 本端定网格（持有或接管已发出）：画面就是按本窗格排的，不需要「完整画面」缩放，回到原字号。
+        if (this.#attention.ownsGrid()) this.#detachViewport?.commitGrid(true);
         return this.#mountWhenReady();
       }
       case "unsent":
