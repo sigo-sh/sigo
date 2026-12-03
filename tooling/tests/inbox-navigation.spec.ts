@@ -8,6 +8,7 @@ import { isolatedCore, space, writeSpaces } from "./workbench-route-fixture.ts";
 
 interface InboxScene {
   socket: string;
+  report(address: string, command: string): void;
   ask: string;
   shell: string;
   entry: Locator;
@@ -36,7 +37,7 @@ const test = base.extend<{ inbox: InboxScene; cold: boolean }>({
       await expect(entry).toBeVisible();
       await expect(page.locator('[data-slot="layout-live"]')).toHaveAttribute("data-live", "true");
       await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();
-      await use({ socket, ask, shell, entry, href: local.href });
+      await use({ socket, ask, shell, entry, href: local.href, report: core.report });
     } finally {
       try {
         await local?.dispose();
@@ -214,4 +215,29 @@ test.describe("冷目标在画面到达前改变", () => {
       }
     });
   }
+});
+
+test("Inbox 条目变化只重画相关窗格，不重渲染常挂的标签面板（SIGO-298 偏差 3）", async ({
+  page,
+  inbox,
+}) => {
+  const { ask, entry } = inbox;
+  const attentionBar = page.locator('[data-slot="pane-attention"]');
+  // 目标 Space 常挂在后台：它的窗格挂着「等你回复」条（隐藏），状态变了它要跟着撤掉。
+  await expect(attentionBar).toHaveCount(1);
+  await expect(entry).toHaveAttribute("data-group", "attention");
+  const commits = () =>
+    page.evaluate(() => {
+      const counts = Reflect.get(window, "sigoPanelCommits") as Map<string, number> | undefined;
+      return Object.fromEntries(counts ?? []);
+    });
+  // 首屏稳定后再取基线：之后只有 Inbox 条目在变。
+  await page.waitForTimeout(1500);
+  const before = await commits();
+  expect(Object.keys(before)).toHaveLength(2);
+  inbox.report(ask, "w");
+  await expect(entry).not.toHaveAttribute("data-group", "attention", { timeout: 10_000 });
+  await expect(attentionBar).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await commits()).toEqual(before);
 });

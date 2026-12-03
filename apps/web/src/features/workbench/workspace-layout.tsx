@@ -49,6 +49,7 @@ import { layoutReadable, showsLayoutError } from "./layout-status.ts";
 import { containsPane, findPane, focusedDivider } from "./layout-tree.tsx";
 import { dialogComputers } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
+import { PaneInbox, PaneInboxContext } from "./pane-inbox.ts";
 import { awaitTabRedraw } from "./pane-presize.ts";
 import {
   cancelPaneNavigation,
@@ -1093,6 +1094,12 @@ function CoreWorkspace({
     refreshLayout,
   };
   const [paneActions] = useState(() => new PaneActions());
+  // 窗格各自订阅自己终端的 Inbox 条目（SIGO-298 偏差 3）：条目变化不经标签面板的 props，常挂面板不重渲染。
+  const [paneInbox] = useState(() => new PaneInbox());
+  const inboxEntries = inbox?.entries;
+  useLayoutEffect(() => {
+    paneInbox.set(inboxEntries ?? []);
+  }, [paneInbox, inboxEntries]);
   // 插入阶段换上：先于子组件的 layout effect（窗格挂上时就可能报在场者）。
   useInsertionEffect(() => {
     paneActions.update(handlers);
@@ -1241,45 +1248,46 @@ function CoreWorkspace({
       {edit.data?.obsolete && <p role="status">布局已在别的设备上改动，请重新选择窗格或标签。</p>}
       {layout.data && !space && <p className="workspace-empty">这台电脑上还没有 Space。</p>}
       {space && (
-        <div
-          ref={setStageElement}
-          className="workspace-stage"
-          data-canvas-stage={stage ? stage.surface.thread : undefined}
-        >
-          {!tab && <EmptySpacePanel spaceId={space.id} />}
-          {panels.map(({ space: item, tab: entry, visible }) => {
-            const panelFocus =
-              focusedPane && containsPane(entry.root, focusedPane)
-                ? focusedPane
-                : firstPane(entry.root);
-            const panelExpanded = visible ? expanded : undefined;
-            return (
-              <WorkspaceTabPanel
-                key={`${item.id}:${entry.id}`}
-                environmentId={environmentId}
-                coreId={core.coreId}
-                spaceId={item.id}
-                tab={entry}
-                stage={stage}
-                layoutVersion={layout.data?.version}
-                visible={visible}
-                live={visible && pageVisible && !coreLink.lost}
-                focused={visible ? focused : undefined}
-                expanded={panelExpanded}
-                ownerFocus={stagedPane ? (panelExpanded ?? panelFocus) : undefined}
-                canZoom={visible && canZoom}
-                adjustable={visible && !adjustmentBlocked}
-                splitPreview={visible ? adjustment.splitPreview : undefined}
-                disabled={disabled}
-                terminals={core.terminals}
-                repository={layout.data?.repositories?.[item.id]}
-                inbox={inbox?.entries}
-                recoveries={coreLink.recoveries}
-                actions={paneActions}
-              />
-            );
-          })}
-        </div>
+        <PaneInboxContext value={paneInbox}>
+          <div
+            ref={setStageElement}
+            className="workspace-stage"
+            data-canvas-stage={stage ? stage.surface.thread : undefined}
+          >
+            {!tab && <EmptySpacePanel spaceId={space.id} />}
+            {panels.map(({ space: item, tab: entry, visible }) => {
+              const panelFocus =
+                focusedPane && containsPane(entry.root, focusedPane)
+                  ? focusedPane
+                  : firstPane(entry.root);
+              const panelExpanded = visible ? expanded : undefined;
+              return (
+                <WorkspaceTabPanel
+                  key={`${item.id}:${entry.id}`}
+                  environmentId={environmentId}
+                  coreId={core.coreId}
+                  spaceId={item.id}
+                  tab={entry}
+                  stage={stage}
+                  layoutVersion={layout.data?.version}
+                  visible={visible}
+                  live={visible && pageVisible && !coreLink.lost}
+                  focused={visible ? focused : undefined}
+                  expanded={panelExpanded}
+                  ownerFocus={stagedPane ? (panelExpanded ?? panelFocus) : undefined}
+                  canZoom={visible && canZoom}
+                  adjustable={visible && !adjustmentBlocked}
+                  splitPreview={visible ? adjustment.splitPreview : undefined}
+                  disabled={disabled}
+                  terminals={core.terminals}
+                  repository={layout.data?.repositories?.[item.id]}
+                  recoveries={coreLink.recoveries}
+                  actions={paneActions}
+                />
+              );
+            })}
+          </div>
+        </PaneInboxContext>
       )}
     </WorkspaceFrame>
   );
