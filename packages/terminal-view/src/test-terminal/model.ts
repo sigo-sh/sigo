@@ -6,7 +6,6 @@ import {
   CELL_WORDS,
   CURSOR,
   INFO,
-  KEY_FLAGS,
   STYLE,
   TRACKED_MODES,
   decodeExtras,
@@ -14,6 +13,7 @@ import {
   type RowLink,
   type TrackedMode,
 } from "@sigo/terminal-vt/layout";
+import { frameMode, keyModesFromInfo } from "@sigo/terminal-vt/modes";
 import { ScreenReader } from "@sigo/terminal-vt/screen";
 import type { VtHistory } from "@sigo/terminal-vt/vt";
 
@@ -73,8 +73,6 @@ export class VtScreenModel implements ExternalTerminalModel {
   #info: Uint32Array = new Uint32Array(32);
   readonly #linkIds = new Map<string, number>();
   readonly #links: string[] = [];
-  /** 模拟订阅恢复：活动屏模式等新快照（测试用，见 {@link invalidateScreenModes}）。 */
-  #modesPending = false;
 
   constructor(buffer: SharedArrayBuffer, history: ReadHistory) {
     this.#reader = new ScreenReader(buffer);
@@ -105,46 +103,17 @@ export class VtScreenModel implements ExternalTerminalModel {
     this.#read();
   }
 
-  /** 模式位作废，直到 {@link resolveScreenModes}（视图据此扣住依赖模式的输入与滚轮）。 */
-  invalidateScreenModes(): void {
-    this.#modesPending = true;
-  }
-
-  resolveScreenModes(): void {
-    this.#modesPending = false;
-  }
-
-  get screenModesPending(): boolean {
-    return this.#modesPending;
-  }
-
   get cols(): number {
     return this.#cols;
   }
 
-  get kittyKeyboardFlags(): number | undefined {
-    return this.#modesPending ? undefined : (this.#info[INFO.kitty] ?? 0);
-  }
-
-  #modes(): number {
-    return this.#modesPending ? 0 : (this.#info[INFO.modes] ?? 0);
-  }
-
-  #mode(mode: TrackedMode): boolean {
-    return (this.#modes() & (1 << TRACKED_MODES.indexOf(mode))) !== 0;
+  get kittyKeyboardFlags(): number {
+    return this.#info[INFO.kitty] ?? 0;
   }
 
   /** 按键编码要的终端状态（同工作台屏幕模型的 keyModes）。 */
   keyModes(): KeyModes {
-    return {
-      cursorKeys: this.#mode(1),
-      keypad: this.#mode(66),
-      kittyFlags: this.kittyKeyboardFlags ?? 0,
-      modifyOtherKeys2: ((this.#info[INFO.keyFlags] ?? 0) & KEY_FLAGS.modifyOtherKeys2) !== 0,
-      altEscPrefix: this.#mode(1036),
-      backarrow: this.#mode(67),
-      ignoreKeypadWithNumlock: this.#mode(1035),
-    };
+    return keyModesFromInfo(this.#info);
   }
 
   setColors(colors: TerminalModelColors): void {
@@ -288,14 +257,17 @@ export class VtScreenModel implements ExternalTerminalModel {
   }
 
   isAlternateScreen(): boolean {
-    return !this.#modesPending && (this.#info[INFO.altScreen] ?? 0) !== 0;
+    return (this.#info[INFO.altScreen] ?? 0) !== 0;
   }
 
   hasBracketedPaste(): boolean {
-    return this.#mode(2004);
+    return frameMode(this.#info, 2004);
   }
 
   getMode(mode: number): boolean {
-    return (TRACKED_MODES as readonly number[]).includes(mode) && this.#mode(mode as TrackedMode);
+    return (
+      (TRACKED_MODES as readonly number[]).includes(mode) &&
+      frameMode(this.#info, mode as TrackedMode)
+    );
   }
 }

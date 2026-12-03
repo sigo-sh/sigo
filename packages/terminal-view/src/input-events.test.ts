@@ -285,19 +285,6 @@ describe("语义化按键", () => {
     ]);
   });
 
-  test("恢复快照未到时粘贴不裸发，到达后继续按 DEC 2004 包装", async () => {
-    const m = await focused();
-    await m.write("\x1b[?2004h");
-    m.view.setVisible(false);
-    m.expectModeSnapshot();
-    m.view.setVisible(true);
-    m.view.paste("one\ntwo");
-    expect(m.rawInputs).toEqual([]);
-    await m.resize(21, 5);
-    m.view.paste("one\ntwo");
-    expect(m.inputs).toEqual([{ kind: "paste", data: "\x1b[200~one\ntwo\x1b[201~" }]);
-  });
-
   test("失焦结束旧按键；回焦后的连发和松开不会变成新序列", async () => {
     const m = await focused();
     const input = m.host.querySelector("textarea");

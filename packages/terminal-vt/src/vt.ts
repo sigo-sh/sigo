@@ -8,12 +8,11 @@ import {
   EXTRA_WORDS,
   INFO,
   INFO_WORDS,
-  TRACKED_MODES,
   decodeExtras,
   rawRowText,
   type CursorStyle,
-  type TrackedMode,
 } from "./layout.ts";
+import { bindWasmExports } from "./wasm-exports.ts";
 
 /** 单次喂入 wasm 的最大字节数（ADR-0028：写入按 ≤64 KB 切片）。 */
 export const WRITE_SLICE_BYTES: number = 64 * 1024;
@@ -66,16 +65,6 @@ const FUNCTIONS = [
   "sigo_vt_history",
   "sigo_vt_search",
 ] as const;
-
-function bindExports(raw: WebAssembly.Exports): VtExports {
-  const memory = raw["memory"];
-  if (!(memory instanceof WebAssembly.Memory)) throw new Error("wasm 缺少 memory 导出");
-  for (const name of FUNCTIONS)
-    if (typeof raw[name] !== "function")
-      throw new Error(`wasm 缺少导出 ${name}（不是 Sigo 编的 libghostty-vt？）`);
-  // 上面已逐个核对导出存在且为函数；wasm 导出没有运行时签名，只能在此处约定。
-  return raw as unknown as VtExports;
-}
 
 /** 程序经 VT 要终端做的事。剪贴板只收 OSC 52 写入的文本表示；读取一律拒绝。 */
 export type VtEvent =
@@ -162,7 +151,7 @@ export class VtRuntime {
   readonly #terminals = new Set<VtTerminal>();
 
   constructor(instance: WebAssembly.Instance) {
-    this.#x = bindExports(instance.exports);
+    this.#x = bindWasmExports<VtExports>(instance.exports, FUNCTIONS);
     this.#scratch = this.#x.ghostty_wasm_alloc(WRITE_SLICE_BYTES);
     if (this.#scratch === 0) throw new Error("wasm 内存不足");
   }
@@ -416,11 +405,6 @@ export function frameCursor(info: Uint32Array): VtCursor {
     blinking: (flags & CURSOR.blinking) !== 0,
     style: CURSOR_STYLES[info[INFO.cursorStyle] ?? 1] ?? "block",
   };
-}
-
-/** 读屏结果里某个 DEC 私有模式是否打开。 */
-export function frameMode(info: Uint32Array, mode: TrackedMode): boolean {
-  return ((info[INFO.modes] ?? 0) & (1 << TRACKED_MODES.indexOf(mode))) !== 0;
 }
 
 /**

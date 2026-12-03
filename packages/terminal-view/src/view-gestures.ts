@@ -51,10 +51,6 @@ export class ViewGestures {
     )
       return;
     const block = this.#host.historyScrollBlocked();
-    if (block === "mode-sync") {
-      event.preventDefault();
-      return;
-    }
     const reportsMouse = pointer.reportsWheel(event);
     if (reportsMouse || block === "alternate-screen") {
       event.preventDefault();

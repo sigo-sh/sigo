@@ -49,7 +49,7 @@ export interface InputHost {
   readonly optionSideObserved: TerminalViewOptions["optionSideObserved"];
   legacyEditingAvailable(): boolean;
   /** 终端是否开了 bracketed paste。 */
-  bracketedPaste(): boolean | undefined;
+  bracketedPaste(): boolean;
   reportsAllKeys(): boolean;
   /** 是否停在回看历史里（组合开始前要回到底部）。 */
   scrolledBack(): boolean;
@@ -154,26 +154,21 @@ export class ViewInput {
   }
 
   get pasteBlocked(): TerminalPasteBlock | undefined {
-    return this.#pasteBlock(this.pasteMode);
-  }
-
-  #pasteBlock(mode: TerminalPasteMode | undefined): TerminalPasteBlock | undefined {
     if (!this.#active) return "inactive";
     if (this.isComposing()) return "composing";
-    if (mode === undefined) return "mode-sync";
+    return undefined;
   }
 
-  get pasteMode(): TerminalPasteMode | undefined {
-    const bracketed = this.#host.bracketedPaste();
-    return bracketed === undefined ? undefined : bracketed ? "bracketed" : "plain";
+  get pasteMode(): TerminalPasteMode {
+    return this.#host.bracketedPaste() ? "bracketed" : "plain";
   }
 
   /** 以用户粘贴的方式送出文本，按终端模式决定是否加 bracketed paste。 */
   paste(text: string): "submitted" | TerminalPasteFailure {
     const mode = this.pasteMode;
-    const blocked = this.#pasteBlock(mode);
-    if (blocked || mode === undefined || !text) {
-      const reason = blocked ?? (mode === undefined ? "mode-sync" : "empty");
+    const blocked = this.pasteBlocked;
+    if (blocked || !text) {
+      const reason = blocked ?? "empty";
       this.#host.rejectPaste(reason);
       return reason;
     }

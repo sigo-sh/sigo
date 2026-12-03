@@ -9,6 +9,7 @@
     "./screen": "./dist/screen.js",
     "./input": "./dist/input.js",
     "./layout": "./dist/layout.js",
+    "./modes": "./dist/modes.js",
     "./vt": "./dist/vt.js",
     "./worker": "./dist/worker.js",
     "./worker-entry": "./dist/worker-entry.js",

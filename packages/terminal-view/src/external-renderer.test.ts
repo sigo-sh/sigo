@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 
-import { FakeMirror } from "./testing/fake-mirror.ts";
+import { FakeScreenModel } from "./testing/fake-screen-model.ts";
 import { mountForTest, nextFrame, RecordingRenderer } from "./testing/fixture.ts";
 import type { Mounted } from "./testing/fixture.ts";
 import { compose, resetSyntheticIme } from "./testing/ime.ts";
@@ -16,7 +16,7 @@ afterEach(() => {
   resetSyntheticIme();
 });
 
-async function mountWithRenderer(model = new FakeMirror()) {
+async function mountWithRenderer(model = new FakeScreenModel()) {
   const renderer = new RecordingRenderer();
   mounted = await mountForTest({ model, renderer });
   return { renderer, mounted, model };
@@ -88,18 +88,6 @@ describe("外部渲染器", () => {
     expect(renderer.last).toMatchObject({ cellWidth: larger.width, cellHeight: larger.height });
   });
 
-  test("隐藏且不保留画布时请渲染器释放画布，显示时重推外观建回来", async () => {
-    const { renderer, mounted: view } = await mountWithRenderer();
-    view.view.setVisible(false);
-    expect(renderer.releases).toBe(0);
-    view.view.setRetainCanvas(false);
-    expect(renderer.releases).toBe(1);
-    const looks = renderer.looks.length;
-    view.view.setVisible(true);
-    expect(renderer.looks.length).toBe(looks + 1);
-    expect(renderer.last).toMatchObject({ cols: 20, rows: 5 });
-  });
-
   test("外观带上光标闪烁与选区色（主题没给时取 CanvasRenderer 的默认值）", async () => {
     const { renderer, mounted: view } = await mountWithRenderer();
     expect(renderer.last).toMatchObject({
@@ -167,7 +155,7 @@ describe("外部渲染器的交互图层", () => {
   });
 
   test("回看历史时推可见的历史行（已解析颜色）与滚动条；回到底部后历史为空", async () => {
-    const model = new FakeMirror();
+    const model = new FakeScreenModel();
     model.history = 10;
     const { renderer, mounted: view } = await mountWithRenderer(model);
     view.view.scrollTo(3);
@@ -187,7 +175,7 @@ describe("外部渲染器的交互图层", () => {
   });
 
   test("组合中把预编辑串按格排在光标处推给渲染器，宽字符占 2 格，确认后清空", async () => {
-    const model = new FakeMirror();
+    const model = new FakeScreenModel();
     model.cursor = { x: 3, y: 1, visible: true };
     const { renderer, mounted: view } = await mountWithRenderer(model);
     view.view.focus();
@@ -208,7 +196,7 @@ describe("外部渲染器的交互图层", () => {
   });
 
   test("预测回显（SIGO-191）随图层推给渲染器：按格编码、带预测光标；回看中不推，撤空后为 null", async () => {
-    const model = new FakeMirror();
+    const model = new FakeScreenModel();
     model.history = 10;
     const { renderer, mounted: view } = await mountWithRenderer(model);
     view.view.setPrediction({

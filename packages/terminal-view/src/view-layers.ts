@@ -1,7 +1,6 @@
-// 交互图层与画面外围（SIGO-185 / SIGO-193）：选区、悬停链接、滚动条、预编辑、预测与回看搜索整份推给渲染器，
-// 与上次一样就不推；kitty 图片按格子摆好。
+// 交互图层与画面外围（SIGO-185）：选区、悬停链接、滚动条、预编辑、预测与回看搜索整份推给渲染器，
+// 与上次一样就不推。
 import { buildOverlay, sameOverlay } from "./external-overlay.ts";
-import type { ImageLayer } from "./images.ts";
 import type { Preedit } from "./input/backend.ts";
 import type {
   ExternalRendererOverlay,
@@ -32,7 +31,6 @@ export interface LayerFrame {
 
 export class ViewLayers {
   readonly #renderer: ExternalTerminalRenderer;
-  readonly #images: ImageLayer;
   /** 上次推给渲染器的交互图层（没变就不再推）。 */
   #overlay: ExternalRendererOverlay | undefined;
   /** 本地预测回显（SIGO-191，宿主算好）：随交互图层推给渲染器。 */
@@ -40,9 +38,8 @@ export class ViewLayers {
   /** 最近一帧的滚动条不透明度（图层在帧外推送时沿用）。 */
   #scrollbarOpacity = 0;
 
-  constructor(renderer: ExternalTerminalRenderer, images: ImageLayer) {
+  constructor(renderer: ExternalTerminalRenderer) {
     this.#renderer = renderer;
-    this.#images = images;
   }
 
   setPrediction(prediction: TerminalPrediction | null): void {
@@ -80,17 +77,5 @@ export class ViewLayers {
     if (!force && this.#overlay && sameOverlay(this.#overlay, next)) return;
     this.#overlay = next;
     this.#renderer.overlay(next);
-  }
-
-  /** kitty 图片图层（SIGO-193）：按格子与回看偏移摆图。 */
-  syncImages(frame: LayerFrame): void {
-    const { width, height } = frame.cell;
-    this.#images.sync(frame.terminal.images?.(), {
-      cellWidth: width,
-      cellHeight: height,
-      cols: frame.cols,
-      rows: frame.rows,
-      offset: frame.offset,
-    });
   }
 }

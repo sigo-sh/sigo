@@ -22,10 +22,8 @@ export interface TerminalCell {
  */
 export interface TerminalModel {
   readonly cols: number;
-  /** 活动屏 kitty 键盘标志；尚未收到可信值时为 undefined。 */
-  readonly kittyKeyboardFlags?: number | undefined;
-  /** 订阅恢复时，活动屏模式等新快照重新确认。 */
-  readonly screenModesPending?: boolean;
+  /** 活动屏 kitty 键盘标志。 */
+  readonly kittyKeyboardFlags: number;
   getViewport(): TerminalCell[];
   getLine(y: number): TerminalCell[] | null;
   getCursor(): { x: number; y: number; visible: boolean };
@@ -42,47 +40,6 @@ export interface TerminalModel {
   getMode(mode: number, isAnsi?: boolean): boolean;
   /** 格子 `hyperlink_id` 对应的 OSC 8 链接目标（SIGO-193）；没有这个能力的模型只认文本里的 URL。 */
   hyperlinkUri?(id: number): string | undefined;
-  /** 当前屏幕的 kitty 图片放置（SIGO-193）；没有这个能力的模型不画图片。 */
-  images?(): TerminalImages;
-}
-
-/**
- * 一张 kitty 图片的像素（RGBA）。`sourceWidth`/`sourceHeight` 是原图尺寸：像素可能被模型抽样缩小过，
- * 放置的源矩形按原图给。
- */
-export interface TerminalImage {
-  readonly id: number;
-  readonly width: number;
-  readonly height: number;
-  readonly sourceWidth: number;
-  readonly sourceHeight: number;
-  readonly rgba: Uint8ClampedArray<ArrayBuffer>;
-}
-
-/**
- * 当前屏幕的图片放置（SIGO-193）：位置是屏幕格（行可为负 = 顶部滚出），偏移与尺寸按模型的格子像素
- * （`cellWidth`×`cellHeight`），视图按自己的格子等比换算。`version` 变了才需要重摆。
- */
-export interface TerminalImages {
-  /** 这一代完整放置和所有被引用的像素均已到达。 */
-  readonly complete?: boolean;
-  readonly cellWidth: number;
-  readonly cellHeight: number;
-  readonly version: number;
-  readonly placements: readonly {
-    readonly image: TerminalImage;
-    readonly col: number;
-    readonly row: number;
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-    readonly sourceX: number;
-    readonly sourceY: number;
-    readonly sourceWidth: number;
-    readonly sourceHeight: number;
-    readonly z: number;
-  }[];
 }
 
 /** 主题色（0xRRGGBB）：默认前景与 16 色调色板，按 ANSI 槽位顺序。 */
@@ -199,9 +156,4 @@ export interface ExternalTerminalRenderer {
   configure(look: ExternalRendererLook): void;
   /** 交互图层变了（SIGO-185）：与画面内容走同一条通道，按发送顺序生效。 */
   overlay(state: ExternalRendererOverlay): void;
-  /**
-   * 视图隐藏且不保留画布时调用（SIGO-187）：释放画布像素，网格状态留着。视图显示时会再推一次外观，渲染器据此
-   * 按尺寸建回画布、整屏重画。
-   */
-  release(): void;
 }

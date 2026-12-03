@@ -4,6 +4,7 @@
 // React-free，只用 WebAssembly。
 
 import { MOUSE_FUNCTIONS, mouseEncoderFor, type MouseEncoder, type MouseExports } from "./mouse.ts";
+import { bindWasmExports } from "./wasm-exports.ts";
 
 export type { MouseEncoder, MouseInput, MouseModes } from "./mouse.ts";
 
@@ -302,14 +303,6 @@ const FUNCTIONS = [
   ...MOUSE_FUNCTIONS,
 ] as const;
 
-function bind(raw: WebAssembly.Exports): InputExports {
-  if (!(raw["memory"] instanceof WebAssembly.Memory)) throw new Error("wasm 缺少 memory 导出");
-  for (const name of FUNCTIONS)
-    if (typeof raw[name] !== "function") throw new Error(`wasm 缺少导出 ${name}`);
-  // 上面已逐个核对导出存在且为函数；wasm 导出没有运行时签名，只能在此处约定。
-  return raw as unknown as InputExports;
-}
-
 const textEncoder = new TextEncoder();
 
 /** 主线程的输入编码器：按键与鼠标上报共用一个 wasm 实例。 */
@@ -320,7 +313,10 @@ export interface InputEncoders {
 
 /** 在主线程起一个只做编码的 wasm 实例（模块由调用方编译，与解析 worker 共用同一份）。 */
 export async function createInputEncoders(module: WebAssembly.Module): Promise<InputEncoders> {
-  const wasm = bind((await WebAssembly.instantiate(module, {})).exports);
+  const wasm = bindWasmExports<InputExports>(
+    (await WebAssembly.instantiate(module, {})).exports,
+    FUNCTIONS,
+  );
   const slot = wasm.ghostty_wasm_alloc(8);
   return { keys: keyEncoderFor(wasm, slot), mouse: mouseEncoderFor(wasm, slot) };
 }

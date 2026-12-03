@@ -72,7 +72,7 @@ export interface TerminalInput {
    * 供提示用），指针输入为空串。按键和指针输入由宿主按 `key` / `mouse` 编码。
    */
   readonly data: string;
-  /** 粘贴使用的 DEC 2004 状态。排队后发送前需核对当前活动屏。 */
+  /** 粘贴使用的 DEC 2004 状态（`kind` 为 `paste` 时带）。 */
   readonly pasteMode?: TerminalPasteMode;
   /** 语义化按键（`kind` 为 `key` 或 `wheel` 时带）。 */
   readonly key?: TerminalKeyEvent;
@@ -89,9 +89,9 @@ export interface TerminalScroll {
 }
 
 /** 视口当前不能回看本地历史的原因。 */
-export type TerminalHistoryScrollBlock = "mode-sync" | "alternate-screen";
+export type TerminalHistoryScrollBlock = "alternate-screen";
 
-export type TerminalPasteBlock = "inactive" | "composing" | "mode-sync";
+export type TerminalPasteBlock = "inactive" | "composing";
 export type TerminalPasteFailure = TerminalPasteBlock | "empty" | "unsafe-paste";
 export type TerminalPasteMode = "plain" | "bracketed";
 
@@ -99,8 +99,6 @@ export interface TerminalViewEvents {
   input: TerminalInput;
   /** 一次粘贴在提交输入前被拒绝，无需查询写入回执。 */
   pasteRejected: TerminalPasteFailure;
-  /** 屏幕模型的粘贴模式开始等待快照，或已经恢复。 */
-  pasteModePending: boolean;
   scroll: TerminalScroll;
   /** 选区变化（拖选结束、双击选词、清除）；内容为选中文本，清除时为空串。 */
   selection: string;
@@ -187,8 +185,6 @@ export interface TerminalViewOptions {
   inputTabIndex?: -1 | 0;
   /** 宿主提供统一的原生滚动区域时，关闭引擎滚动条和普通历史滚轮；程序鼠标上报仍保留。 */
   externalScroll?: boolean;
-  /** 新图片图层一次占用的 backing 像素；预算不足时保留当前完整图层。 */
-  allowImagePixels?: (pixels: number) => boolean;
   /**
    * 宿主先看按键：返回 false 时视图不处理这次按键，事件照常冒泡给宿主
    * （例如工作台的 Shift+Esc 退回视口）。
@@ -223,10 +219,6 @@ export interface TerminalView {
   /** 全屏程序使用独立屏幕，没有可回看的主屏历史。 */
   readonly alternateScreen: boolean;
   readonly historyScrollBlocked: TerminalHistoryScrollBlock | undefined;
-  /** 全组图片已应用的放置版本；未收完整、待分配或绘制失败时为空。 */
-  readonly imageVersion: number | undefined;
-  /** 可见屏幕内这一组图片及逻辑放置的标识，和本地缩放、回看位置无关。 */
-  readonly imageSet: string;
   /** 当前格子尺寸（CSS 像素），随字体与字号变化。 */
   readonly cellSize: { readonly width: number; readonly height: number };
   /** 模型变化后同步交互图层。完整快照可建立读屏基线，纯光标或标题更新可跳过搜索。 */
@@ -240,8 +232,7 @@ export interface TerminalView {
     alternate: boolean,
   ): ExternalRendererOverlay;
   readonly pasteBlocked: TerminalPasteBlock | undefined;
-  readonly pasteModePending: boolean;
-  readonly pasteMode: TerminalPasteMode | undefined;
+  readonly pasteMode: TerminalPasteMode;
   /** 按终端模式构造一次粘贴输入，submitted 表示交给订阅者处理。 */
   paste(text: string): "submitted" | TerminalPasteFailure;
   /** 异步剪贴板读取结束后补发一次按下与松开，由宿主按当前模式编码。 */
@@ -258,11 +249,6 @@ export interface TerminalView {
   resetKeyOwnership(): void;
   /** 隐藏时暂停推图层并退出输入；恢复时用最新状态刷新画面。 */
   setVisible(visible: boolean): void;
-  /**
-   * 隐藏时是否保留画布像素（默认保留）。不保留时隐藏即请渲染器释放画布内存，网格状态留在渲染器里；
-   * 显示时重新分配画布并整屏重画。
-   */
-  setRetainCanvas(retain: boolean): void;
   /** 部分更新外观，输入先校验。换主题只换模型解析颜色用的主题色，画面内容不动。 */
   setAppearance(update: TerminalAppearanceUpdate): void;
   /**

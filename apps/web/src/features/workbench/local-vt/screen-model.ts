@@ -8,13 +8,13 @@ import {
   CELL_WORDS,
   CURSOR,
   INFO,
-  KEY_FLAGS,
   STYLE,
   TRACKED_MODES,
   type RowExtras,
   type RowLink,
   type TrackedMode,
 } from "@sigo/terminal-vt/layout";
+import { frameMode, keyModesFromInfo, mouseModesFromInfo } from "@sigo/terminal-vt/modes";
 import { ScreenReader } from "@sigo/terminal-vt/screen";
 import { RECENT_SCROLLBACK_LINES } from "@sigo/terminal-vt/vt";
 
@@ -167,61 +167,21 @@ export class ScreenModel implements ExternalTerminalModel {
     return this.#info(INFO.kitty);
   }
 
-  readonly screenModesPending = false;
-
   /** 按键编码要的终端状态（一次读 SAB，各项同一帧）。 */
   keyModes(): KeyModes {
-    const modes = this.modes();
-    const on = (mode: TrackedMode) => (modes & (1 << TRACKED_MODES.indexOf(mode))) !== 0;
-    return {
-      cursorKeys: on(1),
-      keypad: on(66),
-      kittyFlags: this.#lastInfo[INFO.kitty] ?? 0,
-      modifyOtherKeys2: ((this.#lastInfo[INFO.keyFlags] ?? 0) & KEY_FLAGS.modifyOtherKeys2) !== 0,
-      altEscPrefix: on(1036),
-      backarrow: on(67),
-      ignoreKeypadWithNumlock: on(1035),
-    };
+    this.#read();
+    return keyModesFromInfo(this.#lastInfo);
   }
 
-  /**
-   * 鼠标上报的模式与格式。格式在 Ghostty 里是一个字段（最后开的那个算）；SAB 只有各模式的开关，
-   * 同时开着时按 1016 > 1006 > 1015 > 1005 取（程序实际只会开一个）。
-   */
+  /** 鼠标上报的模式与格式（一次读 SAB）。 */
   mouseModes(): MouseModes {
-    const modes = this.modes();
-    const on = (mode: TrackedMode) => (modes & (1 << TRACKED_MODES.indexOf(mode))) !== 0;
-    return {
-      tracking: on(1003)
-        ? "any"
-        : on(1002)
-          ? "button"
-          : on(1000)
-            ? "normal"
-            : on(9)
-              ? "x10"
-              : "none",
-      format: on(1016)
-        ? "sgrPixels"
-        : on(1006)
-          ? "sgr"
-          : on(1015)
-            ? "urxvt"
-            : on(1005)
-              ? "utf8"
-              : "x10",
-      cols: this.#cols,
-      rows: this.#rows,
-    };
-  }
-
-  /** 模式位（DEC 私有模式里 SAB 跟踪的那几个）。 */
-  modes(): number {
-    return this.#info(INFO.modes);
+    this.#read();
+    return mouseModesFromInfo(this.#lastInfo, this.#cols, this.#rows);
   }
 
   #mode(mode: TrackedMode): boolean {
-    return (this.modes() & (1 << TRACKED_MODES.indexOf(mode))) !== 0;
+    this.#read();
+    return frameMode(this.#lastInfo, mode);
   }
 
   setColors(colors: TerminalModelColors): void {

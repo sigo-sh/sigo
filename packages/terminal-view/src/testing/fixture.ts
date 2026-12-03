@@ -34,12 +34,11 @@ export const TEST_THEME = {
   red: "#ff0000",
 } as const;
 
-/** 渲染器替身：记下视图推来的容器、外观、交互图层与释放次数。 */
+/** 渲染器替身：记下视图推来的容器、外观与交互图层。 */
 export class RecordingRenderer implements ExternalTerminalRenderer {
   container: HTMLElement | undefined;
   looks: ExternalRendererLook[] = [];
   overlays: ExternalRendererOverlay[] = [];
-  releases = 0;
 
   attach(container: HTMLElement): void {
     this.container = container;
@@ -51,10 +50,6 @@ export class RecordingRenderer implements ExternalTerminalRenderer {
 
   overlay(state: ExternalRendererOverlay): void {
     this.overlays.push(state);
-  }
-
-  release(): void {
-    this.releases += 1;
   }
 
   /** 最近一份交互图层。 */
@@ -81,8 +76,6 @@ export interface Mounted {
   rawInputs: TerminalInput[];
   /** 把记录下来的语义键按终端此刻的模式编码（与工作台同一个 libghostty-vt 按键编码器）。 */
   encodeKeys(): Promise<string[]>;
-  /** 测试先撤下旧模式，直到调用方交付新快照（`resize`）。 */
-  expectModeSnapshot(): void;
   /** 写一段 VT 输出：解析、发布到屏幕 SAB 并 refresh（与工作台收到新帧一样）。自带模型时不可用。 */
   write(text: string): Promise<void>;
   /** 多段输出按 `gapMs` 的间隔逐段写入（节流、播报这类按时间判断的测试用）。 */
@@ -153,10 +146,6 @@ export async function mountForTest(
           return [LEGACY_EDIT_BYTES[key.legacyEdit]];
         return [decoder.decode(vt.encoders.keys.encode(key, modes))];
       });
-    },
-    expectModeSnapshot() {
-      own().model.invalidateScreenModes();
-      view.refresh();
     },
     async write(text) {
       own().write(text);
