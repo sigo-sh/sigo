@@ -14,6 +14,7 @@ import {
   layoutEditSchema,
   layoutStreamEventSchema,
   layoutTargetSchema,
+  layoutWatchTargetSchema,
   spacePlace,
   spacePlaces,
   type LayoutDocument,
@@ -118,10 +119,12 @@ function ndjson(event: object): Uint8Array {
 function layoutEvent(
   snapshot: LayoutSnapshot,
   places: Record<string, string> | undefined,
+  coreId?: string,
 ): Uint8Array {
   return ndjson(
     layoutStreamEventSchema.parse({
       kind: "snapshot",
+      ...(coreId !== undefined && { coreId }),
       snapshot,
       ...(places && { places }),
       home: homedir(),
@@ -645,7 +648,7 @@ async function watchLayoutStream(
   if (!access.active()) return reject(401, "session_required");
   const body = await request.json();
   if (access.authorize("layout-read", body)) return reject(403, "invalid_proof");
-  const target = layoutTargetSchema.safeParse(body);
+  const target = layoutWatchTargetSchema.safeParse(body);
   if (!target.success) return reject(400, "invalid_request");
 
   const controller = new AbortController();
@@ -663,10 +666,21 @@ async function watchLayoutStream(
     request.signal?.removeEventListener("abort", abort);
   }
 
+  if ("coreIds" in target.data) {
+    return watchMultiCoreLayoutStream(
+      Array.from(new Set(target.data.coreIds)),
+      options,
+      access,
+      signal,
+      release,
+    );
+  }
+
+  const coreId = target.data.coreId;
   let subscription: LayoutSubscription | undefined;
   let first: LayoutSnapshot | undefined;
   try {
-    const core = await options.coreSessions.find(target.data.coreId, signal);
+    const core = await options.coreSessions.find(coreId, signal);
     if (!core) {
       release();
       return reject(404, "core_unavailable");
@@ -704,7 +718,7 @@ async function watchLayoutStream(
     layoutEvent(
       snapshot,
       options.repositories
-        ? spacePlaces(snapshot.value, options.repositories.cwds(target.data.coreId))
+        ? spacePlaces(snapshot.value, options.repositories.cwds(coreId))
         : undefined,
     );
   const stream = new ReadableStream<Uint8Array>(
@@ -729,6 +743,130 @@ async function watchLayoutStream(
         if (!open) return;
         open = false;
         subscription?.close();
+        release();
+      },
+    },
+    new ByteLengthQueuingStrategy({ highWaterMark: STREAM_HIGH_WATER_BYTES }),
+  );
+  return new Response(stream, { status: 200, headers: STREAM_HEADERS });
+}
+
+/**
+ * 多 core 复用单条 `/api/layout/watch` 连接（保护本机浏览器 HTTP/1.1 6 连接池）：
+ * 过滤出当前存在且支持推送的 core，合并到同一条 NDJSON 流，每帧带 `coreId` 区分来源。
+ */
+async function watchMultiCoreLayoutStream(
+  coreIds: readonly string[],
+  options: WorkbenchOptions,
+  access: WorkbenchAccess,
+  signal: AbortSignal,
+  release: () => void,
+): Promise<Response> {
+  const found: CoreSession[] = [];
+  for (const coreId of coreIds) {
+    try {
+      const core = await options.coreSessions.find(coreId, signal);
+      if (core) found.push(core);
+    } catch {
+      // 单个 core 查找失败时继续尝试其余 core。
+    }
+  }
+  if (found.length === 0) {
+    release();
+    return reject(404, "core_unavailable");
+  }
+  const watchable = options.layoutWatches
+    ? found.filter((core) => options.layoutWatches!.canWatch(core, signal))
+    : [];
+  if (watchable.length === 0) {
+    release();
+    return reject(501, "watch_unavailable");
+  }
+
+  const entries: { coreId: string; subscription: LayoutSubscription; first: LayoutSnapshot }[] = [];
+  const closeAll = () => {
+    for (const entry of entries) entry.subscription.close();
+  };
+  try {
+    for (const core of watchable) {
+      let subscription: LayoutSubscription | undefined;
+      try {
+        subscription = await options.layoutWatches!.subscribe(core, signal);
+        const first = (await subscription.snapshots.next()).value;
+        if (first) {
+          entries.push({ coreId: core.coreId, subscription, first });
+        } else {
+          subscription.close();
+        }
+      } catch {
+        subscription?.close();
+      }
+    }
+  } catch {
+    closeAll();
+    release();
+    if (!access.active()) return reject(401, "session_required");
+    return reject(503, "layout_unavailable");
+  }
+  if (entries.length === 0 || signal.aborted || !access.active()) {
+    closeAll();
+    release();
+    if (!access.active()) return reject(401, "session_required");
+    return reject(503, "layout_unavailable");
+  }
+
+  const eventFor = (coreId: string, snapshot: LayoutSnapshot) =>
+    layoutEvent(
+      snapshot,
+      options.repositories
+        ? spacePlaces(snapshot.value, options.repositories.cwds(coreId))
+        : undefined,
+      coreId,
+    );
+
+  let open = true;
+  let remaining = entries.length;
+  let sink!: ReadableStreamDefaultController<Uint8Array>;
+  function finish(failure?: Error) {
+    if (!open) return;
+    open = false;
+    closeAll();
+    release();
+    if (failure) sink.error(failure);
+    else sink.close();
+  }
+
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      start(controller: ReadableStreamDefaultController<Uint8Array>) {
+        sink = controller;
+        for (const entry of entries) {
+          controller.enqueue(eventFor(entry.coreId, entry.first));
+        }
+        signal.addEventListener("abort", () => finish(), { once: true });
+        for (const entry of entries) {
+          void (async () => {
+            try {
+              while (!signal.aborted) {
+                const next = await entry.subscription.snapshots.next();
+                if (!open || signal.aborted) return;
+                if (next.done || !access.active()) return;
+                controller.enqueue(eventFor(entry.coreId, next.value));
+              }
+            } catch {
+              // 单个 core 订阅结束时退出该泵；全部结束时关闭整条流，客户端自动重连补齐。
+            } finally {
+              entry.subscription.close();
+              remaining -= 1;
+              if (remaining <= 0) finish();
+            }
+          })();
+        }
+      },
+      cancel() {
+        if (!open) return;
+        open = false;
+        closeAll();
         release();
       },
     },

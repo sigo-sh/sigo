@@ -54,6 +54,8 @@ export interface ViewerConnection {
   sessionGeneration?: number;
   /** core 失联恢复门控：新代次首帧渲染完成且本次输入权就绪前禁止发送任何输入（SIGO-257）。 */
   recoveryGate?: boolean;
+  /** Companion 控制流重连后首个可见性确认到达时沿用自动恢复语义（不抢他端输入权）。 */
+  pendingAutoRecovery?: boolean;
   control?: TerminalControlEvent;
   receipt?: ControlReceipt;
   visible: boolean;

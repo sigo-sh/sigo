@@ -432,22 +432,30 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         const reconnected = firstInStream && hadControl;
         if (reconnected) {
           // Companion 重启后建立了全新控制流（新 streamId，visibilityRevision 从 0 起算）：
-          // 重置本端流级 revision 计数与旧回执，确保 syncVisibility 与 applyControl 对齐新流。
+          // 重置本端流级 revision 计数与旧控制/回执，确保 syncVisibility 与 applyControl 对齐新流。
           viewer.visibilityRevision = 0;
           viewer.requestedVisibility = !initialBackground;
+          viewer.pendingAutoRecovery = true;
           delete viewer.receipt;
+          delete viewer.control;
         }
         const first = !hadControl || firstInStream;
         firstInStream = false;
-        flow.applyControl(viewer, event, sessionGeneration);
+        // 必须先 syncVisibility 推进 visibilityRevision，再 applyControl：
+        // 工作区窗格初始以后台流接入，首个 visibilityRevision: 0 的控制事件需等 revision: 1 确认后再落地。
         syncVisibility(event.streamId);
+        flow.applyControl(viewer, event, sessionGeneration);
         resizeToViewport();
         // 窗格刚挂上（打开、切到这个标签）按 ADR-0016 正常注意接管；
         // 仅在真正恢复挂载、Host 断流恢复或 Companion 控制流重连时走 autoRecovery（不抢他端持权）。
         if (first) {
-          flow.claim(viewer, {
-            autoRecovery: ports.recovery || Boolean(viewer.recoveryGate) || reconnected,
-          });
+          const autoRecovery =
+            ports.recovery ||
+            Boolean(viewer.recoveryGate) ||
+            reconnected ||
+            Boolean(viewer.pendingAutoRecovery);
+          if (viewer.control) delete viewer.pendingAutoRecovery;
+          flow.claim(viewer, { autoRecovery });
         }
       } else if (event.kind === "data") {
         // 尺寸以 Host 的尺寸帧为准；万一流里带了输出也只记数不画（开发面板「经主进程的输出」应恒为 0）。

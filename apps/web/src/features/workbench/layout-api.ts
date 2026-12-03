@@ -229,30 +229,42 @@ export function useLayoutPushAvailable(client: EnvironmentClient | undefined, co
 }
 
 /**
- * 订阅这台电脑上一个 core 的布局变化（SIGO-196）：先收到当前快照，之后外部客户端或另一端写入时
- * 即时写进布局缓存，不用等轮询。断线后自动重连并补读最新文档；旧版 Companion 没有这条路由回 404，
- * 有路由但环境没有文档通知回 501，都退回查询自己的轮询。
+ * 订阅一台电脑上多个 core 的布局变化（共用单条 `/api/layout/watch` 连接，保护本机浏览器 HTTP/1.1 6 连接池）：
+ * - 单 core 时沿用 `{ coreId }` 请求体，兼容旧版 Companion；
+ * - 多 core 时合并为 `{ coreIds }` 单流推送，按事件里的 `coreId` 写回各自缓存。
  */
-export function useLayoutLive(
+export function useLayoutLiveBatch(
   client: EnvironmentClient | undefined,
-  coreId: string,
+  coreIds: readonly string[],
   /** 电脑离线或机器断线时为 false：不挂推送，恢复后重新挂上（SIGO-195 review A5）。 */
   enabled = true,
-) {
+): void {
   const single = useLocalProjectionStreams();
   const streaming = enabled && (client?.target.via !== "local" || single);
   const queryClient = useQueryClient();
-  /** 收到过至少一条推送快照：页面用它判断推送真的接上了（测试和折叠状态排查可见）。 */
-  const live = useLayoutPushAvailable(client, coreId);
+  const coreKey = Array.from(new Set(coreIds.filter(Boolean)))
+    .sort()
+    .join("\0");
+
   useEffect(() => {
-    if (!client || !coreId || !streaming) return;
-    const queryKey = ["layout", client.target.environmentId, coreId] as const;
-    const setLive = (value: boolean) =>
-      queryClient.setQueryData(layoutLiveKey(client, coreId), value);
+    const targets = coreKey ? coreKey.split("\0") : [];
+    if (!client || !streaming || targets.length === 0) return;
+    const targetSet = new Set(targets);
+    const setLive = (targetCoreId: string, value: boolean) =>
+      queryClient.setQueryData(layoutLiveKey(client, targetCoreId), value);
+    const setAllLive = (value: boolean) => {
+      for (const targetCoreId of targets) setLive(targetCoreId, value);
+    };
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
-    function update(snapshot: LayoutSnapshot, places?: Record<string, string>, home?: string) {
+    function update(
+      targetCoreId: string,
+      snapshot: LayoutSnapshot,
+      places?: Record<string, string>,
+      home?: string,
+    ) {
+      const queryKey = ["layout", client!.target.environmentId, targetCoreId] as const;
       queryClient.setQueryData<LayoutView>(queryKey, (current) =>
         mergeLayoutView(current, {
           ...snapshot,
@@ -264,13 +276,15 @@ export function useLayoutLive(
     async function connect() {
       try {
         const proof = await workbenchProof(client!, "layout-read", controller.signal);
+        const payload =
+          targets.length === 1 ? { ...proof, coreId: targets[0]! } : { ...proof, coreIds: targets };
         const response = await client!.api.post("/api/layout/watch", {
-          json: { ...proof, coreId },
+          json: payload,
           signal: controller.signal,
         });
         // 旧环境没有这条路由（404）或不支持文档通知（501）：直接退回查询自己的轮询，不再反复重连。
         if (response.status === 404 || response.status === 501) {
-          setLive(false);
+          setAllLive(false);
           return;
         }
         if (!response.ok || !response.body) throw new Error("Layout watch unavailable.");
@@ -289,20 +303,30 @@ export function useLayoutLive(
             reader.releaseLock();
           }
         }
-        let received = false;
+        const liveTargets = new Set<string>();
         for await (const event of readLayoutEvents(chunks())) {
+          const targetCoreId = event.coreId ?? targets[0];
+          if (!targetCoreId || !targetSet.has(targetCoreId)) continue;
           // 只有真的收到快照才认为流可用；200 后立刻断掉的流仍按失败退避重连。
-          if (!received) {
-            received = true;
+          if (!liveTargets.has(targetCoreId)) {
+            liveTargets.add(targetCoreId);
             attempt = 0;
-            setLive(true);
+            setLive(targetCoreId, true);
           }
-          update(event.snapshot, event.places, event.home);
+          update(targetCoreId, event.snapshot, event.places, event.home);
         }
         throw new Error("Layout stream ended.");
-      } catch {
+      } catch (error) {
         if (controller.signal.aborted) return;
-        setLive(false);
+        setAllLive(false);
+        if (
+          error instanceof HTTPError &&
+          (error.response.status === 404 ||
+            error.response.status === 501 ||
+            (targets.length > 1 && error.response.status === 400))
+        ) {
+          return;
+        }
       }
       const delay = Math.min(LIVE_RETRY_MIN_MS * 2 ** attempt, LIVE_RETRY_MAX_MS);
       attempt += 1;
@@ -311,10 +335,28 @@ export function useLayoutLive(
     void connect();
     return () => {
       controller.abort();
-      setLive(false);
+      setAllLive(false);
       if (timer) clearTimeout(timer);
     };
-  }, [client, coreId, streaming, queryClient]);
+  }, [client, coreKey, streaming, queryClient]);
+}
+
+/**
+ * 订阅这台电脑上一个 core 的布局变化（SIGO-196）：先收到当前快照，之后外部客户端或另一端写入时
+ * 即时写进布局缓存，不用等轮询。断线后自动重连并补读最新文档；旧版 Companion 没有这条路由回 404，
+ * 有路由但环境没有文档通知回 501，都退回查询自己的轮询。
+ */
+export function useLayoutLive(
+  client: EnvironmentClient | undefined,
+  coreId: string,
+  /** 电脑离线或机器断线时为 false：不挂推送，恢复后重新挂上（SIGO-195 review A5）。 */
+  enabled = true,
+) {
+  const single = useLocalProjectionStreams();
+  const streaming = enabled && (client?.target.via !== "local" || single);
+  useLayoutLiveBatch(client, coreId ? [coreId] : [], enabled);
+  /** 收到过至少一条推送快照：页面用它判断推送真的接上了（测试和折叠状态排查可见）。 */
+  const live = useLayoutPushAvailable(client, coreId);
   // 停用的 core 不报告「推送已接上」；重新启用时等第一条快照再翻真。
   return streaming && live;
 }

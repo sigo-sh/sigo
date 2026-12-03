@@ -16,6 +16,8 @@ import {
   parseLayoutView,
   useLayout,
   useLayoutLive,
+  useLayoutLiveBatch,
+  useLayoutPushAvailable,
 } from "./layout-api.ts";
 
 // 布局查询（SIGO-97 B6）：新建终端弹窗没有落点时 coreId 为空，不能拿空 coreId 去请求环境。
@@ -449,4 +451,62 @@ test("create-terminal 遇服务端 504 outcome_unknown 或发出后断线抛出 
       await disconnected.result.current.edit.mutateAsync({ version: 1, intent });
     }),
   ).rejects.toBeInstanceOf(LayoutWriteUnsent);
+});
+
+test("useLayoutLiveBatch 多 core 复用单条 /api/layout/watch 流并按 coreId 分别写回缓存", async () => {
+  const payloads: unknown[] = [];
+  const encoder = new TextEncoder();
+  const client = {
+    target: { via: "local", environmentId: "env-batch" },
+    api: {
+      post: async (_path: string, options?: { json?: unknown }) => {
+        payloads.push(options?.json);
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                encoder.encode(
+                  JSON.stringify({
+                    kind: "snapshot",
+                    coreId: "core-a",
+                    snapshot: { version: 2, value: { spaces: [] } },
+                  }) +
+                    "\n" +
+                    JSON.stringify({
+                      kind: "snapshot",
+                      coreId: "core-b",
+                      snapshot: { version: 5, value: { spaces: [] } },
+                    }) +
+                    "\n",
+                ),
+              );
+            },
+          }),
+          { status: 200 },
+        );
+      },
+    },
+  } as unknown as EnvironmentClient;
+
+  const queryClient = new QueryClient();
+  const localWrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+
+  const { result, unmount } = renderHook(
+    () => {
+      useLayoutLiveBatch(client, ["core-b", "core-a"]);
+      return {
+        liveA: useLayoutPushAvailable(client, "core-a"),
+        liveB: useLayoutPushAvailable(client, "core-b"),
+      };
+    },
+    { wrapper: localWrapper },
+  );
+
+  await waitFor(() => expect(result.current).toEqual({ liveA: true, liveB: true }));
+  expect(payloads).toEqual([{ coreIds: ["core-a", "core-b"] }]);
+  expect(queryClient.getQueryData(["layout", "env-batch", "core-a"])).toMatchObject({ version: 2 });
+  expect(queryClient.getQueryData(["layout", "env-batch", "core-b"])).toMatchObject({ version: 5 });
+  unmount();
 });

@@ -8,10 +8,12 @@ import type { EnvironmentClient } from "./environment-api.ts";
 import {
   clearEnvironmentSignedOut,
   markEnvironmentSignedOut,
+  probeEnvironmentProjection,
   reconnectEnvironmentProjection,
   resetEnvironmentProjectionStores,
   useEnvironmentProjection,
 } from "./environment-projection.ts";
+import { clearWaitingApproval, loadWaitingApproval } from "./remote-access.ts";
 
 vi.mock("./device-key.ts", async () => {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
@@ -538,5 +540,140 @@ describe("Web/Desktop EnvironmentProjectionStore", () => {
     expect(screen.getByTestId("status")).toHaveTextContent("ready");
     expect(screen.getByTestId("transport")).toHaveTextContent("connected");
     expect(screen.getByTestId("terminals")).toHaveTextContent("t1:reconnected");
+  });
+
+  test("等待批准被拒绝后保留本标签页等待记录，刷新重连仍展示 approval_denied 而不误退回 /api/grant", async () => {
+    stubRelativeRequest();
+    const service = new URL("https://relay.example.test");
+    const environmentId = "env-relay-denied";
+    const remote = { service, environmentId };
+    sessionStorage.setItem(
+      `sigo-relay-approval:${service.origin}:${environmentId}`,
+      JSON.stringify({ code: "123-456", expiresAt: Date.now() + 60_000 }),
+    );
+    const paths: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const pathname = new URL(url, "http://localhost").pathname;
+      paths.push(pathname);
+      if (pathname === "/api/challenge") {
+        return new Response(JSON.stringify({ error: "session_required" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (pathname === "/api/approval") {
+        return new Response(JSON.stringify({ state: "denied" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ error: "unexpected" }), { status: 500 });
+    };
+
+    try {
+      const client = makeRelayClient(mockFetch, environmentId);
+      const { unmount } = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Probe client={client} host={false} />
+        </QueryClientProvider>,
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+      expect(screen.getByTestId("status")).toHaveTextContent("refused");
+      expect(screen.getByTestId("refusal")).toHaveTextContent("approval_denied");
+      expect(loadWaitingApproval(remote)?.code).toBe("123-456");
+      expect(paths).not.toContain("/api/grant");
+
+      // 模拟整页刷新：store 重置但 sessionStorage 仍在，重新订阅仍只查 /api/approval 并维持 approval_denied。
+      unmount();
+      resetEnvironmentProjectionStores();
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Probe client={client} host={false} />
+        </QueryClientProvider>,
+      );
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+      expect(screen.getByTestId("status")).toHaveTextContent("refused");
+      expect(screen.getByTestId("refusal")).toHaveTextContent("approval_denied");
+      expect(paths).not.toContain("/api/grant");
+    } finally {
+      clearWaitingApproval(remote);
+    }
+  });
+
+  test("断联后建连进行中时，probeEnvironmentProjection 不打断在途建连请求", async () => {
+    stubRelativeRequest();
+    let streamCalls = 0;
+    let secondDialAborted = false;
+    let resolveSecondDial: (() => void) | undefined;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const pathname = new URL(url, "http://localhost").pathname;
+      if (pathname === ENVIRONMENT_STREAM_PATH) {
+        streamCalls += 1;
+        if (streamCalls === 1) {
+          throw new TypeError("Failed to fetch");
+        }
+        const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+        await new Promise<void>((resolve, reject) => {
+          resolveSecondDial = resolve;
+          signal?.addEventListener(
+            "abort",
+            () => {
+              secondDialAborted = true;
+              reject(signal.reason ?? new Error("aborted"));
+            },
+            { once: true },
+          );
+        });
+        return makeStreamResponse((push) => {
+          push(makeSnapshotEvent(1, 1, [{ address: "t1", title: "ok", state: "live" }]));
+        });
+      }
+      return new Response(JSON.stringify({ error: "unexpected" }), { status: 500 });
+    };
+
+    const client: EnvironmentClient = {
+      target: { via: "local", environmentId: "env-probe-inflight" },
+      api: ky.create({ retry: 0, fetch: mockFetch }),
+      connection: undefined,
+      keyScope: "local",
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Probe client={client} host={true} />
+      </QueryClientProvider>,
+    );
+
+    // 等待第 1 次失败并进入退避，随后立即唤醒进入第 2 次在途建连。
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    expect(streamCalls).toBe(1);
+    await act(async () => {
+      probeEnvironmentProjection(client);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(streamCalls).toBe(2);
+
+    // 第 2 次建连在途时再次 probe：不得中止本次建连。
+    await act(async () => {
+      probeEnvironmentProjection(client);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(secondDialAborted).toBe(false);
+    expect(streamCalls).toBe(2);
+
+    await act(async () => {
+      resolveSecondDial?.();
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    expect(screen.getByTestId("transport")).toHaveTextContent("connected");
   });
 });

@@ -329,9 +329,11 @@ export class InputFlow {
     this.settleRecoveryGate(viewer);
     this.#retryVacantControl(viewer);
     if (viewer.visible && (event.visibilityRevision ?? 0) > (previous?.visibilityRevision ?? 0)) {
+      const autoRecovery = Boolean(viewer.recoveryGate || viewer.pendingAutoRecovery);
+      delete viewer.pendingAutoRecovery;
       // 切回这个标签、服务端确认了新的可见序号：有排队输入就接管送出，没有也算获得注意（ADR-0016）。
       if (viewer.pendingInput.length) void this.acquire(viewer);
-      else this.claim(viewer);
+      else this.claim(viewer, { autoRecovery });
     }
   }
 

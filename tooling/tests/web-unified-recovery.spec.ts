@@ -349,6 +349,11 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
     await expect(pane.locator("canvas")).toHaveCount(1, { timeout: 15_000 });
     core.update("k");
     await waitForScene(page, { until: "painted", target: pane, read: screen, text: hex("k") });
+    await expect(pane.locator(".terminal-viewport")).not.toHaveAttribute(
+      "data-recovery-gated",
+      "true",
+      { timeout: 15_000 },
+    );
 
     const recoveredViewport = pane.getByRole("region", { name: "终端画面" });
     await recoveredViewport.click();
@@ -386,6 +391,11 @@ test("经中继受信 Web：端到端加密环境流无明文泄漏，区分传�
     await expect(pane.locator("canvas")).toHaveCount(1, { timeout: 15_000 });
     core.update("m");
     await waitForScene(page, { until: "painted", target: pane, read: screen, text: hex("m") });
+    await expect(pane.locator(".terminal-viewport")).not.toHaveAttribute(
+      "data-recovery-gated",
+      "true",
+      { timeout: 15_000 },
+    );
     const afterTransportViewport = pane.getByRole("region", { name: "终端画面" });
     await afterTransportViewport.click();
     await afterTransportViewport.press("Enter");

@@ -90,7 +90,11 @@ interface ProjectionStore {
   controller: AbortController | undefined;
   coordinator: LocalStreamCoordinator | undefined;
   releaseTimer: ReturnType<typeof setTimeout> | undefined;
-  wakeCycle: AbortController | undefined;
+  activeCycle: AbortController | undefined;
+  sleepWake: AbortController | undefined;
+  dialing: boolean;
+  wakePending: boolean;
+  resetBackoff: boolean;
   host: boolean;
   client: EnvironmentClient;
 }
@@ -138,7 +142,11 @@ function getStore(client: EnvironmentClient, host: boolean): ProjectionStore {
       controller: undefined,
       coordinator: undefined,
       releaseTimer: undefined,
-      wakeCycle: undefined,
+      activeCycle: undefined,
+      sleepWake: undefined,
+      dialing: false,
+      wakePending: false,
+      resetBackoff: false,
       host,
       client,
     };
@@ -264,7 +272,7 @@ async function resolveRelayAccess(
       };
     }
     if (status.state === "denied") {
-      clearWaitingApproval(remote);
+      // 保留本标签页的等待记录，刷新后仍查 `/api/approval` 并展示「已拒绝」，避免回退到 `/api/grant` 误报 `device_revoked`。
       return { kind: "refused", reason: "approval_denied" };
     }
     clearWaitingApproval(remote);
@@ -360,14 +368,25 @@ async function followProjection(store: ProjectionStore, signal: AbortSignal): Pr
       return;
     }
 
+    if (store.resetBackoff) {
+      attempt = 0;
+      store.resetBackoff = false;
+    }
+    store.wakePending = false;
     const cycle = new AbortController();
-    store.wakeCycle = cycle;
+    store.activeCycle = cycle;
     const reading = AbortSignal.any([signal, cycle.signal]);
 
     let resyncImmediate = false;
     let streamClosedCleanly = false;
     try {
-      const body = await openProjectionStream(client, reading);
+      store.dialing = true;
+      let body: ReadableStream<Uint8Array<ArrayBuffer>>;
+      try {
+        body = await openProjectionStream(client, reading);
+      } finally {
+        store.dialing = false;
+      }
       justJoined = false;
 
       for await (const event of readEnvironmentStreamEvents(decodeStreamChunks(body, reading))) {
@@ -474,13 +493,27 @@ async function followProjection(store: ProjectionStore, signal: AbortSignal): Pr
       }));
 
       attempt += 1;
+      if (store.wakePending || store.resetBackoff) {
+        store.wakePending = false;
+        if (store.resetBackoff) {
+          attempt = 0;
+          store.resetBackoff = false;
+        }
+        continue;
+      }
       const waitWake = new AbortController();
-      store.wakeCycle = waitWake;
+      store.sleepWake = waitWake;
       await pauseWithWake(delay, signal, waitWake.signal);
-      if (store.wakeCycle === waitWake) store.wakeCycle = undefined;
+      if (store.sleepWake === waitWake) store.sleepWake = undefined;
+      store.wakePending = false;
+      if (store.resetBackoff) {
+        attempt = 0;
+        store.resetBackoff = false;
+      }
       continue;
     } finally {
-      if (store.wakeCycle === cycle) store.wakeCycle = undefined;
+      store.dialing = false;
+      if (store.activeCycle === cycle) store.activeCycle = undefined;
     }
 
     if (signal.aborted) return;
@@ -528,13 +561,13 @@ async function handleRelayUnauthorized(
         renewing: false,
       }));
       const waitWake = new AbortController();
-      store.wakeCycle = waitWake;
+      store.sleepWake = waitWake;
       await pauseWithWake(
         DEFAULT_APPROVAL_POLL_MS,
         signal,
         AbortSignal.any([cycleSignal, waitWake.signal]),
       );
-      if (store.wakeCycle === waitWake) store.wakeCycle = undefined;
+      if (store.sleepWake === waitWake) store.sleepWake = undefined;
       return "retry-approval";
     }
     return "joined";
@@ -609,13 +642,38 @@ function stopStoreLoop(store: ProjectionStore): void {
   store.coordinator = undefined;
   store.controller?.abort();
   store.controller = undefined;
-  store.wakeCycle?.abort();
-  store.wakeCycle = undefined;
+  store.activeCycle?.abort();
+  store.activeCycle = undefined;
+  store.sleepWake?.abort();
+  store.sleepWake = undefined;
+  store.dialing = false;
+  store.wakePending = false;
+  store.resetBackoff = false;
 }
 
-function restartOrWakeStore(store: ProjectionStore): void {
+function wakeStoreBackoff(store: ProjectionStore, resetBackoff: boolean): void {
+  if (resetBackoff) store.resetBackoff = true;
+  if (store.sleepWake) {
+    store.sleepWake.abort();
+    return;
+  }
   if (store.controller) {
-    store.wakeCycle?.abort();
+    store.wakePending = true;
+  }
+}
+
+function restartOrWakeStore(store: ProjectionStore, options: { force?: boolean } = {}): void {
+  if (store.controller) {
+    store.resetBackoff = true;
+    if (store.sleepWake) {
+      store.sleepWake.abort();
+      return;
+    }
+    if (options.force && !store.dialing) {
+      store.activeCycle?.abort();
+      return;
+    }
+    store.wakePending = true;
     return;
   }
   if (store.listeners.size > 0) {
@@ -727,13 +785,13 @@ export async function reconnectEnvironmentProjection(
     startStoreLoop(store);
     return;
   }
-  restartOrWakeStore(store);
+  restartOrWakeStore(store, options);
 }
 
 /**
  * 单窗格终端流结束时的非破坏性探测：
  * - 只有环境流本身已处于断开/等待退避态时才唤醒重连；
- * - 环境流健康连通时绝不掐断完好的 `/api/environment/stream`，避免单窗格断流牵连全局。
+ * - 仅唤醒退避休眠，不打断已在进行中的建连请求；环境流健康连通时绝不掐断完好的 `/api/environment/stream`。
  */
 export function probeEnvironmentProjection(client: EnvironmentClient): void {
   const store = stores.get(environmentKey(client.target));
@@ -741,7 +799,7 @@ export function probeEnvironmentProjection(client: EnvironmentClient): void {
   const { streamDisconnected, status, coreUnavailable } = store.state;
   if (streamDisconnected || coreUnavailable || status === "error") {
     if (store.coordinator) store.coordinator.requestReconnect();
-    else store.wakeCycle?.abort();
+    else wakeStoreBackoff(store, false);
   }
 }
 

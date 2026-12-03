@@ -7,8 +7,14 @@ import { useInboxes } from "../inbox/inbox-api.ts";
 import { InboxBadge, InboxPanel } from "../inbox/inbox-sidebar.tsx";
 import { CommandPalette } from "./command-palette.tsx";
 import { ComputerFilter } from "./computer-filter.tsx";
-import { mergeInboxes, useComputerFilter, useComputers, visibleComputers } from "./computers.ts";
-import { useLayoutLive } from "./layout-api.ts";
+import {
+  mergeInboxes,
+  useComputerFilter,
+  useComputers,
+  visibleComputers,
+  type ComputerStatus,
+} from "./computers.ts";
+import { useLayoutLiveBatch, useLayoutPushAvailable } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
 import { useShortcut } from "./shortcuts.ts";
 import { ComputerSpaces } from "./sidebar-spaces.tsx";
@@ -21,8 +27,7 @@ import {
 import { useComputerClient } from "./workbench-context.ts";
 import { useWorkbenchOverlays } from "./workbench-overlays.tsx";
 
-/** 挂在侧栏常驻层，不随 Spaces 段折叠卸载（SIGO-196）：折叠后外部编辑仍然即时进入当前视图。 */
-function LayoutLive({
+function LayoutLiveIndicator({
   environmentId,
   coreId,
   enabled,
@@ -32,9 +37,43 @@ function LayoutLive({
   enabled: boolean;
 }) {
   const client = useComputerClient(environmentId);
-  const live = useLayoutLive(client, coreId, enabled);
+  const live = useLayoutPushAvailable(client, coreId);
   return (
-    <span hidden data-slot="layout-live" data-core={coreId} data-live={live ? "true" : "false"} />
+    <span
+      hidden
+      data-slot="layout-live"
+      data-core={coreId}
+      data-live={enabled && live ? "true" : "false"}
+    />
+  );
+}
+
+/** 挂在侧栏常驻层，不随 Spaces 段折叠卸载（SIGO-196）：同一台电脑多个本机 core 复用单条 `/api/layout/watch` 连接。 */
+function ComputerLayoutLive({
+  environmentId,
+  cores,
+  status,
+}: {
+  environmentId: string;
+  cores: TerminalDirectory["cores"];
+  status: ComputerStatus;
+}) {
+  const client = useComputerClient(environmentId);
+  const watchableCoreIds = cores
+    .filter((core) => layoutReadable(status, core.machine) && !core.machine)
+    .map((core) => core.coreId);
+  useLayoutLiveBatch(client, watchableCoreIds, watchableCoreIds.length > 0);
+  return (
+    <>
+      {cores.map((core) => (
+        <LayoutLiveIndicator
+          key={core.coreId}
+          environmentId={environmentId}
+          coreId={core.coreId}
+          enabled={layoutReadable(status, core.machine) && !core.machine}
+        />
+      ))}
+    </>
   );
 }
 
@@ -89,16 +128,14 @@ export function WorkbenchSidebar({
         <SidebarCollapseButton onCollapse={onCollapse} />
       </div>
       <SidebarSearchButton onOpen={() => openPalette()} />
-      {visible.flatMap(({ environmentId, directory: shown, status }) =>
-        (shown?.cores ?? []).map((core) => (
-          <LayoutLive
-            key={`${environmentId}/${core.coreId}`}
-            environmentId={environmentId}
-            coreId={core.coreId}
-            enabled={layoutReadable(status, core.machine)}
-          />
-        )),
-      )}
+      {visible.map(({ environmentId, directory: shown, status }) => (
+        <ComputerLayoutLive
+          key={environmentId}
+          environmentId={environmentId}
+          cores={shown?.cores ?? []}
+          status={status}
+        />
+      ))}
       <SplitSidebar
         aria-label="Inbox 与 Spaces"
         top={{

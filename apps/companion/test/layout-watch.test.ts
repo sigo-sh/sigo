@@ -354,6 +354,97 @@ test("/api/layout/watch：机器目标回 501，读不到 core 时 404", async (
   await notFound.body?.cancel();
 });
 
+test("/api/layout/watch：多 core 经 coreIds 复用单条流，每帧带 coreId，取消后全部卸载", async () => {
+  const layoutA = fakeLayoutContext("core-a");
+  const layoutB = fakeLayoutContext("core-b");
+  const listeners = new Set<(event: DocInvalidatedEvent) => void>();
+  const combinedEvents: SharedDocInvalidationSource = {
+    onDocInvalidated(listener) {
+      listeners.add(listener);
+      const stopA = layoutA.sharedEvents.onDocInvalidated(listener);
+      const stopB = layoutB.sharedEvents.onDocInvalidated(listener);
+      return () => {
+        listeners.delete(listener);
+        stopA();
+        stopB();
+      };
+    },
+  };
+  const coreA: CoreSession = { ...fakeCore(() => layoutA.documents), coreId: "core-a" };
+  const coreB: CoreSession = { ...fakeCore(() => layoutB.documents), coreId: "core-b" };
+  class TwoCores extends CoreSessions {
+    override async find(coreId: string) {
+      if (coreId === "core-a") return coreA;
+      if (coreId === "core-b") return coreB;
+      return undefined;
+    }
+  }
+  const coreSessions = new TwoCores([]);
+  const options = {
+    coreSessions,
+    environmentId: "env-multi",
+    terminalControl: new TerminalControl(coreSessions, "env-multi"),
+    reruns: new TerminalReruns(coreSessions, "env-multi"),
+    layoutWatches: new LayoutWatchHub(combinedEvents, coreSessions),
+  };
+  const access = {
+    controlScopeId: "scope",
+    mayControl: () => true,
+    holder: () => ({ kind: "computer" }) as const,
+    active: () => true,
+    authorize: () => undefined,
+    watch: () => () => {},
+  };
+
+  const response = await handleWorkbenchApi(
+    {
+      method: "POST",
+      path: "/api/layout/watch",
+      json: async () => ({ coreIds: ["core-a", "core-b"] }),
+    },
+    options,
+    access,
+  );
+  expect(response.status).toBe(200);
+  if (!response.body) throw new Error("多 core 布局流没有响应体。");
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  expect(await readLines(reader, 2)).toEqual([
+    {
+      kind: "snapshot",
+      coreId: "core-a",
+      snapshot: { version: 1, value: { spaces: [] } },
+      home: homedir(),
+    },
+    {
+      kind: "snapshot",
+      coreId: "core-b",
+      snapshot: { version: 1, value: { spaces: [] } },
+      home: homedir(),
+    },
+  ]);
+
+  await layoutB.replace({ spaces: [{ id: "sp-b", name: "B", folder: "", tabs: [] }] });
+  expect(await readLines(reader, 1)).toEqual([
+    {
+      kind: "snapshot",
+      coreId: "core-b",
+      snapshot: {
+        version: 2,
+        value: { spaces: [{ id: "sp-b", name: "B", folder: "", tabs: [] }] },
+      },
+      home: homedir(),
+    },
+  ]);
+
+  const subscribedA = layoutA.counts().subscriptions;
+  const subscribedB = layoutB.counts().subscriptions;
+  expect(subscribedA).toBeGreaterThan(0);
+  expect(subscribedB).toBeGreaterThan(0);
+  await reader.cancel();
+  await expect.poll(() => layoutA.counts().unsubscriptions).toBe(subscribedA);
+  await expect.poll(() => layoutB.counts().unsubscriptions).toBe(subscribedB);
+});
+
 test("挂载共享 EnvironmentProjection.onDocInvalidated：零独立 watchCoreDocument、missed 与重连后本机及机器目标布局收敛、旧版本写入 409 不覆盖（SIGO-261）", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sigo-layout-shared-"));
   const socketPath = join(dir, "core.sock");

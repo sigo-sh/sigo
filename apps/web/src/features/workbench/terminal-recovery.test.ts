@@ -183,4 +183,46 @@ describe("终端恢复输入门控、接管仲裁与代次保护", () => {
     expect(viewer.control?.generation).toBe("g-new");
     expect(viewer.control?.owner).toBe("self");
   });
+
+  it("可见性序号推进先于 applyControl 落地时忽略旧 revision，且恢复期收到新 revision 仍不抢他端输入权", () => {
+    const flow = makeFlow();
+    const acquire = vi.spyOn(flow, "acquire");
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+
+    const viewer = makeViewer({
+      painted: true,
+      recoveryGate: false,
+      pendingAutoRecovery: true,
+      visibilityRevision: 1,
+      terminal: {
+        cellSize: { width: 8, height: 16 },
+        cols: 80,
+        rows: 24,
+      } as unknown as NonNullable<ViewerConnection["terminal"]>,
+    });
+
+    // visibilityRevision: 0 落后于本端已上报的 revision: 1，必须忽略而不提前写入 viewer.control。
+    flow.applyControl(viewer, {
+      kind: "control",
+      owner: "none",
+      generation: "g0",
+      streamId: "s-reconnected",
+      visibilityRevision: 0,
+    });
+    expect(viewer.control).toBeUndefined();
+    expect(acquire).not.toHaveBeenCalled();
+
+    // 随后服务端确认 revision: 1 且另一端正持有输入权：消费 pendingAutoRecovery 且不抢权。
+    flow.applyControl(viewer, {
+      kind: "control",
+      owner: "other",
+      holder: { kind: "device", name: "iPhone" },
+      generation: "g1",
+      streamId: "s-reconnected",
+      visibilityRevision: 1,
+    });
+    expect(viewer.control?.generation).toBe("g1");
+    expect(viewer.pendingAutoRecovery).toBeUndefined();
+    expect(acquire).not.toHaveBeenCalled();
+  });
 });

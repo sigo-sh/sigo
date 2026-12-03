@@ -6,17 +6,20 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { startCoreFaultProxy, type CoreFaultProxy } from "./core-fault-fixture.ts";
 import { captureScreen, cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { waitForScene } from "./scene-fixture.ts";
 
 let root: string | undefined;
 let local: LocalEnvironment | undefined;
+const proxies: CoreFaultProxy[] = [];
 const cores: Awaited<ReturnType<typeof startCore>>[] = [];
 
 test.afterEach(async () => {
   await cleanUp(
     () => local?.dispose(),
+    () => Promise.allSettled(proxies.splice(0).map((proxy) => proxy.stop())),
     () => Promise.allSettled(cores.splice(0).map((core) => core.stop())),
     () => root && rmSync(root, { recursive: true, force: true }),
   );
@@ -211,7 +214,9 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
     version: 0,
     value: { spaces: [space("sp-local-focus", "本地焦点", "t8", "/local-cwd")] },
   });
-  local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
+  const proxy = await startCoreFaultProxy(core.socketPath, join(root, "proxy.sock"));
+  proxies.push(proxy);
+  local = await startLocalEnvironment({ root, coreSocket: proxy.socketPath });
   await local.signIn(page);
   await page.goto(local.href);
   await rowNamed(page, "本地焦点").click();
@@ -233,9 +238,11 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
     page.locator('[data-slot="space-machine-status"][data-target="selected"]'),
   ).toBeVisible();
   await expect(create).toBeEnabled();
-  await page.route("**/api/terminals", (route) => route.fulfill({ status: 503 }));
+  // 宿主 core 断链期间空机器入口随环境状态置灰，恢复后重新可用（目录经 /api/environment/stream 同步）。
+  proxy.setFreezeControl(true);
+  proxy.closeAllConnections();
   await expect(create).toBeDisabled({ timeout: 20_000 });
-  await page.unroute("**/api/terminals");
+  proxy.setFreezeControl(false);
   await expect(create).toBeEnabled({ timeout: 30_000 });
   await create.click();
   await expect
