@@ -8,7 +8,7 @@ import {
   type TerminalHostChild,
 } from "../src/terminal-host-supervisor.ts";
 
-interface FakeChild extends TerminalHostChild<string> {
+interface FakeChild extends TerminalHostChild<string, string> {
   spawn(): void;
   exit(code: number): void;
 }

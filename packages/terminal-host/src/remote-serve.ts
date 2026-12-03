@@ -53,14 +53,19 @@ export interface RemoteServeOptions extends ServeOptions {
 }
 
 type ScreenArbitration =
-  | { result: Extract<ScreenTakeResult, { status: 200 }>; valid(): boolean; release(): void }
+  | {
+      result: Extract<ScreenTakeResult, { status: 200 }>;
+      valid(): boolean;
+      release(): void;
+      beforeInput?(): void;
+    }
   | { result: Exclude<ScreenTakeResult, { status: 200 }> };
 
 interface ScreenAttempt {
   requestId: number;
   takeId: number;
   active: boolean;
-  lease?: { valid(): boolean; release(): void };
+  lease?: Omit<Extract<ScreenArbitration, { result: { status: 200 } }>, "result">;
 }
 
 interface ScreenSubscription {
@@ -498,6 +503,7 @@ export function serveRemoteTerminalHost(
         else state.pending.delete(seq);
         return;
       }
+      lease.beforeInput?.();
       if (piece.kind === "guarded-paste") {
         writeToHost({
           kind: piece.kind,
@@ -508,7 +514,10 @@ export function serveRemoteTerminalHost(
           data,
         });
       } else writeToHost({ kind: piece.kind, id, seq, data });
-    } else if (message.kind === "key" || message.kind === "mouse") writeToHost(message);
+    } else if (message.kind === "key" || message.kind === "mouse") {
+      if (message.kind === "key" && message.event.action !== "release") lease.beforeInput?.();
+      writeToHost(message);
+    }
   }
 
   return {

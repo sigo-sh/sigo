@@ -9,7 +9,7 @@ import {
 // 终端 Host 进程的监管（P5）：Host 崩溃或退出后自动重启（退避、次数上限），起来后给已开窗口重新交接端口；
 // 退出 App 时不重启。Electron 的 utilityProcess 与 MessageChannelMain 用替身代替。
 
-interface FakeChild extends TerminalHostChild<string> {
+interface FakeChild extends TerminalHostChild<string, string> {
   readonly ports: string[];
   spawn(): void;
   exit(code: number): void;

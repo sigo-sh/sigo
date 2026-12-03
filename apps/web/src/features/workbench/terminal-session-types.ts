@@ -69,6 +69,7 @@ export interface ViewerConnection {
   canClaim?: () => boolean;
   sizeForScene?: (request: AbortSignal) => void;
   inputRevision?: number;
+  cancelClipboard?: () => void;
   sceneUnsent?: () => void;
   sceneFeed?: { live: boolean };
   reconnectOnShow?: boolean;
@@ -96,7 +97,13 @@ export interface ViewerConnection {
    */
   host?: HostInput;
   /** Host 路径的订阅（SIGO-181）：窗格隐藏时暂停推帧，显示时恢复（Host 先推整屏快照）。 */
-  hostFeed?: { pause(): void; resume(): void; cell(width: number, height: number): void };
+  hostFeed?: {
+    pause(): void;
+    resume(): void;
+    cell(width: number, height: number): void;
+    isDirect?(): boolean;
+    attachmentProof?(): string | undefined;
+  };
   /** 本地 Host 收到 `take` 就接管、紧跟的按键当场写进 core（远程 Host 要等租约）。接管被拒时据此如实提示。 */
   takesBeforeArbitration?: boolean;
   /** 获得注意时视口还没排好版，接管留到排好版（逐帧重试）或下一次尺寸变化。 */

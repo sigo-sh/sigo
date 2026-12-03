@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, test, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, test } from "vitest";
 
 import { PaneCard } from "./pane-card.tsx";
 
@@ -106,18 +106,26 @@ describe("PaneCard", () => {
   });
 });
 
-describe("PaneCard 终端 | 对话切换", () => {
-  test("不传 view 时不画分段切换", () => {
+describe("PaneCard 终端 | 对话主体", () => {
+  test("标题栏只有一行，不画分段切换", () => {
     render(
-      <PaneCard status="idle" focused={false} title="zsh">
+      <PaneCard
+        status="idle"
+        focused
+        title="zsh"
+        view="terminal"
+        chatAvailable
+        chat={<p>对话主体</p>}
+        menu={<button type="button">窗格菜单</button>}
+      >
         x
       </PaneCard>,
     );
     expect(screen.queryByRole("group", { name: "视图" })).toBeNull();
+    expect(parts().head).not.toHaveClass("flex-wrap");
   });
 
-  test("chatAvailable=false：「对话」置灰并写原因，主体留在终端", () => {
-    const onView = vi.fn();
+  test("chatAvailable=false：view=chat 时主体仍留在终端", () => {
     render(
       <PaneCard
         status="idle"
@@ -125,70 +133,31 @@ describe("PaneCard 终端 | 对话切换", () => {
         title="zsh"
         view="chat"
         chatAvailable={false}
-        onView={onView}
         chat={<p>对话主体</p>}
-        menu={<button type="button">窗格菜单</button>}
       >
         终端内容
       </PaneCard>,
     );
-    const group = screen.getByRole("group", { name: "视图" });
-    expect(group).toHaveAttribute("title", "普通终端没有对话记录");
-    const chat = screen.getByRole("button", { name: "对话" });
-    expect(chat).toBeDisabled();
-    expect(chat).toHaveAccessibleDescription("普通终端没有对话记录");
-    expect(screen.getByRole("button", { name: "终端", pressed: true })).toBeInTheDocument();
     expect(screen.getByText("终端内容")).toBeInTheDocument();
     expect(screen.queryByText("对话主体")).toBeNull();
-    fireEvent.click(chat);
-    expect(onView).not.toHaveBeenCalled();
-    // 窗格菜单排在分段切换之后（头部最右）。
-    expect(
-      group.compareDocumentPosition(screen.getByRole("button", { name: "窗格菜单" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
   });
 
-  test("chatAvailable=true：点「对话」回调 onView，view=chat 时主体换成对话、外壳不变", () => {
-    const onView = vi.fn();
-    const { rerender } = render(
-      <PaneCard
-        status="attention"
-        focused
-        title="claude"
-        view="terminal"
-        chatAvailable
-        chatUnavailableReason="不该出现"
-        onView={onView}
-        chat={<p>对话主体</p>}
-      >
-        终端内容
-      </PaneCard>,
-    );
-    expect(screen.getByRole("group", { name: "视图" })).not.toHaveAttribute("title");
-    fireEvent.click(screen.getByRole("button", { name: "对话" }));
-    expect(onView).toHaveBeenCalledWith("chat");
-
-    rerender(
+  test("chatAvailable=true 且 view=chat：主体换成对话、外壳不变", () => {
+    render(
       <PaneCard
         status="attention"
         focused
         title="claude"
         view="chat"
         chatAvailable
-        onView={onView}
         chat={<p>对话主体</p>}
       >
         终端内容
       </PaneCard>,
     );
-    expect(screen.getByRole("button", { name: "对话", pressed: true })).toBeEnabled();
     expect(screen.getByText("对话主体")).toBeInTheDocument();
     expect(screen.queryByText("终端内容")).toBeNull();
     expect(parts().card).toHaveClass("ring-status-attention-ring", "rounded-container");
     expect(screen.getByRole("region", { name: "claude 终端" })).toBe(parts().card);
-
-    fireEvent.click(screen.getByRole("button", { name: "终端" }));
-    expect(onView).toHaveBeenLastCalledWith("terminal");
   });
 });

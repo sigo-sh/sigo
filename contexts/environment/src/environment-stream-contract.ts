@@ -64,6 +64,18 @@ export const ENVIRONMENT_STREAM_PATH = "/api/environment/stream";
 
 const referencePart = z.string().min(1).max(128);
 
+/** 投影中终端正在运行的程序（与 `@sigo/terminals/contract` 的 `terminalProgramSchema` 结构一致）。 */
+export const projectedTerminalProgramSchema: z.ZodObject<{
+  key: z.ZodString;
+  name: z.ZodString;
+  agent: z.ZodBoolean;
+}> = z.object({
+  key: z.string().max(256),
+  name: z.string().max(256),
+  agent: z.boolean(),
+});
+export type ProjectedTerminalProgram = z.infer<typeof projectedTerminalProgramSchema>;
+
 /** 投影中的单个终端条目（与 `@sigo/terminals/contract` 的 `terminalSchema` 结构一致）。 */
 export const projectedTerminalSchema: z.ZodObject<{
   address: z.ZodString;
@@ -73,6 +85,7 @@ export const projectedTerminalSchema: z.ZodObject<{
   cwd: z.ZodOptional<z.ZodString>;
   exitCode: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
   finishedAt: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+  program: z.ZodOptional<typeof projectedTerminalProgramSchema>;
 }> = z.object({
   address: referencePart,
   name: z.string().nullable().default(null),
@@ -81,6 +94,7 @@ export const projectedTerminalSchema: z.ZodObject<{
   cwd: z.string().max(4096).optional(),
   exitCode: z.number().int().nullable().optional(),
   finishedAt: z.number().int().nonnegative().nullable().optional(),
+  program: projectedTerminalProgramSchema.optional(),
 });
 export type ProjectedTerminal = z.infer<typeof projectedTerminalSchema>;
 

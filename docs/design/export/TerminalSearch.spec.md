@@ -3,7 +3,7 @@
 # Web · 终端搜索（TerminalSearch）
 
 - 源码：[TerminalSearch.dc.html](../TerminalSearch.dc.html)
-- 源码哈希：`sha256:8400a6776c821d79`
+- 源码哈希：`sha256:857493cb981f3462`
 - 页面标题：Web · 终端搜索
 - 分组：Desktop / Web
 - 预览尺寸：720 × 360

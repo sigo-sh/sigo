@@ -518,6 +518,30 @@ describe("design:check", () => {
     ]);
   });
 
+  test("品牌画板画的是标识本身，固定色值不按主题 token 检查", () => {
+    const root = repo();
+    write(
+      root,
+      "docs/design/BrandMark.dc.html",
+      `<section aria-label="标识" style="background: #000000"><svg><path fill="#5B63F0" d="M0 0"/></svg></section>\n<script type="text/x-dc" data-dc-script ${props({ $preview: {} })}></script>`,
+    );
+    const canvas = JSON.parse(readFileSync(join(root, "docs/design/canvas.json"), "utf8"));
+    canvas.boards["BrandMark.dc.html"] = { title: "品牌 · 标识" };
+    write(root, "docs/design/canvas.json", JSON.stringify(canvas));
+    const manifest = JSON.parse(readFileSync(join(root, "docs/design/manifest.json"), "utf8"));
+    manifest.entries.push({
+      board: "BrandMark",
+      state: {},
+      platform: "web",
+      target: {},
+      status: "not-started",
+      deviations: [],
+    });
+    write(root, "docs/design/manifest.json", JSON.stringify(manifest, null, 2));
+    generateDesign(root);
+    expect(messages(root)).toEqual([]);
+  });
+
   test("存量字面色值记在基线里只许变少：超出基线失败，清掉后要收紧基线", () => {
     const root = repo();
     const path = join(root, "docs/design/DeskThing.dc.html");

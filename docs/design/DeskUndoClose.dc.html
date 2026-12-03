@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Sigo 撤销关闭</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.undo-board{position:relative;width:100%;height:900px;background:var(--surface-ground);color:var(--fg);font-family:Inter,system-ui,sans-serif}
+.undo-preview{position:absolute;inset:0;isolation:isolate}
+.undo-notice{position:absolute;right:24px;bottom:50px;width:360px;box-sizing:border-box;display:flex;align-items:flex-start;gap:12px;padding:14px;background:var(--surface-card);border:1px solid var(--line-hair);border-radius:10px;box-shadow:var(--elevation-overlay)}
+.undo-title{display:block;font-size:13px;font-weight:600}
+.undo-detail{margin:3px 0 0;color:var(--fg-muted);font-size:12px;line-height:18px}
+.undo-action{align-self:center;flex:none;height:28px;padding:0 9px;border:0;border-radius:6px;background:var(--fill-selected);color:var(--accent);font:inherit;font-size:12px;font-weight:600}
+.undo-dismiss{flex:none;width:24px;height:24px;border:0;background:transparent;color:var(--fg-subtle)}
+</style>
+</helmet>
+<div class="{{themeClass}}">
+  <main class="undo-board" aria-label="工作台">
+    <div class="undo-preview">
+      <dc-import name="DeskShell" theme="{{theme}}" platform="{{platform}}" focus="{{focus}}" panes="{{panes}}" hint-size="100%,900px"></dc-import>
+    </div>
+    <section class="undo-notice" aria-label="关闭反馈">
+      <div role="status" style="flex:1">
+        <strong class="undo-title">{{title}}</strong>
+        <p class="undo-detail">{{detail}}</p>
+      </div>
+      <sc-if value="{{canUndo}}" hint-placeholder-val="{{ true }}"><button type="button" class="undo-action">撤销</button></sc-if>
+      <button type="button" class="undo-dismiss" aria-label="关闭提示">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 4l8 8m0-8-8 8"></path></svg>
+      </button>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"state":{"editor":"enum","options":["pane","tab","restoring","restored","conflict","ended","unavailable"],"default":"pane"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const state = this.props.state ?? 'pane';
+    const copy = {
+      pane: ['已关闭窗格', 'SIGO-13 收尾仍在运行。'],
+      tab: ['已关闭标签「验收」', '2 个终端仍在运行。'],
+      restoring: ['正在恢复原布局', '正在核对原终端和标签。'],
+      restored: ['已恢复原布局', '原终端已回到关闭前的位置。'],
+      conflict: ['无法恢复原布局', '布局已在其他位置修改。'],
+      ended: ['无法恢复原布局', '原终端已退出。'],
+      unavailable: ['无法恢复原布局', '暂时无法访问原终端。']
+    }[state];
+    const shell = { id: 'zsh', title: 'zsh', meta: 'sigo-13', status: 'idle', lines: [[['➜ ', 'accent'], ['sigo']]] };
+    const server = { id: 'dev', title: 'pnpm dev:web', meta: 'sigo-13', status: 'active', lines: [[['Vite ready', 'done']]] };
+    const agent = { id: 'claude', title: 'SIGO-13 收尾', meta: 'claude · sigo-13', status: 'idle', lines: [[['改动已完成。']]], span: true };
+    return {
+      theme, themeClass: theme === 'light' ? 'sd-light' : 'sd-dark',
+      platform: this.props.platform ?? 'desktop',
+      focus: state === 'restored' ? 'claude' : 'zsh',
+      panes: state === 'restored' ? [agent, shell, server] : state === 'tab' ? [shell] : [shell, server],
+      title: copy[0], detail: copy[1], canUndo: state === 'pane' || state === 'tab'
+    };
+  }
+}
+</script>
+</body>
+</html>

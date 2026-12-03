@@ -59,20 +59,20 @@ description: Sigo 端到端验收编写与审查工作流。在编写、修复�
 
 画面断言用 `captureScreen` 读 canvas 的 `fillText` 记录，形如 `KEYS[<hex>]`。这是 UI 投影，不是 PTY 真相：
 
-- 接管是隐式的，没有只读标签；没输入时断言探针 `grid`、`keys` 不变，不断言状态文案。
+- 接管是隐式的，没有只读标签。Web 与桌面打开终端、获得注意即按本窗格尺寸接管（ADR-0016），不能断言打开后 `grid` 不变；未输入时断言探针 `pid` 与 `keys` 不变，且本地滚动不改 `grid`。
 - 刷新或重新进入终端后 PID 不变、画面仍是最新内容。
 - 真正的字节以探针为准；canvas 只用于确认页面看到了同一内容。
 
 ### 接管
 
-接管的价值在「谁有权输入」和「旧代次不能写」：
+接管是隐式的，没有接管按钮；核心断言在「尺寸跟随最后获得注意或输入的设备」「字节按序完整」和「旧代次不能写」：
 
-- 两个浏览器同时在终端里键入（接管是隐式的，没有接管按钮），接管请求必须恰好是 200 和 409 各一个；拿到 409 的一端提示「输入权刚被别的设备占用了，请再输入一次。」，不自动重放这次输入。别处输入后，原持有端标题栏写「<设备名> 刚输入过」并挂「<设备名> 刚在这个终端输入」提示，再输入即切回本机尺寸。
-- 交接后，旧流直接 `fetch("/api/terminal/input")` 发送数据和尺寸都返回 409。
-- 新控制者的输入出现在探针 `keys`，尺寸出现在 `grid`；PID 不变。
+- 两端交替输入时，PTY `grid` 跟随最后输入（或获得注意）的设备，探针 `keys` 按序完整、不丢不重，`pid` 不变。别处输入后，原持有端标题栏写「<设备名> 刚输入过」并挂 `TakeoverBanner`（「<设备名> 刚在这个终端输入」，无「接回来」按钮，文案以 `apps/web/src/features/workbench/pane-chrome.tsx` 为准），本端再输入即收起提示并切回本机尺寸。
+- 同一代次并发输入（两个浏览器在同一代次同时键入，用 `installApiProbe` 的 `hold`/`release` 扣住两个 `/api/terminal/control` 请求）：只有一个成功，被拒（409）的一端显示 `takeoverConflictMessage` 对应提示（见 `apps/web/src/features/workbench/terminal-takeover.ts`：浏览器走远程 Host 通道为「这次输入没有发出」，桌面本地 Host 为「这次输入已经写进终端，不会再发第二遍」），不自动重放这次输入。
+- 交接后，旧代次发送输入、尺寸或接管请求（`/api/terminal/input`、`/api/terminal/control`）均返回 409。
 - 用 `direct-viewer.py` 起真实 `hc attach`，同时验证直连 CLI 仍可输入和调整尺寸，浏览器不出现「刚输入过」（CLI 直连不改持有者）。
 
-参考 `两台浏览器争抢同一代次，过期流无法发送输入或尺寸`。并发用例必须用 `page.route` 卡住两个控制请求，确认它们同时到达；否则可能只测到顺序调用。
+参考 `tooling/tests/observe.spec.ts` 的 `两台浏览器争抢同一代次，过期流无法发送输入或尺寸` 与 `tooling/tests/control-holder.spec.ts`。并发用例用 `installApiProbe` 的 `hold`/`release` 卡住两个 `/api/terminal/control` 请求确认它们在同一代次同时到达（打开终端即触发一次注意力接管，先让第三端接手使两页处于同一旧代次）。
 
 ### 探针字节与尺寸
 
@@ -184,7 +184,7 @@ pnpm check:full   # 收尾：快档 + 全量 Playwright
 7. **旧构建。** 改源码后直接 `playwright test` 会跑上一次 `dist`。先 `pnpm build:test`（带 `VITE_SIGO_TEST_HOOKS=1`，验收埋点如 `window.sigoTerminalHost.screenText` 只在测试构建里有；正式 `pnpm build` 的产物里没有），或用会构建的 `pnpm test`。
 8. **状态目录复用。** 固定 `SIGO_STATE_DIR` 或端口会让旧设备、旧会话让用例假通过。每个用例新建临时根目录并断言资源都在其下。
 9. **并发没真正并发。** 不卡住两个 `/api/terminal/control` 请求，就只测到先后调用；200/409 可能因为时序偶然通过。
-10. **只断言 UI 文案。** 页面说 `You have control` 不代表输入送达。同时断言 API 状态或探针字节。
+10. **只断言 UI 文案或状态。** 提示条收起、标题栏切回或画面重绘都不代表输入送达。同时断言 API 状态或探针字节。
 11. **超时掩盖问题。** 把 `expect.poll` 或 `test.setTimeout` 一味加大，会把泄漏、死锁和未启动的 core 变成慢绿。先定位哪一步没收敛。
 12. **清理泄漏。** 没停的 Companion 或 core 会影响下一轮端口和 socket，制造随机绿/红。`finally` 里逐个释放，不按进程名批量杀。
 
@@ -232,7 +232,7 @@ pnpm check:full   # 收尾：快档 + 全量 Playwright
 - Companion 没有打印 `Listening at`：`pnpm build` 是否跑过、`SIGO_PORT` 是否被占用、`HC_SOCKET` 是否指向本次临时目录、Companion 是否已退出。`runCompanion` 会把退出码包进错误。
 - 探针连接失败或一直超时：core 是否 `server start`、`HC_SOCKET` 是否一致、探针是否在 `t7`、前 6 个占位终端是否创建成功。
 - 401 / 403：隧道请求是否带了当前 AccessSession、grant 是否过期或已用、设备是否被撤销、设备签名 purpose 是否匹配。
-- 接管两个都 200：请求没有同时到达，或被路由放行两次；检查 `page.route` 的 `times` 和释放顺序，以及服务端代次比较。
+- 接管两个都 200：请求没有在同一代次同时到达，或放行顺序错开；检查 `installApiProbe` 的 `hold`/`release` 时机与请求体里的 `generation`，以及服务端代次比较。
 - canvas 一直为空：`captureScreen` 是否在 `goto` 前安装、canvas 是否真的绘制、页面是否停在「无法打开这台电脑」或「连不上这台电脑」。
 - `direct-viewer.py` 报「直连 CLI 未收到探针画面」：`hc attach` 地址是否 `t7`、hc 版本是否支持 framed attach、探针是否已启动。
 - 只有真实 core 红、夹具绿：优先怀疑线协议或 PTY 行为变化，不要改夹具来迁就实现。

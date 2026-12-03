@@ -483,6 +483,7 @@ export {
   paneStreamScopeSchema,
   projectedCoreDirectorySchema,
   projectedMachineSchema,
+  projectedTerminalProgramSchema,
   projectedTerminalSchema,
   readEnvironmentStreamEvents,
   type ApplyEnvironmentStreamResult,
@@ -501,4 +502,5 @@ export {
   type ProjectedCoreDirectory,
   type ProjectedMachine,
   type ProjectedTerminal,
+  type ProjectedTerminalProgram,
 } from "./environment-stream-contract.ts";

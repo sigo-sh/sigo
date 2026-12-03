@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Sigo iOS 变更视图</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/db5a835b4d45b630156b0cbbac09fc34">
+<link rel="stylesheet" href="/_blob/57d8358bd3d5e7076024f4337dcdf50c">
 </head>
 <body>
 <x-dc>
@@ -38,7 +38,7 @@ body{margin:0}
     </sc-if>
   </div>
 
-  <sc-if value="{{isList}}" hint-placeholder-val="{{ true }}">
+  <sc-if value="{{showFiles}}" hint-placeholder-val="{{ true }}">
     <div style="padding: 0 16px; display: flex; flex-direction: column; gap: 8px">
       <div style="display: flex; align-items: baseline; gap: 8px; padding: 4px 4px 0">
         <span style="font-size: 15px; font-weight: 600">4 个文件</span>
@@ -53,6 +53,7 @@ body{margin:0}
             <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
               <span style="font-size: 16px; line-height: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span>
               <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.dir}}</span>
+              <sc-if value="{{f.isNew}}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; color: var(--fg-subtle)">新建</span></sc-if>
             </span>
             <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: var(--fg-diff-added)">{{f.add}}</span> <span style="color: var(--fg-diff-removed)">{{f.del}}</span></span>
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; color: var(--fg-subtle)"><path d="M6 3l5 5-5 5"></path></svg>
@@ -61,6 +62,16 @@ body{margin:0}
       </nav>
       <p style="margin: 4px 4px 0; font-size: 13px; line-height: 18px; color: var(--fg-subtle)">只读。改代码交给 agent，或切到终端。</p>
     </div>
+  </sc-if>
+
+  <sc-if value="{{hasStatus}}" hint-placeholder-val="{{ false }}">
+    <section aria-label="变更状态" role="status" style="margin: 10px 16px; border-radius: 20px; padding: 24px 16px; background: var(--surface-card); text-align: center">
+      <h2 style="margin: 0 0 6px; font-size: 17px">{{statusTitle}}</h2>
+      <p style="margin: 0; color: var(--fg-muted); font-size: 14px">{{statusBody}}</p>
+      <sc-if value="{{canRetry}}" hint-placeholder-val="{{ false }}">
+        <button type="button" style="min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--accent); font: inherit">重试</button>
+      </sc-if>
+    </section>
   </sc-if>
 
   <sc-if value="{{isFile}}" hint-placeholder-val="{{ false }}">
@@ -86,21 +97,29 @@ body{margin:0}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"screen":{"editor":"enum","options":["files","file"],"default":"files"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"screen":{"editor":"enum","options":["files","file","loading","empty","error","unavailable","binary"],"default":"files"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     // 手机变更视图（决策 0038）：先列改动文件和各自 +N −M，点进去看单个文件的统一 diff，不做左右并排；只读
     const screen = this.props.screen ?? 'files';
-    const list = screen !== 'file';
+    const list = screen !== 'file' && screen !== 'binary';
+    const statuses = {
+      loading: ['正在读取变更', '正在检查当前工作树。'],
+      empty: ['没有未提交的改动', '当前工作树与 HEAD 一致。'],
+      error: ['读取变更失败', '请检查电脑连接后重试。'],
+      unavailable: ['无法查看变更', '当前终端的工作目录不在 Git 工作树中。'],
+      binary: ['此文件无法预览', '二进制文件']
+    };
+    const status = statuses[screen] ?? [];
     const files = [
       ['apps/web/src/features/workbench/workspace-layout.tsx', 18, 4],
       ['apps/web/src/ui/pane-frame.tsx', 21, 6],
       ['apps/web/src/ui/pane-frame.spec.md', 5, 2],
-      ['docs/design/manifest.json', 2, 0]
+      ['docs/design/changes-check.md', 2, 0, true]
     ].map((f, i) => {
       const k = f[0].lastIndexOf('/');
-      return { name: f[0].slice(k + 1), dir: f[0].slice(0, k), add: '+' + f[1], del: '−' + f[2],
+      return { name: f[0].slice(k + 1), dir: f[0].slice(0, k), add: '+' + f[1], del: '−' + f[2], isNew: !!f[3],
         rowStyle: 'min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; text-decoration: none; color: var(--fg);' + (i ? ' border-top: 0.5px solid var(--line-hair);' : '') };
     });
     // 手机宽度只显示新行号；超长行截断，横向滑动看全（画板不画滚动条）
@@ -136,8 +155,9 @@ class Component extends DCLogic {
     const seg = 'width: 68px; height: 28px; display: grid; place-items: center; border-radius: 999px; font-size: 13px; text-decoration: none;';
     return {
       themeClass: theme === 'light' ? 'si-light' : 'si-dark',
-      isList: list, isFile: !list, files, diffLines,
-      navTitle: list ? 'SIGO-13 收尾' : 'workspace-layout.tsx',
+      isList: list, isFile: screen === 'file', showFiles: screen === 'files', files, diffLines,
+      hasStatus: status.length > 0, statusTitle: status[0] ?? '', statusBody: status[1] ?? '', canRetry: screen === 'error',
+      navTitle: list ? 'SIGO-13 收尾' : screen === 'binary' ? 'sample.trace' : 'workspace-layout.tsx',
       navSub: list ? 'claude · sigo-13' : '1 / 4 · apps/web/…/workbench',
       backHref: list ? 'IOSInbox.dc.html' : '#', backLabel: list ? '返回 Inbox' : '返回文件列表',
       glassRound: 'width: 44px; height: 44px; flex: none; border-radius: 999px; ' + glass + '; color: var(--fg); display: grid; place-items: center;',

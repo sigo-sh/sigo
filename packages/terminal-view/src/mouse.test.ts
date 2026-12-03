@@ -148,4 +148,17 @@ describe("鼠标上报", () => {
     expect(mounted.view.getScroll().offset).toBe(2);
     expect(mounted.view.getSelection()).toBe("L23");
   });
+
+  test("主屏鼠标上报启用时，触控板不足一行的滚动也不移动本地视口", async () => {
+    mounted = await mountForTest({ externalScroll: true });
+    await history(mounted);
+    await mounted.write("\x1b[>5u\x1b[?1000h\x1b[?1006h");
+    expect(wheelAt(mounted, 4, 2, -0.5).defaultPrevented).toBe(true);
+    expect(reports(mounted)).toEqual([]);
+    expect(wheelAt(mounted, 4, 2, -0.5).defaultPrevented).toBe(true);
+    expect(reports(mounted)).toEqual([["", "press", "wheelUp", 4, 2, 0]]);
+    expect(mounted.view.getScroll().offset).toBe(0);
+    await mounted.write("\x1b[?1000l");
+    expect(wheelAt(mounted, 4, 2, -0.5).defaultPrevented).toBe(false);
+  });
 });

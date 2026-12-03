@@ -3,7 +3,7 @@
 # 组件 · PaneCard 窗格卡片（PaneCard）
 
 - 源码：[PaneCard.dc.html](../PaneCard.dc.html)
-- 源码哈希：`sha256:9563ff71b9f1f966`
+- 源码哈希：`sha256:1b0881beb3c4c72a`
 - 页面标题：组件 · 窗格卡片
 - 分组：共享组件
 - 预览尺寸：720 × 240

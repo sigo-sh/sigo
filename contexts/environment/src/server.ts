@@ -11,6 +11,7 @@ export type {
   CoreDocuments,
   CoreGrid,
   CoreMachineTarget,
+  CoreObservationRoute,
   CoreRunRequest,
   CoreSession,
   CoreSessionsOptions,
@@ -85,3 +86,5 @@ export {
   type WorktreeRejection,
 } from "./infrastructure/worktree-add.ts";
 export type { RepositoryProjection, RepositoryWorktree } from "./contract.ts";
+
+export { openCoreFileTransfer, putMachineTerminalFile, type CoreFileTransfer } from "@sigo/hc-rpc";

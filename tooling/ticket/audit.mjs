@@ -11,7 +11,7 @@ const KEY = /\bSIGO-\d+\b/g;
  * leftovers 是本 worktree 的残留进程（见 processes.mjs）；不在 worktree 里复核时不传，跳过这一项。
  * @param {{id: string, issue: {status: string, description: string},
  *   comments: {content: string, created_at: string}[], commits: {sha: string, subject: string}[],
- *   dirty: string[], siblings: string[], leftovers?: {pid: number, command: string}[]}} input
+ *   dirty: string[], siblings: string[], leftovers?: {pid: number}[]}} input
  */
 export function auditTicket({ id, issue, comments, commits, dirty, siblings, leftovers }) {
   const checks = [];
@@ -40,10 +40,10 @@ export function auditTicket({ id, issue, comments, commits, dirty, siblings, lef
 
   if (leftovers?.length === 0) ok("后台进程", "无残留");
   else if (leftovers) {
-    const listed = leftovers.map((row) => `${row.pid} ${row.command.slice(0, 80)}`).join("；");
+    const pids = leftovers.map((row) => row.pid).join("、");
     fail(
       "后台进程",
-      listed,
+      `PID ${pids}`,
       `核对进程归属（${leftovers.map((row) => row.pid).join(", ")}），只停止本会话启动的残留进程，然后重跑 audit。`,
     );
   }

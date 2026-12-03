@@ -273,6 +273,11 @@
           "what": "终端主体的内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）",
           "why": "主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑",
           "ticket": "SIGO-140"
+        },
+        {
+          "what": "头部对齐 Herdr App 只留一行，不换行：状态图标、标题、副标题、控制提示、窗格菜单。`终端 | 对话` 分段切换收进窗格菜单（「视图」单选，「对话」不可用时置灰并在选项后写原因）；PTY `列×行` 不再显示，只留给读屏。",
+          "why": "窄窗格里头部换行吃掉终端行数（7 列窗格只剩 23 行）；大佬 2026-12-02 决定不背历史负担，与 Herdr App 对齐。",
+          "ticket": "待开票"
         }
       ]
     },
@@ -325,6 +330,11 @@
           "what": "终端主体的内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）",
           "why": "主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑",
           "ticket": "SIGO-140"
+        },
+        {
+          "what": "头部对齐 Herdr App 只留一行，不换行：状态图标、标题、副标题、控制提示、窗格菜单。`终端 | 对话` 分段切换收进窗格菜单（「视图」单选，「对话」不可用时置灰并在选项后写原因）；PTY `列×行` 不再显示，只留给读屏。",
+          "why": "窄窗格里头部换行吃掉终端行数（7 列窗格只剩 23 行）；大佬 2026-12-02 决定不背历史负担，与 Herdr App 对齐。",
+          "ticket": "待开票"
         }
       ]
     },
@@ -1255,6 +1265,11 @@
           "what": "观察宽终端时，右上角迷你视口随横向滚动和尺寸变化更新，列数直接显示在提示旁；底色沿用统一的 surface-float 实色",
           "why": "SIGO-220 读取真实终端列数与原生滚动位置。提示使用实色底提升深浅主题里的可读性；没有横向溢出时隐藏。画板状态 PNG 仍待截。",
           "ticket": "SIGO-220"
+        },
+        {
+          "what": "输入栏左侧提供系统粘贴，图片直接向终端插入路径，文本进入草稿。iOS 使用 UIPasteControl，Android 用粘贴键读取系统剪贴板。observe / control 两态的深浅参考 PNG 仍缺",
+          "why": "ADR-0027 要求用户触发原生粘贴，并由用户自行提交已插入的路径。本票仅实现粘贴。系统控件外观由平台决定，缺参考截图的四行保留对照缺口。",
+          "ticket": "SIGO-270"
         }
       ]
     },
@@ -1668,19 +1683,29 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "普通屏可通过翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示；到边界、备用屏、增强键盘或模式未同步时，让功能键继续走原有输入路径。",
+          "what": "主屏可通过工作台的翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示。动作到达边界、处于备用屏或模式未同步时，功能键继续走原有输入路径。",
           "why": "SIGO-240 沿用统一滚动区域、历史身份及 Host 模式。画板未呈现键盘触发和边界放行，各状态参考 PNG 缺失。",
           "ticket": "SIGO-240"
         },
         {
-          "what": "终端模式尚未同步或程序启用增强键盘时，视口暂停本地历史回看，并在显示操作旁说明原因。",
-          "why": "回看取决于 Host 报告的活动屏模式；画板尚未包含这两个状态。",
+          "what": "终端模式尚未同步时，视口暂停本地历史回看，并在显示操作旁说明原因。",
+          "why": "回看取决于 Host 报告的活动屏模式。画板尚未包含模式同步中的状态。",
           "ticket": "SIGO-232"
         },
         {
           "what": "终端反馈区显示显式复制或粘贴失败、模式待同步和粘贴结果未知。",
           "why": "画板未包含剪贴板反馈状态。失败后保留用户的输入位置并给出可行操作。",
           "ticket": "SIGO-233"
+        },
+        {
+          "what": "本机终端的图片粘贴在既有终端反馈区提示图片上传失败，或路径未写入、送达结果未知。",
+          "why": "画板未包含图片粘贴的反馈状态，各状态参考 PNG 缺失。沿用终端反馈区的文案与读屏语义。",
+          "ticket": "SIGO-267"
+        },
+        {
+          "what": "经中继的环境和机器目标沿用终端反馈区，并提示目标不可用或目标机路径无法粘贴。",
+          "why": "画板未包含跨机器图片粘贴的反馈状态，沿用既有反馈位置和读屏语义。",
+          "ticket": "SIGO-269"
         },
         {
           "what": "放大窗格和恢复拆分的状态见 docs/design/SIGO-238-layout-states.md",
@@ -1707,19 +1732,29 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "普通屏可通过翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示；到边界、备用屏、增强键盘或模式未同步时，让功能键继续走原有输入路径。",
+          "what": "主屏可通过工作台的翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示。动作到达边界、处于备用屏或模式未同步时，功能键继续走原有输入路径。",
           "why": "SIGO-240 沿用统一滚动区域、历史身份及 Host 模式。画板未呈现键盘触发和边界放行，各状态参考 PNG 缺失。",
           "ticket": "SIGO-240"
         },
         {
-          "what": "终端模式尚未同步或程序启用增强键盘时，视口暂停本地历史回看，并在显示操作旁说明原因。",
-          "why": "回看取决于 Host 报告的活动屏模式；画板尚未包含这两个状态。",
+          "what": "终端模式尚未同步时，视口暂停本地历史回看，并在显示操作旁说明原因。",
+          "why": "回看取决于 Host 报告的活动屏模式。画板尚未包含模式同步中的状态。",
           "ticket": "SIGO-232"
         },
         {
           "what": "终端反馈区显示显式复制或粘贴失败、模式待同步和粘贴结果未知。",
           "why": "画板未包含剪贴板反馈状态。失败后保留用户的输入位置并给出可行操作。",
           "ticket": "SIGO-233"
+        },
+        {
+          "what": "本机终端的图片粘贴在既有终端反馈区提示图片上传失败，或路径未写入、送达结果未知。",
+          "why": "画板未包含图片粘贴的反馈状态，各状态参考 PNG 缺失。沿用终端反馈区的文案与读屏语义。",
+          "ticket": "SIGO-267"
+        },
+        {
+          "what": "经中继的环境和机器目标沿用终端反馈区，并提示目标不可用或目标机路径无法粘贴。",
+          "why": "画板未包含跨机器图片粘贴的反馈状态，沿用既有反馈位置和读屏语义。",
+          "ticket": "SIGO-269"
         },
         {
           "what": "放大窗格和恢复拆分的状态见 docs/design/SIGO-238-layout-states.md",
@@ -1746,8 +1781,8 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "工具栏位于终端输出与进入说明之间，输入时额外提供「返回输出区」按钮。输出区保留既有「终端画面」名称，输入框和读屏输出列表各自命名。单个终端页沿用既有无窗格菜单结构。",
-          "why": "沿用窗格菜单和终端读屏结构，确保输出后按 Tab 可到菜单，并支持指针退出。",
+          "what": "不设底部终端工具栏，窗格菜单与其它窗格一致留在卡片标题栏；进入说明改为「按 Shift+Tab 可回到窗格标题栏」，输出区按 Shift+Enter 仍直接聚焦窗格菜单。输入时额外提供「返回输出区」按钮。输出区保留既有「终端画面」名称，输入框和读屏输出列表各自命名。单个终端页沿用既有无窗格菜单结构。",
+          "why": "底部单独一行只放菜单，位置随窗格状态在标题栏与底部间跳动；菜单统一放标题栏，键盘入口由 Shift+Enter 与 Shift+Tab 覆盖，并支持指针退出。",
           "ticket": "SIGO-229"
         },
         {
@@ -1759,6 +1794,11 @@
           "what": "Web 输出区可用 Shift+Enter 聚焦窗格菜单。Safari 提示 Tab 导航范围取决于浏览器设置。",
           "why": "画板按默认 Tab 次序描述工具栏。WebKit 默认导航可能跳过按钮，输出区提供显式入口并保留浏览器的自然 Tab 次序。",
           "ticket": "SIGO-228"
+        },
+        {
+          "what": "不再有终端下方的键盘说明条和「进入终端输入 / 返回输出区 / 校准退出键」按钮；未校准也能点一下终端直接输入。退出键校准入口移到快捷键设置（Web 与桌面同一入口），校准后输入时按它回到输出区。",
+          "why": "说明条在窄窗格里折成多行挤掉终端高度；大佬 2026-12-02 决定与 Herdr App 对齐，点一下就输入。",
+          "ticket": "待开票"
         }
       ],
       "fixture": "manual:verify-web"
@@ -1776,14 +1816,19 @@
       "status": "partial",
       "deviations": [
         {
-          "what": "工具栏位于终端输出与进入说明之间，输入时额外提供「返回输出区」按钮。输出区保留既有「终端画面」名称，输入框和读屏输出列表各自命名。单个终端页沿用既有无窗格菜单结构。",
-          "why": "沿用窗格菜单和终端读屏结构，确保输出后按 Tab 可到菜单，并支持指针退出。",
+          "what": "不设底部终端工具栏，窗格菜单与其它窗格一致留在卡片标题栏；进入说明改为「按 Shift+Tab 可回到窗格标题栏」，输出区按 Shift+Enter 仍直接聚焦窗格菜单。输入时额外提供「返回输出区」按钮。输出区保留既有「终端画面」名称，输入框和读屏输出列表各自命名。单个终端页沿用既有无窗格菜单结构。",
+          "why": "底部单独一行只放菜单，位置随窗格状态在标题栏与底部间跳动；菜单统一放标题栏，键盘入口由 Shift+Enter 与 Shift+Tab 覆盖，并支持指针退出。",
           "ticket": "SIGO-229"
         },
         {
           "what": "桌面提示展示当前有效退出组合，校准后可以显示 Ctrl+Shift+F12 或 Ctrl+Shift+F9。",
           "why": "画板展示默认 Shift+Escape，界面在设置确认保存后用同一提示位置展示本机组合。",
           "ticket": "SIGO-228"
+        },
+        {
+          "what": "不再有终端下方的键盘说明条和「进入终端输入 / 返回输出区 / 校准退出键」按钮；未校准也能点一下终端直接输入。退出键校准入口移到快捷键设置（Web 与桌面同一入口），校准后输入时按它回到输出区。",
+          "why": "说明条在窄窗格里折成多行挤掉终端高度；大佬 2026-12-02 决定与 Herdr App 对齐，点一下就输入。",
+          "ticket": "待开票"
         }
       ],
       "fixture": "manual:verify-desktop"
@@ -2024,6 +2069,94 @@
       },
       "status": "partial",
       "fixture": "manual:verify-web",
+      "deviations": []
+    },
+    {
+      "board": "BrandHalftone",
+      "state": {},
+      "platform": "desktop",
+      "target": {
+        "component": "apps/desktop/src/tray.ts#SigoTray"
+      },
+      "fixture": "manual:verify-desktop",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandHalftone",
+      "state": {},
+      "platform": "web",
+      "target": {
+        "component": "packages/brand/src/svg.ts#markSvg"
+      },
+      "fixture": "manual:verify-web",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandHalftone",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "packages/brand/src/mark.ts#mainMarkDots"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandHalftone",
+      "state": {},
+      "platform": "android",
+      "target": {
+        "component": "packages/brand/src/mark.ts#mainMarkDots"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandColor",
+      "state": {},
+      "platform": "desktop",
+      "target": {
+        "component": "packages/brand/src/mark.ts#nebulaColor"
+      },
+      "fixture": "manual:verify-desktop",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandColor",
+      "state": {},
+      "platform": "web",
+      "target": {
+        "component": "packages/brand/src/mark.ts#nebulaColor"
+      },
+      "fixture": "manual:verify-web",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandColor",
+      "state": {},
+      "platform": "ios",
+      "target": {
+        "component": "packages/brand/src/mark.ts#nebulaColor"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "BrandColor",
+      "state": {},
+      "platform": "android",
+      "target": {
+        "component": "packages/brand/src/mark.ts#nebulaColor"
+      },
+      "fixture": "manual:verify-mobile",
+      "status": "implemented",
       "deviations": []
     }
   ]

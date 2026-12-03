@@ -6,10 +6,13 @@ import {
 } from "@sigo/environment/contract";
 import { z } from "zod";
 
-import { controlHolderSchema, type ControlHolder } from "./control-holder.ts";
+import { controlHolderSchema } from "./control-holder.ts";
+import { terminalProgramSchema } from "./programs.ts";
 import { referencePart, terminalReferenceSchema, type TerminalReference } from "./reference.ts";
 
 export type { DirectoryFreshness, LocalCoreStatus };
+export { terminalProgramSchema, type TerminalProgram } from "./programs.ts";
+export { shownTitle, tabLabel, type TabLabelTerminal } from "./tab-label.ts";
 
 export { sameTerminalReference } from "./reference.ts";
 export { terminalReferenceSchema, type TerminalReference };
@@ -45,6 +48,7 @@ export const terminalSchema: z.ZodObject<{
   cwd: z.ZodOptional<z.ZodString>;
   exitCode: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
   finishedAt: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+  program: z.ZodOptional<typeof terminalProgramSchema>;
 }> = z.object({
   address: referencePart,
   name: z.string().nullable().default(null),
@@ -59,6 +63,10 @@ export const terminalSchema: z.ZodObject<{
   exitCode: z.number().int().nullable().optional(),
   /** 已结束终端的结束时间（毫秒时间戳）；不知道时不带。 */
   finishedAt: z.number().int().nonnegative().nullable().optional(),
+  /**
+   * 终端里跑的程序（Companion 按 herdr-app 的程序表认出）：标签没起名时据此显示。旧版 Companion 不带。
+   */
+  program: terminalProgramSchema.optional(),
 });
 
 /**
@@ -256,6 +264,7 @@ export const terminalControlEventSchema: z.ZodObject<{
   holder: z.ZodOptional<typeof controlHolderSchema>;
   viewers: z.ZodOptional<z.ZodArray<typeof controlHolderSchema>>;
   visibilityRevision: z.ZodOptional<z.ZodNumber>;
+  imagePaste: z.ZodOptional<z.ZodLiteral<true>>;
 }> = controlVersionSchema.extend({
   kind: z.literal("control"),
   owner: z.enum(["none", "self", "other"]),
@@ -267,6 +276,7 @@ export const terminalControlEventSchema: z.ZodObject<{
    */
   viewers: z.array(controlHolderSchema).max(MAX_VIEWERS).optional(),
   visibilityRevision: z.int().positive().optional(),
+  imagePaste: z.literal(true).optional(),
 });
 export type TerminalControlEvent = z.infer<typeof terminalControlEventSchema>;
 
@@ -277,18 +287,7 @@ export const terminalObserveEventSchema: z.ZodDiscriminatedUnion<
       rows: z.ZodNumber;
       kind: z.ZodLiteral<"resize">;
     }>,
-    z.ZodObject<{
-      streamId: z.ZodUUID;
-      generation: z.ZodUUID;
-      kind: z.ZodLiteral<"control">;
-      owner: z.ZodEnum<{
-        none: "none";
-        self: "self";
-        other: "other";
-      }>;
-      holder: z.ZodOptional<typeof controlHolderSchema>;
-      viewers: z.ZodOptional<z.ZodArray<typeof controlHolderSchema>>;
-    }>,
+    typeof terminalControlEventSchema,
     z.ZodObject<{
       kind: z.ZodLiteral<"data">;
       data: z.ZodBase64;
@@ -347,13 +346,7 @@ export function readTerminalLink(search: string):
 const MAX_EVENT_LENGTH = 6 * 1024 * 1024;
 
 export async function* readTerminalEvents(chunks: AsyncIterable<string>): AsyncGenerator<
-  | {
-      streamId: string;
-      generation: string;
-      kind: "control";
-      owner: "none" | "self" | "other";
-      holder?: ControlHolder | undefined;
-    }
+  | TerminalControlEvent
   | {
       cols: number;
       rows: number;
@@ -380,3 +373,5 @@ export async function* readTerminalEvents(chunks: AsyncIterable<string>): AsyncG
   }
   if (pending) throw new Error("Incomplete terminal event.");
 }
+
+export * from "./image-paste-contract.ts";

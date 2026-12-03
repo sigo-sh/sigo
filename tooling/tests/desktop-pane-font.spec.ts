@@ -3,7 +3,13 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { cleanUp, layoutRpc, seedSinglePaneSpace, startCore } from "./core-fixture.ts";
+import {
+  captureScreen,
+  cleanUp,
+  layoutRpc,
+  seedSinglePaneSpace,
+  startCore,
+} from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import { nativeKey, type Modifier } from "./desktop-keyboard.ts";
 
@@ -235,7 +241,7 @@ test("桌面窗格字号菜单可用键盘进入，字号快捷键只调整终�
   }
 });
 
-test("桌面按模式本地翻页，程序收到备用屏和增强模式的真实按键 @desktop", async () => {
+test("桌面主屏增强键盘时仍可本地翻页，备用屏收到协商后的真实按键 @desktop", async () => {
   const testInfo = test.info();
   test.skip(
     process.env.SIGO_TEST_DESKTOP !== "1" ||
@@ -261,14 +267,15 @@ test("桌面按模式本地翻页，程序收到备用屏和增强模式的真�
       .getByRole("region", { name: "history-probe 终端" })
       .getByRole("region", { name: "终端画面" });
     const canvas = viewport.locator("canvas");
+    const screen = await captureScreen(page);
     const latest = page.getByRole("button", { name: "回到最新" });
-    const status = page.getByRole("status").filter({ hasText: "程序正在处理滚动" });
     const top = () => viewport.evaluate((element) => element.scrollTop);
     const max = () => viewport.evaluate((element) => element.scrollHeight - element.clientHeight);
     const keys = async () => (await probe()).keys;
     const hex = (bytes: string) => Buffer.from(bytes).toString("hex");
     const legacy = "a\x1b[1;9F\x1b[5~\x1b[H\x1b[F";
-    const enhanced = legacy + "e\x1b[5;9~\x1b[5;9:2~\x1b[5;9:3~";
+    const alternate = legacy + "ev\x1b[6;9~";
+    const enhanced = alternate + "e\x1b[5;9~\x1b[5;9:2~\x1b[5;9:3~";
     await expect(canvas).toBeVisible();
     await viewport.press("Enter");
     await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
@@ -277,6 +284,7 @@ test("桌面按模式本地翻页，程序收到备用屏和增强模式的真�
     const before = await probe();
     await expect.poll(top).toBeGreaterThan(0);
     await expect.poll(async () => Math.abs((await top()) - (await max()))).toBeLessThan(1);
+    const mainRange = await max();
 
     await test.step("普通屏翻页重叠一行，顶底动作不发键", async () => {
       await viewport.focus();
@@ -299,7 +307,7 @@ test("桌面按模式本地翻页，程序收到备用屏和增强模式的真�
       expect(await probe()).toEqual(before);
     });
 
-    await test.step("普通功能键原样发送，增强 PageUp 保留按下、连发和松开", async () => {
+    await test.step("普通功能键原样发送，主屏增强键盘时滚轮和工作台翻页仍可回看", async () => {
       await viewport.press("Enter");
       await expect(page.getByRole("textbox", { name: "终端输入" })).toBeFocused();
       await nativeKey(desktop, "End", ["meta"]);
@@ -308,30 +316,48 @@ test("桌面按模式本地翻页，程序收到备用屏和增强模式的真�
       await page.keyboard.press("End");
       await expect.poll(keys).toBe(hex(legacy));
       await page.keyboard.insertText("e");
-      await expect(status).toBeVisible();
+      await expect.poll(() => screen(canvas)).toContain(`KEYS[${hex(legacy + "e")}]`);
       await nativeKey(desktop, "=", ["meta"]);
       await expect(viewport).toHaveAttribute("data-scene-font-size", "15");
       await nativeKey(desktop, "0", ["meta"]);
       await expect(viewport).toHaveAttribute("data-scene-font-size", "14");
       await expect.poll(probe).toEqual({ ...before, keys: hex(legacy + "e") });
-      await nativeKey(desktop, "PageUp", ["meta"], 1);
-      await expect.poll(keys).toBe(hex(enhanced));
-      await expect(status).toBeHidden();
+      const box = await canvas.boundingBox();
+      if (!box) throw new Error("终端画布未显示。");
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, -600);
+      await expect(latest).toBeVisible();
+      expect(await probe()).toEqual({ ...before, keys: hex(legacy + "e") });
+      await viewport.screenshot({ path: testInfo.outputPath("inline-wheel.png") });
+      await nativeKey(desktop, "End", ["meta"]);
+      await expect(latest).toBeHidden();
+      await nativeKey(desktop, "PageUp", ["meta"]);
+      await expect(latest).toBeVisible();
+      expect(await probe()).toEqual({ ...before, keys: hex(legacy + "e") });
+      await nativeKey(desktop, "End", ["meta"]);
       await expect(latest).toBeHidden();
     });
 
-    await test.step("备用屏不滚主屏历史，回主屏后可继续回看", async () => {
+    await test.step("备用屏保留增强 PageUp 的按下、连发和松开，回主屏后恢复历史", async () => {
       await page.keyboard.insertText("v");
-      await expect.poll(max).toBeLessThanOrEqual(1);
+      await expect.poll(max).toBeLessThan(mainRange / 2);
       await nativeKey(desktop, "PageDown", ["meta"]);
-      await expect.poll(keys).toBe(hex(enhanced + "v\x1b[6;9~"));
+      await expect.poll(keys).toBe(hex(alternate));
+      await page.keyboard.insertText("e");
+      await expect.poll(() => screen(canvas)).toContain(`KEYS[${hex(alternate + "e")}]`);
+      await nativeKey(desktop, "PageUp", ["meta"], 1);
+      await expect.poll(keys).toBe(hex(enhanced));
+      expect(await max()).toBeLessThan(mainRange / 2);
       await page.keyboard.insertText("b");
-      await expect.poll(max).toBeGreaterThan(0);
+      await expect.poll(max).toBeGreaterThan(mainRange / 2);
+      if ((await max()) - (await top()) >= 1) await nativeKey(desktop, "End", ["meta"]);
+      await expect.poll(async () => Math.abs((await top()) - (await max()))).toBeLessThan(1);
+      const restoredTop = await top();
       await nativeKey(desktop, "PageUp", ["meta"]);
-      await expect(latest).toBeVisible();
+      await expect.poll(top).toBeLessThan(restoredTop);
       expect(await probe()).toEqual({
         ...before,
-        keys: hex(enhanced + "v\x1b[6;9~b"),
+        keys: hex(enhanced + "b"),
       });
       console.log("分页前后真实 PTY", before, await probe());
     });

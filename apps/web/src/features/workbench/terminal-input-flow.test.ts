@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest";
 
 import { environmentClient } from "../environment/environment-api.ts";
-import type { HostInputEvent } from "./host-control.ts";
-import { InputFlow } from "./terminal-input-flow.ts";
+import { HostInput, type HostInputEvent } from "./host-control.ts";
+import { InputFlow, REDRAW_RESTORE_MS } from "./terminal-input-flow.ts";
 import type { ViewerConnection } from "./terminal-session-types.ts";
 
 it("接管条件尚未就绪时，排队按下的松开跟在同一队列且不触发接管", () => {
@@ -123,4 +123,105 @@ it("区分输入结果未知（unknown）与未发送（unsent），并拦截旧
     1,
   );
   expect(viewer.control).toBeUndefined();
+});
+
+function redrawFixture(canWrite: boolean) {
+  const flow = new InputFlow({
+    viewport: () => null,
+    panel: () => null,
+    visible: () => true,
+    setError: vi.fn(),
+    setUndelivered: vi.fn(),
+    setNotice: vi.fn(),
+    syncControl: vi.fn(),
+  });
+  // 只替换重绘会碰到的两个方法；其余私有状态不参与。
+  const host: HostInput = Object.create(HostInput.prototype);
+  vi.spyOn(host, "canWrite").mockReturnValue(canWrite);
+  const sizes: { cols: number; rows: number }[] = [];
+  vi.spyOn(host, "resize").mockImplementation((grid) => {
+    sizes.push({ cols: grid.cols, rows: grid.rows });
+  });
+  const viewer: ViewerConnection = {
+    client: environmentClient({ via: "local", environmentId: "redraw" }),
+    signal: new AbortController().signal,
+    visible: true,
+    visibilityRevision: 1,
+    requestedVisibility: true,
+    disconnect: vi.fn(),
+    observeSize: vi.fn(),
+    pendingInput: [],
+    host,
+    targetGrid: { cols: 80, rows: 24 },
+  };
+  return { flow, viewer, sizes };
+}
+
+it("持有输入权时重绘先缩一行，隔一段时间再改回，目标尺寸不变", () => {
+  vi.useFakeTimers();
+  try {
+    const { flow, viewer, sizes } = redrawFixture(true);
+
+    expect(flow.redraw(viewer)).toBe(true);
+    // 两次尺寸不能连着发：程序只会收到一次合并的 SIGWINCH，读到的仍是原尺寸。
+    expect(sizes).toEqual([{ cols: 80, rows: 23 }]);
+    vi.advanceTimersByTime(REDRAW_RESTORE_MS);
+    expect(sizes).toEqual([
+      { cols: 80, rows: 23 },
+      { cols: 80, rows: 24 },
+    ]);
+    expect(viewer.targetGrid).toEqual({ cols: 80, rows: 24 });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("单行终端重绘改成两行再改回", () => {
+  vi.useFakeTimers();
+  try {
+    const { flow, viewer, sizes } = redrawFixture(true);
+    viewer.targetGrid = { cols: 40, rows: 1 };
+
+    expect(flow.redraw(viewer)).toBe(true);
+    vi.advanceTimersByTime(REDRAW_RESTORE_MS);
+    expect(sizes).toEqual([
+      { cols: 40, rows: 2 },
+      { cols: 40, rows: 1 },
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("等待改回期间窗格换了尺寸或连接结束，不再改回旧尺寸", () => {
+  vi.useFakeTimers();
+  try {
+    const resized = redrawFixture(true);
+    resized.flow.redraw(resized.viewer);
+    resized.viewer.targetGrid = { cols: 100, rows: 30 };
+    vi.advanceTimersByTime(REDRAW_RESTORE_MS);
+    expect(resized.sizes).toEqual([{ cols: 80, rows: 23 }]);
+
+    const controller = new AbortController();
+    const ended = redrawFixture(true);
+    ended.viewer.signal = controller.signal;
+    ended.flow.redraw(ended.viewer);
+    controller.abort();
+    vi.advanceTimersByTime(REDRAW_RESTORE_MS);
+    expect(ended.sizes).toEqual([{ cols: 80, rows: 23 }]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("没有输入权或不可见时不重绘，也不改尺寸", () => {
+  const readOnly = redrawFixture(false);
+  expect(readOnly.flow.canRedraw(readOnly.viewer)).toBe(false);
+  expect(readOnly.flow.redraw(readOnly.viewer)).toBe(false);
+  expect(readOnly.sizes).toEqual([]);
+
+  const hidden = redrawFixture(true);
+  hidden.viewer.visible = false;
+  expect(hidden.flow.redraw(hidden.viewer)).toBe(false);
+  expect(hidden.sizes).toEqual([]);
 });

@@ -1,4 +1,4 @@
-// 终端模式跟踪：只镜像按键栏需要知道的两种模式，不替代原生 surface 自己的解析。
+// 终端模式跟踪：镜像按键栏和受保护粘贴需要的模式，不替代原生 surface 自己的解析。
 //
 // - DECCKM（应用光标键，`ESC [ ? 1 h` / `l`）：普通方向键从 CSI（`ESC [ A`）变成 SS3（`ESC O A`）。
 // - kitty 键盘协议（`ESC [ > flags u` 等）：开了协议后 Ctrl / Alt + Tab、Enter、Esc、退格用
@@ -26,12 +26,14 @@ function isCsiFinal(code: number): boolean {
 
 export interface TerminalModeTracker {
   readonly state: TerminalModes;
+  readonly bracketedPaste: boolean;
   reset(): void;
   consume(data: string): boolean;
 }
 
 class ModeTracker implements TerminalModeTracker {
   private applicationCursorKeys = false;
+  bracketedPaste = false;
   private kittyStack: number[] = [0];
   private pending = "";
 
@@ -44,6 +46,7 @@ class ModeTracker implements TerminalModeTracker {
 
   reset(): void {
     this.applicationCursorKeys = false;
+    this.bracketedPaste = false;
     this.kittyStack = [0];
     this.pending = "";
   }
@@ -56,7 +59,10 @@ class ModeTracker implements TerminalModeTracker {
     let offset = 0;
     while (offset < text.length) {
       const start = text.indexOf(`\x1b[`, offset);
-      if (start === -1) break;
+      if (start === -1) {
+        if (text.endsWith("\x1b")) this.pending = "\x1b";
+        break;
+      }
       let end = start + 2;
       while (end < text.length && !isCsiFinal(text.charCodeAt(end))) end += 1;
       if (end >= text.length) {
@@ -76,13 +82,12 @@ class ModeTracker implements TerminalModeTracker {
 
   private applyCsi(parameters: string, final: number): void {
     if (final === 0x68 || final === 0x6c) {
-      // h / l：DEC 私有模式。只关心 1（DECCKM），参数可能是 `?1;2` 这种组合。
+      // h / l：DEC 私有模式。只跟踪 DECCKM 和 bracketed paste，支持组合参数。
       if (!parameters.startsWith("?")) return;
-      const modes = parameters
-        .slice(1)
-        .split(";")
-        .map((part) => Number.parseInt(part, 10));
-      if (modes.includes(1)) this.applicationCursorKeys = final === 0x68;
+      for (const mode of parameters.slice(1).split(";")) {
+        if (mode === "1") this.applicationCursorKeys = final === 0x68;
+        if (mode === "2004") this.bracketedPaste = final === 0x68;
+      }
       return;
     }
     if (final !== 0x75) return; // u：kitty 键盘协议

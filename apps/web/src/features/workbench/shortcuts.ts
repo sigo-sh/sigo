@@ -69,6 +69,7 @@ function shortcutTarget(id: ShortcutId) {
   if (targets?.size === 1) return targets.values().next().value;
 }
 const pageZoomKey = Symbol();
+let nativePasteGesture: { target: EventTarget; identity: string } | undefined;
 const consumedKeys = new Map<string, ShortcutId | typeof pageZoomKey | null>();
 // 只给同一次 DOM 事件授权。连发和松开由已经收到按下的终端视图负责。
 const forwardedHostKeys = new WeakSet<KeyboardEvent>();
@@ -89,6 +90,7 @@ export const terminalKeyPolicy = {
 interface TerminalKeyboardState {
   isComposing(): boolean;
   hasFocus?: () => boolean;
+  forwardPasteKey?: () => boolean;
 }
 
 const terminalCompositions = new WeakMap<EventTarget, TerminalKeyboardState>();
@@ -137,8 +139,13 @@ export function registerTerminalComposition(
   viewport: HTMLElement,
   isComposing: () => boolean,
   hasFocus?: () => boolean,
+  forwardPasteKey?: () => boolean,
 ) {
-  terminalCompositions.set(viewport, { isComposing, ...(hasFocus && { hasFocus }) });
+  terminalCompositions.set(viewport, {
+    isComposing,
+    ...(hasFocus && { hasFocus }),
+    ...(forwardPasteKey && { forwardPasteKey }),
+  });
   return () => {
     terminalCompositions.delete(viewport);
   };
@@ -188,6 +195,7 @@ function onKeyDown(
   desktopMatch: ReturnType<typeof startDesktopShortcuts>["match"] | undefined,
   zoom: DesktopWorkbench["shortcuts"]["zoom"],
 ) {
+  nativePasteGesture = undefined;
   const target = event.target;
   if (
     target instanceof HTMLElement &&
@@ -220,6 +228,8 @@ function onKeyDown(
       (desktopMatch ? desktopMatch(event).action : terminal && matchWebAction(event)) === consumed;
     consume(event);
     if (repeatAction) runShortcut(consumed);
+    if (desktopMatch && consumed === "paste" && nativePasteChord(event) && target)
+      nativePasteGesture = { target, identity };
     return;
   }
   consumedKeys.delete(identity);
@@ -232,7 +242,9 @@ function onKeyDown(
   if (event.target && terminalCompositions.has(event.target) && matchesTerminalEntry(event)) return;
   const desktop = desktopMatch?.(event);
   if (terminal) confirmOptionLayoutKey(event, layout);
-  const id = desktop ? desktop.action : terminal && matchWebAction(event);
+  const id = desktop
+    ? (desktop.action ?? (terminal && desktopSystemPaste(event) ? "paste" : undefined))
+    : terminal && matchWebAction(event);
   if (terminal && id && isTerminalEditShortcut(id)) {
     editingKeys.set(event, id);
     forwardedHostKeys.add(event);
@@ -242,6 +254,14 @@ function onKeyDown(
     if (
       terminal &&
       (desktop?.forwardSidebar ||
+        (desktop &&
+          configuration.environment.platform !== "windows" &&
+          event.key.toLowerCase() === "v" &&
+          event.ctrlKey &&
+          !event.shiftKey &&
+          !event.altKey &&
+          !event.metaKey &&
+          terminalKeyboardState(document.activeElement)?.forwardPasteKey?.()) ||
         (configuration.environment.platform === "macos" &&
           resolveDesktopShortcut(shortcutPress(event), "macos", TERMINAL_EDIT_SHORTCUTS)) ||
         (!desktop &&
@@ -255,7 +275,32 @@ function onKeyDown(
     return;
   }
   consumedKeys.set(identity, id);
+  if (desktop && terminal && target && id === "paste" && nativePasteChord(event))
+    nativePasteGesture = { target, identity };
   consume(event);
+}
+
+/** Electron 的终端输入区直接使用原生剪贴板，其余编辑区保留系统粘贴。 */
+function desktopSystemPaste(event: KeyboardEvent) {
+  return (
+    configuration.environment.platform === "macos" &&
+    event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "v"
+  );
+}
+
+function nativePasteChord(event: KeyboardEvent) {
+  if (desktopSystemPaste(event)) return true;
+  return (
+    configuration.environment.platform !== "macos" &&
+    event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    event.key.toLowerCase() === "v"
+  );
 }
 
 function shortcutPress(event: KeyboardEvent) {
@@ -321,10 +366,19 @@ function dispatchPageZoom(
 
 function onKeyUp(event: KeyboardEvent) {
   const identity = keyIdentity(event);
+  if (nativePasteGesture?.identity === identity) nativePasteGesture = undefined;
   if (identity && consumedKeys.delete(identity)) consume(event);
 }
 
+/** 只消费同一原生粘贴手势在同一输入目标随后产生的一次 paste。 */
+export function consumeNativePaste(event: Event): boolean {
+  if (!nativePasteGesture || nativePasteGesture.target !== event.target) return false;
+  nativePasteGesture = undefined;
+  return true;
+}
+
 function resetConsumedKeys() {
+  nativePasteGesture = undefined;
   consumedKeys.clear();
 }
 

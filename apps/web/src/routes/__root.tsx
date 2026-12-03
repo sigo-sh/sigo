@@ -48,7 +48,14 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         ? [{ name: "sigo-local-environment", content: devLocalEnvironment }]
         : []),
     ],
-    links: [{ rel: "stylesheet", href: stylesUrl }],
+    links: [
+      { rel: "stylesheet", href: stylesUrl },
+      // 标识小尺寸版（SIGO-275，pnpm brand:generate 导出）：SVG 跟随深浅色，PNG 是不认 SVG 的退路。
+      { rel: "icon", href: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { rel: "icon", href: "/favicon-16.png", sizes: "16x16", type: "image/png" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+    ],
   }),
   shellComponent: RootDocument,
   component: RootLayout,

@@ -303,9 +303,8 @@ export function close(
 
 /** 只在执行会话所在的 worktree 里查残留进程；主检出上跑着大佬自己的进程，不查。 */
 function leftoversIn(dir, processes) {
-  const rows = processes();
-  if (rows.length === 0) return [];
-  return dir === mainRoot(dir) ? undefined : leftoversOf(rows, { dir, self: process.pid });
+  if (dir === mainRoot(dir)) return;
+  return leftoversOf(processes(), { dir, self: process.pid });
 }
 
 /** 只读复核。processes 读本机进程表，测试可换成固定表。 */

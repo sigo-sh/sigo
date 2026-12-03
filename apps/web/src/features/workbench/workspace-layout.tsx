@@ -1,7 +1,17 @@
 import type { RepositoryProjection } from "@sigo/environment/contract";
 import { spaceName as resolveSpaceName } from "@sigo/layout/client";
-import { layoutIds, type LayoutIntent, type LayoutNode } from "@sigo/layout/contract";
-import type { ControlHolder, InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
+import {
+  layoutIds,
+  nodeTerminals,
+  type LayoutIntent,
+  type LayoutNode,
+} from "@sigo/layout/contract";
+import {
+  tabLabel,
+  type ControlHolder,
+  type InboxEntry,
+  type TerminalDirectory,
+} from "@sigo/terminals/contract";
 import { useMutation } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
@@ -55,7 +65,7 @@ import {
 import { dialogComputers } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
 import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
-import { PaneContextMenu, PaneMenuButton } from "./pane-menu.tsx";
+import { PaneContextMenu, PaneMenuButton, type PaneMenuProps } from "./pane-menu.tsx";
 import {
   cancelPaneNavigation,
   pausePaneInput,
@@ -276,7 +286,7 @@ function CoreWorkspace({
 
   const spaces = layout.data?.value?.spaces ?? [];
   const space = spaces.find(({ id }) => id === spaceId) ?? spaces[0];
-  // 没起名时的展示名与侧栏 Spaces 一致：按检出/首终端落点自动命名，再退回 Space N、标签 N。
+  // 没起名时的展示名与侧栏 Spaces 一致：按检出/首终端落点自动命名，再退回 Space N。
   const spaceName = space && resolveSpaceName(space, spaces.indexOf(space), layout.data ?? {});
   const selectedTab =
     space &&
@@ -936,9 +946,15 @@ function CoreWorkspace({
     });
   }
 
-  const namedTabs = (space?.tabs ?? []).map(({ id, name, root }, index) => ({
+  // 标签名与 herdr-app 一致：起过名用名字，否则跟随主窗格的 agent 标题或程序名（tabLabel）。
+  const namedTabs = (space?.tabs ?? []).map(({ id, name, root }) => ({
     id,
-    name: name?.trim() || `标签 ${index + 1}`,
+    name: tabLabel(
+      { name, panes: nodeTerminals(root) },
+      core.terminals,
+      id === tab?.id && !!expanded,
+    ),
+    storedName: name ?? "",
     status: tabStatus(root, { environmentId, coreId: core.coreId }, inbox?.entries ?? []),
   }));
   const adjustmentBlocked = disabled || !!zoomBlocked || creating || !!ending;
@@ -1599,7 +1615,7 @@ function WorkspacePane({
   // 已上报的终端用 Inbox 里的前台 cwd（跟着 cd 变）；普通终端退回目录里的 cwd。
   const worktree = worktreeNameAt(repository, reported?.cwd ?? entry?.cwd);
   const title = node.title || reported?.title || entry?.name || entry?.title || address || "窗格";
-  const menu = {
+  const menu: PaneMenuProps = {
     expanded,
     zoomDisabled,
     onToggleExpand,
@@ -1609,8 +1625,17 @@ function WorkspacePane({
       close: { disabled: closeDisabled, onClose },
       end: { disabled: closeDisabled || !address, onEnd },
     }),
+    // 对话视图的数据层（ADR-0012）还没接上：菜单里「对话」置灰写原因，不隐藏。
+    ...(live && {
+      view: {
+        current: "terminal",
+        chatAvailable: false,
+        reason: reported?.agent ? CHAT_NOT_CONNECTED_REASON : "普通终端没有对话记录",
+        onView: () => undefined,
+      },
+    }),
   };
-  // 头部依次是状态图标、标题、副标题、列×行、控制胶囊、`终端 | 对话` 切换（PaneCard 画板），最右是窗格菜单。
+  // 头部只有一行（对齐 Herdr App）：状态图标、标题、副标题、控制提示，最右是窗格菜单；`终端 | 对话` 在菜单里。
   function frame(chrome: TerminalChrome | undefined, content: ReactNode) {
     const offline = !exited && lost && Boolean(chrome?.footer);
     return (
@@ -1641,13 +1666,7 @@ function WorkspacePane({
               </>
             )
           }
-          // 对话视图的数据层（ADR-0012）还没接上：分段切换常驻，「对话」置灰写原因，不隐藏。
-          view="terminal"
-          chatAvailable={false}
-          chatUnavailableReason={
-            reported?.agent ? CHAT_NOT_CONNECTED_REASON : "普通终端没有对话记录"
-          }
-          menu={!live ? <PaneMenuButton {...menu} /> : undefined}
+          menu={<PaneMenuButton {...menu} />}
           notice={chrome?.banner}
           footer={
             exited ? (
@@ -1680,7 +1699,6 @@ function WorkspacePane({
       inboxEntry={reported}
       onConnectionEnd={coreLink.probeEnvironment ?? refreshTerminals}
       frame={frame}
-      keyboardToolbar={live && <PaneMenuButton {...menu} />}
       cardFocused={focused}
       visible={visible}
       retainCanvas={retainCanvas}

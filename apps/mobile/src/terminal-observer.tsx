@@ -42,10 +42,16 @@ import type { MobileEnvironmentProjectionState } from "./environment/environment
 import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { TerminalDetailHeader } from "./split/terminal-detail-header.tsx";
+import {
+  startTerminalClipboard,
+  type TerminalClipboardOperation,
+} from "./terminal-clipboard-operation.ts";
 import { TerminalConnectionBanner } from "./terminal-connection-banner.tsx";
+import { insertClipboardText, type DraftSelection } from "./terminal-draft-selection.ts";
 import { legacyControlKeys } from "./terminal-keys.ts";
 import { terminalPlaceSubtitle, type TerminalLink, type TerminalPlace } from "./terminal-link.ts";
 import { holderLabel, TerminalOtherInput } from "./terminal-other-input.tsx";
+import { TerminalSystemPaste } from "./terminal-system-paste.tsx";
 import { TerminalToolsMenu } from "./terminal-tools-menu.tsx";
 import { TerminalViewportScroll } from "./terminal-viewport-scroll.tsx";
 import { viewportSize } from "./terminal-viewport.ts";
@@ -82,9 +88,11 @@ interface Viewer {
   signal: AbortSignal;
   streamId?: string;
   firstFrameReceived: boolean;
+  cancelClipboard?: () => void;
   control?: TerminalControlEvent;
   receipt?: ControlReceipt;
   targetGrid?: TerminalGrid;
+  preferredGrid?: TerminalGrid;
   pending?: Operation;
   /** 接管生效后要发送一次的草稿。 */
   resend?: string;
@@ -143,6 +151,7 @@ export function TerminalObserver({
   setDraft,
   replyUnconfirmed,
   setReplyUnconfirmed,
+  clipboardFeedback,
   onAccessRequired,
   onViewing,
   onRetry,
@@ -152,6 +161,7 @@ export function TerminalObserver({
   tablet = false,
   headerHidden = false,
   keyboardInput = false,
+  visible = true,
 }: {
   link: TerminalLink;
   environment: EnvironmentConnection;
@@ -169,6 +179,12 @@ export function TerminalObserver({
   setDraft: Dispatch<SetStateAction<string>>;
   replyUnconfirmed: boolean;
   setReplyUnconfirmed: (unconfirmed: boolean) => void;
+  clipboardFeedback: {
+    isCurrentPaste: (paste: TerminalClipboardOperation) => boolean;
+    rememberPaste: (paste: TerminalClipboardOperation) => void;
+    pasteNotice: string;
+    setPasteNotice: (message: string) => void;
+  };
   /** 环境不再接受本设备：带拒绝原因；没有原因（只有 401）时按「凭据未被接受」处理。 */
   onAccessRequired: (reason?: AccessRefusal) => void;
   onViewing?: ((viewing: boolean) => void) | undefined;
@@ -189,10 +205,19 @@ export function TerminalObserver({
    * 弹出的键盘编码成终端字节，经同一条接管通道发出。手机仍只用回复草稿。
    */
   keyboardInput?: boolean;
+  visible?: boolean;
 }) {
   const terminal = useRef<TerminalSurface>(null);
   const viewer = useRef<Viewer | undefined>(undefined);
   const attemptSeq = useRef(0);
+  const clipboard = useRef<TerminalClipboardOperation | undefined>(undefined);
+  const { pasteNotice, setPasteNotice, isCurrentPaste, rememberPaste } = clipboardFeedback;
+  const draftSelection = useRef<DraftSelection | undefined>(undefined);
+  const draftRevision = useRef(0);
+  const [pasteSelection, setPasteSelection] = useState<DraftSelection>();
+  useEffect(() => {
+    if (!visible) clipboard.current?.cancel();
+  }, [visible]);
   const metrics = useRef<GridMetrics | undefined>(undefined);
   const bounds = useRef<{ width: number; height: number }>(undefined);
   const waiting = useRef<((metrics: GridMetrics) => void) | undefined>(undefined);
@@ -288,17 +313,23 @@ export function TerminalObserver({
   const subtitle = terminalPlaceSubtitle(place, link.reference.address, link.reference.coreId);
 
   function measureGrid() {
+    const grid = measureGridForConnection(viewer.current);
+    setPreferredGrid((current) => (grid && fitsGrid(current, grid) ? current : grid));
+  }
+
+  function measureGridForConnection(connection: Viewer | undefined) {
     const frame = bounds.current;
     const cells = metrics.current;
     if (!frame || !cells || frame.width < cells.cellWidth || frame.height < cells.cellHeight) {
-      setPreferredGrid(undefined);
+      if (connection) delete connection.preferredGrid;
       return;
     }
     const grid = {
       cols: Math.floor(frame.width / cells.cellWidth),
       rows: Math.floor(frame.height / cells.cellHeight),
     };
-    setPreferredGrid((current) => (fitsGrid(current, grid) ? current : grid));
+    if (connection) connection.preferredGrid = grid;
+    return grid;
   }
 
   function syncControl(connection: Viewer) {
@@ -328,6 +359,7 @@ export function TerminalObserver({
         previous.generation !== event.generation ||
         !sameHolder(previous.holder, event.holder));
     connection.control = event;
+    clipboard.current?.controlChanged(event);
     if (event.owner === "self") connection.inputHeld = true;
     if (changed) {
       setOtherInput({ holder: event.holder });
@@ -403,6 +435,7 @@ export function TerminalObserver({
       return;
     setLost(undefined);
     setOtherInput(undefined);
+    clipboard.current?.cancel();
     connection.resend = draft;
     continueReply(connection);
   }
@@ -593,6 +626,7 @@ export function TerminalObserver({
       inputBlocked
     )
       return;
+    clipboard.current?.cancel();
     const queued = [...(connection.keys ?? []), ...bytes];
     // 单次请求上限；持续按住也不会无限攒着。
     connection.keys = queued.slice(0, MAX_TERMINAL_INPUT_BYTES);
@@ -667,6 +701,7 @@ export function TerminalObserver({
     const { signal } = controller;
     const attemptId = ++attemptSeq.current;
     const connection: Viewer = { attemptId, signal, firstFrameReceived: false };
+    measureGridForConnection(connection);
     viewer.current = connection;
     const appState = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
@@ -745,6 +780,7 @@ export function TerminalObserver({
           }
         }
         if (signal.aborted || viewer.current !== connection) return;
+        connection.cancelClipboard?.();
         delete connection.keys;
         delete connection.resend;
         setKeysExpanded(false);
@@ -772,6 +808,7 @@ export function TerminalObserver({
         }
       } catch (cause) {
         if (signal.aborted || viewer.current !== connection) return;
+        connection.cancelClipboard?.();
         delete connection.keys;
         delete connection.resend;
         setKeysExpanded(false);
@@ -820,7 +857,50 @@ export function TerminalObserver({
     reconnectToken,
   ]);
 
+  function startPaste() {
+    const connection = viewer.current;
+    if (
+      !visible ||
+      readingText ||
+      status !== "observing" ||
+      !connection?.control ||
+      connection.signal.aborted ||
+      AppState.currentState !== "active"
+    )
+      return;
+    clipboard.current?.cancel();
+    setPasteNotice("");
+    const revision = draftRevision.current;
+    const selection = draftSelection.current;
+    const paste = startTerminalClipboard({
+      lifetime: connection.signal,
+      control: connection.control,
+      open: environment.openImageUpload,
+      prepare() {
+        const grid = connection.preferredGrid;
+        if (!grid || connection.pending === "take" || connection.pending === "send") return;
+        return { grid, bracketed: modeTracker.current.bracketedPaste };
+      },
+      ownsFeedback: () => isCurrentPaste(paste),
+      report: setPasteNotice,
+      onText(text) {
+        // 系统提供器读取期间若草稿已编辑，保留用户后来写入的内容。
+        if (draftRevision.current !== revision) return;
+        const inserted = insertClipboardText(draft, selection, text);
+        draftRevision.current += 1;
+        draftSelection.current = inserted.selection;
+        setDraft(inserted.value);
+        setPasteSelection(inserted.selection);
+      },
+    });
+    clipboard.current = paste;
+    rememberPaste(paste);
+    connection.cancelClipboard = () => paste.cancel();
+    return paste;
+  }
+
   async function readScreen() {
+    clipboard.current?.cancel();
     try {
       const screen = await terminal.current?.viewportText();
       if (screen !== undefined) setScreenText(screen);
@@ -875,7 +955,15 @@ export function TerminalObserver({
       historyOn={scrollHistory}
       onReadScreen={() => void readScreen()}
       onToggleHistory={() => setScrollHistory((current) => !current)}
-      onSpaces={tablet ? undefined : onSpaces}
+      onSpaces={
+        tablet
+          ? undefined
+          : onSpaces &&
+            (() => {
+              clipboard.current?.cancel();
+              onSpaces();
+            })
+      }
     />
   );
 
@@ -896,7 +984,15 @@ export function TerminalObserver({
             layout={tablet ? "tablet" : "phone"}
             title={title}
             subtitle={subtitle}
-            onBack={tablet ? undefined : onInbox}
+            onBack={
+              tablet
+                ? undefined
+                : onInbox &&
+                  (() => {
+                    clipboard.current?.cancel();
+                    onInbox();
+                  })
+            }
             trailing={toolsMenu}
             notice={
               !failed && otherInput ? (
@@ -940,6 +1036,13 @@ export function TerminalObserver({
             onRetry={onRetry}
             onSpaces={tablet ? undefined : onSpaces}
           />
+        )}
+        {pasteNotice && (
+          <View style={styles.alertRow}>
+            <Callout tone="warning" alert testID="terminal-paste-notice">
+              {pasteNotice}
+            </Callout>
+          </View>
         )}
         {operationError && (
           <View style={styles.alertRow}>
@@ -1033,7 +1136,16 @@ export function TerminalObserver({
             <ChatComposer
               testID="terminal-composer"
               value={draft}
-              onChangeText={setDraft}
+              onChangeText={(text) => {
+                draftRevision.current += 1;
+                setPasteSelection(undefined);
+                setDraft(text);
+              }}
+              selection={pasteSelection}
+              onSelectionChange={({ nativeEvent }) => {
+                draftSelection.current = nativeEvent.selection;
+                setPasteSelection(undefined);
+              }}
               readOnly={composerReadOnly}
               placeholder={
                 unavailable
@@ -1060,6 +1172,11 @@ export function TerminalObserver({
               autoCorrect={false}
               fadeColor={colors.surfaceTerminal}
               keysExpanded={keysExpanded}
+              {...(!sendDisabled &&
+                visible &&
+                !readingText && {
+                  leadingAction: <TerminalSystemPaste onStart={startPaste} />,
+                })}
               {...(keyBar !== undefined && { header: keyBar })}
               {...(!tablet &&
                 !sendDisabled && {

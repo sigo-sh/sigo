@@ -9,7 +9,6 @@ import {
   spaceCards,
   spaceCounts,
   spaceTabs,
-  tabDisplayName,
   unplacedTerminals,
 } from "./space-views.ts";
 
@@ -88,7 +87,7 @@ describe("spaceTabs", () => {
       },
       {
         id: "tab-b",
-        name: "标签 2",
+        name: "Terminal",
         panes: [{ address: "t9", label: "t9", live: false }],
       },
     ]);
@@ -148,13 +147,6 @@ describe("spaceTabs", () => {
         ],
       },
     ]);
-  });
-});
-
-describe("tabDisplayName", () => {
-  test("显式名优先，空名按序号补", () => {
-    expect(tabDisplayName({ name: " 开发 " }, 0)).toBe("开发");
-    expect(tabDisplayName({ name: " " }, 3)).toBe("标签 4");
   });
 });
 

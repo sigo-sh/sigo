@@ -3,7 +3,7 @@
 # iOS · Inbox（IOSInbox）
 
 - 源码：[IOSInbox.dc.html](../IOSInbox.dc.html)
-- 源码哈希：`sha256:0d207b5a1e360285`
+- 源码哈希：`sha256:d0a9d5471c171df5`
 - 页面标题：Sigo iOS Inbox
 - 分组：iOS
 - 预览尺寸：390 × 844

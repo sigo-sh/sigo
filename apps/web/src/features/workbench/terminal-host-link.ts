@@ -1,4 +1,4 @@
-import type { ScreenMirror } from "@sigo/terminal-host/client";
+import { TERMINAL_KEY_MODS, type ScreenMirror } from "@sigo/terminal-host/client";
 import { ALTERNATE_SCREEN_BIT } from "@sigo/terminal-host/contract";
 import type { TerminalRenderer } from "@sigo/terminal-renderer/client";
 import { mountTerminalView, type TerminalView, type TerminalViewHost } from "@sigo/terminal-view";
@@ -7,7 +7,7 @@ import type { Dispatch, SetStateAction } from "react";
 
 import { latencyTracer } from "../dev-hud/dev-hud-runtime.ts";
 import { currentTerminalLook } from "../settings/terminal-appearance.ts";
-import { HostInput } from "./host-control.ts";
+import { HostInput, type HostInputEvent } from "./host-control.ts";
 import type { HostTerminalRoute } from "./host-terminal.ts";
 import { LocalEcho } from "./local-echo.ts";
 import type { SceneImages } from "./scene-images.ts";
@@ -81,6 +81,7 @@ export function observeHostLink(
     !signal.aborted &&
     (linkGeneration === undefined || viewer.sessionGeneration === linkGeneration);
   viewer.sceneUnsent = () => ports.setError("输入没有发出。");
+  let routeGeneration = 0;
   let attachedViewport: ReturnType<AttachTerminalViewport>;
   let restoredReceipt: string | undefined;
   let owned = false;
@@ -162,6 +163,9 @@ export function observeHostLink(
       },
       portReplaced() {
         if (!isCurrentGeneration()) return;
+        routeGeneration++;
+        viewer.cancelClipboard?.();
+        viewer.terminal?.resetKeyOwnership();
         viewer.host?.onDisconnect();
         // Host 重启并交接新端口后重新进入首帧与本次输入权门控，确认新首帧与输入权前禁止输入。
         viewer.painted = false;
@@ -287,6 +291,7 @@ export function observeHostLink(
       },
       end(reason) {
         if (!isCurrentGeneration()) return;
+        viewer.cancelClipboard?.();
         viewer.host?.onDisconnect();
         if (!viewer.visible) ports.expireHidden();
         if (reason === "unavailable") return ports.setStatus("unavailable");
@@ -393,12 +398,14 @@ export function observeHostLink(
     // 本机已持有输入权才送，否则丢弃，不接管、不改 PTY 尺寸。
     view.on("input", ({ kind, data, at, key, mouse, pasteMode }) => {
       const mode = viewer.inputMode?.();
+      const event = key ? keyInput(key) : mouse ? { mouse } : undefined;
       if (key?.action === "release") {
-        const send = () => flow.sendRaw(viewer, "", undefined, { key });
+        const send = () => flow.sendRaw(viewer, "", undefined, event);
         if (mode !== "blocked" && viewer.sceneInput?.holdRelease(key.code, send)) return;
         send();
         return;
       }
+      if (kind === "key" || kind === "text" || kind === "paste") viewer.cancelClipboard?.();
       if (mode === "blocked" || element.closest("[inert], [hidden]")) {
         if (kind === "paste") ports.setError("未能粘贴。当前终端输入已暂停。");
         return;
@@ -419,21 +426,13 @@ export function observeHostLink(
         if (kind === "key" || kind === "paste" || kind === "text") {
           viewer.sceneInput?.hold(
             data,
-            () =>
-              flow.sendRaw(
-                viewer,
-                data,
-                kind === "key" ? at : undefined,
-                key ? { key } : undefined,
-                paste,
-              ),
+            () => flow.sendRaw(viewer, data, kind === "key" ? at : undefined, event, paste),
             key?.action === "press" ? key.code : undefined,
           );
         }
         return;
       }
       if ((kind === "mouse" || kind === "wheel") && (sizePending || !writable(viewer))) return;
-      const event = key ? { key } : mouse ? { mouse } : undefined;
       flow.sendRaw(viewer, data, kind === "key" ? at : undefined, event, paste);
     });
     // 焦点上报（SIGO-193）：输入框得到 / 失去焦点交给 Host，程序开了 DEC 1004 时收到 CSI I / O。
@@ -447,6 +446,23 @@ export function observeHostLink(
     reportCell(view);
     if (history.key) view.on("scroll", ({ offset }) => history.onScroll(offset));
     return view;
+  }
+
+  function keyInput(key: NonNullable<HostInputEvent["key"]>): HostInputEvent {
+    const chord = key.mods & ~(TERMINAL_KEY_MODS.capsLock | TERMINAL_KEY_MODS.numLock);
+    if (
+      !takesBeforeArbitration ||
+      key.unshifted !== "v".charCodeAt(0) ||
+      (key.action !== "release" && chord !== TERMINAL_KEY_MODS.ctrl) ||
+      !subscription.isDirect?.()
+    )
+      return { key };
+    // 等待接管或场景交接的按键仍绑定发起时的 Host 路由。
+    const generation = routeGeneration;
+    return {
+      key,
+      routeCurrent: () => generation === routeGeneration && subscription.isDirect?.() === true,
+    };
   }
 
   /** 格子的设备像素报给 Host（SIGO-193）：kitty 图片按它换算，接管时经 FACTS 告诉 core。 */

@@ -2,7 +2,7 @@
 // 否则用协议夹具模拟同一个 t7 终端。captureScreen 读 xterm 画到 canvas 上的文字。
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,6 +100,7 @@ export async function startCore(
     mode,
     agent,
     extraTerminals = [],
+    keepRecoveryProbe = false,
     sceneMarkers = false,
     floods = [],
     delayActiveAttach,
@@ -111,7 +112,9 @@ export async function startCore(
     sceneMarkers?: boolean | "continuous" | "one-shot" | "resize-redraw";
     agent?: FixtureAgent;
     /** 额外终端；可给启动目录（真实 core 用 --cwd，夹具写进 terminal.get 的 cwd）。 */
-    extraTerminals?: readonly (string | { name: string; cwd: string })[];
+    extraTerminals?: readonly (string | { name: string; cwd?: string; argv?: string[] })[];
+    /** 真实 core 在 keep 替换原进程时启动另一个探针，便于独立核对新实例。 */
+    keepRecoveryProbe?: boolean;
     /** 只对真实 core 生效：按名字起刷屏终端（flood.py），`history` 行长历史后每秒 `rate` 字节。 */
     floods?: readonly { name: string; history: number; rate: number }[];
     /** 协议夹具可扣住 active 回复，并等待收到对应通道的 CLOSE。 */
@@ -151,6 +154,15 @@ export async function startCore(
     });
 
   if (hc) {
+    const recoveryMonitor = keepRecoveryProbe ? join(root, "r.sock") : undefined;
+    if (recoveryMonitor) {
+      const config = join(root, "herdr-core");
+      mkdirSync(config, { recursive: true });
+      writeFileSync(
+        join(config, "config.toml"),
+        `shell = ${JSON.stringify(["python3", probe, recoveryMonitor, ...(mode ? [mode] : [])])}\n`,
+      );
+    }
     run("server", "start");
     try {
       for (let index = 1; index < 7; index++) {
@@ -226,6 +238,7 @@ export async function startCore(
         probeExtra: (index: number): Promise<ProbeReading> =>
           readProbe(join(root, `p${index}.sock`)),
         monitor,
+        recoveryMonitor,
         writeOutput: undefined,
         runs: undefined,
         update: (value: string) => run("keys", "t7", value),
@@ -295,7 +308,9 @@ export async function startCore(
     address: `t${index + 8}`,
     name: typeof terminal === "string" ? terminal : terminal.name,
     state: "live",
-    ...(typeof terminal !== "string" && { cwd: terminal.cwd }),
+    ...(typeof terminal !== "string" && terminal.cwd && { cwd: terminal.cwd }),
+    // argv 只对夹具生效：terminal.list 带上它，Companion 据此认程序（标签名）。
+    ...(typeof terminal !== "string" && terminal.argv && { argv: terminal.argv }),
   }));
   const probeTerminal: FixtureTerminal = { address: "t7", name, state: "live" };
   const terminals: FixtureTerminal[] = [probeTerminal, ...extra];
@@ -576,10 +591,14 @@ export async function startCore(
             state: terminal.state,
             ...(terminal.cwd ? { cwd: terminal.cwd } : {}),
             ...(terminal.title ? { title: terminal.title } : {}),
+            ...(terminal.argv ? { argv: terminal.argv } : {}),
             ...(terminal.state === "finished" && {
               exit_code: terminal.exitCode ?? 0,
               ...(terminal.finishedAt != null && { finished_ms: terminal.finishedAt }),
             }),
+            ...(!remote && agentFacts.get(terminal.address)?.status
+              ? { status: agentFacts.get(terminal.address)?.status }
+              : {}),
           });
           reply({
             terminals: [

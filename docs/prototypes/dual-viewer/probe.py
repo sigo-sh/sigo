@@ -31,6 +31,17 @@ def main():
     keys = bytearray()
     first_key_at = None
     prefix, suffix = MODES.get(sys.argv[2] if len(sys.argv) > 2 else "", (b"", b""))
+    if len(sys.argv) > 2 and sys.argv[2] == "bracketed-paste":
+        def disable_paste(_signal, _frame):
+            nonlocal prefix
+            prefix = b""
+            os.write(1, b"\x1b[?2004l\x1b[2;1HPASTE-MODE-OFF")
+
+        def output_while_pasting(_signal, _frame):
+            os.write(1, b"\x1b[2;1HOUTPUT-DURING-UPLOAD")
+
+        signal.signal(signal.SIGUSR1, disable_paste)
+        signal.signal(signal.SIGUSR2, output_while_pasting)
     if len(sys.argv) > 2 and sys.argv[2] == "keyboard-events":
         os.write(1, b"\x1b[>11u")
 

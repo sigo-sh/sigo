@@ -3,7 +3,7 @@
 # Desktop · 工作台 · 变更视图（MainChanges）
 
 - 源码：[MainChanges.dc.html](../MainChanges.dc.html)
-- 源码哈希：`sha256:2d78af677bf8f518`
+- 源码哈希：`sha256:426ca971f422a69a`
 - 页面标题：Sigo 工作台 · 变更视图
 - 分组：Desktop / Web
 - 预览尺寸：1440 × 900

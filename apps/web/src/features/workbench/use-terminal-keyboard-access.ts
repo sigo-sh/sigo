@@ -3,10 +3,9 @@ import {
   matchesTerminalEntry,
   matchesTerminalExit,
   TERMINAL_ENTRY,
-  terminalExitLabel,
   webKeyboardHost,
 } from "@sigo/keymap";
-import { useId, useLayoutEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import { useLayoutEffect, useState, type KeyboardEvent, type RefObject } from "react";
 
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import {
@@ -27,16 +26,15 @@ const browserKeyboardHost = webKeyboardHost(navigator.userAgent);
 export function useTerminalKeyboardAccess(
   connection: RefObject<ViewerConnection | null>,
   viewport: RefObject<HTMLDivElement | null>,
-  toolbar: RefObject<HTMLElement | null>,
   visible: boolean,
   viewing: boolean,
 ) {
   const desktop = !!useDesktopBridge();
   const calibration = useTerminalKeyboardCalibration(desktop ? "desktop" : "web");
+  // 和 Herdr App 一样点一下终端就输入：不再要求先校准退出键。校准过的退出键仍可把焦点送回输出区。
   const exit = effectiveTerminalExit(calibration);
-  const enabled = visible && exit !== undefined;
+  const enabled = visible;
   const [inputActive, setInputActive] = useState(false);
-  const guideId = useId();
   useLayoutEffect(() => {
     connection.current?.terminal?.setInputEnabled(enabled);
   }, [connection, enabled]);
@@ -47,6 +45,15 @@ export function useTerminalKeyboardAccess(
         element,
         () => connection.current?.terminal?.isComposing() ?? false,
         () => connection.current?.terminal?.hasFocus() ?? false,
+        () => {
+          const viewer = connection.current;
+          return (
+            viewer?.client.target.via === "local" &&
+            viewer.takesBeforeArbitration === true &&
+            !viewer.signal.aborted &&
+            viewer.hostFeed?.isDirect?.() === true
+          );
+        },
       );
   }, [connection, viewport]);
 
@@ -73,9 +80,12 @@ export function useTerminalKeyboardAccess(
       !event.ctrlKey &&
       !event.metaKey
     ) {
-      const trigger = toolbar.current?.querySelector<HTMLButtonElement>(
-        "button[data-pane-menu]:not(:disabled):not([aria-disabled=true])",
-      );
+      // 窗格菜单在卡片标题栏里，从输出区往上找所属卡片。
+      const trigger = viewport.current
+        ?.closest("[data-slot='pane-card']")
+        ?.querySelector<HTMLButtonElement>(
+          "button[data-pane-menu]:not(:disabled):not([aria-disabled=true])",
+        );
       if (
         trigger &&
         trigger.getClientRects().length > 0 &&
@@ -88,9 +98,9 @@ export function useTerminalKeyboardAccess(
       }
     }
     const terminal = connection.current?.terminal;
-    if (!terminal || !enabled || !viewing || !exit) return;
+    if (!terminal || !enabled || !viewing) return;
     const enterInput = event.target === event.currentTarget && matchesTerminalEntry(event);
-    const exitInput = terminal.hasFocus() && matchesTerminalExit(event, exit);
+    const exitInput = !!exit && terminal.hasFocus() && matchesTerminalExit(event, exit);
     if (
       terminal.hasFocus() &&
       canRunShortcut(event.nativeEvent) &&
@@ -118,15 +128,7 @@ export function useTerminalKeyboardAccess(
   return {
     enabled,
     desktop,
-    guideId,
     inputActive: enabled && inputActive,
-    exitLabel: exit === undefined ? undefined : terminalExitLabel(exit),
-    preferenceError:
-      calibration === "invalid"
-        ? "已保存的退出键无法读取。请重新校准后进入输入。"
-        : calibration === "unavailable"
-          ? "浏览器站点存储不可用。恢复存储权限后可校准退出键。"
-          : undefined,
     enter,
     focusOutput,
     viewportHandlers: {

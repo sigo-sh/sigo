@@ -32,7 +32,10 @@ import { consumeFocusKey, useShortcut, useShortcutHint } from "./shortcuts.ts";
 
 export interface WorkspaceTab {
   id: string;
+  /** 显示名（tabLabel）。 */
   name: string;
+  /** 布局里存的名字，没起名时为空；重命名框以它为初值，同 herdr-app。 */
+  storedName: string;
   status: InboxGroup;
 }
 
@@ -206,8 +209,8 @@ export function WorkspaceTabBar({
             <RenameField
               key={tab.id}
               label="标签名称"
-              value={tab.name}
-              onDone={(name, restore) => rename({ tabId: tab.id }, tab.name, name, restore)}
+              value={tab.storedName}
+              onDone={(name, restore) => rename({ tabId: tab.id }, tab.storedName, name, restore)}
               onCancel={(restore) => finishEditing(tab.id, restore)}
             />
           ) : (

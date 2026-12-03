@@ -44,6 +44,7 @@ import { ThemeProvider } from "./platform/theme/ThemeProvider.tsx";
 import { SplitShell } from "./split/split-shell.tsx";
 import { NoTerminalSelected, TerminalDetailHeader } from "./split/terminal-detail-header.tsx";
 import { useSplitLayout } from "./split/use-split-layout.ts";
+import type { TerminalClipboardOperation } from "./terminal-clipboard-operation.ts";
 import {
   openTerminalLink,
   reuseTerminalLink,
@@ -65,6 +66,7 @@ function TerminalScreen({
   fromInbox,
   tablet,
   headerHidden,
+  visible,
   onInbox,
   onSpaces,
   onViewing,
@@ -81,6 +83,7 @@ function TerminalScreen({
   tablet: boolean;
   /** 手机横屏且键盘弹出时收起页头。 */
   headerHidden: boolean;
+  visible: boolean;
   onInbox: () => void;
   onSpaces: () => void;
   onViewing: (viewing: boolean) => void;
@@ -93,6 +96,9 @@ function TerminalScreen({
   const [replyUnconfirmed, setReplyUnconfirmed] = useState(false);
   const environment = relayConnectionFor(link.service, link.environmentId);
   const projection = useEnvironmentProjection(environment, active && !refusal, networkEpoch);
+  // 终端页按链接挂载；粘贴操作和提示留在终端页，跨断线与前后台切回保留反馈。
+  const latestPaste = useRef<TerminalClipboardOperation | undefined>(undefined);
+  const [pasteNotice, setPasteNotice] = useState("");
 
   if (refusal)
     return (
@@ -107,6 +113,11 @@ function TerminalScreen({
           <Callout tone="destructive" alert testID="terminal-refused">
             {refusalMessages[refusal]}
           </Callout>
+          {pasteNotice && (
+            <Callout tone="warning" alert testID="terminal-paste-notice">
+              {pasteNotice}
+            </Callout>
+          )}
           <Button
             variant="ghost"
             onPress={() => {
@@ -135,11 +146,20 @@ function TerminalScreen({
       setDraft={setDraft}
       replyUnconfirmed={replyUnconfirmed}
       setReplyUnconfirmed={setReplyUnconfirmed}
+      clipboardFeedback={{
+        pasteNotice,
+        setPasteNotice,
+        isCurrentPaste: (paste) => latestPaste.current === paste,
+        rememberPaste: (paste) => {
+          latestPaste.current = paste;
+        },
+      }}
       onInbox={onInbox}
       onSpaces={onSpaces}
       onViewing={onViewing}
       tablet={tablet}
       headerHidden={headerHidden}
+      visible={visible}
       // 电脑由账号代签接入；被拒时说明原因。
       onAccessRequired={(reason) => setRefusal(reason ?? "grant_rejected")}
       onRetry={() => {
@@ -462,6 +482,7 @@ function MobileScreen() {
                     }
                     tablet={layout.split}
                     headerHidden={!layout.split && width > height && keyboardVisible}
+                    visible={terminalVisible}
                     onInbox={() => {
                       setTab("inbox");
                       setOverlay(true);

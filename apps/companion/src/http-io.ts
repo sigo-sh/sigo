@@ -19,12 +19,15 @@ export function reject(response: ServerResponse, status: number, error: string):
 }
 
 /** 读 JSON 请求体：不是 `application/json`、超过上限或解析失败都为 undefined（调用方按非法请求处理）。 */
-export async function readJson(request: IncomingMessage): Promise<unknown> {
+export async function readJson(
+  request: IncomingMessage,
+  maxBytes: number = MAX_WORKBENCH_BODY_BYTES,
+): Promise<unknown> {
   if (request.headers["content-type"]?.split(";")[0] !== "application/json") return undefined;
   let body = "";
   for await (const chunk of request.setEncoding("utf8").iterator({ destroyOnReturn: false })) {
     body += chunk;
-    if (Buffer.byteLength(body) > MAX_WORKBENCH_BODY_BYTES) {
+    if (Buffer.byteLength(body) > maxBytes) {
       request.resume();
       return undefined;
     }

@@ -841,7 +841,10 @@ async function paneFont(pane: Locator) {
   const page = pane.page();
   await pane.getByRole("button", { name: "窗格菜单" }).click();
   await page.getByRole("menuitem", { name: "字号" }).click();
-  const checked = page.locator('[role="menuitemradio"][aria-checked="true"]');
+  // 字号子菜单里选中的一项；主菜单里的「终端 | 对话」视图单选不算。
+  const checked = page
+    .getByRole("menu", { name: "字号" })
+    .locator('[role="menuitemradio"][aria-checked="true"]');
   const text = (await checked.textContent())?.trim() ?? "";
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");

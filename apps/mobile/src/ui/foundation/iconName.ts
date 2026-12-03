@@ -48,6 +48,7 @@ export const ICON_SF_SYMBOLS = {
   "cloud-outline": "icloud",
   "compass-outline": "safari",
   "construct-outline": "wrench.and.screwdriver",
+  "clipboard-outline": "clipboard",
   "copy-outline": "doc.on.doc",
   "create-outline": "square.and.pencil",
   "document-text-outline": "doc.text",

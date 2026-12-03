@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 
 import { encodeEnvironmentKey, openBrowserChannel, openCompanionChannel } from "@sigo/relay-tunnel";
-import { tunnelFollowUpSchema } from "@sigo/relay/contract";
+import {
+  MAX_RELAY_IMAGE_COMMAND_BYTES,
+  readRelayJsonLines,
+  RELAY_IMAGE_STREAM_PATH,
+  tunnelFollowUpSchema,
+} from "@sigo/relay/contract";
 import { test } from "vitest";
 
 // 隧道里的后续请求（SIGO-189）：浏览器在同一条端到端加密隧道上继续向 Companion 发请求（远程 Host 通道的上行），
@@ -71,4 +76,34 @@ test("后续请求的形状按 relay 契约校验：只认允许列表里的路�
     }).success,
     true,
   );
+});
+
+test("图片后续请求有独立的逐帧预算，屏幕请求仍限 4 KiB", () => {
+  const path = RELAY_IMAGE_STREAM_PATH;
+  const body = "a".repeat(MAX_RELAY_IMAGE_COMMAND_BYTES);
+  assert.equal(tunnelFollowUpSchema.safeParse({ path, body }).success, true);
+  assert.equal(tunnelFollowUpSchema.safeParse({ path, body: body + "a" }).success, false);
+  assert.equal(tunnelFollowUpSchema.safeParse({ path, body: "{}\n{}" }).success, false);
+  assert.equal(
+    tunnelFollowUpSchema.safeParse({ path: "/api/terminal/screen/update", body }).success,
+    false,
+  );
+});
+
+test("图片桥接只接收完整、有界的 UTF-8 JSON 行", async () => {
+  const record = bytes('{"path":"图"}\n{}\n');
+  async function collect(...chunks: Uint8Array[]) {
+    const stream = (async function* () {
+      yield* chunks;
+    })();
+    const records: unknown[] = [];
+    for await (const record of readRelayJsonLines(stream, 14)) records.push(record);
+    return records;
+  }
+  assert.deepEqual(await collect(record.subarray(0, 10), record.subarray(10)), [
+    { path: "图" },
+    {},
+  ]);
+  await assert.rejects(collect(bytes('{"path":"图"}')), /Incomplete/u);
+  await assert.rejects(collect(bytes('{"path":"图图"}\n')), /exceeds limit/u);
 });

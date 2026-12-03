@@ -292,7 +292,10 @@ const specsInSync: DesignCheck = {
   },
 };
 
-/** 画板不写字面色值；SIGO-135 之前的存量记在基线里，只许变少。 */
+/**
+ * 画板不写字面色值；SIGO-135 之前的存量记在基线里，只许变少。
+ * 「品牌」分组画的是标识本身：标识配色是资产的固定色，不跟深浅主题走，不按这条检查（SIGO-275）。
+ */
 const noLiteralColors: DesignCheck = {
   name: "literal-colors",
   run: ({ root, boards, boardSource }) => {
@@ -301,6 +304,7 @@ const noLiteralColors: DesignCheck = {
     const problems: string[] = [];
     const names = new Set(boards.map((board) => board.name));
     for (const board of boards) {
+      if (board.group === "品牌") continue;
       const colors = findLiteralColors(boardSource(board));
       const counts = countLiteralColors(colors);
       const allowed = read.baseline.boards[board.name] ?? {};

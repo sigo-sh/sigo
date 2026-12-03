@@ -1,3 +1,4 @@
+import type { HostAttachment } from "./attachment-proof.ts";
 import {
   MAX_TERMINAL_SEARCH_MATCHES,
   TERMINAL_HOST_PROTOCOL,
@@ -22,6 +23,9 @@ export interface TerminalHostPort {
 }
 
 export interface ServeOptions {
+  /** 只向本机桌面窗口通告该订阅实际选中的路由。 */
+  reportRoute?: boolean;
+  sealAttachment?: (route: HostAttachment) => string | undefined;
   /**
    * 这一刻可连的本机 core socket（按「HC_SOCKET → 保存的选择 → 本机扫描」，由装配方给）。每次订阅时解析，
    * Host 依次连接、按 core id 取对的那个。
@@ -107,7 +111,7 @@ function ownBuffer(frame: Uint8Array): ArrayBuffer {
 export function serveTerminalHostPort(
   port: TerminalHostPort,
   host: LoadedTerminalHost,
-  { sockets = () => Promise.resolve([]) }: ServeOptions = {},
+  { sockets = () => Promise.resolve([]), reportRoute = false, sealAttachment }: ServeOptions = {},
 ): void {
   const greeting: TerminalHostGreeting =
     host.kind === "loaded"
@@ -166,6 +170,20 @@ export function serveTerminalHostPort(
       address,
       (event) => {
         switch (event.kind) {
+          case "route": {
+            if (!reportRoute || observations.get(id) !== observation) return;
+            const proof =
+              (event.direct || event.machine) && event.socket && event.instance
+                ? sealAttachment?.({
+                    coreId,
+                    address,
+                    socket: event.socket,
+                    ...event.instance,
+                    ...(event.machine && { machine: event.machine }),
+                  })
+                : undefined;
+            return send({ kind: "route", id, direct: event.direct, ...(proof && { proof }) });
+          }
           case "frame":
             // 没要历史的订阅（旧渲染端）不收历史帧。
             if (!history && event.frame[1] === HISTORY_FRAME) return;
@@ -195,7 +213,12 @@ export function serveTerminalHostPort(
             return send({ kind: "end", id, reason: event.reason });
         }
       },
-      { paced, ...(extras && { extras }), ...(searchDisplay && { searchDisplay }) },
+      {
+        paced,
+        ...(extras && { extras }),
+        ...(searchDisplay && { searchDisplay }),
+        ...(reportRoute && { reportRoute }),
+      },
     );
     if (resumeId !== undefined) observation.resume(resumeId);
     if (paused) observation.pause();
@@ -324,6 +347,7 @@ export function serveTerminalHostPort(
 /** 主进程发给 Host 进程的消息：`connect` 附带一条渲染端端口（每开一个窗口、每次渲染端重载各一条）。 */
 export interface TerminalHostConnectMessage {
   readonly kind: "connect";
+  readonly scope?: string;
 }
 
 /**
@@ -338,7 +362,13 @@ export interface TerminalHostParent {
 }
 
 function isConnect(data: unknown): data is TerminalHostConnectMessage {
-  return typeof data === "object" && data !== null && "kind" in data && data.kind === "connect";
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    "kind" in data &&
+    data.kind === "connect" &&
+    (!("scope" in data) || typeof data.scope === "string")
+  );
 }
 
 /**
@@ -348,10 +378,17 @@ function isConnect(data: unknown): data is TerminalHostConnectMessage {
 export function serveTerminalHostConnections(
   parent: TerminalHostParent,
   host: LoadedTerminalHost,
-  options: ServeOptions = {},
+  options: ServeOptions & {
+    sealWindowAttachment?: (route: HostAttachment, scope: string) => string | undefined;
+  } = {},
 ): void {
   parent.on("message", ({ data, ports }) => {
     const [port] = ports;
-    if (isConnect(data) && port) serveTerminalHostPort(port, host, options);
+    if (!isConnect(data) || !port) return;
+    const scope = data.scope;
+    serveTerminalHostPort(port, host, {
+      ...options,
+      ...(scope && { sealAttachment: (route) => options.sealWindowAttachment?.(route, scope) }),
+    });
   });
 }

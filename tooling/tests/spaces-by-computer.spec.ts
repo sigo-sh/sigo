@@ -196,9 +196,10 @@ test("Spaces 按本机电脑分组：多 core 合并、同名附 core 名、+ �
     labels: { "herdr.space": desktopSpace?.id, "herdr.tab": desktopSpace?.tabs[0]?.id },
   });
   expect((await readLayout(coreB.socketPath)).value.spaces).toHaveLength(1);
-  // 主区换到新 Space：只有一个未命名标签（新 Space 不带标签名），不再是 sigo 的「Main」。
+  // 主区换到新 Space：只有一个未命名标签（新 Space 不带标签名，按主窗格的程序显示），不再是 sigo 的「Main」。
   const tabBar = window.getByRole("region", { name: "标签栏" });
-  await expect(tabBar.getByRole("tab", { name: "标签 1", selected: true })).toBeVisible();
+  await expect(tabBar.getByRole("tab")).toHaveCount(1);
+  await expect(tabBar.getByRole("tab", { selected: true })).toBeVisible();
   await expect(tabBar.getByRole("tab", { name: "Main" })).toHaveCount(0);
   // 稍后重命名：双击面包屑改成本机新建，侧栏跟着变。
   await window.locator('[data-slot="space-breadcrumb"]').dblclick();

@@ -3,6 +3,7 @@ import {
   CoreIdentityChangedError,
   CoreRpcSession,
   CoreSessionError,
+  type CoreAttachedInstance,
   type CoreDocumentReply,
   type CoreMachineExecRequest,
   type CoreMachineExecResult,
@@ -72,6 +73,14 @@ export type CoreMachineTarget = z.infer<typeof coreMachineSchema> & {
   ): Promise<CoreMachineExecResult>;
 };
 
+/** 由实际观察附着返回的实例和路由。 */
+export interface CoreObservationRoute extends CoreAttachedInstance {
+  socket: string;
+  coreId: string;
+  address: string;
+  machine?: { hostCoreId: string; name: string };
+}
+
 /** 一个可达 core 的会话入口：目录快照、文档、只读观察和接管。 */
 export interface CoreSession {
   readonly coreId: string;
@@ -85,7 +94,11 @@ export interface CoreSession {
   readonly status?: LocalCoreStatus;
   readonly directory: unknown;
   documents(signal: AbortSignal): CoreDocuments;
-  observe(address: string, signal: AbortSignal): ReturnType<typeof observeCore>;
+  observe(
+    address: string,
+    signal: AbortSignal,
+    onRoute?: (route: CoreObservationRoute) => void,
+  ): ReturnType<typeof observeCore>;
   /** 单个终端的事实（`terminal.get`，运行中或已结束）；不存在时为 undefined。 */
   terminal(address: string, signal: AbortSignal): Promise<unknown>;
   /** 起一个新终端，返回新地址（重新运行已退出的程序、新建终端）。 */
@@ -127,6 +140,7 @@ export interface CoreSessionsOptions extends LocalCoreManagerOptions {
     | "resubscribeBaseDelayMs"
     | "resubscribeMaxDelayMs"
     | "supplementaryTimeoutMs"
+    | "resolveProgram"
   >;
   /** 机器目标调度与身份校验配置覆盖（测试可调低频复核周期或监听身份失配）。 */
   machines?: Pick<
@@ -533,8 +547,17 @@ function localSession(
         );
       },
     }),
-    observe: (address: string, signal: AbortSignal) =>
-      observeCore(path, coreId, address, signal, rpcSession ? { session: rpcSession } : undefined),
+    observe: (
+      address: string,
+      signal: AbortSignal,
+      onRoute?: (route: CoreObservationRoute) => void,
+    ) =>
+      observeCore(path, coreId, address, signal, {
+        ...(rpcSession && { session: rpcSession }),
+        ...(onRoute && {
+          onInstance: (instance) => onRoute({ ...instance, socket: path, coreId, address }),
+        }),
+      }),
     terminal(address: string, signal: AbortSignal) {
       return withCoreSession(path, coreId, rpcSession, signal, (session) =>
         readSessionTerminal(session, address, signal),
@@ -632,15 +655,25 @@ function machineSession(
         );
       },
     }),
-    observe: (terminal: string, signal: AbortSignal) => {
+    observe: (
+      terminal: string,
+      signal: AbortSignal,
+      onRoute?: (route: CoreObservationRoute) => void,
+    ) => {
       assertIdentity();
-      return observeCore(
-        path,
-        localCoreId,
-        address(terminal),
-        signal,
-        rpcSession ? { session: rpcSession } : undefined,
-      );
+      return observeCore(path, localCoreId, address(terminal), signal, {
+        ...(rpcSession && { session: rpcSession }),
+        ...(onRoute && {
+          onInstance: (instance) =>
+            onRoute({
+              ...instance,
+              socket: path,
+              coreId: machine.id,
+              address: terminal,
+              machine: { hostCoreId: localCoreId, name: machine.name },
+            }),
+        }),
+      });
     },
     async terminal(terminal: string, signal: AbortSignal) {
       assertIdentity();

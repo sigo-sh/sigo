@@ -2,6 +2,7 @@
 //!
 //! 报版本（SIGO-178）；订阅终端：core 客户端 + 每终端一份原生 VT + 屏幕差分（SIGO-179，帧格式见 ADR-0017）。
 
+mod clipboard_image;
 mod control;
 mod core;
 mod differ;
@@ -9,6 +10,8 @@ mod frame;
 mod gesture;
 mod input;
 mod session;
+
+pub use clipboard_image::validate_clipboard_image;
 
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -175,6 +178,12 @@ fn sequence(value: f64) -> u64 {
 /// （`written` + `at` 写进 core 的墙钟毫秒，或 `unsent`）。每件事只带其中一项。
 #[napi(object)]
 pub struct TerminalHostEvent {
+    pub direct: Option<bool>,
+    pub socket: Option<String>,
+    pub host_core_id: Option<String>,
+    pub machine_name: Option<String>,
+    pub instance_pid: Option<u32>,
+    pub instance_created_ms: Option<f64>,
     pub frame: Option<Buffer>,
     pub end: Option<String>,
     pub control: Option<String>,
@@ -192,6 +201,12 @@ pub struct TerminalHostEvent {
 impl TerminalHostEvent {
     fn empty() -> TerminalHostEvent {
         TerminalHostEvent {
+            direct: None,
+            socket: None,
+            host_core_id: None,
+            machine_name: None,
+            instance_pid: None,
+            instance_created_ms: None,
             frame: None,
             end: None,
             control: None,
@@ -382,6 +397,9 @@ impl Observation {
 /// 订阅选项（SIGO-181，可省）。
 #[napi(object)]
 pub struct ObserveOptions {
+    pub report_route: Option<bool>,
+    pub expected_pid: Option<u32>,
+    pub expected_created_ms: Option<f64>,
     /// 渲染端会发节拍（每画完一个显示帧调一次 `ready`），Host 每个节拍最多出一批帧。省略时按固定间隔合并。
     pub paced: Option<bool>,
     /// 附加内容（SIGO-193）：链接区段、kitty 图片、剪贴板帧，并把 kitty 应答交给 core。省略时不开（旧渲染端）。
@@ -407,6 +425,13 @@ pub fn observe_terminal(
         .as_ref()
         .and_then(|options| options.extras)
         .unwrap_or(false);
+    let report_route = options.as_ref().and_then(|options| options.report_route) == Some(true);
+    let expected = options.as_ref().and_then(|options| {
+        Some(core::Instance {
+            pid: options.expected_pid?,
+            created_ms: options.expected_created_ms? as u64,
+        })
+    });
     let on_event = Arc::new(on_event);
     let frames = Arc::clone(&on_event);
     let session = Arc::new(Mutex::new(session::Session::new(
@@ -458,7 +483,30 @@ pub fn observe_terminal(
         address,
     };
     std::thread::spawn(move || {
-        let end = core::observe(&target, &worker, &shared, &reader);
+        let end = core::observe(
+            &target,
+            &worker,
+            &shared,
+            &reader,
+            expected,
+            |socket, host_core_id, machine_name, instance| {
+                if !report_route {
+                    return;
+                }
+                on_event.call(
+                    TerminalHostEvent {
+                        direct: Some(machine_name.is_none()),
+                        socket: Some(socket.to_owned()),
+                        host_core_id: Some(host_core_id.to_owned()),
+                        machine_name: machine_name.map(str::to_owned),
+                        instance_pid: instance.map(|instance| instance.pid),
+                        instance_created_ms: instance.map(|instance| instance.created_ms as f64),
+                        ..TerminalHostEvent::empty()
+                    },
+                    ThreadsafeFunctionCallMode::NonBlocking,
+                );
+            },
+        );
         // 在锁里结束：JS 线程（节拍、恢复）此后不会再出帧，结束事件排在所有帧之后。
         let mut session = core::lock(&shared);
         session.end();

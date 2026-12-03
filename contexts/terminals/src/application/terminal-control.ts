@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { isWriteOutcomeUnknown, type CoreSessions } from "@sigo/environment/server";
+import {
+  isWriteOutcomeUnknown,
+  type CoreObservationRoute,
+  type CoreSessions,
+} from "@sigo/environment/server";
 
 import {
   MAX_VIEWERS,
@@ -27,6 +31,8 @@ interface Observer {
   visibilityRevision: number;
   group: TerminalObservers;
   publish: (event: TerminalControlEvent) => void;
+  imageRoute?: CoreObservationRoute;
+  paste?: { current(): boolean; cancel(): void };
 }
 
 interface ControlLease {
@@ -121,6 +127,7 @@ export class TerminalControl {
     publish: Observer["publish"],
     viewer: ControlHolder = COMPUTER,
     visible = true,
+    imageRoute?: CoreObservationRoute,
   ): () => void {
     const key = targetKey(reference);
     const group = this.#terminals.get(key) ?? {
@@ -139,13 +146,16 @@ export class TerminalControl {
       publish,
       visible,
       visibilityRevision: 0,
+      ...(imageRoute && { imageRoute }),
     });
     group.streams.add(streamId);
     // 新流拿到当前状态；已在看的流的在场投影多了这一方（版本不变，进行中的接管不受影响）。
     this.#publish(group);
     if (visible) this.options.onObserve?.(group.target, viewer);
     return () => {
+      const paste = this.#observers.get(streamId)?.paste;
       if (!this.#observers.delete(streamId)) return;
+      paste?.cancel();
       group.streams.delete(streamId);
       const lease = group.lease;
       if (lease?.streamId === streamId) this.#release(group, lease);
@@ -189,6 +199,7 @@ export class TerminalControl {
     const { group } = observer;
     if (revision <= observer.visibilityRevision) return this.#event(group, streamId);
     observer.visibilityRevision = revision;
+    observer.paste?.cancel();
     if (observer.visible === visible) return this.#event(group, streamId);
     observer.visible = visible;
     const lease = group.lease;
@@ -337,6 +348,7 @@ export class TerminalControl {
       command.kind === "data"
         ? { kind: command.kind, data: Buffer.from(command.data, "base64") }
         : command;
+    if (command.kind === "data") this.cancelImagePasteForInput(session, reference);
     try {
       if (!active.send(payload)) return "unavailable";
     } catch (error) {
@@ -419,6 +431,84 @@ export class TerminalControl {
     for (const key of this.#records.keys()) if (!keep.has(key)) this.#records.delete(key);
   }
 
+  imageObservationRoute(
+    session: string,
+    version: ControlVersion,
+  ): CoreObservationRoute | undefined {
+    return this.#authorizedObserver(session, version)?.imageRoute;
+  }
+
+  /** 绑定图片传输到发起的查看流和代次，不要求上传期间持有输入权。 */
+  bindImagePaste(
+    session: string,
+    version: ControlVersion & { visibilityRevision: number },
+    controller: AbortController,
+  ): { reference: TerminalReference; current(): boolean; release(): void } | undefined {
+    const observer = this.#authorizedObserver(session, version);
+    if (!observer || observer.visibilityRevision !== version.visibilityRevision) return;
+    observer.paste?.cancel();
+    const binding = {
+      current: () =>
+        this.#authorizedObserver(session, version) === observer &&
+        observer.visibilityRevision === version.visibilityRevision,
+      cancel: () => controller.abort(),
+    };
+    observer.paste = binding;
+    return {
+      reference: observer.reference,
+      current: binding.current,
+      release: () => {
+        if (observer.paste === binding) delete observer.paste;
+      },
+    };
+  }
+
+  /** 文件传输未改变发起时的代次，才可在真正写入时复用或取得租约。 */
+  claimImagePaste(
+    session: string,
+    version: ControlVersion & { visibilityRevision: number },
+    target: TerminalTarget,
+    holder: ControlHolder,
+    cancel: () => void,
+  ): { valid(): boolean; release(): void } | undefined {
+    const observer = this.#authorizedObserver(session, version);
+    if (
+      !observer ||
+      observer.visibilityRevision !== version.visibilityRevision ||
+      observer.group.key !== targetKey(target)
+    )
+      return;
+    const current = observer.group.lease;
+    const reuse = current?.streamId === version.streamId && current.active && !current.suspended;
+    const claimed = reuse
+      ? { generation: version.generation, receipt: current.receipt }
+      : this.takeOnScreen(session, target, version, holder, cancel, cancel);
+    if (claimed === "conflict") return;
+
+    const receipt = { streamId: version.streamId, ...claimed };
+    const writing = {
+      current: () =>
+        this.screenLease(session, receipt) &&
+        observer.visibilityRevision === version.visibilityRevision,
+      cancel,
+    };
+    observer.paste = writing;
+    return {
+      valid: writing.current,
+      release: () => {
+        if (observer.paste === writing) delete observer.paste;
+        if (!reuse) this.releaseScreenLease(session, version.streamId, receipt.receipt);
+      },
+    };
+  }
+
+  /** 屏幕通道已经通过租约校验的键入优先于尚未写入的图片路径。 */
+  cancelImagePasteForInput(session: string, receipt: ControlVersion & ControlReceipt): void {
+    const held = this.#heldLease(session, receipt);
+    if (!held) return;
+    for (const streamId of held.group.streams) this.#observers.get(streamId)?.paste?.cancel();
+  }
+
   #authorizedObserver(session: string, version: ControlVersion) {
     const observer = this.#observers.get(version.streamId);
     if (
@@ -440,7 +530,9 @@ export class TerminalControl {
 
   #publish(group: TerminalObservers) {
     for (const streamId of group.streams) {
-      this.#observers.get(streamId)?.publish(this.#event(group, streamId));
+      const observer = this.#observers.get(streamId);
+      if (observer?.paste?.current() === false) observer.paste.cancel();
+      observer?.publish(this.#event(group, streamId));
     }
   }
 
@@ -470,12 +562,14 @@ export class TerminalControl {
 
   #control(group: TerminalObservers, streamId: string): TerminalControlEvent {
     const lease = group.lease;
-    const visibilityRevision = this.#observers.get(streamId)?.visibilityRevision;
+    const observer = this.#observers.get(streamId);
+    const visibilityRevision = observer?.visibilityRevision;
     const version = {
       kind: "control",
       streamId,
       generation: group.generation,
       ...(visibilityRevision && { visibilityRevision }),
+      ...(observer?.imageRoute && { imagePaste: true as const }),
     } as const;
     if (lease?.active && !lease.suspended)
       return lease.streamId === streamId

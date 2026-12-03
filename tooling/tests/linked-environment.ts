@@ -3,8 +3,10 @@ import { join } from "node:path";
 import { expect, type Browser, type Page } from "@playwright/test";
 
 import { createTestAccount, type TestAccount } from "../../apps/relay/test/accounts.ts";
+import type { fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { signInAs, startAccountSite, type AccountSite } from "./account-fixture.ts";
 import { runCompanion, runDevices, runLogin, skipLocalOnboarding } from "./companion-fixture.ts";
+import { cleanUp } from "./core-fixture.ts";
 import {
   environmentRequest,
   proveGrant,
@@ -29,6 +31,8 @@ export interface LinkedEnvironmentOptions {
   env?: NodeJS.ProcessEnv;
   /** 账号显示名。 */
   accountName?: string;
+  accountEmail?: string;
+  github?: ReturnType<typeof fakeGitHub>;
 }
 
 export interface LinkedEnvironment {
@@ -82,10 +86,15 @@ export async function startLinkedEnvironment(
   const { browser, root } = options;
   // 本机页面（signInLocal）直接进工作台；首次启动引导由 local-environment.spec 验。
   skipLocalOnboarding(join(root, "state"));
-  const site = await startAccountSite({ persistRoot: join(root, "service") });
+  const site = await startAccountSite({
+    persistRoot: join(root, "service"),
+    ...(options.github && { github: options.github }),
+  });
+  let stopCompanion: (() => Promise<void>) | undefined;
   try {
     const owner = await createTestAccount(await site.service.d1(), {
       name: options.accountName ?? "ada",
+      ...(options.accountEmail && { email: options.accountEmail }),
     });
     const env: NodeJS.ProcessEnv = {
       ...process.env,
@@ -112,6 +121,7 @@ export async function startLinkedEnvironment(
     }
 
     let companion = runCompanion(env);
+    stopCompanion = companion.stop;
     await companion.origin;
     let environment: { id: string; publicKey: string } | undefined;
     await expect(async () => {
@@ -198,12 +208,12 @@ export async function startLinkedEnvironment(
         }).toPass({ timeout: 20_000 });
       },
       async dispose() {
-        await companion.stop();
-        await site.dispose();
+        await cleanUp(() => companion.stop(), site.dispose);
       },
     };
   } catch (error) {
-    await site.dispose();
+    // 保留启动错误，同时回收已启动的 Companion 和账号站。
+    await cleanUp(() => stopCompanion?.(), site.dispose).catch(() => undefined);
     throw error;
   }
 }

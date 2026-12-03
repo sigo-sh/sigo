@@ -38,6 +38,7 @@ electron.contextBridge.exposeInMainWorld("desktopWorkbench", {
     },
   },
   clipboard: {
+    read: (): Promise<unknown> => electron.ipcRenderer.invoke("workbench-clipboard-read"),
     readText: (): Promise<unknown> => electron.ipcRenderer.invoke("workbench-clipboard-read-text"),
     writeText: (text: string): Promise<void> =>
       electron.ipcRenderer.invoke("workbench-clipboard-write-text", text),

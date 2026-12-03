@@ -23,9 +23,27 @@ const POLL_INTERVAL: Duration = Duration::from_millis(500);
 /// 轮询请求的 JSON-RPC id 起点（避开 attach 的 2 与接管通道的 id）。
 const POLL_ID: u64 = 9000;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Instance {
+    pub created_ms: u64,
+    pub pid: u32,
+}
+
+impl Instance {
+    pub fn of(terminal: &serde_json::Value) -> Option<Self> {
+        Some(Self {
+            created_ms: terminal["created_ms"].as_u64()?,
+            pid: u32::try_from(terminal["pid"].as_u64()?)
+                .ok()
+                .filter(|pid| *pid != 0)?,
+        })
+    }
+}
+
 /// `terminal.attach` 的结果：通道、机器目标在回复里给出的网格（本机为 None，等首个 RESIZE）。
 struct Attached {
     channel: u32,
+    instance: Option<Instance>,
     grid: Option<(u16, u16)>,
     address: String,
 }
@@ -148,6 +166,8 @@ pub fn observe(
     cancel: &Arc<Cancel>,
     session: &Mutex<Session>,
     control: &Control,
+    expected: Option<Instance>,
+    report_route: impl Fn(&str, &str, Option<&str>, Option<Instance>),
 ) -> End {
     use std::os::unix::net::UnixStream;
 
@@ -171,7 +191,11 @@ pub fn observe(
             continue;
         };
         control.connect(writer);
-        let outcome = Connection::new(stream).run(target, cancel, session, control);
+        let route = |host: &str, machine: Option<&str>, instance| {
+            report_route(socket, host, machine, instance)
+        };
+        let outcome =
+            Connection::new(stream).run(target, cancel, session, control, expected, route);
         control.disconnect();
         match outcome {
             Outcome::WrongCore => continue,
@@ -193,6 +217,8 @@ pub fn observe(
     _cancel: &Arc<Cancel>,
     _session: &Mutex<Session>,
     _control: &Control,
+    _expected: Option<Instance>,
+    _report_route: impl Fn(&str, &str, Option<&str>, Option<Instance>),
 ) -> End {
     End::Unavailable
 }
@@ -223,6 +249,8 @@ impl Connection {
         cancel: &Cancel,
         session: &Mutex<Session>,
         control: &Control,
+        expected: Option<Instance>,
+        report_route: impl Fn(&str, Option<&str>, Option<Instance>),
     ) -> Outcome {
         if self.stream.set_read_timeout(Some(ATTACH_TIMEOUT)).is_err() {
             return Outcome::End(End::Lost);
@@ -233,24 +261,44 @@ impl Connection {
         };
         // 机器目标：coreId 是远端 core 的永久身份，本机 core 的 hello 不会对上；在本机目录里按
         // `machines[].id` 找到它，attach 时用 `<机器名>/<地址>` 前缀。
-        let mut address = target.address.clone();
-        if hello != target.core_id {
+        let machine = if hello == target.core_id {
+            None
+        } else {
             match self.machine_name(&target.core_id) {
-                Ok(Some(name)) => address = format!("{name}/{address}"),
+                Ok(Some(name)) => Some(name),
                 _ => return Outcome::WrongCore,
             }
-        }
-        let attached = match self.attach(&address) {
+        };
+        let address = machine.as_ref().map_or_else(
+            || target.address.clone(),
+            |name| format!("{name}/{}", target.address),
+        );
+        // 图片提交使用永久 id 路由，机器别名重绑时不把 active 通道交给另一台机器。
+        let routed = if expected.is_some() && machine.is_some() {
+            format!("{}/{}", target.core_id, target.address)
+        } else {
+            address.clone()
+        };
+        let attached = match self.attach(&routed, &address) {
             Ok(Some(attached)) => attached,
             Ok(None) => return Outcome::End(End::Unavailable),
             Err(_) => return Outcome::End(End::Lost),
         };
+        if expected.is_some() && attached.instance != expected {
+            return Outcome::End(End::Unavailable);
+        }
         // 机器目标不理解 resize_notifications：attach 回复里带实际行列，直接建差分器；
         // 之后靠轮询 terminal.get 跟上远端改尺寸。
         if let Some((cols, rows)) = attached.grid {
             lock(session).attach(Differ::new(cols, rows), Instant::now());
         }
-        control.streaming(&address);
+        control.streaming(&routed);
+        if let Some(expected) = expected {
+            control.expect_instance(expected);
+        }
+        if machine.is_some() || !address.contains('/') {
+            report_route(&hello, machine.as_deref(), attached.instance);
+        }
         Outcome::End(self.stream_frames(attached, cancel, session, control))
     }
 
@@ -375,7 +423,11 @@ impl Connection {
     /// `terminal.attach`（observe）；终端不在（不存在、已结束、不可用）时返回 None。
     /// 本机 core 会按 resize_notifications 在首画前先发一帧 RESIZE；机器目标回 false，
     /// 此时用回复里的实际行列，之后轮询 terminal.get 更新。
-    fn attach(&mut self, address: &str) -> std::io::Result<Option<Attached>> {
+    fn attach(
+        &mut self,
+        address: &str,
+        expected_address: &str,
+    ) -> std::io::Result<Option<Attached>> {
         let request = serde_json::json!({
             "jsonrpc": "2.0", "id": 2, "method": "terminal.attach",
             "params": {
@@ -402,7 +454,7 @@ impl Connection {
             .and_then(|channel| u32::try_from(channel).ok())
             .filter(|channel| *channel >= 1)
             .ok_or_else(invalid)?;
-        if result["terminal"]["address"].as_str() != Some(address) {
+        if result["terminal"]["address"].as_str() != Some(expected_address) {
             return Ok(None);
         }
         let notifications = result["resize_notifications"] == true;
@@ -420,8 +472,9 @@ impl Connection {
         };
         Ok(Some(Attached {
             channel,
+            instance: Instance::of(&result["terminal"]),
             grid,
-            address: address.to_owned(),
+            address: expected_address.to_owned(),
         }))
     }
 

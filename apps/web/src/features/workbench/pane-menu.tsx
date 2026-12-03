@@ -52,6 +52,16 @@ export interface PaneMenuProps {
   close?: { disabled: boolean; onClose: () => void };
   /** 「结束终端」：移出布局并结束程序（Herdr App 的 pane.close 语义）。 */
   end?: { disabled: boolean; onEnd: () => void };
+  /** 主体视图（决策 0028）：`终端 | 对话` 从标题栏收进菜单，和 Herdr App 一样标题栏只留一行。 */
+  view?: PaneMenuView;
+}
+
+export interface PaneMenuView {
+  current: "terminal" | "chat";
+  /** 没有对话记录时「对话」置灰，原因写在选项后面（ADR-0012「置灰写原因，不隐藏」）。 */
+  chatAvailable: boolean;
+  reason: string;
+  onView: (view: "terminal" | "chat") => void;
 }
 
 const DROPDOWN = {
@@ -85,6 +95,7 @@ function PaneMenuItems({
   font,
   close,
   end,
+  view,
 }: PaneMenuProps & { parts: typeof DROPDOWN | typeof CONTEXT }) {
   const { labels } = useShortcutConfiguration();
   const closeHint = labels("close-pane")[0];
@@ -95,6 +106,22 @@ function PaneMenuItems({
   const { Item, Sub, SubTrigger, SubContent, RadioGroup, RadioItem, Separator, Shortcut } = parts;
   return (
     <>
+      {view && (
+        <>
+          <RadioGroup
+            aria-label="视图"
+            value={view.current}
+            onValueChange={(value) => view.onView(value === "chat" ? "chat" : "terminal")}
+          >
+            <RadioItem value="terminal">终端</RadioItem>
+            <RadioItem value="chat" disabled={!view.chatAvailable}>
+              对话
+              {!view.chatAvailable && <span className="text-fg-subtle">（{view.reason}）</span>}
+            </RadioItem>
+          </RadioGroup>
+          <Separator />
+        </>
+      )}
       <Item disabled={zoomDisabled} onSelect={onToggleExpand}>
         {expanded ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
         {expanded ? "恢复拆分" : "放大窗格"}

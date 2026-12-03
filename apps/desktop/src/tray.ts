@@ -1,3 +1,4 @@
+import { markCoverage, smallMarkDots } from "@sigo/brand";
 import { BRAND_ACCENT, parseColor } from "@sigo/design-tokens";
 import {
   describeCompanionHolder,
@@ -57,27 +58,16 @@ function statusLabel(status: TrayStatus): string {
   }
 }
 
-/** 按 BGRA 位图画一个圆环加中心圆点，4×4 超采样抗锯齿。 */
+/** 用标识小尺寸版的覆盖率画 BGRA 位图（托盘在 32px 及以下，按定稿用小尺寸版）。 */
 function glyph(size: number, color: { r: number; g: number; b: number }): Buffer {
+  const alpha = markCoverage(smallMarkDots(), size);
   const pixels = Buffer.alloc(size * size * 4);
-  const center = size / 2;
-  const unit = size / 16;
-  const inside = (x: number, y: number) => {
-    const distance = Math.hypot(x - center, y - center);
-    return (distance <= 7 * unit && distance >= 5 * unit) || distance <= 2.5 * unit;
-  };
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      let covered = 0;
-      for (let sy = 0; sy < 4; sy++)
-        for (let sx = 0; sx < 4; sx++)
-          if (inside(x + (sx + 0.5) / 4, y + (sy + 0.5) / 4)) covered++;
-      const offset = (y * size + x) * 4;
-      pixels[offset] = color.b;
-      pixels[offset + 1] = color.g;
-      pixels[offset + 2] = color.r;
-      pixels[offset + 3] = Math.round((covered / 16) * 255);
-    }
+  for (let i = 0; i < alpha.length; i++) {
+    pixels[i * 4] = color.b;
+    pixels[i * 4 + 1] = color.g;
+    pixels[i * 4 + 2] = color.r;
+    pixels[i * 4 + 3] = alpha[i]!;
+  }
   return pixels;
 }
 
@@ -90,8 +80,8 @@ function brandRgb() {
 }
 
 /**
- * macOS 用黑色模板图标，由系统按菜单栏深浅色着色；其他平台用品牌靛蓝（`BRAND_ACCENT.light`）。
- * 位图在代码里生成，不依赖图片资源。
+ * 标识小尺寸版（网点圆 S）。macOS 用黑色模板图标，由系统按菜单栏深浅色着色；
+ * 其他平台用品牌靛蓝（`BRAND_ACCENT.light`）。位图在代码里生成，不依赖图片资源。
  */
 function trayIcon(): NativeImage {
   if (process.platform === "darwin") {

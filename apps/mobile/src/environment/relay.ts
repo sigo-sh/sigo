@@ -1,5 +1,7 @@
 import { MOBILE_APP_ORIGIN } from "@sigo/accounts/contract";
 import { requestThroughRelay } from "@sigo/relay/client";
+import { RELAY_IMAGE_STREAM_PATH } from "@sigo/relay/contract";
+import { relayImageUpload } from "@sigo/terminals/client";
 
 import { accountApi } from "../account/account-api.ts";
 import type { EnvironmentConnection, EnvironmentReply } from "./connection.ts";
@@ -68,17 +70,25 @@ export function relayConnection(
     return credential.value;
   }
 
+  async function open(path: string, body: object, signal: AbortSignal, beforeSend?: () => void) {
+    const [environmentPin, token] = await Promise.all([readPin(signal), readCredential(signal)]);
+    const response = await requestThroughRelay(
+      { service, environmentId, pin: environmentPin, credential: token, openSocket },
+      { path, body: JSON.stringify(body), session },
+      signal,
+      beforeSend,
+    );
+    if (response.head.session !== undefined) session = response.head.session;
+    return response;
+  }
+
   const connection: EnvironmentConnection = {
     id: scope,
+    async openImageUpload(signal) {
+      return relayImageUpload(await open(RELAY_IMAGE_STREAM_PATH, {}, signal));
+    },
     async post(path, body, signal, beforeSend) {
-      const [environmentPin, token] = await Promise.all([readPin(signal), readCredential(signal)]);
-      const response = await requestThroughRelay(
-        { service, environmentId, pin: environmentPin, credential: token, openSocket },
-        { path, body: JSON.stringify(body), session },
-        signal,
-        beforeSend,
-      );
-      if (response.head.session !== undefined) session = response.head.session;
+      const response = await open(path, body, signal, beforeSend);
       const reply: EnvironmentReply = {
         status: response.head.status,
         chunks: () => response.body,

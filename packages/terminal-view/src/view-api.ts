@@ -89,11 +89,7 @@ export interface TerminalScroll {
 }
 
 /** 视口当前不能回看本地历史的原因。 */
-export type TerminalHistoryScrollBlock =
-  | "mode-sync"
-  | "unknown-keyboard"
-  | "enhanced-keyboard"
-  | "alternate-screen";
+export type TerminalHistoryScrollBlock = "mode-sync" | "alternate-screen";
 
 export type TerminalPasteBlock = "inactive" | "composing" | "mode-sync";
 export type TerminalPasteFailure = TerminalPasteBlock | "empty" | "unsafe-paste";
@@ -273,6 +269,8 @@ export interface TerminalView {
   readonly pasteMode: TerminalPasteMode | undefined;
   /** 按终端模式构造一次粘贴输入，submitted 表示交给订阅者处理。 */
   paste(text: string): "submitted" | TerminalPasteFailure;
+  /** 异步剪贴板读取结束后补发一次按下与松开，由 Host 按当前模式编码。 */
+  tapKey(event: KeyboardEvent): void;
   /** 关闭时禁止聚焦和提交键盘、组字与粘贴，输出、选区和滚动仍可用。 */
   setInputEnabled(enabled: boolean): void;
   focus(): void;

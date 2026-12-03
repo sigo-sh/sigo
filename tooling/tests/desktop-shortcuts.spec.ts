@@ -302,8 +302,7 @@ test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async ()
 
     await page.getByRole("link", { name: "shortcut-probe", exact: true }).click();
     const output = page.getByRole("region", { name: "终端画面" }).first();
-    const enhanced = page.getByText("程序正在处理滚动，暂不能回看历史。", { exact: true });
-    await expect(enhanced).toBeVisible();
+    await expect(output.locator("canvas")).toBeVisible();
     await output.focus();
     await nativeKey(app, "Enter");
     await expect(output).toHaveAttribute("data-terminal-input-active", "true");
@@ -401,7 +400,7 @@ test("原生侧栏按键、菜单和按钮共享当前动作 @desktop", async ()
       Object.defineProperty(navigator, "keyboard", { value: undefined });
     });
     await page.reload();
-    await expect(enhanced).toBeVisible();
+    await expect(output.locator("canvas")).toBeVisible();
     await expect(collapse).toHaveAttribute("title", "收起侧栏 当前布局无法确认");
     await collapse.focus();
     await collapse.evaluate((button) => {

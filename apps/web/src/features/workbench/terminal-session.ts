@@ -78,6 +78,10 @@ export interface TerminalSession {
   applyCoreLost(): void;
   applyCompanionRestart(): void;
   applyFont(): void;
+  /** 让终端程序整屏重画；没有输入权时返回 false。 */
+  redraw(): boolean;
+  /** 此刻能否重绘（持有输入权且可见）。 */
+  canRedraw(): boolean;
   dispose(): void;
 }
 
@@ -92,6 +96,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       applyCoreLost() {},
       applyCompanionRestart() {},
       applyFont() {},
+      redraw: () => false,
+      canRedraw: () => false,
       dispose() {},
     };
   const { client, reference, viewportKey, historyKey, connection } = ports;
@@ -158,6 +164,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       delete viewer.taking;
       viewer.host?.release();
     }
+    viewer.cancelClipboard?.();
     viewer.inputRevision = (viewer.inputRevision ?? 0) + 1;
     if (reportUnsent && viewer.pendingInput.length) viewer.sceneUnsent?.();
     if (reportUnsent && client.target.via === "relay") discardPending();
@@ -627,6 +634,8 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
       wakeControlRetry?.();
     },
     applyFont,
+    redraw: () => flow.redraw(viewer),
+    canRedraw: () => flow.canRedraw(viewer),
     dispose() {
       viewer.terminal?.cancelComposition();
       viewer.terminal?.blur();

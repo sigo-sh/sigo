@@ -34,6 +34,7 @@ export class TerminalHostProcess {
 
   constructor(
     entry: string,
+    attachmentScope: (target: WebContents) => string | undefined,
     options?: {
       baseDelayMs?: number;
       onDiagnostic?: (event: TerminalHostDiagnosticEvent) => void;
@@ -46,8 +47,12 @@ export class TerminalHostProcess {
           stdio: "inherit",
         });
         return {
-          connect(port) {
-            const message: TerminalHostConnectMessage = { kind: "connect" };
+          connect(port, target) {
+            const scope = attachmentScope(target);
+            const message: TerminalHostConnectMessage = {
+              kind: "connect",
+              ...(scope && { scope }),
+            };
             child.postMessage(message, [port]);
           },
           kill: () => child.kill(),

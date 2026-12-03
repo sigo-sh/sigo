@@ -265,7 +265,13 @@ export async function* observeTerminal(
   reference: TerminalReference,
   signal: AbortSignal,
 ) {
-  const reply = await postWithDevice(environment, "/api/observe", "observe", { reference }, signal);
+  const reply = await postWithDevice(
+    environment,
+    "/api/observe",
+    "observe",
+    { reference, imagePaste: true },
+    signal,
+  );
   async function* text() {
     const decoder = new TextDecoder();
     for await (const chunk of reply.chunks()) yield decoder.decode(chunk, { stream: true });

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Sigo 工作台 · 变更视图</title>
 <script src="./support.js"></script>
-<link rel="stylesheet" href="/_blob/b62d488796ae7f31cfba42cd366d0d6a">
+<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
 </head>
 <body>
 <x-dc>
@@ -16,17 +16,29 @@ body{margin:0}
 </style>
 </helmet>
 <div style="width: 100%; height: 900px">
-  <dc-import name="DeskShell" theme="{{theme}}" focus="claude" claude-view="changes" diff-stats="{{diffStats}}" hint-size="100%,900px"></dc-import>
+  <dc-import name="DeskShell" theme="{{theme}}" focus="claude" claude-view="changes" platform="{{platform}}" diff-stats="{{diffStats}}" changes-by-pane="{{changesByPane}}" hint-size="100%,900px"></dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"platform":{"editor":"enum","options":["desktop","web"],"default":"desktop"},"state":{"editor":"enum","options":["diff","loading","empty","error","unavailable","binary"],"default":"diff"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
   renderVals() {
-    // 只读变更视图（决策 0038）：claude 卡片切到「变更」，左列改动文件，右侧选中文件的统一 diff；
-    // 有改动的卡片头部常驻 +N −M。数据前提：先修订 ADR-0009（只为可见卡片按需计算）
+    const state = this.props.state ?? 'diff';
+    const statuses = {
+      loading: { title: '正在读取变更', description: '正在检查当前工作树。' },
+      empty: { title: '没有未提交的改动', description: '当前工作树与 HEAD 一致。' },
+      error: { title: '读取变更失败', description: '请检查电脑连接后重试。', retry: true },
+      unavailable: { title: '无法查看变更', description: '当前终端的工作目录不在 Git 工作树中。' }
+    };
+    const changes = statuses[state] ? { status: statuses[state] } : state === 'binary' ? {
+      path: 'docs/sample.trace',
+      files: [['docs/sample.trace', null, null, true, '二进制文件']],
+      fileStatus: '此文件无法预览。'
+    } : null;
     return {
       theme: this.props.theme ?? 'dark',
-      diffStats: { claude: { added: 46, removed: 12 }, dev: { added: 3, removed: 1 } }
+      platform: this.props.platform ?? 'desktop',
+      changesByPane: { claude: changes },
+      diffStats: state === 'diff' ? { claude: { added: 46, removed: 12 } } : {}
     };
   }
 }

@@ -154,22 +154,17 @@ export class PointerController {
     this.#host.emitSelection("");
   }
 
-  /**
-   * 滚轮：程序开了鼠标上报且没按 Shift 时编码成滚轮上报并返回 true，视图不再滚动或换方向键。
-   * `lines` 是已换算的整行数，负数向上。
-   */
   /** 这次滚轮会被换成鼠标上报（程序开了上报且没按 Shift）。 */
   reportsWheel(event: WheelEvent): boolean {
     return !event.shiftKey && this.#reporting();
   }
 
-  wheel(event: WheelEvent, lines: number): boolean {
-    if (!this.reportsWheel(event)) return false;
+  /** 上报已换算的整行数，负数向上。 */
+  reportWheel(event: WheelEvent, lines: number): void {
     const button = lines < 0 ? 64 : 65;
     for (let index = 0; index < Math.min(Math.abs(lines), MAX_WHEEL_REPORTS); index++) {
       this.#report(event, "press", button);
     }
-    return true;
   }
 
   /**

@@ -10,6 +10,7 @@ import {
   ChatSurface,
   ChatThread,
   DateDivider,
+  GlassIconButton,
   MessageActions,
   MessageRow,
   ReactionBar,
@@ -138,6 +139,9 @@ function TerminalComposerDemo() {
       onStop={noop}
       busy={false}
       ready
+      leadingAction={
+        <GlassIconButton name="clipboard-outline" accessibilityLabel="粘贴" onPress={noop} />
+      }
       keysExpanded={expanded}
       onToggleKeys={() => setExpanded((current) => !current)}
       header={expanded ? <TerminalKeyBar onKeys={noop} /> : undefined}

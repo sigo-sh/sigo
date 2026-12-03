@@ -1,4 +1,5 @@
 import type { DeviceSigner, EnvironmentReply } from "@sigo/access/client";
+import type { TerminalImageUpload } from "@sigo/terminals/client";
 
 // 手机到环境的连接：经中继打开账号下的电脑（端到端加密隧道）。
 // 上层的环境 API（证明、观察、接管）只认这个接口，不关心字节走哪条路。
@@ -25,6 +26,7 @@ export interface EnvironmentConnection {
     signal: AbortSignal,
     beforeSend?: () => void,
   ) => Promise<EnvironmentReply>;
+  openImageUpload?: (signal: AbortSignal) => Promise<TerminalImageUpload>;
   /** 本设备在这台环境上的签名钥。 */
   device(): Promise<DeviceSigner | undefined>;
   /**

@@ -6,6 +6,7 @@
     "platforms": ["ios", "android"],
     "orientation": "default",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "experiments": {
       "reactCompiler": true
     },
@@ -18,7 +19,11 @@
       "usesAppleSignIn": true
     },
     "android": {
-      "package": "sh.sigo.app"
+      "package": "sh.sigo.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#000000"
+      }
     },
     "plugins": [
       "expo-secure-store",

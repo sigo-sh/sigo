@@ -3,7 +3,7 @@
 # iOS · 终端（IOSTerminal）
 
 - 源码：[IOSTerminal.dc.html](../IOSTerminal.dc.html)
-- 源码哈希：`sha256:279f87794d2a4572`
+- 源码哈希：`sha256:b7171a3ec288974f`
 - 页面标题：Sigo iOS 终端
 - 分组：iOS
 - 预览尺寸：390 × 844
@@ -22,7 +22,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| mode=observe / control | ios | partial | 6 |
+| mode=observe / control | ios | partial | 7 |
 
 状态截图（`docs/design/export/IOSTerminal/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
 

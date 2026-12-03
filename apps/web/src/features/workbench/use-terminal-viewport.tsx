@@ -11,11 +11,7 @@ import {
 } from "./terminal-viewport.ts";
 
 /** 终端实例和 DOM 交给视口管理器；React 只呈现显示模式与回到最新的操作。 */
-export function useTerminalViewport(
-  hasKeyboardToolbar: boolean,
-  registered: boolean,
-  target: string,
-) {
+export function useTerminalViewport(registered: boolean, target: string) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const manager = useRef<TerminalViewport | null>(null);
@@ -88,16 +84,10 @@ export function useTerminalViewport(
 
   const reason = state.historyScrollBlocked;
   const historyNotice =
-    reason === "mode-sync"
-      ? "正在同步终端模式，暂不能回看历史或粘贴。"
-      : reason === "unknown-keyboard"
-        ? "等待终端同步键盘模式，暂不能回看历史。"
-        : reason === "enhanced-keyboard"
-          ? "程序正在处理滚动，暂不能回看历史。"
-          : undefined;
+    reason === "mode-sync" ? "正在同步终端模式，暂不能回看历史或粘贴。" : undefined;
   const controls = (
     <div
-      className={`pointer-events-none absolute inset-x-0 z-10 flex justify-end gap-2 px-4 ${hasKeyboardToolbar ? "bottom-8" : "bottom-2"}`}
+      className={`pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-end gap-2 px-4`}
     >
       {historyNotice && (
         <p

@@ -235,9 +235,7 @@ test("桌面录制侧栏组合并同步菜单，把旧键和解除的组合交�
     }
 
     await page.getByRole("link", { name: "binding-probe", exact: true }).click();
-    await expect(
-      page.getByText("程序正在处理滚动，暂不能回看历史。", { exact: true }),
-    ).toBeVisible();
+    await expect(output.locator("canvas")).toBeVisible();
     const { edit, editor } = await editSidebar();
     await editor.getByLabel("作用域").selectOption("terminal");
     const capture = editor.getByRole("button", { name: "录制组合" });

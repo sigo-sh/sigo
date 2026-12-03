@@ -44,7 +44,7 @@ docs/design/export/
 
 ### 前置条件
 
-- 大佬账号下的 claude.ai 画布：<https://claude.ai/artifact/2FSRp3nSNUK87fQegUSBrT>，仅所有者可见。agent 自己的环境、headless 浏览器、未登录的浏览器都打不开。
+- 大佬账号下的 claude.ai 画布：<https://claude.ai/artifact/6s9XUTmvkKJuTuhHq6Vora>，仅所有者可见。agent 自己的环境、headless 浏览器、未登录的浏览器都打不开。
 - 内置浏览器：Claude 桌面 app 的 Browser pane，已登录大佬账号。截图和读页面都在这里做。
 - 画布里的 token 样式表是当前生成版本。`pnpm tokens:generate` 改了 `sigo-desk.css` / `sigo-ios.css` 后，要在画布里重新上传，并替换各画板 `<head>` 里的 `/_blob/…` 地址（见 [设计稿 README](../README.md)「共享组件与画板约定」）。SIGO-130 改名后还没重新上传，在那之前截的图颜色不对，不要提交。
 - 画布里的画板源码和仓库一致：在画布里改了画板，先同步回仓库，再运行 `pnpm design:generate`，确认 `pnpm design:check` 没有 error。

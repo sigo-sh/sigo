@@ -17,8 +17,7 @@ import { resolvePaneStreamScope } from "./connection-scopes.ts";
 import { useCoreLink } from "./core-link.ts";
 import { PaneControl, PaneGrid, PaneLostBar, TakeoverBanner } from "./pane-chrome.tsx";
 import { PausedSceneObservation } from "./scene-hints.ts";
-import { useShortcutHint } from "./shortcuts.ts";
-import { TerminalKeyboardGuide } from "./terminal-keyboard-guide.tsx";
+import { useShortcut, useShortcutHint } from "./shortcuts.ts";
 import { TerminalSearchBar } from "./terminal-search-bar.tsx";
 import type {
   TakeoverNotice,
@@ -66,7 +65,6 @@ export function TerminalObserver({
   viewportKey,
   paneFontSize,
   frame,
-  keyboardToolbar,
   cardFocused,
   exited = false,
   pane,
@@ -90,7 +88,6 @@ export function TerminalObserver({
   paneFontSize?: number | undefined;
   /** 布局窗格把尺寸和控制提示放进自己的标题栏；没有时（单个终端页）放在终端上方一行。 */
   frame?: (chrome: TerminalChrome, view: ReactNode) => ReactNode;
-  keyboardToolbar?: ReactNode;
   /**
    * 外层窗格卡片是否焦点（决策 0023）：终端默认底色跟随卡片表面，焦点切换时整卡一起变亮。
    * 单个终端页没有卡片，不传。
@@ -123,8 +120,6 @@ export function TerminalObserver({
   const appearance = useAppearance();
   const fontSize = paneFontSize ?? appearance.terminalFontSize;
   const fontFamily = terminalFontFamily(appearance.terminalFont);
-  const hasKeyboardToolbar = Boolean(keyboardToolbar);
-  const toolbar = useRef<HTMLElement | null>(null);
   const connection = useRef<ViewerConnection | null>(null);
   const [status, setStatus] = useState<ViewStatus>("connecting");
   const [attempt, setAttempt] = useState(0);
@@ -132,6 +127,7 @@ export function TerminalObserver({
   // core 实际的行列：来自终端流的 resize 事件，不按本地画布推算。
   const [grid, setGrid] = useState<TerminalGrid>();
   const [operationError, setOperationError] = useState("");
+  const [imageError, setImageError] = useState("");
   // 别的设备刚输入过：标题栏写「<设备名> 刚输入过」，本机持有输入时再挂一条提示。10 秒或本机输入后收起。
   const [notice, setNotice] = useState<TakeoverNotice>();
   // 最近一次没送达的可见输入；被接管的那一刻往往先于控制事件到达，所以单独记。
@@ -160,11 +156,10 @@ export function TerminalObserver({
     viewport,
     attach,
     controls: viewportControls,
-  } = useTerminalViewport(hasKeyboardToolbar, activeTerminal, actionTarget);
+  } = useTerminalViewport(activeTerminal, actionTarget);
   const keyboard = useTerminalKeyboardAccess(
     connection,
     viewport,
-    toolbar,
     visible && !exited && !targetLoss,
     viewing,
   );
@@ -179,6 +174,7 @@ export function TerminalObserver({
     active: activeTerminal,
     inputEnabled: keyboard.enabled,
     report: setOperationError,
+    reportImage: setImageError,
   });
   const attachViewport = useEffectEvent<typeof attach>((view, historyRows, ownsGrid) => {
     view.setInputEnabled(keyboard.enabled);
@@ -238,6 +234,12 @@ export function TerminalObserver({
     onConnectionEnd,
     discardHidden,
   });
+  useShortcut("redraw-terminal", () => (session.current?.redraw() ? undefined : false), {
+    registered: activeTerminal,
+    availableNow: () => session.current?.canRedraw() ?? false,
+    target: actionTarget,
+    unavailableReason: "需要先在这个终端输入，持有输入权后才能重绘。",
+  });
 
   // 环境在重读（终端流断开后经中继重新接入）时，点「重新连接终端」先排队，读完再连：
   // 否则这次连接还带着已失效的会话，第一次必然打不开（SIGO-97 B12）。
@@ -291,7 +293,7 @@ export function TerminalObserver({
     <TakeoverBanner holder={notice.holder} undelivered={undelivered} />
   );
   const chrome: TerminalChrome = {
-    grid: grid && <PaneGrid grid={grid} />,
+    grid: grid && <PaneGrid grid={grid} hidden={Boolean(frame)} />,
     banner,
     footer:
       machineLostFrame && targetLoss ? (
@@ -398,13 +400,12 @@ export function TerminalObserver({
           <AlertDescription>打不开这个终端，确认电脑在线后重试。</AlertDescription>
         </Alert>
       )}
-      {operationError && (
+      {(imageError || operationError) && (
         <Alert
-          variant="destructive"
           dismissLabel="关闭提示"
-          onDismiss={() => setOperationError("")}
+          onDismiss={() => (imageError ? setImageError("") : setOperationError(""))}
         >
-          <AlertDescription>{operationError}</AlertDescription>
+          <AlertDescription>{imageError || operationError}</AlertDescription>
         </Alert>
       )}
       <div className="terminal-presentation">
@@ -428,7 +429,6 @@ export function TerminalObserver({
           data-terminal-input-active={keyboard.inputActive || undefined}
           role="region"
           aria-label="终端画面"
-          aria-describedby={!exited ? keyboard.guideId : undefined}
           tabIndex={0}
           {...keyboard.viewportHandlers}
           onClick={(event) => {
@@ -450,11 +450,6 @@ export function TerminalObserver({
             </div>
           </div>
         </div>
-        {keyboardToolbar && (
-          <nav ref={toolbar} aria-label="终端工具栏" className="flex h-6 shrink-0 justify-end px-2">
-            {keyboardToolbar}
-          </nav>
-        )}
         {activeTerminal && !search.opened && (
           <Button
             type="button"
@@ -485,20 +480,6 @@ export function TerminalObserver({
         )}
         {viewportControls}
       </div>
-      {!exited && (
-        <TerminalKeyboardGuide
-          id={keyboard.guideId}
-          exitLabel={keyboard.exitLabel}
-          preferenceError={keyboard.preferenceError}
-          desktop={keyboard.desktop}
-          ready={viewing && keyboard.enabled}
-          visible={visible && !preparing}
-          inputActive={keyboard.inputActive}
-          hasToolbar={hasKeyboardToolbar}
-          onEnter={keyboard.enter}
-          onReturn={keyboard.focusOutput}
-        />
-      )}
       {!frame && chrome.footer}
     </section>
   );

@@ -24,6 +24,7 @@ import {
 import { z } from "zod";
 
 import { DesktopAccount } from "./account.ts";
+import { readTerminalClipboard } from "./clipboard-image.ts";
 import { CompanionClient, findServingCompanion, type OwnerSession } from "./companion-client.ts";
 import { CompanionEnvironment } from "./companion-environment.ts";
 import { CompanionHost } from "./companion-host.ts";
@@ -225,6 +226,8 @@ async function start() {
   // 终端 Host（ADR-0017）：独立的 utility process，开发模式也启动；主进程只在开窗时交接端口。
   const terminalHost = new TerminalHostProcess(
     fileURLToPath(new URL("./terminal-host-process.js", import.meta.url)),
+    (target) =>
+      window?.view.webContents === target ? window.companion.newHostAttachmentScope() : undefined,
     {
       ...(terminalHostRestartDelayMs !== undefined && { baseDelayMs: terminalHostRestartDelayMs }),
       onDiagnostic: (event) => processLog.recordTerminalHost(event),
@@ -319,6 +322,11 @@ async function start() {
     )
       throw new Error("Invalid local workbench sender.");
   }
+  ipcMain.handle("workbench-clipboard-read", (event) => {
+    assertWorkbench(event);
+    if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");
+    return readTerminalClipboard();
+  });
   ipcMain.handle("workbench-clipboard-read-text", (event) => {
     assertWorkbench(event);
     if (!window?.view.isFocused()) throw new Error("工作台未获得焦点。");

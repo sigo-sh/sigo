@@ -26,6 +26,7 @@ import {
   type MachineTargetStatus,
   type ProjectedCoreDirectory,
   type ProjectedTerminal,
+  type ProjectedTerminalProgram,
 } from "../contract.ts";
 import type { CoreLogRecordInput } from "./core-log.ts";
 import type {
@@ -46,11 +47,23 @@ const coreRawTerminalSchema: z.ZodObject<
     title: z.ZodOptional<z.ZodString>;
     state: z.ZodEnum<{ live: "live"; finished: "finished" }>;
     cwd: z.ZodOptional<z.ZodString>;
+    argv: z.ZodOptional<z.ZodArray<z.ZodString>>;
     foreground: z.ZodOptional<
       z.ZodNullable<
         z.ZodObject<
           {
             cwd: z.ZodOptional<z.ZodString>;
+            argv: z.ZodOptional<z.ZodArray<z.ZodString>>;
+          },
+          z.core.$loose
+        >
+      >
+    >;
+    status: z.ZodOptional<
+      z.ZodNullable<
+        z.ZodObject<
+          {
+            app: z.ZodOptional<z.ZodString>;
           },
           z.core.$loose
         >
@@ -67,9 +80,16 @@ const coreRawTerminalSchema: z.ZodObject<
   title: z.string().optional(),
   state: z.enum(["live", "finished"]),
   cwd: z.string().max(4096).optional(),
+  argv: z.array(z.string()).optional(),
   foreground: z
     .looseObject({
       cwd: z.string().max(4096).optional(),
+      argv: z.array(z.string()).optional(),
+    })
+    .nullish(),
+  status: z
+    .looseObject({
+      app: z.string().optional(),
     })
     .nullish(),
   labels: z.record(z.string(), z.string()).optional(),
@@ -105,8 +125,17 @@ const titleEventDataSchema = z.union([z.string(), z.object({ title: z.string() }
 const foregroundEventDataSchema = z
   .looseObject({
     cwd: z.string().max(4096).optional(),
+    argv: z.array(z.string()).optional(),
   })
   .nullish();
+
+const statusEventDataSchema = z.looseObject({
+  status: z
+    .looseObject({
+      app: z.string().optional(),
+    })
+    .nullish(),
+});
 
 export type EnvironmentDeltaOrigin = "snapshot" | "event" | "missed";
 
@@ -190,6 +219,11 @@ export interface EnvironmentProjectionOptions {
   resubscribeMaxDelayMs?: number;
   /** 按需补读（`terminal.list` / `terminal.get`）超时（毫秒），默认 3000。 */
   supplementaryTimeoutMs?: number;
+  /** 可选程序解析器（由调用方注入，识别终端运行的程序供标签名展示）。 */
+  resolveProgram?: (
+    app: string | null | undefined,
+    argv: readonly string[],
+  ) => ProjectedTerminalProgram | undefined;
   now?: () => number;
   random?: () => number;
   onDiagnostic?: (event: CoreLogRecordInput) => void;
@@ -251,14 +285,21 @@ function parseMachines(items: readonly unknown[] | undefined): CoreMachine[] {
   return result;
 }
 
-function projectTerminal(raw: CoreRawTerminal, address = raw.address): ProjectedTerminal {
+function projectTerminal(
+  raw: CoreRawTerminal,
+  address = raw.address,
+  resolveProgram?: EnvironmentProjectionOptions["resolveProgram"],
+): ProjectedTerminal {
   const cwd = raw.foreground?.cwd ?? raw.cwd;
+  const running = raw.foreground?.argv?.length ? raw.foreground.argv : (raw.argv ?? []);
+  const program = resolveProgram?.(raw.status?.app, running);
   return {
     address,
     name: raw.name ?? null,
     title: raw.title ?? "",
     state: raw.state,
     ...(cwd !== undefined && { cwd }),
+    ...(program !== undefined && { program }),
     ...(raw.state === "finished" && { exitCode: raw.exit_code ?? null }),
     ...(raw.state === "finished" &&
       raw.finished_ms !== null &&
@@ -274,8 +315,12 @@ function mergeRawTerminal(
   return {
     ...existing,
     ...incoming,
+    ...(incoming.argv === undefined && existing.argv !== undefined ? { argv: existing.argv } : {}),
     ...(incoming.foreground === undefined && existing.foreground !== undefined
       ? { foreground: existing.foreground }
+      : {}),
+    ...(incoming.status === undefined && existing.status !== undefined
+      ? { status: existing.status }
       : {}),
     ...(incoming.labels === undefined && existing.labels !== undefined
       ? { labels: existing.labels }
@@ -298,7 +343,10 @@ function sameProjectedTerminal(a: ProjectedTerminal | undefined, b: ProjectedTer
     a.state === b.state &&
     a.cwd === b.cwd &&
     a.exitCode === b.exitCode &&
-    a.finishedAt === b.finishedAt
+    a.finishedAt === b.finishedAt &&
+    a.program?.key === b.program?.key &&
+    a.program?.name === b.program?.name &&
+    a.program?.agent === b.program?.agent
   );
 }
 
@@ -318,6 +366,7 @@ export class EnvironmentProjection {
   readonly #resubscribeBaseDelayMs: number;
   readonly #resubscribeMaxDelayMs: number;
   readonly #supplementaryTimeoutMs: number;
+  readonly #resolveProgram: EnvironmentProjectionOptions["resolveProgram"];
   readonly #now: () => number;
   readonly #random: (() => number) | undefined;
   readonly #onDiagnostic: ((event: CoreLogRecordInput) => void) | undefined;
@@ -346,6 +395,7 @@ export class EnvironmentProjection {
     this.#resubscribeBaseDelayMs = options.resubscribeBaseDelayMs ?? DEFAULT_RESUBSCRIBE_BASE_MS;
     this.#resubscribeMaxDelayMs = options.resubscribeMaxDelayMs ?? DEFAULT_RESUBSCRIBE_MAX_MS;
     this.#supplementaryTimeoutMs = options.supplementaryTimeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
+    this.#resolveProgram = options.resolveProgram;
     this.#now = options.now ?? Date.now;
     this.#random = options.random;
     this.#onDiagnostic = options.onDiagnostic;
@@ -1318,17 +1368,40 @@ export class EnvironmentProjection {
       const parsed = foregroundEventDataSchema.safeParse(notification.data);
       const existing = core.terminals.get(address);
       if (parsed.success && existing) {
-        const before = projectTerminal(existing.raw);
+        const before = projectTerminal(existing.raw, existing.raw.address, this.#resolveProgram);
         const updated: CoreRawTerminal = {
           ...existing.raw,
           foreground: parsed.data ?? null,
         };
         core.terminals.set(address, { raw: updated, seq: notification.seq });
-        const after = projectTerminal(updated);
+        const after = projectTerminal(updated, updated.address, this.#resolveProgram);
         if (!sameProjectedTerminal(before, after)) {
           this.#emitTerminalUpsert(core, updated);
         }
         this.#emitDelta(core, "event", address, "foreground");
+      }
+      return;
+    }
+
+    if (notification.type === "status") {
+      const parsed = statusEventDataSchema.safeParse(notification.data);
+      const existing = core.terminals.get(address);
+      if (existing) {
+        if (parsed.success && "status" in parsed.data) {
+          const before = projectTerminal(existing.raw, existing.raw.address, this.#resolveProgram);
+          const updated: CoreRawTerminal = {
+            ...existing.raw,
+            status: parsed.data.status ?? null,
+          };
+          core.terminals.set(address, { raw: updated, seq: notification.seq });
+          const after = projectTerminal(updated, updated.address, this.#resolveProgram);
+          if (!sameProjectedTerminal(before, after)) {
+            this.#emitTerminalUpsert(core, updated);
+          }
+        } else {
+          existing.seq = notification.seq;
+        }
+        this.#emitDelta(core, "event", address, "status");
       }
       return;
     }
@@ -1424,7 +1497,10 @@ export class EnvironmentProjection {
         const merged = mergeRawTerminal(existing?.raw, raw);
         if (
           !existing ||
-          !sameProjectedTerminal(projectTerminal(existing.raw), projectTerminal(merged))
+          !sameProjectedTerminal(
+            projectTerminal(existing.raw, existing.raw.address, this.#resolveProgram),
+            projectTerminal(merged, merged.address, this.#resolveProgram),
+          )
         ) {
           terminalsChanged = true;
         }
@@ -1670,7 +1746,7 @@ export class EnvironmentProjection {
       revision: this.#revision,
       generation: this.#generation,
       coreId: resolved.coreId,
-      upserts: [projectTerminal(raw, resolved.localAddress)],
+      upserts: [projectTerminal(raw, resolved.localAddress, this.#resolveProgram)],
     };
     this.#broadcastStream(event);
   }
@@ -1835,7 +1911,7 @@ export class EnvironmentProjection {
       const localTerminals: ProjectedTerminal[] = [];
       for (const { raw } of core.terminals.values()) {
         if (raw.address.includes("/")) continue;
-        localTerminals.push(projectTerminal(raw));
+        localTerminals.push(projectTerminal(raw, raw.address, this.#resolveProgram));
       }
       cores.push({
         coreId: core.coreId,
@@ -1872,7 +1948,9 @@ export class EnvironmentProjection {
           for (const { raw } of core.terminals.values()) {
             if (!raw.address.startsWith(prefix)) continue;
             liveRaw.push(raw);
-            machineTerminals.push(projectTerminal(raw, raw.address.slice(prefix.length)));
+            machineTerminals.push(
+              projectTerminal(raw, raw.address.slice(prefix.length), this.#resolveProgram),
+            );
           }
           if (liveRaw.length > 0) {
             core.staleMachineTerminals.set(machine.id, liveRaw);
@@ -1884,7 +1962,7 @@ export class EnvironmentProjection {
             const localAddr = raw.address.includes("/")
               ? raw.address.slice(raw.address.indexOf("/") + 1)
               : raw.address;
-            machineTerminals.push(projectTerminal(raw, localAddr));
+            machineTerminals.push(projectTerminal(raw, localAddr, this.#resolveProgram));
           }
         }
         const effectiveFreshness: DirectoryFreshness =

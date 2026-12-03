@@ -51,35 +51,33 @@ export class ViewGestures {
     )
       return;
     const block = this.#host.historyScrollBlocked();
-    if (block) event.preventDefault();
-    if (!pointer.reportsWheel(event) && !block && !external) {
-      // 回看历史（SIGO-192）：按像素平滑滚动。像素增量（触控板、多数浏览器的滚轮）直接跟手，惯性由系统给
-      // （macOS 的动量事件）；按行 / 按页的滚轮（Firefox 等）缓动过去。
-      const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL;
-      const rows =
-        event.deltaMode === WheelEvent.DOM_DELTA_LINE
-          ? event.deltaY
-          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-            ? event.deltaY * this.#host.rows()
-            : event.deltaY / (this.#host.cellHeight() || 1);
-      scroll.scrollBy(-rows, !pixels);
-      return;
-    }
-    const lines = this.#wheel.lines(event, this.#host.cellHeight(), this.#host.rows());
-    if (lines === 0) return;
-    if (pointer.wheel(event, lines)) {
+    if (block === "mode-sync") {
       event.preventDefault();
       return;
     }
-    if (block) {
-      if (block === "unknown-keyboard" || block === "mode-sync") return;
+    const reportsMouse = pointer.reportsWheel(event);
+    if (reportsMouse || block === "alternate-screen") {
+      event.preventDefault();
+      const lines = this.#wheel.lines(event, this.#host.cellHeight(), this.#host.rows());
+      if (lines === 0) return;
+      if (reportsMouse) {
+        pointer.reportWheel(event, lines);
+        return;
+      }
       const code = lines < 0 ? "ArrowUp" : "ArrowDown";
       const count = wheelArrowCount(lines);
       for (let index = 0; index < count; index++) this.#host.wheelArrow(code);
       return;
     }
     if (external) return;
-    event.preventDefault();
-    scroll.setOffset(scroll.offset - lines);
+    // 像素增量直接跟手，按行或按页滚轮用缓动。
+    const pixels = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL;
+    const rows =
+      event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? event.deltaY
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? event.deltaY * this.#host.rows()
+          : event.deltaY / (this.#host.cellHeight() || 1);
+    scroll.scrollBy(-rows, !pixels);
   };
 }

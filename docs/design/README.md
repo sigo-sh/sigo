@@ -2,7 +2,7 @@
 
 Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude Design 画布。画板源码是 `.dc.html`，依赖画布运行时（`support.js`），直接用浏览器打开不会渲染；在仓库里作为可读的界面规格使用。要看渲染效果，打开原画布或使用画布导出的图片。每张画板的结构化规格和状态截图在 [`export/`](./export/README.md)。
 
-- 原画布：<https://claude.ai/artifact/2FSRp3nSNUK87fQegUSBrT>（仅所有者可见）
+- 原画布：<https://claude.ai/artifact/6s9XUTmvkKJuTuhHq6Vora>（仅所有者可见）
 - 画板布局与标题：[`canvas.json`](./canvas.json)
 - 每张画板顶部 `<style>` 里的 `.t-dark` / `.t-light` 是该画板用到的颜色 token；`data-props` 里的 `theme` 等是可切换的状态。
 
@@ -27,7 +27,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 
 状态列是画板 `data-props` 里除 `theme` 以外的可切换属性；`a / b` 表示这条记录对几个取值都成立。
 
-覆盖率：49 张画板、96 条记录，已实现 33、部分 40、未开始 23。
+覆盖率：51 张画板、104 条记录，已实现 41、部分 40、未开始 23。
 
 ### 基础规范
 
@@ -62,8 +62,8 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 |                                                              | platform=ios，requestMode=keys / options                                                            | iOS     | [RequestCard](../../apps/mobile/src/ui/patterns/request-card/RequestCard.tsx)，fixture `mobile-gallery:RequestCard`                                                                                                                                                                                                                   | 已实现          |
 | [组件 · DeskSettingsNav 设置导航](./DeskSettingsNav.dc.html) | page=general / appearance / account，platform=desktop                                               | Desktop | [DeskSettingsNav](../../apps/web/src/features/settings/settings-dialog.tsx)，fixture `e2e:tooling/tests/desktop-appearance.spec.ts#外观页切到紧凑后侧栏行变矮，选浅色后去掉 dark，重开仍保留 @desktop`                                                                                                                                | 已实现 · 偏差 3 |
 |                                                              | page=appearance / account，platform=web                                                             | Web     | [DeskSettingsNav](../../apps/web/src/features/settings/settings-dialog.tsx)，fixture `e2e:tooling/tests/workbench-routes.spec.ts#本机工作台地址是 /computers/<本机环境 id>，刷新回到同一个空间；前进后退不断连接、保留侧栏折叠； Inbox 定位窗格，⌘K 打开独立终端页；终端地址刷新、换浏览器、设置返回都回到同一个终端，失效地址可返回` | 已实现 · 偏差 3 |
-| [组件 · 终端视口](./TerminalViewport.dc.html)                | state=latest / history / fit / original / fullscreen                                                | Desktop | [TerminalObserver](../../apps/web/src/features/workbench/terminal-observer.tsx)，fixture `manual:verify-web`                                                                                                                                                                                                                          | 部分 · 偏差 5   |
-|                                                              | state=latest / history / fit / original / fullscreen                                                | Web     | [TerminalObserver](../../apps/web/src/features/workbench/terminal-observer.tsx)，fixture `manual:verify-web`                                                                                                                                                                                                                          | 部分 · 偏差 5   |
+| [组件 · 终端视口](./TerminalViewport.dc.html)                | state=latest / history / fit / original / fullscreen                                                | Desktop | [TerminalObserver](../../apps/web/src/features/workbench/terminal-observer.tsx)，fixture `manual:verify-web`                                                                                                                                                                                                                          | 部分 · 偏差 7   |
+|                                                              | state=latest / history / fit / original / fullscreen                                                | Web     | [TerminalObserver](../../apps/web/src/features/workbench/terminal-observer.tsx)，fixture `manual:verify-web`                                                                                                                                                                                                                          | 部分 · 偏差 7   |
 
 ### Desktop / Web
 
@@ -123,7 +123,7 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 | [iOS · Inbox](./IOSInbox.dc.html)                   | handoff=true / false                            | iOS     | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile`                     | 部分 · 偏差 3   |
 | [iOS · 快速回复](./IOSQuickReply.dc.html)           | —                                               | iOS     | [QuickReply](../../apps/mobile/src/inbox/quick-reply.tsx)，fixture `manual:verify-mobile`                       | 已实现          |
 | [iOS · 锁屏通知与实时活动](./IOSLockScreen.dc.html) | —                                               | iOS     | [useLiveActivitySync](../../apps/mobile/src/live-activity.ts)，fixture `manual:verify-mobile`                   | 已实现 · 偏差 1 |
-| [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control                          | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)，fixture `manual:verify-mobile`                 | 部分 · 偏差 6   |
+| [iOS · 终端](./IOSTerminal.dc.html)                 | mode=observe / control                          | iOS     | [TerminalObserver](../../apps/mobile/src/terminal-observer.tsx)，fixture `manual:verify-mobile`                 | 部分 · 偏差 7   |
 | [iOS · 对话视图](./IOSChat.dc.html)                 | requestMode=keys / options                      | iOS     | [ChatThread](../../apps/mobile/src/ui/patterns/chat-thread/ChatThread.tsx)，fixture `mobile-gallery:ChatThread` | 部分 · 偏差 2   |
 | [iOS · 逐个处理](./IOSQueue.dc.html)                | step=request / done，requestMode=keys / options | iOS     | —                                                                                                               | 未开始          |
 | [iOS · 变更视图](./IOSChanges.dc.html)              | screen=files / file                             | iOS     | —                                                                                                               | 未开始          |
@@ -154,6 +154,19 @@ Desktop、Web、iOS、iPad、Android 五端的界面设计稿，导出自 Claude
 | ----------------------------------------- | ---- | ------- | ------------------------------------------------------------------------------------------- | ------------- |
 | [iPad · 双栏](./IPadSplit.dc.html)        | —    | iPad    | [SplitShell](../../apps/mobile/src/split/split-shell.tsx)，fixture `manual:verify-mobile`   | 部分 · 偏差 8 |
 | [Android · Inbox](./AndroidInbox.dc.html) | —    | Android | [InboxScreen](../../apps/mobile/src/inbox/inbox-screen.tsx)，fixture `manual:verify-mobile` | 部分 · 偏差 3 |
+
+### 品牌
+
+| 画板                                                | 状态 | 平台    | 落点                                                                             | 实现   |
+| --------------------------------------------------- | ---- | ------- | -------------------------------------------------------------------------------- | ------ |
+| [品牌 · Sigo 标识（定稿）](./BrandHalftone.dc.html) | —    | Desktop | [SigoTray](../../apps/desktop/src/tray.ts)，fixture `manual:verify-desktop`      | 已实现 |
+|                                                     | —    | Web     | [markSvg](../../packages/brand/src/svg.ts)，fixture `manual:verify-web`          | 已实现 |
+|                                                     | —    | iOS     | [mainMarkDots](../../packages/brand/src/mark.ts)，fixture `manual:verify-mobile` | 已实现 |
+|                                                     | —    | Android | [mainMarkDots](../../packages/brand/src/mark.ts)，fixture `manual:verify-mobile` | 已实现 |
+| [品牌 · 标识星云彩色版](./BrandColor.dc.html)       | —    | Desktop | [nebulaColor](../../packages/brand/src/mark.ts)，fixture `manual:verify-desktop` | 已实现 |
+|                                                     | —    | Web     | [nebulaColor](../../packages/brand/src/mark.ts)，fixture `manual:verify-web`     | 已实现 |
+|                                                     | —    | iOS     | [nebulaColor](../../packages/brand/src/mark.ts)，fixture `manual:verify-mobile`  | 已实现 |
+|                                                     | —    | Android | [nebulaColor](../../packages/brand/src/mark.ts)，fixture `manual:verify-mobile`  | 已实现 |
 
 <!-- design:boards:end -->
 
@@ -298,6 +311,7 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 - 按键栏分页行 44 高并多一个右箭头，按键栏整体 84 高；画板分页只是一排圆点。理由：SIGO-206 把分页做成整行 44pt 的真实按钮，保证触控命中区；与 TerminalKeyBar.spec.md 的偏差一致。（SIGO-206 · iOS mode=observe / control）
 - 横屏且软键盘展开时页头只保留「更多」菜单，终端标题、副标题与返回 Inbox 收起；先收起键盘即可恢复完整页头。理由：SIGO-205 修复横屏 + 键盘下工具不可达时选择只保留「更多」，让读取屏幕文字、历史和复制仍可达；画板没有横屏键盘态。SIGO-209 在 390×844 iPhone 14 模拟器横屏实测确认「更多」可见可点，PTY 尺寸随旋转变化。（SIGO-205 · iOS mode=observe / control）
 - 观察宽终端时，右上角迷你视口随横向滚动和尺寸变化更新，列数直接显示在提示旁；底色沿用统一的 surface-float 实色。理由：SIGO-220 读取真实终端列数与原生滚动位置。提示使用实色底提升深浅主题里的可读性；没有横向溢出时隐藏。画板状态 PNG 仍待截。（SIGO-220 · iOS mode=observe / control）
+- 输入栏左侧提供系统粘贴，图片直接向终端插入路径，文本进入草稿。iOS 使用 UIPasteControl，Android 用粘贴键读取系统剪贴板。observe / control 两态的深浅参考 PNG 仍缺。理由：ADR-0027 要求用户触发原生粘贴，并由用户自行提交已插入的路径。本票仅实现粘贴。系统控件外观由平台决定，缺参考截图的四行保留对照缺口。（SIGO-270 · iOS mode=observe / control）
 
 ### iOS · 对话视图（IOSChat）
 
@@ -357,15 +371,17 @@ DeskShell 为 DeskStateCoreLost 新增两个属性，默认都关：`dimMain`（
 
 ### 组件 · 终端视口（TerminalViewport）
 
-- 普通屏可通过翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示；到边界、备用屏、增强键盘或模式未同步时，让功能键继续走原有输入路径。。理由：SIGO-240 沿用统一滚动区域、历史身份及 Host 模式。画板未呈现键盘触发和边界放行，各状态参考 PNG 缺失。（SIGO-240 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
-- 终端模式尚未同步或程序启用增强键盘时，视口暂停本地历史回看，并在显示操作旁说明原因。。理由：回看取决于 Host 报告的活动屏模式；画板尚未包含这两个状态。（SIGO-232 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
+- 主屏可通过工作台的翻页和顶底动作回看历史，翻页保留一行，已有「回到最新」随阅读位置显示。动作到达边界、处于备用屏或模式未同步时，功能键继续走原有输入路径。。理由：SIGO-240 沿用统一滚动区域、历史身份及 Host 模式。画板未呈现键盘触发和边界放行，各状态参考 PNG 缺失。（SIGO-240 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
+- 终端模式尚未同步时，视口暂停本地历史回看，并在显示操作旁说明原因。。理由：回看取决于 Host 报告的活动屏模式。画板尚未包含模式同步中的状态。（SIGO-232 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
 - 终端反馈区显示显式复制或粘贴失败、模式待同步和粘贴结果未知。。理由：画板未包含剪贴板反馈状态。失败后保留用户的输入位置并给出可行操作。（SIGO-233 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
+- 本机终端的图片粘贴在既有终端反馈区提示图片上传失败，或路径未写入、送达结果未知。。理由：画板未包含图片粘贴的反馈状态，各状态参考 PNG 缺失。沿用终端反馈区的文案与读屏语义。（SIGO-267 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
+- 经中继的环境和机器目标沿用终端反馈区，并提示目标不可用或目标机路径无法粘贴。。理由：画板未包含跨机器图片粘贴的反馈状态，沿用既有反馈位置和读屏语义。（SIGO-269 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
 - 放大窗格和恢复拆分的状态见 docs/design/SIGO-238-layout-states.md。理由：现有全屏状态未覆盖保留工作台外壳的本地放大，参考 PNG 缺失（SIGO-238 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
 - 默认显示设定字号。完整画面的比例保持到下次显式适配，适配后并列显示「完整画面」和「原字号」。。理由：设计决策 0040 已更新，原画板只展示切换按钮。（SIGO-272 · Desktop state=latest / history / fit / original / fullscreen、Web state=latest / history / fit / original / fullscreen）
 
 ### Web · 终端键盘入口与退出（TerminalKeyboardAccess）
 
-- 工具栏位于终端输出与进入说明之间，输入时额外提供「返回输出区」按钮。输出区保留既有「终端画面」名称，输入框和读屏输出列表各自命名。单个终端页沿用既有无窗格菜单结构。。理由：沿用窗格菜单和终端读屏结构，确保输出后按 Tab 可到菜单，并支持指针退出。（SIGO-229 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu、Desktop platform=desktop，state=ready / input / output / menu）
+- 不设底部终端工具栏，窗格菜单与其它窗格一致留在卡片标题栏；进入说明改为「按 Shift+Tab 可回到窗格标题栏」，输出区按 Shift+Enter 仍直接聚焦窗格菜单。输入时额外提供「返回输出区」按钮。输出区保留既有「终端画面」名称，输入框和读屏输出列表各自命名。单个终端页沿用既有无窗格菜单结构。。理由：底部单独一行只放菜单，位置随窗格状态在标题栏与底部间跳动；菜单统一放标题栏，键盘入口由 Shift+Enter 与 Shift+Tab 覆盖，并支持指针退出。（SIGO-229 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu、Desktop platform=desktop，state=ready / input / output / menu）
 - 试按收到组合后可立即「试按另一个组合」，界面显示当前候选；保存失败提示站点存储错误。。理由：宿主可能在事件送达时同时触发操作，允许原位重试并清空已收到状态。（SIGO-229 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu）
 - Web 输出区可用 Shift+Enter 聚焦窗格菜单。Safari 提示 Tab 导航范围取决于浏览器设置。。理由：画板按默认 Tab 次序描述工具栏。WebKit 默认导航可能跳过按钮，输出区提供显式入口并保留浏览器的自然 Tab 次序。（SIGO-228 · Web platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu）
 - 桌面提示展示当前有效退出组合，校准后可以显示 Ctrl+Shift+F12 或 Ctrl+Shift+F9。。理由：画板展示默认 Shift+Escape，界面在设置确认保存后用同一提示位置展示本机组合。（SIGO-228 · Desktop platform=desktop，state=ready / input / output / menu）

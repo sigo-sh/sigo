@@ -22,6 +22,12 @@ import {
 } from "./terminal-session-types.ts";
 import { takeoverFailureMessage } from "./terminal-takeover.ts";
 
+/**
+ * 重绘时缩一行后隔多久改回。连着发两次尺寸，程序常常只收到一次合并的 SIGWINCH、读到的仍是原尺寸；
+ * Node 程序（Claude Code 等）尺寸没变就不发 resize 事件，不会重画。留出时间让程序先读到中间尺寸。
+ */
+export const REDRAW_RESTORE_MS = 100;
+
 export interface InputFlowPorts {
   readonly viewport: () => HTMLDivElement | null;
   /** 画面容器；用 `[hidden]` 判断整个窗格是否藏起来了。 */
@@ -82,6 +88,26 @@ export class InputFlow {
       return;
     viewer.targetGrid = grid;
     viewer.host?.resize(grid);
+  }
+
+  /**
+   * 重绘：持有输入权时把 PTY 行数临时减一，[`REDRAW_RESTORE_MS`] 后改回，程序两次读到尺寸变化后整屏重画。
+   * 尺寸不变时内核不发 SIGWINCH，所以不能只重发同一尺寸。返回 false 表示这次没发。
+   * 等待期间窗格改了目标尺寸（已按新尺寸发过）或连接结束，就不再改回。
+   */
+  redraw(viewer: ViewerConnection): boolean {
+    const grid = viewer.targetGrid;
+    if (!grid || !this.canRedraw(viewer) || !viewer.host) return false;
+    viewer.host.resize({ cols: grid.cols, rows: grid.rows > 1 ? grid.rows - 1 : grid.rows + 1 });
+    setTimeout(() => {
+      if (viewer.signal.aborted || viewer.targetGrid !== grid) return;
+      viewer.host?.resize(grid);
+    }, REDRAW_RESTORE_MS);
+    return true;
+  }
+
+  canRedraw(viewer: ViewerConnection): boolean {
+    return viewer.visible && viewer.targetGrid !== undefined && writable(viewer);
   }
 
   /** 隐式接管（SIGO-180）：先让 Host 按本页尺寸接管，排队的输入紧跟着上同一条端口。 */
@@ -309,6 +335,7 @@ export class InputFlow {
     if (changed) {
       viewer.attendOnResize = false;
       viewer.attendRetries = 0;
+      viewer.cancelClipboard?.();
       viewer.sceneLost?.();
       viewer.sceneInput?.cancel();
       setNotice({ holder: event.holder, banner: hadInput });

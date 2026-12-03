@@ -193,7 +193,7 @@ test("close：check 记录、提交、证据齐了才写；回写验收框、发
 
   const residual = close("SIGO-1", {
     cwd: dir,
-    processes: () => [{ pid: 22, ppid: 1, cwd: dir, command: "node companion start" }],
+    processes: () => [{ pid: 22, ppid: 1, cwd: dir, tty: "??", executable: "node" }],
     tracker,
   });
   assert.equal(residual.exitCode, 1);

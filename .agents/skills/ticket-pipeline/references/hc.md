@@ -39,7 +39,7 @@ hc run --bg --json --name sigo-<n> --outlive-parent --label pipeline=SIGO-<p> --
 - hc 认得 opencode 的 agent 状态，`hc wait` 照常返回。
 - opencode 停在提问对话框时，`hc send` 会被拒（`blocked (question)`）：先 `hc read` 看选项，`hc keys sigo-<n> down … enter` 选到「Type your own answer」，再 `hc send --force sigo-<n> "<答复>"`。
 
-开完 `$T pipeline set <PARENT> <ID> session=sigo-<n> status=running`，然后挂后台等待：
+开完 `$T pipeline set <PARENT> <ID> session=sigo-<n> status=running`，再从主检出挂后台等待。票务审计按工作目录确认归属，等待循环留在实现 worktree 会被列为残留进程。
 
 ```sh
 # Bash run_in_background；timeout 只是心跳，循环到真正停下才退出

@@ -36,6 +36,7 @@ export interface DesktopWorkbench {
     onCommand(listener: (command: unknown) => void): () => void;
   };
   clipboard: {
+    read(): Promise<unknown>;
     readText(): Promise<unknown>;
     writeText(text: string): Promise<void>;
   };

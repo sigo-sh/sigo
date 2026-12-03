@@ -53,6 +53,13 @@ export type TerminalControlState = Extract<TerminalHostMessage, { kind: "control
 export type NativeTerminalEvent =
   | { readonly kind: "frame"; readonly frame: Uint8Array }
   | {
+      readonly kind: "route";
+      readonly direct: boolean;
+      readonly socket?: string;
+      readonly machine?: { hostCoreId: string; name: string };
+      readonly instance?: { pid: number; createdMs: number };
+    }
+  | {
       readonly kind: "search-display";
       readonly revision: number;
       readonly frames: number;
@@ -150,6 +157,10 @@ export interface NativeObservation {
 
 /** 订阅选项（SIGO-181）。 */
 export interface NativeObserveOptions {
+  /** 本机桌面在 attach 成功后读取实际路由。 */
+  readonly reportRoute?: boolean;
+  readonly expectedPid?: number;
+  readonly expectedCreatedMs?: number;
   /** 渲染端会发节拍（{@link NativeObservation.ready}），每个节拍最多出一批帧。 */
   readonly paced?: boolean;
   /** 附加内容（SIGO-193）：链接、kitty 图片、剪贴板帧，并把 kitty 应答交给 core。 */
@@ -169,6 +180,7 @@ export interface TerminalHostNative {
     options?: NativeObserveOptions,
   ): NativeObservation;
   createScreenDiffer(cols: number, rows: number): NativeScreenDiffer;
+  validateClipboardImage?(this: void, data: Uint8Array, mime: string): Promise<boolean>;
 }
 
 /** napi-rs 生成的导出形状（`host_info` → `hostInfo`，`ScreenDiffer` 类，`observe_terminal` → `observeTerminal`）。 */
@@ -181,6 +193,7 @@ interface NativeExports {
     onEvent: (event: unknown) => void,
     options?: NativeObserveOptions,
   ): NativeObservation;
+  validateClipboardImage?(this: void, data: Uint8Array, mime: string): Promise<boolean>;
   ScreenDiffer: new (cols: number, rows: number) => NativeScreenDiffer;
 }
 
@@ -215,6 +228,26 @@ function readEvent(event: unknown): NativeTerminalEvent {
   if (typeof event === "object" && event !== null) {
     if ("frame" in event && event.frame instanceof Uint8Array)
       return { kind: "frame", frame: event.frame };
+    if ("direct" in event && typeof event.direct === "boolean") {
+      const socket =
+        "socket" in event && typeof event.socket === "string" ? event.socket : undefined;
+      const machine =
+        !event.direct &&
+        "hostCoreId" in event &&
+        typeof event.hostCoreId === "string" &&
+        "machineName" in event &&
+        typeof event.machineName === "string"
+          ? { hostCoreId: event.hostCoreId, name: event.machineName }
+          : undefined;
+      const pid = "instancePid" in event ? readSeq(event.instancePid) : undefined;
+      const createdMs = "instanceCreatedMs" in event ? readSeq(event.instanceCreatedMs) : undefined;
+      return {
+        kind: "route",
+        direct: event.direct,
+        ...(machine && { machine }),
+        ...(socket && pid && createdMs !== undefined && { socket, instance: { pid, createdMs } }),
+      };
+    }
     if ("searchRevision" in event && event.searchRevision != null) {
       const revision = readSeq(event.searchRevision);
       const frames = "searchFrames" in event ? readSeq(event.searchFrames) : undefined;
@@ -288,12 +321,20 @@ function readNative(exports: unknown): { info: TerminalHostInfo; native: Termina
           address,
           (event) => onEvent(readEvent(event)),
           options && {
+            ...(options.expectedPid !== undefined && { expectedPid: options.expectedPid }),
+            ...(options.expectedCreatedMs !== undefined && {
+              expectedCreatedMs: options.expectedCreatedMs,
+            }),
+            ...(options.reportRoute !== undefined && { reportRoute: options.reportRoute }),
             ...(options.paced !== undefined && { paced: options.paced }),
             ...(options.extras !== undefined && { extras: options.extras }),
             ...(options.searchDisplay !== undefined && { searchDisplay: options.searchDisplay }),
           },
         ),
       createScreenDiffer: (cols, rows) => new ScreenDiffer(cols, rows),
+      ...(typeof exports.validateClipboardImage === "function" && {
+        validateClipboardImage: exports.validateClipboardImage,
+      }),
     },
   };
 }

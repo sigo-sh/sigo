@@ -17,10 +17,7 @@ import {
   withPreferenceLock,
 } from "./terminal-keyboard-fixture.ts";
 
-test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后保留校准", async ({
-  page,
-  browserName,
-}) => {
+test("Web 未校准也能点一下终端就输入，标题栏只有一行，校准后退出键回到输出区", async ({ page }) => {
   test.setTimeout(90_000);
   const root = mkdtempSync("/tmp/sigo-keyboard-access-");
   const evidence = evidenceDir("SIGO-229");
@@ -61,125 +58,64 @@ test("Web 试按退出键、经窗格菜单返回同一终端，并在刷新后�
     const output = page.getByRole("region", { name: "终端画面" });
     const input = page.getByRole("textbox", { name: "终端输入" });
     const menu = page.getByRole("button", { name: "窗格菜单" });
-    const calibrate = page.getByRole("button", { name: "校准退出键", exact: true });
-    await expect(calibrate).toBeVisible();
-    await output.focus();
-    await output.press("Enter");
-    await expect(output).toBeFocused();
-    await output.locator("canvas").click();
-    await expect(input).toHaveCount(0);
-    expect((await probe()).keys).toBe("");
-    await page.screenshot({ path: join(evidence, "access-web-uncalibrated.png") });
+    await waitForScene(page, { until: "interactive", target: page.locator("body") });
 
-    await calibrate.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "校准退出快捷键" });
-    const capture = dialog.getByRole("region", { name: "试按退出组合" });
-    const save = dialog.getByRole("button", { name: "保存退出快捷键" });
-    await expect(capture).toBeFocused();
-    await capture.dispatchEvent("keydown", {
-      key: "F12",
-      code: "F12",
-      shiftKey: true,
-      ctrlKey: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    await expect(save).toHaveCount(0);
-    await page.screenshot({ path: join(evidence, "access-web-testing.png") });
-    await expect(dialog.getByRole("status")).toContainText("未收到组合", { timeout: 12_000 });
-    await page.screenshot({ path: join(evidence, "access-web-not-received.png") });
-    await capture.press(calibratedExitKey);
-    await expect(save).toBeVisible();
-    await dialog.getByRole("button", { name: "试按另一个组合" }).press("Enter");
-    await expect(capture).toBeFocused();
-    await expect(capture).toContainText("Ctrl + Shift + F9");
-    await expect(save).toHaveCount(0);
-    const alternateExit = "Control+Shift+F9";
-    await capture.press(alternateExit);
-    await expect(save).toBeVisible();
-    await page.screenshot({ path: join(evidence, "access-web-received.png") });
-    await save.press("Enter");
-    await expect(dialog).toHaveCount(0);
-    await expect(output).toBeFocused();
+    // 对齐 Herdr App：没有底部键盘提示条，标题栏不换行，`终端 | 对话` 在窗格菜单里。
+    await expect(page.getByRole("button", { name: "进入终端输入" })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "视图" })).toHaveCount(0);
+    const head = page.locator('[data-slot="pane-card-head"]');
+    expect(await head.evaluate((element) => getComputedStyle(element).flexWrap)).toBe("nowrap");
 
+    // 未校准退出键也能直接输入：点一下画面就交给终端。
     const before = await probe();
-    await output.press("Enter");
-    await expect(input).toBeFocused();
-    await page.screenshot({ path: join(evidence, "access-web-input.png") });
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Escape");
+    await output.locator("canvas").click();
     await expect(input).toBeFocused();
     await page.keyboard.type("a");
-    await page.keyboard.press(alternateExit);
-    await expect(output).toBeFocused();
-    await page.screenshot({ path: join(evidence, "access-web-output.png") });
-    const toolbarKey = browserName === "webkit" ? "Shift+Enter" : "Tab";
-    await page.keyboard.press(toolbarKey);
-    await expect(menu).toBeFocused();
-    if (browserName === "webkit")
-      await expect(output).toHaveAccessibleDescription(/导航范围取决于浏览器设置/);
-    await menu.press("Enter");
-    await expect(page.getByRole("menu", { name: "窗格菜单" })).toBeVisible();
-    await page.screenshot({ path: join(evidence, "access-web-menu.png") });
-    await page.keyboard.press("Escape");
-    await expect(menu).toBeFocused();
-    await page.keyboard.press(browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
-    await expect(output).toBeFocused();
-    await output.press("Enter");
-    await page.keyboard.type("b");
-    await expect.poll(async () => (await probe()).keys).toBe("091b6162");
-    expect((await probe()).pid).toBe(before.pid);
+    await expect.poll(async () => (await probe()).keys).toBe("61");
+    await page.screenshot({ path: join(evidence, "access-web-direct-input.png") });
 
-    // 取消重校准不移除已有退出路径。刷新后继续使用同一终端。
-    await page.keyboard.press(alternateExit);
-    await page.getByRole("button", { name: "重新校准退出键" }).click();
-    await dialog.getByRole("button", { name: "取消，继续查看" }).press("Enter");
+    // 输出区按 Enter 进入输入，Shift+Enter 直达标题栏里的窗格菜单。
+    await output.focus();
     await expect(output).toBeFocused();
-    await page.reload();
-    await expect(page.getByRole("button", { name: "重新校准退出键" })).toBeVisible();
-    await page.screenshot({ path: join(evidence, "access-web-ready.png") });
-    await output.press("Enter");
-    await page.keyboard.type("c");
-    await page.keyboard.press(alternateExit);
-    await expect(output).toBeFocused();
-    await expect.poll(async () => (await probe()).keys).toBe("091b616263");
-    const after = await probe();
-    expect(after.pid).toBe(before.pid);
+    await page.keyboard.press("Shift+Enter");
+    await expect(menu).toBeFocused();
+    await menu.press("Enter");
+    const opened = page.getByRole("menu", { name: "窗格菜单" });
+    await expect(opened).toBeVisible();
+    await expect(opened.getByRole("menuitemradio", { name: "终端", exact: true })).toBeChecked();
+    await expect(opened.getByRole("menuitemradio", { name: /对话/ })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await output.focus();
     await output.press("Enter");
     await expect(input).toBeFocused();
-    await page.getByRole("button", { name: "返回输出区" }).click();
-    await expect(output).toBeFocused();
-    if (process.env.SIGO_TEST_HC) {
-      // 回看按钮出现时，输出区的下一个停靠点仍应是窗格菜单。
-      await output.hover();
-      await page.mouse.wheel(0, -100_000);
-      await expect(page.getByRole("button", { name: "回到最新", exact: true })).toBeVisible();
-    }
-    await page.keyboard.press(toolbarKey);
-    await test.info().attach("从输出区访问工具栏后的焦点", {
-      body: await page.evaluate(() => document.activeElement?.outerHTML ?? ""),
-      contentType: "text/html",
-    });
-    await expect(menu).toBeFocused();
-    await menu.click();
-    await expect(page.getByRole("menu", { name: "窗格菜单" })).toBeVisible();
-    await page.keyboard.press("Escape");
-    expect((await probe()).keys).toBe(after.keys);
-    await test.info().attach("校准与菜单往返的探针读数", {
-      body: JSON.stringify({ before, after }, null, 2),
-      contentType: "application/json",
-    });
+    await page.keyboard.type("b");
+    await expect.poll(async () => (await probe()).keys).toBe("6162");
 
-    // 未知偏好版本不得静默启用候选。
-    await page.evaluate(() => {
-      const key = Object.keys(localStorage).find((entry) => entry.startsWith("sigo:keyboard:web:"));
-      if (!key) throw new Error("缺少经界面保存的退出偏好");
-      localStorage.setItem(key, JSON.stringify({ version: 2 }));
-    });
-    await page.reload();
-    await expect(calibrate).toBeVisible();
-    await expect(page.getByText("已保存的退出键无法读取。请重新校准后进入输入。")).toBeVisible();
-    await expect(input).toHaveCount(0);
+    // 在快捷键设置里校准退出键后，输入时按它回到输出区。
+    await page.getByRole("button", { name: "跳转到终端或 Space" }).click();
+    await page
+      .getByRole("dialog", { name: "命令面板" })
+      .getByRole("button", { name: "快捷键设置" })
+      .press("Enter");
+    const settings = page.getByRole("dialog", { name: "设置" });
+    await settings.getByRole("searchbox", { name: "搜索动作、按键或作用域" }).fill("返回输出区");
+    await settings.getByRole("button", { name: "重新校准退出键" }).click();
+    const dialog = page.getByRole("dialog", { name: "校准退出快捷键" });
+    const capture = dialog.getByRole("region", { name: "试按退出组合" });
+    await expect(capture).toBeFocused();
+    const exitKey = calibratedExitKey;
+    await capture.press(exitKey);
+    await dialog.getByRole("button", { name: "保存退出快捷键" }).press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
+    await output.locator("canvas").click();
+    await expect(input).toBeFocused();
+    await page.keyboard.type("c");
+    await page.keyboard.press(exitKey);
+    await expect(output).toBeFocused();
+    await expect.poll(async () => (await probe()).keys).toBe("616263");
+    expect((await probe()).pid).toBe(before.pid);
   } finally {
     await cleanUp(
       () => local?.dispose(),
@@ -234,7 +170,6 @@ for (const scenario of ["另一窗口先确认", "原校准区离开"] as const)
         until: "interactive",
         target: page.getByRole("region", { name: "keyboard-lock-home 终端", exact: true }),
       });
-      const home = page.url();
       const terminalUrl = await openTerminalScene(
         page,
         page.getByRole("link", { name: "keyboard-lock-probe", exact: true }),
@@ -255,11 +190,17 @@ for (const scenario of ["另一窗口先确认", "原校准区离开"] as const)
         calibration(target).getByRole("button", { name: "保存退出快捷键" });
 
       async function attempt(target: Page, alternate = false) {
-        // 场景发布后可能已进入终端输入。回到输出区才能访问重新校准。
-        const output = target.getByRole("region", { name: "终端画面" });
-        await output.focus();
-        await expect(output).toBeFocused();
-        await target.getByRole("button", { name: "重新校准退出键" }).click();
+        // 退出键校准入口在快捷键设置里。
+        await target.getByRole("button", { name: "跳转到终端或 Space" }).click();
+        await target
+          .getByRole("dialog", { name: "命令面板" })
+          .getByRole("button", { name: "快捷键设置" })
+          .press("Enter");
+        const settings = target.getByRole("dialog", { name: "设置" });
+        await settings
+          .getByRole("searchbox", { name: "搜索动作、按键或作用域" })
+          .fill("返回输出区");
+        await settings.getByRole("button", { name: "重新校准退出键" }).click();
         const capture = calibration(target).getByRole("region", { name: "试按退出组合" });
         await capture.press(calibratedExitKey);
         if (alternate) {
@@ -290,10 +231,8 @@ for (const scenario of ["另一窗口先确认", "原校准区离开"] as const)
       await withPreferenceLock(other, key, async () => {
         await save(page).click();
         await expect.poll(() => preferenceLocks(other, key, "pending")).toBe(1);
-        // 浏览器后退只切换工作台路由，已排队的请求仍在同一文档。
+        // 浏览器后退离开校准区（设置弹窗随路由收起），已排队的请求仍在同一文档。
         await page.goBack();
-        await expect(page).toHaveURL(home);
-        await expect(homeTab).toHaveAttribute("aria-selected", "true");
         await expect(calibration(page)).toBeHidden();
         await expect.poll(() => preferenceLocks(other, key, "pending")).toBe(1);
       });
