@@ -419,7 +419,7 @@ test("后台挂载的接管是预定尺寸（SIGO-299）：PTY 按本设备尺�
   // 后台不算获得注意：输入不写；窗格尺寸再变照写（挂起的本端租约）。
   send(
     channel,
-    { kind: "input", mountId: 1, epoch: presized.epoch, data: Uint8Array.of(0x61) },
+    { kind: "input", mountId: 1, epoch: presized.epoch, seq: 1, data: Uint8Array.of(0x61) },
     { kind: "resize", mountId: 1, epoch: presized.epoch, cols: 90, rows: 30 },
   );
   await expect
@@ -436,10 +436,21 @@ test("后台挂载的接管是预定尺寸（SIGO-299）：PTY 按本设备尺�
     .toMatchObject({ take: "taken", owner: "self" });
   const taken = client.records.find((record) => record.kind === "control" && record.takeId === 2);
   if (taken?.kind !== "control") throw new Error("没有接管回执。");
-  send(channel, { kind: "input", mountId: 1, epoch: taken.epoch, data: Uint8Array.of(0x62) });
+  send(channel, {
+    kind: "input",
+    mountId: 1,
+    epoch: taken.epoch,
+    seq: 2,
+    data: Uint8Array.of(0x62),
+  });
   await expect
     .poll(() => written.map(({ command }) => command))
     .toEqual(["resize 100x30", "resize 90x30", "resize 90x30", "data 62"]);
+  // 挂起租约上的输入被拒（not_held，客户端可重新接管后重发），可见接管后的输入已写入（SIGO-300）。
+  expect(client.records.filter((record) => record.kind === "input_receipt")).toEqual([
+    { kind: "input_receipt", mountId: 1, seq: 1, result: "rejected", reason: "not_held" },
+    { kind: "input_receipt", mountId: 1, seq: 2, result: "accepted" },
+  ]);
 });
 
 test("后台预定尺寸不抢别的设备持有的终端（SIGO-299）：回 conflict，PTY 尺寸与持有方不变", async () => {

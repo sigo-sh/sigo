@@ -618,8 +618,13 @@ export async function observeLocalVt(
     const container = ports.viewport();
     const view = viewer.terminal;
     const target = laidOut ?? (container && view ? preferredGrid(container, view) : drawn);
-    if (visible && target) takingId = mount.take(target.cols, target.rows);
-    else mount.dropUnsent();
+    if (!visible || !target) {
+      mount.dropUnsent();
+      return;
+    }
+    // 获得注意的接管先报可见（不可见挂载上的接管只预定尺寸、不收输入，SIGO-299）。
+    mount.setVisible(true);
+    takingId = mount.take(target.cols, target.rows);
   }
 
   function write(bytes: Uint8Array) {
