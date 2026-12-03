@@ -531,7 +531,10 @@ export async function startCoreFaultProxy(
       return closedCount;
     },
     injectMissedSnapshot(params) {
-      const payload = Buffer.from(JSON.stringify({ jsonrpc: "2.0", method: "missed", params }));
+      // hc 的事件通道是按行的 JSON 字节流：注入的一条也以换行结尾。
+      const payload = Buffer.from(
+        `${JSON.stringify({ jsonrpc: "2.0", method: "missed", params })}\n`,
+      );
       let count = 0;
       for (const entry of activeEventChannels) {
         if (entry.client.destroyed) continue;
@@ -541,7 +544,10 @@ export async function startCoreFaultProxy(
       return count;
     },
     injectEventNotification(params) {
-      const payload = Buffer.from(JSON.stringify({ jsonrpc: "2.0", method: "event", params }));
+      // hc 的事件通道是按行的 JSON 字节流：注入的一条也以换行结尾。
+      const payload = Buffer.from(
+        `${JSON.stringify({ jsonrpc: "2.0", method: "event", params })}\n`,
+      );
       let count = 0;
       for (const entry of activeEventChannels) {
         if (entry.client.destroyed) continue;
