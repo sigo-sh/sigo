@@ -15,9 +15,33 @@ function webgpuDevice(): Promise<WebDevice> {
   webgpu ??= (async () => {
     loaded ??= init();
     await loaded;
-    return WebDevice.create();
+    const device = await WebDevice.create();
+    await probePresent(device);
+    return device;
   })();
   return webgpu;
+}
+
+/**
+ * 拿到设备不等于画得上画布：Linux 无 GPU 时 Chromium 给的 SwiftShader 回退适配器一往画布上提交，设备就丢失
+ * （onSubmittedWorkDone 拒绝「A valid external Instance reference no longer exists」），之后每帧都等不到 GPU
+ * 做完。选后端时先在一块 1×1 的探测画布上画一帧并等它做完，画不上就当没有 WebGPU（调用方回退 WebGL2）。
+ */
+async function probePresent(device: WebDevice) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const surface = device.surface(canvas);
+  try {
+    if (surface.begin()) surface.finish();
+    await device.gpuIdle();
+  } catch (error) {
+    throw new Error(`WebGPU 画不上画布：${messageOf(error)}`, { cause: error });
+  } finally {
+    surface.free();
+  }
+  const error = device.takeError();
+  if (error) throw new Error(`WebGPU 画不上画布：${error}`);
 }
 
 /**

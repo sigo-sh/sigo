@@ -226,10 +226,16 @@ export function drawNow(): void {
 async function settleBatch(drawn: readonly Drawn[], begin: number) {
   const shared = await sharedDevice()?.catch(() => undefined);
   // WebGPU 窗格共用一个设备，等一次就够；WebGL2 窗格按所在单画布的 GL 设备等（提交即同步，等待立即兑现）。
-  if (shared) await shared.gpuIdle();
-  else await Promise.all(drawn.map(({ pane }) => pane.renderer?.gpuIdle() ?? Promise.resolve()));
+  // 设备中途丢失时等待会拒绝：这批窗格按 GPU 报错失败，不留一个永远等不到的回执。
+  let lost: string | undefined;
+  try {
+    if (shared) await shared.gpuIdle();
+    else await Promise.all(drawn.map(({ pane }) => pane.renderer?.gpuIdle() ?? Promise.resolve()));
+  } catch (error) {
+    lost = messageOf(error);
+  }
   const gpuMs = performance.now() - begin;
-  const deviceError = shared?.takeError();
+  const deviceError = lost ?? shared?.takeError();
   for (const item of drawn) {
     const { pane } = item;
     if (!panes.has(pane.id)) continue;

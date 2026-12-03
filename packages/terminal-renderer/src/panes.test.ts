@@ -47,11 +47,14 @@ function otherText(label: string): string {
 }
 
 let skip: string | undefined;
+/** 这台机器的 WebGPU 画不画得上画布：开任何画布之前探一次（探测失败会拖垮 GPU 进程，丢掉已有的 WebGL 上下文）。 */
+let presents = false;
 const panes: Pane[] = [];
 const hosts: TerminalRendererHost[] = [];
 
 beforeAll(async () => {
   await page.viewport(1600, 1000);
+  presents = await webgpuPresents();
   skip = await prerequisites();
 });
 
@@ -60,9 +63,53 @@ afterEach(() => {
   for (const host of hosts.splice(0)) host.dispose();
 });
 
-async function webgpuAdapter(): Promise<boolean> {
-  const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
-  return gpu !== undefined && (await gpu.requestAdapter()) !== null;
+/** WebGPU 测试里用到的最小接口（tsconfig 没带 WebGPU 类型）。 */
+interface ProbeGpu {
+  requestAdapter(): Promise<{ requestDevice(): Promise<ProbeDevice> } | null>;
+  getPreferredCanvasFormat(): string;
+}
+interface ProbeDevice {
+  readonly queue: { submit(buffers: unknown[]): void; onSubmittedWorkDone(): Promise<void> };
+  createCommandEncoder(): {
+    beginRenderPass(descriptor: unknown): { end(): void };
+    finish(): unknown;
+  };
+  destroy(): void;
+}
+
+/**
+ * 这台机器的 WebGPU 能不能画上画布（不只是有适配器）：Linux 无 GPU 时 Chromium 的 SwiftShader 回退适配器
+ * 一往画布提交设备就丢失，渲染器那时该回退 WebGL2。
+ */
+async function webgpuPresents(): Promise<boolean> {
+  const gpu = (navigator as { gpu?: ProbeGpu }).gpu;
+  const adapter = await gpu?.requestAdapter();
+  if (!gpu || !adapter) return false;
+  const device = await adapter.requestDevice();
+  try {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("webgpu") as unknown as {
+      configure(configuration: unknown): void;
+      getCurrentTexture(): { createView(): unknown };
+    } | null;
+    if (!context) return false;
+    context.configure({ device, format: gpu.getPreferredCanvasFormat() });
+    const encoder = device.createCommandEncoder();
+    encoder
+      .beginRenderPass({
+        colorAttachments: [
+          { view: context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" },
+        ],
+      })
+      .end();
+    device.queue.submit([encoder.finish()]);
+    await device.queue.onSubmittedWorkDone();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    device.destroy();
+  }
 }
 
 function host(backend: "auto" | "webgl2"): TerminalRendererHost {
@@ -110,7 +157,7 @@ describe("一个设备画多个窗格", () => {
       const b = await mount(shared, otherScreen("B"));
       const c = await mount(shared, probeScreen());
       // 有 WebGPU 适配器时是一个 GPUDevice 画三个窗格；没有 GPU 的机器上回退 WebGL2（每块单画布一个上下文）。
-      expect(await shared.backend).toBe((await webgpuAdapter()) ? "webgpu" : "webgl2");
+      expect(await shared.backend).toBe(presents ? "webgpu" : "webgl2");
       expect(shared.panes).toBe(3);
       await expectSame(probeRef, a);
       await expectSame(otherRef, b);

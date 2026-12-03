@@ -252,18 +252,23 @@ describe("回看历史", () => {
       );
     // 回看 4 行：视口是历史 L24–L27 与屏幕下移的 L28、L29，每行三个字；最右两列是回看时出现的滚动条，另看。
     const text = Array.from({ length: GRID.rows }, () => "111".padEnd(GRID.cols - 2, "0"));
-    // 离底部 4 行（历史 28 行）：滑块在轨道下段。
-    const thumb = [false, false, false, true, true, true];
+    // 离底部 4 行（历史 28 行）：滑块在轨道下段——上三行没有，最后两行有；第 4 行碰不碰得到滑块（最短 20px）
+    // 取决于本机等宽字体量出的行高，不断言。
+    const thumbAt = (rows: readonly string[]) => rows.map((row) => row.endsWith("11"));
+    const lowerTrack = (thumb: readonly boolean[]) =>
+      thumb.slice(0, 3).every((on) => !on) && thumb.slice(4).every(Boolean);
     const right = await snapUntil(gpu, (shot) => {
       const rows = inked(shot);
       return (
         rows.every((row, index) => row.slice(0, GRID.cols - 2) === text[index]) &&
-        rows.every((row, index) => row.endsWith("11") === thumb[index])
+        lowerTrack(thumbAt(rows))
       );
     });
     const rows = inked(right);
     expect(rows.map((row) => row.slice(0, GRID.cols - 2))).toEqual(text);
-    expect(rows.map((row) => row.endsWith("11"))).toEqual(thumb);
+    const thumb = thumbAt(rows);
+    expect(thumb.slice(0, 3)).toEqual([false, false, false]);
+    expect(thumb.slice(4)).toEqual([true, true]);
     expect(hasColor(cellPixels(right, GRID, CURSOR.col, CURSOR.row), CURSOR_COLOR)).toBe(false);
   });
 });
