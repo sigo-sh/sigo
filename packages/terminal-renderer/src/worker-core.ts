@@ -1,7 +1,7 @@
 // 渲染模块的消息分派（ADR-0018）：一个页面一个渲染模块、一个 GPU 设备，画全部窗格（SIGO-187）。屏幕 SAB 的新帧
 // （ADR-0028）到达后在下一个绘制批次里读进来并绘制；同一批次里有新内容的窗格一起画、一起提交。没有 WebGPU 时回退
 // WebGL2。主区全部窗格画在同一块单画布上（SIGO-286），见 worker-surfaces.ts。
-// 模块不绑线程：默认由 worker.ts 跑在渲染 Worker 里；主线程提交时由 client 在页面里直接调 `receive`。
+// 模块跑在主线程（ADR-0028：主线程提交，与 DOM 同一帧上屏）：client 直接调 `receive`，事件经 setOutlet 回给它。
 //
 // 本文件管消息分派与窗格生命周期；后端选择见 worker-device.ts，帧节拍与绘制见 worker-frames.ts，
 // 字体登记见 worker-fonts.ts。
@@ -9,8 +9,8 @@ import type { WebRenderer } from "#wasm";
 
 import { rendererRequestSchema } from "./contract.ts";
 import type { RendererLook, RendererRequest } from "./contract.ts";
-import { startDevice } from "./worker-device.ts";
-import { loadFonts, registerLocalFonts, storeLocalFonts } from "./worker-fonts.ts";
+import { chooseBackend } from "./worker-device.ts";
+import { registerLocalFonts, storeLocalFonts } from "./worker-fonts.ts";
 import { answerReads, markDirty, nextFrame } from "./worker-frames.ts";
 import { fail, messageOf, panes, post, surfaces } from "./worker-panes.ts";
 import type { Pane } from "./worker-panes.ts";
@@ -141,7 +141,7 @@ function newPane(id: number, report: boolean, surface: number): Pane {
 function handle(request: RendererRequest) {
   switch (request.kind) {
     case "surface":
-      openSurface(request.surface, request.canvas);
+      openSurface(request.surface, request.canvas, request.backend);
       return;
     case "surfaceCanvas":
       swapSurfaceCanvas(request.surface, request.canvas);
@@ -162,12 +162,15 @@ function handle(request: RendererRequest) {
       void open(pane);
       return;
     }
-    case "init":
-      // 一开始就建设备、选后端：主线程等后端定了才建单画布（WebGPU 换画布、WebGL2 改尺寸）。
-      startDevice(request.backend).catch((error: unknown) => {
-        post({ kind: "unavailable", reason: messageOf(error) });
-      });
+    case "init": {
+      // 一开始就选后端：宿主等后端定了才建单画布（WebGPU 换画布、WebGL2 改尺寸）。
+      const { host } = request;
+      chooseBackend(request.backend).then(
+        (backend) => post({ kind: "backend", host, backend }),
+        (error: unknown) => post({ kind: "unavailable", host, reason: messageOf(error) }),
+      );
       return;
+    }
     case "localFonts":
       storeLocalFonts(request.family, request.fonts);
       return;
@@ -185,7 +188,6 @@ function handle(request: RendererRequest) {
       if (pane.renderer) applyLook(pane, pane.renderer, request.look);
       pane.look = request.look;
       applyBlink(pane, request.look.cursorBlink);
-      void loadFonts(request.look.fonts);
       markDirty(pane);
       return;
     case "screen":
@@ -202,7 +204,7 @@ function handle(request: RendererRequest) {
   }
 }
 
-/** 收一条主线程消息（Worker 里来自 postMessage；主线程提交时由 client 直接调）。 */
+/** 收一条消息（client 直接调）。 */
 export function receive(data: unknown): void {
   const parsed = rendererRequestSchema.safeParse(data);
   if (!parsed.success) {

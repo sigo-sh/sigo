@@ -10,14 +10,14 @@ export class WebDevice {
   /** 建 WebGPU 设备与管线；没有适配器时拒绝（调用方回退 WebGL2）。 */
   static create(): Promise<WebDevice>;
   /** 单画布（SIGO-286）：在这个设备上给一块画布建共用画面（窗格之外透明）。 */
-  surface(canvas: OffscreenCanvas | HTMLCanvasElement): WebSurface;
+  surface(canvas: HTMLCanvasElement): WebSurface;
   /** 取走设备报上来的错误（校验错误、设备丢失），归全部窗格。 */
   takeError(): string | undefined;
   gpuIdle(): Promise<unknown>;
   free(): void;
 }
 
-/** 一个本机字体文件，Worker 里建一次，各窗格共用字节（style：1 粗体、2 斜体）。 */
+/** 一个本机字体文件，渲染模块里建一次，各窗格共用字节（style：1 粗体、2 斜体）。 */
 export class LocalFont {
   constructor(bytes: Uint8Array, family: string, style: number);
   free(): void;
@@ -92,12 +92,12 @@ export class WebRenderer {
 export class WebSurface {
   private constructor();
   /** WebGL2 回退：这块画布上建一个 GL 设备，全部窗格共用。 */
-  static createWebgl2(canvas: OffscreenCanvas | HTMLCanvasElement): Promise<WebSurface>;
+  static createWebgl2(canvas: HTMLCanvasElement): Promise<WebSurface>;
   backend(): string;
   /** 在这块画面上开一个窗格。 */
   pane(): WebRenderer;
   /** 换一块按新尺寸建好的画布（WebGPU）。 */
-  setCanvas(canvas: OffscreenCanvas | HTMLCanvasElement): void;
+  setCanvas(canvas: HTMLCanvasElement): void;
   /** 改画布像素尺寸（WebGL2）。 */
   resize(width: number, height: number): void;
   /** 开始一帧（清成透明）；WebGL2 画布过期时 false。 */

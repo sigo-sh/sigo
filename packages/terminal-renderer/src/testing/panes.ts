@@ -130,36 +130,28 @@ export interface Pane {
   cleanup(): void;
 }
 
-/** 从源码跑的渲染宿主（测试用 worker.ts / worker-core.ts，不经构建产物）；`thread` 选渲染模块跑在哪（SIGO-286）。 */
-export function createTestHost(
-  backend: RendererBackendPreference = "auto",
-  thread: "worker" | "main" = "worker",
-): TerminalRendererHost {
-  return createTerminalRendererHost({
-    backend,
-    thread,
-    createWorker: () => new Worker(new URL("../worker.ts", import.meta.url), { type: "module" }),
-    loadCore: () => import("../worker-core.ts"),
-  });
+/** 从源码跑的渲染宿主（测试用 worker-core.ts，不经构建产物）。 */
+export function createTestHost(backend: RendererBackendPreference = "auto"): TerminalRendererHost {
+  return createTerminalRendererHost({ backend, loadCore: () => import("../worker-core.ts") });
 }
 
 let sharedTestHost: TerminalRendererHost | undefined;
 
-/** 测试默认共用的宿主（同页面共用一个 Worker，与工作台一致）。 */
+/** 测试默认共用的宿主（同页面共用一个渲染模块，与工作台一致）。 */
 export function testHost(): TerminalRendererHost {
   sharedTestHost ??= createTestHost();
   return sharedTestHost;
 }
 
 /**
- * 挂一个终端视图，画面交给渲染器（Worker 里 WebGPU，或回退 WebGL2）。每个窗格开一块自己的单画布，铺在外层
+ * 挂一个终端视图，画面交给渲染器（WebGPU，或回退 WebGL2）。每个窗格开一块自己的单画布，铺在外层
  * 容器左上角（外层裁掉画布超出的部分）；裁剪区就是视图里占位画布的位置。
  */
 export async function mountPane(options: {
   cols: number;
   rows: number;
   appearance?: TerminalAppearanceUpdate;
-  /** 开在哪个渲染宿主上；默认测试共用的那个（一个 Worker、一个 GPU 设备）。 */
+  /** 开在哪个渲染宿主上；默认测试共用的那个（一个渲染模块、一个 GPU 设备）。 */
   host?: TerminalRendererHost;
   /** 挂上之前先写进去的 VT 文本。 */
   initial?: string;
@@ -263,7 +255,7 @@ export interface Pixels {
 
 /**
  * 截下元素实际上屏的像素（合成后的结果，WebGPU 画布与 2D 画布同一口径）。截整个视口再按元素位置裁：
- * Playwright WebKit 的元素截图拍不到 Worker 里 WebGPU 画的 OffscreenCanvas（恒为白），整页截图能。
+ * Playwright WebKit 的元素截图拍不到 WebGPU 画布（恒为白），整页截图能。
  */
 export async function shoot(element: Element): Promise<Pixels> {
   const base64 = await page.screenshot({ save: false });

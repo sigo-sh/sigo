@@ -1,7 +1,7 @@
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
-// 接缝 3（SIGO-175）：渲染器跑在真实浏览器的 Worker 里，用 WebGPU 画 OffscreenCanvas。Chromium 无头模式默认没有
+// 接缝 3（SIGO-175）：渲染器跑在真实浏览器的主线程里，用 WebGPU 画单画布。Chromium 无头模式默认没有
 // GPU 适配器，要 --enable-unsafe-webgpu 并走 Metal（ANGLE）；WebKit 无头直接有 WebGPU。
 export default defineConfig({
   // 屏幕 SAB 输入（SIGO-285）要跨源隔离。WebKit 不认 COEP credentialless，用 require-corp（测试页的资源都同源）。

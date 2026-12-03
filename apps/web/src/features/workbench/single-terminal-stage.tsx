@@ -43,7 +43,7 @@ export function SingleTerminalStage({
     <div
       ref={setElement}
       className="workspace-stage terminal-page-stage"
-      data-canvas-stage={stage ? stage.surface.thread : undefined}
+      data-canvas-stage={stage ? "" : undefined}
     >
       <div
         ref={tree}

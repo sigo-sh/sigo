@@ -11,9 +11,9 @@ import { captureWorkbench } from "./space-switch-frames.ts";
 // SIGO-286（ADR-0028）：本机回环页面走本地呈现时，主区一块画布画全部窗格，卡片与分隔线的几何由客户端布局引擎算。
 // 真实隔离 core：每个探针终端第二行画一条独立色标（sceneMarkers），画布上的色标与 DOM 卡片标题的相对位置
 // 在每一帧里都应不变——分隔线拖动、窗口缩放、拆分时任何一帧两者错开就是画布与 DOM 不同帧。PTY 行列只信探针。
-// 渲染提交线程可配置（`sigo:render-thread`）：渲染 Worker 与主线程两种都跑同一套断言。
-// SIGO-292：强制 WebGL2 后端（`sigo:render-backend`）时同一套断言再跑一遍，并数页面与各 Worker 里建过的 GL 上下文：
-// 单画布、单上下文，切标签、拆分、缩窗口都不再多建。
+// 渲染只在主线程提交（ADR-0028），页面里没有渲染 Worker。
+// SIGO-292：强制 WebGL2 后端（`sigo:debug:render-backend`）时同一套断言再跑一遍，并数页面与各 Worker 里建过的 GL
+// 上下文：单画布、单上下文，切标签、拆分、缩窗口都不再多建。
 
 test.setTimeout(240_000);
 
@@ -281,16 +281,11 @@ async function watchGpuContexts(page: Page) {
   };
 }
 
-const CONFIGS = [
-  { thread: "worker", backend: "auto" },
-  { thread: "main", backend: "auto" },
-  { thread: "worker", backend: "webgl2" },
-  { thread: "main", backend: "webgl2" },
-] as const;
+const BACKENDS = ["auto", "webgl2"] as const;
 
-for (const { thread, backend } of CONFIGS) {
-  const variant = backend === "webgl2" ? `${thread}-webgl2` : thread;
-  test(`单画布（${thread} 提交${backend === "webgl2" ? "，强制 WebGL2" : ""}）：多窗格同画布，拖分隔线、缩窗口、拆分逐帧采样，后台标签的终端跟着窗口改行列`, async ({
+for (const backend of BACKENDS) {
+  const variant = backend === "webgl2" ? "main-webgl2" : "main";
+  test(`单画布（${backend === "webgl2" ? "强制 WebGL2" : "WebGPU 优先"}）：多窗格同画布，拖分隔线、缩窗口、拆分逐帧采样，后台标签的终端跟着窗口改行列`, async ({
     page,
   }) => {
     test.skip(!hc, "需要 SIGO_TEST_HC：PTY 行列与色标要真实 core");
@@ -336,13 +331,9 @@ for (const { thread, backend } of CONFIGS) {
       expect(reply.result).toEqual({ version: 1 });
       local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
       const gpuContexts = await watchGpuContexts(page);
-      await page.addInitScript(
-        ({ thread, backend }) => {
-          localStorage.setItem("sigo:render-thread", thread);
-          localStorage.setItem("sigo:render-backend", backend);
-        },
-        { thread, backend },
-      );
+      await page.addInitScript((backend) => {
+        localStorage.setItem("sigo:debug:render-backend", backend);
+      }, backend);
       await page.setViewportSize({ width: 1200, height: 800 });
       await local.signIn(page);
       await page.goto(local.href);
@@ -351,7 +342,7 @@ for (const { thread, backend } of CONFIGS) {
         .filter({ hasText: "单画布" })
         .click();
       const stage = page.locator(".workspace-stage");
-      await expect(stage).toHaveAttribute("data-canvas-stage", thread);
+      await expect(stage).toHaveAttribute("data-canvas-stage", "");
       if (backend === "webgl2")
         await expect(stage).toHaveAttribute("data-canvas-backend", "webgl2");
       await expect(page.locator('[data-slot="pane-card"]:visible')).toHaveCount(3);
@@ -359,6 +350,12 @@ for (const { thread, backend } of CONFIGS) {
       await expect
         .poll(async () => (await screenTexts(page)).filter((text) => text?.includes("KEYS[]")))
         .toHaveLength(4);
+
+      // 渲染在主线程提交：页面里只有解析用的 worker，没有渲染 Worker（SIGO-282 A8）。
+      for (const worker of page.workers())
+        expect(worker.url(), "页面里只应有本地 VT 的通道与解析 worker").toMatch(
+          /\/(channel|parse)-worker-[^/]*\.js$/,
+        );
 
       // 一块画布：主区里除了它只有窗格的透明占位，没有每窗格一块的画布。
       expect(await stage.locator("canvas[data-terminal-surface]").count()).toBe(1);
@@ -475,7 +472,7 @@ for (const { thread, backend } of CONFIGS) {
       writeFileSync(
         join(evidence, `frames-${variant}.json`),
         JSON.stringify(
-          { thread, backend, initialBackground, backgroundAfter, readings, switching, contexts },
+          { backend, initialBackground, backgroundAfter, readings, switching, contexts },
           null,
           2,
         ),

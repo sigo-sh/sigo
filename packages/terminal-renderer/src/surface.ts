@@ -1,4 +1,5 @@
-// 单画布的主线程一侧（ADR-0028，SIGO-286）：主区全部窗格画在同一块画布、同一个 GPU 上下文上。
+// 单画布的主线程一侧（ADR-0028，SIGO-286）：主区全部窗格画在同一块画布、同一个 GPU 上下文上，渲染模块在主线程
+// 提交（与 DOM 同一帧上屏）。
 // - 画布：一块 `<canvas>` 铺在调用方给的容器左上角，pointer-events: none，窗格之外透明。像素尺寸按「容器与屏幕
 //   中较大者，取整到 256 CSS 像素」定，只在变大或 DPR 变了时换（WebGPU 换画布、WebGL2 改尺寸）：拖窗口、拖分隔线时
 //   画布从不改尺寸，不会出现 CSS 尺寸与像素尺寸对不上的拉伸帧。
@@ -21,12 +22,10 @@ import type {
 import type {
   RendererBackend,
   RendererEvent,
-  RendererLook,
   RendererRequest,
   SurfacePlacement,
 } from "./contract.ts";
 import { watchDevicePixelRatio } from "./dpr.ts";
-import { pageFontFaces } from "./fonts.ts";
 
 /** CSS 像素矩形（相对单画布的容器）。 */
 export interface SurfaceRect {
@@ -59,8 +58,6 @@ export interface TerminalRendererSurface {
   layout(frame: SurfaceLayout): number;
   /** 画面画完序号 ≥ seq 的布局时兑现（带这一帧的绘制耗时）；画面释放时拒绝。 */
   whenPresented(seq: number): Promise<{ seq: number; drawMs: number }>;
-  /** 渲染模块跑在哪：渲染 Worker（默认）或主线程。 */
-  readonly thread: "worker" | "main";
   dispose(): void;
 }
 
@@ -69,9 +66,8 @@ const CANVAS_STEP = 256;
 
 export interface SurfaceWiring {
   readonly surface: number;
-  readonly thread: "worker" | "main";
   readonly backend: Promise<RendererBackend | undefined>;
-  post(request: RendererRequest, transfer?: Transferable[]): void;
+  post(request: RendererRequest): void;
   nextPane(): number;
   loadLocalFonts(family: string): Promise<void>;
   register(pane: number, sink: PaneSink): void;
@@ -95,7 +91,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
   let seq = 0;
   let presented = 0;
   let latest: SurfaceLayout | undefined;
-  const queued: { request: RendererRequest; transfer: Transferable[] }[] = [];
+  const queued: RendererRequest[] = [];
   const waiters: {
     seq: number;
     resolve(value: { seq: number; drawMs: number }): void;
@@ -103,10 +99,10 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
   }[] = [];
   const ids = new WeakMap<TerminalRenderer, number>();
 
-  const send = (request: RendererRequest, transfer: Transferable[] = []) => {
+  const send = (request: RendererRequest) => {
     if (disposed) return;
-    if (opened) wiring.post(request, transfer);
-    else queued.push({ request, transfer });
+    if (opened) wiring.post(request);
+    else queued.push(request);
   };
 
   wiring.onPresented((event) => {
@@ -119,7 +115,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
     }
   });
 
-  /** 新建一块画布挂进容器；WebGPU 时交给渲染模块（Worker 里是转出来的 OffscreenCanvas）。 */
+  /** 新建一块画布挂进容器，交给渲染模块。 */
   function freshCanvas(width: number, height: number, dpr: number) {
     const next = document.createElement("canvas");
     next.width = Math.round(width * dpr);
@@ -137,7 +133,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
     canvas?.remove();
     container?.prepend(next);
     canvas = next;
-    return wiring.thread === "main" ? next : next.transferControlToOffscreen();
+    return next;
   }
 
   /** 画布至少要盖住容器：变大或 DPR 变了才换。 */
@@ -156,12 +152,9 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
     };
     if (!canvas) {
       const target = freshCanvas(next.width, next.height, dpr);
-      wiring.post(
-        { kind: "surface", surface, canvas: target },
-        target instanceof OffscreenCanvas ? [target] : [],
-      );
+      wiring.post({ kind: "surface", surface, canvas: target, backend });
       opened = true;
-      for (const { request, transfer } of queued.splice(0)) wiring.post(request, transfer);
+      for (const request of queued.splice(0)) wiring.post(request);
     } else if (backend === "webgl2") {
       // GL 上下文跟画布绑定：不换画布，改像素尺寸（CSS 尺寸跟着改）。
       Object.assign(canvas.style, { width: `${next.width}px`, height: `${next.height}px` });
@@ -173,10 +166,7 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
       });
     } else {
       const target = freshCanvas(next.width, next.height, dpr);
-      send(
-        { kind: "surfaceCanvas", surface, canvas: target },
-        target instanceof OffscreenCanvas ? [target] : [],
-      );
+      send({ kind: "surfaceCanvas", surface, canvas: target });
     }
     size = next;
   }
@@ -216,7 +206,6 @@ export function openSurface(wiring: SurfaceWiring): TerminalRendererSurface {
   });
 
   return {
-    thread: wiring.thread,
     attach(target) {
       if (container) throw new Error("单画布已放进容器");
       container = target;
@@ -268,7 +257,7 @@ interface SurfacePaneWiring {
   readonly surface: number;
   readonly options: TerminalRendererOptions;
   readonly backend: Promise<RendererBackend | undefined>;
-  send(request: RendererRequest, transfer?: Transferable[]): void;
+  send(request: RendererRequest): void;
   loadLocalFonts(family: string): Promise<void>;
   register(sink: PaneSink): void;
   unregister(): void;
@@ -282,7 +271,6 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
   let appliedLook: TerminalRendererLook | undefined;
   let lastLook: TerminalRendererLook | undefined;
   let fontFamily: string | undefined;
-  let fonts: RendererLook["fonts"] = [];
   let disposed = false;
   let failure: Error | undefined;
   let sent = 0;
@@ -304,10 +292,10 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
     settle = resolve;
   });
 
-  const send = (request: RendererRequest, transfer: Transferable[] = []) => {
+  const send = (request: RendererRequest) => {
     if (disposed) return;
     if (request.kind !== "read") sent += 1;
-    wiring.send(request, transfer);
+    wiring.send(request);
   };
   send({ kind: "openOnSurface", pane, surface: wiring.surface, report: options.report ?? false });
 
@@ -372,12 +360,11 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
     }
     if (look.fontFamily !== fontFamily) {
       fontFamily = look.fontFamily;
-      fonts = pageFontFaces(look.fontFamily);
       void wiring.loadLocalFonts(look.fontFamily);
     }
     appliedLook = look;
     const { cols: _cols, rows: _rows, ...rest } = look;
-    send({ kind: "look", pane, look: { ...rest, fonts } });
+    send({ kind: "look", pane, look: rest });
   };
 
   let stopWatchingDpr: (() => void) | undefined;

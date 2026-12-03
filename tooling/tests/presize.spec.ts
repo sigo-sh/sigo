@@ -310,7 +310,6 @@ async function clickOnce(
 
 async function openSigo(page: Page, bench: Bench) {
   await page.addInitScript(() => {
-    localStorage.setItem("sigo:render-thread", "main");
     const releases: number[] = [];
     Reflect.set(window, "__releases", releases);
     addEventListener(

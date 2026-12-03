@@ -2,7 +2,7 @@
   "name": "@sigo/terminal-renderer",
   "version": "0.1.0",
   "private": true,
-  "description": "终端渲染器：Rust + wgpu 编成 wasm，在 Worker（或主线程）里用 WebGPU / WebGL2 把解析 worker 的屏幕 SAB 画到单画布（SIGO-182/286，ADR-0018/0028）。client 与 contract React-free；主线程只交出画布、外观、图层与布局，不参与绘制。",
+  "description": "终端渲染器：Rust + wgpu 编成 wasm，在主线程里用 WebGPU / WebGL2 把解析 worker 的屏幕 SAB 画到单画布（SIGO-182/286，ADR-0018/0028），与 DOM 同一帧提交。client 与 contract React-free。",
   "type": "module",
   "imports": {
     "#wasm": {

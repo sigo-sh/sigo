@@ -1,38 +1,17 @@
 import { z } from "zod";
 
-// 主线程 ↔ 渲染模块的消息（结构化克隆，两头都按外部输入校验）。React-free、DOM 类型只在运行时判断。
-// 一个页面一个渲染模块、一个 GPU 设备；主区全部窗格画在一块单画布上（SIGO-286），窗格消息都带窗格号 `pane`。
-// 主线程：init 选后端（模块级，第一条）；surface / surfaceCanvas / surfaceResize / layout / surfaceClose 管单画布；
+// 渲染宿主 ↔ 渲染模块的消息（两头都按外部输入校验）。React-free、DOM 类型只在运行时判断。
+// 渲染模块是页面里的单例（主线程提交，ADR-0028），各渲染宿主共用；一个页面一个 WebGPU 设备；主区全部窗格画在一块
+// 单画布上（SIGO-286），窗格号、画面号全页唯一，窗格消息都带窗格号 `pane`。
+// 宿主：init 为这个宿主选后端（带宿主号，第一条）；surface（带宿主选定的后端）/ surfaceCanvas / surfaceResize / layout / surfaceClose 管单画布；
 // openOnSurface 在画布上开窗格，look 推外观，screen 挂上解析 worker 的屏幕 SAB（ADR-0028），overlay 推交互图层
-// （SIGO-185），close 关窗格；localFonts（模块级）交来经 queryLocalFonts 读出的某个字体族的本机字体文件（ArrayBuffer
-// 转移，SIGO-184），同族窗格共用；read 读窗格画上的屏幕文字。
-// 渲染模块：backend（模块级，选定的后端）/ ready / unavailable（没有 WebGPU 也没有 WebGL2，或 wasm 未构建，调用方
-// 终端视图报「渲染器不可用」；不带 pane 时归全部窗格）/ error（坏行、设备错误等终态错误；不带 pane 时归全部窗格）
+// （SIGO-185），close 关窗格；localFonts（模块级）交来经 queryLocalFonts 读出的某个字体族的本机字体文件
+// （SIGO-184），同族窗格共用；read 读窗格画上的屏幕文字。
+// 渲染模块：backend（给某个宿主选定的后端）/ ready / unavailable（没有 WebGPU 也没有 WebGL2，或 wasm 未构建，调用方
+// 终端视图报「渲染器不可用」；不带 pane 时归该宿主或全部窗格）/ error（坏行、设备错误等终态错误；不带 pane 时归全部窗格）
 // / presented（单画布画完一帧）/ rendered（开了 report 时每画一帧报一次耗时，性能门禁用）/ text（read 的回复）。
 
 const rgb: z.ZodNumber = z.number().int().min(0).max(0xffffff);
-
-/** 一条 @font-face：Worker 有自己的字体集，页面里随包的 Web 字体要在 Worker 里再登记一次。 */
-const fontFaceSchema: z.ZodObject<
-  {
-    family: z.ZodString;
-    source: z.ZodString;
-    weight: z.ZodOptional<z.ZodString>;
-    style: z.ZodOptional<z.ZodString>;
-    stretch: z.ZodOptional<z.ZodString>;
-    unicodeRange: z.ZodOptional<z.ZodString>;
-  },
-  z.core.$strict
-> = z.strictObject({
-  family: z.string().min(1),
-  /** CSS `src` 描述符，url() 已解析成绝对地址。 */
-  source: z.string().min(1),
-  weight: z.string().optional(),
-  style: z.string().optional(),
-  stretch: z.string().optional(),
-  unicodeRange: z.string().optional(),
-});
-export type RendererFontFace = z.infer<typeof fontFaceSchema>;
 
 export const RENDERER_CURSOR_STYLES = ["block", "bar", "underline"] as const;
 
@@ -53,7 +32,6 @@ const lookSchema: z.ZodObject<
     cursorBlink: z.ZodBoolean;
     selectionBackground: z.ZodNumber;
     selectionForeground: z.ZodNumber;
-    fonts: z.ZodArray<typeof fontFaceSchema>;
   },
   z.core.$strict
 > = z.strictObject({
@@ -71,16 +49,15 @@ const lookSchema: z.ZodObject<
   palette: z.array(rgb).length(16),
   cursorStyle: z.enum(RENDERER_CURSOR_STYLES),
   focused: z.boolean(),
-  /** 光标闪烁：Worker 自己按 530ms 切亮暗，只重画光标（SIGO-185）。 */
+  /** 光标闪烁：渲染模块自己按 530ms 切亮暗，只重画光标（SIGO-185）。 */
   cursorBlink: z.boolean(),
   selectionBackground: rgb,
   selectionForeground: rgb,
-  fonts: z.array(fontFaceSchema).max(64),
 });
-/** Worker 画一个窗格要的外观。 */
+/** 渲染模块画一个窗格要的外观。 */
 export type RendererLook = z.infer<typeof lookSchema>;
 
-/** 本机字体文件的上限（单个）：再大的（整套 CJK 字体集合）不进 Worker，交给浏览器字体栈画。 */
+/** 本机字体文件的上限（单个）：再大的（整套 CJK 字体集合）不进 Rust 字体栈，交给浏览器字体栈画。 */
 export const LOCAL_FONT_MAX_BYTES: number = 32 * 1024 * 1024;
 
 const arrayBuffer = z.custom<ArrayBuffer>(
@@ -227,17 +204,14 @@ export const RENDERER_BACKEND_PREFERENCES: readonly ["auto", "webgl2"] = [
 export type RendererBackendPreference = (typeof RENDERER_BACKEND_PREFERENCES)[number];
 
 const paneId: z.ZodNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+/** 渲染宿主号：渲染模块是页面里的单例，各宿主各自选后端（init / backend 带它）。 */
+const hostId: z.ZodNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 const canvasPixels: z.ZodNumber = z.number().int().min(1).max(16_384);
 
-/**
- * 单画布的画布（SIGO-286）：渲染 Worker 里是转出来的 OffscreenCanvas；渲染模块在主线程提交时是页面里的 `<canvas>`
- * （主线程提交与 DOM 同一帧上屏）。
- */
-const surfaceCanvas = z.custom<OffscreenCanvas | HTMLCanvasElement>(
-  (value) =>
-    (typeof OffscreenCanvas !== "undefined" && value instanceof OffscreenCanvas) ||
-    (typeof HTMLCanvasElement !== "undefined" && value instanceof HTMLCanvasElement),
-  "须为 OffscreenCanvas 或 <canvas>",
+/** 单画布的画布（SIGO-286）：页面里的 `<canvas>`，渲染模块在主线程提交（与 DOM 同一帧上屏，ADR-0028）。 */
+const surfaceCanvas = z.custom<HTMLCanvasElement>(
+  (value) => typeof HTMLCanvasElement !== "undefined" && value instanceof HTMLCanvasElement,
+  "须为 <canvas>",
 );
 const surfaceId: z.ZodNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 /** 画面内的设备像素坐标与尺寸。 */
@@ -272,7 +246,11 @@ type Kind<K extends string> = z.ZodLiteral<K>;
 
 export const rendererRequestSchema: z.ZodDiscriminatedUnion<
   [
-    Strict<{ kind: Kind<"init">; backend: z.ZodEnum<{ auto: "auto"; webgl2: "webgl2" }> }>,
+    Strict<{
+      kind: Kind<"init">;
+      host: z.ZodNumber;
+      backend: z.ZodEnum<{ auto: "auto"; webgl2: "webgl2" }>;
+    }>,
     Strict<{ kind: Kind<"look">; pane: z.ZodNumber; look: typeof lookSchema }>,
     Strict<{ kind: Kind<"overlay">; pane: z.ZodNumber; overlay: typeof overlaySchema }>,
     Strict<{
@@ -284,12 +262,13 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
     Strict<{
       kind: Kind<"surface">;
       surface: z.ZodNumber;
-      canvas: z.ZodCustom<OffscreenCanvas | HTMLCanvasElement>;
+      canvas: z.ZodCustom<HTMLCanvasElement>;
+      backend: z.ZodEnum<{ webgpu: "webgpu"; webgl2: "webgl2" }>;
     }>,
     Strict<{
       kind: Kind<"surfaceCanvas">;
       surface: z.ZodNumber;
-      canvas: z.ZodCustom<OffscreenCanvas | HTMLCanvasElement>;
+      canvas: z.ZodCustom<HTMLCanvasElement>;
     }>,
     Strict<{
       kind: Kind<"surfaceResize">;
@@ -318,7 +297,11 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
     }>,
   ]
 > = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("init"), backend: z.enum(RENDERER_BACKEND_PREFERENCES) }),
+  z.strictObject({
+    kind: z.literal("init"),
+    host: hostId,
+    backend: z.enum(RENDERER_BACKEND_PREFERENCES),
+  }),
   z.strictObject({ kind: z.literal("look"), pane: paneId, look: lookSchema }),
   // 交互图层（SIGO-185）：在下一次绘制前应用，按发送顺序。
   z.strictObject({ kind: z.literal("overlay"), pane: paneId, overlay: overlaySchema }),
@@ -328,7 +311,12 @@ export const rendererRequestSchema: z.ZodDiscriminatedUnion<
   // 单画布（SIGO-286）：surface 建画面并交出画布；surfaceCanvas 换画布（WebGPU，像素尺寸变了）；surfaceResize 改画布
   // 像素尺寸（WebGL2）；layout 一次给出这一帧全部要画的窗格与位置（不在其中的窗格照常收内容、不画），收到即画；
   // surfaceClose 关画面；openOnSurface 在画面上开窗格（不带自己的画布）。
-  z.strictObject({ kind: z.literal("surface"), surface: surfaceId, canvas: surfaceCanvas }),
+  z.strictObject({
+    kind: z.literal("surface"),
+    surface: surfaceId,
+    canvas: surfaceCanvas,
+    backend: z.enum(RENDERER_BACKENDS),
+  }),
   z.strictObject({ kind: z.literal("surfaceCanvas"), surface: surfaceId, canvas: surfaceCanvas }),
   z.strictObject({
     kind: z.literal("surfaceResize"),
@@ -364,7 +352,11 @@ const duration: z.ZodNumber = z.number().min(0);
 
 export const rendererEventSchema: z.ZodDiscriminatedUnion<
   [
-    Strict<{ kind: Kind<"backend">; backend: z.ZodEnum<{ webgpu: "webgpu"; webgl2: "webgl2" }> }>,
+    Strict<{
+      kind: Kind<"backend">;
+      host: z.ZodNumber;
+      backend: z.ZodEnum<{ webgpu: "webgpu"; webgl2: "webgl2" }>;
+    }>,
     Strict<{ kind: Kind<"ready">; pane: z.ZodNumber }>,
     Strict<{
       kind: Kind<"presented">;
@@ -372,7 +364,12 @@ export const rendererEventSchema: z.ZodDiscriminatedUnion<
       seq: z.ZodNumber;
       drawMs: z.ZodNumber;
     }>,
-    Strict<{ kind: Kind<"unavailable">; pane: z.ZodOptional<z.ZodNumber>; reason: z.ZodString }>,
+    Strict<{
+      kind: Kind<"unavailable">;
+      pane: z.ZodOptional<z.ZodNumber>;
+      host: z.ZodOptional<z.ZodNumber>;
+      reason: z.ZodString;
+    }>,
     Strict<{ kind: Kind<"error">; pane: z.ZodOptional<z.ZodNumber>; message: z.ZodString }>,
     Strict<{ kind: Kind<"text">; pane: z.ZodNumber; id: z.ZodNumber; text: z.ZodString }>,
     Strict<{
@@ -387,7 +384,7 @@ export const rendererEventSchema: z.ZodDiscriminatedUnion<
     }>,
   ]
 > = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("backend"), backend: z.enum(RENDERER_BACKENDS) }),
+  z.strictObject({ kind: z.literal("backend"), host: hostId, backend: z.enum(RENDERER_BACKENDS) }),
   z.strictObject({ kind: z.literal("ready"), pane: paneId }),
   // 单画布画完一帧（SIGO-286）：seq 是这一帧用上的最新 layout；drawMs 是建场景、编码、提交的耗时。
   z.strictObject({
@@ -396,7 +393,13 @@ export const rendererEventSchema: z.ZodDiscriminatedUnion<
     seq: z.number().int().min(0),
     drawMs: duration,
   }),
-  z.strictObject({ kind: z.literal("unavailable"), pane: paneId.optional(), reason: z.string() }),
+  // 不带 pane：带 host 时归这个宿主的全部窗格（它选不出后端），都不带时归全部窗格。
+  z.strictObject({
+    kind: z.literal("unavailable"),
+    pane: paneId.optional(),
+    host: hostId.optional(),
+    reason: z.string(),
+  }),
   z.strictObject({ kind: z.literal("error"), pane: paneId.optional(), message: z.string() }),
   z.strictObject({
     kind: z.literal("text"),

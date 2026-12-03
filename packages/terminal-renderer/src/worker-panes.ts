@@ -1,22 +1,11 @@
-// 渲染模块的共用底座：全局（Worker 或主线程）、发回窗格使用方的消息，以及每个窗格、每块单画布的状态表。
-// 渲染模块不绑线程（SIGO-286）：默认跑在渲染 Worker 里，消息经 postMessage；主线程提交时同一套模块跑在页面里，
-// 消息经 setOutlet 换成直接回调。
+// 渲染模块的共用底座：发回窗格使用方的消息，以及每个窗格、每块单画布的状态表。渲染模块跑在主线程（ADR-0028），
+// 消息经 setOutlet 直接回给 client。
 import type { WebRenderer, WebSurface } from "#wasm";
 
 import type { RendererEvent, RendererLook, RendererOverlay, SurfacePlacement } from "./contract.ts";
 import type { PaneScreen } from "./worker-screen.ts";
 
-/** Worker 全局里用到的部分（包按 DOM lib 编译，不引入 WebWorker lib 以免两套全局类型冲突）。 */
-interface WorkerScope {
-  addEventListener(type: "message", listener: (event: MessageEvent<unknown>) => void): void;
-  postMessage(message: RendererEvent, transfer?: Transferable[]): void;
-  requestAnimationFrame?: (callback: () => void) => number;
-  fonts?: FontFaceSet;
-}
-
-export const scope = globalThis as unknown as WorkerScope;
-
-/** 一个窗格在 Worker 里的状态。 */
+/** 一个窗格在渲染模块里的状态。 */
 export interface Pane {
   readonly id: number;
   readonly report: boolean;
@@ -46,7 +35,7 @@ export interface Surface {
   readonly id: number;
   target: WebSurface | undefined;
   /** 画面还没建好时换来的画布或尺寸。 */
-  pendingCanvas: OffscreenCanvas | HTMLCanvasElement | undefined;
+  pendingCanvas: HTMLCanvasElement | undefined;
   pendingSize: { width: number; height: number } | undefined;
   /** 这一帧要画的窗格，按 layout 给的顺序。 */
   placements: readonly SurfacePlacement[];
@@ -60,17 +49,18 @@ export interface Surface {
 export const panes: Map<number, Pane> = new Map();
 export const surfaces: Map<number, Surface> = new Map();
 
-type Outlet = (event: RendererEvent, transfer?: Transferable[]) => void;
+type Outlet = (event: RendererEvent) => void;
 
-let outlet: Outlet = (event, transfer) => scope.postMessage(event, transfer);
+/** client 接上之前没有收消息的一方（client 先 setOutlet 再发消息，这里不会丢事件）。 */
+let outlet: Outlet | undefined;
 
-/** 主线程提交（SIGO-286）：事件不经 postMessage，直接交给主线程一侧。 */
+/** client 接上事件的去处。 */
 export function setOutlet(next: Outlet): void {
   outlet = next;
 }
 
-export function post(event: RendererEvent, transfer?: Transferable[]): void {
-  outlet(event, transfer);
+export function post(event: RendererEvent): void {
+  outlet?.(event);
 }
 
 export function messageOf(error: unknown): string {

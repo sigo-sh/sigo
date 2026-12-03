@@ -1,5 +1,5 @@
 // 验收（SIGO-286）：单画布——几个窗格画在同一块画布、同一个 GPU 上下文上，各在 layout 给的裁剪区里；layout 之外
-// 的窗格不画，画布在窗格之外透明（露出页面）；换一份 layout 窗格就挪过去。渲染模块在渲染 Worker 或主线程提交，
+// 的窗格不画，画布在窗格之外透明（露出页面）；换一份 layout 窗格就挪过去。渲染模块只在主线程提交（ADR-0028），
 // WebGPU 与强制 WebGL2 回退同一套断言。屏幕由 @sigo/terminal-vt 的 ScreenWriter 按公开格式手写发布（同 screen.test）；
 // 画上的文字读渲染器，位置与颜色读整页截图的像素。
 import { ScreenWriter, type PackedFrame } from "@sigo/terminal-vt/screen";
@@ -79,8 +79,8 @@ const RED = 0x802020;
 const PAINT = { timeout: 5000 } as const;
 const BLUE = 0x203080;
 
-function host(thread: "worker" | "main", backend: "auto" | "webgl2"): TerminalRendererHost {
-  const created = createTestHost(backend, thread);
+function host(backend: "auto" | "webgl2"): TerminalRendererHost {
+  const created = createTestHost(backend);
   cleanups.push(() => created.dispose());
   return created;
 }
@@ -113,8 +113,8 @@ function near(actual: number, expected: number) {
   return channels(expected).every((value, index) => Math.abs(value - (a[index] ?? 0)) <= 3);
 }
 
-async function mountSurface(thread: "worker" | "main", backend: "auto" | "webgl2") {
-  const gpu = host(thread, backend);
+async function mountSurface(backend: "auto" | "webgl2") {
+  const gpu = host(backend);
   const container = document.createElement("div");
   Object.assign(container.style, {
     position: "fixed",
@@ -129,7 +129,6 @@ async function mountSurface(thread: "worker" | "main", backend: "auto" | "webgl2
   const surface = gpu.createSurface();
   cleanups.push(() => surface.dispose());
   surface.attach(container);
-  expect(surface.thread).toBe(thread);
   const panes = [RED, BLUE].map((background, index) => {
     const slot = document.createElement("div");
     container.append(slot);
@@ -147,17 +146,43 @@ async function mountSurface(thread: "worker" | "main", backend: "auto" | "webgl2
   return { gpu, surface, container, a, b };
 }
 
-const CONFIGS = [
-  { thread: "worker", backend: "auto" },
-  { thread: "main", backend: "auto" },
-  { thread: "worker", backend: "webgl2" },
-  { thread: "main", backend: "webgl2" },
-] as const;
+const CONFIGS = [{ backend: "auto" }, { backend: "webgl2" }] as const;
 
-describe.each(CONFIGS)("单画布（$thread 提交，$backend）", ({ thread, backend }) => {
+test("渲染宿主在主线程提交：开单画布、开窗格都不起 Worker（SIGO-282 A8）", async (context) => {
+  if (skip) return context.skip(skip);
+  const Original = globalThis.Worker;
+  let started = 0;
+  globalThis.Worker = class extends Original {
+    constructor(...args: ConstructorParameters<typeof Worker>) {
+      super(...args);
+      started += 1;
+    }
+  };
+  try {
+    const gpu = createTestHost("auto");
+    cleanups.push(() => gpu.dispose());
+    const container = document.createElement("div");
+    document.body.append(container);
+    cleanups.push(() => container.remove());
+    const surface = gpu.createSurface();
+    cleanups.push(() => surface.dispose());
+    surface.attach(container);
+    const renderer = surface.createRenderer();
+    cleanups.push(() => renderer.dispose());
+    renderer.attach(container);
+    renderer.configure(look(RED));
+    surface.layout({ width: 200, height: 100, panes: [] });
+    expect(await renderer.status).toEqual({ kind: "ready" });
+  } finally {
+    globalThis.Worker = Original;
+  }
+  expect(started).toBe(0);
+});
+
+describe.each(CONFIGS)("单画布（$backend）", ({ backend }) => {
   test("两个窗格画在同一块画布的各自裁剪区，窗格之外透明；layout 之外的窗格不画，换 layout 即挪过去", async (context) => {
     if (skip) return context.skip(skip);
-    const { gpu, surface, container, a, b } = await mountSurface(thread, backend);
+    const { gpu, surface, container, a, b } = await mountSurface(backend);
     const clipA = { x: 20, y: 20, width: 200, height: 100 };
     const clipB = { x: 300, y: 20, width: 200, height: 100 };
     const origin = { x: 8, y: 8 };
@@ -177,7 +202,7 @@ describe.each(CONFIGS)("单画布（$thread 提交，$backend）", ({ thread, ba
     // 只有一块画布：两个窗格的容器里只是透明占位。
     expect(container.querySelectorAll("canvas[data-terminal-surface]")).toHaveLength(1);
 
-    // WebKit：Worker 里转出去的画布，GPU 做完后何时上屏不定（新画布第一次截图常是空的）：等到画面上屏再断言。
+    // WebKit：GPU 做完后何时上屏不定（新画布第一次截图常是空的）：等到画面上屏再断言。
     await expect
       .poll(async () => near(rgbAt(await shoot(container), 210, 110, container), RED), PAINT)
       .toBe(true);
