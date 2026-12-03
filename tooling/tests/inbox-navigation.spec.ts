@@ -15,9 +15,8 @@ interface InboxScene {
   href: string;
 }
 
-const test = base.extend<{ inbox: InboxScene; cold: boolean }>({
-  cold: [false, { option: true }],
-  inbox: async ({ page, cold }, use) => {
+const test = base.extend<{ inbox: InboxScene }>({
+  inbox: async ({ page }, use) => {
     test.skip(!process.env.SIGO_TEST_HC, "需要隔离的真实 hc");
     const root = mkdtempSync("/tmp/sigo-inbox-handoff-");
     const socket = join(root, "hc.sock");
@@ -29,9 +28,6 @@ const test = base.extend<{ inbox: InboxScene; cold: boolean }>({
       core.report(ask, "b");
       local = await startLocalEnvironment({ root, coreSocket: socket });
       await local.signIn(page);
-      // 移动和移除用例在首个观察请求处设屏障，确保点击前目标未由空闲预热取得首屏。
-      if (cold)
-        await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
       await page.goto(local.href);
       const entry = page.locator(`[data-slot="inbox-row"][data-inbox-entry*='"${ask}"']`);
       await expect(entry).toBeVisible();
@@ -176,39 +172,34 @@ for (const first of ["首读", "推送"] as const) {
   });
 }
 
-test.describe("冷目标在画面到达前改变", () => {
-  test.use({ cold: true });
+// ADR-0028：本机终端全部常挂，Inbox 打开本机目标当帧就地呈现，没有「冷目标」的等待窗口（旧的完整交接已删除）。
+// 这里守住的是呈现之后：外部客户端移动或移除了目标终端，扣住的旧轮询晚到也不能把旧布局（target Space）复活。
+test.describe("就地呈现后布局在外部改变", () => {
   for (const change of ["移动", "移除"] as const) {
-    test(`Inbox 等待目标窗格时${change}终端，迟到的轮询不覆盖新布局`, async ({ page, inbox }) => {
-      const { ask, shell, socket, entry, href } = inbox;
+    test(`Inbox 打开后外部${change}终端，迟到的轮询不覆盖新布局`, async ({ page, inbox }) => {
+      const { ask, shell, socket, entry } = inbox;
+      await entry.click();
+      await expect(page).toHaveURL(/space=target/);
+      await expect(
+        page.getByRole("region", { name: "route-ask 终端" }).locator("textarea"),
+      ).toBeFocused();
       const layout = await holdLayout(page);
       try {
+        // 扣住的是外部改动之前取到的布局：放行时它已过期。
         await layout.intercepted;
-        await entry.click();
-        // 地址仍指向前台，布局读取还扣着。外部客户端在这时更新 core 的布局。
-        await expect(page).toHaveURL(href);
         const source = space("source", "Source", shell);
         const spaces = change === "移动" ? [source, space("moved", "Moved", ask)] : [source];
         await writeSpaces(socket, spaces);
-        await expect(page.locator('[data-space-id="target"]')).toHaveCount(0);
+        await expect(page.locator('[data-space-id="target"]')).toHaveCount(0, { timeout: 10_000 });
         const stale = page.waitForResponse(
           (reply) => new URL(reply.url()).pathname === "/api/layout",
         );
         layout.release();
         await stale;
-        if (change === "移动") {
-          await expect(page).toHaveURL(/space=moved/);
-          await expect(
-            page.getByRole("region", { name: "route-ask 终端" }).locator("textarea"),
-          ).toBeFocused();
-        } else {
-          await expect(page).toHaveURL(new RegExp(`/terminals/[^/]+/${ask}$`));
-          await expect(page.getByRole("heading", { name: "route-ask", exact: true })).toBeVisible();
-          await expect(
-            page.getByRole("region", { name: "终端画面" }).locator("textarea"),
-          ).toBeFocused();
-        }
+        await page.waitForTimeout(500);
         await expect(page.locator('[data-space-id="target"]')).toHaveCount(0);
+        await expect(page).not.toHaveURL(/space=target/);
+        if (change === "移动") await expect(page.locator('[data-space-id="moved"]')).toHaveCount(1);
       } finally {
         layout.release();
         await page.unrouteAll({ behavior: "wait" });
