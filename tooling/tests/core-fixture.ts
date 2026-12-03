@@ -1039,6 +1039,12 @@ export async function coreRpc(socketPath: string, method: string, params: object
   }
 }
 
+/**
+ * Playwright 定位用：只选露在前面的元素。工作台按电脑、core 分层常挂（ADR-0028），藏起来的层只用 clip-path
+ * 裁掉、照常排版，`:visible` 仍算它可见；层里后台的 Space、标签则是 `hidden`。接在选择器后面两样都排除。
+ */
+export const SHOWN = ":not([data-layer-hidden] *):visible";
+
 export async function captureScreen(page: Page) {
   await page.addInitScript(() => {
     // 按坐标记下画到 canvas 上的每个字；渲染器清行（整行 fillRect 背景）、清屏（整画布 fillRect）
@@ -1112,8 +1118,8 @@ export async function captureScreen(page: Page) {
       erase(this.canvas, x, y, w, h);
     };
   });
-  // 单画布（ADR-0028）下页面有舞台画布和每窗格的占位画布：默认读唯一那个窗格的占位画布。
-  return (canvas = page.locator(".terminal-viewport canvas")) =>
+  // 单画布（ADR-0028）下页面有舞台画布和每窗格的占位画布：默认读露在前面的唯一那个窗格的占位画布。
+  return (canvas = page.locator(`.terminal-viewport canvas${SHOWN}`)) =>
     canvas
       .evaluate(
         async (canvas) => {

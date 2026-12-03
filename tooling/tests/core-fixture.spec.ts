@@ -86,7 +86,9 @@ test("协议夹具：机器 unreachable 时 attach/get/label/run 都回 unavaila
 });
 
 test("captureScreen：被背景覆盖或清掉的格子不再算画面", async ({ page }) => {
-  const screen = await captureScreen(page);
+  const capture = await captureScreen(page);
+  // 默认读工作台窗格的占位画布；这里是裸页面上的唯一画布。
+  const screen = () => capture(page.locator("canvas"));
   // 钩子是 init script，要经一次导航才装上。
   await page.goto("data:text/html,<canvas width=400 height=100></canvas>");
   type Op = ["fillText", string, number, number] | ["fillRect" | "clearRect", ...number[]];

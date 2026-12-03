@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { captureScreen, cleanUp, layoutRpc, startCore } from "./core-fixture.ts";
+import { captureScreen, cleanUp, layoutRpc, SHOWN, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { waitForScene } from "./scene-fixture.ts";
 
@@ -180,7 +180,8 @@ test("两台机器上相同路径、同名 Space 和相同布局 ID 各自独立
   await expect(alpha.locator('[data-slot="space-core"]')).toHaveCount(0);
   await expect(rows.getByText("alpha alpha")).toHaveCount(0);
 
-  const panes = page.locator('[data-slot="pane-card"]');
+  // 两台机器各一层常挂（ADR-0028）：只看露在前面的那层。
+  const panes = page.locator(`[data-slot="pane-card"]${SHOWN}`);
   await rows.filter({ hasText: "alpha" }).click();
   await expect(panes).toContainText("alpha shell");
   await rows.filter({ hasText: "beta" }).click();
@@ -215,7 +216,7 @@ test("在线但没有 Space 的机器有可见入口，新建落在目标机", a
   await local.signIn(page);
   await page.goto(local.href);
   await rowNamed(page, "本地焦点").click();
-  await expect(page.locator('[data-slot="pane-card"]')).toBeVisible();
+  await expect(page.locator(`[data-slot="pane-card"]${SHOWN}`)).toBeVisible();
 
   // 空机器没有 space-row，但仍要有组内可见入口。
   const entry = page.locator('[data-slot="space-machine-empty"][data-target="empty"]');

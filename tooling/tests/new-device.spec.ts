@@ -240,7 +240,8 @@ test("sigo devices 列出设备、确认与撤销；撤销后浏览器的终端�
 
     // 其他受信设备不受影响。
     await trusted.getByRole("link", { name: "device-probe" }).click();
-    await expect(trusted.locator("canvas")).toBeVisible();
+    // 单画布（ADR-0028）：舞台画布之外，窗格里还有自己的占位画布；看终端画面那块。
+    await expect(trusted.getByRole("region", { name: "终端画面" }).locator("canvas")).toBeVisible();
   } finally {
     await context.close();
   }
