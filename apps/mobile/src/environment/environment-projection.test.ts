@@ -468,11 +468,18 @@ describe("MobileEnvironmentProjectionStore", () => {
       yield* stream.events(signal);
     });
     let approvalCalls = 0;
+    // 首次轮询挂在闸门上，断言 waiting 初值时不受机器负载下 10ms 轮询抢先的影响
+    let openGate = () => {};
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
     const readApproval = vi.fn(async () => {
       approvalCalls += 1;
-      return approvalCalls === 1
-        ? { state: "pending" as const, expiresAt: 6_000 }
-        : { state: "approved" as const };
+      if (approvalCalls === 1) {
+        await gate;
+        return { state: "pending" as const, expiresAt: 6_000 };
+      }
+      return { state: "approved" as const };
     });
 
     const store = new MobileEnvironmentProjectionStore(fakeConnection(), {
@@ -487,6 +494,7 @@ describe("MobileEnvironmentProjectionStore", () => {
     expect(store.getSnapshot().phase).toBe("waiting");
     expect(store.getSnapshot().waiting).toEqual({ code: "AB12-CD34", expiresAt: 5_000 });
 
+    openGate();
     await new Promise((resolve) => setTimeout(resolve, 40));
     await flush();
 
