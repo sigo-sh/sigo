@@ -9,8 +9,9 @@ import {
 } from "./engine.ts";
 import { INFO, modeBit } from "./layout.ts";
 import { loadVtModule, nodeWorkerPort, vtWasmPath } from "./node.ts";
-import { ScreenReader } from "./screen.ts";
+import { HEADER, ScreenReader } from "./screen.ts";
 import { packedLines } from "./vt.ts";
+import { PUBLISH_INTERVAL_MS } from "./worker.ts";
 
 const available = vtWasmPath() !== undefined || process.env.CI !== undefined;
 const encoder = new TextEncoder();
@@ -78,6 +79,86 @@ describe.runIf(available)("本地终端引擎（解析 worker 池）", () => {
     expect(next.changedRows).toContain(0);
     expect(next.changedRows).not.toContain(1);
     expect(screen.lines().slice(0, 3)).toEqual(["ONE", "two", "three"]);
+  });
+
+  it("连续输出按发布间隔合并成少数几帧，flush 后画面完整（SIGO-296）", async () => {
+    const target = start();
+    target.mount("a", { cols: 40, rows: 6 });
+    await target.flush();
+    const screen = reader(target, "a");
+    const before = read(screen).frame;
+    // 刷屏时 core 按 PTY 读的粒度（几 KB）一段段、隔零点几毫秒转来：逐段发布会让解析 worker 反复读屏、
+    // 主线程反复被唤醒。这里 200 段铺开在约 60 ms 里，按间隔合并最多十几帧。
+    const begin = performance.now();
+    for (let line = 0; line < 200; line += 1) {
+      target.write("a", encoder.encode(`line ${line}\r\n`));
+      const until = performance.now() + 0.3;
+      while (performance.now() < until) {
+        // 忙等：模拟数据通道一段段到达的节奏。
+      }
+    }
+    const spread = performance.now() - begin;
+    await target.flush();
+    const after = read(screen);
+    expect(after.frame - before).toBeLessThanOrEqual(Math.ceil(spread / PUBLISH_INTERVAL_MS) + 3);
+    expect(screen.lines().at(-2)).toBe("line 199");
+  });
+
+  it("同一轮里连续喂给同一终端的字节合成一条消息交给 worker，与改尺寸等操作的先后不变（SIGO-296）", async () => {
+    const posted: string[] = [];
+    const target = start([], {
+      spawn: () => {
+        const port = nodeWorkerPort();
+        return {
+          ...port,
+          postMessage: (message, transfer) => {
+            posted.push(message.t === "write" ? `write ${message.id}` : message.t);
+            port.postMessage(message, transfer);
+          },
+        };
+      },
+    });
+    target.mount("a", { cols: 20, rows: 4 });
+    target.mount("b", { cols: 20, rows: 4 });
+    await target.flush();
+    posted.length = 0;
+    for (let index = 0; index < 50; index += 1) {
+      target.write("a", encoder.encode("a"));
+      target.write("b", encoder.encode("b"));
+    }
+    target.resize("a", 10, 4);
+    target.write("a", encoder.encode("\r\nafter"));
+    await target.flush();
+    expect(posted.filter((message) => message !== "flush")).toEqual([
+      "write a",
+      "write b",
+      "resize",
+      "write a",
+    ]);
+    const screen = reader(target, "a");
+    read(screen);
+    // 50 个 a 先按 20 列写满（溢出进历史），再缩到 10 列，最后一行是 after。
+    expect(screen.lines().at(-1)).toBe("after");
+    const other = reader(target, "b");
+    read(other);
+    expect(other.lines().join("")).toContain("b".repeat(10));
+  });
+
+  it("安静之后的一段输出不等 flush 立即发布（回显不排在合并间隔后面）", async () => {
+    const target = start();
+    target.mount("a", { cols: 40, rows: 6 });
+    await target.flush();
+    const words = new Int32Array(target.screen("a") ?? new SharedArrayBuffer(4));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const frame = Atomics.load(words, HEADER.frame);
+    const begin = performance.now();
+    target.write("a", encoder.encode("x"));
+    const woke = Atomics.waitAsync(words, HEADER.frame, frame, 1000);
+    expect(await woke.value).toBe("ok");
+    expect(performance.now() - begin).toBeLessThan(PUBLISH_INTERVAL_MS + 50);
+    const screen = reader(target, "a");
+    read(screen);
+    expect(screen.lines()[0]).toBe("x");
   });
 
   it("网格超出容量时换一块 SAB，经 screen 事件给出", async () => {

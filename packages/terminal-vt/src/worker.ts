@@ -20,6 +20,13 @@ export interface WorkerScope {
 /** 程序打开同步输出（DEC 2026）后最多这么久不发布新画面，超时照常发布（与 Host 的放行一致）。 */
 export const SYNC_OUTPUT_TIMEOUT_MS = 1000;
 
+/**
+ * 同一终端两次发布之间至少隔这么久（SIGO-296）。渲染端一帧（120Hz 约 8.3 ms）最多画一次；刷屏时 core 按 PTY 读的
+ * 粒度（几 KB）一段段转来，逐段发布会让解析 worker 反复读屏、主线程被反复唤醒（实测 25 MB/s 时每秒约一万帧）。
+ * 距上次发布已过间隔时立即发布（回显、安静后的第一段不多等），间隔内到的合并到间隔末尾一起发布。
+ */
+export const PUBLISH_INTERVAL_MS = 4;
+
 interface Mounted {
   readonly vt: VtTerminal;
   screen: ScreenWriter;
@@ -30,6 +37,8 @@ interface Mounted {
   heldSince: number | undefined;
   /** 同步输出期间读走过脏行，结束后要整屏发布一次。 */
   needsFull: boolean;
+  /** 上次发布的时刻（performance.now）；合并间隔从这里算。 */
+  publishedAt: number;
 }
 
 /** 屏幕缓冲按网格留余量，窗口小幅变大时不必换 SAB。 */
@@ -45,6 +54,8 @@ export function startVtWorker(scope: WorkerScope): void {
   const terminals = new Map<string, Mounted>();
   const flushes: number[] = [];
   let scheduled = false;
+  /** 合并间隔末尾补发布的定时器。 */
+  let deferred: ReturnType<typeof setTimeout> | undefined;
   const yielder = new MessageChannel();
   yielder.port1.addEventListener("message", () => {
     scheduled = false;
@@ -87,6 +98,7 @@ export function startVtWorker(scope: WorkerScope): void {
     entry.needsFull = false;
     const events = entry.vt.takeEvents();
     entry.screen.publish(frame, entry.vt.title);
+    entry.publishedAt = performance.now();
     for (const event of events) {
       if (event.kind === "bell") post({ t: "bell", id });
       else if (event.kind === "title") post({ t: "title", id, title: event.title });
@@ -109,13 +121,15 @@ export function startVtWorker(scope: WorkerScope): void {
     }
   }
 
-  /** 轮流给每个有积压的终端喂一片（≤64 KB），然后发布；还有积压就让出线程再来。 */
+  /**
+   * 轮流给每个有积压的终端喂一片（≤64 KB），按合并间隔发布；还有积压就让出线程再来。间隔内没发布的，
+   * 到间隔末尾由定时器补上；有 flush 在等且积压已喂完时全部立即发布再回复。
+   */
   function pump() {
     if (stopped || !runtime) return;
     let pending = false;
-    for (const [id, entry] of terminals) {
+    for (const entry of terminals.values()) {
       feed(entry, WRITE_SLICE_BYTES);
-      publish(id, entry);
       if (entry.queue.length > 0) pending = true;
     }
     if (runtime.memoryBytes > memoryLimit) {
@@ -123,8 +137,24 @@ export function startVtWorker(scope: WorkerScope): void {
       post({ t: "overflow", memoryBytes: runtime.memoryBytes });
       return;
     }
+    const flushing = !pending && flushes.length > 0;
+    const now = performance.now();
+    let due = Number.POSITIVE_INFINITY;
+    for (const [id, entry] of terminals) {
+      if (!entry.dirty) continue;
+      const wait = entry.publishedAt + PUBLISH_INTERVAL_MS - now;
+      if (flushing || wait <= 0) publish(id, entry);
+      else due = Math.min(due, wait);
+    }
     if (pending) schedule();
-    else for (const req of flushes.splice(0)) post({ t: "reply", req, value: null });
+    // 补发布的定时器已在等就不重排：刷屏时每段都会进来一次，逐段重设定时器本身就是开销。早到的那次 pump 发现
+    // 还没到间隔，会再排一次。
+    else if (due !== Number.POSITIVE_INFINITY && deferred === undefined)
+      deferred = setTimeout(() => {
+        deferred = undefined;
+        pump();
+      }, due);
+    if (flushing) for (const req of flushes.splice(0)) post({ t: "reply", req, value: null });
   }
 
   function reply(req: number, run: () => unknown) {
@@ -183,6 +213,7 @@ export function startVtWorker(scope: WorkerScope): void {
           dirty: true,
           heldSince: undefined,
           needsFull: false,
+          publishedAt: Number.NEGATIVE_INFINITY,
         };
         terminals.set(message.id, entry);
         post({ t: "screen", id: message.id, buffer: screen.buffer });

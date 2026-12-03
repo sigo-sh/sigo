@@ -107,6 +107,12 @@ export class TerminalEngine {
   readonly #memoryLimit: number;
   readonly #slots: Slot[] = [];
   readonly #terminals = new Map<string, TerminalState>();
+  /**
+   * 本轮还没交给 worker 的字节，按终端攒（SIGO-296）：数据通道一条消息里常有同一终端的十几段输出，逐段 postMessage
+   * 让解析 worker 每秒处理上万条消息。本轮结束（微任务）时每个终端合成一条；其他操作先把攒着的发出去，先后不变。
+   */
+  readonly #writes = new Map<string, Uint8Array[]>();
+  #writesQueued = false;
   #nextRequest = 1;
   #disposed = false;
 
@@ -214,6 +220,26 @@ export class TerminalEngine {
     if (ids.length > 0) this.#emit({ kind: "remount", ids, reason });
   }
 
+  /** 把攒着的字节交给各自的 worker（每个终端一条，按到达顺序拼接）。 */
+  #drainWrites(): void {
+    this.#writesQueued = false;
+    for (const [id, parts] of this.#writes) {
+      const state = this.#terminals.get(id);
+      if (!state) continue;
+      let bytes = parts[0];
+      if (parts.length > 1) {
+        bytes = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
+        let offset = 0;
+        for (const part of parts) {
+          bytes.set(part, offset);
+          offset += part.byteLength;
+        }
+      }
+      if (bytes) send(state.slot.port, { t: "write", id, bytes });
+    }
+    this.#writes.clear();
+  }
+
   #state(id: string): TerminalState {
     const state = this.#terminals.get(id);
     if (!state) throw new Error(`终端 ${id} 没有挂载`);
@@ -225,6 +251,7 @@ export class TerminalEngine {
     message: (req: number) => ToWorker,
     parse: (value: unknown) => T,
   ): Promise<T> {
+    this.#drainWrites();
     const req = this.#nextRequest;
     this.#nextRequest += 1;
     return new Promise((resolve, reject) => {
@@ -245,6 +272,7 @@ export class TerminalEngine {
   /** 挂上一个终端（已挂载则按新尺寸重来）。屏幕 SAB 经 `screen` 事件给出，也可用 `screen(id)` 取。 */
   mount(id: string, { cols, rows, history = "recent" }: MountOptions): void {
     if (this.#disposed) throw new Error("引擎已关闭");
+    this.#drainWrites();
     const existing = this.#terminals.get(id);
     const slot =
       existing?.slot ??
@@ -259,19 +287,30 @@ export class TerminalEngine {
   unmount(id: string): void {
     const state = this.#terminals.get(id);
     if (!state) return;
+    this.#drainWrites();
     this.#terminals.delete(id);
     state.slot.ids.delete(id);
     send(state.slot.port, { t: "unmount", id });
   }
 
-  /** 喂入 core 给的终端字节（会拷贝）。worker 按 ≤64 KB 切片、各终端轮流处理。 */
+  /**
+   * 喂入 core 给的终端字节（会拷贝；`bytes` 在本轮结束前不能改）。本轮内同一终端的多段合成一条交给 worker；
+   * worker 按 ≤64 KB 切片、各终端轮流处理。
+   */
   write(id: string, bytes: Uint8Array): void {
-    const state = this.#terminals.get(id);
-    if (!state || bytes.byteLength === 0) return;
-    send(state.slot.port, { t: "write", id, bytes });
+    if (!this.#terminals.has(id) || bytes.byteLength === 0) return;
+    const parts = this.#writes.get(id);
+    if (parts) parts.push(bytes);
+    else this.#writes.set(id, [bytes]);
+    if (this.#writesQueued) return;
+    this.#writesQueued = true;
+    queueMicrotask(() => {
+      if (this.#writesQueued) this.#drainWrites();
+    });
   }
 
   resize(id: string, cols: number, rows: number): void {
+    this.#drainWrites();
     const state = this.#state(id);
     state.cols = cols;
     state.rows = rows;
@@ -279,6 +318,7 @@ export class TerminalEngine {
   }
 
   setHistory(id: string, tier: HistoryTier): void {
+    this.#drainWrites();
     const state = this.#state(id);
     if (state.history === tier) return;
     state.history = tier;
@@ -333,6 +373,7 @@ export class TerminalEngine {
 
   dispose(): void {
     this.#disposed = true;
+    this.#writes.clear();
     for (const slot of this.#slots) {
       slot.port.terminate();
       for (const pending of slot.pending.values()) pending.reject(new EngineRebuilt());
