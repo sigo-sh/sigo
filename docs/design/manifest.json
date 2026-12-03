@@ -130,6 +130,16 @@
           "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
           "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
           "ticket": "SIGO-238"
+        },
+        {
+          "what": "侧栏仍是 Inbox 在上、Spaces 停靠底部（最多 45%）；画板已改为 Spaces 在上（最多 45%）、Inbox 在下占满剩余高度",
+          "why": "设计决策 0010 改序，实现待 SIGO-302",
+          "ticket": "SIGO-302"
+        },
+        {
+          "what": "侧栏顶部仍是整行「跳转到终端或 Space ⌘K」输入框；画板已改为侧栏头部放大镜图标按钮（收起侧栏按钮左侧，提示带 ⌘K）",
+          "why": "设计决策 0010「跳转入口」：⌘K 是主入口，图标只做兜底，省出的一行给 Spaces；实现随 SIGO-302 侧栏改序一起做",
+          "ticket": "SIGO-302"
         }
       ]
     },
@@ -203,6 +213,16 @@
           "what": "窗格放大、布局草稿、取消、冲突和标签重命名见 docs/design/SIGO-238-layout-states.md",
           "why": "画板缺少局部布局模式和焦点状态，参考 PNG 缺失",
           "ticket": "SIGO-238"
+        },
+        {
+          "what": "侧栏仍是 Inbox 在上、Spaces 停靠底部（最多 45%）；画板已改为 Spaces 在上（最多 45%）、Inbox 在下占满剩余高度",
+          "why": "设计决策 0010 改序，实现待 SIGO-302",
+          "ticket": "SIGO-302"
+        },
+        {
+          "what": "侧栏顶部仍是整行「跳转到终端或 Space ⌘K」输入框；画板已改为侧栏头部放大镜图标按钮（收起侧栏按钮左侧，提示带 ⌘K）",
+          "why": "设计决策 0010「跳转入口」：⌘K 是主入口，图标只做兜底，省出的一行给 Spaces；实现随 SIGO-302 侧栏改序一起做",
+          "ticket": "SIGO-302"
         }
       ]
     },
@@ -265,19 +285,9 @@
           "ticket": "SIGO-140"
         },
         {
-          "what": "头部没有常驻的拆分 / 放大 / 关闭图标按钮，改由窗格菜单（⋯ 与右键菜单）给出",
-          "why": "沿用现有窗格菜单，本票只换外观和组件接口，不改交互",
-          "ticket": "SIGO-140"
-        },
-        {
           "what": "终端主体的内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）",
           "why": "主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑",
           "ticket": "SIGO-140"
-        },
-        {
-          "what": "头部对齐 Herdr App 只留一行，不换行：状态图标、标题、副标题、控制提示、窗格菜单。`终端 | 对话` 分段切换收进窗格菜单（「视图」单选，「对话」不可用时置灰并在选项后写原因）；PTY `列×行` 不再显示，只留给读屏。",
-          "why": "窄窗格里头部换行吃掉终端行数（7 列窗格只剩 23 行）；大佬 2026-12-02 决定不背历史负担，与 Herdr App 对齐。",
-          "ticket": "SIGO-297"
         }
       ]
     },
@@ -322,19 +332,9 @@
           "ticket": "SIGO-140"
         },
         {
-          "what": "头部没有常驻的拆分 / 放大 / 关闭图标按钮，改由窗格菜单（⋯ 与右键菜单）给出",
-          "why": "沿用现有窗格菜单，本票只换外观和组件接口，不改交互",
-          "ticket": "SIGO-140"
-        },
-        {
           "what": "终端主体的内边距沿用终端画布现有留白，没有按字符格取 14 / 16；fitCols 的斜纹留边未实现；键盘切窗格时没有一次性的 :focus-visible 焦点环。终端主体的默认底色已跟卡片表面（焦点时整卡变亮）",
           "why": "主体内边距和画布排版会改 PTY 尺寸计算，本票不动终端尺寸；焦点环要另做短暂显示的逻辑",
           "ticket": "SIGO-140"
-        },
-        {
-          "what": "头部对齐 Herdr App 只留一行，不换行：状态图标、标题、副标题、控制提示、窗格菜单。`终端 | 对话` 分段切换收进窗格菜单（「视图」单选，「对话」不可用时置灰并在选项后写原因）；PTY `列×行` 不再显示，只留给读屏。",
-          "why": "窄窗格里头部换行吃掉终端行数（7 列窗格只剩 23 行）；大佬 2026-12-02 决定不背历史负担，与 Herdr App 对齐。",
-          "ticket": "SIGO-297"
         }
       ]
     },
@@ -695,7 +695,9 @@
     },
     {
       "board": "MainChanges",
-      "state": {},
+      "state": {
+        "changes": "ready|empty|noRepo|unpreviewable|failed"
+      },
       "platform": "desktop",
       "target": {},
       "status": "not-started",
@@ -703,7 +705,9 @@
     },
     {
       "board": "MainChanges",
-      "state": {},
+      "state": {
+        "changes": "ready|empty|noRepo|unpreviewable|failed"
+      },
       "platform": "web",
       "target": {},
       "status": "not-started",
@@ -1170,7 +1174,8 @@
     {
       "board": "IOSInbox",
       "state": {
-        "handoff": "true|false"
+        "handoff": "true|false",
+        "pins": "none"
       },
       "platform": "ios",
       "target": {
@@ -1227,7 +1232,9 @@
     {
       "board": "IOSTerminal",
       "state": {
-        "mode": "observe|control"
+        "mode": "observe|control",
+        "prompt": "none",
+        "interrupted": "none"
       },
       "platform": "ios",
       "target": {
@@ -1311,7 +1318,8 @@
     {
       "board": "IOSChanges",
       "state": {
-        "screen": "files|file"
+        "screen": "files|file",
+        "changes": "ready"
       },
       "platform": "ios",
       "target": {},
@@ -1640,12 +1648,24 @@
           "what": "侧栏摘要卡采用左右 8pt、圆角 14pt，画板源码仍使用左右 12pt、圆角 16pt",
           "why": "SIGO-222 采用本批确认的 8pt / 14pt 尺寸；选中与未选中共用尺寸，保留回复动作和读屏顺序。",
           "ticket": "SIGO-222"
+        },
+        {
+          "what": "iPad 侧栏仍是 Inbox 在上、Spaces 停靠底部（最多 45%）；画板已改为 Spaces 在上（最多 45%）、Inbox 在下占满剩余高度",
+          "why": "设计决策 0010 改序，实现待 SIGO-302",
+          "ticket": "SIGO-302"
+        },
+        {
+          "what": "左栏顶部仍是整行「跳转到终端或 Space」搜索框；画板已改为 Spaces 段头右侧 44pt 放大镜按钮，接键盘时 ⌘K 直达",
+          "why": "设计决策 0010「跳转入口」：触屏没有快捷键，保留图标入口但不占整行；实现随 SIGO-302 iPad 侧栏改序一起做",
+          "ticket": "SIGO-302"
         }
       ]
     },
     {
       "board": "AndroidInbox",
-      "state": {},
+      "state": {
+        "pins": "none"
+      },
       "platform": "android",
       "target": {
         "component": "apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen"
@@ -2172,6 +2192,189 @@
       },
       "fixture": "manual:verify-mobile",
       "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "MainInboxPins",
+      "state": {
+        "pins": "pinned|menu"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainInboxPins",
+      "state": {
+        "pins": "pinned|menu"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainUndoClose",
+      "state": {
+        "undo": "offer|fallback|failed"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainUndoClose",
+      "state": {
+        "undo": "offer|fallback|failed"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainInsertFile",
+      "state": {
+        "step": "menu|drop|uploading|done|failed|unknown"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainInsertFile",
+      "state": {
+        "step": "menu|drop|uploading|done|failed|unknown"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainPromptJump",
+      "state": {
+        "marks": "jump|unavailable"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainPromptJump",
+      "state": {
+        "marks": "jump|unavailable"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainInterrupted",
+      "state": {
+        "resume": "agent|shellOnly"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainInterrupted",
+      "state": {
+        "resume": "agent|shellOnly"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "DeskAddMachine",
+      "state": {
+        "step": "pick|manual|install|connecting|done"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "DeskAddMachine",
+      "state": {
+        "step": "failed",
+        "failure": "auth|timeout|version"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSInbox",
+      "state": {
+        "handoff": "true|false",
+        "pins": "pinned|menu"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "AndroidInbox",
+      "state": {
+        "pins": "pinned|menu"
+      },
+      "platform": "android",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSTerminal",
+      "state": {
+        "prompt": "jump|unavailable"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSTerminal",
+      "state": {
+        "interrupted": "resume|shellOnly"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSChanges",
+      "state": {
+        "changes": "empty|noRepo|failed"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSChanges",
+      "state": {
+        "screen": "files|file",
+        "changes": "unpreviewable"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
       "deviations": []
     }
   ]

@@ -393,6 +393,60 @@
       "w": 1440,
       "x": 7120,
       "y": -3600
+    },
+    "MainInboxPins.dc.html": {
+      "x": 10640,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 工作台 · Inbox 置顶",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "MainUndoClose.dc.html": {
+      "x": 12160,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 工作台 · 撤销关闭",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "MainInsertFile.dc.html": {
+      "x": 13680,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 工作台 · 插入文件",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "MainPromptJump.dc.html": {
+      "x": 15200,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 工作台 · 命令跳转",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "MainInterrupted.dc.html": {
+      "x": 16720,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 工作台 · 已中断续接",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "DeskAddMachine.dc.html": {
+      "x": 18240,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Desktop · 添加机器",
+      "expand": "fill",
+      "is_interactive": true
     }
   },
   "createdOnFiles": {
@@ -425,7 +479,7 @@
     },
     "rowCards": {
       "kind": "title1",
-      "maxW": 9040,
+      "maxW": 18160,
       "text": "窗格卡片化 · 对话、摘要卡、逐个处理与变更",
       "w": 240,
       "x": 1520,
@@ -539,7 +593,13 @@
     "DeskKeyboardSettings.dc.html",
     "TerminalOptionSettings.dc.html",
     "BrandHalftone.dc.html",
-    "BrandColor.dc.html"
+    "BrandColor.dc.html",
+    "MainInboxPins.dc.html",
+    "MainUndoClose.dc.html",
+    "MainInsertFile.dc.html",
+    "MainPromptJump.dc.html",
+    "MainInterrupted.dc.html",
+    "DeskAddMachine.dc.html"
   ],
   "pages": [],
   "title": "Sigo 设计稿"

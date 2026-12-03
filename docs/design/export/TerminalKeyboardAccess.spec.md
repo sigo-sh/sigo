@@ -26,7 +26,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | platform=web，state=uncalibrated / testing / notReceived / received / ready / input / output / menu | web | partial | 4 |
 | platform=desktop，state=ready / input / output / menu | desktop | partial | 3 |
 
-状态截图（`docs/design/export/TerminalKeyboardAccess/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render TerminalKeyboardAccess` 生成到 `docs/design/export/TerminalKeyboardAccess/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

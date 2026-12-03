@@ -26,7 +26,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | platform=desktop，state=list / recording / position / conflict / terminalConflict / protected / unavailable / disabled / terminal / layoutConflict | desktop | partial | 4 |
 | platform=web，state=list / recording / position / conflict / protected / unavailable / disabled / terminal / layoutConflict | web | partial | 2 |
 
-状态截图（`docs/design/export/DeskKeyboardSettings/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render DeskKeyboardSettings` 生成到 `docs/design/export/DeskKeyboardSettings/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

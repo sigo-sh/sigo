@@ -3,7 +3,7 @@
 # Web · 终端搜索（TerminalSearch）
 
 - 源码：[TerminalSearch.dc.html](../TerminalSearch.dc.html)
-- 源码哈希：`sha256:857493cb981f3462`
+- 源码哈希：`sha256:ee462457270d92a0`
 - 页面标题：Web · 终端搜索
 - 分组：Desktop / Web
 - 预览尺寸：720 × 360
@@ -31,7 +31,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | state=largeResults | desktop | partial | 1 |
 | state=pageLoading / pageError / waitingForScreen / refreshed / refreshError | desktop | partial | 1 |
 
-状态截图（`docs/design/export/TerminalSearch/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render TerminalSearch` 生成到 `docs/design/export/TerminalSearch/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

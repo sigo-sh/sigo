@@ -26,7 +26,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | platform=web | web | partial | 5 |
 | — | ios | partial | 1 |
 
-状态截图（`docs/design/export/DeskStatePanes/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render DeskStatePanes` 生成到 `docs/design/export/DeskStatePanes/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

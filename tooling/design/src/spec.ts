@@ -12,7 +12,7 @@ import {
 import { readDataProps, type Board } from "./boards.ts";
 import { hasLiteralColor } from "./literal-colors.ts";
 import { stateValues, type BoardEntry } from "./manifest.ts";
-import { expectedShots, shotsDir } from "./shots.ts";
+import { renderStates, shotsDir } from "./shots.ts";
 
 /**
  * `<Board>.spec.md`：给 agent 读的画板规格，从 `.dc.html` 源码全量生成。
@@ -278,7 +278,7 @@ export function renderBoardSpec(board: Board, source: BoardSource, entries: Boar
       .join("，");
     return `| ${state || "—"} | ${entry.platform} | ${entry.status} | ${entry.deviations.length} |`;
   });
-  const shots = expectedShots(board, entries).map((shot) => {
+  const shots = renderStates(board, entries).map((shot) => {
     const state = Object.entries(shot.state)
       .map(([axis, value]) => `${axis}=${value}`)
       .join("，");
@@ -321,10 +321,10 @@ export function renderBoardSpec(board: Board, source: BoardSource, entries: Boar
       records.length > 0
         ? ["| 状态 | 平台 | 实现 | 偏差 |", "| --- | --- | --- | --- |", ...records].join("\n")
         : "manifest 里没有这张画板的记录。",
-      `状态截图（\`${shotsDir(board.name)}/\`，登记在 \`shots.json\`，按 docs/design/export/README.md 截图）：`,
+      `状态截图（运行 \`pnpm design:render ${board.name}\` 生成到 \`${shotsDir(board.name)}/\`，2×，不提交）：`,
       shots.length > 0
         ? ["| 状态 | 主题 | 文件 |", "| --- | --- | --- |", ...shots].join("\n")
-        : "没有应有的截图（manifest 无记录）。",
+        : `manifest 无记录；\`pnpm design:render ${board.name}\` 渲染默认状态。`,
       "## 共享组件",
       list(imports, "不引用共享组件。"),
       "## Token",

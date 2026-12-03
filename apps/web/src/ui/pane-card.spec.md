@@ -52,6 +52,12 @@ component: apps/web/src/ui/pane-card.tsx#PaneCard
 | `footerMore`    | `footer` 插槽内容                         | 底条右侧「还有 N 个在等你 ⌘J」，空串隐藏（队列最后一张用）                                                          |
 | `diffStat`      | —                                         | 代码没有变更统计（决策 0038，待修订 ADR-0009 后开票）                                                               |
 | `changes`       | —                                         | 代码没有变更视图（同上）                                                                                            |
+| `changesState`  | —                                         | 变更视图的空、无仓库、不可预览、失败状态（SIGO-277），代码未实现                                                    |
+| `menu`          | `PaneMenu` 展开状态                       | 画板用它展开菜单并高亮一项；菜单新增「插入文件…」（SIGO-281）未实现                                                 |
+| `drop`          | —                                         | 拖文件进窗格的接收态（SIGO-281），未实现                                                                            |
+| `transfer`      | 终端反馈区                                | 插入文件的上传、完成、失败、结果未知反馈（SIGO-281），未实现                                                        |
+| `marks`         | —                                         | 命令位置刻度、跳到的行高亮和无标记提示（提示符跳转），未实现                                                        |
+| `interrupted`   | —                                         | 电脑重启或宿主丢失后的已中断卡与续接（重启续接），未实现                                                            |
 | `onFocus`       | `onFocusCapture` / `onPointerDownCapture` | 代码挂在根 `section` 上，整张卡片都能聚焦，不只头部                                                                 |
 | `onView`        | `onView`                                  | 同名同义；不传时切换只读                                                                                            |
 

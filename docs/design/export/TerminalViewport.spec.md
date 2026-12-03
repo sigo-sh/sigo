@@ -3,7 +3,7 @@
 # 组件 · 终端视口（TerminalViewport）
 
 - 源码：[TerminalViewport.dc.html](../TerminalViewport.dc.html)
-- 源码哈希：`sha256:e0f4ac4fd8b9f10d`
+- 源码哈希：`sha256:95bd6e73c975aed4`
 - 页面标题：组件 · 终端视口
 - 分组：共享组件
 - 预览尺寸：720 × 360
@@ -25,7 +25,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | state=latest / history / fit / original / fullscreen | desktop | partial | 8 |
 | state=latest / history / fit / original / fullscreen | web | partial | 8 |
 
-状态截图（`docs/design/export/TerminalViewport/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render TerminalViewport` 生成到 `docs/design/export/TerminalViewport/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

@@ -13,7 +13,7 @@
 | 0007 | [桌面不登录也能看本机，跨设备一律走账号](./0007-desktop-local-without-login.md)       | 连接与账号                  |
 | 0008 | [Agent 状态颜色语义](./0008-agent-status-colors.md)                                   | 信息结构                    |
 | 0009 | [未读用标题加粗，不用彩色圆点](./0009-unread-bold-no-dot.md)                          | 信息结构                    |
-| 0010 | [侧栏：Inbox 在上、Spaces 停靠底部](./0010-sidebar-inbox-spaces.md)                   | 信息结构                    |
+| 0010 | [侧栏：Spaces 在上、Inbox 在下](./0010-sidebar-inbox-spaces.md)                       | 信息结构                    |
 | 0011 | [接力：手机 Inbox 顶部「接着看」](./0011-handoff-continue-watching.md)                | 信息结构                    |
 | 0012 | [隐式接管](./0012-implicit-take-control.md)                                           | 回复与接管                  |
 | 0013 | [快速回复](./0013-quick-reply.md)                                                     | 回复与接管                  |
@@ -46,3 +46,9 @@
 | 0040 | [终端卡片的尺寸归属与查看适配](./0040-terminal-card-viewport.md)                      | 窗格卡片（2026-11-29 定）   |
 | 0041 | [工作树入口：从电脑组头打开当前仓库的检出](./0041-worktree-entrance.md)               | Spaces（2026-11-29 定）     |
 | 0042 | [品牌标识是网点圆 S，黑白为主版](./0042-brand-mark-halftone-s.md)                     | 视觉（2026-12-02 定）       |
+| 0043 | [Inbox 置顶与标为未读](./0043-inbox-pin-and-unread.md)                                | Inbox（2026-12-03 定）      |
+| 0044 | [关闭窗格后可撤销](./0044-undo-close-pane.md)                                         | 窗格卡片（2026-12-03 定）   |
+| 0045 | [插入文件：送到终端所在机器并插入路径](./0045-insert-file.md)                         | 窗格卡片（2026-12-03 定）   |
+| 0046 | [前后命令提示符跳转](./0046-prompt-jump.md)                                           | 窗格卡片（2026-12-03 定）   |
+| 0047 | [已中断终端与续接](./0047-interrupted-terminal-resume.md)                             | 窗格卡片（2026-12-03 定）   |
+| 0048 | [桌面添加机器](./0048-add-machine.md)                                                 | Spaces（2026-12-03 定）     |

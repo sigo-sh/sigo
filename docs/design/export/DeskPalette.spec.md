@@ -24,7 +24,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | — | desktop | implemented | 5 |
 | — | web | implemented | 4 |
 
-状态截图（`docs/design/export/DeskPalette/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render DeskPalette` 生成到 `docs/design/export/DeskPalette/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

@@ -25,7 +25,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide | desktop | partial | 0 |
 | state=native / leftAlt / rightAlt / bothAlt / limited / limitedWithSavedSide | web | partial | 0 |
 
-状态截图（`docs/design/export/TerminalOptionSettings/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render TerminalOptionSettings` 生成到 `docs/design/export/TerminalOptionSettings/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

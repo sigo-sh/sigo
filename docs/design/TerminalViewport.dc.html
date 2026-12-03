@@ -27,7 +27,7 @@
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"state":{"editor":"enum","options":["latest","history","fit","original","fullscreen"],"default":"history"},"$preview":{"width":720,"height":360}}'>
 class Component extends DCLogic {
-  render() {
+  renderVals() {
     const state = this.props.state || 'history';
     const original = state === 'original';
     const fit = state === 'fit';

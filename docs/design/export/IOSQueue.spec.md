@@ -25,7 +25,7 @@ manifest 记录（`docs/design/manifest.json`）：
 | --- | --- | --- | --- |
 | step=request / done，requestMode=keys / options | ios | not-started | 0 |
 
-状态截图（`docs/design/export/IOSQueue/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render IOSQueue` 生成到 `docs/design/export/IOSQueue/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |

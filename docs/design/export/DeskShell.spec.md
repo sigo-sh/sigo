@@ -3,7 +3,7 @@
 # 组件 · DeskShell 桌面外壳（DeskShell）
 
 - 源码：[DeskShell.dc.html](../DeskShell.dc.html)
-- 源码哈希：`sha256:6b650aaf753a3eef`
+- 源码哈希：`sha256:40330c06f332146c`
 - 页面标题：组件 · 桌面外壳
 - 分组：共享组件
 - 预览尺寸：1440 × 900
@@ -28,19 +28,22 @@
 | `workNotice` | 数据 | — | — |
 | `grid` | 数据 | — | — |
 | `diffStats` | 数据 | — | — |
+| `inbox` | 数据 | — | — |
+| `paneProps` | 数据 | — | — |
+| `toast` | 数据 | — | — |
 
 manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop | desktop | partial | 9 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=desktop | desktop | partial | 11 |
 | claudeView=chat，platform=desktop | desktop | not-started | 0 |
-| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web | web | partial | 9 |
+| focus=claude / zsh / dev，claudeView=terminal，requestMode=keys / options，platform=web | web | partial | 11 |
 | claudeView=chat，platform=web | web | not-started | 0 |
 | claudeView=changes，platform=desktop | desktop | not-started | 0 |
 | claudeView=changes，platform=web | web | not-started | 0 |
 
-状态截图（`docs/design/export/DeskShell/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render DeskShell` 生成到 `docs/design/export/DeskShell/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
@@ -79,11 +82,11 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## 共享组件
 
-- **PaneCard**（theme={{theme}}，title={{p.title}}，meta={{p.meta}}，status={{p.status}}，focused={{p.focused}}，view={{p.view}}，chat-available={{p.chatAvailable}}，request-mode={{requestMode}}，lines={{p.lines}}，footer={{p.footer}}，note={{p.note}}，pty-size={{p.ptySize}}，notice={{p.notice}}，fit-cols={{p.fitCols}}，exit={{p.exit}}，offline={{p.offline}}，summary={{p.summary}}，diff-stat={{p.diffStat}}，on-focus={{p.onFocus}}，on-view={{p.onView}}）
+- **PaneCard**（theme={{theme}}，title={{p.title}}，meta={{p.meta}}，status={{p.status}}，focused={{p.focused}}，view={{p.view}}，chat-available={{p.chatAvailable}}，request-mode={{requestMode}}，lines={{p.lines}}，footer={{p.footer}}，note={{p.note}}，pty-size={{p.ptySize}}，notice={{p.notice}}，fit-cols={{p.fitCols}}，exit={{p.exit}}，offline={{p.offline}}，summary={{p.summary}}，diff-stat={{p.diffStat}}，changes={{p.changes}}，changes-state={{p.changesState}}，menu={{p.menu}}，drop={{p.drop}}，transfer={{p.transfer}}，marks={{p.marks}}，interrupted={{p.interrupted}}，on-focus={{p.onFocus}}，on-view={{p.onView}}）
 
 ## Token
 
-`--accent`、`--danger`、`--elevation-lift`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-segment`、`--fill-selected`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-card-dim`、`--surface-ground`、`--tile-`、`--tile-1`
+`--accent`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--fg`、`--fg-disabled`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tile-`、`--fg-on-tile-1`、`--fg-subtle`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--line-overlay`、`--status-active`、`--status-attention`、`--status-done`、`--status-idle`、`--surface-card`、`--surface-ground`、`--surface-popover`、`--tile-`、`--tile-1`
 
 ## 结构
 
@@ -91,13 +94,35 @@ manifest 记录（`docs/design/manifest.json`）：
 
 - aside
   - 若 `{{isDesktop}}`
+  - button aria-label=“跳转到终端或 Space” type=“button” title=“跳转到终端或 Space ⌘K”
+    - svg
   - button aria-label=“收起侧栏” type=“button”
     - svg
-  - button type=“button”
-    - svg
-    - “跳转到终端或 Space”
-    - kbd “⌘K”
   - nav aria-label=“Inbox 与 Spaces”
+    - button aria-expanded=“{{spacesSec.expanded}}” type=“button”
+      - svg
+      - “Spaces”
+    - button aria-label=“按电脑筛选” type=“button”
+      - “全部电脑”
+      - svg
+    - 若 `{{spacesSec.open}}`
+      - 逐项 `{{machines}}` 为 `m`
+        - section
+          - “{{m.name}}”
+          - 若 `{{m.offline}}` “{{m.offlineFor}}”
+          - button aria-label=“在这台机器新建 Space” type=“button”
+            - svg
+          - 逐项 `{{m.spaces}}` 为 `s`
+            - a
+              - “{{s.letter}}”
+              - “{{s.name}}”
+              - “{{s.branch}}”
+              - 若 `{{s.hasSync}}` “{{s.sync}}”
+            - 逐项 `{{s.worktrees}}` 为 `w`
+              - a
+                - svg
+                - “{{w.name}}”
+                - “{{w.branch}}”
     - button aria-expanded=“{{inboxSec.expanded}}” type=“button”
       - svg
       - “Inbox”
@@ -124,36 +149,20 @@ manifest 记录（`docs/design/manifest.json`）：
               - “{{a.title}}”
               - “{{a.space}}”
               - 若 `{{a.hasAsk}}` “{{a.ask}}”
+              - 若 `{{a.pinned}}`
+                - svg role=“img” aria-label=“已置顶”
               - “{{a.time}}”
               - 若 `{{a.unread}}` “未读”
+            - 若 `{{a.hasMenu}}`
+              - div role=“menu” aria-label=“{{a.title}} 的操作”
+                - 逐项 `{{rowMenu}}` 为 `rm`
+                  - button role=“menuitem” type=“button”
+                    - “{{rm.label}}”
+                    - “{{rm.note}}”
             - 逐项 `{{a.helpers}}` 为 `h`
               - a
                 - “{{h.title}}”
                 - “{{h.time}}”
-    - button aria-expanded=“{{spacesSec.expanded}}” type=“button”
-      - svg
-      - “Spaces”
-    - button aria-label=“按电脑筛选” type=“button”
-      - “全部电脑”
-      - svg
-    - 若 `{{spacesSec.open}}`
-      - 逐项 `{{machines}}` 为 `m`
-        - section
-          - “{{m.name}}”
-          - 若 `{{m.offline}}` “{{m.offlineFor}}”
-          - button aria-label=“在这台机器新建 Space” type=“button”
-            - svg
-          - 逐项 `{{m.spaces}}` 为 `s`
-            - a
-              - “{{s.letter}}”
-              - “{{s.name}}”
-              - “{{s.branch}}”
-              - 若 `{{s.hasSync}}` “{{s.sync}}”
-            - 逐项 `{{s.worktrees}}` 为 `w`
-              - a
-                - svg
-                - “{{w.name}}”
-                - “{{w.branch}}”
   - a → DeskAddPhone
     - svg
     - “添加手机”
@@ -187,6 +196,16 @@ manifest 记录（`docs/design/manifest.json`）：
       - button type=“button” “{{workNotice.secondary}}”
       - 逐项 `{{workNoticeHint}}` 为 `h` “{{h.t}}”
       - a “{{workNotice.link}}”
+  - 若 `{{hasToast}}`
+    - div role=“status”
+      - “{{toast.text}}”
+      - 若 `{{hasToastDetail}}` “{{toast.detail}}”
+      - 若 `{{hasToastAction}}`
+        - button type=“button”
+          - “{{toast.action}}”
+          - kbd “{{toast.kbd}}”
+      - button aria-label=“关闭提示” type=“button”
+        - svg
   - footer
     - “{{onlineText}}”
     - “sigo-13 · feat/sigo-13-component-library”
@@ -197,18 +216,20 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ### 模板
 
-- “收起侧栏”
 - “跳转到终端或 Space”
-- “⌘K”
+- “跳转到终端或 Space ⌘K”
+- “收起侧栏”
 - “Inbox 与 Spaces”
-- “Inbox”
-- “2”
-- “未读”
 - “Spaces”
 - “按电脑筛选”
 - “全部电脑”
 - “在这台机器新建 Space”
 - “落后远端”
+- “Inbox”
+- “2”
+- “已置顶”
+- “未读”
+- “{{a.title}} 的操作”
 - “添加手机”
 - “账号与设备”
 - “设置”
@@ -218,6 +239,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “/”
 - “sigo 标签”
 - “新建标签”
+- “关闭提示”
 - “sigo-13 · feat/sigo-13-component-library”
 - “⌘J 下一个等你处理”
 - “⌘K 命令”
@@ -240,6 +262,13 @@ manifest 记录（`docs/design/manifest.json`）：
 - “指标接口”
 - “空闲”
 - “检查 GitHub Runner”
+- “置顶”
+- “取消置顶”
+- “标为未读”
+- “还没看过”
+- “1 小时后提醒”
+- “静音”
+- “只关推送”
 - “MacBook Pro”
 - “H”
 - “E”

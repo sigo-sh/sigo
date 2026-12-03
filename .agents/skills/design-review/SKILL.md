@@ -5,7 +5,7 @@ description: 交付界面改动前使用：改了 web / mobile 界面、组件�
 
 # 设计对照：交付界面前的证据
 
-设计 harness 的最后一道门。`pnpm check:full` 中的 Gallery Playwright 用例拦组件截图变化和 axe 回退；本 skill 补上自动检查拦不了的一项：**实现像不像画板**。对照不做像素 diff，由 agent 和大佬看图判断，证据进票。
+设计 harness 的最后一道门。`pnpm check:full` 中的 Gallery Playwright 用例拦组件截图变化和 axe 回退；本 skill 补上自动检查拦不了的一项：**实现像不像画板**。画板 PNG 由 `pnpm design:render` 从源码现渲染，对照图带像素差异栏和差异比例；比例只是线索（假数据、字体栅格化都会贡献差异），结论由 agent 和大佬看图下，证据进票。
 
 ## 1. 圈定对照范围
 
@@ -15,12 +15,12 @@ description: 交付界面改动前使用：改了 web / mobile 界面、组件�
 pnpm design:fixtures <画板…> --out .scratch/design-review
 ```
 
-清单写到 `--out` 下的 `plan.md`：`gallery:` 行带 Gallery 地址和状态选择器，给了 `--gallery-origin` 时自动截图并出并排图；`mobile-gallery:`、`e2e:`、`manual:` 行列进「需手动取图」，附命令或 skill。`fixture` 的格式和必填规则见 `design-board` 第 3 步；清单缺行说明 manifest 少了记录或 fixture，先补齐再对照。
+清单写到 `--out` 下的 `plan.md`：`gallery:` 行带 Gallery 地址和状态选择器，给了 `--gallery-origin` 时先渲染需要的画板 PNG，再自动截实现、出对照图，并把差异比例写进清单；`mobile-gallery:`、`e2e:`、`manual:` 行列进「需手动取图」，附命令或 skill。`fixture` 的格式和必填规则见 `design-board` 第 3 步；清单缺行说明 manifest 少了记录或 fixture，先补齐再对照。
 
 | 画板 | 状态 | 主题 | 平台 | 画板 PNG | 实现截图来源 |
 | ---- | ---- | ---- | ---- | -------- | ------------ |
 
-画板 PNG 路径和文件名照 `spec.md`「状态截图」表；实现截图来源是 Gallery 页、本地页面或某个平台 skill 的实测。只有 enum / boolean 属性是状态轴，数据属性（如 PaneCard 的 `notice`、`exit`、`offline`）不进组件画板的 PNG；对照这类变体时找用到它的页面画板（如 DeskStatePanes）的 PNG。
+画板 PNG 路径和文件名照 `spec.md`「状态截图」表，缺了就 `pnpm design:render <Board>`（不提交，随时重建）；实现截图来源是 Gallery 页、本地页面或某个平台 skill 的实测。只有 enum / boolean 属性是状态轴，数据属性（如 PaneCard 的 `notice`、`exit`、`offline`）不进组件画板的 PNG；对照这类变体时找用到它的页面画板（如 DeskStatePanes）的 PNG。
 
 完成标准：每个受影响条目的每组状态 × 每个主题都在表里，没有对应画板的改动单独列出并写「无画板，按决策和组件库」。
 
@@ -55,7 +55,9 @@ node .agents/skills/design-review/side-by-side.mjs \
   [--size 1440x900 | --selector <css>] [--theme dark]   # --impl 是 URL 时二选一
 ```
 
-脚本把两张图缩到同一显示宽度左右并排，标出各自像素尺寸，不一致时标红。画板 PNG 还没截（`design:check` 报 pending）时右栏画占位，照样出图，这一行在报告里记「画板 PNG pending，未对照」，不算通过。
+脚本出三栏：实现、画板、差异（灰底上标红的是单通道差值超过 24/255 的像素），标出像素尺寸，不一致时标红；stdout 末行是 `差异：x.xx%（N 像素）`。两边尺寸不同时不算差异，先把实现截图尺寸对齐画板（`canvas.json` 的 `w × h`，2×）。画板 PNG 缺失时右栏是占位，先 `pnpm design:render`。
+
+读差异栏：成片的红块是结构或布局不同，要解释；只在文字边缘的细红线多半是字体栅格化或假数据不同。差异比例不设硬阈值，但报告里要写，前后两轮对比时能看出是否收敛。
 
 逐张看图，对每一行下结论：
 
@@ -70,5 +72,5 @@ node .agents/skills/design-review/side-by-side.mjs \
 报告和票里写：
 
 - Gallery 命令与结果（通过数、基线变化、axe 已知违规变化）。
-- 对照表：每行的画板、状态、主题、对照图路径、结论。
-- 未验证：pending 的画板 PNG、没跑的平台，以及缺什么条件。
+- 对照表：每行的画板、状态、主题、对照图路径、差异比例、结论。
+- 未验证：没跑的平台，以及缺什么条件。

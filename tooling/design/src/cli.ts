@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -16,7 +16,8 @@ import {
   shrinkLiteralBaseline,
 } from "./literal-colors.ts";
 import { readManifest } from "./manifest.ts";
-import { recordShots, shotsRecordPath } from "./shots.ts";
+import { renderShots } from "./render-shots.ts";
+import { FIXED_THEME, customShot, renderStates } from "./shots.ts";
 
 // pnpm design:* 的入口：仓库根固定为本文件往上三级。
 const root = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))));
@@ -54,20 +55,65 @@ if (command === "generate") {
   }
   if (errors.length > 0 || (strict && warnings.length > 0)) process.exit(1);
   console.log(`design:check 通过（${DESIGN_CHECKS.map((check) => check.name).join("、")}）。`);
-} else if (command === "shots") {
+} else if (command === "render") {
+  const usage =
+    "用法：render [画板…] [--state 轴=值]… [--theme 主题] [--out 目录]。不带 --state 时渲染 manifest 记录的全部状态。";
+  const positional: string[] = [];
+  const state: Record<string, string> = {};
+  let theme: string | undefined;
+  let out: string | undefined;
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!;
+    if (!arg.startsWith("--")) {
+      positional.push(arg);
+      continue;
+    }
+    const value = args[index + 1];
+    if (value === undefined || value.startsWith("--")) fail(`${arg} 缺少取值。${usage}`);
+    index += 1;
+    if (arg === "--state") {
+      const [axis, ...rest] = value.split("=");
+      if (!axis || rest.length === 0) fail(`--state 写成 轴=值：${value}`);
+      state[axis] = rest.join("=");
+    } else if (arg === "--theme") theme = value;
+    else if (arg === "--out") out = value;
+    else fail(`未知参数 ${arg}。${usage}`);
+  }
   const read = readManifest(root);
   if (!read.ok) fail(read.problems.join("\n"));
   const { boards } = readBoards(root);
-  const wanted = args.filter((arg) => !arg.startsWith("-"));
-  const unknown = wanted.filter((name) => !boards.some((board) => board.name === name));
+  const unknown = positional.filter((name) => !boards.some((board) => board.name === name));
   if (unknown.length > 0) fail(`没有这些画板：${unknown.join("、")}`);
-  for (const board of boards) {
-    if (wanted.length > 0 && !wanted.includes(board.name)) continue;
-    const { recorded, expected } = recordShots(root, board, read.manifest);
-    if (wanted.length > 0 || recorded > 0) {
-      console.log(`${shotsRecordPath(board.name)}：登记 ${recorded}/${expected} 张`);
+  const chosen =
+    positional.length > 0 ? boards.filter((board) => positional.includes(board.name)) : boards;
+  const custom = Object.keys(state).length > 0;
+  if (custom && chosen.length !== 1) fail("--state 只能配一张画板");
+  const targets = chosen.flatMap((board) => {
+    for (const axis of Object.keys(state)) {
+      const known = board.axes.find((item) => item.name === axis);
+      if (!known)
+        fail(`${board.name} 没有状态轴 ${axis}：${board.axes.map((item) => item.name).join("、")}`);
+      if (!known.options.includes(state[axis]!))
+        fail(`${board.name} 的 ${axis} 没有取值 ${state[axis]}：${known.options.join("、")}`);
     }
-  }
+    const themes = theme ? [theme] : board.themes.length > 0 ? board.themes : [FIXED_THEME];
+    const shots = custom
+      ? themes.map((item) => customShot(state, item))
+      : renderStates(board, read.manifest.entries).filter((shot) => !theme || shot.theme === theme);
+    return shots.map((shot) => ({ board, shot }));
+  });
+  const outDir = out === undefined ? undefined : join(root, out);
+  const written = await renderShots(
+    root,
+    targets,
+    outDir === undefined
+      ? {}
+      : { out: (target) => join(outDir, target.board.name, target.shot.file) },
+  );
+  const dirs = [...new Set(written.map((file) => dirname(file).slice(root.length + 1)))];
+  console.log(
+    `已渲染 ${written.length} 张（2×）到 ${dirs.length === 1 ? dirs[0] : `${dirs.length} 个目录（${dirname(dirs[0] ?? "")}/<画板>/）`}`,
+  );
 } else if (command === "fixtures") {
   const dryRun = args.includes("--dry-run");
   const positional: string[] = [];
@@ -112,6 +158,19 @@ if (command === "generate") {
   const auto: string[] = [];
   const manual: string[] = [];
   let failed = 0;
+  if (!dryRun) {
+    // 画板 PNG 是构建产物：先按对照行渲染，保证右栏是当前源码
+    const seen = new Set<string>();
+    const targets = rows.flatMap((row) => {
+      const board = boards.find((candidate) => candidate.name === row.board);
+      if (row.kind !== "auto" || !board || seen.has(row.boardShot)) return [];
+      seen.add(row.boardShot);
+      return [
+        { board, shot: { file: basename(row.boardShot), state: row.state, theme: row.theme } },
+      ];
+    });
+    if (targets.length > 0) await renderShots(root, targets);
+  }
   for (const row of rows) {
     const label = `${row.board} · ${
       Object.entries(row.state)
@@ -145,8 +204,10 @@ if (command === "generate") {
           : ["--size", `${board.size.width}x${board.size.height}`]),
       ];
       try {
-        execFileSync(process.execPath, command, { cwd: root, stdio: "inherit" });
-        auto.push(`- [x] ${label}：${relativeOutput}`);
+        const output = execFileSync(process.execPath, command, { cwd: root, encoding: "utf8" });
+        process.stdout.write(output);
+        const diff = /^差异：(.+)$/m.exec(output)?.[1] ?? "未计算";
+        auto.push(`- [x] ${label}：${relativeOutput}（差异 ${diff}）`);
       } catch (error) {
         failed += 1;
         auto.push(
@@ -186,7 +247,7 @@ if (command === "generate") {
   console.log(`已收紧 ${LITERAL_BASELINE_PATH}：剩 ${total} 处存量字面色值。`);
 } else {
   console.error(
-    "用法：node tooling/design/src/cli.ts check [--verbose|--strict]|generate|shots [画板…]|baseline|fixtures [画板…] [--out 目录] [--gallery-origin URL] [--dry-run]",
+    "用法：node tooling/design/src/cli.ts check [--verbose|--strict]|generate|render [画板…] [--state 轴=值]… [--theme 主题] [--out 目录]|baseline|fixtures [画板…] [--out 目录] [--gallery-origin URL] [--dry-run]",
   );
   process.exit(2);
 }

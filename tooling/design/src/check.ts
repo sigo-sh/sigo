@@ -22,7 +22,7 @@ import {
   readLiteralBaseline,
 } from "./literal-colors.ts";
 import { readManifest, stateValues, type Manifest } from "./manifest.ts";
-import { shotsCurrent, shotsRecorded } from "./shot-checks.ts";
+import { boardsRender } from "./render-check.ts";
 import { EXPORT_DIR, specPath } from "./shots.ts";
 import { recordedHash, renderBoardSpec } from "./spec.ts";
 
@@ -37,7 +37,7 @@ export type DesignContext = {
 
 /**
  * error 让 design:check 失败；warning 只提示，`--strict` 时也算失败。
- * 只有离线无法补齐的产物（画布里截的 PNG）用 warning。
+ * 只有离线无法补齐的事（画布里的样式表没重新上传）用 warning。
  */
 export type DesignLevel = "error" | "warning";
 
@@ -345,8 +345,7 @@ export const DESIGN_CHECKS: DesignCheck[] = [
   readmeInSync,
   specsInSync,
   noLiteralColors,
-  shotsRecorded,
-  shotsCurrent,
+  boardsRender,
   componentSpecs,
   canvasStylesheetsRecorded,
   canvasStylesheetsCurrent,

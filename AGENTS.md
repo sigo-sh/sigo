@@ -8,7 +8,7 @@ Sigo 让开发者从浏览器查看 herdr-core 终端，并逐步接续工作。
 - `apps/` 装配可运行应用，`contexts/` 持有领域约束或投影，`packages/` 提供通用能力，`tooling/` 放质量门、测试配置和开发工作流工具（如 `tooling/ticket` 票务 CLI）。
 - 跨包依赖只经声明的 `exports`。Context 的 `/contract` 发布线上结构，`/server` 发布 React-free 服务，`/client` 发布客户端共用的 React-free 流程（access、accounts、relay）。React 渲染在客户端壳内，context 共享 hook 进入 `src/headless/`。
 - 域和基础设施保持 React-free。TypeScript 使用严格检查、具名导出与明确的外部输入校验。React Compiler 管理渲染优化。
-- 实现或修改界面前，先在 [设计稿索引](./docs/design/README.md) 找对应画板。找到就按画板导出的 `spec.md`、状态 PNG 和设计决策实现结构、状态、文案与交互，视觉值经 `packages/design-tokens` 和组件库落地；与设计稿不一致处记在 `docs/design/manifest.json` 对应条目的偏差里并带票号。没有对应画板时沿用设计决策和现有组件库。
+- 实现或修改界面前，先在 [设计稿索引](./docs/design/README.md) 找对应画板。找到就 `pnpm design:render <Board>` 渲染状态 PNG，按 PNG（观感）、`spec.md`（清单）、`.dc.html` 源码（精确值）和设计决策实现结构、状态、文案与交互，视觉值经 `packages/design-tokens` 和组件库落地；与设计稿不一致处记在 `docs/design/manifest.json` 对应条目的偏差里并带票号。没有对应画板时沿用设计决策和现有组件库。
 - 终端协议改动以隔离 core 验证。用临时 HOME、XDG 目录及显式 `HC_SOCKET`，结束时停止该 core。
 - 日常开发入口是 `pnpm dev`：Companion + Vite 热更新，浏览器里开发。默认连日常 core（真实终端数据，布局与 Space 会写进去）；agent 在 worktree 里自行起实例时加 `--dev-core` 连共享开发 core（`pnpm dev:core status|stop`），不碰大佬的日常 core；用法见 `worktree` skill。只有改标题栏、菜单快捷键、托盘这类原生壳能力时才用 `pnpm dev:desktop`（同一套 Companion + Vite，再开一个热更新的桌面窗口；见 `verify-desktop` skill）。验收仍用隔离 core。
 - 质量门：本地日常跑 `pnpm check`（格式、lint、类型、构建、单测，不含 Playwright），改到界面或协议时补相关的 `playwright test <spec>`；全量 Web e2e 由 CI 的 `e2e` job 负责，本地不要主动跑 `pnpm check:full`。收票、合入、推送的现有闸口仍按票务工具为准；只有需要本地复现整轮时才手动跑 `pnpm check:full`。验收场景和启动步骤见 [README.md](./README.md)。

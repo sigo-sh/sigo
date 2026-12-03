@@ -75,7 +75,13 @@ SIGO_TEST_HC="$(command -v hc)" pnpm test
 界面改动（含纯样式）按三步走：
 
 1. **查 manifest**：在 [设计稿索引](../../../docs/design/README.md) 和 `docs/design/manifest.json` 找改动对应的画板和状态。没有画板时沿用 `docs/design/principles.md`、`docs/design/decisions/` 和现有组件库，不自创视觉语言。
-2. **读规格和 PNG**：读 `docs/design/export/<Board>.spec.md`（结构、文案、状态、组件、token）和同名目录下的状态 PNG，再读相关设计决策；布局、信息结构、状态、文案和交互以画板为准。`.dc.html` 离开画布不渲染，不靠读源码猜样子。
+2. **看图、读规格、查源码**：布局、信息结构、状态、文案和交互以画板为准。三样输入各管一件事：
+   - **PNG 管观感**：`pnpm design:render <Board>` 在本地渲染，看 `docs/design/export/<Board>/<状态>.<主题>.png`（不提交，几秒重建）。先看图再动手。
+   - **`spec.md` 管清单**：`docs/design/export/<Board>.spec.md` 列出状态轴、文案、共享组件和 token，逐项核对别漏。
+   - **源码管精确值**：间距、字号、圆角、token 名、按状态的条件分支，读 `docs/design/<Board>.dc.html` 和它 `<dc-import>` 的共享组件画板（`DeskShell`、`PaneCard`…）。画板是 HTML + inline style，值直接可读；`renderVals()` 里是假数据和按状态切换的逻辑。源码和 PNG 对不上时以源码为准，并报出来（多半是渲染器缺陷）。
+
+   再读相关设计决策。画板没画的交互态（hover、展开后的菜单）沿用决策和组件库，不自创。
+
 3. **只用组件和 token**：视觉值经 `packages/design-tokens` 和 `apps/{web,mobile}/src/ui` 落地。token 或组件与画板不符时按 `design-system` 改源头，不在壳里局部覆盖；画板依赖未实现能力或与领域模型冲突时，做可做部分，偏差记在 manifest 对应条目并带票号。
 
 四条可机检的设计决策由 lint 守门（逻辑在 `tooling/design-decision-rules.mjs`）：蓝色 `status-active*` 只经状态映射表（`statusTone` / `StatusDot` / `statusColor`）取，不写 `blue-*` / `sky-*` / `cyan-*`（0008）；未读只加粗，不由未读条件画圆点或 Dot / Badge（0009）；图标用 SVG，不写 emoji 和 ✓✕ 字形，reaction 这类用户内容放在 `emoji` / `reaction` 命名下（0019）；非焦点卡片不按焦点降不透明度（0023）。

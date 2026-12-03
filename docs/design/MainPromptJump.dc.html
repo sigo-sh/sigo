@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Sigo 工作台 · 命令跳转</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 100%; height: 900px">
+  <dc-import name="DeskShell" theme="{{theme}}" focus="zsh" claude-view="terminal" pane-props="{{paneProps}}" grid="{{grid}}" hint-size="100%,900px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"marks":{"editor":"enum","options":["jump","unavailable"],"default":"jump"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    // 前后命令提示符跳转（SIGO-279 候选）：⌘↑ / ⌘↓ 跳到上一条 / 下一条命令，滚动条旁细刻度标出每条命令位置，
+    // 跳到的那一行短暂高亮。数据来自 shell 上报的命令位置（OSC 133），需先确认能经过 core、历史和重连保留
+    // unavailable：shell 没有上报命令位置时按 ⌘↑ 只出提示，不滚动
+    const marks = this.props.marks ?? 'jump';
+    const lines = [
+      [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) pnpm check']],
+      [['  lint ✓   types ✓   boundaries ✓', 'dim']],
+      [['  tests   412 passed · 0 failed', 'dim']],
+      [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) pnpm test:e2e --grep pane']],
+      [['  Running 18 tests using 4 workers', 'dim']],
+      [['  ✘ pane-chrome.spec.ts:41 窗格标题栏显示状态', 'destructive']],
+      [['    Expected: "等你回复"', 'dim']],
+      [['    Received: ""', 'dim']],
+      [['  17 passed · 1 failed', 'dim']],
+      [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) git log --oneline -3']],
+      [['5a993123', 'attention'], [' Merge SIGO-22 into integration']],
+      [['5d1375e7', 'attention'], [' feat(design-system): audit']],
+      [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) '], ['', 'cursor']]
+    ];
+    const zsh = { lines, title: 'zsh', meta: 'sigo-13' };
+    zsh.marks = marks === 'jump'
+      ? { ticks: [0.08, 0.22, 0.31, 0.55, 0.74, 0.96], currentTick: 3, current: 3, hint: '第 4 / 6 条命令', hintKbd: '⌘↑ ⌘↓' }
+      : { ticks: [], hint: '这个 shell 没有上报命令位置', hintKbd: '' };
+    return {
+      theme: this.props.theme ?? 'dark',
+      // zsh 窗格放大成主格，便于看清刻度与高亮
+      grid: { cols: 'minmax(0, 1fr) minmax(0, 1.4fr)' },
+      paneProps: { zsh: { ...zsh, span: true } , dev: {} }
+    };
+  }
+}
+</script>
+</body>
+</html>
