@@ -42,7 +42,6 @@ const MAX_MOUNTS = 512;
 const HIGH_WATER_BYTES = 1024 * 1024;
 /** 待写字节超过这个值（控制记录不受背压，仍可能堆积）：以 backlog 结束，客户端重连后重新挂载。 */
 const MAX_BACKLOG_BYTES = 16 * 1024 * 1024;
-const SESSION_CHECK_MS = 1000;
 
 /** 通道的对端：传输层实现。 */
 export interface RecordTransport {
@@ -169,15 +168,8 @@ class DataChannel implements OpenChannel {
       version: TERMINAL_RECORDS_VERSION,
       maxRecordBytes: MAX_TERMINAL_RECORD_BYTES,
     });
-    // 撤权、会话失效、换 core、Companion 停止都经 access.watch 中止 lifetime。
-    const unwatch = this.#access.watch(this.#lifetime);
-    const check = setInterval(() => {
-      if (!this.#access.active()) this.#lifetime.abort();
-    }, SESSION_CHECK_MS);
-    this.#cleanup = () => {
-      clearInterval(check);
-      unwatch();
-    };
+    // 撤权、退出登录、会话到期、换 core、Companion 停止都由 access.watch 推过来、当场中止 lifetime（不轮询）。
+    this.#cleanup = this.#access.watch(this.#lifetime);
     const lost = () => this.end(this.#lostReason());
     if (this.#lifetime.signal.aborted) lost();
     else this.#lifetime.signal.addEventListener("abort", lost, { once: true });

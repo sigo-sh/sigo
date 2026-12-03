@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { proofMessage, type DeviceProof, type ProofPurpose } from "@sigo/access/contract";
-import { Access } from "@sigo/access/server";
+import { Access, SESSION_LIFETIME_SECONDS } from "@sigo/access/server";
 import { CoreSessions, type CoreSession } from "@sigo/environment/server";
 import { RELAY_RECORDS_PATH, RELAY_RECORDS_PROTOCOL } from "@sigo/relay/contract";
 import {
@@ -17,7 +17,7 @@ import {
   type UpstreamRecord,
 } from "@sigo/terminals/contract";
 import { TerminalControl } from "@sigo/terminals/server";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { deviceAccess } from "../src/device-api.ts";
 import { LOCAL_ATTACH_HISTORY_LINES, TerminalDataChannels } from "../src/terminal-data-channel.ts";
@@ -624,6 +624,29 @@ test("受信设备出示 observe 证明才能打开；撤权时已开通道立�
     expect(channels.authorize(workbench, undefined)).toBe("session_required");
   } finally {
     device.access.close();
+  }
+});
+
+test("受信设备的会话到期：通道在到期那一刻以 access_revoked 结束，不靠轮询", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  try {
+    const { channels } = fakeCore({ t1: [] });
+    const device = await trustedDevice();
+    try {
+      // 会话签发后过半秒才打开通道：按秒轮询的检查会比到期晚半秒。
+      vi.advanceTimersByTime(500);
+      const workbench = deviceWorkbenchAccess(device.access, device.session);
+      const client = peer();
+      channels.open(workbench, client.transport);
+      vi.advanceTimersByTime(SESSION_LIFETIME_SECONDS * 1000 - 501);
+      expect(client.ended).toEqual([]);
+      vi.advanceTimersByTime(2);
+      expect(client.ended).toEqual(["access_revoked"]);
+    } finally {
+      device.access.close();
+    }
+  } finally {
+    vi.useRealTimers();
   }
 });
 

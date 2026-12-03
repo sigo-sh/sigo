@@ -307,6 +307,14 @@ export class AccessStore {
     return typeof deviceId === "string" ? deviceId : undefined;
   }
 
+  /** 会话的到期时刻（毫秒）；会话无效时为 undefined。 */
+  sessionExpiresAt(session: string): number | undefined {
+    const expiresAt = this.#db
+      .prepare("SELECT expires_at FROM sessions WHERE digest = ? AND expires_at > ?")
+      .get(digest(session), Date.now())?.expires_at;
+    return typeof expiresAt === "number" ? expiresAt : undefined;
+  }
+
   /** 退出：删会话；等待批准的设备取消时一并撤回它的请求。 */
   disconnect(session: string): void {
     this.#db.prepare("DELETE FROM sessions WHERE digest = ?").run(digest(session));

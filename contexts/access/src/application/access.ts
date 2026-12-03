@@ -347,11 +347,23 @@ export class Access {
     return this.#store.restoreDevice(deviceId);
   }
 
+  /**
+   * 盯住一条会话上的连接：撤销设备、退出登录时立即中止，会话到期的那一刻也中止（定时，不靠调用方轮询）。
+   * 会话此刻已无效时当场中止。
+   */
   watchAccessSession(session: string, connection: AbortController): () => void {
     const deviceId = this.#store.sessionDevice(session);
-    if (deviceId) this.#activeConnections.set(connection, { session, deviceId });
-    else connection.abort();
-    return () => this.#activeConnections.delete(connection);
+    const expiresAt = this.#store.sessionExpiresAt(session);
+    if (!deviceId || expiresAt === undefined) {
+      connection.abort();
+      return () => undefined;
+    }
+    this.#activeConnections.set(connection, { session, deviceId });
+    const expiry = setTimeout(() => connection.abort(), Math.max(0, expiresAt - Date.now()));
+    return () => {
+      clearTimeout(expiry);
+      this.#activeConnections.delete(connection);
+    };
   }
 
   disconnect(session: string): void {
