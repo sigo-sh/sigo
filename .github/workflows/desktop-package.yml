@@ -58,14 +58,16 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # 只给终端引擎 wasm 用（桌面包没有原生模块，SIGO-295）；terminal-vt 的 wasm 发布（wasm.json 的 release）
+      # 上线后可改设 SIGO_TERMINAL_VT_PREBUILT=1 并去掉这一步。
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
+        with:
+          version: 0.16.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           targets: wasm32-unknown-unknown
       - run: pnpm install --frozen-lockfile
-      # 桌面包没有原生模块（SIGO-295）；终端引擎 wasm 用 wasm.json 锁定的发布产物（校验 sha256），不需要 Zig。
       - run: pnpm exec turbo run build --filter=@sigo/desktop...
-        env:
-          SIGO_TERMINAL_VT_PREBUILT: "1"
       - name: 打包 DMG
         env:
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}

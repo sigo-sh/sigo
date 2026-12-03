@@ -237,7 +237,7 @@ git push origin desktop-v0.1.0
 | `APPLE_API_KEY_ID`     | App Store Connect Key ID                                 |
 | `APPLE_API_ISSUER`     | App Store Connect Issuer ID                              |
 
-本机装齐 Rust 和 `wasm32-unknown-unknown` 目标（渲染器 wasm）后，可以构建和验收本机架构的预览包；没装 Zig 时设 `SIGO_TERMINAL_VT_PREBUILT=1` 用 `wasm.json` 锁定的终端引擎 wasm（见下文「本地终端引擎」）。桌面包不含原生模块。桌面 bundle ID 为 `sh.sigo.desktop`，与登录回调 scheme 对齐。
+本机装齐 Zig 0.16（终端引擎 wasm，见下文「本地终端引擎」）、Rust 和 `wasm32-unknown-unknown` 目标（渲染器 wasm）后，可以构建和验收本机架构的预览包。桌面包不含原生模块。桌面 bundle ID 为 `sh.sigo.desktop`，与登录回调 scheme 对齐。
 
 ```sh
 pnpm install --frozen-lockfile
