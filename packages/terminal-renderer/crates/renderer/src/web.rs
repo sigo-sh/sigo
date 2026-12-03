@@ -1,4 +1,4 @@
-//! wasm 形态：在 Worker 里用 WebGPU 画 OffscreenCanvas（ADR-0018）。JS 侧见 `src/worker.ts`。
+//! wasm 形态：在主线程里用 WebGPU 画页面的 `<canvas>`（ADR-0018/0028，主线程提交）。JS 侧见 `src/worker-core.ts`。
 //!
 //! 一个渲染模块一个 [`WebDevice`]（一个 GPUDevice、一套管线），窗格（[`WebRenderer`]）都开在单画布
 //! （[`WebSurface`]，ADR-0028，SIGO-286）上，画进同一块画布。没有 WebGPU 时回退 WebGL2：GL 上下文跟画布绑定，
@@ -6,7 +6,7 @@
 //!
 //! 字形由 Rust 字体栈整形、光栅（[`crate::font`]，SIGO-184：内置 JetBrains Mono + 主线程经 `queryLocalFonts`
 //! 交来的本机字体，几何字形按格子画）；字体栈里没有的字素簇（中日韩、彩色 emoji、读不到字节的本机字体）
-//! 由同一 Worker 里的 OffscreenCanvas 2D 用浏览器字体栈光栅，读回后进图集（彩色的进彩色页）。
+//! 由一块 OffscreenCanvas 2D 用浏览器字体栈光栅，读回后进图集（彩色的进彩色页）。
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -44,7 +44,7 @@ fn method(target: &JsValue, name: &str) -> Result<Function, JsError> {
         .map_err(|_| js_error(format!("缺少方法 {name}")))
 }
 
-/// 浏览器偏好的画布格式（`navigator.gpu.getPreferredCanvasFormat()`，Worker 里同样可用）。
+/// 浏览器偏好的画布格式（`navigator.gpu.getPreferredCanvasFormat()`）。
 fn preferred_format() -> Result<(wgpu::TextureFormat, &'static str), JsError> {
     let navigator = Reflect::get(&js_sys::global(), &"navigator".into()).map_err(js_value_error)?;
     let gpu = Reflect::get(&navigator, &"gpu".into()).map_err(js_value_error)?;
@@ -61,17 +61,16 @@ fn preferred_format() -> Result<(wgpu::TextureFormat, &'static str), JsError> {
 }
 
 /// 一块 WebGPU 画布：自己管 GPUCanvasContext，不用 wgpu 的 Surface——wgpu 每次 configure 都会给画布重设
-/// 宽高，而 WebKit 里 Worker 一旦改过 OffscreenCanvas 的宽高，WebGPU 画面就不再上屏（Playwright WebKit 27.2
-/// 实测，连同尺寸重设也一样）。画布尺寸只由主线程在转交前定。
+/// 宽高，而单画布要求拖窗口、拖分隔线时画布像素尺寸不变（不出现拉伸帧），尺寸只在建画布时定，变大时换一块。
 ///
-/// 画布可以是 OffscreenCanvas（Worker 里，或主线程转出来的），也可以是页面里的 `<canvas>`（主线程提交，SIGO-286）。
+/// 画布是页面里的 `<canvas>`（主线程提交，ADR-0028）。
 struct CanvasTarget {
     canvas: JsValue,
     context: JsValue,
     get_current_texture: Function,
 }
 
-/// 画布的像素宽高（OffscreenCanvas 与 `<canvas>` 都有 width / height）。
+/// 画布的像素宽高。
 fn canvas_size(canvas: &JsValue) -> (u32, u32) {
     let read = |name: &str| {
         Reflect::get(canvas, &name.into())
@@ -170,7 +169,7 @@ impl CanvasRasterizer {
             .ok_or_else(|| JsValue::from_str("取不到 2d 上下文"))?
             .dyn_into::<OffscreenCanvasRenderingContext2d>()?;
         // macOS 上 Chromium 的 canvas 文字默认走 CoreText 笔画加粗；现有渲染器在可见画布上用
-        // `-webkit-font-smoothing: antialiased` 关掉它。Worker 里的画布没有样式，geometricPrecision 得到同样的
+        // `-webkit-font-smoothing: antialiased` 关掉它。离屏画布没有样式，geometricPrecision 得到同样的
         // 灰阶抗锯齿（实测墨量与 antialiased 逐值相同）；不认这个属性的浏览器忽略它。
         Reflect::set(
             &context,
@@ -265,7 +264,7 @@ fn install_panic_hook() {
     });
 }
 
-/// 一个 Worker 的 WebGPU 设备：全部窗格共用设备、队列与管线（SIGO-187）。
+/// 渲染模块的 WebGPU 设备：全部窗格共用设备、队列与管线（SIGO-187）。
 #[wasm_bindgen]
 pub struct WebDevice {
     shared: GpuShared,
@@ -289,7 +288,7 @@ impl WebDevice {
         })
     }
 
-    /// 单画布（SIGO-286）：在这个设备上给一块画布（OffscreenCanvas 或 `<canvas>`）建共用画面，全部窗格画在上面。
+    /// 单画布（SIGO-286）：在这个设备上给一块 `<canvas>` 建共用画面，全部窗格画在上面。
     pub fn surface(&self, canvas: JsValue) -> Result<WebSurface, JsError> {
         let target = CanvasTarget::new(canvas, self.shared.device(), self.format_name)?;
         Ok(WebSurface {
@@ -324,7 +323,7 @@ fn gpu_idle(shared: &GpuShared) -> Promise {
     }
 }
 
-/// 一本机字体文件（主线程经 `queryLocalFonts` 读出），Worker 里登记一次，各窗格共用同一份字节。
+/// 一本机字体文件（主线程经 `queryLocalFonts` 读出），渲染模块里登记一次，各窗格共用同一份字节。
 #[wasm_bindgen]
 pub struct LocalFont {
     bytes: Arc<[u8]>,
@@ -420,7 +419,7 @@ impl WebRenderer {
         Ok(fresh)
     }
 
-    /// 登记一个本机字体（Worker 里建一次的 [`LocalFont`]，字节各窗格共用）。不是可用字体时抛错（调用方跳过）。
+    /// 登记一个本机字体（渲染模块里建一次的 [`LocalFont`]，字节各窗格共用）。不是可用字体时抛错（调用方跳过）。
     #[wasm_bindgen(js_name = addFont)]
     pub fn add_font(&mut self, font: &LocalFont) -> Result<(), JsError> {
         let mut glyphs = self.glyphs.borrow_mut();
@@ -856,7 +855,7 @@ pub struct WebSurface {
 
 #[wasm_bindgen]
 impl WebSurface {
-    /// WebGL2 回退：在这块画布（OffscreenCanvas 或 `<canvas>`）上建一个 GL 设备，全部窗格共用这一个上下文。
+    /// WebGL2 回退：在这块 `<canvas>` 上建一个 GL 设备，全部窗格共用这一个上下文。
     #[wasm_bindgen(js_name = createWebgl2)]
     pub async fn create_webgl2(canvas: JsValue) -> Result<WebSurface, JsError> {
         install_panic_hook();
@@ -865,14 +864,11 @@ impl WebSurface {
             backends: wgpu::Backends::GL,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
         });
-        let target = match canvas.dyn_into::<OffscreenCanvas>() {
-            Ok(offscreen) => wgpu::SurfaceTarget::OffscreenCanvas(offscreen),
-            Err(other) => wgpu::SurfaceTarget::Canvas(
-                other
-                    .dyn_into::<HtmlCanvasElement>()
-                    .map_err(|_| js_error("须为 OffscreenCanvas 或 <canvas>"))?,
-            ),
-        };
+        let target = wgpu::SurfaceTarget::Canvas(
+            canvas
+                .dyn_into::<HtmlCanvasElement>()
+                .map_err(|_| js_error("须为 <canvas>"))?,
+        );
         let surface = instance
             .create_surface(target)
             .map_err(|error| js_error(format!("取不到 WebGL2 画布：{error}")))?;

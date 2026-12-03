@@ -1,34 +1,23 @@
 // 单画布舞台（ADR-0028，SIGO-286）：工作台主区与单个终端页（`.workspace-stage`）各建一块单画布与布局引擎；窗格连接按页面元素找到它（canvasStageFor），在它上面开渲染器。
-// 渲染提交线程可配置：默认在主线程画、提交（解析仍在 worker；SIGO-290 实测 worker 提交时画布领先侧栏与标签栏 1–4
-// 帧，主线程提交同帧，ADR-0028）；本页 localStorage `sigo:render-thread` 为 `worker` 时改在渲染 Worker 里。后端可强制：`sigo:render-backend` 为 `webgl2` 时不试 WebGPU，单画布用 WebGL2 的一个上下文画全部
-// 窗格（SIGO-292）；选定的后端写在主区的 `data-canvas-backend` 上。
+// 渲染在主线程提交（解析仍在 worker），与侧栏、标签栏同一帧上屏（ADR-0028）。
 import {
   createTerminalRendererHost,
   type RendererBackendPreference,
-  type RendererThread,
 } from "@sigo/terminal-renderer/client";
 import { useLayoutEffect, useState } from "react";
 
 import { CanvasStage } from "./canvas-stage.ts";
 
-/** 渲染提交线程的开关（验收与体验测量用）。 */
-export const RENDER_THREAD_SWITCH = "sigo:render-thread";
-
-export function renderThread(): RendererThread {
-  try {
-    return localStorage.getItem(RENDER_THREAD_SWITCH) === "worker" ? "worker" : "main";
-  } catch {
-    // 存储被禁用：按默认在主线程提交。
-    return "main";
-  }
-}
-
-/** 渲染后端的开关（验收与排障用）。 */
-export const RENDER_BACKEND_SWITCH = "sigo:render-backend";
+/**
+ * 强制渲染后端的测试与排障入口（SIGO-292，ADR-0028）：本页 localStorage 里它为 `webgl2` 时不试 WebGPU，单画布用
+ * WebGL2 的一个上下文画全部窗格；e2e 的 WebGL2 变体靠它跑同一套断言。选定的后端写在主区的 `data-canvas-backend` 上。
+ * 不是用户设置。
+ */
+export const RENDER_BACKEND_DEBUG_KEY = "sigo:debug:render-backend";
 
 export function renderBackend(): RendererBackendPreference {
   try {
-    return localStorage.getItem(RENDER_BACKEND_SWITCH) === "webgl2" ? "webgl2" : "auto";
+    return localStorage.getItem(RENDER_BACKEND_DEBUG_KEY) === "webgl2" ? "webgl2" : "auto";
   } catch {
     // 存储被禁用：按默认先试 WebGPU。
     return "auto";
@@ -85,10 +74,7 @@ export function useCanvasStage(host: HTMLDivElement | null): CanvasStage | undef
   const [stage, setStage] = useState<CanvasStage>();
   useLayoutEffect(() => {
     if (!host) return;
-    const renderer = createTerminalRendererHost({
-      thread: renderThread(),
-      backend: renderBackend(),
-    });
+    const renderer = createTerminalRendererHost({ backend: renderBackend() });
     const created = new CanvasStage(host, renderer.createSurface());
     stages.set(host, created);
     slot(host).resolve(created);

@@ -1242,7 +1242,7 @@ function CoreWorkspace({
           <div
             ref={setStageElement}
             className="workspace-stage"
-            data-canvas-stage={stage ? stage.surface.thread : undefined}
+            data-canvas-stage={stage ? "" : undefined}
           >
             {!tab && <EmptySpacePanel spaceId={space.id} />}
             {panels.map(({ space: item, tab: entry, visible }) => {

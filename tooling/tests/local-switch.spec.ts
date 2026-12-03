@@ -287,11 +287,10 @@ async function startWorkbench(flood: boolean): Promise<Workbench> {
   };
 }
 
-async function openWorkbench(page: Page, workbench: Workbench, thread: string, backend: string) {
+async function openWorkbench(page: Page, workbench: Workbench, backend: "auto" | "webgl2") {
   await page.addInitScript(
-    ({ thread, backend }) => {
-      localStorage.setItem("sigo:render-thread", thread);
-      if (backend !== "auto") localStorage.setItem("sigo:render-backend", backend);
+    ({ backend }) => {
+      if (backend !== "auto") localStorage.setItem("sigo:debug:render-backend", backend);
       const releases: number[] = [];
       Reflect.set(window, "__releases", releases);
       addEventListener(
@@ -330,13 +329,15 @@ async function openWorkbench(page: Page, workbench: Workbench, thread: string, b
         selections.push(performance.timeOrigin + performance.now()),
       ).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-selected"] });
     },
-    { thread, backend },
+    { backend },
   );
   await page.setViewportSize({ width: 1200, height: 760 });
   await workbench.local.signIn(page);
   await page.goto(workbench.local.href);
   await spaceRow(page, "甲").click();
-  await expect(page.locator(".workspace-stage")).toHaveAttribute("data-canvas-stage", thread);
+  await expect(page.locator(".workspace-stage[data-canvas-stage]")).toBeVisible();
+  if (backend === "webgl2")
+    await expect(page.locator(".workspace-stage")).toHaveAttribute("data-canvas-backend", "webgl2");
   // 全部本机终端常挂：五个探针加 agent 终端（加刷屏终端）都接上了本地 VT。
   await expect
     .poll(() => page.locator("canvas[data-surface-pane]").count(), { timeout: 30_000 })
@@ -514,12 +515,8 @@ async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workben
   return { readings, settled };
 }
 
-// 默认在主线程提交（ADR-0028 2026-12-03 修订）；worker 提交是可配置项，照样核对无中间帧，同帧只记读数。
-const CONFIGS = [
-  { thread: "main", backend: "auto" },
-  { thread: "main", backend: "webgl2" },
-  { thread: "worker", backend: "auto" },
-] as const;
+// 渲染只在主线程提交（ADR-0028）；WebGPU 与强制 WebGL2（SIGO-292）跑同一套断言。
+const BACKENDS = ["auto", "webgl2"] as const;
 
 function summarize(readings: readonly SwitchReading[]) {
   return readings.map(
@@ -549,8 +546,8 @@ function summarize(readings: readonly SwitchReading[]) {
   );
 }
 
-for (const { thread, backend } of CONFIGS) {
-  const variant = `${thread}-${backend}`;
+for (const backend of BACKENDS) {
+  const variant = `main-${backend}`;
   test(`即时切换（${variant}，CDP 逐帧）：Space、Tab、Inbox 首次与回访同帧、无中间帧，后台持续更新，PTY 尺寸不变`, async ({
     page,
   }) => {
@@ -558,20 +555,20 @@ for (const { thread, backend } of CONFIGS) {
     let workbench: Workbench | undefined;
     try {
       workbench = await startWorkbench(false);
-      await openWorkbench(page, workbench, thread, backend);
+      await openWorkbench(page, workbench, backend);
       const { readings, settled } = await runSwitches(page, cdpSampler(page), workbench);
       const summary = summarize(readings);
       writeFileSync(
         join(evidenceDir("SIGO-290"), `switch-cdp-${variant}.json`),
-        JSON.stringify({ thread, backend, settled, summary, readings }, null, 2),
+        JSON.stringify({ backend, settled, summary, readings }, null, 2),
       );
       console.log(`SIGO-290 切换（CDP ${variant}）`, JSON.stringify(summary));
       for (const reading of readings) {
         expect(reading.firstChangeMs, `${reading.name} 有变化帧`).toBeDefined();
         expect(reading.intermediate, `${reading.name} 主区中间帧`).toEqual([]);
         expect(reading.blanks, `${reading.name} 空白或「完整画面」帧`).toEqual([]);
-        // 默认的主线程提交：侧栏 / 标签选中态与主区同帧（worker 提交领先 1–4 帧，只记读数）。
-        if (thread === "main") expect(reading.sameFrame, `${reading.name} 同帧`).toBe(true);
+        // 主线程提交：侧栏 / 标签选中态与主区同帧。
+        expect(reading.sameFrame, `${reading.name} 同帧`).toBe(true);
         test.info().annotations.push({
           type: `${variant} ${reading.name}（${reading.visit}）`,
           description: JSON.stringify({ sameFrame: reading.sameFrame, split: reading.splitFrames }),
@@ -588,44 +585,41 @@ for (const { thread, backend } of CONFIGS) {
   });
 }
 
-for (const thread of ["worker", "main"] as const) {
-  test(`即时切换（${thread}，ScreenCaptureKit 录窗口对照）`, async () => {
-    test.skip(
-      !hc || !windowCaptureBinary,
-      "需要 SIGO_TEST_HC 与 SIGO_TEST_WINDOW_CAPTURE（capture.swift）",
+test("即时切换（ScreenCaptureKit 录窗口对照）", async () => {
+  test.skip(
+    !hc || !windowCaptureBinary,
+    "需要 SIGO_TEST_HC 与 SIGO_TEST_WINDOW_CAPTURE（capture.swift）",
+  );
+  const headed = await launchHeaded(GPU_ARGS);
+  let workbench: Workbench | undefined;
+  try {
+    workbench = await startWorkbench(false);
+    const context = await headed.browser.newContext({ reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await openWorkbench(page, workbench, "auto");
+    const sampler = await sckSampler(windowCaptureBinary!, headed.pid, page);
+    const { readings, settled } = await runSwitches(page, sampler, workbench);
+    const summary = summarize(readings);
+    writeFileSync(
+      join(evidenceDir("SIGO-290"), "switch-sck-main.json"),
+      JSON.stringify({ offset: sampler.offset, settled, summary, readings }, null, 2),
     );
-    const headed = await launchHeaded(GPU_ARGS);
-    let workbench: Workbench | undefined;
-    try {
-      workbench = await startWorkbench(false);
-      const context = await headed.browser.newContext({ reducedMotion: "reduce" });
-      const page = await context.newPage();
-      await openWorkbench(page, workbench, thread, "auto");
-      const sampler = await sckSampler(windowCaptureBinary!, headed.pid, page);
-      const { readings, settled } = await runSwitches(page, sampler, workbench);
-      const summary = summarize(readings);
-      writeFileSync(
-        join(evidenceDir("SIGO-290"), `switch-sck-${thread}.json`),
-        JSON.stringify({ thread, offset: sampler.offset, settled, summary, readings }, null, 2),
-      );
-      console.log(`SIGO-290 切换（SCK ${thread}）`, JSON.stringify(summary));
-      for (const reading of readings) {
-        expect(reading.blanks, `${reading.name} 空白或「完整画面」帧`).toEqual([]);
-        if (thread !== "main") continue;
-        expect(reading.intermediate, `${reading.name} 主区中间帧`).toEqual([]);
-        expect(reading.sameFrame, `${reading.name} 同帧`).toBe(true);
-      }
-    } finally {
-      await headed.close();
-      await workbench?.local.dispose();
-      try {
-        await workbench?.core.stop();
-      } finally {
-        if (workbench) rmSync(workbench.root, { recursive: true, force: true });
-      }
+    console.log("SIGO-290 切换（SCK main）", JSON.stringify(summary));
+    for (const reading of readings) {
+      expect(reading.blanks, `${reading.name} 空白或「完整画面」帧`).toEqual([]);
+      expect(reading.intermediate, `${reading.name} 主区中间帧`).toEqual([]);
+      expect(reading.sameFrame, `${reading.name} 同帧`).toBe(true);
     }
-  });
-}
+  } finally {
+    await headed.close();
+    await workbench?.local.dispose();
+    try {
+      await workbench?.core.stop();
+    } finally {
+      if (workbench) rmSync(workbench.root, { recursive: true, force: true });
+    }
+  }
+});
 
 test("连续快速点击、前进后退、命令面板只呈现最后意图；25 MB/s 刷屏时切换与其他窗格回显不受影响", async ({
   page,
@@ -634,7 +628,7 @@ test("连续快速点击、前进后退、命令面板只呈现最后意图；25
   let workbench: Workbench | undefined;
   try {
     workbench = await startWorkbench(true);
-    await openWorkbench(page, workbench, "main", "auto");
+    await openWorkbench(page, workbench, "auto");
     const left = await sidebarRight(page);
     const sampler = cdpSampler(page);
     const url = () => new URL(page.url()).searchParams.get("space");

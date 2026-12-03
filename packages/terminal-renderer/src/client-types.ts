@@ -19,8 +19,8 @@ export type TerminalRendererEvent =
   | { readonly kind: "error"; readonly message: string }
   | RenderedEvent;
 
-/** 视图交来的外观：Worker 要的外观（字体文件除外，client 自己从页面样式表收集）加网格行列（定画布尺寸）。 */
-export type TerminalRendererLook = Omit<RendererLook, "fonts"> & {
+/** 视图交来的外观：渲染模块要的外观加网格行列（定画布尺寸）。 */
+export type TerminalRendererLook = RendererLook & {
   readonly cols: number;
   readonly rows: number;
 };
@@ -37,22 +37,16 @@ export interface TerminalRendererOptions {
 }
 
 export interface TerminalRendererHostOptions {
-  /** 建 Worker；默认用包内的 worker.js。测试从源码跑时传入指向 worker.ts 的工厂。 */
-  readonly createWorker?: () => Worker;
   /** 选后端：auto（默认）先试 WebGPU，拿不到适配器回退 WebGL2；webgl2 强制回退（测试、排障）。 */
   readonly backend?: RendererBackendPreference;
-  /**
-   * 渲染模块跑在哪、在哪提交画面（SIGO-286）：`worker`（默认）在渲染 Worker 里画、提交；`main` 在主线程里画、
-   * 提交（单画布直接画页面里的 `<canvas>`，与 DOM 同一帧上屏）。解析始终在解析 worker。
-   */
-  readonly thread?: RendererThread;
-  /** 主线程提交时加载渲染模块；默认加载包内的 worker-core.js。测试从源码跑时传入。 */
+  /** 加载渲染模块；默认加载包内的 worker-core.js。测试从源码跑时传入。 */
   readonly loadCore?: () => Promise<RendererCore>;
 }
 
-export type RendererThread = "worker" | "main";
-
-/** 渲染模块（worker-core）的入口：主线程提交时 client 直接调。 */
+/**
+ * 渲染模块（worker-core）的入口：跑在主线程，client 直接调（ADR-0028：主线程提交，单画布与 DOM 同一帧上屏；
+ * 解析仍在解析 worker）。
+ */
 export interface RendererCore {
   receive(data: unknown): void;
   setOutlet(outlet: (event: unknown) => void): void;
@@ -83,16 +77,14 @@ export interface TerminalRenderer {
   dispose(): void;
 }
 
-/** 一个渲染宿主：一个渲染模块（Worker 或主线程）、一个 GPU 设备，画开在它上面的全部单画布。 */
+/** 一个渲染宿主：一个渲染模块（主线程）、一个 GPU 设备，画开在它上面的全部单画布。 */
 export interface TerminalRendererHost {
   /** 渲染模块选定的后端（第一块单画布开出来时选；都不可用时兑现 undefined）。 */
   readonly backend: Promise<RendererBackend | undefined>;
   /** 开着的窗格数。 */
   readonly panes: number;
-  /** 渲染模块跑在哪。 */
-  readonly thread: RendererThread;
   /** 开一块单画布（SIGO-286）：主区全部窗格画在它上面。 */
   createSurface(): TerminalRendererSurface;
-  /** 关掉全部窗格并结束 Worker。 */
+  /** 关掉全部窗格，停掉渲染模块的消息。 */
   dispose(): void;
 }

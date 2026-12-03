@@ -3,7 +3,7 @@
 // 要同帧重排。
 import type { WebSurface } from "#wasm";
 
-import type { SurfacePlacement } from "./contract.ts";
+import type { RendererBackend, SurfacePlacement } from "./contract.ts";
 import { createSurface } from "./worker-device.ts";
 import { drawNow, markSurfaceDirty } from "./worker-frames.ts";
 import { messageOf, surfaces } from "./worker-panes.ts";
@@ -35,7 +35,7 @@ function settle(surface: Surface, target: WebSurface): WebSurface | undefined {
   return target;
 }
 
-export function openSurface(id: number, canvas: OffscreenCanvas | HTMLCanvasElement): void {
+export function openSurface(id: number, canvas: HTMLCanvasElement, backend: RendererBackend): void {
   if (surfaces.has(id)) return;
   const surface: Surface = {
     id,
@@ -50,7 +50,7 @@ export function openSurface(id: number, canvas: OffscreenCanvas | HTMLCanvasElem
   surfaces.set(id, surface);
   ready.set(
     id,
-    createSurface(canvas).then(
+    createSurface(canvas, backend).then(
       (target) => settle(surface, target),
       (error: unknown) => {
         console.warn(`单画布不可用：${messageOf(error)}`);
@@ -62,7 +62,7 @@ export function openSurface(id: number, canvas: OffscreenCanvas | HTMLCanvasElem
 }
 
 /** 换画布（WebGPU）：画布像素尺寸变了，主线程按新尺寸建好再交过来。 */
-export function swapSurfaceCanvas(id: number, canvas: OffscreenCanvas | HTMLCanvasElement): void {
+export function swapSurfaceCanvas(id: number, canvas: HTMLCanvasElement): void {
   const surface = surfaces.get(id);
   if (!surface) return;
   if (!surface.target) {

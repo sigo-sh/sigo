@@ -1,7 +1,7 @@
 import type { LayoutNode } from "@sigo/layout/contract";
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
-import type { CanvasStage } from "./canvas-stage.ts";
+import type { CanvasStage, TabKey } from "./canvas-stage.ts";
 import { canRunShortcut, consumeFocusKey } from "./shortcuts.ts";
 import { MIN_PANE_PIXELS, dragWeights, pairPercent, type DragStart } from "./split-weights.ts";
 import { minimumViewportSize } from "./terminal-viewport.ts";
@@ -99,7 +99,7 @@ export function measureDivider(divider: HTMLElement) {
 /** 单画布的布局引擎与这棵树所在的标签。 */
 export interface TreeEngine {
   stage: CanvasStage;
-  tab: string;
+  tab: TabKey;
 }
 
 interface TreeProps {

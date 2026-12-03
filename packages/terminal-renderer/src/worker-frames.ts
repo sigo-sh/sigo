@@ -4,14 +4,13 @@ import type { WebRenderer } from "#wasm";
 
 import type { RendererOverlay } from "./contract.ts";
 import { sharedDevice } from "./worker-device.ts";
-import { fail, messageOf, panes, post, scope, surfaces } from "./worker-panes.ts";
+import { fail, messageOf, panes, post, surfaces } from "./worker-panes.ts";
 import type { Pane, Surface } from "./worker-panes.ts";
 import { pullScreen, screenChanged } from "./worker-screen.ts";
 
 /**
- * 距上次绘制超过这么久（120Hz 的一帧）时，新内容到达就立刻画（下一个宏任务，先收齐同一批消息），不等 Worker 的
- * 动画帧：Chromium 里 Worker 的动画帧与页面同一个垂直同步，内容在帧中间到达时要多等将近一整帧（P0 基线里
- * paint 一跳的「多等一帧」）。连续输出时两次绘制间隔不足这个数，退回动画帧合并，一帧最多画一次。
+ * 距上次绘制超过这么久（120Hz 的一帧）时，新内容到达就立刻画（下一个宏任务，先收齐同一批消息），不等动画帧：
+ * 内容在帧中间到达时要多等将近一整帧（P0 基线里 paint 一跳的「多等一帧」）。连续输出时两次绘制间隔不足这个数，退回动画帧合并，一帧最多画一次。
  */
 const IMMEDIATE_AFTER_MS = 1000 / 120;
 
@@ -21,8 +20,7 @@ let scheduled = false;
 let lastDraw = Number.NEGATIVE_INFINITY;
 
 export function nextFrame(callback: () => void): void {
-  if (scope.requestAnimationFrame) scope.requestAnimationFrame(callback);
-  else setTimeout(callback, 0);
+  requestAnimationFrame(callback);
 }
 
 function applyOverlay(target: WebRenderer, overlay: RendererOverlay) {
