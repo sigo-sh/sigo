@@ -98,9 +98,13 @@ const listeners = new Set<() => void>();
 
 let actionTargets: ReadonlyMap<ShortcutId, RegisteredShortcut> = new Map();
 let configuration = createShortcutConfiguration(false, [], []);
+/** 生成当前绑定时用的动作集合（逗号拼接，比较用）。 */
+let boundActions = "";
+let bindingsQueued = false;
 
-function refreshBindings() {
+function computeBindings() {
   const host = desktopBindings ? "desktop" : "web";
+  boundActions = actionKeys();
   configuration = createShortcutConfiguration(
     desktopBindings,
     actionTargets.keys(),
@@ -109,6 +113,10 @@ function refreshBindings() {
     layoutConfirmed,
     readTerminalExit(host),
   );
+}
+
+function refreshBindings() {
+  computeBindings();
   for (const listener of bindingListeners) listener();
 }
 
@@ -119,8 +127,21 @@ function changed() {
       return target ? [[id, target]] : [];
     }),
   );
-  refreshBindings();
+  // 绑定只取决于「哪些动作有目标」。点击切换时工作区一批快捷键换目标（先注销再注册），动作集合中途反复变又
+  // 变回来：攒到这一批提交之后的微任务里算一次（SIGO-298：逐个重算占点击任务约 2 ms）。读配置的入口先补算。
+  if (!bindingsQueued && actionKeys() !== boundActions) {
+    bindingsQueued = true;
+    queueMicrotask(() => {
+      bindingsQueued = false;
+      if (actionKeys() !== boundActions) computeBindings();
+      for (const listener of bindingListeners) listener();
+    });
+  }
   for (const listener of listeners) listener();
+}
+
+function actionKeys() {
+  return Array.from(actionTargets.keys()).join(",");
 }
 
 function subscribe(listener: () => void) {
@@ -564,6 +585,8 @@ function subscribeBindings(listener: () => void) {
 }
 
 export function readShortcutConfiguration() {
+  // 还没到微任务时读：先按当前动作集合补算（不通知，通知留给微任务）。
+  if (bindingsQueued && actionKeys() !== boundActions) computeBindings();
   return configuration;
 }
 

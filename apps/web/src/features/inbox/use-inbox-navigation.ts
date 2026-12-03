@@ -86,14 +86,25 @@ function firstLayout(
 
 /** 普通点击由窗口交接到目标场景；修饰键继续使用终端的独立链接。 */
 export function useInboxNavigation(destination: "layout" | "terminal" = "layout") {
+  const open = useTerminalNavigation(destination);
+  return (event: MouseEvent, reference: TerminalReference, onOpen?: () => void) => {
+    if (!opensHere(event)) return false;
+    event.preventDefault();
+    return open(reference, onOpen);
+  };
+}
+
+/**
+ * 打开一个终端：布局里有它时切到它所在的 Space / 标签 / 窗格（本机常挂时就地呈现），没有时进单终端页。
+ * Inbox 行与命令面板共用（SIGO-298）。
+ */
+export function useTerminalNavigation(destination: "layout" | "terminal" = "layout") {
   const navigate = useSceneNavigation();
   const workbench = useWorkbench();
   const cache = useQueryClient();
   const scene = useWindowScene();
 
-  return (event: MouseEvent, reference: TerminalReference, onOpen?: () => void) => {
-    if (!opensHere(event)) return false;
-    event.preventDefault();
+  return (reference: TerminalReference, onOpen?: () => void): Promise<boolean> => {
     const { environmentId, coreId, address } = reference;
     const visible = workspacePosition();
     const current =

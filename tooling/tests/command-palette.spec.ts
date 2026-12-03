@@ -162,19 +162,17 @@ test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执�
     await expect(palette.getByRole("option", { name: /^添加手机/ })).toBeVisible();
     await expect(palette.getByRole("option", { name: /^设置/ })).toBeVisible();
 
-    // 普通 live 终端：搜名字、选中打开。
+    // 普通 live 终端：搜名字、选中打开。布局里有它时就地呈现（SIGO-298）：留在工作台、焦点落在它的窗格，
+    // 不进单终端页。它就在当前显示的 Space：地址不变。
+    const focusedCard = page.locator('[data-slot="pane-card"][data-focused="true"]:visible');
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("palette-shell");
     await palette.getByRole("option", { name: /^palette-shell/ }).click();
-    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page).toHaveURL(/\/terminals\/[^/]+\/[^/]+$/);
+    await expect(paletteOf(page)).toBeHidden();
+    await expect(focusedCard).toContainText("palette-shell", { timeout: 20_000 });
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "web-palette-terminal.png"),
     });
-    await expect(page).toHaveURL(/\/terminals\//);
-    await page.goBack();
-    await expect(page.getByRole("region", { name: "标签栏" })).toContainText("Palette Space");
+    expect(page.url()).not.toContain("/terminals/");
 
     // Web 的 ⌘K 留给浏览器，命令面板仍可从工具栏进入。
     await page.getByRole("region", { name: "终端画面" }).first().focus();
@@ -183,13 +181,12 @@ test("浏览器：从工具栏打开命令面板，搜索终端、Space 并执�
     await sidebar.getByRole("button", { name: "跳转到终端或 Space" }).press("Enter");
     palette = paletteOf(page);
     await expect(palette).toBeVisible();
-    // 上报过 agent 状态的终端（Inbox 条目）也能搜到。
+    // 上报过 agent 状态的终端（Inbox 条目）也能搜到；在另一个 Space：就地切过去。
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("palette-agent");
     await palette.getByRole("option", { name: /^palette-agent/ }).click();
-    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page).toHaveURL(/\/terminals\//);
+    await expect(page).toHaveURL(/space=sp-probe/, { timeout: 20_000 });
+    await expect(focusedCard).toContainText("palette-agent");
+    expect(page.url()).not.toContain("/terminals/");
     await page.goBack();
     await expect(page.getByRole("region", { name: "标签栏" })).toContainText("Palette Space");
 
@@ -636,24 +633,22 @@ test("桌面：用平台组合键打开命令面板并将焦点还给终端 @des
     await expect(palette.getByRole("option", { name: /^添加手机/ })).toBeVisible();
     await palette.getByPlaceholder("搜索终端、Space 或命令").fill("palette-agent");
     await palette.getByRole("option", { name: /^palette-agent/ }).click();
-    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
-      timeout: 20_000,
-    });
+    // 布局里有它：就地切到它所在的 Space 与窗格（SIGO-298），不进单终端页。
+    const focusedCard = page.locator('[data-slot="pane-card"][data-focused="true"]:visible');
+    await expect(page).toHaveURL(/space=sp-probe/, { timeout: 20_000 });
+    await expect(focusedCard).toContainText("palette-agent");
     await page.screenshot({
       path: join(process.env.SIGO_EVIDENCE_DIR ?? root, "desktop-palette-terminal.png"),
     });
-    await expect(page).toHaveURL(/\/terminals\//);
+    expect(page.url()).not.toContain("/terminals/");
     await page.goBack();
     await expect(page.getByRole("region", { name: "标签栏" })).toContainText("Palette Space");
 
-    // 点搜索框打开；普通 terminal 和 Space 都能搜到。
+    // 点搜索框打开；普通 terminal 和 Space 都能搜到。palette-shell 就在当前 Space：焦点落到它的窗格。
     palette = await searchPalette(page, "palette-shell");
     await palette.getByRole("option", { name: /^palette-shell/ }).click();
-    await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible({
-      timeout: 20_000,
-    });
-    await expect(page).toHaveURL(/\/terminals\//);
-    await page.goBack();
+    await expect(focusedCard).toContainText("palette-shell", { timeout: 20_000 });
+    expect(page.url()).not.toContain("/terminals/");
     await expect(page.getByRole("region", { name: "标签栏" })).toContainText("Palette Space");
 
     palette = await searchPalette(page, "Palette Space");
