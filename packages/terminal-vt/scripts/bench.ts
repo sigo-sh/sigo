@@ -1,16 +1,14 @@
-import { describe, expect, it } from "vitest";
-
-import { floodStream } from "../test/streams.ts";
-import { loadVtModule, vtWasmPath } from "./node.ts";
-import { ScreenWriter } from "./screen.ts";
-import { createVtRuntime, RECENT_SCROLLBACK_LINES } from "./vt.ts";
-
-// 性能门槛（ADR-0028）：与终端 Host 的 differ-perf.test.ts 同一段流——240×70、两遍共 322 批、约 1 MB。
+import { loadVtModule } from "../src/node.ts";
+import { ScreenWriter } from "../src/screen.ts";
+import { createVtRuntime, RECENT_SCROLLBACK_LINES } from "../src/vt.ts";
+// 本地终端引擎吞吐基准（ADR-0028）：与原 perf.test.ts 同一段刷屏流——240×70、两遍共 322 批、约 1 MB。
 // - 解析吞吐：只算写入 wasm 的耗时。
 // - 每批读屏：读屏（wasm 内按行打包脏行）+ 拷进屏幕 SAB，即渲染端每批能看到新画面前解析 worker 做的事。
-// 门槛按本机标尺折算（同 differ-perf 的标尺写法），CI 机器慢几倍也不误报；原型实测见
-// docs/research/terminal-presentation-p0.md（Node 里解析约 90 MB/s，整行读原始格子每批 p50 0.043 ms）。
-const available = vtWasmPath() !== undefined || process.env.CI !== undefined;
+// 墙钟读数随机器负载变化，不进 `pnpm check`；质量门里的确定性断言见 src/capture-cost.test.ts（按调用次数与
+// 脏行数）。这里按本机标尺折算门槛并报告是否达标，超标时以非零退出，供专门的基准机或改动引擎时手动跑：
+//   pnpm --filter @sigo/terminal-vt bench
+// 原型实测见 docs/research/terminal-presentation-p0.md（Node 里解析约 90 MB/s，整行读原始格子每批 p50 0.043 ms）。
+import { floodStream } from "../test/streams.ts";
 
 const COLS = 240;
 const ROWS = 70;
@@ -22,7 +20,7 @@ const PASSES = 2;
 const MIN_PARSE_MBPS_PER_UNIT = 40;
 const MAX_READ_P95_MS_PER_UNIT = 0.4;
 
-/** 本机标尺：固定的整数 / 内存工作量，取多轮最快一轮（同 differ-perf.test.ts）。 */
+/** 本机标尺：固定的整数 / 内存工作量，取多轮最快一轮。 */
 function calibrate(batches = 15): number {
   const buffer = new Uint8Array(256 * 1024);
   for (let index = 0; index < buffer.length; index += 1) buffer[index] = (index * 31) & 0xff;
@@ -95,18 +93,9 @@ function violations(unit: number, report: Awaited<ReturnType<typeof measure>>): 
   return failures;
 }
 
-describe.runIf(available)("本地终端引擎性能门槛", () => {
-  it("240×70 刷屏流：解析吞吐与每批读屏耗时在门槛内", { timeout: 60_000 }, async () => {
-    const unit = calibrate();
-    const report = await measure();
-    console.log(`[perf] ${JSON.stringify({ unitMs: Math.round(unit * 1000) / 1000, ...report })}`);
-    expect(report.batches).toBe(322);
-    expect(report.streamMiB).toBeGreaterThan(0.9);
-    const first = violations(unit, report);
-    if (first.length === 0) return;
-    // 与 differ-perf 一样重测一次：质量门里多个测试并行时偶有调度抖动，两次都超才算回退。
-    const retry = await measure();
-    console.log(`[perf] 重测 ${JSON.stringify(retry)}`);
-    expect(violations(unit, retry)).toEqual([]);
-  });
-});
+const unit = calibrate();
+const report = await measure();
+console.log(JSON.stringify({ unitMs: Math.round(unit * 1000) / 1000, ...report }, null, 2));
+const failures = violations(unit, report);
+for (const failure of failures) console.error(`未达标：${failure}`);
+process.exitCode = failures.length === 0 ? 0 : 1;

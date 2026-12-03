@@ -24,6 +24,15 @@ export interface RecordsTunnel {
   close(): void;
 }
 
+/**
+ * 一条 AccessSession 上的请求：环境的挑战绑定签发时的会话，取挑战与出示证明必须走同一个租约，
+ * 期间别处重新接入换了连接的当前会话也不受影响。
+ */
+export interface SessionLease {
+  post: EnvironmentConnection["post"];
+  openRecords?: EnvironmentConnection["openRecords"];
+}
+
 export interface EnvironmentConnection {
   /** 连接身份：服务与环境 id；用于设备钥的存储键。 */
   readonly id: string;
@@ -37,9 +46,12 @@ export interface EnvironmentConnection {
   openRecords?: (proof: string, signal: AbortSignal) => Promise<RecordsTunnel>;
   /** 本设备在这台环境上的签名钥。 */
   device(): Promise<DeviceSigner | undefined>;
+  /** 租下当前会话：带持钥证明的请求（取挑战 + 出示证明）整个走这个租约。 */
+  lease(): SessionLease;
   /**
    * 建立 AccessSession：已受信设备凭自己的密钥连接；新设备先请账号服务代签 grant。
+   * 同时发起的接入合并成一次；`stale` 是被拒请求用的租约，连接在那之后已换过会话时不再接入、直接返回。
    * 无法接入时抛 EnvironmentError(401) 或 AccessRefused。
    */
-  join(signal: AbortSignal): Promise<void>;
+  join(signal: AbortSignal, stale?: SessionLease): Promise<void>;
 }

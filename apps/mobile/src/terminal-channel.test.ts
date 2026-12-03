@@ -93,6 +93,7 @@ function environment(...tunnels: FakeTunnel[]) {
     device: vi.fn(async () => ({}) as DeviceSigner),
     join: vi.fn(async () => undefined),
     openRecords: open,
+    lease: () => ({ post: connection.post, openRecords: open }),
   };
   return connection;
 }
@@ -268,7 +269,7 @@ describe("openTerminalChannel", () => {
     expect(proveDevice).toHaveBeenCalledTimes(2);
   });
 
-  it("接不上本机数据通道时先接入环境再重试，最多三次；仍接不上按状态抛错", async () => {
+  it("接不上本机数据通道时先接入环境（带上被拒的会话租约）再重试一次；仍接不上按状态抛错", async () => {
     const refused = new FakeTunnel(502);
     const accepted = new FakeTunnel();
     accepted.push(hello);
@@ -277,7 +278,9 @@ describe("openTerminalChannel", () => {
     expect(env.join).toHaveBeenCalledTimes(1);
     expect(refused.closed).toBe(true);
 
-    const env2 = environment(new FakeTunnel(502), new FakeTunnel(502), new FakeTunnel(403));
+    expect(vi.mocked(env.join).mock.calls[0]?.[1]).toBeDefined();
+
+    const env2 = environment(new FakeTunnel(502), new FakeTunnel(403), new FakeTunnel(200));
     await expect(
       openTerminalChannel(env2, reference, true, new AbortController().signal),
     ).rejects.toEqual(new EnvironmentError(403));

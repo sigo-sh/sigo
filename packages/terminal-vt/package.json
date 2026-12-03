@@ -17,6 +17,7 @@
     "./ghostty-vt.wasm": "./dist/ghostty-vt.wasm"
   },
   "scripts": {
+    "bench": "node scripts/bench.ts",
     "build": "tsdown && node scripts/build.ts",
     "types:check": "tsc --noEmit"
   },

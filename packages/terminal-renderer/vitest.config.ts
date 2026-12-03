@@ -14,7 +14,10 @@ export default defineConfig({
   test: {
     name: "terminal-renderer",
     include: ["src/**/*.test.ts"],
-    // 性能基线：SIGO_PERF_UPDATE=1 时 perf.test.ts 改写 perf/<浏览器>-<平台>.json 而不比较。
+    // 每帧耗时的墙钟基线（perf.test.ts）随机器负载与 GPU 争用波动，不进日常质量门：只在 `pnpm perf`
+    // （SIGO_PERF=1）时跑。质量门里的渲染断言都按画面与帧数，不看墙钟。
+    ...(process.env["SIGO_PERF"] !== "1" && { exclude: ["src/perf.test.ts"] }),
+    // 性能基线：SIGO_PERF_UPDATE=1（连同 SIGO_PERF=1）时 perf.test.ts 改写 perf/<浏览器>-<平台>.json 而不比较。
     provide: {
       perfUpdate: process.env["SIGO_PERF_UPDATE"] === "1",
       // 并排截图证据目录（绝对路径）；不设就不落 PNG。

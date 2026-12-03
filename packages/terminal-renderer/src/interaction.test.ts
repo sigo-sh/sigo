@@ -23,7 +23,7 @@ import {
   settle,
 } from "./testing/interaction.ts";
 import type { Rgb } from "./testing/interaction.ts";
-import { PROBE_THEME, mountPane, prerequisites, shoot } from "./testing/panes.ts";
+import { PROBE_THEME, mountPane, nextFrames, prerequisites, shoot } from "./testing/panes.ts";
 import type { Pane } from "./testing/panes.ts";
 
 const GRID = { cols: 40, rows: 6 } as const;
@@ -86,19 +86,18 @@ const snap = (pane: Pane) => shoot(canvasOf(pane));
 
 type Shot = Awaited<ReturnType<typeof snap>>;
 
-/** 截图等画面变到预期的最长时间。 */
-const PAINT_TIMEOUT = 2000;
+/** 截图等画面变到预期最多等几轮（每轮两个显示帧再截一张）。按帧数计，不看墙钟：负载高时帧变慢，轮数照旧。 */
+const PAINT_ATTEMPTS = 30;
 
 /**
- * 反复截图直到 `ready` 成立或超时，返回最后一张，断言照旧写在调用处。WebKit 里 Worker 的 WebGPU 画布在 GPU
+ * 反复截图直到 `ready` 成立或用完轮数，返回最后一张，断言照旧写在调用处。WebKit 里 Worker 的 WebGPU 画布在 GPU
  * 做完后何时上屏不定，settle 之后的第一张截图偶尔还是上一帧（SIGO-192 偏差 8），多等固定帧数不能根治；
- * 轮询到画面就绪才是稳定的等待。超时不抛，让调用处的断言给出具体差异。
+ * 轮询到画面就绪才是稳定的等待。用完轮数不抛，让调用处的断言给出具体差异。
  */
 async function snapUntil(pane: Pane, ready: (shot: Shot) => boolean): Promise<Shot> {
-  const deadline = performance.now() + PAINT_TIMEOUT;
   let shot = await snap(pane);
-  while (!ready(shot) && performance.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
+  for (let attempt = 0; attempt < PAINT_ATTEMPTS && !ready(shot); attempt += 1) {
+    await nextFrames(2);
     shot = await snap(pane);
   }
   return shot;
@@ -269,6 +268,10 @@ describe("回看历史", () => {
   });
 });
 
+/** 闪烁最多截几张样本；Worker 的闪烁周期是 530ms，样本隔半个周期。 */
+const BLINK_SAMPLES = 16;
+const BLINK_HALF_PERIOD_MS = 265;
+
 describe("光标", () => {
   test("闪烁：光标格亮暗交替，其余格子不变", async (context) => {
     if (skip) return context.skip(skip);
@@ -277,8 +280,9 @@ describe("光标", () => {
     await settle(gpu);
     const seen = new Set<string>();
     let reference: Shot | undefined;
-    const deadline = performance.now() + 2500;
-    while (performance.now() < deadline && seen.size < 2) {
+    // 闪烁由 Worker 的 530ms 定时器驱动。按样本数而不是截止时间收：负载高、截图慢时每张样本照样算数，
+    // 不会因为墙钟先到而只截到一两张。样本之间隔半个闪烁周期，避免总落在同一相位。
+    for (let sample = 0; sample < BLINK_SAMPLES && seen.size < 2; sample += 1) {
       const shot = await snap(gpu);
       reference ??= shot;
       const cursor = ground(cellPixels(shot, GRID, CURSOR.col, CURSOR.row));
@@ -289,7 +293,7 @@ describe("光标", () => {
         (entry) => !entry.startsWith(`(${CURSOR.col},${CURSOR.row})`),
       );
       expect(others).toEqual([]);
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      await new Promise((resolve) => setTimeout(resolve, BLINK_HALF_PERIOD_MS));
     }
     expect([...seen].sort()).toEqual(["off", "on"]);
   });

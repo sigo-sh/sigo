@@ -77,6 +77,7 @@ describe("Inbox 写入只在发起时的连接上发送", () => {
             ? response(401, {})
             : response(200, { status: "sent", agent: null });
         },
+        lease: () => ({ post: environment.post }),
         join: async () => {
           if (during === "401 后重新接入") reconnect();
         },

@@ -167,16 +167,17 @@ describe("搜索高亮", () => {
       matches: { spans: Uint32Array.of(5, 0, 5, 1), active: -1 },
     });
     await settle(pane);
-    // Worker 已处理图层变更。WebKit 仍可能先截到上一帧，等到这两个格子同时符合预期。
-    await expect
-      .poll(async () => {
-        await nextFrames(2);
-        const image = await snap(pane);
-        return Math.max(
-          distance(ground(cellPixels(image, GRID, 0, 5)), hexToRgb("#ffe082")),
-          distance(ground(cellPixels(image, GRID, 4, 5)), hexToRgb(PROBE_THEME.background)),
-        );
-      })
-      .toBeLessThanOrEqual(2);
+    // Worker 已处理图层变更。WebKit 仍可能先截到上一帧，等到这两个格子同时符合预期；按截图轮数等、不按墙钟
+    // （负载高时 expect.poll 的一秒时限先到，轮数不受影响）。
+    let worst = Number.POSITIVE_INFINITY;
+    for (let attempt = 0; attempt < 30 && worst > 2; attempt += 1) {
+      await nextFrames(2);
+      const image = await snap(pane);
+      worst = Math.max(
+        distance(ground(cellPixels(image, GRID, 0, 5)), hexToRgb("#ffe082")),
+        distance(ground(cellPixels(image, GRID, 4, 5)), hexToRgb(PROBE_THEME.background)),
+      );
+    }
+    expect(worst).toBeLessThanOrEqual(2);
   });
 });
