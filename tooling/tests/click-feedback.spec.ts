@@ -36,8 +36,6 @@ const test = base.extend<{ scene: Scene }>({
       core.report(ask, "b");
       local = await startLocalEnvironment({ root, coreSocket: socket });
       await local.signIn(page);
-      // 关掉后台预热的保留，目标在点击前不会已有首画。
-      await page.addInitScript(() => localStorage.setItem("sigo:debug:tab-retention", "recent"));
       await page.goto(local.href);
       await expect(page.locator('[data-slot="layout-live"]')).toHaveAttribute("data-live", "true");
       await expect(page.getByRole("region", { name: "终端画面" })).toBeVisible();

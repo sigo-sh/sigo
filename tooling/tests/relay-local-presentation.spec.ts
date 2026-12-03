@@ -110,8 +110,8 @@ function inspectSwitch(
   };
 }
 
-/** 在隔离 core 里起一个干净的 bash（提示符固定为 `$ `），量回显用。 */
-function startShell(coreRoot: string, socket: string) {
+/** 在隔离 core 里起一个干净的 bash（提示符固定为 `$ `），量回显用；给了 `script` 时改跑这段脚本。 */
+function startShell(coreRoot: string, socket: string, script?: { name: string; command: string }) {
   const env = {
     PATH: process.env.PATH,
     HOME: coreRoot,
@@ -131,14 +131,14 @@ function startShell(coreRoot: string, socket: string) {
       "--no-parent",
       "--no-notify",
       "--name",
-      "shell",
+      script?.name ?? "shell",
       "env",
       "PS1=$ ",
       "TERM=xterm-256color",
       "bash",
       "--norc",
       "--noprofile",
-      "-i",
+      ...(script ? ["-c", script.command] : ["-i"]),
     ],
     { env, cwd: coreRoot, encoding: "utf8", timeout: 10_000 },
   );
@@ -361,6 +361,49 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     ).toEqual([]);
     await switchTo("space 乙→甲", spaceRow(page, "甲"), "b2", "a1", true);
     report.switches = readings;
+
+    // 三之二（C4）：同 Space 换到第一屏未到的标签时，标签栏与地址都留在旧标签，第一屏到了才和主区一起切过去。
+    // 新标签的终端每 10 ms 输出一行，一直不静默，第一屏按 1 s 上限才就绪，点击一定落在等待里。
+    const ticker = startShell(coreRoot, socket, {
+      name: "ticker",
+      command: "while :; do echo tick; sleep 0.01; done",
+    });
+    {
+      const { version: current, value } = (await layoutRpc(socket, "doc.get")).result as {
+        version: number;
+        value: { spaces: { id: string; tabs: unknown[] }[] };
+      };
+      const spaces = value.spaces.map((item) =>
+        item.id === "sa"
+          ? { ...item, tabs: [...item.tabs, { id: "a4", name: "甲四", root: pane("pa5", ticker) }] }
+          : item,
+      );
+      await layoutRpc(socket, "doc.set", { version: current, value: { ...value, spaces } });
+    }
+    await expect(tabOf(page, "甲四")).toBeVisible({ timeout: 15_000 });
+    const tabState = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('[role="tablist"] [role="tab"]')]
+          .filter((tab) => tab.getAttribute("aria-selected") === "true")
+          .map((tab) => tab.textContent?.trim() ?? "")
+          .join("|"),
+      );
+    await tabOf(page, "甲四").click();
+    const waiting: string[] = [];
+    for (let index = 0; index < 8; index += 1) {
+      waiting.push(
+        `${await tabState()}@${JSON.stringify(await page.evaluate(() => history.state?.tabId ?? null))}`,
+      );
+      await page.waitForTimeout(40);
+    }
+    report.tabWhileWaiting = waiting;
+    // 等待期间：选中的仍是甲一，地址里的标签也没跟过去（主区还是旧画面）。
+    expect(waiting.every((entry) => entry.startsWith("甲一@"))).toBe(true);
+    expect(waiting.some((entry) => entry.includes('"a4"'))).toBe(false);
+    await expect.poll(tabState, { timeout: 10_000 }).toBe("甲四");
+    await expect.poll(() => page.evaluate(() => history.state?.tabId ?? null)).toBe("a4");
+    await tabOf(page, "甲一").click();
+    await expect.poll(() => shownScene(page), { timeout: 15_000 }).toBe("a1");
 
     // 四、回显读数：甲三的 bash，按下到画面出现所打的字（经中继往返，本机 Miniflare）。
     await tabOf(page, "甲三").click();

@@ -1,6 +1,6 @@
 import type { RepositoryProjection } from "@sigo/environment/contract";
 import type { LayoutNode } from "@sigo/layout/contract";
-import type { ControlHolder, InboxEntry, TerminalDirectory } from "@sigo/terminals/contract";
+import type { ControlHolder, TerminalDirectory } from "@sigo/terminals/contract";
 import { useMutation } from "@tanstack/react-query";
 import { memo, useLayoutEffect, useRef, type ReactNode } from "react";
 
@@ -17,9 +17,9 @@ import {
   type SplitResize,
 } from "./layout-tree.tsx";
 import { PaneAttentionBar, PaneExitBar } from "./pane-chrome.tsx";
+import { usePaneInbox } from "./pane-inbox.ts";
 import { PaneContextMenu, PaneMenuButton, type PaneMenuProps } from "./pane-menu.tsx";
-import { agentLabel, paneAttention, paneEntry } from "./pane-status.ts";
-import { sceneSizeAuthorities } from "./scene-size-authority.ts";
+import { agentLabel } from "./pane-status.ts";
 import { paneTerminals } from "./tab-status.ts";
 import { TerminalObserver, type TerminalChrome } from "./terminal-observer.tsx";
 import { countPanelCommit } from "./terminal-test-hooks.ts";
@@ -85,8 +85,6 @@ export class PaneActions implements PaneActionHandlers {
   refreshLayout = () => this.#handlers.refreshLayout();
 }
 
-const NO_INBOX: readonly InboxEntry[] = [];
-
 /** agent 终端的「对话」置灰原因：对话记录读取（ADR-0012 数据层）还没接上。 */
 const CHAT_NOT_CONNECTED_REASON = "还读不到这个 agent 的对话记录";
 
@@ -106,8 +104,6 @@ export interface TabPanelProps {
   focused: string | undefined;
   /** 前台标签里放大的窗格。 */
   expanded: string | undefined;
-  /** 场景尺寸权威按哪个窗格算（只在暂存的完整交接里有，见 `sceneSizeAuthorities`）。 */
-  ownerFocus: string | undefined;
   /** 前台标签且能放大。 */
   canZoom: boolean;
   /** 前台标签且能调整分隔线。 */
@@ -117,7 +113,6 @@ export interface TabPanelProps {
   disabled: boolean;
   terminals: readonly Terminal[];
   repository: RepositoryProjection | undefined;
-  inbox: readonly InboxEntry[] | undefined;
   /** 本机 core 断开后恢复的次数：换 key 重新挂载窗格。 */
   recoveries: number;
   actions: PaneActions;
@@ -134,14 +129,12 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
   live,
   focused,
   expanded,
-  ownerFocus,
   canZoom,
   adjustable,
   splitPreview,
   disabled,
   terminals,
   repository,
-  inbox = NO_INBOX,
   recoveries,
   actions,
 }: TabPanelProps) {
@@ -159,7 +152,6 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
     if (!stage) return;
     return () => stage.removeTab(key);
   }, [stage, key]);
-  const owners = ownerFocus === undefined ? undefined : sceneSizeAuthorities(root, ownerFocus);
   const expected = paneTerminals((expanded && findPane(root, expanded)) || root).length;
   return (
     <div
@@ -195,9 +187,7 @@ export const WorkspaceTabPanel = memo(function WorkspaceTabPanel({
               reference={{ environmentId, coreId, address: address ?? "" }}
               entry={terminals.find((item) => item.address === address)}
               repository={repository}
-              inbox={inbox}
               focused={focused === node.id}
-              sizeAuthority={!owners || !address || owners.get(address) === node.id}
               pane={{ spaceId, tabId: tab.id, paneId: node.id }}
               expanded={expanded === node.id}
               zoomDisabled={!canZoom}
@@ -232,10 +222,8 @@ function WorkspacePane({
   reference,
   entry,
   repository,
-  inbox,
   focused,
   visible,
-  sizeAuthority,
   pane,
   expanded,
   zoomDisabled,
@@ -255,11 +243,8 @@ function WorkspacePane({
   entry: Terminal | undefined;
   /** 当前 Space 所在仓库的投影；副标题的 worktree 和后续 F5 数据从这里取。 */
   repository: RepositoryProjection | undefined;
-  /** Inbox 条目：标题栏的状态图标、agent 名和等你回复条都从这里取。 */
-  inbox: readonly InboxEntry[];
   focused: boolean;
   visible: boolean;
-  sizeAuthority: boolean;
   pane: PanePosition;
   expanded: boolean;
   zoomDisabled: boolean;
@@ -277,7 +262,7 @@ function WorkspacePane({
 }) {
   const { address } = reference;
   const live = entry?.state === "live" && !!address;
-  const font = usePaneFontSize(`${viewportKey}:font`, live && visible && focused && sizeAuthority);
+  const font = usePaneFontSize(`${viewportKey}:font`, live && visible && focused);
   // 进程已退出（DeskStatePanes）：保留画面，底部给退出码、「重新运行」和「关闭窗格」。
   const exited = entry?.state === "finished" && !!address;
   const coreLink = useCoreLink();
@@ -291,8 +276,8 @@ function WorkspacePane({
       refreshTerminals();
     },
   });
-  const reported = address ? paneEntry(inbox, reference) : undefined;
-  const attention = address ? paneAttention(inbox, reference) : undefined;
+  // Inbox 条目：标题栏的状态图标、agent 名和等你回复条都从这里取；只订阅这个终端的那一份。
+  const { entry: reported, attention } = usePaneInbox(reference);
   // 已上报的终端用 Inbox 里的前台 cwd（跟着 cd 变）；普通终端退回目录里的 cwd。
   const worktree = worktreeNameAt(repository, reported?.cwd ?? entry?.cwd);
   const title = node.title || reported?.title || entry?.name || entry?.title || address || "窗格";
@@ -322,7 +307,7 @@ function WorkspacePane({
     return (
       <PaneContextMenu {...menu}>
         <PaneCard
-          className={sizeAuthority ? "layout-pane" : "layout-pane @container/scene-mirror"}
+          className="layout-pane"
           focused={focused}
           status={exited ? "exited" : (reported?.group ?? "idle")}
           title={title}
@@ -373,7 +358,6 @@ function WorkspacePane({
   return live || exited ? (
     <TerminalObserver
       viewportKey={viewportKey}
-      sizeAuthority={sizeAuthority}
       paneFontSize={font.size}
       reference={reference}
       title={title}

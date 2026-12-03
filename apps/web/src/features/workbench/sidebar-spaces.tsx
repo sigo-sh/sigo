@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { GitBranch, Plus } from "lucide-react";
-import { use, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button, SpaceTile, StatusDot, toast } from "../../ui/index.ts";
 import { clearWaitingApproval } from "../environment/remote-access.ts";
@@ -18,7 +18,6 @@ import { useFocusedTerminal, useFocusedTerminalCwd } from "./focused-terminal.ts
 import { layoutQuery } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
 import { spaceRowSelected, usePendingChoice } from "./pending-choice.ts";
-import { SceneHintsContext } from "./scene-hints.ts";
 import { useSpaceOrdering } from "./space-order.ts";
 import { spaceTargetCore } from "./space-target.ts";
 import { opensHere, useOpenScene } from "./use-open-scene.ts";
@@ -355,7 +354,6 @@ function SpaceRow({
   current: boolean;
   onOpen: () => void;
 }) {
-  const hints = use(SceneHintsContext);
   const key = { environmentId, coreId: space.coreId, spaceId: space.spaceId };
   const current = useSpaceChosen(key, routed);
   const selected = spaceRowSelected(usePendingChoice(), key, current);
@@ -370,12 +368,6 @@ function SpaceRow({
       data-environment-id={environmentId}
       data-core-id={space.coreId}
       data-space-id={space.spaceId}
-      {...hints?.entry({
-        kind: "workspace",
-        environmentId,
-        coreId: space.coreId,
-        spaceId: space.spaceId,
-      })}
       data-nested={space.nested ? "true" : undefined}
       onKeyDown={(event) => {
         if (event.key === " " && !event.repeat) {

@@ -6,6 +6,7 @@ import {
   type LayoutNode,
 } from "@sigo/layout/contract";
 import { tabLabel, type ControlHolder, type TerminalDirectory } from "@sigo/terminals/contract";
+import { useQueryClient } from "@tanstack/react-query";
 import { HTTPError } from "ky";
 import { SquareSplitHorizontal, SquareSplitVertical } from "lucide-react";
 import {
@@ -34,6 +35,7 @@ import {
   DialogTitle,
 } from "../../ui/index.ts";
 import { useComputerInbox } from "../inbox/inbox-api.ts";
+import { afterPaint } from "./after-paint.ts";
 import { tabKey } from "./canvas-stage.ts";
 import { useComputers } from "./computers.ts";
 import { useCoreLink } from "./core-link.ts";
@@ -42,6 +44,7 @@ import { clearFocusedTerminal, publishFocusedTerminal } from "./focused-terminal
 import {
   EndTargetChanged,
   LayoutPreviewChanged,
+  layoutQuery,
   useLayout,
   useLayoutPushAvailable,
 } from "./layout-api.ts";
@@ -49,6 +52,7 @@ import { layoutReadable, showsLayoutError } from "./layout-status.ts";
 import { containsPane, findPane, focusedDivider } from "./layout-tree.tsx";
 import { dialogComputers } from "./new-terminal.ts";
 import { NewTerminalDialog, type CreatedTerminal } from "./new-terminal.tsx";
+import { PaneInbox, PaneInboxContext } from "./pane-inbox.ts";
 import { awaitTabRedraw } from "./pane-presize.ts";
 import {
   cancelPaneNavigation,
@@ -57,22 +61,21 @@ import {
   useProvideSplitBeside,
 } from "./pane-requests.ts";
 import { paneEntry } from "./pane-status.ts";
+import { sceneTiming } from "./scene-timing.ts";
 import { useShortcutHint, useShortcut } from "./shortcuts.ts";
 import { paneTerminals, tabStatus } from "./tab-status.ts";
 import { useCanvasStage } from "./use-canvas-stage.ts";
 import { useOpenScene } from "./use-open-scene.ts";
 import { awaitRemoteTab, useRemoteSpaceMounts } from "./use-remote-mounts.ts";
-import { focusScene, usePresentedRequest } from "./use-scene-publication.ts";
-import { useSceneState } from "./use-space-switch.ts";
 import { focusedBranchLabel, viewerNames } from "./viewer-presence.ts";
 import {
+  focusWhenReady,
   WindowSceneRole,
-  WindowPane,
-  WindowCandidate,
   useWindowScene,
   type WindowWorkspaceTarget,
 } from "./window-scene.ts";
 import { useComputerClient, useWorkbench } from "./workbench-context.ts";
+import type { PresentResult } from "./workbench-selection.ts";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
 import { useWorkspaceAdjustment } from "./workspace-adjustment.tsx";
 import { visiblePanel, WorkspaceNavigation } from "./workspace-navigation-actions.tsx";
@@ -107,9 +110,18 @@ export function Workspace({
   /** 窗格区顶部的提示（连接错误、新设备等）。 */
   notices: ReactNode;
 }) {
-  const core =
-    directory.cores.find(({ coreId }) => coreId === selectedSpace?.coreId) ?? directory.cores[0];
-  if (!core)
+  const { environmentId } = directory;
+  const role = use(WindowSceneRole);
+  const { selection } = useWindowScene();
+  // 就地呈现到这台电脑的哪个 core（选中态 store）；没有时按地址。只订阅 core，换 Space、换标签不重渲染这里。
+  const chosenCore = useSyncExternalStore(selection.subscribe, () => {
+    const choice = selection.choice();
+    return choice?.environmentId === environmentId ? choice.coreId : undefined;
+  });
+  const shown =
+    directory.cores.find(({ coreId }) => coreId === (chosenCore ?? selectedSpace?.coreId)) ??
+    directory.cores[0];
+  if (!shown)
     return (
       <WorkspaceFrame
         tabs={null}
@@ -121,16 +133,37 @@ export function Workspace({
         <p className="workspace-empty">这台电脑上还没有 core。</p>
       </WorkspaceFrame>
     );
+  // 本机全部 core 的终端常挂（ADR-0028）：每个 core 一层，叠在主区同一格里，只显示选中的那层；换 core 是就地呈现。
+  return directory.cores.map((core) => {
+    const front = core.coreId === shown.coreId;
+    return (
+      <WorkbenchLayer key={JSON.stringify([environmentId, core.coreId])} hidden={!front}>
+        <WindowSceneRole value={front ? role : "hidden"}>
+          <CoreWorkspace
+            directory={directory}
+            core={core}
+            spaceId={selectedSpace?.coreId === core.coreId ? selectedSpace.spaceId : undefined}
+            refreshTerminals={refreshTerminals}
+            leading={front ? leading : null}
+            notices={front ? notices : null}
+          />
+        </WindowSceneRole>
+      </WorkbenchLayer>
+    );
+  });
+}
+
+/** 主区里常挂的一层：后台时照常排版，只是裁掉、不收输入、读屏跳过。 */
+export function WorkbenchLayer({ hidden, children }: { hidden: boolean; children: ReactNode }) {
   return (
-    <CoreWorkspace
-      key={JSON.stringify([directory.environmentId, core.coreId])}
-      directory={directory}
-      core={core}
-      spaceId={selectedSpace?.coreId === core.coreId ? selectedSpace.spaceId : undefined}
-      refreshTerminals={refreshTerminals}
-      leading={leading}
-      notices={notices}
-    />
+    <div
+      className="workbench-layer"
+      data-layer-hidden={hidden || undefined}
+      inert={hidden}
+      aria-hidden={hidden || undefined}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -187,7 +220,6 @@ function CoreWorkspace({
   notices: ReactNode;
 }) {
   const { environmentId } = directory;
-  const stagedPane = use(WindowPane);
   const windowRole = use(WindowSceneRole);
   // 本机环境连接下「这台电脑」是另一个窗格（桌面、本机浏览器）。
   const workbench = useWorkbench();
@@ -204,9 +236,7 @@ function CoreWorkspace({
   // store。`presented` 是就地呈现先于地址显示的 Space，地址跟上后与它一致。
   const [presented, setPresented] = useState<string | undefined>(() => {
     const choice = windowScene.selection.choice();
-    return windowRole === "active" &&
-      choice?.environmentId === environmentId &&
-      choice.coreId === core.coreId
+    return choice?.environmentId === environmentId && choice.coreId === core.coreId
       ? choice.spaceId
       : undefined;
   });
@@ -226,6 +256,7 @@ function CoreWorkspace({
     edit,
     refresh: refreshLayout,
   } = useLayout(client, core.coreId, !coreLink.lost && layoutReadable("online", core.machine));
+  const cache = useQueryClient();
   // 新建终端可以落在账号下其他在线电脑上（F6b）；建好后经 router 换到那台电脑的工作台。
   const { computers } = useComputers(directory);
   const { inbox } = useComputerInbox(environmentId);
@@ -233,11 +264,7 @@ function CoreWorkspace({
   // 选中等着拿焦点的新窗格所在的标签（布局读到前还不知道是哪个标签，按窗格 id 记）。
   const [selection, setSelection] = useState<
     TabSelection & { remembered: ReadonlyMap<string, string> }
-  >(() => ({
-    spaceId: stagedPane?.spaceId ?? "",
-    ...(stagedPane?.tabId && { tabId: stagedPane.tabId }),
-    remembered: new Map(),
-  }));
+  >(() => ({ spaceId: "", remembered: new Map() }));
   function select(next: TabSelection) {
     setSelection(({ remembered }) => ({
       ...next,
@@ -258,18 +285,7 @@ function CoreWorkspace({
       }
     | undefined
   >(undefined);
-  const [focusedPane, focusPane] = useState(stagedPane?.paneId);
-  const [previousTarget, setPreviousTarget] = useState(stagedPane);
-  if (stagedPane !== previousTarget) {
-    setPreviousTarget(stagedPane);
-    if (stagedPane?.tabId) {
-      select({ spaceId: stagedPane.spaceId, tabId: stagedPane.tabId });
-      if (stagedPane.paneId) {
-        setZoom(undefined);
-        focusPane(stagedPane.paneId);
-      }
-    }
-  }
+  const [focusedPane, focusPane] = useState<string>();
   // 在场投影（SIGO-115）：各窗格收到的「还有谁在看」，按窗格 id 记；标签栏合并选中标签里的。
   const [paneViewers, setPaneViewers] = useState<Record<string, readonly ControlHolder[]>>({});
   // 新建终端弹窗（ADR-0008）：`+`、⌘T、⌘K 打开时默认放新标签。
@@ -298,31 +314,6 @@ function CoreWorkspace({
   // 查询传输失败时，已收到快照的活动推送仍有权更新布局；权限、协议错误继续阻止交接。
   const layoutUnavailable =
     layout.isError && !(layout.data && pushAvailable && layout.error instanceof TypeError);
-  const candidate = use(WindowCandidate);
-  useLayoutEffect(() => {
-    if (!candidate || !windowScene.revalidate(candidate)) return;
-    if (layoutUnavailable || coreLink.lost || (core.machine && core.machine.state !== "connected"))
-      windowScene.fail(candidate, "工作台连接中断，请重新连接后重试。");
-    else if (layout.data && candidate.target?.kind === "workspace" && !layout.isFetching) {
-      const target = candidate.target;
-      const targetSpace = layout.data.value?.spaces.find((space) => space.id === target.spaceId);
-      const targetTab = targetSpace?.tabs.find((tab) => tab.id === target.tabId);
-      if (
-        !targetSpace ||
-        (target.tabId && !targetTab) ||
-        (target.paneId && targetTab && !containsPane(targetTab.root, target.paneId))
-      )
-        windowScene.fail(candidate, "目标 Space、标签或窗格已删除，请重试。");
-    }
-  }, [
-    candidate,
-    windowScene,
-    layout.data,
-    layout.isFetching,
-    layoutUnavailable,
-    coreLink.lost,
-    core.machine,
-  ]);
   const layoutEditBlocked = edit.isPending
     ? "正在保存布局改动"
     : !layout.data || layoutUnavailable
@@ -356,28 +347,10 @@ function CoreWorkspace({
   useWorkspacePosition(
     environmentId,
     core.coreId,
-    windowRole === "target" ? undefined : space?.id,
+    windowRole === "hidden" ? undefined : space?.id,
     tab?.id,
     focused,
     expanded,
-  );
-  const { scene: switchScene, state: switchState } = useSceneState();
-  const resolveTab = useEffectEvent((target: string) => {
-    if (space?.id === target) return tab?.id;
-    const next = spaces.find((item) => item.id === target);
-    return next && spaceEntryTab(next, selection.remembered)?.id;
-  });
-  const showTab = useEffectEvent((spaceId: string, tabId: string | undefined) => {
-    if (tabId) select({ spaceId, tabId });
-    if (space?.id === spaceId && tabId !== tab?.id) setZoom(undefined);
-  });
-  useLayoutEffect(
-    () =>
-      switchScene?.registerTabs(
-        (target) => resolveTab(target),
-        (spaceId, tabId) => showTab(spaceId, tabId),
-      ),
-    [switchScene],
   );
   const zoomBlocked = coreLink.lost || layoutUnavailable;
   const restoreLayoutFocus = useEffectEvent((previous: NonNullable<typeof zoom>) => {
@@ -443,103 +416,74 @@ function CoreWorkspace({
       visible: item.id === space?.id && entry.id === tab?.id,
     })),
   );
-  // 完整交接送进本工作台的请求（首次打开、就地呈现做不到的目标）：布局读到就当场发布。
-  usePresentedRequest(switchScene, switchState, spaces, !!layout.data);
   // 就地呈现（SIGO-290）：窗口交接的 open() 在处理函数里同步调到这里——写选中态、命令画布切场景，
-  // React 按选中态重渲染与地址更新都跟在后面。目标不在本工作台或已删除时交回完整交接。
+  // React 按选中态重渲染与地址更新都跟在后面。本机全部 core、看过的电脑都常挂（ADR-0028），每个工作区都登记；
+  // 这一层在后台时，写选中态就让窗口把它换到前台。
   const remoteMounts = client.target.via === "relay";
   useRemoteSpaceMounts(remoteMounts, environmentId, core.coreId, space);
-  /** 第一屏已到、正在当帧切过去：这次不再等。 */
-  const remoteReady = useRef(false);
-  /** 本机终端已按新尺寸重画完（或到上限）、正在当帧切过去：这次不再等（SIGO-299）。 */
-  const redrawReady = useRef(false);
+  /** 等待已结束（远程第一屏已到，或本机终端已按新尺寸重画完、到上限，SIGO-299）、正在当帧切过去：这次不再等。 */
+  const waitSettled = useRef(false);
   const presentFocus = useRef<
     { spaceId: string; tabId: string | undefined; focus: "output" | undefined } | undefined
   >(undefined);
   const presentTarget = useEffectEvent(
-    (target: WindowWorkspaceTarget, focus: "output" | undefined) => {
+    (target: WindowWorkspaceTarget, focus: "output" | undefined): PresentResult => {
+      if (target.environmentId !== environmentId || target.coreId !== core.coreId) return "pending";
       if (
-        target.environmentId !== environmentId ||
-        target.coreId !== core.coreId ||
-        !layout.data ||
         layoutUnavailable ||
-        coreLink.lost
+        coreLink.lost ||
+        (core.machine && core.machine.state !== "connected")
       )
-        return undefined;
+        return { failure: "工作台连接中断，请重新连接后重试。" };
+      if (!layout.data) return "pending";
+      // 布局缓存已经比这一帧渲染的新（刚建好 Space、终端时同步写进缓存）：等重渲染后经 offer 再开一次。
+      const cached = cache.getQueryData(layoutQuery(client, core.coreId).queryKey);
+      const gone =
+        cached && cached !== layout.data
+          ? ("pending" as const)
+          : { failure: "目标 Space、标签或窗格已删除，请重试。" };
       const nextSpace = spaces.find(({ id }) => id === target.spaceId);
-      if (!nextSpace) return undefined;
+      if (!nextSpace) return gone;
       const nextTab = target.tabId
         ? nextSpace.tabs.find(({ id }) => id === target.tabId)
         : nextSpace.id === space?.id
           ? tab
           : spaceEntryTab(nextSpace, selection.remembered);
-      if (target.tabId && !nextTab) return undefined;
-      if (target.paneId && !(nextTab && containsPane(nextTab.root, target.paneId)))
-        return undefined;
+      if (target.tabId && !nextTab) return gone;
+      if (target.paneId && !(nextTab && containsPane(nextTab.root, target.paneId))) return gone;
+      // 等到了再经窗口交接开一次（这时已就绪，就地呈现当帧切过去），地址随后跟上。
+      const openWhenReady = () => {
+        waitSettled.current = true;
+        try {
+          openWorkspace(target, undefined, focus);
+        } finally {
+          waitSettled.current = false;
+        }
+      };
+      // 等待期间画面、选中态与地址都留在当前场景（同 Space 换标签时地址一变，标签选择就会先切过去），到了再一起切。
+      const waitStage = stage;
       // 远程电脑（SIGO-293）：目标标签里还有终端没有第一屏时，先挂上、主区保留旧画面，第一屏到了再当帧切过去。
       if (
         remoteMounts &&
-        !remoteReady.current &&
-        awaitRemoteTab(environmentId, core.coreId, nextTab?.root, () => {
-          // 经登记的就地呈现再切一次（这时第一屏已到，当帧切过去）。
-          remoteReady.current = true;
-          try {
-            windowScene.selection.present(target, focus);
-          } finally {
-            remoteReady.current = false;
-          }
-        })
-      ) {
-        // 地址先跟上，画面留在当前选择上，直到第一屏到了。
-        if (space && !windowScene.selection.choice())
-          windowScene.selection.choose({
-            environmentId,
-            coreId: core.coreId,
-            spaceId: space.id,
-            tabId: tab?.id,
-          });
-        return { ...target, ...(nextTab && { tabId: nextTab.id }) };
-      }
+        !waitSettled.current &&
+        awaitRemoteTab(environmentId, core.coreId, nextTab?.root, openWhenReady)
+      )
+        return "waiting";
       // 本机电脑（SIGO-299 兜底）：目标标签里有终端的 PTY 尺寸还不是窗格尺寸（别的客户端收回过、刚挂上未及预定）
       // 时先按窗格尺寸改，主区与侧栏保留旧画面，程序重画完（≤150 ms）再当帧切过去，主区只变一次。
-      const waitStage = stage;
       if (
         !remoteMounts &&
+        !waitSettled.current &&
+        windowRole === "active" &&
         waitStage &&
         nextTab &&
-        !redrawReady.current &&
         (nextSpace.id !== space?.id || nextTab.id !== tab?.id) &&
         awaitTabRedraw(
           (signal) => waitStage.prepare(tabKey(nextSpace.id, nextTab.id), signal),
-          () => {
-            // 经窗口交接再开一次（这时尺寸已一致，就地呈现当帧切过去），地址随后跟上。
-            redrawReady.current = true;
-            try {
-              openWorkspace(target, undefined, focus);
-            } finally {
-              redrawReady.current = false;
-            }
-          },
+          openWhenReady,
         )
-      ) {
-        if (space && !windowScene.selection.choice())
-          windowScene.selection.choose({
-            environmentId,
-            coreId: core.coreId,
-            spaceId: space.id,
-            tabId: tab?.id,
-          });
-        // 地址也留在当前场景：同 Space 换标签时地址一变，标签选择就跟着地址先切过去了。切过去时再跟上。
-        return space
-          ? {
-              kind: "workspace" as const,
-              environmentId,
-              coreId: core.coreId,
-              spaceId: space.id,
-              ...(tab && { tabId: tab.id }),
-            }
-          : { ...target, tabId: nextTab.id };
-      }
+      )
+        return "holding";
       // 新场景的焦点窗格（与渲染时的取法一致）：Inbox 行这一帧就按它高亮。
       const nextPane =
         nextTab &&
@@ -567,26 +511,50 @@ function CoreWorkspace({
       return { ...target, ...(nextTab && { tabId: nextTab.id }) };
     },
   );
+  useLayoutEffect(
+    () =>
+      windowScene.selection.register(environmentId, core.coreId, (target, focus) =>
+        presentTarget(target, focus),
+      ),
+    [environmentId, core.coreId, windowScene],
+  );
+  // 还在等这个工作区的打开意图（刚挂上、布局刚读到、连接恢复）：再试一次。
+  const presentable = !!layout.data && !layoutUnavailable && !coreLink.lost;
   useLayoutEffect(() => {
-    if (windowRole !== "active") return;
-    return windowScene.selection.register((target, focus) => presentTarget(target, focus));
-  }, [windowRole, windowScene]);
-  // 地址不是经就地呈现变的（重定向、完整交接）：选择让给地址。
+    windowScene.offer(environmentId, core.coreId);
+  }, [windowScene, environmentId, core.coreId, presentable, layout.data]);
+  // 地址不是经就地呈现变的（重定向、前进后退落在别处）：这个工作区正被选中时，选择让给地址。
   const routedSpace = useRef(spaceId);
   useLayoutEffect(() => {
     if (routedSpace.current === spaceId) return;
     routedSpace.current = spaceId;
+    const choice = windowScene.selection.choice();
     // 撤销选择经上面的订阅把 `presented` 退回地址。
-    if (presented !== undefined && presented !== spaceId && !windowScene.selection.navigating)
+    if (
+      choice?.environmentId === environmentId &&
+      choice.coreId === core.coreId &&
+      spaceId !== undefined &&
+      presented !== spaceId &&
+      !windowScene.selection.navigating
+    )
       windowScene.selection.clear();
-  }, [spaceId, presented, windowScene]);
+  }, [spaceId, presented, windowScene, environmentId, core.coreId]);
   // 就地呈现后焦点交给新场景的焦点窗格（与完整交接发布后一致）。
   useLayoutEffect(() => {
     const wanted = presentFocus.current;
     if (!wanted || wanted.spaceId !== space?.id || wanted.tabId !== tab?.id) return;
     presentFocus.current = undefined;
-    const panel = tab ? visiblePanel(space.id, tab.id) : null;
-    if (panel) focusScene(panel, wanted.focus);
+    if (!tab) return;
+    const spaceKey = space.id;
+    const tabKeyId = tab.id;
+    // 测试构建的切换时间戳：新场景这一帧提交（published / live），上屏之后可输入（interactive）。
+    const committed = document.querySelector(
+      `.workspace-tree[data-scene-space="${CSS.escape(spaceKey)}"][data-scene-tab="${CSS.escape(tabKeyId)}"]`,
+    );
+    sceneTiming(committed, "published");
+    sceneTiming(committed, "live");
+    afterPaint(() => sceneTiming(committed, "interactive"));
+    focusWhenReady(() => visiblePanel(spaceKey, tabKeyId), wanted.focus);
   });
   useLayoutEffect(() => {
     if (windowRole === "active") cancelPaneNavigation(focused);
@@ -1077,7 +1045,7 @@ function CoreWorkspace({
   const focusAddress = focusedNode?.type === "block" ? focusedNode.content?.terminal : undefined;
   const focusCwd = focusedReported?.cwd ?? focusedCwd ?? null;
   useLayoutEffect(() => {
-    if (!focusAddress || windowRole === "target") return;
+    if (!focusAddress || windowRole === "hidden") return;
     publishFocusedTerminal({
       environmentId,
       coreId: core.coreId,
@@ -1116,6 +1084,12 @@ function CoreWorkspace({
     refreshLayout,
   };
   const [paneActions] = useState(() => new PaneActions());
+  // 窗格各自订阅自己终端的 Inbox 条目（SIGO-298 偏差 3）：条目变化不经标签面板的 props，常挂面板不重渲染。
+  const [paneInbox] = useState(() => new PaneInbox());
+  const inboxEntries = inbox?.entries;
+  useLayoutEffect(() => {
+    paneInbox.set(inboxEntries ?? []);
+  }, [paneInbox, inboxEntries]);
   // 插入阶段换上：先于子组件的 layout effect（窗格挂上时就可能报在场者）。
   useInsertionEffect(() => {
     paneActions.update(handlers);
@@ -1264,45 +1238,41 @@ function CoreWorkspace({
       {edit.data?.obsolete && <p role="status">布局已在别的设备上改动，请重新选择窗格或标签。</p>}
       {layout.data && !space && <p className="workspace-empty">这台电脑上还没有 Space。</p>}
       {space && (
-        <div
-          ref={setStageElement}
-          className="workspace-stage"
-          data-canvas-stage={stage ? stage.surface.thread : undefined}
-        >
-          {!tab && <EmptySpacePanel spaceId={space.id} />}
-          {panels.map(({ space: item, tab: entry, visible }) => {
-            const panelFocus =
-              focusedPane && containsPane(entry.root, focusedPane)
-                ? focusedPane
-                : firstPane(entry.root);
-            const panelExpanded = visible ? expanded : undefined;
-            return (
-              <WorkspaceTabPanel
-                key={`${item.id}:${entry.id}`}
-                environmentId={environmentId}
-                coreId={core.coreId}
-                spaceId={item.id}
-                tab={entry}
-                stage={stage}
-                layoutVersion={layout.data?.version}
-                visible={visible}
-                live={visible && pageVisible && !coreLink.lost}
-                focused={visible ? focused : undefined}
-                expanded={panelExpanded}
-                ownerFocus={stagedPane ? (panelExpanded ?? panelFocus) : undefined}
-                canZoom={visible && canZoom}
-                adjustable={visible && !adjustmentBlocked}
-                splitPreview={visible ? adjustment.splitPreview : undefined}
-                disabled={disabled}
-                terminals={core.terminals}
-                repository={layout.data?.repositories?.[item.id]}
-                inbox={inbox?.entries}
-                recoveries={coreLink.recoveries}
-                actions={paneActions}
-              />
-            );
-          })}
-        </div>
+        <PaneInboxContext value={paneInbox}>
+          <div
+            ref={setStageElement}
+            className="workspace-stage"
+            data-canvas-stage={stage ? stage.surface.thread : undefined}
+          >
+            {!tab && <EmptySpacePanel spaceId={space.id} />}
+            {panels.map(({ space: item, tab: entry, visible }) => {
+              const panelExpanded = visible ? expanded : undefined;
+              return (
+                <WorkspaceTabPanel
+                  key={`${item.id}:${entry.id}`}
+                  environmentId={environmentId}
+                  coreId={core.coreId}
+                  spaceId={item.id}
+                  tab={entry}
+                  stage={stage}
+                  layoutVersion={layout.data?.version}
+                  visible={visible}
+                  live={visible && pageVisible && !coreLink.lost}
+                  focused={visible ? focused : undefined}
+                  expanded={panelExpanded}
+                  canZoom={visible && canZoom}
+                  adjustable={visible && !adjustmentBlocked}
+                  splitPreview={visible ? adjustment.splitPreview : undefined}
+                  disabled={disabled}
+                  terminals={core.terminals}
+                  repository={layout.data?.repositories?.[item.id]}
+                  recoveries={coreLink.recoveries}
+                  actions={paneActions}
+                />
+              );
+            })}
+          </div>
+        </PaneInboxContext>
       )}
     </WorkspaceFrame>
   );

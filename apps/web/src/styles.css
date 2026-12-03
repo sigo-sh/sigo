@@ -447,11 +447,25 @@
   min-height: 0;
   min-width: 0;
 }
-.window-scene-slot[data-scene-role="source"] {
+/* 常挂的主区层（ADR-0028）：别的电脑、别的 core、单终端页下面的工作区都挂着，叠在同一格里；显示着的在上面，
+   后台的照常排版（窗格尺寸、预定尺寸不变），只是裁掉看不见、不收指针。 */
+.workbench-layer {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  grid-template-areas: "tabs" "panes" "status";
+  min-height: 0;
+  min-width: 0;
+}
+.window-scene-slot[data-scene-role="active"],
+.window-scene-slot[data-scene-role="source"],
+.workbench-layer:not([data-layer-hidden]) {
   z-index: 1;
   background: var(--surface-ground);
 }
-.window-scene-slot[data-scene-role="target"] {
+.window-scene-slot[data-scene-role="hidden"],
+.workbench-layer[data-layer-hidden] {
   clip-path: inset(100%);
   z-index: 0;
   pointer-events: none;
@@ -568,7 +582,8 @@
   /* Electron 仍会登记被裁剪的后台标签栏，其拖拽区会覆盖前台按钮。 */
   &
     :is(.workbench-titlebar, .workbench-tabs, body > #root > header, .window-drag):not(
-      [data-scene-role="target"] *
+      [data-scene-role="hidden"] *,
+      [data-layer-hidden] *
     ) {
     -webkit-app-region: drag;
 

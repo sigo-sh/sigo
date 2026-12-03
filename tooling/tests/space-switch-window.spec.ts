@@ -94,11 +94,6 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
           height: 800,
         });
       }, process.env.SIGO_TEST_WINDOW_DISPLAY_ID ?? "");
-    } else {
-      await page.evaluate(() => {
-        // 只测首次冷切和最近场景，不让窗口预热提前准备目标。
-        localStorage.setItem("sigo:debug:tab-retention", "recent");
-      });
     }
     await page.reload();
     const geometry = () =>

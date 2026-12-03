@@ -15,7 +15,6 @@ import { useAppearance, useResolvedTheme } from "../settings/appearance.ts";
 import { terminalFontFamily, terminalLook } from "../settings/terminal-appearance.ts";
 import { useCoreLink } from "./core-link.ts";
 import { PaneControl, PaneGrid, PaneLostBar, TakeoverBanner } from "./pane-chrome.tsx";
-import { PausedSceneObservation } from "./scene-hints.ts";
 import { useShortcut, useShortcutHint } from "./shortcuts.ts";
 import { TerminalHistoryBoundary } from "./terminal-history-boundary.tsx";
 import { TerminalSearchBar } from "./terminal-search-bar.tsx";
@@ -57,7 +56,6 @@ export function TerminalObserver({
   pane,
   onViewers,
   visible: paneVisible = true,
-  sizeAuthority = true,
 }: {
   reference: TerminalReference;
   title: string;
@@ -86,8 +84,6 @@ export function TerminalObserver({
   /** 在场投影（SIGO-115）：除了本机这一方，此刻还有谁开着这个终端；断开或卸下时报空。 */
   onViewers?: (viewers: readonly ControlHolder[]) => void;
   visible?: boolean;
-  /** 同一 PTY 的其它可见窗格跟随权威网格，仍然绘制、支持滚动和选区。 */
-  sizeAuthority?: boolean;
 }) {
   const { environmentId, address } = reference;
   const client = useComputerClient(environmentId);
@@ -112,13 +108,12 @@ export function TerminalObserver({
   // 视口在画面出来前是隐藏的（聚焦不上），焦点请求留到开始查看后再兑现。
   const windowRole = use(WindowSceneRole);
   const visible = paneVisible && windowRole === "active";
-  const paused = use(PausedSceneObservation);
-  // 窗口交接的目标槽里：只挂载和绘制，不算前台可见。
-  const preparing = paneVisible && windowRole !== "active" && !paused;
+  // 打开远端目标时仍在显示的旧场景（source）：照常绘制，但不算前台可见；隐藏的电脑/core 与隐藏标签一样只挂载不绘制。
+  const preparing = paneVisible && windowRole === "source";
   const viewing = status === "viewing";
   useSeenAgent(inboxEntry, viewing && visible && !preparing && !coreLink.computer);
   const actionTarget = JSON.stringify([environmentId, reference.coreId, address, viewportKey]);
-  const activeTerminal = viewing && visible && sizeAuthority && !exited && (cardFocused ?? true);
+  const activeTerminal = viewing && visible && !exited && (cardFocused ?? true);
   const {
     host,
     viewport,
@@ -170,13 +165,13 @@ export function TerminalObserver({
   });
 
   const session = useTerminalConnection({
-    preparing: preparing || (visible && !sizeAuthority),
+    preparing,
     client,
     reference,
     host,
     viewport,
     connection,
-    visible: visible && sizeAuthority,
+    visible,
     fontSize,
     fontFamily,
     exited,
@@ -319,7 +314,6 @@ export function TerminalObserver({
           data-scene-look={look}
           data-scene-font-size={fontSize}
           data-scene-font-family={fontFamily}
-          data-scene-mirror={sizeAuthority ? undefined : true}
           data-lost={lostFrame || undefined}
           data-terminal-input-active={keyboard.inputActive || undefined}
           role="region"

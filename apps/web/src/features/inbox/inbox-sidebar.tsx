@@ -18,7 +18,6 @@ import { terminalLink } from "../terminals/terminal-links.ts";
 import { useFocusedTerminal } from "../workbench/focused-terminal.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
 import { inboxRowSelected, usePendingChoice } from "../workbench/pending-choice.ts";
-import { useInboxSceneHint } from "../workbench/scene-hints.ts";
 import { useShortcutHint, useShortcut } from "../workbench/shortcuts.ts";
 import { terminalSpaceKey } from "../workbench/terminal-spaces.ts";
 import { useNow } from "../workbench/use-now.ts";
@@ -102,17 +101,12 @@ function EntryRow({ entry, current, now, onMark, onOpen, spaceNames }: RowProps)
     terminalSpaceKey(entry.reference.coreId, entry.reference.address),
   );
   const message = entry.group === "attention" ? entry.message : null;
-  const hint = useInboxSceneHint(
-    { kind: "terminal", reference: entry.reference },
-    entry.group === "attention" || entry.group === "done",
-  );
   const unread = !entry.mark.read;
   const selection = useRowCurrent(current, entry.reference);
   return (
     <div className="group flex items-start gap-0.5">
       <Link
         {...terminalLink(entry.reference)}
-        {...hint}
         data-slot="inbox-row"
         data-inbox-entry={entryKey(entry)}
         data-group={entry.group}
@@ -154,16 +148,11 @@ function HelperRow({
   now: number;
   onOpen: OpenEntry;
 }) {
-  const hint = useInboxSceneHint(
-    { kind: "terminal", reference: entry.reference },
-    entry.group === "attention" || entry.group === "done",
-  );
   const unread = !entry.mark.read;
   const selection = useRowCurrent(current, entry.reference);
   return (
     <Link
       {...terminalLink(entry.reference)}
-      {...hint}
       data-slot="inbox-helper"
       data-inbox-entry={entryKey(entry)}
       data-group={entry.group}

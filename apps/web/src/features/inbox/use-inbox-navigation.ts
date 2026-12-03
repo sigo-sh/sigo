@@ -8,7 +8,7 @@ import { environmentQuery } from "../environment/use-environment.ts";
 import { layoutQuery } from "../workbench/layout-api.ts";
 import { findPane } from "../workbench/layout-tree.tsx";
 import { keepDisplayedScene, opensHere, useSceneNavigation } from "../workbench/use-open-scene.ts";
-import { focusScene } from "../workbench/use-scene-publication.ts";
+import { focusScene } from "../workbench/window-scene.ts";
 import { useWindowScene, type WindowSceneTarget } from "../workbench/window-scene.ts";
 import { useWorkbench } from "../workbench/workbench-context.ts";
 import { workspacePosition, type PanePosition } from "../workbench/workspace-position.ts";

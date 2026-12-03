@@ -1,7 +1,6 @@
 import type { InboxGroup } from "@sigo/terminals/contract";
 import { MoveHorizontal, Pencil, Plus, X } from "lucide-react";
 import {
-  use,
   useEffectEvent,
   useLayoutEffect,
   useRef,
@@ -27,7 +26,6 @@ import {
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { returnFocus } from "./focus-return.ts";
 import { selectedTabFor, usePendingChoice } from "./pending-choice.ts";
-import { SceneHintsContext, type SceneHints } from "./scene-hints.ts";
 import { consumeFocusKey, useShortcut, useShortcutHint } from "./shortcuts.ts";
 import { useTabChosen } from "./use-workbench-selection.ts";
 
@@ -49,7 +47,7 @@ type Editing = { kind: "space" } | { kind: "tab"; id: string; version: number | 
 function tabButton(tabId: string) {
   const selector = `[data-workspace-tab="${CSS.escape(tabId)}"]`;
   return document.querySelector<HTMLElement>(
-    `${selector}:not([data-scene-role="source"] *, [data-scene-role="target"] *)`,
+    `${selector}:not([data-scene-role="source"] *, [data-scene-role="hidden"] *, [data-layer-hidden] *)`,
   );
 }
 
@@ -88,7 +86,6 @@ export function WorkspaceTabBar({
   onNewTerminal: () => void;
 }) {
   // Web 上 ⌘T 留给浏览器（新开标签页），提示里不写键位。
-  const hints = use(SceneHintsContext);
   const desktop = useDesktopBridge();
   const newTerminalHint = useShortcutHint("new-terminal", Boolean(desktop)) || undefined;
   // 完整交接准备中的 Tab（ADR-0025 修订）：底色在点击后的下一帧跟随它；aria-selected 仍随画面提交。
@@ -229,10 +226,6 @@ export function WorkspaceTabBar({
               <WorkspaceTabButton
                 tab={tab}
                 space={space.target}
-                hint={
-                  space.target &&
-                  hints?.entry({ kind: "workspace", ...space.target, tabId: tab.id })
-                }
                 committed={tab.id === selectedTabId}
                 pendingTabId={pendingTabId}
                 dropTarget={dropTarget === tab.id}
@@ -273,7 +266,6 @@ export function WorkspaceTabBar({
 function WorkspaceTabButton({
   tab,
   space,
-  hint,
   committed,
   pendingTabId,
   dropTarget,
@@ -288,7 +280,6 @@ function WorkspaceTabButton({
 }: Omit<ComponentProps<"button">, "onClick" | "onDoubleClick" | "onDrop" | "draggable"> & {
   tab: WorkspaceTab;
   space: { environmentId: string; coreId: string; spaceId: string } | undefined;
-  hint: ReturnType<SceneHints["entry"]> | undefined;
   committed: boolean;
   /** 完整交接准备中的标签（只在同一 Space 内换标签时有）。 */
   pendingTabId: string | undefined;
@@ -309,7 +300,6 @@ function WorkspaceTabButton({
       type="button"
       role="tab"
       data-workspace-tab={tab.id}
-      {...hint}
       aria-selected={committed}
       data-selected={selected || undefined}
       data-status={tab.status}
