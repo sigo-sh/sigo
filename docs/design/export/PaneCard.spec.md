@@ -3,7 +3,7 @@
 # 组件 · PaneCard 窗格卡片（PaneCard）
 
 - 源码：[PaneCard.dc.html](../PaneCard.dc.html)
-- 源码哈希：`sha256:1b0881beb3c4c72a`
+- 源码哈希：`sha256:90946a7bd55875d9`
 - 页面标题：组件 · 窗格卡片
 - 分组：共享组件
 - 预览尺寸：720 × 240
@@ -35,6 +35,12 @@
 | `footerMore` | 数据 | — | — |
 | `diffStat` | 数据 | — | — |
 | `changes` | 数据 | — | — |
+| `changesState` | 数据 | — | — |
+| `menu` | 数据 | — | — |
+| `drop` | 数据 | — | — |
+| `transfer` | 数据 | — | — |
+| `marks` | 数据 | — | — |
+| `interrupted` | 数据 | — | — |
 | `onFocus` | 数据 | — | — |
 | `onView` | 数据 | — | — |
 
@@ -42,16 +48,16 @@ manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | desktop | partial | 4 |
+| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | desktop | partial | 5 |
 | view=chat，chatAvailable=true，requestMode=keys / options | desktop | implemented | 0 |
-| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | web | partial | 4 |
+| status=attention / active / idle / exited，focused=true / false，view=terminal，chatAvailable=false | web | partial | 5 |
 | view=chat，chatAvailable=true，requestMode=keys / options | web | implemented | 0 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | desktop | not-started | 0 |
 | status=attention / active / idle / exited，focused=true / false，view=summary | web | not-started | 0 |
 | view=changes | desktop | not-started | 0 |
 | view=changes | web | not-started | 0 |
 
-状态截图（`docs/design/export/PaneCard/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render PaneCard` 生成到 `docs/design/export/PaneCard/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
@@ -100,7 +106,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--danger`、`--elevation-lift`、`--elevation-rest`、`--fg`、`--fg-diff-added`、`--fg-diff-removed`、`--fg-muted`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-diff-added`、`--fill-diff-removed`、`--fill-hover`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--line`、`--line-hair`、`--status-active`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`
+`--accent`、`--accent-dim`、`--danger`、`--elevation-lift`、`--elevation-overlay`、`--elevation-rest`、`--fg`、`--fg-diff-added`、`--fg-diff-removed`、`--fg-muted`、`--fg-on-accent`、`--fg-on-popover`、`--fg-on-tooltip`、`--fg-subtle`、`--fg-terminal`、`--fg-terminal-dim`、`--fill-chip`、`--fill-diff-added`、`--fill-diff-removed`、`--fill-faint`、`--fill-hover`、`--fill-segment`、`--fill-segment-on`、`--fill-selected`、`--fill-strong`、`--line`、`--line-hair`、`--line-overlay`、`--line-overlay-divider`、`--status-active`、`--status-attention`、`--status-attention-dim`、`--status-attention-ring`、`--status-done`、`--surface-card`、`--surface-card-dim`、`--surface-ground`、`--surface-popover`、`--surface-tooltip`
 
 ## 结构
 
@@ -136,8 +142,29 @@ manifest 记录（`docs/design/manifest.json`）：
       - svg
     - button aria-label=“放大” type=“button”
       - svg
+    - button aria-label=“窗格菜单” aria-expanded=“{{menuExpanded}}” type=“button”
+      - svg
     - button aria-label=“关闭窗格” type=“button”
       - svg
+  - 若 `{{hasMenu}}`
+    - div role=“menu” aria-label=“窗格菜单”
+      - 逐项 `{{menuItems}}` 为 `mi`
+        - 若 `{{mi.divider}}`
+          - div role=“separator”
+        - 若 `{{mi.isItem}}`
+          - button role=“menuitem” type=“button”
+            - “{{mi.label}}”
+            - kbd “{{mi.kbd}}”
+  - 若 `{{hasTransfer}}`
+    - div role=“status”
+      - svg
+      - “{{transfer.title}}”
+      - “{{transfer.meta}}”
+      - 若 `{{hasTransferProgress}}`
+        - span role=“progressbar”
+      - 若 `{{hasTransferDetail}}` “{{transfer.detail}}”
+      - 逐项 `{{transferActions}}` 为 `ta`
+        - button type=“button” “{{ta.label}}”
   - 若 `{{hasNotice}}`
     - div role=“alert”
       - svg
@@ -154,7 +181,14 @@ manifest 记录（`docs/design/manifest.json`）：
     - 若 `{{hasDiffStat}}`
       - “+{{diffAdded}}”
       - “−{{diffRemoved}}”
-  - 若 `{{isChanges}}`
+  - 若 `{{isChangesMessage}}`
+    - div role=“status”
+      - svg
+      - “{{changesMsg.title}}”
+      - “{{changesMsg.detail}}”
+      - 若 `{{changesMsg.retry}}`
+        - button type=“button” “重试”
+  - 若 `{{isChangesList}}`
     - nav aria-label=“改动的文件”
       - “{{fileCount}} 个文件 · 相对 HEAD”
       - “+{{diffAdded}}”
@@ -163,24 +197,42 @@ manifest 记录（`docs/design/manifest.json`）：
         - button aria-current=“{{f.current}}” type=“button”
           - “{{f.name}}”
           - “{{f.dir}}”
+          - 若 `{{f.hasTag}}` “{{f.tag}}”
           - “{{f.add}}”
           - “{{f.del}}”
       - p “只读。改代码交给 agent 或终端。”
     - section aria-label=“{{diffPath}} 的改动”
       - “{{diffPath}}”
       - button type=“button” “在编辑器打开”
-      - div role=“table” aria-label=“统一 diff”
-        - 逐项 `{{diffLines}}` 为 `d`
-          - div role=“row”
-            - “{{d.old}}”
-            - “{{d.new}}”
-            - “{{d.mark}}”
-            - “{{d.text}}”
+      - 若 `{{diffReadable}}`
+        - div role=“table” aria-label=“统一 diff”
+          - 逐项 `{{diffLines}}` 为 `d`
+            - div role=“row”
+              - “{{d.old}}”
+              - “{{d.new}}”
+              - “{{d.mark}}”
+              - “{{d.text}}”
+      - 若 `{{diffUnreadable}}`
+        - div role=“status”
+          - “{{unreadableTitle}}”
+          - “{{unreadableDetail}}”
   - 若 `{{isChat}}`
     - 组件 **ChatThread**
   - 若 `{{isTerminalView}}`
     - 逐项 `{{lines}}` 为 `l`
       - 逐项 `{{l.segs}}` 为 `g` “{{g.t}}”
+    - 若 `{{hasMarks}}`
+      - div role=“group” aria-label=“命令位置”
+        - 逐项 `{{markTicks}}` 为 `mk`
+    - 若 `{{hasMarkHint}}`
+      - div role=“status”
+        - “{{markHint}}”
+        - kbd “{{markHintKbd}}”
+    - 若 `{{hasDrop}}`
+      - div role=“region” aria-label=“松手送出文件”
+        - svg
+        - “{{drop.title}}”
+        - “{{drop.detail}}”
     - 若 `{{hasFooter}}`
       - “{{footer}}”
       - 若 `{{hasFooterMore}}`
@@ -190,6 +242,16 @@ manifest 记录（`docs/design/manifest.json`）：
     - “{{exit}}”
     - button type=“button” “重新运行”
     - button type=“button” “关闭窗格”
+  - 若 `{{hasInterrupted}}`
+    - div role=“status”
+      - svg
+      - “{{interrupted.title}}”
+      - “{{interrupted.detail}}”
+      - 若 `{{hasInterruptedNote}}` “{{interrupted.note}}”
+      - button type=“button” “{{interrupted.primary}}”
+      - 若 `{{hasInterruptedSecondary}}`
+        - button type=“button” “{{interrupted.secondary}}”
+      - button type=“button” “关闭窗格”
   - 若 `{{hasOffline}}`
     - div role=“status”
       - “{{offline}}”
@@ -210,18 +272,21 @@ manifest 记录（`docs/design/manifest.json`）：
 - “向右拆分”
 - “向下拆分”
 - “放大”
+- “窗格菜单”
 - “关闭窗格”
 - “?”
 - “·”
+- “重试”
 - “改动的文件”
 - “{{fileCount}} 个文件 · 相对 HEAD”
 - “只读。改代码交给 agent 或终端。”
 - “{{diffPath}} 的改动”
 - “在编辑器打开”
 - “统一 diff”
+- “命令位置”
+- “松手送出文件”
 - “⌘J 下一个”
 - “重新运行”
-- “重试”
 
 ### 脚本（默认数据与按状态切换的文案）
 
@@ -245,9 +310,32 @@ manifest 记录（`docs/design/manifest.json`）：
 - “你最后按的”
 - “没有送达。”
 - “SIGO-13 收尾”
+- “视图”
+- “终端 · 对话 · 变更”
+- “放大窗格”
+- “调整窗格大小”
+- “字号”
+- “插入文件…”
+- “⌘⇧O”
+- “关闭窗格（保留运行）”
+- “⌘W”
+- “结束终端”
+- “取消”
+- “重新选择…”
+- “关闭”
+- “查看终端”
+- “没有未提交的改动”
+- “相对 HEAD · feat/sigo-13”
+- “这个终端不在 git 仓库里”
+- “当前目录 ~/Downloads，进入仓库后这里会显示改动”
+- “读取改动超时”
+- “git 超过 2 秒没有返回，终端不受影响”
+- “二进制文件，不预览”
+- “docs/design/export/MainCards/default.dark.png · 只显示改动行数”
 - “claude · sigo-13 · feat/sigo-13”
 - “终端”
 - “，进程已退出”
+- “，已中断”
 - “，电脑失联”
 - “普通终端没有对话记录”
 - “还有 1 个在等你”

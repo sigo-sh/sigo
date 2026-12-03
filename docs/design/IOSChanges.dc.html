@@ -39,10 +39,11 @@ body{margin:0}
   </div>
 
   <sc-if value="{{isList}}" hint-placeholder-val="{{ true }}">
+    <sc-if value="{{hasFiles}}" hint-placeholder-val="{{ true }}">
     <div style="padding: 0 16px; display: flex; flex-direction: column; gap: 8px">
       <div style="display: flex; align-items: baseline; gap: 8px; padding: 4px 4px 0">
-        <span style="font-size: 15px; font-weight: 600">4 个文件</span>
-        <span style="font-family: 'JetBrains Mono', monospace; font-size: 14px"><span style="color: var(--fg-diff-added)">+46</span> <span style="color: var(--fg-diff-removed)">−12</span></span>
+        <span style="font-size: 15px; font-weight: 600">{{fileCount}}</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 14px"><span style="color: var(--fg-diff-added)">{{totalAdd}}</span> <span style="color: var(--fg-diff-removed)">{{totalDel}}</span></span>
         <span style="flex: 1"></span>
         <span style="font-size: 13px; color: var(--fg-subtle)">相对 HEAD 未提交</span>
       </div>
@@ -54,21 +55,47 @@ body{margin:0}
               <span style="font-size: 16px; line-height: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span>
               <span style="font-size: 12px; line-height: 16px; color: var(--fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.dir}}</span>
             </span>
-            <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: var(--fg-diff-added)">{{f.add}}</span> <span style="color: var(--fg-diff-removed)">{{f.del}}</span></span>
+            <sc-if value="{{f.badge}}" hint-placeholder-val="{{ false }}">
+              <span style="flex: none; height: 22px; display: flex; align-items: center; padding: 0 8px; border-radius: 999px; background: var(--fill-chip); color: var(--fg-muted); font-size: 12px; font-weight: 500">{{f.badge}}</span>
+            </sc-if>
+            <sc-if value="{{f.hasCounts}}" hint-placeholder-val="{{ true }}">
+              <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: var(--fg-diff-added)">{{f.add}}</span> <span style="color: var(--fg-diff-removed)">{{f.del}}</span></span>
+            </sc-if>
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none; color: var(--fg-subtle)"><path d="M6 3l5 5-5 5"></path></svg>
           </a>
         </sc-for>
       </nav>
       <p style="margin: 4px 4px 0; font-size: 13px; line-height: 18px; color: var(--fg-subtle)">只读。改代码交给 agent，或切到终端。</p>
     </div>
+    </sc-if>
+    <sc-if value="{{showState}}" hint-placeholder-val="{{ false }}">
+      <!-- 空 / 不在仓库 / 读取失败：一张居中状态卡，只读，没有暂存或提交 -->
+      <section role="status" aria-label="{{stateTitle}}" style="margin: 8px 16px 0; padding: 32px 20px 28px; border-radius: 20px; background: var(--surface-card); display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center">
+        <span style="width: 44px; height: 44px; margin-bottom: 6px; border-radius: 999px; background: var(--fill-key); color: var(--fg-muted); display: grid; place-items: center">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{stateIcon}}"></path></svg>
+        </span>
+        <h2 style="margin: 0; font-size: 17px; line-height: 22px; font-weight: 600">{{stateTitle}}</h2>
+        <span style="font-size: 15px; line-height: 20px; color: var(--fg-muted)">{{stateDetail}}</span>
+        <sc-if value="{{showRetry}}" hint-placeholder-val="{{ false }}">
+          <button type="button" style="margin-top: 12px; height: 44px; padding: 0 24px; border: 0; border-radius: 999px; background: var(--fill-key); color: var(--accent); font: inherit; font-size: 17px; font-weight: 600">重试</button>
+        </sc-if>
+      </section>
+    </sc-if>
   </sc-if>
 
   <sc-if value="{{isFile}}" hint-placeholder-val="{{ false }}">
     <div style="margin: 4px 16px 0; border-radius: 20px; background: var(--surface-card); overflow: hidden">
       <div style="display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 0.5px solid var(--line-hair)">
-        <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">apps/web/src/features/workbench/workspace-layout.tsx</span>
-        <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: var(--fg-diff-added)">+18</span> <span style="color: var(--fg-diff-removed)">−4</span></span>
+        <span style="flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{filePath}}</span>
+        <span style="flex: none; font-family: 'JetBrains Mono', monospace; font-size: 13px"><span style="color: var(--fg-diff-added)">{{fileAdd}}</span> <span style="color: var(--fg-diff-removed)">{{fileDel}}</span></span>
       </div>
+      <sc-if value="{{unpreviewable}}" hint-placeholder-val="{{ false }}">
+        <div role="status" style="padding: 36px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--fg-muted); font-size: 15px; line-height: 20px; text-align: center">
+          <svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.5h5.5L13 5v9.5H4z"></path><path d="M9.5 1.5V5H13"></path></svg>
+          {{unpreviewableText}}
+        </div>
+      </sc-if>
+      <sc-if value="{{showDiff}}" hint-placeholder-val="{{ true }}">
       <div role="table" aria-label="统一 diff" style="padding: 6px 0 10px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 20px; color: var(--fg-terminal)">
         <sc-for list="{{diffLines}}" as="d" hint-placeholder-count="14">
           <div role="row" style="{{d.rowStyle}}">
@@ -78,6 +105,7 @@ body{margin:0}
           </div>
         </sc-for>
       </div>
+      </sc-if>
     </div>
     <div style="display: flex; justify-content: space-between; padding: 14px 20px 0">
       <button type="button" style="height: 44px; display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 17px"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 3L5 8l5 5"></path></svg>上一个文件</button>
@@ -86,21 +114,36 @@ body{margin:0}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"screen":{"editor":"enum","options":["files","file"],"default":"files"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"screen":{"editor":"enum","options":["files","file"],"default":"files"},"changes":{"editor":"enum","options":["ready","empty","noRepo","unpreviewable","failed"],"default":"ready"},"$preview":{"width":390,"height":844}}'>
 class Component extends DCLogic {
   renderVals() {
     const theme = this.props.theme ?? 'dark';
     // 手机变更视图（决策 0038）：先列改动文件和各自 +N −M，点进去看单个文件的统一 diff，不做左右并排；只读
+    // changes：ready = 原画面；empty / noRepo / failed 没有文件可看，不论 screen 都停在列表页显示状态卡；
+    // unpreviewable 在列表里给二进制、过大的文件行标记，文件页是过大的 pnpm-lock.yaml
+    const changes = this.props.changes ?? 'ready';
+    const stateOnly = changes === 'empty' || changes === 'noRepo' || changes === 'failed';
+    const odd = changes === 'unpreviewable';
     const screen = this.props.screen ?? 'files';
-    const list = screen !== 'file';
-    const files = [
+    const list = screen !== 'file' || stateOnly;
+    const STATES = {
+      empty: { title: '没有未提交的改动', detail: '相对 HEAD · sigo-13', icon: 'M5 12.5l4.5 4.5L19 7.5' },
+      noRepo: { title: '这个终端不在 git 仓库里', detail: '当前目录 ~/Downloads', icon: 'M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z' },
+      failed: { title: '读取改动超时', detail: 'git 没有在时限内返回，画面未更新', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2' }
+    };
+    const st = STATES[changes] ?? { title: '', detail: '', icon: '' };
+    const rows = [
       ['apps/web/src/features/workbench/workspace-layout.tsx', 18, 4],
       ['apps/web/src/ui/pane-frame.tsx', 21, 6],
       ['apps/web/src/ui/pane-frame.spec.md', 5, 2],
-      ['docs/design/manifest.json', 2, 0]
-    ].map((f, i) => {
+      ['docs/design/manifest.json', 2, 0],
+      // 只在 unpreviewable 出现：过大保留 +N −M，二进制没有行数
+      ...(odd ? [['pnpm-lock.yaml', 412, 198, '过大'], ['apps/web/public/og-card.png', null, null, '二进制']] : [])
+    ];
+    const files = rows.map((f, i) => {
       const k = f[0].lastIndexOf('/');
-      return { name: f[0].slice(k + 1), dir: f[0].slice(0, k), add: '+' + f[1], del: '−' + f[2],
+      return { name: f[0].slice(k + 1), dir: k < 0 ? '仓库根目录' : f[0].slice(0, k), add: '+' + f[1], del: '−' + f[2],
+        badge: f[3] ?? '', hasCounts: f[1] !== null,
         rowStyle: 'min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; text-decoration: none; color: var(--fg);' + (i ? ' border-top: 0.5px solid var(--line-hair);' : '') };
     });
     // 手机宽度只显示新行号；超长行截断，横向滑动看全（画板不画滚动条）
@@ -137,8 +180,15 @@ class Component extends DCLogic {
     return {
       themeClass: theme === 'light' ? 'si-light' : 'si-dark',
       isList: list, isFile: !list, files, diffLines,
-      navTitle: list ? 'SIGO-13 收尾' : 'workspace-layout.tsx',
-      navSub: list ? 'claude · sigo-13' : '1 / 4 · apps/web/…/workbench',
+      hasFiles: !stateOnly, showState: stateOnly, showRetry: changes === 'failed',
+      stateTitle: st.title, stateDetail: st.detail, stateIcon: st.icon,
+      fileCount: rows.length + ' 个文件', totalAdd: odd ? '+458' : '+46', totalDel: odd ? '−210' : '−12',
+      unpreviewable: odd, showDiff: !odd,
+      unpreviewableText: '文件过大（超过 512 KB），不预览',
+      filePath: odd ? 'pnpm-lock.yaml' : 'apps/web/src/features/workbench/workspace-layout.tsx',
+      fileAdd: odd ? '+412' : '+18', fileDel: odd ? '−198' : '−4',
+      navTitle: list ? 'SIGO-13 收尾' : (odd ? 'pnpm-lock.yaml' : 'workspace-layout.tsx'),
+      navSub: list ? 'claude · sigo-13' : (odd ? '5 / 6 · 仓库根目录' : '1 / 4 · apps/web/…/workbench'),
       backHref: list ? 'IOSInbox.dc.html' : '#', backLabel: list ? '返回 Inbox' : '返回文件列表',
       glassRound: 'width: 44px; height: 44px; flex: none; border-radius: 999px; ' + glass + '; color: var(--fg); display: grid; place-items: center;',
       segTrack: 'height: 34px; display: flex; padding: 2px; border-radius: 999px; box-sizing: border-box; ' + glass + ';',

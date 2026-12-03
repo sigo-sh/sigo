@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Sigo 工作台 · 插入文件</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="/_blob/90b09d7db02150f09b8bcf52584a210a">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 100%; height: 900px">
+  <dc-import name="DeskShell" theme="{{theme}}" focus="zsh" claude-view="terminal" pane-props="{{paneProps}}" hint-size="100%,900px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"step":{"editor":"enum","options":["menu","drop","uploading","done","failed","unknown"],"default":"menu"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    // 插入文件（SIGO-281）：选一个普通文件送到终端实际运行的机器，完整落盘后只插入一次路径，由用户继续编辑和提交。
+    // 入口：窗格菜单「插入文件…」⌘⇧O、命令面板同名命令、把文件拖进窗格。复用图片粘贴的目标绑定、授权、取消与回执（ADR-0027）
+    // 反馈在窗格顶部的反馈条；终端在上传期间照常可用，用户后来的输入优先
+    const step = this.props.step ?? 'menu';
+    const zsh = {};
+    if (step === 'menu') zsh.menu = 'insertFile';
+    if (step === 'drop') zsh.drop = { title: '松手把 crash report.log 送到 vps-tokyo', detail: '放在终端旁边的目录，完成后插入路径，不会自动回车' };
+    const t = {
+      uploading: { state: 'uploading', title: '正在送出 crash report.log', meta: '1.8 / 4.2 MB · vps-tokyo', progress: 43 },
+      done: { state: 'done', title: '已插入路径', meta: 'crash report.log · 4.2 MB', detail: "~/.local/state/herdr/files/t7/'crash report.log' 已写在命令行，回车前可以继续编辑" },
+      failed: { state: 'failed', title: '没能送出 crash report.log', meta: '4.2 MB', detail: '到 vps-tokyo 的连接中断了，文件没有落盘，也没有写入路径。超过目标机允许的大小时，也在这里说明上限' },
+      unknown: { state: 'unknown', title: '路径可能已写入', meta: 'crash report.log', detail: '连接在确认前断开了。先看一眼终端命令行，再决定要不要重新插入' }
+    }[step];
+    if (t) zsh.transfer = t;
+    if (step === 'done') zsh.lines = [
+      [['➜', 'done'], [' '], ['sigo', 'accent'], [' git:(feat/sigo-13) gst']],
+      [['nothing to commit, working tree clean']],
+      [['➜', 'done'], [' '], ['sigo', 'accent'], [" git:(feat/sigo-13) tail -n 200 ~/.local/state/herdr/files/t7/'crash report.log'"], ['', 'cursor']]
+    ];
+    return { theme: this.props.theme ?? 'dark', paneProps: { zsh } };
+  }
+}
+</script>
+</body>
+</html>

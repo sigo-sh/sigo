@@ -3,7 +3,7 @@
 # Android · Inbox（AndroidInbox）
 
 - 源码：[AndroidInbox.dc.html](../AndroidInbox.dc.html)
-- 源码哈希：`sha256:4e3e69db2b4adf65`
+- 源码哈希：`sha256:1d34d57ba64a75c8`
 - 页面标题：Sigo Android Inbox
 - 分组：iPad / Android
 - 预览尺寸：412 × 915
@@ -16,19 +16,25 @@
 | 属性 | 类型 | 取值 | 默认 |
 | --- | --- | --- | --- |
 | `theme` | 枚举 | dark / light | "dark" |
+| `pins` | 枚举 | none / pinned / menu | "none" |
 
 manifest 记录（`docs/design/manifest.json`）：
 
 | 状态 | 平台 | 实现 | 偏差 |
 | --- | --- | --- | --- |
-| — | android | partial | 3 |
+| pins=none | android | partial | 3 |
+| pins=pinned / menu | android | not-started | 0 |
 
-状态截图（`docs/design/export/AndroidInbox/`，登记在 `shots.json`，按 docs/design/export/README.md 截图）：
+状态截图（运行 `pnpm design:render AndroidInbox` 生成到 `docs/design/export/AndroidInbox/`，2×，不提交）：
 
 | 状态 | 主题 | 文件 |
 | --- | --- | --- |
-| 默认 | dark | `AndroidInbox/default.dark.png` |
-| 默认 | light | `AndroidInbox/default.light.png` |
+| pins=none | dark | `AndroidInbox/pins-none.dark.png` |
+| pins=none | light | `AndroidInbox/pins-none.light.png` |
+| pins=pinned | dark | `AndroidInbox/pins-pinned.dark.png` |
+| pins=pinned | light | `AndroidInbox/pins-pinned.light.png` |
+| pins=menu | dark | `AndroidInbox/pins-menu.dark.png` |
+| pins=menu | light | `AndroidInbox/pins-menu.light.png` |
 
 ## 共享组件
 
@@ -36,7 +42,7 @@ manifest 记录（`docs/design/manifest.json`）：
 
 ## Token
 
-`--accent`、`--accent-dim`、`--danger`、`--elevation-overlay`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-danger`、`--fg-on-tile-`、`--fg-subtle`、`--fill-key`、`--line`、`--status-attention`、`--status-attention-ring`、`--surface-canvas`、`--surface-card`、`--tile-`
+`--accent`、`--accent-dim`、`--danger`、`--elevation-overlay`、`--fg`、`--fg-muted`、`--fg-on-accent`、`--fg-on-accent-dim`、`--fg-on-danger`、`--fg-on-tile-`、`--fg-subtle`、`--fill-key`、`--line`、`--line-focus`、`--status-active`、`--status-attention`、`--status-attention-ring`、`--status-done`、`--status-idle`、`--surface-canvas`、`--surface-card`、`--surface-float`、`--tile-`
 
 ## 结构
 
@@ -67,8 +73,11 @@ manifest 记录（`docs/design/manifest.json`）：
         - a
           - “{{a.letter}}”
           - “{{a.title}}”
+          - 若 `{{a.pinned}}`
           - “{{a.meta}}”
           - 若 `{{a.unread}}` “未读”
+          - 若 `{{a.pinned}}`
+            - svg role=“img” aria-label=“已置顶”
           - “{{a.elapsed}}”
           - 若 `{{a.isNeeds}}` “?”
           - “{{a.text}}”
@@ -79,6 +88,12 @@ manifest 记录（`docs/design/manifest.json`）：
 - button type=“button”
   - svg
   - “新建终端”
+- 若 `{{showMenu}}`
+  - div role=“menu” aria-label=“{{menuLabel}}”
+    - 逐项 `{{menuItems}}` 为 `m`
+      - button role=“menuitem” type=“button”
+        - svg
+        - “{{m.label}}”
 - nav aria-label=“主导航”
   - 逐项 `{{tabs}}` 为 `t`
     - a
@@ -103,6 +118,7 @@ manifest 记录（`docs/design/manifest.json`）：
 - “接着看 SIGO-13 收尾”
 - “打开”
 - “未读”
+- “已置顶”
 - “?”
 - “回复按键”
 - “新建终端”
@@ -116,14 +132,21 @@ manifest 记录（`docs/design/manifest.json`）：
 - “已完成”
 - “空闲”
 - “进行中”
-- “等你处理 · 2”
+- “，已置顶”
 - “H”
 - “SIGO-13 收尾”
 - “claude · sigo-13 · MacBook Pro”
 - “4 分钟”
 - “把 Android 只读、接管、输入记为「未验证项」，并推进 done 吗？”
-- “电脑卡顿排查”
+- “B”
+- “发布 Relay Worker”
 - “claude · sigo · MacBook Pro”
+- “2 小时”
+- “Worker 已发布，健康检查通过。”
+- “置顶 · 2”
+- “等你处理 · 1”
+- “等你处理 · 2”
+- “电脑卡顿排查”
 - “12 分钟”
 - “读取 powermetrics 需要 sudo，要继续吗？”
 - “已完成 · 1”
@@ -146,6 +169,14 @@ manifest 记录（`docs/design/manifest.json`）：
 - “检查 GitHub Runner”
 - “sigla · MacBook Pro”
 - “等待下一项任务。”
+- “取消置顶”
+- “M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1zM3 3l18 18”
+- “标为未读”
+- “M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10z”
+- “1 小时后提醒”
+- “M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 7v5l3 2”
+- “静音”
+- “M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20”
 - “发送 1”
 - “发送 2”
 - “发送 3”
@@ -157,3 +188,4 @@ manifest 记录（`docs/design/manifest.json`）：
 - “M3.5 4.5h17v15h-17zM12 4.5v15M12 12h8.5”
 - “电脑”
 - “M4 5h16v10H4zM2 19h20”
+- “发布 Relay Worker 的操作”

@@ -277,7 +277,7 @@
         {
           "what": "头部对齐 Herdr App 只留一行，不换行：状态图标、标题、副标题、控制提示、窗格菜单。`终端 | 对话` 分段切换收进窗格菜单（「视图」单选，「对话」不可用时置灰并在选项后写原因）；PTY `列×行` 不再显示，只留给读屏。",
           "why": "窄窗格里头部换行吃掉终端行数（7 列窗格只剩 23 行）；大佬 2026-12-02 决定不背历史负担，与 Herdr App 对齐。",
-          "ticket": "待开票"
+          "ticket": "SIGO-297"
         }
       ]
     },
@@ -334,7 +334,7 @@
         {
           "what": "头部对齐 Herdr App 只留一行，不换行：状态图标、标题、副标题、控制提示、窗格菜单。`终端 | 对话` 分段切换收进窗格菜单（「视图」单选，「对话」不可用时置灰并在选项后写原因）；PTY `列×行` 不再显示，只留给读屏。",
           "why": "窄窗格里头部换行吃掉终端行数（7 列窗格只剩 23 行）；大佬 2026-12-02 决定不背历史负担，与 Herdr App 对齐。",
-          "ticket": "待开票"
+          "ticket": "SIGO-297"
         }
       ]
     },
@@ -695,7 +695,9 @@
     },
     {
       "board": "MainChanges",
-      "state": {},
+      "state": {
+        "changes": "ready|empty|noRepo|unpreviewable|failed"
+      },
       "platform": "desktop",
       "target": {},
       "status": "not-started",
@@ -703,7 +705,9 @@
     },
     {
       "board": "MainChanges",
-      "state": {},
+      "state": {
+        "changes": "ready|empty|noRepo|unpreviewable|failed"
+      },
       "platform": "web",
       "target": {},
       "status": "not-started",
@@ -1170,7 +1174,8 @@
     {
       "board": "IOSInbox",
       "state": {
-        "handoff": "true|false"
+        "handoff": "true|false",
+        "pins": "none"
       },
       "platform": "ios",
       "target": {
@@ -1227,7 +1232,9 @@
     {
       "board": "IOSTerminal",
       "state": {
-        "mode": "observe|control"
+        "mode": "observe|control",
+        "prompt": "none",
+        "interrupted": "none"
       },
       "platform": "ios",
       "target": {
@@ -1311,7 +1318,8 @@
     {
       "board": "IOSChanges",
       "state": {
-        "screen": "files|file"
+        "screen": "files|file",
+        "changes": "ready"
       },
       "platform": "ios",
       "target": {},
@@ -1645,7 +1653,9 @@
     },
     {
       "board": "AndroidInbox",
-      "state": {},
+      "state": {
+        "pins": "none"
+      },
       "platform": "android",
       "target": {
         "component": "apps/mobile/src/inbox/inbox-screen.tsx#InboxScreen"
@@ -1798,7 +1808,7 @@
         {
           "what": "不再有终端下方的键盘说明条和「进入终端输入 / 返回输出区 / 校准退出键」按钮；未校准也能点一下终端直接输入。退出键校准入口移到快捷键设置（Web 与桌面同一入口），校准后输入时按它回到输出区。",
           "why": "说明条在窄窗格里折成多行挤掉终端高度；大佬 2026-12-02 决定与 Herdr App 对齐，点一下就输入。",
-          "ticket": "待开票"
+          "ticket": "SIGO-297"
         }
       ],
       "fixture": "manual:verify-web"
@@ -1828,7 +1838,7 @@
         {
           "what": "不再有终端下方的键盘说明条和「进入终端输入 / 返回输出区 / 校准退出键」按钮；未校准也能点一下终端直接输入。退出键校准入口移到快捷键设置（Web 与桌面同一入口），校准后输入时按它回到输出区。",
           "why": "说明条在窄窗格里折成多行挤掉终端高度；大佬 2026-12-02 决定与 Herdr App 对齐，点一下就输入。",
-          "ticket": "待开票"
+          "ticket": "SIGO-297"
         }
       ],
       "fixture": "manual:verify-desktop"
@@ -2157,6 +2167,189 @@
       },
       "fixture": "manual:verify-mobile",
       "status": "implemented",
+      "deviations": []
+    },
+    {
+      "board": "MainInboxPins",
+      "state": {
+        "pins": "pinned|menu"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainInboxPins",
+      "state": {
+        "pins": "pinned|menu"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainUndoClose",
+      "state": {
+        "undo": "offer|fallback|failed"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainUndoClose",
+      "state": {
+        "undo": "offer|fallback|failed"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainInsertFile",
+      "state": {
+        "step": "menu|drop|uploading|done|failed|unknown"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainInsertFile",
+      "state": {
+        "step": "menu|drop|uploading|done|failed|unknown"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainPromptJump",
+      "state": {
+        "marks": "jump|unavailable"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainPromptJump",
+      "state": {
+        "marks": "jump|unavailable"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainInterrupted",
+      "state": {
+        "resume": "agent|shellOnly"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "MainInterrupted",
+      "state": {
+        "resume": "agent|shellOnly"
+      },
+      "platform": "web",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "DeskAddMachine",
+      "state": {
+        "step": "pick|manual|install|connecting|done"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "DeskAddMachine",
+      "state": {
+        "step": "failed",
+        "failure": "auth|timeout|version"
+      },
+      "platform": "desktop",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSInbox",
+      "state": {
+        "handoff": "true|false",
+        "pins": "pinned|menu"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "AndroidInbox",
+      "state": {
+        "pins": "pinned|menu"
+      },
+      "platform": "android",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSTerminal",
+      "state": {
+        "prompt": "jump|unavailable"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSTerminal",
+      "state": {
+        "interrupted": "resume|shellOnly"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSChanges",
+      "state": {
+        "changes": "empty|noRepo|failed"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
+      "deviations": []
+    },
+    {
+      "board": "IOSChanges",
+      "state": {
+        "screen": "files|file",
+        "changes": "unpreviewable"
+      },
+      "platform": "ios",
+      "target": {},
+      "status": "not-started",
       "deviations": []
     }
   ]

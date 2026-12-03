@@ -31,20 +31,23 @@ Desktop / Web 工作台的整窗外壳：侧栏（Inbox / Spaces）、标签栏�
 
 ## Props 对应
 
-| 画板             | 代码                              | 说明                                            |
-| ---------------- | --------------------------------- | ----------------------------------------------- |
-| `focus`          | `CoreWorkspace` 内部状态          | 代码的焦点窗格是本机视图状态，不由外部传入      |
-| `claudeView`     | —                                 | 代码没有对话视图（SIGO-142 偏差）               |
-| `requestMode`    | —                                 | 同上                                            |
-| `platform`       | `desktopWorkbench`（模块常量）    | 代码按运行环境判断，不是 prop                   |
-| `panes`          | `directory` + 布局（`useLayout`） | 代码从 core 目录和布局树生成窗格                |
-| `viewer`         | `ViewerPresence`（标签栏）        | 代码由在线查看者生成，不是 prop                 |
-| `offlineMachine` | `CoreLinkContext.computer`        | 失联电脑由 `workbench-page.tsx` 经 context 下发 |
-| `offlineFor`     | `CoreLinkContext.computer.since`  | 代码给时间点，文案在组件里算                    |
-| `dimMain`        | `DeskShell.dimMain`               | 外壳按 prop 给根元素加 `data-core="lost"` 调暗  |
-| `workNotice`     | `notices`（`DesktopCoreLost`）    | 代码把提示放进窗格区顶部的 `notices` 插槽       |
-| `grid`           | —                                 | 画板用来排概览网格；代码按布局树平铺，不是 prop |
-| `diffStats`      | —                                 | 代码没有变更统计（决策 0038）                   |
+| 画板             | 代码                              | 说明                                                                |
+| ---------------- | --------------------------------- | ------------------------------------------------------------------- |
+| `focus`          | `CoreWorkspace` 内部状态          | 代码的焦点窗格是本机视图状态，不由外部传入                          |
+| `claudeView`     | —                                 | 代码没有对话视图（SIGO-142 偏差）                                   |
+| `requestMode`    | —                                 | 同上                                                                |
+| `platform`       | `desktopWorkbench`（模块常量）    | 代码按运行环境判断，不是 prop                                       |
+| `panes`          | `directory` + 布局（`useLayout`） | 代码从 core 目录和布局树生成窗格                                    |
+| `viewer`         | `ViewerPresence`（标签栏）        | 代码由在线查看者生成，不是 prop                                     |
+| `offlineMachine` | `CoreLinkContext.computer`        | 失联电脑由 `workbench-page.tsx` 经 context 下发                     |
+| `offlineFor`     | `CoreLinkContext.computer.since`  | 代码给时间点，文案在组件里算                                        |
+| `dimMain`        | `DeskShell.dimMain`               | 外壳按 prop 给根元素加 `data-core="lost"` 调暗                      |
+| `workNotice`     | `notices`（`DesktopCoreLost`）    | 代码把提示放进窗格区顶部的 `notices` 插槽                           |
+| `grid`           | —                                 | 画板用来排概览网格；代码按布局树平铺，不是 prop                     |
+| `diffStats`      | —                                 | 代码没有变更统计（决策 0038）                                       |
+| `inbox`          | —                                 | Inbox 置顶与行菜单还没实现（SIGO-278）                              |
+| `paneProps`      | —                                 | 画板在默认窗格上叠加 PaneCard 状态，代码按布局树生成窗格，不是 prop |
+| `toast`          | `sonner` 的 `toast`               | 撤销关闭提示还没实现（SIGO-280），代码沿用全局 toast                |
 
 ## Token
 
