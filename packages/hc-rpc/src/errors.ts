@@ -57,7 +57,8 @@ export type CoreSessionErrorCode =
   | "aborted"
   | "closed"
   | "protocol_error"
-  | "identity_changed";
+  | "identity_changed"
+  | "backpressure";
 
 export interface CoreSessionErrorOptions {
   method?: string;

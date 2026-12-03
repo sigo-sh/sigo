@@ -533,7 +533,8 @@ function localSession(
         );
       },
     }),
-    observe: (address: string, signal: AbortSignal) => observeCore(path, coreId, address, signal),
+    observe: (address: string, signal: AbortSignal) =>
+      observeCore(path, coreId, address, signal, rpcSession ? { session: rpcSession } : undefined),
     terminal(address: string, signal: AbortSignal) {
       return withCoreSession(path, coreId, rpcSession, signal, (session) =>
         readSessionTerminal(session, address, signal),
@@ -633,7 +634,13 @@ function machineSession(
     }),
     observe: (terminal: string, signal: AbortSignal) => {
       assertIdentity();
-      return observeCore(path, localCoreId, address(terminal), signal);
+      return observeCore(
+        path,
+        localCoreId,
+        address(terminal),
+        signal,
+        rpcSession ? { session: rpcSession } : undefined,
+      );
     },
     async terminal(terminal: string, signal: AbortSignal) {
       assertIdentity();

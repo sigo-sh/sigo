@@ -367,6 +367,8 @@ export class Notifications {
   #wake = new AbortController();
   /** 经初始/重连/missed 快照恢复同步到的历史状态基线：绝不当成新提醒重发（SIGO-261）。 */
   readonly #snapshotBaseline = new Set<string>();
+  /** 经实时 `origin === "event"` 确认的新条目键，防止异步发送前插队的 snapshot 将其吞入基线。 */
+  readonly #confirmedEventKeys = new Set<string>();
 
   constructor(directory: string, options: NotificationsOptions = {}) {
     this.#accessToken = options.expoAccessToken;
@@ -550,10 +552,11 @@ export class Notifications {
   ): Promise<void> {
     // 上次进程在收到 Expo 回执前退出时，发送结果未知，保留去重记录。
     this.#db.prepare("UPDATE deliveries SET state = 'unknown' WHERE state = 'pending'").run();
-    // 同步捕获初始与后续每次快照/missed 恢复的已知状态基线，防止同 tick 紧跟的 event 误发历史提醒。
-    this.#captureSnapshotBaseline(source.current());
+    // 同步捕获初始与后续每次快照/missed 恢复的已知状态基线，以及实时 event 确认的新条目，
+    // 防止同 tick 紧跟的 event 误发历史提醒，或异步发送前插队的 snapshot 吞掉实时新提醒。
+    this.#syncProjectionBaseline(source.current());
     const unsubscribe = source.subscribe(() => {
-      this.#captureSnapshotBaseline(source.current());
+      this.#syncProjectionBaseline(source.current());
       this.#wake.abort();
     });
     try {
@@ -602,7 +605,7 @@ export class Notifications {
     await this.#checkReceipts(signal);
     const projected = source.current();
     if (!projected) return false;
-    this.#captureSnapshotBaseline(projected);
+    this.#syncProjectionBaseline(projected);
     this.#recordHandled((request) => projected.resolve(request));
     await this.#withdrawHandled(
       projected.inbox.entries,
@@ -904,6 +907,10 @@ export class Notifications {
             viewing ? now : null,
           ).changes;
           if (reserved && !quiet) due.push({ recipient, id });
+        }
+        // 已写入 deliveries 去重表后即可释放实时确认标记，交由持久化去重表接管。
+        if (recipients.length > 0) {
+          this.#confirmedEventKeys.delete(alert.key);
         }
         if (!due.length) continue;
         const tail = await context.tail(entry.reference, TAIL_LINES, signal).catch(() => []);
@@ -1221,7 +1228,7 @@ export class Notifications {
     return response.json();
   }
 
-  #captureSnapshotBaseline(
+  #syncProjectionBaseline(
     projected:
       | {
           inbox: TerminalInbox;
@@ -1229,10 +1236,34 @@ export class Notifications {
         }
       | undefined,
   ): void {
-    if (!projected || (projected.origin !== "snapshot" && projected.origin !== "missed")) return;
+    if (!projected) return;
+    const activeBaseKeys = new Set<string>();
     for (const entry of projected.inbox.entries) {
       const alert = baseAlert(entry);
-      if (alert) this.#snapshotBaseline.add(alert.key);
+      if (alert) activeBaseKeys.add(alert.key);
+    }
+    // 清理已消失条目的陈旧基线与确认标记，避免集合持续增长或误吞后续同名新变化。
+    for (const key of this.#snapshotBaseline) {
+      if (!activeBaseKeys.has(key)) this.#snapshotBaseline.delete(key);
+    }
+    for (const key of this.#confirmedEventKeys) {
+      if (!activeBaseKeys.has(key)) this.#confirmedEventKeys.delete(key);
+    }
+
+    if (projected.origin === "event") {
+      for (const key of activeBaseKeys) {
+        if (!this.#snapshotBaseline.has(key)) {
+          this.#confirmedEventKeys.add(key);
+        }
+      }
+      return;
+    }
+    if (projected.origin === "snapshot" || projected.origin === "missed") {
+      for (const key of activeBaseKeys) {
+        // 已由实时 event 确认、尚未完成发送的新提醒绝不被后续插队的 snapshot/missed 覆盖进基线。
+        if (this.#confirmedEventKeys.has(key)) continue;
+        this.#snapshotBaseline.add(key);
+      }
     }
   }
 

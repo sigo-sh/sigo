@@ -3,6 +3,7 @@ import { utilityProcess, type UtilityProcess } from "electron";
 
 import { companionMessageSchema } from "./companion-messages.ts";
 import { watchHolderExit } from "./holder-exit.ts";
+import type { CompanionDiagnosticEvent } from "./process-log.ts";
 
 const STOP_TIMEOUT_MS = 5_000;
 const MAX_RESTART_DELAY_MS = 30_000;
@@ -29,6 +30,8 @@ export class CompanionHost {
   #child: UtilityProcess | undefined;
   #stopping = false;
   #restartDelay: number;
+  #restartAttempt = 0;
+  #hadUnexpectedExit = false;
   #restartTimer: ReturnType<typeof setTimeout> | undefined;
   /** 本次启动收到的持有者；子进程退出时据此决定等它退出还是退避重启。 */
   #heldBy: CompanionHolder | undefined;
@@ -38,6 +41,7 @@ export class CompanionHost {
   /** 等 Companion 可用的请求（{@link whenServing}）；状态变成可用时一起放行。 */
   readonly #waiting = new Set<() => void>();
   readonly #onStateChange: (state: CompanionHostState) => void;
+  readonly #onDiagnostic: (event: CompanionDiagnosticEvent) => void;
   readonly #probe: (signal: AbortSignal) => Promise<CompanionHolder | undefined>;
 
   constructor(
@@ -45,6 +49,8 @@ export class CompanionHost {
     options: {
       /** 托管状态变化时回调（主进程再推给渲染进程和托盘）。 */
       onStateChange?: (state: CompanionHostState) => void;
+      /** 进程退出/重启/恢复的结构化脱敏诊断回调。 */
+      onDiagnostic?: (event: CompanionDiagnosticEvent) => void;
       /** 状态目录上已在服务的 Companion 的持有者；没有时为 undefined（见 `findServingCompanion`）。 */
       probe?: (signal: AbortSignal) => Promise<CompanionHolder | undefined>;
       /** 意外退出后的首次重启退避延迟（毫秒，测试观测用，默认 1000）。 */
@@ -55,6 +61,7 @@ export class CompanionHost {
     this.#initialRestartDelay = options.restartDelayMs ?? 1_000;
     this.#restartDelay = this.#initialRestartDelay;
     this.#onStateChange = options.onStateChange ?? (() => undefined);
+    this.#onDiagnostic = options.onDiagnostic ?? (() => undefined);
     this.#probe = options.probe ?? (() => Promise.resolve(undefined));
   }
 
@@ -142,8 +149,13 @@ export class CompanionHost {
       const message = companionMessageSchema.safeParse(data);
       if (!message.success) return;
       if (message.data === "ready") {
+        const attempt = this.#restartAttempt;
+        const recovered = this.#hadUnexpectedExit;
         this.#restartDelay = this.#initialRestartDelay;
+        this.#restartAttempt = 0;
+        this.#hadUnexpectedExit = false;
         this.#setState({ state: "running" });
+        this.#onDiagnostic({ kind: "running", attempt, recovered });
       } else {
         this.#heldBy = message.data.holder;
         this.#setState({ state: "external", holder: message.data.holder });
@@ -158,7 +170,10 @@ export class CompanionHost {
         this.#awaitHolderExit(this.#heldBy);
         return;
       }
+      this.#restartAttempt += 1;
+      this.#hadUnexpectedExit = true;
       this.#setState({ state: "restarting" });
+      this.#onDiagnostic({ kind: "exited", exitCode: code, attempt: this.#restartAttempt });
       console.error(`Companion exited (${code}); restarting in ${this.#restartDelay} ms.`);
       this.#restartTimer = setTimeout(() => this.start(), this.#restartDelay);
       this.#restartDelay = Math.min(this.#restartDelay * 2, MAX_RESTART_DELAY_MS);
@@ -170,7 +185,9 @@ export class CompanionHost {
     this.#unwatchHolder = watchHolderExit(holder.pid, () => {
       this.#unwatchHolder = undefined;
       if (this.#stopping) return;
+      this.#hadUnexpectedExit = true;
       this.#setState({ state: "restarting" });
+      this.#onDiagnostic({ kind: "holder_exited" });
       this.start();
     });
     this.#restartTimer = setTimeout(() => void this.launch(), EXTERNAL_RETRY_MS);

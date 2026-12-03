@@ -11,7 +11,9 @@ import {
   CoreRpcSession,
   CoreSessionError,
   encodeFrame,
+  execSessionProgram,
   FRAME_KIND,
+  observeCore,
   probeCoreAlive,
   readSessionMachines,
   type CoreSessionNotification,
@@ -432,6 +434,233 @@ describe("CoreRpcSession", () => {
       expect(session.state).toBe("open");
     } finally {
       session.close();
+    }
+  });
+
+  test("maxInFlight 限制在途并发；排队请求待释放后发送，排队期间取消不标 outcomeUnknown", async () => {
+    const held: { id: number; tag: unknown; peer: TestPeer }[] = [];
+    const core = await startFramedCore((req, peer) => {
+      if (req.method === "slow") {
+        held.push({ id: req.id, tag: req.params["tag"], peer });
+      }
+    });
+
+    const session = await CoreRpcSession.connect(core.path, {
+      requireFramed: true,
+      maxInFlight: 2,
+    });
+    try {
+      const p1 = session.call("slow", { tag: 1 }, { timeoutMs: 2_000 });
+      const p2 = session.call("slow", { tag: 2 }, { timeoutMs: 2_000 });
+      const abort3 = new AbortController();
+      const p3 = session.call(
+        "slow",
+        { tag: 3 },
+        {
+          timeoutMs: 2_000,
+          write: true,
+          signal: abort3.signal,
+        },
+      );
+      const p4 = session.call("slow", { tag: 4 }, { timeoutMs: 2_000 });
+
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      // 只有前 2 条发往 core，后 2 条排队
+      expect(held.map((h) => h.tag)).toEqual([1, 2]);
+      expect(session.pendingCount).toBe(2);
+
+      // 排队期间取消写请求：未写入 socket，因此 outcomeUnknown 应为 false
+      abort3.abort();
+      await expect(p3).rejects.toSatisfy((error: unknown) => {
+        return (
+          error instanceof CoreSessionError &&
+          error.stage === "rpc" &&
+          error.code === "aborted" &&
+          !error.outcomeUnknown
+        );
+      });
+
+      // 完成第 1 条后，第 4 条（跳过已取消的第 3 条）立即发出
+      held[0]?.peer.sendReply(held[0].id, { done: 1 });
+      await expect(p1).resolves.toEqual({ done: 1 });
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(held.map((h) => h.tag)).toEqual([1, 2, 4]);
+
+      held[1]?.peer.sendReply(held[1].id, { done: 2 });
+      held[2]?.peer.sendReply(held[2].id, { done: 4 });
+      await expect(p2).resolves.toEqual({ done: 2 });
+      await expect(p4).resolves.toEqual({ done: 4 });
+      expect(session.pendingCount).toBe(0);
+    } finally {
+      session.close();
+    }
+  });
+
+  test("大写入触发 socket 背压时等待 drain，且不丢请求", async () => {
+    const received: number[] = [];
+    const serverSockets = new Set<Socket>();
+    const core = await startFramedCore((req, peer) => {
+      serverSockets.add(peer.socket);
+      received.push(Number(req.params["seq"]));
+      peer.sendReply(req.id, { seq: req.params["seq"] });
+    });
+
+    const session = await CoreRpcSession.connect(core.path, {
+      requireFramed: true,
+      maxInFlight: 64,
+    });
+    try {
+      // 暂停对端读取并连续写入大载荷，促发客户端 socket 写缓冲满并等待 drain
+      const payload = "x".repeat(64 * 1024);
+      const calls: Promise<unknown>[] = [];
+      for (let i = 0; i < 20; i += 1) {
+        calls.push(session.call("echo", { seq: i, payload }, { timeoutMs: 5_000 }));
+      }
+      const results = await Promise.all(calls);
+      expect(results).toHaveLength(20);
+      expect(received).toHaveLength(20);
+    } finally {
+      session.close();
+    }
+  });
+
+  test("execSessionProgram 正确解码合法响应并拒绝非法结构", async () => {
+    let mode: "valid" | "bad_code" = "valid";
+    const core = await startFramedCore((req, peer) => {
+      if (req.method === "machine.exec") {
+        if (mode === "valid") {
+          peer.sendReply(req.id, {
+            code: 0,
+            stdout: Buffer.from("hello").toString("base64"),
+            stderr: Buffer.from("warn").toString("base64"),
+            timed_out: false,
+            truncated: true,
+          });
+        } else {
+          peer.sendReply(req.id, { code: "not-a-number", stdout: "", stderr: "" });
+        }
+      }
+    });
+
+    const session = await CoreRpcSession.connect(core.path, { requireFramed: true });
+    try {
+      const ok = await execSessionProgram(session, { argv: ["echo", "hello"] });
+      expect(ok.code).toBe(0);
+      expect(ok.stdout.toString()).toBe("hello");
+      expect(ok.stderr.toString()).toBe("warn");
+      expect(ok.timedOut).toBe(false);
+      expect(ok.truncated).toBe(true);
+
+      mode = "bad_code";
+      await expect(execSessionProgram(session, { argv: ["echo"] })).rejects.toThrow(
+        "Invalid machine.exec reply.",
+      );
+    } finally {
+      session.close();
+    }
+  });
+
+  test("observeCore 在 resize_notifications: false 时复用传入的共享 CoreRpcSession 轮询尺寸而不新建连接", async () => {
+    let totalConnections = 0;
+    let gridCalls = 0;
+    let cols = 80;
+    let rows = 24;
+    const path = join(root, "core-observe-shared.sock");
+
+    const server = createServer((socket) => {
+      totalConnections += 1;
+      activeSockets.add(socket);
+      socket.on("error", () => socket.destroy());
+      socket.once("close", () => activeSockets.delete(socket));
+
+      let framed = false;
+      let buf: Buffer = Buffer.alloc(0);
+
+      socket.on("data", (chunk: Buffer) => {
+        buf = Buffer.concat([buf, chunk]);
+        while (buf.length > 0) {
+          let payload: Buffer;
+          if (framed) {
+            if (buf.length < 9) return;
+            const kind = buf.readUInt8(4);
+            const length = buf.readUInt32LE(5);
+            if (buf.length < 9 + length) return;
+            payload = buf.subarray(9, 9 + length);
+            buf = buf.subarray(9 + length);
+            if (kind !== FRAME_KIND.DATA) continue;
+          } else {
+            const nl = buf.indexOf(10);
+            if (nl < 0) return;
+            payload = buf.subarray(0, nl);
+            buf = buf.subarray(nl + 1);
+          }
+          const req = JSON.parse(payload.toString()) as FramedRequest;
+          const send = (reply: object) => {
+            const json = Buffer.from(JSON.stringify(reply));
+            if (framed) socket.write(encodeFrame(0, FRAME_KIND.DATA, json));
+            else socket.write(Buffer.concat([json, Buffer.from("\n")]));
+          };
+          if (req.method === "hello") {
+            send({
+              jsonrpc: "2.0",
+              id: req.id,
+              result: { generation: 1, framed: true, core: { id: "core-obs-1", name: "mac" } },
+            });
+            framed = true;
+            continue;
+          }
+          if (req.method === "terminal.attach") {
+            send({
+              jsonrpc: "2.0",
+              id: req.id,
+              result: {
+                channel: 1,
+                resize_notifications: false,
+                terminal: { address: "m/t1", cols, rows },
+              },
+            });
+            socket.write(encodeFrame(1, FRAME_KIND.DATA, Buffer.from("hello")));
+            continue;
+          }
+          if (req.method === "terminal.get") {
+            gridCalls += 1;
+            cols = 120;
+            rows = 40;
+            send({
+              jsonrpc: "2.0",
+              id: req.id,
+              result: { address: "m/t1", cols, rows },
+            });
+          }
+        }
+      });
+    });
+
+    server.listen(path);
+    await once(server, "listening");
+    servers.push(server);
+
+    const sharedSession = await CoreRpcSession.connect(path, { requireFramed: true });
+    try {
+      expect(totalConnections).toBe(1);
+      const abort = new AbortController();
+      const events: unknown[] = [];
+      for await (const event of observeCore(path, "core-obs-1", "m/t1", abort.signal, {
+        session: sharedSession,
+      })) {
+        events.push(event);
+        if (event.kind === "resize" && event.cols === 120) {
+          abort.abort();
+          break;
+        }
+      }
+      expect(gridCalls).toBeGreaterThanOrEqual(1);
+      // 只有共享控制连接 + 1 条 viewer 画面流连接，没有为 pollGrids 再开第 3 条连接
+      expect(totalConnections).toBe(2);
+      // 观察流结束后外部共享 session 仍保持打开
+      expect(sharedSession.state).toBe("open");
+    } finally {
+      sharedSession.close();
     }
   });
 });

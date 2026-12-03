@@ -96,8 +96,18 @@ export function findMachineForCore(
  * - 单台机器目标掉线不在此处升级为整台电脑横幅，仅在该机器目标自己的状态行与 Space 详情提示。
  */
 export function resolveComputerBanner(
-  state: Pick<MobileEnvironmentProjectionState, "phase" | "transport" | "projection">,
+  state: Pick<MobileEnvironmentProjectionState, "phase" | "transport" | "projection"> & {
+    readonly coreUnavailable?: boolean;
+  },
 ): ComputerConnectionBanner | undefined {
+  if (state.coreUnavailable) {
+    return {
+      scope: "local_core",
+      title: "本机 core 失联，正在重连",
+      detail: "Companion 正在重连本机 core；恢复后会自动同步目录并接回终端。",
+      tone: "warning",
+    };
+  }
   if (state.phase !== "ready" || !state.projection) return undefined;
 
   if (state.transport === "reconnecting" || state.transport === "relay_disconnected") {

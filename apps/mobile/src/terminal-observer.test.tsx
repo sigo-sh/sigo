@@ -627,6 +627,7 @@ function makeEnvState(
     waiting: undefined,
     refusal: undefined,
     transport: "connected",
+    coreUnavailable: false,
     updatedAt: 1_000,
     disconnectedAt: undefined,
     recoveries: 0,

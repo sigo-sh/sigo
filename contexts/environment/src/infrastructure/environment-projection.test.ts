@@ -55,6 +55,9 @@ async function startFakeProjectionCore(socketPath: string) {
   let holdList = false;
   const heldLists: { release: () => void }[] = [];
   let notifyListHeld: (() => void) | undefined;
+  let coalesceFirstSubscribe:
+    | { event: { type: string; terminal: string; data: unknown }; closeAfter?: boolean }
+    | undefined;
 
   const sendFrame = (socket: Socket, channel: number, kind: number, payload: Buffer) => {
     if (socket.destroyed) return;
@@ -131,6 +134,44 @@ async function startFakeProjectionCore(socketPath: string) {
           subscribeCalls += 1;
           const ch = nextChannel++;
           activeEventChannel = ch;
+          if (coalesceFirstSubscribe && subscribeCalls === 1 && framed) {
+            const spec = coalesceFirstSubscribe;
+            coalesceFirstSubscribe = undefined;
+            const replyJson = Buffer.from(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: req.id,
+                result: {
+                  channel: ch,
+                  seq,
+                  terminals: structuredClone(snapshotTerminals),
+                },
+              }),
+            );
+            seq += 1;
+            const eventJson = Buffer.from(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                method: "event",
+                params: {
+                  seq,
+                  type: spec.event.type,
+                  terminal: spec.event.terminal,
+                  data: spec.event.data,
+                },
+              }),
+            );
+            const frames = [
+              encodeFrame(0, FRAME_KIND.DATA, replyJson),
+              encodeFrame(ch, FRAME_KIND.DATA, eventJson),
+            ];
+            if (spec.closeAfter) {
+              activeEventChannel = undefined;
+              frames.push(encodeFrame(ch, FRAME_KIND.CLOSE, Buffer.alloc(0)));
+            }
+            if (!socket.destroyed) socket.write(Buffer.concat(frames));
+            continue;
+          }
           reply(req.id, {
             channel: ch,
             seq,
@@ -182,6 +223,12 @@ async function startFakeProjectionCore(socketPath: string) {
   await once(server, "listening");
 
   return {
+    setCoalesceFirstSubscribe(spec: {
+      event: { type: string; terminal: string; data: unknown };
+      closeAfter?: boolean;
+    }) {
+      coalesceFirstSubscribe = spec;
+    },
     setHoldList(hold: boolean) {
       holdList = hold;
     },
@@ -573,6 +620,130 @@ describe("EnvironmentProjection 共享实时投影与寻址", () => {
       await expect(projection.readTerminal("core-proj-1", "tx/t9")).rejects.toThrow(
         /identity mismatch/i,
       );
+    } finally {
+      sessions.close();
+    }
+  });
+
+  test("events.subscribe 首包与增量事件及 CLOSE 同 chunk 到达时不丢事件、不触发 TDZ 且自动重订阅（Spec C1）", async () => {
+    const socketPath = join(root, "core-same-chunk-race.sock");
+    const core = await startFakeProjectionCore(socketPath);
+    // 扣住补读，避免补读把同包事件覆盖，专门验证 events.subscribe 首包 + 同包增量事件 + CLOSE 的顺序。
+    core.setHoldList(true);
+    core.setCoalesceFirstSubscribe({
+      event: { type: "title", terminal: "t1", data: { title: "same-chunk-title" } },
+      closeAfter: true,
+    });
+
+    const sessions = new CoreSessions([socketPath], {
+      persistent: true,
+      environmentId: "env-proj-c1",
+      environmentName: () => "Mac",
+      projection: { resubscribeBaseDelayMs: 40, resubscribeMaxDelayMs: 120 },
+    });
+    const projection = sessions.projection!;
+    const seenTitles: string[] = [];
+    projection.subscribeStream((event) => {
+      if (event.kind === "delta" && event.upserts) {
+        for (const terminal of event.upserts) {
+          seenTitles.push(terminal.title);
+        }
+      }
+    });
+
+    try {
+      await projection.ensureReady();
+      // 同包增量事件必须在首包初始化之后被消费，而不是先写入再被 terminals.clear() 抹掉。
+      expect(seenTitles).toContain("same-chunk-title");
+
+      // 同包 CLOSE 必须触发同会话自动重订阅，而不是 TDZ 崩溃或永久卡住。
+      await expect
+        .poll(() => core.stats().subscribeCalls, { timeout: 2_000 })
+        .toBeGreaterThanOrEqual(2);
+      expect(core.stats().framedConnections).toBe(1);
+    } finally {
+      sessions.close();
+    }
+  });
+
+  test("全量补读 #supplementDirectory 清理在结果中已消失且 seq <= startSeq 的机器旧终端，保留 seq > startSeq 的新事件终端（Spec C4）", async () => {
+    const socketPath = join(root, "core-machine-cleanup.sock");
+    const core = await startFakeProjectionCore(socketPath);
+    const txMachine = {
+      id: "machine-tx",
+      name: "tx",
+      state: "connected",
+      since_ms: null,
+      why: null,
+      host: "tx-host",
+      version: "0.1.22",
+      target: "tx-host",
+      session: null,
+      temporary: false,
+      via: false,
+      keeps_running_after_logout: null,
+      logout_linger_user: null,
+    };
+    core.setListMachines([txMachine]);
+    core.setSnapshotTerminals([
+      { address: "t1", name: "shell", title: "local", state: "live" },
+      { address: "tx/t1", name: "keep", title: "keep", state: "live" },
+      { address: "tx/t2", name: "gone", title: "gone", state: "live" },
+    ]);
+    core.setListTerminals([
+      { address: "t1", name: "shell", title: "local", state: "live" },
+      { address: "tx/t1", name: "keep", title: "keep", state: "live" },
+      { address: "tx/t2", name: "gone", title: "gone", state: "live" },
+    ]);
+
+    const sessions = new CoreSessions([socketPath], {
+      persistent: true,
+      environmentId: "env-proj-c4",
+      environmentName: () => "Mac",
+    });
+    const projection = sessions.projection!;
+
+    try {
+      await projection.ensureReady();
+      await expect
+        .poll(() =>
+          projection
+            .getSnapshot()
+            ?.directory.cores.find((c) => c.coreId === "machine-tx")
+            ?.terminals.map((t) => t.address)
+            .sort(),
+        )
+        .toEqual(["t1", "t2"]);
+
+      // 模拟机器恢复后的全量补读：tx/t2 已在远端退出删除，只剩 tx/t1；
+      // 同时在补读发出后、回复返回前，经实时事件新建了 tx/t3（seq > startSeq）。
+      core.setHoldList(true);
+      core.setListTerminals([
+        { address: "t1", name: "shell", title: "local", state: "live" },
+        { address: "tx/t1", name: "keep", title: "keep", state: "live" },
+      ]);
+
+      void projection.syncHostTerminals(socketPath);
+      await core.waitListHeld();
+
+      core.pushEvent("created", "tx/t3", {
+        address: "tx/t3",
+        name: "fresh",
+        title: "fresh",
+        state: "live",
+      });
+      await new Promise((resolve) => setTimeout(resolve, 30));
+
+      core.releaseHeldLists();
+      await expect
+        .poll(() =>
+          projection
+            .getSnapshot()
+            ?.directory.cores.find((c) => c.coreId === "machine-tx")
+            ?.terminals.map((t) => t.address)
+            .sort(),
+        )
+        .toEqual(["t1", "t3"]);
     } finally {
       sessions.close();
     }

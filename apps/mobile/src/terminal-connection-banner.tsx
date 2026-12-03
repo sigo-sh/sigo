@@ -1,12 +1,23 @@
 import { Text, View } from "react-native";
 
-import type { TerminalFailureScope } from "./environment/connection-scope.ts";
+import type {
+  TerminalConnectionIssue,
+  TerminalFailureScope,
+} from "./environment/connection-scope.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { Button } from "./ui/primitives/button/Button.tsx";
 import { Icon } from "./ui/primitives/icon/Icon.tsx";
 
 /** 终端连接失败的三种来源：断流、打不开、终端本身已不在了。文案不能混用。 */
 export type TerminalConnectionKind = "disconnected" | "failed" | "unavailable";
+
+/** 横幅所需的故障分类描述（对齐 `TerminalConnectionIssue`，`scope` 缺省按单窗格处理）。 */
+export type TerminalBannerIssue = Pick<
+  TerminalConnectionIssue,
+  "kind" | "targetName" | "identityMismatch" | "coreUnreachable"
+> & {
+  readonly scope?: TerminalFailureScope | undefined;
+};
 
 /** 把最后一帧的到达时间写成 24 小时制 HH:MM；画板里的 10:42 只是示例，界面必须用真实时间。 */
 export function lastFrameClock(at: number): string {
@@ -51,19 +62,8 @@ const COPY: Record<TerminalConnectionKind, BannerCopy> = {
   },
 };
 
-function resolveScopedCopy({
-  kind,
-  scope,
-  targetName,
-  identityMismatch,
-  coreUnreachable,
-}: {
-  kind: TerminalConnectionKind;
-  scope: TerminalFailureScope | undefined;
-  targetName: string | undefined;
-  identityMismatch: boolean | undefined;
-  coreUnreachable: boolean | undefined;
-}): BannerCopy {
+function resolveScopedCopy(issue: TerminalBannerIssue): BannerCopy {
+  const { kind, scope, targetName, identityMismatch, coreUnreachable } = issue;
   if (kind === "unavailable" || !scope || scope === "pane") {
     return COPY[kind];
   }
@@ -119,26 +119,15 @@ function resolveScopedCopy({
  * - 恢复后等待新首帧就绪，由用户核对最新画面后再按隐式接管规则发送。
  */
 export function TerminalConnectionBanner({
-  kind,
-  scope,
-  targetName,
-  identityMismatch = false,
-  coreUnreachable = false,
+  issue,
   lastFrameAt,
   reconnecting = false,
   retryExhausted = false,
   onRetry,
   onSpaces,
 }: {
-  kind: TerminalConnectionKind;
-  /** 四范围故障分类：未传或 `pane` 时为单窗格断流/失效。 */
-  scope?: TerminalFailureScope | undefined;
-  /** 受影响机器目标名（仅 `machine_target` 使用）。 */
-  targetName?: string | undefined;
-  /** 机器目标永久身份失配：禁止自动或盲目重连到同址新 core。 */
-  identityMismatch?: boolean | undefined;
-  /** 本机 core 处于不可达状态（区别于正在重连）。 */
-  coreUnreachable?: boolean | undefined;
+  /** 四范围故障分类、目标名、身份失配与 core 不可达信息。 */
+  issue: TerminalBannerIssue;
   lastFrameAt?: number | undefined;
   /** 已点按重连、正在重新建立连接。按钮转圈，旧画面仍按最后更新时间展示。 */
   reconnecting?: boolean | undefined;
@@ -149,7 +138,8 @@ export function TerminalConnectionBanner({
   onSpaces?: (() => void) | undefined;
 }) {
   const colors = useThemeColors();
-  const copy = resolveScopedCopy({ kind, scope, targetName, identityMismatch, coreUnreachable });
+  const { kind, identityMismatch = false } = issue;
+  const copy = resolveScopedCopy(issue);
   const returnToSpaces = (kind === "unavailable" || identityMismatch) && onSpaces !== undefined;
   const action = returnToSpaces
     ? { label: "回到 Spaces", onPress: onSpaces }

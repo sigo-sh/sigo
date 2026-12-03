@@ -31,6 +31,7 @@ import { watchPresence } from "./desktop-presence.ts";
 import { readDevWorkbench, serveDevPage } from "./dev-workbench.ts";
 import { externalLinkTarget } from "./external-links.ts";
 import { launchedAtLogin, LoginItem } from "./login-item.ts";
+import { DesktopProcessLog } from "./process-log.ts";
 import { QuitGuard } from "./quit-guard.ts";
 import { forgetLegacyDeviceKeys, issueRelayGrant, readRelayCredential } from "./relay-account.ts";
 import { createDesktopShortcutMenu, shortcutChannels } from "./shortcuts.ts";
@@ -164,6 +165,9 @@ async function start() {
       console.error(error);
     }
   }
+  // 桌面主进程结构化诊断日志：记录 Companion 退出与 TerminalHost 断流/重启，经 IPC 与 Companion 日志合并展示。
+  const processLog = new DesktopProcessLog();
+
   // Companion 在 utility process 里常驻：关窗后仍在线，退出 App 时先让它优雅停止。
   const companion = new CompanionHost(
     fileURLToPath(new URL("./companion-process.js", import.meta.url)),
@@ -174,6 +178,7 @@ async function start() {
         // Companion 重启或换了宿主后不记得桌面的离开状态：按最近一次重新报告（窗口自己补报焦点）。
         if (companion.serving && presence) reportPresence(presence);
       },
+      onDiagnostic: (event) => processLog.recordCompanion(event),
       // 命令行的 Companion 先在运行：经状态目录里的本机凭据确认，直接连它，不起子进程抢锁。
       probe: (signal) => findServingCompanion(stateDirectory, signal),
       ...(companionRestartDelayMs !== undefined && { restartDelayMs: companionRestartDelayMs }),
@@ -220,9 +225,10 @@ async function start() {
   // 终端 Host（ADR-0017）：独立的 utility process，开发模式也启动；主进程只在开窗时交接端口。
   const terminalHost = new TerminalHostProcess(
     fileURLToPath(new URL("./terminal-host-process.js", import.meta.url)),
-    terminalHostRestartDelayMs !== undefined
-      ? { baseDelayMs: terminalHostRestartDelayMs }
-      : undefined,
+    {
+      ...(terminalHostRestartDelayMs !== undefined && { baseDelayMs: terminalHostRestartDelayMs }),
+      onDiagnostic: (event) => processLog.recordTerminalHost(event),
+    },
   );
   // 所有退出路径（托盘、应用菜单、Dock、Cmd+Q）：在线时先确认，再停掉 Companion 放行。
   const quitGuard = new QuitGuard({
@@ -388,6 +394,10 @@ async function start() {
   // 「命令行宿主、没人看」，决定已完成要不要推（只在离开电脑时提醒）。
   const stopPresence = watchPresence(reportPresence, reportCorePower);
 
+  ipcMain.handle("desktop-process-log", (event) => {
+    assertWorkbench(event);
+    return processLog.entries();
+  });
   ipcMain.handle(loginItemChannels.state, (event) => {
     assertWorkbench(event);
     return loginItem.state();

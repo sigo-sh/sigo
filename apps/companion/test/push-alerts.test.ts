@@ -751,3 +751,26 @@ test("经 InboxMarks 包装后快照不重复提醒，稍后提醒到点仍正�
     message: "快照里的待处理",
   });
 });
+
+test("实时 event 到达后、未发送前插队 snapshot 不吞掉新实时提醒，且历史快照条目仍不重复推送（Spec C2）", async () => {
+  const { expo, key, set } = await startPush();
+  const hist = blocked("t50", "初始快照历史问题", 1, 1);
+  set([hist], undefined, "snapshot");
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(expo.raw).toHaveLength(0);
+
+  // 同一个 tick 内：先来实时 event（t51 新阻塞），在 #pass 异步进入 #sendPending 前，
+  // 布局变动或补读插队发出 snapshot（携带 hist、t51 以及一个仅在 snapshot 中出现的新历史条目 t52）。
+  const fresh = blocked("t51", "实时新提醒", 1, 1);
+  const lateHist = blocked("t52", "插队快照里的历史条目", 1, 1);
+  set([hist, fresh], undefined, "event");
+  set([hist, fresh, lateHist], undefined, "snapshot");
+
+  await expect.poll(() => expo.raw.length).toBe(1);
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(expo.raw).toHaveLength(1);
+  expect(open(key, expo.messages()[0]!.data)).toMatchObject({
+    state: "blocked",
+    message: "实时新提醒",
+  });
+});

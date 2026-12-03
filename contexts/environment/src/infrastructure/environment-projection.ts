@@ -39,20 +39,29 @@ const DEFAULT_RESUBSCRIBE_BASE_MS = 250;
 const DEFAULT_RESUBSCRIBE_MAX_MS = 5_000;
 
 /** core 原始终端事实：保留全部未知字段，供目录与 Stage 4 AgentProjection 复用同一份事实来源。 */
-export interface CoreRawTerminal {
-  address: string;
-  name?: string | null | undefined;
-  title?: string | undefined;
-  state: "live" | "finished";
-  cwd?: string | undefined;
-  foreground?: { cwd?: string | undefined; [key: string]: unknown } | null | undefined;
-  labels?: Record<string, string> | undefined;
-  exit_code?: number | null | undefined;
-  finished_ms?: number | null | undefined;
-  [key: string]: unknown;
-}
-
-const coreRawTerminalSchema = z.looseObject({
+const coreRawTerminalSchema: z.ZodObject<
+  {
+    address: z.ZodString;
+    name: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    title: z.ZodOptional<z.ZodString>;
+    state: z.ZodEnum<{ live: "live"; finished: "finished" }>;
+    cwd: z.ZodOptional<z.ZodString>;
+    foreground: z.ZodOptional<
+      z.ZodNullable<
+        z.ZodObject<
+          {
+            cwd: z.ZodOptional<z.ZodString>;
+          },
+          z.core.$loose
+        >
+      >
+    >;
+    labels: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
+    exit_code: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+    finished_ms: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+  },
+  z.core.$loose
+> = z.looseObject({
   address: z.string().min(1),
   name: z.string().nullable().optional(),
   title: z.string().optional(),
@@ -67,6 +76,8 @@ const coreRawTerminalSchema = z.looseObject({
   exit_code: z.number().int().nullish(),
   finished_ms: z.number().int().nonnegative().nullish(),
 });
+
+export type CoreRawTerminal = z.infer<typeof coreRawTerminalSchema>;
 
 const coreDirectoryReplySchema = z.object({
   terminals: z.array(z.unknown()).optional(),
@@ -874,12 +885,12 @@ export class EnvironmentProjection {
     const run = (async () => {
       let sub: CoreEventSubscription;
       try {
+        // 先不传同步 onEvent/onClose，待首包 snapshot 初始化完 terminals 后再注册并顺序 flush buffered 事件与关闭，
+        // 避免同 chunk 到达的增量事件被下方 terminals.clear() 抹掉或同包 CLOSE 触发 TDZ。
         sub = await session.subscribeEvents({
           timeoutMs: this.#supplementaryTimeoutMs,
           idleTimeoutMs: this.#eventIdleTimeoutMs,
           ...(signal && { signal }),
-          onEvent: (notification) => this.#handleEventNotification(core, session, notification),
-          onClose: (error) => this.#handleSubscriptionClosed(core, session, sub, error),
         });
       } catch (subscribeError) {
         const unsupportedEvents =
@@ -993,15 +1004,21 @@ export class EnvironmentProjection {
         reason: reason === "reconnect" ? "reconnect" : reason === "resync" ? "resync" : "initial",
       });
 
+      // 首包快照落盘后再注册监听：先按序 flush 同 chunk 缓存的事件，再处理同包或后续 CLOSE（无 TDZ）。
+      sub.onEvent((notification) => this.#handleEventNotification(core, session, notification));
+      sub.onClose((error) => this.#handleSubscriptionClosed(core, session, sub, error));
+
       // 首帧快照后按需补读一次 terminal.list { all: true }，补齐未覆盖的已结束终端与 machines 列表；
       // 严守 (snapshotGeneration, startSeq) 与删除墓碑，绝不覆盖并发增量或复活已删终端。
-      const snapGen = core.snapshotGeneration;
-      const startSeq = core.seq;
-      void this.#supplementDirectory(core, session, snapGen, startSeq, undefined, false).catch(
-        () => {
-          // 补读超时/失败已在 #supplementDirectory 内按非致命降级处理。
-        },
-      );
+      if (sub.state === "open") {
+        const snapGen = core.snapshotGeneration;
+        const startSeq = core.seq;
+        void this.#supplementDirectory(core, session, snapGen, startSeq, undefined, false).catch(
+          () => {
+            // 补读超时/失败已在 #supplementDirectory 内按非致命降级处理。
+          },
+        );
+      }
     })();
 
     core.subscribing = run;
@@ -1392,8 +1409,10 @@ export class EnvironmentProjection {
       }
 
       let terminalsChanged = false;
+      const seenAddresses = new Set<string>();
       for (const raw of parseRawTerminals(parsed.data.terminals ?? [])) {
         if (this.#isBlockedAddress(core, raw.address)) continue;
+        seenAddresses.add(raw.address);
         // 防复活：查询发出之后若收到 removed 事件，绝不能被迟到的补读复活。
         const removedAt = core.deletedSeq.get(raw.address);
         if (removedAt !== undefined && removedAt > startSeq) continue;
@@ -1410,6 +1429,15 @@ export class EnvironmentProjection {
           terminalsChanged = true;
         }
         core.terminals.set(raw.address, { raw: merged, seq: existing?.seq ?? startSeq });
+      }
+
+      // 清理在全量补读结果中已消失且 seq <= startSeq 的旧终端（机器目标恢复后收敛已退出/删除终端），
+      // 查询发出后由实时事件新建/更新的条目（seq > startSeq）不受影响。
+      for (const [address, existing] of core.terminals.entries()) {
+        if (seenAddresses.has(address)) continue;
+        if (existing.seq > startSeq) continue;
+        core.terminals.delete(address);
+        terminalsChanged = true;
       }
 
       const wasDegraded = core.status.freshness !== "fresh";

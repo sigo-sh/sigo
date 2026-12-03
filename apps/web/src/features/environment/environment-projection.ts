@@ -1,5 +1,11 @@
 import {
-  applyEnvironmentStreamEvent,
+  computeEnvironmentStreamRetryDelay,
+  DEFAULT_APPROVAL_POLL_MS,
+  isLocalCoreDisconnected,
+  pauseWithWake,
+  reduceEnvironmentStreamEvent,
+} from "@sigo/environment/client";
+import {
   CORE_POWER_PATH,
   ENVIRONMENT_STREAM_PATH,
   readEnvironmentStreamEvents,
@@ -28,11 +34,6 @@ import {
   type WaitingApproval,
 } from "./remote-access.ts";
 
-/** 客户端流断链重连退避（仅负责客户端到 Companion / 中继传输层及 core_unavailable 启动等待）。 */
-const STREAM_RETRY_MIN_MS = 500;
-const STREAM_RETRY_MAX_MS = 15_000;
-/** 等待批准时多久查一次批准状态：批准后新设备自动打开（非目录轮询）。 */
-const APPROVAL_POLL_MS = 2_000;
 /** 最后一个订阅方卸载后保留连接的时间，避免重渲染/路由切换引发无谓断流。 */
 const RELEASE_MS = 2_000;
 
@@ -98,6 +99,7 @@ const stores = new Map<string, ProjectionStore>();
 const signedOut = new Set<string>();
 const renewingListeners = new Set<() => void>();
 let renewingCount = 0;
+let storeSnapshotVersion = 0;
 
 function notifyRenewing(): void {
   let count = 0;
@@ -113,9 +115,17 @@ export function isEnvironmentSignedOut(client: EnvironmentClient): boolean {
   return signedOut.has(environmentKey(client.target));
 }
 
-function isCoreDisconnected(projection: EnvironmentProjectionState | undefined): boolean {
-  const state = projection?.localCore.state;
-  return state === "reconnecting" || state === "unreachable";
+/** 渲染期纯只读快照读取：不创建或修改外部 store。 */
+function readStoreState(client: EnvironmentClient): EnvironmentProjectionStoreState {
+  return stores.get(environmentKey(client.target))?.state ?? INITIAL_STATE;
+}
+
+/** 同步已有 store 的 client/host 绑定（仅在 subscribe/effect 中调用，绝不在渲染期调用）。 */
+function syncStoreBinding(client: EnvironmentClient, host: boolean): void {
+  const existing = stores.get(environmentKey(client.target));
+  if (!existing) return;
+  existing.client = client;
+  existing.host = host;
 }
 
 function getStore(client: EnvironmentClient, host: boolean): ProjectionStore {
@@ -155,7 +165,7 @@ function toSharedLocalState(
     status: state.status,
     transportScope: state.transportScope,
     coreUnavailable: state.coreUnavailable,
-    projection: state.projection,
+    ...(state.projection !== undefined && { projection: state.projection }),
     updatedAt: state.updatedAt,
     errorUpdatedAt: state.errorUpdatedAt,
     disconnectedAt: state.disconnectedAt,
@@ -176,30 +186,13 @@ function updateStore(
   if (next === store.state) return;
   const renewingChanged = next.renewing !== store.state.renewing;
   store.state = next;
+  storeSnapshotVersion += 1;
   if (broadcast && store.coordinator) {
     const shared = toSharedLocalState(next);
     if (shared) store.coordinator.broadcast(shared);
   }
   if (renewingChanged) notifyRenewing();
   for (const listener of store.listeners) listener();
-}
-
-function pauseWithWake(ms: number, signal: AbortSignal, wake: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted || wake.aborted) {
-      resolve();
-      return;
-    }
-    const timer = setTimeout(done, ms);
-    function done() {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      wake.removeEventListener("abort", done);
-      resolve();
-    }
-    signal.addEventListener("abort", done, { once: true });
-    wake.addEventListener("abort", done, { once: true });
-  });
 }
 
 async function* decodeStreamChunks(
@@ -380,21 +373,17 @@ async function followProjection(store: ProjectionStore, signal: AbortSignal): Pr
       for await (const event of readEnvironmentStreamEvents(decodeStreamChunks(body, reading))) {
         if (signal.aborted) return;
         attempt = 0;
-        const applied = applyEnvironmentStreamEvent(store.state.projection, event);
-        if (applied.resyncRequired) {
+        const reduced = reduceEnvironmentStreamEvent(store.state.projection, event, {
+          hadDisconnection: store.state.streamDisconnected || store.state.coreUnavailable,
+        });
+        if (reduced.kind === "resync") {
           resyncImmediate = true;
           break;
         }
-        const nextProjection = applied.state;
-        if (!nextProjection) continue;
+        const nextProjection = reduced.state;
         const now = Date.now();
         updateStore(store, (current) => {
-          const wasOffline =
-            current.streamDisconnected ||
-            current.coreUnavailable ||
-            isCoreDisconnected(current.projection);
-          const recovered =
-            wasOffline && !isCoreDisconnected(nextProjection) && current.projection !== undefined;
+          const recovered = reduced.recovered && current.projection !== undefined;
           return {
             status: "ready",
             transportScope: "connected",
@@ -461,7 +450,7 @@ async function followProjection(store: ProjectionStore, signal: AbortSignal): Pr
       }
 
       const coreUnavailable = await isCoreUnavailableResponse(failure);
-      const delay = Math.min(STREAM_RETRY_MIN_MS * 2 ** attempt, STREAM_RETRY_MAX_MS);
+      const delay = computeEnvironmentStreamRetryDelay(attempt);
       const now = Date.now();
       const nextRetryAt = now + delay;
       const transportScope: ClientTransportScope = coreUnavailable
@@ -541,7 +530,7 @@ async function handleRelayUnauthorized(
       const waitWake = new AbortController();
       store.wakeCycle = waitWake;
       await pauseWithWake(
-        APPROVAL_POLL_MS,
+        DEFAULT_APPROVAL_POLL_MS,
         signal,
         AbortSignal.any([cycleSignal, waitWake.signal]),
       );
@@ -717,7 +706,7 @@ export async function reconnectEnvironmentProjection(
   const identity = environmentKey(client.target);
   const store = stores.get(identity);
   if (options.force) signedOut.delete(identity);
-  if (client.target.via === "local" && isCoreDisconnected(store?.state.projection)) {
+  if (client.target.via === "local" && isLocalCoreDisconnected(store?.state.projection)) {
     await client.api
       .post(CORE_POWER_PATH, { json: { event: "resume", at: Date.now() } })
       .catch(() => undefined);
@@ -786,8 +775,13 @@ export function useEnvironmentProjection(
   const state = useSyncExternalStore(
     (listener) =>
       active && client ? subscribeProjection(client, host, listener) : () => undefined,
-    () => (active && client ? getStore(client, host).state : INITIAL_STATE),
+    () => (active && client ? readStoreState(client) : INITIAL_STATE),
+    () => INITIAL_STATE,
   );
+
+  useEffect(() => {
+    if (active && client) syncStoreBinding(client, host);
+  }, [active, client, host]);
 
   useEffect(() => {
     if (!active || !identity) return;
@@ -831,40 +825,12 @@ export function useEnvironmentProjection(
   return state;
 }
 
-const multiSnapshots = new Map<string, readonly EnvironmentProjectionStoreState[]>();
-
-function projectionListSnapshot(
-  entries: readonly { client: EnvironmentClient; host: boolean; enabled: boolean }[],
-): readonly EnvironmentProjectionStoreState[] {
-  const key = entries
-    .map(({ client, enabled }) => `${enabled ? "1" : "0"}:${environmentKey(client.target)}`)
-    .join("\n");
-  const states = entries.map(({ client, host, enabled }) =>
-    enabled ? getStore(client, host).state : INITIAL_STATE,
-  );
-  const last = multiSnapshots.get(key);
-  if (
-    last &&
-    last.length === states.length &&
-    last.every((item, index) => item === states[index])
-  ) {
-    return last;
-  }
-  multiSnapshots.set(key, states);
-  return states;
-}
-
 /** 批量订阅多台电脑的统一环境投影流（供侧栏与主区共享同一份流，零重复连接与轮询）。 */
 export function useEnvironmentProjections(
   entries: readonly { client: EnvironmentClient; host: boolean; enabled: boolean }[],
 ): readonly EnvironmentProjectionStoreState[] {
-  const signature = entries
-    .map(
-      ({ client, host, enabled }) =>
-        `${enabled ? "1" : "0"}:${host ? "h" : "b"}:${environmentKey(client.target)}`,
-    )
-    .join("\n");
-  return useSyncExternalStore(
+  // 订阅标量版本号，确保 useSyncExternalStore 的 getSnapshot 纯只读且引用恒等，不修改任何外部 Map。
+  useSyncExternalStore(
     (listener) => {
       const stops = entries
         .filter((entry) => entry.enabled)
@@ -873,12 +839,17 @@ export function useEnvironmentProjections(
         for (const stop of stops) stop();
       };
     },
-    () => projectionListSnapshot(entries),
-    () => {
-      void signature;
-      return entries.map(() => INITIAL_STATE);
-    },
+    () => storeSnapshotVersion,
+    () => 0,
   );
+
+  useEffect(() => {
+    for (const entry of entries) {
+      if (entry.enabled) syncStoreBinding(entry.client, entry.host);
+    }
+  }, [entries]);
+
+  return entries.map(({ client, enabled }) => (enabled ? readStoreState(client) : INITIAL_STATE));
 }
 
 /** 仅用于单测：清空所有模块级投影 store 并中止残留流。 */
@@ -889,6 +860,6 @@ export function resetEnvironmentProjectionStores(): void {
   }
   stores.clear();
   signedOut.clear();
-  multiSnapshots.clear();
+  storeSnapshotVersion += 1;
   renewingCount = 0;
 }

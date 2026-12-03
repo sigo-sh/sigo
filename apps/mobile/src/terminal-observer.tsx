@@ -924,18 +924,16 @@ export function TerminalObserver({
         )}
         {bannerVisible && (
           <TerminalConnectionBanner
-            kind={
-              connectionIssue?.kind ??
-              (status === "failed"
-                ? "failed"
-                : status === "unavailable"
-                  ? "unavailable"
-                  : "disconnected")
+            issue={
+              connectionIssue ?? {
+                kind:
+                  status === "failed"
+                    ? "failed"
+                    : status === "unavailable"
+                      ? "unavailable"
+                      : "disconnected",
+              }
             }
-            scope={connectionIssue?.scope}
-            targetName={connectionIssue?.targetName}
-            identityMismatch={connectionIssue?.identityMismatch}
-            coreUnreachable={connectionIssue?.coreUnreachable}
             lastFrameAt={lastFrameAt}
             reconnecting={reconnecting && !upstreamBlocked}
             retryExhausted={retryExhausted}

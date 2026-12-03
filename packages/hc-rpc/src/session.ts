@@ -24,6 +24,17 @@ export const DEFAULT_RPC_TIMEOUT_MS = 3_000;
 export const DEFAULT_IDLE_HEARTBEAT_MS = 15_000;
 /** 独立主动探测默认超时（毫秒）。 */
 export const DEFAULT_PROBE_TIMEOUT_MS = 2_000;
+/** 单条控制会话默认最大在途并发 RPC 数，防止慢对端时无界堆积。 */
+export const DEFAULT_MAX_IN_FLIGHT = 64;
+/** 事件订阅未注册监听时的最大缓冲条数，溢出时安全关闭事件通道由上游重同步。 */
+export const DEFAULT_MAX_BUFFERED_EVENTS = 1_024;
+
+export interface CoreSessionCreditEvent {
+  readonly channel: number;
+  readonly bytes: number;
+}
+
+export type CoreSessionCreditListener = (event: CoreSessionCreditEvent) => void;
 
 export type CoreHeartbeatTrigger = "idle" | "manual" | "wake";
 
@@ -71,6 +82,8 @@ export interface CoreEventSubscribeOptions {
   signal?: AbortSignal;
   /** 事件通道空闲超时（毫秒）；超时仅关闭事件通道，不销毁底层控制会话。 */
   idleTimeoutMs?: number;
+  /** 未注册 `onEvent` 前允许缓存的最大事件条数，默认 1024；超限时安全关闭事件订阅触发上游重同步。 */
+  maxBufferedEvents?: number;
   /** 同步注册事件回调（确保与回复同包到达的首条事件不丢帧）。 */
   onEvent?: (notification: CoreEventNotification) => void;
   /** 事件通道关闭回调（包括服务端单独 CLOSE、空闲超时、主动 close 或底层会话关闭）。 */
@@ -112,12 +125,16 @@ export interface CoreRpcSessionOptions {
   idleHeartbeatMs?: number;
   /** 独立主动探测超时（毫秒），默认 2000。 */
   probeTimeoutMs?: number;
+  /** 控制通道允许的最大在途并发 RPC 数，默认 64；超出后排队等待槽位与 socket drain。 */
+  maxInFlight?: number;
   /** 要求对端必须支持 framed 模式；默认协商（对端回复 `framed: true` 则用 framed，否则退回同连接 plain）。 */
   requireFramed?: boolean;
   /** 预留给事件订阅（`event` / `missed` / `heartbeat`）的服务端通知回调。 */
   onNotification?: CoreSessionNotificationListener;
   /** 独立主动探测结果回调（用于结构化心跳诊断日志）。 */
   onHeartbeat?: CoreSessionHeartbeatListener;
+  /** 协议层 `CREDIT` 背压授信回调。 */
+  onCredit?: CoreSessionCreditListener;
   /** 会话关闭（对端断开、协议错误或主动 close）时触发。 */
   onClose?: CoreSessionCloseListener;
 }
@@ -132,6 +149,7 @@ export interface CoreRpcCallOptions {
 }
 
 interface PendingRpc {
+  readonly id: number;
   readonly method: string;
   readonly startedAt: number;
   readonly write: boolean;
@@ -143,11 +161,22 @@ interface PendingRpc {
   readonly reject: (error: Error) => void;
 }
 
+interface QueuedRpc extends PendingRpc {
+  readonly params: object;
+}
+
+function detachPendingRpc(entry: PendingRpc): void {
+  clearTimeout(entry.timer);
+  if (entry.signal && entry.onAbort) {
+    entry.signal.removeEventListener("abort", entry.onAbort);
+  }
+}
+
 interface ActiveEventChannel {
   channel: number | null;
   handleNotification(method: string, params: unknown): void;
   handlePayload(payload: Buffer): void;
-  closeInternal(error: CoreSessionError, sendWireClose: boolean): void;
+  closeInternal(error: CoreSessionError, sendWireClose: boolean, discardBuffered?: boolean): void;
 }
 
 /**
@@ -168,10 +197,13 @@ export class CoreRpcSession {
   readonly #defaultRpcTimeoutMs: number;
   readonly #idleHeartbeatMs: number | undefined;
   readonly #probeTimeoutMs: number;
+  readonly #maxInFlight: number;
   readonly #pending = new Map<number, PendingRpc>();
+  readonly #writeQueue: QueuedRpc[] = [];
   readonly #eventChannels = new Map<number, ActiveEventChannel>();
   readonly #notificationListeners = new Set<CoreSessionNotificationListener>();
   readonly #heartbeatListeners = new Set<CoreSessionHeartbeatListener>();
+  readonly #creditListeners = new Set<CoreSessionCreditListener>();
   readonly #closeListeners = new Set<CoreSessionCloseListener>();
 
   #state: "open" | "closed" = "open";
@@ -179,6 +211,7 @@ export class CoreRpcSession {
   #buffer: Buffer;
   #lastActivityAt: number;
   #paused = false;
+  #waitingDrain = false;
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
   #probing: Promise<{ coreId: string; coreName: string | null }> | undefined;
   #resolveClosed!: (error: CoreSessionError) => void;
@@ -194,8 +227,10 @@ export class CoreRpcSession {
     defaultRpcTimeoutMs: number;
     idleHeartbeatMs?: number;
     probeTimeoutMs: number;
+    maxInFlight: number;
     onNotification?: CoreSessionNotificationListener;
     onHeartbeat?: CoreSessionHeartbeatListener;
+    onCredit?: CoreSessionCreditListener;
     onClose?: CoreSessionCloseListener;
   }) {
     this.path = init.path;
@@ -208,12 +243,14 @@ export class CoreRpcSession {
     this.#defaultRpcTimeoutMs = init.defaultRpcTimeoutMs;
     this.#idleHeartbeatMs = init.idleHeartbeatMs;
     this.#probeTimeoutMs = init.probeTimeoutMs;
+    this.#maxInFlight = init.maxInFlight;
     this.#lastActivityAt = Date.now();
     this.closed = new Promise<CoreSessionError>((resolve) => {
       this.#resolveClosed = resolve;
     });
     if (init.onNotification) this.#notificationListeners.add(init.onNotification);
     if (init.onHeartbeat) this.#heartbeatListeners.add(init.onHeartbeat);
+    if (init.onCredit) this.#creditListeners.add(init.onCredit);
     if (init.onClose) this.#closeListeners.add(init.onClose);
 
     this.#socket.on("data", this.#onData);
@@ -238,6 +275,10 @@ export class CoreRpcSession {
     return this.#pending.size;
   }
 
+  get queuedCount(): number {
+    return this.#writeQueue.length;
+  }
+
   get lastActivityAt(): number {
     return this.#lastActivityAt;
   }
@@ -248,6 +289,7 @@ export class CoreRpcSession {
     const handshakeTimeoutMs = options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
     const defaultRpcTimeoutMs = options.defaultRpcTimeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
     const probeTimeoutMs = options.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
+    const maxInFlight = Math.max(1, Math.floor(options.maxInFlight ?? DEFAULT_MAX_IN_FLIGHT));
     const generation = options.generation ?? 1;
 
     const socket = await connectSocket(path, connectTimeoutMs, options.signal);
@@ -276,8 +318,10 @@ export class CoreRpcSession {
         defaultRpcTimeoutMs,
         ...(options.idleHeartbeatMs !== undefined && { idleHeartbeatMs: options.idleHeartbeatMs }),
         probeTimeoutMs,
+        maxInFlight,
         ...(options.onNotification && { onNotification: options.onNotification }),
         ...(options.onHeartbeat && { onHeartbeat: options.onHeartbeat }),
+        ...(options.onCredit && { onCredit: options.onCredit }),
         ...(options.onClose && { onClose: options.onClose }),
       });
     } catch (error) {
@@ -336,10 +380,24 @@ export class CoreRpcSession {
       }, options.idleTimeoutMs);
     };
 
+    const maxBufferedEvents = Math.max(
+      1,
+      Math.floor(options.maxBufferedEvents ?? DEFAULT_MAX_BUFFERED_EVENTS),
+    );
     const emitEvent = (notification: CoreEventNotification) => {
       if (subState !== "open") return;
       armIdle();
       if (eventListeners.size === 0) {
+        if (buffered.length >= maxBufferedEvents) {
+          active.closeInternal(
+            new CoreSessionError("stream", "backpressure", {
+              method: "events.subscribe",
+              message: "Core event subscription buffer exceeded capacity.",
+            }),
+            true,
+          );
+          return;
+        }
         buffered.push(notification);
         return;
       }
@@ -392,7 +450,7 @@ export class CoreRpcSession {
           );
         }
       },
-      closeInternal: (error, sendWireClose) => {
+      closeInternal: (error, sendWireClose, discardBuffered = false) => {
         if (subState === "closed") return;
         subState = "closed";
         closedError = error;
@@ -418,7 +476,9 @@ export class CoreRpcSession {
         for (const listener of closeListeners) listener(error);
         closeListeners.clear();
         eventListeners.clear();
-        buffered.length = 0;
+        if (discardBuffered) {
+          buffered.length = 0;
+        }
         resolveClosed(error);
       },
     };
@@ -464,7 +524,15 @@ export class CoreRpcSession {
       },
       closed,
       onEvent(listener) {
-        if (subState === "closed") return () => {};
+        if (subState === "closed") {
+          // 同 chunk 到达 reply + 增量事件 + CLOSE 时，关闭前已缓存的事件仍需按序交由首个监听方处理。
+          if (buffered.length > 0) {
+            for (const queued of buffered.splice(0)) {
+              listener(queued);
+            }
+          }
+          return () => {};
+        }
         eventListeners.add(listener);
         if (buffered.length > 0) {
           for (const queued of buffered.splice(0)) {
@@ -492,6 +560,7 @@ export class CoreRpcSession {
             method: "events.subscribe",
             message: reason ?? "Core event subscription closed by caller.",
           }),
+          true,
           true,
         );
       },
@@ -527,30 +596,41 @@ export class CoreRpcSession {
     const write = options.write ?? false;
 
     return new Promise<unknown>((resolve, reject) => {
-      const cleanup = () => {
-        const entry = this.#pending.get(id);
-        if (!entry) return undefined;
-        this.#pending.delete(id);
-        clearTimeout(entry.timer);
-        if (entry.signal && entry.onAbort) {
-          entry.signal.removeEventListener("abort", entry.onAbort);
+      const removeCall = (): { entry: PendingRpc; dispatched: boolean } | undefined => {
+        const pendingEntry = this.#pending.get(id);
+        if (pendingEntry) {
+          this.#pending.delete(id);
+          detachPendingRpc(pendingEntry);
+          return { entry: pendingEntry, dispatched: true };
         }
-        return entry;
+        const queuedIndex = this.#writeQueue.findIndex((item) => item.id === id);
+        if (queuedIndex >= 0) {
+          const [queuedEntry] = this.#writeQueue.splice(queuedIndex, 1);
+          if (queuedEntry) {
+            detachPendingRpc(queuedEntry);
+            return { entry: queuedEntry, dispatched: false };
+          }
+        }
+        return undefined;
       };
 
       const timer = setTimeout(() => {
-        const entry = cleanup();
-        if (!entry) return;
-        entry.reject(
+        const removed = removeCall();
+        if (!removed) return;
+        removed.entry.reject(
           new CoreSessionError("rpc", "timeout", {
             method,
             durationMs: Date.now() - startedAt,
-            outcomeUnknown: write,
+            outcomeUnknown: removed.dispatched && write,
           }),
         );
+        if (removed.dispatched) {
+          this.#flushWriteQueue();
+        }
         // 启用心跳监测的持久化会话遇到单次 RPC 超时且期间无其他会话活动时，后台触发一次独立主动探测：
         // 若期间同会话已有其他回复或探测立即通过，会话不断；若 core 已冻结则及时确认失联。
         if (
+          removed.dispatched &&
           this.#state === "open" &&
           !this.#paused &&
           this.#idleHeartbeatMs !== undefined &&
@@ -562,16 +642,19 @@ export class CoreRpcSession {
 
       const onAbort = options.signal
         ? () => {
-            const entry = cleanup();
-            if (!entry) return;
-            entry.reject(
+            const removed = removeCall();
+            if (!removed) return;
+            removed.entry.reject(
               new CoreSessionError("rpc", "aborted", {
                 method,
                 durationMs: Date.now() - startedAt,
-                outcomeUnknown: write,
+                outcomeUnknown: removed.dispatched && write,
                 cause: options.signal?.reason,
               }),
             );
+            if (removed.dispatched) {
+              this.#flushWriteQueue();
+            }
           }
         : undefined;
 
@@ -579,8 +662,10 @@ export class CoreRpcSession {
         options.signal.addEventListener("abort", onAbort, { once: true });
       }
 
-      this.#pending.set(id, {
+      const queued: QueuedRpc = {
+        id,
         method,
+        params,
         startedAt,
         write,
         timer,
@@ -589,26 +674,74 @@ export class CoreRpcSession {
         onResultSync,
         resolve,
         reject,
-      });
+      };
 
-      const payload = Buffer.from(encodeJsonRpcRequest(id, method, params));
-      const wire = this.framed
-        ? encodeFrame(0, FRAME_KIND.DATA, payload)
-        : Buffer.concat([payload, Buffer.from("\n")]);
-      try {
-        this.#socket.write(wire);
-      } catch (error) {
-        const entry = cleanup();
-        entry?.reject(
+      if (this.#waitingDrain || this.#pending.size >= this.#maxInFlight) {
+        this.#writeQueue.push(queued);
+        return;
+      }
+
+      this.#dispatchRpc(queued);
+    });
+  }
+
+  #dispatchRpc(queued: QueuedRpc): void {
+    this.#pending.set(queued.id, queued);
+    const payload = Buffer.from(encodeJsonRpcRequest(queued.id, queued.method, queued.params));
+    const wire = this.framed
+      ? encodeFrame(0, FRAME_KIND.DATA, payload)
+      : Buffer.concat([payload, Buffer.from("\n")]);
+    try {
+      const ok = this.#socket.write(wire);
+      if (!ok && !this.#waitingDrain && this.#state === "open") {
+        this.#waitingDrain = true;
+        this.#socket.once("drain", this.#onSocketDrain);
+      }
+    } catch (error) {
+      const entry = this.#pending.get(queued.id);
+      if (entry) {
+        this.#pending.delete(queued.id);
+        clearTimeout(entry.timer);
+        if (entry.signal && entry.onAbort) {
+          entry.signal.removeEventListener("abort", entry.onAbort);
+        }
+        entry.reject(
           new CoreSessionError("stream", "closed", {
-            method,
-            durationMs: Date.now() - startedAt,
-            outcomeUnknown: write,
+            method: entry.method,
+            durationMs: Date.now() - entry.startedAt,
+            outcomeUnknown: entry.write,
             cause: error,
           }),
         );
       }
-    });
+      this.#flushWriteQueue();
+    }
+  }
+
+  #flushWriteQueue(): void {
+    while (
+      this.#state === "open" &&
+      !this.#waitingDrain &&
+      this.#pending.size < this.#maxInFlight &&
+      this.#writeQueue.length > 0
+    ) {
+      const next = this.#writeQueue.shift();
+      if (!next) break;
+      this.#dispatchRpc(next);
+    }
+  }
+
+  readonly #onSocketDrain = (): void => {
+    this.#waitingDrain = false;
+    this.#flushWriteQueue();
+  };
+
+  /** 注册协议层 `CREDIT` 授信监听器。 */
+  addCreditListener(listener: CoreSessionCreditListener): () => void {
+    this.#creditListeners.add(listener);
+    return () => {
+      this.#creditListeners.delete(listener);
+    };
   }
 
   /** 注册服务端通知监听器（`event` / `missed` / `heartbeat`）。 */
@@ -776,6 +909,16 @@ export class CoreRpcSession {
             this.#handlePayload(payload);
             continue;
           }
+          if (channel === 0 && kind === FRAME_KIND.CREDIT) {
+            if (payload.length !== 4) {
+              this.#terminate("stream", "protocol_error", "Invalid CREDIT frame on channel 0.");
+              return;
+            }
+            this.#lastActivityAt = Date.now();
+            this.#scheduleIdleProbe();
+            this.#emitCredit(0, payload.readUInt32LE(0));
+            continue;
+          }
           if (channel > 0) {
             const eventChannel = this.#eventChannels.get(channel);
             if (eventChannel) {
@@ -791,7 +934,19 @@ export class CoreRpcSession {
                   }),
                   false,
                 );
-              } else if (kind !== FRAME_KIND.CREDIT) {
+              } else if (kind === FRAME_KIND.CREDIT) {
+                if (payload.length !== 4) {
+                  eventChannel.closeInternal(
+                    new CoreSessionError("stream", "protocol_error", {
+                      method: "events.subscribe",
+                      message: `Invalid CREDIT frame length ${payload.length} on event channel ${channel}.`,
+                    }),
+                    true,
+                  );
+                } else {
+                  this.#emitCredit(channel, payload.readUInt32LE(0));
+                }
+              } else {
                 eventChannel.closeInternal(
                   new CoreSessionError("stream", "protocol_error", {
                     method: "events.subscribe",
@@ -802,8 +957,8 @@ export class CoreRpcSession {
               }
               continue;
             }
-            if (kind === FRAME_KIND.CLOSE) {
-              // 主动退订发送 CLOSE 后收到的对端 CLOSE 回显：安全忽略，保持控制会话打开。
+            if (kind === FRAME_KIND.CLOSE || kind === FRAME_KIND.CREDIT) {
+              // 主动退订发送 CLOSE 后收到的对端 CLOSE/CREDIT 回显：安全忽略，保持控制会话打开。
               continue;
             }
           }
@@ -871,6 +1026,7 @@ export class CoreRpcSession {
     if (entry.signal && entry.onAbort) {
       entry.signal.removeEventListener("abort", entry.onAbort);
     }
+    this.#flushWriteQueue();
     if (message.kind === "error") {
       entry.reject(
         new CoreRpcError(message.error.kind, {
@@ -931,6 +1087,13 @@ export class CoreRpcSession {
     }
   }
 
+  #emitCredit(channel: number, bytes: number): void {
+    const event: CoreSessionCreditEvent = { channel, bytes };
+    for (const listener of this.#creditListeners) {
+      listener(event);
+    }
+  }
+
   #terminate(
     stage: CoreSessionErrorStage,
     code: CoreSessionErrorCode,
@@ -939,8 +1102,10 @@ export class CoreRpcSession {
   ): void {
     if (this.#state === "closed") return;
     this.#state = "closed";
+    this.#waitingDrain = false;
     this.#clearIdleTimer();
     this.#socket.off("data", this.#onData);
+    this.#socket.off("drain", this.#onSocketDrain);
     this.#socket.off("error", this.#onSocketError);
     this.#socket.off("close", this.#onSocketClose);
     if (!this.#socket.destroyed) this.#socket.destroy();
@@ -967,6 +1132,22 @@ export class CoreRpcSession {
     }
     this.#pending.clear();
 
+    for (const entry of this.#writeQueue.splice(0)) {
+      clearTimeout(entry.timer);
+      if (entry.signal && entry.onAbort) {
+        entry.signal.removeEventListener("abort", entry.onAbort);
+      }
+      entry.reject(
+        new CoreSessionError(stage, code, {
+          method: entry.method,
+          durationMs: Date.now() - entry.startedAt,
+          outcomeUnknown: false,
+          message,
+          ...(cause !== undefined && { cause }),
+        }),
+      );
+    }
+
     for (const eventChannel of this.#eventChannels.values()) {
       eventChannel.closeInternal(sessionError, false);
     }
@@ -978,6 +1159,7 @@ export class CoreRpcSession {
     this.#closeListeners.clear();
     this.#notificationListeners.clear();
     this.#heartbeatListeners.clear();
+    this.#creditListeners.clear();
     this.#resolveClosed(sessionError);
   }
 }

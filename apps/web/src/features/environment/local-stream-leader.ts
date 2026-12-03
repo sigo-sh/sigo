@@ -3,8 +3,6 @@ import {
   environmentDirectorySchema,
   localCoreStatusSchema,
   machineTargetStatusSchema,
-  type ClientTransportScope,
-  type EnvironmentProjectionState,
 } from "@sigo/environment/contract";
 import { z } from "zod";
 
@@ -17,11 +15,10 @@ const sharedProjectionSchema = z.object({
   generation: z.number().int().nonnegative(),
   directory: environmentDirectorySchema,
   localCore: localCoreStatusSchema,
-  machines: z.array(machineTargetStatusSchema),
+  machines: z.array(machineTargetStatusSchema).readonly(),
 });
 
-const sharedStateSchema = z.object({
-  kind: z.literal("state"),
+const sharedLocalProjectionStateSchema = z.object({
   status: z.enum(["connecting", "ready", "error", "local_unauthorized"]),
   transportScope: clientTransportScopeSchema,
   coreUnavailable: z.boolean(),
@@ -36,26 +33,17 @@ const sharedStateSchema = z.object({
   recoveries: z.number().int().nonnegative(),
 });
 
+const sharedStateSchema = sharedLocalProjectionStateSchema.extend({
+  kind: z.literal("state"),
+});
+
 const coordinatorMessageSchema = z.discriminatedUnion("kind", [
   sharedStateSchema,
   z.object({ kind: z.literal("sync") }),
   z.object({ kind: z.literal("reconnect") }),
 ]);
 
-export interface SharedLocalProjectionState {
-  readonly status: "connecting" | "ready" | "error" | "local_unauthorized";
-  readonly transportScope: ClientTransportScope;
-  readonly coreUnavailable: boolean;
-  readonly projection: EnvironmentProjectionState | undefined;
-  readonly updatedAt: number;
-  readonly errorUpdatedAt: number;
-  readonly disconnectedAt: number;
-  readonly errorMessage: string | null;
-  readonly streamDisconnected: boolean;
-  readonly retryAttempt: number;
-  readonly nextRetryAt: number | null;
-  readonly recoveries: number;
-}
+export type SharedLocalProjectionState = z.infer<typeof sharedLocalProjectionStateSchema>;
 
 export interface LocalStreamCoordinator {
   broadcast(state: SharedLocalProjectionState): void;

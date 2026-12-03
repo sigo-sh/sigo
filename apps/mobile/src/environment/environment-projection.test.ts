@@ -549,4 +549,42 @@ describe("MobileEnvironmentProjectionStore", () => {
     await flush();
     expect(stream.aborted).toBe(true);
   });
+
+  it("首连遇到 503 core_unavailable 时归因为 local_core 失联而非中继断链，并按退避持续重连直到恢复（Spec A3）", async () => {
+    const stream = new ControlledEventStream();
+    let attempts = 0;
+    const subscribe = vi.fn(async function* (_conn: EnvironmentConnection, signal: AbortSignal) {
+      attempts += 1;
+      if (attempts <= 2) {
+        throw new EnvironmentError(503, "core_unavailable");
+      }
+      yield* stream.events(signal);
+    });
+    const store = new MobileEnvironmentProjectionStore(fakeConnection(), {
+      subscribe,
+      retryMinMs: 15,
+      retryMaxMs: 30,
+    });
+
+    const release = store.retain();
+    await flush();
+
+    // 首次 503 core_unavailable：不进入 failed，不归因为 relay_disconnected，而是标记 coreUnavailable 并继续退避重连
+    expect(store.getSnapshot().phase).toBe("loading");
+    expect(store.getSnapshot().transport).toBe("connected");
+    expect(store.getSnapshot().coreUnavailable).toBe(true);
+
+    // 等待自动退避重试到第 3 次并收到首帧快照
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    expect(subscribe).toHaveBeenCalledTimes(3);
+
+    stream.push(snapshotEvent());
+    await flush();
+
+    expect(store.getSnapshot().phase).toBe("ready");
+    expect(store.getSnapshot().transport).toBe("connected");
+    expect(store.getSnapshot().coreUnavailable).toBe(false);
+    expect(store.getSnapshot().projection?.directory.cores[0]?.terminals[0]?.address).toBe("t1");
+    release();
+  });
 });

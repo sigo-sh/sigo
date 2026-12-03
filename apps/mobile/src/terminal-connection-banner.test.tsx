@@ -41,7 +41,11 @@ const LAST_FRAME = new Date(2026, 10, 30, 9, 7, 0).getTime();
 describe("TerminalConnectionBanner", () => {
   it("断流时用真实最后更新时间，并给出「重连」", () => {
     const renderer = render(
-      <TerminalConnectionBanner kind="disconnected" lastFrameAt={LAST_FRAME} onRetry={vi.fn()} />,
+      <TerminalConnectionBanner
+        issue={{ kind: "disconnected" }}
+        lastFrameAt={LAST_FRAME}
+        onRetry={vi.fn()}
+      />,
     );
     expect(textOf(byTestID(renderer, "terminal-connection-banner"))).toContain(
       "连接中断，正在重连",
@@ -53,7 +57,9 @@ describe("TerminalConnectionBanner", () => {
   });
 
   it("首次连接失败没有旧画面时如实说明，不编造时间", () => {
-    const renderer = render(<TerminalConnectionBanner kind="disconnected" onRetry={vi.fn()} />);
+    const renderer = render(
+      <TerminalConnectionBanner issue={{ kind: "disconnected" }} onRetry={vi.fn()} />,
+    );
     expect(textOf(byTestID(renderer, "terminal-connection-detail"))).toBe(
       "还没有收到可保留的终端画面。",
     );
@@ -64,7 +70,7 @@ describe("TerminalConnectionBanner", () => {
     const onRetry = vi.fn();
     const renderer = render(
       <TerminalConnectionBanner
-        kind="unavailable"
+        issue={{ kind: "unavailable" }}
         lastFrameAt={LAST_FRAME}
         onRetry={onRetry}
         onSpaces={onSpaces}
@@ -84,13 +90,15 @@ describe("TerminalConnectionBanner", () => {
   });
 
   it("iPad 失效只重查一次，第二次不再给无效按钮", () => {
-    const renderer = render(<TerminalConnectionBanner kind="unavailable" onRetry={vi.fn()} />);
+    const renderer = render(
+      <TerminalConnectionBanner issue={{ kind: "unavailable" }} onRetry={vi.fn()} />,
+    );
     expect(byTestID(renderer, "terminal-connection-banner-button").props.accessibilityLabel).toBe(
       "重新检查",
     );
 
     const exhausted = render(
-      <TerminalConnectionBanner kind="unavailable" retryExhausted onRetry={vi.fn()} />,
+      <TerminalConnectionBanner issue={{ kind: "unavailable" }} retryExhausted onRetry={vi.fn()} />,
     );
     expect(
       exhausted.container.queryAll(
@@ -103,7 +111,7 @@ describe("TerminalConnectionBanner", () => {
     const onRetry = vi.fn();
     const renderer = render(
       <TerminalConnectionBanner
-        kind="disconnected"
+        issue={{ kind: "disconnected" }}
         lastFrameAt={LAST_FRAME}
         reconnecting
         onRetry={onRetry}
@@ -120,8 +128,7 @@ describe("TerminalConnectionBanner", () => {
   it("四范围横幅区分环境传输中断、本机 core 失联、机器目标掉线与身份失配", () => {
     const transport = render(
       <TerminalConnectionBanner
-        kind="disconnected"
-        scope="transport"
+        issue={{ kind: "disconnected", scope: "transport" }}
         lastFrameAt={LAST_FRAME}
         onRetry={vi.fn()}
       />,
@@ -135,8 +142,7 @@ describe("TerminalConnectionBanner", () => {
 
     const localCore = render(
       <TerminalConnectionBanner
-        kind="disconnected"
-        scope="local_core"
+        issue={{ kind: "disconnected", scope: "local_core" }}
         lastFrameAt={LAST_FRAME}
         onRetry={vi.fn()}
       />,
@@ -150,9 +156,7 @@ describe("TerminalConnectionBanner", () => {
 
     const machineDown = render(
       <TerminalConnectionBanner
-        kind="disconnected"
-        scope="machine_target"
-        targetName="alpha"
+        issue={{ kind: "disconnected", scope: "machine_target", targetName: "alpha" }}
         lastFrameAt={LAST_FRAME}
         onRetry={vi.fn()}
       />,
@@ -167,10 +171,12 @@ describe("TerminalConnectionBanner", () => {
     const onSpaces = vi.fn();
     const mismatch = render(
       <TerminalConnectionBanner
-        kind="disconnected"
-        scope="machine_target"
-        targetName="alpha"
-        identityMismatch
+        issue={{
+          kind: "disconnected",
+          scope: "machine_target",
+          targetName: "alpha",
+          identityMismatch: true,
+        }}
         lastFrameAt={LAST_FRAME}
         onRetry={vi.fn()}
         onSpaces={onSpaces}

@@ -121,11 +121,18 @@ export class InputFlow {
       );
   }
 
-  /** 新代次首帧与本次输入权就绪后解除恢复门控。 */
+  /** 新代次首帧与本次输入权就绪后解除恢复门控；若有待确认的恢复期输入则一并送出。 */
   settleRecoveryGate(viewer: ViewerConnection): void {
     if (viewer.recoveryGate && !isRecoveryInputBlocked(viewer)) {
       viewer.recoveryGate = false;
       this.#ports.setRecoveryGated?.(false);
+      const deferred = viewer.pendingRecoveryInput?.splice(0);
+      const link = viewer.host;
+      if (deferred?.length && link?.canWrite()) {
+        for (const { value, trace, event, paste } of deferred) {
+          this.send(viewer, link, value, trace, event, paste);
+        }
+      }
     }
   }
 
@@ -213,13 +220,40 @@ export class InputFlow {
       return;
     }
     if (
-      isRecoveryInputBlocked(viewer) ||
       viewer.inputMode?.() === "blocked" ||
       !visible() ||
       !viewer.visible ||
       panel()?.closest("[hidden]")
     )
       return;
+    const recoveryBlocked = isRecoveryInputBlocked(viewer);
+    if (recoveryBlocked) {
+      // 首帧或控制流尚未就绪时严格拦截，不排队也不发起接管。
+      if (!viewer.painted || !viewer.control) return;
+      // 首帧与控制流已就绪但首次自动接管失败导致 recoveryGate 仍未解除时，
+      // 允许用户主动按键触发接管重试，但严格等取权确认解除门控后再送出输入，避免死锁。
+      const repeat = key?.action === "repeat";
+      if (repeat) return;
+      if (!event && new TextEncoder().encode(value).byteLength > MAX_TERMINAL_INPUT_BYTES) {
+        setError("输入太长，分几次发。");
+        return;
+      }
+      if (viewer.pendingInput.length >= 64) {
+        if (paste) setError("未能粘贴。输入队列已满，请稍后重试。");
+        return;
+      }
+      setNotice(undefined);
+      setUndelivered(undefined);
+      const trace = keyAt === undefined ? undefined : latencyTracer().begin(viewer, keyAt);
+      viewer.pendingInput.push({
+        value,
+        ...(trace !== undefined && { trace }),
+        ...(event && { event }),
+        ...(paste && { paste }),
+      });
+      if (!viewer.taking) void this.acquire(viewer);
+      return;
+    }
     const host = viewer.host;
     const writer = host?.canWrite() ? host : undefined;
     const repeat = key?.action === "repeat";
@@ -289,6 +323,7 @@ export class InputFlow {
     if (event.owner !== "self") {
       delete viewer.receipt;
       delete viewer.targetGrid;
+      if (viewer.pendingRecoveryInput?.length) viewer.pendingRecoveryInput.length = 0;
     }
     syncControl(viewer);
     this.settleRecoveryGate(viewer);
@@ -336,6 +371,7 @@ export class InputFlow {
       viewer.canClaim?.() !== false;
     const queued = viewer.pendingInput.splice(0);
     const forAttention = !queued.length;
+    const deferSendUntilConfirmed = Boolean(viewer.recoveryGate);
     if (!forAttention) setError("");
     const grid = preferredGrid(element, viewer.terminal);
     const relay = viewer.client.target.via === "relay";
@@ -353,8 +389,10 @@ export class InputFlow {
     if (!relay) link.take(grid, control.generation);
     viewer.targetGrid = grid;
     const sentBefore = link.sent;
-    for (const { value, trace, event, paste } of queued)
-      this.send(viewer, link, value, trace, event, paste);
+    if (!deferSendUntilConfirmed) {
+      for (const { value, trace, event, paste } of queued)
+        this.send(viewer, link, value, trace, event, paste);
+    }
     try {
       const receipt = screen
         ? await screen.then((result) => (result?.status === 200 ? result : undefined))
@@ -364,12 +402,25 @@ export class InputFlow {
       viewer.receipt = receipt;
       viewer.confirmViewport?.();
       viewer.inputHeld = true;
+      if (deferSendUntilConfirmed && queued.length > 0) {
+        viewer.pendingRecoveryInput = [...(viewer.pendingRecoveryInput ?? []), ...queued];
+      }
       this.settleRecoveryGate(viewer);
+      // 若此时已非恢复门控（如早先已被 settle），兜底发出尚未发送的队列。
+      if (deferSendUntilConfirmed && !viewer.recoveryGate && viewer.pendingRecoveryInput?.length) {
+        const rest = viewer.pendingRecoveryInput.splice(0);
+        if (link.canWrite()) {
+          for (const { value, trace, event, paste } of rest) {
+            this.send(viewer, link, value, trace, event, paste);
+          }
+        }
+      }
       if (viewer.visible && viewer.visibilityRevision === revision) syncControl(viewer);
     } catch (error) {
       if (!current()) return;
       link.release();
       if (viewer.targetGrid === grid) delete viewer.targetGrid;
+      if (viewer.pendingRecoveryInput?.length) viewer.pendingRecoveryInput.length = 0;
       // 同一终端从旧槽换到新槽时，旧槽释放也会推进代次。等到新的无人持有回执，再为同一张票接管。
       if (
         forAttention &&

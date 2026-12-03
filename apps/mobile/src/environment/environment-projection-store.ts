@@ -1,9 +1,16 @@
 import type { ApprovalStatus } from "@sigo/access/contract";
 import {
-  applyEnvironmentStreamEvent,
-  type ClientTransportScope,
-  type EnvironmentProjectionState,
-  type EnvironmentStreamEvent,
+  computeEnvironmentStreamRetryDelay,
+  DEFAULT_APPROVAL_POLL_MS,
+  DEFAULT_ENVIRONMENT_STREAM_RETRY_MAX_MS,
+  DEFAULT_ENVIRONMENT_STREAM_RETRY_MIN_MS,
+  pauseWithWake,
+  reduceEnvironmentStreamEvent,
+} from "@sigo/environment/client";
+import type {
+  ClientTransportScope,
+  EnvironmentProjectionState,
+  EnvironmentStreamEvent,
 } from "@sigo/environment/contract";
 
 import { readApprovalStatus, subscribeEnvironment } from "../environment-api.ts";
@@ -20,10 +27,7 @@ import type { ComputerRefusal } from "./open-computer.ts";
 //   安全中止流节省电量，回前台或网络恢复立即重连对齐最新状态。
 
 /** 等待批准时多久查一次状态：批准后要「自动打开」。 */
-export const APPROVAL_POLL_MS = 2_000;
-/** 环境投影流断链后的指数退避范围（仅针对客户端到中继/Companion 传输层）。 */
-const STREAM_RETRY_MIN_MS = 500;
-const STREAM_RETRY_MAX_MS = 15_000;
+export const APPROVAL_POLL_MS = DEFAULT_APPROVAL_POLL_MS;
 /** 流正常结束（EOF）时做一次轻量访问复核的超时，用于及时识别设备撤销。 */
 const ACCESS_PROBE_TIMEOUT_MS = 4_000;
 
@@ -35,6 +39,8 @@ export interface MobileEnvironmentProjectionState {
   readonly waiting: WaitingApproval | undefined;
   readonly refusal: ComputerRefusal | undefined;
   readonly transport: ClientTransportScope;
+  /** Companion 已连通但本机 core 不可用（503 `core_unavailable`），需归因为 `local_core` 并持续退避重连。 */
+  readonly coreUnavailable: boolean;
   readonly updatedAt: number;
   readonly disconnectedAt: number | undefined;
   readonly recoveries: number;
@@ -46,6 +52,7 @@ const INITIAL_STATE: MobileEnvironmentProjectionState = {
   waiting: undefined,
   refusal: undefined,
   transport: "reconnecting",
+  coreUnavailable: false,
   updatedAt: 0,
   disconnectedAt: undefined,
   recoveries: 0,
@@ -66,27 +73,10 @@ export interface EnvironmentProjectionStoreOptions {
   probeTimeoutMs?: number;
 }
 
-function isLocalCoreDisconnected(projection: EnvironmentProjectionState | undefined): boolean {
-  const state = projection?.localCore.state;
-  return state === "reconnecting" || state === "unreachable";
-}
-
-function pauseWithWake(ms: number, signal: AbortSignal, wake: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted || wake.aborted) {
-      resolve();
-      return;
-    }
-    const timer = setTimeout(done, ms);
-    function done() {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      wake.removeEventListener("abort", done);
-      resolve();
-    }
-    signal.addEventListener("abort", done, { once: true });
-    wake.addEventListener("abort", done, { once: true });
-  });
+function isCoreUnavailableError(error: unknown): boolean {
+  return (
+    error instanceof EnvironmentError && error.status === 503 && error.code === "core_unavailable"
+  );
 }
 
 function classifyAccessError(error: unknown): ComputerRefusal | undefined {
@@ -124,8 +114,8 @@ export class MobileEnvironmentProjectionStore {
     this.#subscribe = options.subscribe ?? subscribeEnvironment;
     this.#readApproval = options.readApproval ?? readApprovalStatus;
     this.#approvalPollMs = options.approvalPollMs ?? APPROVAL_POLL_MS;
-    this.#retryMinMs = options.retryMinMs ?? STREAM_RETRY_MIN_MS;
-    this.#retryMaxMs = options.retryMaxMs ?? STREAM_RETRY_MAX_MS;
+    this.#retryMinMs = options.retryMinMs ?? DEFAULT_ENVIRONMENT_STREAM_RETRY_MIN_MS;
+    this.#retryMaxMs = options.retryMaxMs ?? DEFAULT_ENVIRONMENT_STREAM_RETRY_MAX_MS;
     this.#probeTimeoutMs = options.probeTimeoutMs ?? ACCESS_PROBE_TIMEOUT_MS;
   }
 
@@ -230,6 +220,7 @@ export class MobileEnvironmentProjectionStore {
       waiting: undefined,
       refusal: reason,
       transport: "unauthorized",
+      coreUnavailable: false,
       updatedAt: this.#state.updatedAt,
       disconnectedAt: Date.now(),
       recoveries: this.#state.recoveries,
@@ -247,6 +238,7 @@ export class MobileEnvironmentProjectionStore {
       waiting: current,
       refusal: undefined,
       transport: "reconnecting",
+      coreUnavailable: false,
       updatedAt: Date.now(),
       disconnectedAt: undefined,
       recoveries: this.#state.recoveries,
@@ -329,28 +321,27 @@ export class MobileEnvironmentProjectionStore {
           for await (const event of this.#subscribe(this.#connection, signal)) {
             if (signal.aborted) return;
             attempt = 0;
-            const baseline = this.#forceSnapshotReset ? undefined : this.#state.projection;
-            const applied = applyEnvironmentStreamEvent(baseline, event);
-            if (applied.resyncRequired) {
+            const current = this.#state;
+            const reduced = reduceEnvironmentStreamEvent(current.projection, event, {
+              forceReset: this.#forceSnapshotReset,
+              hadDisconnection: current.transport !== "connected" || current.coreUnavailable,
+            });
+            if (reduced.kind === "resync") {
               this.#forceSnapshotReset = true;
               resyncImmediate = true;
               break;
             }
-            const nextProjection = applied.state;
-            if (!nextProjection) continue;
+            const nextProjection = reduced.state;
             this.#forceSnapshotReset = false;
 
-            const current = this.#state;
-            const recovered =
-              current.projection !== undefined &&
-              (current.transport !== "connected" || isLocalCoreDisconnected(current.projection)) &&
-              !isLocalCoreDisconnected(nextProjection);
+            const recovered = reduced.recovered && current.projection !== undefined;
             this.#setState({
               phase: "ready",
               projection: nextProjection,
               waiting: undefined,
               refusal: undefined,
               transport: "connected",
+              coreUnavailable: false,
               updatedAt: Date.now(),
               disconnectedAt: undefined,
               recoveries: recovered ? current.recoveries + 1 : current.recoveries,
@@ -390,24 +381,33 @@ export class MobileEnvironmentProjectionStore {
             this.#enterRefused(refusal);
             return;
           }
-          if (this.#state.projection === undefined) {
+          if (isCoreUnavailableError(error)) {
+            // Companion 已连通但本机 core 尚不可用（503 core_unavailable）：
+            // 归因为 local_core 失联而非中继断链，并继续按退避重连直到恢复。
+            this.#markCoreUnavailable();
+          } else if (this.#state.projection === undefined) {
             this.#setState({
               phase: "failed",
               projection: undefined,
               waiting: undefined,
               refusal: undefined,
               transport: "relay_disconnected",
+              coreUnavailable: false,
               updatedAt: this.#state.updatedAt,
               disconnectedAt: Date.now(),
               recoveries: this.#state.recoveries,
             });
             return;
+          } else {
+            this.#markTransportDisconnected();
           }
-          this.#markTransportDisconnected();
         }
 
         if (signal.aborted) return;
-        const delay = Math.min(this.#retryMinMs * 2 ** attempt, this.#retryMaxMs);
+        const delay = computeEnvironmentStreamRetryDelay(attempt, {
+          minMs: this.#retryMinMs,
+          maxMs: this.#retryMaxMs,
+        });
         attempt += 1;
         const waitWake = new AbortController();
         this.#wake = waitWake;
@@ -421,12 +421,24 @@ export class MobileEnvironmentProjectionStore {
     }
   }
 
+  #markCoreUnavailable(): void {
+    const current = this.#state;
+    this.#setState({
+      ...current,
+      phase: current.projection ? "ready" : "loading",
+      transport: "connected",
+      coreUnavailable: true,
+      disconnectedAt: current.disconnectedAt ?? Date.now(),
+    });
+  }
+
   #markTransportDisconnected(): void {
     const current = this.#state;
     this.#setState({
       ...current,
       phase: current.projection ? "ready" : "loading",
       transport: "reconnecting",
+      coreUnavailable: false,
       disconnectedAt: current.disconnectedAt ?? Date.now(),
     });
   }

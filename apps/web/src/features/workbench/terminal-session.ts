@@ -415,7 +415,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     });
   }
 
-  async function observeControlOnce(nativeHost: boolean) {
+  async function observeControlOnce() {
     // Companion 的流只带控制事件（接管、在场），不带终端输出（`output: false`，桌面主进程也只转发这种流）。
     let firstInStream = true;
     const initialBackground = Boolean(viewportKey) || !viewer.requestedVisibility;
@@ -442,9 +442,13 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
         flow.applyControl(viewer, event, sessionGeneration);
         syncVisibility(event.streamId);
         resizeToViewport();
-        // 窗格刚挂上（打开、切到这个标签）或 Companion 重启重新对齐控制流时按注意接管；
-        // 之后的控制事件（别处接手）不抢回；自动恢复时不抢走其他设备持有的输入权。
-        if (first) flow.claim(viewer, { autoRecovery: ports.recovery || nativeHost });
+        // 窗格刚挂上（打开、切到这个标签）按 ADR-0016 正常注意接管；
+        // 仅在真正恢复挂载、Host 断流恢复或 Companion 控制流重连时走 autoRecovery（不抢他端持权）。
+        if (first) {
+          flow.claim(viewer, {
+            autoRecovery: ports.recovery || Boolean(viewer.recoveryGate) || reconnected,
+          });
+        }
       } else if (event.kind === "data") {
         // 尺寸以 Host 的尺寸帧为准；万一流里带了输出也只记数不画（开发面板「经主进程的输出」应恒为 0）。
         noteMainProcessOutput(atob(event.data).length);
@@ -454,7 +458,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
 
   async function observeControl(nativeHost: boolean) {
     if (!nativeHost) {
-      await observeControlOnce(false);
+      await observeControlOnce();
       if (!signal.aborted) {
         if (!viewer.visible) expireHidden();
         ports.setStatus("closed");
@@ -467,7 +471,7 @@ export function startTerminalSession(ports: TerminalSessionPorts): TerminalSessi
     let retryMs = 500;
     while (!signal.aborted) {
       try {
-        await observeControlOnce(true);
+        await observeControlOnce();
         retryMs = 500;
       } catch (error: unknown) {
         if (signal.aborted) return;

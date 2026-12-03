@@ -37,6 +37,7 @@ async function startFramedEventCore(socketPath: string) {
   let activeFramed = false;
   const closedByClient: number[] = [];
   let coalesceFirstEvent = false;
+  let coalesceCloseAfterFirstEvent = false;
   let useNullChannel = false;
 
   const sendFramed = (socket: Socket, framed: boolean, channel: number, payload: object) => {
@@ -130,12 +131,14 @@ async function startFramedEventCore(socketPath: string) {
             },
           }),
         );
-        socket.write(
-          Buffer.concat([
-            encodeFrame(0, FRAME_KIND.DATA, replyPayload),
-            encodeFrame(channel, FRAME_KIND.DATA, eventPayload),
-          ]),
-        );
+        const frames = [
+          encodeFrame(0, FRAME_KIND.DATA, replyPayload),
+          encodeFrame(channel, FRAME_KIND.DATA, eventPayload),
+        ];
+        if (coalesceCloseAfterFirstEvent) {
+          frames.push(encodeFrame(channel, FRAME_KIND.CLOSE, Buffer.alloc(0)));
+        }
+        socket.write(Buffer.concat(frames));
         return;
       }
       if (framed) socket.write(encodeFrame(0, FRAME_KIND.DATA, replyPayload));
@@ -160,8 +163,21 @@ async function startFramedEventCore(socketPath: string) {
     setCoalesceFirstEvent(value: boolean) {
       coalesceFirstEvent = value;
     },
+    setCoalesceCloseAfterFirstEvent(value: boolean) {
+      coalesceCloseAfterFirstEvent = value;
+    },
     setUseNullChannel(value: boolean) {
       useNullChannel = value;
+    },
+    sendCredit(channel: number, bytes: number) {
+      if (!activeSocket) throw new Error("No active socket");
+      const credit = Buffer.allocUnsafe(4);
+      credit.writeUInt32LE(bytes);
+      activeSocket.write(encodeFrame(channel, FRAME_KIND.CREDIT, credit));
+    },
+    sendInvalidCredit(channel: number) {
+      if (!activeSocket) throw new Error("No active socket");
+      activeSocket.write(encodeFrame(channel, FRAME_KIND.CREDIT, Buffer.from([1, 2])));
     },
     sendOnChannel(channel: number, message: object) {
       if (!activeSocket) throw new Error("No active socket");
@@ -324,6 +340,105 @@ describe("CoreRpcSession framed events.subscribe", () => {
       expect(received).toHaveLength(1);
       expect(received[0]).toMatchObject({ kind: "event", seq: 15, type: "labels", terminal: "t1" });
       sub.close();
+    } finally {
+      session.close();
+    }
+  });
+
+  test("同 chunk 返回 reply + 增量事件 + CLOSE 时，延迟注册 onEvent/onClose 仍完整收到事件与关闭且控制会话不中断", async () => {
+    const socketPath = join(root, "core-same-chunk-close.sock");
+    const core = await startFramedEventCore(socketPath);
+    core.setCoalesceFirstEvent(true);
+    core.setCoalesceCloseAfterFirstEvent(true);
+
+    const session = await CoreRpcSession.connect(socketPath);
+    try {
+      const sub = await session.subscribeEvents();
+      expect(sub.initial.seq).toBe(10);
+      expect(sub.state).toBe("closed");
+
+      const received: CoreEventNotification[] = [];
+      sub.onEvent((event) => received.push(event));
+      expect(received).toEqual([
+        {
+          kind: "event",
+          seq: 11,
+          type: "title",
+          terminal: "t1",
+          data: { title: "same-chunk-title" },
+          generation: session.generation,
+        },
+      ]);
+
+      let closedError: CoreSessionError | undefined;
+      sub.onClose((err) => {
+        closedError = err;
+      });
+      expect(closedError).toBeInstanceOf(CoreSessionError);
+      expect(closedError?.stage).toBe("stream");
+      expect(closedError?.code).toBe("closed");
+      expect(session.state).toBe("open");
+    } finally {
+      session.close();
+    }
+  });
+
+  test("事件缓冲超出 maxBufferedEvents 上限时安全关闭事件订阅，不销毁底层控制会话", async () => {
+    const socketPath = join(root, "core-ev-backpressure.sock");
+    const core = await startFramedEventCore(socketPath);
+    const session = await CoreRpcSession.connect(socketPath);
+    try {
+      const sub = await session.subscribeEvents({ maxBufferedEvents: 2 });
+      expect(sub.channel).toBe(1);
+
+      // 不注册 onEvent，让缓冲超过上限 2（第 3 条触发背压保护）
+      for (const seq of [11, 12, 13]) {
+        core.sendOnChannel(1, {
+          jsonrpc: "2.0",
+          method: "event",
+          params: { seq, type: "title", terminal: "t1", data: { title: `t-${seq}` } },
+        });
+      }
+
+      const err = await sub.closed;
+      expect(err).toBeInstanceOf(CoreSessionError);
+      expect(err.stage).toBe("stream");
+      expect(err.code).toBe("backpressure");
+      expect(session.state).toBe("open");
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(core.stats().closedByClient).toEqual([1]);
+    } finally {
+      session.close();
+    }
+  });
+
+  test("合法 FRAME_KIND.CREDIT 通知 onCredit 钩子且不中断会话，非法长度 CREDIT 关闭对应通道或会话", async () => {
+    const socketPath = join(root, "core-ev-credit.sock");
+    const core = await startFramedEventCore(socketPath);
+    const credits: { channel: number; bytes: number }[] = [];
+    const session = await CoreRpcSession.connect(socketPath, {
+      onCredit: (event) => credits.push(event),
+    });
+    try {
+      const sub = await session.subscribeEvents();
+      expect(sub.channel).toBe(1);
+
+      core.sendCredit(0, 4096);
+      core.sendCredit(1, 8192);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(credits).toEqual([
+        { channel: 0, bytes: 4096 },
+        { channel: 1, bytes: 8192 },
+      ]);
+      expect(session.state).toBe("open");
+      expect(sub.state).toBe("open");
+
+      // 事件通道收到非法 CREDIT 长度时仅关闭该事件通道，不影响控制会话。
+      core.sendInvalidCredit(1);
+      const err = await sub.closed;
+      expect(err.stage).toBe("stream");
+      expect(err.code).toBe("protocol_error");
+      expect(session.state).toBe("open");
     } finally {
       session.close();
     }

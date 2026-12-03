@@ -29,32 +29,6 @@ export interface CoreLogRecordInput {
   readonly terminals?: number;
 }
 
-const STAGE_LABEL: Record<CoreLogStage, string> = {
-  connect: "建连",
-  handshake: "握手",
-  rpc: "RPC",
-  heartbeat: "心跳",
-  close: "连接关闭",
-  identity: "身份核对",
-  select: "改选",
-};
-
-const CODE_LABEL: Readonly<Record<string, string>> = {
-  ok: "正常",
-  timeout: "超时",
-  closed: "已关闭",
-  connect_failed: "建连失败",
-  handshake_failed: "握手失败",
-  protocol_error: "协议异常",
-  identity_changed: "core 身份已变化",
-  aborted: "已取消",
-  unavailable: "不可用",
-  no_socket: "未找到 socket",
-  power_suspend: "系统休眠暂停监测",
-  power_resume: "系统唤醒主动复核",
-  selected: "已切换",
-};
-
 function sanitizeCode(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed || !SAFE_CODE_PATTERN.test(trimmed) || SENSITIVE_PATTERN.test(trimmed)) {
@@ -119,7 +93,7 @@ function extractSafeError(error: unknown): {
     return { stage: "rpc", code };
   }
   if (typeof error === "object" && error !== null && "code" in error) {
-    const rawCode = (error as { code?: unknown }).code;
+    const rawCode = error.code;
     if (typeof rawCode === "string" && SAFE_CODE_PATTERN.test(rawCode)) {
       return { stage: "connect", code: sanitizeCode(rawCode) };
     }
@@ -128,35 +102,11 @@ function extractSafeError(error: unknown): {
   return { stage: "connect", code: "unknown_error" };
 }
 
-function formatSafeDetail(
-  sockets: readonly string[],
-  input: {
-    kind: CoreLogKind;
-    stage: CoreLogStage;
-    code: string;
-    outcome: CoreLogOutcome;
-    durationMs?: number;
-    attempt?: number;
-    terminals?: number;
-  },
-): string {
-  const prefix = sockets.length ? sockets.join("、") : "本机没有找到 core socket";
-  if (input.kind === "selected") {
-    return prefix;
-  }
-  const parts: string[] = [];
-  if (input.kind === "connected") {
-    if (input.terminals !== undefined) parts.push(`${input.terminals} 个终端`);
-    if (input.outcome === "recovered") parts.push("已恢复");
-  } else {
-    const stageText = STAGE_LABEL[input.stage];
-    const codeText = CODE_LABEL[input.code] ?? input.code;
-    parts.push(`${stageText}${codeText === "正常" ? "" : `：${codeText}`}`);
-  }
-  if (input.durationMs !== undefined) parts.push(`${input.durationMs}ms`);
-  if (input.attempt !== undefined && input.attempt > 0) parts.push(`第 ${input.attempt} 次重试`);
-  const summary = parts.length ? `${prefix} · ${parts.join(" · ")}` : prefix;
-  return summary.length > 512 ? summary.slice(0, 512) : summary;
+/** 仅保留脱敏后的结构化目标标识（socket 路径），阶段/错误码/重试次数/耗时交由客户端壳按结构化字段格式化展示。 */
+function formatSafeTargetDetail(sockets: readonly string[]): string {
+  if (!sockets.length) return "";
+  const joined = sockets.join("、");
+  return joined.length > 512 ? joined.slice(0, 512) : joined;
 }
 
 export class CoreLog {
@@ -175,7 +125,6 @@ export class CoreLog {
     const durationMs = sanitizeInt(input.durationMs);
     const attempt = sanitizeInt(input.attempt);
     const generation = sanitizeInt(input.generation);
-    const terminals = sanitizeInt(input.terminals);
 
     if (input.kind === "unreachable" || input.kind === "reconnecting") {
       this.#hadFailure = true;
@@ -183,15 +132,7 @@ export class CoreLog {
       this.#hadFailure = false;
     }
 
-    const detail = formatSafeDetail(sockets, {
-      kind: input.kind,
-      stage: input.stage,
-      code,
-      outcome: input.outcome,
-      ...(durationMs !== undefined && { durationMs }),
-      ...(attempt !== undefined && { attempt }),
-      ...(terminals !== undefined && { terminals }),
-    });
+    const detail = formatSafeTargetDetail(sockets);
 
     const last = this.#entries.at(-1);
     if (

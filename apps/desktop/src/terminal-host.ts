@@ -6,6 +6,7 @@ import {
   type WebContents,
 } from "electron";
 
+import type { TerminalHostDiagnosticEvent } from "./process-log.ts";
 import {
   TerminalHostSupervisor,
   type TerminalHostProcessState,
@@ -31,7 +32,13 @@ export class TerminalHostProcess {
   readonly #supervisor: TerminalHostSupervisor<WebContents, MessagePortMain>;
   readonly #targets = new Set<WebContents>();
 
-  constructor(entry: string, options?: { baseDelayMs?: number }) {
+  constructor(
+    entry: string,
+    options?: {
+      baseDelayMs?: number;
+      onDiagnostic?: (event: TerminalHostDiagnosticEvent) => void;
+    },
+  ) {
     this.#supervisor = new TerminalHostSupervisor({
       fork() {
         const child = utilityProcess.fork(entry, [], {
@@ -56,6 +63,7 @@ export class TerminalHostProcess {
       alive: (target) => !target.isDestroyed(),
       now: () => performance.now(),
       ...(options?.baseDelayMs !== undefined && { baseDelayMs: options.baseDelayMs }),
+      ...(options?.onDiagnostic && { onDiagnostic: options.onDiagnostic }),
       onStateChange: (state) => this.#broadcastStatus(state),
       log: (message) => console.error(message),
     });

@@ -88,11 +88,15 @@ export async function execSessionProgram(
   if (typeof result !== "object" || result === null || !("code" in result)) {
     throw new Error("Invalid machine.exec reply.");
   }
-  const { code, stdout, stderr, timed_out, truncated } = result as Record<string, unknown>;
+  const code = result.code;
+  const stdout = "stdout" in result ? result.stdout : undefined;
+  const stderr = "stderr" in result ? result.stderr : undefined;
+  const timedOut = "timed_out" in result ? result.timed_out : undefined;
+  const truncated = "truncated" in result ? result.truncated : undefined;
   if (code !== null && typeof code !== "number") throw new Error("Invalid machine.exec reply.");
   return {
     code: code ?? null,
-    timedOut: timed_out === true,
+    timedOut: timedOut === true,
     truncated: truncated === true,
     stdout: decodeBase64(stdout ?? ""),
     stderr: decodeBase64(stderr ?? ""),

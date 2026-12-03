@@ -80,6 +80,8 @@ export interface ViewerConnection {
   confirmViewport?: () => void;
   /** 接管回执到达前收到的输入：按顺序排队，拿到回执后原样送出，不丢也不重。 */
   pendingInput: PendingInput[];
+  /** 恢复门控期间已取回执但等待 Host `active` 确认的输入；门控解除后立即按序送出，失权/关闭时丢弃。 */
+  pendingRecoveryInput?: PendingInput[];
   /** 正在请求隐式接管；期间的输入继续排队。 */
   taking?: AbortController;
   /** 第一帧已画出。之前不接管：先按字宽算行列，也免得在画面出来前改尺寸。 */

@@ -120,6 +120,7 @@ function makeStoreState(
     waiting: undefined,
     refusal: undefined,
     transport: "connected",
+    coreUnavailable: false,
     updatedAt: 1_000,
     disconnectedAt: undefined,
     recoveries: 0,
@@ -153,6 +154,13 @@ describe("connection-scope 四范围故障判定", () => {
     );
     expect(coreLost?.scope).toBe("local_core");
     expect(coreLost?.title).toContain("本机 core 失联");
+
+    // 首连 503 core_unavailable（尚无 projection）：仍归因为 local_core 失联而非中继断链
+    const initialCoreUnavailable = resolveComputerBanner(
+      makeStoreState({ phase: "loading", projection: undefined, coreUnavailable: true }),
+    );
+    expect(initialCoreUnavailable?.scope).toBe("local_core");
+    expect(initialCoreUnavailable?.title).toContain("本机 core 失联");
 
     // 环境传输中断
     const transportLost = resolveComputerBanner(makeStoreState({ transport: "reconnecting" }));

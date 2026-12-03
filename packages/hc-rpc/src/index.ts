@@ -50,6 +50,8 @@ export {
   DEFAULT_CONNECT_TIMEOUT_MS,
   DEFAULT_HANDSHAKE_TIMEOUT_MS,
   DEFAULT_IDLE_HEARTBEAT_MS,
+  DEFAULT_MAX_BUFFERED_EVENTS,
+  DEFAULT_MAX_IN_FLIGHT,
   DEFAULT_PROBE_TIMEOUT_MS,
   DEFAULT_RPC_TIMEOUT_MS,
   probeCoreAlive,
@@ -61,6 +63,8 @@ export {
   type CoreRpcCallOptions,
   type CoreRpcSessionOptions,
   type CoreSessionCloseListener,
+  type CoreSessionCreditEvent,
+  type CoreSessionCreditListener,
   type CoreSessionHeartbeatListener,
   type CoreSessionNotification,
   type CoreSessionNotificationListener,
@@ -103,13 +107,19 @@ export type Grid = { cols: number; rows: number };
 export type ViewerCommand = { kind: "data"; data: Uint8Array } | ({ kind: "resize" } & Grid);
 export type SendViewerCommand = (command: ViewerCommand) => boolean;
 
+export interface ObserveCoreOptions {
+  /** 可选复用已有的本机 core 共享控制会话，避免远端/旧 core 尺寸轮询额外建连。 */
+  session?: CoreRpcSession;
+}
+
 export function observeCore(
   path: string,
   coreId: string,
   address: string,
   signal: AbortSignal,
+  options?: ObserveCoreOptions,
 ): AsyncGenerator<CoreObserveEvent> {
-  return readViewer(path, coreId, address, signal);
+  return readViewer(path, coreId, address, signal, undefined, options?.session);
 }
 
 export async function openActiveCore(
@@ -195,6 +205,7 @@ async function* readViewer(
   address: string,
   signal: AbortSignal,
   active?: { grid: Grid; onReady: (send: SendViewerCommand) => void },
+  sharedSession?: CoreRpcSession,
 ): AsyncGenerator<CoreObserveEvent> {
   const socket = createConnection({ path, signal });
   const reader = new CoreReader(socket);
@@ -336,25 +347,37 @@ async function* readViewer(
 
     async function* pollGrids(): AsyncGenerator<CoreObserveEvent> {
       let delay = GRID_POLL_MS;
-      let pollSession: CoreRpcSession | undefined;
+      let ownedPollSession: CoreRpcSession | undefined;
       try {
         while (!pollSignal.aborted) {
           await waitFor(delay, pollSignal);
           if (pollSignal.aborted) return;
           let facts: unknown;
+          const useShared =
+            sharedSession !== undefined &&
+            sharedSession.state === "open" &&
+            sharedSession.coreId === coreId;
           try {
-            if (!pollSession || pollSession.state !== "open") {
-              pollSession?.close();
-              pollSession = await CoreRpcSession.connect(path, {
-                expectedCoreId: coreId,
-                signal: pollSignal,
-              });
+            let activeSession: CoreRpcSession;
+            if (useShared) {
+              activeSession = sharedSession;
+            } else {
+              if (!ownedPollSession || ownedPollSession.state !== "open") {
+                ownedPollSession?.close();
+                ownedPollSession = await CoreRpcSession.connect(path, {
+                  expectedCoreId: coreId,
+                  signal: pollSignal,
+                });
+              }
+              activeSession = ownedPollSession;
             }
-            facts = await readSessionTerminal(pollSession, address, pollSignal);
+            facts = await readSessionTerminal(activeSession, address, pollSignal);
           } catch {
             if (pollSignal.aborted) return;
-            pollSession?.close();
-            pollSession = undefined;
+            if (!useShared) {
+              ownedPollSession?.close();
+              ownedPollSession = undefined;
+            }
             delay = Math.min(delay * 2, GRID_POLL_MAX_MS);
             continue;
           }
@@ -384,7 +407,7 @@ async function* readViewer(
           yield { kind: "resize", cols, rows };
         }
       } finally {
-        pollSession?.close();
+        ownedPollSession?.close();
         pollAbort.abort();
       }
     }

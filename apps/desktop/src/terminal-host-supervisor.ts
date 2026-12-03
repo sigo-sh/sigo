@@ -1,3 +1,5 @@
+import type { TerminalHostDiagnosticEvent } from "./process-log.ts";
+
 /** Host 子进程在监管里用到的成员（Electron 的 utilityProcess 由 terminal-host.ts 适配）。 */
 export interface TerminalHostChild<Port> {
   /** 把一对端口的 Host 那头交给进程（`{kind: "connect"}`）。 */
@@ -28,6 +30,8 @@ export interface TerminalHostSupervisorOptions<Target, Port> {
   baseDelayMs?: number;
   /** Host 子进程运行/重启/停止状态变化回调。 */
   onStateChange?(state: TerminalHostProcessState): void;
+  /** Host 退出/重启/恢复的结构化脱敏诊断回调。 */
+  onDiagnostic?(event: TerminalHostDiagnosticEvent): void;
   log(message: string): void;
 }
 
@@ -58,6 +62,7 @@ export class TerminalHostSupervisor<Target, Port> {
   #spawnedAt = 0;
   /** 连续没稳定下来的重启次数。 */
   #failures = 0;
+  #hadUnexpectedExit = false;
   #restart: ReturnType<typeof setTimeout> | undefined;
   #stopped = false;
   #state: TerminalHostProcessState = { state: "running" };
@@ -118,7 +123,14 @@ export class TerminalHostSupervisor<Target, Port> {
       if (this.#child !== child) return;
       this.#spawned = true;
       this.#spawnedAt = this.#options.now();
+      const recovered = this.#hadUnexpectedExit;
+      this.#hadUnexpectedExit = false;
       this.#setState({ state: "running" });
+      this.#options.onDiagnostic?.({
+        kind: "running",
+        attempt: this.#failures,
+        recovered,
+      });
       const waiting = [...this.#pending];
       this.#pending.clear();
       for (const target of waiting) this.#hand(target);
@@ -129,24 +141,39 @@ export class TerminalHostSupervisor<Target, Port> {
       this.#child = undefined;
       this.#spawned = false;
       if (this.#stopped) return;
+      this.#hadUnexpectedExit = true;
       this.#options.log(`终端 Host 进程退出：${code}`);
       if (ran >= TERMINAL_HOST_RESTART.stableMs) this.#failures = 0;
-      this.#scheduleRestart();
+      this.#scheduleRestart(code);
     });
   }
 
-  #scheduleRestart(): void {
+  #scheduleRestart(exitCode: number): void {
     for (const target of this.#targets)
       if (!this.#options.alive(target)) this.#targets.delete(target);
     // 重启后要交接的窗口：之前要过端口的全部（含还没交接上的）。
     for (const target of this.#targets) this.#pending.add(target);
-    if (this.#pending.size === 0) return;
+    if (this.#pending.size === 0) {
+      this.#options.onDiagnostic?.({
+        kind: "exited",
+        exitCode,
+        attempt: this.#failures,
+        stopped: false,
+      });
+      return;
+    }
     if (this.#failures >= TERMINAL_HOST_RESTART.maxAttempts) {
       this.#options.log(
         `终端 Host 连续 ${this.#failures} 次重启都没稳定下来，停止重启；重新载入页面会再试`,
       );
       this.#pending.clear();
       this.#setState({ state: "stopped", attempt: this.#failures, nextRetryAt: null });
+      this.#options.onDiagnostic?.({
+        kind: "exited",
+        exitCode,
+        attempt: this.#failures,
+        stopped: true,
+      });
       return;
     }
     const baseDelay = this.#options.baseDelayMs ?? TERMINAL_HOST_RESTART.baseDelayMs;
@@ -154,6 +181,12 @@ export class TerminalHostSupervisor<Target, Port> {
     this.#failures++;
     const wallNow = this.#options.wallNow?.() ?? Date.now();
     this.#setState({ state: "restarting", attempt: this.#failures, nextRetryAt: wallNow + delay });
+    this.#options.onDiagnostic?.({
+      kind: "exited",
+      exitCode,
+      attempt: this.#failures,
+      stopped: false,
+    });
     this.#restart = setTimeout(() => {
       this.#restart = undefined;
       if (!this.#stopped && !this.#child) this.#start();

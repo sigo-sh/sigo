@@ -1,4 +1,9 @@
-import type { CoreLogEntry, CoreLogOutcome, CoreLogStage } from "@sigo/environment/contract";
+import type {
+  CoreLogEntry,
+  CoreLogOutcome,
+  CoreLogScope,
+  CoreLogStage,
+} from "@sigo/environment/contract";
 import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 
@@ -105,6 +110,14 @@ export function DesktopCoreLostFooter() {
   );
 }
 
+const SCOPE_LABEL: Record<CoreLogScope, string> = {
+  local_core: "本机 core",
+  companion: "Companion",
+  terminal_host: "终端 Host",
+  machine_target: "机器目标",
+  pane: "终端窗格",
+};
+
 const KIND_LABEL: Record<CoreLogEntry["kind"], string> = {
   connected: "已连上",
   unreachable: "连不上",
@@ -135,6 +148,42 @@ const OUTCOME_LABEL: Record<CoreLogOutcome, string> = {
   selected: "已改选",
 };
 
+const CODE_LABEL: Readonly<Record<string, string>> = {
+  ok: "正常",
+  timeout: "超时",
+  closed: "连接关闭",
+  connect_failed: "建连失败",
+  handshake_failed: "握手失败",
+  protocol_error: "协议异常",
+  backpressure: "背压超限",
+  identity_changed: "core 身份变化",
+  aborted: "已取消",
+  unavailable: "不可用",
+  no_socket: "未找到本机 core socket",
+  power_suspend: "系统休眠",
+  power_resume: "系统唤醒复核",
+  selected: "已切换",
+  companion_exited: "Companion 退出",
+  holder_exited: "外部 Companion 退出",
+  host_disconnected: "终端 Host 断流",
+  restart_exhausted: "重启次数已达上限",
+};
+
+/** 在客户端壳将结构化诊断日志条目格式化为简洁展示摘要。 */
+export function formatCoreLogSummary(entry: CoreLogEntry): string {
+  const parts: string[] = [];
+  if (entry.detail && entry.detail !== "companion" && entry.detail !== "terminal_host") {
+    parts.push(entry.detail);
+  }
+  if (entry.code && entry.code !== "ok" && entry.code !== "selected") {
+    parts.push(CODE_LABEL[entry.code] ?? entry.code);
+  }
+  if (entry.attempt !== undefined && entry.attempt > 0) {
+    parts.push(`第 ${entry.attempt} 次重试`);
+  }
+  return parts.join(" · ");
+}
+
 function formatTime(at: number) {
   return new Date(at).toLocaleTimeString("zh-CN", { hour12: false });
 }
@@ -153,7 +202,7 @@ function CoreLogDialog({
       <DialogContent size="default" className="flex flex-col gap-4">
         <DialogTitle className="text-title font-semibold">连接日志</DialogTitle>
         <DialogDescription className="text-body text-fg-muted">
-          Companion 这次启动以来连接本机 core 的记录，最新的在上面。
+          本机 core、Companion 与终端 Host 的连接诊断记录，最新的在上面。
         </DialogDescription>
         {log.isPending && <Skeleton className="h-16 w-full" />}
         {log.isError && <p className="m-0 text-fg-muted">读不到连接日志。</p>}
@@ -163,28 +212,35 @@ function CoreLogDialog({
             aria-label="连接记录"
             className="m-0 flex max-h-80 list-none flex-col gap-1.5 overflow-auto p-0 font-mono text-body-sm"
           >
-            {entries.map((entry) => (
-              <li
-                key={`${entry.at}:${entry.kind}:${entry.stage ?? ""}:${entry.code ?? ""}:${entry.attempt ?? ""}:${entry.detail}`}
-                data-stage={entry.stage}
-                data-code={entry.code}
-                data-outcome={entry.outcome}
-                className="flex flex-wrap gap-x-2.5 gap-y-0.5"
-              >
-                <span className="flex-none text-fg-muted">{formatTime(entry.at)}</span>
-                <span className="flex-none">{KIND_LABEL[entry.kind]}</span>
-                {entry.stage && (
-                  <span className="flex-none text-fg-muted">[{STAGE_LABEL[entry.stage]}]</span>
-                )}
-                {entry.outcome && (
-                  <span className="flex-none text-fg-muted">{OUTCOME_LABEL[entry.outcome]}</span>
-                )}
-                {entry.durationMs !== undefined && (
-                  <span className="flex-none text-fg-muted">{`${entry.durationMs} 毫秒`}</span>
-                )}
-                <span className="min-w-0 break-all text-fg-muted">{entry.detail}</span>
-              </li>
-            ))}
+            {entries.map((entry) => {
+              const summary = formatCoreLogSummary(entry);
+              return (
+                <li
+                  key={`${entry.at}:${entry.scope ?? ""}:${entry.kind}:${entry.stage ?? ""}:${entry.code ?? ""}:${entry.attempt ?? ""}:${entry.detail}`}
+                  data-scope={entry.scope}
+                  data-stage={entry.stage}
+                  data-code={entry.code}
+                  data-outcome={entry.outcome}
+                  className="flex flex-wrap gap-x-2.5 gap-y-0.5"
+                >
+                  <span className="flex-none text-fg-muted">{formatTime(entry.at)}</span>
+                  {entry.scope && (
+                    <span className="flex-none text-fg-muted">{SCOPE_LABEL[entry.scope]}</span>
+                  )}
+                  <span className="flex-none">{KIND_LABEL[entry.kind]}</span>
+                  {entry.stage && (
+                    <span className="flex-none text-fg-muted">[{STAGE_LABEL[entry.stage]}]</span>
+                  )}
+                  {entry.outcome && (
+                    <span className="flex-none text-fg-muted">{OUTCOME_LABEL[entry.outcome]}</span>
+                  )}
+                  {entry.durationMs !== undefined && (
+                    <span className="flex-none text-fg-muted">{`${entry.durationMs} 毫秒`}</span>
+                  )}
+                  {summary && <span className="min-w-0 break-all text-fg-muted">{summary}</span>}
+                </li>
+              );
+            })}
           </ol>
         )}
       </DialogContent>

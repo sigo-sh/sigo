@@ -1,9 +1,10 @@
 import type { TerminalSubscription } from "@sigo/terminal-host/client";
 import type { TerminalControlEvent } from "@sigo/terminals/contract";
 import ky from "ky";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { latencyTracer } from "../dev-hud/dev-hud-runtime.ts";
+import * as environmentApi from "../environment/environment-api.ts";
 import { HostInput } from "./host-control.ts";
 import { InputFlow, isRecoveryInputBlocked } from "./terminal-input-flow.ts";
 import type { ViewerConnection } from "./terminal-session-types.ts";
@@ -106,6 +107,10 @@ function makeFlow() {
 }
 
 describe("单窗格断流恢复与输入权门控（SIGO-262）", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   test("恢复态在首帧未渲染完成或未取得输入权前严禁放行输入，就绪后解除门控并精确放行", () => {
     const { viewer, sent } = makeViewer({ painted: false });
     const { flow } = makeFlow();
@@ -201,5 +206,55 @@ describe("单窗格断流恢复与输入权门控（SIGO-262）", () => {
     } finally {
       spyHasFocus.mockRestore();
     }
+  });
+
+  test("owner=none 恢复首次接管失败后不卡死输入：首帧已就绪时用户主动按键重试接管，取权确认后解除 recoveryGate 并送出输入（Spec C3）", async () => {
+    const { viewer, sent } = makeViewer({
+      painted: true,
+      sessionGeneration: 4,
+      recoveryGate: true,
+      terminal: {
+        cellSize: { width: 8, height: 16 },
+        cols: 80,
+        rows: 24,
+      } as unknown as NonNullable<ViewerConnection["terminal"]>,
+    });
+    const { flow } = makeFlow();
+    const control: TerminalControlEvent = {
+      kind: "control",
+      streamId: "s-4",
+      generation: "g-4",
+      owner: "none",
+      viewers: [],
+      visibilityRevision: 0,
+    };
+    flow.applyControl(viewer, control, 4);
+
+    let call = 0;
+    const takeSpy = vi.spyOn(environmentApi, "takeTerminalControl").mockImplementation(async () => {
+      call += 1;
+      if (call === 1) {
+        throw new Error("transient failure");
+      }
+      // 模拟 Host 本地通道确认 active 后 Companion 返回回执
+      viewer.host!.onHostControl("active");
+      return { generation: "g-4", receipt: "r-4" };
+    });
+
+    // 1. 恢复首次自动接管失败：recoveryGate 仍保持拦截，不送出任何字节。
+    await flow.acquire(viewer);
+    expect(takeSpy).toHaveBeenCalledTimes(1);
+    expect(viewer.recoveryGate).toBe(true);
+    expect(isRecoveryInputBlocked(viewer)).toBe(true);
+    expect(sent).toHaveLength(0);
+
+    // 2. 用户主动按键：应触发接管重试，待取权确认后解除 recoveryGate 并精确发出按键。
+    flow.sendRaw(viewer, "RETRY");
+    await vi.waitFor(() => {
+      expect(takeSpy).toHaveBeenCalledTimes(2);
+      expect(viewer.recoveryGate).toBe(false);
+    });
+    expect(sent).toHaveLength(1);
+    expect(new TextDecoder().decode(sent[0])).toBe("RETRY");
   });
 });
