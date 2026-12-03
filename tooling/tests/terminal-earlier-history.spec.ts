@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { installApiProbe } from "./api-probe.ts";
 import { captureScreen, cleanUp, evidenceDir, startCore } from "./core-fixture.ts";
 import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 
@@ -68,13 +67,11 @@ test("本地 VT 滚到顶端补拉更早历史：失败如实提示，重试后�
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "light" });
-    await page.addInitScript(() => localStorage.setItem("sigo:local-presentation", "on"));
     await page.addInitScript({
       path: createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
     });
     const screen = await captureScreen(page);
     await local.signIn(page);
-    const api = await installApiProbe(page);
     // 第一次补拉直接断开（如实报错）。之后的补拉扣住 1.5 秒，让新输出插在取锚与 core 读之间；真实 core 只留约
     // 2630 行，比本地挂载时重放的还少，这里把 core 的真实回复往前补齐到所要的行数（按刷屏行的格式续写更早的序号），
     // 模拟留得更久的 core。对齐用的仍是 core 真实回复里的行，与本地画面的并发关系是真的。
@@ -144,7 +141,6 @@ test("本地 VT 滚到顶端补拉更早历史：失败如实提示，重试后�
 
     await earlier.getByRole("button", { name: "收起" }).click();
     await expect(earlier).toHaveCount(0);
-    expect(await api.requests("/api/terminal/screen/update")).toEqual([]);
     await test.info().attach("更早历史读数", {
       body: JSON.stringify({
         reads,

@@ -24,7 +24,6 @@ test("浏览器实验切换后，侧栏、历史、焦点与真实 PTY 指向同
     await writeProbeSpaces(socket, ["AAAA", "BBBB"], ["t7", ...core.extraAddresses]);
     local = await startLocalEnvironment({ root, coreSocket: socket });
     await local.signIn(page);
-    await page.addInitScript(() => localStorage.setItem("sigo:debug:space-switch", "canvas-hot"));
     await page.addInitScript(watchSwitch);
     await page.goto(local.href);
     const input = (id: string) =>

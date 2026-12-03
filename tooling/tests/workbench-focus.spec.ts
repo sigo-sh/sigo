@@ -160,7 +160,6 @@ test("弹窗与 ⌘K 的焦点去向、终端页新建终端、⌘↵ 在右侧�
     await local.signIn(page);
     await page.setViewportSize({ width: 1400, height: 900 });
     // 此用例验证弹窗和窗格焦点，独立于 Space 场景缓存的交接。
-    await page.addInitScript(() => localStorage.setItem("sigo:debug:space-switch", "off"));
     await page.goto(local.href);
     const leftPane = paneByTitle(page, "focus-left");
     const rightPane = paneByTitle(page, "focus-right");

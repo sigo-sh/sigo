@@ -9,16 +9,14 @@ import { startLocalEnvironment, type LocalEnvironment } from "./local-environmen
 // SIGO-285 Tracer（ADR-0028）：本机回环页面的一个窗格走本地呈现路径——数据通道 worker 直接持有 WebSocket，
 // core 字节进 wasm 版 libghostty-vt，渲染器直接读屏幕 SAB，输入在主线程按 SAB 模式编码后写进数据通道。
 // 真实隔离 core：画面以 Rust 渲染器画上的文字为准（screenText），字节与 PTY 尺寸只信 probe.py。
-// 过渡期新路径由本页 localStorage 开关打开（local-presentation-switch.ts 的 LOCAL_PRESENTATION_SWITCH）。
 
 test.setTimeout(180_000);
 
 const hc = process.env.SIGO_TEST_HC;
 
-/** 打开开关；把主线程上新建的 WebSocket 与页面收到的跨源隔离违例都记下来。 */
+/** 把主线程上新建的 WebSocket 与页面收到的跨源隔离违例都记下来。 */
 async function preparePage(page: Page) {
   await page.addInitScript(() => {
-    localStorage.setItem("sigo:local-presentation", "on");
     const opened: string[] = [];
     Reflect.set(window, "__mainSockets", opened);
     const Native = window.WebSocket;
@@ -59,7 +57,7 @@ async function openTerminal(local: LocalEnvironment, page: Page, name: string) {
 function echoLatency(page: Page, key: string, expected: string) {
   return page.evaluate(
     async ([key, expected]) => {
-      const host = Reflect.get(window, "sigoTerminalHost") as {
+      const host = Reflect.get(window, "sigoTerminalScreen") as {
         screenText(element: Element): Promise<string | undefined>;
       };
       const canvas = document.querySelector(".terminal-viewport canvas");
@@ -125,7 +123,7 @@ test("本机回环页面的一个窗格走本地 VT：画面与 PTY 行列一致
 
     // 跨源隔离：页面 crossOriginIsolated，没有资源被 COEP 拦下。
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
-    // 数据通道由 worker 持有：主线程没开过 WebSocket，也没走 Host 的画面通道；页面起了通道 worker 与解析 worker。
+    // 数据通道由 worker 持有：主线程没开过 WebSocket；页面起了通道 worker 与解析 worker。
     expect(await page.evaluate(() => Reflect.get(window, "__mainSockets"))).toEqual([]);
     expect(hostChannels).toEqual([]);
     expect(

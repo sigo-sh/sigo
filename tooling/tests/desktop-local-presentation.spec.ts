@@ -9,9 +9,8 @@ import { launchDesktop } from "./desktop-fixture.ts";
 
 // SIGO-289（ADR-0028）：桌面工作台走本地 VT 新路径。窗口跨源隔离；终端数据通道由页面的 worker 直接持有——
 // 桌面托管 Companion 时经主进程交接的 MessagePort 直达托管 Companion，命令行先起 Companion 时 worker 直连它的回环
-// WebSocket（握手 cookie 由主进程补上）。主进程不转发终端字节，开关打开时也不再起终端 Host 进程。
+// WebSocket（握手 cookie 由主进程补上）。主进程不转发终端字节，也没有终端 Host 进程（SIGO-295 删除）。
 // 真实隔离 core：字节与 PTY 尺寸只信探针；画面以渲染器画上的文字（screenText）为准。
-// 过渡期新路径由本页 localStorage 开关打开（local-presentation-switch.ts 的 LOCAL_PRESENTATION_SWITCH）。
 
 const hc = process.env.SIGO_TEST_HC;
 
@@ -80,15 +79,8 @@ async function prepareCore() {
   return root;
 }
 
-/**
- * 打开开关后重启桌面（开关在工作台分区的 localStorage 里，重启后仍在）：页面从第一次加载起就走新路径，
- * 不连终端 Host。记下主进程回给页面的数据通道是哪一种（端口还是回环地址）。
- */
-async function launchSwitchedOn(directory: string) {
-  const first = await launchDesktop(directory);
-  const page = await first.firstWindow({ timeout: 10_000 });
-  await page.evaluate(() => localStorage.setItem("sigo:local-presentation", "on"));
-  await first.close();
+/** 启动桌面，记下主进程回给页面的数据通道是哪一种（端口还是回环地址）。 */
+async function launchWorkbench(directory: string) {
   app = await launchDesktop(directory);
   const window = await app.firstWindow({ timeout: 10_000 });
   await window.evaluate(() => {
@@ -120,7 +112,7 @@ async function openSplit(window: Page) {
 /** 第 index 个窗格的渲染器画上的文字。 */
 function paneText(window: Page, index: number) {
   return window.evaluate(async (at) => {
-    const host = Reflect.get(window, "sigoTerminalHost") as
+    const host = Reflect.get(window, "sigoTerminalScreen") as
       | { screenText(element: Element): Promise<string | undefined> }
       | undefined;
     const canvas = document.querySelectorAll('[data-slot="pane-card"] .terminal-viewport canvas')[
@@ -144,7 +136,7 @@ async function paneGrid(window: Page, index: number): Promise<[number, number] |
 function echoLatency(window: Page, key: string, expected: string) {
   return window.evaluate(
     async ([key, expected]) => {
-      const host = Reflect.get(window, "sigoTerminalHost") as {
+      const host = Reflect.get(window, "sigoTerminalScreen") as {
         screenText(element: Element): Promise<string | undefined>;
       };
       const canvas = document.querySelector('[data-slot="pane-card"] .terminal-viewport canvas');
@@ -233,7 +225,7 @@ test("桌面托管 Companion：窗口跨源隔离，数据通道经 MessagePort 
   test.skip(!hc, "需要 SIGO_TEST_HC：PTY 字节与尺寸要真实 core");
   test.setTimeout(120_000);
   const directory = await prepareCore();
-  const { electron, window } = await launchSwitchedOn(directory);
+  const { electron, window } = await launchWorkbench(directory);
   await expect.poll(() => utilities(electron), { timeout: 15_000 }).toContain("Sigo Companion");
   const reading = await verifyWorkbench(electron, window);
   // 主进程回的是一条端口（托管），不是回环地址。
@@ -263,7 +255,7 @@ test("命令行先起 Companion：桌面不托管，数据通道 worker 直连�
     SIGO_PORT: "0",
   });
   await cli.origin;
-  const { electron, window } = await launchSwitchedOn(directory);
+  const { electron, window } = await launchWorkbench(directory);
   const reading = await verifyWorkbench(electron, window);
   expect(await utilities(electron)).not.toContain("Sigo Companion");
   expect(await window.evaluate(() => Reflect.get(window, "__recordLinks"))).toEqual([

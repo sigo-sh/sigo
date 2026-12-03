@@ -3,14 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
-import {
-  takeControlSchema,
-  terminalControlEventSchema,
-  terminalDirectorySchema,
-  type TerminalReference,
-} from "@sigo/terminals/contract";
 
-import { installApiProbe } from "./api-probe.ts";
 import {
   captureScreen,
   cleanUp,
@@ -20,7 +13,8 @@ import {
   seedSinglePaneSpace,
   startCore,
 } from "./core-fixture.ts";
-import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { localTakes, startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { watchControl } from "./records-channel.ts";
 
 test.setTimeout(90_000);
 
@@ -44,9 +38,8 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     if (!core.writeOutput) throw new Error("历史注入需要协议夹具。");
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
     const screen = await captureScreen(page);
-    const probe = await installApiProbe(page);
     await open(local, page);
-    await expect.poll(async () => (await probe.requests("/api/terminal/control")).length).toBe(1);
+    await expect.poll(async () => (await localTakes(page)).length).toBe(1);
     // 先完成首次尺寸确认，再注入内容，避免夹具的 resize 重绘清掉确定的历史。
     await page.getByRole("textbox", { name: "终端输入" }).fill("z");
     await expect.poll(screen).toContain("KEYS[7a]");
@@ -56,10 +49,11 @@ test("单一滚动区域连续回看历史，新输出保留阅读位置，回�
     );
     await expect.poll(screen).toContain("HISTORY-119");
     const output = page.getByRole("region", { name: "终端画面" });
-    const mutations = async () =>
-      (await probe.requests()).filter(
-        ({ path }) => path === "/api/terminal/control" || path === "/api/terminal/input",
-      );
+    // 不接管也不送输入：本页经数据通道发出的接管数与 PTY 收到的字节都不变。
+    const mutations = async () => ({
+      takes: (await localTakes(page)).length,
+      keys: (await core!.probe()).keys,
+    });
     const before = await mutations();
     const dimensions = await output.evaluate((element) => ({
       width: element.clientWidth,
@@ -176,27 +170,26 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
   try {
     core = await startCore(join(root, "core"), "viewport-probe");
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    const probe = await installApiProbe(page);
     await open(local, page);
     other = await browser.newPage({ viewport: { width: 2200, height: 1300 } });
-    const otherProbe = await installApiProbe(other);
     await open(local, other);
-    await expect
-      .poll(async () => (await otherProbe.requests("/api/terminal/control")).length)
-      .toBe(1);
+    const otherPage = other;
+    await expect.poll(async () => (await localTakes(otherPage)).length).toBe(1);
     const fit = page.getByRole("button", { name: "完整画面", exact: true });
     await expect(fit).toBeVisible();
     const output = page.getByRole("region", { name: "终端画面" });
     const read = () => (core?.monitor ? readProbe(core.monitor) : core!.probe());
-    const latest = (await otherProbe.requests("/api/terminal/control")).at(-1);
-    const { grid } = takeControlSchema.parse(latest?.body);
+    const latest = (await localTakes(other)).at(-1);
+    if (!latest) throw new Error("没有接管。");
+    const grid = { cols: latest.cols, rows: latest.rows };
     await expect.poll(async () => (await read()).grid).toEqual([grid.cols, grid.rows]);
     await expect(page.locator("[data-slot=pane-grid]")).toHaveText(`${grid.cols}×${grid.rows}`);
     const before = await read();
-    const mutations = async () =>
-      (await probe.requests()).filter(
-        ({ path }) => path === "/api/terminal/control" || path === "/api/terminal/input",
-      );
+    // 不接管也不送输入：本页经数据通道发出的接管数与 PTY 收到的字节都不变。
+    const mutations = async () => ({
+      takes: (await localTakes(page)).length,
+      keys: (await core!.probe()).keys,
+    });
     const requests = await mutations();
     const canvas = output.locator("canvas").first();
     const pictureWidth = () => canvas.evaluate((el) => el.getBoundingClientRect().width);
@@ -207,7 +200,7 @@ test("查看大画面默认原字号，完整画面固定适配时的比例，�
     await output.evaluate((el) => el.scrollTo(100, 0));
     await expect.poll(() => output.evaluate((el) => el.scrollLeft)).toBe(100);
     await fit.click();
-    // 新网格的 Host 帧与浏览器排版分别提交；同一次布局读取必须同时满足两轴完整适配。
+    // 新网格的画面与浏览器排版分别提交；同一次布局读取必须同时满足两轴完整适配。
     await expect
       .poll(() =>
         output.evaluate((viewport) => {
@@ -285,7 +278,6 @@ test("查看者增大窗格字号后可恢复跟随外观，操作者和共享�
       await viewer.goto(environment.href);
       await expect(viewer.getByRole("button", { name: "窗格菜单" })).toBeVisible();
     };
-    const observerApi = await installApiProbe(page);
     await openWorkspace(page);
     other = await browser.newPage({ viewport: { width: 1480, height: 950 } });
     await openWorkspace(other);
@@ -306,10 +298,10 @@ test("查看者增大窗格字号后可恢复跟随外观，操作者和共享�
     const writerBefore = await writerViewState();
     const documentBefore = await layout();
     expect(documentBefore?.value).toBeDefined();
-    const mutations = async () =>
-      (await observerApi.requests()).filter(
-        ({ path }) => path === "/api/terminal/control" || path === "/api/terminal/input",
-      );
+    const mutations = async () => ({
+      takes: (await localTakes(page)).length,
+      keys: (await read()).keys,
+    });
     const requestsBefore = await mutations();
     const openFontMenu = async () => {
       await page.getByRole("button", { name: "窗格菜单" }).click();
@@ -360,39 +352,6 @@ test("查看者增大窗格字号后可恢复跟随外观，操作者和共享�
   }
 });
 
-async function readControl(page: Page, reference: TerminalReference) {
-  const found: unknown = await page.evaluate(async (ref) => {
-    const controller = new AbortController();
-    try {
-      const response = await fetch("/api/observe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reference: ref, output: false }),
-        signal: controller.signal,
-      });
-      if (!response.ok || !response.body) throw new Error("无法观察输入权。");
-      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-      let pending = "";
-      while (true) {
-        const chunk = await reader.read();
-        if (chunk.done) throw new Error("观察流未返回输入权。");
-        const lines = (pending + chunk.value).split("\n");
-        pending = lines.pop() ?? "";
-        for (const line of lines) {
-          if (!line) continue;
-          const event: unknown = JSON.parse(line);
-          if (event && typeof event === "object" && "kind" in event && event.kind === "control")
-            return event;
-        }
-      }
-    } finally {
-      controller.abort();
-    }
-  }, reference);
-  const { owner, generation, holder } = terminalControlEventSchema.parse(found);
-  return { owner, generation, holder };
-}
-
 test("备用屏恢复主屏的第一下回看留在查看端，不改变输入权代次", async ({ page, browser }) => {
   test.skip(!process.env.SIGO_TEST_HC, "需要真实隔离 PTY 和两个独立查看者。");
   const root = mkdtempSync("/tmp/sigo-history-window-");
@@ -406,7 +365,6 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     const { socketPath, probe } = core;
     await seedSinglePaneSpace(socketPath);
     local = await startLocalEnvironment({ root, coreSocket: socketPath });
-    const observerApi = await installApiProbe(page);
     await local.signIn(page);
     const url = new URL(local.href);
     url.searchParams.set("settings", "keyboard");
@@ -425,7 +383,6 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     await viewport.press("Enter");
     await expect(input).toBeFocused();
     other = await browser.newPage({ viewport: { width: 1480, height: 950 } });
-    const writerApi = await installApiProbe(other);
     await local.signIn(other);
     await other.goto(local.href);
     await other.getByRole("region", { name: "终端画面" }).press("Enter");
@@ -438,36 +395,16 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     await expect.poll(historyRange).toBeLessThan(mainRange / 2);
     await expect.poll(async () => (await probe()).keys).toBe("76");
 
-    const directory = terminalDirectorySchema.parse(
-      await page.evaluate(async () => {
-        const response = await fetch("/api/terminals", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-        });
-        return response.json();
-      }),
-    );
-    const target = directory.cores.find(({ terminals }) =>
-      terminals.some(({ address }) => address === "t7"),
-    );
-    if (!target) throw new Error("未找到隔离探针终端。");
-    const reference = {
-      address: "t7",
-      coreId: target.coreId,
-      environmentId: directory.environmentId,
-    };
-    const ownerBefore = await readControl(page, reference);
+    const control = await watchControl(page, "t7");
+    const otherPage = other;
+    const ownerBefore = control.current();
     const ptyBefore = await probe();
     expect(ownerBefore.owner).toBe("other");
     expect(ownerBefore.holder).toBeDefined();
-    const requests = () =>
-      Promise.all([
-        observerApi.requests("/api/terminal/control"),
-        writerApi.requests("/api/terminal/control"),
-      ]);
+    const requests = async () =>
+      Promise.all([localTakes(page), localTakes(otherPage)]).then(([a, b]) => [a.length, b.length]);
     const requestsBefore = await requests();
-    // 先暂停画面提交。Host 模式帧仍会立即更新历史范围，React 的快捷键可用状态要等下一帧。
+    // 先暂停画面提交。历史范围随数据立即更新，React 的快捷键可用状态要等下一帧。
     const resumeFrames = await page.evaluateHandle(() => {
       const request = window.requestAnimationFrame;
       const callbacks: FrameRequestCallback[] = [];
@@ -505,7 +442,7 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
     await expect
       .poll(async () => ({
         reviewing: await page.getByRole("button", { name: "回到最新" }).isVisible(),
-        control: await readControl(page, reference),
+        control: control.current(),
         requests: await requests(),
         pty: await probe(),
       }))
@@ -515,7 +452,8 @@ test("备用屏恢复主屏的第一下回看留在查看端，不改变输入�
         requests: requestsBefore,
         pty: { ...ptyBefore, keys: "76626e" },
       });
-    console.log("普通屏恢复时输入权与代次", ownerBefore, await readControl(page, reference));
+    console.log("普通屏恢复时输入权与代次", ownerBefore, control.current());
+    control.close();
   } finally {
     await cleanUp(
       () => other?.close(),

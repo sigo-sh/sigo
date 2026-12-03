@@ -5,24 +5,23 @@ import { expect, test } from "@playwright/test";
 
 import {
   terminalDirectorySchema,
-  terminalObserveEventSchema,
-  type TerminalControlEvent,
+  type ControlRecord,
 } from "../../contexts/terminals/src/contract.ts";
 import { startCore } from "./core-fixture.ts";
 import {
   createDevice,
   environmentRequest,
-  environmentStream,
   proveDevice,
   type EnvironmentTarget,
   type TestDevice,
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { openDeviceRecords } from "./records-channel.ts";
 import { openTerminalScene } from "./scene-fixture.ts";
 
-// SIGO-72：另一方接管终端时，经中继查看的设备从控制事件里知道是谁接走的。
+// SIGO-72：另一方接管终端时，经中继查看的设备从控制记录里知道是谁接走的。
 // 受信设备接管带它在环境里的显示名；本机主人（本机工作台页面，桌面窗口同一身份，ADR-0014）接管显示为「这台电脑」。
-// 设备在 Node 侧直接走端到端加密隧道，探针字节从终端画面的 KEYS[...] 读（协议夹具与真实 hc 探针同形）。
+// 设备在 Node 侧经端到端加密隧道打开数据通道（ADR-0028），探针字节从终端输出的 KEYS[...] 读（协议夹具与真实 hc 探针同形）。
 
 test.setTimeout(120_000);
 
@@ -44,7 +43,7 @@ async function probeCore(target: EnvironmentTarget, device: TestDevice, session:
   return coreId!;
 }
 
-/** 经中继打开一条查看流，后台收集控制事件和画面里探针收到的字节。 */
+/** 经中继打开数据通道挂上探针，后台读控制记录和画面里探针收到的字节。 */
 async function observe(
   target: EnvironmentTarget,
   device: TestDevice,
@@ -52,55 +51,41 @@ async function observe(
   coreId: string,
 ) {
   const reference = { environmentId: target.environmentId, coreId, address: "t7" };
-  const proof = await proveDevice(target, device, "observe", session);
-  const stream = await environmentStream(target, "/api/observe", { reference, ...proof }, session);
-  expect(stream.status).toBe(200);
-  const state: { control?: TerminalControlEvent; keys?: string; ended: boolean } = {
-    ended: false,
+  const { status, channel } = await openDeviceRecords(target, device, session);
+  expect(status).toBe(200);
+  const records = channel!;
+  const mountId = 1;
+  records.send({ kind: "mount", mountId, visible: true, reference });
+  const latestControl = () =>
+    records.records.findLast(
+      (record): record is ControlRecord => record.kind === "control" && record.mountId === mountId,
+    );
+  const state = {
+    get control() {
+      return latestControl();
+    },
+    get keys() {
+      const screen = records.output(mountId).toString();
+      return [...screen.matchAll(/KEYS\[([0-9a-f]*)\]/g)].at(-1)?.[1];
+    },
   };
-  void (async () => {
-    try {
-      for await (const line of stream.lines) {
-        const event = terminalObserveEventSchema.parse(line);
-        if (event.kind === "control") state.control = event;
-        else if (event.kind === "data") {
-          const screen = Buffer.from(event.data, "base64").toString();
-          const keys = [...screen.matchAll(/KEYS\[([0-9a-f]*)\]/g)].at(-1)?.[1];
-          if (keys !== undefined) state.keys = keys;
-        }
-      }
-    } catch {
-      // 流被关闭或断开；由 ended 标出。
-    } finally {
-      state.ended = true;
-    }
-  })();
   await expect.poll(() => state.control).toBeDefined();
+  let takeId = 0;
   return {
     state,
+    /** 按 GRID 接管，等回执；返回这次接管的代次（输入要带上）。 */
     async take() {
-      const control = state.control!;
-      const reply = await environmentRequest(
-        target,
-        "/api/terminal/control",
-        { streamId: control.streamId, generation: control.generation, grid: GRID },
-        session,
-      );
-      expect(reply.status).toBe(200);
-      const receipt = reply.body as { generation: string; receipt: string };
-      await expect.poll(() => state.control?.owner).toBe("self");
-      return { streamId: control.streamId, ...receipt };
+      takeId += 1;
+      records.send({ kind: "take", mountId, takeId, ...GRID });
+      const control = await records.control(mountId, takeId);
+      expect(control).toMatchObject({ take: "taken", owner: "self" });
+      return control.epoch;
     },
-    async send(receipt: { streamId: string; generation: string; receipt: string }, text: string) {
-      const reply = await environmentRequest(
-        target,
-        "/api/terminal/input",
-        { ...receipt, command: { kind: "data", data: Buffer.from(text).toString("base64") } },
-        session,
-      );
-      return reply.status;
+    /** 带某个接管代次发输入；代次已过期时 Companion 丢掉它（PTY 收不到）。 */
+    send(epoch: number, text: string) {
+      records.send({ kind: "input", mountId, epoch, data: Buffer.from(text) });
     },
-    close: () => stream.close(),
+    close: () => records.close(),
   };
 }
 
@@ -131,7 +116,7 @@ test("受信设备接管带显示名；被接走后旧回执不再送达，接�
           owner: "other",
           holder: { kind: "device", name: "Ada 的 iPhone" },
         });
-      expect(await a.send(first, "a")).toBe(200);
+      a.send(first, "a");
       await expect.poll(() => a.state.keys).toBe("61");
 
       // B 接管：A 收到带 B 显示名的控制事件，A 的旧回执不再送达（「继续只读」）。
@@ -142,7 +127,8 @@ test("受信设备接管带显示名；被接走后旧回执不再送达，接�
           owner: "other",
           holder: { kind: "device", name: "MacBook Pro" },
         });
-      expect(await a.send(first, "lost\r")).toBe(409);
+      // 旧代次的输入被丢掉：下面的有序屏障确认这几个字节没进 PTY。
+      a.send(first, "lost\r");
 
       // A「接回来并发送」：接管后发一次草稿，探针收到的字节正好是这段文本。
       const again = await a.take();
@@ -152,12 +138,12 @@ test("受信设备接管带显示名；被接走后旧回执不再送达，接�
           owner: "other",
           holder: { kind: "device", name: "Ada 的 iPhone" },
         });
-      expect(await a.send(again, "继续\r")).toBe(200);
+      a.send(again, "继续\r");
       const draft = Buffer.from("继续\r").toString("hex");
       await expect.poll(() => a.state.keys).toBe("61" + draft);
       // 有序屏障：同一条控制代次再发一个字节。PTY 按序收到输入，屏障字节出现时，草稿若重复送达必然排在它前面，
       // 所以两边画面上的字节必须正好是「草稿一次 + 屏障」。
-      expect(await a.send(again, ".")).toBe(200);
+      a.send(again, ".");
       await expect.poll(() => a.state.keys).toBe("61" + draft + "2e");
       await expect.poll(() => b.state.keys).toBe("61" + draft + "2e");
     } finally {
@@ -186,7 +172,7 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
     const phone = await createDevice();
     const session = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
-    // SIGO-189 起本机浏览器也走终端 Host：按键经远程通道交给 Companion 内嵌的 Host，送到 core 的字节以夹具 / 探针为准。
+    // 本机浏览器的按键经数据通道交给 Companion（ADR-0028），送到 core 的字节以夹具 / 探针为准。
     const probe = core;
     // 本机工作台：同一个 Companion 的本机页面，本机主人身份（与桌面窗口一样，持有者是「这台电脑」）。
     await page.goto(await linked.signInLocal(page));
@@ -216,7 +202,7 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
       await expect
         .poll(() => a.state.control, { timeout: 15_000 })
         .toMatchObject({ owner: "other", holder: { kind: "computer" } });
-      expect(await a.send(receipt, "x")).toBe(409);
+      a.send(receipt, "x");
       // 等浏览器这一键真的写进 core（`x` = 78），再让手机接走。
       await expect.poll(async () => (await probe.probe()).keys, { timeout: 15_000 }).toBe("78");
 
@@ -236,11 +222,13 @@ test("本机工作台标题栏写出刚输入设备的显示名和行列，继�
       await expect
         .poll(() => a.state.control, { timeout: 15_000 })
         .toMatchObject({ owner: "other", holder: { kind: "computer" } });
-      expect(await a.send(phoneAgain, "x")).toBe(409);
+      a.send(phoneAgain, "x");
       // 手机再输入：字节送达，本机标题栏又写出手机的显示名与它定下的行列。
       const third = await a.take();
-      expect(await a.send(third, "y")).toBe(200);
-      await expect.poll(() => a.state.keys).toContain("79");
+      a.send(third, "y");
+      // 两次旧代次的 `x` 都没进 PTY：浏览器的 x、y 与手机的 y，按序各一次。
+      await expect.poll(async () => (await probe.probe()).keys, { timeout: 15_000 }).toBe("787979");
+      await expect.poll(() => a.state.keys).toBe("787979");
       await expect(page.locator('[data-slot="pane-other-input"]')).toHaveText(
         "Ada 的 iPhone 刚输入过",
       );

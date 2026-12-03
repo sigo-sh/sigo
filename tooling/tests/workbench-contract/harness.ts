@@ -76,12 +76,6 @@ export interface TransportContext {
 /** 契约用例的 id：传输适配器按 id 标注偏差。 */
 export type ContractCaseId =
   | "directory"
-  | "observe"
-  | "observe-missing"
-  | "terminal-bytes"
-  | "take-and-input"
-  | "input-core-stamp"
-  | "contention"
   | "inbox-stream-mark"
   | "inbox-snapshot"
   | "layout-conflict"
@@ -113,11 +107,6 @@ export interface WorkbenchTransport {
    * 仍不一致时算通过，一旦被修好就会报「意外通过」，提醒删掉这条标注。
    */
   deviations: Partial<Record<ContractCaseId, string>>;
-  /**
-   * 有值时这个传输不转发终端字节（HTTP 输入、带输出的查看流），值是原因：桌面协议的终端画面与输入只走
-   * Rust Host 的端口（SIGO-183）。经 HTTP 收发终端字节的用例跳过并带上原因，查看流改用 `output: false`。
-   */
-  terminalBytes?: string;
   start(context: TransportContext): Promise<ContractEnvironment>;
 }
 
@@ -244,7 +233,6 @@ export function localOwnerClient(wire: WorkbenchWire, holder: ControlHolder): Wo
 /** 工作台各接口要的设备证明用途（与 Web 的 `workbenchProof` 一致）；不在表里的接口不带证明。 */
 const PROOF_PURPOSES: Readonly<Record<string, string>> = {
   "/api/terminals": "directory",
-  "/api/observe": "observe",
   "/api/layout": "layout-read",
   "/api/layout/watch": "layout-read",
   "/api/layout/edit": "layout-edit",

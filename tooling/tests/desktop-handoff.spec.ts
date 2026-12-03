@@ -20,6 +20,7 @@ import {
   proveDevice,
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { openDeviceRecords } from "./records-channel.ts";
 
 // 接力（SIGO-79）：桌面托管的 Companion 收到工作台的焦点与电脑离开状态，在经中继的 Inbox 流里带上接力条目。
 // 锁屏用 powerMonitor 的 lock-screen / unlock-screen 事件注入（不锁真实屏幕）。手机一侧用 Node 侧受信设备
@@ -125,18 +126,13 @@ test("桌面接力：只扫一眼不产生；聚焦超过 30 秒后锁屏出现�
       // 焦点没变、仍停留够久：再锁屏又出现；手机打开这个终端后消失。
       await power("lock-screen");
       await expect.poll(handoff, { timeout: 10_000 }).toMatchObject({ reference });
-      const observeProof = await proveDevice(target, phone, "observe", session);
-      const viewer = await environmentStream(
-        target,
-        "/api/observe",
-        { reference: handoff()!.reference, ...observeProof },
-        session,
-      );
+      const { status, channel: viewer } = await openDeviceRecords(target, phone, session);
       try {
-        expect(viewer.status).toBe(200);
+        expect(status).toBe(200);
+        viewer!.send({ kind: "mount", mountId: 1, visible: true, reference: handoff()!.reference });
         await expect.poll(handoff, { timeout: 10_000 }).toBeUndefined();
       } finally {
-        viewer.close();
+        viewer?.close();
       }
       await power("unlock-screen");
     } finally {

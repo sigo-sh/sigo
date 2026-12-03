@@ -12,7 +12,6 @@ import { expect, test } from "@playwright/test";
 import {
   createDevice,
   environmentRequest,
-  environmentStream,
   proveDevice,
   type TestDevice,
 } from "./environment-client.ts";
@@ -283,7 +282,7 @@ test("加密提醒可重复打开，且每次以真实 core 核实当前事项",
   }
 });
 
-test("提醒按状态分级、带末尾几行，有设备在前台查看时不推送", async ({ browser }) => {
+test("提醒按状态分级、带末尾几行，新一轮请求照常推送", async ({ browser }) => {
   test.setTimeout(120_000);
   const hc = process.env.SIGO_TEST_HC;
   test.skip(!hc, "需要隔离的真实 hc");
@@ -443,38 +442,15 @@ test("提醒按状态分级、带末尾几行，有设备在前台查看时不�
     expect(decrypt(byState("done"))).toMatchObject({ state: "done" });
     expect(new Set([0, 1, 2, 3].map((index) => decrypt(index).thread)).size).toBe(1);
 
-    // 设备在前台查看这个终端：新请求不推送。
-    const entries = (await proved("/api/inbox", "inbox")).body.entries;
-    const observed = await environmentStream(
-      linked.target,
-      "/api/observe",
-      {
-        reference: entries[0].reference,
-        ...(await proveDevice(linked.target, device, "observe", session)),
-      },
-      session,
-    );
-    expect(observed.status).toBe(200);
-    // core 在进入 working 时开始新 turn，之后的 blocked 是新请求。
-    core("keys", address, "w", "enter");
-    await expect.poll(state).toBe("working");
-    core("keys", address, "b", "enter");
-    await expect.poll(state).toBe("blocked");
-    // 这是一个新请求（turn 变了），不是被去重挡下的旧请求。
-    const viewedRequest = (await proved("/api/inbox", "inbox")).body.entries[0].request;
-    expect(viewedRequest.turn).not.toBe(firstRequest.turn);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    expect(raw).toHaveLength(4);
-
-    // 查看结束后，新请求照常推送；查看期间没推的那条也不撤回。
-    observed.close();
+    // 新的一轮（core 在进入 working 时开始新 turn）：新请求照常推送。
     core("keys", address, "w", "enter");
     await expect.poll(state).toBe("working");
     core("keys", address, "b", "enter");
     await expect.poll(() => raw.length, { timeout: 10_000 }).toBe(5);
     expectNoPlaintext(4);
     expect(decrypt(4)).toMatchObject({ state: "blocked", message: question });
-    // 点开查看结束后推来的提醒，核对到的是当前请求。
+    expect(decrypt(4).request.turn).not.toBe(firstRequest.turn);
+    // 点开新推来的提醒，核对到的是当前请求。
     const latest = await proved("/api/inbox/open", "inbox", { deliveryId: decrypt(4).deliveryId });
     expect(latest.body).toMatchObject({
       status: "current",

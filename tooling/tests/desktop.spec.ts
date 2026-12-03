@@ -16,8 +16,8 @@ const probe = fileURLToPath(new URL("../../docs/prototypes/dual-viewer/probe.py"
 const directViewer = fileURLToPath(new URL("./direct-viewer.py", import.meta.url));
 const hc = process.env.SIGO_TEST_HC;
 
-// 桌面的终端画面来自终端 Host 的差分帧，按键、粘贴、尺寸经端口直达 Host（SIGO-179、SIGO-180；SIGO-183 起是
-// 唯一路径）。探针的 keys、grid、pid 断言与改造前相同。
+// 桌面终端走数据通道（ADR-0028，SIGO-289）：画面在本地 VT 里重放，按键、粘贴、尺寸经直达 Companion 的端口。
+// 探针的 keys、grid、pid 断言与改造前相同。
 // 标题写成字面量：设计稿 manifest 的用例登记（design:check）按标题原文查找。
 test("桌面离线发现 core，操作布局和终端，关窗后找回同一程序 @desktop", async () => {
   test.skip(
@@ -87,15 +87,13 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     ).toEqual({
       require: "undefined",
       local: expect.stringMatching(/^[0-9a-f-]{36}$/),
-      // Host 接口只含原生壳能力与桌面账号会话（ADR-0014）；本机环境 id 来自页面上的本机环境标记。
+      // 桥接口只含原生壳能力与桌面账号会话（ADR-0014）；本机环境 id 来自页面上的本机环境标记。
       bridge: [
         // 账号服务与本机名（SIGO-167）：渲染进程经 Web 的中继客户端打开账号下其他电脑。
         "service",
         "deviceName",
         "titleBar",
         "shortcuts",
-        // 终端 Host 端口交接（ADR-0017，SIGO-178）：只要一条 MessagePort，数据不经主进程。
-        "terminalHost",
         // 终端数据通道（ADR-0028，SIGO-289）：要一条直达 Companion 的端口或它的回环地址，数据不经主进程。
         "terminalRecords",
         "clipboard",
@@ -504,7 +502,7 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d");
     await page.keyboard.press("Control+c");
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d03");
-    // 方向键：探针没开应用光标模式，发 CSI A（Host 路径上由 Host 按终端模式编码，SIGO-186）。
+    // 方向键：探针没开应用光标模式，发 CSI A（按终端模式编码，SIGO-186）。
     await page.keyboard.press("ArrowUp");
     await expect.poll(async () => (await readProbe()).keys).toBe("e4bda0e5a5bd0d031b5b41");
     // 没登记的按键原样进终端（esc、ctrl 组合）；登记过的 ⇧⌘P 被应用消费，不进终端。
@@ -528,16 +526,6 @@ test("桌面离线发现 core，操作布局和终端，关窗后找回同一程
     const active = await readProbe();
     expect(active.grid).not.toEqual(before.grid);
     expect(active.pid).toBe(before.pid);
-    // 输入经端口直达 Host（不再每键一个 HTTP 请求），终端输出也不经主进程（开发埋点的页内计数）。
-    const traffic = await page.evaluate(() => {
-      const host: unknown = Reflect.get(window, "sigoTerminalHost");
-      if (typeof host !== "object" || !host || !("traffic" in host)) return undefined;
-      const read = host.traffic;
-      return typeof read === "function" ? (read() as Record<string, number>) : undefined;
-    });
-    expect(traffic?.portInputs).toBeGreaterThan(0);
-    expect(traffic?.frames).toBeGreaterThan(0);
-    expect(traffic?.mainOutputBytes).toBe(0);
     const cli = spawn("python3", [directViewer, hc!, address, "57", "19"], {
       env: { ...env, HC_SOCKET: coreSocket },
       cwd: root,

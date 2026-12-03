@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { runCompanion, runSigo, skipLocalOnboarding } from "./companion-fixture.ts";
 import { captureScreen, cleanUp, layoutRpc, startCore, type FixtureAgent } from "./core-fixture.ts";
+import { localTakes } from "./local-environment.ts";
 import { seedTerminalKeyboardCalibration } from "./terminal-keyboard-fixture.ts";
 import { space } from "./workbench-route-fixture.ts";
 
@@ -106,14 +107,6 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
     companion = runCompanion(companionEnv(root, "state", core.socketPath));
     const url = await printedUrl(companion);
     const screen = await captureScreen(page);
-    const controls: { cols: number; rows: number }[] = [];
-    await page.route("**/api/terminal/control", async (route) => {
-      const body = JSON.parse(route.request().postDataBuffer()?.toString() ?? "{}") as {
-        grid: { cols: number; rows: number };
-      };
-      controls.push(body.grid);
-      await route.continue();
-    });
     // 本机页面不经设备证明：没有挑战、没有 grant。
     const deviceRequests: string[] = [];
     page.on("request", (request) => {
@@ -156,8 +149,10 @@ test("sigo start 打印本机地址：不登录看到终端、Spaces、Inbox，�
     await page.keyboard.type("A");
     await expect.poll(async () => (await core.probe()).keys).toBe("41");
     await expect.poll(screen).toContain("KEYS[41]");
-    expect(controls).toHaveLength(1);
-    const [grid] = controls;
+    // 接管经数据通道发出（ADR-0028）：测试构建的埋点记下本页发出的接管。
+    const takes = await localTakes(page);
+    expect(takes).toHaveLength(1);
+    const [grid] = takes;
     await expect.poll(async () => (await core.probe()).grid).toEqual([grid?.cols, grid?.rows]);
     expect(deviceRequests).toEqual([]);
 

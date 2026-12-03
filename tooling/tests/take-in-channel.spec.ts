@@ -9,7 +9,7 @@ import { localTakes, startLocalEnvironment, type LocalEnvironment } from "./loca
 // SIGO-291（ADR-0016 修订、ADR-0028）：接管随数据通道，不阻塞切换。
 // 两个 BrowserContext 各兑换一个本机主人会话，即两台设备（两个接管范围）。真实隔离 core：PTY 行列与送达的
 // 字节只信探针（probe.py）。接管走数据通道 worker 的 WebSocket，页面探针看不到：本页发出的接管读测试构建的
-// 埋点 `sigoLocalTakes`；点击路径上不能出现 `/api/terminal/control` 请求。
+// 埋点 `sigoLocalTakes`；点击路径上不能出现数据通道以外的终端 HTTP 请求。
 
 test.setTimeout(240_000);
 
@@ -54,7 +54,6 @@ function attend(page: Page) {
 }
 
 async function openSpace(local: LocalEnvironment, page: Page) {
-  await page.addInitScript(() => localStorage.setItem("sigo:local-presentation", "on"));
   await local.signIn(page);
   await page.goto(local.href);
   // 只有这一个 Space：打开电脑即选中它（窄窗口里侧栏的粘性标题会挡住点击，不再点）。
@@ -122,7 +121,8 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
     const controlRequests: string[] = [];
     for (const device of [page, other])
       device.on("request", (request) => {
-        if (new URL(request.url()).pathname === "/api/terminal/control")
+        const { pathname } = new URL(request.url());
+        if (pathname.startsWith("/api/terminal/") && pathname !== "/api/terminal/records")
           controlRequests.push(request.url());
       });
 
@@ -154,7 +154,7 @@ test("接管随数据通道：后台挂着不抢，切过去当帧画出、立�
     // AC1 + AC2：切到别人持有的 t8，画面马上出现；不等 PTY，紧跟着打字。
     const tabs = page.getByRole("region", { name: "标签栏" });
     const timing = await page.evaluate(async () => {
-      const host = Reflect.get(window, "sigoTerminalHost") as {
+      const host = Reflect.get(window, "sigoTerminalScreen") as {
         screenText(element: Element): Promise<string | undefined>;
       };
       const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(

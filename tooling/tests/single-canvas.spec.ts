@@ -191,7 +191,7 @@ async function paneGrid(page: Page, name: string) {
 /** 每个窗格的渲染器画上的文字（含后台标签里不画的窗格）。 */
 async function screenTexts(page: Page) {
   return page.evaluate(async () => {
-    const host = Reflect.get(window, "sigoTerminalHost") as {
+    const host = Reflect.get(window, "sigoTerminalScreen") as {
       screenText(element: Element): Promise<string | undefined>;
     };
     return Promise.all(
@@ -338,7 +338,6 @@ for (const { thread, backend } of CONFIGS) {
       const gpuContexts = await watchGpuContexts(page);
       await page.addInitScript(
         ({ thread, backend }) => {
-          localStorage.setItem("sigo:local-presentation", "on");
           localStorage.setItem("sigo:render-thread", thread);
           localStorage.setItem("sigo:render-backend", backend);
         },

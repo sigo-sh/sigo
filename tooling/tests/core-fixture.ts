@@ -379,7 +379,7 @@ export async function startCore(
   let failures = failRuns;
   let size = { cols: 80, rows: 24 };
   // 每条连接上收画面的那个通道：observe 通道；只开了接管通道的连接（Companion 的 active 流）收在接管通道上。
-  // 终端 Host 在同一条连接上先开 observe 通道、接管时再开 active 通道（SIGO-180），通道号按连接递增。
+  // 客户端在同一条连接上先开 observe 通道、接管时再开 active 通道（SIGO-180），通道号按连接递增。
   const viewers = new Map<Socket, number>();
   function resizeViewers(grid: typeof size) {
     size = grid;
@@ -807,7 +807,7 @@ export async function startCore(
           // 经机器转发时远端 core 不理解 resize 通知：回 false、不主动发 RESIZE，观察方自己跟踪尺寸。
           const remote = Boolean(attached?.machine);
           const notifications = remote ? false : params.observe;
-          // 只有 observe 通道协商尺寸通知；终端 Host 的接管通道（SIGO-180）不带这个字段，等同 false。
+          // 只有 observe 通道协商尺寸通知；接管通道（SIGO-180）不带这个字段，等同 false。
           expect(remote || (params.resize_notifications ?? false) === notifications).toBe(true);
           const channel = nextChannel++;
           if (!params.observe && delayActiveAttach) {
@@ -1117,7 +1117,7 @@ export async function captureScreen(page: Page) {
       .evaluate(
         async (canvas) => {
           // Rust 渲染器（SIGO-187 起桌面默认）在 Worker 里画，拦不到 fillText：改读它画上的视口文字（常驻开发埋点）。
-          const host: unknown = Reflect.get(window, "sigoTerminalHost");
+          const host: unknown = Reflect.get(window, "sigoTerminalScreen");
           const screenText =
             host && typeof host === "object" ? Reflect.get(host, "screenText") : undefined;
           if (canvas.dataset.painted === undefined && typeof screenText === "function") {

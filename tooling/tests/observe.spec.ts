@@ -1,22 +1,16 @@
-import { once } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { takeControlSchema } from "@sigo/terminals/contract";
 
 import { signInAs } from "./account-fixture.ts";
 import { installApiProbe, pageAccessSession } from "./api-probe.ts";
 import { captureScreen, coreRpc, layoutRpc, readProbe, startCore } from "./core-fixture.ts";
 import { environmentRequest } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
-import {
-  localPresentation,
-  localTakes,
-  startLocalEnvironment,
-  type LocalEnvironment,
-} from "./local-environment.ts";
+import { localTakes, startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { openDeviceRecords } from "./records-channel.ts";
 import { openTerminalScene, terminalCanvas, waitForScene } from "./scene-fixture.ts";
 import { calibratedExitKey } from "./terminal-keyboard-fixture.ts";
 
@@ -34,21 +28,6 @@ async function openComputer(linked: LinkedEnvironment, page: Page, href = linked
 async function openLocal(local: LocalEnvironment, page: Page, href = local.href) {
   await local.signIn(page);
   await page.goto(href);
-}
-
-/** 页面以本机主人身份（cookie）直接发一个工作台请求，返回状态码。 */
-function localRequest(page: Page, path: string, body: unknown) {
-  return page.evaluate(
-    async ([path, body]) =>
-      (
-        await fetch(path, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        })
-      ).status,
-    [path, body] as const,
-  );
 }
 
 test.setTimeout(120_000);
@@ -112,7 +91,14 @@ test("撤销设备关闭已打开的终端流，其他设备和 core 继续工�
     await expect(revoked.getByRole("heading", { name: "无法打开这台电脑" })).toBeVisible();
     await expect(revoked.locator("canvas")).toHaveCount(0);
     expect(
-      (await environmentRequest(linked.target, "/api/observe", {}, revokedSession)).status,
+      (
+        await environmentRequest(
+          linked.target,
+          "/api/challenge",
+          { purpose: "observe" },
+          revokedSession,
+        )
+      ).status,
     ).toBe(401);
     await revoked.reload();
     await expect(revoked.getByText("已在电脑上被撤销")).toBeVisible();
@@ -254,13 +240,6 @@ test("深链接打开正确的 t7，窄屏查看和刷新都保留同一程序",
   }
 });
 
-interface CapturedInput {
-  streamId: string;
-  generation: string;
-  receipt: string;
-  command: { kind: "data"; data: string } | { kind: "resize"; cols: number; rows: number };
-}
-
 /** 接缝 B 关心的请求顺序：接管（带尺寸）与输入命令。 */
 interface SentRequest {
   kind: "control" | "data" | "resize";
@@ -291,171 +270,6 @@ async function caretCell(page: Page) {
   );
 }
 
-/** 记下页面经隧道发出的终端输入（加密前的请求体）。 */
-async function captureInput(page: Page) {
-  const probe = await installApiProbe(page);
-  const inputs = async () =>
-    (await probe.requests("/api/terminal/input")).map(({ body }) => body as CapturedInput);
-  return { probe, inputs };
-}
-
-test("两台浏览器争抢同一代次，过期流无法发送输入或尺寸", async ({ page, browser }) => {
-  // 两个 BrowserContext 各兑换一个本机主人会话：两个独立的接管范围，与两台设备同理。
-  const root = mkdtempSync("/tmp/hb-tc-");
-  const other = await browser.newPage({
-    viewport: { width: 420, height: 700 },
-  });
-  let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let local: LocalEnvironment | undefined;
-  let referee: Page | undefined;
-  try {
-    core = await startCore(join(root, "core"), "control-probe");
-    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    const [firstScreen, secondScreen, first, second] = await Promise.all([
-      captureScreen(page),
-      captureScreen(other),
-      captureInput(page),
-      captureInput(other),
-    ]);
-    for (const device of [page, other]) {
-      await openLocal(local, device);
-      await openTerminalScene(device, device.getByRole("link", { name: "control-probe" }));
-      await expect(device.locator('[data-slot="pane-grid"]')).toBeVisible();
-    }
-    const controlPath = "/api/terminal/control";
-    // 打开即按本窗格尺寸接管（ADR-0016），先打开的两页之一会持有输入权。第三台设备最后打开、接走尺寸，
-    // 两页都回到「别处持有」，下面才是同一代次上的两次接管争抢。
-    referee = await browser.newPage({ viewport: { width: 900, height: 500 } });
-    const refereeInput = await captureInput(referee);
-    await openLocal(local, referee);
-    await openTerminalScene(referee, referee.getByRole("link", { name: "control-probe" }));
-    await expect.poll(async () => (await refereeInput.probe.requests(controlPath)).length).toBe(1);
-    for (const device of [page, other]) {
-      await expect(device.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");
-    }
-    const original = core.monitor ? await readProbe(core.monitor) : undefined;
-    const claimedOnOpen = [
-      (await first.probe.requests(controlPath)).length,
-      (await second.probe.requests(controlPath)).length,
-    ];
-    // 桌面和 Web 没有回复框：在终端里按键即隐式接管。
-    const typeInTerminal = async (device: Page, text: string) => {
-      await device.getByRole("region", { name: "终端画面" }).press("Enter");
-      await device.keyboard.type(text);
-      await device.keyboard.press("Enter");
-    };
-    // 409 文案（SIGO-175 P2）：浏览器经 Companion 内嵌 Host，宿主要在租约到后才写，被拒时这一键没发出。
-    const conflict = (device: Page) =>
-      device.getByText(
-        "输入权刚被别的设备占用了。这次输入没有发出；要接着输入，请先在这边重新接管。",
-      );
-    // 两边同时按键：各自先发接管请求，都扣在页面里凑齐后放行。同一代次只能有一个成功。
-    await Promise.all([first.probe.hold(controlPath), second.probe.hold(controlPath)]);
-    await Promise.all([
-      page.getByRole("region", { name: "终端画面" }).press("Enter"),
-      other.getByRole("region", { name: "终端画面" }).press("Enter"),
-    ]);
-    await Promise.all([page.keyboard.type("A"), other.keyboard.type("B")]);
-    await expect.poll(async () => (await first.probe.held()) + (await second.probe.held())).toBe(2);
-    const sent = [
-      ...(await first.probe.requests(controlPath)).slice(claimedOnOpen[0]),
-      ...(await second.probe.requests(controlPath)).slice(claimedOnOpen[1]),
-    ].map(({ body }) => body as { generation: string });
-    expect(sent).toHaveLength(2);
-    expect(sent[0]?.generation).toBe(sent[1]?.generation);
-    await Promise.all([first.probe.release(), second.probe.release()]);
-    await expect
-      .poll(async () => (await conflict(page).count()) + (await conflict(other).count()))
-      .toBe(1);
-    const firstWon = (await conflict(page).count()) === 0;
-    const winner = firstWon ? page : other;
-    const loser = firstWon ? other : page;
-    const winnerLetter = firstWon ? "41" : "42";
-
-    // 赢家的按键在接管回执后送出。SIGO-189 起浏览器也走终端 Host：「接管 + 这次按键」先进远程通道，Companion
-    // 等到租约才交给 Host；输家被拒（409）后放开，它那一键报没发出（不自动重放），不会写进 core。
-    await expect.poll(firstScreen).toContain(`KEYS[${winnerLetter}]`);
-    const winnerControl = (firstWon ? first : second).probe;
-    const oldControl = (await winnerControl.requests(controlPath)).at(-1)?.body as
-      | { streamId: string; generation: string }
-      | undefined;
-    if (!oldControl) throw new Error("未捕获接管请求。");
-    const beforeHandoff = core.monitor ? await readProbe(core.monitor) : undefined;
-    if (beforeHandoff && original) {
-      expect(beforeHandoff.pid).toBe(original.pid);
-      expect(beforeHandoff.grid).not.toEqual(original.grid);
-    }
-
-    // 输家再按一个键：重新接管后送出，顺序不乱。
-    await typeInTerminal(loser, "D");
-    await expect.poll(firstScreen).toContain(`KEYS[${winnerLetter}440d]`);
-    await expect(winner.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");
-    // 被接走后，赢家手里的旧代次不能再接管（委托接管同样核对代次）。
-    const stale = await localRequest(winner, controlPath, {
-      ...oldControl,
-      grid: { cols: 17, rows: 9 },
-      delegated: true,
-    });
-    expect(stale).toBe(409);
-    const sentKeys = winnerLetter + "440d";
-    if (core.monitor && beforeHandoff && core.direct) {
-      const monitor = core.monitor;
-      const after = await readProbe(monitor);
-      expect(after.pid).toBe(beforeHandoff.pid);
-      expect(after.grid[0]).not.toBe(beforeHandoff.grid[0]);
-      expect(after.grid).not.toEqual([17, 9]);
-      expect(after.keys).toBe(sentKeys);
-
-      // 持有输入权的输家改视口：尺寸经远程通道交给 Host，PTY 跟着变（以窗格标出的 core 行列为准）。
-      await loser.setViewportSize({ width: 600, height: 540 });
-      await expect.poll(async () => (await readProbe(monitor)).grid).not.toEqual(after.grid);
-      const label = await loser.locator('[data-slot="pane-grid"]').textContent();
-      const [cols, rows] = (label ?? "").split("×").map(Number);
-      await expect
-        .poll(() => readProbe(monitor))
-        .toEqual({
-          ...after,
-          grid: [cols, rows],
-        });
-
-      const cli = core.direct(57, 19);
-      const closed = once(cli, "exit");
-      try {
-        const [message] = await Promise.race([
-          once(cli.stdout, "data"),
-          closed.then(() => {
-            throw new Error("直连 CLI 提前关闭。");
-          }),
-        ]);
-        expect(message.toString().trim()).toBe("ready");
-        await expect.poll(secondScreen).toContain(`KEYS[${sentKeys}43]`);
-        const direct = await readProbe(monitor);
-        expect(direct).toEqual({
-          ...after,
-          grid: [57, 19],
-          keys: sentKeys + "43",
-        });
-        console.log("真实接管探针", original, beforeHandoff, after, [cols, rows], direct);
-      } finally {
-        cli.stdin.end();
-        expect((await closed)[0]).toBe(0);
-      }
-    } else {
-      core.update("C");
-      await expect.poll(secondScreen).toContain(`KEYS[${sentKeys}43]`);
-    }
-  } finally {
-    await referee?.close();
-    await other.close();
-    await local?.dispose();
-    try {
-      await core?.stop();
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  }
-});
-
 test("直接在终端里输入：中文候选回车和 Web 退出键不进终端，粘贴与右键不回归", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-rr-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
@@ -463,24 +277,15 @@ test("直接在终端里输入：中文候选回车和 Web 退出键不进终端
   try {
     core = await startCore(join(root, "core"), "reconnect-probe");
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    const [screen, { probe }] = await Promise.all([captureScreen(page), captureInput(page)]);
-    // SIGO-189 起浏览器也走终端 Host：输入经远程通道（Worker 里）交给 Companion 内嵌的 Host，页面的 API
-    // 探针只看得到接管请求；送到 core 的字节以夹具 / 探针为准。
-    /** 页面发往终端的接管请求，按发出顺序。 */
-    // 本地呈现路径（SIGO-288）的接管经数据通道，读测试构建的埋点。
+    const screen = await captureScreen(page);
+    // 输入与接管经数据通道（Worker 里）交给 Companion（ADR-0028）：接管读测试构建的埋点，送到 core 的字节以
+    // 夹具 / 探针为准。
+    /** 页面经数据通道发出的接管，按发出顺序。 */
     const terminalRequests = async () =>
-      localPresentation
-        ? (await localTakes(page)).map(({ cols, rows }): SentRequest => ({
-            kind: "control",
-            grid: { cols, rows },
-          }))
-        : (await probe.requests()).flatMap(({ path, body }): SentRequest[] => {
-            if (path === "/api/terminal/control") {
-              const { grid } = body as { grid: { cols: number; rows: number } };
-              return [{ kind: "control", grid }];
-            }
-            return [];
-          });
+      (await localTakes(page)).map(({ cols, rows }): SentRequest => ({
+        kind: "control",
+        grid: { cols, rows },
+      }));
     await openLocal(local, page);
     await page.getByRole("link", { name: "reconnect-probe" }).click();
     await expect.poll(screen).toContain("KEYS[]");
@@ -539,7 +344,7 @@ test("直接在终端里输入：中文候选回车和 Web 退出键不进终端
     // 程序重画后光标落在 `KEYS[e4bda0e5a5bd]` 之后：第 0 行第 18 列，候选框锚点跟过去。
     await expect.poll(() => caretCell(page)).toEqual({ col: 18, row: 0 });
 
-    // Host 路径上的输入按序走远程通道，没有逐条回执（通道断了按断线处理），所以没有「不确定是否送达」这一态。
+    // 输入按序走数据通道，没有逐条回执（通道断了按断线处理），所以没有「不确定是否送达」这一态。
     await page.keyboard.press("Enter");
     await expect.poll(screen).toContain("KEYS[e4bda0e5a5bd0d]");
     // 程序自己输出（断线恢复在下面经中继的用例里验）。
@@ -600,7 +405,7 @@ test("经中继：电脑失联时调暗并给「重试」，恢复后再输入�
   try {
     core = await startCore(join(root, "core"), "reconnect-probe");
     linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
-    // 经中继的输入走远程 Host 通道（隧道里的后续请求，SIGO-189）；送到 core 的字节以夹具 / 探针为准。
+    // 经中继的输入走数据通道隧道（SIGO-293）；送到 core 的字节以夹具 / 探针为准。
     const screen = await captureScreen(page);
     await openComputer(linked, page);
     await page.getByRole("link", { name: "reconnect-probe" }).click();
@@ -728,16 +533,9 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
     // 探针像 vim 一样进 alt screen 并开 SGR 鼠标上报。
     core = await startCore(join(root, "core"), "wheel-probe", undefined, { mode: "fullscreen" });
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    const [screen, { probe }] = await Promise.all([captureScreen(page), captureInput(page)]);
-    // SIGO-189 起浏览器也走终端 Host：页面的 API 探针只看得到接管请求，按键、鼠标经远程通道交给 Host 编码；
-    // 送到程序的字节以夹具 / 探针为准。
-    // 本地呈现路径（SIGO-288）的接管经数据通道，读测试构建的埋点。
-    const terminalRequests = async () =>
-      localPresentation
-        ? (await localTakes(page)).map(() => "control")
-        : (await probe.requests()).flatMap(({ path }) =>
-            path === "/api/terminal/control" ? ["control"] : [],
-          );
+    const screen = await captureScreen(page);
+    // 接管经数据通道，读测试构建的埋点；按键、鼠标在本页编码，送到程序的字节以夹具 / 探针为准。
+    const terminalRequests = async () => (await localTakes(page)).map(() => "control");
     const keys = async () => (await core?.probe())?.keys ?? "";
     await openLocal(local, page);
     await page.getByRole("link", { name: "wheel-probe" }).click();
@@ -746,15 +544,9 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
     // 之后只看这之后的请求。
     await expect.poll(terminalRequests).toEqual(["control"]);
     other = await browser.newPage({ viewport: { width: 640, height: 720 } });
-    const otherProbe = await installApiProbe(other);
     await openLocal(local, other);
     await other.getByRole("link", { name: "wheel-probe" }).click();
-    const otherTakes = async () =>
-      localPresentation
-        ? (await localTakes(other!)).map((grid) => ({ grid }))
-        : (await otherProbe.requests("/api/terminal/control")).map(({ body }) =>
-            takeControlSchema.parse(body),
-          );
+    const otherTakes = async () => (await localTakes(other!)).map((grid) => ({ grid }));
     await expect.poll(async () => (await otherTakes()).length).toBe(1);
     await expect(page.locator('[data-slot="pane-other-input"]')).toContainText("刚输入过");
     const afterHandoff = async () => (await terminalRequests()).slice(1);
@@ -793,7 +585,7 @@ test("全屏程序里滚轮与点击不接管：未持有输入权时不发请�
   }
 });
 
-// SIGO-193：Host 的差分帧带上 OSC 8 链接区段（ADR-0017「附加内容」），镜像按链接目标认出整段链接。
+// SIGO-193：本地 VT 解析出 OSC 8 链接区段，按链接目标认出整段链接。
 test("终端里的 OSC 8 链接：⌘ / Ctrl + 点击打开，普通点击不打开", async ({ page }) => {
   const root = mkdtempSync("/tmp/hb-ln-");
   let core: Awaited<ReturnType<typeof startCore>> | undefined;
@@ -1493,7 +1285,7 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     expect(grantRequests).toBe(1);
 
     // 深链接的访问控制：没登录账号的浏览器打开终端深链看不到终端，环境工作台是受保护路由，先去登录页，
-    // 登录页带着原地址（path 加 search）；隧道里没有会话的观察请求被拒。
+    // 登录页带着原地址（path 加 search）；隧道里没有会话拿不到 observe 挑战。
     const deepLink = new URL(terminalUrl);
     const coreId = /^\/computers\/[^/]+\/terminals\/([^/]+)\/t7$/.exec(deepLink.pathname)?.[1];
     expect(coreId).toBeTruthy();
@@ -1504,11 +1296,14 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
       expect(new URL(anonymous.url()).pathname).toBe("/login");
       expect(redirectOf(anonymous.url(), deepLink.origin)).toEqual(placeOf(deepLink.href));
       await expect(anonymous.locator("canvas")).toHaveCount(0);
-      expect((await environmentRequest(linked.target, "/api/observe", {}, null)).status).toBe(401);
+      expect(
+        (await environmentRequest(linked.target, "/api/challenge", { purpose: "observe" }, null))
+          .status,
+      ).toBe(401);
     } finally {
       await anonymous.close();
     }
-    // 拿着本页的 AccessSession 伪造持钥证明也不能观察。
+    // 拿着本页的 AccessSession 伪造持钥证明也打不开数据通道。
     const pageSession = (await pageAccessSession(page)) ?? null;
     const challenge = await environmentRequest(
       linked.target,
@@ -1518,18 +1313,13 @@ test("账号用户经中继打开电脑：代签凭据接入、观察接管、�
     );
     expect(challenge.status).toBe(200);
     const { challenge: token } = challenge.body as { challenge: string };
-    const forgery = await environmentRequest(
-      linked.target,
-      "/api/observe",
-      {
-        challenge: token,
-        key: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "A".repeat(43) },
-        signature: "A".repeat(86),
-        reference: { environmentId, coreId, address: "t7" },
-      },
-      pageSession,
-    );
-    expect(forgery.status).toBe(403);
+    const forgery = await openDeviceRecords(linked.target, null, pageSession, {
+      challenge: token,
+      key: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "A".repeat(43) },
+      signature: "A".repeat(86),
+    });
+    expect(forgery.status).not.toBe(200);
+    expect(forgery.channel).toBeUndefined();
     // 环境 id 是路径段：不合法时回「我的电脑」，不当成失效的终端链接。
     const badComputer = new URL(deepLink);
     badComputer.pathname = "/computers/missing-environment";

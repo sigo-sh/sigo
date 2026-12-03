@@ -18,7 +18,7 @@ export async function waitForScene(page: Page, stage: SceneStage) {
     await expect.poll(() => stage.read(canvas)).toContain(stage.text);
   }
   if (stage.until === "interactive") {
-    // 全量套件并行时终端 Host 与软件渲染都在排队，等交接收口比单跑慢；交接自身有 10 s 失败期限。
+    // 全量套件并行时终端解析与软件渲染都在排队，等交接收口比单跑慢；交接自身有 10 s 失败期限。
     await expect(terminalCanvas(stage.target)).toBeVisible({ timeout: 15_000 });
     await expect(
       page.locator("[data-scene-handoff], .workspace-tree[data-scene-sizing]"),

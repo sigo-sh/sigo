@@ -181,21 +181,10 @@ test.describe("冷目标在画面到达前改变", () => {
     test(`Inbox 等待目标窗格时${change}终端，迟到的轮询不覆盖新布局`, async ({ page, inbox }) => {
       const { ask, shell, socket, entry, href } = inbox;
       const layout = await holdLayout(page);
-      const observation = gate();
-      const observing = gate();
-      await page.route("**/api/observe/channel/update", async (route) => {
-        const body = route.request().postDataJSON();
-        if (body.kind === "open" && body.reference.address === ask) {
-          observing.resolve();
-          await observation.promise;
-        }
-        await route.continue();
-      });
       try {
         await layout.intercepted;
         await entry.click();
-        await observing.promise;
-        // 窗格已经开始观察，地址仍指向前台。外部客户端在画面完成前更新 core 的布局。
+        // 地址仍指向前台，布局读取还扣着。外部客户端在这时更新 core 的布局。
         await expect(page).toHaveURL(href);
         const source = space("source", "Source", shell);
         const spaces = change === "移动" ? [source, space("moved", "Moved", ask)] : [source];
@@ -206,7 +195,6 @@ test.describe("冷目标在画面到达前改变", () => {
         );
         layout.release();
         await stale;
-        observation.resolve();
         if (change === "移动") {
           await expect(page).toHaveURL(/space=moved/);
           await expect(
@@ -222,7 +210,6 @@ test.describe("冷目标在画面到达前改变", () => {
         await expect(page.locator('[data-space-id="target"]')).toHaveCount(0);
       } finally {
         layout.release();
-        observation.resolve();
         await page.unrouteAll({ behavior: "wait" });
       }
     });

@@ -5,26 +5,25 @@ import { expect, test } from "@playwright/test";
 
 import {
   terminalDirectorySchema,
-  terminalObserveEventSchema,
-  type TerminalControlEvent,
+  type ControlRecord,
 } from "../../contexts/terminals/src/contract.ts";
 import { layoutRpc, startCore } from "./core-fixture.ts";
 import { launchDesktop } from "./desktop-fixture.ts";
 import {
   createDevice,
   environmentRequest,
-  environmentStream,
   proveDevice,
   randomToken,
   type EnvironmentTarget,
   type TestDevice,
 } from "./environment-client.ts";
 import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environment.ts";
+import { openDeviceRecords } from "./records-channel.ts";
 
-// G7（SIGO-115）：查看者在场。环境（Companion）按打开着的查看流汇总「终端地址 → 谁在看」，
-// 随受信查看流的控制事件下发，每条流看到的是除自己以外的查看者。本机工作台（本机主人，桌面窗口同一身份）
+// G7（SIGO-115）：查看者在场。环境（Companion）按数据通道上可见的挂载汇总「终端地址 → 谁在看」，
+// 随控制记录下发，每个挂载看到的是除自己以外的查看者。本机工作台（本机主人，桌面窗口同一身份）
 // 在设备那边显示为「这台电脑」（ADR-0014）。
-// 设备在 Node 侧直接走端到端加密隧道（与 control-holder.spec 同一写法），界面断言标签栏的「<设备名> 正在查看」。
+// 设备在 Node 侧经端到端加密隧道打开数据通道（与 control-holder.spec 同一写法），界面断言标签栏的「<设备名> 正在查看」。
 
 test.setTimeout(120_000);
 
@@ -44,19 +43,7 @@ async function probeCore(target: EnvironmentTarget, device: TestDevice, session:
   return coreId!;
 }
 
-/** 读完一条（被拒的）流，留下其中的控制事件。 */
-async function controlEvents(stream: { lines: AsyncGenerator; close(): void }) {
-  const events: unknown[] = [];
-  try {
-    for await (const line of stream.lines)
-      if ((line as { kind?: string }).kind === "control") events.push(line);
-  } finally {
-    stream.close();
-  }
-  return events;
-}
-
-/** 经中继打开 t7 的查看流，后台记下最近一次控制事件。 */
+/** 经中继打开数据通道挂上 t7，后台记下最近一次控制记录。 */
 async function observe(
   target: EnvironmentTarget,
   device: TestDevice,
@@ -64,29 +51,22 @@ async function observe(
   coreId: string,
 ) {
   const reference = { environmentId: target.environmentId, coreId, address: "t7" };
-  const proof = await proveDevice(target, device, "observe", session);
-  const stream = await environmentStream(target, "/api/observe", { reference, ...proof }, session);
-  expect(stream.status).toBe(200);
-  const events: TerminalControlEvent[] = [];
-  const state: { control?: TerminalControlEvent } = {};
-  void (async () => {
-    try {
-      for await (const line of stream.lines) {
-        const event = terminalObserveEventSchema.parse(line);
-        if (event.kind === "control") {
-          state.control = event;
-          events.push(event);
-        }
-      }
-    } catch {
-      // 流被关闭或断开。
-    }
-  })();
+  const { status, channel } = await openDeviceRecords(target, device, session);
+  expect(status).toBe(200);
+  const records = channel!;
+  records.send({ kind: "mount", mountId: 1, visible: true, reference });
+  const state = {
+    get control() {
+      return records.records.findLast(
+        (record): record is ControlRecord => record.kind === "control" && record.mountId === 1,
+      );
+    },
+  };
   await expect.poll(() => state.control).toBeDefined();
-  return { state, events, close: () => stream.close() };
+  return { state, close: () => records.close() };
 }
 
-test("受信设备在控制事件里看到别的受信设备在看，关掉后消失；未受信设备打不开查看流", async ({
+test("受信设备在控制记录里看到别的受信设备在看，关掉后消失；未受信设备打不开数据通道", async ({
   browser,
 }) => {
   const root = mkdtempSync("/tmp/sigo-presence-");
@@ -108,7 +88,7 @@ test("受信设备在控制事件里看到别的受信设备在看，关掉后�
     const coreId = await probeCore(target, phone, phoneSession);
 
     const a = await observe(target, phone, phoneSession, coreId);
-    expect(a.state.control).not.toHaveProperty("viewers");
+    expect(a.state.control?.viewers).toEqual([]);
     const b = await observe(target, laptop, laptopSession, coreId);
     // 同一台设备再开一条流（两个窗格看同一个终端）：别人看到的仍只有它一项。
     const b2 = await observe(target, laptop, laptopSession, coreId);
@@ -119,25 +99,26 @@ test("受信设备在控制事件里看到别的受信设备在看，关掉后�
       expect(b.state.control?.viewers).toEqual([{ kind: "device", name: "Ada 的 iPhone" }]);
       expect(b2.state.control?.viewers).toEqual([{ kind: "device", name: "Ada 的 iPhone" }]);
 
-      // 未受信设备没有会话：连查看流的挑战都拿不到，自签证明打开查看流被拒，收不到任何控制事件。
-      const reference = { environmentId: target.environmentId, coreId, address: "t7" };
+      // 未受信设备没有会话：连 observe 的挑战都拿不到，自签证明打开数据通道被拒。
       const challenged = await environmentRequest(target, "/api/challenge", { purpose: "observe" });
       expect(challenged.status).toBe(401);
-      const refused = await environmentStream(target, "/api/observe", {
-        reference,
-        ...(await stranger.prove("observe", randomToken())),
-      });
-      expect(refused.status).toBe(401);
-      expect(await controlEvents(refused)).toEqual([]);
-      // 借用受信设备的会话、用自己的钥签名：证明对不上，同样打不开。
-      const borrowed = await environmentStream(
+      const refused = await openDeviceRecords(
         target,
-        "/api/observe",
-        { reference, ...(await proveDevice(target, stranger, "observe", phoneSession)) },
-        phoneSession,
+        stranger,
+        null,
+        await stranger.prove("observe", randomToken()),
       );
-      expect(borrowed.status).toBe(403);
-      expect(await controlEvents(borrowed)).toEqual([]);
+      expect(refused.status).not.toBe(200);
+      expect(refused.channel).toBeUndefined();
+      // 借用受信设备的会话、用自己的钥签名：证明对不上，同样打不开。
+      const borrowed = await openDeviceRecords(
+        target,
+        stranger,
+        phoneSession,
+        await proveDevice(target, stranger, "observe", phoneSession),
+      );
+      expect(borrowed.status).not.toBe(200);
+      expect(borrowed.channel).toBeUndefined();
       // 被拒的请求没有进在场投影。有序屏障：被拒请求之后再开一条受信流（iPad），手机流上的控制事件按序到达；
       // 手机看到 iPad 时，被拒请求若改过投影也早已下发过，所以此刻名单里只能有笔记本和 iPad。
       const c = await observe(target, tablet, tabletSession, coreId);
@@ -153,7 +134,7 @@ test("受信设备在控制事件里看到别的受信设备在看，关掉后�
       // 笔记本关掉两条流：手机收到的投影里不再有它。
       b.close();
       b2.close();
-      await expect.poll(() => a.state.control?.viewers).toBeUndefined();
+      await expect.poll(() => a.state.control?.viewers).toEqual([]);
     } finally {
       a.close();
       b.close();
@@ -227,7 +208,7 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
     );
     try {
       await expect(chip).toHaveText("Ada 的 iPhone 正在查看", { timeout: 15_000 });
-      // 手机这边看到「这台电脑」在看（本机主人的查看流）。
+      // 手机这边看到「这台电脑」在看（本机主人的挂载）。
       await expect
         .poll(() => a.state.control?.viewers, { timeout: 15_000 })
         .toEqual([{ kind: "computer" }]);
@@ -240,7 +221,7 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
       a.close();
     }
 
-    // 页面放弃查看流（离开这个 Space）时查看者随即释放，手机看到的在场名单里不再有「这台电脑」。
+    // 页面卸下挂载（离开这个 Space）时查看者随即释放，手机看到的在场名单里不再有「这台电脑」。
     const b = await observe(
       linked.target,
       phone,
@@ -253,7 +234,7 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
         .toEqual([{ kind: "computer" }]);
       await page.goto(new URL("/no-such-page", workbench).href);
       await expect(page.getByRole("heading", { name: "找不到这个页面" })).toBeVisible();
-      // 没有别的查看者时控制事件不带 viewers。
+      // 没有别的查看者时控制记录的 viewers 为空。
       await expect.poll(() => b.state.control?.viewers ?? [], { timeout: 15_000 }).toEqual([]);
     } finally {
       b.close();
@@ -268,8 +249,8 @@ test("本机工作台：手机打开 Space 里的终端后标签栏写「Ada 的
   }
 });
 
-// 与本机工作台用例重复的在场断言已并入上面；桌面只留 sigo-local:// 协议转发下的查看流释放（桌面特有路径）。
-test("桌面：渲染进程离开终端页后协议释放查看流，手机看到的在场名单不再有「这台电脑」 @desktop", async ({
+// 与本机工作台用例重复的在场断言已并入上面；桌面只留离开终端页后查看者释放（桌面特有路径）。
+test("桌面：渲染进程离开终端页后释放挂载，手机看到的在场名单不再有「这台电脑」 @desktop", async ({
   browser,
 }) => {
   test.skip(process.env.SIGO_TEST_DESKTOP !== "1", "需要可运行 Electron 的图形会话。");
@@ -304,8 +285,7 @@ test("桌面：渲染进程离开终端页后协议释放查看流，手机看�
       .getByRole("link", { name: "desk-presence", exact: true })
       .press("Enter");
     await expect(window.locator('[data-slot="pane-grid"]')).toBeVisible({ timeout: 20_000 });
-    // SIGO-118 B1：渲染进程放弃查看流（离开终端页）时，桌面的查看者随即释放，手机看到的在场名单里不再有「这台电脑」。
-    // Electron 45 的 protocol.handle 不会中止 request.signal，释放靠渲染进程取消后协议对回复流体的 cancel。
+    // SIGO-118 B1：渲染进程离开终端页时，桌面的查看者随即释放，手机看到的在场名单里不再有「这台电脑」。
     const b = await observe(target, phone, session, await probeCore(target, phone, session));
     try {
       await expect
@@ -313,7 +293,7 @@ test("桌面：渲染进程离开终端页后协议释放查看流，手机看�
         .toEqual([{ kind: "computer" }]);
       await window.goto(new URL("/", window.url()).href);
       await expect(window).toHaveURL(/\/computers\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-      // 没有别的查看者时控制事件不带 viewers。
+      // 没有别的查看者时控制记录的 viewers 为空。
       await expect.poll(() => b.state.control?.viewers ?? [], { timeout: 15_000 }).toEqual([]);
     } finally {
       b.close();
@@ -326,99 +306,5 @@ test("桌面：渲染进程离开终端页后协议释放查看流，手机看�
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  }
-});
-
-test("Inbox 在空闲时准备未读目标，后台网格、控制权与在场保持不变，真实点击后才已读", async ({
-  page,
-  browser,
-}) => {
-  test.skip(!process.env.SIGO_TEST_HC, "需要真实隔离 core。");
-  const root = mkdtempSync("/tmp/sigo-inbox-warm-");
-  let core: Awaited<ReturnType<typeof startCore>> | undefined;
-  let linked: LinkedEnvironment | undefined;
-  let witness: Awaited<ReturnType<typeof observe>> | undefined;
-  try {
-    core = await startCore(join(root, "core"), "attention-probe", undefined, {
-      mode: "blocked",
-      extraTerminals: ["foreground-probe"],
-    });
-    const probe = core.probe;
-    await expect(async () => expect((await probe()).grid).toHaveLength(2)).toPass();
-    const initial = await probe();
-    const front = core.extraAddresses[0]!;
-    const tabs = Array.from({ length: 12 }, (_, i) => ({
-      id: "tab-" + i,
-      name: "标签" + i,
-      root: { type: "block", id: "pane-" + i, content: { terminal: i === 11 ? "t7" : front } },
-    }));
-    const { version } = (await layoutRpc(core.socketPath, "doc.get")).result as { version: number };
-    await layoutRpc(core.socketPath, "doc.set", {
-      version,
-      value: { spaces: [{ id: "work", name: "工作", folder: "", tabs }] },
-    });
-    linked = await startLinkedEnvironment({ browser, root, coreSocket: core.socketPath });
-    const phone = await createDevice();
-    const session = await linked.trust(phone, { name: "观察者", kind: "phone" });
-    witness = await observe(
-      linked.target,
-      phone,
-      session,
-      await probeCore(linked.target, phone, session),
-    );
-    await page.addInitScript(() =>
-      document.addEventListener("sigo:test:scene-timing", (event) => {
-        if (event instanceof CustomEvent && event.detail?.phase?.startsWith("prewarm"))
-          console.info("预热探针", JSON.stringify(event.detail));
-      }),
-    );
-    page.on("console", (message) => {
-      if (message.text().startsWith("预热探针")) console.info(message.text());
-    });
-    await linked.signIn(page);
-    await page.goto(linked.remoteHref);
-    await linked.confirmDevices(page);
-    const entry = page
-      .locator("[data-slot=inbox-row][data-group=attention]")
-      .filter({ hasText: "attention-probe" });
-    await expect(entry).toHaveAttribute("data-unread", "true");
-    await expect(
-      page.locator('[data-scene-tab="tab-11"][hidden]:not([data-scene-prewarm])'),
-    ).toHaveCount(1, { timeout: 25000 });
-    const prepared = await core.probe();
-    expect(prepared.grid).toEqual(initial.grid);
-    expect(prepared.keys).toBe(initial.keys);
-    expect(witness.events.every((event) => !event.holder && !event.viewers?.length)).toBe(true);
-    await expect(entry).toHaveAttribute("data-unread", "true");
-    const published = page.evaluate(
-      () =>
-        new Promise<string>((resolve) => {
-          const listener = (event: Event) => {
-            if (
-              !(event instanceof CustomEvent) ||
-              event.detail?.phase !== "published" ||
-              event.detail.tabId !== "tab-11"
-            )
-              return;
-            document.removeEventListener("sigo:test:scene-timing", listener);
-            resolve(event.detail.tabId);
-          };
-          document.addEventListener("sigo:test:scene-timing", listener);
-        }),
-    );
-    await entry.click();
-    await expect(page.getByRole("tab", { name: "标签11", exact: true })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    expect(await published).toBe("tab-11");
-    await expect(entry).toHaveAttribute("data-unread", "false");
-    await expect.poll(() => witness?.state.control?.viewers?.length).toBe(1);
-    await expect.poll(() => witness?.state.control?.holder).toBeDefined();
-  } finally {
-    witness?.close();
-    await linked?.dispose();
-    await core?.stop();
-    rmSync(root, { recursive: true, force: true });
   }
 });

@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
-import { z } from "zod";
 
 import { layoutEditSchema, layoutSnapshotSchema } from "../../contexts/layout/src/contract.ts";
 import { installApiProbe } from "./api-probe.ts";
@@ -12,9 +11,6 @@ import { nativeKey } from "./desktop-keyboard.ts";
 import { startLocalEnvironment } from "./local-environment.ts";
 
 const visiblePanes = (page: Page) => page.locator('[data-slot="pane-card"]:visible');
-const screenUpdate = z.object({
-  messages: z.array(z.object({ kind: z.string(), address: z.string().optional() })),
-});
 
 async function splitCore(root: string, uniqueOther = false) {
   const core = await startCore(join(root, "core"), "layout-left", undefined, {
@@ -73,7 +69,6 @@ async function splitCore(root: string, uniqueOther = false) {
 
 async function openWorkbench(page: Page, local: Awaited<ReturnType<typeof startLocalEnvironment>>) {
   await local.signIn(page);
-  await page.addInitScript(() => localStorage.setItem("sigo:debug:space-switch", "off"));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(local.href);
   await expect(visiblePanes(page)).toHaveCount(2);
@@ -180,101 +175,6 @@ test("Web 终端输入焦点放大与恢复，同 core 另一查看者仍显示�
     await expect(unrelated).toBeFocused();
     expect((await read()).version).toBe(before.document.version + 5);
   } finally {
-    await cleanUp(
-      () => second?.close(),
-      () => local?.dispose(),
-      () => fixture?.core.stop(),
-      () => rmSync(root, { recursive: true, force: true }),
-    );
-  }
-});
-
-test("外删放大标签后，替代终端就绪时保留后来取得的侧栏焦点", async ({
-  page,
-  browser,
-}, testInfo) => {
-  test.skip(!process.env.SIGO_TEST_HC, "需要隔离的真实 hc");
-  const root = mkdtempSync("/tmp/sigo-zoom-focus-");
-  let fixture: Awaited<ReturnType<typeof splitCore>> | undefined;
-  let local: Awaited<ReturnType<typeof startLocalEnvironment>> | undefined;
-  let second: Awaited<ReturnType<typeof browser.newContext>> | undefined;
-  let release = () => {};
-  const pending = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  try {
-    fixture = await splitCore(root, true);
-    const { core, successor, read, probes } = fixture;
-    const { probeExtra } = core;
-    if (!successor || !probeExtra) throw new Error("缺少独立的替代终端探针");
-    let held = false;
-    await page.context().route("**/api/terminal/screen/update", async (route) => {
-      const body = screenUpdate.safeParse(route.request().postDataJSON());
-      if (
-        body.success &&
-        body.data.messages.some(
-          ({ kind, address }) => kind === "subscribe" && address === successor,
-        )
-      ) {
-        held = true;
-        await pending;
-      }
-      await route.continue();
-    });
-    local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    second = await browser.newContext();
-    const viewer = await second.newPage();
-    await openWorkbench(viewer, local);
-    await openWorkbench(page, local);
-    await expect.poll(async () => Boolean(await probeExtra(1).catch(() => undefined))).toBe(true);
-    const successorBefore = await probeExtra(1);
-    const before = await probes();
-    const modifier = await page.evaluate(() =>
-      /Mac|iPhone|iPad/.test(navigator.userAgent) ? "Meta" : "Control",
-    );
-    await visiblePanes(page).first().getByRole("region", { name: "终端画面" }).press("Enter");
-    await expect(
-      visiblePanes(page).first().getByRole("textbox", { name: "终端输入" }),
-    ).toBeFocused();
-    await page.keyboard.press(`${modifier}+Shift+Enter`);
-    await expect(visiblePanes(page)).toHaveCount(1);
-    await closeSplitTab(viewer);
-    await expect.poll(() => held).toBe(true);
-    const leaf = page.locator('[data-layout-pane="other-pane"]:visible');
-    const originalAnchor = await leaf.evaluate((element) => document.activeElement === element);
-    const sidebar = page.getByRole("button", { name: "跳转到终端或 Space" });
-    await sidebar.focus();
-    await expect(sidebar).toBeFocused();
-    release();
-    await expect(leaf.getByRole("textbox", { name: "终端输入" })).toBeEnabled();
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        ),
-    );
-    await expect(sidebar).toBeFocused();
-    expect(originalAnchor).toBe(true);
-    const after = await probes();
-    const successorAfter = await probeExtra(1);
-    expect(after.map(({ pid, keys }) => [pid, keys])).toEqual(
-      before.map(({ pid, keys }) => [pid, keys]),
-    );
-    expect(successorAfter).toMatchObject({ pid: successorBefore.pid, keys: successorBefore.keys });
-    expect((await read()).version).toBe(2);
-    await testInfo.attach("延迟接力与隔离 PTY", {
-      body: JSON.stringify({
-        originalAnchor,
-        before,
-        after,
-        successorBefore,
-        successorAfter,
-        document: await read(),
-      }),
-      contentType: "application/json",
-    });
-  } finally {
-    release();
     await cleanUp(
       () => second?.close(),
       () => local?.dispose(),
@@ -822,7 +722,6 @@ test("macOS Electron 放大组合和原生菜单各执行一次，保留原窗�
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: core.socketPath } });
     await app.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
     const page = await app.firstWindow();
-    await page.evaluate(() => localStorage.setItem("sigo:debug:space-switch", "off"));
     await page.reload();
     await expect(visiblePanes(page)).toHaveCount(2);
     const left = visiblePanes(page).first();

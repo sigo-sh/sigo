@@ -96,8 +96,7 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
       }, process.env.SIGO_TEST_WINDOW_DISPLAY_ID ?? "");
     } else {
       await page.evaluate(() => {
-        localStorage.setItem("sigo:debug:space-switch", "canvas-hot");
-        // 诊断模式只测首次冷切和最近场景，后台准备由 space-prewarm.spec.ts 验证。
+        // 只测首次冷切和最近场景，不让窗口预热提前准备目标。
         localStorage.setItem("sigo:debug:tab-retention", "recent");
       });
     }
@@ -145,7 +144,7 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
       await expect(page.getByRole("listitem").filter({ hasText: "KEYS[" })).toHaveCount(4);
       expect(
         await page.evaluate(() => {
-          const host: unknown = Reflect.get(window, "sigoTerminalHost");
+          const host: unknown = Reflect.get(window, "sigoTerminalScreen");
           return (
             !!host &&
             typeof host === "object" &&
@@ -156,7 +155,7 @@ test("四窗格实验路径的窗口呈现和输入时点 @desktop", async () =>
     } else {
       await requireScreenText(page);
       await page.waitForFunction(async () => {
-        const host = Reflect.get(window, "sigoTerminalHost") as {
+        const host = Reflect.get(window, "sigoTerminalScreen") as {
           screenText(el: Element): Promise<string>;
         };
         const canvases = [

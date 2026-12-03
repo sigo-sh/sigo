@@ -4,23 +4,16 @@ import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import {
-  TERMINAL_IMAGE_CHUNK_BYTES,
-  TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS,
-  TERMINAL_IMAGE_PASTE_PATH,
-} from "@sigo/terminals/contract";
+import { TERMINAL_IMAGE_MACHINE_PUT_TIMEOUT_MS } from "@sigo/terminals/contract";
 
 import { DEFAULT_GITHUB_USER, fakeGitHub } from "../../apps/relay/test/fake-github.ts";
 import { multiChunkPng, pastedPath, pasteImage } from "./clipboard-image-fixture.ts";
 import {
   holdCorePut,
-  hostProbeName,
   machineProbeName,
   withClipboardMachine,
   type ClipboardMachinePair,
 } from "./clipboard-machine-fixture.ts";
-import { inspectWire } from "./clipboard-relay-wire.ts";
-import { runDevices } from "./companion-fixture.ts";
 import { cleanUp, evidenceDir } from "./core-fixture.ts";
 import { launchDesktop, signInDesktop } from "./desktop-fixture.ts";
 import { nativeKey } from "./desktop-keyboard.ts";
@@ -139,11 +132,8 @@ for (const scenario of ["完成", "超时"] as const) {
         const unknown = page.getByText("无法确认图片路径是否送达。请先检查终端。");
         await expect(unknown).toHaveCount(0);
         if (scenario === "完成") {
-          const receipt = page.waitForResponse(
-            (response) => new URL(response.url()).pathname === TERMINAL_IMAGE_PASTE_PATH,
-          );
+          // 图片经数据通道交给 Companion（SIGO-288），路径写进 PTY 即完成。
           release();
-          expect(await (await receipt).json()).toEqual({ result: "written" });
           const keys = await expectImage(destination.probe, before.keys, targetFiles);
           await input.press("x");
           await expect.poll(destination.probe).toMatchObject({ keys: keys + "78" });
@@ -277,105 +267,6 @@ test("桌面 Ctrl+V 与显式粘贴经机器目标写入真实 PTY @desktop", as
     }
   });
 });
-
-for (const action of ["成功", "撤权", "切到宿主", "传输断开"] as const) {
-  test(`受信浏览器经中继粘贴到机器目标：${action}`, async ({ page, browser }) => {
-    test.skip(!hc, "需要中继和两套隔离真实 core");
-    test.setTimeout(55_000);
-    await withClipboardMachine(
-      hc!,
-      async ({ root, source, destination, targetFiles, hostFiles }) => {
-        const linked = await startLinkedEnvironment({
-          browser,
-          root,
-          coreSocket: source.socketPath,
-        });
-        try {
-          const delayedFinish = action === "撤权" || action === "切到宿主";
-          const wire = await inspectWire(
-            page,
-            [delayedFinish ? "finish" : "first-ack"],
-            delayedFinish,
-            image,
-          );
-          await linked.signIn(page);
-          await page.goto(linked.remoteHref);
-          await page.getByRole("link", { name: machineProbeName, exact: true }).waitFor();
-          await linked.confirmDevices(page);
-          const input = await focusInput(page, machineProbeName);
-          const before = await destination.probe();
-          const host = await source.probe();
-          await pasteImage(input, image);
-          await expect.poll(() => wire.held()).toBeTruthy();
-          const hold = wire.held();
-          const expectedCommands = delayedFinish
-            ? Math.ceil(image.length / TERMINAL_IMAGE_CHUNK_BYTES) + 1
-            : 1;
-          expect(wire.commands()).toBe(expectedCommands);
-          expect(files(targetFiles)).toEqual([]);
-          let keys = before.keys;
-          let hostKeys = host.keys;
-          if (action === "成功") {
-            hold?.release();
-            keys = await expectImage(destination.probe, before.keys, targetFiles);
-            await input.press("x");
-            keys += "78";
-          } else if (action === "撤权") {
-            const listed = runDevices(linked.env);
-            expect(listed.code).toBe(0);
-            const device = listed.output.match(/^\s*([0-9a-f]{12})\s/mu)?.[1];
-            if (!device) throw new Error("缺少已确认设备");
-            expect(runDevices(linked.env, "revoke", device).code).toBe(0);
-            await expect(page.getByText("已在电脑上被撤销")).toBeVisible();
-          } else if (action === "传输断开") {
-            await hold?.cut();
-            await expect(page.getByText("未能完成图片上传。路径没有写入终端。")).toBeVisible();
-            await input.press("x");
-            keys += "78";
-          } else {
-            const hostInput = await focusInput(page, hostProbeName);
-            await hostInput.press("x");
-            hostKeys += "78";
-            await expect.poll(source.probe).toMatchObject({ keys: hostKeys });
-          }
-          if (delayedFinish) {
-            hold?.release();
-            await expect.poll(() => hold?.settled?.()).toBe(true);
-            await hold?.cut();
-          }
-          if (action !== "成功") {
-            expect(wire.commands()).toBe(expectedCommands);
-            expect(files(targetFiles)).toEqual([]);
-          }
-          expect(wire.measurements().containsPlaintext).toBe(false);
-          await expect.poll(destination.probe).toMatchObject({ pid: before.pid, keys });
-          expect(await source.probe()).toMatchObject({ pid: host.pid, keys: hostKeys });
-          expect(files(hostFiles)).toEqual([]);
-          writeFileSync(
-            join(evidenceDir("SIGO-269"), `machine-relay-${action}.json`),
-            JSON.stringify(
-              {
-                before,
-                host,
-                keys,
-                hostKeys,
-                targetFiles,
-                bytes: image.length,
-                wire: wire.measurements(),
-                hostSocket: source.socketPath,
-                targetSocket: destination.socketPath,
-              },
-              null,
-              2,
-            ),
-          );
-        } finally {
-          await linked.dispose();
-        }
-      },
-    );
-  });
-}
 
 test("桌面 Ctrl+V 与显式粘贴经中继交付到另一环境 @desktop", async ({ browser }) => {
   test.skip(!hc || process.env.SIGO_TEST_DESKTOP !== "1", "需要 Electron 和两套隔离真实 core");

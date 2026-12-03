@@ -8,14 +8,11 @@ import {
   inboxPreviewSchema,
   inboxReplyResultSchema,
   terminalInboxSchema,
-  terminalObserveEventSchema,
   type InboxRequest,
-  type TerminalControlEvent,
 } from "../../contexts/terminals/src/contract.ts";
 import {
   createDevice,
   environmentRequest,
-  environmentStream,
   proveDevice,
   type TestDevice,
 } from "./environment-client.ts";
@@ -24,6 +21,7 @@ import { startLinkedEnvironment, type LinkedEnvironment } from "./linked-environ
 // SIGO-78 快速回复对照真实隔离 core：探针把终端设成 raw 模式，原样记下收到的每个字节；
 // 状态由测试经 FIFO 指挥（不占用终端输入）。断言探针字节与快速回复发出的逐字节一致，
 // 过期请求一个字节都不送达，白名单以外的输入被拒绝，过期说明里的处理者只认 Sigo 自己看到的接管。
+// （另一台设备经中继接管再答复的情形随旧观察流删除，SIGO-295；处理者为快速回复设备的情形见下方第三个请求。）
 
 const PROBE = String.raw`
 import base64, os, sys, threading, tty
@@ -102,9 +100,8 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
         ?.state;
     linked = await startLinkedEnvironment({ browser, root, coreSocket: environment.HC_SOCKET });
     const target = linked.target;
-    const [phone, laptop] = await Promise.all([createDevice(), createDevice()]);
+    const phone = await createDevice();
     const phoneSession = await linked.trust(phone, { name: "Ada 的 iPhone", kind: "phone" });
-    const laptopSession = await linked.trust(laptop, { name: "MacBook Pro", kind: "computer" });
 
     async function call(device: TestDevice, session: string, path: string, body: object) {
       const proof = await proveDevice(target, device, "inbox", session);
@@ -138,28 +135,6 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
 
     const first = await block();
     const coreId = first.reference.coreId;
-
-    // 另一台设备经中继查看同一终端：快速回复接管后它看到「Ada 的 iPhone」在操作。
-    const proof = await proveDevice(target, laptop, "observe", laptopSession);
-    const stream = await environmentStream(
-      target,
-      "/api/observe",
-      { reference: first.reference, ...proof },
-      laptopSession,
-    );
-    expect(stream.status).toBe(200);
-    const watched: { control?: TerminalControlEvent } = {};
-    void (async () => {
-      try {
-        for await (const line of stream.lines) {
-          const event = terminalObserveEventSchema.parse(line);
-          if (event.kind === "control") watched.control = event;
-        }
-      } catch {
-        // 测试结束时关闭。
-      }
-    })();
-    await expect.poll(() => watched.control?.owner).toBe("none");
 
     // preview：请求仍有效，带回终端末尾几行与 agent 状态。
     const preview = await call(phone, phoneSession, "/api/inbox/preview", { request: first });
@@ -210,50 +185,7 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
       expected += bytes;
       await expect.poll(received).toBe(expected);
     }
-    await expect
-      .poll(() => watched.control)
-      .toMatchObject({ owner: "other", holder: { kind: "device", name: "Ada 的 iPhone" } });
-
-    // 另一台设备先答复：MacBook Pro 经中继接管并输入，agent 随后空闲。手机再用同一请求回复：
-    // handled，探针一个字节都没多收；过期说明对得上处理者（设备名与时间）和 agent 现在的状态。
-    const control = watched.control!;
-    const take = await environmentRequest(
-      target,
-      "/api/terminal/control",
-      { streamId: control.streamId, generation: control.generation, grid: { cols: 80, rows: 24 } },
-      laptopSession,
-    );
-    expect(take.status).toBe(200);
-    const receipt = take.body as { generation: string; receipt: string };
-    const before = Date.now();
-    const typed = await environmentRequest(
-      target,
-      "/api/terminal/input",
-      {
-        streamId: control.streamId,
-        ...receipt,
-        command: { kind: "data", data: Buffer.from("1").toString("base64") },
-      },
-      laptopSession,
-    );
-    expect(typed.status).toBe(200);
-    expected += "31";
-    await expect.poll(received).toBe(expected);
     await settle("idle");
-    const handled = await reply(first, { kind: "key", key: "1" });
-    expect(handled.status).toBe(200);
-    const stale = inboxReplyResultSchema.parse(handled.body);
-    expect(stale).toMatchObject({
-      status: "handled",
-      agent: { state: "idle", title: "probe" },
-      handler: { holder: { kind: "device", name: "MacBook Pro" }, input: null },
-    });
-    expect(stale.status === "handled" && stale.handler!.at).toBeGreaterThanOrEqual(before - 1000);
-    // preview 给同一份过期说明。
-    const previewHandled = inboxPreviewSchema.parse(
-      (await call(phone, phoneSession, "/api/inbox/preview", { request: first })).body,
-    );
-    expect(previewHandled).toEqual(stale);
 
     // 新请求替代旧请求：旧请求的回复返回 superseded，探针不收字节。
     const second = await block(first);
@@ -306,7 +238,6 @@ test("快速回复逐字节送达当前请求；过期请求不送达并说明�
     });
     expect(received()).toBe(expected);
     expect(coreId).toBeTruthy();
-    stream.close();
   } finally {
     try {
       await linked?.dispose();

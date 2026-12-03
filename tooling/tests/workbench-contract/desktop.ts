@@ -18,7 +18,6 @@ export const desktopProtocol: WorkbenchTransport = {
   proofRequired: false,
   multiClient: true,
   deviations: {},
-  terminalBytes: "桌面的终端画面与输入只走 Rust Host 的端口，主进程不转发终端字节（SIGO-183）",
   async start({ root, core }) {
     const stateDirectory = join(root, "desktop-state");
     const started = await startCompanion({

@@ -9,7 +9,7 @@ import { launchDesktop } from "./desktop-fixture.ts";
 import { decodePng } from "./png-pixels.ts";
 import { captureWorkbench } from "./space-switch-frames.ts";
 
-// 真实程序收到 SIGWINCH 后先清屏，再在 Host 的重绘等待窗口内画出新色标。
+// 真实程序收到 SIGWINCH 后先清屏，再在重绘等待窗口内画出新色标。
 const probe = String.raw`
 import os, signal, sys, time
 from pathlib import Path

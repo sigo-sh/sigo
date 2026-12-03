@@ -196,7 +196,7 @@ const has = (keys: readonly string[] | undefined, address: string) =>
 /** 主区某个窗格画布（单画布上的占位标记）上画了什么。 */
 function paneText(page: Page, tab: string) {
   return page.evaluate(async (tabId) => {
-    const host = Reflect.get(window, "sigoTerminalHost") as
+    const host = Reflect.get(window, "sigoTerminalScreen") as
       | { screenText(element: Element): Promise<string | undefined> }
       | undefined;
     const marker = document.querySelector(`[data-scene-tab="${tabId}"] canvas[data-surface-pane]`);
@@ -271,7 +271,6 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
 
     const page = await context.newPage();
     await page.addInitScript(() => {
-      localStorage.setItem("sigo:local-presentation", "on");
       const releases: number[] = [];
       Reflect.set(window, "__releases", releases);
       addEventListener(
@@ -280,16 +279,17 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
         true,
       );
     });
-    // 本地呈现路径只开数据通道（经中继的 /api/terminal/records 隧道），不开旧的 Host 屏幕隧道。
+    // 终端只开数据通道（经中继的 /api/terminal/records 隧道）。
     await linked.signIn(page);
     await page.goto(linked.remoteHref);
     await linked.confirmDevices(page);
 
-    // 静态站（托管 Web）跨源隔离：_headers 的 COOP same-origin + COEP credentialless。
+    // 静态站（托管 Web）跨源隔离：_headers 的 COOP same-origin + COEP require-corp + CORP same-origin（SIGO-295）。
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
     const headers = (await page.request.get(linked.site.entry)).headers();
     expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
-    expect(headers["cross-origin-embedder-policy"]).toBe("credentialless");
+    expect(headers["cross-origin-embedder-policy"]).toBe("require-corp");
+    expect(headers["cross-origin-resource-policy"]).toBe("same-origin");
 
     await spaceRow(page, "甲").click();
     await expect(page.locator(".workspace-stage[data-canvas-stage]")).toBeVisible({

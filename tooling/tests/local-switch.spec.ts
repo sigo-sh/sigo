@@ -290,7 +290,6 @@ async function startWorkbench(flood: boolean): Promise<Workbench> {
 async function openWorkbench(page: Page, workbench: Workbench, thread: string, backend: string) {
   await page.addInitScript(
     ({ thread, backend }) => {
-      localStorage.setItem("sigo:local-presentation", "on");
       localStorage.setItem("sigo:render-thread", thread);
       if (backend !== "auto") localStorage.setItem("sigo:render-backend", backend);
       const releases: number[] = [];
@@ -434,7 +433,7 @@ async function runSwitches(page: Page, sampler: FrameSampler, workbench: Workben
   const left = await sidebarRight(page);
   await page.waitForTimeout(1200);
   const hiddenTick = await page.evaluate(async () => {
-    const host = Reflect.get(window, "sigoTerminalHost") as {
+    const host = Reflect.get(window, "sigoTerminalScreen") as {
       screenText(element: Element): Promise<string | undefined>;
     };
     const marker = document.querySelector('[data-scene-tab="a2"] canvas[data-surface-pane]');
@@ -739,7 +738,7 @@ test("连续快速点击、前进后退、命令面板只呈现最后意图；25
 function echo(page: Page, key: string, expected: string) {
   return page.evaluate(
     async ([key, expected]) => {
-      const host = Reflect.get(window, "sigoTerminalHost") as {
+      const host = Reflect.get(window, "sigoTerminalScreen") as {
         screenText(element: Element): Promise<string | undefined>;
       };
       const input = document.activeElement;

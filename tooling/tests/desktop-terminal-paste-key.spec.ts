@@ -96,7 +96,7 @@ test("目录归为本机但 Host 先经机器别名 attach 时不透传 Ctrl+V @
     const { probe } = first;
     app = await launchDesktop(root, undefined, { env: { HC_SOCKET: undefined } });
     const page = await app.firstWindow();
-    // 侧栏里的这个名称只由第二个 socket 发布，Host 的实际按键却到第一个 socket。
+    // 侧栏里的这个名称只由第二个 socket 发布，实际按键却到第一个 socket。
     await page.getByRole("link", { name: target, exact: true }).click();
     await expect(page).toHaveURL(/\/terminals\/direct-paste-probe\/t7/);
     const output = page.getByRole("region", { name: "终端画面" });

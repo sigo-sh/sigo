@@ -4,9 +4,8 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 import { TERMINAL_SCHEMES } from "../../packages/design-tokens/src/primitives.ts";
-import { installApiProbe } from "./api-probe.ts";
 import { captureScreen, startCore } from "./core-fixture.ts";
-import { startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
+import { localTakes, startLocalEnvironment, type LocalEnvironment } from "./local-environment.ts";
 import { decodePng } from "./png-pixels.ts";
 import { openTerminalScene, terminalCanvas } from "./scene-fixture.ts";
 
@@ -90,8 +89,8 @@ test("打开即按当前字宽接管，改字号不用先输入就按新字宽�
   try {
     core = await startCore(join(root, "core"), "appearance-probe");
     local = await startLocalEnvironment({ root, coreSocket: core.socketPath });
-    const [screen, probe] = await Promise.all([captureScreen(page), installApiProbe(page)]);
-    // SIGO-189 起本机浏览器也走终端 Host：尺寸经远程通道交给 Host，PTY 尺寸以夹具 / 探针为准。
+    const screen = await captureScreen(page);
+    // 尺寸经数据通道交给 Companion（ADR-0028），PTY 尺寸以夹具 / 探针为准。
     const terminal = core;
     const grid = async () => (await terminal.probe()).grid;
 
@@ -100,12 +99,10 @@ test("打开即按当前字宽接管，改字号不用先输入就按新字宽�
     const settings = await settingsWindow(page, local.origin);
 
     // 打开即接管（ADR-0016）：接管请求带着按 14px 字宽算出的尺寸，没有送出按键。
-    await expect.poll(async () => (await probe.requests("/api/terminal/control")).length).toBe(1);
-    const taken = (await probe.requests("/api/terminal/control")).at(-1)?.body as
-      | { grid: { cols: number; rows: number } }
-      | undefined;
-    if (!taken) throw new Error("未捕获接管请求。");
-    const opened = taken.grid;
+    await expect.poll(async () => (await localTakes(page)).length).toBe(1);
+    const taken = (await localTakes(page)).at(-1);
+    if (!taken) throw new Error("未捕获接管。");
+    const opened = { cols: taken.cols, rows: taken.rows };
     await expect.poll(grid).toEqual([opened.cols, opened.rows]);
     expect((await terminal.probe()).keys).toBe("");
 
