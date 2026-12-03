@@ -9,6 +9,7 @@ import {
   type TerminalReference,
 } from "@sigo/terminals/contract";
 
+import { pageOrigin } from "../../account/page-location.ts";
 import { readDesktopBridge } from "../../desktop/desktop-workbench.ts";
 import { requestDesktopRecordLink } from "../../desktop/terminal-records.ts";
 import {
@@ -99,7 +100,7 @@ async function recordLink(): Promise<RecordLinkOffer> {
   const desktop = readDesktopBridge();
   const requested = desktop && requestDesktopRecordLink(desktop);
   if (requested) return requested;
-  const url = new URL(TERMINAL_RECORDS_PATH, location.origin);
+  const url = new URL(TERMINAL_RECORDS_PATH, pageOrigin());
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return { kind: "websocket", url: url.href };
 }
