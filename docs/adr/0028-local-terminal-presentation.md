@@ -23,6 +23,8 @@ status: accepted
   - Companion 的下行记录按 2 ms 或一条记录上限攒成一批再写端口；终端最近 1 s 内有过输入时，它的输出当回显处理，不等攒批，立即发。
   - 单画布只在 layout 变了、或画着的窗格有新内容时重画、提交；后台窗格照常收内容、建场景（就地切换仍当帧完整），但不再让整块画布每帧重画。
   - 点击的同步提交只重渲染变了的行：侧栏、Tab、Inbox 每行订阅自己的那个原始值（准备中的高亮、就地选中、快捷键提示），工作台 context 值按输入缓存。
+  - Companion 读 core 画面流时，同一轮宏任务里接收的帧合成一条 CREDIT 归还，不逐帧写。
+  - 从没显示过的后台窗格按**同一种卡片外观**（底部有没有状态条、哪种条，卡片标 `data-pane-chrome`）借留边算行列、预定尺寸。只留一份「最近量到的留边」时，带「等你回复」条的窗格按不带条的行数预定，首次点开当场改尺寸、重排，主区出 1–3 个中间帧；预定尺寸还会随最近量到哪种窗格每秒来回改。
     实测（同一隔离 core，25 MB/s 刷屏）：渲染进程约 1.6 → 0.6 核，GPU 进程（刷屏终端在后台时）约 0.2 → 0.02 核；Space 点击的 Event Timing 处理耗时 p50 约 15 → 11.5 ms、到下一帧 p50 40 → 32 ms，点击后的路由提交从约 2000 个组件降到约 250 个。
 - **跨源隔离。** SharedArrayBuffer 需要跨源隔离：Companion 回环页面、静态 Web 站与 Electron 都加 `Cross-Origin-Opener-Policy: same-origin` 与 `Cross-Origin-Embedder-Policy: require-corp`，自身资源标 `Cross-Origin-Resource-Policy: same-origin`，中继回复标 `cross-origin`。原用 `credentialless`，Safari/WebKit 不支持，SIGO-295 统一改为 require-corp（页面资源全同源，没有需要无凭据加载的跨源资源）。工作台没有弹窗式登录，不受影响。
 
