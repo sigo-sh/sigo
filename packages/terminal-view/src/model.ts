@@ -199,9 +199,4 @@ export interface ExternalTerminalRenderer {
   configure(look: ExternalRendererLook): void;
   /** 交互图层变了（SIGO-185）：与画面内容走同一条通道，按发送顺序生效。 */
   overlay(state: ExternalRendererOverlay): void;
-  /**
-   * 视图隐藏且不保留画布时调用（SIGO-187）：释放画布像素，网格状态留着。视图显示时会再推一次外观，渲染器据此
-   * 按尺寸建回画布、整屏重画。
-   */
-  release(): void;
 }

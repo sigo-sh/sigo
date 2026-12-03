@@ -258,11 +258,6 @@ export interface TerminalView {
   resetKeyOwnership(): void;
   /** 隐藏时暂停推图层并退出输入；恢复时用最新状态刷新画面。 */
   setVisible(visible: boolean): void;
-  /**
-   * 隐藏时是否保留画布像素（默认保留）。不保留时隐藏即请渲染器释放画布内存，网格状态留在渲染器里；
-   * 显示时重新分配画布并整屏重画。
-   */
-  setRetainCanvas(retain: boolean): void;
   /** 部分更新外观，输入先校验。换主题只换模型解析颜色用的主题色，画面内容不动。 */
   setAppearance(update: TerminalAppearanceUpdate): void;
   /**

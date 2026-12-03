@@ -34,12 +34,11 @@ export const TEST_THEME = {
   red: "#ff0000",
 } as const;
 
-/** 渲染器替身：记下视图推来的容器、外观、交互图层与释放次数。 */
+/** 渲染器替身：记下视图推来的容器、外观与交互图层。 */
 export class RecordingRenderer implements ExternalTerminalRenderer {
   container: HTMLElement | undefined;
   looks: ExternalRendererLook[] = [];
   overlays: ExternalRendererOverlay[] = [];
-  releases = 0;
 
   attach(container: HTMLElement): void {
     this.container = container;
@@ -51,10 +50,6 @@ export class RecordingRenderer implements ExternalTerminalRenderer {
 
   overlay(state: ExternalRendererOverlay): void {
     this.overlays.push(state);
-  }
-
-  release(): void {
-    this.releases += 1;
   }
 
   /** 最近一份交互图层。 */

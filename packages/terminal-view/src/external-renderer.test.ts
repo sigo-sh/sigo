@@ -88,18 +88,6 @@ describe("外部渲染器", () => {
     expect(renderer.last).toMatchObject({ cellWidth: larger.width, cellHeight: larger.height });
   });
 
-  test("隐藏且不保留画布时请渲染器释放画布，显示时重推外观建回来", async () => {
-    const { renderer, mounted: view } = await mountWithRenderer();
-    view.view.setVisible(false);
-    expect(renderer.releases).toBe(0);
-    view.view.setRetainCanvas(false);
-    expect(renderer.releases).toBe(1);
-    const looks = renderer.looks.length;
-    view.view.setVisible(true);
-    expect(renderer.looks.length).toBe(looks + 1);
-    expect(renderer.last).toMatchObject({ cols: 20, rows: 5 });
-  });
-
   test("外观带上光标闪烁与选区色（主题没给时取 CanvasRenderer 的默认值）", async () => {
     const { renderer, mounted: view } = await mountWithRenderer();
     expect(renderer.last).toMatchObject({

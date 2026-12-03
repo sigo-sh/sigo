@@ -408,7 +408,6 @@ function openSurfacePane(wiring: SurfacePaneWiring): TerminalRenderer {
     overlay(state) {
       send({ kind: "overlay", pane, overlay: state });
     },
-    release() {},
     attachScreen(buffer) {
       screenWords = buffer ? new Int32Array(buffer) : undefined;
       send({ kind: "screen", pane, buffer });

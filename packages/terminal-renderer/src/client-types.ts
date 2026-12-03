@@ -64,8 +64,6 @@ export interface TerminalRenderer {
   configure(look: TerminalRendererLook): void;
   /** 交互图层（SIGO-185）：在下一次绘制前应用（结构化克隆，调用方可以继续持有）。 */
   overlay(state: RendererOverlay): void;
-  /** 视图隐藏且不保留画布时调：单画布上的窗格没有自己的画布，画不画由 layout 决定，这里什么都不做。 */
-  release(): void;
   /**
    * 直接读解析 worker 的屏幕 SAB（SIGO-285，ADR-0028）：帧号一变渲染模块自己画；屏幕换了一块 SAB 时再调一次，
    * null 卸下。

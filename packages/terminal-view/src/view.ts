@@ -211,10 +211,7 @@ class View implements TerminalView {
       disposed: () => this.#disposed,
       step: (now) => this.#scroll.step(now),
       draw: () => this.#draw(),
-      configure: () => this.#syncRenderer(true),
       setReaderVisible: (visible) => this.#reader.setVisible(visible),
-      releaseCanvas: () => this.#renderer.release(),
-      canvasReleased: () => this.#renderer.released,
     });
     this.#loop.request();
   }
@@ -376,11 +373,6 @@ class View implements TerminalView {
     this.#loop.setVisible(visible);
   }
 
-  setRetainCanvas(retain: boolean): void {
-    this.#assertOpen();
-    this.#loop.setRetainCanvas(retain);
-  }
-
   setAppearance(input: TerminalAppearanceUpdate): void {
     this.#assertOpen();
     const change = this.#look.update(input);
@@ -483,9 +475,9 @@ class View implements TerminalView {
     return this.#disposed || this.historyScrollBlocked ? 0 : this.#terminal.getScrollbackLength();
   }
 
-  /** 把外观推给渲染器，并按格子度量铺好容器的 CSS 尺寸。`resuming`：显示时重建被释放的画布。 */
-  #syncRenderer(resuming = false) {
-    this.#look.configure(this.#cols, this.#rows, this.#input.focused, resuming);
+  /** 把外观推给渲染器，并按格子度量铺好容器的 CSS 尺寸。 */
+  #syncRenderer() {
+    this.#look.configure(this.#cols, this.#rows, this.#input.focused);
   }
 
   /** 一帧的图层状态。 */
