@@ -139,7 +139,7 @@ function connect(key: string, offer: RecordLinkOffer) {
 }
 
 function forget(id: number) {
-  mounts.get(id)?.discard();
+  mounts.get(id)?.end();
   mounts.delete(id);
   mountRoutes.delete(id);
   firstScreens.get(id)?.dispose();
@@ -231,6 +231,9 @@ function receive(key: string, record: DownstreamRecord) {
     }
     case "control":
       mounts.get(record.mountId)?.control(record);
+      return;
+    case "input_receipt":
+      mounts.get(record.mountId)?.receipt(record);
       return;
     case "unmounted": {
       if (!mounts.has(record.mountId)) return;
@@ -329,6 +332,9 @@ function handle(message: ToChannel) {
         });
       return;
     }
+    case "dropUnsent":
+      mounts.get(message.mountId)?.dropUnsent();
+      return;
     case "pasteCancel":
       mounts.get(message.mountId)?.cancelPaste(message.pasteId);
       return;

@@ -8,6 +8,7 @@ import {
   type ControlHolder,
   type ControlRecord,
   type DownstreamRecord,
+  type InputRejection,
   type PasteResult,
   type TerminalGrid,
   type TerminalImageType,
@@ -25,8 +26,8 @@ import { proveDevice } from "./environment/join.ts";
 
 // 手机的终端数据通道（ADR-0028，SIGO-294）：与 Web 同一种二进制记录，经中继端到端加密隧道直达电脑上的本机数据通道。
 // 一个终端页一条通道、一个挂载；字节原样交给原生 expo-libghostty，不经 JSON / base64 编解码。
-// 接管与 RESIZE 合成一条 take 记录，回执按 takeId 对账；输入与改尺寸带回执里的代次（epoch），代次过期的
-// 字节 Companion 不写，并重发当前控制状态（ADR-0016 修订）。
+// 接管与 RESIZE 合成一条 take 记录，回执按 takeId 对账；输入与改尺寸带回执里的代次（epoch）。每条输入带序号，
+// Companion 逐条回执（SIGO-300）：代次过期等被拒时字节不写，这里以 `InputRejected` 告诉调用方，草稿不丢。
 
 const MOUNT_ID = 1;
 
@@ -52,6 +53,15 @@ export class TakeRefused extends Error {
   }
 }
 
+/** 输入被 Companion 拒了，字节没有写进终端（SIGO-300）。 */
+export class InputRejected extends Error {
+  readonly reason: InputRejection;
+  constructor(reason: InputRejection) {
+    super(`Terminal input rejected: ${reason}.`);
+    this.reason = reason;
+  }
+}
+
 /** 通道已经结束（终端页关闭、隧道断开、Companion 结束通道）。 */
 export class ChannelClosed extends Error {
   constructor() {
@@ -70,7 +80,10 @@ export interface TerminalChannel {
   readonly events: AsyncGenerator<ChannelEvent, ChannelEndReason | undefined>;
   /** 按 `grid` 接管：回执到达时以新的控制状态兑现，冲突或不可用时以 `TakeRefused` 拒绝。 */
   take(grid: TerminalGrid): Promise<ChannelControl>;
-  /** 以 `epoch` 写入字节（按单条上限切片，一次发出）。 */
+  /**
+   * 以 `epoch` 写入字节（按单条上限切片，一次发出）。全部切片都写进终端才兑现；任一片被拒以 `InputRejected`
+   * 拒绝（之前的切片可能已写入），通道先关时以 `ChannelClosed` 拒绝（字节可能已到也可能没到）。
+   */
   input(epoch: number, bytes: Uint8Array): Promise<void>;
   /** 已持有输入权时改尺寸。 */
   resize(epoch: number, grid: TerminalGrid): Promise<void>;
@@ -158,6 +171,9 @@ export async function openTerminalChannel(
   let closed = false;
   let nextTakeId = 1;
   let nextPasteId = 1;
+  let nextSeq = 1;
+  /** 等回执的输入：每个切片的序号指向同一次写入，最后一片写入后兑现。 */
+  const inputs = new Map<number, { pending: Deferred<void>; remaining: Set<number> }>();
   const takes = new Map<number, Deferred<ChannelControl>>();
   const pastes = new Map<number, Deferred<PasteResult>>();
 
@@ -165,10 +181,15 @@ export async function openTerminalChannel(
     if (closed) return;
     closed = true;
     tunnel.close();
-    for (const pending of [...takes.values(), ...pastes.values()])
+    for (const pending of [
+      ...takes.values(),
+      ...pastes.values(),
+      ...[...inputs.values()].map((input) => input.pending),
+    ])
       pending.reject(new ChannelClosed());
     takes.clear();
     pastes.clear();
+    inputs.clear();
   }
   signal.addEventListener("abort", close, { once: true });
 
@@ -243,6 +264,19 @@ export async function openTerminalChannel(
             yield { kind: "control", ...control };
             break;
           }
+          case "input_receipt": {
+            const input = inputs.get(record.seq);
+            if (!input) break;
+            if (record.result === "rejected") {
+              for (const seq of input.remaining) inputs.delete(seq);
+              input.pending.reject(new InputRejected(record.reason));
+              break;
+            }
+            inputs.delete(record.seq);
+            input.remaining.delete(record.seq);
+            if (!input.remaining.size) input.pending.resolve();
+            break;
+          }
           case "paste": {
             const pending = pastes.get(record.pasteId);
             pastes.delete(record.pasteId);
@@ -265,16 +299,24 @@ export async function openTerminalChannel(
       await send({ kind: "take", mountId: MOUNT_ID, takeId, cols: grid.cols, rows: grid.rows });
       return pending.promise;
     },
-    input(epoch, bytes) {
+    async input(epoch, bytes) {
+      if (!bytes.length) return;
       const records: UpstreamRecord[] = [];
-      for (let offset = 0; offset < bytes.length; offset += MAX_TERMINAL_INPUT_CHUNK_BYTES)
+      const input = { pending: deferred<void>(), remaining: new Set<number>() };
+      for (let offset = 0; offset < bytes.length; offset += MAX_TERMINAL_INPUT_CHUNK_BYTES) {
+        const seq = nextSeq++;
+        input.remaining.add(seq);
+        inputs.set(seq, input);
         records.push({
           kind: "input",
           mountId: MOUNT_ID,
           epoch,
+          seq,
           data: bytes.subarray(offset, offset + MAX_TERMINAL_INPUT_CHUNK_BYTES),
         });
-      return send(...records);
+      }
+      await send(...records);
+      return input.pending.promise;
     },
     resize(epoch, grid) {
       return send({ kind: "resize", mountId: MOUNT_ID, epoch, cols: grid.cols, rows: grid.rows });

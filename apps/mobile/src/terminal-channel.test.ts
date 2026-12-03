@@ -13,7 +13,12 @@ import {
   type RecordsTunnel,
 } from "./environment/connection.ts";
 import { proveDevice } from "./environment/join.ts";
-import { ChannelClosed, openTerminalChannel, TakeRefused } from "./terminal-channel.ts";
+import {
+  ChannelClosed,
+  InputRejected,
+  openTerminalChannel,
+  TakeRefused,
+} from "./terminal-channel.ts";
 
 vi.mock("./environment/join.ts", () => ({
   proveDevice: vi.fn(async () => ({ challenge: "c", key: "k", signature: "s" })),
@@ -185,13 +190,56 @@ describe("openTerminalChannel", () => {
     tunnel.push(control("none", 3, 2, "conflict"));
     await expect(refused).rejects.toEqual(new TakeRefused("conflict"));
 
-    await channel.input(2, new TextEncoder().encode("中文\r"));
+    const sent = channel.input(2, new TextEncoder().encode("中文\r"));
+    await vi.waitFor(() => expect(tunnel.sent.at(-1)).toMatchObject({ kind: "input", seq: 1 }));
+    tunnel.push({ kind: "input_receipt", mountId: 1, seq: 1, result: "accepted" });
+    await sent;
     await channel.resize(2, { cols: 50, rows: 10 });
     expect(tunnel.sent.slice(-2)).toEqual([
-      { kind: "input", mountId: 1, epoch: 2, data: new TextEncoder().encode("中文\r") },
+      { kind: "input", mountId: 1, epoch: 2, seq: 1, data: new TextEncoder().encode("中文\r") },
       { kind: "resize", mountId: 1, epoch: 2, cols: 50, rows: 10 },
     ]);
     channel.close();
+    await reading;
+  });
+
+  it("输入等回执（SIGO-300）：全部切片写入才兑现；任一片被拒以 InputRejected 带原因拒绝；通道关闭时 ChannelClosed", async () => {
+    const tunnel = new FakeTunnel();
+    tunnel.push(hello);
+    const channel = await openTerminalChannel(
+      environment(tunnel),
+      reference,
+      true,
+      new AbortController().signal,
+    );
+    const reading = (async () => {
+      for await (const _event of channel.events);
+    })();
+    const long = channel.input(3, new Uint8Array(64 * 1024 + 1).fill(0x61));
+    await vi.waitFor(() => expect(tunnel.sent.filter((r) => r.kind === "input")).toHaveLength(2));
+    let settled = false;
+    void long.then(() => (settled = true));
+    tunnel.push({ kind: "input_receipt", mountId: 1, seq: 1, result: "accepted" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(settled).toBe(false);
+    tunnel.push({ kind: "input_receipt", mountId: 1, seq: 2, result: "accepted" });
+    await long;
+
+    const stale = channel.input(3, Uint8Array.of(0x62));
+    await vi.waitFor(() => expect(tunnel.sent.at(-1)).toMatchObject({ kind: "input", seq: 3 }));
+    tunnel.push({
+      kind: "input_receipt",
+      mountId: 1,
+      seq: 3,
+      result: "rejected",
+      reason: "stale_epoch",
+    });
+    await expect(stale).rejects.toEqual(new InputRejected("stale_epoch"));
+
+    const pending = channel.input(3, Uint8Array.of(0x63));
+    await vi.waitFor(() => expect(tunnel.sent.at(-1)).toMatchObject({ kind: "input", seq: 4 }));
+    channel.close();
+    await expect(pending).rejects.toBeInstanceOf(ChannelClosed);
     await reading;
   });
 

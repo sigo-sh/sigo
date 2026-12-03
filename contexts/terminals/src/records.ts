@@ -20,7 +20,7 @@ import { terminalReferenceSchema, type TerminalReference } from "./reference.ts"
 //   0x03 visibility  mountId u32, visible u8（0/1）
 //   0x04 take        mountId u32, takeId u32（≥1，客户端分配）, cols u16, rows u16 —— 接管与 RESIZE 合成一条
 //   0x05 resize      mountId u32, epoch u32, cols u16, rows u16 —— 已持有输入权时改尺寸
-//   0x06 input       mountId u32, epoch u32, 字节（1..64 KiB）
+//   0x06 input       mountId u32, epoch u32, seq u32（≥1，客户端按挂载递增）, 字节（1..64 KiB）——每条都有回执
 //   0x07 image       mountId u32, pasteId u32, epoch u32, type u8, flags u8（bit0 末片、bit1 括号粘贴）,
 //                    total u32, offset u32, 字节（1..32 KiB）
 //   0x08 paste_cancel mountId u32, pasteId u32 —— 取消尚未提交的图片粘贴（切换窗格、失焦等，ADR-0027）
@@ -36,6 +36,8 @@ import { terminalReferenceSchema, type TerminalReference } from "./reference.ts"
 //   0x47 paste       mountId u32, pasteId u32, result u8（1 已写入、2 未写入、3 不支持、4 格式无效、5 上传或落盘失败、
 //                    6 目标机返回的路径无法粘贴）
 //   0x48 end         reason u8 —— 通道结束原因，之后 Companion 关闭连接
+//   0x49 input_receipt mountId u32, seq u32, result u8（1 已写入、2 被拒）, reason u8（已写入为 0；被拒 1 代次过期、
+//                    2 本端未持有输入权、3 写不进终端、4 挂载已不在）—— 每条 input 恰好一条（SIGO-300）
 
 export const TERMINAL_RECORDS_VERSION = 1;
 /** WebSocket 子协议：版本不对时握手失败（426），不靠记录里协商。 */
@@ -104,6 +106,20 @@ export const PASTE_RESULTS = [
 ] as const;
 export type PasteResult = (typeof PASTE_RESULTS)[number];
 
+/**
+ * 输入被拒的原因（SIGO-300）：`stale_epoch` 记录的代次不是本挂载当前的租约代次（别处接管过）；`not_held` 本端
+ * 没有输入权（未接管、租约挂起）；`unavailable` 写不进终端（core 连接断了）；`unmounted` 挂载已结束。
+ * 前两种客户端可以重新接管后重发。新原因只追加在末尾。
+ */
+export const INPUT_REJECTIONS = ["stale_epoch", "not_held", "unavailable", "unmounted"] as const;
+export type InputRejection = (typeof INPUT_REJECTIONS)[number];
+
+/** 一条输入记录的回执。 */
+export type InputReceipt = { kind: "input_receipt"; mountId: number; seq: number } & (
+  | { result: "accepted" }
+  | { result: "rejected"; reason: InputRejection }
+);
+
 export type UpstreamRecord =
   | {
       kind: "mount";
@@ -117,7 +133,7 @@ export type UpstreamRecord =
   | { kind: "visibility"; mountId: number; visible: boolean }
   | { kind: "take"; mountId: number; takeId: number; cols: number; rows: number }
   | { kind: "resize"; mountId: number; epoch: number; cols: number; rows: number }
-  | { kind: "input"; mountId: number; epoch: number; data: Uint8Array }
+  | { kind: "input"; mountId: number; epoch: number; seq: number; data: Uint8Array }
   | {
       kind: "image";
       mountId: number;
@@ -149,7 +165,8 @@ export type DownstreamRecord =
   | { kind: "size"; mountId: number; cols: number; rows: number }
   | ControlRecord
   | { kind: "paste"; mountId: number; pasteId: number; result: PasteResult }
-  | { kind: "end"; reason: ChannelEndReason };
+  | { kind: "end"; reason: ChannelEndReason }
+  | InputReceipt;
 
 export type TerminalRecord = UpstreamRecord | DownstreamRecord;
 export type RecordDirection = "up" | "down";
@@ -171,6 +188,7 @@ const TYPE_CODES = {
   control: 0x46,
   paste: 0x47,
   end: 0x48,
+  input_receipt: 0x49,
 } as const satisfies Record<TerminalRecord["kind"], number>;
 
 const UPSTREAM_CODES: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7, 8]);
@@ -302,9 +320,21 @@ function writeFields(writer: Writer, record: TerminalRecord) {
       return;
     case "input":
       checkId(record.epoch, "epoch");
+      checkId(record.seq, "seq");
       checkBytes(record.data, MAX_TERMINAL_INPUT_CHUNK_BYTES, "input");
       writer.u32(record.epoch);
+      writer.u32(record.seq);
       writer.bytes(record.data);
+      return;
+    case "input_receipt":
+      checkId(record.seq, "seq");
+      writer.u32(record.seq);
+      writer.u8(record.result === "accepted" ? 1 : 2);
+      writer.u8(
+        record.result === "accepted"
+          ? 0
+          : codeOf(INPUT_REJECTIONS, record.reason, "input rejection") + 1,
+      );
       return;
     case "output":
       checkBytes(record.data, MAX_TERMINAL_OUTPUT_CHUNK_BYTES, "output");
@@ -511,10 +541,12 @@ function readUpstream(code: number, reader: Reader): UpstreamRecord {
     }
     case 0x06: {
       const epoch = reader.id("epoch");
+      const seq = reader.id("seq");
       return {
         kind: "input",
         mountId,
         epoch,
+        seq,
         data: reader.rest(MAX_TERMINAL_INPUT_CHUNK_BYTES, "input"),
       };
     }
@@ -567,6 +599,8 @@ function readDownstream(code: number, reader: Reader): DownstreamRecord {
       return { kind: "size", mountId, ...reader.grid() };
     case 0x46:
       return readControl(mountId, reader);
+    case 0x49:
+      return readInputReceipt(mountId, reader);
     default: {
       const pasteId = reader.id("pasteId");
       return {
@@ -577,6 +611,17 @@ function readDownstream(code: number, reader: Reader): DownstreamRecord {
       };
     }
   }
+}
+
+function readInputReceipt(mountId: number, reader: Reader): InputReceipt {
+  const seq = reader.id("seq");
+  const result = reader.u8();
+  const reason = reader.u8();
+  if (result === 1 && reason === 0)
+    return { kind: "input_receipt", mountId, seq, result: "accepted" };
+  const rejection = INPUT_REJECTIONS[reason - 1];
+  if (result !== 2 || rejection === undefined) outOfRange("input receipt");
+  return { kind: "input_receipt", mountId, seq, result: "rejected", reason: rejection };
 }
 
 function readControl(mountId: number, reader: Reader): ControlRecord {
@@ -596,7 +641,7 @@ function readControl(mountId: number, reader: Reader): ControlRecord {
 }
 
 const DOWNSTREAM_CODES: ReadonlySet<number> = new Set([
-  0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48,
+  0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
 ]);
 
 /** 解码一条上行记录的正文（类型 + 字段，不含长度前缀）。 */

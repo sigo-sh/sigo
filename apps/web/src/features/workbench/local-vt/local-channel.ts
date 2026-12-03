@@ -51,6 +51,8 @@ export interface LocalMount {
   setVisible(visible: boolean): void;
   /** 已编码好的输入字节；没有输入权时 worker 排到接管回执之后。 */
   input(data: Uint8Array): void;
+  /** 回应 `retake`：这次接管不了，被拒的输入丢弃（worker 回 `unsent`）。 */
+  dropUnsent(): void;
   /** 一整张图片交给通道（与输入同一条队列）；返回 pasteId，结果以 `paste` 事件回来。 */
   pasteImage(type: TerminalImageType, bracketed: boolean, data: Uint8Array<ArrayBuffer>): number;
   /** 取消尚未提交的图片粘贴。 */
@@ -212,6 +214,7 @@ async function createLocalChannel(): Promise<LocalChannel> {
           const copy = data.slice();
           post({ t: "input", mountId: id, data: copy }, [copy.buffer]);
         },
+        dropUnsent: () => post({ t: "dropUnsent", mountId: id }),
         pasteImage(type, bracketed, data) {
           const pasteId = nextPaste++;
           post({ t: "image", mountId: id, pasteId, type, bracketed, data }, [data.buffer]);

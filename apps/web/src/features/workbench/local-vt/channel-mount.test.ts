@@ -34,12 +34,22 @@ function setup() {
       viewers: [],
       ...(owner === "other" ? { owner, holder: other } : { owner }),
     });
+  const receipt = (
+    seq: number,
+    reason?: "stale_epoch" | "not_held" | "unavailable" | "unmounted",
+  ) =>
+    mount.receipt(
+      reason
+        ? { kind: "input_receipt", mountId: 7, seq, result: "rejected", reason }
+        : { kind: "input_receipt", mountId: 7, seq, result: "accepted" },
+    );
+  const seqs = () => sent.flatMap((record) => (record.kind === "input" ? [record.seq] : []));
   const inputs = () =>
     sent.flatMap((record) =>
       record.kind === "input" ? [`${record.epoch}:${new TextDecoder().decode(record.data)}`] : [],
     );
   const grids = () => posted.flatMap((m) => (m.t === "grid" ? [[m.cols, m.rows]] : []));
-  return { mount, sent, posted, engine, control, inputs, grids };
+  return { mount, sent, posted, engine, control, receipt, seqs, inputs, grids };
 }
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -139,4 +149,90 @@ test("没有输入权也没在接管时输入不写，报没发出", () => {
   mount.input(bytes("z"));
   expect(sent).toEqual([]);
   expect(posted).toContainEqual({ t: "unsent", mountId: 7, bytes: 1 });
+});
+
+// SIGO-300：每条输入都有回执。被拒的不丢：代次过期或未持有时请主线程按 ADR-0016 重新接管，回执到后按原顺序重发；
+// 重发不了时报没发出（窗格里提示），不静默。
+
+test("每条输入带按挂载递增的序号", () => {
+  const { mount, control, seqs } = setup();
+  mount.size(80, 24);
+  control("self", 1);
+  mount.input(bytes("a"));
+  mount.input(bytes("b"));
+  expect(seqs()).toEqual([1, 2]);
+});
+
+test("代次过期被拒：被拒那条和之后在途的输入留下，请主线程重新接管，回执到后按原顺序重发一次，新输入排在后面", () => {
+  const { mount, posted, control, receipt, inputs } = setup();
+  mount.size(80, 24);
+  control("self", 1);
+  mount.input(bytes("a"));
+  mount.input(bytes("b"));
+  mount.input(bytes("c"));
+  receipt(1);
+  receipt(2, "stale_epoch");
+  // 同一代次的后一条也会被拒：它已在重发队列里，不重复请求接管。
+  receipt(3, "stale_epoch");
+  expect(posted.filter((message) => message.t === "retake")).toEqual([{ t: "retake", mountId: 7 }]);
+  // 主线程接管之前用户又按了一个键：排在重发的后面。
+  control("other", 2);
+  mount.input(bytes("d"));
+  mount.take(4, { cols: 80, rows: 24 });
+  control("self", 3, { takeId: 4, take: "taken" });
+  expect(inputs()).toEqual(["1:a", "1:b", "1:c", "3:b", "3:c", "3:d"]);
+  expect(posted.some((message) => message.t === "unsent")).toBe(false);
+});
+
+test("被拒时已有接管在途：不再请求接管，排在那次回执之后重发", () => {
+  const { mount, posted, control, receipt, inputs } = setup();
+  mount.size(80, 24);
+  control("self", 1);
+  mount.input(bytes("a"));
+  mount.take(2, { cols: 80, rows: 24 });
+  mount.input(bytes("b"));
+  receipt(1, "not_held");
+  control("self", 2, { takeId: 2, take: "taken" });
+  expect(inputs()).toEqual(["1:a", "2:a", "2:b"]);
+  expect(posted.some((message) => message.t === "retake")).toBe(false);
+});
+
+test("重发后又被拒、写不进终端、挂载已不在：不再重试，报没发出", () => {
+  const { mount, posted, control, receipt, inputs } = setup();
+  mount.size(80, 24);
+  control("self", 1);
+  mount.input(bytes("ab"));
+  receipt(1, "stale_epoch");
+  mount.take(2, { cols: 80, rows: 24 });
+  control("self", 2, { takeId: 2, take: "taken" });
+  expect(inputs()).toEqual(["1:ab", "2:ab"]);
+  receipt(2, "not_held");
+  expect(posted).toContainEqual({ t: "unsent", mountId: 7, bytes: 2 });
+  mount.input(bytes("xyz"));
+  receipt(3, "unavailable");
+  expect(posted).toContainEqual({ t: "unsent", mountId: 7, bytes: 3 });
+  expect(posted.filter((message) => message.t === "retake")).toHaveLength(1);
+});
+
+test("主线程接管不了（窗格已不可见）：等重发的输入丢弃并报没发出", () => {
+  const { mount, posted, control, receipt, inputs } = setup();
+  mount.size(80, 24);
+  control("self", 1);
+  mount.input(bytes("a"));
+  receipt(1, "stale_epoch");
+  mount.input(bytes("bc"));
+  mount.dropUnsent();
+  expect(posted).toContainEqual({ t: "unsent", mountId: 7, bytes: 3 });
+  control("self", 2);
+  mount.input(bytes("d"));
+  expect(inputs()).toEqual(["1:a", "2:d"]);
+});
+
+test("挂载结束时还没回执的输入算没发出", () => {
+  const { mount, posted, control } = setup();
+  mount.size(80, 24);
+  control("self", 1);
+  mount.input(bytes("ab"));
+  mount.end();
+  expect(posted).toContainEqual({ t: "unsent", mountId: 7, bytes: 2 });
 });

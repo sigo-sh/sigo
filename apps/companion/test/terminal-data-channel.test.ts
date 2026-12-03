@@ -255,14 +255,52 @@ test("接管+RESIZE 一条记录：回执带 takeId 与新代次，之后的输�
   expect(taken.epoch).toBeGreaterThan(1);
   send(
     channel,
-    { kind: "input", mountId: 1, epoch: taken.epoch, data: Uint8Array.of(0x61) },
-    { kind: "input", mountId: 1, epoch: 1, data: Uint8Array.of(0x78) },
-    { kind: "input", mountId: 1, epoch: taken.epoch, data: Uint8Array.of(0x62, 0x0d) },
+    { kind: "input", mountId: 1, epoch: taken.epoch, seq: 1, data: Uint8Array.of(0x61) },
+    { kind: "input", mountId: 1, epoch: 1, seq: 2, data: Uint8Array.of(0x78) },
+    { kind: "input", mountId: 1, epoch: taken.epoch, seq: 3, data: Uint8Array.of(0x62, 0x0d) },
     { kind: "resize", mountId: 1, epoch: taken.epoch, cols: 90, rows: 20 },
   );
   await expect
     .poll(() => written.map(({ command }) => command))
     .toEqual(["resize 100x30", "data 61", "data 620d", "resize 90x20"]);
+  // 每条输入都有回执（SIGO-300）：旧代次的那条被拒并给出原因，不靠重发控制状态让客户端猜。
+  expect(client.records.filter((record) => record.kind === "input_receipt")).toEqual([
+    { kind: "input_receipt", mountId: 1, seq: 1, result: "accepted" },
+    { kind: "input_receipt", mountId: 1, seq: 2, result: "rejected", reason: "stale_epoch" },
+    { kind: "input_receipt", mountId: 1, seq: 3, result: "accepted" },
+  ]);
+});
+
+test("输入回执：没接管时 not_held，挂载已卸载时 unmounted；被拒的输入不再重发控制状态", async () => {
+  const { channels, written } = fakeCore({ t1: [] });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+  await expect.poll(() => client.records.some((record) => record.kind === "control")).toBe(true);
+  const controls = () => client.records.filter((record) => record.kind === "control").length;
+  const before = controls();
+  send(channel, { kind: "input", mountId: 1, epoch: 1, seq: 4, data: Uint8Array.of(0x61) });
+  await expect
+    .poll(() => client.records.at(-1))
+    .toEqual({ kind: "input_receipt", mountId: 1, seq: 4, result: "rejected", reason: "not_held" });
+  send(
+    channel,
+    { kind: "unmount", mountId: 1 },
+    { kind: "input", mountId: 1, epoch: 1, seq: 5, data: Uint8Array.of(0x62) },
+  );
+  await expect
+    .poll(() =>
+      client.records.find((record) => record.kind === "input_receipt" && record.seq === 5),
+    )
+    .toEqual({
+      kind: "input_receipt",
+      mountId: 1,
+      seq: 5,
+      result: "rejected",
+      reason: "unmounted",
+    });
+  expect(controls()).toBe(before);
+  expect(written).toEqual([]);
 });
 
 test("接管按挂载各自排队：一个终端等 core 接管时，别的终端的接管、尺寸与输入不被挡住；同一终端仍按顺序", async () => {
@@ -281,7 +319,7 @@ test("接管按挂载各自排队：一个终端等 core 接管时，别的终�
   send(
     channel,
     { kind: "take", mountId: 1, takeId: 1, cols: 100, rows: 30 },
-    { kind: "input", mountId: 1, epoch: 2, data: Uint8Array.of(0x61) },
+    { kind: "input", mountId: 1, epoch: 2, seq: 4, data: Uint8Array.of(0x61) },
     { kind: "take", mountId: 2, takeId: 1, cols: 50, rows: 30 },
   );
   // t1 的接管还卡在 core，t2 的接管已回执。
@@ -301,7 +339,13 @@ test("接管按挂载各自排队：一个终端等 core 接管时，别的终�
     (record) => record.kind === "control" && record.mountId === 2 && record.takeId === 1,
   );
   if (taken2?.kind !== "control") throw new Error("没有 t2 的接管回执。");
-  send(channel, { kind: "input", mountId: 2, epoch: taken2.epoch, data: Uint8Array.of(0x62) });
+  send(channel, {
+    kind: "input",
+    mountId: 2,
+    epoch: taken2.epoch,
+    seq: 5,
+    data: Uint8Array.of(0x62),
+  });
   await expect
     .poll(() => written.map(({ address, command }) => `${address} ${command}`))
     .toEqual(["t2 resize 50x30", "t2 data 62"]);
@@ -330,7 +374,7 @@ test("本机持有的终端转到后台（ADR-0016 修订）：输入挂起，PT
   send(
     channel,
     { kind: "resize", mountId: 1, epoch: hidden.epoch, cols: 90, rows: 20 },
-    { kind: "input", mountId: 1, epoch: hidden.epoch, data: Uint8Array.of(0x61) },
+    { kind: "input", mountId: 1, epoch: hidden.epoch, seq: 6, data: Uint8Array.of(0x61) },
   );
   // 尺寸写进 core，输入不写（后台不算获得注意）。
   await expect
@@ -563,7 +607,7 @@ test("图片粘贴：落盘期间收到后续输入就取消，路径不写，�
   landing.hold();
   send(channel, ...imageRecords(epoch, png));
   await expect.poll(() => landing.events.length).toBe(1);
-  send(channel, { kind: "input", mountId: 1, epoch, data: Uint8Array.of(0x78) });
+  send(channel, { kind: "input", mountId: 1, epoch, seq: 7, data: Uint8Array.of(0x78) });
   await expect.poll(() => pasteResult(client.records)).toEqual(["rejected"]);
   landing.release();
   await expect.poll(() => landing.events).toContain("close");

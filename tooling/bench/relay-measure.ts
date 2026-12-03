@@ -77,6 +77,7 @@ async function takeControl(link: RecordsLink, stream: ProbeStream, signal: Abort
   const receipt = await stream.wait(() => stream.takes.get(takeId), signal);
   if (receipt.take !== "taken") throw new Error(`接管失败：${receipt.take}。`);
   const { epoch } = receipt;
+  let seq = 1;
   return async (key: string, inputSignal: AbortSignal) => {
     inputSignal.throwIfAborted();
     await link.send(
@@ -84,6 +85,7 @@ async function takeControl(link: RecordsLink, stream: ProbeStream, signal: Abort
         kind: "input",
         mountId: MOUNT_ID,
         epoch,
+        seq: seq++,
         data: Buffer.from(key, "ascii"),
       }),
     );

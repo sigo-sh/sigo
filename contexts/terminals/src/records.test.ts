@@ -32,7 +32,13 @@ const upstream: UpstreamRecord[] = [
   { kind: "visibility", mountId: 7, visible: false },
   { kind: "take", mountId: 1, takeId: 9, cols: 120, rows: 40 },
   { kind: "resize", mountId: 1, epoch: 3, cols: 80, rows: 24 },
-  { kind: "input", mountId: 1, epoch: 3, data: Uint8Array.of(0x41, 0x0d, 0xe4, 0xbd, 0xa0) },
+  {
+    kind: "input",
+    mountId: 1,
+    epoch: 3,
+    seq: 12,
+    data: Uint8Array.of(0x41, 0x0d, 0xe4, 0xbd, 0xa0),
+  },
   {
     kind: "image",
     mountId: 1,
@@ -76,6 +82,9 @@ const downstream: DownstreamRecord[] = [
   },
   { kind: "paste", mountId: 4, pasteId: 5, result: "unsupported" },
   { kind: "paste", mountId: 4, pasteId: 6, result: "path_invalid" },
+  { kind: "input_receipt", mountId: 4, seq: 12, result: "accepted" },
+  { kind: "input_receipt", mountId: 4, seq: 13, result: "rejected", reason: "stale_epoch" },
+  { kind: "input_receipt", mountId: 4, seq: 14, result: "rejected", reason: "unmounted" },
   { kind: "end", reason: "access_revoked" },
 ];
 
@@ -109,9 +118,33 @@ describe("往返编解码", () => {
         }),
       ),
     ).toBe(wire("19000000 01 01000000 02 0500656e762d31 0600636f72652d31 02007437"));
+    // SIGO-300：输入带客户端序号（epoch 之后）。
     expect(
-      hex(encodeTerminalRecord({ kind: "input", mountId: 2, epoch: 3, data: Uint8Array.of(0x41) })),
-    ).toBe(wire("0a000000 06 02000000 03000000 41"));
+      hex(
+        encodeTerminalRecord({
+          kind: "input",
+          mountId: 2,
+          epoch: 3,
+          seq: 5,
+          data: Uint8Array.of(0x41),
+        }),
+      ),
+    ).toBe(wire("0e000000 06 02000000 03000000 05000000 41"));
+    // 输入回执 0x49：结果 1 已写入（原因 0）、2 被拒（原因 1 代次过期 … 4 挂载已不在）。
+    expect(
+      hex(encodeTerminalRecord({ kind: "input_receipt", mountId: 2, seq: 5, result: "accepted" })),
+    ).toBe(wire("0b000000 49 02000000 05000000 01 00"));
+    expect(
+      hex(
+        encodeTerminalRecord({
+          kind: "input_receipt",
+          mountId: 2,
+          seq: 6,
+          result: "rejected",
+          reason: "not_held",
+        }),
+      ),
+    ).toBe(wire("0b000000 49 02000000 06000000 02 02"));
     expect(hex(encodeTerminalRecord({ kind: "size", mountId: 1, cols: 80, rows: 24 }))).toBe(
       wire("09000000 45 01000000 5000 1800"),
     );
@@ -192,6 +225,7 @@ describe("非法输入一律失败，不跳过继续", () => {
             kind: "input",
             mountId: 1,
             epoch: 1,
+            seq: 1,
             data: new Uint8Array(MAX_TERMINAL_INPUT_CHUNK_BYTES),
           }),
           "up",
@@ -206,7 +240,13 @@ describe("非法输入一律失败，不跳过继续", () => {
     // 下行的 mounted 出现在上行里。
     const mounted = encodeTerminalRecord({ kind: "mounted", mountId: 1 });
     expect(failure(() => decodeTerminalRecords(mounted, "up"))).toBe("unknown_type");
-    const input = encodeTerminalRecord({ kind: "input", mountId: 1, epoch: 1, data: bytes("41") });
+    const input = encodeTerminalRecord({
+      kind: "input",
+      mountId: 1,
+      epoch: 1,
+      seq: 1,
+      data: bytes("41"),
+    });
     expect(failure(() => decodeTerminalRecords(input, "down"))).toBe("unknown_type");
   });
 
@@ -225,7 +265,13 @@ describe("非法输入一律失败，不跳过继续", () => {
     ["字符串不是 UTF-8", "up", "19000000 01 01000000 01 0500656e762dff 0600636f72652d31 02007437"],
     ["定长记录尾部多余字节", "up", "06000000 02 01000000 00"],
     ["空的输出", "down", "05000000 44 01000000"],
-    ["空的输入", "up", "09000000 06 01000000 01000000"],
+    ["空的输入", "up", "0d000000 06 01000000 01000000 01000000"],
+    ["输入序号为 0", "up", "0e000000 06 01000000 01000000 00000000 41"],
+    ["回执结果越界", "down", "0b000000 49 01000000 01000000 03 00"],
+    ["已写入的回执带拒绝原因", "down", "0b000000 49 01000000 01000000 01 01"],
+    ["被拒的回执没有原因", "down", "0b000000 49 01000000 01000000 02 00"],
+    ["拒绝原因越界", "down", "0b000000 49 01000000 01000000 02 05"],
+    ["回执序号为 0", "down", "0b000000 49 01000000 00000000 01 00"],
     ["接管 takeId 为 0", "up", "0d000000 04 01000000 00000000 5000 1800"],
     // control：takeId 为 0 却带接管结果。
     ["无 takeId 的接管结果", "down", "10000000 46 01000000 01000000 00000000 01 00 00"],

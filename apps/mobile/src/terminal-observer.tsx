@@ -37,6 +37,7 @@ import { AccessRefused, type AccessRefusal } from "./environment/join.ts";
 import { useThemeColors } from "./platform/theme/useThemeColors.ts";
 import { TerminalDetailHeader } from "./split/terminal-detail-header.tsx";
 import {
+  InputRejected,
   openTerminalChannel,
   TakeRefused,
   type ChannelControl,
@@ -237,6 +238,8 @@ export function TerminalObserver({
   const [lost, setLost] = useState<{ holder?: ControlHolder | undefined }>();
   const [operation, setOperation] = useState<Operation>();
   const [operationError, setOperationError] = useState("");
+  /** 回复被 Companion 拒了（输入权在发送途中转走，SIGO-300）：草稿留着，标「未发送」并给重试。 */
+  const [draftRejected, setDraftRejected] = useState(false);
   const [preferredGrid, setPreferredGrid] = useState<TerminalGrid>();
   const [scrollHistory, setScrollHistory] = useState(false);
   const [keysExpanded, setKeysExpanded] = useState(false);
@@ -369,6 +372,7 @@ export function TerminalObserver({
     if (status !== "observing" || !connection || !draft || connection.signal.aborted) return;
     setLost(undefined);
     setOtherInput(undefined);
+    setDraftRejected(false);
     clipboard.current?.cancel();
     connection.resend = draft;
     connection.draftAt = meterClock();
@@ -436,7 +440,7 @@ export function TerminalObserver({
       setReplyUnconfirmed(true);
     }
     try {
-      // 代次过期的字节 Companion 不写并重发当前控制状态；本页只在代次一致时发（见 writable）。
+      // 输入等 Companion 的回执（SIGO-300）：写进终端才算发出；代次过期等被拒时字节没写，走下面的 InputRejected。
       if (command.kind === "data") await channel.input(epoch, command.bytes);
       else await channel.resize(epoch, command);
       if (connection.signal.aborted) return;
@@ -449,11 +453,24 @@ export function TerminalObserver({
         setDraft((current) => (current === submittedDraft ? "" : current));
       }
       if (command.kind === "resize") connection.targetGrid = command;
-    } catch {
-      // 只剩通道本身断开：字节可能已到也可能没到，草稿留着、标为未确认，不自动重发。
+    } catch (error) {
       if (connection.signal.aborted) return;
       delete connection.heldEpoch;
       syncControl(connection);
+      if (error instanceof InputRejected) {
+        // 确定没写进终端：回复草稿留着（被清空了就放回去），标「未发送」给重试；按键丢掉队列让用户重按。
+        if (submittedDraft !== undefined) {
+          setReplyUnconfirmed(false);
+          setDraft((current) => current || submittedDraft);
+          setDraftRejected(true);
+        } else if (fromKeys) {
+          delete connection.keys;
+          delete connection.resend;
+          setOperationError("按键没有送达：输入权刚转到了别处，请核对终端画面后重新按。");
+        }
+        return;
+      }
+      // 只剩通道本身断开：字节可能已到也可能没到，草稿留着、标为未确认，不自动重发。
       if (fromKeys) {
         // 按键结果未知：丢掉还没发的队列和排队的草稿，不自动重放；让用户核对画面后重新按。
         delete connection.keys;
@@ -828,6 +845,22 @@ export function TerminalObserver({
       </Text>
     </View>
   );
+  // 回复被拒（SIGO-300）：确定没写进终端，草稿留着，重试即重新接管后发送。
+  const rejectedNotice = !draftNotice && draftRejected && draft !== "" && (
+    <View testID="terminal-draft-rejected" className="gap-1 px-4 pb-1">
+      <View className="flex-row items-center justify-between gap-2">
+        <Tag tone="warning">未发送</Tag>
+        {status === "observing" && (
+          <Button size="regular" variant="secondary" onPress={sendDraft}>
+            重试
+          </Button>
+        )}
+      </View>
+      <Text className="text-label text-fg-muted">
+        发送时输入权刚转到了别处，回复没有写进终端。草稿已保留，核对画面后点重试。
+      </Text>
+    </View>
+  );
   const keyBar =
     !tablet && status === "observing" && keysExpanded ? (
       <TerminalKeyBar
@@ -1021,7 +1054,7 @@ export function TerminalObserver({
           )}
         </View>
         {lost && <TerminalOtherInput holder={lost.holder} />}
-        {composerVisible && draftNotice}
+        {composerVisible && (draftNotice || rejectedNotice)}
         {composerVisible && (
           <View style={sendDisabled ? styles.dimmedComposer : undefined}>
             <ChatComposer

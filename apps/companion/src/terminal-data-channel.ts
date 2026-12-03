@@ -9,6 +9,7 @@ import {
   type ChannelEndReason,
   type ControlRecord,
   type DownstreamRecord,
+  type InputRejection,
   type TakeResult,
   type TerminalControlEvent,
   type TerminalReference,
@@ -250,7 +251,8 @@ class DataChannel implements OpenChannel {
       return this.#mount(record.mountId, record.reference, record.visible, record.screenOnly);
     const mount = this.#mounts.get(record.mountId);
     if (!mount) {
-      // 已卸载或已结束的挂载上迟到的记录：告诉客户端它已不在，不结束整条通道。
+      // 已卸载或已结束的挂载上迟到的记录：告诉客户端它已不在，不结束整条通道；输入照样给回执。
+      if (record.kind === "input") this.#rejectInput(record, "unmounted");
       this.#send({ kind: "unmounted", mountId: record.mountId, reason: "unmounted" });
       return;
     }
@@ -267,29 +269,22 @@ class DataChannel implements OpenChannel {
       case "take":
         return this.#take(mount, record.takeId, { cols: record.cols, rows: record.rows });
       case "input":
+        this.#input(mount, record);
+        return;
       case "resize": {
-        // 用户后来的输入优先：尚未提交的图片粘贴取消（ADR-0027）。
-        if (record.kind === "input") mount.images?.supersede();
         const lease = mount.lease;
         const { streamId } = mount;
         const result =
           lease && streamId && lease.epoch === record.epoch
-            ? record.kind === "input"
-              ? this.#options.terminalControl.input(
-                  this.#access.controlScopeId,
-                  { streamId, ...lease },
-                  record.data,
-                )
-              : this.#options.terminalControl.resize(
-                  this.#access.controlScopeId,
-                  { streamId, ...lease },
-                  { cols: record.cols, rows: record.rows },
-                )
+            ? this.#options.terminalControl.resize(
+                this.#access.controlScopeId,
+                { streamId, ...lease },
+                { cols: record.cols, rows: record.rows },
+              )
             : "conflict";
-        // 后台标签里本端持有的终端（租约挂起）：尺寸照写，输入不写（ADR-0016 修订）。
+        // 后台标签里本端持有的终端（租约挂起）：尺寸照写（ADR-0016 修订）。
         if (
           result !== "accepted" &&
-          record.kind === "resize" &&
           !mount.visible &&
           lease &&
           streamId &&
@@ -300,7 +295,7 @@ class DataChannel implements OpenChannel {
           ) === "accepted"
         )
           return;
-        // 代次已过期或写不进去：字节不写，重发当前控制状态，客户端据此重新接管。
+        // 代次已过期或写不进去：尺寸不写，重发当前控制状态，客户端据此重新接管。
         if (result !== "accepted" && mount.last) this.#send(mount.last);
         return;
       }
@@ -321,6 +316,37 @@ class DataChannel implements OpenChannel {
         mount.images?.cancel(record.pasteId);
         return;
     }
+  }
+
+  /**
+   * 写一条输入并回执（SIGO-300）：每条恰好一条 `input_receipt`。被拒时字节不写，带上原因；代次过期与未持有时
+   * 客户端重新接管后按序重发，其余（写不进、挂载已不在）在客户端提示没有发出。
+   */
+  #input(mount: Mount, record: Extract<UpstreamRecord, { kind: "input" }>) {
+    // 用户后来的输入优先：尚未提交的图片粘贴取消（ADR-0027）。
+    mount.images?.supersede();
+    const { lease, streamId } = mount;
+    if (!lease || !streamId) return this.#rejectInput(record, "not_held");
+    if (lease.epoch !== record.epoch) return this.#rejectInput(record, "stale_epoch");
+    const result = this.#options.terminalControl.input(
+      this.#access.controlScopeId,
+      { streamId, ...lease },
+      record.data,
+    );
+    if (result === "accepted")
+      this.#send({ kind: "input_receipt", mountId: mount.id, seq: record.seq, result: "accepted" });
+    // conflict：租约已不在本端或已挂起（转到后台、别处接管后代次还没传到这里）。
+    else this.#rejectInput(record, result === "conflict" ? "not_held" : "unavailable");
+  }
+
+  #rejectInput(record: { mountId: number; seq: number }, reason: InputRejection) {
+    this.#send({
+      kind: "input_receipt",
+      mountId: record.mountId,
+      seq: record.seq,
+      result: "rejected",
+      reason,
+    });
   }
 
   #images(mount: Mount): MountImages {

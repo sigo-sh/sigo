@@ -271,7 +271,10 @@ test("接管+RESIZE 一条记录后输入记录按顺序写进 PTY（真实 core
       Buffer.from(index % 3 === 0 ? `你${index}` : index % 3 === 1 ? `k${index}` : "\x03"),
     );
     channel.send(
-      ...pieces.map((data) => ({ kind: "input", mountId: 1, epoch: taken.epoch, data }) as const),
+      ...pieces.map(
+        (data, index) =>
+          ({ kind: "input", mountId: 1, epoch: taken.epoch, seq: index + 1, data }) as const,
+      ),
     );
     const expected = Buffer.concat(pieces).toString("hex");
     await expect.poll(async () => (await core.probe()).keys).toBe(before.keys + expected);

@@ -71,6 +71,7 @@ async function observe(
   };
   await expect.poll(() => state.control).toBeDefined();
   let takeId = 0;
+  let nextSeq = 1;
   return {
     state,
     /** 按 GRID 接管，等回执；返回这次接管的代次（输入要带上）。 */
@@ -81,9 +82,9 @@ async function observe(
       expect(control).toMatchObject({ take: "taken", owner: "self" });
       return control.epoch;
     },
-    /** 带某个接管代次发输入；代次已过期时 Companion 丢掉它（PTY 收不到）。 */
+    /** 带某个接管代次发输入；代次已过期时 Companion 不写并回执被拒（PTY 收不到）。 */
     send(epoch: number, text: string) {
-      records.send({ kind: "input", mountId, epoch, data: Buffer.from(text) });
+      records.send({ kind: "input", mountId, epoch, seq: nextSeq++, data: Buffer.from(text) });
     },
     close: () => records.close(),
   };

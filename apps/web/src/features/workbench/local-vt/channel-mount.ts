@@ -3,6 +3,8 @@
 // - 接管加 RESIZE 合成一条 take 记录发出，不等回执；本地引擎当场按目标尺寸 reflow，画面不等 PTY。
 // - 接管代次由 Companion 单调分配，这里按 takeId 对账：回执前的输入与图片排队，taken 后按原顺序带新代次发出；
 //   conflict / unavailable 时丢弃（告诉主线程没发出），画面退回 PTY 尺寸。
+// - 每条输入带序号，Companion 逐条回执（SIGO-300）。代次过期或未持有被拒时，被拒那条和之后还没回执的输入
+//   放回队首，请主线程按 ADR-0016 重新接管，回执到后按原顺序重发一次；重发不了或又被拒时告诉主线程没发出。
 // - 本端持有时改尺寸同样本地先定：PTY 回报追上本地尺寸之前，中途回报的旧尺寸不把画面拉回去。
 // - 别人持有时不发尺寸（后台挂着、窗格变化都不算获得注意）；画面跟对方的 PTY 尺寸。
 // 与传输、解析引擎无关：效果经 ports 交出，单测直接驱动。
@@ -10,6 +12,7 @@ import {
   MAX_TERMINAL_INPUT_CHUNK_BYTES,
   TERMINAL_IMAGE_CHUNK_BYTES,
   type ControlRecord,
+  type InputReceipt,
   type TerminalGrid,
   type UpstreamRecord,
 } from "@sigo/terminals/contract";
@@ -19,7 +22,8 @@ import type { FromChannel, ToChannel } from "./channel-protocol.ts";
 type ImageMessage = Extract<ToChannel, { t: "image" }>;
 /** 排在接管回执之后的上行内容：输入字节，或一整张待切片的图片。 */
 type Queued =
-  | { readonly kind: "input"; readonly data: Uint8Array }
+  /** `resent`：被拒后放回来的输入，再被拒就不重试。 */
+  | { readonly kind: "input"; readonly data: Uint8Array; readonly resent?: true }
   | { readonly kind: "image"; readonly image: ImageMessage };
 
 export interface ChannelMountPorts {
@@ -43,6 +47,11 @@ export class ChannelMount {
   /** 等回执的接管；有它时输入排队。 */
   #pendingTake: number | undefined;
   readonly #queue: Queued[] = [];
+  /** 被拒的输入等主线程重新接管（已发 retake，还没收到 take）；期间新输入也排队，保持顺序。 */
+  #awaitingTake = false;
+  #nextSeq = 1;
+  /** 已发出、还没回执的输入（按序号顺序）。 */
+  readonly #inflight = new Map<number, { data: Uint8Array; resent: boolean }>();
   /** core 回报的 PTY 尺寸。 */
   #pty: TerminalGrid | undefined;
   /** 本地先定的尺寸：接管或改尺寸已发出，PTY 还没跟上。 */
@@ -102,6 +111,7 @@ export class ChannelMount {
   /** 接管加 RESIZE（不等回执）：本地画面当场按目标尺寸 reflow。 */
   take(takeId: number, grid: TerminalGrid) {
     this.#pendingTake = takeId;
+    this.#awaitingTake = false;
     this.#ports.send({ kind: "take", mountId: this.id, takeId, ...grid });
     this.#local = same(grid, this.#pty) ? undefined : grid;
     this.#apply();
@@ -119,14 +129,16 @@ export class ChannelMount {
 
   input(data: Uint8Array) {
     if (data.byteLength === 0) return;
-    if (this.#pendingTake !== undefined) this.#queue.push({ kind: "input", data });
+    if (this.#pendingTake !== undefined || this.#awaitingTake)
+      this.#queue.push({ kind: "input", data });
     else if (this.#owner === "self") this.#writeInput(data);
     // 没有输入权也没在接管：不写（主线程先发 take 再发输入）。
     else this.#ports.post({ t: "unsent", mountId: this.id, bytes: data.byteLength });
   }
 
   image(image: ImageMessage) {
-    if (this.#pendingTake !== undefined) this.#queue.push({ kind: "image", image });
+    if (this.#pendingTake !== undefined || this.#awaitingTake)
+      this.#queue.push({ kind: "image", image });
     else if (this.#owner === "self") this.#writeImage(image);
     else this.#rejectPaste(image.pasteId);
   }
@@ -142,7 +154,49 @@ export class ChannelMount {
     } else this.#ports.send({ kind: "paste_cancel", mountId: this.id, pasteId });
   }
 
-  /** 挂载结束或接管被拒：排队的内容丢弃，告诉主线程没发出。 */
+  /** Companion 对一条输入的回执。 */
+  receipt(record: InputReceipt) {
+    const sent = this.#inflight.get(record.seq);
+    // 已经随前面那条被拒的一起放回队列（或挂载已结束）：这条回执不用再管。
+    if (!sent) return;
+    if (record.result === "accepted") {
+      this.#inflight.delete(record.seq);
+      return;
+    }
+    const retry = record.reason === "stale_epoch" || record.reason === "not_held";
+    if (!retry || sent.resent) {
+      this.#inflight.delete(record.seq);
+      this.#ports.post({ t: "unsent", mountId: this.id, bytes: sent.data.byteLength });
+      return;
+    }
+    // 同一代次上之后发出的输入也会被拒：一起按原顺序放回队首（它们发得比队列里的都早）。
+    const back: Queued[] = [];
+    let unsent = 0;
+    let after = false;
+    for (const [seq, item] of this.#inflight) {
+      after ||= seq === record.seq;
+      if (!after) continue;
+      this.#inflight.delete(seq);
+      if (item.resent) unsent += item.data.byteLength;
+      else back.push({ kind: "input", data: item.data, resent: true });
+    }
+    this.#queue.unshift(...back);
+    if (unsent) this.#ports.post({ t: "unsent", mountId: this.id, bytes: unsent });
+    // 已有接管在途：排在它的回执之后；否则请主线程重新接管（它决定能不能接、按什么尺寸接）。
+    if (this.#pendingTake === undefined && !this.#awaitingTake) {
+      this.#awaitingTake = true;
+      this.#ports.post({ t: "retake", mountId: this.id });
+    }
+  }
+
+  /** 主线程接管不了（窗格已不可见、挂载正在卸下）：等重发的输入丢弃，告诉主线程没发出。 */
+  dropUnsent() {
+    if (!this.#awaitingTake) return;
+    this.#awaitingTake = false;
+    this.discard();
+  }
+
+  /** 接管被拒：排队的内容丢弃，告诉主线程没发出。 */
   discard() {
     let bytes = 0;
     for (const item of this.#queue.splice(0)) {
@@ -150,6 +204,16 @@ export class ChannelMount {
       else this.#rejectPaste(item.image.pasteId);
     }
     this.#pendingTake = undefined;
+    this.#awaitingTake = false;
+    if (bytes) this.#ports.post({ t: "unsent", mountId: this.id, bytes });
+  }
+
+  /** 挂载结束：排队的与还没回执的输入都算没发出。 */
+  end() {
+    let bytes = 0;
+    for (const item of this.#inflight.values()) bytes += item.data.byteLength;
+    this.#inflight.clear();
+    this.discard();
     if (bytes) this.#ports.post({ t: "unsent", mountId: this.id, bytes });
   }
 
@@ -169,7 +233,7 @@ export class ChannelMount {
   }
 
   #flush(item: Queued) {
-    if (item.kind === "input") this.#writeInput(item.data);
+    if (item.kind === "input") this.#writeInput(item.data, item.resent);
     else this.#writeImage(item.image);
   }
 
@@ -193,13 +257,12 @@ export class ChannelMount {
     }
   }
 
-  #writeInput(data: Uint8Array) {
-    for (let offset = 0; offset < data.byteLength; offset += MAX_TERMINAL_INPUT_CHUNK_BYTES)
-      this.#ports.send({
-        kind: "input",
-        mountId: this.id,
-        epoch: this.#epoch,
-        data: data.subarray(offset, offset + MAX_TERMINAL_INPUT_CHUNK_BYTES),
-      });
+  #writeInput(data: Uint8Array, resent = false) {
+    for (let offset = 0; offset < data.byteLength; offset += MAX_TERMINAL_INPUT_CHUNK_BYTES) {
+      const seq = this.#nextSeq++;
+      const chunk = data.subarray(offset, offset + MAX_TERMINAL_INPUT_CHUNK_BYTES);
+      this.#inflight.set(seq, { data: chunk, resent });
+      this.#ports.send({ kind: "input", mountId: this.id, epoch: this.#epoch, seq, data: chunk });
+    }
   }
 }

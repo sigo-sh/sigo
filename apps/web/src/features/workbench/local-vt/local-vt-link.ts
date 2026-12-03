@@ -315,6 +315,9 @@ export async function observeLocalVt(
         if (viewer.visible) ports.reportViewers(event.viewers);
         return;
       }
+      case "retake":
+        retake();
+        return;
       case "unsent":
         ports.setError("输入没有发出。");
         return;
@@ -522,6 +525,21 @@ export async function observeLocalVt(
     const view = viewer.terminal;
     const target = laidOut ?? (container && view ? preferredGrid(container, view) : drawn);
     if (target) takingId = mount.take(target.cols, target.rows);
+  }
+
+  /**
+   * 输入因代次过期或未持有被拒（SIGO-300）：那是用户有意的输入，按 ADR-0016 重新接管，worker 在回执后按原顺序重发。
+   * 窗格已不可见（切走了）时不为它抢输入权：丢弃并提示没发出。
+   */
+  function retake() {
+    if (!mount) return;
+    if (takingId !== undefined) return;
+    const visible = (viewer.visible || presented) && !ports.host()?.closest("[hidden]");
+    const container = ports.viewport();
+    const view = viewer.terminal;
+    const target = laidOut ?? (container && view ? preferredGrid(container, view) : drawn);
+    if (visible && target) takingId = mount.take(target.cols, target.rows);
+    else mount.dropUnsent();
   }
 
   function write(bytes: Uint8Array) {

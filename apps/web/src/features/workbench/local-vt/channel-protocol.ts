@@ -89,6 +89,8 @@ export const toChannelSchema = z.discriminatedUnion("t", [
       "image size",
     ),
   }),
+  /** 输入被拒后主线程接管不了（窗格已不可见）：等重发的输入丢弃，回 `unsent`（SIGO-300）。 */
+  z.strictObject({ t: z.literal("dropUnsent"), mountId }),
   /** 取消尚未提交的图片粘贴（切换窗格、失焦、终端变了）。 */
   z.strictObject({ t: z.literal("pasteCancel"), mountId, pasteId: mountId }),
   /** 读本地历史第 `start` 行起（0 最旧）的 `count` 行（SIGO-287）。 */
@@ -137,7 +139,12 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
     holder: controlHolderSchema.optional(),
     viewers: z.array(controlHolderSchema),
   }),
-  /** 排队等代次的输入没能发出（接管被拒、挂载结束）。 */
+  /**
+   * 输入因代次过期或未持有被 Companion 拒了（SIGO-300）：worker 留着它们，请主线程按 ADR-0016 重新接管，
+   * 回执到后按原顺序重发；接管不了时回 `dropUnsent`。
+   */
+  z.strictObject({ t: z.literal("retake"), mountId }),
+  /** 输入没能发出（接管被拒、挂载结束、重发后仍被拒、写不进终端）。 */
   z.strictObject({ t: z.literal("unsent"), mountId, bytes: z.number().int().min(0) }),
   z.strictObject({ t: z.literal("unmounted"), mountId, reason: z.enum(UNMOUNT_REASONS) }),
   z.strictObject({ t: z.literal("clipboard"), mountId, text: z.string() }),
