@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { DesktopWorkbench } from "../desktop/desktop-workbench.ts";
-import { resolveWorkbench } from "./workbench-context.ts";
+import { computerWorkbench, resolveWorkbench } from "./workbench-context.ts";
 
 // 本机电脑怎么连只看「本机环境连接」一个维度（ADR-0014）：桌面窗口与本机浏览器都走同源 `/api`，
 // 桌面的同源请求由工作台协议转给 Companion；Host 只决定原生壳能力和账号材料从哪来。
@@ -39,5 +39,53 @@ describe("本机电脑的接口", () => {
     expect(desktop.workbench?.client).toBe(browser.workbench?.client);
     expect(desktop.paths).toEqual(["/api/terminals"]);
     expect(browser.paths).toEqual(["/api/terminals"]);
+  });
+});
+
+describe("工作台身份（SIGO-296）", () => {
+  const OTHER = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+
+  test("同一组输入求出同一个对象：换地址（新的 search、新的 URL 实例）不让整棵工作台跟着重渲染", () => {
+    const host = { titleBar: "native" } as unknown as DesktopWorkbench;
+    const resolve = (service: string | undefined, environmentId = LOCAL) =>
+      resolveWorkbench({
+        host,
+        localEnvironmentId: LOCAL,
+        service: service === undefined ? undefined : new URL(service),
+        environmentId,
+      });
+    const browser = (service: string) =>
+      resolveWorkbench({
+        host: undefined,
+        localEnvironmentId: LOCAL,
+        service: new URL(service),
+        environmentId: OTHER,
+      });
+    expect(resolve(undefined)).toBe(resolve(undefined));
+    expect(browser("https://a.example")).toBe(browser("https://a.example"));
+    expect(browser("https://a.example")).not.toBe(browser("https://b.example"));
+    expect(resolve(undefined)).not.toBe(
+      resolveWorkbench({
+        host: undefined,
+        localEnvironmentId: LOCAL,
+        service: undefined,
+        environmentId: LOCAL,
+      }),
+    );
+  });
+
+  test("常挂的每台电脑那一层的工作台按 (工作台, 电脑) 给同一个对象", () => {
+    const workbench = resolveWorkbench({
+      host: undefined,
+      localEnvironmentId: LOCAL,
+      service: new URL("https://a.example"),
+      environmentId: LOCAL,
+    });
+    if (!workbench) throw new Error("本机工作台应当求得出来");
+    const other = computerWorkbench(workbench, OTHER);
+    expect(computerWorkbench(workbench, OTHER)).toBe(other);
+    expect(other).toMatchObject({ environmentId: OTHER, local: false });
+    expect(other.client.target.via).toBe("relay");
+    expect(computerWorkbench(workbench, LOCAL).client).toBe(workbench.client);
   });
 });

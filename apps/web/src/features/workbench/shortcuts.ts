@@ -24,7 +24,10 @@ import {
 } from "../settings/terminal-keyboard-preferences.ts";
 import { startDesktopShortcuts } from "./desktop-shortcuts.ts";
 import { getKeyboardLayout, subscribeKeyboardLayout } from "./keyboard-layout.ts";
-import { createShortcutConfiguration } from "./shortcut-configuration.ts";
+import {
+  createShortcutConfiguration,
+  type ShortcutConfiguration,
+} from "./shortcut-configuration.ts";
 import {
   confirmOptionLayoutKey,
   confirmedOptionKey,
@@ -594,7 +597,28 @@ export function useShortcutConfiguration() {
   return useSyncExternalStore(subscribeBindings, readShortcutConfiguration);
 }
 
-/** 菜单与工具栏用同一有效主绑定；一览同时展示别名。 */
+/** 每份配置各算一次主提示：订阅提示的组件很多（每个窗格、每个分组标题），快照读取不重复过滤绑定。 */
+const hints = new WeakMap<ShortcutConfiguration, Map<ShortcutId, string>>();
+
+function readShortcutHint(id: ShortcutId): string {
+  const current = readShortcutConfiguration();
+  let byId = hints.get(current);
+  if (!byId) {
+    byId = new Map();
+    hints.set(current, byId);
+  }
+  let hint = byId.get(id);
+  if (hint === undefined) {
+    hint = current.labels(id)[0] ?? "";
+    byId.set(id, hint);
+  }
+  return hint;
+}
+
+/**
+ * 菜单与工具栏用同一有效主绑定；一览同时展示别名。只订阅这一条提示的字符串（SIGO-296）：点击切 Space 时动作集合
+ * 变化会重算整份配置，提示没变的组件不跟着重渲染。
+ */
 export function useShortcutHint(id: ShortcutId, _desktop?: boolean): string {
-  return useShortcutConfiguration().labels(id)[0] ?? "";
+  return useSyncExternalStore(subscribeBindings, () => readShortcutHint(id));
 }

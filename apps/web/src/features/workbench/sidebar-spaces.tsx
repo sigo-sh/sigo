@@ -19,7 +19,7 @@ import { useFocusReturn } from "./focus-return.ts";
 import { useFocusedTerminal, useFocusedTerminalCwd } from "./focused-terminal.ts";
 import { layoutQuery } from "./layout-api.ts";
 import { layoutReadable } from "./layout-status.ts";
-import { spaceRowSelected, usePendingChoice } from "./pending-choice.ts";
+import { useSpaceRowSelected } from "./pending-choice.ts";
 import { useSpaceOrdering } from "./space-order.ts";
 import { spaceTargetCore } from "./space-target.ts";
 import { opensHere, useOpenScene } from "./use-open-scene.ts";
@@ -369,7 +369,7 @@ function SpaceRow({
 }) {
   const key = { environmentId, coreId: space.coreId, spaceId: space.spaceId };
   const current = useSpaceChosen(key, routed);
-  const selected = spaceRowSelected(usePendingChoice(), key, current);
+  const selected = useSpaceRowSelected(key, current);
   const branch = space.repository?.branch;
   return (
     <Link

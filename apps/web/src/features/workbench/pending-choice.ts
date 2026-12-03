@@ -28,9 +28,13 @@ export function pendingChoice(
   return choice && { choice, target };
 }
 
-export function usePendingChoice() {
+/**
+ * 只订阅准备中的选择推出的那个值（SIGO-296）：场景每次换状态都是新快照，整份订阅会让侧栏每一行、每个标签都在
+ * 点击那一刻重渲染；按行取一个原始值，只有高亮真的变了的那几行重渲染。
+ */
+function usePendingSelector<T>(select: (pending: PendingChoice | undefined) => T): T {
   const scene = useWindowScene();
-  return pendingChoice(useSyncExternalStore(scene.subscribe, scene.snapshot));
+  return useSyncExternalStore(scene.subscribe, () => select(pendingChoice(scene.snapshot())));
 }
 
 /** 准备中的工作区：先看解析后的目标，Inbox 还没解析出窗格时为 undefined。 */
@@ -85,4 +89,19 @@ export function selectedTabFor(
   const workspace = pending && pendingWorkspace(pending);
   if (!workspace?.tabId || !space || !sameSpace(workspace, space)) return selectedTabId;
   return workspace.tabId;
+}
+
+/** Inbox 行的视觉选中，只在这一行的结果变了时重渲染。 */
+export function useInboxRowSelected(reference: TerminalReference, current: boolean): boolean {
+  return usePendingSelector((pending) => inboxRowSelected(pending, reference, current));
+}
+
+/** Space 行的视觉选中，只在这一行的结果变了时重渲染。 */
+export function useSpaceRowSelected(space: SpaceKey, current: boolean): boolean {
+  return usePendingSelector((pending) => spaceRowSelected(pending, space, current));
+}
+
+/** 标签栏里提前高亮的 Tab（同一 Space 内换 Tab 的准备期间），没有时为 undefined。 */
+export function usePendingTabId(space: SpaceKey | undefined): string | undefined {
+  return usePendingSelector((pending) => pending && selectedTabFor(pending, space, undefined));
 }

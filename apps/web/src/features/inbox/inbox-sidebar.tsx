@@ -17,7 +17,7 @@ import { Kbd, StatusDot, statusLabel, UnreadTitle } from "../../ui/index.ts";
 import { terminalLink } from "../terminals/terminal-links.ts";
 import { useFocusedTerminal } from "../workbench/focused-terminal.ts";
 import { waitingEntries } from "../workbench/pane-status.ts";
-import { inboxRowSelected, usePendingChoice } from "../workbench/pending-choice.ts";
+import { useInboxRowSelected } from "../workbench/pending-choice.ts";
 import { useShortcutHint, useShortcut } from "../workbench/shortcuts.ts";
 import { terminalSpaceKey } from "../workbench/terminal-spaces.ts";
 import { useNow } from "../workbench/use-now.ts";
@@ -82,7 +82,7 @@ function currentMarker(current: CurrentInboxItem | undefined, reference: Termina
 function useRowCurrent(current: CurrentInboxItem | undefined, reference: TerminalReference) {
   const marker = currentMarker(current, reference);
   const chosen = useTerminalChosen(reference, marker !== undefined);
-  const selected = inboxRowSelected(usePendingChoice(), reference, chosen);
+  const selected = useInboxRowSelected(reference, chosen);
   return { "aria-current": marker, "data-selected": selected || undefined };
 }
 

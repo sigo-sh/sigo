@@ -18,10 +18,11 @@ interface SpaceKey {
 /** 这个 Space 是否选中：有就地呈现的选择时按它，否则按调用方给的（地址里已显示的）。 */
 export function useSpaceChosen(space: SpaceKey, fallback: boolean): boolean {
   const { selection } = useWindowScene();
-  const chosen = useSyncExternalStore(selection.subscribe, () =>
-    choiceSelectsSpace(selection.choice(), space),
+  // 回退值也放进快照：选择从无到有、没落到这一行时结果不变，这一行不重渲染（SIGO-296）。
+  return useSyncExternalStore(
+    selection.subscribe,
+    () => choiceSelectsSpace(selection.choice(), space) ?? fallback,
   );
-  return chosen ?? fallback;
 }
 
 /** 这个标签是否选中（只在选择落在它所在的 Space 时由 store 决定，否则按调用方给的）。 */
@@ -31,10 +32,10 @@ export function useTabChosen(
   fallback: boolean,
 ): boolean {
   const { selection } = useWindowScene();
-  const chosen = useSyncExternalStore(selection.subscribe, () =>
-    space ? choiceSelectsTab(selection.choice(), space, tabId) : undefined,
+  return useSyncExternalStore(
+    selection.subscribe,
+    () => (space && choiceSelectsTab(selection.choice(), space, tabId)) ?? fallback,
   );
-  return chosen ?? fallback;
 }
 
 /** Inbox 里这个终端是否高亮：就地呈现刚选了它所在的场景时按 store，工作区登记焦点后按调用方给的。 */
@@ -43,8 +44,8 @@ export function useTerminalChosen(
   fallback: boolean,
 ): boolean {
   const { selection } = useWindowScene();
-  const chosen = useSyncExternalStore(selection.subscribe, () =>
-    choiceSelectsTerminal(selection.choice(), terminal),
+  return useSyncExternalStore(
+    selection.subscribe,
+    () => choiceSelectsTerminal(selection.choice(), terminal) ?? fallback,
   );
-  return chosen ?? fallback;
 }

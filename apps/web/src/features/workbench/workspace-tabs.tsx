@@ -25,7 +25,7 @@ import {
 } from "../../ui/index.ts";
 import { useDesktopBridge } from "../desktop/use-desktop-bridge.ts";
 import { returnFocus } from "./focus-return.ts";
-import { selectedTabFor, usePendingChoice } from "./pending-choice.ts";
+import { usePendingTabId } from "./pending-choice.ts";
 import { consumeFocusKey, useShortcut, useShortcutHint } from "./shortcuts.ts";
 import { useTabChosen } from "./use-workbench-selection.ts";
 
@@ -89,8 +89,7 @@ export function WorkspaceTabBar({
   const desktop = useDesktopBridge();
   const newTerminalHint = useShortcutHint("new-terminal", Boolean(desktop)) || undefined;
   // 完整交接准备中的 Tab（ADR-0025 修订）：底色在点击后的下一帧跟随它；aria-selected 仍随画面提交。
-  const pending = usePendingChoice();
-  const pendingTabId = pending && selectedTabFor(pending, space.target, undefined);
+  const pendingTabId = usePendingTabId(space.target);
   const [editing, setEditing] = useState<Editing | "invalidated">();
   const [dropTarget, setDropTarget] = useState<string>();
   const activeEditing = typeof editing === "object" ? editing : undefined;

@@ -71,7 +71,7 @@ import {
   ToolbarPaletteButton,
   useSidebarCollapsed,
 } from "./workbench-chrome.tsx";
-import { WorkbenchContext, useWorkbench } from "./workbench-context.ts";
+import { WorkbenchContext, computerWorkbench, useWorkbench } from "./workbench-context.ts";
 import { workbenchLink, workbenchSearchSchema, type WorkbenchSearch } from "./workbench-links.ts";
 import { WorkbenchSidebar } from "./workbench-sidebar.tsx";
 import { ViewerPresence, WorkbenchStatusBar } from "./workbench-status.tsx";
@@ -290,12 +290,7 @@ function WorkbenchFrame({ search, initial }: WorkbenchPageProps) {
         return (
           <WorkbenchContext
             key={environmentKey(client.target)}
-            value={{
-              ...workbench,
-              environmentId: id,
-              local: client.target.via === "local",
-              client,
-            }}
+            value={computerWorkbench(workbench, id)}
           >
             <ComputerSlot
               request={

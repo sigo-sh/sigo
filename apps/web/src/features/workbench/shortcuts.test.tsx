@@ -1,6 +1,7 @@
 import type { ShortcutOverride } from "@sigo/keymap";
 import type { DesktopShortcutSnapshot } from "@sigo/keymap/desktop-contract";
 import { fireEvent, render, waitFor } from "@testing-library/react";
+import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { getKeyboardLayout } from "./keyboard-layout.ts";
@@ -1122,5 +1123,44 @@ test.each(["iPad", "iPhone"])("%s Web 保留 Apple 分屏默认键及提示", (d
   } finally {
     stop();
     userAgent.mockRestore();
+  }
+});
+
+test("动作集合变了但这条提示没变时，读提示的组件不重渲染（SIGO-296）", async () => {
+  const stop = startShortcuts(undefined);
+  let renders = 0;
+  function Hint() {
+    return <div>{useShortcutHint("split-right")}</div>;
+  }
+  function Pane({ id }: { id: "previous-pane" | "next-pane" }) {
+    useShortcut(id, () => undefined);
+    return null;
+  }
+  // 同一个元素对象：父级重渲染时 React 跳过它，只剩订阅能让它重渲染。
+  const hint = (
+    <Profiler id="hint" onRender={() => (renders += 1)}>
+      <Hint />
+    </Profiler>
+  );
+  try {
+    const { rerender } = render(
+      <>
+        {hint}
+        <Pane id="previous-pane" />
+      </>,
+    );
+    await waitFor(() => expect(renders).toBeGreaterThan(0));
+    const before = renders;
+    // 点击切 Space 时工作区一批快捷键换目标：动作集合变了，绑定重算一次。
+    rerender(
+      <>
+        {hint}
+        <Pane id="next-pane" />
+      </>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(renders).toBe(before);
+  } finally {
+    stop();
   }
 });

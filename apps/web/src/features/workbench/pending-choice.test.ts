@@ -1,3 +1,5 @@
+import { act, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,9 +7,17 @@ import {
   pendingChoice,
   selectedTabFor,
   spaceRowSelected,
+  useInboxRowSelected,
+  usePendingTabId,
+  useSpaceRowSelected,
   type PendingChoice,
 } from "./pending-choice.ts";
-import type { WindowSceneIntent, WindowSceneTarget } from "./window-scene.ts";
+import {
+  WindowSceneContext,
+  type WindowSceneHandoff,
+  type WindowSceneIntent,
+  type WindowSceneTarget,
+} from "./window-scene.ts";
 
 const reference = { environmentId: "env", coreId: "core", address: "t1" };
 const space = { environmentId: "env", coreId: "core", spaceId: "s1" };
@@ -98,5 +108,93 @@ describe("selectedTabFor", () => {
     const noTab = { kind: "workspace", ...space } as const;
     expect(selectedTabFor({ choice: noTab, target: undefined }, space, "a")).toBe("a");
     expect(selectedTabFor(undefined, space, "a")).toBe("a");
+  });
+});
+
+type WindowSceneState = ReturnType<WindowSceneHandoff["snapshot"]>;
+
+describe("按行订阅准备中的选择（SIGO-296）", () => {
+  // 只用到 subscribe / snapshot 的场景替身：每次 #set 都换一个新快照对象，与真实交接一致。
+  function scene() {
+    let state: WindowSceneState = { phase: "idle" };
+    const listeners = new Set<() => void>();
+    const handoff = {
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      snapshot: () => state,
+    } as unknown as WindowSceneHandoff;
+    const set = (next: WindowSceneState) => {
+      state = next;
+      for (const listener of listeners) listener();
+    };
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(WindowSceneContext, { value: handoff }, children);
+    return { set, wrapper };
+  }
+
+  const request = (choice: WindowSceneTarget) => ({
+    intent: intent(choice),
+    signal: new AbortController().signal,
+  });
+
+  it("场景快照换了但这一行的高亮没变时不重渲染", () => {
+    const { set, wrapper } = scene();
+    let inboxRenders = 0;
+    let spaceRenders = 0;
+    let tabRenders = 0;
+    const other = { ...reference, address: "t9" };
+    const inbox = renderHook(
+      () => {
+        inboxRenders += 1;
+        return useInboxRowSelected(other, false);
+      },
+      { wrapper },
+    );
+    const spaceRow = renderHook(
+      () => {
+        spaceRenders += 1;
+        return useSpaceRowSelected({ ...space, spaceId: "s2" }, false);
+      },
+      { wrapper },
+    );
+    const tabs = renderHook(
+      () => {
+        tabRenders += 1;
+        return usePendingTabId({ ...space, spaceId: "s3" });
+      },
+      { wrapper },
+    );
+    act(() => set({ phase: "opening", request: request(workspace) }));
+    act(() => set({ phase: "opening", request: { ...request(workspace), target: workspace } }));
+    act(() => set({ phase: "idle" }));
+    expect([inboxRenders, spaceRenders, tabRenders]).toEqual([1, 1, 1]);
+    expect([inbox.result.current, spaceRow.result.current, tabs.result.current]).toEqual([
+      false,
+      false,
+      undefined,
+    ]);
+  });
+
+  it("准备中的选择落到这一行时高亮跟过去，结束后回到调用方给的", () => {
+    const { set, wrapper } = scene();
+    const inbox = renderHook(() => useInboxRowSelected(reference, false), { wrapper });
+    const spaceRow = renderHook(() => useSpaceRowSelected(space, false), { wrapper });
+    const tabs = renderHook(() => usePendingTabId(space), { wrapper });
+    act(() => set({ phase: "opening", request: request({ kind: "terminal", reference }) }));
+    expect(inbox.result.current).toBe(true);
+    act(() => set({ phase: "opening", request: request(workspace) }));
+    expect([inbox.result.current, spaceRow.result.current, tabs.result.current]).toEqual([
+      false,
+      true,
+      "b",
+    ]);
+    act(() => set({ phase: "idle" }));
+    expect([inbox.result.current, spaceRow.result.current, tabs.result.current]).toEqual([
+      false,
+      false,
+      undefined,
+    ]);
   });
 });
