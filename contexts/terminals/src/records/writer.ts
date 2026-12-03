@@ -87,6 +87,11 @@ function writeFields(writer: Writer, record: TerminalRecord) {
     writer.u32(record.maxRecordBytes);
     return;
   }
+  if (record.kind === "budget") {
+    checkId(record.bytesPerSecond, "bytesPerSecond", 0);
+    writer.u32(record.bytesPerSecond);
+    return;
+  }
   if (record.kind === "end") {
     writer.u8(codeOf(CHANNEL_END_REASONS, record.reason, "end reason") + 1);
     return;

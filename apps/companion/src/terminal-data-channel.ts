@@ -20,6 +20,7 @@ import {
 import { observeTerminal, TerminalUnavailable, type TerminalControl } from "@sigo/terminals/server";
 
 import { MountImages, openImageLanding, type OpenImageLanding } from "./terminal-data-images.ts";
+import { OutputBudget } from "./terminal-output-budget.ts";
 import type { WorkbenchAccess } from "./workbench.ts";
 
 // 终端数据通道（SIGO-284，ADR-0028）：一条通道承载多个终端，core 的原始字节按二进制记录直接转发，
@@ -30,7 +31,6 @@ import type { WorkbenchAccess } from "./workbench.ts";
 // `access.watch` 接住撤权、会话失效与换 core，立即结束整条通道并给出结束原因。客户端在通道里用
 // mount 记录声明要挂的终端；接管、输入经 TerminalControl 仲裁，接管代次（epoch）由这里按挂载单调分配，
 // 客户端按 takeId 对账。
-
 
 /** 一条通道最多同时挂的终端（本机全挂，ADR-0028）。超出的 mount 回 `unmounted limit`。 */
 const MAX_MOUNTS = 512;
@@ -64,6 +64,9 @@ export interface OpenChannel {
   receive(bytes: Uint8Array): void;
   close(): void;
 }
+
+/** 针对某个挂载的上行记录（通道级的 budget 不排进挂载队列）。 */
+type MountRecord = Exclude<UpstreamRecord, { kind: "budget" }>;
 
 export type ChannelRefusal = "session_required" | "invalid_request" | "invalid_proof";
 
@@ -145,6 +148,8 @@ class DataChannel implements OpenChannel {
   readonly #queues = new Map<number, Promise<void>>();
   #ended = false;
   #cleanup: (() => void) | undefined;
+  /** 客户端声明的输出流量上限（经中继的电脑）；没有声明时不限。 */
+  #budget: OutputBudget | undefined;
 
   constructor(
     options: TerminalDataChannelOptions,
@@ -180,11 +185,14 @@ class DataChannel implements OpenChannel {
       if (error instanceof TerminalRecordError) return this.end("protocol_error");
       throw error;
     }
-    for (const record of records) this.#enqueue(record);
+    for (const record of records)
+      if (record.kind === "budget")
+        this.#budget = record.bytesPerSecond ? new OutputBudget(record.bytesPerSecond) : undefined;
+      else this.#enqueue(record);
   }
 
   /** 排进该挂载自己的队列；队列空了就移出表。 */
-  #enqueue(record: UpstreamRecord) {
+  #enqueue(record: MountRecord) {
     const { mountId } = record;
     const tail = (this.#queues.get(mountId) ?? Promise.resolve()).then(() =>
       this.#ended ? undefined : this.#handle(record),
@@ -236,7 +244,7 @@ class DataChannel implements OpenChannel {
     return pending;
   }
 
-  async #handle(record: UpstreamRecord): Promise<void> {
+  async #handle(record: MountRecord): Promise<void> {
     if (record.kind === "mount")
       return this.#mount(record.mountId, record.reference, record.visible, record.screenOnly);
     const mount = this.#mounts.get(record.mountId);
@@ -449,7 +457,7 @@ class DataChannel implements OpenChannel {
         const event = next.value;
         if (event.kind === "resize")
           this.#send({ kind: "size", mountId: mount.id, cols: event.cols, rows: event.rows });
-        else await this.#output(mount.id, event.data);
+        else await this.#output(mount.id, event.data, signal);
         next = await events.next();
       }
     } catch (error) {
@@ -465,10 +473,11 @@ class DataChannel implements OpenChannel {
     this.#send({ kind: "unmounted", mountId: mount.id, reason });
   }
 
-  /** 终端字节按单条上限切片转发；待写过多时等传输层排空（只拖慢输出，不丢字节）。 */
-  async #output(mountId: number, data: Uint8Array) {
+  /** 终端字节按单条上限切片转发；超出声明的流量上限或待写过多时等（只拖慢输出，不丢字节）。 */
+  async #output(mountId: number, data: Uint8Array, signal: AbortSignal) {
     for (let offset = 0; offset < data.length; offset += MAX_TERMINAL_OUTPUT_CHUNK_BYTES) {
       const chunk = data.subarray(offset, offset + MAX_TERMINAL_OUTPUT_CHUNK_BYTES);
+      await this.#budget?.take(chunk.length, signal);
       if (this.#send({ kind: "output", mountId, data: chunk }) > HIGH_WATER_BYTES)
         await this.#transport.drained();
     }

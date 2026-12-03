@@ -32,6 +32,7 @@ import {
   type RecordLinkEvents,
 } from "./record-link.ts";
 import { RedrawWait } from "./redraw-wait.ts";
+import { REMOTE_BUDGET_BYTES_PER_SECOND } from "./remote-mounts.ts";
 
 interface ChannelScope {
   postMessage(message: FromChannel, transfer?: Transferable[]): void;
@@ -86,11 +87,6 @@ function watchRedraw(mountId: number, grid: { cols: number; rows: number }) {
     });
   });
 }
-/** 各挂载上次报告之后收到的输出字节（远程电脑的流量上限，SIGO-293）。 */
-const traffic = new Map<number, number>();
-const TRAFFIC_REPORT_MS = 250;
-let trafficTimer: ReturnType<typeof setTimeout> | undefined;
-
 function post(message: FromChannel) {
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker.postMessage 没有 targetOrigin
   scope.postMessage(message);
@@ -134,6 +130,11 @@ function connect(key: string, offer: RecordLinkOffer) {
     open() {
       if (route.link !== current || !current) return;
       route.open = true;
+      // 经中继的电脑：先声明这条通道的输出流量上限，由 Companion 执行（ADR-0028「挂载策略」）。
+      if (offer.kind === "relay")
+        current.send(
+          encodeTerminalRecord({ kind: "budget", bytesPerSecond: REMOTE_BUDGET_BYTES_PER_SECOND }),
+        );
       for (const record of route.outbox.splice(0)) current.send(encodeTerminalRecord(record));
     },
     message(bytes) {
@@ -170,7 +171,6 @@ function forget(id: number) {
   firstScreens.get(id)?.dispose();
   firstScreens.delete(id);
   ptySizes.delete(id);
-  traffic.delete(id);
   tiers.unmount(id);
   const redraw = redraws.get(id);
   redraws.delete(id);
@@ -199,16 +199,6 @@ function closed(route: Route) {
   route.outbox.length = 0;
   for (const [id, key] of mountRoutes) if (key === route.key) forget(id);
   post({ t: "end", route: route.key, reason: "closed" });
-}
-
-function countTraffic(mountId: number, bytes: number) {
-  traffic.set(mountId, (traffic.get(mountId) ?? 0) + bytes);
-  trafficTimer ??= setTimeout(() => {
-    trafficTimer = undefined;
-    const counts = [...traffic].map(([id, count]) => ({ mountId: id, bytes: count }));
-    traffic.clear();
-    if (counts.length) post({ t: "traffic", counts });
-  }, TRAFFIC_REPORT_MS);
 }
 
 function watchFirstScreen(mountId: number) {
@@ -258,7 +248,6 @@ function receive(key: string, record: DownstreamRecord) {
         mounts.get(record.mountId)?.accepts("output")
       ) {
         engine.write(String(record.mountId), record.data);
-        countTraffic(record.mountId, record.data.byteLength);
         watchFirstScreen(record.mountId);
         redraws.get(record.mountId)?.output(record.data);
       }

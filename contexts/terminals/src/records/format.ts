@@ -19,6 +19,8 @@ import type { TerminalReference } from "../reference.ts";
 //   0x07 image       mountId u32, pasteId u32, epoch u32, seq u32（与 input 同一序号空间）, type u8,
 //                    flags u8（bit0 末片、bit1 括号粘贴）, total u32, offset u32, 字节（1..32 KiB）
 //   0x08 paste_cancel mountId u32, pasteId u32 —— 取消尚未提交的图片粘贴（切换窗格、失焦等，ADR-0027）
+//   0x09 budget      bytesPerSecond u32（0 不限）—— 通道级（没有 mountId）：客户端声明这条通道的输出流量上限，
+//                    Companion 按它延后转发终端输出（经中继的电脑 2 MB/s，ADR-0028「挂载策略」）
 // 下行：
 //   0x41 hello       version u16, maxRecordBytes u32 —— 通道打开后的第一条
 //   0x42 mounted     mountId u32
@@ -148,7 +150,8 @@ export type UpstreamRecord =
       bracketed: boolean;
       data: Uint8Array;
     }
-  | { kind: "paste_cancel"; mountId: number; pasteId: number };
+  | { kind: "paste_cancel"; mountId: number; pasteId: number }
+  | { kind: "budget"; bytesPerSecond: number };
 
 export type ControlRecord = {
   kind: "control";

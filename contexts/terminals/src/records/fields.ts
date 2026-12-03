@@ -15,6 +15,7 @@ export const TYPE_CODES: Readonly<Record<TerminalRecord["kind"], number>> = {
   input: 0x06,
   image: 0x07,
   paste_cancel: 0x08,
+  budget: 0x09,
   hello: 0x41,
   mounted: 0x42,
   unmounted: 0x43,
@@ -26,7 +27,7 @@ export const TYPE_CODES: Readonly<Record<TerminalRecord["kind"], number>> = {
   input_receipt: 0x49,
 };
 
-export const UPSTREAM_CODES: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7, 8]);
+export const UPSTREAM_CODES: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]);
 
 export function outOfRange(detail: string): never {
   throw new TerminalRecordError("out_of_range", detail);

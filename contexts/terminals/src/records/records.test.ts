@@ -53,6 +53,8 @@ const upstream: UpstreamRecord[] = [
     data: Uint8Array.of(1, 2, 3, 4),
   },
   { kind: "paste_cancel", mountId: 1, pasteId: 5 },
+  { kind: "budget", bytesPerSecond: 2 * 1024 * 1024 },
+  { kind: "budget", bytesPerSecond: 0 },
 ];
 
 const downstream: DownstreamRecord[] = [
@@ -131,6 +133,10 @@ describe("往返编解码", () => {
         }),
       ),
     ).toBe(wire("0e000000 06 02000000 03000000 05000000 41"));
+    // 通道级的流量上限声明 0x09（没有 mountId）：每秒字节数，0 为不限。
+    expect(hex(encodeTerminalRecord({ kind: "budget", bytesPerSecond: 2 * 1024 * 1024 }))).toBe(
+      wire("05000000 09 00002000"),
+    );
     // 图片分片同样带序号（epoch 之后），逐片回执（review B6）。
     expect(
       hex(

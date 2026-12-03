@@ -2,14 +2,11 @@ import { expect, test } from "vitest";
 
 import { RemoteMountPolicy } from "./remote-mounts.ts";
 
-// 远程电脑的挂载策略（ADR-0028「挂载策略」，SIGO-293）：当前 Space 的终端全挂，另按最近访问留 8 个；
-// 每台电脑总流量上限 2 MB/s，超出先断最久没看的（正在看的不断）。
+// 远程电脑的挂载策略（ADR-0028「挂载策略」，SIGO-293）：当前 Space 的终端全挂，另按最近访问留 8 个。
+// 流量上限由 Companion 执行（数据通道的 budget 记录，见 apps/companion 的测试），策略里不再按流量断挂载。
 
-const MB = 1024 * 1024;
-
-function setup(options: { recent?: number; budget?: number } = {}) {
-  let now = 0;
-  const policy = new RemoteMountPolicy({ ...options, now: () => now });
+function setup(options: { recent?: number } = {}) {
+  const policy = new RemoteMountPolicy(options);
   const changes: string[] = [];
   const leases = new Map<string, ReturnType<RemoteMountPolicy["lease"]>>();
   function lease(address: string) {
@@ -24,9 +21,6 @@ function setup(options: { recent?: number; budget?: number } = {}) {
     changes,
     lease,
     get: (address: string) => leases.get(address),
-    advance(ms: number) {
-      now += ms;
-    },
   };
 }
 
@@ -80,76 +74,7 @@ test("挂载变化只在真正变化时通知", () => {
   expect(changes).toEqual(["a:on", "a:off"]);
 });
 
-test("1 秒内总流量超过 2 MB 时，在最近访问多挂的终端里先断最久没看的；正在看的、当前 Space 的不断", () => {
-  const { policy, lease } = setup();
-  const old = lease("old");
-  const middle = lease("middle");
-  const recent = lease("recent");
-  const space = lease("space");
-  const shown = lease("shown");
-  const idle = lease("idle");
-  idle.viewed();
-  space.viewed();
-  old.viewed();
-  middle.viewed();
-  recent.viewed();
-  shown.setVisible(true);
-  policy.setSpace(new Set(["space", "shown"]));
-  expect([old, middle, recent, space, shown, idle].every((item) => item.mounted)).toBe(true);
-  shown.traffic(1.2 * MB);
-  space.traffic(0.4 * MB);
-  recent.traffic(0.3 * MB);
-  // 超出：最久没看的 idle 没有流量（断了不省带宽），不断；space 在当前 Space，不断；先断 old。
-  old.traffic(0.3 * MB);
-  expect(old.mounted).toBe(false);
-  expect(idle.mounted && space.mounted && middle.mounted).toBe(true);
-  // 再超出：middle 比 recent 更久没看。
-  middle.traffic(0.2 * MB);
-  expect(middle.mounted).toBe(false);
-  expect(recent.mounted && shown.mounted && space.mounted).toBe(true);
-  expect(policy.snapshot().throttled.toSorted()).toEqual(["middle", "old"]);
-  // 断掉的终端不因仍在最近访问里自动挂回（否则来回挂卸）；再看它一次才挂回。
-  policy.setSpace(new Set(["space", "shown"]));
-  expect(old.mounted).toBe(false);
-  old.viewed();
-  expect(old.mounted).toBe(true);
-});
-
-test("正在看的与当前 Space 的终端自己超出上限时都不断", () => {
-  const { policy, lease } = setup();
-  const flood = lease("flood");
-  const quiet = lease("quiet");
-  flood.setVisible(true);
-  policy.setSpace(new Set(["quiet"]));
-  quiet.traffic(1000);
-  flood.traffic(5 * MB);
-  expect(flood.mounted && quiet.mounted).toBe(true);
-  expect(policy.snapshot().throttled).toEqual([]);
-});
-
-test("流量按 1 秒窗口统计：分散在几秒里的同样字节数不超出", () => {
-  const { policy, lease, advance } = setup();
-  const a = lease("a");
-  const b = lease("b");
-  policy.setSpace(new Set(["a", "b"]));
-  for (let second = 0; second < 5; second += 1) {
-    a.traffic(1 * MB);
-    b.traffic(0.9 * MB);
-    advance(1000);
-  }
-  expect(a.mounted && b.mounted).toBe(true);
-  expect(policy.snapshot().bytesPerSecond).toBe(0);
-});
-
-test("只有正在看的终端时超出也不断（没有可断的）", () => {
-  const { lease } = setup();
-  const shown = lease("shown");
-  shown.setVisible(true);
-  shown.traffic(10 * MB);
-  expect(shown.mounted).toBe(true);
-});
-
-test("同一终端多个窗格共用一份挂载判断；全部释放后不再参与统计", () => {
+test("同一终端多个窗格共用一份挂载判断；全部释放后不再挂", () => {
   const { policy, lease } = setup();
   const first = lease("a");
   const second = policy.lease("a", () => undefined);

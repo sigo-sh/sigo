@@ -248,6 +248,52 @@ test("挂载重放的历史按本地档位：可见挂载 10000 行，后台挂�
   ]);
 });
 
+test("客户端声明流量上限后，Companion 按上限延后转发输出：字节不丢、顺序不乱，超出部分按速率放行", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  try {
+    const chunk = (byte: number) => new Uint8Array(1000).fill(byte);
+    const { channels } = fakeCore({
+      t1: [chunk(0x61), chunk(0x62), chunk(0x63)],
+      t2: [chunk(0x64)],
+    });
+    const client = peer();
+    const channel = channels.open(ownerAccess(), client.transport);
+    send(
+      channel,
+      { kind: "budget", bytesPerSecond: 1000 },
+      { kind: "mount", mountId: 1, visible: true, reference: reference("t1") },
+      { kind: "mount", mountId: 2, visible: false, reference: reference("t2") },
+    );
+    const delivered = () =>
+      client.records.reduce(
+        (total, record) => total + (record.kind === "output" ? record.data.length : 0),
+        0,
+      );
+    await vi.advanceTimersByTimeAsync(10);
+    // 第一秒的额度：1000 字节。
+    expect(delivered()).toBe(1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(delivered()).toBe(2000);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(delivered()).toBe(4000);
+    expect(client.output(1)).toBe(
+      Buffer.concat([chunk(0x61), chunk(0x62), chunk(0x63)]).toString("hex"),
+    );
+    expect(client.output(2)).toBe(Buffer.from(chunk(0x64)).toString("hex"));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("没有声明流量上限（本机）：输出照常立即转发", async () => {
+  const big = new Uint8Array(3 * 1024 * 1024).fill(0x41);
+  const { channels } = fakeCore({ t1: [big] });
+  const client = peer();
+  const channel = channels.open(ownerAccess(), client.transport);
+  send(channel, { kind: "mount", mountId: 1, visible: true, reference: reference("t1") });
+  await expect.poll(() => client.output(1).length).toBe(big.length * 2);
+});
+
 test("接管+RESIZE 一条记录：回执带 takeId 与新代次，之后的输入按顺序写进 core；旧代次的输入不写", async () => {
   const { channels, written } = fakeCore({ t1: [] });
   const client = peer();
@@ -636,7 +682,9 @@ test("受信设备出示 observe 证明才能打开；撤权时已开通道立�
 });
 
 test("受信设备的会话到期：通道在到期那一刻以 access_revoked 结束，不靠轮询", async () => {
-  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+  });
   try {
     const { channels } = fakeCore({ t1: [] });
     const device = await trustedDevice();

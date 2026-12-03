@@ -185,11 +185,6 @@ export const fromChannelSchema = z.discriminatedUnion("t", [
   z.strictObject({ t: z.literal("ready"), mountId }),
   /** 程序已按 `redraw` 要的尺寸重画完，且已发布进 SAB（SIGO-299）。 */
   z.strictObject({ t: z.literal("redrawn"), mountId }),
-  /** 各挂载最近收到的终端输出字节数（远程电脑的流量上限按它统计，SIGO-293）。 */
-  z.strictObject({
-    t: z.literal("traffic"),
-    counts: z.array(z.strictObject({ mountId, bytes: count })).max(4096),
-  }),
   /** 某台电脑的整条通道结束（撤权、Companion 停止、断线）：这条传输上的挂载随之结束。 */
   z.strictObject({
     t: z.literal("end"),

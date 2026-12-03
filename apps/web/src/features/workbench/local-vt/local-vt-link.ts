@@ -284,9 +284,6 @@ export async function observeLocalVt(
       case "redrawn":
         cancelRedraws();
         return;
-      case "traffic":
-        lease?.traffic(event.bytes);
-        return;
       case "size":
         grid = { cols: event.cols, rows: event.rows };
         ports.setGrid(grid);

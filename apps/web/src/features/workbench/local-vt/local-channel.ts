@@ -25,10 +25,8 @@ export type LocalSearch = Extract<FromChannel, { t: "search" }>;
 
 /** 一个挂载收到的事件（已按挂载分发）。 */
 export type LocalMountEvent =
-  | Exclude<FromChannel, { t: "end" | "link" | "traffic" } | Reply>
-  | { t: "end"; reason: string }
-  /** 上次报告之后收到的终端输出字节（SIGO-293）。 */
-  | { t: "traffic"; bytes: number };
+  | Exclude<FromChannel, { t: "end" | "link" } | Reply>
+  | { t: "end"; reason: string };
 
 /**
  * 某台电脑的传输从哪来（SIGO-293）：没登记的电脑按本页所在壳给本机传输；经中继的远程电脑登记自己的隧道材料
@@ -166,11 +164,6 @@ async function createLocalChannel(): Promise<LocalChannel> {
       void source()
         .catch((): RecordLinkOffer => ({ kind: "unavailable" }))
         .then((link) => post({ t: "link", route, link }, link.kind === "port" ? [link.port] : []));
-      return;
-    }
-    if (message.t === "traffic") {
-      for (const { mountId, bytes } of message.counts)
-        listeners.get(mountId)?.({ t: "traffic", bytes });
       return;
     }
     if (message.t === "end") {

@@ -174,9 +174,7 @@ async function center(locator: Locator): Promise<Point> {
 
 interface RemoteMounts {
   mounted: string[];
-  throttled: string[];
   ready: string[];
-  bytesPerSecond: number;
 }
 
 /** 这台远程电脑挂载策略的状态（测试构建的埋点）。 */
@@ -387,7 +385,8 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
     }
     report.echoMs = { p50: quantile(echo, 0.5), p95: quantile(echo, 0.95), all: echo };
 
-    // 五、流量上限：看一眼丙（3 MB/s 刷屏）再回甲；它留在最近访问里挂着，超出 2 MB/s 时被断开（最久没看的里只有它有大流量）。
+    // 五、流量上限（review B9）：worker 打开中继隧道时声明 2 MB/s，Companion 按它延后转发。看一眼丙（3 MB/s 刷屏）
+    // 再回甲：它留在最近访问里一直挂着（客户端不再按流量断挂载），当前 Space 的终端照常挂着、回显照常。
     await spaceRow(page, "丙").click();
     await expect
       .poll(async () => has((await remoteMounts(page, environmentId))?.ready, flood), {
@@ -395,20 +394,33 @@ test("经中继：已挂载的切换当帧完成，未挂载的保留旧画面�
       })
       .toBe(true);
     await spaceRow(page, "甲").click();
-    await expect
-      .poll(async () => has((await remoteMounts(page, environmentId))?.throttled, flood), {
-        timeout: 15_000,
-      })
-      .toBe(true);
-    const throttled = await remoteMounts(page, environmentId);
-    expect(has(throttled?.mounted, flood)).toBe(false);
-    // 当前 Space 的终端不受影响。
-    expect(has(throttled?.mounted, "t7") && has(throttled?.mounted, shell)).toBe(true);
+    await expect.poll(() => shownScene(page)).toBe("a1");
     await page.waitForTimeout(1500);
-    report.afterThrottle = await remoteMounts(page, environmentId);
-    expect((await remoteMounts(page, environmentId))?.bytesPerSecond ?? 0).toBeLessThanOrEqual(
-      2 * MB,
-    );
+    const capped = await remoteMounts(page, environmentId);
+    report.afterBudget = capped;
+    expect(has(capped?.mounted, flood)).toBe(true);
+    expect(has(capped?.mounted, "t7") && has(capped?.mounted, shell)).toBe(true);
+    await tabOf(page, "甲三").click();
+    const floodEcho: number[] = [];
+    typed = "";
+    await page.keyboard.press("Control+U");
+    for (const char of "underflood") {
+      typed += char;
+      const started = Date.now();
+      await page.keyboard.press(char);
+      await expect
+        .poll(async () => (await paneText(page, "a3"))?.includes(`$ ${typed}`), {
+          intervals: [2],
+          timeout: 10_000,
+        })
+        .toBe(true);
+      floodEcho.push(Date.now() - started);
+    }
+    report.echoUnderFloodMs = {
+      p50: quantile(floodEcho, 0.5),
+      p95: quantile(floodEcho, 0.95),
+      all: floodEcho,
+    };
 
     // 六、断线自动恢复：重启 Companion（数据通道随之断开），画面一直留着，恢复后显示最新画面（TICK 继续走）。
     await tabOf(page, "甲一").click();

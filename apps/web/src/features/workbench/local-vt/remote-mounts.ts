@@ -2,15 +2,15 @@
 // 哪些终端挂着数据流——
 // - 正在看的终端一直挂；
 // - 当前 Space 的终端全挂；
-// - 另按最近访问（看过的先后）保留 `recent` 个（默认 8）；
-// - 每台电脑总流量上限 `budget`（默认 2 MB/s，1 秒滑动窗口）：超出时在「最近访问」多挂的终端里先断最久没看的
-//   （正在看的与当前 Space 的保证常挂；没有流量的断了也不省带宽，不断）；断掉的终端在再次被看之前不自动挂回。
-// 一台电脑一份策略。授权仍由 Companion 按设备身份执行（数据通道的 observe 证明、撤权即结束）；这里只决定挂不挂。
+// - 另按最近访问（看过的先后）保留 `recent` 个（默认 8）。
+// 每台电脑的流量上限（2 MB/s）只在这里声明：数据通道 worker 打开中继隧道时发 budget 记录，Companion 按它延后转发
+// （review B9）。一台电脑一份策略。授权仍由 Companion 按设备身份执行（数据通道的 observe 证明、撤权即结束）；
+// 这里只决定挂不挂。
 // React-free：窗格连接按终端地址领一份 lease，挂载变化经回调通知。
 
 export const REMOTE_RECENT_MOUNTS = 8;
+/** 每台远程电脑的输出流量上限：经中继的数据通道打开时声明，由 Companion 执行。 */
 export const REMOTE_BUDGET_BYTES_PER_SECOND: number = 2 * 1024 * 1024;
-const WINDOW_MS = 1000;
 
 export interface RemoteMountLease {
   /** 此刻该不该挂数据流。 */
@@ -19,19 +19,13 @@ export interface RemoteMountLease {
   viewed(): void;
   /** 窗格是否正在显示；变为可见同时算看了它。 */
   setVisible(visible: boolean): void;
-  /** 这个终端刚收到的输出字节（数据通道 worker 定时报告）。 */
-  traffic(bytes: number): void;
   release(): void;
 }
 
 export interface RemoteMountSnapshot {
   readonly mounted: readonly string[];
-  /** 因流量超出断掉、等再次被看的终端。 */
-  readonly throttled: readonly string[];
   /** 第一屏已在本地的终端。 */
   readonly ready: readonly string[];
-  /** 当前 1 秒窗口内的总字节数。 */
-  readonly bytesPerSecond: number;
 }
 
 interface Entry {
@@ -49,26 +43,20 @@ interface Lease {
 
 export class RemoteMountPolicy {
   readonly #recent: number;
-  readonly #budget: number;
-  readonly #now: () => number;
   readonly #entries = new Map<string, Entry>();
   #space: ReadonlySet<string> = new Set();
   readonly #spaces = new Map<string, ReadonlySet<string>>();
   /** 看过的先后：值越大越近。 */
   readonly #viewed = new Map<string, number>();
   #sequence = 0;
-  readonly #throttled = new Set<string>();
-  #samples: { at: number; address: string; bytes: number }[] = [];
   readonly #ready = new Set<string>();
   readonly #waiters = new Set<{
     readonly addresses: readonly string[];
     readonly resolve: (ready: boolean) => void;
   }>();
 
-  constructor(options: { recent?: number; budget?: number; now?: () => number } = {}) {
+  constructor(options: { recent?: number } = {}) {
     this.#recent = options.recent ?? REMOTE_RECENT_MOUNTS;
-    this.#budget = options.budget ?? REMOTE_BUDGET_BYTES_PER_SECOND;
-    this.#now = options.now ?? (() => performance.now());
   }
 
   /** 一个窗格连接领一份：同一终端多个窗格共用一份挂载判断。 */
@@ -97,7 +85,6 @@ export class RemoteMountPolicy {
         if (visible) this.visit(address);
         else this.#settle();
       },
-      traffic: (bytes) => this.#traffic(address, bytes),
       release: () => {
         const current = this.#entries.get(address);
         if (!current?.leases.delete(lease)) return;
@@ -122,7 +109,6 @@ export class RemoteMountPolicy {
   /** 看了这个终端（也用于切换前先挂上未挂载的目标）。 */
   visit(address: string): void {
     this.#viewed.set(address, ++this.#sequence);
-    this.#throttled.delete(address);
     this.#settle();
   }
 
@@ -168,12 +154,9 @@ export class RemoteMountPolicy {
   }
 
   snapshot(): RemoteMountSnapshot {
-    this.#prune();
     return {
       mounted: [...this.#entries].filter(([, entry]) => entry.mounted).map(([address]) => address),
-      throttled: [...this.#throttled],
       ready: [...this.#ready],
-      bytesPerSecond: this.#samples.reduce((total, sample) => total + sample.bytes, 0),
     };
   }
 
@@ -193,7 +176,6 @@ export class RemoteMountPolicy {
 
   #wanted(address: string, recent = this.#recentSet()): boolean {
     if (this.#visible(address)) return true;
-    if (this.#throttled.has(address)) return false;
     return this.#space.has(address) || recent.has(address);
   }
 
@@ -207,40 +189,6 @@ export class RemoteMountPolicy {
       changed.push(entry);
     }
     for (const entry of changed) for (const lease of entry.leases) lease.onChange(entry.mounted);
-  }
-
-  #prune() {
-    const since = this.#now() - WINDOW_MS;
-    if (this.#samples.some((sample) => sample.at <= since))
-      this.#samples = this.#samples.filter((sample) => sample.at > since);
-  }
-
-  #traffic(address: string, bytes: number) {
-    if (bytes <= 0 || !this.#entries.get(address)?.mounted) return;
-    this.#samples.push({ at: this.#now(), address, bytes });
-    this.#prune();
-    let total = this.#samples.reduce((sum, sample) => sum + sample.bytes, 0);
-    if (total <= this.#budget) return;
-    // 超出：在「最近访问」多挂的那几个里按最久没看的先断（正在看的、当前 Space 的保证常挂，不断）；只断确实有流量的，
-    // 断一个就把它的流量从窗口里去掉，直到不超出。
-    const contributing = new Set(this.#samples.map((sample) => sample.address));
-    const candidates = [...this.#entries]
-      .filter(
-        ([candidate, entry]) =>
-          entry.mounted &&
-          contributing.has(candidate) &&
-          !this.#visible(candidate) &&
-          !this.#space.has(candidate),
-      )
-      .map(([candidate]) => candidate)
-      .toSorted((a, b) => (this.#viewed.get(a) ?? 0) - (this.#viewed.get(b) ?? 0));
-    for (const candidate of candidates) {
-      if (total <= this.#budget) break;
-      this.#throttled.add(candidate);
-      this.#samples = this.#samples.filter((sample) => sample.address !== candidate);
-      total = this.#samples.reduce((sum, sample) => sum + sample.bytes, 0);
-    }
-    this.#settle();
   }
 }
 

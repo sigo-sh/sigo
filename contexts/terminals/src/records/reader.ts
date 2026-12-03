@@ -123,6 +123,7 @@ class Reader {
 }
 
 function readUpstream(code: number, reader: Reader): UpstreamRecord {
+  if (code === 0x09) return { kind: "budget", bytesPerSecond: reader.u32() };
   const mountId = reader.id("mountId");
   switch (code) {
     case 0x01: {
