@@ -339,6 +339,10 @@ function WorkspacePane({
       <PaneContextMenu {...menu}>
         <PaneCard
           className="layout-pane"
+          // 底部状态条的种类：舞台给从没显示过的后台窗格借同外观的留边，预定尺寸才对（SIGO-296）。
+          data-pane-chrome={
+            exited ? "exit" : chrome?.footer ? "footer" : attention ? "attention" : ""
+          }
           focused={focused}
           status={exited ? "exited" : (reported?.group ?? "idle")}
           title={title}

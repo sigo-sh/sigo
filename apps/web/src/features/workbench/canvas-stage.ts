@@ -16,6 +16,12 @@ import type {
 import type { TerminalGrid } from "@sigo/terminals/contract";
 
 import {
+  PaneInsetsMemory,
+  paneChrome,
+  type MeasuredInsets,
+  type PaneInsets,
+} from "./pane-insets.ts";
+import {
   layoutTab,
   paneGridFor,
   storedWeights,
@@ -64,21 +70,12 @@ export interface StagePaneBinding {
 }
 
 /** 卡片里视口的位置：视口内容盒相对卡片四边的距离，画面原点相对视口内容盒的位置（CSS 像素）。 */
-interface PaneInsets {
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly originX: number;
-  readonly originY: number;
-}
-
 interface StagePane extends StagePaneBinding {
   /** 布局里的窗格 id。 */
   readonly pane: string;
   /** 所在标签。 */
   readonly tab: TabKey;
-  insets: PaneInsets | undefined;
+  insets: MeasuredInsets | undefined;
   /** 最近一次量到的字格（隐藏的视图量不出字格，沿用这份）。 */
   lastCell?: { width: number; height: number };
   readonly observer: ResizeObserver;
@@ -181,7 +178,7 @@ export class CanvasStage {
   readonly #dividers = new TabTable<string, HTMLElement>();
   readonly #panes = new TabTable<string, StagePane>();
   readonly #observer: ResizeObserver;
-  #typicalInsets: PaneInsets | undefined;
+  readonly #insets = new PaneInsetsMemory();
   /** 最近量到的字格（各窗格同一份字号设置）。 */
   #typicalCell: { width: number; height: number } | undefined;
   #size = { width: 0, height: 0 };
@@ -418,9 +415,10 @@ export class CanvasStage {
       originX: marker ? marker.left - left : 8,
       originY: marker ? marker.top - top : 8,
     };
-    this.#typicalInsets = next;
-    if (same(entry.insets, next)) return false;
-    entry.insets = next;
+    const chrome = paneChrome(leaf);
+    this.#insets.measured(chrome, next);
+    if (entry.insets?.chrome === chrome && same(entry.insets.insets, next)) return false;
+    entry.insets = { chrome, insets: next };
     return true;
   }
 
@@ -453,10 +451,14 @@ export class CanvasStage {
       if (!geometry) continue;
       for (const [pane, rect] of geometry.panes) {
         const entry = this.#panes.get(key, pane);
-        // 没排过版的窗格（从没显示过的后台标签）借别的窗格量到的留边：卡片外观都一样，行列先按它算，
-        // 后台终端按它预定尺寸（SIGO-299）。
-        const insets = entry?.insets ?? this.#typicalInsets;
-        if (!entry || !insets) continue;
+        // 没排过版的窗格（从没显示过的后台标签）借同外观的窗格量到的留边（SIGO-296：底部状态条差一行条高），
+        // 行列先按它算，后台终端按它预定尺寸（SIGO-299）。
+        if (!entry) continue;
+        const insets = this.#insets.insetsFor(
+          entry.insets,
+          paneChrome(this.#leaves.get(key, pane) ?? null),
+        );
+        if (!insets) continue;
         const clip = {
           x: rect.x + insets.left,
           y: rect.y + insets.top,
