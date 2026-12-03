@@ -227,6 +227,59 @@ async function markersOnScreen(page: Page, colors: readonly Rgb[]) {
   return findMarkers(shot, colors).map((box) => box && { x: box.x, y: box.y });
 }
 
+/** 分屏卡片里窗格的字格（占位画布尺寸 ÷ 标题栏标出的行列）。 */
+async function cellSize(page: Page, address: string) {
+  return page.evaluate((address) => {
+    const viewport = document.querySelector(`.terminal-viewport[data-scene-address="${address}"]`);
+    const marker = viewport?.querySelector("canvas[data-surface-pane]");
+    const label = viewport
+      ?.closest('[data-slot="pane-card"]')
+      ?.querySelector('[data-slot="pane-grid"]')
+      ?.getAttribute("aria-label");
+    const [, cols, rows] = /^(\d+) 列 (\d+) 行$/.exec(label ?? "") ?? [];
+    if (!marker || !cols || !rows) return undefined;
+    const box = marker.getBoundingClientRect();
+    return { width: box.width / Number(cols), height: box.height / Number(rows) };
+  }, address);
+}
+
+/** 窗格格子区左上角起 `cols` 列、`rows` 行的 CSS 像素框。 */
+async function cellBox(
+  page: Page,
+  viewport: string,
+  cell: { width: number; height: number },
+  cols: number,
+  rows: number,
+) {
+  const box = await page
+    .locator(viewport)
+    .locator("canvas[data-surface-pane]")
+    .first()
+    .boundingBox();
+  if (!box) return undefined;
+  return {
+    x: Math.round(box.x),
+    y: Math.round(box.y),
+    width: Math.round(cell.width * cols),
+    height: Math.round(cell.height * rows),
+  };
+}
+
+/** 截图像素分三类：色标、字迹（深色）、底色。两张截图逐像素比类别，返回不一致的比例。 */
+function inkMismatch(a: Image, b: Image, marker: Rgb) {
+  const kind = (pixel: readonly number[]) => {
+    if (close(pixel, marker, 24)) return 2;
+    const [r = 0, g = 0, bl = 0] = pixel;
+    return 0.3 * r + 0.59 * g + 0.11 * bl < 140 ? 1 : 0;
+  };
+  const width = Math.min(a.width, b.width);
+  const height = Math.min(a.height, b.height);
+  let differ = 0;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) if (kind(a.at(x, y)) !== kind(b.at(x, y))) differ += 1;
+  return { differ, ratio: differ / (width * height), size: [a.width, a.height, b.width, b.height] };
+}
+
 /** 包住 getContext：记下这个全局里每次取到的 GPU 上下文种类（页面用 init 脚本、Worker 用 evaluate 装上）。 */
 function countGpuContexts() {
   const scope = globalThis as unknown as { sigoGpuContexts?: string[] };
@@ -426,11 +479,23 @@ for (const backend of BACKENDS) {
         }),
       );
 
-      // 缩完窗口：后台标签里的终端 PTY 行列也跟着变了（不用切过去）。
+      // 缩完窗口：后台标签里的终端 PTY 行列也跟着变了（不用切过去）。等它变了且稳定 1.5 s（预定尺寸按几何
+      // 稳定 1 s 防抖，SIGO-299）再读：只等「变了」会读到过渡值——负载高时 core 连接重连的横幅短暂压低主区、
+      // 或重连间隙 PTY 回到 core 默认 200x120，都曾被当成终值（SIGO-282 review C1）。
+      let seen = "";
+      let since = 0;
       await expect
-        .poll(async () => (await probeBackground()).grid.join() !== initialBackground.join(), {
-          message: "后台标签终端的 PTY 行列应跟着窗口变",
-        })
+        .poll(
+          async () => {
+            const grid = (await probeBackground()).grid.join();
+            if (grid !== seen) {
+              seen = grid;
+              since = Date.now();
+            }
+            return grid !== initialBackground.join() && Date.now() - since >= 1500;
+          },
+          { message: "后台标签终端的 PTY 行列应跟着窗口变并稳定下来", timeout: 15_000 },
+        )
         .toBe(true);
       const backgroundAfter = (await probeBackground()).grid;
 
@@ -479,11 +544,9 @@ for (const backend of BACKENDS) {
       );
       console.log(`单画布切标签中间帧（${variant}）`, JSON.stringify(switching));
       console.log(`GPU 上下文（${variant}）`, JSON.stringify(contexts));
-      // 切标签的中间帧（SIGO-292 AC2）：画布即时换场景要等 SIGO-290 删掉场景闸门，先记读数不断言。
-      test.info().annotations.push({
-        type: `${variant} 切标签中间帧`,
-        description: JSON.stringify(switching),
-      });
+      // 切标签没有中间帧（SIGO-292 AC2）：画布与标签树同一个任务里换场景（SIGO-290 就地呈现）。
+      expect(switching.intermediate, "切标签的中间帧").toEqual([]);
+      expect(switching.target, "切标签后应采到新场景帧").toBeGreaterThan(0);
       // 强制 WebGL2：整页（含渲染 Worker）只建过一个 GL 上下文，没有 WebGPU 上下文，也没有探测用的临时上下文。
       if (backend === "webgl2") expect(contexts).toEqual(["webgl2"]);
       console.log(
@@ -502,13 +565,89 @@ for (const backend of BACKENDS) {
         expect(reading.positions, `${name} 期间色标应移动`).toBeGreaterThan(
           name === "split" ? 1 : 2,
         );
-        // 同帧（AC2）现在不成立：CDP 逐帧里每步第一帧画布已到新位置、DOM 标题还在旧位置，两种提交线程一样；
-        // 读数写进证据与注解，不在这里断言（SIGO-286 笔记「逐帧读数」）。
+        // 拖动与缩窗口的同帧（SIGO-286 AC2）仍不成立：主线程提交下 CDP 逐帧里每步第一帧画布已到新位置、DOM
+        // 卡片与标题还在旧位置；把画布布局推迟一个 rAF 读数不变（DOM 上屏晚于画布至少一帧，不是画布提交早了）。
+        // 读数写进证据与注解，待定方案（标题栏画进画布等）后再改为断言（SIGO-282 review B4）。
         test.info().annotations.push({
           type: `${variant} ${name} 不同帧`,
           description: JSON.stringify(reading.torn),
         });
       }
+
+      // 截图对照（SIGO-286 AC1）：分屏里每个窗格在单画布上画出的前两行前 6 列（KEYS[] 与色标；再往右窄窗格的
+      // 搜索按钮会盖上来），与同一终端在单独终端页里画出的同一块逐像素按类别（色标 / 字迹 / 底色）比对；卡片底色随
+      // 焦点不同，只比类别。放在最后：单独终端页会接管终端、改它的 PTY 尺寸。分屏的先截（另开的页面在前台时这页
+      // 不再出帧）。
+      await tabs.getByRole("tab", { name: "分屏" }).click();
+      await expect
+        .poll(async () =>
+          (
+            await markersOnScreen(
+              page,
+              PANES.map(({ color }) => color),
+            )
+          ).every(Boolean),
+        )
+        .toBe(true);
+      const splits = [];
+      for (const { address, name } of PANES) {
+        const cell = await cellSize(page, address);
+        const clip =
+          cell &&
+          (await cellBox(page, `.terminal-viewport[data-scene-address="${address}"]`, cell, 6, 2));
+        const href = await page.getByRole("link", { name, exact: true }).getAttribute("href");
+        if (!cell || !clip || !href) throw new Error(`量不到 ${name} 的格子区或单独终端页地址`);
+        const png = await page.screenshot({
+          clip,
+          path: join(evidence, `compare-${variant}-${name}-split.png`),
+        });
+        splits.push({ name, cell, href, png });
+      }
+      const comparisons: Record<string, unknown> = {};
+      const reference = await page.context().newPage();
+      try {
+        for (const [index, { name, cell, href, png }] of splits.entries()) {
+          await reference.goto(new URL(href, local.href).href);
+          const alone = ".workspace-stage .terminal-viewport";
+          await expect
+            .poll(async () =>
+              reference.evaluate(async () => {
+                const marker = document.querySelector(".workspace-stage canvas[data-surface-pane]");
+                const host = Reflect.get(window, "sigoTerminalScreen") as
+                  | { screenText(element: Element): Promise<string | undefined> }
+                  | undefined;
+                return marker && host ? host.screenText(marker) : undefined;
+              }),
+            )
+            .toContain("KEYS[]");
+          const clip = await cellBox(reference, alone, cell, 6, 2);
+          if (!clip) throw new Error(`量不到单独终端页里 ${name} 的格子区`);
+          const split = decodePng(png);
+          // 单独终端页的画面上屏可能晚一帧：截到一致再收。
+          let reading: ReturnType<typeof inkMismatch> | undefined;
+          await expect
+            .poll(
+              async () => {
+                const shot = await reference.screenshot({
+                  clip,
+                  path: join(evidence, `compare-${variant}-${name}-alone.png`),
+                });
+                reading = inkMismatch(split, decodePng(shot), markerColor(index));
+                return reading.ratio;
+              },
+              { message: `${name} 分屏与单独终端页的画面应一致` },
+            )
+            .toBeLessThan(0.02);
+          comparisons[name] = reading;
+        }
+      } finally {
+        await reference.close();
+      }
+      console.log(`SIGO-286 截图对照（${variant}）`, JSON.stringify(comparisons));
+      writeFileSync(
+        join(evidence, `compare-${variant}.json`),
+        JSON.stringify(comparisons, null, 2),
+      );
     } finally {
       await local?.dispose();
       try {
